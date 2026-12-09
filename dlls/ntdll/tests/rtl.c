@@ -5579,15 +5579,23 @@ static void test_RtlQueryPackageIdentity(void)
     status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), NULL, NULL, NULL, &app_size, NULL);
     ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
 
-    /* Invalid token handles */
+    /* Invalid token handles (must take precedence over mismatched buffer/size params) */
     fn_size = sizeof(fullname);
     app_size = sizeof(appid);
     status = pRtlQueryPackageIdentity(NULL, fullname, &fn_size, appid, &app_size, &packaged);
     ok(status == STATUS_INVALID_HANDLE, "NULL token: got %#lx\n", status);
+    status = pRtlQueryPackageIdentity(NULL, fullname, NULL, NULL, NULL, NULL);
+    ok(status == STATUS_INVALID_HANDLE, "NULL token + mismatched params: got %#lx\n", status);
+    status = pRtlQueryPackageIdentityEx(NULL, NULL, &fn_size, NULL, NULL, NULL, NULL);
+    ok(status == STATUS_INVALID_HANDLE, "NULL token Ex + mismatched params: got %#lx\n", status);
     status = pRtlQueryPackageIdentity((HANDLE)(ULONG_PTR)0xdeadbeef, fullname, &fn_size, appid, &app_size, &packaged);
     ok(status == STATUS_INVALID_HANDLE, "invalid token: got %#lx\n", status);
+    status = pRtlQueryPackageIdentity((HANDLE)(ULONG_PTR)0xdeadbeef, fullname, NULL, NULL, NULL, NULL);
+    ok(status == STATUS_INVALID_HANDLE, "invalid token + mismatched params: got %#lx\n", status);
     status = pRtlQueryPackageIdentity(GetCurrentProcess(), fullname, &fn_size, appid, &app_size, &packaged);
     ok(status == STATUS_OBJECT_TYPE_MISMATCH, "process handle: got %#lx\n", status);
+    status = pRtlQueryPackageIdentity(GetCurrentProcess(), fullname, NULL, NULL, NULL, NULL);
+    ok(status == STATUS_OBJECT_TYPE_MISMATCH, "process handle + mismatched params: got %#lx\n", status);
 
     /* Unpackaged process queries -> STATUS_NOT_FOUND */
     fn_size = sizeof(fullname);

@@ -426,7 +426,11 @@ static WCHAR *ntdll_query_env_var( const WCHAR *name )
         }
         RtlFreeHeap( GetProcessHeap(), 0, buf );
         if (status != STATUS_BUFFER_TOO_SMALL) return NULL;
-        cap = (uval.Length / sizeof(WCHAR)) + 2;
+        {
+            SIZE_T new_cap = (uval.Length / sizeof(WCHAR)) + 2;
+            if (new_cap <= cap) return NULL;
+            cap = new_cap;
+        }
     }
 }
 
@@ -488,6 +492,11 @@ static BOOL ntdll_read_manifest_file( const WCHAR *dos_path, WCHAR **xml_out, SI
 
     if (total_read >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
     {
+        if (total_read <= 2 || ((total_read - 2) & 1))
+        {
+            RtlFreeHeap( GetProcessHeap(), 0, raw );
+            return FALSE;
+        }
         chars = (total_read - 2) / sizeof(WCHAR);
         wide = RtlAllocateHeap( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
         if (wide)
@@ -499,6 +508,11 @@ static BOOL ntdll_read_manifest_file( const WCHAR *dos_path, WCHAR **xml_out, SI
     else if (total_read >= 2 && raw[0] == 0xFE && raw[1] == 0xFF)
     {
         SIZE_T i;
+        if (total_read <= 2 || ((total_read - 2) & 1))
+        {
+            RtlFreeHeap( GetProcessHeap(), 0, raw );
+            return FALSE;
+        }
         chars = (total_read - 2) / sizeof(WCHAR);
         wide = RtlAllocateHeap( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
         if (wide)
@@ -520,14 +534,25 @@ static BOOL ntdll_read_manifest_file( const WCHAR *dos_path, WCHAR **xml_out, SI
             src_len -= 3;
         }
 
-        RtlUTF8ToUnicodeN( NULL, 0, &wide_bytes, src, (ULONG)src_len );
-        chars = wide_bytes / sizeof(WCHAR);
-        wide = RtlAllocateHeap( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
-        if (wide)
+        status = RtlUTF8ToUnicodeN( NULL, 0, &wide_bytes, src, (ULONG)src_len );
+        if (status == STATUS_SUCCESS || status == STATUS_SOME_NOT_MAPPED)
         {
-            RtlUTF8ToUnicodeN( wide, wide_bytes, &wide_bytes, src, (ULONG)src_len );
             chars = wide_bytes / sizeof(WCHAR);
-            wide[chars] = 0;
+            wide = RtlAllocateHeap( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
+            if (wide)
+            {
+                status = RtlUTF8ToUnicodeN( wide, wide_bytes, &wide_bytes, src, (ULONG)src_len );
+                if (status != STATUS_SUCCESS && status != STATUS_SOME_NOT_MAPPED)
+                {
+                    RtlFreeHeap( GetProcessHeap(), 0, wide );
+                    wide = NULL;
+                }
+                else
+                {
+                    chars = wide_bytes / sizeof(WCHAR);
+                    wide[chars] = 0;
+                }
+            }
         }
     }
 
@@ -593,9 +618,18 @@ static WCHAR *xml_unescape_dup( const WCHAR *src, size_t len )
                             if (cp > 0x10FFFF) ok = FALSE;
                         }
                     }
-                    if (ok && cp > 0 && cp <= 0xFFFF)
+                    if (ok && cp > 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF))
                     {
-                        out[o++] = (WCHAR)cp;
+                        if (cp <= 0xFFFF)
+                        {
+                            out[o++] = (WCHAR)cp;
+                        }
+                        else
+                        {
+                            UINT32 v = cp - 0x10000;
+                            out[o++] = (WCHAR)(0xD800 + (v >> 10));
+                            out[o++] = (WCHAR)(0xDC00 + (v & 0x3FF));
+                        }
                         i = semi + 1;
                         continue;
                     }
@@ -673,19 +707,20 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
                 p += 3;
                 while (end - p >= 3 && !(p[0] == '-' && p[1] == '-' && p[2] == '>')) p++;
                 if (end - p >= 3) p += 3;
-                else break;
+                else { free_parsed_manifest_identity( out ); return FALSE; }
             }
             else if (end - p >= 8 && !wcsncmp( p + 1, L"[CDATA[", 7 ))
             {
                 p += 8;
                 while (end - p >= 3 && !(p[0] == ']' && p[1] == ']' && p[2] == '>')) p++;
                 if (end - p >= 3) p += 3;
-                else break;
+                else { free_parsed_manifest_identity( out ); return FALSE; }
             }
             else
             {
                 while (p < end && *p != '>') p++;
                 if (p < end) p++;
+                else { free_parsed_manifest_identity( out ); return FALSE; }
             }
             continue;
         }
@@ -696,7 +731,7 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
             p++;
             while (end - p >= 2 && !(p[0] == '?' && p[1] == '>')) p++;
             if (end - p >= 2) p += 2;
-            else break;
+            else { free_parsed_manifest_identity( out ); return FALSE; }
             continue;
         }
 
@@ -706,6 +741,7 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
             p++;
             while (p < end && *p != '>') p++;
             if (p < end) p++;
+            else { free_parsed_manifest_identity( out ); return FALSE; }
             if (depth > 0) depth--;
             continue;
         }
@@ -714,7 +750,7 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
         {
             const WCHAR *tag_start = p, *local_tag;
             size_t tag_len, local_len;
-            BOOL self_closing = FALSE;
+            BOOL self_closing = FALSE, tag_closed = FALSE;
             BOOL is_identity = FALSE, is_application = FALSE;
             BOOL has_name = FALSE, has_pub = FALSE, has_ver = FALSE;
             WCHAR *id_name = NULL, *id_pub = NULL, *id_ver = NULL, *id_arch = NULL, *id_res = NULL;
@@ -750,11 +786,16 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
                     self_closing = TRUE;
                     p++;
                     while (p < end && *p != '>') p++;
-                    if (p < end) p++;
+                    if (p < end)
+                    {
+                        tag_closed = TRUE;
+                        p++;
+                    }
                     break;
                 }
                 if (*p == '>')
                 {
+                    tag_closed = TRUE;
                     p++;
                     break;
                 }
@@ -778,8 +819,9 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
                 quote = *p++;
                 val_start = p;
                 while (p < end && *p != quote) p++;
+                if (p >= end) break;
                 val_len = p - val_start;
-                if (p < end && *p == quote) p++;
+                p++;
 
                 if (aname_len >= 5 && !wcsncmp( aname_start, L"xmlns", 5 ) &&
                     (aname_len == 5 || aname_start[5] == ':'))
@@ -809,6 +851,20 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, SIZE_T xml_len, struct pa
                     else if (xml_name_eq( alocal, alocal_len, L"EntryPoint" ) && !app_ep)
                         app_ep = xml_unescape_dup( val_start, val_len );
                 }
+            }
+
+            if (!tag_closed)
+            {
+                RtlFreeHeap( GetProcessHeap(), 0, id_name );
+                RtlFreeHeap( GetProcessHeap(), 0, id_pub );
+                RtlFreeHeap( GetProcessHeap(), 0, id_ver );
+                RtlFreeHeap( GetProcessHeap(), 0, id_arch );
+                RtlFreeHeap( GetProcessHeap(), 0, id_res );
+                RtlFreeHeap( GetProcessHeap(), 0, app_id );
+                RtlFreeHeap( GetProcessHeap(), 0, app_exe );
+                RtlFreeHeap( GetProcessHeap(), 0, app_ep );
+                free_parsed_manifest_identity( out );
+                return FALSE;
             }
 
             if (is_identity && !out->has_identity)
@@ -989,15 +1045,23 @@ static BOOL try_load_manifest_identity( const WCHAR *manifest_path, const WCHAR 
 {
     WCHAR *xml = NULL;
     SIZE_T xml_len = 0;
-    struct parsed_manifest_identity parsed;
+    struct parsed_manifest_identity *parsed;
     UINT32 i;
     int selected = -1;
 
     if (!ntdll_read_manifest_file( manifest_path, &xml, &xml_len ))
         return FALSE;
 
-    if (!parse_appx_manifest_xml( xml, xml_len, &parsed ))
+    parsed = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*parsed) );
+    if (!parsed)
     {
+        RtlFreeHeap( GetProcessHeap(), 0, xml );
+        return FALSE;
+    }
+
+    if (!parse_appx_manifest_xml( xml, xml_len, parsed ))
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, parsed );
         RtlFreeHeap( GetProcessHeap(), 0, xml );
         return FALSE;
     }
@@ -1006,9 +1070,9 @@ static BOOL try_load_manifest_identity( const WCHAR *manifest_path, const WCHAR 
     if (require_exe_match)
     {
         BOOL matched = FALSE;
-        for (i = 0; i < parsed.app_count; i++)
+        for (i = 0; i < parsed->app_count; i++)
         {
-            if (rel_path_eq_ci( parsed.apps[i].executable, exe_rel_path ))
+            if (rel_path_eq_ci( parsed->apps[i].executable, exe_rel_path ))
             {
                 selected = (int)i;
                 matched = TRUE;
@@ -1017,16 +1081,17 @@ static BOOL try_load_manifest_identity( const WCHAR *manifest_path, const WCHAR 
         }
         if (!matched)
         {
-            free_parsed_manifest_identity( &parsed );
+            free_parsed_manifest_identity( parsed );
+            RtlFreeHeap( GetProcessHeap(), 0, parsed );
             return FALSE;
         }
     }
 
     if (env_appid && *env_appid)
     {
-        for (i = 0; i < parsed.app_count; i++)
+        for (i = 0; i < parsed->app_count; i++)
         {
-            if (!wcsicmp( parsed.apps[i].id, env_appid ))
+            if (!wcsicmp( parsed->apps[i].id, env_appid ))
             {
                 selected = (int)i;
                 break;
@@ -1036,9 +1101,9 @@ static BOOL try_load_manifest_identity( const WCHAR *manifest_path, const WCHAR 
 
     if (selected < 0 && exe_rel_path && *exe_rel_path)
     {
-        for (i = 0; i < parsed.app_count; i++)
+        for (i = 0; i < parsed->app_count; i++)
         {
-            if (rel_path_eq_ci( parsed.apps[i].executable, exe_rel_path ))
+            if (rel_path_eq_ci( parsed->apps[i].executable, exe_rel_path ))
             {
                 selected = (int)i;
                 break;
@@ -1046,17 +1111,18 @@ static BOOL try_load_manifest_identity( const WCHAR *manifest_path, const WCHAR 
         }
     }
 
-    if (selected < 0 && parsed.app_count > 0)
+    if (selected < 0 && parsed->app_count > 0)
         selected = 0;
 
-    if (!format_full_name( &parsed, out->full_name ))
+    if (!format_full_name( parsed, out->full_name ))
     {
-        free_parsed_manifest_identity( &parsed );
+        free_parsed_manifest_identity( parsed );
+        RtlFreeHeap( GetProcessHeap(), 0, parsed );
         return FALSE;
     }
 
     if (selected >= 0)
-        wcscpy( out->praid, parsed.apps[selected].id );
+        wcscpy( out->praid, parsed->apps[selected].id );
     else if (env_appid && is_valid_praid( env_appid, wcslen( env_appid ) ))
         wcscpy( out->praid, env_appid );
     else
@@ -1064,7 +1130,8 @@ static BOOL try_load_manifest_identity( const WCHAR *manifest_path, const WCHAR 
 
     out->has_package = TRUE;
     out->flags = 1;
-    free_parsed_manifest_identity( &parsed );
+    free_parsed_manifest_identity( parsed );
+    RtlFreeHeap( GetProcessHeap(), 0, parsed );
     return TRUE;
 }
 
@@ -1114,20 +1181,29 @@ static WCHAR *ntdll_lookup_registered_package_path( const WCHAR *full_name )
         for (i = 0; i < ARRAY_SIZE(value_names); i++)
         {
             UNICODE_STRING vname;
-            BYTE stack_buf[512];
-            KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)stack_buf;
+            union
+            {
+                KEY_VALUE_PARTIAL_INFORMATION info;
+                BYTE buf[512];
+            } stack_buf;
+            KEY_VALUE_PARTIAL_INFORMATION *info = &stack_buf.info;
             ULONG res_len = 0;
 
             RtlInitUnicodeString( &vname, value_names[i] );
             status = NtQueryValueKey( key, &vname, KeyValuePartialInformation, info, sizeof(stack_buf), &res_len );
             if (status == STATUS_BUFFER_OVERFLOW || status == STATUS_BUFFER_TOO_SMALL)
             {
-                if (res_len > APPX_MAX_PATH_CHARS * sizeof(WCHAR) + sizeof(*info)) continue;
+                if (res_len < offsetof(KEY_VALUE_PARTIAL_INFORMATION, Data) ||
+                    res_len > APPX_MAX_PATH_CHARS * sizeof(WCHAR) + sizeof(*info))
+                    continue;
                 info = RtlAllocateHeap( GetProcessHeap(), 0, res_len );
                 if (!info) continue;
                 status = NtQueryValueKey( key, &vname, KeyValuePartialInformation, info, res_len, &res_len );
             }
-            if (status == STATUS_SUCCESS && (info->Type == REG_SZ || info->Type == REG_EXPAND_SZ) &&
+            if (status == STATUS_SUCCESS &&
+                res_len >= offsetof(KEY_VALUE_PARTIAL_INFORMATION, Data) &&
+                info->DataLength <= res_len - offsetof(KEY_VALUE_PARTIAL_INFORMATION, Data) &&
+                (info->Type == REG_SZ || info->Type == REG_EXPAND_SZ) &&
                 info->DataLength >= sizeof(WCHAR))
             {
                 size_t wchars = info->DataLength / sizeof(WCHAR);
@@ -1142,13 +1218,13 @@ static WCHAR *ntdll_lookup_registered_package_path( const WCHAR *full_name )
                     {
                         memcpy( ret, src, wchars * sizeof(WCHAR) );
                         ret[wchars] = 0;
-                        if ((BYTE *)info != stack_buf) RtlFreeHeap( GetProcessHeap(), 0, info );
+                        if (info != &stack_buf.info) RtlFreeHeap( GetProcessHeap(), 0, info );
                         NtClose( key );
                         return ret;
                     }
                 }
             }
-            if ((BYTE *)info != stack_buf) RtlFreeHeap( GetProcessHeap(), 0, info );
+            if (info != &stack_buf.info) RtlFreeHeap( GetProcessHeap(), 0, info );
         }
         NtClose( key );
     }
@@ -1175,9 +1251,13 @@ static DWORD WINAPI init_process_package_identity( RTL_RUN_ONCE *once, void *par
         if (exe_path && parent_directory( env_manifest, &mroot, NULL ))
         {
             size_t rlen = wcslen( mroot );
-            if (rlen > 0 && !wcsnicmp( exe_path, mroot, rlen ) &&
-                (exe_path[rlen] == '\\' || exe_path[rlen] == '/'))
-                rel = exe_path + rlen + 1;
+            if (rlen > 0 && !wcsnicmp( exe_path, mroot, rlen ))
+            {
+                if (mroot[rlen - 1] == '\\' || mroot[rlen - 1] == '/')
+                    rel = exe_path + rlen;
+                else if (exe_path[rlen] == '\\' || exe_path[rlen] == '/')
+                    rel = exe_path + rlen + 1;
+            }
             RtlFreeHeap( GetProcessHeap(), 0, mroot );
         }
         try_load_manifest_identity( env_manifest, rel, env_appid, FALSE, &process_package_identity );
@@ -1292,13 +1372,13 @@ NTSTATUS WINAPI RtlQueryPackageIdentityEx( HANDLE token, WCHAR *fullname, SIZE_T
     TRACE( "(%p, %p, %p, %p, %p, %p, %p)\n", token, fullname, fullname_size,
            appid, appid_size, dynamic_id, flags );
 
+    status = validate_token_is_current_process( token, &is_current );
+    if (status != STATUS_SUCCESS) return status;
+
     if ((fullname && !fullname_size) || (!fullname && fullname_size && *fullname_size))
         return STATUS_INVALID_PARAMETER;
     if ((appid && !appid_size) || (!appid && appid_size && *appid_size))
         return STATUS_INVALID_PARAMETER;
-
-    status = validate_token_is_current_process( token, &is_current );
-    if (status != STATUS_SUCCESS) return status;
 
     RtlRunOnceExecuteOnce( &package_identity_once, init_process_package_identity, NULL, NULL );
 

@@ -669,8 +669,12 @@ static void test_unpackaged_extended_apis(void)
 
     if (pGetPackageInfo2)
     {
+        PACKAGE_INFO_REFERENCE bad_ref = (PACKAGE_INFO_REFERENCE)(ULONG_PTR)0xdeadbeef;
         len = 0;
         ok(pGetPackageInfo2(NULL, 0, PackagePathType_Install, &len, NULL, NULL) == ERROR_INVALID_PARAMETER, "GetPackageInfo2 NULL ref\n");
+        ok(GetPackageInfo(bad_ref, 0, &len, NULL, NULL) == ERROR_INVALID_PARAMETER, "GetPackageInfo invalid ref\n");
+        ok(pGetPackageInfo2(bad_ref, 0, PackagePathType_Install, &len, NULL, NULL) == ERROR_INVALID_PARAMETER, "GetPackageInfo2 invalid ref\n");
+        ok(ClosePackageInfo(bad_ref) == ERROR_INVALID_PARAMETER, "ClosePackageInfo invalid ref\n");
     }
 
     /* LoadPackagedLibrary: arg validation runs BEFORE APPMODEL_ERROR_NO_PACKAGE */
@@ -699,6 +703,22 @@ static void test_unpackaged_extended_apis(void)
         SetLastError(0xdeadbeef);
         hmod = pLoadPackagedLibrary(L"..\\kernel32.dll", 0);
         ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "dotdot: %p err %lu\n", hmod, GetLastError());
+
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L".. \\kernel32.dll", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "dotdot trailing space: %p err %lu\n", hmod, GetLastError());
+
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L"sub\\.. \\..\\kernel32.dll", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "nested dotdot trailing space: %p err %lu\n", hmod, GetLastError());
+
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L"...\\kernel32.dll", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "triple-dot segment: %p err %lu\n", hmod, GetLastError());
+
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L"foo\x01.dll", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "control char: %p err %lu\n", hmod, GetLastError());
 
         SetLastError(0xdeadbeef);
         hmod = pLoadPackagedLibrary(L"sub\\..\\kernel32.dll", 0);
@@ -1077,6 +1097,14 @@ static void run_child_uwp(void)
         ret = pGetPackageInfo2(ref, PACKAGE_FILTER_DIRECT, PackagePathType_Install, &len, bbuf, &count);
         ok(ret == ERROR_SUCCESS && count == 2, "GetPackageInfo2: %ld count=%u\n", ret, count);
         ok(ClosePackageInfo(ref) == ERROR_SUCCESS, "ClosePackageInfo main\n");
+        /* Double-close & use-after-close must safely return ERROR_INVALID_PARAMETER */
+        ok(ClosePackageInfo(ref) == ERROR_INVALID_PARAMETER, "ClosePackageInfo double-close\n");
+        len = 0;
+        count = 0;
+        ok(GetPackageInfo(ref, PACKAGE_FILTER_DIRECT, &len, NULL, &count) == ERROR_INVALID_PARAMETER,
+           "GetPackageInfo after close\n");
+        ok(pGetPackageInfo2(ref, PACKAGE_FILTER_DIRECT, PackagePathType_Install, &len, NULL, &count) == ERROR_INVALID_PARAMETER,
+           "GetPackageInfo2 after close\n");
     }
 
     ref = NULL;
@@ -1153,6 +1181,42 @@ static void run_child_uwp(void)
     SetLastError(0xdeadbeef);
     hmod = pLoadPackagedLibrary(L"../outside.dll", 0);
     ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "traversal slash: %p err %lu\n", hmod, GetLastError());
+
+    SetLastError(0xdeadbeef);
+    hmod = pLoadPackagedLibrary(L".. \\outside.dll", 0);
+    ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "traversal trailing space: %p err %lu\n", hmod, GetLastError());
+
+    SetLastError(0xdeadbeef);
+    hmod = pLoadPackagedLibrary(L"sub\\.. \\..\\outside.dll", 0);
+    ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "traversal nested trailing space: %p err %lu\n", hmod, GetLastError());
+
+    SetLastError(0xdeadbeef);
+    hmod = pLoadPackagedLibrary(L"...\\outside.dll", 0);
+    ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "traversal triple-dot: %p err %lu\n", hmod, GetLastError());
+
+    SetLastError(0xdeadbeef);
+    hmod = pLoadPackagedLibrary(L"pkg\x01.dll", 0);
+    ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "control char packaged: %p err %lu\n", hmod, GetLastError());
+
+    /* Symlink escape rejection (file symlink & directory symlink pointing outside package root) */
+    swprintf(abs_dll, ARRAY_SIZE(abs_dll), L"%s\\escape_link.dll", expected_root);
+    if (GetFileAttributesW(abs_dll) != INVALID_FILE_ATTRIBUTES)
+    {
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L"escape_link.dll", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "file symlink escape: %p err %lu\n", hmod, GetLastError());
+
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L"escape_link", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "file symlink escape (no ext): %p err %lu\n", hmod, GetLastError());
+    }
+    swprintf(abs_dll, ARRAY_SIZE(abs_dll), L"%s\\escape_dir\\outside.dll", expected_root);
+    if (GetFileAttributesW(abs_dll) != INVALID_FILE_ATTRIBUTES)
+    {
+        SetLastError(0xdeadbeef);
+        hmod = pLoadPackagedLibrary(L"escape_dir\\outside.dll", 0);
+        ok(!hmod && GetLastError() == ERROR_INVALID_PARAMETER, "dir symlink escape: %p err %lu\n", hmod, GetLastError());
+    }
 
     swprintf(abs_dll, ARRAY_SIZE(abs_dll), L"%s\\pkg_helper.dll", expected_root);
     SetLastError(0xdeadbeef);
@@ -1358,6 +1422,9 @@ static void test_packaged_live(void)
     WCHAR main_manifest_path[MAX_PATH], dep_manifest_path[MAX_PATH];
     WCHAR child_exe[MAX_PATH], sub_exe[MAX_PATH], unrelated_exe[MAX_PATH];
     WCHAR pkg_dll[MAX_PATH], nested_dll[MAX_PATH], dep_dll[MAX_PATH], outside_dll[MAX_PATH];
+    WCHAR escape_link[MAX_PATH], escape_dir[MAX_PATH];
+    WCHAR odd_utf16_path[MAX_PATH], trunc_xml_path[MAX_PATH], valid_utf16_path[MAX_PATH];
+    BOOL has_file_symlink = FALSE, has_dir_symlink = FALSE;
 
     ok(GetTempPathW(ARRAY_SIZE(temp_base), temp_base) > 0, "GetTempPathW failed\n");
     ok(GetModuleFileNameW(NULL, self_exe, ARRAY_SIZE(self_exe)) > 0, "GetModuleFileNameW failed\n");
@@ -1389,6 +1456,11 @@ static void test_packaged_live(void)
     swprintf(nested_dll, ARRAY_SIZE(nested_dll), L"%s\\nested_helper.dll", sub_dir);
     swprintf(dep_dll, ARRAY_SIZE(dep_dll), L"%s\\dep_helper.dll", dep_dir);
     swprintf(outside_dll, ARRAY_SIZE(outside_dll), L"%s\\outside.dll", root_dir);
+    swprintf(escape_link, ARRAY_SIZE(escape_link), L"%s\\escape_link.dll", main_dir);
+    swprintf(escape_dir, ARRAY_SIZE(escape_dir), L"%s\\escape_dir", main_dir);
+    swprintf(odd_utf16_path, ARRAY_SIZE(odd_utf16_path), L"%s\\odd_utf16.xml", root_dir);
+    swprintf(trunc_xml_path, ARRAY_SIZE(trunc_xml_path), L"%s\\trunc.xml", root_dir);
+    swprintf(valid_utf16_path, ARRAY_SIZE(valid_utf16_path), L"%s\\valid_utf16.xml", root_dir);
 
     ok(write_file_bytes(main_manifest_path, main_manifest, (DWORD)strlen(main_manifest)), "write main manifest\n");
     ok(write_file_bytes(dep_manifest_path, dep_manifest, (DWORD)strlen(dep_manifest)), "write dep manifest\n");
@@ -1399,6 +1471,13 @@ static void test_packaged_live(void)
     ok(write_minimal_pe_dll(nested_dll), "write nested_dll\n");
     ok(write_minimal_pe_dll(dep_dll), "write dep_dll\n");
     ok(write_minimal_pe_dll(outside_dll), "write outside_dll\n");
+
+    has_file_symlink = CreateSymbolicLinkW(escape_link, outside_dll, 0) ||
+                       CreateSymbolicLinkW(escape_link, outside_dll, SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE);
+    ok(has_file_symlink, "CreateSymbolicLinkW(file) failed: %lu\n", GetLastError());
+    has_dir_symlink = CreateSymbolicLinkW(escape_dir, root_dir, SYMBOLIC_LINK_FLAG_DIRECTORY) ||
+                      CreateSymbolicLinkW(escape_dir, root_dir, SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE);
+    ok(has_dir_symlink, "CreateSymbolicLinkW(dir) failed: %lu\n", GetLastError());
 
     /* 1. Live UWP child + cross-process parent queries */
     run_spawned_child(child_exe, L"child_uwp", TRUE);
@@ -1488,7 +1567,55 @@ static void test_packaged_live(void)
         }
     }
 
+    /* 8. Malformed manifests (odd-byte UTF-16 & EOF-truncated <Identity) must be rejected;
+     *    valid UTF-16LE manifest (with non-BMP entity) must load cleanly */
+    {
+        static const char trunc_manifest[] =
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            "<Package><Identity Name=\"Contoso.Trunc\" "
+            "Publisher=\"CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US\" "
+            "Version=\"1.2.3.4\" ProcessorArchitecture=\"neutral\"";
+        WCHAR wide_manifest[2048];
+        BYTE utf16_buf[2 + sizeof(wide_manifest) + 1];
+        size_t mlen = strlen(main_manifest), k;
+
+        ok(mlen > 0 && mlen < ARRAY_SIZE(wide_manifest), "main_manifest len = %u\n", (UINT)mlen);
+        if (mlen > 0 && mlen < ARRAY_SIZE(wide_manifest))
+        {
+            DWORD byte_len = (DWORD)(mlen * sizeof(WCHAR));
+            for (k = 0; k < mlen; k++)
+                wide_manifest[k] = (WCHAR)(unsigned char)main_manifest[k];
+            utf16_buf[0] = 0xFF;
+            utf16_buf[1] = 0xFE;
+            memcpy(utf16_buf + 2, wide_manifest, byte_len);
+
+            /* Valid even-byte UTF-16LE manifest must work */
+            ok(write_file_bytes(valid_utf16_path, utf16_buf, 2 + byte_len), "write valid utf16 manifest\n");
+            SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", valid_utf16_path);
+            run_spawned_child(self_exe, L"child_env_manifest", FALSE);
+            SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", NULL);
+
+            /* Odd-byte UTF-16LE manifest must be rejected by both kernelbase and ntdll */
+            utf16_buf[2 + byte_len] = 0x20;
+            ok(write_file_bytes(odd_utf16_path, utf16_buf, 2 + byte_len + 1), "write odd utf16 manifest\n");
+            SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", odd_utf16_path);
+            run_spawned_child(self_exe, L"child_unrelated", FALSE);
+            SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", NULL);
+        }
+
+        /* EOF-truncated <Identity tag without '>' must be rejected by both kernelbase and ntdll */
+        ok(write_file_bytes(trunc_xml_path, trunc_manifest, (DWORD)strlen(trunc_manifest)), "write trunc manifest\n");
+        SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", trunc_xml_path);
+        run_spawned_child(self_exe, L"child_unrelated", FALSE);
+        SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", NULL);
+    }
+
     /* Cleanup */
+    DeleteFileW(valid_utf16_path);
+    DeleteFileW(trunc_xml_path);
+    DeleteFileW(odd_utf16_path);
+    if (has_dir_symlink) RemoveDirectoryW(escape_dir);
+    if (has_file_symlink) DeleteFileW(escape_link);
     DeleteFileW(outside_dll);
     DeleteFileW(dep_dll);
     DeleteFileW(nested_dll);

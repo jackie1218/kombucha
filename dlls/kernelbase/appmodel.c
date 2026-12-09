@@ -35,6 +35,7 @@
 
 #include "kernelbase.h"
 #include "wine/debug.h"
+#include "wine/list.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(ver);
 
@@ -45,7 +46,6 @@ WINE_DEFAULT_DEBUG_CHANNEL(ver);
 #define APPX_MAX_GRAPH_PACKAGES 64
 #define APPX_MAX_SIBLING_DIRS   128
 #define APPX_MAX_REG_SUBKEYS    256
-#define PACKAGE_INFO_REF_MAGIC  0x41505058u
 
 #define APPX_ENTRY_MAIN         0x0001u
 #define APPX_ENTRY_DIRECT       0x0002u
@@ -120,13 +120,17 @@ struct appx_process_state
 
 struct _PACKAGE_INFO_REFERENCE
 {
-    UINT32 magic;
+    struct list entry;
+    LONG refcount;
+    BOOL closed;
     UINT32 package_count;
     struct appx_package_entry packages[APPX_MAX_GRAPH_PACKAGES];
 };
 
 static INIT_ONCE process_package_once = INIT_ONCE_STATIC_INIT;
 static struct appx_process_state process_package_state;
+static RTL_SRWLOCK package_info_lock = RTL_SRWLOCK_INIT;
+static struct list package_info_list = LIST_INIT( package_info_list );
 
 /* =========================================================================
  * String Grammar, Validation & FIPS 180-4 SHA-256 + Base32 Publisher ID
@@ -616,10 +620,10 @@ static WCHAR *canonicalize_dir_path( const WCHAR *path )
     len = GetFullPathNameW( path, 0, NULL, NULL );
     if (!len) return NULL;
 
-    full = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) );
+    full = HeapAlloc( GetProcessHeap(), 0, (len + 2) * sizeof(WCHAR) );
     if (!full) return NULL;
     flen = GetFullPathNameW( path, len + 1, full, NULL );
-    if (!flen || flen > len)
+    if (!flen || flen >= len + 1)
     {
         HeapFree( GetProcessHeap(), 0, full );
         return NULL;
@@ -717,8 +721,13 @@ static BOOL read_manifest_file( const WCHAR *path, WCHAR **xml_out, size_t *char
     while (total_read < raw_size)
     {
         DWORD chunk = 0;
-        if (!ReadFile( file, raw + total_read, raw_size - total_read, &chunk, NULL ) || !chunk)
-            break;
+        if (!ReadFile( file, raw + total_read, raw_size - total_read, &chunk, NULL ))
+        {
+            CloseHandle( file );
+            HeapFree( GetProcessHeap(), 0, raw );
+            return FALSE;
+        }
+        if (!chunk) break;
         total_read += chunk;
     }
     CloseHandle( file );
@@ -731,6 +740,11 @@ static BOOL read_manifest_file( const WCHAR *path, WCHAR **xml_out, size_t *char
 
     if (total_read >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
     {
+        if (total_read <= 2 || ((total_read - 2) & 1))
+        {
+            HeapFree( GetProcessHeap(), 0, raw );
+            return FALSE;
+        }
         chars = (total_read - 2) / sizeof(WCHAR);
         wide = HeapAlloc( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
         if (wide)
@@ -742,6 +756,11 @@ static BOOL read_manifest_file( const WCHAR *path, WCHAR **xml_out, size_t *char
     else if (total_read >= 2 && raw[0] == 0xFE && raw[1] == 0xFF)
     {
         size_t i;
+        if (total_read <= 2 || ((total_read - 2) & 1))
+        {
+            HeapFree( GetProcessHeap(), 0, raw );
+            return FALSE;
+        }
         chars = (total_read - 2) / sizeof(WCHAR);
         wide = HeapAlloc( GetProcessHeap(), 0, (chars + 1) * sizeof(WCHAR) );
         if (wide)
@@ -836,9 +855,18 @@ static WCHAR *xml_unescape_dup( const WCHAR *src, size_t len )
                             if (cp > 0x10FFFF) ok = FALSE;
                         }
                     }
-                    if (ok && cp > 0 && cp <= 0xFFFF)
+                    if (ok && cp > 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF))
                     {
-                        out[o++] = (WCHAR)cp;
+                        if (cp <= 0xFFFF)
+                        {
+                            out[o++] = (WCHAR)cp;
+                        }
+                        else
+                        {
+                            UINT32 v = cp - 0x10000;
+                            out[o++] = (WCHAR)(0xD800 + (v >> 10));
+                            out[o++] = (WCHAR)(0xDC00 + (v & 0x3FF));
+                        }
                         i = semi + 1;
                         continue;
                     }
@@ -939,19 +967,20 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
                 p += 3;
                 while (end - p >= 3 && !(p[0] == '-' && p[1] == '-' && p[2] == '>')) p++;
                 if (end - p >= 3) p += 3;
-                else break;
+                else { free_parsed_manifest( out ); return FALSE; }
             }
             else if (end - p >= 8 && !wcsncmp( p + 1, L"[CDATA[", 7 ))
             {
                 p += 8;
                 while (end - p >= 3 && !(p[0] == ']' && p[1] == ']' && p[2] == '>')) p++;
                 if (end - p >= 3) p += 3;
-                else break;
+                else { free_parsed_manifest( out ); return FALSE; }
             }
             else
             {
                 while (p < end && *p != '>') p++;
                 if (p < end) p++;
+                else { free_parsed_manifest( out ); return FALSE; }
             }
             continue;
         }
@@ -961,7 +990,7 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
             p++;
             while (end - p >= 2 && !(p[0] == '?' && p[1] == '>')) p++;
             if (end - p >= 2) p += 2;
-            else break;
+            else { free_parsed_manifest( out ); return FALSE; }
             continue;
         }
 
@@ -970,6 +999,7 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
             p++;
             while (p < end && *p != '>') p++;
             if (p < end) p++;
+            else { free_parsed_manifest( out ); return FALSE; }
             if (depth > 0) depth--;
             continue;
         }
@@ -977,7 +1007,7 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
         {
             const WCHAR *tag_start = p, *local_tag;
             size_t tag_len, local_len;
-            BOOL self_closing = FALSE;
+            BOOL self_closing = FALSE, tag_closed = FALSE;
             BOOL is_identity = FALSE, is_application = FALSE, is_dependency = FALSE;
             WCHAR *id_name = NULL, *id_pub = NULL, *id_ver = NULL, *id_arch = NULL, *id_res = NULL;
             WCHAR *app_id = NULL, *app_exe = NULL, *app_ep = NULL;
@@ -1018,11 +1048,16 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
                     self_closing = TRUE;
                     p++;
                     while (p < end && *p != '>') p++;
-                    if (p < end) p++;
+                    if (p < end)
+                    {
+                        tag_closed = TRUE;
+                        p++;
+                    }
                     break;
                 }
                 if (*p == '>')
                 {
+                    tag_closed = TRUE;
                     p++;
                     break;
                 }
@@ -1046,8 +1081,9 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
                 quote = *p++;
                 val_start = p;
                 while (p < end && *p != quote) p++;
+                if (p >= end) break;
                 val_len = p - val_start;
-                if (p < end && *p == quote) p++;
+                p++;
 
                 if (aname_len >= 5 && !wcsncmp( aname_start, L"xmlns", 5 ) &&
                     (aname_len == 5 || aname_start[5] == ':'))
@@ -1086,6 +1122,23 @@ static BOOL parse_appx_manifest_xml( const WCHAR *xml, size_t xml_len, struct pa
                     else if (xml_name_eq( alocal, alocal_len, L"Publisher" ) && !dep_pub)
                         dep_pub = xml_unescape_dup( val_start, val_len );
                 }
+            }
+
+            if (!tag_closed)
+            {
+                HeapFree( GetProcessHeap(), 0, id_name );
+                HeapFree( GetProcessHeap(), 0, id_pub );
+                HeapFree( GetProcessHeap(), 0, id_ver );
+                HeapFree( GetProcessHeap(), 0, id_arch );
+                HeapFree( GetProcessHeap(), 0, id_res );
+                HeapFree( GetProcessHeap(), 0, app_id );
+                HeapFree( GetProcessHeap(), 0, app_exe );
+                HeapFree( GetProcessHeap(), 0, app_ep );
+                HeapFree( GetProcessHeap(), 0, dep_name );
+                HeapFree( GetProcessHeap(), 0, dep_minver );
+                HeapFree( GetProcessHeap(), 0, dep_pub );
+                free_parsed_manifest( out );
+                return FALSE;
             }
 
             if (is_identity && !out->has_identity)
@@ -1262,10 +1315,12 @@ static WCHAR *lookup_registered_package_path( const WCHAR *full_name )
             if (RegQueryValueExW( key, value_names[v], NULL, &type, NULL, &cb ) == ERROR_SUCCESS &&
                 (type == REG_SZ || type == REG_EXPAND_SZ) && cb >= sizeof(WCHAR) && cb <= 65536)
             {
-                WCHAR *buf = HeapAlloc( GetProcessHeap(), 0, cb + sizeof(WCHAR) );
+                DWORD alloc_cb = cb;
+                WCHAR *buf = HeapAlloc( GetProcessHeap(), 0, alloc_cb + sizeof(WCHAR) );
                 if (buf)
                 {
-                    if (RegQueryValueExW( key, value_names[v], NULL, &type, (BYTE *)buf, &cb ) == ERROR_SUCCESS)
+                    if (RegQueryValueExW( key, value_names[v], NULL, &type, (BYTE *)buf, &cb ) == ERROR_SUCCESS &&
+                        (type == REG_SZ || type == REG_EXPAND_SZ) && cb >= sizeof(WCHAR) && cb <= alloc_cb)
                     {
                         WCHAR *canon;
                         DWORD attrs;
@@ -1303,30 +1358,32 @@ static BOOL build_package_entry_from_fullname( const WCHAR *full_name, const WCH
 {
     struct parsed_package_full_name parsed;
     WCHAR *manifest_path;
-    struct parsed_appx_manifest manifest;
 
     memset( out, 0, sizeof(*out) );
     if (!parse_package_full_name( full_name, &parsed )) return FALSE;
 
     if (dir_path && (manifest_path = join_path_2( dir_path, L"AppxManifest.xml" )))
     {
-        if (load_manifest_from_file( manifest_path, dir_path, &manifest ))
+        struct parsed_appx_manifest *manifest = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*manifest) );
+        if (manifest && load_manifest_from_file( manifest_path, dir_path, manifest ))
         {
             HeapFree( GetProcessHeap(), 0, manifest_path );
-            if (!wcsicmp( manifest.pkg.full_name, full_name ))
+            if (!wcsicmp( manifest->pkg.full_name, full_name ))
             {
-                *out = manifest.pkg;
-                manifest.pkg.publisher = NULL;
-                manifest.pkg.path = NULL;
-                free_parsed_manifest( &manifest );
+                *out = manifest->pkg;
+                manifest->pkg.publisher = NULL;
+                manifest->pkg.path = NULL;
+                free_parsed_manifest( manifest );
+                HeapFree( GetProcessHeap(), 0, manifest );
                 return TRUE;
             }
-            free_parsed_manifest( &manifest );
+            free_parsed_manifest( manifest );
         }
         else
         {
             HeapFree( GetProcessHeap(), 0, manifest_path );
         }
+        HeapFree( GetProcessHeap(), 0, manifest );
     }
 
     memcpy( out->name, parsed.name, parsed.name_len * sizeof(WCHAR) );
@@ -1423,15 +1480,17 @@ static void resolve_manifest_dependencies( const struct appx_dependency_decl *de
             {
                 WIN32_FIND_DATAW fd;
                 HANDLE hfind = FindFirstFileW( pattern, &fd );
+                struct parsed_appx_manifest *sib = NULL;
                 UINT32 scanned = 0;
 
                 HeapFree( GetProcessHeap(), 0, pattern );
                 if (hfind != INVALID_HANDLE_VALUE)
+                    sib = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*sib) );
+                if (hfind != INVALID_HANDLE_VALUE && sib)
                 {
                     do
                     {
                         WCHAR *sib_dir, *sib_manifest;
-                        struct parsed_appx_manifest sib;
 
                         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
                         if (!wcscmp( fd.cFileName, L"." ) || !wcscmp( fd.cFileName, L".." )) continue;
@@ -1445,28 +1504,29 @@ static void resolve_manifest_dependencies( const struct appx_dependency_decl *de
                             continue;
                         }
                         sib_manifest = join_path_2( sib_dir, L"AppxManifest.xml" );
-                        if (sib_manifest && load_manifest_from_file( sib_manifest, sib_dir, &sib ))
+                        if (sib_manifest && load_manifest_from_file( sib_manifest, sib_dir, sib ))
                         {
-                            BOOL match = !wcsicmp( sib.pkg.name, dep->name ) &&
-                                         sib.pkg.version.Version >= dep->min_version.Version &&
-                                         (!dep->has_publisher || !wcsicmp( sib.pkg.publisher_id, dep->publisher_id )) &&
-                                         (!have_best || sib.pkg.version.Version > best.version.Version);
+                            BOOL match = !wcsicmp( sib->pkg.name, dep->name ) &&
+                                         sib->pkg.version.Version >= dep->min_version.Version &&
+                                         (!dep->has_publisher || !wcsicmp( sib->pkg.publisher_id, dep->publisher_id )) &&
+                                         (!have_best || sib->pkg.version.Version > best.version.Version);
                             if (match)
                             {
                                 if (have_best) free_package_entry( &best );
-                                best = sib.pkg;
-                                sib.pkg.publisher = NULL;
-                                sib.pkg.path = NULL;
+                                best = sib->pkg;
+                                sib->pkg.publisher = NULL;
+                                sib->pkg.path = NULL;
                                 have_best = TRUE;
                             }
-                            free_parsed_manifest( &sib );
+                            free_parsed_manifest( sib );
                         }
                         HeapFree( GetProcessHeap(), 0, sib_manifest );
                         HeapFree( GetProcessHeap(), 0, sib_dir );
                     }
                     while (FindNextFileW( hfind, &fd ));
-                    FindClose( hfind );
                 }
+                HeapFree( GetProcessHeap(), 0, sib );
+                if (hfind != INVALID_HANDLE_VALUE) FindClose( hfind );
             }
         }
 
@@ -1613,19 +1673,22 @@ static BOOL discover_package_for_exe( const WCHAR *exe_path, const WCHAR *env_ap
 {
     WCHAR *exe_dir = NULL, *parent_dir = NULL, *manifest_path = NULL;
     const WCHAR *exe_rel = NULL;
-    struct parsed_appx_manifest manifest;
+    struct parsed_appx_manifest *manifest = NULL;
     BOOL ret = FALSE;
 
     if (!exe_path || !get_parent_directory( exe_path, &exe_dir, &exe_rel ))
         return FALSE;
 
+    manifest = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*manifest) );
+    if (!manifest) goto done;
+
     /* Check <ExeDir>\AppxManifest.xml */
     if ((manifest_path = join_path_2( exe_dir, L"AppxManifest.xml" )))
     {
-        if (load_manifest_from_file( manifest_path, exe_dir, &manifest ))
+        if (load_manifest_from_file( manifest_path, exe_dir, manifest ))
         {
-            ret = populate_state_from_manifest( &manifest, exe_rel, env_appid, FALSE, resolve_deps, st );
-            free_parsed_manifest( &manifest );
+            ret = populate_state_from_manifest( manifest, exe_rel, env_appid, FALSE, resolve_deps, st );
+            free_parsed_manifest( manifest );
         }
         HeapFree( GetProcessHeap(), 0, manifest_path );
         if (ret) goto done;
@@ -1640,16 +1703,17 @@ static BOOL discover_package_for_exe( const WCHAR *exe_path, const WCHAR *env_ap
 
         if ((manifest_path = join_path_2( parent_dir, L"AppxManifest.xml" )))
         {
-            if (load_manifest_from_file( manifest_path, parent_dir, &manifest ))
+            if (load_manifest_from_file( manifest_path, parent_dir, manifest ))
             {
-                ret = populate_state_from_manifest( &manifest, sub_rel, env_appid, TRUE, resolve_deps, st );
-                free_parsed_manifest( &manifest );
+                ret = populate_state_from_manifest( manifest, sub_rel, env_appid, TRUE, resolve_deps, st );
+                free_parsed_manifest( manifest );
             }
             HeapFree( GetProcessHeap(), 0, manifest_path );
         }
     }
 
 done:
+    HeapFree( GetProcessHeap(), 0, manifest );
     HeapFree( GetProcessHeap(), 0, parent_dir );
     HeapFree( GetProcessHeap(), 0, exe_dir );
     return ret;
@@ -1682,7 +1746,7 @@ static BOOL CALLBACK init_process_package_state( INIT_ONCE *once, void *param, v
 {
     WCHAR *env_manifest = NULL, *env_appid = NULL, *env_fullname = NULL;
     WCHAR *env_pkgpath = NULL, *env_desktop = NULL, *exe_path = NULL;
-    struct parsed_appx_manifest manifest;
+    struct parsed_appx_manifest *manifest = NULL;
 
     memset( &process_package_state, 0, sizeof(process_package_state) );
 
@@ -1693,18 +1757,23 @@ static BOOL CALLBACK init_process_package_state( INIT_ONCE *once, void *param, v
     /* Priority 1: Explicit WINE_APPX_MANIFEST override */
     if (env_manifest)
     {
-        if (load_manifest_from_file( env_manifest, NULL, &manifest ))
+        manifest = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*manifest) );
+        if (manifest && load_manifest_from_file( env_manifest, NULL, manifest ))
         {
             const WCHAR *rel = NULL;
-            if (exe_path && manifest.pkg.path)
+            if (exe_path && manifest->pkg.path)
             {
-                size_t rlen = wcslen( manifest.pkg.path );
-                if (rlen > 0 && !wcsnicmp( exe_path, manifest.pkg.path, rlen ) &&
-                    (exe_path[rlen] == '\\' || exe_path[rlen] == '/'))
-                    rel = exe_path + rlen + 1;
+                size_t rlen = wcslen( manifest->pkg.path );
+                if (rlen > 0 && !wcsnicmp( exe_path, manifest->pkg.path, rlen ))
+                {
+                    if (manifest->pkg.path[rlen - 1] == '\\' || manifest->pkg.path[rlen - 1] == '/')
+                        rel = exe_path + rlen;
+                    else if (exe_path[rlen] == '\\' || exe_path[rlen] == '/')
+                        rel = exe_path + rlen + 1;
+                }
             }
-            populate_state_from_manifest( &manifest, rel, env_appid, FALSE, TRUE, &process_package_state );
-            free_parsed_manifest( &manifest );
+            populate_state_from_manifest( manifest, rel, env_appid, FALSE, TRUE, &process_package_state );
+            free_parsed_manifest( manifest );
         }
         goto done;
     }
@@ -1730,18 +1799,19 @@ static BOOL CALLBACK init_process_package_state( INIT_ONCE *once, void *param, v
 
         if (dir && (mpath = join_path_2( dir, L"AppxManifest.xml" )))
         {
-            if (load_manifest_from_file( mpath, dir, &manifest ))
+            manifest = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*manifest) );
+            if (manifest && load_manifest_from_file( mpath, dir, manifest ))
             {
-                if (populate_state_from_manifest( &manifest, NULL, env_appid, FALSE, TRUE,
+                if (populate_state_from_manifest( manifest, NULL, env_appid, FALSE, TRUE,
                                                   &process_package_state ))
                 {
                     wcscpy( process_package_state.packages[0].full_name, env_fullname );
-                    free_parsed_manifest( &manifest );
+                    free_parsed_manifest( manifest );
                     HeapFree( GetProcessHeap(), 0, mpath );
                     HeapFree( GetProcessHeap(), 0, dir );
                     goto done;
                 }
-                free_parsed_manifest( &manifest );
+                free_parsed_manifest( manifest );
             }
             HeapFree( GetProcessHeap(), 0, mpath );
         }
@@ -1770,6 +1840,7 @@ static BOOL CALLBACK init_process_package_state( INIT_ONCE *once, void *param, v
     }
 
 done:
+    HeapFree( GetProcessHeap(), 0, manifest );
     HeapFree( GetProcessHeap(), 0, env_desktop );
     HeapFree( GetProcessHeap(), 0, env_pkgpath );
     HeapFree( GetProcessHeap(), 0, env_fullname );
@@ -1807,6 +1878,67 @@ static BOOL is_path_within_root( const WCHAR *root, const WCHAR *candidate )
     return candidate[rlen] == '\\';
 }
 
+static WCHAR *get_final_path_by_handle_dup( HANDLE h )
+{
+    DWORD len = GetFinalPathNameByHandleW( h, NULL, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS );
+    WCHAR *buf;
+    DWORD res;
+    size_t i;
+
+    if (!len) return NULL;
+    buf = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) );
+    if (!buf) return NULL;
+    res = GetFinalPathNameByHandleW( h, buf, len + 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS );
+    if (!res || res > len)
+    {
+        HeapFree( GetProcessHeap(), 0, buf );
+        return NULL;
+    }
+    buf[res] = 0;
+    for (i = 0; i < res; i++)
+        if (buf[i] == '/') buf[i] = '\\';
+    return buf;
+}
+
+static BOOL verify_final_path_within_root( const WCHAR *root, const WCHAR *target )
+{
+    HANDLE hroot, htarget;
+    WCHAR *final_root = NULL, *final_target = NULL;
+    BOOL ok = FALSE;
+    size_t rlen;
+
+    hroot = CreateFileW( root, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
+    if (hroot == INVALID_HANDLE_VALUE) return FALSE;
+
+    htarget = CreateFileW( target, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
+    if (htarget == INVALID_HANDLE_VALUE)
+    {
+        CloseHandle( hroot );
+        return FALSE;
+    }
+
+    final_root = get_final_path_by_handle_dup( hroot );
+    final_target = get_final_path_by_handle_dup( htarget );
+    CloseHandle( htarget );
+    CloseHandle( hroot );
+
+    if (final_root && final_target)
+    {
+        rlen = wcslen( final_root );
+        while (rlen > 7 && final_root[rlen - 1] == '\\')
+            final_root[--rlen] = 0;
+        if (rlen > 3 && final_root[1] == ':' && final_root[rlen - 1] == '\\')
+            final_root[--rlen] = 0;
+        ok = is_path_within_root( final_root, final_target );
+    }
+
+    HeapFree( GetProcessHeap(), 0, final_target );
+    HeapFree( GetProcessHeap(), 0, final_root );
+    return ok;
+}
+
 BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_out, DWORD *err_out )
 {
     const struct appx_process_state *st;
@@ -1832,16 +1964,16 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
         return FALSE;
     }
 
-    /* Reject drive letters, ADS colons, and any ".." path traversal segment */
+    /* Reject control chars, drive/ADS colons, and ".." / trailing-space/dot traversal segments */
     p = rel_name;
     while (*p)
     {
         const WCHAR *seg = p;
-        size_t seg_len;
+        size_t seg_len, trim;
 
         while (*p && *p != '\\' && *p != '/')
         {
-            if (*p == ':')
+            if (*p == ':' || *p < 0x20)
             {
                 *err_out = ERROR_INVALID_PARAMETER;
                 return FALSE;
@@ -1849,7 +1981,15 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
             p++;
         }
         seg_len = p - seg;
-        if (seg_len == 2 && seg[0] == '.' && seg[1] == '.')
+        trim = seg_len;
+        while (trim > 0 && seg[trim - 1] == ' ') trim--;
+        if (trim == 2 && seg[0] == '.' && seg[1] == '.')
+        {
+            *err_out = ERROR_INVALID_PARAMETER;
+            return FALSE;
+        }
+        while (trim > 0 && (seg[trim - 1] == ' ' || seg[trim - 1] == '.')) trim--;
+        if (trim == 0 && seg_len > 0 && !(seg_len == 1 && seg[0] == '.'))
         {
             *err_out = ERROR_INVALID_PARAMETER;
             return FALSE;
@@ -1868,7 +2008,7 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
     {
         const WCHAR *root = st->packages[i].path;
         WCHAR *joined, *canon;
-        DWORD full_len, attrs;
+        DWORD full_len, res_len, attrs;
         size_t j;
         const WCHAR *leaf;
         BOOL has_dot;
@@ -1892,13 +2032,13 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
             HeapFree( GetProcessHeap(), 0, joined );
             continue;
         }
-        if (!GetFullPathNameW( joined, full_len + 1, canon, NULL ))
+        res_len = GetFullPathNameW( joined, full_len + 1, canon, NULL );
+        HeapFree( GetProcessHeap(), 0, joined );
+        if (!res_len || res_len >= full_len)
         {
             HeapFree( GetProcessHeap(), 0, canon );
-            HeapFree( GetProcessHeap(), 0, joined );
             continue;
         }
-        HeapFree( GetProcessHeap(), 0, joined );
 
         if (!is_path_within_root( root, canon ))
         {
@@ -1910,6 +2050,12 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
         attrs = GetFileAttributesW( canon );
         if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
         {
+            if (!verify_final_path_within_root( root, canon ))
+            {
+                HeapFree( GetProcessHeap(), 0, canon );
+                *err_out = ERROR_INVALID_PARAMETER;
+                return FALSE;
+            }
             *resolved_out = canon;
             return TRUE;
         }
@@ -1924,6 +2070,12 @@ BOOL appmodel_resolve_packaged_library( const WCHAR *rel_name, WCHAR **resolved_
             attrs = GetFileAttributesW( canon );
             if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY))
             {
+                if (!verify_final_path_within_root( root, canon ))
+                {
+                    HeapFree( GetProcessHeap(), 0, canon );
+                    *err_out = ERROR_INVALID_PARAMETER;
+                    return FALSE;
+                }
                 *resolved_out = canon;
                 return TRUE;
             }
@@ -2144,31 +2296,73 @@ static LONG validate_process_handle_for_appmodel( HANDLE process )
     return ERROR_SUCCESS;
 }
 
-static BOOL query_target_process_package( HANDLE process, struct appx_process_state *out )
+static struct appx_process_state *query_target_process_package( HANDLE process )
 {
     DWORD cap = MAX_PATH;
     WCHAR *exe_path = NULL;
-    BOOL ret = FALSE;
-
-    memset( out, 0, sizeof(*out) );
+    struct appx_process_state *out;
 
     for (;;)
     {
         DWORD size = cap;
         exe_path = HeapAlloc( GetProcessHeap(), 0, cap * sizeof(WCHAR) );
-        if (!exe_path) return FALSE;
+        if (!exe_path) return NULL;
         if (QueryFullProcessImageNameW( process, 0, exe_path, &size ))
             break;
         HeapFree( GetProcessHeap(), 0, exe_path );
         exe_path = NULL;
         if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || cap >= 32768)
-            return FALSE;
+            return NULL;
         cap *= 2;
     }
 
-    ret = discover_package_for_exe( exe_path, NULL, FALSE, out );
+    out = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*out) );
+    if (out && !discover_package_for_exe( exe_path, NULL, FALSE, out ))
+    {
+        free_process_state( out );
+        HeapFree( GetProcessHeap(), 0, out );
+        out = NULL;
+    }
     HeapFree( GetProcessHeap(), 0, exe_path );
-    return ret;
+    return out;
+}
+
+static void destroy_package_info_ref( struct _PACKAGE_INFO_REFERENCE *handle )
+{
+    UINT32 i;
+
+    for (i = 0; i < handle->package_count; i++)
+        free_package_entry( &handle->packages[i] );
+    HeapFree( GetProcessHeap(), 0, handle );
+}
+
+static struct _PACKAGE_INFO_REFERENCE *acquire_package_info_ref( PACKAGE_INFO_REFERENCE ref )
+{
+    struct _PACKAGE_INFO_REFERENCE *cur, *found = NULL;
+
+    if (!ref) return NULL;
+    RtlAcquireSRWLockExclusive( &package_info_lock );
+    LIST_FOR_EACH_ENTRY( cur, &package_info_list, struct _PACKAGE_INFO_REFERENCE, entry )
+    {
+        if (cur == ref && !cur->closed)
+        {
+            cur->refcount++;
+            found = cur;
+            break;
+        }
+    }
+    RtlReleaseSRWLockExclusive( &package_info_lock );
+    return found;
+}
+
+static void release_package_info_ref( struct _PACKAGE_INFO_REFERENCE *handle )
+{
+    LONG refs;
+
+    RtlAcquireSRWLockExclusive( &package_info_lock );
+    refs = --handle->refcount;
+    RtlReleaseSRWLockExclusive( &package_info_lock );
+    if (refs == 0) destroy_package_info_ref( handle );
 }
 
 static BOOL find_package_by_fullname( const WCHAR *full_name, struct appx_package_entry *out,
@@ -2352,7 +2546,7 @@ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetCurrentPackagePath( UINT32 *length, WCHAR
  */
 LONG WINAPI GetApplicationUserModelId( HANDLE process, UINT32 *length, WCHAR *id )
 {
-    struct appx_process_state target;
+    struct appx_process_state *target;
     LONG ret;
 
     TRACE( "(%p %p %p)\n", process, length, id );
@@ -2362,11 +2556,12 @@ LONG WINAPI GetApplicationUserModelId( HANDLE process, UINT32 *length, WCHAR *id
     if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
         return GetCurrentApplicationUserModelId( length, id );
 
-    if (!query_target_process_package( process, &target ))
+    if (!(target = query_target_process_package( process )))
         return APPMODEL_ERROR_NO_APPLICATION;
 
-    ret = copy_out_wstr( target.active_aumid, length, id );
-    free_process_state( &target );
+    ret = copy_out_wstr( target->active_aumid, length, id );
+    free_process_state( target );
+    HeapFree( GetProcessHeap(), 0, target );
     return ret;
 }
 
@@ -2375,7 +2570,7 @@ LONG WINAPI GetApplicationUserModelId( HANDLE process, UINT32 *length, WCHAR *id
  */
 LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFullName( HANDLE process, UINT32 *length, WCHAR *name )
 {
-    struct appx_process_state target;
+    struct appx_process_state *target;
     LONG ret;
 
     TRACE( "(%p %p %p)\n", process, length, name );
@@ -2385,11 +2580,12 @@ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFullName( HANDLE process, UINT32 *
     if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
         return GetCurrentPackageFullName( length, name );
 
-    if (!query_target_process_package( process, &target ))
+    if (!(target = query_target_process_package( process )))
         return APPMODEL_ERROR_NO_PACKAGE;
 
-    ret = copy_out_wstr( target.packages[0].full_name, length, name );
-    free_process_state( &target );
+    ret = copy_out_wstr( target->packages[0].full_name, length, name );
+    free_process_state( target );
+    HeapFree( GetProcessHeap(), 0, target );
     return ret;
 }
 
@@ -2398,7 +2594,7 @@ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFullName( HANDLE process, UINT32 *
  */
 LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFamilyName( HANDLE process, UINT32 *length, WCHAR *name )
 {
-    struct appx_process_state target;
+    struct appx_process_state *target;
     LONG ret;
 
     TRACE( "(%p %p %p)\n", process, length, name );
@@ -2408,11 +2604,12 @@ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFamilyName( HANDLE process, UINT32
     if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
         return GetCurrentPackageFamilyName( length, name );
 
-    if (!query_target_process_package( process, &target ))
+    if (!(target = query_target_process_package( process )))
         return APPMODEL_ERROR_NO_PACKAGE;
 
-    ret = copy_out_wstr( target.packages[0].family_name, length, name );
-    free_process_state( &target );
+    ret = copy_out_wstr( target->packages[0].family_name, length, name );
+    free_process_state( target );
+    HeapFree( GetProcessHeap(), 0, target );
     return ret;
 }
 
@@ -2421,7 +2618,7 @@ LONG WINAPI /* DECLSPEC_HOTPATCH */ GetPackageFamilyName( HANDLE process, UINT32
  */
 LONG WINAPI GetPackageId( HANDLE process, UINT32 *length, BYTE *buffer )
 {
-    struct appx_process_state target;
+    struct appx_process_state *target;
     LONG ret;
 
     TRACE( "(%p %p %p)\n", process, length, buffer );
@@ -2431,11 +2628,12 @@ LONG WINAPI GetPackageId( HANDLE process, UINT32 *length, BYTE *buffer )
     if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
         return GetCurrentPackageId( length, buffer );
 
-    if (!query_target_process_package( process, &target ))
+    if (!(target = query_target_process_package( process )))
         return APPMODEL_ERROR_NO_PACKAGE;
 
-    ret = pack_package_id( &target.packages[0], TRUE, length, buffer );
-    free_process_state( &target );
+    ret = pack_package_id( &target->packages[0], TRUE, length, buffer );
+    free_process_state( target );
+    HeapFree( GetProcessHeap(), 0, target );
     return ret;
 }
 
@@ -2516,7 +2714,8 @@ LONG WINAPI OpenPackageInfoByFullName( const WCHAR *full_name, UINT32 reserved, 
         free_package_entry( &pkg );
         return ERROR_OUTOFMEMORY;
     }
-    handle->magic = PACKAGE_INFO_REF_MAGIC;
+    handle->refcount = 1;
+    handle->closed = FALSE;
 
     if (is_current_main)
     {
@@ -2528,8 +2727,7 @@ LONG WINAPI OpenPackageInfoByFullName( const WCHAR *full_name, UINT32 reserved, 
         {
             if (!copy_package_entry( &handle->packages[i], &st->packages[i] ))
             {
-                while (i > 0) free_package_entry( &handle->packages[--i] );
-                HeapFree( GetProcessHeap(), 0, handle );
+                destroy_package_info_ref( handle );
                 return ERROR_OUTOFMEMORY;
             }
             handle->package_count++;
@@ -2545,17 +2743,22 @@ LONG WINAPI OpenPackageInfoByFullName( const WCHAR *full_name, UINT32 reserved, 
 
         if (mpath)
         {
-            struct parsed_appx_manifest manifest;
-            if (load_manifest_from_file( mpath, pkg.path, &manifest ))
+            struct parsed_appx_manifest *manifest = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*manifest) );
+            if (manifest && load_manifest_from_file( mpath, pkg.path, manifest ))
             {
-                if (manifest.dep_count > 0)
-                    resolve_manifest_dependencies( manifest.deps, manifest.dep_count, pkg.path,
+                if (manifest->dep_count > 0)
+                    resolve_manifest_dependencies( manifest->deps, manifest->dep_count, pkg.path,
                                                    handle->packages, &handle->package_count );
-                free_parsed_manifest( &manifest );
+                free_parsed_manifest( manifest );
             }
+            HeapFree( GetProcessHeap(), 0, manifest );
             HeapFree( GetProcessHeap(), 0, mpath );
         }
     }
+
+    RtlAcquireSRWLockExclusive( &package_info_lock );
+    list_add_tail( &package_info_list, &handle->entry );
+    RtlReleaseSRWLockExclusive( &package_info_lock );
 
     *ref = handle;
     return ERROR_SUCCESS;
@@ -2567,14 +2770,21 @@ LONG WINAPI OpenPackageInfoByFullName( const WCHAR *full_name, UINT32 reserved, 
 LONG WINAPI GetPackageInfo2( PACKAGE_INFO_REFERENCE ref, UINT32 flags, PackagePathType path_type,
                              UINT32 *buffer_length, BYTE *buffer, UINT32 *count )
 {
+    struct _PACKAGE_INFO_REFERENCE *handle;
+    LONG ret;
+
     TRACE( "(%p %#x %d %p %p %p)\n", ref, flags, path_type, buffer_length, buffer, count );
-    if (!ref || ref->magic != PACKAGE_INFO_REF_MAGIC ||
-        !buffer_length || (*buffer_length && !buffer) || (buffer && !count) ||
+    if (!ref || !buffer_length || (*buffer_length && !buffer) || (buffer && !count) ||
         (UINT32)path_type > PackagePathType_EffectiveExternal)
         return ERROR_INVALID_PARAMETER;
 
-    return pack_package_info_list( ref->packages, ref->package_count, flags, path_type,
-                                   buffer_length, buffer, count );
+    if (!(handle = acquire_package_info_ref( ref )))
+        return ERROR_INVALID_PARAMETER;
+
+    ret = pack_package_info_list( handle->packages, handle->package_count, flags, path_type,
+                                  buffer_length, buffer, count );
+    release_package_info_ref( handle );
+    return ret;
 }
 
 /***********************************************************************
@@ -2591,15 +2801,28 @@ LONG WINAPI GetPackageInfo( PACKAGE_INFO_REFERENCE ref, UINT32 flags, UINT32 *bu
  */
 LONG WINAPI ClosePackageInfo( PACKAGE_INFO_REFERENCE ref )
 {
-    UINT32 i;
+    struct _PACKAGE_INFO_REFERENCE *cur, *found = NULL;
+    LONG refs = 0;
 
     TRACE( "(%p)\n", ref );
-    if (!ref || ref->magic != PACKAGE_INFO_REF_MAGIC) return ERROR_INVALID_PARAMETER;
+    if (!ref) return ERROR_INVALID_PARAMETER;
 
-    ref->magic = 0;
-    for (i = 0; i < ref->package_count; i++)
-        free_package_entry( &ref->packages[i] );
-    HeapFree( GetProcessHeap(), 0, ref );
+    RtlAcquireSRWLockExclusive( &package_info_lock );
+    LIST_FOR_EACH_ENTRY( cur, &package_info_list, struct _PACKAGE_INFO_REFERENCE, entry )
+    {
+        if (cur == ref)
+        {
+            list_remove( &cur->entry );
+            cur->closed = TRUE;
+            refs = --cur->refcount;
+            found = cur;
+            break;
+        }
+    }
+    RtlReleaseSRWLockExclusive( &package_info_lock );
+
+    if (!found) return ERROR_INVALID_PARAMETER;
+    if (refs == 0) destroy_package_info_ref( found );
     return ERROR_SUCCESS;
 }
 
