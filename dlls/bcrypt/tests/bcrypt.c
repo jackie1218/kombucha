@@ -944,12 +944,9 @@ static void test_BCryptGenerateSymmetricKey(void)
                             sizeof(BCRYPT_CHAIN_MODE_CBC), 0);
     ok(ret == STATUS_SUCCESS, "got %#lx\n", ret);
 
-    todo_wine
-    {
     keylen = 512;
     ret = BCryptSetProperty(aes, BCRYPT_KEY_LENGTH, (UCHAR *)&keylen, sizeof(keylen), 0);
     ok(ret == STATUS_NOT_SUPPORTED, "got %#lx\n", ret);
-    }
 
     size = 0;
     memset(mode, 0, sizeof(mode));
@@ -1552,7 +1549,7 @@ static void test_BCryptEncrypt(void)
     memcpy(ivbuf, iv, sizeof(iv));
     memset(ciphertext, 0, sizeof(ciphertext));
     ret = BCryptEncrypt(key, data2, 32, &auth_info, ivbuf, 16, ciphertext, 32, &size, BCRYPT_BLOCK_PADDING);
-    todo_wine ok(ret == STATUS_BUFFER_TOO_SMALL, "got %#lx\n", ret);
+    ok(ret == STATUS_BUFFER_TOO_SMALL, "got %#lx\n", ret);
 
     memcpy(ivbuf, iv, sizeof(iv));
     memset(ciphertext, 0, sizeof(ciphertext));
@@ -1736,7 +1733,7 @@ static void test_BCryptEncrypt(void)
     size = 0;
     memcpy(ivbuf, iv, sizeof(iv));
     ret = BCryptEncrypt(key, data, 17, NULL, ivbuf, 16, NULL, 0, &size, 0);
-    todo_wine ok(ret == STATUS_SUCCESS, "got %#lx\n", ret);
+    ok(ret == STATUS_SUCCESS, "got %#lx\n", ret);
     ok(size == 17, "got %lu\n", size);
 
     /* input size is not a multiple of block size, block padding set */
@@ -3108,7 +3105,7 @@ static void test_rsa_encrypt(void)
             encrypted_null = malloc(encrypted_null_size);
             ret = BCryptEncrypt(key, input, sizeof(input), NULL, NULL, 0, encrypted_null, encrypted_null_size,
                                 &encrypted_null_size, BCRYPT_PAD_OAEP);
-            todo_wine ok(ret == STATUS_INVALID_PARAMETER || broken(ret == STATUS_SUCCESS),
+            ok(ret == STATUS_INVALID_PARAMETER || broken(ret == STATUS_SUCCESS),
                "unexpected OAEP(NULL) encrypt status %lx\n", ret);
 
             free(encrypted_null);
@@ -4279,7 +4276,7 @@ static void test_BCryptEnumContextFunctions(void)
 
     buffer = NULL;
     status = BCryptEnumContextFunctions( CRYPT_LOCAL, L"SSL", NCRYPT_SCHANNEL_INTERFACE, &buflen, &buffer );
-    todo_wine ok( status == STATUS_SUCCESS, "got %#lx\n", status);
+    ok( status == STATUS_SUCCESS, "got %#lx\n", status);
     if (status == STATUS_SUCCESS) BCryptFreeBuffer( buffer );
 }
 
@@ -4673,10 +4670,10 @@ static void test_BcryptDeriveKeyCapi(void)
     ok(!memcmp(key, expect, sizeof(expect) - 1), "wrong key data\n");
 
     ret = BCryptDeriveKeyCapi(hash, NULL, key, 20, 0);
-    todo_wine ok(ret == STATUS_INVALID_HANDLE, "got %#lx\n", ret);
+    ok(ret == STATUS_INVALID_HANDLE, "got %#lx\n", ret);
 
     ret = BCryptHashData(hash, NULL, 0, 0);
-    todo_wine ok(ret == STATUS_INVALID_HANDLE, "got %#lx\n", ret);
+    ok(ret == STATUS_INVALID_HANDLE, "got %#lx\n", ret);
 
     ret = BCryptDestroyHash(hash);
     ok(!ret, "got %#lx\n", ret);
@@ -5760,6 +5757,910 @@ static void test_CHACHA20_POLY1305(void)
     ok(status == STATUS_SUCCESS, "got %#lx\n", status);
 }
 
+static void test_multi_hash(void)
+{
+    static const WCHAR * const multi_algs[] =
+    {
+        BCRYPT_SHA256_ALGORITHM, BCRYPT_SHA384_ALGORITHM, BCRYPT_SHA512_ALGORITHM,
+        BCRYPT_SHA1_ALGORITHM, BCRYPT_MD5_ALGORITHM, BCRYPT_AES_CMAC_ALGORITHM,
+    };
+    static const ULONG lane_counts[] = { 1, 4, 8, 16 };
+    static const UCHAR cmac_key[16] =
+    {
+        0x2b,0x7e,0x15,0x16,0x28,0xae,0xd2,0xa6,0xab,0xf7,0x15,0x88,0x09,0xcf,0x4f,0x3c
+    };
+    static const UCHAR hmac_key[20] = "multi-hash-hmac-key";
+    BCRYPT_MULTI_OBJECT_LENGTH_STRUCT mol;
+    BCRYPT_ALG_HANDLE alg, gmac_alg, plain_alg;
+    BCRYPT_HASH_HANDLE mh, sh;
+    NTSTATUS status;
+    ULONG size, val, i, j, k;
+
+    /* BC-01: BCRYPT_MULTI_FLAG on supported & unsupported algs + properties */
+    for (i = 0; i < ARRAY_SIZE(multi_algs); i++)
+    {
+        status = BCryptOpenAlgorithmProvider(&alg, multi_algs[i], NULL, BCRYPT_MULTI_FLAG);
+        ok(status == STATUS_SUCCESS, "%s: got %#lx\n", wine_dbgstr_w(multi_algs[i]), status);
+
+        size = 0;
+        memset(&mol, 0, sizeof(mol));
+        status = BCryptGetProperty(alg, BCRYPT_MULTI_OBJECT_LENGTH, NULL, 0, &size, 0);
+        ok(status == STATUS_SUCCESS, "%s: got %#lx\n", wine_dbgstr_w(multi_algs[i]), status);
+        ok(size == sizeof(mol), "got %lu\n", size);
+
+        status = BCryptGetProperty(alg, BCRYPT_MULTI_OBJECT_LENGTH, (UCHAR *)&mol, sizeof(mol) - 1, &size, 0);
+        ok(status == STATUS_BUFFER_TOO_SMALL, "got %#lx\n", status);
+        ok(size == sizeof(mol), "got %lu\n", size);
+
+        status = BCryptGetProperty(alg, BCRYPT_MULTI_OBJECT_LENGTH, (UCHAR *)&mol, sizeof(mol), &size, 0);
+        ok(status == STATUS_SUCCESS, "%s: got %#lx\n", wine_dbgstr_w(multi_algs[i]), status);
+        ok(mol.cbPerObject > 0 && mol.cbPerElement > 0, "got %lu, %lu\n", mol.cbPerObject, mol.cbPerElement);
+
+        val = 0;
+        status = BCryptGetProperty(alg, BCRYPT_IS_REUSABLE_HASH, (UCHAR *)&val, sizeof(val), &size, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        ok(val == 1, "expected reusable=1, got %lu\n", val);
+
+        /* BCRYPT_MULTI_OBJECT_LENGTH on hash handle -> STATUS_NOT_SUPPORTED */
+        status = BCryptCreateMultiHash(alg, &mh, 2, NULL, 0,
+                                       !wcscmp(multi_algs[i], BCRYPT_AES_CMAC_ALGORITHM) ? (UCHAR *)cmac_key : NULL,
+                                       !wcscmp(multi_algs[i], BCRYPT_AES_CMAC_ALGORITHM) ? sizeof(cmac_key) : 0, 0);
+        ok(status == STATUS_SUCCESS, "%s: CreateMultiHash got %#lx\n", wine_dbgstr_w(multi_algs[i]), status);
+        status = BCryptGetProperty(mh, BCRYPT_MULTI_OBJECT_LENGTH, (UCHAR *)&mol, sizeof(mol), &size, 0);
+        ok(status == STATUS_NOT_SUPPORTED, "got %#lx\n", status);
+        status = BCryptDestroyHash(mh);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        status = BCryptCloseAlgorithmProvider(alg, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    }
+
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_CSHAKE128_ALGORITHM, NULL, BCRYPT_MULTI_FLAG);
+    ok(status == STATUS_NOT_SUPPORTED, "CSHAKE128 multi got %#lx\n", status);
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_KMAC128_ALGORITHM, NULL, BCRYPT_MULTI_FLAG);
+    ok(status == STATUS_NOT_SUPPORTED, "KMAC128 multi got %#lx\n", status);
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, NULL, BCRYPT_MULTI_FLAG);
+    ok(status == STATUS_NOT_SUPPORTED, "AES multi got %#lx\n", status);
+
+    /* BC-02: BCryptCreateMultiHash error cases (a)..(j) */
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, BCRYPT_MULTI_FLAG);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptGetProperty(alg, BCRYPT_MULTI_OBJECT_LENGTH, (UCHAR *)&mol, sizeof(mol), &size, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* (a) invalid handle */
+    status = BCryptCreateMultiHash(NULL, &mh, 2, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    status = BCryptCreateMultiHash(BCRYPT_RNG_ALG_HANDLE, &mh, 2, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    /* (b) phHash == NULL */
+    status = BCryptCreateMultiHash(alg, NULL, 2, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    /* (c) nHashes == 0 */
+    status = BCryptCreateMultiHash(alg, &mh, 0, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    /* (d) pbHashObject == NULL && cbHashObject != 0 */
+    status = BCryptCreateMultiHash(alg, &mh, 2, NULL, 16, NULL, 0, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    /* (e) unknown dwFlags */
+    status = BCryptCreateMultiHash(alg, &mh, 2, NULL, 0, NULL, 0, 0x100);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    /* (f) alg without BCRYPT_MULTI_FLAG and pseudo-handle */
+    status = BCryptOpenAlgorithmProvider(&plain_alg, BCRYPT_SHA256_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptCreateMultiHash(plain_alg, &mh, 2, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_NOT_SUPPORTED, "got %#lx\n", status);
+    status = BCryptCreateMultiHash(BCRYPT_SHA256_ALG_HANDLE, &mh, 2, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_NOT_SUPPORTED, "got %#lx\n", status);
+    /* (g) AES-GMAC with BCRYPT_MULTI_FLAG */
+    status = BCryptOpenAlgorithmProvider(&gmac_alg, BCRYPT_AES_GMAC_ALGORITHM, NULL, BCRYPT_MULTI_FLAG);
+    if (status == STATUS_SUCCESS)
+    {
+        status = BCryptCreateMultiHash(gmac_alg, &mh, 2, NULL, 0, (UCHAR *)cmac_key, sizeof(cmac_key), 0);
+        ok(status == STATUS_NOT_SUPPORTED, "AES-GMAC multi got %#lx\n", status);
+        BCryptCloseAlgorithmProvider(gmac_alg, 0);
+    }
+    else
+        ok(status == STATUS_NOT_SUPPORTED, "AES-GMAC open multi got %#lx\n", status);
+    /* (h) non-keyed hash with pbSecret != NULL */
+    status = BCryptCreateMultiHash(alg, &mh, 2, NULL, 0, (UCHAR *)hmac_key, sizeof(hmac_key), 0);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    /* (i) cbHashObject == required - 1 */
+    {
+        ULONG req = mol.cbPerObject + 2 * mol.cbPerElement;
+        UCHAR *small_buf = malloc(req);
+        status = BCryptCreateMultiHash(alg, &mh, 2, small_buf, req - 1, NULL, 0, 0);
+        ok(status == STATUS_BUFFER_TOO_SMALL, "got %#lx\n", status);
+        free(small_buf);
+    }
+    /* (j) nHashes = 0xFFFFFFFF overflow */
+    status = BCryptCreateMultiHash(alg, &mh, 0xFFFFFFFF, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+
+    /* BC-03: internal heap alloc & intentionally misaligned caller buffer (buf + 1) */
+    {
+        ULONG req = mol.cbPerObject + 3 * mol.cbPerElement;
+        UCHAR *raw = calloc(1, req + 16);
+        UCHAR digest[32], ref[32];
+        BCRYPT_MULTI_HASH_OPERATION ops[2];
+
+        status = BCryptCreateMultiHash(alg, &mh, 3, raw + 1, req, NULL, 0, BCRYPT_HASH_REUSABLE_FLAG);
+        ok(status == STATUS_SUCCESS, "unaligned CreateMultiHash got %#lx\n", status);
+
+        ops[0].iHash = 1;
+        ops[0].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+        ops[0].pbBuffer = (UCHAR *)"unaligned-test";
+        ops[0].cbBuffer = 14;
+        ops[1].iHash = 1;
+        ops[1].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+        ops[1].pbBuffer = digest;
+        ops[1].cbBuffer = sizeof(digest);
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        status = BCryptHash(BCRYPT_SHA256_ALG_HANDLE, NULL, 0, (UCHAR *)"unaligned-test", 14, ref, sizeof(ref));
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        ok(!memcmp(digest, ref, sizeof(ref)), "unaligned digest mismatch\n");
+
+        status = BCryptDestroyHash(mh);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        free(raw);
+    }
+
+    /* BC-04: Parallel & interleaved KATs across nHashes = 1, 4, 8, 16 for SHA256/384/512/SHA1/MD5 & HMAC-SHA256 */
+    for (i = 0; i < 6; i++)
+    {
+        BOOL is_hmac = (i == 5);
+        const WCHAR *alg_name = is_hmac ? BCRYPT_SHA256_ALGORITHM : multi_algs[i];
+        BCRYPT_ALG_HANDLE test_alg;
+        ULONG dlen = 0;
+
+        status = BCryptOpenAlgorithmProvider(&test_alg, alg_name, NULL,
+                                             BCRYPT_MULTI_FLAG | (is_hmac ? BCRYPT_ALG_HANDLE_HMAC_FLAG : 0));
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = BCryptGetProperty(test_alg, BCRYPT_HASH_LENGTH, (UCHAR *)&dlen, sizeof(dlen), &size, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        for (j = 0; j < ARRAY_SIZE(lane_counts); j++)
+        {
+            ULONG n = lane_counts[j];
+            UCHAR msgs[16][64], digests[16][64], digests2[16][64], ref[64];
+            BCRYPT_MULTI_HASH_OPERATION ops[64];
+            ULONG op_cnt = 0;
+
+            status = BCryptCreateMultiHash(test_alg, &mh, n, NULL, 0,
+                                           is_hmac ? (UCHAR *)hmac_key : NULL,
+                                           is_hmac ? sizeof(hmac_key) : 0, 0);
+            ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+            /* Prepare per-lane messages; lane 0 tests empty message on first finish */
+            for (k = 0; k < n; k++)
+            {
+                ULONG m;
+                for (m = 0; m < 40; m++) msgs[k][m] = (UCHAR)(k * 17 + m * 3 + i);
+            }
+
+            /* Interleaved first chunk (skip lane 0 so it tests empty message) */
+            for (k = 1; k < n; k++)
+            {
+                ops[op_cnt].iHash = k;
+                ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+                ops[op_cnt].pbBuffer = msgs[k];
+                ops[op_cnt].cbBuffer = 13;
+                op_cnt++;
+            }
+            /* Finish lane 0 (empty) mid-batch and immediately reuse it for a 2nd message */
+            ops[op_cnt].iHash = 0;
+            ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+            ops[op_cnt].pbBuffer = digests[0];
+            ops[op_cnt].cbBuffer = dlen;
+            op_cnt++;
+
+            ops[op_cnt].iHash = 0;
+            ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+            ops[op_cnt].pbBuffer = msgs[0];
+            ops[op_cnt].cbBuffer = 19;
+            op_cnt++;
+
+            status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, op_cnt * sizeof(ops[0]), 0);
+            ok(status == STATUS_SUCCESS, "call 1 got %#lx\n", status);
+
+            /* Second call: second chunk + finish all lanes */
+            op_cnt = 0;
+            ops[op_cnt].iHash = 0;
+            ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+            ops[op_cnt].pbBuffer = msgs[0] + 19;
+            ops[op_cnt].cbBuffer = 21;
+            op_cnt++;
+            ops[op_cnt].iHash = 0;
+            ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+            ops[op_cnt].pbBuffer = digests2[0];
+            ops[op_cnt].cbBuffer = dlen;
+            op_cnt++;
+
+            for (k = 1; k < n; k++)
+            {
+                ops[op_cnt].iHash = k;
+                ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+                ops[op_cnt].pbBuffer = msgs[k] + 13;
+                ops[op_cnt].cbBuffer = 27;
+                op_cnt++;
+                ops[op_cnt].iHash = k;
+                ops[op_cnt].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+                ops[op_cnt].pbBuffer = digests[k];
+                ops[op_cnt].cbBuffer = dlen;
+                op_cnt++;
+            }
+
+            status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, op_cnt * sizeof(ops[0]), 0);
+            ok(status == STATUS_SUCCESS, "call 2 got %#lx\n", status);
+
+            /* Compare every lane against single-hash reference */
+            status = BCryptCreateHash(test_alg, &sh, NULL, 0,
+                                      is_hmac ? (UCHAR *)hmac_key : NULL,
+                                      is_hmac ? sizeof(hmac_key) : 0, BCRYPT_HASH_REUSABLE_FLAG);
+            ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+            status = BCryptFinishHash(sh, ref, dlen, 0);
+            ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+            ok(!memcmp(digests[0], ref, dlen), "alg %lu n=%lu lane 0 empty mismatch\n", i, n);
+
+            status = BCryptHashData(sh, msgs[0], 40, 0);
+            ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+            status = BCryptFinishHash(sh, ref, dlen, 0);
+            ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+            ok(!memcmp(digests2[0], ref, dlen), "alg %lu n=%lu lane 0 reuse mismatch\n", i, n);
+
+            for (k = 1; k < n; k++)
+            {
+                status = BCryptHashData(sh, msgs[k], 40, 0);
+                ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+                status = BCryptFinishHash(sh, ref, dlen, 0);
+                ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+                ok(!memcmp(digests[k], ref, dlen), "alg %lu n=%lu lane %lu mismatch\n", i, n, k);
+            }
+
+            BCryptDestroyHash(sh);
+            BCryptDestroyHash(mh);
+        }
+        BCryptCloseAlgorithmProvider(test_alg, 0);
+    }
+
+    /* BC-05: Validation & handle isolation (a)..(h) */
+    status = BCryptCreateHash(plain_alg, &sh, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptCreateMultiHash(alg, &mh, 2, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    {
+        BCRYPT_MULTI_HASH_OPERATION ops[2];
+        UCHAR digest[32], ref[32];
+        BCRYPT_HASH_HANDLE dup = NULL;
+
+        ops[0].iHash = 0;
+        ops[0].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+        ops[0].pbBuffer = (UCHAR *)"abc";
+        ops[0].cbBuffer = 3;
+
+        /* (a) single-hash handle -> ProcessMultiOperations */
+        status = BCryptProcessMultiOperations(sh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops[0]), 0);
+        ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+        /* (b) multi-hash handle -> single-hash APIs */
+        status = BCryptHashData(mh, (UCHAR *)"abc", 3, 0);
+        ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+        status = BCryptFinishHash(mh, digest, sizeof(digest), 0);
+        ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+        status = BCryptDuplicateHash(mh, &dup, NULL, 0, 0);
+        ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+        /* (c) invalid operationType */
+        status = BCryptProcessMultiOperations(mh, 0, ops, sizeof(ops[0]), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        status = BCryptProcessMultiOperations(mh, 2, ops, sizeof(ops[0]), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        /* (d) dwFlags != 0 */
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops[0]), 1);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        /* (e) NULL/0/misaligned cbOperations */
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, NULL, sizeof(ops[0]), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, 0, 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops[0]) - 1, 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        /* (f) iHash == nHashes after valid op[0]: lane 0 must remain uncorrupted! */
+        ops[1].iHash = 2;
+        ops[1].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+        ops[1].pbBuffer = (UCHAR *)"x";
+        ops[1].cbBuffer = 1;
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        /* (g) invalid hashOperation 0 / 3 */
+        ops[1].iHash = 1;
+        ops[1].hashOperation = 0;
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        ops[1].hashOperation = 3;
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        /* (h) FINISH_HASH wrong cbBuffer */
+        ops[1].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+        ops[1].pbBuffer = digest;
+        ops[1].cbBuffer = 31;
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+        ops[1].cbBuffer = 33;
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+
+        /* Verify lane 0 was never mutated by the failed batches above (must hash empty string) */
+        ops[0].iHash = 0;
+        ops[0].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+        ops[0].pbBuffer = digest;
+        ops[0].cbBuffer = 32;
+        status = BCryptProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops[0]), 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = BCryptHash(BCRYPT_SHA256_ALG_HANDLE, NULL, 0, NULL, 0, ref, sizeof(ref));
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        ok(!memcmp(digest, ref, 32), "lane 0 corrupted by failed batch\n");
+    }
+
+    BCryptDestroyHash(sh);
+    BCryptDestroyHash(mh);
+    BCryptCloseAlgorithmProvider(plain_alg, 0);
+    BCryptCloseAlgorithmProvider(alg, 0);
+}
+
+static void test_fips_registry_probe(void)
+{
+    static const WCHAR fips_key[] = L"System\\CurrentControlSet\\Control\\Lsa\\FipsAlgorithmPolicy";
+    HKEY hkey = NULL;
+    DWORD disp = 0, orig_type = 0, orig_val = 0, orig_size = sizeof(orig_val), one = 1, zero = 0;
+    BOOL had_orig = FALSE;
+    BOOLEAN enabled = 0x55;
+    NTSTATUS status;
+
+    /* BC-06: verify dynamic registry probing if HKLM is writable */
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, fips_key, 0, NULL, 0,
+                        KEY_QUERY_VALUE | KEY_SET_VALUE, NULL, &hkey, &disp) != ERROR_SUCCESS)
+    {
+        skip("HKLM FipsAlgorithmPolicy not writable\n");
+        return;
+    }
+
+    if (RegQueryValueExW(hkey, L"Enabled", NULL, &orig_type, (BYTE *)&orig_val, &orig_size) == ERROR_SUCCESS)
+        had_orig = TRUE;
+
+    RegSetValueExW(hkey, L"Enabled", 0, REG_DWORD, (const BYTE *)&one, sizeof(one));
+    status = BCryptGetFipsAlgorithmMode(&enabled);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    ok(enabled == TRUE, "expected TRUE when Enabled=1, got %u\n", enabled);
+
+    RegSetValueExW(hkey, L"Enabled", 0, REG_DWORD, (const BYTE *)&zero, sizeof(zero));
+    status = BCryptGetFipsAlgorithmMode(&enabled);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    ok(enabled == FALSE, "expected FALSE when Enabled=0, got %u\n", enabled);
+
+    /* Restore original registry state */
+    if (had_orig)
+        RegSetValueExW(hkey, L"Enabled", 0, orig_type, (const BYTE *)&orig_val, orig_size);
+    else
+        RegDeleteValueW(hkey, L"Enabled");
+    RegCloseKey(hkey);
+    if (disp == REG_CREATED_NEW_KEY)
+        RegDeleteKeyW(HKEY_LOCAL_MACHINE, fips_key);
+}
+
+static void test_cfb_block_length(void)
+{
+    static const UCHAR key_bytes[16] =
+    {
+        0x2b,0x7e,0x15,0x16,0x28,0xae,0xd2,0xa6,0xab,0xf7,0x15,0x88,0x09,0xcf,0x4f,0x3c
+    };
+    static const UCHAR iv_init[16] =
+    {
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0a,0x0b,0x0c,0x0d,0x0e,0x0f
+    };
+    UCHAR plain[17] = "17-byte CFB8 msg!";
+    UCHAR ct[32], pt[32], iv[16];
+    BCRYPT_ALG_HANDLE alg;
+    BCRYPT_KEY_HANDLE key;
+    ULONG mbl, size;
+    NTSTATUS status;
+
+    /* BC-09: AES-CFB default MessageBlockLength == 1 (CFB8), 17-byte round-trip, CFB128 alignment */
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptSetProperty(alg, BCRYPT_CHAINING_MODE, (UCHAR *)BCRYPT_CHAIN_MODE_CFB, sizeof(BCRYPT_CHAIN_MODE_CFB), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    status = BCryptGenerateSymmetricKey(alg, &key, NULL, 0, (UCHAR *)key_bytes, sizeof(key_bytes), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    mbl = 0;
+    status = BCryptGetProperty(key, BCRYPT_MESSAGE_BLOCK_LENGTH, (UCHAR *)&mbl, sizeof(mbl), &size, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    ok(mbl == 1, "expected default CFB MessageBlockLength=1, got %lu\n", mbl);
+
+    memcpy(iv, iv_init, sizeof(iv));
+    size = 0;
+    status = BCryptEncrypt(key, plain, 17, NULL, iv, sizeof(iv), ct, sizeof(ct), &size, 0);
+    ok(status == STATUS_SUCCESS, "CFB8 encrypt got %#lx\n", status);
+    ok(size == 17, "got %lu\n", size);
+
+    memcpy(iv, iv_init, sizeof(iv));
+    size = 0;
+    memset(pt, 0, sizeof(pt));
+    status = BCryptDecrypt(key, ct, 17, NULL, iv, sizeof(iv), pt, sizeof(pt), &size, 0);
+    ok(status == STATUS_SUCCESS, "CFB8 decrypt got %#lx\n", status);
+    ok(size == 17, "got %lu\n", size);
+    ok(!memcmp(pt, plain, 17), "CFB8 round-trip mismatch\n");
+
+    /* Switch to CFB128 (MessageBlockLength = 16) */
+    mbl = 16;
+    status = BCryptSetProperty(key, BCRYPT_MESSAGE_BLOCK_LENGTH, (UCHAR *)&mbl, sizeof(mbl), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    memcpy(iv, iv_init, sizeof(iv));
+    status = BCryptEncrypt(key, plain, 17, NULL, iv, sizeof(iv), ct, sizeof(ct), &size, 0);
+    ok(status == STATUS_INVALID_BUFFER_SIZE, "CFB128 17-byte got %#lx\n", status);
+
+    memcpy(iv, iv_init, sizeof(iv));
+    status = BCryptEncrypt(key, plain, 16, NULL, iv, sizeof(iv), ct, sizeof(ct), &size, 0);
+    ok(status == STATUS_SUCCESS, "CFB128 16-byte encrypt got %#lx\n", status);
+    ok(size == 16, "got %lu\n", size);
+
+    memcpy(iv, iv_init, sizeof(iv));
+    memset(pt, 0, sizeof(pt));
+    status = BCryptDecrypt(key, ct, 16, NULL, iv, sizeof(iv), pt, sizeof(pt), &size, 0);
+    ok(status == STATUS_SUCCESS, "CFB128 16-byte decrypt got %#lx\n", status);
+    ok(!memcmp(pt, plain, 16), "CFB128 round-trip mismatch\n");
+
+    BCryptDestroyKey(key);
+    BCryptCloseAlgorithmProvider(alg, 0);
+}
+
+static void test_gcm_chaining(void)
+{
+    static const UCHAR key_bytes[32] =
+    {
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0a,0x0b,0x0c,0x0d,0x0e,0x0f,
+        0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19,0x1a,0x1b,0x1c,0x1d,0x1e,0x1f
+    };
+    static const UCHAR nonce[12] = { 0xa0,0xa1,0xa2,0xa3,0xa4,0xa5,0xa6,0xa7,0xa8,0xa9,0xaa,0xab };
+    static const UCHAR aad[11] = "header-aad!";
+    UCHAR plain[45], ct_oneshot[45], ct_chain[45], pt_chain[45];
+    UCHAR tag_oneshot[16], tag_chain[16], mac_ctx[16], iv[16];
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
+    BCRYPT_ALG_HANDLE alg;
+    BCRYPT_KEY_HANDLE key;
+    ULONG size, i;
+    NTSTATUS status;
+
+    for (i = 0; i < sizeof(plain); i++) plain[i] = (UCHAR)(i * 7 + 1);
+
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptSetProperty(alg, BCRYPT_CHAINING_MODE, (UCHAR *)BCRYPT_CHAIN_MODE_GCM, sizeof(BCRYPT_CHAIN_MODE_GCM), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptGenerateSymmetricKey(alg, &key, NULL, 0, (UCHAR *)key_bytes, sizeof(key_bytes), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* One-shot reference */
+    memset(&info, 0, sizeof(info));
+    info.cbSize = sizeof(info);
+    info.dwInfoVersion = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
+    info.pbNonce = (UCHAR *)nonce;
+    info.cbNonce = sizeof(nonce);
+    info.pbAuthData = (UCHAR *)aad;
+    info.cbAuthData = sizeof(aad);
+    info.pbTag = tag_oneshot;
+    info.cbTag = sizeof(tag_oneshot);
+    status = BCryptEncrypt(key, plain, sizeof(plain), &info, NULL, 0, ct_oneshot, sizeof(ct_oneshot), &size, 0);
+    ok(status == STATUS_SUCCESS, "oneshot got %#lx\n", status);
+    ok(size == sizeof(plain), "got %lu\n", size);
+
+    /* Chained encrypt in 16 + 16 + 13 byte pieces */
+    memset(&info, 0, sizeof(info));
+    info.cbSize = sizeof(info);
+    info.dwInfoVersion = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
+    info.pbNonce = (UCHAR *)nonce;
+    info.cbNonce = sizeof(nonce);
+    info.pbAuthData = (UCHAR *)aad;
+    info.cbAuthData = sizeof(aad);
+    info.pbTag = tag_chain;
+    info.cbTag = sizeof(tag_chain);
+    info.pbMacContext = mac_ctx;
+    info.cbMacContext = sizeof(mac_ctx);
+    info.dwFlags = BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+
+    memset(iv, 0, sizeof(iv));
+    status = BCryptEncrypt(key, plain, 16, &info, iv, sizeof(iv), ct_chain, 16, &size, 0);
+    ok(status == STATUS_SUCCESS && size == 16, "chunk1 got %#lx, %lu\n", status, size);
+    ok((info.dwFlags & BCRYPT_AUTH_MODE_IN_PROGRESS_FLAG) != 0, "expected IN_PROGRESS flag\n");
+
+    status = BCryptEncrypt(key, plain + 16, 16, &info, iv, sizeof(iv), ct_chain + 16, 16, &size, 0);
+    ok(status == STATUS_SUCCESS && size == 16, "chunk2 got %#lx, %lu\n", status, size);
+
+    info.dwFlags &= ~BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+    status = BCryptEncrypt(key, plain + 32, 13, &info, iv, sizeof(iv), ct_chain + 32, 13, &size, 0);
+    ok(status == STATUS_SUCCESS && size == 13, "chunk3 got %#lx, %lu\n", status, size);
+    ok(!memcmp(ct_chain, ct_oneshot, sizeof(plain)), "chained GCM ciphertext mismatch\n");
+    ok(!memcmp(tag_chain, tag_oneshot, sizeof(tag_oneshot)), "chained GCM tag mismatch\n");
+
+    /* Chained decrypt */
+    memset(&info, 0, sizeof(info));
+    info.cbSize = sizeof(info);
+    info.dwInfoVersion = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
+    info.pbNonce = (UCHAR *)nonce;
+    info.cbNonce = sizeof(nonce);
+    info.pbAuthData = (UCHAR *)aad;
+    info.cbAuthData = sizeof(aad);
+    info.pbTag = tag_chain;
+    info.cbTag = sizeof(tag_chain);
+    info.pbMacContext = mac_ctx;
+    info.cbMacContext = sizeof(mac_ctx);
+    info.dwFlags = BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+    memset(iv, 0, sizeof(iv));
+    memset(pt_chain, 0, sizeof(pt_chain));
+
+    status = BCryptDecrypt(key, ct_chain, 16, &info, iv, sizeof(iv), pt_chain, 16, &size, 0);
+    ok(status == STATUS_SUCCESS && size == 16, "dec chunk1 got %#lx, %lu\n", status, size);
+    status = BCryptDecrypt(key, ct_chain + 16, 16, &info, iv, sizeof(iv), pt_chain + 16, 16, &size, 0);
+    ok(status == STATUS_SUCCESS && size == 16, "dec chunk2 got %#lx, %lu\n", status, size);
+    info.dwFlags &= ~BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+    status = BCryptDecrypt(key, ct_chain + 32, 13, &info, iv, sizeof(iv), pt_chain + 32, 13, &size, 0);
+    ok(status == STATUS_SUCCESS && size == 13, "dec chunk3 got %#lx, %lu\n", status, size);
+    ok(!memcmp(pt_chain, plain, sizeof(plain)), "chained GCM plaintext mismatch\n");
+
+    /* Tampered tag fails on final chained decrypt */
+    tag_chain[0] ^= 1;
+    memset(&info, 0, sizeof(info));
+    info.cbSize = sizeof(info);
+    info.dwInfoVersion = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
+    info.pbNonce = (UCHAR *)nonce;
+    info.cbNonce = sizeof(nonce);
+    info.pbAuthData = (UCHAR *)aad;
+    info.cbAuthData = sizeof(aad);
+    info.pbTag = tag_chain;
+    info.cbTag = sizeof(tag_chain);
+    info.pbMacContext = mac_ctx;
+    info.cbMacContext = sizeof(mac_ctx);
+    info.dwFlags = BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+    memset(iv, 0, sizeof(iv));
+    status = BCryptDecrypt(key, ct_chain, 16, &info, iv, sizeof(iv), pt_chain, 16, &size, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    info.dwFlags &= ~BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+    status = BCryptDecrypt(key, ct_chain + 16, 29, &info, iv, sizeof(iv), pt_chain + 16, 29, &size, 0);
+    ok(status == STATUS_AUTH_TAG_MISMATCH, "tampered chained GCM got %#lx\n", status);
+
+    BCryptDestroyKey(key);
+    BCryptCloseAlgorithmProvider(alg, 0);
+}
+
+static void test_finished_hash_and_capi_aes(void)
+{
+    BCRYPT_ALG_HANDLE sha1_alg, reuse_alg, aes_alg;
+    BCRYPT_HASH_HANDLE h, dup = NULL;
+    UCHAR digest[20], k_null[16], k_aes[16], k_exp[40];
+    NTSTATUS status;
+
+    /* BC-12: finished non-reusable hash vs reusable hash + AES-128 SHA-1 expansion rule */
+    status = BCryptOpenAlgorithmProvider(&sha1_alg, BCRYPT_SHA1_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptOpenAlgorithmProvider(&reuse_alg, BCRYPT_SHA1_ALGORITHM, NULL, BCRYPT_HASH_REUSABLE_FLAG);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptOpenAlgorithmProvider(&aes_alg, BCRYPT_AES_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* (a) Finish via BCryptFinishHash -> all subsequent ops return STATUS_INVALID_HANDLE */
+    status = BCryptCreateHash(sha1_alg, &h, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptFinishHash(h, digest, sizeof(digest), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptHashData(h, (UCHAR *)"a", 1, 0);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    status = BCryptFinishHash(h, digest, sizeof(digest), 0);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    status = BCryptDuplicateHash(h, &dup, NULL, 0, 0);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    status = BCryptDeriveKeyCapi(h, NULL, k_null, sizeof(k_null), 0);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    BCryptDestroyHash(h);
+
+    /* (c) AES-128 SHA-1 expansion rule: hTargetAlg=AES uses 0x36/0x5C pad even when cbDerivedKey=16 < 20 */
+    status = BCryptCreateHash(reuse_alg, &h, NULL, 0, NULL, 0, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    status = BCryptHashData(h, (UCHAR *)"test", 4, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptDeriveKeyCapi(h, NULL, k_null, 16, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* Reusable hash can be used immediately again */
+    status = BCryptHashData(h, (UCHAR *)"test", 4, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptDeriveKeyCapi(h, aes_alg, k_aes, 16, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    status = BCryptHashData(h, (UCHAR *)"test", 4, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptDeriveKeyCapi(h, NULL, k_exp, 40, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* k_aes[0..15] MUST equal k_exp[0..15] (0x36/0x5C expanded) and differ from raw k_null[0..15] */
+    ok(!memcmp(k_aes, k_exp, 16), "AES-128 CAPI derivation did not apply 0x36/0x5C expansion\n");
+    ok(memcmp(k_aes, k_null, 16) != 0, "expected AES-128 CAPI output to differ from raw SHA-1 truncation\n");
+
+    BCryptDestroyHash(h);
+    BCryptCloseAlgorithmProvider(aes_alg, 0);
+    BCryptCloseAlgorithmProvider(reuse_alg, 0);
+    BCryptCloseAlgorithmProvider(sha1_alg, 0);
+}
+
+static void test_cng_config(void)
+{
+    ULONG cb = 0, cnt = 0, i;
+    NTSTATUS status;
+    PCRYPT_PROVIDERS provs = NULL;
+    PCRYPT_CONTEXTS ctxs = NULL;
+    PCRYPT_CONTEXT_FUNCTIONS funcs = NULL;
+    PCRYPT_CONTEXT_FUNCTION_PROVIDERS cfprovs = NULL;
+    PCRYPT_CONTEXT_CONFIG ccfg = NULL;
+    PCRYPT_CONTEXT_FUNCTION_CONFIG fcfg = NULL;
+    PCRYPT_PROVIDER_REG reg = NULL;
+    PCRYPT_PROVIDER_REFS refs = NULL;
+    BCRYPT_ALGORITHM_IDENTIFIER *algs = NULL;
+    PUCHAR prop_buf = NULL;
+    BOOL found_prim = FALSE, found_ksp = FALSE, found_default = FALSE, found_ssl = FALSE;
+
+    /* BC-13: BCryptEnumAlgorithms extended flags */
+    status = BCryptEnumAlgorithms(0, &cnt, &algs, 0);
+    ok(status == STATUS_SUCCESS && cnt > 15 && algs != NULL, "EnumAlgs(0) got %#lx, %lu\n", status, cnt);
+    if (algs) BCryptFreeBuffer(algs);
+    algs = NULL;
+
+    status = BCryptEnumAlgorithms(BCRYPT_KEY_DERIVATION_OPERATION, &cnt, &algs, 0);
+    ok(status == STATUS_SUCCESS && cnt >= 7 && algs != NULL, "EnumAlgs(0x40) got %#lx, %lu\n", status, cnt);
+    if (algs) BCryptFreeBuffer(algs);
+    algs = NULL;
+
+    status = BCryptEnumAlgorithms(BCRYPT_KEY_ENCAPSULATION_OPERATION, &cnt, &algs, 0);
+    ok(status == STATUS_SUCCESS && cnt >= 1 && algs != NULL, "EnumAlgs(0x80) got %#lx, %lu\n", status, cnt);
+    if (algs) BCryptFreeBuffer(algs);
+    algs = NULL;
+
+    status = BCryptEnumAlgorithms(0x100, &cnt, &algs, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "EnumAlgs(0x100) got %#lx\n", status);
+    status = BCryptEnumAlgorithms(BCRYPT_HASH_OPERATION, &cnt, &algs, 1);
+    ok(status == STATUS_INVALID_PARAMETER, "EnumAlgs(flags=1) got %#lx\n", status);
+
+    /* BCryptEnumRegisteredProviders: all 3 buffer modes */
+    cb = 0;
+    status = BCryptEnumRegisteredProviders(&cb, NULL);
+    ok(status == STATUS_SUCCESS && cb > sizeof(CRYPT_PROVIDERS), "got %#lx, %lu\n", status, cb);
+    {
+        BYTE *caller = malloc(cb);
+        PCRYPT_PROVIDERS p = (PCRYPT_PROVIDERS)caller;
+        ULONG small = cb - 1;
+        status = BCryptEnumRegisteredProviders(&small, &p);
+        ok(status == STATUS_BUFFER_TOO_SMALL && small == cb, "got %#lx, %lu\n", status, small);
+        status = BCryptEnumRegisteredProviders(&cb, &p);
+        ok(status == STATUS_SUCCESS && p == (PCRYPT_PROVIDERS)caller, "got %#lx\n", status);
+        free(caller);
+    }
+    provs = NULL;
+    cb = 0;
+    status = BCryptEnumRegisteredProviders(&cb, &provs);
+    ok(status == STATUS_SUCCESS && provs != NULL && provs->cProviders >= 2, "got %#lx\n", status);
+    for (i = 0; i < provs->cProviders; i++)
+    {
+        if (!wcscmp(provs->rgpszProviders[i], MS_PRIMITIVE_PROVIDER)) found_prim = TRUE;
+        if (!wcscmp(provs->rgpszProviders[i], L"Microsoft Software Key Storage Provider")) found_ksp = TRUE;
+    }
+    ok(found_prim && found_ksp, "missing default providers (%d, %d)\n", found_prim, found_ksp);
+    BCryptFreeBuffer(provs);
+
+    /* BCryptEnumContexts */
+    status = BCryptEnumContexts(99, &cb, &ctxs);
+    ok(status == STATUS_INVALID_PARAMETER, "bad table got %#lx\n", status);
+    ctxs = NULL;
+    cb = 0;
+    status = BCryptEnumContexts(CRYPT_LOCAL, &cb, &ctxs);
+    ok(status == STATUS_SUCCESS && ctxs != NULL && ctxs->cContexts >= 2, "got %#lx\n", status);
+    for (i = 0; i < ctxs->cContexts; i++)
+    {
+        if (!wcscmp(ctxs->rgpszContexts[i], L"Default")) found_default = TRUE;
+        if (!wcscmp(ctxs->rgpszContexts[i], L"SSL")) found_ssl = TRUE;
+    }
+    ok(found_default && found_ssl, "missing Default/SSL contexts\n");
+    BCryptFreeBuffer(ctxs);
+
+    /* BC-11: BCryptEnumContextFunctions (all 3 modes + SSL suites + error cases) */
+    cb = 0;
+    status = BCryptEnumContextFunctions(CRYPT_LOCAL, L"SSL", NCRYPT_SCHANNEL_INTERFACE, &cb, NULL);
+    ok(status == STATUS_SUCCESS && cb > sizeof(CRYPT_CONTEXT_FUNCTIONS), "got %#lx, %lu\n", status, cb);
+    {
+        BYTE *caller = malloc(cb);
+        PCRYPT_CONTEXT_FUNCTIONS p = (PCRYPT_CONTEXT_FUNCTIONS)caller;
+        ULONG small = sizeof(CRYPT_CONTEXT_FUNCTIONS);
+        status = BCryptEnumContextFunctions(CRYPT_LOCAL, L"SSL", NCRYPT_SCHANNEL_INTERFACE, &small, &p);
+        ok(status == STATUS_BUFFER_TOO_SMALL && small == cb, "got %#lx\n", status);
+        status = BCryptEnumContextFunctions(CRYPT_LOCAL, L"SSL", NCRYPT_SCHANNEL_INTERFACE, &cb, &p);
+        ok(status == STATUS_SUCCESS && p->cFunctions >= 10, "got %#lx, %lu\n", status, p->cFunctions);
+        free(caller);
+    }
+    funcs = NULL;
+    status = BCryptEnumContextFunctions(CRYPT_LOCAL, L"NoSuchContext", BCRYPT_CIPHER_INTERFACE, &cb, &funcs);
+    ok(status == STATUS_NOT_FOUND, "unknown ctx got %#lx\n", status);
+
+    /* BCryptEnumContextFunctionProviders */
+    cfprovs = NULL;
+    cb = 0;
+    status = BCryptEnumContextFunctionProviders(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE, L"AES", &cb, &cfprovs);
+    ok(status == STATUS_SUCCESS && cfprovs != NULL && cfprovs->cProviders >= 1, "got %#lx\n", status);
+    if (cfprovs)
+    {
+        ok(!wcscmp(cfprovs->rgpszProviders[0], MS_PRIMITIVE_PROVIDER), "got %s\n", wine_dbgstr_w(cfprovs->rgpszProviders[0]));
+        BCryptFreeBuffer(cfprovs);
+    }
+
+    /* BCryptQueryContextConfiguration & BCryptQueryContextFunctionConfiguration */
+    ccfg = NULL;
+    cb = 0;
+    status = BCryptQueryContextConfiguration(CRYPT_LOCAL, L"Default", &cb, &ccfg);
+    ok(status == STATUS_SUCCESS && ccfg != NULL && ccfg->dwFlags == 0 && ccfg->dwReserved == 0, "got %#lx\n", status);
+    if (ccfg) BCryptFreeBuffer(ccfg);
+
+    fcfg = NULL;
+    cb = 0;
+    status = BCryptQueryContextFunctionConfiguration(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE, L"AES", &cb, &fcfg);
+    ok(status == STATUS_SUCCESS && fcfg != NULL, "got %#lx\n", status);
+    if (fcfg) BCryptFreeBuffer(fcfg);
+
+    /* BCryptSetContextFunctionProperty / BCryptQueryContextFunctionProperty round-trip */
+    {
+        static const UCHAR prop_val[] = { 1, 2, 3, 4, 5 };
+        status = BCryptSetContextFunctionProperty(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE,
+                                                  L"AES", L"WineTestProp", sizeof(prop_val), (PUCHAR)prop_val);
+        ok(status == STATUS_SUCCESS, "SetProp got %#lx\n", status);
+        prop_buf = NULL;
+        cb = 0;
+        status = BCryptQueryContextFunctionProperty(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE,
+                                                    L"AES", L"WineTestProp", &cb, &prop_buf);
+        ok(status == STATUS_SUCCESS && cb == sizeof(prop_val) && prop_buf != NULL, "QueryProp got %#lx, %lu\n", status, cb);
+        if (prop_buf)
+        {
+            ok(!memcmp(prop_buf, prop_val, sizeof(prop_val)), "prop data mismatch\n");
+            BCryptFreeBuffer(prop_buf);
+        }
+        status = BCryptSetContextFunctionProperty(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE,
+                                                  L"AES", L"WineTestProp", 0, NULL);
+        ok(status == STATUS_SUCCESS, "DeleteProp got %#lx\n", status);
+        prop_buf = NULL;
+        status = BCryptQueryContextFunctionProperty(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE,
+                                                    L"AES", L"WineTestProp", &cb, &prop_buf);
+        ok(status == STATUS_NOT_FOUND, "Deleted prop got %#lx\n", status);
+    }
+
+    /* BCryptQueryProviderRegistration */
+    reg = NULL;
+    cb = 0;
+    status = BCryptQueryProviderRegistration(MS_PRIMITIVE_PROVIDER, CRYPT_UM, 0, &cb, &reg);
+    ok(status == STATUS_SUCCESS && reg != NULL && reg->pUM != NULL && reg->pUM->cInterfaces >= 7, "got %#lx\n", status);
+    if (reg) BCryptFreeBuffer(reg);
+    reg = NULL;
+    status = BCryptQueryProviderRegistration(L"NoSuchProvider", CRYPT_UM, 0, &cb, &reg);
+    ok(status == STATUS_NOT_FOUND, "got %#lx\n", status);
+    status = BCryptQueryProviderRegistration(MS_PRIMITIVE_PROVIDER, 99, 0, &cb, &reg);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+
+    /* BCryptResolveProviders: CRYPT_ANY rejected, AES and NCRYPT_KEY_STORAGE_INTERFACE succeed */
+    refs = NULL;
+    cb = 0;
+    status = BCryptResolveProviders(NULL, BCRYPT_CIPHER_INTERFACE, L"AES", NULL, CRYPT_ANY, 0, &cb, &refs);
+    ok(status == STATUS_INVALID_PARAMETER, "CRYPT_ANY got %#lx\n", status);
+
+    refs = NULL;
+    cb = 0;
+    status = BCryptResolveProviders(NULL, BCRYPT_CIPHER_INTERFACE, L"AES", NULL, CRYPT_UM, 0, &cb, &refs);
+    ok(status == STATUS_SUCCESS && refs != NULL && refs->cProviders >= 1, "Resolve AES got %#lx\n", status);
+    if (refs)
+    {
+        ok(!wcscmp(refs->rgpProviders[0]->pszProvider, MS_PRIMITIVE_PROVIDER), "got %s\n",
+           wine_dbgstr_w(refs->rgpProviders[0]->pszProvider));
+        ok(refs->rgpProviders[0]->dwInterface == BCRYPT_CIPHER_INTERFACE, "got %#lx\n",
+           refs->rgpProviders[0]->dwInterface);
+        BCryptFreeBuffer(refs);
+    }
+
+    refs = NULL;
+    cb = 0;
+    status = BCryptResolveProviders(NULL, NCRYPT_KEY_STORAGE_INTERFACE, L"KEY_STORAGE", NULL,
+                                    CRYPT_UM, CRYPT_ALL_PROVIDERS, &cb, &refs);
+    ok(status == STATUS_SUCCESS && refs != NULL && refs->cProviders >= 1, "Resolve KSP got %#lx\n", status);
+    if (refs)
+    {
+        ok(!wcscmp(refs->rgpProviders[0]->pszProvider, L"Microsoft Software Key Storage Provider"), "got %s\n",
+           wine_dbgstr_w(refs->rgpProviders[0]->pszProvider));
+        BCryptFreeBuffer(refs);
+    }
+
+    /* Mutation round-trip: BCryptAddContextFunction / BCryptRemoveContextFunction */
+    status = BCryptAddContextFunction(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE, L"WINE_CUSTOM_ALG", CRYPT_PRIORITY_BOTTOM);
+    ok(status == STATUS_SUCCESS, "AddContextFunction got %#lx\n", status);
+    status = BCryptRemoveContextFunction(CRYPT_LOCAL, L"Default", BCRYPT_CIPHER_INTERFACE, L"WINE_CUSTOM_ALG");
+    ok(status == STATUS_SUCCESS, "RemoveContextFunction got %#lx\n", status);
+}
+
+static void test_interface_forwarders(HMODULE bcrypt_mod)
+{
+    NTSTATUS (WINAPI *pGetCipher)(LPCWSTR, LPCWSTR, BCRYPT_CIPHER_FUNCTION_TABLE **, ULONG);
+    NTSTATUS (WINAPI *pGetHash)(LPCWSTR, LPCWSTR, BCRYPT_HASH_FUNCTION_TABLE **, ULONG);
+    NTSTATUS (WINAPI *pGetAsym)(LPCWSTR, LPCWSTR, BCRYPT_ASYMMETRIC_ENCRYPTION_FUNCTION_TABLE **, ULONG);
+    NTSTATUS (WINAPI *pGetAgr)(LPCWSTR, LPCWSTR, BCRYPT_SECRET_AGREEMENT_FUNCTION_TABLE **, ULONG);
+    NTSTATUS (WINAPI *pGetSig)(LPCWSTR, LPCWSTR, BCRYPT_SIGNATURE_FUNCTION_TABLE **, ULONG);
+    NTSTATUS (WINAPI *pGetRng)(LPCWSTR, BCRYPT_RNG_FUNCTION_TABLE **, ULONG);
+    BCRYPT_CIPHER_FUNCTION_TABLE *ctbl = NULL;
+    BCRYPT_HASH_FUNCTION_TABLE *htbl = NULL;
+    BCRYPT_ASYMMETRIC_ENCRYPTION_FUNCTION_TABLE *atbl = NULL;
+    BCRYPT_SECRET_AGREEMENT_FUNCTION_TABLE *stbl = NULL;
+    BCRYPT_SIGNATURE_FUNCTION_TABLE *sigtbl = NULL;
+    BCRYPT_RNG_FUNCTION_TABLE *rtbl = NULL;
+    NTSTATUS status;
+
+    /* BP-15: verify all 6 bcrypt.dll Get*Interface forwarders */
+    pGetCipher = (void *)GetProcAddress(bcrypt_mod, "GetCipherInterface");
+    pGetHash   = (void *)GetProcAddress(bcrypt_mod, "GetHashInterface");
+    pGetAsym   = (void *)GetProcAddress(bcrypt_mod, "GetAsymmetricEncryptionInterface");
+    pGetAgr    = (void *)GetProcAddress(bcrypt_mod, "GetSecretAgreementInterface");
+    pGetSig    = (void *)GetProcAddress(bcrypt_mod, "GetSignatureInterface");
+    pGetRng    = (void *)GetProcAddress(bcrypt_mod, "GetRngInterface");
+
+    ok(pGetCipher && pGetHash && pGetAsym && pGetAgr && pGetSig && pGetRng, "missing Get*Interface forwarder\n");
+    if (!pGetCipher || !pGetHash || !pGetAsym || !pGetAgr || !pGetSig || !pGetRng) return;
+
+    status = pGetCipher(MS_PRIMITIVE_PROVIDER, BCRYPT_AES_ALGORITHM, &ctbl, 0);
+    ok(status == STATUS_SUCCESS && ctbl && ctbl->Version.MajorVersion == 1, "GetCipher got %#lx\n", status);
+    status = pGetHash(MS_PRIMITIVE_PROVIDER, BCRYPT_SHA256_ALGORITHM, &htbl, 0);
+    ok(status == STATUS_SUCCESS && htbl && htbl->Version.MajorVersion == 2 && htbl->CreateMultiHash && htbl->ProcessMultiOperations,
+       "GetHash got %#lx\n", status);
+    status = pGetAsym(MS_PRIMITIVE_PROVIDER, BCRYPT_RSA_ALGORITHM, &atbl, 0);
+    ok(status == STATUS_SUCCESS && atbl && atbl->Version.MajorVersion == 1, "GetAsym got %#lx\n", status);
+    status = pGetAgr(MS_PRIMITIVE_PROVIDER, BCRYPT_ECDH_P256_ALGORITHM, &stbl, 0);
+    ok(status == STATUS_SUCCESS && stbl && stbl->Version.MajorVersion == 1, "GetAgr got %#lx\n", status);
+    status = pGetSig(MS_PRIMITIVE_PROVIDER, BCRYPT_ECDSA_P256_ALGORITHM, &sigtbl, 0);
+    ok(status == STATUS_SUCCESS && sigtbl && sigtbl->Version.MajorVersion == 1, "GetSig got %#lx\n", status);
+    status = pGetRng(MS_PRIMITIVE_PROVIDER, &rtbl, 0);
+    ok(status == STATUS_SUCCESS && rtbl && rtbl->Version.MajorVersion == 1, "GetRng got %#lx\n", status);
+
+    /* Direct multi-hash via GetHashInterface table */
+    if (htbl && htbl->CreateMultiHash && htbl->ProcessMultiOperations)
+    {
+        BCRYPT_ALG_HANDLE halg = NULL;
+        BCRYPT_HASH_HANDLE mh = NULL;
+        UCHAR digest[32], ref[32];
+        BCRYPT_MULTI_HASH_OPERATION ops[2];
+
+        status = htbl->OpenAlgorithmProvider(&halg, BCRYPT_SHA256_ALGORITHM, BCRYPT_MULTI_FLAG);
+        ok(status == STATUS_SUCCESS, "tbl OpenAlg got %#lx\n", status);
+        status = htbl->CreateMultiHash(halg, &mh, 2, NULL, 0, NULL, 0, 0);
+        ok(status == STATUS_SUCCESS, "tbl CreateMultiHash got %#lx\n", status);
+        ops[0].iHash = 1;
+        ops[0].hashOperation = BCRYPT_HASH_OPERATION_HASH_DATA;
+        ops[0].pbBuffer = (UCHAR *)"abc";
+        ops[0].cbBuffer = 3;
+        ops[1].iHash = 1;
+        ops[1].hashOperation = BCRYPT_HASH_OPERATION_FINISH_HASH;
+        ops[1].pbBuffer = digest;
+        ops[1].cbBuffer = 32;
+        status = htbl->ProcessMultiOperations(mh, BCRYPT_OPERATION_TYPE_HASH, ops, sizeof(ops), 0);
+        ok(status == STATUS_SUCCESS, "tbl ProcessMultiOps got %#lx\n", status);
+        BCryptHash(BCRYPT_SHA256_ALG_HANDLE, NULL, 0, (UCHAR *)"abc", 3, ref, 32);
+        ok(!memcmp(digest, ref, 32), "tbl multi-hash digest mismatch\n");
+        htbl->DestroyHash(mh);
+        htbl->CloseAlgorithmProvider(halg, 0);
+    }
+}
+
 START_TEST(bcrypt)
 {
     HMODULE module;
@@ -5804,6 +6705,13 @@ START_TEST(bcrypt)
     test_TLS_PRF();
     test_HKDF();
     test_CHACHA20_POLY1305();
+    test_multi_hash();
+    test_fips_registry_probe();
+    test_cfb_block_length();
+    test_gcm_chaining();
+    test_finished_hash_and_capi_aes();
+    test_cng_config();
+    test_interface_forwarders(module);
 
     FreeLibrary(module);
 }
