@@ -15,7 +15,6 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #: dlls/aclui/aclui.rc:29 dlls/inetcpl.cpl/inetcpl.rc:90
-#: programs/winefile/winefile.rc:114
 msgid "Security"
 msgstr "セキュリティ"
 
@@ -120,11 +119,10 @@ msgstr "サポート情報"
 #: programs/regedit/regedit.rc:354 programs/regedit/regedit.rc:367
 #: programs/taskmgr/taskmgr.rc:442 programs/taskmgr/taskmgr.rc:517
 #: programs/winecfg/winecfg.rc:220 programs/winecfg/winecfg.rc:230
-#: programs/winefile/winefile.rc:127 programs/winefile/winefile.rc:150
-#: programs/winefile/winefile.rc:180 programs/winemine/winemine.rc:73
-#: programs/winemine/winemine.rc:84 programs/winemine/winemine.rc:98
-#: programs/wordpad/wordpad.rc:215 programs/wordpad/wordpad.rc:226
-#: programs/wordpad/wordpad.rc:244 programs/wordpad/wordpad.rc:257
+#: programs/winemine/winemine.rc:73 programs/winemine/winemine.rc:84
+#: programs/winemine/winemine.rc:98 programs/wordpad/wordpad.rc:215
+#: programs/wordpad/wordpad.rc:226 programs/wordpad/wordpad.rc:244
+#: programs/wordpad/wordpad.rc:257
 msgid "OK"
 msgstr "OK"
 
@@ -136,7 +134,7 @@ msgstr "以下の情報は %s に対する技術サポートを得るのに利�
 msgid "Publisher:"
 msgstr "発行元:"
 
-#: dlls/appwiz.cpl/appwiz.rc:83 programs/winefile/winefile.rc:165
+#: dlls/appwiz.cpl/appwiz.rc:83
 msgid "Version:"
 msgstr "バージョン:"
 
@@ -227,10 +225,9 @@ msgstr "インストール(&I)"
 #: programs/regedit/regedit.rc:368 programs/taskmgr/taskmgr.rc:443
 #: programs/taskmgr/taskmgr.rc:518 programs/wineboot/wineboot.rc:34
 #: programs/winecfg/winecfg.rc:221 programs/winecfg/winecfg.rc:231
-#: programs/winefile/winefile.rc:128 programs/winefile/winefile.rc:151
-#: programs/winefile/winefile.rc:181 programs/winemine/winemine.rc:99
-#: programs/wordpad/wordpad.rc:216 programs/wordpad/wordpad.rc:227
-#: programs/wordpad/wordpad.rc:245 programs/wordpad/wordpad.rc:258
+#: programs/winemine/winemine.rc:99 programs/wordpad/wordpad.rc:216
+#: programs/wordpad/wordpad.rc:227 programs/wordpad/wordpad.rc:245
+#: programs/wordpad/wordpad.rc:258
 msgid "Cancel"
 msgstr "キャンセル"
 
@@ -288,7 +285,7 @@ msgstr "指定されていません"
 
 #: dlls/appwiz.cpl/appwiz.rc:38 dlls/oledb32/oledb32.rc:30
 #: dlls/shell32/shell32.rc:141 dlls/shell32/shell32.rc:243
-#: programs/regedit/regedit.rc:150 programs/winefile/winefile.rc:106
+#: programs/regedit/regedit.rc:150
 msgid "Name"
 msgstr "名前"
 
@@ -434,7 +431,7 @@ msgstr "分"
 msgid "hours"
 msgstr "時間"
 
-#: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+#: dlls/comctl32/comctl32.rc:68
 msgid "Properties for %s"
 msgstr "%sのプロパティ"
 
@@ -495,9 +492,8 @@ msgstr "リセット(&E)"
 #: programs/progman/progman.rc:144 programs/progman/progman.rc:160
 #: programs/progman/progman.rc:184 programs/progman/progman.rc:202
 #: programs/progman/progman.rc:219 programs/regedit/regedit.rc:78
-#: programs/taskmgr/taskmgr.rc:87 programs/winefile/winefile.rc:82
-#: programs/winemine/winemine.rc:53 programs/winhlp32/winhlp32.rc:57
-#: programs/wordpad/wordpad.rc:102
+#: programs/taskmgr/taskmgr.rc:87 programs/winemine/winemine.rc:53
+#: programs/winhlp32/winhlp32.rc:57 programs/wordpad/wordpad.rc:102
 msgid "&Help"
 msgstr "ヘルプ(&H)"
 
@@ -596,7 +592,6 @@ msgstr "ドライブ(&V):"
 
 #: dlls/comdlg32/comdlg32.rc:174 dlls/comdlg32/comdlg32.rc:196
 #: dlls/shell32/shell32.rc:372 dlls/shell32/shell32.rc:409
-#: programs/winefile/winefile.rc:172
 msgid "&Read Only"
 msgstr "読み取り専用(&R)"
 
@@ -865,7 +860,7 @@ msgid "Print to fi&le"
 msgstr "ファイルへ出力(&L)"
 
 #: dlls/comdlg32/comdlg32.rc:365 dlls/comdlg32/comdlg32.rc:401
-#: dlls/msacm32/msacm32.rc:34 programs/winefile/winefile.rc:137
+#: dlls/msacm32/msacm32.rc:34
 msgid "&Name:"
 msgstr "名前(&N):"
 
@@ -2525,7 +2520,7 @@ msgstr "証明書の目的"
 #: programs/notepad/notepad.rc:61 programs/oleview/oleview.rc:59
 #: programs/oleview/oleview.rc:61 programs/oleview/oleview.rc:85
 #: programs/regedit/regedit.rc:65 programs/taskmgr/taskmgr.rc:52
-#: programs/winefile/winefile.rc:48 programs/wordpad/wordpad.rc:69
+#: programs/wordpad/wordpad.rc:69
 msgid "&View"
 msgstr "表示(&V)"
 
@@ -3191,8 +3186,8 @@ msgstr "場所"
 msgid "Select a certificate"
 msgstr "証明書を選択してください"
 
-#: dlls/cryptui/cryptui.rc:181 programs/winefile/winefile.rc:101
-#: programs/winhlp32/winhlp32.rc:110 programs/winhlp32/winhlp32.rc:85
+#: dlls/cryptui/cryptui.rc:181 programs/winhlp32/winhlp32.rc:110
+#: programs/winhlp32/winhlp32.rc:85
 msgid "Not yet implemented"
 msgstr "未実装"
 
@@ -3520,8 +3515,7 @@ msgstr "Cinepak ビデオコーデック"
 #: programs/notepad/notepad.rc:29 programs/oleview/oleview.rc:30
 #: programs/oleview/oleview.rc:80 programs/progman/progman.rc:32
 #: programs/taskmgr/taskmgr.rc:35 programs/view/view.rc:31
-#: programs/winefile/winefile.rc:28 programs/winhlp32/winhlp32.rc:31
-#: programs/wordpad/wordpad.rc:29
+#: programs/winhlp32/winhlp32.rc:31 programs/wordpad/wordpad.rc:29
 msgid "&File"
 msgstr "ファイル(&F)"
 
@@ -3530,7 +3524,7 @@ msgstr "ファイル(&F)"
 msgid "&New"
 msgstr "新規(&N)"
 
-#: dlls/ieframe/ieframe.rc:32 programs/winefile/winefile.rc:73
+#: dlls/ieframe/ieframe.rc:32
 msgid "&Window"
 msgstr "ウィンドウ(&W)"
 
@@ -10370,7 +10364,7 @@ msgstr "一覧(&L)"
 msgid "&Details"
 msgstr "詳細(&D)"
 
-#: dlls/shell32/shell32.rc:51 programs/winefile/winefile.rc:78
+#: dlls/shell32/shell32.rc:51
 msgid "Arrange &Icons"
 msgstr "アイコンの整列(&I)"
 
@@ -10438,9 +10432,8 @@ msgstr "名前の変更(&R)"
 
 #: dlls/shell32/shell32.rc:114 programs/notepad/notepad.rc:39
 #: programs/oleview/oleview.rc:38 programs/regedit/regedit.rc:41
-#: programs/view/view.rc:34 programs/winefile/winefile.rc:40
-#: programs/winemine/winemine.rc:51 programs/winhlp32/winhlp32.rc:37
-#: programs/wordpad/wordpad.rc:40
+#: programs/view/view.rc:34 programs/winemine/winemine.rc:51
+#: programs/winhlp32/winhlp32.rc:37 programs/wordpad/wordpad.rc:40
 msgid "E&xit"
 msgstr "終了(&X)"
 
@@ -10502,7 +10495,7 @@ msgstr "名前(&O):"
 
 #: dlls/shell32/shell32.rc:345 programs/progman/progman.rc:182
 #: programs/progman/progman.rc:201 programs/progman/progman.rc:218
-#: programs/winecfg/winecfg.rc:248 programs/winefile/winefile.rc:129
+#: programs/winecfg/winecfg.rc:248
 msgid "&Browse..."
 msgstr "参照(&B)..."
 
@@ -10516,7 +10509,6 @@ msgid "Location:"
 msgstr "場所:"
 
 #: dlls/shell32/shell32.rc:363 dlls/shell32/shell32.rc:396
-#: programs/winefile/winefile.rc:169
 msgid "Size:"
 msgstr "サイズ:"
 
@@ -10529,12 +10521,10 @@ msgid "Attributes:"
 msgstr "属性:"
 
 #: dlls/shell32/shell32.rc:373 dlls/shell32/shell32.rc:410
-#: programs/winefile/winefile.rc:173
 msgid "H&idden"
 msgstr "隠し(&I)"
 
 #: dlls/shell32/shell32.rc:374 dlls/shell32/shell32.rc:411
-#: programs/winefile/winefile.rc:174
 msgid "&Archive"
 msgstr "アーカイブ(&A)"
 
@@ -10555,7 +10545,6 @@ msgid "Last accessed:"
 msgstr "最終アクセス日時:"
 
 #: dlls/shell32/shell32.rc:135 dlls/shell32/shell32.rc:139
-#: programs/winefile/winefile.rc:107
 msgid "Size"
 msgstr "サイズ"
 
@@ -10567,8 +10556,7 @@ msgstr "型"
 msgid "Modified"
 msgstr "更新日時"
 
-#: dlls/shell32/shell32.rc:138 programs/winefile/winefile.rc:171
-#: programs/winefile/winefile.rc:113
+#: dlls/shell32/shell32.rc:138
 msgid "Attributes"
 msgstr "属性"
 
@@ -10589,7 +10577,6 @@ msgid "Date deleted"
 msgstr "削除日"
 
 #: dlls/shell32/shell32.rc:151 programs/winecfg/winecfg.rc:107
-#: programs/winefile/winefile.rc:99
 msgctxt "display name"
 msgid "Desktop"
 msgstr "デスクトップ"
@@ -10705,7 +10692,7 @@ msgstr "Program Files (x86)"
 msgid "Contacts"
 msgstr "Contacts"
 
-#: dlls/shell32/shell32.rc:225 programs/winefile/winefile.rc:112
+#: dlls/shell32/shell32.rc:225
 msgid "Links"
 msgstr "Links"
 
@@ -10926,7 +10913,6 @@ msgstr "ごみ箱"
 
 #: dlls/shlwapi/shlwapi.rc:38 dlls/user32/user32.rc:71
 #: programs/regedit/regedit.rc:208 programs/winecfg/winecfg.rc:86
-#: programs/winefile/winefile.rc:97
 msgid "Error"
 msgstr "エラー"
 
@@ -14544,8 +14530,7 @@ msgid "Digi&tal"
 msgstr "デジタル(&T)"
 
 #: programs/clock/clock.rc:35 programs/notepad/notepad.rc:59
-#: programs/winecfg/winecfg.rc:316 programs/winefile/winefile.rc:63
-#: programs/wordpad/wordpad.rc:84
+#: programs/winecfg/winecfg.rc:316 programs/wordpad/wordpad.rc:84
 msgid "&Font..."
 msgstr "フォント(&F)..."
 
@@ -15634,7 +15619,7 @@ msgstr "Wine エクスプローラー"
 msgid "Start"
 msgstr "スタート"
 
-#: programs/explorer/explorer.rc:35 programs/winefile/winefile.rc:36
+#: programs/explorer/explorer.rc:35
 msgid "&Run..."
 msgstr "実行(&R)..."
 
@@ -16156,13 +16141,13 @@ msgid "&Word Wrap"
 msgstr "右端で折り返す(&W)"
 
 #: programs/notepad/notepad.rc:63 programs/oleview/oleview.rc:68
-#: programs/oleview/oleview.rc:90 programs/winefile/winefile.rc:67
-#: programs/wordpad/wordpad.rc:74 programs/wordpad/wordpad.rc:275
+#: programs/oleview/oleview.rc:90 programs/wordpad/wordpad.rc:74
+#: programs/wordpad/wordpad.rc:275
 msgid "&Status Bar"
 msgstr "ステータス バー(&S)"
 
 #: programs/notepad/notepad.rc:66 programs/progman/progman.rc:56
-#: programs/regedit/regedit.rc:80 programs/winefile/winefile.rc:83
+#: programs/regedit/regedit.rc:80
 msgid "&Contents\tF1"
 msgstr "目次(&C)\tF1"
 
@@ -16419,13 +16404,11 @@ msgid "&Hidden component categories"
 msgstr "隠されたコンポーネントのカテゴリ(&H)"
 
 #: programs/oleview/oleview.rc:67 programs/oleview/oleview.rc:89
-#: programs/winefile/winefile.rc:65 programs/wordpad/wordpad.rc:71
-#: programs/wordpad/wordpad.rc:272
+#: programs/wordpad/wordpad.rc:71 programs/wordpad/wordpad.rc:272
 msgid "&Toolbar"
 msgstr "ツール バー(&T)"
 
 #: programs/oleview/oleview.rc:70 programs/regedit/regedit.rc:71
-#: programs/winefile/winefile.rc:79
 msgid "&Refresh\tF5"
 msgstr "更新(&R)\tF5"
 
@@ -16690,17 +16673,16 @@ msgstr "新規作成(&N)..."
 msgid "O&pen\tEnter"
 msgstr "開く(&O)\tEnter"
 
-#: programs/progman/progman.rc:35 programs/winefile/winefile.rc:30
+#: programs/progman/progman.rc:35
 msgid "&Move...\tF7"
 msgstr "移動(&M)...\tF7"
 
-#: programs/progman/progman.rc:36 programs/winefile/winefile.rc:31
+#: programs/progman/progman.rc:36
 msgid "&Copy...\tF8"
 msgstr "コピー(&C)...\tF8"
 
 #: programs/progman/progman.rc:37 programs/regedit/regedit.rc:57
 #: programs/regedit/regedit.rc:111 programs/regedit/regedit.rc:139
-#: programs/winefile/winefile.rc:32
 msgid "&Delete\tDel"
 msgstr "削除(&D)\tDel"
 
@@ -16717,7 +16699,7 @@ msgid "E&xit Windows"
 msgstr "Windows の終了(&X)"
 
 #: programs/progman/progman.rc:44 programs/taskmgr/taskmgr.rc:41
-#: programs/winefile/winefile.rc:62 programs/winhlp32/winhlp32.rc:47
+#: programs/winhlp32/winhlp32.rc:47
 msgid "&Options"
 msgstr "オプション(&O)"
 
@@ -16729,7 +16711,7 @@ msgstr "自動整列(&A)"
 msgid "&Minimize on run"
 msgstr "実行時に最小化(&M)"
 
-#: programs/progman/progman.rc:47 programs/winefile/winefile.rc:70
+#: programs/progman/progman.rc:47
 msgid "&Save settings on exit"
 msgstr "終了時に設定を保存(&S)"
 
@@ -17512,7 +17494,7 @@ msgstr "次の検索候補(&X)\tF3"
 msgid "Status &Bar"
 msgstr "ステータス バー(&B)"
 
-#: programs/regedit/regedit.rc:69 programs/winefile/winefile.rc:49
+#: programs/regedit/regedit.rc:69
 msgid "Sp&lit"
 msgstr "分割(&L)"
 
@@ -18382,7 +18364,7 @@ msgid "&Show Kernel Times"
 msgstr "カーネル時間を表示する(&S)"
 
 #: programs/taskmgr/taskmgr.rc:80 programs/taskmgr/taskmgr.rc:96
-#: programs/taskmgr/taskmgr.rc:123 programs/winefile/winefile.rc:76
+#: programs/taskmgr/taskmgr.rc:123
 msgid "Tile &Horizontally"
 msgstr "上下に並べて表示(&H)"
 
@@ -19927,191 +19909,6 @@ msgstr "保存に失敗しました。"
 #: programs/winedbg/winedbg.rc:45
 msgid "Loading detailed information, please wait..."
 msgstr "詳細情報を読み込み中です。しばらくお待ちください..."
-
-#: programs/winefile/winefile.rc:29
-msgid "&Open\tEnter"
-msgstr "開く(&O)\tEnter"
-
-#: programs/winefile/winefile.rc:33
-msgid "Re&name..."
-msgstr "名前の変更(&N)..."
-
-#: programs/winefile/winefile.rc:34
-msgid "Propert&ies\tAlt+Enter"
-msgstr "プロパティ(&I)\tAlt+Enter"
-
-#: programs/winefile/winefile.rc:38
-msgid "Cr&eate Directory..."
-msgstr "ディレクトリを作成(&E)..."
-
-#: programs/winefile/winefile.rc:43
-msgid "&Disk"
-msgstr "ディスク(&D)"
-
-#: programs/winefile/winefile.rc:44
-msgid "Connect &Network Drive..."
-msgstr "ネットワーク ドライブに接続(&N)..."
-
-#: programs/winefile/winefile.rc:45
-msgid "&Disconnect Network Drive"
-msgstr "ネットワーク ドライブを切断(&D)"
-
-#: programs/winefile/winefile.rc:51
-msgid "&Name"
-msgstr "名前(&N)"
-
-#: programs/winefile/winefile.rc:52
-msgid "&All File Details"
-msgstr "すべてのファイル詳細(&A)"
-
-#: programs/winefile/winefile.rc:54
-msgid "&Sort by Name"
-msgstr "名前で並べ替え(&S)"
-
-#: programs/winefile/winefile.rc:55
-msgid "Sort &by Type"
-msgstr "種類で並べ替え(&B)"
-
-#: programs/winefile/winefile.rc:56
-msgid "Sort by Si&ze"
-msgstr "サイズで並べ替え(&Z)"
-
-#: programs/winefile/winefile.rc:57
-msgid "Sort by &Date"
-msgstr "日付で並べ替え(&D)"
-
-#: programs/winefile/winefile.rc:59
-msgid "Filter by&..."
-msgstr "フィルター(&.)..."
-
-#: programs/winefile/winefile.rc:66
-msgid "&Drive Bar"
-msgstr "ドライブ バー(&D)"
-
-#: programs/winefile/winefile.rc:68
-msgid "F&ull Screen\tCtrl+Shift+S"
-msgstr "全画面表示(&U)\tCtrl+Shift+S"
-
-#: programs/winefile/winefile.rc:74
-msgid "New &Window"
-msgstr "新規ウィンドウ(&W)"
-
-#: programs/winefile/winefile.rc:75
-msgid "Cascading\tCtrl+F5"
-msgstr "重ねて表示\tCtrl+F5"
-
-#: programs/winefile/winefile.rc:77
-msgid "Tile &Vertically\tCtrl+F4"
-msgstr "左右に並べて表示(&V)\tCtrl+F4"
-
-#: programs/winefile/winefile.rc:84
-msgid "&About Wine File Manager"
-msgstr "バージョン情報(&A)"
-
-#: programs/winefile/winefile.rc:121
-msgid "Select destination"
-msgstr "移動先を選択"
-
-#: programs/winefile/winefile.rc:134
-msgid "By File Type"
-msgstr "ファイル タイプ"
-
-#: programs/winefile/winefile.rc:139
-msgid "File type"
-msgstr "ファイルの種類"
-
-#: programs/winefile/winefile.rc:140
-msgid "&Directories"
-msgstr "ディレクトリ(&D)"
-
-#: programs/winefile/winefile.rc:142
-msgid "&Programs"
-msgstr "プログラム(&P)"
-
-#: programs/winefile/winefile.rc:144
-msgid "Docu&ments"
-msgstr "文書(&M)"
-
-#: programs/winefile/winefile.rc:146
-msgid "&Other files"
-msgstr "その他のファイル(&O)"
-
-#: programs/winefile/winefile.rc:148
-msgid "Show Hidden/&System Files"
-msgstr "隠し/システム ファイルの表示(&S)"
-
-#: programs/winefile/winefile.rc:159
-msgid "&File Name:"
-msgstr "ファイル名(&F):"
-
-#: programs/winefile/winefile.rc:161
-msgid "Full &Path:"
-msgstr "フル パス(&P):"
-
-#: programs/winefile/winefile.rc:163
-msgid "Last Change:"
-msgstr "最終変更日時:"
-
-#: programs/winefile/winefile.rc:167
-msgid "Cop&yright:"
-msgstr "著作権(&Y):"
-
-#: programs/winefile/winefile.rc:175
-msgid "&System"
-msgstr "システム(&S)"
-
-#: programs/winefile/winefile.rc:176
-msgid "&Compressed"
-msgstr "圧縮済み(&C)"
-
-#: programs/winefile/winefile.rc:177
-msgid "Version information"
-msgstr "バージョン情報"
-
-#: programs/winefile/winefile.rc:193
-msgctxt "accelerator Fullscreen"
-msgid "S"
-msgstr "S"
-
-#: programs/winefile/winefile.rc:90
-msgid "Applying font settings"
-msgstr "フォント設定の適用"
-
-#: programs/winefile/winefile.rc:91
-msgid "Error while selecting new font."
-msgstr "新しいフォントの選択中にエラーが発生しました。"
-
-#: programs/winefile/winefile.rc:96
-msgid "Wine File Manager"
-msgstr "Wine ファイル マネージャー"
-
-#: programs/winefile/winefile.rc:98
-msgid "root fs"
-msgstr "root fs"
-
-#: programs/winefile/winefile.rc:100
-msgid "Shell"
-msgstr "シェル"
-
-#: programs/winefile/winefile.rc:108
-msgid "Creation date"
-msgstr "作成日"
-
-#: programs/winefile/winefile.rc:109
-msgid "Access date"
-msgstr "アクセス日"
-
-#: programs/winefile/winefile.rc:110
-msgid "Modification date"
-msgstr "変更日"
-
-#: programs/winefile/winefile.rc:111
-msgid "Index/Inode"
-msgstr "索引/Inode"
-
-#: programs/winefile/winefile.rc:116
-msgid "%1 of %2 free"
-msgstr "全 %2 中、%1 の空き"
 
 #: programs/winemine/winemine.rc:39
 msgid "&Game"

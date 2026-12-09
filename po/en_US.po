@@ -14,7 +14,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: dlls/aclui/aclui.rc:29 dlls/inetcpl.cpl/inetcpl.rc:90
-#: programs/winefile/winefile.rc:114
 msgid "Security"
 msgstr "Security"
 
@@ -119,11 +118,10 @@ msgstr "Support Information"
 #: programs/regedit/regedit.rc:354 programs/regedit/regedit.rc:367
 #: programs/taskmgr/taskmgr.rc:442 programs/taskmgr/taskmgr.rc:517
 #: programs/winecfg/winecfg.rc:220 programs/winecfg/winecfg.rc:230
-#: programs/winefile/winefile.rc:127 programs/winefile/winefile.rc:150
-#: programs/winefile/winefile.rc:180 programs/winemine/winemine.rc:73
-#: programs/winemine/winemine.rc:84 programs/winemine/winemine.rc:98
-#: programs/wordpad/wordpad.rc:215 programs/wordpad/wordpad.rc:226
-#: programs/wordpad/wordpad.rc:244 programs/wordpad/wordpad.rc:257
+#: programs/winemine/winemine.rc:73 programs/winemine/winemine.rc:84
+#: programs/winemine/winemine.rc:98 programs/wordpad/wordpad.rc:215
+#: programs/wordpad/wordpad.rc:226 programs/wordpad/wordpad.rc:244
+#: programs/wordpad/wordpad.rc:257
 msgid "OK"
 msgstr "OK"
 
@@ -135,7 +133,7 @@ msgstr "The following information can be used to get technical support for %s:"
 msgid "Publisher:"
 msgstr "Publisher:"
 
-#: dlls/appwiz.cpl/appwiz.rc:83 programs/winefile/winefile.rc:165
+#: dlls/appwiz.cpl/appwiz.rc:83
 msgid "Version:"
 msgstr "Version:"
 
@@ -225,10 +223,9 @@ msgstr "&Install"
 #: programs/regedit/regedit.rc:368 programs/taskmgr/taskmgr.rc:443
 #: programs/taskmgr/taskmgr.rc:518 programs/wineboot/wineboot.rc:34
 #: programs/winecfg/winecfg.rc:221 programs/winecfg/winecfg.rc:231
-#: programs/winefile/winefile.rc:128 programs/winefile/winefile.rc:151
-#: programs/winefile/winefile.rc:181 programs/winemine/winemine.rc:99
-#: programs/wordpad/wordpad.rc:216 programs/wordpad/wordpad.rc:227
-#: programs/wordpad/wordpad.rc:245 programs/wordpad/wordpad.rc:258
+#: programs/winemine/winemine.rc:99 programs/wordpad/wordpad.rc:216
+#: programs/wordpad/wordpad.rc:227 programs/wordpad/wordpad.rc:245
+#: programs/wordpad/wordpad.rc:258
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -285,7 +282,7 @@ msgstr "Not specified"
 
 #: dlls/appwiz.cpl/appwiz.rc:38 dlls/oledb32/oledb32.rc:30
 #: dlls/shell32/shell32.rc:141 dlls/shell32/shell32.rc:243
-#: programs/regedit/regedit.rc:150 programs/winefile/winefile.rc:106
+#: programs/regedit/regedit.rc:150
 msgid "Name"
 msgstr "Name"
 
@@ -431,7 +428,7 @@ msgstr "minutes"
 msgid "hours"
 msgstr "hours"
 
-#: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+#: dlls/comctl32/comctl32.rc:68
 msgid "Properties for %s"
 msgstr "Properties for %s"
 
@@ -492,9 +489,8 @@ msgstr "R&eset"
 #: programs/progman/progman.rc:144 programs/progman/progman.rc:160
 #: programs/progman/progman.rc:184 programs/progman/progman.rc:202
 #: programs/progman/progman.rc:219 programs/regedit/regedit.rc:78
-#: programs/taskmgr/taskmgr.rc:87 programs/winefile/winefile.rc:82
-#: programs/winemine/winemine.rc:53 programs/winhlp32/winhlp32.rc:57
-#: programs/wordpad/wordpad.rc:102
+#: programs/taskmgr/taskmgr.rc:87 programs/winemine/winemine.rc:53
+#: programs/winhlp32/winhlp32.rc:57 programs/wordpad/wordpad.rc:102
 msgid "&Help"
 msgstr "&Help"
 
@@ -593,7 +589,6 @@ msgstr "Dri&ves:"
 
 #: dlls/comdlg32/comdlg32.rc:174 dlls/comdlg32/comdlg32.rc:196
 #: dlls/shell32/shell32.rc:372 dlls/shell32/shell32.rc:409
-#: programs/winefile/winefile.rc:172
 msgid "&Read Only"
 msgstr "&Read Only"
 
@@ -862,7 +857,7 @@ msgid "Print to fi&le"
 msgstr "Print to fi&le"
 
 #: dlls/comdlg32/comdlg32.rc:365 dlls/comdlg32/comdlg32.rc:401
-#: dlls/msacm32/msacm32.rc:34 programs/winefile/winefile.rc:137
+#: dlls/msacm32/msacm32.rc:34
 msgid "&Name:"
 msgstr "&Name:"
 
@@ -2522,7 +2517,7 @@ msgstr "Certificate intended purposes"
 #: programs/notepad/notepad.rc:61 programs/oleview/oleview.rc:59
 #: programs/oleview/oleview.rc:61 programs/oleview/oleview.rc:85
 #: programs/regedit/regedit.rc:65 programs/taskmgr/taskmgr.rc:52
-#: programs/winefile/winefile.rc:48 programs/wordpad/wordpad.rc:69
+#: programs/wordpad/wordpad.rc:69
 msgid "&View"
 msgstr "&View"
 
@@ -3195,8 +3190,8 @@ msgstr "Location"
 msgid "Select a certificate"
 msgstr "Select a certificate"
 
-#: dlls/cryptui/cryptui.rc:181 programs/winefile/winefile.rc:101
-#: programs/winhlp32/winhlp32.rc:110 programs/winhlp32/winhlp32.rc:85
+#: dlls/cryptui/cryptui.rc:181 programs/winhlp32/winhlp32.rc:110
+#: programs/winhlp32/winhlp32.rc:85
 msgid "Not yet implemented"
 msgstr "Not yet implemented"
 
@@ -3524,8 +3519,7 @@ msgstr "Cinepak Video codec"
 #: programs/notepad/notepad.rc:29 programs/oleview/oleview.rc:30
 #: programs/oleview/oleview.rc:80 programs/progman/progman.rc:32
 #: programs/taskmgr/taskmgr.rc:35 programs/view/view.rc:31
-#: programs/winefile/winefile.rc:28 programs/winhlp32/winhlp32.rc:31
-#: programs/wordpad/wordpad.rc:29
+#: programs/winhlp32/winhlp32.rc:31 programs/wordpad/wordpad.rc:29
 msgid "&File"
 msgstr "&File"
 
@@ -3534,7 +3528,7 @@ msgstr "&File"
 msgid "&New"
 msgstr "&New"
 
-#: dlls/ieframe/ieframe.rc:32 programs/winefile/winefile.rc:73
+#: dlls/ieframe/ieframe.rc:32
 msgid "&Window"
 msgstr "&Window"
 
@@ -10354,7 +10348,7 @@ msgstr "&List"
 msgid "&Details"
 msgstr "&Details"
 
-#: dlls/shell32/shell32.rc:51 programs/winefile/winefile.rc:78
+#: dlls/shell32/shell32.rc:51
 msgid "Arrange &Icons"
 msgstr "Arrange &Icons"
 
@@ -10422,9 +10416,8 @@ msgstr "&Rename"
 
 #: dlls/shell32/shell32.rc:114 programs/notepad/notepad.rc:39
 #: programs/oleview/oleview.rc:38 programs/regedit/regedit.rc:41
-#: programs/view/view.rc:34 programs/winefile/winefile.rc:40
-#: programs/winemine/winemine.rc:51 programs/winhlp32/winhlp32.rc:37
-#: programs/wordpad/wordpad.rc:40
+#: programs/view/view.rc:34 programs/winemine/winemine.rc:51
+#: programs/winhlp32/winhlp32.rc:37 programs/wordpad/wordpad.rc:40
 msgid "E&xit"
 msgstr "E&xit"
 
@@ -10486,7 +10479,7 @@ msgstr "&Open:"
 
 #: dlls/shell32/shell32.rc:345 programs/progman/progman.rc:182
 #: programs/progman/progman.rc:201 programs/progman/progman.rc:218
-#: programs/winecfg/winecfg.rc:248 programs/winefile/winefile.rc:129
+#: programs/winecfg/winecfg.rc:248
 msgid "&Browse..."
 msgstr "&Browse..."
 
@@ -10500,7 +10493,6 @@ msgid "Location:"
 msgstr "Location:"
 
 #: dlls/shell32/shell32.rc:363 dlls/shell32/shell32.rc:396
-#: programs/winefile/winefile.rc:169
 msgid "Size:"
 msgstr "Size:"
 
@@ -10513,12 +10505,10 @@ msgid "Attributes:"
 msgstr "Attributes:"
 
 #: dlls/shell32/shell32.rc:373 dlls/shell32/shell32.rc:410
-#: programs/winefile/winefile.rc:173
 msgid "H&idden"
 msgstr "H&idden"
 
 #: dlls/shell32/shell32.rc:374 dlls/shell32/shell32.rc:411
-#: programs/winefile/winefile.rc:174
 msgid "&Archive"
 msgstr "&Archive"
 
@@ -10539,7 +10529,6 @@ msgid "Last accessed:"
 msgstr "Last accessed:"
 
 #: dlls/shell32/shell32.rc:135 dlls/shell32/shell32.rc:139
-#: programs/winefile/winefile.rc:107
 msgid "Size"
 msgstr "Size"
 
@@ -10551,8 +10540,7 @@ msgstr "Type"
 msgid "Modified"
 msgstr "Modified"
 
-#: dlls/shell32/shell32.rc:138 programs/winefile/winefile.rc:171
-#: programs/winefile/winefile.rc:113
+#: dlls/shell32/shell32.rc:138
 msgid "Attributes"
 msgstr "Attributes"
 
@@ -10573,7 +10561,6 @@ msgid "Date deleted"
 msgstr "Date deleted"
 
 #: dlls/shell32/shell32.rc:151 programs/winecfg/winecfg.rc:107
-#: programs/winefile/winefile.rc:99
 msgctxt "display name"
 msgid "Desktop"
 msgstr "Desktop"
@@ -10689,7 +10676,7 @@ msgstr "Program Files (x86)"
 msgid "Contacts"
 msgstr "Contacts"
 
-#: dlls/shell32/shell32.rc:225 programs/winefile/winefile.rc:112
+#: dlls/shell32/shell32.rc:225
 msgid "Links"
 msgstr "Links"
 
@@ -10912,7 +10899,6 @@ msgstr "Trash"
 
 #: dlls/shlwapi/shlwapi.rc:38 dlls/user32/user32.rc:71
 #: programs/regedit/regedit.rc:208 programs/winecfg/winecfg.rc:86
-#: programs/winefile/winefile.rc:97
 msgid "Error"
 msgstr "Error"
 
@@ -14437,8 +14423,7 @@ msgid "Digi&tal"
 msgstr "Digi&tal"
 
 #: programs/clock/clock.rc:35 programs/notepad/notepad.rc:59
-#: programs/winecfg/winecfg.rc:316 programs/winefile/winefile.rc:63
-#: programs/wordpad/wordpad.rc:84
+#: programs/winecfg/winecfg.rc:316 programs/wordpad/wordpad.rc:84
 msgid "&Font..."
 msgstr "&Font..."
 
@@ -15539,7 +15524,7 @@ msgstr "Wine Explorer"
 msgid "Start"
 msgstr "Start"
 
-#: programs/explorer/explorer.rc:35 programs/winefile/winefile.rc:36
+#: programs/explorer/explorer.rc:35
 msgid "&Run..."
 msgstr "&Run..."
 
@@ -16062,13 +16047,13 @@ msgid "&Word Wrap"
 msgstr "&Word Wrap"
 
 #: programs/notepad/notepad.rc:63 programs/oleview/oleview.rc:68
-#: programs/oleview/oleview.rc:90 programs/winefile/winefile.rc:67
-#: programs/wordpad/wordpad.rc:74 programs/wordpad/wordpad.rc:275
+#: programs/oleview/oleview.rc:90 programs/wordpad/wordpad.rc:74
+#: programs/wordpad/wordpad.rc:275
 msgid "&Status Bar"
 msgstr "&Status Bar"
 
 #: programs/notepad/notepad.rc:66 programs/progman/progman.rc:56
-#: programs/regedit/regedit.rc:80 programs/winefile/winefile.rc:83
+#: programs/regedit/regedit.rc:80
 msgid "&Contents\tF1"
 msgstr "&Contents\tF1"
 
@@ -16324,13 +16309,11 @@ msgid "&Hidden component categories"
 msgstr "&Hidden component categories"
 
 #: programs/oleview/oleview.rc:67 programs/oleview/oleview.rc:89
-#: programs/winefile/winefile.rc:65 programs/wordpad/wordpad.rc:71
-#: programs/wordpad/wordpad.rc:272
+#: programs/wordpad/wordpad.rc:71 programs/wordpad/wordpad.rc:272
 msgid "&Toolbar"
 msgstr "&Toolbar"
 
 #: programs/oleview/oleview.rc:70 programs/regedit/regedit.rc:71
-#: programs/winefile/winefile.rc:79
 msgid "&Refresh\tF5"
 msgstr "&Refresh\tF5"
 
@@ -16596,17 +16579,16 @@ msgstr "&New..."
 msgid "O&pen\tEnter"
 msgstr "O&pen\tEnter"
 
-#: programs/progman/progman.rc:35 programs/winefile/winefile.rc:30
+#: programs/progman/progman.rc:35
 msgid "&Move...\tF7"
 msgstr "&Move...\tF7"
 
-#: programs/progman/progman.rc:36 programs/winefile/winefile.rc:31
+#: programs/progman/progman.rc:36
 msgid "&Copy...\tF8"
 msgstr "&Copy...\tF8"
 
 #: programs/progman/progman.rc:37 programs/regedit/regedit.rc:57
 #: programs/regedit/regedit.rc:111 programs/regedit/regedit.rc:139
-#: programs/winefile/winefile.rc:32
 msgid "&Delete\tDel"
 msgstr "&Delete\tDel"
 
@@ -16623,7 +16605,7 @@ msgid "E&xit Windows"
 msgstr "E&xit Windows"
 
 #: programs/progman/progman.rc:44 programs/taskmgr/taskmgr.rc:41
-#: programs/winefile/winefile.rc:62 programs/winhlp32/winhlp32.rc:47
+#: programs/winhlp32/winhlp32.rc:47
 msgid "&Options"
 msgstr "&Options"
 
@@ -16635,7 +16617,7 @@ msgstr "&Arrange automatically"
 msgid "&Minimize on run"
 msgstr "&Minimize on run"
 
-#: programs/progman/progman.rc:47 programs/winefile/winefile.rc:70
+#: programs/progman/progman.rc:47
 msgid "&Save settings on exit"
 msgstr "&Save settings on exit"
 
@@ -17420,7 +17402,7 @@ msgstr "Find Ne&xt\tF3"
 msgid "Status &Bar"
 msgstr "Status &Bar"
 
-#: programs/regedit/regedit.rc:69 programs/winefile/winefile.rc:49
+#: programs/regedit/regedit.rc:69
 msgid "Sp&lit"
 msgstr "Sp&lit"
 
@@ -18284,7 +18266,7 @@ msgid "&Show Kernel Times"
 msgstr "&Show Kernel Times"
 
 #: programs/taskmgr/taskmgr.rc:80 programs/taskmgr/taskmgr.rc:96
-#: programs/taskmgr/taskmgr.rc:123 programs/winefile/winefile.rc:76
+#: programs/taskmgr/taskmgr.rc:123
 msgid "Tile &Horizontally"
 msgstr "Tile &Horizontally"
 
@@ -19826,191 +19808,6 @@ msgstr "Saving failed"
 #: programs/winedbg/winedbg.rc:45
 msgid "Loading detailed information, please wait..."
 msgstr "Loading detailed information, please wait..."
-
-#: programs/winefile/winefile.rc:29
-msgid "&Open\tEnter"
-msgstr "&Open\tEnter"
-
-#: programs/winefile/winefile.rc:33
-msgid "Re&name..."
-msgstr "Re&name..."
-
-#: programs/winefile/winefile.rc:34
-msgid "Propert&ies\tAlt+Enter"
-msgstr "Propert&ies\tAlt+Enter"
-
-#: programs/winefile/winefile.rc:38
-msgid "Cr&eate Directory..."
-msgstr "Cr&eate Directory..."
-
-#: programs/winefile/winefile.rc:43
-msgid "&Disk"
-msgstr "&Disk"
-
-#: programs/winefile/winefile.rc:44
-msgid "Connect &Network Drive..."
-msgstr "Connect &Network Drive..."
-
-#: programs/winefile/winefile.rc:45
-msgid "&Disconnect Network Drive"
-msgstr "&Disconnect Network Drive"
-
-#: programs/winefile/winefile.rc:51
-msgid "&Name"
-msgstr "&Name"
-
-#: programs/winefile/winefile.rc:52
-msgid "&All File Details"
-msgstr "&All File Details"
-
-#: programs/winefile/winefile.rc:54
-msgid "&Sort by Name"
-msgstr "&Sort by Name"
-
-#: programs/winefile/winefile.rc:55
-msgid "Sort &by Type"
-msgstr "Sort &by Type"
-
-#: programs/winefile/winefile.rc:56
-msgid "Sort by Si&ze"
-msgstr "Sort by Si&ze"
-
-#: programs/winefile/winefile.rc:57
-msgid "Sort by &Date"
-msgstr "Sort by &Date"
-
-#: programs/winefile/winefile.rc:59
-msgid "Filter by&..."
-msgstr "Filter by&..."
-
-#: programs/winefile/winefile.rc:66
-msgid "&Drive Bar"
-msgstr "&Drive Bar"
-
-#: programs/winefile/winefile.rc:68
-msgid "F&ull Screen\tCtrl+Shift+S"
-msgstr "F&ull Screen\tCtrl+Shift+S"
-
-#: programs/winefile/winefile.rc:74
-msgid "New &Window"
-msgstr "New &Window"
-
-#: programs/winefile/winefile.rc:75
-msgid "Cascading\tCtrl+F5"
-msgstr "Cascading\tCtrl+F5"
-
-#: programs/winefile/winefile.rc:77
-msgid "Tile &Vertically\tCtrl+F4"
-msgstr "Tile &Vertically\tCtrl+F4"
-
-#: programs/winefile/winefile.rc:84
-msgid "&About Wine File Manager"
-msgstr "&About Wine File Manager"
-
-#: programs/winefile/winefile.rc:121
-msgid "Select destination"
-msgstr "Select destination"
-
-#: programs/winefile/winefile.rc:134
-msgid "By File Type"
-msgstr "By File Type"
-
-#: programs/winefile/winefile.rc:139
-msgid "File type"
-msgstr "File type"
-
-#: programs/winefile/winefile.rc:140
-msgid "&Directories"
-msgstr "&Directories"
-
-#: programs/winefile/winefile.rc:142
-msgid "&Programs"
-msgstr "&Programs"
-
-#: programs/winefile/winefile.rc:144
-msgid "Docu&ments"
-msgstr "Docu&ments"
-
-#: programs/winefile/winefile.rc:146
-msgid "&Other files"
-msgstr "&Other files"
-
-#: programs/winefile/winefile.rc:148
-msgid "Show Hidden/&System Files"
-msgstr "Show Hidden/&System Files"
-
-#: programs/winefile/winefile.rc:159
-msgid "&File Name:"
-msgstr "&File Name:"
-
-#: programs/winefile/winefile.rc:161
-msgid "Full &Path:"
-msgstr "Full &Path:"
-
-#: programs/winefile/winefile.rc:163
-msgid "Last Change:"
-msgstr "Last Change:"
-
-#: programs/winefile/winefile.rc:167
-msgid "Cop&yright:"
-msgstr "Cop&yright:"
-
-#: programs/winefile/winefile.rc:175
-msgid "&System"
-msgstr "&System"
-
-#: programs/winefile/winefile.rc:176
-msgid "&Compressed"
-msgstr "&Compressed"
-
-#: programs/winefile/winefile.rc:177
-msgid "Version information"
-msgstr "Version information"
-
-#: programs/winefile/winefile.rc:193
-msgctxt "accelerator Fullscreen"
-msgid "S"
-msgstr "S"
-
-#: programs/winefile/winefile.rc:90
-msgid "Applying font settings"
-msgstr "Applying font settings"
-
-#: programs/winefile/winefile.rc:91
-msgid "Error while selecting new font."
-msgstr "Error while selecting new font."
-
-#: programs/winefile/winefile.rc:96
-msgid "Wine File Manager"
-msgstr "Wine File Manager"
-
-#: programs/winefile/winefile.rc:98
-msgid "root fs"
-msgstr "root fs"
-
-#: programs/winefile/winefile.rc:100
-msgid "Shell"
-msgstr "Shell"
-
-#: programs/winefile/winefile.rc:108
-msgid "Creation date"
-msgstr "Creation date"
-
-#: programs/winefile/winefile.rc:109
-msgid "Access date"
-msgstr "Access date"
-
-#: programs/winefile/winefile.rc:110
-msgid "Modification date"
-msgstr "Modification date"
-
-#: programs/winefile/winefile.rc:111
-msgid "Index/Inode"
-msgstr "Index/Inode"
-
-#: programs/winefile/winefile.rc:116
-msgid "%1 of %2 free"
-msgstr "%1 of %2 free"
 
 #: programs/winemine/winemine.rc:39
 msgid "&Game"

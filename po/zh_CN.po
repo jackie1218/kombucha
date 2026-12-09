@@ -16,7 +16,6 @@ msgstr ""
 "X-Generator: Poedit 3.8\n"
 
 #: dlls/aclui/aclui.rc:29 dlls/inetcpl.cpl/inetcpl.rc:90
-#: programs/winefile/winefile.rc:114
 msgid "Security"
 msgstr "安全"
 
@@ -117,11 +116,10 @@ msgstr "技术支持信息"
 #: programs/regedit/regedit.rc:354 programs/regedit/regedit.rc:367
 #: programs/taskmgr/taskmgr.rc:442 programs/taskmgr/taskmgr.rc:517
 #: programs/winecfg/winecfg.rc:220 programs/winecfg/winecfg.rc:230
-#: programs/winefile/winefile.rc:127 programs/winefile/winefile.rc:150
-#: programs/winefile/winefile.rc:180 programs/winemine/winemine.rc:73
-#: programs/winemine/winemine.rc:84 programs/winemine/winemine.rc:98
-#: programs/wordpad/wordpad.rc:215 programs/wordpad/wordpad.rc:226
-#: programs/wordpad/wordpad.rc:244 programs/wordpad/wordpad.rc:257
+#: programs/winemine/winemine.rc:73 programs/winemine/winemine.rc:84
+#: programs/winemine/winemine.rc:98 programs/wordpad/wordpad.rc:215
+#: programs/wordpad/wordpad.rc:226 programs/wordpad/wordpad.rc:244
+#: programs/wordpad/wordpad.rc:257
 msgid "OK"
 msgstr "确定"
 
@@ -133,7 +131,7 @@ msgstr "以下信息可用于寻求 %s 的技术支持:"
 msgid "Publisher:"
 msgstr "生产商:"
 
-#: dlls/appwiz.cpl/appwiz.rc:83 programs/winefile/winefile.rc:165
+#: dlls/appwiz.cpl/appwiz.rc:83
 msgid "Version:"
 msgstr "版本:"
 
@@ -222,10 +220,9 @@ msgstr "安装(&I)"
 #: programs/regedit/regedit.rc:368 programs/taskmgr/taskmgr.rc:443
 #: programs/taskmgr/taskmgr.rc:518 programs/wineboot/wineboot.rc:34
 #: programs/winecfg/winecfg.rc:221 programs/winecfg/winecfg.rc:231
-#: programs/winefile/winefile.rc:128 programs/winefile/winefile.rc:151
-#: programs/winefile/winefile.rc:181 programs/winemine/winemine.rc:99
-#: programs/wordpad/wordpad.rc:216 programs/wordpad/wordpad.rc:227
-#: programs/wordpad/wordpad.rc:245 programs/wordpad/wordpad.rc:258
+#: programs/winemine/winemine.rc:99 programs/wordpad/wordpad.rc:216
+#: programs/wordpad/wordpad.rc:227 programs/wordpad/wordpad.rc:245
+#: programs/wordpad/wordpad.rc:258
 msgid "Cancel"
 msgstr "取消"
 
@@ -277,7 +274,7 @@ msgstr "未指定"
 
 #: dlls/appwiz.cpl/appwiz.rc:38 dlls/oledb32/oledb32.rc:30
 #: dlls/shell32/shell32.rc:141 dlls/shell32/shell32.rc:243
-#: programs/regedit/regedit.rc:150 programs/winefile/winefile.rc:106
+#: programs/regedit/regedit.rc:150
 msgid "Name"
 msgstr "名称"
 
@@ -420,7 +417,7 @@ msgstr "分"
 msgid "hours"
 msgstr "时"
 
-#: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+#: dlls/comctl32/comctl32.rc:68
 msgid "Properties for %s"
 msgstr "%s 的属性"
 
@@ -481,9 +478,8 @@ msgstr "重置(&E)"
 #: programs/progman/progman.rc:144 programs/progman/progman.rc:160
 #: programs/progman/progman.rc:184 programs/progman/progman.rc:202
 #: programs/progman/progman.rc:219 programs/regedit/regedit.rc:78
-#: programs/taskmgr/taskmgr.rc:87 programs/winefile/winefile.rc:82
-#: programs/winemine/winemine.rc:53 programs/winhlp32/winhlp32.rc:57
-#: programs/wordpad/wordpad.rc:102
+#: programs/taskmgr/taskmgr.rc:87 programs/winemine/winemine.rc:53
+#: programs/winhlp32/winhlp32.rc:57 programs/wordpad/wordpad.rc:102
 msgid "&Help"
 msgstr "帮助(&H)"
 
@@ -582,7 +578,6 @@ msgstr "驱动器(&V):"
 
 #: dlls/comdlg32/comdlg32.rc:174 dlls/comdlg32/comdlg32.rc:196
 #: dlls/shell32/shell32.rc:372 dlls/shell32/shell32.rc:409
-#: programs/winefile/winefile.rc:172
 msgid "&Read Only"
 msgstr "只读(&R)"
 
@@ -851,7 +846,7 @@ msgid "Print to fi&le"
 msgstr "打印到文件(&L)"
 
 #: dlls/comdlg32/comdlg32.rc:365 dlls/comdlg32/comdlg32.rc:401
-#: dlls/msacm32/msacm32.rc:34 programs/winefile/winefile.rc:137
+#: dlls/msacm32/msacm32.rc:34
 msgid "&Name:"
 msgstr "名称(&N):"
 
@@ -2500,7 +2495,7 @@ msgstr "证书的预期用途"
 #: programs/notepad/notepad.rc:61 programs/oleview/oleview.rc:59
 #: programs/oleview/oleview.rc:61 programs/oleview/oleview.rc:85
 #: programs/regedit/regedit.rc:65 programs/taskmgr/taskmgr.rc:52
-#: programs/winefile/winefile.rc:48 programs/wordpad/wordpad.rc:69
+#: programs/wordpad/wordpad.rc:69
 msgid "&View"
 msgstr "视图(&V)"
 
@@ -3149,8 +3144,8 @@ msgstr "位置"
 msgid "Select a certificate"
 msgstr "选择证书"
 
-#: dlls/cryptui/cryptui.rc:181 programs/winefile/winefile.rc:101
-#: programs/winhlp32/winhlp32.rc:110 programs/winhlp32/winhlp32.rc:85
+#: dlls/cryptui/cryptui.rc:181 programs/winhlp32/winhlp32.rc:110
+#: programs/winhlp32/winhlp32.rc:85
 msgid "Not yet implemented"
 msgstr "尚未实现"
 
@@ -3478,8 +3473,7 @@ msgstr "Cinepak 视频编解码器"
 #: programs/notepad/notepad.rc:29 programs/oleview/oleview.rc:30
 #: programs/oleview/oleview.rc:80 programs/progman/progman.rc:32
 #: programs/taskmgr/taskmgr.rc:35 programs/view/view.rc:31
-#: programs/winefile/winefile.rc:28 programs/winhlp32/winhlp32.rc:31
-#: programs/wordpad/wordpad.rc:29
+#: programs/winhlp32/winhlp32.rc:31 programs/wordpad/wordpad.rc:29
 msgid "&File"
 msgstr "文件(&F)"
 
@@ -3488,7 +3482,7 @@ msgstr "文件(&F)"
 msgid "&New"
 msgstr "新建(&N)"
 
-#: dlls/ieframe/ieframe.rc:32 programs/winefile/winefile.rc:73
+#: dlls/ieframe/ieframe.rc:32
 msgid "&Window"
 msgstr "窗口(&W)"
 
@@ -10359,7 +10353,7 @@ msgstr "列表(&L)"
 msgid "&Details"
 msgstr "详细信息(&D)"
 
-#: dlls/shell32/shell32.rc:51 programs/winefile/winefile.rc:78
+#: dlls/shell32/shell32.rc:51
 msgid "Arrange &Icons"
 msgstr "排列图标(&I)"
 
@@ -10427,9 +10421,8 @@ msgstr "重命名(&R)"
 
 #: dlls/shell32/shell32.rc:114 programs/notepad/notepad.rc:39
 #: programs/oleview/oleview.rc:38 programs/regedit/regedit.rc:41
-#: programs/view/view.rc:34 programs/winefile/winefile.rc:40
-#: programs/winemine/winemine.rc:51 programs/winhlp32/winhlp32.rc:37
-#: programs/wordpad/wordpad.rc:40
+#: programs/view/view.rc:34 programs/winemine/winemine.rc:51
+#: programs/winhlp32/winhlp32.rc:37 programs/wordpad/wordpad.rc:40
 msgid "E&xit"
 msgstr "退出(&X)"
 
@@ -10489,7 +10482,7 @@ msgstr "打开(&O):"
 
 #: dlls/shell32/shell32.rc:345 programs/progman/progman.rc:182
 #: programs/progman/progman.rc:201 programs/progman/progman.rc:218
-#: programs/winecfg/winecfg.rc:248 programs/winefile/winefile.rc:129
+#: programs/winecfg/winecfg.rc:248
 msgid "&Browse..."
 msgstr "浏览(&B)..."
 
@@ -10503,7 +10496,6 @@ msgid "Location:"
 msgstr "位置:"
 
 #: dlls/shell32/shell32.rc:363 dlls/shell32/shell32.rc:396
-#: programs/winefile/winefile.rc:169
 msgid "Size:"
 msgstr "大小:"
 
@@ -10516,12 +10508,10 @@ msgid "Attributes:"
 msgstr "属性:"
 
 #: dlls/shell32/shell32.rc:373 dlls/shell32/shell32.rc:410
-#: programs/winefile/winefile.rc:173
 msgid "H&idden"
 msgstr "隐藏(&I)"
 
 #: dlls/shell32/shell32.rc:374 dlls/shell32/shell32.rc:411
-#: programs/winefile/winefile.rc:174
 msgid "&Archive"
 msgstr "存档(&A)"
 
@@ -10542,7 +10532,6 @@ msgid "Last accessed:"
 msgstr "最近访问:"
 
 #: dlls/shell32/shell32.rc:135 dlls/shell32/shell32.rc:139
-#: programs/winefile/winefile.rc:107
 msgid "Size"
 msgstr "大小"
 
@@ -10554,8 +10543,7 @@ msgstr "类型"
 msgid "Modified"
 msgstr "修改"
 
-#: dlls/shell32/shell32.rc:138 programs/winefile/winefile.rc:171
-#: programs/winefile/winefile.rc:113
+#: dlls/shell32/shell32.rc:138
 msgid "Attributes"
 msgstr "属性"
 
@@ -10576,7 +10564,6 @@ msgid "Date deleted"
 msgstr "删除日期"
 
 #: dlls/shell32/shell32.rc:151 programs/winecfg/winecfg.rc:107
-#: programs/winefile/winefile.rc:99
 msgctxt "display name"
 msgid "Desktop"
 msgstr "桌面"
@@ -10692,7 +10679,7 @@ msgstr "Program Files (x86)"
 msgid "Contacts"
 msgstr "联系人"
 
-#: dlls/shell32/shell32.rc:225 programs/winefile/winefile.rc:112
+#: dlls/shell32/shell32.rc:225
 msgid "Links"
 msgstr "链接"
 
@@ -10908,7 +10895,6 @@ msgstr "回收站"
 
 #: dlls/shlwapi/shlwapi.rc:38 dlls/user32/user32.rc:71
 #: programs/regedit/regedit.rc:208 programs/winecfg/winecfg.rc:86
-#: programs/winefile/winefile.rc:97
 msgid "Error"
 msgstr "错误"
 
@@ -14417,8 +14403,7 @@ msgid "Digi&tal"
 msgstr "数字时钟(&T)"
 
 #: programs/clock/clock.rc:35 programs/notepad/notepad.rc:59
-#: programs/winecfg/winecfg.rc:316 programs/winefile/winefile.rc:63
-#: programs/wordpad/wordpad.rc:84
+#: programs/winecfg/winecfg.rc:316 programs/wordpad/wordpad.rc:84
 msgid "&Font..."
 msgstr "字体(&F)..."
 
@@ -15474,7 +15459,7 @@ msgstr "Wine 资源管理器"
 msgid "Start"
 msgstr "起点"
 
-#: programs/explorer/explorer.rc:35 programs/winefile/winefile.rc:36
+#: programs/explorer/explorer.rc:35
 msgid "&Run..."
 msgstr "运行(&R)..."
 
@@ -15994,13 +15979,13 @@ msgid "&Word Wrap"
 msgstr "自动换行(&W)"
 
 #: programs/notepad/notepad.rc:63 programs/oleview/oleview.rc:68
-#: programs/oleview/oleview.rc:90 programs/winefile/winefile.rc:67
-#: programs/wordpad/wordpad.rc:74 programs/wordpad/wordpad.rc:275
+#: programs/oleview/oleview.rc:90 programs/wordpad/wordpad.rc:74
+#: programs/wordpad/wordpad.rc:275
 msgid "&Status Bar"
 msgstr "状态栏(&S)"
 
 #: programs/notepad/notepad.rc:66 programs/progman/progman.rc:56
-#: programs/regedit/regedit.rc:80 programs/winefile/winefile.rc:83
+#: programs/regedit/regedit.rc:80
 msgid "&Contents\tF1"
 msgstr "帮助内容(&C)\tF1"
 
@@ -16254,13 +16239,11 @@ msgid "&Hidden component categories"
 msgstr "隐藏组件分类(&H)"
 
 #: programs/oleview/oleview.rc:67 programs/oleview/oleview.rc:89
-#: programs/winefile/winefile.rc:65 programs/wordpad/wordpad.rc:71
-#: programs/wordpad/wordpad.rc:272
+#: programs/wordpad/wordpad.rc:71 programs/wordpad/wordpad.rc:272
 msgid "&Toolbar"
 msgstr "工具栏(&T)"
 
 #: programs/oleview/oleview.rc:70 programs/regedit/regedit.rc:71
-#: programs/winefile/winefile.rc:79
 msgid "&Refresh\tF5"
 msgstr "刷新(&R)\tF5"
 
@@ -16525,17 +16508,16 @@ msgstr "新建(&N)..."
 msgid "O&pen\tEnter"
 msgstr "打开(&P)\tEnter"
 
-#: programs/progman/progman.rc:35 programs/winefile/winefile.rc:30
+#: programs/progman/progman.rc:35
 msgid "&Move...\tF7"
 msgstr "移动(&M)...\tF7"
 
-#: programs/progman/progman.rc:36 programs/winefile/winefile.rc:31
+#: programs/progman/progman.rc:36
 msgid "&Copy...\tF8"
 msgstr "复制(&C)...\tF8"
 
 #: programs/progman/progman.rc:37 programs/regedit/regedit.rc:57
 #: programs/regedit/regedit.rc:111 programs/regedit/regedit.rc:139
-#: programs/winefile/winefile.rc:32
 msgid "&Delete\tDel"
 msgstr "删除(&D)\tDel"
 
@@ -16552,7 +16534,7 @@ msgid "E&xit Windows"
 msgstr "退出 Windows(&X)"
 
 #: programs/progman/progman.rc:44 programs/taskmgr/taskmgr.rc:41
-#: programs/winefile/winefile.rc:62 programs/winhlp32/winhlp32.rc:47
+#: programs/winhlp32/winhlp32.rc:47
 msgid "&Options"
 msgstr "选项(&O)"
 
@@ -16564,7 +16546,7 @@ msgstr "自动排列(&A)"
 msgid "&Minimize on run"
 msgstr "启动后最小化(&M)"
 
-#: programs/progman/progman.rc:47 programs/winefile/winefile.rc:70
+#: programs/progman/progman.rc:47
 msgid "&Save settings on exit"
 msgstr "退出时保存设置(&S)"
 
@@ -17341,7 +17323,7 @@ msgstr "查找下一个(&X)\tF3"
 msgid "Status &Bar"
 msgstr "状态栏(&B)"
 
-#: programs/regedit/regedit.rc:69 programs/winefile/winefile.rc:49
+#: programs/regedit/regedit.rc:69
 msgid "Sp&lit"
 msgstr "调整分隔线(&L)"
 
@@ -18185,7 +18167,7 @@ msgid "&Show Kernel Times"
 msgstr "显示内核耗时(&S)"
 
 #: programs/taskmgr/taskmgr.rc:80 programs/taskmgr/taskmgr.rc:96
-#: programs/taskmgr/taskmgr.rc:123 programs/winefile/winefile.rc:76
+#: programs/taskmgr/taskmgr.rc:123
 msgid "Tile &Horizontally"
 msgstr "横向平铺(&H)"
 
@@ -19707,191 +19689,6 @@ msgstr "保存失败"
 #: programs/winedbg/winedbg.rc:45
 msgid "Loading detailed information, please wait..."
 msgstr "正在载入详细信息，请稍候..."
-
-#: programs/winefile/winefile.rc:29
-msgid "&Open\tEnter"
-msgstr "打开(&O)\tEnter"
-
-#: programs/winefile/winefile.rc:33
-msgid "Re&name..."
-msgstr "改名(&N)..."
-
-#: programs/winefile/winefile.rc:34
-msgid "Propert&ies\tAlt+Enter"
-msgstr "属性(&I)\tAlt+Enter"
-
-#: programs/winefile/winefile.rc:38
-msgid "Cr&eate Directory..."
-msgstr "建立目录(&E)..."
-
-#: programs/winefile/winefile.rc:43
-msgid "&Disk"
-msgstr "磁盘(&D)"
-
-#: programs/winefile/winefile.rc:44
-msgid "Connect &Network Drive..."
-msgstr "连接网络驱动器(&N)..."
-
-#: programs/winefile/winefile.rc:45
-msgid "&Disconnect Network Drive"
-msgstr "断开网络驱动器连接(&D)"
-
-#: programs/winefile/winefile.rc:51
-msgid "&Name"
-msgstr "文件名称(&N)"
-
-#: programs/winefile/winefile.rc:52
-msgid "&All File Details"
-msgstr "文件详情列表(&A)"
-
-#: programs/winefile/winefile.rc:54
-msgid "&Sort by Name"
-msgstr "按文件名排序(&S)"
-
-#: programs/winefile/winefile.rc:55
-msgid "Sort &by Type"
-msgstr "按类型排序(&B)"
-
-#: programs/winefile/winefile.rc:56
-msgid "Sort by Si&ze"
-msgstr "按大小排序(&Z)"
-
-#: programs/winefile/winefile.rc:57
-msgid "Sort by &Date"
-msgstr "按日期排序(&D)"
-
-#: programs/winefile/winefile.rc:59
-msgid "Filter by&..."
-msgstr "过滤标准(&.)..."
-
-#: programs/winefile/winefile.rc:66
-msgid "&Drive Bar"
-msgstr "驱动器列表(&D)"
-
-#: programs/winefile/winefile.rc:68
-msgid "F&ull Screen\tCtrl+Shift+S"
-msgstr "全屏(&U)\tCtrl+Shift+S"
-
-#: programs/winefile/winefile.rc:74
-msgid "New &Window"
-msgstr "新建(&W)"
-
-#: programs/winefile/winefile.rc:75
-msgid "Cascading\tCtrl+F5"
-msgstr "层叠\tCtrl+F5"
-
-#: programs/winefile/winefile.rc:77
-msgid "Tile &Vertically\tCtrl+F4"
-msgstr "垂直平铺(&V)\tCtrl+F4"
-
-#: programs/winefile/winefile.rc:84
-msgid "&About Wine File Manager"
-msgstr "关于 Wine 文件管理器(&A)"
-
-#: programs/winefile/winefile.rc:121
-msgid "Select destination"
-msgstr "选择目的地"
-
-#: programs/winefile/winefile.rc:134
-msgid "By File Type"
-msgstr "按类型"
-
-#: programs/winefile/winefile.rc:139
-msgid "File type"
-msgstr "文件类型"
-
-#: programs/winefile/winefile.rc:140
-msgid "&Directories"
-msgstr "目录(&D)"
-
-#: programs/winefile/winefile.rc:142
-msgid "&Programs"
-msgstr "程序(&P)"
-
-#: programs/winefile/winefile.rc:144
-msgid "Docu&ments"
-msgstr "文档(&M)"
-
-#: programs/winefile/winefile.rc:146
-msgid "&Other files"
-msgstr "其他文件(&O)"
-
-#: programs/winefile/winefile.rc:148
-msgid "Show Hidden/&System Files"
-msgstr "显示隐藏文件/系统文件(&S)"
-
-#: programs/winefile/winefile.rc:159
-msgid "&File Name:"
-msgstr "文件名(&F):"
-
-#: programs/winefile/winefile.rc:161
-msgid "Full &Path:"
-msgstr "完整路径(&P):"
-
-#: programs/winefile/winefile.rc:163
-msgid "Last Change:"
-msgstr "最后更改:"
-
-#: programs/winefile/winefile.rc:167
-msgid "Cop&yright:"
-msgstr "版权(&Y):"
-
-#: programs/winefile/winefile.rc:175
-msgid "&System"
-msgstr "系统(&S)"
-
-#: programs/winefile/winefile.rc:176
-msgid "&Compressed"
-msgstr "已压缩(&C)"
-
-#: programs/winefile/winefile.rc:177
-msgid "Version information"
-msgstr "版本信息"
-
-#: programs/winefile/winefile.rc:193
-msgctxt "accelerator Fullscreen"
-msgid "S"
-msgstr "S"
-
-#: programs/winefile/winefile.rc:90
-msgid "Applying font settings"
-msgstr "应用字体设置"
-
-#: programs/winefile/winefile.rc:91
-msgid "Error while selecting new font."
-msgstr "选取新字体时发生错误。"
-
-#: programs/winefile/winefile.rc:96
-msgid "Wine File Manager"
-msgstr "Wine 文件管理器"
-
-#: programs/winefile/winefile.rc:98
-msgid "root fs"
-msgstr "root fs"
-
-#: programs/winefile/winefile.rc:100
-msgid "Shell"
-msgstr "Shell"
-
-#: programs/winefile/winefile.rc:108
-msgid "Creation date"
-msgstr "创建日期"
-
-#: programs/winefile/winefile.rc:109
-msgid "Access date"
-msgstr "访问日期"
-
-#: programs/winefile/winefile.rc:110
-msgid "Modification date"
-msgstr "修改日期"
-
-#: programs/winefile/winefile.rc:111
-msgid "Index/Inode"
-msgstr "索引/Inode"
-
-#: programs/winefile/winefile.rc:116
-msgid "%1 of %2 free"
-msgstr "%2 中剩余 %1"
 
 #: programs/winemine/winemine.rc:39
 msgid "&Game"

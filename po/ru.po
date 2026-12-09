@@ -15,7 +15,6 @@ msgstr ""
 "X-Generator: Poedit 3.9\n"
 
 #: dlls/aclui/aclui.rc:29 dlls/inetcpl.cpl/inetcpl.rc:90
-#: programs/winefile/winefile.rc:114
 msgid "Security"
 msgstr "Безопасность"
 
@@ -120,11 +119,10 @@ msgstr "Сведения о поддержке"
 #: programs/regedit/regedit.rc:354 programs/regedit/regedit.rc:367
 #: programs/taskmgr/taskmgr.rc:442 programs/taskmgr/taskmgr.rc:517
 #: programs/winecfg/winecfg.rc:220 programs/winecfg/winecfg.rc:230
-#: programs/winefile/winefile.rc:127 programs/winefile/winefile.rc:150
-#: programs/winefile/winefile.rc:180 programs/winemine/winemine.rc:73
-#: programs/winemine/winemine.rc:84 programs/winemine/winemine.rc:98
-#: programs/wordpad/wordpad.rc:215 programs/wordpad/wordpad.rc:226
-#: programs/wordpad/wordpad.rc:244 programs/wordpad/wordpad.rc:257
+#: programs/winemine/winemine.rc:73 programs/winemine/winemine.rc:84
+#: programs/winemine/winemine.rc:98 programs/wordpad/wordpad.rc:215
+#: programs/wordpad/wordpad.rc:226 programs/wordpad/wordpad.rc:244
+#: programs/wordpad/wordpad.rc:257
 msgid "OK"
 msgstr "ОК"
 
@@ -138,7 +136,7 @@ msgstr ""
 msgid "Publisher:"
 msgstr "Издатель:"
 
-#: dlls/appwiz.cpl/appwiz.rc:83 programs/winefile/winefile.rc:165
+#: dlls/appwiz.cpl/appwiz.rc:83
 msgid "Version:"
 msgstr "Версия:"
 
@@ -229,10 +227,9 @@ msgstr "&Установить"
 #: programs/regedit/regedit.rc:368 programs/taskmgr/taskmgr.rc:443
 #: programs/taskmgr/taskmgr.rc:518 programs/wineboot/wineboot.rc:34
 #: programs/winecfg/winecfg.rc:221 programs/winecfg/winecfg.rc:231
-#: programs/winefile/winefile.rc:128 programs/winefile/winefile.rc:151
-#: programs/winefile/winefile.rc:181 programs/winemine/winemine.rc:99
-#: programs/wordpad/wordpad.rc:216 programs/wordpad/wordpad.rc:227
-#: programs/wordpad/wordpad.rc:245 programs/wordpad/wordpad.rc:258
+#: programs/winemine/winemine.rc:99 programs/wordpad/wordpad.rc:216
+#: programs/wordpad/wordpad.rc:227 programs/wordpad/wordpad.rc:245
+#: programs/wordpad/wordpad.rc:258
 msgid "Cancel"
 msgstr "Отмена"
 
@@ -289,7 +286,7 @@ msgstr "Отсутствует"
 
 #: dlls/appwiz.cpl/appwiz.rc:38 dlls/oledb32/oledb32.rc:30
 #: dlls/shell32/shell32.rc:141 dlls/shell32/shell32.rc:243
-#: programs/regedit/regedit.rc:150 programs/winefile/winefile.rc:106
+#: programs/regedit/regedit.rc:150
 msgid "Name"
 msgstr "Имя"
 
@@ -434,7 +431,7 @@ msgstr "мин."
 msgid "hours"
 msgstr "ч."
 
-#: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+#: dlls/comctl32/comctl32.rc:68
 msgid "Properties for %s"
 msgstr "Свойства %s"
 
@@ -495,9 +492,8 @@ msgstr "С&бросить"
 #: programs/progman/progman.rc:144 programs/progman/progman.rc:160
 #: programs/progman/progman.rc:184 programs/progman/progman.rc:202
 #: programs/progman/progman.rc:219 programs/regedit/regedit.rc:78
-#: programs/taskmgr/taskmgr.rc:87 programs/winefile/winefile.rc:82
-#: programs/winemine/winemine.rc:53 programs/winhlp32/winhlp32.rc:57
-#: programs/wordpad/wordpad.rc:102
+#: programs/taskmgr/taskmgr.rc:87 programs/winemine/winemine.rc:53
+#: programs/winhlp32/winhlp32.rc:57 programs/wordpad/wordpad.rc:102
 msgid "&Help"
 msgstr "&Справка"
 
@@ -596,7 +592,6 @@ msgstr "&Диски:"
 
 #: dlls/comdlg32/comdlg32.rc:174 dlls/comdlg32/comdlg32.rc:196
 #: dlls/shell32/shell32.rc:372 dlls/shell32/shell32.rc:409
-#: programs/winefile/winefile.rc:172
 msgid "&Read Only"
 msgstr "&Только для чтения"
 
@@ -865,7 +860,7 @@ msgid "Print to fi&le"
 msgstr "Печать в фай&л"
 
 #: dlls/comdlg32/comdlg32.rc:365 dlls/comdlg32/comdlg32.rc:401
-#: dlls/msacm32/msacm32.rc:34 programs/winefile/winefile.rc:137
+#: dlls/msacm32/msacm32.rc:34
 msgid "&Name:"
 msgstr "&Имя:"
 
@@ -2527,7 +2522,7 @@ msgstr "Назначения сертификата"
 #: programs/notepad/notepad.rc:61 programs/oleview/oleview.rc:59
 #: programs/oleview/oleview.rc:61 programs/oleview/oleview.rc:85
 #: programs/regedit/regedit.rc:65 programs/taskmgr/taskmgr.rc:52
-#: programs/winefile/winefile.rc:48 programs/wordpad/wordpad.rc:69
+#: programs/wordpad/wordpad.rc:69
 msgid "&View"
 msgstr "&Вид"
 
@@ -3202,8 +3197,8 @@ msgstr "Размещение"
 msgid "Select a certificate"
 msgstr "Выберите сертификат"
 
-#: dlls/cryptui/cryptui.rc:181 programs/winefile/winefile.rc:101
-#: programs/winhlp32/winhlp32.rc:110 programs/winhlp32/winhlp32.rc:85
+#: dlls/cryptui/cryptui.rc:181 programs/winhlp32/winhlp32.rc:110
+#: programs/winhlp32/winhlp32.rc:85
 msgid "Not yet implemented"
 msgstr "Ещё не реализовано"
 
@@ -3531,8 +3526,7 @@ msgstr "Видео кодек Cinepak"
 #: programs/notepad/notepad.rc:29 programs/oleview/oleview.rc:30
 #: programs/oleview/oleview.rc:80 programs/progman/progman.rc:32
 #: programs/taskmgr/taskmgr.rc:35 programs/view/view.rc:31
-#: programs/winefile/winefile.rc:28 programs/winhlp32/winhlp32.rc:31
-#: programs/wordpad/wordpad.rc:29
+#: programs/winhlp32/winhlp32.rc:31 programs/wordpad/wordpad.rc:29
 msgid "&File"
 msgstr "&Файл"
 
@@ -3541,7 +3535,7 @@ msgstr "&Файл"
 msgid "&New"
 msgstr "Созд&ать"
 
-#: dlls/ieframe/ieframe.rc:32 programs/winefile/winefile.rc:73
+#: dlls/ieframe/ieframe.rc:32
 msgid "&Window"
 msgstr "&Окно"
 
@@ -10350,7 +10344,7 @@ msgstr "&Список"
 msgid "&Details"
 msgstr "&Таблица"
 
-#: dlls/shell32/shell32.rc:51 programs/winefile/winefile.rc:78
+#: dlls/shell32/shell32.rc:51
 msgid "Arrange &Icons"
 msgstr "Упорядочить &значки"
 
@@ -10418,9 +10412,8 @@ msgstr "&Переименовать"
 
 #: dlls/shell32/shell32.rc:114 programs/notepad/notepad.rc:39
 #: programs/oleview/oleview.rc:38 programs/regedit/regedit.rc:41
-#: programs/view/view.rc:34 programs/winefile/winefile.rc:40
-#: programs/winemine/winemine.rc:51 programs/winhlp32/winhlp32.rc:37
-#: programs/wordpad/wordpad.rc:40
+#: programs/view/view.rc:34 programs/winemine/winemine.rc:51
+#: programs/winhlp32/winhlp32.rc:37 programs/wordpad/wordpad.rc:40
 msgid "E&xit"
 msgstr "В&ыйти"
 
@@ -10482,7 +10475,7 @@ msgstr "&Открыть:"
 
 #: dlls/shell32/shell32.rc:345 programs/progman/progman.rc:182
 #: programs/progman/progman.rc:201 programs/progman/progman.rc:218
-#: programs/winecfg/winecfg.rc:248 programs/winefile/winefile.rc:129
+#: programs/winecfg/winecfg.rc:248
 msgid "&Browse..."
 msgstr "&Обзор..."
 
@@ -10496,7 +10489,6 @@ msgid "Location:"
 msgstr "Путь:"
 
 #: dlls/shell32/shell32.rc:363 dlls/shell32/shell32.rc:396
-#: programs/winefile/winefile.rc:169
 msgid "Size:"
 msgstr "Размер:"
 
@@ -10509,12 +10501,10 @@ msgid "Attributes:"
 msgstr "Атрибуты:"
 
 #: dlls/shell32/shell32.rc:373 dlls/shell32/shell32.rc:410
-#: programs/winefile/winefile.rc:173
 msgid "H&idden"
 msgstr "С&крытый"
 
 #: dlls/shell32/shell32.rc:374 dlls/shell32/shell32.rc:411
-#: programs/winefile/winefile.rc:174
 msgid "&Archive"
 msgstr "&Архивный"
 
@@ -10535,7 +10525,6 @@ msgid "Last accessed:"
 msgstr "Открыт:"
 
 #: dlls/shell32/shell32.rc:135 dlls/shell32/shell32.rc:139
-#: programs/winefile/winefile.rc:107
 msgid "Size"
 msgstr "Размер"
 
@@ -10547,8 +10536,7 @@ msgstr "Тип"
 msgid "Modified"
 msgstr "Изменён"
 
-#: dlls/shell32/shell32.rc:138 programs/winefile/winefile.rc:171
-#: programs/winefile/winefile.rc:113
+#: dlls/shell32/shell32.rc:138
 msgid "Attributes"
 msgstr "Атрибуты"
 
@@ -10569,7 +10557,6 @@ msgid "Date deleted"
 msgstr "Время удаления"
 
 #: dlls/shell32/shell32.rc:151 programs/winecfg/winecfg.rc:107
-#: programs/winefile/winefile.rc:99
 msgctxt "display name"
 msgid "Desktop"
 msgstr "Рабочий стол"
@@ -10685,7 +10672,7 @@ msgstr "Program Files (x86)"
 msgid "Contacts"
 msgstr "Контакты"
 
-#: dlls/shell32/shell32.rc:225 programs/winefile/winefile.rc:112
+#: dlls/shell32/shell32.rc:225
 msgid "Links"
 msgstr "Ссылки"
 
@@ -10905,7 +10892,6 @@ msgstr "Корзина"
 
 #: dlls/shlwapi/shlwapi.rc:38 dlls/user32/user32.rc:71
 #: programs/regedit/regedit.rc:208 programs/winecfg/winecfg.rc:86
-#: programs/winefile/winefile.rc:97
 msgid "Error"
 msgstr "Ошибка"
 
@@ -14416,8 +14402,7 @@ msgid "Digi&tal"
 msgstr "&Цифровые"
 
 #: programs/clock/clock.rc:35 programs/notepad/notepad.rc:59
-#: programs/winecfg/winecfg.rc:316 programs/winefile/winefile.rc:63
-#: programs/wordpad/wordpad.rc:84
+#: programs/winecfg/winecfg.rc:316 programs/wordpad/wordpad.rc:84
 msgid "&Font..."
 msgstr "&Шрифт..."
 
@@ -15504,7 +15489,7 @@ msgstr "Проводник Wine"
 msgid "Start"
 msgstr "Пуск"
 
-#: programs/explorer/explorer.rc:35 programs/winefile/winefile.rc:36
+#: programs/explorer/explorer.rc:35
 msgid "&Run..."
 msgstr "&Запустить..."
 
@@ -16020,13 +16005,13 @@ msgid "&Word Wrap"
 msgstr "&Перенос по словам"
 
 #: programs/notepad/notepad.rc:63 programs/oleview/oleview.rc:68
-#: programs/oleview/oleview.rc:90 programs/winefile/winefile.rc:67
-#: programs/wordpad/wordpad.rc:74 programs/wordpad/wordpad.rc:275
+#: programs/oleview/oleview.rc:90 programs/wordpad/wordpad.rc:74
+#: programs/wordpad/wordpad.rc:275
 msgid "&Status Bar"
 msgstr "&Строка состояния"
 
 #: programs/notepad/notepad.rc:66 programs/progman/progman.rc:56
-#: programs/regedit/regedit.rc:80 programs/winefile/winefile.rc:83
+#: programs/regedit/regedit.rc:80
 msgid "&Contents\tF1"
 msgstr "&Содержание\tF1"
 
@@ -16282,13 +16267,11 @@ msgid "&Hidden component categories"
 msgstr "&Скрытые категории компонентов"
 
 #: programs/oleview/oleview.rc:67 programs/oleview/oleview.rc:89
-#: programs/winefile/winefile.rc:65 programs/wordpad/wordpad.rc:71
-#: programs/wordpad/wordpad.rc:272
+#: programs/wordpad/wordpad.rc:71 programs/wordpad/wordpad.rc:272
 msgid "&Toolbar"
 msgstr "Панель &инструментов"
 
 #: programs/oleview/oleview.rc:70 programs/regedit/regedit.rc:71
-#: programs/winefile/winefile.rc:79
 msgid "&Refresh\tF5"
 msgstr "&Обновить\tF5"
 
@@ -16554,17 +16537,16 @@ msgstr "&Создать..."
 msgid "O&pen\tEnter"
 msgstr "О&ткрыть\tEnter"
 
-#: programs/progman/progman.rc:35 programs/winefile/winefile.rc:30
+#: programs/progman/progman.rc:35
 msgid "&Move...\tF7"
 msgstr "&Переместить...\tF7"
 
-#: programs/progman/progman.rc:36 programs/winefile/winefile.rc:31
+#: programs/progman/progman.rc:36
 msgid "&Copy...\tF8"
 msgstr "&Копировать...\tF8"
 
 #: programs/progman/progman.rc:37 programs/regedit/regedit.rc:57
 #: programs/regedit/regedit.rc:111 programs/regedit/regedit.rc:139
-#: programs/winefile/winefile.rc:32
 msgid "&Delete\tDel"
 msgstr "&Удалить\tDel"
 
@@ -16581,7 +16563,7 @@ msgid "E&xit Windows"
 msgstr "Вы&ход из Windows"
 
 #: programs/progman/progman.rc:44 programs/taskmgr/taskmgr.rc:41
-#: programs/winefile/winefile.rc:62 programs/winhlp32/winhlp32.rc:47
+#: programs/winhlp32/winhlp32.rc:47
 msgid "&Options"
 msgstr "&Параметры"
 
@@ -16593,7 +16575,7 @@ msgstr "&Автоупорядочивание"
 msgid "&Minimize on run"
 msgstr "&Свернуть при запуске"
 
-#: programs/progman/progman.rc:47 programs/winefile/winefile.rc:70
+#: programs/progman/progman.rc:47
 msgid "&Save settings on exit"
 msgstr "&Сохранять настройки при выходе"
 
@@ -17207,7 +17189,7 @@ msgstr "Найти &далее\tF3"
 msgid "Status &Bar"
 msgstr "Строка &состояния"
 
-#: programs/regedit/regedit.rc:69 programs/winefile/winefile.rc:49
+#: programs/regedit/regedit.rc:69
 msgid "Sp&lit"
 msgstr "&Разделить"
 
@@ -18064,7 +18046,7 @@ msgid "&Show Kernel Times"
 msgstr "&Вывод времени ядра"
 
 #: programs/taskmgr/taskmgr.rc:80 programs/taskmgr/taskmgr.rc:96
-#: programs/taskmgr/taskmgr.rc:123 programs/winefile/winefile.rc:76
+#: programs/taskmgr/taskmgr.rc:123
 msgid "Tile &Horizontally"
 msgstr "&Сверху вниз"
 
@@ -19608,191 +19590,6 @@ msgstr "Ошибка при сохранении"
 #: programs/winedbg/winedbg.rc:45
 msgid "Loading detailed information, please wait..."
 msgstr "Загружается дополнительная информация. Пожалуйста, подождите..."
-
-#: programs/winefile/winefile.rc:29
-msgid "&Open\tEnter"
-msgstr "&Открыть\tEnter"
-
-#: programs/winefile/winefile.rc:33
-msgid "Re&name..."
-msgstr "Переименовать..."
-
-#: programs/winefile/winefile.rc:34
-msgid "Propert&ies\tAlt+Enter"
-msgstr "&Свойства\tAlt+Enter"
-
-#: programs/winefile/winefile.rc:38
-msgid "Cr&eate Directory..."
-msgstr "Создать директорию..."
-
-#: programs/winefile/winefile.rc:43
-msgid "&Disk"
-msgstr "&Диск"
-
-#: programs/winefile/winefile.rc:44
-msgid "Connect &Network Drive..."
-msgstr "Подклю&чить сетевой диск..."
-
-#: programs/winefile/winefile.rc:45
-msgid "&Disconnect Network Drive"
-msgstr "Отк&лючить сетевой диск"
-
-#: programs/winefile/winefile.rc:51
-msgid "&Name"
-msgstr "И&мя"
-
-#: programs/winefile/winefile.rc:52
-msgid "&All File Details"
-msgstr "В&се подробности о файле"
-
-#: programs/winefile/winefile.rc:54
-msgid "&Sort by Name"
-msgstr "&Сортировать по имени"
-
-#: programs/winefile/winefile.rc:55
-msgid "Sort &by Type"
-msgstr "Сортировать по &типу"
-
-#: programs/winefile/winefile.rc:56
-msgid "Sort by Si&ze"
-msgstr "Сортировать по &размеру"
-
-#: programs/winefile/winefile.rc:57
-msgid "Sort by &Date"
-msgstr "Сортировать по д&ате"
-
-#: programs/winefile/winefile.rc:59
-msgid "Filter by&..."
-msgstr "Фильтр&..."
-
-#: programs/winefile/winefile.rc:66
-msgid "&Drive Bar"
-msgstr "Панель &дисков"
-
-#: programs/winefile/winefile.rc:68
-msgid "F&ull Screen\tCtrl+Shift+S"
-msgstr "П&олный экран\tCtrl+Shift+S"
-
-#: programs/winefile/winefile.rc:74
-msgid "New &Window"
-msgstr "Новое &окно"
-
-#: programs/winefile/winefile.rc:75
-msgid "Cascading\tCtrl+F5"
-msgstr "Окна &каскадом\tCtrl+F5"
-
-#: programs/winefile/winefile.rc:77
-msgid "Tile &Vertically\tCtrl+F4"
-msgstr "Окна с&лева направо\tCtrl+F4"
-
-#: programs/winefile/winefile.rc:84
-msgid "&About Wine File Manager"
-msgstr "&О программе"
-
-#: programs/winefile/winefile.rc:121
-msgid "Select destination"
-msgstr "Выберите путь назначения"
-
-#: programs/winefile/winefile.rc:134
-msgid "By File Type"
-msgstr "По типу файлов"
-
-#: programs/winefile/winefile.rc:139
-msgid "File type"
-msgstr "Тип файла"
-
-#: programs/winefile/winefile.rc:140
-msgid "&Directories"
-msgstr "&Каталоги"
-
-#: programs/winefile/winefile.rc:142
-msgid "&Programs"
-msgstr "&Программы"
-
-#: programs/winefile/winefile.rc:144
-msgid "Docu&ments"
-msgstr "&Документы"
-
-#: programs/winefile/winefile.rc:146
-msgid "&Other files"
-msgstr "Другие &файлы"
-
-#: programs/winefile/winefile.rc:148
-msgid "Show Hidden/&System Files"
-msgstr "Показать скрытые/&системные файлы"
-
-#: programs/winefile/winefile.rc:159
-msgid "&File Name:"
-msgstr "Имя &файла:"
-
-#: programs/winefile/winefile.rc:161
-msgid "Full &Path:"
-msgstr "&Полный путь:"
-
-#: programs/winefile/winefile.rc:163
-msgid "Last Change:"
-msgstr "Последнее изменение:"
-
-#: programs/winefile/winefile.rc:167
-msgid "Cop&yright:"
-msgstr "Cop&yright:"
-
-#: programs/winefile/winefile.rc:175
-msgid "&System"
-msgstr "&Системный"
-
-#: programs/winefile/winefile.rc:176
-msgid "&Compressed"
-msgstr "С&жатый"
-
-#: programs/winefile/winefile.rc:177
-msgid "Version information"
-msgstr "Информация о версии"
-
-#: programs/winefile/winefile.rc:193
-msgctxt "accelerator Fullscreen"
-msgid "S"
-msgstr "S"
-
-#: programs/winefile/winefile.rc:90
-msgid "Applying font settings"
-msgstr "Применение параметров настройки шрифта"
-
-#: programs/winefile/winefile.rc:91
-msgid "Error while selecting new font."
-msgstr "Ошибка при выборе нового шрифта."
-
-#: programs/winefile/winefile.rc:96
-msgid "Wine File Manager"
-msgstr "Файловый менеджер Wine"
-
-#: programs/winefile/winefile.rc:98
-msgid "root fs"
-msgstr "Корневая файловая система"
-
-#: programs/winefile/winefile.rc:100
-msgid "Shell"
-msgstr "Shell"
-
-#: programs/winefile/winefile.rc:108
-msgid "Creation date"
-msgstr "Дата создания"
-
-#: programs/winefile/winefile.rc:109
-msgid "Access date"
-msgstr "Дата последнего доступа"
-
-#: programs/winefile/winefile.rc:110
-msgid "Modification date"
-msgstr "Дата последнего изменения"
-
-#: programs/winefile/winefile.rc:111
-msgid "Index/Inode"
-msgstr "Индекс/дескриптор"
-
-#: programs/winefile/winefile.rc:116
-msgid "%1 of %2 free"
-msgstr "%1 из %2 свободно"
 
 #: programs/winemine/winemine.rc:39
 msgid "&Game"

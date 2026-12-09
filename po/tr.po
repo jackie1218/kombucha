@@ -16,7 +16,6 @@ msgstr ""
 "X-Generator: Poedit 3.0.1\n"
 
 #: dlls/aclui/aclui.rc:29 dlls/inetcpl.cpl/inetcpl.rc:90
-#: programs/winefile/winefile.rc:114
 msgid "Security"
 msgstr "Güvenlik"
 
@@ -121,11 +120,10 @@ msgstr "Destek Bilgisi"
 #: programs/regedit/regedit.rc:354 programs/regedit/regedit.rc:367
 #: programs/taskmgr/taskmgr.rc:442 programs/taskmgr/taskmgr.rc:517
 #: programs/winecfg/winecfg.rc:220 programs/winecfg/winecfg.rc:230
-#: programs/winefile/winefile.rc:127 programs/winefile/winefile.rc:150
-#: programs/winefile/winefile.rc:180 programs/winemine/winemine.rc:73
-#: programs/winemine/winemine.rc:84 programs/winemine/winemine.rc:98
-#: programs/wordpad/wordpad.rc:215 programs/wordpad/wordpad.rc:226
-#: programs/wordpad/wordpad.rc:244 programs/wordpad/wordpad.rc:257
+#: programs/winemine/winemine.rc:73 programs/winemine/winemine.rc:84
+#: programs/winemine/winemine.rc:98 programs/wordpad/wordpad.rc:215
+#: programs/wordpad/wordpad.rc:226 programs/wordpad/wordpad.rc:244
+#: programs/wordpad/wordpad.rc:257
 msgid "OK"
 msgstr "Tamam"
 
@@ -137,7 +135,7 @@ msgstr "Aşağıdaki bilgi %s için teknik destek almak amacıyla kullanılabili
 msgid "Publisher:"
 msgstr "Yayımcı:"
 
-#: dlls/appwiz.cpl/appwiz.rc:83 programs/winefile/winefile.rc:165
+#: dlls/appwiz.cpl/appwiz.rc:83
 msgid "Version:"
 msgstr "Sürüm:"
 
@@ -227,10 +225,9 @@ msgstr "&Yükle"
 #: programs/regedit/regedit.rc:368 programs/taskmgr/taskmgr.rc:443
 #: programs/taskmgr/taskmgr.rc:518 programs/wineboot/wineboot.rc:34
 #: programs/winecfg/winecfg.rc:221 programs/winecfg/winecfg.rc:231
-#: programs/winefile/winefile.rc:128 programs/winefile/winefile.rc:151
-#: programs/winefile/winefile.rc:181 programs/winemine/winemine.rc:99
-#: programs/wordpad/wordpad.rc:216 programs/wordpad/wordpad.rc:227
-#: programs/wordpad/wordpad.rc:245 programs/wordpad/wordpad.rc:258
+#: programs/winemine/winemine.rc:99 programs/wordpad/wordpad.rc:216
+#: programs/wordpad/wordpad.rc:227 programs/wordpad/wordpad.rc:245
+#: programs/wordpad/wordpad.rc:258
 msgid "Cancel"
 msgstr "İptal"
 
@@ -286,7 +283,7 @@ msgstr "Belirlenmedi"
 
 #: dlls/appwiz.cpl/appwiz.rc:38 dlls/oledb32/oledb32.rc:30
 #: dlls/shell32/shell32.rc:141 dlls/shell32/shell32.rc:243
-#: programs/regedit/regedit.rc:150 programs/winefile/winefile.rc:106
+#: programs/regedit/regedit.rc:150
 msgid "Name"
 msgstr "Ad"
 
@@ -435,7 +432,7 @@ msgstr "dakika"
 msgid "hours"
 msgstr "saat"
 
-#: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+#: dlls/comctl32/comctl32.rc:68
 msgid "Properties for %s"
 msgstr "%s Özellikleri"
 
@@ -496,9 +493,8 @@ msgstr "&Sıfırla"
 #: programs/progman/progman.rc:144 programs/progman/progman.rc:160
 #: programs/progman/progman.rc:184 programs/progman/progman.rc:202
 #: programs/progman/progman.rc:219 programs/regedit/regedit.rc:78
-#: programs/taskmgr/taskmgr.rc:87 programs/winefile/winefile.rc:82
-#: programs/winemine/winemine.rc:53 programs/winhlp32/winhlp32.rc:57
-#: programs/wordpad/wordpad.rc:102
+#: programs/taskmgr/taskmgr.rc:87 programs/winemine/winemine.rc:53
+#: programs/winhlp32/winhlp32.rc:57 programs/wordpad/wordpad.rc:102
 msgid "&Help"
 msgstr "&Yardım"
 
@@ -597,7 +593,6 @@ msgstr "Sürü&cüler:"
 
 #: dlls/comdlg32/comdlg32.rc:174 dlls/comdlg32/comdlg32.rc:196
 #: dlls/shell32/shell32.rc:372 dlls/shell32/shell32.rc:409
-#: programs/winefile/winefile.rc:172
 msgid "&Read Only"
 msgstr "&Salt Okunur"
 
@@ -866,7 +861,7 @@ msgid "Print to fi&le"
 msgstr "D&osyaya Yaz"
 
 #: dlls/comdlg32/comdlg32.rc:365 dlls/comdlg32/comdlg32.rc:401
-#: dlls/msacm32/msacm32.rc:34 programs/winefile/winefile.rc:137
+#: dlls/msacm32/msacm32.rc:34
 msgid "&Name:"
 msgstr "&Ad:"
 
@@ -2534,7 +2529,7 @@ msgstr "Sertifikada istenen amaçlar"
 #: programs/notepad/notepad.rc:61 programs/oleview/oleview.rc:59
 #: programs/oleview/oleview.rc:61 programs/oleview/oleview.rc:85
 #: programs/regedit/regedit.rc:65 programs/taskmgr/taskmgr.rc:52
-#: programs/winefile/winefile.rc:48 programs/wordpad/wordpad.rc:69
+#: programs/wordpad/wordpad.rc:69
 msgid "&View"
 msgstr "&Görünüm"
 
@@ -3208,8 +3203,8 @@ msgstr "Konum"
 msgid "Select a certificate"
 msgstr "Bir sertifika seç"
 
-#: dlls/cryptui/cryptui.rc:181 programs/winefile/winefile.rc:101
-#: programs/winhlp32/winhlp32.rc:110 programs/winhlp32/winhlp32.rc:85
+#: dlls/cryptui/cryptui.rc:181 programs/winhlp32/winhlp32.rc:110
+#: programs/winhlp32/winhlp32.rc:85
 msgid "Not yet implemented"
 msgstr "Henüz eklenmedi/tamamlanmadı"
 
@@ -3547,8 +3542,7 @@ msgstr "Cinepak Video çözücü"
 #: programs/notepad/notepad.rc:29 programs/oleview/oleview.rc:30
 #: programs/oleview/oleview.rc:80 programs/progman/progman.rc:32
 #: programs/taskmgr/taskmgr.rc:35 programs/view/view.rc:31
-#: programs/winefile/winefile.rc:28 programs/winhlp32/winhlp32.rc:31
-#: programs/wordpad/wordpad.rc:29
+#: programs/winhlp32/winhlp32.rc:31 programs/wordpad/wordpad.rc:29
 msgid "&File"
 msgstr "&Dosya"
 
@@ -3557,7 +3551,7 @@ msgstr "&Dosya"
 msgid "&New"
 msgstr "&Yeni"
 
-#: dlls/ieframe/ieframe.rc:32 programs/winefile/winefile.rc:73
+#: dlls/ieframe/ieframe.rc:32
 msgid "&Window"
 msgstr "&Pencere"
 
@@ -10488,7 +10482,7 @@ msgstr "&Liste"
 msgid "&Details"
 msgstr "&Ayrıntılar"
 
-#: dlls/shell32/shell32.rc:51 programs/winefile/winefile.rc:78
+#: dlls/shell32/shell32.rc:51
 msgid "Arrange &Icons"
 msgstr "&Simgeleri Düzenle"
 
@@ -10556,9 +10550,8 @@ msgstr "&Yeniden Adlandır"
 
 #: dlls/shell32/shell32.rc:114 programs/notepad/notepad.rc:39
 #: programs/oleview/oleview.rc:38 programs/regedit/regedit.rc:41
-#: programs/view/view.rc:34 programs/winefile/winefile.rc:40
-#: programs/winemine/winemine.rc:51 programs/winhlp32/winhlp32.rc:37
-#: programs/wordpad/wordpad.rc:40
+#: programs/view/view.rc:34 programs/winemine/winemine.rc:51
+#: programs/winhlp32/winhlp32.rc:37 programs/wordpad/wordpad.rc:40
 msgid "E&xit"
 msgstr "&Çıkış"
 
@@ -10620,7 +10613,7 @@ msgstr "&Aç:"
 
 #: dlls/shell32/shell32.rc:345 programs/progman/progman.rc:182
 #: programs/progman/progman.rc:201 programs/progman/progman.rc:218
-#: programs/winecfg/winecfg.rc:248 programs/winefile/winefile.rc:129
+#: programs/winecfg/winecfg.rc:248
 msgid "&Browse..."
 msgstr "&Gözat..."
 
@@ -10634,7 +10627,6 @@ msgid "Location:"
 msgstr "Konum:"
 
 #: dlls/shell32/shell32.rc:363 dlls/shell32/shell32.rc:396
-#: programs/winefile/winefile.rc:169
 msgid "Size:"
 msgstr "Boyut:"
 
@@ -10647,12 +10639,10 @@ msgid "Attributes:"
 msgstr "Öznitelikler:"
 
 #: dlls/shell32/shell32.rc:373 dlls/shell32/shell32.rc:410
-#: programs/winefile/winefile.rc:173
 msgid "H&idden"
 msgstr "&Gizli"
 
 #: dlls/shell32/shell32.rc:374 dlls/shell32/shell32.rc:411
-#: programs/winefile/winefile.rc:174
 msgid "&Archive"
 msgstr "&Arşiv"
 
@@ -10673,7 +10663,6 @@ msgid "Last accessed:"
 msgstr "Son erişim:"
 
 #: dlls/shell32/shell32.rc:135 dlls/shell32/shell32.rc:139
-#: programs/winefile/winefile.rc:107
 msgid "Size"
 msgstr "Boyut"
 
@@ -10685,8 +10674,7 @@ msgstr "Tür"
 msgid "Modified"
 msgstr "Düzenlenme"
 
-#: dlls/shell32/shell32.rc:138 programs/winefile/winefile.rc:171
-#: programs/winefile/winefile.rc:113
+#: dlls/shell32/shell32.rc:138
 msgid "Attributes"
 msgstr "Özellikler"
 
@@ -10707,7 +10695,6 @@ msgid "Date deleted"
 msgstr "Silinme tarihi"
 
 #: dlls/shell32/shell32.rc:151 programs/winecfg/winecfg.rc:107
-#: programs/winefile/winefile.rc:99
 msgctxt "display name"
 msgid "Desktop"
 msgstr "Masaüstü"
@@ -10823,7 +10810,7 @@ msgstr "Program Dosyaları (x86)"
 msgid "Contacts"
 msgstr "Bağlantılar"
 
-#: dlls/shell32/shell32.rc:225 programs/winefile/winefile.rc:112
+#: dlls/shell32/shell32.rc:225
 msgid "Links"
 msgstr "Bağlantılar"
 
@@ -11046,7 +11033,6 @@ msgstr "Çöp"
 
 #: dlls/shlwapi/shlwapi.rc:38 dlls/user32/user32.rc:71
 #: programs/regedit/regedit.rc:208 programs/winecfg/winecfg.rc:86
-#: programs/winefile/winefile.rc:97
 msgid "Error"
 msgstr "Hata"
 
@@ -14660,8 +14646,7 @@ msgid "Digi&tal"
 msgstr "Sa&yısal"
 
 #: programs/clock/clock.rc:35 programs/notepad/notepad.rc:59
-#: programs/winecfg/winecfg.rc:316 programs/winefile/winefile.rc:63
-#: programs/wordpad/wordpad.rc:84
+#: programs/winecfg/winecfg.rc:316 programs/wordpad/wordpad.rc:84
 msgid "&Font..."
 msgstr "&Yazıtipi..."
 
@@ -15778,7 +15763,7 @@ msgstr "Wine Gezgini"
 msgid "Start"
 msgstr "Başlangıç"
 
-#: programs/explorer/explorer.rc:35 programs/winefile/winefile.rc:36
+#: programs/explorer/explorer.rc:35
 msgid "&Run..."
 msgstr "&Çalıştır..."
 
@@ -16334,13 +16319,13 @@ msgid "&Word Wrap"
 msgstr ""
 
 #: programs/notepad/notepad.rc:63 programs/oleview/oleview.rc:68
-#: programs/oleview/oleview.rc:90 programs/winefile/winefile.rc:67
-#: programs/wordpad/wordpad.rc:74 programs/wordpad/wordpad.rc:275
+#: programs/oleview/oleview.rc:90 programs/wordpad/wordpad.rc:74
+#: programs/wordpad/wordpad.rc:275
 msgid "&Status Bar"
 msgstr "&Durum Çubuğu"
 
 #: programs/notepad/notepad.rc:66 programs/progman/progman.rc:56
-#: programs/regedit/regedit.rc:80 programs/winefile/winefile.rc:83
+#: programs/regedit/regedit.rc:80
 msgid "&Contents\tF1"
 msgstr "&İçerikler\tF1"
 
@@ -16596,13 +16581,11 @@ msgid "&Hidden component categories"
 msgstr "&Gizli bileşen kategorileri"
 
 #: programs/oleview/oleview.rc:67 programs/oleview/oleview.rc:89
-#: programs/winefile/winefile.rc:65 programs/wordpad/wordpad.rc:71
-#: programs/wordpad/wordpad.rc:272
+#: programs/wordpad/wordpad.rc:71 programs/wordpad/wordpad.rc:272
 msgid "&Toolbar"
 msgstr "&Araç Çubuğu"
 
 #: programs/oleview/oleview.rc:70 programs/regedit/regedit.rc:71
-#: programs/winefile/winefile.rc:79
 msgid "&Refresh\tF5"
 msgstr "&Yenile\tF5"
 
@@ -16867,17 +16850,16 @@ msgstr "&Yeni..."
 msgid "O&pen\tEnter"
 msgstr "&Aç\tEnter"
 
-#: programs/progman/progman.rc:35 programs/winefile/winefile.rc:30
+#: programs/progman/progman.rc:35
 msgid "&Move...\tF7"
 msgstr "&Taşı...\tF7"
 
-#: programs/progman/progman.rc:36 programs/winefile/winefile.rc:31
+#: programs/progman/progman.rc:36
 msgid "&Copy...\tF8"
 msgstr "&Kopyala...\tF8"
 
 #: programs/progman/progman.rc:37 programs/regedit/regedit.rc:57
 #: programs/regedit/regedit.rc:111 programs/regedit/regedit.rc:139
-#: programs/winefile/winefile.rc:32
 msgid "&Delete\tDel"
 msgstr "&Sil\tDel"
 
@@ -16894,7 +16876,7 @@ msgid "E&xit Windows"
 msgstr "&Windows'tan Çık"
 
 #: programs/progman/progman.rc:44 programs/taskmgr/taskmgr.rc:41
-#: programs/winefile/winefile.rc:62 programs/winhlp32/winhlp32.rc:47
+#: programs/winhlp32/winhlp32.rc:47
 msgid "&Options"
 msgstr "&Seçenekler"
 
@@ -16906,7 +16888,7 @@ msgstr "Otomatik &düzenle"
 msgid "&Minimize on run"
 msgstr "&Simge halinde çalıştır"
 
-#: programs/progman/progman.rc:47 programs/winefile/winefile.rc:70
+#: programs/progman/progman.rc:47
 msgid "&Save settings on exit"
 msgstr "&Çıkışta ayarları kaydet"
 
@@ -17720,7 +17702,7 @@ msgstr "&Sonrakini Bul\tF3"
 msgid "Status &Bar"
 msgstr "Durum &Çubuğu"
 
-#: programs/regedit/regedit.rc:69 programs/winefile/winefile.rc:49
+#: programs/regedit/regedit.rc:69
 msgid "Sp&lit"
 msgstr "A&yır"
 
@@ -18631,7 +18613,7 @@ msgid "&Show Kernel Times"
 msgstr "&Çekirdek Sürelerini Göster"
 
 #: programs/taskmgr/taskmgr.rc:80 programs/taskmgr/taskmgr.rc:96
-#: programs/taskmgr/taskmgr.rc:123 programs/winefile/winefile.rc:76
+#: programs/taskmgr/taskmgr.rc:123
 msgid "Tile &Horizontally"
 msgstr "&Yatay Döşe"
 
@@ -20186,191 +20168,6 @@ msgstr "Kaydedilemedi"
 #: programs/winedbg/winedbg.rc:45
 msgid "Loading detailed information, please wait..."
 msgstr "Ayrıntılı bilgi yükleniyor, lütfen bekleyin..."
-
-#: programs/winefile/winefile.rc:29
-msgid "&Open\tEnter"
-msgstr "&Aç\tEnter"
-
-#: programs/winefile/winefile.rc:33
-msgid "Re&name..."
-msgstr "Ye&niden Adlandır..."
-
-#: programs/winefile/winefile.rc:34
-msgid "Propert&ies\tAlt+Enter"
-msgstr "&Özellikler\tAlt+Enter"
-
-#: programs/winefile/winefile.rc:38
-msgid "Cr&eate Directory..."
-msgstr "&Klasör Oluştur..."
-
-#: programs/winefile/winefile.rc:43
-msgid "&Disk"
-msgstr "&Disk"
-
-#: programs/winefile/winefile.rc:44
-msgid "Connect &Network Drive..."
-msgstr "&Ağ Sürücüsüne Bağlan..."
-
-#: programs/winefile/winefile.rc:45
-msgid "&Disconnect Network Drive"
-msgstr "Ağ Sürücüsüne Bağlantıyı &Kes"
-
-#: programs/winefile/winefile.rc:51
-msgid "&Name"
-msgstr "&Ad"
-
-#: programs/winefile/winefile.rc:52
-msgid "&All File Details"
-msgstr "&Tüm Dosya Ayrıntıları"
-
-#: programs/winefile/winefile.rc:54
-msgid "&Sort by Name"
-msgstr "&Ada Göre Sırala"
-
-#: programs/winefile/winefile.rc:55
-msgid "Sort &by Type"
-msgstr "&Türe Göre Sırala"
-
-#: programs/winefile/winefile.rc:56
-msgid "Sort by Si&ze"
-msgstr "&Boyuta Göre Sırala"
-
-#: programs/winefile/winefile.rc:57
-msgid "Sort by &Date"
-msgstr "&Tarihe Göre Sırala"
-
-#: programs/winefile/winefile.rc:59
-msgid "Filter by&..."
-msgstr "Filtrele &..."
-
-#: programs/winefile/winefile.rc:66
-msgid "&Drive Bar"
-msgstr "&Sürücü Çubuğu"
-
-#: programs/winefile/winefile.rc:68
-msgid "F&ull Screen\tCtrl+Shift+S"
-msgstr "&Tam Ekran\tCtrl+Shift+S"
-
-#: programs/winefile/winefile.rc:74
-msgid "New &Window"
-msgstr "&Yeni Pencere"
-
-#: programs/winefile/winefile.rc:75
-msgid "Cascading\tCtrl+F5"
-msgstr "Diz\tCtrl+F5"
-
-#: programs/winefile/winefile.rc:77
-msgid "Tile &Vertically\tCtrl+F4"
-msgstr "Di&key Döşe\tCtrl+F4"
-
-#: programs/winefile/winefile.rc:84
-msgid "&About Wine File Manager"
-msgstr "&Wine Dosya Yöneticisi Hakkında"
-
-#: programs/winefile/winefile.rc:121
-msgid "Select destination"
-msgstr "Hedefi seç"
-
-#: programs/winefile/winefile.rc:134
-msgid "By File Type"
-msgstr "Dosya Türüne Göre"
-
-#: programs/winefile/winefile.rc:139
-msgid "File type"
-msgstr "Dosya türü"
-
-#: programs/winefile/winefile.rc:140
-msgid "&Directories"
-msgstr "&Klasörler"
-
-#: programs/winefile/winefile.rc:142
-msgid "&Programs"
-msgstr "&Programlar"
-
-#: programs/winefile/winefile.rc:144
-msgid "Docu&ments"
-msgstr "&Belgeler"
-
-#: programs/winefile/winefile.rc:146
-msgid "&Other files"
-msgstr "&Diğer dosyalar"
-
-#: programs/winefile/winefile.rc:148
-msgid "Show Hidden/&System Files"
-msgstr "Gizli Dosyaları/Sistem Dosyalarını &Göster"
-
-#: programs/winefile/winefile.rc:159
-msgid "&File Name:"
-msgstr "&Dosya Adı:"
-
-#: programs/winefile/winefile.rc:161
-msgid "Full &Path:"
-msgstr "Tam &Yol:"
-
-#: programs/winefile/winefile.rc:163
-msgid "Last Change:"
-msgstr "Son Değişiklik:"
-
-#: programs/winefile/winefile.rc:167
-msgid "Cop&yright:"
-msgstr "&Telif Hakkı:"
-
-#: programs/winefile/winefile.rc:175
-msgid "&System"
-msgstr "&Sistem"
-
-#: programs/winefile/winefile.rc:176
-msgid "&Compressed"
-msgstr "S&ıkıştırılmış"
-
-#: programs/winefile/winefile.rc:177
-msgid "Version information"
-msgstr "Sürüm bilgisi"
-
-#: programs/winefile/winefile.rc:193
-msgctxt "accelerator Fullscreen"
-msgid "S"
-msgstr "S"
-
-#: programs/winefile/winefile.rc:90
-msgid "Applying font settings"
-msgstr "Yazı tipi ayarları uygulanıyor"
-
-#: programs/winefile/winefile.rc:91
-msgid "Error while selecting new font."
-msgstr "Yeni yazı tipi seçerken hata."
-
-#: programs/winefile/winefile.rc:96
-msgid "Wine File Manager"
-msgstr "Wine Dosya Yöneticisi"
-
-#: programs/winefile/winefile.rc:98
-msgid "root fs"
-msgstr "kök ds"
-
-#: programs/winefile/winefile.rc:100
-msgid "Shell"
-msgstr "Kabuk"
-
-#: programs/winefile/winefile.rc:108
-msgid "Creation date"
-msgstr "Oluşturma tarihi"
-
-#: programs/winefile/winefile.rc:109
-msgid "Access date"
-msgstr "Erişim tarihi"
-
-#: programs/winefile/winefile.rc:110
-msgid "Modification date"
-msgstr "Düzenlenme tarihi"
-
-#: programs/winefile/winefile.rc:111
-msgid "Index/Inode"
-msgstr "Dizin/Düğüm"
-
-#: programs/winefile/winefile.rc:116
-msgid "%1 of %2 free"
-msgstr "%1 / %2 boş"
 
 #: programs/winemine/winemine.rc:39
 msgid "&Game"

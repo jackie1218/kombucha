@@ -14,7 +14,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: dlls/aclui/aclui.rc:29 dlls/inetcpl.cpl/inetcpl.rc:90
-#: programs/winefile/winefile.rc:114
 msgid "Security"
 msgstr "&Biztonság"
 
@@ -125,11 +124,10 @@ msgstr "Támogatási információ"
 #: programs/regedit/regedit.rc:354 programs/regedit/regedit.rc:367
 #: programs/taskmgr/taskmgr.rc:442 programs/taskmgr/taskmgr.rc:517
 #: programs/winecfg/winecfg.rc:220 programs/winecfg/winecfg.rc:230
-#: programs/winefile/winefile.rc:127 programs/winefile/winefile.rc:150
-#: programs/winefile/winefile.rc:180 programs/winemine/winemine.rc:73
-#: programs/winemine/winemine.rc:84 programs/winemine/winemine.rc:98
-#: programs/wordpad/wordpad.rc:215 programs/wordpad/wordpad.rc:226
-#: programs/wordpad/wordpad.rc:244 programs/wordpad/wordpad.rc:257
+#: programs/winemine/winemine.rc:73 programs/winemine/winemine.rc:84
+#: programs/winemine/winemine.rc:98 programs/wordpad/wordpad.rc:215
+#: programs/wordpad/wordpad.rc:226 programs/wordpad/wordpad.rc:244
+#: programs/wordpad/wordpad.rc:257
 msgid "OK"
 msgstr "OK"
 
@@ -143,7 +141,7 @@ msgstr ""
 msgid "Publisher:"
 msgstr "Kiadó:"
 
-#: dlls/appwiz.cpl/appwiz.rc:83 programs/winefile/winefile.rc:165
+#: dlls/appwiz.cpl/appwiz.rc:83
 msgid "Version:"
 msgstr "Verzió:"
 
@@ -233,10 +231,9 @@ msgstr "&Telepítés"
 #: programs/regedit/regedit.rc:368 programs/taskmgr/taskmgr.rc:443
 #: programs/taskmgr/taskmgr.rc:518 programs/wineboot/wineboot.rc:34
 #: programs/winecfg/winecfg.rc:221 programs/winecfg/winecfg.rc:231
-#: programs/winefile/winefile.rc:128 programs/winefile/winefile.rc:151
-#: programs/winefile/winefile.rc:181 programs/winemine/winemine.rc:99
-#: programs/wordpad/wordpad.rc:216 programs/wordpad/wordpad.rc:227
-#: programs/wordpad/wordpad.rc:245 programs/wordpad/wordpad.rc:258
+#: programs/winemine/winemine.rc:99 programs/wordpad/wordpad.rc:216
+#: programs/wordpad/wordpad.rc:227 programs/wordpad/wordpad.rc:245
+#: programs/wordpad/wordpad.rc:258
 msgid "Cancel"
 msgstr "Mégse"
 
@@ -305,7 +302,7 @@ msgstr "Nincs megadva"
 
 #: dlls/appwiz.cpl/appwiz.rc:38 dlls/oledb32/oledb32.rc:30
 #: dlls/shell32/shell32.rc:141 dlls/shell32/shell32.rc:243
-#: programs/regedit/regedit.rc:150 programs/winefile/winefile.rc:106
+#: programs/regedit/regedit.rc:150
 msgid "Name"
 msgstr "Név"
 
@@ -454,7 +451,7 @@ msgstr ""
 msgid "hours"
 msgstr ""
 
-#: dlls/comctl32/comctl32.rc:68 programs/winefile/winefile.rc:156
+#: dlls/comctl32/comctl32.rc:68
 msgid "Properties for %s"
 msgstr "Tulajdonságok: %s"
 
@@ -515,9 +512,8 @@ msgstr "Alaph&elyzet"
 #: programs/progman/progman.rc:144 programs/progman/progman.rc:160
 #: programs/progman/progman.rc:184 programs/progman/progman.rc:202
 #: programs/progman/progman.rc:219 programs/regedit/regedit.rc:78
-#: programs/taskmgr/taskmgr.rc:87 programs/winefile/winefile.rc:82
-#: programs/winemine/winemine.rc:53 programs/winhlp32/winhlp32.rc:57
-#: programs/wordpad/wordpad.rc:102
+#: programs/taskmgr/taskmgr.rc:87 programs/winemine/winemine.rc:53
+#: programs/winhlp32/winhlp32.rc:57 programs/wordpad/wordpad.rc:102
 msgid "&Help"
 msgstr "&Súgó"
 
@@ -620,7 +616,6 @@ msgstr "&Meghajtó:"
 
 #: dlls/comdlg32/comdlg32.rc:174 dlls/comdlg32/comdlg32.rc:196
 #: dlls/shell32/shell32.rc:372 dlls/shell32/shell32.rc:409
-#: programs/winefile/winefile.rc:172
 msgid "&Read Only"
 msgstr "&Csak olvasható"
 
@@ -891,7 +886,7 @@ msgid "Print to fi&le"
 msgstr "Nyomtatás fáj&lba"
 
 #: dlls/comdlg32/comdlg32.rc:365 dlls/comdlg32/comdlg32.rc:401
-#: dlls/msacm32/msacm32.rc:34 programs/winefile/winefile.rc:137
+#: dlls/msacm32/msacm32.rc:34
 msgid "&Name:"
 msgstr "&Név:"
 
@@ -2568,7 +2563,7 @@ msgstr "Tanúsítvány kulcshasználat"
 #: programs/notepad/notepad.rc:61 programs/oleview/oleview.rc:59
 #: programs/oleview/oleview.rc:61 programs/oleview/oleview.rc:85
 #: programs/regedit/regedit.rc:65 programs/taskmgr/taskmgr.rc:52
-#: programs/winefile/winefile.rc:48 programs/wordpad/wordpad.rc:69
+#: programs/wordpad/wordpad.rc:69
 msgid "&View"
 msgstr "&Nézet"
 
@@ -3265,8 +3260,8 @@ msgstr "Hely"
 msgid "Select a certificate"
 msgstr "Jelölje meg a tanúsítvány tárat"
 
-#: dlls/cryptui/cryptui.rc:181 programs/winefile/winefile.rc:101
-#: programs/winhlp32/winhlp32.rc:110 programs/winhlp32/winhlp32.rc:85
+#: dlls/cryptui/cryptui.rc:181 programs/winhlp32/winhlp32.rc:110
+#: programs/winhlp32/winhlp32.rc:85
 msgid "Not yet implemented"
 msgstr "Nincs implementálva"
 
@@ -3608,8 +3603,7 @@ msgstr "Cinepak Video kodek"
 #: programs/notepad/notepad.rc:29 programs/oleview/oleview.rc:30
 #: programs/oleview/oleview.rc:80 programs/progman/progman.rc:32
 #: programs/taskmgr/taskmgr.rc:35 programs/view/view.rc:31
-#: programs/winefile/winefile.rc:28 programs/winhlp32/winhlp32.rc:31
-#: programs/wordpad/wordpad.rc:29
+#: programs/winhlp32/winhlp32.rc:31 programs/wordpad/wordpad.rc:29
 msgid "&File"
 msgstr "&Fájl"
 
@@ -3618,7 +3612,7 @@ msgstr "&Fájl"
 msgid "&New"
 msgstr "&Új"
 
-#: dlls/ieframe/ieframe.rc:32 programs/winefile/winefile.rc:73
+#: dlls/ieframe/ieframe.rc:32
 msgid "&Window"
 msgstr "&Ablakok"
 
@@ -11011,7 +11005,7 @@ msgstr "&Lista"
 msgid "&Details"
 msgstr "&Részletek"
 
-#: dlls/shell32/shell32.rc:51 programs/winefile/winefile.rc:78
+#: dlls/shell32/shell32.rc:51
 msgid "Arrange &Icons"
 msgstr "&Ikonok elrendezése"
 
@@ -11079,9 +11073,8 @@ msgstr "Átneve&zés"
 
 #: dlls/shell32/shell32.rc:114 programs/notepad/notepad.rc:39
 #: programs/oleview/oleview.rc:38 programs/regedit/regedit.rc:41
-#: programs/view/view.rc:34 programs/winefile/winefile.rc:40
-#: programs/winemine/winemine.rc:51 programs/winhlp32/winhlp32.rc:37
-#: programs/wordpad/wordpad.rc:40
+#: programs/view/view.rc:34 programs/winemine/winemine.rc:51
+#: programs/winhlp32/winhlp32.rc:37 programs/wordpad/wordpad.rc:40
 msgid "E&xit"
 msgstr "&Kilépés"
 
@@ -11145,7 +11138,7 @@ msgstr "&Megnyitás:"
 
 #: dlls/shell32/shell32.rc:345 programs/progman/progman.rc:182
 #: programs/progman/progman.rc:201 programs/progman/progman.rc:218
-#: programs/winecfg/winecfg.rc:248 programs/winefile/winefile.rc:129
+#: programs/winecfg/winecfg.rc:248
 msgid "&Browse..."
 msgstr "&Tallózás..."
 
@@ -11161,7 +11154,6 @@ msgid "Location:"
 msgstr "Hely:"
 
 #: dlls/shell32/shell32.rc:363 dlls/shell32/shell32.rc:396
-#: programs/winefile/winefile.rc:169
 msgid "Size:"
 msgstr "Méret:"
 
@@ -11178,12 +11170,10 @@ msgid "Attributes:"
 msgstr "&Attribútumok:"
 
 #: dlls/shell32/shell32.rc:373 dlls/shell32/shell32.rc:410
-#: programs/winefile/winefile.rc:173
 msgid "H&idden"
 msgstr "Re&jtett"
 
 #: dlls/shell32/shell32.rc:374 dlls/shell32/shell32.rc:411
-#: programs/winefile/winefile.rc:174
 msgid "&Archive"
 msgstr "&Archivált"
 
@@ -11212,7 +11202,6 @@ msgid "Last accessed:"
 msgstr "Utolsó módosítás:"
 
 #: dlls/shell32/shell32.rc:135 dlls/shell32/shell32.rc:139
-#: programs/winefile/winefile.rc:107
 msgid "Size"
 msgstr "Méret"
 
@@ -11224,8 +11213,7 @@ msgstr "Típus"
 msgid "Modified"
 msgstr "Módosítva"
 
-#: dlls/shell32/shell32.rc:138 programs/winefile/winefile.rc:171
-#: programs/winefile/winefile.rc:113
+#: dlls/shell32/shell32.rc:138
 msgid "Attributes"
 msgstr "Attribútumok"
 
@@ -11246,7 +11234,6 @@ msgid "Date deleted"
 msgstr "Törlési dátum"
 
 #: dlls/shell32/shell32.rc:151 programs/winecfg/winecfg.rc:107
-#: programs/winefile/winefile.rc:99
 msgctxt "display name"
 msgid "Desktop"
 msgstr "Asztal"
@@ -11362,7 +11349,7 @@ msgstr "Programok (x86)"
 msgid "Contacts"
 msgstr "Szerződések"
 
-#: dlls/shell32/shell32.rc:225 programs/winefile/winefile.rc:112
+#: dlls/shell32/shell32.rc:225
 msgid "Links"
 msgstr "Hivatkozások"
 
@@ -11587,7 +11574,6 @@ msgstr "Lomtár"
 
 #: dlls/shlwapi/shlwapi.rc:38 dlls/user32/user32.rc:71
 #: programs/regedit/regedit.rc:208 programs/winecfg/winecfg.rc:86
-#: programs/winefile/winefile.rc:97
 msgid "Error"
 msgstr "Hiba"
 
@@ -15808,8 +15794,7 @@ msgid "Digi&tal"
 msgstr "Digi&tális"
 
 #: programs/clock/clock.rc:35 programs/notepad/notepad.rc:59
-#: programs/winecfg/winecfg.rc:316 programs/winefile/winefile.rc:63
-#: programs/wordpad/wordpad.rc:84
+#: programs/winecfg/winecfg.rc:316 programs/wordpad/wordpad.rc:84
 msgid "&Font..."
 msgstr "&Betűtípus..."
 
@@ -16954,7 +16939,7 @@ msgstr "Wine Internet Explorer"
 msgid "Start"
 msgstr "Indítópult"
 
-#: programs/explorer/explorer.rc:35 programs/winefile/winefile.rc:36
+#: programs/explorer/explorer.rc:35
 msgid "&Run..."
 msgstr "&Futtatás..."
 
@@ -17551,13 +17536,13 @@ msgid "&Word Wrap"
 msgstr ""
 
 #: programs/notepad/notepad.rc:63 programs/oleview/oleview.rc:68
-#: programs/oleview/oleview.rc:90 programs/winefile/winefile.rc:67
-#: programs/wordpad/wordpad.rc:74 programs/wordpad/wordpad.rc:275
+#: programs/oleview/oleview.rc:90 programs/wordpad/wordpad.rc:74
+#: programs/wordpad/wordpad.rc:275
 msgid "&Status Bar"
 msgstr "&Állapotsor"
 
 #: programs/notepad/notepad.rc:66 programs/progman/progman.rc:56
-#: programs/regedit/regedit.rc:80 programs/winefile/winefile.rc:83
+#: programs/regedit/regedit.rc:80
 msgid "&Contents\tF1"
 msgstr "&Témakörök\tF1"
 
@@ -17816,13 +17801,11 @@ msgid "&Hidden component categories"
 msgstr "&Rejtett komponensek kategóriák"
 
 #: programs/oleview/oleview.rc:67 programs/oleview/oleview.rc:89
-#: programs/winefile/winefile.rc:65 programs/wordpad/wordpad.rc:71
-#: programs/wordpad/wordpad.rc:272
+#: programs/wordpad/wordpad.rc:71 programs/wordpad/wordpad.rc:272
 msgid "&Toolbar"
 msgstr "&Eszköztár"
 
 #: programs/oleview/oleview.rc:70 programs/regedit/regedit.rc:71
-#: programs/winefile/winefile.rc:79
 msgid "&Refresh\tF5"
 msgstr "&Frissítés\tF5"
 
@@ -18087,17 +18070,16 @@ msgstr "Ú&j..."
 msgid "O&pen\tEnter"
 msgstr "Meg&nyitás\tEnter"
 
-#: programs/progman/progman.rc:35 programs/winefile/winefile.rc:30
+#: programs/progman/progman.rc:35
 msgid "&Move...\tF7"
 msgstr "Át&helyezés mappába...\tF7"
 
-#: programs/progman/progman.rc:36 programs/winefile/winefile.rc:31
+#: programs/progman/progman.rc:36
 msgid "&Copy...\tF8"
 msgstr "&Másolás...\tF8"
 
 #: programs/progman/progman.rc:37 programs/regedit/regedit.rc:57
 #: programs/regedit/regedit.rc:111 programs/regedit/regedit.rc:139
-#: programs/winefile/winefile.rc:32
 msgid "&Delete\tDel"
 msgstr "Tör&lés\tDel"
 
@@ -18114,7 +18096,7 @@ msgid "E&xit Windows"
 msgstr "&Kilépés"
 
 #: programs/progman/progman.rc:44 programs/taskmgr/taskmgr.rc:41
-#: programs/winefile/winefile.rc:62 programs/winhlp32/winhlp32.rc:47
+#: programs/winhlp32/winhlp32.rc:47
 msgid "&Options"
 msgstr "&Beállítások"
 
@@ -18126,7 +18108,7 @@ msgstr "&Automatikus elrendezés"
 msgid "&Minimize on run"
 msgstr "&Futtatáskor kis méret"
 
-#: programs/progman/progman.rc:47 programs/winefile/winefile.rc:70
+#: programs/progman/progman.rc:47
 msgid "&Save settings on exit"
 msgstr "Keresés &mentése"
 
@@ -18768,7 +18750,7 @@ msgstr "K&övetkező keresése\tF3"
 msgid "Status &Bar"
 msgstr "Álla&potsor"
 
-#: programs/regedit/regedit.rc:69 programs/winefile/winefile.rc:49
+#: programs/regedit/regedit.rc:69
 msgid "Sp&lit"
 msgstr "&Osztó"
 
@@ -19653,7 +19635,7 @@ msgid "&Show Kernel Times"
 msgstr "&Kernelidők mutatása"
 
 #: programs/taskmgr/taskmgr.rc:80 programs/taskmgr/taskmgr.rc:96
-#: programs/taskmgr/taskmgr.rc:123 programs/winefile/winefile.rc:76
+#: programs/taskmgr/taskmgr.rc:123
 msgid "Tile &Horizontally"
 msgstr "Mozaikszerű elrendezés &vízszintesen"
 
@@ -21223,197 +21205,6 @@ msgstr "Mentés hibás"
 #: programs/winedbg/winedbg.rc:45
 msgid "Loading detailed information, please wait..."
 msgstr "Részletes adatok betöltése, kérem várjon..."
-
-#: programs/winefile/winefile.rc:29
-msgid "&Open\tEnter"
-msgstr "&Megnyitás\tEnter"
-
-#: programs/winefile/winefile.rc:33
-msgid "Re&name..."
-msgstr "Át&nevezés..."
-
-#: programs/winefile/winefile.rc:34
-msgid "Propert&ies\tAlt+Enter"
-msgstr "T&ulajdonságok\tAlt+Enter"
-
-#: programs/winefile/winefile.rc:38
-msgid "Cr&eate Directory..."
-msgstr "Új &mappa..."
-
-#: programs/winefile/winefile.rc:43
-msgid "&Disk"
-msgstr "&Lemez"
-
-#: programs/winefile/winefile.rc:44
-msgid "Connect &Network Drive..."
-msgstr "&Hálózati meghajtó csatlakoztatása..."
-
-#: programs/winefile/winefile.rc:45
-msgid "&Disconnect Network Drive"
-msgstr "Hálózati meghajtó leválasztása"
-
-#: programs/winefile/winefile.rc:51
-msgid "&Name"
-msgstr "&Név"
-
-#: programs/winefile/winefile.rc:52
-msgid "&All File Details"
-msgstr "&Minden részlet"
-
-#: programs/winefile/winefile.rc:54
-msgid "&Sort by Name"
-msgstr "&Rendezés név szerint"
-
-#: programs/winefile/winefile.rc:55
-msgid "Sort &by Type"
-msgstr "Rendezés k&iterjesztés szerint"
-
-#: programs/winefile/winefile.rc:56
-msgid "Sort by Si&ze"
-msgstr "Rendezés &méret szerint"
-
-#: programs/winefile/winefile.rc:57
-msgid "Sort by &Date"
-msgstr "Rendezés &dátum szerint"
-
-#: programs/winefile/winefile.rc:59
-msgid "Filter by&..."
-msgstr "Egyedi rendezés &..."
-
-#: programs/winefile/winefile.rc:66
-msgid "&Drive Bar"
-msgstr "&Lemeztár"
-
-#: programs/winefile/winefile.rc:68
-msgid "F&ull Screen\tCtrl+Shift+S"
-msgstr "&Teljes képernyős\tCtrl+Shift+S"
-
-#: programs/winefile/winefile.rc:74
-msgid "New &Window"
-msgstr "Új a&blak"
-
-#: programs/winefile/winefile.rc:75
-msgid "Cascading\tCtrl+F5"
-msgstr "Lépcsőzetes elrendezés\tCtrl+F5"
-
-#: programs/winefile/winefile.rc:77
-msgid "Tile &Vertically\tCtrl+F4"
-msgstr "Mozaikszerű elrendezés fü&ggőlegesen\tCtrl+F4"
-
-#: programs/winefile/winefile.rc:84
-msgid "&About Wine File Manager"
-msgstr "&Névjegy"
-
-#: programs/winefile/winefile.rc:121
-msgid "Select destination"
-msgstr "Célhely kiválasztása"
-
-#: programs/winefile/winefile.rc:134
-msgid "By File Type"
-msgstr "&Típus szerint"
-
-#: programs/winefile/winefile.rc:139
-msgid "File type"
-msgstr "Fájltípus"
-
-#: programs/winefile/winefile.rc:140
-msgid "&Directories"
-msgstr "&Mappák"
-
-#: programs/winefile/winefile.rc:142
-msgid "&Programs"
-msgstr "&Programok"
-
-#: programs/winefile/winefile.rc:144
-msgid "Docu&ments"
-msgstr "Doku&mentumok"
-
-#: programs/winefile/winefile.rc:146
-msgid "&Other files"
-msgstr "Egyéb fájlok"
-
-#: programs/winefile/winefile.rc:148
-msgid "Show Hidden/&System Files"
-msgstr "Rejtett/&Rendszerfájlok mutatása"
-
-#: programs/winefile/winefile.rc:159
-msgid "&File Name:"
-msgstr "&Fájl neve:"
-
-#: programs/winefile/winefile.rc:161
-msgid "Full &Path:"
-msgstr "Teljes &útvonal:"
-
-#: programs/winefile/winefile.rc:163
-msgid "Last Change:"
-msgstr "Utolsó módosítás:"
-
-#: programs/winefile/winefile.rc:167
-msgid "Cop&yright:"
-msgstr "Szerzői &jog:"
-
-#: programs/winefile/winefile.rc:175
-msgid "&System"
-msgstr "&Rendszer"
-
-#: programs/winefile/winefile.rc:176
-msgid "&Compressed"
-msgstr "&Tömörített"
-
-#: programs/winefile/winefile.rc:177
-msgid "Version information"
-msgstr "Verziós információ"
-
-#: programs/winefile/winefile.rc:193
-msgctxt "accelerator Fullscreen"
-msgid "S"
-msgstr "S"
-
-#: programs/winefile/winefile.rc:90
-msgid "Applying font settings"
-msgstr "Betűtípus beállítások alkalmazása"
-
-#: programs/winefile/winefile.rc:91
-msgid "Error while selecting new font."
-msgstr "Hiba történt az új betűtípus kiválasztásakor."
-
-#: programs/winefile/winefile.rc:96
-msgid "Wine File Manager"
-msgstr "Wine Fájlmenedzser"
-
-#: programs/winefile/winefile.rc:98
-msgid "root fs"
-msgstr "root fs"
-
-#: programs/winefile/winefile.rc:100
-msgid "Shell"
-msgstr "Shell parancssor"
-
-#: programs/winefile/winefile.rc:108
-#, fuzzy
-#| msgid "Creation failed.\n"
-msgid "Creation date"
-msgstr "Létrehozás sikertelen.\n"
-
-#: programs/winefile/winefile.rc:109
-#, fuzzy
-#| msgid "Access denied.\n"
-msgid "Access date"
-msgstr "Hozzáférés megtagadva.\n"
-
-#: programs/winefile/winefile.rc:110
-#, fuzzy
-#| msgid "Certification Path"
-msgid "Modification date"
-msgstr "Tanusítási sablon útvonal"
-
-#: programs/winefile/winefile.rc:111
-msgid "Index/Inode"
-msgstr "Index"
-
-#: programs/winefile/winefile.rc:116
-msgid "%1 of %2 free"
-msgstr "%1/%2"
 
 #: programs/winemine/winemine.rc:39
 msgid "&Game"
