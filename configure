@@ -22130,6 +22130,7 @@ wine_fn_config_makefile dlls/capi2032 enable_capi2032
 wine_fn_config_makefile dlls/cards enable_cards
 wine_fn_config_makefile dlls/cbsapi enable_cbsapi
 wine_fn_config_makefile dlls/cbscore enable_cbscore
+wine_fn_config_makefile dlls/cbscore/tests enable_tests
 wine_fn_config_makefile dlls/cdosys enable_cdosys
 wine_fn_config_makefile dlls/cfgmgr32 enable_cfgmgr32
 wine_fn_config_makefile dlls/cfgmgr32/tests enable_tests
@@ -22305,6 +22306,7 @@ wine_fn_config_makefile dlls/dinput8 enable_dinput8
 wine_fn_config_makefile dlls/directmanipulation enable_directmanipulation
 wine_fn_config_makefile dlls/directmanipulation/tests enable_tests
 wine_fn_config_makefile dlls/dismapi enable_dismapi
+wine_fn_config_makefile dlls/dismapi/tests enable_tests
 wine_fn_config_makefile dlls/dispdib.dll16 enable_dispdib
 wine_fn_config_makefile dlls/dispex enable_dispex
 wine_fn_config_makefile dlls/dispex/tests enable_tests
@@ -23223,6 +23225,7 @@ wine_fn_config_makefile programs/conhost/tests enable_tests
 wine_fn_config_makefile programs/control enable_control
 wine_fn_config_makefile programs/cscript enable_cscript
 wine_fn_config_makefile programs/dism enable_dism
+wine_fn_config_makefile programs/dism/tests enable_tests
 wine_fn_config_makefile programs/dllhost enable_dllhost
 wine_fn_config_makefile programs/dplaysvr enable_dplaysvr
 wine_fn_config_makefile programs/dpnsvr enable_dpnsvr
@@ -23339,6 +23342,7 @@ wine_fn_config_makefile programs/wscript enable_wscript
 wine_fn_config_makefile programs/wscript/tests enable_tests
 wine_fn_config_makefile programs/wuauserv enable_wuauserv
 wine_fn_config_makefile programs/wusa enable_wusa
+wine_fn_config_makefile programs/wusa/tests enable_tests
 wine_fn_config_makefile programs/xcopy enable_xcopy
 wine_fn_config_makefile programs/xcopy/tests enable_tests
 wine_fn_config_makefile server enable_server

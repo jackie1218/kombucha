@@ -3126,6 +3126,152 @@ static void run_service(void)
     StartServiceCtrlDispatcherA(table);
 }
 
+static void test_trustedinstaller_and_sid_info(void)
+{
+    SC_HANDLE scm, svc, tmp_svc;
+    BYTE cfg_buf[1024];
+    QUERY_SERVICE_CONFIGW *cfg = (QUERY_SERVICE_CONFIGW *)cfg_buf;
+    SERVICE_SID_INFO sid_info;
+    SERVICE_STATUS_PROCESS ssp;
+    SERVICE_STATUS st;
+    DWORD needed = 0, i;
+    HKEY hkey;
+    BOOL ret;
+
+    scm = OpenSCManagerW(NULL, NULL, SC_MANAGER_ALL_ACCESS);
+    ok(scm != NULL, "OpenSCManagerW failed: %lu\n", GetLastError());
+    if (!scm) return;
+
+    svc = OpenServiceW(scm, L"TrustedInstaller",
+                       SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_STOP | SERVICE_INTERROGATE);
+    ok(svc != NULL, "OpenServiceW(TrustedInstaller) failed: %lu\n", GetLastError());
+    if (svc)
+    {
+        ret = QueryServiceConfigW(svc, cfg, sizeof(cfg_buf), &needed);
+        ok(ret, "QueryServiceConfigW(TrustedInstaller) failed: %lu\n", GetLastError());
+        ok(cfg->dwServiceType == SERVICE_WIN32_OWN_PROCESS, "got service type %#lx\n", cfg->dwServiceType);
+        ok(cfg->dwStartType == SERVICE_DEMAND_START, "got start type %lu\n", cfg->dwStartType);
+        ok(cfg->lpBinaryPathName && wcslen(cfg->lpBinaryPathName) > 29 &&
+           !wcsicmp(cfg->lpBinaryPathName + wcslen(cfg->lpBinaryPathName) - 31, L"\\servicing\\TrustedInstaller.exe"),
+           "unexpected binary path %s\n", wine_dbgstr_w(cfg->lpBinaryPathName));
+
+        /* Buffer-too-small probe on SERVICE_CONFIG_SERVICE_SID_INFO */
+        needed = 0;
+        SetLastError(0xdeadbeef);
+        ret = pQueryServiceConfig2W(svc, SERVICE_CONFIG_SERVICE_SID_INFO, NULL, 0, &needed);
+        ok(!ret && GetLastError() == ERROR_INSUFFICIENT_BUFFER, "probe got ret=%d err=%lu\n", ret, GetLastError());
+        ok(needed == sizeof(SERVICE_SID_INFO), "got needed %lu\n", needed);
+
+        sid_info.dwServiceSidType = 0xdeadbeef;
+        ret = pQueryServiceConfig2W(svc, SERVICE_CONFIG_SERVICE_SID_INFO, (BYTE *)&sid_info, sizeof(sid_info), &needed);
+        ok(ret, "QueryServiceConfig2W(SERVICE_SID_INFO) failed: %lu\n", GetLastError());
+        ok(sid_info.dwServiceSidType == 1, "expected SERVICE_SID_TYPE_UNRESTRICTED (1), got %lu\n", sid_info.dwServiceSidType);
+
+        /* Start TrustedInstaller, verify TiRunning + INTERROGATE + STOP */
+        ret = StartServiceW(svc, 0, NULL);
+        ok(ret || GetLastError() == ERROR_SERVICE_ALREADY_RUNNING, "StartServiceW failed: %lu\n", GetLastError());
+
+        for (i = 0; i < 50; i++)
+        {
+            ret = pQueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, (BYTE *)&ssp, sizeof(ssp), &needed);
+            if (ret && ssp.dwCurrentState == SERVICE_RUNNING) break;
+            Sleep(100);
+        }
+        ok(ssp.dwCurrentState == SERVICE_RUNNING, "expected SERVICE_RUNNING, got %lu\n", ssp.dwCurrentState);
+        ok((ssp.dwControlsAccepted & SERVICE_ACCEPT_STOP) != 0, "expected SERVICE_ACCEPT_STOP in %#lx\n", ssp.dwControlsAccepted);
+
+        ret = !RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                             L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\TiRunning",
+                             0, KEY_READ, &hkey);
+        ok(ret, "expected CBS\\TiRunning key while TrustedInstaller is running\n");
+        if (ret) RegCloseKey(hkey);
+
+        memset(&st, 0, sizeof(st));
+        ret = ControlService(svc, SERVICE_CONTROL_INTERROGATE, &st);
+        ok(ret, "ControlService(INTERROGATE) failed: %lu\n", GetLastError());
+        ok(st.dwCurrentState == SERVICE_RUNNING, "got state %lu\n", st.dwCurrentState);
+
+        ret = ControlService(svc, SERVICE_CONTROL_STOP, &st);
+        ok(ret, "ControlService(STOP) failed: %lu\n", GetLastError());
+        for (i = 0; i < 50; i++)
+        {
+            ret = pQueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, (BYTE *)&ssp, sizeof(ssp), &needed);
+            if (ret && ssp.dwCurrentState == SERVICE_STOPPED) break;
+            Sleep(100);
+        }
+        ok(ssp.dwCurrentState == SERVICE_STOPPED, "expected SERVICE_STOPPED, got %lu\n", ssp.dwCurrentState);
+
+        ret = !RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                             L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\TiRunning",
+                             0, KEY_READ, &hkey);
+        ok(!ret, "expected CBS\\TiRunning deleted after stop\n");
+        if (ret) RegCloseKey(hkey);
+
+        CloseServiceHandle(svc);
+    }
+
+    /* Test SERVICE_CONFIG_SERVICE_SID_INFO persistence and validation on temporary service */
+    tmp_svc = CreateServiceW(scm, L"WineSidTestSvc", L"Wine SID Test", SERVICE_ALL_ACCESS,
+                             SERVICE_WIN32_OWN_PROCESS, SERVICE_DEMAND_START, SERVICE_ERROR_IGNORE,
+                             L"C:\\windows\\system32\\wuauserv.exe", NULL, NULL, NULL, NULL, NULL);
+    ok(tmp_svc != NULL, "CreateServiceW failed: %lu\n", GetLastError());
+    if (tmp_svc)
+    {
+        static const DWORD valid_types[] = { 0, 1, 3, 0 };
+        static const DWORD invalid_types[] = { 2, 4, 99 };
+
+        for (i = 0; i < ARRAY_SIZE(valid_types); i++)
+        {
+            sid_info.dwServiceSidType = valid_types[i];
+            ret = pChangeServiceConfig2W(tmp_svc, SERVICE_CONFIG_SERVICE_SID_INFO, &sid_info);
+            ok(ret, "ChangeServiceConfig2W(%lu) failed: %lu\n", valid_types[i], GetLastError());
+
+            sid_info.dwServiceSidType = 0xdeadbeef;
+            ret = pQueryServiceConfig2W(tmp_svc, SERVICE_CONFIG_SERVICE_SID_INFO,
+                                        (BYTE *)&sid_info, sizeof(sid_info), &needed);
+            ok(ret, "QueryServiceConfig2W(%lu) failed: %lu\n", valid_types[i], GetLastError());
+            ok(sid_info.dwServiceSidType == valid_types[i], "expected %lu, got %lu\n",
+               valid_types[i], sid_info.dwServiceSidType);
+        }
+
+        for (i = 0; i < ARRAY_SIZE(invalid_types); i++)
+        {
+            sid_info.dwServiceSidType = invalid_types[i];
+            SetLastError(0xdeadbeef);
+            ret = pChangeServiceConfig2W(tmp_svc, SERVICE_CONFIG_SERVICE_SID_INFO, &sid_info);
+            ok(!ret, "expected ChangeServiceConfig2W(%lu) to fail\n", invalid_types[i]);
+            ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
+        }
+
+        DeleteService(tmp_svc);
+        CloseServiceHandle(tmp_svc);
+    }
+
+    /* Test standalone idle auto-stop exit */
+    {
+        WCHAR cmd[MAX_PATH];
+        STARTUPINFOW si = { sizeof(si) };
+        PROCESS_INFORMATION pi;
+        DWORD wait_res, exit_code = 0xdeadbeef;
+
+        ExpandEnvironmentStringsW(L"\"%SystemRoot%\\servicing\\TrustedInstaller.exe\" -standalone -timeout:800",
+                                  cmd, ARRAY_SIZE(cmd));
+        ret = CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+        ok(ret, "CreateProcessW(TrustedInstaller -standalone) failed: %lu\n", GetLastError());
+        if (ret)
+        {
+            wait_res = WaitForSingleObject(pi.hProcess, 8000);
+            ok(wait_res == WAIT_OBJECT_0, "TrustedInstaller -standalone did not auto-stop (wait=%lu)\n", wait_res);
+            GetExitCodeProcess(pi.hProcess, &exit_code);
+            ok(exit_code == 0, "got exit_code %lu\n", exit_code);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }
+
+    CloseServiceHandle(scm);
+}
+
 START_TEST(service)
 {
     SC_HANDLE scm_handle;
@@ -3183,4 +3329,5 @@ START_TEST(service)
      */
     test_refcount();
     test_EventLog();
+    test_trustedinstaller_and_sid_info();
 }

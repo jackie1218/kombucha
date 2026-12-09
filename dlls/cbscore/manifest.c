@@ -124,17 +124,29 @@ static LONG CDECL cab_seek(INT_PTR hf, LONG dist, int seektype)
     return SetFilePointer((HANDLE)hf, dist, NULL, seektype);
 }
 
-static BOOL is_safe_relative_cab_entry(const WCHAR *name)
+static BOOL is_safe_relative_cab_entry(WCHAR *name)
 {
-    const WCHAR *p = name;
+    WCHAR *p;
+
     if (!name || !name[0]) return FALSE;
-    if (name[0] == '\\' || name[0] == '/' || (name[1] == ':')) return FALSE;
+    if (name[0] == '\\' || name[0] == '/') return FALSE;
+    for (p = name; *p; p++)
+    {
+        if (*p < 0x20 || *p == ':') return FALSE;
+        if (*p == '/') *p = '\\';
+    }
+    p = name;
     while (*p)
     {
-        if (p[0] == '.' && p[1] == '.' && (p[2] == 0 || p[2] == '\\' || p[2] == '/'))
+        WCHAR *seg = p, *end;
+        while (*p && *p != '\\') p++;
+        end = p;
+        while (end > seg && (end[-1] == ' ' || end[-1] == '.')) end--;
+        if (end == seg && (p - seg) >= 2 && seg[0] == '.' && seg[1] == '.')
             return FALSE;
-        while (*p && *p != '\\' && *p != '/') p++;
-        while (*p == '\\' || *p == '/') p++;
+        if ((end - seg) == 2 && seg[0] == '.' && seg[1] == '.')
+            return FALSE;
+        while (*p == '\\') p++;
     }
     return TRUE;
 }

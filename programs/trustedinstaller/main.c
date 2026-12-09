@@ -129,8 +129,9 @@ static DWORD WINAPI ctrl_handler(DWORD ctrl, DWORD event_type, LPVOID event_data
     case SERVICE_CONTROL_SHUTDOWN:
     case SERVICE_CONTROL_PRESHUTDOWN:
         update_service_status(SERVICE_STOP_PENDING, 0, 1, 30000, NO_ERROR);
-        CoSuspendClassObjects();
+        EnterCriticalSection(&status_cs);
         if (stop_event) SetEvent(stop_event);
+        LeaveCriticalSection(&status_cs);
         return NO_ERROR;
 
     default:
@@ -169,6 +170,7 @@ static DWORD determine_idle_timeout_ms(BOOL reboot_in_progress)
         if (!RegQueryValueExW(hkey, L"IdleMinutes", NULL, &type, (BYTE *)&val, &size) &&
             type == REG_DWORD && val != 0)
         {
+            if (val > 60000) val = 60000;
             timeout_ms = val * 60000;
         }
         RegCloseKey(hkey);
@@ -405,13 +407,21 @@ cleanup:
 
     RegDeleteKeyW(HKEY_LOCAL_MACHINE, ti_running_keyW);
 
+    EnterCriticalSection(&status_cs);
     if (stop_event)
-        CloseHandle(stop_event);
+    {
+        HANDLE ev = stop_event;
+        stop_event = NULL;
+        CloseHandle(ev);
+    }
+    LeaveCriticalSection(&status_cs);
 
     update_service_status(SERVICE_STOPPED, 0, 0, 0,
                           SUCCEEDED(hr) ? NO_ERROR : (hr & 0xFFFF));
 
-    DeleteCriticalSection(&status_cs);
+    EnterCriticalSection(&status_cs);
+    status_handle = NULL;
+    LeaveCriticalSection(&status_cs);
 }
 
 int __cdecl wmain(int argc, WCHAR *argv[])

@@ -43,10 +43,30 @@ struct installer_tempdir
     WCHAR *path;
 };
 
+#define WU_S_ALREADY_INSTALLED    0x00240006u
+#define WU_S_ALREADY_UNINSTALLED  0x00240007u
+#define WU_E_NOT_APPLICABLE       0x80240017u
+#define CBS_REG_PACKAGES          L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\Packages"
+
+enum restart_mode
+{
+    RESTART_MODE_DEFAULT = 0,
+    RESTART_MODE_NORESTART,
+    RESTART_MODE_FORCERESTART,
+    RESTART_MODE_WARNRESTART,
+    RESTART_MODE_PROMPTRESTART,
+};
+
 struct installer_state
 {
     BOOL norestart;
     BOOL quiet;
+    BOOL uninstall;
+    enum restart_mode restart;
+    DWORD warn_seconds;
+    const WCHAR *extract_dir;
+    const WCHAR *kb_id;
+    const WCHAR *log_path;
     struct list tempdirs;
     struct list assemblies;
     struct list updates;
@@ -142,10 +162,39 @@ static WCHAR *path_combine(const WCHAR *path, const WCHAR *filename)
     return result;
 }
 
+static BOOL is_safe_relative_cab_path(WCHAR *name)
+{
+    WCHAR *p;
+
+    if (!name || !name[0]) return FALSE;
+    if (name[0] == '\\' || name[0] == '/') return FALSE;
+    for (p = name; *p; p++)
+    {
+        if (*p < 0x20 || *p == ':') return FALSE;
+        if (*p == '/') *p = '\\';
+    }
+    p = name;
+    while (*p)
+    {
+        WCHAR *seg = p, *end;
+        while (*p && *p != '\\') p++;
+        end = p;
+        while (end > seg && (end[-1] == ' ' || end[-1] == '.')) end--;
+        if (end == seg && (p - seg) >= 2 && seg[0] == '.' && seg[1] == '.')
+            return FALSE;
+        if ((end - seg) == 2 && seg[0] == '.' && seg[1] == '.')
+            return FALSE;
+        while (*p == '\\') p++;
+    }
+    return TRUE;
+}
+
 static WCHAR *get_uncompressed_path(PFDINOTIFICATION pfdin)
 {
     WCHAR *file = strdupAtoW(pfdin->psz1);
-    WCHAR *path = path_combine(pfdin->pv, file);
+    WCHAR *path = NULL;
+    if (file && is_safe_relative_cab_path(file))
+        path = path_combine(pfdin->pv, file);
     free(file);
     return path;
 }
@@ -734,7 +783,7 @@ static BOOL install_registry_multisz(struct assembly_entry *assembly, HKEY key, 
 
 static BOOL install_registry_dword(struct assembly_entry *assembly, HKEY key, struct registrykv_entry *registrykv, BOOL dryrun)
 {
-    DWORD value = registrykv->value_type ? wcstoul(registrykv->value_type, NULL, 16) : 0;
+    DWORD value = registrykv->value ? wcstoul(registrykv->value, NULL, 16) : 0;
     BOOL ret = TRUE;
 
     if (!dryrun && RegSetValueExW(key, registrykv->name, 0, REG_DWORD, (void *)&value, sizeof(value)))
@@ -817,7 +866,7 @@ static BOOL install_registry(struct assembly_entry *assembly, BOOL dryrun)
     BOOL ret = TRUE;
 
 #ifdef __x86_64__
-    if (!wcscmp(assembly->identity.architecture, L"x86")) sam |= KEY_WOW64_32KEY;
+    if (assembly_is_wow64(assembly)) sam |= KEY_WOW64_32KEY;
 #endif
 
     LIST_FOR_EACH_ENTRY(registryop, &assembly->registryops, struct registryop_entry, entry)
@@ -932,22 +981,205 @@ static void set_assembly_status(struct list *manifest_list, DWORD status)
     }
 }
 
-static BOOL install_msu(const WCHAR *filename, struct installer_state *state)
+static WCHAR *format_cbs_identity(const struct assembly_identity *id)
+{
+    const WCHAR *name = id->name ? id->name : L"";
+    const WCHAR *pk = id->pubkey_token ? id->pubkey_token : L"";
+    const WCHAR *arch = id->architecture ? id->architecture : L"";
+    const WCHAR *lang = (id->language && wcsicmp(id->language, L"neutral")) ? id->language : L"";
+    const WCHAR *ver = id->version ? id->version : L"";
+    SIZE_T len = wcslen(name) + wcslen(pk) + wcslen(arch) + wcslen(lang) + wcslen(ver) + 5;
+    WCHAR *buf = malloc(len * sizeof(WCHAR));
+    if (buf) swprintf(buf, len, L"%s~%s~%s~%s~%s", name, pk, arch, lang, ver);
+    return buf;
+}
+
+static void extract_kb_digits(const WCHAR *str, WCHAR *out, SIZE_T cch)
+{
+    const WCHAR *p = str;
+    SIZE_T i = 0;
+
+    out[0] = 0;
+    if (!str) return;
+    while (*p)
+    {
+        if ((p[0] == 'K' || p[0] == 'k') && (p[1] == 'B' || p[1] == 'b') && iswdigit(p[2]))
+        {
+            p += 2;
+            while (iswdigit(*p) && i + 1 < cch) out[i++] = *p++;
+            out[i] = 0;
+            return;
+        }
+        p++;
+    }
+}
+
+static BOOL is_cbs_package_installed(const WCHAR *id_str)
+{
+    HKEY hroot, hpkg;
+    DWORD st = 0, type = 0, sz = sizeof(st);
+    BOOL installed = FALSE;
+
+    if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, KEY_READ, &hroot))
+    {
+        if (!RegOpenKeyExW(hroot, id_str, 0, KEY_READ, &hpkg))
+        {
+            if (!RegQueryValueExW(hpkg, L"CurrentState", NULL, &type, (BYTE *)&st, &sz) &&
+                type == REG_DWORD && (st == 0x70 || st == 0x80))
+                installed = TRUE;
+            RegCloseKey(hpkg);
+        }
+        RegCloseKey(hroot);
+    }
+    return installed;
+}
+
+static void record_cbs_package_installed(const WCHAR *id_str, const WCHAR *filename)
+{
+    HKEY hroot, hpkg;
+    DWORD st = 0x70, vis = 1, self_upd = 0;
+    FILETIME ft;
+    WCHAR kb[32];
+
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hroot, NULL))
+        return;
+    if (!RegCreateKeyExW(hroot, id_str, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hpkg, NULL))
+    {
+        const WCHAR *base = PathFindFileNameW(filename);
+        RegSetValueExW(hpkg, L"CurrentState", 0, REG_DWORD, (const BYTE *)&st, sizeof(st));
+        RegSetValueExW(hpkg, L"Visibility", 0, REG_DWORD, (const BYTE *)&vis, sizeof(vis));
+        RegSetValueExW(hpkg, L"SelfUpdate", 0, REG_DWORD, (const BYTE *)&self_upd, sizeof(self_upd));
+        RegSetValueExW(hpkg, L"InstallClient", 0, REG_SZ, (const BYTE *)L"WindowsUpdateAgent", sizeof(L"WindowsUpdateAgent"));
+        RegSetValueExW(hpkg, L"InstallName", 0, REG_SZ, (const BYTE *)base, (DWORD)((wcslen(base) + 1) * sizeof(WCHAR)));
+        RegSetValueExW(hpkg, L"InstallLocation", 0, REG_SZ, (const BYTE *)filename, (DWORD)((wcslen(filename) + 1) * sizeof(WCHAR)));
+        RegSetValueExW(hpkg, L"InstallUser", 0, REG_SZ, (const BYTE *)L"S-1-5-18", sizeof(L"S-1-5-18"));
+        RegSetValueExW(hpkg, L"ReleaseType", 0, REG_SZ, (const BYTE *)L"Update", sizeof(L"Update"));
+        GetSystemTimeAsFileTime(&ft);
+        RegSetValueExW(hpkg, L"InstallTimeHigh", 0, REG_DWORD, (const BYTE *)&ft.dwHighDateTime, sizeof(DWORD));
+        RegSetValueExW(hpkg, L"InstallTimeLow", 0, REG_DWORD, (const BYTE *)&ft.dwLowDateTime, sizeof(DWORD));
+
+        extract_kb_digits(id_str, kb, ARRAY_SIZE(kb));
+        if (!kb[0]) extract_kb_digits(base, kb, ARRAY_SIZE(kb));
+        if (kb[0])
+            RegSetValueExW(hpkg, L"KBNumber", 0, REG_SZ, (const BYTE *)kb, (DWORD)((wcslen(kb) + 1) * sizeof(WCHAR)));
+        RegCloseKey(hpkg);
+    }
+    RegCloseKey(hroot);
+}
+
+static BOOL delete_cbs_package(const WCHAR *id_str)
+{
+    HKEY hroot;
+    BOOL deleted = FALSE;
+
+    if (!is_cbs_package_installed(id_str))
+        return FALSE;
+    if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, KEY_ALL_ACCESS, &hroot))
+    {
+        if (!RegDeleteTreeW(hroot, id_str))
+            deleted = TRUE;
+        RegCloseKey(hroot);
+    }
+    return deleted;
+}
+
+static void write_wusa_log(const WCHAR *log_path, const WCHAR *msg)
+{
+    HANDLE h;
+    DWORD written;
+    if (!log_path || !log_path[0]) return;
+    h = CreateFileW(log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        WriteFile(h, msg, (DWORD)(wcslen(msg) * sizeof(WCHAR)), &written, NULL);
+        WriteFile(h, L"\r\n", 2 * sizeof(WCHAR), &written, NULL);
+        CloseHandle(h);
+    }
+}
+
+static DWORD uninstall_by_kb(const WCHAR *kb_digits, struct installer_state *state)
+{
+    HKEY hroot;
+    WCHAR subkey[260], kb_pattern[40];
+    DWORD idx = 0, removed = 0;
+
+    swprintf(kb_pattern, ARRAY_SIZE(kb_pattern), L"KB%s", kb_digits);
+
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, KEY_ALL_ACCESS, &hroot))
+        return WU_S_ALREADY_UNINSTALLED;
+
+    for (;;)
+    {
+        DWORD len = ARRAY_SIZE(subkey);
+        LONG r = RegEnumKeyExW(hroot, idx, subkey, &len, NULL, NULL, NULL, NULL);
+        BOOL match = FALSE;
+        HKEY hpkg;
+
+        if (r == ERROR_NO_MORE_ITEMS) break;
+        if (r != ERROR_SUCCESS) { idx++; continue; }
+
+        if (StrStrIW(subkey, kb_pattern))
+            match = TRUE;
+        else if (!RegOpenKeyExW(hroot, subkey, 0, KEY_READ, &hpkg))
+        {
+            WCHAR val[64];
+            DWORD type = 0, sz = sizeof(val);
+            if (!RegQueryValueExW(hpkg, L"KBNumber", NULL, &type, (BYTE *)val, &sz) &&
+                type == REG_SZ && !wcsicmp(val, kb_digits))
+                match = TRUE;
+            RegCloseKey(hpkg);
+        }
+
+        if (match)
+        {
+            RegDeleteTreeW(hroot, subkey);
+            removed++;
+            continue;
+        }
+        idx++;
+    }
+    RegCloseKey(hroot);
+
+    write_wusa_log(state->log_path, removed ? L"Uninstall by KB succeeded" : L"KB already uninstalled");
+    return removed ? ERROR_SUCCESS : WU_S_ALREADY_UNINSTALLED;
+}
+
+static DWORD extract_msu(const WCHAR *filename, const WCHAR *dest_dir)
+{
+    if (GetFileAttributesW(filename) == INVALID_FILE_ATTRIBUTES)
+        return (DWORD)HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+    if (!create_directory(dest_dir))
+    {
+        WCHAR *probe = path_combine(dest_dir, L"x");
+        if (probe) { create_parent_directory(probe); free(probe); }
+        if (!is_directory(dest_dir))
+            return (DWORD)HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND);
+    }
+    return extract_cabinet(filename, dest_dir) ? ERROR_SUCCESS : (DWORD)E_FAIL;
+}
+
+static DWORD install_or_uninstall_msu(const WCHAR *filename, struct installer_state *state)
 {
     const WCHAR *temp_path;
     WIN32_FIND_DATAW data;
     HANDLE search;
     WCHAR *path;
-    BOOL ret = FALSE;
+    DWORD ret = (DWORD)E_FAIL;
+    struct dependency_entry *dep;
+    BOOL all_installed = TRUE, any_applicable = FALSE;
+
+    if (GetFileAttributesW(filename) == INVALID_FILE_ATTRIBUTES)
+        return (DWORD)HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
 
     list_init(&state->tempdirs);
     list_init(&state->assemblies);
     list_init(&state->updates);
     CoInitialize(NULL);
 
-    TRACE("Processing msu file %s\n", debugstr_w(filename));
+    TRACE("Processing msu file %s (uninstall=%d)\n", debugstr_w(filename), state->uninstall);
 
-    if (!(temp_path = create_temp_directory(state))) return FALSE;
+    if (!(temp_path = create_temp_directory(state))) goto done;
     if (!extract_cabinet(filename, temp_path))
     {
         ERR("Failed to extract %s\n", debugstr_w(filename));
@@ -993,28 +1225,59 @@ static BOOL install_msu(const WCHAR *filename, struct installer_state *state)
         FindClose(search);
     }
 
-    /* dump package information (for debugging) */
-    if (TRACE_ON(wusa))
-    {
-        struct dependency_entry *dependency;
-        struct assembly_entry *assembly;
-
-        TRACE("List of updates:\n");
-        LIST_FOR_EACH_ENTRY(dependency, &state->updates, struct dependency_entry, entry)
-            TRACE(" * %s\n", debugstr_w(dependency->identity.name));
-
-        TRACE("List of manifests (with dependencies):\n");
-        LIST_FOR_EACH_ENTRY(assembly, &state->assemblies, struct assembly_entry, entry)
-        {
-            TRACE(" * %s\n", debugstr_w(assembly->identity.name));
-            LIST_FOR_EACH_ENTRY(dependency, &assembly->dependencies, struct dependency_entry, entry)
-                TRACE("   -> %s\n", debugstr_w(dependency->identity.name));
-        }
-    }
-
     if (list_empty(&state->updates))
     {
         ERR("No updates found, probably incompatible MSU file format?\n");
+        ret = WU_E_NOT_APPLICABLE;
+        goto done;
+    }
+
+    if (state->uninstall)
+    {
+        BOOL removed_any = FALSE;
+        LIST_FOR_EACH_ENTRY(dep, &state->updates, struct dependency_entry, entry)
+        {
+            WCHAR *id_str = format_cbs_identity(&dep->identity);
+            if (id_str)
+            {
+                if (delete_cbs_package(id_str)) removed_any = TRUE;
+                free(id_str);
+            }
+        }
+        ret = removed_any ? ERROR_SUCCESS : WU_S_ALREADY_UNINSTALLED;
+        write_wusa_log(state->log_path, removed_any ? L"MSU uninstalled" : L"MSU already uninstalled");
+        goto done;
+    }
+
+    /* Check architecture applicability and CBS idempotency */
+    LIST_FOR_EACH_ENTRY(dep, &state->updates, struct dependency_entry, entry)
+    {
+        WCHAR *id_str;
+#ifdef __i386__
+        if (dep->identity.architecture && !wcsicmp(dep->identity.architecture, L"amd64"))
+            continue;
+#endif
+        any_applicable = TRUE;
+        if ((id_str = format_cbs_identity(&dep->identity)))
+        {
+            if (!is_cbs_package_installed(id_str))
+                all_installed = FALSE;
+            free(id_str);
+        }
+        else all_installed = FALSE;
+    }
+
+    if (!any_applicable)
+    {
+        ret = WU_E_NOT_APPLICABLE;
+        goto done;
+    }
+
+    if (all_installed)
+    {
+        TRACE("All updates in %s are already installed\n", debugstr_w(filename));
+        write_wusa_log(state->log_path, L"Already installed");
+        ret = WU_S_ALREADY_INSTALLED;
         goto done;
     }
 
@@ -1034,12 +1297,49 @@ static BOOL install_msu(const WCHAR *filename, struct installer_state *state)
         goto done;
     }
 
+    LIST_FOR_EACH_ENTRY(dep, &state->updates, struct dependency_entry, entry)
+    {
+        WCHAR *id_str = format_cbs_identity(&dep->identity);
+        if (id_str)
+        {
+            record_cbs_package_installed(id_str, filename);
+            free(id_str);
+        }
+    }
+
     TRACE("Installation finished\n");
-    ret = TRUE;
+    write_wusa_log(state->log_path, L"Installation finished");
+    ret = ERROR_SUCCESS;
 
 done:
     installer_cleanup(state);
     return ret;
+}
+
+static BOOL is_ignored_wusa_switch(const WCHAR *sw)
+{
+    HKEY hkey;
+    BOOL ignored = FALSE;
+    if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                       L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WUSA\\WUSACommandLine",
+                       0, KEY_READ, &hkey))
+    {
+        if (!RegQueryValueExW(hkey, sw, NULL, NULL, NULL, NULL))
+            ignored = TRUE;
+        RegCloseKey(hkey);
+    }
+    return ignored;
+}
+
+static BOOL is_digits_only(const WCHAR *s)
+{
+    if (!s || !s[0]) return FALSE;
+    while (*s)
+    {
+        if (!iswdigit(*s)) return FALSE;
+        s++;
+    }
+    return TRUE;
 }
 
 static void restart_as_x86_64(void)
@@ -1074,44 +1374,124 @@ int __cdecl wmain(int argc, WCHAR *argv[])
 {
     struct installer_state state;
     const WCHAR *filename = NULL;
-    BOOL is_wow64;
-    int i;
+    BOOL is_wow64, show_help = FALSE;
+    int i, restart_count = 0;
 
     if (IsWow64Process( GetCurrentProcess(), &is_wow64 ) && is_wow64) restart_as_x86_64();
 
-    state.norestart = FALSE;
-    state.quiet = FALSE;
+    memset(&state, 0, sizeof(state));
+    state.warn_seconds = 60;
 
-    if (TRACE_ON(wusa))
-    {
-        TRACE("Command line:");
-        for (i = 0; i < argc; i++)
-            TRACE(" %s", wine_dbgstr_w(argv[i]));
-        TRACE("\n");
-    }
+    if (argc <= 1)
+        return (int)E_INVALIDARG;
 
     for (i = 1; i < argc; i++)
     {
-        if (argv[i][0] == '/')
+        const WCHAR *arg = argv[i];
+
+        if (arg[0] == '/' || arg[0] == '-')
         {
-            if (!wcscmp(argv[i], L"/norestart"))
-                state.norestart = TRUE;
-            else if (!wcscmp(argv[i], L"/quiet"))
+            const WCHAR *sw = arg + 1;
+
+            if (!wcscmp(sw, L"?") || !wcsicmp(sw, L"h") || !wcsicmp(sw, L"help"))
+            {
+                show_help = TRUE;
+            }
+            else if (!wcsicmp(sw, L"quiet"))
+            {
                 state.quiet = TRUE;
-            else
-                FIXME("Unknown option: %s\n", wine_dbgstr_w(argv[i]));
+            }
+            else if (!wcsicmp(sw, L"norestart"))
+            {
+                restart_count++;
+                state.restart = RESTART_MODE_NORESTART;
+                state.norestart = TRUE;
+            }
+            else if (!wcsicmp(sw, L"forcerestart"))
+            {
+                restart_count++;
+                state.restart = RESTART_MODE_FORCERESTART;
+            }
+            else if (!wcsicmp(sw, L"promptrestart"))
+            {
+                restart_count++;
+                state.restart = RESTART_MODE_PROMPTRESTART;
+            }
+            else if (!wcsicmp(sw, L"warnrestart") || !wcsnicmp(sw, L"warnrestart:", 12))
+            {
+                restart_count++;
+                state.restart = RESTART_MODE_WARNRESTART;
+                if (sw[11] == ':')
+                {
+                    if (!is_digits_only(sw + 12)) return (int)E_INVALIDARG;
+                    state.warn_seconds = wcstoul(sw + 12, NULL, 10);
+                }
+            }
+            else if (!wcsicmp(sw, L"uninstall"))
+            {
+                state.uninstall = TRUE;
+            }
+            else if (!wcsnicmp(sw, L"kb:", 3))
+            {
+                const WCHAR *val = sw + 3;
+                if (!wcsnicmp(val, L"kb", 2)) val += 2;
+                if (!is_digits_only(val) || state.kb_id) return (int)E_INVALIDARG;
+                state.kb_id = val;
+            }
+            else if (!wcsicmp(sw, L"log") || !wcsnicmp(sw, L"log:", 4))
+            {
+                if (sw[3] == ':') state.log_path = sw + 4;
+            }
+            else if (!wcsnicmp(sw, L"extract:", 8))
+            {
+                if (!sw[8] || state.extract_dir) return (int)E_INVALIDARG;
+                state.extract_dir = sw + 8;
+            }
+            else if (!wcsnicmp(sw, L"gpmode:", 7))
+            {
+                if (!sw[7]) return (int)E_INVALIDARG;
+            }
+            else if (!is_ignored_wusa_switch(sw))
+            {
+                FIXME("Unknown option: %s\n", wine_dbgstr_w(arg));
+                return (int)E_INVALIDARG;
+            }
         }
         else if (!filename)
-            filename = argv[i];
+        {
+            filename = arg;
+        }
         else
-            FIXME("Unknown option: %s\n", wine_dbgstr_w(argv[i]));
+        {
+            FIXME("Unexpected extra file argument: %s\n", wine_dbgstr_w(arg));
+            return (int)E_INVALIDARG;
+        }
     }
 
-    if (!filename)
-    {
-        FIXME("Missing filename argument\n");
-        return 1;
-    }
+    if (show_help)
+        return S_FALSE;
 
-    return !install_msu(filename, &state);
+    /* Validate switch mutual-exclusion rules */
+    if (restart_count > 1)
+        return (int)E_INVALIDARG;
+    if ((state.restart == RESTART_MODE_FORCERESTART || state.restart == RESTART_MODE_WARNRESTART) && !state.quiet)
+        return (int)E_INVALIDARG;
+    if (state.restart == RESTART_MODE_PROMPTRESTART && state.quiet)
+        return (int)E_INVALIDARG;
+    if (state.kb_id && !state.uninstall)
+        return (int)E_INVALIDARG;
+    if (state.extract_dir && (state.uninstall || state.kb_id))
+        return (int)E_INVALIDARG;
+    if (filename && state.kb_id)
+        return (int)E_INVALIDARG;
+    if (!filename && !state.kb_id)
+        return (int)E_INVALIDARG;
+
+    if (state.extract_dir)
+        return (int)extract_msu(filename, state.extract_dir);
+
+    if (state.kb_id)
+        return (int)uninstall_by_kb(state.kb_id, &state);
+
+    return (int)install_or_uninstall_msu(filename, &state);
 }

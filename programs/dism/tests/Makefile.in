@@ -1,0 +1,5 @@
+TESTDLL   = dism.exe
+IMPORTS   = advapi32
+
+SOURCES = \
+	dism.c

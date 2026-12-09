@@ -8828,6 +8828,78 @@ static void test_NtCreateToken(void)
     CloseHandle(process_token);
 }
 
+static void test_nt_service_sid(void)
+{
+    static const WCHAR expected_sid[] = L"S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    BYTE sid_buf[SECURITY_MAX_SID_SIZE];
+    WCHAR domain[64], account[64];
+    DWORD sid_len, dom_len, acc_len;
+    SID_NAME_USE use = 0;
+    LPWSTR sid_str = NULL;
+    BOOL ret;
+
+    /* Probe required buffer sizes */
+    sid_len = 0;
+    dom_len = 0;
+    SetLastError(0xdeadbeef);
+    ret = LookupAccountNameW(NULL, L"NT SERVICE\\TrustedInstaller", NULL, &sid_len, NULL, &dom_len, &use);
+    ok(!ret, "expected LookupAccountNameW probe to fail\n");
+    ok(GetLastError() == ERROR_INSUFFICIENT_BUFFER, "got error %lu\n", GetLastError());
+    ok(sid_len == 32, "expected 32-byte SID, got %lu\n", sid_len);
+    ok(dom_len == 11, "expected domain len 11, got %lu\n", dom_len);
+
+    /* Full lookup */
+    sid_len = sizeof(sid_buf);
+    dom_len = ARRAY_SIZE(domain);
+    use = 0;
+    ret = LookupAccountNameW(NULL, L"NT SERVICE\\TrustedInstaller", sid_buf, &sid_len, domain, &dom_len, &use);
+    ok(ret, "LookupAccountNameW(TrustedInstaller) failed: %lu\n", GetLastError());
+    ok(sid_len == 32, "got sid_len %lu\n", sid_len);
+    ok(!wcscmp(domain, L"NT SERVICE"), "got domain %s\n", wine_dbgstr_w(domain));
+    ok(use == SidTypeWellKnownGroup, "expected SidTypeWellKnownGroup, got %u\n", use);
+
+    ret = ConvertSidToStringSidW(sid_buf, &sid_str);
+    ok(ret, "ConvertSidToStringSidW failed: %lu\n", GetLastError());
+    ok(sid_str && !wcscmp(sid_str, expected_sid), "got SID %s\n", wine_dbgstr_w(sid_str));
+    LocalFree(sid_str);
+
+    /* Case-insensitive lookup produces identical SID */
+    {
+        BYTE sid_buf2[SECURITY_MAX_SID_SIZE];
+        DWORD sid_len2 = sizeof(sid_buf2), dom_len2 = ARRAY_SIZE(domain);
+        SID_NAME_USE use2 = 0;
+        ret = LookupAccountNameW(NULL, L"nt service\\trustedinstaller", sid_buf2, &sid_len2, domain, &dom_len2, &use2);
+        ok(ret, "case-insensitive lookup failed: %lu\n", GetLastError());
+        ok(EqualSid(sid_buf, sid_buf2), "case-insensitive SID mismatch\n");
+    }
+
+    /* Reverse LookupAccountSidW probe + full lookup */
+    acc_len = 0;
+    dom_len = 0;
+    SetLastError(0xdeadbeef);
+    ret = LookupAccountSidW(NULL, sid_buf, NULL, &acc_len, NULL, &dom_len, &use);
+    ok(!ret && GetLastError() == ERROR_INSUFFICIENT_BUFFER, "probe got ret=%d err=%lu\n", ret, GetLastError());
+    ok(acc_len == 17, "expected acc_len 17, got %lu\n", acc_len);
+    ok(dom_len == 11, "expected dom_len 11, got %lu\n", dom_len);
+
+    acc_len = ARRAY_SIZE(account);
+    dom_len = ARRAY_SIZE(domain);
+    use = 0;
+    ret = LookupAccountSidW(NULL, sid_buf, account, &acc_len, domain, &dom_len, &use);
+    ok(ret, "LookupAccountSidW(TrustedInstaller) failed: %lu\n", GetLastError());
+    ok(!wcsicmp(account, L"TrustedInstaller"), "got account %s\n", wine_dbgstr_w(account));
+    ok(!wcscmp(domain, L"NT SERVICE"), "got domain %s\n", wine_dbgstr_w(domain));
+    ok(use == SidTypeWellKnownGroup, "got use %u\n", use);
+
+    /* Unregistered service fails with ERROR_NONE_MAPPED */
+    sid_len = sizeof(sid_buf);
+    dom_len = ARRAY_SIZE(domain);
+    SetLastError(0xdeadbeef);
+    ret = LookupAccountNameW(NULL, L"NT SERVICE\\NoSuchWineService_XYZ", sid_buf, &sid_len, domain, &dom_len, &use);
+    ok(!ret, "expected nonexistent service lookup to fail\n");
+    ok(GetLastError() == ERROR_NONE_MAPPED, "got error %lu\n", GetLastError());
+}
+
 START_TEST(security)
 {
     init();
@@ -8901,6 +8973,7 @@ START_TEST(security)
     test_IsValidSecurityDescriptor();
     test_window_security();
     test_NtCreateToken();
+    test_nt_service_sid();
 
     /* Must be the last test, modifies process token */
     test_token_security_descriptor();

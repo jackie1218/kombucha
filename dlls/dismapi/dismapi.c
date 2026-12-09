@@ -72,6 +72,7 @@ C_ASSERT(offsetof(DismCapabilityInfo, DisplayName) == 8);
 
 struct dism_alloc_header
 {
+    struct list entry;
     void (*free_fn)(void *ptr, UINT count);
     UINT count;
     UINT elem_size;
@@ -105,18 +106,27 @@ static BOOL dism_shutting_down;
 static DismSession dism_next_handle = 1;
 static struct list dism_sessions = LIST_INIT(dism_sessions);
 static struct list dism_errors = LIST_INIT(dism_errors);
+static struct list dism_allocs = LIST_INIT(dism_allocs);
 
 /* ======================== Allocator & DismDelete ======================== */
 
 static void *dism_alloc(UINT count, UINT elem_size, void (*free_fn)(void *, UINT))
 {
-    SIZE_T payload = (SIZE_T)count * elem_size;
-    struct dism_alloc_header *hdr = calloc(1, sizeof(*hdr) + payload);
+    SIZE_T payload;
+    struct dism_alloc_header *hdr;
+
+    if (elem_size && count > (SIZE_MAX - sizeof(*hdr)) / elem_size)
+        return NULL;
+    payload = (SIZE_T)count * elem_size;
+    hdr = calloc(1, sizeof(*hdr) + payload);
     if (!hdr) return NULL;
     hdr->free_fn = free_fn;
     hdr->count = count;
     hdr->elem_size = elem_size;
     hdr->magic = DISM_ALLOC_MAGIC;
+    EnterCriticalSection(&dism_cs);
+    list_add_tail(&dism_allocs, &hdr->entry);
+    LeaveCriticalSection(&dism_cs);
     return hdr + 1;
 }
 
@@ -672,14 +682,43 @@ static LONG CDECL msu_seek(INT_PTR hf, LONG dist, int seektype)
     return SetFilePointer((HANDLE)hf, dist, NULL, seektype);
 }
 
+static BOOL is_safe_msu_cab_entry(WCHAR *rel)
+{
+    WCHAR *p;
+
+    if (!rel || !rel[0]) return FALSE;
+    if (rel[0] == '\\' || rel[0] == '/') return FALSE;
+    for (p = rel; *p; p++)
+    {
+        if (*p < 0x20 || *p == ':') return FALSE;
+        if (*p == '/') *p = '\\';
+    }
+    p = rel;
+    while (*p)
+    {
+        WCHAR *seg = p, *end;
+        while (*p && *p != '\\') p++;
+        end = p;
+        while (end > seg && (end[-1] == ' ' || end[-1] == '.')) end--;
+        if (end == seg && (p - seg) >= 2 && seg[0] == '.' && seg[1] == '.')
+            return FALSE;
+        if ((end - seg) == 2 && seg[0] == '.' && seg[1] == '.')
+            return FALSE;
+        while (*p == '\\') p++;
+    }
+    return TRUE;
+}
+
 static INT_PTR CDECL msu_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdin)
 {
     if (fdint == fdintCOPY_FILE)
     {
         WCHAR rel[MAX_PATH], full[MAX_PATH];
+        const WCHAR *dir = (const WCHAR *)pfdin->pv;
         int len = MultiByteToWideChar(CP_ACP, 0, pfdin->psz1, -1, rel, ARRAY_SIZE(rel));
-        if (len <= 0 || wcsstr(rel, L"..") || rel[0] == '\\' || rel[0] == '/') return -1;
-        swprintf(full, ARRAY_SIZE(full), L"%s\\%s", (const WCHAR *)pfdin->pv, rel);
+        if (len <= 0 || !is_safe_msu_cab_entry(rel)) return -1;
+        if (wcslen(dir) + 1 + wcslen(rel) >= ARRAY_SIZE(full)) return -1;
+        swprintf(full, ARRAY_SIZE(full), L"%s\\%s", dir, rel);
         return (INT_PTR)CreateFileW(full, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                                     FILE_ATTRIBUTE_NORMAL, NULL);
     }
@@ -912,6 +951,14 @@ HRESULT WINAPI DismOpenSession(PCWSTR ImagePath, PCWSTR WindowsDirectory, PCWSTR
     entry->image_path = wcsdup(ImagePath);
 
     EnterCriticalSection(&dism_cs);
+    if (dism_init_refcount == 0 || dism_shutting_down)
+    {
+        LeaveCriticalSection(&dism_cs);
+        close_cbs_session(entry->keepalive_cbs, entry->com_uninit);
+        free(entry->image_path);
+        free(entry);
+        return dism_shutting_down ? DISMAPI_E_SHUTDOWN_IN_PROGRESS : DISMAPI_E_DISMAPI_NOT_INITIALIZED;
+    }
     entry->handle = dism_next_handle++;
     if (!entry->handle) entry->handle = dism_next_handle++;
     list_add_tail(&dism_sessions, &entry->entry);
@@ -960,7 +1007,7 @@ HRESULT WINAPI DismCloseSession(DismSession Session)
 
 HRESULT WINAPI DismDelete(VOID *DismStructure)
 {
-    struct dism_alloc_header *hdr;
+    struct dism_alloc_header *hdr, *found = NULL;
     HRESULT hr;
 
     TRACE("(%p)\n", DismStructure);
@@ -970,14 +1017,25 @@ HRESULT WINAPI DismDelete(VOID *DismStructure)
 
     if (!DismStructure) return S_OK;
 
-    hdr = ((struct dism_alloc_header *)DismStructure) - 1;
-    if (hdr->magic != DISM_ALLOC_MAGIC)
+    EnterCriticalSection(&dism_cs);
+    LIST_FOR_EACH_ENTRY(hdr, &dism_allocs, struct dism_alloc_header, entry)
+    {
+        if ((void *)(hdr + 1) == DismStructure && hdr->magic == DISM_ALLOC_MAGIC)
+        {
+            list_remove(&hdr->entry);
+            hdr->magic = 0;
+            found = hdr;
+            break;
+        }
+    }
+    LeaveCriticalSection(&dism_cs);
+
+    if (!found)
         return E_INVALIDARG;
 
-    if (hdr->free_fn)
-        hdr->free_fn(DismStructure, hdr->count);
-    hdr->magic = 0;
-    free(hdr);
+    if (found->free_fn)
+        found->free_fn(DismStructure, found->count);
+    free(found);
     return S_OK;
 }
 

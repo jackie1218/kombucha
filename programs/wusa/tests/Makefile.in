@@ -1,0 +1,5 @@
+TESTDLL   = wusa.exe
+IMPORTS   = cabinet advapi32 ole32
+
+SOURCES = \
+	wusa.c
