@@ -101,6 +101,18 @@ static inline struct mem_buffer_ref *impl_from_IMemoryBufferByteAccess(IMemoryBu
     return CONTAINING_RECORD(iface, struct mem_buffer_ref, IMemoryBufferByteAccess_iface);
 }
 
+static BOOL try_addref(LONG *ref)
+{
+    LONG cur = *ref;
+    while (cur > 0)
+    {
+        LONG prev = InterlockedCompareExchange(ref, cur + 1, cur);
+        if (prev == cur) return TRUE;
+        cur = prev;
+    }
+    return FALSE;
+}
+
 static void mem_buffer_ref_fire_closed(struct mem_buffer_ref *impl)
 {
     struct list handlers = LIST_INIT(handlers);
@@ -116,8 +128,9 @@ static void mem_buffer_ref_fire_closed(struct mem_buffer_ref *impl)
     }
     ReleaseSRWLockExclusive(&impl->lock);
 
-    if (should_fire)
+    if (should_fire && !list_empty(&handlers))
     {
+        IMemoryBufferReference_AddRef(&impl->IMemoryBufferReference_iface);
         LIST_FOR_EACH_ENTRY_SAFE(entry, next, &handlers, struct closed_handler_entry, entry)
         {
             list_remove(&entry->entry);
@@ -125,6 +138,7 @@ static void mem_buffer_ref_fire_closed(struct mem_buffer_ref *impl)
             entry->handler->lpVtbl->Release(entry->handler);
             free(entry);
         }
+        IMemoryBufferReference_Release(&impl->IMemoryBufferReference_iface);
     }
 }
 
@@ -533,7 +547,7 @@ static HRESULT WINAPI mem_buffer_closable_Close(IClosable *iface)
         {
             list_remove(&ref_obj->block_entry);
             ref_obj->in_block_list = FALSE;
-            if (InterlockedIncrement(&ref_obj->ref) > 1)
+            if (try_addref(&ref_obj->ref))
             {
                 if (count == cap)
                 {
@@ -549,10 +563,6 @@ static HRESULT WINAPI mem_buffer_closable_Close(IClosable *iface)
                     to_close[count++] = ref_obj;
                 else
                     IMemoryBufferReference_Release(&ref_obj->IMemoryBufferReference_iface);
-            }
-            else
-            {
-                InterlockedDecrement(&ref_obj->ref);
             }
         }
     }

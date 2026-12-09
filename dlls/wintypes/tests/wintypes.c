@@ -2053,6 +2053,21 @@ static void test_RoGetMetaDataFile(void)
     {
         ok(path != NULL, "expected non-NULL path\n");
         WindowsDeleteString(path);
+
+        path = NULL;
+        import = NULL;
+        token = 0;
+        hr = RoGetMetaDataFile(name, NULL, &path, &import, &token);
+        ok(hr == S_OK, "RoGetMetaDataFile with IMetaDataImport2 got %#lx\n", hr);
+        if (hr == S_OK)
+        {
+            ok(path != NULL, "expected non-NULL path\n");
+            ok(import != NULL, "expected non-NULL IMetaDataImport2\n");
+            ok((token & 0xff000000) == 0x02000000 && (token & 0x00ffffff) != 0,
+               "expected valid mdTypeDef, got %#x\n", token);
+            if (import) IUnknown_Release((IUnknown *)import);
+            WindowsDeleteString(path);
+        }
     }
     WindowsDeleteString(name);
 

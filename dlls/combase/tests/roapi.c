@@ -1004,8 +1004,10 @@ static void test_RoRegisterActivationFactories(void)
     ok(hr == S_OK, "got hr %#lx\n", hr);
     if (inst) IInspectable_Release(inst);
 
-    /* Revoke NULL is safe no-op */
+    /* Revoke NULL, invalid, and already-revoked cookies are safe no-ops */
     RoRevokeActivationFactories(NULL);
+    RoRevokeActivationFactories((RO_REGISTRATION_COOKIE)(ULONG_PTR)0xdeadbeef);
+    RoRevokeActivationFactories(cookie);
     RoRevokeActivationFactories(cookie);
 
     factory = (IActivationFactory *)0xdeadbeef;

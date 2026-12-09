@@ -156,9 +156,11 @@ static BOOL is_valid_classid(HSTRING classid)
 
 static SRWLOCK reg_factories_lock = SRWLOCK_INIT;
 static struct list reg_factories = LIST_INIT(reg_factories);
+static struct list reg_factory_cookies = LIST_INIT(reg_factory_cookies);
 
 struct reg_factory_cookie
 {
+    struct list global_cookie_entry;
     struct list entries;
 };
 
@@ -238,10 +240,19 @@ static BOOL is_safe_relative_path(const WCHAR *path)
     while (*p)
     {
         const WCHAR *seg = p;
-        size_t len = 0;
+        size_t len = 0, trimmed;
 
         while (p[len] && p[len] != '\\' && p[len] != '/')
+        {
+            if (p[len] < 0x20)
+                return FALSE;
             len++;
+        }
+        trimmed = len;
+        while (trimmed > 0 && (seg[trimmed - 1] == ' ' || seg[trimmed - 1] == '.'))
+            trimmed--;
+        if (!trimmed && len > 0)
+            return FALSE;
         if (len == 2 && seg[0] == '.' && seg[1] == '.')
             return FALSE;
         p += len;
@@ -249,6 +260,67 @@ static BOOL is_safe_relative_path(const WCHAR *path)
             p++;
     }
     return TRUE;
+}
+
+static WCHAR *get_final_path_dup(const WCHAR *path)
+{
+    HANDLE h;
+    DWORD needed;
+    WCHAR *buf;
+
+    h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return NULL;
+
+    needed = GetFinalPathNameByHandleW(h, NULL, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!needed)
+    {
+        CloseHandle(h);
+        return NULL;
+    }
+
+    buf = malloc((needed + 1) * sizeof(WCHAR));
+    if (!buf)
+    {
+        CloseHandle(h);
+        return NULL;
+    }
+
+    if (!GetFinalPathNameByHandleW(h, buf, needed + 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS))
+    {
+        free(buf);
+        CloseHandle(h);
+        return NULL;
+    }
+    CloseHandle(h);
+    return buf;
+}
+
+static BOOL verify_path_within_root(const WCHAR *root, const WCHAR *candidate)
+{
+    WCHAR *final_root, *final_cand;
+    size_t rlen;
+    BOOL ok = FALSE;
+
+    final_cand = get_final_path_dup(candidate);
+    if (!final_cand)
+        return TRUE; /* Non-existent target will fail later in LoadLibraryExW */
+
+    final_root = get_final_path_dup(root);
+    if (final_root)
+    {
+        rlen = wcslen(final_root);
+        while (rlen > 0 && (final_root[rlen - 1] == '\\' || final_root[rlen - 1] == '/'))
+            rlen--;
+        if (rlen > 0 && !wcsnicmp(final_cand, final_root, rlen) &&
+            (final_cand[rlen] == '\\' || final_cand[rlen] == '/'))
+            ok = TRUE;
+        free(final_root);
+    }
+
+    free(final_cand);
+    return ok;
 }
 
 static BOOL read_file_to_wide(const WCHAR *path, WCHAR **out_text, size_t *out_len)
@@ -293,7 +365,13 @@ static BOOL read_file_to_wide(const WCHAR *path, WCHAR **out_text, size_t *out_l
 
     if (bytes_read >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
     {
-        size_t chars = (bytes_read - 2) / sizeof(WCHAR);
+        size_t chars;
+        if (bytes_read == 2 || ((bytes_read - 2) & 1))
+        {
+            free(raw);
+            return FALSE;
+        }
+        chars = (bytes_read - 2) / sizeof(WCHAR);
         wbuf = malloc((chars + 1) * sizeof(WCHAR));
         if (!wbuf)
         {
@@ -540,16 +618,23 @@ static BOOL lookup_class_in_manifest(const WCHAR *manifest_path, const WCHAR *pa
                             rel[cur_path_len] = 0;
                             if (is_safe_relative_path(rel))
                             {
-                                info->origin = CLASS_ORIGIN_APPX;
-                                info->dll_path = join_package_path(package_root, rel, cur_path_len);
-                                info->activation_type = ActivationType_InProcess;
-                                info->scope = RegistrationScope_PerUser;
-                                info->threading_type = matched_threading;
-                                info->trust_level = BaseTrust;
-                                info->has_trust_level = TRUE;
+                                WCHAR *joined = join_package_path(package_root, rel, cur_path_len);
                                 free(rel);
+                                if (joined && verify_path_within_root(package_root, joined))
+                                {
+                                    info->origin = CLASS_ORIGIN_APPX;
+                                    info->dll_path = joined;
+                                    info->activation_type = ActivationType_InProcess;
+                                    info->scope = RegistrationScope_PerUser;
+                                    info->threading_type = matched_threading;
+                                    info->trust_level = BaseTrust;
+                                    info->has_trust_level = TRUE;
+                                    free(xml);
+                                    return TRUE;
+                                }
+                                free(joined);
                                 free(xml);
-                                return info->dll_path != NULL;
+                                return FALSE;
                             }
                             free(rel);
                         }
@@ -1123,6 +1208,7 @@ HRESULT WINAPI RoRegisterActivationFactories(HSTRING *classes, PFNGETACTIVATIONF
     }
     LIST_FOR_EACH_ENTRY(entry, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
         list_add_tail(&reg_factories, &entry->global_entry);
+    list_add_tail(&reg_factory_cookies, &cookie_obj->global_cookie_entry);
     ReleaseSRWLockExclusive(&reg_factories_lock);
 
     *cookie = (RO_REGISTRATION_COOKIE)cookie_obj;
@@ -1144,18 +1230,30 @@ fail:
  */
 void WINAPI RoRevokeActivationFactories(RO_REGISTRATION_COOKIE cookie)
 {
-    struct reg_factory_cookie *cookie_obj = (struct reg_factory_cookie *)cookie;
+    struct reg_factory_cookie *cur, *cookie_obj = NULL;
     struct reg_factory_entry *entry, *next;
 
     TRACE("(%p)\n", cookie);
 
-    if (!cookie_obj || RtlDllShutdownInProgress())
+    if (!cookie || RtlDllShutdownInProgress())
         return;
 
     AcquireSRWLockExclusive(&reg_factories_lock);
-    LIST_FOR_EACH_ENTRY(entry, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
-        list_remove(&entry->global_entry);
+    LIST_FOR_EACH_ENTRY(cur, &reg_factory_cookies, struct reg_factory_cookie, global_cookie_entry)
+    {
+        if (cur == (struct reg_factory_cookie *)cookie)
+        {
+            list_remove(&cur->global_cookie_entry);
+            cookie_obj = cur;
+            LIST_FOR_EACH_ENTRY(entry, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
+                list_remove(&entry->global_entry);
+            break;
+        }
+    }
     ReleaseSRWLockExclusive(&reg_factories_lock);
+
+    if (!cookie_obj)
+        return;
 
     LIST_FOR_EACH_ENTRY_SAFE(entry, next, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
     {
