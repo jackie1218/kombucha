@@ -3096,6 +3096,15 @@ static void test_WSCGetApplicationCategory(void)
     ret = pWSCGetApplicationCategory(L"", 0, L"", 0, &category, &errcode);
     ok(ret == SOCKET_ERROR, "got %d, expected SOCKET_ERROR\n", ret);
     ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
+
+    /* Non-NUL-terminated bounded path must not OOB-read */
+    {
+        static const WCHAR non_nul[4] = {'a', 'b', 'c', 'd'};
+        errcode = 0xdeadbeef;
+        ret = pWSCGetApplicationCategory(non_nul, 4, NULL, 0, &category, &errcode);
+        ok(ret == SOCKET_ERROR, "got %d\n", ret);
+        ok(errcode == WSASERVICE_NOT_FOUND || errcode == WSAEINVAL, "got %d\n", errcode);
+    }
 }
 
 static void test_WSCGetProviderInfo(void)

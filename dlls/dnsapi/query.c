@@ -755,10 +755,12 @@ static const char *debugstr_query_request(const DNS_QUERY_REQUEST *req)
             req->pQueryCompletionCallback, req->pQueryContext);
 }
 
-static IP4_ARRAY *extract_ip4_servers( const DNS_QUERY_REQUEST *request )
+static IP4_ARRAY *extract_ip4_servers( const DNS_QUERY_REQUEST *request, DNS_STATUS *err )
 {
     DWORD count = 0, i, idx = 0;
     IP4_ARRAY *arr;
+
+    *err = ERROR_SUCCESS;
 
     if (request->pDnsServerList)
     {
@@ -769,7 +771,16 @@ static IP4_ARRAY *extract_ip4_servers( const DNS_QUERY_REQUEST *request )
             if (sa->sa_family == AF_INET) count++;
         }
         if (!count) return NULL;
-        if (!(arr = malloc( FIELD_OFFSET(IP4_ARRAY, AddrArray[count]) ))) return NULL;
+        if ((size_t)count > (SIZE_MAX - FIELD_OFFSET(IP4_ARRAY, AddrArray[0])) / sizeof(IP4_ADDRESS))
+        {
+            *err = ERROR_NOT_ENOUGH_MEMORY;
+            return NULL;
+        }
+        if (!(arr = malloc( FIELD_OFFSET(IP4_ARRAY, AddrArray[0]) + (size_t)count * sizeof(IP4_ADDRESS) )))
+        {
+            *err = ERROR_NOT_ENOUGH_MEMORY;
+            return NULL;
+        }
         arr->AddrCount = count;
         for (i = 0; i < list->AddrCount; i++)
         {
@@ -789,7 +800,16 @@ static IP4_ARRAY *extract_ip4_servers( const DNS_QUERY_REQUEST *request )
                 count++;
         }
         if (!count) return NULL;
-        if (!(arr = malloc( FIELD_OFFSET(IP4_ARRAY, AddrArray[count]) ))) return NULL;
+        if ((size_t)count > (SIZE_MAX - FIELD_OFFSET(IP4_ARRAY, AddrArray[0])) / sizeof(IP4_ADDRESS))
+        {
+            *err = ERROR_NOT_ENOUGH_MEMORY;
+            return NULL;
+        }
+        if (!(arr = malloc( FIELD_OFFSET(IP4_ARRAY, AddrArray[0]) + (size_t)count * sizeof(IP4_ADDRESS) )))
+        {
+            *err = ERROR_NOT_ENOUGH_MEMORY;
+            return NULL;
+        }
         arr->AddrCount = count;
         for (i = 0; i < req3->cCustomServers; i++)
         {
@@ -843,6 +863,11 @@ static void CALLBACK async_query_worker( PTP_CALLBACK_INSTANCE instance, void *p
     }
     else
     {
+        if (status != ERROR_SUCCESS && records)
+        {
+            DnsRecordListFree( (DNS_RECORD *)records, DnsFreeRecordList );
+            records = NULL;
+        }
         ctx->result->QueryStatus = status;
         ctx->result->pQueryRecords = (status == ERROR_SUCCESS) ? records : NULL;
     }
@@ -1033,7 +1058,12 @@ DNS_STATUS WINAPI DnsQueryEx( DNS_QUERY_REQUEST *request, DNS_QUERY_RESULT *resu
         return status;
     }
 
-    servers = extract_ip4_servers( request );
+    servers = extract_ip4_servers( request, &status );
+    if (status != ERROR_SUCCESS)
+    {
+        result->QueryStatus = status;
+        return status;
+    }
 
     /* Synchronous mode */
     if (!request->pQueryCompletionCallback)
@@ -1041,6 +1071,11 @@ DNS_STATUS WINAPI DnsQueryEx( DNS_QUERY_REQUEST *request, DNS_QUERY_RESULT *resu
         DNS_RECORDW *records = NULL;
         status = DnsQuery_W( request->QueryName, qtype, (DWORD)options, servers, &records, NULL );
         free( servers );
+        if (status != ERROR_SUCCESS && records)
+        {
+            DnsRecordListFree( (DNS_RECORD *)records, DnsFreeRecordList );
+            records = NULL;
+        }
         result->QueryStatus = status;
         result->pQueryRecords = (status == ERROR_SUCCESS) ? records : NULL;
         return status;
@@ -1618,11 +1653,13 @@ DWORD WINAPI DnsGetDnsServerList( IP4_ARRAY **out )
     if (!out) return 0;
     *out = NULL;
 
-    if (DnsQueryConfig( DnsConfigDnsServerList, 0, NULL, NULL, NULL, &size ) || !size)
+    if (DnsQueryConfig( DnsConfigDnsServerList, 0, NULL, NULL, NULL, &size ) ||
+        size < FIELD_OFFSET(IP4_ARRAY, AddrArray[0]))
         return 0;
 
     if (!(arr = malloc( size ))) return 0;
-    if (DnsQueryConfig( DnsConfigDnsServerList, 0, NULL, NULL, arr, &size ))
+    if (DnsQueryConfig( DnsConfigDnsServerList, 0, NULL, NULL, arr, &size ) ||
+        size < FIELD_OFFSET(IP4_ARRAY, AddrArray[0]))
     {
         free( arr );
         return 0;

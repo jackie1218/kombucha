@@ -542,14 +542,18 @@ static void *strdupX_opt( const void *src, DNS_CHARSET in, DNS_CHARSET out, BOOL
     return ret;
 }
 
-static unsigned int get_copy_data_size( const DNS_RECORD *src )
+static BOOL get_copy_data_size( const DNS_RECORD *src, size_t *out_size )
 {
+    size_t sz;
+
     switch (src->wType)
     {
     case DNS_TYPE_A:
-        return sizeof(src->Data.A);
+        sz = sizeof(src->Data.A);
+        break;
     case DNS_TYPE_AAAA:
-        return sizeof(src->Data.AAAA);
+        sz = sizeof(src->Data.AAAA);
+        break;
     case DNS_TYPE_CNAME:
     case DNS_TYPE_DNAME:
     case DNS_TYPE_MB:
@@ -559,67 +563,129 @@ static unsigned int get_copy_data_size( const DNS_RECORD *src )
     case DNS_TYPE_MR:
     case DNS_TYPE_NS:
     case DNS_TYPE_PTR:
-        return sizeof(src->Data.PTR);
+        sz = sizeof(src->Data.PTR);
+        break;
     case DNS_TYPE_SOA:
-        return sizeof(src->Data.SOA);
+        sz = sizeof(src->Data.SOA);
+        break;
     case DNS_TYPE_MINFO:
     case DNS_TYPE_RP:
-        return sizeof(src->Data.MINFO);
+        sz = sizeof(src->Data.MINFO);
+        break;
     case DNS_TYPE_AFSDB:
     case DNS_TYPE_RT:
     case DNS_TYPE_MX:
-        return sizeof(src->Data.MX);
+        sz = sizeof(src->Data.MX);
+        break;
     case DNS_TYPE_HINFO:
     case DNS_TYPE_ISDN:
     case DNS_TYPE_TEXT:
     case DNS_TYPE_X25:
-        return offsetof( DNS_TXT_DATAW, pStringArray[src->Data.TXT.dwStringCount] );
+        if (src->Data.TXT.dwStringCount >
+            (0xffff - offsetof( DNS_TXT_DATAW, pStringArray[0] )) / sizeof(src->Data.TXT.pStringArray[0]))
+            return FALSE;
+        sz = offsetof( DNS_TXT_DATAW, pStringArray[0] ) +
+             (size_t)src->Data.TXT.dwStringCount * sizeof(src->Data.TXT.pStringArray[0]);
+        break;
     case DNS_TYPE_NULL:
-        return offsetof( DNS_NULL_DATA, Data[src->Data.Null.dwByteCount] );
+        if (src->Data.Null.dwByteCount > 0xffff - offsetof( DNS_NULL_DATA, Data[0] ))
+            return FALSE;
+        sz = offsetof( DNS_NULL_DATA, Data[0] ) + (size_t)src->Data.Null.dwByteCount;
+        break;
     case DNS_TYPE_OPT:
-        return offsetof( DNS_OPT_DATA, Data[src->Data.OPT.wDataLength] );
+        if (src->Data.OPT.wDataLength > 0xffff - offsetof( DNS_OPT_DATA, Data[0] ))
+            return FALSE;
+        sz = offsetof( DNS_OPT_DATA, Data[0] ) + (size_t)src->Data.OPT.wDataLength;
+        break;
     case DNS_TYPE_WKS:
-        return src->wDataLength >= offsetof( DNS_WKS_DATA, BitMask ) ? src->wDataLength : sizeof(src->Data.WKS);
+        sz = src->wDataLength >= offsetof( DNS_WKS_DATA, BitMask ) ? src->wDataLength : sizeof(src->Data.WKS);
+        break;
     case DNS_TYPE_KEY:
     case DNS_TYPE_DNSKEY:
-        return offsetof( DNS_KEY_DATA, Key[src->Data.KEY.wKeyLength] );
+        if (src->Data.KEY.wKeyLength > 0xffff - offsetof( DNS_KEY_DATA, Key[0] ))
+            return FALSE;
+        sz = offsetof( DNS_KEY_DATA, Key[0] ) + (size_t)src->Data.KEY.wKeyLength;
+        break;
     case DNS_TYPE_DS:
-        return offsetof( DNS_DS_DATA, Digest[src->Data.DS.wDigestLength] );
+        if (src->Data.DS.wDigestLength > 0xffff - offsetof( DNS_DS_DATA, Digest[0] ))
+            return FALSE;
+        sz = offsetof( DNS_DS_DATA, Digest[0] ) + (size_t)src->Data.DS.wDigestLength;
+        break;
     case DNS_TYPE_SIG:
     case DNS_TYPE_RRSIG:
-        return offsetof( DNS_SIG_DATAW, Signature[src->Data.SIG.wSignatureLength] );
+        if (src->Data.SIG.wSignatureLength > 0xffff - offsetof( DNS_SIG_DATAW, Signature[0] ))
+            return FALSE;
+        sz = offsetof( DNS_SIG_DATAW, Signature[0] ) + (size_t)src->Data.SIG.wSignatureLength;
+        break;
     case DNS_TYPE_NSEC:
-        return offsetof( DNS_NSEC_DATAW, TypeBitMaps[src->Data.NSEC.wTypeBitMapsLength] );
+        if (src->Data.NSEC.wTypeBitMapsLength > 0xffff - offsetof( DNS_NSEC_DATAW, TypeBitMaps[0] ))
+            return FALSE;
+        sz = offsetof( DNS_NSEC_DATAW, TypeBitMaps[0] ) + (size_t)src->Data.NSEC.wTypeBitMapsLength;
+        break;
     case DNS_TYPE_NSEC3:
-        return offsetof( DNS_NSEC3_DATA, chData[src->Data.NSEC3.bSaltLength +
-                         src->Data.NSEC3.bHashLength + src->Data.NSEC3.wTypeBitMapsLength] );
-    case DNS_TYPE_NSEC3PARAM:
-        return offsetof( DNS_NSEC3PARAM_DATA, pbSalt[src->Data.NSEC3PARAM.bSaltLength] );
-    case DNS_TYPE_DHCID:
-        return offsetof( DNS_DHCID_DATA, DHCID[src->Data.DHCID.dwByteCount] );
-    case DNS_TYPE_TLSA:
-        return offsetof( DNS_TLSA_DATA, bCertificateAssociationData[src->Data.TLSA.bCertificateAssociationDataLength] );
-    case DNS_TYPE_ATMA:
-        return sizeof(src->Data.ATMA);
-    case DNS_TYPE_LOC:
-        return sizeof(DNS_LOC_DATA);
-    case DNS_TYPE_NXT:
-        return src->wDataLength >= sizeof(src->Data.NXT) ? src->wDataLength : sizeof(src->Data.NXT);
-    case DNS_TYPE_SRV:
-        return sizeof(src->Data.SRV);
-    case DNS_TYPE_NAPTR:
-        return sizeof(src->Data.NAPTR);
-    case DNS_TYPE_WINS:
-        return offsetof( DNS_WINS_DATA, WinsServers[src->Data.WINS.cWinsServerCount] );
-    case DNS_TYPE_WINSR:
-        return sizeof(src->Data.WINSR);
-    case DNS_TYPE_TKEY:
-        return sizeof(src->Data.TKEY);
-    case DNS_TYPE_TSIG:
-        return sizeof(src->Data.TSIG);
-    default:
-        return src->wDataLength;
+    {
+        size_t total = (size_t)src->Data.NSEC3.bSaltLength +
+                       (size_t)src->Data.NSEC3.bHashLength +
+                       (size_t)src->Data.NSEC3.wTypeBitMapsLength;
+        if (total > 0xffff - offsetof( DNS_NSEC3_DATA, chData[0] ))
+            return FALSE;
+        sz = offsetof( DNS_NSEC3_DATA, chData[0] ) + total;
+        break;
     }
+    case DNS_TYPE_NSEC3PARAM:
+        sz = offsetof( DNS_NSEC3PARAM_DATA, pbSalt[0] ) + (size_t)src->Data.NSEC3PARAM.bSaltLength;
+        break;
+    case DNS_TYPE_DHCID:
+        if (src->Data.DHCID.dwByteCount > 0xffff - offsetof( DNS_DHCID_DATA, DHCID[0] ))
+            return FALSE;
+        sz = offsetof( DNS_DHCID_DATA, DHCID[0] ) + (size_t)src->Data.DHCID.dwByteCount;
+        break;
+    case DNS_TYPE_TLSA:
+        if (src->Data.TLSA.bCertificateAssociationDataLength >
+            0xffff - offsetof( DNS_TLSA_DATA, bCertificateAssociationData[0] ))
+            return FALSE;
+        sz = offsetof( DNS_TLSA_DATA, bCertificateAssociationData[0] ) +
+             (size_t)src->Data.TLSA.bCertificateAssociationDataLength;
+        break;
+    case DNS_TYPE_ATMA:
+        sz = sizeof(src->Data.ATMA);
+        break;
+    case DNS_TYPE_LOC:
+        sz = sizeof(DNS_LOC_DATA);
+        break;
+    case DNS_TYPE_NXT:
+        sz = src->wDataLength >= sizeof(src->Data.NXT) ? src->wDataLength : sizeof(src->Data.NXT);
+        break;
+    case DNS_TYPE_SRV:
+        sz = sizeof(src->Data.SRV);
+        break;
+    case DNS_TYPE_NAPTR:
+        sz = sizeof(src->Data.NAPTR);
+        break;
+    case DNS_TYPE_WINS:
+        if (src->Data.WINS.cWinsServerCount >
+            (0xffff - offsetof( DNS_WINS_DATA, WinsServers[0] )) / sizeof(src->Data.WINS.WinsServers[0]))
+            return FALSE;
+        sz = offsetof( DNS_WINS_DATA, WinsServers[0] ) +
+             (size_t)src->Data.WINS.cWinsServerCount * sizeof(src->Data.WINS.WinsServers[0]);
+        break;
+    case DNS_TYPE_WINSR:
+        sz = sizeof(src->Data.WINSR);
+        break;
+    case DNS_TYPE_TKEY:
+        sz = sizeof(src->Data.TKEY);
+        break;
+    case DNS_TYPE_TSIG:
+        sz = sizeof(src->Data.TSIG);
+        break;
+    default:
+        sz = src->wDataLength;
+        break;
+    }
+
+    if (sz > 0xffff) return FALSE;
+    *out_size = sz;
+    return TRUE;
 }
 
 /******************************************************************************
@@ -629,7 +695,8 @@ static unsigned int get_copy_data_size( const DNS_RECORD *src )
 DNS_RECORD * WINAPI DnsRecordCopyEx( DNS_RECORD *src, DNS_CHARSET in, DNS_CHARSET out )
 {
     DNS_RECORD *dst;
-    unsigned int i, data_size, size;
+    unsigned int i;
+    size_t data_size, size;
     BOOL ok = TRUE;
 
     TRACE( "(%p,%d,%d)\n", src, in, out );
@@ -642,13 +709,13 @@ DNS_RECORD * WINAPI DnsRecordCopyEx( DNS_RECORD *src, DNS_CHARSET in, DNS_CHARSE
     if (out == DnsCharSetUnknown) out = in;
     if (in > DnsCharSetAnsi || out > DnsCharSetAnsi) return NULL;
 
-    data_size = get_copy_data_size( src );
+    if (!get_copy_data_size( src, &data_size )) return NULL;
     size = FIELD_OFFSET( DNS_RECORD, Data ) + data_size;
     if (!(dst = calloc( 1, size ))) return NULL;
 
     memcpy( dst, src, FIELD_OFFSET( DNS_RECORD, Data ) );
     dst->pNext = NULL;
-    dst->wDataLength = data_size;
+    dst->wDataLength = (WORD)data_size;
     dst->Flags.S.CharSet = out;
     dst->Flags.DW &= ~0x3000;
 

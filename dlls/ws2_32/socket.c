@@ -849,8 +849,11 @@ INT WINAPI WSACleanup(void)
 
             for (i = 0; i < socket_list_size; ++i)
                 CloseHandle(SOCKET2HANDLE(socket_list[i]));
-            memset(socket_list, 0, socket_list_size * sizeof(*socket_list));
-            memset(socket_dontroute, 0, socket_list_size * sizeof(*socket_dontroute));
+            if (socket_list_size)
+            {
+                memset(socket_list, 0, socket_list_size * sizeof(*socket_list));
+                memset(socket_dontroute, 0, socket_list_size * sizeof(*socket_dontroute));
+            }
         }
         SetLastError( ERROR_SUCCESS );
         return 0;
@@ -1604,12 +1607,16 @@ BOOL WINAPI WSAConnectByList( SOCKET s, SOCKET_ADDRESS_LIST *addr_list,
     }
     if (timeout)
     {
+        ULONGLONG ms;
         if (timeout->tv_sec < 0 || timeout->tv_usec < 0)
         {
             SetLastError( WSAEINVAL );
             return FALSE;
         }
-        timeout_ms = (DWORD)(timeout->tv_sec * 1000 + timeout->tv_usec / 1000);
+        ms = (ULONGLONG)timeout->tv_sec * 1000 + (ULONGLONG)(timeout->tv_usec / 1000);
+        if (!ms && timeout->tv_usec > 0) ms = 1;
+        if (ms >= INFINITE) ms = INFINITE - 1;
+        timeout_ms = (DWORD)ms;
         start_tick = GetTickCount();
     }
 
@@ -1729,11 +1736,11 @@ BOOL WINAPI WSAConnectByList( SOCKET s, SOCKET_ADDRESS_LIST *addr_list,
             if (err == ERROR_IO_PENDING)
             {
                 DWORD wret = WaitForSingleObject( event, wait_ms );
-                if (wret == WAIT_TIMEOUT)
+                if (wret != WAIT_OBJECT_0)
                 {
                     CancelIo( SOCKET2HANDLE(s) );
                     WaitForSingleObject( event, INFINITE );
-                    last_err = WSAETIMEDOUT;
+                    last_err = (wret == WAIT_TIMEOUT) ? WSAETIMEDOUT : GetLastError();
                     break;
                 }
                 if (WSAGetOverlappedResult( s, &ov, &sent, FALSE, &flags ))

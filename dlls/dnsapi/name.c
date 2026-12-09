@@ -380,15 +380,17 @@ DNS_STATUS WINAPI DnsValidateName_W( const WCHAR *name, DNS_NAME_FORMAT format )
  */
 char * WINAPI DnsCreateStringCopy( const char *str, DWORD len )
 {
+    size_t slen;
     char *copy;
 
     TRACE( "(%s, %lu)\n", debugstr_a(str), len );
 
     if (!str) return NULL;
-    if (!len) len = strlen( str );
-    if (!(copy = malloc( len + 1 ))) return NULL;
-    memcpy( copy, str, len );
-    copy[len] = 0;
+    slen = len ? (size_t)len : strlen( str );
+    if (slen >= MAXDWORD) return NULL;
+    if (!(copy = malloc( slen + 1 ))) return NULL;
+    memcpy( copy, str, slen );
+    copy[slen] = 0;
     return copy;
 }
 
@@ -408,36 +410,43 @@ DWORD WINAPI DnsGetBufferLengthForStringCopy( const char *str, DWORD len, DNS_CH
     case DnsCharSetUnicode:
     {
         const WCHAR *wstr = (const WCHAR *)str;
-        int wlen = len ? (int)len : lstrlenW( wstr );
-        if (out == DnsCharSetUnicode) return (wlen + 1) * sizeof(WCHAR);
+        size_t wlen = len ? (size_t)len : wcslen( wstr );
+        if (wlen > (size_t)(INT_MAX / sizeof(WCHAR) - 1)) return 0;
+        if (out == DnsCharSetUnicode) return (DWORD)((wlen + 1) * sizeof(WCHAR));
         if (out == DnsCharSetUtf8 || out == DnsCharSetAnsi)
         {
             UINT cp = (out == DnsCharSetUtf8) ? CP_UTF8 : CP_ACP;
-            int n = wlen ? WideCharToMultiByte( cp, 0, wstr, wlen, NULL, 0, NULL, NULL ) : 0;
-            if (wlen && !n) return 0;
-            return n + 1;
+            int n = wlen ? WideCharToMultiByte( cp, 0, wstr, (int)wlen, NULL, 0, NULL, NULL ) : 0;
+            if ((wlen && n <= 0) || (DWORD)n >= MAXDWORD) return 0;
+            return (DWORD)n + 1;
         }
         return 0;
     }
     case DnsCharSetUtf8:
     case DnsCharSetAnsi:
     {
-        int slen = len ? (int)len : (int)strlen( str );
+        size_t slen = len ? (size_t)len : strlen( str );
         UINT cp_in = (in == DnsCharSetUtf8) ? CP_UTF8 : CP_ACP;
         int wlen, out_len;
         WCHAR *tmp;
 
-        if (out == in) return slen + 1;
-        wlen = slen ? MultiByteToWideChar( cp_in, 0, str, slen, NULL, 0 ) : 0;
-        if (slen && !wlen) return 0;
-        if (out == DnsCharSetUnicode) return (wlen + 1) * sizeof(WCHAR);
+        if (slen > (size_t)(INT_MAX - 1)) return 0;
+        if (out == in) return (DWORD)(slen + 1);
+        wlen = slen ? MultiByteToWideChar( cp_in, 0, str, (int)slen, NULL, 0 ) : 0;
+        if ((slen && wlen <= 0) || wlen > (int)(INT_MAX / sizeof(WCHAR) - 1)) return 0;
+        if (out == DnsCharSetUnicode) return (DWORD)(((size_t)wlen + 1) * sizeof(WCHAR));
         if (out != DnsCharSetUtf8 && out != DnsCharSetAnsi) return 0;
         if (!wlen) return 1;
-        if (!(tmp = malloc( wlen * sizeof(WCHAR) ))) return 0;
-        MultiByteToWideChar( cp_in, 0, str, slen, tmp, wlen );
+        if (!(tmp = malloc( (size_t)wlen * sizeof(WCHAR) ))) return 0;
+        if (!MultiByteToWideChar( cp_in, 0, str, (int)slen, tmp, wlen ))
+        {
+            free( tmp );
+            return 0;
+        }
         out_len = WideCharToMultiByte( (out == DnsCharSetUtf8) ? CP_UTF8 : CP_ACP, 0, tmp, wlen, NULL, 0, NULL, NULL );
         free( tmp );
-        return out_len ? out_len + 1 : 0;
+        if (out_len <= 0 || (DWORD)out_len >= MAXDWORD) return 0;
+        return (DWORD)out_len + 1;
     }
     default:
         return 0;
@@ -464,54 +473,60 @@ DWORD WINAPI DnsCopyStringEx( BYTE *buf, const char *str, DWORD len, DNS_CHARSET
     case DnsCharSetUnicode:
     {
         const WCHAR *wstr = (const WCHAR *)str;
-        int wlen = len ? (int)len : lstrlenW( wstr );
+        size_t wlen = len ? (size_t)len : wcslen( wstr );
+        if (wlen > (size_t)(INT_MAX / sizeof(WCHAR) - 1)) return 0;
         if (out == DnsCharSetUnicode)
         {
             memcpy( buf, wstr, wlen * sizeof(WCHAR) );
             ((WCHAR *)buf)[wlen] = 0;
-            return wlen * sizeof(WCHAR);
+            return (DWORD)(wlen * sizeof(WCHAR));
         }
         if (out == DnsCharSetUtf8 || out == DnsCharSetAnsi)
         {
             UINT cp = (out == DnsCharSetUtf8) ? CP_UTF8 : CP_ACP;
-            int n = wlen ? WideCharToMultiByte( cp, 0, wstr, wlen, (char *)buf, needed - 1, NULL, NULL ) : 0;
-            if (wlen && !n) return 0;
+            int n = wlen ? WideCharToMultiByte( cp, 0, wstr, (int)wlen, (char *)buf, (int)(needed - 1), NULL, NULL ) : 0;
+            if (wlen && n <= 0) return 0;
             buf[n] = 0;
-            return n;
+            return (DWORD)n;
         }
         return 0;
     }
     case DnsCharSetUtf8:
     case DnsCharSetAnsi:
     {
-        int slen = len ? (int)len : (int)strlen( str );
+        size_t slen = len ? (size_t)len : strlen( str );
         UINT cp_in = (in == DnsCharSetUtf8) ? CP_UTF8 : CP_ACP;
         int wlen, n;
         WCHAR *tmp;
 
+        if (slen > (size_t)(INT_MAX - 1)) return 0;
         if (out == in)
         {
             memcpy( buf, str, slen );
             buf[slen] = 0;
-            return slen;
+            return (DWORD)slen;
         }
-        wlen = slen ? MultiByteToWideChar( cp_in, 0, str, slen, NULL, 0 ) : 0;
-        if (slen && !wlen) return 0;
+        wlen = slen ? MultiByteToWideChar( cp_in, 0, str, (int)slen, NULL, 0 ) : 0;
+        if ((slen && wlen <= 0) || wlen > (int)(INT_MAX / sizeof(WCHAR) - 1)) return 0;
         if (out == DnsCharSetUnicode)
         {
-            if (wlen) MultiByteToWideChar( cp_in, 0, str, slen, (WCHAR *)buf, wlen );
+            if (wlen && !MultiByteToWideChar( cp_in, 0, str, (int)slen, (WCHAR *)buf, wlen )) return 0;
             ((WCHAR *)buf)[wlen] = 0;
-            return wlen * sizeof(WCHAR);
+            return (DWORD)((size_t)wlen * sizeof(WCHAR));
         }
         if (!wlen) { buf[0] = 0; return 0; }
-        if (!(tmp = malloc( wlen * sizeof(WCHAR) ))) return 0;
-        MultiByteToWideChar( cp_in, 0, str, slen, tmp, wlen );
+        if (!(tmp = malloc( (size_t)wlen * sizeof(WCHAR) ))) return 0;
+        if (!MultiByteToWideChar( cp_in, 0, str, (int)slen, tmp, wlen ))
+        {
+            free( tmp );
+            return 0;
+        }
         n = WideCharToMultiByte( (out == DnsCharSetUtf8) ? CP_UTF8 : CP_ACP, 0, tmp, wlen,
-                                 (char *)buf, needed - 1, NULL, NULL );
+                                 (char *)buf, (int)(needed - 1), NULL, NULL );
         free( tmp );
-        if (!n) return 0;
+        if (n <= 0) return 0;
         buf[n] = 0;
-        return n;
+        return (DWORD)n;
     }
     default:
         return 0;
@@ -525,14 +540,19 @@ DWORD WINAPI DnsCopyStringEx( BYTE *buf, const char *str, DWORD len, DNS_CHARSET
  */
 void * WINAPI DnsStringCopyAllocateEx( const char *str, DWORD len, DNS_CHARSET in, DNS_CHARSET out )
 {
-    DWORD needed;
+    DWORD needed, nul_size;
     BYTE *buf;
 
     TRACE( "(%p, %lu, %d, %d)\n", str, len, in, out );
 
     needed = DnsGetBufferLengthForStringCopy( str, len, in, out );
     if (!needed) return NULL;
-    if (!(buf = malloc( needed ))) return NULL;
-    DnsCopyStringEx( buf, str, len, in, out );
+    if (!(buf = calloc( 1, needed ))) return NULL;
+    nul_size = (out == DnsCharSetUnicode) ? sizeof(WCHAR) : 1;
+    if (needed > nul_size && !DnsCopyStringEx( buf, str, len, in, out ))
+    {
+        free( buf );
+        return NULL;
+    }
     return buf;
 }

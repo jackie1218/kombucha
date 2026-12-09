@@ -424,6 +424,7 @@ static void WINAPI getaddrinfo_callback(TP_CALLBACK_INSTANCE *instance, void *co
     {
         *args->result = addrinfo_list_AtoW( res );
         freeaddrinfo( res );
+        if (!*args->result) ret = WSA_NOT_ENOUGH_MEMORY;
     }
 
     overlapped->Pointer = args->result;
@@ -560,10 +561,15 @@ static int getaddrinfoW( const WCHAR *nodename, const WCHAR *servname,
     }
 
     ret = getaddrinfo( nodenameA, servnameA, hints, &resA );
-    if (!ret)
+    if (!ret && resA)
     {
         *res = addrinfo_list_AtoW( resA );
         freeaddrinfo( resA );
+        if (!*res)
+        {
+            ret = WSA_NOT_ENOUGH_MEMORY;
+            SetLastError( ret );
+        }
     }
 
 end:
@@ -732,7 +738,8 @@ int WINAPI GetAddrInfoExA( const char *name, const char *servname, DWORD namespa
     if (name)
     {
         int len = MultiByteToWideChar( CP_ACP, 0, name, -1, NULL, 0 );
-        if (!len || !(nameW = malloc( len * sizeof(WCHAR) )))
+        if (len <= 0 || (size_t)len > SIZE_MAX / sizeof(WCHAR) ||
+            !(nameW = malloc( (size_t)len * sizeof(WCHAR) )))
         {
             SetLastError( WSA_NOT_ENOUGH_MEMORY );
             return WSA_NOT_ENOUGH_MEMORY;
@@ -743,7 +750,8 @@ int WINAPI GetAddrInfoExA( const char *name, const char *servname, DWORD namespa
     if (servname)
     {
         int len = MultiByteToWideChar( CP_ACP, 0, servname, -1, NULL, 0 );
-        if (!len || !(servnameW = malloc( len * sizeof(WCHAR) )))
+        if (len <= 0 || (size_t)len > SIZE_MAX / sizeof(WCHAR) ||
+            !(servnameW = malloc( (size_t)len * sizeof(WCHAR) )))
         {
             free( nameW );
             SetLastError( WSA_NOT_ENOUGH_MEMORY );
@@ -2575,29 +2583,37 @@ int WINAPI WSALookupServiceBeginA( WSAQUERYSETA *query, DWORD flags, HANDLE *loo
     if (query->lpszServiceInstanceName)
     {
         len = MultiByteToWideChar( CP_ACP, 0, query->lpszServiceInstanceName, -1, NULL, 0 );
-        if ((nameW = malloc( len * sizeof(WCHAR) )))
-            MultiByteToWideChar( CP_ACP, 0, query->lpszServiceInstanceName, -1, nameW, len );
+        if (len <= 0 || (size_t)len > SIZE_MAX / sizeof(WCHAR) ||
+            !(nameW = malloc( (size_t)len * sizeof(WCHAR) )) ||
+            !MultiByteToWideChar( CP_ACP, 0, query->lpszServiceInstanceName, -1, nameW, len ))
+            goto oom;
         queryW.lpszServiceInstanceName = nameW;
     }
     if (query->lpszComment)
     {
         len = MultiByteToWideChar( CP_ACP, 0, query->lpszComment, -1, NULL, 0 );
-        if ((commentW = malloc( len * sizeof(WCHAR) )))
-            MultiByteToWideChar( CP_ACP, 0, query->lpszComment, -1, commentW, len );
+        if (len <= 0 || (size_t)len > SIZE_MAX / sizeof(WCHAR) ||
+            !(commentW = malloc( (size_t)len * sizeof(WCHAR) )) ||
+            !MultiByteToWideChar( CP_ACP, 0, query->lpszComment, -1, commentW, len ))
+            goto oom;
         queryW.lpszComment = commentW;
     }
     if (query->lpszContext)
     {
         len = MultiByteToWideChar( CP_ACP, 0, query->lpszContext, -1, NULL, 0 );
-        if ((contextW = malloc( len * sizeof(WCHAR) )))
-            MultiByteToWideChar( CP_ACP, 0, query->lpszContext, -1, contextW, len );
+        if (len <= 0 || (size_t)len > SIZE_MAX / sizeof(WCHAR) ||
+            !(contextW = malloc( (size_t)len * sizeof(WCHAR) )) ||
+            !MultiByteToWideChar( CP_ACP, 0, query->lpszContext, -1, contextW, len ))
+            goto oom;
         queryW.lpszContext = contextW;
     }
     if (query->lpszQueryString)
     {
         len = MultiByteToWideChar( CP_ACP, 0, query->lpszQueryString, -1, NULL, 0 );
-        if ((qstrW = malloc( len * sizeof(WCHAR) )))
-            MultiByteToWideChar( CP_ACP, 0, query->lpszQueryString, -1, qstrW, len );
+        if (len <= 0 || (size_t)len > SIZE_MAX / sizeof(WCHAR) ||
+            !(qstrW = malloc( (size_t)len * sizeof(WCHAR) )) ||
+            !MultiByteToWideChar( CP_ACP, 0, query->lpszQueryString, -1, qstrW, len ))
+            goto oom;
         queryW.lpszQueryString = qstrW;
     }
 
@@ -2608,6 +2624,14 @@ int WINAPI WSALookupServiceBeginA( WSAQUERYSETA *query, DWORD flags, HANDLE *loo
     free( contextW );
     free( qstrW );
     return ret;
+
+oom:
+    free( nameW );
+    free( commentW );
+    free( contextW );
+    free( qstrW );
+    SetLastError( WSA_NOT_ENOUGH_MEMORY );
+    return SOCKET_ERROR;
 }
 
 
@@ -2765,6 +2789,12 @@ int WINAPI WSALookupServiceNextA( HANDLE lookup, DWORD flags, DWORD *len, WSAQUE
 
     name = session->names[session->index];
     str_bytes = WideCharToMultiByte( CP_ACP, 0, name, -1, NULL, 0, NULL, NULL );
+    if (!str_bytes || str_bytes > MAXDWORD - sizeof(WSAQUERYSETA))
+    {
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( WSA_NOT_ENOUGH_MEMORY );
+        return SOCKET_ERROR;
+    }
     needed = sizeof(WSAQUERYSETA) + str_bytes;
     if (!results || *len < needed)
     {
@@ -2778,7 +2808,13 @@ int WINAPI WSALookupServiceNextA( HANDLE lookup, DWORD flags, DWORD *len, WSAQUE
     results->dwSize = sizeof(*results);
     results->dwNameSpace = session->namespace ? session->namespace : NS_NLA;
     results->lpszServiceInstanceName = (char *)(results + 1);
-    WideCharToMultiByte( CP_ACP, 0, name, -1, results->lpszServiceInstanceName, str_bytes, NULL, NULL );
+    if (!WideCharToMultiByte( CP_ACP, 0, name, -1, results->lpszServiceInstanceName, str_bytes, NULL, NULL ))
+    {
+        results->lpszServiceInstanceName[0] = 0;
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( WSA_NOT_ENOUGH_MEMORY );
+        return SOCKET_ERROR;
+    }
     session->index++;
 
     LeaveCriticalSection( &lookup_cs );
@@ -2990,11 +3026,12 @@ int WINAPI WSCEnableNSProvider( GUID *provider, BOOL enable )
 int WINAPI WSCGetApplicationCategory( const WCHAR *path, DWORD path_len, const WCHAR *extra,
                                       DWORD extra_len, DWORD *category, int *errcode )
 {
-    WCHAR expanded[MAX_PATH];
+    WCHAR path_buf[MAX_PATH], expanded[MAX_PATH];
+    size_t copy_len;
     DWORD exp_len;
 
     TRACE( "(%s %lu %s %lu %p %p)\n",
-           debugstr_w(path), path_len, debugstr_w(extra), extra_len, category, errcode );
+           debugstr_wn(path, path_len), path_len, debugstr_wn(extra, extra_len), extra_len, category, errcode );
 
     if (!path || !path_len || !category)
     {
@@ -3002,7 +3039,16 @@ int WINAPI WSCGetApplicationCategory( const WCHAR *path, DWORD path_len, const W
         return SOCKET_ERROR;
     }
 
-    exp_len = ExpandEnvironmentStringsW( path, expanded, ARRAY_SIZE(expanded) );
+    copy_len = wcsnlen( path, path_len );
+    if (!copy_len || copy_len >= ARRAY_SIZE(path_buf))
+    {
+        if (errcode) *errcode = WSAEINVAL;
+        return SOCKET_ERROR;
+    }
+    memcpy( path_buf, path, copy_len * sizeof(WCHAR) );
+    path_buf[copy_len] = 0;
+
+    exp_len = ExpandEnvironmentStringsW( path_buf, expanded, ARRAY_SIZE(expanded) );
     if (!exp_len || exp_len > ARRAY_SIZE(expanded))
     {
         if (errcode) *errcode = WSAEINVAL;

@@ -587,6 +587,23 @@ static void test_DnsRecordCopyEx( void )
         ok( copyW->Data.RRSIG.Signature[0] == 0xaa, "wrong sig\n" );
         DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
     }
+
+    /* Overflow / wDataLength > 0xffff rejection */
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = dom;
+    rec.wType = DNS_TYPE_TEXT;
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.TXT.dwStringCount = 0x40000000;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnicode, DnsCharSetUnicode );
+    ok( copyW == NULL, "expected NULL for overflowing TXT count\n" );
+
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = dom;
+    rec.wType = DNS_TYPE_NULL;
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.Null.dwByteCount = 0x20000;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnicode, DnsCharSetUnicode );
+    ok( copyW == NULL, "expected NULL for oversized NULL record\n" );
 }
 
 START_TEST(record)

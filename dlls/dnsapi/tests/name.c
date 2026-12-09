@@ -325,6 +325,7 @@ static void test_string_copy_helpers( void )
     if (pDnsCreateStringCopy)
     {
         ok( pDnsCreateStringCopy( NULL, 0 ) == NULL, "expected NULL\n" );
+        ok( pDnsCreateStringCopy( "hello", MAXDWORD ) == NULL, "expected NULL for MAXDWORD\n" );
         copy = pDnsCreateStringCopy( "hello world", 5 );
         ok( copy && !strcmp( copy, "hello" ), "got %s\n", copy );
         DnsFree( copy, DnsFreeFlat );
@@ -332,10 +333,17 @@ static void test_string_copy_helpers( void )
 
     if (pDnsGetBufferLengthForStringCopy && pDnsCopyStringEx && pDnsStringCopyAllocateEx)
     {
+        len = pDnsGetBufferLengthForStringCopy( "abc", 0x80000000, DnsCharSetUtf8, DnsCharSetUnicode );
+        ok( len == 0, "expected 0 for negative-signed len, got %lu\n", len );
+        len = pDnsGetBufferLengthForStringCopy( (const char *)L"abc", 0x40000000, DnsCharSetUnicode, DnsCharSetUnicode );
+        ok( len == 0, "expected 0 for overflowing wlen, got %lu\n", len );
         len = pDnsGetBufferLengthForStringCopy( "abc", 0, DnsCharSetUtf8, DnsCharSetUnicode );
         ok( len == 4 * sizeof(WCHAR), "got %lu\n", len );
         wcopy = pDnsStringCopyAllocateEx( "abc", 0, DnsCharSetUtf8, DnsCharSetUnicode );
         ok( wcopy && !wcscmp( wcopy, L"abc" ), "got %s\n", wine_dbgstr_w( wcopy ) );
+        DnsFree( wcopy, DnsFreeFlat );
+        wcopy = pDnsStringCopyAllocateEx( "", 0, DnsCharSetUtf8, DnsCharSetUnicode );
+        ok( wcopy && !wcopy[0], "expected empty string\n" );
         DnsFree( wcopy, DnsFreeFlat );
     }
 }

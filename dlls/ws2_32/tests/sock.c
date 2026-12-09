@@ -15987,6 +15987,32 @@ static void test_WSAConnectByList(void)
         closesocket(client);
     }
 
+    /* Overflow-safe large timeout & sub-ms timeout */
+    {
+        struct timeval tv;
+
+        client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        tv.tv_sec = 0x7fffffff;
+        tv.tv_usec = 0;
+        bret = WSAConnectByList(client, list, NULL, NULL, NULL, NULL, &tv, NULL);
+        ok(bret, "large timeout WSAConnectByList failed with %u\n", WSAGetLastError());
+        accepted = accept(listener, NULL, NULL);
+        if (accepted != INVALID_SOCKET) closesocket(accepted);
+        closesocket(client);
+
+        client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        tv.tv_sec = 0;
+        tv.tv_usec = 500;
+        bret = WSAConnectByList(client, list, NULL, NULL, NULL, NULL, &tv, NULL);
+        ok(bret || WSAGetLastError() == WSAETIMEDOUT, "sub-ms timeout got %d err %u\n", bret, WSAGetLastError());
+        if (bret)
+        {
+            accepted = accept(listener, NULL, NULL);
+            if (accepted != INVALID_SOCKET) closesocket(accepted);
+        }
+        closesocket(client);
+    }
+
     closesocket(listener);
 }
 
