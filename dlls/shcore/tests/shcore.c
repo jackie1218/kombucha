@@ -25,8 +25,17 @@
 #include "objidl.h"
 #include "objbase.h"
 #include "shlwapi.h"
+#include "shcore.h"
 #include "winternl.h"
 #include "appmodel.h"
+#include "winstring.h"
+#include "roapi.h"
+#define WIDL_using_Windows_Foundation
+#define WIDL_using_Windows_Foundation_Collections
+#include "windows.foundation.h"
+#define WIDL_using_Windows_Storage_Streams
+#include "windows.storage.streams.h"
+#include "robuffer.h"
 
 #include "wine/test.h"
 
@@ -48,6 +57,10 @@ static DWORD (WINAPI *pSHRegGetPathA)(HKEY, const char *, const char *, char *, 
 static DWORD (WINAPI *pSHCopyKeyA)(HKEY, const char *, HKEY, DWORD);
 static HRESULT (WINAPI *pSHCreateStreamOnFileA)(const char *path, DWORD mode, IStream **stream);
 static HRESULT (WINAPI *pIStream_Size)(IStream *stream, ULARGE_INTEGER *size);
+static IStream *(WINAPI *pSHCreateMemStream)(const BYTE *data, UINT data_len);
+static HRESULT (WINAPI *pCreateRandomAccessStreamOnFile)(PCWSTR filePath, DWORD accessMode, REFIID riid, void **ppv);
+static HRESULT (WINAPI *pCreateRandomAccessStreamOverStream)(IStream *stream, BSOS_OPTIONS options, REFIID riid, void **ppv);
+static HRESULT (WINAPI *pCreateStreamOverRandomAccessStream)(IUnknown *ras, REFIID riid, void **ppv);
 
 /* Keys used for testing */
 #define REG_TEST_KEY        "Software\\Wine\\Test"
@@ -83,6 +96,10 @@ static void init(HMODULE hshcore)
     X(SHCopyKeyA);
     X(SHCreateStreamOnFileA);
     X(IStream_Size);
+    X(SHCreateMemStream);
+    X(CreateRandomAccessStreamOnFile);
+    X(CreateRandomAccessStreamOverStream);
+    X(CreateStreamOverRandomAccessStream);
 #undef X
 }
 
@@ -843,9 +860,665 @@ static void test_AppUserModelID(void)
     CoTaskMemFree(appid);
 }
 
+struct test_completed_handler
+{
+    IUnknown IUnknown_iface;
+    LONG ref;
+    HANDLE event;
+    IID iid;
+    AsyncStatus status;
+};
+
+static HRESULT WINAPI test_ch_QueryInterface(IUnknown *iface, REFIID riid, void **out)
+{
+    struct test_completed_handler *impl = CONTAINING_RECORD(iface, struct test_completed_handler, IUnknown_iface);
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IAgileObject) || IsEqualIID(riid, &impl->iid))
+    {
+        *out = iface;
+        InterlockedIncrement(&impl->ref);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI test_ch_AddRef(IUnknown *iface)
+{
+    struct test_completed_handler *impl = CONTAINING_RECORD(iface, struct test_completed_handler, IUnknown_iface);
+    return InterlockedIncrement(&impl->ref);
+}
+
+static ULONG WINAPI test_ch_Release(IUnknown *iface)
+{
+    struct test_completed_handler *impl = CONTAINING_RECORD(iface, struct test_completed_handler, IUnknown_iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref)
+    {
+        CloseHandle(impl->event);
+        free(impl);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI test_ch_Invoke(IUnknown *iface, IInspectable *op, AsyncStatus status)
+{
+    struct test_completed_handler *impl = CONTAINING_RECORD(iface, struct test_completed_handler, IUnknown_iface);
+    impl->status = status;
+    SetEvent(impl->event);
+    return S_OK;
+}
+
+struct test_ch_vtbl
+{
+    HRESULT (WINAPI *QueryInterface)(IUnknown *, REFIID, void **);
+    ULONG (WINAPI *AddRef)(IUnknown *);
+    ULONG (WINAPI *Release)(IUnknown *);
+    HRESULT (WINAPI *Invoke)(IUnknown *, IInspectable *, AsyncStatus);
+};
+
+static const struct test_ch_vtbl test_ch_vtbl =
+{
+    test_ch_QueryInterface,
+    test_ch_AddRef,
+    test_ch_Release,
+    test_ch_Invoke,
+};
+
+static struct test_completed_handler *test_ch_create(REFIID iid)
+{
+    struct test_completed_handler *h = calloc(1, sizeof(*h));
+    h->IUnknown_iface.lpVtbl = (const IUnknownVtbl *)&test_ch_vtbl;
+    h->ref = 1;
+    h->iid = *iid;
+    h->event = CreateEventW(NULL, TRUE, FALSE, NULL);
+    return h;
+}
+
+struct test_progress_u64
+{
+    IAsyncOperationProgressHandler_UINT64_UINT64 iface;
+    LONG ref;
+    UINT32 calls;
+    UINT64 last_value;
+};
+
+static HRESULT WINAPI test_prog_QueryInterface(IAsyncOperationProgressHandler_UINT64_UINT64 *iface, REFIID riid, void **out)
+{
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IAgileObject) ||
+        IsEqualIID(riid, &IID_IAsyncOperationProgressHandler_UINT64_UINT64))
+    {
+        *out = iface;
+        IAsyncOperationProgressHandler_UINT64_UINT64_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI test_prog_AddRef(IAsyncOperationProgressHandler_UINT64_UINT64 *iface)
+{
+    struct test_progress_u64 *impl = CONTAINING_RECORD(iface, struct test_progress_u64, iface);
+    return InterlockedIncrement(&impl->ref);
+}
+
+static ULONG WINAPI test_prog_Release(IAsyncOperationProgressHandler_UINT64_UINT64 *iface)
+{
+    struct test_progress_u64 *impl = CONTAINING_RECORD(iface, struct test_progress_u64, iface);
+    ULONG ref = InterlockedDecrement(&impl->ref);
+    if (!ref) free(impl);
+    return ref;
+}
+
+static HRESULT WINAPI test_prog_Invoke(IAsyncOperationProgressHandler_UINT64_UINT64 *iface,
+        IAsyncOperationWithProgress_UINT64_UINT64 *info, UINT64 progress)
+{
+    struct test_progress_u64 *impl = CONTAINING_RECORD(iface, struct test_progress_u64, iface);
+    impl->calls++;
+    impl->last_value = progress;
+    return S_OK;
+}
+
+static const IAsyncOperationProgressHandler_UINT64_UINT64Vtbl test_prog_vtbl =
+{
+    test_prog_QueryInterface,
+    test_prog_AddRef,
+    test_prog_Release,
+    test_prog_Invoke,
+};
+
+static IBuffer *create_test_buffer(UINT32 cap, const void *init_data, UINT32 init_len)
+{
+    IActivationFactory *factory = NULL;
+    IBufferFactory *bf = NULL;
+    IBuffer *buf = NULL;
+    IBufferByteAccess *acc = NULL;
+    BYTE *ptr = NULL;
+    HSTRING name;
+    HRESULT hr;
+
+    hr = WindowsCreateString(L"Windows.Storage.Streams.Buffer", 30, &name);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = RoGetActivationFactory(name, &IID_IActivationFactory, (void **)&factory);
+    WindowsDeleteString(name);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IActivationFactory_QueryInterface(factory, &IID_IBufferFactory, (void **)&bf);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IBufferFactory_Create(bf, cap, &buf);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    if (init_data && init_len)
+    {
+        hr = IBuffer_QueryInterface(buf, &IID_IBufferByteAccess, (void **)&acc);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        hr = IBufferByteAccess_Buffer(acc, &ptr);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        memcpy(ptr, init_data, init_len);
+        IBufferByteAccess_Release(acc);
+        hr = IBuffer_put_Length(buf, init_len);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+    }
+    IBufferFactory_Release(bf);
+    IActivationFactory_Release(factory);
+    return buf;
+}
+
+static HRESULT ras_write_sync(IOutputStream *out, IBuffer *buf, UINT32 *written)
+{
+    IAsyncOperationWithProgress_UINT32_UINT32 *op = NULL;
+    struct test_completed_handler *h;
+    HRESULT hr;
+
+    hr = IOutputStream_WriteAsync(out, buf, &op);
+    if (FAILED(hr)) return hr;
+    h = test_ch_create(&IID_IAsyncOperationWithProgressCompletedHandler_UINT32_UINT32);
+    hr = IAsyncOperationWithProgress_UINT32_UINT32_put_Completed(
+        op, (IAsyncOperationWithProgressCompletedHandler_UINT32_UINT32 *)&h->IUnknown_iface);
+    ok(hr == S_OK, "put_Completed failed %#lx\n", hr);
+    ok(WaitForSingleObject(h->event, 5000) == WAIT_OBJECT_0, "wait failed\n");
+    hr = IAsyncOperationWithProgress_UINT32_UINT32_GetResults(op, written);
+    IUnknown_Release(&h->IUnknown_iface);
+    IAsyncOperationWithProgress_UINT32_UINT32_Release(op);
+    return hr;
+}
+
+static HRESULT ras_read_sync(IInputStream *in, IBuffer *buf, UINT32 count, IBuffer **res)
+{
+    IAsyncOperationWithProgress_IBuffer_UINT32 *op = NULL;
+    struct test_completed_handler *h;
+    HRESULT hr;
+
+    hr = IInputStream_ReadAsync(in, buf, count, InputStreamOptions_None, &op);
+    if (FAILED(hr)) return hr;
+    h = test_ch_create(&IID_IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32);
+    hr = IAsyncOperationWithProgress_IBuffer_UINT32_put_Completed(
+        op, (IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 *)&h->IUnknown_iface);
+    ok(hr == S_OK, "put_Completed failed %#lx\n", hr);
+    ok(WaitForSingleObject(h->event, 5000) == WAIT_OBJECT_0, "wait failed\n");
+    hr = IAsyncOperationWithProgress_IBuffer_UINT32_GetResults(op, res);
+    IUnknown_Release(&h->IUnknown_iface);
+    IAsyncOperationWithProgress_IBuffer_UINT32_Release(op);
+    return hr;
+}
+
+static HRESULT ras_flush_sync(IOutputStream *out, boolean *flushed)
+{
+    IAsyncOperation_boolean *op = NULL;
+    struct test_completed_handler *h;
+    HRESULT hr;
+
+    hr = IOutputStream_FlushAsync(out, &op);
+    if (FAILED(hr)) return hr;
+    h = test_ch_create(&IID_IAsyncOperationCompletedHandler_boolean);
+    hr = IAsyncOperation_boolean_put_Completed(
+        op, (IAsyncOperationCompletedHandler_boolean *)&h->IUnknown_iface);
+    ok(hr == S_OK, "put_Completed failed %#lx\n", hr);
+    ok(WaitForSingleObject(h->event, 5000) == WAIT_OBJECT_0, "wait failed\n");
+    hr = IAsyncOperation_boolean_GetResults(op, flushed);
+    IUnknown_Release(&h->IUnknown_iface);
+    IAsyncOperation_boolean_Release(op);
+    return hr;
+}
+
+static void test_random_access_stream_on_file(void)
+{
+    WCHAR temp_dir[MAX_PATH], path[MAX_PATH];
+    IRandomAccessStream *ras = NULL, *clone = NULL;
+    IInputStream *in = NULL, *in_at = NULL;
+    IOutputStream *out = NULL, *out_at = NULL;
+    IClosable *closable = NULL;
+    IBuffer *wbuf, *rbuf, *res = NULL;
+    IBufferByteAccess *acc = NULL;
+    BYTE *ptr = NULL;
+    HANDLE hfile;
+    DWORD written_win32 = 0;
+    UINT32 len = 0, written = 0;
+    UINT64 val64 = 0;
+    boolean bval = FALSE;
+    HRESULT hr;
+
+    ok(pCreateRandomAccessStreamOnFile != NULL, "CreateRandomAccessStreamOnFile missing\n");
+    if (!pCreateRandomAccessStreamOnFile) return;
+
+    /* Invalid parameter checks */
+    hr = pCreateRandomAccessStreamOnFile(L"C:\\nonexistent.bin", 0, &IID_IRandomAccessStream, NULL);
+    ok(hr == E_POINTER, "got hr %#lx\n", hr);
+    hr = pCreateRandomAccessStreamOnFile(NULL, 0, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == E_INVALIDARG && !ras, "got hr %#lx, ras %p\n", hr, ras);
+    hr = pCreateRandomAccessStreamOnFile(L"", 0, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == E_INVALIDARG && !ras, "got hr %#lx\n", hr);
+    hr = pCreateRandomAccessStreamOnFile(L"C:\\nonexistent.bin", 2, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == E_INVALIDARG && !ras, "got hr %#lx\n", hr);
+
+    GetTempPathW(ARRAY_SIZE(temp_dir), temp_dir);
+    GetTempFileNameW(temp_dir, L"shc", 0, path);
+    DeleteFileW(path);
+
+    /* Missing file -> ERROR_FILE_NOT_FOUND */
+    hr = pCreateRandomAccessStreamOnFile(path, 0, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND), "got hr %#lx\n", hr);
+
+    hfile = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    ok(hfile != INVALID_HANDLE_VALUE, "CreateFileW failed\n");
+    WriteFile(hfile, "HelloFile!", 10, &written_win32, NULL);
+    CloseHandle(hfile);
+
+    /* Read-only mode */
+    hr = pCreateRandomAccessStreamOnFile(path, 0, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == S_OK && ras != NULL, "got hr %#lx\n", hr);
+
+    hr = IRandomAccessStream_get_CanRead(ras, &bval);
+    ok(hr == S_OK && bval == TRUE, "CanRead got %#lx %d\n", hr, bval);
+    hr = IRandomAccessStream_get_CanWrite(ras, &bval);
+    ok(hr == S_OK && bval == FALSE, "CanWrite got %#lx %d\n", hr, bval);
+    hr = IRandomAccessStream_get_Size(ras, &val64);
+    ok(hr == S_OK && val64 == 10, "Size got %#lx %I64u\n", hr, val64);
+
+    /* Write operations fail with E_ACCESSDENIED */
+    hr = IRandomAccessStream_put_Size(ras, 5);
+    ok(hr == E_ACCESSDENIED, "put_Size on RO got %#lx\n", hr);
+    hr = IRandomAccessStream_GetOutputStreamAt(ras, 0, &out_at);
+    ok(hr == E_ACCESSDENIED && !out_at, "GetOutputStreamAt on RO got %#lx\n", hr);
+
+    hr = IRandomAccessStream_QueryInterface(ras, &IID_IOutputStream, (void **)&out);
+    ok(hr == S_OK, "QI IOutputStream failed %#lx\n", hr);
+    wbuf = create_test_buffer(16, "ABC", 3);
+    hr = ras_write_sync(out, wbuf, &written);
+    ok(hr == E_ACCESSDENIED, "WriteAsync on RO got %#lx\n", hr);
+    IOutputStream_Release(out);
+
+    /* Read from position 5 via GetInputStreamAt */
+    hr = IRandomAccessStream_GetInputStreamAt(ras, 5, &in_at);
+    ok(hr == S_OK && in_at != NULL, "GetInputStreamAt failed %#lx\n", hr);
+    rbuf = create_test_buffer(16, NULL, 0);
+    hr = ras_read_sync(in_at, rbuf, 5, &res);
+    ok(hr == S_OK && res == rbuf, "ReadAsync failed %#lx\n", hr);
+    IBuffer_get_Length(res, &len);
+    ok(len == 5, "got len %u\n", len);
+    IBuffer_QueryInterface(res, &IID_IBufferByteAccess, (void **)&acc);
+    IBufferByteAccess_Buffer(acc, &ptr);
+    ok(!memcmp(ptr, "File!", 5), "got %.5s\n", ptr);
+    IBufferByteAccess_Release(acc);
+    IBuffer_Release(res);
+    IInputStream_Release(in_at);
+
+    /* Parent cursor should still be 0 */
+    hr = IRandomAccessStream_get_Position(ras, &val64);
+    ok(hr == S_OK && val64 == 0, "parent pos %I64u\n", val64);
+
+    IRandomAccessStream_QueryInterface(ras, &IID_IClosable, (void **)&closable);
+    hr = IClosable_Close(closable);
+    ok(hr == S_OK, "Close got %#lx\n", hr);
+    hr = IRandomAccessStream_get_Size(ras, &val64);
+    ok(hr == RO_E_CLOSED, "get_Size after close got %#lx\n", hr);
+    IClosable_Release(closable);
+    IRandomAccessStream_Release(ras);
+
+    /* ReadWrite mode + CloneStream independent close */
+    hr = pCreateRandomAccessStreamOnFile(path, 1, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == S_OK && ras != NULL, "RW open got %#lx\n", hr);
+    hr = IRandomAccessStream_get_CanWrite(ras, &bval);
+    ok(hr == S_OK && bval == TRUE, "RW CanWrite got %#lx %d\n", hr, bval);
+
+    hr = IRandomAccessStream_CloneStream(ras, &clone);
+    ok(hr == S_OK && clone != NULL, "CloneStream got %#lx\n", hr);
+
+    hr = IRandomAccessStream_Seek(ras, 10);
+    ok(hr == S_OK, "Seek got %#lx\n", hr);
+    hr = IRandomAccessStream_QueryInterface(ras, &IID_IOutputStream, (void **)&out);
+    ok(hr == S_OK, "QI out got %#lx\n", hr);
+    hr = ras_write_sync(out, wbuf, &written);
+    ok(hr == S_OK && written == 3, "write got %#lx %u\n", hr, written);
+    hr = ras_flush_sync(out, &bval);
+    ok(hr == S_OK && bval == TRUE, "flush got %#lx %d\n", hr, bval);
+    IOutputStream_Release(out);
+
+    /* Close original; clone MUST stay open and read all 13 bytes from pos 0 */
+    IRandomAccessStream_QueryInterface(ras, &IID_IClosable, (void **)&closable);
+    IClosable_Close(closable);
+    IClosable_Release(closable);
+    IRandomAccessStream_Release(ras);
+
+    hr = IRandomAccessStream_get_Size(clone, &val64);
+    ok(hr == S_OK && val64 == 13, "clone size %I64u\n", val64);
+    hr = IRandomAccessStream_QueryInterface(clone, &IID_IInputStream, (void **)&in);
+    ok(hr == S_OK, "QI in got %#lx\n", hr);
+    hr = ras_read_sync(in, rbuf, 13, &res);
+    ok(hr == S_OK, "clone read got %#lx\n", hr);
+    IBuffer_get_Length(res, &len);
+    ok(len == 13, "got len %u\n", len);
+    IBuffer_QueryInterface(res, &IID_IBufferByteAccess, (void **)&acc);
+    IBufferByteAccess_Buffer(acc, &ptr);
+    ok(!memcmp(ptr, "HelloFile!ABC", 13), "got %.13s\n", ptr);
+    IBufferByteAccess_Release(acc);
+    IBuffer_Release(res);
+    IInputStream_Release(in);
+
+    IRandomAccessStream_QueryInterface(clone, &IID_IClosable, (void **)&closable);
+    IClosable_Close(closable);
+    IClosable_Release(closable);
+    IRandomAccessStream_Release(clone);
+
+    IBuffer_Release(wbuf);
+    IBuffer_Release(rbuf);
+    ok(DeleteFileW(path), "DeleteFileW failed after close, err %lu\n", GetLastError());
+}
+
+static void test_stream_interop_and_winrt_streams(void)
+{
+    static const BYTE init_bytes[] = "0123456789";
+    IStream *mem_stm = NULL, *com_stm = NULL, *hglob_stm = NULL, *com_clone = NULL;
+    IRandomAccessStream *ras = NULL, *ras2 = NULL, *clone = NULL;
+    IInputStream *in = NULL, *in_at = NULL;
+    IOutputStream *out = NULL, *out_at = NULL;
+    IClosable *closable = NULL;
+    IActivationFactory *factory = NULL;
+    IRandomAccessStreamStatics *ras_statics = NULL;
+    IInspectable *insp = NULL;
+    IMarshal *marshal = NULL;
+    IBuffer *wbuf = NULL, *rbuf = NULL, *res = NULL;
+    IBufferByteAccess *acc = NULL;
+    BYTE *ptr = NULL;
+    BYTE buf[64];
+    ULONG cb = 0;
+    UINT32 len = 0, written = 0;
+    UINT64 val64 = 0;
+    LARGE_INTEGER li;
+    ULARGE_INTEGER uli;
+    STATSTG stg;
+    boolean bval = FALSE;
+    HSTRING hstr;
+    HRESULT hr;
+
+    /* 1. CreateRandomAccessStreamOverStream over SHCreateMemStream */
+    hr = pCreateRandomAccessStreamOverStream(NULL, BSOS_DEFAULT, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == E_INVALIDARG, "NULL stream got %#lx\n", hr);
+    mem_stm = pSHCreateMemStream(init_bytes, 10);
+    ok(mem_stm != NULL, "SHCreateMemStream failed\n");
+    hr = pCreateRandomAccessStreamOverStream(mem_stm, BSOS_DEFAULT, &IID_IRandomAccessStream, NULL);
+    ok(hr == E_POINTER, "NULL ppv got %#lx\n", hr);
+    hr = pCreateRandomAccessStreamOverStream(mem_stm, (BSOS_OPTIONS)99, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == E_INVALIDARG, "bad opts got %#lx\n", hr);
+
+    hr = pCreateRandomAccessStreamOverStream(mem_stm, BSOS_DEFAULT, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == S_OK && ras != NULL, "CreateRandomAccessStreamOverStream got %#lx\n", hr);
+    hr = IRandomAccessStream_QueryInterface(ras, &IID_IMarshal, (void **)&marshal);
+    ok(hr == S_OK && marshal != NULL, "IMarshal QI got %#lx\n", hr);
+    if (marshal) IMarshal_Release(marshal);
+
+    hr = IRandomAccessStream_get_Size(ras, &val64);
+    ok(hr == S_OK && val64 == 10, "size got %I64u\n", val64);
+    hr = IRandomAccessStream_Seek(ras, 10);
+    ok(hr == S_OK, "Seek got %#lx\n", hr);
+    wbuf = create_test_buffer(32, "XYZ", 3);
+    IRandomAccessStream_QueryInterface(ras, &IID_IOutputStream, (void **)&out);
+    hr = ras_write_sync(out, wbuf, &written);
+    ok(hr == S_OK && written == 3, "write got %#lx %u\n", hr, written);
+    IOutputStream_Release(out);
+
+    /* Read back via original COM IStream */
+    li.QuadPart = 0;
+    hr = IStream_Seek(mem_stm, li, STREAM_SEEK_SET, &uli);
+    ok(hr == S_OK && uli.QuadPart == 0, "IStream_Seek got %#lx\n", hr);
+    memset(buf, 0, sizeof(buf));
+    hr = IStream_Read(mem_stm, buf, 13, &cb);
+    ok(hr == S_OK && cb == 13, "IStream_Read got %#lx %lu\n", hr, cb);
+    ok(!memcmp(buf, "0123456789XYZ", 13), "got %.13s\n", buf);
+
+    /* put_Size & CloneStream fallback on SHCreateMemStream */
+    hr = IRandomAccessStream_put_Size(ras, 15);
+    ok(hr == S_OK, "put_Size got %#lx\n", hr);
+    hr = IRandomAccessStream_get_Size(ras, &val64);
+    ok(hr == S_OK && val64 == 15, "size got %I64u\n", val64);
+    hr = IRandomAccessStream_CloneStream(ras, &clone);
+    ok(hr == S_OK && clone != NULL, "CloneStream over SHCreateMemStream got %#lx\n", hr);
+    rbuf = create_test_buffer(32, NULL, 0);
+    IRandomAccessStream_QueryInterface(clone, &IID_IInputStream, (void **)&in);
+    hr = ras_read_sync(in, rbuf, 13, &res);
+    ok(hr == S_OK, "clone read got %#lx\n", hr);
+    IBuffer_get_Length(res, &len);
+    ok(len == 13, "got len %u\n", len);
+    IBuffer_Release(res);
+    IInputStream_Release(in);
+    IRandomAccessStream_Release(clone);
+
+    IRandomAccessStream_QueryInterface(ras, &IID_IClosable, (void **)&closable);
+    IClosable_Close(closable);
+    hr = IRandomAccessStream_get_Size(ras, &val64);
+    ok(hr == RO_E_CLOSED, "closed get_Size got %#lx\n", hr);
+    IClosable_Release(closable);
+    IRandomAccessStream_Release(ras);
+    IStream_Release(mem_stm);
+
+    /* Fast-path unwrap over CreateStreamOnHGlobal */
+    hr = CreateStreamOnHGlobal(NULL, TRUE, &hglob_stm);
+    ok(hr == S_OK, "CreateStreamOnHGlobal got %#lx\n", hr);
+    IStream_Write(hglob_stm, "FASTPATH", 8, &cb);
+    hr = pCreateRandomAccessStreamOverStream(hglob_stm, BSOS_DEFAULT, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = pCreateStreamOverRandomAccessStream((IUnknown *)ras, &IID_IStream, (void **)&com_stm);
+    ok(hr == S_OK && com_stm != NULL, "unwrap got %#lx\n", hr);
+    memset(buf, 0, sizeof(buf));
+    hr = IStream_Read(com_stm, buf, 8, &cb);
+    ok(hr == S_OK && cb == 8 && !memcmp(buf, "FASTPATH", 8), "unwrap read got %#lx %lu\n", hr, cb);
+    IStream_Release(com_stm);
+    IRandomAccessStream_Release(ras);
+    IStream_Release(hglob_stm);
+
+    /* 2. InMemoryRandomAccessStream via shcore + CreateStreamOverRandomAccessStream */
+    hr = pCreateStreamOverRandomAccessStream(NULL, &IID_IStream, (void **)&com_stm);
+    ok(hr == E_INVALIDARG, "NULL ras got %#lx\n", hr);
+    {
+        struct test_unk unk;
+        test_unk_init(&unk);
+        hr = pCreateStreamOverRandomAccessStream(&unk.IUnknown_iface, &IID_IStream, (void **)&com_stm);
+        ok(hr == E_NOINTERFACE && !com_stm, "non-RAS unk got %#lx\n", hr);
+    }
+
+    WindowsCreateString(L"Windows.Storage.Streams.InMemoryRandomAccessStream", 50, &hstr);
+    hr = RoGetActivationFactory(hstr, &IID_IActivationFactory, (void **)&factory);
+    WindowsDeleteString(hstr);
+    ok(hr == S_OK, "RoGetActivationFactory(InMemoryRandomAccessStream) got %#lx\n", hr);
+    hr = IActivationFactory_ActivateInstance(factory, &insp);
+    ok(hr == S_OK, "ActivateInstance got %#lx\n", hr);
+    IActivationFactory_Release(factory);
+    hr = IInspectable_QueryInterface(insp, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == S_OK, "QI IRAS got %#lx\n", hr);
+    IInspectable_Release(insp);
+
+    /* GetRuntimeClassName & TrustLevel */
+    hstr = NULL;
+    hr = IRandomAccessStream_GetRuntimeClassName(ras, &hstr);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(hstr, NULL), L"Windows.Storage.Streams.InMemoryRandomAccessStream"),
+       "class name hr %#lx\n", hr);
+    WindowsDeleteString(hstr);
+
+    /* Wrap InMemoryRandomAccessStream in COM IStream */
+    hr = pCreateStreamOverRandomAccessStream((IUnknown *)ras, &IID_IStream, (void **)&com_stm);
+    ok(hr == S_OK && com_stm != NULL, "CreateStreamOverRandomAccessStream got %#lx\n", hr);
+    hr = IStream_Write(com_stm, "WinRT<->COM!", 12, &cb);
+    ok(hr == S_OK && cb == 12, "Write got %#lx %lu\n", hr, cb);
+    hr = IStream_Stat(com_stm, &stg, STATFLAG_NONAME);
+    ok(hr == S_OK && stg.cbSize.QuadPart == 12, "Stat got %#lx %I64u\n", hr, stg.cbSize.QuadPart);
+    hr = IStream_Commit(com_stm, STGC_DEFAULT);
+    ok(hr == S_OK, "Commit got %#lx\n", hr);
+
+    li.QuadPart = -4;
+    hr = IStream_Seek(com_stm, li, STREAM_SEEK_END, &uli);
+    ok(hr == S_OK && uli.QuadPart == 8, "Seek END got %#lx %I64u\n", hr, uli.QuadPart);
+    hr = IStream_Clone(com_stm, &com_clone);
+    ok(hr == S_OK && com_clone != NULL, "IStream_Clone got %#lx\n", hr);
+    memset(buf, 0, sizeof(buf));
+    hr = IStream_Read(com_clone, buf, 4, &cb);
+    ok(hr == S_OK && cb == 4 && !memcmp(buf, "COM!", 4), "clone read got %#lx %lu %.4s\n", hr, cb, buf);
+    IStream_Release(com_clone);
+    IStream_Release(com_stm);
+
+    /* Test GetInputStreamAt / GetOutputStreamAt / CloneStream / FlushAsync / shrink */
+    hr = IRandomAccessStream_GetOutputStreamAt(ras, 5, &out_at);
+    ok(hr == S_OK && out_at != NULL, "GetOutputStreamAt got %#lx\n", hr);
+    hr = ras_write_sync(out_at, wbuf, &written);
+    ok(hr == S_OK && written == 3, "out_at write got %#lx %u\n", hr, written);
+    hr = ras_flush_sync(out_at, &bval);
+    ok(hr == S_OK && bval == TRUE, "out_at flush got %#lx\n", hr);
+    IOutputStream_QueryInterface(out_at, &IID_IClosable, (void **)&closable);
+    IClosable_Close(closable);
+    IClosable_Release(closable);
+    IOutputStream_Release(out_at);
+
+    /* Closing child output stream MUST NOT close parent */
+    hr = IRandomAccessStream_GetInputStreamAt(ras, 0, &in_at);
+    ok(hr == S_OK, "GetInputStreamAt got %#lx\n", hr);
+    hr = ras_read_sync(in_at, rbuf, 12, &res);
+    ok(hr == S_OK, "in_at read got %#lx\n", hr);
+    IBuffer_QueryInterface(res, &IID_IBufferByteAccess, (void **)&acc);
+    IBufferByteAccess_Buffer(acc, &ptr);
+    ok(!memcmp(ptr, "WinRTXYZCOM!", 12), "got %.12s\n", ptr);
+    IBufferByteAccess_Release(acc);
+    IBuffer_Release(res);
+    IInputStream_Release(in_at);
+
+    /* CloneStream independent close */
+    hr = IRandomAccessStream_CloneStream(ras, &clone);
+    ok(hr == S_OK && clone != NULL, "CloneStream got %#lx\n", hr);
+    IRandomAccessStream_QueryInterface(clone, &IID_IClosable, (void **)&closable);
+    IClosable_Close(closable);
+    IClosable_Release(closable);
+    IRandomAccessStream_Release(clone);
+
+    /* Shrink does not move Position */
+    IRandomAccessStream_Seek(ras, 10);
+    hr = IRandomAccessStream_put_Size(ras, 5);
+    ok(hr == S_OK, "shrink got %#lx\n", hr);
+    IRandomAccessStream_get_Position(ras, &val64);
+    ok(val64 == 10, "pos moved to %I64u after shrink\n", val64);
+    IRandomAccessStream_get_Size(ras, &val64);
+    ok(val64 == 5, "size %I64u\n", val64);
+
+    /* 3. RandomAccessStream statics: CopyAsync, CopySizeAsync, CopyAndCloseAsync */
+    WindowsCreateString(L"Windows.Storage.Streams.RandomAccessStream", 42, &hstr);
+    hr = RoGetActivationFactory(hstr, &IID_IActivationFactory, (void **)&factory);
+    WindowsDeleteString(hstr);
+    ok(hr == S_OK, "RoGetActivationFactory(RandomAccessStream) got %#lx\n", hr);
+    hr = IActivationFactory_ActivateInstance(factory, &insp);
+    ok(hr == E_NOTIMPL, "ActivateInstance on static class got %#lx\n", hr);
+    hr = IActivationFactory_GetRuntimeClassName(factory, &hstr);
+    ok(hr == E_ILLEGAL_METHOD_CALL, "factory GetRuntimeClassName got %#lx\n", hr);
+    hr = IActivationFactory_QueryInterface(factory, &IID_IRandomAccessStreamStatics, (void **)&ras_statics);
+    ok(hr == S_OK, "QI IRandomAccessStreamStatics got %#lx\n", hr);
+    IActivationFactory_Release(factory);
+
+    /* Prepare 100KB source stream */
+    {
+        IAsyncOperationWithProgress_UINT64_UINT64 *copy_op = NULL;
+        struct test_completed_handler *ch;
+        struct test_progress_u64 *prog;
+        IBuffer *big = create_test_buffer(100000, NULL, 0);
+        BYTE *bptr = NULL;
+        UINT64 copied = 0;
+        UINT32 i;
+
+        IBuffer_QueryInterface(big, &IID_IBufferByteAccess, (void **)&acc);
+        IBufferByteAccess_Buffer(acc, &bptr);
+        for (i = 0; i < 100000; i++) bptr[i] = (BYTE)(i & 0xFF);
+        IBufferByteAccess_Release(acc);
+        IBuffer_put_Length(big, 100000);
+
+        IRandomAccessStream_Seek(ras, 0);
+        IRandomAccessStream_put_Size(ras, 0);
+        IRandomAccessStream_QueryInterface(ras, &IID_IOutputStream, (void **)&out);
+        hr = ras_write_sync(out, big, &written);
+        ok(hr == S_OK && written == 100000, "big write got %#lx %u\n", hr, written);
+        IOutputStream_Release(out);
+        IBuffer_Release(big);
+
+        /* NULL arg check */
+        hr = IRandomAccessStreamStatics_CopyAsync(ras_statics, NULL, NULL, &copy_op);
+        ok(hr == E_INVALIDARG && !copy_op, "NULL CopyAsync got %#lx\n", hr);
+
+        /* Create dest stream */
+        WindowsCreateString(L"Windows.Storage.Streams.InMemoryRandomAccessStream", 50, &hstr);
+        RoActivateInstance(hstr, &insp);
+        WindowsDeleteString(hstr);
+        IInspectable_QueryInterface(insp, &IID_IRandomAccessStream, (void **)&ras2);
+        IInspectable_Release(insp);
+
+        IRandomAccessStream_Seek(ras, 0);
+        IRandomAccessStream_QueryInterface(ras, &IID_IInputStream, (void **)&in);
+        IRandomAccessStream_QueryInterface(ras2, &IID_IOutputStream, (void **)&out);
+
+        /* CopySizeAsync 70000 bytes */
+        hr = IRandomAccessStreamStatics_CopySizeAsync(ras_statics, in, out, 70000, &copy_op);
+        ok(hr == S_OK && copy_op != NULL, "CopySizeAsync got %#lx\n", hr);
+        prog = calloc(1, sizeof(*prog));
+        prog->iface.lpVtbl = &test_prog_vtbl;
+        prog->ref = 1;
+        IAsyncOperationWithProgress_UINT64_UINT64_put_Progress(copy_op, &prog->iface);
+        ch = test_ch_create(&IID_IAsyncOperationWithProgressCompletedHandler_UINT64_UINT64);
+        hr = IAsyncOperationWithProgress_UINT64_UINT64_put_Completed(
+            copy_op, (IAsyncOperationWithProgressCompletedHandler_UINT64_UINT64 *)&ch->IUnknown_iface);
+        ok(hr == S_OK, "put_Completed got %#lx\n", hr);
+        ok(WaitForSingleObject(ch->event, 5000) == WAIT_OBJECT_0, "CopySizeAsync wait failed\n");
+        hr = IAsyncOperationWithProgress_UINT64_UINT64_GetResults(copy_op, &copied);
+        ok(hr == S_OK && copied == 70000, "CopySizeAsync got %#lx %I64u\n", hr, copied);
+        IUnknown_Release(&ch->IUnknown_iface);
+        IAsyncOperationProgressHandler_UINT64_UINT64_Release(&prog->iface);
+        IAsyncOperationWithProgress_UINT64_UINT64_Release(copy_op);
+
+        IRandomAccessStream_get_Size(ras2, &val64);
+        ok(val64 == 70000, "dest size %I64u\n", val64);
+
+        /* CopyAndCloseAsync remaining 30000 bytes */
+        hr = IRandomAccessStreamStatics_CopyAndCloseAsync(ras_statics, in, out, &copy_op);
+        ok(hr == S_OK, "CopyAndCloseAsync got %#lx\n", hr);
+        ch = test_ch_create(&IID_IAsyncOperationWithProgressCompletedHandler_UINT64_UINT64);
+        IAsyncOperationWithProgress_UINT64_UINT64_put_Completed(
+            copy_op, (IAsyncOperationWithProgressCompletedHandler_UINT64_UINT64 *)&ch->IUnknown_iface);
+        ok(WaitForSingleObject(ch->event, 5000) == WAIT_OBJECT_0, "CopyAndCloseAsync wait failed\n");
+        hr = IAsyncOperationWithProgress_UINT64_UINT64_GetResults(copy_op, &copied);
+        ok(hr == S_OK && copied == 30000, "CopyAndCloseAsync got %#lx %I64u\n", hr, copied);
+        IUnknown_Release(&ch->IUnknown_iface);
+        IAsyncOperationWithProgress_UINT64_UINT64_Release(copy_op);
+
+        /* Both source and dest MUST be closed now */
+        hr = IRandomAccessStream_get_Size(ras, &val64);
+        ok(hr == RO_E_CLOSED, "source not closed: %#lx\n", hr);
+        hr = IRandomAccessStream_get_Size(ras2, &val64);
+        ok(hr == RO_E_CLOSED, "dest not closed: %#lx\n", hr);
+
+        IInputStream_Release(in);
+        IOutputStream_Release(out);
+        IRandomAccessStream_Release(ras2);
+    }
+
+    IRandomAccessStreamStatics_Release(ras_statics);
+    IRandomAccessStream_Release(ras);
+    IBuffer_Release(wbuf);
+    IBuffer_Release(rbuf);
+}
+
 START_TEST(shcore)
 {
     HMODULE hshcore = LoadLibraryA("shcore.dll");
+    HRESULT hr;
 
     if (!hshcore)
     {
@@ -869,4 +1542,10 @@ START_TEST(shcore)
     test_SHRegGetPath();
     test_SHCopyKey();
     test_stream_size();
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "RoInitialize failed %#lx\n", hr);
+    test_random_access_stream_on_file();
+    test_stream_interop_and_winrt_streams();
+    RoUninitialize();
 }
