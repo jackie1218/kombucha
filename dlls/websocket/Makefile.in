@@ -1,4 +1,8 @@
 MODULE    = websocket.dll
+IMPORTLIB = websocket
+IMPORTS   = advapi32 bcrypt
 
 SOURCES = \
+	handshake.c \
+	session.c \
 	websocket.c
