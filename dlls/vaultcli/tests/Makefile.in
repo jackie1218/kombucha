@@ -1,0 +1,5 @@
+TESTDLL   = vaultcli.dll
+IMPORTS   = vaultcli combase advapi32
+
+SOURCES = \
+	vaultcli.c

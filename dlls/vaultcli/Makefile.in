@@ -1,0 +1,10 @@
+MODULE    = vaultcli.dll
+IMPORTLIB = vaultcli
+IMPORTS   = dpapi bcrypt advapi32 combase
+
+VER_FILEDESCRIPTION_STR = "Credential Vault Client Library"
+VER_PRODUCTVERSION      = 10,0,26100,1
+
+SOURCES = \
+	store.c \
+	vaultcli.c

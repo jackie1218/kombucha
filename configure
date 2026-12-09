@@ -1544,6 +1544,7 @@ enable_userenv
 enable_usp10
 enable_utildll
 enable_uxtheme
+enable_vaultcli
 enable_vbscript
 enable_vccorlib140
 enable_vcomp
@@ -22870,6 +22871,8 @@ wine_fn_config_makefile dlls/usp10/tests enable_tests
 wine_fn_config_makefile dlls/utildll enable_utildll
 wine_fn_config_makefile dlls/uxtheme enable_uxtheme
 wine_fn_config_makefile dlls/uxtheme/tests enable_tests
+wine_fn_config_makefile dlls/vaultcli enable_vaultcli
+wine_fn_config_makefile dlls/vaultcli/tests enable_tests
 wine_fn_config_makefile dlls/vbscript enable_vbscript
 wine_fn_config_makefile dlls/vbscript/tests enable_tests
 wine_fn_config_makefile dlls/vccorlib140 enable_vccorlib140

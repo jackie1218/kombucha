@@ -978,6 +978,7 @@ SOURCES = \
 	usp10.h \
 	uuids.h \
 	uxtheme.h \
+	vaultcli.h \
 	vdmdbg.h \
 	ver.h \
 	verrsrc.h \
