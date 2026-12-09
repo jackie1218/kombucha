@@ -481,6 +481,7 @@ static HRESULT WINAPI buffer_marshaler_GetMarshalSizeMax( IMarshal *iface, REFII
     hr = IBuffer_get_Length( buf, &len );
     IBuffer_Release( buf );
     if (FAILED(hr)) return hr;
+    if (len > 0x7fffffffu) return E_OUTOFMEMORY;
 
     *size = sizeof(UINT32) * 2 + len;
     return S_OK;
@@ -506,6 +507,11 @@ static HRESULT WINAPI buffer_marshaler_MarshalInterface( IMarshal *iface, IStrea
         IBuffer_Release( buf );
         return hr;
     }
+    if (hdr[0] > 0x7fffffffu)
+    {
+        IBuffer_Release( buf );
+        return E_OUTOFMEMORY;
+    }
     if (hdr[1] > hdr[0])
     {
         IBuffer_Release( buf );
@@ -518,6 +524,8 @@ static HRESULT WINAPI buffer_marshaler_MarshalInterface( IMarshal *iface, IStrea
         hr = IBufferByteAccess_Buffer( access, &ptr );
         IBufferByteAccess_Release( access );
     }
+    if (SUCCEEDED(hr) && hdr[1] > 0 && !ptr)
+        hr = E_UNEXPECTED;
     if (SUCCEEDED(hr))
         hr = IStream_Write( stm, hdr, sizeof(hdr), &written );
     if (SUCCEEDED(hr) && written != sizeof(hdr))
@@ -534,26 +542,89 @@ static HRESULT WINAPI buffer_marshaler_MarshalInterface( IMarshal *iface, IStrea
     return hr;
 }
 
+static HRESULT stream_read_exact( IStream *stm, void *dst, ULONG len )
+{
+    BYTE *out = dst;
+    ULONG rem = len;
+
+    while (rem > 0)
+    {
+        ULONG got = 0;
+        HRESULT hr = IStream_Read( stm, out, rem, &got );
+        if (FAILED(hr)) return hr;
+        if (!got) return E_FAIL;
+        out += got;
+        rem -= got;
+    }
+    return S_OK;
+}
+
 static HRESULT WINAPI buffer_marshaler_UnmarshalInterface( IMarshal *iface, IStream *stm, REFIID riid, void **ppv )
 {
     IBuffer *buf = NULL;
     IBufferByteAccess *access = NULL;
     UINT32 hdr[2];
-    BYTE *ptr = NULL;
-    ULONG got = 0;
+    BYTE *ptr = NULL, *staged = NULL;
+    STATSTG stat;
+    ULARGE_INTEGER cur_pos;
+    LARGE_INTEGER zero;
+    BOOL stat_verified = FALSE;
     HRESULT hr;
 
     if (!ppv) return E_POINTER;
     *ppv = NULL;
     if (!stm || !riid) return E_INVALIDARG;
 
-    hr = IStream_Read( stm, hdr, sizeof(hdr), &got );
-    if (FAILED(hr)) return hr;
-    if (got != sizeof(hdr) || hdr[1] > hdr[0] || hdr[0] > 0x7fffffffu)
+    if (FAILED(hr = stream_read_exact( stm, hdr, sizeof(hdr) )))
+        return hr;
+    if (hdr[1] > hdr[0] || hdr[0] > 0x7fffffffu)
         return E_FAIL;
 
+    /* Validate stream has at least hdr[1] bytes available before allocating a large IBuffer. */
+    zero.QuadPart = 0;
+    cur_pos.QuadPart = 0;
+    memset( &stat, 0, sizeof(stat) );
+    if (SUCCEEDED(IStream_Stat( stm, &stat, STATFLAG_NONAME )) &&
+        SUCCEEDED(IStream_Seek( stm, zero, STREAM_SEEK_CUR, &cur_pos )))
+    {
+        if (stat.cbSize.QuadPart < cur_pos.QuadPart ||
+            stat.cbSize.QuadPart - cur_pos.QuadPart < hdr[1])
+            return E_FAIL;
+        stat_verified = TRUE;
+    }
+
+    /* For non-seekable streams with large payloads, read in bounded chunks first so a
+     * short stream with a spoofed header cannot trigger a huge upfront allocation. */
+    if (!stat_verified && hdr[1] > 65536)
+    {
+        ULONG cap = 65536, read_total = 0;
+        if (!(staged = malloc( cap ))) return E_OUTOFMEMORY;
+        while (read_total < hdr[1])
+        {
+            ULONG chunk = min( hdr[1] - read_total, 65536u ), got = 0;
+            if (read_total + chunk > cap)
+            {
+                ULONG new_cap = (cap <= hdr[1] / 2) ? cap * 2 : hdr[1];
+                BYTE *tmp = realloc( staged, new_cap );
+                if (!tmp) { free( staged ); return E_OUTOFMEMORY; }
+                staged = tmp;
+                cap = new_cap;
+            }
+            hr = IStream_Read( stm, staged + read_total, chunk, &got );
+            if (FAILED(hr) || !got)
+            {
+                free( staged );
+                return FAILED(hr) ? hr : E_FAIL;
+            }
+            read_total += got;
+        }
+    }
+
     if (FAILED(hr = buffer_create_with_capacity( hdr[0], &buf )))
+    {
+        free( staged );
         return hr;
+    }
 
     if (hdr[1] > 0)
     {
@@ -563,17 +634,20 @@ static HRESULT WINAPI buffer_marshaler_UnmarshalInterface( IMarshal *iface, IStr
             hr = IBufferByteAccess_Buffer( access, &ptr );
             IBufferByteAccess_Release( access );
         }
+        if (SUCCEEDED(hr) && !ptr)
+            hr = E_UNEXPECTED;
         if (SUCCEEDED(hr))
         {
-            got = 0;
-            hr = IStream_Read( stm, ptr, hdr[1], &got );
-            if (SUCCEEDED(hr) && got != hdr[1])
-                hr = E_FAIL;
+            if (staged)
+                memcpy( ptr, staged, hdr[1] );
+            else
+                hr = stream_read_exact( stm, ptr, hdr[1] );
         }
         if (SUCCEEDED(hr))
             hr = IBuffer_put_Length( buf, hdr[1] );
     }
 
+    free( staged );
     if (SUCCEEDED(hr))
         hr = IBuffer_QueryInterface( buf, riid, ppv );
     IBuffer_Release( buf );

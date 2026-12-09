@@ -418,6 +418,25 @@ static void test_Uri_extended(void)
        "got %s\n", debugstr_hstring(out));
     WindowsDeleteString(s1);
     WindowsDeleteString(out);
+
+    /* UTF-16 surrogate pair roundtrip and literal surrogate preservation */
+    {
+        static const WCHAR emoji[] = { 'A', 0xd83d, 0xde00, 'B', 0 };
+        WindowsCreateString(emoji, 4, &s1);
+        hr = IUriEscapeStatics_EscapeComponent(escape_statics, s1, &out);
+        ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), L"A%F0%9F%98%80B"),
+           "EscapeComponent surrogate hr %#lx got %s\n", hr, debugstr_hstring(out));
+        hr = IUriEscapeStatics_UnescapeComponent(escape_statics, out, &s2);
+        ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(s2, NULL), emoji),
+           "UnescapeComponent pct-surrogate hr %#lx got %s\n", hr, debugstr_hstring(s2));
+        WindowsDeleteString(s2);
+        WindowsDeleteString(out);
+        hr = IUriEscapeStatics_UnescapeComponent(escape_statics, s1, &out);
+        ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), emoji),
+           "UnescapeComponent literal surrogate hr %#lx got %s\n", hr, debugstr_hstring(out));
+        WindowsDeleteString(s1);
+        WindowsDeleteString(out);
+    }
     IUriEscapeStatics_Release(escape_statics);
 
     /* Uri interfaces & methods */

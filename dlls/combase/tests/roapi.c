@@ -1381,6 +1381,94 @@ static void test_appx_manifest_activation(void)
     ok(hr == REGDB_E_CLASSNOTREG && factory == NULL, "got hr %#lx, factory %p\n", hr, factory);
     WindowsDeleteString(cls);
 
+    /* Extensionless symlink escaping package root must be rejected */
+    {
+        static const char escape_manifest_xml[] =
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+            "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">\n"
+            "  <Identity Name=\"WineTestEscape\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" />\n"
+            "  <Extensions>\n"
+            "    <Extension Category=\"windows.activatableClass.inProcessServer\">\n"
+            "      <InProcessServer>\n"
+            "        <Path>escape_link</Path>\n"
+            "        <ActivatableClass ActivatableClassId=\"Wine.Test.SymlinkEscape\" ThreadingModel=\"both\" />\n"
+            "      </InProcessServer>\n"
+            "    </Extension>\n"
+            "  </Extensions>\n"
+            "</Package>\n";
+        WCHAR sub_dir[MAX_PATH], sub_manifest[MAX_PATH], link_path[MAX_PATH], target_path[MAX_PATH];
+        BOOL linked;
+
+        swprintf(sub_dir, ARRAY_SIZE(sub_dir), L"%s\\appx_pkg_test_%lu", cwd, GetCurrentProcessId());
+        swprintf(sub_manifest, ARRAY_SIZE(sub_manifest), L"%s\\AppxManifest.xml", sub_dir);
+        swprintf(link_path, ARRAY_SIZE(link_path), L"%s\\escape_link.dll", sub_dir);
+        swprintf(target_path, ARRAY_SIZE(target_path), L"%s\\wine.combase.test.dll", cwd);
+
+        if (CreateDirectoryW(sub_dir, NULL))
+        {
+            file = CreateFileW(sub_manifest, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+            if (file != INVALID_HANDLE_VALUE)
+            {
+                WriteFile(file, escape_manifest_xml, sizeof(escape_manifest_xml) - 1, &written, NULL);
+                CloseHandle(file);
+            }
+
+            linked = CreateSymbolicLinkW(link_path, target_path, 0);
+            if (!linked)
+                linked = CreateSymbolicLinkW(link_path, target_path, 0x2);
+            if (linked)
+            {
+                SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", sub_manifest);
+                factory = NULL;
+                hr = WindowsCreateString(L"Wine.Test.SymlinkEscape", 23, &cls);
+                ok(hr == S_OK, "got hr %#lx\n", hr);
+                hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+                ok(hr == REGDB_E_CLASSNOTREG && factory == NULL,
+                   "symlink escape should be rejected, got hr %#lx, factory %p\n", hr, factory);
+                if (factory) IActivationFactory_Release(factory);
+                WindowsDeleteString(cls);
+                DeleteFileW(link_path);
+            }
+            else
+            {
+                win_skip("CreateSymbolicLinkW unavailable (%lu), skipping symlink escape test\n", GetLastError());
+            }
+
+            DeleteFileW(sub_manifest);
+            RemoveDirectoryW(sub_dir);
+        }
+    }
+
+    /* UTF-16BE BOM manifest must decode and activate cleanly */
+    {
+        WCHAR be_manifest_path[MAX_PATH];
+        BYTE be_buf[2 + sizeof(manifest_xml) * 2];
+        size_t i, be_len = 2;
+
+        be_buf[0] = 0xfe;
+        be_buf[1] = 0xff;
+        for (i = 0; i < sizeof(manifest_xml) - 1; i++)
+        {
+            be_buf[be_len++] = 0;
+            be_buf[be_len++] = (BYTE)manifest_xml[i];
+        }
+        swprintf(be_manifest_path, ARRAY_SIZE(be_manifest_path), L"%s\\TestAppxManifestBE.xml", cwd);
+        file = CreateFileW(be_manifest_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+        ok(file != INVALID_HANDLE_VALUE, "CreateFileW BE failed %lu\n", GetLastError());
+        WriteFile(file, be_buf, (DWORD)be_len, &written, NULL);
+        CloseHandle(file);
+
+        SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", be_manifest_path);
+        factory = NULL;
+        hr = WindowsCreateString(L"Wine.Test.Trusted", 17, &cls);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+        ok(hr == S_OK && factory != NULL, "UTF-16BE manifest failed: hr %#lx, factory %p\n", hr, factory);
+        if (factory) IActivationFactory_Release(factory);
+        WindowsDeleteString(cls);
+        DeleteFileW(be_manifest_path);
+    }
+
     RoUninitialize();
     SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", NULL);
     DeleteFileW(manifest_path);

@@ -1,5 +1,5 @@
 TESTDLL = rometadata.dll
-IMPORTS = combase rometadata
+IMPORTS = combase oleaut32 rometadata
 
 SOURCES = \
 	rometadata.c \

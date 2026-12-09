@@ -119,6 +119,6 @@ extern HRESULT assembly_get_blob(const assembly_t *assembly, ULONG idx, const BY
 extern const GUID *assembly_get_guid(const assembly_t *assembly, ULONG idx);
 extern const char *assembly_get_version(const assembly_t *assembly);
 extern void assembly_get_pe_kind(const assembly_t *assembly, DWORD *pe_kind, DWORD *machine);
-extern ULONG metadata_coded_value_as_token(ULONG table_idx, ULONG column_idx, ULONG value);
+extern HRESULT metadata_coded_value_as_token(ULONG table_idx, ULONG column_idx, ULONG value, ULONG *token);
 
 #endif /* __WINE_ROMETADATA_PRIVATE__ */

@@ -377,7 +377,9 @@ static HRESULT ro_get_metadata_file_internal(const WCHAR *nameW, UINT32 name_len
                     if (pGetCurrentPackageInfo(flags, &buf_len, buf, &pkg_count) == ERROR_SUCCESS)
                     {
                         const struct winrt_package_info *pkgs = (const struct winrt_package_info *)buf;
+                        UINT32 max_pkgs = buf_len / sizeof(*pkgs);
                         UINT32 i;
+                        if (pkg_count > max_pkgs) pkg_count = max_pkgs;
                         for (i = 0; i < pkg_count; i++)
                         {
                             WCHAR sub[MAX_PATH];
@@ -870,7 +872,7 @@ static BOOL meta_typedef_has_method(IMetaDataImport *import, mdTypeDef td,
                 WCHAR ref_name[512];
                 ULONG ref_len = 0;
                 if (SUCCEEDED(IMetaDataImport_GetTypeRefProps(import, iface_tok, NULL, ref_name,
-                        ARRAY_SIZE(ref_name), &ref_len)) && ref_len > 1)
+                        ARRAY_SIZE(ref_name), &ref_len)) && ref_len > 1 && ref_len <= ARRAY_SIZE(ref_name))
                 {
                     IMetaDataImport *ref_import = NULL;
                     mdTypeDef ref_td = mdTypeDefNil;
@@ -878,6 +880,89 @@ static BOOL meta_typedef_has_method(IMetaDataImport *import, mdTypeDef td,
                             NULL, &ref_import, &ref_td)))
                     {
                         found = meta_typedef_has_method(ref_import, ref_td, method_name, check_arity, arity, depth + 1);
+                        IMetaDataImport_Release(ref_import);
+                    }
+                }
+            }
+        }
+    }
+    if (henum) IMetaDataImport_CloseEnum(import, henum);
+    if (found) return TRUE;
+
+    /* Also inspect StaticAttribute interfaces on runtime classes */
+    henum = NULL;
+    while (!found)
+    {
+        mdCustomAttribute attrs[16];
+        if (FAILED(IMetaDataImport_EnumCustomAttributes(import, &henum, td, mdTokenNil,
+                attrs, ARRAY_SIZE(attrs), &count)) || !count)
+            break;
+        for (i = 0; i < count && !found; i++)
+        {
+            mdToken attr_type = mdTokenNil, parent_tok = mdTokenNil;
+            const BYTE *blob = NULL;
+            ULONG blob_len = 0, pos = 2, str_len = 0, type_len = 0;
+            WCHAR type_name[512], static_name[512];
+            int wlen;
+
+            if (FAILED(IMetaDataImport_GetCustomAttributeProps(import, attrs[i], NULL, &attr_type, &blob, &blob_len)))
+                continue;
+            if (!blob || blob_len < 4 || blob[0] != 0x01 || blob[1] != 0x00)
+                continue;
+
+            if (TypeFromToken(attr_type) == mdtMemberRef)
+            {
+                if (FAILED(IMetaDataImport_GetMemberRefProps(import, attr_type, &parent_tok, NULL, 0, NULL, NULL, NULL)))
+                    continue;
+            }
+            else if (TypeFromToken(attr_type) == mdtMethodDef)
+            {
+                if (FAILED(IMetaDataImport_GetMethodProps(import, attr_type, &parent_tok, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL)))
+                    continue;
+            }
+            else
+                continue;
+
+            if (TypeFromToken(parent_tok) == mdtTypeRef)
+            {
+                if (FAILED(IMetaDataImport_GetTypeRefProps(import, parent_tok, NULL, type_name,
+                        ARRAY_SIZE(type_name), &type_len)) || type_len <= 1 || type_len > ARRAY_SIZE(type_name))
+                    continue;
+            }
+            else if (TypeFromToken(parent_tok) == mdtTypeDef)
+            {
+                if (FAILED(IMetaDataImport_GetTypeDefProps(import, parent_tok, type_name,
+                        ARRAY_SIZE(type_name), &type_len, NULL, NULL)) || type_len <= 1 || type_len > ARRAY_SIZE(type_name))
+                    continue;
+            }
+            else
+                continue;
+
+            if (wcscmp(type_name, L"Windows.Foundation.Metadata.StaticAttribute"))
+                continue;
+
+            if (!decode_compressed_uint(blob, blob_len, &pos, &str_len) ||
+                !str_len || str_len > blob_len - pos)
+                continue;
+
+            wlen = MultiByteToWideChar(CP_UTF8, 0, (const char *)(blob + pos), (int)str_len,
+                                       static_name, ARRAY_SIZE(static_name) - 1);
+            if (wlen <= 0) continue;
+            static_name[wlen] = 0;
+
+            {
+                mdTypeDef static_td = mdTypeDefNil;
+                if (SUCCEEDED(IMetaDataImport_FindTypeDefByName(import, static_name, mdTokenNil, &static_td)))
+                {
+                    found = meta_typedef_has_method(import, static_td, method_name, check_arity, arity, depth + 1);
+                }
+                else
+                {
+                    IMetaDataImport *ref_import = NULL;
+                    if (SUCCEEDED(ro_get_metadata_file_internal(static_name, (UINT32)wlen, NULL, FALSE,
+                            NULL, &ref_import, &static_td)))
+                    {
+                        found = meta_typedef_has_method(ref_import, static_td, method_name, check_arity, arity, depth + 1);
                         IMetaDataImport_Release(ref_import);
                     }
                 }
@@ -3014,6 +3099,7 @@ struct resolve_ns_result
     BOOL exact_found;
     HSTRING *sub_ns;
     DWORD sub_ns_count;
+    BOOL any_matched;
 };
 
 static HRESULT resolve_ns_add_sub(struct resolve_ns_result *res, const WCHAR *seg, UINT32 seg_len)
@@ -3076,6 +3162,7 @@ static HRESULT resolve_ns_scan_dir(const WCHAR *dir, const WCHAR *nameW, UINT32 
 
         if (!is_exact && !is_ancestor && !is_descendant)
             continue;
+        res->any_matched = TRUE;
 
         if (want_subs && is_descendant)
         {
@@ -3167,26 +3254,31 @@ HRESULT WINAPI RoResolveNamespace(HSTRING name, HSTRING windowsMetaDataDir,
     if (!validate_winrt_namespace_name(nameW, nameW_len))
         return RO_E_METADATA_NAME_NOT_FOUND;
 
-    if (!WindowsIsStringEmpty(windowsMetaDataDir))
     {
-        const WCHAR *custom_dir = WindowsGetStringRawBuffer(windowsMetaDataDir, NULL);
-        hr = resolve_ns_scan_dir(custom_dir, nameW, nameW_len,
-                metaDataFilePaths != NULL, subNamespaces != NULL, &res);
-    }
-    else if ((nameW_len == 7 && !wcsicmp(nameW, L"Windows")) ||
-             (nameW_len > 8 && !wcsnicmp(nameW, L"Windows.", 8)))
-    {
-        if (SUCCEEDED(hr = get_windows_metadata_dir(metadata_path, ARRAY_SIZE(metadata_path))))
-            hr = resolve_ns_scan_dir(metadata_path, nameW, nameW_len,
-                    metaDataFilePaths != NULL, subNamespaces != NULL, &res);
-    }
-    else
-    {
-        for (i = 0; i < packageGraphDirsCount && SUCCEEDED(hr); i++)
+        BOOL is_windows_ns = (nameW_len == 7 && !wcsicmp(nameW, L"Windows")) ||
+                             (nameW_len > 8 && !wcsnicmp(nameW, L"Windows.", 8));
+
+        if (!WindowsIsStringEmpty(windowsMetaDataDir))
         {
-            if (WindowsIsStringEmpty(packageGraphDirs[i])) continue;
-            hr = resolve_ns_scan_dir(WindowsGetStringRawBuffer(packageGraphDirs[i], NULL),
-                    nameW, nameW_len, metaDataFilePaths != NULL, subNamespaces != NULL, &res);
+            const WCHAR *custom_dir = WindowsGetStringRawBuffer(windowsMetaDataDir, NULL);
+            hr = resolve_ns_scan_dir(custom_dir, nameW, nameW_len,
+                    metaDataFilePaths != NULL, subNamespaces != NULL, &res);
+        }
+        else if (is_windows_ns)
+        {
+            if (SUCCEEDED(hr = get_windows_metadata_dir(metadata_path, ARRAY_SIZE(metadata_path))))
+                hr = resolve_ns_scan_dir(metadata_path, nameW, nameW_len,
+                        metaDataFilePaths != NULL, subNamespaces != NULL, &res);
+        }
+
+        if (!is_windows_ns)
+        {
+            for (i = 0; i < packageGraphDirsCount && SUCCEEDED(hr); i++)
+            {
+                if (WindowsIsStringEmpty(packageGraphDirs[i])) continue;
+                hr = resolve_ns_scan_dir(WindowsGetStringRawBuffer(packageGraphDirs[i], NULL),
+                        nameW, nameW_len, metaDataFilePaths != NULL, subNamespaces != NULL, &res);
+            }
         }
     }
 
@@ -3201,7 +3293,7 @@ HRESULT WINAPI RoResolveNamespace(HSTRING name, HSTRING windowsMetaDataDir,
         return hr;
     }
 
-    if (!res.paths_count && !res.sub_ns_count)
+    if (!res.any_matched)
     {
         CoTaskMemFree(res.paths);
         CoTaskMemFree(res.sub_ns);

@@ -58,6 +58,9 @@ static HRESULT url_unescape_wstr(const WCHAR *src, UINT32 src_len, BOOL plus_to_
     if (!src || !src_len)
         return S_OK;
 
+    if (src_len > (UINT32)INT_MAX / 3)
+        return E_OUTOFMEMORY;
+
     utf8_cap = (size_t)src_len * 3 + 1;
     if (!(utf8 = malloc(utf8_cap)))
         return E_OUTOFMEMORY;
@@ -88,23 +91,38 @@ static HRESULT url_unescape_wstr(const WCHAR *src, UINT32 src_len, BOOL plus_to_
         }
         else
         {
-            int encoded = WideCharToMultiByte(CP_UTF8, 0, &src[i], 1, NULL, 0, NULL, NULL);
+            int unit_count = 1, encoded;
+
+            if (IS_HIGH_SURROGATE(ch) && i + 1 < src_len && IS_LOW_SURROGATE(src[i + 1]))
+                unit_count = 2;
+
+            encoded = WideCharToMultiByte(CP_UTF8, 0, &src[i], unit_count, NULL, 0, NULL, NULL);
             if (encoded > 0)
             {
-                if (utf8_len + (size_t)encoded > utf8_cap)
+                if ((size_t)encoded > utf8_cap - utf8_len)
                 {
-                    char *tmp = realloc(utf8, utf8_cap * 2 + (size_t)encoded);
+                    size_t new_cap;
+                    char *tmp;
+                    if (utf8_cap > (((size_t)-1) - (size_t)encoded) / 2)
+                    {
+                        free(utf8);
+                        return E_OUTOFMEMORY;
+                    }
+                    new_cap = utf8_cap * 2 + (size_t)encoded;
+                    tmp = realloc(utf8, new_cap);
                     if (!tmp)
                     {
                         free(utf8);
                         return E_OUTOFMEMORY;
                     }
                     utf8 = tmp;
-                    utf8_cap = utf8_cap * 2 + (size_t)encoded;
+                    utf8_cap = new_cap;
                 }
-                WideCharToMultiByte(CP_UTF8, 0, &src[i], 1, utf8 + utf8_len, encoded, NULL, NULL);
+                WideCharToMultiByte(CP_UTF8, 0, &src[i], unit_count, utf8 + utf8_len, encoded, NULL, NULL);
                 utf8_len += (size_t)encoded;
             }
+            if (unit_count == 2)
+                i++;
         }
     }
 
@@ -112,6 +130,12 @@ static HRESULT url_unescape_wstr(const WCHAR *src, UINT32 src_len, BOOL plus_to_
     {
         free(utf8);
         return S_OK;
+    }
+
+    if (utf8_len > (size_t)INT_MAX)
+    {
+        free(utf8);
+        return E_OUTOFMEMORY;
     }
 
     wlen = MultiByteToWideChar(CP_UTF8, 0, utf8, (int)utf8_len, NULL, 0);
@@ -139,7 +163,8 @@ static HRESULT url_escape_wstr(const WCHAR *src, UINT32 src_len, HSTRING *out)
     static const WCHAR hex_digits[] = L"0123456789ABCDEF";
     char *utf8 = NULL;
     int utf8_len, i;
-    UINT32 out_len = 0, pos = 0;
+    UINT64 out_len = 0;
+    UINT32 pos = 0;
     WCHAR *wbuf = NULL;
     HSTRING_BUFFER hbuf = NULL;
     HRESULT hr;
@@ -147,6 +172,8 @@ static HRESULT url_escape_wstr(const WCHAR *src, UINT32 src_len, HSTRING *out)
     *out = NULL;
     if (!src || !src_len)
         return S_OK;
+    if (src_len > (UINT32)INT_MAX)
+        return E_OUTOFMEMORY;
 
     utf8_len = WideCharToMultiByte(CP_UTF8, 0, src, (int)src_len, NULL, 0, NULL, NULL);
     if (utf8_len <= 0)
@@ -159,7 +186,13 @@ static HRESULT url_escape_wstr(const WCHAR *src, UINT32 src_len, HSTRING *out)
     for (i = 0; i < utf8_len; i++)
         out_len += is_uri_unreserved((unsigned char)utf8[i]) ? 1 : 3;
 
-    hr = WindowsPreallocateStringBuffer(out_len, &wbuf, &hbuf);
+    if (out_len > 0xffffffffu)
+    {
+        free(utf8);
+        return E_OUTOFMEMORY;
+    }
+
+    hr = WindowsPreallocateStringBuffer((UINT32)out_len, &wbuf, &hbuf);
     if (SUCCEEDED(hr))
     {
         for (i = 0; i < utf8_len; i++)

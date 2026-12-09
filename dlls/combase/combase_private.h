@@ -181,7 +181,10 @@ struct apartment * apartment_findfromtid(DWORD tid);
 UINT64 apartment_get_id(const struct apartment *apt);
 HRESULT apartment_register_shutdown(struct apartment *apt, IApartmentShutdown *callback, void **cookie);
 HRESULT apartment_unregister_shutdown(struct apartment *apt, void *cookie);
-HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR *library_name, void **func);
+struct opendll;
+HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR *library_name,
+                                             void **func, struct opendll **dll_out);
+void apartment_release_activation_factory_dll(struct opendll *dll);
 HRESULT com_get_error_info(IErrorInfo **error_info);
 HRESULT com_set_error_info(IErrorInfo *error_info);
 

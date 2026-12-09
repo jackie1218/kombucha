@@ -2125,6 +2125,34 @@ static void test_RoResolveNamespace_custom(void)
     for (i = 0; i < paths_count; i++) WindowsDeleteString(paths[i]);
     CoTaskMemFree(paths);
 
+    /* Non-Windows namespace with non-empty windowsMetaDataDir must still search packageGraphDirs */
+    {
+        WCHAR empty_dir[MAX_PATH];
+        HSTRING empty_str = NULL, leaf_ns = NULL;
+
+        swprintf(empty_dir, ARRAY_SIZE(empty_dir), L"%swintypes_empty_%lu", temp_base, GetCurrentProcessId());
+        if (CreateDirectoryW(empty_dir, NULL))
+        {
+            WindowsCreateString(empty_dir, wcslen(empty_dir), &empty_str);
+            paths = NULL; paths_count = 0;
+            hr = RoResolveNamespace(ns, empty_str, 1, &dir_str, &paths_count, &paths, NULL, NULL);
+            ok(hr == S_OK, "got %#lx\n", hr);
+            ok(paths_count == 1, "got paths_count %lu\n", paths_count);
+            for (i = 0; i < paths_count; i++) WindowsDeleteString(paths[i]);
+            CoTaskMemFree(paths);
+            WindowsDeleteString(empty_str);
+            RemoveDirectoryW(empty_dir);
+        }
+
+        /* Leaf namespace with metaDataFilePaths == NULL && subNamespaces != NULL -> S_OK, 0 subs */
+        WindowsCreateString(L"Contoso.Demo.Extra", 18, &leaf_ns);
+        subs = (HSTRING *)0xdeadbeef; subs_count = 99;
+        hr = RoResolveNamespace(leaf_ns, dir_str, 0, NULL, NULL, NULL, &subs_count, &subs);
+        ok(hr == S_OK, "leaf subs-only got %#lx\n", hr);
+        ok(subs_count == 0 && subs == NULL, "leaf subs-only got count %lu ptr %p\n", subs_count, subs);
+        WindowsDeleteString(leaf_ns);
+    }
+
     WindowsDeleteString(ns);
     WindowsDeleteString(dir_str);
     DeleteFileW(file1);
@@ -2519,6 +2547,54 @@ static void test_PropertySet_exports_and_BufferMarshaler(void)
     check_interface(out_val, &IID_IPropertySet, TRUE);
     IInspectable_Release(out_val);
 
+    /* Trailing garbage byte fails Deserialize transactionally without mutating target PropertySet */
+    {
+        IBufferFactory *bf = NULL;
+        IBuffer *bad_buf = NULL;
+        IPropertySet *stage_ps = NULL;
+        IMap_HSTRING_IInspectable *stage_map = NULL;
+        HSTRING k_keep = NULL;
+        UINT32 orig_len = 0, stage_size = 0;
+
+        IBuffer_get_Length(buf, &orig_len);
+        get_activation_factory(L"Windows.Storage.Streams.Buffer", &af);
+        IActivationFactory_QueryInterface(af, &IID_IBufferFactory, (void **)&bf);
+        IActivationFactory_Release(af);
+        IBufferFactory_Create(bf, orig_len + 1, &bad_buf);
+        IBufferFactory_Release(bf);
+        memcpy(buffer_get_data(bad_buf), buffer_get_data(buf), orig_len);
+        buffer_get_data(bad_buf)[orig_len] = 0x7f;
+        IBuffer_put_Length(bad_buf, orig_len + 1);
+
+        pRoCreateNonAgilePropertySet(&stage_ps);
+        IPropertySet_QueryInterface(stage_ps, &IID_IMap_HSTRING_IInspectable, (void **)&stage_map);
+        WindowsCreateString(L"keep", 4, &k_keep);
+        IPropertyValueStatics_CreateUInt32(pvs, 0x55aa55aau, &val);
+        IMap_HSTRING_IInspectable_Insert(stage_map, k_keep, val, &replaced);
+        IInspectable_Release(val);
+
+        hr = ser->lpVtbl->Deserialize(ser, stage_ps, bad_buf);
+        ok(FAILED(hr), "expected failure on trailing garbage byte, got %#lx\n", hr);
+        hr = IMap_HSTRING_IInspectable_get_Size(stage_map, &stage_size);
+        ok(hr == S_OK && stage_size == 1, "stage_ps mutated on failed Deserialize: size %u\n", stage_size);
+        hr = IMap_HSTRING_IInspectable_Lookup(stage_map, k_keep, &out_val);
+        ok(hr == S_OK && out_val != NULL, "existing key lost on failed Deserialize: %#lx\n", hr);
+        if (out_val)
+        {
+            IInspectable_QueryInterface(out_val, &IID_IPropertyValue, (void **)&pv);
+            IInspectable_Release(out_val);
+            u32 = 0;
+            IPropertyValue_GetUInt32(pv, &u32);
+            ok(u32 == 0x55aa55aau, "existing value corrupted: %#x\n", u32);
+            IPropertyValue_Release(pv);
+        }
+
+        WindowsDeleteString(k_keep);
+        IMap_HSTRING_IInspectable_Release(stage_map);
+        IPropertySet_Release(stage_ps);
+        IBuffer_Release(bad_buf);
+    }
+
     /* Truncated buffer fails Deserialize */
     IBuffer_put_Length(buf, 4);
     hr = ser->lpVtbl->Deserialize(ser, dst_ps, buf);
@@ -2814,6 +2890,35 @@ static void test_DataReader_and_DataWriter_parity(void)
         await_IAsyncOperation_UINT32(op, 1000);
         IAsyncOperation_UINT32_GetResults(op, &loaded);
         ok(loaded == 3, "loaded %u\n", loaded);
+        {
+            IAsyncInfo *ai = NULL;
+            IUnknown *unk1 = NULL, *unk2 = NULL;
+            UINT32 op_id = 0;
+            AsyncStatus op_st = Started;
+            HRESULT op_err = E_FAIL;
+
+            hr = IAsyncOperation_UINT32_QueryInterface(op, &IID_IAsyncInfo, (void **)&ai);
+            ok(hr == S_OK && ai != NULL, "LoadAsync QI IAsyncInfo %#lx\n", hr);
+            hr = IAsyncOperation_UINT32_QueryInterface(op, &IID_IUnknown, (void **)&unk1);
+            ok(hr == S_OK, "op QI IUnknown %#lx\n", hr);
+            hr = IAsyncInfo_QueryInterface(ai, &IID_IUnknown, (void **)&unk2);
+            ok(hr == S_OK, "ai QI IUnknown %#lx\n", hr);
+            ok(unk1 == unk2, "LoadAsync IAsyncInfo breaks COM identity (%p != %p)\n", unk1, unk2);
+            IUnknown_Release(unk2);
+            IUnknown_Release(unk1);
+
+            hr = IAsyncInfo_get_Id(ai, &op_id);
+            ok(hr == S_OK && op_id != 0, "get_Id %#lx id %u\n", hr, op_id);
+            hr = IAsyncInfo_get_Status(ai, &op_st);
+            ok(hr == S_OK && op_st == Completed, "get_Status %#lx st %d\n", hr, op_st);
+            hr = IAsyncInfo_get_ErrorCode(ai, &op_err);
+            ok(hr == S_OK && op_err == S_OK, "get_ErrorCode %#lx err %#lx\n", hr, op_err);
+            hr = IAsyncInfo_Close(ai);
+            ok(hr == S_OK, "Close %#lx\n", hr);
+            hr = IAsyncInfo_get_Status(ai, &op_st);
+            ok(hr == E_ILLEGAL_METHOD_CALL, "closed get_Status %#lx\n", hr);
+            IAsyncInfo_Release(ai);
+        }
         IAsyncOperation_UINT32_Release(op);
 
         /* Consume 1 byte ('A'), then load 3 more ('DEF') -> unconsumed should be "BCDEF" (5 bytes) */

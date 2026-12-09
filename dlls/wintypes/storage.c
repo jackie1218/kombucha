@@ -325,14 +325,17 @@ static HRESULT data_writer_init_buffer(struct data_writer *impl, UINT32 extra_ca
         IBuffer_get_Length(impl->buffer, &pos);
 
         new_capacity = pos + extra_capacity;
-        if (new_capacity < pos || new_capacity < extra_capacity)
+        if (new_capacity < pos || new_capacity < extra_capacity || new_capacity > 0x7fffffffu)
             return E_OUTOFMEMORY;
         if (new_capacity <= capacity)
             return S_OK;
 
         /* If allocation size grows by 50%, the sixth allocation can fit in freed
          * memory of the first four if they were contiguous. This matches native. */
-        capacity = max(new_capacity, capacity + capacity / 2u);
+        {
+            UINT32 grown = (capacity <= 0x7fffffffu - capacity / 2u) ? (capacity + capacity / 2u) : 0x7fffffffu;
+            capacity = max(new_capacity, grown);
+        }
     }
 
     if (FAILED(hr = buffer_create(capacity, &buffer)))
@@ -590,6 +593,7 @@ static HRESULT WINAPI data_writer_WriteBufferRange(IDataWriter *iface, IBuffer *
     hr = IBufferByteAccess_Buffer(access, &src);
     IBufferByteAccess_Release(access);
     if (FAILED(hr)) return hr;
+    if (!src) return E_UNEXPECTED;
 
     return data_writer_append(impl, src + start, count);
 }
@@ -725,12 +729,13 @@ static HRESULT WINAPI data_writer_WriteString(IDataWriter *iface, HSTRING value,
         int utf8_len;
         char *buf;
 
-        utf8_len = WideCharToMultiByte(CP_UTF8, 0, wstr, wlen, NULL, 0, NULL, NULL);
+        if (wlen > (UINT32)INT_MAX) return E_OUTOFMEMORY;
+        utf8_len = WideCharToMultiByte(CP_UTF8, 0, wstr, (int)wlen, NULL, 0, NULL, NULL);
         if (utf8_len <= 0)
             return HRESULT_FROM_WIN32(GetLastError());
         if (!(buf = malloc(utf8_len)))
             return E_OUTOFMEMORY;
-        WideCharToMultiByte(CP_UTF8, 0, wstr, wlen, buf, utf8_len, NULL, NULL);
+        WideCharToMultiByte(CP_UTF8, 0, wstr, (int)wlen, buf, utf8_len, NULL, NULL);
         hr = data_writer_append(impl, buf, (UINT32)utf8_len);
         free(buf);
         if (SUCCEEDED(hr))
@@ -783,7 +788,10 @@ static HRESULT WINAPI data_writer_MeasureString(IDataWriter *iface, HSTRING valu
     {
     case UnicodeEncoding_Utf8:
     {
-        int utf8_len = WideCharToMultiByte(CP_UTF8, 0, wstr, wlen, NULL, 0, NULL, NULL);
+        int utf8_len;
+
+        if (wlen > (UINT32)INT_MAX) return E_OUTOFMEMORY;
+        utf8_len = WideCharToMultiByte(CP_UTF8, 0, wstr, (int)wlen, NULL, 0, NULL, NULL);
         if (utf8_len <= 0)
             return HRESULT_FROM_WIN32(GetLastError());
         *code_unit_count = (UINT32)utf8_len;
@@ -858,6 +866,10 @@ static HRESULT WINAPI data_writer_FlushAsync(IDataWriter *iface, IAsyncOperation
 static HRESULT WINAPI data_writer_DetachBuffer(IDataWriter *iface, IBuffer **buffer)
 {
     struct data_writer *impl = impl_from_IDataWriter(iface);
+    IBuffer *fresh_buf = NULL;
+    IBufferByteAccess *access = NULL;
+    byte *fresh_data = NULL;
+    HRESULT hr;
 
     TRACE("iface %p, buffer %p.\n", iface, buffer);
 
@@ -865,10 +877,25 @@ static HRESULT WINAPI data_writer_DetachBuffer(IDataWriter *iface, IBuffer **buf
     *buffer = NULL;
     if (impl->closed) return RO_E_CLOSED;
 
+    if (FAILED(hr = buffer_create(0x88, &fresh_buf)))
+        return hr;
+    if (FAILED(hr = IBuffer_QueryInterface(fresh_buf, &IID_IBufferByteAccess, (void **)&access)))
+    {
+        IBuffer_Release(fresh_buf);
+        return hr;
+    }
+    hr = IBufferByteAccess_Buffer(access, &fresh_data);
+    IBufferByteAccess_Release(access);
+    if (FAILED(hr))
+    {
+        IBuffer_Release(fresh_buf);
+        return hr;
+    }
+
     *buffer = impl->buffer;
-    impl->buffer = NULL;
-    impl->data = NULL;
-    return data_writer_init_buffer(impl, 0);
+    impl->buffer = fresh_buf;
+    impl->data = fresh_data;
+    return S_OK;
 }
 
 static HRESULT WINAPI data_writer_DetachStream(IDataWriter *iface, IOutputStream **output_stream)
@@ -1310,6 +1337,7 @@ struct data_reader
 struct data_reader_load_op
 {
     IAsyncOperation_UINT32 IAsyncOperation_UINT32_iface;
+    IAsyncInfo IAsyncInfo_iface;
     IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 handler_iface;
     IAsyncInfo *async_inner;
     LONG ref;
@@ -1317,8 +1345,13 @@ struct data_reader_load_op
     struct data_reader *reader;
     IAsyncOperationCompletedHandler_UINT32 *outer_handler;
     AsyncStatus status;
+    HRESULT error;
     UINT32 result;
+    UINT32 id;
+    BOOL closed;
 };
+
+static LONG next_dr_load_op_id = 1;
 
 static inline struct data_reader *impl_from_IDataReader(IDataReader *iface)
 {
@@ -1349,10 +1382,23 @@ static HRESULT data_reader_merge_loaded_buffer(struct data_reader *impl, IBuffer
     if (loaded_len)
     {
         if (FAILED(hr = IBuffer_QueryInterface(loaded_buf, &IID_IBufferByteAccess, (void **)&access)))
+        {
+            AcquireSRWLockExclusive(&impl->lock);
+            impl->loading = FALSE;
+            ReleaseSRWLockExclusive(&impl->lock);
             return hr;
+        }
         hr = IBufferByteAccess_Buffer(access, &loaded_data);
         IBufferByteAccess_Release(access);
-        if (FAILED(hr)) return hr;
+        if (SUCCEEDED(hr) && !loaded_data)
+            hr = E_UNEXPECTED;
+        if (FAILED(hr))
+        {
+            AcquireSRWLockExclusive(&impl->lock);
+            impl->loading = FALSE;
+            ReleaseSRWLockExclusive(&impl->lock);
+            return hr;
+        }
     }
 
     AcquireSRWLockExclusive(&impl->lock);
@@ -1467,7 +1513,7 @@ static HRESULT WINAPI dr_load_handler_Invoke(
     IAsyncOperationCompletedHandler_UINT32 *cb = NULL;
     IBuffer *result_buf = NULL;
     UINT32 loaded = 0;
-    HRESULT hr;
+    HRESULT hr = S_OK, err_code = S_OK;
 
     if (!status) return S_OK;
 
@@ -1486,17 +1532,26 @@ static HRESULT WINAPI dr_load_handler_Invoke(
             ReleaseSRWLockExclusive(&impl->reader->lock);
         }
         if (FAILED(hr))
+        {
             status = Error;
+            err_code = hr;
+        }
     }
     else
     {
         AcquireSRWLockExclusive(&impl->reader->lock);
         impl->reader->loading = FALSE;
         ReleaseSRWLockExclusive(&impl->reader->lock);
+        if (status == Error && impl->async_inner)
+        {
+            if (FAILED(IAsyncInfo_get_ErrorCode(impl->async_inner, &err_code)) || SUCCEEDED(err_code))
+                err_code = E_FAIL;
+        }
     }
 
     AcquireSRWLockExclusive(&impl->lock);
     impl->result = loaded;
+    impl->error = err_code;
     impl->status = status;
     cb = impl->outer_handler;
     if (cb) IAsyncOperationCompletedHandler_UINT32_AddRef(cb);
@@ -1504,7 +1559,9 @@ static HRESULT WINAPI dr_load_handler_Invoke(
 
     if (cb)
     {
+        IAsyncOperation_UINT32_AddRef(&impl->IAsyncOperation_UINT32_iface);
         IAsyncOperationCompletedHandler_UINT32_Invoke(cb, &impl->IAsyncOperation_UINT32_iface, status);
+        IAsyncOperation_UINT32_Release(&impl->IAsyncOperation_UINT32_iface);
         IAsyncOperationCompletedHandler_UINT32_Release(cb);
     }
     return S_OK;
@@ -1516,6 +1573,127 @@ static const IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32Vtbl dr_l
     dr_load_handler_AddRef,
     dr_load_handler_Release,
     dr_load_handler_Invoke,
+};
+
+static inline struct data_reader_load_op *load_op_from_IAsyncInfo(IAsyncInfo *iface)
+{
+    return CONTAINING_RECORD(iface, struct data_reader_load_op, IAsyncInfo_iface);
+}
+
+static HRESULT WINAPI dr_load_info_QueryInterface(IAsyncInfo *iface, REFIID iid, void **out)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    return IAsyncOperation_UINT32_QueryInterface(&impl->IAsyncOperation_UINT32_iface, iid, out);
+}
+
+static ULONG WINAPI dr_load_info_AddRef(IAsyncInfo *iface)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    return IAsyncOperation_UINT32_AddRef(&impl->IAsyncOperation_UINT32_iface);
+}
+
+static ULONG WINAPI dr_load_info_Release(IAsyncInfo *iface)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    return IAsyncOperation_UINT32_Release(&impl->IAsyncOperation_UINT32_iface);
+}
+
+static HRESULT WINAPI dr_load_info_GetIids(IAsyncInfo *iface, ULONG *iid_count, IID **iids)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    return IAsyncOperation_UINT32_GetIids(&impl->IAsyncOperation_UINT32_iface, iid_count, iids);
+}
+
+static HRESULT WINAPI dr_load_info_GetRuntimeClassName(IAsyncInfo *iface, HSTRING *class_name)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    return IAsyncOperation_UINT32_GetRuntimeClassName(&impl->IAsyncOperation_UINT32_iface, class_name);
+}
+
+static HRESULT WINAPI dr_load_info_GetTrustLevel(IAsyncInfo *iface, TrustLevel *trust_level)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    return IAsyncOperation_UINT32_GetTrustLevel(&impl->IAsyncOperation_UINT32_iface, trust_level);
+}
+
+static HRESULT WINAPI dr_load_info_get_Id(IAsyncInfo *iface, UINT32 *id)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    BOOL is_closed;
+
+    if (!id) return E_POINTER;
+    AcquireSRWLockShared(&impl->lock);
+    is_closed = impl->closed;
+    *id = impl->id;
+    ReleaseSRWLockShared(&impl->lock);
+    return is_closed ? E_ILLEGAL_METHOD_CALL : S_OK;
+}
+
+static HRESULT WINAPI dr_load_info_get_Status(IAsyncInfo *iface, AsyncStatus *status)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    BOOL is_closed;
+
+    if (!status) return E_POINTER;
+    AcquireSRWLockShared(&impl->lock);
+    is_closed = impl->closed;
+    *status = impl->status;
+    ReleaseSRWLockShared(&impl->lock);
+    return is_closed ? E_ILLEGAL_METHOD_CALL : S_OK;
+}
+
+static HRESULT WINAPI dr_load_info_get_ErrorCode(IAsyncInfo *iface, HRESULT *error_code)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    BOOL is_closed;
+
+    if (!error_code) return E_POINTER;
+    AcquireSRWLockShared(&impl->lock);
+    is_closed = impl->closed;
+    *error_code = impl->error;
+    ReleaseSRWLockShared(&impl->lock);
+    return is_closed ? E_ILLEGAL_METHOD_CALL : S_OK;
+}
+
+static HRESULT WINAPI dr_load_info_Cancel(IAsyncInfo *iface)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    BOOL is_closed;
+
+    AcquireSRWLockShared(&impl->lock);
+    is_closed = impl->closed;
+    ReleaseSRWLockShared(&impl->lock);
+    if (is_closed) return E_ILLEGAL_METHOD_CALL;
+    return impl->async_inner ? IAsyncInfo_Cancel(impl->async_inner) : S_OK;
+}
+
+static HRESULT WINAPI dr_load_info_Close(IAsyncInfo *iface)
+{
+    struct data_reader_load_op *impl = load_op_from_IAsyncInfo(iface);
+    BOOL already_closed;
+
+    AcquireSRWLockExclusive(&impl->lock);
+    already_closed = impl->closed;
+    impl->closed = TRUE;
+    ReleaseSRWLockExclusive(&impl->lock);
+    if (!already_closed && impl->async_inner)
+        return IAsyncInfo_Close(impl->async_inner);
+    return S_OK;
+}
+
+static const IAsyncInfoVtbl dr_load_info_vtbl =
+{
+    dr_load_info_QueryInterface,
+    dr_load_info_AddRef,
+    dr_load_info_Release,
+    dr_load_info_GetIids,
+    dr_load_info_GetRuntimeClassName,
+    dr_load_info_GetTrustLevel,
+    dr_load_info_get_Id,
+    dr_load_info_get_Status,
+    dr_load_info_get_ErrorCode,
+    dr_load_info_Cancel,
+    dr_load_info_Close,
 };
 
 static HRESULT WINAPI dr_load_op_QueryInterface(IAsyncOperation_UINT32 *iface, REFIID iid, void **out)
@@ -1534,8 +1712,8 @@ static HRESULT WINAPI dr_load_op_QueryInterface(IAsyncOperation_UINT32 *iface, R
     }
     if (IsEqualGUID(iid, &IID_IAsyncInfo))
     {
-        IAsyncInfo_AddRef(impl->async_inner);
-        *out = impl->async_inner;
+        IAsyncOperation_UINT32_AddRef(iface);
+        *out = &impl->IAsyncInfo_iface;
         return S_OK;
     }
     *out = NULL;
@@ -1589,20 +1767,30 @@ static HRESULT WINAPI dr_load_op_put_Completed(IAsyncOperation_UINT32 *iface,
         IAsyncOperationCompletedHandler_UINT32 *handler)
 {
     struct data_reader_load_op *impl = load_op_from_IAsyncOperation(iface);
+    IAsyncOperationCompletedHandler_UINT32 *prev_handler;
     AsyncStatus cur_status;
+    HRESULT hr = S_OK;
 
     AcquireSRWLockExclusive(&impl->lock);
-    if (impl->outer_handler)
-        IAsyncOperationCompletedHandler_UINT32_Release(impl->outer_handler);
+    prev_handler = impl->outer_handler;
     impl->outer_handler = handler;
     if (handler)
         IAsyncOperationCompletedHandler_UINT32_AddRef(handler);
     cur_status = impl->status;
     ReleaseSRWLockExclusive(&impl->lock);
 
+    if (prev_handler)
+        IAsyncOperationCompletedHandler_UINT32_Release(prev_handler);
+
     if (cur_status && handler)
-        return IAsyncOperationCompletedHandler_UINT32_Invoke(handler, iface, cur_status);
-    return S_OK;
+    {
+        IAsyncOperation_UINT32_AddRef(iface);
+        IAsyncOperationCompletedHandler_UINT32_AddRef(handler);
+        hr = IAsyncOperationCompletedHandler_UINT32_Invoke(handler, iface, cur_status);
+        IAsyncOperationCompletedHandler_UINT32_Release(handler);
+        IAsyncOperation_UINT32_Release(iface);
+    }
+    return hr;
 }
 
 static HRESULT WINAPI dr_load_op_get_Completed(IAsyncOperation_UINT32 *iface,
@@ -1660,8 +1848,10 @@ static HRESULT data_reader_load_op_create(struct data_reader *reader,
         return E_OUTOFMEMORY;
 
     impl->IAsyncOperation_UINT32_iface.lpVtbl = &dr_load_op_vtbl;
+    impl->IAsyncInfo_iface.lpVtbl = &dr_load_info_vtbl;
     impl->handler_iface.lpVtbl = &dr_load_handler_vtbl;
     impl->ref = 1;
+    impl->id = (UINT32)InterlockedIncrement(&next_dr_load_op_id);
     InitializeSRWLock(&impl->lock);
     impl->reader = reader;
     IDataReader_AddRef(&reader->IDataReader_iface);
@@ -1884,6 +2074,11 @@ static HRESULT data_reader_read_raw(struct data_reader *impl, void *dst, UINT32 
     }
     if (size)
     {
+        if (!impl->data)
+        {
+            ReleaseSRWLockExclusive(&impl->lock);
+            return E_UNEXPECTED;
+        }
         memcpy(dst, impl->data + impl->cursor, size);
         impl->cursor += size;
     }
@@ -1935,6 +2130,11 @@ static HRESULT WINAPI data_reader_ReadBuffer(IDataReader *iface, UINT32 length, 
     {
         ReleaseSRWLockExclusive(&impl->lock);
         return E_BOUNDS;
+    }
+    if (length && !impl->data)
+    {
+        ReleaseSRWLockExclusive(&impl->lock);
+        return E_UNEXPECTED;
     }
 
     hr = buffer_create_with_capacity(length, &out_buf);
@@ -2157,8 +2357,18 @@ static HRESULT WINAPI data_reader_ReadString(IDataReader *iface, UINT32 code_uni
             hr = E_BOUNDS;
             break;
         }
+        if (!impl->data)
+        {
+            hr = E_UNEXPECTED;
+            break;
+        }
+        if (code_unit_count > (UINT32)INT_MAX)
+        {
+            hr = E_OUTOFMEMORY;
+            break;
+        }
         src = (const char *)(impl->data + impl->cursor);
-        wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, src, code_unit_count, NULL, 0);
+        wlen = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, src, (int)code_unit_count, NULL, 0);
         if (wlen <= 0)
         {
             DWORD err = GetLastError();
@@ -2167,7 +2377,7 @@ static HRESULT WINAPI data_reader_ReadString(IDataReader *iface, UINT32 code_uni
         }
         if (SUCCEEDED(hr = WindowsPreallocateStringBuffer((UINT32)wlen, &wbuf, &hbuf)))
         {
-            if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, src, code_unit_count, wbuf, wlen) <= 0)
+            if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, src, (int)code_unit_count, wbuf, wlen) <= 0)
             {
                 DWORD err = GetLastError();
                 WindowsDeleteStringBuffer(hbuf);
@@ -2191,6 +2401,11 @@ static HRESULT WINAPI data_reader_ReadString(IDataReader *iface, UINT32 code_uni
             hr = E_BOUNDS;
             break;
         }
+        if (!impl->data)
+        {
+            hr = E_UNEXPECTED;
+            break;
+        }
         hr = WindowsCreateString((const WCHAR *)(impl->data + impl->cursor), code_unit_count, value);
         if (SUCCEEDED(hr))
             impl->cursor += code_unit_count * 2;
@@ -2206,6 +2421,11 @@ static HRESULT WINAPI data_reader_ReadString(IDataReader *iface, UINT32 code_uni
         if (code_unit_count > remaining / 2)
         {
             hr = E_BOUNDS;
+            break;
+        }
+        if (!impl->data)
+        {
+            hr = E_UNEXPECTED;
             break;
         }
         src = impl->data + impl->cursor;

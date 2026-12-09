@@ -265,7 +265,7 @@ static BOOL is_safe_relative_path(const WCHAR *path)
 static WCHAR *get_final_path_dup(const WCHAR *path)
 {
     HANDLE h;
-    DWORD needed;
+    DWORD needed, res;
     WCHAR *buf;
 
     h = CreateFileW(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -287,13 +287,13 @@ static WCHAR *get_final_path_dup(const WCHAR *path)
         return NULL;
     }
 
-    if (!GetFinalPathNameByHandleW(h, buf, needed + 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS))
+    res = GetFinalPathNameByHandleW(h, buf, needed + 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    CloseHandle(h);
+    if (!res || res >= needed + 1)
     {
         free(buf);
-        CloseHandle(h);
         return NULL;
     }
-    CloseHandle(h);
     return buf;
 }
 
@@ -305,7 +305,21 @@ static BOOL verify_path_within_root(const WCHAR *root, const WCHAR *candidate)
 
     final_cand = get_final_path_dup(candidate);
     if (!final_cand)
-        return TRUE; /* Non-existent target will fail later in LoadLibraryExW */
+    {
+        /* LoadLibraryExW auto-appends .dll when no extension/trailing dot is given;
+         * resolve candidate + ".dll" as well, and fail closed if neither resolves. */
+        size_t clen = wcslen(candidate);
+        WCHAR *with_dll = malloc((clen + 5) * sizeof(WCHAR));
+        if (with_dll)
+        {
+            memcpy(with_dll, candidate, clen * sizeof(WCHAR));
+            memcpy(with_dll + clen, L".dll", 5 * sizeof(WCHAR));
+            final_cand = get_final_path_dup(with_dll);
+            free(with_dll);
+        }
+        if (!final_cand)
+            return FALSE;
+    }
 
     final_root = get_final_path_dup(root);
     if (final_root)
@@ -363,9 +377,11 @@ static BOOL read_file_to_wide(const WCHAR *path, WCHAR **out_text, size_t *out_l
     raw[bytes_read] = 0;
     raw[bytes_read + 1] = 0;
 
-    if (bytes_read >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
+    if (bytes_read >= 2 && ((raw[0] == 0xFF && raw[1] == 0xFE) || (raw[0] == 0xFE && raw[1] == 0xFF)))
     {
-        size_t chars;
+        BOOL is_be = (raw[0] == 0xFE);
+        size_t chars, i;
+
         if (bytes_read == 2 || ((bytes_read - 2) & 1))
         {
             free(raw);
@@ -378,7 +394,13 @@ static BOOL read_file_to_wide(const WCHAR *path, WCHAR **out_text, size_t *out_l
             free(raw);
             return FALSE;
         }
-        memcpy(wbuf, raw + 2, chars * sizeof(WCHAR));
+        if (is_be)
+        {
+            for (i = 0; i < chars; i++)
+                wbuf[i] = ((WCHAR)raw[2 + i * 2] << 8) | raw[2 + i * 2 + 1];
+        }
+        else
+            memcpy(wbuf, raw + 2, chars * sizeof(WCHAR));
         wbuf[chars] = 0;
         free(raw);
         *out_text = wbuf;
@@ -1081,18 +1103,23 @@ HRESULT WINAPI DECLSPEC_HOTPATCH RoGetActivationFactory(HSTRING classid, REFIID 
         return CO_E_NOTINITIALIZED;
     }
 
-    hr = apartment_get_activation_factory_dll(apt, info.dll_path, (void **)&pDllGetActivationFactory);
-    apartment_release(apt);
-    if (FAILED(hr))
     {
-        ERR("Failed to load activation factory DLL %s, hr %#lx\n", debugstr_w(info.dll_path), hr);
-        free_class_info(&info);
-        return hr;
+        struct opendll *dll = NULL;
+
+        hr = apartment_get_activation_factory_dll(apt, info.dll_path, (void **)&pDllGetActivationFactory, &dll);
+        apartment_release(apt);
+        if (FAILED(hr))
+        {
+            ERR("Failed to load activation factory DLL %s, hr %#lx\n", debugstr_w(info.dll_path), hr);
+            free_class_info(&info);
+            return hr;
+        }
+
+        TRACE("Found library %s for class %s (origin %d)\n", debugstr_w(info.dll_path), debugstr_hstring(classid), info.origin);
+
+        hr = pDllGetActivationFactory(classid, &factory);
+        apartment_release_activation_factory_dll(dll);
     }
-
-    TRACE("Found library %s for class %s (origin %d)\n", debugstr_w(info.dll_path), debugstr_hstring(classid), info.origin);
-
-    hr = pDllGetActivationFactory(classid, &factory);
     if (SUCCEEDED(hr))
     {
         hr = verify_factory_trust_level(factory, info.origin, info.has_trust_level, info.trust_level);
@@ -1614,14 +1641,21 @@ struct sig_buf
     size_t cap;
 };
 
+#define MAX_PARAM_SIG_LEN (1u << 20)
+
 static BOOL sig_append_n(struct sig_buf *sb, const char *str, size_t n)
 {
-    if (sb->len + n + 1 > sb->cap)
+    size_t needed;
+
+    if (n >= MAX_PARAM_SIG_LEN || sb->len > MAX_PARAM_SIG_LEN - 1 - n)
+        return FALSE;
+    needed = sb->len + n + 1;
+    if (needed > sb->cap)
     {
-        size_t new_cap = sb->cap ? sb->cap * 2 : 128;
+        size_t new_cap = sb->cap ? sb->cap : 128;
         char *new_data;
-        while (new_cap < sb->len + n + 1)
-            new_cap *= 2;
+        while (new_cap < needed)
+            new_cap = (new_cap >= MAX_PARAM_SIG_LEN / 2) ? MAX_PARAM_SIG_LEN : new_cap * 2;
         new_data = realloc(sb->data, new_cap);
         if (!new_data)
             return FALSE;
@@ -2792,10 +2826,13 @@ static ULONG WINAPI rei_lang_Release(ILanguageExceptionErrorInfo2 *iface)
 static HRESULT WINAPI rei_lang_GetLanguageException(ILanguageExceptionErrorInfo2 *iface, IUnknown **lang_ex)
 {
     struct restricted_error_info *impl = impl_from_ILanguageExceptionErrorInfo2(iface);
+    IUnknown *ex;
+
     if (!lang_ex) return E_POINTER;
-    *lang_ex = impl->lang_ex;
-    if (*lang_ex)
-        IUnknown_AddRef(*lang_ex);
+    ex = InterlockedCompareExchangePointer((void **)&impl->lang_ex, NULL, NULL);
+    *lang_ex = ex;
+    if (ex)
+        IUnknown_AddRef(ex);
     return S_OK;
 }
 
@@ -2812,10 +2849,11 @@ static HRESULT WINAPI rei_lang_GetPrevious(ILanguageExceptionErrorInfo2 *iface, 
 static HRESULT WINAPI rei_lang_CapturePropagationContext(ILanguageExceptionErrorInfo2 *iface, IUnknown *lang_ex)
 {
     struct restricted_error_info *impl = impl_from_ILanguageExceptionErrorInfo2(iface);
-    if (lang_ex && !impl->lang_ex)
+    if (lang_ex)
     {
-        impl->lang_ex = lang_ex;
         IUnknown_AddRef(lang_ex);
+        if (InterlockedCompareExchangePointer((void **)&impl->lang_ex, lang_ex, NULL) != NULL)
+            IUnknown_Release(lang_ex);
     }
     impl->stack_depth = RtlCaptureStackBackTrace(1, ARRAY_SIZE(impl->stack_frames), impl->stack_frames, NULL);
     return S_OK;
@@ -2824,11 +2862,12 @@ static HRESULT WINAPI rei_lang_CapturePropagationContext(ILanguageExceptionError
 static HRESULT WINAPI rei_lang_GetPropagationContextHead(ILanguageExceptionErrorInfo2 *iface, ILanguageExceptionErrorInfo2 **head)
 {
     ILanguageExceptionErrorInfo2 *cur = iface, *prev = NULL;
+    unsigned int hops;
     HRESULT hr;
 
     if (!head) return E_POINTER;
     cur->lpVtbl->AddRef(cur);
-    for (;;)
+    for (hops = 0; hops < 256; hops++)
     {
         prev = NULL;
         hr = cur->lpVtbl->GetPreviousLanguageExceptionErrorInfo(cur, &prev);

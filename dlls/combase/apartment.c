@@ -1401,13 +1401,15 @@ HRESULT apartment_unregister_shutdown(struct apartment *apt, void *cookie)
     return S_OK;
 }
 
-HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR *library_name, void **func)
+HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR *library_name,
+                                             void **func, struct opendll **dll_out)
 {
     struct apartment_loaded_dll *apartment_loaded_dll;
     BOOL found = FALSE;
     HRESULT hr = S_OK;
 
     *func = NULL;
+    if (dll_out) *dll_out = NULL;
 
     EnterCriticalSection(&apt->cs);
     LIST_FOR_EACH_ENTRY(apartment_loaded_dll, &apt->loaded_dlls, struct apartment_loaded_dll, entry)
@@ -1460,10 +1462,21 @@ HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR 
         *func = apartment_loaded_dll->dll->DllGetActivationFactory;
         if (!*func)
             hr = E_FAIL;
+        else if (dll_out)
+        {
+            InterlockedIncrement(&apartment_loaded_dll->dll->refs);
+            *dll_out = apartment_loaded_dll->dll;
+        }
     }
 
     LeaveCriticalSection(&apt->cs);
     return hr;
+}
+
+void apartment_release_activation_factory_dll(struct opendll *dll)
+{
+    if (dll)
+        apartment_release_dll(dll, TRUE);
 }
 
 void apartment_global_cleanup(void)

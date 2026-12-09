@@ -57,6 +57,8 @@ static HRESULT WINAPI tables_QueryInterface(IMetaDataTables *iface, REFIID iid, 
     TRACE("(%p, %s, %p)\n", iface, debugstr_guid(iid), out);
 
     if (!out) return E_POINTER;
+    *out = NULL;
+    if (!iid) return E_INVALIDARG;
 
     if (IsEqualGUID(&IID_IUnknown, iid) || IsEqualGUID(&IID_IMetaDataTables, iid))
     {
@@ -212,10 +214,9 @@ static HRESULT WINAPI tables_GetRow(IMetaDataTables *iface, ULONG idx_tbl, ULONG
 
     if (FAILED(hr = assembly_get_table(impl->assembly, idx_tbl, &table))) return hr;
 
-    assert(table.start);
+    if (!table.start || !idx_row || idx_row > table.num_rows) return E_INVALIDARG;
     idx_row--; /* Row indices are 1-based. */
-    if (idx_row >= table.num_rows) return E_INVALIDARG;
-    *(const BYTE **)row = table.start + (size_t)(table.row_size * idx_row);
+    *(const BYTE **)row = table.start + (size_t)table.row_size * idx_row;
     return S_OK;
 }
 
@@ -233,7 +234,10 @@ static HRESULT WINAPI tables_GetColumn(IMetaDataTables *iface, ULONG idx_tbl, UL
 
     memcpy(&raw_val, row + offset, size);
     if (type >= 64 && type <= 95) /* IsCodedTokenType */
-        raw_val = metadata_coded_value_as_token(idx_tbl, idx_col, raw_val);
+    {
+        if (FAILED(hr = metadata_coded_value_as_token(idx_tbl, idx_col, raw_val, &raw_val)))
+            return hr;
+    }
     *val = raw_val;
     return S_OK;
 }
@@ -396,6 +400,8 @@ static HRESULT token_enum_get_entries(struct token_enum *henum, mdToken *buf, UL
 {
     ULONG n = 0;
 
+    if (buf_len && !buf) return E_INVALIDARG;
+
     switch (henum->type)
     {
     case TOKEN_ENUM_RANGE:
@@ -406,8 +412,11 @@ static HRESULT token_enum_get_entries(struct token_enum *henum, mdToken *buf, UL
         if (henum->pos < henum->data.list.count)
         {
             n = min(buf_len, henum->data.list.count - henum->pos);
-            memcpy(buf, &henum->data.list.tokens[henum->pos], n * sizeof(*buf));
-            henum->pos += n;
+            if (n)
+            {
+                memcpy(buf, &henum->data.list.tokens[henum->pos], n * sizeof(*buf));
+                henum->pos += n;
+            }
         }
         break;
     }
@@ -504,8 +513,11 @@ static HRESULT WINAPI import_ResetEnum(IMetaDataImport2 *iface, HCORENUM henum, 
     switch (md_enum->type)
     {
     case TOKEN_ENUM_RANGE:
-        md_enum->pos = md_enum->data.range.start + idx;
+    {
+        ULONG range_len = md_enum->data.range.end - md_enum->data.range.start + 1;
+        md_enum->pos = (idx >= range_len) ? (md_enum->data.range.end + 1) : (md_enum->data.range.start + idx);
         break;
+    }
     case TOKEN_ENUM_LIST:
         md_enum->pos = idx;
         break;
@@ -780,7 +792,7 @@ static struct clr_type_path type_split_name(const char *nameA)
     struct clr_type_path path;
     const char *sep;
 
-    if ((sep = strrchr(nameA, '.')))
+    if ((sep = strrchr(nameA, '.')) && sep > nameA)
     {
         path.namespace = nameA;
         path.ns_len = sep - nameA;
@@ -798,9 +810,8 @@ static struct clr_type_path type_split_name(const char *nameA)
 
 static BOOL clr_type_path_equals(const struct clr_type_path *path1, const struct clr_type_path *path2)
 {
-    assert(!!path1->ns_len == !!path1->namespace[0] && !!path2->ns_len == !!path2->namespace[0]);
-
-    return path1->ns_len == path2->ns_len && !strncmp(path1->namespace, path2->namespace, path1->ns_len) &&
+    return path1->ns_len == path2->ns_len &&
+           (!path1->ns_len || !strncmp(path1->namespace, path2->namespace, path1->ns_len)) &&
            !strcmp(path1->type_name, path2->type_name);
 }
 
@@ -809,16 +820,16 @@ static BOOL clr_type_path_join(const struct clr_type_path *path, WCHAR *out, ULO
     ULONG full_name_len;
     char *full_name;
 
-    assert(!!path->ns_len == !!path->namespace[0]);
-
     full_name_len = path->ns_len + strlen(path->type_name) + 1;
     if (path->ns_len)
-        full_name_len++; /* For the dot seaparator */
+        full_name_len++; /* For the dot separator */
     if (!(full_name = malloc(full_name_len))) return FALSE;
     if (path->ns_len && path->type_name[0])
-        snprintf(full_name, full_name_len, "%s.%s", path->namespace, path->type_name);
+        snprintf(full_name, full_name_len, "%.*s.%s", (int)path->ns_len, path->namespace, path->type_name);
+    else if (path->ns_len)
+        snprintf(full_name, full_name_len, "%.*s", (int)path->ns_len, path->namespace);
     else
-        strcpy(full_name, path->ns_len ? path->namespace : path->type_name);
+        strcpy(full_name, path->type_name);
     *needed = MultiByteToWideChar(CP_ACP, 0, full_name, -1, NULL, 0);
     if (out && out_len)
     {
@@ -2749,14 +2760,15 @@ static HRESULT WINAPI import_GetCustomAttributeByName(IMetaDataImport2 *iface, m
         if (FAILED(hr)) goto done;
         if (parent == obj)
         {
-            struct clr_type_path cur_type_path;
-            const char *cur_ctor_name;
+            struct clr_type_path cur_type_path = { "", 0, "" };
+            const char *cur_ctor_name = NULL;
 
             hr = table_get_columns(&impl->IMetaDataTables_iface, TABLE_CUSTOMATTRIBUTE, row, 1, VAL_RAW, &type, 2,
                                    VAL_BLOB, &data_len, &data_blob, -1);
             if (FAILED(hr)) goto done;
             hr = token_hascustomattribute_get_name(&impl->IMetaDataImport2_iface, type, &cur_ctor_name, &cur_type_path);
             if (FAILED(hr)) goto done;
+            if (hr != S_OK || !cur_ctor_name) continue;
 
             if (strcmp(COR_CTOR_METHOD_NAME, cur_ctor_name))
             {
@@ -2897,10 +2909,39 @@ static HRESULT WINAPI import_GetNativeCallConvFromSig(IMetaDataImport2 *iface, c
     }
 }
 
+static HRESULT is_token_in_typedef1(IMetaDataTables *tables, enum table list_table, ULONG col,
+                                    ULONG target_rid, int *is_global)
+{
+    ULONG td_rows = 0, list_rows = 0, start = 0, end = 0;
+    HRESULT hr;
+
+    *is_global = FALSE;
+    if (FAILED((hr = table_get_num_rows(tables, TABLE_TYPEDEF, &td_rows)))) return hr;
+    if (FAILED((hr = table_get_num_rows(tables, list_table, &list_rows)))) return hr;
+    if (!td_rows || !target_rid || target_rid > list_rows) return S_OK;
+
+    if (FAILED((hr = IMetaDataTables_GetColumn(tables, TABLE_TYPEDEF, col, 1, &start)))) return hr;
+    start = RidFromToken(start);
+    if (!start || start > list_rows) return S_OK;
+
+    if (td_rows > 1)
+    {
+        if (FAILED((hr = IMetaDataTables_GetColumn(tables, TABLE_TYPEDEF, col, 2, &end)))) return hr;
+        end = RidFromToken(end);
+        if (!end || end > list_rows + 1) end = list_rows + 1;
+        end--;
+    }
+    else
+        end = list_rows;
+
+    if (start <= end && target_rid >= start && target_rid <= end)
+        *is_global = TRUE;
+    return S_OK;
+}
+
 static HRESULT WINAPI import_IsGlobal(IMetaDataImport2 *iface, mdToken token, int *is_global)
 {
-    mdTypeDef parent = mdTypeDefNil;
-    HRESULT hr = S_OK;
+    struct metadata_tables *impl = impl_from_IMetaDataImport2(iface);
 
     TRACE("(%p, %s, %p)\n", iface, debugstr_mdToken(token), is_global);
 
@@ -2913,13 +2954,11 @@ static HRESULT WINAPI import_IsGlobal(IMetaDataImport2 *iface, mdToken token, in
         *is_global = (RidFromToken(token) == 1);
         return S_OK;
     case mdtMethodDef:
-        hr = methoddef_get_parent_typedef(iface, token, &parent);
-        if (SUCCEEDED(hr)) *is_global = (RidFromToken(parent) == 1);
-        return hr;
+        return is_token_in_typedef1(&impl->IMetaDataTables_iface, TABLE_METHODDEF, 5,
+                                    RidFromToken(token), is_global);
     case mdtFieldDef:
-        hr = fielddef_get_parent_typedef(iface, token, &parent);
-        if (SUCCEEDED(hr)) *is_global = (RidFromToken(parent) == 1);
-        return hr;
+        return is_token_in_typedef1(&impl->IMetaDataTables_iface, TABLE_FIELD, 4,
+                                    RidFromToken(token), is_global);
     default:
         return E_INVALIDARG;
     }
@@ -3033,6 +3072,7 @@ static HRESULT WINAPI import2_EnumGenericParamConstraints(IMetaDataImport2 *ifac
 
     if (count) *count = 0;
     if (!ret_henum) return E_INVALIDARG;
+    if (!IsNilToken(param) && TypeFromToken(param) != mdtGenericParam) return S_FALSE;
 
     if (!*ret_henum)
     {

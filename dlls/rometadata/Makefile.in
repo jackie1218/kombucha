@@ -1,6 +1,6 @@
 MODULE    = rometadata.dll
 IMPORTLIB = rometadata
-IMPORTS   = combase
+IMPORTS   = combase oleaut32
 
 SOURCES = \
 	assembly.c \

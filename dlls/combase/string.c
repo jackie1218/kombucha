@@ -627,17 +627,19 @@ static HRESULT validate_and_extract_hstring_header(const BYTE *buf, BOOL is_64bi
 
     if (is_64bit)
     {
-        const struct hstring_header_64 *hdr = (const struct hstring_header_64 *)buf;
-        flags = hdr->flags;
-        len = hdr->length;
-        ref = hdr->string_ref;
+        struct hstring_header_64 hdr;
+        memcpy(&hdr, buf, sizeof(hdr));
+        flags = hdr.flags;
+        len = hdr.length;
+        ref = hdr.string_ref;
     }
     else
     {
-        const struct hstring_header_32 *hdr = (const struct hstring_header_32 *)buf;
-        flags = hdr->flags;
-        len = hdr->length;
-        ref = hdr->string_ref;
+        struct hstring_header_32 hdr;
+        memcpy(&hdr, buf, sizeof(hdr));
+        flags = hdr.flags;
+        len = hdr.length;
+        ref = hdr.string_ref;
     }
 
     if ((flags & 0x7FFFFFE0u) && flags != 0xF8B1A8BEu)

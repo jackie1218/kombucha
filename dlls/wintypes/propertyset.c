@@ -352,8 +352,11 @@ static BOOL bv_write( struct byte_vec *bv, const void *src, size_t n )
     if (bv->len + n < bv->len) return FALSE;
     if (bv->len + n > bv->cap)
     {
-        size_t new_cap = bv->cap ? bv->cap * 2 : 256;
+        size_t new_cap;
         BYTE *tmp;
+
+        if (bv->cap > ((size_t)-1) / 2) return FALSE;
+        new_cap = bv->cap ? bv->cap * 2 : 256;
         while (new_cap < bv->len + n)
         {
             if (new_cap > ((size_t)-1) / 2) return FALSE;
@@ -559,21 +562,16 @@ static HRESULT serialize_property_set( struct byte_vec *bv, IPropertySet *ps, un
 {
     IIterable_IKeyValuePair_HSTRING_IInspectable *iterable = NULL;
     IIterator_IKeyValuePair_HSTRING_IInspectable *iter = NULL;
-    IMap_HSTRING_IInspectable *map = NULL;
-    UINT32 count = 0;
+    size_t count_off;
+    UINT32 actual_count = 0;
     boolean has_cur = FALSE;
     HRESULT hr;
 
     if (depth > PSS_MAX_DEPTH)
         return E_FAIL;
 
-    if (FAILED(hr = IPropertySet_QueryInterface( ps, &IID_IMap_HSTRING_IInspectable, (void **)&map )))
-        return hr;
-    hr = IMap_HSTRING_IInspectable_get_Size( map, &count );
-    IMap_HSTRING_IInspectable_Release( map );
-    if (FAILED(hr)) return hr;
-
-    if (!bv_write_u32( bv, count ))
+    count_off = bv->len;
+    if (!bv_write_u32( bv, 0 ))
         return E_OUTOFMEMORY;
 
     if (FAILED(hr = IPropertySet_QueryInterface( ps, &IID_IIterable_IKeyValuePair_HSTRING_IInspectable, (void **)&iterable )))
@@ -637,10 +635,13 @@ static HRESULT serialize_property_set( struct byte_vec *bv, IPropertySet *ps, un
         if (val) IInspectable_Release( val );
         if (FAILED(hr)) break;
 
+        actual_count++;
         hr = IIterator_IKeyValuePair_HSTRING_IInspectable_MoveNext( iter, &has_cur );
     }
 
     IIterator_IKeyValuePair_HSTRING_IInspectable_Release( iter );
+    if (SUCCEEDED(hr))
+        memcpy( bv->data + count_off, &actual_count, sizeof(actual_count) );
     return hr;
 }
 
@@ -1026,9 +1027,14 @@ static HRESULT WINAPI pss_Serialize( IPropertySetSerializer *iface, IPropertySet
 static HRESULT WINAPI pss_Deserialize( IPropertySetSerializer *iface, IPropertySet *property_set, IBuffer *buffer )
 {
     IBufferByteAccess *access = NULL;
+    IPropertySet *staging = NULL;
+    IMap_HSTRING_IInspectable *dst_map = NULL;
+    IIterable_IKeyValuePair_HSTRING_IInspectable *iterable = NULL;
+    IIterator_IKeyValuePair_HSTRING_IInspectable *iter = NULL;
     struct byte_reader br;
     UINT32 len = 0, magic = 0, version = 0;
     BYTE *src = NULL;
+    boolean has_cur = FALSE;
     HRESULT hr;
 
     TRACE( "(%p, %p, %p)\n", iface, property_set, buffer );
@@ -1043,6 +1049,7 @@ static HRESULT WINAPI pss_Deserialize( IPropertySetSerializer *iface, IPropertyS
     hr = IBufferByteAccess_Buffer( access, &src );
     IBufferByteAccess_Release( access );
     if (FAILED(hr)) return hr;
+    if (len && !src) return E_FAIL;
 
     br.data = src;
     br.len = len;
@@ -1052,9 +1059,49 @@ static HRESULT WINAPI pss_Deserialize( IPropertySetSerializer *iface, IPropertyS
         magic != PSS_MAGIC || version != PSS_VERSION)
         return E_FAIL;
 
-    hr = deserialize_property_set( &br, property_set, 0 );
+    /* Stage into a temporary PropertySet so corrupt/trailing-byte input never partially mutates caller's map. */
+    if (FAILED(hr = property_set_create_internal( TRUE, &staging )))
+        return hr;
+
+    hr = deserialize_property_set( &br, staging, 0 );
     if (SUCCEEDED(hr) && br.pos != br.len)
-        return E_FAIL;
+        hr = E_FAIL;
+
+    if (SUCCEEDED(hr))
+        hr = IPropertySet_QueryInterface( property_set, &IID_IMap_HSTRING_IInspectable, (void **)&dst_map );
+    if (SUCCEEDED(hr))
+        hr = IPropertySet_QueryInterface( staging, &IID_IIterable_IKeyValuePair_HSTRING_IInspectable, (void **)&iterable );
+    if (SUCCEEDED(hr))
+        hr = IIterable_IKeyValuePair_HSTRING_IInspectable_First( iterable, &iter );
+    if (SUCCEEDED(hr))
+        hr = IIterator_IKeyValuePair_HSTRING_IInspectable_get_HasCurrent( iter, &has_cur );
+
+    while (SUCCEEDED(hr) && has_cur)
+    {
+        IKeyValuePair_HSTRING_IInspectable *pair = NULL;
+        HSTRING key = NULL;
+        IInspectable *val = NULL;
+        boolean replaced = FALSE;
+
+        if (FAILED(hr = IIterator_IKeyValuePair_HSTRING_IInspectable_get_Current( iter, &pair )))
+            break;
+        hr = IKeyValuePair_HSTRING_IInspectable_get_Key( pair, &key );
+        if (SUCCEEDED(hr))
+            hr = IKeyValuePair_HSTRING_IInspectable_get_Value( pair, &val );
+        IKeyValuePair_HSTRING_IInspectable_Release( pair );
+
+        if (SUCCEEDED(hr))
+            hr = IMap_HSTRING_IInspectable_Insert( dst_map, key, val, &replaced );
+        if (val) IInspectable_Release( val );
+        WindowsDeleteString( key );
+        if (FAILED(hr)) break;
+        hr = IIterator_IKeyValuePair_HSTRING_IInspectable_MoveNext( iter, &has_cur );
+    }
+
+    if (iter) IIterator_IKeyValuePair_HSTRING_IInspectable_Release( iter );
+    if (iterable) IIterable_IKeyValuePair_HSTRING_IInspectable_Release( iterable );
+    if (dst_map) IMap_HSTRING_IInspectable_Release( dst_map );
+    IPropertySet_Release( staging );
     return hr;
 }
 

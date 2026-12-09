@@ -22,6 +22,7 @@
 #define _DEFINE_META_DATA_META_CONSTANTS
 #include <windows.h>
 #include "initguid.h"
+#include "oleauto.h"
 #include "cor.h"
 #include "corhdr.h"
 #include "roapi.h"
@@ -1974,6 +1975,39 @@ static void test_MetaDataDispenserEx_options(void)
     ok(V_VT(&out) == VT_LPWSTR, "got vt %u\n", V_VT(&out));
     ok(V_BSTR(&out) && !wcscmp(V_BSTR(&out), L"WindowsRuntime 1.4"), "got str %s\n", debugstr_w(V_BSTR(&out)));
 
+    /* VT_BSTR deep-copy ownership, overwrite, and VariantClear safety */
+    {
+        BSTR b1 = SysAllocString(L"v4.0");
+        BSTR b2 = SysAllocString(L"v4.1");
+
+        VariantInit(&val);
+        V_VT(&val) = VT_BSTR;
+        V_BSTR(&val) = b1;
+        hr = IMetaDataDispenserEx_SetOption(dispenser_ex, &opt_ver, &val);
+        ok(hr == S_OK, "SetOption VT_BSTR 1 hr %#lx\n", hr);
+        SysFreeString(b1);
+
+        V_BSTR(&val) = b2;
+        hr = IMetaDataDispenserEx_SetOption(dispenser_ex, &opt_ver, &val);
+        ok(hr == S_OK, "SetOption VT_BSTR overwrite hr %#lx\n", hr);
+        SysFreeString(b2);
+
+        VariantInit(&out);
+        hr = IMetaDataDispenserEx_GetOption(dispenser_ex, &opt_ver, &out);
+        ok(hr == S_OK, "GetOption VT_BSTR 1 hr %#lx\n", hr);
+        ok(V_VT(&out) == VT_BSTR && V_BSTR(&out) && !wcscmp(V_BSTR(&out), L"v4.1"),
+           "got vt %u str %s\n", V_VT(&out), debugstr_w(V_BSTR(&out)));
+        VariantClear(&out);
+
+        /* Second GetOption must still return valid independent copy */
+        VariantInit(&out);
+        hr = IMetaDataDispenserEx_GetOption(dispenser_ex, &opt_ver, &out);
+        ok(hr == S_OK, "GetOption VT_BSTR 2 hr %#lx\n", hr);
+        ok(V_VT(&out) == VT_BSTR && V_BSTR(&out) && !wcscmp(V_BSTR(&out), L"v4.1"),
+           "got vt %u str %s\n", V_VT(&out), debugstr_w(V_BSTR(&out)));
+        VariantClear(&out);
+    }
+
     IMetaDataDispenserEx_Release(dispenser_ex);
 }
 
@@ -2558,7 +2592,101 @@ static void test_IMetaDataImport2_synthetic(void)
     ok(sig_len == sizeof(standalone_sig) && sig_blob && !memcmp(sig_blob, standalone_sig, sizeof(standalone_sig)),
        "unexpected standalone sig\n");
 
+    /* Non-mdtGenericParam token in EnumGenericParamConstraints -> S_FALSE */
+    henum = NULL;
+    count = 99;
+    hr = IMetaDataImport2_EnumGenericParamConstraints(md_import2, &henum, td_outer, gpcs, ARRAY_SIZE(gpcs), &count);
+    ok(hr == S_FALSE && count == 0 && henum == NULL,
+       "non-genericparam constraint enum got hr %#lx count %lu henum %p\n", hr, count, henum);
+
+    /* IsGlobal: TypeDef 1 (<Module>) -> TRUE; MethodDef 1 (owned by Outer) -> FALSE */
+    {
+        BOOL is_global = FALSE;
+        hr = IMetaDataImport2_IsGlobal(md_import2, TokenFromRid(1, mdtTypeDef), &is_global);
+        ok(hr == S_OK && is_global == TRUE, "IsGlobal(<Module>) hr %#lx val %d\n", hr, is_global);
+        is_global = TRUE;
+        hr = IMetaDataImport2_IsGlobal(md_import2, TokenFromRid(1, mdtMethodDef), &is_global);
+        ok(hr == S_OK && is_global == FALSE, "IsGlobal(Outer.add_Changed) hr %#lx val %d\n", hr, is_global);
+    }
+
+    /* IMetaDataTables bounds checks: absent table, out-of-range blob, 32-bit GUID index wrap */
+    {
+        IMetaDataTables *tables = NULL;
+        const BYTE *blob_ptr = NULL;
+        const GUID *guid_ptr = NULL;
+        void *row_ptr = NULL;
+        ULONG blob_sz = 0;
+
+        hr = IMetaDataImport2_QueryInterface(md_import2, &IID_IMetaDataTables, (void **)&tables);
+        ok(hr == S_OK && tables != NULL, "QI IMetaDataTables hr %#lx\n", hr);
+        if (tables)
+        {
+            hr = IMetaDataTables_GetRow(tables, TABLE_FIELD, 1, (const BYTE *)&row_ptr);
+            ok(hr == E_INVALIDARG, "GetRow(absent TABLE_FIELD) hr %#lx\n", hr);
+            hr = IMetaDataTables_GetBlob(tables, sizeof(img.blobs), &blob_sz, &blob_ptr);
+            ok(hr == E_INVALIDARG, "GetBlob(OOB) hr %#lx\n", hr);
+            hr = IMetaDataTables_GetGuid(tables, 0, &guid_ptr);
+            ok(hr == E_INVALIDARG, "GetGuid(0) hr %#lx\n", hr);
+            hr = IMetaDataTables_GetGuid(tables, 0x10000001u, &guid_ptr);
+            ok(hr == E_INVALIDARG, "GetGuid(wrap) hr %#lx\n", hr);
+            IMetaDataTables_Release(tables);
+        }
+    }
+
     IMetaDataImport2_Release(md_import2);
+
+    /* Synthetic variants: global method in <Module>, unterminated #Strings, truncated #Blob length */
+    hr = MetaDataGetDispenser(&CLSID_CorMetaDataDispenser, &IID_IMetaDataDispenser, (void **)&dispenser);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        struct synth_md img_var;
+        IMetaDataImport2 *md_var = NULL;
+        IMetaDataTables *tables_var = NULL;
+        BOOL is_global = FALSE;
+        const BYTE *blob_ptr = NULL;
+        ULONG blob_sz = 0;
+
+        /* Global MethodDef 1 owned by TypeDef 1 (<Module>): td[1].mlist = 2 */
+        img_var = img;
+        img_var.td[1].mlist = 2;
+        hr = IMetaDataDispenser_OpenScopeOnMemory(dispenser, &img_var, sizeof(img_var), 0,
+                                                  &IID_IMetaDataImport2, (IUnknown **)&md_var);
+        ok(hr == S_OK, "OpenScopeOnMemory global method hr %#lx\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IMetaDataImport2_IsGlobal(md_var, TokenFromRid(1, mdtMethodDef), &is_global);
+            ok(hr == S_OK && is_global == TRUE, "IsGlobal(global MethodDef 1) hr %#lx val %d\n", hr, is_global);
+            hr = IMetaDataImport2_IsGlobal(md_var, TokenFromRid(2, mdtMethodDef), &is_global);
+            ok(hr == S_OK && is_global == FALSE, "IsGlobal(non-global MethodDef 2) hr %#lx val %d\n", hr, is_global);
+            IMetaDataImport2_Release(md_var);
+        }
+
+        /* Unterminated #Strings heap must fail OpenScopeOnMemory with CLDB_E_FILE_CORRUPT */
+        img_var = img;
+        img_var.strings[sizeof(img_var.strings) - 1] = 'X';
+        md_var = NULL;
+        hr = IMetaDataDispenser_OpenScopeOnMemory(dispenser, &img_var, sizeof(img_var), 0,
+                                                  &IID_IMetaDataImport2, (IUnknown **)&md_var);
+        ok(hr == CLDB_E_FILE_CORRUPT && md_var == NULL,
+           "unterminated #Strings expected CLDB_E_FILE_CORRUPT, got %#lx\n", hr);
+        if (md_var) IMetaDataImport2_Release(md_var);
+
+        /* Truncated compressed length in #Blob must return E_INVALIDARG from GetBlob */
+        img_var = img;
+        img_var.blobs[20] = 0x7f; /* claims 127 bytes in a 32-byte #Blob heap */
+        hr = IMetaDataDispenser_OpenScopeOnMemory(dispenser, &img_var, sizeof(img_var), 0,
+                                                  &IID_IMetaDataTables, (IUnknown **)&tables_var);
+        ok(hr == S_OK, "OpenScopeOnMemory truncated blob hr %#lx\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IMetaDataTables_GetBlob(tables_var, 20, &blob_sz, &blob_ptr);
+            ok(hr == E_INVALIDARG, "GetBlob(truncated len) got %#lx\n", hr);
+            IMetaDataTables_Release(tables_var);
+        }
+
+        IMetaDataDispenser_Release(dispenser);
+    }
 }
 
 START_TEST(rometadata)

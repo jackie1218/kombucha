@@ -31,15 +31,15 @@ WINE_DEFAULT_DEBUG_CHANNEL(rometadata);
 struct dispenser_option
 {
     GUID id;
-    VARTYPE vt;
-    ULONG ul_val;
-    WCHAR *str_val;
+    VARIANT value;
+    WCHAR *lpwstr_copy;
 };
 
 struct metadata_dispenser
 {
     IMetaDataDispenserEx IMetaDataDispenserEx_iface;
     LONG refcount;
+    CRITICAL_SECTION cs;
     struct dispenser_option *options;
     ULONG options_count;
 };
@@ -91,8 +91,14 @@ static ULONG WINAPI MetaDataDispenser_Release(IMetaDataDispenserEx *iface)
     {
         ULONG i;
         for (i = 0; i < this->options_count; i++)
-            free(this->options[i].str_val);
+        {
+            if (V_VT(&this->options[i].value) == VT_LPWSTR)
+                free(this->options[i].lpwstr_copy);
+            else
+                VariantClear(&this->options[i].value);
+        }
         free(this->options);
+        DeleteCriticalSection(&this->cs);
         free(this);
     }
 
@@ -147,13 +153,41 @@ static HRESULT WINAPI MetaDataDispenser_SetOption(IMetaDataDispenserEx *iface, R
 {
     struct metadata_dispenser *this = impl_from_IMetaDataDispenserEx(iface);
     struct dispenser_option *opt = NULL;
+    VARIANT new_val, old_val;
+    WCHAR *new_lpwstr = NULL, *old_lpwstr = NULL;
+    BOOL had_old = FALSE;
     ULONG i;
+    HRESULT hr = S_OK;
 
     TRACE("%p %s %s\n", iface, debugstr_guid(option_id), debugstr_variant(value));
 
     if (!option_id || !value)
         return E_INVALIDARG;
 
+    VariantInit(&new_val);
+    VariantInit(&old_val);
+
+    if (V_VT(value) == VT_LPWSTR)
+    {
+        const WCHAR *src = (const WCHAR *)V_BYREF(value);
+        if (src)
+        {
+            size_t len = wcslen(src) + 1;
+            if (!(new_lpwstr = malloc(len * sizeof(WCHAR))))
+                return E_OUTOFMEMORY;
+            memcpy(new_lpwstr, src, len * sizeof(WCHAR));
+        }
+        V_VT(&new_val) = VT_LPWSTR;
+        V_BYREF(&new_val) = new_lpwstr;
+    }
+    else
+    {
+        hr = VariantCopy(&new_val, value);
+        if (FAILED(hr))
+            return hr;
+    }
+
+    EnterCriticalSection(&this->cs);
     for (i = 0; i < this->options_count; i++)
     {
         if (IsEqualGUID(&this->options[i].id, option_id))
@@ -165,43 +199,38 @@ static HRESULT WINAPI MetaDataDispenser_SetOption(IMetaDataDispenserEx *iface, R
     if (!opt)
     {
         struct dispenser_option *tmp = realloc(this->options, (this->options_count + 1) * sizeof(*tmp));
-        if (!tmp) return E_OUTOFMEMORY;
+        if (!tmp)
+        {
+            LeaveCriticalSection(&this->cs);
+            if (V_VT(&new_val) == VT_LPWSTR)
+                free(new_lpwstr);
+            else
+                VariantClear(&new_val);
+            return E_OUTOFMEMORY;
+        }
         this->options = tmp;
         opt = &this->options[this->options_count++];
         memset(opt, 0, sizeof(*opt));
+        VariantInit(&opt->value);
         opt->id = *option_id;
     }
-
-    free(opt->str_val);
-    opt->str_val = NULL;
-    opt->vt = V_VT(value);
-
-    switch (V_VT(value))
+    else
     {
-    case VT_UI4:
-    case VT_I4:
-    case VT_UINT:
-    case VT_INT:
-        opt->ul_val = V_UI4(value);
-        break;
-    case VT_UI2:
-    case VT_I2:
-    case VT_BOOL:
-        opt->ul_val = V_UI2(value);
-        break;
-    case VT_BSTR:
-    case VT_LPWSTR:
-        if (V_BSTR(value))
-        {
-            size_t len = wcslen(V_BSTR(value)) + 1;
-            if (!(opt->str_val = malloc(len * sizeof(WCHAR))))
-                return E_OUTOFMEMORY;
-            memcpy(opt->str_val, V_BSTR(value), len * sizeof(WCHAR));
-        }
-        break;
-    default:
-        opt->ul_val = V_UI4(value);
-        break;
+        had_old = TRUE;
+        old_val = opt->value;
+        old_lpwstr = opt->lpwstr_copy;
+    }
+
+    opt->value = new_val;
+    opt->lpwstr_copy = new_lpwstr;
+    LeaveCriticalSection(&this->cs);
+
+    if (had_old)
+    {
+        if (V_VT(&old_val) == VT_LPWSTR)
+            free(old_lpwstr);
+        else
+            VariantClear(&old_val);
     }
     return S_OK;
 }
@@ -210,26 +239,35 @@ static HRESULT WINAPI MetaDataDispenser_GetOption(IMetaDataDispenserEx *iface, R
 {
     struct metadata_dispenser *this = impl_from_IMetaDataDispenserEx(iface);
     ULONG i;
+    HRESULT hr = E_INVALIDARG;
 
     TRACE("%p %s %p\n", iface, debugstr_guid(optionid), value);
 
     if (!optionid || !value)
         return E_INVALIDARG;
 
+    VariantInit(value);
+
+    EnterCriticalSection(&this->cs);
     for (i = 0; i < this->options_count; i++)
     {
         if (IsEqualGUID(&this->options[i].id, optionid))
         {
-            memset(value, 0, sizeof(*value));
-            V_VT(value) = this->options[i].vt;
-            if (this->options[i].vt == VT_LPWSTR || this->options[i].vt == VT_BSTR)
-                V_BSTR(value) = this->options[i].str_val;
+            if (V_VT(&this->options[i].value) == VT_LPWSTR)
+            {
+                V_VT(value) = VT_LPWSTR;
+                V_BYREF(value) = this->options[i].lpwstr_copy;
+                hr = S_OK;
+            }
             else
-                V_UI4(value) = this->options[i].ul_val;
-            return S_OK;
+            {
+                hr = VariantCopy(value, &this->options[i].value);
+            }
+            break;
         }
     }
-    return E_INVALIDARG;
+    LeaveCriticalSection(&this->cs);
+    return hr;
 }
 
 static HRESULT WINAPI MetaDataDispenser_OpenScopeOnITypeInfo(IMetaDataDispenserEx *iface, ITypeInfo *type_info,
@@ -300,6 +338,7 @@ STDAPI MetaDataGetDispenser(REFCLSID rclsid, REFIID riid, void **obj)
 
     dispenser->IMetaDataDispenserEx_iface.lpVtbl = &MetaDataDispenserExVtbl;
     dispenser->refcount = 1;
+    InitializeCriticalSection(&dispenser->cs);
 
     hr = IMetaDataDispenserEx_QueryInterface(&dispenser->IMetaDataDispenserEx_iface, riid, obj);
     IMetaDataDispenserEx_Release(&dispenser->IMetaDataDispenserEx_iface);

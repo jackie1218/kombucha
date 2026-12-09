@@ -535,8 +535,7 @@ DEFINE_IINSPECTABLE_(mem_buffer_closable, IClosable, struct mem_buffer, impl_mem
 static HRESULT WINAPI mem_buffer_closable_Close(IClosable *iface)
 {
     struct mem_buffer *impl = impl_mem_buffer_from_IClosable(iface);
-    struct mem_buffer_ref **to_close = NULL;
-    size_t count = 0, cap = 0, i;
+    struct list to_close = LIST_INIT(to_close);
     struct mem_buffer_ref *ref_obj, *next;
 
     AcquireSRWLockExclusive(&impl->block->lock);
@@ -548,32 +547,17 @@ static HRESULT WINAPI mem_buffer_closable_Close(IClosable *iface)
             list_remove(&ref_obj->block_entry);
             ref_obj->in_block_list = FALSE;
             if (try_addref(&ref_obj->ref))
-            {
-                if (count == cap)
-                {
-                    size_t new_cap = cap ? cap * 2 : 8;
-                    struct mem_buffer_ref **tmp = realloc(to_close, new_cap * sizeof(*to_close));
-                    if (tmp)
-                    {
-                        to_close = tmp;
-                        cap = new_cap;
-                    }
-                }
-                if (count < cap)
-                    to_close[count++] = ref_obj;
-                else
-                    IMemoryBufferReference_Release(&ref_obj->IMemoryBufferReference_iface);
-            }
+                list_add_tail(&to_close, &ref_obj->block_entry);
         }
     }
     ReleaseSRWLockExclusive(&impl->block->lock);
 
-    for (i = 0; i < count; i++)
+    LIST_FOR_EACH_ENTRY_SAFE(ref_obj, next, &to_close, struct mem_buffer_ref, block_entry)
     {
-        mem_buffer_ref_fire_closed(to_close[i]);
-        IMemoryBufferReference_Release(&to_close[i]->IMemoryBufferReference_iface);
+        list_remove(&ref_obj->block_entry);
+        mem_buffer_ref_fire_closed(ref_obj);
+        IMemoryBufferReference_Release(&ref_obj->IMemoryBufferReference_iface);
     }
-    free(to_close);
     return S_OK;
 }
 
