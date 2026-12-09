@@ -484,6 +484,7 @@ apiset ext-ms-win-mininput-extensions-l1-1-0 =
 apiset ext-ms-win-mm-msacm-l1-1-0 = msacm32.dll
 apiset ext-ms-win-mm-pehelper-l1-1-0 = mf.dll
 apiset ext-ms-win-mm-wmvcore-l1-1-0 = wmvcore.dll
+apiset ext-ms-win-mrmcorer-resmanager-l1-1-0 = mrmcorer.dll
 apiset ext-ms-win-msa-device-l1-1-0 =
 apiset ext-ms-win-msi-misc-l1-1-0 = msi.dll
 apiset ext-ms-win-msimg-draw-l1-1-0 = msimg32.dll

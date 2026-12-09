@@ -1,0 +1,9 @@
+MODULE    = mrmcorer.dll
+IMPORTLIB = mrmcorer
+IMPORTS   = combase ole32 kernelbase advapi32 bcp47mrm bcp47langs
+
+SOURCES = \
+	classes.idl \
+	main.c \
+	pri.c \
+	winrt.c

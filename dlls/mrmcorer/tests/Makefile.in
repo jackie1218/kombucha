@@ -1,0 +1,5 @@
+TESTDLL = mrmcorer.dll
+IMPORTS = combase ole32 kernelbase mrmcorer
+
+SOURCES = \
+	mrmcorer.c
