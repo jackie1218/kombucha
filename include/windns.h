@@ -67,6 +67,16 @@ extern "C" {
 #define DNS_TYPE_DNAME      0x0027
 #define DNS_TYPE_SINK       0x0028
 #define DNS_TYPE_OPT        0x0029
+#define DNS_TYPE_DS         0x002b
+#define DNS_TYPE_RRSIG      0x002e
+#define DNS_TYPE_NSEC       0x002f
+#define DNS_TYPE_DNSKEY     0x0030
+#define DNS_TYPE_DHCID      0x0031
+#define DNS_TYPE_NSEC3      0x0032
+#define DNS_TYPE_NSEC3PARAM 0x0033
+#define DNS_TYPE_TLSA       0x0034
+#define DNS_TYPE_SVCB       0x0040
+#define DNS_TYPE_HTTPS      0x0041
 #define DNS_TYPE_UINFO      0x0064
 #define DNS_TYPE_UID        0x0065
 #define DNS_TYPE_GID        0x0066
@@ -130,6 +140,15 @@ typedef enum _DNS_NAME_FORMAT
     DnsNameWildcard,
     DnsNameSrvRecord
 } DNS_NAME_FORMAT;
+
+typedef enum _DNS_NAME_COMPARE_STATUS
+{
+    DnsNameCompareNotEqual,
+    DnsNameCompareEqual,
+    DnsNameCompareLeftParent,
+    DnsNameCompareRightParent,
+    DnsNameCompareInvalid
+} DNS_NAME_COMPARE_STATUS;
 
 typedef enum _DNS_FREE_TYPE
 {
@@ -582,6 +601,94 @@ typedef struct
 }
 DNS_OPT_DATA, *PDNS_OPT_DATA;
 
+typedef struct
+{
+    WORD wKeyTag;
+    BYTE chAlgorithm;
+    BYTE chDigestType;
+    WORD wDigestLength;
+    WORD wPad;
+    BYTE Digest[1];
+} DNS_DS_DATA, *PDNS_DS_DATA;
+
+typedef struct
+{
+    PSTR pNextDomainName;
+    WORD wTypeBitMapsLength;
+    WORD wPad;
+    BYTE TypeBitMaps[1];
+} DNS_NSEC_DATAA, *PDNS_NSEC_DATAA;
+
+typedef struct
+{
+    PWSTR pNextDomainName;
+    WORD wTypeBitMapsLength;
+    WORD wPad;
+    BYTE TypeBitMaps[1];
+} DNS_NSEC_DATAW, *PDNS_NSEC_DATAW;
+
+DECL_WINELIB_TYPE_AW(DNS_NSEC_DATA)
+DECL_WINELIB_TYPE_AW(PDNS_NSEC_DATA)
+
+typedef struct
+{
+    BYTE chAlgorithm;
+    BYTE bFlags;
+    WORD wIterations;
+    BYTE bSaltLength;
+    BYTE bHashLength;
+    WORD wTypeBitMapsLength;
+    BYTE chData[1];
+} DNS_NSEC3_DATA, *PDNS_NSEC3_DATA;
+
+typedef struct
+{
+    BYTE chAlgorithm;
+    BYTE bFlags;
+    WORD wIterations;
+    BYTE bSaltLength;
+    BYTE bPad[3];
+    BYTE pbSalt[1];
+} DNS_NSEC3PARAM_DATA, *PDNS_NSEC3PARAM_DATA;
+
+typedef struct
+{
+    DWORD dwByteCount;
+    BYTE DHCID[1];
+} DNS_DHCID_DATA, *PDNS_DHCID_DATA;
+
+typedef struct
+{
+    BYTE bCertUsage;
+    BYTE bSelector;
+    BYTE bMatchingType;
+    WORD bCertificateAssociationDataLength;
+    BYTE bCertificateAssociationData[1];
+} DNS_TLSA_DATA, *PDNS_TLSA_DATA;
+
+typedef struct
+{
+    WORD wOrder;
+    WORD wPreference;
+    PSTR pFlags;
+    PSTR pService;
+    PSTR pRegularExpression;
+    PSTR pReplacement;
+} DNS_NAPTR_DATAA, *PDNS_NAPTR_DATAA;
+
+typedef struct
+{
+    WORD wOrder;
+    WORD wPreference;
+    PWSTR pFlags;
+    PWSTR pService;
+    PWSTR pRegularExpression;
+    PWSTR pReplacement;
+} DNS_NAPTR_DATAW, *PDNS_NAPTR_DATAW;
+
+DECL_WINELIB_TYPE_AW(DNS_NAPTR_DATA)
+DECL_WINELIB_TYPE_AW(PDNS_NAPTR_DATA)
+
 typedef struct _DnsRecordA
 {
     struct _DnsRecordA *pNext;
@@ -599,23 +706,30 @@ typedef struct _DnsRecordA
     {
         DNS_A_DATA A;
         DNS_SOA_DATAA SOA, Soa;
-        DNS_PTR_DATAA PTR, Ptr, NS, Ns, CNAME, Cname, MB, Mb, MD, Md, MF, Mf, MG, Mg, MR, Mr;
+        DNS_PTR_DATAA PTR, Ptr, NS, Ns, CNAME, Cname, DNAME, Dname, MB, Mb, MD, Md, MF, Mf, MG, Mg, MR, Mr;
         DNS_MINFO_DATAA MINFO, Minfo, RP, Rp;
         DNS_MX_DATAA MX, Mx, AFSDB, Afsdb, RT, Rt;
         DNS_TXT_DATAA HINFO, Hinfo, ISDN, Isdn, TXT, Txt, X25;
         DNS_NULL_DATA Null;
         DNS_WKS_DATA WKS, Wks;
         DNS_AAAA_DATA AAAA;
-        DNS_KEY_DATA KEY, Key;
-        DNS_SIG_DATAA SIG, Sig;
+        DNS_KEY_DATA KEY, Key, DNSKEY, Dnskey;
+        DNS_SIG_DATAA SIG, Sig, RRSIG, Rrsig;
         DNS_ATMA_DATA ATMA, Atma;
         DNS_NXT_DATAA NXT, Nxt;
         DNS_SRV_DATAA SRV, Srv;
+        DNS_NAPTR_DATAA NAPTR, Naptr;
+        DNS_OPT_DATA OPT, Opt;
+        DNS_DS_DATA DS, Ds;
+        DNS_NSEC_DATAA NSEC, Nsec;
+        DNS_NSEC3_DATA NSEC3, Nsec3;
+        DNS_NSEC3PARAM_DATA NSEC3PARAM, Nsec3Param;
+        DNS_DHCID_DATA DHCID, Dhcid;
+        DNS_TLSA_DATA TLSA, Tlsa;
         DNS_TKEY_DATAA TKEY, Tkey;
         DNS_TSIG_DATAA TSIG, Tsig;
         DNS_WINS_DATA WINS, Wins;
         DNS_WINSR_DATAA WINSR, WinsR, NBSTAT, Nbstat;
-        DNS_OPT_DATA OPT, Opt;
     } Data;
 } DNS_RECORDA, *PDNS_RECORDA;
 
@@ -636,23 +750,30 @@ typedef struct _DnsRecordW
     {
         DNS_A_DATA A;
         DNS_SOA_DATAW SOA, Soa;
-        DNS_PTR_DATAW PTR, Ptr, NS, Ns, CNAME, Cname, MB, Mb, MD, Md, MF, Mf, MG, Mg, MR, Mr;
+        DNS_PTR_DATAW PTR, Ptr, NS, Ns, CNAME, Cname, DNAME, Dname, MB, Mb, MD, Md, MF, Mf, MG, Mg, MR, Mr;
         DNS_MINFO_DATAW MINFO, Minfo, RP, Rp;
         DNS_MX_DATAW MX, Mx, AFSDB, Afsdb, RT, Rt;
         DNS_TXT_DATAW HINFO, Hinfo, ISDN, Isdn, TXT, Txt, X25;
         DNS_NULL_DATA Null;
         DNS_WKS_DATA WKS, Wks;
         DNS_AAAA_DATA AAAA;
-        DNS_KEY_DATA KEY, Key;
-        DNS_SIG_DATAW SIG, Sig;
+        DNS_KEY_DATA KEY, Key, DNSKEY, Dnskey;
+        DNS_SIG_DATAW SIG, Sig, RRSIG, Rrsig;
         DNS_ATMA_DATA ATMA, Atma;
         DNS_NXT_DATAW NXT, Nxt;
         DNS_SRV_DATAW SRV, Srv;
+        DNS_NAPTR_DATAW NAPTR, Naptr;
+        DNS_OPT_DATA OPT, Opt;
+        DNS_DS_DATA DS, Ds;
+        DNS_NSEC_DATAW NSEC, Nsec;
+        DNS_NSEC3_DATA NSEC3, Nsec3;
+        DNS_NSEC3PARAM_DATA NSEC3PARAM, Nsec3Param;
+        DNS_DHCID_DATA DHCID, Dhcid;
+        DNS_TLSA_DATA TLSA, Tlsa;
         DNS_TKEY_DATAW TKEY, Tkey;
         DNS_TSIG_DATAW TSIG, Tsig;
         DNS_WINS_DATA WINS, Wins;
         DNS_WINSR_DATAW WINSR, WinsR, NBSTAT, Nbstat;
-        DNS_OPT_DATA OPT, Opt;
     } Data;
 } DNS_RECORDW, *PDNS_RECORDW;
 
@@ -734,6 +855,35 @@ typedef void WINAPI DNS_QUERY_COMPLETION_ROUTINE(void*,DNS_QUERY_RESULT*);
 typedef DNS_QUERY_COMPLETION_ROUTINE *PDNS_QUERY_COMPLETION_ROUTINE;
 
 #define DNS_QUERY_REQUEST_VERSION1  0x1
+#define DNS_QUERY_REQUEST_VERSION2  0x2
+#define DNS_QUERY_REQUEST_VERSION3  0x3
+
+#define DNS_CUSTOM_SERVER_TYPE_UDP       0x1
+#define DNS_CUSTOM_SERVER_TYPE_DOH       0x2
+#define DNS_CUSTOM_SERVER_TYPE_DOT       0x3
+
+#define DNS_CUSTOM_SERVER_UDP_FALLBACK   0x1
+#define DNS_CUSTOM_SERVER_NO_ENCRYPTION  0x2
+
+typedef struct _DNS_CUSTOM_SERVER
+{
+    DWORD dwServerType;
+    ULONG64 ullFlags;
+    union
+    {
+        PWSTR pwszTemplate;
+        PWSTR pwszHostname;
+    };
+#ifdef __WS2IPDEF__
+    SOCKADDR_INET ServerAddr;
+#else
+    union
+    {
+        USHORT si_family;
+        ULONG  raw[7];
+    } ServerAddr;
+#endif
+} DNS_CUSTOM_SERVER;
 
 typedef struct _DNS_QUERY_REQUEST
 {
@@ -746,6 +896,22 @@ typedef struct _DNS_QUERY_REQUEST
     PDNS_QUERY_COMPLETION_ROUTINE pQueryCompletionCallback;
     void *pQueryContext;
 } DNS_QUERY_REQUEST, *PDNS_QUERY_REQUEST;
+
+typedef struct _DNS_QUERY_REQUEST3
+{
+    ULONG Version;
+    const WCHAR *QueryName;
+    WORD QueryType;
+    ULONG64 QueryOptions;
+    PDNS_ADDR_ARRAY pDnsServerList;
+    ULONG InterfaceIndex;
+    PDNS_QUERY_COMPLETION_ROUTINE pQueryCompletionCallback;
+    void *pQueryContext;
+    BOOL isNetworkQueryRequired;
+    DWORD RequiredNetworkIndex;
+    DWORD cCustomServers;
+    DNS_CUSTOM_SERVER *pCustomServers;
+} DNS_QUERY_REQUEST3, *PDNS_QUERY_REQUEST3;
 
 typedef struct _DNS_QUERY_CANCEL
 {
@@ -861,7 +1027,19 @@ DNS_STATUS WINAPI DnsModifyRecordsInSet_UTF8(PDNS_RECORDA,PDNS_RECORDA,DWORD,HAN
 #define DnsModifyRecordsInSet WINELIB_NAME_AW(DnsModifyRecordsInSet_)
 BOOL WINAPI DnsNameCompare_A(PCSTR,PCSTR);
 BOOL WINAPI DnsNameCompare_W(PCWSTR,PCWSTR);
+BOOL WINAPI DnsNameCompare_UTF8(PCSTR,PCSTR);
 #define DnsNameCompare WINELIB_NAME_AW(DnsNameCompare_)
+DNS_NAME_COMPARE_STATUS WINAPI DnsNameCompareEx_A(PCSTR,PCSTR,DWORD);
+DNS_NAME_COMPARE_STATUS WINAPI DnsNameCompareEx_W(PCWSTR,PCWSTR,DWORD);
+DNS_NAME_COMPARE_STATUS WINAPI DnsNameCompareEx_UTF8(PCSTR,PCSTR,DWORD);
+#define DnsNameCompareEx WINELIB_NAME_AW(DnsNameCompareEx_)
+#ifndef WINE_UNIX_LIB
+const char * FASTCALL DnsStatusString(DNS_STATUS);
+DNS_STATUS FASTCALL DnsMapRcodeToStatus(BYTE);
+BOOL FASTCALL DnsIsStatusRcode(DNS_STATUS);
+#endif
+const char * WINAPI DnsRecordStringForType(WORD);
+WORD WINAPI DnsRecordTypeForName(PCHAR,DWORD);
 DNS_STATUS WINAPI DnsQuery_A(PCSTR,WORD,DWORD,PVOID,PDNS_RECORDA*,PVOID*);
 DNS_STATUS WINAPI DnsQuery_W(PCWSTR,WORD,DWORD,PVOID,PDNS_RECORDW*,PVOID*);
 DNS_STATUS WINAPI DnsQuery_UTF8(PCSTR,WORD,DWORD,PVOID,PDNS_RECORDA*,PVOID*);

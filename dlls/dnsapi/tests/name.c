@@ -222,9 +222,131 @@ static void test_DnsFlushResolverCacheEntry_A(void)
     ok( ret, "got %d\n", ret );
 }
 
+static void test_DnsValidateName_edge_cases( void )
+{
+    char label63[64], label64[65], name254[255], name255_dot[256], name256[257];
+    DNS_STATUS status;
+
+    /* Invalid format enum values */
+    status = DnsValidateName_A( "example.com", (DNS_NAME_FORMAT)7 );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+    status = DnsValidateName_W( L"example.com", (DNS_NAME_FORMAT)-1 );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+    status = DnsValidateName_UTF8( "example.com", (DNS_NAME_FORMAT)100 );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    /* SRV record rules */
+    ok( DnsValidateName_A( "_http._tcp.example.com", DnsNameSrvRecord ) == ERROR_SUCCESS, "failed\n" );
+    ok( DnsValidateName_A( "http._tcp.example.com", DnsNameSrvRecord ) == ERROR_INVALID_NAME, "failed\n" );
+    ok( DnsValidateName_A( "_ht_tp.example.com", DnsNameSrvRecord ) == DNS_ERROR_NON_RFC_NAME, "failed\n" );
+
+    /* Wildcard rules */
+    ok( DnsValidateName_A( "*.example.com", DnsNameWildcard ) == ERROR_SUCCESS, "failed\n" );
+    ok( DnsValidateName_A( "*", DnsNameWildcard ) == ERROR_SUCCESS, "failed\n" );
+    ok( DnsValidateName_A( "a.*.example.com", DnsNameWildcard ) == ERROR_INVALID_NAME, "failed\n" );
+    ok( DnsValidateName_A( "*.a*", DnsNameWildcard ) == DNS_ERROR_INVALID_NAME_CHAR, "failed\n" );
+
+    /* Boundary lengths */
+    memset( label63, 'a', 63 ); label63[63] = 0;
+    memset( label64, 'a', 64 ); label64[64] = 0;
+    ok( DnsValidateName_A( label63, DnsNameDomainLabel ) == ERROR_SUCCESS, "63-byte label failed\n" );
+    ok( DnsValidateName_A( label64, DnsNameDomainLabel ) == ERROR_INVALID_NAME, "64-byte label succeeded\n" );
+
+    /* 63 + 1 + 63 + 1 + 63 + 1 + 62 = 254 bytes */
+    memset( name254, 'a', 254 );
+    name254[63] = name254[127] = name254[191] = '.';
+    name254[254] = 0;
+    ok( DnsValidateName_A( name254, DnsNameDomain ) == ERROR_SUCCESS, "254-byte domain failed\n" );
+
+    memcpy( name255_dot, name254, 254 );
+    name255_dot[254] = '.';
+    name255_dot[255] = 0;
+    ok( DnsValidateName_A( name255_dot, DnsNameDomain ) == ERROR_SUCCESS, "255-byte dotted domain failed\n" );
+
+    memcpy( name256, name254, 254 );
+    name256[254] = 'b';
+    name256[255] = '.';
+    name256[256] = 0;
+    ok( DnsValidateName_A( name256, DnsNameDomain ) == ERROR_INVALID_NAME, "256-byte domain succeeded\n" );
+
+    /* UTF-8 validation */
+    ok( DnsValidateName_UTF8( "caf\xc3\xa9.com", DnsNameDomain ) == DNS_ERROR_NON_RFC_NAME, "valid UTF-8 failed\n" );
+    ok( DnsValidateName_UTF8( "\xff.com", DnsNameDomain ) == ERROR_INVALID_NAME, "invalid UTF-8 succeeded\n" );
+}
+
+static void test_DnsNameCompareEx( void )
+{
+    ok( DnsNameCompareEx_A( NULL, "a.com", 0 ) == DnsNameCompareInvalid, "failed\n" );
+    ok( DnsNameCompareEx_A( "a.com", NULL, 0 ) == DnsNameCompareInvalid, "failed\n" );
+    ok( DnsNameCompareEx_A( "a..b", "a.b", 0 ) == DnsNameCompareInvalid, "failed\n" );
+    ok( DnsNameCompareEx_A( "Example.COM", "example.com.", 0 ) == DnsNameCompareEqual, "failed\n" );
+    ok( DnsNameCompareEx_A( "example.com", "a.b.example.com", 0 ) == DnsNameCompareLeftParent, "failed\n" );
+    ok( DnsNameCompareEx_A( ".", "com", 0 ) == DnsNameCompareLeftParent, "failed\n" );
+    ok( DnsNameCompareEx_A( "www.example.com", "example.com", 0 ) == DnsNameCompareRightParent, "failed\n" );
+    ok( DnsNameCompareEx_A( "ample.com", "example.com", 0 ) == DnsNameCompareNotEqual, "failed\n" );
+    ok( DnsNameCompareEx_A( "_a.example.com", "_A.example.com.", 0 ) == DnsNameCompareEqual, "failed\n" );
+
+    ok( DnsNameCompareEx_W( L"Example.COM", L"example.com.", 0 ) == DnsNameCompareEqual, "failed\n" );
+    ok( DnsNameCompareEx_W( L"example.com", L"sub.example.com.", 0 ) == DnsNameCompareLeftParent, "failed\n" );
+    ok( DnsNameCompareEx_W( L"sub.example.com", L"example.com", 0 ) == DnsNameCompareRightParent, "failed\n" );
+    ok( DnsNameCompareEx_W( L"a.com", L"b.com", 0 ) == DnsNameCompareNotEqual, "failed\n" );
+
+    ok( DnsNameCompareEx_UTF8( "caf\xc3\xa9.com", "CAF\xc3\x89.COM.", 0 ) == DnsNameCompareEqual, "failed\n" );
+    ok( DnsNameCompareEx_UTF8( "\xff.com", "a.com", 0 ) == DnsNameCompareInvalid, "failed\n" );
+}
+
+static void test_DnsNameCompare_UTF8( void )
+{
+    ok( DnsNameCompare_UTF8( NULL, NULL ) == TRUE, "failed\n" );
+    ok( DnsNameCompare_UTF8( NULL, "a" ) == FALSE, "failed\n" );
+    ok( DnsNameCompare_UTF8( "a", NULL ) == FALSE, "failed\n" );
+    ok( DnsNameCompare_UTF8( "foo.", "FOO" ) == TRUE, "failed\n" );
+    ok( DnsNameCompare_UTF8( "foo..", "foo." ) == FALSE, "failed\n" );
+    ok( DnsNameCompare_UTF8( "caf\xc3\xa9.com", "CAF\xc3\x89.COM." ) == TRUE, "failed\n" );
+    ok( DnsNameCompare_UTF8( "\xff", "\xff" ) == TRUE, "same pointer failed\n" );
+}
+
+static void test_string_copy_helpers( void )
+{
+    HMODULE dnsapi = GetModuleHandleA( "dnsapi.dll" );
+    char *(WINAPI *pDnsCreateStringCopy)( const char *, DWORD );
+    DWORD (WINAPI *pDnsGetBufferLengthForStringCopy)( const char *, DWORD, DNS_CHARSET, DNS_CHARSET );
+    DWORD (WINAPI *pDnsCopyStringEx)( BYTE *, const char *, DWORD, DNS_CHARSET, DNS_CHARSET );
+    void *(WINAPI *pDnsStringCopyAllocateEx)( const char *, DWORD, DNS_CHARSET, DNS_CHARSET );
+    char *copy;
+    WCHAR *wcopy;
+    DWORD len;
+
+    pDnsCreateStringCopy = (void *)GetProcAddress( dnsapi, "DnsCreateStringCopy" );
+    pDnsGetBufferLengthForStringCopy = (void *)GetProcAddress( dnsapi, "DnsGetBufferLengthForStringCopy" );
+    pDnsCopyStringEx = (void *)GetProcAddress( dnsapi, "DnsCopyStringEx" );
+    pDnsStringCopyAllocateEx = (void *)GetProcAddress( dnsapi, "DnsStringCopyAllocateEx" );
+
+    if (pDnsCreateStringCopy)
+    {
+        ok( pDnsCreateStringCopy( NULL, 0 ) == NULL, "expected NULL\n" );
+        copy = pDnsCreateStringCopy( "hello world", 5 );
+        ok( copy && !strcmp( copy, "hello" ), "got %s\n", copy );
+        DnsFree( copy, DnsFreeFlat );
+    }
+
+    if (pDnsGetBufferLengthForStringCopy && pDnsCopyStringEx && pDnsStringCopyAllocateEx)
+    {
+        len = pDnsGetBufferLengthForStringCopy( "abc", 0, DnsCharSetUtf8, DnsCharSetUnicode );
+        ok( len == 4 * sizeof(WCHAR), "got %lu\n", len );
+        wcopy = pDnsStringCopyAllocateEx( "abc", 0, DnsCharSetUtf8, DnsCharSetUnicode );
+        ok( wcopy && !wcscmp( wcopy, L"abc" ), "got %s\n", wine_dbgstr_w( wcopy ) );
+        DnsFree( wcopy, DnsFreeFlat );
+    }
+}
+
 START_TEST(name)
 {
     test_DnsValidateName_A();
+    test_DnsValidateName_edge_cases();
     test_DnsNameCompare_A();
+    test_DnsNameCompareEx();
+    test_DnsNameCompare_UTF8();
+    test_string_copy_helpers();
     test_DnsFlushResolverCacheEntry_A();
 }

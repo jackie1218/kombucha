@@ -11,13 +11,14 @@
 @ stub DnsAsyncRegisterHostAddrs_W
 @ stub DnsAsyncRegisterInit
 @ stub DnsAsyncRegisterTerm
+@ stdcall DnsCancelQuery(ptr)
 @ stub DnsCheckNameCollision_A
 @ stub DnsCheckNameCollision_UTF8
 @ stub DnsCheckNameCollision_W
-@ stub DnsCopyStringEx
+@ stdcall DnsCopyStringEx(ptr str long long long)
 @ stub DnsCreateReverseNameStringForIpAddress
 @ stub DnsCreateStandardDnsNameCopy
-@ stub DnsCreateStringCopy
+@ stdcall DnsCreateStringCopy(str long)
 @ stub DnsDhcpSrvRegisterHostName_W
 @ stub DnsDhcpSrvRegisterInit
 @ stub DnsDhcpSrvRegisterTerm
@@ -39,9 +40,9 @@
 @ stub DnsFreeAdapterInformation
 @ stub DnsFreeNetworkInformation
 @ stub DnsFreeSearchInformation
-@ stub DnsGetBufferLengthForStringCopy
+@ stdcall DnsGetBufferLengthForStringCopy(ptr long long long)
 @ stdcall DnsGetCacheDataTable(ptr)
-@ stub DnsGetDnsServerList
+@ stdcall DnsGetDnsServerList(ptr)
 @ stub DnsGetDomainName
 @ stub DnsGetHostName_A
 @ stub DnsGetHostName_UTF8
@@ -51,18 +52,18 @@
 @ stub DnsGetLastServerUpdateIP
 @ stub DnsGetMaxNumberOfAddressesToRegister
 @ stub DnsGetNetworkInformation
-@ stub DnsGetPrimaryDomainName_A
+@ stdcall DnsGetPrimaryDomainName_A()
 @ stub DnsGetPrimaryDomainName_UTF8
 @ stub DnsGetPrimaryDomainName_W
 @ stub DnsGetSearchInformation
-@ stub DnsIpv6AddressToString
-@ stub DnsIpv6StringToAddress
+@ stdcall DnsIpv6AddressToString(ptr ptr)
+@ stdcall DnsIpv6StringToAddress(ptr str long)
 @ stub DnsIsAdapterDomainNameRegistrationEnabled
 @ stub DnsIsAMailboxType
 @ stub DnsIsDynamicRegistrationEnabled
-@ stub DnsIsStatusRcode
+@ stdcall -fastcall DnsIsStatusRcode(long)
 @ stub DnsIsStringCountValidForTextType
-@ stub DnsMapRcodeToStatus
+@ stdcall -fastcall DnsMapRcodeToStatus(long)
 @ stub DnsModifyRecordSet_A
 @ stub DnsModifyRecordSet_UTF8
 @ stub DnsModifyRecordSet_W
@@ -70,9 +71,10 @@
 @ stdcall DnsModifyRecordsInSet_UTF8(ptr ptr long ptr ptr ptr)
 @ stdcall DnsModifyRecordsInSet_W(ptr ptr long ptr ptr ptr)
 @ stdcall DnsNameCompare_A(str str)
-@ stub DnsNameCompareEx_A
-@ stub DnsNameCompareEx_UTF8
-@ stub DnsNameCompareEx_W
+@ stdcall DnsNameCompareEx_A(str str long)
+@ stdcall DnsNameCompareEx_UTF8(str str long)
+@ stdcall DnsNameCompareEx_W(wstr wstr long)
+@ stdcall DnsNameCompare_UTF8(str str)
 @ stdcall DnsNameCompare_W(wstr wstr)
 @ stub DnsNameCopy
 @ stub DnsNameCopyAllocate
@@ -90,9 +92,9 @@
 @ stdcall DnsRecordSetCompare(ptr ptr ptr ptr)
 @ stdcall DnsRecordSetCopyEx(ptr long long)
 @ stdcall DnsRecordSetDetach(ptr)
-@ stub DnsRecordStringForType
+@ stdcall DnsRecordStringForType(long)
 @ stub DnsRecordStringForWritableType
-@ stub DnsRecordTypeForName
+@ stdcall DnsRecordTypeForName(str long)
 @ stub DnsRelationalCompare_UTF8
 @ stub DnsRelationalCompare_W
 @ stdcall DnsReleaseContextHandle(ptr)
@@ -119,10 +121,10 @@
 @ stdcall DnsServiceResolve(ptr ptr)
 @ stdcall DnsServiceResolveCancel(ptr)
 @ stub DnsSetMaxNumberOfAddressesToRegister
-@ stub DnsStatusString
+@ stdcall -fastcall DnsStatusString(long)
 @ stdcall DnsStartMulticastQuery(ptr ptr)
 @ stdcall DnsStopMulticastQuery(ptr)
-@ stub DnsStringCopyAllocateEx
+@ stdcall DnsStringCopyAllocateEx(ptr long long long)
 @ stub DnsUnicodeToUtf8
 @ stub DnsUpdate
 @ stub DnsUpdateTest_A

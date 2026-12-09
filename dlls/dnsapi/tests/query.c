@@ -22,10 +22,10 @@
 #include "windef.h"
 #include "winbase.h"
 #include "winnls.h"
-#include "windns.h"
 #include "winsock2.h"
 #include "ws2ipdef.h"
 #include "ws2tcpip.h"
+#include "windns.h"
 #include "iphlpapi.h"
 
 #include "wine/test.h"
@@ -391,6 +391,349 @@ static void test_DnsQueryConfig( void )
     free( adapters );
 }
 
+struct async_test_ctx
+{
+    HANDLE event;
+    LONG callback_count;
+    void *seen_ctx;
+    DNS_QUERY_RESULT *seen_result;
+    DNS_STATUS seen_status;
+};
+
+static void WINAPI async_test_callback( void *context, DNS_QUERY_RESULT *results )
+{
+    struct async_test_ctx *ctx = context;
+    InterlockedIncrement( &ctx->callback_count );
+    ctx->seen_ctx = context;
+    ctx->seen_result = results;
+    ctx->seen_status = results->QueryStatus;
+    if (ctx->event) SetEvent( ctx->event );
+}
+
+static void test_DnsQueryEx( void )
+{
+    DNS_QUERY_REQUEST req;
+    DNS_QUERY_REQUEST3 req3;
+    DNS_QUERY_RESULT res;
+    DNS_QUERY_CANCEL cancel;
+    DNS_ADDR_ARRAY empty_servers;
+    DNS_ADDR_ARRAY one_server;
+    DNS_CUSTOM_SERVER custom_srv;
+    static WCHAR doh_tmpl[] = L"https://example.com/dns-query";
+    struct async_test_ctx ctx;
+    DNS_STATUS status;
+    DWORD wait_ret;
+
+#ifdef _WIN64
+    ok( sizeof(DNS_QUERY_REQUEST) == 0x40, "got %Iu\n", sizeof(DNS_QUERY_REQUEST) );
+    ok( sizeof(DNS_QUERY_REQUEST3) == 0x58, "got %Iu\n", sizeof(DNS_QUERY_REQUEST3) );
+    ok( sizeof(DNS_QUERY_RESULT) == 0x20, "got %Iu\n", sizeof(DNS_QUERY_RESULT) );
+#else
+    ok( sizeof(DNS_QUERY_REQUEST) == 0x28, "got %Iu\n", sizeof(DNS_QUERY_REQUEST) );
+    ok( sizeof(DNS_QUERY_REQUEST3) == 0x38, "got %Iu\n", sizeof(DNS_QUERY_REQUEST3) );
+    ok( sizeof(DNS_QUERY_RESULT) == 0x18, "got %Iu\n", sizeof(DNS_QUERY_RESULT) );
+#endif
+    ok( sizeof(DNS_QUERY_CANCEL) == 0x20, "got %Iu\n", sizeof(DNS_QUERY_CANCEL) );
+
+    memset( &ctx, 0, sizeof(ctx) );
+    ctx.event = CreateEventW( NULL, TRUE, FALSE, NULL );
+    ok( ctx.event != NULL, "CreateEvent failed\n" );
+
+    /* Parameter validation */
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    status = DnsQueryEx( NULL, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    memset( &req, 0, sizeof(req) );
+    req.Version = 0;
+    req.QueryName = L"localhost";
+    req.QueryType = DNS_TYPE_A;
+    req.pQueryCompletionCallback = async_test_callback;
+    req.pQueryContext = &ctx;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    req.Version = 4;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    req.Version = DNS_QUERY_REQUEST_VERSION1;
+    req.QueryName = NULL;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    req.QueryName = L"localhost";
+    status = DnsQueryEx( &req, NULL, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    res.Version = 0;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    res.Version = 2;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+
+    /* Option conflicts */
+    req.QueryOptions = DNS_QUERY_BYPASS_CACHE | DNS_QUERY_NO_WIRE_QUERY;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    req.QueryOptions = DNS_QUERY_WIRE_ONLY | DNS_QUERY_NO_WIRE_QUERY;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    req.QueryOptions = DNS_QUERY_DUAL_ADDR;
+    req.QueryType = DNS_TYPE_A;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+    req.QueryOptions = DNS_QUERY_STANDARD;
+
+    memset( &empty_servers, 0, sizeof(empty_servers) );
+    req.pDnsServerList = &empty_servers;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    memset( &one_server, 0, sizeof(one_server) );
+    one_server.AddrCount = 1;
+    req.pDnsServerList = &one_server;
+    req.InterfaceIndex = 1;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+    req.pDnsServerList = NULL;
+    req.InterfaceIndex = 0;
+
+    /* V3 custom server validation */
+    memset( &req3, 0, sizeof(req3) );
+    req3.Version = DNS_QUERY_REQUEST_VERSION3;
+    req3.QueryName = L"127.0.0.1";
+    req3.QueryType = DNS_TYPE_A;
+    req3.cCustomServers = 1;
+    req3.pCustomServers = NULL;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    memset( &custom_srv, 0, sizeof(custom_srv) );
+    req3.cCustomServers = 0;
+    req3.pCustomServers = &custom_srv;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    req3.cCustomServers = 1;
+    req3.pCustomServers = &custom_srv;
+    req3.pDnsServerList = &one_server;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+    req3.pDnsServerList = NULL;
+
+    custom_srv.dwServerType = 99;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    custom_srv.dwServerType = DNS_CUSTOM_SERVER_TYPE_DOH;
+    custom_srv.ServerAddr.si_family = AF_INET;
+    custom_srv.pwszTemplate = NULL;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    custom_srv.dwServerType = DNS_CUSTOM_SERVER_TYPE_UDP;
+    custom_srv.pwszTemplate = doh_tmpl;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    custom_srv.pwszTemplate = NULL;
+    custom_srv.ullFlags = 0x100;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    custom_srv.ullFlags = 0;
+    custom_srv.ServerAddr.si_family = AF_UNSPEC;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    custom_srv.ServerAddr.si_family = AF_INET;
+    status = DnsQueryEx( (DNS_QUERY_REQUEST *)&req3, &res, NULL );
+    ok( status == ERROR_SUCCESS, "got %ld\n", status );
+    ok( res.pQueryRecords != NULL, "expected record\n" );
+    DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+
+    ok( ctx.callback_count == 0, "callback unexpectedly invoked %ld times\n", ctx.callback_count );
+
+    /* Numeric IPv4 literal fast path (even with callback != NULL) */
+    memset( &req, 0, sizeof(req) );
+    req.Version = DNS_QUERY_REQUEST_VERSION1;
+    req.QueryName = L"127.0.0.1";
+    req.QueryType = DNS_TYPE_A;
+    req.pQueryCompletionCallback = async_test_callback;
+    req.pQueryContext = &ctx;
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_SUCCESS, "got %ld\n", status );
+    ok( res.QueryStatus == ERROR_SUCCESS, "got %ld\n", res.QueryStatus );
+    ok( ctx.callback_count == 0, "callback count %ld\n", ctx.callback_count );
+    ok( res.pQueryRecords != NULL, "expected record\n" );
+    if (res.pQueryRecords)
+    {
+        ok( res.pQueryRecords->wType == DNS_TYPE_A, "got %u\n", res.pQueryRecords->wType );
+        ok( res.pQueryRecords->dwTtl == 604800, "got %lu\n", res.pQueryRecords->dwTtl );
+        ok( res.pQueryRecords->Data.A.IpAddress == 0x0100007f, "got %#lx\n", res.pQueryRecords->Data.A.IpAddress );
+        DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+    }
+
+    /* Numeric IPv6 literal fast path */
+    req.QueryName = L"::1";
+    req.QueryType = DNS_TYPE_AAAA;
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_SUCCESS, "got %ld\n", status );
+    ok( ctx.callback_count == 0, "callback count %ld\n", ctx.callback_count );
+    ok( res.pQueryRecords != NULL, "expected record\n" );
+    if (res.pQueryRecords)
+    {
+        ok( res.pQueryRecords->wType == DNS_TYPE_AAAA, "got %u\n", res.pQueryRecords->wType );
+        ok( res.pQueryRecords->dwTtl == 604800, "got %lu\n", res.pQueryRecords->dwTtl );
+        DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+    }
+
+    /* IPv6 literal with DNS_TYPE_A -> synchronous DNS_ERROR_RCODE_NAME_ERROR */
+    req.QueryType = DNS_TYPE_A;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == DNS_ERROR_RCODE_NAME_ERROR, "got %ld\n", status );
+    ok( res.QueryStatus == DNS_ERROR_RCODE_NAME_ERROR, "got %ld\n", res.QueryStatus );
+    ok( ctx.callback_count == 0, "callback count %ld\n", ctx.callback_count );
+
+    /* Invalid name -> synchronous ERROR_INVALID_NAME even with callback */
+    req.QueryName = L"bad..name";
+    req.QueryType = DNS_TYPE_A;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_INVALID_NAME, "got %ld\n", status );
+    ok( res.QueryStatus == ERROR_INVALID_NAME, "got %ld\n", res.QueryStatus );
+    ok( ctx.callback_count == 0, "callback count %ld\n", ctx.callback_count );
+
+    /* Synchronous query */
+    memset( &req, 0, sizeof(req) );
+    req.Version = DNS_QUERY_REQUEST_VERSION1;
+    req.QueryName = L"localhost";
+    req.QueryType = DNS_TYPE_A;
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == ERROR_SUCCESS, "got %ld\n", status );
+    ok( res.QueryStatus == ERROR_SUCCESS, "got %ld\n", res.QueryStatus );
+    ok( res.pQueryRecords != NULL, "expected records\n" );
+    DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+
+    /* Async query without cancel handle */
+    ResetEvent( ctx.event );
+    ctx.callback_count = 0;
+    req.pQueryCompletionCallback = async_test_callback;
+    req.pQueryContext = &ctx;
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    status = DnsQueryEx( &req, &res, NULL );
+    ok( status == DNS_REQUEST_PENDING, "got %ld\n", status );
+    wait_ret = WaitForSingleObject( ctx.event, 5000 );
+    ok( wait_ret == WAIT_OBJECT_0, "wait returned %lu\n", wait_ret );
+    ok( ctx.callback_count == 1, "callback count %ld\n", ctx.callback_count );
+    ok( ctx.seen_ctx == &ctx, "wrong context\n" );
+    ok( ctx.seen_result == &res, "wrong result ptr\n" );
+    ok( res.QueryStatus == ERROR_SUCCESS, "got %ld\n", res.QueryStatus );
+    ok( res.pQueryRecords != NULL, "expected records\n" );
+    DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+
+    /* DnsCancelQuery validation */
+    status = DnsCancelQuery( NULL );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    memset( &cancel, 0, sizeof(cancel) );
+    status = DnsCancelQuery( &cancel );
+    ok( status == ERROR_INVALID_PARAMETER, "got %ld\n", status );
+
+    /* Async query with cancel handle, then cancel AFTER completion */
+    ResetEvent( ctx.event );
+    ctx.callback_count = 0;
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    memset( &cancel, 0, sizeof(cancel) );
+    status = DnsQueryEx( &req, &res, &cancel );
+    ok( status == DNS_REQUEST_PENDING, "got %ld\n", status );
+    wait_ret = WaitForSingleObject( ctx.event, 5000 );
+    ok( wait_ret == WAIT_OBJECT_0, "wait returned %lu\n", wait_ret );
+    ok( ctx.callback_count == 1, "callback count %ld\n", ctx.callback_count );
+    DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+
+    status = DnsCancelQuery( &cancel );
+    ok( status == ERROR_SUCCESS, "got %ld\n", status );
+    ok( ctx.callback_count == 1, "callback invoked again: %ld\n", ctx.callback_count );
+
+    /* Cancel an in-flight async query */
+    ResetEvent( ctx.event );
+    ctx.callback_count = 0;
+    memset( &res, 0, sizeof(res) );
+    res.Version = DNS_QUERY_RESULTS_VERSION1;
+    memset( &cancel, 0, sizeof(cancel) );
+    status = DnsQueryEx( &req, &res, &cancel );
+    ok( status == DNS_REQUEST_PENDING, "got %ld\n", status );
+    status = DnsCancelQuery( &cancel );
+    ok( status == ERROR_SUCCESS, "got %ld\n", status );
+    wait_ret = WaitForSingleObject( ctx.event, 5000 );
+    ok( wait_ret == WAIT_OBJECT_0, "wait returned %lu\n", wait_ret );
+    ok( ctx.callback_count == 1, "callback count %ld\n", ctx.callback_count );
+    ok( res.QueryStatus == ERROR_CANCELLED || res.QueryStatus == ERROR_SUCCESS,
+        "unexpected status %ld\n", res.QueryStatus );
+    if (res.QueryStatus == ERROR_CANCELLED)
+        ok( res.pQueryRecords == NULL, "expected NULL records on cancel\n" );
+    else
+        DnsRecordListFree( res.pQueryRecords, DnsFreeRecordList );
+
+    CloseHandle( ctx.event );
+}
+
+static void test_legacy_query_helpers( void )
+{
+    HMODULE dnsapi = GetModuleHandleA( "dnsapi.dll" );
+    char *(WINAPI *pDnsIpv6AddressToString)( char *, const IP6_ADDRESS * );
+    BOOL (WINAPI *pDnsIpv6StringToAddress)( IP6_ADDRESS *, const char *, DWORD );
+    DWORD (WINAPI *pDnsGetDnsServerList)( IP4_ARRAY ** );
+    IP6_ADDRESS ip6, ip6_out;
+    char buf[64];
+    IP4_ARRAY *servers = NULL;
+    DWORD count;
+
+    pDnsIpv6AddressToString = (void *)GetProcAddress( dnsapi, "DnsIpv6AddressToString" );
+    pDnsIpv6StringToAddress = (void *)GetProcAddress( dnsapi, "DnsIpv6StringToAddress" );
+    pDnsGetDnsServerList = (void *)GetProcAddress( dnsapi, "DnsGetDnsServerList" );
+    ok( pDnsIpv6AddressToString != NULL, "missing DnsIpv6AddressToString\n" );
+    ok( pDnsIpv6StringToAddress != NULL, "missing DnsIpv6StringToAddress\n" );
+    ok( pDnsGetDnsServerList != NULL, "missing DnsGetDnsServerList\n" );
+
+    if (pDnsIpv6StringToAddress && pDnsIpv6AddressToString)
+    {
+        ok( pDnsIpv6StringToAddress( &ip6, "2001:db8::1", 0 ), "failed to parse IPv6\n" );
+        ok( !pDnsIpv6StringToAddress( &ip6, "not-an-ip", 0 ), "parsed invalid IPv6\n" );
+        ok( !pDnsIpv6StringToAddress( NULL, "::1", 0 ), "accepted NULL addr\n" );
+        ok( pDnsIpv6AddressToString( buf, &ip6 ) != NULL, "format failed\n" );
+        ok( !strcmp( buf, "2001:db8::1" ), "got %s\n", buf );
+        ok( pDnsIpv6StringToAddress( &ip6_out, buf, strlen( buf ) ), "round-trip failed\n" );
+        ok( !memcmp( &ip6, &ip6_out, sizeof(ip6) ), "mismatch after round-trip\n" );
+    }
+
+    if (pDnsGetDnsServerList)
+    {
+        ok( pDnsGetDnsServerList( NULL ) == 0, "expected 0 for NULL\n" );
+        count = pDnsGetDnsServerList( &servers );
+        if (count)
+        {
+            ok( servers != NULL && servers->AddrCount == count, "count mismatch\n" );
+            DnsFree( servers, DnsFreeFlat );
+        }
+    }
+}
+
 START_TEST(query)
 {
     WSADATA data;
@@ -399,4 +742,6 @@ START_TEST(query)
 
     test_DnsQuery();
     test_DnsQueryConfig();
+    test_DnsQueryEx();
+    test_legacy_query_helpers();
 }

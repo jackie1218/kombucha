@@ -26,12 +26,13 @@
 #include "winternl.h"
 #include "winerror.h"
 #include "winnls.h"
-#include "windns.h"
 #include "nb30.h"
 #include "ws2def.h"
+#include "ws2ipdef.h"
 #include "in6addr.h"
 #include "inaddr.h"
 #include "ip2string.h"
+#include "windns.h"
 
 #include "wine/debug.h"
 #include "dnsapi.h"
@@ -708,6 +709,43 @@ static DNS_STATUS do_query_hosts( const char *name, WORD type, DNS_RECORDA **res
     return status;
 }
 
+static CRITICAL_SECTION async_query_cs;
+static CRITICAL_SECTION_DEBUG async_query_debug =
+{
+    0, 0, &async_query_cs, { &async_query_debug.ProcessLocksList, &async_query_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": async_query_cs") }
+};
+static CRITICAL_SECTION async_query_cs = { &async_query_debug, -1, 0, 0, 0, 0 };
+
+#define DNS_QUERY_CANCEL_MAGIC     0x444e5343 /* 'DNSC' */
+#define DNS_ASYNC_STATE_PENDING    0x1
+#define DNS_ASYNC_STATE_INIT       0x2
+#define DNS_ASYNC_STATE_CANCELLED  0x4
+
+struct async_query_ctx;
+
+struct dns_cancel_data
+{
+    DWORD magic;
+    LONG  state;
+    struct async_query_ctx *ctx;
+};
+
+C_ASSERT( sizeof(struct dns_cancel_data) <= sizeof(DNS_QUERY_CANCEL) );
+
+struct async_query_ctx
+{
+    LONG state;
+    DNS_QUERY_CANCEL *cancel;
+    WCHAR *query_name;
+    WORD query_type;
+    ULONG64 query_options;
+    IP4_ARRAY *servers;
+    DNS_QUERY_RESULT *result;
+    PDNS_QUERY_COMPLETION_ROUTINE callback;
+    void *context;
+};
+
 static const char *debugstr_query_request(const DNS_QUERY_REQUEST *req)
 {
     if (!req) return "(null)";
@@ -717,14 +755,397 @@ static const char *debugstr_query_request(const DNS_QUERY_REQUEST *req)
             req->pQueryCompletionCallback, req->pQueryContext);
 }
 
+static IP4_ARRAY *extract_ip4_servers( const DNS_QUERY_REQUEST *request )
+{
+    DWORD count = 0, i, idx = 0;
+    IP4_ARRAY *arr;
+
+    if (request->pDnsServerList)
+    {
+        const DNS_ADDR_ARRAY *list = request->pDnsServerList;
+        for (i = 0; i < list->AddrCount; i++)
+        {
+            const SOCKADDR *sa = (const SOCKADDR *)list->AddrArray[i].MaxSa;
+            if (sa->sa_family == AF_INET) count++;
+        }
+        if (!count) return NULL;
+        if (!(arr = malloc( FIELD_OFFSET(IP4_ARRAY, AddrArray[count]) ))) return NULL;
+        arr->AddrCount = count;
+        for (i = 0; i < list->AddrCount; i++)
+        {
+            const SOCKADDR_IN *sin = (const SOCKADDR_IN *)list->AddrArray[i].MaxSa;
+            if (sin->sin_family == AF_INET) arr->AddrArray[idx++] = sin->sin_addr.s_addr;
+        }
+        return arr;
+    }
+
+    if (request->Version == DNS_QUERY_REQUEST_VERSION3)
+    {
+        const DNS_QUERY_REQUEST3 *req3 = (const DNS_QUERY_REQUEST3 *)request;
+        for (i = 0; i < req3->cCustomServers; i++)
+        {
+            if (req3->pCustomServers[i].dwServerType == DNS_CUSTOM_SERVER_TYPE_UDP &&
+                req3->pCustomServers[i].ServerAddr.si_family == AF_INET)
+                count++;
+        }
+        if (!count) return NULL;
+        if (!(arr = malloc( FIELD_OFFSET(IP4_ARRAY, AddrArray[count]) ))) return NULL;
+        arr->AddrCount = count;
+        for (i = 0; i < req3->cCustomServers; i++)
+        {
+            if (req3->pCustomServers[i].dwServerType == DNS_CUSTOM_SERVER_TYPE_UDP &&
+                req3->pCustomServers[i].ServerAddr.si_family == AF_INET)
+                arr->AddrArray[idx++] = req3->pCustomServers[i].ServerAddr.Ipv4.sin_addr.s_addr;
+        }
+        return arr;
+    }
+
+    return NULL;
+}
+
+static DNS_STATUS do_query_hostname( const char *name, WORD type, DNS_RECORDA **result );
+
+static void CALLBACK async_query_worker( PTP_CALLBACK_INSTANCE instance, void *param )
+{
+    struct async_query_ctx *ctx = param;
+    DNS_RECORDW *records = NULL;
+    DNS_STATUS status = ERROR_CANCELLED;
+    BOOL cancelled;
+
+    EnterCriticalSection( &async_query_cs );
+    cancelled = (ctx->state & DNS_ASYNC_STATE_CANCELLED) != 0;
+    LeaveCriticalSection( &async_query_cs );
+
+    if (!cancelled)
+    {
+        status = DnsQuery_W( ctx->query_name, ctx->query_type, (DWORD)ctx->query_options,
+                             ctx->servers, &records, NULL );
+    }
+
+    EnterCriticalSection( &async_query_cs );
+    if (ctx->state & DNS_ASYNC_STATE_CANCELLED) cancelled = TRUE;
+    ctx->state &= ~DNS_ASYNC_STATE_PENDING;
+    if (ctx->cancel)
+    {
+        struct dns_cancel_data *cd = (struct dns_cancel_data *)ctx->cancel->Reserved;
+        if (cd->state & DNS_ASYNC_STATE_CANCELLED) cancelled = TRUE;
+        cd->state &= ~DNS_ASYNC_STATE_PENDING;
+        cd->ctx = NULL;
+        ctx->cancel = NULL;
+    }
+    LeaveCriticalSection( &async_query_cs );
+
+    if (cancelled)
+    {
+        if (records) DnsRecordListFree( (DNS_RECORD *)records, DnsFreeRecordList );
+        ctx->result->QueryStatus = ERROR_CANCELLED;
+        ctx->result->pQueryRecords = NULL;
+    }
+    else
+    {
+        ctx->result->QueryStatus = status;
+        ctx->result->pQueryRecords = (status == ERROR_SUCCESS) ? records : NULL;
+    }
+
+    ctx->callback( ctx->context, ctx->result );
+
+    free( ctx->query_name );
+    free( ctx->servers );
+    free( ctx );
+}
+
 /******************************************************************************
  * DnsQueryEx           [DNSAPI.@]
  *
  */
-DNS_STATUS WINAPI DnsQueryEx(DNS_QUERY_REQUEST *request, DNS_QUERY_RESULT *result, DNS_QUERY_CANCEL *cancel)
+DNS_STATUS WINAPI DnsQueryEx( DNS_QUERY_REQUEST *request, DNS_QUERY_RESULT *result, DNS_QUERY_CANCEL *cancel )
 {
-    FIXME("(%s, %p, %p)\n", debugstr_query_request(request), result, cancel);
-    return DNS_ERROR_RCODE_NOT_IMPLEMENTED;
+    ULONG64 options;
+    WORD qtype;
+    DNS_STATUS status;
+    const WCHAR *end;
+    struct in_addr in4;
+    struct in6_addr in6;
+    IP4_ARRAY *servers;
+
+    TRACE( "(%s, %p, %p)\n", debugstr_query_request(request), result, cancel );
+
+    if (!request) return ERROR_INVALID_PARAMETER;
+    if (request->Version < DNS_QUERY_REQUEST_VERSION1 ||
+        request->Version > DNS_QUERY_REQUEST_VERSION3)
+        return ERROR_INVALID_PARAMETER;
+    if (!request->QueryName) return ERROR_INVALID_PARAMETER;
+    if (!result) return ERROR_INVALID_PARAMETER;
+    if (result->Version != DNS_QUERY_RESULTS_VERSION1 && result->Version != ~0u)
+        return ERROR_INVALID_PARAMETER;
+
+    if (request->Version == DNS_QUERY_REQUEST_VERSION3)
+    {
+        const DNS_QUERY_REQUEST3 *req3 = (const DNS_QUERY_REQUEST3 *)request;
+        DWORD i;
+
+        if ((req3->cCustomServers == 0) != (req3->pCustomServers == NULL))
+            return ERROR_INVALID_PARAMETER;
+        if (req3->pDnsServerList && req3->cCustomServers > 0)
+            return ERROR_INVALID_PARAMETER;
+
+        for (i = 0; i < req3->cCustomServers; i++)
+        {
+            const DNS_CUSTOM_SERVER *srv = &req3->pCustomServers[i];
+            if (srv->dwServerType < DNS_CUSTOM_SERVER_TYPE_UDP ||
+                srv->dwServerType > DNS_CUSTOM_SERVER_TYPE_DOT)
+                return ERROR_INVALID_PARAMETER;
+            if (srv->ullFlags & ~(ULONG64)(DNS_CUSTOM_SERVER_UDP_FALLBACK | DNS_CUSTOM_SERVER_NO_ENCRYPTION))
+                return ERROR_INVALID_PARAMETER;
+            if (srv->dwServerType == DNS_CUSTOM_SERVER_TYPE_DOH &&
+                (!srv->pwszTemplate || !srv->pwszTemplate[0]))
+                return ERROR_INVALID_PARAMETER;
+            if (srv->dwServerType == DNS_CUSTOM_SERVER_TYPE_UDP && srv->pwszTemplate)
+                return ERROR_INVALID_PARAMETER;
+            if (srv->ServerAddr.si_family != AF_INET && srv->ServerAddr.si_family != AF_INET6)
+                return ERROR_INVALID_PARAMETER;
+        }
+    }
+
+    options = request->QueryOptions;
+    if (options & DNS_QUERY_RETURN_MESSAGE)
+        options |= DNS_QUERY_BYPASS_CACHE;
+    if (options & (DNS_QUERY_WIRE_ONLY | DNS_QUERY_MULTICAST_ONLY))
+        options |= DNS_QUERY_BYPASS_CACHE | DNS_QUERY_NO_HOSTS_FILE | DNS_QUERY_NO_LOCAL_NAME;
+    if (options & DNS_QUERY_DNSSEC_REQUIRED)
+        options |= DNS_QUERY_DNSSEC_OK;
+    if (options & DNS_QUERY_DNSSEC_CHECKING_DISABLED)
+        options |= DNS_QUERY_BYPASS_CACHE;
+
+    if ((options & (DNS_QUERY_BYPASS_CACHE | DNS_QUERY_NO_WIRE_QUERY)) ==
+        (DNS_QUERY_BYPASS_CACHE | DNS_QUERY_NO_WIRE_QUERY))
+        return ERROR_INVALID_PARAMETER;
+    if ((options & DNS_QUERY_DUAL_ADDR) && request->QueryType != DNS_TYPE_AAAA)
+        return ERROR_INVALID_PARAMETER;
+    if (request->pDnsServerList && request->pDnsServerList->AddrCount == 0)
+        return ERROR_INVALID_PARAMETER;
+    if (request->pDnsServerList && request->InterfaceIndex != 0)
+        return ERROR_INVALID_PARAMETER;
+
+    result->QueryStatus = ERROR_SUCCESS;
+    result->QueryOptions = 0;
+    result->pQueryRecords = NULL;
+
+    qtype = request->QueryType ? request->QueryType : DNS_TYPE_A;
+
+    /* Synchronous fast path 1: empty QueryName resolves local host */
+    if (!request->QueryName[0])
+    {
+        DNS_RECORDA *recA = NULL;
+        DNS_RECORDW *recW = NULL;
+        WORD eff_type = (qtype == DNS_TYPE_ANY) ? DNS_TYPE_A : qtype;
+
+        if (eff_type == DNS_TYPE_A || eff_type == DNS_TYPE_AAAA)
+        {
+            status = do_query_hostname( "", eff_type, &recA );
+            if (status == ERROR_SUCCESS && recA)
+            {
+                recW = (DNS_RECORDW *)DnsRecordSetCopyEx( (DNS_RECORD *)recA, DnsCharSetUtf8, DnsCharSetUnicode );
+                DnsRecordListFree( (DNS_RECORD *)recA, DnsFreeRecordList );
+                if (!recW) status = ERROR_NOT_ENOUGH_MEMORY;
+            }
+            else if (status == DNS_ERROR_RCODE_NAME_ERROR)
+            {
+                status = DNS_ERROR_NO_TCPIP;
+            }
+        }
+        else status = DNS_ERROR_RCODE_NAME_ERROR;
+
+        result->QueryStatus = status;
+        result->pQueryRecords = (status == ERROR_SUCCESS) ? recW : NULL;
+        return status;
+    }
+
+    /* Synchronous fast path 2: numeric IPv4 literal */
+    if (!RtlIpv4StringToAddressW( request->QueryName, TRUE, &end, &in4 ) && !*end)
+    {
+        if (qtype == DNS_TYPE_A || (qtype == DNS_TYPE_AAAA && (options & DNS_QUERY_DUAL_ADDR)))
+        {
+            DNS_RECORDW *r = calloc( 1, sizeof(*r) );
+            if (!r)
+            {
+                result->QueryStatus = ERROR_NOT_ENOUGH_MEMORY;
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            if (!(r->pName = wcsdup( request->QueryName )))
+            {
+                free( r );
+                result->QueryStatus = ERROR_NOT_ENOUGH_MEMORY;
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            r->wType = DNS_TYPE_A;
+            r->wDataLength = sizeof(r->Data.A);
+            r->Flags.S.Section = DnsSectionAnswer;
+            r->Flags.S.CharSet = DnsCharSetUnicode;
+            r->Flags.S.Reserved = 0x20;
+            r->dwTtl = 604800;
+            r->Data.A.IpAddress = in4.s_addr;
+            result->QueryStatus = ERROR_SUCCESS;
+            result->pQueryRecords = r;
+            return ERROR_SUCCESS;
+        }
+        result->QueryStatus = DNS_ERROR_RCODE_NAME_ERROR;
+        return DNS_ERROR_RCODE_NAME_ERROR;
+    }
+
+    /* Synchronous fast path 3: numeric IPv6 literal */
+    if (!RtlIpv6StringToAddressW( request->QueryName, &end, &in6 ) && !*end)
+    {
+        if (qtype == DNS_TYPE_AAAA || request->QueryType == 0)
+        {
+            DNS_RECORDW *r = calloc( 1, sizeof(*r) );
+            if (!r)
+            {
+                result->QueryStatus = ERROR_NOT_ENOUGH_MEMORY;
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            if (!(r->pName = wcsdup( request->QueryName )))
+            {
+                free( r );
+                result->QueryStatus = ERROR_NOT_ENOUGH_MEMORY;
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            r->wType = DNS_TYPE_AAAA;
+            r->wDataLength = sizeof(r->Data.AAAA);
+            r->Flags.S.Section = DnsSectionAnswer;
+            r->Flags.S.CharSet = DnsCharSetUnicode;
+            r->Flags.S.Reserved = 0x20;
+            r->dwTtl = 604800;
+            memcpy( &r->Data.AAAA.Ip6Address, &in6, sizeof(r->Data.AAAA.Ip6Address) );
+            result->QueryStatus = ERROR_SUCCESS;
+            result->pQueryRecords = r;
+            return ERROR_SUCCESS;
+        }
+        result->QueryStatus = DNS_ERROR_RCODE_NAME_ERROR;
+        return DNS_ERROR_RCODE_NAME_ERROR;
+    }
+
+    /* Synchronous fast path 4: DNS name pre-validation */
+    status = DnsValidateName_W( request->QueryName, DnsNameDomain );
+    if (status != ERROR_SUCCESS && status != DNS_ERROR_NON_RFC_NAME)
+    {
+        result->QueryStatus = status;
+        return status;
+    }
+
+    servers = extract_ip4_servers( request );
+
+    /* Synchronous mode */
+    if (!request->pQueryCompletionCallback)
+    {
+        DNS_RECORDW *records = NULL;
+        status = DnsQuery_W( request->QueryName, qtype, (DWORD)options, servers, &records, NULL );
+        free( servers );
+        result->QueryStatus = status;
+        result->pQueryRecords = (status == ERROR_SUCCESS) ? records : NULL;
+        return status;
+    }
+
+    /* Asynchronous mode */
+    {
+        struct async_query_ctx *ctx;
+
+        if (cancel)
+        {
+            struct dns_cancel_data *cd = (struct dns_cancel_data *)cancel->Reserved;
+            EnterCriticalSection( &async_query_cs );
+            if (cd->magic == DNS_QUERY_CANCEL_MAGIC && (cd->state & DNS_ASYNC_STATE_CANCELLED))
+            {
+                LeaveCriticalSection( &async_query_cs );
+                free( servers );
+                result->QueryStatus = ERROR_CANCELLED;
+                return ERROR_CANCELLED;
+            }
+            LeaveCriticalSection( &async_query_cs );
+        }
+
+        if (!(ctx = calloc( 1, sizeof(*ctx) )))
+        {
+            free( servers );
+            result->QueryStatus = ERROR_NOT_ENOUGH_MEMORY;
+            return ERROR_NOT_ENOUGH_MEMORY;
+        }
+        if (!(ctx->query_name = wcsdup( request->QueryName )))
+        {
+            free( ctx );
+            free( servers );
+            result->QueryStatus = ERROR_NOT_ENOUGH_MEMORY;
+            return ERROR_NOT_ENOUGH_MEMORY;
+        }
+        ctx->state = DNS_ASYNC_STATE_INIT | DNS_ASYNC_STATE_PENDING;
+        ctx->cancel = cancel;
+        ctx->query_type = qtype;
+        ctx->query_options = options;
+        ctx->servers = servers;
+        ctx->result = result;
+        ctx->callback = request->pQueryCompletionCallback;
+        ctx->context = request->pQueryContext;
+
+        if (cancel)
+        {
+            struct dns_cancel_data *cd = (struct dns_cancel_data *)cancel->Reserved;
+            EnterCriticalSection( &async_query_cs );
+            memset( cancel, 0, sizeof(*cancel) );
+            cd->magic = DNS_QUERY_CANCEL_MAGIC;
+            cd->state = DNS_ASYNC_STATE_INIT | DNS_ASYNC_STATE_PENDING;
+            cd->ctx = ctx;
+            LeaveCriticalSection( &async_query_cs );
+        }
+
+        if (!TrySubmitThreadpoolCallback( async_query_worker, ctx, NULL ))
+        {
+            DWORD err = GetLastError();
+            if (cancel)
+            {
+                struct dns_cancel_data *cd = (struct dns_cancel_data *)cancel->Reserved;
+                EnterCriticalSection( &async_query_cs );
+                cd->magic = 0;
+                cd->state = 0;
+                cd->ctx = NULL;
+                LeaveCriticalSection( &async_query_cs );
+            }
+            free( ctx->query_name );
+            free( ctx->servers );
+            free( ctx );
+            result->QueryStatus = err;
+            return err;
+        }
+
+        return DNS_REQUEST_PENDING;
+    }
+}
+
+/******************************************************************************
+ * DnsCancelQuery       [DNSAPI.@]
+ *
+ */
+DNS_STATUS WINAPI DnsCancelQuery( DNS_QUERY_CANCEL *cancel )
+{
+    struct dns_cancel_data *cd;
+
+    TRACE( "(%p)\n", cancel );
+
+    if (!cancel) return ERROR_INVALID_PARAMETER;
+
+    cd = (struct dns_cancel_data *)cancel->Reserved;
+    EnterCriticalSection( &async_query_cs );
+    if (cd->magic != DNS_QUERY_CANCEL_MAGIC || !(cd->state & DNS_ASYNC_STATE_INIT))
+    {
+        LeaveCriticalSection( &async_query_cs );
+        return ERROR_INVALID_PARAMETER;
+    }
+
+    cd->state |= DNS_ASYNC_STATE_CANCELLED;
+    if ((cd->state & DNS_ASYNC_STATE_PENDING) && cd->ctx)
+        cd->ctx->state |= DNS_ASYNC_STATE_CANCELLED;
+
+    LeaveCriticalSection( &async_query_cs );
+    return ERROR_SUCCESS;
 }
 
 /******************************************************************************
@@ -934,6 +1355,9 @@ DNS_STATUS WINAPI DnsQuery_UTF8( const char *name, WORD type, DWORD options, voi
     if (!(options & DNS_QUERY_BYPASS_CACHE) && !find_cache_result( SERVICE_DNS, name, type, result ))
         return ERROR_SUCCESS;
 
+    if (options & DNS_QUERY_NO_WIRE_QUERY)
+        return DNS_INFO_NO_RECORDS;
+
     if (!(ret = do_query_dns( name, type, options, servers, result )))
     {
         cache_result( SERVICE_DNS, name, type, *result );
@@ -1137,4 +1561,96 @@ DNS_STATUS WINAPI DnsQueryConfig( DNS_CONFIG_TYPE config, DWORD flag, const WCHA
         break;
     }
     return ret;
+}
+
+/******************************************************************************
+ * DnsIpv6AddressToString  [DNSAPI.@]
+ *
+ * Classic Win7/10 contract (deprecated in Win11 26H2).
+ */
+char * WINAPI DnsIpv6AddressToString( char *str, const IP6_ADDRESS *addr )
+{
+    TRACE( "(%p, %p)\n", str, addr );
+    if (!str || !addr) return NULL;
+    return RtlIpv6AddressToStringA( (const struct in6_addr *)addr, str );
+}
+
+/******************************************************************************
+ * DnsIpv6StringToAddress  [DNSAPI.@]
+ *
+ * Classic Win7/10 contract (deprecated in Win11 26H2).
+ */
+BOOL WINAPI DnsIpv6StringToAddress( IP6_ADDRESS *addr, const char *str, DWORD len )
+{
+    char buf[IP6_ADDRESS_STRING_BUFFER_LENGTH];
+    const char *src, *end;
+    struct in6_addr in6;
+
+    TRACE( "(%p, %s, %lu)\n", addr, debugstr_a(str), len );
+
+    if (!addr || !str) return FALSE;
+    if (len)
+    {
+        if (len >= sizeof(buf)) return FALSE;
+        memcpy( buf, str, len );
+        buf[len] = 0;
+        src = buf;
+    }
+    else src = str;
+
+    if (RtlIpv6StringToAddressA( src, &end, &in6 ) || *end) return FALSE;
+    memcpy( addr, &in6, sizeof(*addr) );
+    return TRUE;
+}
+
+/******************************************************************************
+ * DnsGetDnsServerList     [DNSAPI.@]
+ *
+ * Classic Win7/10 contract (deprecated in Win11 26H2).
+ */
+DWORD WINAPI DnsGetDnsServerList( IP4_ARRAY **out )
+{
+    DWORD size = 0;
+    IP4_ARRAY *arr;
+
+    TRACE( "(%p)\n", out );
+
+    if (!out) return 0;
+    *out = NULL;
+
+    if (DnsQueryConfig( DnsConfigDnsServerList, 0, NULL, NULL, NULL, &size ) || !size)
+        return 0;
+
+    if (!(arr = malloc( size ))) return 0;
+    if (DnsQueryConfig( DnsConfigDnsServerList, 0, NULL, NULL, arr, &size ))
+    {
+        free( arr );
+        return 0;
+    }
+    *out = arr;
+    return arr->AddrCount;
+}
+
+/******************************************************************************
+ * DnsGetPrimaryDomainName_A [DNSAPI.@]
+ *
+ * Classic Win7/10 contract (deprecated in Win11 26H2).
+ */
+char * WINAPI DnsGetPrimaryDomainName_A( void )
+{
+    DWORD size = 0;
+    char *buf;
+
+    TRACE( "()\n" );
+
+    if (DnsQueryConfig( DnsConfigPrimaryDomainName_A, 0, NULL, NULL, NULL, &size ) != ERROR_INSUFFICIENT_BUFFER || !size)
+        return NULL;
+
+    if (!(buf = malloc( size ))) return NULL;
+    if (DnsQueryConfig( DnsConfigPrimaryDomainName_A, 0, NULL, NULL, buf, &size ))
+    {
+        free( buf );
+        return NULL;
+    }
+    return buf;
 }

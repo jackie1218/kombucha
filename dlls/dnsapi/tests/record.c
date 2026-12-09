@@ -391,10 +391,211 @@ static void test_DnsExtractRecordsFromMessage(void)
     DnsRecordListFree( (DNS_RECORD *)recW, DnsFreeRecordList );
 }
 
+static void test_DnsStatusString_and_rcodes( void )
+{
+    const char *s;
+    int i;
+
+    /* Call repeatedly in a loop to verify i386 __fastcall stack integrity */
+    for (i = 0; i < 16; i++)
+    {
+        s = DnsStatusString( ERROR_SUCCESS );
+        ok( s != NULL && !strcmp( s, "NO_ERROR" ), "got %s\n", s );
+        s = DnsStatusString( DNS_ERROR_RCODE_NAME_ERROR );
+        ok( s != NULL && !strcmp( s, "DNS_ERROR_RCODE_NAME_ERROR" ), "got %s\n", s );
+        s = DnsStatusString( DNS_INFO_NO_RECORDS );
+        ok( s != NULL && !strcmp( s, "DNS_INFO_NO_RECORDS" ), "got %s\n", s );
+        s = DnsStatusString( DNS_REQUEST_PENDING );
+        ok( s != NULL && !strcmp( s, "DNS_REQUEST_PENDING" ), "got %s\n", s );
+        s = DnsStatusString( 0x12345678 );
+        ok( s != NULL && !strcmp( s, "UNKNOWN" ), "got %s\n", s );
+
+        ok( DnsMapRcodeToStatus( DNS_RCODE_NOERROR ) == ERROR_SUCCESS, "rcode 0 failed\n" );
+        ok( DnsMapRcodeToStatus( DNS_RCODE_NXDOMAIN ) == DNS_ERROR_RCODE_NAME_ERROR, "rcode 3 failed\n" );
+        ok( DnsMapRcodeToStatus( DNS_RCODE_BADTIME ) == DNS_ERROR_RCODE_BADTIME, "rcode 18 failed\n" );
+        ok( DnsMapRcodeToStatus( 99 ) == DNS_ERROR_RCODE, "rcode 99 failed\n" );
+
+        ok( DnsIsStatusRcode( DNS_ERROR_RCODE_FORMAT_ERROR ) == TRUE, "9001 failed\n" );
+        ok( DnsIsStatusRcode( DNS_ERROR_RCODE_BADTIME ) == TRUE, "9018 failed\n" );
+        ok( DnsIsStatusRcode( ERROR_SUCCESS ) == FALSE, "0 failed\n" );
+        ok( DnsIsStatusRcode( DNS_INFO_NO_RECORDS ) == FALSE, "9501 failed\n" );
+    }
+}
+
+static void test_DnsRecordStringForType( void )
+{
+    ok( !strcmp( DnsRecordStringForType( 0 ), "ZERO" ), "got %s\n", DnsRecordStringForType( 0 ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_A ), "A" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_A ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_CNAME ), "CNAME" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_CNAME ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_SOA ), "SOA" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_SOA ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_MX ), "MX" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_MX ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_TEXT ), "TXT" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_TEXT ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_AAAA ), "AAAA" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_AAAA ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_SRV ), "SRV" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_SRV ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_ALL ), "ALL" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_ALL ) );
+    ok( !strcmp( DnsRecordStringForType( DNS_TYPE_WINSR ), "WINSR" ), "got %s\n", DnsRecordStringForType( DNS_TYPE_WINSR ) );
+    ok( !strcmp( DnsRecordStringForType( 0x1234 ), "UNKNOWN" ), "got %s\n", DnsRecordStringForType( 0x1234 ) );
+
+    ok( DnsRecordTypeForName( (char *)"A", 0 ) == DNS_TYPE_A, "A failed\n" );
+    ok( DnsRecordTypeForName( (char *)"aaaa", 0 ) == DNS_TYPE_AAAA, "aaaa failed\n" );
+    ok( DnsRecordTypeForName( (char *)"TXT", 0 ) == DNS_TYPE_TEXT, "TXT failed\n" );
+    ok( DnsRecordTypeForName( (char *)"SRV", 0 ) == DNS_TYPE_SRV, "SRV failed\n" );
+    ok( DnsRecordTypeForName( (char *)"NOPE", 0 ) == 0, "NOPE failed\n" );
+}
+
+static void test_DnsRecordCopyEx( void )
+{
+    BYTE txt_buf[FIELD_OFFSET(DNS_RECORDW, Data.TXT.pStringArray[4])];
+    DNS_RECORDW *txt_src = (DNS_RECORDW *)txt_buf;
+    DNS_RECORDW *copyW;
+    DNS_RECORDA *copyA;
+    DNS_RECORDW rec;
+    static WCHAR s0[] = L"str0", s1[] = L"str1", s2[] = L"str2", s3[] = L"str3";
+    static WCHAR dom[] = L"txt.example.com";
+    static WCHAR host[] = L"ns1.example.com";
+    static WCHAR admin[] = L"admin.example.com";
+    static WCHAR flags[] = L"U", svc[] = L"E2U+sip", reg[] = L"!^.*$!sip:a@b!", repl[] = L".";
+
+    /* Multi-string TXT record copy & wDataLength verification */
+    memset( txt_buf, 0, sizeof(txt_buf) );
+    txt_src->pName = dom;
+    txt_src->wType = DNS_TYPE_TEXT;
+    txt_src->wDataLength = offsetof( DNS_TXT_DATAW, pStringArray[4] );
+    txt_src->Flags.S.CharSet = DnsCharSetUnicode;
+    txt_src->Data.TXT.dwStringCount = 4;
+    txt_src->Data.TXT.pStringArray[0] = s0;
+    txt_src->Data.TXT.pStringArray[1] = s1;
+    txt_src->Data.TXT.pStringArray[2] = s2;
+    txt_src->Data.TXT.pStringArray[3] = s3;
+
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)txt_src, DnsCharSetUnknown, DnsCharSetUnicode );
+    ok( copyW != NULL, "TXT copy failed\n" );
+    if (copyW)
+    {
+        ok( copyW->wDataLength == offsetof( DNS_TXT_DATAW, pStringArray[4] ), "got %u\n", copyW->wDataLength );
+        ok( copyW->Data.TXT.dwStringCount == 4, "got %lu\n", copyW->Data.TXT.dwStringCount );
+        ok( !wcscmp( copyW->Data.TXT.pStringArray[0], L"str0" ), "s0 mismatch\n" );
+        ok( !wcscmp( copyW->Data.TXT.pStringArray[1], L"str1" ), "s1 mismatch\n" );
+        ok( !wcscmp( copyW->Data.TXT.pStringArray[2], L"str2" ), "s2 mismatch\n" );
+        ok( !wcscmp( copyW->Data.TXT.pStringArray[3], L"str3" ), "s3 mismatch\n" );
+        DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
+    }
+
+    copyA = (DNS_RECORDA *)DnsRecordCopyEx( (DNS_RECORD *)txt_src, DnsCharSetUnicode, DnsCharSetUtf8 );
+    ok( copyA != NULL, "TXT UTF8 copy failed\n" );
+    if (copyA)
+    {
+        ok( copyA->wDataLength == offsetof( DNS_TXT_DATAA, pStringArray[4] ), "got %u\n", copyA->wDataLength );
+        ok( !strcmp( copyA->Data.TXT.pStringArray[3], "str3" ), "s3 utf8 mismatch\n" );
+        DnsFree( copyA, DnsFreeRecordList );
+    }
+
+    /* NULL pName safety */
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = NULL;
+    rec.wType = DNS_TYPE_A;
+    rec.wDataLength = sizeof(DNS_A_DATA);
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.A.IpAddress = 0x0100007f;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnicode, DnsCharSetUnicode );
+    ok( copyW != NULL, "NULL pName copy failed\n" );
+    if (copyW)
+    {
+        ok( copyW->pName == NULL, "expected NULL pName\n" );
+        ok( copyW->Data.A.IpAddress == 0x0100007f, "wrong ip\n" );
+        DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
+    }
+
+    /* Unknown source charset in both record and CharSetIn -> NULL */
+    rec.Flags.S.CharSet = DnsCharSetUnknown;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnknown, DnsCharSetUnicode );
+    ok( copyW == NULL, "expected NULL for unknown source charset\n" );
+
+    /* SOA deep copy + free */
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = dom;
+    rec.wType = DNS_TYPE_SOA;
+    rec.wDataLength = sizeof(DNS_SOA_DATAW);
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.SOA.pNamePrimaryServer = host;
+    rec.Data.SOA.pNameAdministrator = admin;
+    rec.Data.SOA.dwSerialNo = 42;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnknown, DnsCharSetUnknown );
+    ok( copyW != NULL, "SOA copy failed\n" );
+    if (copyW)
+    {
+        ok( !wcscmp( copyW->Data.SOA.pNamePrimaryServer, host ), "wrong primary\n" );
+        ok( !wcscmp( copyW->Data.SOA.pNameAdministrator, admin ), "wrong admin\n" );
+        ok( copyW->Data.SOA.dwSerialNo == 42, "wrong serial\n" );
+        DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
+    }
+
+    /* NAPTR deep copy + free */
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = dom;
+    rec.wType = DNS_TYPE_NAPTR;
+    rec.wDataLength = sizeof(DNS_NAPTR_DATAW);
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.NAPTR.wOrder = 10;
+    rec.Data.NAPTR.wPreference = 20;
+    rec.Data.NAPTR.pFlags = flags;
+    rec.Data.NAPTR.pService = svc;
+    rec.Data.NAPTR.pRegularExpression = reg;
+    rec.Data.NAPTR.pReplacement = repl;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnicode, DnsCharSetUnicode );
+    ok( copyW != NULL, "NAPTR copy failed\n" );
+    if (copyW)
+    {
+        ok( copyW->Data.NAPTR.wOrder == 10 && copyW->Data.NAPTR.wPreference == 20, "wrong order/pref\n" );
+        ok( !wcscmp( copyW->Data.NAPTR.pService, svc ), "wrong service\n" );
+        ok( DnsRecordCompare( (DNS_RECORD *)&rec, (DNS_RECORD *)copyW ), "NAPTR compare failed\n" );
+        DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
+    }
+
+    /* NSEC deep copy + free */
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = dom;
+    rec.wType = DNS_TYPE_NSEC;
+    rec.wDataLength = offsetof( DNS_NSEC_DATAW, TypeBitMaps[1] );
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.NSEC.pNextDomainName = host;
+    rec.Data.NSEC.wTypeBitMapsLength = 1;
+    rec.Data.NSEC.TypeBitMaps[0] = 0x55;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnicode, DnsCharSetUnicode );
+    ok( copyW != NULL, "NSEC copy failed\n" );
+    if (copyW)
+    {
+        ok( !wcscmp( copyW->Data.NSEC.pNextDomainName, host ), "wrong next domain\n" );
+        ok( copyW->Data.NSEC.TypeBitMaps[0] == 0x55, "wrong bitmap\n" );
+        DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
+    }
+
+    /* RRSIG deep copy + free */
+    memset( &rec, 0, sizeof(rec) );
+    rec.pName = dom;
+    rec.wType = DNS_TYPE_RRSIG;
+    rec.wDataLength = offsetof( DNS_SIG_DATAW, Signature[1] );
+    rec.Flags.S.CharSet = DnsCharSetUnicode;
+    rec.Data.RRSIG.pNameSigner = host;
+    rec.Data.RRSIG.wSignatureLength = 1;
+    rec.Data.RRSIG.Signature[0] = 0xaa;
+    copyW = (DNS_RECORDW *)DnsRecordCopyEx( (DNS_RECORD *)&rec, DnsCharSetUnicode, DnsCharSetUnicode );
+    ok( copyW != NULL, "RRSIG copy failed\n" );
+    if (copyW)
+    {
+        ok( !wcscmp( copyW->Data.RRSIG.pNameSigner, host ), "wrong signer\n" );
+        ok( copyW->Data.RRSIG.Signature[0] == 0xaa, "wrong sig\n" );
+        DnsRecordListFree( (DNS_RECORD *)copyW, DnsFreeRecordList );
+    }
+}
+
 START_TEST(record)
 {
     test_DnsRecordCompare();
     test_DnsRecordSetCompare();
     test_DnsRecordSetDetach();
     test_DnsExtractRecordsFromMessage();
+    test_DnsStatusString_and_rcodes();
+    test_DnsRecordStringForType();
+    test_DnsRecordCopyEx();
 }
