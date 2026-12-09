@@ -875,7 +875,7 @@ static void test_token_(int line, IMetaDataImport *iface, mdToken token, CorToke
                         debugstr_CorTokenType(exp_type));
     ok_(__FILE__, line)(nil == IsNilToken(token), "got nil token %s\n", debugstr_mdToken(token));
     valid = IMetaDataImport_IsValidToken(iface, token);
-    todo_wine ok_(__FILE__, line)(valid, "got invalid token %s\n", debugstr_mdToken(token));
+    ok_(__FILE__, line)(valid, "got invalid token %s\n", debugstr_mdToken(token));
 }
 
 #define test_assemblyref(iface, ref) test_assemblyref_(__LINE__, iface, ref)
@@ -890,7 +890,7 @@ static void test_assemblyref_(int line, IMetaDataImport *iface, mdAssemblyRef re
     HRESULT hr;
 
     hr = IMetaDataImport_QueryInterface(iface, &IID_IMetaDataAssemblyImport, (void **)&asm_import);
-    todo_wine ok_(__FILE__, line)(hr == S_OK, "QueryInterface returned %#lx\n", hr);
+    ok_(__FILE__, line)(hr == S_OK, "QueryInterface returned %#lx\n", hr);
     if (!asm_import)
     {
         skip_(__FILE__, line)("QueryInterface failed\n");
@@ -900,35 +900,35 @@ static void test_assemblyref_(int line, IMetaDataImport *iface, mdAssemblyRef re
     nameW = calloc(sizeof(WCHAR), 80);
     hr = IMetaDataAssemblyImport_GetAssemblyRefProps(asm_import, ref, &token, &token_len, nameW, 80,
                                                      &name_reqd, &metadata, &hash_blob, &hash_len, &flags);
-    todo_wine ok_(__FILE__, line)(hr == S_OK, "GetAssemblyRefProps returned %#lx\n", hr);
+    ok_(__FILE__, line)(hr == S_OK, "GetAssemblyRefProps returned %#lx\n", hr);
 
-    todo_wine ok_(__FILE__, line)(!!token, "got token %p\n", token);
+    ok_(__FILE__, line)(!!token, "got token %p\n", token);
     if (RidFromToken(ref) == 1)
     {
-        todo_wine ok_(__FILE__, line)(!wcscmp(nameW, L"mscorlib"), "got nameW %s\n", debugstr_w(nameW));
-        todo_wine ok_(__FILE__, line)(token_len == sizeof(mscorlib_token), "got token_len %lu\n",
-                                      token_len);
+        ok_(__FILE__, line)(!wcscmp(nameW, L"mscorlib"), "got nameW %s\n", debugstr_w(nameW));
+        ok_(__FILE__, line)(token_len == sizeof(mscorlib_token), "got token_len %lu\n",
+                            token_len);
         if (token_len == sizeof(mscorlib_token))
-            todo_wine ok_(__FILE__, line)(!memcmp(token, mscorlib_token, sizeof(mscorlib_token)),
-                                          "got unexpected token for msccorlib\n");
+            ok_(__FILE__, line)(!memcmp(token, mscorlib_token, sizeof(mscorlib_token)),
+                                "got unexpected token for msccorlib\n");
     }
     else
-        todo_wine ok_(__FILE__, line)(!token_len, "got token_len %lu != 0\n", token_len);
+        ok_(__FILE__, line)(!token_len, "got token_len %lu != 0\n", token_len);
 
-        todo_wine ok_(__FILE__, line)(nameW[0], "got nameW %s\n", debugstr_w(nameW));
+    ok_(__FILE__, line)(nameW[0], "got nameW %s\n", debugstr_w(nameW));
     name_len = wcslen(nameW);
-    todo_wine ok_(__FILE__, line)(name_reqd && name_reqd == name_len + 1, "got name_reqd %lu\n", name_reqd);
+    ok_(__FILE__, line)(name_reqd && name_reqd == name_len + 1, "got name_reqd %lu\n", name_reqd);
 
-    todo_wine ok_(__FILE__, line)(metadata.usMajorVersion == 255, "got usMajorVersion %hu\n", metadata.usMajorVersion);
-    todo_wine ok_(__FILE__, line)(metadata.usMinorVersion == 255, "got usMinorVersion %hu\n", metadata.usMinorVersion);
-    todo_wine ok_(__FILE__, line)(metadata.usBuildNumber == 255, "got usBuildNumber %hu\n", metadata.usBuildNumber);
-    todo_wine ok_(__FILE__, line)(metadata.usRevisionNumber == 255, "got usRevisionNumber %hu\n", metadata.usRevisionNumber);
-    todo_wine ok_(__FILE__, line)(!metadata.szLocale , "got szLocale %s\n", debugstr_w(metadata.szLocale));
-    todo_wine ok_(__FILE__, line)(!metadata.cbLocale, "got cbLocale %lu\n", metadata.cbLocale);
-    todo_wine ok_(__FILE__, line)(!metadata.rProcessor, "got rProcessor %p\n", metadata.rProcessor);
-    todo_wine ok_(__FILE__, line)(!metadata.ulProcessor, "got ulProcessor %lu\n", metadata.ulProcessor);
-    todo_wine ok_(__FILE__, line)(!metadata.rOS, "got rOS %p\n", metadata.rOS);
-    todo_wine ok_(__FILE__, line)(!metadata.ulOS, "got ulOS %lu\n", metadata.ulOS);
+    ok_(__FILE__, line)(metadata.usMajorVersion == 255, "got usMajorVersion %hu\n", metadata.usMajorVersion);
+    ok_(__FILE__, line)(metadata.usMinorVersion == 255, "got usMinorVersion %hu\n", metadata.usMinorVersion);
+    ok_(__FILE__, line)(metadata.usBuildNumber == 255, "got usBuildNumber %hu\n", metadata.usBuildNumber);
+    ok_(__FILE__, line)(metadata.usRevisionNumber == 255, "got usRevisionNumber %hu\n", metadata.usRevisionNumber);
+    ok_(__FILE__, line)(!metadata.szLocale , "got szLocale %s\n", debugstr_w(metadata.szLocale));
+    ok_(__FILE__, line)(!metadata.cbLocale, "got cbLocale %lu\n", metadata.cbLocale);
+    ok_(__FILE__, line)(!metadata.rProcessor, "got rProcessor %p\n", metadata.rProcessor);
+    ok_(__FILE__, line)(!metadata.ulProcessor, "got ulProcessor %lu\n", metadata.ulProcessor);
+    ok_(__FILE__, line)(!metadata.rOS, "got rOS %p\n", metadata.rOS);
+    ok_(__FILE__, line)(!metadata.ulOS, "got ulOS %lu\n", metadata.ulOS);
 
     free(nameW);
     IMetaDataAssemblyImport_Release(asm_import);
@@ -1008,7 +1008,7 @@ static void test_prop_method_token_(int line, IMetaDataImport *md_import, mdType
 
     ok_(__FILE__, line)(token && token != mdMethodDefNil, "got token %#x\n", token);
     valid = IMetaDataImport_IsValidToken(md_import, token);
-    todo_wine ok_(__FILE__, line)(valid, "got value %d\n", valid);
+    ok_(__FILE__, line)(valid, "got value %d\n", valid);
     name[0] = L'\0';
     hr = IMetaDataImport_GetMethodProps(md_import, token, &type_def, name, ARRAY_SIZE(name), NULL, &attrs, NULL, NULL,
                                         NULL, &impl);
@@ -1037,8 +1037,8 @@ static void test_custom_attr_value_(int line, IMetaDataImport *md_import, mdToke
     ok_(__FILE__, line)(!IsNilToken(type) && (type_type == mdtMethodDef || type_type == mdtMemberRef), "got type %s\n",
                         debugstr_mdToken(type));
     hr = IMetaDataImport_GetNameFromToken(md_import, type, &name);
-    todo_wine ok_(__FILE__, line)(hr == S_OK, "got hr %#lx\n", hr);
-    todo_wine_if(FAILED(hr)) ok_(__FILE__, line)(name && !strcmp(name, ".ctor"), "got name %s\n", debugstr_a(name));
+    ok_(__FILE__, line)(hr == S_OK, "got hr %#lx\n", hr);
+    ok_(__FILE__, line)(name && !strcmp(name, ".ctor"), "got name %s\n", debugstr_a(name));
 
     if (blob && blob_len >= 2)
         ok_(__FILE__, line)(!memcmp(blob, prolog, ARRAY_SIZE(prolog)), "invalid CustomAttribute value prolog: {%#x, %#x}\n",
@@ -1259,8 +1259,8 @@ static void test_IMetaDataImport(void)
         ok(!wcscmp(name, method->exp_name), "got name %s != %s\n", debugstr_w(name), debugstr_w(method->exp_name));
 
         hr = IMetaDataImport_GetNativeCallConvFromSig(md_import, sig_blob, sig_len, &call_conv);
-        todo_wine ok(hr == S_OK, "got hr %#lx\n", hr);
-        todo_wine ok(call_conv == method->exp_call_conv, "got call_conv %#lx != %#x\n", call_conv, method->exp_call_conv);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        ok(call_conv == method->exp_call_conv, "got call_conv %#lx != %#x\n", call_conv, method->exp_call_conv);
 
         methoddef = mdMethodDefNil;
         hr = IMetaDataImport_FindMethod(md_import, typedef2, name, sig_blob, sig_len, &methoddef);
@@ -1902,10 +1902,10 @@ static void test_IMetaDataImport_winrt(void)
 
     henum = NULL;
     hr = IMetaDataImport2_EnumGenericParams(md_import2, &henum, type_def, params, ARRAY_SIZE(params), NULL);
-    todo_wine ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
     hr = IMetaDataImport2_CountEnum(md_import2, henum, &len);
     ok(hr == S_OK, "got hr %#lx\n", hr);
-    todo_wine ok(len == ARRAY_SIZE(ikeyvaluepair_generic_params), "got len %lu\n", len);
+    ok(len == ARRAY_SIZE(ikeyvaluepair_generic_params), "got len %lu\n", len);
 
     for (i = 0; i < ARRAY_SIZE(ikeyvaluepair_generic_params); i++)
     {
@@ -1919,18 +1919,646 @@ static void test_IMetaDataImport_winrt(void)
         nameW[0] = L'\0';
         hr = IMetaDataImport2_GetGenericParamProps(md_import2, params[i], &seq, &flags, &parent, &reserved, nameW,
                                                    ARRAY_SIZE(nameW), NULL);
-        todo_wine ok(hr == S_OK, "got hr %#lx\n", hr);
-        todo_wine ok(seq == props->exp_seq, "got seq %lu != %lu\n", seq, props->exp_seq);
-        todo_wine ok(!flags, "got flags %#lx\n", flags);
-        todo_wine ok(parent == type_def, "got parent %s != %s\n", debugstr_mdToken(parent), debugstr_mdToken(type_def));
-        todo_wine ok(reserved == 0xdeadbeef, "got reserved %#lx\n", reserved);
-        todo_wine ok(!wcscmp(nameW, props->exp_name), "got nameW %s != %s\n", debugstr_w(nameW), debugstr_w(props->exp_name));
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        ok(seq == props->exp_seq, "got seq %lu != %lu\n", seq, props->exp_seq);
+        ok(!flags, "got flags %#lx\n", flags);
+        ok(parent == type_def, "got parent %s != %s\n", debugstr_mdToken(parent), debugstr_mdToken(type_def));
+        ok(reserved == 0xdeadbeef, "got reserved %#lx\n", reserved);
+        ok(!wcscmp(nameW, props->exp_name), "got nameW %s != %s\n", debugstr_w(nameW), debugstr_w(props->exp_name));
 
         winetest_pop_context();
     }
 
     IMetaDataImport2_Release(md_import2);
     IMetaDataImport_Release(md_import);
+}
+
+static void test_MetaDataDispenserEx_options(void)
+{
+    static const GUID opt_dup = { 0x30fe7be8, 0xd7d9, 0x11d2, { 0x9f, 0x80, 0x00, 0xc0, 0x4f, 0x79, 0xa0, 0xa3 } };
+    static const GUID opt_ver = { 0x47e099b6, 0xae7c, 0x4797, { 0x83, 0x17, 0xb4, 0x8a, 0xa6, 0x45, 0xb8, 0xf9 } };
+    static const GUID opt_unknown = { 0x11111111, 0x2222, 0x3333, { 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb } };
+    IMetaDataDispenserEx *dispenser_ex = NULL;
+    VARIANT val, out;
+    HRESULT hr;
+
+    hr = MetaDataGetDispenser(&CLSID_CorMetaDataDispenser, &IID_IMetaDataDispenserEx, (void **)&dispenser_ex);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    hr = IMetaDataDispenserEx_SetOption(dispenser_ex, NULL, NULL);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = IMetaDataDispenserEx_GetOption(dispenser_ex, &opt_unknown, &out);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+
+    memset(&val, 0, sizeof(val));
+    V_VT(&val) = VT_UI4;
+    V_UI4(&val) = 0x1234;
+    hr = IMetaDataDispenserEx_SetOption(dispenser_ex, &opt_dup, &val);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    memset(&out, 0, sizeof(out));
+    hr = IMetaDataDispenserEx_GetOption(dispenser_ex, &opt_dup, &out);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(V_VT(&out) == VT_UI4, "got vt %u\n", V_VT(&out));
+    ok(V_UI4(&out) == 0x1234, "got val %#lx\n", V_UI4(&out));
+
+    memset(&val, 0, sizeof(val));
+    V_VT(&val) = VT_LPWSTR;
+    V_BSTR(&val) = (BSTR)L"WindowsRuntime 1.4";
+    hr = IMetaDataDispenserEx_SetOption(dispenser_ex, &opt_ver, &val);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    memset(&out, 0, sizeof(out));
+    hr = IMetaDataDispenserEx_GetOption(dispenser_ex, &opt_ver, &out);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(V_VT(&out) == VT_LPWSTR, "got vt %u\n", V_VT(&out));
+    ok(V_BSTR(&out) && !wcscmp(V_BSTR(&out), L"WindowsRuntime 1.4"), "got str %s\n", debugstr_w(V_BSTR(&out)));
+
+    IMetaDataDispenserEx_Release(dispenser_ex);
+}
+
+static void test_IMetaDataImport_extra(void)
+{
+    static const struct
+    {
+        BYTE sig_byte;
+        HRESULT exp_hr;
+        ULONG exp_cc;
+    } cc_cases[] = {
+        { 0x00, S_OK, pmCallConvWinapi },
+        { 0x20, S_OK, pmCallConvWinapi },
+        { 0x01, S_OK, pmCallConvCdecl },
+        { 0x02, S_OK, pmCallConvStdcall },
+        { 0x03, S_OK, pmCallConvThiscall },
+        { 0x04, S_OK, pmCallConvFastcall },
+        { 0x05, META_E_BAD_SIGNATURE, 0 },
+        { 0x0f, META_E_BAD_SIGNATURE, 0 },
+    };
+    const BYTE *md_bytes;
+    ULONG md_size = 0, written = 0, count = 0, seq = 0, flags = 0, i;
+    DWORD ver_len = 0, pe_kind = 0, pe_machine = 0;
+    IMetaDataAssemblyImport *asm_import = NULL;
+    IMetaDataDispenser *dispenser = NULL;
+    IMetaDataImport2 *md_import2 = NULL;
+    IMetaDataImport *md_import = NULL;
+    mdAssemblyRef asm_refs[8];
+    mdParamDef params[4], p_tok;
+    mdMemberRef mrefs[16], found_mr;
+    mdMethodDef method1, parent_md;
+    mdTypeDef td_itest2, td_itest3;
+    mdAssembly asm_tok = mdAssemblyNil;
+    mdModule mod_tok = mdModuleNil;
+    ASSEMBLYMETADATA asm_meta;
+    HCORENUM henum = NULL;
+    const char *nameA = NULL;
+    WCHAR bufW[128];
+    GUID mvid;
+    HRESULT hr;
+
+    md_bytes = load_resource_data(L"test-enum.winmd", &md_size);
+
+    hr = MetaDataGetDispenser(&CLSID_CorMetaDataDispenser, &IID_IMetaDataDispenser, (void **)&dispenser);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IMetaDataDispenser_OpenScopeOnMemory(dispenser, md_bytes, md_size, 0, &IID_IMetaDataImport2,
+                                              (IUnknown **)&md_import2);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    IMetaDataDispenser_Release(dispenser);
+
+    hr = IMetaDataImport2_QueryInterface(md_import2, &IID_IMetaDataImport, (void **)&md_import);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IMetaDataImport2_QueryInterface(md_import2, &IID_IMetaDataAssemblyImport, (void **)&asm_import);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    /* GetModuleFromScope & GetScopeProps */
+    hr = IMetaDataImport_GetModuleFromScope(md_import, &mod_tok);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(mod_tok == TokenFromRid(1, mdtModule), "got mod_tok %s\n", debugstr_mdToken(mod_tok));
+    ok(IMetaDataImport_IsValidToken(md_import, mod_tok), "module token should be valid\n");
+
+    memset(&mvid, 0, sizeof(mvid));
+    bufW[0] = 0;
+    hr = IMetaDataImport_GetScopeProps(md_import, bufW, ARRAY_SIZE(bufW), &written, &mvid);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(!wcscmp(bufW, L"test-enum.winmd"), "got scope name %s\n", debugstr_w(bufW));
+    ok(written == wcslen(L"test-enum.winmd") + 1, "got written %lu\n", written);
+    ok(!IsEqualGUID(&mvid, &GUID_NULL), "expected non-null Mvid\n");
+
+    hr = IMetaDataImport_GetScopeProps(md_import, bufW, 4, &written, NULL);
+    ok(hr == CLDB_S_TRUNCATION, "got hr %#lx\n", hr);
+    ok(!wcscmp(bufW, L"tes"), "got truncated scope name %s\n", debugstr_w(bufW));
+
+    /* IsValidToken negative cases */
+    ok(!IMetaDataImport_IsValidToken(md_import, mdTokenNil), "nil token should be invalid\n");
+    ok(!IMetaDataImport_IsValidToken(md_import, mdTypeDefNil), "mdTypeDefNil should be invalid\n");
+    ok(!IMetaDataImport_IsValidToken(md_import, TokenFromRid(9999, mdtTypeDef)), "out of range typedef\n");
+    ok(!IMetaDataImport_IsValidToken(md_import, 0x55000001), "unknown token type\n");
+
+    /* GetNativeCallConvFromSig */
+    hr = IMetaDataImport_GetNativeCallConvFromSig(md_import, NULL, 1, &count);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = IMetaDataImport_GetNativeCallConvFromSig(md_import, &cc_cases[0].sig_byte, 0, &count);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    for (i = 0; i < ARRAY_SIZE(cc_cases); i++)
+    {
+        ULONG cc = 0;
+        hr = IMetaDataImport_GetNativeCallConvFromSig(md_import, &cc_cases[i].sig_byte, 1, &cc);
+        ok(hr == cc_cases[i].exp_hr, "case %lu: got hr %#lx\n", i, hr);
+        if (hr == S_OK)
+            ok(cc == cc_cases[i].exp_cc, "case %lu: got cc %#lx != %#lx\n", i, cc, cc_cases[i].exp_cc);
+    }
+
+    /* EnumParams / GetParamProps / GetParamForMethodIndex on ITest2::Method1 */
+    hr = IMetaDataImport_FindTypeDefByName(md_import, L"Wine.Test.ITest2", mdTokenNil, &td_itest2);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IMetaDataImport_FindMethod(md_import, td_itest2, L"Method1", NULL, 0, &method1);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    hr = IMetaDataImport_GetNameFromToken(md_import, method1, &nameA);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(nameA && !strcmp(nameA, "Method1"), "got method name %s\n", debugstr_a(nameA));
+
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport_EnumParams(md_import, &henum, method1, params, ARRAY_SIZE(params), &count);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(count >= 2, "got param count %lu\n", count);
+    IMetaDataImport_CloseEnum(md_import, henum);
+
+    p_tok = mdParamDefNil;
+    hr = IMetaDataImport_GetParamForMethodIndex(md_import, method1, 1, &p_tok);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(IMetaDataImport_IsValidToken(md_import, p_tok), "param token should be valid\n");
+    parent_md = mdMethodDefNil;
+    bufW[0] = 0;
+    hr = IMetaDataImport_GetParamProps(md_import, p_tok, &parent_md, &seq, bufW, ARRAY_SIZE(bufW),
+                                       &written, &flags, NULL, NULL, NULL);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(parent_md == method1, "got parent_md %s != %s\n", debugstr_mdToken(parent_md), debugstr_mdToken(method1));
+    ok(seq == 1, "got seq %lu\n", seq);
+    ok(!wcscmp(bufW, L"a"), "got param 1 name %s\n", debugstr_w(bufW));
+    hr = IMetaDataImport_GetParamForMethodIndex(md_import, method1, 99, &p_tok);
+    ok(hr == CLDB_E_RECORD_NOTFOUND, "got hr %#lx\n", hr);
+
+    /* EnumMemberRefs / GetMemberRefProps / FindMemberRef */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport_EnumMemberRefs(md_import, &henum, mdTokenNil, mrefs, ARRAY_SIZE(mrefs), &count);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(count > 0, "expected member refs\n");
+    IMetaDataImport_CloseEnum(md_import, henum);
+    if (count > 0)
+    {
+        const COR_SIGNATURE *mr_sig = NULL;
+        ULONG mr_sig_len = 0;
+        mdToken mr_parent = mdTokenNil;
+
+        bufW[0] = 0;
+        hr = IMetaDataImport_GetMemberRefProps(md_import, mrefs[0], &mr_parent, bufW, ARRAY_SIZE(bufW),
+                                               &written, &mr_sig, &mr_sig_len);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        ok(!IsNilToken(mr_parent), "expected non-nil parent\n");
+        ok(bufW[0] != 0, "expected non-empty memberref name\n");
+        ok(mr_sig && mr_sig_len > 0, "expected signature\n");
+
+        found_mr = mdMemberRefNil;
+        hr = IMetaDataImport_FindMemberRef(md_import, mr_parent, bufW, mr_sig, mr_sig_len, &found_mr);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        ok(found_mr == mrefs[0], "got %s != %s\n", debugstr_mdToken(found_mr), debugstr_mdToken(mrefs[0]));
+    }
+
+    /* EnumMethodSemantics / GetMethodSemantics on ITest3::get_Prop1 */
+    hr = IMetaDataImport_FindTypeDefByName(md_import, L"Wine.Test.ITest3", mdTokenNil, &td_itest3);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IMetaDataImport_FindMethod(md_import, td_itest3, L"get_Prop1", NULL, 0, &method1);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    henum = NULL;
+    {
+        mdToken assoc_tok = mdTokenNil;
+        ULONG sem = 0;
+        hr = IMetaDataImport_EnumMethodSemantics(md_import, &henum, method1, &assoc_tok, 1, &count);
+        ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+        IMetaDataImport_CloseEnum(md_import, henum);
+        hr = IMetaDataImport_GetMethodSemantics(md_import, method1, assoc_tok, &sem);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        ok(sem == msGetter, "got sem %#lx\n", sem);
+    }
+
+    /* IMetaDataAssemblyImport */
+    hr = IMetaDataAssemblyImport_GetAssemblyFromScope(asm_import, &asm_tok);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(asm_tok == TokenFromRid(1, mdtAssembly), "got asm_tok %s\n", debugstr_mdToken(asm_tok));
+    memset(&asm_meta, 0, sizeof(asm_meta));
+    bufW[0] = 0;
+    hr = IMetaDataAssemblyImport_GetAssemblyProps(asm_import, asm_tok, NULL, NULL, NULL, bufW, ARRAY_SIZE(bufW),
+                                                  &written, &asm_meta, &flags);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(bufW[0] != 0, "expected assembly name\n");
+    ok(written == wcslen(bufW) + 1, "got written %lu\n", written);
+
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataAssemblyImport_EnumAssemblyRefs(asm_import, &henum, asm_refs, ARRAY_SIZE(asm_refs), &count);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(count == 3, "got asm_refs count %lu\n", count);
+    hr = IMetaDataAssemblyImport_CloseEnum(asm_import, henum);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    /* IMetaDataImport2::GetVersionString & GetPEKind */
+    bufW[0] = 0;
+    ver_len = 0;
+    hr = IMetaDataImport2_GetVersionString(md_import2, bufW, ARRAY_SIZE(bufW), &ver_len);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(!wcscmp(bufW, L"WindowsRuntime 1.4"), "got version %s\n", debugstr_w(bufW));
+    ok(ver_len == wcslen(L"WindowsRuntime 1.4") + 1, "got ver_len %lu\n", ver_len);
+
+    hr = IMetaDataImport2_GetVersionString(md_import2, bufW, 5, &ver_len);
+    ok(hr == CLDB_S_TRUNCATION, "got hr %#lx\n", hr);
+    ok(!wcscmp(bufW, L"Wind"), "got truncated version %s\n", debugstr_w(bufW));
+
+    hr = IMetaDataImport2_GetPEKind(md_import2, &pe_kind, &pe_machine);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(pe_kind & 1 /* peILonly */, "got pe_kind %#lx\n", pe_kind);
+    ok(pe_machine == IMAGE_FILE_MACHINE_I386 || pe_machine == IMAGE_FILE_MACHINE_AMD64,
+       "got pe_machine %#lx\n", pe_machine);
+
+    IMetaDataAssemblyImport_Release(asm_import);
+    IMetaDataImport_Release(md_import);
+    IMetaDataImport2_Release(md_import2);
+}
+
+static void test_IMetaDataImport2_synthetic(void)
+{
+    /* Minimal ECMA-335 PE32/CLI metadata image with GenericParam, GenericParamConstraint,
+     * TypeSpec, MethodSpec, NestedClass, EventMap, Event, MethodSemantics, ModuleRef, StandAloneSig. */
+#pragma pack(push, 1)
+    struct synth_md
+    {
+        IMAGE_DOS_HEADER dos;
+        IMAGE_NT_HEADERS32 nt;
+        IMAGE_SECTION_HEADER sec;
+        IMAGE_COR20_HEADER cor;
+        /* BSJB metadata root */
+        UINT32 sig;
+        UINT16 maj, min;
+        UINT32 reserved;
+        UINT32 ver_len;
+        char ver[20];
+        UINT16 flags;
+        UINT16 streams;
+        /* Stream headers */
+        UINT32 s_tbl_off, s_tbl_sz; char s_tbl_name[4];
+        UINT32 s_str_off, s_str_sz; char s_str_name[12];
+        UINT32 s_blob_off, s_blob_sz; char s_blob_name[8];
+        UINT32 s_guid_off, s_guid_sz; char s_guid_name[8];
+        /* #~ stream */
+        UINT32 tbl_res;
+        UINT8 tbl_maj, tbl_min, tbl_heaps, tbl_res2;
+        UINT64 valid_bits;
+        UINT64 sorted_bits;
+        UINT32 row_counts[13];
+        /* Module (1 row) */
+        struct { UINT16 gen, name, mvid, enc, enc_base; } mod[1];
+        /* TypeDef (4 rows): <Module>, Outer, Inner, IGen`2 */
+        struct { UINT32 flags; UINT16 name, ns, extends, flist, mlist; } td[4];
+        /* MethodDef (3 rows): add_Changed, remove_Changed, GenMethod */
+        struct { UINT32 rva; UINT16 impl_flags, flags, name, sig, plist; } md[3];
+        /* StandAloneSig (1 row) */
+        struct { UINT16 sig; } sas[1];
+        /* EventMap (1 row) */
+        struct { UINT16 parent, ev_list; } em[1];
+        /* Event (1 row) */
+        struct { UINT16 flags, name, ev_type; } ev[1];
+        /* MethodSemantics (2 rows) */
+        struct { UINT16 sem, method, assoc; } ms[2];
+        /* ModuleRef (1 row) */
+        struct { UINT16 name; } mr[1];
+        /* TypeSpec (1 row) */
+        struct { UINT16 sig; } ts[1];
+        /* NestedClass (1 row) */
+        struct { UINT16 nested, enclosing; } nc[1];
+        /* GenericParam (2 rows) */
+        struct { UINT16 num, flags, owner, name; } gp[2];
+        /* MethodSpec (1 row) */
+        struct { UINT16 method, inst; } mspec[1];
+        /* GenericParamConstraint (1 row) */
+        struct { UINT16 owner, constraint; } gpc[1];
+        /* #Strings */
+        char strings[128];
+        /* #Blob */
+        BYTE blobs[32];
+        /* #GUID */
+        GUID guids[1];
+    };
+#pragma pack(pop)
+    static const BYTE typespec_sig[] = { 0x15, 0x12, 0x10, 0x02, 0x0e, 0x1c };
+    static const BYTE methodspec_sig[] = { 0x0a, 0x01, 0x08 };
+    static const BYTE standalone_sig[] = { 0x07, 0x01, 0x08 };
+    struct synth_md img;
+    IMetaDataDispenser *dispenser = NULL;
+    IMetaDataImport2 *md_import2 = NULL;
+    HCORENUM henum = NULL;
+    mdGenericParam gparams[4];
+    mdGenericParamConstraint gpcs[2];
+    mdMethodSpec mspecs[2];
+    mdTypeSpec tspecs[2];
+    mdModuleRef mrefs[2];
+    mdSignature sigs[2];
+    mdEvent events[2];
+    mdTypeDef td_outer, td_inner, td_igen, enclosing;
+    mdMethodDef add_m, rem_m, fire_m;
+    mdToken parent_tok, ev_type, constraint_type;
+    const COR_SIGNATURE *sig_blob = NULL;
+    ULONG count = 0, seq = 0, flags = 0, sig_len = 0, written = 0;
+    DWORD reserved = 0xdeadbeef;
+    WCHAR nameW[64];
+    HRESULT hr;
+
+    memset(&img, 0, sizeof(img));
+    img.dos.e_magic = IMAGE_DOS_SIGNATURE;
+    img.dos.e_lfanew = offsetof(struct synth_md, nt);
+    img.nt.Signature = IMAGE_NT_SIGNATURE;
+    img.nt.FileHeader.Machine = IMAGE_FILE_MACHINE_I386;
+    img.nt.FileHeader.NumberOfSections = 1;
+    img.nt.FileHeader.SizeOfOptionalHeader = sizeof(IMAGE_OPTIONAL_HEADER32);
+    img.nt.OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR32_MAGIC;
+    img.nt.OptionalHeader.NumberOfRvaAndSizes = IMAGE_NUMBEROF_DIRECTORY_ENTRIES;
+    img.nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_COM_DESCRIPTOR].VirtualAddress = 0x2000;
+    img.nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_COM_DESCRIPTOR].Size = sizeof(IMAGE_COR20_HEADER);
+
+    memcpy(img.sec.Name, ".text", 5);
+    img.sec.VirtualAddress = 0x2000;
+    img.sec.PointerToRawData = offsetof(struct synth_md, cor);
+    img.sec.Misc.VirtualSize = sizeof(img) - offsetof(struct synth_md, cor);
+    img.sec.SizeOfRawData = img.sec.Misc.VirtualSize;
+
+    img.cor.cb = sizeof(IMAGE_COR20_HEADER);
+    img.cor.Flags = COMIMAGE_FLAGS_ILONLY;
+    img.cor.MetaData.VirtualAddress = 0x2000 + (offsetof(struct synth_md, sig) - offsetof(struct synth_md, cor));
+    img.cor.MetaData.Size = sizeof(img) - offsetof(struct synth_md, sig);
+
+    img.sig = 0x424a5342; /* BSJB */
+    img.maj = 1;
+    img.min = 1;
+    img.ver_len = 20;
+    memcpy(img.ver, "WindowsRuntime 1.4", 18);
+    img.streams = 4;
+
+    img.s_tbl_off = offsetof(struct synth_md, tbl_res) - offsetof(struct synth_md, sig);
+    img.s_tbl_sz = offsetof(struct synth_md, strings) - offsetof(struct synth_md, tbl_res);
+    memcpy(img.s_tbl_name, "#~", 2);
+
+    img.s_str_off = offsetof(struct synth_md, strings) - offsetof(struct synth_md, sig);
+    img.s_str_sz = sizeof(img.strings);
+    memcpy(img.s_str_name, "#Strings", 8);
+
+    img.s_blob_off = offsetof(struct synth_md, blobs) - offsetof(struct synth_md, sig);
+    img.s_blob_sz = sizeof(img.blobs);
+    memcpy(img.s_blob_name, "#Blob", 5);
+
+    img.s_guid_off = offsetof(struct synth_md, guids) - offsetof(struct synth_md, sig);
+    img.s_guid_sz = sizeof(img.guids);
+    memcpy(img.s_guid_name, "#GUID", 5);
+
+    img.tbl_maj = 2;
+    img.tbl_res2 = 1;
+    img.valid_bits = (1ULL << TABLE_MODULE) | (1ULL << TABLE_TYPEDEF) | (1ULL << TABLE_METHODDEF) |
+                     (1ULL << TABLE_STANDALONESIG) | (1ULL << TABLE_EVENTMAP) | (1ULL << TABLE_EVENT) |
+                     (1ULL << TABLE_METHODSEMANTICS) | (1ULL << TABLE_MODULEREF) | (1ULL << TABLE_TYPESPEC) |
+                     (1ULL << TABLE_NESTEDCLASS) | (1ULL << TABLE_GENERICPARAM) | (1ULL << TABLE_METHODSPEC) |
+                     (1ULL << TABLE_GENERICPARAMCONSTRAINT);
+    img.row_counts[0] = 1;  /* Module */
+    img.row_counts[1] = 4;  /* TypeDef */
+    img.row_counts[2] = 3;  /* MethodDef */
+    img.row_counts[3] = 1;  /* StandAloneSig */
+    img.row_counts[4] = 1;  /* EventMap */
+    img.row_counts[5] = 1;  /* Event */
+    img.row_counts[6] = 2;  /* MethodSemantics */
+    img.row_counts[7] = 1;  /* ModuleRef */
+    img.row_counts[8] = 1;  /* TypeSpec */
+    img.row_counts[9] = 1;  /* NestedClass */
+    img.row_counts[10] = 2; /* GenericParam */
+    img.row_counts[11] = 1; /* MethodSpec */
+    img.row_counts[12] = 1; /* GenericParamConstraint */
+
+    /* Populate #Strings at known offsets:
+     * 0: ""
+     * 1: "synth.winmd" (12)
+     * 13: "<Module>" (9)
+     * 22: "Test.NS" (8)
+     * 30: "Outer" (6)
+     * 36: "Inner" (6)
+     * 42: "IGen`2" (7)
+     * 49: "Changed" (8)
+     * 57: "add_Changed" (12)
+     * 69: "remove_Changed" (15)
+     * 84: "GenMethod" (10)
+     * 94: "dep.dll" (8)
+     * 102: "K" (2)
+     * 104: "V" (2) */
+    memcpy(img.strings + 1, "synth.winmd", 12);
+    memcpy(img.strings + 13, "<Module>", 9);
+    memcpy(img.strings + 22, "Test.NS", 8);
+    memcpy(img.strings + 30, "Outer", 6);
+    memcpy(img.strings + 36, "Inner", 6);
+    memcpy(img.strings + 42, "IGen`2", 7);
+    memcpy(img.strings + 49, "Changed", 8);
+    memcpy(img.strings + 57, "add_Changed", 12);
+    memcpy(img.strings + 69, "remove_Changed", 15);
+    memcpy(img.strings + 84, "GenMethod", 10);
+    memcpy(img.strings + 94, "dep.dll", 8);
+    memcpy(img.strings + 102, "K", 2);
+    memcpy(img.strings + 104, "V", 2);
+
+    /* Populate #Blob:
+     * 0: empty (0)
+     * 1: typespec_sig (1 + 6 = 7 bytes -> ends at 8)
+     * 8: methodspec_sig (1 + 3 = 4 bytes -> ends at 12)
+     * 12: standalone_sig (1 + 3 = 4 bytes -> ends at 16) */
+    img.blobs[1] = sizeof(typespec_sig);
+    memcpy(img.blobs + 2, typespec_sig, sizeof(typespec_sig));
+    img.blobs[8] = sizeof(methodspec_sig);
+    memcpy(img.blobs + 9, methodspec_sig, sizeof(methodspec_sig));
+    img.blobs[12] = sizeof(standalone_sig);
+    memcpy(img.blobs + 13, standalone_sig, sizeof(standalone_sig));
+
+    img.guids[0].Data1 = 0x12345678;
+
+    img.mod[0].name = 1;
+    img.mod[0].mvid = 1;
+
+    img.td[0].name = 13; img.td[0].flist = 1; img.td[0].mlist = 1;
+    img.td[1].flags = tdPublic; img.td[1].name = 30; img.td[1].ns = 22; img.td[1].flist = 1; img.td[1].mlist = 1;
+    img.td[2].flags = tdNestedPublic; img.td[2].name = 36; img.td[2].ns = 0; img.td[2].flist = 1; img.td[2].mlist = 3;
+    img.td[3].flags = tdPublic | tdInterface | tdAbstract; img.td[3].name = 42; img.td[3].ns = 22; img.td[3].flist = 1; img.td[3].mlist = 3;
+
+    img.md[0].name = 57; img.md[0].plist = 1;
+    img.md[1].name = 69; img.md[1].plist = 1;
+    img.md[2].name = 84; img.md[2].plist = 1;
+
+    img.sas[0].sig = 12;
+
+    img.em[0].parent = 2; /* Outer */
+    img.em[0].ev_list = 1;
+
+    img.ev[0].flags = 0;
+    img.ev[0].name = 49; /* Changed */
+    img.ev[0].ev_type = (2 << 2) | 0; /* TypeDef 2 (Outer) */
+
+    img.ms[0].sem = msAddOn; img.ms[0].method = 1; img.ms[0].assoc = (1 << 1) | 0;
+    img.ms[1].sem = msRemoveOn; img.ms[1].method = 2; img.ms[1].assoc = (1 << 1) | 0;
+
+    img.mr[0].name = 94; /* dep.dll */
+    img.ts[0].sig = 1;
+    img.nc[0].nested = 3; /* Inner */
+    img.nc[0].enclosing = 2; /* Outer */
+
+    img.gp[0].num = 0; img.gp[0].flags = 0; img.gp[0].owner = (4 << 1) | 0; img.gp[0].name = 102; /* K */
+    img.gp[1].num = 1; img.gp[1].flags = 0; img.gp[1].owner = (4 << 1) | 0; img.gp[1].name = 104; /* V */
+
+    img.mspec[0].method = (3 << 1) | 0; /* MethodDef 3 */
+    img.mspec[0].inst = 8;
+
+    img.gpc[0].owner = 1; /* GenericParam 1 (K) */
+    img.gpc[0].constraint = (2 << 2) | 0; /* TypeDef 2 (Outer) */
+
+    hr = MetaDataGetDispenser(&CLSID_CorMetaDataDispenser, &IID_IMetaDataDispenser, (void **)&dispenser);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = IMetaDataDispenser_OpenScopeOnMemory(dispenser, &img, sizeof(img), 0, &IID_IMetaDataImport2,
+                                              (IUnknown **)&md_import2);
+    ok(hr == S_OK, "OpenScopeOnMemory failed: %#lx\n", hr);
+    IMetaDataDispenser_Release(dispenser);
+    if (FAILED(hr)) return;
+
+    td_outer = TokenFromRid(2, mdtTypeDef);
+    td_inner = TokenFromRid(3, mdtTypeDef);
+    td_igen = TokenFromRid(4, mdtTypeDef);
+
+    /* EnumGenericParams & GetGenericParamProps */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumGenericParams(md_import2, &henum, td_igen, gparams, ARRAY_SIZE(gparams), &count);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(count == 2, "got count %lu\n", count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+
+    parent_tok = mdTokenNil;
+    nameW[0] = 0;
+    reserved = 0xdeadbeef;
+    hr = IMetaDataImport2_GetGenericParamProps(md_import2, gparams[0], &seq, &flags, &parent_tok, &reserved,
+                                               nameW, ARRAY_SIZE(nameW), &written);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(seq == 0, "got seq %lu\n", seq);
+    ok(flags == 0, "got flags %#lx\n", flags);
+    ok(parent_tok == td_igen, "got parent %s\n", debugstr_mdToken(parent_tok));
+    ok(reserved == 0xdeadbeef, "reserved was clobbered: %#lx\n", reserved);
+    ok(!wcscmp(nameW, L"K"), "got name %s\n", debugstr_w(nameW));
+    ok(written == 2, "got written %lu\n", written);
+
+    parent_tok = mdTokenNil;
+    nameW[0] = 0;
+    reserved = 0xdeadbeef;
+    hr = IMetaDataImport2_GetGenericParamProps(md_import2, gparams[1], &seq, &flags, &parent_tok, &reserved,
+                                               nameW, ARRAY_SIZE(nameW), &written);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(seq == 1, "got seq %lu\n", seq);
+    ok(parent_tok == td_igen, "got parent %s\n", debugstr_mdToken(parent_tok));
+    ok(reserved == 0xdeadbeef, "reserved was clobbered: %#lx\n", reserved);
+    ok(!wcscmp(nameW, L"V"), "got name %s\n", debugstr_w(nameW));
+
+    /* EnumGenericParamConstraints & GetGenericParamConstraintProps */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumGenericParamConstraints(md_import2, &henum, gparams[0], gpcs, ARRAY_SIZE(gpcs), &count);
+    ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+    parent_tok = mdTokenNil;
+    constraint_type = mdTokenNil;
+    hr = IMetaDataImport2_GetGenericParamConstraintProps(md_import2, gpcs[0], &parent_tok, &constraint_type);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(parent_tok == gparams[0], "got param %s\n", debugstr_mdToken(parent_tok));
+    ok(constraint_type == td_outer, "got constraint %s\n", debugstr_mdToken(constraint_type));
+
+    /* EnumMethodSpecs & GetMethodSpecProps */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumMethodSpecs(md_import2, &henum, TokenFromRid(3, mdtMethodDef), mspecs, ARRAY_SIZE(mspecs), &count);
+    ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+    parent_tok = mdTokenNil;
+    sig_blob = NULL;
+    sig_len = 0;
+    hr = IMetaDataImport2_GetMethodSpecProps(md_import2, mspecs[0], &parent_tok, &sig_blob, &sig_len);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(parent_tok == TokenFromRid(3, mdtMethodDef), "got method %s\n", debugstr_mdToken(parent_tok));
+    ok(sig_len == sizeof(methodspec_sig) && sig_blob && !memcmp(sig_blob, methodspec_sig, sizeof(methodspec_sig)),
+       "unexpected methodspec sig\n");
+
+    /* EnumTypeSpecs & GetTypeSpecFromToken */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumTypeSpecs(md_import2, &henum, tspecs, ARRAY_SIZE(tspecs), &count);
+    ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+    sig_blob = NULL;
+    sig_len = 0;
+    hr = IMetaDataImport2_GetTypeSpecFromToken(md_import2, tspecs[0], &sig_blob, &sig_len);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(sig_len == sizeof(typespec_sig) && sig_blob && !memcmp(sig_blob, typespec_sig, sizeof(typespec_sig)),
+       "unexpected typespec sig\n");
+
+    /* GetNestedClassProps */
+    enclosing = mdTypeDefNil;
+    hr = IMetaDataImport2_GetNestedClassProps(md_import2, td_inner, &enclosing);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(enclosing == td_outer, "got enclosing %s\n", debugstr_mdToken(enclosing));
+    hr = IMetaDataImport2_GetNestedClassProps(md_import2, td_outer, &enclosing);
+    ok(hr == CLDB_E_RECORD_NOTFOUND, "got hr %#lx\n", hr);
+
+    /* EnumEvents & GetEventProps */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumEvents(md_import2, &henum, td_outer, events, ARRAY_SIZE(events), &count);
+    ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+    enclosing = mdTypeDefNil;
+    ev_type = mdTokenNil;
+    add_m = rem_m = fire_m = mdMethodDefNil;
+    nameW[0] = 0;
+    hr = IMetaDataImport2_GetEventProps(md_import2, events[0], &enclosing, nameW, ARRAY_SIZE(nameW), &written,
+                                        &flags, &ev_type, &add_m, &rem_m, &fire_m, NULL, 0, NULL);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(enclosing == td_outer, "got event class %s\n", debugstr_mdToken(enclosing));
+    ok(!wcscmp(nameW, L"Changed"), "got event name %s\n", debugstr_w(nameW));
+    ok(ev_type == td_outer, "got ev_type %s\n", debugstr_mdToken(ev_type));
+    ok(add_m == TokenFromRid(1, mdtMethodDef), "got add_m %s\n", debugstr_mdToken(add_m));
+    ok(rem_m == TokenFromRid(2, mdtMethodDef), "got rem_m %s\n", debugstr_mdToken(rem_m));
+    ok(fire_m == mdMethodDefNil, "got fire_m %s\n", debugstr_mdToken(fire_m));
+
+    /* EnumModuleRefs & GetModuleRefProps */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumModuleRefs(md_import2, &henum, mrefs, ARRAY_SIZE(mrefs), &count);
+    ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+    nameW[0] = 0;
+    hr = IMetaDataImport2_GetModuleRefProps(md_import2, mrefs[0], nameW, ARRAY_SIZE(nameW), &written);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(!wcscmp(nameW, L"dep.dll"), "got modref %s\n", debugstr_w(nameW));
+
+    /* EnumSignatures & GetSigFromToken */
+    henum = NULL;
+    count = 0;
+    hr = IMetaDataImport2_EnumSignatures(md_import2, &henum, sigs, ARRAY_SIZE(sigs), &count);
+    ok(hr == S_OK && count == 1, "got hr %#lx count %lu\n", hr, count);
+    IMetaDataImport2_CloseEnum(md_import2, henum);
+    sig_blob = NULL;
+    sig_len = 0;
+    hr = IMetaDataImport2_GetSigFromToken(md_import2, sigs[0], &sig_blob, &sig_len);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(sig_len == sizeof(standalone_sig) && sig_blob && !memcmp(sig_blob, standalone_sig, sizeof(standalone_sig)),
+       "unexpected standalone sig\n");
+
+    IMetaDataImport2_Release(md_import2);
 }
 
 START_TEST(rometadata)
@@ -1941,8 +2569,11 @@ START_TEST(rometadata)
     ok(hr == S_OK, "RoInitialize failed, hr %#lx\n", hr);
 
     test_MetaDataGetDispenser();
+    test_MetaDataDispenserEx_options();
     test_MetaDataDispenser_OpenScope();
     test_IMetaDataImport();
+    test_IMetaDataImport_extra();
+    test_IMetaDataImport2_synthetic();
     test_IMetaDataImport_winrt();
 
     RoUninitialize();

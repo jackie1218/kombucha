@@ -117,6 +117,8 @@ extern ULONG assembly_get_heap_size(const assembly_t *assembly, enum heap_type h
 extern const char *assembly_get_string(const assembly_t *assembly, ULONG idx);
 extern HRESULT assembly_get_blob(const assembly_t *assembly, ULONG idx, const BYTE **blob, ULONG *size);
 extern const GUID *assembly_get_guid(const assembly_t *assembly, ULONG idx);
+extern const char *assembly_get_version(const assembly_t *assembly);
+extern void assembly_get_pe_kind(const assembly_t *assembly, DWORD *pe_kind, DWORD *machine);
 extern ULONG metadata_coded_value_as_token(ULONG table_idx, ULONG column_idx, ULONG value);
 
 #endif /* __WINE_ROMETADATA_PRIVATE__ */

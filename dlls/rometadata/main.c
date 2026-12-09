@@ -28,10 +28,20 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(rometadata);
 
+struct dispenser_option
+{
+    GUID id;
+    VARTYPE vt;
+    ULONG ul_val;
+    WCHAR *str_val;
+};
+
 struct metadata_dispenser
 {
     IMetaDataDispenserEx IMetaDataDispenserEx_iface;
     LONG refcount;
+    struct dispenser_option *options;
+    ULONG options_count;
 };
 
 static inline struct metadata_dispenser *impl_from_IMetaDataDispenserEx(IMetaDataDispenserEx *iface)
@@ -42,6 +52,10 @@ static inline struct metadata_dispenser *impl_from_IMetaDataDispenserEx(IMetaDat
 static HRESULT WINAPI MetaDataDispenser_QueryInterface(IMetaDataDispenserEx *iface, REFIID riid, void **obj)
 {
     TRACE("%p %s %p\n", iface, debugstr_guid(riid), obj);
+
+    if (!obj) return E_POINTER;
+    *obj = NULL;
+    if (!riid) return E_INVALIDARG;
 
     if (IsEqualGUID(riid, &IID_IMetaDataDispenserEx)
         || IsEqualGUID(riid, &IID_IMetaDataDispenser)
@@ -74,7 +88,13 @@ static ULONG WINAPI MetaDataDispenser_Release(IMetaDataDispenserEx *iface)
     TRACE("%p ref=%lu\n", this, ref);
 
     if (ref == 0)
+    {
+        ULONG i;
+        for (i = 0; i < this->options_count; i++)
+            free(this->options[i].str_val);
+        free(this->options);
         free(this);
+    }
 
     return ref;
 }
@@ -93,8 +113,9 @@ static HRESULT WINAPI MetaDataDispenser_OpenScope(IMetaDataDispenserEx *iface, c
     IMetaDataTables *tables;
     HRESULT hr;
 
-    FIXME("%p %s %lx %s %p semi-stub!\n", iface, debugstr_w(scope), open_flags, debugstr_guid(riid), obj);
+    TRACE("%p %s %lx %s %p\n", iface, debugstr_w(scope), open_flags, debugstr_guid(riid), obj);
 
+    if (!obj) return E_INVALIDARG;
     *obj = NULL;
     hr = IMetaDataTables_create_from_file(scope, &tables);
     if (FAILED(hr))
@@ -112,8 +133,9 @@ static HRESULT WINAPI MetaDataDispenser_OpenScopeOnMemory(IMetaDataDispenserEx *
     IMetaDataTables *tables;
     HRESULT hr;
 
-    FIXME("%p %p %lu %lx %s %p semi-stub!\n", iface, data, data_size, open_flags, debugstr_guid(riid), obj);
+    TRACE("%p %p %lu %lx %s %p\n", iface, data, data_size, open_flags, debugstr_guid(riid), obj);
 
+    if (!obj) return E_INVALIDARG;
     *obj = NULL;
     if (FAILED((hr = IMetaDataTables_create_from_data(data, data_size, &tables)))) return hr;
     hr = IMetaDataTables_QueryInterface(tables, riid, (void **)obj);
@@ -123,14 +145,91 @@ static HRESULT WINAPI MetaDataDispenser_OpenScopeOnMemory(IMetaDataDispenserEx *
 
 static HRESULT WINAPI MetaDataDispenser_SetOption(IMetaDataDispenserEx *iface, REFGUID option_id, const VARIANT *value)
 {
-    FIXME("%p %s %p\n", iface, debugstr_guid(option_id), debugstr_variant(value));
-    return E_NOTIMPL;
+    struct metadata_dispenser *this = impl_from_IMetaDataDispenserEx(iface);
+    struct dispenser_option *opt = NULL;
+    ULONG i;
+
+    TRACE("%p %s %s\n", iface, debugstr_guid(option_id), debugstr_variant(value));
+
+    if (!option_id || !value)
+        return E_INVALIDARG;
+
+    for (i = 0; i < this->options_count; i++)
+    {
+        if (IsEqualGUID(&this->options[i].id, option_id))
+        {
+            opt = &this->options[i];
+            break;
+        }
+    }
+    if (!opt)
+    {
+        struct dispenser_option *tmp = realloc(this->options, (this->options_count + 1) * sizeof(*tmp));
+        if (!tmp) return E_OUTOFMEMORY;
+        this->options = tmp;
+        opt = &this->options[this->options_count++];
+        memset(opt, 0, sizeof(*opt));
+        opt->id = *option_id;
+    }
+
+    free(opt->str_val);
+    opt->str_val = NULL;
+    opt->vt = V_VT(value);
+
+    switch (V_VT(value))
+    {
+    case VT_UI4:
+    case VT_I4:
+    case VT_UINT:
+    case VT_INT:
+        opt->ul_val = V_UI4(value);
+        break;
+    case VT_UI2:
+    case VT_I2:
+    case VT_BOOL:
+        opt->ul_val = V_UI2(value);
+        break;
+    case VT_BSTR:
+    case VT_LPWSTR:
+        if (V_BSTR(value))
+        {
+            size_t len = wcslen(V_BSTR(value)) + 1;
+            if (!(opt->str_val = malloc(len * sizeof(WCHAR))))
+                return E_OUTOFMEMORY;
+            memcpy(opt->str_val, V_BSTR(value), len * sizeof(WCHAR));
+        }
+        break;
+    default:
+        opt->ul_val = V_UI4(value);
+        break;
+    }
+    return S_OK;
 }
 
 static HRESULT WINAPI MetaDataDispenser_GetOption(IMetaDataDispenserEx *iface, REFGUID optionid, VARIANT *value)
 {
-    FIXME("%p %s %s\n", iface, debugstr_guid(optionid), debugstr_variant(value));
-    return E_NOTIMPL;
+    struct metadata_dispenser *this = impl_from_IMetaDataDispenserEx(iface);
+    ULONG i;
+
+    TRACE("%p %s %p\n", iface, debugstr_guid(optionid), value);
+
+    if (!optionid || !value)
+        return E_INVALIDARG;
+
+    for (i = 0; i < this->options_count; i++)
+    {
+        if (IsEqualGUID(&this->options[i].id, optionid))
+        {
+            memset(value, 0, sizeof(*value));
+            V_VT(value) = this->options[i].vt;
+            if (this->options[i].vt == VT_LPWSTR || this->options[i].vt == VT_BSTR)
+                V_BSTR(value) = this->options[i].str_val;
+            else
+                V_UI4(value) = this->options[i].ul_val;
+            return S_OK;
+        }
+    }
+    return E_INVALIDARG;
 }
 
 static HRESULT WINAPI MetaDataDispenser_OpenScopeOnITypeInfo(IMetaDataDispenserEx *iface, ITypeInfo *type_info,
@@ -190,10 +289,12 @@ STDAPI MetaDataGetDispenser(REFCLSID rclsid, REFIID riid, void **obj)
 
     TRACE("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(riid), obj);
 
-    if (!IsEqualGUID(rclsid, &CLSID_CorMetaDataDispenser))
+    if (!obj) return E_INVALIDARG;
+    *obj = NULL;
+    if (!rclsid || !IsEqualGUID(rclsid, &CLSID_CorMetaDataDispenser))
         return CLASS_E_CLASSNOTAVAILABLE;
 
-    dispenser = malloc(sizeof(*dispenser));
+    dispenser = calloc(1, sizeof(*dispenser));
     if (!dispenser)
         return E_OUTOFMEMORY;
 

@@ -470,6 +470,9 @@ struct assembly
 
     const struct stream_tables_hdr *tables_hdr;
     struct table_info tables[TABLE_MAX];
+    DWORD pe_kind;
+    DWORD pe_machine;
+    char version[256];
 };
 
 static BOOL pe_rva_to_offset(const IMAGE_SECTION_HEADER *sections, UINT32 num_sections, UINT32 rva, UINT32 *offset)
@@ -602,7 +605,7 @@ static HRESULT assembly_calculate_table_sizes(assembly_t *assembly, enum table t
             column_size = assembly_heap_idx_size(assembly, column->size.heap);
             break;
         case COLUMN_TABLE_IDX:
-            column_size = assembly_get_table_index_size(assembly, table);
+            column_size = assembly_get_table_index_size(assembly, column->size.table);
             break;
         case COLUMN_CODED_IDX:
             column_size = assembly_get_coded_index_size(assembly, &column->size.coded);
@@ -681,6 +684,9 @@ static HRESULT assembly_parse_headers(assembly_t *assembly)
     nt_hdrs = assembly_base_offset(assembly, dos_hdr->e_lfanew, sizeof(*nt_hdrs));
     if (!nt_hdrs || !(num_sections = nt_hdrs->FileHeader.NumberOfSections)) return CLDB_E_FILE_CORRUPT;
 
+    assembly->pe_machine = nt_hdrs->FileHeader.Machine;
+    assembly->pe_kind = 0;
+
     switch (nt_hdrs->OptionalHeader.Magic)
     {
     case IMAGE_NT_OPTIONAL_HDR32_MAGIC:
@@ -695,6 +701,7 @@ static HRESULT assembly_parse_headers(assembly_t *assembly)
         if (!hdr64) return CLDB_E_FILE_CORRUPT;
         rva = hdr64->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_COM_DESCRIPTOR].VirtualAddress;
         sections = assembly_addr_offset(assembly, nt_hdrs, sizeof(*hdr64), sizeof(*sections));
+        assembly->pe_kind |= 0x00000004; /* pe32Plus */
         break;
     }
     default:
@@ -706,6 +713,13 @@ static HRESULT assembly_parse_headers(assembly_t *assembly)
     cor_hdr = assembly_base_offset(assembly, offset, sizeof(*cor_hdr));
     if (!cor_hdr || cor_hdr->cb != sizeof(*cor_hdr)) return CLDB_E_FILE_CORRUPT;
 
+    if (cor_hdr->Flags & COMIMAGE_FLAGS_ILONLY)
+        assembly->pe_kind |= 0x00000001; /* peILonly */
+    if (cor_hdr->Flags & COMIMAGE_FLAGS_32BITREQUIRED)
+        assembly->pe_kind |= 0x00000002; /* pe32BitRequired */
+    if (cor_hdr->Flags & COMIMAGE_FLAGS_32BITPREFERRED)
+        assembly->pe_kind |= 0x00000010; /* pe32BitPreferred */
+
     if (!(pe_rva_to_offset(sections, num_sections, cor_hdr->MetaData.VirtualAddress, &offset)))
         return CLDB_E_FILE_CORRUPT;
     md_hdr = assembly_base_offset(assembly, offset, sizeof(*md_hdr));
@@ -713,6 +727,8 @@ static HRESULT assembly_parse_headers(assembly_t *assembly)
         return CLDB_E_FILE_CORRUPT;
     version = assembly_addr_offset(assembly, &md_hdr->version, 0, md_hdr->length);
     if (!version || version[md_hdr->length]) return CLDB_E_FILE_CORRUPT;
+    memcpy(assembly->version, version, md_hdr->length);
+    assembly->version[md_hdr->length] = '\0';
 
     ptr = assembly_addr_offset(assembly, &md_hdr->version[md_hdr->length], sizeof(UINT16), sizeof(UINT8)); /* Flags */
     if (!ptr) return CLDB_E_FILE_CORRUPT;
@@ -991,7 +1007,7 @@ HRESULT assembly_get_blob(const assembly_t *assembly, ULONG idx, const BYTE **bl
     ptr = assembly->stream_blobs.start + idx;
     /* We can decode upto the end of the blobs stream. */
     if (!decode_int(ptr, assembly->stream_blobs.size - idx, &size, &size_len) ||
-        ptr + size_len >= assembly->stream_blobs.start + assembly->stream_blobs.size)
+        ptr + size_len + size > assembly->stream_blobs.start + assembly->stream_blobs.size)
         return E_INVALIDARG;
     *ret_size = size;
     *blob = ptr + size_len;
@@ -1000,7 +1016,21 @@ HRESULT assembly_get_blob(const assembly_t *assembly, ULONG idx, const BYTE **bl
 
 const GUID *assembly_get_guid(const assembly_t *assembly, ULONG idx)
 {
-    ULONG offset = (idx - 1) * sizeof(GUID); /* Indices into the GUID heap are 1-based */
+    ULONG offset;
 
-    return offset < assembly->stream_guids.size ? (const GUID *)(assembly->stream_guids.start + offset) : NULL;
+    if (!idx) return NULL;
+    offset = (idx - 1) * sizeof(GUID); /* Indices into the GUID heap are 1-based */
+    return offset + sizeof(GUID) <= assembly->stream_guids.size
+           ? (const GUID *)(assembly->stream_guids.start + offset) : NULL;
+}
+
+const char *assembly_get_version(const assembly_t *assembly)
+{
+    return assembly->version;
+}
+
+void assembly_get_pe_kind(const assembly_t *assembly, DWORD *pe_kind, DWORD *machine)
+{
+    if (pe_kind) *pe_kind = assembly->pe_kind;
+    if (machine) *machine = assembly->pe_machine;
 }
