@@ -1,0 +1,5 @@
+TESTDLL  = bcryptprimitives.dll
+IMPORTS  = bcrypt
+
+SOURCES = \
+	bcryptprimitives.c
