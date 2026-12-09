@@ -1,0 +1,8 @@
+MODULE    = dismapi.dll
+IMPORTLIB = dismapi
+IMPORTS   = advapi32 ole32 cabinet shlwapi uuid
+
+VER_PRODUCTVERSION = 10,0,19045,5796
+
+SOURCES = \
+	dismapi.c

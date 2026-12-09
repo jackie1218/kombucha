@@ -1,8 +1,9 @@
 MODULE    = dism.exe
+IMPORTS   = dismapi ole32
 
 EXTRADLLFLAGS = -mconsole -municode
 
-VER_PRODUCTVERSION = 10,0,18362,900
+VER_PRODUCTVERSION = 10,0,19045,5796
 
 SOURCES = \
 	dism.c

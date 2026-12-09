@@ -1147,6 +1147,7 @@ enable_difxapi
 enable_dinput
 enable_dinput8
 enable_directmanipulation
+enable_dismapi
 enable_dispdib
 enable_dispex
 enable_display_drv16
@@ -22303,6 +22304,7 @@ wine_fn_config_makefile dlls/dinput/tests enable_tests
 wine_fn_config_makefile dlls/dinput8 enable_dinput8
 wine_fn_config_makefile dlls/directmanipulation enable_directmanipulation
 wine_fn_config_makefile dlls/directmanipulation/tests enable_tests
+wine_fn_config_makefile dlls/dismapi enable_dismapi
 wine_fn_config_makefile dlls/dispdib.dll16 enable_dispdib
 wine_fn_config_makefile dlls/dispex enable_dispex
 wine_fn_config_makefile dlls/dispex/tests enable_tests
