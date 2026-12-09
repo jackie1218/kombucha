@@ -1,0 +1,9 @@
+MODULE    = bcp47mrm.dll
+IMPORTLIB = bcp47mrm
+IMPORTS   = advapi32 combase
+PARENTSRC = ../bcp47langs
+
+SOURCES = \
+	bcp47_core.c \
+	bcp47_data.c \
+	main.c
