@@ -1,7 +1,10 @@
 MODULE = windows.globalization.dll
-IMPORTS = combase uuid
+IMPORTS = combase ole32 user32 kernelbase bcp47langs winlangdb uuid
 
 SOURCES = \
+	calendar.c \
 	classes.idl \
+	formatters.c \
 	geographic_region.c \
+	identifiers.c \
 	main.c

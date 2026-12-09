@@ -1,5 +1,5 @@
 MODULE  = windows.system.profile.systemid.dll
-IMPORTS = combase
+IMPORTS = combase ole32 advapi32 bcrypt kernelbase
 
 SOURCES = \
 	classes.idl \

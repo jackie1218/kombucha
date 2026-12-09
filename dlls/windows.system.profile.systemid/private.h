@@ -23,17 +23,22 @@
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "winreg.h"
 #include "winstring.h"
+#include "appmodel.h"
+#include "bcrypt.h"
 
 #include "activation.h"
 #include "roapi.h"
 
 #include "wine/debug.h"
 
+#define WIDL_using_Windows_System
 #define WIDL_using_Windows_System_Profile
 #define WIDL_using_Windows_Storage_Streams
 #include "windows.system.profile.h"
 #include "windows.storage.streams.h"
+#include "robuffer.h"
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

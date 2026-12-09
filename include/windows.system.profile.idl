@@ -34,10 +34,14 @@ namespace Windows.System.Profile {
     interface IAnalyticsInfoStatics2;
     interface IAnalyticsVersionInfo;
     interface IAnalyticsVersionInfo2;
+    interface IHardwareIdentificationStatics;
+    interface IHardwareToken;
     interface ISystemIdentificationInfo;
     interface ISystemIdentificationStatics;
     runtimeclass AnalyticsVersionInfo;
     runtimeclass AnalyticsInfo;
+    runtimeclass HardwareIdentification;
+    runtimeclass HardwareToken;
     runtimeclass SystemIdentification;
     runtimeclass SystemIdentificationInfo;
 
@@ -71,6 +75,29 @@ namespace Windows.System.Profile {
     {
         [propget] HRESULT DeviceFamily([out, retval] HSTRING *value);
         [propget] HRESULT DeviceFamilyVersion([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.Profile.HardwareToken),
+        uuid(28f6d4c0-fb12-40a4-8167-7f4e03d2724c)
+    ]
+    interface IHardwareToken : IInspectable
+    {
+        [propget] HRESULT Id([out, retval] Windows.Storage.Streams.IBuffer **value);
+        [propget] HRESULT Signature([out, retval] Windows.Storage.Streams.IBuffer **value);
+        [propget] HRESULT Certificate([out, retval] Windows.Storage.Streams.IBuffer **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.Profile.HardwareIdentification),
+        uuid(971260e0-f170-4a42-bd55-a900b212dae2)
+    ]
+    interface IHardwareIdentificationStatics : IInspectable
+    {
+        HRESULT GetPackageSpecificToken([in] Windows.Storage.Streams.IBuffer *nonce,
+            [out, retval] Windows.System.Profile.HardwareToken **package_specific_hardware_token);
     }
 
     [
@@ -135,5 +162,25 @@ namespace Windows.System.Profile {
     runtimeclass SystemIdentificationInfo
     {
         [default] interface Windows.System.Profile.ISystemIdentificationInfo;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.System.Profile.IHardwareIdentificationStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass HardwareIdentification
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass HardwareToken
+    {
+        [default] interface Windows.System.Profile.IHardwareToken;
     }
 }

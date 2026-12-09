@@ -1,6 +1,7 @@
 /* WinRT Windows.System.Profile.SystemManufacturers Implementation
  *
  * Copyright (C) 2022 Mohamad Al-Jaf
+ * Copyright (C) 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -24,6 +25,8 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(smbios);
 
+#define RSMB_SIGNATURE (('R' << 24) | ('S' << 16) | ('M' << 8) | 'B')
+
 struct smbios_statics
 {
     IActivationFactory IActivationFactory_iface;
@@ -41,6 +44,8 @@ static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID 
     struct smbios_statics *impl = impl_from_IActivationFactory( iface );
 
     TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
+
+    if (!out) return E_POINTER;
 
     if (IsEqualGUID( iid, &IID_IUnknown ) ||
         IsEqualGUID( iid, &IID_IInspectable ) ||
@@ -82,25 +87,31 @@ static ULONG WINAPI factory_Release( IActivationFactory *iface )
 
 static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )
 {
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
+    const IID list[] = { IID_IActivationFactory, IID_ISmbiosInformationStatics };
+
+    if (!iid_count || !iids) return E_INVALIDARG;
+    *iid_count = ARRAY_SIZE(list);
+    *iids = CoTaskMemAlloc( sizeof(list) );
+    if (!*iids) return E_OUTOFMEMORY;
+    memcpy( *iids, list, sizeof(list) );
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HSTRING *class_name )
 {
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
+    return E_ILLEGAL_METHOD_CALL;
 }
 
 static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = PartialTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
 {
-    FIXME( "iface %p, instance %p stub!\n", iface, instance );
+    if (instance) *instance = NULL;
     return E_NOTIMPL;
 }
 
@@ -119,19 +130,126 @@ static const struct IActivationFactoryVtbl factory_vtbl =
 
 DEFINE_IINSPECTABLE( statics, ISmbiosInformationStatics, struct smbios_statics, IActivationFactory_iface )
 
-static HRESULT get_bios_serialnumber( BSTR *value )
+static HRESULT get_smbios_type1_serial( HSTRING *value )
 {
-    const WCHAR *class = L"Win32_BIOS";
-    IEnumWbemClassObject *wbem_enum;
-    IWbemClassObject *wbem_class;
-    IWbemServices *wbem_service;
-    IWbemLocator *wbem_locator;
+    UINT size, read_size;
+    BYTE *buf;
+    DWORD table_len;
+    const BYTE *table, *pos, *end;
+    HRESULT hr = S_FALSE;
+
+    *value = NULL;
+    size = GetSystemFirmwareTable( RSMB_SIGNATURE, 0, NULL, 0 );
+    if (size < 8) return S_FALSE;
+
+    buf = malloc( size );
+    if (!buf) return E_OUTOFMEMORY;
+
+    read_size = GetSystemFirmwareTable( RSMB_SIGNATURE, 0, buf, size );
+    if (read_size < 8)
+    {
+        free( buf );
+        return S_FALSE;
+    }
+
+    /* RawSMBIOSData header: 4 bytes version/rev + DWORD Length at offset 4 */
+    memcpy( &table_len, buf + 4, sizeof(table_len) );
+    if (table_len > read_size - 8) table_len = read_size - 8;
+
+    table = buf + 8;
+    pos = table;
+    end = table + table_len;
+
+    while (pos + 4 <= end)
+    {
+        BYTE type = pos[0];
+        BYTE slen = pos[1];
+        const BYTE *str_start, *cur;
+
+        if (slen < 4 || pos + slen > end) break;
+
+        str_start = pos + slen;
+
+        if (type == 1 && slen >= 8)
+        {
+            BYTE serial_idx = pos[7];
+            if (serial_idx > 0)
+            {
+                BYTE idx = 1;
+                cur = str_start;
+                while (cur < end && *cur != 0)
+                {
+                    const BYTE *s_begin = cur;
+                    while (cur < end && *cur != 0) cur++;
+                    if (idx == serial_idx)
+                    {
+                        SIZE_T alen = (SIZE_T)(cur - s_begin);
+                        if (alen > 0)
+                        {
+                            int wlen = MultiByteToWideChar( CP_UTF8, 0, (const char *)s_begin, (int)alen, NULL, 0 );
+                            if (wlen > 0)
+                            {
+                                WCHAR *wbuf = malloc( wlen * sizeof(WCHAR) );
+                                if (!wbuf) { free( buf ); return E_OUTOFMEMORY; }
+                                MultiByteToWideChar( CP_UTF8, 0, (const char *)s_begin, (int)alen, wbuf, wlen );
+                                hr = WindowsCreateString( wbuf, wlen, value );
+                                free( wbuf );
+                            }
+                            else
+                                hr = S_OK;
+                        }
+                        else
+                            hr = S_OK;
+                        free( buf );
+                        return hr;
+                    }
+                    if (cur < end) cur++; /* skip NUL */
+                    idx++;
+                }
+            }
+            /* Type-1 found but serial index 0 or empty string */
+            free( buf );
+            return S_FALSE;
+        }
+
+        if (type == 127) break;
+
+        /* Advance past string section terminated by \0\0 */
+        cur = str_start;
+        if (cur < end && *cur == 0)
+        {
+            cur++;
+            if (cur < end && *cur == 0) cur++;
+            else break;
+        }
+        else
+        {
+            while (cur + 1 < end && !(cur[0] == 0 && cur[1] == 0)) cur++;
+            if (cur + 1 >= end) break;
+            cur += 2;
+        }
+        pos = cur;
+    }
+
+    free( buf );
+    return S_FALSE;
+}
+
+static HRESULT get_wmi_bios_serial( HSTRING *value )
+{
+    IEnumWbemClassObject *wbem_enum = NULL;
+    IWbemClassObject *wbem_class = NULL;
+    IWbemServices *wbem_service = NULL;
+    IWbemLocator *wbem_locator = NULL;
     VARIANT serial;
-    ULONG count;
+    ULONG count = 0;
     HRESULT hr;
     BSTR bstr;
 
-    hr = CoCreateInstance( &CLSID_WbemLocator, NULL, CLSCTX_INPROC_SERVER, &IID_IWbemLocator, (void**)&wbem_locator );
+    *value = NULL;
+    VariantInit( &serial );
+
+    hr = CoCreateInstance( &CLSID_WbemLocator, NULL, CLSCTX_INPROC_SERVER, &IID_IWbemLocator, (void **)&wbem_locator );
     if (FAILED(hr)) return hr;
 
     bstr = SysAllocString( L"ROOT\\CIMV2" );
@@ -145,7 +263,7 @@ static HRESULT get_bios_serialnumber( BSTR *value )
     SysFreeString( bstr );
     if (FAILED(hr)) return hr;
 
-    bstr = SysAllocString( class );
+    bstr = SysAllocString( L"Win32_BIOS" );
     if (!bstr)
     {
         IWbemServices_Release( wbem_service );
@@ -158,29 +276,49 @@ static HRESULT get_bios_serialnumber( BSTR *value )
 
     hr = IEnumWbemClassObject_Next( wbem_enum, 1000, 1, &wbem_class, &count );
     IEnumWbemClassObject_Release( wbem_enum );
-    if (FAILED(hr)) return hr;
+    if (hr != WBEM_S_NO_ERROR || count == 0 || !wbem_class) return S_FALSE;
 
     hr = IWbemClassObject_Get( wbem_class, L"SerialNumber", 0, &serial, NULL, NULL );
     IWbemClassObject_Release( wbem_class );
     if (FAILED(hr)) return hr;
 
-    *value = V_BSTR( &serial );
+    /* Create HSTRING BEFORE VariantClear so the BSTR is never read after free! */
+    if (V_VT(&serial) == VT_BSTR && V_BSTR(&serial) != NULL)
+        hr = WindowsCreateString( V_BSTR(&serial), SysStringLen( V_BSTR(&serial) ), value );
+    else
+        hr = S_OK;
+
     VariantClear( &serial );
     return hr;
 }
 
 static HRESULT WINAPI statics_get_SerialNumber( ISmbiosInformationStatics *iface, HSTRING *value )
 {
-    BSTR serial;
     HRESULT hr;
 
     TRACE( "iface %p, value %p.\n", iface, value );
 
-    if (FAILED( hr = get_bios_serialnumber( &serial ) )) return hr;
-    if (FAILED( hr = WindowsCreateString( serial, wcslen(serial), value ) )) return hr;
+    if (!value) return E_INVALIDARG;
+    *value = NULL;
 
-    TRACE( "Returning serial number: %s.\n", debugstr_w( serial ) );
-    return hr;
+    hr = get_smbios_type1_serial( value );
+    if (hr == S_OK)
+    {
+        TRACE( "Returning SMBIOS Type-1 serial number: %s.\n", debugstr_hstring( *value ) );
+        return S_OK;
+    }
+    if (FAILED(hr)) return hr;
+
+    hr = get_wmi_bios_serial( value );
+    if (SUCCEEDED(hr))
+    {
+        TRACE( "Returning WMI serial number: %s.\n", debugstr_hstring( *value ) );
+        return S_OK;
+    }
+
+    /* Unavailable serial returns empty string with S_OK rather than failing */
+    *value = NULL;
+    return S_OK;
 }
 
 static const struct ISmbiosInformationStaticsVtbl statics_vtbl =
@@ -208,20 +346,26 @@ static IActivationFactory *smbios_factory = &smbios_statics.IActivationFactory_i
 HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
 {
     FIXME( "clsid %s, riid %s, out %p stub!\n", debugstr_guid(clsid), debugstr_guid(riid), out );
+    if (out) *out = NULL;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
 
 HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **factory )
 {
-    const WCHAR *name = WindowsGetStringRawBuffer( classid, NULL );
+    const WCHAR *name;
+    BOOL has_null = FALSE;
 
     TRACE( "classid %s, factory %p.\n", debugstr_hstring(classid), factory );
 
+    if (!factory) return E_INVALIDARG;
     *factory = NULL;
+    if (!classid || WindowsIsStringEmpty( classid )) return E_INVALIDARG;
+    if (FAILED( WindowsStringHasEmbeddedNull( classid, &has_null ) ) || has_null) return E_INVALIDARG;
+
+    name = WindowsGetStringRawBuffer( classid, NULL );
 
     if (!wcscmp( name, RuntimeClass_Windows_System_Profile_SystemManufacturers_SmbiosInformation ))
-        IActivationFactory_QueryInterface( smbios_factory, &IID_IActivationFactory, (void **)factory );
+        return IActivationFactory_QueryInterface( smbios_factory, &IID_IActivationFactory, (void **)factory );
 
-    if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }

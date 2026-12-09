@@ -2,6 +2,7 @@
  * Runtime Classes for windows.globalization.dll
  *
  * Copyright 2021 Rémi Bernon for CodeWeavers
+ * Copyright 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -28,6 +29,8 @@ import "windowscontracts.idl";
 import "windows.foundation.idl";
 import "windows.system.idl";
 import "windows.globalization.idl";
+import "windows.globalization.datetimeformatting.idl";
+import "windows.globalization.numberformatting.idl";
 import "windows.system.userprofile.idl";
 
 namespace Windows.System.UserProfile {
@@ -37,4 +40,19 @@ namespace Windows.Globalization {
     runtimeclass Language;
     runtimeclass GeographicRegion;
     runtimeclass ApplicationLanguages;
+    runtimeclass Calendar;
+    runtimeclass CalendarIdentifiers;
+    runtimeclass ClockIdentifiers;
+    runtimeclass CurrencyIdentifiers;
+    runtimeclass NumeralSystemIdentifiers;
+    runtimeclass CurrencyAmount;
+}
+namespace Windows.Globalization.DateTimeFormatting {
+    runtimeclass DateTimeFormatter;
+}
+namespace Windows.Globalization.NumberFormatting {
+    runtimeclass DecimalFormatter;
+    runtimeclass CurrencyFormatter;
+    runtimeclass PercentFormatter;
+    runtimeclass PermilleFormatter;
 }
