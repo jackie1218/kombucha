@@ -21,12 +21,12 @@
 125 stub DwmpDxBindSwapChain
 126 stub DwmpDxUnbindSwapChain
 127 stdcall -noname DwmpGetColorizationParameters(ptr)
-128 stub DwmpDxgiIsThreadDesktopComposited
+128 stdcall DwmpDxgiIsThreadDesktopComposited(ptr)
 129 stub -noname DwmpDxgiDisableRedirection
 130 stub -noname DwmpDxgiEnableRedirection
-131 stub -noname DwmpSetColorizationParameters
+131 stdcall -noname DwmpSetColorizationParameters(ptr long)
 132 stub -noname DwmpGetCompositionTimingInfoEx
-133 stub DwmpDxUpdateWindowRedirectionBltSurface
+133 stdcall DwmGetUnmetTabRequirements(ptr ptr)
 134 stub -noname DwmpDxSetContentHostingInformation
 135 stub DwmpRenderFlick
 136 stub DwmpAllocateSecurityDescriptor
@@ -60,15 +60,15 @@
 
 # @ stdcall -private DllCanUnloadNow()
 # @ stdcall -private DllGetClassObject(ptr ptr ptr)
-@ stdcall DwmAttachMilContent(long)
-@ stdcall DwmDefWindowProc(long long long long ptr)
-@ stdcall DwmDetachMilContent(long)
+@ stdcall DwmAttachMilContent(ptr)
+@ stdcall DwmDefWindowProc(ptr long ptr ptr ptr)
+@ stdcall DwmDetachMilContent(ptr)
 @ stdcall DwmEnableBlurBehindWindow(ptr ptr)
 @ stdcall DwmEnableMMCSS(long)
-@ stdcall DwmExtendFrameIntoClientArea(long ptr)
+@ stdcall DwmExtendFrameIntoClientArea(ptr ptr)
 @ stdcall DwmFlush()
 @ stdcall DwmGetColorizationColor(ptr ptr)
-@ stdcall DwmGetCompositionTimingInfo(long ptr)
+@ stdcall DwmGetCompositionTimingInfo(ptr ptr)
 @ stdcall DwmGetGraphicsStreamClient(long ptr)
 @ stdcall DwmGetGraphicsStreamTransformHint(long ptr)
 @ stdcall DwmGetTransportAttributes(ptr ptr ptr)
@@ -76,16 +76,16 @@
 @ stdcall DwmInvalidateIconicBitmaps(ptr)
 @ stdcall DwmIsCompositionEnabled(ptr)
 @ stub DwmModifyPreviousDxFrameDuration
-@ stub DwmQueryThumbnailSourceSize
-@ stdcall DwmRegisterThumbnail(long long ptr)
-# @ stub DwmRenderGesture
+@ stdcall DwmQueryThumbnailSourceSize(ptr ptr)
+@ stdcall DwmRegisterThumbnail(ptr ptr ptr)
+@ stdcall DwmRenderGesture(long long ptr ptr)
 @ stub DwmSetDxFrameDuration
-@ stdcall DwmSetIconicLivePreviewBitmap(long long ptr long)
-@ stdcall DwmSetIconicThumbnail(long long long)
+@ stdcall DwmSetIconicLivePreviewBitmap(ptr ptr ptr long)
+@ stdcall DwmSetIconicThumbnail(ptr ptr long)
 @ stdcall DwmSetPresentParameters(ptr ptr)
-@ stdcall DwmSetWindowAttribute(long long ptr long)
+@ stdcall DwmSetWindowAttribute(ptr long ptr long)
 @ stdcall DwmShowContact(long long)
-# @ stub DwmTetherContact
-# @ stub DwmTransitionOwnedWindow
-@ stdcall DwmUnregisterThumbnail(long)
+@ stdcall DwmTetherContact(long long int64)
+@ stdcall DwmTransitionOwnedWindow(ptr long)
+@ stdcall DwmUnregisterThumbnail(ptr)
 @ stdcall DwmUpdateThumbnailProperties(ptr ptr)
