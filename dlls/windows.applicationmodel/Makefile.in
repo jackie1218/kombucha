@@ -1,7 +1,9 @@
-MODULE  = windows.applicationmodel.dll
-IMPORTS = combase kernelbase
+MODULE       = windows.applicationmodel.dll
+IMPORTS      = combase ole32 kernelbase
+DELAYIMPORTS = mrmcorer
 
 SOURCES = \
+	appinfo.c \
 	classes.idl \
 	designmode.c \
 	main.c \

@@ -33,6 +33,7 @@
 #define WIDL_using_Windows_ApplicationModel_Core
 #define WIDL_using_Windows_Management_Deployment
 #define WIDL_using_Windows_Storage
+#define WIDL_using_Windows_System
 #include "windows.applicationmodel.h"
 #include "windows.management.deployment.h"
 
@@ -580,9 +581,10 @@ static void test_PackageStatics(void)
 
     hr = IPackageStatics_get_Current( package_statics, NULL );
     ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
+    package = (IPackage *)0xdeadbeef;
     hr = IPackageStatics_get_Current( package_statics, &package );
-    todo_wine ok( hr == 0x80073d54, "got hr %#lx.\n", hr );
-    todo_wine ok( !package, "got package %p.\n", package );
+    ok( hr == 0x80073d54, "got hr %#lx.\n", hr );
+    ok( !package, "got package %p.\n", package );
     if (package) IPackage_Release( package );
 
     ref = IPackageStatics_Release( package_statics );
@@ -594,7 +596,10 @@ static void test_PackageStatics(void)
 static void test_DesignMode(void)
 {
     static const WCHAR *class_name = RuntimeClass_Windows_ApplicationModel_DesignMode;
+    IDesignModeStatics *statics;
+    IDesignModeStatics2 *statics2;
     IActivationFactory *factory;
+    boolean enabled;
     HSTRING str;
     HRESULT hr;
     LONG ref;
@@ -618,20 +623,521 @@ static void test_DesignMode(void)
     check_interface( factory, &IID_IDesignModeStatics, TRUE, FALSE );
     check_interface( factory, &IID_IDesignModeStatics2, TRUE, TRUE );
 
+    hr = IActivationFactory_QueryInterface( factory, &IID_IDesignModeStatics, (void **)&statics );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDesignModeStatics_get_DesignModeEnabled( statics, NULL );
+    ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
+    enabled = TRUE;
+    hr = IDesignModeStatics_get_DesignModeEnabled( statics, &enabled );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    ok( enabled == FALSE, "got enabled %u.\n", enabled );
+    IDesignModeStatics_Release( statics );
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_IDesignModeStatics2, (void **)&statics2 );
+    ok( hr == S_OK || broken( hr == E_NOINTERFACE ), "got hr %#lx.\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        hr = IDesignModeStatics2_get_DesignMode2Enabled( statics2, NULL );
+        ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
+        enabled = TRUE;
+        hr = IDesignModeStatics2_get_DesignMode2Enabled( statics2, &enabled );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        ok( enabled == FALSE, "got enabled %u.\n", enabled );
+        IDesignModeStatics2_Release( statics2 );
+    }
+
     ref = IActivationFactory_Release( factory );
     ok( ref == 1, "got ref %ld.\n", ref );
 }
 
+static void test_AppInfo_unpackaged(void)
+{
+    static const WCHAR *class_name = RuntimeClass_Windows_ApplicationModel_AppInfo;
+    IAppInfoStatics *statics;
+    IActivationFactory *factory;
+    IAppInfo *info;
+    HSTRING str, unknown_aumid;
+    HRESULT hr;
+
+    hr = WindowsCreateString( class_name, wcslen( class_name ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK || broken( hr == REGDB_E_CLASSNOTREG ), "got hr %#lx.\n", hr );
+    if (FAILED( hr ))
+    {
+        win_skip( "%s runtimeclass not registered, skipping tests.\n", wine_dbgstr_w( class_name ) );
+        return;
+    }
+
+    check_interface( factory, &IID_IUnknown, TRUE, FALSE );
+    check_interface( factory, &IID_IInspectable, TRUE, FALSE );
+    check_interface( factory, &IID_IAgileObject, TRUE, FALSE );
+    check_interface( factory, &IID_IActivationFactory, TRUE, FALSE );
+    check_interface( factory, &IID_IAppInfoStatics, TRUE, FALSE );
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_IAppInfoStatics, (void **)&statics );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    hr = IAppInfoStatics_get_Current( statics, NULL );
+    ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
+
+    info = (IAppInfo *)0xdeadbeef;
+    hr = IAppInfoStatics_get_Current( statics, &info );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    ok( info == NULL, "expected NULL AppInfo when unpackaged, got %p.\n", info );
+    if (info) IAppInfo_Release( info );
+
+    hr = IAppInfoStatics_GetFromAppUserModelId( statics, NULL, &info );
+    ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
+
+    hr = WindowsCreateString( L"NonExistent.Pkg_abcdefgh12345!App", 33, &unknown_aumid );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    info = (IAppInfo *)0xdeadbeef;
+    hr = IAppInfoStatics_GetFromAppUserModelId( statics, unknown_aumid, &info );
+    ok( hr == HRESULT_FROM_WIN32( ERROR_NOT_FOUND ), "got hr %#lx.\n", hr );
+    ok( info == NULL, "got info %p.\n", info );
+    WindowsDeleteString( unknown_aumid );
+
+    IAppInfoStatics_Release( statics );
+    IActivationFactory_Release( factory );
+}
+
+static void check_hstring_eq( HSTRING hs, const WCHAR *expected, const char *label )
+{
+    const WCHAR *buf = WindowsGetStringRawBuffer( hs, NULL );
+    ok( buf && !wcscmp( buf, expected ), "%s: got %s, expected %s\n",
+        label, wine_dbgstr_w( buf ), wine_dbgstr_w( expected ) );
+}
+
+static void test_packaged_child( const WCHAR *expected_dir )
+{
+    IPackageStatics *pkg_statics;
+    IActivationFactory *factory;
+    IPackage *pkg;
+    IPackage2 *pkg2;
+    IPackage3 *pkg3;
+    IPackage4 *pkg4;
+    IPackage5 *pkg5;
+    IPackage6 *pkg6;
+    IPackage7 *pkg7;
+    IPackage8 *pkg8;
+    IPackage9 *pkg9;
+    IPackageId *pkg_id;
+    IPackageIdWithMetadata *pkg_id_meta;
+    IPackageStatus *status;
+    IPackageStatus2 *status2;
+    IStorageFolder *folder;
+    IStorageItem *item;
+    IVectorView_Package *deps;
+    IUriRuntimeClass *logo;
+    IAsyncOperation_boolean *verify_op;
+    IAsyncOperation_StorageFile *file_op;
+    IStorageFile *sfile;
+    IAppInfoStatics *app_statics;
+    IAppInfo *app_info, *app_info2;
+    IAppDisplayInfo *disp_info;
+    IAppInfo2 *ai2;
+    IAppInfo3 *ai3;
+    IAppInfo4 *ai4;
+    PackageVersion ver;
+    ProcessorArchitecture arch;
+    PackageSignatureKind sig_kind;
+    AppExecutionContext exec_ctx;
+    DateTime installed_date;
+    UINT32 count, ext_count;
+    HSTRING *exts = NULL;
+    boolean bval;
+    HSTRING str, aumid;
+    HRESULT hr;
+
+    hr = WindowsCreateString( L"Windows.ApplicationModel.Package", 32, &str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IPackageStatics, (void **)&pkg_statics );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+
+    pkg = NULL;
+    hr = IPackageStatics_get_Current( pkg_statics, &pkg );
+    ok( hr == S_OK, "Package::Current failed hr %#lx\n", hr );
+    ok( pkg != NULL, "Package::Current returned NULL\n" );
+    if (!pkg)
+    {
+        IPackageStatics_Release( pkg_statics );
+        return;
+    }
+
+    /* PackageId + PackageIdWithMetadata */
+    hr = IPackage_get_Id( pkg, &pkg_id );
+    ok( hr == S_OK && pkg_id != NULL, "get_Id hr %#lx\n", hr );
+
+    hr = IPackageId_get_Name( pkg_id, &str );
+    ok( hr == S_OK, "get_Name hr %#lx\n", hr );
+    check_hstring_eq( str, L"Contoso.ModelTest", "Name" );
+    WindowsDeleteString( str );
+
+    hr = IPackageId_get_Publisher( pkg_id, &str );
+    ok( hr == S_OK, "get_Publisher hr %#lx\n", hr );
+    check_hstring_eq( str, L"CN=ContosoTest", "Publisher" );
+    WindowsDeleteString( str );
+
+    hr = IPackageId_get_PublisherId( pkg_id, &str );
+    ok( hr == S_OK, "get_PublisherId hr %#lx\n", hr );
+    ok( WindowsGetStringLen( str ) == 13, "expected 13-char PublisherId, got %s\n", debugstr_hstring( str ) );
+    WindowsDeleteString( str );
+
+    hr = IPackageId_get_Version( pkg_id, &ver );
+    ok( hr == S_OK, "get_Version hr %#lx\n", hr );
+    ok( ver.Major == 2 && ver.Minor == 3 && ver.Build == 4 && ver.Revision == 5,
+        "got version %u.%u.%u.%u\n", ver.Major, ver.Minor, ver.Build, ver.Revision );
+
+    hr = IPackageId_get_Architecture( pkg_id, &arch );
+    ok( hr == S_OK, "get_Architecture hr %#lx\n", hr );
+    ok( arch == ProcessorArchitecture_X64, "got arch %u\n", arch );
+
+    hr = IPackageId_get_ResourceId( pkg_id, &str );
+    ok( hr == S_OK, "get_ResourceId hr %#lx\n", hr );
+    check_hstring_eq( str, L"", "ResourceId" );
+    WindowsDeleteString( str );
+
+    hr = IPackageId_get_FullName( pkg_id, &str );
+    ok( hr == S_OK, "get_FullName hr %#lx\n", hr );
+    ok( !wcsncmp( WindowsGetStringRawBuffer( str, NULL ), L"Contoso.ModelTest_2.3.4.5_x64__", 31 ),
+        "unexpected FullName %s\n", debugstr_hstring( str ) );
+    WindowsDeleteString( str );
+
+    hr = IPackageId_get_FamilyName( pkg_id, &str );
+    ok( hr == S_OK, "get_FamilyName hr %#lx\n", hr );
+    ok( !wcsncmp( WindowsGetStringRawBuffer( str, NULL ), L"Contoso.ModelTest_", 18 ),
+        "unexpected FamilyName %s\n", debugstr_hstring( str ) );
+    WindowsDeleteString( str );
+
+    hr = IPackageId_QueryInterface( pkg_id, &IID_IPackageIdWithMetadata, (void **)&pkg_id_meta );
+    ok( hr == S_OK, "QI IPackageIdWithMetadata hr %#lx\n", hr );
+    hr = IPackageIdWithMetadata_get_ProductId( pkg_id_meta, &str );
+    ok( hr == S_OK, "get_ProductId hr %#lx\n", hr );
+    check_hstring_eq( str, L"", "ProductId" );
+    WindowsDeleteString( str );
+    IPackageIdWithMetadata_Release( pkg_id_meta );
+    IPackageId_Release( pkg_id );
+
+    /* IPackage flags, Dependencies, InstalledLocation */
+    hr = IPackage_get_IsFramework( pkg, &bval );
+    ok( hr == S_OK && bval == FALSE, "IsFramework hr %#lx b %u\n", hr, bval );
+
+    hr = IPackage_get_Dependencies( pkg, &deps );
+    ok( hr == S_OK && deps != NULL, "get_Dependencies hr %#lx\n", hr );
+    hr = IVectorView_Package_get_Size( deps, &count );
+    ok( hr == S_OK && count == 0, "Dependencies size hr %#lx count %u\n", hr, count );
+    IVectorView_Package_Release( deps );
+
+    hr = IPackage_get_InstalledLocation( pkg, &folder );
+    ok( hr == S_OK && folder != NULL, "get_InstalledLocation hr %#lx\n", hr );
+    hr = IStorageFolder_QueryInterface( folder, &IID_IStorageItem, (void **)&item );
+    ok( hr == S_OK, "QI IStorageItem hr %#lx\n", hr );
+    hr = IStorageItem_get_Path( item, &str );
+    ok( hr == S_OK, "InstalledLocation::Path hr %#lx\n", hr );
+    ok( !wcsicmp( WindowsGetStringRawBuffer( str, NULL ), expected_dir ),
+        "InstalledLocation path %s != %s\n", debugstr_hstring( str ), wine_dbgstr_w( expected_dir ) );
+    WindowsDeleteString( str );
+    IStorageItem_Release( item );
+
+    /* StorageFolder::GetFileAsync on existing and missing files */
+    hr = WindowsCreateString( L"Assets\\hello.txt", 16, &str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+    hr = IStorageFolder_GetFileAsync( folder, str, &file_op );
+    WindowsDeleteString( str );
+    ok( hr == S_OK && file_op != NULL, "GetFileAsync existing hr %#lx\n", hr );
+    if (SUCCEEDED( hr ) && file_op)
+    {
+        hr = IAsyncOperation_StorageFile_GetResults( file_op, &sfile );
+        ok( hr == S_OK && sfile != NULL, "GetFileAsync GetResults hr %#lx\n", hr );
+        if (sfile) IStorageFile_Release( sfile );
+        IAsyncOperation_StorageFile_Release( file_op );
+    }
+
+    hr = WindowsCreateString( L"Assets\\does_not_exist.txt", 25, &str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+    hr = IStorageFolder_GetFileAsync( folder, str, &file_op );
+    WindowsDeleteString( str );
+    ok( hr == S_OK && file_op != NULL, "GetFileAsync missing hr %#lx\n", hr );
+    if (SUCCEEDED( hr ) && file_op)
+    {
+        sfile = (IStorageFile *)0xdeadbeef;
+        hr = IAsyncOperation_StorageFile_GetResults( file_op, &sfile );
+        ok( hr == HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND ), "expected 0x80070002, got %#lx\n", hr );
+        ok( sfile == NULL, "got sfile %p\n", sfile );
+        IAsyncOperation_StorageFile_Release( file_op );
+    }
+    IStorageFolder_Release( folder );
+
+    /* IPackage2 metadata */
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage2, (void **)&pkg2 );
+    ok( hr == S_OK, "QI IPackage2 hr %#lx\n", hr );
+    hr = IPackage2_get_DisplayName( pkg2, &str );
+    ok( hr == S_OK, "DisplayName hr %#lx\n", hr );
+    check_hstring_eq( str, L"Contoso Model Test App", "DisplayName" );
+    WindowsDeleteString( str );
+
+    hr = IPackage2_get_PublisherDisplayName( pkg2, &str );
+    ok( hr == S_OK, "PublisherDisplayName hr %#lx\n", hr );
+    check_hstring_eq( str, L"Contoso Publishing", "PublisherDisplayName" );
+    WindowsDeleteString( str );
+
+    hr = IPackage2_get_Description( pkg2, &str );
+    ok( hr == S_OK, "Description hr %#lx\n", hr );
+    check_hstring_eq( str, L"Test package description", "Description" );
+    WindowsDeleteString( str );
+
+    hr = IPackage2_get_Logo( pkg2, &logo );
+    ok( hr == S_OK && logo != NULL, "Logo hr %#lx\n", hr );
+    if (logo) IUriRuntimeClass_Release( logo );
+
+    hr = IPackage2_get_IsBundle( pkg2, &bval );
+    ok( hr == S_OK && bval == FALSE, "IsBundle hr %#lx b %u\n", hr, bval );
+    hr = IPackage2_get_IsResourcePackage( pkg2, &bval );
+    ok( hr == S_OK && bval == FALSE, "IsResourcePackage hr %#lx b %u\n", hr, bval );
+    hr = IPackage2_get_IsDevelopmentMode( pkg2, &bval );
+    ok( hr == S_OK && bval == TRUE, "IsDevelopmentMode hr %#lx b %u\n", hr, bval );
+    IPackage2_Release( pkg2 );
+
+    /* IPackage3 + PackageStatus + PackageStatus2 */
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage3, (void **)&pkg3 );
+    ok( hr == S_OK, "QI IPackage3 hr %#lx\n", hr );
+    hr = IPackage3_get_Status( pkg3, &status );
+    ok( hr == S_OK && status != NULL, "get_Status hr %#lx\n", hr );
+    hr = IPackageStatus_VerifyIsOK( status, &bval );
+    ok( hr == S_OK && bval == TRUE, "VerifyIsOK hr %#lx b %u\n", hr, bval );
+    hr = IPackageStatus_QueryInterface( status, &IID_IPackageStatus2, (void **)&status2 );
+    ok( hr == S_OK, "QI IPackageStatus2 hr %#lx\n", hr );
+    hr = IPackageStatus2_get_IsPartiallyStaged( status2, &bval );
+    ok( hr == S_OK && bval == FALSE, "IsPartiallyStaged hr %#lx b %u\n", hr, bval );
+    IPackageStatus2_Release( status2 );
+    IPackageStatus_Release( status );
+
+    hr = IPackage3_get_InstalledDate( pkg3, &installed_date );
+    ok( hr == S_OK && installed_date.UniversalTime > 0, "InstalledDate hr %#lx t %I64d\n", hr, installed_date.UniversalTime );
+    IPackage3_Release( pkg3 );
+
+    /* IPackage4 .. IPackage9 */
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage4, (void **)&pkg4 );
+    ok( hr == S_OK, "QI IPackage4 hr %#lx\n", hr );
+    hr = IPackage4_get_SignatureKind( pkg4, &sig_kind );
+    ok( hr == S_OK && sig_kind == PackageSignatureKind_Developer, "SignatureKind hr %#lx k %u\n", hr, sig_kind );
+    hr = IPackage4_get_IsOptional( pkg4, &bval );
+    ok( hr == S_OK && bval == FALSE, "IsOptional hr %#lx b %u\n", hr, bval );
+    hr = IPackage4_VerifyContentIntegrityAsync( pkg4, &verify_op );
+    ok( hr == S_OK && verify_op != NULL, "VerifyContentIntegrityAsync hr %#lx\n", hr );
+    hr = IAsyncOperation_boolean_GetResults( verify_op, &bval );
+    ok( hr == S_OK && bval == TRUE, "VerifyContentIntegrityAsync result hr %#lx b %u\n", hr, bval );
+    IAsyncOperation_boolean_Release( verify_op );
+    IPackage4_Release( pkg4 );
+
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage5, (void **)&pkg5 );
+    ok( hr == S_OK, "QI IPackage5 hr %#lx\n", hr );
+    IPackage5_Release( pkg5 );
+
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage6, (void **)&pkg6 );
+    ok( hr == S_OK, "QI IPackage6 hr %#lx\n", hr );
+    IPackage6_Release( pkg6 );
+
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage7, (void **)&pkg7 );
+    ok( hr == S_OK, "QI IPackage7 hr %#lx\n", hr );
+    IPackage7_Release( pkg7 );
+
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage8, (void **)&pkg8 );
+    ok( hr == S_OK, "QI IPackage8 hr %#lx\n", hr );
+    hr = IPackage8_get_InstalledPath( pkg8, &str );
+    ok( hr == S_OK, "InstalledPath hr %#lx\n", hr );
+    ok( !wcsicmp( WindowsGetStringRawBuffer( str, NULL ), expected_dir ),
+        "InstalledPath %s != %s\n", debugstr_hstring( str ), wine_dbgstr_w( expected_dir ) );
+    WindowsDeleteString( str );
+    hr = IPackage8_get_EffectivePath( pkg8, &str );
+    ok( hr == S_OK, "EffectivePath hr %#lx\n", hr );
+    ok( !wcsicmp( WindowsGetStringRawBuffer( str, NULL ), expected_dir ),
+        "EffectivePath %s != %s\n", debugstr_hstring( str ), wine_dbgstr_w( expected_dir ) );
+    WindowsDeleteString( str );
+    hr = IPackage8_get_IsStub( pkg8, &bval );
+    ok( hr == S_OK && bval == FALSE, "IsStub hr %#lx b %u\n", hr, bval );
+    IPackage8_Release( pkg8 );
+
+    hr = IPackage_QueryInterface( pkg, &IID_IPackage9, (void **)&pkg9 );
+    ok( hr == S_OK, "QI IPackage9 hr %#lx\n", hr );
+    hr = IPackage9_get_SourceUriSchemeName( pkg9, &str );
+    ok( hr == S_OK, "SourceUriSchemeName hr %#lx\n", hr );
+    check_hstring_eq( str, L"", "SourceUriSchemeName" );
+    WindowsDeleteString( str );
+    IPackage9_Release( pkg9 );
+
+    IPackage_Release( pkg );
+    IPackageStatics_Release( pkg_statics );
+
+    /* AppInfo packaged */
+    hr = WindowsCreateString( RuntimeClass_Windows_ApplicationModel_AppInfo,
+                              wcslen( RuntimeClass_Windows_ApplicationModel_AppInfo ), &str );
+    ok( hr == S_OK, "got hr %#lx\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "AppInfo factory hr %#lx\n", hr );
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_IAppInfoStatics, (void **)&app_statics );
+    ok( hr == S_OK, "QI IAppInfoStatics hr %#lx\n", hr );
+
+    hr = IAppInfoStatics_get_Current( app_statics, &app_info );
+    ok( hr == S_OK && app_info != NULL, "AppInfo::Current packaged hr %#lx\n", hr );
+    if (app_info)
+    {
+        hr = IAppInfo_get_Id( app_info, &str );
+        ok( hr == S_OK, "AppInfo::Id hr %#lx\n", hr );
+        check_hstring_eq( str, L"MainApp", "AppInfo::Id" );
+        WindowsDeleteString( str );
+
+        hr = IAppInfo_get_AppUserModelId( app_info, &aumid );
+        ok( hr == S_OK, "AppInfo::AppUserModelId hr %#lx\n", hr );
+        ok( wcsstr( WindowsGetStringRawBuffer( aumid, NULL ), L"!MainApp" ) != NULL,
+            "unexpected AUMID %s\n", debugstr_hstring( aumid ) );
+
+        hr = IAppInfo_get_PackageFamilyName( app_info, &str );
+        ok( hr == S_OK, "AppInfo::PackageFamilyName hr %#lx\n", hr );
+        ok( !wcsncmp( WindowsGetStringRawBuffer( str, NULL ), L"Contoso.ModelTest_", 18 ),
+            "unexpected PFN %s\n", debugstr_hstring( str ) );
+        WindowsDeleteString( str );
+
+        hr = IAppInfo_get_DisplayInfo( app_info, &disp_info );
+        ok( hr == S_OK && disp_info != NULL, "AppInfo::DisplayInfo hr %#lx\n", hr );
+        hr = IAppDisplayInfo_get_DisplayName( disp_info, &str );
+        ok( hr == S_OK, "DisplayInfo::DisplayName hr %#lx\n", hr );
+        check_hstring_eq( str, L"Contoso Model Test App", "DisplayInfo::DisplayName" );
+        WindowsDeleteString( str );
+        hr = IAppDisplayInfo_get_Description( disp_info, &str );
+        ok( hr == S_OK, "DisplayInfo::Description hr %#lx\n", hr );
+        check_hstring_eq( str, L"Test package description", "DisplayInfo::Description" );
+        WindowsDeleteString( str );
+        IAppDisplayInfo_Release( disp_info );
+
+        hr = IAppInfo_QueryInterface( app_info, &IID_IAppInfo2, (void **)&ai2 );
+        ok( hr == S_OK, "QI IAppInfo2 hr %#lx\n", hr );
+        hr = IAppInfo2_get_Package( ai2, &pkg );
+        ok( hr == S_OK && pkg != NULL, "IAppInfo2::Package hr %#lx\n", hr );
+        if (pkg) IPackage_Release( pkg );
+        IAppInfo2_Release( ai2 );
+
+        hr = IAppInfo_QueryInterface( app_info, &IID_IAppInfo3, (void **)&ai3 );
+        ok( hr == S_OK, "QI IAppInfo3 hr %#lx\n", hr );
+        hr = IAppInfo3_get_ExecutionContext( ai3, &exec_ctx );
+        ok( hr == S_OK && exec_ctx == AppExecutionContext_Host, "ExecutionContext hr %#lx ctx %u\n", hr, exec_ctx );
+        IAppInfo3_Release( ai3 );
+
+        hr = IAppInfo_QueryInterface( app_info, &IID_IAppInfo4, (void **)&ai4 );
+        ok( hr == S_OK, "QI IAppInfo4 hr %#lx\n", hr );
+        hr = IAppInfo4_get_SupportedFileExtensions( ai4, &ext_count, &exts );
+        ok( hr == S_OK && ext_count == 0, "SupportedFileExtensions hr %#lx count %u\n", hr, ext_count );
+        if (exts) CoTaskMemFree( exts );
+        IAppInfo4_Release( ai4 );
+
+        /* GetFromAppUserModelId matching current AUMID */
+        hr = IAppInfoStatics_GetFromAppUserModelId( app_statics, aumid, &app_info2 );
+        ok( hr == S_OK && app_info2 != NULL, "GetFromAppUserModelId hr %#lx\n", hr );
+        if (app_info2) IAppInfo_Release( app_info2 );
+
+        WindowsDeleteString( aumid );
+        IAppInfo_Release( app_info );
+    }
+
+    IAppInfoStatics_Release( app_statics );
+    IActivationFactory_Release( factory );
+}
+
+static void test_Package_packaged( const char *exe_path )
+{
+    static const char manifest_xml[] =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">\n"
+        "  <Identity Name=\"Contoso.ModelTest\" Publisher=\"CN=ContosoTest\" Version=\"2.3.4.5\" ProcessorArchitecture=\"x64\" />\n"
+        "  <Properties>\n"
+        "    <DisplayName>Contoso Model Test App</DisplayName>\n"
+        "    <PublisherDisplayName>Contoso Publishing</PublisherDisplayName>\n"
+        "    <Description>Test package description</Description>\n"
+        "    <Logo>Assets\\Logo.png</Logo>\n"
+        "  </Properties>\n"
+        "  <Applications>\n"
+        "    <Application Id=\"MainApp\" Executable=\"model.exe\" EntryPoint=\"Contoso.App\" />\n"
+        "  </Applications>\n"
+        "</Package>\n";
+    WCHAR temp_root[MAX_PATH], pkg_dir[MAX_PATH], assets_dir[MAX_PATH];
+    WCHAR manifest_path[MAX_PATH], hello_path[MAX_PATH], exe_w[MAX_PATH], cmd[MAX_PATH * 3];
+    STARTUPINFOW si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    DWORD written, exit_code = 1;
+    HANDLE h;
+    BOOL ret;
+
+    GetTempPathW( ARRAY_SIZE(temp_root), temp_root );
+    swprintf( pkg_dir, ARRAY_SIZE(pkg_dir), L"%swinetest_appmodel_%lu", temp_root, GetCurrentProcessId() );
+    CreateDirectoryW( pkg_dir, NULL );
+    swprintf( assets_dir, ARRAY_SIZE(assets_dir), L"%s\\Assets", pkg_dir );
+    CreateDirectoryW( assets_dir, NULL );
+
+    swprintf( manifest_path, ARRAY_SIZE(manifest_path), L"%s\\AppxManifest.xml", pkg_dir );
+    h = CreateFileW( manifest_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+    ok( h != INVALID_HANDLE_VALUE, "CreateFileW manifest failed %lu\n", GetLastError() );
+    WriteFile( h, manifest_xml, sizeof(manifest_xml) - 1, &written, NULL );
+    CloseHandle( h );
+
+    swprintf( hello_path, ARRAY_SIZE(hello_path), L"%s\\hello.txt", assets_dir );
+    h = CreateFileW( hello_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+    ok( h != INVALID_HANDLE_VALUE, "CreateFileW hello failed %lu\n", GetLastError() );
+    WriteFile( h, "hello", 5, &written, NULL );
+    CloseHandle( h );
+
+    MultiByteToWideChar( CP_ACP, 0, exe_path, -1, exe_w, ARRAY_SIZE(exe_w) );
+    swprintf( cmd, ARRAY_SIZE(cmd), L"\"%s\" model child_packaged \"%s\"", exe_w, pkg_dir );
+
+    SetEnvironmentVariableW( L"WINE_APPX_MANIFEST", manifest_path );
+    ret = CreateProcessW( NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi );
+    SetEnvironmentVariableW( L"WINE_APPX_MANIFEST", NULL );
+    ok( ret, "CreateProcessW failed %lu\n", GetLastError() );
+    if (ret)
+    {
+        WaitForSingleObject( pi.hProcess, 30000 );
+        GetExitCodeProcess( pi.hProcess, &exit_code );
+        ok( exit_code == 0, "packaged child exited with %lu\n", exit_code );
+        CloseHandle( pi.hThread );
+        CloseHandle( pi.hProcess );
+    }
+
+    DeleteFileW( hello_path );
+    RemoveDirectoryW( assets_dir );
+    DeleteFileW( manifest_path );
+    RemoveDirectoryW( pkg_dir );
+}
+
 START_TEST(model)
 {
+    char **argv;
+    int argc;
     HRESULT hr;
+
+    argc = winetest_get_mainargs( &argv );
 
     hr = RoInitialize( RO_INIT_MULTITHREADED );
     ok( hr == S_OK, "RoInitialize failed, hr %#lx\n", hr );
 
+    if (argc >= 4 && !strcmp( argv[2], "child_packaged" ))
+    {
+        WCHAR dir_w[MAX_PATH];
+        MultiByteToWideChar( CP_ACP, 0, argv[3], -1, dir_w, ARRAY_SIZE(dir_w) );
+        test_packaged_child( dir_w );
+        RoUninitialize();
+        return;
+    }
+
     test_PackageManager();
     test_PackageStatics();
     test_DesignMode();
+    test_AppInfo_unpackaged();
+    test_Package_packaged( argv[0] );
 
     RoUninitialize();
 }

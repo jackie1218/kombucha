@@ -1,6 +1,7 @@
 /* WinRT Windows.ApplicationModel.DesignMode Implementation
  *
  * Copyright (C) 2025 Zhiyi Zhang for CodeWeavers
+ * Copyright (C) 2026 Wine contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -41,6 +42,8 @@ static HRESULT WINAPI activation_factory_QueryInterface(IActivationFactory *ifac
 
     TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
 
+    if (!out) return E_POINTER;
+
     if (IsEqualGUID(iid, &IID_IUnknown) ||
         IsEqualGUID(iid, &IID_IInspectable) ||
         IsEqualGUID(iid, &IID_IAgileObject) ||
@@ -50,13 +53,13 @@ static HRESULT WINAPI activation_factory_QueryInterface(IActivationFactory *ifac
         IInspectable_AddRef(*out);
         return S_OK;
     }
-    else if (IsEqualGUID(iid, &IID_IDesignModeStatics))
+    if (IsEqualGUID(iid, &IID_IDesignModeStatics))
     {
         *out = &impl->IDesignModeStatics_iface;
         IDesignModeStatics_AddRef(*out);
         return S_OK;
     }
-    else if (IsEqualGUID(iid, &IID_IDesignModeStatics2))
+    if (IsEqualGUID(iid, &IID_IDesignModeStatics2))
     {
         *out = &impl->IDesignModeStatics2_iface;
         IDesignModeStatics2_AddRef(*out);
@@ -86,25 +89,25 @@ static ULONG WINAPI activation_factory_Release(IActivationFactory *iface)
 
 static HRESULT WINAPI activation_factory_GetIids(IActivationFactory *iface, ULONG *iid_count, IID **iids)
 {
-    FIXME("iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids);
-    return E_NOTIMPL;
+    const IID list[] = { IID_IActivationFactory, IID_IDesignModeStatics, IID_IDesignModeStatics2 };
+    return appmodel_alloc_iids(list, ARRAY_SIZE(list), iid_count, iids);
 }
 
 static HRESULT WINAPI activation_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *class_name)
 {
-    FIXME("iface %p, class_name %p stub!\n", iface, class_name);
-    return E_NOTIMPL;
+    return E_ILLEGAL_METHOD_CALL;
 }
 
 static HRESULT WINAPI activation_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *trust_level)
 {
-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI activation_factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
 {
-    FIXME("iface %p, instance %p stub!\n", iface, instance);
+    if (instance) *instance = NULL;
     return E_NOTIMPL;
 }
 
@@ -125,9 +128,10 @@ DEFINE_IINSPECTABLE(design_mode_statics, IDesignModeStatics, struct design_mode_
 
 static HRESULT WINAPI design_mode_statics_DesignModeEnabled(IDesignModeStatics *iface, boolean *value)
 {
-    FIXME("iface %p, value %p.\n", iface, value);
-
-    return E_NOTIMPL;
+    TRACE("iface %p, value %p.\n", iface, value);
+    if (!value) return E_INVALIDARG;
+    *value = FALSE;
+    return S_OK;
 }
 
 static const struct IDesignModeStaticsVtbl design_mode_statics_vtbl =
@@ -147,9 +151,10 @@ DEFINE_IINSPECTABLE(design_mode_statics2, IDesignModeStatics2, struct design_mod
 
 static HRESULT WINAPI design_mode_statics2_DesignMode2Enabled(IDesignModeStatics2 *iface, boolean *value)
 {
-    FIXME("iface %p, value %p.\n", iface, value);
-
-    return E_NOTIMPL;
+    TRACE("iface %p, value %p.\n", iface, value);
+    if (!value) return E_INVALIDARG;
+    *value = FALSE;
+    return S_OK;
 }
 
 static const struct IDesignModeStatics2Vtbl design_mode_statics2_vtbl =
