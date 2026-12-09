@@ -606,6 +606,7 @@ BOOL WINAPI CryptProtectDataNoUI( DATA_BLOB *pDataIn, LPCWSTR szDataDescr,
                                   const BYTE *pbOptionalPassword, DWORD cbOptionalPassword,
                                   DATA_BLOB *pDataOut )
 {
+    SIZE_T descr_chars;
     DWORD saved_err = GetLastError();
     GUID master_guid;
     BYTE master_key[DPAPI_MASTER_KEY_LEN];
@@ -614,6 +615,7 @@ BOOL WINAPI CryptProtectDataNoUI( DATA_BLOB *pDataIn, LPCWSTR szDataDescr,
     const BYTE *entropy = NULL, *password = NULL;
     DWORD cb_entropy = 0, cb_password = 0;
     DWORD stored_flags, cb_descr, cipher_len = 0, total_len, sign_offset;
+    ULONGLONG sign_offset64, total_len64;
     BYTE *cipher = NULL, *out_buf = NULL, *p;
     BCRYPT_ALG_HANDLE alg = NULL;
     BCRYPT_KEY_HANDLE key = NULL;
@@ -653,7 +655,13 @@ BOOL WINAPI CryptProtectDataNoUI( DATA_BLOB *pDataIn, LPCWSTR szDataDescr,
 
     if (!szDataDescr)
         szDataDescr = L"";
-    cb_descr = (wcslen( szDataDescr ) + 1) * sizeof(WCHAR);
+    descr_chars = wcslen( szDataDescr );
+    if (descr_chars >= (MAXDWORD / sizeof(WCHAR)) - 1)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    cb_descr = (DWORD)((descr_chars + 1) * sizeof(WCHAR));
 
     if (pOptionalEntropy && pOptionalEntropy->pbData && pOptionalEntropy->cbData > 0)
     {
@@ -740,16 +748,23 @@ BOOL WINAPI CryptProtectDataNoUI( DATA_BLOB *pDataIn, LPCWSTR szDataDescr,
         goto fail;
     }
 
-    /* Serialize standard DPAPI v1 wire format */
-    sign_offset = sizeof(DWORD) + sizeof(GUID) +         /* dwVersion + guidProvider (0x14) */
-                  sizeof(DWORD) + sizeof(GUID) +         /* dwMasterKeyVersion + guidMasterKey (0x14) */
-                  sizeof(DWORD) + sizeof(DWORD) + cb_descr + /* dwFlags + cbDescription + szDescription */
-                  sizeof(DWORD) * 3 + sizeof(salt) +     /* algCrypt + dwAlgCryptLen + cbSalt + pbSalt */
-                  sizeof(DWORD) +                        /* cbHmacKey (0) */
-                  sizeof(DWORD) * 3 + sizeof(hmac2_salt) + /* algHash + dwAlgHashLen + cbHmac2Key + pbHmac2Key */
-                  sizeof(DWORD) + cipher_len;            /* cbData + pbData */
+    /* Serialize standard DPAPI v1 wire format (overflow-safe 64-bit size math) */
+    sign_offset64 = (ULONGLONG)sizeof(DWORD) + sizeof(GUID) +         /* dwVersion + guidProvider (0x14) */
+                    sizeof(DWORD) + sizeof(GUID) +                    /* dwMasterKeyVersion + guidMasterKey (0x14) */
+                    sizeof(DWORD) + sizeof(DWORD) + cb_descr +        /* dwFlags + cbDescription + szDescription */
+                    sizeof(DWORD) * 3 + sizeof(salt) +                /* algCrypt + dwAlgCryptLen + cbSalt + pbSalt */
+                    sizeof(DWORD) +                                   /* cbHmacKey (0) */
+                    sizeof(DWORD) * 3 + sizeof(hmac2_salt) +          /* algHash + dwAlgHashLen + cbHmac2Key + pbHmac2Key */
+                    sizeof(DWORD) + cipher_len;                       /* cbData + pbData */
 
-    total_len = sign_offset + sizeof(DWORD) + sizeof(sign); /* cbSign + pbSign */
+    total_len64 = sign_offset64 + sizeof(DWORD) + sizeof(sign);       /* cbSign + pbSign */
+    if (total_len64 > MAXDWORD)
+    {
+        err = ERROR_OUTOFMEMORY;
+        goto fail;
+    }
+    sign_offset = (DWORD)sign_offset64;
+    total_len = (DWORD)total_len64;
 
     out_buf = LocalAlloc( LMEM_FIXED, total_len );
     if (!out_buf)
@@ -1090,7 +1105,11 @@ BOOL WINAPI CryptUnprotectDataNoUI( DATA_BLOB *pDataIn, LPWSTR *ppszDataDescr,
 
 fail:
     if (descr_out) LocalFree( descr_out );
-    if (plain_out) LocalFree( plain_out );
+    if (plain_out)
+    {
+        if (plain_len) SecureZeroMemory( plain_out, plain_len );
+        LocalFree( plain_out );
+    }
     if (plain_tmp)
     {
         SecureZeroMemory( plain_tmp, cb_cipher );
@@ -1196,9 +1215,10 @@ DWORD WINAPI CryptResetMachineCredentials( DWORD dwFlags )
 
     if (!(dwFlags & CRYPTPROTECT_RESET_NO_SAM_ROTATION))
     {
-        if (!get_or_create_master_key( TRUE, TRUE, &new_guid, new_key ))
-            return ERROR_INTERNAL_ERROR;
+        BOOL rotated = get_or_create_master_key( TRUE, TRUE, &new_guid, new_key );
         SecureZeroMemory( new_key, sizeof(new_key) );
+        if (!rotated)
+            return ERROR_INTERNAL_ERROR;
     }
 
     if (!CryptProtectDataNoUI( &in_blob, NULL, NULL, NULL, NULL,

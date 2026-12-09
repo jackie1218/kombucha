@@ -93,8 +93,8 @@ C_ASSERT(sizeof(VAULT_INFORMATION) == 20);
 C_ASSERT(FIELD_OFFSET(VAULT_INFORMATION, Info) == 4);
 #endif
 
-/* Open vault handle table */
-#define MAX_VAULT_HANDLES 65535
+/* Open vault handle table (1..0xfffe so idx+1 never overflows 16 bits or collides with INVALID_HANDLE_VALUE) */
+#define MAX_VAULT_HANDLES 65534
 
 struct vault_handle_slot
 {
@@ -150,7 +150,7 @@ static DWORD alloc_vault_handle( const GUID *vault_guid, DWORD open_flags, HVAUL
     {
         DWORD new_cap = handle_slots_cap ? handle_slots_cap * 2 : 16;
         struct vault_handle_slot *ns;
-        if (new_cap > MAX_VAULT_HANDLES * 2) new_cap = MAX_VAULT_HANDLES * 2;
+        if (new_cap > MAX_VAULT_HANDLES) new_cap = MAX_VAULT_HANDLES;
         if (handle_slots_cap >= new_cap)
         {
             LeaveCriticalSection( &handle_cs );
@@ -637,7 +637,7 @@ DWORD WINAPI VaultCreateItemType( HVAULT VaultHandle, VAULT_ITEM_TYPE Schema, DW
     if (IsEqualGUID( &vault_guid, &VAULT_GUID_NULL ) && !is_system)
         return ERROR_INVALID_PARAMETER;
 
-    if (!is_system && vault_is_windows_vault( &vault_guid ))
+    if (vault_is_windows_vault( &vault_guid ))
         return ERROR_NOT_SUPPORTED;
 
     if (IsEqualGUID( &Schema.SchemaId, &VAULT_GUID_NULL ))
@@ -674,7 +674,8 @@ DWORD WINAPI VaultCreateItemType( HVAULT VaultHandle, VAULT_ITEM_TYPE Schema, DW
 
     if (Schema.PropertiesCount > 0)
     {
-        if (!Schema.Properties)
+        if (!Schema.Properties ||
+            Schema.PropertiesCount > (VAULT_SCHEMA_ELEMENT_ID_APP_END - VAULT_SCHEMA_ELEMENT_ID_APP_START + 1))
             return ERROR_INVALID_PARAMETER;
         for (i = 0; i < Schema.PropertiesCount; i++)
         {
@@ -983,7 +984,7 @@ DWORD WINAPI VaultAddItem( HVAULT VaultHandle, PVAULT_ITEM_W Item, PVOID UsageDa
     /* Validate Properties */
     if (Item->dwPropertiesCount > 0)
     {
-        if (!Item->pPropertyElements)
+        if (!Item->pPropertyElements || Item->dwPropertiesCount > schema.properties_count)
         {
             err = ERROR_INVALID_PARAMETER;
             goto done;
@@ -1220,7 +1221,11 @@ DWORD WINAPI VaultEnumerateItems( HVAULT VaultHandle, DWORD Flags, PDWORD ItemsC
         }
     }
 
-    HeapFree( GetProcessHeap(), 0, visible );
+    if (visible)
+    {
+        SecureZeroMemory( visible, all_count * sizeof(*visible) );
+        HeapFree( GetProcessHeap(), 0, visible );
+    }
     for (i = 0; i < all_count; i++) vault_item_rec_free( &all[i] );
     HeapFree( GetProcessHeap(), 0, all );
     return err;
@@ -1348,7 +1353,11 @@ DWORD WINAPI VaultFindItems( HVAULT VaultHandle, LPGUID SchemaId, PVAULT_ITEM_EL
     }
 
     vault_elem_val_free( &query );
-    HeapFree( GetProcessHeap(), 0, matched );
+    if (matched)
+    {
+        SecureZeroMemory( matched, all_count * sizeof(*matched) );
+        HeapFree( GetProcessHeap(), 0, matched );
+    }
     for (i = 0; i < all_count; i++) vault_item_rec_free( &all[i] );
     HeapFree( GetProcessHeap(), 0, all );
     return err;

@@ -449,6 +449,11 @@ static void test_schemas(void)
         ok(VaultCreateItemType(hweb, bad, 0) == ERROR_INVALID_PARAMETER, "type Sid\n");
 
         ok(VaultCreateItemType(hwin, custom, 0) == ERROR_NOT_SUPPORTED, "create on Windows Vault\n");
+        ok(VaultCreateItemType(hwin, custom, VAULT_SCHEMA_FLAG_SYSTEM) == ERROR_NOT_SUPPORTED,
+           "create on Windows Vault with SYSTEM flag\n");
+
+        bad = custom; bad.PropertiesCount = 9902; bad.Properties = props;
+        ok(VaultCreateItemType(hweb, bad, 0) == ERROR_INVALID_PARAMETER, "excessive PropertiesCount\n");
     }
 
     VaultCloseVault(&hweb);
@@ -556,6 +561,10 @@ static void test_items_crud_and_query(void)
     item.dwFlags = 0x100;
     ok(VaultAddItem(hweb, &item, NULL, NULL, 0) == ERROR_INVALID_PARAMETER, "invalid Item.dwFlags 0x100\n");
     item.dwFlags = 0;
+
+    item.dwPropertiesCount = 0x80000001;
+    ok(VaultAddItem(hweb, &item, NULL, NULL, 0) == ERROR_INVALID_PARAMETER, "overflow dwPropertiesCount\n");
+    item.dwPropertiesCount = 1;
 
     /* VAULT_ADD_UPDATE_NO_AUTHENTICATOR with non-NULL auth fails */
     ok(VaultAddItem(hweb, &item, NULL, NULL, VAULT_ADD_UPDATE_NO_AUTHENTICATOR) == ERROR_INVALID_PARAMETER,

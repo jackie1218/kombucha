@@ -642,9 +642,14 @@ static void bw_write( struct byte_writer *w, const void *src, DWORD n )
             if (new_cap > 0x40000000) { w->oom = TRUE; return; }
             new_cap *= 2;
         }
-        nb = w->buf ? HeapReAlloc( GetProcessHeap(), 0, w->buf, new_cap )
-                    : HeapAlloc( GetProcessHeap(), 0, new_cap );
+        nb = HeapAlloc( GetProcessHeap(), 0, new_cap );
         if (!nb) { w->oom = TRUE; return; }
+        if (w->buf)
+        {
+            memcpy( nb, w->buf, w->len );
+            SecureZeroMemory( w->buf, w->cap );
+            HeapFree( GetProcessHeap(), 0, w->buf );
+        }
         w->buf = nb;
         w->cap = new_cap;
     }
@@ -658,7 +663,11 @@ static void bw_u32( struct byte_writer *w, DWORD v ) { bw_write( w, &v, 4 ); }
 
 static void bw_wstr( struct byte_writer *w, const WCHAR *s )
 {
-    DWORD cb = (DWORD)((wcslen( s ) + 1) * sizeof(WCHAR));
+    SIZE_T slen = wcslen( s );
+    DWORD cb;
+
+    if (slen >= (MAXDWORD / sizeof(WCHAR)) - 1) { w->oom = TRUE; return; }
+    cb = (DWORD)((slen + 1) * sizeof(WCHAR));
     bw_u32( w, cb );
     bw_write( w, s, cb );
 }
@@ -1177,7 +1186,7 @@ static BOOL read_custom_schema_from_reg( const GUID *vault_guid, BOOL is_system,
 
 DWORD vault_store_get_path( const GUID *vault_guid, WCHAR **path_out )
 {
-    WCHAR base[MAX_PATH], dir[MAX_PATH], guid_str[40];
+    WCHAR base[MAX_PATH], dir[MAX_PATH + 64], guid_str[40];
     DWORD n;
 
     *path_out = NULL;
