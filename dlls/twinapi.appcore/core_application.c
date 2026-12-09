@@ -77,7 +77,7 @@ struct completed_async
     HRESULT hr_val;
     AsyncStatus status;
     UINT32 id;
-    BOOL handler_set;
+    LONG handler_set;
 };
 
 static inline struct completed_async *impl_from_ca_bool( IAsyncOperation_boolean *iface )
@@ -166,9 +166,16 @@ static HRESULT WINAPI ca_bool_put_Completed( IAsyncOperation_boolean *iface,
 {
     struct completed_async *impl = impl_from_ca_bool( iface );
     if (impl->status == TWINAPI_ASYNC_CLOSED) return E_ILLEGAL_METHOD_CALL;
-    if (impl->handler_set) return E_ILLEGAL_DELEGATE_ASSIGNMENT;
-    impl->handler_set = TRUE;
-    if (handler) IAsyncOperationCompletedHandler_boolean_Invoke( handler, iface, impl->status );
+    if (InterlockedCompareExchange( &impl->handler_set, 1, 0 ) != 0)
+        return E_ILLEGAL_DELEGATE_ASSIGNMENT;
+    if (handler)
+    {
+        IAsyncOperation_boolean_AddRef( iface );
+        IAsyncOperationCompletedHandler_boolean_AddRef( handler );
+        IAsyncOperationCompletedHandler_boolean_Invoke( handler, iface, impl->status );
+        IAsyncOperationCompletedHandler_boolean_Release( handler );
+        IAsyncOperation_boolean_Release( iface );
+    }
     return S_OK;
 }
 static HRESULT WINAPI ca_bool_get_Completed( IAsyncOperation_boolean *iface,
@@ -225,9 +232,16 @@ static HRESULT WINAPI ca_act_put_Completed( IAsyncAction *iface, IAsyncActionCom
 {
     struct completed_async *impl = impl_from_ca_act( iface );
     if (impl->status == TWINAPI_ASYNC_CLOSED) return E_ILLEGAL_METHOD_CALL;
-    if (impl->handler_set) return E_ILLEGAL_DELEGATE_ASSIGNMENT;
-    impl->handler_set = TRUE;
-    if (handler) IAsyncActionCompletedHandler_Invoke( handler, iface, impl->status );
+    if (InterlockedCompareExchange( &impl->handler_set, 1, 0 ) != 0)
+        return E_ILLEGAL_DELEGATE_ASSIGNMENT;
+    if (handler)
+    {
+        IAsyncAction_AddRef( iface );
+        IAsyncActionCompletedHandler_AddRef( handler );
+        IAsyncActionCompletedHandler_Invoke( handler, iface, impl->status );
+        IAsyncActionCompletedHandler_Release( handler );
+        IAsyncAction_Release( iface );
+    }
     return S_OK;
 }
 static HRESULT WINAPI ca_act_get_Completed( IAsyncAction *iface, IAsyncActionCompletedHandler **handler )

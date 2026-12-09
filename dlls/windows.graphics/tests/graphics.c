@@ -110,6 +110,7 @@ struct stream_completed_handler
     LONG ref;
     LONG count;
     AsyncStatus status;
+    IAsyncOperation_IRandomAccessStream *release_on_invoke;
 };
 
 static inline struct stream_completed_handler *stream_handler_from_iface(
@@ -151,6 +152,12 @@ static HRESULT WINAPI stream_handler_Invoke(
     struct stream_completed_handler *impl = stream_handler_from_iface( iface );
     impl->status = status;
     InterlockedIncrement( &impl->count );
+    if (impl->release_on_invoke)
+    {
+        IAsyncOperation_IRandomAccessStream *op = impl->release_on_invoke;
+        impl->release_on_invoke = NULL;
+        IAsyncOperation_IRandomAccessStream_Release( op );
+    }
     return S_OK;
 }
 
@@ -355,6 +362,19 @@ static void check_display_info_metrics( IDisplayInformation *di )
     ok( hr == S_OK && stream == NULL, "GetResults hr %#lx stream %p.\n", hr, stream );
     IAsyncInfo_Release( async_info );
     IAsyncOperation_IRandomAccessStream_Release( color_op );
+
+    /* Self-releasing Completed handler drops last ref inside Invoke (must not UAF) */
+    {
+        struct stream_completed_handler self_rel = { { &stream_handler_vtbl }, 1, 0, Started, NULL };
+        IAsyncOperation_IRandomAccessStream *op2 = NULL;
+
+        hr = IDisplayInformation_GetColorProfileAsync( di, &op2 );
+        ok( hr == S_OK && op2 != NULL, "GetColorProfileAsync(2) hr %#lx.\n", hr );
+        self_rel.release_on_invoke = op2;
+        hr = IAsyncOperation_IRandomAccessStream_put_Completed( op2, &self_rel.iface );
+        ok( hr == S_OK && self_rel.count == 1 && self_rel.release_on_invoke == NULL,
+            "Self-releasing put_Completed hr %#lx count %ld.\n", hr, self_rel.count );
+    }
 
     /* IDisplayInformation5 + AdvancedColorInfo */
     hr = IDisplayInformation_QueryInterface( di, &IID_IDisplayInformation5, (void **)&di5 );

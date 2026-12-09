@@ -253,6 +253,9 @@ struct ui_test_state
     LONG input_enabled_count;
     boolean last_input_enabled;
     LONG closed_count;
+    ICoreWindow *release_cw_in_closed;
+    ICoreDispatcher *release_disp_in_cb;
+    LONG self_release_cb_ran;
 
     /* Dispatcher priority ordering log */
     char order_log[32];
@@ -512,6 +515,12 @@ static HRESULT WINAPI h_closed_Invoke( ITypedEventHandler_CoreWindow_CoreWindowE
         ICoreWindow *sender, ICoreWindowEventArgs *args )
 {
     InterlockedIncrement( &g_ui.closed_count );
+    if (g_ui.release_cw_in_closed)
+    {
+        ICoreWindow *cw = g_ui.release_cw_in_closed;
+        g_ui.release_cw_in_closed = NULL;
+        ICoreWindow_Release( cw );
+    }
     return S_OK;
 }
 static const struct ITypedEventHandler_CoreWindow_CoreWindowEventArgsVtbl h_closed_vtbl =
@@ -525,6 +534,7 @@ struct test_dispatched_handler
     char tag;
     HRESULT result_hr;
     BOOL set_wake;
+    BOOL release_disp;
 };
 static HRESULT WINAPI dh_QI( IDispatchedHandler *i, REFIID r, void **o )
 {
@@ -546,6 +556,13 @@ static HRESULT WINAPI dh_Invoke( IDispatchedHandler *i )
     struct test_dispatched_handler *h = CONTAINING_RECORD( i, struct test_dispatched_handler, iface );
     if (h->tag) log_order_char( h->tag );
     if (h->set_wake) InterlockedIncrement( &g_ui.wake_ran );
+    if (h->release_disp && g_ui.release_disp_in_cb)
+    {
+        ICoreDispatcher *d = g_ui.release_disp_in_cb;
+        g_ui.release_disp_in_cb = NULL;
+        ICoreDispatcher_Release( d );
+        InterlockedIncrement( &g_ui.self_release_cb_ran );
+    }
     return h->result_hr;
 }
 static const struct IDispatchedHandlerVtbl dh_vtbl = { dh_QI, dh_AddRef, dh_Release, dh_Invoke };
@@ -981,6 +998,21 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
     CloseHandle( th );
     ok( g_ui.wake_ran == 1, "Expected wake_ran=1, got %ld.\n", g_ui.wake_ran );
 
+    /* Re-entrancy hardening: drop caller's dispatcher ref inside a RunAsync callback */
+    {
+        static struct test_dispatched_handler rel_h = { { &dh_vtbl }, 1, 0, S_OK, FALSE, TRUE };
+        IAsyncAction *rel_op = NULL;
+
+        ICoreDispatcher_AddRef( disp );
+        g_ui.release_disp_in_cb = disp;
+        hr = ICoreDispatcher_RunAsync( disp, CoreDispatcherPriority_Normal, &rel_h.iface, &rel_op );
+        ok( hr == S_OK && rel_op != NULL, "RunAsync(rel_disp) hr %#lx.\n", hr );
+        hr = ICoreDispatcher_ProcessEvents( disp, CoreProcessEventsOption_ProcessAllIfPresent );
+        ok( hr == S_OK && g_ui.self_release_cb_ran == 1 && g_ui.release_disp_in_cb == NULL,
+            "Re-entrant dispatcher release hr %#lx ran %ld.\n", hr, g_ui.self_release_cb_ran );
+        if (rel_op) IAsyncAction_Release( rel_op );
+    }
+
     /* Mode 4: ProcessUntilQuit — exits cleanly on StopProcessEvents() */
     th = CreateThread( NULL, 0, worker_stop_proc, disp_prio, 0, NULL );
     ok( th != NULL, "CreateThread(stop) failed.\n" );
@@ -991,10 +1023,13 @@ static HRESULT WINAPI fv_Run( IFrameworkView *iface )
 
     ICoreDispatcherWithTaskPriority_Release( disp_prio );
 
-    /* Close CoreWindow and verify Closed fires */
+    /* Re-entrancy hardening: drop a CoreWindow ref inside Closed handler during Close() */
+    ICoreWindow_AddRef( cw_cur );
+    g_ui.release_cw_in_closed = cw_cur;
     hr = ICoreWindow_Close( cw_cur );
     ok( hr == S_OK, "CoreWindow::Close hr %#lx.\n", hr );
-    ok( g_ui.closed_count == 1, "Expected Closed=1, got %ld.\n", g_ui.closed_count );
+    ok( g_ui.closed_count == 1 && g_ui.release_cw_in_closed == NULL,
+        "Expected Closed=1 and ref released, got %ld %p.\n", g_ui.closed_count, g_ui.release_cw_in_closed );
 
     /* Unregister event handlers cleanly */
     ok( ICoreWindow_remove_Activated( cw_cur, tok_act ) == S_OK, "remove_Activated failed.\n" );

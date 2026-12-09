@@ -397,7 +397,13 @@ static HRESULT WINAPI color_async_put_Completed( IAsyncOperation_IRandomAccessSt
     LeaveCriticalSection( &display_info_cs );
 
     if (handler)
+    {
+        IAsyncOperation_IRandomAccessStream_AddRef( iface );
+        IAsyncOperationCompletedHandler_IRandomAccessStream_AddRef( handler );
         IAsyncOperationCompletedHandler_IRandomAccessStream_Invoke( handler, iface, Completed );
+        IAsyncOperationCompletedHandler_IRandomAccessStream_Release( handler );
+        IAsyncOperation_IRandomAccessStream_Release( iface );
+    }
     return S_OK;
 }
 
@@ -1425,11 +1431,18 @@ static LRESULT CALLBACK display_info_subclass_proc( HWND hwnd, UINT msg, WPARAM 
     else if (msg == WM_DISPLAYCHANGE && impl)
     {
         DisplayOrientations cur = DisplayOrientations_None;
-        if (SUCCEEDED( display_info_get_CurrentOrientation( &impl->IDisplayInformation_iface, &cur ) )
-            && cur != impl->last_orientation)
+        if (SUCCEEDED( display_info_get_CurrentOrientation( &impl->IDisplayInformation_iface, &cur ) ))
         {
-            impl->last_orientation = cur;
-            invoke_display_handlers( &impl->orientation_handlers, &impl->IDisplayInformation_iface );
+            BOOL orient_changed = FALSE;
+            EnterCriticalSection( &display_info_cs );
+            if (cur != impl->last_orientation)
+            {
+                impl->last_orientation = cur;
+                orient_changed = TRUE;
+            }
+            LeaveCriticalSection( &display_info_cs );
+            if (orient_changed)
+                invoke_display_handlers( &impl->orientation_handlers, &impl->IDisplayInformation_iface );
         }
         invoke_display_handlers( &contents_invalidated_handlers, NULL );
     }
@@ -1499,6 +1512,14 @@ static HRESULT display_info_get_for_window( HWND window, REFIID riid, void **dis
         {
             orig = (WNDPROC)SetWindowLongPtrW( window, GWLP_WNDPROC,
                                                (LONG_PTR)display_info_subclass_proc );
+            if (!orig)
+            {
+                RemovePropW( window, prop_display_info_obj );
+                LeaveCriticalSection( &display_info_cs );
+                IDisplayInformation_Release( &impl->IDisplayInformation_iface );
+                IDisplayInformation_Release( &impl->IDisplayInformation_iface );
+                return E_FAIL;
+            }
             SetPropW( window, prop_display_info_orig_proc, (HANDLE)orig );
         }
         LeaveCriticalSection( &display_info_cs );
@@ -1822,6 +1843,7 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     TRACE( "classid %s, factory %p.\n", debugstr_hstring( classid ), factory );
 
+    if (!factory) return E_INVALIDARG;
     *factory = NULL;
 
     if (!wcscmp( name, RuntimeClass_Windows_Graphics_Display_DisplayInformation ))

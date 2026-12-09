@@ -77,6 +77,10 @@ struct dispatcher_queue
     CRITICAL_SECTION cs;
     DWORD owner_tid;
     HWND hwnd;
+    HWND reg_hwnd;
+    BOOL reg_shutdown;
+    BOOL in_registry;
+    struct list registry_entry;
     DISPATCHERQUEUE_THREAD_TYPE thread_type;
     DISPATCHERQUEUE_THREAD_APARTMENTTYPE apartment_type;
     BOOL tls_owned;
@@ -96,6 +100,8 @@ struct dispatcher_queue
 
     LONG shutdown_deferral_count;
     struct shutdown_async_action *shutdown_op;
+    CONDITION_VARIABLE shutdown_handlers_cv;
+    BOOL shutdown_handlers_invoking;
 };
 
 struct dispatcher_queue_timer
@@ -147,7 +153,107 @@ static DWORD dq_tls_index = TLS_OUT_OF_INDEXES;
 static INIT_ONCE wndclass_init_once = INIT_ONCE_STATIC_INIT;
 static LONG next_async_id = 0;
 
+static CRITICAL_SECTION dq_registry_cs;
+static CRITICAL_SECTION_DEBUG dq_registry_cs_debug =
+{
+    0, 0, &dq_registry_cs,
+    { &dq_registry_cs_debug.ProcessLocksList, &dq_registry_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": dq_registry_cs") }
+};
+static CRITICAL_SECTION dq_registry_cs = { &dq_registry_cs_debug, -1, 0, 0, 0, 0 };
+static struct list dq_active_list = LIST_INIT( dq_active_list );
+
 static const WCHAR dq_wnd_class[] = L"WineDispatcherQueueMsgWnd";
+
+static BOOL try_addref( LONG *ref )
+{
+    LONG cur = *ref;
+    while (cur > 0)
+    {
+        LONG prev = InterlockedCompareExchange( ref, cur + 1, cur );
+        if (prev == cur) return TRUE;
+        cur = prev;
+    }
+    return FALSE;
+}
+
+static void dq_registry_add( struct dispatcher_queue *queue )
+{
+    EnterCriticalSection( &dq_registry_cs );
+    queue->reg_hwnd = queue->hwnd;
+    queue->reg_shutdown = FALSE;
+    queue->in_registry = TRUE;
+    list_add_tail( &dq_active_list, &queue->registry_entry );
+    LeaveCriticalSection( &dq_registry_cs );
+}
+
+static void dq_registry_mark_shutdown( struct dispatcher_queue *queue, BOOL clear_hwnd )
+{
+    EnterCriticalSection( &dq_registry_cs );
+    queue->reg_shutdown = TRUE;
+    if (clear_hwnd) queue->reg_hwnd = NULL;
+    LeaveCriticalSection( &dq_registry_cs );
+}
+
+static void dq_registry_remove( struct dispatcher_queue *queue )
+{
+    EnterCriticalSection( &dq_registry_cs );
+    if (queue->in_registry)
+    {
+        list_remove( &queue->registry_entry );
+        queue->in_registry = FALSE;
+    }
+    queue->reg_hwnd = NULL;
+    queue->reg_shutdown = TRUE;
+    LeaveCriticalSection( &dq_registry_cs );
+}
+
+static struct dispatcher_queue *dq_lookup_by_tid( DWORD tid )
+{
+    struct dispatcher_queue *q;
+
+    EnterCriticalSection( &dq_registry_cs );
+    LIST_FOR_EACH_ENTRY( q, &dq_active_list, struct dispatcher_queue, registry_entry )
+    {
+        if (q->owner_tid == tid && !q->reg_shutdown && try_addref( &q->ref ))
+        {
+            LeaveCriticalSection( &dq_registry_cs );
+            return q;
+        }
+    }
+    LeaveCriticalSection( &dq_registry_cs );
+    return NULL;
+}
+
+static struct dispatcher_queue *dq_lookup_by_hwnd( HWND hwnd )
+{
+    struct dispatcher_queue *q;
+
+    if (!hwnd) return NULL;
+    EnterCriticalSection( &dq_registry_cs );
+    LIST_FOR_EACH_ENTRY( q, &dq_active_list, struct dispatcher_queue, registry_entry )
+    {
+        if (q->reg_hwnd == hwnd && try_addref( &q->ref ))
+        {
+            LeaveCriticalSection( &dq_registry_cs );
+            return q;
+        }
+    }
+    LeaveCriticalSection( &dq_registry_cs );
+    return NULL;
+}
+
+static void dq_drain_timer_ops( HWND hwnd )
+{
+    MSG msg;
+
+    if (!hwnd) return;
+    while (PeekMessageW( &msg, hwnd, WM_DQ_TIMER_OP, WM_DQ_TIMER_OP, PM_REMOVE ))
+    {
+        struct dispatcher_queue_timer *timer = (struct dispatcher_queue_timer *)msg.lParam;
+        if (timer) IDispatcherQueueTimer_Release( &timer->IDispatcherQueueTimer_iface );
+    }
+}
 
 static void dq_post_wakeup( struct dispatcher_queue *queue )
 {
@@ -541,6 +647,8 @@ static ULONG WINAPI dq_deferral_AddRef( IDeferral *iface )
     return InterlockedIncrement( &impl->ref );
 }
 
+static HRESULT WINAPI dq_deferral_Complete( IDeferral *iface );
+
 static ULONG WINAPI dq_deferral_Release( IDeferral *iface )
 {
     struct dq_deferral *impl = impl_from_IDeferral( iface );
@@ -548,11 +656,8 @@ static ULONG WINAPI dq_deferral_Release( IDeferral *iface )
 
     if (!ref)
     {
-        if (impl->queue)
-        {
-            IDispatcherQueue_Release( &impl->queue->IDispatcherQueue_iface );
-            impl->queue = NULL;
-        }
+        /* Auto-complete abandoned deferrals so ShutdownQueueAsync can never deadlock. */
+        dq_deferral_Complete( iface );
         free( impl );
     }
 
@@ -821,7 +926,11 @@ static void timer_schedule_on_owner_thread( struct dispatcher_queue_timer *timer
 static void timer_request_op( struct dispatcher_queue_timer *timer, WPARAM op )
 {
     struct dispatcher_queue *queue = timer->queue;
-    HWND hwnd = queue->hwnd;
+    HWND hwnd;
+
+    EnterCriticalSection( &queue->cs );
+    hwnd = (queue->state < DQ_STATE_SHUTTING_DOWN) ? queue->hwnd : NULL;
+    LeaveCriticalSection( &queue->cs );
 
     if (!hwnd) return;
 
@@ -1145,14 +1254,13 @@ static void dq_handle_timer_fire( struct dispatcher_queue *queue, HWND hwnd, UIN
         }
     }
 
-    if (!timer || !timer->is_running || queue->state >= DQ_STATE_SHUTTING_DOWN)
+    if (!timer || !timer->is_running || queue->state >= DQ_STATE_SHUTTING_DOWN || !try_addref( &timer->ref ))
     {
         LeaveCriticalSection( &queue->cs );
         KillTimer( hwnd, timer_id );
         return;
     }
 
-    IDispatcherQueueTimer_AddRef( &timer->IDispatcherQueueTimer_iface );
     zero_interval = (timer->interval.Duration <= 0);
     if (!timer->is_repeating)
     {
@@ -1310,11 +1418,14 @@ static void dq_process_wakeup( struct dispatcher_queue *queue )
                 TlsSetValue( dq_tls_index, NULL );
 
             queue->state = DQ_STATE_SHUTDOWN_COMPLETED;
+            queue->shutdown_handlers_invoking = TRUE;
             handlers = snapshot_handlers_locked( &queue->shutdown_completed_handlers, &count );
             act = queue->shutdown_op;
             queue->shutdown_op = NULL;
             if (!is_dedicated) queue->hwnd = NULL;
             LeaveCriticalSection( &queue->cs );
+
+            dq_registry_mark_shutdown( queue, !is_dedicated );
 
             if (hwnd)
             {
@@ -1346,6 +1457,11 @@ static void dq_process_wakeup( struct dispatcher_queue *queue )
             }
             free( handlers );
 
+            EnterCriticalSection( &queue->cs );
+            queue->shutdown_handlers_invoking = FALSE;
+            WakeAllConditionVariable( &queue->shutdown_handlers_cv );
+            LeaveCriticalSection( &queue->cs );
+
             if (act)
             {
                 IAsyncActionCompletedHandler_Invoke( comp_handler, &act->IAsyncAction_iface, Completed );
@@ -1358,6 +1474,7 @@ static void dq_process_wakeup( struct dispatcher_queue *queue )
             else if (hwnd)
             {
                 SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
+                dq_drain_timer_ops( hwnd );
                 DestroyWindow( hwnd );
             }
 
@@ -1370,8 +1487,6 @@ static void dq_process_wakeup( struct dispatcher_queue *queue )
 
 static LRESULT CALLBACK dq_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
 {
-    struct dispatcher_queue *queue = (struct dispatcher_queue *)GetWindowLongPtrW( hwnd, GWLP_USERDATA );
-
     switch (msg)
     {
     case WM_CREATE:
@@ -1381,24 +1496,49 @@ static LRESULT CALLBACK dq_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
         return 0;
     }
     case WM_DQ_WAKEUP:
-        if (queue) dq_process_wakeup( queue );
+    {
+        struct dispatcher_queue *queue = dq_lookup_by_hwnd( hwnd );
+        if (queue)
+        {
+            dq_process_wakeup( queue );
+            IDispatcherQueue_Release( &queue->IDispatcherQueue_iface );
+        }
         return 0;
+    }
     case WM_DQ_TIMER_OP:
     {
         struct dispatcher_queue_timer *timer = (struct dispatcher_queue_timer *)lparam;
         if (timer)
         {
+            struct dispatcher_queue *queue = dq_lookup_by_hwnd( hwnd );
             if (queue && wparam == TIMER_OP_START)
                 timer_schedule_on_owner_thread( timer );
             else
                 KillTimer( hwnd, timer->timer_id );
+            if (queue) IDispatcherQueue_Release( &queue->IDispatcherQueue_iface );
             IDispatcherQueueTimer_Release( &timer->IDispatcherQueueTimer_iface );
         }
         return 0;
     }
     case WM_TIMER:
     case WM_DQ_TIMER_FIRE:
-        if (queue) dq_handle_timer_fire( queue, hwnd, (UINT_PTR)wparam );
+    {
+        struct dispatcher_queue *queue = dq_lookup_by_hwnd( hwnd );
+        if (queue)
+        {
+            dq_handle_timer_fire( queue, hwnd, (UINT_PTR)wparam );
+            IDispatcherQueue_Release( &queue->IDispatcherQueue_iface );
+        }
+        else
+        {
+            KillTimer( hwnd, (UINT_PTR)wparam );
+        }
+        return 0;
+    }
+    case WM_CLOSE:
+        SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
+        dq_drain_timer_ops( hwnd );
+        DestroyWindow( hwnd );
         return 0;
     case WM_NCDESTROY:
         SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
@@ -1501,14 +1641,30 @@ static ULONG WINAPI dispatcher_queue_Release( IDispatcherQueue *iface )
 
     if (!ref)
     {
+        HWND hwnd;
+
+        dq_registry_remove( impl );
+
         if (TlsGetValue( dq_tls_index ) == impl)
             TlsSetValue( dq_tls_index, NULL );
 
-        if (impl->hwnd && GetCurrentThreadId() == impl->owner_tid)
+        EnterCriticalSection( &impl->cs );
+        hwnd = impl->hwnd;
+        impl->hwnd = NULL;
+        LeaveCriticalSection( &impl->cs );
+
+        if (hwnd)
         {
-            SetWindowLongPtrW( impl->hwnd, GWLP_USERDATA, 0 );
-            DestroyWindow( impl->hwnd );
-            impl->hwnd = NULL;
+            SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
+            if (GetCurrentThreadId() == impl->owner_tid)
+            {
+                dq_drain_timer_ops( hwnd );
+                DestroyWindow( hwnd );
+            }
+            else
+            {
+                PostMessageW( hwnd, WM_CLOSE, 0, 0 );
+            }
         }
 
         if (impl->shutdown_op)
@@ -1684,7 +1840,29 @@ static HRESULT WINAPI dispatcher_queue_remove_ShutdownCompleted( IDispatcherQueu
                                                                  EventRegistrationToken token )
 {
     struct dispatcher_queue *impl = impl_from_IDispatcherQueue( iface );
-    return dq_remove_event( impl, &impl->shutdown_completed_handlers, token );
+    struct dq_event_entry *entry;
+    IUnknown *removed = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    LIST_FOR_EACH_ENTRY( entry, &impl->shutdown_completed_handlers, struct dq_event_entry, entry )
+    {
+        if (entry->token.value == token.value)
+        {
+            list_remove( &entry->entry );
+            removed = entry->handler;
+            free( entry );
+            break;
+        }
+    }
+    if (GetCurrentThreadId() != impl->owner_tid)
+    {
+        while (impl->shutdown_handlers_invoking)
+            SleepConditionVariableCS( &impl->shutdown_handlers_cv, &impl->cs, INFINITE );
+    }
+    LeaveCriticalSection( &impl->cs );
+
+    if (removed) IUnknown_Release( removed );
+    return S_OK;
 }
 
 static const struct IDispatcherQueueVtbl dispatcher_queue_vtbl =
@@ -1750,6 +1928,7 @@ static HRESULT dispatcher_queue_create_on_current_thread( DISPATCHERQUEUE_THREAD
     impl->state = DQ_STATE_RUNNING;
 
     InitializeCriticalSection( &impl->cs );
+    InitializeConditionVariable( &impl->shutdown_handlers_cv );
     list_init( &impl->work_high );
     list_init( &impl->work_normal );
     list_init( &impl->work_low );
@@ -1767,6 +1946,7 @@ static HRESULT dispatcher_queue_create_on_current_thread( DISPATCHERQUEUE_THREAD
     }
 
     impl->hwnd = hwnd;
+    dq_registry_add( impl );
     TlsSetValue( dq_tls_index, impl );
 
     *out = impl;
@@ -1775,6 +1955,8 @@ static HRESULT dispatcher_queue_create_on_current_thread( DISPATCHERQUEUE_THREAD
 
 static void dq_initiate_shutdown( struct dispatcher_queue *queue, struct shutdown_async_action *act )
 {
+    BOOL complete_now = FALSE;
+
     EnterCriticalSection( &queue->cs );
     if (queue->state == DQ_STATE_RUNNING)
     {
@@ -1786,7 +1968,21 @@ static void dq_initiate_shutdown( struct dispatcher_queue *queue, struct shutdow
         }
         dq_post_wakeup( queue );
     }
+    else if (queue->state == DQ_STATE_SHUTDOWN_COMPLETED && act)
+    {
+        complete_now = TRUE;
+    }
     LeaveCriticalSection( &queue->cs );
+
+    if (complete_now)
+    {
+        IAsyncActionCompletedHandler *comp_handler = shutdown_action_complete_state( act, S_OK );
+        if (comp_handler)
+        {
+            IAsyncActionCompletedHandler_Invoke( comp_handler, &act->IAsyncAction_iface, Completed );
+            IAsyncActionCompletedHandler_Release( comp_handler );
+        }
+    }
 }
 
 /* =========================================================================
@@ -2011,18 +2207,37 @@ static DWORD WINAPI dq_dedicated_thread_proc( void *param )
     if (TlsGetValue( dq_tls_index ) == queue)
         TlsSetValue( dq_tls_index, NULL );
 
-    EnterCriticalSection( &queue->cs );
-    if (queue->hwnd)
     {
-        HWND hwnd = queue->hwnd;
+        HWND hwnd;
+        struct shutdown_async_action *pending_act;
+
+        EnterCriticalSection( &queue->cs );
+        queue->state = DQ_STATE_SHUTDOWN_COMPLETED;
+        hwnd = queue->hwnd;
         queue->hwnd = NULL;
+        pending_act = queue->shutdown_op;
+        queue->shutdown_op = NULL;
         LeaveCriticalSection( &queue->cs );
-        SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
-        DestroyWindow( hwnd );
-    }
-    else
-    {
-        LeaveCriticalSection( &queue->cs );
+
+        dq_registry_mark_shutdown( queue, TRUE );
+
+        if (pending_act)
+        {
+            IAsyncActionCompletedHandler *comp_handler = shutdown_action_complete_state( pending_act, S_OK );
+            if (comp_handler)
+            {
+                IAsyncActionCompletedHandler_Invoke( comp_handler, &pending_act->IAsyncAction_iface, Completed );
+                IAsyncActionCompletedHandler_Release( comp_handler );
+            }
+            IAsyncAction_Release( &pending_act->IAsyncAction_iface );
+        }
+
+        if (hwnd)
+        {
+            SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
+            dq_drain_timer_ops( hwnd );
+            DestroyWindow( hwnd );
+        }
     }
 
     IDispatcherQueue_Release( &queue->IDispatcherQueue_iface );
@@ -2363,9 +2578,11 @@ HRESULT WINAPI CreateDispatcherQueueController( DispatcherQueueOptions options,
         struct dispatcher_queue *existing;
 
         *queue_controller = NULL;
-        existing = TlsGetValue( dq_tls_index );
-        if (existing && existing->state < DQ_STATE_SHUTDOWN_COMPLETED)
+        if ((existing = dq_lookup_by_tid( GetCurrentThreadId() )))
+        {
+            IDispatcherQueue_Release( &existing->IDispatcherQueue_iface );
             return RPC_E_WRONG_THREAD;
+        }
 
         if (FAILED(hr = dispatcher_queue_create_on_current_thread( DQTYPE_THREAD_CURRENT,
                                                                    options.apartmentType, 1, FALSE, &queue )))
@@ -2396,10 +2613,8 @@ HRESULT WINAPI CreateDispatcherQueueForCurrentThread( PDISPATCHERQUEUE *dispatch
     }
 
     *dispatcher_queue = NULL;
-    queue = TlsGetValue( dq_tls_index );
-    if (queue && queue->state < DQ_STATE_SHUTDOWN_COMPLETED)
+    if ((queue = dq_lookup_by_tid( GetCurrentThreadId() )))
     {
-        IDispatcherQueue_AddRef( &queue->IDispatcherQueue_iface );
         *dispatcher_queue = &queue->IDispatcherQueue_iface;
         return S_OK;
     }
@@ -2421,12 +2636,8 @@ HRESULT WINAPI GetDispatcherQueueForCurrentThread( PDISPATCHERQUEUE *dispatcher_
     if (!dispatcher_queue) return E_POINTER;
     *dispatcher_queue = NULL;
 
-    queue = TlsGetValue( dq_tls_index );
-    if (queue && queue->state < DQ_STATE_SHUTDOWN_COMPLETED)
-    {
-        IDispatcherQueue_AddRef( &queue->IDispatcherQueue_iface );
+    if ((queue = dq_lookup_by_tid( GetCurrentThreadId() )))
         *dispatcher_queue = &queue->IDispatcherQueue_iface;
-    }
     return S_OK;
 }
 
@@ -2442,18 +2653,26 @@ BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
     case DLL_THREAD_DETACH:
         if (dq_tls_index != TLS_OUT_OF_INDEXES)
         {
-            struct dispatcher_queue *queue = TlsGetValue( dq_tls_index );
-            if (queue)
+            struct dispatcher_queue *queue;
+            DWORD tid = GetCurrentThreadId();
+
+            TlsSetValue( dq_tls_index, NULL );
+            while ((queue = dq_lookup_by_tid( tid )))
             {
-                TlsSetValue( dq_tls_index, NULL );
-                if (queue->tls_owned)
-                {
-                    EnterCriticalSection( &queue->cs );
-                    queue->hwnd = NULL;
-                    queue->state = DQ_STATE_SHUTDOWN_COMPLETED;
-                    LeaveCriticalSection( &queue->cs );
+                BOOL was_tls_owned = FALSE;
+
+                EnterCriticalSection( &queue->cs );
+                was_tls_owned = queue->tls_owned;
+                queue->tls_owned = FALSE;
+                queue->hwnd = NULL;
+                queue->state = DQ_STATE_SHUTDOWN_COMPLETED;
+                LeaveCriticalSection( &queue->cs );
+
+                dq_registry_mark_shutdown( queue, TRUE );
+
+                if (was_tls_owned)
                     IDispatcherQueue_Release( &queue->IDispatcherQueue_iface );
-                }
+                IDispatcherQueue_Release( &queue->IDispatcherQueue_iface );
             }
         }
         break;

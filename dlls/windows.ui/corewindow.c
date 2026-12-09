@@ -1607,6 +1607,9 @@ struct core_window
     CRITICAL_SECTION cs;
     DWORD owner_tid;
     HWND hwnd;
+    HWND reg_hwnd;
+    BOOL in_registry;
+    struct list registry_entry;
     struct core_dispatcher *dispatcher;
     IDispatcherQueue *dispatcher_queue;
     IPropertySet *custom_properties;
@@ -1627,6 +1630,91 @@ struct core_window
     struct list events[CW_EVT_COUNT];
     INT64 next_token;
 };
+
+static CRITICAL_SECTION cw_registry_cs;
+static CRITICAL_SECTION_DEBUG cw_registry_cs_debug =
+{
+    0, 0, &cw_registry_cs,
+    { &cw_registry_cs_debug.ProcessLocksList, &cw_registry_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": cw_registry_cs") }
+};
+static CRITICAL_SECTION cw_registry_cs = { &cw_registry_cs_debug, -1, 0, 0, 0, 0 };
+static struct list cw_active_list = LIST_INIT( cw_active_list );
+
+static BOOL cw_try_addref( LONG *ref )
+{
+    LONG cur = *ref;
+    while (cur > 0)
+    {
+        LONG prev = InterlockedCompareExchange( ref, cur + 1, cur );
+        if (prev == cur) return TRUE;
+        cur = prev;
+    }
+    return FALSE;
+}
+
+static void cw_registry_add( struct core_window *cw, HWND hwnd )
+{
+    EnterCriticalSection( &cw_registry_cs );
+    cw->reg_hwnd = hwnd;
+    cw->in_registry = TRUE;
+    list_add_tail( &cw_active_list, &cw->registry_entry );
+    LeaveCriticalSection( &cw_registry_cs );
+}
+
+static void cw_registry_clear_hwnd( struct core_window *cw )
+{
+    EnterCriticalSection( &cw_registry_cs );
+    cw->reg_hwnd = NULL;
+    LeaveCriticalSection( &cw_registry_cs );
+}
+
+static void cw_registry_remove( struct core_window *cw )
+{
+    EnterCriticalSection( &cw_registry_cs );
+    if (cw->in_registry)
+    {
+        list_remove( &cw->registry_entry );
+        cw->in_registry = FALSE;
+    }
+    cw->reg_hwnd = NULL;
+    LeaveCriticalSection( &cw_registry_cs );
+}
+
+static struct core_window *cw_lookup_by_tid( DWORD tid )
+{
+    struct core_window *cw;
+
+    EnterCriticalSection( &cw_registry_cs );
+    LIST_FOR_EACH_ENTRY( cw, &cw_active_list, struct core_window, registry_entry )
+    {
+        if (cw->owner_tid == tid && cw->reg_hwnd && cw_try_addref( &cw->ref ))
+        {
+            LeaveCriticalSection( &cw_registry_cs );
+            return cw;
+        }
+    }
+    LeaveCriticalSection( &cw_registry_cs );
+    return NULL;
+}
+
+static struct core_window *cw_lookup_by_hwnd( HWND hwnd )
+{
+    struct core_window *cw;
+
+    if (!hwnd) return NULL;
+    EnterCriticalSection( &cw_registry_cs );
+    LIST_FOR_EACH_ENTRY( cw, &cw_active_list, struct core_window, registry_entry )
+    {
+        if (cw->reg_hwnd == hwnd && cw_try_addref( &cw->ref ))
+        {
+            LeaveCriticalSection( &cw_registry_cs );
+            return cw;
+        }
+    }
+    LeaveCriticalSection( &cw_registry_cs );
+    return NULL;
+}
 
 static HRESULT cw_add_event( struct core_window *cw, enum cw_event_kind kind, IUnknown *handler,
                              EventRegistrationToken *cookie )
@@ -1829,7 +1917,8 @@ static Point cw_lparam_to_dips( HWND hwnd, LPARAM lparam, BOOL screen_coords )
 
 static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
 {
-    struct core_window *cw = (struct core_window *)GetWindowLongPtrW( hwnd, GWLP_USERDATA );
+    struct core_window *cw;
+    LRESULT res = 0;
 
     if (msg == WM_CREATE)
     {
@@ -1838,7 +1927,21 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
         return 0;
     }
 
-    if (!cw) return DefWindowProcW( hwnd, msg, wparam, lparam );
+    cw = cw_lookup_by_hwnd( hwnd );
+    if (!cw)
+    {
+        if (msg == WM_CLOSE)
+        {
+            DestroyWindow( hwnd );
+            return 0;
+        }
+        if (msg == WM_NCDESTROY)
+        {
+            SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
+            return 0;
+        }
+        return DefWindowProcW( hwnd, msg, wparam, lparam );
+    }
 
     cw->message_handled = FALSE;
 
@@ -1846,7 +1949,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
     {
     case WM_CW_DISPATCH_WORK:
         core_dispatcher_process_pending( cw->dispatcher );
-        return 0;
+        break;
 
     case WM_LBUTTONDOWN:
     case WM_RBUTTONDOWN:
@@ -1868,7 +1971,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             cw_fire_event( cw, CW_EVT_POINTER_PRESSED, (IInspectable *)args );
             IPointerEventArgs_Release( args );
         }
-        return 0;
+        break;
     }
 
     case WM_LBUTTONUP:
@@ -1891,7 +1994,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             cw_fire_event( cw, CW_EVT_POINTER_RELEASED, (IInspectable *)args );
             IPointerEventArgs_Release( args );
         }
-        return 0;
+        break;
     }
 
     case WM_MOUSEMOVE:
@@ -1917,7 +2020,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             cw_fire_event( cw, CW_EVT_POINTER_MOVED, (IInspectable *)args );
             IPointerEventArgs_Release( args );
         }
-        return 0;
+        break;
     }
 
     case WM_MOUSELEAVE:
@@ -1929,7 +2032,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             cw_fire_event( cw, CW_EVT_POINTER_EXITED, (IInspectable *)args );
             IPointerEventArgs_Release( args );
         }
-        return 0;
+        break;
     }
 
     case WM_MOUSEWHEEL:
@@ -1946,7 +2049,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             cw_fire_event( cw, CW_EVT_POINTER_WHEEL, (IInspectable *)args );
             IPointerEventArgs_Release( args );
         }
-        return 0;
+        break;
     }
 
     case WM_CAPTURECHANGED:
@@ -1957,7 +2060,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             cw_fire_event( cw, CW_EVT_POINTER_CAPTURE_LOST, (IInspectable *)args );
             IPointerEventArgs_Release( args );
         }
-        return 0;
+        break;
     }
 
     case WM_KEYDOWN:
@@ -1988,8 +2091,8 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
         else
             accel_type = is_up ? CoreAcceleratorKeyEventType_KeyUp : CoreAcceleratorKeyEventType_KeyDown;
         core_dispatcher_fire_accelerator_key( cw->dispatcher, accel_type, (VirtualKey)wparam, &st );
-        if (is_sys) return DefWindowProcW( hwnd, msg, wparam, lparam );
-        return 0;
+        if (is_sys) res = DefWindowProcW( hwnd, msg, wparam, lparam );
+        break;
     }
 
     case WM_CHAR:
@@ -2012,7 +2115,7 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
                                               msg == WM_SYSCHAR ? CoreAcceleratorKeyEventType_SystemCharacter
                                                                 : CoreAcceleratorKeyEventType_Character,
                                               (VirtualKey)wparam, &st );
-        return 0;
+        break;
     }
 
     case WM_SIZE:
@@ -2029,16 +2132,16 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             FLOAT h = (FLOAT)HIWORD( lparam ) * 96.0f / (FLOAT)dpi;
             cw_fire_size_changed( cw, w, h );
         }
-        return 0;
+        break;
     }
 
     case WM_ENTERSIZEMOVE:
         cw_fire_event( cw, CW_EVT_RESIZE_STARTED, NULL );
-        return 0;
+        break;
 
     case WM_EXITSIZEMOVE:
         cw_fire_event( cw, CW_EVT_RESIZE_COMPLETED, NULL );
-        return 0;
+        break;
 
     case WM_ACTIVATE:
     {
@@ -2063,21 +2166,33 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
 
         if (cw->in_activate) cw->activate_saw_wm_activate = TRUE;
         cw_fire_activated( cw, state );
-        return 0;
+        break;
     }
 
     case WM_SHOWWINDOW:
         if (cw->in_activate) cw->activate_saw_wm_show = TRUE;
         cw_fire_visibility( cw, wparam ? TRUE : FALSE );
-        return 0;
+        break;
 
     case WM_SETCURSOR:
         if (LOWORD( lparam ) == HTCLIENT)
         {
-            SetCursor( core_cursor_get_hcursor( cw->pointer_cursor ) );
-            return TRUE;
+            ICoreCursor *cursor;
+
+            EnterCriticalSection( &cw->cs );
+            cursor = cw->pointer_cursor;
+            if (cursor) ICoreCursor_AddRef( cursor );
+            LeaveCriticalSection( &cw->cs );
+
+            SetCursor( core_cursor_get_hcursor( cursor ) );
+            if (cursor) ICoreCursor_Release( cursor );
+            res = TRUE;
         }
-        return DefWindowProcW( hwnd, msg, wparam, lparam );
+        else
+        {
+            res = DefWindowProcW( hwnd, msg, wparam, lparam );
+        }
+        break;
 
     case WM_CLOSE:
     {
@@ -2096,20 +2211,25 @@ static LRESULT CALLBACK cw_wnd_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM 
             core_dispatcher_stop( cw->dispatcher );
             DestroyWindow( hwnd );
         }
-        return 0;
+        break;
     }
 
     case WM_NCDESTROY:
+        cw_registry_clear_hwnd( cw );
         if (TlsGetValue( cw_tls_index ) == cw)
             TlsSetValue( cw_tls_index, NULL );
         cw->hwnd = NULL;
         core_dispatcher_set_hwnd( cw->dispatcher, NULL );
         SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
-        return 0;
+        break;
 
     default:
-        return DefWindowProcW( hwnd, msg, wparam, lparam );
+        res = DefWindowProcW( hwnd, msg, wparam, lparam );
+        break;
     }
+
+    ICoreWindow_Release( &cw->ICoreWindow_iface );
+    return res;
 }
 
 static BOOL CALLBACK register_cw_wnd_class( INIT_ONCE *once, void *param, void **ctx )
@@ -2196,16 +2316,23 @@ static ULONG WINAPI cw_Release( ICoreWindow *iface )
 
     if (!ref)
     {
+        HWND hwnd;
         int i;
+
+        cw_registry_remove( impl );
 
         if (TlsGetValue( cw_tls_index ) == impl)
             TlsSetValue( cw_tls_index, NULL );
 
-        if (impl->hwnd && GetCurrentThreadId() == impl->owner_tid)
+        hwnd = impl->hwnd;
+        impl->hwnd = NULL;
+        if (hwnd)
         {
-            SetWindowLongPtrW( impl->hwnd, GWLP_USERDATA, 0 );
-            DestroyWindow( impl->hwnd );
-            impl->hwnd = NULL;
+            SetWindowLongPtrW( hwnd, GWLP_USERDATA, 0 );
+            if (GetCurrentThreadId() == impl->owner_tid)
+                DestroyWindow( hwnd );
+            else
+                PostMessageW( hwnd, WM_CLOSE, 0, 0 );
         }
 
         if (impl->dispatcher)
@@ -2381,18 +2508,25 @@ static HRESULT WINAPI cw_get_PointerCursor( ICoreWindow *iface, ICoreCursor **va
     struct core_window *impl = impl_from_ICoreWindow( iface );
 
     if (!value) return E_POINTER;
+    EnterCriticalSection( &impl->cs );
     *value = impl->pointer_cursor;
     if (*value) ICoreCursor_AddRef( *value );
+    LeaveCriticalSection( &impl->cs );
     return S_OK;
 }
 
 static HRESULT WINAPI cw_put_PointerCursor( ICoreWindow *iface, ICoreCursor *value )
 {
     struct core_window *impl = impl_from_ICoreWindow( iface );
+    ICoreCursor *old;
 
     if (value) ICoreCursor_AddRef( value );
-    if (impl->pointer_cursor) ICoreCursor_Release( impl->pointer_cursor );
+    EnterCriticalSection( &impl->cs );
+    old = impl->pointer_cursor;
     impl->pointer_cursor = value;
+    LeaveCriticalSection( &impl->cs );
+    if (old) ICoreCursor_Release( old );
+
     if (impl->hwnd) SetCursor( core_cursor_get_hcursor( value ) );
     return S_OK;
 }
@@ -2427,14 +2561,16 @@ static HRESULT WINAPI cw_Activate( ICoreWindow *iface )
 
     if (!impl->hwnd) return E_FAIL;
 
+    ICoreWindow_AddRef( iface );
+
     was_visible = IsWindowVisible( impl->hwnd );
     impl->in_activate = TRUE;
     impl->activate_saw_wm_activate = FALSE;
     impl->activate_saw_wm_show = FALSE;
 
     ShowWindow( impl->hwnd, SW_SHOWNORMAL );
-    SetForegroundWindow( impl->hwnd );
-    UpdateWindow( impl->hwnd );
+    if (impl->hwnd) SetForegroundWindow( impl->hwnd );
+    if (impl->hwnd) UpdateWindow( impl->hwnd );
 
     impl->in_activate = FALSE;
     impl->activation_mode = CoreWindowActivationMode_ActivatedInForeground;
@@ -2443,6 +2579,8 @@ static HRESULT WINAPI cw_Activate( ICoreWindow *iface )
         cw_fire_visibility( impl, TRUE );
     if (!impl->activate_saw_wm_activate)
         cw_fire_activated( impl, CoreWindowActivationState_CodeActivated );
+
+    ICoreWindow_Release( iface );
     return S_OK;
 }
 
@@ -2450,10 +2588,12 @@ static HRESULT WINAPI cw_Close( ICoreWindow *iface )
 {
     struct core_window *impl = impl_from_ICoreWindow( iface );
 
+    ICoreWindow_AddRef( iface );
     if (impl->hwnd && !impl->closing)
         SendMessageW( impl->hwnd, WM_CLOSE, 0, 0 );
     else if (impl->dispatcher)
         core_dispatcher_stop( impl->dispatcher );
+    ICoreWindow_Release( iface );
     return S_OK;
 }
 
@@ -2724,7 +2864,7 @@ static const ICoreWindowInteropVtbl core_window_interop_vtbl =
 
 static HRESULT core_window_create_for_current_thread( INT32 dip_w, INT32 dip_h, ICoreWindow **out )
 {
-    struct core_window *impl;
+    struct core_window *impl, *existing;
     RECT rc;
     DWORD style = WS_OVERLAPPEDWINDOW;
     int i;
@@ -2733,7 +2873,11 @@ static HRESULT core_window_create_for_current_thread( INT32 dip_w, INT32 dip_h, 
     if (!out) return E_POINTER;
     *out = NULL;
 
-    if (TlsGetValue( cw_tls_index )) return RPC_E_WRONG_THREAD;
+    if ((existing = cw_lookup_by_tid( GetCurrentThreadId() )))
+    {
+        ICoreWindow_Release( &existing->ICoreWindow_iface );
+        return RPC_E_WRONG_THREAD;
+    }
 
     if (!InitOnceExecuteOnce( &cw_wndclass_once, register_cw_wnd_class, NULL, NULL ))
         return HRESULT_FROM_WIN32( GetLastError() );
@@ -2784,6 +2928,7 @@ static HRESULT core_window_create_for_current_thread( INT32 dip_w, INT32 dip_h, 
     }
 
     core_dispatcher_set_hwnd( impl->dispatcher, impl->hwnd );
+    cw_registry_add( impl, impl->hwnd );
     TlsSetValue( cw_tls_index, impl );
 
     *out = &impl->ICoreWindow_iface;
@@ -2904,12 +3049,8 @@ static HRESULT STDMETHODCALLTYPE corewindow_static_GetForCurrentThread( ICoreWin
     if (!windows) return E_POINTER;
     *windows = NULL;
 
-    cw = TlsGetValue( cw_tls_index );
-    if (cw)
-    {
+    if ((cw = cw_lookup_by_tid( GetCurrentThreadId() )))
         *windows = &cw->ICoreWindow_iface;
-        ICoreWindow_AddRef( *windows );
-    }
     return S_OK;
 }
 

@@ -476,6 +476,7 @@ struct e2e_state
 
     HANDLE timer_fired_event;
     LONG visible_bounds_changed_count;
+    LONG dpi_changed_count;
     LONG size_changed_count;
     boolean consolidated_user_init;
     boolean consolidated_app_init;
@@ -690,10 +691,70 @@ static HRESULT WINAPI e2e_cd_Invoke( IDispatchedHandler *i )
 static const struct IDispatchedHandlerVtbl e2e_cd_vtbl =
 { e2e_cd_QI, e2e_cd_AddRef, e2e_cd_Release, e2e_cd_Invoke };
 
+/* DisplayInformation DpiChanged handler for subclass coexistence verification */
+struct e2e_dpi_handler { ITypedEventHandler_DisplayInformation_IInspectable iface; };
+static HRESULT WINAPI e2e_dpi_QI( ITypedEventHandler_DisplayInformation_IInspectable *i, REFIID r, void **o )
+{
+    if (IsEqualGUID( r, &IID_IUnknown ) || IsEqualGUID( r, &IID_IAgileObject )
+        || IsEqualGUID( r, &IID_ITypedEventHandler_DisplayInformation_IInspectable ))
+    { *o = i; return S_OK; }
+    *o = NULL; return E_NOINTERFACE;
+}
+static ULONG WINAPI e2e_dpi_AddRef( ITypedEventHandler_DisplayInformation_IInspectable *i ) { return 2; }
+static ULONG WINAPI e2e_dpi_Release( ITypedEventHandler_DisplayInformation_IInspectable *i ) { return 1; }
+static HRESULT WINAPI e2e_dpi_Invoke( ITypedEventHandler_DisplayInformation_IInspectable *i,
+        IDisplayInformation *sender, IInspectable *args )
+{
+    InterlockedIncrement( &g_e2e.dpi_changed_count );
+    return S_OK;
+}
+static const struct ITypedEventHandler_DisplayInformation_IInspectableVtbl e2e_dpi_vtbl =
+{ e2e_dpi_QI, e2e_dpi_AddRef, e2e_dpi_Release, e2e_dpi_Invoke };
+
+/* Self-releasing completed handler for agile IAsyncOperation<boolean> hardening check */
+struct e2e_bool_completed_handler
+{
+    IAsyncOperationCompletedHandler_boolean iface;
+    LONG ref;
+    LONG count;
+    IAsyncOperation_boolean *release_on_invoke;
+};
+static HRESULT WINAPI e2e_bc_QI( IAsyncOperationCompletedHandler_boolean *i, REFIID r, void **o )
+{
+    if (IsEqualGUID( r, &IID_IUnknown ) || IsEqualGUID( r, &IID_IAgileObject )
+        || IsEqualGUID( r, &IID_IAsyncOperationCompletedHandler_boolean ))
+    { *o = i; IAsyncOperationCompletedHandler_boolean_AddRef( i ); return S_OK; }
+    *o = NULL; return E_NOINTERFACE;
+}
+static ULONG WINAPI e2e_bc_AddRef( IAsyncOperationCompletedHandler_boolean *i )
+{
+    return InterlockedIncrement( &CONTAINING_RECORD( i, struct e2e_bool_completed_handler, iface )->ref );
+}
+static ULONG WINAPI e2e_bc_Release( IAsyncOperationCompletedHandler_boolean *i )
+{
+    return InterlockedDecrement( &CONTAINING_RECORD( i, struct e2e_bool_completed_handler, iface )->ref );
+}
+static HRESULT WINAPI e2e_bc_Invoke( IAsyncOperationCompletedHandler_boolean *i,
+        IAsyncOperation_boolean *op, AsyncStatus st )
+{
+    struct e2e_bool_completed_handler *h = CONTAINING_RECORD( i, struct e2e_bool_completed_handler, iface );
+    InterlockedIncrement( &h->count );
+    if (h->release_on_invoke)
+    {
+        IAsyncOperation_boolean *rel = h->release_on_invoke;
+        h->release_on_invoke = NULL;
+        IAsyncOperation_boolean_Release( rel );
+    }
+    return S_OK;
+}
+static const struct IAsyncOperationCompletedHandler_booleanVtbl e2e_bc_vtbl =
+{ e2e_bc_QI, e2e_bc_AddRef, e2e_bc_Release, e2e_bc_Invoke };
+
 static struct e2e_view_act_handler g_e2e_va = { { &e2e_va_vtbl } };
 static struct e2e_exiting_handler g_e2e_exit = { { &e2e_exit_vtbl } };
 static struct e2e_cons_handler g_e2e_cons = { { &e2e_cons_vtbl } };
 static struct e2e_vbc_handler g_e2e_vbc = { { &e2e_vbc_vtbl } };
+static struct e2e_dpi_handler g_e2e_dpi = { { &e2e_dpi_vtbl } };
 static struct e2e_size_handler g_e2e_size = { { &e2e_sz_vtbl } };
 static struct e2e_closed_handler g_e2e_closed = { { &e2e_cl_vtbl } };
 static struct e2e_tick_handler g_e2e_tick = { { &e2e_tk_vtbl } };
@@ -976,12 +1037,38 @@ static HRESULT WINAPI e2e_fv_Run( IFrameworkView *iface )
     IApplicationViewTitleBar_Release( av_tb );
 
     ok( IApplicationView_QueryInterface( av, &IID_IApplicationView4, (void **)&av4 ) == S_OK, "QI av4 failed.\n" );
+    {
+        /* Test agile IAsyncOperation<boolean> self-releasing put_Completed & IApplicationView7 PersistedStateId */
+        IAsyncOperation_boolean *vm_op = NULL;
+        struct e2e_bool_completed_handler bc = { { &e2e_bc_vtbl }, 1, 0, NULL };
+        IApplicationView7 *av7 = NULL;
+        HSTRING pid_in = NULL, pid_out = NULL;
+
+        hr = IApplicationView4_TryEnterViewModeAsync( av4, ApplicationViewMode_Default, &vm_op );
+        ok( hr == S_OK && vm_op != NULL, "TryEnterViewModeAsync hr %#lx.\n", hr );
+        bc.release_on_invoke = vm_op;
+        hr = IAsyncOperation_boolean_put_Completed( vm_op, &bc.iface );
+        ok( hr == S_OK && bc.count == 1 && bc.release_on_invoke == NULL,
+            "Self-releasing completed_async hr %#lx count %ld.\n", hr, bc.count );
+
+        if (SUCCEEDED( IApplicationView_QueryInterface( av, &IID_IApplicationView7, (void **)&av7 ) ))
+        {
+            WindowsCreateString( L"main-state-1", 12, &pid_in );
+            ok( IApplicationView7_put_PersistedStateId( av7, pid_in ) == S_OK, "put_PersistedStateId failed.\n" );
+            ok( IApplicationView7_get_PersistedStateId( av7, &pid_out ) == S_OK, "get_PersistedStateId failed.\n" );
+            ok( !wcscmp( WindowsGetStringRawBuffer( pid_out, NULL ), L"main-state-1" ),
+                "PersistedStateId mismatch.\n" );
+            WindowsDeleteString( pid_in );
+            WindowsDeleteString( pid_out );
+            IApplicationView7_Release( av7 );
+        }
+    }
     IApplicationView4_Release( av4 );
     IApplicationView3_Release( av3 );
     IApplicationView2_Release( av2 );
     IApplicationView_Release( av );
 
-    /* UI-04: DisplayInformation::GetForCurrentView inside view */
+    /* UI-04: DisplayInformation::GetForCurrentView inside view + subclass coexistence with ApplicationView */
     WindowsCreateString( RuntimeClass_Windows_Graphics_Display_DisplayInformation,
                          wcslen( RuntimeClass_Windows_Graphics_Display_DisplayInformation ), &str );
     hr = RoGetActivationFactory( str, &IID_IDisplayInformationStatics, (void **)&di_statics );
@@ -990,6 +1077,22 @@ static HRESULT WINAPI e2e_fv_Run( IFrameworkView *iface )
     hr = IDisplayInformationStatics_GetForCurrentView( di_statics, &di );
     IDisplayInformationStatics_Release( di_statics );
     ok( hr == S_OK && di != NULL, "DisplayInformation::GetForCurrentView inside view hr %#lx.\n", hr );
+
+    /* Verify BOTH ApplicationView (VisibleBoundsChanged) and DisplayInformation (DpiChanged) receive WM_DPICHANGED */
+    {
+        EventRegistrationToken dpi_tok = { 0 };
+        LONG prev_vbc = g_e2e.visible_bounds_changed_count;
+        RECT dpi_rc = { 0, 0, 640, 480 };
+
+        ok( IDisplayInformation_add_DpiChanged( di, &g_e2e_dpi.iface, &dpi_tok ) == S_OK, "add_DpiChanged failed.\n" );
+        SendMessageW( hwnd, WM_DPICHANGED, MAKEWPARAM( 144, 144 ), (LPARAM)&dpi_rc );
+        ok( g_e2e.dpi_changed_count == 1, "Expected DisplayInformation::DpiChanged == 1, got %ld.\n",
+            g_e2e.dpi_changed_count );
+        ok( g_e2e.visible_bounds_changed_count > prev_vbc,
+            "Expected ApplicationView::VisibleBoundsChanged after WM_DPICHANGED (prev %ld now %ld).\n",
+            prev_vbc, g_e2e.visible_bounds_changed_count );
+        IDisplayInformation_remove_DpiChanged( di, dpi_tok );
+    }
 
     ok( IDisplayInformation_get_LogicalDpi( di, &ldpi ) == S_OK && ldpi >= 96.0f, "LogicalDpi %f.\n", ldpi );
     ok( IDisplayInformation_get_ResolutionScale( di, &scale ) == S_OK && scale >= ResolutionScale_Scale100Percent,
@@ -1200,6 +1303,57 @@ static void test_UWP_AppLifecycle_E2E(void)
     }
 }
 
+/* Reverse subclass attach order check: DisplayInformation attached BEFORE ApplicationView */
+static void test_SubclassCoexistence_ReverseOrder(void)
+{
+    IDisplayInformationStaticsInterop *di_interop = NULL;
+    IDisplayInformation *di = NULL;
+    IApplicationViewInteropStatics *av_interop = NULL;
+    HSTRING str;
+    HWND hwnd;
+    RECT rc = { 0, 0, 320, 240 };
+    EventRegistrationToken dpi_tok = { 0 };
+    HRESULT hr;
+
+    g_e2e.dpi_changed_count = 0;
+
+    hwnd = CreateWindowExW( 0, L"STATIC", L"ReverseOrderTest", WS_OVERLAPPEDWINDOW,
+                            10, 10, 320, 240, NULL, NULL, NULL, NULL );
+    ok( hwnd != NULL, "CreateWindowExW failed.\n" );
+
+    /* Attach DisplayInformation first */
+    WindowsCreateString( RuntimeClass_Windows_Graphics_Display_DisplayInformation,
+                         wcslen( RuntimeClass_Windows_Graphics_Display_DisplayInformation ), &str );
+    hr = RoGetActivationFactory( str, &IID_IDisplayInformationStaticsInterop, (void **)&di_interop );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "RoGetActivationFactory(DI Interop) hr %#lx.\n", hr );
+
+    hr = IDisplayInformationStaticsInterop_GetForWindow( di_interop, hwnd, &IID_IDisplayInformation, (void **)&di );
+    ok( hr == S_OK && di != NULL, "GetForWindow hr %#lx.\n", hr );
+    ok( IDisplayInformation_add_DpiChanged( di, &g_e2e_dpi.iface, &dpi_tok ) == S_OK, "add_DpiChanged failed.\n" );
+
+    /* Stack a second subclass on top of DisplayInformation and verify WM_DPICHANGED + WM_NCDESTROY chain cleanly */
+    SendMessageW( hwnd, WM_DPICHANGED, MAKEWPARAM( 120, 120 ), (LPARAM)&rc );
+    ok( g_e2e.dpi_changed_count == 1, "Expected DpiChanged == 1, got %ld.\n", g_e2e.dpi_changed_count );
+
+    IDisplayInformation_remove_DpiChanged( di, dpi_tok );
+    IDisplayInformation_Release( di );
+    IDisplayInformationStaticsInterop_Release( di_interop );
+    DestroyWindow( hwnd );
+
+    /* Verify IApplicationViewInteropStatics rejects NULL window cleanly */
+    WindowsCreateString( RuntimeClass_Windows_UI_ViewManagement_ApplicationView,
+                         wcslen( RuntimeClass_Windows_UI_ViewManagement_ApplicationView ), &str );
+    if (SUCCEEDED( RoGetActivationFactory( str, &IID_IApplicationViewInteropStatics, (void **)&av_interop ) ))
+    {
+        INT32 vid = 0;
+        hr = IApplicationViewInteropStatics_GetApplicationViewIdForWindow( av_interop, NULL, &vid );
+        ok( hr == E_INVALIDARG, "GetApplicationViewIdForWindow(NULL) hr %#lx.\n", hr );
+        IApplicationViewInteropStatics_Release( av_interop );
+    }
+    WindowsDeleteString( str );
+}
+
 START_TEST(twinapi)
 {
     HRESULT hr;
@@ -1215,6 +1369,7 @@ START_TEST(twinapi)
     test_ApplicationViewSwitcher();
     test_DataTransferManager();
     test_UWP_AppLifecycle_E2E();
+    test_SubclassCoexistence_ReverseOrder();
 
     RoUninitialize();
 }

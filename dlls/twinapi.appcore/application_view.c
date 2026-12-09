@@ -23,6 +23,7 @@
 WINE_DEFAULT_DEBUG_CHANNEL(twinapi);
 
 static const WCHAR av_prop_name[] = L"WineApplicationView";
+static const WCHAR av_orig_proc_prop_name[] = L"WineApplicationViewOrigProc";
 
 static CRITICAL_SECTION av_global_cs;
 static CRITICAL_SECTION_DEBUG av_global_cs_debug =
@@ -471,27 +472,52 @@ static void av_fire_visible_bounds_changed( struct application_view *av )
     free( handlers );
 }
 
+static HWND av_get_hwnd( struct application_view *av )
+{
+    HWND hwnd;
+    EnterCriticalSection( &av->cs );
+    hwnd = av->hwnd;
+    LeaveCriticalSection( &av->cs );
+    return hwnd;
+}
+
 static LRESULT CALLBACK av_subclass_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
 {
-    struct application_view *av = (struct application_view *)GetPropW( hwnd, av_prop_name );
-    WNDPROC orig;
+    struct application_view *av = NULL;
+    WNDPROC orig = NULL;
     LRESULT ret;
 
-    if (!av) return DefWindowProcW( hwnd, msg, wparam, lparam );
-    orig = av->orig_wndproc;
+    EnterCriticalSection( &av_global_cs );
+    av = (struct application_view *)GetPropW( hwnd, av_prop_name );
+    orig = (WNDPROC)GetPropW( hwnd, av_orig_proc_prop_name );
+    if (msg == WM_NCDESTROY)
+    {
+        RemovePropW( hwnd, av_prop_name );
+        RemovePropW( hwnd, av_orig_proc_prop_name );
+    }
+    else if (av)
+    {
+        IApplicationView_AddRef( &av->IApplicationView_iface );
+    }
+    LeaveCriticalSection( &av_global_cs );
+
+    if (!av)
+        return orig ? CallWindowProcW( orig, hwnd, msg, wparam, lparam )
+                    : DefWindowProcW( hwnd, msg, wparam, lparam );
 
     if (msg == WM_CLOSE)
     {
         av_fire_consolidated( av, TRUE, FALSE );
-        return CallWindowProcW( orig, hwnd, msg, wparam, lparam );
+        ret = orig ? CallWindowProcW( orig, hwnd, msg, wparam, lparam )
+                   : DefWindowProcW( hwnd, msg, wparam, lparam );
     }
-
-    if (msg == WM_GETMINMAXINFO)
+    else if (msg == WM_GETMINMAXINFO)
     {
         MINMAXINFO *mmi = (MINMAXINFO *)lparam;
         Size min_sz;
 
-        ret = CallWindowProcW( orig, hwnd, msg, wparam, lparam );
+        ret = orig ? CallWindowProcW( orig, hwnd, msg, wparam, lparam )
+                   : DefWindowProcW( hwnd, msg, wparam, lparam );
         EnterCriticalSection( &av->cs );
         min_sz = av->preferred_min_size;
         LeaveCriticalSection( &av->cs );
@@ -506,30 +532,30 @@ static LRESULT CALLBACK av_subclass_proc( HWND hwnd, UINT msg, WPARAM wparam, LP
             mmi->ptMinTrackSize.x = rc.right - rc.left;
             mmi->ptMinTrackSize.y = rc.bottom - rc.top;
         }
-        return ret;
     }
-
-    if (msg == WM_SIZE || msg == WM_MOVE || msg == WM_DPICHANGED)
+    else if (msg == WM_SIZE || msg == WM_MOVE || msg == WM_DPICHANGED)
     {
-        ret = CallWindowProcW( orig, hwnd, msg, wparam, lparam );
+        ret = orig ? CallWindowProcW( orig, hwnd, msg, wparam, lparam )
+                   : DefWindowProcW( hwnd, msg, wparam, lparam );
         av_fire_visible_bounds_changed( av );
-        return ret;
     }
-
-    if (msg == WM_NCDESTROY)
+    else if (msg == WM_NCDESTROY)
     {
-        RemovePropW( hwnd, av_prop_name );
-        SetWindowLongPtrW( hwnd, GWLP_WNDPROC, (LONG_PTR)orig );
         EnterCriticalSection( &av->cs );
         av->hwnd = NULL;
         av->orig_wndproc = NULL;
         LeaveCriticalSection( &av->cs );
-        ret = CallWindowProcW( orig, hwnd, msg, wparam, lparam );
-        IApplicationView_Release( &av->IApplicationView_iface );
-        return ret;
+        ret = orig ? CallWindowProcW( orig, hwnd, msg, wparam, lparam )
+                   : DefWindowProcW( hwnd, msg, wparam, lparam );
+    }
+    else
+    {
+        ret = orig ? CallWindowProcW( orig, hwnd, msg, wparam, lparam )
+                   : DefWindowProcW( hwnd, msg, wparam, lparam );
     }
 
-    return CallWindowProcW( orig, hwnd, msg, wparam, lparam );
+    IApplicationView_Release( &av->IApplicationView_iface );
+    return ret;
 }
 
 static inline struct application_view *impl_from_IApplicationView( IApplicationView *iface )
@@ -636,10 +662,12 @@ static HRESULT WINAPI av_GetTrustLevel( IApplicationView *iface, TrustLevel *tl 
 static HRESULT WINAPI av_get_Orientation( IApplicationView *iface, ApplicationViewOrientation *value )
 {
     struct application_view *impl = impl_from_IApplicationView( iface );
+    HWND hwnd;
     RECT rc = { 0 };
 
     if (!value) return E_POINTER;
-    if (impl->hwnd && IsWindow( impl->hwnd )) GetClientRect( impl->hwnd, &rc );
+    hwnd = av_get_hwnd( impl );
+    if (hwnd && IsWindow( hwnd )) GetClientRect( hwnd, &rc );
     *value = ((rc.right - rc.left) >= (rc.bottom - rc.top)) ? ApplicationViewOrientation_Landscape
                                                             : ApplicationViewOrientation_Portrait;
     return S_OK;
@@ -661,8 +689,11 @@ static HRESULT WINAPI av_get_AdjacentToRightDisplayEdge( IApplicationView *iface
 
 static HRESULT WINAPI av_get_IsFullScreen( IApplicationView *iface, boolean *value )
 {
+    struct application_view *impl = impl_from_IApplicationView( iface );
     if (!value) return E_POINTER;
-    *value = impl_from_IApplicationView( iface )->is_fullscreen;
+    EnterCriticalSection( &impl->cs );
+    *value = impl->is_fullscreen;
+    LeaveCriticalSection( &impl->cs );
     return S_OK;
 }
 
@@ -675,17 +706,27 @@ static HRESULT WINAPI av_get_IsOnLockScreen( IApplicationView *iface, boolean *v
 
 static HRESULT WINAPI av_get_IsScreenCaptureEnabled( IApplicationView *iface, boolean *value )
 {
+    struct application_view *impl = impl_from_IApplicationView( iface );
     if (!value) return E_POINTER;
-    *value = impl_from_IApplicationView( iface )->is_screen_capture_enabled;
+    EnterCriticalSection( &impl->cs );
+    *value = impl->is_screen_capture_enabled;
+    LeaveCriticalSection( &impl->cs );
     return S_OK;
 }
 
 static HRESULT WINAPI av_put_IsScreenCaptureEnabled( IApplicationView *iface, boolean value )
 {
     struct application_view *impl = impl_from_IApplicationView( iface );
-    impl->is_screen_capture_enabled = value ? TRUE : FALSE;
-    if (impl->hwnd && IsWindow( impl->hwnd ))
-        SetWindowDisplayAffinity( impl->hwnd, impl->is_screen_capture_enabled ? WDA_NONE : WDA_MONITOR );
+    boolean enabled = value ? TRUE : FALSE;
+    HWND hwnd;
+
+    EnterCriticalSection( &impl->cs );
+    impl->is_screen_capture_enabled = enabled;
+    hwnd = impl->hwnd;
+    LeaveCriticalSection( &impl->cs );
+
+    if (hwnd && IsWindow( hwnd ))
+        SetWindowDisplayAffinity( hwnd, enabled ? WDA_NONE : WDA_MONITOR );
     return S_OK;
 }
 
@@ -693,28 +734,31 @@ static HRESULT WINAPI av_put_Title( IApplicationView *iface, HSTRING value )
 {
     struct application_view *impl = impl_from_IApplicationView( iface );
     const WCHAR *buf = value ? WindowsGetStringRawBuffer( value, NULL ) : L"";
-    if (impl->hwnd && IsWindow( impl->hwnd ))
-        SetWindowTextW( impl->hwnd, buf ? buf : L"" );
+    HWND hwnd = av_get_hwnd( impl );
+    if (hwnd && IsWindow( hwnd ))
+        SetWindowTextW( hwnd, buf ? buf : L"" );
     return S_OK;
 }
 
 static HRESULT WINAPI av_get_Title( IApplicationView *iface, HSTRING *value )
 {
     struct application_view *impl = impl_from_IApplicationView( iface );
+    HWND hwnd;
     int len;
     WCHAR *buf;
     HRESULT hr;
 
     if (!value) return E_POINTER;
     *value = NULL;
-    if (!impl->hwnd || !IsWindow( impl->hwnd ))
+    hwnd = av_get_hwnd( impl );
+    if (!hwnd || !IsWindow( hwnd ))
         return WindowsCreateString( L"", 0, value );
 
-    len = GetWindowTextLengthW( impl->hwnd );
+    len = GetWindowTextLengthW( hwnd );
     if (len <= 0) return WindowsCreateString( L"", 0, value );
 
     if (!(buf = malloc( (len + 1) * sizeof(WCHAR) ))) return E_OUTOFMEMORY;
-    len = GetWindowTextW( impl->hwnd, buf, len + 1 );
+    len = GetWindowTextW( hwnd, buf, len + 1 );
     hr = WindowsCreateString( buf, len, value );
     free( buf );
     return hr;
@@ -771,19 +815,21 @@ static HRESULT WINAPI av2_put_SuppressSystemOverlays( IApplicationView2 *iface, 
 static HRESULT WINAPI av2_get_VisibleBounds( IApplicationView2 *iface, Rect *value )
 {
     struct application_view *impl = impl_from_IApplicationView2( iface );
+    HWND hwnd;
     RECT rc = { 0 };
     UINT dpi;
 
     if (!value) return E_POINTER;
-    if (!impl->hwnd || !IsWindow( impl->hwnd ))
+    hwnd = av_get_hwnd( impl );
+    if (!hwnd || !IsWindow( hwnd ))
     {
         memset( value, 0, sizeof(*value) );
         return S_OK;
     }
 
-    GetClientRect( impl->hwnd, &rc );
-    MapWindowPoints( impl->hwnd, NULL, (POINT *)&rc, 2 );
-    dpi = av_get_dpi( impl->hwnd );
+    GetClientRect( hwnd, &rc );
+    MapWindowPoints( hwnd, NULL, (POINT *)&rc, 2 );
+    dpi = av_get_dpi( hwnd );
     value->X = (FLOAT)rc.left * 96.0f / (FLOAT)dpi;
     value->Y = (FLOAT)rc.top * 96.0f / (FLOAT)dpi;
     value->Width = (FLOAT)(rc.right - rc.left) * 96.0f / (FLOAT)dpi;
@@ -875,8 +921,11 @@ static HRESULT WINAPI av3_put_FullScreenSystemOverlayMode( IApplicationView3 *if
 
 static HRESULT WINAPI av3_get_IsFullScreenMode( IApplicationView3 *iface, boolean *value )
 {
+    struct application_view *impl = impl_from_IApplicationView3( iface );
     if (!value) return E_POINTER;
-    *value = impl_from_IApplicationView3( iface )->is_fullscreen;
+    EnterCriticalSection( &impl->cs );
+    *value = impl->is_fullscreen;
+    LeaveCriticalSection( &impl->cs );
     return S_OK;
 }
 
@@ -885,23 +934,31 @@ static HRESULT WINAPI av3_TryEnterFullScreenMode( IApplicationView3 *iface, bool
     struct application_view *impl = impl_from_IApplicationView3( iface );
     MONITORINFO mi = { sizeof(mi) };
     HMONITOR hmon;
-    LONG_PTR style;
+    HWND hwnd;
+    LONG_PTR saved_style, saved_exstyle, style;
+    RECT saved_rect;
+    boolean already_fs;
 
     if (!success) return E_POINTER;
     *success = FALSE;
-    if (!impl->hwnd || !IsWindow( impl->hwnd )) return S_OK;
 
-    if (impl->is_fullscreen)
+    EnterCriticalSection( &impl->cs );
+    hwnd = impl->hwnd;
+    already_fs = impl->is_fullscreen;
+    LeaveCriticalSection( &impl->cs );
+
+    if (!hwnd || !IsWindow( hwnd )) return S_OK;
+    if (already_fs)
     {
         *success = TRUE;
         return S_OK;
     }
 
-    impl->saved_style = GetWindowLongPtrW( impl->hwnd, GWL_STYLE );
-    impl->saved_exstyle = GetWindowLongPtrW( impl->hwnd, GWL_EXSTYLE );
-    GetWindowRect( impl->hwnd, &impl->saved_rect );
+    saved_style = GetWindowLongPtrW( hwnd, GWL_STYLE );
+    saved_exstyle = GetWindowLongPtrW( hwnd, GWL_EXSTYLE );
+    GetWindowRect( hwnd, &saved_rect );
 
-    hmon = MonitorFromWindow( impl->hwnd, MONITOR_DEFAULTTONEAREST );
+    hmon = MonitorFromWindow( hwnd, MONITOR_DEFAULTTONEAREST );
     if (!GetMonitorInfoW( hmon, &mi ))
     {
         mi.rcMonitor.left = 0;
@@ -910,16 +967,28 @@ static HRESULT WINAPI av3_TryEnterFullScreenMode( IApplicationView3 *iface, bool
         mi.rcMonitor.bottom = GetSystemMetrics( SM_CYSCREEN );
     }
 
-    style = (impl->saved_style & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU))
+    EnterCriticalSection( &impl->cs );
+    if (impl->is_fullscreen)
+    {
+        LeaveCriticalSection( &impl->cs );
+        *success = TRUE;
+        return S_OK;
+    }
+    impl->saved_style = saved_style;
+    impl->saved_exstyle = saved_exstyle;
+    impl->saved_rect = saved_rect;
+    impl->is_fullscreen = TRUE;
+    LeaveCriticalSection( &impl->cs );
+
+    style = (saved_style & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU))
             | WS_POPUP | WS_VISIBLE;
-    SetWindowLongPtrW( impl->hwnd, GWL_STYLE, style );
-    SetWindowPos( impl->hwnd, HWND_TOP,
+    SetWindowLongPtrW( hwnd, GWL_STYLE, style );
+    SetWindowPos( hwnd, HWND_TOP,
                   mi.rcMonitor.left, mi.rcMonitor.top,
                   mi.rcMonitor.right - mi.rcMonitor.left,
                   mi.rcMonitor.bottom - mi.rcMonitor.top,
                   SWP_FRAMECHANGED | SWP_NOOWNERZORDER );
 
-    impl->is_fullscreen = TRUE;
     *success = TRUE;
     return S_OK;
 }
@@ -927,17 +996,29 @@ static HRESULT WINAPI av3_TryEnterFullScreenMode( IApplicationView3 *iface, bool
 static HRESULT WINAPI av3_ExitFullScreenMode( IApplicationView3 *iface )
 {
     struct application_view *impl = impl_from_IApplicationView3( iface );
+    HWND hwnd;
+    LONG_PTR saved_style, saved_exstyle;
+    RECT saved_rect;
+    boolean was_fs;
 
-    if (impl->is_fullscreen && impl->hwnd && IsWindow( impl->hwnd ))
+    EnterCriticalSection( &impl->cs );
+    was_fs = impl->is_fullscreen;
+    hwnd = impl->hwnd;
+    saved_style = impl->saved_style;
+    saved_exstyle = impl->saved_exstyle;
+    saved_rect = impl->saved_rect;
+    if (was_fs) impl->is_fullscreen = FALSE;
+    LeaveCriticalSection( &impl->cs );
+
+    if (was_fs && hwnd && IsWindow( hwnd ))
     {
-        SetWindowLongPtrW( impl->hwnd, GWL_STYLE, impl->saved_style );
-        SetWindowLongPtrW( impl->hwnd, GWL_EXSTYLE, impl->saved_exstyle );
-        SetWindowPos( impl->hwnd, NULL,
-                      impl->saved_rect.left, impl->saved_rect.top,
-                      impl->saved_rect.right - impl->saved_rect.left,
-                      impl->saved_rect.bottom - impl->saved_rect.top,
+        SetWindowLongPtrW( hwnd, GWL_STYLE, saved_style );
+        SetWindowLongPtrW( hwnd, GWL_EXSTYLE, saved_exstyle );
+        SetWindowPos( hwnd, NULL,
+                      saved_rect.left, saved_rect.top,
+                      saved_rect.right - saved_rect.left,
+                      saved_rect.bottom - saved_rect.top,
                       SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED );
-        impl->is_fullscreen = FALSE;
     }
     return S_OK;
 }
@@ -952,26 +1033,29 @@ static HRESULT WINAPI av3_TryResizeView( IApplicationView3 *iface, Size value, b
     struct application_view *impl = impl_from_IApplicationView3( iface );
     MONITORINFO mi = { sizeof(mi) };
     HMONITOR hmon;
+    HWND hwnd;
     UINT dpi;
     FLOAT w, h;
     RECT rc;
 
     if (!success) return E_POINTER;
     *success = FALSE;
-    if (!impl->hwnd || !IsWindow( impl->hwnd )) return S_OK;
     if (value.Width <= 0.0f || value.Height <= 0.0f) return S_OK;
 
     w = value.Width;
     h = value.Height;
     EnterCriticalSection( &impl->cs );
+    hwnd = impl->hwnd;
     if (impl->preferred_min_size.Width > 0.0f && w < impl->preferred_min_size.Width)
         w = impl->preferred_min_size.Width;
     if (impl->preferred_min_size.Height > 0.0f && h < impl->preferred_min_size.Height)
         h = impl->preferred_min_size.Height;
     LeaveCriticalSection( &impl->cs );
 
-    dpi = av_get_dpi( impl->hwnd );
-    hmon = MonitorFromWindow( impl->hwnd, MONITOR_DEFAULTTONEAREST );
+    if (!hwnd || !IsWindow( hwnd )) return S_OK;
+
+    dpi = av_get_dpi( hwnd );
+    hmon = MonitorFromWindow( hwnd, MONITOR_DEFAULTTONEAREST );
     if (GetMonitorInfoW( hmon, &mi ))
     {
         FLOAT max_w = (FLOAT)(mi.rcWork.right - mi.rcWork.left) * 96.0f / (FLOAT)dpi;
@@ -984,10 +1068,10 @@ static HRESULT WINAPI av3_TryResizeView( IApplicationView3 *iface, Size value, b
     rc.top = 0;
     rc.right = (LONG)(w * (FLOAT)dpi / 96.0f + 0.5f);
     rc.bottom = (LONG)(h * (FLOAT)dpi / 96.0f + 0.5f);
-    AdjustWindowRectExForDpi( &rc, (DWORD)GetWindowLongPtrW( impl->hwnd, GWL_STYLE ),
-                              FALSE, (DWORD)GetWindowLongPtrW( impl->hwnd, GWL_EXSTYLE ), dpi );
+    AdjustWindowRectExForDpi( &rc, (DWORD)GetWindowLongPtrW( hwnd, GWL_STYLE ),
+                              FALSE, (DWORD)GetWindowLongPtrW( hwnd, GWL_EXSTYLE ), dpi );
 
-    SetWindowPos( impl->hwnd, NULL, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
+    SetWindowPos( hwnd, NULL, 0, 0, rc.right - rc.left, rc.bottom - rc.top,
                   SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE );
     *success = TRUE;
     return S_OK;
@@ -1073,8 +1157,12 @@ DEFINE_IINSPECTABLE( av7, IApplicationView7, struct application_view, IApplicati
 static HRESULT WINAPI av7_get_PersistedStateId( IApplicationView7 *iface, HSTRING *value )
 {
     struct application_view *impl = impl_from_IApplicationView7( iface );
+    HRESULT hr;
     if (!value) return E_POINTER;
-    return WindowsDuplicateString( impl->persisted_state_id, value );
+    EnterCriticalSection( &impl->cs );
+    hr = WindowsDuplicateString( impl->persisted_state_id, value );
+    LeaveCriticalSection( &impl->cs );
+    return hr;
 }
 
 static HRESULT WINAPI av7_put_PersistedStateId( IApplicationView7 *iface, HSTRING value )
@@ -1137,7 +1225,20 @@ static HRESULT get_or_create_app_view_for_hwnd( HWND hwnd, struct application_vi
     list_init( &av->visible_bounds_handlers );
 
     SetPropW( hwnd, av_prop_name, (HANDLE)av );
-    av->orig_wndproc = (WNDPROC)SetWindowLongPtrW( hwnd, GWLP_WNDPROC, (LONG_PTR)av_subclass_proc );
+    if (!GetPropW( hwnd, av_orig_proc_prop_name ))
+    {
+        WNDPROC orig = (WNDPROC)SetWindowLongPtrW( hwnd, GWLP_WNDPROC, (LONG_PTR)av_subclass_proc );
+        if (!orig)
+        {
+            RemovePropW( hwnd, av_prop_name );
+            LeaveCriticalSection( &av_global_cs );
+            IApplicationView_Release( &av->IApplicationView_iface );
+            IApplicationView_Release( &av->IApplicationView_iface );
+            return E_FAIL;
+        }
+        av->orig_wndproc = orig;
+        SetPropW( hwnd, av_orig_proc_prop_name, (HANDLE)orig );
+    }
     LeaveCriticalSection( &av_global_cs );
 
     *out = av;

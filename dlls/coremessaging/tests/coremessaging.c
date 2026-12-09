@@ -1327,6 +1327,155 @@ static void test_DispatcherQueueTimer(void)
     IDispatcherQueueController_Release( ctrl );
 }
 
+struct abandoned_deferral_handler
+{
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs iface;
+    LONG ref;
+    LONG fired;
+};
+
+static HRESULT WINAPI abandoned_def_QI(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface,
+    REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs ))
+    {
+        *out = iface;
+        ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI abandoned_def_AddRef(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface )
+{
+    return InterlockedIncrement( &CONTAINING_RECORD( iface, struct abandoned_deferral_handler, iface )->ref );
+}
+
+static ULONG WINAPI abandoned_def_Release(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface )
+{
+    struct abandoned_deferral_handler *impl = CONTAINING_RECORD( iface, struct abandoned_deferral_handler, iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI abandoned_def_Invoke(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface,
+    IDispatcherQueue *sender, IDispatcherQueueShutdownStartingEventArgs *args )
+{
+    struct abandoned_deferral_handler *impl = CONTAINING_RECORD( iface, struct abandoned_deferral_handler, iface );
+    IDeferral *def = NULL;
+    HRESULT hr;
+
+    hr = IDispatcherQueueShutdownStartingEventArgs_GetDeferral( args, &def );
+    ok( hr == S_OK && def != NULL, "GetDeferral hr %#lx.\n", hr );
+    /* Deliberately release without calling Complete() or Close() to test auto-complete. */
+    if (def) IDeferral_Release( def );
+    InterlockedIncrement( &impl->fired );
+    return S_OK;
+}
+
+static const struct ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgsVtbl abandoned_def_vtbl =
+{
+    abandoned_def_QI,
+    abandoned_def_AddRef,
+    abandoned_def_Release,
+    abandoned_def_Invoke,
+};
+
+static DWORD WINAPI off_thread_release_ctrl_proc( void *param )
+{
+    IDispatcherQueueController *ctrl = param;
+    IDispatcherQueueController_Release( ctrl );
+    return 0;
+}
+
+static void test_hardening_regressions(void)
+{
+    DispatcherQueueOptions opts = { sizeof(opts), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
+    IDispatcherQueueController *ctrl = NULL;
+    IDispatcherQueue *queue = NULL, *cur = NULL;
+    IAsyncAction *op = NULL;
+    IAsyncInfo *info = NULL;
+    struct abandoned_deferral_handler *def_h;
+    EventRegistrationToken tok;
+    AsyncStatus st = Started;
+    HANDLE th;
+    MSG msg;
+    HRESULT hr;
+
+    /* 1. Releasing a ShutdownStarting deferral without Complete() must not deadlock shutdown. */
+    hr = CreateDispatcherQueueController( opts, &ctrl );
+    ok( hr == S_OK, "CreateDispatcherQueueController hr %#lx.\n", hr );
+    hr = IDispatcherQueueController_get_DispatcherQueue( ctrl, &queue );
+    ok( hr == S_OK, "get_DispatcherQueue hr %#lx.\n", hr );
+
+    def_h = calloc( 1, sizeof(*def_h) );
+    def_h->iface.lpVtbl = &abandoned_def_vtbl;
+    def_h->ref = 1;
+    hr = IDispatcherQueue_add_ShutdownStarting( queue, &def_h->iface, &tok );
+    ok( hr == S_OK, "add_ShutdownStarting hr %#lx.\n", hr );
+
+    hr = IDispatcherQueueController_ShutdownQueueAsync( ctrl, &op );
+    ok( hr == S_OK, "ShutdownQueueAsync hr %#lx.\n", hr );
+    hr = IAsyncAction_QueryInterface( op, &IID_IAsyncInfo, (void **)&info );
+    ok( hr == S_OK, "QI IAsyncInfo hr %#lx.\n", hr );
+
+    while (PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ))
+    {
+        TranslateMessage( &msg );
+        DispatchMessageW( &msg );
+    }
+    hr = IAsyncInfo_get_Status( info, &st );
+    ok( hr == S_OK && st == Completed, "Abandoned deferral should auto-complete, status %d (hr %#lx).\n", st, hr );
+    ok( def_h->fired == 1, "Expected ShutdownStarting fired once, got %ld.\n", def_h->fired );
+
+    IDispatcherQueue_remove_ShutdownStarting( queue, tok );
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs_Release( &def_h->iface );
+    IAsyncInfo_Release( info );
+    IAsyncAction_Release( op );
+    IDispatcherQueue_Release( queue );
+    IDispatcherQueueController_Release( ctrl );
+
+    /* 2. Releasing DQTYPE_THREAD_CURRENT controller off-thread without ShutdownQueueAsync must not UAF. */
+    hr = CreateDispatcherQueueController( opts, &ctrl );
+    ok( hr == S_OK, "CreateDispatcherQueueController (off-thread) hr %#lx.\n", hr );
+
+    th = CreateThread( NULL, 0, off_thread_release_ctrl_proc, ctrl, 0, NULL );
+    ok( th != NULL, "CreateThread failed.\n" );
+    ok( WaitForSingleObject( th, 5000 ) == WAIT_OBJECT_0, "off-thread release timed out.\n" );
+    CloseHandle( th );
+
+    while (PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ))
+    {
+        TranslateMessage( &msg );
+        DispatchMessageW( &msg );
+    }
+
+    cur = (IDispatcherQueue *)0xdeadbeef;
+    hr = GetDispatcherQueueForCurrentThread( &cur );
+    ok( hr == S_OK && cur == NULL, "Expected NULL after off-thread release, got %p (hr %#lx).\n", cur, hr );
+
+    /* Verify creating a fresh queue on the same thread succeeds cleanly. */
+    ctrl = NULL;
+    hr = CreateDispatcherQueueController( opts, &ctrl );
+    ok( hr == S_OK && ctrl != NULL, "Re-creating queue after off-thread release hr %#lx.\n", hr );
+    hr = IDispatcherQueueController_ShutdownQueueAsync( ctrl, &op );
+    ok( hr == S_OK, "ShutdownQueueAsync hr %#lx.\n", hr );
+    while (PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ))
+    {
+        TranslateMessage( &msg );
+        DispatchMessageW( &msg );
+    }
+    IAsyncAction_Release( op );
+    IDispatcherQueueController_Release( ctrl );
+}
+
 START_TEST(coremessaging)
 {
     HRESULT hr;
@@ -1339,6 +1488,7 @@ START_TEST(coremessaging)
     test_current_thread_apis();
     test_priority_and_shutdown_deferrals();
     test_DispatcherQueueTimer();
+    test_hardening_regressions();
 
     RoUninitialize();
 }

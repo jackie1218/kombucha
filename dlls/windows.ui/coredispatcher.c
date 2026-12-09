@@ -962,11 +962,13 @@ static void cd_drain_all_pending( struct core_dispatcher *cd )
 void core_dispatcher_process_pending( struct core_dispatcher *cd )
 {
     if (!cd) return;
+    ICoreDispatcher_AddRef( &cd->ICoreDispatcher_iface );
     InterlockedExchange( &cd->wakeup_posted, 0 );
     while (cd_dispatch_one( cd, FALSE ))
         ;
     while (cd_dispatch_one( cd, TRUE ))
         ;
+    ICoreDispatcher_Release( &cd->ICoreDispatcher_iface );
 }
 
 void core_dispatcher_set_hwnd( struct core_dispatcher *cd, HWND hwnd )
@@ -1053,6 +1055,7 @@ void core_dispatcher_fire_accelerator_key( struct core_dispatcher *cd,
     size_t count = 0, i = 0;
 
     if (!cd) return;
+    ICoreDispatcher_AddRef( &cd->ICoreDispatcher_iface );
 
     EnterCriticalSection( &cd->cs );
     LIST_FOR_EACH_ENTRY( entry, &cd->accel_handlers, struct cd_accel_entry, entry )
@@ -1071,7 +1074,11 @@ void core_dispatcher_fire_accelerator_key( struct core_dispatcher *cd,
     }
     LeaveCriticalSection( &cd->cs );
 
-    if (!count) return;
+    if (!count)
+    {
+        ICoreDispatcher_Release( &cd->ICoreDispatcher_iface );
+        return;
+    }
 
     if ((args = calloc( 1, sizeof(*args) )))
     {
@@ -1096,6 +1103,7 @@ void core_dispatcher_fire_accelerator_key( struct core_dispatcher *cd,
             ITypedEventHandler_CoreDispatcher_AcceleratorKeyEventArgs_Release( handlers[i] );
     }
     free( handlers );
+    ICoreDispatcher_Release( &cd->ICoreDispatcher_iface );
 }
 
 static inline struct core_dispatcher *impl_from_ICoreDispatcher( ICoreDispatcher *iface )
@@ -1211,16 +1219,19 @@ static HRESULT WINAPI cd_get_HasThreadAccess( ICoreDispatcher *iface, boolean *v
 static HRESULT WINAPI cd_ProcessEvents( ICoreDispatcher *iface, CoreProcessEventsOption options )
 {
     struct core_dispatcher *impl = impl_from_ICoreDispatcher( iface );
+    HRESULT hr = S_OK;
     MSG msg;
 
     TRACE( "iface %p, options %d.\n", iface, options );
 
     if (GetCurrentThreadId() != impl->owner_tid) return RPC_E_WRONG_THREAD;
 
+    ICoreDispatcher_AddRef( iface );
+
     switch (options)
     {
     case CoreProcessEventsOption_ProcessOneIfPresent:
-        if (cd_dispatch_one( impl, FALSE )) return S_OK;
+        if (cd_dispatch_one( impl, FALSE )) break;
         if (PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ))
         {
             if (msg.message == WM_QUIT)
@@ -1228,24 +1239,24 @@ static HRESULT WINAPI cd_ProcessEvents( ICoreDispatcher *iface, CoreProcessEvent
                 EnterCriticalSection( &impl->cs );
                 impl->quit_requested = TRUE;
                 LeaveCriticalSection( &impl->cs );
-                return S_OK;
+                break;
             }
             if (msg.message == WM_CW_DISPATCH_WORK)
             {
                 InterlockedExchange( &impl->wakeup_posted, 0 );
                 cd_dispatch_one( impl, TRUE );
-                return S_OK;
+                break;
             }
             TranslateMessage( &msg );
             DispatchMessageW( &msg );
-            return S_OK;
+            break;
         }
         cd_dispatch_one( impl, TRUE );
-        return S_OK;
+        break;
 
     case CoreProcessEventsOption_ProcessAllIfPresent:
         cd_drain_all_pending( impl );
-        return S_OK;
+        break;
 
     case CoreProcessEventsOption_ProcessOneAndAllPending:
     {
@@ -1263,7 +1274,7 @@ static HRESULT WINAPI cd_ProcessEvents( ICoreDispatcher *iface, CoreProcessEvent
                 EnterCriticalSection( &impl->cs );
                 impl->quit_requested = TRUE;
                 LeaveCriticalSection( &impl->cs );
-                return S_OK;
+                break;
             }
             if (msg.message == WM_CW_DISPATCH_WORK)
             {
@@ -1276,7 +1287,7 @@ static HRESULT WINAPI cd_ProcessEvents( ICoreDispatcher *iface, CoreProcessEvent
             }
         }
         cd_drain_all_pending( impl );
-        return S_OK;
+        break;
     }
 
     case CoreProcessEventsOption_ProcessUntilQuit:
@@ -1338,12 +1349,16 @@ static HRESULT WINAPI cd_ProcessEvents( ICoreDispatcher *iface, CoreProcessEvent
             TranslateMessage( &msg );
             DispatchMessageW( &msg );
         }
-        return S_OK;
+        break;
     }
 
     default:
-        return E_INVALIDARG;
+        hr = E_INVALIDARG;
+        break;
     }
+
+    ICoreDispatcher_Release( iface );
+    return hr;
 }
 
 static HRESULT cd_enqueue_common( struct core_dispatcher *impl, CoreDispatcherPriority priority,
