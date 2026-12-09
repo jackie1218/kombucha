@@ -5,3 +5,5 @@
 @ stdcall -private DllUnregisterServer()
 @ stub CreateControlInput
 @ stub CreateControlInputEx
+@ stdcall GetWindowFromWindowId(int64 ptr)
+@ stdcall GetWindowIdFromWindow(ptr ptr)

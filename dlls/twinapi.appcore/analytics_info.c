@@ -198,8 +198,9 @@ static HRESULT WINAPI activation_factory_GetRuntimeClassName( IActivationFactory
 
 static HRESULT WINAPI activation_factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI activation_factory_ActivateInstance( IActivationFactory *iface, IInspectable **out )

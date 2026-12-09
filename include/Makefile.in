@@ -103,6 +103,7 @@ SOURCES = \
 	cor.idl \
 	cordebug.idl \
 	corerror.h \
+	corewindow.h \
 	corhdr.h \
 	corsym.idl \
 	cpl.h \

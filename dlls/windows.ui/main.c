@@ -24,6 +24,26 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(ui);
 
+HINSTANCE windows_ui_hinst;
+
+HRESULT WINAPI GetWindowFromWindowId( WindowId window_id, HWND *hwnd )
+{
+    TRACE( "window_id %I64x, hwnd %p.\n", window_id.Value, hwnd );
+
+    if (!hwnd) return E_POINTER;
+    *hwnd = (HWND)(INT_PTR)(INT32)window_id.Value;
+    return S_OK;
+}
+
+HRESULT WINAPI GetWindowIdFromWindow( HWND hwnd, WindowId *window_id )
+{
+    TRACE( "hwnd %p, window_id %p.\n", hwnd, window_id );
+
+    if (!window_id) return E_POINTER;
+    window_id->Value = (UINT64)(INT64)(INT32)(INT_PTR)hwnd;
+    return S_OK;
+}
+
 HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
 {
     FIXME( "clsid %s, riid %s, out %p stub!\n", debugstr_guid(clsid), debugstr_guid(riid), out );
@@ -36,23 +56,37 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     TRACE( "class %s, factory %p.\n", debugstr_hstring(classid), factory );
 
+    if (!factory) return E_INVALIDARG;
     *factory = NULL;
 
     if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_AccessibilitySettings ))
         IActivationFactory_QueryInterface( accessibilitysettings_factory, &IID_IActivationFactory, (void **)factory );
-
-    if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_UISettings ))
+    else if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_UISettings ))
         IActivationFactory_QueryInterface( uisettings_factory, &IID_IActivationFactory, (void **)factory );
-
-    if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_UIViewSettings ))
+    else if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_UIViewSettings ))
         IActivationFactory_QueryInterface( uiviewsettings_factory, &IID_IActivationFactory, (void **)factory );
-
-    if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_InputPane ))
+    else if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_InputPane ))
         IActivationFactory_QueryInterface( inputpane_factory, &IID_IActivationFactory, (void **)factory );
-
-    if (!wcscmp( buffer, RuntimeClass_Windows_UI_Core_CoreWindow ))
+    else if (!wcscmp( buffer, RuntimeClass_Windows_UI_Core_CoreWindow ))
         IActivationFactory_QueryInterface( corewindow_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_UI_Core_CoreCursor ))
+        IActivationFactory_QueryInterface( corecursor_factory, &IID_IActivationFactory, (void **)factory );
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
+{
+    switch (reason)
+    {
+    case DLL_PROCESS_ATTACH:
+        windows_ui_hinst = hinst;
+        if (!corewindow_tls_init()) return FALSE;
+        break;
+    case DLL_PROCESS_DETACH:
+        if (!reserved) corewindow_tls_free();
+        break;
+    }
+    return TRUE;
 }

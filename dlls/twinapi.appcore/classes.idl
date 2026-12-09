@@ -45,6 +45,7 @@ namespace Windows.System.UserProfile {
 }
 namespace Windows.UI.ViewManagement {
     runtimeclass ApplicationView;
+    runtimeclass ApplicationViewSwitcher;
 }
 namespace Windows.ApplicationModel.Core {
     runtimeclass CoreApplication;

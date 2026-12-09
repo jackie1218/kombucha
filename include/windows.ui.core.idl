@@ -351,6 +351,33 @@ namespace Windows.UI.Core {
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.Core.CoreDispatcher),
+        uuid(6f5e63c7-e3aa-4eae-b0e0-dcf321ca4b2f)
+    ]
+    interface ICoreDispatcher2 : IInspectable
+    {
+        HRESULT TryRunAsync([in] Windows.UI.Core.CoreDispatcherPriority priority, [in] Windows.UI.Core.DispatchedHandler *callback,
+                            [out, retval] Windows.Foundation.IAsyncOperation<boolean> **async_operation);
+        HRESULT TryRunIdleAsync([in] Windows.UI.Core.IdleDispatchedHandler *callback,
+                                [out, retval] Windows.Foundation.IAsyncOperation<boolean> **async_operation);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.UI.Core.CoreDispatcher),
+        uuid(bafaecad-484d-41be-ba80-1d58c65263ea)
+    ]
+    interface ICoreDispatcherWithTaskPriority : IInspectable
+    {
+        [propget] HRESULT CurrentPriority([out, retval] Windows.UI.Core.CoreDispatcherPriority *value);
+        [propput] HRESULT CurrentPriority([in] Windows.UI.Core.CoreDispatcherPriority value);
+        [overload("ShouldYield")] HRESULT ShouldYield([out, retval] boolean *value);
+        [overload("ShouldYield")] HRESULT ShouldYieldToPriority([in] Windows.UI.Core.CoreDispatcherPriority priority, [out, retval] boolean *value);
+        HRESULT StopProcessEvents();
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
         uuid(79b9d5f2-879e-4b89-b798-79e47598030c)
     ]
     interface ICoreWindow : IInspectable
@@ -638,8 +665,8 @@ namespace Windows.UI.Core {
     {
         [default] interface Windows.UI.Core.ICoreDispatcher;
         interface Windows.UI.Core.ICoreAcceleratorKeys;
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Core.ICoreDispatcherWithTaskPriority; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Core.ICoreDispatcher2; */
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Core.ICoreDispatcherWithTaskPriority;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.UI.Core.ICoreDispatcher2;
     }
 
     [

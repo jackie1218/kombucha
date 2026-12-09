@@ -21,28 +21,81 @@
 #define __WINE_WINDOWS_UI_PRIVATE_H
 
 #include <stdarg.h>
+#include <stdlib.h>
 
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "winuser.h"
 #include "winstring.h"
 
 #include "activation.h"
+#include "roapi.h"
+#include "corewindow.h"
+
+#include "wine/list.h"
 
 #define WIDL_using_Windows_Foundation
-#include "windows.foundation.h"
+#define WIDL_using_Windows_Foundation_Collections
+#define WIDL_using_Windows_System
 #define WIDL_using_Windows_UI
-#include "windows.ui.h"
 #define WIDL_using_Windows_UI_Core
-#include "windows.ui.core.h"
+#define WIDL_using_Windows_UI_Input
 #define WIDL_using_Windows_UI_ViewManagement
+#include "windows.foundation.h"
+#include "windows.system.h"
+#include "windows.ui.h"
+#include "windows.ui.core.h"
+#include "windows.ui.input.h"
 #include "windows.ui.viewmanagement.h"
 
+#include "dispatcherqueue.h"
+
+#define WM_CW_DISPATCH_WORK (WM_APP + 10)
+
+/* Internal COM interface on CoreWindow factory used by twinapi.appcore CoreApplication::Run */
+DEFINE_GUID(IID_IWineCoreWindowFactory, 0xc5b7d210, 0x9f4e, 0x4b3a, 0x8c, 0x21, 0x6e, 0x9a, 0x4f, 0x7d, 0x3e, 0x11);
+
+typedef struct IWineCoreWindowFactory IWineCoreWindowFactory;
+typedef struct IWineCoreWindowFactoryVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)( IWineCoreWindowFactory *This, REFIID riid, void **ppv );
+    ULONG (STDMETHODCALLTYPE *AddRef)( IWineCoreWindowFactory *This );
+    ULONG (STDMETHODCALLTYPE *Release)( IWineCoreWindowFactory *This );
+    HRESULT (STDMETHODCALLTYPE *CreateForCurrentThread)( IWineCoreWindowFactory *This, INT32 width, INT32 height, ICoreWindow **window );
+} IWineCoreWindowFactoryVtbl;
+
+struct IWineCoreWindowFactory
+{
+    const IWineCoreWindowFactoryVtbl *lpVtbl;
+};
+
+extern HINSTANCE windows_ui_hinst;
 extern IActivationFactory *accessibilitysettings_factory;
 extern IActivationFactory *uisettings_factory;
 extern IActivationFactory *uiviewsettings_factory;
 extern IActivationFactory *inputpane_factory;
 extern IActivationFactory *corewindow_factory;
+extern IActivationFactory *corecursor_factory;
+
+struct core_dispatcher;
+
+HRESULT core_dispatcher_create( DWORD owner_tid, HWND hwnd, struct core_dispatcher **out );
+ICoreDispatcher *core_dispatcher_iface( struct core_dispatcher *dispatcher );
+void core_dispatcher_set_hwnd( struct core_dispatcher *dispatcher, HWND hwnd );
+void core_dispatcher_process_pending( struct core_dispatcher *dispatcher );
+void core_dispatcher_stop( struct core_dispatcher *dispatcher );
+void core_dispatcher_close( struct core_dispatcher *dispatcher );
+void core_dispatcher_fire_accelerator_key( struct core_dispatcher *dispatcher,
+                                           CoreAcceleratorKeyEventType type,
+                                           VirtualKey key,
+                                           const CorePhysicalKeyStatus *status );
+
+HRESULT core_cursor_create( CoreCursorType type, UINT32 id, ICoreCursor **out );
+HCURSOR core_cursor_get_hcursor( ICoreCursor *cursor );
+
+BOOL corewindow_tls_init( void );
+void corewindow_tls_free( void );
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

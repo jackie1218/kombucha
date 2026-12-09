@@ -19,16 +19,30 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdlib.h>
+#include <math.h>
 
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "wingdi.h"
+#include "winuser.h"
 #include "winstring.h"
 #include "activation.h"
+#include "roapi.h"
+#include "asyncinfo.h"
+#include "corewindow.h"
 #include "wine/debug.h"
+#include "wine/list.h"
 
 #define WIDL_using_Windows_Foundation
+#define WIDL_using_Windows_Foundation_Collections
+#define WIDL_using_Windows_UI_Core
+#define WIDL_using_Windows_Storage_Streams
 #define WIDL_using_Windows_Graphics_Display
+#include "windows.foundation.h"
+#include "windows.ui.core.h"
+#include "windows.storage.streams.h"
 #include "windows.graphics.display.h"
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \

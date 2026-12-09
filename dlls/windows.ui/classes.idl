@@ -36,6 +36,7 @@ import "windows.ui.windowmanagement.idl";
 import "windows.ui.viewmanagement.idl";
 
 namespace Windows.UI.Core {
+    runtimeclass CoreCursor;
     runtimeclass CoreWindow;
 }
 
