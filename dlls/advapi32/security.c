@@ -810,6 +810,140 @@ LookupAccountSidLocalA(
     return LookupAccountSidA(NULL, sid, account, accountSize, domain, domainSize, name_use);
 }
 
+static inline DWORD sha1_rol( DWORD val, unsigned int bits )
+{
+    return (val << bits) | (val >> (32 - bits));
+}
+
+static void sha1_transform( DWORD state[5], const BYTE block[64] )
+{
+    DWORD w[80], a, b, c, d, e, f, k, temp;
+    unsigned int i;
+
+    for (i = 0; i < 16; i++)
+        w[i] = ((DWORD)block[i * 4] << 24) | ((DWORD)block[i * 4 + 1] << 16) |
+               ((DWORD)block[i * 4 + 2] << 8) | block[i * 4 + 3];
+    for (i = 16; i < 80; i++)
+        w[i] = sha1_rol( w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1 );
+
+    a = state[0];
+    b = state[1];
+    c = state[2];
+    d = state[3];
+    e = state[4];
+
+    for (i = 0; i < 80; i++)
+    {
+        if (i < 20)      { f = (b & c) | ((~b) & d);        k = 0x5A827999; }
+        else if (i < 40) { f = b ^ c ^ d;                   k = 0x6ED9EBA1; }
+        else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+        else             { f = b ^ c ^ d;                   k = 0xCA62C1D6; }
+        temp = sha1_rol( a, 5 ) + f + e + k + w[i];
+        e = d;
+        d = c;
+        c = sha1_rol( b, 30 );
+        b = a;
+        a = temp;
+    }
+
+    state[0] += a;
+    state[1] += b;
+    state[2] += c;
+    state[3] += d;
+    state[4] += e;
+}
+
+static void sha1_digest( const BYTE *data, SIZE_T len, BYTE out[20] )
+{
+    DWORD state[5] = { 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 };
+    BYTE block[64];
+    ULONGLONG bit_len = (ULONGLONG)len * 8;
+    SIZE_T offset = 0;
+    unsigned int i;
+
+    while (len - offset >= 64)
+    {
+        sha1_transform( state, data + offset );
+        offset += 64;
+    }
+    memset( block, 0, sizeof(block) );
+    if (len > offset)
+        memcpy( block, data + offset, len - offset );
+    block[len - offset] = 0x80;
+    if (len - offset >= 56)
+    {
+        sha1_transform( state, block );
+        memset( block, 0, sizeof(block) );
+    }
+    for (i = 0; i < 8; i++)
+        block[63 - i] = (BYTE)(bit_len >> (i * 8));
+    sha1_transform( state, block );
+
+    for (i = 0; i < 5; i++)
+    {
+        out[i * 4 + 0] = (BYTE)(state[i] >> 24);
+        out[i * 4 + 1] = (BYTE)(state[i] >> 16);
+        out[i * 4 + 2] = (BYTE)(state[i] >> 8);
+        out[i * 4 + 3] = (BYTE)(state[i]);
+    }
+}
+
+static BOOL build_service_sid( const WCHAR *name, DWORD name_len, MAX_SID *out_sid )
+{
+    static const SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
+    BYTE *utf16, digest[20];
+    DWORD i;
+
+    if (!name || !name_len) return FALSE;
+    if (!(utf16 = malloc( (SIZE_T)name_len * 2 ))) return FALSE;
+
+    for (i = 0; i < name_len; i++)
+    {
+        WCHAR ch = RtlUpcaseUnicodeChar( name[i] );
+        utf16[i * 2] = (BYTE)(ch & 0xff);
+        utf16[i * 2 + 1] = (BYTE)(ch >> 8);
+    }
+    sha1_digest( utf16, (SIZE_T)name_len * 2, digest );
+    free( utf16 );
+
+    memset( out_sid, 0, sizeof(*out_sid) );
+    out_sid->Revision = SID_REVISION;
+    out_sid->SubAuthorityCount = 6;
+    out_sid->IdentifierAuthority = nt_auth;
+    out_sid->SubAuthority[0] = SECURITY_SERVICE_ID_BASE_RID;
+    for (i = 0; i < 5; i++)
+    {
+        out_sid->SubAuthority[i + 1] =
+            (DWORD)digest[i * 4] |
+            ((DWORD)digest[i * 4 + 1] << 8) |
+            ((DWORD)digest[i * 4 + 2] << 16) |
+            ((DWORD)digest[i * 4 + 3] << 24);
+    }
+    return TRUE;
+}
+
+static BOOL service_exists_in_registry( const WCHAR *name, DWORD name_len )
+{
+    static const WCHAR prefix[] = L"SYSTEM\\CurrentControlSet\\Services\\";
+    WCHAR *key_path;
+    HKEY hkey;
+    BOOL exists = FALSE;
+
+    if (!name || !name_len) return FALSE;
+    if (!(key_path = malloc( (ARRAY_SIZE(prefix) + name_len) * sizeof(WCHAR) ))) return FALSE;
+    memcpy( key_path, prefix, (ARRAY_SIZE(prefix) - 1) * sizeof(WCHAR) );
+    memcpy( key_path + ARRAY_SIZE(prefix) - 1, name, name_len * sizeof(WCHAR) );
+    key_path[ARRAY_SIZE(prefix) - 1 + name_len] = 0;
+
+    if (!RegOpenKeyExW( HKEY_LOCAL_MACHINE, key_path, 0, KEY_READ, &hkey ))
+    {
+        RegCloseKey( hkey );
+        exists = TRUE;
+    }
+    free( key_path );
+    return exists;
+}
+
 /******************************************************************************
  * LookupAccountSidW [ADVAPI32.@]
  *
@@ -945,6 +1079,56 @@ LookupAccountSidW(
                             break;
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (dm == NULL && IsValidSid(sid)) {
+        static const SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
+        const SID *s = (const SID *)sid;
+
+        if (!memcmp( &s->IdentifierAuthority, &nt_auth, sizeof(nt_auth) ) &&
+            s->SubAuthorityCount >= 1 && s->SubAuthority[0] == SECURITY_SERVICE_ID_BASE_RID)
+        {
+            if (s->SubAuthorityCount == 1)
+            {
+                ac = L"";
+                dm = L"NT SERVICE";
+                use = SidTypeDomain;
+            }
+            else if (s->SubAuthorityCount == 6)
+            {
+                HKEY services_key;
+
+                if (!RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services",
+                                    0, KEY_ENUMERATE_SUB_KEYS, &services_key ))
+                {
+                    WCHAR subkey_name[260];
+                    DWORD idx = 0;
+
+                    for (;;)
+                    {
+                        DWORD name_len = ARRAY_SIZE(subkey_name);
+                        LONG res = RegEnumKeyExW( services_key, idx++, subkey_name, &name_len,
+                                                  NULL, NULL, NULL, NULL );
+                        MAX_SID svc_sid;
+
+                        if (res == ERROR_NO_MORE_ITEMS) break;
+                        if (res != ERROR_SUCCESS) continue;
+                        if (build_service_sid( subkey_name, name_len, &svc_sid ) && EqualSid( sid, &svc_sid ))
+                        {
+                            account_name = wcsdup( subkey_name );
+                            if (account_name)
+                            {
+                                ac = account_name;
+                                dm = L"NT SERVICE";
+                                use = SidTypeWellKnownGroup;
+                            }
+                            break;
+                        }
+                    }
+                    RegCloseKey( services_key );
                 }
             }
         }
@@ -1328,6 +1512,71 @@ BOOL lookup_local_wellknown_name( const LSA_UNICODE_STRING *account_and_domain,
             return ret;
         }
     }
+    /* Check NT SERVICE domain and NT SERVICE\<ServiceName> per-service SIDs */
+    if ((domain.Buffer && domain.Length / sizeof(WCHAR) == lstrlenW(L"NT SERVICE") &&
+         !wcsnicmp( domain.Buffer, L"NT SERVICE", lstrlenW(L"NT SERVICE") )) ||
+        (!domain.Buffer && account.Length / sizeof(WCHAR) == lstrlenW(L"NT SERVICE") &&
+         !wcsnicmp( account.Buffer, L"NT SERVICE", lstrlenW(L"NT SERVICE") )))
+    {
+        static const SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
+        MAX_SID svc_sid;
+        DWORD sidLen, len;
+        SID_NAME_USE sid_use;
+        BOOL matched = FALSE;
+
+        if (!domain.Buffer)
+        {
+            memset( &svc_sid, 0, sizeof(svc_sid) );
+            svc_sid.Revision = SID_REVISION;
+            svc_sid.SubAuthorityCount = 1;
+            svc_sid.IdentifierAuthority = nt_auth;
+            svc_sid.SubAuthority[0] = SECURITY_SERVICE_ID_BASE_RID;
+            sid_use = SidTypeDomain;
+            matched = TRUE;
+        }
+        else if (account.Length &&
+                 service_exists_in_registry( account.Buffer, account.Length / sizeof(WCHAR) ) &&
+                 build_service_sid( account.Buffer, account.Length / sizeof(WCHAR), &svc_sid ))
+        {
+            sid_use = SidTypeWellKnownGroup;
+            matched = TRUE;
+        }
+
+        if (matched)
+        {
+            sidLen = GetLengthSid( &svc_sid );
+            if (*cbSid < sidLen)
+            {
+                SetLastError( ERROR_INSUFFICIENT_BUFFER );
+                ret = FALSE;
+            }
+            else if (Sid)
+            {
+                CopySid( *cbSid, Sid, &svc_sid );
+            }
+            *cbSid = sidLen;
+
+            len = lstrlenW( L"NT SERVICE" );
+            if (*cchReferencedDomainName <= len || !ret)
+            {
+                SetLastError( ERROR_INSUFFICIENT_BUFFER );
+                len++;
+                ret = FALSE;
+            }
+            else if (ReferencedDomainName)
+            {
+                lstrcpyW( ReferencedDomainName, L"NT SERVICE" );
+            }
+
+            *cchReferencedDomainName = len;
+            if (ret)
+                *peUse = sid_use;
+
+            *handled = TRUE;
+            return ret;
+        }
+    }
+
     return ret;
 }
 

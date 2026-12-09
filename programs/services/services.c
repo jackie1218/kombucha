@@ -129,6 +129,7 @@ void free_service_entry(struct service_entry *entry)
     free(entry->config.lpServiceStartName);
     free(entry->config.lpDisplayName);
     free(entry->description);
+    free(entry->required_privileges);
     free(entry->dependOnServices);
     free(entry->dependOnGroups);
     if (entry->process) release_process(entry->process);
@@ -152,6 +153,8 @@ static DWORD load_service_config(HKEY hKey, struct service_entry *entry)
     if ((err = load_reg_dword(hKey, L"ErrorControl", &entry->config.dwErrorControl))) return err;
     if ((err = load_reg_dword(hKey, L"Tag", &entry->config.dwTagId))) return err;
     if ((err = load_reg_dword(hKey, L"PreshutdownTimeout", &entry->preshutdown_timeout))) return err;
+    if ((err = load_reg_dword(hKey, L"ServiceSidType", &entry->service_sid_type))) return err;
+    if ((err = load_reg_multisz(hKey, L"RequiredPrivileges", FALSE, &entry->required_privileges))) return err;
 
     if (load_reg_dword(hKey, L"WOW64", &value) == 0 && value == 1)
         entry->is_wow64 = TRUE;
@@ -232,6 +235,20 @@ DWORD save_service_config(struct service_entry *entry)
     if ((err = reg_set_dword_value(hKey, L"ErrorControl", entry->config.dwErrorControl))) goto cleanup;
     if ((err = reg_set_dword_value(hKey, L"Type", entry->config.dwServiceType))) goto cleanup;
     if ((err = reg_set_dword_value(hKey, L"PreshutdownTimeout", entry->preshutdown_timeout))) goto cleanup;
+
+    if (entry->service_sid_type)
+        err = reg_set_dword_value(hKey, L"ServiceSidType", entry->service_sid_type);
+    else
+        err = RegDeleteValueW(hKey, L"ServiceSidType");
+    if (err != 0 && err != ERROR_FILE_NOT_FOUND)
+        goto cleanup;
+
+    if (entry->required_privileges && entry->required_privileges[0])
+        err = reg_set_multisz_value(hKey, L"RequiredPrivileges", entry->required_privileges);
+    else
+        err = RegDeleteValueW(hKey, L"RequiredPrivileges");
+    if (err != 0 && err != ERROR_FILE_NOT_FOUND)
+        goto cleanup;
 
     if (entry->delayed_autostart)
         err = reg_set_dword_value(hKey, L"DelayedAutoStart", entry->delayed_autostart);

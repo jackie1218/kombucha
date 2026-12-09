@@ -45,6 +45,12 @@ struct process_entry
     HANDLE overlapped_event;
 };
 
+#ifndef SERVICE_SID_TYPE_NONE
+#define SERVICE_SID_TYPE_NONE         0x00000000
+#define SERVICE_SID_TYPE_UNRESTRICTED 0x00000001
+#define SERVICE_SID_TYPE_RESTRICTED   0x00000003
+#endif
+
 struct service_entry
 {
     struct list entry;
@@ -55,6 +61,8 @@ struct service_entry
     HANDLE status_changed_event;
     QUERY_SERVICE_CONFIGW config;
     DWORD preshutdown_timeout;
+    DWORD service_sid_type;
+    LPWSTR required_privileges;
     LPWSTR description;
     LPWSTR dependOnServices;
     LPWSTR dependOnGroups;

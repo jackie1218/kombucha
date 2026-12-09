@@ -68,7 +68,9 @@ AddReg=\
     Misc,\
     OLE,\
     Printing,\
-    Services, \
+    Services,\
+    Servicing,\
+    ServicingClasses,\
     SessionMgr,\
     ThemeManager
 
@@ -76,12 +78,14 @@ AddReg=\
 Needs=BaseInstall
 WineFakeDlls=FakeDllsWin32
 AddReg=\
+    Servicing.ntx86,\
     VCRuntime.ntx86
 
 [DefaultInstall.ntx86]
 Needs=BaseInstall
 WineFakeDlls=FakeDllsWin32
 AddReg=\
+    Servicing.ntx86,\
     VCRuntime.ntx86,\
     VersionInfo
 
@@ -89,6 +93,7 @@ AddReg=\
 Needs=BaseInstall
 WineFakeDlls=FakeDllsWin32
 AddReg=\
+    Servicing.ntx86,\
     VersionInfo
 
 [DefaultInstall.ntamd64]
@@ -96,6 +101,7 @@ Needs=BaseInstall
 WineFakeDlls=FakeDllsWin64
 AddReg=\
     CurrentVersionWow64.ntamd64,\
+    Servicing.ntamd64,\
     VCRuntime.ntamd64,\
     VersionInfo
 
@@ -104,6 +110,7 @@ Needs=BaseInstall
 WineFakeDlls=FakeDllsWin64
 AddReg=\
     CurrentVersionWow64.ntarm64,\
+    Servicing.ntarm64,\
     VCRuntime.ntamd64,\
     VCRuntime.ntarm64,\
     VersionInfo
@@ -119,6 +126,7 @@ AddReg=\
     LicenseInformation,\
     MCI,\
     Misc,\
+    ServicingClasses,\
     VersionInfo
 
 [Wow64Install.ntx86]
@@ -151,6 +159,7 @@ AddService=FontCache,0,FontCacheService
 AddService=Schedule,0,TaskSchedulerService
 AddService=Winmgmt,0,WinmgmtService
 AddService=wuauserv,0,wuauService
+AddService=TrustedInstaller,0,TrustedInstallerService
 AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
@@ -172,6 +181,7 @@ AddService=FontCache,0,FontCacheService
 AddService=Schedule,0,TaskSchedulerService
 AddService=Winmgmt,0,WinmgmtService
 AddService=wuauserv,0,wuauService
+AddService=TrustedInstaller,0,TrustedInstallerService
 AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
@@ -193,6 +203,7 @@ AddService=FontCache,0,FontCacheService
 AddService=Schedule,0,TaskSchedulerService
 AddService=Winmgmt,0,WinmgmtService
 AddService=wuauserv,0,wuauService
+AddService=TrustedInstaller,0,TrustedInstallerService
 AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
@@ -214,6 +225,7 @@ AddService=FontCache,0,FontCacheService
 AddService=Schedule,0,TaskSchedulerService
 AddService=Winmgmt,0,WinmgmtService
 AddService=wuauserv,0,wuauService
+AddService=TrustedInstaller,0,TrustedInstallerService
 AddService=NDIS,0x800,NDISService
 AddService=nsiproxy,0x800,NsiProxyService
 
@@ -794,6 +806,7 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
 11,,services.exe,-
 11,,spoolsv.exe,-
 11,,termsv.exe,-
+11,,trustedinstaller.exe,-
 11,,wineboot.exe,-
 11,,winemenubuilder.exe,-
 11,,wuauserv.exe,-
@@ -828,6 +841,8 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
 10,logs,
 10,performance\winsat\datastore,
 10,security,
+10,servicing,
+10,servicing\Packages,
 10,tasks,
 10,temp,
 11,catroot,
@@ -838,6 +853,8 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.51.362
 10,,hh.exe
 10,,notepad.exe
 10,,regedit.exe
+10,servicing,TrustedInstaller.exe,trustedinstaller.exe
+11,,trustedinstaller.exe,-
 11,,explorer.exe
 11,,iexplore.exe
 11,,notepad.exe
@@ -1138,6 +1155,106 @@ ServiceType=32
 StartType=3
 ErrorControl=1
 
+[TrustedInstallerService]
+AddReg=TrustedInstallerServiceKeys
+Description="@%10%\servicing\TrustedInstaller.exe,-101"
+DisplayName="Windows Modules Installer"
+ServiceBinary="%10%\servicing\TrustedInstaller.exe"
+ServiceType=16
+StartType=3
+ErrorControl=1
+LoadOrderGroup="ProfSvc_Group"
+
+[TrustedInstallerServiceKeys]
+HKR,,"ObjectName",2,"localSystem"
+HKR,,"ServiceSidType",0x10001,1
+HKR,,"PreshutdownTimeout",0x10001,0x36ee80
+HKR,,"BlockTime",0x10001,0x2a30
+HKR,,"BlockTimeIncrement",0x10001,0x384
+HKR,,"FailureActions",1,84,03,00,00,00,00,00,00,00,00,00,00,03,00,00,00,14,00,00,00,01,00,00,00,c0,d4,01,00,01,00,00,00,e0,93,04,00,00,00,00,00,00,00,00,00
+
+[ServicingClasses]
+HKCR,AppID\{752073A2-23F2-4396-85F0-8FDB879ED0ED},,2,"Trusted Installer Service"
+HKCR,AppID\{752073A2-23F2-4396-85F0-8FDB879ED0ED},"LocalService",2,"TrustedInstaller"
+HKCR,CLSID\{752073A1-23F2-4396-85F0-8FDB879ED0ED},,2,"Component Based Servicing Session"
+HKCR,CLSID\{752073A1-23F2-4396-85F0-8FDB879ED0ED},"AppID",2,"{752073A2-23F2-4396-85F0-8FDB879ED0ED}"
+HKCR,CLSID\{4729DC2B-36FF-405F-BD36-F45113ADB052},,2,"Component Based Servicing Retry Session"
+HKCR,CLSID\{4729DC2B-36FF-405F-BD36-F45113ADB052},"AppID",2,"{752073A2-23F2-4396-85F0-8FDB879ED0ED}"
+
+[Servicing]
+HKLM,%CurrentVersion%\Component Based Servicing,"EnableLog",0x10003,1
+HKLM,%CurrentVersion%\Component Based Servicing,"ExecuteState",0x10003,0xffffffff
+HKLM,%CurrentVersion%\Component Based Servicing,"Corrupt",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\Version,"10.0.19045.5796",0x00020002,"%SystemRoot%\servicing"
+HKLM,%CurrentVersion%\Component Based Servicing\Interface,"ServicingInProgress",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\SessionsPending,"Exclusive",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\SessionsPending,"TotalSessionPhases",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\PackageDetect,,16
+HKLM,%CurrentVersion%\Component Based Servicing\PackageIndex,,16
+HKLM,%CurrentVersion%\Component Based Servicing\UpdateDetect,,16
+HKLM,%CurrentVersion%\Component Based Servicing\ComponentDetect,,16
+HKLM,%CurrentVersion%\Component Based Servicing\Packages,,16
+
+[Servicing.ntamd64]
+HKLM,%CurrentVersion%\Component Based Servicing,"ProcessorArchitecture",0x10003,9
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"CurrentState",0x10003,0x80
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"Visibility",0x10003,1
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"InstallClient",2,"Wine"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"InstallName",2,"Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1.mum"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"InstallLocation",2,"%10%\servicing\Packages"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"InstallUser",2,"S-1-5-18"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1,"SelfUpdate",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"NetFx3",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"NetFx4-AdvSrvs",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"NetFx4",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"NetFx4Extended-ASPNET45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"WCF-Services45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"WCF-HTTP-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"WCF-TCP-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"WCF-Pipe-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"WCF-MSMQ-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.19045.1\Updates,"WCF-TCP-PortSharing45",0x10003,0x40
+
+[Servicing.ntarm64]
+HKLM,%CurrentVersion%\Component Based Servicing,"ProcessorArchitecture",0x10003,12
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"CurrentState",0x10003,0x80
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"Visibility",0x10003,1
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"InstallClient",2,"Wine"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"InstallName",2,"Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1.mum"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"InstallLocation",2,"%10%\servicing\Packages"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"InstallUser",2,"S-1-5-18"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1,"SelfUpdate",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"NetFx3",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"NetFx4-AdvSrvs",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"NetFx4",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"NetFx4Extended-ASPNET45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"WCF-Services45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"WCF-HTTP-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"WCF-TCP-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"WCF-Pipe-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"WCF-MSMQ-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~arm64~~10.0.19045.1\Updates,"WCF-TCP-PortSharing45",0x10003,0x40
+
+[Servicing.ntx86]
+HKLM,%CurrentVersion%\Component Based Servicing,"ProcessorArchitecture",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"CurrentState",0x10003,0x80
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"Visibility",0x10003,1
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"InstallClient",2,"Wine"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"InstallName",2,"Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1.mum"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"InstallLocation",2,"%10%\servicing\Packages"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"InstallUser",2,"S-1-5-18"
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1,"SelfUpdate",0x10003,0
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"NetFx3",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"NetFx4-AdvSrvs",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"NetFx4",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"NetFx4Extended-ASPNET45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"WCF-Services45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"WCF-HTTP-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"WCF-TCP-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"WCF-Pipe-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"WCF-MSMQ-Activation45",0x10003,0x40
+HKLM,%CurrentVersion%\Component Based Servicing\Packages\Microsoft-Windows-Foundation-Package~31bf3856ad364e35~x86~~10.0.19045.1\Updates,"WCF-TCP-PortSharing45",0x10003,0x40
+
 [Services]
 HKLM,%CurrentVersion%\RunServices,"winemenubuilder",2,"%11%\winemenubuilder.exe -a -r"
 HKLM,"System\CurrentControlSet\Services\Dnscache\Parameters",,16
@@ -1205,6 +1322,7 @@ HKLM,Software\Wow6432Node\Microsoft\SystemCertificates,"SymbolicLinkValue",0x600
 HKLM,Software\Wow6432Node\Microsoft\TermServLicensing,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\TermServLicensing"
 HKLM,Software\Wow6432Node\Microsoft\Transaction Server,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\Transaction Server"
 HKLM,Software\Wow6432Node\Microsoft\Windows\CurrentVersion\App Paths,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\Windows\CurrentVersion\App Paths"
+HKLM,Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Component Based Servicing,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\Windows\CurrentVersion\Component Based Servicing"
 HKLM,Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Control Panel\Cursors\Schemes,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\Windows\CurrentVersion\Control Panel\Cursors\Schemes"
 HKLM,Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers"
 HKLM,Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Explorer\DriveIcons,"SymbolicLinkValue",0x60000,"\Registry\Machine\Software\Microsoft\Windows\CurrentVersion\Explorer\DriveIcons"

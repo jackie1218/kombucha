@@ -1011,8 +1011,45 @@ DWORD __cdecl svcctl_ChangeServiceConfig2W( SC_RPC_HANDLE hService, SC_RPC_CONFI
         service_unlock( service->service_entry );
         break;
     case SERVICE_CONFIG_SERVICE_SID_INFO:
-        WINE_FIXME( "SERVICE_CONFIG_SERVICE_SID_INFO not implemented: type %lu\n",
-                    config.sid->dwServiceSidType );
+        if (!config.sid)
+            return ERROR_INVALID_PARAMETER;
+        WINE_TRACE( "changing service %p sid type to %lu\n", service, config.sid->dwServiceSidType );
+        if (config.sid->dwServiceSidType != SERVICE_SID_TYPE_NONE &&
+            config.sid->dwServiceSidType != SERVICE_SID_TYPE_UNRESTRICTED &&
+            config.sid->dwServiceSidType != SERVICE_SID_TYPE_RESTRICTED)
+            return ERROR_INVALID_PARAMETER;
+
+        service_lock( service->service_entry );
+        service->service_entry->service_sid_type = config.sid->dwServiceSidType;
+        save_service_config( service->service_entry );
+        service_unlock( service->service_entry );
+        break;
+    case SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO:
+        {
+            WCHAR *privs = NULL;
+
+            if (!config.privinfo)
+                return ERROR_INVALID_PARAMETER;
+
+            if (config.privinfo->cbRequiredPrivileges && config.privinfo->pRequiredPrivileges)
+            {
+                const WCHAR *src = (const WCHAR *)config.privinfo->pRequiredPrivileges;
+                if (!check_multisz( src, config.privinfo->cbRequiredPrivileges ))
+                    return ERROR_INVALID_PARAMETER;
+                if (src[0])
+                {
+                    if (!(privs = malloc( config.privinfo->cbRequiredPrivileges )))
+                        return ERROR_NOT_ENOUGH_MEMORY;
+                    memcpy( privs, src, config.privinfo->cbRequiredPrivileges );
+                }
+            }
+
+            service_lock( service->service_entry );
+            free( service->service_entry->required_privileges );
+            service->service_entry->required_privileges = privs;
+            save_service_config( service->service_entry );
+            service_unlock( service->service_entry );
+        }
         break;
     default:
         WINE_FIXME("level %lu not implemented\n", config.dwInfoLevel);
@@ -1064,7 +1101,19 @@ DWORD __cdecl svcctl_QueryServiceConfig2W( SC_RPC_HANDLE hService, DWORD level,
     break;
 
     case SERVICE_CONFIG_PRESHUTDOWN_INFO:
+    {
+        HKEY hkey;
+        DWORD reg_val = 0;
+
         service_lock(service->service_entry);
+        if (!RegOpenKeyExW(service->service_entry->db->root_key, service->service_entry->name, 0, KEY_READ, &hkey))
+        {
+            DWORD type = 0, sz = sizeof(reg_val);
+            if (!RegQueryValueExW(hkey, L"PreshutdownTimeout", NULL, &type, (BYTE *)&reg_val, &sz) &&
+                type == REG_DWORD && sz == sizeof(reg_val))
+                service->service_entry->preshutdown_timeout = reg_val;
+            RegCloseKey(hkey);
+        }
 
         *needed = sizeof(SERVICE_PRESHUTDOWN_INFO);
         if (size >= *needed)
@@ -1074,6 +1123,7 @@ DWORD __cdecl svcctl_QueryServiceConfig2W( SC_RPC_HANDLE hService, DWORD level,
 
         service_unlock(service->service_entry);
         break;
+    }
 
     case SERVICE_CONFIG_DELAYED_AUTO_START_INFO:
         service_lock(service->service_entry);
@@ -1086,6 +1136,65 @@ DWORD __cdecl svcctl_QueryServiceConfig2W( SC_RPC_HANDLE hService, DWORD level,
 
         service_unlock(service->service_entry);
         break;
+
+    case SERVICE_CONFIG_SERVICE_SID_INFO:
+    {
+        HKEY hkey;
+        DWORD reg_val = 0;
+
+        service_lock(service->service_entry);
+        if (!RegOpenKeyExW(service->service_entry->db->root_key, service->service_entry->name, 0, KEY_READ, &hkey))
+        {
+            DWORD type = 0, sz = sizeof(reg_val);
+            if (!RegQueryValueExW(hkey, L"ServiceSidType", NULL, &type, (BYTE *)&reg_val, &sz) &&
+                type == REG_DWORD && sz == sizeof(reg_val))
+                service->service_entry->service_sid_type = reg_val;
+            RegCloseKey(hkey);
+        }
+
+        *needed = sizeof(SERVICE_SID_INFO);
+        if (size >= *needed)
+            ((SERVICE_SID_INFO *)buffer)->dwServiceSidType =
+                service->service_entry->service_sid_type;
+        else err = ERROR_INSUFFICIENT_BUFFER;
+
+        service_unlock(service->service_entry);
+        break;
+    }
+
+    case SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO:
+    {
+        struct service_description *priv = (struct service_description *)buffer;
+        DWORD total_size = sizeof(*priv);
+        DWORD priv_bytes = 0;
+
+        service_lock(service->service_entry);
+        if (service->service_entry->required_privileges && service->service_entry->required_privileges[0])
+        {
+            const WCHAR *p = service->service_entry->required_privileges;
+            while (*p) p += lstrlenW(p) + 1;
+            priv_bytes = (DWORD)((p - service->service_entry->required_privileges + 1) * sizeof(WCHAR));
+            total_size = FIELD_OFFSET(struct service_description, description) + priv_bytes;
+        }
+
+        *needed = total_size;
+        if (size >= total_size)
+        {
+            if (priv_bytes)
+            {
+                memcpy( priv->description, service->service_entry->required_privileges, priv_bytes );
+                priv->size = (USHORT)priv_bytes;
+            }
+            else
+            {
+                priv->description[0] = 0;
+                priv->size = 0;
+            }
+        }
+        else err = ERROR_INSUFFICIENT_BUFFER;
+        service_unlock(service->service_entry);
+        break;
+    }
 
     default:
         WINE_FIXME("level %lu not implemented\n", level);

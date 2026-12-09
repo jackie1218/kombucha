@@ -500,9 +500,24 @@ BOOL WINAPI DECLSPEC_HOTPATCH ChangeServiceConfig2A( SC_HANDLE service, DWORD le
         free( faw.lpRebootMsg );
         free( faw.lpCommand );
     }
-    else if (level == SERVICE_CONFIG_PRESHUTDOWN_INFO || level == SERVICE_CONFIG_DELAYED_AUTO_START_INFO)
+    else if (level == SERVICE_CONFIG_PRESHUTDOWN_INFO || level == SERVICE_CONFIG_DELAYED_AUTO_START_INFO ||
+             level == SERVICE_CONFIG_SERVICE_SID_INFO)
     {
         r = ChangeServiceConfig2W( service, level, info );
+    }
+    else if (level == SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO)
+    {
+        SERVICE_REQUIRED_PRIVILEGES_INFOA *privA = info;
+        SERVICE_REQUIRED_PRIVILEGES_INFOW privW;
+
+        if (!privA)
+        {
+            SetLastError( ERROR_INVALID_PARAMETER );
+            return FALSE;
+        }
+        privW.pmszRequiredPrivileges = strdup_multi_AtoW( privA->pmszRequiredPrivileges );
+        r = ChangeServiceConfig2W( service, level, &privW );
+        free( privW.pmszRequiredPrivileges );
     }
     else
         SetLastError( ERROR_INVALID_PARAMETER );
@@ -799,8 +814,24 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2A( SC_HANDLE service, DWORD lev
             break;
         case SERVICE_CONFIG_PRESHUTDOWN_INFO:
         case SERVICE_CONFIG_DELAYED_AUTO_START_INFO:
+        case SERVICE_CONFIG_SERVICE_SID_INFO:
             if (buffer && bufferW && *ret_size <= size)
                 memcpy(buffer, bufferW, *ret_size);
+            break;
+        case SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO:
+            if (buffer && bufferW)
+            {
+                SERVICE_REQUIRED_PRIVILEGES_INFOA *privA = (SERVICE_REQUIRED_PRIVILEGES_INFOA *)buffer;
+                SERVICE_REQUIRED_PRIVILEGES_INFOW *privW = (SERVICE_REQUIRED_PRIVILEGES_INFOW *)bufferW;
+                if (privW->pmszRequiredPrivileges && size > sizeof(*privA))
+                {
+                    DWORD len = multisz_size( privW->pmszRequiredPrivileges ) / sizeof(WCHAR);
+                    privA->pmszRequiredPrivileges = (char *)(privA + 1);
+                    WideCharToMultiByte( CP_ACP, 0, privW->pmszRequiredPrivileges, len,
+                                         privA->pmszRequiredPrivileges, size - sizeof(*privA), NULL, NULL );
+                }
+                else privA->pmszRequiredPrivileges = NULL;
+            }
             break;
         default:
             FIXME("conversion W->A not implemented for level %ld\n", level);
@@ -818,7 +849,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2A( SC_HANDLE service, DWORD lev
 BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2W( SC_HANDLE service, DWORD level, BYTE *buffer,
                                                     DWORD size, DWORD *ret_size )
 {
-    BYTE *bufptr;
+    BYTE *bufptr, dummy = 0;
     DWORD err;
 
     TRACE( "%p %lu %p %lu %p\n", service, level, buffer, size, ret_size );
@@ -832,7 +863,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2W( SC_HANDLE service, DWORD lev
     switch (level)
     {
     case SERVICE_CONFIG_DESCRIPTION:
-        if (!(bufptr = malloc( size )))
+    case SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO:
+        if (!(bufptr = malloc( size ? size : 1 )))
         {
             SetLastError( ERROR_NOT_ENOUGH_MEMORY );
             return FALSE;
@@ -841,7 +873,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2W( SC_HANDLE service, DWORD lev
 
     case SERVICE_CONFIG_PRESHUTDOWN_INFO:
     case SERVICE_CONFIG_DELAYED_AUTO_START_INFO:
-        bufptr = buffer;
+    case SERVICE_CONFIG_SERVICE_SID_INFO:
+        bufptr = buffer ? buffer : &dummy;
         break;
 
     default:
@@ -852,7 +885,8 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2W( SC_HANDLE service, DWORD lev
 
     if (!ret_size)
     {
-        if (level == SERVICE_CONFIG_DESCRIPTION) free( bufptr );
+        if (level == SERVICE_CONFIG_DESCRIPTION || level == SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO)
+            free( bufptr );
         SetLastError(ERROR_INVALID_ADDRESS);
         return FALSE;
     }
@@ -905,8 +939,44 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2W( SC_HANDLE service, DWORD lev
         free( bufptr );
         break;
     }
+    case SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO:
+    {
+        SERVICE_REQUIRED_PRIVILEGES_INFOW *priv = (SERVICE_REQUIRED_PRIVILEGES_INFOW *)buffer;
+        struct service_description *s = (struct service_description *)bufptr;
+
+        if (err != ERROR_SUCCESS && err != ERROR_INSUFFICIENT_BUFFER)
+        {
+            free( bufptr );
+            SetLastError( err );
+            return FALSE;
+        }
+
+        if (*ret_size == sizeof(*s))
+            *ret_size = sizeof(*priv);
+        else
+            *ret_size = *ret_size - FIELD_OFFSET(struct service_description, description) + sizeof(*priv);
+
+        if (size < *ret_size)
+        {
+            free( bufptr );
+            SetLastError( ERROR_INSUFFICIENT_BUFFER );
+            return FALSE;
+        }
+        if (priv)
+        {
+            if (!s->size) priv->pmszRequiredPrivileges = NULL;
+            else
+            {
+                priv->pmszRequiredPrivileges = (WCHAR *)(priv + 1);
+                memcpy( priv->pmszRequiredPrivileges, s->description, s->size );
+            }
+        }
+        free( bufptr );
+        break;
+    }
     case SERVICE_CONFIG_PRESHUTDOWN_INFO:
     case SERVICE_CONFIG_DELAYED_AUTO_START_INFO:
+    case SERVICE_CONFIG_SERVICE_SID_INFO:
         return set_error( err );
 
     default:

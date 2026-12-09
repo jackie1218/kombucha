@@ -1,0 +1,11 @@
+MODULE    = trustedinstaller.exe
+IMPORTS   = advapi32 ole32
+ENABLE_ARCHS = $(HOST_ARCH)
+
+EXTRADLLFLAGS = -mwindows -municode
+
+VER_PRODUCTVERSION = 10,0,19045,5796
+
+SOURCES = \
+	main.c \
+	trustedinstaller.rc
