@@ -583,11 +583,17 @@ HRESULT WINAPI Bcp47GetLanguageName(HSTRING bcp47_tag, HSTRING *display_name)
         if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_READ, &hkey) == ERROR_SUCCESS)
         {
             DWORD type = 0, sz = sizeof(name);
+            name[0] = 0;
             if (RegQueryValueExW(hkey, L"CachedLanguageName", NULL, &type, (BYTE *)name, &sz) == ERROR_SUCCESS &&
-                type == REG_SZ && name[0])
+                type == REG_SZ && sz >= sizeof(WCHAR))
             {
-                name[ARRAY_SIZE(name) - 1] = 0;
-                RegCloseKey(hkey);
+                size_t cch = sz / sizeof(WCHAR);
+                if (cch >= ARRAY_SIZE(name)) cch = ARRAY_SIZE(name) - 1;
+                name[cch] = 0;
+            }
+            RegCloseKey(hkey);
+            if (name[0])
+            {
                 if (name[0] == L'@')
                 {
                     typedef HRESULT (WINAPI *pSHLoadIndirectString)(PCWSTR, PWSTR, UINT, void **);
@@ -608,10 +614,6 @@ HRESULT WINAPI Bcp47GetLanguageName(HSTRING bcp47_tag, HSTRING *display_name)
                 {
                     return create_hstring_from_wstr(name, display_name);
                 }
-            }
-            else
-            {
-                RegCloseKey(hkey);
             }
         }
     }
@@ -1016,6 +1018,7 @@ HRESULT WINAPI LanguageListAsMuiForm(WCHAR in_delimiter, HSTRING in_list,
 {
     struct bcp47_strlist in_items, out_items;
     const WCHAR *raw;
+    UINT32 raw_len = 0;
     BOOL has_nul = FALSE;
     size_t i;
     HRESULT hr;
@@ -1029,12 +1032,12 @@ HRESULT WINAPI LanguageListAsMuiForm(WCHAR in_delimiter, HSTRING in_list,
     WindowsStringHasEmbeddedNull(in_list, &has_nul);
     if (has_nul && in_delimiter != 0) return E_INVALIDARG;
 
-    raw = WindowsGetStringRawBuffer(in_list, NULL);
-    if (!raw || !raw[0]) return S_OK;
+    raw = WindowsGetStringRawBuffer(in_list, &raw_len);
+    if (!raw || raw_len == 0) return S_OK;
 
     bcp47_strlist_init(&in_items);
     bcp47_strlist_init(&out_items);
-    bcp47_strlist_split(&in_items, raw, in_delimiter);
+    bcp47_strlist_split_n(&in_items, raw, raw_len, in_delimiter);
 
     for (i = 0; i < in_items.count; i++)
     {
@@ -1397,11 +1400,15 @@ HRESULT WINAPI GetApplicationLanguageOverride(PCWSTR package_family_name, HSTRIN
 
     if (SUCCEEDED(open_app_override_key(pfn, KEY_READ, FALSE, &hkey)))
     {
+        buf[0] = 0;
         if (RegQueryValueExW(hkey, L"LanguageOverride", NULL, &type, (BYTE *)buf, &sz) == ERROR_SUCCESS &&
-            type == REG_SZ && buf[0])
+            type == REG_SZ && sz >= sizeof(WCHAR))
         {
-            buf[ARRAY_SIZE(buf) - 1] = 0;
-            hr = create_hstring_from_wstr(buf, override_tag);
+            size_t cch = sz / sizeof(WCHAR);
+            if (cch >= ARRAY_SIZE(buf)) cch = ARRAY_SIZE(buf) - 1;
+            buf[cch] = 0;
+            if (buf[0])
+                hr = create_hstring_from_wstr(buf, override_tag);
         }
         RegCloseKey(hkey);
     }

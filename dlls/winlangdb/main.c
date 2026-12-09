@@ -948,7 +948,7 @@ HRESULT WINAPI EnsureLanguageProfileExists(void)
     return S_OK;
 }
 
-static HRESULT validate_hstring_list(HSTRING language_list, WCHAR delimiter, const WCHAR **raw_out)
+static HRESULT validate_hstring_list(HSTRING language_list, WCHAR delimiter, const WCHAR **raw_out, UINT32 *len_out)
 {
     BOOL has_nul = FALSE;
     const WCHAR *raw;
@@ -961,41 +961,57 @@ static HRESULT validate_hstring_list(HSTRING language_list, WCHAR delimiter, con
     raw = WindowsGetStringRawBuffer(language_list, &len);
     if (!raw || len == 0) return E_INVALIDARG;
     *raw_out = raw;
+    *len_out = len;
     return S_OK;
+}
+
+static HRESULT call_set_user_languages(WCHAR delimiter, HSTRING language_list, BOOL core, BOOL skip_speller)
+{
+    const WCHAR *raw;
+    UINT32 len = 0;
+    WCHAR *nul_buf = NULL;
+    const WCHAR *arg;
+    HRESULT hr;
+
+    hr = validate_hstring_list(language_list, delimiter, &raw, &len);
+    if (FAILED(hr)) return hr;
+
+    if (delimiter == 0)
+    {
+        /* Guarantee double-NUL termination for delimiter == 0 multi-string */
+        nul_buf = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, ((SIZE_T)len + 2) * sizeof(WCHAR));
+        if (!nul_buf) return E_OUTOFMEMORY;
+        memcpy(nul_buf, raw, (SIZE_T)len * sizeof(WCHAR));
+        arg = nul_buf;
+    }
+    else
+    {
+        arg = raw;
+    }
+
+    if (core)
+        hr = SetUserLanguagesInternalCore(delimiter, arg, skip_speller);
+    else
+        hr = SetUserLanguagesInternal(delimiter, arg);
+
+    HeapFree(GetProcessHeap(), 0, nul_buf);
+    return hr;
 }
 
 HRESULT WINAPI SetUserLanguages(WCHAR delimiter, HSTRING language_list)
 {
-    const WCHAR *raw;
-    HRESULT hr;
-
     TRACE("(%lc, %s)\n", delimiter, debugstr_hstring(language_list));
-
-    hr = validate_hstring_list(language_list, delimiter, &raw);
-    if (FAILED(hr)) return hr;
-    return SetUserLanguagesInternal(delimiter, raw);
+    return call_set_user_languages(delimiter, language_list, FALSE, FALSE);
 }
 
 HRESULT WINAPI SetUserLanguagesCore(WCHAR delimiter, HSTRING language_list)
 {
-    const WCHAR *raw;
-    HRESULT hr;
-
     TRACE("(%lc, %s)\n", delimiter, debugstr_hstring(language_list));
-
-    hr = validate_hstring_list(language_list, delimiter, &raw);
-    if (FAILED(hr)) return hr;
-    return SetUserLanguagesInternalCore(delimiter, raw, FALSE);
+    return call_set_user_languages(delimiter, language_list, TRUE, FALSE);
 }
 
 HRESULT WINAPI SetUserLanguagesNoSpeller(WCHAR delimiter, HSTRING language_list)
 {
-    const WCHAR *raw;
-    HRESULT hr;
-
     TRACE("(%lc, %s)\n", delimiter, debugstr_hstring(language_list));
-
-    hr = validate_hstring_list(language_list, delimiter, &raw);
-    if (FAILED(hr)) return hr;
-    return SetUserLanguagesInternalCore(delimiter, raw, TRUE);
+    return call_set_user_languages(delimiter, language_list, TRUE, TRUE);
 }

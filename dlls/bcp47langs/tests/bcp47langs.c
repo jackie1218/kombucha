@@ -534,6 +534,14 @@ static void test_distance_and_resolution(void)
     check_hstr(out, L"de-DE,en-US", "LanguageListAsMuiForm");
     WindowsDeleteString(out);
     WindowsDeleteString(ha);
+
+    /* LanguageListAsMuiForm with delimiter == 0 (single-NUL-terminated HSTRING) */
+    ok(WindowsCreateString(L"de-AT\0en-US", 11, &ha) == S_OK, "create NUL-delimited HSTRING\n");
+    hr = LanguageListAsMuiForm(0, ha, ',', &out);
+    ok(hr == S_OK, "LanguageListAsMuiForm(0) hr %#lx\n", hr);
+    check_hstr(out, L"de-DE,en-US", "LanguageListAsMuiForm(0)");
+    WindowsDeleteString(out);
+    WindowsDeleteString(ha);
 }
 
 static void test_relevant_locales_and_profile(void)

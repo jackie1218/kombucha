@@ -93,6 +93,7 @@ void bcp47_strlist_free(struct bcp47_strlist *list);
 BOOL bcp47_strlist_push(struct bcp47_strlist *list, const WCHAR *str);
 BOOL bcp47_strlist_push_unique(struct bcp47_strlist *list, const WCHAR *str);
 BOOL bcp47_strlist_split(struct bcp47_strlist *list, const WCHAR *str, WCHAR delim);
+BOOL bcp47_strlist_split_n(struct bcp47_strlist *list, const WCHAR *str, size_t total_len, WCHAR delim);
 HRESULT bcp47_strlist_join_hstring(const struct bcp47_strlist *list, WCHAR delim, HSTRING *out);
 HRESULT bcp47_strlist_join_alloc(const struct bcp47_strlist *list, WCHAR delim, WCHAR **out, size_t *cch_out);
 

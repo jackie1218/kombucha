@@ -344,6 +344,22 @@ static void test_profile_writers(void)
     ok(SetUserLanguages(';', in) == S_OK, "SetUserLanguages failed\n");
     WindowsDeleteString(in);
 
+    /* delimiter == 0 multi-tag HSTRING round-trip (single-NUL HSTRING buffer) */
+    ok(WindowsCreateString(L"en-US\0fr-FR", 11, &in) == S_OK, "create NUL-delim HSTRING\n");
+    ok(SetUserLanguages(0, in) == S_OK, "SetUserLanguages(0) failed\n");
+    WindowsDeleteString(in);
+    ok(GetUserLanguages(';', &out) == S_OK, "GetUserLanguages after delim 0\n");
+    check_hstr(out, L"en-US;fr-FR", "UserLanguages after SetUserLanguages(0)");
+    WindowsDeleteString(out);
+
+    /* Round-trip GetUserLanguages(0, ...) directly back into SetUserLanguagesNoSpeller(0, ...) */
+    ok(GetUserLanguages(0, &in) == S_OK && in != NULL, "GetUserLanguages(0) failed\n");
+    ok(SetUserLanguagesNoSpeller(0, in) == S_OK, "SetUserLanguagesNoSpeller(0) failed\n");
+    WindowsDeleteString(in);
+    ok(GetUserLanguages(';', &out) == S_OK, "GetUserLanguages after round-trip\n");
+    check_hstr(out, L"en-US;fr-FR", "UserLanguages after delim 0 round-trip");
+    WindowsDeleteString(out);
+
     /* Negative tests for SetUserLanguages* */
     ok(SetUserLanguages(';', NULL) == E_INVALIDARG, "NULL list\n");
     ok(SetUserLanguagesCore(';', NULL) == E_INVALIDARG, "NULL core\n");

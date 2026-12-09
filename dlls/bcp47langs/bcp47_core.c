@@ -134,6 +134,35 @@ BOOL bcp47_strlist_split(struct bcp47_strlist *list, const WCHAR *str, WCHAR del
     return TRUE;
 }
 
+BOOL bcp47_strlist_split_n(struct bcp47_strlist *list, const WCHAR *str, size_t total_len, WCHAR delim)
+{
+    size_t pos = 0;
+
+    if (!str || total_len == 0) return TRUE;
+
+    while (pos < total_len)
+    {
+        size_t end = pos;
+        while (end < total_len && str[end] != delim) end++;
+        if (end > pos)
+        {
+            size_t len = end - pos;
+            WCHAR *part = HeapAlloc(GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR));
+            if (!part) return FALSE;
+            memcpy(part, str + pos, len * sizeof(WCHAR));
+            part[len] = 0;
+            if (!bcp47_strlist_push(list, part))
+            {
+                HeapFree(GetProcessHeap(), 0, part);
+                return FALSE;
+            }
+            HeapFree(GetProcessHeap(), 0, part);
+        }
+        pos = (end < total_len) ? end + 1 : total_len;
+    }
+    return TRUE;
+}
+
 HRESULT bcp47_strlist_join_alloc(const struct bcp47_strlist *list, WCHAR delim, WCHAR **out, size_t *cch_out)
 {
     size_t i, total = 0;
@@ -668,23 +697,28 @@ static BOOL check_mui_fallback_list(const WCHAR *value_name, const WCHAR *norm_t
                       0, KEY_READ, &hkey) != ERROR_SUCCESS)
         return FALSE;
 
+    buf[0] = 0;
     if (RegQueryValueExW(hkey, value_name, NULL, &type, (BYTE *)buf, &size) == ERROR_SUCCESS &&
-        (type == REG_SZ || type == REG_EXPAND_SZ))
+        (type == REG_SZ || type == REG_EXPAND_SZ) && size >= sizeof(WCHAR))
     {
         struct bcp47_strlist list;
-        size_t i;
-        buf[ARRAY_SIZE(buf) - 1] = 0;
-        bcp47_strlist_init(&list);
-        bcp47_strlist_split(&list, buf, L';');
-        for (i = 0; i < list.count; i++)
+        size_t i, cch = size / sizeof(WCHAR);
+        if (cch >= ARRAY_SIZE(buf)) cch = ARRAY_SIZE(buf) - 1;
+        buf[cch] = 0;
+        if (buf[0])
         {
-            if (!_wcsicmp(list.items[i], norm_tag))
+            bcp47_strlist_init(&list);
+            bcp47_strlist_split(&list, buf, L';');
+            for (i = 0; i < list.count; i++)
             {
-                found = TRUE;
-                break;
+                if (!_wcsicmp(list.items[i], norm_tag))
+                {
+                    found = TRUE;
+                    break;
+                }
             }
+            bcp47_strlist_free(&list);
         }
-        bcp47_strlist_free(&list);
     }
 
     RegCloseKey(hkey);

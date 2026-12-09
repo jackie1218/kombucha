@@ -232,11 +232,15 @@ static void get_app_or_user_languages(PCWSTR package_name, struct bcp47_strlist 
         {
             WCHAR ov[LOCALE_NAME_MAX_LENGTH];
             DWORD type = 0, sz = sizeof(ov);
+            ov[0] = 0;
             if (RegQueryValueExW(hkey, L"LanguageOverride", NULL, &type, (BYTE *)ov, &sz) == ERROR_SUCCESS &&
-                type == REG_SZ && ov[0])
+                type == REG_SZ && sz >= sizeof(WCHAR))
             {
-                ov[ARRAY_SIZE(ov) - 1] = 0;
-                bcp47_strlist_push_unique(out, ov);
+                size_t cch = sz / sizeof(WCHAR);
+                if (cch >= ARRAY_SIZE(ov)) cch = ARRAY_SIZE(ov) - 1;
+                ov[cch] = 0;
+                if (ov[0])
+                    bcp47_strlist_push_unique(out, ov);
             }
             type = 0;
             sz = 0;
