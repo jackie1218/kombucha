@@ -1849,11 +1849,27 @@ void init_registry(void)
                                                'M','a','c','h','i','n','e','\\',
                                                'S','y','s','t','e','m','\\',
                                                'C','o','n','t','r','o','l','S','e','t','0','0','1'};
+    static const WCHAR hwprof_0001[] = {'S','y','s','t','e','m','\\',
+                                        'C','o','n','t','r','o','l','S','e','t','0','0','1','\\',
+                                        'H','a','r','d','w','a','r','e',' ','P','r','o','f','i','l','e','s','\\',
+                                        '0','0','0','1'};
+    static const WCHAR hwprof_current[] = {'S','y','s','t','e','m','\\',
+                                           'C','o','n','t','r','o','l','S','e','t','0','0','1','\\',
+                                           'H','a','r','d','w','a','r','e',' ','P','r','o','f','i','l','e','s','\\',
+                                           'C','u','r','r','e','n','t'};
+    static const WCHAR hwprof_0001_path[] = {'\\','R','e','g','i','s','t','r','y','\\',
+                                             'M','a','c','h','i','n','e','\\',
+                                             'S','y','s','t','e','m','\\',
+                                             'C','u','r','r','e','n','t','C','o','n','t','r','o','l','S','e','t','\\',
+                                             'H','a','r','d','w','a','r','e',' ','P','r','o','f','i','l','e','s','\\',
+                                             '0','0','0','1'};
     static const struct unicode_str root_name = { REGISTRY, sizeof(REGISTRY) };
     static const struct unicode_str HKLM_name = { HKLM, sizeof(HKLM) };
     static const struct unicode_str HKU_name = { HKU_default, sizeof(HKU_default) };
     static const struct unicode_str perflib_name = { perflib, sizeof(perflib) };
     static const struct unicode_str controlset_name = { controlset, sizeof(controlset) };
+    static const struct unicode_str hwprof_0001_name = { hwprof_0001, sizeof(hwprof_0001) };
+    static const struct unicode_str hwprof_current_name = { hwprof_current, sizeof(hwprof_current) };
 
     WCHAR *current_user_path;
     struct unicode_str current_user_str;
@@ -1890,6 +1906,14 @@ void init_registry(void)
         {
             key->flags |= KEY_SYMLINK;
             set_value( key, symlink_str, REG_LINK, controlset001_path, sizeof(controlset001_path) );
+            release_object( key );
+        }
+        if ((key = create_key_recursive( hklm, hwprof_0001_name, current_time )))
+            release_object( key );
+        if ((key = create_key_recursive( hklm, hwprof_current_name, current_time )))
+        {
+            key->flags |= KEY_SYMLINK;
+            set_value( key, symlink_str, REG_LINK, hwprof_0001_path, sizeof(hwprof_0001_path) );
             release_object( key );
         }
     }

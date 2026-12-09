@@ -50,6 +50,10 @@ struct cm_notify_context
     HDEVNOTIFY notify;
     void *user_data;
     PCM_NOTIFY_CALLBACK callback;
+    CRITICAL_SECTION cs;
+    CONDITION_VARIABLE cond;
+    ULONG active_callbacks;
+    BOOL unregistered;
 };
 
 CALLBACK DWORD devnotify_callback( HANDLE handle, DWORD flags, DEV_BROADCAST_HDR *header )
@@ -57,9 +61,18 @@ CALLBACK DWORD devnotify_callback( HANDLE handle, DWORD flags, DEV_BROADCAST_HDR
     struct cm_notify_context *ctx = handle;
     CM_NOTIFY_EVENT_DATA *event_data;
     CM_NOTIFY_ACTION action;
-    DWORD size, ret;
+    DWORD size, ret = 0;
 
     TRACE( "(%p, %#lx, %p)\n", handle, flags, header );
+
+    EnterCriticalSection( &ctx->cs );
+    if (ctx->unregistered)
+    {
+        LeaveCriticalSection( &ctx->cs );
+        return 0;
+    }
+    ctx->active_callbacks++;
+    LeaveCriticalSection( &ctx->cs );
 
     switch (flags)
     {
@@ -75,7 +88,7 @@ CALLBACK DWORD devnotify_callback( HANDLE handle, DWORD flags, DEV_BROADCAST_HDR
         break;
     default:
         FIXME( "Unexpected flags value: %#lx\n", flags );
-        return 0;
+        goto done;
     }
 
     switch (header->dbch_devicetype)
@@ -86,7 +99,7 @@ CALLBACK DWORD devnotify_callback( HANDLE handle, DWORD flags, DEV_BROADCAST_HDR
         UINT data_size = wcslen( iface->dbcc_name ) + 1;
 
         size = offsetof( CM_NOTIFY_EVENT_DATA, u.DeviceInterface.SymbolicLink[data_size] );
-        if (!(event_data = calloc( 1, size ))) return 0;
+        if (!(event_data = calloc( 1, size ))) goto done;
 
         event_data->FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
         event_data->u.DeviceInterface.ClassGuid = iface->dbcc_classguid;
@@ -99,7 +112,7 @@ CALLBACK DWORD devnotify_callback( HANDLE handle, DWORD flags, DEV_BROADCAST_HDR
         UINT data_size = handle->dbch_size - 2 * sizeof(WCHAR) - offsetof( DEV_BROADCAST_HANDLE, dbch_data );
 
         size = offsetof( CM_NOTIFY_EVENT_DATA, u.DeviceHandle.Data[data_size] );
-        if (!(event_data = calloc( 1, size ))) return 0;
+        if (!(event_data = calloc( 1, size ))) goto done;
 
         event_data->FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE;
         event_data->u.DeviceHandle.EventGuid = handle->dbch_eventguid;
@@ -110,11 +123,17 @@ CALLBACK DWORD devnotify_callback( HANDLE handle, DWORD flags, DEV_BROADCAST_HDR
     }
     default:
         FIXME( "Unexpected devicetype value: %#lx\n", header->dbch_devicetype );
-        return 0;
+        goto done;
     }
 
     ret = ctx->callback( ctx, ctx->user_data, action, event_data, size );
     free( event_data );
+
+done:
+    EnterCriticalSection( &ctx->cs );
+    if (!--ctx->active_callbacks && ctx->unregistered)
+        WakeAllConditionVariable( &ctx->cond );
+    LeaveCriticalSection( &ctx->cs );
     return ret;
 }
 
@@ -129,6 +148,17 @@ static CONFIGRET create_notify_context( const CM_NOTIFY_FILTER *filter, HCMNOTIF
     } notify_filter = {0};
     struct cm_notify_context *ctx;
     static const GUID GUID_NULL;
+
+    if (filter->Flags & ~(CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES | CM_NOTIFY_FILTER_FLAG_ALL_DEVICE_INSTANCES))
+        return CR_INVALID_DATA;
+
+    if ((filter->Flags & CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES) &&
+        filter->FilterType != CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE)
+        return CR_INVALID_DATA;
+
+    if ((filter->Flags & CM_NOTIFY_FILTER_FLAG_ALL_DEVICE_INSTANCES) &&
+        filter->FilterType != CM_NOTIFY_FILTER_TYPE_DEVICEINSTANCE)
+        return CR_INVALID_DATA;
 
     switch (filter->FilterType)
     {
@@ -151,6 +181,15 @@ static CONFIGRET create_notify_context( const CM_NOTIFY_FILTER *filter, HCMNOTIF
         notify_filter.handle.dbch_handle = filter->u.DeviceHandle.hTarget;
         break;
     case CM_NOTIFY_FILTER_TYPE_DEVICEINSTANCE:
+        if (filter->Flags & CM_NOTIFY_FILTER_FLAG_ALL_DEVICE_INSTANCES)
+        {
+            if (filter->u.DeviceInstance.InstanceId[0]) return CR_INVALID_DATA;
+        }
+        else
+        {
+            size_t len = wcsnlen( filter->u.DeviceInstance.InstanceId, MAX_DEVICE_ID_LEN );
+            if (!len || len >= MAX_DEVICE_ID_LEN) return CR_INVALID_DATA;
+        }
         FIXME( "CM_NOTIFY_FILTER_TYPE_DEVICEINSTANCE is not supported!\n" );
         return CR_CALL_NOT_IMPLEMENTED;
     default:
@@ -162,8 +201,11 @@ static CONFIGRET create_notify_context( const CM_NOTIFY_FILTER *filter, HCMNOTIF
     ctx->magic = CM_NOTIFY_CONTEXT_MAGIC;
     ctx->user_data = user_data;
     ctx->callback = callback;
+    InitializeCriticalSection( &ctx->cs );
+    InitializeConditionVariable( &ctx->cond );
     if (!(ctx->notify = I_ScRegisterDeviceNotification( ctx, &notify_filter.header, devnotify_callback )))
     {
+        DeleteCriticalSection( &ctx->cs );
         free( ctx );
         switch (GetLastError())
         {
@@ -177,17 +219,29 @@ static CONFIGRET create_notify_context( const CM_NOTIFY_FILTER *filter, HCMNOTIF
 }
 
 /***********************************************************************
+ *           CMP_Register_Notification (cfgmgr32.@)
+ */
+CONFIGRET WINAPI CMP_Register_Notification( CM_NOTIFY_FILTER *filter, void *context,
+                                            PCM_NOTIFY_CALLBACK callback, const WCHAR *module,
+                                            HCMNOTIFICATION *notify_context )
+{
+    TRACE( "(%s %p %p %s %p)\n", debugstr_CM_NOTIFY_FILTER( filter ), context, callback,
+           debugstr_w( module ), notify_context );
+
+    if (!notify_context) return CR_FAILURE;
+    *notify_context = NULL;
+    if (!filter || !callback || filter->cbSize != sizeof(*filter)) return CR_INVALID_DATA;
+
+    return create_notify_context( filter, notify_context, callback, context );
+}
+
+/***********************************************************************
  *           CM_Register_Notification (cfgmgr32.@)
  */
 CONFIGRET WINAPI CM_Register_Notification( CM_NOTIFY_FILTER *filter, void *context,
                                            PCM_NOTIFY_CALLBACK callback, HCMNOTIFICATION *notify_context )
 {
-    TRACE( "(%s %p %p %p)\n", debugstr_CM_NOTIFY_FILTER( filter ), context, callback, notify_context );
-
-    if (!notify_context) return CR_FAILURE;
-    if (!filter || !callback || filter->cbSize != sizeof(*filter)) return CR_INVALID_DATA;
-
-    return create_notify_context( filter, notify_context, callback, context );
+    return CMP_Register_Notification( filter, context, callback, NULL, notify_context );
 }
 
 /***********************************************************************
@@ -206,7 +260,19 @@ CONFIGRET WINAPI CM_Unregister_Notification( HCMNOTIFICATION notify )
     {
         if (ctx->magic == CM_NOTIFY_CONTEXT_MAGIC)
         {
+            ctx->magic = 0;
+            EnterCriticalSection( &ctx->cs );
+            ctx->unregistered = TRUE;
+            LeaveCriticalSection( &ctx->cs );
+
             I_ScUnregisterDeviceNotification( ctx->notify );
+
+            EnterCriticalSection( &ctx->cs );
+            while (ctx->active_callbacks)
+                SleepConditionVariableCS( &ctx->cond, &ctx->cs, INFINITE );
+            LeaveCriticalSection( &ctx->cs );
+
+            DeleteCriticalSection( &ctx->cs );
             free( ctx );
         }
         else

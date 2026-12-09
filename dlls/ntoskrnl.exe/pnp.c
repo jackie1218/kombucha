@@ -221,6 +221,136 @@ static NTSTATUS get_device_caps( DEVICE_OBJECT *device, DEVICE_CAPABILITIES *cap
     return irp_status.Status;
 }
 
+struct pnp_bus_info
+{
+    GUID BusTypeGuid;
+    INTERFACE_TYPE LegacyBusType;
+    ULONG BusNumber;
+};
+
+struct cm_power_data
+{
+    ULONG PD_Size;
+    DEVICE_POWER_STATE PD_MostRecentPowerState;
+    ULONG PD_Capabilities;
+    ULONG PD_D1Latency;
+    ULONG PD_D2Latency;
+    ULONG PD_D3Latency;
+    DEVICE_POWER_STATE PD_PowerStateMapping[PowerSystemMaximum];
+    SYSTEM_POWER_STATE PD_DeepestSystemWake;
+};
+
+C_ASSERT( sizeof(struct cm_power_data) == 56 );
+
+static NTSTATUS get_device_bus_info( DEVICE_OBJECT *device, struct pnp_bus_info *info )
+{
+    IO_STACK_LOCATION *irpsp;
+    IO_STATUS_BLOCK irp_status;
+    KEVENT event;
+    IRP *irp;
+
+    device = IoGetAttachedDevice( device );
+
+    KeInitializeEvent( &event, NotificationEvent, FALSE );
+    if (!(irp = IoBuildSynchronousFsdRequest( IRP_MJ_PNP, device, NULL, 0, NULL, &event, &irp_status )))
+        return STATUS_NO_MEMORY;
+
+    irpsp = IoGetNextIrpStackLocation( irp );
+    irpsp->MinorFunction = IRP_MN_QUERY_BUS_INFORMATION;
+
+    irp->IoStatus.Status = STATUS_NOT_SUPPORTED;
+    irp->IoStatus.Information = 0;
+    if (IoCallDriver( device, irp ) == STATUS_PENDING)
+        KeWaitForSingleObject( &event, Executive, KernelMode, FALSE, NULL );
+
+    if (!irp_status.Status && irp_status.Information)
+    {
+        *info = *(struct pnp_bus_info *)irp_status.Information;
+        ExFreePool( (void *)irp_status.Information );
+        return STATUS_SUCCESS;
+    }
+
+    return irp_status.Status ? irp_status.Status : STATUS_NOT_SUPPORTED;
+}
+
+static void set_pdo_runtime_properties( DEVICE_OBJECT *device, HDEVINFO set, SP_DEVINFO_DATA *sp_device,
+                                        const WCHAR *device_instance_id, const DEVICE_CAPABILITIES *caps )
+{
+    static const GUID bus_type_hid = {0xeeaf37d0, 0x1963, 0x47c4, {0xaa, 0x48, 0x72, 0x47, 0x6d, 0xb7, 0xcf, 0x49}};
+    static const GUID bus_type_usb = {0x9d7debbc, 0xc85d, 0x11d1, {0x9e, 0xb4, 0x00, 0x60, 0x08, 0xc3, 0xa1, 0x9a}};
+    static const GUID bus_type_pci = {0xc8ebdfb0, 0xb510, 0x11d0, {0x80, 0xe5, 0x00, 0xa0, 0xc9, 0x25, 0x42, 0xe3}};
+    static const GUID bus_type_internal = {0x2530ea73, 0x086b, 0x11d1, {0xa0, 0x9f, 0x00, 0xc0, 0x4f, 0xc3, 0x40, 0xb1}};
+    struct pnp_bus_info bus_info;
+    struct cm_power_data power_data = {0};
+    DWORD address, removal_policy;
+    ULONG len = 0;
+
+    if (IoGetDeviceProperty( device, DevicePropertyPhysicalDeviceObjectName, 0, NULL, &len ) == STATUS_BUFFER_TOO_SMALL && len)
+    {
+        WCHAR *pdo_name = malloc( len );
+        if (pdo_name)
+        {
+            if (!IoGetDeviceProperty( device, DevicePropertyPhysicalDeviceObjectName, len, pdo_name, &len ))
+                SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_PDOName, DEVPROP_TYPE_STRING,
+                        (BYTE *)pdo_name, (wcslen( pdo_name ) + 1) * sizeof(WCHAR), 0 );
+            free( pdo_name );
+        }
+    }
+
+    if (get_device_bus_info( device, &bus_info ))
+    {
+        if (!wcsnicmp( device_instance_id, L"HID\\", 4 ))
+            bus_info.BusTypeGuid = bus_type_hid;
+        else if (!wcsnicmp( device_instance_id, L"USB\\", 4 ))
+            bus_info.BusTypeGuid = bus_type_usb;
+        else if (!wcsnicmp( device_instance_id, L"PCI\\", 4 ))
+            bus_info.BusTypeGuid = bus_type_pci;
+        else
+            bus_info.BusTypeGuid = bus_type_internal;
+        bus_info.LegacyBusType = PNPBus;
+        bus_info.BusNumber = 0;
+    }
+
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_BusTypeGuid, DEVPROP_TYPE_GUID,
+            (BYTE *)&bus_info.BusTypeGuid, sizeof(bus_info.BusTypeGuid), 0 );
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_LegacyBusType, DEVPROP_TYPE_UINT32,
+            (BYTE *)&bus_info.LegacyBusType, sizeof(DWORD), 0 );
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_BusNumber, DEVPROP_TYPE_UINT32,
+            (BYTE *)&bus_info.BusNumber, sizeof(DWORD), 0 );
+
+    address = (caps && caps->Address != 0xffffffff) ? caps->Address : 0;
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_Address, DEVPROP_TYPE_UINT32,
+            (BYTE *)&address, sizeof(address), 0 );
+
+    power_data.PD_Size = sizeof(power_data);
+    power_data.PD_MostRecentPowerState = PowerDeviceD0;
+    power_data.PD_Capabilities = 0x00000001 | 0x00000008; /* PDCAP_D0_SUPPORTED | PDCAP_D3_SUPPORTED */
+    if (caps)
+    {
+        if (caps->DeviceD1) power_data.PD_Capabilities |= 0x00000002;
+        if (caps->DeviceD2) power_data.PD_Capabilities |= 0x00000004;
+        power_data.PD_D1Latency = caps->D1Latency;
+        power_data.PD_D2Latency = caps->D2Latency;
+        power_data.PD_D3Latency = caps->D3Latency;
+        memcpy( power_data.PD_PowerStateMapping, caps->DeviceState, sizeof(power_data.PD_PowerStateMapping) );
+        power_data.PD_DeepestSystemWake = caps->SystemWake;
+    }
+    if (!power_data.PD_PowerStateMapping[PowerSystemWorking])
+        power_data.PD_PowerStateMapping[PowerSystemWorking] = PowerDeviceD0;
+    if (!power_data.PD_PowerStateMapping[PowerSystemShutdown])
+        power_data.PD_PowerStateMapping[PowerSystemShutdown] = PowerDeviceD3;
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_PowerData, DEVPROP_TYPE_BINARY,
+            (BYTE *)&power_data, sizeof(power_data), 0 );
+
+    removal_policy = (caps && (caps->Removable || caps->SurpriseRemovalOK))
+            ? CM_REMOVAL_POLICY_EXPECT_SURPRISE_REMOVAL
+            : CM_REMOVAL_POLICY_EXPECT_NO_REMOVAL;
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_RemovalPolicyDefault, DEVPROP_TYPE_UINT32,
+            (BYTE *)&removal_policy, sizeof(removal_policy), 0 );
+    SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_RemovalPolicy, DEVPROP_TYPE_UINT32,
+            (BYTE *)&removal_policy, sizeof(removal_policy), 0 );
+}
+
 static void load_function_driver( DEVICE_OBJECT *device, HDEVINFO set, SP_DEVINFO_DATA *sp_device )
 {
     WCHAR buffer[MAX_SERVICE_NAME + ARRAY_SIZE(servicesW)];
@@ -401,6 +531,12 @@ static void start_device( DEVICE_OBJECT *device, HDEVINFO set, SP_DEVINFO_DATA *
     load_function_driver( device, set, sp_device );
     if (device->DriverObject)
         send_pnp_irp( device, IRP_MN_START_DEVICE );
+
+    {
+        DWORD install_state = 0; /* InstallStateInstalled */
+        SetupDiSetDevicePropertyW( set, sp_device, &DEVPKEY_Device_InstallState, DEVPROP_TYPE_UINT32,
+                (BYTE *)&install_state, sizeof(install_state), 0 );
+    }
 
     create_dyn_data_key( device );
 }
@@ -677,6 +813,8 @@ static void enumerate_new_device( DEVICE_OBJECT *device, HDEVINFO set, DEVICE_OB
     if (!get_device_instance_id( parent_device, parent_id ))
         SetupDiSetDevicePropertyW( set, &sp_device, &DEVPKEY_Device_Parent, DEVPROP_TYPE_STRING,
                 (BYTE *)parent_id, (wcslen( parent_id ) + 1) * sizeof(WCHAR), 0 );
+
+    set_pdo_runtime_properties( device, set, &sp_device, device_instance_id, &caps );
 
     if (need_driver && !install_device_driver( device, set, &sp_device ) && !caps.RawDeviceOK)
     {
@@ -1886,6 +2024,9 @@ void CDECL wine_enumerate_root_devices( const WCHAR *driver_name )
         if (!SetupDiSetDeviceRegistryPropertyW( set, &sp_device, SPDRP_BASE_CONTAINERID, (BYTE *)root_container_id,
                 sizeof(root_container_id) ))
             ERR("Failed to set container ID on root device %s.\n", debugstr_w(id));
+        SetupDiSetDevicePropertyW( set, &sp_device, &DEVPKEY_Device_Parent, DEVPROP_TYPE_STRING,
+                (BYTE *)L"HTREE\\ROOT\\0", sizeof(L"HTREE\\ROOT\\0"), 0 );
+        set_pdo_runtime_properties( device, set, &sp_device, id, NULL );
 
         start_device( device, set, &sp_device );
     }

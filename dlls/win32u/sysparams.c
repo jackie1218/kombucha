@@ -837,6 +837,26 @@ static void reg_empty_key( HKEY root, const char *key_name, BOOL subkeys_only )
     if (hkey != root) NtClose( hkey );
 }
 
+static void reg_clean_class_key( HKEY hkey )
+{
+    static const WCHAR propertiesW[] = {'P','r','o','p','e','r','t','i','e','s'};
+    char buffer[4096];
+    KEY_NODE_INFORMATION *key = (KEY_NODE_INFORMATION *)buffer;
+    DWORD size;
+    unsigned int idx = 0;
+
+    while (!NtEnumerateKey( hkey, idx, KeyNodeInformation, key, sizeof(buffer), &size ))
+    {
+        if (key->NameLength == sizeof(propertiesW) &&
+            !wcsnicmp( key->Name, propertiesW, ARRAY_SIZE(propertiesW) ))
+        {
+            idx++;
+            continue;
+        }
+        reg_delete_tree( hkey, key->Name, key->NameLength );
+    }
+}
+
 static void clear_display_devices(void)
 {
     struct source *source;
@@ -891,7 +911,7 @@ static void prepare_devices(void)
     reg_empty_key( enum_key, "DISPLAY", FALSE );
     snprintf( buffer, sizeof(buffer), "Class\\%s", guid_devclass_monitorA );
     hkey = reg_create_ascii_key( control_key, buffer, 0, NULL );
-    reg_empty_key( hkey, NULL, FALSE );
+    reg_clean_class_key( hkey );
     set_reg_ascii_value( hkey, "", "Monitors" );
     set_reg_ascii_value( hkey, "Class", "Monitor" );
     NtClose( hkey );
@@ -902,7 +922,7 @@ static void prepare_devices(void)
     /* clean GPUs */
     snprintf( buffer, sizeof(buffer), "Class\\%s", guid_devclass_displayA );
     hkey = reg_create_ascii_key( control_key, buffer, 0, NULL );
-    reg_empty_key( hkey, NULL, FALSE );
+    reg_clean_class_key( hkey );
     set_reg_ascii_value( hkey, "", "Display adapters" );
     set_reg_ascii_value( hkey, "Class", "Display" );
     NtClose( hkey );

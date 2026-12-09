@@ -285,7 +285,7 @@ static void test_CM_Get_Device_ID_List_setupapi(void)
     wcscpy(id, L"q");
     devinst = 0xdeadbeef;
     ret = CM_Locate_DevNodeW(&devinst, id, 0);
-    todo_wine_if(ret == CR_NO_SUCH_DEVNODE) ok(ret == CR_INVALID_DEVICE_ID, "got %#lx.\n", ret);
+    ok(ret == CR_INVALID_DEVICE_ID, "got %#lx.\n", ret);
     ok(!devinst, "got %#lx.\n", devinst);
 
     wcscpy(id, instances[0].id);
@@ -671,7 +671,7 @@ static void test_CM_Get_Device_Interface_Property_Keys(void)
     ok( !memcmp( buffer + 0, &DEVPKEY_DeviceInterface_Enabled, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[0].fmtid ), buffer[0].pid );
     ok( !memcmp( buffer + 1, &DEVPKEY_Device_InstanceId, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[1].fmtid ), buffer[1].pid );
     ok( !memcmp( buffer + 2, &DEVPKEY_DeviceInterface_ClassGuid, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[2].fmtid ), buffer[2].pid );
-    todo_wine ok( !memcmp( buffer + 3, &DEVPKEY_Device_ContainerId, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[3].fmtid ), buffer[3].pid );
+    ok( !memcmp( buffer + 3, &DEVPKEY_Device_ContainerId, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[3].fmtid ), buffer[3].pid );
 
     tmp = wcsrchr( iface, '{' );
     tmp[1] = '6';
@@ -730,7 +730,7 @@ static void test_CM_Get_Device_Interface_PropertyW(void)
     len = sizeof(buffer);
     ret = CM_Get_Device_Interface_PropertyW( L"qqq", &DEVPKEY_Device_InstanceId, &type, buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_DEVICE_INTERFACE );
-    todo_wine ok_u4( len, ==, 0 );
+    ok_u4( len, ==, 0 );
     len = sizeof(buffer);
     ret = CM_Get_Device_Interface_PropertyW( iface, &DEVPKEY_Device_InstanceId, &type, NULL, NULL, 0 );
     ok_x4( ret, ==, CR_INVALID_POINTER );
@@ -789,9 +789,9 @@ static void test_CM_Get_Device_Interface_PropertyW(void)
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Device_Interface_PropertyW( iface, &DEVPKEY_Device_ContainerId, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, DEVPROP_TYPE_GUID );
-    todo_wine ok_x4( len, ==, 16 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, DEVPROP_TYPE_GUID );
+    ok_x4( len, ==, 16 );
 
 
     free( iface );
@@ -2263,8 +2263,8 @@ static BOOL compare_unicode_string( const UNICODE_STRING *string, const WCHAR *e
            !wcsnicmp( string->Buffer, expect, string->Length / sizeof(WCHAR) );
 }
 
-#define check_object_name( a, b ) check_object_name_( __LINE__, a, b, FALSE )
-static void check_object_name_( unsigned line, HANDLE handle, const WCHAR *expected_name, BOOL todo )
+#define check_object_name( a, b ) check_object_name_( __LINE__, a, b )
+static void check_object_name_( unsigned line, HANDLE handle, const WCHAR *expected_name )
 {
     char buffer[1024];
     UNICODE_STRING *str = (UNICODE_STRING *)buffer, expect;
@@ -2277,7 +2277,6 @@ static void check_object_name_( unsigned line, HANDLE handle, const WCHAR *expec
     status = NtQueryObject( handle, ObjectNameInformation, buffer, sizeof(buffer), &len );
     ok_(__FILE__, line)( status == STATUS_SUCCESS, "NtQueryObject failed %lx\n", status );
     ok_(__FILE__, line)( len >= sizeof(OBJECT_NAME_INFORMATION) + str->Length, "unexpected len %lu\n", len );
-    todo_wine_if(todo)
     ok_(__FILE__, line)( compare_unicode_string( str, expected_name ), "got %s, expected %s\n",
                          debugstr_w(str->Buffer), debugstr_w(expected_name) );
 }
@@ -2358,12 +2357,12 @@ static void test_CM_Get_Class_Registry_Property(void)
 
     len = 0;
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_DEVTYPE, &type, NULL, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_BUFFER_SMALL );
-    todo_wine ok_x4( len, ==, 4 );
+    ok_x4( ret, ==, CR_BUFFER_SMALL );
+    ok_x4( len, ==, 4 );
     len = 1;
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_DEVTYPE, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_BUFFER_SMALL );
-    todo_wine ok_x4( len, ==, 4 );
+    ok_x4( ret, ==, CR_BUFFER_SMALL );
+    ok_x4( len, ==, 4 );
 
     len = sizeof(buffer);
     memset( &guid, 0xcd, sizeof(guid) );
@@ -2391,49 +2390,49 @@ static void test_CM_Get_Class_Registry_Property(void)
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_SECURITY, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, REG_BINARY );
-    todo_wine ok_x4( len, ==, 0x30 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, REG_BINARY );
+    ok_x4( len, ==, 0x30 );
 
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_SECURITY, NULL, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
 
     type = 0xdeadbeef;
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_SECURITY_SDS, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, REG_SZ );
-    todo_wine ok_x4( len, ==, 0x20 );
-    todo_wine ok_wcs( L"D:P(A;;GA;;;SY)", buffer );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, REG_SZ );
+    ok_x4( len, ==, 0x20 );
+    ok_wcs( L"D:P(A;;GA;;;SY)", buffer );
 
 
     type = 0xdeadbeef;
     len = sizeof(bufferA);
     memset( bufferA, 0xcd, sizeof(bufferA) );
     ret = CM_Get_Class_Registry_PropertyA( &guid, CM_CRP_SECURITY, &type, bufferA, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, REG_BINARY );
-    todo_wine ok_x4( len, ==, 0x30 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, REG_BINARY );
+    ok_x4( len, ==, 0x30 );
 
     type = 0xdeadbeef;
     len = sizeof(bufferA);
     memset( bufferA, 0xcd, sizeof(bufferA) );
     ret = CM_Get_Class_Registry_PropertyA( &guid, CM_CRP_SECURITY_SDS, &type, bufferA, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, REG_SZ );
-    todo_wine ok_x4( len, ==, 0x10 );
-    todo_wine ok_str( "D:P(A;;GA;;;SY)", bufferA );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, REG_SZ );
+    ok_x4( len, ==, 0x10 );
+    ok_str( "D:P(A;;GA;;;SY)", bufferA );
 
 
     type = 0xdeadbeef;
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_DEVTYPE, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, REG_DWORD );
-    todo_wine ok_x4( len, ==, 4 );
-    todo_wine ok_x4( *(DWORD *)buffer, ==, 0x23 /* FILE_DEVICE_VIDEO */ );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, REG_DWORD );
+    ok_x4( len, ==, 4 );
+    ok_x4( *(DWORD *)buffer, ==, 0x23 /* FILE_DEVICE_VIDEO */ );
 
     len = sizeof(buffer);
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_EXCLUSIVE, &type, buffer, &len, 0, NULL );
@@ -2444,10 +2443,10 @@ static void test_CM_Get_Class_Registry_Property(void)
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_CHARACTERISTICS, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, REG_DWORD );
-    todo_wine ok_x4( len, ==, 4 );
-    todo_wine ok_x4( *(DWORD *)buffer, ==, 0x100 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, REG_DWORD );
+    ok_x4( len, ==, 4 );
+    ok_x4( *(DWORD *)buffer, ==, 0x100 );
 
 
     guid = GUID_DEVCLASS_HIDCLASS;
@@ -2462,10 +2461,10 @@ static void test_CM_Get_Class_Registry_Property(void)
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     len = sizeof(buffer);
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_SECURITY, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
     len = sizeof(buffer);
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_SECURITY_SDS, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
     len = sizeof(buffer);
     ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_DEVTYPE, &type, buffer, &len, 0, NULL );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
@@ -2572,28 +2571,28 @@ static void test_CM_Get_Class_Property(void)
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_Security, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, DEVPROP_TYPE_SECURITY_DESCRIPTOR );
-    todo_wine ok_x4( len, ==, 0x30 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, DEVPROP_TYPE_SECURITY_DESCRIPTOR );
+    ok_x4( len, ==, 0x30 );
 
     type = 0xdeadbeef;
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_SecuritySDS, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING );
-    todo_wine ok_x4( len, ==, 0x20 );
-    todo_wine ok_wcs( L"D:P(A;;GA;;;SY)", (WCHAR *)buffer );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, DEVPROP_TYPE_SECURITY_DESCRIPTOR_STRING );
+    ok_x4( len, ==, 0x20 );
+    ok_wcs( L"D:P(A;;GA;;;SY)", (WCHAR *)buffer );
 
 
     type = 0xdeadbeef;
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_DevType, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_x4( len, ==, 4 );
-    todo_wine ok_x4( *(DWORD *)buffer, ==, 0x23 /* FILE_DEVICE_VIDEO */ );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_x4( len, ==, 4 );
+    ok_x4( *(DWORD *)buffer, ==, 0x23 /* FILE_DEVICE_VIDEO */ );
 
     len = sizeof(buffer);
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_Exclusive, &type, buffer, &len, 0, NULL );
@@ -2604,10 +2603,10 @@ static void test_CM_Get_Class_Property(void)
     len = sizeof(buffer);
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_Characteristics, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_x4( len, ==, 4 );
-    todo_wine ok_x4( *(DWORD *)buffer, ==, 0x100 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_x4( len, ==, 4 );
+    ok_x4( *(DWORD *)buffer, ==, 0x100 );
 
 
     guid = GUID_DEVCLASS_HIDCLASS;
@@ -2653,10 +2652,10 @@ static void test_CM_Get_Class_Property(void)
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     len = sizeof(buffer);
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_Security, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
     len = sizeof(buffer);
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_SecuritySDS, &type, buffer, &len, 0, NULL );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
     len = sizeof(buffer);
     ret = CM_Get_Class_Property_ExW( &guid, &DEVPKEY_DeviceClass_DevType, &type, buffer, &len, 0, NULL );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
@@ -2687,10 +2686,10 @@ static void test_CM_Get_Device_Interface_List_Size(void)
     }
     size = 0xdeadbeef;
     ret = CM_Get_Device_Interface_List_SizeW( &size, &guid, (WCHAR *)L"INVALID", CM_GET_DEVICE_INTERFACE_LIST_ALL_DEVICES );
-    todo_wine ok_x4( ret, ==, CR_INVALID_DEVNODE );
-    todo_wine ok_u4( size, ==, 0 );
+    ok_x4( ret, ==, CR_INVALID_DEVNODE );
+    ok_u4( size, ==, 0 );
     ret = CM_Get_Device_Interface_List_SizeW( &size, &guid, (WCHAR *)L"\\\\?\\", CM_GET_DEVICE_INTERFACE_LIST_ALL_DEVICES );
-    todo_wine ok_x4( ret, ==, CR_INVALID_DEVNODE );
+    ok_x4( ret, ==, CR_INVALID_DEVNODE );
 
     size_present = 0;
     ret = CM_Get_Device_Interface_List_SizeW( &size_present, &guid, NULL, CM_GET_DEVICE_INTERFACE_LIST_PRESENT );
@@ -2746,9 +2745,9 @@ static void test_CM_Get_Device_Interface_List(void)
         winetest_pop_context();
     }
     ret = CM_Get_Device_Interface_ListW( &guid, (WCHAR *)L"INVALID", buffer, size, CM_GET_DEVICE_INTERFACE_LIST_ALL_DEVICES );
-    todo_wine ok_x4( ret, ==, CR_INVALID_DEVNODE );
+    ok_x4( ret, ==, CR_INVALID_DEVNODE );
     ret = CM_Get_Device_Interface_ListW( &guid, (WCHAR *)L"\\\\?\\", buffer, size, CM_GET_DEVICE_INTERFACE_LIST_ALL_DEVICES );
-    todo_wine ok_x4( ret, ==, CR_INVALID_DEVNODE );
+    ok_x4( ret, ==, CR_INVALID_DEVNODE );
 
 
     ret = CM_Get_Device_Interface_ListW( &guid, NULL, buffer, size, CM_GET_DEVICE_INTERFACE_LIST_PRESENT );
@@ -2923,16 +2922,16 @@ static void test_CM_Locate_DevNode(void)
 
     node = 0xdeadbeef;
     ret = CM_Locate_DevNodeW( &node, NULL, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( node, ==, next_devinst );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( node, ==, next_devinst );
     node = 0xdeadbeef;
     ret = CM_Locate_DevNodeW( &node, (WCHAR *)L"", 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( node, ==, next_devinst );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( node, ==, next_devinst );
     node = 0xdeadbeef;
     ret = CM_Locate_DevNodeW( &node, (WCHAR *)L"HTREE\\ROOT\\0", 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( node, ==, next_devinst );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( node, ==, next_devinst );
     if (node == next_devinst) root = next_devinst++;
 
     node = 0xdeadbeef;
@@ -2988,8 +2987,8 @@ static void test_CM_Locate_DevNode(void)
 
     len = 0xdeadbeef;
     ret = CM_Get_Device_ID_Size( &len, root, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( len, ==, 12 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( len, ==, 12 );
     len = 0xdeadbeef;
     ret = CM_Get_Device_ID_Size( &len, node, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
@@ -2999,14 +2998,14 @@ static void test_CM_Locate_DevNode(void)
     ret = CM_Get_Device_IDW( 0, path, ARRAY_SIZE(path), 0 );
     ok_x4( ret, ==, CR_INVALID_DEVNODE );
     ret = CM_Get_Device_IDW( root, path, 0, 0 );
-    todo_wine ok_x4( ret, ==, CR_INVALID_POINTER );
+    ok_x4( ret, ==, CR_INVALID_POINTER );
     ret = CM_Get_Device_IDW( root, NULL, ARRAY_SIZE(path), 0 );
     ok_x4( ret, ==, CR_INVALID_POINTER );
 
     memset( path, 0xcd, sizeof(path) );
     ret = CM_Get_Device_IDW( root, path, ARRAY_SIZE(path), 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_wcs( L"HTREE\\ROOT\\0", path );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_wcs( L"HTREE\\ROOT\\0", path );
 
     len = wcslen( instance_id );
     memset( path, 0xcd, sizeof(path) );
@@ -3092,7 +3091,7 @@ static void test_CM_Open_DevNode_Key(void)
     ret = CM_Open_DevNode_Key( node, KEY_QUERY_VALUE, 0, RegDisposition_OpenAlways, &hkey, CM_REGISTRY_CONFIG );
     ok_x4( ret, ==, CR_SUCCESS );
     swprintf( path, ARRAY_SIZE(path), L"\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Hardware Profiles\\0001\\System\\CurrentControlSet\\Enum\\%s", instance_id );
-    check_object_name_( __LINE__, hkey, path, TRUE );
+    check_object_name( hkey, path );
     RegCloseKey( hkey );
     swprintf( path, ARRAY_SIZE(path), L"System\\CurrentControlSet\\Enum\\%s", instance_id );
     RegDeleteKeyW( HKEY_CURRENT_CONFIG, path );
@@ -3119,7 +3118,7 @@ static void test_CM_Open_DevNode_Key(void)
     ret = CM_Open_DevNode_Key( node, KEY_QUERY_VALUE, 0, RegDisposition_OpenAlways, &hkey, CM_REGISTRY_SOFTWARE | CM_REGISTRY_CONFIG );
     ok_x4( ret, ==, CR_SUCCESS );
     swprintf( path, ARRAY_SIZE(path), L"\\REGISTRY\\MACHINE\\SYSTEM\\ControlSet001\\Hardware Profiles\\0001\\System\\CurrentControlSet\\Control\\Class\\%s", driver );
-    check_object_name_( __LINE__, hkey, path, TRUE );
+    check_object_name( hkey, path );
     RegCloseKey( hkey );
     swprintf( path, ARRAY_SIZE(path), L"System\\CurrentControlSet\\Control\\Class\\%s", driver );
     RegDeleteKeyW( HKEY_CURRENT_CONFIG, path );
@@ -3153,7 +3152,7 @@ static void test_CM_Get_DevNode_Registry_Property(void)
     node = 0xdeadbeef;
     ret = CM_Locate_DevNodeW( &node, instance_id, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( node, ==, 2 );
+    ok_x4( node, ==, 2 );
 
 
     len = sizeof(buffer);
@@ -3234,9 +3233,9 @@ static void test_CM_Get_DevNode_Registry_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_MFG, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_SZ );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_SZ );
+    ok_u4( len, >, 1 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_FRIENDLYNAME, &type, buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
@@ -3249,9 +3248,9 @@ static void test_CM_Get_DevNode_Registry_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_PHYSICAL_DEVICE_OBJECT_NAME, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_SZ );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_SZ );
+    ok_u4( len, >, 1 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_CAPABILITIES, &type, buffer, &len, 0 );
@@ -3270,27 +3269,27 @@ static void test_CM_Get_DevNode_Registry_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_BUSTYPEGUID, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_BINARY );
-    todo_wine ok_u4( len, ==, 16 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_BINARY );
+    ok_u4( len, ==, 16 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_LEGACYBUSTYPE, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_DWORD );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_DWORD );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_BUSNUMBER, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_DWORD );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_DWORD );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_ENUMERATOR_NAME, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_SZ );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_SZ );
+    ok_u4( len, >, 1 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_SECURITY, &type, buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
@@ -3309,39 +3308,39 @@ static void test_CM_Get_DevNode_Registry_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_ADDRESS, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_DWORD );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_DWORD );
+    ok_u4( len, ==, 4 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_UI_NUMBER_DESC_FORMAT, &type, buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_DEVICE_POWER_DATA, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_BINARY );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_BINARY );
+    ok_u4( len, >, 1 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_REMOVAL_POLICY, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_DWORD );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_DWORD );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_REMOVAL_POLICY_HW_DEFAULT, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_DWORD );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_DWORD );
+    ok_u4( len, ==, 4 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_REMOVAL_POLICY_OVERRIDE, &type, buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_INSTALL_STATE, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_DWORD );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_DWORD );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_LOCATION_PATHS, &type, buffer, &len, 0 );
@@ -3351,9 +3350,9 @@ static void test_CM_Get_DevNode_Registry_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_Registry_PropertyW( node, CM_DRP_BASE_CONTAINERID, &type, buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, REG_SZ );
-    todo_wine ok_u4( len, ==, 78 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_SZ );
+    ok_u4( len, ==, 78 );
 }
 
 static void test_CM_Get_DevNode_Property(void)
@@ -3381,7 +3380,7 @@ static void test_CM_Get_DevNode_Property(void)
     node = 0xdeadbeef;
     ret = CM_Locate_DevNodeW( &node, instance_id, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( node, ==, 2 );
+    ok_x4( node, ==, 2 );
 
 
     len = sizeof(buffer);
@@ -3462,9 +3461,9 @@ static void test_CM_Get_DevNode_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_Manufacturer, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_STRING );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_STRING );
+    ok_u4( len, >, 1 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_FriendlyName, &type, (BYTE *)buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
@@ -3477,9 +3476,9 @@ static void test_CM_Get_DevNode_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_PDOName, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_STRING );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_STRING );
+    ok_u4( len, >, 1 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_Capabilities, &type, (BYTE *)buffer, &len, 0 );
@@ -3498,27 +3497,27 @@ static void test_CM_Get_DevNode_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_BusTypeGuid, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_GUID );
-    todo_wine ok_u4( len, ==, 16 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_GUID );
+    ok_u4( len, ==, 16 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_LegacyBusType, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_BusNumber, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_EnumeratorName, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_STRING );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_STRING );
+    ok_u4( len, >, 1 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_Security, &type, (BYTE *)buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
@@ -3537,39 +3536,39 @@ static void test_CM_Get_DevNode_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_Address, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_u4( len, ==, 4 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_UINumberDescFormat, &type, (BYTE *)buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_PowerData, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_BINARY );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_BINARY );
+    ok_u4( len, >, 1 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_RemovalPolicy, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_RemovalPolicyDefault, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_u4( len, ==, 4 );
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_RemovalPolicyOverride, &type, (BYTE *)buffer, &len, 0 );
     ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_InstallState, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
-    todo_wine ok_u4( len, ==, 4 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_UINT32 );
+    ok_u4( len, ==, 4 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_LocationPaths, &type, (BYTE *)buffer, &len, 0 );
@@ -3580,9 +3579,9 @@ static void test_CM_Get_DevNode_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_BaseContainerId, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_GUID );
-    todo_wine ok_u4( len, ==, 0x10 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_GUID );
+    ok_u4( len, ==, 0x10 );
 
     type = 0xdeadbeef;
     len = sizeof(buffer);
@@ -3632,27 +3631,27 @@ static void test_CM_Get_DevNode_Property(void)
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_DriverDate, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_FILETIME );
-    todo_wine ok_u4( len, ==, 8 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_FILETIME );
+    ok_u4( len, ==, 8 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_DriverVersion, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_STRING );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_STRING );
+    ok_u4( len, >, 1 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_DriverDesc, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_STRING );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_STRING );
+    ok_u4( len, >, 1 );
     type = 0xdeadbeef;
     len = sizeof(buffer);
     ret = CM_Get_DevNode_PropertyW( node, &DEVPKEY_Device_DriverInfPath, &type, (BYTE *)buffer, &len, 0 );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( type, ==, DEVPROP_TYPE_STRING );
-    todo_wine ok_u4( len, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, DEVPROP_TYPE_STRING );
+    ok_u4( len, >, 1 );
 }
 
 static void test_CM_Get_DevNode_Property_Keys(void)
@@ -3681,7 +3680,7 @@ static void test_CM_Get_DevNode_Property_Keys(void)
     node = 0xdeadbeef;
     ret = CM_Locate_DevNodeW( &node, instance_id, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_x4( node, ==, 2 );
+    ok_x4( node, ==, 2 );
 
     size = ARRAY_SIZE(buffer);
     ret = CM_Get_DevNode_Property_Keys( 0, buffer, &size, 0 );
@@ -3710,12 +3709,12 @@ static void test_CM_Get_DevNode_Property_Keys(void)
     ret = CM_Get_DevNode_Property_Keys( node, buffer, &size, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
     ok_u4( size, >, 3 );
-    todo_wine ok( !memcmp( buffer + 0, &DEVPKEY_Device_DeviceDesc, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[0].fmtid ), buffer[0].pid );
-    todo_wine ok( !memcmp( buffer + 1, &DEVPKEY_Device_HardwareIds, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[1].fmtid ), buffer[1].pid );
-    todo_wine ok( !memcmp( buffer + 2, &DEVPKEY_Device_CompatibleIds, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[2].fmtid ), buffer[2].pid );
+    ok( !memcmp( buffer + 0, &DEVPKEY_Device_DeviceDesc, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[0].fmtid ), buffer[0].pid );
+    ok( !memcmp( buffer + 1, &DEVPKEY_Device_HardwareIds, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[1].fmtid ), buffer[1].pid );
+    ok( !memcmp( buffer + 2, &DEVPKEY_Device_CompatibleIds, sizeof(*buffer) ), "got {%s,%#lx}\n", debugstr_guid( &buffer[2].fmtid ), buffer[2].pid );
 
     for (i = 0; i < size; i++) if (!memcmp( buffer + i, &DEVPKEY_Device_Parent, sizeof(*buffer) )) break;
-    todo_wine ok( i < size, "DEVPKEY_Device_Parent not found\n" );
+    ok( i < size, "DEVPKEY_Device_Parent not found\n" );
 }
 
 static void test_CM_Get_Class_Property_Keys(void)
@@ -3736,11 +3735,11 @@ static void test_CM_Get_Class_Property_Keys(void)
     len = 0;
     ret = CM_Get_Class_Property_Keys( &guid, NULL, &len, 0 );
     ok_x4( ret, ==, CR_BUFFER_SMALL );
-    todo_wine ok( len == 9 || broken(len == 10), "got len %lu\n", len );
+    ok( len == 9 || broken(len == 10), "got len %lu\n", len );
     len = 0;
     ret = CM_Get_Class_Property_Keys( &guid, buffer, &len, 0 );
     ok_x4( ret, ==, CR_BUFFER_SMALL );
-    todo_wine ok( len == 9 || broken(len == 10), "got len %lu\n", len );
+    ok( len == 9 || broken(len == 10), "got len %lu\n", len );
 
     memset( &guid, 0xcd, sizeof(guid) );
     len = ARRAY_SIZE(buffer);
@@ -3754,14 +3753,14 @@ static void test_CM_Get_Class_Property_Keys(void)
     memset( buffer, 0xcd, sizeof(buffer) );
     ret = CM_Get_Class_Property_Keys( &guid, buffer, &len, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok( len == 9 || broken(len == 10), "got len %lu\n", len );
+    ok( len == 9 || broken(len == 10), "got len %lu\n", len );
 
     ok( !memcmp( buffer + 0, &DEVPKEY_DeviceClass_ClassName, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 0 ) );
     ok( !memcmp( buffer + 1, &DEVPKEY_DeviceClass_Name, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 1 ) );
-    todo_wine ok( !memcmp( buffer + 2, &DEVPKEY_DeviceClass_Security, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 2 ) );
-    todo_wine ok( !memcmp( buffer + 3, &DEVPKEY_DeviceClass_NoInstallClass, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 3 ) );
-    todo_wine ok( !memcmp( buffer + 4, &DEVPKEY_DeviceClass_IconPath, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 4 ) );
-    if (len == 9) todo_wine ok( !memcmp( buffer + 5, &DEVPKEY_NAME, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 5 ) );
+    ok( !memcmp( buffer + 2, &DEVPKEY_DeviceClass_Security, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 2 ) );
+    ok( !memcmp( buffer + 3, &DEVPKEY_DeviceClass_NoInstallClass, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 3 ) );
+    ok( !memcmp( buffer + 4, &DEVPKEY_DeviceClass_IconPath, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 4 ) );
+    if (len == 9) ok( !memcmp( buffer + 5, &DEVPKEY_NAME, sizeof(*buffer) ), "got %s\n", debugstr_DEVPROPKEY( buffer + 5 ) );
 }
 
 static void test_CM_Get_Device_ID_List_Size(void)
@@ -3847,44 +3846,44 @@ static void test_CM_Get_Device_ID_List_Size(void)
     ok_x4( ret, ==, CR_INVALID_POINTER );
     size = 0;
     ret = CM_Get_Device_ID_List_SizeW( &size, L"INVALID", CM_GETIDLIST_FILTER_SERVICE );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( size, ==, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( size, ==, 1 );
     size = 0;
     ret = CM_Get_Device_ID_List_SizeW( &size, L"", CM_GETIDLIST_FILTER_SERVICE );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
-    todo_wine ok_u4( size, >, 1 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( size, >, 1 );
 
 
     ret = CM_Get_Device_ID_List_SizeW( &size, NULL, CM_GETIDLIST_FILTER_EJECTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"", CM_GETIDLIST_FILTER_EJECTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"INVALID", CM_GETIDLIST_FILTER_EJECTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, NULL, CM_GETIDLIST_FILTER_REMOVALRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"", CM_GETIDLIST_FILTER_REMOVALRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"INVALID", CM_GETIDLIST_FILTER_REMOVALRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, NULL, CM_GETIDLIST_FILTER_POWERRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"", CM_GETIDLIST_FILTER_POWERRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"INVALID", CM_GETIDLIST_FILTER_POWERRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, NULL, CM_GETIDLIST_FILTER_BUSRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"", CM_GETIDLIST_FILTER_BUSRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"INVALID", CM_GETIDLIST_FILTER_BUSRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, NULL, CM_GETIDLIST_FILTER_TRANSPORTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"", CM_GETIDLIST_FILTER_TRANSPORTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_List_SizeW( &size, L"INVALID", CM_GETIDLIST_FILTER_TRANSPORTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
 
 
     size = 0;
@@ -4024,45 +4023,45 @@ static void test_CM_Get_Device_ID_List(void)
     ret = CM_Get_Device_ID_ListW( NULL, buffer, size, CM_GETIDLIST_FILTER_SERVICE );
     ok_x4( ret, ==, CR_INVALID_POINTER );
     ret = CM_Get_Device_ID_ListW( L"INVALID", buffer, size, CM_GETIDLIST_FILTER_SERVICE );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
     ok_wcs( L"", buffer );
     ret = CM_Get_Device_ID_ListW( L"", buffer, size, CM_GETIDLIST_FILTER_SERVICE );
-    todo_wine ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( ret, ==, CR_SUCCESS );
     for (tmp = buffer; *tmp; tmp = tmp + wcslen( tmp ) + 1)
         ok( !!wcschr( tmp, '\\' ), "got %s\n", debugstr_w( tmp ) );
-    todo_wine ok( tmp > buffer, "got %s\n", debugstr_wn( buffer, size ) );
+    ok( tmp > buffer, "got %s\n", debugstr_wn( buffer, size ) );
 
 
     ret = CM_Get_Device_ID_ListW( NULL, buffer, size, CM_GETIDLIST_FILTER_EJECTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"", buffer, size, CM_GETIDLIST_FILTER_EJECTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"INVALID", buffer, size, CM_GETIDLIST_FILTER_EJECTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( NULL, buffer, size, CM_GETIDLIST_FILTER_REMOVALRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"", buffer, size, CM_GETIDLIST_FILTER_REMOVALRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"INVALID", buffer, size, CM_GETIDLIST_FILTER_REMOVALRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( NULL, buffer, size, CM_GETIDLIST_FILTER_POWERRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"", buffer, size, CM_GETIDLIST_FILTER_POWERRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"INVALID", buffer, size, CM_GETIDLIST_FILTER_POWERRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( NULL, buffer, size, CM_GETIDLIST_FILTER_BUSRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"", buffer, size, CM_GETIDLIST_FILTER_BUSRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"INVALID", buffer, size, CM_GETIDLIST_FILTER_BUSRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( NULL, buffer, size, CM_GETIDLIST_FILTER_TRANSPORTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"", buffer, size, CM_GETIDLIST_FILTER_TRANSPORTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
     ret = CM_Get_Device_ID_ListW( L"INVALID", buffer, size, CM_GETIDLIST_FILTER_TRANSPORTRELATIONS );
-    todo_wine ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
 
 
     ret = CM_Get_Device_ID_ListW( L"HID", buffer, size, CM_GETIDLIST_FILTER_ENUMERATOR );
@@ -4112,6 +4111,292 @@ static void test_CM_Get_Device_ID_List(void)
     free( buffer );
 }
 
+static DWORD WINAPI dummy_notify_cb( HCMNOTIFICATION notify, void *ctx, CM_NOTIFY_ACTION action,
+                                     CM_NOTIFY_EVENT_DATA *data, DWORD size )
+{
+    return ERROR_SUCCESS;
+}
+
+static void test_extended_apis(void)
+{
+    static const GUID test_class_guid = { 0xa1b2c3d4, 0x1122, 0x3344, { 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc } };
+    static const GUID test_iface_guid1 = { 0xb1b2c3d4, 0x1122, 0x3344, { 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0x01 } };
+    static const GUID test_iface_guid2 = { 0xb1b2c3d4, 0x1122, 0x3344, { 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0x02 } };
+    static const DEVPROPKEY test_custom_key = { { 0xc1c2c3c4, 0x1111, 0x2222, { 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0x00 } }, 2 };
+    WCHAR test_id[] = L"ROOT\\WINE_CM_EXT_TEST\\0000";
+    WCHAR hw_id[] = L"WINE_CM_HWID_1";
+    WCHAR compat_id[] = L"WINE_CM_COMPAT_1";
+    WCHAR buf[256], iface1[256], iface2[256], alias[256];
+    char bufA[256];
+    HMACHINE machine = (HMACHINE)0xdeadbeef;
+    DEVINST root = 0, dev = 0, parent = 0, child = 0, sib = 0;
+    ULONG depth = 0, status = 0, problem = 0, len, type, flags = 0;
+    DEVPROPTYPE proptype = 0;
+    DWORD err, val = 0x12345678, outval = 0;
+    GUID guid;
+    HKEY hkey = NULL;
+    CM_NOTIFY_FILTER filter;
+    HCMNOTIFICATION notify = (HCMNOTIFICATION)0xdeadbeef;
+    CONFIGRET ret;
+
+    /* Machine connect / disconnect */
+    ret = CM_Connect_MachineW( NULL, NULL );
+    ok_x4( ret, ==, CR_INVALID_POINTER );
+    ret = CM_Connect_MachineW( NULL, &machine );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok( machine != NULL, "got %p\n", machine );
+    ret = CM_Disconnect_Machine( machine );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Connect_MachineW( L"", &machine );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Disconnect_Machine( machine );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Connect_MachineW( L"\\SINGLE_SLASH_INVALID", &machine );
+    ok_x4( ret, ==, CR_INVALID_MACHINENAME );
+    ret = CM_Connect_MachineW( L"\\\\REMOTE_UNSUPPORTED_HOST", &machine );
+    ok_x4( ret, ==, CR_CALL_NOT_IMPLEMENTED );
+    ret = CM_Connect_MachineA( NULL, &machine );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Disconnect_Machine( machine );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Disconnect_Machine( NULL );
+    ok_x4( ret, ==, CR_INVALID_POINTER );
+
+    /* Version & mapping */
+    ok( CM_Get_Version() == 0x0400, "got %#x\n", CM_Get_Version() );
+    ok( CM_Get_Version_Ex( NULL ) == 0x0400, "got %#x\n", CM_Get_Version_Ex( NULL ) );
+    ok( CM_Is_Version_Available( 0x0400 ), "expected TRUE\n" );
+    ok( CM_Is_Version_Available( 0x0500 ), "expected TRUE\n" );
+    ok( !CM_Is_Version_Available( 0x0b00 ), "expected FALSE\n" );
+    ok( CM_Is_Version_Available_Ex( 0x0400, NULL ), "expected TRUE\n" );
+
+    err = CM_MapCrToSpErr( CR_SUCCESS, ERROR_GEN_FAILURE );
+    ok_u4( err, ==, ERROR_SUCCESS );
+    err = CM_MapCrToSpErr( CR_INVALID_DEVNODE, ERROR_GEN_FAILURE );
+    ok_u4( err, ==, ERROR_NO_SUCH_DEVINST );
+    err = CM_MapCrToSpErr( CR_NO_SUCH_VALUE, ERROR_GEN_FAILURE );
+    ok_u4( err, ==, ERROR_NOT_FOUND );
+    err = CM_MapCrToSpErr( CR_INVALID_DATA, ERROR_GEN_FAILURE );
+    ok_u4( err, ==, ERROR_GEN_FAILURE );
+
+    /* Class name */
+    guid = GUID_DEVCLASS_DISPLAY;
+    len = ARRAY_SIZE(buf);
+    ret = CM_Get_Class_NameW( &guid, buf, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_wcs( L"Display", buf );
+    ok_u4( len, ==, 8 );
+    len = ARRAY_SIZE(bufA);
+    ret = CM_Get_Class_NameA( &guid, bufA, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_str( "Display", bufA );
+
+    /* Root node tree navigation */
+    ret = CM_Locate_DevNodeW( &root, NULL, CM_LOCATE_DEVNODE_NORMAL );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Get_Depth( &depth, root, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( depth, ==, 0 );
+    ret = CM_Get_Parent( &parent, root, 0 );
+    ok_x4( ret, ==, CR_NO_SUCH_DEVNODE );
+    ret = CM_Get_Child( &child, root, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok( child != 0 && child != root, "got child %#lx\n", child );
+    ret = CM_Get_Parent( &parent, child, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( parent, ==, root );
+    ret = CM_Get_Depth( &depth, child, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( depth, ==, 1 );
+    ret = CM_Get_Sibling( &sib, child, 0 );
+    ok( ret == CR_SUCCESS || ret == CR_NO_SUCH_DEVNODE, "got %#lx\n", ret );
+
+    /* Create synthetic devnode, exercise properties, IDs, status, hwprof, interfaces, cleanup */
+    ret = CM_Locate_DevNodeW( &dev, test_id, CM_LOCATE_DEVNODE_PHANTOM );
+    if (ret == CR_SUCCESS) CM_Uninstall_DevNode( dev, 0 );
+
+    ret = CM_Create_DevNodeW( &dev, test_id, root, CM_CREATE_DEVNODE_NORMAL );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok( dev != 0, "expected non-zero devinst\n" );
+
+    ret = CM_Create_DevNodeW( &parent, test_id, root, CM_CREATE_DEVNODE_NORMAL );
+    ok_x4( ret, ==, CR_ALREADY_SUCH_DEVINST );
+
+    ret = CM_Add_IDW( dev, hw_id, CM_ADD_ID_HARDWARE );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Add_IDW( dev, hw_id, CM_ADD_ID_HARDWARE );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Add_IDW( dev, compat_id, CM_ADD_ID_COMPATIBLE );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    len = sizeof(buf);
+    ret = CM_Get_DevNode_Registry_PropertyW( dev, CM_DRP_HARDWAREID, &type, buf, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_MULTI_SZ );
+    ok_wcs( hw_id, buf );
+
+    /* Set / Get registry property + SDDL roundtrip */
+    ret = CM_Set_DevNode_Registry_PropertyW( dev, CM_DRP_FRIENDLYNAME, L"Test Friendly", sizeof(L"Test Friendly"), 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    len = sizeof(buf);
+    ret = CM_Get_DevNode_Registry_PropertyW( dev, CM_DRP_FRIENDLYNAME, &type, buf, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_wcs( L"Test Friendly", buf );
+
+    ret = CM_Set_DevNode_Registry_PropertyW( dev, CM_DRP_SECURITY_SDS, L"D:P(A;;GA;;;SY)", sizeof(L"D:P(A;;GA;;;SY)"), 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    len = sizeof(buf);
+    ret = CM_Get_DevNode_Registry_PropertyW( dev, CM_DRP_SECURITY, &type, buf, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_BINARY );
+    ok_u4( len, ==, 0x30 );
+
+    /* Set / Get / Delete unified devnode property */
+    ret = CM_Set_DevNode_PropertyW( dev, &test_custom_key, DEVPROP_TYPE_UINT32, (const BYTE *)&val, sizeof(val), 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    len = sizeof(outval);
+    ret = CM_Get_DevNode_PropertyW( dev, &test_custom_key, &proptype, (BYTE *)&outval, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( proptype, ==, DEVPROP_TYPE_UINT32 );
+    ok_x4( outval, ==, val );
+    ret = CM_Set_DevNode_PropertyW( dev, &test_custom_key, DEVPROP_TYPE_EMPTY, NULL, 0, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    len = sizeof(outval);
+    ret = CM_Get_DevNode_PropertyW( dev, &test_custom_key, &proptype, (BYTE *)&outval, &len, 0 );
+    ok_x4( ret, ==, CR_NO_SUCH_VALUE );
+
+    /* Custom property under Device Parameters */
+    ret = CM_Open_DevNode_Key( dev, KEY_WRITE, 0, RegDisposition_OpenAlways, &hkey, CM_REGISTRY_HARDWARE );
+    ok_x4( ret, ==, CR_SUCCESS );
+    err = RegSetValueExW( hkey, L"CustomTestVal", 0, REG_SZ, (const BYTE *)L"Hello", sizeof(L"Hello") );
+    ok_u4( err, ==, ERROR_SUCCESS );
+    RegCloseKey( hkey );
+    len = sizeof(buf);
+    ret = CM_Get_DevNode_Custom_PropertyW( dev, L"CustomTestVal", &type, buf, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( type, ==, REG_SZ );
+    ok_wcs( L"Hello", buf );
+    len = sizeof(bufA);
+    ret = CM_Get_DevNode_Custom_PropertyA( dev, "CustomTestVal", &type, bufA, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_str( "Hello", bufA );
+
+    /* Status / problem / disable / enable / setup */
+    ret = CM_Get_DevNode_Status( &status, &problem, dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( problem, ==, 0 );
+    ret = CM_Disable_DevNode( dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Get_DevNode_Status( &status, &problem, dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok( (status & DN_HAS_PROBLEM) != 0, "got status %#lx\n", status );
+    ok_u4( problem, ==, CM_PROB_DISABLED );
+    ret = CM_Enable_DevNode( dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Get_DevNode_Status( &status, &problem, dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( problem, ==, 0 );
+    ret = CM_Set_DevNode_Problem( dev, CM_PROB_FAILED_START, CM_SET_DEVNODE_PROBLEM_OVERRIDE );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Get_DevNode_Status( &status, &problem, dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( problem, ==, CM_PROB_FAILED_START );
+    ret = CM_Setup_DevNode( dev, CM_SETUP_DEVNODE_READY );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    /* HW profile flags */
+    ret = CM_Set_HW_Prof_FlagsW( test_id, 0, CSCONFIGFLAG_DISABLED, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Get_HW_Prof_FlagsW( test_id, 0, &flags, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( flags, ==, CSCONFIGFLAG_DISABLED );
+    ret = CM_Delete_DevNode_Key( dev, 0, CM_REGISTRY_CONFIG );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    /* Device interface register / property / alias / unregister / delete */
+    guid = test_iface_guid1;
+    len = ARRAY_SIZE(iface1);
+    ret = CM_Register_Device_InterfaceW( dev, &guid, L"Ref1", iface1, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    guid = test_iface_guid2;
+    len = ARRAY_SIZE(iface2);
+    ret = CM_Register_Device_InterfaceW( dev, &guid, L"Ref1", iface2, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    ret = CM_Set_Device_Interface_PropertyW( iface1, &test_custom_key, DEVPROP_TYPE_UINT32, (const BYTE *)&val, sizeof(val), 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    outval = 0;
+    len = sizeof(outval);
+    ret = CM_Get_Device_Interface_PropertyW( iface1, &test_custom_key, &proptype, (BYTE *)&outval, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( outval, ==, val );
+
+    guid = test_iface_guid2;
+    len = ARRAY_SIZE(alias);
+    ret = CM_Get_Device_Interface_AliasW( iface1, &guid, alias, &len, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok( !wcsicmp( alias, iface2 ), "got %s, expected %s\n", debugstr_w(alias), debugstr_w(iface2) );
+
+    ret = CM_Open_Device_Interface_KeyW( iface1, KEY_ALL_ACCESS, RegDisposition_OpenAlways, &hkey, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    RegCloseKey( hkey );
+    ret = CM_Delete_Device_Interface_KeyW( iface1, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Delete_Device_Interface_KeyW( iface2, 0 );
+    ok_x4( ret, ==, CR_NO_SUCH_REGISTRY_KEY );
+    ret = CM_Unregister_Device_InterfaceW( iface1, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Unregister_Device_InterfaceW( iface2, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+    guid = test_iface_guid1;
+    CM_Delete_Class_Key( &guid, CM_DELETE_CLASS_INTERFACE | CM_DELETE_CLASS_SUBKEYS );
+    guid = test_iface_guid2;
+    CM_Delete_Class_Key( &guid, CM_DELETE_CLASS_INTERFACE | CM_DELETE_CLASS_SUBKEYS );
+    ret = CM_Uninstall_DevNode( dev, 0 );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    /* Class set/delete property & key */
+    guid = test_class_guid;
+    ret = CM_Open_Class_KeyW( &guid, L"WineTestClass", KEY_ALL_ACCESS, RegDisposition_OpenAlways, &hkey, CM_OPEN_CLASS_KEY_INSTALLER );
+    ok_x4( ret, ==, CR_SUCCESS );
+    RegCloseKey( hkey );
+    ret = CM_Set_Class_PropertyW( &guid, &test_custom_key, DEVPROP_TYPE_UINT32, (const BYTE *)&val, sizeof(val), CM_CLASS_PROPERTY_INSTALLER );
+    ok_x4( ret, ==, CR_SUCCESS );
+    outval = 0;
+    len = sizeof(outval);
+    ret = CM_Get_Class_PropertyW( &guid, &test_custom_key, &proptype, (BYTE *)&outval, &len, CM_CLASS_PROPERTY_INSTALLER );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( outval, ==, val );
+    ret = CM_Set_Class_Registry_PropertyW( &guid, CM_CRP_DEVTYPE, &val, sizeof(val), 0, NULL );
+    ok_x4( ret, ==, CR_SUCCESS );
+    outval = 0;
+    len = sizeof(outval);
+    ret = CM_Get_Class_Registry_PropertyW( &guid, CM_CRP_DEVTYPE, &type, &outval, &len, 0, NULL );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_x4( outval, ==, val );
+    ret = CM_Delete_Class_Key( &guid, CM_DELETE_CLASS_SUBKEYS );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    /* CMP_Register_Notification & filter validation */
+    memset( &filter, 0, sizeof(filter) );
+    filter.cbSize = sizeof(filter);
+    filter.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE;
+    filter.Flags = CM_NOTIFY_FILTER_FLAG_ALL_INTERFACE_CLASSES;
+    ret = CMP_Register_Notification( &filter, NULL, dummy_notify_cb, NULL, &notify );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok( notify != NULL, "expected non-NULL notify handle\n" );
+    ret = CM_Unregister_Notification( notify );
+    ok_x4( ret, ==, CR_SUCCESS );
+
+    filter.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEINSTANCE;
+    filter.Flags = 0;
+    filter.u.DeviceInstance.InstanceId[0] = 0;
+    notify = (HCMNOTIFICATION)0xdeadbeef;
+    ret = CM_Register_Notification( &filter, NULL, dummy_notify_cb, &notify );
+    ok_x4( ret, ==, CR_INVALID_DATA );
+    ok( notify == NULL, "expected NULL on error, got %p\n", notify );
+}
+
 START_TEST(cfgmgr32)
 {
     HMODULE mod = GetModuleHandleA("cfgmgr32.dll");
@@ -4150,4 +4435,5 @@ START_TEST(cfgmgr32)
     test_DevCreateObjectQuery();
     test_DevGetObjectProperties_invalid();
     test_DevFindProperty_invalid();
+    test_extended_apis();
 }

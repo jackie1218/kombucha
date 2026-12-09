@@ -5129,7 +5129,10 @@ BOOL WINAPI SetupDiInstallDevice(HDEVINFO devinfo, SP_DEVINFO_DATA *device_data)
         return FALSE;
 
     RegSetValueExW(device->key, L"DeviceDesc", 0, REG_SZ, (BYTE *)driver->description,
-            wcslen(driver->description) * sizeof(WCHAR));
+            (wcslen(driver->description) + 1) * sizeof(WCHAR));
+    if (driver->manufacturer[0])
+        RegSetValueExW(device->key, L"Mfg", 0, REG_SZ, (BYTE *)driver->manufacturer,
+                (wcslen(driver->manufacturer) + 1) * sizeof(WCHAR));
 
     SetupDiGetActualSectionToInstallW(hinf, driver->section, section_ext, ARRAY_SIZE(section_ext), NULL, &extptr);
 
@@ -5138,6 +5141,56 @@ BOOL WINAPI SetupDiInstallDevice(HDEVINFO devinfo, SP_DEVINFO_DATA *device_data)
         SetLastError(l);
         SetupCloseInfFile(hinf);
         return FALSE;
+    }
+
+    if (driver->description[0])
+        RegSetValueExW(driver_key, L"DriverDesc", 0, REG_SZ, (BYTE *)driver->description,
+                (wcslen(driver->description) + 1) * sizeof(WCHAR));
+
+    {
+        WCHAR provider[LINE_LEN] = {0}, date_str[LINE_LEN] = {0}, version_str[LINE_LEN] = {0};
+        SYSTEMTIME st = { .wYear = 2006, .wMonth = 6, .wDay = 21 };
+        FILETIME ft = {0};
+
+        if (SetupFindFirstLineW(hinf, L"Version", L"Provider", &ctx))
+            SetupGetStringFieldW(&ctx, 1, provider, ARRAY_SIZE(provider), NULL);
+        if (!provider[0] && driver->manufacturer[0])
+            lstrcpynW(provider, driver->manufacturer, ARRAY_SIZE(provider));
+        if (provider[0])
+            RegSetValueExW(driver_key, L"ProviderName", 0, REG_SZ, (BYTE *)provider,
+                    (wcslen(provider) + 1) * sizeof(WCHAR));
+
+        if (SetupFindFirstLineW(hinf, L"Version", L"DriverVer", &ctx))
+        {
+            unsigned int m = 0, d = 0, y = 0;
+
+            if (SetupGetStringFieldW(&ctx, 1, date_str, ARRAY_SIZE(date_str), NULL) &&
+                (swscanf(date_str, L"%u/%u/%u", &m, &d, &y) == 3 ||
+                 swscanf(date_str, L"%u-%u-%u", &m, &d, &y) == 3) &&
+                m >= 1 && m <= 12 && d >= 1 && d <= 31)
+            {
+                if (y < 80) y += 2000;
+                else if (y < 100) y += 1900;
+                if (y >= 1601)
+                {
+                    st.wYear = y;
+                    st.wMonth = m;
+                    st.wDay = d;
+                }
+            }
+            SetupGetStringFieldW(&ctx, 2, version_str, ARRAY_SIZE(version_str), NULL);
+        }
+
+        if (!version_str[0])
+            wcscpy(version_str, L"10.0.0.0");
+        swprintf(date_str, ARRAY_SIZE(date_str), L"%u-%u-%u", st.wMonth, st.wDay, st.wYear);
+        SystemTimeToFileTime(&st, &ft);
+
+        RegSetValueExW(driver_key, L"DriverDate", 0, REG_SZ, (BYTE *)date_str,
+                (wcslen(date_str) + 1) * sizeof(WCHAR));
+        RegSetValueExW(driver_key, L"DriverDateData", 0, REG_BINARY, (BYTE *)&ft, sizeof(ft));
+        RegSetValueExW(driver_key, L"DriverVersion", 0, REG_SZ, (BYTE *)version_str,
+                (wcslen(version_str) + 1) * sizeof(WCHAR));
     }
 
     if ((l = RegCreateKeyExW(device->key, L"Device Parameters", 0, NULL, 0,

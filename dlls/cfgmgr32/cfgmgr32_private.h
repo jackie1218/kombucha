@@ -52,6 +52,7 @@ static inline const char *debugstr_DEVPROPCOMPKEY( const DEVPROPCOMPKEY *key )
 
 #define PROP_FLAG_ANSI    1
 #define PROP_FLAG_BINARY  2
+#define PROP_FLAG_RAW     4
 
 struct property
 {
