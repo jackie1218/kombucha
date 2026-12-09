@@ -693,6 +693,93 @@ static BOOL addrinfo_in_list( const struct WS_addrinfo *list, const struct WS_ad
     return FALSE;
 }
 
+static BOOL host_has_global_ipv6( void )
+{
+#ifdef HAVE_GETIFADDRS
+    struct ifaddrs *ifaddrs, *ifa;
+    BOOL found = FALSE;
+
+    if (getifaddrs( &ifaddrs )) return FALSE;
+
+    for (ifa = ifaddrs; ifa; ifa = ifa->ifa_next)
+    {
+        const struct in6_addr *a;
+
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET6) continue;
+        a = &((const struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
+        if (!IN6_IS_ADDR_UNSPECIFIED( a ) && !IN6_IS_ADDR_LOOPBACK( a ) &&
+            !IN6_IS_ADDR_LINKLOCAL( a ) && !IN6_IS_ADDR_MULTICAST( a ))
+        {
+            found = TRUE;
+            break;
+        }
+    }
+    freeifaddrs( ifaddrs );
+    return found;
+#else
+    return TRUE;
+#endif
+}
+
+static BOOL is_local_hostname( const char *node )
+{
+    char hostname[256];
+    size_t hlen, nlen;
+
+    if (!node || !node[0]) return FALSE;
+    if (!strcasecmp( node, "localhost" )) return FALSE;
+
+    if (!gethostname( hostname, sizeof(hostname) ))
+    {
+        hostname[sizeof(hostname) - 1] = 0;
+        hlen = strlen( hostname );
+        nlen = strlen( node );
+        if (!strcasecmp( node, hostname )) return TRUE;
+        if (nlen > hlen && !strncasecmp( node, hostname, hlen ) && node[hlen] == '.') return TRUE;
+        if (hlen > nlen && !strncasecmp( hostname, node, nlen ) && hostname[nlen] == '.') return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL is_local_or_literal_node( const char *node, const struct WS_addrinfo *hints )
+{
+    struct in_addr in4;
+    struct in6_addr in6;
+
+    if (!node || !node[0]) return TRUE;
+    if (hints && (hints->ai_flags & WS_AI_NUMERICHOST)) return TRUE;
+    if (!strcasecmp( node, "localhost" )) return TRUE;
+    if (inet_pton( AF_INET, node, &in4 ) == 1 || inet_pton( AF_INET6, node, &in6 ) == 1) return TRUE;
+    return is_local_hostname( node );
+}
+
+static unsigned int collect_local_global_ipv6( struct sockaddr_in6 *out, unsigned int max_count )
+{
+    unsigned int count = 0;
+#ifdef HAVE_GETIFADDRS
+    struct ifaddrs *ifaddrs, *ifa;
+
+    if (getifaddrs( &ifaddrs )) return 0;
+
+    for (ifa = ifaddrs; ifa && count < max_count; ifa = ifa->ifa_next)
+    {
+        const struct sockaddr_in6 *sin6;
+        const struct in6_addr *a;
+
+        if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET6) continue;
+        sin6 = (const struct sockaddr_in6 *)ifa->ifa_addr;
+        a = &sin6->sin6_addr;
+        if (!IN6_IS_ADDR_UNSPECIFIED( a ) && !IN6_IS_ADDR_LOOPBACK( a ) &&
+            !IN6_IS_ADDR_LINKLOCAL( a ) && !IN6_IS_ADDR_MULTICAST( a ))
+        {
+            out[count++] = *sin6;
+        }
+    }
+    freeifaddrs( ifaddrs );
+#endif
+    return count;
+}
+
 static NTSTATUS unix_getaddrinfo( void *args )
 {
 #ifdef HAVE_GETADDRINFO
@@ -702,7 +789,11 @@ static NTSTATUS unix_getaddrinfo( void *args )
     struct addrinfo unix_hints = {0};
     struct addrinfo *unix_info, *src;
     struct WS_addrinfo *dst, *prev = NULL;
+    struct sockaddr_in6 extra_v6[16];
+    unsigned int extra_v6_count = 0, i;
     unsigned int needed_size = 0;
+    BOOL filter_ipv6 = FALSE;
+    unsigned short port = 0;
     int ret;
 
     /* servname tweak required by OSX and BSD kernels */
@@ -754,12 +845,46 @@ static NTSTATUS unix_getaddrinfo( void *args )
     if (ret)
         return addrinfo_err_from_unix( ret );
 
+    if (!is_local_or_literal_node( params->node, hints ) &&
+        !(hints && (hints->ai_flags & (WS_AI_V4MAPPED | WS_AI_ALL)) == (WS_AI_V4MAPPED | WS_AI_ALL)) &&
+        !host_has_global_ipv6())
+    {
+        filter_ipv6 = TRUE;
+    }
+
+    if (is_local_hostname( params->node ) &&
+        !(hints && (hints->ai_flags & WS_AI_NUMERICHOST)) &&
+        (!hints || hints->ai_family == WS_AF_UNSPEC || hints->ai_family == WS_AF_INET6))
+    {
+        extra_v6_count = collect_local_global_ipv6( extra_v6, ARRAY_SIZE(extra_v6) );
+    }
+
     for (src = unix_info; src != NULL; src = src->ai_next)
     {
+        if (!port && src->ai_addr)
+        {
+            if (src->ai_family == AF_INET)
+                port = ((const struct sockaddr_in *)src->ai_addr)->sin_port;
+            else if (src->ai_family == AF_INET6)
+                port = ((const struct sockaddr_in6 *)src->ai_addr)->sin6_port;
+        }
+        if (filter_ipv6 && src->ai_family == AF_INET6) continue;
         needed_size += sizeof(struct WS_addrinfo);
         if (src->ai_canonname)
             needed_size += strlen( src->ai_canonname ) + 1;
         needed_size += sockaddr_from_unix( (const union unix_sockaddr *)src->ai_addr, NULL, 0 );
+    }
+
+    for (i = 0; i < extra_v6_count; i++)
+    {
+        needed_size += sizeof(struct WS_addrinfo) +
+                       sockaddr_from_unix( (const union unix_sockaddr *)&extra_v6[i], NULL, 0 );
+    }
+
+    if (!needed_size)
+    {
+        freeaddrinfo( unix_info );
+        return WSANO_DATA;
     }
 
     if (*params->size < needed_size)
@@ -776,6 +901,8 @@ static NTSTATUS unix_getaddrinfo( void *args )
     for (src = unix_info; src != NULL; src = src->ai_next)
     {
         void *next = dst + 1;
+
+        if (filter_ipv6 && src->ai_family == AF_INET6) continue;
 
         dst->ai_flags = addrinfo_flags_from_unix( src->ai_flags );
         dst->ai_family = family_from_unix( src->ai_family );
@@ -801,6 +928,31 @@ static NTSTATUS unix_getaddrinfo( void *args )
         dst->ai_addrlen = sockaddr_from_unix( (const union unix_sockaddr *)src->ai_addr, NULL, 0 );
         dst->ai_addr = next;
         sockaddr_from_unix( (const union unix_sockaddr *)src->ai_addr, dst->ai_addr, dst->ai_addrlen );
+        dst->ai_next = NULL;
+        next = (char *)dst->ai_addr + dst->ai_addrlen;
+
+        if (dst == params->info || !addrinfo_in_list( params->info, dst ))
+        {
+            if (prev)
+                prev->ai_next = dst;
+            prev = dst;
+            dst = next;
+        }
+    }
+
+    for (i = 0; i < extra_v6_count; i++)
+    {
+        void *next = dst + 1;
+
+        extra_v6[i].sin6_port = port;
+        dst->ai_flags = 0;
+        dst->ai_family = WS_AF_INET6;
+        dst->ai_socktype = hints ? hints->ai_socktype : (prev ? prev->ai_socktype : 0);
+        dst->ai_protocol = hints ? hints->ai_protocol : (prev ? prev->ai_protocol : 0);
+        dst->ai_canonname = NULL;
+        dst->ai_addrlen = sockaddr_from_unix( (const union unix_sockaddr *)&extra_v6[i], NULL, 0 );
+        dst->ai_addr = next;
+        sockaddr_from_unix( (const union unix_sockaddr *)&extra_v6[i], dst->ai_addr, dst->ai_addrlen );
         dst->ai_next = NULL;
         next = (char *)dst->ai_addr + dst->ai_addrlen;
 

@@ -23,6 +23,7 @@
  */
 
 #include "ws2_32_private.h"
+#include "wine/list.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winsock);
 WINE_DECLARE_DEBUG_CHANNEL(winediag);
@@ -371,8 +372,14 @@ static struct addrinfo *addrinfo_WtoA( const struct addrinfoW *ai )
     return ret;
 }
 
+DECLARE_CRITICAL_SECTION(addrinfo_job_cs);
+static struct list addrinfo_jobs = LIST_INIT(addrinfo_jobs);
+
 struct getaddrinfo_args
 {
+    struct list entry;
+    BOOL listed;
+    BOOL cancelled;
     OVERLAPPED *overlapped;
     LPLOOKUPSERVICE_COMPLETION_ROUTINE completion_routine;
     ADDRINFOEXW **result;
@@ -387,16 +394,39 @@ static void WINAPI getaddrinfo_callback(TP_CALLBACK_INSTANCE *instance, void *co
     OVERLAPPED *overlapped = args->overlapped;
     HANDLE event = overlapped->hEvent;
     LPLOOKUPSERVICE_COMPLETION_ROUTINE completion_routine = args->completion_routine;
-    struct addrinfo *res;
-    int ret;
+    struct addrinfo *res = NULL;
+    BOOL cancelled;
+    int ret = WSA_E_CANCELLED;
 
-    ret = getaddrinfo( args->nodename, args->servname, args->hints, &res );
-    if (res)
+    EnterCriticalSection( &addrinfo_job_cs );
+    cancelled = args->cancelled;
+    LeaveCriticalSection( &addrinfo_job_cs );
+
+    if (!cancelled)
+        ret = getaddrinfo( args->nodename, args->servname, args->hints, &res );
+
+    EnterCriticalSection( &addrinfo_job_cs );
+    cancelled = args->cancelled;
+    if (args->listed)
     {
-        *args->result = addrinfo_list_AtoW(res);
-        overlapped->Pointer = args->result;
-        freeaddrinfo(res);
+        list_remove( &args->entry );
+        args->listed = FALSE;
     }
+    LeaveCriticalSection( &addrinfo_job_cs );
+
+    if (cancelled)
+    {
+        if (res) freeaddrinfo( res );
+        *args->result = NULL;
+        ret = WSA_E_CANCELLED;
+    }
+    else if (res)
+    {
+        *args->result = addrinfo_list_AtoW( res );
+        freeaddrinfo( res );
+    }
+
+    overlapped->Pointer = args->result;
 
     free( args->nodename );
     free( args->servname );
@@ -409,7 +439,7 @@ static void WINAPI getaddrinfo_callback(TP_CALLBACK_INSTANCE *instance, void *co
 
 static int getaddrinfoW( const WCHAR *nodename, const WCHAR *servname,
                             const struct addrinfo *hints, ADDRINFOEXW **res, OVERLAPPED *overlapped,
-                            LPLOOKUPSERVICE_COMPLETION_ROUTINE completion_routine )
+                            LPLOOKUPSERVICE_COMPLETION_ROUTINE completion_routine, HANDLE *handle )
 {
     int ret = EAI_MEMORY, len, i;
     char *nodenameA = NULL, *servnameA = NULL;
@@ -417,6 +447,14 @@ static int getaddrinfoW( const WCHAR *nodename, const WCHAR *servname,
     WCHAR *local_nodenameW = (WCHAR *)nodename;
 
     *res = NULL;
+    if (handle) *handle = NULL;
+
+    if (!nodename && !servname)
+    {
+        SetLastError( WSAHOST_NOT_FOUND );
+        return WSAHOST_NOT_FOUND;
+    }
+
     if (nodename)
     {
         /* Is this an IDN? Most likely if any char is above the Ascii table, this
@@ -442,6 +480,7 @@ static int getaddrinfoW( const WCHAR *nodename, const WCHAR *servname,
             {
                 ERR("Failed to convert %s to punycode\n", debugstr_w(nodename));
                 ret = EAI_FAIL;
+                SetLastError( ret );
                 goto end;
             }
             if (!(local_nodenameW = malloc( len * sizeof(WCHAR) ))) goto end;
@@ -465,13 +504,14 @@ static int getaddrinfoW( const WCHAR *nodename, const WCHAR *servname,
     {
         struct getaddrinfo_args *args;
 
-        if (overlapped->hEvent && completion_routine)
+        if ((overlapped->hEvent != NULL) == (completion_routine != NULL))
         {
             ret = WSAEINVAL;
+            SetLastError( ret );
             goto end;
         }
 
-        if (!(args = malloc( sizeof(*args) + sizeof(*args->hints) ))) goto end;
+        if (!(args = calloc( 1, sizeof(*args) + sizeof(*args->hints) ))) goto end;
         args->overlapped = overlapped;
         args->completion_routine = completion_routine;
         args->result = res;
@@ -488,10 +528,28 @@ static int getaddrinfoW( const WCHAR *nodename, const WCHAR *servname,
         else args->hints = NULL;
 
         overlapped->Internal = WSAEINPROGRESS;
+        overlapped->InternalHigh = 0;
+        overlapped->Pointer = res;
+
+        EnterCriticalSection( &addrinfo_job_cs );
+        list_add_tail( &addrinfo_jobs, &args->entry );
+        args->listed = TRUE;
+        LeaveCriticalSection( &addrinfo_job_cs );
+        if (handle) *handle = args;
+
         if (!TrySubmitThreadpoolCallback( getaddrinfo_callback, args, NULL ))
         {
+            EnterCriticalSection( &addrinfo_job_cs );
+            if (args->listed)
+            {
+                list_remove( &args->entry );
+                args->listed = FALSE;
+            }
+            LeaveCriticalSection( &addrinfo_job_cs );
+            if (handle) *handle = NULL;
             free( args );
             ret = GetLastError();
+            SetLastError( ret );
             goto end;
         }
 
@@ -517,6 +575,29 @@ end:
 }
 
 
+static int validate_addrinfoex_hints( const ADDRINFOEXW *hints, BOOL has_name )
+{
+    if (!hints) return 0;
+
+    if (hints->ai_addrlen || hints->ai_canonname || hints->ai_addr || hints->ai_next)
+        return WSANO_RECOVERY;
+    if ((hints->ai_flags & (AI_CANONNAME | AI_FQDN)) && !has_name)
+        return WSAEINVAL;
+    if ((hints->ai_flags & (AI_CANONNAME | AI_FQDN)) == (AI_CANONNAME | AI_FQDN))
+        return WSAEINVAL;
+    if (hints->ai_family != AF_UNSPEC && hints->ai_family != AF_INET && hints->ai_family != AF_INET6)
+        return WSAEAFNOSUPPORT;
+    if (hints->ai_socktype && hints->ai_socktype != SOCK_STREAM &&
+        hints->ai_socktype != SOCK_DGRAM && hints->ai_socktype != SOCK_RAW)
+        return WSAESOCKTNOSUPPORT;
+    if (hints->ai_flags & AI_EXTENDED)
+    {
+        int ver = ((const struct addrinfoex2W *)hints)->ai_version;
+        if (ver < 2 || ver > 7) return WSAEINVAL;
+    }
+    return 0;
+}
+
 /***********************************************************************
  *      GetAddrInfoExW   (ws2_32.@)
  */
@@ -530,18 +611,178 @@ int WINAPI GetAddrInfoExW( const WCHAR *name, const WCHAR *servname, DWORD names
     TRACE( "name %s, servname %s, namespace %lu, namespace_id %s)\n",
            debugstr_w(name), debugstr_w(servname), namespace, debugstr_guid(namespace_id) );
 
-    if (namespace != NS_DNS)
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return WSANOTINITIALISED;
+    }
+
+    if (!result)
+    {
+        SetLastError( WSAEINVAL );
+        return WSAEINVAL;
+    }
+
+    *result = NULL;
+    if (handle) *handle = NULL;
+
+    if (!name && !servname)
+    {
+        SetLastError( WSAHOST_NOT_FOUND );
+        return WSAHOST_NOT_FOUND;
+    }
+
+    if ((ret = validate_addrinfoex_hints( hints, name != NULL )))
+    {
+        SetLastError( ret );
+        return ret;
+    }
+
+    if (timeout || overlapped || completion_routine || handle)
+    {
+        if (!overlapped)
+        {
+            SetLastError( WSAEINVAL );
+            return WSAEINVAL;
+        }
+        if (timeout && ((timeout->tv_sec == 0 && timeout->tv_usec == 0) ||
+                        timeout->tv_sec < 0 || timeout->tv_usec < 0))
+        {
+            SetLastError( WSAEINVAL );
+            return WSAEINVAL;
+        }
+    }
+
+    if (namespace != NS_DNS && namespace != NS_ALL)
         FIXME( "Unsupported namespace %lu\n", namespace );
     if (namespace_id)
         FIXME( "Unsupported namespace_id %s\n", debugstr_guid(namespace_id) );
     if (timeout)
         FIXME( "Unsupported timeout\n" );
-    if (handle)
-        FIXME( "Unsupported cancel handle\n" );
 
-    ret = getaddrinfoW( name, servname, (struct addrinfo *)hints, result, overlapped, completion_routine );
-    if (ret) return ret;
-    if (handle) *handle = (HANDLE)0xdeadbeef;
+    return getaddrinfoW( name, servname, (const struct addrinfo *)hints, result,
+                         overlapped, completion_routine, handle );
+}
+
+
+/***********************************************************************
+ *      GetAddrInfoExA   (ws2_32.@)
+ */
+int WINAPI GetAddrInfoExA( const char *name, const char *servname, DWORD namespace,
+                           GUID *namespace_id, const ADDRINFOEXA *hints, ADDRINFOEXA **result,
+                           struct timeval *timeout, OVERLAPPED *overlapped,
+                           LPLOOKUPSERVICE_COMPLETION_ROUTINE completion_routine, HANDLE *handle )
+{
+    struct addrinfoex2W hintsW;
+    const ADDRINFOEXW *hintsW_ptr = NULL;
+    WCHAR *nameW = NULL, *servnameW = NULL;
+    ADDRINFOEXW *resW = NULL, *cur;
+    int ret;
+
+    TRACE( "name %s, servname %s, namespace %lu, namespace_id %s\n",
+           debugstr_a(name), debugstr_a(servname), namespace, debugstr_guid(namespace_id) );
+
+    if (timeout || overlapped || completion_routine || handle)
+    {
+        SetLastError( WSAEINVAL );
+        return WSAEINVAL;
+    }
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return WSANOTINITIALISED;
+    }
+
+    if (!result)
+    {
+        SetLastError( WSAEINVAL );
+        return WSAEINVAL;
+    }
+
+    *result = NULL;
+
+    if (hints)
+    {
+        memset( &hintsW, 0, sizeof(hintsW) );
+        hintsW.ai_flags    = hints->ai_flags;
+        hintsW.ai_family   = hints->ai_family;
+        hintsW.ai_socktype = hints->ai_socktype;
+        hintsW.ai_protocol = hints->ai_protocol;
+        hintsW.ai_addrlen  = hints->ai_addrlen;
+        hintsW.ai_canonname = (WCHAR *)hints->ai_canonname;
+        hintsW.ai_addr     = hints->ai_addr;
+        hintsW.ai_blob     = hints->ai_blob;
+        hintsW.ai_bloblen  = hints->ai_bloblen;
+        hintsW.ai_provider = hints->ai_provider;
+        hintsW.ai_next     = (struct addrinfoex2W *)hints->ai_next;
+        if (hints->ai_flags & AI_EXTENDED)
+        {
+            const struct addrinfoex2A *hints2 = (const struct addrinfoex2A *)hints;
+            if (hints2->ai_version < 2 || hints2->ai_version > 7)
+            {
+                SetLastError( WSAEINVAL );
+                return WSAEINVAL;
+            }
+            hintsW.ai_version = hints2->ai_version;
+        }
+        hintsW_ptr = (const ADDRINFOEXW *)&hintsW;
+    }
+
+    if (name)
+    {
+        int len = MultiByteToWideChar( CP_ACP, 0, name, -1, NULL, 0 );
+        if (!len || !(nameW = malloc( len * sizeof(WCHAR) )))
+        {
+            SetLastError( WSA_NOT_ENOUGH_MEMORY );
+            return WSA_NOT_ENOUGH_MEMORY;
+        }
+        MultiByteToWideChar( CP_ACP, 0, name, -1, nameW, len );
+    }
+
+    if (servname)
+    {
+        int len = MultiByteToWideChar( CP_ACP, 0, servname, -1, NULL, 0 );
+        if (!len || !(servnameW = malloc( len * sizeof(WCHAR) )))
+        {
+            free( nameW );
+            SetLastError( WSA_NOT_ENOUGH_MEMORY );
+            return WSA_NOT_ENOUGH_MEMORY;
+        }
+        MultiByteToWideChar( CP_ACP, 0, servname, -1, servnameW, len );
+    }
+
+    ret = GetAddrInfoExW( nameW, servnameW, namespace, namespace_id, hintsW_ptr, &resW,
+                          NULL, NULL, NULL, NULL );
+    free( nameW );
+    free( servnameW );
+
+    if (ret)
+    {
+        *result = NULL;
+        SetLastError( ret );
+        return ret;
+    }
+
+    for (cur = resW; cur; cur = cur->ai_next)
+    {
+        if (cur->ai_canonname)
+        {
+            char *canonA = strdupWtoA( cur->ai_canonname );
+            if (!canonA)
+            {
+                FreeAddrInfoExW( resW );
+                *result = NULL;
+                SetLastError( WSA_NOT_ENOUGH_MEMORY );
+                return WSA_NOT_ENOUGH_MEMORY;
+            }
+            free( cur->ai_canonname );
+            ((ADDRINFOEXA *)cur)->ai_canonname = canonA;
+        }
+    }
+
+    *result = (ADDRINFOEXA *)resW;
+    SetLastError( ERROR_SUCCESS );
     return 0;
 }
 
@@ -565,7 +806,32 @@ int WINAPI GetAddrInfoExOverlappedResult( OVERLAPPED *overlapped )
  */
 int WINAPI GetAddrInfoExCancel( HANDLE *handle )
 {
-    FIXME( "(%p)\n", handle );
+    struct getaddrinfo_args *cursor;
+
+    TRACE( "(%p)\n", handle );
+
+    if (!handle || !*handle)
+    {
+        SetLastError( WSA_INVALID_HANDLE );
+        return WSA_INVALID_HANDLE;
+    }
+
+    EnterCriticalSection( &addrinfo_job_cs );
+    LIST_FOR_EACH_ENTRY( cursor, &addrinfo_jobs, struct getaddrinfo_args, entry )
+    {
+        if (cursor == *handle)
+        {
+            list_remove( &cursor->entry );
+            cursor->listed = FALSE;
+            cursor->cancelled = TRUE;
+            LeaveCriticalSection( &addrinfo_job_cs );
+            SetLastError( ERROR_SUCCESS );
+            return ERROR_SUCCESS;
+        }
+    }
+    LeaveCriticalSection( &addrinfo_job_cs );
+
+    SetLastError( WSA_INVALID_HANDLE );
     return WSA_INVALID_HANDLE;
 }
 
@@ -584,7 +850,7 @@ int WINAPI GetAddrInfoW(const WCHAR *nodename, const WCHAR *servname, const ADDR
 
     *res = NULL;
     if (hints) hintsA = addrinfo_WtoA( hints );
-    ret = getaddrinfoW( nodename, servname, hintsA, &resex, NULL, NULL );
+    ret = getaddrinfoW( nodename, servname, hintsA, &resex, NULL, NULL, NULL );
     freeaddrinfo( hintsA );
     if (ret) return ret;
 
@@ -691,25 +957,24 @@ int WINAPI GetNameInfoW( const SOCKADDR *addr, socklen_t addr_len, WCHAR *host,
                          DWORD host_len, WCHAR *serv, DWORD serv_len, int flags )
 {
     int ret;
-    char *hostA = NULL, *servA = NULL;
+    char hostA[NI_MAXHOST], servA[NI_MAXSERV];
 
-    if (host && !(hostA = malloc( host_len )))
-        return EAI_MEMORY;
-    if (serv && !(servA = malloc( serv_len )))
-    {
-        free( hostA );
-        return EAI_MEMORY;
-    }
+    TRACE( "addr %s, addr_len %d, host %p, host_len %lu, serv %p, serv_len %lu, flags %#x\n",
+           debugstr_sockaddr(addr), addr_len, host, host_len, serv, serv_len, flags );
 
-    ret = getnameinfo( addr, addr_len, hostA, host_len, servA, serv_len, flags );
+    ret = getnameinfo( addr, addr_len,
+                       (host && host_len) ? hostA : NULL, (host && host_len) ? sizeof(hostA) : 0,
+                       (serv && serv_len) ? servA : NULL, (serv && serv_len) ? sizeof(servA) : 0,
+                       flags );
     if (!ret)
     {
-        if (host) MultiByteToWideChar( CP_ACP, 0, hostA, -1, host, host_len );
-        if (serv) MultiByteToWideChar( CP_ACP, 0, servA, -1, serv, serv_len );
+        if (host && host_len && !MultiByteToWideChar( CP_ACP, 0, hostA, -1, host, host_len ))
+            ret = WSAEFAULT;
+        if (!ret && serv && serv_len && !MultiByteToWideChar( CP_ACP, 0, servA, -1, serv, serv_len ))
+            ret = WSAEFAULT;
     }
 
-    free( hostA );
-    free( servA );
+    SetLastError( ret );
     return ret;
 }
 
@@ -2127,25 +2392,222 @@ int WINAPI WSAGetServiceClassNameByClassIdW( GUID *class, WCHAR *service, DWORD 
 }
 
 
-/***********************************************************************
- *      WSALookupServiceBeginA   (ws2_32.@)
- */
-int WINAPI WSALookupServiceBeginA( WSAQUERYSETA *query, DWORD flags, HANDLE *lookup )
+static const struct namespace_provider
 {
-    FIXME( "(%p %#lx %p) Stub!\n", query, flags, lookup );
-    SetLastError( WSA_NOT_ENOUGH_MEMORY );
-    return -1;
+    GUID         provider_id;
+    DWORD        namespace;
+    BOOL         active;
+    DWORD        version;
+    const WCHAR *identifier;
+} namespace_providers[] =
+{
+    {
+        { 0x22059d40, 0x7e9e, 0x11cf, { 0xae, 0x5a, 0x00, 0xaa, 0x00, 0xa7, 0x11, 0x2b } },
+        NS_DNS, TRUE, 0, L"Tcpip"
+    },
+    {
+        { 0x6642243a, 0x3ba8, 0x4aa6, { 0xba, 0xa5, 0x2e, 0x0b, 0xd7, 0x1f, 0xdd, 0x83 } },
+        NS_NLA, TRUE, 0, L"Network Location Awareness (NLA) Namespace"
+    },
+};
+
+DECLARE_CRITICAL_SECTION(lookup_cs);
+static struct list lookup_handles = LIST_INIT(lookup_handles);
+
+struct lookup_session
+{
+    struct list entry;
+    DWORD namespace;
+    DWORD flags;
+    size_t count;
+    size_t index;
+    WCHAR **names;
+};
+
+static void free_lookup_session( struct lookup_session *session )
+{
+    size_t i;
+    for (i = 0; i < session->count; i++) free( session->names[i] );
+    free( session->names );
+    free( session );
 }
 
+static void populate_nla_networks( struct lookup_session *session )
+{
+    IP_ADAPTER_ADDRESSES *addrs = NULL, *cur;
+    ULONG size = 4096, err;
+    size_t count = 0;
+
+    if (!(addrs = malloc( size ))) return;
+    while ((err = GetAdaptersAddresses( AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                                        GAA_FLAG_SKIP_DNS_SERVER, NULL, addrs, &size )) == ERROR_BUFFER_OVERFLOW)
+    {
+        IP_ADAPTER_ADDRESSES *tmp = realloc( addrs, size );
+        if (!tmp) { free( addrs ); return; }
+        addrs = tmp;
+    }
+    if (err != ERROR_SUCCESS) { free( addrs ); return; }
+
+    for (cur = addrs; cur; cur = cur->Next)
+    {
+        if (cur->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+        if (cur->FriendlyName && cur->FriendlyName[0]) count++;
+    }
+    if (count && (session->names = calloc( count, sizeof(WCHAR *) )))
+    {
+        for (cur = addrs; cur; cur = cur->Next)
+        {
+            if (cur->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+            if (cur->FriendlyName && cur->FriendlyName[0])
+            {
+                WCHAR *dup = wcsdup( cur->FriendlyName );
+                if (dup) session->names[session->count++] = dup;
+            }
+        }
+    }
+    free( addrs );
+}
 
 /***********************************************************************
  *      WSALookupServiceBeginW   (ws2_32.@)
  */
 int WINAPI WSALookupServiceBeginW( WSAQUERYSETW *query, DWORD flags, HANDLE *lookup )
 {
-    FIXME( "(%p %#lx %p) Stub!\n", query, flags, lookup );
-    SetLastError( WSA_NOT_ENOUGH_MEMORY );
-    return -1;
+    struct lookup_session *session;
+
+    TRACE( "(%p %#lx %p)\n", query, flags, lookup );
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return SOCKET_ERROR;
+    }
+    if (!query || !lookup)
+    {
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+    if (query->dwSize < sizeof(WSAQUERYSETW))
+    {
+        SetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+    if (query->lpNSProviderId)
+    {
+        unsigned int i;
+        BOOL known = FALSE;
+        for (i = 0; i < ARRAY_SIZE(namespace_providers); i++)
+            if (IsEqualGUID( query->lpNSProviderId, &namespace_providers[i].provider_id ))
+                known = TRUE;
+        if (!known)
+        {
+            SetLastError( WSAEINVAL );
+            return SOCKET_ERROR;
+        }
+    }
+    if (query->dwNameSpace != NS_ALL && query->dwNameSpace != NS_DNS && query->dwNameSpace != NS_NLA)
+    {
+        SetLastError( WSASERVICE_NOT_FOUND );
+        return SOCKET_ERROR;
+    }
+
+    if (!(session = calloc( 1, sizeof(*session) )))
+    {
+        SetLastError( WSA_NOT_ENOUGH_MEMORY );
+        return SOCKET_ERROR;
+    }
+    session->namespace = query->dwNameSpace;
+    session->flags = flags;
+
+    if (query->dwNameSpace == NS_ALL || query->dwNameSpace == NS_NLA)
+        populate_nla_networks( session );
+
+    EnterCriticalSection( &lookup_cs );
+    list_add_tail( &lookup_handles, &session->entry );
+    LeaveCriticalSection( &lookup_cs );
+
+    *lookup = session;
+    SetLastError( ERROR_SUCCESS );
+    return 0;
+}
+
+
+/***********************************************************************
+ *      WSALookupServiceBeginA   (ws2_32.@)
+ */
+int WINAPI WSALookupServiceBeginA( WSAQUERYSETA *query, DWORD flags, HANDLE *lookup )
+{
+    WSAQUERYSETW queryW;
+    WCHAR *nameW = NULL, *commentW = NULL, *contextW = NULL, *qstrW = NULL;
+    int ret, len;
+
+    TRACE( "(%p %#lx %p)\n", query, flags, lookup );
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return SOCKET_ERROR;
+    }
+    if (!query || !lookup)
+    {
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+    if (query->dwSize < sizeof(WSAQUERYSETA))
+    {
+        SetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+
+    memset( &queryW, 0, sizeof(queryW) );
+    queryW.dwSize = sizeof(queryW);
+    queryW.lpServiceClassId = query->lpServiceClassId;
+    queryW.lpVersion = query->lpVersion;
+    queryW.dwNameSpace = query->dwNameSpace;
+    queryW.lpNSProviderId = query->lpNSProviderId;
+    queryW.dwNumberOfProtocols = query->dwNumberOfProtocols;
+    queryW.lpafpProtocols = query->lpafpProtocols;
+    queryW.dwNumberOfCsAddrs = query->dwNumberOfCsAddrs;
+    queryW.lpcsaBuffer = query->lpcsaBuffer;
+    queryW.dwOutputFlags = query->dwOutputFlags;
+    queryW.lpBlob = query->lpBlob;
+
+    if (query->lpszServiceInstanceName)
+    {
+        len = MultiByteToWideChar( CP_ACP, 0, query->lpszServiceInstanceName, -1, NULL, 0 );
+        if ((nameW = malloc( len * sizeof(WCHAR) )))
+            MultiByteToWideChar( CP_ACP, 0, query->lpszServiceInstanceName, -1, nameW, len );
+        queryW.lpszServiceInstanceName = nameW;
+    }
+    if (query->lpszComment)
+    {
+        len = MultiByteToWideChar( CP_ACP, 0, query->lpszComment, -1, NULL, 0 );
+        if ((commentW = malloc( len * sizeof(WCHAR) )))
+            MultiByteToWideChar( CP_ACP, 0, query->lpszComment, -1, commentW, len );
+        queryW.lpszComment = commentW;
+    }
+    if (query->lpszContext)
+    {
+        len = MultiByteToWideChar( CP_ACP, 0, query->lpszContext, -1, NULL, 0 );
+        if ((contextW = malloc( len * sizeof(WCHAR) )))
+            MultiByteToWideChar( CP_ACP, 0, query->lpszContext, -1, contextW, len );
+        queryW.lpszContext = contextW;
+    }
+    if (query->lpszQueryString)
+    {
+        len = MultiByteToWideChar( CP_ACP, 0, query->lpszQueryString, -1, NULL, 0 );
+        if ((qstrW = malloc( len * sizeof(WCHAR) )))
+            MultiByteToWideChar( CP_ACP, 0, query->lpszQueryString, -1, qstrW, len );
+        queryW.lpszQueryString = qstrW;
+    }
+
+    ret = WSALookupServiceBeginW( &queryW, flags, lookup );
+
+    free( nameW );
+    free( commentW );
+    free( contextW );
+    free( qstrW );
+    return ret;
 }
 
 
@@ -2154,7 +2616,104 @@ int WINAPI WSALookupServiceBeginW( WSAQUERYSETW *query, DWORD flags, HANDLE *loo
  */
 int WINAPI WSALookupServiceEnd( HANDLE lookup )
 {
-    FIXME("(%p) Stub!\n", lookup );
+    struct lookup_session *cursor;
+
+    TRACE( "(%p)\n", lookup );
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return SOCKET_ERROR;
+    }
+    if (!lookup)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return SOCKET_ERROR;
+    }
+
+    EnterCriticalSection( &lookup_cs );
+    LIST_FOR_EACH_ENTRY( cursor, &lookup_handles, struct lookup_session, entry )
+    {
+        if (cursor == lookup)
+        {
+            list_remove( &cursor->entry );
+            LeaveCriticalSection( &lookup_cs );
+            free_lookup_session( cursor );
+            SetLastError( ERROR_SUCCESS );
+            return 0;
+        }
+    }
+    LeaveCriticalSection( &lookup_cs );
+
+    SetLastError( ERROR_INVALID_HANDLE );
+    return SOCKET_ERROR;
+}
+
+
+/***********************************************************************
+ *      WSALookupServiceNextW   (ws2_32.@)
+ */
+int WINAPI WSALookupServiceNextW( HANDLE lookup, DWORD flags, DWORD *len, WSAQUERYSETW *results )
+{
+    struct lookup_session *cursor, *session = NULL;
+    DWORD needed;
+    const WCHAR *name;
+
+    TRACE( "(%p %#lx %p %p)\n", lookup, flags, len, results );
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return SOCKET_ERROR;
+    }
+    if (!len || (!results && *len))
+    {
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    EnterCriticalSection( &lookup_cs );
+    LIST_FOR_EACH_ENTRY( cursor, &lookup_handles, struct lookup_session, entry )
+    {
+        if (cursor == lookup)
+        {
+            session = cursor;
+            break;
+        }
+    }
+    if (!session)
+    {
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( ERROR_INVALID_HANDLE );
+        return SOCKET_ERROR;
+    }
+
+    if (session->index >= session->count)
+    {
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( WSA_E_NO_MORE );
+        return SOCKET_ERROR;
+    }
+
+    name = session->names[session->index];
+    needed = sizeof(WSAQUERYSETW) + (wcslen( name ) + 1) * sizeof(WCHAR);
+    if (!results || *len < needed)
+    {
+        *len = needed;
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    memset( results, 0, sizeof(*results) );
+    results->dwSize = sizeof(*results);
+    results->dwNameSpace = session->namespace ? session->namespace : NS_NLA;
+    results->lpszServiceInstanceName = (WCHAR *)(results + 1);
+    wcscpy( results->lpszServiceInstanceName, name );
+    session->index++;
+
+    LeaveCriticalSection( &lookup_cs );
+    SetLastError( ERROR_SUCCESS );
     return 0;
 }
 
@@ -2164,20 +2723,67 @@ int WINAPI WSALookupServiceEnd( HANDLE lookup )
  */
 int WINAPI WSALookupServiceNextA( HANDLE lookup, DWORD flags, DWORD *len, WSAQUERYSETA *results )
 {
-    FIXME( "(%p %#lx %p %p) Stub!\n", lookup, flags, len, results );
-    SetLastError( WSA_E_NO_MORE );
-    return -1;
-}
+    struct lookup_session *cursor, *session = NULL;
+    DWORD needed, str_bytes;
+    const WCHAR *name;
 
+    TRACE( "(%p %#lx %p %p)\n", lookup, flags, len, results );
 
-/***********************************************************************
- *      WSALookupServiceNextW   (ws2_32.@)
- */
-int WINAPI WSALookupServiceNextW( HANDLE lookup, DWORD flags, DWORD *len, WSAQUERYSETW *results )
-{
-    FIXME( "(%p %#lx %p %p) Stub!\n", lookup, flags, len, results );
-    SetLastError( WSA_E_NO_MORE );
-    return -1;
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return SOCKET_ERROR;
+    }
+    if (!len || (!results && *len))
+    {
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    EnterCriticalSection( &lookup_cs );
+    LIST_FOR_EACH_ENTRY( cursor, &lookup_handles, struct lookup_session, entry )
+    {
+        if (cursor == lookup)
+        {
+            session = cursor;
+            break;
+        }
+    }
+    if (!session)
+    {
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( ERROR_INVALID_HANDLE );
+        return SOCKET_ERROR;
+    }
+
+    if (session->index >= session->count)
+    {
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( WSA_E_NO_MORE );
+        return SOCKET_ERROR;
+    }
+
+    name = session->names[session->index];
+    str_bytes = WideCharToMultiByte( CP_ACP, 0, name, -1, NULL, 0, NULL, NULL );
+    needed = sizeof(WSAQUERYSETA) + str_bytes;
+    if (!results || *len < needed)
+    {
+        *len = needed;
+        LeaveCriticalSection( &lookup_cs );
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    memset( results, 0, sizeof(*results) );
+    results->dwSize = sizeof(*results);
+    results->dwNameSpace = session->namespace ? session->namespace : NS_NLA;
+    results->lpszServiceInstanceName = (char *)(results + 1);
+    WideCharToMultiByte( CP_ACP, 0, name, -1, results->lpszServiceInstanceName, str_bytes, NULL, NULL );
+    session->index++;
+
+    LeaveCriticalSection( &lookup_cs );
+    SetLastError( ERROR_SUCCESS );
+    return 0;
 }
 
 
@@ -2201,13 +2807,97 @@ int WINAPI WSASetServiceW( WSAQUERYSETW *query, WSAESETSERVICEOP operation, DWOR
 }
 
 
+static int enum_namespace_providers( BOOL unicode, BOOL ex, DWORD *len, void *buffer )
+{
+    const unsigned int count = ARRAY_SIZE(namespace_providers);
+    DWORD struct_size, required, i;
+    char *str_ptr;
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return SOCKET_ERROR;
+    }
+    if (!len)
+    {
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    if (unicode)
+        struct_size = ex ? sizeof(WSANAMESPACE_INFOEXW) : sizeof(WSANAMESPACE_INFOW);
+    else
+        struct_size = ex ? sizeof(WSANAMESPACE_INFOEXA) : sizeof(WSANAMESPACE_INFOA);
+
+    required = count * struct_size;
+    for (i = 0; i < count; i++)
+    {
+        if (unicode)
+            required += (wcslen( namespace_providers[i].identifier ) + 1) * sizeof(WCHAR);
+        else
+            required += WideCharToMultiByte( CP_ACP, 0, namespace_providers[i].identifier, -1, NULL, 0, NULL, NULL );
+    }
+
+    if (!buffer || *len < required)
+    {
+        *len = required;
+        SetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    str_ptr = (char *)buffer + count * struct_size;
+    for (i = 0; i < count; i++)
+    {
+        const struct namespace_provider *p = &namespace_providers[i];
+        if (unicode)
+        {
+            WSANAMESPACE_INFOW *info = (WSANAMESPACE_INFOW *)((char *)buffer + i * struct_size);
+            size_t bytes = (wcslen( p->identifier ) + 1) * sizeof(WCHAR);
+            info->NSProviderId = p->provider_id;
+            info->dwNameSpace = p->namespace;
+            info->fActive = p->active;
+            info->dwVersion = p->version;
+            info->lpszIdentifier = (WCHAR *)str_ptr;
+            memcpy( str_ptr, p->identifier, bytes );
+            str_ptr += bytes;
+            if (ex)
+            {
+                WSANAMESPACE_INFOEXW *infoex = (WSANAMESPACE_INFOEXW *)info;
+                infoex->ProviderSpecific.cbSize = 0;
+                infoex->ProviderSpecific.pBlobData = NULL;
+            }
+        }
+        else
+        {
+            WSANAMESPACE_INFOA *info = (WSANAMESPACE_INFOA *)((char *)buffer + i * struct_size);
+            DWORD bytes = WideCharToMultiByte( CP_ACP, 0, p->identifier, -1, NULL, 0, NULL, NULL );
+            info->NSProviderId = p->provider_id;
+            info->dwNameSpace = p->namespace;
+            info->fActive = p->active;
+            info->dwVersion = p->version;
+            info->lpszIdentifier = str_ptr;
+            WideCharToMultiByte( CP_ACP, 0, p->identifier, -1, str_ptr, bytes, NULL, NULL );
+            str_ptr += bytes;
+            if (ex)
+            {
+                WSANAMESPACE_INFOEXA *infoex = (WSANAMESPACE_INFOEXA *)info;
+                infoex->ProviderSpecific.cbSize = 0;
+                infoex->ProviderSpecific.pBlobData = NULL;
+            }
+        }
+    }
+
+    SetLastError( ERROR_SUCCESS );
+    return count;
+}
+
 /***********************************************************************
  *      WSAEnumNameSpaceProvidersA   (ws2_32.@)
  */
 int WINAPI WSAEnumNameSpaceProvidersA( DWORD *len, WSANAMESPACE_INFOA *buffer )
 {
-    FIXME( "(%p %p) Stub!\n", len, buffer );
-    return 0;
+    TRACE( "(%p %p)\n", len, buffer );
+    return enum_namespace_providers( FALSE, FALSE, len, buffer );
 }
 
 
@@ -2216,8 +2906,28 @@ int WINAPI WSAEnumNameSpaceProvidersA( DWORD *len, WSANAMESPACE_INFOA *buffer )
  */
 int WINAPI WSAEnumNameSpaceProvidersW( DWORD *len, WSANAMESPACE_INFOW *buffer )
 {
-    FIXME( "(%p %p) Stub!\n", len, buffer );
-    return 0;
+    TRACE( "(%p %p)\n", len, buffer );
+    return enum_namespace_providers( TRUE, FALSE, len, buffer );
+}
+
+
+/***********************************************************************
+ *      WSAEnumNameSpaceProvidersExA   (ws2_32.@)
+ */
+int WINAPI WSAEnumNameSpaceProvidersExA( DWORD *len, WSANAMESPACE_INFOEXA *buffer )
+{
+    TRACE( "(%p %p)\n", len, buffer );
+    return enum_namespace_providers( FALSE, TRUE, len, buffer );
+}
+
+
+/***********************************************************************
+ *      WSAEnumNameSpaceProvidersExW   (ws2_32.@)
+ */
+int WINAPI WSAEnumNameSpaceProvidersExW( DWORD *len, WSANAMESPACE_INFOEXW *buffer )
+{
+    TRACE( "(%p %p)\n", len, buffer );
+    return enum_namespace_providers( TRUE, TRUE, len, buffer );
 }
 
 
@@ -2278,19 +2988,29 @@ int WINAPI WSCEnableNSProvider( GUID *provider, BOOL enable )
  *      WSCGetApplicationCategory   (ws2_32.@)
  */
 int WINAPI WSCGetApplicationCategory( const WCHAR *path, DWORD path_len, const WCHAR *extra,
-		                      DWORD extra_len, DWORD *category, int *errcode )
+                                      DWORD extra_len, DWORD *category, int *errcode )
 {
-    FIXME( "(%s %lu %s %lu %p %p) Stub!\n",
+    WCHAR expanded[MAX_PATH];
+    DWORD exp_len;
+
+    TRACE( "(%s %lu %s %lu %p %p)\n",
            debugstr_w(path), path_len, debugstr_w(extra), extra_len, category, errcode );
 
-    if (!path)
+    if (!path || !path_len || !category)
     {
-        *errcode = WSAEINVAL;
-        return -1;
+        if (errcode) *errcode = WSAEINVAL;
+        return SOCKET_ERROR;
     }
 
-    *errcode = WSANO_RECOVERY;
-    return -1;
+    exp_len = ExpandEnvironmentStringsW( path, expanded, ARRAY_SIZE(expanded) );
+    if (!exp_len || exp_len > ARRAY_SIZE(expanded))
+    {
+        if (errcode) *errcode = WSAEINVAL;
+        return SOCKET_ERROR;
+    }
+
+    if (errcode) *errcode = WSASERVICE_NOT_FOUND;
+    return SOCKET_ERROR;
 }
 
 
@@ -2322,22 +3042,38 @@ int WINAPI WSCGetProviderInfo( GUID *provider, WSC_PROVIDER_INFO_TYPE info_type,
  */
 int WINAPI WSCGetProviderPath( GUID *provider, WCHAR *path, int *len, int *errcode )
 {
-    FIXME( "(%s %p %p %p) Stub!\n", debugstr_guid(provider), path, len, errcode );
+    static const WCHAR mswsock_path[] = L"%SystemRoot%\\system32\\mswsock.dll";
+    const int path_len = ARRAY_SIZE(mswsock_path) - 1;
+
+    TRACE( "(%s %p %p %p)\n", debugstr_guid(provider), path, len, errcode );
 
     if (!provider || !len)
     {
-        if (errcode)
-            *errcode = WSAEFAULT;
-        return -1;
+        if (errcode) *errcode = WSAEFAULT;
+        return SOCKET_ERROR;
     }
 
     if (*len <= 0)
     {
-        if (errcode)
-            *errcode = WSAEINVAL;
-        return -1;
+        if (errcode) *errcode = WSAEINVAL;
+        return SOCKET_ERROR;
     }
 
+    if (!ws_is_supported_provider_guid( provider ))
+    {
+        if (errcode) *errcode = WSAEINVAL;
+        return SOCKET_ERROR;
+    }
+
+    if (!path || *len < path_len + 1)
+    {
+        *len = path_len + 1;
+        if (errcode) *errcode = WSAEFAULT;
+        return SOCKET_ERROR;
+    }
+
+    memcpy( path, mswsock_path, (path_len + 1) * sizeof(WCHAR) );
+    *len = path_len;
     return 0;
 }
 

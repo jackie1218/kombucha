@@ -187,7 +187,18 @@ static const WSAPROTOCOL_INFOW supported_protocols[] =
 DECLARE_CRITICAL_SECTION(cs_socket_list);
 
 static SOCKET *socket_list;
+static BYTE *socket_dontroute;
 static unsigned int socket_list_size;
+
+BOOL ws_is_supported_provider_guid( const GUID *provider )
+{
+    unsigned int i;
+
+    if (!provider) return FALSE;
+    for (i = 0; i < ARRAY_SIZE(supported_protocols); ++i)
+        if (IsEqualGUID( provider, &supported_protocols[i].ProviderId )) return TRUE;
+    return FALSE;
+}
 
 static inline const char *debugstr_sockdomain(int domain)
 {
@@ -505,6 +516,7 @@ static BOOL socket_list_add(SOCKET socket)
 {
     unsigned int i, new_size;
     SOCKET *new_array;
+    BYTE *new_dontroute;
 
     EnterCriticalSection(&cs_socket_list);
     for (i = 0; i < socket_list_size; ++i)
@@ -512,6 +524,7 @@ static BOOL socket_list_add(SOCKET socket)
         if (!socket_list[i])
         {
             socket_list[i] = socket;
+            socket_dontroute[i] = 0;
             LeaveCriticalSection(&cs_socket_list);
             return TRUE;
         }
@@ -523,7 +536,14 @@ static BOOL socket_list_add(SOCKET socket)
         return FALSE;
     }
     socket_list = new_array;
+    if (!(new_dontroute = realloc( socket_dontroute, new_size * sizeof(*socket_dontroute) )))
+    {
+        LeaveCriticalSection(&cs_socket_list);
+        return FALSE;
+    }
+    socket_dontroute = new_dontroute;
     memset(socket_list + socket_list_size, 0, (new_size - socket_list_size) * sizeof(*socket_list));
+    memset(socket_dontroute + socket_list_size, 0, (new_size - socket_list_size) * sizeof(*socket_dontroute));
     socket_list[socket_list_size] = socket;
     socket_list_size = new_size;
     LeaveCriticalSection(&cs_socket_list);
@@ -563,12 +583,47 @@ static BOOL socket_list_remove( SOCKET socket )
         if (socket_list[i] == socket)
         {
             socket_list[i] = 0;
+            socket_dontroute[i] = 0;
             LeaveCriticalSection( &cs_socket_list );
             return TRUE;
         }
     }
     LeaveCriticalSection(&cs_socket_list);
     return FALSE;
+}
+
+static void socket_set_dontroute( SOCKET socket, BYTE val )
+{
+    unsigned int i;
+
+    EnterCriticalSection( &cs_socket_list );
+    for (i = 0; i < socket_list_size; ++i)
+    {
+        if (socket_list[i] == socket)
+        {
+            socket_dontroute[i] = val;
+            break;
+        }
+    }
+    LeaveCriticalSection( &cs_socket_list );
+}
+
+static BYTE socket_get_dontroute( SOCKET socket )
+{
+    unsigned int i;
+    BYTE ret = 0;
+
+    EnterCriticalSection( &cs_socket_list );
+    for (i = 0; i < socket_list_size; ++i)
+    {
+        if (socket_list[i] == socket)
+        {
+            ret = socket_dontroute[i];
+            break;
+        }
+    }
+    LeaveCriticalSection( &cs_socket_list );
+    return ret;
 }
 
 
@@ -795,7 +850,9 @@ INT WINAPI WSACleanup(void)
             for (i = 0; i < socket_list_size; ++i)
                 CloseHandle(SOCKET2HANDLE(socket_list[i]));
             memset(socket_list, 0, socket_list_size * sizeof(*socket_list));
+            memset(socket_dontroute, 0, socket_list_size * sizeof(*socket_dontroute));
         }
+        SetLastError( ERROR_SUCCESS );
         return 0;
     }
     SetLastError(WSANOTINITIALISED);
@@ -890,7 +947,8 @@ static BOOL ws_protocol_info(SOCKET s, int unicode, WSAPROTOCOL_INFOW *buffer, i
                 WideCharToMultiByte( CP_ACP, 0, info->szProtocol, -1,
                                      bufferA->szProtocol, sizeof(bufferA->szProtocol), NULL, NULL );
             }
-            buffer->iProtocol = params.protocol;
+            if (!info->iProtocolMaxOffset)
+                buffer->iProtocol = params.protocol;
             return TRUE;
         }
     }
@@ -976,7 +1034,7 @@ static BOOL WINAPI WS2_AcceptEx( SOCKET listener, SOCKET acceptor, void *dest, D
 
     if (!dest)
     {
-        SetLastError(WSAEINVAL);
+        SetLastError(WSAEFAULT);
         return FALSE;
     }
 
@@ -1067,13 +1125,18 @@ static void WINAPI WS2_GetAcceptExSockaddrs( void *buffer, DWORD data_size, DWOR
 
     cbuf += data_size;
 
-    *local_addr_len = *(int *) cbuf;
-    *local_addr = (struct sockaddr *)(cbuf + sizeof(int));
+    if (local_size)
+    {
+        *local_addr_len = *(int *) cbuf;
+        *local_addr = (struct sockaddr *)(cbuf + sizeof(int));
+        cbuf += local_size;
+    }
 
-    cbuf += local_size;
-
-    *remote_addr_len = *(int *) cbuf;
-    *remote_addr = (struct sockaddr *)(cbuf + sizeof(int));
+    if (remote_size)
+    {
+        *remote_addr_len = *(int *) cbuf;
+        *remote_addr = (struct sockaddr *)(cbuf + sizeof(int));
+    }
 }
 
 
@@ -1133,7 +1196,8 @@ static int WS2_recv_base( SOCKET s, WSABUF *buffers, DWORD buffer_count, DWORD *
             return -1;
         status = piosb->Status;
     }
-    if (!status && ret_size) *ret_size = piosb->Information;
+    if ((!status || status == STATUS_BUFFER_OVERFLOW) && ret_size) *ret_size = piosb->Information;
+    if (completion && status == STATUS_BUFFER_OVERFLOW) status = STATUS_PENDING;
     SetLastError( NtStatusToWSAError( status ) );
     TRACE( "status %#lx.\n", status );
     return status ? -1 : 0;
@@ -1215,10 +1279,41 @@ int WINAPI WSASendMsg( SOCKET s, LPWSAMSG msg, DWORD dwFlags, LPDWORD lpNumberOf
                        LPWSAOVERLAPPED lpOverlapped,
                        LPWSAOVERLAPPED_COMPLETION_ROUTINE lpCompletionRoutine)
 {
+    WSAPROTOCOL_INFOW info;
+    int size;
+
+    if (!is_valid_socket( s ))
+    {
+        SetLastError( WSAENOTSOCK );
+        return SOCKET_ERROR;
+    }
+
     if (!msg)
     {
         SetLastError( WSAEFAULT );
         return SOCKET_ERROR;
+    }
+
+    if (ws_protocol_info( s, TRUE, &info, &size ))
+    {
+        if (info.iSocketType == SOCK_STREAM)
+        {
+            SetLastError( WSAEINVAL );
+            return SOCKET_ERROR;
+        }
+        if (info.iSocketType == SOCK_DGRAM && !lpOverlapped && !lpNumberOfBytesSent)
+        {
+            SOCKADDR_STORAGE bound;
+            int bound_len = sizeof(bound);
+            if (getsockname( s, (SOCKADDR *)&bound, &bound_len ) == SOCKET_ERROR &&
+                GetLastError() == WSAEINVAL)
+            {
+                memset( &bound, 0, sizeof(bound) );
+                bound.ss_family = info.iAddressFamily;
+                bind( s, (SOCKADDR *)&bound,
+                      info.iAddressFamily == AF_INET6 ? sizeof(SOCKADDR_IN6) : sizeof(SOCKADDR_IN) );
+            }
+        }
     }
 
     return WS2_sendto( s, msg->lpBuffers, msg->dwBufferCount, &msg->Control, lpNumberOfBytesSent,
@@ -1446,7 +1541,6 @@ static BOOL WINAPI WS2_ConnectEx( SOCKET s, const struct sockaddr *name, int nam
 
     if (!((ULONG_PTR)overlapped->hEvent & 1)) cvalue = overlapped;
     overlapped->Internal = STATUS_PENDING;
-    overlapped->InternalHigh = 0;
 
     if (!(params = malloc( sizeof(*params) + namelen + send_len )))
     {
@@ -1462,10 +1556,252 @@ static BOOL WINAPI WS2_ConnectEx( SOCKET s, const struct sockaddr *name, int nam
                                     (IO_STATUS_BLOCK *)overlapped, IOCTL_AFD_WINE_CONNECT,
                                     params, sizeof(*params) + namelen + send_len, NULL, 0 );
     free( params );
-    if (ret_len) *ret_len = overlapped->InternalHigh;
+    if (!status && ret_len) *ret_len = overlapped->InternalHigh;
     SetLastError( NtStatusToWSAError( status ) );
     TRACE( "status %#lx.\n", status );
     return !status;
+}
+
+static BOOL is_in6_v4mapped( const IN6_ADDR *a )
+{
+    return a->s6_words[0] == 0 && a->s6_words[1] == 0 && a->s6_words[2] == 0 &&
+           a->s6_words[3] == 0 && a->s6_words[4] == 0 && a->s6_words[5] == 0xffff;
+}
+
+/***********************************************************************
+ *          WSAConnectByList      (WS2_32.@)
+ */
+BOOL WINAPI WSAConnectByList( SOCKET s, SOCKET_ADDRESS_LIST *addr_list,
+                              DWORD *local_addr_len, struct sockaddr *local_addr,
+                              DWORD *remote_addr_len, struct sockaddr *remote_addr,
+                              const struct timeval *timeout, WSAOVERLAPPED *reserved )
+{
+    WSAPROTOCOL_INFOA proto_info;
+    int proto_len = sizeof(proto_info), v6only = 1, v6len = sizeof(v6only);
+    SOCKADDR_STORAGE *candidates = NULL, bound_addr;
+    int count = 0, i, matched = -1, expected_len, bound_len;
+    DWORD timeout_ms = 0, start_tick = 0, last_err = WSAEINVAL;
+    BOOL already_bound, connected = FALSE;
+    HANDLE event = NULL;
+
+    TRACE( "socket %#Ix, addr_list %p, local %p/%p, remote %p/%p, timeout %p, reserved %p\n",
+           s, addr_list, local_addr, local_addr_len, remote_addr, remote_addr_len, timeout, reserved );
+
+    if (!num_startup)
+    {
+        SetLastError( WSANOTINITIALISED );
+        return FALSE;
+    }
+    if (!s || s == INVALID_SOCKET)
+    {
+        SetLastError( WSAENOTSOCK );
+        return FALSE;
+    }
+    if (reserved || !addr_list || addr_list->iAddressCount <= 0)
+    {
+        SetLastError( WSAEINVAL );
+        return FALSE;
+    }
+    if (timeout)
+    {
+        if (timeout->tv_sec < 0 || timeout->tv_usec < 0)
+        {
+            SetLastError( WSAEINVAL );
+            return FALSE;
+        }
+        timeout_ms = (DWORD)(timeout->tv_sec * 1000 + timeout->tv_usec / 1000);
+        start_tick = GetTickCount();
+    }
+
+    if (getsockopt( s, SOL_SOCKET, SO_PROTOCOL_INFOA, (char *)&proto_info, &proto_len ))
+        return FALSE;
+
+    if (proto_info.iAddressFamily != AF_INET && proto_info.iAddressFamily != AF_INET6)
+    {
+        SetLastError( WSAEINVAL );
+        return FALSE;
+    }
+
+    if (proto_info.iAddressFamily == AF_INET6)
+        getsockopt( s, IPPROTO_IPV6, IPV6_V6ONLY, (char *)&v6only, &v6len );
+
+    if (!(candidates = calloc( addr_list->iAddressCount, sizeof(*candidates) )))
+    {
+        SetLastError( WSA_NOT_ENOUGH_MEMORY );
+        return FALSE;
+    }
+
+    for (i = 0; i < addr_list->iAddressCount; i++)
+    {
+        const SOCKADDR *sa = addr_list->Address[i].lpSockaddr;
+        int slen = addr_list->Address[i].iSockaddrLength;
+
+        if (!sa || slen < (int)sizeof(sa->sa_family)) continue;
+
+        if (proto_info.iAddressFamily == AF_INET)
+        {
+            if (sa->sa_family == AF_INET && slen >= (int)sizeof(SOCKADDR_IN))
+                memcpy( &candidates[count++], sa, sizeof(SOCKADDR_IN) );
+        }
+        else
+        {
+            if (sa->sa_family == AF_INET6 && slen >= (int)sizeof(SOCKADDR_IN6))
+            {
+                const SOCKADDR_IN6 *sin6 = (const SOCKADDR_IN6 *)sa;
+                if (v6only && is_in6_v4mapped( &sin6->sin6_addr )) continue;
+                memcpy( &candidates[count++], sin6, sizeof(SOCKADDR_IN6) );
+            }
+            else if (!v6only && sa->sa_family == AF_INET && slen >= (int)sizeof(SOCKADDR_IN))
+            {
+                const SOCKADDR_IN *sin = (const SOCKADDR_IN *)sa;
+                SOCKADDR_IN6 *dst6 = (SOCKADDR_IN6 *)&candidates[count++];
+                memset( dst6, 0, sizeof(*dst6) );
+                dst6->sin6_family = AF_INET6;
+                dst6->sin6_port = sin->sin_port;
+                dst6->sin6_addr.s6_bytes[10] = 0xff;
+                dst6->sin6_addr.s6_bytes[11] = 0xff;
+                memcpy( &dst6->sin6_addr.s6_bytes[12], &sin->sin_addr, 4 );
+            }
+        }
+    }
+
+    if (!count)
+    {
+        free( candidates );
+        SetLastError( WSAEINVAL );
+        return FALSE;
+    }
+
+    expected_len = (proto_info.iAddressFamily == AF_INET) ? sizeof(SOCKADDR_IN) : sizeof(SOCKADDR_IN6);
+    bound_len = sizeof(bound_addr);
+    already_bound = (getsockname( s, (SOCKADDR *)&bound_addr, &bound_len ) == 0);
+
+    if (proto_info.iSocketType == SOCK_STREAM)
+    {
+        if (!(event = CreateEventW( NULL, TRUE, FALSE, NULL )))
+        {
+            free( candidates );
+            SetLastError( WSA_NOT_ENOUGH_MEMORY );
+            return FALSE;
+        }
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        DWORD wait_ms = INFINITE;
+
+        if (timeout && timeout_ms > 0)
+        {
+            DWORD elapsed = GetTickCount() - start_tick;
+            if (elapsed >= timeout_ms)
+            {
+                last_err = WSAETIMEDOUT;
+                break;
+            }
+            wait_ms = timeout_ms - elapsed;
+        }
+
+        if (!already_bound)
+        {
+            SOCKADDR_STORAGE bind_sa;
+            memset( &bind_sa, 0, sizeof(bind_sa) );
+            bind_sa.ss_family = proto_info.iAddressFamily;
+            if (!bind( s, (SOCKADDR *)&bind_sa, expected_len ))
+                already_bound = TRUE;
+        }
+
+        if (proto_info.iSocketType == SOCK_STREAM)
+        {
+            OVERLAPPED ov;
+            DWORD sent = 0, flags = 0, err;
+
+            ResetEvent( event );
+            memset( &ov, 0, sizeof(ov) );
+            ov.hEvent = event;
+
+            if (WS2_ConnectEx( s, (SOCKADDR *)&candidates[i], expected_len, NULL, 0, &sent, &ov ))
+            {
+                connected = TRUE;
+                matched = i;
+                break;
+            }
+            err = GetLastError();
+            if (err == ERROR_IO_PENDING)
+            {
+                DWORD wret = WaitForSingleObject( event, wait_ms );
+                if (wret == WAIT_TIMEOUT)
+                {
+                    CancelIo( SOCKET2HANDLE(s) );
+                    WaitForSingleObject( event, INFINITE );
+                    last_err = WSAETIMEDOUT;
+                    break;
+                }
+                if (WSAGetOverlappedResult( s, &ov, &sent, FALSE, &flags ))
+                {
+                    connected = TRUE;
+                    matched = i;
+                    break;
+                }
+                err = GetLastError();
+            }
+            last_err = err;
+            if (err == WSAEINTR || err == ERROR_OPERATION_ABORTED) break;
+        }
+        else
+        {
+            if (!connect( s, (SOCKADDR *)&candidates[i], expected_len ))
+            {
+                connected = TRUE;
+                matched = i;
+                break;
+            }
+            last_err = GetLastError();
+            if (last_err == WSAEINTR || last_err == ERROR_OPERATION_ABORTED) break;
+        }
+    }
+
+    if (event) CloseHandle( event );
+
+    if (!connected)
+    {
+        free( candidates );
+        SetLastError( last_err );
+        return FALSE;
+    }
+
+    if (proto_info.iSocketType == SOCK_STREAM)
+        setsockopt( s, SOL_SOCKET, SO_UPDATE_CONNECT_CONTEXT, NULL, 0 );
+
+    if (remote_addr && remote_addr_len)
+    {
+        if (*remote_addr_len < (DWORD)expected_len)
+        {
+            free( candidates );
+            SetLastError( WSAEFAULT );
+            return FALSE;
+        }
+        memcpy( remote_addr, &candidates[matched], expected_len );
+        *remote_addr_len = expected_len;
+    }
+
+    free( candidates );
+
+    if (local_addr && local_addr_len)
+    {
+        int llen;
+        if (*local_addr_len < (DWORD)expected_len)
+        {
+            SetLastError( WSAEFAULT );
+            return FALSE;
+        }
+        llen = *local_addr_len;
+        if (getsockname( s, local_addr, &llen ))
+            return FALSE;
+        *local_addr_len = llen;
+    }
+
+    SetLastError( ERROR_SUCCESS );
+    return TRUE;
 }
 
 
@@ -1870,7 +2206,7 @@ int WINAPI getsockopt( SOCKET s, int level, int optname, char *optval, int *optl
                 SetLastError( WSAEFAULT );
                 return SOCKET_ERROR;
             }
-            *optval = TRUE;
+            *optval = socket_get_dontroute( s );
             *optlen = 1;
             SetLastError( ERROR_SUCCESS );
             return 0;
@@ -2477,6 +2813,7 @@ static DWORD server_ioctl_sock( SOCKET s, DWORD code, LPVOID in_buff, DWORD in_s
         piosb = (IO_STATUS_BLOCK *)overlapped;
         if (!((ULONG_PTR)overlapped->hEvent & 1)) cvalue = overlapped;
         event = overlapped->hEvent;
+        overlapped->Internal = STATUS_PENDING;
     }
     else
     {
@@ -2503,7 +2840,7 @@ static DWORD server_ioctl_sock( SOCKET s, DWORD code, LPVOID in_buff, DWORD in_s
         FIXME("Unsupported ioctl %#lx (device=%#lx access=%#lx func=%#lx method=%#lx)\n",
               code, code >> 16, (code >> 14) & 3, (code >> 2) & 0xfff, code & 3);
     }
-    else if (status == STATUS_SUCCESS)
+    else if (status == STATUS_SUCCESS && (!overlapped || completion))
         *ret_size = piosb->Information;
 
     TRACE( "status %#lx.\n", status );
@@ -2546,6 +2883,7 @@ INT WINAPI WSAIoctl(SOCKET s, DWORD code, LPVOID in_buff, DWORD in_size, LPVOID 
          * without write access. */
         ret = server_ioctl_sock( s, IOCTL_AFD_WINE_FIONBIO, in_buff, in_size,
                                  NULL, 0, ret_size, overlapped, completion );
+        if (!ret || ret == WSAEINVAL) *ret_size = 0;
         SetLastError( ret );
         return ret ? -1 : 0;
     }
@@ -2775,16 +3113,31 @@ INT WINAPI WSAIoctl(SOCKET s, DWORD code, LPVOID in_buff, DWORD in_size, LPVOID 
         DWORD size, i, found_index, ret = 0;
         NTSTATUS status = STATUS_SUCCESS;
 
-        if (!in_buff || in_size < sizeof(struct sockaddr) ||
-            !out_buff || out_size < sizeof(struct sockaddr_in))
+        if (!in_buff || in_size < sizeof(struct sockaddr))
         {
-            SetLastError( WSAEFAULT );
+            SetLastError( WSAEINVAL );
             return -1;
         }
         if (daddr->sa_family != AF_INET)
         {
             FIXME("unsupported address family %d\n", daddr->sa_family);
             SetLastError( WSAEAFNOSUPPORT );
+            return -1;
+        }
+        if (in_size < sizeof(struct sockaddr_in) || !daddr_in->sin_addr.S_un.S_addr)
+        {
+            SetLastError( WSAEINVAL );
+            return -1;
+        }
+        if (!out_buff)
+        {
+            SetLastError( WSAEFAULT );
+            return -1;
+        }
+        if (out_size < sizeof(struct sockaddr_in))
+        {
+            *ret_size = sizeof(struct sockaddr_in);
+            SetLastError( WSAEFAULT );
             return -1;
         }
         if (GetBestRoute( daddr_in->sin_addr.S_un.S_addr, 0, &row ) != NOERROR ||
@@ -2813,6 +3166,7 @@ INT WINAPI WSAIoctl(SOCKET s, DWORD code, LPVOID in_buff, DWORD in_size, LPVOID 
             SetLastError( WSAEFAULT );
             return -1;
         }
+        memset( saddr_in, 0, sizeof(*saddr_in) );
         saddr_in->sin_family = AF_INET;
         saddr_in->sin_addr.S_un.S_addr = ipAddrTable->table[found_index].dwAddr;
         saddr_in->sin_port = 0;
@@ -3203,6 +3557,36 @@ int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
 
     for (i = 0; i < count; ++i)
     {
+        if ((INT_PTR)fds[i].fd >= 0 && socket_list_find( fds[i].fd ))
+        {
+            poll_socket = fds[i].fd;
+            break;
+        }
+    }
+
+    if (!poll_socket)
+    {
+        for (i = 0; i < count; ++i) fds[i].revents = POLLNVAL;
+        SetLastError( WSAENOTSOCK );
+        free( params );
+        return -1;
+    }
+
+    for (i = 0; i < count; ++i)
+    {
+        if ((INT_PTR)fds[i].fd >= 0 && (fds[i].events & ~(POLLRDNORM | POLLRDBAND | POLLWRNORM)))
+        {
+            for (j = 0; j < count; ++j)
+                fds[j].revents = ((INT_PTR)fds[j].fd < 0) ? POLLNVAL : 0;
+            SetLastError( WSAEINVAL );
+            free( params );
+            return -1;
+        }
+    }
+
+    poll_socket = 0;
+    for (i = 0; i < count; ++i)
+    {
         unsigned int flags = AFD_POLL_HUP | AFD_POLL_RESET | AFD_POLL_CONNECT_ERR;
 
         if ((INT_PTR)fds[i].fd < 0 || !socket_list_find( fds[i].fd ))
@@ -3224,13 +3608,6 @@ int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
         ++params->count;
 
         fds[i].revents = 0;
-    }
-
-    if (!poll_socket)
-    {
-        SetLastError( WSAENOTSOCK );
-        free( params );
-        return -1;
     }
 
     status = NtDeviceIoControlFile( (HANDLE)poll_socket, sync_event, NULL, NULL, &io, IOCTL_AFD_POLL,
@@ -3482,17 +3859,18 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
         /* SO_DEBUG is a privileged operation, ignore it. */
         case SO_DEBUG:
             TRACE("Ignoring SO_DEBUG\n");
+            SetLastError( ERROR_SUCCESS );
             return 0;
 
         /* For some reason the game GrandPrixLegends does set SO_DONTROUTE on its
          * socket. According to MSDN, this option is silently ignored.*/
         case SO_DONTROUTE:
-            TRACE( "Ignoring SO_DONTROUTE.\n" );
-            if (optlen <= 0)
+            if (optlen <= 0 || !optval)
             {
-                SetLastError( optlen ? WSAENOBUFS : WSAEFAULT );
+                SetLastError( optlen && optval ? WSAENOBUFS : WSAEFAULT );
                 return -1;
             }
+            socket_set_dontroute( s, !!(*(const BYTE *)optval) );
             SetLastError( ERROR_SUCCESS );
             return 0;
 
@@ -3541,9 +3919,19 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
             /* fall through */
 
         case SO_ACCEPTCONN:
-        case SO_TYPE:
             SetLastError(WSAENOPROTOOPT);
             return SOCKET_ERROR;
+
+        case SO_TYPE:
+        {
+            WSAPROTOCOL_INFOW info;
+            int size;
+
+            if (!ws_protocol_info( s, TRUE, &info, &size ))
+                return SOCKET_ERROR;
+            SetLastError( info.iSocketType == SOCK_DGRAM ? WSAEINVAL : WSAENOPROTOOPT );
+            return SOCKET_ERROR;
+        }
         }
         break; /* case SOL_SOCKET */
 
@@ -4041,7 +4429,7 @@ BOOL WINAPI WSAGetOverlappedResult( SOCKET s, LPWSAOVERLAPPED lpOverlapped,
     if ( lpcbTransfer )
         *lpcbTransfer = lpOverlapped->InternalHigh;
 
-    if ( lpdwFlags )
+    if ( NT_SUCCESS( status ) && lpdwFlags )
         *lpdwFlags = lpOverlapped->Offset;
 
     SetLastError( NtStatusToWSAError(status) );

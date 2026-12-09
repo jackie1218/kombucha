@@ -399,27 +399,23 @@ static void test_WSALookupService(void)
     ret = WSALookupServiceBeginW(NULL, 0, &handle);
     error = WSAGetLastError();
     ok(ret == SOCKET_ERROR, "WSALookupServiceBeginW should have failed\n");
-    todo_wine
     ok(error == WSAEFAULT, "expected 10014, got %ld\n", error);
 
     ret = WSALookupServiceBeginW(qs, 0, NULL);
     error = WSAGetLastError();
     ok(ret == SOCKET_ERROR, "WSALookupServiceBeginW should have failed\n");
-    todo_wine
     ok(error == WSAEFAULT, "expected 10014, got %ld\n", error);
 
     ret = WSALookupServiceBeginW(qs, 0, &handle);
     ok(ret == SOCKET_ERROR, "WSALookupServiceBeginW should have failed\n");
-    todo_wine ok(WSAGetLastError() == WSAEINVAL
+    ok(WSAGetLastError() == WSAEINVAL
             || broken(WSAGetLastError() == ERROR_INVALID_PARAMETER)
             || broken(WSAGetLastError() == WSASERVICE_NOT_FOUND) /* win10 1809 */,
             "got error %u\n", WSAGetLastError());
 
     ret = WSALookupServiceEnd(NULL);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "WSALookupServiceEnd should have failed\n");
-    todo_wine
     ok(error == ERROR_INVALID_HANDLE, "expected 6, got %ld\n", error);
 
     /* standard network list query */
@@ -433,9 +429,7 @@ static void test_WSALookupService(void)
         return;
     }
 
-    todo_wine
     ok(!ret, "WSALookupServiceBeginW failed unexpectedly with error %ld\n", error);
-    todo_wine
     ok(handle != (HANDLE)0xdeadbeef, "Handle was not filled\n");
 
     offset = 0;
@@ -2104,13 +2098,10 @@ static void test_GetAddrInfoExW(void)
     ResetEvent(event);
     overlapped.hEvent = event;
     ret = pGetAddrInfoExW(NULL, NULL, NS_DNS, NULL, NULL, &result, NULL, &overlapped, NULL, NULL);
-    todo_wine
     ok(ret == WSAHOST_NOT_FOUND, "got %d expected WSAHOST_NOT_FOUND\n", ret);
-    todo_wine
     ok(WSAGetLastError() == WSAHOST_NOT_FOUND, "expected 11001, got %d\n", WSAGetLastError());
     ok(result == NULL, "got %p\n", result);
     ret = WaitForSingleObject(event, 0);
-    todo_wine_if(ret != WAIT_TIMEOUT) /* Remove when abowe todo_wines are fixed */
     ok(ret == WAIT_TIMEOUT, "wait failed\n");
 
     /* event + completion routine */
@@ -2162,7 +2153,126 @@ static void test_GetAddrInfoExW(void)
     ok(completion_routine_test.called == 1, "got %lu\n", completion_routine_test.called);
     ok(result == NULL, "got %p\n", result);
 
+    /* GetAddrInfoExCancel tests */
+    {
+        HANDLE cancel_handle = NULL;
+        ret = GetAddrInfoExCancel(NULL);
+        ok(ret == WSA_INVALID_HANDLE, "got %d\n", ret);
+        ret = GetAddrInfoExCancel(&cancel_handle);
+        ok(ret == WSA_INVALID_HANDLE, "got %d\n", ret);
+
+        result = NULL;
+        memset(&overlapped, 0, sizeof(overlapped));
+        overlapped.hEvent = event;
+        ResetEvent(event);
+        ret = pGetAddrInfoExW(winehq, NULL, NS_DNS, NULL, NULL, &result, NULL, &overlapped, NULL, &cancel_handle);
+        ok(ret == ERROR_IO_PENDING, "got %d\n", ret);
+        ok(cancel_handle != NULL, "expected cancel handle\n");
+        ret = GetAddrInfoExCancel(&cancel_handle);
+        ok(ret == ERROR_SUCCESS || ret == WSA_INVALID_HANDLE, "got %d\n", ret);
+        ok(WaitForSingleObject(event, 5000) == WAIT_OBJECT_0, "wait failed\n");
+        if (ret == ERROR_SUCCESS)
+        {
+            ok(pGetAddrInfoExOverlappedResult(&overlapped) == WSA_E_CANCELLED,
+               "got %d\n", pGetAddrInfoExOverlappedResult(&overlapped));
+            ok(result == NULL, "expected NULL result on cancel\n");
+        }
+        else if (result)
+            pFreeAddrInfoExW(result);
+    }
+
     WSACloseEvent(event);
+}
+
+static void test_GetAddrInfoExA(void)
+{
+    struct
+    {
+        int ai_flags;
+        int ai_family;
+        int ai_socktype;
+        int ai_protocol;
+        SIZE_T ai_addrlen;
+        char *ai_canonname;
+        struct sockaddr *ai_addr;
+        void *ai_blob;
+        SIZE_T ai_bloblen;
+        LPGUID ai_provider;
+        void *ai_next;
+        int ai_version;
+        char *ai_fqdn;
+    } hints2;
+    ADDRINFOEXA *result, hints;
+    OVERLAPPED overlapped;
+    struct timeval tv;
+    HANDLE handle = NULL;
+    int ret;
+
+    /* Sync-only enforcement */
+    memset(&overlapped, 0, sizeof(overlapped));
+    tv.tv_sec = 1;
+    tv.tv_usec = 0;
+
+    WSASetLastError(0xdeadbeef);
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, NULL, &result, &tv, NULL, NULL, NULL);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
+    ok(WSAGetLastError() == WSAEINVAL, "got %u\n", WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, NULL, &result, NULL, &overlapped, NULL, NULL);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
+    ok(WSAGetLastError() == WSAEINVAL, "got %u\n", WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, NULL, &result, NULL, NULL, completion_routine, NULL);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
+    ok(WSAGetLastError() == WSAEINVAL, "got %u\n", WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, NULL, &result, NULL, NULL, NULL, &handle);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
+    ok(WSAGetLastError() == WSAEINVAL, "got %u\n", WSAGetLastError());
+
+    /* (NULL, NULL) -> WSAHOST_NOT_FOUND */
+    result = (void *)0xdeadbeef;
+    WSASetLastError(0xdeadbeef);
+    ret = GetAddrInfoExA(NULL, NULL, NS_DNS, NULL, NULL, &result, NULL, NULL, NULL, NULL);
+    ok(ret == WSAHOST_NOT_FOUND, "got %d\n", ret);
+    ok(WSAGetLastError() == WSAHOST_NOT_FOUND, "got %u\n", WSAGetLastError());
+    ok(result == NULL, "got %p\n", result);
+
+    /* Literal & localhost with AI_CANONNAME */
+    result = NULL;
+    ret = GetAddrInfoExA("127.0.0.1", NULL, NS_DNS, NULL, NULL, &result, NULL, NULL, NULL, NULL);
+    ok(!ret, "got %d\n", ret);
+    ok(result != NULL, "expected result\n");
+    FreeAddrInfoEx(result);
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_flags = AI_CANONNAME;
+    hints.ai_family = AF_INET;
+    result = NULL;
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, &hints, &result, NULL, NULL, NULL, NULL);
+    ok(!ret, "got %d\n", ret);
+    ok(result != NULL, "expected result\n");
+    if (result)
+    {
+        ok(result->ai_canonname != NULL && result->ai_canonname[0] != 0, "expected ANSI canonname\n");
+        FreeAddrInfoEx(result);
+    }
+
+    /* Invalid AI_EXTENDED ai_version */
+    memset(&hints2, 0, sizeof(hints2));
+    hints2.ai_flags = 0x80000000; /* AI_EXTENDED */
+    hints2.ai_version = 0;
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, (ADDRINFOEXA *)&hints2, &result, NULL, NULL, NULL, NULL);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
+    hints2.ai_version = 1;
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, (ADDRINFOEXA *)&hints2, &result, NULL, NULL, NULL, NULL);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
+    hints2.ai_version = 99;
+    ret = GetAddrInfoExA("localhost", NULL, NS_DNS, NULL, (ADDRINFOEXA *)&hints2, &result, NULL, NULL, NULL, NULL);
+    ok(ret == WSAEINVAL, "got %d\n", ret);
 }
 
 static void verify_ipv6_addrinfo(ADDRINFOA *result, const char *expect)
@@ -2231,7 +2341,6 @@ static void test_getaddrinfo(void)
     SOCKADDR_IN *sockaddr;
     CHAR name[256], *ip;
     DWORD size = sizeof(name);
-    BOOL has_ipv6_getaddrinfo = TRUE;
     BOOL has_ipv6_addr;
 
     memset(&hint, 0, sizeof(ADDRINFOA));
@@ -2432,10 +2541,8 @@ static void test_getaddrinfo(void)
     }
     else
     {
-        todo_wine
         ok(ret == WSAHOST_NOT_FOUND, "getaddrinfo failed with %d\n", ret);
         skip("getaddrinfo does not support IPV6\n");
-        has_ipv6_getaddrinfo = FALSE;
     }
 
     hint.ai_flags = 0;
@@ -2527,7 +2634,6 @@ static void test_getaddrinfo(void)
     ok(!ret, "getaddrinfo failed with %d\n", WSAGetLastError());
     if (!has_ipv6_addr)
     {
-        todo_wine_if(has_ipv6_getaddrinfo)
         ok(!ipv6_found(result), "IPv6 address is returned.\n");
     }
     freeaddrinfo(result);
@@ -2546,14 +2652,14 @@ static void test_getaddrinfo(void)
         ret = getaddrinfo("www.kernel.org", NULL, &hint, &result);
         ok(!ret, "Got unexpected ret %d\n", ret);
         if (!has_ipv6_addr)
-            todo_wine ok(!ipv6_found(result), "IPv6 address is returned.\n");
+            ok(!ipv6_found(result), "IPv6 address is returned.\n");
         freeaddrinfo(result);
 
         hint.ai_family = AF_INET6;
         result = NULL;
         ret = getaddrinfo("www.kernel.org", NULL, &hint, &result);
         if (!has_ipv6_addr)
-            todo_wine ok(ret == WSANO_DATA, "Got unexpected ret %d\n", ret);
+            ok(ret == WSANO_DATA, "Got unexpected ret %d\n", ret);
         freeaddrinfo(result);
 
         winetest_pop_context();
@@ -2817,40 +2923,31 @@ static void test_WSAEnumNameSpaceProvidersA(void)
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersA(&len, name);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     /* Invalid parameter tests */
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersA(NULL, name);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersA(NULL, NULL);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersA(&len, NULL);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     name = malloc(len);
 
     ret = WSAEnumNameSpaceProvidersA(&len, name);
-    todo_wine
     ok(ret > 0, "Expected more than zero name space providers\n");
 
     free(name);
@@ -2864,40 +2961,31 @@ static void test_WSAEnumNameSpaceProvidersW(void)
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersW(&len, name);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     /* Invalid parameter tests */
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersW(NULL, name);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersW(NULL, NULL);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     SetLastError(0xdeadbeef);
     ret = WSAEnumNameSpaceProvidersW(&len, NULL);
     error = WSAGetLastError();
-    todo_wine
     ok(ret == SOCKET_ERROR, "Expected failure, got %lu\n", ret);
-    todo_wine
     ok(error == WSAEFAULT, "Expected 10014, got %lu\n", error);
 
     name = malloc(len);
 
     ret = WSAEnumNameSpaceProvidersW(&len, name);
-    todo_wine
     ok(ret > 0, "Expected more than zero name space providers\n");
 
     if (winetest_debug > 1)
@@ -2926,6 +3014,52 @@ static void test_WSAEnumNameSpaceProvidersW(void)
     free(name);
 }
 
+static void test_WSAEnumNameSpaceProvidersEx(void)
+{
+    WSANAMESPACE_INFOEXA *exA;
+    WSANAMESPACE_INFOEXW *exW;
+    DWORD len = 0;
+    INT ret;
+
+    SetLastError(0xdeadbeef);
+    ret = WSAEnumNameSpaceProvidersExA(NULL, NULL);
+    ok(ret == SOCKET_ERROR && WSAGetLastError() == WSAEFAULT, "got %d err %u\n", ret, WSAGetLastError());
+
+    len = 0;
+    ret = WSAEnumNameSpaceProvidersExA(&len, NULL);
+    ok(ret == SOCKET_ERROR && WSAGetLastError() == WSAEFAULT, "got %d err %u\n", ret, WSAGetLastError());
+    ok(len >= sizeof(*exA), "got len %lu\n", len);
+
+    exA = malloc(len);
+    ret = WSAEnumNameSpaceProvidersExA(&len, exA);
+    ok(ret >= 1, "got %d\n", ret);
+    if (ret >= 1)
+    {
+        ok(exA[0].lpszIdentifier != NULL && exA[0].lpszIdentifier[0] != 0, "empty identifier\n");
+        ok(exA[0].dwNameSpace == NS_DNS, "got ns %lu\n", exA[0].dwNameSpace);
+    }
+    free(exA);
+
+    SetLastError(0xdeadbeef);
+    ret = WSAEnumNameSpaceProvidersExW(NULL, NULL);
+    ok(ret == SOCKET_ERROR && WSAGetLastError() == WSAEFAULT, "got %d err %u\n", ret, WSAGetLastError());
+
+    len = 0;
+    ret = WSAEnumNameSpaceProvidersExW(&len, NULL);
+    ok(ret == SOCKET_ERROR && WSAGetLastError() == WSAEFAULT, "got %d err %u\n", ret, WSAGetLastError());
+    ok(len >= sizeof(*exW), "got len %lu\n", len);
+
+    exW = malloc(len);
+    ret = WSAEnumNameSpaceProvidersExW(&len, exW);
+    ok(ret >= 1, "got %d\n", ret);
+    if (ret >= 1)
+    {
+        ok(exW[0].lpszIdentifier != NULL && exW[0].lpszIdentifier[0] != 0, "empty identifier\n");
+        ok(exW[0].dwNameSpace == NS_DNS, "got ns %lu\n", exW[0].dwNameSpace);
+    }
+    free(exW);
+}
+
 static void test_WSCGetApplicationCategory(void)
 {
     int ret;
@@ -2946,22 +3080,22 @@ static void test_WSCGetApplicationCategory(void)
     errcode = 0xdeadbeef;
     ret = pWSCGetApplicationCategory(L"", 0, NULL, 0, NULL, &errcode);
     ok(ret == SOCKET_ERROR, "got %d, expected SOCKET_ERROR\n", ret);
-    todo_wine ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
+    ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
 
     errcode = 0xdeadbeef;
     ret = pWSCGetApplicationCategory(L"", 0, L"", 0, NULL, &errcode);
     ok(ret == SOCKET_ERROR, "got %d, expected SOCKET_ERROR\n", ret);
-    todo_wine ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
+    ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
 
     errcode = 0xdeadbeef;
     ret = pWSCGetApplicationCategory(L"", 0, NULL, 0, &category, &errcode);
     ok(ret == SOCKET_ERROR, "got %d, expected SOCKET_ERROR\n", ret);
-    todo_wine ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
+    ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
 
     errcode = 0xdeadbeef;
     ret = pWSCGetApplicationCategory(L"", 0, L"", 0, &category, &errcode);
     ok(ret == SOCKET_ERROR, "got %d, expected SOCKET_ERROR\n", ret);
-    todo_wine ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
+    ok(errcode == WSAEINVAL, "got %d, expected WSAEINVAL\n", errcode);
 }
 
 static void test_WSCGetProviderInfo(void)
@@ -3047,16 +3181,16 @@ static void test_WSCGetProviderPath(void)
     err = 0;
     len = 256;
     ret = WSCGetProviderPath(&provider, NULL, &len, &err);
-    todo_wine ok(ret == SOCKET_ERROR, "Got unexpected ret %d.\n", ret);
-    todo_wine ok(err == WSAEINVAL, "Got unexpected error %d.\n", err);
+    ok(ret == SOCKET_ERROR, "Got unexpected ret %d.\n", ret);
+    ok(err == WSAEINVAL, "Got unexpected error %d.\n", err);
     ok(len == 256, "Got unexpected len %d.\n", len);
 
     /* Valid pointers and length but invalid GUID */
     err = 0;
     len = 256;
     ret = WSCGetProviderPath(&provider, buffer, &len, &err);
-    todo_wine ok(ret == SOCKET_ERROR, "Got unexpected ret %d.\n", ret);
-    todo_wine ok(err == WSAEINVAL, "Got unexpected error %d.\n", err);
+    ok(ret == SOCKET_ERROR, "Got unexpected ret %d.\n", ret);
+    ok(err == WSAEINVAL, "Got unexpected error %d.\n", err);
     ok(len == 256, "Got unexpected len %d.\n", len);
 }
 
@@ -3105,12 +3239,12 @@ static void test_startup(void)
             WSASetLastError(0xdeadbeef);
             ret = WSACleanup();
             ok(!ret, "got %d\n", ret);
-            todo_wine ok(!WSAGetLastError(), "got error %u\n", WSAGetLastError());
+            ok(!WSAGetLastError(), "got error %u\n", WSAGetLastError());
 
             WSASetLastError(0xdeadbeef);
             ret = WSACleanup();
             ok(!ret, "got %d\n", ret);
-            todo_wine ok(!WSAGetLastError(), "got error %u\n", WSAGetLastError());
+            ok(!WSAGetLastError(), "got error %u\n", WSAGetLastError());
         }
         ok(data.lpVendorInfo == (void *)0xdeadbeef, "got vendor info %p\n", data.lpVendorInfo);
         ok(data.wHighVersion == 0x202, "got maximum version %#x\n", data.wHighVersion);
@@ -3194,6 +3328,7 @@ START_TEST( protocol )
 
     test_GetAddrInfoW();
     test_GetAddrInfoExW();
+    test_GetAddrInfoExA();
     test_getaddrinfo();
 
     test_dns();
@@ -3204,6 +3339,7 @@ START_TEST( protocol )
 
     test_WSAEnumNameSpaceProvidersA();
     test_WSAEnumNameSpaceProvidersW();
+    test_WSAEnumNameSpaceProvidersEx();
     test_WSCGetApplicationCategory();
     test_WSCGetProviderInfo();
     test_WSCGetProviderPath();

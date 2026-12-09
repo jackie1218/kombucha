@@ -92,6 +92,49 @@ struct per_thread_data
 
 extern int num_startup;
 
+BOOL ws_is_supported_provider_guid( const GUID *provider );
+
+#ifndef AI_FQDN
+#define AI_FQDN 0x00020000
+#endif
+#ifndef AI_EXTENDED
+#define AI_EXTENDED 0x80000000
+#endif
+
+struct addrinfoex2A
+{
+    int                  ai_flags;
+    int                  ai_family;
+    int                  ai_socktype;
+    int                  ai_protocol;
+    SIZE_T               ai_addrlen;
+    char                *ai_canonname;
+    struct sockaddr     *ai_addr;
+    void                *ai_blob;
+    SIZE_T               ai_bloblen;
+    LPGUID               ai_provider;
+    struct addrinfoex2A *ai_next;
+    int                  ai_version;
+    char                *ai_fqdn;
+};
+
+struct addrinfoex2W
+{
+    int                  ai_flags;
+    int                  ai_family;
+    int                  ai_socktype;
+    int                  ai_protocol;
+    SIZE_T               ai_addrlen;
+    WCHAR               *ai_canonname;
+    struct sockaddr     *ai_addr;
+    void                *ai_blob;
+    SIZE_T               ai_bloblen;
+    LPGUID               ai_provider;
+    struct addrinfoex2W *ai_next;
+    int                  ai_version;
+    WCHAR               *ai_fqdn;
+};
+
 struct per_thread_data *get_per_thread_data(void);
 
 struct getaddrinfo_params
