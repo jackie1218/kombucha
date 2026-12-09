@@ -23,22 +23,40 @@
 extern "C" {
 #endif
 
-#define RM_SESSION_KEY_LEN sizeof(GUID)
-#define CCH_RM_SESSION_KEY RM_SESSION_KEY_LEN*2
-#define CCH_RM_MAX_APP_NAME 255
-#define CH_RM_MAX_SVC_NAME 63
-#define RM_INVALID_TS_SESSION -1
-#define RM_INVALID_PROCESS -1
+#define RM_SESSION_KEY_LEN       sizeof(GUID)
+#define CCH_RM_SESSION_KEY       (RM_SESSION_KEY_LEN * 2)
+#define CCH_RM_MAX_APP_NAME      255
+#define CCH_RM_MAX_SVC_NAME      63
+#define CH_RM_MAX_SVC_NAME       CCH_RM_MAX_SVC_NAME
+#define RM_INVALID_TS_SESSION    (-1)
+#define RM_INVALID_PROCESS       (-1)
 
-typedef enum  {
-    RmUnknownApp = 0,
-    RmMainWindow = 1,
+typedef enum _RM_APP_TYPE {
+    RmUnknownApp  = 0,
+    RmMainWindow  = 1,
     RmOtherWindow = 2,
-    RmService = 3,
-    RmExplorer = 4,
-    RmConsole = 5,
-    RmCritical = 1000
+    RmService     = 3,
+    RmExplorer    = 4,
+    RmConsole     = 5,
+    RmCritical    = 1000
 } RM_APP_TYPE;
+
+typedef enum _RM_SHUTDOWN_TYPE {
+    RmForceShutdown          = 0x01,
+    RmShutdownOnlyRegistered = 0x10
+} RM_SHUTDOWN_TYPE;
+
+typedef enum _RM_APP_STATUS {
+    RmStatusUnknown        = 0x00,
+    RmStatusRunning        = 0x01,
+    RmStatusStopped        = 0x02,
+    RmStatusStoppedOther   = 0x04,
+    RmStatusRestarted      = 0x08,
+    RmStatusErrorOnStop    = 0x10,
+    RmStatusErrorOnRestart = 0x20,
+    RmStatusShutdownMasked = 0x40,
+    RmStatusRestartMasked  = 0x80
+} RM_APP_STATUS;
 
 typedef enum _RM_REBOOT_REASON {
     RmRebootReasonNone             = 0x0000,
@@ -49,28 +67,65 @@ typedef enum _RM_REBOOT_REASON {
     RmRebootReasonDetectedSelf     = 0x0010
 } RM_REBOOT_REASON;
 
+typedef enum _RM_FILTER_TRIGGER {
+    RmFilterTriggerInvalid = 0,
+    RmFilterTriggerFile    = 1,
+    RmFilterTriggerProcess = 2,
+    RmFilterTriggerService = 3
+} RM_FILTER_TRIGGER;
+
 typedef enum _RM_FILTER_ACTION {
     RmInvalidFilterAction = 0x0000,
     RmNoRestart           = 0x0001,
     RmNoShutdown          = 0x0002
 } RM_FILTER_ACTION;
 
-typedef struct {
+typedef struct _RM_UNIQUE_PROCESS {
     DWORD dwProcessId;
     FILETIME ProcessStartTime;
 } RM_UNIQUE_PROCESS, *PRM_UNIQUE_PROCESS;
 
-typedef struct {
+typedef struct _RM_PROCESS_INFO {
     RM_UNIQUE_PROCESS Process;
-    WCHAR strAppName[CCH_RM_MAX_APP_NAME+1];
-    WCHAR strServiceShortName[CH_RM_MAX_SVC_NAME+1];
+    WCHAR strAppName[CCH_RM_MAX_APP_NAME + 1];
+    WCHAR strServiceShortName[CCH_RM_MAX_SVC_NAME + 1];
     RM_APP_TYPE ApplicationType;
     ULONG AppStatus;
     DWORD TSSessionID;
     BOOL bRestartable;
 } RM_PROCESS_INFO, *PRM_PROCESS_INFO;
 
-typedef void (CDECL *RM_WRITE_STATUS_CALLBACK)(UINT);
+typedef struct _RM_FILTER_INFO {
+    RM_FILTER_ACTION FilterAction;
+    RM_FILTER_TRIGGER FilterTrigger;
+    DWORD cbNextOffset;
+    union {
+        LPWSTR strFilename;
+        RM_UNIQUE_PROCESS Process;
+        LPWSTR strServiceShortName;
+    } DUMMYUNIONNAME;
+} RM_FILTER_INFO, *PRM_FILTER_INFO;
+
+typedef void (WINAPI *RM_WRITE_STATUS_CALLBACK)(UINT nPercentComplete);
+
+DWORD WINAPI RmStartSession(DWORD *pSessionHandle, DWORD dwSessionFlags, WCHAR strSessionKey[]);
+DWORD WINAPI RmJoinSession(DWORD *pSessionHandle, const WCHAR strSessionKey[]);
+DWORD WINAPI RmEndSession(DWORD dwSessionHandle);
+DWORD WINAPI RmRegisterResources(DWORD dwSessionHandle, UINT nFiles, LPCWSTR rgsFileNames[],
+                                 UINT nApplications, RM_UNIQUE_PROCESS rgApplications[],
+                                 UINT nServices, LPCWSTR rgsServiceNames[]);
+DWORD WINAPI RmGetList(DWORD dwSessionHandle, UINT *pnProcInfoNeeded, UINT *pnProcInfo,
+                       RM_PROCESS_INFO rgAffectedApps[], LPDWORD lpdwRebootReasons);
+DWORD WINAPI RmShutdown(DWORD dwSessionHandle, ULONG lActionFlags, RM_WRITE_STATUS_CALLBACK fnStatus);
+DWORD WINAPI RmRestart(DWORD dwSessionHandle, DWORD dwRestartFlags, RM_WRITE_STATUS_CALLBACK fnStatus);
+DWORD WINAPI RmCancelCurrentTask(DWORD dwSessionHandle);
+DWORD WINAPI RmAddFilter(DWORD dwSessionHandle, LPCWSTR strModuleName, RM_UNIQUE_PROCESS *pProcess,
+                         LPCWSTR strServiceShortName, RM_FILTER_ACTION FilterAction);
+DWORD WINAPI RmRemoveFilter(DWORD dwSessionHandle, LPCWSTR strModuleName, RM_UNIQUE_PROCESS *pProcess,
+                            LPCWSTR strServiceShortName);
+DWORD WINAPI RmGetFilterList(DWORD dwSessionHandle, PBYTE pbFilterBuf, DWORD cbFilterBuf,
+                             LPDWORD cbFilterBufNeeded);
+DWORD WINAPI RmReserveHeap(DWORD cbSize);
 
 #ifdef __cplusplus
 }
