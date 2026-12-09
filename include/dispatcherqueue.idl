@@ -46,3 +46,5 @@ typedef struct DispatcherQueueOptions
 } DispatcherQueueOptions;
 
 [local] HRESULT __stdcall CreateDispatcherQueueController(DispatcherQueueOptions options, PDISPATCHERQUEUECONTROLLER *queue_controller);
+[local] HRESULT __stdcall CreateDispatcherQueueForCurrentThread(PDISPATCHERQUEUE *dispatcher_queue);
+[local] HRESULT __stdcall GetDispatcherQueueForCurrentThread(PDISPATCHERQUEUE *dispatcher_queue);

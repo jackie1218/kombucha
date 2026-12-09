@@ -267,7 +267,6 @@ static void check_create_dispatcher_queue_controller_( unsigned int line, DWORD 
     if (hr == E_INVALIDARG) return;
 
     hr = IDispatcherQueueController_get_DispatcherQueue( dispatcher_queue_controller, &dispatcher_queue );
-    todo_wine
     ok_(__FILE__, line)( hr == S_OK, "got IDispatcherQueueController_get_DispatcherQueue hr %#lx.\n", hr );
     if (FAILED(hr)) goto done;
 
@@ -309,7 +308,7 @@ static void check_create_dispatcher_queue_controller_( unsigned int line, DWORD 
     /* shutdown waits for queued handlers */
     if (winetest_platform_is_wine) Sleep( 200 );
     ret = WaitForSingleObject( event_handler->event, 100 );
-    todo_wine ok_(__FILE__, line)( ret == WAIT_TIMEOUT, "Unexpected wait result %lu.\n", ret );
+    ok_(__FILE__, line)( ret == WAIT_TIMEOUT, "Unexpected wait result %lu.\n", ret );
     SetEvent( queue_handler->event );
 
     /* queue uses the message loop when dispatched on current thread */
@@ -438,18 +437,14 @@ static void test_DispatcherQueueController_Statics(void)
     ok( hr == S_OK, "got hr %#lx.\n", hr );
 
     hr = IDispatcherQueueControllerStatics_CreateOnDedicatedThread( dispatcher_queue_controller_statics, NULL );
-    todo_wine
     ok( hr == E_POINTER || hr == 0x80000005 /* win10 22h2 */, "got hr %#lx.\n", hr );
     hr = IDispatcherQueueControllerStatics_CreateOnDedicatedThread( dispatcher_queue_controller_statics, &dispatcher_queue_controller );
-    todo_wine
     ok( hr == S_OK, "got hr %#lx.\n", hr );
     if (FAILED(hr)) goto done;
 
     hr = IDispatcherQueueController_get_DispatcherQueue( dispatcher_queue_controller, NULL );
-    todo_wine
     ok( hr == E_POINTER || hr == 0x80000005 /* win10 22h2 */, "got hr %#lx.\n", hr );
     hr = IDispatcherQueueController_get_DispatcherQueue( dispatcher_queue_controller, &dispatcher_queue );
-    todo_wine
     ok( hr == S_OK, "got hr %#lx.\n", hr );
 
     check_interface( dispatcher_queue, &IID_IUnknown );
@@ -500,7 +495,7 @@ static void test_DispatcherQueueController_Statics(void)
     /* shutdown waits for queued handlers */
     if (winetest_platform_is_wine) Sleep( 200 );
     ret = WaitForSingleObject( event_handler->event, 100 );
-    todo_wine ok( ret == WAIT_TIMEOUT, "Unexpected wait result %lu.\n", ret );
+    ok( ret == WAIT_TIMEOUT, "Unexpected wait result %lu.\n", ret );
 
     SetEvent( queue_handler->event );
     ret = WaitForSingleObject( event_handler->event, 5000 );
@@ -536,6 +531,802 @@ done:
     ok( ref == 1, "got ref %ld.\n", ref );
 }
 
+struct order_handler
+{
+    IDispatcherQueueHandler IDispatcherQueueHandler_iface;
+    LONG ref;
+    int id;
+    int *log;
+    LONG *log_count;
+    HANDLE done_event;
+};
+
+static struct order_handler *impl_from_order_handler( IDispatcherQueueHandler *iface )
+{
+    return CONTAINING_RECORD( iface, struct order_handler, IDispatcherQueueHandler_iface );
+}
+
+static HRESULT WINAPI order_handler_QueryInterface( IDispatcherQueueHandler *iface, REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_IDispatcherQueueHandler ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IUnknown ))
+    {
+        *out = iface;
+        IDispatcherQueueHandler_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI order_handler_AddRef( IDispatcherQueueHandler *iface )
+{
+    struct order_handler *impl = impl_from_order_handler( iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI order_handler_Release( IDispatcherQueueHandler *iface )
+{
+    struct order_handler *impl = impl_from_order_handler( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI order_handler_Invoke( IDispatcherQueueHandler *iface )
+{
+    struct order_handler *impl = impl_from_order_handler( iface );
+    LONG idx = InterlockedIncrement( impl->log_count ) - 1;
+    impl->log[idx] = impl->id;
+    if (impl->done_event) SetEvent( impl->done_event );
+    return S_OK;
+}
+
+static const IDispatcherQueueHandlerVtbl order_handler_vtbl =
+{
+    order_handler_QueryInterface,
+    order_handler_AddRef,
+    order_handler_Release,
+    order_handler_Invoke,
+};
+
+static IDispatcherQueueHandler *create_order_handler( int id, int *log, LONG *log_count, HANDLE done_event )
+{
+    struct order_handler *impl = calloc( 1, sizeof(*impl) );
+    impl->IDispatcherQueueHandler_iface.lpVtbl = &order_handler_vtbl;
+    impl->ref = 1;
+    impl->id = id;
+    impl->log = log;
+    impl->log_count = log_count;
+    impl->done_event = done_event;
+    return &impl->IDispatcherQueueHandler_iface;
+}
+
+struct shutdown_starting_handler
+{
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs iface;
+    LONG ref;
+    int *log;
+    LONG *log_count;
+    IDeferral *deferral;
+    IDispatcherQueueHandler *late_cb;
+    boolean late_enqueue_result;
+    HRESULT late_enqueue_hr;
+};
+
+static struct shutdown_starting_handler *impl_from_ss_handler(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface )
+{
+    return CONTAINING_RECORD( iface, struct shutdown_starting_handler, iface );
+}
+
+static HRESULT WINAPI ss_handler_QueryInterface(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface, REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IUnknown ))
+    {
+        *out = iface;
+        ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI ss_handler_AddRef(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface )
+{
+    struct shutdown_starting_handler *impl = impl_from_ss_handler( iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI ss_handler_Release(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface )
+{
+    struct shutdown_starting_handler *impl = impl_from_ss_handler( iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref)
+    {
+        if (impl->deferral) IDeferral_Release( impl->deferral );
+        if (impl->late_cb) IDispatcherQueueHandler_Release( impl->late_cb );
+        free( impl );
+    }
+    return ref;
+}
+
+static HRESULT WINAPI ss_handler_Invoke(
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs *iface,
+    IDispatcherQueue *sender, IDispatcherQueueShutdownStartingEventArgs *args )
+{
+    struct shutdown_starting_handler *impl = impl_from_ss_handler( iface );
+    LONG idx = InterlockedIncrement( impl->log_count ) - 1;
+    HRESULT hr;
+
+    impl->log[idx] = 100;
+    hr = IDispatcherQueueShutdownStartingEventArgs_GetDeferral( args, &impl->deferral );
+    ok( hr == S_OK, "GetDeferral failed, hr %#lx.\n", hr );
+    ok( impl->deferral != NULL, "Expected non-NULL deferral.\n" );
+
+    if (impl->late_cb)
+        impl->late_enqueue_hr = IDispatcherQueue_TryEnqueue( sender, impl->late_cb, &impl->late_enqueue_result );
+    return S_OK;
+}
+
+static const ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgsVtbl ss_handler_vtbl =
+{
+    ss_handler_QueryInterface,
+    ss_handler_AddRef,
+    ss_handler_Release,
+    ss_handler_Invoke,
+};
+
+struct shutdown_completed_log_handler
+{
+    ITypedEventHandler_DispatcherQueue_IInspectable iface;
+    LONG ref;
+    int *log;
+    LONG *log_count;
+    HANDLE event;
+};
+
+static HRESULT WINAPI sc_log_QueryInterface( ITypedEventHandler_DispatcherQueue_IInspectable *iface,
+                                             REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_ITypedEventHandler_DispatcherQueue_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IUnknown ))
+    {
+        *out = iface;
+        ITypedEventHandler_DispatcherQueue_IInspectable_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI sc_log_AddRef( ITypedEventHandler_DispatcherQueue_IInspectable *iface )
+{
+    struct shutdown_completed_log_handler *impl = CONTAINING_RECORD( iface, struct shutdown_completed_log_handler, iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI sc_log_Release( ITypedEventHandler_DispatcherQueue_IInspectable *iface )
+{
+    struct shutdown_completed_log_handler *impl = CONTAINING_RECORD( iface, struct shutdown_completed_log_handler, iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI sc_log_Invoke( ITypedEventHandler_DispatcherQueue_IInspectable *iface,
+                                     IDispatcherQueue *sender, IInspectable *args )
+{
+    struct shutdown_completed_log_handler *impl = CONTAINING_RECORD( iface, struct shutdown_completed_log_handler, iface );
+    LONG idx = InterlockedIncrement( impl->log_count ) - 1;
+    impl->log[idx] = 200;
+    SetEvent( impl->event );
+    return S_OK;
+}
+
+static const ITypedEventHandler_DispatcherQueue_IInspectableVtbl sc_log_vtbl =
+{
+    sc_log_QueryInterface,
+    sc_log_AddRef,
+    sc_log_Release,
+    sc_log_Invoke,
+};
+
+struct action_completed_handler
+{
+    IAsyncActionCompletedHandler iface;
+    LONG ref;
+    int *log;
+    LONG *log_count;
+    AsyncStatus status;
+    HANDLE event;
+};
+
+static HRESULT WINAPI action_comp_QueryInterface( IAsyncActionCompletedHandler *iface, REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_IAsyncActionCompletedHandler ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IUnknown ))
+    {
+        *out = iface;
+        IAsyncActionCompletedHandler_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI action_comp_AddRef( IAsyncActionCompletedHandler *iface )
+{
+    struct action_completed_handler *impl = CONTAINING_RECORD( iface, struct action_completed_handler, iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI action_comp_Release( IAsyncActionCompletedHandler *iface )
+{
+    struct action_completed_handler *impl = CONTAINING_RECORD( iface, struct action_completed_handler, iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI action_comp_Invoke( IAsyncActionCompletedHandler *iface, IAsyncAction *action, AsyncStatus status )
+{
+    struct action_completed_handler *impl = CONTAINING_RECORD( iface, struct action_completed_handler, iface );
+    LONG idx = InterlockedIncrement( impl->log_count ) - 1;
+    impl->log[idx] = 300;
+    impl->status = status;
+    SetEvent( impl->event );
+    return S_OK;
+}
+
+static const IAsyncActionCompletedHandlerVtbl action_comp_vtbl =
+{
+    action_comp_QueryInterface,
+    action_comp_AddRef,
+    action_comp_Release,
+    action_comp_Invoke,
+};
+
+struct timer_tick_handler
+{
+    ITypedEventHandler_DispatcherQueueTimer_IInspectable iface;
+    LONG ref;
+    IDispatcherQueue2 *queue2;
+    LONG tick_count;
+    LONG target_ticks;
+    boolean saw_thread_access;
+    boolean running_during_tick;
+    HANDLE event;
+};
+
+static HRESULT WINAPI tick_handler_QueryInterface( ITypedEventHandler_DispatcherQueueTimer_IInspectable *iface,
+                                                   REFIID iid, void **out )
+{
+    if (IsEqualGUID( iid, &IID_ITypedEventHandler_DispatcherQueueTimer_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) ||
+        IsEqualGUID( iid, &IID_IUnknown ))
+    {
+        *out = iface;
+        ITypedEventHandler_DispatcherQueueTimer_IInspectable_AddRef( iface );
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI tick_handler_AddRef( ITypedEventHandler_DispatcherQueueTimer_IInspectable *iface )
+{
+    struct timer_tick_handler *impl = CONTAINING_RECORD( iface, struct timer_tick_handler, iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI tick_handler_Release( ITypedEventHandler_DispatcherQueueTimer_IInspectable *iface )
+{
+    struct timer_tick_handler *impl = CONTAINING_RECORD( iface, struct timer_tick_handler, iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) free( impl );
+    return ref;
+}
+
+static HRESULT WINAPI tick_handler_Invoke( ITypedEventHandler_DispatcherQueueTimer_IInspectable *iface,
+                                           IDispatcherQueueTimer *sender, IInspectable *args )
+{
+    struct timer_tick_handler *impl = CONTAINING_RECORD( iface, struct timer_tick_handler, iface );
+    boolean access = FALSE, running = TRUE;
+    LONG count;
+
+    IDispatcherQueue2_get_HasThreadAccess( impl->queue2, &access );
+    IDispatcherQueueTimer_get_IsRunning( sender, &running );
+    if (access) impl->saw_thread_access = TRUE;
+    impl->running_during_tick = running;
+    count = InterlockedIncrement( &impl->tick_count );
+    if (count >= impl->target_ticks) SetEvent( impl->event );
+    return S_OK;
+}
+
+static const ITypedEventHandler_DispatcherQueueTimer_IInspectableVtbl tick_handler_vtbl =
+{
+    tick_handler_QueryInterface,
+    tick_handler_AddRef,
+    tick_handler_Release,
+    tick_handler_Invoke,
+};
+
+struct current_thread_worker_ctx
+{
+    IDispatcherQueue *queue;
+    HANDLE ready_event;
+    HANDLE done_event;
+};
+
+static DWORD WINAPI current_thread_worker_proc( void *param )
+{
+    struct current_thread_worker_ctx *ctx = param;
+    IDispatcherQueue *q1 = NULL, *q2 = NULL, *q3 = NULL;
+    IDispatcherQueue2 *q2_iface = NULL;
+    boolean access = FALSE;
+    HRESULT hr;
+
+    hr = GetDispatcherQueueForCurrentThread( &q1 );
+    ok( hr == S_OK && q1 == NULL, "Expected NULL queue initially, got hr %#lx, q %p.\n", hr, q1 );
+
+    hr = CreateDispatcherQueueForCurrentThread( &q1 );
+    ok( hr == S_OK && q1 != NULL, "CreateDispatcherQueueForCurrentThread failed, hr %#lx.\n", hr );
+    hr = CreateDispatcherQueueForCurrentThread( &q2 );
+    ok( hr == S_OK && q2 == q1, "Expected idempotent queue, got hr %#lx, q1 %p, q2 %p.\n", hr, q1, q2 );
+    hr = GetDispatcherQueueForCurrentThread( &q3 );
+    ok( hr == S_OK && q3 == q1, "GetDispatcherQueueForCurrentThread mismatch, hr %#lx.\n", hr );
+
+    hr = IDispatcherQueue_QueryInterface( q1, &IID_IDispatcherQueue2, (void **)&q2_iface );
+    ok( hr == S_OK, "QI IDispatcherQueue2 failed, hr %#lx.\n", hr );
+    hr = IDispatcherQueue2_get_HasThreadAccess( q2_iface, &access );
+    ok( hr == S_OK && access == TRUE, "Expected HasThreadAccess TRUE, hr %#lx, access %d.\n", hr, access );
+    IDispatcherQueue2_Release( q2_iface );
+
+    ctx->queue = q1;
+    SetEvent( ctx->ready_event );
+    WaitForSingleObject( ctx->done_event, 5000 );
+
+    IDispatcherQueue_Release( q3 );
+    IDispatcherQueue_Release( q2 );
+    return 0;
+}
+
+static void test_current_thread_apis(void)
+{
+    struct DispatcherQueueOptions opts = { sizeof(opts), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
+    IDispatcherQueueController *ctrl = NULL, *ctrl2 = (void *)0xdeadbeef;
+    IDispatcherQueueStatics *statics = NULL;
+    IActivationFactory *factory = NULL;
+    IDispatcherQueue *q = (void *)0xdeadbeef, *q1 = NULL, *q2 = NULL, *q3 = NULL;
+    IAsyncAction *op = NULL;
+    IAsyncInfo *info = NULL;
+    TrustLevel trust = FullTrust;
+    struct current_thread_worker_ctx ctx = { 0 };
+    HANDLE thread;
+    HSTRING str;
+    AsyncStatus status;
+    HRESULT hr;
+
+    hr = GetDispatcherQueueForCurrentThread( NULL );
+    ok( hr == E_POINTER, "got hr %#lx.\n", hr );
+    hr = GetDispatcherQueueForCurrentThread( &q );
+    ok( hr == S_OK && q == NULL, "got hr %#lx, q %p.\n", hr, q );
+
+    hr = WindowsCreateString( RuntimeClass_Windows_System_DispatcherQueue,
+                              wcslen( RuntimeClass_Windows_System_DispatcherQueue ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "RoGetActivationFactory(DispatcherQueue) failed, hr %#lx.\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        check_interface( factory, &IID_IUnknown );
+        check_interface( factory, &IID_IInspectable );
+        check_interface( factory, &IID_IAgileObject );
+        hr = IActivationFactory_GetTrustLevel( factory, &trust );
+        ok( hr == S_OK && trust == BaseTrust, "got hr %#lx, trust %d.\n", hr, trust );
+
+        hr = IActivationFactory_QueryInterface( factory, &IID_IDispatcherQueueStatics, (void **)&statics );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        hr = IDispatcherQueueStatics_GetForCurrentThread( statics, NULL );
+        ok( hr == E_POINTER, "got hr %#lx.\n", hr );
+        q = (void *)0xdeadbeef;
+        hr = IDispatcherQueueStatics_GetForCurrentThread( statics, &q );
+        ok( hr == S_OK && q == NULL, "got hr %#lx, q %p.\n", hr, q );
+    }
+
+    hr = CreateDispatcherQueueController( opts, &ctrl );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    /* Duplicate controller on the same thread must fail with RPC_E_WRONG_THREAD */
+    hr = CreateDispatcherQueueController( opts, &ctrl2 );
+    ok( hr == RPC_E_WRONG_THREAD, "got duplicate hr %#lx.\n", hr );
+    ok( ctrl2 == NULL, "got ctrl2 %p.\n", ctrl2 );
+
+    hr = IDispatcherQueueController_get_DispatcherQueue( ctrl, &q1 );
+    ok( hr == S_OK && q1 != NULL, "got hr %#lx.\n", hr );
+    hr = GetDispatcherQueueForCurrentThread( &q2 );
+    ok( hr == S_OK && q2 == q1, "got hr %#lx, q1 %p, q2 %p.\n", hr, q1, q2 );
+    if (statics)
+    {
+        hr = IDispatcherQueueStatics_GetForCurrentThread( statics, &q3 );
+        ok( hr == S_OK && q3 == q1, "got hr %#lx, q1 %p, q3 %p.\n", hr, q1, q3 );
+        IDispatcherQueue_Release( q3 );
+    }
+    IDispatcherQueue_Release( q2 );
+    IDispatcherQueue_Release( q1 );
+
+    hr = IDispatcherQueueController_ShutdownQueueAsync( ctrl, &op );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IAsyncAction_QueryInterface( op, &IID_IAsyncInfo, (void **)&info );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    wait_messages( 50 );
+    hr = IAsyncInfo_get_Status( info, &status );
+    ok( hr == S_OK && status == Completed, "got hr %#lx, status %d.\n", hr, status );
+    IAsyncInfo_Release( info );
+    IAsyncAction_Release( op );
+    IDispatcherQueueController_Release( ctrl );
+
+    /* After shutdown completes, TLS slot must be cleared */
+    q = (void *)0xdeadbeef;
+    hr = GetDispatcherQueueForCurrentThread( &q );
+    ok( hr == S_OK && q == NULL, "Expected NULL after shutdown, hr %#lx, q %p.\n", hr, q );
+    if (statics)
+    {
+        q = (void *)0xdeadbeef;
+        hr = IDispatcherQueueStatics_GetForCurrentThread( statics, &q );
+        ok( hr == S_OK && q == NULL, "Expected NULL from statics after shutdown, hr %#lx, q %p.\n", hr, q );
+        IDispatcherQueueStatics_Release( statics );
+    }
+    if (factory) IActivationFactory_Release( factory );
+
+    /* Test CreateDispatcherQueueForCurrentThread idempotency on a worker thread */
+    ctx.ready_event = CreateEventW( NULL, TRUE, FALSE, NULL );
+    ctx.done_event = CreateEventW( NULL, TRUE, FALSE, NULL );
+    thread = CreateThread( NULL, 0, current_thread_worker_proc, &ctx, 0, NULL );
+    ok( thread != NULL, "CreateThread failed.\n" );
+    WaitForSingleObject( ctx.ready_event, 5000 );
+    if (ctx.queue)
+    {
+        IDispatcherQueue2 *q2_iface = NULL;
+        boolean access = TRUE;
+        hr = IDispatcherQueue_QueryInterface( ctx.queue, &IID_IDispatcherQueue2, (void **)&q2_iface );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        hr = IDispatcherQueue2_get_HasThreadAccess( q2_iface, &access );
+        ok( hr == S_OK && access == FALSE, "Expected FALSE from foreign thread, hr %#lx, access %d.\n", hr, access );
+        IDispatcherQueue2_Release( q2_iface );
+    }
+    SetEvent( ctx.done_event );
+    WaitForSingleObject( thread, 5000 );
+    CloseHandle( thread );
+    CloseHandle( ctx.ready_event );
+    CloseHandle( ctx.done_event );
+    if (ctx.queue) IDispatcherQueue_Release( ctx.queue );
+}
+
+static void test_priority_and_shutdown_deferrals(void)
+{
+    struct DispatcherQueueOptions opts = { sizeof(opts), DQTYPE_THREAD_CURRENT, DQTAT_COM_NONE };
+    IDispatcherQueueController *ctrl = NULL;
+    IDispatcherQueue *queue = NULL;
+    IDispatcherQueueHandler *h;
+    struct shutdown_starting_handler *ss;
+    struct shutdown_completed_log_handler *sc;
+    struct action_completed_handler *ac;
+    EventRegistrationToken ss_tok, sc_tok;
+    IAsyncAction *op = NULL, *op2 = NULL;
+    IAsyncInfo *info = NULL;
+    IClosable *closable = NULL;
+    HANDLE sc_event, ac_event;
+    int prio_log[8] = { 0 }, sd_log[8] = { 0 };
+    LONG prio_count = 0, sd_count = 0;
+    static const int expected_prio[6] = { 3, 6, 2, 5, 1, 4 };
+    static const int expected_sd[5] = { 100, 101, 102, 200, 300 };
+    AsyncStatus status;
+    boolean res;
+    HRESULT hr;
+    int i;
+
+    hr = CreateDispatcherQueueController( opts, &ctrl );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueController_get_DispatcherQueue( ctrl, &queue );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    /* Parameter validation */
+    h = create_order_handler( 99, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueue( queue, h, NULL );
+    ok( hr == E_POINTER, "got hr %#lx.\n", hr );
+    res = TRUE;
+    hr = IDispatcherQueue_TryEnqueue( queue, NULL, &res );
+    ok( hr == E_INVALIDARG && res == FALSE, "got hr %#lx, res %d.\n", hr, res );
+    res = TRUE;
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, (DispatcherQueuePriority)99, h, &res );
+    ok( hr == E_INVALIDARG && res == FALSE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    /* Priority ordering: enqueue Low, Normal, High while paused, pump, verify High > Normal > Low FIFO */
+    h = create_order_handler( 1, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, DispatcherQueuePriority_Low, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    h = create_order_handler( 2, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, DispatcherQueuePriority_Normal, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    h = create_order_handler( 3, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, DispatcherQueuePriority_High, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    h = create_order_handler( 4, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, DispatcherQueuePriority_Low, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    h = create_order_handler( 5, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, DispatcherQueuePriority_Normal, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    h = create_order_handler( 6, prio_log, &prio_count, NULL );
+    hr = IDispatcherQueue_TryEnqueueWithPriority( queue, DispatcherQueuePriority_High, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    wait_messages( 50 );
+    ok( prio_count == 6, "Expected 6 callbacks, got %ld.\n", prio_count );
+    for (i = 0; i < 6; i++)
+        ok( prio_log[i] == expected_prio[i], "prio_log[%d] = %d, expected %d.\n", i, prio_log[i], expected_prio[i] );
+
+    /* ShutdownStarting deferral + late cleanup callbacks + IAsyncAction::Completed ordering */
+    sc_event = CreateEventW( NULL, TRUE, FALSE, NULL );
+    ac_event = CreateEventW( NULL, TRUE, FALSE, NULL );
+
+    ss = calloc( 1, sizeof(*ss) );
+    ss->iface.lpVtbl = &ss_handler_vtbl;
+    ss->ref = 1;
+    ss->log = sd_log;
+    ss->log_count = &sd_count;
+    ss->late_cb = create_order_handler( 101, sd_log, &sd_count, NULL );
+
+    sc = calloc( 1, sizeof(*sc) );
+    sc->iface.lpVtbl = &sc_log_vtbl;
+    sc->ref = 1;
+    sc->log = sd_log;
+    sc->log_count = &sd_count;
+    sc->event = sc_event;
+
+    ac = calloc( 1, sizeof(*ac) );
+    ac->iface.lpVtbl = &action_comp_vtbl;
+    ac->ref = 1;
+    ac->log = sd_log;
+    ac->log_count = &sd_count;
+    ac->event = ac_event;
+
+    hr = IDispatcherQueue_add_ShutdownStarting( queue, &ss->iface, &ss_tok );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueue_add_ShutdownCompleted( queue, &sc->iface, &sc_tok );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    hr = IDispatcherQueueController_ShutdownQueueAsync( ctrl, &op );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueController_ShutdownQueueAsync( ctrl, &op2 );
+    ok( hr == E_ILLEGAL_METHOD_CALL, "got second ShutdownQueueAsync hr %#lx.\n", hr );
+
+    hr = IAsyncAction_put_Completed( op, &ac->iface );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IAsyncAction_QueryInterface( op, &IID_IAsyncInfo, (void **)&info );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    /* Pump while deferral is still held: ShutdownStarting + late_cb (101) run, ShutdownCompleted must wait! */
+    wait_messages( 50 );
+    ok( ss->late_enqueue_hr == S_OK && ss->late_enqueue_result == TRUE,
+        "Expected late TryEnqueue in ShutdownStarting to succeed, hr %#lx, res %d.\n",
+        ss->late_enqueue_hr, ss->late_enqueue_result );
+    ok( sd_count == 2, "Expected 2 steps while deferred, got %ld.\n", sd_count );
+    ok( WaitForSingleObject( sc_event, 0 ) == WAIT_TIMEOUT, "ShutdownCompleted fired before deferral completed!\n" );
+    hr = IAsyncInfo_get_Status( info, &status );
+    ok( hr == S_OK && status == Started, "Expected Started while deferred, got hr %#lx, status %d.\n", hr, status );
+
+    /* Enqueue second late cleanup callback (102) while deferred, then complete deferral */
+    h = create_order_handler( 102, sd_log, &sd_count, NULL );
+    hr = IDispatcherQueue_TryEnqueue( queue, h, &res );
+    ok( hr == S_OK && res == TRUE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    hr = IDeferral_Complete( ss->deferral );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    /* Second Complete and Close must be safe no-ops */
+    hr = IDeferral_Complete( ss->deferral );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDeferral_QueryInterface( ss->deferral, &IID_IClosable, (void **)&closable );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IClosable_Close( closable );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    IClosable_Release( closable );
+
+    ok( msg_wait_for_events( 1, &ac_event, 5000 ) == WAIT_OBJECT_0, "Timed out waiting for shutdown action.\n" );
+    ok( sd_count == 5, "Expected 5 shutdown steps, got %ld.\n", sd_count );
+    for (i = 0; i < 5; i++)
+        ok( sd_log[i] == expected_sd[i], "sd_log[%d] = %d, expected %d.\n", i, sd_log[i], expected_sd[i] );
+    ok( ac->status == Completed, "got ac->status %d.\n", ac->status );
+
+    hr = IAsyncInfo_get_Status( info, &status );
+    ok( hr == S_OK && status == Completed, "got hr %#lx, status %d.\n", hr, status );
+    hr = IAsyncAction_GetResults( op );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    /* TryEnqueue after closing must return S_OK + FALSE */
+    h = create_order_handler( 999, sd_log, &sd_count, NULL );
+    res = TRUE;
+    hr = IDispatcherQueue_TryEnqueue( queue, h, &res );
+    ok( hr == S_OK && res == FALSE, "got hr %#lx, res %d.\n", hr, res );
+    IDispatcherQueueHandler_Release( h );
+
+    IDispatcherQueue_remove_ShutdownStarting( queue, ss_tok );
+    IDispatcherQueue_remove_ShutdownCompleted( queue, sc_tok );
+    ITypedEventHandler_DispatcherQueue_DispatcherQueueShutdownStartingEventArgs_Release( &ss->iface );
+    ITypedEventHandler_DispatcherQueue_IInspectable_Release( &sc->iface );
+    IAsyncActionCompletedHandler_Release( &ac->iface );
+    IAsyncInfo_Release( info );
+    IAsyncAction_Release( op );
+    IDispatcherQueue_Release( queue );
+    IDispatcherQueueController_Release( ctrl );
+    CloseHandle( sc_event );
+    CloseHandle( ac_event );
+}
+
+static void test_DispatcherQueueTimer(void)
+{
+    struct DispatcherQueueOptions opts = { sizeof(opts), DQTYPE_THREAD_DEDICATED, DQTAT_COM_ASTA };
+    IDispatcherQueueController *ctrl = NULL;
+    IDispatcherQueue *queue = NULL;
+    IDispatcherQueue2 *queue2 = NULL;
+    IDispatcherQueueTimer *timer = NULL;
+    struct timer_tick_handler *tick;
+    EventRegistrationToken tok;
+    IAsyncAction *op = NULL;
+    IAsyncInfo *info = NULL;
+    TrustLevel trust = FullTrust;
+    TimeSpan ts;
+    boolean b;
+    HRESULT hr;
+    DWORD ret;
+
+    hr = CreateDispatcherQueueController( opts, &ctrl );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueController_get_DispatcherQueue( ctrl, &queue );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueue_QueryInterface( queue, &IID_IDispatcherQueue2, (void **)&queue2 );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    hr = IDispatcherQueue_CreateTimer( queue, NULL );
+    ok( hr == E_POINTER, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueue_CreateTimer( queue, &timer );
+    ok( hr == S_OK && timer != NULL, "got hr %#lx.\n", hr );
+
+    check_interface( timer, &IID_IUnknown );
+    check_interface( timer, &IID_IInspectable );
+    check_interface( timer, &IID_IAgileObject );
+    hr = IDispatcherQueueTimer_GetTrustLevel( timer, &trust );
+    ok( hr == S_OK && trust == BaseTrust, "got hr %#lx, trust %d.\n", hr, trust );
+
+    /* Defaults */
+    ts.Duration = 123;
+    hr = IDispatcherQueueTimer_get_Interval( timer, &ts );
+    ok( hr == S_OK && ts.Duration == 0, "got hr %#lx, Duration %I64d.\n", hr, ts.Duration );
+    b = FALSE;
+    hr = IDispatcherQueueTimer_get_IsRepeating( timer, &b );
+    ok( hr == S_OK && b == TRUE, "got hr %#lx, IsRepeating %d.\n", hr, b );
+    b = TRUE;
+    hr = IDispatcherQueueTimer_get_IsRunning( timer, &b );
+    ok( hr == S_OK && b == FALSE, "got hr %#lx, IsRunning %d.\n", hr, b );
+
+    /* Negative interval rejected */
+    ts.Duration = -1;
+    hr = IDispatcherQueueTimer_put_Interval( timer, ts );
+    ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
+
+    /* Single-shot timer started from foreign thread */
+    tick = calloc( 1, sizeof(*tick) );
+    tick->iface.lpVtbl = &tick_handler_vtbl;
+    tick->ref = 1;
+    tick->queue2 = queue2;
+    tick->target_ticks = 1;
+    tick->running_during_tick = TRUE;
+    tick->event = CreateEventW( NULL, TRUE, FALSE, NULL );
+
+    hr = IDispatcherQueueTimer_add_Tick( timer, &tick->iface, &tok );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueTimer_put_IsRepeating( timer, FALSE );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    ts.Duration = 20 * 10000; /* 20ms */
+    hr = IDispatcherQueueTimer_put_Interval( timer, ts );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueTimer_Start( timer );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    ret = WaitForSingleObject( tick->event, 5000 );
+    ok( ret == WAIT_OBJECT_0, "Single-shot timer timed out, ret %lu.\n", ret );
+    ok( tick->saw_thread_access == TRUE, "Expected Tick on owning thread.\n" );
+    ok( tick->running_during_tick == FALSE, "Expected IsRunning == FALSE for non-repeating tick.\n" );
+    Sleep( 80 );
+    ok( tick->tick_count == 1, "Expected exactly 1 tick, got %ld.\n", tick->tick_count );
+    hr = IDispatcherQueueTimer_get_IsRunning( timer, &b );
+    ok( hr == S_OK && b == FALSE, "got hr %#lx, IsRunning %d.\n", hr, b );
+
+    /* Repeating timer started from foreign thread */
+    ResetEvent( tick->event );
+    tick->tick_count = 0;
+    tick->target_ticks = 3;
+    tick->saw_thread_access = FALSE;
+
+    hr = IDispatcherQueueTimer_put_IsRepeating( timer, TRUE );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    ts.Duration = 25 * 10000; /* 25ms */
+    hr = IDispatcherQueueTimer_put_Interval( timer, ts );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueTimer_Start( timer );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+
+    ret = WaitForSingleObject( tick->event, 5000 );
+    ok( ret == WAIT_OBJECT_0, "Repeating timer timed out, ret %lu.\n", ret );
+    ok( tick->tick_count >= 3, "Expected >= 3 ticks, got %ld.\n", tick->tick_count );
+    ok( tick->saw_thread_access == TRUE, "Expected repeating ticks on owning thread.\n" );
+
+    hr = IDispatcherQueueTimer_Stop( timer );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueTimer_get_IsRunning( timer, &b );
+    ok( hr == S_OK && b == FALSE, "got hr %#lx, IsRunning %d.\n", hr, b );
+
+    /* Active timer stops cleanly on queue shutdown */
+    hr = IDispatcherQueueTimer_Start( timer );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueController_ShutdownQueueAsync( ctrl, &op );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IAsyncAction_QueryInterface( op, &IID_IAsyncInfo, (void **)&info );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    {
+        AsyncStatus st = Started;
+        DWORD deadline = GetTickCount() + 5000;
+        while (GetTickCount() < deadline)
+        {
+            IAsyncInfo_get_Status( info, &st );
+            if (st == Completed) break;
+            Sleep( 10 );
+        }
+        ok( st == Completed, "Expected shutdown Completed, got %d.\n", st );
+    }
+
+    hr = IDispatcherQueueTimer_get_IsRunning( timer, &b );
+    ok( hr == S_OK && b == FALSE, "Expected timer stopped after shutdown, hr %#lx, IsRunning %d.\n", hr, b );
+    hr = IDispatcherQueueTimer_Start( timer );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IDispatcherQueueTimer_get_IsRunning( timer, &b );
+    ok( hr == S_OK && b == FALSE, "Expected Start on shut-down queue to stay stopped, hr %#lx, IsRunning %d.\n", hr, b );
+
+    IDispatcherQueueTimer_remove_Tick( timer, tok );
+    CloseHandle( tick->event );
+    ITypedEventHandler_DispatcherQueueTimer_IInspectable_Release( &tick->iface );
+    IDispatcherQueueTimer_Release( timer );
+    IAsyncInfo_Release( info );
+    IAsyncAction_Release( op );
+    IDispatcherQueue2_Release( queue2 );
+    IDispatcherQueue_Release( queue );
+    IDispatcherQueueController_Release( ctrl );
+}
+
 START_TEST(coremessaging)
 {
     HRESULT hr;
@@ -545,6 +1336,9 @@ START_TEST(coremessaging)
 
     test_CreateDispatcherQueueController();
     test_DispatcherQueueController_Statics();
+    test_current_thread_apis();
+    test_priority_and_shutdown_deferrals();
+    test_DispatcherQueueTimer();
 
     RoUninitialize();
 }

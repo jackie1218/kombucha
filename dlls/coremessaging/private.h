@@ -22,25 +22,27 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "winuser.h"
 #include "winstring.h"
 
 #include "activation.h"
 #include "roapi.h"
+#include "roerrorapi.h"
 
 #include "wine/debug.h"
+#include "wine/list.h"
 
 #define WIDL_using_Windows_Foundation
 #include "windows.foundation.h"
 #define WIDL_using_Windows_System
 #include "windows.system.h"
 
-#include "async_private.h"
-
-HRESULT async_action_create( IUnknown *invoker, async_operation_callback callback, IAsyncAction **out );
+#include "dispatcherqueue.h"
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \
@@ -79,7 +81,5 @@ HRESULT async_action_create( IUnknown *invoker, async_operation_callback callbac
     }
 #define DEFINE_IINSPECTABLE( pfx, iface_type, impl_type, base_iface )                              \
     DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, &impl->base_iface )
-#define DEFINE_IINSPECTABLE_OUTER( pfx, iface_type, impl_type, outer_iface )                       \
-    DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, impl->outer_iface )
 
 #endif
