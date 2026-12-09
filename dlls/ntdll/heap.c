@@ -804,29 +804,37 @@ static SUBHEAP *find_subheap( const struct heap *heap, const struct block *block
 
 static inline BOOL subheap_commit( const struct heap *heap, SUBHEAP *subheap, const struct block *block, SIZE_T block_size )
 {
-    const char *end = (char *)subheap_base( subheap ) + subheap_size( subheap ), *commit_end;
+    const char *end = (char *)subheap_base( subheap ) + subheap_size( subheap );
+    const char *required_end, *commit_end;
     SIZE_T size;
     void *addr;
 
-    commit_end = (char *)block + block_size + sizeof(struct entry);
-    if (commit_end <= (char *)subheap_commit_end( subheap )) return TRUE;
-    commit_end = ROUND_ADDR( (char *)commit_end + REGION_ALIGN - 1, REGION_ALIGN - 1 );
+    if (block_size > ~(SIZE_T)0 - sizeof(struct entry) ||
+        block_size + sizeof(struct entry) > (SIZE_T)(~(UINT_PTR)0 - (UINT_PTR)block))
+        return FALSE;
+    required_end = (char *)block + block_size + sizeof(struct entry);
+    if (required_end <= (const char *)subheap_commit_end( subheap )) return TRUE;
+    commit_end = ROUND_ADDR( (char *)required_end + REGION_ALIGN - 1, REGION_ALIGN - 1 );
 
-    if (commit_end > end) commit_end = end;
-    if (commit_end <= (char *)subheap_commit_end( subheap )) return TRUE;
+    if (commit_end < required_end || commit_end > end) commit_end = end;
+    if (commit_end <= (const char *)subheap_commit_end( subheap )) return TRUE;
 
     addr = (void *)subheap_commit_end( subheap );
     size = commit_end - (char *)addr;
 
     if (heap->commit_routine && subheap == &heap->subheap)
     {
+        const char *routine_end;
         if (heap->commit_routine( (void *)heap, &addr, &size ))
         {
             WARN( "CommitRoutine failed for %#Ix bytes at %p for heap %p\n", size, addr, heap );
             return FALSE;
         }
-        if ((char *)addr + size > commit_end && (char *)addr + size <= end)
-            commit_end = (char *)addr + size;
+        if ((const char *)addr > (const char *)subheap_commit_end( subheap )) return FALSE;
+        if (size > (SIZE_T)(~(UINT_PTR)0 - (UINT_PTR)addr)) return FALSE;
+        routine_end = (const char *)addr + size;
+        if (routine_end < required_end) return FALSE;
+        commit_end = min( end, routine_end );
     }
     else if (NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_COMMIT,
                                       get_protection_type( heap->flags ) ))
@@ -1530,7 +1538,7 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
         if (!commit_size) commit_size = params->InitialCommit;
         if (params->CommitRoutine)
         {
-            if (!addr || (flags & HEAP_GROWABLE)) return 0;
+            if (!addr || !total_size || (flags & HEAP_GROWABLE)) return 0;
             commit_routine = params->CommitRoutine;
         }
     }
@@ -1539,9 +1547,15 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
     if (process_heap) flags |= HEAP_PRIVATE;
     if (!process_heap || !total_size || (flags & HEAP_SHARED)) flags |= HEAP_GROWABLE;
     if (addr)
+    {
+        if (commit_size > ~(SIZE_T)0 - 0xfff) return 0;
         commit_size = ROUND_SIZE( commit_size, 0xfff );
+    }
     else
+    {
+        if (commit_size > ~(SIZE_T)0 - (INITIAL_COMMIT_ALIGN - 1)) return 0;
         commit_size = ROUND_SIZE( commit_size, INITIAL_COMMIT_ALIGN - 1 );
+    }
     if (!total_size) total_size = ROUND_SIZE( commit_size + 1 /* + 1 is intentional */, REGION_ALIGN - 1 );
 
     if (!(heap = addr))
@@ -1551,9 +1565,12 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
         commit_size = min( total_size, commit_size );
         if (!(heap = allocate_region( NULL, flags, &total_size, &commit_size ))) return 0;
     }
-    else if (!commit_size)
+    else
     {
-        commit_size = min( total_size, (SIZE_T)ROUND_SIZE( sizeof(*heap) + sizeof(struct entry), 0xfff ) );
+        if (total_size < sizeof(*heap) + sizeof(struct entry)) return 0;
+        if (!commit_size)
+            commit_size = ROUND_SIZE( sizeof(*heap) + sizeof(struct entry), 0xfff );
+        commit_size = min( total_size, commit_size );
     }
 
     heap->ffeeffee      = 0xffeeffee;
@@ -1840,23 +1857,28 @@ static struct group *group_allocate( struct heap *heap, ULONG flags, SIZE_T bloc
     else
         status = heap_allocate_block( heap, flags & ~HEAP_ZERO_MEMORY, group_block_size, group_size, (void **)&group );
 
+    if (!status)
+    {
+        group->free_bits = ~GROUP_FLAG_FREE;
+
+        for (i = 0; i < GROUP_BLOCK_COUNT; ++i)
+        {
+            struct block *block = group_get_block( group, block_size, i );
+            valgrind_make_writable( block, sizeof(*block) );
+            block->tail_size = 0;
+            block_set_type( block, BLOCK_TYPE_FREE );
+            block_set_flags( block, ~0, BLOCK_FLAG_FREE | BLOCK_FLAG_LFH );
+            block_set_group( block, block_size, group );
+            block_set_size( block, block_size );
+            mark_block_free( block + 1, (char *)block + block_size - (char *)(block + 1), flags );
+        }
+
+        block_set_flags( (struct block *)group - 1, 0, BLOCK_FLAG_LFH );
+    }
+
     heap_unlock( heap, flags );
 
     if (status) return NULL;
-
-    block_set_flags( (struct block *)group - 1, 0, BLOCK_FLAG_LFH );
-    group->free_bits = ~GROUP_FLAG_FREE;
-
-    for (i = 0; i < GROUP_BLOCK_COUNT; ++i)
-    {
-        struct block *block = group_get_block( group, block_size, i );
-        valgrind_make_writable( block, sizeof(*block) );
-        block_set_type( block, BLOCK_TYPE_FREE );
-        block_set_flags( block, ~0, BLOCK_FLAG_FREE | BLOCK_FLAG_LFH );
-        block_set_group( block, block_size, group );
-        block_set_size( block, block_size );
-        mark_block_free( block + 1, (char *)block + block_size - (char *)(block + 1), flags );
-    }
 
     return group;
 }
@@ -1975,9 +1997,10 @@ static NTSTATUS heap_allocate_block_lfh( struct heap *heap, ULONG flags, SIZE_T 
 
     if ((block = find_free_bin_block( heap, flags, block_size, bin )))
     {
-        block_set_type( block, BLOCK_TYPE_USED );
-        block_set_flags( block, (BYTE)~BLOCK_FLAG_LFH, BLOCK_USER_FLAGS( flags ) );
         block->tail_size = block_size - sizeof(*block) - size;
+        block_set_type( block, BLOCK_TYPE_USED );
+        WriteRelease8( (CHAR *)&block->block_flags,
+                       (CHAR)((block->block_flags & BLOCK_FLAG_LFH) | BLOCK_USER_FLAGS( flags )) );
         initialize_block( block, 0, size, flags );
         mark_block_tail( block, flags );
         *ret = block + 1;
@@ -2169,13 +2192,16 @@ static NTSTATUS heap_resize_large( struct heap *heap, ULONG flags, struct block 
 
     large->data_size = size;
     old_total = (char *)block + old_block_size - (char *)large;
-    new_total = ROUND_SIZE( sizeof(*large) + size, 0xfff );
-    if (new_total < old_total)
+    if (block_size <= ~(SIZE_T)0 - offsetof( ARENA_LARGE, block ) - 0xfff)
     {
-        void *decommit_addr = (char *)large + new_total;
-        SIZE_T decommit_size = old_total - new_total;
-        if (!NtFreeVirtualMemory( NtCurrentProcess(), &decommit_addr, &decommit_size, MEM_DECOMMIT ))
-            large->block_size = (char *)large + new_total - (char *)block;
+        new_total = ROUND_SIZE( offsetof( ARENA_LARGE, block ) + block_size, 0xfff );
+        if (new_total < old_total)
+        {
+            void *decommit_addr = (char *)large + new_total;
+            SIZE_T decommit_size = old_total - new_total;
+            if (!NtFreeVirtualMemory( NtCurrentProcess(), &decommit_addr, &decommit_size, MEM_DECOMMIT ))
+                large->block_size = (char *)large + new_total - (char *)block;
+        }
     }
     valgrind_make_noaccess( (char *)block + sizeof(*block) + large->data_size,
                             large->block_size - sizeof(*block) - large->data_size );
@@ -2439,22 +2465,37 @@ BOOLEAN WINAPI RtlValidateHeap( HANDLE handle, ULONG flags, const void *ptr )
     return ret;
 }
 
+static SIZE_T heap_walk_lfh_slot_size( const struct block *outer, SIZE_T outer_size )
+{
+    const struct group *group = (const struct group *)(outer + 1);
+    SIZE_T slot_size;
+
+    if (outer_size < sizeof(*outer) + sizeof(*group)) return 0;
+    slot_size = block_get_size( &group->first_block );
+    if (slot_size < sizeof(struct block) || slot_size > BIN_SIZE_MAX) return 0;
+    if (sizeof(*outer) + offsetof( struct group, first_block ) + GROUP_BLOCK_COUNT * slot_size > outer_size) return 0;
+    return slot_size;
+}
+
 static void heap_walk_emit_lfh_slot( const struct group *group, SIZE_T slot_size,
                                      UINT idx, BYTE region_idx, struct rtl_heap_entry *entry )
 {
     const struct block *slot = (const struct block *)((const char *)&group->first_block + idx * slot_size);
+    BYTE slot_flags = (BYTE)ReadAcquire8( (const CHAR *)&slot->block_flags );
 
     entry->lpData = (void *)(slot + 1);
     entry->iRegionIndex = region_idx;
-    if (block_get_flags( slot ) & BLOCK_FLAG_FREE)
+    if (slot_flags & BLOCK_FLAG_FREE)
     {
-        entry->cbData = slot_size - BIN_SIZE_STEP_0;
+        entry->cbData = slot_size > BIN_SIZE_STEP_0 ? slot_size - BIN_SIZE_STEP_0 : 0;
         entry->cbOverhead = 2 * sizeof(void *);
         entry->wFlags = RTL_HEAP_ENTRY_LFH;
     }
     else
     {
-        entry->cbData = slot_size - sizeof(*slot) - slot->tail_size;
+        SIZE_T max_payload = slot_size - sizeof(*slot);
+        WORD tail = (WORD)ReadNoFence16( (const SHORT *)&slot->tail_size );
+        entry->cbData = tail <= max_payload ? max_payload - tail : 0;
         entry->cbOverhead = sizeof(*slot);
         entry->wFlags = RTL_HEAP_ENTRY_LFH | RTL_HEAP_ENTRY_BUSY;
     }
@@ -2480,7 +2521,8 @@ static NTSTATUS heap_walk_emit_block( const SUBHEAP *subheap, const struct block
     else if (block_get_flags( block ) & BLOCK_FLAG_LFH)
     {
         const struct group *group = (const struct group *)(block + 1);
-        SIZE_T slot_size = block_get_size( &group->first_block );
+        SIZE_T slot_size = heap_walk_lfh_slot_size( block, block_get_size( block ) );
+        if (!slot_size) return STATUS_INVALID_PARAMETER;
         heap_walk_emit_lfh_slot( group, slot_size, 0, 0, entry );
     }
     else
@@ -2515,14 +2557,14 @@ static NTSTATUS heap_walk_blocks( const struct heap *heap, const SUBHEAP *subhea
     if (!(block_get_flags( block ) & BLOCK_FLAG_FREE) && (block_get_flags( block ) & BLOCK_FLAG_LFH))
     {
         const struct group *group = (const struct group *)(block + 1);
-        SIZE_T slot_size = block_get_size( &group->first_block );
+        SIZE_T slot_size = heap_walk_lfh_slot_size( block, block_get_size( block ) );
         const struct block *slot = (const struct block *)data - 1;
         SIZE_T off;
         UINT idx;
 
-        if ((const char *)slot < (const char *)&group->first_block) return STATUS_INVALID_PARAMETER;
+        if (!slot_size || (const char *)slot < (const char *)&group->first_block) return STATUS_INVALID_PARAMETER;
         off = (const char *)slot - (const char *)&group->first_block;
-        if (!slot_size || (off % slot_size)) return STATUS_INVALID_PARAMETER;
+        if (off % slot_size) return STATUS_INVALID_PARAMETER;
         idx = off / slot_size;
         if (idx >= GROUP_BLOCK_COUNT) return STATUS_INVALID_PARAMETER;
         if (idx + 1 < GROUP_BLOCK_COUNT)
@@ -2577,14 +2619,14 @@ static NTSTATUS heap_walk( const struct heap *heap, struct rtl_heap_entry *entry
         if (block_get_flags( &large->block ) & BLOCK_FLAG_LFH)
         {
             const struct group *group = (const struct group *)(&large->block + 1);
-            SIZE_T slot_size = block_get_size( &group->first_block );
+            SIZE_T slot_size = heap_walk_lfh_slot_size( &large->block, large->block_size );
             const struct block *slot = (const struct block *)data - 1;
             SIZE_T off;
             UINT idx;
 
-            if ((const char *)slot < (const char *)&group->first_block) return STATUS_INVALID_PARAMETER;
+            if (!slot_size || (const char *)slot < (const char *)&group->first_block) return STATUS_INVALID_PARAMETER;
             off = (const char *)slot - (const char *)&group->first_block;
-            if (!slot_size || (off % slot_size)) return STATUS_INVALID_PARAMETER;
+            if (off % slot_size) return STATUS_INVALID_PARAMETER;
             idx = off / slot_size;
             if (idx >= GROUP_BLOCK_COUNT) return STATUS_INVALID_PARAMETER;
             if (idx + 1 < GROUP_BLOCK_COUNT)
@@ -2634,7 +2676,8 @@ static NTSTATUS heap_walk( const struct heap *heap, struct rtl_heap_entry *entry
         if (block_get_flags( &large->block ) & BLOCK_FLAG_LFH)
         {
             const struct group *group = (const struct group *)(&large->block + 1);
-            SIZE_T slot_size = block_get_size( &group->first_block );
+            SIZE_T slot_size = heap_walk_lfh_slot_size( &large->block, large->block_size );
+            if (!slot_size) return STATUS_INVALID_PARAMETER;
             heap_walk_emit_lfh_slot( group, slot_size, 0, 64, entry );
             return STATUS_SUCCESS;
         }

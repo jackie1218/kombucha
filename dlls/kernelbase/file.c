@@ -570,7 +570,7 @@ static BOOL copy_file( const WCHAR *source, const WCHAR *dest, DWORD flags, BOOL
     if (!(flags & COPY_FILE_FAIL_IF_EXISTS))
     {
         BOOL same_file = FALSE;
-        h2 = CreateFileW( dest, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, 0 );
+        h2 = CreateFileW( dest, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, 0 );
         if (h2 != INVALID_HANDLE_VALUE)
         {
             same_file = is_same_file( h1, h2 );
@@ -585,6 +585,8 @@ static BOOL copy_file( const WCHAR *source, const WCHAR *dest, DWORD flags, BOOL
         }
     }
 
+    /* Omit FILE_SHARE_DELETE when opening dest: copying onto a DELETE-opened file must fail
+     * with ERROR_SHARING_VIOLATION even if the other handle shares DELETE. */
     creation = (flags & COPY_FILE_FAIL_IF_EXISTS) ? CREATE_NEW : CREATE_ALWAYS;
     h2 = CreateFileW( dest, GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                       NULL, creation, info.FileAttributes, h1 );
@@ -811,7 +813,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFile2( LPCWSTR name, DWORD access, DWORD s
     HANDLE template = params ? params->hTemplateFile : NULL;
     DWORD attributes = params ? params->dwFileAttributes : 0;
     DWORD flags = params ? params->dwFileFlags : 0;
-    DWORD qos = params ? (params->dwSecurityQosFlags & 0x000F0000) : 0;
+    DWORD qos = params ? (params->dwSecurityQosFlags & (SECURITY_SQOS_PRESENT | 0x000F0000)) : 0;
 
     TRACE( "%s %#lx %#lx %#lx %p", debugstr_w(name), access, sharing, creation, params );
     if (params) FIXME( "Ignoring extended parameters %p\n", params );

@@ -4939,7 +4939,10 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             info->Reserved        = 0;
             if (!get_mountmgr_fs_info( handle, fd, &drive, sizeof(drive) ))
                 info->VolumeSerialNumber.QuadPart = drive.serial;
-            *(ULONGLONG *)&info->FileId128 = st.st_ino;
+            {
+                ULONGLONG ino = st.st_ino;
+                memcpy( &info->FileId128, &ino, sizeof(ino) );
+            }
         }
         break;
     default:
@@ -4970,8 +4973,8 @@ static pthread_mutex_t vdl_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static struct vdl_entry *vdl_find_locked( dev_t dev, ino_t ino )
 {
-    unsigned int i;
-    for (i = 0; i < vdl_cache_count; i++)
+    unsigned int i, count = __atomic_load_n( &vdl_cache_count, __ATOMIC_RELAXED );
+    for (i = 0; i < count; i++)
     {
         if (vdl_cache[i].dev == dev && vdl_cache[i].ino == ino)
             return &vdl_cache[i];
@@ -4982,39 +4985,43 @@ static struct vdl_entry *vdl_find_locked( dev_t dev, ino_t ino )
 static void vdl_set_locked( dev_t dev, ino_t ino, off_t vdl )
 {
     struct vdl_entry *e = vdl_find_locked( dev, ino );
+    unsigned int count;
+
     if (e)
     {
         e->vdl = vdl;
         return;
     }
-    if (vdl_cache_count < VDL_CACHE_SIZE)
-        e = &vdl_cache[vdl_cache_count++];
-    else
+    count = __atomic_load_n( &vdl_cache_count, __ATOMIC_RELAXED );
+    if (count < VDL_CACHE_SIZE)
     {
-        memmove( vdl_cache, vdl_cache + 1, (VDL_CACHE_SIZE - 1) * sizeof(*vdl_cache) );
-        e = &vdl_cache[VDL_CACHE_SIZE - 1];
+        e = &vdl_cache[count];
+        e->dev = dev;
+        e->ino = ino;
+        e->vdl = vdl;
+        __atomic_store_n( &vdl_cache_count, count + 1, __ATOMIC_RELEASE );
+        return;
     }
+    memmove( vdl_cache, vdl_cache + 1, (VDL_CACHE_SIZE - 1) * sizeof(*vdl_cache) );
+    e = &vdl_cache[VDL_CACHE_SIZE - 1];
     e->dev = dev;
     e->ino = ino;
     e->vdl = vdl;
 }
 
-static void vdl_on_eof( int fd, off_t new_eof )
+static void vdl_on_eof( dev_t dev, ino_t ino, off_t old_size, off_t new_eof )
 {
-    struct stat st;
     struct vdl_entry *e;
 
-    if (fstat( fd, &st ) == -1 || !S_ISREG(st.st_mode)) return;
-
     pthread_mutex_lock( &vdl_mutex );
-    e = vdl_find_locked( st.st_dev, st.st_ino );
+    e = vdl_find_locked( dev, ino );
     if (e)
     {
         if (new_eof < e->vdl) e->vdl = new_eof;
     }
-    else if (new_eof > st.st_size)
+    else if (new_eof > old_size)
     {
-        vdl_set_locked( st.st_dev, st.st_ino, st.st_size );
+        vdl_set_locked( dev, ino, old_size );
     }
     pthread_mutex_unlock( &vdl_mutex );
 }
@@ -5024,7 +5031,7 @@ static void vdl_on_write( int fd, off_t end_off )
     struct stat st;
     struct vdl_entry *e;
 
-    if (!vdl_cache_count) return;
+    if (!__atomic_load_n( &vdl_cache_count, __ATOMIC_ACQUIRE )) return;
     if (fstat( fd, &st ) == -1 || !S_ISREG(st.st_mode)) return;
 
     pthread_mutex_lock( &vdl_mutex );
@@ -5164,13 +5171,11 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                 pthread_mutex_lock( &vdl_mutex );
                 e = vdl_find_locked( st.st_dev, st.st_ino );
                 cur_vdl = e ? min( e->vdl, st.st_size ) : st.st_size;
-                if (info->ValidDataLength.QuadPart <= 0 || new_vdl > st.st_size || new_vdl < cur_vdl)
+                if (info->ValidDataLength.QuadPart <= 0 ||
+                    info->ValidDataLength.QuadPart > st.st_size ||
+                    info->ValidDataLength.QuadPart < cur_vdl)
                 {
                     status = STATUS_INVALID_PARAMETER;
-                }
-                else
-                {
-                    vdl_set_locked( st.st_dev, st.st_ino, new_vdl );
                 }
                 pthread_mutex_unlock( &vdl_mutex );
 
@@ -5186,6 +5191,15 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
 #else
                     WARN( "setting valid data length not supported\n" );
 #endif
+                }
+
+                if (status == STATUS_SUCCESS)
+                {
+                    pthread_mutex_lock( &vdl_mutex );
+                    e = vdl_find_locked( st.st_dev, st.st_ino );
+                    if (!e || new_vdl > e->vdl)
+                        vdl_set_locked( st.st_dev, st.st_ino, new_vdl );
+                    pthread_mutex_unlock( &vdl_mutex );
                 }
             }
         }
@@ -5318,13 +5332,24 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         break;
 
     case FileEndOfFileInformation:
-        if (len >= sizeof(FILE_END_OF_FILE_INFORMATION))
+    {
+        struct stat st;
+        BOOL have_stat = FALSE;
+        LONGLONG new_eof = -1;
+
+        if (len >= sizeof(FILE_END_OF_FILE_INFORMATION) && ptr)
         {
             const FILE_END_OF_FILE_INFORMATION *info = ptr;
-            vdl_on_eof( fd, (off_t)info->EndOfFile.QuadPart );
+            new_eof = info->EndOfFile.QuadPart;
+            if (new_eof >= 0 && fstat( fd, &st ) != -1 && S_ISREG(st.st_mode))
+                have_stat = TRUE;
         }
         if (needs_close) close( fd );
-        return server_set_file_info( handle, io, ptr, len, class );
+        status = server_set_file_info( handle, io, ptr, len, class );
+        if (status == STATUS_SUCCESS && have_stat)
+            vdl_on_eof( st.st_dev, st.st_ino, st.st_size, (off_t)new_eof );
+        return status;
+    }
 
     default:
         if (needs_close) close( fd );
@@ -6484,7 +6509,7 @@ NTSTATUS WINAPI NtWriteFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, v
             total += result;
             if (total == length)
             {
-                if (type == FD_TYPE_FILE && total > 0 && vdl_cache_count)
+                if (type == FD_TYPE_FILE && total > 0 && __atomic_load_n( &vdl_cache_count, __ATOMIC_ACQUIRE ))
                 {
                     off_t pos = lseek( unix_handle, 0, SEEK_CUR );
                     if (pos > 0) vdl_on_write( unix_handle, pos );
@@ -7497,6 +7522,7 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
             if (!NtQueryInformationFile( handle, &tmp_io, &ms_info, sizeof(ms_info), FileMailslotQueryInformation ))
             {
                 FILE_FS_DEVICE_INFORMATION *dev = buffer;
+                if (!dev) return io->Status = STATUS_ACCESS_VIOLATION;
                 dev->DeviceType = FILE_DEVICE_MAILSLOT;
                 dev->Characteristics = 0;
                 io->Information = sizeof(*dev);
@@ -7510,16 +7536,19 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
     if (type == FD_TYPE_FILE)
     {
         static const WCHAR sectionW[] = {'S','e','c','t','i','o','n'};
-        char type_buf[sizeof(struct object_type_info) + 64];
-        struct object_type_info *type_info = (struct object_type_info *)type_buf;
+        union
+        {
+            struct object_type_info info;
+            char buf[sizeof(struct object_type_info) + 64];
+        } type_buf;
 
         SERVER_START_REQ( get_object_type )
         {
             req->handle = wine_server_obj_handle( handle );
-            wine_server_set_reply( req, type_buf, sizeof(type_buf) );
+            wine_server_set_reply( req, &type_buf, sizeof(type_buf) );
             if (!wine_server_call( req ) &&
-                type_info->name_len == sizeof(sectionW) &&
-                !memcmp( type_info + 1, sectionW, sizeof(sectionW) ))
+                type_buf.info.name_len == sizeof(sectionW) &&
+                !memcmp( &type_buf.info + 1, sectionW, sizeof(sectionW) ))
             {
                 status = STATUS_OBJECT_TYPE_MISMATCH;
             }

@@ -4187,6 +4187,7 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
             ret = STATUS_NOT_IMPLEMENTED;
             break;
         }
+        if (size && !info) return STATUS_ACCESS_VIOLATION;
 
         relation = *(DWORD *)query;
         len = 0;

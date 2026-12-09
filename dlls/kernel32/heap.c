@@ -85,6 +85,8 @@ BOOL WINAPI HeapDestroy( HANDLE heap /* [in] Handle of heap */ )
  * Global/local heap functions, keep in sync with kernelbase/memory.c
  ***********************************************************************/
 
+#define HEAP_ADD_USER_INFO   0x00000100
+
 #define MEM_FLAG_USED        1
 #define MEM_FLAG_MOVEABLE    2
 #define MEM_FLAG_DISCARDABLE 4
@@ -234,12 +236,20 @@ HGLOBAL WINAPI GlobalHandle( const void *ptr )
  */
 HGLOBAL WINAPI GlobalReAlloc( HGLOBAL handle, SIZE_T size, UINT flags )
 {
+    HANDLE heap = GetProcessHeap();
     struct mem_entry *mem;
     void *ptr;
 
-    if (!(flags & GMEM_MODIFY) && (mem = unsafe_mem_from_HLOCAL( handle )) &&
-        mem->lock && (!size || (flags & GMEM_DISCARDABLE)))
-        return 0;
+    if (!(flags & GMEM_MODIFY))
+    {
+        BOOL locked_discard = FALSE;
+        RtlLockHeap( heap );
+        if ((mem = unsafe_mem_from_HLOCAL( handle )) &&
+            mem->lock && (!size || (flags & GMEM_DISCARDABLE)))
+            locked_discard = TRUE;
+        RtlUnlockHeap( heap );
+        if (locked_discard) return 0;
+    }
 
     if (!(handle = LocalReAlloc( handle, size, flags ))) return 0;
 
@@ -247,14 +257,43 @@ HGLOBAL WINAPI GlobalReAlloc( HGLOBAL handle, SIZE_T size, UINT flags )
     if ((flags & (GMEM_MOVEABLE | GMEM_MODIFY)) == (GMEM_MOVEABLE | GMEM_MODIFY) &&
         (ptr = unsafe_ptr_from_HLOCAL( handle )))
     {
-        HANDLE heap = GetProcessHeap();
         SIZE_T old_size = HeapSize( heap, 0, ptr );
         HGLOBAL new_handle;
+        void *new_ptr;
 
         if (old_size == ~(SIZE_T)0) return 0;
-        if (!(new_handle = LocalAlloc( flags, old_size ))) return 0;
-        mem = unsafe_mem_from_HLOCAL( new_handle );
-        if (old_size && mem->ptr) memcpy( mem->ptr, ptr, old_size );
+        if (!(new_handle = GlobalAlloc( flags, old_size ))) return 0;
+        if (old_size)
+        {
+            if (!(new_ptr = LocalLock( new_handle )))
+            {
+                LocalFree( new_handle );
+                return 0;
+            }
+            memcpy( new_ptr, ptr, old_size );
+            LocalUnlock( new_handle );
+        }
+        else
+        {
+            DWORD heap_flags = HEAP_NO_SERIALIZE | 0x200 | HEAP_ADD_USER_INFO;
+            BOOL ok = FALSE;
+            RtlLockHeap( heap );
+            if ((mem = unsafe_mem_from_HLOCAL( new_handle )) &&
+                (new_ptr = HeapAlloc( heap, heap_flags, 0 )))
+            {
+                RtlSetUserValueHeap( heap, heap_flags, new_ptr, new_handle );
+                mem->flags &= ~MEM_FLAG_DISCARDED;
+                mem->ptr = new_ptr;
+                ok = TRUE;
+            }
+            RtlUnlockHeap( heap );
+            if (!ok)
+            {
+                LocalFree( new_handle );
+                SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+                return 0;
+            }
+        }
         HeapFree( heap, 0, ptr );
         return new_handle;
     }

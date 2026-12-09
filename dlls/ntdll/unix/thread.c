@@ -1799,7 +1799,7 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
             if (close_query) NtClose( query_h );
         }
 
-        if (!qret && pid != HandleToULong(id->UniqueProcess))
+        if (!qret && (ULONG_PTR)id->UniqueProcess != (ULONG_PTR)pid)
         {
             NtClose( h );
             return STATUS_INVALID_CID;

@@ -1093,14 +1093,24 @@ static inline ULONG lznt1_hash3(const UCHAR *p)
     return (((ULONG)p[0] << 4) ^ ((ULONG)p[1] << 2) ^ p[2]) & 0x3ff;
 }
 
+struct lznt1_workspace
+{
+    USHORT head[1024];
+    USHORT prev[0x1000];
+    UCHAR comp_buf[0x1000];
+};
+
+C_ASSERT(sizeof(struct lznt1_workspace) + sizeof(USHORT) <= 0x8000);
+
 /* compress a single LZNT1 chunk (<= 0x1000 bytes); returns compressed payload size,
  * or >= block_size if the chunk is incompressible */
-static ULONG lznt1_compress_chunk(const UCHAR *src, ULONG block_size, UCHAR *dst)
+static ULONG lznt1_compress_chunk(const UCHAR *src, ULONG block_size, struct lznt1_workspace *ws)
 {
-    USHORT head[1024], prev[0x1000];
+    USHORT *head = ws->head, *prev = ws->prev;
+    UCHAR *dst = ws->comp_buf;
     ULONG p = 0, out = 0;
 
-    memset(head, 0xff, sizeof(head));
+    memset(ws->head, 0xff, sizeof(ws->head));
 
     while (p < block_size)
     {
@@ -1196,45 +1206,62 @@ static ULONG lznt1_compress_chunk(const UCHAR *src, ULONG block_size, UCHAR *dst
 static NTSTATUS lznt1_compress(UCHAR *src, ULONG src_size, UCHAR *dst, ULONG dst_size,
                                ULONG chunk_size, ULONG *final_size, UCHAR *workspace)
 {
-    UCHAR *src_cur = src, *src_end = src + src_size;
-    UCHAR *dst_cur = dst, *dst_end = dst + dst_size;
-    UCHAR comp_buf[0x1000];
+    UCHAR *src_cur = src, *dst_cur = dst;
+    ULONG src_rem = src_size, dst_rem = dst_size;
+    struct lznt1_workspace *ws, *alloc_ws = NULL;
     ULONG block_size, comp_len;
+    NTSTATUS status = STATUS_SUCCESS;
 
-    while (src_cur < src_end)
+    if (workspace)
+        ws = (struct lznt1_workspace *)(((UINT_PTR)workspace + sizeof(USHORT) - 1) & ~(sizeof(USHORT) - 1));
+    else if (!(ws = alloc_ws = RtlAllocateHeap(GetProcessHeap(), 0, sizeof(*ws))))
+        return STATUS_NO_MEMORY;
+
+    while (src_rem)
     {
         /* determine size of current chunk */
-        block_size = min(0x1000, (ULONG)(src_end - src_cur));
-        comp_len = lznt1_compress_chunk(src_cur, block_size, comp_buf);
+        block_size = min(0x1000u, src_rem);
+        comp_len = lznt1_compress_chunk(src_cur, block_size, ws);
 
         if (comp_len < block_size)
         {
-            if (dst_cur + sizeof(WORD) + comp_len > dst_end)
-                return STATUS_BUFFER_TOO_SMALL;
+            if (dst_rem < sizeof(WORD) + comp_len)
+            {
+                status = STATUS_BUFFER_TOO_SMALL;
+                break;
+            }
 
             *(WORD *)dst_cur = (WORD)(0xb000 | (comp_len - 1));
             dst_cur += sizeof(WORD);
-            memcpy(dst_cur, comp_buf, comp_len);
+            memcpy(dst_cur, ws->comp_buf, comp_len);
             dst_cur += comp_len;
+            dst_rem -= sizeof(WORD) + comp_len;
         }
         else
         {
-            if (dst_cur + sizeof(WORD) + block_size > dst_end)
-                return STATUS_BUFFER_TOO_SMALL;
+            if (dst_rem < sizeof(WORD) + block_size)
+            {
+                status = STATUS_BUFFER_TOO_SMALL;
+                break;
+            }
 
             *(WORD *)dst_cur = (WORD)(0x3000 | (block_size - 1));
             dst_cur += sizeof(WORD);
             memcpy(dst_cur, src_cur, block_size);
             dst_cur += block_size;
+            dst_rem -= sizeof(WORD) + block_size;
         }
 
         src_cur += block_size;
+        src_rem -= block_size;
     }
 
-    if (final_size)
-        *final_size = dst_cur - dst;
+    if (alloc_ws) RtlFreeHeap(GetProcessHeap(), 0, alloc_ws);
 
-    return STATUS_SUCCESS;
+    if (status == STATUS_SUCCESS && final_size)
+        *final_size = dst_size - dst_rem;
+
+    return status;
 }
 
 /******************************************************************************
