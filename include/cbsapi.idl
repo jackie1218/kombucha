@@ -1,0 +1,738 @@
+/*
+ * Component-Based Servicing (CBS) COM Interfaces
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifndef DO_NO_IMPORTS
+import "unknwn.idl";
+import "objidl.idl";
+#endif
+
+cpp_quote("#define CBS_S_BUSY                            ((HRESULT)0x000F0801L)")
+cpp_quote("#define CBS_S_ALREADY_EXISTS                  ((HRESULT)0x000F0802L)")
+cpp_quote("#define CBS_S_STACK_SHUTDOWN_REQUIRED         ((HRESULT)0x000F0803L)")
+cpp_quote("#define CBS_E_INTERNAL_ERROR                  ((HRESULT)0x800F0800L)")
+cpp_quote("#define CBS_E_NOT_INITIALIZED                 ((HRESULT)0x800F0801L)")
+cpp_quote("#define CBS_E_ALREADY_INITIALIZED             ((HRESULT)0x800F0802L)")
+cpp_quote("#define CBS_E_INVALID_PARAMETER               ((HRESULT)0x800F0803L)")
+cpp_quote("#define CBS_E_OPEN_FAILED                     ((HRESULT)0x800F0804L)")
+cpp_quote("#define CBS_E_INVALID_PACKAGE                 ((HRESULT)0x800F0805L)")
+cpp_quote("#define CBS_E_PENDING                         ((HRESULT)0x800F0806L)")
+cpp_quote("#define CBS_E_NOT_INSTALLABLE                 ((HRESULT)0x800F0807L)")
+cpp_quote("#define CBS_E_IMAGE_NOT_ACCESSIBLE            ((HRESULT)0x800F0808L)")
+cpp_quote("#define CBS_E_PARENT_NOT_INSTALLED            ((HRESULT)0x800F080AL)")
+cpp_quote("#define CBS_E_PROPERTY_NOT_AVAILABLE          ((HRESULT)0x800F080BL)")
+cpp_quote("#define CBS_E_UNKNOWN_UPDATE                  ((HRESULT)0x800F080CL)")
+cpp_quote("#define CBS_E_INVALID_INSTALL_STATE           ((HRESULT)0x800F0813L)")
+cpp_quote("#define CBS_E_PACKAGE_DELETED                 ((HRESULT)0x800F0817L)")
+cpp_quote("#define CBS_E_IDENTITY_MISMATCH               ((HRESULT)0x800F0818L)")
+cpp_quote("#define CBS_E_NOT_APPLICABLE                  ((HRESULT)0x800F081EL)")
+cpp_quote("#define CBS_E_SOURCE_MISSING                  ((HRESULT)0x800F081FL)")
+cpp_quote("#define CBS_E_CANCEL                          ((HRESULT)0x800F0820L)")
+cpp_quote("#define CBS_E_CANNOT_REMOVE                   ((HRESULT)0x800F0825L)")
+cpp_quote("#define CBS_E_NOT_ALLOWED_OFFLINE             ((HRESULT)0x800F082EL)")
+cpp_quote("#define CBS_E_IMAGE_UNSERVICEABLE             ((HRESULT)0x800F0830L)")
+cpp_quote("#define CBS_E_STORE_CORRUPTION                ((HRESULT)0x800F0831L)")
+cpp_quote("#define CBS_E_SESSION_FINALIZED               ((HRESULT)0x800F0842L)")
+cpp_quote("#define CBS_E_SESSION_READONLY                ((HRESULT)0x800F0843L)")
+cpp_quote("#define CBS_E_XML_PARSER_FAILURE              ((HRESULT)0x800F0900L)")
+cpp_quote("#define CBS_E_BUSY                            ((HRESULT)0x800F0902L)")
+cpp_quote("#define CBS_E_DOWNLOAD_FAILURE                ((HRESULT)0x800F0906L)")
+cpp_quote("#define CBS_E_ONDEMAND_LOCALSOURCE_NOT_FOUND  ((HRESULT)0x800F0912L)")
+
+cpp_quote("DEFINE_GUID(CLSID_CbsSession,      0x752073a1, 0x23f2, 0x4396, 0x85, 0xf0, 0x8f, 0xdb, 0x87, 0x9e, 0xd0, 0xed);")
+cpp_quote("DEFINE_GUID(APPID_TrustedInstaller,0x752073a2, 0x23f2, 0x4396, 0x85, 0xf0, 0x8f, 0xdb, 0x87, 0x9e, 0xd0, 0xed);")
+cpp_quote("DEFINE_GUID(CLSID_CbsProxyStub,    0x75207391, 0x23f2, 0x4396, 0x85, 0xf0, 0x8f, 0xdb, 0x87, 0x9e, 0xd0, 0xed);")
+cpp_quote("DEFINE_GUID(CLSID_CbsRetrySession, 0x4729dc2b, 0x36ff, 0x405f, 0xbd, 0x36, 0xf4, 0x51, 0x13, 0xad, 0xb0, 0x52);")
+cpp_quote("DEFINE_GUID(CLSID_CbsWorker,       0x0823b6f8, 0xf499, 0x4d5e, 0xb8, 0x85, 0xea, 0x9c, 0xb4, 0xf4, 0x3b, 0x24);")
+
+#define CBS_ENUM_SIZEIS(maxcount) maxcount
+#define CBS_ENUM_LENGTHIS(maxcount,lengthptr) lengthptr ? *lengthptr : maxcount
+
+typedef [v1_enum] enum _CbsInstallState
+{
+    CbsInstallStatePartiallyInstalled = -19,
+    CbsInstallStateCancel             = -18,
+    CbsInstallStateSuperseded         = -17,
+    CbsInstallStateDefault            = -16,
+    CbsInvalidStatePermanent          = -8,
+    CbsInvalidStateInstalled          = -7,
+    CbsInvalidStateStaged             = -4,
+    CbsInvalidStateResolved           = -2,
+    CbsInstallStateAbsent             = 0,
+    CbsInstallStateResolving          = 1,
+    CbsInstallStateResolved           = 2,
+    CbsInstallStateStaging            = 3,
+    CbsInstallStateStaged             = 4,
+    CbsInstallStateUninstallRequested = 5,
+    CbsInstallStateInstallRequested   = 6,
+    CbsInstallStateInstalled          = 7,
+    CbsInstallStatePermanent          = 8
+} CbsInstallState;
+
+typedef [v1_enum] enum _CbsState
+{
+    CbsStatePermanentInvalid   = -0x80,
+    CbsStateInstalledInvalid   = -0x70,
+    CbsStateStagedInvalid      = -0x40,
+    CbsStateResolvedInvalid    = -0x20,
+    CbsStateAbsent             = 0x00,
+    CbsStateUninstallPending   = 0x05,
+    CbsStateResolving          = 0x10,
+    CbsStateResolved           = 0x20,
+    CbsStateStaging            = 0x30,
+    CbsStateStaged             = 0x40,
+    CbsStateSuperseded         = 0x50,
+    CbsStateInstallPending     = 0x60,
+    CbsStatePartiallyInstalled = 0x65,
+    CbsStateInstalled          = 0x70,
+    CbsStatePermanent          = 0x80,
+    CbsStateDefault            = 0x1000,
+    CbsStateDetect             = 0x1004,
+    CbsStateCanceled           = 0x1005
+} CbsState;
+
+typedef [v1_enum] enum _CbsSessionState
+{
+    CbsSessionStateUnknown          = 0x00,
+    CbsSessionStateReady            = 0x10,
+    CbsSessionStateQueued           = 0x20,
+    CbsSessionStateStarted          = 0x30,
+    CbsSessionStatePlanned          = 0x40,
+    CbsSessionStateResolved         = 0x50,
+    CbsSessionStateStaged           = 0x60,
+    CbsSessionStateExecutionDelayed = 0x65,
+    CbsSessionStateInstalled        = 0x70,
+    CbsSessionStatePended           = 0x80,
+    CbsSessionStateShutdownStart    = 0x90,
+    CbsSessionStateShutdownFinish   = 0xA0,
+    CbsSessionStateStartup          = 0xB0,
+    CbsSessionStateStartupFinish    = 0xC0,
+    CbsSessionStateComplete         = 0xD0,
+    CbsSessionStateInterrupted      = 0xE0,
+    CbsSessionStateCorrupted        = 0xF0,
+    CbsSessionStateMarkedForRetry   = 0x100
+} CbsSessionState;
+
+typedef [v1_enum] enum _CbsRequiredAction
+{
+    CbsRequiredActionNone   = 0,
+    CbsRequiredActionReboot = 1
+} CbsRequiredAction;
+
+typedef [v1_enum] enum _CbsPackageType
+{
+    CbsPackageTypeCabinet         = 0,
+    CbsPackageTypeExpanded        = 1,
+    CbsPackageTypeManifest        = 2,
+    CbsPackageTypeXmlString       = 3,
+    CbsPackageTypeExpandedWithMum = 4
+} CbsPackageType;
+
+typedef [v1_enum] enum _CbsApplicability
+{
+    CbsApplicabilityInvalidValue  = 0,
+    CbsApplicabilityNotApplicable = 1,
+    CbsApplicabilityNeedsParent   = 2,
+    CbsApplicabilityApplicable    = 4
+} CbsApplicability;
+
+typedef [v1_enum] enum _CbsSelectability
+{
+    CbsSelectabilityInvalidValue = 0,
+    CbsSelectabilityAllClass     = 1,
+    CbsSelectabilityRootClass    = 2
+} CbsSelectability;
+
+typedef [v1_enum] enum _CbsSessionOption
+{
+    CbsSessionOptionNone                                 = 0x00000000,
+    CbsSessionOptionLoadHistorical                       = 0x00000080,
+    CbsSessionOptionLoadPersisted                        = 0x00000100,
+    CbsSessionOptionDoScavenge                           = 0x00000400,
+    CbsSessionOptionEnableCompression                    = 0x00001000,
+    CbsSessionOptionDisableCompression                   = 0x00002000,
+    CbsSessionOptionNoPend                               = 0x00010000,
+    CbsSessionOptionUseLocalSourcesOnlyOnMissingPayload  = 0x00020000,
+    CbsSessionOptionDelayExecutionIfPendRequired         = 0x00040000,
+    CbsSessionOptionDetectStoreCorruption                = 0x00800000,
+    CbsSessionOptionRepairStoreCorruption                = 0x01000000,
+    CbsSessionOptionAnalyzeStore                         = 0x02000000
+} CbsSessionOption;
+
+typedef [v1_enum] enum _CbsPackageProperty
+{
+    CbsPackagePropertyIdentityString           = 1,
+    CbsPackagePropertyDisplayName              = 2,
+    CbsPackagePropertyDescription              = 3,
+    CbsPackagePropertyRestart                  = 4,
+    CbsPackagePropertyInstallGroup             = 5,
+    CbsPackagePropertyHidden                   = 6,
+    CbsPackagePropertyKeyword                  = 7,
+    CbsPackagePropertyReleaseType              = 8,
+    CbsPackagePropertyProductName              = 9,
+    CbsPackagePropertyProductVersion           = 10,
+    CbsPackagePropertyPermanence               = 11,
+    CbsPackagePropertyCompany                  = 12,
+    CbsPackagePropertyCopyright                = 13,
+    CbsPackagePropertySupportInformation       = 14,
+    CbsPackagePropertyCreationTimeStamp        = 15,
+    CbsPackagePropertyLastUpdateTimeStamp      = 16,
+    CbsPackagePropertyInstallTimeStamp         = 17,
+    CbsPackagePropertyInstallPackageName       = 18,
+    CbsPackagePropertyInstallLocation          = 19,
+    CbsPackagePropertyInstallClient            = 20,
+    CbsPackagePropertyInstallUserName          = 21,
+    CbsPackagePropertyExtendedError            = 22,
+    CbsPackagePropertyPended                   = 23,
+    CbsPackagePropertyHotpatch                 = 24,
+    CbsPackagePropertyExclusive                = 25,
+    CbsPackagePropertyAllowedOffline           = 26,
+    CbsPackagePropertyCompletelyOfflineCapable = 27,
+    CbsPackagePropertyScavengeSequence         = 28,
+    CbsPackagePropertyPackageSize              = 29,
+    CbsPackagePropertySupersededTime           = 30,
+    CbsPackagePropertyStackUpdate              = 31,
+    CbsPackagePropertyReleaseQuality           = 32,
+    CbsPackagePropertyCapabilityIdentity       = 35,
+    CbsPackagePropertyRequiresPriorReboot      = 47,
+    CbsPackagePropertyOSUpgradePackage         = 53,
+    CbsPackagePropertyIsSelfOwned              = 57
+} CbsPackageProperty;
+
+typedef [v1_enum] enum _CbsUpdateProperty
+{
+    CbsUpdatePropertyName         = 1,
+    CbsUpdatePropertyDisplayName  = 2,
+    CbsUpdatePropertyDescription  = 3,
+    CbsUpdatePropertyDisplayFile  = 4,
+    CbsUpdatePropertyRestart      = 5,
+    CbsUpdatePropertyPsfName      = 6,
+    CbsUpdatePropertyDownloadSize = 7
+} CbsUpdateProperty;
+
+typedef [v1_enum] enum _CbsSessionProperty
+{
+    CbsSessionPropertyRebootRequired         = 1,
+    CbsSessionPropertyErrorDetail            = 2,
+    CbsSessionPropertyUnserviceable          = 3,
+    CbsSessionPropertyCompressionEnabled     = 4,
+    CbsSessionPropertyReport                 = 5,
+    CbsSessionPropertyStoreCorrupt           = 6,
+    CbsSessionPropertyInRepairOperation      = 7,
+    CbsSessionPropertyVolatileSize           = 8,
+    CbsSessionPropertyNonVolatileSize        = 9,
+    CbsSessionPropertySharedWithWindowsSize  = 10,
+    CbsSessionPropertyExplorerSize           = 11,
+    CbsSessionPropertyLastScavengeTime       = 12,
+    CbsSessionPropertySupersededCount        = 13,
+    CbsSessionPropertyCleanupRecommended     = 14,
+    CbsSessionPropertySessionCompletionTime  = 15,
+    CbsSessionPropertyRepairNeeded           = 22
+} CbsSessionProperty;
+
+typedef [v1_enum] enum _CbsOperationType
+{
+    CbsOperationTypeNone                = 0,
+    CbsOperationTypeExportRepository    = 1,
+    CbsOperationTypeUpdateImage         = 2,
+    CbsOperationTypePerformPrepareServicingOperation = 3,
+    CbsOperationTypePerformLateAcquisitionOperation  = 4,
+    CbsOperationTypeInitICSIstore       = 5,
+    CbsOperationTypeScavenge            = 6,
+    CbsOperationTypeAnalyzeStore        = 7,
+    CbsOperationTypeScanHealth          = 8,
+    CbsOperationTypeReserveReboot       = 9,
+    CbsOperationTypeCheckHealth         = 10,
+    CbsOperationTypeRestoreHealth       = 11,
+    CbsOperationTypeResetBase           = 12,
+    CbsOperationTypeCleanup             = 13
+} CbsOperationType;
+
+typedef [v1_enum] enum _CbsResourceType
+{
+    CbsResourceTypeInvalid = 0,
+    CbsResourceTypeProcess = 1,
+    CbsResourceTypeService = 2
+} CbsResourceType;
+
+typedef [v1_enum] enum _CbsCardinality
+{
+    CbsCardinalityNone     = 0,
+    CbsCardinalitySingle   = 1,
+    CbsCardinalityMultiple = 2
+} CbsCardinality;
+
+interface ICbsSession;
+interface ICbsPackage;
+interface ICbsUpdate;
+interface ICbsIdentity;
+interface IEnumCbsIdentity;
+interface IEnumCbsUpdate;
+interface ICbsUIHandler;
+interface ICbsCapability;
+interface IEnumCbsCapability;
+interface IEnumCbsFeaturePackage;
+interface IEnumCbsSession;
+interface IEnumCbsActivity;
+interface ICbsSessionObserverListener;
+
+[
+    object,
+    uuid(75207396-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface ICbsIdentity : IUnknown
+{
+    HRESULT Clear();
+    HRESULT IsNull([in, out, unique] BOOL *pbIsNull);
+    HRESULT IsEqual([in, unique] ICbsIdentity *pIdentity, [in, out, unique] BOOL *pbIsEqual);
+    HRESULT LoadFromAttributes(
+        [in, unique, string] LPCWSTR szName,
+        [in, unique, string] LPCWSTR szPublicKeyToken,
+        [in, unique, string] LPCWSTR szProcessorArchitecture,
+        [in, unique, string] LPCWSTR szLanguage,
+        [in, unique, string] LPCWSTR szVersion);
+    HRESULT LoadFromStringId([in, unique, string] LPCWSTR szIdentity);
+    HRESULT SaveAsStringId([out, string] LPWSTR *pszIdentity);
+}
+
+[
+    object,
+    uuid(75207397-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface IEnumCbsIdentity : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsIdentity **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsIdentity **ppEnum);
+}
+
+[
+    object,
+    uuid(75207394-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface ICbsUpdate : IUnknown
+{
+    HRESULT GetProperty([in] CbsUpdateProperty prop, [out, string] LPWSTR *pValue);
+    HRESULT GetPackage([out] ICbsPackage **pPackage);
+    HRESULT GetParentUpdate([in] UINT index, [out, string] LPWSTR *pParent, [out, string] LPWSTR *pSet);
+    HRESULT GetCapability(
+        [in, out, unique] CbsApplicability *pApplicability,
+        [in, out, unique] CbsSelectability *pSelectability);
+    HRESULT GetDeclaredSet(
+        [in] UINT index,
+        [out, string] LPWSTR *pSet,
+        [in, out, unique] CbsCardinality *pCardinality);
+    HRESULT GetInstallState(
+        [in, out, unique] CbsInstallState *pCurrentState,
+        [in, out, unique] CbsInstallState *pIntendedState,
+        [in, out, unique] CbsInstallState *pRequestState);
+    HRESULT SetInstallState([in] UINT options, [in] CbsInstallState eTargetState);
+}
+
+[
+    object,
+    uuid(75207395-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface IEnumCbsUpdate : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsUpdate **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsUpdate **ppEnum);
+}
+
+[
+    object,
+    uuid(75207392-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface ICbsUIHandler : IUnknown
+{
+    HRESULT Initiate([in, unique] IEnumCbsUpdate *pUpdList, [in, out] INT *pInst);
+    HRESULT Terminate();
+    HRESULT Error([in] HRESULT hr, [in, unique, string] LPCWSTR szUnattendAction, [in, out] INT *pInst);
+    HRESULT ResolveSource(
+        [in, unique, string] LPCWSTR szPkgName,
+        [in, unique] ICbsIdentity *pPkgIdent,
+        [in, unique, string] LPCWSTR szSrcPath,
+        [out, string] LPWSTR *ppszNewSrcPath,
+        [in, out] INT *pInst);
+    HRESULT Progress([in] CbsInstallState stProg, [in] UINT uiProgCur, [in] UINT uiProgTot, [in, out] INT *pInst);
+}
+
+[
+    object,
+    uuid(a69c1e5a-5e02-4f6c-bc7d-2c47407ff617),
+    pointer_default(unique)
+]
+interface ICbsUIHandler8 : ICbsUIHandler
+{
+    HRESULT ProgressEx(
+        [in] CbsInstallState stProg,
+        [in] UINT uiProgCur,
+        [in] UINT uiProgTot,
+        [in] UINT uiPhase,
+        [in, out] INT *pInst);
+    HRESULT ProgressEx2(
+        [in] CbsInstallState stProg,
+        [in] UINT uiProgCur,
+        [in] UINT uiProgTot,
+        [in] UINT uiPhase,
+        [in] UINT uiTotalPhases,
+        [in, out] INT *pInst);
+}
+
+[
+    object,
+    uuid(75207393-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface ICbsPackage : IUnknown
+{
+    HRESULT GetIdentity([out] ICbsIdentity **pIdentity);
+    HRESULT GetProperty([in] CbsPackageProperty prop, [out, string] LPWSTR *pValue);
+    HRESULT EnumerateUpdates(
+        [in] CbsApplicability eApplicability,
+        [in] CbsSelectability eSelectability,
+        [out] IEnumCbsUpdate **ppUpdateList);
+    HRESULT GetUpdate([in, unique, string] LPCWSTR szUpdateName, [out] ICbsUpdate **pUpdate);
+    HRESULT AddSource([in, unique, string] LPCWSTR basePath);
+    HRESULT RemoveSource([in, unique, string] LPCWSTR basePath);
+    HRESULT EnumerateSources([out] IEnumString **pSourceList);
+    HRESULT EvaluateApplicability(
+        [in] UINT option,
+        [in, out, unique] CbsInstallState *pApplicabilityState,
+        [in, out, unique] CbsInstallState *pCurrentState);
+    HRESULT InitiateChanges(
+        [in] UINT installOptions,
+        [in] CbsInstallState targetState,
+        [in, unique] ICbsUIHandler *pUIHandler);
+    HRESULT Status(
+        [in, out, unique] CbsInstallState *pProgressState,
+        [in, out, unique] HRESULT *pLastError);
+    HRESULT ResourcesToCheck([in] CbsResourceType resourceType, [out] IEnumString **pResourceList);
+}
+
+[
+    object,
+    uuid(96db6347-01bb-42d8-b4a0-3d2eba26fa56),
+    pointer_default(unique)
+]
+interface ICbsCapability : ICbsPackage
+{
+    HRESULT GetCapability(
+        [out, string] LPWSTR *ppszNamespace,
+        [out, string] LPWSTR *ppszLang,
+        [out, string] LPWSTR *ppszArch,
+        [in, out, unique] ULONG *pdwMajor,
+        [in, out, unique] ULONG *pdwMinor);
+    HRESULT GetDependencies([out] IEnumCbsCapability **ppEnumDependencies);
+    HRESULT GetSources([in, out, unique] UINT *pdwSourceFilter);
+    HRESULT GetDownloadSize([in, out, unique] ULONG *pdwDownloadSize);
+    HRESULT GetInstallSize([in, out, unique] ULONG *pdwInstallSize);
+    HRESULT GetState([in, out, unique] CbsInstallState *peState);
+    HRESULT GetOwnerInformation(
+        [in] UINT dwFlags,
+        [in, out, unique] UINT *pdwOwnerCount,
+        [in, out, unique] UINT *pdwState,
+        [out, string] LPWSTR *ppszOwnerInfo);
+}
+
+[
+    object,
+    uuid(9eeae39f-e52b-4f18-9c14-f827bb3baf0f),
+    pointer_default(unique)
+]
+interface ICbsCapability2 : ICbsCapability
+{
+    HRESULT GetFeaturePackages([out] IEnumCbsFeaturePackage **ppEnumFeaturePackages);
+}
+
+[
+    object,
+    uuid(25f05277-e733-4455-80b7-fa9c2dc9e678),
+    pointer_default(unique)
+]
+interface IEnumCbsCapability : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsCapability **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsCapability **ppEnum);
+}
+
+[
+    object,
+    uuid(80255a37-11ed-4b44-a388-87fe71de6306),
+    pointer_default(unique)
+]
+interface ICbsCustomInformation : IUnknown
+{
+    HRESULT GetProperty([in] UINT prop, [out, string] LPWSTR *pValue);
+    HRESULT GetName([out, string] LPWSTR *pName);
+    HRESULT GetValue([out, string] LPWSTR *pValue);
+    HRESULT GetPath([out, string] LPWSTR *pPath);
+    HRESULT GetType([in, out, unique] UINT *pType);
+    HRESULT GetFlags([in, out, unique] UINT *pFlags);
+}
+
+[
+    object,
+    uuid(ae17e230-3909-4805-ae1d-8aecde53bde6),
+    pointer_default(unique)
+]
+interface IEnumCbsCustomInformation : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsCustomInformation **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsCustomInformation **ppEnum);
+}
+
+[
+    object,
+    uuid(49dcc394-8edd-415d-a55f-85e57af97334),
+    pointer_default(unique)
+]
+interface IEnumCbsCustomProperty : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsCustomInformation **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsCustomProperty **ppEnum);
+}
+
+[
+    object,
+    uuid(b531e34e-a150-4b01-8d77-858e2f6cfe75),
+    pointer_default(unique)
+]
+interface ICbsFeaturePackage : IUnknown
+{
+    HRESULT GetIdentity([out] ICbsIdentity **pIdentity);
+}
+
+[
+    object,
+    uuid(d2f9f360-5bc7-4b1e-aad5-dd151733c7c8),
+    pointer_default(unique)
+]
+interface IEnumCbsFeaturePackage : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsFeaturePackage **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+}
+
+[
+    object,
+    uuid(6943a742-8ae2-4eb1-8a07-747c5cfd3b9e),
+    pointer_default(unique)
+]
+interface IEnumCbsSession : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] ICbsSession **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsSession **ppEnum);
+}
+
+[
+    object,
+    uuid(a454308d-1fc4-48e4-b6c0-2a9580804686),
+    pointer_default(unique)
+]
+interface IEnumCbsActivity : IUnknown
+{
+    HRESULT Next(
+        [in] UINT celt,
+        [out, size_is(CBS_ENUM_SIZEIS(celt)), length_is(CBS_ENUM_LENGTHIS(celt, pbFetched))] IUnknown **rgpCol,
+        [in, out, unique] UINT *pbFetched);
+    HRESULT Skip([in] UINT celt);
+    HRESULT Reset();
+    HRESULT Clone([out] IEnumCbsActivity **ppEnum);
+}
+
+[
+    object,
+    uuid(e3afd5fd-3b03-453d-91ce-ebbda9b8bea1),
+    pointer_default(unique)
+]
+interface ICbsSessionObserverListener : IUnknown
+{
+    HRESULT OnSessionUpdate([in, unique] ICbsSession *pSession, [in] CbsSessionState eState, [in] HRESULT hrStatus);
+}
+
+[
+    object,
+    uuid(75207391-23f2-4396-85f0-8fdb879ed0ed),
+    pointer_default(unique)
+]
+interface ICbsSession : IUnknown
+{
+    HRESULT Initialize(
+        [in] UINT dwFlags,
+        [in, unique, string] LPCWSTR pszClientID,
+        [in, unique, string] LPCWSTR pszBootDrive,
+        [in, unique, string] LPCWSTR pszWindowsFolder);
+    HRESULT Finalize([in, out, unique] CbsRequiredAction *pRequiredAction);
+    HRESULT CreatePackage(
+        [in] UINT dwOptions,
+        [in] CbsPackageType ePackageType,
+        [in, unique, string] LPCWSTR pszSourcePath,
+        [in, unique, string] LPCWSTR pszSandboxPath,
+        [out] IUnknown **ppPackage);
+    HRESULT OpenPackage(
+        [in] UINT dwOptions,
+        [in, unique] ICbsIdentity *pPackageIdentity,
+        [in, unique, string] LPCWSTR pszSourcePath,
+        [out] IUnknown **ppPackage);
+    HRESULT EnumeratePackages([in] UINT dwOptions, [out] IEnumCbsIdentity **ppPackageList);
+    HRESULT CreateCbsIdentity([out] ICbsIdentity **ppIdentity);
+}
+
+[
+    object,
+    uuid(dc95a094-ee0e-4974-9600-027d2321c2d4),
+    pointer_default(unique)
+]
+interface ICbsSession7 : ICbsSession
+{
+    HRESULT GetStatus(
+        [in, out, unique] UINT *pCurrentPhase,
+        [in, out, unique] CbsSessionState *pLastSuccessfulSessionState,
+        [in, out, unique] BOOL *pbCompleted,
+        [in, out, unique] HRESULT *phrStatus);
+    HRESULT Resume([in, unique] ICbsUIHandler *pUIHandler);
+    HRESULT GetSessionId([out, string] LPWSTR *ppszIdentity);
+    HRESULT GetProperty([in] CbsSessionProperty prop, [out, string] LPWSTR *ppszValue);
+    HRESULT AddPhaseBreak();
+    HRESULT FinalizeEx([in] UINT dwFlags, [in, out, unique] CbsRequiredAction *pRequiredAction);
+}
+
+[
+    object,
+    uuid(f568c899-af4f-4eaa-b12a-b8e5f1b219de),
+    pointer_default(unique)
+]
+interface ICbsSession8 : ICbsSession7
+{
+    HRESULT AddSource([in] UINT dwOptions, [in, unique, string] LPCWSTR pszSourcePath);
+    HRESULT RegisterCbsUIHandler([in, unique] ICbsUIHandler *pUIHandler);
+}
+
+[
+    object,
+    uuid(9c7e3cf3-4c97-4d36-bdeb-e3093c228c22),
+    pointer_default(unique)
+]
+interface ICbsSession9 : ICbsSession8
+{
+    HRESULT CreateWindowsUpdatePackage(
+        [in] UINT dwOptions,
+        [in, unique, string] LPCWSTR pszSource,
+        [in] GUID guid,
+        [in] UINT unk4,
+        [in] CbsPackageType eType,
+        [in, unique, string] LPCWSTR pszSourcePath,
+        [in, unique, string] LPCWSTR pszSandboxPath,
+        [in] UINT unk8,
+        [in, unique] IUnknown *pUnk9,
+        [in] USHORT unk10,
+        [out] IUnknown **ppPackage);
+    HRESULT EnumerateCapabilities(
+        [in] UINT dwSourceFilter,
+        [in, unique, string] LPCWSTR szNamespace,
+        [in, unique, string] LPCWSTR szLang,
+        [in, unique, string] LPCWSTR szArch,
+        [in] ULONG dwMajor,
+        [in] ULONG dwMinor,
+        [out] IEnumCbsCapability **ppCapabilityList);
+    HRESULT InitializeEx(
+        [in] UINT dwFlags,
+        [in, unique, string] LPCWSTR pszClientID,
+        [in, unique, string] LPCWSTR pszBootDrive,
+        [in, unique, string] LPCWSTR pszWindowsFolder,
+        [in, unique, string] LPCWSTR pszExternalDirectory);
+    HRESULT CreateExternalStagingExecutor([out] IUnknown **ppExecutor);
+    HRESULT ObserveSessions(
+        [in] UINT dwOptions,
+        [in, unique] ICbsSessionObserverListener *pListener,
+        [out] IEnumCbsSession **ppSessions);
+    HRESULT GetActivities([in] INT64 dwOptions, [out] IEnumCbsActivity **ppEnumActivities);
+    HRESULT SetEnhancedOptions([in] UINT dwOptions);
+}
+
+[
+    object,
+    uuid(f112757a-565b-4260-bd05-9fa34417349a),
+    pointer_default(unique)
+]
+interface ICbsSession10 : ICbsSession9
+{
+    HRESULT SetProperty([in] CbsSessionProperty prop, [in, unique, string] LPCWSTR pszValue);
+    HRESULT PerformOperation([in] UINT dwFlags, [in] CbsOperationType eOperationType);
+}
+
+[
+    object,
+    uuid(365de52e-ee7e-4975-aec8-06588234bb3c),
+    pointer_default(unique)
+]
+interface ITrustedInstallerService : IUnknown
+{
+    HRESULT GetState([in, out, unique] UINT *pState);
+    HRESULT GetActiveSessionCount([in, out, unique] UINT *pCount);
+    HRESULT NotifyActivity();
+    HRESULT RequestShutdown();
+    HRESULT CancelShutdown();
+    HRESULT GetIdleTimeout([in, out, unique] UINT *pTimeoutMs);
+    HRESULT SetIdleTimeout([in] UINT timeoutMs);
+    HRESULT IsRebootRequired([in, out, unique] BOOL *pbRebootRequired);
+    HRESULT SetRebootRequired([in] BOOL bRebootRequired);
+    HRESULT GetVersion([out, string] LPWSTR *ppszVersion);
+    HRESULT GetServicingStackPath([out, string] LPWSTR *ppszPath);
+    HRESULT LockService();
+    HRESULT UnlockService();
+    HRESULT Ping();
+}

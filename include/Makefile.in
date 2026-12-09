@@ -66,6 +66,7 @@ SOURCES = \
 	bthioctl.h \
 	bthledef.h \
 	bthsdpdef.h \
+	cbsapi.idl \
 	cderr.h \
 	cdosys.idl \
 	cfapi.h \

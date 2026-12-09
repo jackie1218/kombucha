@@ -1,0 +1,1225 @@
+/*
+ * Component-Based Servicing Core Engine - CAB/MUM Parser & Registry Store
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#include "cbscore_private.h"
+
+#include <wchar.h>
+#include <fcntl.h>
+#include <fdi.h>
+#include <shlobj.h>
+
+static WCHAR *join_path(const WCHAR *dir, const WCHAR *name)
+{
+    SIZE_T dlen = wcslen(dir), nlen = wcslen(name);
+    WCHAR *res = malloc((dlen + nlen + 2) * sizeof(WCHAR));
+    if (!res) return NULL;
+    memcpy(res, dir, dlen * sizeof(WCHAR));
+    if (dlen && res[dlen - 1] != '\\') res[dlen++] = '\\';
+    memcpy(res + dlen, name, (nlen + 1) * sizeof(WCHAR));
+    return res;
+}
+
+static BOOL ensure_parent_dirs(const WCHAR *filepath)
+{
+    WCHAR *copy = wcsdup(filepath), *p;
+    BOOL ret = TRUE;
+
+    if (!copy) return FALSE;
+    if ((p = wcsrchr(copy, '\\')))
+    {
+        *p = 0;
+        for (p = copy; *p; p++)
+        {
+            if (*p == '\\')
+            {
+                *p = 0;
+                if (copy[0] && !(wcslen(copy) == 2 && copy[1] == ':'))
+                    CreateDirectoryW(copy, NULL);
+                *p = '\\';
+            }
+        }
+        CreateDirectoryW(copy, NULL);
+    }
+    free(copy);
+    return ret;
+}
+
+static void delete_dir_recursive(const WCHAR *path)
+{
+    WIN32_FIND_DATAW fd;
+    WCHAR *pattern, *child;
+    HANDLE h;
+
+    if (!(pattern = join_path(path, L"*"))) return;
+    h = FindFirstFileW(pattern, &fd);
+    free(pattern);
+    if (h != INVALID_HANDLE_VALUE)
+    {
+        do
+        {
+            if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+            if (!(child = join_path(path, fd.cFileName))) continue;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                delete_dir_recursive(child);
+            else
+                DeleteFileW(child);
+            free(child);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    RemoveDirectoryW(path);
+}
+
+static void * CDECL cab_alloc(ULONG cb) { return malloc(cb); }
+static void CDECL cab_free(void *pv) { free(pv); }
+
+static INT_PTR CDECL cab_open(char *file, int oflag, int pmode)
+{
+    DWORD access = GENERIC_READ, share = FILE_SHARE_READ | FILE_SHARE_DELETE, disp = OPEN_EXISTING;
+    switch (oflag & _O_ACCMODE)
+    {
+    case _O_WRONLY: access = GENERIC_WRITE; share = FILE_SHARE_READ | FILE_SHARE_WRITE; break;
+    case _O_RDWR:   access = GENERIC_READ | GENERIC_WRITE; share = FILE_SHARE_READ | FILE_SHARE_WRITE; break;
+    default: break;
+    }
+    if ((oflag & (_O_CREAT | _O_EXCL)) == (_O_CREAT | _O_EXCL)) disp = CREATE_NEW;
+    else if (oflag & _O_CREAT) disp = CREATE_ALWAYS;
+    return (INT_PTR)CreateFileA(file, access, share, NULL, disp, 0, NULL);
+}
+
+static UINT CDECL cab_read(INT_PTR hf, void *pv, UINT cb)
+{
+    DWORD n = 0;
+    return ReadFile((HANDLE)hf, pv, cb, &n, NULL) ? n : 0;
+}
+
+static UINT CDECL cab_write(INT_PTR hf, void *pv, UINT cb)
+{
+    DWORD n = 0;
+    return WriteFile((HANDLE)hf, pv, cb, &n, NULL) ? n : 0;
+}
+
+static int CDECL cab_close(INT_PTR hf)
+{
+    return CloseHandle((HANDLE)hf) ? 0 : -1;
+}
+
+static LONG CDECL cab_seek(INT_PTR hf, LONG dist, int seektype)
+{
+    return SetFilePointer((HANDLE)hf, dist, NULL, seektype);
+}
+
+static BOOL is_safe_relative_cab_entry(const WCHAR *name)
+{
+    const WCHAR *p = name;
+    if (!name || !name[0]) return FALSE;
+    if (name[0] == '\\' || name[0] == '/' || (name[1] == ':')) return FALSE;
+    while (*p)
+    {
+        if (p[0] == '.' && p[1] == '.' && (p[2] == 0 || p[2] == '\\' || p[2] == '/'))
+            return FALSE;
+        while (*p && *p != '\\' && *p != '/') p++;
+        while (*p == '\\' || *p == '/') p++;
+    }
+    return TRUE;
+}
+
+static INT_PTR CDECL cab_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdin)
+{
+    if (fdint == fdintCOPY_FILE)
+    {
+        int len = MultiByteToWideChar(CP_ACP, 0, pfdin->psz1, -1, NULL, 0);
+        WCHAR *rel, *full;
+        HANDLE h = INVALID_HANDLE_VALUE;
+
+        if (len <= 0 || !(rel = malloc(len * sizeof(WCHAR)))) return -1;
+        MultiByteToWideChar(CP_ACP, 0, pfdin->psz1, -1, rel, len);
+        if (is_safe_relative_cab_entry(rel) && (full = join_path((const WCHAR *)pfdin->pv, rel)))
+        {
+            ensure_parent_dirs(full);
+            h = CreateFileW(full, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, NULL);
+            free(full);
+        }
+        free(rel);
+        return h != INVALID_HANDLE_VALUE ? (INT_PTR)h : -1;
+    }
+    if (fdint == fdintCLOSE_FILE_INFO)
+    {
+        CloseHandle((HANDLE)pfdin->hf);
+        return 1;
+    }
+    return 0;
+}
+
+static BOOL extract_cab_file(const WCHAR *cab_path, const WCHAR *dest_dir)
+{
+    int len = WideCharToMultiByte(CP_ACP, 0, cab_path, -1, NULL, 0, NULL, NULL);
+    char *pathA;
+    HFDI hfdi;
+    ERF erf;
+    BOOL ok;
+
+    if (len <= 0 || !(pathA = malloc(len))) return FALSE;
+    WideCharToMultiByte(CP_ACP, 0, cab_path, -1, pathA, len, NULL, NULL);
+
+    hfdi = FDICreate(cab_alloc, cab_free, cab_open, cab_read, cab_write, cab_close, cab_seek, 0, &erf);
+    if (!hfdi)
+    {
+        free(pathA);
+        return FALSE;
+    }
+    ok = FDICopy(hfdi, pathA, NULL, 0, cab_notify, NULL, (void *)dest_dir);
+    FDIDestroy(hfdi);
+    free(pathA);
+    return ok;
+}
+
+static WCHAR *create_sandbox_dir(void)
+{
+    static LONG seq;
+    WCHAR tmp[MAX_PATH], *dir;
+    DWORD n;
+
+    if (!GetTempPathW(ARRAY_SIZE(tmp), tmp)) return NULL;
+    if (!(dir = malloc((MAX_PATH + 40) * sizeof(WCHAR)))) return NULL;
+    for (n = 0; n < 256; n++)
+    {
+        swprintf(dir, MAX_PATH + 40, L"%scbs_%lu_%ld", tmp, GetCurrentProcessId(), InterlockedIncrement(&seq));
+        if (CreateDirectoryW(dir, NULL)) return dir;
+    }
+    free(dir);
+    return NULL;
+}
+
+void cbs_package_data_free(struct cbs_package_data *data)
+{
+    struct cbs_update_data *u, *u2;
+    struct cbs_file_op *f, *f2;
+    struct cbs_reg_op *r, *r2;
+
+    if (!data) return;
+    if (data->own_sandbox && data->sandbox_dir)
+        delete_dir_recursive(data->sandbox_dir);
+
+    free(data->identity_str);
+    free(data->name);
+    free(data->pubkey);
+    free(data->arch);
+    free(data->lang);
+    free(data->version);
+    free(data->display_name);
+    free(data->description);
+    free(data->release_type);
+    free(data->restart);
+    free(data->permanence);
+    free(data->company);
+    free(data->copyright);
+    free(data->product_name);
+    free(data->product_version);
+    free(data->support_info);
+    free(data->install_name);
+    free(data->install_location);
+    free(data->install_client);
+    free(data->install_user);
+    free(data->capability_id);
+    free(data->sandbox_dir);
+
+    LIST_FOR_EACH_ENTRY_SAFE(u, u2, &data->updates, struct cbs_update_data, entry)
+    {
+        list_remove(&u->entry);
+        free(u->name);
+        free(u->display_name);
+        free(u->description);
+        free(u->display_file);
+        free(u->restart);
+        free(u->parent);
+        free(u->parent_set);
+        free(u);
+    }
+    LIST_FOR_EACH_ENTRY_SAFE(f, f2, &data->file_ops, struct cbs_file_op, entry)
+    {
+        list_remove(&f->entry);
+        free(f->source_name);
+        free(f->dest_path);
+        free(f);
+    }
+    LIST_FOR_EACH_ENTRY_SAFE(r, r2, &data->reg_ops, struct cbs_reg_op, entry)
+    {
+        list_remove(&r->entry);
+        free(r->key_name);
+        free(r->value_name);
+        free(r->value_type);
+        free(r->value_data);
+        free(r);
+    }
+    free(data);
+}
+
+/* ======================== Lightweight Bounded XML Scanner ======================== */
+
+struct xml_cursor
+{
+    const WCHAR *ptr;
+    const WCHAR *end;
+};
+
+static WCHAR *read_text_file_wide(const WCHAR *path)
+{
+    HANDLE h;
+    LARGE_INTEGER sz;
+    BYTE *raw;
+    DWORD got = 0;
+    WCHAR *out = NULL;
+
+    h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return NULL;
+    if (!GetFileSizeEx(h, &sz) || sz.QuadPart <= 0 || sz.QuadPart > 16 * 1024 * 1024)
+    {
+        CloseHandle(h);
+        return NULL;
+    }
+    if (!(raw = malloc((SIZE_T)sz.QuadPart + 2)))
+    {
+        CloseHandle(h);
+        return NULL;
+    }
+    if (ReadFile(h, raw, (DWORD)sz.QuadPart, &got, NULL) && got == (DWORD)sz.QuadPart)
+    {
+        raw[got] = 0;
+        raw[got + 1] = 0;
+        if (got >= 2 && raw[0] == 0xff && raw[1] == 0xfe)
+        {
+            DWORD chars = (got - 2) / sizeof(WCHAR);
+            out = malloc((chars + 1) * sizeof(WCHAR));
+            if (out)
+            {
+                memcpy(out, raw + 2, chars * sizeof(WCHAR));
+                out[chars] = 0;
+            }
+        }
+        else
+        {
+            const char *src = (const char *)raw;
+            DWORD len = got;
+            int wlen;
+            if (len >= 3 && raw[0] == 0xef && raw[1] == 0xbb && raw[2] == 0xbf)
+            {
+                src += 3;
+                len -= 3;
+            }
+            wlen = MultiByteToWideChar(CP_UTF8, 0, src, len, NULL, 0);
+            if (wlen > 0 && (out = malloc((wlen + 1) * sizeof(WCHAR))))
+            {
+                MultiByteToWideChar(CP_UTF8, 0, src, len, out, wlen);
+                out[wlen] = 0;
+            }
+        }
+    }
+    free(raw);
+    CloseHandle(h);
+    return out;
+}
+
+static BOOL xml_is_space(WCHAR c)
+{
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+static WCHAR *xml_unescape_dup(const WCHAR *s, SIZE_T len)
+{
+    WCHAR *out = malloc((len + 1) * sizeof(WCHAR));
+    SIZE_T i = 0, o = 0;
+    if (!out) return NULL;
+    while (i < len)
+    {
+        if (s[i] == '&')
+        {
+            if (i + 4 <= len && !wcsncmp(s + i, L"&lt;", 4)) { out[o++] = '<'; i += 4; continue; }
+            if (i + 4 <= len && !wcsncmp(s + i, L"&gt;", 4)) { out[o++] = '>'; i += 4; continue; }
+            if (i + 5 <= len && !wcsncmp(s + i, L"&amp;", 5)) { out[o++] = '&'; i += 5; continue; }
+            if (i + 6 <= len && !wcsncmp(s + i, L"&quot;", 6)) { out[o++] = '"'; i += 6; continue; }
+            if (i + 6 <= len && !wcsncmp(s + i, L"&apos;", 6)) { out[o++] = '\''; i += 6; continue; }
+        }
+        out[o++] = s[i++];
+    }
+    out[o] = 0;
+    return out;
+}
+
+static BOOL xml_next_tag(struct xml_cursor *cur, const WCHAR **tag, SIZE_T *tag_len, BOOL *is_close)
+{
+    while (cur->ptr < cur->end)
+    {
+        const WCHAR *lt = wmemchr(cur->ptr, '<', cur->end - cur->ptr);
+        if (!lt) { cur->ptr = cur->end; return FALSE; }
+        cur->ptr = lt + 1;
+        if (cur->ptr >= cur->end) return FALSE;
+        if (*cur->ptr == '?')
+        {
+            while (cur->ptr + 1 < cur->end && !(cur->ptr[0] == '?' && cur->ptr[1] == '>')) cur->ptr++;
+            cur->ptr = (cur->ptr + 1 < cur->end) ? cur->ptr + 2 : cur->end;
+            continue;
+        }
+        if (cur->ptr + 2 < cur->end && cur->ptr[0] == '!' && cur->ptr[1] == '-' && cur->ptr[2] == '-')
+        {
+            cur->ptr += 3;
+            while (cur->ptr + 2 < cur->end && !(cur->ptr[0] == '-' && cur->ptr[1] == '-' && cur->ptr[2] == '>')) cur->ptr++;
+            cur->ptr = (cur->ptr + 2 < cur->end) ? cur->ptr + 3 : cur->end;
+            continue;
+        }
+        *is_close = FALSE;
+        if (*cur->ptr == '/')
+        {
+            *is_close = TRUE;
+            cur->ptr++;
+        }
+        *tag = cur->ptr;
+        while (cur->ptr < cur->end && !xml_is_space(*cur->ptr) && *cur->ptr != '>' && *cur->ptr != '/')
+            cur->ptr++;
+        *tag_len = cur->ptr - *tag;
+        return *tag_len > 0;
+    }
+    return FALSE;
+}
+
+static BOOL xml_next_attr(struct xml_cursor *cur, const WCHAR **name, SIZE_T *nlen,
+                          const WCHAR **val, SIZE_T *vlen, BOOL *self_close, BOOL *err)
+{
+    WCHAR quote;
+    *err = FALSE;
+    *self_close = FALSE;
+
+    while (cur->ptr < cur->end && xml_is_space(*cur->ptr)) cur->ptr++;
+    if (cur->ptr >= cur->end) { *err = TRUE; return FALSE; }
+    if (*cur->ptr == '/')
+    {
+        cur->ptr++;
+        if (cur->ptr >= cur->end || *cur->ptr != '>') { *err = TRUE; return FALSE; }
+        cur->ptr++;
+        *self_close = TRUE;
+        return FALSE;
+    }
+    if (*cur->ptr == '>')
+    {
+        cur->ptr++;
+        return FALSE;
+    }
+
+    *name = cur->ptr;
+    while (cur->ptr < cur->end && !xml_is_space(*cur->ptr) && *cur->ptr != '=' && *cur->ptr != '>')
+        cur->ptr++;
+    *nlen = cur->ptr - *name;
+    while (cur->ptr < cur->end && xml_is_space(*cur->ptr)) cur->ptr++;
+    if (cur->ptr >= cur->end || *cur->ptr != '=') { *err = TRUE; return FALSE; }
+    cur->ptr++;
+    while (cur->ptr < cur->end && xml_is_space(*cur->ptr)) cur->ptr++;
+    if (cur->ptr >= cur->end || (*cur->ptr != '"' && *cur->ptr != '\'')) { *err = TRUE; return FALSE; }
+    quote = *cur->ptr++;
+    *val = cur->ptr;
+    while (cur->ptr < cur->end && *cur->ptr != quote) cur->ptr++;
+    if (cur->ptr >= cur->end) { *err = TRUE; return FALSE; }
+    *vlen = cur->ptr - *val;
+    cur->ptr++;
+    return TRUE;
+}
+
+static BOOL wtok_eq(const WCHAR *tok, SIZE_T len, const WCHAR *lit)
+{
+    SIZE_T llen = wcslen(lit);
+    return len == llen && !wcsnicmp(tok, lit, len);
+}
+
+static void parse_component_manifest(const WCHAR *manifest_path, struct cbs_package_data *pkg)
+{
+    WCHAR *xml = read_text_file_wide(manifest_path);
+    struct xml_cursor cur;
+    const WCHAR *tag, *aname, *aval;
+    SIZE_T tlen, nlen, vlen;
+    BOOL is_close, self_close, err;
+    WCHAR *current_reg_key = NULL;
+
+    if (!xml) return;
+    cur.ptr = xml;
+    cur.end = xml + wcslen(xml);
+
+    while (xml_next_tag(&cur, &tag, &tlen, &is_close))
+    {
+        if (is_close)
+        {
+            if (wtok_eq(tag, tlen, L"registryKey"))
+            {
+                free(current_reg_key);
+                current_reg_key = NULL;
+            }
+            while (cur.ptr < cur.end && *cur.ptr != '>') cur.ptr++;
+            if (cur.ptr < cur.end) cur.ptr++;
+            continue;
+        }
+        if (wtok_eq(tag, tlen, L"file"))
+        {
+            WCHAR *src = NULL, *dst = NULL;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"sourceName")) { free(src); src = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"destinationPath")) { free(dst); dst = xml_unescape_dup(aval, vlen); }
+            }
+            if (!err && src && dst)
+            {
+                struct cbs_file_op *op = calloc(1, sizeof(*op));
+                if (op)
+                {
+                    op->source_name = src;
+                    op->dest_path = dst;
+                    list_add_tail(&pkg->file_ops, &op->entry);
+                    src = dst = NULL;
+                }
+            }
+            free(src);
+            free(dst);
+        }
+        else if (wtok_eq(tag, tlen, L"registryKey"))
+        {
+            free(current_reg_key);
+            current_reg_key = NULL;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"keyName"))
+                {
+                    free(current_reg_key);
+                    current_reg_key = xml_unescape_dup(aval, vlen);
+                }
+            }
+            if (self_close)
+            {
+                free(current_reg_key);
+                current_reg_key = NULL;
+            }
+        }
+        else if (wtok_eq(tag, tlen, L"registryValue") && current_reg_key)
+        {
+            WCHAR *vname = NULL, *vtype = NULL, *vdata = NULL;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"name")) { free(vname); vname = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"valueType")) { free(vtype); vtype = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"value")) { free(vdata); vdata = xml_unescape_dup(aval, vlen); }
+            }
+            if (!err && vtype)
+            {
+                struct cbs_reg_op *op = calloc(1, sizeof(*op));
+                if (op)
+                {
+                    op->key_name = wcsdup(current_reg_key);
+                    op->value_name = vname ? vname : wcsdup(L"");
+                    op->value_type = vtype;
+                    op->value_data = vdata ? vdata : wcsdup(L"");
+                    list_add_tail(&pkg->reg_ops, &op->entry);
+                    vname = vtype = vdata = NULL;
+                }
+            }
+            free(vname); free(vtype); free(vdata);
+        }
+        else
+        {
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err)) {}
+        }
+    }
+    free(current_reg_key);
+    free(xml);
+}
+
+static HRESULT parse_mum_xml(const WCHAR *xml, struct cbs_package_data *pkg)
+{
+    struct xml_cursor cur;
+    const WCHAR *tag, *aname, *aval;
+    SIZE_T tlen, nlen, vlen;
+    BOOL is_close, self_close, err;
+    BOOL saw_assembly = FALSE, saw_package = FALSE, in_parent = FALSE, in_detect_update = FALSE;
+    struct cbs_update_data *cur_upd = NULL;
+
+    cur.ptr = xml;
+    cur.end = xml + wcslen(xml);
+
+    while (xml_next_tag(&cur, &tag, &tlen, &is_close))
+    {
+        if (is_close)
+        {
+            if (wtok_eq(tag, tlen, L"parent")) in_parent = FALSE;
+            else if (wtok_eq(tag, tlen, L"detectUpdate")) in_detect_update = FALSE;
+            else if (wtok_eq(tag, tlen, L"update") && !in_detect_update) cur_upd = NULL;
+            while (cur.ptr < cur.end && *cur.ptr != '>') cur.ptr++;
+            if (cur.ptr >= cur.end) return CBS_E_XML_PARSER_FAILURE;
+            cur.ptr++;
+            continue;
+        }
+
+        if (wtok_eq(tag, tlen, L"assembly"))
+        {
+            saw_assembly = TRUE;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"displayName")) { free(pkg->display_name); pkg->display_name = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"description")) { free(pkg->description); pkg->description = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"company")) { free(pkg->company); pkg->company = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"copyright")) { free(pkg->copyright); pkg->copyright = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"supportInformation")) { free(pkg->support_info); pkg->support_info = xml_unescape_dup(aval, vlen); }
+            }
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+        }
+        else if (wtok_eq(tag, tlen, L"assemblyIdentity") && !saw_package && !in_parent && !pkg->name)
+        {
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"name")) { free(pkg->name); pkg->name = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"publicKeyToken")) { free(pkg->pubkey); pkg->pubkey = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"processorArchitecture")) { free(pkg->arch); pkg->arch = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"language"))
+                {
+                    WCHAR *l = xml_unescape_dup(aval, vlen);
+                    free(pkg->lang);
+                    if (l && !wcsicmp(l, L"neutral")) { free(l); pkg->lang = wcsdup(L""); }
+                    else pkg->lang = l;
+                }
+                else if (wtok_eq(aname, nlen, L"version")) { free(pkg->version); pkg->version = xml_unescape_dup(aval, vlen); }
+            }
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+        }
+        else if (wtok_eq(tag, tlen, L"package"))
+        {
+            saw_package = TRUE;
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"identifier"))
+                {
+                    if (!pkg->display_name) pkg->display_name = xml_unescape_dup(aval, vlen);
+                }
+                else if (wtok_eq(aname, nlen, L"releaseType")) { free(pkg->release_type); pkg->release_type = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"restart")) { free(pkg->restart); pkg->restart = xml_unescape_dup(aval, vlen); }
+                else if (wtok_eq(aname, nlen, L"permanence")) { free(pkg->permanence); pkg->permanence = xml_unescape_dup(aval, vlen); }
+            }
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+        }
+        else if (wtok_eq(tag, tlen, L"parent"))
+        {
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err)) {}
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+            if (!self_close) in_parent = TRUE;
+        }
+        else if (wtok_eq(tag, tlen, L"detectUpdate"))
+        {
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err)) {}
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+            if (!self_close) in_detect_update = TRUE;
+        }
+        else if (wtok_eq(tag, tlen, L"update"))
+        {
+            if (in_detect_update && cur_upd)
+            {
+                while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+                {
+                    if (wtok_eq(aname, nlen, L"name") && !cur_upd->parent)
+                        cur_upd->parent = xml_unescape_dup(aval, vlen);
+                }
+                if (err) return CBS_E_XML_PARSER_FAILURE;
+            }
+            else
+            {
+                struct cbs_update_data *u = calloc(1, sizeof(*u));
+                if (!u) return E_OUTOFMEMORY;
+                u->applicability = CbsApplicabilityApplicable;
+                u->selectability = CbsSelectabilityAllClass;
+                u->current_state = CbsInstallStateStaged;
+                u->requested_state = CbsInstallStateStaged;
+                while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+                {
+                    if (wtok_eq(aname, nlen, L"name")) { free(u->name); u->name = xml_unescape_dup(aval, vlen); }
+                    else if (wtok_eq(aname, nlen, L"displayName")) { free(u->display_name); u->display_name = xml_unescape_dup(aval, vlen); }
+                    else if (wtok_eq(aname, nlen, L"description")) { free(u->description); u->description = xml_unescape_dup(aval, vlen); }
+                    else if (wtok_eq(aname, nlen, L"restart")) { free(u->restart); u->restart = xml_unescape_dup(aval, vlen); }
+                }
+                if (err || !u->name)
+                {
+                    free(u->name); free(u->display_name); free(u->description); free(u->restart);
+                    free(u);
+                    if (err) return CBS_E_XML_PARSER_FAILURE;
+                }
+                else
+                {
+                    list_add_tail(&pkg->updates, &u->entry);
+                    if (!self_close) cur_upd = u;
+                }
+            }
+        }
+        else if (wtok_eq(tag, tlen, L"detectNone") && cur_upd)
+        {
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err))
+            {
+                if (wtok_eq(aname, nlen, L"default") && wtok_eq(aval, vlen, L"true"))
+                    cur_upd->current_state = CbsInstallStateInstalled;
+            }
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+        }
+        else
+        {
+            while (xml_next_attr(&cur, &aname, &nlen, &aval, &vlen, &self_close, &err)) {}
+            if (err) return CBS_E_XML_PARSER_FAILURE;
+        }
+    }
+
+    if (!saw_assembly || !pkg->name)
+        return CBS_E_XML_PARSER_FAILURE;
+
+    if (!pkg->pubkey) pkg->pubkey = wcsdup(L"");
+    if (!pkg->arch) pkg->arch = wcsdup(L"");
+    if (!pkg->lang) pkg->lang = wcsdup(L"");
+    if (!pkg->version) pkg->version = wcsdup(L"");
+    if (!pkg->release_type) pkg->release_type = wcsdup(L"Update");
+    if (!pkg->restart) pkg->restart = wcsdup(L"Possible");
+    if (!pkg->permanence) pkg->permanence = wcsdup(L"removable");
+
+    {
+        SIZE_T len = wcslen(pkg->name) + wcslen(pkg->pubkey) + wcslen(pkg->arch) +
+                     wcslen(pkg->lang) + wcslen(pkg->version) + 5;
+        if (!(pkg->identity_str = malloc(len * sizeof(WCHAR)))) return E_OUTOFMEMORY;
+        swprintf(pkg->identity_str, len, L"%s~%s~%s~%s~%s",
+                 pkg->name, pkg->pubkey, pkg->arch, pkg->lang, pkg->version);
+    }
+
+    return S_OK;
+}
+
+static WCHAR *find_mum_in_dir(const WCHAR *dir)
+{
+    WCHAR *cand = join_path(dir, L"update.mum");
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+
+    if (cand && GetFileAttributesW(cand) != INVALID_FILE_ATTRIBUTES)
+        return cand;
+    free(cand);
+
+    if (!(cand = join_path(dir, L"*.mum"))) return NULL;
+    h = FindFirstFileW(cand, &fd);
+    free(cand);
+    if (h == INVALID_HANDLE_VALUE) return NULL;
+    cand = join_path(dir, fd.cFileName);
+    FindClose(h);
+    return cand;
+}
+
+static void scan_manifests_in_dir(const WCHAR *dir, struct cbs_package_data *pkg)
+{
+    WCHAR *pat = join_path(dir, L"*.manifest");
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+
+    if (!pat) return;
+    h = FindFirstFileW(pat, &fd);
+    free(pat);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do
+    {
+        WCHAR *full;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        if ((full = join_path(dir, fd.cFileName)))
+        {
+            parse_component_manifest(full, pkg);
+            free(full);
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+static DWORD read_reg_dword(HKEY hkey, const WCHAR *name, DWORD def_val)
+{
+    DWORD val = def_val, type = 0, sz = sizeof(val);
+    if (!RegQueryValueExW(hkey, name, NULL, &type, (BYTE *)&val, &sz) && type == REG_DWORD)
+        return val;
+    return def_val;
+}
+
+static WCHAR *read_reg_str(HKEY hkey, const WCHAR *name)
+{
+    DWORD type = 0, sz = 0;
+    WCHAR *buf;
+    if (RegQueryValueExW(hkey, name, NULL, &type, NULL, &sz) ||
+        (type != REG_SZ && type != REG_EXPAND_SZ) || !sz)
+        return NULL;
+    if (!(buf = malloc(sz + sizeof(WCHAR)))) return NULL;
+    if (RegQueryValueExW(hkey, name, NULL, &type, (BYTE *)buf, &sz))
+    {
+        free(buf);
+        return NULL;
+    }
+    buf[sz / sizeof(WCHAR)] = 0;
+    return buf;
+}
+
+HRESULT cbs_load_package_from_source(CbsPackageType pkg_type, const WCHAR *source_path,
+                                     const WCHAR *sandbox_path, struct cbs_package_data **out)
+{
+    struct cbs_package_data *pkg;
+    WCHAR *xml = NULL, *mum_path = NULL;
+    HRESULT hr;
+    HKEY hpkg;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!source_path || !source_path[0]) return E_INVALIDARG;
+
+    if (!(pkg = calloc(1, sizeof(*pkg)))) return E_OUTOFMEMORY;
+    list_init(&pkg->updates);
+    list_init(&pkg->file_ops);
+    list_init(&pkg->reg_ops);
+    pkg->package_type = pkg_type;
+    pkg->visibility = 1;
+    pkg->current_state = CbsInstallStateAbsent;
+
+    if (pkg_type == CbsPackageTypeXmlString)
+    {
+        pkg->manifest_only = TRUE;
+        hr = parse_mum_xml(source_path, pkg);
+        if (FAILED(hr)) { cbs_package_data_free(pkg); return hr; }
+    }
+    else if (pkg_type == CbsPackageTypeManifest)
+    {
+        pkg->manifest_only = TRUE;
+        if (!(xml = read_text_file_wide(source_path)))
+        {
+            cbs_package_data_free(pkg);
+            return CBS_E_OPEN_FAILED;
+        }
+        hr = parse_mum_xml(xml, pkg);
+        free(xml);
+        if (FAILED(hr)) { cbs_package_data_free(pkg); return hr; }
+        pkg->install_name = wcsdup(PathFindFileNameW(source_path));
+        pkg->install_location = wcsdup(source_path);
+    }
+    else if (pkg_type == CbsPackageTypeCabinet)
+    {
+        DWORD attrs = GetFileAttributesW(source_path);
+        if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY))
+        {
+            cbs_package_data_free(pkg);
+            return CBS_E_OPEN_FAILED;
+        }
+        if (sandbox_path && sandbox_path[0])
+        {
+            CreateDirectoryW(sandbox_path, NULL);
+            pkg->sandbox_dir = wcsdup(sandbox_path);
+            pkg->own_sandbox = FALSE;
+        }
+        else
+        {
+            pkg->sandbox_dir = create_sandbox_dir();
+            pkg->own_sandbox = TRUE;
+        }
+        if (!pkg->sandbox_dir || !extract_cab_file(source_path, pkg->sandbox_dir))
+        {
+            cbs_package_data_free(pkg);
+            return CBS_E_OPEN_FAILED;
+        }
+        if (!(mum_path = find_mum_in_dir(pkg->sandbox_dir)) || !(xml = read_text_file_wide(mum_path)))
+        {
+            free(mum_path);
+            cbs_package_data_free(pkg);
+            return CBS_E_INVALID_PACKAGE;
+        }
+        hr = parse_mum_xml(xml, pkg);
+        free(xml);
+        if (FAILED(hr)) { free(mum_path); cbs_package_data_free(pkg); return hr; }
+        pkg->install_name = wcsdup(PathFindFileNameW(mum_path));
+        pkg->install_location = wcsdup(source_path);
+        free(mum_path);
+        scan_manifests_in_dir(pkg->sandbox_dir, pkg);
+    }
+    else if (pkg_type == CbsPackageTypeExpanded || pkg_type == CbsPackageTypeExpandedWithMum)
+    {
+        DWORD attrs = GetFileAttributesW(source_path);
+        if (attrs == INVALID_FILE_ATTRIBUTES)
+        {
+            cbs_package_data_free(pkg);
+            return CBS_E_OPEN_FAILED;
+        }
+        if (attrs & FILE_ATTRIBUTE_DIRECTORY)
+        {
+            pkg->sandbox_dir = wcsdup(source_path);
+            pkg->own_sandbox = FALSE;
+            mum_path = find_mum_in_dir(source_path);
+        }
+        else
+        {
+            WCHAR *dir = wcsdup(source_path), *slash;
+            if (dir && (slash = wcsrchr(dir, '\\'))) *slash = 0;
+            pkg->sandbox_dir = dir;
+            pkg->own_sandbox = FALSE;
+            mum_path = wcsdup(source_path);
+        }
+        if (!mum_path || !(xml = read_text_file_wide(mum_path)))
+        {
+            free(mum_path);
+            cbs_package_data_free(pkg);
+            return CBS_E_OPEN_FAILED;
+        }
+        hr = parse_mum_xml(xml, pkg);
+        free(xml);
+        if (FAILED(hr)) { free(mum_path); cbs_package_data_free(pkg); return hr; }
+        pkg->install_name = wcsdup(PathFindFileNameW(mum_path));
+        pkg->install_location = wcsdup(source_path);
+        free(mum_path);
+        if (pkg->sandbox_dir)
+            scan_manifests_in_dir(pkg->sandbox_dir, pkg);
+    }
+    else
+    {
+        cbs_package_data_free(pkg);
+        return E_INVALIDARG;
+    }
+
+    /* Check if this package is already registered in CBS\Packages */
+    if (!RegOpenKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, KEY_READ, &hpkg))
+    {
+        HKEY hsub;
+        if (!RegOpenKeyExW(hpkg, pkg->identity_str, 0, KEY_READ, &hsub))
+        {
+            DWORD st = read_reg_dword(hsub, L"CurrentState", CbsStateAbsent);
+            pkg->current_state = cbs_state_to_install_state((CbsState)st);
+            RegCloseKey(hsub);
+        }
+        RegCloseKey(hpkg);
+    }
+
+    *out = pkg;
+    return S_OK;
+}
+
+static BOOL split_identity_into_pkg(const WCHAR *id_str, struct cbs_package_data *pkg)
+{
+    const WCHAR *p = id_str, *parts[5];
+    SIZE_T lens[5];
+    int i;
+    WCHAR *vals[5] = { NULL };
+
+    for (i = 0; i < 4; i++)
+    {
+        const WCHAR *t = wcschr(p, '~');
+        if (!t) break;
+        parts[i] = p;
+        lens[i] = t - p;
+        p = t + 1;
+    }
+    if (i == 4)
+    {
+        parts[4] = p;
+        lens[4] = wcslen(p);
+        for (i = 0; i < 5; i++)
+        {
+            vals[i] = malloc((lens[i] + 1) * sizeof(WCHAR));
+            if (!vals[i]) { while (i--) free(vals[i]); return FALSE; }
+            memcpy(vals[i], parts[i], lens[i] * sizeof(WCHAR));
+            vals[i][lens[i]] = 0;
+        }
+        pkg->name = vals[0];
+        pkg->pubkey = vals[1];
+        pkg->arch = vals[2];
+        pkg->lang = vals[3];
+        pkg->version = vals[4];
+        return TRUE;
+    }
+    pkg->name = wcsdup(id_str);
+    pkg->pubkey = wcsdup(L"");
+    pkg->arch = wcsdup(L"");
+    pkg->lang = wcsdup(L"");
+    pkg->version = wcsdup(L"");
+    return TRUE;
+}
+
+HRESULT cbs_load_package_from_registry(const WCHAR *identity_str, struct cbs_package_data **out)
+{
+    struct cbs_package_data *pkg;
+    HKEY hroot, hpkg, hupd;
+    DWORD st, hi, lo;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!identity_str || !identity_str[0]) return E_INVALIDARG;
+
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, KEY_READ, &hroot))
+        return CBS_E_OPEN_FAILED;
+
+    if (RegOpenKeyExW(hroot, identity_str, 0, KEY_READ, &hpkg))
+    {
+        RegCloseKey(hroot);
+        return CBS_E_OPEN_FAILED;
+    }
+    RegCloseKey(hroot);
+
+    if (!(pkg = calloc(1, sizeof(*pkg))))
+    {
+        RegCloseKey(hpkg);
+        return E_OUTOFMEMORY;
+    }
+    list_init(&pkg->updates);
+    list_init(&pkg->file_ops);
+    list_init(&pkg->reg_ops);
+
+    pkg->identity_str = wcsdup(identity_str);
+    split_identity_into_pkg(identity_str, pkg);
+    pkg->is_foundation = !wcsnicmp(identity_str, L"Microsoft-Windows-Foundation-Package~", 37);
+
+    st = read_reg_dword(hpkg, L"CurrentState", CbsStateInstalled);
+    pkg->current_state = cbs_state_to_install_state((CbsState)st);
+    pkg->visibility = read_reg_dword(hpkg, L"Visibility", 1);
+    pkg->display_name = read_reg_str(hpkg, L"DisplayName");
+    pkg->description = read_reg_str(hpkg, L"Description");
+    pkg->release_type = read_reg_str(hpkg, L"ReleaseType");
+    pkg->restart = read_reg_str(hpkg, L"Restart");
+    pkg->permanence = read_reg_str(hpkg, L"Permanence");
+    pkg->company = read_reg_str(hpkg, L"Company");
+    pkg->copyright = read_reg_str(hpkg, L"Copyright");
+    pkg->product_name = read_reg_str(hpkg, L"ProductName");
+    pkg->product_version = read_reg_str(hpkg, L"ProductVersion");
+    pkg->support_info = read_reg_str(hpkg, L"SupportInformation");
+    pkg->install_name = read_reg_str(hpkg, L"InstallName");
+    pkg->install_location = read_reg_str(hpkg, L"InstallLocation");
+    pkg->install_client = read_reg_str(hpkg, L"InstallClient");
+    pkg->install_user = read_reg_str(hpkg, L"InstallUser");
+    pkg->capability_id = read_reg_str(hpkg, L"CapabilityIdentity");
+
+    hi = read_reg_dword(hpkg, L"InstallTimeHigh", 0);
+    lo = read_reg_dword(hpkg, L"InstallTimeLow", 0);
+    pkg->install_time = ((UINT64)hi << 32) | lo;
+
+    if (!pkg->release_type)
+        pkg->release_type = wcsdup(pkg->is_foundation ? L"Foundation" : L"Update");
+    if (!pkg->restart)
+        pkg->restart = wcsdup(L"Possible");
+    if (!pkg->permanence)
+        pkg->permanence = wcsdup(pkg->current_state == CbsInstallStatePermanent ? L"permanent" : L"removable");
+
+    /* Load updates from Updates subkey */
+    if (!RegOpenKeyExW(hpkg, L"Updates", 0, KEY_READ, &hupd))
+    {
+        WCHAR val_name[256];
+        DWORD idx = 0;
+
+        for (;;)
+        {
+            DWORD nlen = ARRAY_SIZE(val_name), type = 0, uval = 0, dsz = sizeof(uval);
+            LONG r = RegEnumValueW(hupd, idx++, val_name, &nlen, NULL, &type, (BYTE *)&uval, &dsz);
+            const struct cbs_feature_def *def;
+            struct cbs_update_data *u;
+
+            if (r == ERROR_NO_MORE_ITEMS) break;
+            if (r != ERROR_SUCCESS || type != REG_DWORD) continue;
+
+            if (!(u = calloc(1, sizeof(*u)))) continue;
+            def = cbs_find_builtin_feature(val_name);
+            u->name = wcsdup(val_name);
+            u->display_name = wcsdup(def ? def->display_name : val_name);
+            u->description = wcsdup(def ? def->description : val_name);
+            u->restart = wcsdup(L"Possible");
+            u->parent = (def && def->parent) ? wcsdup(def->parent) : NULL;
+            u->applicability = CbsApplicabilityApplicable;
+            u->selectability = (def && !def->parent) ? CbsSelectabilityRootClass : CbsSelectabilityAllClass;
+            u->current_state = cbs_state_to_install_state((CbsState)uval);
+            u->requested_state = u->current_state;
+            list_add_tail(&pkg->updates, &u->entry);
+        }
+        RegCloseKey(hupd);
+    }
+
+    /* Ensure all built-in .NET features exist on the foundation package */
+    if (pkg->is_foundation)
+    {
+        UINT count = 0, i;
+        const struct cbs_feature_def *defs = cbs_get_builtin_features(&count);
+
+        for (i = 0; i < count; i++)
+        {
+            struct cbs_update_data *u;
+            BOOL found = FALSE;
+
+            LIST_FOR_EACH_ENTRY(u, &pkg->updates, struct cbs_update_data, entry)
+            {
+                if (!wcsicmp(u->name, defs[i].name)) { found = TRUE; break; }
+            }
+            if (!found && (u = calloc(1, sizeof(*u))))
+            {
+                u->name = wcsdup(defs[i].name);
+                u->display_name = wcsdup(defs[i].display_name);
+                u->description = wcsdup(defs[i].description);
+                u->restart = wcsdup(L"Possible");
+                u->parent = defs[i].parent ? wcsdup(defs[i].parent) : NULL;
+                u->applicability = CbsApplicabilityApplicable;
+                u->selectability = defs[i].parent ? CbsSelectabilityAllClass : CbsSelectabilityRootClass;
+                u->current_state = cbs_state_to_install_state(defs[i].default_state);
+                u->requested_state = u->current_state;
+                list_add_tail(&pkg->updates, &u->entry);
+            }
+        }
+    }
+
+    RegCloseKey(hpkg);
+    *out = pkg;
+    return S_OK;
+}
+
+static void write_reg_str(HKEY hkey, const WCHAR *name, const WCHAR *val)
+{
+    if (val)
+        RegSetValueExW(hkey, name, 0, REG_SZ, (const BYTE *)val, (DWORD)((wcslen(val) + 1) * sizeof(WCHAR)));
+}
+
+static void write_reg_dword(HKEY hkey, const WCHAR *name, DWORD val)
+{
+    RegSetValueExW(hkey, name, 0, REG_DWORD, (const BYTE *)&val, sizeof(val));
+}
+
+HRESULT cbs_save_package_to_registry(const struct cbs_package_data *data, const WCHAR *client_id)
+{
+    HKEY hroot, hpkg, hupd;
+    FILETIME ft;
+    DWORD st;
+    struct cbs_update_data *u;
+
+    if (!data || !data->identity_str) return E_INVALIDARG;
+
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hroot, NULL))
+        return E_ACCESSDENIED;
+
+    if (RegCreateKeyExW(hroot, data->identity_str, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hpkg, NULL))
+    {
+        RegCloseKey(hroot);
+        return E_ACCESSDENIED;
+    }
+    RegCloseKey(hroot);
+
+    st = (DWORD)cbs_install_state_to_state(data->current_state);
+    write_reg_dword(hpkg, L"CurrentState", st);
+    write_reg_dword(hpkg, L"Visibility", data->visibility ? data->visibility : 1);
+    write_reg_dword(hpkg, L"SelfUpdate", 0);
+    write_reg_str(hpkg, L"InstallClient", client_id ? client_id : (data->install_client ? data->install_client : L"Wine"));
+    write_reg_str(hpkg, L"InstallName", data->install_name ? data->install_name : L"update.mum");
+    write_reg_str(hpkg, L"InstallLocation", data->install_location ? data->install_location : L"");
+    write_reg_str(hpkg, L"InstallUser", data->install_user ? data->install_user : L"S-1-5-18");
+    write_reg_str(hpkg, L"DisplayName", data->display_name);
+    write_reg_str(hpkg, L"Description", data->description);
+    write_reg_str(hpkg, L"ReleaseType", data->release_type);
+    write_reg_str(hpkg, L"Restart", data->restart);
+    write_reg_str(hpkg, L"Permanence", data->permanence);
+    write_reg_str(hpkg, L"Company", data->company);
+    write_reg_str(hpkg, L"Copyright", data->copyright);
+    write_reg_str(hpkg, L"ProductName", data->product_name);
+    write_reg_str(hpkg, L"ProductVersion", data->product_version);
+    write_reg_str(hpkg, L"SupportInformation", data->support_info);
+    write_reg_str(hpkg, L"CapabilityIdentity", data->capability_id);
+
+    GetSystemTimeAsFileTime(&ft);
+    write_reg_dword(hpkg, L"InstallTimeHigh", ft.dwHighDateTime);
+    write_reg_dword(hpkg, L"InstallTimeLow", ft.dwLowDateTime);
+
+    if (!list_empty(&data->updates))
+    {
+        if (!RegCreateKeyExW(hpkg, L"Updates", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hupd, NULL))
+        {
+            LIST_FOR_EACH_ENTRY(u, &data->updates, struct cbs_update_data, entry)
+            {
+                DWORD ust = (DWORD)cbs_install_state_to_state(u->current_state);
+                write_reg_dword(hupd, u->name, ust);
+            }
+            RegCloseKey(hupd);
+        }
+    }
+
+    RegCloseKey(hpkg);
+    return S_OK;
+}
+
+HRESULT cbs_delete_package_from_registry(const WCHAR *identity_str)
+{
+    HKEY hroot;
+    if (!identity_str) return E_INVALIDARG;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, KEY_ALL_ACCESS, &hroot))
+        return CBS_E_OPEN_FAILED;
+    RegDeleteTreeW(hroot, identity_str);
+    RegCloseKey(hroot);
+    return S_OK;
+}
+
+static HKEY parse_root_hkey(const WCHAR *key_name, const WCHAR **subkey)
+{
+    const WCHAR *bs = wcschr(key_name, '\\');
+    SIZE_T len;
+    if (!bs) return NULL;
+    len = bs - key_name;
+    *subkey = bs + 1;
+    if (len == 18 && !wcsnicmp(key_name, L"HKEY_LOCAL_MACHINE", 18)) return HKEY_LOCAL_MACHINE;
+    if (len == 17 && !wcsnicmp(key_name, L"HKEY_CURRENT_USER", 17)) return HKEY_CURRENT_USER;
+    if (len == 17 && !wcsnicmp(key_name, L"HKEY_CLASSES_ROOT", 17)) return HKEY_CLASSES_ROOT;
+    if (len == 10 && !wcsnicmp(key_name, L"HKEY_USERS", 10)) return HKEY_USERS;
+    return NULL;
+}
+
+HRESULT cbs_apply_package_payload(const struct cbs_package_data *data)
+{
+    struct cbs_file_op *f;
+    struct cbs_reg_op *r;
+
+    if (!data) return S_OK;
+
+    if (data->sandbox_dir)
+    {
+        LIST_FOR_EACH_ENTRY(f, &data->file_ops, struct cbs_file_op, entry)
+        {
+            WCHAR expanded[MAX_PATH], *src, *dst;
+            if (!ExpandEnvironmentStringsW(f->dest_path, expanded, ARRAY_SIZE(expanded)))
+                continue;
+            src = join_path(data->sandbox_dir, f->source_name);
+            dst = join_path(expanded, f->source_name);
+            if (src && dst && GetFileAttributesW(src) != INVALID_FILE_ATTRIBUTES)
+            {
+                ensure_parent_dirs(dst);
+                CopyFileW(src, dst, FALSE);
+            }
+            free(src);
+            free(dst);
+        }
+    }
+
+    LIST_FOR_EACH_ENTRY(r, &data->reg_ops, struct cbs_reg_op, entry)
+    {
+        const WCHAR *sub = NULL;
+        HKEY root = parse_root_hkey(r->key_name, &sub), hkey;
+        if (!root || !sub) continue;
+        if (!RegCreateKeyExW(root, sub, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hkey, NULL))
+        {
+            if (!wcsicmp(r->value_type, L"REG_SZ"))
+                write_reg_str(hkey, r->value_name, r->value_data);
+            else if (!wcsicmp(r->value_type, L"REG_EXPAND_SZ"))
+                RegSetValueExW(hkey, r->value_name, 0, REG_EXPAND_SZ, (const BYTE *)r->value_data,
+                               (DWORD)((wcslen(r->value_data) + 1) * sizeof(WCHAR)));
+            else if (!wcsicmp(r->value_type, L"REG_DWORD"))
+                write_reg_dword(hkey, r->value_name, wcstoul(r->value_data, NULL, 16));
+            RegCloseKey(hkey);
+        }
+    }
+
+    return S_OK;
+}

@@ -1028,6 +1028,8 @@ enable_cabinet
 enable_capabilityaccessmanagerclient
 enable_capi2032
 enable_cards
+enable_cbsapi
+enable_cbscore
 enable_cdosys
 enable_cfgmgr32
 enable_chakra
@@ -22125,6 +22127,8 @@ wine_fn_config_makefile dlls/capabilityaccessmanagerclient enable_capabilityacce
 wine_fn_config_makefile dlls/capabilityaccessmanagerclient/tests enable_tests
 wine_fn_config_makefile dlls/capi2032 enable_capi2032
 wine_fn_config_makefile dlls/cards enable_cards
+wine_fn_config_makefile dlls/cbsapi enable_cbsapi
+wine_fn_config_makefile dlls/cbscore enable_cbscore
 wine_fn_config_makefile dlls/cdosys enable_cdosys
 wine_fn_config_makefile dlls/cfgmgr32 enable_cfgmgr32
 wine_fn_config_makefile dlls/cfgmgr32/tests enable_tests

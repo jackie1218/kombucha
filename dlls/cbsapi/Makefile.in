@@ -1,0 +1,9 @@
+MODULE    = cbsapi.dll
+IMPORTS   = rpcrt4 ole32
+
+VER_PRODUCTVERSION = 10,0,19045,5796
+
+SOURCES = \
+	cbsapi_proxy.idl
+
+dlldata_EXTRADEFS = -DWINE_REGISTER_DLL -DPROXY_DELEGATION
