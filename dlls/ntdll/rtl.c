@@ -1799,16 +1799,6 @@ void * WINAPI RtlLookupElementGenericTableAvl(PRTL_AVL_TABLE table, void *buffer
 }
 
 /*********************************************************************
- *           RtlQueryPackageIdentity [NTDLL.@]
- */
-NTSTATUS WINAPI RtlQueryPackageIdentity(HANDLE token, WCHAR *fullname, SIZE_T *fullname_size,
-                                        WCHAR *appid, SIZE_T *appid_size, BOOLEAN *packaged)
-{
-    FIXME("(%p, %p, %p, %p, %p, %p): stub\n", token, fullname, fullname_size, appid, appid_size, packaged);
-    return STATUS_NOT_FOUND;
-}
-
-/*********************************************************************
  *           RtlQueryProcessPlaceholderCompatibilityMode [NTDLL.@]
  */
 char WINAPI RtlQueryProcessPlaceholderCompatibilityMode(void)

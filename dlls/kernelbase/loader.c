@@ -589,9 +589,27 @@ HMODULE WINAPI DECLSPEC_HOTPATCH LoadLibraryExW( LPCWSTR name, HANDLE file, DWOR
  */
 HMODULE WINAPI /* DECLSPEC_HOTPATCH */ LoadPackagedLibrary( LPCWSTR name, DWORD reserved )
 {
-    FIXME( "semi-stub, name %s, reserved %#lx.\n", debugstr_w(name), reserved );
-    SetLastError( APPMODEL_ERROR_NO_PACKAGE );
-    return NULL;
+    WCHAR *resolved = NULL;
+    DWORD err = ERROR_SUCCESS;
+    HMODULE module;
+
+    TRACE( "(%s, %#lx)\n", debugstr_w(name), reserved );
+
+    if (reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+
+    if (!appmodel_resolve_packaged_library( name, &resolved, &err ))
+    {
+        SetLastError( err );
+        return NULL;
+    }
+
+    module = LoadLibraryExW( resolved, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
+    HeapFree( GetProcessHeap(), 0, resolved );
+    return module;
 }
 
 

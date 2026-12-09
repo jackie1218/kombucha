@@ -6,6 +6,7 @@ IMPORTS   = uuid ntdll
 EXTRADLLFLAGS = -nodefaultlibs -nostartfiles
 
 SOURCES = \
+	appmodel.c \
 	console.c \
 	debug.c \
 	file.c \

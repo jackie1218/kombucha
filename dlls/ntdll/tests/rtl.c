@@ -144,6 +144,8 @@ static NTSTATUS  (WINAPI *pRtlResetNtUserPfn)(void);
 static PRTL_SPLAY_LINKS (WINAPI *pRtlSubtreePredecessor)(PRTL_SPLAY_LINKS);
 static PRTL_SPLAY_LINKS (WINAPI *pRtlSubtreeSuccessor)(PRTL_SPLAY_LINKS);
 static PRTL_SPLAY_LINKS (WINAPI *pRtlSplay)(PRTL_SPLAY_LINKS);
+static NTSTATUS  (WINAPI *pRtlQueryPackageIdentity)(HANDLE, WCHAR *, SIZE_T *, WCHAR *, SIZE_T *, BOOLEAN *);
+static NTSTATUS  (WINAPI *pRtlQueryPackageIdentityEx)(HANDLE, WCHAR *, SIZE_T *, WCHAR *, SIZE_T *, GUID *, ULONG64 *);
 
 static HMODULE hkernel32 = 0;
 static BOOL      (WINAPI *pIsWow64Process)(HANDLE, PBOOL);
@@ -214,6 +216,8 @@ static void InitFunctionPtrs(void)
         pRtlSubtreePredecessor = (void *)GetProcAddress(hntdll, "RtlSubtreePredecessor");
         pRtlSubtreeSuccessor = (void *)GetProcAddress(hntdll, "RtlSubtreeSuccessor");
         pRtlSplay = (void *)GetProcAddress(hntdll, "RtlSplay");
+        pRtlQueryPackageIdentity = (void *)GetProcAddress(hntdll, "RtlQueryPackageIdentity");
+        pRtlQueryPackageIdentityEx = (void *)GetProcAddress(hntdll, "RtlQueryPackageIdentityEx");
     }
     hkernel32 = LoadLibraryA("kernel32.dll");
     ok(hkernel32 != 0, "LoadLibrary failed\n");
@@ -5549,6 +5553,69 @@ static void test_pointer_encoding(void)
     ok( v == expected, "got %p, expected %p.\n", v, expected );
 }
 
+static void test_RtlQueryPackageIdentity(void)
+{
+    WCHAR fullname[256], appid[128];
+    SIZE_T fn_size, app_size;
+    BOOLEAN packaged = TRUE;
+    GUID dyn_id;
+    ULONG64 flags = 0xdeadbeef;
+    HANDLE real_token = NULL;
+    NTSTATUS status;
+
+    ok(pRtlQueryPackageIdentity != NULL, "RtlQueryPackageIdentity not exported\n");
+    ok(pRtlQueryPackageIdentityEx != NULL, "RtlQueryPackageIdentityEx not exported\n");
+    if (!pRtlQueryPackageIdentity || !pRtlQueryPackageIdentityEx) return;
+
+    /* Invalid parameter combinations (mismatched buffer/size) */
+    status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), fullname, NULL, NULL, NULL, NULL);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    fn_size = sizeof(fullname);
+    status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), NULL, &fn_size, NULL, NULL, NULL);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), NULL, NULL, appid, NULL, NULL);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    app_size = sizeof(appid);
+    status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), NULL, NULL, NULL, &app_size, NULL);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+
+    /* Invalid token handles */
+    fn_size = sizeof(fullname);
+    app_size = sizeof(appid);
+    status = pRtlQueryPackageIdentity(NULL, fullname, &fn_size, appid, &app_size, &packaged);
+    ok(status == STATUS_INVALID_HANDLE, "NULL token: got %#lx\n", status);
+    status = pRtlQueryPackageIdentity((HANDLE)(ULONG_PTR)0xdeadbeef, fullname, &fn_size, appid, &app_size, &packaged);
+    ok(status == STATUS_INVALID_HANDLE, "invalid token: got %#lx\n", status);
+    status = pRtlQueryPackageIdentity(GetCurrentProcess(), fullname, &fn_size, appid, &app_size, &packaged);
+    ok(status == STATUS_OBJECT_TYPE_MISMATCH, "process handle: got %#lx\n", status);
+
+    /* Unpackaged process queries -> STATUS_NOT_FOUND */
+    fn_size = sizeof(fullname);
+    app_size = sizeof(appid);
+    status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), fullname, &fn_size, appid, &app_size, &packaged);
+    ok(status == STATUS_NOT_FOUND, "unpackaged RtlQueryPackageIdentity: got %#lx\n", status);
+
+    fn_size = 0;
+    app_size = 0;
+    status = pRtlQueryPackageIdentity(GetCurrentProcessToken(), NULL, &fn_size, NULL, &app_size, &packaged);
+    ok(status == STATUS_NOT_FOUND, "unpackaged size probe: got %#lx\n", status);
+
+    fn_size = sizeof(fullname);
+    app_size = sizeof(appid);
+    status = pRtlQueryPackageIdentityEx(GetCurrentProcessToken(), fullname, &fn_size, appid, &app_size, &dyn_id, &flags);
+    ok(status == STATUS_NOT_FOUND, "unpackaged RtlQueryPackageIdentityEx: got %#lx\n", status);
+
+    status = pRtlQueryPackageIdentityEx(GetCurrentThreadEffectiveToken(), NULL, NULL, NULL, NULL, &dyn_id, &flags);
+    ok(status == STATUS_NOT_FOUND, "unpackaged thread effective token: got %#lx\n", status);
+
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &real_token))
+    {
+        status = pRtlQueryPackageIdentityEx(real_token, fullname, &fn_size, appid, &app_size, &dyn_id, &flags);
+        ok(status == STATUS_NOT_FOUND, "unpackaged real token: got %#lx\n", status);
+        CloseHandle(real_token);
+    }
+}
+
 START_TEST(rtl)
 {
     InitFunctionPtrs();
@@ -5621,4 +5688,5 @@ START_TEST(rtl)
     test_RtlCreateServiceSid();
     test_RtlDeriveCapabilitySidsFromName();
     test_pointer_encoding();
+    test_RtlQueryPackageIdentity();
 }
