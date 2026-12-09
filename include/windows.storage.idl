@@ -574,6 +574,33 @@ namespace Windows.Storage {
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Storage.StorageFolder),
+        uuid(08f327ff-85d5-48b9-aee9-28511e339f9f)
+    ]
+    interface IStorageFolderStatics : IInspectable
+    {
+        HRESULT GetFolderFromPathAsync(
+            [in] HSTRING path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFolder *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.Storage.StorageFolder),
+        uuid(b4656dc3-71d2-467d-8b29-371f0f62bf6f)
+    ]
+    interface IStorageFolderStatics2 : IInspectable
+    {
+        HRESULT GetFolderFromPathForUserAsync(
+            [in] Windows.System.User *user,
+            [in] HSTRING path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFolder *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
         uuid(4207a996-ca2f-42f7-bde8-8b10457a7f30)
     ]
     interface IStorageItem : IInspectable
@@ -631,6 +658,13 @@ namespace Windows.Storage {
         [default] interface Windows.Storage.IApplicationDataContainer;
         [contract(Windows.Foundation.UniversalApiContract, 12.0)] interface Windows.Foundation.IClosable;
     }
+
+cpp_quote("#ifndef RuntimeClass_Windows_Storage_ApplicationDataCompositeValue")
+cpp_quote("#define RuntimeClass_Windows_Storage_ApplicationDataCompositeValue L\"Windows.Storage.ApplicationDataCompositeValue\"")
+cpp_quote("#endif")
+cpp_quote("#ifndef RuntimeClass_Windows_Storage_ApplicationDataContainerSettings")
+cpp_quote("#define RuntimeClass_Windows_Storage_ApplicationDataContainerSettings L\"Windows.Storage.ApplicationDataContainerSettings\"")
+cpp_quote("#endif")
 
 #ifndef _WINDOWS_APPLICATIONDATA
     [
