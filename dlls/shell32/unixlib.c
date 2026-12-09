@@ -1338,12 +1338,28 @@ static NTSTATUS portal_file_chooser( void *args )
 
     if (!params) return STATUS_INVALID_PARAMETER;
 
+    if (params->cancel_cookie)
+    {
+        register_active_request( &active_req, params->cancel_cookie );
+        req_registered = TRUE;
+    }
+
+    if (req_registered && is_request_cancelled( &active_req ))
+    {
+        status = STATUS_CANCELLED;
+        goto cleanup;
+    }
+
     parent_window = params->parent_window ? params->parent_window : "";
     title = params->title ? params->title : "";
     method = (params->flags & WINE_PORTAL_CHOOSER_SAVE) ? "SaveFile" : "OpenFile";
 
     conn = open_session_bus();
-    if (!conn) return STATUS_NOT_SUPPORTED;
+    if (!conn)
+    {
+        status = STATUS_NOT_SUPPORTED;
+        goto cleanup;
+    }
 
     if (!parse_filters_blob( params->filters_blob, params->filters_blob_size,
                              &filters, &filter_count ))
@@ -1446,10 +1462,10 @@ static NTSTATUS portal_file_chooser( void *args )
     if (!p_dbus_message_iter_close_container( &iter, &dict ))
         goto fail_dict;
 
-    if (params->cancel_cookie)
+    if (req_registered && is_request_cancelled( &active_req ))
     {
-        register_active_request( &active_req, params->cancel_cookie );
-        req_registered = TRUE;
+        status = STATUS_CANCELLED;
+        goto cleanup;
     }
 
     parse_ctx.params = params;

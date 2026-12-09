@@ -2640,9 +2640,14 @@ static BOOL try_itemdlg_portal(FileDialogImpl *This, HWND hwndOwner, HRESULT *hr
                     newext = get_first_ext_from_spec(extbuf, This->current_filter);
                 if (!newext && This->default_ext && This->default_ext[0])
                 {
-                    lstrcpyW(extbuf, L".");
-                    lstrcatW(extbuf, This->default_ext);
-                    newext = extbuf;
+                    const WCHAR *defext = This->default_ext;
+                    if (*defext == '.') defext++;
+                    if (*defext && 1 + lstrlenW(defext) < ARRAY_SIZE(extbuf))
+                    {
+                        lstrcpyW(extbuf, L".");
+                        lstrcatW(extbuf, defext);
+                        newext = extbuf;
+                    }
                 }
                 if (newext && lstrlenW(path_buf) + lstrlenW(newext) < ARRAY_SIZE(path_buf))
                     lstrcatW(path_buf, newext);

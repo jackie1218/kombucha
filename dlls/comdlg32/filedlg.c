@@ -661,15 +661,17 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
 
         if (is_save && info->defext && info->defext[0])
         {
+            const WCHAR *defext = info->defext;
+            if (*defext == '.') defext++;
             ext = PathFindExtensionW(path_buf);
-            if (!*ext && lstrlenW(path_buf) + 1 + lstrlenW(info->defext) < ARRAY_SIZE(path_buf))
+            if (*defext && !*ext && lstrlenW(path_buf) + 1 + lstrlenW(defext) < ARRAY_SIZE(path_buf))
             {
                 lstrcatW(path_buf, L".");
-                lstrcatW(path_buf, info->defext);
+                lstrcatW(path_buf, defext);
                 ext = PathFindExtensionW(path_buf);
             }
             if (*ext) ext++;
-            if (!lstrcmpiW(info->defext, ext))
+            if (!lstrcmpiW(defext, ext))
                 ofn->Flags &= ~OFN_EXTENSIONDIFFERENT;
             else
                 ofn->Flags |= OFN_EXTENSIONDIFFERENT;
@@ -706,9 +708,16 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
         {
             OPENFILENAMEA *ofnA = (OPENFILENAMEA *)ofn;
             int alen = WideCharToMultiByte(CP_ACP, 0, path_buf, -1, NULL, 0, NULL, NULL);
-            DWORD needed = (alen > 0 ? (DWORD)alen : 1) + ((ofnA->Flags & OFN_ALLOWMULTISELECT) ? 1 : 0);
+            DWORD needed;
             char *abuf;
             const char *fname, *fext;
+
+            if (alen <= 0)
+            {
+                HeapFree(GetProcessHeap(), 0, args.results);
+                return FALSE;
+            }
+            needed = (DWORD)alen + ((ofnA->Flags & OFN_ALLOWMULTISELECT) ? 1 : 0);
 
             if (ofnA->lpstrFile && needed > ofnA->nMaxFile)
             {
@@ -800,6 +809,13 @@ static BOOL try_filedlg_portal(FileOpenDlgInfos *info, UINT dlg_type, BOOL *ret_
             OPENFILENAMEA *ofnA = (OPENFILENAMEA *)ofn;
             int alen = WideCharToMultiByte(CP_ACP, 0, wbuf, total_w, NULL, 0, NULL, NULL);
             int adir_len = WideCharToMultiByte(CP_ACP, 0, dir_buf, -1, NULL, 0, NULL, NULL);
+
+            if (alen <= 0 || adir_len <= 0)
+            {
+                free(wbuf);
+                HeapFree(GetProcessHeap(), 0, args.results);
+                return FALSE;
+            }
 
             if (ofnA->lpstrFile && (DWORD)alen > ofnA->nMaxFile)
             {

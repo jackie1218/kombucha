@@ -917,13 +917,15 @@ static void parse_command_line(LPWSTR commandline,parameters_struct *parameters)
 static BOOL try_open_with_portal(const parameters_struct *parameters)
 {
     WCHAR path[MAX_PATH];
+    DWORD n;
     NTSTATUS status;
 
     if (parameters->selection[0])
     {
         if (parameters->selection[0] == ':' && parameters->selection[1] == ':')
             return FALSE;
-        if (!GetFullPathNameW(parameters->selection, ARRAY_SIZE(path), path, NULL))
+        n = GetFullPathNameW(parameters->selection, ARRAY_SIZE(path), path, NULL);
+        if (!n || n >= ARRAY_SIZE(path))
             return FALSE;
         status = __wine_portal_open_directory(NULL, path);
         return status == STATUS_SUCCESS || status == STATUS_CANCELLED;
@@ -933,7 +935,8 @@ static BOOL try_open_with_portal(const parameters_struct *parameters)
     {
         if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, path)) || !path[0])
         {
-            if (!GetCurrentDirectoryW(ARRAY_SIZE(path), path))
+            n = GetCurrentDirectoryW(ARRAY_SIZE(path), path);
+            if (!n || n >= ARRAY_SIZE(path))
                 return FALSE;
         }
         status = __wine_portal_open_file(NULL, path, WINE_PORTAL_OPEN_DIRECTORY_ONLY);
@@ -946,7 +949,8 @@ static BOOL try_open_with_portal(const parameters_struct *parameters)
     if (!PathIsDirectoryW(parameters->root))
         return FALSE;
 
-    if (!GetFullPathNameW(parameters->root, ARRAY_SIZE(path), path, NULL))
+    n = GetFullPathNameW(parameters->root, ARRAY_SIZE(path), path, NULL);
+    if (!n || n >= ARRAY_SIZE(path))
         return FALSE;
     status = __wine_portal_open_file(NULL, path, WINE_PORTAL_OPEN_DIRECTORY_ONLY);
     return status == STATUS_SUCCESS || status == STATUS_CANCELLED;

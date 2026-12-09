@@ -191,6 +191,7 @@ static BOOL serialize_filters( const struct wine_portal_filter *filters, UINT co
     {
         char *name_utf8 = strdup_wu( filters[i].name ? filters[i].name : L"" );
         char *spec_utf8 = strdup_wu( filters[i].spec ? filters[i].spec : L"*" );
+        const char *display_name;
         char *p;
         BOOL added_pat = FALSE;
 
@@ -202,7 +203,8 @@ static BOOL serialize_filters( const struct wine_portal_filter *filters, UINT co
             return FALSE;
         }
 
-        if (!blob_append( &blob, &len, &cap, name_utf8, (UINT32)strlen(name_utf8) + 1 ))
+        display_name = name_utf8[0] ? name_utf8 : (spec_utf8[0] ? spec_utf8 : "*");
+        if (!blob_append( &blob, &len, &cap, display_name, (UINT32)strlen(display_name) + 1 ))
         {
             free( name_utf8 );
             free( spec_utf8 );
@@ -458,8 +460,18 @@ NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args 
 
         for (;;)
         {
-            DWORD wait = MsgWaitForMultipleObjects( 1, &thread, FALSE, INFINITE, QS_ALLINPUT );
+            DWORD wait = MsgWaitForMultipleObjects( 1, &thread, FALSE,
+                                                    cancel_sent ? 50 : INFINITE, QS_ALLINPUT );
             if (wait == WAIT_OBJECT_0) break;
+            if (wait == WAIT_TIMEOUT)
+            {
+                if (cancel_sent)
+                {
+                    struct portal_cancel_params cp = { cancel_cookie };
+                    SHELL32_CALL( portal_cancel, &cp );
+                }
+                continue;
+            }
             if (wait == WAIT_OBJECT_0 + 1)
             {
                 MSG msg;
