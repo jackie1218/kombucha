@@ -166,7 +166,7 @@
 @ stdcall CryptMsgVerifyCountersignatureEncoded(ptr long ptr long ptr long ptr)
 @ stdcall CryptMsgVerifyCountersignatureEncodedEx(ptr long ptr long ptr long long ptr long ptr)
 @ stdcall CryptProtectData(ptr wstr ptr ptr ptr long ptr)
-@ stdcall CryptProtectMemory(ptr long long)
+@ stdcall CryptProtectMemory(ptr long long) dpapi.CryptProtectMemory
 @ stdcall CryptQueryObject(long ptr long long long ptr ptr ptr ptr ptr ptr)
 @ stdcall CryptRegisterDefaultOIDFunction(long str long wstr)
 @ stdcall CryptRegisterOIDFunction(long str str wstr str)
@@ -194,10 +194,11 @@
 @ stdcall CryptStringToBinaryA(str long long ptr ptr ptr ptr)
 @ stdcall CryptStringToBinaryW (wstr long long ptr ptr ptr ptr)
 @ stdcall CryptUnprotectData(ptr ptr ptr ptr ptr long ptr)
-@ stdcall CryptUnprotectMemory(ptr long long)
+@ stdcall CryptUnprotectMemory(ptr long long) dpapi.CryptUnprotectMemory
 @ stdcall CryptUnregisterDefaultOIDFunction(long str wstr)
 @ stdcall CryptUnregisterOIDFunction(long str str)
 @ stdcall CryptUnregisterOIDInfo(ptr)
+@ stdcall CryptUpdateProtectedState(ptr wstr long ptr ptr) dpapi.CryptUpdateProtectedState
 @ stdcall CryptVerifyCertificateSignature(long long ptr long ptr)
 @ stdcall CryptVerifyCertificateSignatureEx(long long long ptr long ptr long ptr)
 @ stdcall CryptVerifyDetachedMessageHash(ptr ptr long long ptr ptr ptr ptr)

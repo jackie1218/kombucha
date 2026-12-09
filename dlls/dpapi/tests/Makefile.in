@@ -1,0 +1,5 @@
+TESTDLL   = dpapi.dll
+IMPORTS   = dpapi crypt32 advapi32
+
+SOURCES = \
+	dpapi.c

@@ -1,0 +1,7 @@
+1 stdcall CryptProtectDataNoUI(ptr wstr ptr ptr ptr long ptr long ptr)
+2 stdcall CryptProtectMemory(ptr long long)
+3 stdcall CryptResetMachineCredentials(long)
+4 stdcall CryptUnprotectDataNoUI(ptr ptr ptr ptr ptr long ptr long ptr)
+5 stdcall CryptUnprotectMemory(ptr long long)
+6 stdcall CryptUpdateProtectedState(ptr wstr long ptr ptr)
+7 stdcall iCryptIdentifyProtection(long ptr long ptr ptr)

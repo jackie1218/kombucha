@@ -1,0 +1,10 @@
+EXTRADEFS = -D_CRYPT32_
+MODULE    = dpapi.dll
+IMPORTLIB = dpapi
+IMPORTS   = bcrypt advapi32
+
+VER_FILEDESCRIPTION_STR = "Data Protection API"
+VER_PRODUCTVERSION      = 10,0,26100,1
+
+SOURCES = \
+	dpapi.c

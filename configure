@@ -1156,6 +1156,7 @@ enable_dmsynth
 enable_dmusic
 enable_dmusic32
 enable_dnsapi
+enable_dpapi
 enable_dplay
 enable_dplayx
 enable_dpnaddr
@@ -22308,6 +22309,8 @@ wine_fn_config_makefile dlls/dmusic/tests enable_tests
 wine_fn_config_makefile dlls/dmusic32 enable_dmusic32
 wine_fn_config_makefile dlls/dnsapi enable_dnsapi
 wine_fn_config_makefile dlls/dnsapi/tests enable_tests
+wine_fn_config_makefile dlls/dpapi enable_dpapi
+wine_fn_config_makefile dlls/dpapi/tests enable_tests
 wine_fn_config_makefile dlls/dplay enable_dplay
 wine_fn_config_makefile dlls/dplayx enable_dplayx
 wine_fn_config_makefile dlls/dplayx/tests enable_tests
