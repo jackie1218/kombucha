@@ -1560,6 +1560,13 @@ BOOL WINAPI DevObjRegisterDeviceInfo( HDEVINFO device_info_list, PDO_DEVINFO_DAT
             SetLastError( err );
             return FALSE;
         }
+        /* Re-validate elem in case CompareProc deleted device_info_data */
+        if (!(elem = find_device_element( list, device_info_data )))
+        {
+            unlock_list( list );
+            SetLastError( ERROR_INVALID_PARAMETER );
+            return FALSE;
+        }
     }
 
     {
@@ -2232,9 +2239,10 @@ BOOL WINAPI DevObjGetDeviceInterfaceAlias( HDEVINFO device_info_list,
         if (cr == CR_SUCCESS) break;
         free( alias_buf );
         alias_buf = NULL;
-        if (cr != CR_BUFFER_SMALL)
+        if (cr != CR_BUFFER_SMALL || !len || len > 0x7fffffff / sizeof(WCHAR))
         {
-            err = map_cr_to_error( cr, ERROR_NO_SUCH_DEVICE_INTERFACE, TRUE );
+            err = (cr == CR_BUFFER_SMALL) ? ERROR_NOT_ENOUGH_MEMORY
+                                          : map_cr_to_error( cr, ERROR_NO_SUCH_DEVICE_INTERFACE, TRUE );
             break;
         }
     }
@@ -2308,6 +2316,17 @@ BOOL WINAPI DevObjSetDeviceInterfaceDefault( HDEVINFO device_info_list,
 
     if (!err)
     {
+        struct device_element *iter_elem;
+        struct interface_node *iter_node;
+
+        LIST_FOR_EACH_ENTRY( iter_elem, &list->elements, struct device_element, entry )
+        {
+            LIST_FOR_EACH_ENTRY( iter_node, &iter_elem->interfaces, struct interface_node, entry )
+            {
+                if (iter_node->class_index == node->class_index && iter_node != node)
+                    iter_node->flags &= ~DOINT_DEFAULT;
+            }
+        }
         node->flags |= DOINT_DEFAULT;
         device_interface_data->Flags = node->flags;
     }
@@ -4173,8 +4192,15 @@ BOOL WINAPI DevObjUninstallDevice( HDEVINFO device_info_list, PDO_DEVINFO_DATA d
             {
                 WCHAR cid[MAX_DEVICE_ID_LEN];
                 DEVINST sib = 0;
+                BOOL seen = FALSE;
+                DWORD k;
 
-                if (CM_Get_Device_ID_ExW( child, cid, ARRAY_SIZE(cid), 0, NULL ) == CR_SUCCESS)
+                for (k = 0; k < q_count; k++)
+                {
+                    if (queue[k] == child) { seen = TRUE; break; }
+                }
+
+                if (!seen && CM_Get_Device_ID_ExW( child, cid, ARRAY_SIZE(cid), 0, NULL ) == CR_SUCCESS)
                 {
                     if (q_count == q_cap)
                     {

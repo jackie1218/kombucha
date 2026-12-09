@@ -563,13 +563,27 @@ static void test_device_interface_property_lifecycle(void)
     ret = DevObjGetDeviceInterfacePropertyKeys( list, &iface1, keys, ARRAY_SIZE(keys), &req, 0 );
     ok( ret && req >= 3, "ret %d, req %lu, err %#lx\n", ret, req, GetLastError() );
 
-    /* SetDeviceInterfaceDefault */
+    /* SetDeviceInterfaceDefault clears DOINT_DEFAULT on previous default interface of same class */
     ret = DevObjSetDeviceInterfaceDefault( list, &iface1, 0, (void *)1 );
     ok( !ret && GetLastError() == ERROR_INVALID_PARAMETER, "ret %d, err %#lx\n", ret, GetLastError() );
     ret = DevObjSetDeviceInterfaceDefault( list, &iface1, 1, NULL );
     ok( !ret && GetLastError() == ERROR_INVALID_FLAGS, "ret %d, err %#lx\n", ret, GetLastError() );
     ret = DevObjSetDeviceInterfaceDefault( list, &iface1, 0, NULL );
     ok( ret && (iface1.Flags & DOINT_DEFAULT), "ret %d, flags %#lx, err %#lx\n", ret, iface1.Flags, GetLastError() );
+
+    {
+        DO_DEVICE_INTERFACE_DATA iface1b, check_if;
+        iface1b.cbSize = sizeof(iface1b);
+        ret = DevObjCreateDeviceInterface( list, &dev, &TEST_IFACE_GUID1, L"RefB", 0, &iface1b );
+        ok( ret, "err %#lx\n", GetLastError() );
+        ret = DevObjSetDeviceInterfaceDefault( list, &iface1b, 0, NULL );
+        ok( ret && (iface1b.Flags & DOINT_DEFAULT), "ret %d, flags %#lx\n", ret, iface1b.Flags );
+        check_if.cbSize = sizeof(check_if);
+        ret = DevObjEnumDeviceInterfaces( list, &dev, &TEST_IFACE_GUID1, 0, &check_if );
+        ok( ret && !(check_if.Flags & DOINT_DEFAULT), "expected DOINT_DEFAULT cleared on previous default, flags %#lx\n", check_if.Flags );
+        DevObjRemoveDeviceInterface( list, &iface1b );
+        DevObjDeleteDeviceInterfaceData( list, &iface1b );
+    }
 
     /* Interface RegKey create / open / delete (3 params!) */
     exists = TRUE;

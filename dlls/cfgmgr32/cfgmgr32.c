@@ -135,23 +135,36 @@ static LSTATUS query_value( HKEY hkey, const WCHAR *value, WCHAR *buffer, DWORD 
     return RegQueryValueExW( hkey, value, NULL, NULL, (BYTE *)buffer, &len );
 }
 
+static LSTATUS query_reg_string_buf( HKEY hkey, const WCHAR *value, WCHAR *buffer, DWORD chars )
+{
+    DWORD bytes = chars * sizeof(WCHAR), end;
+    LSTATUS err = RegQueryValueExW( hkey, value, NULL, NULL, (BYTE *)buffer, &bytes );
+    if (!err)
+    {
+        end = bytes / sizeof(WCHAR);
+        if (end >= chars) end = chars - 1;
+        buffer[end] = 0;
+    }
+    return err;
+}
+
 static LSTATUS open_enum_key( HKEY root, const WCHAR *key, REGSAM access, BOOL open, HKEY *hkey )
 {
-    WCHAR path[MAX_PATH];
+    WCHAR path[MAX_PATH * 2];
     swprintf( path, ARRAY_SIZE(path), L"%s%s", enum_rootW, key );
     return open_key( root, path, access, open, hkey );
 }
 
 static LSTATUS open_class_key( HKEY root, const WCHAR *key, REGSAM access, BOOL open, HKEY *hkey )
 {
-    WCHAR path[MAX_PATH];
+    WCHAR path[MAX_PATH * 2];
     swprintf( path, ARRAY_SIZE(path), L"%s%s", control_classW, key );
     return open_key( root, path, access, open, hkey );
 }
 
 static LSTATUS open_device_classes_key( HKEY root, const WCHAR *key, REGSAM access, BOOL open, HKEY *hkey )
 {
-    WCHAR path[MAX_PATH];
+    WCHAR path[MAX_PATH * 2];
     swprintf( path, ARRAY_SIZE(path), L"%s%s", device_classesW, key );
     return open_key( root, path, access, open, hkey );
 }
@@ -228,7 +241,7 @@ static DEVPROPTYPE reg_type_to_devprop_type( DWORD reg_type )
 static LSTATUS return_property_ex( struct property *prop, DEVPROPTYPE type, DWORD reg_type, const void *buffer, UINT size )
 {
     LSTATUS err = (prop->buffer && *prop->size >= size) ? ERROR_SUCCESS : ERROR_MORE_DATA;
-    if (!err) memcpy( prop->buffer, buffer, size );
+    if (!err && size) memcpy( prop->buffer, buffer, size );
     *prop->size = size;
     if (prop->type) *prop->type = type;
     if (prop->reg_type) *prop->reg_type = reg_type;
@@ -340,6 +353,9 @@ static LSTATUS query_security_sds_from_sd( const void *sd, struct property *prop
     WCHAR *sddl = NULL;
     LSTATUS err;
 
+    if (!sd || !IsValidSecurityDescriptor( (PSECURITY_DESCRIPTOR)sd ))
+        return ERROR_INVALID_DATA;
+
     si = get_sd_security_info( (PSECURITY_DESCRIPTOR)sd );
     if (!ConvertSecurityDescriptorToStringSecurityDescriptorW( (PSECURITY_DESCRIPTOR)sd, SDDL_REVISION_1, si, &sddl, NULL ))
         return GetLastError();
@@ -362,18 +378,17 @@ static LSTATUS query_property( HKEY root, const WCHAR *prefix, DEVPROPTYPE expec
         return err == ERROR_FILE_NOT_FOUND ? ERROR_NOT_FOUND : err;
 
     err = RegQueryValueExW( hkey, NULL, NULL, &reg_type, NULL, &raw_size );
-    if (!err)
+    if (!err && raw_size)
     {
-        if (raw_size)
+        if (raw_size > 0x7fffffff)
+            err = ERROR_OUTOFMEMORY;
+        else if (!(raw = calloc( 1, raw_size + 2 * sizeof(WCHAR) )))
+            err = ERROR_OUTOFMEMORY;
+        else
         {
-            if (!(raw = malloc( raw_size + sizeof(WCHAR) )))
-                err = ERROR_OUTOFMEMORY;
-            else
-            {
-                err = RegQueryValueExW( hkey, NULL, NULL, &reg_type, raw, &raw_size );
-                raw[raw_size] = 0;
-                raw[raw_size + 1] = 0;
-            }
+            DWORD buf_size = raw_size;
+            err = RegQueryValueExW( hkey, NULL, NULL, &reg_type, raw, &buf_size );
+            if (!err) raw_size = buf_size;
         }
     }
     RegCloseKey( hkey );
@@ -457,15 +472,16 @@ static LSTATUS query_named_property( HKEY hkey, const WCHAR *nameW, DEVPROPTYPE 
 
     if (raw_size)
     {
-        if (!(raw = malloc( raw_size + sizeof(WCHAR) ))) return ERROR_OUTOFMEMORY;
-        err = RegQueryValueExW( hkey, nameW, NULL, &reg_type, raw, &raw_size );
+        DWORD buf_size = raw_size;
+        if (raw_size > 0x7fffffff) return ERROR_OUTOFMEMORY;
+        if (!(raw = calloc( 1, raw_size + 2 * sizeof(WCHAR) ))) return ERROR_OUTOFMEMORY;
+        err = RegQueryValueExW( hkey, nameW, NULL, &reg_type, raw, &buf_size );
         if (err)
         {
             free( raw );
             return err == ERROR_FILE_NOT_FOUND ? ERROR_NOT_FOUND : err;
         }
-        raw[raw_size] = 0;
-        raw[raw_size + 1] = 0;
+        raw_size = buf_size;
     }
 
     if (type == DEVPROP_TYPE_GUID && (prop->flags & PROP_FLAG_BINARY))
@@ -674,7 +690,7 @@ static LSTATUS query_class_security_sd( HKEY class_key, BYTE **out_sd, DWORD *ou
             else { *out_sd = buf; *out_size = size; }
         }
         RegCloseKey( props_key );
-        if (!err) return ERROR_SUCCESS;
+        if (!err && *out_sd) return ERROR_SUCCESS;
     }
 
     {
@@ -692,7 +708,7 @@ static LSTATUS query_class_security_sd( HKEY class_key, BYTE **out_sd, DWORD *ou
                 else { *out_sd = buf; *out_size = size; }
             }
             RegCloseKey( key );
-            if (!err) return ERROR_SUCCESS;
+            if (!err && *out_sd) return ERROR_SUCCESS;
         }
     }
 
@@ -1427,10 +1443,9 @@ static LSTATUS query_device_property( HKEY hkey, const struct device *dev, struc
         if (desc->in_props_subkey && desc->name)
         {
             WCHAR driver[MAX_PATH];
-            DWORD len = sizeof(driver);
             HKEY drv_key;
 
-            if (!RegQueryValueExW( hkey, L"Driver", NULL, NULL, (BYTE *)driver, &len ) &&
+            if (!query_reg_string_buf( hkey, L"Driver", driver, ARRAY_SIZE(driver) ) &&
                 !open_class_key( HKEY_LOCAL_MACHINE, driver, KEY_QUERY_VALUE, TRUE, &drv_key ))
             {
                 err = query_named_property( drv_key, desc->name, desc->type, prop );
@@ -1501,7 +1516,6 @@ static LSTATUS enum_device_property_keys( HKEY hkey, const struct device *dev, D
 {
     struct propkey_list list = {0};
     WCHAR driver[MAX_PATH];
-    DWORD drv_len = sizeof(driver);
     HKEY drv_key = NULL;
     UINT i;
 
@@ -1529,7 +1543,7 @@ static LSTATUS enum_device_property_keys( HKEY hkey, const struct device *dev, D
         if (!RegQueryValueExW( hkey, L"ContainerId", NULL, NULL, NULL, NULL ))
             propkey_list_add( &list, &DEVPKEY_Device_ContainerId );
 
-        if (!RegQueryValueExW( hkey, L"Driver", NULL, NULL, (BYTE *)driver, &drv_len ) &&
+        if (!query_reg_string_buf( hkey, L"Driver", driver, ARRAY_SIZE(driver) ) &&
             !open_class_key( HKEY_LOCAL_MACHINE, driver, KEY_QUERY_VALUE, TRUE, &drv_key ))
         {
             for (i = 0; i < ARRAY_SIZE(device_properties); i++)
@@ -2110,7 +2124,7 @@ CONFIGRET WINAPI CM_Get_Class_Key_NameA( GUID *class, char *name, ULONG *len, UL
 CONFIGRET WINAPI CM_Get_Class_Name_ExW( GUID *class, WCHAR *buffer, ULONG *len, ULONG flags, HMACHINE machine )
 {
     WCHAR path[39], name[MAX_CLASS_NAME_LEN];
-    DWORD byte_size = sizeof(name), req_chars;
+    DWORD req_chars;
     LSTATUS err;
     HKEY hkey;
 
@@ -2125,12 +2139,11 @@ CONFIGRET WINAPI CM_Get_Class_Name_ExW( GUID *class, WCHAR *buffer, ULONG *len, 
     if ((err = open_class_key( HKEY_LOCAL_MACHINE, path, KEY_QUERY_VALUE, TRUE, &hkey )))
         return map_error( err );
 
-    err = RegQueryValueExW( hkey, L"Class", NULL, NULL, (BYTE *)name, &byte_size );
+    err = query_reg_string_buf( hkey, L"Class", name, ARRAY_SIZE(name) );
     RegCloseKey( hkey );
     if (err == ERROR_FILE_NOT_FOUND) return CR_NO_SUCH_VALUE;
     if (err) return map_error( err );
 
-    name[ARRAY_SIZE(name) - 1] = 0;
     req_chars = wcslen( name ) + 1;
     if (!buffer || *len < req_chars)
     {
@@ -2248,7 +2261,8 @@ CONFIGRET WINAPI CM_Open_Class_Key_ExA( GUID *class, const char *nameA, REGSAM a
 
     TRACE( "guid %s, nameA %s, access %#lx, disposition %#lx, hkey %p, flags %#lx\n", debugstr_guid(class), debugstr_a(nameA), access, disposition, hkey, flags );
 
-    if (nameA) MultiByteToWideChar( CP_ACP, 0, nameA, -1, nameW, ARRAY_SIZE(nameW) );
+    if (nameA && !MultiByteToWideChar( CP_ACP, 0, nameA, -1, nameW, ARRAY_SIZE(nameW) ))
+        return CR_INVALID_DATA;
     return CM_Open_Class_Key_ExW( class, nameA ? nameW : NULL, access, disposition, hkey, flags, machine );
 }
 
@@ -2375,6 +2389,7 @@ static LSTATUS set_reg_sz_normalized( HKEY hkey, const WCHAR *name, DWORD reg_ty
 
     if (reg_type == REG_SZ || reg_type == REG_EXPAND_SZ)
     {
+        if (len > 0x7ffffffb) return ERROR_OUTOFMEMORY;
         wchars = len / sizeof(WCHAR);
         if (len % sizeof(WCHAR) || !wchars || ((const WCHAR *)buffer)[wchars - 1] != 0)
         {
@@ -2391,8 +2406,9 @@ static LSTATUS set_reg_sz_normalized( HKEY hkey, const WCHAR *name, DWORD reg_ty
     if (reg_type == REG_MULTI_SZ)
     {
         const WCHAR *wbuf = buffer;
+        if (len > 0x7ffffffb) return ERROR_OUTOFMEMORY;
         wchars = len / sizeof(WCHAR);
-        if (wchars < 2 || wbuf[wchars - 1] != 0 || wbuf[wchars - 2] != 0)
+        if (len % sizeof(WCHAR) || wchars < 2 || wbuf[wchars - 1] != 0 || wbuf[wchars - 2] != 0)
         {
             ULONG extra = (wchars >= 1 && wbuf[wchars - 1] == 0) ? 1 : 2;
             tmp = calloc( wchars + extra, sizeof(WCHAR) );
@@ -2855,7 +2871,13 @@ CONFIGRET WINAPI CM_Get_Device_Interface_List_ExA( GUID *class, DEVINSTID_A inst
     CONFIGRET ret;
 
     if (!is_valid_local_machine( machine )) return CR_INVALID_POINTER;
-    bufferW = bufferA ? malloc( len * sizeof(WCHAR) ) : NULL;
+    if (bufferA && len)
+    {
+        if (len > 0x7fffffff / sizeof(WCHAR)) return CR_OUT_OF_MEMORY;
+        if (!(bufferW = calloc( len, sizeof(WCHAR) ))) return CR_OUT_OF_MEMORY;
+    }
+    else
+        bufferW = NULL;
     if (instance_idA)
     {
         if (!MultiByteToWideChar( CP_ACP, 0, instance_idA, -1, instance_idW, ARRAY_SIZE(instance_idW) ))
@@ -2891,6 +2913,26 @@ CONFIGRET WINAPI CM_Get_Device_Interface_ListA( GUID *class, DEVINSTID_A instanc
     return CM_Get_Device_Interface_List_ExA( class, instance_id, buffer, len, flags, NULL );
 }
 
+static void format_interface_symlink( const struct device *dev, const GUID *class, const WCHAR *reference,
+                                      WCHAR *inst_id, DWORD inst_id_chars, WCHAR *inst_hash, DWORD inst_hash_chars,
+                                      WCHAR *class_str, WCHAR *symlink, DWORD symlink_chars )
+{
+    WCHAR *p;
+
+    format_device_id( dev, inst_id, inst_id_chars );
+    wcsupr( inst_id );
+    lstrcpynW( inst_hash, inst_id, inst_hash_chars );
+    for (p = inst_hash; *p; p++)
+        if (*p == '\\') *p = '#';
+
+    guid_string( class, class_str, 39 );
+
+    if (reference && *reference)
+        swprintf( symlink, symlink_chars, L"\\\\?\\%s#%s\\%s", inst_hash, class_str, reference );
+    else
+        swprintf( symlink, symlink_chars, L"\\\\?\\%s#%s", inst_hash, class_str );
+}
+
 /***********************************************************************
  *           CM_Register_Device_Interface_ExW (cfgmgr32.@)
  */
@@ -2901,7 +2943,6 @@ CONFIGRET WINAPI CM_Register_Device_Interface_ExW( DEVINST node, GUID *class, co
     WCHAR key_path[MAX_PATH * 2], ref_subkey[MAX_PATH];
     struct device dev;
     HKEY iface_key, ref_key;
-    WCHAR *p;
     ULONG req_chars;
     LSTATUS err;
 
@@ -2917,18 +2958,8 @@ CONFIGRET WINAPI CM_Register_Device_Interface_ExW( DEVINST node, GUID *class, co
     if (reference && *reference && wcschr( reference, '\\' ))
         return CR_INVALID_REFERENCE_STRING;
 
-    format_device_id( &dev, inst_id, ARRAY_SIZE(inst_id) );
-    wcsupr( inst_id );
-    wcscpy( inst_hash, inst_id );
-    for (p = inst_hash; *p; p++)
-        if (*p == '\\') *p = '#';
-
-    guid_string( class, class_str, ARRAY_SIZE(class_str) );
-
-    if (reference && *reference)
-        swprintf( symlink, ARRAY_SIZE(symlink), L"\\\\?\\%s#%s\\%s", inst_hash, class_str, reference );
-    else
-        swprintf( symlink, ARRAY_SIZE(symlink), L"\\\\?\\%s#%s", inst_hash, class_str );
+    format_interface_symlink( &dev, class, reference, inst_id, ARRAY_SIZE(inst_id),
+                              inst_hash, ARRAY_SIZE(inst_hash), class_str, symlink, ARRAY_SIZE(symlink) );
 
     req_chars = wcslen( symlink ) + 1;
     if (*len < req_chars)
@@ -2966,24 +2997,38 @@ CONFIGRET WINAPI CM_Register_Device_Interface_ExA( DEVINST node, GUID *class, co
                                                    char *ifaceA, ULONG *len, ULONG flags, HMACHINE machine )
 {
     WCHAR refW[MAX_PATH], ifaceW[MAX_PATH * 2];
+    WCHAR inst_id[MAX_PATH], inst_hash[MAX_PATH], class_str[39], symlink[MAX_PATH * 2];
+    struct device dev;
     ULONG lenW = ARRAY_SIZE(ifaceW);
     CONFIGRET ret;
     int req_bytes;
 
     if (!is_valid_local_machine( machine )) return CR_INVALID_POINTER;
-    if (!ifaceA || !len) return CR_INVALID_POINTER;
+    if (!node) return CR_INVALID_DEVNODE;
+    if (!class || !ifaceA || !len) return CR_INVALID_POINTER;
+    if (flags) return CR_INVALID_FLAG;
+    if (devnode_get_device( node, &dev )) return CR_INVALID_DEVNODE;
 
-    if (referenceA) MultiByteToWideChar( CP_ACP, 0, referenceA, -1, refW, ARRAY_SIZE(refW) );
-    if ((ret = CM_Register_Device_Interface_ExW( node, class, referenceA ? refW : NULL, ifaceW, &lenW, flags, machine )))
-        return ret;
+    if (referenceA && !MultiByteToWideChar( CP_ACP, 0, referenceA, -1, refW, ARRAY_SIZE(refW) ))
+        return CR_INVALID_REFERENCE_STRING;
+    if (referenceA && refW[0] && wcschr( refW, '\\' ))
+        return CR_INVALID_REFERENCE_STRING;
 
-    req_bytes = WideCharToMultiByte( CP_ACP, 0, ifaceW, -1, NULL, 0, NULL, NULL );
+    format_interface_symlink( &dev, class, referenceA ? refW : NULL, inst_id, ARRAY_SIZE(inst_id),
+                              inst_hash, ARRAY_SIZE(inst_hash), class_str, symlink, ARRAY_SIZE(symlink) );
+    req_bytes = WideCharToMultiByte( CP_ACP, 0, symlink, -1, NULL, 0, NULL, NULL );
+    if (req_bytes <= 0) return CR_FAILURE;
     if (*len < (ULONG)req_bytes)
     {
         *len = req_bytes;
         return CR_BUFFER_SMALL;
     }
-    WideCharToMultiByte( CP_ACP, 0, ifaceW, -1, ifaceA, *len, NULL, NULL );
+
+    if ((ret = CM_Register_Device_Interface_ExW( node, class, referenceA ? refW : NULL, ifaceW, &lenW, flags, machine )))
+        return ret;
+
+    if (!WideCharToMultiByte( CP_ACP, 0, ifaceW, -1, ifaceA, *len, NULL, NULL ))
+        return CR_FAILURE;
     *len = req_bytes;
     return CR_SUCCESS;
 }
@@ -3064,7 +3109,8 @@ CONFIGRET WINAPI CM_Unregister_Device_Interface_ExW( const WCHAR *name, ULONG fl
 CONFIGRET WINAPI CM_Unregister_Device_Interface_ExA( const char *ifaceA, ULONG flags, HMACHINE machine )
 {
     WCHAR ifaceW[MAX_PATH * 2];
-    if (ifaceA) MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) );
+    if (ifaceA && !MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) ))
+        return CR_NO_SUCH_DEVICE_INTERFACE;
     return CM_Unregister_Device_Interface_ExW( ifaceA ? ifaceW : NULL, flags, machine );
 }
 
@@ -3126,11 +3172,12 @@ CONFIGRET WINAPI CM_Open_Device_Interface_Key_ExW( const WCHAR *name, REGSAM acc
  */
 CONFIGRET WINAPI CM_Open_Device_Interface_Key_ExA( const char *ifaceA, REGSAM access, REGDISPOSITION disposition, HKEY *hkey, ULONG flags, HMACHINE machine )
 {
-    WCHAR ifaceW[MAX_PATH];
+    WCHAR ifaceW[MAX_PATH * 2];
 
     TRACE( "ifaceA %s, access %#lx, disposition %#lx, hkey %p, flags %#lx\n", debugstr_a(ifaceA), access, disposition, hkey, flags );
 
-    if (ifaceA) MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) );
+    if (ifaceA && !MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) ))
+        return CR_INVALID_DATA;
     return CM_Open_Device_Interface_Key_ExW( ifaceA ? ifaceW : NULL, access, disposition, hkey, flags, machine );
 }
 
@@ -3181,8 +3228,9 @@ CONFIGRET WINAPI CM_Delete_Device_Interface_Key_ExW( const WCHAR *name, ULONG fl
  */
 CONFIGRET WINAPI CM_Delete_Device_Interface_Key_ExA( const char *ifaceA, ULONG flags, HMACHINE machine )
 {
-    WCHAR ifaceW[MAX_PATH];
-    if (ifaceA) MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) );
+    WCHAR ifaceW[MAX_PATH * 2];
+    if (ifaceA && !MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) ))
+        return CR_INVALID_DATA;
     return CM_Delete_Device_Interface_Key_ExW( ifaceA ? ifaceW : NULL, flags, machine );
 }
 
@@ -3402,7 +3450,8 @@ CONFIGRET WINAPI CM_Get_Device_Interface_Alias_ExA( const char *ifaceA, GUID *cl
     if (flags) return CR_INVALID_FLAG;
     if (*len) nameA[0] = 0;
 
-    MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) );
+    if (!MultiByteToWideChar( CP_ACP, 0, ifaceA, -1, ifaceW, ARRAY_SIZE(ifaceW) ))
+        return CR_INVALID_DATA;
     if ((ret = CM_Get_Device_Interface_Alias_ExW( ifaceW, class, outW, &lenW, flags, machine )))
         return ret;
 
@@ -3511,7 +3560,8 @@ CONFIGRET WINAPI CM_Get_Device_ID_List_Size_ExA( ULONG *len, const char *filterA
     *len = 0;
     if (filterA)
     {
-        MultiByteToWideChar( CP_ACP, 0, filterA, -1, filterW, ARRAY_SIZE(filterW) );
+        if (!MultiByteToWideChar( CP_ACP, 0, filterA, -1, filterW, ARRAY_SIZE(filterW) ))
+            return CR_INVALID_DATA;
         filter = filterW;
     }
 
@@ -3638,12 +3688,17 @@ CONFIGRET WINAPI CM_Get_Device_ID_List_ExW( const WCHAR *filter, WCHAR *buffer, 
  */
 CONFIGRET WINAPI CM_Get_Device_ID_List_ExA( const char *filterA, char *bufferA, ULONG len, ULONG flags, HMACHINE machine )
 {
-    WCHAR filterW[MAX_PATH], *bufferW;
+    WCHAR filterW[MAX_PATH], *bufferW = NULL;
     CONFIGRET ret;
 
     if (!is_valid_local_machine( machine )) return CR_INVALID_POINTER;
-    bufferW = (bufferA && len) ? malloc( len * sizeof(WCHAR) ) : NULL;
-    if (filterA) MultiByteToWideChar( CP_ACP, 0, filterA, -1, filterW, ARRAY_SIZE(filterW) );
+    if (filterA && !MultiByteToWideChar( CP_ACP, 0, filterA, -1, filterW, ARRAY_SIZE(filterW) ))
+        return CR_INVALID_DATA;
+    if (bufferA && len)
+    {
+        if (len > 0x7fffffff / sizeof(WCHAR)) return CR_OUT_OF_MEMORY;
+        if (!(bufferW = calloc( len, sizeof(WCHAR) ))) return CR_OUT_OF_MEMORY;
+    }
     ret = CM_Get_Device_ID_List_ExW( filterA ? filterW : NULL, bufferW, len, flags, machine );
     if (!ret && bufferA && len && !WideCharToMultiByte( CP_ACP, 0, bufferW, len, bufferA, len, NULL, NULL ))
     {
@@ -4031,13 +4086,13 @@ CONFIGRET WINAPI CM_Get_Device_IDA( DEVINST node, char *buffer, ULONG len, ULONG
 static LSTATUS allocate_driver_key( HKEY dev_key, WCHAR *driver_out, DWORD driver_chars )
 {
     WCHAR class_guid[39] = L"{00000000-0000-0000-0000-000000000000}";
-    DWORD size = sizeof(class_guid), disp = 0;
+    DWORD disp = 0;
     WCHAR candidate[64];
     HKEY drv_key;
     UINT idx;
     LSTATUS err;
 
-    if (RegQueryValueExW( dev_key, L"ClassGUID", NULL, NULL, (BYTE *)class_guid, &size ))
+    if (query_reg_string_buf( dev_key, L"ClassGUID", class_guid, ARRAY_SIZE(class_guid) ))
         wcscpy( class_guid, L"{00000000-0000-0000-0000-000000000000}" );
     wcsupr( class_guid );
 
@@ -4092,11 +4147,10 @@ CONFIGRET WINAPI CM_Open_DevNode_Key_Ex( DEVINST node, REGSAM access, ULONG prof
         if (flags & CM_REGISTRY_SOFTWARE)
         {
             WCHAR driver[MAX_PATH];
-            DWORD len = sizeof(driver);
 
             if ((err = open_device_key( HKEY_LOCAL_MACHINE, &dev, KEY_QUERY_VALUE | (open ? 0 : KEY_SET_VALUE), TRUE, &dev_key )))
                 return map_error( err );
-            err = RegQueryValueExW( dev_key, L"Driver", NULL, NULL, (BYTE *)driver, &len );
+            err = query_reg_string_buf( dev_key, L"Driver", driver, ARRAY_SIZE(driver) );
             if (err == ERROR_FILE_NOT_FOUND && !open)
                 err = allocate_driver_key( dev_key, driver, ARRAY_SIZE(driver) );
             RegCloseKey( dev_key );
@@ -4120,11 +4174,10 @@ CONFIGRET WINAPI CM_Open_DevNode_Key_Ex( DEVINST node, REGSAM access, ULONG prof
     if (flags & CM_REGISTRY_SOFTWARE)
     {
         WCHAR driver[MAX_PATH];
-        DWORD len = sizeof(driver);
 
         if ((err = open_device_key( HKEY_LOCAL_MACHINE, &dev, KEY_QUERY_VALUE | (open ? 0 : KEY_SET_VALUE), TRUE, &dev_key )))
             return map_error( err );
-        err = RegQueryValueExW( dev_key, L"Driver", NULL, NULL, (BYTE *)driver, &len );
+        err = query_reg_string_buf( dev_key, L"Driver", driver, ARRAY_SIZE(driver) );
         if (err == ERROR_FILE_NOT_FOUND && !open)
             err = allocate_driver_key( dev_key, driver, ARRAY_SIZE(driver) );
         RegCloseKey( dev_key );
@@ -4168,16 +4221,17 @@ CONFIGRET WINAPI CM_Delete_DevNode_Key_Ex( DEVNODE node, ULONG profile, ULONG fl
     if (!node) return CR_INVALID_DEVNODE;
     if ((flags & ~0x301) || (flags & (CM_REGISTRY_USER | CM_REGISTRY_CONFIG)) == (CM_REGISTRY_USER | CM_REGISTRY_CONFIG))
         return CR_INVALID_FLAG;
+    if ((flags & CM_REGISTRY_CONFIG) && profile > 9999 && profile != 0xffffffff)
+        return CR_INVALID_DATA;
     if (devnode_get_device( node, &dev )) return CR_INVALID_DEVNODE;
 
     format_device_id( &dev, id, ARRAY_SIZE(id) );
 
     if (flags & CM_REGISTRY_SOFTWARE)
     {
-        DWORD len = sizeof(driver);
         if ((err = open_device_key( HKEY_LOCAL_MACHINE, &dev, KEY_ALL_ACCESS, TRUE, &dev_key )))
             return map_error( err );
-        err = RegQueryValueExW( dev_key, L"Driver", NULL, NULL, (BYTE *)driver, &len );
+        err = query_reg_string_buf( dev_key, L"Driver", driver, ARRAY_SIZE(driver) );
         if (!err && !(flags & (CM_REGISTRY_USER | CM_REGISTRY_CONFIG)))
             RegDeleteValueW( dev_key, L"Driver" );
         RegCloseKey( dev_key );
@@ -4510,9 +4564,8 @@ CONFIGRET WINAPI CM_Set_DevNode_Property_ExW( DEVINST node, const DEVPROPKEY *ke
         if (desc->in_props_subkey && desc->name)
         {
             WCHAR driver[MAX_PATH];
-            DWORD dlen = sizeof(driver);
             HKEY drv_key;
-            if (!RegQueryValueExW( dev_key, L"Driver", NULL, NULL, (BYTE *)driver, &dlen ) &&
+            if (!query_reg_string_buf( dev_key, L"Driver", driver, ARRAY_SIZE(driver) ) &&
                 !open_class_key( HKEY_LOCAL_MACHINE, driver, KEY_SET_VALUE, TRUE, &drv_key ))
             {
                 if (type == DEVPROP_TYPE_EMPTY)
@@ -4637,14 +4690,22 @@ CONFIGRET WINAPI CM_Get_DevNode_Custom_Property_ExA( DEVINST node, const char *n
     if (!nameA || !len || (!buffer && *len)) return CR_INVALID_POINTER;
     if (flags & ~CM_CUSTOMDEVPROP_BITS) return CR_INVALID_FLAG;
 
-    MultiByteToWideChar( CP_ACP, 0, nameA, -1, nameW, ARRAY_SIZE(nameW) );
+    if (!MultiByteToWideChar( CP_ACP, 0, nameA, -1, nameW, ARRAY_SIZE(nameW) ))
+        return CR_INVALID_DATA;
     cr = CM_Get_DevNode_Custom_Property_ExW( node, nameW, &reg_type, NULL, &wsize, flags, machine );
     if (cr != CR_BUFFER_SMALL && cr != CR_SUCCESS) return cr;
 
     if (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ && reg_type != REG_MULTI_SZ)
         return CM_Get_DevNode_Custom_Property_ExW( node, nameW, type, buffer, len, flags, machine );
 
-    if (!(wbuf = malloc( wsize ))) return CR_OUT_OF_MEMORY;
+    if (!wsize)
+    {
+        if (type) *type = reg_type;
+        *len = 0;
+        return buffer ? CR_SUCCESS : CR_BUFFER_SMALL;
+    }
+    if (wsize > 0x7fffffff) return CR_OUT_OF_MEMORY;
+    if (!(wbuf = calloc( 1, wsize + sizeof(WCHAR) ))) return CR_OUT_OF_MEMORY;
     cr = CM_Get_DevNode_Custom_Property_ExW( node, nameW, &reg_type, wbuf, &wsize, flags, machine );
     if (!cr)
     {
@@ -4887,6 +4948,7 @@ CONFIGRET WINAPI CM_Add_ID_ExW( DEVINST node, WCHAR *id, ULONG flags, HMACHINE m
     if (!is_valid_local_machine( machine )) return CR_INVALID_POINTER;
     if (!node) return CR_INVALID_DEVNODE;
     if (!id) return CR_INVALID_POINTER;
+    if (!*id) return CR_INVALID_DATA;
     if (flags & ~CM_ADD_ID_BITS) return CR_INVALID_FLAG;
     if (devnode_get_device( node, &dev )) return CR_INVALID_DEVNODE;
 
@@ -4894,14 +4956,26 @@ CONFIGRET WINAPI CM_Add_ID_ExW( DEVINST node, WCHAR *id, ULONG flags, HMACHINE m
     if ((err = open_device_key( HKEY_LOCAL_MACHINE, &dev, KEY_QUERY_VALUE | KEY_SET_VALUE, TRUE, &dev_key )))
         return map_error_node( err );
 
-    if (!RegQueryValueExW( dev_key, val_name, NULL, NULL, NULL, &existing_size ) && existing_size >= sizeof(WCHAR))
+    err = RegQueryValueExW( dev_key, val_name, NULL, NULL, NULL, &existing_size );
+    if (!err && existing_size >= sizeof(WCHAR))
     {
+        DWORD buf_size = existing_size;
+        if (existing_size > 0x7fffffff)
+        {
+            RegCloseKey( dev_key );
+            return CR_OUT_OF_MEMORY;
+        }
         if (!(existing = calloc( existing_size / sizeof(WCHAR) + 2, sizeof(WCHAR) )))
         {
             RegCloseKey( dev_key );
             return CR_OUT_OF_MEMORY;
         }
-        RegQueryValueExW( dev_key, val_name, NULL, NULL, (BYTE *)existing, &existing_size );
+        if ((err = RegQueryValueExW( dev_key, val_name, NULL, NULL, (BYTE *)existing, &buf_size )))
+        {
+            free( existing );
+            RegCloseKey( dev_key );
+            return map_error( err );
+        }
         for (p = existing; *p; p += wcslen( p ) + 1)
         {
             if (!wcsicmp( p, id ))
@@ -4912,6 +4986,11 @@ CONFIGRET WINAPI CM_Add_ID_ExW( DEVINST node, WCHAR *id, ULONG flags, HMACHINE m
             }
         }
         existing_size = (DWORD)((p - existing) * sizeof(WCHAR));
+    }
+    else if (err && err != ERROR_FILE_NOT_FOUND)
+    {
+        RegCloseKey( dev_key );
+        return map_error( err );
     }
     else
         existing_size = 0;
@@ -4940,7 +5019,8 @@ CONFIGRET WINAPI CM_Add_ID_ExW( DEVINST node, WCHAR *id, ULONG flags, HMACHINE m
 CONFIGRET WINAPI CM_Add_ID_ExA( DEVINST node, char *idA, ULONG flags, HMACHINE machine )
 {
     WCHAR idW[MAX_DEVICE_ID_LEN];
-    if (idA) MultiByteToWideChar( CP_ACP, 0, idA, -1, idW, ARRAY_SIZE(idW) );
+    if (idA && !MultiByteToWideChar( CP_ACP, 0, idA, -1, idW, ARRAY_SIZE(idW) ))
+        return CR_INVALID_DATA;
     return CM_Add_ID_ExW( node, idA ? idW : NULL, flags, machine );
 }
 

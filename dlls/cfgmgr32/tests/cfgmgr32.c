@@ -4125,6 +4125,7 @@ static void test_extended_apis(void)
     static const DEVPROPKEY test_custom_key = { { 0xc1c2c3c4, 0x1111, 0x2222, { 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0x00 } }, 2 };
     WCHAR test_id[] = L"ROOT\\WINE_CM_EXT_TEST\\0000";
     WCHAR hw_id[] = L"WINE_CM_HWID_1";
+    WCHAR empty_id[] = L"";
     WCHAR compat_id[] = L"WINE_CM_COMPAT_1";
     WCHAR buf[256], iface1[256], iface2[256], alias[256];
     char bufA[256];
@@ -4226,6 +4227,8 @@ static void test_extended_apis(void)
     ok_x4( ret, ==, CR_SUCCESS );
     ret = CM_Add_IDW( dev, hw_id, CM_ADD_ID_HARDWARE );
     ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Add_IDW( dev, empty_id, CM_ADD_ID_HARDWARE );
+    ok_x4( ret, ==, CR_INVALID_DATA );
     ret = CM_Add_IDW( dev, compat_id, CM_ADD_ID_COMPATIBLE );
     ok_x4( ret, ==, CR_SUCCESS );
 
@@ -4310,8 +4313,21 @@ static void test_extended_apis(void)
     ret = CM_Get_HW_Prof_FlagsW( test_id, 0, &flags, 0 );
     ok_x4( ret, ==, CR_SUCCESS );
     ok_x4( flags, ==, CSCONFIGFLAG_DISABLED );
+    ret = CM_Delete_DevNode_Key( dev, 10000, CM_REGISTRY_CONFIG );
+    ok_x4( ret, ==, CR_INVALID_DATA );
     ret = CM_Delete_DevNode_Key( dev, 0, CM_REGISTRY_CONFIG );
     ok_x4( ret, ==, CR_SUCCESS );
+
+    /* CM_Register_Device_InterfaceA small buffer must not create registry entry */
+    guid = test_iface_guid1;
+    len = 4;
+    ret = CM_Register_Device_InterfaceA( dev, &guid, "NoCreateRef", bufA, &len, 0 );
+    ok_x4( ret, ==, CR_BUFFER_SMALL );
+    ok( len > 4, "got len %lu\n", len );
+    len = 0;
+    ret = CM_Get_Device_Interface_List_SizeW( &len, &guid, test_id, CM_GET_DEVICE_INTERFACE_LIST_ALL_DEVICES );
+    ok_x4( ret, ==, CR_SUCCESS );
+    ok_u4( len, ==, 1 );
 
     /* Device interface register / property / alias / unregister / delete */
     guid = test_iface_guid1;
@@ -4387,6 +4403,8 @@ static void test_extended_apis(void)
     ok( notify != NULL, "expected non-NULL notify handle\n" );
     ret = CM_Unregister_Notification( notify );
     ok_x4( ret, ==, CR_SUCCESS );
+    ret = CM_Unregister_Notification( notify );
+    ok_x4( ret, ==, CR_INVALID_DATA );
 
     filter.FilterType = CM_NOTIFY_FILTER_TYPE_DEVICEINSTANCE;
     filter.Flags = 0;
