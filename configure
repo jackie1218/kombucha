@@ -1136,6 +1136,7 @@ enable_ddraw
 enable_ddrawex
 enable_desk_cpl
 enable_devenum
+enable_devobj
 enable_dhcpcsvc
 enable_dhcpcsvc6
 enable_dhtmled_ocx
@@ -22282,6 +22283,8 @@ wine_fn_config_makefile dlls/ddrawex/tests enable_tests
 wine_fn_config_makefile dlls/desk.cpl enable_desk_cpl
 wine_fn_config_makefile dlls/devenum enable_devenum
 wine_fn_config_makefile dlls/devenum/tests enable_tests
+wine_fn_config_makefile dlls/devobj enable_devobj
+wine_fn_config_makefile dlls/devobj/tests enable_tests
 wine_fn_config_makefile dlls/dhcpcsvc enable_dhcpcsvc
 wine_fn_config_makefile dlls/dhcpcsvc/tests enable_tests
 wine_fn_config_makefile dlls/dhcpcsvc6 enable_dhcpcsvc6

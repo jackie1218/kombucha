@@ -245,6 +245,7 @@ SOURCES = \
 	devfiltertypes.h \
 	devguid.h \
 	devicetopology.idl \
+	devobj.h \
 	devpkey.h \
 	devpropdef.h \
 	devquery.h \

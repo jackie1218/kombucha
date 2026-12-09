@@ -1,0 +1,6 @@
+MODULE    = devobj.dll
+IMPORTLIB = devobj
+IMPORTS   = cfgmgr32 advapi32
+
+SOURCES = \
+	devobj.c
