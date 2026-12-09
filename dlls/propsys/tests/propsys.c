@@ -5125,6 +5125,145 @@ static void test_InMemoryPropertyStore_serialization_and_adapters(void)
     CoUninitialize();
 }
 
+static void test_hardening_regressions(void)
+{
+    PROPVARIANT pv, dst;
+    SERIALIZEDPROPERTYVALUE *spv;
+    ULONG cb, count;
+    SAFEARRAY *psa;
+    SAFEARRAYBOUND bound;
+    HRESULT hr;
+
+    /* 1. StgSerializePropVariant / StgDeserializePropVariant reject VT_ARRAY | VT_UNKNOWN and bad cb_elem */
+    bound.lLbound = 0;
+    bound.cElements = 1;
+    psa = SafeArrayCreate(VT_UNKNOWN, 1, &bound);
+    ok(psa != NULL, "SafeArrayCreate(VT_UNKNOWN) failed.\n");
+    PropVariantInit(&pv);
+    pv.vt = VT_ARRAY | VT_UNKNOWN;
+    pv.parray = psa;
+    spv = (SERIALIZEDPROPERTYVALUE *)0xdead;
+    cb = 99;
+    hr = StgSerializePropVariant(&pv, &spv, &cb);
+    ok(hr == E_NOTIMPL && spv == NULL && cb == 0, "StgSerialize(ARRAY|UNKNOWN) got %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    {
+        DWORD bad_unk_array[] = {
+            VT_ARRAY | VT_UNKNOWN, VT_UNKNOWN, 1, 0, sizeof(IUnknown *), 1, 0, 0x12345678, 0
+        };
+        DWORD bad_cb_i4_array[] = {
+            VT_ARRAY | VT_I4, VT_I4, 1, 0, 99 /* wrong cb_elem */, 1, 0, 42
+        };
+
+        hr = StgDeserializePropVariant((const SERIALIZEDPROPERTYVALUE *)bad_unk_array,
+                                       sizeof(bad_unk_array), &dst);
+        ok(hr == HRESULT_FROM_WIN32(ERROR_INVALID_DATA) && dst.vt == VT_EMPTY,
+           "StgDeserialize(ARRAY|UNKNOWN) got %#lx.\n", hr);
+
+        hr = StgDeserializePropVariant((const SERIALIZEDPROPERTYVALUE *)bad_cb_i4_array,
+                                       sizeof(bad_cb_i4_array), &dst);
+        ok(hr == HRESULT_FROM_WIN32(ERROR_INVALID_DATA) && dst.vt == VT_EMPTY,
+           "StgDeserialize(bad cb_elem) got %#lx.\n", hr);
+    }
+
+    /* 2. VT_DECIMAL SAFEARRAY via PropVariantChangeType */
+    {
+        static const LONG vals[] = { 12345, -67890 };
+        DECIMAL dec0, dec1;
+        LONG idx;
+
+        hr = InitPropVariantFromInt32Vector(vals, 2, &pv);
+        ok(hr == S_OK, "InitInt32Vector failed.\n");
+        hr = PropVariantChangeType(&dst, &pv, 0, VT_ARRAY | VT_DECIMAL);
+        ok(hr == S_OK && dst.vt == (VT_ARRAY | VT_DECIMAL), "I4 vec -> ARRAY|DECIMAL got %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            idx = 0;
+            hr = SafeArrayGetElement(dst.parray, &idx, &dec0);
+            ok(hr == S_OK && dec0.Lo32 == 12345 && dec0.sign == 0, "dec0 mismatch hr=%#lx lo=%lu.\n", hr, dec0.Lo32);
+            idx = 1;
+            hr = SafeArrayGetElement(dst.parray, &idx, &dec1);
+            ok(hr == S_OK && dec1.Lo32 == 67890 && dec1.sign == DECIMAL_NEG, "dec1 mismatch hr=%#lx lo=%lu.\n", hr, dec1.Lo32);
+            PropVariantClear(&dst);
+        }
+        PropVariantClear(&pv);
+    }
+
+    /* 3. NULL pElems malformed VT_VECTOR guards */
+    {
+        BOOL bbuf[4], *balloc = NULL;
+        PWSTR sbuf[4], selem = NULL;
+
+        memset(&pv, 0, sizeof(pv));
+        pv.vt = VT_VECTOR | VT_BOOL;
+        pv.cabool.cElems = 2;
+        pv.cabool.pElems = NULL;
+        ok(PropVariantToBooleanVector(&pv, bbuf, 4, &count) == E_INVALIDARG, "NULL pElems BoolVec.\n");
+        ok(PropVariantToBooleanVectorAlloc(&pv, &balloc, &count) == E_INVALIDARG, "NULL pElems BoolVecAlloc.\n");
+
+        memset(&pv, 0, sizeof(pv));
+        pv.vt = VT_VECTOR | VT_LPWSTR;
+        pv.calpwstr.cElems = 2;
+        pv.calpwstr.pElems = NULL;
+        ok(PropVariantGetStringElem(&pv, 0, &selem) == E_INVALIDARG && selem == NULL, "NULL pElems GetStringElem.\n");
+        ok(PropVariantToStringVector(&pv, sbuf, 4, &count) == E_INVALIDARG, "NULL pElems StringVec.\n");
+    }
+
+    /* 4. IAgileObject on InMemoryPropertyStore vs MarshalByValue + ReleaseMarshalData stream advance */
+    CoInitialize(NULL);
+    {
+        IPropertyStore *store = NULL;
+        IAgileObject *agile = NULL;
+        IMarshal *marshal = NULL;
+        IStream *mstm = NULL;
+        LARGE_INTEGER zero = {{ 0 }};
+        ULARGE_INTEGER pos_after_marshal = {{ 0 }}, pos_after_release = {{ 0 }};
+
+        hr = PSCreateMemoryPropertyStore(&IID_IPropertyStore, (void **)&store);
+        ok(hr == S_OK, "PSCreateMemoryPropertyStore failed %#lx.\n", hr);
+        hr = IPropertyStore_QueryInterface(store, &IID_IAgileObject, (void **)&agile);
+        ok(hr == S_OK && agile != NULL, "InMemoryPropertyStore should support IAgileObject, got %#lx.\n", hr);
+        if (agile) IAgileObject_Release(agile);
+        IPropertyStore_Release(store);
+
+        hr = CoCreateInstance(&CLSID_InMemoryPropertyStoreMarshalByValue, NULL, CLSCTX_INPROC_SERVER,
+                              &IID_IPropertyStore, (void **)&store);
+        ok(hr == S_OK, "CoCreateInstance(MarshalByValue) failed %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            agile = (IAgileObject *)0xdead;
+            hr = IPropertyStore_QueryInterface(store, &IID_IAgileObject, (void **)&agile);
+            ok(hr == E_NOINTERFACE && agile == NULL, "MarshalByValue should reject IAgileObject, got %#lx.\n", hr);
+
+            hr = IPropertyStore_QueryInterface(store, &IID_IMarshal, (void **)&marshal);
+            ok(hr == S_OK && marshal != NULL, "MarshalByValue QI IMarshal failed %#lx.\n", hr);
+            init_pv_str(L"ReleaseDataCheck", &pv);
+            IPropertyStore_SetValue(store, &PKEY_Title, &pv);
+            PropVariantClear(&pv);
+
+            mstm = SHCreateMemStream(NULL, 0);
+            hr = IMarshal_MarshalInterface(marshal, mstm, &IID_IPropertyStore, store, MSHCTX_INPROC, NULL, MSHLFLAGS_NORMAL);
+            ok(hr == S_OK, "MarshalInterface failed %#lx.\n", hr);
+            IStream_Seek(mstm, zero, STREAM_SEEK_CUR, &pos_after_marshal);
+            ok(pos_after_marshal.QuadPart > sizeof(DWORD), "Expected non-empty marshal payload.\n");
+
+            IStream_Seek(mstm, zero, STREAM_SEEK_SET, NULL);
+            hr = IMarshal_ReleaseMarshalData(marshal, mstm);
+            ok(hr == S_OK, "ReleaseMarshalData failed %#lx.\n", hr);
+            IStream_Seek(mstm, zero, STREAM_SEEK_CUR, &pos_after_release);
+            ok(pos_after_release.QuadPart == pos_after_marshal.QuadPart,
+               "ReleaseMarshalData did not advance stream: %I64u vs %I64u.\n",
+               pos_after_release.QuadPart, pos_after_marshal.QuadPart);
+
+            IStream_Release(mstm);
+            IMarshal_Release(marshal);
+            IPropertyStore_Release(store);
+        }
+    }
+    CoUninitialize();
+}
+
 START_TEST(propsys)
 {
     test_InitPropVariantFromGUIDAsString();
@@ -5170,4 +5309,5 @@ START_TEST(propsys)
     test_Init_Get_Vector_WithDefault_helpers();
     test_SHGetPropertyStoreForWindow();
     test_InMemoryPropertyStore_serialization_and_adapters();
+    test_hardening_regressions();
 }

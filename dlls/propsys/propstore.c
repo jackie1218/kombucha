@@ -193,6 +193,10 @@ static HRESULT propstore_qi_common(PropertyStore *This, REFIID iid, void **ppv)
     {
         *ppv = &This->IMarshal_iface;
     }
+    else if (!This->marshal_by_value && IsEqualIID(&IID_IAgileObject, iid))
+    {
+        *ppv = &This->IPersistSerializedPropStorage2_iface;
+    }
     else
     {
         TRACE("No interface for %s\n", debugstr_guid(iid));
@@ -534,6 +538,12 @@ static HRESULT propstore_serialize_locked(PropertyStore *This, SERIALIZEDPROPSTO
             hr = StgSerializePropVariant(&val->propvar, &spv, &cb_spv);
             if (FAILED(hr)) goto fail;
 
+            if (cb_spv > SPS_MAX_STORAGE_LEN - 9)
+            {
+                CoTaskMemFree(spv);
+                hr = HRESULT_FROM_WIN32(ERROR_IMPLEMENTATION_LIMIT);
+                goto fail;
+            }
             val_size = 9 + cb_spv;
             hr = sps_write_append(&w, &val_size, sizeof(DWORD));
             if (SUCCEEDED(hr)) hr = sps_write_append(&w, &val->pid, sizeof(DWORD));
@@ -578,8 +588,23 @@ static HRESULT propstore_serialize_locked(PropertyStore *This, SERIALIZEDPROPSTO
                 hr = StgSerializePropVariant(&nv->propvar, &spv, &cb_spv);
                 if (FAILED(hr)) goto fail;
 
-                cb_name = (DWORD)((wcslen(nv->name) + 1) * sizeof(WCHAR));
-                val_size = 9 + cb_name + cb_spv;
+                {
+                    SIZE_T name_len = wcslen(nv->name);
+                    if (name_len > (SPS_MAX_STORAGE_LEN - 9) / sizeof(WCHAR) - 1)
+                    {
+                        CoTaskMemFree(spv);
+                        hr = HRESULT_FROM_WIN32(ERROR_IMPLEMENTATION_LIMIT);
+                        goto fail;
+                    }
+                    cb_name = (DWORD)((name_len + 1) * sizeof(WCHAR));
+                    if (cb_spv > SPS_MAX_STORAGE_LEN - 9 - cb_name)
+                    {
+                        CoTaskMemFree(spv);
+                        hr = HRESULT_FROM_WIN32(ERROR_IMPLEMENTATION_LIMIT);
+                        goto fail;
+                    }
+                    val_size = 9 + cb_name + cb_spv;
+                }
                 hr = sps_write_append(&w, &val_size, sizeof(DWORD));
                 if (SUCCEEDED(hr)) hr = sps_write_append(&w, &cb_name, sizeof(DWORD));
                 if (SUCCEEDED(hr)) hr = sps_write_append(&w, &reserved, 1);
@@ -1586,7 +1611,27 @@ static HRESULT WINAPI MarshalByVal_UnmarshalInterface(IMarshal *iface, IStream *
 
 static HRESULT WINAPI MarshalByVal_ReleaseMarshalData(IMarshal *iface, IStream *pStm)
 {
-    return S_OK;
+    DWORD cb = 0;
+    ULONG read = 0;
+    HRESULT hr;
+
+    if (!pStm)
+        return E_INVALIDARG;
+
+    hr = IStream_Read(pStm, &cb, sizeof(cb), &read);
+    if (FAILED(hr))
+        return hr;
+    if (read != sizeof(cb))
+        return STG_E_READFAULT;
+    if (cb > SPS_MAX_STORAGE_LEN)
+        return HRESULT_FROM_WIN32(ERROR_IMPLEMENTATION_LIMIT);
+    if (cb > 0)
+    {
+        LARGE_INTEGER skip;
+        skip.QuadPart = cb;
+        hr = IStream_Seek(pStm, skip, STREAM_SEEK_CUR, NULL);
+    }
+    return hr;
 }
 
 static HRESULT WINAPI MarshalByVal_DisconnectObject(IMarshal *iface, DWORD dwReserved)

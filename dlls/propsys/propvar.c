@@ -1152,7 +1152,7 @@ static HRESULT vector_get_shallow_elem(REFPROPVARIANT src, ULONG iElem, PROPVARI
     VARTYPE base = src->vt & ~VT_VECTOR;
 
     memset(elem, 0, sizeof(*elem));
-    if (iElem >= src->caub.cElems)
+    if (iElem >= src->caub.cElems || !src->caub.pElems)
         return E_INVALIDARG;
 
     elem->vt = base;
@@ -1526,8 +1526,25 @@ HRESULT WINAPI PropVariantChangeType(PROPVARIANT *ppropvarDest, REFPROPVARIANT p
             }
             if (dst_base == VT_CLSID)
             {
+                if (!dst_elem.puuid)
+                {
+                    PropVariantClear(ppropvarDest);
+                    memset(ppropvarDest, 0, sizeof(*ppropvarDest));
+                    return E_INVALIDARG;
+                }
                 ppropvarDest->cauuid.pElems[i] = *dst_elem.puuid;
                 CoTaskMemFree(dst_elem.puuid);
+            }
+            else if (dst_base == VT_CF)
+            {
+                if (!dst_elem.pclipdata)
+                {
+                    PropVariantClear(ppropvarDest);
+                    memset(ppropvarDest, 0, sizeof(*ppropvarDest));
+                    return E_INVALIDARG;
+                }
+                ppropvarDest->caclipdata.pElems[i] = *dst_elem.pclipdata;
+                CoTaskMemFree(dst_elem.pclipdata);
             }
             else if (dst_base == VT_VARIANT)
                 ppropvarDest->capropvar.pElems[i] = dst_elem;
@@ -1576,7 +1593,9 @@ HRESULT WINAPI PropVariantChangeType(PROPVARIANT *ppropvarDest, REFPROPVARIANT p
             {
                 void *ptr = (dst_base == VT_BSTR || dst_base == VT_UNKNOWN || dst_base == VT_DISPATCH)
                             ? (void *)V_BSTR(&var_elem)
-                            : (dst_base == VT_VARIANT ? (void *)&var_elem : (void *)&V_I4(&var_elem));
+                            : (dst_base == VT_VARIANT ? (void *)&var_elem
+                               : (dst_base == VT_DECIMAL ? (void *)&V_DECIMAL(&var_elem)
+                                  : (void *)&V_I4(&var_elem)));
                 hr = SafeArrayPutElement(psa, &idx, ptr);
                 VariantClear(&var_elem);
             }
@@ -3616,11 +3635,11 @@ HRESULT WINAPI PropVariantGetStringElem(REFPROPVARIANT propvar, ULONG idx, WCHAR
         wstr = propvar->pwszVal;
         break;
     case VT_BSTR | VT_VECTOR:
-        if (idx >= propvar->cabstr.cElems) return E_INVALIDARG;
+        if (idx >= propvar->cabstr.cElems || !propvar->cabstr.pElems) return E_INVALIDARG;
         wstr = propvar->cabstr.pElems[idx];
         break;
     case VT_LPWSTR | VT_VECTOR:
-        if (idx >= propvar->calpwstr.cElems) return E_INVALIDARG;
+        if (idx >= propvar->calpwstr.cElems || !propvar->calpwstr.pElems) return E_INVALIDARG;
         wstr = propvar->calpwstr.pElems[idx];
         break;
     case VT_BSTR | VT_ARRAY:
@@ -3959,6 +3978,7 @@ HRESULT WINAPI PropVariantToBooleanVector(REFPROPVARIANT propvar, BOOL *prgf, UL
     if (propvar->vt == (VT_VECTOR | VT_BOOL))
     {
         ULONG count = propvar->cabool.cElems, i;
+        if (count > 0 && !propvar->cabool.pElems) return E_INVALIDARG;
         if (crgf < count) return TYPE_E_BUFFERTOOSMALL;
         for (i = 0; i < count; i++)
             prgf[i] = (propvar->cabool.pElems[i] != 0);
@@ -3983,6 +4003,7 @@ HRESULT WINAPI PropVariantToBooleanVectorAlloc(REFPROPVARIANT propvar, BOOL **pp
     {
         ULONG count = propvar->cabool.cElems, i;
         BOOL *buf;
+        if (count > 0 && !propvar->cabool.pElems) return E_INVALIDARG;
         if (count > ((ULONG)-1) / sizeof(BOOL))
             return HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW);
         buf = CoTaskMemAlloc(count * sizeof(BOOL));
@@ -4169,6 +4190,8 @@ HRESULT WINAPI PropVariantToStringVector(REFPROPVARIANT propvar, PWSTR *prgsz, U
     if (propvar->vt == (VT_VECTOR | VT_LPWSTR) || propvar->vt == (VT_VECTOR | VT_BSTR))
     {
         count = propvar->calpwstr.cElems;
+        if (count > 0 && !propvar->calpwstr.pElems)
+            return E_INVALIDARG;
         if (crgsz < count)
             return TYPE_E_BUFFERTOOSMALL;
 
@@ -4723,7 +4746,9 @@ static HRESULT propvar_vector_to_safearray(const PROPVARIANT *propvar, VARIANT *
         {
             void *ptr = (dst_base == VT_BSTR || dst_base == VT_UNKNOWN || dst_base == VT_DISPATCH)
                         ? (void *)V_BSTR(&elem_var)
-                        : (dst_base == VT_VARIANT ? (void *)&elem_var : (void *)&V_I4(&elem_var));
+                        : (dst_base == VT_VARIANT ? (void *)&elem_var
+                           : (dst_base == VT_DECIMAL ? (void *)&V_DECIMAL(&elem_var)
+                              : (void *)&V_I4(&elem_var)));
             hr = SafeArrayPutElement(psa, &idx, ptr);
             VariantClear(&elem_var);
         }
@@ -4920,6 +4945,21 @@ static HRESULT ser_pad4(struct ser_buf *b)
     return ser_append(b, zeros, 4 - rem);
 }
 
+static BOOL is_serializable_safearray_scalar(VARTYPE vt)
+{
+    switch (vt)
+    {
+    case VT_I1: case VT_UI1: case VT_I2: case VT_UI2:
+    case VT_I4: case VT_UI4: case VT_I8: case VT_UI8:
+    case VT_R4: case VT_R8: case VT_CY: case VT_DATE:
+    case VT_BOOL: case VT_ERROR: case VT_DECIMAL:
+    case VT_INT: case VT_UINT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 static HRESULT ser_propvar_payload(struct ser_buf *b, const PROPVARIANT *pv, BOOL in_vector, int depth);
 
 static HRESULT ser_propvar_typed(struct ser_buf *b, const PROPVARIANT *pv, int depth)
@@ -4979,6 +5019,9 @@ static HRESULT ser_propvar_payload(struct ser_buf *b, const PROPVARIANT *pv, BOO
 
         if (!psa || psa->cDims == 0)
             return E_INVALIDARG;
+
+        if (base != VT_BSTR && base != VT_VARIANT && !is_serializable_safearray_scalar(base))
+            return E_NOTIMPL;
 
         hr = ser_append_dword(b, base);
         if (SUCCEEDED(hr)) hr = ser_append_dword(b, psa->cDims);
@@ -5293,7 +5336,10 @@ static HRESULT deser_propvar_payload(struct deser_buf *b, PROPVARIANT *pv, VARTY
             else
                 hr = deser_propvar_payload(b, &elem, base, TRUE, depth + 1);
             if (FAILED(hr))
+            {
+                PropVariantClear(&elem);
                 return hr;
+            }
 
             if (base == VT_CLSID)
             {
@@ -5329,6 +5375,9 @@ static HRESULT deser_propvar_payload(struct deser_buf *b, PROPVARIANT *pv, VARTY
         if (FAILED(hr)) return hr;
 
         if (elem_vt != (vt & ~VT_ARRAY) || cdims == 0 || cdims > 64)
+            return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        if (elem_vt != VT_BSTR && elem_vt != VT_VARIANT &&
+            !is_serializable_safearray_scalar((VARTYPE)elem_vt))
             return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
 
         bounds = calloc(cdims, sizeof(SAFEARRAYBOUND));
@@ -5368,6 +5417,7 @@ static HRESULT deser_propvar_payload(struct deser_buf *b, PROPVARIANT *pv, VARTY
                 memset(&elem, 0, sizeof(elem));
                 hr = deser_propvar_payload(b, &elem, VT_BSTR, TRUE, depth + 1);
                 if (SUCCEEDED(hr)) bstrs[i] = elem.bstrVal;
+                else PropVariantClear(&elem);
             }
         }
         else if (elem_vt == VT_VARIANT)
@@ -5386,7 +5436,7 @@ static HRESULT deser_propvar_payload(struct deser_buf *b, PROPVARIANT *pv, VARTY
         }
         else
         {
-            if (psa->cbElements == 0 || total > ((ULONG)-1) / psa->cbElements)
+            if (psa->cbElements == 0 || cb_elem != psa->cbElements || total > ((ULONG)-1) / psa->cbElements)
                 hr = HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             else
                 hr = deser_read(b, data, total * psa->cbElements);

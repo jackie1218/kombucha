@@ -273,7 +273,8 @@ static HRESULT WINAPI winpropstore_GetValue(IPropertyStore *iface, REFPROPERTYKE
         return S_OK;
     }
 
-    if ((ATOM)(ULONG_PTR)h != 0 && GlobalGetAtomNameW((ATOM)(ULONG_PTR)h, val_buf, ARRAY_SIZE(val_buf)) != 0)
+    if ((ULONG_PTR)h >= 1 && (ULONG_PTR)h <= 0xffff &&
+        GlobalGetAtomNameW((ATOM)(ULONG_PTR)h, val_buf, ARRAY_SIZE(val_buf)) != 0)
     {
         IPropertyDescription *desc = NULL;
         PROPDESC_TYPE_FLAGS type_flags = PDTF_DEFAULT;
@@ -318,10 +319,6 @@ static HRESULT WINAPI winpropstore_SetValue(IPropertyStore *iface, REFPROPERTYKE
     if (!key || !propvar)
         return E_POINTER;
 
-    EnterCriticalSection(&store->lock);
-    winpropstore_invalidate_cache(store);
-    LeaveCriticalSection(&store->lock);
-
     hr = PSStringFromPropertyKey(key, key_buf, ARRAY_SIZE(key_buf));
     if (FAILED(hr))
         return hr;
@@ -331,40 +328,48 @@ static HRESULT WINAPI winpropstore_SetValue(IPropertyStore *iface, REFPROPERTYKE
     if (FAILED(hr))
         return hr;
 
+    EnterCriticalSection(&store->lock);
+
     old = RemovePropW(store->hwnd, key_buf);
-    if (old && old != WINPROPSTORE_NULL_SENTINEL && (ATOM)(ULONG_PTR)old != 0)
+    if ((ULONG_PTR)old >= 1 && (ULONG_PTR)old <= 0xffff)
         GlobalDeleteAtom((ATOM)(ULONG_PTR)old);
 
     if (propvar->vt == VT_EMPTY)
-        return S_OK;
-
-    if (propvar->vt == VT_NULL)
+    {
+        hr = S_OK;
+    }
+    else if (propvar->vt == VT_NULL)
     {
         if (!SetPropW(store->hwnd, key_buf, WINPROPSTORE_NULL_SENTINEL))
         {
             DWORD err = GetLastError();
-            return err ? HRESULT_FROM_WIN32(err) : E_FAIL;
+            hr = err ? HRESULT_FROM_WIN32(err) : E_FAIL;
         }
-        return S_OK;
+        else
+            hr = S_OK;
     }
-
+    else
     {
         ATOM atom = GlobalAddAtomW(val_buf);
         if (!atom)
         {
             DWORD err = GetLastError();
-            return err ? HRESULT_FROM_WIN32(err) : E_FAIL;
+            hr = err ? HRESULT_FROM_WIN32(err) : E_FAIL;
         }
-
-        if (!SetPropW(store->hwnd, key_buf, (HANDLE)(ULONG_PTR)atom))
+        else if (!SetPropW(store->hwnd, key_buf, (HANDLE)(ULONG_PTR)atom))
         {
             DWORD err = GetLastError();
             GlobalDeleteAtom(atom);
-            return err ? HRESULT_FROM_WIN32(err) : E_FAIL;
+            hr = err ? HRESULT_FROM_WIN32(err) : E_FAIL;
         }
+        else
+            hr = S_OK;
     }
 
-    return S_OK;
+    winpropstore_invalidate_cache(store);
+    LeaveCriticalSection(&store->lock);
+
+    return hr;
 }
 
 static HRESULT WINAPI winpropstore_Commit(IPropertyStore *iface)
