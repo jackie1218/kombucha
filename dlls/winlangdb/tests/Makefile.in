@@ -1,0 +1,5 @@
+TESTDLL = winlangdb.dll
+IMPORTS = advapi32 combase ole32 bcp47langs winlangdb
+
+SOURCES = \
+	winlangdb.c

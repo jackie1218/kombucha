@@ -1,0 +1,9 @@
+MODULE       = winlangdb.dll
+IMPORTLIB    = winlangdb
+IMPORTS      = advapi32 combase ole32
+DELAYIMPORTS = bcp47langs bcp47mrm
+PARENTSRC    = ../bcp47langs
+
+SOURCES = \
+	bcp47_data.c \
+	main.c
