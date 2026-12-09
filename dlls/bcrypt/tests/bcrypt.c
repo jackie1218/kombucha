@@ -6661,6 +6661,125 @@ static void test_interface_forwarders(HMODULE bcrypt_mod)
     }
 }
 
+static void test_hardening_regressions(void)
+{
+    BCRYPT_ALG_HANDLE alg = NULL, ecdh = NULL, kdf_alg = NULL;
+    BCRYPT_KEY_HANDLE key = NULL, kdf_key = NULL;
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO auth_info;
+    static const UCHAR key_bytes[16] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 };
+    static const UCHAR nonce[12] = { 1,2,3,4,5,6,7,8,9,10,11,12 };
+    UCHAR pt[16] = { 'A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P' };
+    UCHAR ct[32], dec[32], tag[16], mac_ctx[16], iv[16], derived[32];
+    ULONG size = 0, bitlen = 128;
+    WCHAR non_nul[8] = { 'C','h','a','i','n','i','n','g' };
+    WCHAR non_nul_curve[8] = { 'n','i','s','t','P','2','5','6' };
+    NTSTATUS status;
+
+    /* Non-NUL-terminated BCRYPT_CHAINING_MODE and BCRYPT_ECC_CURVE_NAME must fail cleanly */
+    status = BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptSetProperty(alg, BCRYPT_CHAINING_MODE, (UCHAR *)non_nul, sizeof(non_nul), 0);
+    ok(status == STATUS_INVALID_PARAMETER, "non-NUL alg chaining mode got %#lx\n", status);
+
+    status = BCryptOpenAlgorithmProvider(&ecdh, BCRYPT_ECDH_ALGORITHM, NULL, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = BCryptSetProperty(ecdh, BCRYPT_ECC_CURVE_NAME, (UCHAR *)non_nul_curve, sizeof(non_nul_curve), 0);
+    ok(status == STATUS_INVALID_PARAMETER, "non-NUL curve name got %#lx\n", status);
+    BCryptCloseAlgorithmProvider(ecdh, 0);
+
+    /* Symmetric key property guards: non-NUL chaining mode, BCRYPT_KEY_LENGTH, AES<->GCM switch */
+    status = BCryptGenerateSymmetricKey(alg, &key, NULL, 0, (UCHAR *)key_bytes, sizeof(key_bytes), 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    status = BCryptSetProperty(key, BCRYPT_CHAINING_MODE, (UCHAR *)non_nul, sizeof(non_nul), 0);
+    ok(status == STATUS_INVALID_PARAMETER, "non-NUL key chaining mode got %#lx\n", status);
+
+    status = BCryptSetProperty(key, BCRYPT_KEY_LENGTH, (UCHAR *)&bitlen, sizeof(bitlen), 0);
+    ok(status == STATUS_NOT_SUPPORTED, "BCRYPT_KEY_LENGTH on symmetric key got %#lx\n", status);
+
+    /* BCRYPT_BLOCK_PADDING overflow check */
+    status = BCryptEncrypt(key, pt, 0xfffffff8u, NULL, NULL, 0, NULL, 0, &size, BCRYPT_BLOCK_PADDING);
+    ok(status == STATUS_INVALID_BUFFER_SIZE, "block padding overflow got %#lx\n", status);
+
+    /* Switch CBC -> GCM -> CBC on same key */
+    status = BCryptSetProperty(key, BCRYPT_CHAINING_MODE, (UCHAR *)BCRYPT_CHAIN_MODE_GCM, sizeof(BCRYPT_CHAIN_MODE_GCM), 0);
+    ok(status == STATUS_SUCCESS, "switch to GCM got %#lx\n", status);
+
+    /* Chained GCM NULL output with non-zero input must return error, not crash */
+    memset(&auth_info, 0, sizeof(auth_info));
+    auth_info.cbSize = sizeof(auth_info);
+    auth_info.dwInfoVersion = BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
+    auth_info.pbNonce = (UCHAR *)nonce;
+    auth_info.cbNonce = sizeof(nonce);
+    auth_info.pbTag = tag;
+    auth_info.cbTag = sizeof(tag);
+    auth_info.pbMacContext = mac_ctx;
+    auth_info.cbMacContext = sizeof(mac_ctx);
+    auth_info.dwFlags = BCRYPT_AUTH_MODE_CHAIN_CALLS_FLAG;
+
+    status = BCryptEncrypt(key, pt, sizeof(pt), &auth_info, NULL, 0, NULL, 32, &size, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "chained GCM encrypt NULL output got %#lx\n", status);
+    status = BCryptDecrypt(key, pt, sizeof(pt), &auth_info, NULL, 0, NULL, 32, &size, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "chained GCM decrypt NULL output got %#lx\n", status);
+
+    /* Switch GCM back to CBC and verify encryption/decryption round-trip */
+    status = BCryptSetProperty(key, BCRYPT_CHAINING_MODE, (UCHAR *)BCRYPT_CHAIN_MODE_CBC, sizeof(BCRYPT_CHAIN_MODE_CBC), 0);
+    ok(status == STATUS_SUCCESS, "switch back to CBC got %#lx\n", status);
+    memset(iv, 0x5a, sizeof(iv));
+    status = BCryptEncrypt(key, pt, sizeof(pt), NULL, iv, sizeof(iv), ct, sizeof(ct), &size, BCRYPT_BLOCK_PADDING);
+    ok(status == STATUS_SUCCESS && size == 32, "CBC encrypt after switch got %#lx, %lu\n", status, size);
+    memset(iv, 0x5a, sizeof(iv));
+    status = BCryptDecrypt(key, ct, size, NULL, iv, sizeof(iv), dec, sizeof(dec), &size, BCRYPT_BLOCK_PADDING);
+    ok(status == STATUS_SUCCESS && size == sizeof(pt) && !memcmp(dec, pt, sizeof(pt)),
+       "CBC decrypt after switch got %#lx, %lu\n", status, size);
+
+    BCryptDestroyKey(key);
+    BCryptCloseAlgorithmProvider(alg, 0);
+
+    /* SP 800-56A info_len overflow and KDF_KEYBITLENGTH wrap checks */
+    status = BCryptOpenAlgorithmProvider(&kdf_alg, BCRYPT_SP80056A_CONCAT_ALGORITHM, NULL, 0);
+    if (status == STATUS_SUCCESS)
+    {
+        BCryptBuffer bufs[4];
+        BCryptBufferDesc desc;
+        ULONG bad_bits = 0xffffffffu;
+
+        status = BCryptGenerateSymmetricKey(kdf_alg, &kdf_key, NULL, 0, (UCHAR *)key_bytes, sizeof(key_bytes), 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        bufs[0].BufferType = KDF_HASH_ALGORITHM;
+        bufs[0].pvBuffer = (void *)BCRYPT_SHA256_ALGORITHM;
+        bufs[0].cbBuffer = sizeof(BCRYPT_SHA256_ALGORITHM);
+        bufs[1].BufferType = KDF_ALGORITHMID;
+        bufs[1].pvBuffer = pt;
+        bufs[1].cbBuffer = 0x80000001u;
+        bufs[2].BufferType = KDF_PARTYUINFO;
+        bufs[2].pvBuffer = pt;
+        bufs[2].cbBuffer = 0x80000001u;
+        bufs[3].BufferType = KDF_PARTYVINFO;
+        bufs[3].pvBuffer = pt;
+        bufs[3].cbBuffer = 1;
+        desc.ulVersion = BCRYPTBUFFER_VERSION;
+        desc.cBuffers = 4;
+        desc.pBuffers = bufs;
+        status = BCryptKeyDerivation(kdf_key, &desc, derived, sizeof(derived), &size, 0);
+        ok(status == STATUS_INVALID_PARAMETER, "SP80056A info_len wrap got %#lx\n", status);
+
+        bufs[1].BufferType = KDF_GENERIC_PARAMETER;
+        bufs[1].pvBuffer = pt;
+        bufs[1].cbBuffer = 4;
+        bufs[2].BufferType = KDF_KEYBITLENGTH;
+        bufs[2].pvBuffer = &bad_bits;
+        bufs[2].cbBuffer = sizeof(bad_bits);
+        desc.cBuffers = 3;
+        status = BCryptKeyDerivation(kdf_key, &desc, derived, sizeof(derived), &size, 0);
+        ok(status == STATUS_BUFFER_TOO_SMALL, "SP80056A keybitlen wrap got %#lx\n", status);
+
+        BCryptDestroyKey(kdf_key);
+        BCryptCloseAlgorithmProvider(kdf_alg, 0);
+    }
+}
+
 START_TEST(bcrypt)
 {
     HMODULE module;
@@ -6712,6 +6831,7 @@ START_TEST(bcrypt)
     test_finished_hash_and_capi_aes();
     test_cng_config();
     test_interface_forwarders(module);
+    test_hardening_regressions();
 
     FreeLibrary(module);
 }

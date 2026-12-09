@@ -45,6 +45,7 @@ extern SECURITY_STATUS ncrypt_map_ntstatus(NTSTATUS status);
 #define MAX_AND_RULES     8
 #define MAX_HEADER_BYTES  0x7ffffff0u
 #define STREAM_CHUNK_SIZE 4096u
+#define MAX_BCRYPT_CHUNK  0x10000000u
 
 static const WCHAR named_desc_subkey[] = L"Software\\Microsoft\\Cryptography\\NProtect\\NamedDescriptors";
 static const WCHAR local_key_subkey[]  = L"Software\\Microsoft\\Cryptography\\NProtect\\LocalKey";
@@ -138,6 +139,8 @@ static void buf_free(struct byte_buf *b)
 /* ASN.1 DER encoding helpers */
 static BOOL der_append_len(struct byte_buf *b, SIZE_T len)
 {
+    if ((ULONGLONG)len > 0xffffffffu)
+        return FALSE;
     if (len < 0x80)
         return buf_append_byte(b, (BYTE)len);
     if (len <= 0xff)
@@ -190,9 +193,10 @@ static WCHAR *wstr_from_utf8(const BYTE *data, SIZE_T len)
     int wlen;
     WCHAR *out;
     if (!len) return wcsdup(L"");
+    if (len > (SIZE_T)0x7fffffff) return NULL;
     wlen = MultiByteToWideChar(CP_UTF8, 0, (const char *)data, (int)len, NULL, 0);
-    if (wlen <= 0) return NULL;
-    out = malloc((wlen + 1) * sizeof(WCHAR));
+    if (wlen <= 0 || (SIZE_T)wlen >= (~(SIZE_T)0) / sizeof(WCHAR)) return NULL;
+    out = malloc(((SIZE_T)wlen + 1) * sizeof(WCHAR));
     if (!out) return NULL;
     MultiByteToWideChar(CP_UTF8, 0, (const char *)data, (int)len, out, wlen);
     out[wlen] = 0;
@@ -1499,8 +1503,8 @@ SECURITY_STATUS WINAPI NCryptQueryProtectionDescriptorName(LPCWSTR pszName, LPWS
                                                            SIZE_T *pcDescriptorString, DWORD dwFlags)
 {
     HKEY root, hkey = NULL;
-    DWORD type = 0, cb = 0;
-    SIZE_T req_wchars;
+    DWORD type = 0, cb = 0, out_cb, max_wchars;
+    SIZE_T req_wchars, wchars;
     LONG rc;
 
     TRACE("(%s, %p, %p, %#lx)\n", wine_dbgstr_w(pszName), pDescriptorString, pcDescriptorString, dwFlags);
@@ -1519,7 +1523,7 @@ SECURITY_STATUS WINAPI NCryptQueryProtectionDescriptorName(LPCWSTR pszName, LPWS
         return NTE_NOT_FOUND;
     }
 
-    req_wchars = cb / sizeof(WCHAR);
+    req_wchars = (SIZE_T)(((ULONGLONG)cb + sizeof(WCHAR) - 1) / sizeof(WCHAR));
     if (!pDescriptorString)
     {
         RegCloseKey(hkey);
@@ -1534,11 +1538,30 @@ SECURITY_STATUS WINAPI NCryptQueryProtectionDescriptorName(LPCWSTR pszName, LPWS
         return NTE_BUFFER_TOO_SMALL;
     }
 
-    rc = RegQueryValueExW(hkey, pszName, NULL, &type, (BYTE *)pDescriptorString, &cb);
+    max_wchars = MAXDWORD / sizeof(WCHAR);
+    out_cb = (DWORD)((*pcDescriptorString > max_wchars ? max_wchars : *pcDescriptorString) * sizeof(WCHAR));
+    rc = RegQueryValueExW(hkey, pszName, NULL, &type, (BYTE *)pDescriptorString, &out_cb);
     RegCloseKey(hkey);
+    if (rc == ERROR_MORE_DATA)
+    {
+        *pcDescriptorString = (SIZE_T)(((ULONGLONG)out_cb + sizeof(WCHAR) - 1) / sizeof(WCHAR));
+        return NTE_BUFFER_TOO_SMALL;
+    }
     if (rc != ERROR_SUCCESS) return HRESULT_FROM_WIN32(rc);
+    if (type != REG_SZ) return NTE_NOT_FOUND;
 
-    *pcDescriptorString = cb / sizeof(WCHAR);
+    wchars = out_cb / sizeof(WCHAR);
+    if (wchars == 0 || pDescriptorString[wchars - 1] != 0)
+    {
+        if (wchars >= *pcDescriptorString)
+        {
+            *pcDescriptorString = wchars + 1;
+            return NTE_BUFFER_TOO_SMALL;
+        }
+        pDescriptorString[wchars++] = 0;
+    }
+
+    *pcDescriptorString = wchars;
     return ERROR_SUCCESS;
 }
 
@@ -1564,7 +1587,7 @@ SECURITY_STATUS WINAPI NCryptProtectSecret(NCRYPT_DESCRIPTOR_HANDLE hDescriptor,
     *ppbProtectedBlob = NULL;
     *pcbProtectedBlob = 0;
 
-    if (!pbData || !cbData) return NTE_INVALID_PARAMETER;
+    if (!pbData || !cbData || cbData > MAXDWORD - 16) return NTE_INVALID_PARAMETER;
     if (dwFlags & ~NCRYPT_SILENT_FLAG) return NTE_BAD_FLAGS;
     if (!(desc = get_descriptor(hDescriptor))) return NTE_INVALID_HANDLE;
     if ((st = validate_alloc_para(pMemPara, TRUE)) != ERROR_SUCCESS) return st;
@@ -1602,7 +1625,7 @@ SECURITY_STATUS WINAPI NCryptProtectSecret(NCRYPT_DESCRIPTOR_HANDLE hDescriptor,
 
     {
         struct byte_buf final_der = {0};
-        if (!der_wrap(0x30, &ci, &final_der))
+        if (!der_wrap(0x30, &ci, &final_der) || (ULONGLONG)final_der.len > MAXDWORD)
         {
             buf_free(&final_der);
             st = NTE_NO_MEMORY;
@@ -1758,6 +1781,7 @@ SECURITY_STATUS WINAPI NCryptUnprotectSecret(NCRYPT_DESCRIPTOR_HANDLE *phDescrip
                              NULL, 0, ct.data, pt_len, pt, tag, hdr.tag_len, FALSE);
         if (st != ERROR_SUCCESS)
         {
+            SecureZeroMemory(pt, pt_len ? pt_len : 1);
             free_with_para(pMemPara, pt);
             pt = NULL;
             st = NTE_DECRYPTION_FAILURE;
@@ -1790,11 +1814,14 @@ SECURITY_STATUS WINAPI NCryptUnprotectSecret(NCRYPT_DESCRIPTOR_HANDLE *phDescrip
         if (alg) BCryptCloseAlgorithmProvider(alg, 0);
         if (nt != STATUS_SUCCESS)
         {
+            SecureZeroMemory(pt, ct.len);
             free_with_para(pMemPara, pt);
             pt = NULL;
             st = NTE_DECRYPTION_FAILURE;
             goto fail;
         }
+        if (out_len < ct.len)
+            SecureZeroMemory(pt + out_len, ct.len - out_len);
         pt_len = out_len;
     }
 
@@ -1850,6 +1877,7 @@ struct protect_stream
     BOOL                           is_ex;
     BOOL                           no_decrypt;
     BOOL                           finalized;
+    BOOL                           failed;
     ULONGLONG                      total_bytes;
     PFNCryptStreamOutputCallback   cb;
     PFNCryptStreamOutputCallbackEx cb_ex;
@@ -2150,12 +2178,15 @@ static SECURITY_STATUS feed_payload_bytes(struct protect_stream *s, const BYTE *
 
     if (!s->cms_hdr.content_constructed)
     {
-        if (len > s->def_remaining) return NTE_BAD_DATA;
-        if (len && !buf_append(&s->ct_buf, data, len)) return NTE_NO_MEMORY;
-        s->def_remaining -= len;
-        if (s->def_remaining == 0)
-            s->cstate = s->outer_eocs_needed ? CHUNK_OUTER_EOC : CHUNK_DONE;
-        return ERROR_SUCCESS;
+        if (s->cstate == CHUNK_DATA && s->def_remaining > 0)
+        {
+            SIZE_T take = min(len, s->def_remaining);
+            if (take && !buf_append(&s->ct_buf, data, take)) return NTE_NO_MEMORY;
+            pos += take;
+            s->def_remaining -= take;
+            if (s->def_remaining == 0)
+                s->cstate = s->outer_eocs_needed ? CHUNK_OUTER_EOC : CHUNK_DONE;
+        }
     }
 
     while (pos < len)
@@ -2202,7 +2233,14 @@ static SECURITY_STATUS feed_payload_bytes(struct protect_stream *s, const BYTE *
             if ((b & 0x80) == 0)
             {
                 s->chunk_data_left = b;
-                s->cstate = s->chunk_data_left ? CHUNK_DATA : CHUNK_TAG;
+                if (!s->cms_hdr.content_indefinite && s->chunk_data_left > s->constructed_def_left)
+                    return NTE_BAD_DATA;
+                if (s->chunk_data_left)
+                    s->cstate = CHUNK_DATA;
+                else if (!s->cms_hdr.content_indefinite && s->constructed_def_left == 0)
+                    s->cstate = s->outer_eocs_needed ? CHUNK_OUTER_EOC : CHUNK_DONE;
+                else
+                    s->cstate = CHUNK_TAG;
             }
             else
             {
@@ -2225,7 +2263,12 @@ static SECURITY_STATUS feed_payload_bytes(struct protect_stream *s, const BYTE *
             {
                 if (!s->cms_hdr.content_indefinite && s->chunk_data_left > s->constructed_def_left)
                     return NTE_BAD_DATA;
-                s->cstate = s->chunk_data_left ? CHUNK_DATA : CHUNK_TAG;
+                if (s->chunk_data_left)
+                    s->cstate = CHUNK_DATA;
+                else if (!s->cms_hdr.content_indefinite && s->constructed_def_left == 0)
+                    s->cstate = s->outer_eocs_needed ? CHUNK_OUTER_EOC : CHUNK_DONE;
+                else
+                    s->cstate = CHUNK_TAG;
             }
             break;
 
@@ -2236,7 +2279,13 @@ static SECURITY_STATUS feed_payload_bytes(struct protect_stream *s, const BYTE *
             pos += take;
             s->chunk_data_left -= take;
             if (!s->cms_hdr.content_indefinite) s->constructed_def_left -= take;
-            if (s->chunk_data_left == 0) s->cstate = CHUNK_TAG;
+            if (s->chunk_data_left == 0)
+            {
+                if (!s->cms_hdr.content_indefinite && s->constructed_def_left == 0)
+                    s->cstate = s->outer_eocs_needed ? CHUNK_OUTER_EOC : CHUNK_DONE;
+                else
+                    s->cstate = CHUNK_TAG;
+            }
             break;
         }
 
@@ -2263,30 +2312,31 @@ static SECURITY_STATUS stream_unprotect_process_ct(struct protect_stream *s, BOO
 
     if (s->is_gcm)
     {
-        /* While streaming, hold back trailing tag_len bytes and decrypt 16-byte aligned blocks */
-        if (!fFinal && s->ct_buf.len >= s->tag_len + 16)
+        /* While streaming, hold back trailing tag_len bytes and decrypt 16-byte aligned chunks */
+        while (!fFinal && s->ct_buf.len >= s->tag_len + 16)
         {
             SIZE_T avail = (s->ct_buf.len - s->tag_len) & ~(SIZE_T)15;
-            if (avail)
+            ULONG chunk, out_len = 0;
+            BYTE *pt;
+            if (!avail) break;
+            chunk = avail > MAX_BCRYPT_CHUNK ? MAX_BCRYPT_CHUNK : (ULONG)avail;
+            pt = malloc(chunk);
+            if (!pt) return NTE_NO_MEMORY;
+            nt = BCryptDecrypt(s->key, s->ct_buf.data, chunk, &s->auth_info,
+                               NULL, 0, pt, chunk, &out_len, 0);
+            if (nt != STATUS_SUCCESS)
             {
-                BYTE *pt = malloc(avail);
-                ULONG out_len = 0;
-                if (!pt) return NTE_NO_MEMORY;
-                nt = BCryptDecrypt(s->key, s->ct_buf.data, (ULONG)avail, &s->auth_info,
-                                   NULL, 0, pt, (ULONG)avail, &out_len, 0);
-                if (nt != STATUS_SUCCESS)
-                {
-                    free(pt);
-                    return NTE_DECRYPTION_FAILURE;
-                }
-                s->ct_buf.len -= avail;
-                if (s->ct_buf.len)
-                    memmove(s->ct_buf.data, s->ct_buf.data + avail, s->ct_buf.len);
-                st = invoke_stream_cb(s, pt, out_len, NULL, FALSE);
-                SecureZeroMemory(pt, avail);
+                SecureZeroMemory(pt, chunk);
                 free(pt);
-                if (st != ERROR_SUCCESS) return st;
+                return NTE_DECRYPTION_FAILURE;
             }
+            s->ct_buf.len -= chunk;
+            if (s->ct_buf.len)
+                memmove(s->ct_buf.data, s->ct_buf.data + chunk, s->ct_buf.len);
+            st = invoke_stream_cb(s, pt, out_len, NULL, FALSE);
+            SecureZeroMemory(pt, chunk);
+            free(pt);
+            if (st != ERROR_SUCCESS) return st;
         }
 
         if (fFinal)
@@ -2297,6 +2347,27 @@ static SECURITY_STATUS stream_unprotect_process_ct(struct protect_stream *s, BOO
 
             if (s->cstate != CHUNK_DONE) return NTE_BAD_DATA;
             if (s->ct_buf.len < s->tag_len) return NTE_BAD_DATA;
+
+            while (s->ct_buf.len - s->tag_len > MAX_BCRYPT_CHUNK)
+            {
+                BYTE *chunk_pt = malloc(MAX_BCRYPT_CHUNK);
+                ULONG chunk_out = 0;
+                if (!chunk_pt) return NTE_NO_MEMORY;
+                nt = BCryptDecrypt(s->key, s->ct_buf.data, MAX_BCRYPT_CHUNK, &s->auth_info,
+                                   NULL, 0, chunk_pt, MAX_BCRYPT_CHUNK, &chunk_out, 0);
+                if (nt != STATUS_SUCCESS)
+                {
+                    SecureZeroMemory(chunk_pt, MAX_BCRYPT_CHUNK);
+                    free(chunk_pt);
+                    return NTE_DECRYPTION_FAILURE;
+                }
+                s->ct_buf.len -= MAX_BCRYPT_CHUNK;
+                memmove(s->ct_buf.data, s->ct_buf.data + MAX_BCRYPT_CHUNK, s->ct_buf.len);
+                st = invoke_stream_cb(s, chunk_pt, chunk_out, NULL, FALSE);
+                SecureZeroMemory(chunk_pt, MAX_BCRYPT_CHUNK);
+                free(chunk_pt);
+                if (st != ERROR_SUCCESS) return st;
+            }
 
             pt_len = s->ct_buf.len - s->tag_len;
             memcpy(s->tag, s->ct_buf.data + pt_len, s->tag_len);
@@ -2321,33 +2392,35 @@ static SECURITY_STATUS stream_unprotect_process_ct(struct protect_stream *s, BOO
     else
     {
         /* CBC mode: hold back at least 1 block until fFinal for PKCS#7 unpadding */
-        if (!fFinal && s->ct_buf.len > s->block_len)
+        while (!fFinal && s->ct_buf.len > s->block_len)
         {
             SIZE_T avail = ((s->ct_buf.len - 1) / s->block_len) * s->block_len;
-            if (avail)
+            ULONG chunk, out_len = 0;
+            BYTE *pt;
+            if (!avail) break;
+            chunk = avail > MAX_BCRYPT_CHUNK ? MAX_BCRYPT_CHUNK : (ULONG)avail;
+            pt = malloc(chunk);
+            if (!pt) return NTE_NO_MEMORY;
+            nt = BCryptDecrypt(s->key, s->ct_buf.data, chunk, NULL,
+                               s->nonce_or_iv, s->block_len, pt, chunk, &out_len, 0);
+            if (nt != STATUS_SUCCESS)
             {
-                BYTE *pt = malloc(avail);
-                ULONG out_len = 0;
-                if (!pt) return NTE_NO_MEMORY;
-                nt = BCryptDecrypt(s->key, s->ct_buf.data, (ULONG)avail, NULL,
-                                   s->nonce_or_iv, s->block_len, pt, (ULONG)avail, &out_len, 0);
-                if (nt != STATUS_SUCCESS)
-                {
-                    free(pt);
-                    return NTE_DECRYPTION_FAILURE;
-                }
-                s->ct_buf.len -= avail;
-                if (s->ct_buf.len)
-                    memmove(s->ct_buf.data, s->ct_buf.data + avail, s->ct_buf.len);
-                st = invoke_stream_cb(s, pt, out_len, NULL, FALSE);
-                SecureZeroMemory(pt, avail);
+                SecureZeroMemory(pt, chunk);
                 free(pt);
-                if (st != ERROR_SUCCESS) return st;
+                return NTE_DECRYPTION_FAILURE;
             }
+            s->ct_buf.len -= chunk;
+            if (s->ct_buf.len)
+                memmove(s->ct_buf.data, s->ct_buf.data + chunk, s->ct_buf.len);
+            st = invoke_stream_cb(s, pt, out_len, NULL, FALSE);
+            SecureZeroMemory(pt, chunk);
+            free(pt);
+            if (st != ERROR_SUCCESS) return st;
         }
 
         if (fFinal)
         {
+            SIZE_T ct_len;
             BYTE *pt;
             ULONG out_len = 0;
 
@@ -2355,21 +2428,43 @@ static SECURITY_STATUS stream_unprotect_process_ct(struct protect_stream *s, BOO
             if (!s->ct_buf.len || (s->ct_buf.len % s->block_len) != 0)
                 return NTE_DECRYPTION_FAILURE;
 
-            pt = malloc(s->ct_buf.len);
+            while (s->ct_buf.len > MAX_BCRYPT_CHUNK)
+            {
+                BYTE *chunk_pt = malloc(MAX_BCRYPT_CHUNK);
+                ULONG chunk_out = 0;
+                if (!chunk_pt) return NTE_NO_MEMORY;
+                nt = BCryptDecrypt(s->key, s->ct_buf.data, MAX_BCRYPT_CHUNK, NULL,
+                                   s->nonce_or_iv, s->block_len, chunk_pt, MAX_BCRYPT_CHUNK, &chunk_out, 0);
+                if (nt != STATUS_SUCCESS)
+                {
+                    SecureZeroMemory(chunk_pt, MAX_BCRYPT_CHUNK);
+                    free(chunk_pt);
+                    return NTE_DECRYPTION_FAILURE;
+                }
+                s->ct_buf.len -= MAX_BCRYPT_CHUNK;
+                memmove(s->ct_buf.data, s->ct_buf.data + MAX_BCRYPT_CHUNK, s->ct_buf.len);
+                st = invoke_stream_cb(s, chunk_pt, chunk_out, NULL, FALSE);
+                SecureZeroMemory(chunk_pt, MAX_BCRYPT_CHUNK);
+                free(chunk_pt);
+                if (st != ERROR_SUCCESS) return st;
+            }
+
+            ct_len = s->ct_buf.len;
+            pt = malloc(ct_len);
             if (!pt) return NTE_NO_MEMORY;
-            nt = BCryptDecrypt(s->key, s->ct_buf.data, (ULONG)s->ct_buf.len, NULL,
-                               s->nonce_or_iv, s->block_len, pt, (ULONG)s->ct_buf.len, &out_len,
+            nt = BCryptDecrypt(s->key, s->ct_buf.data, (ULONG)ct_len, NULL,
+                               s->nonce_or_iv, s->block_len, pt, (ULONG)ct_len, &out_len,
                                BCRYPT_BLOCK_PADDING);
             if (nt != STATUS_SUCCESS)
             {
-                SecureZeroMemory(pt, s->ct_buf.len);
+                SecureZeroMemory(pt, ct_len);
                 free(pt);
                 return NTE_DECRYPTION_FAILURE;
             }
             s->ct_buf.len = 0;
             s->finalized = TRUE;
             st = invoke_stream_cb(s, pt, out_len, NULL, TRUE);
-            SecureZeroMemory(pt, out_len);
+            SecureZeroMemory(pt, ct_len);
             free(pt);
             return st;
         }
@@ -2395,16 +2490,31 @@ static SECURITY_STATUS stream_unprotect_update(struct protect_stream *s, const B
         BYTE *tail = NULL;
 
         if (cbData && !buf_append(&s->hdr_buf, pbData, cbData))
-            return NTE_NO_MEMORY;
-        if (s->hdr_buf.len > MAX_HEADER_BYTES)
-            return NTE_BAD_DATA;
-        if (s->hdr_buf.len > 0 && s->hdr_buf.data[0] != 0x30)
-            return NTE_BAD_DATA;
+        {
+            st = NTE_NO_MEMORY;
+            goto header_fail;
+        }
+        if (s->hdr_buf.len > MAX_HEADER_BYTES || (s->hdr_buf.len > 0 && s->hdr_buf.data[0] != 0x30))
+        {
+            st = NTE_BAD_DATA;
+            goto header_fail;
+        }
 
         tst = parse_cms_header(s->hdr_buf.data, s->hdr_buf.len, &s->cms_hdr);
-        if (tst == TLV_BAD) return NTE_BAD_DATA;
+        if (tst == TLV_BAD)
+        {
+            st = NTE_BAD_DATA;
+            goto header_fail;
+        }
         if (tst == TLV_NEED_MORE)
-            return fFinal ? NTE_BAD_DATA : ERROR_SUCCESS;
+        {
+            if (fFinal)
+            {
+                st = NTE_BAD_DATA;
+                goto header_fail;
+            }
+            return ERROR_SUCCESS;
+        }
 
         s->has_cms_hdr = TRUE;
 
@@ -2412,13 +2522,17 @@ static SECURITY_STATUS stream_unprotect_update(struct protect_stream *s, const B
         if (s->is_ex)
         {
             struct protection_descriptor *desc = descriptor_from_parsed_header(&s->cms_hdr);
-            if (!desc) return NTE_NO_MEMORY;
+            if (!desc)
+            {
+                st = NTE_NO_MEMORY;
+                goto header_fail;
+            }
             st = invoke_stream_cb(s, NULL, 0, (NCRYPT_DESCRIPTOR_HANDLE)desc,
                                   s->no_decrypt ? fFinal : FALSE);
             if (st != ERROR_SUCCESS)
             {
                 free_descriptor(desc);
-                return st;
+                goto header_fail;
             }
         }
 
@@ -2431,7 +2545,7 @@ static SECURITY_STATUS stream_unprotect_update(struct protect_stream *s, const B
         }
 
         st = unwrap_cek_from_header(&s->cms_hdr, s->cek);
-        if (st != ERROR_SUCCESS) return st;
+        if (st != ERROR_SUCCESS) goto header_fail;
 
         /* Initialize streaming cipher */
         {
@@ -2449,7 +2563,11 @@ static SECURITY_STATUS stream_unprotect_update(struct protect_stream *s, const B
                 nt = BCryptSetProperty(s->alg, BCRYPT_CHAINING_MODE, (UCHAR *)mode, mode_size, 0);
             if (nt == STATUS_SUCCESS)
                 nt = BCryptGenerateSymmetricKey(s->alg, &s->key, NULL, 0, s->cek, s->cms_hdr.cek_len, 0);
-            if (nt != STATUS_SUCCESS) return ncrypt_map_ntstatus(nt);
+            if (nt != STATUS_SUCCESS)
+            {
+                st = ncrypt_map_ntstatus(nt);
+                goto header_fail;
+            }
 
             if (s->is_gcm)
             {
@@ -2476,14 +2594,21 @@ static SECURITY_STATUS stream_unprotect_update(struct protect_stream *s, const B
         else
         {
             s->constructed_def_left = s->cms_hdr.content_def_len;
-            s->cstate = CHUNK_TAG;
+            if (!s->cms_hdr.content_indefinite && s->constructed_def_left == 0)
+                s->cstate = s->outer_eocs_needed ? CHUNK_OUTER_EOC : CHUNK_DONE;
+            else
+                s->cstate = CHUNK_TAG;
         }
 
         tail_len = s->hdr_buf.len - s->cms_hdr.header_consumed;
         if (tail_len)
         {
             tail = malloc(tail_len);
-            if (!tail) return NTE_NO_MEMORY;
+            if (!tail)
+            {
+                st = NTE_NO_MEMORY;
+                goto header_fail;
+            }
             memcpy(tail, s->hdr_buf.data + s->cms_hdr.header_consumed, tail_len);
         }
         buf_free(&s->hdr_buf);
@@ -2493,19 +2618,47 @@ static SECURITY_STATUS stream_unprotect_update(struct protect_stream *s, const B
         {
             st = feed_payload_bytes(s, tail, tail_len);
             free(tail);
-            if (st != ERROR_SUCCESS) return st;
+            if (st != ERROR_SUCCESS)
+            {
+                s->failed = TRUE;
+                return st;
+            }
         }
 
-        return stream_unprotect_process_ct(s, fFinal);
+        st = stream_unprotect_process_ct(s, fFinal);
+        if (st != ERROR_SUCCESS) s->failed = TRUE;
+        return st;
+
+    header_fail:
+        if (s->key) { BCryptDestroyKey(s->key); s->key = NULL; }
+        if (s->alg) { BCryptCloseAlgorithmProvider(s->alg, 0); s->alg = NULL; }
+        SecureZeroMemory(s->cek, sizeof(s->cek));
+        SecureZeroMemory(s->nonce_or_iv, sizeof(s->nonce_or_iv));
+        SecureZeroMemory(s->mac_ctx, sizeof(s->mac_ctx));
+        SecureZeroMemory(s->tag, sizeof(s->tag));
+        buf_free(&s->hdr_buf);
+        if (s->has_cms_hdr)
+        {
+            free_parsed_cms_header(&s->cms_hdr);
+            s->has_cms_hdr = FALSE;
+        }
+        s->failed = TRUE;
+        return st;
     }
 
     /* UNP_PAYLOAD */
     if (cbData)
     {
         st = feed_payload_bytes(s, pbData, cbData);
-        if (st != ERROR_SUCCESS) return st;
+        if (st != ERROR_SUCCESS)
+        {
+            s->failed = TRUE;
+            return st;
+        }
     }
-    return stream_unprotect_process_ct(s, fFinal);
+    st = stream_unprotect_process_ct(s, fFinal);
+    if (st != ERROR_SUCCESS) s->failed = TRUE;
+    return st;
 }
 
 SECURITY_STATUS WINAPI NCryptStreamUpdate(NCRYPT_STREAM_HANDLE hStream, const BYTE *pbData,
@@ -2515,7 +2668,7 @@ SECURITY_STATUS WINAPI NCryptStreamUpdate(NCRYPT_STREAM_HANDLE hStream, const BY
 
     TRACE("(%p, %p, %Iu, %d)\n", hStream, pbData, cbData, fFinal);
 
-    if (!s || s->finalized) return NTE_INVALID_HANDLE;
+    if (!s || s->finalized || s->failed) return NTE_INVALID_HANDLE;
     if (!pbData && cbData) return NTE_INVALID_PARAMETER;
     if (s->total_bytes + cbData < s->total_bytes) return STATUS_INTEGER_OVERFLOW;
     s->total_bytes += cbData;

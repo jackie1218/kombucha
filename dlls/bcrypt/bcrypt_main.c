@@ -1189,6 +1189,16 @@ static NTSTATUS parse_chain_mode( enum alg_id id, const WCHAR *str, enum chain_m
     return STATUS_NOT_SUPPORTED;
 }
 
+static BOOL has_nul_wchar( const UCHAR *buf, ULONG cb )
+{
+    ULONG i, count = cb / sizeof(WCHAR);
+    const WCHAR *w = (const WCHAR *)buf;
+    if (!buf || cb < sizeof(WCHAR)) return FALSE;
+    for (i = 0; i < count; i++)
+        if (!w[i]) return TRUE;
+    return FALSE;
+}
+
 static NTSTATUS set_alg_property( struct algorithm *alg, const WCHAR *prop, UCHAR *value, ULONG size, ULONG flags )
 {
     NTSTATUS status;
@@ -1209,7 +1219,7 @@ static NTSTATUS set_alg_property( struct algorithm *alg, const WCHAR *prop, UCHA
         if (!wcscmp( prop, BCRYPT_CHAINING_MODE ))
         {
             enum chain_mode new_mode = alg->chain_mode;
-            if (!value) return STATUS_INVALID_PARAMETER;
+            if (!value || (size && !has_nul_wchar( value, size ))) return STATUS_INVALID_PARAMETER;
             if ((status = parse_chain_mode( alg->id, (const WCHAR *)value, &new_mode ))) return status;
             alg->chain_mode = new_mode;
             alg->msg_block_len = default_msg_block_len( alg->id, new_mode );
@@ -1247,7 +1257,7 @@ static NTSTATUS set_alg_property( struct algorithm *alg, const WCHAR *prop, UCHA
     case ALG_ID_ECDSA:
         if (!wcscmp( prop, BCRYPT_ECC_CURVE_NAME ))
         {
-            if (!value) return STATUS_INVALID_PARAMETER;
+            if (!value || !has_nul_wchar( value, size )) return STATUS_INVALID_PARAMETER;
             TRACE( "curve %s\n", debugstr_w((const WCHAR *)value) );
             if (!wcscmp( (const WCHAR *)value, BCRYPT_ECC_CURVE_25519 ))
             {
@@ -1312,16 +1322,6 @@ static NTSTATUS set_dh_parameters( struct key *key, const UCHAR *buf, ULONG size
         return STATUS_INTERNAL_ERROR;
 
     return STATUS_SUCCESS;
-}
-
-static BOOL has_nul_wchar( const UCHAR *buf, ULONG cb )
-{
-    ULONG i, count = cb / sizeof(WCHAR);
-    const WCHAR *w = (const WCHAR *)buf;
-    if (!buf || cb < sizeof(WCHAR)) return FALSE;
-    for (i = 0; i < count; i++)
-        if (!w[i]) return TRUE;
-    return FALSE;
 }
 
 static const SYMCRYPT_MAC *get_hmac_from_hash( const WCHAR *alg )
@@ -1424,20 +1424,43 @@ static NTSTATUS set_key_property( struct key *key, const WCHAR *prop, UCHAR *val
     {
         enum chain_mode new_mode = key->s.mode;
         NTSTATUS st;
+        SYMCRYPT_ERROR sc_err = SYMCRYPT_NO_ERROR;
         if (!is_symmetric_key( key ) || builtin_algorithms[key->alg_id].class != BCRYPT_CIPHER_INTERFACE)
             return STATUS_NOT_SUPPORTED;
-        if (!value) return STATUS_INVALID_PARAMETER;
+        if (!value || (size && !has_nul_wchar( value, size ))) return STATUS_INVALID_PARAMETER;
         if ((st = parse_chain_mode( key->alg_id, (const WCHAR *)value, &new_mode ))) return st;
         EnterCriticalSection( &key->s.cs );
         if (new_mode == CHAIN_MODE_GCM && key->s.mode != CHAIN_MODE_GCM && key->alg_id == ALG_ID_AES)
         {
-            key->s.expanded = &key->s.gcm.expanded;
-            SymCryptGcmExpandKey( key->s.expanded, SymCryptAesBlockCipher, key->s.secret, key->s.secret_len );
+            secure_zero( &key->s.aes, sizeof(key->s.aes) );
+            sc_err = SymCryptGcmExpandKey( &key->s.gcm.expanded, SymCryptAesBlockCipher,
+                                           key->s.secret, key->s.secret_len );
+            if (sc_err == SYMCRYPT_NO_ERROR)
+                key->s.expanded = &key->s.gcm.expanded;
+            else
+            {
+                secure_zero( &key->s.gcm, sizeof(key->s.gcm) );
+                SymCryptAesExpandKey( &key->s.aes.expanded, key->s.secret, key->s.secret_len );
+                key->s.expanded = &key->s.aes.expanded;
+                LeaveCriticalSection( &key->s.cs );
+                return STATUS_INTERNAL_ERROR;
+            }
         }
         else if (new_mode != CHAIN_MODE_GCM && key->s.mode == CHAIN_MODE_GCM && key->alg_id == ALG_ID_AES)
         {
-            key->s.expanded = &key->s.aes.expanded;
-            SymCryptAesExpandKey( key->s.expanded, key->s.secret, key->s.secret_len );
+            secure_zero( &key->s.gcm, sizeof(key->s.gcm) );
+            sc_err = SymCryptAesExpandKey( &key->s.aes.expanded, key->s.secret, key->s.secret_len );
+            if (sc_err == SYMCRYPT_NO_ERROR)
+                key->s.expanded = &key->s.aes.expanded;
+            else
+            {
+                secure_zero( &key->s.aes, sizeof(key->s.aes) );
+                SymCryptGcmExpandKey( &key->s.gcm.expanded, SymCryptAesBlockCipher,
+                                      key->s.secret, key->s.secret_len );
+                key->s.expanded = &key->s.gcm.expanded;
+                LeaveCriticalSection( &key->s.cs );
+                return STATUS_INTERNAL_ERROR;
+            }
         }
         key->s.mode = new_mode;
         key->s.msg_block_len = default_msg_block_len( key->alg_id, new_mode );
@@ -1472,6 +1495,7 @@ static NTSTATUS set_key_property( struct key *key, const WCHAR *prop, UCHAR *val
     }
     else if (!wcscmp( prop, BCRYPT_KEY_LENGTH ))
     {
+        if (is_symmetric_key( key )) return STATUS_NOT_SUPPORTED;
         if (!value || size < sizeof(DWORD)) return STATUS_INVALID_PARAMETER;
         key->a.bitlen = *(DWORD*)value;
         return STATUS_SUCCESS;
@@ -2136,8 +2160,8 @@ static void destroy_key( struct key *key )
     {
         secure_zero( key->s.secret, key->s.secret_len );
         free( key->s.secret );
-        secure_zero( key->s.vector, sizeof(key->s.vector) );
         DeleteCriticalSection( &key->s.cs );
+        secure_zero( &key->s, sizeof(key->s) );
     }
     else
     {
@@ -2481,6 +2505,7 @@ static NTSTATUS decrypt_gcm( struct key *key, const UCHAR *input, ULONG input_le
         return STATUS_INVALID_PARAMETER;
 
     if (!output && !in_progress && !chaining) return STATUS_SUCCESS;
+    if (!output && input && input_len) return STATUS_INVALID_PARAMETER;
     if (output && output_len < *ret_len) return STATUS_BUFFER_TOO_SMALL;
 
     if (!chaining && !in_progress)
@@ -2510,6 +2535,7 @@ static NTSTATUS decrypt_gcm( struct key *key, const UCHAR *input, ULONG input_le
         else
         {
             error = SymCryptGcmDecryptFinal( &key->s.gcm.state, info->pbTag, info->cbTag );
+            secure_zero( &key->s.gcm.state, sizeof(key->s.gcm.state) );
             info->dwFlags &= ~BCRYPT_AUTH_MODE_IN_PROGRESS_FLAG;
         }
         LeaveCriticalSection( &key->s.cs );
@@ -2878,7 +2904,11 @@ static NTSTATUS encrypt_ecb( const struct key *key, const UCHAR *input, ULONG in
     ULONG bytes_left, offset, block_size = key->s.block_size;
     UCHAR buf[BLOCK_LENGTH_MAX];
 
-    if (flags & BCRYPT_BLOCK_PADDING) *ret_len = (input_len + block_size) & ~(block_size - 1);
+    if (flags & BCRYPT_BLOCK_PADDING)
+    {
+        if (input_len > MAXDWORD - block_size) return STATUS_INVALID_BUFFER_SIZE;
+        *ret_len = (input_len + block_size) & ~(block_size - 1);
+    }
     else if (input_len & (block_size - 1)) return STATUS_INVALID_BUFFER_SIZE;
 
     if (!output) return STATUS_SUCCESS;
@@ -2914,7 +2944,9 @@ static NTSTATUS encrypt_gcm( struct key *key, const UCHAR *input, ULONG input_le
         return STATUS_INVALID_PARAMETER;
 
     if (!chaining && !in_progress && input && !input_len) return STATUS_SUCCESS;
-    if (output_len < *ret_len) return STATUS_BUFFER_TOO_SMALL;
+    if (!output && input && input_len)
+        return (!chaining && !in_progress && !output_len) ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER;
+    if (output && output_len < *ret_len) return STATUS_BUFFER_TOO_SMALL;
 
     if (!chaining && !in_progress)
     {
@@ -2943,6 +2975,7 @@ static NTSTATUS encrypt_gcm( struct key *key, const UCHAR *input, ULONG input_le
         else
         {
             SymCryptGcmEncryptFinal( &key->s.gcm.state, info->pbTag, info->cbTag );
+            secure_zero( &key->s.gcm.state, sizeof(key->s.gcm.state) );
             info->dwFlags &= ~BCRYPT_AUTH_MODE_IN_PROGRESS_FLAG;
         }
         LeaveCriticalSection( &key->s.cs );
@@ -2958,7 +2991,11 @@ static NTSTATUS encrypt_vector( struct key *key, const UCHAR *input, ULONG input
     UCHAR buf[BLOCK_LENGTH_MAX], *out;
     const UCHAR *in;
 
-    if (flags & BCRYPT_BLOCK_PADDING) *ret_len = (input_len + block_size) & ~(block_size - 1);
+    if (flags & BCRYPT_BLOCK_PADDING)
+    {
+        if (input_len > MAXDWORD - block_size) return STATUS_INVALID_BUFFER_SIZE;
+        *ret_len = (input_len + block_size) & ~(block_size - 1);
+    }
     else if (input_len % unit) return STATUS_INVALID_BUFFER_SIZE;
 
     if (!output) return STATUS_SUCCESS;
@@ -3029,7 +3066,9 @@ static NTSTATUS encrypt_symmetric( struct key *key, const UCHAR *input, ULONG in
     if (key->s.mode == CHAIN_MODE_ECB && iv) return STATUS_INVALID_PARAMETER;
     if (key->s.mode == CHAIN_MODE_GCM && (flags & BCRYPT_BLOCK_PADDING))
     {
-        ULONG padded_len = (input_len + key->s.block_size) & ~(key->s.block_size - 1);
+        ULONG padded_len;
+        if (input_len > MAXDWORD - key->s.block_size) return STATUS_INVALID_BUFFER_SIZE;
+        padded_len = (input_len + key->s.block_size) & ~(key->s.block_size - 1);
         *ret_len = padded_len;
         if (!output) return STATUS_SUCCESS;
         if (output_len < padded_len) return STATUS_BUFFER_TOO_SMALL;
@@ -5256,8 +5295,13 @@ static NTSTATUS derive_key_sp80056a_concat( struct secret *secret, const BCryptB
         return STATUS_SUCCESS;
     }
 
-    for (i = 0; i < 5; i++)
-        if (parts[i]) info_len += parts[i]->cbBuffer;
+    {
+        ULONGLONG total = 0;
+        for (i = 0; i < 5; i++)
+            if (parts[i]) total += parts[i]->cbBuffer;
+        if (total > MAXDWORD) return STATUS_INVALID_PARAMETER;
+        info_len = (ULONG)total;
+    }
 
     if (!(info_buf = malloc( info_len ? info_len : 1 ))) return STATUS_NO_MEMORY;
     for (i = 0; i < 5; i++)
@@ -5487,7 +5531,7 @@ static NTSTATUS key_derivation_sp800108( const struct key *key, BCryptBufferDesc
 
     if (has_bits)
     {
-        out_bytes = (key_bits + 7) / 8;
+        out_bytes = (key_bits - 1) / 8 + 1;
         if (output_len < out_bytes) return STATUS_BUFFER_TOO_SMALL;
         L_bits = key_bits;
     }
@@ -5601,14 +5645,17 @@ static NTSTATUS key_derivation_sp80056a( const struct key *key, BCryptBufferDesc
     }
     else
     {
+        ULONGLONG total = 0;
         if (!parts[0] || !parts[1] || !parts[2]) return STATUS_INVALID_PARAMETER;
         for (i = 0; i < 5; i++)
-            if (parts[i]) info_len += parts[i]->cbBuffer;
+            if (parts[i]) total += parts[i]->cbBuffer;
+        if (total > MAXDWORD) return STATUS_INVALID_PARAMETER;
+        info_len = (ULONG)total;
     }
 
     if (has_bits)
     {
-        out_bytes = (key_bits + 7) / 8;
+        out_bytes = (key_bits - 1) / 8 + 1;
         if (output_len < out_bytes) return STATUS_BUFFER_TOO_SMALL;
     }
     else out_bytes = output_len;
@@ -5691,7 +5738,7 @@ static NTSTATUS key_derivation_pbkdf2( const struct key *key, BCryptBufferDesc *
 
     if (has_bits)
     {
-        out_bytes = (key_bits + 7) / 8;
+        out_bytes = (key_bits - 1) / 8 + 1;
         if (output_len < out_bytes) return STATUS_BUFFER_TOO_SMALL;
     }
     else out_bytes = output_len;

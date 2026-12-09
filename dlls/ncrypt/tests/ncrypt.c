@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <windef.h>
 #include <winbase.h>
+#include <winreg.h>
 #include <ncrypt.h>
 #include <ncryptprotect.h>
 #include <bcrypt.h>
@@ -2126,6 +2127,405 @@ static void test_dpapi_ng_streaming(void)
     NCryptCloseProtectionDescriptor(desc);
 }
 
+static void test_hardening_regressions(void)
+{
+    NCRYPT_PROV_HANDLE prov = 0;
+    NCRYPT_KEY_HANDLE key = 0, key2 = 0, reopened = 0;
+    NCRYPT_SECRET_HANDLE sec1 = 0, sec2 = 0;
+    NCRYPT_DESCRIPTOR_HANDLE desc = NULL;
+    NCRYPT_STREAM_HANDLE sh = NULL;
+    NCRYPT_PROTECT_STREAM_INFO sinfo;
+    NCRYPT_PROTECT_STREAM_INFO_EX sinfo_ex;
+    struct stream_accum enc, dec;
+    BCRYPT_KEY_DATA_BLOB_HEADER kdh;
+    BYTE kblob[sizeof(BCRYPT_KEY_DATA_BLOB_HEADER) + 16];
+    BYTE *protected_blob = NULL, *pub_blob = NULL;
+    ULONG protected_len = 0, pub_len = 0;
+    DWORD bitlen = 0, res = 0;
+    WCHAR non_nul[8] = { 'C','h','a','i','n','i','n','g' };
+    WCHAR non_nul_name[4] = { 't','e','s','t' };
+    NCryptBuffer kbuf;
+    NCryptBufferDesc kdesc;
+    SECURITY_STATUS ret;
+
+    ret = NCryptOpenStorageProvider(&prov, MS_KEY_STORAGE_PROVIDER, 0);
+    ok(ret == ERROR_SUCCESS, "OpenStorageProvider got %#lx\n", ret);
+
+    /* 1. Non-NUL BCRYPT_CHAINING_MODE on NCrypt key must return NTE_INVALID_PARAMETER */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "CreatePersistedKey AES got %#lx\n", ret);
+    ret = NCryptSetProperty(key, BCRYPT_CHAINING_MODE, (BYTE *)non_nul, sizeof(non_nul), 0);
+    ok(ret == NTE_INVALID_PARAMETER, "non-NUL chaining mode got %#lx\n", ret);
+    NCryptFreeObject(key);
+
+    /* 2. NCryptImportKey: 32-bit cbKeyData wrap, non-NUL key name, invalid name, NTE_EXISTS */
+    kdh.dwMagic = BCRYPT_KEY_DATA_BLOB_MAGIC;
+    kdh.dwVersion = BCRYPT_KEY_DATA_BLOB_VERSION1;
+    kdh.cbKeyData = 0xffffffffu;
+    ret = NCryptImportKey(prov, 0, BCRYPT_KEY_DATA_BLOB, NULL, &key, (BYTE *)&kdh, sizeof(kdh), 0);
+    ok(ret == NTE_BAD_DATA, "cbKeyData wrap got %#lx\n", ret);
+
+    kdh.cbKeyData = 16;
+    memcpy(kblob, &kdh, sizeof(kdh));
+    memset(kblob + sizeof(kdh), 0x42, 16);
+
+    kbuf.BufferType = NCRYPTBUFFER_PKCS_KEY_NAME;
+    kbuf.pvBuffer = non_nul_name;
+    kbuf.cbBuffer = sizeof(non_nul_name);
+    kdesc.ulVersion = NCRYPTBUFFER_VERSION;
+    kdesc.cBuffers = 1;
+    kdesc.pBuffers = &kbuf;
+    ret = NCryptImportKey(prov, 0, BCRYPT_KEY_DATA_BLOB, &kdesc, &key, kblob, sizeof(kblob), 0);
+    ok(ret == NTE_INVALID_PARAMETER, "non-NUL PKCS_KEY_NAME got %#lx\n", ret);
+
+    kbuf.pvBuffer = (void *)L"\\\\~\\badname";
+    kbuf.cbBuffer = sizeof(L"\\\\~\\badname");
+    ret = NCryptImportKey(prov, 0, BCRYPT_KEY_DATA_BLOB, &kdesc, &key, kblob, sizeof(kblob), 0);
+    ok(ret == NTE_INVALID_PARAMETER, "bad prefix key name got %#lx\n", ret);
+
+    kbuf.pvBuffer = (void *)L"wine_import_dup_test";
+    kbuf.cbBuffer = sizeof(L"wine_import_dup_test");
+    ret = NCryptImportKey(prov, 0, BCRYPT_KEY_DATA_BLOB, &kdesc, &key, kblob, sizeof(kblob), NCRYPT_OVERWRITE_KEY_FLAG);
+    ok(ret == ERROR_SUCCESS, "first import got %#lx\n", ret);
+    ret = NCryptImportKey(prov, 0, BCRYPT_KEY_DATA_BLOB, &kdesc, &key2, kblob, sizeof(kblob), 0);
+    ok(ret == NTE_EXISTS, "duplicate import without overwrite got %#lx\n", ret);
+    ret = NCryptImportKey(prov, 0, BCRYPT_KEY_DATA_BLOB, &kdesc, &key2, kblob, sizeof(kblob), NCRYPT_OVERWRITE_KEY_FLAG);
+    ok(ret == ERROR_SUCCESS, "duplicate import with overwrite got %#lx\n", ret);
+    NCryptFreeObject(key);
+    NCryptDeleteKey(key2, 0);
+
+    /* 3. Persisted generic ECDH key with nistP384 curve reopens with right curve & derives secret */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_ECDH_ALGORITHM, L"wine_ecdh_p384_persist",
+                                   0, NCRYPT_OVERWRITE_KEY_FLAG);
+    ok(ret == ERROR_SUCCESS, "CreatePersistedKey generic ECDH got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_ECC_CURVE_NAME_PROPERTY, (BYTE *)BCRYPT_ECC_CURVE_SECP384R1,
+                            sizeof(BCRYPT_ECC_CURVE_SECP384R1), 0);
+    ok(ret == ERROR_SUCCESS, "set nistP384 curve got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "Finalize generic ECDH P384 got %#lx\n", ret);
+    NCryptFreeObject(key);
+
+    ret = NCryptOpenKey(prov, &reopened, L"wine_ecdh_p384_persist", 0, 0);
+    ok(ret == ERROR_SUCCESS, "OpenKey persisted generic ECDH P384 got %#lx\n", ret);
+    ret = NCryptGetProperty(reopened, NCRYPT_LENGTH_PROPERTY, (BYTE *)&bitlen, sizeof(bitlen), &res, 0);
+    ok(ret == ERROR_SUCCESS && bitlen == 384, "reopened ECDH P384 bitlen got %#lx, %lu\n", ret, bitlen);
+
+    ret = NCryptCreatePersistedKey(prov, &key2, BCRYPT_ECDH_P384_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "Create ECDH_P384 peer got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key2, 0);
+    ok(ret == ERROR_SUCCESS, "Finalize peer got %#lx\n", ret);
+    ret = NCryptExportKey(key2, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, NULL, 0, &pub_len, 0);
+    ok(ret == ERROR_SUCCESS && pub_len > 0, "Export peer pub size got %#lx\n", ret);
+    pub_blob = malloc(pub_len);
+    ret = NCryptExportKey(key2, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, pub_blob, pub_len, &pub_len, 0);
+    ok(ret == ERROR_SUCCESS, "Export peer pub got %#lx\n", ret);
+    ret = NCryptImportKey(prov, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, &key, pub_blob, pub_len, 0);
+    ok(ret == ERROR_SUCCESS, "Import peer pub got %#lx\n", ret);
+    free(pub_blob);
+    ret = NCryptSecretAgreement(reopened, key, &sec1, 0);
+    ok(ret == ERROR_SUCCESS, "SecretAgreement with reopened generic ECDH P384 got %#lx\n", ret);
+    NCryptFreeObject(key);
+    ret = NCryptExportKey(reopened, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, NULL, 0, &pub_len, 0);
+    ok(ret == ERROR_SUCCESS && pub_len > 0, "Export reopened pub size got %#lx\n", ret);
+    pub_blob = malloc(pub_len);
+    ret = NCryptExportKey(reopened, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, pub_blob, pub_len, &pub_len, 0);
+    ok(ret == ERROR_SUCCESS, "Export reopened pub got %#lx\n", ret);
+    ret = NCryptImportKey(prov, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, &key, pub_blob, pub_len, 0);
+    ok(ret == ERROR_SUCCESS, "Import reopened pub got %#lx\n", ret);
+    free(pub_blob);
+    ret = NCryptSecretAgreement(key2, key, &sec2, 0);
+    ok(ret == ERROR_SUCCESS, "Peer SecretAgreement got %#lx\n", ret);
+    {
+        BYTE k1[32], k2[32];
+        DWORD l1 = 0, l2 = 0;
+        NCryptBuffer hbuf = { sizeof(BCRYPT_SHA256_ALGORITHM), KDF_HASH_ALGORITHM, (void *)BCRYPT_SHA256_ALGORITHM };
+        NCryptBufferDesc hdesc = { NCRYPTBUFFER_VERSION, 1, &hbuf };
+        ret = NCryptDeriveKey(sec1, BCRYPT_KDF_HASH, &hdesc, k1, sizeof(k1), &l1, 0);
+        ok(ret == ERROR_SUCCESS && l1 == 32, "DeriveKey sec1 got %#lx\n", ret);
+        ret = NCryptDeriveKey(sec2, BCRYPT_KDF_HASH, &hdesc, k2, sizeof(k2), &l2, 0);
+        ok(ret == ERROR_SUCCESS && l2 == 32, "DeriveKey sec2 got %#lx\n", ret);
+        ok(!memcmp(k1, k2, 32), "reopened ECDH P384 derived key mismatch\n");
+    }
+    NCryptFreeObject(sec1);
+    NCryptFreeObject(sec2);
+    NCryptFreeObject(key);
+    NCryptFreeObject(key2);
+    NCryptDeleteKey(reopened, 0);
+    NCryptFreeObject(prov);
+
+    /* 4. NCryptProtectSecret 32-bit cbData wrap check */
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user", 0, &desc);
+    ok(ret == ERROR_SUCCESS, "CreateProtectionDescriptor got %#lx\n", ret);
+    ret = NCryptProtectSecret(desc, 0, kblob, 0xfffffff8u, NULL, NULL, &protected_blob, &protected_len);
+    ok(ret == NTE_INVALID_PARAMETER, "ProtectSecret cbData wrap got %#lx\n", ret);
+
+    /* 5. NCryptQueryProtectionDescriptorName with odd-byte REG_SZ value must not overflow buffer */
+    {
+        HMODULE adv = LoadLibraryA("advapi32.dll");
+        if (adv)
+        {
+            LSTATUS (WINAPI *pRegCreateKeyExW)(HKEY, LPCWSTR, DWORD, LPWSTR, DWORD, REGSAM,
+                                               const LPSECURITY_ATTRIBUTES, PHKEY, LPDWORD);
+            LSTATUS (WINAPI *pRegSetValueExW)(HKEY, LPCWSTR, DWORD, DWORD, const BYTE *, DWORD);
+            LSTATUS (WINAPI *pRegDeleteValueW)(HKEY, LPCWSTR);
+            LSTATUS (WINAPI *pRegCloseKey)(HKEY);
+            HKEY hkey = NULL;
+
+            pRegCreateKeyExW = (void *)GetProcAddress(adv, "RegCreateKeyExW");
+            pRegSetValueExW = (void *)GetProcAddress(adv, "RegSetValueExW");
+            pRegDeleteValueW = (void *)GetProcAddress(adv, "RegDeleteValueW");
+            pRegCloseKey = (void *)GetProcAddress(adv, "RegCloseKey");
+            if (pRegCreateKeyExW && pRegSetValueExW && pRegDeleteValueW && pRegCloseKey &&
+                pRegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Cryptography\\NProtect\\NamedDescriptors",
+                                 0, NULL, 0, KEY_SET_VALUE, NULL, &hkey, NULL) == ERROR_SUCCESS)
+            {
+                static const BYTE odd_val[21] = {
+                    'L',0,'O',0,'C',0,'A',0,'L',0,'=',0,'u',0,'s',0,'e',0,'r',0, 'X'
+                };
+                WCHAR qbuf[16];
+                SIZE_T qlen = 0;
+
+                pRegSetValueExW(hkey, L"WineOddByteTest", 0, REG_SZ, odd_val, sizeof(odd_val));
+                ret = NCryptQueryProtectionDescriptorName(L"WineOddByteTest", NULL, &qlen, 0);
+                ok(ret == ERROR_SUCCESS && qlen == 11, "odd-byte query size got %#lx, %Iu\n", ret, qlen);
+                memset(qbuf, 0xaa, sizeof(qbuf));
+                ret = NCryptQueryProtectionDescriptorName(L"WineOddByteTest", qbuf, &qlen, 0);
+                ok(ret == ERROR_SUCCESS && qlen == 11 && !wcscmp(qbuf, L"LOCAL=user") && qbuf[11] == 0xaaaa,
+                   "odd-byte query value got %#lx, %Iu, canary=%#x\n", ret, qlen, qbuf[11]);
+                pRegDeleteValueW(hkey, L"WineOddByteTest");
+                pRegCloseKey(hkey);
+            }
+            FreeLibrary(adv);
+        }
+    }
+
+    /* 6. DPAPI-NG streaming ASN.1 state-machine regressions */
+    {
+        static const BYTE sample[32] = "0123456789abcdef0123456789ABCDEF";
+        SIZE_T hdr_len = 0, i;
+
+        /* Generate an indefinite-outer streamed blob of 32 bytes (48 bytes ct+tag) */
+        memset(&enc, 0, sizeof(enc));
+        sinfo.pfnStreamOutput = stream_cb;
+        sinfo.pvCallbackCtxt = &enc;
+        ret = NCryptStreamOpenToProtect(desc, 0, NULL, &sinfo, &sh);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+        hdr_len = enc.len; /* ends with A0 80 */
+        ret = NCryptStreamUpdate(sh, sample, sizeof(sample), TRUE);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+        NCryptStreamClose(sh);
+
+        /* Verify layout: hdr ends with A0 80, followed by 04 30 <48B> + 10 zero bytes */
+        ok(hdr_len >= 2 && enc.data[hdr_len - 2] == 0xa0 && enc.data[hdr_len - 1] == 0x80 &&
+           enc.len == hdr_len + 2 + 48 + 10 && enc.data[hdr_len] == 0x04 && enc.data[hdr_len + 1] == 48,
+           "unexpected streamed layout (hdr=%Iu, total=%Iu)\n", hdr_len, enc.len);
+
+        if (hdr_len >= 2 && enc.len == hdr_len + 2 + 48 + 10)
+        {
+            const BYTE *ct48 = enc.data + hdr_len + 2;
+            BYTE *blob_prim_indef, *blob_cons_def, *blob_bad_short;
+            SIZE_T len_prim_indef, len_cons_def, len_bad_short;
+
+            /* 6a. Primitive definite 0x80 inside 4 indefinite outer containers (+ 8 EOC bytes) */
+            len_prim_indef = (hdr_len - 2) + 2 + 48 + 8;
+            blob_prim_indef = malloc(len_prim_indef);
+            memcpy(blob_prim_indef, enc.data, hdr_len - 2);
+            blob_prim_indef[hdr_len - 2] = 0x80;
+            blob_prim_indef[hdr_len - 1] = 48;
+            memcpy(blob_prim_indef + hdr_len, ct48, 48);
+            memset(blob_prim_indef + hdr_len + 48, 0, 8);
+
+            /* Feed in one call */
+            memset(&dec, 0, sizeof(dec));
+            sinfo.pfnStreamOutput = stream_cb;
+            sinfo.pvCallbackCtxt = &dec;
+            ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+            ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+            ret = NCryptStreamUpdate(sh, blob_prim_indef, len_prim_indef, TRUE);
+            ok(ret == ERROR_SUCCESS && dec.saw_final && dec.len == sizeof(sample) &&
+               !memcmp(dec.data, sample, sizeof(sample)),
+               "prim 0x80 + outer EOCs single-call got %#lx (len=%Iu)\n", ret, dec.len);
+            NCryptStreamClose(sh);
+            free(dec.data);
+
+            /* Feed split: header+payload first, then outer EOCs 1 byte at a time */
+            memset(&dec, 0, sizeof(dec));
+            ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+            ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+            ret = NCryptStreamUpdate(sh, blob_prim_indef, hdr_len + 48, FALSE);
+            ok(ret == ERROR_SUCCESS, "prim 0x80 payload part got %#lx\n", ret);
+            for (i = 0; i < 8; i++)
+            {
+                ret = NCryptStreamUpdate(sh, blob_prim_indef + hdr_len + 48 + i, 1, i == 7);
+                ok(ret == ERROR_SUCCESS, "prim 0x80 EOC byte %Iu got %#lx\n", i, ret);
+            }
+            ok(dec.saw_final && dec.len == sizeof(sample) && !memcmp(dec.data, sample, sizeof(sample)),
+               "prim 0x80 + outer EOCs split mismatch (len=%Iu)\n", dec.len);
+            NCryptStreamClose(sh);
+            free(dec.data);
+            free(blob_prim_indef);
+
+            /* 6b. Definite constructed 0xA0 (two 04 18 chunks) inside 4 indefinite outer containers */
+            len_cons_def = (hdr_len - 2) + 2 + (2 + 24) + (2 + 24) + 8;
+            blob_cons_def = malloc(len_cons_def);
+            memcpy(blob_cons_def, enc.data, hdr_len - 2);
+            blob_cons_def[hdr_len - 2] = 0xa0;
+            blob_cons_def[hdr_len - 1] = 52;
+            blob_cons_def[hdr_len] = 0x04;
+            blob_cons_def[hdr_len + 1] = 24;
+            memcpy(blob_cons_def + hdr_len + 2, ct48, 24);
+            blob_cons_def[hdr_len + 26] = 0x04;
+            blob_cons_def[hdr_len + 27] = 24;
+            memcpy(blob_cons_def + hdr_len + 28, ct48 + 24, 24);
+            memset(blob_cons_def + hdr_len + 52, 0, 8);
+
+            memset(&dec, 0, sizeof(dec));
+            ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+            ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+            for (i = 0; i < len_cons_def; i++)
+            {
+                ret = NCryptStreamUpdate(sh, blob_cons_def + i, 1, i + 1 == len_cons_def);
+                ok(ret == ERROR_SUCCESS, "cons def 0xA0 byte %Iu got %#lx\n", i, ret);
+                if (ret != ERROR_SUCCESS) break;
+            }
+            ok(dec.saw_final && dec.len == sizeof(sample) && !memcmp(dec.data, sample, sizeof(sample)),
+               "cons def 0xA0 mismatch (len=%Iu)\n", dec.len);
+            NCryptStreamClose(sh);
+            free(dec.data);
+
+            /* 6c. Malformed short-form 0x04 chunk exceeding constructed_def_left -> NTE_BAD_DATA */
+            len_bad_short = len_cons_def;
+            blob_bad_short = malloc(len_bad_short);
+            memcpy(blob_bad_short, blob_cons_def, len_bad_short);
+            blob_bad_short[hdr_len + 1] = 60; /* > remaining 50 bytes */
+            memset(&dec, 0, sizeof(dec));
+            ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+            ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+            ret = NCryptStreamUpdate(sh, blob_bad_short, len_bad_short, TRUE);
+            ok(ret == NTE_BAD_DATA, "bad short-form chunk length got %#lx\n", ret);
+            /* Subsequent Update on failed stream must fail cleanly without leaking */
+            ret = NCryptStreamUpdate(sh, blob_bad_short, 4, TRUE);
+            ok(ret == NTE_INVALID_HANDLE, "post-error Update got %#lx\n", ret);
+            NCryptStreamClose(sh);
+            free(dec.data);
+            free(blob_bad_short);
+            free(blob_cons_def);
+        }
+
+        /* 6d. Definite constructed 0xA0 with 0 outer EOCs (no trailing bytes before fFinal) */
+        ret = NCryptProtectSecret(desc, 0, sample, sizeof(sample), NULL, NULL, &protected_blob, &protected_len);
+        ok(ret == ERROR_SUCCESS && protected_len > 50, "ProtectSecret got %#lx\n", ret);
+        if (ret == ERROR_SUCCESS && protected_len > 50 &&
+            protected_blob[protected_len - 50] == 0x80 && protected_blob[protected_len - 49] == 48)
+        {
+            /* Rewrite 4 outer definite DER lengths (+4 bytes) and replace 80 30 <48B> with A0 34 04 18 <24B> 04 18 <24B> */
+            BYTE *def_a0 = malloc(protected_len + 4);
+            const BYTE *ct48 = protected_blob + protected_len - 48;
+            SIZE_T pos = 0, out_pos = 0;
+            BOOL ok_patch = TRUE;
+
+            memcpy(def_a0, protected_blob, protected_len - 50);
+            /* Walk the 4 nested definite containers: 30 (ContentInfo), A0, 30 (EnvelopedData), 30 (EncryptedContentInfo) */
+            for (i = 0; i < 4 && ok_patch; i++)
+            {
+                BYTE lb;
+                if (i == 1)
+                {
+                    /* skip OID inside ContentInfo: 06 <len> <val> */
+                    pos += 2 + def_a0[pos + 1];
+                }
+                else if (i == 3)
+                {
+                    /* inside EnvelopedData: skip version (02 01 02) and recipientInfos (31 ...) */
+                    pos += 3;
+                    if (def_a0[pos] == 0x31)
+                    {
+                        BYTE rlb = def_a0[pos + 1];
+                        if ((rlb & 0x80) == 0) pos += 2 + rlb;
+                        else if (rlb == 0x81) pos += 3 + def_a0[pos + 2];
+                        else if (rlb == 0x82) pos += 4 + ((SIZE_T)def_a0[pos + 2] << 8) + def_a0[pos + 3];
+                        else ok_patch = FALSE;
+                    }
+                    else ok_patch = FALSE;
+                }
+                if (!ok_patch) break;
+                lb = def_a0[pos + 1];
+                if ((lb & 0x80) == 0)
+                {
+                    if (lb + 4 <= 0x7f) def_a0[pos + 1] = (BYTE)(lb + 4);
+                    else ok_patch = FALSE;
+                    pos += 2;
+                }
+                else if (lb == 0x81)
+                {
+                    if (def_a0[pos + 2] + 4 <= 0xff) def_a0[pos + 2] = (BYTE)(def_a0[pos + 2] + 4);
+                    else ok_patch = FALSE;
+                    pos += 3;
+                }
+                else if (lb == 0x82)
+                {
+                    ULONG v = ((ULONG)def_a0[pos + 2] << 8) + def_a0[pos + 3] + 4;
+                    def_a0[pos + 2] = (BYTE)(v >> 8);
+                    def_a0[pos + 3] = (BYTE)(v & 0xff);
+                    pos += 4;
+                }
+                else ok_patch = FALSE;
+            }
+            if (ok_patch)
+            {
+                out_pos = protected_len - 50;
+                def_a0[out_pos++] = 0xa0;
+                def_a0[out_pos++] = 52;
+                def_a0[out_pos++] = 0x04;
+                def_a0[out_pos++] = 24;
+                memcpy(def_a0 + out_pos, ct48, 24);
+                out_pos += 24;
+                def_a0[out_pos++] = 0x04;
+                def_a0[out_pos++] = 24;
+                memcpy(def_a0 + out_pos, ct48 + 24, 24);
+                out_pos += 24;
+
+                memset(&dec, 0, sizeof(dec));
+                sinfo.pfnStreamOutput = stream_cb;
+                sinfo.pvCallbackCtxt = &dec;
+                ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+                ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+                ret = NCryptStreamUpdate(sh, def_a0, out_pos, TRUE);
+                ok(ret == ERROR_SUCCESS && dec.saw_final && dec.len == sizeof(sample) &&
+                   !memcmp(dec.data, sample, sizeof(sample)),
+                   "cons def 0xA0 (0 outer EOCs) got %#lx (len=%Iu)\n", ret, dec.len);
+                NCryptStreamClose(sh);
+                free(dec.data);
+            }
+            free(def_a0);
+        }
+
+        /* 6e. UNP_HEADER error cleanup via failing Ex callback + subsequent Update */
+        if (protected_blob)
+        {
+            memset(&dec, 0, sizeof(dec));
+            dec.force_error = E_ABORT;
+            sinfo_ex.pfnStreamOutputEx = stream_cb_ex;
+            sinfo_ex.pvCallbackCtxt = &dec;
+            ret = NCryptStreamOpenToUnprotectEx(&sinfo_ex, 0, NULL, &sh);
+            ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+            ret = NCryptStreamUpdate(sh, protected_blob, protected_len, FALSE);
+            ok(ret == E_ABORT, "failing Ex header cb got %#lx\n", ret);
+            dec.force_error = ERROR_SUCCESS;
+            ret = NCryptStreamUpdate(sh, protected_blob, protected_len, TRUE);
+            ok(ret == NTE_INVALID_HANDLE, "Update after UNP_HEADER failure got %#lx\n", ret);
+            ret = NCryptStreamClose(sh);
+            ok(ret == ERROR_SUCCESS, "Close after UNP_HEADER failure got %#lx\n", ret);
+            free(dec.data);
+            LocalFree(protected_blob);
+        }
+
+        free(enc.data);
+    }
+
+    NCryptCloseProtectionDescriptor(desc);
+}
+
 START_TEST(ncrypt)
 {
     test_key_import_rsa();
@@ -2149,4 +2549,5 @@ START_TEST(ncrypt)
     test_dpapi_ng_descriptors();
     test_dpapi_ng_oneshot();
     test_dpapi_ng_streaming();
+    test_hardening_regressions();
 }

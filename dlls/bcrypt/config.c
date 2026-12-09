@@ -98,15 +98,32 @@ static ULONG g_provider_count;
 static struct cfg_context *g_contexts;
 static ULONG g_context_count;
 
+static inline ULONGLONG align_ptr_u64( ULONGLONG off )
+{
+    ULONGLONG align = sizeof(void *);
+    return (off + align - 1) & ~(align - 1);
+}
+
 static inline ULONG align_ptr_size( ULONG off )
 {
-    ULONG align = sizeof(void *);
-    return (off + align - 1) & ~(align - 1);
+    return (ULONG)align_ptr_u64( off );
 }
 
 static inline ULONG wstr_bytes( const WCHAR *s )
 {
-    return (wcslen( s ) + 1) * sizeof(WCHAR);
+    return (ULONG)((wcslen( s ) + 1) * sizeof(WCHAR));
+}
+
+static inline ULONGLONG wstr_bytes_u64( const WCHAR *s )
+{
+    return (ULONGLONG)(wcslen( s ) + 1) * sizeof(WCHAR);
+}
+
+static inline BOOL checked_add_u32( ULONGLONG *acc, ULONGLONG add )
+{
+    if (add > MAXDWORD || *acc > MAXDWORD - add) return FALSE;
+    *acc += add;
+    return TRUE;
 }
 
 static BOOL is_valid_table( ULONG table )
@@ -162,16 +179,29 @@ static NTSTATUS alloc_config_buffer( ULONG required, ULONG size_query_min, ULONG
 static struct cfg_provider *add_provider_entry( const WCHAR *name, const WCHAR *um_image )
 {
     struct cfg_provider *tmp, *p;
+    WCHAR *name_copy, *img_copy = NULL;
 
-    if (!(tmp = realloc( g_providers, (g_provider_count + 1) * sizeof(*tmp) ))) return NULL;
+    if (!(name_copy = wcsdup( name ))) return NULL;
+    if (um_image && !(img_copy = wcsdup( um_image )))
+    {
+        free( name_copy );
+        return NULL;
+    }
+    if (g_provider_count == MAXDWORD ||
+        !(tmp = realloc( g_providers, ((SIZE_T)g_provider_count + 1) * sizeof(*tmp) )))
+    {
+        free( name_copy );
+        free( img_copy );
+        return NULL;
+    }
     g_providers = tmp;
     p = &g_providers[g_provider_count++];
     memset( p, 0, sizeof(*p) );
-    p->name = wcsdup( name );
-    if (um_image)
+    p->name = name_copy;
+    if (img_copy)
     {
         p->has_um = TRUE;
-        p->um.image = wcsdup( um_image );
+        p->um.image = img_copy;
     }
     return p;
 }
@@ -180,29 +210,54 @@ static void add_provider_iface( struct cfg_provider *p, BOOL km, ULONG iface, co
 {
     struct cfg_image_reg *img = km ? &p->km : &p->um;
     struct cfg_iface_reg *tmp, *ir;
+    WCHAR **fn_copies = NULL;
     ULONG i;
 
-    if (!(tmp = realloc( img->ifaces, (img->iface_count + 1) * sizeof(*tmp) ))) return;
+    if (count)
+    {
+        if (!(fn_copies = calloc( count, sizeof(WCHAR *) ))) return;
+        for (i = 0; i < count; i++)
+        {
+            if (!(fn_copies[i] = wcsdup( funcs[i] )))
+            {
+                while (i--) free( fn_copies[i] );
+                free( fn_copies );
+                return;
+            }
+        }
+    }
+    if (img->iface_count == MAXDWORD ||
+        !(tmp = realloc( img->ifaces, ((SIZE_T)img->iface_count + 1) * sizeof(*tmp) )))
+    {
+        for (i = 0; i < count; i++) free( fn_copies[i] );
+        free( fn_copies );
+        return;
+    }
     img->ifaces = tmp;
     ir = &img->ifaces[img->iface_count++];
     ir->iface = iface;
     ir->flags = 0;
     ir->func_count = count;
-    ir->funcs = count ? calloc( count, sizeof(WCHAR *) ) : NULL;
-    for (i = 0; i < count; i++)
-        ir->funcs[i] = wcsdup( funcs[i] );
+    ir->funcs = fn_copies;
 }
 
 static struct cfg_context *add_context_entry( ULONG table, const WCHAR *name )
 {
     struct cfg_context *tmp, *c;
+    WCHAR *name_copy;
 
-    if (!(tmp = realloc( g_contexts, (g_context_count + 1) * sizeof(*tmp) ))) return NULL;
+    if (!(name_copy = wcsdup( name ))) return NULL;
+    if (g_context_count == MAXDWORD ||
+        !(tmp = realloc( g_contexts, ((SIZE_T)g_context_count + 1) * sizeof(*tmp) )))
+    {
+        free( name_copy );
+        return NULL;
+    }
     g_contexts = tmp;
     c = &g_contexts[g_context_count++];
     memset( c, 0, sizeof(*c) );
     c->table = table;
-    c->name = wcsdup( name );
+    c->name = name_copy;
     return c;
 }
 
@@ -221,11 +276,34 @@ static struct cfg_function *add_context_func( struct cfg_context *ctx, ULONG ifa
                                               ULONG pos, const WCHAR *default_prov )
 {
     struct cfg_function *tmp, *f;
+    WCHAR *name_copy, **prov_arr = NULL, *prov_copy = NULL;
     ULONG idx;
 
     if ((f = find_context_func( ctx, iface, func ))) return f;
 
-    if (!(tmp = realloc( ctx->funcs, (ctx->func_count + 1) * sizeof(*tmp) ))) return NULL;
+    if (!(name_copy = wcsdup( func ))) return NULL;
+    if (default_prov)
+    {
+        prov_arr = malloc( sizeof(WCHAR *) );
+        prov_copy = wcsdup( default_prov );
+        if (!prov_arr || !prov_copy)
+        {
+            free( name_copy );
+            free( prov_arr );
+            free( prov_copy );
+            return NULL;
+        }
+        prov_arr[0] = prov_copy;
+    }
+
+    if (ctx->func_count == MAXDWORD ||
+        !(tmp = realloc( ctx->funcs, ((SIZE_T)ctx->func_count + 1) * sizeof(*tmp) )))
+    {
+        free( name_copy );
+        free( prov_copy );
+        free( prov_arr );
+        return NULL;
+    }
     ctx->funcs = tmp;
 
     if (pos == CRYPT_PRIORITY_TOP) idx = 0;
@@ -239,25 +317,30 @@ static struct cfg_function *add_context_func( struct cfg_context *ctx, ULONG ifa
     f = &ctx->funcs[idx];
     memset( f, 0, sizeof(*f) );
     f->iface = iface;
-    f->name = wcsdup( func );
-    if (default_prov)
+    f->name = name_copy;
+    if (prov_arr)
     {
-        f->providers = malloc( sizeof(WCHAR *) );
-        f->providers[0] = wcsdup( default_prov );
+        f->providers = prov_arr;
         f->provider_count = 1;
     }
     return f;
 }
 
-static void add_func_provider_entry( struct cfg_function *f, const WCHAR *provider, ULONG pos )
+static BOOL add_func_provider_entry( struct cfg_function *f, const WCHAR *provider, ULONG pos )
 {
-    WCHAR **tmp;
+    WCHAR **tmp, *prov_copy;
     ULONG i, idx;
 
     for (i = 0; i < f->provider_count; i++)
-        if (!wcsicmp( f->providers[i], provider )) return;
+        if (!wcsicmp( f->providers[i], provider )) return TRUE;
 
-    if (!(tmp = realloc( f->providers, (f->provider_count + 1) * sizeof(WCHAR *) ))) return;
+    if (!(prov_copy = wcsdup( provider ))) return FALSE;
+    if (f->provider_count == MAXDWORD ||
+        !(tmp = realloc( f->providers, ((SIZE_T)f->provider_count + 1) * sizeof(WCHAR *) )))
+    {
+        free( prov_copy );
+        return FALSE;
+    }
     f->providers = tmp;
 
     if (pos == CRYPT_PRIORITY_TOP) idx = 0;
@@ -266,8 +349,9 @@ static void add_func_provider_entry( struct cfg_function *f, const WCHAR *provid
 
     if (idx < f->provider_count)
         memmove( &f->providers[idx + 1], &f->providers[idx], (f->provider_count - idx) * sizeof(WCHAR *) );
-    f->providers[idx] = wcsdup( provider );
+    f->providers[idx] = prov_copy;
     f->provider_count++;
+    return TRUE;
 }
 
 static BOOL CALLBACK init_default_config( INIT_ONCE *once, void *param, void **context )
@@ -441,41 +525,97 @@ static void free_image_reg( struct cfg_image_reg *img )
     memset( img, 0, sizeof(*img) );
 }
 
-static void copy_image_reg( struct cfg_image_reg *dst, const CRYPT_IMAGE_REG *src )
+static NTSTATUS copy_image_reg( struct cfg_image_reg *dst, const CRYPT_IMAGE_REG *src )
 {
-    ULONG i, j;
+    ULONG i, j, valid_count = 0, out_idx = 0;
     memset( dst, 0, sizeof(*dst) );
-    if (src->pszImage) dst->image = wcsdup( src->pszImage );
+    if (src->pszImage && !(dst->image = wcsdup( src->pszImage )))
+        return STATUS_NO_MEMORY;
     if (src->cInterfaces && src->rgpInterfaces)
     {
-        dst->ifaces = calloc( src->cInterfaces, sizeof(*dst->ifaces) );
-        dst->iface_count = src->cInterfaces;
         for (i = 0; i < src->cInterfaces; i++)
+            if (src->rgpInterfaces[i]) valid_count++;
+        if (valid_count)
         {
-            const CRYPT_INTERFACE_REG *sir = src->rgpInterfaces[i];
-            if (!sir) continue;
-            dst->ifaces[i].iface = sir->dwInterface;
-            dst->ifaces[i].flags = sir->dwFlags;
-            dst->ifaces[i].func_count = sir->cFunctions;
-            if (sir->cFunctions && sir->rgpszFunctions)
+            if (!(dst->ifaces = calloc( valid_count, sizeof(*dst->ifaces) )))
             {
-                dst->ifaces[i].funcs = calloc( sir->cFunctions, sizeof(WCHAR *) );
-                for (j = 0; j < sir->cFunctions; j++)
-                    dst->ifaces[i].funcs[j] = sir->rgpszFunctions[j] ? wcsdup( sir->rgpszFunctions[j] ) : wcsdup( L"" );
+                free_image_reg( dst );
+                return STATUS_NO_MEMORY;
+            }
+            dst->iface_count = valid_count;
+            for (i = 0; i < src->cInterfaces; i++)
+            {
+                const CRYPT_INTERFACE_REG *sir = src->rgpInterfaces[i];
+                struct cfg_iface_reg *dir;
+                if (!sir) continue;
+                dir = &dst->ifaces[out_idx++];
+                dir->iface = sir->dwInterface;
+                dir->flags = sir->dwFlags;
+                if (sir->cFunctions && sir->rgpszFunctions)
+                {
+                    if (!(dir->funcs = calloc( sir->cFunctions, sizeof(WCHAR *) )))
+                    {
+                        free_image_reg( dst );
+                        return STATUS_NO_MEMORY;
+                    }
+                    dir->func_count = sir->cFunctions;
+                    for (j = 0; j < sir->cFunctions; j++)
+                    {
+                        dir->funcs[j] = sir->rgpszFunctions[j] ? wcsdup( sir->rgpszFunctions[j] ) : wcsdup( L"" );
+                        if (!dir->funcs[j])
+                        {
+                            free_image_reg( dst );
+                            return STATUS_NO_MEMORY;
+                        }
+                    }
+                }
             }
         }
     }
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS WINAPI BCryptRegisterProvider( LPCWSTR provider, ULONG flags, PCRYPT_PROVIDER_REG reg )
 {
     struct cfg_provider *p;
-    ULONG i;
+    WCHAR **new_aliases = NULL;
+    ULONG new_alias_count = 0, i;
+    struct cfg_image_reg new_um = {0}, new_km = {0};
+    NTSTATUS status;
 
     TRACE( "%s, %#lx, %p\n", debugstr_w(provider), flags, reg );
 
     if (!is_nonempty_str( provider ) || !reg) return STATUS_INVALID_PARAMETER;
     if (flags & ~CRYPT_OVERWRITE) return STATUS_INVALID_PARAMETER;
+
+    if (reg->cAliases && reg->rgpszAliases)
+    {
+        if (!(new_aliases = calloc( reg->cAliases, sizeof(WCHAR *) ))) return STATUS_NO_MEMORY;
+        new_alias_count = reg->cAliases;
+        for (i = 0; i < reg->cAliases; i++)
+        {
+            new_aliases[i] = reg->rgpszAliases[i] ? wcsdup( reg->rgpszAliases[i] ) : wcsdup( L"" );
+            if (!new_aliases[i])
+            {
+                while (i--) free( new_aliases[i] );
+                free( new_aliases );
+                return STATUS_NO_MEMORY;
+            }
+        }
+    }
+    if (reg->pUM && (status = copy_image_reg( &new_um, reg->pUM )) != STATUS_SUCCESS)
+    {
+        for (i = 0; i < new_alias_count; i++) free( new_aliases[i] );
+        free( new_aliases );
+        return status;
+    }
+    if (reg->pKM && (status = copy_image_reg( &new_km, reg->pKM )) != STATUS_SUCCESS)
+    {
+        free_image_reg( &new_um );
+        for (i = 0; i < new_alias_count; i++) free( new_aliases[i] );
+        free( new_aliases );
+        return status;
+    }
 
     ensure_config_init();
     EnterCriticalSection( &cfg_cs );
@@ -484,6 +624,10 @@ NTSTATUS WINAPI BCryptRegisterProvider( LPCWSTR provider, ULONG flags, PCRYPT_PR
     if (p && !(flags & CRYPT_OVERWRITE))
     {
         LeaveCriticalSection( &cfg_cs );
+        free_image_reg( &new_um );
+        free_image_reg( &new_km );
+        for (i = 0; i < new_alias_count; i++) free( new_aliases[i] );
+        free( new_aliases );
         return STATUS_OBJECT_NAME_COLLISION;
     }
 
@@ -491,36 +635,25 @@ NTSTATUS WINAPI BCryptRegisterProvider( LPCWSTR provider, ULONG flags, PCRYPT_PR
     {
         for (i = 0; i < p->alias_count; i++) free( p->aliases[i] );
         free( p->aliases );
-        p->aliases = NULL;
-        p->alias_count = 0;
         free_image_reg( &p->um );
         free_image_reg( &p->km );
-        p->has_um = FALSE;
-        p->has_km = FALSE;
     }
     else if (!(p = add_provider_entry( provider, NULL )))
     {
         LeaveCriticalSection( &cfg_cs );
+        free_image_reg( &new_um );
+        free_image_reg( &new_km );
+        for (i = 0; i < new_alias_count; i++) free( new_aliases[i] );
+        free( new_aliases );
         return STATUS_NO_MEMORY;
     }
 
-    if (reg->cAliases && reg->rgpszAliases)
-    {
-        p->aliases = calloc( reg->cAliases, sizeof(WCHAR *) );
-        p->alias_count = reg->cAliases;
-        for (i = 0; i < reg->cAliases; i++)
-            p->aliases[i] = reg->rgpszAliases[i] ? wcsdup( reg->rgpszAliases[i] ) : wcsdup( L"" );
-    }
-    if (reg->pUM)
-    {
-        p->has_um = TRUE;
-        copy_image_reg( &p->um, reg->pUM );
-    }
-    if (reg->pKM)
-    {
-        p->has_km = TRUE;
-        copy_image_reg( &p->km, reg->pKM );
-    }
+    p->aliases = new_aliases;
+    p->alias_count = new_alias_count;
+    p->has_um = (reg->pUM != NULL);
+    p->um = new_um;
+    p->has_km = (reg->pKM != NULL);
+    p->km = new_km;
 
     LeaveCriticalSection( &cfg_cs );
     return STATUS_SUCCESS;
@@ -577,7 +710,11 @@ NTSTATUS WINAPI BCryptAddContextFunction( ULONG table, LPCWSTR ctx_name, ULONG i
         return STATUS_NOT_FOUND;
     }
 
-    add_context_func( ctx, iface, func, pos, NULL );
+    if (!add_context_func( ctx, iface, func, pos, NULL ))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NO_MEMORY;
+    }
     LeaveCriticalSection( &cfg_cs );
     return STATUS_SUCCESS;
 }
@@ -650,7 +787,11 @@ NTSTATUS WINAPI BCryptAddContextFunctionProvider( ULONG table, LPCWSTR ctx_name,
     }
     if (!(f = find_context_func( ctx, iface, func )))
         f = add_context_func( ctx, iface, func, CRYPT_PRIORITY_BOTTOM, NULL );
-    if (f) add_func_provider_entry( f, provider, pos );
+    if (!f || !add_func_provider_entry( f, provider, pos ))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NO_MEMORY;
+    }
 
     LeaveCriticalSection( &cfg_cs );
     return STATUS_SUCCESS;
@@ -743,30 +884,39 @@ NTSTATUS WINAPI BCryptSetContextFunctionProperty( ULONG table, LPCWSTR ctx_name,
         return STATUS_SUCCESS;
     }
 
-    if (!p)
     {
-        if (!(tmp = realloc( f->props, (f->prop_count + 1) * sizeof(*tmp) )))
+        BYTE *new_val = malloc( value_len );
+        if (!new_val)
         {
             LeaveCriticalSection( &cfg_cs );
             return STATUS_NO_MEMORY;
         }
-        f->props = tmp;
-        p = &f->props[f->prop_count++];
-        p->name = wcsdup( prop );
-        p->value = NULL;
-        p->value_len = 0;
-    }
+        memcpy( new_val, value, value_len );
 
-    free( p->value );
-    p->value = malloc( value_len );
-    if (!p->value)
-    {
-        p->value_len = 0;
-        LeaveCriticalSection( &cfg_cs );
-        return STATUS_NO_MEMORY;
+        if (!p)
+        {
+            WCHAR *name_copy = wcsdup( prop );
+            if (!name_copy || f->prop_count == MAXDWORD ||
+                !(tmp = realloc( f->props, ((SIZE_T)f->prop_count + 1) * sizeof(*tmp) )))
+            {
+                free( name_copy );
+                free( new_val );
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_NO_MEMORY;
+            }
+            f->props = tmp;
+            p = &f->props[f->prop_count++];
+            p->name = name_copy;
+            p->value = new_val;
+            p->value_len = value_len;
+        }
+        else
+        {
+            free( p->value );
+            p->value = new_val;
+            p->value_len = value_len;
+        }
     }
-    memcpy( p->value, value, value_len );
-    p->value_len = value_len;
 
     LeaveCriticalSection( &cfg_cs );
     return STATUS_SUCCESS;
@@ -786,11 +936,23 @@ NTSTATUS WINAPI BCryptEnumRegisteredProviders( ULONG *pcbBuffer, PCRYPT_PROVIDER
     ensure_config_init();
     EnterCriticalSection( &cfg_cs );
 
-    off = align_ptr_size( sizeof(CRYPT_PROVIDERS) );
-    off += g_provider_count * sizeof(PWSTR);
-    for (i = 0; i < g_provider_count; i++)
-        off += wstr_bytes( g_providers[i].name );
-    required = off;
+    {
+        ULONGLONG off64 = align_ptr_u64( sizeof(CRYPT_PROVIDERS) );
+        if (!checked_add_u32( &off64, (ULONGLONG)g_provider_count * sizeof(PWSTR) ))
+        {
+            LeaveCriticalSection( &cfg_cs );
+            return STATUS_INTEGER_OVERFLOW;
+        }
+        for (i = 0; i < g_provider_count; i++)
+        {
+            if (!checked_add_u32( &off64, wstr_bytes_u64( g_providers[i].name ) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        required = (ULONG)off64;
+    }
 
     status = alloc_config_buffer( required, 0, pcbBuffer, (void **)ppBuffer, &buf );
     if (status == STATUS_SUCCESS && buf)
@@ -831,19 +993,29 @@ NTSTATUS WINAPI BCryptEnumContexts( ULONG table, ULONG *pcbBuffer, PCRYPT_CONTEX
     ensure_config_init();
     EnterCriticalSection( &cfg_cs );
 
-    off = align_ptr_size( sizeof(CRYPT_CONTEXTS) );
-    for (i = 0; i < g_context_count; i++)
     {
-        if (g_contexts[i].table != table) continue;
-        count++;
-        off += sizeof(PWSTR);
+        ULONGLONG off64 = align_ptr_u64( sizeof(CRYPT_CONTEXTS) );
+        for (i = 0; i < g_context_count; i++)
+        {
+            if (g_contexts[i].table != table) continue;
+            count++;
+            if (!checked_add_u32( &off64, sizeof(PWSTR) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        for (i = 0; i < g_context_count; i++)
+        {
+            if (g_contexts[i].table != table) continue;
+            if (!checked_add_u32( &off64, wstr_bytes_u64( g_contexts[i].name ) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        required = (ULONG)off64;
     }
-    for (i = 0; i < g_context_count; i++)
-    {
-        if (g_contexts[i].table != table) continue;
-        off += wstr_bytes( g_contexts[i].name );
-    }
-    required = off;
 
     status = alloc_config_buffer( required, 0, pcbBuffer, (void **)ppBuffer, &buf );
     if (status == STATUS_SUCCESS && buf)
@@ -897,19 +1069,29 @@ NTSTATUS WINAPI BCryptEnumContextFunctions( ULONG table, const WCHAR *ctx_name, 
         return STATUS_NOT_FOUND;
     }
 
-    off = align_ptr_size( sizeof(CRYPT_CONTEXT_FUNCTIONS) );
-    for (i = 0; i < ctx->func_count; i++)
     {
-        if (ctx->funcs[i].iface != iface) continue;
-        count++;
-        off += sizeof(WCHAR *);
+        ULONGLONG off64 = align_ptr_u64( sizeof(CRYPT_CONTEXT_FUNCTIONS) );
+        for (i = 0; i < ctx->func_count; i++)
+        {
+            if (ctx->funcs[i].iface != iface) continue;
+            count++;
+            if (!checked_add_u32( &off64, sizeof(WCHAR *) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        for (i = 0; i < ctx->func_count; i++)
+        {
+            if (ctx->funcs[i].iface != iface) continue;
+            if (!checked_add_u32( &off64, wstr_bytes_u64( ctx->funcs[i].name ) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        required = (ULONG)off64;
     }
-    for (i = 0; i < ctx->func_count; i++)
-    {
-        if (ctx->funcs[i].iface != iface) continue;
-        off += wstr_bytes( ctx->funcs[i].name );
-    }
-    required = off;
 
     status = alloc_config_buffer( required, 0, buflen, (void **)buffer, &buf );
     if (status == STATUS_SUCCESS && buf)
@@ -964,11 +1146,23 @@ NTSTATUS WINAPI BCryptEnumContextFunctionProviders( ULONG table, LPCWSTR ctx_nam
         return STATUS_NOT_FOUND;
     }
 
-    off = align_ptr_size( sizeof(CRYPT_CONTEXT_FUNCTION_PROVIDERS) );
-    off += f->provider_count * sizeof(PWSTR);
-    for (i = 0; i < f->provider_count; i++)
-        off += wstr_bytes( f->providers[i] );
-    required = off;
+    {
+        ULONGLONG off64 = align_ptr_u64( sizeof(CRYPT_CONTEXT_FUNCTION_PROVIDERS) );
+        if (!checked_add_u32( &off64, (ULONGLONG)f->provider_count * sizeof(PWSTR) ))
+        {
+            LeaveCriticalSection( &cfg_cs );
+            return STATUS_INTEGER_OVERFLOW;
+        }
+        for (i = 0; i < f->provider_count; i++)
+        {
+            if (!checked_add_u32( &off64, wstr_bytes_u64( f->providers[i] ) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        required = (ULONG)off64;
+    }
 
     status = alloc_config_buffer( required, 0, pcbBuffer, (void **)ppBuffer, &buf );
     if (status == STATUS_SUCCESS && buf)
@@ -1113,34 +1307,37 @@ NTSTATUS WINAPI BCryptQueryContextFunctionProperty( ULONG table, LPCWSTR ctx_nam
     return status;
 }
 
-static ULONG calc_image_reg_size( const struct cfg_image_reg *img, ULONG filter_iface, ULONG *match_count )
+static BOOL calc_image_reg_size( const struct cfg_image_reg *img, ULONG filter_iface, ULONG *match_count, ULONG *out_sz )
 {
-    ULONG i, j, count = 0, sz = 0;
+    ULONG i, j, count = 0;
+    ULONGLONG sz = 0;
 
+    *out_sz = 0;
     for (i = 0; i < img->iface_count; i++)
     {
         if (filter_iface && img->ifaces[i].iface != filter_iface) continue;
         count++;
     }
     *match_count = count;
-    if (!count) return 0;
+    if (!count) return TRUE;
 
-    sz = align_ptr_size( sizeof(CRYPT_IMAGE_REG) );
-    sz += count * sizeof(PCRYPT_INTERFACE_REG);
+    sz = align_ptr_u64( sizeof(CRYPT_IMAGE_REG) );
+    if (!checked_add_u32( &sz, (ULONGLONG)count * sizeof(PCRYPT_INTERFACE_REG) )) return FALSE;
     for (i = 0; i < img->iface_count; i++)
     {
         if (filter_iface && img->ifaces[i].iface != filter_iface) continue;
-        sz += align_ptr_size( sizeof(CRYPT_INTERFACE_REG) );
-        sz += img->ifaces[i].func_count * sizeof(PWSTR);
+        if (!checked_add_u32( &sz, align_ptr_u64( sizeof(CRYPT_INTERFACE_REG) ) )) return FALSE;
+        if (!checked_add_u32( &sz, (ULONGLONG)img->ifaces[i].func_count * sizeof(PWSTR) )) return FALSE;
     }
-    if (img->image) sz += align_ptr_size( wstr_bytes( img->image ) );
+    if (img->image && !checked_add_u32( &sz, align_ptr_u64( wstr_bytes_u64( img->image ) ) )) return FALSE;
     for (i = 0; i < img->iface_count; i++)
     {
         if (filter_iface && img->ifaces[i].iface != filter_iface) continue;
         for (j = 0; j < img->ifaces[i].func_count; j++)
-            sz += align_ptr_size( wstr_bytes( img->ifaces[i].funcs[j] ) );
+            if (!checked_add_u32( &sz, align_ptr_u64( wstr_bytes_u64( img->ifaces[i].funcs[j] ) ) )) return FALSE;
     }
-    return sz;
+    *out_sz = (ULONG)sz;
+    return TRUE;
 }
 
 static BYTE *pack_image_reg( BYTE *cur, const struct cfg_image_reg *img, ULONG filter_iface,
@@ -1227,8 +1424,16 @@ NTSTATUS WINAPI BCryptQueryProviderRegistration( LPCWSTR provider, ULONG mode, U
     want_um = (mode == CRYPT_UM || mode == CRYPT_MM || mode == CRYPT_ANY) && p->has_um;
     want_km = (mode == CRYPT_KM || mode == CRYPT_MM || mode == CRYPT_ANY) && p->has_km;
 
-    if (want_um) um_sz = calc_image_reg_size( &p->um, iface, &um_matches );
-    if (want_km) km_sz = calc_image_reg_size( &p->km, iface, &km_matches );
+    if (want_um && !calc_image_reg_size( &p->um, iface, &um_matches, &um_sz ))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_INTEGER_OVERFLOW;
+    }
+    if (want_km && !calc_image_reg_size( &p->km, iface, &km_matches, &km_sz ))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_INTEGER_OVERFLOW;
+    }
 
     if (mode == CRYPT_MM && (!um_matches || !km_matches))
     {
@@ -1241,11 +1446,28 @@ NTSTATUS WINAPI BCryptQueryProviderRegistration( LPCWSTR provider, ULONG mode, U
         return STATUS_NOT_FOUND;
     }
 
-    required = align_ptr_size( sizeof(CRYPT_PROVIDER_REG) );
-    required += p->alias_count * sizeof(PWSTR);
-    for (i = 0; i < p->alias_count; i++)
-        required += align_ptr_size( wstr_bytes( p->aliases[i] ) );
-    required += um_sz + km_sz;
+    {
+        ULONGLONG req64 = align_ptr_u64( sizeof(CRYPT_PROVIDER_REG) );
+        if (!checked_add_u32( &req64, (ULONGLONG)p->alias_count * sizeof(PWSTR) ))
+        {
+            LeaveCriticalSection( &cfg_cs );
+            return STATUS_INTEGER_OVERFLOW;
+        }
+        for (i = 0; i < p->alias_count; i++)
+        {
+            if (!checked_add_u32( &req64, align_ptr_u64( wstr_bytes_u64( p->aliases[i] ) ) ))
+            {
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_INTEGER_OVERFLOW;
+            }
+        }
+        if (!checked_add_u32( &req64, um_sz ) || !checked_add_u32( &req64, km_sz ))
+        {
+            LeaveCriticalSection( &cfg_cs );
+            return STATUS_INTEGER_OVERFLOW;
+        }
+        required = (ULONG)req64;
+    }
 
     status = alloc_config_buffer( required, 0, pcbBuffer, (void **)ppBuffer, &buf );
     if (status == STATUS_SUCCESS && buf)
@@ -1348,13 +1570,28 @@ static BOOL item_exists( const struct resolved_item *items, ULONG count, ULONG i
     return FALSE;
 }
 
+static BOOL grow_resolved_items( struct resolved_item **items, ULONG *cap )
+{
+    ULONG new_cap;
+    struct resolved_item *tmp;
+
+    if (*cap > MAXDWORD / 2) return FALSE;
+    new_cap = *cap ? *cap * 2 : 16;
+    if ((ULONGLONG)new_cap > ((SIZE_T)-1) / sizeof(*tmp)) return FALSE;
+    if (!(tmp = realloc( *items, (SIZE_T)new_cap * sizeof(*tmp) ))) return FALSE;
+    *items = tmp;
+    *cap = new_cap;
+    return TRUE;
+}
+
 NTSTATUS WINAPI BCryptResolveProviders( LPCWSTR ctx_name, ULONG iface, LPCWSTR func, LPCWSTR provider,
                                         ULONG mode, ULONG flags, ULONG *pcbBuffer, PCRYPT_PROVIDER_REFS *ppBuffer )
 {
     struct cfg_context *ctx;
-    struct resolved_item *items = NULL, *tmp;
+    struct resolved_item *items = NULL;
     ULONG item_count = 0, item_cap = 0;
     ULONG i, j, k, required;
+    ULONGLONG req64;
     BYTE *buf = NULL;
     NTSTATUS status;
 
@@ -1398,17 +1635,11 @@ NTSTATUS WINAPI BCryptResolveProviders( LPCWSTR ctx_name, ULONG iface, LPCWSTR f
             if (item_exists( items, item_count, f->iface, f->name, p->name, !(flags & CRYPT_ALL_PROVIDERS) ))
                 continue;
 
-            if (item_count == item_cap)
+            if (item_count == item_cap && !grow_resolved_items( &items, &item_cap ))
             {
-                ULONG new_cap = item_cap ? item_cap * 2 : 16;
-                if (!(tmp = realloc( items, new_cap * sizeof(*tmp) )))
-                {
-                    free( items );
-                    LeaveCriticalSection( &cfg_cs );
-                    return STATUS_NO_MEMORY;
-                }
-                items = tmp;
-                item_cap = new_cap;
+                free( items );
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_NO_MEMORY;
             }
             items[item_count].iface = f->iface;
             items[item_count].func = f->name;
@@ -1432,17 +1663,11 @@ NTSTATUS WINAPI BCryptResolveProviders( LPCWSTR ctx_name, ULONG iface, LPCWSTR f
             if (item_exists( items, item_count, f->iface, f->name, p->name, !(flags & CRYPT_ALL_PROVIDERS) ))
                 continue;
 
-            if (item_count == item_cap)
+            if (item_count == item_cap && !grow_resolved_items( &items, &item_cap ))
             {
-                ULONG new_cap = item_cap ? item_cap * 2 : 16;
-                if (!(tmp = realloc( items, new_cap * sizeof(*tmp) )))
-                {
-                    free( items );
-                    LeaveCriticalSection( &cfg_cs );
-                    return STATUS_NO_MEMORY;
-                }
-                items = tmp;
-                item_cap = new_cap;
+                free( items );
+                LeaveCriticalSection( &cfg_cs );
+                return STATUS_NO_MEMORY;
             }
             items[item_count].iface = f->iface;
             items[item_count].func = f->name;
@@ -1480,17 +1705,11 @@ NTSTATUS WINAPI BCryptResolveProviders( LPCWSTR ctx_name, ULONG iface, LPCWSTR f
                                      !(flags & CRYPT_ALL_PROVIDERS) ))
                         continue;
 
-                    if (item_count == item_cap)
+                    if (item_count == item_cap && !grow_resolved_items( &items, &item_cap ))
                     {
-                        ULONG new_cap = item_cap ? item_cap * 2 : 16;
-                        if (!(tmp = realloc( items, new_cap * sizeof(*tmp) )))
-                        {
-                            free( items );
-                            LeaveCriticalSection( &cfg_cs );
-                            return STATUS_NO_MEMORY;
-                        }
-                        items = tmp;
-                        item_cap = new_cap;
+                        free( items );
+                        LeaveCriticalSection( &cfg_cs );
+                        return STATUS_NO_MEMORY;
                     }
                     items[item_count].iface = img->ifaces[j].iface;
                     items[item_count].func = fn;
@@ -1505,35 +1724,36 @@ NTSTATUS WINAPI BCryptResolveProviders( LPCWSTR ctx_name, ULONG iface, LPCWSTR f
         }
     }
 
-    /* Calculate exact packed size */
-    required = align_ptr_size( sizeof(CRYPT_PROVIDER_REFS) );
-    required += item_count * sizeof(PCRYPT_PROVIDER_REF);
+    /* Calculate exact packed size with overflow protection */
+    req64 = align_ptr_u64( sizeof(CRYPT_PROVIDER_REFS) );
+    if (!checked_add_u32( &req64, (ULONGLONG)item_count * sizeof(PCRYPT_PROVIDER_REF) )) goto overflow;
     for (i = 0; i < item_count; i++)
     {
-        required += align_ptr_size( sizeof(CRYPT_PROVIDER_REF) );
-        required += align_ptr_size( wstr_bytes( items[i].func ) );
-        required += align_ptr_size( wstr_bytes( items[i].provider ) );
+        if (!checked_add_u32( &req64, align_ptr_u64( sizeof(CRYPT_PROVIDER_REF) ) )) goto overflow;
+        if (!checked_add_u32( &req64, align_ptr_u64( wstr_bytes_u64( items[i].func ) ) )) goto overflow;
+        if (!checked_add_u32( &req64, align_ptr_u64( wstr_bytes_u64( items[i].provider ) ) )) goto overflow;
         if (items[i].um_image)
         {
-            required += align_ptr_size( sizeof(CRYPT_IMAGE_REF) );
-            required += align_ptr_size( wstr_bytes( items[i].um_image ) );
+            if (!checked_add_u32( &req64, align_ptr_u64( sizeof(CRYPT_IMAGE_REF) ) )) goto overflow;
+            if (!checked_add_u32( &req64, align_ptr_u64( wstr_bytes_u64( items[i].um_image ) ) )) goto overflow;
         }
         if (items[i].km_image)
         {
-            required += align_ptr_size( sizeof(CRYPT_IMAGE_REF) );
-            required += align_ptr_size( wstr_bytes( items[i].km_image ) );
+            if (!checked_add_u32( &req64, align_ptr_u64( sizeof(CRYPT_IMAGE_REF) ) )) goto overflow;
+            if (!checked_add_u32( &req64, align_ptr_u64( wstr_bytes_u64( items[i].km_image ) ) )) goto overflow;
         }
         if (items[i].prop_count)
         {
-            required += items[i].prop_count * sizeof(PCRYPT_PROPERTY_REF);
+            if (!checked_add_u32( &req64, (ULONGLONG)items[i].prop_count * sizeof(PCRYPT_PROPERTY_REF) )) goto overflow;
             for (j = 0; j < items[i].prop_count; j++)
             {
-                required += align_ptr_size( sizeof(CRYPT_PROPERTY_REF) );
-                required += align_ptr_size( wstr_bytes( items[i].props[j].name ) );
-                required += align_ptr_size( items[i].props[j].value_len );
+                if (!checked_add_u32( &req64, align_ptr_u64( sizeof(CRYPT_PROPERTY_REF) ) )) goto overflow;
+                if (!checked_add_u32( &req64, align_ptr_u64( wstr_bytes_u64( items[i].props[j].name ) ) )) goto overflow;
+                if (!checked_add_u32( &req64, align_ptr_u64( items[i].props[j].value_len ) )) goto overflow;
             }
         }
     }
+    required = (ULONG)req64;
 
     status = alloc_config_buffer( required, 0, pcbBuffer, (void **)ppBuffer, &buf );
     if (status == STATUS_SUCCESS && buf)
@@ -1622,4 +1842,9 @@ NTSTATUS WINAPI BCryptResolveProviders( LPCWSTR ctx_name, ULONG iface, LPCWSTR f
     free( items );
     LeaveCriticalSection( &cfg_cs );
     return status;
+
+overflow:
+    free( items );
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_INTEGER_OVERFLOW;
 }

@@ -197,6 +197,7 @@ struct persisted_key_entry
     WCHAR                     *unique_name;
     BOOL                       is_machine;
     const struct ksp_alg_info *alg;
+    WCHAR                     *ecc_curve_name;
     DWORD                      legacy_keyspec;
     DWORD                      bitlen;
     DWORD                      export_policy;
@@ -315,6 +316,17 @@ static void provider_addref(struct provider *p)
     if (p) InterlockedIncrement(&p->obj.refs);
 }
 
+static BOOL has_nul_wchar(const BYTE *buf, DWORD cb)
+{
+    const WCHAR *w = (const WCHAR *)buf;
+    DWORD i, count;
+    if (!buf || cb < sizeof(WCHAR)) return FALSE;
+    count = cb / sizeof(WCHAR);
+    for (i = 0; i < count; i++)
+        if (!w[i]) return TRUE;
+    return FALSE;
+}
+
 static void free_custom_props(struct custom_prop *props, DWORD count)
 {
     DWORD i;
@@ -369,7 +381,10 @@ static SECURITY_STATUS set_custom_prop(struct object *obj, const WCHAR *name, co
         return ERROR_SUCCESS;
     }
 
-    p = realloc(obj->custom_props, (obj->num_custom_props + 1) * sizeof(*p));
+    if (obj->num_custom_props == MAXDWORD ||
+        (SIZE_T)(obj->num_custom_props + 1) > (~(SIZE_T)0) / sizeof(*p))
+        return NTE_NO_MEMORY;
+    p = realloc(obj->custom_props, (SIZE_T)(obj->num_custom_props + 1) * sizeof(*p));
     if (!p) return NTE_NO_MEMORY;
     obj->custom_props = p;
     p = &obj->custom_props[obj->num_custom_props];
@@ -418,6 +433,7 @@ static void free_persisted_entry(struct persisted_key_entry *e)
 {
     free(e->name);
     free(e->unique_name);
+    free(e->ecc_curve_name);
     if (e->sym_secret) SecureZeroMemory(e->sym_secret, e->sym_secret_size);
     free(e->sym_secret);
     if (e->kdf_secret) SecureZeroMemory(e->kdf_secret, e->kdf_secret_size);
@@ -458,6 +474,7 @@ static WCHAR *make_unique_name(const WCHAR *name)
 static SECURITY_STATUS save_persisted_key(struct key *key)
 {
     struct persisted_key_entry entry, *existing;
+    SECURITY_STATUS st;
     NTSTATUS status;
     ULONG size = 0;
 
@@ -466,6 +483,15 @@ static SECURITY_STATUS save_persisted_key(struct key *key)
     memset(&entry, 0, sizeof(entry));
     entry.name = wcsdup(key->name);
     entry.unique_name = wcsdup(key->unique_name ? key->unique_name : key->name);
+    if (key->ecc_curve_name)
+    {
+        entry.ecc_curve_name = wcsdup(key->ecc_curve_name);
+        if (!entry.ecc_curve_name)
+        {
+            free_persisted_entry(&entry);
+            return NTE_NO_MEMORY;
+        }
+    }
     entry.is_machine = key->is_machine;
     entry.alg = key->alg;
     entry.legacy_keyspec = key->legacy_keyspec;
@@ -483,16 +509,16 @@ static SECURITY_STATUS save_persisted_key(struct key *key)
 
     if (key->alg->dwClass == BCRYPT_CIPHER_INTERFACE && key->sym_secret)
     {
-        entry.sym_secret = malloc(key->sym_secret_size);
+        entry.sym_secret = malloc(key->sym_secret_size ? key->sym_secret_size : 1);
         if (!entry.sym_secret) { free_persisted_entry(&entry); return NTE_NO_MEMORY; }
-        memcpy(entry.sym_secret, key->sym_secret, key->sym_secret_size);
+        if (key->sym_secret_size) memcpy(entry.sym_secret, key->sym_secret, key->sym_secret_size);
         entry.sym_secret_size = key->sym_secret_size;
     }
     else if (key->alg->dwClass == BCRYPT_KEY_DERIVATION_INTERFACE && key->kdf_secret)
     {
-        entry.kdf_secret = malloc(key->kdf_secret_size);
+        entry.kdf_secret = malloc(key->kdf_secret_size ? key->kdf_secret_size : 1);
         if (!entry.kdf_secret) { free_persisted_entry(&entry); return NTE_NO_MEMORY; }
-        memcpy(entry.kdf_secret, key->kdf_secret, key->kdf_secret_size);
+        if (key->kdf_secret_size) memcpy(entry.kdf_secret, key->kdf_secret, key->kdf_secret_size);
         entry.kdf_secret_size = key->kdf_secret_size;
     }
     else if (key->bcrypt_key)
@@ -526,13 +552,23 @@ static SECURITY_STATUS save_persisted_key(struct key *key)
                 free_persisted_entry(&entry);
                 return NTE_NO_MEMORY;
             }
-            if (BCryptExportKey(key->bcrypt_key, NULL, btype, entry.export_blob, size, &size, 0) == STATUS_SUCCESS)
-                entry.export_blob_size = size;
+            status = BCryptExportKey(key->bcrypt_key, NULL, btype, entry.export_blob, size, &size, 0);
+            if (status != STATUS_SUCCESS)
+            {
+                free_persisted_entry(&entry);
+                return ncrypt_map_ntstatus(status);
+            }
+            entry.export_blob_size = size;
         }
     }
 
-    copy_custom_props(key->obj.custom_props, key->obj.num_custom_props,
-                      &entry.custom_props, &entry.num_custom_props);
+    st = copy_custom_props(key->obj.custom_props, key->obj.num_custom_props,
+                           &entry.custom_props, &entry.num_custom_props);
+    if (st != ERROR_SUCCESS)
+    {
+        free_persisted_entry(&entry);
+        return st;
+    }
 
     EnterCriticalSection(&store_cs);
     existing = find_persisted_entry_locked(key->name, key->is_machine);
@@ -545,8 +581,22 @@ static SECURITY_STATUS save_persisted_key(struct key *key)
     {
         if (persisted_key_count == persisted_key_cap)
         {
-            DWORD new_cap = persisted_key_cap ? persisted_key_cap * 2 : 16;
-            struct persisted_key_entry *tmp = realloc(persisted_keys, new_cap * sizeof(*tmp));
+            DWORD new_cap;
+            struct persisted_key_entry *tmp;
+            if (persisted_key_cap > MAXDWORD / 2)
+            {
+                LeaveCriticalSection(&store_cs);
+                free_persisted_entry(&entry);
+                return NTE_NO_MEMORY;
+            }
+            new_cap = persisted_key_cap ? persisted_key_cap * 2 : 16;
+            if ((SIZE_T)new_cap > (~(SIZE_T)0) / sizeof(*tmp))
+            {
+                LeaveCriticalSection(&store_cs);
+                free_persisted_entry(&entry);
+                return NTE_NO_MEMORY;
+            }
+            tmp = realloc(persisted_keys, (SIZE_T)new_cap * sizeof(*tmp));
             if (!tmp)
             {
                 LeaveCriticalSection(&store_cs);
@@ -940,8 +990,10 @@ static const WCHAR *resolve_bcrypt_alg_name(const struct key *key)
     {
         if (key->ecc_curve_name)
         {
-            if (!wcsicmp(key->ecc_curve_name, L"nistP384")) return BCRYPT_ECDH_P384_ALGORITHM;
-            if (!wcsicmp(key->ecc_curve_name, L"nistP521")) return BCRYPT_ECDH_P521_ALGORITHM;
+            if (!wcsicmp(key->ecc_curve_name, L"nistP384") || !wcsicmp(key->ecc_curve_name, BCRYPT_ECC_CURVE_SECP384R1))
+                return BCRYPT_ECDH_P384_ALGORITHM;
+            if (!wcsicmp(key->ecc_curve_name, L"nistP521") || !wcsicmp(key->ecc_curve_name, BCRYPT_ECC_CURVE_SECP521R1))
+                return BCRYPT_ECDH_P521_ALGORITHM;
         }
         return BCRYPT_ECDH_P256_ALGORITHM;
     }
@@ -949,8 +1001,10 @@ static const WCHAR *resolve_bcrypt_alg_name(const struct key *key)
     {
         if (key->ecc_curve_name)
         {
-            if (!wcsicmp(key->ecc_curve_name, L"nistP384")) return BCRYPT_ECDSA_P384_ALGORITHM;
-            if (!wcsicmp(key->ecc_curve_name, L"nistP521")) return BCRYPT_ECDSA_P521_ALGORITHM;
+            if (!wcsicmp(key->ecc_curve_name, L"nistP384") || !wcsicmp(key->ecc_curve_name, BCRYPT_ECC_CURVE_SECP384R1))
+                return BCRYPT_ECDSA_P384_ALGORITHM;
+            if (!wcsicmp(key->ecc_curve_name, L"nistP521") || !wcsicmp(key->ecc_curve_name, BCRYPT_ECC_CURVE_SECP521R1))
+                return BCRYPT_ECDSA_P521_ALGORITHM;
         }
         return BCRYPT_ECDSA_P256_ALGORITHM;
     }
@@ -1000,7 +1054,16 @@ SECURITY_STATUS WINAPI NCryptFinalizeKey(NCRYPT_KEY_HANDLE handle, DWORD flags)
                 return NTE_NO_MEMORY;
             }
             key->sym_secret_size = key_bytes;
-            BCryptGenRandom(NULL, key->sym_secret, key_bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+            status = BCryptGenRandom(NULL, key->sym_secret, key_bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+            if (status != STATUS_SUCCESS)
+            {
+                SecureZeroMemory(key->sym_secret, key->sym_secret_size);
+                free(key->sym_secret);
+                key->sym_secret = NULL;
+                key->sym_secret_size = 0;
+                BCryptCloseAlgorithmProvider(balg, 0);
+                return ncrypt_map_ntstatus(status);
+            }
         }
 
         status = BCryptGenerateSymmetricKey(balg, &key->bcrypt_key, NULL, 0,
@@ -1019,7 +1082,16 @@ SECURITY_STATUS WINAPI NCryptFinalizeKey(NCRYPT_KEY_HANDLE handle, DWORD flags)
                 return NTE_NO_MEMORY;
             }
             key->kdf_secret_size = 32;
-            BCryptGenRandom(NULL, key->kdf_secret, 32, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+            status = BCryptGenRandom(NULL, key->kdf_secret, 32, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+            if (status != STATUS_SUCCESS)
+            {
+                SecureZeroMemory(key->kdf_secret, key->kdf_secret_size);
+                free(key->kdf_secret);
+                key->kdf_secret = NULL;
+                key->kdf_secret_size = 0;
+                BCryptCloseAlgorithmProvider(balg, 0);
+                return ncrypt_map_ntstatus(status);
+            }
         }
         status = BCryptGenerateSymmetricKey(balg, &key->bcrypt_key, NULL, 0,
                                             key->kdf_secret, key->kdf_secret_size, 0);
@@ -1027,11 +1099,21 @@ SECURITY_STATUS WINAPI NCryptFinalizeKey(NCRYPT_KEY_HANDLE handle, DWORD flags)
     else
     {
         DWORD bitlen = key->bitlen ? key->bitlen : key->alg->lengths.dwDefaultLength;
-        if (!bitlen && (key->alg->id == KSP_ALG_ECDH || key->alg->id == KSP_ALG_ECDSA))
+        if (key->alg->id == KSP_ALG_ECDH || key->alg->id == KSP_ALG_ECDSA)
         {
-            if (key->ecc_curve_name && !wcsicmp(key->ecc_curve_name, L"nistP384")) bitlen = 384;
-            else if (key->ecc_curve_name && !wcsicmp(key->ecc_curve_name, L"nistP521")) bitlen = 521;
-            else bitlen = 256;
+            if (key->ecc_curve_name)
+            {
+                if (!wcsicmp(key->ecc_curve_name, L"nistP384") || !wcsicmp(key->ecc_curve_name, BCRYPT_ECC_CURVE_SECP384R1))
+                    bitlen = 384;
+                else if (!wcsicmp(key->ecc_curve_name, L"nistP521") || !wcsicmp(key->ecc_curve_name, BCRYPT_ECC_CURVE_SECP521R1))
+                    bitlen = 521;
+                else
+                    bitlen = 256;
+            }
+            else if (!bitlen)
+            {
+                bitlen = 256;
+            }
         }
         key->bitlen = bitlen;
 
@@ -1055,14 +1137,24 @@ SECURITY_STATUS WINAPI NCryptFinalizeKey(NCRYPT_KEY_HANDLE handle, DWORD flags)
         return ncrypt_map_ntstatus(status);
     }
 
-    key->is_finalized = TRUE;
     if (key->is_persisted)
     {
+        SECURITY_STATUS save_st;
         GetSystemTimeAsFileTime(&key->last_modified);
         key->has_modified = TRUE;
-        save_persisted_key(key);
+        save_st = save_persisted_key(key);
+        if (save_st != ERROR_SUCCESS)
+        {
+            if (key->bcrypt_key)
+            {
+                BCryptDestroyKey(key->bcrypt_key);
+                key->bcrypt_key = NULL;
+            }
+            return save_st;
+        }
     }
 
+    key->is_finalized = TRUE;
     return ERROR_SUCCESS;
 }
 
@@ -1102,6 +1194,14 @@ SECURITY_STATUS WINAPI NCryptOpenKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_HA
     key->is_persisted = TRUE;
     key->name = wcsdup(entry->name);
     key->unique_name = wcsdup(entry->unique_name);
+    if (entry->ecc_curve_name)
+        key->ecc_curve_name = wcsdup(entry->ecc_curve_name);
+    if (!key->name || !key->unique_name || (entry->ecc_curve_name && !key->ecc_curve_name))
+    {
+        LeaveCriticalSection(&store_cs);
+        free_key_object(key);
+        return NTE_NO_MEMORY;
+    }
     key->legacy_keyspec = entry->legacy_keyspec;
     key->bitlen = entry->bitlen;
     key->export_policy = entry->export_policy;
@@ -1109,21 +1209,33 @@ SECURITY_STATUS WINAPI NCryptOpenKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_HA
     key->last_modified = entry->last_modified;
     key->has_modified = TRUE;
     wcscpy(key->chain_mode, entry->chain_mode);
-    copy_custom_props(entry->custom_props, entry->num_custom_props,
-                      &key->obj.custom_props, &key->obj.num_custom_props);
+    {
+        SECURITY_STATUS prop_st = copy_custom_props(entry->custom_props, entry->num_custom_props,
+                                                    &key->obj.custom_props, &key->obj.num_custom_props);
+        if (prop_st != ERROR_SUCCESS)
+        {
+            LeaveCriticalSection(&store_cs);
+            free_key_object(key);
+            return prop_st;
+        }
+    }
 
     if (entry->alg->dwClass == BCRYPT_CIPHER_INTERFACE && entry->sym_secret)
     {
-        key->sym_secret = malloc(entry->sym_secret_size);
-        if (key->sym_secret)
+        key->sym_secret = malloc(entry->sym_secret_size ? entry->sym_secret_size : 1);
+        if (!key->sym_secret)
         {
-            memcpy(key->sym_secret, entry->sym_secret, entry->sym_secret_size);
-            key->sym_secret_size = entry->sym_secret_size;
+            LeaveCriticalSection(&store_cs);
+            free_key_object(key);
+            return NTE_NO_MEMORY;
         }
+        if (entry->sym_secret_size)
+            memcpy(key->sym_secret, entry->sym_secret, entry->sym_secret_size);
+        key->sym_secret_size = entry->sym_secret_size;
         status = BCryptOpenAlgorithmProvider(&balg, entry->alg->name, NULL, 0);
         if (status == STATUS_SUCCESS && key->chain_mode[0])
-            BCryptSetProperty(balg, BCRYPT_CHAINING_MODE, (UCHAR *)key->chain_mode,
-                              (wcslen(key->chain_mode) + 1) * sizeof(WCHAR), 0);
+            status = BCryptSetProperty(balg, BCRYPT_CHAINING_MODE, (UCHAR *)key->chain_mode,
+                                       (wcslen(key->chain_mode) + 1) * sizeof(WCHAR), 0);
         if (status == STATUS_SUCCESS)
             status = BCryptGenerateSymmetricKey(balg, &key->bcrypt_key, NULL, 0,
                                                 key->sym_secret, key->sym_secret_size, 0);
@@ -1131,12 +1243,16 @@ SECURITY_STATUS WINAPI NCryptOpenKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_HA
     }
     else if (entry->alg->dwClass == BCRYPT_KEY_DERIVATION_INTERFACE && entry->kdf_secret)
     {
-        key->kdf_secret = malloc(entry->kdf_secret_size);
-        if (key->kdf_secret)
+        key->kdf_secret = malloc(entry->kdf_secret_size ? entry->kdf_secret_size : 1);
+        if (!key->kdf_secret)
         {
-            memcpy(key->kdf_secret, entry->kdf_secret, entry->kdf_secret_size);
-            key->kdf_secret_size = entry->kdf_secret_size;
+            LeaveCriticalSection(&store_cs);
+            free_key_object(key);
+            return NTE_NO_MEMORY;
         }
+        if (entry->kdf_secret_size)
+            memcpy(key->kdf_secret, entry->kdf_secret, entry->kdf_secret_size);
+        key->kdf_secret_size = entry->kdf_secret_size;
         status = BCryptOpenAlgorithmProvider(&balg, entry->alg->name, NULL, 0);
         if (status == STATUS_SUCCESS)
             status = BCryptGenerateSymmetricKey(balg, &key->bcrypt_key, NULL, 0,
@@ -1145,7 +1261,7 @@ SECURITY_STATUS WINAPI NCryptOpenKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_HA
     }
     else if (entry->export_blob && entry->export_blob_type)
     {
-        status = BCryptOpenAlgorithmProvider(&balg, entry->alg->name, NULL, 0);
+        status = BCryptOpenAlgorithmProvider(&balg, resolve_bcrypt_alg_name(key), NULL, 0);
         if (status == STATUS_SUCCESS)
             status = BCryptImportKeyPair(balg, NULL, entry->export_blob_type, &key->bcrypt_key,
                                          entry->export_blob, entry->export_blob_size, 0);
@@ -1459,8 +1575,8 @@ static SECURITY_STATUS set_provider_property(struct provider *prov, const WCHAR 
     if (!wcscmp(name, NCRYPT_USE_CONTEXT_PROPERTY))
     {
         WCHAR *copy;
-        if (!input || insize < sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
-        copy = calloc(1, insize + sizeof(WCHAR));
+        if (!input || insize < sizeof(WCHAR) || insize > MAXDWORD - sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
+        copy = calloc(1, (SIZE_T)insize + sizeof(WCHAR));
         if (!copy) return NTE_NO_MEMORY;
         memcpy(copy, input, insize);
         free(prov->use_context);
@@ -1520,7 +1636,10 @@ static SECURITY_STATUS set_key_property(struct key *key, const WCHAR *name, BYTE
         if (val & ~0x0fu) return NTE_INVALID_PARAMETER;
         key->export_policy = val;
         if (key->is_finalized && key->is_persisted && (flags & NCRYPT_PERSIST_FLAG))
-            save_persisted_key(key);
+        {
+            SECURITY_STATUS save_st = save_persisted_key(key);
+            if (save_st != ERROR_SUCCESS) return save_st;
+        }
         return ERROR_SUCCESS;
     }
     if (!wcscmp(name, NCRYPT_KEY_USAGE_PROPERTY))
@@ -1528,7 +1647,10 @@ static SECURITY_STATUS set_key_property(struct key *key, const WCHAR *name, BYTE
         if (!input || insize != sizeof(DWORD)) return NTE_INVALID_PARAMETER;
         key->key_usage = *(const DWORD *)input;
         if (key->is_finalized && key->is_persisted && (flags & NCRYPT_PERSIST_FLAG))
-            save_persisted_key(key);
+        {
+            SECURITY_STATUS save_st = save_persisted_key(key);
+            if (save_st != ERROR_SUCCESS) return save_st;
+        }
         return ERROR_SUCCESS;
     }
     if (!wcscmp(name, NCRYPT_UI_POLICY_PROPERTY))
@@ -1553,8 +1675,8 @@ static SECURITY_STATUS set_key_property(struct key *key, const WCHAR *name, BYTE
     if (!wcscmp(name, NCRYPT_USE_CONTEXT_PROPERTY))
     {
         WCHAR *copy;
-        if (!input || insize < sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
-        copy = calloc(1, insize + sizeof(WCHAR));
+        if (!input || insize < sizeof(WCHAR) || insize > MAXDWORD - sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
+        copy = calloc(1, (SIZE_T)insize + sizeof(WCHAR));
         if (!copy) return NTE_NO_MEMORY;
         memcpy(copy, input, insize);
         free(key->use_context);
@@ -1579,8 +1701,8 @@ static SECURITY_STATUS set_key_property(struct key *key, const WCHAR *name, BYTE
         if (key->alg->id != KSP_ALG_ECDH && key->alg->id != KSP_ALG_ECDSA)
             return NTE_NOT_SUPPORTED;
         if (key->is_finalized) return NTE_BAD_KEY_STATE;
-        if (!input || insize < sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
-        copy = calloc(1, insize + sizeof(WCHAR));
+        if (!input || insize < sizeof(WCHAR) || insize > MAXDWORD - sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
+        copy = calloc(1, (SIZE_T)insize + sizeof(WCHAR));
         if (!copy) return NTE_NO_MEMORY;
         memcpy(copy, input, insize);
         free(key->ecc_curve_name);
@@ -1591,7 +1713,7 @@ static SECURITY_STATUS set_key_property(struct key *key, const WCHAR *name, BYTE
     {
         const WCHAR *mode = (const WCHAR *)input;
         if (key->alg->dwClass != BCRYPT_CIPHER_INTERFACE) return NTE_NOT_SUPPORTED;
-        if (!input || insize < sizeof(WCHAR)) return NTE_INVALID_PARAMETER;
+        if (!has_nul_wchar(input, insize)) return NTE_INVALID_PARAMETER;
         if (wcscmp(mode, BCRYPT_CHAIN_MODE_CBC) && wcscmp(mode, BCRYPT_CHAIN_MODE_ECB) &&
             wcscmp(mode, BCRYPT_CHAIN_MODE_CFB) &&
             !(key->alg->id == KSP_ALG_AES && (!wcscmp(mode, BCRYPT_CHAIN_MODE_GCM) ||
@@ -1683,7 +1805,7 @@ SECURITY_STATUS WINAPI NCryptSetProperty(NCRYPT_HANDLE handle, const WCHAR *name
         if (ret == ERROR_SUCCESS && obj->magic == MAGIC_KEY && (flags & NCRYPT_PERSIST_FLAG))
         {
             struct key *k = (struct key *)obj;
-            if (k->is_finalized && k->is_persisted) save_persisted_key(k);
+            if (k->is_finalized && k->is_persisted) ret = save_persisted_key(k);
         }
         return ret;
     }
@@ -1798,9 +1920,32 @@ SECURITY_STATUS WINAPI NCryptImportKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_
         for (i = 0; i < params->cBuffers; i++)
         {
             if (params->pBuffers[i].BufferType == NCRYPTBUFFER_PKCS_KEY_NAME && params->pBuffers[i].pvBuffer)
+            {
+                if (!has_nul_wchar(params->pBuffers[i].pvBuffer, params->pBuffers[i].cbBuffer))
+                    return NTE_INVALID_PARAMETER;
                 key_name = (const WCHAR *)params->pBuffers[i].pvBuffer;
+            }
             else if (params->pBuffers[i].BufferType == NCRYPTBUFFER_PKCS_ALG_ID && params->pBuffers[i].pvBuffer)
+            {
+                if (!has_nul_wchar(params->pBuffers[i].pvBuffer, params->pBuffers[i].cbBuffer))
+                    return NTE_INVALID_PARAMETER;
                 alg_param = (const WCHAR *)params->pBuffers[i].pvBuffer;
+            }
+        }
+    }
+
+    if (key_name && *key_name)
+    {
+        if (!wcsncmp(key_name, L"\\\\~\\", 4) || wcslen(key_name) > 260)
+            return NTE_INVALID_PARAMETER;
+
+        if (!(flags & NCRYPT_OVERWRITE_KEY_FLAG))
+        {
+            BOOL exists;
+            EnterCriticalSection(&store_cs);
+            exists = find_persisted_entry_locked(key_name, !!(flags & NCRYPT_MACHINE_KEY_FLAG)) != NULL;
+            LeaveCriticalSection(&store_cs);
+            if (exists) return NTE_EXISTS;
         }
     }
 
@@ -1809,7 +1954,8 @@ SECURITY_STATUS WINAPI NCryptImportKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_
         const BCRYPT_KEY_DATA_BLOB_HEADER *kh = (const BCRYPT_KEY_DATA_BLOB_HEADER *)data;
         if (datasize < sizeof(*kh) || kh->dwMagic != BCRYPT_KEY_DATA_BLOB_MAGIC ||
             kh->dwVersion != BCRYPT_KEY_DATA_BLOB_VERSION1 ||
-            datasize < sizeof(*kh) + kh->cbKeyData)
+            datasize - sizeof(*kh) < kh->cbKeyData ||
+            kh->cbKeyData > MAXDWORD / 8)
             return NTE_BAD_DATA;
         alg = alg_param ? find_alg_by_name(alg_param, TRUE) : find_alg_by_id(KSP_ALG_AES);
         if (!alg) return NTE_NOT_SUPPORTED;
@@ -1833,21 +1979,25 @@ SECURITY_STATUS WINAPI NCryptImportKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_
 
         if (alg->dwClass == BCRYPT_CIPHER_INTERFACE)
         {
-            key->sym_secret = malloc(kh->cbKeyData);
-            if (key->sym_secret)
+            key->sym_secret = malloc(kh->cbKeyData ? kh->cbKeyData : 1);
+            if (!key->sym_secret)
             {
-                memcpy(key->sym_secret, kh + 1, kh->cbKeyData);
-                key->sym_secret_size = kh->cbKeyData;
+                free_key_object(key);
+                return NTE_NO_MEMORY;
             }
+            if (kh->cbKeyData) memcpy(key->sym_secret, kh + 1, kh->cbKeyData);
+            key->sym_secret_size = kh->cbKeyData;
         }
         else if (alg->dwClass == BCRYPT_KEY_DERIVATION_INTERFACE)
         {
-            key->kdf_secret = malloc(kh->cbKeyData);
-            if (key->kdf_secret)
+            key->kdf_secret = malloc(kh->cbKeyData ? kh->cbKeyData : 1);
+            if (!key->kdf_secret)
             {
-                memcpy(key->kdf_secret, kh + 1, kh->cbKeyData);
-                key->kdf_secret_size = kh->cbKeyData;
+                free_key_object(key);
+                return NTE_NO_MEMORY;
             }
+            if (kh->cbKeyData) memcpy(key->kdf_secret, kh + 1, kh->cbKeyData);
+            key->kdf_secret_size = kh->cbKeyData;
         }
     }
     else
@@ -1864,18 +2014,21 @@ SECURITY_STATUS WINAPI NCryptImportKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_
         case BCRYPT_DH_PUBLIC_MAGIC:
         case BCRYPT_DH_PRIVATE_MAGIC:
             if (datasize < sizeof(BCRYPT_DH_KEY_BLOB)) return NTE_BAD_DATA;
+            if (((const BCRYPT_DH_KEY_BLOB *)data)->cbKey > MAXDWORD / 8) return NTE_BAD_DATA;
             alg = find_alg_by_id(KSP_ALG_DH);
             bitlen = ((const BCRYPT_DH_KEY_BLOB *)data)->cbKey * 8;
             break;
         case BCRYPT_DSA_PUBLIC_MAGIC:
         case BCRYPT_DSA_PRIVATE_MAGIC:
             if (datasize < sizeof(BCRYPT_DSA_KEY_BLOB)) return NTE_BAD_DATA;
+            if (((const BCRYPT_DSA_KEY_BLOB *)data)->cbKey > MAXDWORD / 8) return NTE_BAD_DATA;
             alg = find_alg_by_id(KSP_ALG_DSA);
             bitlen = ((const BCRYPT_DSA_KEY_BLOB *)data)->cbKey * 8;
             break;
         case BCRYPT_DSA_PUBLIC_MAGIC_V2:
         case BCRYPT_DSA_PRIVATE_MAGIC_V2:
             if (datasize < sizeof(BCRYPT_DSA_KEY_BLOB_V2)) return NTE_BAD_DATA;
+            if (((const BCRYPT_DSA_KEY_BLOB_V2 *)data)->cbKey > MAXDWORD / 8) return NTE_BAD_DATA;
             alg = find_alg_by_id(KSP_ALG_DSA);
             bitlen = ((const BCRYPT_DSA_KEY_BLOB_V2 *)data)->cbKey * 8;
             break;
@@ -1935,14 +2088,25 @@ SECURITY_STATUS WINAPI NCryptImportKey(NCRYPT_PROV_HANDLE hProvider, NCRYPT_KEY_
         key->is_persisted = TRUE;
         key->name = wcsdup(key_name);
         key->unique_name = make_unique_name(key_name);
+        if (!key->name || !key->unique_name)
+        {
+            free_key_object(key);
+            return NTE_NO_MEMORY;
+        }
     }
 
     key->is_finalized = !(flags & NCRYPT_DO_NOT_FINALIZE_FLAG);
     if (key->is_finalized && key->is_persisted)
     {
+        SECURITY_STATUS save_st;
         GetSystemTimeAsFileTime(&key->last_modified);
         key->has_modified = TRUE;
-        save_persisted_key(key);
+        save_st = save_persisted_key(key);
+        if (save_st != ERROR_SUCCESS)
+        {
+            free_key_object(key);
+            return save_st;
+        }
     }
 
     *handle = (NCRYPT_KEY_HANDLE)key;
