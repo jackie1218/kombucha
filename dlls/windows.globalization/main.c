@@ -42,6 +42,7 @@ HRESULT glob_alloc_iids( const IID *src, ULONG count, ULONG *iid_count, IID **ii
 struct iterator_hstring
 {
     IIterator_HSTRING IIterator_HSTRING_iface;
+    IUnknown *ftm;
     LONG ref;
 
     IVectorView_HSTRING *view;
@@ -71,6 +72,9 @@ static HRESULT WINAPI iterator_hstring_QueryInterface( IIterator_HSTRING *iface,
         return S_OK;
     }
 
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm)
+        return IUnknown_QueryInterface(impl->ftm, iid, out);
+
     WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
     *out = NULL;
     return E_NOINTERFACE;
@@ -93,6 +97,7 @@ static ULONG WINAPI iterator_hstring_Release( IIterator_HSTRING *iface )
 
     if (!ref)
     {
+        if (impl->ftm) IUnknown_Release(impl->ftm);
         IVectorView_HSTRING_Release(impl->view);
         free(impl);
     }
@@ -151,8 +156,11 @@ static HRESULT WINAPI iterator_hstring_GetMany( IIterator_HSTRING *iface, UINT32
                                                 HSTRING *items, UINT *count )
 {
     struct iterator_hstring *impl = impl_from_IIterator_HSTRING(iface);
+    HRESULT hr;
     TRACE("iface %p, items_size %u, items %p, count %p.\n", iface, items_size, items, count);
-    return IVectorView_HSTRING_GetMany(impl->view, impl->index, items_size, items, count);
+    hr = IVectorView_HSTRING_GetMany(impl->view, impl->index, items_size, items, count);
+    if (SUCCEEDED(hr) && count) impl->index += *count;
+    return hr;
 }
 
 static const IIterator_HSTRINGVtbl iterator_hstring_vtbl =
@@ -173,8 +181,8 @@ struct hstring_vector
 {
     IVectorView_HSTRING IVectorView_HSTRING_iface;
     IIterable_HSTRING IIterable_HSTRING_iface;
+    IUnknown *ftm;
     LONG ref;
-
     ULONG count;
     HSTRING values[];
 };
@@ -211,6 +219,9 @@ static HRESULT STDMETHODCALLTYPE hstring_vector_QueryInterface(IVectorView_HSTRI
         return S_OK;
     }
 
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm)
+        return IUnknown_QueryInterface(impl->ftm, iid, out);
+
     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
     *out = NULL;
     return E_NOINTERFACE;
@@ -231,6 +242,7 @@ static ULONG STDMETHODCALLTYPE hstring_vector_Release(IVectorView_HSTRING *iface
     TRACE("iface %p, ref %lu.\n", iface, ref);
     if (ref == 0)
     {
+        if (impl->ftm) IUnknown_Release(impl->ftm);
         while (impl->count--) WindowsDeleteString(impl->values[impl->count]);
         free(impl);
     }
@@ -363,12 +375,14 @@ HRESULT hstring_vector_create(HSTRING *values, SIZE_T count, IVectorView_HSTRING
     *out = NULL;
 
     if (!(impl = malloc(offsetof(struct hstring_vector, values[count])))) return E_OUTOFMEMORY;
+    impl->ftm = NULL;
     impl->ref = 1;
 
     impl->IVectorView_HSTRING_iface.lpVtbl = &hstring_vector_vtbl;
     impl->IIterable_HSTRING_iface.lpVtbl = &iterable_view_hstring_vtbl;
     impl->count = (ULONG)count;
     if (count && values) memcpy(impl->values, values, count * sizeof(HSTRING));
+    CoCreateFreeThreadedMarshaler((IUnknown *)&impl->IVectorView_HSTRING_iface, &impl->ftm);
 
     *out = &impl->IVectorView_HSTRING_iface;
     return S_OK;
@@ -391,6 +405,7 @@ static HRESULT WINAPI iterable_view_hstring_First( IIterable_HSTRING *iface, IIt
 
     IVectorView_HSTRING_AddRef((iter->view = &impl->IVectorView_HSTRING_iface));
     iter->size = impl->count;
+    CoCreateFreeThreadedMarshaler((IUnknown *)&iter->IIterator_HSTRING_iface, &iter->ftm);
 
     *value = &iter->IIterator_HSTRING_iface;
     return S_OK;
@@ -415,6 +430,7 @@ struct hstring_mut_vector
 {
     IVector_HSTRING IVector_HSTRING_iface;
     IIterable_HSTRING IIterable_HSTRING_iface;
+    IUnknown *ftm;
     LONG ref;
     HSTRING *values;
     UINT32 count;
@@ -435,6 +451,8 @@ static HRESULT WINAPI mut_vec_QI(IVector_HSTRING *iface, REFIID iid, void **out)
     { *out = &impl->IVector_HSTRING_iface; IInspectable_AddRef(*out); return S_OK; }
     if (IsEqualGUID(iid, &IID_IIterable_HSTRING))
     { *out = &impl->IIterable_HSTRING_iface; IInspectable_AddRef(*out); return S_OK; }
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm)
+        return IUnknown_QueryInterface(impl->ftm, iid, out);
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -447,6 +465,7 @@ static ULONG WINAPI mut_vec_Release(IVector_HSTRING *i)
     if (!ref)
     {
         UINT32 k;
+        if (impl->ftm) IUnknown_Release(impl->ftm);
         for (k = 0; k < impl->count; k++) WindowsDeleteString(impl->values[k]);
         free(impl->values);
         free(impl);
@@ -584,6 +603,7 @@ static HRESULT WINAPI mut_vec_ReplaceAll(IVector_HSTRING *i, UINT32 sz, HSTRING 
 {
     UINT32 k;
     HRESULT hr;
+    if (sz && !items) return E_INVALIDARG;
     mut_vec_Clear(i);
     for (k = 0; k < sz; k++)
         if (FAILED(hr = mut_vec_Append(i, items[k]))) return hr;
@@ -637,6 +657,7 @@ HRESULT hstring_mutable_vector_create(HSTRING *values, SIZE_T count, IVector_HST
         impl->count = (UINT32)count;
         impl->cap = (UINT32)count;
     }
+    CoCreateFreeThreadedMarshaler((IUnknown *)&impl->IVector_HSTRING_iface, &impl->ftm);
     *out = &impl->IVector_HSTRING_iface;
     return S_OK;
 }
@@ -653,6 +674,7 @@ struct language
     ILanguage2 ILanguage2_iface;
     ILanguage3 ILanguage3_iface;
     ILanguageExtensionSubtags ILanguageExtensionSubtags_iface;
+    IUnknown *ftm;
     LONG ref;
     WCHAR name[LOCALE_NAME_MAX_LENGTH];
 };
@@ -696,6 +718,8 @@ static HRESULT STDMETHODCALLTYPE language_QueryInterface(ILanguage *iface, REFII
         *out = &language->ILanguageExtensionSubtags_iface;
         return S_OK;
     }
+    if (IsEqualGUID(iid, &IID_IMarshal) && language->ftm)
+        return IUnknown_QueryInterface(language->ftm, iid, out);
 
     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
     *out = NULL;
@@ -715,7 +739,11 @@ static ULONG STDMETHODCALLTYPE language_Release(ILanguage *iface)
     struct language *language = impl_from_ILanguage(iface);
     ULONG ref = InterlockedDecrement(&language->ref);
     TRACE("iface %p, ref %lu.\n", iface, ref);
-    if (!ref) free(language);
+    if (!ref)
+    {
+        if (language->ftm) IUnknown_Release(language->ftm);
+        free(language);
+    }
     return ref;
 }
 
@@ -869,7 +897,7 @@ static HRESULT STDMETHODCALLTYPE language2_get_LayoutDirection(ILanguage2 *iface
     }
 
     if (GetLocaleInfoEx(language->name, LOCALE_IREADINGLAYOUT | LOCALE_RETURN_NUMBER,
-                        (void *)&reading_layout, sizeof(reading_layout)))
+                        (void *)&reading_layout, sizeof(reading_layout) / sizeof(WCHAR)))
     {
         *value = (enum LanguageLayoutDirection)reading_layout;
         return S_OK;
@@ -1148,6 +1176,7 @@ static HRESULT STDMETHODCALLTYPE language_factory_CreateLanguage(
     language->ILanguageExtensionSubtags_iface.lpVtbl = &lang_ext_vtbl;
     language->ref = 1;
     lstrcpynW(language->name, norm_str, ARRAY_SIZE(language->name));
+    CoCreateFreeThreadedMarshaler((IUnknown *)&language->ILanguage_iface, &language->ftm);
 
     WindowsDeleteString(normalized);
     *value = &language->ILanguage_iface;
@@ -1482,6 +1511,7 @@ static HRESULT get_pref_week_starts_on(enum DayOfWeek *out)
 struct glob_prefs_for_user
 {
     IGlobalizationPreferencesForUser IGlobalizationPreferencesForUser_iface;
+    IUnknown *ftm;
     LONG ref;
     IUser *user;
 };
@@ -1493,10 +1523,13 @@ static inline struct glob_prefs_for_user *gpfu_from_iface(IGlobalizationPreferen
 
 static HRESULT WINAPI gpfu_QI(IGlobalizationPreferencesForUser *i, REFIID iid, void **o)
 {
+    struct glob_prefs_for_user *impl = gpfu_from_iface(i);
     if (!o) return E_POINTER;
     if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) ||
         IsEqualGUID(iid, &IID_IAgileObject) || IsEqualGUID(iid, &local_IID_IGlobalizationPreferencesForUser))
     { *o = i; IInspectable_AddRef(*o); return S_OK; }
+    if (IsEqualGUID(iid, &IID_IMarshal) && impl->ftm)
+        return IUnknown_QueryInterface(impl->ftm, iid, o);
     *o = NULL;
     return E_NOINTERFACE;
 }
@@ -1505,7 +1538,12 @@ static ULONG WINAPI gpfu_Release(IGlobalizationPreferencesForUser *i)
 {
     struct glob_prefs_for_user *impl = gpfu_from_iface(i);
     ULONG ref = InterlockedDecrement(&impl->ref);
-    if (!ref) { if (impl->user) IUser_Release(impl->user); free(impl); }
+    if (!ref)
+    {
+        if (impl->ftm) IUnknown_Release(impl->ftm);
+        if (impl->user) IUser_Release(impl->user);
+        free(impl);
+    }
     return ref;
 }
 static HRESULT WINAPI gpfu_GetIids(IGlobalizationPreferencesForUser *i, ULONG *c, IID **id)
@@ -1682,6 +1720,7 @@ static HRESULT WINAPI gp3_GetForUser(IGlobalizationPreferencesStatics3 *i, IUser
     obj->ref = 1;
     obj->user = user;
     IUser_AddRef(user);
+    CoCreateFreeThreadedMarshaler((IUnknown *)&obj->IGlobalizationPreferencesForUser_iface, &obj->ftm);
     *res = &obj->IGlobalizationPreferencesForUser_iface;
     return S_OK;
 }

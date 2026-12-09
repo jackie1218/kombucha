@@ -3326,7 +3326,7 @@ static HRESULT WINAPI rctx_put_Languages(IResourceContext *iface, IVectorView_HS
 {
     struct resource_context *impl = impl_from_IResourceContext(iface);
     UINT32 size = 0, i;
-    size_t total = 1;
+    size_t cap = 64, used = 0;
     WCHAR *joined = NULL;
     HRESULT hr;
 
@@ -3334,29 +3334,35 @@ static HRESULT WINAPI rctx_put_Languages(IResourceContext *iface, IVectorView_HS
     hr = IVectorView_HSTRING_get_Size(languages, &size);
     if (FAILED(hr)) return hr;
 
+    if (!(joined = calloc(cap, sizeof(WCHAR)))) return E_OUTOFMEMORY;
     for (i = 0; i < size; i++)
     {
         HSTRING h = NULL;
-        UINT32 l = 0;
+        UINT32 slen = 0;
         if (SUCCEEDED(IVectorView_HSTRING_GetAt(languages, i, &h)) && h)
         {
-            WindowsGetStringRawBuffer(h, &l);
-            total += l + 1;
-            WindowsDeleteString(h);
-        }
-    }
-
-    if (!(joined = calloc(total, sizeof(WCHAR)))) return E_OUTOFMEMORY;
-    for (i = 0; i < size; i++)
-    {
-        HSTRING h = NULL;
-        if (SUCCEEDED(IVectorView_HSTRING_GetAt(languages, i, &h)) && h)
-        {
-            const WCHAR *s = WindowsGetStringRawBuffer(h, NULL);
-            if (s && s[0])
+            const WCHAR *s = WindowsGetStringRawBuffer(h, &slen);
+            if (s && slen > 0)
             {
-                if (joined[0]) wcscat(joined, L";");
-                wcscat(joined, s);
+                size_t need = used + (used ? 1 : 0) + slen + 1;
+                if (need > cap)
+                {
+                    size_t ncap = cap;
+                    WCHAR *grown;
+                    while (ncap < need)
+                    {
+                        if (ncap > SIZE_MAX / 2 / sizeof(WCHAR)) { WindowsDeleteString(h); free(joined); return E_OUTOFMEMORY; }
+                        ncap *= 2;
+                    }
+                    grown = realloc(joined, ncap * sizeof(WCHAR));
+                    if (!grown) { WindowsDeleteString(h); free(joined); return E_OUTOFMEMORY; }
+                    joined = grown;
+                    cap = ncap;
+                }
+                if (used) joined[used++] = L';';
+                memcpy(joined + used, s, slen * sizeof(WCHAR));
+                used += slen;
+                joined[used] = 0;
             }
             WindowsDeleteString(h);
         }
@@ -3884,20 +3890,34 @@ static HRESULT WINAPI rmap_GetTrustLevel(IResourceMap *iface, TrustLevel *level)
 static HRESULT WINAPI rmap_get_Uri(IResourceMap *iface, IUriRuntimeClass **uri)
 {
     struct resource_map *impl = impl_from_IResourceMap(iface);
-    const WCHAR *m = (impl->map_name && impl->map_name[0]) ? impl->map_name :
-                     (impl->store->primary_map_name ? impl->store->primary_map_name : L"");
-    size_t len = 18 + wcslen(m) + (impl->prefix ? wcslen(impl->prefix) : 0);
+    WCHAR *m_copy = NULL;
+    const WCHAR *m;
+    size_t len;
     WCHAR *buf;
     HRESULT hr;
 
     if (!uri) return E_INVALIDARG;
-    if (!(buf = malloc(len * sizeof(WCHAR)))) return E_OUTOFMEMORY;
+
+    if (impl->map_name && impl->map_name[0])
+        m = impl->map_name;
+    else
+    {
+        AcquireSRWLockShared(&impl->store->lock);
+        if (impl->store->primary_map_name && impl->store->primary_map_name[0])
+            m_copy = wcsdup(impl->store->primary_map_name);
+        ReleaseSRWLockShared(&impl->store->lock);
+        m = m_copy ? m_copy : L"";
+    }
+
+    len = 18 + wcslen(m) + (impl->prefix ? wcslen(impl->prefix) : 0);
+    if (!(buf = malloc(len * sizeof(WCHAR)))) { free(m_copy); return E_OUTOFMEMORY; }
     if (impl->prefix && impl->prefix[0])
         swprintf(buf, len, L"ms-resource://%s/%s", m, impl->prefix);
     else
         swprintf(buf, len, L"ms-resource://%s/", m);
     hr = mrm_create_uri(buf, uri);
     free(buf);
+    free(m_copy);
     return hr;
 }
 

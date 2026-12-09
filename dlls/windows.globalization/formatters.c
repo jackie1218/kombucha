@@ -33,6 +33,7 @@ struct dt_formatter
 {
     IDateTimeFormatter IDateTimeFormatter_iface;
     IDateTimeFormatter2 IDateTimeFormatter2_iface;
+    IUnknown *ftm;
     LONG ref;
 
     WCHAR tpl[128];
@@ -163,6 +164,8 @@ static HRESULT WINAPI dtf_QueryInterface( IDateTimeFormatter *iface, REFIID iid,
     { *out = &impl->IDateTimeFormatter_iface; IInspectable_AddRef( *out ); return S_OK; }
     if (IsEqualGUID( iid, &IID_IDateTimeFormatter2 ))
     { *out = &impl->IDateTimeFormatter2_iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -175,6 +178,7 @@ static ULONG WINAPI dtf_Release( IDateTimeFormatter *i )
     if (!ref)
     {
         UINT32 k;
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         for (k = 0; k < impl->lang_count; k++) WindowsDeleteString( impl->languages[k] );
         free( impl->languages );
         free( impl );
@@ -388,11 +392,13 @@ static HRESULT create_dt_formatter( const WCHAR *tpl, IIterable_HSTRING *langs,
         if (!GetUserDefaultLocaleName( locale, ARRAY_SIZE(locale) ))
             lstrcpynW( locale, L"en-US", ARRAY_SIZE(locale) );
         lstrcpynW( impl->resolved_lang, locale, ARRAY_SIZE(impl->resolved_lang) );
+        free( impl->languages );
         impl->languages = calloc( 1, sizeof(HSTRING) );
         if (impl->languages && SUCCEEDED( WindowsCreateString( locale, wcslen( locale ), &impl->languages[0] ) ))
             impl->lang_count = 1;
     }
 
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->IDateTimeFormatter_iface, &impl->ftm );
     *out = &impl->IDateTimeFormatter_iface;
     return S_OK;
 }
@@ -579,12 +585,15 @@ IActivationFactory *datetime_formatter_factory = &dtf_factory_obj.IActivationFac
  */
 
 #define DEFINE_NUM_REF(name, iface_t, val_t, rcn) \
-    struct ref_##name { iface_t iface; LONG ref; val_t val; }; \
+    struct ref_##name { iface_t iface; IUnknown *ftm; LONG ref; val_t val; }; \
     static HRESULT WINAPI ref_##name##_QI( iface_t *i, REFIID iid, void **o ) { \
+        struct ref_##name *impl = CONTAINING_RECORD( i, struct ref_##name, iface ); \
         if (!o) return E_POINTER; \
         if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) || \
             IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_##iface_t )) \
         { *o = i; IInspectable_AddRef( *o ); return S_OK; } \
+        if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm) \
+            return IUnknown_QueryInterface( impl->ftm, iid, o ); \
         *o = NULL; return E_NOINTERFACE; \
     } \
     static ULONG WINAPI ref_##name##_AddRef( iface_t *i ) { \
@@ -592,7 +601,9 @@ IActivationFactory *datetime_formatter_factory = &dtf_factory_obj.IActivationFac
     } \
     static ULONG WINAPI ref_##name##_Release( iface_t *i ) { \
         struct ref_##name *impl = CONTAINING_RECORD( i, struct ref_##name, iface ); \
-        ULONG r = InterlockedDecrement( &impl->ref ); if (!r) free( impl ); return r; \
+        ULONG r = InterlockedDecrement( &impl->ref ); \
+        if (!r) { if (impl->ftm) IUnknown_Release( impl->ftm ); free( impl ); } \
+        return r; \
     } \
     static HRESULT WINAPI ref_##name##_GetIids( iface_t *i, ULONG *c, IID **id ) { \
         const IID list[] = { IID_##iface_t }; return glob_alloc_iids( list, 1, c, id ); \
@@ -615,6 +626,7 @@ IActivationFactory *datetime_formatter_factory = &dtf_factory_obj.IActivationFac
         struct ref_##name *impl = calloc( 1, sizeof(*impl) ); \
         if (!impl) return E_OUTOFMEMORY; \
         impl->iface.lpVtbl = &ref_##name##_vtbl; impl->ref = 1; impl->val = val; \
+        CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->iface, &impl->ftm ); \
         *out = &impl->iface; return S_OK; \
     }
 
@@ -648,6 +660,7 @@ struct num_formatter
     INumberRounderOption INumberRounderOption_iface;
     ICurrencyFormatter ICurrencyFormatter_iface;
     ICurrencyFormatter2 ICurrencyFormatter2_iface;
+    IUnknown *ftm;
     LONG ref;
 
     enum numfmt_kind kind;
@@ -675,7 +688,7 @@ static inline struct num_formatter *nf_from_INumberFormatter( INumberFormatter *
 static HRESULT nf_format_number_str( const struct num_formatter *impl, const WCHAR *raw_num,
                                      BOOL is_negative, HSTRING *result )
 {
-    WCHAR formatted[256] = {0}, final_buf[256] = {0};
+    WCHAR formatted[512] = {0}, final_buf[544] = {0};
     NUMBERFMTW nfmt;
     WCHAR dec_sep[8] = L".", thou_sep[8] = L",";
     int n;
@@ -747,11 +760,12 @@ static HRESULT nf_format_int( struct num_formatter *impl, INT64 val, HSTRING *re
 {
     WCHAR raw[64];
     if (impl->rounder) INumberRounder_RoundInt64( impl->rounder, val, &val );
-    if (impl->kind == NUMFMT_PERCENT)
-        return nf_format_number_str( impl, (swprintf( raw, ARRAY_SIZE(raw), L"%I64d", val * 100 ), raw), val < 0, result );
-    if (impl->kind == NUMFMT_PERMILLE)
-        return nf_format_number_str( impl, (swprintf( raw, ARRAY_SIZE(raw), L"%I64d", val * 1000 ), raw), val < 0, result );
     swprintf( raw, ARRAY_SIZE(raw), L"%I64d", val );
+    if (val != 0)
+    {
+        if (impl->kind == NUMFMT_PERCENT) wcscat( raw, L"00" );
+        else if (impl->kind == NUMFMT_PERMILLE) wcscat( raw, L"000" );
+    }
     return nf_format_number_str( impl, raw, val < 0, result );
 }
 
@@ -759,16 +773,20 @@ static HRESULT nf_format_uint( struct num_formatter *impl, UINT64 val, HSTRING *
 {
     WCHAR raw[64];
     if (impl->rounder) INumberRounder_RoundUInt64( impl->rounder, val, &val );
-    if (impl->kind == NUMFMT_PERCENT) val *= 100;
-    else if (impl->kind == NUMFMT_PERMILLE) val *= 1000;
     swprintf( raw, ARRAY_SIZE(raw), L"%I64u", val );
+    if (val != 0)
+    {
+        if (impl->kind == NUMFMT_PERCENT) wcscat( raw, L"00" );
+        else if (impl->kind == NUMFMT_PERMILLE) wcscat( raw, L"000" );
+    }
     return nf_format_number_str( impl, raw, FALSE, result );
 }
 
 static HRESULT nf_format_double( struct num_formatter *impl, DOUBLE val, HSTRING *result )
 {
-    WCHAR raw[128];
+    WCHAR raw[512] = {0};
     BOOL neg;
+    int frac, n;
     if (!result) return E_INVALIDARG;
     *result = NULL;
     if (isnan( val )) return WindowsCreateString( L"NaN", 3, result );
@@ -778,7 +796,12 @@ static HRESULT nf_format_double( struct num_formatter *impl, DOUBLE val, HSTRING
     neg = signbit( val ) ? TRUE : FALSE;
     if (impl->kind == NUMFMT_PERCENT) val *= 100.0;
     else if (impl->kind == NUMFMT_PERMILLE) val *= 1000.0;
-    swprintf( raw, ARRAY_SIZE(raw), L"%.*f", impl->fraction_digits >= 0 ? impl->fraction_digits : 0, val );
+    if (isinf( val )) return WindowsCreateString( val < 0 ? L"-\x221E" : L"\x221E", val < 0 ? 2 : 1, result );
+    frac = impl->fraction_digits >= 0 ? impl->fraction_digits : 0;
+    if (frac > 32) frac = 32;
+    n = swprintf( raw, ARRAY_SIZE(raw), L"%.*f", frac, val );
+    if (n < 0 || (SIZE_T)n >= ARRAY_SIZE(raw))
+        swprintf( raw, ARRAY_SIZE(raw), L"%.15g", val );
     return nf_format_number_str( impl, raw, neg, result );
 }
 
@@ -827,6 +850,8 @@ static HRESULT WINAPI nf_QueryInterface( INumberFormatter *iface, REFIID iid, vo
         if (IsEqualGUID( iid, &IID_ICurrencyFormatter2 ))
         { *out = &impl->ICurrencyFormatter2_iface; IInspectable_AddRef( *out ); return S_OK; }
     }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -839,6 +864,7 @@ static ULONG WINAPI nf_Release( INumberFormatter *i )
     if (!ref)
     {
         UINT32 k;
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         if (impl->rounder) INumberRounder_Release( impl->rounder );
         for (k = 0; k < impl->lang_count; k++) WindowsDeleteString( impl->languages[k] );
         free( impl->languages );
@@ -1070,9 +1096,9 @@ static HRESULT WINAPI rnd_get_NumberRounder( INumberRounderOption *i, INumberRou
 static HRESULT WINAPI rnd_put_NumberRounder( INumberRounderOption *i, INumberRounder *v )
 {
     struct num_formatter *impl = impl_from_INumberRounderOption( i );
+    if (v) INumberRounder_AddRef( v );
     if (impl->rounder) INumberRounder_Release( impl->rounder );
     impl->rounder = v;
-    if (v) INumberRounder_AddRef( v );
     return S_OK;
 }
 static const INumberRounderOptionVtbl rnd_vtbl =
@@ -1184,11 +1210,13 @@ static HRESULT create_num_formatter( enum numfmt_kind kind, const WCHAR *currenc
         if (!GetUserDefaultLocaleName( locale, ARRAY_SIZE(locale) ))
             lstrcpynW( locale, L"en-US", ARRAY_SIZE(locale) );
         lstrcpynW( impl->resolved_lang, locale, ARRAY_SIZE(impl->resolved_lang) );
+        free( impl->languages );
         impl->languages = calloc( 1, sizeof(HSTRING) );
         if (impl->languages && SUCCEEDED( WindowsCreateString( locale, wcslen( locale ), &impl->languages[0] ) ))
             impl->lang_count = 1;
     }
 
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->INumberFormatter_iface, &impl->ftm );
     TRACE( "created number formatter kind=%d lang=%s\n", kind, debugstr_w( impl->resolved_lang ) );
     *out = (kind == NUMFMT_CURRENCY) ? (void *)&impl->ICurrencyFormatter_iface : (void *)&impl->INumberFormatter_iface;
     return S_OK;

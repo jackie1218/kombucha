@@ -286,11 +286,11 @@ static BOOL write_synthetic_pri(const WCHAR *path)
         bb_u16(&s_decn, 2); bb_u16(&s_decn, 500); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0);
         bb_u16(&s_decn, 3); bb_u16(&s_decn, 500); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0);
 
-        /* 4. base_qualifiers[4] (12B each: op1, qual_type, op_id, op2, val_off_u32) */
-        bb_u16(&s_decn, 1); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0); bb_u16(&s_decn, 1); bb_u32(&s_decn, 0);  /* Language=en-US */
-        bb_u16(&s_decn, 1); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0); bb_u16(&s_decn, 1); bb_u32(&s_decn, 6);  /* Language=fr-FR */
-        bb_u16(&s_decn, 1); bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 1); bb_u32(&s_decn, 12); /* Scale=100 */
-        bb_u16(&s_decn, 1); bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 1); bb_u32(&s_decn, 16); /* Scale=200 */
+        /* 4. base_qualifiers[4] (12B each: op1=2, qual_type, op_id=0, op2=10(literal), val_off_u16, resv_u16) */
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0); bb_u16(&s_decn, 10); bb_u16(&s_decn, 0);  bb_u16(&s_decn, 0); /* Language=en-US */
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0); bb_u16(&s_decn, 10); bb_u16(&s_decn, 6);  bb_u16(&s_decn, 0); /* Language=fr-FR */
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 10); bb_u16(&s_decn, 12); bb_u16(&s_decn, 0); /* Scale=100 */
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 10); bb_u16(&s_decn, 16); bb_u16(&s_decn, 0); /* Scale=200 */
 
         /* 5. index_table[10] */
         bb_u16(&s_decn, 0); bb_u16(&s_decn, 1); bb_u16(&s_decn, 2); bb_u16(&s_decn, 3); /* qset -> qual */
@@ -769,6 +769,8 @@ static void test_c_exports(void)
     ok(hr == E_INVALIDARG, "got %#lx\n", hr);
     hr = GetStringValueForManifestField(1, 1, ARRAY_SIZE(buf), buf, &out_len);
     ok(hr == HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE), "got %#lx\n", hr);
+    hr = GetStringValueForManifestField(2, 1, ARRAY_SIZE(buf), buf, &out_len);
+    ok(hr == HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_APPLICATION), "scope 2 unpackaged got %#lx\n", hr);
 
     apiset = LoadLibraryW(L"ext-ms-win-mrmcorer-resmanager-l1-1-0.dll");
     ok(apiset != NULL, "LoadLibrary(ext-ms-win-mrmcorer-resmanager-l1-1-0.dll) failed, err %lu\n", GetLastError());
@@ -1209,6 +1211,279 @@ static void test_pri_and_winrt(void)
     RemoveDirectoryW(tmp_dir);
 }
 
+/*
+ * Builds a minimal 1-item PRI ("Resources/FallbackTest") with optional corruption mode:
+ *   mode 0: valid PRI testing fallback_score=1.0 exact match (en-US="US Exact") vs fallback_score=0.0 partial (en-GB="GB Partial")
+ *   mode 1: [def_hnamesx] parent 2-node cycle (node 1 <-> node 2)
+ *   mode 2: [def_hnamesx] parent self-loop (node 1 -> node 1)
+ *   mode 3: [mrm_res_map2_] invalid large_table_size = 4 (< 12)
+ *   mode 4: [mrm_res_map2_] OOB first_item_idx + group_size > num_items
+ *   mode 5: [mrm_dataitem] OOB candidate data_item_idx >= num_small_items
+ */
+static BOOL write_custom_pri(const WCHAR *path, int mode)
+{
+    static const char tag_desc[16]   = "[mrm_pridescex]";
+    static const char tag_hsch[16]   = "[mrm_hschemaex]";
+    static const char tag_decn[16]   = "[mrm_decn_info]";
+    static const char tag_rmap[16]   = "[mrm_res_map2_]";
+    static const char tag_data[16]   = "[mrm_dataitem]\0";
+    static const char tag_hnames[16] = "[def_hnamesx]  ";
+
+    struct byte_buf s_desc, s_hsch, s_decn, s_rmap, s_data;
+    struct byte_buf env[5], file_buf;
+    const char *tags[5] = { tag_desc, tag_hsch, tag_decn, tag_rmap, tag_data };
+    UINT32 rel_off[5], data_off, total_size, i;
+    HANDLE hfile;
+    DWORD written = 0;
+
+    bb_init(&s_desc); bb_init(&s_hsch); bb_init(&s_decn); bb_init(&s_rmap); bb_init(&s_data);
+    for (i = 0; i < 5; i++) bb_init(&env[i]);
+    bb_init(&file_buf);
+
+    /* Section 0: [mrm_pridescex] */
+    bb_u16(&s_desc, 0); bb_u16(&s_desc, 0xFFFF); bb_u16(&s_desc, 0);
+    bb_u16(&s_desc, 1); bb_u16(&s_desc, 1); bb_u16(&s_desc, 1);
+    bb_u16(&s_desc, 3); bb_u16(&s_desc, 0); bb_u16(&s_desc, 1); bb_u16(&s_desc, 0);
+    bb_u16(&s_desc, 1); bb_u16(&s_desc, 2); bb_u16(&s_desc, 3); bb_u16(&s_desc, 4);
+
+    /* Section 1: [mrm_hschemaex] + [def_hnamesx] */
+    {
+        const WCHAR unique_name[] = L"ms-resource://FallbackApp";
+        const WCHAR simple_name[] = L"FallbackApp";
+        const char ascii_pool[] = "ResourcesFallbackTest";
+        UINT32 ascii_len = (UINT32)strlen(ascii_pool);
+        UINT16 p1 = (mode == 1) ? 2 : (mode == 2 ? 1 : 0);
+        UINT16 p2 = 1;
+        struct { UINT16 parent, full_len, up, flen, off, payload; } nodes[3] =
+        {
+            { 0,  0,  0,   0x1000,      0, 0 },
+            { p1, 9,  'R', 0x3000 | 9,  0, 1 },
+            { p2, 22, 'F', 0x2000 | 12, 9, 0 },
+        };
+
+        bb_u16(&s_hsch, 1); bb_u16(&s_hsch, ARRAY_SIZE(unique_name)); bb_u16(&s_hsch, ARRAY_SIZE(simple_name)); bb_u16(&s_hsch, 0);
+        bb_append(&s_hsch, tag_hnames, 16);
+        bb_u16(&s_hsch, 1); bb_u16(&s_hsch, 0); bb_u32(&s_hsch, 0); bb_u32(&s_hsch, 0x5678); bb_u32(&s_hsch, 2); bb_u32(&s_hsch, 1);
+        bb_append(&s_hsch, unique_name, sizeof(unique_name));
+        bb_append(&s_hsch, simple_name, sizeof(simple_name));
+        bb_pad4(&s_hsch);
+        bb_u32(&s_hsch, 22); bb_u32(&s_hsch, 3); bb_u32(&s_hsch, 2); bb_u32(&s_hsch, 1);
+        bb_u32(&s_hsch, 0); bb_u32(&s_hsch, 28 + 3*12 + 2*8 + 1*2 + ascii_len); bb_u32(&s_hsch, ascii_len);
+        for (i = 0; i < 3; i++)
+        {
+            bb_u16(&s_hsch, nodes[i].parent); bb_u16(&s_hsch, nodes[i].full_len);
+            bb_u16(&s_hsch, nodes[i].up);     bb_u16(&s_hsch, nodes[i].flen);
+            bb_u16(&s_hsch, nodes[i].off);    bb_u16(&s_hsch, nodes[i].payload);
+        }
+        for (i = 0; i < 2; i++) { bb_u16(&s_hsch, (UINT16)i); bb_u16(&s_hsch, 0); bb_u16(&s_hsch, 0); bb_u16(&s_hsch, 0); }
+        bb_u16(&s_hsch, 2);
+        bb_append(&s_hsch, ascii_pool, ascii_len);
+    }
+
+    /* Section 2: [mrm_decn_info] (en-US with fallback=1000 vs en-GB with fallback=0) */
+    {
+        static const WCHAR spool[] = L"en-US\0en-GB";
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 2); bb_u16(&s_decn, 2); bb_u16(&s_decn, 1); bb_u16(&s_decn, 4); bb_u16(&s_decn, ARRAY_SIZE(spool));
+        /* decisions[1] */
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 2); /* d0: indices[2..3] = {qset 0, qset 1} */
+        /* qsets[2] */
+        bb_u16(&s_decn, 0); bb_u16(&s_decn, 1); /* qset 0: qual 0 (en-US, fallback=1000) */
+        bb_u16(&s_decn, 1); bb_u16(&s_decn, 1); /* qset 1: qual 1 (en-GB, fallback=0) */
+        /* qualifiers[2] */
+        bb_u16(&s_decn, 0); bb_u16(&s_decn, 900); bb_u16(&s_decn, 1000); bb_u16(&s_decn, 0);
+        bb_u16(&s_decn, 1); bb_u16(&s_decn, 900); bb_u16(&s_decn, 0);    bb_u16(&s_decn, 0);
+        /* base_qualifiers[2] */
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0); bb_u16(&s_decn, 10); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0);
+        bb_u16(&s_decn, 2); bb_u16(&s_decn, 0); bb_u16(&s_decn, 0); bb_u16(&s_decn, 10); bb_u16(&s_decn, 6); bb_u16(&s_decn, 0);
+        /* index_table[4] */
+        bb_u16(&s_decn, 0); bb_u16(&s_decn, 1);
+        bb_u16(&s_decn, 0); bb_u16(&s_decn, 1);
+        bb_append(&s_decn, spool, sizeof(spool));
+    }
+
+    /* Section 4: [mrm_dataitem] */
+    {
+        const WCHAR d0[] = L"US Exact";
+        const WCHAR d1[] = L"GB Partial";
+        struct byte_buf raw;
+        bb_init(&raw);
+        bb_append(&raw, d0, sizeof(d0));
+        bb_append(&raw, d1, sizeof(d1));
+        bb_u32(&s_data, 0); bb_u16(&s_data, 2); bb_u16(&s_data, 0); bb_u32(&s_data, (UINT32)raw.len);
+        bb_u16(&s_data, 0); bb_u16(&s_data, sizeof(d0));
+        bb_u16(&s_data, sizeof(d0)); bb_u16(&s_data, sizeof(d1));
+        bb_append(&s_data, raw.data, raw.len);
+        bb_free(&raw);
+    }
+
+    /* Section 3: [mrm_res_map2_] */
+    bb_u16(&s_rmap, 0); bb_u16(&s_rmap, 0);
+    bb_u16(&s_rmap, 1); bb_u16(&s_rmap, 0); bb_u16(&s_rmap, 2);
+    bb_u16(&s_rmap, 1); /* num_value_types */
+    bb_u16(&s_rmap, 1); /* num_i2g */
+    bb_u16(&s_rmap, 1); /* num_ig */
+    bb_u16(&s_rmap, 1); /* num_ii */
+    bb_u16(&s_rmap, 0); /* flags */
+    bb_u32(&s_rmap, 2); /* num_candidates */
+    bb_u32(&s_rmap, 0); /* internal_data_size */
+    bb_u32(&s_rmap, mode == 3 ? 4 : 0); /* large_table_size */
+    /* vt[1] */
+    bb_u32(&s_rmap, 4); bb_u32(&s_rmap, 0);
+    /* i2g[1] */
+    bb_u16(&s_rmap, mode == 4 ? 1 : 0); bb_u16(&s_rmap, 0);
+    /* ig[1] */
+    bb_u16(&s_rmap, 1); bb_u16(&s_rmap, 0);
+    /* ii[1] */
+    bb_u16(&s_rmap, 0); bb_u16(&s_rmap, 0);
+    /* optional 4-byte corrupt large table */
+    if (mode == 3) bb_u32(&s_rmap, 0);
+    /* candidates[2] */
+    bb_u8(&s_rmap, 1); bb_u8(&s_rmap, 0); bb_u16(&s_rmap, 0); bb_u16(&s_rmap, mode == 5 ? 99 : 0); bb_u16(&s_rmap, 4);
+    bb_u8(&s_rmap, 1); bb_u8(&s_rmap, 0); bb_u16(&s_rmap, 0); bb_u16(&s_rmap, 1); bb_u16(&s_rmap, 4);
+
+    build_section_envelope(&env[0], tags[0], &s_desc);
+    build_section_envelope(&env[1], tags[1], &s_hsch);
+    build_section_envelope(&env[2], tags[2], &s_decn);
+    build_section_envelope(&env[3], tags[3], &s_rmap);
+    build_section_envelope(&env[4], tags[4], &s_data);
+
+    data_off = 32 + 5 * 32;
+    total_size = data_off;
+    for (i = 0; i < 5; i++)
+    {
+        rel_off[i] = total_size - data_off;
+        total_size += (UINT32)env[i].len;
+    }
+    total_size += 16;
+
+    bb_append(&file_buf, "mrm_pri2", 8);
+    bb_u16(&file_buf, 0); bb_u16(&file_buf, 1);
+    bb_u32(&file_buf, total_size); bb_u32(&file_buf, 32); bb_u32(&file_buf, data_off);
+    bb_u16(&file_buf, 5); bb_u16(&file_buf, 0); bb_u32(&file_buf, 0);
+    for (i = 0; i < 5; i++)
+    {
+        bb_append(&file_buf, tags[i], 16);
+        bb_u16(&file_buf, 0); bb_u16(&file_buf, 0); bb_u32(&file_buf, 0);
+        bb_u32(&file_buf, rel_off[i]); bb_u32(&file_buf, (UINT32)env[i].len);
+    }
+    for (i = 0; i < 5; i++) bb_append(&file_buf, env[i].data, env[i].len);
+    bb_u32(&file_buf, 0xDEFFFADEu); bb_u32(&file_buf, total_size); bb_append(&file_buf, "mrm_pri2", 8);
+
+    hfile = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hfile != INVALID_HANDLE_VALUE)
+    {
+        WriteFile(hfile, file_buf.data, (DWORD)file_buf.len, &written, NULL);
+        CloseHandle(hfile);
+    }
+
+    bb_free(&s_desc); bb_free(&s_hsch); bb_free(&s_decn); bb_free(&s_rmap); bb_free(&s_data);
+    for (i = 0; i < 5; i++) bb_free(&env[i]);
+    bb_free(&file_buf);
+    return hfile != INVALID_HANDLE_VALUE && written == total_size;
+}
+
+static void test_pri_corrupt_and_fallback(void)
+{
+    WCHAR tmp_dir[MAX_PATH], pri_path[MAX_PATH];
+    IResourceManagerStatics *rm_stat = NULL;
+    IResourceManager *rm = NULL;
+    IResourceMap *main_map = NULL;
+    IResourceContextStatics2 *rc_stat2 = NULL;
+    IResourceContext *ctx = NULL;
+    IObservableMap_HSTRING_HSTRING *qobs = NULL;
+    IMap_HSTRING_HSTRING *qmap = NULL;
+    IResourceCandidate *cand = NULL;
+    IIterable_IStorageFile *list = NULL;
+    HSTRING hcls, hkey, hval;
+    boolean replaced = FALSE, is_match = FALSE, is_default = FALSE;
+    HRESULT hr;
+    int mode;
+
+    GetTempPathW(ARRAY_SIZE(tmp_dir), tmp_dir);
+    GetTempFileNameW(tmp_dir, L"mrc", 0, tmp_dir);
+    DeleteFileW(tmp_dir);
+    ok(CreateDirectoryW(tmp_dir, NULL), "CreateDirectoryW failed\n");
+    swprintf(pri_path, ARRAY_SIZE(pri_path), L"%s\\custom.pri", tmp_dir);
+
+    WindowsCreateString(RuntimeClass_Windows_ApplicationModel_Resources_Core_ResourceManager,
+                        (UINT32)wcslen(RuntimeClass_Windows_ApplicationModel_Resources_Core_ResourceManager), &hcls);
+    hr = RoGetActivationFactory(hcls, &IID_IResourceManagerStatics, (void **)&rm_stat);
+    WindowsDeleteString(hcls);
+    ok(hr == S_OK, "RoGetActivationFactory(ResourceManager) got %#lx\n", hr);
+    hr = IResourceManagerStatics_get_Current(rm_stat, &rm);
+    ok(hr == S_OK && rm != NULL, "get_Current got %#lx\n", hr);
+
+    /* Corrupt PRI negative tests (modes 1..5) -> ERROR_MRM_INVALID_PRI_FILE */
+    for (mode = 1; mode <= 5; mode++)
+    {
+        ok(write_custom_pri(pri_path, mode), "write_custom_pri mode %d failed\n", mode);
+        list = create_single_file_list(pri_path);
+        hr = IResourceManager_LoadPriFiles(rm, list);
+        ok(hr == HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE),
+           "corrupt PRI mode %d got %#lx (expected %#lx)\n",
+           mode, hr, HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE));
+        IIterable_IStorageFile_Release(list);
+        DeleteFileW(pri_path);
+    }
+
+    /* Fallback score > 0 exact match ranking test (mode 0) */
+    ok(write_custom_pri(pri_path, 0), "write_custom_pri mode 0 failed\n");
+    list = create_single_file_list(pri_path);
+    hr = IResourceManager_LoadPriFiles(rm, list);
+    ok(hr == S_OK, "LoadPriFiles fallback PRI got %#lx\n", hr);
+
+    WindowsCreateString(RuntimeClass_Windows_ApplicationModel_Resources_Core_ResourceContext,
+                        (UINT32)wcslen(RuntimeClass_Windows_ApplicationModel_Resources_Core_ResourceContext), &hcls);
+    hr = RoGetActivationFactory(hcls, &IID_IResourceContextStatics2, (void **)&rc_stat2);
+    WindowsDeleteString(hcls);
+    ok(hr == S_OK, "ResourceContext factory got %#lx\n", hr);
+    hr = IResourceContextStatics2_GetForViewIndependentUse(rc_stat2, &ctx);
+    ok(hr == S_OK && ctx != NULL, "GetForViewIndependentUse got %#lx\n", hr);
+    hr = IResourceContext_get_QualifierValues(ctx, &qobs);
+    ok(hr == S_OK, "get_QualifierValues got %#lx\n", hr);
+    hr = IObservableMap_HSTRING_HSTRING_QueryInterface(qobs, &IID_IMap_HSTRING_HSTRING, (void **)&qmap);
+    ok(hr == S_OK, "QI IMap got %#lx\n", hr);
+
+    WindowsCreateString(L"Language", 8, &hkey);
+    WindowsCreateString(L"en-US", 5, &hval);
+    IMap_HSTRING_HSTRING_Insert(qmap, hkey, hval, &replaced);
+    WindowsDeleteString(hkey);
+    WindowsDeleteString(hval);
+
+    hr = IResourceManager_get_MainResourceMap(rm, &main_map);
+    ok(hr == S_OK && main_map != NULL, "get_MainResourceMap got %#lx\n", hr);
+    WindowsCreateString(L"Resources/FallbackTest", 22, &hkey);
+    hr = IResourceMap_GetValueForContext(main_map, hkey, ctx, &cand);
+    WindowsDeleteString(hkey);
+    ok(hr == S_OK && cand != NULL, "GetValueForContext FallbackTest got %#lx\n", hr);
+    if (cand)
+    {
+        hr = IResourceCandidate_get_ValueAsString(cand, &hval);
+        ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(hval, NULL), L"US Exact"),
+           "fallback=1.0 exact en-US should beat partial en-GB, got %s\n", debugstr_hstring(hval));
+        WindowsDeleteString(hval);
+        hr = IResourceCandidate_get_IsMatch(cand, &is_match);
+        ok(hr == S_OK && is_match == TRUE, "IsMatch got %#lx %d\n", hr, is_match);
+        hr = IResourceCandidate_get_IsDefault(cand, &is_default);
+        ok(hr == S_OK && is_default == TRUE, "IsDefault got %#lx %d\n", hr, is_default);
+        IResourceCandidate_Release(cand);
+    }
+
+    hr = IResourceManager_UnloadPriFiles(rm, list);
+    ok(hr == S_OK, "UnloadPriFiles fallback PRI got %#lx\n", hr);
+
+    IResourceMap_Release(main_map);
+    IMap_HSTRING_HSTRING_Release(qmap);
+    IObservableMap_HSTRING_HSTRING_Release(qobs);
+    IResourceContext_Release(ctx);
+    IResourceContextStatics2_Release(rc_stat2);
+    IIterable_IStorageFile_Release(list);
+    IResourceManager_Release(rm);
+    IResourceManagerStatics_Release(rm_stat);
+    DeleteFileW(pri_path);
+    RemoveDirectoryW(tmp_dir);
+}
+
 static void run_packaged_child(void)
 {
     WCHAR buf[256];
@@ -1334,6 +1609,7 @@ START_TEST(mrmcorer)
     {
         test_c_exports();
         test_pri_and_winrt();
+        test_pri_corrupt_and_fallback();
         test_packaged_autoload(argv[0]);
     }
 

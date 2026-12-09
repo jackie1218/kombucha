@@ -395,6 +395,7 @@ IActivationFactory *numeral_system_identifiers_factory = &numids_obj.IActivation
 struct currency_amount
 {
     ICurrencyAmount ICurrencyAmount_iface;
+    IUnknown *ftm;
     LONG ref;
     HSTRING amount;
     HSTRING currency;
@@ -407,10 +408,13 @@ static inline struct currency_amount *impl_from_ICurrencyAmount( ICurrencyAmount
 
 static HRESULT WINAPI curramt_QI( ICurrencyAmount *iface, REFIID iid, void **out )
 {
+    struct currency_amount *impl = impl_from_ICurrencyAmount( iface );
     if (!out) return E_POINTER;
     if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
         IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_ICurrencyAmount ))
     { *out = iface; IInspectable_AddRef( *out ); return S_OK; }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -422,6 +426,7 @@ static ULONG WINAPI curramt_Release( ICurrencyAmount *i )
     ULONG ref = InterlockedDecrement( &impl->ref );
     if (!ref)
     {
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         WindowsDeleteString( impl->amount );
         WindowsDeleteString( impl->currency );
         free( impl );
@@ -521,6 +526,7 @@ static HRESULT WINAPI curramt_fac_Create( ICurrencyAmountFactory *iface, HSTRING
     obj->ref = 1;
     WindowsDuplicateString( amount, &obj->amount );
     WindowsDuplicateString( currency, &obj->currency );
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&obj->ICurrencyAmount_iface, &obj->ftm );
     TRACE( "created CurrencyAmount %s %s\n", debugstr_hstring( amount ), debugstr_hstring( currency ) );
     *result = &obj->ICurrencyAmount_iface;
     return S_OK;

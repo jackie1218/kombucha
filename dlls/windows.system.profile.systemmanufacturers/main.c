@@ -146,7 +146,7 @@ static HRESULT get_smbios_type1_serial( HSTRING *value )
     if (!buf) return E_OUTOFMEMORY;
 
     read_size = GetSystemFirmwareTable( RSMB_SIGNATURE, 0, buf, size );
-    if (read_size < 8)
+    if (read_size < 8 || read_size > size)
     {
         free( buf );
         return S_FALSE;
@@ -175,7 +175,7 @@ static HRESULT get_smbios_type1_serial( HSTRING *value )
             BYTE serial_idx = pos[7];
             if (serial_idx > 0)
             {
-                BYTE idx = 1;
+                UINT32 idx = 1;
                 cur = str_start;
                 while (cur < end && *cur != 0)
                 {

@@ -30,6 +30,8 @@ WINE_DEFAULT_DEBUG_CHANNEL(model);
 /* Local private StorageFolderStatics definition (avoids header conflict with windows.storage.idl) */
 static const IID local_IID_IStorageFolderStatics =
     {0x08f327ff, 0x85d5, 0x48b9, {0xae, 0xe9, 0x28, 0x51, 0x1e, 0x33, 0x9f, 0x9f}};
+static const IID local_IID_IStorageFileStatics =
+    {0x5984c710, 0xdaf2, 0x43c8, {0x8b, 0xb4, 0xa4, 0xd3, 0xea, 0xcf, 0xd0, 0x3f}};
 
 typedef struct local_IStorageFolderStatics local_IStorageFolderStatics;
 struct local_IStorageFolderStaticsVtbl
@@ -44,6 +46,22 @@ struct local_IStorageFolderStaticsVtbl
                                              IAsyncOperation_StorageFolder **);
 };
 struct local_IStorageFolderStatics { const struct local_IStorageFolderStaticsVtbl *lpVtbl; };
+
+typedef struct local_IStorageFileStatics local_IStorageFileStatics;
+struct local_IStorageFileStaticsVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(local_IStorageFileStatics *, REFIID, void **);
+    ULONG   (WINAPI *AddRef)(local_IStorageFileStatics *);
+    ULONG   (WINAPI *Release)(local_IStorageFileStatics *);
+    HRESULT (WINAPI *GetIids)(local_IStorageFileStatics *, ULONG *, IID **);
+    HRESULT (WINAPI *GetRuntimeClassName)(local_IStorageFileStatics *, HSTRING *);
+    HRESULT (WINAPI *GetTrustLevel)(local_IStorageFileStatics *, TrustLevel *);
+    HRESULT (WINAPI *GetFileFromPathAsync)(local_IStorageFileStatics *, HSTRING,
+                                           IAsyncOperation_StorageFile **);
+};
+struct local_IStorageFileStatics { const struct local_IStorageFileStaticsVtbl *lpVtbl; };
+
+static BOOL build_safe_child_path(const WCHAR *base, const WCHAR *rel, WCHAR *out, UINT32 cap);
 
 /* =====================================================================
  * Minimal bounded XML parser for AppxManifest.xml
@@ -330,7 +348,19 @@ HRESULT appmodel_resolve_ms_resource(const WCHAR *raw, const WCHAR *pkg_full_nam
     if (!_wcsnicmp(raw, L"ms-resource:", 12) || (raw[0] == L'@' && raw[1] == L'{'))
     {
         HRESULT hr = ResourceManagerQueueGetString(raw, pkg_full_name, NULL, buf, ARRAY_SIZE(buf), &req);
-        if (SUCCEEDED(hr) && buf[0])
+        if (hr == HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER) && req > ARRAY_SIZE(buf) && req <= 65536)
+        {
+            WCHAR *dyn = malloc(req * sizeof(WCHAR));
+            if (!dyn) return E_OUTOFMEMORY;
+            hr = ResourceManagerQueueGetString(raw, pkg_full_name, NULL, dyn, req, &req);
+            if (SUCCEEDED(hr) && dyn[0])
+            {
+                *out = dyn;
+                return S_OK;
+            }
+            free(dyn);
+        }
+        else if (SUCCEEDED(hr) && buf[0])
         {
             *out = wcsdup(buf);
             return *out ? S_OK : E_OUTOFMEMORY;
@@ -338,6 +368,20 @@ HRESULT appmodel_resolve_ms_resource(const WCHAR *raw, const WCHAR *pkg_full_nam
     }
     *out = wcsdup(raw);
     return *out ? S_OK : E_OUTOFMEMORY;
+}
+
+static void re_resolve_manifest_field(WCHAR **field, const WCHAR *pkg_full_name)
+{
+    if (!field || !*field) return;
+    if (!_wcsnicmp(*field, L"ms-resource:", 12) || ((*field)[0] == L'@' && (*field)[1] == L'{'))
+    {
+        WCHAR *res = NULL;
+        if (SUCCEEDED(appmodel_resolve_ms_resource(*field, pkg_full_name, &res)) && res)
+        {
+            free(*field);
+            *field = res;
+        }
+    }
 }
 
 static void populate_manifest_metadata(const WCHAR *manifest_path, struct appmodel_package_data *d)
@@ -429,26 +473,24 @@ static void populate_manifest_metadata(const WCHAR *manifest_path, struct appmod
     if (xml_find_tag_from(xml, xml + size, "Applications", NULL, NULL, &is, &ie, NULL))
     {
         const char *app_os = NULL, *app_oe = NULL, *app_is = NULL, *app_ie = NULL;
+        const char *cur_is = NULL, *cur_ie = NULL;
         WCHAR want_appid[128] = {0};
         const char *cur = is;
-        BOOL matched = FALSE;
 
         GetEnvironmentVariableW(L"WINE_APPX_APPID", want_appid, ARRAY_SIZE(want_appid));
-        while (xml_find_tag_from(cur, ie, "Application", &os, &oe, &app_is, &app_ie, &next))
+        while (xml_find_tag_from(cur, ie, "Application", &os, &oe, &cur_is, &cur_ie, &next))
         {
             WCHAR *id = xml_attr_dup(os, oe, "Id");
-            if (!app_os) { app_os = os; app_oe = oe; }
+            if (!app_os) { app_os = os; app_oe = oe; app_is = cur_is; app_ie = cur_ie; }
             if (want_appid[0] && id && !_wcsicmp(id, want_appid))
             {
-                app_os = os; app_oe = oe;
-                matched = TRUE;
+                app_os = os; app_oe = oe; app_is = cur_is; app_ie = cur_ie;
                 free(id);
                 break;
             }
             free(id);
             cur = next;
         }
-        (void)matched;
         if (app_os)
         {
             const char *vos, *voe;
@@ -634,25 +676,12 @@ HRESULT appmodel_load_current_package(struct appmodel_package_data *out)
                 }
             }
         }
-        /* Re-resolve ms-resource: values now that full_name is populated */
-        if (out->display_name && !_wcsnicmp(out->display_name, L"ms-resource:", 12))
-        {
-            WCHAR *res = NULL;
-            if (SUCCEEDED(appmodel_resolve_ms_resource(out->display_name, out->full_name, &res)) && res)
-            {
-                free(out->display_name);
-                out->display_name = res;
-            }
-        }
-        if (out->app_display_name && !_wcsnicmp(out->app_display_name, L"ms-resource:", 12))
-        {
-            WCHAR *res = NULL;
-            if (SUCCEEDED(appmodel_resolve_ms_resource(out->app_display_name, out->full_name, &res)) && res)
-            {
-                free(out->app_display_name);
-                out->app_display_name = res;
-            }
-        }
+        /* Re-resolve ms-resource: and @{...} indirect references now that full_name is populated */
+        re_resolve_manifest_field(&out->display_name, out->full_name);
+        re_resolve_manifest_field(&out->publisher_display_name, out->full_name);
+        re_resolve_manifest_field(&out->description, out->full_name);
+        re_resolve_manifest_field(&out->app_display_name, out->full_name);
+        re_resolve_manifest_field(&out->app_description, out->full_name);
     }
     else
     {
@@ -681,23 +710,14 @@ HRESULT appmodel_load_current_package(struct appmodel_package_data *out)
     return S_OK;
 }
 
-HRESULT appmodel_create_uri_for_file(const WCHAR *pkg_root, const WCHAR *rel_path,
-                                     IUriRuntimeClass **out)
+static HRESULT create_uri_from_string(const WCHAR *uri_str, IUriRuntimeClass **out)
 {
     IActivationFactory *af = NULL;
     IUriRuntimeClassFactory *uf = NULL;
     HSTRING cls = NULL, huri = NULL;
-    WCHAR uri_buf[MAX_PATH * 2];
-    WCHAR *p;
     HRESULT hr;
 
     *out = NULL;
-    if (!pkg_root || !pkg_root[0] || !rel_path || !rel_path[0]) return S_OK;
-
-    swprintf(uri_buf, ARRAY_SIZE(uri_buf), L"file:///%s/%s", pkg_root, rel_path);
-    for (p = uri_buf; *p; p++)
-        if (*p == L'\\') *p = L'/';
-
     hr = WindowsCreateString(RuntimeClass_Windows_Foundation_Uri,
                              (UINT32)wcslen(RuntimeClass_Windows_Foundation_Uri), &cls);
     if (FAILED(hr)) return hr;
@@ -708,7 +728,7 @@ HRESULT appmodel_create_uri_for_file(const WCHAR *pkg_root, const WCHAR *rel_pat
     IActivationFactory_Release(af);
     if (FAILED(hr)) return hr;
 
-    hr = WindowsCreateString(uri_buf, (UINT32)wcslen(uri_buf), &huri);
+    hr = WindowsCreateString(uri_str, (UINT32)wcslen(uri_str), &huri);
     if (SUCCEEDED(hr))
     {
         hr = IUriRuntimeClassFactory_CreateUri(uf, huri, out);
@@ -718,41 +738,124 @@ HRESULT appmodel_create_uri_for_file(const WCHAR *pkg_root, const WCHAR *rel_pat
     return hr;
 }
 
+HRESULT appmodel_create_uri_for_file(const WCHAR *pkg_root, const WCHAR *rel_path,
+                                     IUriRuntimeClass **out)
+{
+    WCHAR uri_buf[MAX_PATH * 2];
+    WCHAR *p;
+
+    *out = NULL;
+    if (!pkg_root || !pkg_root[0] || !rel_path || !rel_path[0]) return S_OK;
+
+    swprintf(uri_buf, ARRAY_SIZE(uri_buf), L"file:///%s/%s", pkg_root, rel_path);
+    for (p = uri_buf; *p; p++)
+        if (*p == L'\\') *p = L'/';
+
+    return create_uri_from_string(uri_buf, out);
+}
+
+static HRESULT try_get_storage_file(const WCHAR *full_path, IStorageFile **out)
+{
+    HSTRING cls = NULL, hpath = NULL;
+    IActivationFactory *af = NULL;
+    local_IStorageFileStatics *sfs = NULL;
+    IAsyncOperation_StorageFile *op = NULL;
+    HRESULT hr;
+
+    *out = NULL;
+    hr = WindowsCreateString(L"Windows.Storage.StorageFile", 27, &cls);
+    if (FAILED(hr)) return hr;
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&af);
+    WindowsDeleteString(cls);
+    if (FAILED(hr) || !af) return FAILED(hr) ? hr : E_FAIL;
+
+    hr = IActivationFactory_QueryInterface(af, &local_IID_IStorageFileStatics, (void **)&sfs);
+    IActivationFactory_Release(af);
+    if (FAILED(hr) || !sfs) return FAILED(hr) ? hr : E_NOINTERFACE;
+
+    hr = WindowsCreateString(full_path, (UINT32)wcslen(full_path), &hpath);
+    if (SUCCEEDED(hr))
+    {
+        hr = sfs->lpVtbl->GetFileFromPathAsync(sfs, hpath, &op);
+        WindowsDeleteString(hpath);
+    }
+    sfs->lpVtbl->Release(sfs);
+    if (FAILED(hr) || !op) return FAILED(hr) ? hr : E_FAIL;
+
+    {
+        IAsyncInfo *ai = NULL;
+        if (SUCCEEDED(IAsyncOperation_StorageFile_QueryInterface(op, &IID_IAsyncInfo, (void **)&ai)))
+        {
+            AsyncStatus st = Started;
+            DWORD tries = 0;
+            while (SUCCEEDED(IAsyncInfo_get_Status(ai, &st)) && st == Started && tries++ < 500)
+                Sleep(1);
+            IAsyncInfo_Release(ai);
+        }
+    }
+    hr = IAsyncOperation_StorageFile_GetResults(op, out);
+    IAsyncOperation_StorageFile_Release(op);
+    return hr;
+}
+
 HRESULT appmodel_create_logo_stream_ref(const WCHAR *pkg_root, const WCHAR *rel_path,
                                         IRandomAccessStreamReference **out)
 {
     IActivationFactory *af = NULL;
     IRandomAccessStreamReferenceStatics *stat = NULL;
+    IStorageFile *sf = NULL;
     IUriRuntimeClass *uri = NULL;
     HSTRING cls = NULL;
+    WCHAR full_path[MAX_PATH];
+    WCHAR uri_buf[MAX_PATH * 2];
+    const WCHAR *clean_rel;
+    WCHAR *p;
     HRESULT hr;
 
     *out = NULL;
     if (!pkg_root || !pkg_root[0] || !rel_path || !rel_path[0])
         return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
 
-    hr = appmodel_create_uri_for_file(pkg_root, rel_path, &uri);
-    if (FAILED(hr) || !uri) return FAILED(hr) ? hr : E_FAIL;
-
     hr = WindowsCreateString(RuntimeClass_Windows_Storage_Streams_RandomAccessStreamReference,
                              (UINT32)wcslen(RuntimeClass_Windows_Storage_Streams_RandomAccessStreamReference),
                              &cls);
-    if (SUCCEEDED(hr))
+    if (FAILED(hr)) return hr;
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&af);
+    WindowsDeleteString(cls);
+    if (FAILED(hr) || !af) return FAILED(hr) ? hr : E_FAIL;
+
+    hr = IActivationFactory_QueryInterface(af, &IID_IRandomAccessStreamReferenceStatics, (void **)&stat);
+    IActivationFactory_Release(af);
+    if (FAILED(hr) || !stat) return FAILED(hr) ? hr : E_NOINTERFACE;
+
+    clean_rel = rel_path;
+    while (*clean_rel == L'\\' || *clean_rel == L'/') clean_rel++;
+
+    /* Prefer CreateFromFile with a canonical StorageFile for <PackageRoot>\<Logo> */
+    if (build_safe_child_path(pkg_root, clean_rel, full_path, ARRAY_SIZE(full_path)) &&
+        SUCCEEDED(try_get_storage_file(full_path, &sf)) && sf)
     {
-        hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&af);
-        WindowsDeleteString(cls);
+        hr = IRandomAccessStreamReferenceStatics_CreateFromFile(stat, sf, out);
+        IStorageFile_Release(sf);
+        if (SUCCEEDED(hr) && *out)
+        {
+            IRandomAccessStreamReferenceStatics_Release(stat);
+            return S_OK;
+        }
     }
-    if (SUCCEEDED(hr) && af)
-    {
-        hr = IActivationFactory_QueryInterface(af, &IID_IRandomAccessStreamReferenceStatics, (void **)&stat);
-        IActivationFactory_Release(af);
-    }
-    if (SUCCEEDED(hr) && stat)
+
+    /* Fall back to ms-appx:/// URI (supported by RandomAccessStreamReference::CreateFromUri) */
+    swprintf(uri_buf, ARRAY_SIZE(uri_buf), L"ms-appx:///%s", clean_rel);
+    for (p = uri_buf; *p; p++)
+        if (*p == L'\\') *p = L'/';
+
+    hr = create_uri_from_string(uri_buf, &uri);
+    if (SUCCEEDED(hr) && uri)
     {
         hr = IRandomAccessStreamReferenceStatics_CreateFromUri(stat, uri, out);
-        IRandomAccessStreamReferenceStatics_Release(stat);
+        IUriRuntimeClass_Release(uri);
     }
-    IUriRuntimeClass_Release(uri);
+    IRandomAccessStreamReferenceStatics_Release(stat);
     return hr;
 }
 
@@ -2268,6 +2371,7 @@ static HRESULT WINAPI package_get_IsFramework(IPackage *iface, boolean *value)
 
 static HRESULT WINAPI package_get_Dependencies(IPackage *iface, IVectorView_Package **value)
 {
+    struct package *impl = impl_from_IPackage(iface);
     UINT32 buf_size = 0, count = 0, i;
     IUnknown **items = NULL;
     UINT32 item_count = 0;
@@ -2285,28 +2389,32 @@ static HRESULT WINAPI package_get_Dependencies(IPackage *iface, IVectorView_Pack
             if (GetCurrentPackageInfo(PACKAGE_FILTER_DIRECT, &buf_size, buf, &count) == ERROR_SUCCESS && count > 1)
             {
                 const PACKAGE_INFO *infos = (const PACKAGE_INFO *)buf;
-                items = calloc(count - 1, sizeof(*items));
-                if (items)
+                if (impl->data.full_name && infos[0].packageFullName &&
+                    !_wcsicmp(impl->data.full_name, infos[0].packageFullName))
                 {
-                    for (i = 1; i < count; i++)
+                    items = calloc(count - 1, sizeof(*items));
+                    if (items)
                     {
-                        struct appmodel_package_data dep = {0};
-                        IPackage *dp = NULL;
-                        dep.name = wcsdup(infos[i].packageId.name ? infos[i].packageId.name : L"");
-                        dep.publisher = wcsdup(infos[i].packageId.publisher ? infos[i].packageId.publisher : L"");
-                        dep.publisher_id = wcsdup(infos[i].packageId.publisherId ? infos[i].packageId.publisherId : L"");
-                        dep.resource_id = wcsdup(infos[i].packageId.resourceId ? infos[i].packageId.resourceId : L"");
-                        dep.full_name = wcsdup(infos[i].packageFullName ? infos[i].packageFullName : L"");
-                        dep.family_name = wcsdup(infos[i].packageFamilyName ? infos[i].packageFamilyName : L"");
-                        dep.installed_path = wcsdup(infos[i].path ? infos[i].path : L"");
-                        dep.version.Major = infos[i].packageId.version.Major;
-                        dep.version.Minor = infos[i].packageId.version.Minor;
-                        dep.version.Build = infos[i].packageId.version.Build;
-                        dep.version.Revision = infos[i].packageId.version.Revision;
-                        dep.arch = (ProcessorArchitecture)infos[i].packageId.processorArchitecture;
-                        if (SUCCEEDED(appmodel_create_package_from_data(&dep, &dp)) && dp)
-                            items[item_count++] = (IUnknown *)dp;
-                        appmodel_package_data_free(&dep);
+                        for (i = 1; i < count; i++)
+                        {
+                            struct appmodel_package_data dep = {0};
+                            IPackage *dp = NULL;
+                            dep.name = wcsdup(infos[i].packageId.name ? infos[i].packageId.name : L"");
+                            dep.publisher = wcsdup(infos[i].packageId.publisher ? infos[i].packageId.publisher : L"");
+                            dep.publisher_id = wcsdup(infos[i].packageId.publisherId ? infos[i].packageId.publisherId : L"");
+                            dep.resource_id = wcsdup(infos[i].packageId.resourceId ? infos[i].packageId.resourceId : L"");
+                            dep.full_name = wcsdup(infos[i].packageFullName ? infos[i].packageFullName : L"");
+                            dep.family_name = wcsdup(infos[i].packageFamilyName ? infos[i].packageFamilyName : L"");
+                            dep.installed_path = wcsdup(infos[i].path ? infos[i].path : L"");
+                            dep.version.Major = infos[i].packageId.version.Major;
+                            dep.version.Minor = infos[i].packageId.version.Minor;
+                            dep.version.Build = infos[i].packageId.version.Build;
+                            dep.version.Revision = infos[i].packageId.version.Revision;
+                            dep.arch = (ProcessorArchitecture)infos[i].packageId.processorArchitecture;
+                            if (SUCCEEDED(appmodel_create_package_from_data(&dep, &dp)) && dp)
+                                items[item_count++] = (IUnknown *)dp;
+                            appmodel_package_data_free(&dep);
+                        }
                     }
                 }
             }

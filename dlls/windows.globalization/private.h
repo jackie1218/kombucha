@@ -20,6 +20,7 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -31,6 +32,7 @@
 
 #define COBJMACROS
 #include "winstring.h"
+#include "objbase.h"
 #include "activation.h"
 #include "bcp47langs.h"
 

@@ -1063,6 +1063,9 @@ static void test_Package_packaged( const char *exe_path )
         "  </Properties>\n"
         "  <Applications>\n"
         "    <Application Id=\"MainApp\" Executable=\"model.exe\" EntryPoint=\"Contoso.App\" />\n"
+        "    <Application Id=\"SecondApp\" Executable=\"second.exe\" EntryPoint=\"Contoso.Second\">\n"
+        "      <VisualElements DisplayName=\"Wrong Second App\" Description=\"Wrong Desc\" />\n"
+        "    </Application>\n"
         "  </Applications>\n"
         "</Package>\n";
     WCHAR temp_root[MAX_PATH], pkg_dir[MAX_PATH], assets_dir[MAX_PATH];

@@ -221,6 +221,7 @@ static HRESULT create_buffer_from_bytes( const BYTE *data, UINT32 len, IBuffer *
 struct system_identification_info
 {
     ISystemIdentificationInfo ISystemIdentificationInfo_iface;
+    IUnknown *ftm;
     LONG ref;
 
     IBuffer *system_id;
@@ -250,6 +251,9 @@ static HRESULT WINAPI system_identification_info_QueryInterface( ISystemIdentifi
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
+
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
@@ -272,6 +276,7 @@ static ULONG WINAPI system_identification_info_Release( ISystemIdentificationInf
 
     if (!ref)
     {
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         if (impl->system_id) IBuffer_Release( impl->system_id );
         free( impl );
     }
@@ -355,6 +360,7 @@ static HRESULT create_system_id_info( const BYTE digest[32], SystemIdentificatio
         return hr;
     }
 
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->ISystemIdentificationInfo_iface, &impl->ftm );
     *result = &impl->ISystemIdentificationInfo_iface;
     return S_OK;
 }
@@ -621,6 +627,7 @@ static IActivationFactory *system_id_factory = &system_id_statics.IActivationFac
 struct hardware_token
 {
     IHardwareToken IHardwareToken_iface;
+    IUnknown *ftm;
     LONG ref;
     IBuffer *id;
     IBuffer *signature;
@@ -650,6 +657,9 @@ static HRESULT WINAPI hardware_token_QueryInterface( IHardwareToken *iface, REFI
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
+
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -665,6 +675,7 @@ static ULONG WINAPI hardware_token_Release( IHardwareToken *iface )
     ULONG ref = InterlockedDecrement( &impl->ref );
     if (!ref)
     {
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         if (impl->id) IBuffer_Release( impl->id );
         if (impl->signature) IBuffer_Release( impl->signature );
         if (impl->certificate) IBuffer_Release( impl->certificate );
@@ -867,6 +878,7 @@ static HRESULT WINAPI hw_statics_GetPackageSpecificToken( IHardwareIdentificatio
         return hr;
     }
 
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&tok->IHardwareToken_iface, &tok->ftm );
     *package_specific_hardware_token = &tok->IHardwareToken_iface;
     return S_OK;
 }

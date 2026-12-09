@@ -25,6 +25,7 @@
 #include "winbase.h"
 #include "winreg.h"
 #include "winstring.h"
+#include "objbase.h"
 #include "appmodel.h"
 #include "bcrypt.h"
 

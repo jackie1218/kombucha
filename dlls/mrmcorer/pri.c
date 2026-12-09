@@ -212,7 +212,7 @@ struct parsed_decn
     struct { UINT16 first_qset_pos, num_qsets; } *decisions;
     struct { UINT16 first_qual_pos, num_quals; } *qsets;
     struct { UINT16 base_idx, priority, fallback_x1000; } *quals;
-    struct { UINT16 qual_type; UINT32 val_off; } *base_quals;
+    struct { UINT16 qual_type; UINT16 val_off; BOOL is_empty; } *base_quals;
     UINT16 *indices;
     WCHAR *pool;
 };
@@ -327,17 +327,17 @@ static HRESULT parse_decn_section(const struct raw_section *sec, struct parsed_d
             !pri_read_u16(&r, &resv))
             goto bad;
     }
-    /* 4. base_qualifiers[num_base_qualifiers] (12B) */
+    /* 4. base_qualifiers[num_base_qualifiers] (12B: op1, qtype, opid, op2, val_off_u16, reserved_u16) */
     for (i = 0; i < out->num_base_qualifiers; i++)
     {
-        UINT16 op1, qtype, opid, op2;
-        UINT32 val_off;
+        UINT16 op1, qtype, opid, op2, val_off, reserved;
         if (!pri_read_u16(&r, &op1) || !pri_read_u16(&r, &qtype) ||
             !pri_read_u16(&r, &opid) || !pri_read_u16(&r, &op2) ||
-            !pri_read_u32(&r, &val_off))
+            !pri_read_u16(&r, &val_off) || !pri_read_u16(&r, &reserved))
             goto bad;
         out->base_quals[i].qual_type = qtype;
         out->base_quals[i].val_off = val_off;
+        out->base_quals[i].is_empty = (op2 == 1);
     }
     /* 5. index_table[num_index_entries] (UINT16) */
     for (i = 0; i < out->num_index_entries; i++)
@@ -487,13 +487,15 @@ static HRESULT parse_hschema_section(const struct raw_section *sec, struct parse
             size_t total_len = 0;
             WCHAR *path, *dst;
 
-            while (cur != 0 && cur != 0xFFFF && depth < ARRAY_SIZE(chain))
+            while (cur != 0 && depth < ARRAY_SIZE(chain))
             {
-                if (cur >= num_nodes) goto bad;
+                if (cur == 0xFFFF || cur >= num_nodes) goto bad;
+                for (k = 0; k < depth; k++)
+                    if (chain[k] == cur) goto bad;
                 chain[depth++] = cur;
-                if (nodes[cur].parent == cur) break;
                 cur = nodes[cur].parent;
             }
+            if (cur != 0) goto bad;
 
             for (k = 0; k < depth; k++)
             {
@@ -661,6 +663,11 @@ static HRESULT decode_candidate_payload(UINT32 value_type, const BYTE *data, UIN
             if (!(cand->value_str = wcsdup(L""))) goto oom;
             return S_OK;
         }
+        if (n > (UINT32)INT_MAX)
+        {
+            pri_candidate_free_fields(cand);
+            return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
+        }
         wlen = MultiByteToWideChar(CP_UTF8, 0, (const char *)data, (int)n, NULL, 0);
         if (wlen <= 0)
         {
@@ -711,13 +718,17 @@ static HRESULT attach_qset_qualifiers(const struct parsed_decn *decn, UINT16 qse
         if (bidx >= decn->num_base_qualifiers)
             return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
         voff = decn->base_quals[bidx].val_off;
-        if (voff >= decn->data_length_chars)
-            return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
-
         cand->qualifiers[i].type = decn->base_quals[bidx].qual_type;
         cand->qualifiers[i].priority = decn->quals[qidx].priority;
         cand->qualifiers[i].fallback_score = decn->quals[qidx].fallback_x1000 / 1000.0;
-        cand->qualifiers[i].value = wcsdup(decn->pool + voff);
+        if (decn->base_quals[bidx].is_empty)
+            cand->qualifiers[i].value = wcsdup(L"");
+        else
+        {
+            if (voff >= decn->data_length_chars)
+                return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
+            cand->qualifiers[i].value = wcsdup(decn->pool + voff);
+        }
         if (!cand->qualifiers[i].value) return E_OUTOFMEMORY;
     }
     return S_OK;
@@ -794,7 +805,9 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
     memset(&schema, 0, sizeof(schema));
     memset(&decn, 0, sizeof(decn));
 
-    if (resmap_sec_idx >= num_sections)
+    if (resmap_sec_idx >= num_sections ||
+        (!sec_tag_equals(sections[resmap_sec_idx].section_id, "[mrm_res_map2_]") &&
+         !sec_tag_equals(sections[resmap_sec_idx].section_id, "[mrm_res_map__]")))
         return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
 
     pri_reader_init(&r, sections[resmap_sec_idx].payload, sections[resmap_sec_idx].payload_size);
@@ -810,6 +823,10 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
         return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
 
     if (schema_sec_idx >= num_sections || decn_sec_idx >= num_sections)
+        return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
+    if ((!sec_tag_equals(sections[schema_sec_idx].section_id, "[mrm_hschemaex]") &&
+         !sec_tag_equals(sections[schema_sec_idx].section_id, "[mrm_hschema]")) ||
+        !sec_tag_equals(sections[decn_sec_idx].section_id, "[mrm_decn_info]"))
         return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
 
     if (!pri_skip(&r, env_refs_size) || !pri_skip(&r, schema_ref_size))
@@ -848,7 +865,8 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
             goto done;
         }
         lt_start = r.pos;
-        if (large_table_size > r.size - lt_start)
+        if (large_table_size > r.size - lt_start ||
+            (large_table_size > 0 && large_table_size < 12))
         {
             hr = HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
             goto done;
@@ -973,6 +991,10 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
     }
 
     /* Resolve item-to-group mappings (including CRITICAL singleton rule: ig_idx >= total_ig) */
+    {
+        UINT64 total_emitted = 0;
+        UINT64 max_emitted = (UINT64)num_cands * 4 + 65536;
+
     for (i = 0; i < total_i2g; i++)
     {
         UINT32 first_item = i2g[i].a;
@@ -991,7 +1013,8 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
             first_ii_idx = ig_idx - total_ig;
         }
 
-        if ((UINT64)first_ii_idx + group_size > total_ii)
+        if ((UINT64)first_ii_idx + group_size > total_ii ||
+            (UINT64)first_item + group_size > schema.num_items)
         {
             hr = HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
             goto done;
@@ -1013,6 +1036,12 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
             first_qset_pos = decn.decisions[decn_idx].first_qset_pos;
             if ((UINT64)first_qset_pos + num_qsets > decn.num_index_entries ||
                 (UINT64)first_cand_idx + num_qsets > num_cands)
+            {
+                hr = HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
+                goto done;
+            }
+            total_emitted += num_qsets;
+            if (total_emitted > max_emitted)
             {
                 hr = HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
                 goto done;
@@ -1086,6 +1115,7 @@ static HRESULT parse_resmap_section(const struct raw_section *sections, UINT32 n
                 if (FAILED(hr)) { pri_candidate_free_fields(&cand); goto done; }
             }
         }
+    }
     }
 
 done:
@@ -1342,7 +1372,7 @@ HRESULT pri_load_file(const WCHAR *file_path, struct pri_loaded_file **out)
         DWORD err = GetLastError();
         free(buf);
         CloseHandle(hfile);
-        return HRESULT_FROM_WIN32(err);
+        return err ? HRESULT_FROM_WIN32(err) : HRESULT_FROM_WIN32(ERROR_MRM_INVALID_PRI_FILE);
     }
     CloseHandle(hfile);
 
@@ -1436,6 +1466,17 @@ HRESULT mrm_store_unload_file(struct mrm_store *store, const WCHAR *file_path)
                 memmove(&store->files[i], &store->files[i + 1],
                         (store->num_files - i - 1) * sizeof(*store->files));
             store->num_files--;
+            free(store->primary_map_name);
+            store->primary_map_name = NULL;
+            for (i = 0; i < store->num_files; i++)
+            {
+                if (store->files[i]->num_maps)
+                {
+                    store->primary_map_name = wcsdup(
+                        store->files[i]->maps[store->files[i]->primary_map_idx].simple_name);
+                    break;
+                }
+            }
             break;
         }
     }
@@ -1615,8 +1656,8 @@ static int compare_eval_candidates(const void *pa, const void *pb)
 {
     const struct mrm_eval_candidate *a = pa;
     const struct mrm_eval_candidate *b = pb;
-    int a_qualified_match = (a->is_match && !a->is_default) ? 1 : 0;
-    int b_qualified_match = (b->is_match && !b->is_default) ? 1 : 0;
+    int a_qualified_match = (a->is_match && a->cand->num_qualifiers > 0) ? 1 : 0;
+    int b_qualified_match = (b->is_match && b->cand->num_qualifiers > 0) ? 1 : 0;
 
     /* 1. Qualified match beats neutral default, which beats match-as-default, which beats non-match */
     if (a->is_match != b->is_match) return b->is_match - a->is_match;
@@ -1839,28 +1880,26 @@ BOOL mrm_parse_resource_uri(const WCHAR *input, WCHAR **out_pkg, WCHAR **out_map
             const WCHAR *auth = p + 2;
             const WCHAR *slash = wcschr(auth, L'/');
             const WCHAR *path;
-            if (!slash || !slash[1]) { free(inner); return FALSE; }
+            if (!slash || !slash[1]) goto fail;
             if (slash > auth && out_map)
             {
                 size_t mlen = (size_t)(slash - auth);
                 *out_map = malloc((mlen + 1) * sizeof(WCHAR));
-                if (*out_map)
-                {
-                    memcpy(*out_map, auth, mlen * sizeof(WCHAR));
-                    (*out_map)[mlen] = 0;
-                }
+                if (!*out_map) goto fail;
+                memcpy(*out_map, auth, mlen * sizeof(WCHAR));
+                (*out_map)[mlen] = 0;
             }
             path = slash + 1;
             while (*path == L'/') path++;
-            if (!*path) { free(inner); return FALSE; }
-            if (out_path) *out_path = wcsdup(path);
+            if (!*path) goto fail;
+            if (out_path && !(*out_path = wcsdup(path))) goto fail;
         }
         else
         {
             /* Shorthand ms-resource:AppDisplayName, ms-resource:Button/Content, or ms-resource:/Resources/Key */
             BOOL rooted = (*p == L'/');
             while (*p == L'/') p++;
-            if (!*p) { free(inner); return FALSE; }
+            if (!*p) goto fail;
             if (out_path)
             {
                 if (rooted || !_wcsnicmp(p, L"Resources/", 10) || !_wcsnicmp(p, L"Files/", 6))
@@ -1871,6 +1910,7 @@ BOOL mrm_parse_resource_uri(const WCHAR *input, WCHAR **out_pkg, WCHAR **out_map
                     *out_path = malloc(nlen * sizeof(WCHAR));
                     if (*out_path) swprintf(*out_path, nlen, L"Resources/%s", p);
                 }
+                if (!*out_path) goto fail;
             }
         }
         if (out_path && *out_path)
@@ -1879,7 +1919,7 @@ BOOL mrm_parse_resource_uri(const WCHAR *input, WCHAR **out_pkg, WCHAR **out_map
             for (c = *out_path; *c; c++) if (*c == L'\\') *c = L'/';
         }
         free(inner);
-        return out_path ? (*out_path != NULL) : TRUE;
+        return TRUE;
     }
 
     /* Plain relative key (for direct queue queries) */
@@ -1887,16 +1927,22 @@ BOOL mrm_parse_resource_uri(const WCHAR *input, WCHAR **out_pkg, WCHAR **out_map
     {
         const WCHAR *p = uri;
         while (*p == L'/' || *p == L'\\') p++;
-        if (!*p) { free(inner); return FALSE; }
-        *out_path = wcsdup(p);
-        if (*out_path)
+        if (!*p) goto fail;
+        if (!(*out_path = wcsdup(p))) goto fail;
         {
             WCHAR *c;
             for (c = *out_path; *c; c++) if (*c == L'\\') *c = L'/';
         }
     }
     free(inner);
-    return out_path ? (*out_path != NULL) : TRUE;
+    return TRUE;
+
+fail:
+    free(inner);
+    if (out_pkg) { free(*out_pkg); *out_pkg = NULL; }
+    if (out_map) { free(*out_map); *out_map = NULL; }
+    if (out_path) { free(*out_path); *out_path = NULL; }
+    return FALSE;
 }
 
 /* ==== Store Query Helpers ==== */

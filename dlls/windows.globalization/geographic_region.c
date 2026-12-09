@@ -239,6 +239,7 @@ static BOOL lookup_region_code( const WCHAR *raw_code, struct region_info *info 
 struct geographic_region
 {
     IGeographicRegion IGeographicRegion_iface;
+    IUnknown *ftm;
     LONG ref;
     struct region_info info;
 };
@@ -265,6 +266,9 @@ static HRESULT WINAPI geographic_region_QueryInterface( IGeographicRegion *iface
         return S_OK;
     }
 
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
+
     FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
@@ -283,7 +287,11 @@ static ULONG WINAPI geographic_region_Release( IGeographicRegion *iface )
     struct geographic_region *impl = impl_from_IGeographicRegion( iface );
     ULONG ref = InterlockedDecrement( &impl->ref );
     TRACE( "iface %p, ref %lu.\n", iface, ref );
-    if (!ref) free( impl );
+    if (!ref)
+    {
+        if (impl->ftm) IUnknown_Release( impl->ftm );
+        free( impl );
+    }
     return ref;
 }
 
@@ -395,6 +403,7 @@ static HRESULT create_geographic_region_from_info( const struct region_info *inf
     region->IGeographicRegion_iface.lpVtbl = &geographic_region_vtbl;
     region->ref = 1;
     region->info = *info;
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&region->IGeographicRegion_iface, &region->ftm );
     *out = &region->IGeographicRegion_iface;
     return S_OK;
 }

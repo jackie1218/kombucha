@@ -22,6 +22,7 @@
 #include "windef.h"
 #include "winbase.h"
 #include "winstring.h"
+#include "objbase.h"
 
 #include "roapi.h"
 
@@ -96,6 +97,7 @@ static void test_SystemIdentification_Statics(void)
         system_id_source == SystemIdentificationSource_Uefi ||
         system_id_source == SystemIdentificationSource_Registry,
         "ISystemIdentificationInfo_get_Source returned %u.\n", system_id_source );
+    check_interface( system_id_info, &IID_IMarshal, TRUE );
 
     hr = ISystemIdentificationInfo_get_Id( system_id_info, NULL );
     ok( hr == E_INVALIDARG, "got hr %#lx.\n", hr );
@@ -226,6 +228,7 @@ static void test_HardwareIdentification(void)
 
     hr = IHardwareIdentificationStatics_GetPackageSpecificToken( hw_statics, NULL, &token );
     ok( hr == S_OK && token != NULL, "GetPackageSpecificToken hr %#lx.\n", hr );
+    check_interface( token, &IID_IMarshal, TRUE );
 
     hr = IHardwareToken_get_Id( token, &id_buf );
     ok( hr == S_OK && id_buf != NULL, "get_Id hr %#lx.\n", hr );

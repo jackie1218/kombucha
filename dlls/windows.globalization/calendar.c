@@ -32,6 +32,7 @@ struct calendar_impl
 {
     ICalendar ICalendar_iface;
     ITimeZoneOnCalendar ITimeZoneOnCalendar_iface;
+    IUnknown *ftm;
     LONG ref;
 
     INT64 utc_ticks;
@@ -165,6 +166,8 @@ static HRESULT WINAPI calendar_QueryInterface( ICalendar *iface, REFIID iid, voi
         IInspectable_AddRef( *out );
         return S_OK;
     }
+    if (IsEqualGUID( iid, &IID_IMarshal ) && impl->ftm)
+        return IUnknown_QueryInterface( impl->ftm, iid, out );
 
     *out = NULL;
     return E_NOINTERFACE;
@@ -182,6 +185,7 @@ static ULONG WINAPI calendar_Release( ICalendar *iface )
     if (!ref)
     {
         UINT32 i;
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         for (i = 0; i < impl->lang_count; i++)
             WindowsDeleteString( impl->languages[i] );
         free( impl->languages );
@@ -221,6 +225,7 @@ static HRESULT WINAPI calendar_Clone( ICalendar *iface, ICalendar **value )
     if (!(dst = calloc( 1, sizeof(*dst) ))) return E_OUTOFMEMORY;
 
     *dst = *src;
+    dst->ftm = NULL;
     dst->ref = 1;
     dst->languages = NULL;
     dst->lang_count = 0;
@@ -239,6 +244,7 @@ static HRESULT WINAPI calendar_Clone( ICalendar *iface, ICalendar **value )
         }
         dst->lang_count = src->lang_count;
     }
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&dst->ICalendar_iface, &dst->ftm );
 
     *value = &dst->ICalendar_iface;
     return S_OK;
@@ -389,10 +395,11 @@ static HRESULT WINAPI calendar_put_Year( ICalendar *iface, INT32 v )
 static HRESULT WINAPI calendar_AddYears( ICalendar *iface, INT32 years )
 {
     SYSTEMTIME st;
-    INT32 ns, ny, dim;
+    INT32 ns, dim;
+    INT64 ny;
     struct calendar_impl *impl = impl_from_ICalendar( iface );
     cal_get_local_st( impl, &st, &ns );
-    ny = (INT32)st.wYear + years;
+    ny = (INT64)st.wYear + (INT64)years;
     if (ny < 1601 || ny > 9999) return E_INVALIDARG;
     st.wYear = (WORD)ny;
     dim = days_in_month( st.wYear, st.wMonth );
@@ -454,9 +461,10 @@ static HRESULT WINAPI calendar_AddMonths( ICalendar *iface, INT32 months )
 {
     struct calendar_impl *impl = impl_from_ICalendar( iface );
     SYSTEMTIME st;
-    INT32 ns, total, ny, nm, dim;
+    INT32 ns, dim;
+    INT64 total, ny, nm;
     cal_get_local_st( impl, &st, &ns );
-    total = ((INT32)st.wYear * 12 + (INT32)st.wMonth - 1) + months;
+    total = ((INT64)st.wYear * 12 + ((INT64)st.wMonth - 1)) + (INT64)months;
     ny = total / 12;
     nm = total % 12;
     if (nm < 0) { nm += 12; ny--; }
@@ -490,13 +498,27 @@ static HRESULT WINAPI calendar_MonthAsPaddedNumericString( ICalendar *iface, INT
 
 static HRESULT cal_add_ticks( struct calendar_impl *impl, INT64 delta )
 {
-    INT64 next = impl->utc_ticks + delta;
-    if (next < MIN_WINRT_TICKS || next > MAX_WINRT_TICKS) return E_INVALIDARG;
-    impl->utc_ticks = next;
+    if (delta > 0)
+    {
+        if (delta > MAX_WINRT_TICKS - impl->utc_ticks) return E_INVALIDARG;
+    }
+    else if (delta < 0)
+    {
+        if (delta == INT64_MIN || (-delta) > impl->utc_ticks - MIN_WINRT_TICKS) return E_INVALIDARG;
+    }
+    impl->utc_ticks += delta;
     return S_OK;
 }
 
-static HRESULT WINAPI calendar_AddWeeks( ICalendar *iface, INT32 w ) { return cal_add_ticks( impl_from_ICalendar( iface ), (INT64)w * 7LL * TICKS_PER_DAY ); }
+static HRESULT cal_add_scaled_ticks( struct calendar_impl *impl, INT32 count, INT64 unit_ticks )
+{
+    INT64 max_count = MAX_WINRT_TICKS / unit_ticks;
+    INT64 c = (INT64)count;
+    if (c > max_count || c < -max_count) return E_INVALIDARG;
+    return cal_add_ticks( impl, c * unit_ticks );
+}
+
+static HRESULT WINAPI calendar_AddWeeks( ICalendar *iface, INT32 w ) { return cal_add_scaled_ticks( impl_from_ICalendar( iface ), w, 7LL * TICKS_PER_DAY ); }
 static HRESULT WINAPI calendar_get_FirstDayInThisMonth( ICalendar *iface, INT32 *v ) { if (!v) return E_INVALIDARG; *v = 1; return S_OK; }
 
 static HRESULT WINAPI calendar_get_LastDayInThisMonth( ICalendar *iface, INT32 *v )
@@ -530,7 +552,7 @@ static HRESULT WINAPI calendar_put_Day( ICalendar *iface, INT32 v )
     return cal_set_local_st( impl, &st, ns );
 }
 
-static HRESULT WINAPI calendar_AddDays( ICalendar *iface, INT32 d ) { return cal_add_ticks( impl_from_ICalendar( iface ), (INT64)d * TICKS_PER_DAY ); }
+static HRESULT WINAPI calendar_AddDays( ICalendar *iface, INT32 d ) { return cal_add_scaled_ticks( impl_from_ICalendar( iface ), d, TICKS_PER_DAY ); }
 static HRESULT WINAPI calendar_DayAsString( ICalendar *iface, HSTRING *r ) { INT32 d; calendar_get_Day( iface, &d ); return cal_format_int_padded( d, 1, r ); }
 static HRESULT WINAPI calendar_DayAsPaddedString( ICalendar *iface, INT32 m, HSTRING *r ) { INT32 d; calendar_get_Day( iface, &d ); return cal_format_int_padded( d, m, r ); }
 
@@ -596,7 +618,7 @@ static HRESULT WINAPI calendar_put_Period( ICalendar *iface, INT32 v )
 static HRESULT WINAPI calendar_AddPeriods( ICalendar *iface, INT32 p )
 {
     struct calendar_impl *impl = impl_from_ICalendar( iface );
-    return cal_add_ticks( impl, (INT64)p * (is_12hr( impl ) ? 12LL : 24LL) * TICKS_PER_HOUR );
+    return cal_add_scaled_ticks( impl, p, (is_12hr( impl ) ? 12LL : 24LL) * TICKS_PER_HOUR );
 }
 
 static HRESULT WINAPI calendar_PeriodAsString( ICalendar *iface, INT32 ideal, HSTRING *r )
@@ -651,7 +673,7 @@ static HRESULT WINAPI calendar_put_Hour( ICalendar *iface, INT32 v )
     return cal_set_local_st( impl, &st, ns );
 }
 
-static HRESULT WINAPI calendar_AddHours( ICalendar *iface, INT32 h ) { return cal_add_ticks( impl_from_ICalendar( iface ), (INT64)h * TICKS_PER_HOUR ); }
+static HRESULT WINAPI calendar_AddHours( ICalendar *iface, INT32 h ) { return cal_add_scaled_ticks( impl_from_ICalendar( iface ), h, TICKS_PER_HOUR ); }
 static HRESULT WINAPI calendar_HourAsString( ICalendar *iface, HSTRING *r ) { INT32 h; calendar_get_Hour( iface, &h ); return cal_format_int_padded( h, 1, r ); }
 static HRESULT WINAPI calendar_HourAsPaddedString( ICalendar *iface, INT32 m, HSTRING *r ) { INT32 h; calendar_get_Hour( iface, &h ); return cal_format_int_padded( h, m, r ); }
 
@@ -666,7 +688,7 @@ static HRESULT WINAPI calendar_put_Minute( ICalendar *iface, INT32 v )
     st.wMinute = (WORD)v;
     return cal_set_local_st( impl, &st, ns );
 }
-static HRESULT WINAPI calendar_AddMinutes( ICalendar *iface, INT32 m ) { return cal_add_ticks( impl_from_ICalendar( iface ), (INT64)m * TICKS_PER_MINUTE ); }
+static HRESULT WINAPI calendar_AddMinutes( ICalendar *iface, INT32 m ) { return cal_add_scaled_ticks( impl_from_ICalendar( iface ), m, TICKS_PER_MINUTE ); }
 static HRESULT WINAPI calendar_MinuteAsString( ICalendar *iface, HSTRING *r ) { INT32 m; calendar_get_Minute( iface, &m ); return cal_format_int_padded( m, 1, r ); }
 static HRESULT WINAPI calendar_MinuteAsPaddedString( ICalendar *iface, INT32 d, HSTRING *r ) { INT32 m; calendar_get_Minute( iface, &m ); return cal_format_int_padded( m, d, r ); }
 
@@ -681,7 +703,7 @@ static HRESULT WINAPI calendar_put_Second( ICalendar *iface, INT32 v )
     st.wSecond = (WORD)v;
     return cal_set_local_st( impl, &st, ns );
 }
-static HRESULT WINAPI calendar_AddSeconds( ICalendar *iface, INT32 s ) { return cal_add_ticks( impl_from_ICalendar( iface ), (INT64)s * TICKS_PER_SECOND ); }
+static HRESULT WINAPI calendar_AddSeconds( ICalendar *iface, INT32 s ) { return cal_add_scaled_ticks( impl_from_ICalendar( iface ), s, TICKS_PER_SECOND ); }
 static HRESULT WINAPI calendar_SecondAsString( ICalendar *iface, HSTRING *r ) { INT32 s; calendar_get_Second( iface, &s ); return cal_format_int_padded( s, 1, r ); }
 static HRESULT WINAPI calendar_SecondAsPaddedString( ICalendar *iface, INT32 d, HSTRING *r ) { INT32 s; calendar_get_Second( iface, &s ); return cal_format_int_padded( s, d, r ); }
 
@@ -989,11 +1011,13 @@ static HRESULT create_calendar_obj( IIterable_HSTRING *langs, const WCHAR *cal_s
         if (!GetUserDefaultLocaleName( locale, ARRAY_SIZE(locale) ))
             lstrcpynW( locale, L"en-US", ARRAY_SIZE(locale) );
         lstrcpynW( impl->resolved_lang, locale, ARRAY_SIZE(impl->resolved_lang) );
+        free( impl->languages );
         impl->languages = calloc( 1, sizeof(HSTRING) );
         if (impl->languages && SUCCEEDED( WindowsCreateString( locale, wcslen( locale ), &impl->languages[0] ) ))
             impl->lang_count = 1;
     }
 
+    CoCreateFreeThreadedMarshaler( (IUnknown *)&impl->ICalendar_iface, &impl->ftm );
     *out = &impl->ICalendar_iface;
     TRACE( "created Calendar tz=%s lang=%s\n", debugstr_w( impl->tz_id ), debugstr_w( impl->resolved_lang ) );
     return S_OK;

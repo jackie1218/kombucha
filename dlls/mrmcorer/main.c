@@ -28,9 +28,21 @@ LONG mrm_module_ref = 0;
 
 struct queue_entry
 {
+    LONG ref;
     WCHAR *package_full_name;
     struct mrm_store store;
 };
+
+static void queue_entry_release(struct queue_entry *entry)
+{
+    if (!entry) return;
+    if (InterlockedDecrement(&entry->ref) == 0)
+    {
+        mrm_store_destroy(&entry->store);
+        free(entry->package_full_name);
+        free(entry);
+    }
+}
 
 static SRWLOCK queue_lock = SRWLOCK_INIT;
 static struct queue_entry **queue_entries = NULL;
@@ -157,7 +169,7 @@ static BOOL xml_decode_to_wide(const char *src, size_t src_len, WCHAR *dst, UINT
 
     wlen = MultiByteToWideChar(CP_UTF8, 0, tmp, (int)o, dst, (int)(dst_cap - 1));
     free(tmp);
-    if (wlen < 0) return FALSE;
+    if (wlen < 0 || (o > 0 && wlen == 0)) return FALSE;
     dst[wlen] = 0;
     return TRUE;
 }
@@ -582,7 +594,10 @@ struct mrm_store *mrm_get_process_store(void)
     return &process_store;
 }
 
-static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name)
+/* Returns an AddRef'd queue_entry in *out_entry (NULL if using process store),
+ * or returns NULL store pointer on OOM. Caller must call queue_entry_release(*out_entry). */
+static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name,
+                                                   struct queue_entry **out_entry)
 {
     UINT32 i;
     WCHAR cur_root[MAX_PATH] = {0};
@@ -591,6 +606,7 @@ static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name)
     WCHAR target_root[MAX_PATH] = {0};
     const WCHAR *key;
 
+    *out_entry = NULL;
     if (!pkg_full_name || !pkg_full_name[0])
         return mrm_get_process_store();
 
@@ -599,9 +615,11 @@ static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name)
     {
         if (!_wcsicmp(queue_entries[i]->package_full_name, pkg_full_name))
         {
-            struct mrm_store *s = &queue_entries[i]->store;
+            struct queue_entry *e = queue_entries[i];
+            InterlockedIncrement(&e->ref);
             ReleaseSRWLockShared(&queue_lock);
-            return s;
+            *out_entry = e;
+            return &e->store;
         }
     }
     ReleaseSRWLockShared(&queue_lock);
@@ -634,9 +652,11 @@ static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name)
     {
         if (!_wcsicmp(queue_entries[i]->package_full_name, key))
         {
-            struct mrm_store *s = &queue_entries[i]->store;
+            struct queue_entry *e = queue_entries[i];
+            InterlockedIncrement(&e->ref);
             ReleaseSRWLockExclusive(&queue_lock);
-            return s;
+            *out_entry = e;
+            return &e->store;
         }
     }
 
@@ -660,6 +680,7 @@ static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name)
             ReleaseSRWLockExclusive(&queue_lock);
             return NULL;
         }
+        entry->ref = 2; /* 1 for queue_entries[], 1 for caller */
         entry->package_full_name = wcsdup(key);
         if (!entry->package_full_name)
         {
@@ -671,6 +692,7 @@ static struct mrm_store *queue_get_or_load_package(const WCHAR *pkg_full_name)
         auto_load_package_pris(&entry->store, target_root);
         queue_entries[queue_count++] = entry;
         ReleaseSRWLockExclusive(&queue_lock);
+        *out_entry = entry;
         return &entry->store;
     }
 }
@@ -743,23 +765,29 @@ static HRESULT queue_get_string_common(PCWSTR resource_ref, PCWSTR package_full_
     if (!mrm_parse_resource_uri(resource_ref, &parsed_pkg, &parsed_map, &parsed_path))
         return HRESULT_FROM_WIN32(ERROR_MRM_INVALID_RESOURCE_IDENTIFIER);
 
-    store = queue_get_or_load_package(parsed_pkg ? parsed_pkg : package_full_name);
-    if (!store)
     {
-        free(parsed_pkg);
-        free(parsed_map);
-        free(parsed_path);
-        return E_OUTOFMEMORY;
+        struct queue_entry *qentry = NULL;
+
+        store = queue_get_or_load_package(parsed_pkg ? parsed_pkg : package_full_name, &qentry);
+        if (!store)
+        {
+            free(parsed_pkg);
+            free(parsed_map);
+            free(parsed_path);
+            return E_OUTOFMEMORY;
+        }
+
+        mrm_context_snapshot_init(&snap);
+        mrm_context_snapshot_populate_defaults(&snap);
+        mrm_global_qualifiers_apply(&snap);
+        apply_qualifier_overrides(&snap, qualifier_overrides);
+
+        hr = mrm_store_resolve_string(store, parsed_map, parsed_path, &snap, &resolved);
+        if (FAILED(hr) && store != mrm_get_process_store())
+            hr = mrm_store_resolve_string(mrm_get_process_store(), parsed_map, parsed_path, &snap, &resolved);
+
+        queue_entry_release(qentry);
     }
-
-    mrm_context_snapshot_init(&snap);
-    mrm_context_snapshot_populate_defaults(&snap);
-    mrm_global_qualifiers_apply(&snap);
-    apply_qualifier_overrides(&snap, qualifier_overrides);
-
-    hr = mrm_store_resolve_string(store, parsed_map, parsed_path, &snap, &resolved);
-    if (FAILED(hr) && store != mrm_get_process_store())
-        hr = mrm_store_resolve_string(mrm_get_process_store(), parsed_map, parsed_path, &snap, &resolved);
 
     mrm_context_snapshot_free(&snap);
     free(parsed_pkg);
@@ -883,8 +911,8 @@ HRESULT WINAPI GetMergedSystemPriEx(UINT32 flags, PCWSTR pri_path, void *context
 {
     TRACE("(%#x, %s, %p, %p, %p)\n", flags, debugstr_w(pri_path), context, out_buf, out_buf_len);
     if (!pri_path || !pri_path[0] || !out_buf_len) return E_INVALIDARG;
+    if (out_buf && *out_buf_len > 0) out_buf[0] = 0;
     *out_buf_len = 0;
-    if (out_buf) out_buf[0] = 0;
     return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
 }
 
@@ -910,7 +938,7 @@ HRESULT WINAPI GetStringValueForManifestField(INT32 scope, UINT32 property_id,
                                              pkg_full, ARRAY_SIZE(pkg_full),
                                              pkg_name, ARRAY_SIZE(pkg_name)))
     {
-        return HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE);
+        return HRESULT_FROM_WIN32(scope == 1 ? APPMODEL_ERROR_NO_PACKAGE : APPMODEL_ERROR_NO_APPLICATION);
     }
 
     if (!mrm_read_manifest_field(pkg_root, scope, property_id, raw_val, ARRAY_SIZE(raw_val)))
@@ -1070,11 +1098,7 @@ HRESULT WINAPI ResourceManagerQueueReset(UINT32 mode)
 
     AcquireSRWLockExclusive(&queue_lock);
     for (i = 0; i < queue_count; i++)
-    {
-        mrm_store_destroy(&queue_entries[i]->store);
-        free(queue_entries[i]->package_full_name);
-        free(queue_entries[i]);
-    }
+        queue_entry_release(queue_entries[i]);
     queue_count = 0;
     ReleaseSRWLockExclusive(&queue_lock);
     return S_OK;

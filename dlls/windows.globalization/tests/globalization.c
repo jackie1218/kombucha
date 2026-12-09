@@ -17,6 +17,7 @@
  */
 #define COBJMACROS
 #include <stdarg.h>
+#include <limits.h>
 
 #include "windef.h"
 #include "winbase.h"
@@ -24,6 +25,7 @@
 #include "winstring.h"
 
 #include "initguid.h"
+#include "objbase.h"
 #include "roapi.h"
 
 #define WIDL_using_Windows_Foundation
@@ -429,6 +431,7 @@ static void test_Language(void)
         ok(hr == S_OK && WindowsGetStringLen(str) > 0, "AbbreviatedName hr %#lx\n", hr);
         WindowsDeleteString(str);
         ILanguage3_Release(lang3);
+        check_interface(language, &IID_IMarshal);
         ILanguage_Release(language);
 
         /* "qaa" -> Script MUST fall back to "Zyyy" */
@@ -638,6 +641,7 @@ static void test_GeographicRegion(void)
             IGeographicRegion_get_CodeThreeDigit( geographic_region, &str );
             ok( !wcscmp( WindowsGetStringRawBuffer( str, NULL ), L"001" ), "001 CodeThreeDigit=%s\n", debugstr_hstring( str ) );
             WindowsDeleteString( str );
+            check_interface( geographic_region, &IID_IMarshal );
             IGeographicRegion_Release( geographic_region );
         }
     }
@@ -761,6 +765,39 @@ done:
     ref = IActivationFactory_Release( factory );
     ok( ref == 1, "got ref %ld.\n", ref );
 }
+
+/* Minimal INumberRounder to test INumberRounderOption::put_NumberRounder self-assignment */
+struct test_rounder
+{
+    INumberRounder INumberRounder_iface;
+    LONG ref;
+};
+
+static HRESULT WINAPI trnd_QI( INumberRounder *i, REFIID iid, void **o )
+{
+    if (!o) return E_POINTER;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) || IsEqualGUID( iid, &IID_INumberRounder ))
+    { *o = i; INumberRounder_AddRef( i ); return S_OK; }
+    *o = NULL;
+    return E_NOINTERFACE;
+}
+static ULONG WINAPI trnd_AddRef( INumberRounder *i ) { return InterlockedIncrement( &CONTAINING_RECORD( i, struct test_rounder, INumberRounder_iface )->ref ); }
+static ULONG WINAPI trnd_Release( INumberRounder *i ) { return InterlockedDecrement( &CONTAINING_RECORD( i, struct test_rounder, INumberRounder_iface )->ref ); }
+static HRESULT WINAPI trnd_GetIids( INumberRounder *i, ULONG *c, IID **id ) { return E_NOTIMPL; }
+static HRESULT WINAPI trnd_GetRCN( INumberRounder *i, HSTRING *n ) { return E_NOTIMPL; }
+static HRESULT WINAPI trnd_GetTL( INumberRounder *i, TrustLevel *l ) { *l = BaseTrust; return S_OK; }
+static HRESULT WINAPI trnd_RoundInt32( INumberRounder *i, INT32 v, INT32 *r ) { *r = v; return S_OK; }
+static HRESULT WINAPI trnd_RoundUInt32( INumberRounder *i, UINT32 v, UINT32 *r ) { *r = v; return S_OK; }
+static HRESULT WINAPI trnd_RoundInt64( INumberRounder *i, INT64 v, INT64 *r ) { *r = v; return S_OK; }
+static HRESULT WINAPI trnd_RoundUInt64( INumberRounder *i, UINT64 v, UINT64 *r ) { *r = v; return S_OK; }
+static HRESULT WINAPI trnd_RoundSingle( INumberRounder *i, FLOAT v, FLOAT *r ) { *r = v; return S_OK; }
+static HRESULT WINAPI trnd_RoundDouble( INumberRounder *i, DOUBLE v, DOUBLE *r ) { *r = v; return S_OK; }
+
+static const INumberRounderVtbl trnd_vtbl =
+{
+    trnd_QI, trnd_AddRef, trnd_Release, trnd_GetIids, trnd_GetRCN, trnd_GetTL,
+    trnd_RoundInt32, trnd_RoundUInt32, trnd_RoundInt64, trnd_RoundUInt64, trnd_RoundSingle, trnd_RoundDouble,
+};
 
 static void test_Identifiers_Calendar_Formatters(void)
 {
@@ -889,6 +926,23 @@ static void test_Identifiers_Calendar_Formatters(void)
         ok( hr == S_OK && cal_clone != NULL, "Clone hr %#lx\n", hr );
         hr = ICalendar_Compare( cal, cal_clone, &cmp );
         ok( hr == S_OK && cmp == 0, "Compare hr %#lx cmp %d\n", hr, cmp );
+        check_interface( cal, &IID_IMarshal );
+        check_interface( cal_clone, &IID_IMarshal );
+
+        /* Signed overflow / bounds checks */
+        hr = ICalendar_AddDays( cal, INT_MAX );
+        ok( hr == E_INVALIDARG, "AddDays(INT_MAX) hr %#lx\n", hr );
+        hr = ICalendar_AddDays( cal, INT_MIN );
+        ok( hr == E_INVALIDARG, "AddDays(INT_MIN) hr %#lx\n", hr );
+        hr = ICalendar_AddWeeks( cal, INT_MAX );
+        ok( hr == E_INVALIDARG, "AddWeeks(INT_MAX) hr %#lx\n", hr );
+        hr = ICalendar_AddYears( cal, INT_MAX );
+        ok( hr == E_INVALIDARG, "AddYears(INT_MAX) hr %#lx\n", hr );
+        hr = ICalendar_AddYears( cal, INT_MIN );
+        ok( hr == E_INVALIDARG, "AddYears(INT_MIN) hr %#lx\n", hr );
+        hr = ICalendar_AddMonths( cal, INT_MAX );
+        ok( hr == E_INVALIDARG, "AddMonths(INT_MAX) hr %#lx\n", hr );
+
         ICalendar_GetDateTime( cal, &dt );
         ICalendar_Release( cal_clone );
         ICalendar_Release( cal );
@@ -906,6 +960,7 @@ static void test_Identifiers_Calendar_Formatters(void)
             hr = IDateTimeFormatter_Format( dt_fmt, dt, &str );
             ok( hr == S_OK && WindowsGetStringLen( str ) > 0, "DateTimeFormatter::Format hr %#lx s=%s\n", hr, debugstr_hstring( str ) );
             WindowsDeleteString( str );
+            check_interface( dt_fmt, &IID_IMarshal );
             IDateTimeFormatter_Release( dt_fmt );
             IDateTimeFormatterStatics_Release( dt_statics );
         }
@@ -943,6 +998,33 @@ static void test_Identifiers_Calendar_Formatters(void)
             ok( parsed_dbl > 42.49 && parsed_dbl < 42.51, "parsed %f != 42.5\n", parsed_dbl );
             IReference_DOUBLE_Release( ref_dbl );
         }
+
+        /* Large double formatting (no stack overflow / uninit memory) */
+        hr = INumberFormatter_FormatDouble( dec_fmt, 1e200, &str );
+        ok( hr == S_OK && str != NULL && WindowsGetStringLen( str ) > 0,
+            "FormatDouble(1e200) hr %#lx s=%s\n", hr, debugstr_hstring( str ) );
+        WindowsDeleteString( str );
+
+        /* Self-assignment safety on put_NumberRounder + FTM IMarshal */
+        {
+            struct test_rounder tr = { { &trnd_vtbl }, 1 };
+            INumberRounderOption *rnd_opt = NULL;
+            hr = INumberFormatter_QueryInterface( dec_fmt, &IID_INumberRounderOption, (void **)&rnd_opt );
+            ok( hr == S_OK && rnd_opt != NULL, "QI INumberRounderOption hr %#lx\n", hr );
+            if (rnd_opt)
+            {
+                hr = INumberRounderOption_put_NumberRounder( rnd_opt, &tr.INumberRounder_iface );
+                ok( hr == S_OK && tr.ref == 2, "put_NumberRounder hr %#lx ref %ld\n", hr, tr.ref );
+                INumberRounder_Release( &tr.INumberRounder_iface ); /* now formatter owns the sole ref (ref == 1) */
+                hr = INumberRounderOption_put_NumberRounder( rnd_opt, &tr.INumberRounder_iface );
+                ok( hr == S_OK && tr.ref == 1, "self-assign put_NumberRounder hr %#lx ref %ld\n", hr, tr.ref );
+                hr = INumberRounderOption_put_NumberRounder( rnd_opt, NULL );
+                ok( hr == S_OK && tr.ref == 0, "clear put_NumberRounder hr %#lx ref %ld\n", hr, tr.ref );
+                INumberRounderOption_Release( rnd_opt );
+            }
+        }
+        check_interface( dec_fmt, &IID_IMarshal );
+
         INumberParser_Release( dec_parser );
         INumberFormatter_Release( dec_fmt );
     }
