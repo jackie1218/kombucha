@@ -22463,6 +22463,7 @@ wine_fn_config_makefile dlls/ksecdd.sys enable_ksecdd_sys
 wine_fn_config_makefile dlls/ksproxy.ax enable_ksproxy_ax
 wine_fn_config_makefile dlls/ksuser enable_ksuser
 wine_fn_config_makefile dlls/ktmw32 enable_ktmw32
+wine_fn_config_makefile dlls/ktmw32/tests enable_tests
 wine_fn_config_makefile dlls/l3codeca.acm enable_l3codeca_acm
 wine_fn_config_makefile dlls/l3codecx.ax enable_l3codecx_ax
 wine_fn_config_makefile dlls/loadperf enable_loadperf

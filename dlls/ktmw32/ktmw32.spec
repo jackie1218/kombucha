@@ -1,44 +1,44 @@
-@ stub CommitComplete
-@ stub CommitEnlistment
+@ stdcall CommitComplete(ptr ptr)
+@ stdcall CommitEnlistment(ptr ptr)
 @ stdcall CommitTransaction(ptr)
-@ stub CommitTransactionAsync
-@ stub CreateEnlistment
-@ stub CreateResourceManager
+@ stdcall CommitTransactionAsync(ptr)
+@ stdcall CreateEnlistment(ptr ptr ptr long long ptr)
+@ stdcall CreateResourceManager(ptr ptr long ptr wstr)
 @ stdcall CreateTransaction(ptr ptr long long long long wstr)
-@ stub CreateTransactionManager
-@ stub GetCurrentClockTransactionManager
-@ stub GetEnlistmentId
-@ stub GetEnlistmentRecoveryInformation
-@ stub GetNotificationResourceManager
-@ stub GetNotificationResourceManagerAsync
-@ stub GetTransactionId
-@ stub GetTransactionInformation
-@ stub GetTransactionManagerId
-@ stub OpenEnlistment
-@ stub OpenResourceManager
-@ stub OpenTransaction
-@ stub OpenTransactionManager
-@ stub OpenTransactionManagerById
-@ stub PrePrepareComplete
-@ stub PrePrepareEnlistment
-@ stub PrepareComplete
-@ stub PrepareEnlistment
-@ stub PrivCreateTransaction
-@ stub PrivIsLogWritableTransactionManager
-@ stub PrivPropagationComplete
-@ stub PrivPropagationFailed
-@ stub PrivRegisterProtocolAddressInformation
-@ stub ReadOnlyEnlistment
-@ stub RecoverEnlistment
-@ stub RecoverResourceManager
-@ stub RecoverTransactionManager
-@ stub RenameTransactionManager
-@ stub RollbackComplete
-@ stub RollbackEnlistment
+@ stdcall CreateTransactionManager(ptr wstr long long)
+@ stdcall GetCurrentClockTransactionManager(ptr ptr)
+@ stdcall GetEnlistmentId(ptr ptr)
+@ stdcall GetEnlistmentRecoveryInformation(ptr long ptr ptr)
+@ stdcall GetNotificationResourceManager(ptr ptr long long ptr)
+@ stdcall GetNotificationResourceManagerAsync(ptr ptr long ptr ptr)
+@ stdcall GetTransactionId(ptr ptr)
+@ stdcall GetTransactionInformation(ptr ptr ptr ptr ptr long wstr)
+@ stdcall GetTransactionManagerId(ptr ptr)
+@ stdcall OpenEnlistment(long ptr ptr)
+@ stdcall OpenResourceManager(long ptr ptr)
+@ stdcall OpenTransaction(long ptr)
+@ stdcall OpenTransactionManager(wstr long long)
+@ stdcall OpenTransactionManagerById(ptr long long)
+@ stdcall PrePrepareComplete(ptr ptr)
+@ stdcall PrePrepareEnlistment(ptr ptr)
+@ stdcall PrepareComplete(ptr ptr)
+@ stdcall PrepareEnlistment(ptr ptr)
+@ stdcall PrivCreateTransaction(ptr ptr long long long long wstr)
+@ stdcall PrivIsLogWritableTransactionManager(ptr)
+@ stdcall PrivPropagationComplete(ptr long long ptr)
+@ stdcall PrivPropagationFailed(ptr long)
+@ stdcall PrivRegisterProtocolAddressInformation(ptr ptr long ptr long)
+@ stdcall ReadOnlyEnlistment(ptr ptr)
+@ stdcall RecoverEnlistment(ptr ptr)
+@ stdcall RecoverResourceManager(ptr)
+@ stdcall RecoverTransactionManager(ptr)
+@ stdcall RenameTransactionManager(wstr ptr)
+@ stdcall RollbackComplete(ptr ptr)
+@ stdcall RollbackEnlistment(ptr ptr)
 @ stdcall RollbackTransaction(ptr)
-@ stub RollbackTransactionAsync
-@ stub RollforwardTransactionManager
-@ stub SetEnlistmentRecoveryInformation
-@ stub SetResourceManagerCompletionPort
-@ stub SetTransactionInformation
-@ stub SinglePhaseReject
+@ stdcall RollbackTransactionAsync(ptr)
+@ stdcall RollforwardTransactionManager(ptr ptr)
+@ stdcall SetEnlistmentRecoveryInformation(ptr long ptr)
+@ stdcall SetResourceManagerCompletionPort(ptr ptr ptr)
+@ stdcall SetTransactionInformation(ptr long long long wstr)
+@ stdcall SinglePhaseReject(ptr ptr)

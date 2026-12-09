@@ -432,6 +432,8 @@ SOURCES = \
 	ksguid.h \
 	ksmedia.h \
 	ksuuids.h \
+	ktmtypes.h \
+	ktmw32.h \
 	libloaderapi.h \
 	lm.h \
 	lmaccess.h \

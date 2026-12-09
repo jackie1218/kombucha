@@ -1,4 +1,6 @@
 MODULE    = ktmw32.dll
+IMPORTLIB = ktmw32
+IMPORTS   = rpcrt4
 
 SOURCES = \
 	ktmw32_main.c

@@ -1,0 +1,5 @@
+TESTDLL   = ktmw32.dll
+IMPORTS   = ktmw32 rpcrt4
+
+SOURCES = \
+	ktmw32.c
