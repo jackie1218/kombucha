@@ -1,5 +1,5 @@
 TESTDLL = bcp47langs.dll
-IMPORTS = combase bcp47langs
+IMPORTS = advapi32 combase ole32 bcp47langs
 
 SOURCES = \
 	bcp47langs.c

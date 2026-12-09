@@ -1,71 +1,71 @@
 1 stub GetUnIsoRegionCode
-@ stub AppendUserLanguageInputMethods
-@ stub AppendUserLanguageInternal
-@ stub AppendUserLanguages
-@ stub Bcp47BufferFromLcid
-@ stub Bcp47FindClosestLanguage
-@ stub Bcp47FromCompactTagInternal
-@ stub Bcp47FromHkl
-@ stub Bcp47FromLcid
-@ stub Bcp47GetAbbreviation
-@ stub Bcp47GetDirectionality
-@ stub Bcp47GetDistance
-@ stub Bcp47GetExtensionSingletons
-@ stub Bcp47GetExtensionSubstring
-@ stub Bcp47GetIsoLanguageCode
-@ stub Bcp47GetIsoScriptCode
-@ stub Bcp47GetLanguageName
-@ stub Bcp47GetMuiForm
-@ stub Bcp47GetNeutralForm
-@ stub Bcp47GetNlsForm
-@ stub Bcp47GetSubtagMapInternal
-@ stub Bcp47GetUnIsoRegionCode
-@ stub Bcp47IsWellFormed
-@ stub Bcp47Normalize
-@ stub ClearApplicationLanguageOverride
-@ stub ClearApplicationManifestLanguages
-@ stub ClearHttpAcceptLanguageOptOut
-@ stub ClearUserDisplayLanguageOverride
-@ stub ClearUserLocaleFromLanguageProfileOptOut
-@ stub CompactTagFromBcp47Internal
-@ stub DllGetActivationFactory
-@ stub DllGetClassObject
-@ stub GetApplicationLanguageOverride
-@ stub GetApplicationLanguages
-@ stub GetApplicationManifestLanguages
-@ stub GetAppropriateUserLocaleForUserLanguages
-@ stub GetAppropriateUserPreferredAndDisplayLanguagesForUser
-@ stub GetClosestMatchingUserLanguage
-@ stub GetDisplayLanguagesForAllUsers
-@ stdcall GetFontFallbackLanguageList(wstr long ptr ptr)
-@ stub GetHttpAcceptLanguageOptOut
-@ stub GetInputMethodOverrideForUser
-@ stub GetPendingUserDisplayLanguage
-@ stub GetRelevantLocalesFromLanguageTags
-@ stub GetSerializedUserLanguageProfile
-@ stub GetSerializedUserLanguagesForUser
-@ stub GetStartingUserDisplayLanguage
-@ stub GetUserDisplayLanguageOverride
-@ stub GetUserLanguageInputMethods
-@ stub GetUserLanguageInputMethodsForUser
+@ stdcall AppendUserLanguageInputMethods(wstr long wstr)
+@ stdcall AppendUserLanguageInternal(long)
+@ stdcall AppendUserLanguages(long wstr)
+@ stdcall Bcp47BufferFromLcid(long ptr long)
+@ stdcall Bcp47FindClosestLanguage(ptr ptr long ptr)
+@ stdcall Bcp47FromCompactTagInternal(int64 ptr)
+@ stdcall Bcp47FromHkl(ptr ptr)
+@ stdcall Bcp47FromLcid(long ptr)
+@ stdcall Bcp47GetAbbreviation(ptr ptr)
+@ stdcall Bcp47GetDirectionality(ptr ptr)
+@ stdcall Bcp47GetDistance(ptr ptr ptr)
+@ stdcall Bcp47GetExtensionSingletons(ptr ptr)
+@ stdcall Bcp47GetExtensionSubstring(ptr long ptr)
+@ stdcall Bcp47GetIsoLanguageCode(ptr ptr)
+@ stdcall Bcp47GetIsoScriptCode(ptr ptr)
+@ stdcall Bcp47GetLanguageName(ptr ptr)
+@ stdcall Bcp47GetMuiForm(ptr ptr)
+@ stdcall Bcp47GetNeutralForm(ptr ptr)
+@ stdcall Bcp47GetNlsForm(ptr ptr)
+@ stdcall Bcp47GetSubtagMapInternal(ptr ptr)
+@ stdcall Bcp47GetUnIsoRegionCode(ptr ptr)
+@ stdcall Bcp47IsWellFormed(ptr ptr)
+@ stdcall Bcp47Normalize(ptr ptr)
+@ stdcall ClearApplicationLanguageOverride(wstr)
+@ stdcall ClearApplicationManifestLanguages(wstr)
+@ stdcall ClearHttpAcceptLanguageOptOut()
+@ stdcall ClearUserDisplayLanguageOverride()
+@ stdcall ClearUserLocaleFromLanguageProfileOptOut()
+@ stdcall CompactTagFromBcp47Internal(ptr ptr)
+@ stdcall -private DllGetActivationFactory(ptr ptr)
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall GetApplicationLanguageOverride(wstr ptr)
+@ stdcall GetApplicationLanguages(wstr long ptr)
+@ stdcall GetApplicationManifestLanguages(wstr long ptr)
+@ stdcall GetAppropriateUserLocaleForUserLanguages(ptr)
+@ stdcall GetAppropriateUserPreferredAndDisplayLanguagesForUser(ptr long ptr)
+@ stdcall GetClosestMatchingUserLanguage(wstr long ptr)
+@ stdcall GetDisplayLanguagesForAllUsers(long ptr ptr)
+@ stdcall GetFontFallbackLanguageList(wstr ptr ptr ptr)
+@ stdcall GetHttpAcceptLanguageOptOut(ptr)
+@ stdcall GetInputMethodOverrideForUser(ptr ptr)
+@ stdcall GetPendingUserDisplayLanguage(ptr)
+@ stdcall GetRelevantLocalesFromLanguageTags(wstr long long ptr)
+@ stdcall GetSerializedUserLanguageProfile(ptr)
+@ stdcall GetSerializedUserLanguagesForUser(ptr long ptr)
+@ stdcall GetStartingUserDisplayLanguage(ptr)
+@ stdcall GetUserDisplayLanguageOverride(ptr)
+@ stdcall GetUserLanguageInputMethods(wstr long ptr)
+@ stdcall GetUserLanguageInputMethodsForUser(ptr wstr long ptr)
 @ stdcall GetUserLanguages(long ptr)
-@ stub GetUserLanguagesForAllUsers
-@ stub GetUserLanguagesForUser
-@ stub GetUserLocaleFromLanguageProfileOptOut
-@ stub IsTransientLcid
-@ stub LanguageListAsMuiForm
-@ stub LcidFromBcp47
-@ stub RemoveInputsForAllLanguagesInternal
-@ stub RemoveUserLanguageInputMethods
-@ stub ResolveLanguages
-@ stub SetApplicationLanguageOverride
-@ stub SetApplicationManifestLanguages
-@ stub SetHttpAcceptLanguageOptOut
-@ stub SetInputMethodOverride
-@ stub SetPreviousUserDisplayLanguages
-@ stub SetStartingUserDisplayLanguage
-@ stub SetUserDisplayLanguageOverride
-@ stub SetUserLanguageInputMethods
-@ stub SetUserLanguagesInternal
-@ stub SetUserLanguagesInternalCore
-@ stub SetUserLocaleFromLanguageProfileOptOut
+@ stdcall GetUserLanguagesForAllUsers(long ptr ptr long)
+@ stdcall GetUserLanguagesForUser(ptr long ptr)
+@ stdcall GetUserLocaleFromLanguageProfileOptOut(ptr)
+@ stdcall IsTransientLcid(long ptr)
+@ stdcall LanguageListAsMuiForm(long ptr long ptr)
+@ stdcall LcidFromBcp47(ptr ptr)
+@ stdcall RemoveInputsForAllLanguagesInternal()
+@ stdcall RemoveUserLanguageInputMethods(wstr long wstr)
+@ stdcall ResolveLanguages(long wstr long wstr long ptr)
+@ stdcall SetApplicationLanguageOverride(wstr wstr)
+@ stdcall SetApplicationManifestLanguages(wstr long wstr)
+@ stdcall SetHttpAcceptLanguageOptOut()
+@ stdcall SetInputMethodOverride(wstr)
+@ stdcall SetPreviousUserDisplayLanguages()
+@ stdcall SetStartingUserDisplayLanguage(wstr)
+@ stdcall SetUserDisplayLanguageOverride(wstr)
+@ stdcall SetUserLanguageInputMethods(wstr long wstr)
+@ stdcall SetUserLanguagesInternal(long wstr)
+@ stdcall SetUserLanguagesInternalCore(long wstr long)
+@ stdcall SetUserLocaleFromLanguageProfileOptOut()

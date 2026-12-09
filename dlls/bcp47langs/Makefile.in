@@ -1,5 +1,8 @@
 MODULE    = bcp47langs.dll
 IMPORTLIB = bcp47langs
+IMPORTS   = advapi32 combase ole32
 
 SOURCES = \
+	bcp47_core.c \
+	bcp47_data.c \
 	main.c
