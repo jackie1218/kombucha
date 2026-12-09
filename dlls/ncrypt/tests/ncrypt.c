@@ -18,9 +18,11 @@
  */
 
 #include <stdarg.h>
+#include <stdio.h>
 #include <windef.h>
 #include <winbase.h>
 #include <ncrypt.h>
+#include <ncryptprotect.h>
 #include <bcrypt.h>
 
 #include "wine/test.h"
@@ -235,57 +237,57 @@ static void _check_properties(int line, NCRYPT_PROV_HANDLE prov, NCRYPT_KEY_HAND
     struct expected_property properties[] =
     {
         /* NCrypt properties */
-        {NCRYPT_NAME_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_UNIQUE_NAME_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
+        {NCRYPT_NAME_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_UNIQUE_NAME_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
         {NCRYPT_ALGORITHM_PROPERTY, {'R', 0, 'S', 0, 'A', 0}, sizeof(L"RSA"), ERROR_SUCCESS},
         {NCRYPT_LENGTH_PROPERTY, {0, 0x4} /* 1024 */, sizeof(DWORD)},
         {NCRYPT_LENGTHS_PROPERTY, {0, 0x2, 0, 0, 0, 0x40, 0, 0, 0x8, 0, 0, 0, 0, 0x4, 0, 0}, sizeof(DWORD) * 4 /* NCRYPT_SUPPORTED_LENGTHS */, ERROR_SUCCESS, FALSE, ERROR_SUCCESS, {0, 0x2, 0, 0, 0, 0x40, 0, 0, 0x40, 0, 0, 0, 0, 0x4, 0, 0}},
         {NCRYPT_BLOCK_LENGTH_PROPERTY, {0x80, 0, 0, 0}, sizeof(DWORD), ERROR_SUCCESS},
-        {NCRYPT_UI_POLICY_PROPERTY, {0}, sizeof(NCRYPT_UI_POLICY), NTE_NOT_FOUND, TRUE},
+        {NCRYPT_UI_POLICY_PROPERTY, {0}, sizeof(NCRYPT_UI_POLICY), NTE_NOT_FOUND},
         {NCRYPT_EXPORT_POLICY_PROPERTY, {0}, sizeof(DWORD), ERROR_SUCCESS},
-        {NCRYPT_WINDOW_HANDLE_PROPERTY, {0}, 0, NTE_NOT_FOUND, TRUE},
-        {NCRYPT_USE_CONTEXT_PROPERTY, {0}, 0, NTE_NOT_FOUND, TRUE},
-        {NCRYPT_IMPL_TYPE_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
+        {NCRYPT_WINDOW_HANDLE_PROPERTY, {0}, 0, NTE_NOT_FOUND},
+        {NCRYPT_USE_CONTEXT_PROPERTY, {0}, 0, NTE_NOT_FOUND},
+        {NCRYPT_IMPL_TYPE_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
         {NCRYPT_KEY_USAGE_PROPERTY, {0xff, 0xff, 0xff, 0} /* NCRYPT_ALLOW_ALL_USAGES */, sizeof(DWORD), ERROR_SUCCESS},
         {NCRYPT_KEY_TYPE_PROPERTY, {0}, sizeof(DWORD), ERROR_SUCCESS},
-        {NCRYPT_VERSION_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_SECURITY_DESCR_SUPPORT_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_SECURITY_DESCR_PROPERTY, {0}, 0, NTE_BAD_FLAGS, TRUE},
-        {NCRYPT_USE_COUNT_ENABLED_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_USE_COUNT_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_LAST_MODIFIED_PROPERTY, {0}, sizeof(FILETIME), NTE_NOT_FOUND, TRUE},
-        {NCRYPT_WINDOW_HANDLE_PROPERTY, {0}, 0, NTE_NOT_FOUND, TRUE},
-        {NCRYPT_MAX_NAME_LENGTH_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
+        {NCRYPT_VERSION_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_SECURITY_DESCR_SUPPORT_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_SECURITY_DESCR_PROPERTY, {0}, 0, NTE_BAD_FLAGS},
+        {NCRYPT_USE_COUNT_ENABLED_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_USE_COUNT_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_LAST_MODIFIED_PROPERTY, {0}, sizeof(FILETIME), NTE_NOT_FOUND},
+        {NCRYPT_WINDOW_HANDLE_PROPERTY, {0}, 0, NTE_NOT_FOUND},
+        {NCRYPT_MAX_NAME_LENGTH_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
         {NCRYPT_ALGORITHM_GROUP_PROPERTY, {'R', 0, 'S', 0, 'A', 0}, sizeof(L"RSA")},
         {NCRYPT_PROVIDER_HANDLE_PROPERTY, {0}, sizeof(NCRYPT_PROV_HANDLE), ERROR_SUCCESS},
-        {NCRYPT_PIN_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_READER_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_SMARTCARD_GUID_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_CERTIFICATE_PROPERTY, {0}, 0, NTE_NOT_FOUND, TRUE, NTE_NOT_SUPPORTED /* Win 7 */},
-        {NCRYPT_PIN_PROMPT_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_USER_CERTSTORE_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_ROOT_CERTSTORE_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_SECURE_PIN_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_ASSOCIATED_ECDH_KEY, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_SCARD_PIN_ID, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {NCRYPT_SCARD_PIN_INFO, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
+        {NCRYPT_PIN_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_READER_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_SMARTCARD_GUID_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_CERTIFICATE_PROPERTY, {0}, 0, NTE_NOT_FOUND, FALSE, NTE_NOT_SUPPORTED /* Win 7 */},
+        {NCRYPT_PIN_PROMPT_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_USER_CERTSTORE_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_ROOT_CERTSTORE_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_SECURE_PIN_PROPERTY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_ASSOCIATED_ECDH_KEY, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_SCARD_PIN_ID, {0}, 0, NTE_NOT_SUPPORTED},
+        {NCRYPT_SCARD_PIN_INFO, {0}, 0, NTE_NOT_SUPPORTED},
         /* BCrypt properties */
-        {BCRYPT_ALGORITHM_NAME, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_AUTH_TAG_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_BLOCK_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_BLOCK_SIZE_LIST, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_CHAINING_MODE, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_EFFECTIVE_KEY_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_HASH_BLOCK_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_HASH_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_HASH_OID_LIST, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_KEY_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_KEY_LENGTHS, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_KEY_OBJECT_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_KEY_STRENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_OBJECT_LENGTH, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_PADDING_SCHEMES, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
-        {BCRYPT_PROVIDER_HANDLE, {0}, 0, NTE_NOT_SUPPORTED, TRUE},
+        {BCRYPT_ALGORITHM_NAME, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_AUTH_TAG_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_BLOCK_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_BLOCK_SIZE_LIST, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_CHAINING_MODE, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_EFFECTIVE_KEY_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_HASH_BLOCK_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_HASH_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_HASH_OID_LIST, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_KEY_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_KEY_LENGTHS, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_KEY_OBJECT_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_KEY_STRENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_OBJECT_LENGTH, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_PADDING_SCHEMES, {0}, 0, NTE_NOT_SUPPORTED},
+        {BCRYPT_PROVIDER_HANDLE, {0}, 0, NTE_NOT_SUPPORTED},
         {BCRYPT_SIGNATURE_LENGTH, {0x80, 0, 0, 0} /* 128 */, sizeof(DWORD), ERROR_SUCCESS, FALSE, NTE_NOT_SUPPORTED /* <= Win 8 */},
         {BCRYPT_PUBLIC_KEY_LENGTH, {0, 0x4} /* 1024 */, sizeof(DWORD), ERROR_SUCCESS, FALSE, NTE_NOT_SUPPORTED /* <= Win 8 */},
     };
@@ -442,11 +444,8 @@ static void test_set_property(void)
     ret = NCryptSetProperty(0, NCRYPT_LENGTH_PROPERTY, (BYTE *)&keylength, sizeof(keylength), 0);
     ok(ret == NTE_INVALID_HANDLE, "got %#lx\n", ret);
 
-    todo_wine
-    {
     ret = NCryptSetProperty(key, NCRYPT_NAME_PROPERTY, (BYTE *)L"Key name", sizeof(L"Key name"), 0);
     ok(ret == NTE_NOT_SUPPORTED, "got %#lx\n", ret);
-    }
     NCryptFreeObject(key);
 
     key = 0;
@@ -461,14 +460,11 @@ static void test_set_property(void)
     ret = NCryptSetProperty(key, NCRYPT_PROVIDER_HANDLE_PROPERTY, (BYTE *)&prov, sizeof(prov), 0);
     ok(ret == NTE_NOT_SUPPORTED, "got %#lx\n", ret);
 
-    todo_wine
-    {
     ret = NCryptSetProperty(key, NCRYPT_NAME_PROPERTY, (BYTE *)L"Key name", sizeof(L"Key name"), 0);
     ok(ret == NTE_NOT_SUPPORTED, "got %#lx\n", ret);
 
     ret = NCryptSetProperty(key, L"My Custom Property", (BYTE *)L"value", sizeof(L"value"), 0);
     ok(ret == NTE_NOT_SUPPORTED, "got %#lx\n", ret);
-    }
     NCryptDeleteKey(key, 0);
     NCryptFreeObject(prov);
 }
@@ -498,8 +494,6 @@ static void test_create_persisted_key(void)
     NCryptFinalizeKey(key, 0);
     NCryptDeleteKey(key, 0);
 
-    todo_wine
-    {
     key = 0;
     ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, NULL, 0, 0);
     ok(ret == ERROR_SUCCESS || broken(ret == NTE_NOT_SUPPORTED) /* win 7 */, "got %#lx\n", ret);
@@ -508,7 +502,6 @@ static void test_create_persisted_key(void)
     {
         ok(key, "got null handle\n");
         NCryptDeleteKey(key, 0);
-    }
     }
     NCryptFreeObject(prov);
 }
@@ -653,7 +646,7 @@ static void test_verify_signature(void)
 
     ret = NCryptVerifySignature(key, &padinfo, sha256_hash, 4, signature_pkcs1_sha256,
                                 sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
-    todo_wine ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
+    ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
 
     ret = NCryptVerifySignature(key, &padinfo, sha256_hash, sizeof(sha256_hash), NULL,
                                 sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
@@ -666,7 +659,7 @@ static void test_verify_signature(void)
     invalid_padinfo.pszAlgId = BCRYPT_MD5_ALGORITHM;
     ret = NCryptVerifySignature(key, &invalid_padinfo, sha256_hash, sizeof(sha256_hash), signature_pkcs1_sha256,
                                 sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
-    todo_wine ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
+    ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
 
     NCryptFreeObject(key);
     NCryptFreeObject(prov);
@@ -768,7 +761,6 @@ static void test_NCryptEncrypt(void)
     /* Test encrypt with a non finalized key */
     ret = NCryptEncrypt(key, data_to_encrypt, sizeof(data_to_encrypt), NULL, NULL, 0,
                         &output_size, NCRYPT_PAD_PKCS1_FLAG);
-    todo_wine
     ok(ret == NTE_BAD_KEY_STATE, "got %lx\n", ret);
 
     NCryptFinalizeKey(key, 0);
@@ -915,6 +907,1225 @@ static void test_NCryptImportKey(void)
     NCryptFreeObject(prov);
 }
 
+static void test_provider_and_custom_properties(void)
+{
+    NCRYPT_PROV_HANDLE prov;
+    NCRYPT_KEY_HANDLE key;
+    SECURITY_STATUS ret;
+    DWORD dw = 0, size = 0;
+    WCHAR wstr[256];
+    BYTE buf[64];
+
+    /* NC-01: Provider properties + NCRYPT_PERSIST_ONLY_FLAG custom properties + NCryptIsKeyHandle */
+    ret = NCryptOpenStorageProvider(&prov, MS_KEY_STORAGE_PROVIDER, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ok(!NCryptIsKeyHandle(prov), "provider should not be a key handle\n");
+    ok(!NCryptIsKeyHandle(0), "NULL should not be a key handle\n");
+
+    ret = NCryptGetProperty(prov, NCRYPT_IMPL_TYPE_PROPERTY, (BYTE *)&dw, sizeof(dw), &size, 0);
+    ok(ret == ERROR_SUCCESS && size == 4 && (dw & NCRYPT_IMPL_SOFTWARE_FLAG), "Impl Type got %#lx, %#lx\n", ret, dw);
+
+    dw = 0;
+    ret = NCryptGetProperty(prov, NCRYPT_MAX_NAME_LENGTH_PROPERTY, (BYTE *)&dw, sizeof(dw), &size, 0);
+    ok(ret == ERROR_SUCCESS && dw == MAX_PATH, "Max Name Length got %#lx, %lu\n", ret, dw);
+
+    dw = 0;
+    ret = NCryptGetProperty(prov, NCRYPT_VERSION_PROPERTY, (BYTE *)&dw, sizeof(dw), &size, 0);
+    ok(ret == ERROR_SUCCESS && dw == 0x00010000, "Version got %#lx, %#lx\n", ret, dw);
+
+    dw = 0;
+    ret = NCryptGetProperty(prov, NCRYPT_SECURITY_DESCR_SUPPORT_PROPERTY, (BYTE *)&dw, sizeof(dw), &size, 0);
+    ok(ret == ERROR_SUCCESS && dw == 1, "SecDescrSupport got %#lx, %lu\n", ret, dw);
+
+    memset(wstr, 0, sizeof(wstr));
+    ret = NCryptGetProperty(prov, NCRYPT_NAME_PROPERTY, (BYTE *)wstr, sizeof(wstr), &size, 0);
+    ok(ret == ERROR_SUCCESS && !wcscmp(wstr, MS_KEY_STORAGE_PROVIDER), "Name got %#lx\n", ret);
+
+    ret = NCryptGetProperty(prov, NCRYPT_USE_CONTEXT_PROPERTY, (BYTE *)wstr, sizeof(wstr), &size, 0);
+    ok(ret == NTE_NOT_FOUND, "unset UseContext got %#lx\n", ret);
+    ret = NCryptSetProperty(prov, NCRYPT_USE_CONTEXT_PROPERTY, (BYTE *)L"TestCtx", sizeof(L"TestCtx"), 0);
+    ok(ret == ERROR_SUCCESS, "set UseContext got %#lx\n", ret);
+    ret = NCryptGetProperty(prov, NCRYPT_USE_CONTEXT_PROPERTY, (BYTE *)wstr, sizeof(wstr), &size, 0);
+    ok(ret == ERROR_SUCCESS && !wcscmp(wstr, L"TestCtx"), "get UseContext got %#lx\n", ret);
+
+    ret = NCryptGetProperty(prov, L"UnknownProp", buf, sizeof(buf), &size, 0);
+    ok(ret == NTE_NOT_SUPPORTED, "unknown prov prop got %#lx\n", ret);
+
+    /* Custom properties with NCRYPT_PERSIST_ONLY_FLAG on a key */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_RSA_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ok(NCryptIsKeyHandle(key), "key should be a key handle\n");
+
+    ret = NCryptGetProperty(key, L"My Custom Property", buf, sizeof(buf), &size, NCRYPT_PERSIST_ONLY_FLAG);
+    ok(ret == NTE_NOT_FOUND, "missing custom prop got %#lx\n", ret);
+
+    ret = NCryptSetProperty(key, L"My Custom Property", (BYTE *)"hello-custom", 12, NCRYPT_PERSIST_ONLY_FLAG);
+    ok(ret == ERROR_SUCCESS, "set custom prop got %#lx\n", ret);
+
+    size = 0;
+    ret = NCryptGetProperty(key, L"My Custom Property", NULL, 0, &size, NCRYPT_PERSIST_ONLY_FLAG);
+    ok(ret == ERROR_SUCCESS && size == 12, "query custom prop size got %#lx, %lu\n", ret, size);
+
+    memset(buf, 0, sizeof(buf));
+    ret = NCryptGetProperty(key, L"My Custom Property", buf, 5, &size, NCRYPT_PERSIST_ONLY_FLAG);
+    ok(ret == NTE_BUFFER_TOO_SMALL && size == 12, "small custom prop got %#lx, %lu\n", ret, size);
+
+    ret = NCryptGetProperty(key, L"My Custom Property", buf, sizeof(buf), &size, NCRYPT_PERSIST_ONLY_FLAG);
+    ok(ret == ERROR_SUCCESS && size == 12 && !memcmp(buf, "hello-custom", 12), "get custom prop got %#lx\n", ret);
+
+    /* Without NCRYPT_PERSIST_ONLY_FLAG, custom prop is NOT returned */
+    ret = NCryptGetProperty(key, L"My Custom Property", buf, sizeof(buf), &size, 0);
+    ok(ret == NTE_NOT_SUPPORTED, "custom prop without flag got %#lx\n", ret);
+
+    /* 65-char custom property name rejected */
+    ret = NCryptSetProperty(key, L"01234567890123456789012345678901234567890123456789012345678901234",
+                            (BYTE *)"x", 1, NCRYPT_PERSIST_ONLY_FLAG);
+    ok(ret == NTE_INVALID_PARAMETER, "65-char custom prop got %#lx\n", ret);
+
+    /* Security Descr with dwFlags=0 -> NTE_BAD_FLAGS */
+    ret = NCryptGetProperty(key, NCRYPT_SECURITY_DESCR_PROPERTY, buf, sizeof(buf), &size, 0);
+    ok(ret == NTE_BAD_FLAGS, "SecDescr flags=0 got %#lx\n", ret);
+
+    NCryptDeleteKey(key, 0);
+    NCryptFreeObject(prov);
+}
+
+static void test_symmetric_and_persisted_keys(void)
+{
+    static const WCHAR * const sym_kdf_algs[] =
+    {
+        BCRYPT_AES_ALGORITHM, BCRYPT_3DES_ALGORITHM, BCRYPT_DES_ALGORITHM,
+        BCRYPT_RC2_ALGORITHM, BCRYPT_SP800108_CTR_HMAC_ALGORITHM, BCRYPT_PBKDF2_ALGORITHM,
+    };
+    NCRYPT_PROV_HANDLE prov;
+    NCRYPT_KEY_HANDLE key, key2;
+    SECURITY_STATUS ret;
+    DWORD i, bitlen, policy, size;
+    BYTE iv[16], plain[23] = "AES-CBC via NCrypt API!", ct[64], pt[64];
+    WCHAR namebuf[128];
+
+    /* NC-02 & NC-03: Symmetric/KDF creation, persisted keys, unfinalized encrypt/decrypt, AES round-trip */
+    ret = NCryptOpenStorageProvider(&prov, NULL, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* Bad flags, bad legacy key spec, invalid name prefix */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, NULL, 0, 0x01);
+    ok(ret == NTE_BAD_FLAGS, "bad flags got %#lx\n", ret);
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, L"\\\\~\\bad", 0, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "bad prefix got %#lx\n", ret);
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, NULL, 99, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "bad keyspec got %#lx\n", ret);
+
+    for (i = 0; i < ARRAY_SIZE(sym_kdf_algs); i++)
+    {
+        key = 0;
+        ret = NCryptCreatePersistedKey(prov, &key, sym_kdf_algs[i], NULL, 0, 0);
+        ok(ret == ERROR_SUCCESS && key != 0, "%s: create got %#lx\n", wine_dbgstr_w(sym_kdf_algs[i]), ret);
+        ret = NCryptFinalizeKey(key, 0);
+        ok(ret == ERROR_SUCCESS, "%s: finalize got %#lx\n", wine_dbgstr_w(sym_kdf_algs[i]), ret);
+        NCryptDeleteKey(key, 0);
+    }
+
+    /* Persisted AES key + unfinalized check (NC-03) + encrypt/decrypt round-trip + OpenKey/NTE_EXISTS */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, L"WineTestPersistedAES", 0,
+                                   NCRYPT_OVERWRITE_KEY_FLAG);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* NC-03: unfinalized AES key Encrypt/Decrypt -> NTE_BAD_KEY_STATE even with NULL/0 */
+    ret = NCryptEncrypt(key, NULL, 0, NULL, NULL, 0, NULL, 0);
+    ok(ret == NTE_BAD_KEY_STATE, "unfinalized AES encrypt got %#lx\n", ret);
+    ret = NCryptDecrypt(key, NULL, 0, NULL, NULL, 0, NULL, 0);
+    ok(ret == NTE_BAD_KEY_STATE, "unfinalized AES decrypt got %#lx\n", ret);
+
+    bitlen = 128;
+    ret = NCryptSetProperty(key, NCRYPT_LENGTH_PROPERTY, (BYTE *)&bitlen, sizeof(bitlen), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, BCRYPT_CHAINING_MODE, (BYTE *)BCRYPT_CHAIN_MODE_CBC, sizeof(BCRYPT_CHAIN_MODE_CBC), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    policy = NCRYPT_ALLOW_EXPORT_FLAG | NCRYPT_ALLOW_PLAINTEXT_EXPORT_FLAG;
+    ret = NCryptSetProperty(key, NCRYPT_EXPORT_POLICY_PROPERTY, (BYTE *)&policy, sizeof(policy), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* Persisted key Name, Unique Name, Modified */
+    memset(namebuf, 0, sizeof(namebuf));
+    ret = NCryptGetProperty(key, NCRYPT_NAME_PROPERTY, (BYTE *)namebuf, sizeof(namebuf), &size, 0);
+    ok(ret == ERROR_SUCCESS && !wcscmp(namebuf, L"WineTestPersistedAES"), "Name got %#lx\n", ret);
+    ret = NCryptGetProperty(key, NCRYPT_UNIQUE_NAME_PROPERTY, (BYTE *)namebuf, sizeof(namebuf), &size, 0);
+    ok(ret == ERROR_SUCCESS && size > sizeof(WCHAR), "UniqueName got %#lx\n", ret);
+    {
+        FILETIME ft;
+        ret = NCryptGetProperty(key, NCRYPT_LAST_MODIFIED_PROPERTY, (BYTE *)&ft, sizeof(ft), &size, 0);
+        ok(ret == ERROR_SUCCESS && size == sizeof(ft), "Modified got %#lx\n", ret);
+    }
+
+    /* Duplicate name without OVERWRITE -> NTE_EXISTS */
+    ret = NCryptCreatePersistedKey(prov, &key2, BCRYPT_AES_ALGORITHM, L"WineTestPersistedAES", 0, 0);
+    ok(ret == NTE_EXISTS, "duplicate persisted key got %#lx\n", ret);
+
+    /* AES-128-CBC encrypt with key, then reopen with NCryptOpenKey and decrypt! */
+    memset(iv, 0x5a, sizeof(iv));
+    ret = NCryptSetProperty(key, BCRYPT_INITIALIZATION_VECTOR, iv, sizeof(iv), 0);
+    ok(ret == ERROR_SUCCESS, "set IV got %#lx\n", ret);
+
+    size = 0;
+    ret = NCryptEncrypt(key, plain, sizeof(plain), NULL, ct, sizeof(ct), &size, BCRYPT_BLOCK_PADDING);
+    ok(ret == ERROR_SUCCESS && size == 32, "AES encrypt got %#lx, %lu\n", ret, size);
+
+    ret = NCryptOpenKey(prov, &key2, L"WineTestPersistedAES", 0, 0);
+    ok(ret == ERROR_SUCCESS, "OpenKey got %#lx\n", ret);
+    ret = NCryptSetProperty(key2, BCRYPT_INITIALIZATION_VECTOR, iv, sizeof(iv), 0);
+    ok(ret == ERROR_SUCCESS, "set IV2 got %#lx\n", ret);
+    memset(pt, 0, sizeof(pt));
+    ret = NCryptDecrypt(key2, ct, 32, NULL, pt, sizeof(pt), &size, BCRYPT_BLOCK_PADDING);
+    ok(ret == ERROR_SUCCESS && size == sizeof(plain) && !memcmp(pt, plain, sizeof(plain)),
+       "AES decrypt via reopened key got %#lx, %lu\n", ret, size);
+
+    /* Enumerate persisted keys and find WineTestPersistedAES */
+    {
+        void *enum_state = NULL;
+        NCryptKeyName *kname = NULL;
+        BOOL found_persisted = FALSE;
+        while ((ret = NCryptEnumKeys(prov, NULL, &kname, &enum_state, 0)) == ERROR_SUCCESS)
+        {
+            if (!wcscmp(kname->pszName, L"WineTestPersistedAES")) found_persisted = TRUE;
+            NCryptFreeBuffer(kname);
+        }
+        ok(ret == NTE_NO_MORE_ITEMS, "EnumKeys end got %#lx\n", ret);
+        ok(found_persisted, "persisted key not found by NCryptEnumKeys\n");
+        if (enum_state) NCryptFreeBuffer(enum_state);
+    }
+
+    NCryptFreeObject(key2);
+    NCryptDeleteKey(key, 0);
+    ret = NCryptOpenKey(prov, &key2, L"WineTestPersistedAES", 0, 0);
+    ok(ret == NTE_BAD_KEYSET, "deleted key OpenKey got %#lx\n", ret);
+
+    NCryptFreeObject(prov);
+}
+
+static void test_rsa_pkcs1_verify_extended(void)
+{
+    NCRYPT_PROV_HANDLE prov;
+    NCRYPT_KEY_HANDLE key;
+    BCRYPT_PKCS1_PADDING_INFO pad;
+    BYTE long_sig[257];
+    SECURITY_STATUS ret;
+
+    /* NC-04: RSA PKCS#1 verification error matrix (a)..(f) */
+    ret = NCryptOpenStorageProvider(&prov, NULL, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptImportKey(prov, 0, BCRYPT_PUBLIC_KEY_BLOB, NULL, &key, signature_pubkey_blob,
+                          sizeof(signature_pubkey_blob), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* (a) SHA256 with 20-byte hash -> NTE_INVALID_PARAMETER */
+    pad.pszAlgId = BCRYPT_SHA256_ALGORITHM;
+    ret = NCryptVerifySignature(key, &pad, sha256_hash, 20, signature_pkcs1_sha256,
+                                sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
+    ok(ret == NTE_INVALID_PARAMETER, "(a) got %#lx\n", ret);
+
+    /* (b) SHA1 with 32-byte hash -> NTE_INVALID_PARAMETER */
+    pad.pszAlgId = BCRYPT_SHA1_ALGORITHM;
+    ret = NCryptVerifySignature(key, &pad, sha256_hash, 32, signature_pkcs1_sha256,
+                                sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
+    ok(ret == NTE_INVALID_PARAMETER, "(b) got %#lx\n", ret);
+
+    /* (c) BADALG -> NTE_NOT_SUPPORTED */
+    pad.pszAlgId = L"BADALG";
+    ret = NCryptVerifySignature(key, &pad, sha256_hash, 32, signature_pkcs1_sha256,
+                                sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
+    ok(ret == NTE_NOT_SUPPORTED, "(c) got %#lx\n", ret);
+
+    /* (d) pszAlgId == NULL */
+    pad.pszAlgId = NULL;
+    ret = NCryptVerifySignature(key, &pad, sha256_hash, 32, signature_pkcs1_sha256,
+                                sizeof(signature_pkcs1_sha256), NCRYPT_PAD_PKCS1_FLAG);
+    ok(ret == ERROR_SUCCESS || ret == NTE_BAD_SIGNATURE, "(d) got %#lx\n", ret);
+
+    /* (e) cbSignature == cbModulus - 1 -> NTE_INVALID_PARAMETER */
+    pad.pszAlgId = BCRYPT_SHA256_ALGORITHM;
+    ret = NCryptVerifySignature(key, &pad, sha256_hash, 32, signature_pkcs1_sha256,
+                                sizeof(signature_pkcs1_sha256) - 1, NCRYPT_PAD_PKCS1_FLAG);
+    ok(ret == NTE_INVALID_PARAMETER, "(e) got %#lx\n", ret);
+
+    /* (f) cbSignature == cbModulus + 1 -> NTE_BAD_SIGNATURE */
+    memcpy(long_sig, signature_pkcs1_sha256, 256);
+    long_sig[256] = 0;
+    ret = NCryptVerifySignature(key, &pad, sha256_hash, 32, long_sig, sizeof(long_sig), NCRYPT_PAD_PKCS1_FLAG);
+    ok(ret == NTE_BAD_SIGNATURE, "(f) got %#lx\n", ret);
+
+    NCryptFreeObject(key);
+    NCryptFreeObject(prov);
+}
+
+static void test_enum_providers_and_algorithms(void)
+{
+    NCRYPT_PROV_HANDLE prov;
+    NCryptProviderName *provs = NULL;
+    NCryptAlgorithmName *algs = NULL;
+    DWORD count = 0, i;
+    BOOL found_ksp = FALSE, found_ecdh = FALSE, found_dh = FALSE;
+    SECURITY_STATUS ret;
+
+    /* NC-05: NCryptEnumStorageProviders */
+    ret = NCryptEnumStorageProviders(NULL, &provs, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
+    ret = NCryptEnumStorageProviders(&count, NULL, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
+    ret = NCryptEnumStorageProviders(&count, &provs, 1);
+    ok(ret == NTE_BAD_FLAGS, "got %#lx\n", ret);
+
+    ret = NCryptEnumStorageProviders(&count, &provs, NCRYPT_SILENT_FLAG);
+    ok(ret == ERROR_SUCCESS && count >= 1 && provs != NULL, "got %#lx, %lu\n", ret, count);
+    for (i = 0; i < count; i++)
+    {
+        if (!wcscmp(provs[i].pszName, MS_KEY_STORAGE_PROVIDER))
+        {
+            found_ksp = TRUE;
+            ok(provs[i].pszComment == NULL, "expected NULL comment\n");
+        }
+    }
+    ok(found_ksp, "MS_KEY_STORAGE_PROVIDER missing\n");
+    ret = NCryptFreeBuffer(provs);
+    ok(ret == ERROR_SUCCESS, "NCryptFreeBuffer got %#lx\n", ret);
+
+    /* NC-06: NCryptEnumAlgorithms */
+    ret = NCryptOpenStorageProvider(&prov, NULL, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    ret = NCryptEnumAlgorithms(0, 0, &count, &algs, 0);
+    ok(ret == NTE_INVALID_HANDLE, "got %#lx\n", ret);
+    ret = NCryptEnumAlgorithms(prov, 0, NULL, &algs, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
+    ret = NCryptEnumAlgorithms(prov, 0, &count, NULL, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "got %#lx\n", ret);
+    ret = NCryptEnumAlgorithms(prov, 0, &count, &algs, 1);
+    ok(ret == NTE_BAD_FLAGS, "got %#lx\n", ret);
+
+    /* Hash operations (0x02) -> NTE_NOT_SUPPORTED in KSP */
+    ret = NCryptEnumAlgorithms(prov, NCRYPT_HASH_OPERATION, &count, &algs, 0);
+    ok(ret == NTE_NOT_SUPPORTED, "hash ops got %#lx\n", ret);
+
+    /* All algorithms (0) -> 25 KSP entries */
+    ret = NCryptEnumAlgorithms(prov, 0, &count, &algs, 0);
+    ok(ret == ERROR_SUCCESS && count == 25 && algs != NULL, "all algs got %#lx, %lu\n", ret, count);
+    NCryptFreeBuffer(algs);
+
+    /* Secret agreement (0x08): returns DH (0x08) and ECDH* (reported 0x18!) */
+    ret = NCryptEnumAlgorithms(prov, NCRYPT_SECRET_AGREEMENT_OPERATION, &count, &algs, 0);
+    ok(ret == ERROR_SUCCESS && count == 5, "0x08 got %#lx, %lu\n", ret, count);
+    for (i = 0; i < count; i++)
+    {
+        if (!wcscmp(algs[i].pszName, BCRYPT_DH_ALGORITHM))
+        {
+            found_dh = TRUE;
+            ok(algs[i].dwAlgOperations == 0x08, "DH ops got %#lx\n", algs[i].dwAlgOperations);
+        }
+        if (!wcscmp(algs[i].pszName, BCRYPT_ECDH_P256_ALGORITHM))
+        {
+            found_ecdh = TRUE;
+            ok(algs[i].dwAlgOperations == 0x18, "ECDH_P256 ops got %#lx\n", algs[i].dwAlgOperations);
+        }
+    }
+    ok(found_dh && found_ecdh, "missing DH/ECDH\n");
+    NCryptFreeBuffer(algs);
+
+    /* Signature (0x10): MUST NOT return ECDH* despite ECDH reporting 0x18! */
+    ret = NCryptEnumAlgorithms(prov, NCRYPT_SIGNATURE_OPERATION, &count, &algs, 0);
+    ok(ret == ERROR_SUCCESS && count >= 6, "0x10 got %#lx, %lu\n", ret, count);
+    for (i = 0; i < count; i++)
+        ok(wcsncmp(algs[i].pszName, L"ECDH", 4) != 0, "ECDH should not match 0x10 filter\n");
+    NCryptFreeBuffer(algs);
+
+    /* Cipher (0x01) -> 6 entries; KDF (0x40) -> 4 entries; KEM (0x80) -> 2 entries */
+    ret = NCryptEnumAlgorithms(prov, NCRYPT_CIPHER_OPERATION, &count, &algs, 0);
+    ok(ret == ERROR_SUCCESS && count == 6, "0x01 got %#lx, %lu\n", ret, count);
+    NCryptFreeBuffer(algs);
+    ret = NCryptEnumAlgorithms(prov, NCRYPT_KEY_DERIVATION_OPERATION, &count, &algs, 0);
+    ok(ret == ERROR_SUCCESS && count == 4, "0x40 got %#lx, %lu\n", ret, count);
+    NCryptFreeBuffer(algs);
+    ret = NCryptEnumAlgorithms(prov, NCRYPT_KEY_ENCAPSULATION_OPERATION, &count, &algs, 0);
+    ok(ret == ERROR_SUCCESS && count == 2, "0x80 got %#lx, %lu\n", ret, count);
+    NCryptFreeBuffer(algs);
+
+    NCryptFreeObject(prov);
+}
+
+static void test_secret_agreement_and_derive_key(void)
+{
+    static const WCHAR * const ecdh_algs[] =
+    {
+        BCRYPT_ECDH_P256_ALGORITHM, BCRYPT_ECDH_P384_ALGORITHM, BCRYPT_ECDH_P521_ALGORITHM,
+    };
+    NCRYPT_PROV_HANDLE prov;
+    NCRYPT_KEY_HANDLE alice, bob, alice_pub, bob_pub, rsa_key;
+    NCRYPT_SECRET_HANDLE sec_a, sec_b;
+    BYTE pub_buf[256], out_a[64], out_b[64];
+    DWORD pub_len, out_len, usage, i;
+    SECURITY_STATUS ret;
+
+    /* NC-07 & NC-08: NCryptSecretAgreement + all 6 NCryptDeriveKey KDFs */
+    ret = NCryptOpenStorageProvider(&prov, NULL, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* ECDH P-256, P-384, P-521 agreement */
+    for (i = 0; i < ARRAY_SIZE(ecdh_algs); i++)
+    {
+        ret = NCryptCreatePersistedKey(prov, &alice, ecdh_algs[i], NULL, 0, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+        ret = NCryptFinalizeKey(alice, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+        ret = NCryptCreatePersistedKey(prov, &bob, ecdh_algs[i], NULL, 0, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+        ret = NCryptFinalizeKey(bob, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+        pub_len = 0;
+        ret = NCryptExportKey(bob, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, pub_buf, sizeof(pub_buf), &pub_len, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+        ret = NCryptImportKey(prov, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, &bob_pub, pub_buf, pub_len, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+        pub_len = 0;
+        ret = NCryptExportKey(alice, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, pub_buf, sizeof(pub_buf), &pub_len, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+        ret = NCryptImportKey(prov, 0, BCRYPT_ECCPUBLIC_BLOB, NULL, &alice_pub, pub_buf, pub_len, 0);
+        ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+        ret = NCryptSecretAgreement(alice, bob_pub, &sec_a, 0);
+        ok(ret == ERROR_SUCCESS, "%s: agree A got %#lx\n", wine_dbgstr_w(ecdh_algs[i]), ret);
+        ret = NCryptSecretAgreement(bob, alice_pub, &sec_b, 0);
+        ok(ret == ERROR_SUCCESS, "%s: agree B got %#lx\n", wine_dbgstr_w(ecdh_algs[i]), ret);
+
+        /* (e) TRUNCATE (BCRYPT_KDF_RAW_SECRET) */
+        out_len = 0;
+        ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_RAW_SECRET, NULL, out_a, sizeof(out_a), &out_len, 0);
+        ok(ret == ERROR_SUCCESS && out_len >= 32, "RAW A got %#lx, %lu\n", ret, out_len);
+        ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_RAW_SECRET, NULL, out_b, sizeof(out_b), &pub_len, 0);
+        ok(ret == ERROR_SUCCESS && pub_len == out_len && !memcmp(out_a, out_b, out_len), "RAW mismatch\n");
+
+        if (i == 0)
+        {
+            /* Test all remaining agreed-secret KDFs on P-256 secrets */
+            NCryptBuffer bufs[5];
+            NCryptBufferDesc desc;
+            DWORD proto = 0x0303;
+            BYTE seed48[48];
+
+            /* (a) HASH: default SHA1 + custom SHA256 with prepends/appends + truncation */
+            out_len = 0;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_HASH, NULL, NULL, 0, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 20, "HASH default size got %#lx, %lu\n", ret, out_len);
+
+            bufs[0].BufferType = KDF_HASH_ALGORITHM; bufs[0].pvBuffer = (void *)BCRYPT_SHA256_ALGORITHM; bufs[0].cbBuffer = sizeof(BCRYPT_SHA256_ALGORITHM);
+            bufs[1].BufferType = KDF_SECRET_PREPEND; bufs[1].pvBuffer = (void *)"pre1"; bufs[1].cbBuffer = 4;
+            bufs[2].BufferType = KDF_SECRET_PREPEND; bufs[2].pvBuffer = (void *)"pre2"; bufs[2].cbBuffer = 4;
+            bufs[3].BufferType = KDF_SECRET_APPEND;  bufs[3].pvBuffer = (void *)"app";  bufs[3].cbBuffer = 3;
+            desc.ulVersion = NCRYPTBUFFER_VERSION; desc.cBuffers = 4; desc.pBuffers = bufs;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_HASH, &desc, out_a, 16, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 16, "HASH trunc A got %#lx, %lu\n", ret, out_len);
+            ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_HASH, &desc, out_b, 16, &pub_len, 0);
+            ok(ret == ERROR_SUCCESS && !memcmp(out_a, out_b, 16), "HASH mismatch\n");
+
+            /* (b) HMAC: KDF_HMAC_KEY vs KDF_USE_SECRET_AS_HMAC_KEY_FLAG + conflict */
+            bufs[0].BufferType = KDF_HASH_ALGORITHM; bufs[0].pvBuffer = (void *)BCRYPT_SHA256_ALGORITHM; bufs[0].cbBuffer = sizeof(BCRYPT_SHA256_ALGORITHM);
+            bufs[1].BufferType = KDF_HMAC_KEY; bufs[1].pvBuffer = (void *)"hmac-key"; bufs[1].cbBuffer = 8;
+            desc.cBuffers = 2;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_HMAC, &desc, out_a, 32, &out_len, KDF_USE_SECRET_AS_HMAC_KEY_FLAG);
+            ok(ret == NTE_INVALID_PARAMETER, "HMAC conflict got %#lx\n", ret);
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_HMAC, &desc, out_a, 32, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 32, "HMAC explicit key got %#lx\n", ret);
+            ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_HMAC, &desc, out_b, 32, &pub_len, 0);
+            ok(ret == ERROR_SUCCESS && !memcmp(out_a, out_b, 32), "HMAC mismatch\n");
+            desc.cBuffers = 1;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_HMAC, &desc, out_a, 32, &out_len, KDF_USE_SECRET_AS_HMAC_KEY_FLAG);
+            ok(ret == ERROR_SUCCESS && out_len == 32, "HMAC self-key got %#lx\n", ret);
+
+            /* (d) TLS_PRF: seed validation, output len 48, TLS 1.1 vs TLS 1.2 */
+            memset(seed48, 0x33, sizeof(seed48));
+            bufs[0].BufferType = KDF_TLS_PRF_LABEL; bufs[0].pvBuffer = (void *)"master secret"; bufs[0].cbBuffer = 13;
+            bufs[1].BufferType = KDF_TLS_PRF_SEED;  bufs[1].pvBuffer = seed48; bufs[1].cbBuffer = 31;
+            desc.cBuffers = 2;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_TLS_PRF, &desc, out_a, 48, &out_len, 0);
+            ok(ret == NTE_INVALID_PARAMETER, "TLS_PRF 31B seed got %#lx\n", ret);
+            bufs[1].cbBuffer = 48;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_TLS_PRF, &desc, out_a, 32, &out_len, 0);
+            ok(ret == NTE_INVALID_PARAMETER || ret == NTE_BUFFER_TOO_SMALL, "TLS_PRF 32B out got %#lx\n", ret);
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_TLS_PRF, &desc, out_a, 48, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 48, "TLS1.1 PRF A got %#lx\n", ret);
+            ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_TLS_PRF, &desc, out_b, 48, &pub_len, 0);
+            ok(ret == ERROR_SUCCESS && !memcmp(out_a, out_b, 48), "TLS1.1 PRF mismatch\n");
+
+            bufs[2].BufferType = KDF_TLS_PRF_PROTOCOL; bufs[2].pvBuffer = &proto; bufs[2].cbBuffer = sizeof(proto);
+            desc.cBuffers = 3;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_TLS_PRF, &desc, out_a, 48, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 48, "TLS1.2 PRF A got %#lx\n", ret);
+            ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_TLS_PRF, &desc, out_b, 48, &pub_len, 0);
+            ok(ret == ERROR_SUCCESS && !memcmp(out_a, out_b, 48), "TLS1.2 PRF mismatch\n");
+
+            /* (f) HKDF on agreed secret */
+            ret = NCryptSetProperty(sec_a, BCRYPT_HKDF_HASH_ALGORITHM, (BYTE *)BCRYPT_SHA256_ALGORITHM,
+                                    sizeof(BCRYPT_SHA256_ALGORITHM), 0);
+            ok(ret == ERROR_SUCCESS, "HKDF set hash A got %#lx\n", ret);
+            ret = NCryptSetProperty(sec_a, BCRYPT_HKDF_SALT_AND_FINALIZE, (BYTE *)"salt", 4, 0);
+            ok(ret == ERROR_SUCCESS, "HKDF finalize A got %#lx\n", ret);
+            ret = NCryptSetProperty(sec_b, BCRYPT_HKDF_HASH_ALGORITHM, (BYTE *)BCRYPT_SHA256_ALGORITHM,
+                                    sizeof(BCRYPT_SHA256_ALGORITHM), 0);
+            ok(ret == ERROR_SUCCESS, "HKDF set hash B got %#lx\n", ret);
+            ret = NCryptSetProperty(sec_b, BCRYPT_HKDF_SALT_AND_FINALIZE, (BYTE *)"salt", 4, 0);
+            ok(ret == ERROR_SUCCESS, "HKDF finalize B got %#lx\n", ret);
+            bufs[0].BufferType = KDF_HKDF_INFO; bufs[0].pvBuffer = (void *)"info"; bufs[0].cbBuffer = 4;
+            desc.cBuffers = 1;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_HKDF, &desc, out_a, 42, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 42, "HKDF A got %#lx, %lu\n", ret, out_len);
+            ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_HKDF, &desc, out_b, 42, &pub_len, 0);
+            ok(ret == ERROR_SUCCESS && !memcmp(out_a, out_b, 42), "HKDF mismatch\n");
+
+            /* (c) SP800_56A_CONCAT: missing required buffers + one-shot consumption! */
+            bufs[0].BufferType = KDF_ALGORITHMID; bufs[0].pvBuffer = (void *)"alg"; bufs[0].cbBuffer = 3;
+            bufs[1].BufferType = KDF_PARTYUINFO;  bufs[1].pvBuffer = (void *)"u";   bufs[1].cbBuffer = 1;
+            desc.cBuffers = 2;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_SP80056A_CONCAT, &desc, out_a, 32, &out_len, 0);
+            ok(ret == NTE_INVALID_PARAMETER, "SP80056A missing PartyV got %#lx\n", ret);
+
+            bufs[2].BufferType = KDF_PARTYVINFO;  bufs[2].pvBuffer = (void *)"v";   bufs[2].cbBuffer = 1;
+            desc.cBuffers = 3;
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_SP80056A_CONCAT, &desc, out_a, 32, &out_len, 0);
+            ok(ret == ERROR_SUCCESS && out_len == 32, "SP80056A A got %#lx\n", ret);
+            ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_SP80056A_CONCAT, &desc, out_b, 32, &pub_len, 0);
+            ok(ret == ERROR_SUCCESS && !memcmp(out_a, out_b, 32), "SP80056A mismatch\n");
+
+            /* Second DeriveKey on consumed secret MUST fail with NTE_INVALID_HANDLE! */
+            ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_SP80056A_CONCAT, &desc, out_a, 32, &out_len, 0);
+            ok(ret == NTE_INVALID_HANDLE, "2nd SP80056A on consumed secret got %#lx\n", ret);
+        }
+
+        NCryptFreeObject(sec_a);
+        NCryptFreeObject(sec_b);
+        NCryptFreeObject(alice_pub);
+        NCryptFreeObject(bob_pub);
+
+        /* Error checks on first iteration: missing usage flag -> NTE_PERM; bad flags -> NTE_BAD_FLAGS */
+        if (i == 0)
+        {
+            usage = NCRYPT_ALLOW_SIGNING_FLAG;
+            ret = NCryptSetProperty(alice, NCRYPT_KEY_USAGE_PROPERTY, (BYTE *)&usage, sizeof(usage), 0);
+            ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+            ret = NCryptSecretAgreement(alice, bob, &sec_a, 0);
+            ok(ret == NTE_PERM, "missing agreement usage got %#lx\n", ret);
+            ret = NCryptSecretAgreement(alice, bob, &sec_a, 1);
+            ok(ret == NTE_BAD_FLAGS, "bad flags got %#lx\n", ret);
+        }
+
+        NCryptDeleteKey(alice, 0);
+        NCryptDeleteKey(bob, 0);
+    }
+
+    /* DH 512-bit secret agreement */
+    {
+        NCRYPT_KEY_HANDLE dh_a, dh_b, dh_a_pub, dh_b_pub;
+        BYTE dh_params[256], dh_pub[512], dh_sec_a[64], dh_sec_b[64];
+        DWORD dh_bits = 512, dh_plen = 0, dh_publen = 0, dh_slen_a = 0, dh_slen_b = 0;
+
+        ret = NCryptCreatePersistedKey(prov, &dh_a, BCRYPT_DH_ALGORITHM, NULL, 0, 0);
+        ok(ret == ERROR_SUCCESS, "DH create A got %#lx\n", ret);
+        ret = NCryptSetProperty(dh_a, NCRYPT_LENGTH_PROPERTY, (BYTE *)&dh_bits, sizeof(dh_bits), 0);
+        ok(ret == ERROR_SUCCESS, "DH set len A got %#lx\n", ret);
+        ret = NCryptFinalizeKey(dh_a, 0);
+        ok(ret == ERROR_SUCCESS, "DH finalize A got %#lx\n", ret);
+
+        ret = NCryptGetProperty(dh_a, BCRYPT_DH_PARAMETERS, dh_params, sizeof(dh_params), &dh_plen, 0);
+        ok(ret == ERROR_SUCCESS && dh_plen > 0, "DH get params got %#lx, %lu\n", ret, dh_plen);
+
+        ret = NCryptCreatePersistedKey(prov, &dh_b, BCRYPT_DH_ALGORITHM, NULL, 0, 0);
+        ok(ret == ERROR_SUCCESS, "DH create B got %#lx\n", ret);
+        ret = NCryptSetProperty(dh_b, NCRYPT_LENGTH_PROPERTY, (BYTE *)&dh_bits, sizeof(dh_bits), 0);
+        ok(ret == ERROR_SUCCESS, "DH set len B got %#lx\n", ret);
+        ret = NCryptSetProperty(dh_b, BCRYPT_DH_PARAMETERS, dh_params, dh_plen, 0);
+        ok(ret == ERROR_SUCCESS, "DH set params B got %#lx\n", ret);
+        ret = NCryptFinalizeKey(dh_b, 0);
+        ok(ret == ERROR_SUCCESS, "DH finalize B got %#lx\n", ret);
+
+        ret = NCryptExportKey(dh_b, 0, BCRYPT_DH_PUBLIC_BLOB, NULL, dh_pub, sizeof(dh_pub), &dh_publen, 0);
+        ok(ret == ERROR_SUCCESS, "DH export B got %#lx\n", ret);
+        ret = NCryptImportKey(prov, 0, BCRYPT_DH_PUBLIC_BLOB, NULL, &dh_b_pub, dh_pub, dh_publen, 0);
+        ok(ret == ERROR_SUCCESS, "DH import B got %#lx\n", ret);
+
+        ret = NCryptExportKey(dh_a, 0, BCRYPT_DH_PUBLIC_BLOB, NULL, dh_pub, sizeof(dh_pub), &dh_publen, 0);
+        ok(ret == ERROR_SUCCESS, "DH export A got %#lx\n", ret);
+        ret = NCryptImportKey(prov, 0, BCRYPT_DH_PUBLIC_BLOB, NULL, &dh_a_pub, dh_pub, dh_publen, 0);
+        ok(ret == ERROR_SUCCESS, "DH import A got %#lx\n", ret);
+
+        ret = NCryptSecretAgreement(dh_a, dh_b_pub, &sec_a, 0);
+        ok(ret == ERROR_SUCCESS, "DH agree A got %#lx\n", ret);
+        ret = NCryptSecretAgreement(dh_b, dh_a_pub, &sec_b, 0);
+        ok(ret == ERROR_SUCCESS, "DH agree B got %#lx\n", ret);
+
+        ret = NCryptDeriveKey(sec_a, BCRYPT_KDF_RAW_SECRET, NULL, dh_sec_a, sizeof(dh_sec_a), &dh_slen_a, 0);
+        ok(ret == ERROR_SUCCESS && dh_slen_a == 64, "DH derive A got %#lx, %lu\n", ret, dh_slen_a);
+        ret = NCryptDeriveKey(sec_b, BCRYPT_KDF_RAW_SECRET, NULL, dh_sec_b, sizeof(dh_sec_b), &dh_slen_b, 0);
+        ok(ret == ERROR_SUCCESS && dh_slen_b == 64 && !memcmp(dh_sec_a, dh_sec_b, 64), "DH secret mismatch\n");
+
+        NCryptFreeObject(sec_a);
+        NCryptFreeObject(sec_b);
+        NCryptFreeObject(dh_a_pub);
+        NCryptFreeObject(dh_b_pub);
+        NCryptDeleteKey(dh_a, 0);
+        NCryptDeleteKey(dh_b, 0);
+    }
+
+    /* RSA key -> NTE_BAD_ALGID */
+    ret = NCryptCreatePersistedKey(prov, &rsa_key, BCRYPT_RSA_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(rsa_key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSecretAgreement(rsa_key, rsa_key, &sec_a, 0);
+    ok(ret == NTE_BAD_ALGID, "RSA SecretAgreement got %#lx\n", ret);
+    NCryptDeleteKey(rsa_key, 0);
+
+    NCryptFreeObject(prov);
+}
+
+static void test_key_derivation_all_kdfs(void)
+{
+    /* RFC 6070 PBKDF2-HMAC-SHA1 Test Vector 1: P="password", S="salt", c=1, dkLen=20 */
+    static const BYTE pbkdf2_kat1[20] =
+    {
+        0x0c,0x60,0xc8,0x0f,0x96,0x1f,0x0e,0x71,0xf3,0xa9,
+        0xb5,0x24,0xaf,0x60,0x12,0x06,0x2f,0xe0,0x37,0xa6
+    };
+    /* RFC 5869 HKDF-SHA256 Test Case 1 */
+    static const BYTE hkdf_ikm[22] =
+    {
+        0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,
+        0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b
+    };
+    static const BYTE hkdf_salt[13] =
+    {
+        0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0a,0x0b,0x0c
+    };
+    static const BYTE hkdf_info[10] =
+    {
+        0xf0,0xf1,0xf2,0xf3,0xf4,0xf5,0xf6,0xf7,0xf8,0xf9
+    };
+    static const BYTE hkdf_kat_okm[42] =
+    {
+        0x3c,0xb2,0x5f,0x25,0xfa,0xac,0xd5,0x7a,0x90,0x43,0x4f,0x64,0xd0,0x36,0x2f,0x2a,
+        0x2d,0x2d,0x0a,0x90,0xcf,0x1a,0x5a,0x4c,0x5d,0xb0,0x2d,0x56,0xec,0xc4,0xc5,0xbf,
+        0x34,0x00,0x72,0x08,0xd5,0xb8,0x87,0x18,0x58,0x65
+    };
+    static const BYTE hkdf_kat_prk[32] =
+    {
+        0x07,0x77,0x09,0x36,0x2c,0x2e,0x32,0xdf,0x0d,0xdc,0x3f,0x0d,0xc4,0x7b,0xba,0x63,
+        0x90,0xb6,0xc7,0x3b,0xb5,0x0f,0x9c,0x31,0x22,0xec,0x84,0x4a,0xd7,0xc2,0xb3,0xe5
+    };
+    NCRYPT_PROV_HANDLE prov;
+    NCRYPT_KEY_HANDLE key;
+    NCryptBuffer bufs[5];
+    NCryptBufferDesc desc;
+    BYTE out[64], out2[64];
+    DWORD out_len = 0, bits;
+    ULONGLONG iters;
+    SECURITY_STATUS ret;
+
+    /* NC-09: Strict router precedence + all 7 key-handle KDFs */
+    ret = NCryptOpenStorageProvider(&prov, NULL, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    ret = NCryptKeyDerivation(0, NULL, out, sizeof(out), NULL, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "NULL pcbResult with bad hKey must be INVALID_PARAMETER, got %#lx\n", ret);
+    ret = NCryptKeyDerivation(prov, NULL, NULL, sizeof(out), &out_len, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "NULL pbDerivedKey with bad hKey got %#lx\n", ret);
+    ret = NCryptKeyDerivation(prov, NULL, out, 0, &out_len, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "cbDerivedKey=0 with bad hKey got %#lx\n", ret);
+    ret = NCryptKeyDerivation(prov, NULL, out, 16, &out_len, 0);
+    ok(ret == NTE_INVALID_HANDLE, "prov handle as hKey got %#lx\n", ret);
+    ret = NCryptKeyDerivation(0, NULL, out, 16, &out_len, 0);
+    ok(ret == NTE_INVALID_HANDLE, "NULL hKey got %#lx\n", ret);
+
+    /* Non-KDF key (AES) -> NTE_NOT_SUPPORTED */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_AES_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    desc.ulVersion = NCRYPTBUFFER_VERSION; desc.cBuffers = 0; desc.pBuffers = NULL;
+    ret = NCryptKeyDerivation(key, &desc, out, 16, &out_len, 0);
+    ok(ret == NTE_NOT_SUPPORTED, "AES KeyDerivation got %#lx\n", ret);
+    NCryptDeleteKey(key, 0);
+
+    /* 1. SP800_108_CTR_HMAC */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_SP800108_CTR_HMAC_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)"0123456789abcdef", 16, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    bufs[0].BufferType = KDF_LABEL;   bufs[0].pvBuffer = (void *)"label";   bufs[0].cbBuffer = 5;
+    bufs[1].BufferType = KDF_CONTEXT; bufs[1].pvBuffer = (void *)"context"; bufs[1].cbBuffer = 7;
+    desc.ulVersion = NCRYPTBUFFER_VERSION; desc.cBuffers = 2; desc.pBuffers = bufs;
+    ret = NCryptKeyDerivation(key, &desc, out, 32, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 32, "SP800_108 LABEL+CTX got %#lx, %lu\n", ret, out_len);
+
+    /* GENERIC_PARAMETER with embedded 0x00 must match LABEL || 0x00 || CONTEXT identically! */
+    bufs[0].BufferType = KDF_GENERIC_PARAMETER;
+    bufs[0].pvBuffer = (void *)"label\0context";
+    bufs[0].cbBuffer = 13;
+    desc.cBuffers = 1;
+    ret = NCryptKeyDerivation(key, &desc, out2, 32, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && !memcmp(out, out2, 32), "SP800_108 GENERIC vs LABEL+CTX mismatch\n");
+
+    /* KDF_KEYBITLENGTH too small -> NTE_BUFFER_TOO_SMALL */
+    bits = 256;
+    bufs[1].BufferType = KDF_KEYBITLENGTH; bufs[1].pvBuffer = &bits; bufs[1].cbBuffer = sizeof(bits);
+    desc.cBuffers = 2;
+    ret = NCryptKeyDerivation(key, &desc, out2, 16, &out_len, 0);
+    ok(ret == NTE_BUFFER_TOO_SMALL, "SP800_108 keybitlen small got %#lx\n", ret);
+    NCryptDeleteKey(key, 0);
+
+    /* 2. SP800_56A_CONCAT (reusable!) */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_SP80056A_CONCAT_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)"shared-secret", 13, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    bufs[0].BufferType = KDF_HASH_ALGORITHM; bufs[0].pvBuffer = (void *)BCRYPT_SHA256_ALGORITHM; bufs[0].cbBuffer = sizeof(BCRYPT_SHA256_ALGORITHM);
+    bufs[1].BufferType = KDF_GENERIC_PARAMETER; bufs[1].pvBuffer = (void *)"otherinfo"; bufs[1].cbBuffer = 9;
+    desc.cBuffers = 2;
+    ret = NCryptKeyDerivation(key, &desc, out, 32, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 32, "SP800_56A call 1 got %#lx\n", ret);
+    ret = NCryptKeyDerivation(key, &desc, out2, 32, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && !memcmp(out, out2, 32), "SP800_56A reusable call 2 failed\n");
+    NCryptDeleteKey(key, 0);
+
+    /* 3. PBKDF2 (RFC 6070 KAT + invalid iteration tests) */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_PBKDF2_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)"password", 8, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    iters = 1;
+    bufs[0].BufferType = KDF_HASH_ALGORITHM;  bufs[0].pvBuffer = (void *)BCRYPT_SHA1_ALGORITHM; bufs[0].cbBuffer = sizeof(BCRYPT_SHA1_ALGORITHM);
+    bufs[1].BufferType = KDF_SALT;            bufs[1].pvBuffer = (void *)"salt"; bufs[1].cbBuffer = 4;
+    bufs[2].BufferType = KDF_ITERATION_COUNT; bufs[2].pvBuffer = &iters; bufs[2].cbBuffer = sizeof(iters);
+    desc.cBuffers = 3;
+    ret = NCryptKeyDerivation(key, &desc, out, 20, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 20 && !memcmp(out, pbkdf2_kat1, 20), "PBKDF2 KAT1 got %#lx\n", ret);
+
+    iters = 0;
+    ret = NCryptKeyDerivation(key, &desc, out, 20, &out_len, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "PBKDF2 0 iters got %#lx\n", ret);
+    iters = 1;
+    bufs[2].cbBuffer = 4; /* must be 8-byte ULONGLONG */
+    ret = NCryptKeyDerivation(key, &desc, out, 20, &out_len, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "PBKDF2 4-byte iters got %#lx\n", ret);
+    NCryptDeleteKey(key, 0);
+
+    /* 4. CAPI_KDF with BCRYPT_CAPI_AES_FLAG */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_CAPI_KDF_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)"test", 4, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    bufs[0].BufferType = KDF_HASH_ALGORITHM; bufs[0].pvBuffer = (void *)BCRYPT_SHA1_ALGORITHM; bufs[0].cbBuffer = sizeof(BCRYPT_SHA1_ALGORITHM);
+    desc.cBuffers = 1;
+    ret = NCryptKeyDerivation(key, &desc, out, 16, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 16, "CAPI_KDF raw got %#lx\n", ret);
+    ret = NCryptKeyDerivation(key, &desc, out2, 16, &out_len, BCRYPT_CAPI_AES_FLAG);
+    ok(ret == ERROR_SUCCESS && out_len == 16 && memcmp(out, out2, 16) != 0, "CAPI_KDF AES flag got %#lx\n", ret);
+    NCryptDeleteKey(key, 0);
+
+    /* 5 & 6. TLS1_1_KDF and TLS1_2_KDF */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_TLS1_1_KDF_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)"premaster-secret", 16, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    bufs[0].BufferType = KDF_TLS_PRF_LABEL; bufs[0].pvBuffer = (void *)"key expansion"; bufs[0].cbBuffer = 13;
+    bufs[1].BufferType = KDF_TLS_PRF_SEED;  bufs[1].pvBuffer = (void *)"0123456789abcdef"; bufs[1].cbBuffer = 16;
+    desc.cBuffers = 2;
+    ret = NCryptKeyDerivation(key, &desc, out, 64, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 64, "TLS1_1_KDF got %#lx, %lu\n", ret, out_len);
+    NCryptDeleteKey(key, 0);
+
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_TLS1_2_KDF_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)"premaster-secret", 16, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    bufs[2].BufferType = KDF_HASH_ALGORITHM; bufs[2].pvBuffer = (void *)BCRYPT_SHA256_ALGORITHM; bufs[2].cbBuffer = sizeof(BCRYPT_SHA256_ALGORITHM);
+    desc.cBuffers = 3;
+    ret = NCryptKeyDerivation(key, &desc, out, 64, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 64, "TLS1_2_KDF got %#lx, %lu\n", ret, out_len);
+    NCryptDeleteKey(key, 0);
+
+    /* 7. HKDF (RFC 5869 Test Case 1 + HkdfPrkAndFinalize + lifecycle error checks) */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_HKDF_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)hkdf_ikm, sizeof(hkdf_ikm), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* Finalize before setting hash -> NTE_INVALID_PARAMETER */
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_SALT_AND_FINALIZE, (BYTE *)hkdf_salt, sizeof(hkdf_salt), 0);
+    ok(ret == NTE_INVALID_PARAMETER, "HKDF finalize before hash got %#lx\n", ret);
+
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_HASH_ALGORITHM, (BYTE *)BCRYPT_SHA256_ALGORITHM,
+                            sizeof(BCRYPT_SHA256_ALGORITHM), 0);
+    ok(ret == ERROR_SUCCESS, "HKDF set hash got %#lx\n", ret);
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_SALT_AND_FINALIZE, (BYTE *)hkdf_salt, sizeof(hkdf_salt), 0);
+    ok(ret == ERROR_SUCCESS, "HKDF SaltAndFinalize got %#lx\n", ret);
+    /* Double finalize rejected */
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_SALT_AND_FINALIZE, (BYTE *)hkdf_salt, sizeof(hkdf_salt), 0);
+    ok(ret == NTE_INVALID_PARAMETER, "HKDF double finalize got %#lx\n", ret);
+
+    bufs[0].BufferType = KDF_HKDF_INFO; bufs[0].pvBuffer = (void *)hkdf_info; bufs[0].cbBuffer = sizeof(hkdf_info);
+    desc.cBuffers = 1;
+    ret = NCryptKeyDerivation(key, &desc, out, 42, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && out_len == 42 && !memcmp(out, hkdf_kat_okm, 42), "HKDF RFC5869 TC1 mismatch\n");
+    NCryptDeleteKey(key, 0);
+
+    /* HkdfPrkAndFinalize: non-NULL input rejected, NULL/0 produces exact same OKM */
+    ret = NCryptCreatePersistedKey(prov, &key, BCRYPT_HKDF_ALGORITHM, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, NCRYPT_KDF_SECRET_VALUE, (BYTE *)hkdf_kat_prk, sizeof(hkdf_kat_prk), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptFinalizeKey(key, 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_HASH_ALGORITHM, (BYTE *)BCRYPT_SHA256_ALGORITHM,
+                            sizeof(BCRYPT_SHA256_ALGORITHM), 0);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_PRK_AND_FINALIZE, (BYTE *)"bad", 3, 0);
+    ok(ret == NTE_INVALID_PARAMETER, "PRK non-NULL input got %#lx\n", ret);
+    ret = NCryptSetProperty(key, BCRYPT_HKDF_PRK_AND_FINALIZE, NULL, 0, 0);
+    ok(ret == ERROR_SUCCESS, "PRK finalize got %#lx\n", ret);
+    ret = NCryptKeyDerivation(key, &desc, out2, 42, &out_len, 0);
+    ok(ret == ERROR_SUCCESS && !memcmp(out2, hkdf_kat_okm, 42), "HKDF PRK TC1 mismatch\n");
+    NCryptDeleteKey(key, 0);
+
+    NCryptFreeObject(prov);
+}
+
+static LONG custom_alloc_calls, custom_free_calls;
+
+static LPVOID WINAPI test_dpapi_alloc(SIZE_T cb)
+{
+    InterlockedIncrement(&custom_alloc_calls);
+    return malloc(cb);
+}
+
+static VOID WINAPI test_dpapi_free(LPVOID pv)
+{
+    InterlockedIncrement(&custom_free_calls);
+    free(pv);
+}
+
+static void test_dpapi_ng_descriptors(void)
+{
+    NCRYPT_DESCRIPTOR_HANDLE desc = NULL;
+    NCRYPT_ALLOC_PARA para = { sizeof(NCRYPT_ALLOC_PARA), test_dpapi_alloc, test_dpapi_free };
+    WCHAR *info = NULL;
+    WCHAR qbuf[128];
+    SIZE_T qlen = 0;
+    SECURITY_STATUS ret;
+
+    /* NC-10: Descriptor parser & GetProtectionDescriptorInfo */
+    ret = NCryptCreateProtectionDescriptor(NULL, 0, &desc);
+    ok(ret == NTE_INVALID_PARAMETER, "NULL str got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"", 0, &desc);
+    ok(ret == NTE_INVALID_PARAMETER, "empty str got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user", 0, NULL);
+    ok(ret == NTE_INVALID_PARAMETER, "NULL out got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user", 0x100, &desc);
+    ok(ret == NTE_BAD_FLAGS, "bad flags got %#lx\n", ret);
+
+    /* Invalid syntax cases -> NTE_BAD_DATA */
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "missing '=' got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "empty val got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=\"user", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "unterminated quote got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LO\"CAL=user", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "quote in type got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=us\"er", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "quote in unquoted val got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user or LOCAL=machine", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "lowercase or got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user and LOCAL=machine", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "lowercase and got %#lx\n", ret);
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user OR", 0, &desc);
+    ok(ret == NTE_BAD_DATA, "trailing OR got %#lx\n", ret);
+    /* 9 OR clauses -> NTE_BAD_DATA */
+    ret = NCryptCreateProtectionDescriptor(
+        L"LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user",
+        0, &desc);
+    ok(ret == NTE_BAD_DATA, "9 OR clauses got %#lx\n", ret);
+    /* 9 AND rules -> NTE_BAD_DATA */
+    ret = NCryptCreateProtectionDescriptor(
+        L"LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user",
+        0, &desc);
+    ok(ret == NTE_BAD_DATA, "9 AND rules got %#lx\n", ret);
+    /* 2 CERTIFICATE rules -> NTE_NOT_SUPPORTED */
+    ret = NCryptCreateProtectionDescriptor(L"CERTIFICATE=HashId:0102 OR CERTIFICATE=HashId:0304", 0, &desc);
+    ok(ret == NTE_NOT_SUPPORTED, "2 CERTIFICATE rules got %#lx\n", ret);
+
+    /* Valid 8 OR clauses and 8 AND rules */
+    ret = NCryptCreateProtectionDescriptor(
+        L"LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=user OR LOCAL=machine",
+        0, &desc);
+    ok(ret == ERROR_SUCCESS && desc != NULL, "8 OR clauses got %#lx\n", ret);
+    NCryptCloseProtectionDescriptor(desc);
+
+    ret = NCryptCreateProtectionDescriptor(
+        L"LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=user AND LOCAL=machine",
+        0, &desc);
+    ok(ret == ERROR_SUCCESS && desc != NULL, "8 AND rules got %#lx\n", ret);
+    NCryptCloseProtectionDescriptor(desc);
+
+    /* Quoted value + GetProtectionDescriptorInfo with default & custom allocator + error cases */
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=\"user\"", 0, &desc);
+    ok(ret == ERROR_SUCCESS && desc != NULL, "quoted LOCAL=user got %#lx\n", ret);
+
+    ret = NCryptGetProtectionDescriptorInfo(desc, NULL, 99, (void **)&info);
+    ok(ret == NTE_NOT_SUPPORTED, "bad dwInfoType got %#lx\n", ret);
+    ret = NCryptGetProtectionDescriptorInfo(NULL, NULL, NCRYPT_PROTECTION_INFO_TYPE_DESCRIPTOR_STRING, (void **)&info);
+    ok(ret == NTE_INVALID_HANDLE, "NULL desc got %#lx\n", ret);
+
+    ret = NCryptGetProtectionDescriptorInfo(desc, NULL, NCRYPT_PROTECTION_INFO_TYPE_DESCRIPTOR_STRING, (void **)&info);
+    ok(ret == ERROR_SUCCESS && info != NULL && !wcscmp(info, L"LOCAL=user"),
+       "GetInfo got %#lx, %s\n", ret, wine_dbgstr_w(info));
+    LocalFree(info);
+
+    custom_alloc_calls = 0;
+    ret = NCryptGetProtectionDescriptorInfo(desc, &para, NCRYPT_PROTECTION_INFO_TYPE_DESCRIPTOR_STRING, (void **)&info);
+    ok(ret == ERROR_SUCCESS && info != NULL && custom_alloc_calls == 1 && !wcscmp(info, L"LOCAL=user"),
+       "custom GetInfo got %#lx\n", ret);
+    test_dpapi_free(info);
+    ret = NCryptCloseProtectionDescriptor(desc);
+    ok(ret == ERROR_SUCCESS, "Close got %#lx\n", ret);
+    ret = NCryptCloseProtectionDescriptor(desc);
+    ok(ret == NTE_INVALID_HANDLE, "double Close got %#lx\n", ret);
+
+    /* NC-11: Named descriptors */
+    ret = NCryptRegisterProtectionDescriptorName(L"WineTestNamedDesc", L"LOCAL=user", 0);
+    ok(ret == ERROR_SUCCESS, "RegisterName got %#lx\n", ret);
+
+    qlen = 0;
+    ret = NCryptQueryProtectionDescriptorName(L"WineTestNamedDesc", NULL, &qlen, 0);
+    ok(ret == ERROR_SUCCESS && qlen == wcslen(L"LOCAL=user") + 1, "QueryName size got %#lx, %Iu\n", ret, qlen);
+
+    qlen = 3;
+    ret = NCryptQueryProtectionDescriptorName(L"WineTestNamedDesc", qbuf, &qlen, 0);
+    ok(ret == NTE_BUFFER_TOO_SMALL && qlen == wcslen(L"LOCAL=user") + 1, "QueryName small got %#lx\n", ret);
+
+    qlen = ARRAY_SIZE(qbuf);
+    ret = NCryptQueryProtectionDescriptorName(L"WineTestNamedDesc", qbuf, &qlen, 0);
+    ok(ret == ERROR_SUCCESS && !wcscmp(qbuf, L"LOCAL=user"), "QueryName got %#lx\n", ret);
+
+    ret = NCryptCreateProtectionDescriptor(L"WineTestNamedDesc", NCRYPT_NAMED_DESCRIPTOR_FLAG, &desc);
+    ok(ret == ERROR_SUCCESS && desc != NULL, "Create named desc got %#lx\n", ret);
+    NCryptCloseProtectionDescriptor(desc);
+
+    ret = NCryptRegisterProtectionDescriptorName(L"WineTestNamedDesc", NULL, 0);
+    ok(ret == ERROR_SUCCESS, "UnregisterName got %#lx\n", ret);
+    qlen = ARRAY_SIZE(qbuf);
+    ret = NCryptQueryProtectionDescriptorName(L"WineTestNamedDesc", qbuf, &qlen, 0);
+    ok(ret != ERROR_SUCCESS, "deleted name still resolved (%#lx)\n", ret);
+}
+
+static void test_dpapi_ng_oneshot(void)
+{
+    static const WCHAR * const descs[] =
+    {
+        L"LOCAL=user",
+        L"LOCAL=machine",
+        L"LOCAL=user AND LOCAL=machine",
+        L"LOCAL=user OR LOCAL=machine",
+    };
+    static const ULONG sizes[] = { 1, 16, 4097 };
+    NCRYPT_ALLOC_PARA para = { sizeof(NCRYPT_ALLOC_PARA), test_dpapi_alloc, test_dpapi_free };
+    NCRYPT_DESCRIPTOR_HANDLE desc, out_desc;
+    BYTE *plain, *blob = NULL, *unp = NULL;
+    ULONG blob_len = 0, unp_len = 0, i, j, k;
+    SECURITY_STATUS ret;
+
+    /* NC-12: One-shot NCryptProtectSecret / NCryptUnprotectSecret */
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user", 0, &desc);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* Validation checks */
+    ret = NCryptProtectSecret(desc, 0, NULL, 0, NULL, NULL, &blob, &blob_len);
+    ok(ret == NTE_INVALID_PARAMETER, "NULL data got %#lx\n", ret);
+    ret = NCryptProtectSecret(desc, 1, (const BYTE *)"a", 1, NULL, NULL, &blob, &blob_len);
+    ok(ret == NTE_BAD_FLAGS, "bad flags got %#lx\n", ret);
+    ret = NCryptUnprotectSecret(NULL, 0, (const BYTE *)"\x30\x02\x05\x00", 4, NULL, NULL, &unp, &unp_len);
+    ok(ret == NTE_BAD_DATA, "garbage ASN.1 got %#lx\n", ret);
+    ret = NCryptUnprotectSecret(NULL, 0, NULL, 0, NULL, NULL, &unp, &unp_len);
+    ok(ret == NTE_INVALID_PARAMETER, "NULL blob got %#lx\n", ret);
+    ret = NCryptUnprotectSecret(NULL, 0x100, (const BYTE *)"\x30", 1, NULL, NULL, &unp, &unp_len);
+    ok(ret == NTE_BAD_FLAGS, "bad unprotect flags got %#lx\n", ret);
+    NCryptCloseProtectionDescriptor(desc);
+
+    for (i = 0; i < ARRAY_SIZE(descs); i++)
+    {
+        ret = NCryptCreateProtectionDescriptor(descs[i], 0, &desc);
+        ok(ret == ERROR_SUCCESS, "%s: got %#lx\n", wine_dbgstr_w(descs[i]), ret);
+
+        for (j = 0; j < ARRAY_SIZE(sizes); j++)
+        {
+            ULONG sz = sizes[j];
+            BOOL use_custom = (j == 1);
+            plain = malloc(sz);
+            for (k = 0; k < sz; k++) plain[k] = (BYTE)(k * 31 + i + j);
+
+            custom_alloc_calls = 0;
+            blob = NULL; blob_len = 0;
+            ret = NCryptProtectSecret(desc, 0, plain, sz, use_custom ? &para : NULL, NULL, &blob, &blob_len);
+            ok(ret == ERROR_SUCCESS && blob != NULL && blob_len > sz, "%s sz=%lu protect got %#lx\n",
+               wine_dbgstr_w(descs[i]), sz, ret);
+            if (use_custom) ok(custom_alloc_calls >= 1, "custom alloc not invoked\n");
+
+            /* NCRYPT_UNPROTECT_NO_DECRYPT reconstructs descriptor without decrypting */
+            out_desc = NULL; unp = (BYTE *)0x1; unp_len = 99;
+            ret = NCryptUnprotectSecret(&out_desc, NCRYPT_UNPROTECT_NO_DECRYPT, blob, blob_len, NULL, NULL, &unp, &unp_len);
+            ok(ret == ERROR_SUCCESS && out_desc != NULL && unp == NULL && unp_len == 0,
+               "NO_DECRYPT got %#lx\n", ret);
+            if (out_desc)
+            {
+                WCHAR *info = NULL;
+                ret = NCryptGetProtectionDescriptorInfo(out_desc, NULL, NCRYPT_PROTECTION_INFO_TYPE_DESCRIPTOR_STRING, (void **)&info);
+                ok(ret == ERROR_SUCCESS && info != NULL, "reconstructed info got %#lx\n", ret);
+                LocalFree(info);
+                NCryptCloseProtectionDescriptor(out_desc);
+            }
+
+            /* Normal unprotect */
+            out_desc = NULL; unp = NULL; unp_len = 0;
+            ret = NCryptUnprotectSecret(&out_desc, 0, blob, blob_len, use_custom ? &para : NULL, NULL, &unp, &unp_len);
+            ok(ret == ERROR_SUCCESS && unp_len == sz && !memcmp(unp, plain, sz),
+               "%s sz=%lu unprotect got %#lx, %lu\n", wine_dbgstr_w(descs[i]), sz, ret, unp_len);
+            if (out_desc) NCryptCloseProtectionDescriptor(out_desc);
+            if (use_custom) test_dpapi_free(unp); else LocalFree(unp);
+
+            /* Tamper test on tag (last byte) and ciphertext byte -> NTE_DECRYPTION_FAILURE */
+            if (j == 1)
+            {
+                blob[blob_len - 1] ^= 0x01;
+                ret = NCryptUnprotectSecret(NULL, 0, blob, blob_len, NULL, NULL, &unp, &unp_len);
+                ok(ret == NTE_DECRYPTION_FAILURE, "tampered tag got %#lx\n", ret);
+                blob[blob_len - 1] ^= 0x01;
+
+                blob[blob_len - 18] ^= 0x80;
+                ret = NCryptUnprotectSecret(NULL, 0, blob, blob_len, NULL, NULL, &unp, &unp_len);
+                ok(ret == NTE_DECRYPTION_FAILURE, "tampered ct got %#lx\n", ret);
+                blob[blob_len - 18] ^= 0x80;
+
+                /* Truncated blob -> NTE_BAD_DATA */
+                ret = NCryptUnprotectSecret(NULL, 0, blob, blob_len - 5, NULL, NULL, &unp, &unp_len);
+                ok(ret == NTE_BAD_DATA, "truncated blob got %#lx\n", ret);
+            }
+
+            if (use_custom) test_dpapi_free(blob); else LocalFree(blob);
+            free(plain);
+        }
+
+        NCryptCloseProtectionDescriptor(desc);
+    }
+}
+
+struct stream_accum
+{
+    BYTE                    *data;
+    SIZE_T                   len;
+    SIZE_T                   cap;
+    DWORD                    calls;
+    BOOL                     saw_final;
+    NCRYPT_DESCRIPTOR_HANDLE desc;
+    SECURITY_STATUS          force_error;
+};
+
+static SECURITY_STATUS WINAPI stream_cb(void *ctxt, const BYTE *pbData, SIZE_T cbData, BOOL fFinal)
+{
+    struct stream_accum *a = (struct stream_accum *)ctxt;
+    a->calls++;
+    if (a->force_error) return a->force_error;
+    if (cbData)
+    {
+        if (a->len + cbData > a->cap)
+        {
+            SIZE_T ncap = max(a->cap * 2, a->len + cbData + 256);
+            a->data = realloc(a->data, ncap);
+            a->cap = ncap;
+        }
+        memcpy(a->data + a->len, pbData, cbData);
+        a->len += cbData;
+    }
+    if (fFinal) a->saw_final = TRUE;
+    return ERROR_SUCCESS;
+}
+
+static SECURITY_STATUS WINAPI stream_cb_ex(void *ctxt, const BYTE *pbData, SIZE_T cbData,
+                                           NCRYPT_DESCRIPTOR_HANDLE hDesc, BOOL fFinal)
+{
+    struct stream_accum *a = (struct stream_accum *)ctxt;
+    if (hDesc) a->desc = hDesc;
+    return stream_cb(ctxt, pbData, cbData, fFinal);
+}
+
+static void test_dpapi_ng_streaming(void)
+{
+    static const SIZE_T feed_steps[] = { 1, 7, 4096 };
+    NCRYPT_DESCRIPTOR_HANDLE desc = NULL;
+    NCRYPT_STREAM_HANDLE sh = NULL;
+    NCRYPT_PROTECT_STREAM_INFO sinfo;
+    NCRYPT_PROTECT_STREAM_INFO_EX sinfo_ex;
+    struct stream_accum enc, dec;
+    const SIZE_T total_pt = 1 + 17 + 4096 + 10000;
+    BYTE *plain = malloc(total_pt), *oneshot_blob = NULL, *oneshot_pt = NULL;
+    ULONG oneshot_len = 0, oneshot_pt_len = 0;
+    SIZE_T i, off;
+    SECURITY_STATUS ret;
+
+    for (i = 0; i < total_pt; i++) plain[i] = (BYTE)((i * 13 + 7) & 0xff);
+
+    /* NC-13: Streaming Protect/Unprotect + OpenToUnprotectEx + full cross-compat */
+    ret = NCryptCreateProtectionDescriptor(L"LOCAL=user AND LOCAL=machine", 0, &desc);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+
+    /* (a) OpenToProtect MUST emit CMS header inside callback before first Update! */
+    memset(&enc, 0, sizeof(enc));
+    sinfo.pfnStreamOutput = stream_cb;
+    sinfo.pvCallbackCtxt = &enc;
+    ret = NCryptStreamOpenToProtect(desc, 0, NULL, &sinfo, &sh);
+    ok(ret == ERROR_SUCCESS && sh != NULL, "OpenToProtect got %#lx\n", ret);
+    ok(enc.calls == 1 && enc.len > 0 && !enc.saw_final && enc.data[0] == 0x30,
+       "expected immediate CMS header emission (calls=%lu, len=%Iu)\n", enc.calls, enc.len);
+
+    /* (b) Stream multi-chunk payload: 1B + 17B + 4096B + 10000B + 0B final flush */
+    ret = NCryptStreamUpdate(sh, plain, 1, FALSE);
+    ok(ret == ERROR_SUCCESS, "update 1B got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, plain + 1, 17, FALSE);
+    ok(ret == ERROR_SUCCESS, "update 17B got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, plain + 18, 4096, FALSE);
+    ok(ret == ERROR_SUCCESS, "update 4096B got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, plain + 4114, 10000, FALSE);
+    ok(ret == ERROR_SUCCESS, "update 10000B got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, NULL, 0, TRUE);
+    ok(ret == ERROR_SUCCESS && enc.saw_final, "final 0B flush got %#lx\n", ret);
+
+    /* (d) Post-fFinal NCryptStreamUpdate MUST return NTE_INVALID_HANDLE */
+    ret = NCryptStreamUpdate(sh, plain, 1, TRUE);
+    ok(ret == NTE_INVALID_HANDLE, "post-final update got %#lx\n", ret);
+    ret = NCryptStreamClose(sh);
+    ok(ret == ERROR_SUCCESS, "Close got %#lx\n", ret);
+    ret = NCryptStreamClose(sh);
+    ok(ret == NTE_INVALID_HANDLE, "double Close got %#lx\n", ret);
+
+    /* Unprotect streamed blob via one-shot NCryptUnprotectSecret! */
+    ret = NCryptUnprotectSecret(NULL, 0, enc.data, (ULONG)enc.len, NULL, NULL, &oneshot_pt, &oneshot_pt_len);
+    ok(ret == ERROR_SUCCESS && oneshot_pt_len == total_pt && !memcmp(oneshot_pt, plain, total_pt),
+       "stream->oneshot cross-compat got %#lx, %lu\n", ret, oneshot_pt_len);
+    LocalFree(oneshot_pt);
+
+    /* Unprotect streamed blob via NCryptStreamOpenToUnprotect feeding 1B, 7B, and 4096B chunks */
+    for (i = 0; i < ARRAY_SIZE(feed_steps); i++)
+    {
+        SIZE_T step = feed_steps[i];
+        memset(&dec, 0, sizeof(dec));
+        sinfo.pfnStreamOutput = stream_cb;
+        sinfo.pvCallbackCtxt = &dec;
+        ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+        ok(ret == ERROR_SUCCESS, "OpenToUnprotect got %#lx\n", ret);
+
+        for (off = 0; off < enc.len; off += step)
+        {
+            SIZE_T chunk = min(step, enc.len - off);
+            BOOL fin = (off + chunk == enc.len);
+            ret = NCryptStreamUpdate(sh, enc.data + off, chunk, fin);
+            ok(ret == ERROR_SUCCESS, "unprotect step=%Iu off=%Iu got %#lx\n", step, off, ret);
+            if (ret != ERROR_SUCCESS) break;
+        }
+        ok(dec.saw_final && dec.len == total_pt && !memcmp(dec.data, plain, total_pt),
+           "stream unprotect step=%Iu mismatch (len=%Iu)\n", step, dec.len);
+        NCryptStreamClose(sh);
+        free(dec.data);
+    }
+
+    /* (f) Tampered GCM tag in streamed blob -> NTE_DECRYPTION_FAILURE */
+    enc.data[enc.len - 11] ^= 0xff; /* last byte before 5 EOC pairs (10 zero bytes) */
+    memset(&dec, 0, sizeof(dec));
+    sinfo.pfnStreamOutput = stream_cb;
+    sinfo.pvCallbackCtxt = &dec;
+    ret = NCryptStreamOpenToUnprotect(&sinfo, 0, NULL, &sh);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, enc.data, enc.len, TRUE);
+    ok(ret == NTE_DECRYPTION_FAILURE, "tampered stream tag got %#lx\n", ret);
+    NCryptStreamClose(sh);
+    free(dec.data);
+
+    /* (c) One-shot protect (definite-length) -> StreamOpenToUnprotect & StreamOpenToUnprotectEx */
+    ret = NCryptProtectSecret(desc, 0, plain, 500, NULL, NULL, &oneshot_blob, &oneshot_len);
+    ok(ret == ERROR_SUCCESS, "oneshot protect got %#lx\n", ret);
+
+    memset(&dec, 0, sizeof(dec));
+    sinfo_ex.pfnStreamOutputEx = stream_cb_ex;
+    sinfo_ex.pvCallbackCtxt = &dec;
+    ret = NCryptStreamOpenToUnprotectEx(&sinfo_ex, 0, NULL, &sh);
+    ok(ret == ERROR_SUCCESS, "OpenToUnprotectEx got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, oneshot_blob, 50, FALSE);
+    ok(ret == ERROR_SUCCESS, "Ex chunk1 got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, oneshot_blob + 50, oneshot_len - 50, TRUE);
+    ok(ret == ERROR_SUCCESS && dec.saw_final && dec.len == 500 && !memcmp(dec.data, plain, 500),
+       "oneshot->streamEx cross-compat got %#lx, %Iu\n", ret, dec.len);
+    ok(dec.desc != NULL, "expected descriptor delivered via Ex callback\n");
+    if (dec.desc)
+    {
+        WCHAR *info = NULL;
+        ret = NCryptGetProtectionDescriptorInfo(dec.desc, NULL, NCRYPT_PROTECTION_INFO_TYPE_DESCRIPTOR_STRING, (void **)&info);
+        ok(ret == ERROR_SUCCESS && info && !wcscmp(info, L"LOCAL=userANDLOCAL=machine"),
+           "Ex desc info got %#lx, %s\n", ret, wine_dbgstr_w(info));
+        LocalFree(info);
+        NCryptCloseProtectionDescriptor(dec.desc);
+    }
+    NCryptStreamClose(sh);
+    free(dec.data);
+
+    /* OpenToUnprotectEx with NCRYPT_UNPROTECT_NO_DECRYPT */
+    memset(&dec, 0, sizeof(dec));
+    sinfo_ex.pfnStreamOutputEx = stream_cb_ex;
+    sinfo_ex.pvCallbackCtxt = &dec;
+    ret = NCryptStreamOpenToUnprotectEx(&sinfo_ex, NCRYPT_UNPROTECT_NO_DECRYPT, NULL, &sh);
+    ok(ret == ERROR_SUCCESS, "got %#lx\n", ret);
+    ret = NCryptStreamUpdate(sh, oneshot_blob, oneshot_len, TRUE);
+    ok(ret == ERROR_SUCCESS && dec.desc != NULL && dec.len == 0, "Ex NO_DECRYPT got %#lx\n", ret);
+    if (dec.desc) NCryptCloseProtectionDescriptor(dec.desc);
+    NCryptStreamClose(sh);
+
+    /* (e) Callback error propagation */
+    memset(&dec, 0, sizeof(dec));
+    dec.force_error = E_ABORT;
+    sinfo.pfnStreamOutput = stream_cb;
+    sinfo.pvCallbackCtxt = &dec;
+    ret = NCryptStreamOpenToProtect(desc, 0, NULL, &sinfo, &sh);
+    ok(ret == E_ABORT && sh == NULL, "callback error propagation got %#lx\n", ret);
+
+    LocalFree(oneshot_blob);
+    free(enc.data);
+    free(plain);
+    NCryptCloseProtectionDescriptor(desc);
+}
+
 START_TEST(ncrypt)
 {
     test_key_import_rsa();
@@ -929,4 +2140,13 @@ START_TEST(ncrypt)
     test_NCryptDecrypt();
     test_NCryptExportKey();
     test_NCryptImportKey();
+    test_provider_and_custom_properties();
+    test_symmetric_and_persisted_keys();
+    test_rsa_pkcs1_verify_extended();
+    test_enum_providers_and_algorithms();
+    test_secret_agreement_and_derive_key();
+    test_key_derivation_all_kdfs();
+    test_dpapi_ng_descriptors();
+    test_dpapi_ng_oneshot();
+    test_dpapi_ng_streaming();
 }

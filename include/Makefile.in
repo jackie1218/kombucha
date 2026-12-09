@@ -741,6 +741,7 @@ SOURCES = \
 	natupnp.idl \
 	nb30.h \
 	ncrypt.h \
+	ncryptprotect.h \
 	ndattrib.idl \
 	ndfapi.h \
 	ndrtypes.h \

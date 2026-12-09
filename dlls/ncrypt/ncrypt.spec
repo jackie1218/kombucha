@@ -5,6 +5,7 @@
 @ stub BCryptConfigureContextFunction
 @ stub BCryptCreateContext
 @ stdcall BCryptCreateHash(ptr ptr ptr long ptr long long) bcrypt.BCryptCreateHash
+@ stdcall BCryptCreateMultiHash(ptr ptr long ptr long ptr long long) bcrypt.BCryptCreateMultiHash
 @ stdcall BCryptDecrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptDecrypt
 @ stub BCryptDeleteContext
 @ stdcall BCryptDeriveKey(ptr wstr ptr ptr long ptr long) bcrypt.BCryptDeriveKey
@@ -17,11 +18,11 @@
 @ stdcall BCryptDuplicateKey(ptr ptr ptr long long) bcrypt.BCryptDuplicateKey
 @ stdcall BCryptEncrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptEncrypt
 @ stdcall BCryptEnumAlgorithms(long ptr ptr long) bcrypt.BCryptEnumAlgorithms
-@ stub BCryptEnumContextFunctionProviders
+@ stdcall BCryptEnumContextFunctionProviders(long wstr long wstr ptr ptr) bcrypt.BCryptEnumContextFunctionProviders
 @ stdcall BCryptEnumContextFunctions(long wstr long ptr ptr) bcrypt.BCryptEnumContextFunctions
-@ stub BCryptEnumContexts
+@ stdcall BCryptEnumContexts(long ptr ptr) bcrypt.BCryptEnumContexts
 @ stub BCryptEnumProviders
-@ stub BCryptEnumRegisteredProviders
+@ stdcall BCryptEnumRegisteredProviders(ptr ptr) bcrypt.BCryptEnumRegisteredProviders
 @ stdcall BCryptExportKey(ptr ptr wstr ptr long ptr long) bcrypt.BCryptExportKey
 @ stdcall BCryptFinalizeKeyPair(ptr long) bcrypt.BCryptFinalizeKeyPair
 @ stdcall BCryptFinishHash(ptr ptr long long) bcrypt.BCryptFinishHash
@@ -37,18 +38,19 @@
 @ stdcall BCryptImportKeyPair(ptr ptr wstr ptr ptr long long) bcrypt.BCryptImportKeyPair
 @ stdcall BCryptKeyDerivation(ptr ptr ptr long ptr long) bcrypt.BCryptKeyDerivation
 @ stdcall BCryptOpenAlgorithmProvider(ptr wstr wstr long) bcrypt.BCryptOpenAlgorithmProvider
-@ stub BCryptQueryContextConfiguration
-@ stub BCryptQueryContextFunctionConfiguration
-@ stub BCryptQueryContextFunctionProperty
-@ stub BCryptQueryProviderRegistration
+@ stdcall BCryptProcessMultiOperations(ptr long ptr long long) bcrypt.BCryptProcessMultiOperations
+@ stdcall BCryptQueryContextConfiguration(long wstr ptr ptr) bcrypt.BCryptQueryContextConfiguration
+@ stdcall BCryptQueryContextFunctionConfiguration(long wstr long wstr ptr ptr) bcrypt.BCryptQueryContextFunctionConfiguration
+@ stdcall BCryptQueryContextFunctionProperty(long wstr long wstr wstr ptr ptr) bcrypt.BCryptQueryContextFunctionProperty
+@ stdcall BCryptQueryProviderRegistration(wstr long long ptr ptr) bcrypt.BCryptQueryProviderRegistration
 @ stub BCryptRegisterConfigChangeNotify
 @ stdcall BCryptRegisterProvider(wstr long ptr) bcrypt.BCryptRegisterProvider
 @ stdcall BCryptRemoveContextFunction(long wstr long wstr) bcrypt.BCryptRemoveContextFunction
 @ stdcall BCryptRemoveContextFunctionProvider(long wstr long wstr wstr) bcrypt.BCryptRemoveContextFunctionProvider
-@ stub BCryptResolveProviders
+@ stdcall BCryptResolveProviders(wstr long wstr wstr long long ptr ptr) bcrypt.BCryptResolveProviders
 @ stdcall BCryptSecretAgreement(ptr ptr ptr long) bcrypt.BCryptSecretAgreement
 @ stub BCryptSetAuditingInterface
-@ stub BCryptSetContextFunctionProperty
+@ stdcall BCryptSetContextFunctionProperty(long wstr long wstr wstr long ptr) bcrypt.BCryptSetContextFunctionProperty
 @ stdcall BCryptSetProperty(ptr wstr ptr long long) bcrypt.BCryptSetProperty
 @ stdcall BCryptSignHash(ptr ptr ptr long ptr long ptr long) bcrypt.BCryptSignHash
 @ stub BCryptUnregisterConfigChangeNotify
@@ -58,48 +60,48 @@
 @ stub GetKeyStorageInterface
 @ stub GetSChannelInterface
 @ stub NCryptCloseKeyProtector
-@ stub NCryptCloseProtectionDescriptor
+@ stdcall NCryptCloseProtectionDescriptor(ptr)
 @ stub NCryptCreateClaim
-@ stdcall NCryptCreatePersistedKey(long ptr wstr wstr long long)
-@ stub NCryptCreateProtectionDescriptor
-@ stdcall NCryptDecrypt(long ptr long ptr ptr long ptr long)
-@ stdcall NCryptDeleteKey(long long)
-@ stub NCryptDeriveKey
+@ stdcall NCryptCreatePersistedKey(ptr ptr wstr wstr long long)
+@ stdcall NCryptCreateProtectionDescriptor(wstr long ptr)
+@ stdcall NCryptDecrypt(ptr ptr long ptr ptr long ptr long)
+@ stdcall NCryptDeleteKey(ptr long)
+@ stdcall NCryptDeriveKey(ptr wstr ptr ptr long ptr long)
 @ stub NCryptDuplicateKeyProtectorHandle
-@ stdcall NCryptEncrypt(long ptr long ptr ptr long ptr long)
-@ stdcall NCryptEnumAlgorithms(long long ptr ptr long)
-@ stdcall NCryptEnumKeys(long wstr ptr ptr long)
-@ stub NCryptEnumStorageProviders
-@ stdcall NCryptExportKey(long long wstr ptr ptr long ptr long)
-@ stdcall NCryptFinalizeKey(long long)
+@ stdcall NCryptEncrypt(ptr ptr long ptr ptr long ptr long)
+@ stdcall NCryptEnumAlgorithms(ptr long ptr ptr long)
+@ stdcall NCryptEnumKeys(ptr wstr ptr ptr long)
+@ stdcall NCryptEnumStorageProviders(ptr ptr long)
+@ stdcall NCryptExportKey(ptr ptr wstr ptr ptr long ptr long)
+@ stdcall NCryptFinalizeKey(ptr long)
 @ stdcall NCryptFreeBuffer(ptr)
-@ stdcall NCryptFreeObject(long)
+@ stdcall NCryptFreeObject(ptr)
 @ stdcall NCryptGetProperty(ptr wstr ptr long ptr long)
-@ stub NCryptGetProtectionDescriptorInfo
-@ stdcall NCryptImportKey(long long wstr ptr ptr ptr long long)
-@ stdcall NCryptIsAlgSupported(long wstr long)
-@ stdcall NCryptIsKeyHandle(long)
-@ stub NCryptKeyDerivation
+@ stdcall NCryptGetProtectionDescriptorInfo(ptr ptr long ptr)
+@ stdcall NCryptImportKey(ptr ptr wstr ptr ptr ptr long long)
+@ stdcall NCryptIsAlgSupported(ptr wstr long)
+@ stdcall NCryptIsKeyHandle(ptr)
+@ stdcall NCryptKeyDerivation(ptr ptr ptr long ptr long)
 @ stub NCryptNotifyChangeKey
-@ stdcall NCryptOpenKey(long ptr wstr long long)
+@ stdcall NCryptOpenKey(ptr ptr wstr long long)
 @ stub NCryptOpenKeyProtector
 @ stdcall NCryptOpenStorageProvider(ptr wstr long)
 @ stub NCryptProtectKey
-@ stub NCryptProtectSecret
-@ stub NCryptQueryProtectionDescriptorName
-@ stub NCryptRegisterProtectionDescriptorName
-@ stub NCryptSecretAgreement
+@ stdcall NCryptProtectSecret(ptr long ptr long ptr ptr ptr ptr)
+@ stdcall NCryptQueryProtectionDescriptorName(wstr ptr ptr long)
+@ stdcall NCryptRegisterProtectionDescriptorName(wstr wstr long)
+@ stdcall NCryptSecretAgreement(ptr ptr ptr long)
 @ stub NCryptSetAuditingInterface
 @ stdcall NCryptSetProperty(ptr wstr ptr long long)
-@ stdcall NCryptSignHash(long ptr ptr long ptr long ptr long)
-@ stub NCryptStreamClose
-@ stub NCryptStreamOpenToProtect
-@ stub NCryptStreamOpenToUnprotect
-@ stub NCryptStreamOpenToUnprotectEx
-@ stub NCryptStreamUpdate
+@ stdcall NCryptSignHash(ptr ptr ptr long ptr long ptr long)
+@ stdcall NCryptStreamClose(ptr)
+@ stdcall NCryptStreamOpenToProtect(ptr long ptr ptr ptr)
+@ stdcall NCryptStreamOpenToUnprotect(ptr long ptr ptr)
+@ stdcall NCryptStreamOpenToUnprotectEx(ptr long ptr ptr)
+@ stdcall NCryptStreamUpdate(ptr ptr ptr long)
 @ stub NCryptTranslateHandle
 @ stub NCryptUnprotectKey
-@ stub NCryptUnprotectSecret
+@ stdcall NCryptUnprotectSecret(ptr long ptr long ptr ptr ptr ptr)
 @ stub NCryptVerifyClaim
 @ stdcall NCryptVerifySignature(ptr ptr ptr long ptr long long)
 @ stub SslChangeNotify
