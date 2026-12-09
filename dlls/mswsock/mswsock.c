@@ -19,11 +19,16 @@
  */
 
 #include <stdarg.h>
+#include <stdlib.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
+#include "winternl.h"
 #include "winsock2.h"
 #include "mswsock.h"
+#include "wine/afd.h"
 
 #include "wine/debug.h"
 
@@ -33,6 +38,45 @@ static LPFN_ACCEPTEX acceptex_fn;
 static LPFN_GETACCEPTEXSOCKADDRS acceptexsockaddrs_fn;
 static LPFN_TRANSMITFILE transmitfile_fn;
 static BOOL initialised;
+static HANDLE afd_device_handle;
+
+BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
+{
+    if (reason == DLL_PROCESS_ATTACH)
+        DisableThreadLibraryCalls( hinst );
+    else if (reason == DLL_PROCESS_DETACH && !reserved)
+    {
+        HANDLE h = InterlockedExchangePointer( &afd_device_handle, NULL );
+        if (h) NtClose( h );
+    }
+    return TRUE;
+}
+
+static HANDLE get_afd_device( void )
+{
+    HANDLE handle = InterlockedCompareExchangePointer( &afd_device_handle, NULL, NULL );
+    if (!handle)
+    {
+        UNICODE_STRING string = RTL_CONSTANT_STRING( L"\\Device\\Afd" );
+        OBJECT_ATTRIBUTES attr;
+        IO_STATUS_BLOCK io;
+        HANDLE new_handle = NULL;
+        NTSTATUS status;
+
+        InitializeObjectAttributes( &attr, &string, 0, NULL, NULL );
+        status = NtOpenFile( &new_handle, GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE,
+                             &attr, &io, 0, FILE_SYNCHRONOUS_IO_NONALERT );
+        if (status)
+            return NULL;
+
+        handle = InterlockedCompareExchangePointer( &afd_device_handle, new_handle, NULL );
+        if (handle)
+            NtClose( new_handle );
+        else
+            handle = new_handle;
+    }
+    return handle;
+}
 
 /* Get pointers to the ws2_32 implementations.
  * NOTE: This assumes that ws2_32 contains only one implementation
@@ -165,4 +209,172 @@ INT WINAPI WSARecvEx(
     FIXME("not implemented\n");
     
     return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		ProcessSocketNotifications (MSWSOCK.@)
+ */
+DWORD WINAPI MSWSOCK_ProcessSocketNotifications( HANDLE completionPort, UINT32 registrationCount,
+                                                 SOCK_NOTIFY_REGISTRATION *registrationInfos,
+                                                 UINT32 timeoutMs, ULONG completionCount,
+                                                 OVERLAPPED_ENTRY *completionPortEntries,
+                                                 UINT32 *receivedEntryCount )
+{
+    HANDLE afd;
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+    DWORD err;
+
+    TRACE( "(%p, %u, %p, %u, %lu, %p, %p)\n", completionPort, registrationCount,
+           registrationInfos, timeoutMs, completionCount, completionPortEntries,
+           receivedEntryCount );
+
+    if (((registrationCount == 0) != (registrationInfos == NULL)) ||
+        ((completionCount == 0) != (completionPortEntries == NULL)) ||
+        ((receivedEntryCount == NULL) != (completionPortEntries == NULL)) ||
+        (timeoutMs != 0 && completionPortEntries == NULL))
+    {
+        SetLastError( WSAEINVAL );
+        return WSAEINVAL;
+    }
+
+    if (registrationCount > 0)
+    {
+        struct afd_process_notifications_params *params;
+        struct afd_notify_reg *regs;
+        ULONG *results;
+        size_t in_size, out_size;
+        UINT32 i;
+
+        if (registrationCount > (MAXDWORD - sizeof(*params)) / sizeof(*regs))
+        {
+            SetLastError( WSA_NOT_ENOUGH_MEMORY );
+            return WSA_NOT_ENOUGH_MEMORY;
+        }
+
+        if (!(afd = get_afd_device()))
+        {
+            SetLastError( WSAENETDOWN );
+            return WSAENETDOWN;
+        }
+
+        in_size = sizeof(*params) + registrationCount * sizeof(*regs);
+        out_size = registrationCount * sizeof(*results);
+        params = HeapAlloc( GetProcessHeap(), 0, in_size );
+        results = HeapAlloc( GetProcessHeap(), 0, out_size );
+        if (!params || !results)
+        {
+            HeapFree( GetProcessHeap(), 0, params );
+            HeapFree( GetProcessHeap(), 0, results );
+            SetLastError( WSA_NOT_ENOUGH_MEMORY );
+            return WSA_NOT_ENOUGH_MEMORY;
+        }
+
+        params->port = HandleToULong( completionPort );
+        params->count = registrationCount;
+        regs = (struct afd_notify_reg *)(params + 1);
+        for (i = 0; i < registrationCount; ++i)
+        {
+            regs[i].socket = HandleToULong( (HANDLE)registrationInfos[i].socket );
+            regs[i].result = 0;
+            regs[i].key = (ULONGLONG)(ULONG_PTR)registrationInfos[i].completionKey;
+            regs[i].event_filter = registrationInfos[i].eventFilter;
+            regs[i].operation = registrationInfos[i].operation;
+            regs[i].trigger_flags = registrationInfos[i].triggerFlags;
+            regs[i].reserved = 0;
+        }
+
+        status = NtDeviceIoControlFile( afd, NULL, NULL, NULL, &io,
+                                        IOCTL_AFD_WINE_PROCESS_NOTIFICATIONS,
+                                        params, (ULONG)in_size, results, (ULONG)out_size );
+        if (!status)
+        {
+            for (i = 0; i < registrationCount; ++i)
+                registrationInfos[i].registrationResult = results[i];
+        }
+
+        HeapFree( GetProcessHeap(), 0, params );
+        HeapFree( GetProcessHeap(), 0, results );
+
+        if (status)
+        {
+            err = RtlNtStatusToDosError( status );
+            SetLastError( err );
+            return err;
+        }
+    }
+
+    if (completionCount == 0)
+    {
+        if (registrationCount == 0 && (afd = get_afd_device()))
+        {
+            struct afd_process_notifications_params params;
+
+            params.port = HandleToULong( completionPort );
+            params.count = 0;
+            status = NtDeviceIoControlFile( afd, NULL, NULL, NULL, &io,
+                                            IOCTL_AFD_WINE_PROCESS_NOTIFICATIONS,
+                                            &params, sizeof(params), NULL, 0 );
+            if (status)
+            {
+                err = RtlNtStatusToDosError( status );
+                SetLastError( err );
+                return err;
+            }
+        }
+        SetLastError( ERROR_SUCCESS );
+        return ERROR_SUCCESS;
+    }
+
+    {
+        ULONG removed = 0;
+
+        if (GetQueuedCompletionStatusEx( completionPort, completionPortEntries,
+                                         completionCount, &removed, 0, FALSE ))
+        {
+            *receivedEntryCount = removed;
+            SetLastError( ERROR_SUCCESS );
+            return ERROR_SUCCESS;
+        }
+
+        err = GetLastError();
+        if (err != WAIT_TIMEOUT)
+        {
+            *receivedEntryCount = 0;
+            SetLastError( err );
+            return err;
+        }
+
+        if ((afd = get_afd_device()))
+        {
+            struct afd_process_notifications_params params;
+
+            params.port = HandleToULong( completionPort );
+            params.count = 0;
+            status = NtDeviceIoControlFile( afd, NULL, NULL, NULL, &io,
+                                            IOCTL_AFD_WINE_PROCESS_NOTIFICATIONS,
+                                            &params, sizeof(params), NULL, 0 );
+            if (status)
+            {
+                err = RtlNtStatusToDosError( status );
+                *receivedEntryCount = 0;
+                SetLastError( err );
+                return err;
+            }
+        }
+
+        removed = 0;
+        if (GetQueuedCompletionStatusEx( completionPort, completionPortEntries,
+                                         completionCount, &removed, timeoutMs, FALSE ))
+        {
+            *receivedEntryCount = removed;
+            SetLastError( ERROR_SUCCESS );
+            return ERROR_SUCCESS;
+        }
+
+        err = GetLastError();
+        *receivedEntryCount = 0;
+        SetLastError( err );
+        return err;
+    }
 }

@@ -13,6 +13,7 @@
 @ stub MigrateWinsockConfiguration
 @ stub NPLoadNameSpaces
 @ stub NSPStartup
+@ stdcall ProcessSocketNotifications(long long ptr long long ptr ptr) MSWSOCK_ProcessSocketNotifications
 @ stub ServiceMain
 @ stub SetServiceA
 @ stub SetServiceW

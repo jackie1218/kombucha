@@ -2171,10 +2171,12 @@ int WINAPI getsockopt( SOCKET s, int level, int optname, char *optval, int *optl
             return server_getsockopt( s, IOCTL_AFD_WINE_GET_SO_CONNECT_TIME, optval, optlen );
 
         case SO_DEBUG:
-            WARN( "returning 0 for SO_DEBUG\n" );
-            *(DWORD *)optval = 0;
-            SetLastError( 0 );
-            return 0;
+            if (!optval || *optlen < sizeof(DWORD))
+            {
+                SetLastError( WSAEFAULT );
+                return SOCKET_ERROR;
+            }
+            return server_getsockopt( s, IOCTL_AFD_WINE_GET_SO_DEBUG, optval, optlen );
 
         case SO_DONTLINGER:
         {
@@ -2245,7 +2247,7 @@ int WINAPI getsockopt( SOCKET s, int level, int optname, char *optval, int *optl
                 return -1;
             }
 
-            return server_getsockopt( s, IOCTL_AFD_WINE_GET_SO_LINGER, optval, optlen );
+            return server_getsockopt( s, IOCTL_AFD_WINE_GET_SO_LINGER_EX, optval, optlen );
         }
 
         case SO_MAX_MSG_SIZE:
@@ -3792,9 +3794,12 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
         }
 
         case SO_ERROR:
-            FIXME( "SO_ERROR, stub.\n" );
-            SetLastError( ERROR_SUCCESS );
-            return 0;
+            if (!optval || optlen < (int)sizeof(int))
+            {
+                SetLastError( WSAEFAULT );
+                return SOCKET_ERROR;
+            }
+            return server_setsockopt( s, IOCTL_AFD_WINE_SET_SO_ERROR, optval, sizeof(int) );
 
         case SO_KEEPALIVE:
             if (optlen <= 0 || !optval)
@@ -3806,12 +3811,12 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
             return server_setsockopt( s, IOCTL_AFD_WINE_SET_SO_KEEPALIVE, (char *)&value, sizeof(value) );
 
         case SO_LINGER:
-            if (optlen < sizeof(LINGER) || !optval)
+            if ((unsigned int)optlen < sizeof(LINGER) || !optval)
             {
                 SetLastError( WSAEFAULT );
                 return SOCKET_ERROR;
             }
-            return server_setsockopt( s, IOCTL_AFD_WINE_SET_SO_LINGER, optval, optlen );
+            return server_setsockopt( s, IOCTL_AFD_WINE_SET_SO_LINGER_EX, optval, sizeof(LINGER) );
 
         case SO_OOBINLINE:
             if (!optval)
@@ -3856,11 +3861,14 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
             if (optlen < 0) optlen = 4;
             return server_setsockopt( s, IOCTL_AFD_WINE_SET_SO_SNDTIMEO, optval, optlen );
 
-        /* SO_DEBUG is a privileged operation, ignore it. */
         case SO_DEBUG:
-            TRACE("Ignoring SO_DEBUG\n");
-            SetLastError( ERROR_SUCCESS );
-            return 0;
+            if (!optval || optlen <= 0)
+            {
+                SetLastError( WSAEFAULT );
+                return SOCKET_ERROR;
+            }
+            memcpy( &value, optval, min( sizeof(value), (unsigned int)optlen ) );
+            return server_setsockopt( s, IOCTL_AFD_WINE_SET_SO_DEBUG, (char *)&value, sizeof(value) );
 
         /* For some reason the game GrandPrixLegends does set SO_DONTROUTE on its
          * socket. According to MSDN, this option is silently ignored.*/
@@ -3874,11 +3882,8 @@ int WINAPI setsockopt( SOCKET s, int level, int optname, const char *optval, int
             SetLastError( ERROR_SUCCESS );
             return 0;
 
-        /* After a ConnectEx call succeeds, the socket can't be used with half of the
-         * normal winsock functions on windows. We don't have that problem. */
         case SO_UPDATE_CONNECT_CONTEXT:
-            TRACE("Ignoring SO_UPDATE_CONNECT_CONTEXT, since our sockets are normal\n");
-            return 0;
+            return server_setsockopt( s, IOCTL_AFD_WINE_UPDATE_CONNECT_CONTEXT, NULL, 0 );
 
         /* After a AcceptEx call succeeds, the socket can't be used with half of the
          * normal winsock functions on windows. We don't have that problem. */

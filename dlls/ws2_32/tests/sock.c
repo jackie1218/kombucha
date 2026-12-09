@@ -1535,7 +1535,6 @@ static void test_set_getsockopt(void)
     ok( !err && !WSAGetLastError(),
         "got %d with %d (expected 0 with 0)\n",
         err, WSAGetLastError());
-    todo_wine
     ok (i == 1234, "got %d (expected 1234)\n", i);
 
     /* Test invalid optlen */
@@ -1665,7 +1664,6 @@ static void test_set_getsockopt(void)
             err = getsockopt(s2, test_optsize[i].level, test_optsize[i].optname, (char*)&value, &size);
             ok(err == expected_err, "Unexpected getsockopt result %d.\n", err);
             ok(WSAGetLastError() == expected_last_error, "Unexpected WSAGetLastError() %u.\n", WSAGetLastError());
-            todo_wine_if(test_optsize[i].optname == SO_LINGER)
             ok(value == expected_value, "Got unexpected value %#lx, expected %#lx.\n", value, expected_value);
             ok(size == expected_size, "Got unexpected size %u, expected %u.\n", size, expected_size);
         }
@@ -2348,7 +2346,7 @@ static void test_reuseaddr(void)
         rc = listen(s1, 1);
         ok(!rc, "got error %d.\n", WSAGetLastError());
         rc = listen(s2, 1);
-        todo_wine ok(!rc, "got error %d.\n", WSAGetLastError());
+        ok(!rc, "got error %d.\n", WSAGetLastError());
         rc = connect(s3, tests[i].addr_loopback, tests[i].addrlen);
         ok(!rc, "got error %d.\n", WSAGetLastError());
 
@@ -2376,10 +2374,10 @@ static void test_reuseaddr(void)
         ok(s2 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
 
         rc = bind(s2, tests[i].addr_loopback, tests[i].addrlen);
-        todo_wine ok(!rc, "got error %d.\n", WSAGetLastError());
+        ok(!rc, "got error %d.\n", WSAGetLastError());
 
         rc = listen(s2, 1);
-        todo_wine ok(!rc, "got error %d.\n", WSAGetLastError());
+        ok(!rc, "got error %d.\n", WSAGetLastError());
 
         s3 = socket(tests[i].domain, SOCK_STREAM, 0);
         ok(s3 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
@@ -2389,7 +2387,7 @@ static void test_reuseaddr(void)
 
         size = tests[i].addrlen;
         s4 = accept(s2, (struct sockaddr *)&saddr, &size);
-        todo_wine ok(s4 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
+        ok(s4 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
 
         closesocket(s1);
         closesocket(s2);
@@ -2411,10 +2409,10 @@ static void test_reuseaddr(void)
         ok(s2 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
 
         rc = bind(s2, tests[i].addr_any, tests[i].addrlen);
-        todo_wine ok(!rc, "got rc %d, error %d.\n", rc, WSAGetLastError());
+        ok(!rc, "got rc %d, error %d.\n", rc, WSAGetLastError());
 
         rc = listen(s2, 1);
-        todo_wine ok(!rc, "got error %d.\n", WSAGetLastError());
+        ok(!rc, "got error %d.\n", WSAGetLastError());
 
         s3 = socket(tests[i].domain, SOCK_STREAM, 0);
         ok(s3 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
@@ -2481,7 +2479,7 @@ static void test_reuseaddr(void)
         rc = listen(s1, 1);
         ok(!rc, "got error %d.\n", WSAGetLastError());
         rc = listen(s2, 1);
-        todo_wine ok(!rc, "got error %d.\n", WSAGetLastError());
+        ok(!rc, "got error %d.\n", WSAGetLastError());
         rc = connect(s5, tests[i].addr_loopback, tests[i].addrlen);
         ok(!rc, "got error %d.\n", WSAGetLastError());
 
@@ -2500,12 +2498,12 @@ static void test_reuseaddr(void)
         s5 = socket(tests[i].domain, SOCK_STREAM, 0);
         ok(s5 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
         rc = connect(s5, tests[i].addr_loopback, tests[i].addrlen);
-        todo_wine ok(!rc, "got error %d.\n", WSAGetLastError());
+        ok(!rc, "got error %d.\n", WSAGetLastError());
 
         /* The connection is delivered to the second socket. */
         size = tests[i].addrlen;
         s6 = accept(s2, (struct sockaddr *)&saddr, &size);
-        todo_wine ok(s6 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
+        ok(s6 != INVALID_SOCKET, "got error %d.\n", WSAGetLastError());
 
         closesocket(s2);
         closesocket(s5);
@@ -9115,6 +9113,62 @@ static void test_ProcessSocketNotifications(void)
     ok(!regs[0].registrationResult, "got %lu\n", regs[0].registrationResult);
 
     closesocket(server);
+
+    /* Invalid parameter combinations -> WSAEINVAL. */
+    WSASetLastError(0xdeadbeef);
+    ret = pProcessSocketNotifications(port, 1, NULL, 0, 0, NULL, NULL);
+    ok(ret == WSAEINVAL && WSAGetLastError() == WSAEINVAL, "got %lu err %u\n", ret, WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = pProcessSocketNotifications(port, 0, regs, 0, 0, NULL, NULL);
+    ok(ret == WSAEINVAL && WSAGetLastError() == WSAEINVAL, "got %lu err %u\n", ret, WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = pProcessSocketNotifications(port, 0, NULL, 0, 1, NULL, NULL);
+    ok(ret == WSAEINVAL && WSAGetLastError() == WSAEINVAL, "got %lu err %u\n", ret, WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = pProcessSocketNotifications(port, 0, NULL, 0, 0, entries, &count);
+    ok(ret == WSAEINVAL && WSAGetLastError() == WSAEINVAL, "got %lu err %u\n", ret, WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = pProcessSocketNotifications(port, 0, NULL, 0, 1, entries, NULL);
+    ok(ret == WSAEINVAL && WSAGetLastError() == WSAEINVAL, "got %lu err %u\n", ret, WSAGetLastError());
+
+    WSASetLastError(0xdeadbeef);
+    ret = pProcessSocketNotifications(port, 0, NULL, 10, 0, NULL, NULL);
+    ok(ret == WSAEINVAL && WSAGetLastError() == WSAEINVAL, "got %lu err %u\n", ret, WSAGetLastError());
+
+    /* Edge-triggered persistent IN + closesocket() REMOVE delivery. */
+    tcp_socketpair(&client, &server);
+    register_notify(port, server, 0x20, SOCK_NOTIFY_REGISTER_EVENT_IN, SOCK_NOTIFY_OP_ENABLE,
+            SOCK_NOTIFY_TRIGGER_EDGE | SOCK_NOTIFY_TRIGGER_PERSISTENT, ERROR_SUCCESS);
+    events = get_notify(port, 0, 0x20);
+    ok(!events, "got events %#x\n", events);
+
+    ret = send(client, "ab", 2, 0);
+    ok(ret == 2, "got %ld\n", ret);
+    events = get_notify(port, 1000, 0x20);
+    ok(events == SOCK_NOTIFY_EVENT_IN, "got events %#x\n", events);
+
+    /* Edge-triggered: does NOT fire again while unread data sits in buffer. */
+    events = get_notify(port, 100, 0x20);
+    ok(!events, "got events %#x\n", events);
+
+    /* Draining and sending again re-triggers EDGE. */
+    ret = recv(server, buffer, sizeof(buffer), 0);
+    ok(ret == 2, "got %ld\n", ret);
+    ret = send(client, "cd", 2, 0);
+    ok(ret == 2, "got %ld\n", ret);
+    events = get_notify(port, 1000, 0x20);
+    ok(events == SOCK_NOTIFY_EVENT_IN, "got events %#x\n", events);
+
+    /* Closing a registered socket cleans up registration without queuing REMOVE. */
+    closesocket(server);
+    events = get_notify(port, 100, 0x20);
+    ok(!events, "got events %#x\n", events);
+    closesocket(client);
+
     CloseHandle(port);
 }
 
@@ -9666,7 +9720,7 @@ static void test_connect(void)
     WSASetLastError(0xdeadbeef);
     iret = connect(connector, (struct sockaddr *)&address, sizeof(address));
     ok(iret == -1, "got %d\n", iret);
-    todo_wine ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
 
     WSASetLastError(0xdeadbeef);
     iret = connect(acceptor, (struct sockaddr *)&address, sizeof(address));
@@ -9864,7 +9918,6 @@ static void test_AcceptEx(void)
     bret = pAcceptEx(listener, acceptor, buffer, sizeof(buffer) - 2*(sizeof(struct sockaddr_in) + 16),
         sizeof(struct sockaddr_in) + 16, sizeof(struct sockaddr_in) + 16,
         &bytesReturned, &overlapped);
-    todo_wine
     ok(bret == FALSE && WSAGetLastError() == WSAEINVAL, "AcceptEx on a non-listening socket "
         "returned %d + errno %d\n", bret, WSAGetLastError());
     ok(overlapped.Internal == STATUS_PENDING, "got %08lx\n", (ULONG)overlapped.Internal);
@@ -9931,7 +9984,7 @@ static void test_AcceptEx(void)
     overlapped.Internal = 0xdeadbeef;
     bret = pAcceptEx(listener, acceptor, buffer, 0, 0, sizeof(struct sockaddr_in) + 16, &bytesReturned, &overlapped);
     ok(!bret, "expected failure\n");
-    todo_wine ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
     ok(overlapped.Internal == STATUS_PENDING, "got status %#lx\n", (NTSTATUS)overlapped.Internal);
     if (WSAGetLastError() == ERROR_IO_PENDING)
         CancelIo((HANDLE)listener);
@@ -9947,7 +10000,7 @@ static void test_AcceptEx(void)
     overlapped.Internal = 0xdeadbeef;
     bret = pAcceptEx(listener, acceptor, buffer, 0, 0, sizeof(struct sockaddr_in) + 16, &bytesReturned, &overlapped);
     ok(!bret, "expected failure\n");
-    todo_wine ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
     ok(overlapped.Internal == STATUS_PENDING, "got status %#lx\n", (NTSTATUS)overlapped.Internal);
     if (WSAGetLastError() == ERROR_IO_PENDING)
         CancelIo((HANDLE)listener);
@@ -9961,7 +10014,7 @@ static void test_AcceptEx(void)
     overlapped.Internal = 0xdeadbeef;
     bret = pAcceptEx(listener, acceptor, buffer, 0, 0, sizeof(struct sockaddr_in) + 16, &bytesReturned, &overlapped);
     ok(!bret, "expected failure\n");
-    todo_wine ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
     ok(overlapped.Internal == STATUS_PENDING, "got status %#lx\n", (NTSTATUS)overlapped.Internal);
     if (WSAGetLastError() == ERROR_IO_PENDING)
         CancelIo((HANDLE)listener);
@@ -9969,7 +10022,7 @@ static void test_AcceptEx(void)
     overlapped.Internal = 0xdeadbeef;
     bret = pAcceptEx(listener, acceptor2, buffer, 0, 0, sizeof(struct sockaddr_in) + 16, &bytesReturned, &overlapped);
     ok(!bret, "expected failure\n");
-    todo_wine ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAEINVAL, "got error %u\n", WSAGetLastError());
     ok(overlapped.Internal == STATUS_PENDING, "got status %#lx\n", (NTSTATUS)overlapped.Internal);
     if (WSAGetLastError() == ERROR_IO_PENDING)
         CancelIo((HANDLE)listener);
@@ -10007,7 +10060,7 @@ static void test_AcceptEx(void)
 
     /* The above connection request is not accepted. */
     acceptor = accept(listener, NULL, NULL);
-    todo_wine ok(acceptor != INVALID_SOCKET, "failed to accept, error %u\n", WSAGetLastError());
+    ok(acceptor != INVALID_SOCKET, "failed to accept, error %u\n", WSAGetLastError());
     closesocket(acceptor);
 
     closesocket(connector);
@@ -10031,16 +10084,16 @@ static void test_AcceptEx(void)
     bytesReturned = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     bret = GetOverlappedResult((HANDLE)listener, &overlapped, &bytesReturned, FALSE);
-    todo_wine ok(!bret, "expected failure\n");
-    todo_wine ok(GetLastError() == ERROR_INSUFFICIENT_BUFFER, "got error %lu\n", GetLastError());
-    todo_wine ok((NTSTATUS)overlapped.Internal == STATUS_BUFFER_TOO_SMALL, "got %#Ix\n", overlapped.Internal);
+    ok(!bret, "expected failure\n");
+    ok(GetLastError() == ERROR_INSUFFICIENT_BUFFER, "got error %lu\n", GetLastError());
+    ok((NTSTATUS)overlapped.Internal == STATUS_BUFFER_TOO_SMALL, "got %#Ix\n", overlapped.Internal);
     ok(!bytesReturned, "got size %lu\n", bytesReturned);
 
     closesocket(acceptor);
 
     /* The above connection request is not accepted. */
     acceptor = accept(listener, NULL, NULL);
-    todo_wine ok(acceptor != INVALID_SOCKET, "failed to accept, error %u\n", WSAGetLastError());
+    ok(acceptor != INVALID_SOCKET, "failed to accept, error %u\n", WSAGetLastError());
     closesocket(acceptor);
 
     closesocket(connector);
@@ -13832,11 +13885,11 @@ static void test_connecting_socket(void)
 
     ret = recv(client, buffer, sizeof(buffer), 0);
     ok(ret == -1, "got %d\n", ret);
-    todo_wine ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
 
     ret = send(client, "data", 5, 0);
     ok(ret == -1, "got %d\n", ret);
-    todo_wine ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
 
     closesocket(client);
 
@@ -13879,11 +13932,11 @@ static void test_connecting_socket(void)
 
     ret = recv(client, buffer, sizeof(buffer), 0);
     ok(ret == -1, "got %d\n", ret);
-    todo_wine ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
 
     ret = send(client, "data", 5, 0);
     ok(ret == -1, "got %d\n", ret);
-    todo_wine ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
+    ok(WSAGetLastError() == WSAENOTCONN, "got %u\n", WSAGetLastError());
 
     closesocket(client);
 }
@@ -14459,7 +14512,7 @@ static void test_so_debug(void)
     ok(!ret, "got %d\n", ret);
     ok(!WSAGetLastError(), "got error %u\n", WSAGetLastError());
     ok(len == sizeof(debug), "got len %u\n", len);
-    todo_wine ok(debug == 1, "got debug %lu\n", debug);
+    ok(debug == 1, "got debug %lu\n", debug);
 
     closesocket(s);
 }

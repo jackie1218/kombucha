@@ -165,6 +165,20 @@ union unix_sockaddr
 };
 
 static struct list poll_list = LIST_INIT( poll_list );
+static struct list notify_list = LIST_INIT( notify_list );
+
+struct sock_notify_entry
+{
+    struct list        sock_entry;
+    struct list        global_entry;
+    struct sock       *sock;
+    struct completion *port;
+    apc_param_t        key;
+    unsigned short     event_filter;
+    unsigned short     oneshot_mask;
+    unsigned short     edge_mask;
+    unsigned short     reported_mask;
+};
 
 struct poll_req
 {
@@ -202,6 +216,7 @@ struct connect_req
     struct iosb *iosb;
     struct sock *sock;
     unsigned int addr_len, send_len, send_cursor;
+    unsigned int from_connect_ex : 1;
 };
 
 struct send_req
@@ -225,6 +240,7 @@ struct bound_addr
     union unix_sockaddr addr;
     int match_any_addr;
     int reuse_count;
+    struct list listeners;
 };
 
 #define MAX_ICMP_HISTORY_LENGTH 8
@@ -287,6 +303,11 @@ struct sock
     }
     icmp_fixup_data[MAX_ICMP_HISTORY_LENGTH]; /* Sent ICMP packets history used to fixup reply id. */
     struct bound_addr  *bound_addr[2]; /* Links to the entries in bound addresses tree. */
+    struct list         listen_entry;  /* entry in bound_addr[0]->listeners */
+    struct list         notify_list;   /* ProcessSocketNotifications registrations */
+    int                 listen_backlog;
+    int                 user_error;    /* user-set SO_ERROR value */
+    struct WS_linger    linger;        /* raw Winsock SO_LINGER value */
     unsigned int        ctrlrecv_options; /* control message receive SERVER_SOCKET_RECV_* options */
     unsigned int        icmp_fixup_data_len;  /* Sent ICMP packets history length. */
     unsigned int        rd_shutdown : 1; /* is the read end shut down? */
@@ -299,6 +320,9 @@ struct sock
     unsigned int        reset : 1;   /* did we get a TCP reset? */
     unsigned int        reuseaddr : 1; /* winsock SO_REUSEADDR option value */
     unsigned int        exclusiveaddruse : 1; /* winsock SO_EXCLUSIVEADDRUSE option value */
+    unsigned int        listen_deferred : 1; /* listen() deferred while another listener holds the address */
+    unsigned int        debug : 1;   /* winsock SO_DEBUG option value */
+    unsigned int        connect_ex_pending_update : 1; /* connected via ConnectEx without SO_UPDATE_CONNECT_CONTEXT */
 };
 
 static int is_tcp_socket( struct sock *sock )
@@ -445,6 +469,7 @@ static struct bound_addr *register_bound_address( struct sock *sock, const union
     else
     {
         bound_addr->reuse_count = sock->reuseaddr ? 1 : -1;
+        list_init( &bound_addr->listeners );
     }
     return bound_addr;
 }
@@ -1005,6 +1030,16 @@ static void fill_accept_output( struct accept_req *req )
     async_request_complete( req->async, STATUS_SUCCESS, size, out_size, out_data );
 }
 
+static unsigned int min_accept_addr_len( int family )
+{
+    switch (family)
+    {
+    case WS_AF_INET:  return sizeof(struct WS_sockaddr_in) + 16;
+    case WS_AF_INET6: return sizeof(struct WS_sockaddr_in6) + 16;
+    default:          return sizeof(struct WS_sockaddr) + 16;
+    }
+}
+
 static void complete_async_accept( struct sock *sock, struct accept_req *req )
 {
     struct sock *acceptsock = req->acceptsock;
@@ -1014,6 +1049,14 @@ static void complete_async_accept( struct sock *sock, struct accept_req *req )
 
     if (acceptsock)
     {
+        unsigned int min_len = min_accept_addr_len( sock->family );
+        unsigned int remote_len = req->iosb->out_size - req->recv_len - req->local_len;
+
+        if ((req->local_len && req->local_len < min_len) || remote_len < min_len)
+        {
+            async_terminate( async, STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
         if (!accept_into_socket( sock, acceptsock ))
         {
             async_terminate( async, get_error() );
@@ -1396,6 +1439,164 @@ static void sock_dispatch_events( struct sock *sock, enum connection_state prevs
     post_sock_messages( sock );
 }
 
+static unsigned int sock_current_notify_events( struct sock *sock )
+{
+    unsigned int events = 0;
+    struct pollfd pfd;
+    int unix_fd;
+
+    if (!sock->fd || !sock->type || sock->state == SOCK_UNCONNECTED)
+        return 0;
+
+    if (sock->reset || sock->aborted)
+        events |= SOCK_NOTIFY_EVENT_ERR;
+    if (sock->hangup)
+        events |= SOCK_NOTIFY_EVENT_HANGUP;
+
+    unix_fd = get_unix_fd( sock->fd );
+    if (unix_fd < 0)
+        return events;
+
+    if (sock->state == SOCK_LISTENING)
+    {
+        if (sock->listen_deferred) return events;
+        pfd.fd = unix_fd;
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        if (poll( &pfd, 1, 0 ) > 0)
+        {
+            if (pfd.revents & POLLIN) events |= SOCK_NOTIFY_EVENT_IN;
+            if (pfd.revents & POLLERR) events |= SOCK_NOTIFY_EVENT_ERR;
+        }
+        return events;
+    }
+
+    if (sock->state == SOCK_CONNECTING)
+        return events;
+
+    pfd.fd = unix_fd;
+    pfd.events = POLLIN | POLLOUT | POLLPRI;
+    pfd.revents = 0;
+    if (poll( &pfd, 1, 0 ) > 0)
+    {
+        if (pfd.revents & POLLIN)
+        {
+            if (sock->type == WS_SOCK_STREAM)
+            {
+                char dummy;
+                int nr = recv( unix_fd, &dummy, 1, MSG_PEEK );
+                if (nr > 0)
+                    events |= SOCK_NOTIFY_EVENT_IN;
+                else if (nr == 0)
+                    events |= SOCK_NOTIFY_EVENT_HANGUP;
+                else if (errno == ECONNRESET || errno == EPIPE)
+                    events |= SOCK_NOTIFY_EVENT_ERR;
+            }
+            else
+            {
+                events |= SOCK_NOTIFY_EVENT_IN;
+            }
+        }
+        if (pfd.revents & POLLPRI)
+            events |= SOCK_NOTIFY_EVENT_IN;
+        if ((pfd.revents & POLLOUT) && !sock->wr_shutdown)
+            events |= SOCK_NOTIFY_EVENT_OUT;
+        if (pfd.revents & POLLHUP)
+            events |= SOCK_NOTIFY_EVENT_HANGUP;
+        if (pfd.revents & POLLERR)
+            events |= SOCK_NOTIFY_EVENT_ERR;
+    }
+
+    return events;
+}
+
+static void sock_notify_check_entry( struct sock_notify_entry *entry, unsigned int current_events )
+{
+    unsigned int active_mask = entry->event_filter;
+    unsigned int matched, to_fire;
+
+    entry->reported_mask &= current_events;
+    if (!active_mask) return;
+
+    matched = current_events & (active_mask | SOCK_NOTIFY_EVENT_ERR);
+    to_fire = matched & ~entry->reported_mask;
+    if (!to_fire) return;
+
+    add_completion( entry->port, entry->key, 0, STATUS_SUCCESS, to_fire );
+
+    entry->reported_mask |= (to_fire & ~entry->oneshot_mask);
+    entry->event_filter &= ~(to_fire & entry->oneshot_mask);
+    if (to_fire & SOCK_NOTIFY_EVENT_ERR)
+        entry->reported_mask |= SOCK_NOTIFY_EVENT_ERR;
+}
+
+static void sock_dispatch_notifications( struct sock *sock, int event )
+{
+    struct sock_notify_entry *entry;
+    unsigned int current_events;
+
+    if (list_empty( &sock->notify_list )) return;
+
+    current_events = sock_current_notify_events( sock );
+    if (event & POLLHUP) current_events |= SOCK_NOTIFY_EVENT_HANGUP;
+    if (event & POLLERR) current_events |= SOCK_NOTIFY_EVENT_ERR;
+
+    LIST_FOR_EACH_ENTRY( entry, &sock->notify_list, struct sock_notify_entry, sock_entry )
+        sock_notify_check_entry( entry, current_events );
+}
+
+static void sock_refresh_notify_state( struct sock *sock )
+{
+    struct sock_notify_entry *entry;
+    unsigned int current_events;
+
+    if (list_empty( &sock->notify_list )) return;
+    current_events = sock_current_notify_events( sock );
+    LIST_FOR_EACH_ENTRY( entry, &sock->notify_list, struct sock_notify_entry, sock_entry )
+        entry->reported_mask &= current_events;
+}
+
+static void sock_remove_notify_entry( struct sock_notify_entry *entry, int send_remove )
+{
+    list_remove( &entry->sock_entry );
+    list_remove( &entry->global_entry );
+    if (send_remove)
+        add_completion( entry->port, entry->key, 0, STATUS_SUCCESS, SOCK_NOTIFY_EVENT_REMOVE );
+    release_object( entry->port );
+    free( entry );
+}
+
+static void sock_remove_all_notifications( struct sock *sock )
+{
+    struct sock_notify_entry *entry, *next;
+
+    LIST_FOR_EACH_ENTRY_SAFE( entry, next, &sock->notify_list, struct sock_notify_entry, sock_entry )
+        sock_remove_notify_entry( entry, 0 );
+}
+
+static void sock_release_listener( struct sock *sock )
+{
+    if (!sock->bound_addr[0] || list_empty( &sock->listen_entry )) return;
+
+    list_remove( &sock->listen_entry );
+    list_init( &sock->listen_entry );
+
+    if (!sock->listen_deferred && !list_empty( &sock->bound_addr[0]->listeners ))
+    {
+        struct sock *next = LIST_ENTRY( list_head( &sock->bound_addr[0]->listeners ),
+                                        struct sock, listen_entry );
+        int next_fd = next->fd ? get_unix_fd( next->fd ) : -1;
+
+        next->listen_deferred = 0;
+        if (next_fd >= 0)
+        {
+            listen( next_fd, next->listen_backlog );
+            sock_reselect( next );
+        }
+    }
+    sock->listen_deferred = 0;
+}
+
 static void sock_poll_event( struct fd *fd, int event )
 {
     struct sock *sock = get_fd_user( fd );
@@ -1428,6 +1629,8 @@ static void sock_poll_event( struct fd *fd, int event )
             sock->state = SOCK_CONNECTED;
             sock->connect_time = current_time;
             sock->errors[AFD_POLL_BIT_CONNECT_ERR] = 0;
+            if (sock->connect_req && sock->connect_req->from_connect_ex)
+                sock->connect_ex_pending_update = 1;
             reset_tcp_user_timeout( get_unix_fd( fd ));
         }
         break;
@@ -1493,6 +1696,7 @@ static void sock_poll_event( struct fd *fd, int event )
     event = sock_dispatch_asyncs( sock, event, error );
     sock_dispatch_events( sock, prevstate, event );
     complete_async_polls( sock, event, error );
+    sock_dispatch_notifications( sock, event );
 
     sock_reselect( sock );
     release_object( sock );
@@ -1568,8 +1772,18 @@ static int sock_get_poll_events( struct fd *fd )
         return POLLOUT;
 
     case SOCK_LISTENING:
+        if (sock->listen_deferred)
+            return -1;
         if (!list_empty( &sock->accept_list ) || (mask & AFD_POLL_ACCEPT))
             ev |= POLLIN;
+        {
+            struct sock_notify_entry *entry;
+            LIST_FOR_EACH_ENTRY( entry, &sock->notify_list, struct sock_notify_entry, sock_entry )
+            {
+                unsigned int want = entry->event_filter & ~entry->reported_mask;
+                if (want & SOCK_NOTIFY_REGISTER_EVENT_IN) ev |= POLLIN;
+            }
+        }
         break;
 
     case SOCK_CONNECTED:
@@ -1638,6 +1852,22 @@ static int sock_get_poll_events( struct fd *fd )
             ev |= POLLOUT;
         }
 
+        {
+            struct sock_notify_entry *entry;
+            LIST_FOR_EACH_ENTRY( entry, &sock->notify_list, struct sock_notify_entry, sock_entry )
+            {
+                unsigned int want = entry->event_filter & ~entry->reported_mask;
+                if (want & SOCK_NOTIFY_REGISTER_EVENT_IN)
+                {
+                    if (!sock->hangup) ev |= POLLIN | POLLPRI;
+                }
+                if ((want & SOCK_NOTIFY_REGISTER_EVENT_OUT) && !sock->wr_shutdown)
+                    ev |= POLLOUT;
+                if ((want & SOCK_NOTIFY_REGISTER_EVENT_HANGUP) && sock->type == WS_SOCK_STREAM && !sock->hangup)
+                    ev |= POLLIN;
+            }
+        }
+
         break;
     }
 
@@ -1686,7 +1916,11 @@ static void sock_reselect_async( struct fd *fd, struct async_queue *queue )
      * Don't reselect an uninitialized socket; we can't call set_fd_events() on
      * a pseudo-fd. */
     if (queue != &sock->ifchange_q && sock->type)
+    {
+        if (!list_empty( &sock->notify_list ))
+            sock_refresh_notify_state( sock );
         sock_reselect( sock );
+    }
 }
 
 static struct fd *sock_get_fd( struct object *obj )
@@ -1733,6 +1967,8 @@ static int sock_close_handle( struct object *obj, struct process *process, obj_h
 
             if (signaled) complete_async_poll( poll_req, STATUS_SUCCESS );
         }
+
+        sock_remove_all_notifications( sock );
     }
     return async_close_obj_handle( obj, process, handle );
 }
@@ -1746,14 +1982,7 @@ static void sock_destroy( struct object *obj )
 
     /* FIXME: special socket shutdown stuff? */
 
-    for (i = 0; i < 2; ++i)
-    {
-        if (sock->bound_addr[i] && --sock->bound_addr[i]->reuse_count <= 0)
-        {
-            rb_remove( &bound_addresses_tree, &sock->bound_addr[i]->entry );
-            free( sock->bound_addr[i] );
-        }
-    }
+    sock_remove_all_notifications( sock );
 
     if ( sock->deferred )
         release_object( sock->deferred );
@@ -1767,7 +1996,22 @@ static void sock_destroy( struct object *obj )
     free_async_queue( &sock->connect_q );
     free_async_queue( &sock->poll_q );
     if (sock->event) release_object( sock->event );
-    if (sock->fd) release_object( sock->fd );
+    if (sock->fd)
+    {
+        release_object( sock->fd );
+        sock->fd = NULL;
+    }
+
+    sock_release_listener( sock );
+
+    for (i = 0; i < 2; ++i)
+    {
+        if (sock->bound_addr[i] && --sock->bound_addr[i]->reuse_count <= 0)
+        {
+            rb_remove( &bound_addresses_tree, &sock->bound_addr[i]->entry );
+            free( sock->bound_addr[i] );
+        }
+    }
 }
 
 static struct sock *create_socket(void)
@@ -1807,6 +2051,12 @@ static struct sock *create_socket(void)
     sock->reset = 0;
     sock->reuseaddr = 0;
     sock->exclusiveaddruse = 0;
+    sock->listen_deferred = 0;
+    sock->debug = 0;
+    sock->connect_ex_pending_update = 0;
+    sock->listen_backlog = 0;
+    sock->user_error = 0;
+    memset( &sock->linger, 0, sizeof(sock->linger) );
     sock->rcvbuf = 0;
     sock->sndbuf = 0;
     sock->rcvtimeo = 0;
@@ -1814,6 +2064,8 @@ static struct sock *create_socket(void)
     sock->ctrlrecv_options = 0;
     sock->icmp_fixup_data_len = 0;
     sock->bound_addr[0] = sock->bound_addr[1] = NULL;
+    list_init( &sock->listen_entry );
+    list_init( &sock->notify_list );
     init_async_queue( &sock->read_q );
     init_async_queue( &sock->write_q );
     init_async_queue( &sock->ifchange_q );
@@ -2037,6 +2289,9 @@ static int init_socket( struct sock *sock, int family, int type, int protocol )
     {
         value = 1;
         setsockopt( sockfd, SOL_SOCKET, SO_REUSEADDR, &value, sizeof(value) );
+#ifdef SO_REUSEPORT
+        setsockopt( sockfd, SOL_SOCKET, SO_REUSEPORT, &value, sizeof(value) );
+#endif
 #ifdef TCP_USER_TIMEOUT
         /* 4 retransmissions, initial RTT wait time 1sec, but with default settings the last wait is only 6 sec
          * on Windows. */
@@ -2073,7 +2328,15 @@ static int accept_new_fd( struct sock *sock )
      */
     struct sockaddr saddr;
     socklen_t slen = sizeof(saddr);
-    int acceptfd = accept( get_unix_fd(sock->fd), &saddr, &slen );
+    int acceptfd;
+
+    if (sock->listen_deferred)
+    {
+        set_error( STATUS_DEVICE_NOT_READY );
+        return -1;
+    }
+
+    acceptfd = accept( get_unix_fd(sock->fd), &saddr, &slen );
     if (acceptfd != -1)
         fcntl( acceptfd, F_SETFL, O_NONBLOCK );
     else
@@ -2120,6 +2383,8 @@ static struct sock *accept_socket( struct sock *sock )
         acceptsock->message             = sock->message;
         acceptsock->reuseaddr           = sock->reuseaddr;
         acceptsock->exclusiveaddruse    = sock->exclusiveaddruse;
+        acceptsock->debug               = sock->debug;
+        acceptsock->linger              = sock->linger;
         acceptsock->sndbuf              = sock->sndbuf;
         acceptsock->rcvbuf              = sock->rcvbuf;
         acceptsock->sndtimeo            = sock->sndtimeo;
@@ -2535,7 +2800,8 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
 
     assert( sock->obj.ops == &sock_ops );
 
-    if (code != IOCTL_AFD_WINE_CREATE && code != IOCTL_AFD_POLL && (unix_fd = get_unix_fd( fd )) < 0)
+    if (code != IOCTL_AFD_WINE_CREATE && code != IOCTL_AFD_POLL &&
+        code != IOCTL_AFD_WINE_PROCESS_NOTIFICATIONS && (unix_fd = get_unix_fd( fd )) < 0)
         return;
 
     switch(code)
@@ -2612,10 +2878,20 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
             return;
         }
 
+        if (sock->state != SOCK_LISTENING)
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            return;
+        }
+
         if (!(acceptsock = (struct sock *)get_handle_obj( current->process, params->accept_handle, access, &sock_ops )))
             return;
 
-        if (acceptsock->accept_recv_req)
+        if (acceptsock->accept_recv_req ||
+            acceptsock->type != WS_SOCK_STREAM ||
+            acceptsock->family != sock->family ||
+            acceptsock->bound ||
+            acceptsock->state != SOCK_UNCONNECTED)
         {
             release_object( acceptsock );
             set_error( STATUS_INVALID_PARAMETER );
@@ -2661,6 +2937,24 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
             return;
         }
 
+        if (sock->state == SOCK_LISTENING)
+        {
+            sock->listen_backlog = params->backlog;
+            if (!sock->listen_deferred && listen( unix_fd, params->backlog ) < 0)
+                set_error( sock_get_ntstatus( errno ) );
+            return;
+        }
+
+        if (sock->bound_addr[0] && !list_empty( &sock->bound_addr[0]->listeners ))
+        {
+            sock->listen_backlog = params->backlog;
+            sock->listen_deferred = 1;
+            sock->state = SOCK_LISTENING;
+            list_add_tail( &sock->bound_addr[0]->listeners, &sock->listen_entry );
+            allow_fd_caching( sock->fd );
+            return;
+        }
+
         if (listen( unix_fd, params->backlog ) < 0)
         {
             set_error( sock_get_ntstatus( errno ) );
@@ -2668,6 +2962,10 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
         }
 
         sock->state = SOCK_LISTENING;
+        sock->listen_deferred = 0;
+        sock->listen_backlog = params->backlog;
+        if (sock->bound_addr[0])
+            list_add_tail( &sock->bound_addr[0]->listeners, &sock->listen_entry );
 
         /* a listening socket can no longer be accepted into */
         allow_fd_caching( sock->fd );
@@ -2726,7 +3024,8 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
                 return;
 
             case SOCK_CONNECTED:
-                set_error( STATUS_CONNECTION_ACTIVE );
+                set_error( (params->synchronous && sock->connect_ex_pending_update)
+                           ? STATUS_INVALID_PARAMETER : STATUS_CONNECTION_ACTIVE );
                 return;
 
             case SOCK_UNCONNECTED:
@@ -2802,10 +3101,17 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
             {
                 sock->state = SOCK_CONNECTED;
                 sock->connect_time = current_time;
+                if (!params->synchronous)
+                    sock->connect_ex_pending_update = 1;
                 reset_tcp_user_timeout( unix_fd );
             }
 
-            if (!send_len) return;
+            if (!send_len)
+            {
+                sock_dispatch_notifications( sock, POLLOUT );
+                sock_reselect( sock );
+                return;
+            }
         }
 
         if (sock->type != WS_SOCK_DGRAM)
@@ -2827,6 +3133,7 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
         req->addr_len = params->addr_len;
         req->send_len = send_len;
         req->send_cursor = 0;
+        req->from_connect_ex = !params->synchronous;
 
         async_set_completion_callback( async, free_connect_req, req );
         sock->connect_req = req;
@@ -3283,8 +3590,270 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
             }
         }
 
-        error = sock_get_error( error );
+        if (error)
+            error = sock_get_error( error );
+        else if (sock->user_error)
+        {
+            error = sock->user_error;
+            sock->user_error = 0;
+        }
         set_reply_data( &error, sizeof(error) );
+        return;
+    }
+
+    case IOCTL_AFD_WINE_SET_SO_ERROR:
+    {
+        if (get_req_data_size() < sizeof(int))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
+        sock->user_error = *(const int *)get_req_data();
+        return;
+    }
+
+    case IOCTL_AFD_WINE_GET_SO_DEBUG:
+    {
+        DWORD debug = sock->debug;
+
+        if (get_reply_max_size() < sizeof(debug))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
+        set_reply_data( &debug, sizeof(debug) );
+        return;
+    }
+
+    case IOCTL_AFD_WINE_SET_SO_DEBUG:
+    {
+        if (get_req_data_size() < sizeof(DWORD))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
+        sock->debug = !!(*(const DWORD *)get_req_data());
+        return;
+    }
+
+    case IOCTL_AFD_WINE_GET_SO_LINGER_EX:
+    {
+        if (get_reply_max_size() < sizeof(sock->linger))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
+        set_reply_data( &sock->linger, sizeof(sock->linger) );
+        return;
+    }
+
+    case IOCTL_AFD_WINE_SET_SO_LINGER_EX:
+    {
+        struct WS_linger ws_linger;
+        struct linger unix_linger;
+
+        if (get_req_data_size() < sizeof(ws_linger))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
+        memcpy( &ws_linger, get_req_data(), sizeof(ws_linger) );
+        unix_linger.l_onoff = !!ws_linger.l_onoff;
+        unix_linger.l_linger = ws_linger.l_linger;
+        if (setsockopt( unix_fd, SOL_SOCKET, SO_LINGER, &unix_linger, sizeof(unix_linger) ) < 0)
+            set_error( sock_get_ntstatus( errno ) );
+        else
+            sock->linger = ws_linger;
+        return;
+    }
+
+    case IOCTL_AFD_WINE_UPDATE_CONNECT_CONTEXT:
+        sock->connect_ex_pending_update = 0;
+        return;
+
+    case IOCTL_AFD_WINE_PROCESS_NOTIFICATIONS:
+    {
+        const struct afd_process_notifications_params *params = get_req_data();
+        const struct afd_notify_reg *regs;
+        struct completion *port;
+        ULONG *results = NULL;
+        unsigned int i;
+
+        if (get_req_data_size() < sizeof(*params))
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            return;
+        }
+        if (params->count > (get_req_data_size() - sizeof(*params)) / sizeof(*regs))
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            return;
+        }
+        if (params->count && get_reply_max_size() < params->count * sizeof(*results))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            return;
+        }
+
+        if (!(port = get_completion_obj( current->process, params->port, IO_COMPLETION_MODIFY_STATE )))
+        {
+            set_error( STATUS_INVALID_HANDLE );
+            return;
+        }
+
+        if (!params->count)
+        {
+            struct sock_notify_entry *entry;
+            LIST_FOR_EACH_ENTRY( entry, &notify_list, struct sock_notify_entry, global_entry )
+            {
+                unsigned short level_persist;
+                unsigned int cur;
+
+                if (entry->port != port) continue;
+                level_persist = entry->event_filter & ~entry->oneshot_mask & ~entry->edge_mask;
+                entry->reported_mask &= ~level_persist;
+                cur = sock_current_notify_events( entry->sock );
+                sock_notify_check_entry( entry, cur );
+                sock_reselect( entry->sock );
+            }
+            release_object( port );
+            return;
+        }
+
+        if (!(results = mem_alloc( params->count * sizeof(*results) )))
+        {
+            release_object( port );
+            return;
+        }
+
+        regs = (const struct afd_notify_reg *)(params + 1);
+        for (i = 0; i < params->count; ++i)
+        {
+            const struct afd_notify_reg *reg = &regs[i];
+            struct sock *target_sock;
+            struct sock_notify_entry *entry = NULL, *it;
+
+            target_sock = (struct sock *)get_handle_obj( current->process, reg->socket, 0, &sock_ops );
+            if (!target_sock || !target_sock->type)
+            {
+                if (target_sock) release_object( target_sock );
+                clear_error();
+                results[i] = WSAENOTSOCK;
+                continue;
+            }
+
+            LIST_FOR_EACH_ENTRY( it, &target_sock->notify_list, struct sock_notify_entry, sock_entry )
+            {
+                if (it->port == port)
+                {
+                    entry = it;
+                    break;
+                }
+            }
+
+            switch (reg->operation)
+            {
+            case SOCK_NOTIFY_OP_NONE:
+                if ((reg->event_filter & ~SOCK_NOTIFY_REGISTER_EVENTS_ALL) ||
+                    (reg->trigger_flags & ~SOCK_NOTIFY_TRIGGER_ALL))
+                    results[i] = WSAEINVAL;
+                else
+                    results[i] = ERROR_SUCCESS;
+                break;
+
+            case SOCK_NOTIFY_OP_ENABLE:
+            {
+                unsigned char tf = reg->trigger_flags;
+                unsigned char persist_bits = tf & (SOCK_NOTIFY_TRIGGER_ONESHOT | SOCK_NOTIFY_TRIGGER_PERSISTENT);
+                unsigned char mode_bits = tf & (SOCK_NOTIFY_TRIGGER_LEVEL | SOCK_NOTIFY_TRIGGER_EDGE);
+                unsigned int cur;
+
+                if (!entry)
+                {
+                    if (!(entry = mem_alloc( sizeof(*entry) )))
+                    {
+                        clear_error();
+                        results[i] = WSA_NOT_ENOUGH_MEMORY;
+                        break;
+                    }
+                    entry->sock = target_sock;
+                    entry->port = (struct completion *)grab_object( port );
+                    entry->key = reg->key;
+                    entry->event_filter = 0;
+                    entry->oneshot_mask = 0;
+                    entry->edge_mask = 0;
+                    entry->reported_mask = 0;
+                    list_add_tail( &target_sock->notify_list, &entry->sock_entry );
+                    list_add_tail( &notify_list, &entry->global_entry );
+                }
+
+                if ((tf & ~SOCK_NOTIFY_TRIGGER_ALL) ||
+                    (persist_bits != SOCK_NOTIFY_TRIGGER_ONESHOT && persist_bits != SOCK_NOTIFY_TRIGGER_PERSISTENT) ||
+                    (mode_bits != SOCK_NOTIFY_TRIGGER_LEVEL && mode_bits != SOCK_NOTIFY_TRIGGER_EDGE) ||
+                    (reg->event_filter & ~SOCK_NOTIFY_REGISTER_EVENTS_ALL))
+                {
+                    results[i] = WSAEINVAL;
+                    break;
+                }
+
+                entry->event_filter |= reg->event_filter;
+                if (tf & SOCK_NOTIFY_TRIGGER_ONESHOT)
+                    entry->oneshot_mask |= reg->event_filter;
+                else
+                    entry->oneshot_mask &= ~reg->event_filter;
+
+                cur = sock_current_notify_events( target_sock );
+                if (tf & SOCK_NOTIFY_TRIGGER_EDGE)
+                {
+                    entry->edge_mask |= reg->event_filter;
+                    entry->reported_mask = (entry->reported_mask & ~reg->event_filter) | (cur & reg->event_filter);
+                }
+                else
+                {
+                    entry->edge_mask &= ~reg->event_filter;
+                    entry->reported_mask &= ~reg->event_filter;
+                }
+
+                sock_notify_check_entry( entry, cur );
+                sock_reselect( target_sock );
+                results[i] = ERROR_SUCCESS;
+                break;
+            }
+
+            case SOCK_NOTIFY_OP_DISABLE:
+                if (reg->event_filter & ~SOCK_NOTIFY_REGISTER_EVENTS_ALL)
+                {
+                    results[i] = WSAEINVAL;
+                    break;
+                }
+                if (entry)
+                {
+                    entry->event_filter &= ~reg->event_filter;
+                    entry->reported_mask &= ~reg->event_filter;
+                    sock_reselect( target_sock );
+                }
+                results[i] = ERROR_SUCCESS;
+                break;
+
+            case SOCK_NOTIFY_OP_REMOVE:
+                if (entry)
+                {
+                    sock_remove_notify_entry( entry, 1 );
+                    sock_reselect( target_sock );
+                }
+                results[i] = ERROR_SUCCESS;
+                break;
+
+            default:
+                results[i] = WSAEINVAL;
+                break;
+            }
+
+            release_object( target_sock );
+        }
+
+        release_object( port );
+        set_reply_data_ptr( results, params->count * sizeof(*results) );
         return;
     }
 
@@ -4055,7 +4624,9 @@ DECL_HANDLER(recv_socket)
     if (!req->force_async && !sock->nonblocking && is_fd_overlapped( fd ))
         timeout = (timeout_t)sock->rcvtimeo * -10000;
 
-    if (sock->rd_shutdown)
+    if (sock->type == WS_SOCK_STREAM && sock->state == SOCK_CONNECTING)
+        status = STATUS_INVALID_CONNECTION;
+    else if (sock->rd_shutdown)
         status = STATUS_PIPE_DISCONNECTED;
     else if (sock->reset)
         status = STATUS_CONNECTION_RESET;
@@ -4164,6 +4735,7 @@ DECL_HANDLER(send_socket)
         timeout = (timeout_t)sock->sndtimeo * -10000;
 
     if (bind_errno) status = sock_get_ntstatus( bind_errno );
+    else if (sock->type == WS_SOCK_STREAM && sock->state == SOCK_CONNECTING) status = STATUS_INVALID_CONNECTION;
     else if (sock->wr_shutdown) status = STATUS_PIPE_DISCONNECTED;
     else if (!async_queue_has_waiting_asyncs( &sock->write_q ))
     {

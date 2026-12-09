@@ -62,6 +62,7 @@
 @ stdcall GetNameInfoW(ptr long ptr long ptr long long)
 @ stdcall InetNtopW(long ptr ptr long)
 @ stdcall InetPtonW(long wstr ptr)
+@ stdcall ProcessSocketNotifications(long long ptr long long ptr ptr) mswsock.ProcessSocketNotifications
 @ stdcall WSApSetPostRoutine(ptr)
 @ stdcall WPUCompleteOverlappedRequest(long ptr long long ptr)
 @ stdcall WSAAccept(long ptr ptr ptr long)

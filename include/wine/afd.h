@@ -298,6 +298,13 @@ C_ASSERT( sizeof(struct afd_get_events_params) == 56 );
 #define IOCTL_AFD_WINE_GET_IPV6_RECVECN                 WINE_AFD_IOC(309)
 #define IOCTL_AFD_WINE_SET_IPV6_RECVECN                 WINE_AFD_IOC(310)
 #define IOCTL_AFD_WINE_TCP_INITIAL_RTO                  WINE_AFD_IOC(311)
+#define IOCTL_AFD_WINE_SET_SO_ERROR                     WINE_AFD_IOC(312)
+#define IOCTL_AFD_WINE_GET_SO_DEBUG                     WINE_AFD_IOC(313)
+#define IOCTL_AFD_WINE_SET_SO_DEBUG                     WINE_AFD_IOC(314)
+#define IOCTL_AFD_WINE_GET_SO_LINGER_EX                 WINE_AFD_IOC(315)
+#define IOCTL_AFD_WINE_SET_SO_LINGER_EX                 WINE_AFD_IOC(316)
+#define IOCTL_AFD_WINE_UPDATE_CONNECT_CONTEXT           WINE_AFD_IOC(317)
+#define IOCTL_AFD_WINE_PROCESS_NOTIFICATIONS            WINE_AFD_IOC(318)
 
 struct afd_iovec
 {
@@ -380,5 +387,25 @@ struct afd_get_info_params
     int family, type, protocol;
 };
 C_ASSERT( sizeof(struct afd_get_info_params) == 12 );
+
+struct afd_notify_reg
+{
+    ULONG socket;
+    ULONG result;
+    ULONGLONG key;
+    UINT16 event_filter;
+    UINT8 operation;
+    UINT8 trigger_flags;
+    ULONG reserved;
+};
+C_ASSERT( sizeof(struct afd_notify_reg) == 24 );
+
+struct afd_process_notifications_params
+{
+    ULONG port;
+    ULONG count;
+    /* VARARG(regs, struct afd_notify_reg, count); */
+};
+C_ASSERT( sizeof(struct afd_process_notifications_params) == 8 );
 
 #endif
