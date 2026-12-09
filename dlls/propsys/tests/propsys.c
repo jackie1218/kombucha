@@ -27,7 +27,9 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "winuser.h"
 #include "objbase.h"
+#include "shlwapi.h"
 #include "propsys.h"
 #include "propvarutil.h"
 #include "strsafe.h"
@@ -458,7 +460,6 @@ static void test_PSRefreshPropertySchema(void)
     HRESULT ret;
 
     ret = PSRefreshPropertySchema();
-    todo_wine
     ok(ret == CO_E_NOTINITIALIZED,
        "Expected PSRefreshPropertySchema to return CO_E_NOTINITIALIZED, got 0x%08lx\n", ret);
 
@@ -661,7 +662,6 @@ static void test_PropVariantToGUID(void)
     propvar.parray = arr;
     memset(&guid, 0, sizeof(guid));
     hres = PropVariantToGUID(&propvar, &guid);
-    todo_wine
     ok(hres == S_OK, "PropVariantToGUID failed %lx\n", hres);
     if (SUCCEEDED(hres))
         ok(IsEqualGUID(&guid, &dummy_guid), "incorrect GUID created: %s\n", debugstr_guid(&guid));
@@ -853,7 +853,7 @@ static void test_PropVariantCompareEx(void)
     ok(res == 1, "res=%i\n", res);
 
     res = PropVariantCompareEx(&i4_large, &str_b, 0, 0);
-    todo_wine ok(res == -5 /* ??? */, "res=%i\n", res);
+    ok(res == -5, "res=%i\n", res);
 
     /* VT_CLSID */
     res = PropVariantCompareEx(&clsid_null, &clsid_null, 0, 0);
@@ -891,7 +891,6 @@ static void test_PropVariantCompareEx(void)
 
     /* VT_R4/VT_R8 */
     res = PropVariantCompareEx(&r4_0, &r8_0, 0, 0);
-    todo_wine
     ok(res == 0, "res=%i\n", res);
 
     res = PropVariantCompareEx(&r4_0, &r4_0, 0, 0);
@@ -1548,7 +1547,6 @@ static void test_PropVariantChangeType_UI4(void)
     dest.vt = VT_UI2;
     dest.ulVal = 0xffbb;
     hr = PropVariantChangeType(&dest, &src, 0, VT_UI4);
-    todo_wine
     ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
     if (SUCCEEDED(hr))
     {
@@ -1565,7 +1563,6 @@ static void test_PropVariantChangeType_UI4(void)
         dest.vt = VT_UI2;
         dest.ulVal = 0xffbb;
         hr = PropVariantChangeType(&dest, &src, 0, VT_UI4);
-        todo_wine_if(i == 3)
         ok(hr == string_to_ui4[i].hr, "Unexpected hr %#lx.\n", hr);
         if (SUCCEEDED(hr))
         {
@@ -1574,9 +1571,7 @@ static void test_PropVariantChangeType_UI4(void)
         }
         else
         {
-            todo_wine
             ok(dest.vt == VT_EMPTY, "Unexpected type %d.\n", dest.vt);
-            todo_wine
             ok(!dest.ulVal, "Unexpected value %lu.\n", dest.ulVal);
         }
         PropVariantClear(&src);
@@ -1588,7 +1583,6 @@ static void test_PropVariantChangeType_UI4(void)
         dest.vt = VT_UI2;
         dest.ulVal = 0xffbb;
         hr = PropVariantChangeType(&dest, &src, 0, VT_UI4);
-        todo_wine_if(i == 3)
         ok(hr == string_to_ui4[i].hr, "Unexpected hr %#lx.\n", hr);
         if (SUCCEEDED(hr))
         {
@@ -1597,9 +1591,7 @@ static void test_PropVariantChangeType_UI4(void)
         }
         else
         {
-            todo_wine
             ok(dest.vt == VT_EMPTY, "Unexpected type %d.\n", dest.vt);
-            todo_wine
             ok(!dest.ulVal, "Unexpected value %lu.\n", dest.ulVal);
         }
         PropVariantClear(&src);
@@ -1769,7 +1761,6 @@ static void test_PropVariantChangeType_CLSID(void)
     src.vt = VT_ARRAY | VT_UI1;
     src.parray = arr;
     hr = PropVariantChangeType(&dest, &src, 0, VT_CLSID);
-    todo_wine
     ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
     if (SUCCEEDED(hr))
     {
@@ -2094,12 +2085,9 @@ static void test_PropVariantToBSTR(void)
         hr = PropVariantToBSTR(NULL, &bstr);
     }
 
-    todo_wine
-    {
     check_PropVariantToBSTR(VT_BOOL,   boolVal,        TRUE,                 L"1");
     check_PropVariantToBSTR2(VT_R4,    fltVal,         0.125f,               L"0.125");
     check_PropVariantToBSTR(VT_R8,     dblVal,         0.456,                L"0.456");
-    }
     check_PropVariantToBSTR(VT_I1,     cVal,           -123,                 L"-123");
     check_PropVariantToBSTR(VT_I2,     iVal,           -456,                 L"-456");
     check_PropVariantToBSTR(VT_I4,     lVal,           -789,                 L"-789");
@@ -2117,24 +2105,22 @@ static void test_PropVariantToBSTR(void)
     propvar.filetime.dwLowDateTime = 0xdead;
     propvar.filetime.dwHighDateTime = 0xbeef;
     hr = PropVariantToBSTR(&propvar, &bstr);
-    todo_wine
     ok(hr == S_OK, "PropVariantToBSTR returned %#lx.\n", hr);
     if (hr == S_OK)
     {
-    ok(!wcscmp(bstr, L"1601/08/31:23:29:30.651"), "Unexpected bstr %s.\n", debugstr_w(bstr));
-    SysFreeString(bstr);
+        ok(!wcscmp(bstr, L"1601/08/31:23:29:30.651"), "Unexpected bstr %s.\n", debugstr_w(bstr));
+        SysFreeString(bstr);
     }
 
     PropVariantInit(&propvar);
     propvar.vt = VT_DATE;
     propvar.date = 123.123f;
     hr = PropVariantToBSTR(&propvar, &bstr);
-    todo_wine
     ok(hr == S_OK, "PropVariantToBSTR returned %#lx.\n", hr);
     if (hr == S_OK)
     {
-    ok(!wcscmp(bstr, L"1900/05/02:02:57:07.000"), "Unexpected bstr %s.\n", debugstr_w(bstr));
-    SysFreeString(bstr);
+        ok(!wcscmp(bstr, L"1900/05/02:02:57:07.000"), "Unexpected bstr %s.\n", debugstr_w(bstr));
+        SysFreeString(bstr);
     }
 
     PropVariantInit(&propvar);
@@ -2142,12 +2128,11 @@ static void test_PropVariantToBSTR(void)
     propvar.caub.cElems = ARRAY_SIZE(test_bytes);
     propvar.caub.pElems = test_bytes;
     hr = PropVariantToBSTR(&propvar, &bstr);
-    todo_wine
     ok(hr == S_OK, "PropVariantToBSTR returned %#lx.\n", hr);
     if (hr == S_OK)
     {
-    ok(!wcscmp(bstr, L"1; 20; 30; 4"), "Unexpected bstr %s.\n", debugstr_w(bstr));
-    SysFreeString(bstr);
+        ok(!wcscmp(bstr, L"1; 20; 30; 4"), "Unexpected bstr %s.\n", debugstr_w(bstr));
+        SysFreeString(bstr);
     }
 
     PropVariantInit(&propvar);
@@ -2219,7 +2204,7 @@ static void test_PropVariantToBuffer(void)
     propvar.parray = sa;
     buffer[0] = 99;
     hr = PropVariantToBuffer(&propvar, buffer, 11);
-    todo_wine ok(hr == E_FAIL, "PropVariantToBuffer returned: 0x%08lx.\n", hr);
+    ok(hr == E_FAIL, "PropVariantToBuffer returned: 0x%08lx.\n", hr);
     ok(buffer[0] == 99, "got wrong buffer.\n");
     memset(buffer, 0, sizeof(buffer));
     PropVariantClear(&propvar);
@@ -2238,8 +2223,8 @@ static void test_PropVariantToBuffer(void)
     ok(hr == S_OK, "SafeArrayUnaccessData failed: 0x%08lx.\n", hr);
     propvar.parray = sa;
     hr = PropVariantToBuffer(&propvar, buffer, sizeof(data));
-    todo_wine ok(hr == S_OK, "PropVariantToBuffer failed: 0x%08lx.\n", hr);
-    todo_wine ok(!memcmp(buffer, data, 10) && !buffer[10], "got wrong buffer.\n");
+    ok(hr == S_OK, "PropVariantToBuffer failed: 0x%08lx.\n", hr);
+    ok(!memcmp(buffer, data, 10) && !buffer[10], "got wrong buffer.\n");
     memset(buffer, 0, sizeof(buffer));
     PropVariantClear(&propvar);
 
@@ -2452,7 +2437,7 @@ static void test_persistserialized(void)
 
     hr = IPropertyStore_QueryInterface(propstore, &IID_IPersistSerializedPropStorage,
         (void**)&serialized);
-    todo_wine ok(hr == S_OK, "QueryInterface failed, hr=%lx\n", hr);
+    ok(hr == S_OK, "QueryInterface failed, hr=%lx\n", hr);
 
     if (FAILED(hr))
     {
@@ -2509,8 +2494,8 @@ static void test_PSCreateMemoryPropertyStore(void)
     EXPECT_REF(propstore, 1);
 
     hr = PSCreateMemoryPropertyStore(&IID_IPersistSerializedPropStorage, (void **)&serialized);
-    todo_wine ok(hr == S_OK, "PSCreateMemoryPropertyStore failed: 0x%08lx.\n", hr);
-    todo_wine ok(serialized != NULL, "got %p.\n", serialized);
+    ok(hr == S_OK, "PSCreateMemoryPropertyStore failed: 0x%08lx.\n", hr);
+    ok(serialized != NULL, "got %p.\n", serialized);
     EXPECT_REF(propstore, 1);
     if(serialized)
     {
@@ -2645,7 +2630,6 @@ static void test_PSCreatePropertyStoreFromObject(void)
     ok(hr == E_POINTER, "Unexpected hr %#lx.\n", hr);
 
     hr = PSCreatePropertyStoreFromObject((IUnknown *)propstore, STGM_READWRITE, &IID_IUnknown, (void **)&unk);
-    todo_wine
     ok(hr == S_OK, "Failed to create wrapper, hr %#lx.\n", hr);
     if (SUCCEEDED(hr))
     {
@@ -2890,7 +2874,6 @@ static void test_VariantToString(void)
     buff[0] = 1;
     V_VT(&v) = VT_EMPTY;
     hr = VariantToString(&v, buff, 64);
-    todo_wine
     ok(hr == S_OK, "Unexpected hr %#lx.\n", hr);
     ok(!buff[0], "Unexpected buffer.\n");
 
@@ -2958,11 +2941,9 @@ static void test_VariantToPropVariant(void)
     ok(hr == DISP_E_BADVARTYPE, "VariantToPropVariant returned %#lx.\n", hr);
     V_VT(&var) = VT_ILLEGAL;
     hr = VariantToPropVariant(&var, &propvar);
-    todo_wine
     ok(hr == TYPE_E_TYPEMISMATCH, "VariantToPropVariant returned %#lx.\n", hr);
     V_VT(&var) = VT_CLSID;
     hr = VariantToPropVariant(&var, &propvar);
-    todo_wine
     ok(hr == DISP_E_BADVARTYPE, "VariantToPropVariant returned %#lx.\n", hr);
 
     V_VT(&var) = VT_EMPTY;
@@ -3018,11 +2999,9 @@ static void test_PropVariantToVariant(void)
 
     propvar.vt = 0xdead;
     hr = PropVariantToVariant(&propvar, &var);
-    todo_wine
     ok(hr == E_OUTOFMEMORY, "PropVariantToVariant returned %#lx.\n", hr);
     propvar.vt = VT_ILLEGAL;
     hr = PropVariantToVariant(&propvar, &var);
-    todo_wine
     ok(hr == E_OUTOFMEMORY, "PropVariantToVariant returned %#lx.\n", hr);
 
     propvar.vt = VT_EMPTY;
@@ -3063,7 +3042,6 @@ static void test_PropVariantToVariant(void)
     propvar.vt = VT_CLSID;
     propvar.puuid = (GUID *)&dummy_guid;
     hr = PropVariantToVariant(&propvar, &var);
-    todo_wine
     ok(hr == 39, "PropVariantToVariant returned %#lx.\n", hr);
     ok(V_VT(&var) == VT_BSTR, "Unexpected V_VT(&var) %d.\n", V_VT(&var));
     ok(!wcscmp(V_BSTR(&var), dummy_guid_str), "Unexpected V_BSTR(&var) %s.\n", debugstr_w(V_BSTR(&var)));
@@ -3314,6 +3292,1839 @@ static void test_PropVariantToUInt32Vector(void)
     ok(!count, "Unexpected count %#lx.\n", count);
 }
 
+static void init_pv_str(PCWSTR s, PROPVARIANT *pv)
+{
+    pv->vt = VT_LPWSTR;
+    SHStrDupW(s, &pv->pwszVal);
+}
+
+static void init_pv_i4(LONG v, PROPVARIANT *pv)
+{
+    PropVariantInit(pv);
+    pv->vt = VT_I4;
+    pv->lVal = v;
+}
+
+static void init_pv_ui4(ULONG v, PROPVARIANT *pv)
+{
+    PropVariantInit(pv);
+    pv->vt = VT_UI4;
+    pv->ulVal = v;
+}
+
+static void init_pv_i8(LONGLONG v, PROPVARIANT *pv)
+{
+    PropVariantInit(pv);
+    pv->vt = VT_I8;
+    pv->hVal.QuadPart = v;
+}
+
+static void init_pv_ui8(ULONGLONG v, PROPVARIANT *pv)
+{
+    PropVariantInit(pv);
+    pv->vt = VT_UI8;
+    pv->uhVal.QuadPart = v;
+}
+
+static void init_var_str(PCWSTR s, VARIANT *v)
+{
+    VariantInit(v);
+    V_VT(v) = VT_BSTR;
+    V_BSTR(v) = SysAllocString(s);
+}
+
+static void init_var_i4(LONG val, VARIANT *v)
+{
+    VariantInit(v);
+    V_VT(v) = VT_I4;
+    V_I4(v) = val;
+}
+
+static void test_PropVariantChangeType_extended(void)
+{
+    static const VARTYPE null_num_vts[] = {
+        VT_I1, VT_I2, VT_I4, VT_I8, VT_UI1, VT_UI2, VT_UI4, VT_UI8, VT_R4, VT_R8
+    };
+    static const VARTYPE unsigned_vts[] = { VT_UI1, VT_UI2, VT_UI4, VT_UINT, VT_UI8 };
+    static const BYTE guid_bytes_15[15] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 };
+    static const BYTE guid_bytes_17[17] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 };
+    PROPVARIANT src, dest;
+    SAFEARRAYBOUND bound;
+    SAFEARRAY *sa;
+    void *sa_data;
+    BSTR bstr;
+    WCHAR *str;
+    WCHAR buf[128];
+    HRESULT hr;
+    SIZE_T i;
+
+    /* 1. Destination zeroing on error */
+    PropVariantInit(&src);
+    src.vt = VT_LPWSTR;
+    src.pwszVal = (WCHAR *)L"notanumber";
+    memset(&dest, 0xaa, sizeof(dest));
+    dest.vt = VT_I4;
+    dest.uhVal.QuadPart = 0xdeadbeefcafebabeULL;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_I4);
+    ok(hr == TYPE_E_TYPEMISMATCH, "Unexpected hr %#lx.\n", hr);
+    ok(dest.vt == VT_EMPTY, "Unexpected dest.vt %u.\n", dest.vt);
+    ok(dest.uhVal.QuadPart == 0, "Expected zeroed dest, got %I64x.\n", dest.uhVal.QuadPart);
+
+    /* 2. VT_NULL conversions */
+    PropVariantInit(&src);
+    src.vt = VT_NULL;
+    for (i = 0; i < ARRAY_SIZE(null_num_vts); i++)
+    {
+        dest.vt = VT_I4;
+        dest.lVal = 999;
+        hr = PropVariantChangeType(&dest, &src, 0, null_num_vts[i]);
+        ok(hr == S_OK, "VT_NULL -> vt %u failed: %#lx.\n", null_num_vts[i], hr);
+        ok(dest.vt == null_num_vts[i], "Expected vt %u, got %u.\n", null_num_vts[i], dest.vt);
+        ok(dest.uhVal.QuadPart == 0, "Expected 0 for vt %u, got %I64x.\n", null_num_vts[i], dest.uhVal.QuadPart);
+    }
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_BOOL);
+    ok(hr == S_OK, "VT_NULL -> VT_BOOL failed: %#lx.\n", hr);
+    ok(dest.vt == VT_BOOL && dest.boolVal == VARIANT_FALSE, "Unexpected bool %d.\n", dest.boolVal);
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_LPWSTR);
+    ok(hr == S_OK, "VT_NULL -> VT_LPWSTR failed: %#lx.\n", hr);
+    ok(dest.vt == VT_LPWSTR && !wcscmp(dest.pwszVal, L""), "Unexpected str %s.\n", wine_dbgstr_w(dest.pwszVal));
+    PropVariantClear(&dest);
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_LPSTR);
+    ok(hr == S_OK, "VT_NULL -> VT_LPSTR failed: %#lx.\n", hr);
+    ok(dest.vt == VT_LPSTR && !strcmp(dest.pszVal, ""), "Unexpected str %s.\n", wine_dbgstr_a(dest.pszVal));
+    PropVariantClear(&dest);
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_BSTR);
+    ok(hr == S_OK, "VT_NULL -> VT_BSTR failed: %#lx.\n", hr);
+    ok(dest.vt == VT_BSTR && !wcscmp(dest.bstrVal, L""), "Unexpected bstr %s.\n", wine_dbgstr_w(dest.bstrVal));
+    PropVariantClear(&dest);
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_CLSID);
+    ok(hr == S_OK, "VT_NULL -> VT_CLSID failed: %#lx.\n", hr);
+    ok(dest.vt == VT_CLSID && IsEqualGUID(dest.puuid, &GUID_NULL), "Unexpected CLSID.\n");
+    PropVariantClear(&dest);
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_FILETIME);
+    ok(hr == TYPE_E_TYPEMISMATCH, "VT_NULL -> VT_FILETIME got %#lx.\n", hr);
+    ok(dest.vt == VT_EMPTY, "Unexpected vt %u.\n", dest.vt);
+
+    hr = PropVariantChangeType(&dest, &src, 0, VT_DATE);
+    ok(hr == TYPE_E_TYPEMISMATCH, "VT_NULL -> VT_DATE got %#lx.\n", hr);
+    ok(dest.vt == VT_EMPTY, "Unexpected vt %u.\n", dest.vt);
+
+    /* 3. Negative strings -> unsigned types return TYPE_E_TYPEMISMATCH */
+    src.vt = VT_LPWSTR;
+    src.pwszVal = (WCHAR *)L"  -42";
+    for (i = 0; i < ARRAY_SIZE(unsigned_vts); i++)
+    {
+        hr = PropVariantChangeType(&dest, &src, 0, unsigned_vts[i]);
+        ok(hr == TYPE_E_TYPEMISMATCH, "Negative string -> vt %u got %#lx.\n", unsigned_vts[i], hr);
+        ok(dest.vt == VT_EMPTY, "Unexpected vt %u.\n", dest.vt);
+    }
+
+    /* Hex strings with and without PVCHF_NOHEXSTRING */
+    src.vt = VT_LPWSTR;
+    src.pwszVal = (WCHAR *)L"0x10";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_UI4);
+    ok(hr == S_OK && dest.vt == VT_UI4 && dest.ulVal == 16, "Hex parse got hr %#lx val %lu.\n", hr, dest.ulVal);
+    hr = PropVariantChangeType(&dest, &src, PVCHF_NOHEXSTRING, VT_UI4);
+    ok(hr == TYPE_E_TYPEMISMATCH, "PVCHF_NOHEXSTRING got %#lx.\n", hr);
+
+    src.pwszVal = (WCHAR *)L"0X2A";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_I4);
+    ok(hr == S_OK && dest.vt == VT_I4 && dest.lVal == 42, "Hex signed got hr %#lx val %ld.\n", hr, dest.lVal);
+    hr = PropVariantChangeType(&dest, &src, PVCHF_NOHEXSTRING, VT_I4);
+    ok(hr == TYPE_E_TYPEMISMATCH, "PVCHF_NOHEXSTRING signed got %#lx.\n", hr);
+
+    /* Overflow strings -> ERROR_ARITHMETIC_OVERFLOW */
+    src.pwszVal = (WCHAR *)L"4294967296";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_UI4);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW), "UI4 overflow got %#lx.\n", hr);
+    src.pwszVal = (WCHAR *)L"256";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_UI1);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW), "UI1 overflow got %#lx.\n", hr);
+
+    /* 4. Floating point banker's rounding & overflow */
+    src.vt = VT_R8;
+    src.dblVal = 2.5;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_I4);
+    ok(hr == S_OK && dest.lVal == 2, "Banker 2.5 got hr %#lx val %ld.\n", hr, dest.lVal);
+    src.dblVal = 3.5;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_I4);
+    ok(hr == S_OK && dest.lVal == 4, "Banker 3.5 got hr %#lx val %ld.\n", hr, dest.lVal);
+    src.dblVal = -2.5;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_I4);
+    ok(hr == S_OK && dest.lVal == -2, "Banker -2.5 got hr %#lx val %ld.\n", hr, dest.lVal);
+    src.dblVal = 1e20;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_I4);
+    ok(hr == DISP_E_OVERFLOW, "R8->I4 overflow got %#lx.\n", hr);
+
+    /* VT_R8 -> VT_R4 */
+    src.vt = VT_R8;
+    src.dblVal = 1.25;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_R4);
+    ok(hr == S_OK && dest.vt == VT_R4 && dest.fltVal == 1.25f, "R8->R4 got hr %#lx val %f.\n", hr, dest.fltVal);
+
+    /* 5. VT_BOOL -> string flags and string -> VT_BOOL */
+    src.vt = VT_BOOL;
+    src.boolVal = VARIANT_FALSE;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_LPWSTR);
+    ok(hr == S_OK && !wcscmp(dest.pwszVal, L"0"), "BOOL(0) got %s.\n", wine_dbgstr_w(dest.pwszVal));
+    PropVariantClear(&dest);
+
+    hr = PropVariantChangeType(&dest, &src, PVCHF_ALPHABOOL, VT_LPWSTR);
+    ok(hr == S_OK && !wcscmp(dest.pwszVal, L"False"), "ALPHABOOL(0) got %s.\n", wine_dbgstr_w(dest.pwszVal));
+    PropVariantClear(&dest);
+
+    src.boolVal = VARIANT_TRUE;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_LPWSTR);
+    ok(hr == S_OK && !wcscmp(dest.pwszVal, L"-1"), "BOOL(-1) got %s.\n", wine_dbgstr_w(dest.pwszVal));
+    PropVariantClear(&dest);
+
+    hr = PropVariantChangeType(&dest, &src, PVCHF_ALPHABOOL, VT_LPWSTR);
+    ok(hr == S_OK && !wcscmp(dest.pwszVal, L"True"), "ALPHABOOL(-1) got %s.\n", wine_dbgstr_w(dest.pwszVal));
+    PropVariantClear(&dest);
+
+    src.vt = VT_LPWSTR;
+    src.pwszVal = (WCHAR *)L"true";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_BOOL);
+    ok(hr == S_OK && dest.vt == VT_BOOL && dest.boolVal == VARIANT_TRUE, "str->bool got hr %#lx val %d.\n", hr, dest.boolVal);
+    src.pwszVal = (WCHAR *)L"false";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_BOOL);
+    ok(hr == S_OK && dest.vt == VT_BOOL && dest.boolVal == VARIANT_FALSE, "str->bool false got hr %#lx val %d.\n", hr, dest.boolVal);
+
+    /* 6. VT_FILETIME <-> VT_DATE <-> string */
+    PropVariantInit(&src);
+    src.vt = VT_FILETIME;
+    src.filetime.dwLowDateTime = 0;
+    src.filetime.dwHighDateTime = 0;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_DATE);
+    ok(hr == S_OK && dest.vt == VT_DATE && dest.date == 0.0, "Zero FT->DATE got hr %#lx date %f.\n", hr, dest.date);
+
+    /* Canonical slash format and ISO-8601 string -> VT_FILETIME -> string */
+    src.vt = VT_LPWSTR;
+    src.pwszVal = (WCHAR *)L"2024/06/15:12:34:56.789";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_FILETIME);
+    ok(hr == S_OK && dest.vt == VT_FILETIME, "Slash str->FT got %#lx.\n", hr);
+    hr = PropVariantToString(&dest, buf, ARRAY_SIZE(buf));
+    ok(hr == S_OK && !wcscmp(buf, L"2024/06/15:12:34:56.789"), "FT roundtrip got %s.\n", wine_dbgstr_w(buf));
+
+    src.pwszVal = (WCHAR *)L"2024-06-15T12:34:56.789Z";
+    hr = PropVariantChangeType(&dest, &src, 0, VT_FILETIME);
+    ok(hr == S_OK && dest.vt == VT_FILETIME, "ISO str->FT got %#lx.\n", hr);
+    hr = PropVariantToString(&dest, buf, ARRAY_SIZE(buf));
+    ok(hr == S_OK && !wcscmp(buf, L"2024/06/15:12:34:56.789"), "ISO FT roundtrip got %s.\n", wine_dbgstr_w(buf));
+
+    hr = PropVariantChangeType(&src, &dest, 0, VT_DATE);
+    ok(hr == S_OK && src.vt == VT_DATE, "FT->DATE got %#lx.\n", hr);
+    hr = PropVariantChangeType(&dest, &src, 0, VT_FILETIME);
+    ok(hr == S_OK && dest.vt == VT_FILETIME, "DATE->FT got %#lx.\n", hr);
+
+    /* 7. 16-byte vector -> VT_CLSID, 15/17-byte -> error */
+    hr = InitPropVariantFromBuffer(&dummy_guid, sizeof(GUID), &src);
+    ok(hr == S_OK, "InitPropVariantFromBuffer failed %#lx.\n", hr);
+    hr = PropVariantChangeType(&dest, &src, 0, VT_CLSID);
+    ok(hr == S_OK && dest.vt == VT_CLSID && IsEqualGUID(dest.puuid, &dummy_guid), "Vec16->CLSID got %#lx.\n", hr);
+    PropVariantClear(&dest);
+    PropVariantClear(&src);
+
+    hr = InitPropVariantFromBuffer(guid_bytes_15, sizeof(guid_bytes_15), &src);
+    ok(hr == S_OK, "InitPropVariantFromBuffer(15) failed %#lx.\n", hr);
+    hr = PropVariantChangeType(&dest, &src, 0, VT_CLSID);
+    ok(FAILED(hr), "Vec15->CLSID should fail, got %#lx.\n", hr);
+    PropVariantClear(&src);
+
+    hr = InitPropVariantFromBuffer(guid_bytes_17, sizeof(guid_bytes_17), &src);
+    ok(hr == S_OK, "InitPropVariantFromBuffer(17) failed %#lx.\n", hr);
+    hr = PropVariantChangeType(&dest, &src, 0, VT_CLSID);
+    ok(FAILED(hr), "Vec17->CLSID should fail, got %#lx.\n", hr);
+    PropVariantClear(&src);
+
+    /* 15-byte SAFEARRAY -> VT_CLSID should fail */
+    bound.lLbound = 0;
+    bound.cElements = 15;
+    sa = SafeArrayCreate(VT_UI1, 1, &bound);
+    SafeArrayAccessData(sa, &sa_data);
+    memcpy(sa_data, guid_bytes_15, 15);
+    SafeArrayUnaccessData(sa);
+    src.vt = VT_ARRAY | VT_UI1;
+    src.parray = sa;
+    hr = PropVariantChangeType(&dest, &src, 0, VT_CLSID);
+    ok(FAILED(hr), "Array15->CLSID should fail, got %#lx.\n", hr);
+    PropVariantClear(&src);
+
+    /* 8. Multi-element vector string joining and empty vector -> L"" */
+    {
+        static const LONG i4s[] = { -10, 0, 42 };
+        static PCWSTR strs[] = { L"alpha", L"beta", L"gamma" };
+        static const BOOL bools[] = { TRUE, FALSE };
+
+        hr = InitPropVariantFromInt32Vector(i4s, ARRAY_SIZE(i4s), &src);
+        ok(hr == S_OK, "InitPropVariantFromInt32Vector failed %#lx.\n", hr);
+        hr = PropVariantToBSTR(&src, &bstr);
+        ok(hr == S_OK && !wcscmp(bstr, L"-10; 0; 42"), "I4 vector BSTR got %s.\n", wine_dbgstr_w(bstr));
+        SysFreeString(bstr);
+        hr = PropVariantToStringAlloc(&src, &str);
+        ok(hr == S_OK && !wcscmp(str, L"-10; 0; 42"), "I4 vector StrAlloc got %s.\n", wine_dbgstr_w(str));
+        CoTaskMemFree(str);
+        PropVariantClear(&src);
+
+        hr = InitPropVariantFromStringVector(strs, ARRAY_SIZE(strs), &src);
+        ok(hr == S_OK, "InitPropVariantFromStringVector failed %#lx.\n", hr);
+        hr = PropVariantToString(&src, buf, ARRAY_SIZE(buf));
+        ok(hr == S_OK && !wcscmp(buf, L"alpha; beta; gamma"), "LPWSTR vector got %s.\n", wine_dbgstr_w(buf));
+        PropVariantClear(&src);
+
+        hr = InitPropVariantFromBooleanVector(bools, ARRAY_SIZE(bools), &src);
+        ok(hr == S_OK, "InitPropVariantFromBooleanVector failed %#lx.\n", hr);
+        hr = PropVariantToString(&src, buf, ARRAY_SIZE(buf));
+        ok(hr == S_OK && !wcscmp(buf, L"-1; 0"), "BOOL vector got %s.\n", wine_dbgstr_w(buf));
+        PropVariantClear(&src);
+
+        hr = InitPropVariantFromStringVector(NULL, 0, &src);
+        ok(hr == S_OK, "Empty string vector failed %#lx.\n", hr);
+        hr = PropVariantToStringAlloc(&src, &str);
+        ok(hr == S_OK && !wcscmp(str, L""), "Empty vector got %s.\n", wine_dbgstr_w(str));
+        CoTaskMemFree(str);
+        PropVariantClear(&src);
+    }
+}
+
+static void test_PropVariantCompareEx_extended(void)
+{
+    PROPVARIANT a, b;
+    SYSTEMTIME st1, st2;
+    FILETIME ft1, ft2;
+    DOUBLE d2;
+    INT res;
+
+    /* 1. Cross-type fallback: (INT)vt1 - (INT)vt2 */
+    PropVariantInit(&a);
+    PropVariantInit(&b);
+    a.vt = VT_CLSID;
+    a.puuid = (CLSID *)&dummy_guid;
+    b.vt = VT_I4;
+    b.lVal = 5;
+    res = PropVariantCompareEx(&a, &b, PVCU_DEFAULT, PVCF_DEFAULT);
+    ok(res == (INT)VT_CLSID - (INT)VT_I4, "CLSID vs I4 expected %d, got %d.\n", VT_CLSID - VT_I4, res);
+
+    /* 2. VT_R4 vs VT_R8 */
+    a.vt = VT_R4;
+    a.fltVal = 1.5f;
+    b.vt = VT_R8;
+    b.dblVal = 2.5;
+    res = PropVariantCompareEx(&a, &b, PVCU_DEFAULT, PVCF_DEFAULT);
+    ok(res < 0, "R4(1.5) vs R8(2.5) expected < 0, got %d.\n", res);
+    res = PropVariantCompareEx(&b, &a, PVCU_DEFAULT, PVCF_DEFAULT);
+    ok(res > 0, "R8(2.5) vs R4(1.5) expected > 0, got %d.\n", res);
+
+    /* 3. VT_FILETIME vs VT_DATE and PROPVAR_COMPARE_UNIT */
+    memset(&st1, 0, sizeof(st1));
+    st1.wYear = 2024; st1.wMonth = 6; st1.wDay = 15;
+    st1.wHour = 10; st1.wMinute = 20; st1.wSecond = 30; st1.wMilliseconds = 100;
+    st2 = st1;
+    st2.wMilliseconds = 900;
+    SystemTimeToFileTime(&st1, &ft1);
+    SystemTimeToFileTime(&st2, &ft2);
+
+    a.vt = VT_FILETIME; a.filetime = ft1;
+    b.vt = VT_FILETIME; b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_DEFAULT, 0) < 0, "Default FT compare should see ms diff.\n");
+    ok(PropVariantCompareEx(&a, &b, PVCU_SECOND, 0) == 0, "PVCU_SECOND should ignore ms.\n");
+
+    st2.wSecond = 45;
+    SystemTimeToFileTime(&st2, &ft2);
+    b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_SECOND, 0) < 0, "PVCU_SECOND should see sec diff.\n");
+    ok(PropVariantCompareEx(&a, &b, PVCU_MINUTE, 0) == 0, "PVCU_MINUTE should ignore sec.\n");
+
+    st2.wMinute = 50;
+    SystemTimeToFileTime(&st2, &ft2);
+    b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_MINUTE, 0) < 0, "PVCU_MINUTE should see min diff.\n");
+    ok(PropVariantCompareEx(&a, &b, PVCU_HOUR, 0) == 0, "PVCU_HOUR should ignore min.\n");
+
+    st2.wHour = 18;
+    SystemTimeToFileTime(&st2, &ft2);
+    b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_HOUR, 0) < 0, "PVCU_HOUR should see hour diff.\n");
+    ok(PropVariantCompareEx(&a, &b, PVCU_DAY, 0) == 0, "PVCU_DAY should ignore hour.\n");
+
+    st2.wDay = 20;
+    SystemTimeToFileTime(&st2, &ft2);
+    b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_DAY, 0) < 0, "PVCU_DAY should see day diff.\n");
+    ok(PropVariantCompareEx(&a, &b, PVCU_MONTH, 0) == 0, "PVCU_MONTH should ignore day.\n");
+
+    st2.wMonth = 9;
+    SystemTimeToFileTime(&st2, &ft2);
+    b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_MONTH, 0) < 0, "PVCU_MONTH should see month diff.\n");
+    ok(PropVariantCompareEx(&a, &b, PVCU_YEAR, 0) == 0, "PVCU_YEAR should ignore month.\n");
+
+    st2.wYear = 2025;
+    SystemTimeToFileTime(&st2, &ft2);
+    b.filetime = ft2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_YEAR, 0) < 0, "PVCU_YEAR should see year diff.\n");
+
+    /* VT_FILETIME vs VT_DATE */
+    st2 = st1;
+    st2.wMilliseconds = 0;
+    SystemTimeToFileTime(&st2, &ft1);
+    SystemTimeToVariantTime(&st2, &d2);
+    a.vt = VT_FILETIME; a.filetime = ft1;
+    b.vt = VT_DATE; b.date = d2;
+    ok(PropVariantCompareEx(&a, &b, PVCU_SECOND, 0) == 0, "FT vs matching DATE should compare 0.\n");
+
+    /* 4. String compare flags */
+    a.vt = VT_LPWSTR; a.pwszVal = (WCHAR *)L"file2";
+    b.vt = VT_LPWSTR; b.pwszVal = (WCHAR *)L"file10";
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_DEFAULT) < 0, "Logical default: file2 < file10.\n");
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_USESTRCMP) > 0, "USESTRCMP: file2 > file10.\n");
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_USESTRCMPC) > 0, "USESTRCMPC: file2 > file10.\n");
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_DIGITSASNUMBERS_CASESENSITIVE) < 0,
+       "DIGITSASNUMBERS_CASESENSITIVE: file2 < file10.\n");
+
+    a.pwszVal = (WCHAR *)L"Alpha";
+    b.pwszVal = (WCHAR *)L"alpha";
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_USESTRCMPI) == 0, "USESTRCMPI should match case-insensitively.\n");
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_USESTRCMPIC) == 0, "USESTRCMPIC should match case-insensitively.\n");
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_USESTRCMPC) != 0, "USESTRCMPC should be case-sensitive.\n");
+    ok(PropVariantCompareEx(&a, &b, 0, PVCF_DIGITSASNUMBERS_CASESENSITIVE) != 0,
+       "DIGITSASNUMBERS_CASESENSITIVE should be case-sensitive.\n");
+}
+
+/* Mock IPropertyBag for testing all 33 PSPropertyBag_* exports */
+struct mock_bag_entry
+{
+    WCHAR name[300];
+    VARIANT val;
+};
+
+struct mock_propbag
+{
+    IPropertyBag IPropertyBag_iface;
+    LONG ref;
+    struct mock_bag_entry entries[32];
+    UINT count;
+    VARTYPE last_read_vt;
+    VARTYPE last_write_vt;
+    WCHAR last_read_name[300];
+    WCHAR last_write_name[300];
+    int fail_write_on;
+    int write_calls;
+    int delete_calls;
+};
+
+static inline struct mock_propbag *impl_from_mock_bag(IPropertyBag *iface)
+{
+    return CONTAINING_RECORD(iface, struct mock_propbag, IPropertyBag_iface);
+}
+
+static HRESULT WINAPI mock_bag_QI(IPropertyBag *iface, REFIID riid, void **ppv)
+{
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IPropertyBag))
+    {
+        *ppv = iface;
+        IPropertyBag_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI mock_bag_AddRef(IPropertyBag *iface)
+{
+    struct mock_propbag *This = impl_from_mock_bag(iface);
+    return InterlockedIncrement(&This->ref);
+}
+
+static ULONG WINAPI mock_bag_Release(IPropertyBag *iface)
+{
+    struct mock_propbag *This = impl_from_mock_bag(iface);
+    ULONG ref = InterlockedDecrement(&This->ref);
+    if (!ref)
+    {
+        UINT i;
+        for (i = 0; i < This->count; i++)
+            VariantClear(&This->entries[i].val);
+        HeapFree(GetProcessHeap(), 0, This);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI mock_bag_Read(IPropertyBag *iface, LPCOLESTR name, VARIANT *pvar, IErrorLog *errlog)
+{
+    struct mock_propbag *This = impl_from_mock_bag(iface);
+    VARTYPE req_vt = V_VT(pvar);
+    UINT i;
+
+    This->last_read_vt = req_vt;
+    lstrcpynW(This->last_read_name, name, ARRAY_SIZE(This->last_read_name));
+
+    for (i = 0; i < This->count; i++)
+    {
+        if (!lstrcmpiW(This->entries[i].name, name))
+        {
+            if (V_VT(&This->entries[i].val) == VT_EMPTY)
+                return E_FAIL;
+            return VariantCopy(pvar, &This->entries[i].val);
+        }
+    }
+    return E_FAIL;
+}
+
+static HRESULT WINAPI mock_bag_Write(IPropertyBag *iface, LPCOLESTR name, VARIANT *pvar)
+{
+    struct mock_propbag *This = impl_from_mock_bag(iface);
+    UINT i;
+
+    This->write_calls++;
+    This->last_write_vt = V_VT(pvar);
+    lstrcpynW(This->last_write_name, name, ARRAY_SIZE(This->last_write_name));
+    if (V_VT(pvar) == VT_EMPTY)
+        This->delete_calls++;
+
+    if (This->fail_write_on > 0 && This->write_calls == This->fail_write_on)
+        return E_FAIL;
+
+    for (i = 0; i < This->count; i++)
+    {
+        if (!lstrcmpiW(This->entries[i].name, name))
+            return VariantCopy(&This->entries[i].val, pvar);
+    }
+    if (This->count >= ARRAY_SIZE(This->entries))
+        return E_OUTOFMEMORY;
+    lstrcpynW(This->entries[This->count].name, name, ARRAY_SIZE(This->entries[0].name));
+    VariantInit(&This->entries[This->count].val);
+    This->count++;
+    return VariantCopy(&This->entries[This->count - 1].val, pvar);
+}
+
+static const IPropertyBagVtbl mock_bag_vtbl =
+{
+    mock_bag_QI,
+    mock_bag_AddRef,
+    mock_bag_Release,
+    mock_bag_Read,
+    mock_bag_Write,
+};
+
+static struct mock_propbag *create_mock_propbag(void)
+{
+    struct mock_propbag *bag = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*bag));
+    bag->IPropertyBag_iface.lpVtbl = &mock_bag_vtbl;
+    bag->ref = 1;
+    return bag;
+}
+
+static void test_PSPropertyBag(void)
+{
+    struct mock_propbag *mock;
+    IPropertyBag *bag, *mem_bag;
+    VARIANT var;
+    BOOL bval;
+    SHORT sval;
+    INT ival;
+    LONG lval;
+    DWORD dwval;
+    ULONGLONG ullval;
+    BSTR bstr;
+    WCHAR buf[64], long_name[265];
+    WCHAR *alloc_str;
+    GUID guid;
+    POINTL ptl, ptl_out;
+    POINTS pts, pts_out;
+    RECTL rcl, rcl_out;
+    PROPERTYKEY pkey, pkey_out;
+    IStream *stm, *stm_out;
+    IUnknown *unk_out;
+    SAFEARRAYBOUND bound;
+    SAFEARRAY *sa;
+    void *sa_data;
+    HRESULT hr;
+    int i;
+
+    mock = create_mock_propbag();
+    bag = &mock->IPropertyBag_iface;
+
+    /* 1. ReadType / Write / Delete + hex string fallback */
+    V_VT(&var) = VT_BSTR;
+    V_BSTR(&var) = SysAllocString(L"0x1A");
+    hr = IPropertyBag_Write(bag, L"hexprop", &var);
+    ok(hr == S_OK, "Write hexprop failed %#lx.\n", hr);
+    VariantClear(&var);
+
+    V_VT(&var) = VT_I4;
+    V_I4(&var) = 999;
+    hr = PSPropertyBag_ReadType(bag, L"hexprop", &var, VT_I4);
+    ok(hr == S_OK && V_VT(&var) == VT_I4 && V_I4(&var) == 0x1A,
+       "ReadType hex I4 got hr %#lx vt %u val %ld.\n", hr, V_VT(&var), V_I4(&var));
+
+    hr = PSPropertyBag_ReadType(bag, L"hexprop", &var, VT_UI4);
+    ok(hr == S_OK && V_VT(&var) == VT_UI4 && V_UI4(&var) == 0x1A,
+       "ReadType hex UI4 got hr %#lx vt %u val %lu.\n", hr, V_VT(&var), V_UI4(&var));
+
+    V_VT(&var) = VT_I4;
+    V_I4(&var) = 123;
+    hr = PSPropertyBag_ReadType(bag, L"missing_prop", &var, VT_I4);
+    ok(hr == E_FAIL && V_VT(&var) == VT_EMPTY, "ReadType missing got hr %#lx vt %u.\n", hr, V_VT(&var));
+
+    /* 2. BOOL */
+    hr = PSPropertyBag_WriteBOOL(bag, L"b", TRUE);
+    ok(hr == S_OK && mock->last_write_vt == VT_BOOL, "WriteBOOL got hr %#lx vt %u.\n", hr, mock->last_write_vt);
+    bval = FALSE;
+    hr = PSPropertyBag_ReadBOOL(bag, L"b", &bval);
+    ok(hr == S_OK && bval == TRUE, "ReadBOOL got hr %#lx val %d.\n", hr, bval);
+
+    /* 3. SHORT uses VT_UI2! */
+    hr = PSPropertyBag_WriteSHORT(bag, L"s", -1234);
+    ok(hr == S_OK && mock->last_write_vt == VT_UI2, "WriteSHORT should use VT_UI2, got hr %#lx vt %u.\n", hr, mock->last_write_vt);
+    sval = 0;
+    hr = PSPropertyBag_ReadSHORT(bag, L"s", &sval);
+    ok(hr == S_OK && mock->last_read_vt == VT_UI2 && sval == -1234,
+       "ReadSHORT got hr %#lx vt %u val %d.\n", hr, mock->last_read_vt, sval);
+
+    /* 4. INT (uses VT_I4 like LONG), LONG, DWORD, ULONGLONG */
+    hr = PSPropertyBag_WriteInt(bag, L"i", -98765);
+    ok(hr == S_OK && mock->last_write_vt == VT_I4, "WriteInt vt %u.\n", mock->last_write_vt);
+    hr = PSPropertyBag_ReadInt(bag, L"i", &ival);
+    ok(hr == S_OK && ival == -98765, "ReadInt got %d.\n", ival);
+
+    hr = PSPropertyBag_WriteLONG(bag, L"l", -54321);
+    ok(hr == S_OK && mock->last_write_vt == VT_I4, "WriteLONG vt %u.\n", mock->last_write_vt);
+    hr = PSPropertyBag_ReadLONG(bag, L"l", &lval);
+    ok(hr == S_OK && lval == -54321, "ReadLONG got %ld.\n", lval);
+
+    hr = PSPropertyBag_WriteDWORD(bag, L"dw", 0xdeadbeef);
+    ok(hr == S_OK && mock->last_write_vt == VT_UI4, "WriteDWORD vt %u.\n", mock->last_write_vt);
+    hr = PSPropertyBag_ReadDWORD(bag, L"dw", &dwval);
+    ok(hr == S_OK && dwval == 0xdeadbeef, "ReadDWORD got %#lx.\n", dwval);
+
+    hr = PSPropertyBag_WriteULONGLONG(bag, L"ull", 0x1122334455667788ULL);
+    ok(hr == S_OK && mock->last_write_vt == VT_UI8, "WriteULONGLONG vt %u.\n", mock->last_write_vt);
+    hr = PSPropertyBag_ReadULONGLONG(bag, L"ull", &ullval);
+    ok(hr == S_OK && ullval == 0x1122334455667788ULL, "ReadULONGLONG got %I64x.\n", ullval);
+
+    /* 5. BSTR / Str / StrAlloc */
+    hr = PSPropertyBag_WriteStr(bag, L"str", NULL);
+    ok(hr == E_INVALIDARG, "WriteStr(NULL) expected E_INVALIDARG, got %#lx.\n", hr);
+
+    hr = PSPropertyBag_WriteStr(bag, L"str", L"HelloWorld");
+    ok(hr == S_OK && mock->last_write_vt == VT_BSTR, "WriteStr got hr %#lx vt %u.\n", hr, mock->last_write_vt);
+
+    /* ReadStr truncation still returns S_OK */
+    hr = PSPropertyBag_ReadStr(bag, L"str", buf, 6);
+    ok(hr == S_OK && !wcscmp(buf, L"Hello"), "ReadStr trunc got hr %#lx buf %s.\n", hr, wine_dbgstr_w(buf));
+    hr = PSPropertyBag_ReadStr(bag, L"no_such_str", buf, ARRAY_SIZE(buf));
+    ok(hr == E_FAIL && buf[0] == 0, "ReadStr missing got hr %#lx buf[0]=%x.\n", hr, buf[0]);
+
+    alloc_str = NULL;
+    hr = PSPropertyBag_ReadStrAlloc(bag, L"str", &alloc_str);
+    ok(hr == S_OK && !wcscmp(alloc_str, L"HelloWorld"), "ReadStrAlloc got hr %#lx %s.\n", hr, wine_dbgstr_w(alloc_str));
+    CoTaskMemFree(alloc_str);
+
+    /* WriteBSTR accepts NULL! */
+    hr = PSPropertyBag_WriteBSTR(bag, L"nullbstr", NULL);
+    ok(hr == S_OK, "WriteBSTR(NULL) expected S_OK, got %#lx.\n", hr);
+    bstr = SysAllocString(L"TestBSTR");
+    hr = PSPropertyBag_WriteBSTR(bag, L"bstr", bstr);
+    ok(hr == S_OK, "WriteBSTR failed %#lx.\n", hr);
+    SysFreeString(bstr);
+    bstr = NULL;
+    hr = PSPropertyBag_ReadBSTR(bag, L"bstr", &bstr);
+    ok(hr == S_OK && !wcscmp(bstr, L"TestBSTR"), "ReadBSTR got hr %#lx %s.\n", hr, wine_dbgstr_w(bstr));
+    SysFreeString(bstr);
+
+    /* 6. GUID (string + VT_ARRAY|VT_UI1 + invalid string) */
+    hr = PSPropertyBag_WriteGUID(bag, L"g", &dummy_guid);
+    ok(hr == S_OK, "WriteGUID failed %#lx.\n", hr);
+    memset(&guid, 0, sizeof(guid));
+    hr = PSPropertyBag_ReadGUID(bag, L"g", &guid);
+    ok(hr == S_OK && IsEqualGUID(&guid, &dummy_guid), "ReadGUID failed %#lx.\n", hr);
+
+    bound.lLbound = 0; bound.cElements = sizeof(GUID);
+    sa = SafeArrayCreate(VT_UI1, 1, &bound);
+    SafeArrayAccessData(sa, &sa_data);
+    memcpy(sa_data, &expect_guid, sizeof(GUID));
+    SafeArrayUnaccessData(sa);
+    V_VT(&var) = VT_ARRAY | VT_UI1;
+    V_ARRAY(&var) = sa;
+    IPropertyBag_Write(bag, L"gbytes", &var);
+    VariantClear(&var);
+    memset(&guid, 0, sizeof(guid));
+    hr = PSPropertyBag_ReadGUID(bag, L"gbytes", &guid);
+    ok(hr == S_OK && IsEqualGUID(&guid, &expect_guid), "ReadGUID array failed %#lx.\n", hr);
+
+    PSPropertyBag_WriteStr(bag, L"badguid", L"not-a-guid");
+    hr = PSPropertyBag_ReadGUID(bag, L"badguid", &guid);
+    ok(hr == E_FAIL, "ReadGUID bad expected E_FAIL, got %#lx.\n", hr);
+
+    /* 7. POINTL / POINTS / RECTL + 260-char overflow + partial rollback */
+    ptl.x = 111; ptl.y = -222;
+    hr = PSPropertyBag_WritePOINTL(bag, L"ptl", &ptl);
+    ok(hr == S_OK, "WritePOINTL failed %#lx.\n", hr);
+    ptl_out.x = 0; ptl_out.y = 0;
+    hr = PSPropertyBag_ReadPOINTL(bag, L"ptl", &ptl_out);
+    ok(hr == S_OK && ptl_out.x == 111 && ptl_out.y == -222, "ReadPOINTL got (%ld,%ld).\n", ptl_out.x, ptl_out.y);
+
+    pts.x = 33; pts.y = -44;
+    hr = PSPropertyBag_WritePOINTS(bag, L"pts", &pts);
+    ok(hr == S_OK, "WritePOINTS failed %#lx.\n", hr);
+    pts_out.x = 0; pts_out.y = 0;
+    hr = PSPropertyBag_ReadPOINTS(bag, L"pts", &pts_out);
+    ok(hr == S_OK && pts_out.x == 33 && pts_out.y == -44, "ReadPOINTS got (%d,%d).\n", pts_out.x, pts_out.y);
+
+    rcl.left = 1; rcl.top = 2; rcl.right = 300; rcl.bottom = 400;
+    hr = PSPropertyBag_WriteRECTL(bag, L"rc", &rcl);
+    ok(hr == S_OK, "WriteRECTL failed %#lx.\n", hr);
+    memset(&rcl_out, 0, sizeof(rcl_out));
+    hr = PSPropertyBag_ReadRECTL(bag, L"rc", &rcl_out);
+    ok(hr == S_OK && rcl_out.left == 1 && rcl_out.top == 2 && rcl_out.right == 300 && rcl_out.bottom == 400,
+       "ReadRECTL got (%ld,%ld,%ld,%ld).\n", rcl_out.left, rcl_out.top, rcl_out.right, rcl_out.bottom);
+
+    /* Name >= 260 chars with suffix fails with E_FAIL */
+    for (i = 0; i < 258; i++) long_name[i] = 'a';
+    long_name[258] = 0;
+    hr = PSPropertyBag_WritePOINTL(bag, long_name, &ptl);
+    ok(hr == E_FAIL, "WritePOINTL overflow expected E_FAIL, got %#lx.\n", hr);
+    hr = PSPropertyBag_ReadRECTL(bag, long_name, &rcl_out);
+    ok(hr == E_FAIL, "ReadRECTL overflow expected E_FAIL, got %#lx.\n", hr);
+
+    /* Partial WritePOINTL failure rolls back .x via Delete (VT_EMPTY) and returns Delete's HRESULT */
+    mock->write_calls = 0;
+    mock->delete_calls = 0;
+    mock->fail_write_on = 2; /* fail .y write */
+    hr = PSPropertyBag_WritePOINTL(bag, L"rollback_pt", &ptl);
+    ok(hr == S_OK, "WritePOINTL partial fail returns Delete HRESULT (S_OK), got %#lx.\n", hr);
+    ok(mock->delete_calls == 1, "Expected 1 rollback delete, got %d.\n", mock->delete_calls);
+    mock->fail_write_on = 0;
+    hr = PSPropertyBag_ReadLONG(bag, L"rollback_pt.x", &lval);
+    ok(hr == E_FAIL, "Expected rollback_pt.x deleted, got %#lx.\n", hr);
+
+    /* 8. PropertyKey (:FMTID / :PID and PKEY_Null reset on failure) */
+    pkey.fmtid = dummy_guid;
+    pkey.pid = 77;
+    hr = PSPropertyBag_WritePropertyKey(bag, L"pk", &pkey);
+    ok(hr == S_OK, "WritePropertyKey failed %#lx.\n", hr);
+    memset(&pkey_out, 0, sizeof(pkey_out));
+    hr = PSPropertyBag_ReadPropertyKey(bag, L"pk", &pkey_out);
+    ok(hr == S_OK && IsEqualPropertyKey(pkey_out, pkey), "ReadPropertyKey mismatch.\n");
+
+    pkey_out = pkey;
+    hr = PSPropertyBag_ReadPropertyKey(bag, L"missing_pk", &pkey_out);
+    ok(hr == E_FAIL && IsEqualPropertyKey(pkey_out, PKEY_Null),
+       "ReadPropertyKey missing should reset to PKEY_Null, hr=%#lx.\n", hr);
+
+    /* 9. Unknown / Stream + NULL rejection */
+    hr = PSPropertyBag_WriteUnknown(bag, L"u", NULL);
+    ok(hr == E_INVALIDARG, "WriteUnknown(NULL) got %#lx.\n", hr);
+    hr = PSPropertyBag_WriteStream(bag, L"st", NULL);
+    ok(hr == E_INVALIDARG, "WriteStream(NULL) got %#lx.\n", hr);
+
+    stm = SHCreateMemStream((const BYTE *)"abc", 3);
+    ok(stm != NULL, "SHCreateMemStream failed.\n");
+    hr = PSPropertyBag_WriteStream(bag, L"st", stm);
+    ok(hr == S_OK, "WriteStream failed %#lx.\n", hr);
+    stm_out = NULL;
+    hr = PSPropertyBag_ReadStream(bag, L"st", &stm_out);
+    ok(hr == S_OK && stm_out != NULL, "ReadStream failed %#lx.\n", hr);
+    if (stm_out) IStream_Release(stm_out);
+
+    hr = PSPropertyBag_WriteUnknown(bag, L"u", (IUnknown *)stm);
+    ok(hr == S_OK, "WriteUnknown failed %#lx.\n", hr);
+    unk_out = NULL;
+    hr = PSPropertyBag_ReadUnknown(bag, L"u", &IID_IStream, (void **)&unk_out);
+    ok(hr == S_OK && unk_out != NULL, "ReadUnknown(IID_IStream) failed %#lx.\n", hr);
+    if (unk_out) IUnknown_Release(unk_out);
+    IStream_Release(stm);
+
+    /* 10. PSPropertyBag_Delete writes VT_EMPTY */
+    hr = PSPropertyBag_Delete(bag, L"dw");
+    ok(hr == S_OK && mock->last_write_vt == VT_EMPTY, "Delete got hr %#lx vt %u.\n", hr, mock->last_write_vt);
+    hr = PSPropertyBag_ReadDWORD(bag, L"dw", &dwval);
+    ok(hr == E_FAIL, "ReadDWORD after Delete expected E_FAIL, got %#lx.\n", hr);
+
+    IPropertyBag_Release(bag);
+
+    /* 11. Round-trip against PSCreateMemoryPropertyStore(IID_IPropertyBag) */
+    hr = PSCreateMemoryPropertyStore(&IID_IPropertyBag, (void **)&mem_bag);
+    ok(hr == S_OK && mem_bag != NULL, "Memory store IID_IPropertyBag failed %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = PSPropertyBag_WriteDWORD(mem_bag, L"MemKey", 0x12345678);
+        ok(hr == S_OK, "Mem WriteDWORD failed %#lx.\n", hr);
+        dwval = 0;
+        hr = PSPropertyBag_ReadDWORD(mem_bag, L"MemKey", &dwval);
+        ok(hr == S_OK && dwval == 0x12345678, "Mem ReadDWORD got %#lx val %#lx.\n", hr, dwval);
+        hr = PSPropertyBag_WriteStr(mem_bag, L"MemStr", L"InMemoryBag");
+        ok(hr == S_OK, "Mem WriteStr failed %#lx.\n", hr);
+        hr = PSPropertyBag_ReadStr(mem_bag, L"MemStr", buf, ARRAY_SIZE(buf));
+        ok(hr == S_OK && !wcscmp(buf, L"InMemoryBag"), "Mem ReadStr got %s.\n", wine_dbgstr_w(buf));
+        hr = PSPropertyBag_Delete(mem_bag, L"MemKey");
+        ok(hr == S_OK, "Mem Delete failed %#lx.\n", hr);
+        IPropertyBag_Release(mem_bag);
+    }
+}
+
+static void test_Init_Get_Vector_WithDefault_helpers(void)
+{
+    PROPVARIANT pvs[3], pv, elem_pv;
+    VARIANT vars[3], v;
+    HRESULT hr;
+    ULONG count;
+
+    /* 1. ClearPropVariantArray & ClearVariantArray */
+    ClearPropVariantArray(pvs, 0);
+    ClearVariantArray(vars, 0);
+    init_pv_str(L"one", &pvs[0]);
+    init_pv_i4(2, &pvs[1]);
+    InitPropVariantFromBuffer("abc", 3, &pvs[2]);
+    ClearPropVariantArray(pvs, 3);
+    ok(pvs[0].vt == VT_EMPTY && pvs[1].vt == VT_EMPTY && pvs[2].vt == VT_EMPTY, "ClearPropVariantArray failed.\n");
+
+    init_var_str(L"one", &vars[0]);
+    init_var_i4(2, &vars[1]);
+    InitVariantFromBuffer("abc", 3, &vars[2]);
+    ClearVariantArray(vars, 3);
+    ok(V_VT(&vars[0]) == VT_EMPTY && V_VT(&vars[1]) == VT_EMPTY && V_VT(&vars[2]) == VT_EMPTY, "ClearVariantArray failed.\n");
+
+    /* 2. InitPropVariantFrom*Vector (NULL zero-init + non-NULL copy) */
+    {
+        static const BOOL b_in[] = { TRUE, FALSE, 5 };
+        static const SHORT i16_in[] = { -1, 32000 };
+        static const USHORT u16_in[] = { 0, 65000 };
+        static const LONG i32_in[] = { -100, 200 };
+        static const ULONG u32_in[] = { 10, 20, 30 };
+        static const LONGLONG i64_in[] = { -1000000000000LL, 2000000000000LL };
+        static const ULONGLONG u64_in[] = { 1ULL, 0x123456789abcdef0ULL };
+        static const DOUBLE dbl_in[] = { 1.5, -2.25 };
+        FILETIME fts[2];
+        BOOL b_out[4], b_elem, *b_alloc;
+        SHORT i16_out[4], i16_elem, *i16_alloc;
+        USHORT u16_out[4], u16_elem, *u16_alloc;
+        LONG i32_out[4], i32_elem, *i32_alloc;
+        ULONG u32_out[4], u32_elem, *u32_alloc;
+        LONGLONG i64_out[4], i64_elem, *i64_alloc;
+        ULONGLONG u64_out[4], u64_elem, *u64_alloc;
+        DOUBLE dbl_out[4], dbl_elem, *dbl_alloc;
+        PWSTR *str_alloc;
+
+        /* Boolean vector: non-zero -> VARIANT_TRUE (-1) */
+        hr = InitPropVariantFromBooleanVector(b_in, 3, &pv);
+        ok(hr == S_OK && pv.vt == (VT_VECTOR | VT_BOOL) && pv.cabool.cElems == 3, "InitBoolVec failed %#lx.\n", hr);
+        ok(pv.cabool.pElems[0] == VARIANT_TRUE && pv.cabool.pElems[1] == VARIANT_FALSE && pv.cabool.pElems[2] == VARIANT_TRUE,
+           "BoolVec elems mismatch.\n");
+        ok(PropVariantGetElementCount(&pv) == 3, "ElementCount expected 3.\n");
+        b_elem = FALSE;
+        hr = PropVariantGetBooleanElem(&pv, 2, &b_elem);
+        ok(hr == S_OK && b_elem == TRUE, "GetBooleanElem(2) failed.\n");
+        hr = PropVariantToBooleanVector(&pv, b_out, 2, &count);
+        ok(hr == TYPE_E_BUFFERTOOSMALL && count == 0, "Short BoolVec expected BUFFERTOOSMALL, got %#lx.\n", hr);
+        hr = PropVariantToBooleanVector(&pv, b_out, 4, &count);
+        ok(hr == S_OK && count == 3 && b_out[0] == TRUE && b_out[1] == FALSE && b_out[2] == TRUE, "ToBoolVec failed.\n");
+        hr = PropVariantToBooleanVectorAlloc(&pv, &b_alloc, &count);
+        ok(hr == S_OK && count == 3 && b_alloc[2] == TRUE, "ToBoolVecAlloc failed.\n");
+        CoTaskMemFree(b_alloc);
+        PropVariantClear(&pv);
+
+        /* NULL array zero-init */
+        hr = InitPropVariantFromInt32Vector(NULL, 3, &pv);
+        ok(hr == S_OK && pv.vt == (VT_VECTOR | VT_I4) && pv.cal.cElems == 3 &&
+           pv.cal.pElems[0] == 0 && pv.cal.pElems[2] == 0, "NULL Int32Vec failed.\n");
+        PropVariantClear(&pv);
+
+        /* Int16 / UInt16 / Int32 / UInt32 / Int64 / UInt64 / Double vectors */
+        hr = InitPropVariantFromInt16Vector(i16_in, 2, &pv);
+        ok(hr == S_OK && PropVariantGetInt16Elem(&pv, 1, &i16_elem) == S_OK && i16_elem == 32000, "Int16Vec failed.\n");
+        ok(PropVariantToInt16Vector(&pv, i16_out, 4, &count) == S_OK && count == 2 && i16_out[0] == -1, "ToInt16Vec failed.\n");
+        ok(PropVariantToInt16VectorAlloc(&pv, &i16_alloc, &count) == S_OK && count == 2 && i16_alloc[1] == 32000, "ToInt16VecAlloc failed.\n");
+        CoTaskMemFree(i16_alloc);
+        PropVariantClear(&pv);
+
+        hr = InitPropVariantFromUInt16Vector(u16_in, 2, &pv);
+        ok(hr == S_OK && PropVariantGetUInt16Elem(&pv, 1, &u16_elem) == S_OK && u16_elem == 65000, "UInt16Vec failed.\n");
+        ok(PropVariantToUInt16Vector(&pv, u16_out, 4, &count) == S_OK && count == 2 && u16_out[1] == 65000, "ToUInt16Vec failed.\n");
+        ok(PropVariantToUInt16VectorAlloc(&pv, &u16_alloc, &count) == S_OK && count == 2 && u16_alloc[1] == 65000, "ToUInt16VecAlloc failed.\n");
+        CoTaskMemFree(u16_alloc);
+        PropVariantClear(&pv);
+
+        hr = InitPropVariantFromInt32Vector(i32_in, 2, &pv);
+        ok(hr == S_OK && PropVariantGetInt32Elem(&pv, 0, &i32_elem) == S_OK && i32_elem == -100, "Int32Vec failed.\n");
+        ok(PropVariantToInt32Vector(&pv, i32_out, 4, &count) == S_OK && count == 2 && i32_out[1] == 200, "ToInt32Vec failed.\n");
+        ok(PropVariantToInt32VectorAlloc(&pv, &i32_alloc, &count) == S_OK && count == 2 && i32_alloc[0] == -100, "ToInt32VecAlloc failed.\n");
+        CoTaskMemFree(i32_alloc);
+        PropVariantClear(&pv);
+
+        hr = InitPropVariantFromUInt32Vector(u32_in, 3, &pv);
+        ok(hr == S_OK && PropVariantGetUInt32Elem(&pv, 2, &u32_elem) == S_OK && u32_elem == 30, "UInt32Vec failed.\n");
+        ok(PropVariantToUInt32Vector(&pv, u32_out, 4, &count) == S_OK && count == 3 && u32_out[2] == 30, "ToUInt32Vec failed.\n");
+        ok(PropVariantToUInt32VectorAlloc(&pv, &u32_alloc, &count) == S_OK && count == 3 && u32_alloc[1] == 20, "ToUInt32VecAlloc failed.\n");
+        CoTaskMemFree(u32_alloc);
+        PropVariantClear(&pv);
+
+        hr = InitPropVariantFromInt64Vector(i64_in, 2, &pv);
+        ok(hr == S_OK && PropVariantGetInt64Elem(&pv, 1, &i64_elem) == S_OK && i64_elem == 2000000000000LL, "Int64Vec failed.\n");
+        ok(PropVariantToInt64Vector(&pv, i64_out, 4, &count) == S_OK && count == 2 && i64_out[0] == -1000000000000LL, "ToInt64Vec failed.\n");
+        ok(PropVariantToInt64VectorAlloc(&pv, &i64_alloc, &count) == S_OK && count == 2 && i64_alloc[1] == 2000000000000LL, "ToInt64VecAlloc failed.\n");
+        CoTaskMemFree(i64_alloc);
+        PropVariantClear(&pv);
+
+        hr = InitPropVariantFromUInt64Vector(u64_in, 2, &pv);
+        ok(hr == S_OK && PropVariantGetUInt64Elem(&pv, 1, &u64_elem) == S_OK && u64_elem == 0x123456789abcdef0ULL, "UInt64Vec failed.\n");
+        ok(PropVariantToUInt64Vector(&pv, u64_out, 4, &count) == S_OK && count == 2 && u64_out[1] == 0x123456789abcdef0ULL, "ToUInt64Vec failed.\n");
+        ok(PropVariantToUInt64VectorAlloc(&pv, &u64_alloc, &count) == S_OK && count == 2 && u64_alloc[0] == 1ULL, "ToUInt64VecAlloc failed.\n");
+        CoTaskMemFree(u64_alloc);
+        PropVariantClear(&pv);
+
+        hr = InitPropVariantFromDoubleVector(dbl_in, 2, &pv);
+        ok(hr == S_OK && PropVariantGetDoubleElem(&pv, 1, &dbl_elem) == S_OK && dbl_elem == -2.25, "DoubleVec failed.\n");
+        ok(PropVariantToDoubleVector(&pv, dbl_out, 4, &count) == S_OK && count == 2 && dbl_out[0] == 1.5, "ToDoubleVec failed.\n");
+        ok(PropVariantToDoubleVectorAlloc(&pv, &dbl_alloc, &count) == S_OK && count == 2 && dbl_alloc[1] == -2.25, "ToDoubleVecAlloc failed.\n");
+        CoTaskMemFree(dbl_alloc);
+        PropVariantClear(&pv);
+
+        /* FileTime vector */
+        fts[0].dwLowDateTime = 0x1000; fts[0].dwHighDateTime = 0x01d00000;
+        fts[1].dwLowDateTime = 0x2000; fts[1].dwHighDateTime = 0x01d00001;
+        hr = InitPropVariantFromFileTimeVector(fts, 2, &pv);
+        ok(hr == S_OK && pv.vt == (VT_VECTOR | VT_FILETIME) && pv.cafiletime.cElems == 2, "InitFTVec failed.\n");
+        PropVariantClear(&pv);
+
+        /* PropVariantToStringVectorAlloc accepts scalar string as 1-element array! */
+        init_pv_str(L"solo", &pv);
+        hr = PropVariantToStringVectorAlloc(&pv, &str_alloc, &count);
+        ok(hr == S_OK && count == 1 && !wcscmp(str_alloc[0], L"solo"), "Scalar StringVecAlloc got hr %#lx count %lu.\n", hr, count);
+        CoTaskMemFree(str_alloc[0]);
+        CoTaskMemFree(str_alloc);
+        PropVariantClear(&pv);
+
+        /* Non-string vector helper rejects scalar */
+        init_pv_i4(42, &pv);
+        hr = PropVariantToInt32Vector(&pv, i32_out, 4, &count);
+        ok(hr == E_INVALIDARG && count == 0, "Scalar Int32Vector expected E_INVALIDARG, got %#lx.\n", hr);
+        /* GetBooleanElem non-zero VARIANT_BOOL(1) -> TRUE, failure leaves output unchanged */
+        pv.vt = VT_BOOL; pv.boolVal = 1;
+        b_elem = FALSE;
+        hr = PropVariantGetBooleanElem(&pv, 0, &b_elem);
+        ok(hr == S_OK && b_elem == TRUE, "GetBooleanElem(1) should return TRUE.\n");
+        b_elem = TRUE;
+        hr = PropVariantGetBooleanElem(&pv, 1, &b_elem);
+        ok(hr == E_INVALIDARG && b_elem == TRUE, "GetBooleanElem OOB should leave output unchanged.\n");
+    }
+
+    /* 3. InitPropVariantFromStringAsVector */
+    hr = InitPropVariantFromStringAsVector(NULL, &pv);
+    ok(hr == S_OK && pv.vt == VT_EMPTY, "FromStringAsVector(NULL) got hr %#lx vt %u.\n", hr, pv.vt);
+
+    hr = InitPropVariantFromStringAsVector(L"", &pv);
+    ok(hr == S_OK && pv.vt == (VT_VECTOR | VT_LPWSTR) && pv.calpwstr.cElems == 0,
+       "FromStringAsVector(empty) got hr %#lx vt %u c=%lu.\n", hr, pv.vt, pv.calpwstr.cElems);
+    PropVariantClear(&pv);
+
+    hr = InitPropVariantFromStringAsVector(L" ; ; ", &pv);
+    ok(hr == S_OK && pv.vt == (VT_VECTOR | VT_LPWSTR) && pv.calpwstr.cElems == 0,
+       "FromStringAsVector(semicolons) got hr %#lx c=%lu.\n", hr, pv.calpwstr.cElems);
+    PropVariantClear(&pv);
+
+    hr = InitPropVariantFromStringAsVector(L" a ; b ; ; \tc ", &pv);
+    ok(hr == S_OK && pv.vt == (VT_VECTOR | VT_LPWSTR) && pv.calpwstr.cElems == 3,
+       "FromStringAsVector tokens got hr %#lx c=%lu.\n", hr, pv.calpwstr.cElems);
+    if (pv.calpwstr.cElems == 3)
+    {
+        ok(!wcscmp(pv.calpwstr.pElems[0], L"a"), "tok[0]=%s.\n", wine_dbgstr_w(pv.calpwstr.pElems[0]));
+        ok(!wcscmp(pv.calpwstr.pElems[1], L"b"), "tok[1]=%s.\n", wine_dbgstr_w(pv.calpwstr.pElems[1]));
+        ok(!wcscmp(pv.calpwstr.pElems[2], L"\tc"), "tok[2]=%s.\n", wine_dbgstr_w(pv.calpwstr.pElems[2]));
+    }
+    PropVariantClear(&pv);
+
+    /* 4. InitPropVariantFromResource vs InitVariantFromResource */
+    hr = InitPropVariantFromResource(GetModuleHandleW(NULL), 100, &pv);
+    ok(hr == S_OK && pv.vt == VT_LPWSTR && !wcscmp(pv.pwszVal, L"Hello Propsys Resource"),
+       "InitPropVariantFromResource(100) got hr %#lx %s.\n", hr, wine_dbgstr_w(pv.pwszVal));
+    PropVariantClear(&pv);
+
+    hr = InitPropVariantFromResource(GetModuleHandleW(NULL), 999, &pv);
+    ok(hr == S_OK && pv.vt == VT_LPWSTR && !wcscmp(pv.pwszVal, L""),
+       "InitPropVariantFromResource(missing) expected S_OK + empty, got hr %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    hr = InitVariantFromResource(GetModuleHandleW(NULL), 100, &v);
+    ok(hr == S_OK && V_VT(&v) == VT_BSTR && !wcscmp(V_BSTR(&v), L"Hello Propsys Resource"),
+       "InitVariantFromResource(100) got hr %#lx.\n", hr);
+    VariantClear(&v);
+
+    hr = InitVariantFromResource(GetModuleHandleW(NULL), 999, &v);
+    ok(FAILED(hr) && V_VT(&v) == VT_EMPTY, "InitVariantFromResource(missing) should fail, got %#lx.\n", hr);
+
+    /* 5. InitPropVariantFromStrRet / InitVariantFromStrRet & ToStrRet */
+    {
+        STRRET sr;
+        sr.uType = STRRET_CSTR;
+        strcpy(sr.cStr, "strret_cstr");
+        hr = InitPropVariantFromStrRet(&sr, NULL, &pv);
+        ok(hr == S_OK && pv.vt == VT_LPWSTR && !wcscmp(pv.pwszVal, L"strret_cstr"), "InitPVFromStrRet CSTR failed.\n");
+        PropVariantClear(&pv);
+
+        sr.uType = STRRET_CSTR;
+        strcpy(sr.cStr, "var_strret");
+        hr = InitVariantFromStrRet(&sr, NULL, &v);
+        ok(hr == S_OK && V_VT(&v) == VT_BSTR && !wcscmp(V_BSTR(&v), L"var_strret"), "InitVarFromStrRet CSTR failed.\n");
+        VariantClear(&v);
+
+        /* PropVariantToStrRet coerces VT_I4; VariantToStrRet rejects VT_I4 and VT_EMPTY */
+        init_pv_i4(789, &pv);
+        hr = PropVariantToStrRet(&pv, &sr);
+        ok(hr == S_OK && sr.uType == STRRET_WSTR && !wcscmp(sr.pOleStr, L"789"), "PVToStrRet(I4) failed %#lx.\n", hr);
+        CoTaskMemFree(sr.pOleStr);
+
+        V_VT(&v) = VT_I4; V_I4(&v) = 789;
+        hr = VariantToStrRet(&v, &sr);
+        ok(hr == E_INVALIDARG, "VariantToStrRet(I4) expected E_INVALIDARG, got %#lx.\n", hr);
+        V_VT(&v) = VT_EMPTY;
+        hr = VariantToStrRet(&v, &sr);
+        ok(hr == E_INVALIDARG, "VariantToStrRet(EMPTY) expected E_INVALIDARG, got %#lx.\n", hr);
+        init_var_str(L"ok_bstr", &v);
+        hr = VariantToStrRet(&v, &sr);
+        ok(hr == S_OK && sr.uType == STRRET_WSTR && !wcscmp(sr.pOleStr, L"ok_bstr"), "VariantToStrRet(BSTR) failed.\n");
+        CoTaskMemFree(sr.pOleStr);
+        VariantClear(&v);
+    }
+
+    /* 6. InitPropVariantFromPropVariantVectorElem & InitPropVariantVectorFromPropVariant */
+    {
+        static PCWSTR strs[] = { L"first", L"second" };
+        hr = InitPropVariantFromStringVector(strs, 2, &pv);
+        ok(hr == S_OK, "InitStringVec failed.\n");
+        hr = InitPropVariantFromPropVariantVectorElem(&pv, 1, &elem_pv);
+        ok(hr == S_OK && elem_pv.vt == VT_LPWSTR && !wcscmp(elem_pv.pwszVal, L"second"), "FromPVVecElem(1) failed.\n");
+        PropVariantClear(&elem_pv);
+        hr = InitPropVariantFromPropVariantVectorElem(&pv, 5, &elem_pv);
+        ok(hr == E_INVALIDARG, "FromPVVecElem OOB expected E_INVALIDARG, got %#lx.\n", hr);
+        PropVariantClear(&pv);
+
+        /* Scalar at index 0 */
+        init_pv_i4(55, &pv);
+        hr = InitPropVariantFromPropVariantVectorElem(&pv, 0, &elem_pv);
+        ok(hr == S_OK && elem_pv.vt == VT_I4 && elem_pv.lVal == 55, "FromPVVecElem scalar(0) failed.\n");
+
+        /* InitPropVariantVectorFromPropVariant */
+        hr = InitPropVariantVectorFromPropVariant(&pv, &elem_pv);
+        ok(hr == S_OK && elem_pv.vt == (VT_VECTOR | VT_I4) && elem_pv.cal.cElems == 1 && elem_pv.cal.pElems[0] == 55,
+           "VectorFromPV(I4) failed %#lx.\n", hr);
+        PropVariantClear(&elem_pv);
+
+        init_pv_str(L"x;y", &pv);
+        hr = InitPropVariantVectorFromPropVariant(&pv, &elem_pv);
+        ok(hr == S_OK && elem_pv.vt == (VT_VECTOR | VT_LPWSTR) && elem_pv.calpwstr.cElems == 2,
+           "VectorFromPV(LPWSTR) failed %#lx.\n", hr);
+        PropVariantClear(&elem_pv);
+        PropVariantClear(&pv);
+
+        PropVariantInit(&pv);
+        hr = InitPropVariantVectorFromPropVariant(&pv, &elem_pv);
+        ok(hr == E_FAIL, "VectorFromPV(EMPTY) expected E_FAIL, got %#lx.\n", hr);
+        pv.vt = VT_R4; pv.fltVal = 1.0f;
+        hr = InitPropVariantVectorFromPropVariant(&pv, &elem_pv);
+        ok(hr == E_FAIL, "VectorFromPV(R4) expected E_FAIL, got %#lx.\n", hr);
+    }
+
+    /* 7. InitVariantFrom*Array, VariantGet*Elem, VariantTo*Array* */
+    {
+        static const BOOL b_in[] = { TRUE, FALSE };
+        static const SHORT i16_in[] = { -5, 10 };
+        static const USHORT u16_in[] = { 5, 50000 };
+        static const LONG i32_in[] = { -10, 20 };
+        static const ULONG u32_in[] = { 100, 200 };
+        static const LONGLONG i64_in[] = { -9999999999LL, 8888888888LL };
+        static const ULONGLONG u64_in[] = { 111ULL, 222ULL };
+        static const DOUBLE dbl_in[] = { 0.5, 1.5 };
+        static PCWSTR s_in[] = { L"hi", NULL, L"there" };
+        FILETIME ft_in[2];
+        SYSTEMTIME st;
+        BOOL b_out[4], b_e, *b_a;
+        SHORT i16_out[4], i16_e, *i16_a;
+        USHORT u16_out[4], u16_e, *u16_a;
+        LONG i32_out[4], i32_e, *i32_a;
+        ULONG u32_out[4], u32_e, *u32_a;
+        LONGLONG i64_out[4], i64_e, *i64_a;
+        ULONGLONG u64_out[4], u64_e, *u64_a;
+        DOUBLE dbl_out[4], dbl_e, *dbl_a;
+        PWSTR s_out[4], s_e, *s_a;
+
+        ok(InitVariantFromBooleanArray(b_in, 2, &v) == S_OK && VariantGetElementCount(&v) == 2, "InitVarBoolArr failed.\n");
+        ok(VariantGetBooleanElem(&v, 0, &b_e) == S_OK && b_e == TRUE, "VarGetBoolElem failed.\n");
+        ok(VariantToBooleanArray(&v, b_out, 4, &count) == S_OK && count == 2 && b_out[1] == FALSE, "VarToBoolArr failed.\n");
+        ok(VariantToBooleanArrayAlloc(&v, &b_a, &count) == S_OK && count == 2 && b_a[0] == TRUE, "VarToBoolArrAlloc failed.\n");
+        CoTaskMemFree(b_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromInt16Array(i16_in, 2, &v) == S_OK && VariantGetInt16Elem(&v, 0, &i16_e) == S_OK && i16_e == -5, "VarInt16Arr failed.\n");
+        ok(VariantToInt16Array(&v, i16_out, 4, &count) == S_OK && count == 2 && i16_out[1] == 10, "VarToInt16Arr failed.\n");
+        ok(VariantToInt16ArrayAlloc(&v, &i16_a, &count) == S_OK && count == 2 && i16_a[0] == -5, "VarToInt16ArrAlloc failed.\n");
+        CoTaskMemFree(i16_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromUInt16Array(u16_in, 2, &v) == S_OK && VariantGetUInt16Elem(&v, 1, &u16_e) == S_OK && u16_e == 50000, "VarUInt16Arr failed.\n");
+        ok(VariantToUInt16Array(&v, u16_out, 4, &count) == S_OK && count == 2 && u16_out[0] == 5, "VarToUInt16Arr failed.\n");
+        ok(VariantToUInt16ArrayAlloc(&v, &u16_a, &count) == S_OK && count == 2 && u16_a[1] == 50000, "VarToUInt16ArrAlloc failed.\n");
+        CoTaskMemFree(u16_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromInt32Array(i32_in, 2, &v) == S_OK && VariantGetInt32Elem(&v, 1, &i32_e) == S_OK && i32_e == 20, "VarInt32Arr failed.\n");
+        ok(VariantToInt32Array(&v, i32_out, 1, &count) == TYPE_E_BUFFERTOOSMALL && count == 0, "VarToInt32Arr short failed.\n");
+        ok(VariantToInt32Array(&v, i32_out, 4, &count) == S_OK && count == 2 && i32_out[0] == -10, "VarToInt32Arr failed.\n");
+        ok(VariantToInt32ArrayAlloc(&v, &i32_a, &count) == S_OK && count == 2 && i32_a[1] == 20, "VarToInt32ArrAlloc failed.\n");
+        CoTaskMemFree(i32_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromUInt32Array(u32_in, 2, &v) == S_OK && VariantGetUInt32Elem(&v, 0, &u32_e) == S_OK && u32_e == 100, "VarUInt32Arr failed.\n");
+        ok(VariantToUInt32Array(&v, u32_out, 4, &count) == S_OK && count == 2 && u32_out[1] == 200, "VarToUInt32Arr failed.\n");
+        ok(VariantToUInt32ArrayAlloc(&v, &u32_a, &count) == S_OK && count == 2 && u32_a[0] == 100, "VarToUInt32ArrAlloc failed.\n");
+        CoTaskMemFree(u32_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromInt64Array(i64_in, 2, &v) == S_OK && VariantGetInt64Elem(&v, 1, &i64_e) == S_OK && i64_e == 8888888888LL, "VarInt64Arr failed.\n");
+        ok(VariantToInt64Array(&v, i64_out, 4, &count) == S_OK && count == 2 && i64_out[0] == -9999999999LL, "VarToInt64Arr failed.\n");
+        ok(VariantToInt64ArrayAlloc(&v, &i64_a, &count) == S_OK && count == 2 && i64_a[1] == 8888888888LL, "VarToInt64ArrAlloc failed.\n");
+        CoTaskMemFree(i64_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromUInt64Array(u64_in, 2, &v) == S_OK && VariantGetUInt64Elem(&v, 1, &u64_e) == S_OK && u64_e == 222ULL, "VarUInt64Arr failed.\n");
+        ok(VariantToUInt64Array(&v, u64_out, 4, &count) == S_OK && count == 2 && u64_out[0] == 111ULL, "VarToUInt64Arr failed.\n");
+        ok(VariantToUInt64ArrayAlloc(&v, &u64_a, &count) == S_OK && count == 2 && u64_a[1] == 222ULL, "VarToUInt64ArrAlloc failed.\n");
+        CoTaskMemFree(u64_a);
+        VariantClear(&v);
+
+        ok(InitVariantFromDoubleArray(dbl_in, 2, &v) == S_OK && VariantGetDoubleElem(&v, 0, &dbl_e) == S_OK && dbl_e == 0.5, "VarDoubleArr failed.\n");
+        ok(VariantToDoubleArray(&v, dbl_out, 4, &count) == S_OK && count == 2 && dbl_out[1] == 1.5, "VarToDoubleArr failed.\n");
+        ok(VariantToDoubleArrayAlloc(&v, &dbl_a, &count) == S_OK && count == 2 && dbl_a[0] == 0.5, "VarToDoubleArrAlloc failed.\n");
+        CoTaskMemFree(dbl_a);
+        VariantClear(&v);
+
+        /* StringArray with NULL element -> L"" */
+        ok(InitVariantFromStringArray(s_in, 3, &v) == S_OK && V_VT(&v) == (VT_ARRAY | VT_BSTR), "VarStringArr failed.\n");
+        ok(VariantGetStringElem(&v, 1, &s_e) == S_OK && !wcscmp(s_e, L""), "VarGetStringElem(NULL) failed.\n");
+        CoTaskMemFree(s_e);
+        ok(VariantToStringArray(&v, s_out, 4, &count) == S_OK && count == 3 && !wcscmp(s_out[0], L"hi") && !wcscmp(s_out[2], L"there"),
+           "VarToStringArr failed.\n");
+        CoTaskMemFree(s_out[0]); CoTaskMemFree(s_out[1]); CoTaskMemFree(s_out[2]);
+        ok(VariantToStringArrayAlloc(&v, &s_a, &count) == S_OK && count == 3 && !wcscmp(s_a[1], L""), "VarToStringArrAlloc failed.\n");
+        CoTaskMemFree(s_a[0]); CoTaskMemFree(s_a[1]); CoTaskMemFree(s_a[2]); CoTaskMemFree(s_a);
+        VariantClear(&v);
+
+        /* InitVariantFromFileTimeArray -> VT_ARRAY | VT_DATE */
+        memset(&st, 0, sizeof(st));
+        st.wYear = 2023; st.wMonth = 3; st.wDay = 15; st.wHour = 12;
+        SystemTimeToFileTime(&st, &ft_in[0]);
+        st.wDay = 16;
+        SystemTimeToFileTime(&st, &ft_in[1]);
+        hr = InitVariantFromFileTimeArray(ft_in, 2, &v);
+        ok(hr == S_OK && V_VT(&v) == (VT_ARRAY | VT_DATE) && VariantGetElementCount(&v) == 2,
+           "InitVarFTArr got hr %#lx vt %u.\n", hr, V_VT(&v));
+        VariantClear(&v);
+    }
+
+    /* 8. *WithDefault helpers: VT_EMPTY -> default, VT_NULL -> 0/FALSE */
+    PropVariantInit(&pv);
+    ok(PropVariantToBooleanWithDefault(&pv, TRUE) == TRUE, "PV BoolWithDefault(EMPTY).\n");
+    ok(PropVariantToInt16WithDefault(&pv, -7) == -7, "PV Int16WithDefault(EMPTY).\n");
+    ok(PropVariantToUInt16WithDefault(&pv, 7) == 7, "PV UInt16WithDefault(EMPTY).\n");
+    ok(PropVariantToInt32WithDefault(&pv, -77) == -77, "PV Int32WithDefault(EMPTY).\n");
+    ok(PropVariantToUInt32WithDefault(&pv, 77) == 77, "PV UInt32WithDefault(EMPTY).\n");
+    ok(PropVariantToInt64WithDefault(&pv, -777) == -777, "PV Int64WithDefault(EMPTY).\n");
+    ok(PropVariantToUInt64WithDefault(&pv, 777) == 777, "PV UInt64WithDefault(EMPTY).\n");
+    ok(PropVariantToDoubleWithDefault(&pv, 3.5) == 3.5, "PV DoubleWithDefault(EMPTY).\n");
+
+    pv.vt = VT_NULL;
+    ok(PropVariantToBooleanWithDefault(&pv, TRUE) == FALSE, "PV BoolWithDefault(NULL) should be FALSE.\n");
+    ok(PropVariantToInt32WithDefault(&pv, -77) == 0, "PV Int32WithDefault(NULL) should be 0.\n");
+    ok(PropVariantToUInt32WithDefault(&pv, 77) == 0, "PV UInt32WithDefault(NULL) should be 0.\n");
+    ok(PropVariantToDoubleWithDefault(&pv, 3.5) == 0.0, "PV DoubleWithDefault(NULL) should be 0.0.\n");
+
+    /* PropVariantToStringWithDefault: NULL BSTR -> L"" vs NULL LPWSTR -> default */
+    pv.vt = VT_BSTR; pv.bstrVal = NULL;
+    ok(!wcscmp(PropVariantToStringWithDefault(&pv, L"def"), L""), "NULL BSTR should return empty string.\n");
+    pv.vt = VT_LPWSTR; pv.pwszVal = NULL;
+    ok(!wcscmp(PropVariantToStringWithDefault(&pv, L"def"), L"def"), "NULL LPWSTR should return default.\n");
+
+    VariantInit(&v);
+    ok(VariantToBooleanWithDefault(&v, TRUE) == TRUE, "Var BoolWithDefault(EMPTY).\n");
+    ok(VariantToInt16WithDefault(&v, -8) == -8, "Var Int16WithDefault(EMPTY).\n");
+    ok(VariantToUInt16WithDefault(&v, 8) == 8, "Var UInt16WithDefault(EMPTY).\n");
+    ok(VariantToInt32WithDefault(&v, -88) == -88, "Var Int32WithDefault(EMPTY).\n");
+    ok(VariantToUInt32WithDefault(&v, 88) == 88, "Var UInt32WithDefault(EMPTY).\n");
+    ok(VariantToInt64WithDefault(&v, -888) == -888, "Var Int64WithDefault(EMPTY).\n");
+    ok(VariantToUInt64WithDefault(&v, 888) == 888, "Var UInt64WithDefault(EMPTY).\n");
+    ok(VariantToDoubleWithDefault(&v, 2.5) == 2.5, "Var DoubleWithDefault(EMPTY).\n");
+
+    V_VT(&v) = VT_NULL;
+    ok(VariantToInt32WithDefault(&v, 99) == 0, "Var Int32WithDefault(NULL) should be 0.\n");
+    ok(VariantToBooleanWithDefault(&v, TRUE) == FALSE, "Var BoolWithDefault(NULL) should be FALSE.\n");
+
+    /* 9. VariantTo* scalar conversions, VariantToFileTime, VariantToDosDateTime, VariantToBuffer */
+    {
+        FILETIME ft_utc, ft_loc;
+        SYSTEMTIME st;
+        WORD dos_date, dos_time;
+        BYTE raw[4] = { 10, 20, 30, 40 }, raw_out[4] = { 0 };
+        PWSTR s_alloc = NULL;
+        BOOL b = FALSE;
+        SHORT s16 = 0; USHORT u16 = 0; LONG l32 = 0; ULONG u32 = 0;
+        LONGLONG l64 = 0; ULONGLONG u64 = 0; DOUBLE dbl = 0.0;
+
+        V_VT(&v) = VT_I4; V_I4(&v) = 1234;
+        ok(VariantToInt16(&v, &s16) == S_OK && s16 == 1234, "VarToInt16 failed.\n");
+        ok(VariantToUInt16(&v, &u16) == S_OK && u16 == 1234, "VarToUInt16 failed.\n");
+        ok(VariantToInt32(&v, &l32) == S_OK && l32 == 1234, "VarToInt32 failed.\n");
+        ok(VariantToUInt32(&v, &u32) == S_OK && u32 == 1234, "VarToUInt32 failed.\n");
+        ok(VariantToInt64(&v, &l64) == S_OK && l64 == 1234, "VarToInt64 failed.\n");
+        ok(VariantToUInt64(&v, &u64) == S_OK && u64 == 1234, "VarToUInt64 failed.\n");
+        ok(VariantToDouble(&v, &dbl) == S_OK && dbl == 1234.0, "VarToDouble failed.\n");
+        ok(VariantToBoolean(&v, &b) == S_OK && b == TRUE, "VarToBoolean failed.\n");
+        ok(VariantToStringAlloc(&v, &s_alloc) == S_OK && !wcscmp(s_alloc, L"1234"), "VarToStringAlloc failed.\n");
+        CoTaskMemFree(s_alloc);
+
+        memset(&st, 0, sizeof(st));
+        st.wYear = 2022; st.wMonth = 7; st.wDay = 4; st.wHour = 14; st.wMinute = 30; st.wSecond = 0;
+        V_VT(&v) = VT_DATE;
+        SystemTimeToVariantTime(&st, &V_DATE(&v));
+        ok(VariantToFileTime(&v, PSTF_UTC, &ft_utc) == S_OK, "VarToFileTime(UTC) failed.\n");
+        ok(VariantToFileTime(&v, PSTF_LOCAL, &ft_loc) == S_OK, "VarToFileTime(LOCAL) failed.\n");
+        dos_date = dos_time = 0;
+        ok(VariantToDosDateTime(&v, &dos_date, &dos_time) == S_OK && dos_date != 0, "VarToDosDateTime failed.\n");
+
+        V_VT(&v) = VT_I4; V_I4(&v) = 1;
+        ok(VariantToFileTime(&v, PSTF_UTC, &ft_utc) == E_INVALIDARG, "VarToFileTime(I4) should fail.\n");
+        ok(VariantToDosDateTime(&v, &dos_date, &dos_time) == E_INVALIDARG && dos_date == 0 && dos_time == 0,
+           "VarToDosDateTime(I4) should fail and zero outputs.\n");
+
+        InitVariantFromBuffer(raw, 4, &v);
+        ok(VariantToBuffer(&v, raw_out, 4) == S_OK && !memcmp(raw, raw_out, 4), "VariantToBuffer failed.\n");
+        ok(VariantToBuffer(&v, raw_out, 5) == E_FAIL, "VariantToBuffer(5) expected E_FAIL.\n");
+        VariantClear(&v);
+    }
+}
+
+static void test_SHGetPropertyStoreForWindow(void)
+{
+    typedef HRESULT (WINAPI *pSHGetPropertyStoreForWindow_t)(HWND, REFIID, void **);
+    HMODULE hpropsys;
+    pSHGetPropertyStoreForWindow_t pSHGetPropertyStoreForWindow, pByOrd;
+    IPropertyStore *store1 = NULL, *store2 = NULL;
+    IUnknown *unk = NULL;
+    HWND hwnd;
+    PROPVARIANT pv, out_pv;
+    PROPERTYKEY custom_key, enum_key;
+    WCHAR key_str[PKEYSTR_MAX], big_str[270];
+    DWORD count = 0;
+    HANDLE prop_handle;
+    HRESULT hr;
+    int i;
+
+    hpropsys = GetModuleHandleW(L"propsys.dll");
+    ok(hpropsys != NULL, "propsys.dll not loaded.\n");
+    pSHGetPropertyStoreForWindow = (pSHGetPropertyStoreForWindow_t)GetProcAddress(hpropsys, "SHGetPropertyStoreForWindow");
+    pByOrd = (pSHGetPropertyStoreForWindow_t)GetProcAddress(hpropsys, MAKEINTRESOURCEA(4));
+    ok(pSHGetPropertyStoreForWindow != NULL, "SHGetPropertyStoreForWindow export missing.\n");
+    ok(pSHGetPropertyStoreForWindow == pByOrd, "SHGetPropertyStoreForWindow ordinal 4 mismatch.\n");
+    if (!pSHGetPropertyStoreForWindow) return;
+
+    /* Invalid parameter checks */
+    hr = pSHGetPropertyStoreForWindow(NULL, &IID_IPropertyStore, (void **)&store1);
+    ok(hr == E_INVALIDARG, "hwnd=NULL expected E_INVALIDARG, got %#lx.\n", hr);
+
+    hwnd = CreateWindowExW(0, L"STATIC", L"propsys_win_test", WS_OVERLAPPEDWINDOW,
+                           0, 0, 100, 100, NULL, NULL, NULL, NULL);
+    ok(hwnd != NULL, "CreateWindowExW failed (%lu).\n", GetLastError());
+    if (!hwnd) return;
+
+    hr = pSHGetPropertyStoreForWindow(hwnd, &IID_IPropertyStore, NULL);
+    ok(hr == E_POINTER, "ppv=NULL expected E_POINTER, got %#lx.\n", hr);
+
+    unk = (IUnknown *)0xdeadbeef;
+    hr = pSHGetPropertyStoreForWindow(hwnd, &IID_IDispatch, (void **)&unk);
+    ok(hr == E_NOINTERFACE && unk == NULL, "IID_IDispatch expected E_NOINTERFACE+NULL, got %#lx %p.\n", hr, unk);
+
+    CoInitialize(NULL);
+
+    hr = pSHGetPropertyStoreForWindow(hwnd, &IID_IPropertyStore, (void **)&store1);
+    ok(hr == S_OK && store1 != NULL, "SHGetPropertyStoreForWindow(store1) failed %#lx.\n", hr);
+    hr = pSHGetPropertyStoreForWindow(hwnd, &IID_IPropertyStore, (void **)&store2);
+    ok(hr == S_OK && store2 != NULL, "SHGetPropertyStoreForWindow(store2) failed %#lx.\n", hr);
+
+    /* Initial count == 0 */
+    hr = IPropertyStore_GetCount(store1, &count);
+    ok(hr == S_OK && count == 0, "Initial GetCount got hr %#lx count %lu.\n", hr, count);
+
+    /* Known key: PKEY_AppUserModel_ID -> coerced string, GetValue returns S_OK */
+    init_pv_str(L"Kombucha.Test.AppId", &pv);
+    hr = IPropertyStore_SetValue(store1, &PKEY_AppUserModel_ID, &pv);
+    ok(hr == S_OK, "SetValue(AppUserModel_ID) failed %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    /* Read back via second independent wrapper & verify Win32 GetPropW atom */
+    PropVariantInit(&out_pv);
+    hr = IPropertyStore_GetValue(store2, &PKEY_AppUserModel_ID, &out_pv);
+    ok(hr == S_OK && out_pv.vt == VT_LPWSTR && !wcscmp(out_pv.pwszVal, L"Kombucha.Test.AppId"),
+       "GetValue(AppUserModel_ID) via store2 got hr %#lx vt %u %s.\n", hr, out_pv.vt, wine_dbgstr_w(out_pv.pwszVal));
+    PropVariantClear(&out_pv);
+
+    PSStringFromPropertyKey(&PKEY_AppUserModel_ID, key_str, ARRAY_SIZE(key_str));
+    prop_handle = GetPropW(hwnd, key_str);
+    ok(prop_handle != NULL, "Expected underlying Win32 HWND prop for %s.\n", wine_dbgstr_w(key_str));
+
+    /* Custom unregistered key: GetValue returns S_FALSE with VT_LPWSTR */
+    custom_key.fmtid = dummy_guid;
+    custom_key.pid = 42;
+    init_pv_i4(1234, &pv);
+    hr = IPropertyStore_SetValue(store1, &custom_key, &pv);
+    ok(hr == S_OK, "SetValue(custom_key) failed %#lx.\n", hr);
+    PropVariantInit(&out_pv);
+    hr = IPropertyStore_GetValue(store2, &custom_key, &out_pv);
+    ok(hr == S_FALSE && out_pv.vt == VT_LPWSTR && !wcscmp(out_pv.pwszVal, L"1234"),
+       "GetValue(unregistered) expected S_FALSE + L\"1234\", got hr %#lx vt %u %s.\n",
+       hr, out_pv.vt, wine_dbgstr_w(out_pv.pwszVal));
+    PropVariantClear(&out_pv);
+
+    /* VT_NULL sentinel round-trip */
+    pv.vt = VT_NULL;
+    hr = IPropertyStore_SetValue(store1, &custom_key, &pv);
+    ok(hr == S_OK, "SetValue(VT_NULL) failed %#lx.\n", hr);
+    PropVariantInit(&out_pv);
+    hr = IPropertyStore_GetValue(store2, &custom_key, &out_pv);
+    ok(hr == S_OK && out_pv.vt == VT_NULL, "GetValue(VT_NULL sentinel) got hr %#lx vt %u.\n", hr, out_pv.vt);
+
+    /* Count == 2 and GetAt enumerates both */
+    hr = IPropertyStore_GetCount(store1, &count);
+    ok(hr == S_OK && count == 2, "GetCount expected 2, got hr %#lx count %lu.\n", hr, count);
+    hr = IPropertyStore_GetAt(store1, 0, &enum_key);
+    ok(hr == S_OK, "GetAt(0) failed %#lx.\n", hr);
+    hr = IPropertyStore_GetAt(store1, 1, &enum_key);
+    ok(hr == S_OK, "GetAt(1) failed %#lx.\n", hr);
+    hr = IPropertyStore_GetAt(store1, 2, &enum_key);
+    ok(FAILED(hr), "GetAt(2) OOB should fail, got %#lx.\n", hr);
+
+    /* Commit is a no-op returning S_OK */
+    ok(IPropertyStore_Commit(store1) == S_OK, "Commit failed.\n");
+
+    /* >= 260 char string -> STRSAFE_E_INSUFFICIENT_BUFFER */
+    for (i = 0; i < 265; i++) big_str[i] = 'X';
+    big_str[265] = 0;
+    init_pv_str(big_str, &pv);
+    hr = IPropertyStore_SetValue(store1, &PKEY_AppUserModel_ID, &pv);
+    ok(hr == STRSAFE_E_INSUFFICIENT_BUFFER, "Long string expected STRSAFE_E_INSUFFICIENT_BUFFER, got %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    /* VT_EMPTY removes property and underlying HWND prop */
+    PropVariantInit(&pv);
+    hr = IPropertyStore_SetValue(store1, &PKEY_AppUserModel_ID, &pv);
+    ok(hr == S_OK, "SetValue(VT_EMPTY) AppUserModel_ID failed %#lx.\n", hr);
+    ok(GetPropW(hwnd, key_str) == NULL, "Expected HWND prop removed after VT_EMPTY.\n");
+
+    hr = IPropertyStore_SetValue(store1, &custom_key, &pv);
+    ok(hr == S_OK, "SetValue(VT_EMPTY) custom_key failed %#lx.\n", hr);
+    hr = IPropertyStore_GetCount(store1, &count);
+    ok(hr == S_OK && count == 0, "Expected 0 props after cleanup, got %lu.\n", count);
+
+    /* Destroy HWND -> GetValue returns S_OK+VT_EMPTY, SetValue returns ERROR_INVALID_WINDOW_HANDLE */
+    DestroyWindow(hwnd);
+    PropVariantInit(&out_pv);
+    out_pv.vt = VT_I4;
+    hr = IPropertyStore_GetValue(store1, &PKEY_AppUserModel_ID, &out_pv);
+    ok(hr == S_OK && out_pv.vt == VT_EMPTY, "Destroyed HWND GetValue got hr %#lx vt %u.\n", hr, out_pv.vt);
+    init_pv_str(L"after_destroy", &pv);
+    hr = IPropertyStore_SetValue(store1, &PKEY_AppUserModel_ID, &pv);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE),
+       "Destroyed HWND SetValue expected ERROR_INVALID_WINDOW_HANDLE, got %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    IPropertyStore_Release(store2);
+    IPropertyStore_Release(store1);
+    CoUninitialize();
+}
+
+static void test_InMemoryPropertyStore_serialization_and_adapters(void)
+{
+    IPropertyStore *store1 = NULL, *store2 = NULL, *stg_store = NULL;
+    IPropertyStoreCache *cache = NULL;
+    IPersistSerializedPropStorage *ser1 = NULL, *ser2 = NULL;
+    IPersistSerializedPropStorage2 *ser2_ex = NULL;
+    INamedPropertyStore *named1 = NULL, *named2 = NULL;
+    IPersistStream *pstm1 = NULL, *pstm2 = NULL;
+    IMarshal *marshal = NULL;
+    IStorage *stg = NULL;
+    IPropertySetStorage *pss = NULL;
+    IPropertyStorage *ps = NULL;
+    IPropertyStoreCapabilities *caps = NULL;
+    IPropertyDescription *pdesc = NULL;
+    SERIALIZEDPROPSTORAGE *blob = NULL;
+    DWORD cb = 0, cb_size = 0, count = 0;
+    PROPVARIANT pv, pv_out;
+    PROPERTYKEY pkey1, pkey2, enum_key;
+    PSC_STATE state;
+    BYTE *buf;
+    BYTE bad_magic[32] = { 28, 0, 0, 0, 'B', 'A', 'D', '!', 0 };
+    WCHAR disp_buf[128];
+    WCHAR *disp_alloc = NULL, *img_ref = NULL;
+    HRESULT hr;
+
+    /* 0. Uninitialized COM checks for PSFormatForDisplay*, PSGetPropertyDescriptionByName */
+    init_pv_str(L"test", &pv);
+    disp_buf[0] = 'Z';
+    hr = PSFormatForDisplay(&PKEY_Title, &pv, PDFF_DEFAULT, disp_buf, ARRAY_SIZE(disp_buf));
+    ok(hr == CO_E_NOTINITIALIZED && disp_buf[0] == 0, "PSFormatForDisplay(uninit) got %#lx.\n", hr);
+    hr = PSFormatForDisplayAlloc(&PKEY_Title, &pv, PDFF_DEFAULT, &disp_alloc);
+    ok(hr == CO_E_NOTINITIALIZED && disp_alloc == NULL, "PSFormatForDisplayAlloc(uninit) got %#lx.\n", hr);
+    hr = PSGetPropertyDescriptionByName(L"System.Title", &IID_IPropertyDescription, (void **)&pdesc);
+    ok(hr == CO_E_NOTINITIALIZED && pdesc == NULL, "PSGetPropertyDescriptionByName(uninit) got %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    CoInitialize(NULL);
+
+    /* 1. IPersistSerializedPropStorage / 2 + INamedPropertyStore + IPersistStream */
+    hr = PSCreateMemoryPropertyStore(&IID_IPropertyStore, (void **)&store1);
+    ok(hr == S_OK, "PSCreateMemoryPropertyStore failed %#lx.\n", hr);
+    hr = IPropertyStore_QueryInterface(store1, &IID_IPersistSerializedPropStorage, (void **)&ser1);
+    ok(hr == S_OK, "QI IPersistSerializedPropStorage failed %#lx.\n", hr);
+    hr = IPropertyStore_QueryInterface(store1, &IID_IPersistSerializedPropStorage2, (void **)&ser2_ex);
+    ok(hr == S_OK, "QI IPersistSerializedPropStorage2 failed %#lx.\n", hr);
+    hr = IPropertyStore_QueryInterface(store1, &IID_INamedPropertyStore, (void **)&named1);
+    ok(hr == S_OK, "QI INamedPropertyStore failed %#lx.\n", hr);
+    hr = IPropertyStore_QueryInterface(store1, &IID_IPropertyStoreCache, (void **)&cache);
+    ok(hr == S_OK, "QI IPropertyStoreCache failed %#lx.\n", hr);
+    hr = IPropertyStore_QueryInterface(store1, &IID_IPersistStream, (void **)&pstm1);
+    ok(hr == S_OK, "QI IPersistStream failed %#lx.\n", hr);
+
+    /* FPSPS_TREAT_NEW_VALUES_AS_DIRTY marks new values PSC_DIRTY */
+    hr = IPersistSerializedPropStorage_SetFlags(ser1, FPSPS_TREAT_NEW_VALUES_AS_DIRTY);
+    ok(hr == S_OK, "SetFlags(TREAT_NEW_VALUES_AS_DIRTY) failed %#lx.\n", hr);
+
+    pkey1.fmtid = dummy_guid; pkey1.pid = 10;
+    pkey2.fmtid = expect_guid; pkey2.pid = 20;
+    init_pv_str(L"SerializedTitle", &pv);
+    hr = IPropertyStore_SetValue(store1, &pkey1, &pv);
+    ok(hr == S_OK, "SetValue pkey1 failed %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    state = PSC_NORMAL;
+    hr = IPropertyStoreCache_GetState(cache, &pkey1, &state);
+    ok(hr == S_OK && state == PSC_DIRTY, "Expected PSC_DIRTY, got hr %#lx state %d.\n", hr, state);
+
+    init_pv_ui4(0x12345, &pv);
+    hr = IPropertyStore_SetValue(store1, &pkey2, &pv);
+    ok(hr == S_OK, "SetValue pkey2 failed %#lx.\n", hr);
+
+    init_pv_str(L"NamedValue", &pv);
+    hr = INamedPropertyStore_SetNamedValue(named1, L"CustomName", &pv);
+    ok(hr == S_OK, "SetNamedValue failed %#lx.\n", hr);
+    PropVariantClear(&pv);
+
+    /* GetPropertyStorage + GetPropertyStorageSize + GetPropertyStorageBuffer */
+    hr = IPersistSerializedPropStorage_GetPropertyStorage(ser1, &blob, &cb);
+    ok(hr == S_OK && blob != NULL && cb > 0, "GetPropertyStorage failed %#lx cb=%lu.\n", hr, cb);
+
+    hr = IPersistSerializedPropStorage2_GetPropertyStorageSize(ser2_ex, &cb_size);
+    ok(hr == S_OK && cb_size == cb, "GetPropertyStorageSize got %#lx %lu vs %lu.\n", hr, cb_size, cb);
+
+    buf = HeapAlloc(GetProcessHeap(), 0, cb);
+    memset(buf, 0xCC, cb);
+    hr = IPersistSerializedPropStorage2_GetPropertyStorageBuffer(ser2_ex, (SERIALIZEDPROPSTORAGE *)buf, cb - 1, &cb_size);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER) && buf[0] == 0,
+       "Short GetPropertyStorageBuffer got %#lx buf[0]=%x.\n", hr, buf[0]);
+
+    hr = IPersistSerializedPropStorage2_GetPropertyStorageBuffer(ser2_ex, (SERIALIZEDPROPSTORAGE *)buf, cb, &cb_size);
+    ok(hr == S_OK && cb_size == cb && !memcmp(buf, blob, cb), "Exact GetPropertyStorageBuffer failed %#lx.\n", hr);
+    HeapFree(GetProcessHeap(), 0, buf);
+
+    /* Direct queries: PSGetPropertyFromPropertyStorage & PSGetNamedPropertyFromPropertyStorage */
+    PropVariantInit(&pv_out);
+    hr = PSGetPropertyFromPropertyStorage(blob, cb, &pkey1, &pv_out);
+    ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"SerializedTitle"),
+       "PSGetPropertyFromPropertyStorage(pkey1) got hr %#lx.\n", hr);
+    PropVariantClear(&pv_out);
+
+    hr = PSGetPropertyFromPropertyStorage(blob, cb, &pkey2, &pv_out);
+    ok(hr == S_OK && pv_out.vt == VT_UI4 && pv_out.ulVal == 0x12345,
+       "PSGetPropertyFromPropertyStorage(pkey2) got hr %#lx val %#lx.\n", hr, pv_out.ulVal);
+
+    hr = PSGetNamedPropertyFromPropertyStorage(blob, cb, L"CustomName", &pv_out);
+    ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"NamedValue"),
+       "PSGetNamedPropertyFromPropertyStorage got hr %#lx.\n", hr);
+    PropVariantClear(&pv_out);
+
+    /* Round-trip into a second store via SetPropertyStorage */
+    hr = PSCreateMemoryPropertyStore(&IID_IPropertyStore, (void **)&store2);
+    ok(hr == S_OK, "store2 failed.\n");
+    IPropertyStore_QueryInterface(store2, &IID_IPersistSerializedPropStorage, (void **)&ser2);
+    IPropertyStore_QueryInterface(store2, &IID_INamedPropertyStore, (void **)&named2);
+
+    /* Bad magic -> STG_E_OLDFORMAT, truncated -> ERROR_INVALID_DATA */
+    hr = IPersistSerializedPropStorage_SetPropertyStorage(ser2, (PCUSERIALIZEDPROPSTORAGE)bad_magic, sizeof(bad_magic));
+    ok(hr == STG_E_OLDFORMAT, "Bad magic expected STG_E_OLDFORMAT, got %#lx.\n", hr);
+    hr = IPersistSerializedPropStorage_SetPropertyStorage(ser2, blob, 6);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_INVALID_DATA), "Truncated expected ERROR_INVALID_DATA, got %#lx.\n", hr);
+
+    hr = IPersistSerializedPropStorage_SetPropertyStorage(ser2, blob, cb);
+    ok(hr == S_OK, "SetPropertyStorage round-trip failed %#lx.\n", hr);
+
+    hr = IPropertyStore_GetValue(store2, &pkey1, &pv_out);
+    ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"SerializedTitle"), "Round-trip pkey1 failed.\n");
+    PropVariantClear(&pv_out);
+
+    hr = IPropertyStore_GetValue(store2, &pkey2, &pv_out);
+    ok(hr == S_OK && pv_out.vt == VT_UI4 && pv_out.ulVal == 0x12345, "Round-trip pkey2 failed.\n");
+
+    hr = INamedPropertyStore_GetNamedValue(named2, L"CustomName", &pv_out);
+    ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"NamedValue"), "Round-trip named failed.\n");
+    PropVariantClear(&pv_out);
+
+    /* FPSPS_READONLY -> SetValue returns STG_E_ACCESSDENIED */
+    hr = IPersistSerializedPropStorage_SetFlags(ser2, FPSPS_READONLY);
+    ok(hr == S_OK, "SetFlags(READONLY) failed %#lx.\n", hr);
+    init_pv_i4(9, &pv);
+    hr = IPropertyStore_SetValue(store2, &pkey2, &pv);
+    ok(hr == STG_E_ACCESSDENIED, "Readonly SetValue expected STG_E_ACCESSDENIED, got %#lx.\n", hr);
+
+    /* IPersistStream round-trip */
+    {
+        IStream *mem_stm = SHCreateMemStream(NULL, 0);
+        LARGE_INTEGER zero = {{ 0 }};
+        hr = IPersistStream_Save(pstm1, mem_stm, TRUE);
+        ok(hr == S_OK, "IPersistStream::Save failed %#lx.\n", hr);
+        IStream_Seek(mem_stm, zero, STREAM_SEEK_SET, NULL);
+        IPropertyStore_QueryInterface(store2, &IID_IPersistStream, (void **)&pstm2);
+        IPersistSerializedPropStorage_SetFlags(ser2, FPSPS_DEFAULT);
+        hr = IPersistStream_Load(pstm2, mem_stm);
+        ok(hr == S_OK, "IPersistStream::Load failed %#lx.\n", hr);
+        hr = IPropertyStore_GetValue(store2, &pkey2, &pv_out);
+        ok(hr == S_OK && pv_out.vt == VT_UI4 && pv_out.ulVal == 0x12345, "PersistStream round-trip failed.\n");
+        IPersistStream_Release(pstm2);
+        IStream_Release(mem_stm);
+    }
+
+    CoTaskMemFree(blob);
+    IPersistStream_Release(pstm1);
+    IPropertyStoreCache_Release(cache);
+    INamedPropertyStore_Release(named2);
+    INamedPropertyStore_Release(named1);
+    IPersistSerializedPropStorage2_Release(ser2_ex);
+    IPersistSerializedPropStorage_Release(ser2);
+    IPersistSerializedPropStorage_Release(ser1);
+    IPropertyStore_Release(store2);
+    IPropertyStore_Release(store1);
+
+    /* 2. CLSID_InMemoryPropertyStoreMarshalByValue supports IMarshal + CoMarshalInterface round-trip */
+    hr = CoCreateInstance(&CLSID_InMemoryPropertyStoreMarshalByValue, NULL, CLSCTX_INPROC_SERVER,
+                          &IID_IPropertyStore, (void **)&store1);
+    ok(hr == S_OK, "CoCreateInstance(MarshalByValue) failed %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        IStream *mstm = SHCreateMemStream(NULL, 0);
+        LARGE_INTEGER zero = {{ 0 }};
+
+        hr = IPropertyStore_QueryInterface(store1, &IID_IMarshal, (void **)&marshal);
+        ok(hr == S_OK && marshal != NULL, "MarshalByValue should support IMarshal, got %#lx.\n", hr);
+        if (marshal) IMarshal_Release(marshal);
+
+        init_pv_str(L"MarshaledVal", &pv);
+        IPropertyStore_SetValue(store1, &pkey1, &pv);
+        PropVariantClear(&pv);
+
+        hr = CoMarshalInterface(mstm, &IID_IPropertyStore, (IUnknown *)store1, MSHCTX_INPROC, NULL, MSHLFLAGS_NORMAL);
+        ok(hr == S_OK, "CoMarshalInterface failed %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            IStream_Seek(mstm, zero, STREAM_SEEK_SET, NULL);
+            store2 = NULL;
+            hr = CoUnmarshalInterface(mstm, &IID_IPropertyStore, (void **)&store2);
+            ok(hr == S_OK && store2 != NULL, "CoUnmarshalInterface failed %#lx.\n", hr);
+            if (store2)
+            {
+                hr = IPropertyStore_GetValue(store2, &pkey1, &pv_out);
+                ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"MarshaledVal"),
+                   "Unmarshaled value mismatch hr=%#lx.\n", hr);
+                PropVariantClear(&pv_out);
+                IPropertyStore_Release(store2);
+            }
+        }
+        IStream_Release(mstm);
+        IPropertyStore_Release(store1);
+    }
+
+    /* 3. StgSerializePropVariant / StgDeserializePropVariant */
+    {
+        SERIALIZEDPROPERTYVALUE *spv = NULL;
+        ULONG spv_cb = 0;
+
+        init_pv_str(L"OLEPS_Test", &pv);
+        hr = StgSerializePropVariant(&pv, &spv, &spv_cb);
+        ok(hr == S_OK && spv != NULL && spv_cb > 0, "StgSerializePropVariant(LPWSTR) failed %#lx.\n", hr);
+        PropVariantClear(&pv);
+        if (SUCCEEDED(hr))
+        {
+            PropVariantInit(&pv_out);
+            hr = StgDeserializePropVariant(spv, spv_cb, &pv_out);
+            ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"OLEPS_Test"),
+               "StgDeserializePropVariant(LPWSTR) got hr %#lx vt %u.\n", hr, pv_out.vt);
+            PropVariantClear(&pv_out);
+            CoTaskMemFree(spv);
+        }
+
+        init_pv_i8(-9876543210LL, &pv);
+        spv = NULL; spv_cb = 0;
+        hr = StgSerializePropVariant(&pv, &spv, &spv_cb);
+        ok(hr == S_OK && spv != NULL, "StgSerializePropVariant(I8) failed %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            PropVariantInit(&pv_out);
+            hr = StgDeserializePropVariant(spv, spv_cb, &pv_out);
+            ok(hr == S_OK && pv_out.vt == VT_I8 && pv_out.hVal.QuadPart == -9876543210LL,
+               "StgDeserializePropVariant(I8) failed %#lx.\n", hr);
+            CoTaskMemFree(spv);
+        }
+    }
+
+    /* 4. PSCreatePropertyStoreFromPropertySetStorage + PSCreatePropertyStoreFromObject */
+    hr = StgCreateDocfile(NULL, STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE | STGM_DELETEONRELEASE, 0, &stg);
+    ok(hr == S_OK && stg != NULL, "StgCreateDocfile failed %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = IStorage_QueryInterface(stg, &IID_IPropertySetStorage, (void **)&pss);
+        ok(hr == S_OK && pss != NULL, "QI IPropertySetStorage failed %#lx.\n", hr);
+
+        /* STGM_READ and STGM_WRITE reject SetValue & Commit with STG_E_ACCESSDENIED */
+        hr = PSCreatePropertyStoreFromPropertySetStorage(pss, STGM_READ, &IID_IPropertyStore, (void **)&stg_store);
+        ok(hr == S_OK, "FromPSS(STGM_READ) failed %#lx.\n", hr);
+        init_pv_i4(1, &pv);
+        ok(IPropertyStore_SetValue(stg_store, &pkey1, &pv) == STG_E_ACCESSDENIED, "STGM_READ SetValue.\n");
+        ok(IPropertyStore_Commit(stg_store) == STG_E_ACCESSDENIED, "STGM_READ Commit.\n");
+        IPropertyStore_Release(stg_store);
+
+        hr = PSCreatePropertyStoreFromPropertySetStorage(pss, STGM_WRITE, &IID_IPropertyStore, (void **)&stg_store);
+        ok(hr == S_OK, "FromPSS(STGM_WRITE) failed %#lx.\n", hr);
+        ok(IPropertyStore_SetValue(stg_store, &pkey1, &pv) == STG_E_ACCESSDENIED, "STGM_WRITE SetValue.\n");
+        ok(IPropertyStore_Commit(stg_store) == STG_E_ACCESSDENIED, "STGM_WRITE Commit.\n");
+        IPropertyStore_Release(stg_store);
+
+        /* STGM_READWRITE via PSCreatePropertyStoreFromObject */
+        hr = PSCreatePropertyStoreFromObject((IUnknown *)pss, STGM_READWRITE, &IID_IPropertyStore, (void **)&stg_store);
+        ok(hr == S_OK, "PSCreatePropertyStoreFromObject(PSS) failed %#lx.\n", hr);
+
+        hr = IPropertyStore_QueryInterface(stg_store, &IID_IPropertyStoreCapabilities, (void **)&caps);
+        ok(hr == S_OK && caps != NULL, "QI IPropertyStoreCapabilities failed %#lx.\n", hr);
+        if (caps)
+        {
+            ok(IPropertyStoreCapabilities_IsPropertyWritable(caps, &pkey1) == S_OK, "IsPropertyWritable failed.\n");
+            IPropertyStoreCapabilities_Release(caps);
+        }
+
+        /* Deferred write: visible in store before Commit, absent from underlying PSS until Commit */
+        init_pv_str(L"DocTitle", &pv);
+        hr = IPropertyStore_SetValue(stg_store, &pkey1, &pv);
+        ok(hr == S_OK, "PSS SetValue failed %#lx.\n", hr);
+        PropVariantClear(&pv);
+
+        hr = IPropertyStore_GetValue(stg_store, &pkey1, &pv_out);
+        ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"DocTitle"), "Deferred GetValue failed.\n");
+        PropVariantClear(&pv_out);
+
+        hr = IPropertySetStorage_Open(pss, &pkey1.fmtid, STGM_READ | STGM_SHARE_EXCLUSIVE, &ps);
+        ok(FAILED(hr), "Property set should not exist before Commit, got %#lx.\n", hr);
+        if (SUCCEEDED(hr)) IPropertyStorage_Release(ps);
+
+        hr = IPropertyStore_Commit(stg_store);
+        ok(hr == S_OK, "PSS Commit failed %#lx.\n", hr);
+
+        /* Fresh reader store sees committed property & GetCount/GetAt */
+        hr = PSCreatePropertyStoreFromPropertySetStorage(pss, STGM_READ, &IID_IPropertyStore, (void **)&store2);
+        ok(hr == S_OK, "Fresh PSS reader failed %#lx.\n", hr);
+        hr = IPropertyStore_GetCount(store2, &count);
+        ok(hr == S_OK && count == 1, "PSS GetCount expected 1, got hr %#lx count %lu.\n", hr, count);
+        hr = IPropertyStore_GetAt(store2, 0, &enum_key);
+        ok(hr == S_OK && IsEqualPropertyKey(enum_key, pkey1), "PSS GetAt mismatch.\n");
+        hr = IPropertyStore_GetValue(store2, &pkey1, &pv_out);
+        ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"DocTitle"), "Committed value mismatch.\n");
+        PropVariantClear(&pv_out);
+        IPropertyStore_Release(store2);
+
+        /* VT_EMPTY deletes property on Commit */
+        PropVariantInit(&pv);
+        hr = IPropertyStore_SetValue(stg_store, &pkey1, &pv);
+        ok(hr == S_OK, "PSS SetValue(EMPTY) failed %#lx.\n", hr);
+        hr = IPropertyStore_Commit(stg_store);
+        ok(hr == S_OK, "PSS Commit(delete) failed %#lx.\n", hr);
+
+        hr = PSCreatePropertyStoreFromPropertySetStorage(pss, STGM_READ, &IID_IPropertyStore, (void **)&store2);
+        ok(hr == S_OK, "Post-delete reader failed.\n");
+        hr = IPropertyStore_GetValue(store2, &pkey1, &pv_out);
+        ok(hr == S_OK && pv_out.vt == VT_EMPTY, "Deleted prop should read VT_EMPTY, got vt %u.\n", pv_out.vt);
+        IPropertyStore_Release(store2);
+
+        IPropertyStore_Release(stg_store);
+        IPropertySetStorage_Release(pss);
+        IStorage_Release(stg);
+    }
+
+    /* 5. PSFormatForDisplay / Alloc / PSFormatPropertyValue / PSGetPropertyValue / PSSetPropertyValue / PSGetPropertyDescriptionByName */
+    init_pv_str(L"Line1\r\nLine2\tEnd", &pv);
+    hr = PSFormatForDisplay(&pkey1, &pv, PDFF_DEFAULT, NULL, 10);
+    ok(hr == E_POINTER, "FormatForDisplay NULL buf got %#lx.\n", hr);
+    hr = PSFormatForDisplay(&pkey1, &pv, PDFF_DEFAULT, disp_buf, 0);
+    ok(hr == E_INVALIDARG, "FormatForDisplay cch=0 got %#lx.\n", hr);
+
+    /* Unregistered key fallback + \r\n\t sanitization */
+    hr = PSFormatForDisplay(&pkey1, &pv, PDFF_DEFAULT, disp_buf, ARRAY_SIZE(disp_buf));
+    ok(hr == S_OK && wcschr(disp_buf, '\r') == NULL && wcschr(disp_buf, '\n') == NULL && wcschr(disp_buf, '\t') == NULL,
+       "Unregistered format sanitization failed: hr=%#lx %s.\n", hr, wine_dbgstr_w(disp_buf));
+
+    /* Short buffer -> ERROR_INSUFFICIENT_BUFFER + disp_buf[0] == 0 */
+    disp_buf[0] = 'X';
+    hr = PSFormatForDisplay(&pkey1, &pv, PDFF_DEFAULT, disp_buf, 4);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER) && disp_buf[0] == 0,
+       "Short FormatForDisplay got hr %#lx buf[0]=%x.\n", hr, disp_buf[0]);
+    PropVariantClear(&pv);
+
+    /* VT_EMPTY -> S_FALSE + L"" */
+    PropVariantInit(&pv);
+    disp_alloc = NULL;
+    hr = PSFormatForDisplayAlloc(&pkey1, &pv, PDFF_DEFAULT, &disp_alloc);
+    ok(hr == S_FALSE && disp_alloc != NULL && !wcscmp(disp_alloc, L""),
+       "FormatForDisplayAlloc(EMPTY) got hr %#lx %s.\n", hr, wine_dbgstr_w(disp_alloc));
+    CoTaskMemFree(disp_alloc);
+
+    /* VT_UNKNOWN -> E_INVALIDARG */
+    pv.vt = VT_UNKNOWN; pv.punkVal = NULL;
+    disp_alloc = (WCHAR *)0xdead;
+    hr = PSFormatForDisplayAlloc(&pkey1, &pv, PDFF_DEFAULT, &disp_alloc);
+    ok(hr == E_INVALIDARG && disp_alloc == NULL, "FormatForDisplayAlloc(UNKNOWN) got hr %#lx.\n", hr);
+
+    /* Unregistered numeric & string vector fallback */
+    init_pv_i4(42, &pv);
+    hr = PSFormatForDisplayAlloc(&pkey1, &pv, PDFF_DEFAULT, &disp_alloc);
+    ok(hr == S_OK && disp_alloc != NULL && wcsstr(disp_alloc, L"42") != NULL,
+       "FormatForDisplayAlloc(I4) got hr %#lx %s.\n", hr, wine_dbgstr_w(disp_alloc));
+    CoTaskMemFree(disp_alloc);
+
+    {
+        static PCWSTR tags[] = { L"tag1", L"tag2" };
+        InitPropVariantFromStringVector(tags, 2, &pv);
+        hr = PSFormatForDisplayAlloc(&pkey1, &pv, PDFF_DEFAULT, &disp_alloc);
+        ok(hr == S_OK && !wcscmp(disp_alloc, L"tag1; tag2"),
+           "FormatForDisplayAlloc(vector) got hr %#lx %s.\n", hr, wine_dbgstr_w(disp_alloc));
+        CoTaskMemFree(disp_alloc);
+        PropVariantClear(&pv);
+    }
+
+    /* PSGetPropertyDescriptionByName (case-insensitive) + PSSet/GetPropertyValue + PSFormatPropertyValue + PDFF_PREFIXNAME */
+    hr = PSGetPropertyDescriptionByName(L"system.title", &IID_IPropertyDescription, (void **)&pdesc);
+    ok(hr == S_OK && pdesc != NULL, "PSGetPropertyDescriptionByName(system.title) failed %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = PSCreateMemoryPropertyStore(&IID_IPropertyStore, (void **)&store1);
+        ok(hr == S_OK, "MemStore failed.\n");
+        init_pv_str(L"My Document", &pv);
+        hr = PSSetPropertyValue(store1, pdesc, &pv);
+        ok(hr == S_OK, "PSSetPropertyValue failed %#lx.\n", hr);
+        PropVariantClear(&pv);
+
+        PropVariantInit(&pv_out);
+        hr = PSGetPropertyValue(store1, pdesc, &pv_out);
+        ok(hr == S_OK && pv_out.vt == VT_LPWSTR && !wcscmp(pv_out.pwszVal, L"My Document"),
+           "PSGetPropertyValue failed %#lx.\n", hr);
+        PropVariantClear(&pv_out);
+
+        disp_alloc = NULL;
+        hr = PSFormatPropertyValue(store1, pdesc, PDFF_PREFIXNAME, &disp_alloc);
+        ok(hr == S_OK && disp_alloc != NULL && wcsstr(disp_alloc, L"My Document") != NULL && wcschr(disp_alloc, ':') != NULL,
+           "PSFormatPropertyValue(PREFIXNAME) got hr %#lx %s.\n", hr, wine_dbgstr_w(disp_alloc));
+        CoTaskMemFree(disp_alloc);
+
+        /* IsValueCanonical checks */
+        PropVariantInit(&pv);
+        ok(IPropertyDescription_IsValueCanonical(pdesc, &pv) == S_OK, "IsValueCanonical(EMPTY) should be S_OK.\n");
+        pv.vt = VT_NULL;
+        ok(IPropertyDescription_IsValueCanonical(pdesc, &pv) == S_FALSE, "IsValueCanonical(NULL) should be S_FALSE.\n");
+        init_pv_str(L"Valid", &pv);
+        ok(IPropertyDescription_IsValueCanonical(pdesc, &pv) == S_OK, "IsValueCanonical(LPWSTR) should be S_OK.\n");
+        PropVariantClear(&pv);
+        init_pv_i4(5, &pv);
+        ok(IPropertyDescription_IsValueCanonical(pdesc, &pv) == S_FALSE, "IsValueCanonical(I4 for Title) should be S_FALSE.\n");
+
+        IPropertyStore_Release(store1);
+        IPropertyDescription_Release(pdesc);
+    }
+
+    /* Missing description -> TYPE_E_ELEMENTNOTFOUND */
+    pdesc = (IPropertyDescription *)0xdead;
+    hr = PSGetPropertyDescriptionByName(L"System.NoSuchProperty999", &IID_IPropertyDescription, (void **)&pdesc);
+    ok(hr == TYPE_E_ELEMENTNOTFOUND && pdesc == NULL, "Missing desc expected TYPE_E_ELEMENTNOTFOUND, got %#lx.\n", hr);
+
+    /* PSGetImageReferenceForValue */
+    init_pv_str(L"abc", &pv);
+    img_ref = (WCHAR *)0xdead;
+    hr = PSGetImageReferenceForValue(&pkey1, &pv, &img_ref);
+    ok(FAILED(hr) && img_ref == NULL, "PSGetImageReferenceForValue(unknown) got hr %#lx ptr %p.\n", hr, img_ref);
+    PropVariantClear(&pv);
+
+    /* 6. PSCoerceToCanonicalValue */
+    /* Unregistered key -> S_FALSE, value untouched */
+    init_pv_i4(99, &pv);
+    hr = PSCoerceToCanonicalValue(&pkey1, &pv);
+    ok(hr == S_FALSE && pv.vt == VT_I4 && pv.lVal == 99,
+       "Coerce unregistered expected S_FALSE+unchanged, got %#lx vt %u.\n", hr, pv.vt);
+
+    /* PKEY_Title (VT_LPWSTR): VT_NULL -> VT_EMPTY (S_OK), whitespace -> VT_EMPTY (INPLACE_S_TRUNCATED), vector -> joined string */
+    pv.vt = VT_NULL;
+    hr = PSCoerceToCanonicalValue(&PKEY_Title, &pv);
+    ok(hr == S_OK && pv.vt == VT_EMPTY, "Coerce Title(NULL) got %#lx vt %u.\n", hr, pv.vt);
+
+    init_pv_str(L"   \t  ", &pv);
+    hr = PSCoerceToCanonicalValue(&PKEY_Title, &pv);
+    ok(hr == INPLACE_S_TRUNCATED && pv.vt == VT_EMPTY, "Coerce Title(whitespace) got %#lx vt %u.\n", hr, pv.vt);
+
+    {
+        static PCWSTR parts[] = { L"Part1", L"Part2" };
+        InitPropVariantFromStringVector(parts, 2, &pv);
+        hr = PSCoerceToCanonicalValue(&PKEY_Title, &pv);
+        ok(SUCCEEDED(hr) && pv.vt == VT_LPWSTR && !wcscmp(pv.pwszVal, L"Part1; Part2"),
+           "Coerce Title(vector) got %#lx vt %u %s.\n", hr, pv.vt, wine_dbgstr_w(pv.pwszVal));
+        PropVariantClear(&pv);
+    }
+
+    /* PKEY_Keywords (VT_VECTOR | VT_LPWSTR): scalar string -> split vector */
+    init_pv_str(L"alpha; beta", &pv);
+    hr = PSCoerceToCanonicalValue(&PKEY_Keywords, &pv);
+    ok(SUCCEEDED(hr) && pv.vt == (VT_VECTOR | VT_LPWSTR) && pv.calpwstr.cElems == 2 &&
+       !wcscmp(pv.calpwstr.pElems[0], L"alpha") && !wcscmp(pv.calpwstr.pElems[1], L"beta"),
+       "Coerce Keywords(scalar) got %#lx vt %u c=%lu.\n", hr, pv.vt, pv.calpwstr.cElems);
+    PropVariantClear(&pv);
+
+    /* PKEY_Size (VT_UI8): valid string -> UI8, invalid string -> TYPE_E_TYPEMISMATCH + cleared VT_EMPTY */
+    init_pv_str(L"2048", &pv);
+    hr = PSCoerceToCanonicalValue(&PKEY_Size, &pv);
+    ok(hr == S_OK && pv.vt == VT_UI8 && pv.uhVal.QuadPart == 2048,
+       "Coerce Size(2048) got %#lx vt %u %I64u.\n", hr, pv.vt, pv.uhVal.QuadPart);
+
+    init_pv_str(L"not_a_size", &pv);
+    hr = PSCoerceToCanonicalValue(&PKEY_Size, &pv);
+    ok(hr == TYPE_E_TYPEMISMATCH && pv.vt == VT_EMPTY,
+       "Coerce Size(invalid) expected TYPE_E_TYPEMISMATCH+EMPTY, got %#lx vt %u.\n", hr, pv.vt);
+
+    /* PDFF_ALWAYSKB on PKEY_Size */
+    init_pv_ui8(2048, &pv);
+    disp_alloc = NULL;
+    hr = PSFormatForDisplayAlloc(&PKEY_Size, &pv, PDFF_ALWAYSKB, &disp_alloc);
+    ok(hr == S_OK && disp_alloc != NULL && wcsstr(disp_alloc, L"KB") != NULL,
+       "FormatForDisplayAlloc(PKEY_Size, ALWAYSKB) got hr %#lx %s.\n", hr, wine_dbgstr_w(disp_alloc));
+    CoTaskMemFree(disp_alloc);
+
+    CoUninitialize();
+}
+
 START_TEST(propsys)
 {
     test_InitPropVariantFromGUIDAsString();
@@ -3352,4 +5163,11 @@ START_TEST(propsys)
 
     test_PropertySystem();
     test_marshalling();
+
+    test_PropVariantChangeType_extended();
+    test_PropVariantCompareEx_extended();
+    test_PSPropertyBag();
+    test_Init_Get_Vector_WithDefault_helpers();
+    test_SHGetPropertyStoreForWindow();
+    test_InMemoryPropertyStore_serialization_and_adapters();
 }
