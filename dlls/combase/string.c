@@ -22,6 +22,7 @@
 #include "windows.h"
 #include "winerror.h"
 #include "hstring.h"
+#include "roerrorapi.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winstring);
@@ -72,6 +73,8 @@ static BOOL alloc_string(UINT32 len, HSTRING *out)
 
     priv->header.flags = 0;
     priv->header.length = len;
+    priv->header.padding1 = 0;
+    priv->header.padding2 = 0;
     priv->header.str = priv->buffer;
 
     priv->refcount = 1;
@@ -131,6 +134,8 @@ HRESULT WINAPI WindowsCreateStringReference(LPCWSTR ptr, UINT32 len,
 
     priv->header.str = ptr;
     priv->header.length = len;
+    priv->header.padding1 = 0;
+    priv->header.padding2 = 0;
     priv->header.flags = HSTRING_REFERENCE_FLAG;
 
     *out = (HSTRING)priv;
@@ -479,4 +484,249 @@ HRESULT WINAPI WindowsTrimStringEnd(HSTRING str1, HSTRING str2, HSTRING *out)
     }
     return (len < priv1->header.length) ? WindowsCreateString(priv1->header.str, len, out) :
                                    WindowsDuplicateString(str1, out);
+}
+
+/***********************************************************************
+ *      WindowsReplaceString (combase.@)
+ */
+HRESULT WINAPI WindowsReplaceString(HSTRING string, HSTRING string_replaced,
+                                    HSTRING string_replace_with, HSTRING *new_string)
+{
+    const WCHAR *src, *needle, *rep;
+    UINT32 src_len, needle_len, rep_len;
+    UINT32 pos, matches = 0;
+    UINT64 total_len;
+    HSTRING_BUFFER hbuf;
+    WCHAR *dst, *out_ptr;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p, %p)\n", string, string_replaced, string_replace_with, new_string);
+
+    if (!new_string)
+    {
+        RoOriginateError(E_INVALIDARG, NULL);
+        return E_INVALIDARG;
+    }
+    *new_string = NULL;
+
+    if (WindowsIsStringEmpty(string_replaced))
+    {
+        RoOriginateError(E_INVALIDARG, NULL);
+        return E_INVALIDARG;
+    }
+
+    if (WindowsIsStringEmpty(string))
+        return S_OK;
+
+    src = WindowsGetStringRawBuffer(string, &src_len);
+    needle = WindowsGetStringRawBuffer(string_replaced, &needle_len);
+    rep = WindowsGetStringRawBuffer(string_replace_with, &rep_len);
+
+    if (needle_len > src_len)
+        return WindowsDuplicateString(string, new_string);
+
+    pos = 0;
+    while (pos <= src_len - needle_len)
+    {
+        if (!memcmp(src + pos, needle, needle_len * sizeof(WCHAR)))
+        {
+            matches++;
+            pos += needle_len;
+        }
+        else
+            pos++;
+    }
+
+    if (!matches)
+        return WindowsDuplicateString(string, new_string);
+
+    total_len = (UINT64)src_len - (UINT64)matches * needle_len + (UINT64)matches * rep_len;
+    if (total_len > UINT_MAX)
+        return E_OUTOFMEMORY;
+    if (!total_len)
+        return S_OK;
+
+    hr = WindowsPreallocateStringBuffer((UINT32)total_len, &dst, &hbuf);
+    if (FAILED(hr))
+        return hr;
+
+    out_ptr = dst;
+    pos = 0;
+    while (pos < src_len)
+    {
+        if (pos <= src_len - needle_len && !memcmp(src + pos, needle, needle_len * sizeof(WCHAR)))
+        {
+            if (rep_len)
+            {
+                memcpy(out_ptr, rep, rep_len * sizeof(WCHAR));
+                out_ptr += rep_len;
+            }
+            pos += needle_len;
+        }
+        else
+        {
+            *out_ptr++ = src[pos++];
+        }
+    }
+
+    hr = WindowsPromoteStringBuffer(hbuf, new_string);
+    if (FAILED(hr))
+        WindowsDeleteStringBuffer(hbuf);
+    return hr;
+}
+
+typedef HRESULT (WINAPI *PINSPECT_HSTRING_CALLBACK)(void *context, UINT_PTR read_address, UINT32 length, BYTE *buffer);
+typedef HRESULT (WINAPI *PINSPECT_HSTRING_CALLBACK2)(void *context, UINT64 read_address, UINT32 length, BYTE *buffer);
+
+struct hstring_header_32
+{
+    UINT32 flags;
+    UINT32 length;
+    UINT32 padding1;
+    UINT32 padding2;
+    UINT32 string_ref;
+};
+
+struct hstring_header_64
+{
+    UINT32 flags;
+    UINT32 length;
+    UINT32 padding1;
+    UINT32 padding2;
+    UINT64 string_ref;
+};
+
+C_ASSERT(sizeof(struct hstring_header_32) == 20);
+C_ASSERT(sizeof(struct hstring_header_64) == 24);
+
+static HRESULT inspect_hstring_header_size(USHORT machine, UINT32 *size, BOOL *is_64bit)
+{
+    switch (machine)
+    {
+    case IMAGE_FILE_MACHINE_I386:
+    case IMAGE_FILE_MACHINE_ARM:
+    case IMAGE_FILE_MACHINE_ARMNT:
+        *size = sizeof(struct hstring_header_32);
+        *is_64bit = FALSE;
+        return S_OK;
+    case IMAGE_FILE_MACHINE_AMD64:
+    case IMAGE_FILE_MACHINE_ARM64:
+        *size = sizeof(struct hstring_header_64);
+        *is_64bit = TRUE;
+        return S_OK;
+    default:
+        return E_INVALIDARG;
+    }
+}
+
+static HRESULT validate_and_extract_hstring_header(const BYTE *buf, BOOL is_64bit,
+                                                   UINT32 *length, UINT64 *string_ref)
+{
+    UINT32 flags, len;
+    UINT64 ref;
+
+    if (is_64bit)
+    {
+        const struct hstring_header_64 *hdr = (const struct hstring_header_64 *)buf;
+        flags = hdr->flags;
+        len = hdr->length;
+        ref = hdr->string_ref;
+    }
+    else
+    {
+        const struct hstring_header_32 *hdr = (const struct hstring_header_32 *)buf;
+        flags = hdr->flags;
+        len = hdr->length;
+        ref = hdr->string_ref;
+    }
+
+    if ((flags & 0x7FFFFFE0u) && flags != 0xF8B1A8BEu)
+    {
+        RoOriginateError(E_INVALIDARG, NULL);
+        return E_INVALIDARG;
+    }
+
+    *length = len;
+    *string_ref = ref;
+    return S_OK;
+}
+
+/***********************************************************************
+ *      WindowsInspectString (combase.@)
+ */
+HRESULT WINAPI WindowsInspectString(UINT_PTR target_hstring, USHORT machine,
+                                    PINSPECT_HSTRING_CALLBACK callback, void *context,
+                                    UINT32 *length, UINT_PTR *target_string_address)
+{
+    BYTE buf[sizeof(struct hstring_header_64)];
+    UINT32 header_size, len = 0;
+    UINT64 ref = 0;
+    BOOL is_64bit;
+    HRESULT hr;
+
+    TRACE("(%#Ix, %#x, %p, %p, %p, %p)\n", target_hstring, machine, callback, context, length, target_string_address);
+
+    if (!length || !target_string_address || !callback)
+        return E_INVALIDARG;
+
+    *length = 0;
+    *target_string_address = 0;
+
+    if (!target_hstring)
+        return S_OK;
+
+    if (FAILED(hr = inspect_hstring_header_size(machine, &header_size, &is_64bit)))
+        return hr;
+
+    if (FAILED(hr = callback(context, target_hstring, header_size, buf)))
+        return hr;
+
+    if (FAILED(hr = validate_and_extract_hstring_header(buf, is_64bit, &len, &ref)))
+        return hr;
+
+    if ((UINT64)(UINT_PTR)ref != ref)
+        return E_INVALIDARG;
+
+    *length = len;
+    *target_string_address = (UINT_PTR)ref;
+    return S_OK;
+}
+
+/***********************************************************************
+ *      WindowsInspectString2 (combase.@)
+ */
+HRESULT WINAPI WindowsInspectString2(UINT64 target_hstring, USHORT machine,
+                                     PINSPECT_HSTRING_CALLBACK2 callback, void *context,
+                                     UINT32 *length, UINT64 *target_string_address)
+{
+    BYTE buf[sizeof(struct hstring_header_64)];
+    UINT32 header_size, len = 0;
+    UINT64 ref = 0;
+    BOOL is_64bit;
+    HRESULT hr;
+
+    TRACE("(%s, %#x, %p, %p, %p, %p)\n", wine_dbgstr_longlong(target_hstring), machine,
+          callback, context, length, target_string_address);
+
+    if (!length || !target_string_address || !callback)
+        return E_INVALIDARG;
+
+    *length = 0;
+    *target_string_address = 0;
+
+    if (!target_hstring)
+        return S_OK;
+
+    if (FAILED(hr = inspect_hstring_header_size(machine, &header_size, &is_64bit)))
+        return hr;
+
+    if (FAILED(hr = callback(context, target_hstring, header_size, buf)))
+        return hr;
+
+    if (FAILED(hr = validate_and_extract_hstring_header(buf, is_64bit, &len, &ref)))
+        return hr;
+
+    *length = len;
+    *target_string_address = ref;
+    return S_OK;
 }

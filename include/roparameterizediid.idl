@@ -93,3 +93,13 @@ interface IRoMetaDataLocator
         IRoSimpleMetaDataBuilder *out
     );
 }
+
+cpp_quote("#ifdef __cplusplus")
+cpp_quote("extern \"C\" {")
+cpp_quote("#endif")
+cpp_quote("HRESULT WINAPI RoGetParameterizedTypeInstanceIID(UINT32 name_element_count, const WCHAR **name_elements, const IRoMetaDataLocator *meta_data_locator, GUID *iid, ROPARAMIIDHANDLE *extra);")
+cpp_quote("void WINAPI RoFreeParameterizedTypeExtra(ROPARAMIIDHANDLE extra);")
+cpp_quote("const char * WINAPI RoParameterizedTypeExtraGetTypeSignature(ROPARAMIIDHANDLE extra);")
+cpp_quote("#ifdef __cplusplus")
+cpp_quote("}")
+cpp_quote("#endif")

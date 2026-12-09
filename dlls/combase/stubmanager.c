@@ -82,17 +82,23 @@ struct ifstub * stub_manager_new_ifstub(struct stub_manager *m, IRpcStubBuffer *
     stub = calloc(1, sizeof(struct ifstub));
     if (!stub) return NULL;
 
-    hr = IUnknown_QueryInterface(m->object, iid, (void **)&stub->iface);
-    if (hr != S_OK)
+    if (IsEqualIID(iid, &IID_IUnknown))
+        stub->iface = m->object;
+    else
     {
-        free(stub);
-        return NULL;
+        hr = IUnknown_QueryInterface(m->object, iid, (void **)&stub->iface);
+        if (hr != S_OK)
+        {
+            free(stub);
+            return NULL;
+        }
     }
 
     hr = rpc_create_serverchannel(dest_context, dest_context_data, &stub->chan);
     if (hr != S_OK)
     {
-        IUnknown_Release(stub->iface);
+        if (!IsEqualIID(iid, &IID_IUnknown))
+            IUnknown_Release(stub->iface);
         free(stub);
         return NULL;
     }
@@ -131,7 +137,8 @@ static void stub_manager_delete_ifstub(struct stub_manager *m, struct ifstub *if
         rpc_unregister_interface(&ifstub->iid, TRUE);
 
     if (ifstub->stubbuffer) IRpcStubBuffer_Release(ifstub->stubbuffer);
-    IUnknown_Release(ifstub->iface);
+    if (!IsEqualIID(&ifstub->iid, &IID_IUnknown))
+        IUnknown_Release(ifstub->iface);
     IRpcChannelBuffer_Release(ifstub->chan);
 
     free(ifstub);

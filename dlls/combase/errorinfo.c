@@ -393,3 +393,13 @@ HRESULT WINAPI SetErrorInfo(ULONG reserved, IErrorInfo *error_info)
 
     return S_OK;
 }
+
+HRESULT com_get_error_info(IErrorInfo **error_info)
+{
+    return GetErrorInfo(0, error_info);
+}
+
+HRESULT com_set_error_info(IErrorInfo *error_info)
+{
+    return SetErrorInfo(0, error_info);
+}

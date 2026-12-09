@@ -736,6 +736,131 @@ static void test_marshal(void)
     free(buffer);
 }
 
+static void test_replace(void)
+{
+    HSTRING src, needle, rep, out = NULL;
+    UINT32 len = 0;
+    const WCHAR *buf;
+    HRESULT hr;
+
+    WindowsCreateString(L"aaabaaa", 7, &src);
+    WindowsCreateString(L"aa", 2, &needle);
+    WindowsCreateString(L"X", 1, &rep);
+
+    /* NULL out */
+    hr = WindowsReplaceString(src, needle, rep, NULL);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+
+    /* Empty needle is forbidden */
+    hr = WindowsReplaceString(src, NULL, rep, &out);
+    ok(hr == E_INVALIDARG && out == NULL, "got hr %#lx, out %p\n", hr, out);
+
+    /* Empty source -> S_OK + NULL */
+    hr = WindowsReplaceString(NULL, needle, rep, &out);
+    ok(hr == S_OK && out == NULL, "got hr %#lx, out %p\n", hr, out);
+
+    /* Overlapping pattern replaced left-to-right non-overlapping: "aaabaaa" -> "XabXa" */
+    hr = WindowsReplaceString(src, needle, rep, &out);
+    ok(hr == S_OK && out != NULL, "got hr %#lx\n", hr);
+    buf = WindowsGetStringRawBuffer(out, &len);
+    ok(len == 5 && !wcscmp(buf, L"XabXa"), "got len %u, %s\n", len, debugstr_wn(buf, len));
+    WindowsDeleteString(out);
+
+    /* Empty replacement removes matches: "aaabaaa" -> "aba" */
+    hr = WindowsReplaceString(src, needle, NULL, &out);
+    ok(hr == S_OK && out != NULL, "got hr %#lx\n", hr);
+    buf = WindowsGetStringRawBuffer(out, &len);
+    ok(len == 3 && !wcscmp(buf, L"aba"), "got len %u, %s\n", len, debugstr_wn(buf, len));
+    WindowsDeleteString(out);
+
+    /* Full deletion yields NULL HSTRING */
+    hr = WindowsReplaceString(needle, needle, NULL, &out);
+    ok(hr == S_OK && out == NULL, "got hr %#lx, out %p\n", hr, out);
+
+    /* No matches duplicates original */
+    hr = WindowsReplaceString(rep, needle, src, &out);
+    ok(hr == S_OK && out != NULL, "got hr %#lx\n", hr);
+    buf = WindowsGetStringRawBuffer(out, &len);
+    ok(len == 1 && !wcscmp(buf, L"X"), "got len %u, %s\n", len, debugstr_wn(buf, len));
+    WindowsDeleteString(out);
+
+    WindowsDeleteString(src);
+    WindowsDeleteString(needle);
+    WindowsDeleteString(rep);
+}
+
+struct inspect_mock_ctx
+{
+    const void *data;
+    UINT32 size;
+    UINT32 last_requested;
+};
+
+static HRESULT WINAPI mock_inspect_cb(void *context, UINT_PTR addr, UINT32 length, BYTE *buffer)
+{
+    struct inspect_mock_ctx *ctx = context;
+    ctx->last_requested = length;
+    if (length > ctx->size) return E_BOUNDS;
+    memcpy(buffer, ctx->data, length);
+    return S_OK;
+}
+
+static HRESULT WINAPI mock_inspect_cb2(void *context, UINT64 addr, UINT32 length, BYTE *buffer)
+{
+    struct inspect_mock_ctx *ctx = context;
+    ctx->last_requested = length;
+    if (length > ctx->size) return E_BOUNDS;
+    memcpy(buffer, ctx->data, length);
+    return S_OK;
+}
+
+static void test_inspect(void)
+{
+    typedef HRESULT (WINAPI *pWindowsInspectString)(UINT_PTR, USHORT, HRESULT (WINAPI *)(void *, UINT_PTR, UINT32, BYTE *), void *, UINT32 *, UINT_PTR *);
+    typedef HRESULT (WINAPI *pWindowsInspectString2)(UINT64, USHORT, HRESULT (WINAPI *)(void *, UINT64, UINT32, BYTE *), void *, UINT32 *, UINT64 *);
+    HMODULE combase = GetModuleHandleA("combase.dll");
+    pWindowsInspectString fn1 = (void *)GetProcAddress(combase, "WindowsInspectString");
+    pWindowsInspectString2 fn2 = (void *)GetProcAddress(combase, "WindowsInspectString2");
+    struct { UINT32 flags, length, p1, p2, ref; } hdr32 = { 1, 12, 0, 0, 0x12345678 };
+    struct { UINT32 flags, length, p1, p2; UINT64 ref; } hdr64 = { 0, 42, 0, 0, 0x00007ff612345678ull };
+    struct inspect_mock_ctx ctx;
+    UINT32 len = 99;
+    UINT_PTR addr = 99;
+    UINT64 addr64 = 99;
+    HRESULT hr;
+
+    ok(fn1 != NULL && fn2 != NULL, "missing WindowsInspectString exports\n");
+    if (!fn1 || !fn2) return;
+
+    /* NULL HSTRING -> S_OK, len=0, addr=0 */
+    ctx.data = &hdr32; ctx.size = sizeof(hdr32); ctx.last_requested = 0;
+    hr = fn1(0, IMAGE_FILE_MACHINE_I386, mock_inspect_cb, &ctx, &len, &addr);
+    ok(hr == S_OK && len == 0 && addr == 0, "got hr %#lx, len %u\n", hr, len);
+
+    /* Invalid args & machine */
+    hr = fn1(0x1000, IMAGE_FILE_MACHINE_I386, NULL, &ctx, &len, &addr);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = fn1(0x1000, 0x9999, mock_inspect_cb, &ctx, &len, &addr);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+
+    /* 32-bit target (20-byte header) */
+    hr = fn1(0x1000, IMAGE_FILE_MACHINE_I386, mock_inspect_cb, &ctx, &len, &addr);
+    ok(hr == S_OK && ctx.last_requested == 20 && len == 12 && addr == 0x12345678,
+       "got hr %#lx, req %u, len %u, addr %#Ix\n", hr, ctx.last_requested, len, addr);
+
+    /* 64-bit target via WindowsInspectString2 (24-byte header) */
+    ctx.data = &hdr64; ctx.size = sizeof(hdr64); ctx.last_requested = 0;
+    hr = fn2(0x100000000ull, IMAGE_FILE_MACHINE_AMD64, mock_inspect_cb2, &ctx, &len, &addr64);
+    ok(hr == S_OK && ctx.last_requested == 24 && len == 42 && addr64 == 0x00007ff612345678ull,
+       "got hr %#lx, req %u, len %u\n", hr, ctx.last_requested, len);
+
+    /* Invalid flags rejected */
+    hdr32.flags = 0x00000100;
+    ctx.data = &hdr32; ctx.size = sizeof(hdr32);
+    hr = fn1(0x1000, IMAGE_FILE_MACHINE_I386, mock_inspect_cb, &ctx, &len, &addr);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+}
+
 START_TEST(string)
 {
     test_create_delete();
@@ -748,4 +873,6 @@ START_TEST(string)
     test_trim();
     test_hstring_struct();
     test_marshal();
+    test_replace();
+    test_inspect();
 }

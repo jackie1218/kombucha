@@ -80,8 +80,15 @@ struct opendll
     LPWSTR library_name;
     HANDLE library;
     DllGetClassObjectFunc DllGetClassObject;
+    void *DllGetActivationFactory;
     DllCanUnloadNowFunc DllCanUnloadNow;
     struct list entry;
+};
+
+struct apt_shutdown_entry
+{
+    struct list entry;
+    IApartmentShutdown *callback;
 };
 
 struct apartment_loaded_dll
@@ -111,8 +118,10 @@ static struct opendll *apartment_get_dll(const WCHAR *library_name)
     return ret;
 }
 
+static void apartment_release_dll(struct opendll *entry, BOOL free_entry);
+
 /* caller must ensure that library_name is not already in the open dll list */
-static HRESULT apartment_add_dll(const WCHAR *library_name, struct opendll **ret)
+static HRESULT apartment_add_dll_ex(const WCHAR *library_name, BOOL require_class_object, struct opendll **ret)
 {
     struct opendll *entry;
     int len;
@@ -120,17 +129,38 @@ static HRESULT apartment_add_dll(const WCHAR *library_name, struct opendll **ret
     HANDLE hLibrary;
     DllCanUnloadNowFunc DllCanUnloadNow;
     DllGetClassObjectFunc DllGetClassObject;
+    void *DllGetActivationFactory;
+    DWORD load_flags;
 
     TRACE("%s\n", debugstr_w(library_name));
 
     *ret = apartment_get_dll(library_name);
-    if (*ret) return S_OK;
+    if (*ret)
+    {
+        if (require_class_object && !(*ret)->DllGetClassObject)
+        {
+            apartment_release_dll(*ret, TRUE);
+            *ret = NULL;
+            return CO_E_DLLNOTFOUND;
+        }
+        if (!require_class_object && !(*ret)->DllGetActivationFactory)
+        {
+            apartment_release_dll(*ret, TRUE);
+            *ret = NULL;
+            return E_FAIL;
+        }
+        return S_OK;
+    }
 
     /* Load outside of dlls lock to avoid dependency on the loader lock */
-    hLibrary = LoadLibraryExW(library_name, 0, LOAD_WITH_ALTERED_SEARCH_PATH);
+    load_flags = (wcschr(library_name, '\\') || wcschr(library_name, '/')) ? LOAD_WITH_ALTERED_SEARCH_PATH : 0;
+    hLibrary = LoadLibraryExW(library_name, 0, load_flags);
     if (!hLibrary)
     {
-        ERR("couldn't load in-process dll %s\n", debugstr_w(library_name));
+        DWORD err = GetLastError();
+        ERR("couldn't load in-process dll %s (err %lu)\n", debugstr_w(library_name), err);
+        if (!require_class_object)
+            return HRESULT_FROM_WIN32(err);
         /* failure: DLL could not be loaded */
         return E_ACCESSDENIED; /* FIXME: or should this be CO_E_DLLNOTFOUND? */
     }
@@ -138,12 +168,19 @@ static HRESULT apartment_add_dll(const WCHAR *library_name, struct opendll **ret
     /* DllCanUnloadNow is optional */
     DllCanUnloadNow = (void *)GetProcAddress(hLibrary, "DllCanUnloadNow");
     DllGetClassObject = (void *)GetProcAddress(hLibrary, "DllGetClassObject");
-    if (!DllGetClassObject)
+    DllGetActivationFactory = (void *)GetProcAddress(hLibrary, "DllGetActivationFactory");
+    if (require_class_object && !DllGetClassObject)
     {
         /* failure: the dll did not export DllGetClassObject */
         ERR("couldn't find function DllGetClassObject in %s\n", debugstr_w(library_name));
         FreeLibrary(hLibrary);
         return CO_E_DLLNOTFOUND;
+    }
+    if (!require_class_object && !DllGetActivationFactory)
+    {
+        ERR("couldn't find function DllGetActivationFactory in %s\n", debugstr_w(library_name));
+        FreeLibrary(hLibrary);
+        return E_FAIL;
     }
 
     EnterCriticalSection(&dlls_cs);
@@ -168,6 +205,7 @@ static HRESULT apartment_add_dll(const WCHAR *library_name, struct opendll **ret
             entry->refs = 1;
             entry->DllCanUnloadNow = DllCanUnloadNow;
             entry->DllGetClassObject = DllGetClassObject;
+            entry->DllGetActivationFactory = DllGetActivationFactory;
             list_add_tail(&dlls, &entry->entry);
             *ret = entry;
         }
@@ -182,6 +220,11 @@ static HRESULT apartment_add_dll(const WCHAR *library_name, struct opendll **ret
     LeaveCriticalSection(&dlls_cs);
 
     return hr;
+}
+
+static HRESULT apartment_add_dll(const WCHAR *library_name, struct opendll **ret)
+{
+    return apartment_add_dll_ex(library_name, TRUE, ret);
 }
 
 /* pass FALSE for free_entry to release a reference without destroying the
@@ -361,17 +404,20 @@ HRESULT apartment_get_local_server_stream(struct apartment *apt, IStream **ret)
 /* Creates new apartment for given model */
 static struct apartment *apartment_construct(DWORD model)
 {
+    static UINT64 next_apt_id = 1;
     struct apartment *apt;
 
     TRACE("creating new apartment, model %ld\n", model);
 
     apt = calloc(1, sizeof(*apt));
     apt->tid = GetCurrentThreadId();
+    apt->apt_id = next_apt_id++;
 
     list_init(&apt->proxies);
     list_init(&apt->stubmgrs);
     list_init(&apt->loaded_dlls);
     list_init(&apt->usage_cookies);
+    list_init(&apt->shutdown_callbacks);
     apt->ipidc = 0;
     apt->refs = 1;
     apt->remunk_exported = FALSE;
@@ -470,8 +516,30 @@ void apartment_release(struct apartment *apt)
     if (!refcount)
     {
         struct list *cursor, *cursor2;
+        struct list callbacks = LIST_INIT(callbacks);
 
         TRACE("destroying apartment %p, oxid %s\n", apt, wine_dbgstr_longlong(apt->oxid));
+
+        EnterCriticalSection(&apt->cs);
+        list_move_tail(&callbacks, &apt->shutdown_callbacks);
+        LeaveCriticalSection(&apt->cs);
+
+        if (!list_empty(&callbacks))
+        {
+            struct tlsdata *tlsdata = NULL;
+            struct apt_shutdown_entry *cb_entry, *cb_next;
+
+            com_get_tlsdata(&tlsdata);
+            if (tlsdata) tlsdata->in_apt_shutdown = TRUE;
+            LIST_FOR_EACH_ENTRY_SAFE_REV(cb_entry, cb_next, &callbacks, struct apt_shutdown_entry, entry)
+            {
+                list_remove(&cb_entry->entry);
+                IApartmentShutdown_OnUninitialize(cb_entry->callback, apt->apt_id);
+                IApartmentShutdown_Release(cb_entry->callback);
+                free(cb_entry);
+            }
+            if (tlsdata) tlsdata->in_apt_shutdown = FALSE;
+        }
 
         if (apt->local_server)
         {
@@ -1284,6 +1352,118 @@ HWND apartment_getwindow(const struct apartment *apt)
 OXID apartment_getoxid(const struct apartment *apt)
 {
     return apt->oxid;
+}
+
+UINT64 apartment_get_id(const struct apartment *apt)
+{
+    return apt->apt_id;
+}
+
+HRESULT apartment_register_shutdown(struct apartment *apt, IApartmentShutdown *callback, void **cookie)
+{
+    struct apt_shutdown_entry *entry;
+
+    if (!(entry = malloc(sizeof(*entry))))
+        return E_OUTOFMEMORY;
+
+    entry->callback = callback;
+    IApartmentShutdown_AddRef(callback);
+
+    EnterCriticalSection(&apt->cs);
+    list_add_tail(&apt->shutdown_callbacks, &entry->entry);
+    LeaveCriticalSection(&apt->cs);
+
+    *cookie = entry;
+    return S_OK;
+}
+
+HRESULT apartment_unregister_shutdown(struct apartment *apt, void *cookie)
+{
+    struct apt_shutdown_entry *entry, *found = NULL;
+
+    EnterCriticalSection(&apt->cs);
+    LIST_FOR_EACH_ENTRY(entry, &apt->shutdown_callbacks, struct apt_shutdown_entry, entry)
+    {
+        if (entry == cookie)
+        {
+            list_remove(&entry->entry);
+            found = entry;
+            break;
+        }
+    }
+    LeaveCriticalSection(&apt->cs);
+
+    if (!found)
+        return E_INVALIDARG;
+
+    IApartmentShutdown_Release(found->callback);
+    free(found);
+    return S_OK;
+}
+
+HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR *library_name, void **func)
+{
+    struct apartment_loaded_dll *apartment_loaded_dll;
+    BOOL found = FALSE;
+    HRESULT hr = S_OK;
+
+    *func = NULL;
+
+    EnterCriticalSection(&apt->cs);
+    LIST_FOR_EACH_ENTRY(apartment_loaded_dll, &apt->loaded_dlls, struct apartment_loaded_dll, entry)
+    {
+        if (!wcsicmp(library_name, apartment_loaded_dll->dll->library_name))
+        {
+            found = TRUE;
+            break;
+        }
+    }
+
+    if (!found)
+    {
+        apartment_loaded_dll = malloc(sizeof(*apartment_loaded_dll));
+        if (!apartment_loaded_dll)
+            hr = E_OUTOFMEMORY;
+        if (SUCCEEDED(hr))
+        {
+            apartment_loaded_dll->unload_time = 0;
+            apartment_loaded_dll->multi_threaded = apt->multi_threaded;
+            LeaveCriticalSection(&apt->cs);
+            hr = apartment_add_dll_ex(library_name, FALSE, &apartment_loaded_dll->dll);
+            EnterCriticalSection(&apt->cs);
+            if (FAILED(hr))
+            {
+                free(apartment_loaded_dll);
+            }
+            else
+            {
+                struct apartment_loaded_dll *existing;
+                LIST_FOR_EACH_ENTRY(existing, &apt->loaded_dlls, struct apartment_loaded_dll, entry)
+                {
+                    if (!wcsicmp(library_name, existing->dll->library_name))
+                    {
+                        apartment_release_dll(apartment_loaded_dll->dll, TRUE);
+                        free(apartment_loaded_dll);
+                        apartment_loaded_dll = existing;
+                        found = TRUE;
+                        break;
+                    }
+                }
+                if (!found)
+                    list_add_tail(&apt->loaded_dlls, &apartment_loaded_dll->entry);
+            }
+        }
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        *func = apartment_loaded_dll->dll->DllGetActivationFactory;
+        if (!*func)
+            hr = E_FAIL;
+    }
+
+    LeaveCriticalSection(&apt->cs);
+    return hr;
 }
 
 void apartment_global_cleanup(void)

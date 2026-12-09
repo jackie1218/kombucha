@@ -279,7 +279,7 @@
 @ stub InternalStubInvoke
 @ stdcall InternalTlsAllocData(ptr)
 @ stub InternalUnmarshalObjRef
-@ stub IsErrorPropagationEnabled
+@ stdcall IsErrorPropagationEnabled()
 @ stub NdrExtStubInitialize
 @ stub NdrOleDllGetClassObject
 @ stub NdrpFindInterface
@@ -288,16 +288,16 @@
 @ stdcall PropVariantCopy(ptr ptr)
 @ stub ReleaseFuncDescs
 @ stdcall RoActivateInstance(ptr ptr)
-@ stub RoCaptureErrorContext
-@ stub RoClearError
+@ stdcall RoCaptureErrorContext(long)
+@ stdcall RoClearError()
 @ stdcall RoFailFastWithErrorContext(long)
-@ stub RoFreeParameterizedTypeExtra
-@ stub RoGetActivatableClassRegistration
+@ stdcall RoFreeParameterizedTypeExtra(ptr)
+@ stdcall RoGetActivatableClassRegistration(ptr ptr)
 @ stdcall RoGetActivationFactory(ptr ptr ptr)
 @ stdcall RoGetAgileReference(long ptr ptr ptr)
 @ stdcall RoGetApartmentIdentifier(ptr)
 @ stdcall RoGetErrorReportingFlags(ptr)
-@ stub RoGetMatchingRestrictedErrorInfo
+@ stdcall RoGetMatchingRestrictedErrorInfo(long ptr)
 @ stdcall RoGetParameterizedTypeInstanceIID(long ptr ptr ptr ptr)
 @ stdcall RoGetServerActivatableClasses(ptr ptr ptr)
 @ stdcall RoInitialize(long)
@@ -306,19 +306,19 @@
 @ stdcall RoOriginateError(long ptr)
 @ stdcall RoOriginateErrorW(long long ptr)
 @ stdcall RoOriginateLanguageException(long ptr ptr)
-@ stub RoParameterizedTypeExtraGetTypeSignature
+@ stdcall RoParameterizedTypeExtraGetTypeSignature(ptr)
 @ stdcall RoRegisterActivationFactories(ptr ptr long ptr)
 @ stdcall RoRegisterForApartmentShutdown(ptr ptr ptr)
 @ stub RoReportCapabilityCheckFailure
-@ stub RoReportFailedDelegate
+@ stdcall RoReportFailedDelegate(ptr ptr)
 @ stdcall RoReportUnhandledError(ptr)
-@ stub RoResolveRestrictedErrorInfoReference
-@ stub RoRevokeActivationFactories
+@ stdcall RoResolveRestrictedErrorInfoReference(wstr ptr)
+@ stdcall RoRevokeActivationFactories(ptr)
 @ stdcall RoSetErrorReportingFlags(long)
-@ stub RoTransformError
-@ stub RoTransformErrorW
+@ stdcall RoTransformError(long long ptr)
+@ stdcall RoTransformErrorW(long long long ptr)
 @ stdcall RoUninitialize()
-@ stub RoUnregisterForApartmentShutdown
+@ stdcall RoUnregisterForApartmentShutdown(ptr)
 @ stub SetCleanupFlag
 @ stdcall SetErrorInfo(long ptr)
 @ stdcall SetRestrictedErrorInfo(ptr)
@@ -343,11 +343,12 @@
 @ stdcall WindowsDuplicateString(ptr ptr)
 @ stdcall WindowsGetStringLen(ptr)
 @ stdcall WindowsGetStringRawBuffer(ptr ptr)
-@ stub WindowsInspectString
+@ stdcall WindowsInspectString(ptr long ptr ptr ptr ptr)
+@ stdcall WindowsInspectString2(int64 long ptr ptr ptr ptr)
 @ stdcall WindowsIsStringEmpty(ptr)
 @ stdcall WindowsPreallocateStringBuffer(long ptr ptr)
 @ stdcall WindowsPromoteStringBuffer(ptr ptr)
-@ stub WindowsReplaceString
+@ stdcall WindowsReplaceString(ptr ptr ptr ptr)
 @ stdcall WindowsStringHasEmbeddedNull(ptr ptr)
 @ stdcall WindowsSubstring(ptr long ptr)
 @ stdcall WindowsSubstringWithSpecifiedLength(ptr long long ptr)

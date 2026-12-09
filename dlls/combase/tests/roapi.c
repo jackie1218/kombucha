@@ -27,6 +27,7 @@
 #include "initguid.h"
 #include "roapi.h"
 #include "roerrorapi.h"
+#include "roparameterizediid.h"
 
 #include "wine/test.h"
 
@@ -120,10 +121,8 @@ static void test_ActivationFactories(void)
     hr = WindowsCreateString(L"Wine.Test.Class", ARRAY_SIZE(L"Wine.Test.Class") - 1, &str);
     ok(hr == S_OK, "WindowsCreateString returned %#lx.\n", hr);
     hr = RoGetActivationFactory(str, &IID_IActivationFactory, (void **)&factory);
-    todo_wine
     ok(hr == E_NOTIMPL || broken(hr == REGDB_E_CLASSNOTREG) /* <= w1064v1809 */,
             "RoGetActivationFactory returned %#lx.\n", hr);
-    todo_wine
     ok(factory == NULL, "got factory %p.\n", factory);
     if (factory) IActivationFactory_Release(factory);
     WindowsDeleteString(str);
@@ -642,13 +641,11 @@ static DWORD CALLBACK test_RoGetAgileReference_thread_proc(void *arg)
     else if (param->from_type == RO_INIT_MULTITHREADED && param->to_type == RO_INIT_MULTITHREADED)
     {
         ok(unknown == param->unk_obj, "Expected the same object.\n");
-        todo_wine_if(param->option == AGILEREFERENCE_DEFAULT)
         EXPECT_REF(param->unk_obj, param->option == AGILEREFERENCE_DEFAULT ? 5 : 6);
     }
     else
     {
         ok(unknown != param->unk_obj, "Expected a different object pointer.\n");
-        todo_wine_if(param->option == AGILEREFERENCE_DEFAULT)
         EXPECT_REF(param->unk_obj, param->option == AGILEREFERENCE_DEFAULT ? 4 : 5);
         EXPECT_REF(unknown, 1);
     }
@@ -734,7 +731,6 @@ static void test_RoGetAgileReference(void)
             hr = RoGetAgileReference(option, &IID_IUnknown, &unk_obj.IUnknown_iface, &agile_reference);
             ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
             ok(!!agile_reference, "Got unexpected agile_reference.\n");
-            todo_wine_if(option == AGILEREFERENCE_DEFAULT)
             EXPECT_REF(&unk_obj, 2);
 
             /* Check the created agile reference object has IAgileObject */
@@ -748,7 +744,6 @@ static void test_RoGetAgileReference(void)
             ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
             ok(!!unknown, "Expected pointer not NULL.\n");
             ok(unknown == &unk_obj.IUnknown_iface, "Expected the same object.\n");
-            todo_wine
             EXPECT_REF(&unk_obj, 3);
 
             /* Resolve twice */
@@ -757,7 +752,6 @@ static void test_RoGetAgileReference(void)
             ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
             ok(!!unknown2, "Expected pointer not NULL.\n");
             ok(unknown2 == &unk_obj.IUnknown_iface, "Expected the same object.\n");
-            todo_wine
             EXPECT_REF(&unk_obj, 4);
 
             /* Resolve in another apartment */
@@ -864,6 +858,530 @@ static void test_RoGetErrorReportingFlags(void)
     hr = RoGetErrorReportingFlags(&flags);
     ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
     ok(flags == RO_ERROR_REPORTING_USESETERRORINFO, "Got unexpected flag %#x.\n", flags);
+
+    hr = RoSetErrorReportingFlags(0x100);
+    ok(hr == E_INVALIDARG, "Got unexpected hr %#lx.\n", hr);
+
+    hr = RoSetErrorReportingFlags(RO_ERROR_REPORTING_NONE);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+    hr = RoGetErrorReportingFlags(&flags);
+    ok(hr == S_OK && flags == RO_ERROR_REPORTING_NONE, "Got hr %#lx, flags %#x.\n", hr, flags);
+
+    hr = RoSetErrorReportingFlags(RO_ERROR_REPORTING_USESETERRORINFO);
+    ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
+}
+
+/* Custom factory for RoRegisterActivationFactories tests */
+struct custom_factory
+{
+    IActivationFactory IActivationFactory_iface;
+    LONG ref;
+};
+
+static HRESULT WINAPI custom_factory_QI(IActivationFactory *iface, REFIID riid, void **ppv)
+{
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IInspectable) ||
+        IsEqualIID(riid, &IID_IActivationFactory) || IsEqualIID(riid, &IID_IAgileObject))
+    {
+        *ppv = iface;
+        IActivationFactory_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI custom_factory_AddRef(IActivationFactory *iface)
+{
+    struct custom_factory *f = CONTAINING_RECORD(iface, struct custom_factory, IActivationFactory_iface);
+    return InterlockedIncrement(&f->ref);
+}
+
+static ULONG WINAPI custom_factory_Release(IActivationFactory *iface)
+{
+    struct custom_factory *f = CONTAINING_RECORD(iface, struct custom_factory, IActivationFactory_iface);
+    return InterlockedDecrement(&f->ref);
+}
+
+static HRESULT WINAPI custom_factory_GetIids(IActivationFactory *iface, ULONG *count, IID **iids)
+{
+    *count = 0;
+    *iids = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI custom_factory_GetRuntimeClassName(IActivationFactory *iface, HSTRING *name)
+{
+    *name = NULL;
+    return S_OK;
+}
+
+static HRESULT WINAPI custom_factory_GetTrustLevel(IActivationFactory *iface, TrustLevel *level)
+{
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI custom_factory_ActivateInstance(IActivationFactory *iface, IInspectable **inst)
+{
+    *inst = (IInspectable *)iface;
+    IInspectable_AddRef(*inst);
+    return S_OK;
+}
+
+static const IActivationFactoryVtbl custom_factory_vtbl =
+{
+    custom_factory_QI,
+    custom_factory_AddRef,
+    custom_factory_Release,
+    custom_factory_GetIids,
+    custom_factory_GetRuntimeClassName,
+    custom_factory_GetTrustLevel,
+    custom_factory_ActivateInstance,
+};
+
+static struct custom_factory g_custom_factory = { { &custom_factory_vtbl }, 1 };
+
+static HRESULT WINAPI custom_get_factory_cb(HSTRING classid, IActivationFactory **factory)
+{
+    *factory = &g_custom_factory.IActivationFactory_iface;
+    IActivationFactory_AddRef(*factory);
+    return S_OK;
+}
+
+static void test_RoRegisterActivationFactories(void)
+{
+    HSTRING cls;
+    PFNGETACTIVATIONFACTORY cb = custom_get_factory_cb;
+    RO_REGISTRATION_COOKIE cookie = (RO_REGISTRATION_COOKIE)0xdeadbeef;
+    IActivationFactory *factory = NULL;
+    IInspectable *inst = NULL;
+    HRESULT hr;
+
+    hr = WindowsCreateString(L"Wine.Dynamic.TestClass", 22, &cls);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    /* Uninitialized apartment */
+    hr = RoRegisterActivationFactories(&cls, &cb, 1, &cookie);
+    ok(hr == CO_E_NOTINITIALIZED, "got hr %#lx\n", hr);
+    ok(cookie == NULL, "got cookie %p\n", cookie);
+
+    /* Invalid RO_INIT_TYPE */
+    hr = RoInitialize((RO_INIT_TYPE)99);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    /* Invalid args */
+    hr = RoRegisterActivationFactories(&cls, &cb, 1, NULL);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = RoRegisterActivationFactories(&cls, &cb, 0, &cookie);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = RoRegisterActivationFactories(NULL, &cb, 1, &cookie);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = RoRegisterActivationFactories(&cls, NULL, 1, &cookie);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+
+    /* Register, resolve, duplicate check, revoke */
+    hr = RoRegisterActivationFactories(&cls, &cb, 1, &cookie);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(cookie != NULL, "expected non-NULL cookie\n");
+
+    {
+        RO_REGISTRATION_COOKIE dup_cookie = (RO_REGISTRATION_COOKIE)0xdeadbeef;
+        hr = RoRegisterActivationFactories(&cls, &cb, 1, &dup_cookie);
+        ok(hr == CO_E_OBJISREG, "got hr %#lx\n", hr);
+        ok(dup_cookie == NULL, "expected NULL dup_cookie\n");
+    }
+
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(factory == &g_custom_factory.IActivationFactory_iface, "got %p\n", factory);
+    if (factory) IActivationFactory_Release(factory);
+
+    hr = RoActivateInstance(cls, &inst);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    if (inst) IInspectable_Release(inst);
+
+    /* Revoke NULL is safe no-op */
+    RoRevokeActivationFactories(NULL);
+    RoRevokeActivationFactories(cookie);
+
+    factory = (IActivationFactory *)0xdeadbeef;
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+    ok(hr == REGDB_E_CLASSNOTREG, "got hr %#lx\n", hr);
+    ok(factory == NULL, "expected NULL factory, got %p\n", factory);
+
+    WindowsDeleteString(cls);
+    RoUninitialize();
+}
+
+static void test_winrt_errors(void)
+{
+    typedef void (WINAPI *pSysFreeString)(BSTR);
+    HMODULE oleaut32 = LoadLibraryA("oleaut32.dll");
+    pSysFreeString fn_free_bstr = oleaut32 ? (void *)GetProcAddress(oleaut32, "SysFreeString") : NULL;
+    IRestrictedErrorInfo *rei = NULL, *rei2 = NULL;
+    BSTR desc = NULL, rdesc = NULL, sid = NULL;
+    HSTRING msg, msg2;
+    HRESULT hr, stored_hr = S_OK;
+    BOOL ret;
+
+    ok(IsErrorPropagationEnabled() == TRUE, "expected TRUE\n");
+
+    RoClearError();
+    hr = GetRestrictedErrorInfo(NULL);
+    ok(hr == E_POINTER, "got hr %#lx\n", hr);
+    hr = GetRestrictedErrorInfo(&rei);
+    ok(hr == S_FALSE && rei == NULL, "got hr %#lx, rei %p\n", hr, rei);
+
+    /* S_OK origination is a no-op */
+    WindowsCreateString(L"ignored", 7, &msg);
+    ret = RoOriginateError(S_OK, msg);
+    ok(!ret, "expected FALSE for S_OK\n");
+    hr = GetRestrictedErrorInfo(&rei);
+    ok(hr == S_FALSE && rei == NULL, "got hr %#lx\n", hr);
+    WindowsDeleteString(msg);
+
+    /* Originate E_FAIL */
+    WindowsCreateString(L"first error", 11, &msg);
+    ret = RoOriginateError(E_FAIL, msg);
+    ok(ret == TRUE, "expected TRUE\n");
+    WindowsDeleteString(msg);
+
+    hr = GetRestrictedErrorInfo(&rei);
+    ok(hr == S_OK && rei != NULL, "got hr %#lx, rei %p\n", hr, rei);
+    if (rei)
+    {
+        hr = IRestrictedErrorInfo_GetErrorDetails(rei, &desc, &stored_hr, &rdesc, &sid);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        ok(stored_hr == E_FAIL, "got stored_hr %#lx\n", stored_hr);
+        ok(rdesc && !wcscmp(rdesc, L"first error"), "got rdesc %s\n", debugstr_w(rdesc));
+        if (fn_free_bstr) { fn_free_bstr(desc); fn_free_bstr(rdesc); fn_free_bstr(sid); }
+        desc = rdesc = sid = NULL;
+
+        /* GetRestrictedErrorInfo cleared TLS */
+        hr = GetRestrictedErrorInfo(&rei2);
+        ok(hr == S_FALSE && rei2 == NULL, "got hr %#lx\n", hr);
+
+        /* SetRestrictedErrorInfo restores it */
+        hr = SetRestrictedErrorInfo(rei);
+        ok(hr == S_OK, "got hr %#lx\n", hr);
+        IRestrictedErrorInfo_Release(rei);
+        rei = NULL;
+    }
+
+    /* RoTransformError chains error */
+    WindowsCreateString(L"transformed", 11, &msg2);
+    ret = RoTransformError(E_FAIL, E_FAIL, msg2);
+    ok(!ret, "same error should return FALSE\n");
+    ret = RoTransformError(S_OK, S_FALSE, msg2);
+    ok(!ret, "both succeeded should return FALSE\n");
+    ret = RoTransformError(E_FAIL, E_INVALIDARG, msg2);
+    ok(ret == TRUE, "expected TRUE\n");
+    WindowsDeleteString(msg2);
+
+    /* RoCaptureErrorContext preserves matching error */
+    hr = RoCaptureErrorContext(E_INVALIDARG);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    /* RoGetMatchingRestrictedErrorInfo returns existing on match */
+    hr = RoGetMatchingRestrictedErrorInfo(E_INVALIDARG, &rei);
+    ok(hr == S_OK && rei != NULL, "got hr %#lx\n", hr);
+    if (rei)
+    {
+        hr = IRestrictedErrorInfo_GetErrorDetails(rei, &desc, &stored_hr, &rdesc, &sid);
+        ok(hr == S_OK && stored_hr == E_INVALIDARG, "got hr %#lx, stored %#lx\n", hr, stored_hr);
+        ok(rdesc && !wcscmp(rdesc, L"transformed"), "got rdesc %s\n", debugstr_w(rdesc));
+        if (fn_free_bstr) { fn_free_bstr(desc); fn_free_bstr(rdesc); fn_free_bstr(sid); }
+        desc = rdesc = sid = NULL;
+        IRestrictedErrorInfo_Release(rei);
+        rei = NULL;
+    }
+
+    /* RoGetMatchingRestrictedErrorInfo originates fresh on mismatch */
+    RoOriginateErrorW(E_FAIL, 0, L"origW");
+    hr = RoGetMatchingRestrictedErrorInfo(E_ACCESSDENIED, &rei);
+    ok(hr == S_OK && rei != NULL, "got hr %#lx\n", hr);
+    if (rei)
+    {
+        hr = IRestrictedErrorInfo_GetErrorDetails(rei, &desc, &stored_hr, &rdesc, &sid);
+        ok(hr == S_OK && stored_hr == E_ACCESSDENIED, "got hr %#lx, stored %#lx\n", hr, stored_hr);
+        if (fn_free_bstr) { fn_free_bstr(desc); fn_free_bstr(rdesc); fn_free_bstr(sid); }
+        IRestrictedErrorInfo_Release(rei);
+        rei = NULL;
+    }
+
+    /* RoTransformErrorW(FAILED -> S_OK) clears TLS */
+    RoOriginateErrorW(E_FAIL, 4, L"abcdEFGH");
+    ret = RoTransformErrorW(E_FAIL, S_OK, 0, L"cleared");
+    ok(ret == TRUE, "expected TRUE\n");
+    hr = GetRestrictedErrorInfo(&rei);
+    ok(hr == S_FALSE && rei == NULL, "got hr %#lx\n", hr);
+
+    if (oleaut32) FreeLibrary(oleaut32);
+}
+
+/* Apartment ID & shutdown callback tests */
+struct test_apt_shutdown
+{
+    IApartmentShutdown IApartmentShutdown_iface;
+    LONG ref;
+    int call_count;
+    UINT64 received_id;
+    BOOL try_reenter;
+    HRESULT reenter_hr;
+};
+
+static HRESULT WINAPI shutdown_cb_QI(IApartmentShutdown *iface, REFIID riid, void **ppv)
+{
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IApartmentShutdown))
+    {
+        *ppv = iface;
+        IApartmentShutdown_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI shutdown_cb_AddRef(IApartmentShutdown *iface)
+{
+    struct test_apt_shutdown *cb = CONTAINING_RECORD(iface, struct test_apt_shutdown, IApartmentShutdown_iface);
+    return InterlockedIncrement(&cb->ref);
+}
+
+static ULONG WINAPI shutdown_cb_Release(IApartmentShutdown *iface)
+{
+    struct test_apt_shutdown *cb = CONTAINING_RECORD(iface, struct test_apt_shutdown, IApartmentShutdown_iface);
+    return InterlockedDecrement(&cb->ref);
+}
+
+static void WINAPI shutdown_cb_OnUninitialize(IApartmentShutdown *iface, UINT64 apt_id)
+{
+    struct test_apt_shutdown *cb = CONTAINING_RECORD(iface, struct test_apt_shutdown, IApartmentShutdown_iface);
+    cb->call_count++;
+    cb->received_id = apt_id;
+    if (cb->try_reenter)
+    {
+        UINT64 dummy_id = 0;
+        APARTMENT_SHUTDOWN_REGISTRATION_COOKIE dummy_cookie = NULL;
+        cb->reenter_hr = RoRegisterForApartmentShutdown(iface, &dummy_id, &dummy_cookie);
+    }
+}
+
+static const IApartmentShutdownVtbl shutdown_cb_vtbl =
+{
+    shutdown_cb_QI,
+    shutdown_cb_AddRef,
+    shutdown_cb_Release,
+    shutdown_cb_OnUninitialize,
+};
+
+struct apt_id_thread_param
+{
+    UINT64 apt_id;
+};
+
+static DWORD WINAPI sta_apt_id_thread(void *arg)
+{
+    struct apt_id_thread_param *p = arg;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_SINGLETHREADED);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = RoGetApartmentIdentifier(&p->apt_id);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    RoUninitialize();
+    return 0;
+}
+
+static void test_apartment_shutdown(void)
+{
+    struct test_apt_shutdown cb1 = { { &shutdown_cb_vtbl }, 1, 0, 0, TRUE, S_OK };
+    struct test_apt_shutdown cb2 = { { &shutdown_cb_vtbl }, 1, 0, 0, FALSE, S_OK };
+    APARTMENT_SHUTDOWN_REGISTRATION_COOKIE cookie1 = NULL, cookie2 = NULL;
+    struct apt_id_thread_param tp = { 0 };
+    UINT64 id1 = 0, id_reg = 0, id_reg2 = 0;
+    HANDLE thread;
+    HRESULT hr;
+
+    hr = RoGetApartmentIdentifier(NULL);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+    hr = RoGetApartmentIdentifier(&id1);
+    ok(hr == CO_E_NOTINITIALIZED && id1 == 0, "got hr %#lx, id %I64u\n", hr, id1);
+
+    hr = RoInitialize(RO_INIT_SINGLETHREADED);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    hr = RoGetApartmentIdentifier(&id1);
+    ok(hr == S_OK && id1 != 0, "got hr %#lx, id %I64u\n", hr, id1);
+
+    thread = CreateThread(NULL, 0, sta_apt_id_thread, &tp, 0, NULL);
+    ok(thread != NULL, "CreateThread failed\n");
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    ok(tp.apt_id != 0 && tp.apt_id != id1, "expected distinct STA IDs: %I64u vs %I64u\n", tp.apt_id, id1);
+
+    hr = RoRegisterForApartmentShutdown(&cb1.IApartmentShutdown_iface, &id_reg, &cookie1);
+    ok(hr == S_OK && id_reg == id1 && cookie1 != NULL, "got hr %#lx\n", hr);
+    hr = RoRegisterForApartmentShutdown(&cb2.IApartmentShutdown_iface, &id_reg2, &cookie2);
+    ok(hr == S_OK && id_reg2 == id1 && cookie2 != NULL, "got hr %#lx\n", hr);
+
+    /* Unregister cb2 before shutdown */
+    hr = RoUnregisterForApartmentShutdown(cookie2);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = RoUnregisterForApartmentShutdown(cookie2);
+    ok(hr == E_INVALIDARG, "got hr %#lx\n", hr);
+
+    RoUninitialize();
+
+    ok(cb1.call_count == 1, "expected 1 shutdown call, got %d\n", cb1.call_count);
+    ok(cb1.received_id == id1, "expected id %I64u, got %I64u\n", id1, cb1.received_id);
+    ok(cb1.reenter_hr == E_UNEXPECTED, "expected E_UNEXPECTED on re-entry, got %#lx\n", cb1.reenter_hr);
+    ok(cb2.call_count == 0, "unregistered callback should not fire, got %d\n", cb2.call_count);
+    ok(cb1.ref == 1 && cb2.ref == 1, "refcounts leaked: %ld, %ld\n", cb1.ref, cb2.ref);
+}
+
+/* Parameterized IID tests (COM-05) */
+static HRESULT WINAPI mock_locator_Locate(IRoMetaDataLocator *iface, const WCHAR *typename,
+        IRoSimpleMetaDataBuilder *builder)
+{
+    static const GUID piid_IVector = {0x913337e9, 0x11a1, 0x4345, {0xa3, 0xa2, 0x4e, 0x7f, 0x95, 0x6e, 0x22, 0x2d}};
+    static const GUID piid_IAsyncOperation = {0x9fc2b0bb, 0xe446, 0x44e2, {0xaa, 0x61, 0x9c, 0xab, 0x8f, 0x63, 0x6a, 0xf2}};
+    static const GUID piid_TypedEventHandler = {0x9de1c534, 0x6ae1, 0x11e0, {0x84, 0xe1, 0x18, 0xa9, 0x05, 0xbc, 0xc5, 0x3f}};
+
+    if (!wcscmp(typename, L"Windows.Foundation.Collections.IVector`1"))
+        return IRoSimpleMetaDataBuilder_SetParameterizedInterface(builder, piid_IVector, 1);
+    if (!wcscmp(typename, L"Windows.Foundation.IAsyncOperation`1"))
+        return IRoSimpleMetaDataBuilder_SetParameterizedInterface(builder, piid_IAsyncOperation, 1);
+    if (!wcscmp(typename, L"Windows.Foundation.TypedEventHandler`2"))
+        return IRoSimpleMetaDataBuilder_SetParameterizedDelegate(builder, piid_TypedEventHandler, 2);
+    return RO_E_METADATA_NAME_NOT_FOUND;
+}
+
+static const IRoMetaDataLocatorVtbl mock_locator_vtbl = { mock_locator_Locate };
+
+static void test_parameterized_iid(void)
+{
+    static const GUID exp_IVector_HSTRING =
+        {0x98b9acc1, 0x4b56, 0x532e, {0xac, 0x73, 0x03, 0xd5, 0x29, 0x1c, 0xca, 0x90}};
+    static const GUID exp_IAsyncOp_bool =
+        {0xcdb5efb3, 0x5788, 0x509d, {0x9b, 0xe1, 0x71, 0xcc, 0xb8, 0xa3, 0x36, 0x2a}};
+    static const GUID exp_TypedEvent_Obj_Obj =
+        {0xc7e65ce2, 0xfad5, 0x5e3b, {0x9c, 0x58, 0x18, 0x6c, 0xa8, 0xc1, 0xdd, 0x57}};
+    IRoMetaDataLocator locator = { &mock_locator_vtbl };
+    const WCHAR *elems1[] = { L"Windows.Foundation.Collections.IVector`1", L"String" };
+    const WCHAR *elems2[] = { L"Windows.Foundation.IAsyncOperation`1", L"Boolean" };
+    const WCHAR *elems3[] = { L"Windows.Foundation.TypedEventHandler`2", L"Object", L"Object" };
+    ROPARAMIIDHANDLE extra = NULL;
+    const char *sig;
+    GUID iid;
+    HRESULT hr;
+
+    hr = RoGetParameterizedTypeInstanceIID(0, elems1, &locator, &iid, &extra);
+    ok(hr == E_INVALIDARG && IsEqualGUID(&iid, &GUID_NULL) && extra == NULL, "got hr %#lx\n", hr);
+    RoFreeParameterizedTypeExtra(NULL);
+
+    hr = RoGetParameterizedTypeInstanceIID(ARRAY_SIZE(elems1), elems1, &locator, &iid, &extra);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(IsEqualGUID(&iid, &exp_IVector_HSTRING), "got %s\n", debugstr_guid(&iid));
+    ok(extra != NULL, "expected extra handle\n");
+    sig = RoParameterizedTypeExtraGetTypeSignature(extra);
+    ok(sig && !strcmp(sig, "pinterface({913337e9-11a1-4345-a3a2-4e7f956e222d};string)"), "got sig %s\n", debugstr_a(sig));
+    RoFreeParameterizedTypeExtra(extra);
+
+    hr = RoGetParameterizedTypeInstanceIID(ARRAY_SIZE(elems2), elems2, &locator, &iid, NULL);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(IsEqualGUID(&iid, &exp_IAsyncOp_bool), "got %s\n", debugstr_guid(&iid));
+
+    hr = RoGetParameterizedTypeInstanceIID(ARRAY_SIZE(elems3), elems3, &locator, &iid, &extra);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    ok(IsEqualGUID(&iid, &exp_TypedEvent_Obj_Obj), "got %s\n", debugstr_guid(&iid));
+    sig = RoParameterizedTypeExtraGetTypeSignature(extra);
+    ok(sig && !strcmp(sig, "pinterface({9de1c534-6ae1-11e0-84e1-18a905bcc53f};cinterface(IInspectable);cinterface(IInspectable))"),
+       "got sig %s\n", debugstr_a(sig));
+    RoFreeParameterizedTypeExtra(extra);
+}
+
+static void test_appx_manifest_activation(void)
+{
+    static const char manifest_xml[] =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">\n"
+        "  <Identity Name=\"WineTestApp\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" />\n"
+        "  <Extensions>\n"
+        "    <Extension Category=\"windows.activatableClass.inProcessServer\">\n"
+        "      <InProcessServer>\n"
+        "        <Path>wine.combase.test.dll</Path>\n"
+        "        <ActivatableClass ActivatableClassId=\"Wine.Test.Trusted\" ThreadingModel=\"both\" />\n"
+        "      </InProcessServer>\n"
+        "    </Extension>\n"
+        "    <Extension Category=\"windows.activatableClass.inProcessServer\">\n"
+        "      <InProcessServer>\n"
+        "        <Path>..\\wine.combase.test.dll</Path>\n"
+        "        <ActivatableClass ActivatableClassId=\"Wine.Test.Traversal\" ThreadingModel=\"both\" />\n"
+        "      </InProcessServer>\n"
+        "    </Extension>\n"
+        "  </Extensions>\n"
+        "</Package>\n";
+    WCHAR cwd[MAX_PATH], manifest_path[MAX_PATH];
+    IActivationFactory *factory = NULL;
+    HANDLE file;
+    DWORD written = 0;
+    HSTRING cls;
+    HRESULT hr;
+
+    GetCurrentDirectoryW(ARRAY_SIZE(cwd), cwd);
+    lstrcpyW(manifest_path, cwd);
+    lstrcatW(manifest_path, L"\\TestAppxManifest.xml");
+
+    file = CreateFileW(manifest_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    ok(file != INVALID_HANDLE_VALUE, "CreateFileW failed %lu\n", GetLastError());
+    WriteFile(file, manifest_xml, sizeof(manifest_xml) - 1, &written, NULL);
+    CloseHandle(file);
+
+    SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", manifest_path);
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+
+    hr = WindowsCreateString(L"Wine.Test.Trusted", 17, &cls);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+    ok(hr == S_OK && factory != NULL, "got hr %#lx, factory %p\n", hr, factory);
+    if (factory) IActivationFactory_Release(factory);
+
+    /* Also test RoGetActivatableClassRegistration on manifest-declared class */
+    {
+        typedef HRESULT (WINAPI *pRoGetActivatableClassRegistration)(HSTRING, IInspectable **);
+        pRoGetActivatableClassRegistration fn_reg =
+            (void *)GetProcAddress(GetModuleHandleA("combase.dll"), "RoGetActivatableClassRegistration");
+        IInspectable *reg = NULL;
+        ok(fn_reg != NULL, "missing RoGetActivatableClassRegistration\n");
+        if (fn_reg)
+        {
+            hr = fn_reg(cls, &reg);
+            ok(hr == S_OK && reg != NULL, "got hr %#lx, reg %p\n", hr, reg);
+            if (reg) IInspectable_Release(reg);
+            hr = fn_reg(NULL, &reg);
+            ok(hr == E_INVALIDARG && reg == NULL, "got hr %#lx\n", hr);
+        }
+    }
+    WindowsDeleteString(cls);
+
+    /* Path traversal must be rejected */
+    factory = NULL;
+    hr = WindowsCreateString(L"Wine.Test.Traversal", 19, &cls);
+    ok(hr == S_OK, "got hr %#lx\n", hr);
+    hr = RoGetActivationFactory(cls, &IID_IActivationFactory, (void **)&factory);
+    ok(hr == REGDB_E_CLASSNOTREG && factory == NULL, "got hr %#lx, factory %p\n", hr, factory);
+    WindowsDeleteString(cls);
+
+    RoUninitialize();
+    SetEnvironmentVariableW(L"WINE_APPX_MANIFEST", NULL);
+    DeleteFileW(manifest_path);
 }
 
 START_TEST(roapi)
@@ -876,9 +1394,13 @@ START_TEST(roapi)
     test_ActivationFactories();
     test_RoGetAgileReference();
     test_RoGetErrorReportingFlags();
+    test_RoRegisterActivationFactories();
+    test_winrt_errors();
+    test_apartment_shutdown();
+    test_parameterized_iid();
+    test_appx_manifest_activation();
 
     SetLastError(0xdeadbeef);
     ret = DeleteFileW(L"wine.combase.test.dll");
-    todo_wine_if(!ret && GetLastError() == ERROR_ACCESS_DENIED)
     ok(ret, "Failed to delete file, error %lu\n", GetLastError());
 }

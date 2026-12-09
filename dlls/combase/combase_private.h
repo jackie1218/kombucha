@@ -51,6 +51,10 @@ struct apartment
 
     /* MTA-only */
     struct list usage_cookies; /* Used for refcount control with CoIncrementMTAUsage()/CoDecrementMTAUsage(). */
+
+    /* WinRT apartment identity & shutdown callbacks */
+    UINT64 apt_id;
+    struct list shutdown_callbacks;
 };
 
 HRESULT open_key_for_clsid(REFCLSID clsid, const WCHAR *keyname, REGSAM access, HKEY *subkey);
@@ -93,6 +97,7 @@ struct tlsdata
     DWORD             spies_lock;
     DWORD             cancelcount;
     CO_MTA_USAGE_COOKIE implicit_mta_cookie; /* mta referenced by roapi from sta thread */
+    BOOL              in_apt_shutdown;       /* currently invoking IApartmentShutdown::OnUninitialize */
 };
 
 extern HRESULT WINAPI InternalTlsAllocData(struct tlsdata **data);
@@ -173,6 +178,12 @@ IUnknown *com_get_registered_class_object(const struct apartment *apartment, REF
 void apartment_revoke_all_classes(const struct apartment *apt);
 struct apartment * apartment_findfromoxid(OXID oxid);
 struct apartment * apartment_findfromtid(DWORD tid);
+UINT64 apartment_get_id(const struct apartment *apt);
+HRESULT apartment_register_shutdown(struct apartment *apt, IApartmentShutdown *callback, void **cookie);
+HRESULT apartment_unregister_shutdown(struct apartment *apt, void *cookie);
+HRESULT apartment_get_activation_factory_dll(struct apartment *apt, const WCHAR *library_name, void **func);
+HRESULT com_get_error_info(IErrorInfo **error_info);
+HRESULT com_set_error_info(IErrorInfo *error_info);
 
 /* private flag indicating that the caller does not want to notify the stub
  * when the proxy disconnects or is destroyed */
