@@ -1,9 +1,12 @@
 MODULE  = windows.storage.dll
-IMPORTS = shell32 combase
+IMPORTS = shell32 combase ole32 advapi32 shlwapi
+DELAYIMPORTS = urlmon shcore
 
 SOURCES = \
 	async.c \
-	async_private.idl \
 	classes.idl \
+	fileio.c \
+	knownfolders.c \
 	main.c \
+	storageitem.c \
 	streams.c

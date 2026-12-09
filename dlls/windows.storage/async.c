@@ -1,4 +1,4 @@
-/* WinRT IAsync* implementation
+/* WinRT Windows.Storage Async Implementation
  *
  * Copyright 2022 Bernhard Kölbl for CodeWeavers
  * Copyright 2022 Rémi Bernon for CodeWeavers
@@ -19,524 +19,718 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
-#define WIDL_using_Wine_Internal
 #include "private.h"
-#include "initguid.h"
-
-#include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(storage);
 
-#define Closed 4
-#define HANDLER_NOT_SET ((void *)~(ULONG_PTR)0)
+#define ASYNC_STATUS_CLOSED ((AsyncStatus)4)
 
-struct async_info
+static LONG next_async_id = 0;
+
+/* Generic completed handler ABI layout shared by IAsyncActionCompletedHandler
+ * and all IAsyncOperationCompletedHandler<T> / IAsyncOperationWithProgressCompletedHandler<T,P>. */
+typedef struct IGenericAsyncCompletedHandler IGenericAsyncCompletedHandler;
+typedef struct IGenericAsyncCompletedHandlerVtbl
 {
-    IAsyncInfoImpl IAsyncInfoImpl_iface;
-    IAsyncInfo IAsyncInfo_iface;
-    IInspectable *IInspectable_outer;
-    LONG ref;
+    HRESULT (WINAPI *QueryInterface)( IGenericAsyncCompletedHandler *iface, REFIID riid, void **out );
+    ULONG (WINAPI *AddRef)( IGenericAsyncCompletedHandler *iface );
+    ULONG (WINAPI *Release)( IGenericAsyncCompletedHandler *iface );
+    HRESULT (WINAPI *Invoke)( IGenericAsyncCompletedHandler *iface, IInspectable *async_info, AsyncStatus status );
+} IGenericAsyncCompletedHandlerVtbl;
 
-    async_operation_callback callback;
-    TP_WORK *async_run_work;
-    IUnknown *invoker;
-    IUnknown *param;
-
-    CRITICAL_SECTION cs;
-    IAsyncOperationCompletedHandlerImpl *handler;
-    PROPVARIANT result;
-    AsyncStatus status;
-    HRESULT hr;
+struct IGenericAsyncCompletedHandler
+{
+    const IGenericAsyncCompletedHandlerVtbl *lpVtbl;
 };
 
-static inline struct async_info *impl_from_IAsyncInfoImpl( IAsyncInfoImpl *iface )
+/* Generic IAsyncOperation<T> / IAsyncAction / IAsyncOperationWithProgress<T,P> vtable wrapper */
+typedef struct IGenericAsyncOp IGenericAsyncOp;
+typedef struct IGenericAsyncOpVtbl
 {
-    return CONTAINING_RECORD( iface, struct async_info, IAsyncInfoImpl_iface );
+    HRESULT (WINAPI *QueryInterface)( IGenericAsyncOp *iface, REFIID riid, void **out );
+    ULONG (WINAPI *AddRef)( IGenericAsyncOp *iface );
+    ULONG (WINAPI *Release)( IGenericAsyncOp *iface );
+    HRESULT (WINAPI *GetIids)( IGenericAsyncOp *iface, ULONG *count, IID **iids );
+    HRESULT (WINAPI *GetRuntimeClassName)( IGenericAsyncOp *iface, HSTRING *name );
+    HRESULT (WINAPI *GetTrustLevel)( IGenericAsyncOp *iface, TrustLevel *level );
+    void *m6;
+    void *m7;
+    void *m8;
+    void *m9;
+    void *m10;
+} IGenericAsyncOpVtbl;
+
+struct IGenericAsyncOp
+{
+    const IGenericAsyncOpVtbl *lpVtbl;
+};
+
+enum storage_async_kind
+{
+    ASYNC_KIND_ACTION,
+    ASYNC_KIND_OP_IFACE,
+    ASYNC_KIND_OP_HSTRING,
+    ASYNC_KIND_OP_UINT32,
+    ASYNC_KIND_OP_BOOL,
+    ASYNC_KIND_PROG_IFACE,
+    ASYNC_KIND_PROG_UINT32,
+};
+
+struct storage_async
+{
+    IGenericAsyncOp main_iface;
+    IAsyncInfo IAsyncInfo_iface;
+    IUnknown *ftm;
+    LONG ref;
+
+    enum storage_async_kind kind;
+    IID op_iid;
+    const WCHAR *class_name;
+    UINT32 id;
+
+    CRITICAL_SECTION cs;
+    AsyncStatus status;
+    HRESULT hr;
+    BOOL handler_set;
+    IUnknown *progress_handler;
+
+    IUnknown *res_iface;
+    HSTRING res_hstring;
+    UINT32 res_uint32;
+    boolean res_bool;
+};
+
+static inline struct storage_async *impl_from_main( IGenericAsyncOp *iface )
+{
+    return CONTAINING_RECORD( iface, struct storage_async, main_iface );
 }
 
-static HRESULT WINAPI async_impl_QueryInterface( IAsyncInfoImpl *iface, REFIID iid, void **out )
+static HRESULT WINAPI storage_async_QueryInterface( IGenericAsyncOp *iface, REFIID iid, void **out )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
+    struct storage_async *impl = impl_from_main( iface );
 
     TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
+
+    if (!out) return E_INVALIDARG;
 
     if (IsEqualGUID( iid, &IID_IUnknown ) ||
         IsEqualGUID( iid, &IID_IInspectable ) ||
         IsEqualGUID( iid, &IID_IAgileObject ) ||
-        IsEqualGUID( iid, &IID_IAsyncInfoImpl ))
+        IsEqualGUID( iid, &impl->op_iid ))
     {
-        IInspectable_AddRef( (*out = &impl->IAsyncInfoImpl_iface) );
+        *out = &impl->main_iface;
+        IInspectable_AddRef( (IInspectable *)*out );
         return S_OK;
     }
 
     if (IsEqualGUID( iid, &IID_IAsyncInfo ))
     {
-        IInspectable_AddRef( (*out = &impl->IAsyncInfo_iface) );
+        *out = &impl->IAsyncInfo_iface;
+        IAsyncInfo_AddRef( &impl->IAsyncInfo_iface );
         return S_OK;
     }
 
-    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
+    if (IsEqualGUID( iid, &IID_IMarshal ))
+        return storage_query_ftm( &impl->ftm, (IUnknown *)&impl->main_iface, iid, out );
+
+    WARN( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
     *out = NULL;
     return E_NOINTERFACE;
 }
 
-static ULONG WINAPI async_impl_AddRef( IAsyncInfoImpl *iface )
+static ULONG WINAPI storage_async_AddRef( IGenericAsyncOp *iface )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
-    ULONG ref = InterlockedIncrement( &impl->ref );
-    TRACE( "iface %p, ref %lu.\n", iface, ref );
-    return ref;
+    struct storage_async *impl = impl_from_main( iface );
+    return InterlockedIncrement( &impl->ref );
 }
 
-static ULONG WINAPI async_impl_Release( IAsyncInfoImpl *iface )
+static void storage_async_clear_locked( struct storage_async *impl, IUnknown **rel_iface,
+        HSTRING *rel_hstr, IUnknown **rel_prog )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
+    *rel_iface = impl->res_iface;
+    impl->res_iface = NULL;
+    *rel_hstr = impl->res_hstring;
+    impl->res_hstring = NULL;
+    *rel_prog = impl->progress_handler;
+    impl->progress_handler = NULL;
+}
+
+static ULONG WINAPI storage_async_Release( IGenericAsyncOp *iface )
+{
+    struct storage_async *impl = impl_from_main( iface );
     ULONG ref = InterlockedDecrement( &impl->ref );
-    TRACE( "iface %p, ref %lu.\n", iface, ref );
 
     if (!ref)
     {
-        if (impl->handler && impl->handler != HANDLER_NOT_SET) IAsyncOperationCompletedHandlerImpl_Release( impl->handler );
-        IAsyncInfo_Close( &impl->IAsyncInfo_iface );
-        if (impl->param) IUnknown_Release( impl->param );
-        if (impl->invoker) IUnknown_Release( impl->invoker );
-        PropVariantClear( &impl->result );
+        if (impl->res_iface) IUnknown_Release( impl->res_iface );
+        if (impl->res_hstring) WindowsDeleteString( impl->res_hstring );
+        if (impl->progress_handler) IUnknown_Release( impl->progress_handler );
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         impl->cs.DebugInfo->Spare[0] = 0;
         DeleteCriticalSection( &impl->cs );
         free( impl );
     }
-
     return ref;
 }
 
-static HRESULT WINAPI async_impl_put_Completed( IAsyncInfoImpl *iface, IAsyncOperationCompletedHandlerImpl *handler )
+static HRESULT WINAPI storage_async_GetIids( IGenericAsyncOp *iface, ULONG *iid_count, IID **iids )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
+    struct storage_async *impl = impl_from_main( iface );
+    const IID list[] = { impl->op_iid, IID_IAsyncInfo };
+    return storage_copy_iids( list, ARRAY_SIZE(list), iid_count, iids );
+}
+
+static HRESULT WINAPI storage_async_GetRuntimeClassName( IGenericAsyncOp *iface, HSTRING *class_name )
+{
+    struct storage_async *impl = impl_from_main( iface );
+    return storage_make_hstring( impl->class_name, class_name );
+}
+
+static HRESULT WINAPI storage_async_GetTrustLevel( IGenericAsyncOp *iface, TrustLevel *trust_level )
+{
+    if (!trust_level) return E_INVALIDARG;
+    *trust_level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI storage_async_put_Completed( IGenericAsyncOp *iface, IGenericAsyncCompletedHandler *handler )
+{
+    struct storage_async *impl = impl_from_main( iface );
+    AsyncStatus status;
     HRESULT hr = S_OK;
 
     TRACE( "iface %p, handler %p.\n", iface, handler );
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
-    else if (impl->handler != HANDLER_NOT_SET) hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
-    else if ((impl->handler = handler))
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else if (impl->handler_set)
+        hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
+    else
     {
-        IAsyncOperationCompletedHandlerImpl_AddRef( impl->handler );
-
-        if (impl->status > Started)
+        impl->handler_set = TRUE;
+        status = impl->status;
+        if (handler)
         {
-            IInspectable *operation = impl->IInspectable_outer;
-            AsyncStatus status = impl->status;
-            impl->handler = NULL; /* Prevent concurrent invoke. */
+            handler->lpVtbl->AddRef( handler );
+            storage_async_AddRef( iface );
             LeaveCriticalSection( &impl->cs );
 
-            IAsyncOperationCompletedHandlerImpl_Invoke( handler, operation, status );
-            IAsyncOperationCompletedHandlerImpl_Release( handler );
-
+            handler->lpVtbl->Invoke( handler, (IInspectable *)iface, status );
+            handler->lpVtbl->Release( handler );
+            storage_async_Release( iface );
             return S_OK;
         }
     }
     LeaveCriticalSection( &impl->cs );
-
     return hr;
 }
 
-static HRESULT WINAPI async_impl_get_Completed( IAsyncInfoImpl *iface, IAsyncOperationCompletedHandlerImpl **handler )
+static HRESULT WINAPI storage_async_get_Completed( IGenericAsyncOp *iface, IGenericAsyncCompletedHandler **handler )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
+    struct storage_async *impl = impl_from_main( iface );
     HRESULT hr = S_OK;
 
-    TRACE( "iface %p, handler %p.\n", iface, handler );
+    if (!handler) return E_INVALIDARG;
+    *handler = NULL;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
-    if (impl->handler == NULL || impl->handler == HANDLER_NOT_SET) *handler = NULL;
-    else IAsyncOperationCompletedHandlerImpl_AddRef( (*handler = impl->handler) );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
     LeaveCriticalSection( &impl->cs );
-
     return hr;
 }
 
-static HRESULT WINAPI async_impl_get_Result( IAsyncInfoImpl *iface, PROPVARIANT *result )
+static HRESULT WINAPI storage_async_put_Progress( IGenericAsyncOp *iface, IUnknown *handler )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
-    HRESULT hr = E_ILLEGAL_METHOD_CALL;
-
-    TRACE( "iface %p, result %p.\n", iface, result );
+    struct storage_async *impl = impl_from_main( iface );
+    IUnknown *old = NULL;
+    HRESULT hr = S_OK;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Completed || impl->status == Error)
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else
     {
-        PropVariantCopy( result, &impl->result );
-        hr = impl->hr;
+        old = impl->progress_handler;
+        impl->progress_handler = handler;
+        if (handler) IUnknown_AddRef( handler );
     }
     LeaveCriticalSection( &impl->cs );
 
+    if (old) IUnknown_Release( old );
     return hr;
 }
 
-static BOOL async_info_complete( struct async_info *impl, BOOL called_async )
+static HRESULT WINAPI storage_async_get_Progress( IGenericAsyncOp *iface, IUnknown **handler )
 {
-    IInspectable *operation = impl->IInspectable_outer;
-    PROPVARIANT result = {0};
+    struct storage_async *impl = impl_from_main( iface );
+    HRESULT hr = S_OK;
+
+    if (!handler) return E_INVALIDARG;
+    *handler = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else if (impl->progress_handler)
+    {
+        *handler = impl->progress_handler;
+        IUnknown_AddRef( *handler );
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_action_GetResults( IGenericAsyncOp *iface )
+{
+    struct storage_async *impl = impl_from_main( iface );
     HRESULT hr;
 
-    hr = impl->callback( impl->invoker, impl->param, &result, called_async );
-    if (!called_async && hr == STATUS_PENDING) return FALSE;
-
     EnterCriticalSection( &impl->cs );
-    if (impl->status != Closed) impl->status = FAILED(hr) ? Error : Completed;
-    PropVariantCopy( &impl->result, &result );
-    impl->hr = hr;
-
-    if (impl->handler != NULL && impl->handler != HANDLER_NOT_SET)
-    {
-        IAsyncOperationCompletedHandlerImpl *handler = impl->handler;
-        AsyncStatus status = impl->status;
-        impl->handler = NULL; /* Prevent concurrent invoke. */
-        LeaveCriticalSection( &impl->cs );
-
-        IAsyncOperationCompletedHandlerImpl_Invoke( handler, operation, status );
-        IAsyncOperationCompletedHandlerImpl_Release( handler );
-    }
-    else LeaveCriticalSection( &impl->cs );
-
-    /* release refcount acquired in Start */
-    IInspectable_Release( operation );
-
-    PropVariantClear( &result );
-    return TRUE;
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else
+        hr = impl->hr;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
 }
 
-static HRESULT WINAPI async_impl_Start( IAsyncInfoImpl *iface )
+static HRESULT WINAPI storage_async_iface_GetResults( IGenericAsyncOp *iface, IUnknown **result )
 {
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
+    struct storage_async *impl = impl_from_main( iface );
+    HRESULT hr;
 
-    TRACE( "iface %p.\n", iface );
+    if (!result) return E_POINTER;
+    *result = NULL;
 
-    /* keep the async alive in the callback */
-    IInspectable_AddRef( impl->IInspectable_outer );
-    if (!async_info_complete( impl, FALSE )) SubmitThreadpoolWork( impl->async_run_work );
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else
+    {
+        hr = impl->hr;
+        if (SUCCEEDED(hr) && impl->res_iface)
+        {
+            *result = impl->res_iface;
+            IUnknown_AddRef( *result );
+        }
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
 
+static HRESULT WINAPI storage_async_hstring_GetResults( IGenericAsyncOp *iface, HSTRING *result )
+{
+    struct storage_async *impl = impl_from_main( iface );
+    HRESULT hr;
+
+    if (!result) return E_POINTER;
+    *result = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else
+    {
+        hr = impl->hr;
+        if (SUCCEEDED(hr) && impl->res_hstring)
+            hr = WindowsDuplicateString( impl->res_hstring, result );
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_uint32_GetResults( IGenericAsyncOp *iface, UINT32 *result )
+{
+    struct storage_async *impl = impl_from_main( iface );
+    HRESULT hr;
+
+    if (!result) return E_POINTER;
+    *result = 0;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else
+    {
+        hr = impl->hr;
+        if (SUCCEEDED(hr))
+            *result = impl->res_uint32;
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_bool_GetResults( IGenericAsyncOp *iface, boolean *result )
+{
+    struct storage_async *impl = impl_from_main( iface );
+    HRESULT hr;
+
+    if (!result) return E_POINTER;
+    *result = FALSE;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    else
+    {
+        hr = impl->hr;
+        if (SUCCEEDED(hr))
+            *result = impl->res_bool;
+    }
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static const IGenericAsyncOpVtbl async_action_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_action_GetResults,
+    NULL,
+    NULL,
+};
+
+static const IGenericAsyncOpVtbl async_op_iface_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_iface_GetResults,
+    NULL,
+    NULL,
+};
+
+static const IGenericAsyncOpVtbl async_op_hstring_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_hstring_GetResults,
+    NULL,
+    NULL,
+};
+
+static const IGenericAsyncOpVtbl async_op_uint32_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_uint32_GetResults,
+    NULL,
+    NULL,
+};
+
+static const IGenericAsyncOpVtbl async_op_bool_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_bool_GetResults,
+    NULL,
+    NULL,
+};
+
+static const IGenericAsyncOpVtbl async_prog_iface_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Progress,
+    storage_async_get_Progress,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_iface_GetResults,
+};
+
+static const IGenericAsyncOpVtbl async_prog_uint32_vtbl =
+{
+    storage_async_QueryInterface,
+    storage_async_AddRef,
+    storage_async_Release,
+    storage_async_GetIids,
+    storage_async_GetRuntimeClassName,
+    storage_async_GetTrustLevel,
+    storage_async_put_Progress,
+    storage_async_get_Progress,
+    storage_async_put_Completed,
+    storage_async_get_Completed,
+    storage_async_uint32_GetResults,
+};
+
+DEFINE_IINSPECTABLE( storage_async_info, IAsyncInfo, struct storage_async, main_iface )
+
+static HRESULT WINAPI storage_async_info_get_Id( IAsyncInfo *iface, UINT32 *id )
+{
+    struct storage_async *impl = storage_async_info_impl_from( iface );
+    HRESULT hr = S_OK;
+
+    if (!id) return E_INVALIDARG;
+
+    EnterCriticalSection( &impl->cs );
+    *id = impl->id;
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_info_get_Status( IAsyncInfo *iface, AsyncStatus *status )
+{
+    struct storage_async *impl = storage_async_info_impl_from( iface );
+    HRESULT hr = S_OK;
+
+    if (!status) return E_INVALIDARG;
+
+    EnterCriticalSection( &impl->cs );
+    *status = impl->status;
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_info_get_ErrorCode( IAsyncInfo *iface, HRESULT *error_code )
+{
+    struct storage_async *impl = storage_async_info_impl_from( iface );
+    HRESULT hr = S_OK;
+
+    if (!error_code) return E_INVALIDARG;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        *error_code = hr = E_ILLEGAL_METHOD_CALL;
+    else
+        *error_code = impl->hr;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_info_Cancel( IAsyncInfo *iface )
+{
+    struct storage_async *impl = storage_async_info_impl_from( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->status == ASYNC_STATUS_CLOSED)
+        hr = E_ILLEGAL_METHOD_CALL;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
+}
+
+static HRESULT WINAPI storage_async_info_Close( IAsyncInfo *iface )
+{
+    struct storage_async *impl = storage_async_info_impl_from( iface );
+    IUnknown *rel_iface = NULL, *rel_prog = NULL;
+    HSTRING rel_hstr = NULL;
+
+    EnterCriticalSection( &impl->cs );
+    impl->status = ASYNC_STATUS_CLOSED;
+    storage_async_clear_locked( impl, &rel_iface, &rel_hstr, &rel_prog );
+    LeaveCriticalSection( &impl->cs );
+
+    if (rel_iface) IUnknown_Release( rel_iface );
+    if (rel_hstr) WindowsDeleteString( rel_hstr );
+    if (rel_prog) IUnknown_Release( rel_prog );
     return S_OK;
 }
 
-static const struct IAsyncInfoImplVtbl async_impl_vtbl =
+static const struct IAsyncInfoVtbl storage_async_info_vtbl =
 {
-    /* IUnknown methods */
-    async_impl_QueryInterface,
-    async_impl_AddRef,
-    async_impl_Release,
-    /* IAsyncInfoImpl */
-    async_impl_put_Completed,
-    async_impl_get_Completed,
-    async_impl_get_Result,
-    async_impl_Start,
+    storage_async_info_QueryInterface,
+    storage_async_info_AddRef,
+    storage_async_info_Release,
+    storage_async_info_GetIids,
+    storage_async_info_GetRuntimeClassName,
+    storage_async_info_GetTrustLevel,
+    storage_async_info_get_Id,
+    storage_async_info_get_Status,
+    storage_async_info_get_ErrorCode,
+    storage_async_info_Cancel,
+    storage_async_info_Close,
 };
 
-DEFINE_IINSPECTABLE_OUTER( async_info, IAsyncInfo, struct async_info, IInspectable_outer )
-
-static HRESULT WINAPI async_info_get_Id( IAsyncInfo *iface, UINT32 *id )
+static struct storage_async *storage_async_alloc( enum storage_async_kind kind, const IGenericAsyncOpVtbl *vtbl,
+        const IID *op_iid, const WCHAR *class_name, HRESULT hr )
 {
-    struct async_info *impl = impl_from_IAsyncInfo( iface );
-    HRESULT hr = S_OK;
+    struct storage_async *impl;
+    UINT32 id;
 
-    TRACE( "iface %p, id %p.\n", iface, id );
-
-    EnterCriticalSection( &impl->cs );
-    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
-    *id = 1;
-    LeaveCriticalSection( &impl->cs );
-
-    return hr;
-}
-
-static HRESULT WINAPI async_info_get_Status( IAsyncInfo *iface, AsyncStatus *status )
-{
-    struct async_info *impl = impl_from_IAsyncInfo( iface );
-    HRESULT hr = S_OK;
-
-    TRACE( "iface %p, status %p.\n", iface, status );
-
-    EnterCriticalSection( &impl->cs );
-    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
-    *status = impl->status;
-    LeaveCriticalSection( &impl->cs );
-
-    return hr;
-}
-
-static HRESULT WINAPI async_info_get_ErrorCode( IAsyncInfo *iface, HRESULT *error_code )
-{
-    struct async_info *impl = impl_from_IAsyncInfo( iface );
-    HRESULT hr = S_OK;
-
-    TRACE( "iface %p, error_code %p.\n", iface, error_code );
-
-    EnterCriticalSection( &impl->cs );
-    if (impl->status == Closed) *error_code = hr = E_ILLEGAL_METHOD_CALL;
-    else *error_code = impl->hr;
-    LeaveCriticalSection( &impl->cs );
-
-    return hr;
-}
-
-static HRESULT WINAPI async_info_Cancel( IAsyncInfo *iface )
-{
-    struct async_info *impl = impl_from_IAsyncInfo( iface );
-    HRESULT hr = S_OK;
-
-    TRACE( "iface %p.\n", iface );
-
-    EnterCriticalSection( &impl->cs );
-    if (impl->status == Closed) hr = E_ILLEGAL_METHOD_CALL;
-    else if (impl->status == Started) impl->status = Canceled;
-    LeaveCriticalSection( &impl->cs );
-
-    return hr;
-}
-
-static HRESULT WINAPI async_info_Close( IAsyncInfo *iface )
-{
-    struct async_info *impl = impl_from_IAsyncInfo( iface );
-    HRESULT hr = S_OK;
-
-    TRACE( "iface %p.\n", iface );
-
-    EnterCriticalSection( &impl->cs );
-    if (impl->status == Started)
-        hr = E_ILLEGAL_STATE_CHANGE;
-    else if (impl->status != Closed)
-    {
-        CloseThreadpoolWork( impl->async_run_work );
-        impl->async_run_work = NULL;
-        impl->status = Closed;
-    }
-    LeaveCriticalSection( &impl->cs );
-
-    return hr;
-}
-
-static const struct IAsyncInfoVtbl async_info_vtbl =
-{
-    /* IUnknown methods */
-    async_info_QueryInterface,
-    async_info_AddRef,
-    async_info_Release,
-    /* IInspectable methods */
-    async_info_GetIids,
-    async_info_GetRuntimeClassName,
-    async_info_GetTrustLevel,
-    /* IAsyncInfo */
-    async_info_get_Id,
-    async_info_get_Status,
-    async_info_get_ErrorCode,
-    async_info_Cancel,
-    async_info_Close,
-};
-
-static void CALLBACK async_info_callback( TP_CALLBACK_INSTANCE *instance, void *iface, TP_WORK *work )
-{
-    struct async_info *impl = impl_from_IAsyncInfoImpl( iface );
-
-    async_info_complete( impl, TRUE );
-}
-
-static HRESULT async_info_create( IUnknown *invoker, IUnknown *param, async_operation_callback callback,
-                                  IInspectable *outer, IAsyncInfoImpl **out )
-{
-    struct async_info *impl;
-    HRESULT hr;
-
-    if (!(impl = calloc( 1, sizeof(struct async_info) ))) return E_OUTOFMEMORY;
-    impl->IAsyncInfoImpl_iface.lpVtbl = &async_impl_vtbl;
-    impl->IAsyncInfo_iface.lpVtbl = &async_info_vtbl;
-    impl->IInspectable_outer = outer;
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return NULL;
+    impl->main_iface.lpVtbl = vtbl;
+    impl->IAsyncInfo_iface.lpVtbl = &storage_async_info_vtbl;
     impl->ref = 1;
-
-    impl->callback = callback;
-    impl->handler = HANDLER_NOT_SET;
-    impl->status = Started;
-    if (!(impl->async_run_work = CreateThreadpoolWork( async_info_callback, &impl->IAsyncInfoImpl_iface, NULL )))
-    {
-        hr = HRESULT_FROM_WIN32( GetLastError() );
-        free( impl );
-        return hr;
-    }
-
-    if ((impl->invoker = invoker)) IUnknown_AddRef( impl->invoker );
-    if ((impl->param = param)) IUnknown_AddRef( impl->param );
+    impl->kind = kind;
+    impl->op_iid = *op_iid;
+    impl->class_name = class_name;
+    id = (UINT32)InterlockedIncrement( &next_async_id );
+    if (!id) id = (UINT32)InterlockedIncrement( &next_async_id );
+    impl->id = id;
+    impl->hr = hr;
+    impl->status = SUCCEEDED(hr) ? Completed : Error;
 
     InitializeCriticalSectionEx( &impl->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
-    impl->cs.DebugInfo->Spare[0] = (DWORD_PTR)( __FILE__ ": async_info.cs" );
+    impl->cs.DebugInfo->Spare[0] = (DWORD_PTR)( __FILE__ ": storage_async.cs" );
+    return impl;
+}
 
-    *out = &impl->IAsyncInfoImpl_iface;
+HRESULT storage_async_action_create( HRESULT hr, IAsyncAction **out )
+{
+    struct storage_async *impl;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_ACTION, &async_action_vtbl, &IID_IAsyncAction,
+            L"Windows.Foundation.IAsyncAction", hr )))
+        return E_OUTOFMEMORY;
+
+    *out = (IAsyncAction *)&impl->main_iface;
     return S_OK;
 }
 
-#define DEFINE_IASYNCOPERATIONWITHPROGRESS( iface_type, progress_type, completed_type, cs_type_str, impl_type,      \
-        result_type, propvar_type, propvar_name, creation_fn )                                                      \
-static inline struct impl_type *impl_from_##iface_type( iface_type *iface )                                         \
-{                                                                                                                   \
-    return CONTAINING_RECORD( iface, struct impl_type, iface_type##_iface );                                        \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_QueryInterface( iface_type *iface, REFIID iid, void **out )                       \
-{                                                                                                                   \
-    struct impl_type *impl = impl_from_##iface_type( iface );                                                       \
-                                                                                                                    \
-    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );                                       \
-                                                                                                                    \
-    if (IsEqualGUID( iid, &IID_IUnknown ) ||                                                                        \
-        IsEqualGUID( iid, &IID_IInspectable ) ||                                                                    \
-        IsEqualGUID( iid, &IID_IAgileObject ) ||                                                                    \
-        IsEqualGUID( iid, &IID_##iface_type ))                                                                      \
-    {                                                                                                               \
-        IInspectable_AddRef( (*out = &impl->iface_type##_iface) );                                                  \
-        return S_OK;                                                                                                \
-    }                                                                                                               \
-                                                                                                                    \
-    return IAsyncInfoImpl_QueryInterface( impl->IAsyncInfoImpl_inner, iid, out );                                   \
-}                                                                                                                   \
-static ULONG WINAPI impl_type##_AddRef( iface_type *iface )                                                         \
-{                                                                                                                   \
-    struct impl_type *impl = impl_from_##iface_type( iface );                                                       \
-    ULONG ref = InterlockedIncrement( &impl->ref );                                                                 \
-    TRACE( "iface %p, ref %lu.\n", iface, ref );                                                                    \
-    return ref;                                                                                                     \
-}                                                                                                                   \
-static ULONG WINAPI impl_type##_Release( iface_type *iface )                                                        \
-{                                                                                                                   \
-    struct impl_type *impl = impl_from_##iface_type( iface );                                                       \
-    ULONG ref = InterlockedDecrement( &impl->ref );                                                                 \
-    TRACE( "iface %p, ref %lu.\n", iface, ref );                                                                    \
-                                                                                                                    \
-    if (!ref)                                                                                                       \
-    {                                                                                                               \
-        /* guard against re-entry if inner releases an outer iface */                                               \
-        InterlockedIncrement( &impl->ref );                                                                         \
-        IAsyncInfoImpl_Release( impl->IAsyncInfoImpl_inner );                                                       \
-        free( impl );                                                                                               \
-    }                                                                                                               \
-                                                                                                                    \
-    return ref;                                                                                                     \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_GetIids( iface_type *iface, ULONG *iid_count, IID **iids )                        \
-{                                                                                                                   \
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );                                     \
-    return E_NOTIMPL;                                                                                               \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_GetRuntimeClassName( iface_type *iface, HSTRING *class_name )                     \
-{                                                                                                                   \
-    return WindowsCreateString( L"Windows.Foundation.IAsyncOperationWithProgress`2<"cs_type_str">",                 \
-                                ARRAY_SIZE(L"Windows.Foundation.IAsyncOperationWithProgress`2<"cs_type_str">"),     \
-                                class_name );                                                                       \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_GetTrustLevel( iface_type *iface, TrustLevel *trust_level )                       \
-{                                                                                                                   \
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );                                                \
-    return E_NOTIMPL;                                                                                               \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_put_Progress( iface_type *iface, progress_type *handler )                         \
-{                                                                                                                   \
-    FIXME( "iface %p, handler %p stub!\n", iface, handler );                                                        \
-    return E_NOTIMPL;                                                                                               \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_get_Progress( iface_type *iface, progress_type **handler )                        \
-{                                                                                                                   \
-    FIXME( "iface %p, handler %p stub!\n", iface, handler );                                                        \
-    return E_NOTIMPL;                                                                                               \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_put_Completed( iface_type *iface, completed_type *typed_handler )                 \
-{                                                                                                                   \
-    IAsyncOperationCompletedHandlerImpl *handler = (IAsyncOperationCompletedHandlerImpl *)typed_handler;            \
-    struct impl_type *impl = impl_from_##iface_type( iface );                                                       \
-    TRACE( "iface %p, handler %p.\n", iface, handler );                                                             \
-    return IAsyncInfoImpl_put_Completed( impl->IAsyncInfoImpl_inner, handler );                                     \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_get_Completed( iface_type *iface, completed_type **typed_handler )                \
-{                                                                                                                   \
-    IAsyncOperationCompletedHandlerImpl **handler = (IAsyncOperationCompletedHandlerImpl **)typed_handler;          \
-    struct impl_type *impl = impl_from_##iface_type( iface );                                                       \
-    TRACE( "iface %p, handler %p.\n", iface, handler );                                                             \
-    return IAsyncInfoImpl_get_Completed( impl->IAsyncInfoImpl_inner, handler );                                     \
-}                                                                                                                   \
-static HRESULT WINAPI impl_type##_GetResults( iface_type *iface, result_type *results )                             \
-{                                                                                                                   \
-    struct impl_type *impl = impl_from_##iface_type( iface );                                                       \
-    PROPVARIANT result = {.vt = propvar_type};                                                                      \
-    HRESULT hr;                                                                                                     \
-                                                                                                                    \
-    TRACE( "iface %p, results %p.\n", iface, results );                                                             \
-                                                                                                                    \
-    hr = IAsyncInfoImpl_get_Result( impl->IAsyncInfoImpl_inner, &result );                                          \
-                                                                                                                    \
-    *results = (result_type)result.propvar_name;                                                                    \
-    if (propvar_type == VT_UNKNOWN && result.punkVal) IUnknown_AddRef( result.punkVal );                            \
-    PropVariantClear( &result );                                                                                    \
-    return hr;                                                                                                      \
-}                                                                                                                   \
-static const struct iface_type##Vtbl impl_type##_vtbl =                                                             \
-{                                                                                                                   \
-    /* IUnknown methods */                                                                                          \
-    impl_type##_QueryInterface,                                                                                     \
-    impl_type##_AddRef,                                                                                             \
-    impl_type##_Release,                                                                                            \
-    /* IInspectable methods */                                                                                      \
-    impl_type##_GetIids,                                                                                            \
-    impl_type##_GetRuntimeClassName,                                                                                \
-    impl_type##_GetTrustLevel,                                                                                      \
-    /* IAsyncOperationWithProgress<result_type,prog_type> */                                                        \
-    impl_type##_put_Progress,                                                                                       \
-    impl_type##_get_Progress,                                                                                       \
-    impl_type##_put_Completed,                                                                                      \
-    impl_type##_get_Completed,                                                                                      \
-    impl_type##_GetResults,                                                                                         \
-};                                                                                                                  \
-HRESULT creation_fn( IUnknown *invoker, IUnknown *param,                                                            \
-        async_operation_callback callback, iface_type **out )                                                       \
-{                                                                                                                   \
-    struct impl_type *impl;                                                                                         \
-    HRESULT hr;                                                                                                     \
-                                                                                                                    \
-    *out = NULL;                                                                                                    \
-    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;                                                 \
-    impl->iface_type##_iface.lpVtbl = &impl_type##_vtbl;                                                            \
-    impl->ref = 1;                                                                                                  \
-                                                                                                                    \
-    if (FAILED(hr = async_info_create( invoker, param, callback,                                                    \
-            (IInspectable *)&impl->iface_type##_iface, &impl->IAsyncInfoImpl_inner ))                               \
-            || FAILED(hr = IAsyncInfoImpl_Start( impl->IAsyncInfoImpl_inner )))                                     \
-    {                                                                                                               \
-        if (impl->IAsyncInfoImpl_inner) IAsyncInfoImpl_Release( impl->IAsyncInfoImpl_inner );                       \
-        free( impl );                                                                                               \
-        return hr;                                                                                                  \
-    }                                                                                                               \
-                                                                                                                    \
-    *out = &impl->iface_type##_iface;                                                                               \
-    TRACE( "created IAsyncOperationWithProgress %p.\n", *out );                                                      \
-    return S_OK;                                                                                                    \
-}                                                                                                                   \
-
-struct async_buffer_uint32
+HRESULT storage_async_op_iface_create( const IID *op_iid, const WCHAR *class_name, HRESULT hr,
+        IUnknown *result, void **out )
 {
-    IAsyncOperationWithProgress_IBuffer_UINT32 IAsyncOperationWithProgress_IBuffer_UINT32_iface;
-    IAsyncInfoImpl *IAsyncInfoImpl_inner;
-    LONG ref;
-};
+    struct storage_async *impl;
 
-DEFINE_IASYNCOPERATIONWITHPROGRESS( IAsyncOperationWithProgress_IBuffer_UINT32, \
-        IAsyncOperationProgressHandler_IBuffer_UINT32, \
-        IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32, \
-        "IBuffer,UInt32", async_buffer_uint32, IBuffer*, VT_UNKNOWN, punkVal, async_operation_buffer_uint32_create )
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_OP_IFACE, &async_op_iface_vtbl, op_iid, class_name, hr )))
+        return E_OUTOFMEMORY;
 
-struct async_uint32_uint32
+    if (SUCCEEDED(hr) && result)
+    {
+        impl->res_iface = result;
+        IUnknown_AddRef( result );
+    }
+
+    *out = &impl->main_iface;
+    return S_OK;
+}
+
+HRESULT storage_async_op_hstring_create( const IID *op_iid, const WCHAR *class_name, HRESULT hr,
+        HSTRING result_take, void **out )
 {
-    IAsyncOperationWithProgress_UINT32_UINT32 IAsyncOperationWithProgress_UINT32_UINT32_iface;
-    IAsyncInfoImpl *IAsyncInfoImpl_inner;
-    LONG ref;
-};
+    struct storage_async *impl;
 
-DEFINE_IASYNCOPERATIONWITHPROGRESS( IAsyncOperationWithProgress_UINT32_UINT32, \
-        IAsyncOperationProgressHandler_UINT32_UINT32, \
-        IAsyncOperationWithProgressCompletedHandler_UINT32_UINT32, \
-        "UInt32,UInt32", async_uint32_uint32, UINT32, VT_UI4, ulVal, async_operation_uint32_uint32_create )
+    if (!out)
+    {
+        if (result_take) WindowsDeleteString( result_take );
+        return E_POINTER;
+    }
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_OP_HSTRING, &async_op_hstring_vtbl, op_iid, class_name, hr )))
+    {
+        if (result_take) WindowsDeleteString( result_take );
+        return E_OUTOFMEMORY;
+    }
+
+    if (SUCCEEDED(hr))
+        impl->res_hstring = result_take;
+    else if (result_take)
+        WindowsDeleteString( result_take );
+
+    *out = &impl->main_iface;
+    return S_OK;
+}
+
+HRESULT storage_async_op_uint32_create( const IID *op_iid, const WCHAR *class_name, HRESULT hr,
+        UINT32 result, void **out )
+{
+    struct storage_async *impl;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_OP_UINT32, &async_op_uint32_vtbl, op_iid, class_name, hr )))
+        return E_OUTOFMEMORY;
+
+    if (SUCCEEDED(hr))
+        impl->res_uint32 = result;
+
+    *out = &impl->main_iface;
+    return S_OK;
+}
+
+HRESULT storage_async_op_bool_create( const IID *op_iid, const WCHAR *class_name, HRESULT hr,
+        boolean result, void **out )
+{
+    struct storage_async *impl;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_OP_BOOL, &async_op_bool_vtbl, op_iid, class_name, hr )))
+        return E_OUTOFMEMORY;
+
+    if (SUCCEEDED(hr))
+        impl->res_bool = result;
+
+    *out = &impl->main_iface;
+    return S_OK;
+}
+
+HRESULT storage_async_progress_iface_create( const IID *op_iid, const WCHAR *class_name, HRESULT hr,
+        IUnknown *result, void **out )
+{
+    struct storage_async *impl;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_PROG_IFACE, &async_prog_iface_vtbl, op_iid, class_name, hr )))
+        return E_OUTOFMEMORY;
+
+    if (SUCCEEDED(hr) && result)
+    {
+        impl->res_iface = result;
+        IUnknown_AddRef( result );
+    }
+
+    *out = &impl->main_iface;
+    return S_OK;
+}
+
+HRESULT storage_async_progress_uint32_create( const IID *op_iid, const WCHAR *class_name, HRESULT hr,
+        UINT32 result, void **out )
+{
+    struct storage_async *impl;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!(impl = storage_async_alloc( ASYNC_KIND_PROG_UINT32, &async_prog_uint32_vtbl, op_iid, class_name, hr )))
+        return E_OUTOFMEMORY;
+
+    if (SUCCEEDED(hr))
+        impl->res_uint32 = result;
+
+    *out = &impl->main_iface;
+    return S_OK;
+}

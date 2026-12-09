@@ -29,6 +29,18 @@ import "windowscontracts.idl";
 import "windows.system.idl";
 import "windows.storage.idl";
 
+namespace Windows.Storage {
+    runtimeclass AppDataPaths;
+    runtimeclass FileIO;
+    runtimeclass KnownFolders;
+    runtimeclass PathIO;
+    runtimeclass StorageFile;
+    runtimeclass StorageFolder;
+    runtimeclass SystemDataPaths;
+    runtimeclass UserDataPaths;
+}
+
 namespace Windows.Storage.Streams {
+    runtimeclass FileRandomAccessStream;
     runtimeclass RandomAccessStreamReference;
 }

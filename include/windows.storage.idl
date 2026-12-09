@@ -49,13 +49,18 @@ namespace Windows.Storage {
     typedef enum NameCollisionOption NameCollisionOption;
     typedef enum StorageDeleteOption StorageDeleteOption;
     typedef enum StorageItemTypes StorageItemTypes;
+    typedef enum StorageOpenOptions StorageOpenOptions;
+    typedef enum StreamedFileFailureMode StreamedFileFailureMode;
 
+    interface IAppDataPaths;
+    interface IAppDataPathsStatics;
     interface IApplicationData;
     interface IApplicationData2;
     interface IApplicationData3;
     interface IApplicationDataContainer;
     interface IApplicationDataStatics;
     interface IApplicationDataStatics2;
+    interface IFileIOStatics;
     interface IKnownFoldersCameraRollStatics;
     interface IKnownFoldersPlaylistsStatics;
     interface IKnownFoldersSavedPicturesStatics;
@@ -63,23 +68,42 @@ namespace Windows.Storage {
     interface IKnownFoldersStatics2;
     interface IKnownFoldersStatics3;
     interface IKnownFoldersStatics4;
+    interface IPathIOStatics;
     interface ISetVersionDeferral;
     interface ISetVersionRequest;
+    interface IStorageFile;
+    interface IStorageFile2;
     interface IStorageFileStatics;
     interface IStorageFileStatics2;
     interface IStorageFolder;
+    interface IStorageFolder2;
     interface IStorageFolderStatics;
     interface IStorageFolderStatics2;
     interface IStorageItem;
+    interface IStorageItem2;
+    interface IStorageItemProperties;
+    interface IStorageItemProperties2;
+    interface IStorageStreamTransaction;
+    interface IStreamedFileDataRequest;
+    interface ISystemDataPaths;
+    interface ISystemDataPathsStatics;
+    interface IUserDataPaths;
+    interface IUserDataPathsStatics;
 
+    runtimeclass AppDataPaths;
     runtimeclass ApplicationData;
     runtimeclass ApplicationDataContainer;
+    runtimeclass FileIO;
     runtimeclass KnownFolders;
+    runtimeclass PathIO;
     runtimeclass SetVersionDeferral;
     runtimeclass SetVersionRequest;
     runtimeclass StorageFolder;
     runtimeclass StorageFile;
     runtimeclass StorageStreamTransaction;
+    runtimeclass StreamedFileDataRequest;
+    runtimeclass SystemDataPaths;
+    runtimeclass UserDataPaths;
 
     declare {
         interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Storage.ApplicationDataContainer *>;
@@ -92,9 +116,15 @@ namespace Windows.Storage {
 #ifndef _WINDOWS_APPLICATIONDATA
         interface Windows.Foundation.Collections.IIterable<Windows.Storage.IStorageItem *>;
         interface Windows.Foundation.Collections.IIterator<Windows.Storage.IStorageItem *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Storage.StorageFile *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Storage.StorageFile *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Storage.StorageFolder *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Storage.StorageFolder *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.Storage.IStorageItem *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.Storage.StorageFile *>;
         interface Windows.Foundation.Collections.IVectorView<Windows.Storage.StorageFolder *>;
+        interface Windows.Foundation.Collections.IVector<HSTRING>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVector<HSTRING> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Storage.IStorageItem *> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Storage.StorageFile *> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.Storage.StorageFolder *> *>;
@@ -103,6 +133,7 @@ namespace Windows.Storage {
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Storage.StorageFile *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Storage.StorageFolder *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Storage.StorageStreamTransaction *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVector<HSTRING> *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Storage.IStorageItem *> *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Storage.StorageFile *> *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.Storage.StorageFolder *> *>;
@@ -242,6 +273,33 @@ namespace Windows.Storage {
         File   = 0x1,
         Folder = 0x2,
     };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        flags
+    ]
+    enum StorageOpenOptions
+    {
+        None                   = 0x0,
+        AllowOnlyReaders       = 0x1,
+        AllowReadersAndWriters = 0x2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    enum StreamedFileFailureMode
+    {
+        Failed               = 0,
+        CurrentlyUnavailable = 1,
+        Incomplete           = 2,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(fef6a824-2fe1-4d07-a35b-b77c50b5f4cc)
+    ]
+    delegate HRESULT StreamedFileDataRequestedHandler([in] Windows.Storage.StreamedFileDataRequest *stream);
 #endif
 
     [
@@ -632,6 +690,468 @@ namespace Windows.Storage {
         [propget] HRESULT Stream([out, retval] Windows.Storage.Streams.IRandomAccessStream **value);
         HRESULT CommitAsync([out, retval] Windows.Foundation.IAsyncAction **operation);
     }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(1673fcce-dabd-4d50-beee-180b8a8191b6)
+    ]
+    interface IStreamedFileDataRequest : IInspectable
+    {
+        HRESULT FailAndClose([in] Windows.Storage.StreamedFileFailureMode failure_mode);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(53f926d2-083c-4283-b45b-81c007237e44)
+    ]
+    interface IStorageItem2 : IInspectable
+        requires Windows.Storage.IStorageItem
+    {
+        HRESULT GetParentAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFolder *> **operation);
+        HRESULT IsEqual([in] Windows.Storage.IStorageItem *item, [out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(86664478-8029-46fe-a789-1c2f3e2ffb5c)
+    ]
+    interface IStorageItemProperties : IInspectable
+    {
+        [overload("GetThumbnailAsync")]
+        HRESULT GetThumbnailAsyncOverloadDefaultSizeDefaultOptions(
+            [in] Windows.Storage.FileProperties.ThumbnailMode mode,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.FileProperties.StorageItemThumbnail *> **operation
+        );
+        [overload("GetThumbnailAsync")]
+        HRESULT GetThumbnailAsyncOverloadDefaultOptions(
+            [in] Windows.Storage.FileProperties.ThumbnailMode mode,
+            [in] UINT32 requested_size,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.FileProperties.StorageItemThumbnail *> **operation
+        );
+        [overload("GetThumbnailAsync")]
+        HRESULT GetThumbnailAsync(
+            [in] Windows.Storage.FileProperties.ThumbnailMode mode,
+            [in] UINT32 requested_size,
+            [in] Windows.Storage.FileProperties.ThumbnailOptions options,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.FileProperties.StorageItemThumbnail *> **operation
+        );
+        [propget] HRESULT DisplayName([out, retval] HSTRING *value);
+        [propget] HRESULT DisplayType([out, retval] HSTRING *value);
+        [propget] HRESULT FolderRelativeId([out, retval] HSTRING *value);
+        [propget] HRESULT Properties([out, retval] Windows.Storage.FileProperties.StorageItemContentProperties **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(8e86a951-04b9-4bd2-929d-fef3f71621d0)
+    ]
+    interface IStorageItemProperties2 : IInspectable
+        requires Windows.Storage.IStorageItemProperties
+    {
+        [overload("GetScaledImageAsThumbnailAsync")]
+        HRESULT GetScaledImageAsThumbnailAsyncOverloadDefaultSizeDefaultOptions(
+            [in] Windows.Storage.FileProperties.ThumbnailMode mode,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.FileProperties.StorageItemThumbnail *> **operation
+        );
+        [overload("GetScaledImageAsThumbnailAsync")]
+        HRESULT GetScaledImageAsThumbnailAsyncOverloadDefaultOptions(
+            [in] Windows.Storage.FileProperties.ThumbnailMode mode,
+            [in] UINT32 requested_size,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.FileProperties.StorageItemThumbnail *> **operation
+        );
+        [overload("GetScaledImageAsThumbnailAsync")]
+        HRESULT GetScaledImageAsThumbnailAsync(
+            [in] Windows.Storage.FileProperties.ThumbnailMode mode,
+            [in] UINT32 requested_size,
+            [in] Windows.Storage.FileProperties.ThumbnailOptions options,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.FileProperties.StorageItemThumbnail *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(954e4bcf-0a77-42fb-b777-c2ed58a52e44)
+    ]
+    interface IStorageFile2 : IInspectable
+    {
+        [overload("OpenAsync")]
+        HRESULT OpenWithOptionsAsync(
+            [in] Windows.Storage.FileAccessMode access_mode,
+            [in] Windows.Storage.StorageOpenOptions options,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **operation
+        );
+        [overload("OpenTransactedWriteAsync")]
+        HRESULT OpenTransactedWriteWithOptionsAsync(
+            [in] Windows.Storage.StorageOpenOptions options,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageStreamTransaction *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Storage.StorageFile),
+        uuid(5984c710-daf2-43c8-8bb4-a4d3eacfd03f)
+    ]
+    interface IStorageFileStatics : IInspectable
+    {
+        HRESULT GetFileFromPathAsync(
+            [in] HSTRING path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+        HRESULT GetFileFromApplicationUriAsync(
+            [in] Windows.Foundation.Uri *uri,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+        HRESULT CreateStreamedFileAsync(
+            [in] HSTRING display_name_with_extension,
+            [in] Windows.Storage.StreamedFileDataRequestedHandler *data_requested,
+            [in] Windows.Storage.Streams.IRandomAccessStreamReference *thumbnail,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+        HRESULT ReplaceWithStreamedFileAsync(
+            [in] Windows.Storage.IStorageFile *file_to_replace,
+            [in] Windows.Storage.StreamedFileDataRequestedHandler *data_requested,
+            [in] Windows.Storage.Streams.IRandomAccessStreamReference *thumbnail,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+        HRESULT CreateStreamedFileFromUriAsync(
+            [in] HSTRING display_name_with_extension,
+            [in] Windows.Foundation.Uri *uri,
+            [in] Windows.Storage.Streams.IRandomAccessStreamReference *thumbnail,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+        HRESULT ReplaceWithStreamedFileFromUriAsync(
+            [in] Windows.Storage.IStorageFile *file_to_replace,
+            [in] Windows.Foundation.Uri *uri,
+            [in] Windows.Storage.Streams.IRandomAccessStreamReference *thumbnail,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 10.0),
+        exclusiveto(Windows.Storage.StorageFile),
+        uuid(5c76a781-212e-4af9-8f04-740cae108974)
+    ]
+    interface IStorageFileStatics2 : IInspectable
+    {
+        HRESULT GetFileFromPathForUserAsync(
+            [in] Windows.System.User *user,
+            [in] HSTRING path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageFile *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(e827e8b9-08d9-4a8e-a0ac-fe5ed3cbbbd3)
+    ]
+    interface IStorageFolder2 : IInspectable
+    {
+        HRESULT TryGetItemAsync(
+            [in] HSTRING name,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.IStorageItem *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Storage.FileIO),
+        uuid(887411eb-7f54-4732-a5f0-5e43e3b8c2f5)
+    ]
+    interface IFileIOStatics : IInspectable
+    {
+        [overload("ReadTextAsync")]
+        HRESULT ReadTextAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation
+        );
+        [overload("ReadTextAsync")]
+        HRESULT ReadTextWithEncodingAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation
+        );
+        [overload("WriteTextAsync")]
+        HRESULT WriteTextAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] HSTRING contents,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("WriteTextAsync")]
+        HRESULT WriteTextWithEncodingAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] HSTRING contents,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendTextAsync")]
+        HRESULT AppendTextAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] HSTRING contents,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendTextAsync")]
+        HRESULT AppendTextWithEncodingAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] HSTRING contents,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("ReadLinesAsync")]
+        HRESULT ReadLinesAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVector<HSTRING> *> **operation
+        );
+        [overload("ReadLinesAsync")]
+        HRESULT ReadLinesWithEncodingAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVector<HSTRING> *> **operation
+        );
+        [overload("WriteLinesAsync")]
+        HRESULT WriteLinesAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("WriteLinesAsync")]
+        HRESULT WriteLinesWithEncodingAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendLinesAsync")]
+        HRESULT AppendLinesAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendLinesAsync")]
+        HRESULT AppendLinesWithEncodingAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        HRESULT ReadBufferAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IBuffer *> **operation
+        );
+        HRESULT WriteBufferAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] Windows.Storage.Streams.IBuffer *buffer,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        HRESULT WriteBytesAsync(
+            [in] Windows.Storage.IStorageFile *file,
+            [in] UINT32 buffer_size,
+            [in, size_is(buffer_size)] BYTE *buffer,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Storage.PathIO),
+        uuid(0f2f3758-8ec7-4381-922b-8f6c07d288f3)
+    ]
+    interface IPathIOStatics : IInspectable
+    {
+        [overload("ReadTextAsync")]
+        HRESULT ReadTextAsync(
+            [in] HSTRING absolute_path,
+            [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation
+        );
+        [overload("ReadTextAsync")]
+        HRESULT ReadTextWithEncodingAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation
+        );
+        [overload("WriteTextAsync")]
+        HRESULT WriteTextAsync(
+            [in] HSTRING absolute_path,
+            [in] HSTRING contents,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("WriteTextAsync")]
+        HRESULT WriteTextWithEncodingAsync(
+            [in] HSTRING absolute_path,
+            [in] HSTRING contents,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendTextAsync")]
+        HRESULT AppendTextAsync(
+            [in] HSTRING absolute_path,
+            [in] HSTRING contents,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendTextAsync")]
+        HRESULT AppendTextWithEncodingAsync(
+            [in] HSTRING absolute_path,
+            [in] HSTRING contents,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("ReadLinesAsync")]
+        HRESULT ReadLinesAsync(
+            [in] HSTRING absolute_path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVector<HSTRING> *> **operation
+        );
+        [overload("ReadLinesAsync")]
+        HRESULT ReadLinesWithEncodingAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVector<HSTRING> *> **operation
+        );
+        [overload("WriteLinesAsync")]
+        HRESULT WriteLinesAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("WriteLinesAsync")]
+        HRESULT WriteLinesWithEncodingAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendLinesAsync")]
+        HRESULT AppendLinesAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        [overload("AppendLinesAsync")]
+        HRESULT AppendLinesWithEncodingAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines,
+            [in] Windows.Storage.Streams.UnicodeEncoding encoding,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        HRESULT ReadBufferAsync(
+            [in] HSTRING absolute_path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IBuffer *> **operation
+        );
+        HRESULT WriteBufferAsync(
+            [in] HSTRING absolute_path,
+            [in] Windows.Storage.Streams.IBuffer *buffer,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+        HRESULT WriteBytesAsync(
+            [in] HSTRING absolute_path,
+            [in] UINT32 buffer_size,
+            [in, size_is(buffer_size)] BYTE *buffer,
+            [out, retval] Windows.Foundation.IAsyncAction **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.AppDataPaths),
+        uuid(7301d60a-79a2-48c9-9ec0-3fda092f79e1)
+    ]
+    interface IAppDataPaths : IInspectable
+    {
+        [propget] HRESULT Cookies([out, retval] HSTRING *value);
+        [propget] HRESULT Desktop([out, retval] HSTRING *value);
+        [propget] HRESULT Documents([out, retval] HSTRING *value);
+        [propget] HRESULT Favorites([out, retval] HSTRING *value);
+        [propget] HRESULT History([out, retval] HSTRING *value);
+        [propget] HRESULT InternetCache([out, retval] HSTRING *value);
+        [propget] HRESULT LocalAppData([out, retval] HSTRING *value);
+        [propget] HRESULT ProgramData([out, retval] HSTRING *value);
+        [propget] HRESULT RoamingAppData([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.AppDataPaths),
+        uuid(d8eb2afe-a9d9-4b14-b999-e3921379d903)
+    ]
+    interface IAppDataPathsStatics : IInspectable
+    {
+        HRESULT GetForUser([in] Windows.System.User *user, [out, retval] Windows.Storage.AppDataPaths **result);
+        HRESULT GetDefault([out, retval] Windows.Storage.AppDataPaths **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.UserDataPaths),
+        uuid(f9c53912-abc4-46ff-8a2b-dc9d7fa6e52f)
+    ]
+    interface IUserDataPaths : IInspectable
+    {
+        [propget] HRESULT CameraRoll([out, retval] HSTRING *value);
+        [propget] HRESULT Cookies([out, retval] HSTRING *value);
+        [propget] HRESULT Desktop([out, retval] HSTRING *value);
+        [propget] HRESULT Documents([out, retval] HSTRING *value);
+        [propget] HRESULT Downloads([out, retval] HSTRING *value);
+        [propget] HRESULT Favorites([out, retval] HSTRING *value);
+        [propget] HRESULT History([out, retval] HSTRING *value);
+        [propget] HRESULT InternetCache([out, retval] HSTRING *value);
+        [propget] HRESULT LocalAppData([out, retval] HSTRING *value);
+        [propget] HRESULT LocalAppDataLow([out, retval] HSTRING *value);
+        [propget] HRESULT Music([out, retval] HSTRING *value);
+        [propget] HRESULT Pictures([out, retval] HSTRING *value);
+        [propget] HRESULT Profile([out, retval] HSTRING *value);
+        [propget] HRESULT Recent([out, retval] HSTRING *value);
+        [propget] HRESULT RoamingAppData([out, retval] HSTRING *value);
+        [propget] HRESULT SavedPictures([out, retval] HSTRING *value);
+        [propget] HRESULT Screenshots([out, retval] HSTRING *value);
+        [propget] HRESULT Templates([out, retval] HSTRING *value);
+        [propget] HRESULT Videos([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.UserDataPaths),
+        uuid(01b29def-e062-48a1-8b0c-f2c7a9ca56c0)
+    ]
+    interface IUserDataPathsStatics : IInspectable
+    {
+        HRESULT GetForUser([in] Windows.System.User *user, [out, retval] Windows.Storage.UserDataPaths **result);
+        HRESULT GetDefault([out, retval] Windows.Storage.UserDataPaths **result);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.SystemDataPaths),
+        uuid(e32abf70-d8fa-45ec-a942-d2e26fb60ba5)
+    ]
+    interface ISystemDataPaths : IInspectable
+    {
+        [propget] HRESULT Fonts([out, retval] HSTRING *value);
+        [propget] HRESULT ProgramData([out, retval] HSTRING *value);
+        [propget] HRESULT Public([out, retval] HSTRING *value);
+        [propget] HRESULT PublicDesktop([out, retval] HSTRING *value);
+        [propget] HRESULT PublicDocuments([out, retval] HSTRING *value);
+        [propget] HRESULT PublicDownloads([out, retval] HSTRING *value);
+        [propget] HRESULT PublicMusic([out, retval] HSTRING *value);
+        [propget] HRESULT PublicPictures([out, retval] HSTRING *value);
+        [propget] HRESULT PublicVideos([out, retval] HSTRING *value);
+        [propget] HRESULT System([out, retval] HSTRING *value);
+        [propget] HRESULT SystemHost([out, retval] HSTRING *value);
+        [propget] HRESULT SystemX86([out, retval] HSTRING *value);
+        [propget] HRESULT SystemX64([out, retval] HSTRING *value);
+        [propget] HRESULT SystemArm([out, retval] HSTRING *value);
+        [propget] HRESULT UserProfiles([out, retval] HSTRING *value);
+        [propget] HRESULT Windows([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.SystemDataPaths),
+        uuid(e0f96fd0-9920-4bca-b379-f96fdf7caad8)
+    ]
+    interface ISystemDataPathsStatics : IInspectable
+    {
+        HRESULT GetDefault([out, retval] Windows.Storage.SystemDataPaths **result);
+    }
 #endif
 
     [
@@ -668,6 +1188,27 @@ cpp_quote("#endif")
 
 #ifndef _WINDOWS_APPLICATIONDATA
     [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        static(Windows.Storage.IAppDataPathsStatics, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass AppDataPaths
+    {
+        [default] interface Windows.Storage.IAppDataPaths;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Storage.IFileIOStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass FileIO
+    {
+    }
+
+    [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         marshaling_behavior(agile),
         static(Windows.Storage.IKnownFoldersCameraRollStatics, Windows.Foundation.UniversalApiContract, 1.0),
@@ -676,9 +1217,20 @@ cpp_quote("#endif")
         static(Windows.Storage.IKnownFoldersStatics, Windows.Foundation.UniversalApiContract, 1.0),
         static(Windows.Storage.IKnownFoldersStatics2, Windows.Foundation.UniversalApiContract, 1.0),
         static(Windows.Storage.IKnownFoldersStatics3, Windows.Foundation.UniversalApiContract, 2.0),
-        static(Windows.Storage.IKnownFoldersStatics4, Windows.Foundation.UniversalApiContract, 10.0)
+        static(Windows.Storage.IKnownFoldersStatics4, Windows.Foundation.UniversalApiContract, 10.0),
+        threading(both)
     ]
     runtimeclass KnownFolders
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Storage.IPathIOStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        threading(both)
+    ]
+    runtimeclass PathIO
     {
     }
 
@@ -702,8 +1254,10 @@ cpp_quote("#endif")
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
-        /* static(Windows.Storage.IStorageFileStatics, Windows.Foundation.UniversalApiContract, 1.0), */
-        /* static(Windows.Storage.IStorageFileStatics2, Windows.Foundation.UniversalApiContract, 10.0) */
+        marshaling_behavior(agile),
+        static(Windows.Storage.IStorageFileStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Storage.IStorageFileStatics2, Windows.Foundation.UniversalApiContract, 10.0),
+        threading(both)
     ]
     runtimeclass StorageFile
     {
@@ -711,39 +1265,169 @@ cpp_quote("#endif")
         interface Windows.Storage.Streams.IInputStreamReference;
         interface Windows.Storage.Streams.IRandomAccessStreamReference;
         interface Windows.Storage.IStorageItem;
-        /* interface Windows.Storage.IStorageItemProperties; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItemProperties2; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItem2; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItemPropertiesWithProvider; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageFilePropertiesWithAvailability; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageFile2; */
+        interface Windows.Storage.IStorageItemProperties;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItemProperties2;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItem2;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageFile2;
     }
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
-        /* static(Windows.Storage.IStorageFolderStatics, Windows.Foundation.UniversalApiContract, 1.0), */
-        /* static(Windows.Storage.IStorageFolderStatics2, Windows.Foundation.UniversalApiContract, 10.0) */
+        marshaling_behavior(agile),
+        static(Windows.Storage.IStorageFolderStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Storage.IStorageFolderStatics2, Windows.Foundation.UniversalApiContract, 10.0),
+        threading(both)
     ]
     runtimeclass StorageFolder
     {
         [default] interface Windows.Storage.IStorageFolder;
         interface Windows.Storage.IStorageItem;
-        /* interface Windows.Storage.Search.IStorageFolderQueryOperations; */
-        /* interface Windows.Storage.IStorageItemProperties; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItemProperties2; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItem2; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageFolder2; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItemPropertiesWithProvider; */
-        /* [contract(Windows.Foundation.UniversalApiContract, 6.0)] interface Windows.Storage.IStorageFolder3; */
+        interface Windows.Storage.IStorageItemProperties;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItemProperties2;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageItem2;
+        [contract(Windows.Foundation.UniversalApiContract, 1.0)] interface Windows.Storage.IStorageFolder2;
     }
 
     [
-        contract(Windows.Foundation.UniversalApiContract, 1.0)
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
     ]
     runtimeclass StorageStreamTransaction
     {
         [default] interface Windows.Storage.IStorageStreamTransaction;
         interface Windows.Foundation.IClosable;
     }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile)
+    ]
+    runtimeclass StreamedFileDataRequest
+    {
+        [default] interface Windows.Storage.Streams.IOutputStream;
+        interface Windows.Foundation.IClosable;
+        interface Windows.Storage.IStreamedFileDataRequest;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        static(Windows.Storage.ISystemDataPathsStatics, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass SystemDataPaths
+    {
+        [default] interface Windows.Storage.ISystemDataPaths;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        marshaling_behavior(agile),
+        static(Windows.Storage.IUserDataPathsStatics, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass UserDataPaths
+    {
+        [default] interface Windows.Storage.IUserDataPaths;
+    }
 #endif
 }
+
+#ifndef _WINDOWS_APPLICATIONDATA
+namespace Windows.Storage.Streams {
+    typedef enum FileOpenDisposition FileOpenDisposition;
+    interface IFileRandomAccessStreamStatics;
+    runtimeclass FileRandomAccessStream;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0)
+    ]
+    enum FileOpenDisposition
+    {
+        OpenExisting     = 0,
+        OpenAlways       = 1,
+        CreateNew        = 2,
+        CreateAlways     = 3,
+        TruncateExisting = 4,
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 5.0),
+        exclusiveto(Windows.Storage.Streams.FileRandomAccessStream),
+        uuid(73550107-3b57-4b5d-8345-554d2fc621f0)
+    ]
+    interface IFileRandomAccessStreamStatics : IInspectable
+    {
+        [overload("OpenAsync")]
+        HRESULT OpenAsync(
+            [in] HSTRING file_path,
+            [in] Windows.Storage.FileAccessMode access_mode,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **operation
+        );
+        [overload("OpenAsync")]
+        HRESULT OpenWithOptionsAsync(
+            [in] HSTRING file_path,
+            [in] Windows.Storage.FileAccessMode access_mode,
+            [in] Windows.Storage.StorageOpenOptions sharing_options,
+            [in] Windows.Storage.Streams.FileOpenDisposition open_disposition,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **operation
+        );
+        [overload("OpenTransactedWriteAsync")]
+        HRESULT OpenTransactedWriteAsync(
+            [in] HSTRING file_path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageStreamTransaction *> **operation
+        );
+        [overload("OpenTransactedWriteAsync")]
+        HRESULT OpenTransactedWriteWithOptionsAsync(
+            [in] HSTRING file_path,
+            [in] Windows.Storage.StorageOpenOptions open_options,
+            [in] Windows.Storage.Streams.FileOpenDisposition open_disposition,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageStreamTransaction *> **operation
+        );
+        [overload("OpenForUserAsync")]
+        HRESULT OpenForUserAsync(
+            [in] Windows.System.User *user,
+            [in] HSTRING file_path,
+            [in] Windows.Storage.FileAccessMode access_mode,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **operation
+        );
+        [overload("OpenForUserAsync")]
+        HRESULT OpenForUserWithOptionsAsync(
+            [in] Windows.System.User *user,
+            [in] HSTRING file_path,
+            [in] Windows.Storage.FileAccessMode access_mode,
+            [in] Windows.Storage.StorageOpenOptions sharing_options,
+            [in] Windows.Storage.Streams.FileOpenDisposition open_disposition,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **operation
+        );
+        [overload("OpenTransactedWriteForUserAsync")]
+        HRESULT OpenTransactedWriteForUserAsync(
+            [in] Windows.System.User *user,
+            [in] HSTRING file_path,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageStreamTransaction *> **operation
+        );
+        [overload("OpenTransactedWriteForUserAsync")]
+        HRESULT OpenTransactedWriteForUserWithOptionsAsync(
+            [in] Windows.System.User *user,
+            [in] HSTRING file_path,
+            [in] Windows.Storage.StorageOpenOptions open_options,
+            [in] Windows.Storage.Streams.FileOpenDisposition open_disposition,
+            [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.StorageStreamTransaction *> **operation
+        );
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        static(Windows.Storage.Streams.IFileRandomAccessStreamStatics, Windows.Foundation.UniversalApiContract, 5.0),
+        threading(both)
+    ]
+    runtimeclass FileRandomAccessStream
+    {
+        [default] interface Windows.Storage.Streams.IRandomAccessStream;
+        interface Windows.Storage.Streams.IOutputStream;
+        interface Windows.Foundation.IClosable;
+        interface Windows.Storage.Streams.IInputStream;
+    }
+}
+#endif
