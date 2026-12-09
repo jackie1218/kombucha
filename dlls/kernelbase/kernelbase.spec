@@ -32,6 +32,7 @@
 @ stdcall AdjustTokenGroups(long long ptr long ptr ptr)
 @ stdcall AdjustTokenPrivileges(long long ptr long ptr ptr)
 @ stdcall AllocConsole()
+@ stdcall AllocConsoleWithOptions(ptr ptr)
 @ stdcall AllocateAndInitializeSid(ptr long long long long long long long long long ptr)
 @ stdcall AllocateLocallyUniqueId(ptr)
 @ stdcall AllocateUserPhysicalPages(long ptr ptr)
@@ -42,9 +43,9 @@
 # @ stub AppContainerLookupMoniker
 # @ stub AppContainerRegisterSid
 # @ stub AppContainerUnregisterSid
-# @ stub AppPolicyGetClrCompat
-# @ stub AppPolicyGetCreateFileAccess
-# @ stub AppPolicyGetLifecycleManagement
+@ stdcall AppPolicyGetClrCompat(ptr ptr)
+@ stdcall AppPolicyGetCreateFileAccess(ptr ptr)
+@ stdcall AppPolicyGetLifecycleManagement(ptr ptr)
 @ stdcall AppPolicyGetMediaFoundationCodecLoading(ptr ptr)
 @ stdcall AppPolicyGetProcessTerminationMethod(ptr ptr)
 @ stdcall AppPolicyGetShowDeveloperDiagnostic(ptr ptr)
@@ -138,7 +139,7 @@
 @ stdcall ClearCommError(long ptr ptr)
 # @ stub CloseGlobalizationUserSettingsKey
 @ stdcall CloseHandle(long)
-# @ stub ClosePackageInfo
+@ stdcall ClosePackageInfo(ptr)
 # @ stub ClosePrivateNamespace
 @ stdcall ClosePseudoConsole(ptr)
 # @ stub CloseState
@@ -172,6 +173,7 @@
 @ stdcall CopyContext(ptr long ptr)
 @ stdcall CopyFile2(wstr wstr ptr)
 @ stdcall CopyFileExW(wstr wstr ptr ptr ptr long)
+@ stdcall CopyFileFromAppW(wstr wstr long)
 @ stdcall CopyFileW(wstr wstr long)
 @ stdcall -arch=x86_64 CopyMemoryNonTemporal(ptr ptr long) ntdll.RtlCopyMemoryNonTemporal
 @ stdcall CopySid(long ptr ptr)
@@ -182,6 +184,7 @@
 @ stdcall CreateConsoleScreenBuffer(long long ptr long ptr)
 @ stdcall CreateDirectoryA(str ptr)
 @ stdcall CreateDirectoryExW(wstr wstr ptr)
+@ stdcall CreateDirectoryFromAppW(wstr ptr)
 @ stdcall CreateDirectoryW(wstr ptr)
 # @ stub CreateEnclave
 @ stdcall CreateEventA(ptr long long str)
@@ -191,7 +194,9 @@
 @ stdcall CreateFiber(long ptr ptr)
 @ stdcall CreateFiberEx(long long long ptr ptr)
 @ stdcall CreateFile2(wstr long long long ptr)
+@ stdcall CreateFile2FromAppW(wstr long long long ptr)
 @ stdcall CreateFileA(str long long ptr long long long)
+@ stdcall CreateFileFromAppW(wstr long long ptr long long ptr)
 @ stdcall CreateFileMapping2(long ptr long long long int64 wstr ptr long)
 @ stdcall CreateFileMappingFromApp(long ptr long int64 wstr)
 @ stdcall CreateFileMappingNumaW(long ptr long long long wstr long)
@@ -259,6 +264,7 @@
 @ stdcall DeleteCriticalSection(ptr) ntdll.RtlDeleteCriticalSection
 @ stdcall DeleteFiber(ptr)
 @ stdcall DeleteFileA(str)
+@ stdcall DeleteFileFromAppW(wstr)
 @ stdcall DeleteFileW(wstr)
 @ stdcall DeleteProcThreadAttributeList(ptr)
 # @ stub DeleteStateAtomValue
@@ -366,6 +372,7 @@
 @ stdcall FindFirstChangeNotificationW(wstr long long)
 @ stdcall FindFirstFileA(str ptr)
 @ stdcall FindFirstFileExA(str long ptr long ptr long)
+@ stdcall FindFirstFileExFromAppW(wstr long ptr long ptr long)
 @ stdcall FindFirstFileExW(wstr long ptr long ptr long)
 @ stdcall FindFirstFileNameW(wstr long ptr ptr)
 @ stdcall FindFirstFileW(wstr ptr)
@@ -396,7 +403,7 @@
 @ stdcall FlushViewOfFile(ptr long)
 @ stdcall FoldStringW(long wstr long ptr long)
 # @ stub ForceSyncFgPolicyInternal
-# @ stub FormatApplicationUserModelId
+@ stdcall FormatApplicationUserModelId(wstr wstr ptr ptr)
 @ stdcall FormatMessageA(long ptr long long ptr long ptr)
 @ stdcall FormatMessageW(long ptr long long ptr long ptr)
 @ stdcall FreeConsole()
@@ -425,7 +432,7 @@
 # @ stub GetAppModelVersion
 # @ stub GetApplicationRecoveryCallback
 @ stdcall GetApplicationRestartSettings(long ptr ptr ptr)
-# @ stub GetApplicationUserModelId
+@ stdcall GetApplicationUserModelId(ptr ptr ptr)
 # @ stub GetApplicationUserModelIdFromToken
 # @ stub GetAppliedGPOListInternalA
 # @ stub GetAppliedGPOListInternalW
@@ -539,10 +546,12 @@
 @ stub GetFallbackDisplayName
 @ stdcall GetFileAttributesA(str)
 @ stdcall GetFileAttributesExA(str long ptr)
+@ stdcall GetFileAttributesExFromAppW(wstr long ptr)
 @ stdcall GetFileAttributesExW(wstr long ptr)
 @ stdcall GetFileAttributesW(wstr)
 @ stdcall GetFileInformationByHandle(long ptr)
 @ stdcall GetFileInformationByHandleEx(long long ptr long)
+@ stdcall GetFileInformationByName(wstr long ptr long)
 @ stdcall GetFileMUIInfo(long wstr ptr ptr)
 @ stdcall GetFileMUIPath(long wstr wstr ptr ptr ptr ptr)
 @ stdcall GetFileSecurityW(wstr long ptr long ptr)
@@ -629,16 +638,16 @@
 # @ stub GetPackageApplicationPropertyString
 # @ stub GetPackageApplicationResourcesContext
 # @ stub GetPackageContext
-@ stdcall GetPackageFamilyName(long ptr ptr)
+@ stdcall GetPackageFamilyName(ptr ptr ptr)
 # @ stub GetPackageFamilyNameFromToken
-@ stdcall GetPackageFullName(long ptr ptr)
+@ stdcall GetPackageFullName(ptr ptr ptr)
 # @ stub GetPackageFullNameFromToken
-# @ stub GetPackageId
-# @ stub GetPackageInfo
+@ stdcall GetPackageId(ptr ptr ptr)
+@ stdcall GetPackageInfo(ptr long ptr ptr ptr)
 # @ stub GetPackageInstallTime
 # @ stub GetPackageOSMaxVersionTested
-# @ stub GetPackagePath
-@ stdcall GetPackagePathByFullName(wstr ptr wstr)
+@ stdcall GetPackagePath(ptr long ptr ptr)
+@ stdcall GetPackagePathByFullName(wstr ptr ptr)
 # @ stub GetPackagePathOnVolume
 # @ stub GetPackageProperty
 # @ stub GetPackagePropertyString
@@ -998,6 +1007,7 @@
 @ stdcall MapViewOfFileExNuma(long long long long long ptr long)
 @ stdcall MapViewOfFileFromApp(long long int64 long)
 @ stdcall MoveFileExW(wstr wstr long)
+@ stdcall MoveFileFromAppW(wstr wstr)
 # @ stub MoveFileWithProgressTransactedW
 @ stdcall MoveFileWithProgressW(wstr wstr ptr ptr long)
 @ stdcall MulDiv(long long long)
@@ -1031,7 +1041,7 @@
 @ stdcall OpenFileMappingW(long long wstr)
 # @ stub OpenGlobalizationUserSettingsKey
 @ stdcall OpenMutexW(long long wstr)
-# @ stub OpenPackageInfoByFullName
+@ stdcall OpenPackageInfoByFullName(wstr long ptr)
 # @ stub OpenPackageInfoByFullNameForUser
 # @ stub OpenPrivateNamespaceW
 @ stdcall OpenProcess(long long long)
@@ -1049,18 +1059,18 @@
 @ stdcall OutputDebugStringA(str)
 @ stdcall OutputDebugStringW(wstr)
 # @ stub OverrideRoamingDataModificationTimesInRange
-# @ stub PackageFamilyNameFromFullName
-# @ stub PackageFamilyNameFromId
+@ stdcall PackageFamilyNameFromFullName(wstr ptr ptr)
+@ stdcall PackageFamilyNameFromId(ptr ptr ptr)
 # @ stub PackageFamilyNameFromProductId
 @ stdcall PackageFullNameFromId(ptr ptr ptr)
 # @ stub PackageFullNameFromProductId
 @ stdcall PackageIdFromFullName(wstr long ptr ptr)
 # @ stub PackageIdFromProductId
-# @ stub PackageNameAndPublisherIdFromFamilyName
+@ stdcall PackageNameAndPublisherIdFromFamilyName(wstr ptr ptr ptr ptr)
 # @ stub PackageRelativeApplicationIdFromProductId
 # @ stub PackageSidFromFamilyName
 # @ stub PackageSidFromProductId
-# @ stub ParseApplicationUserModelId
+@ stdcall ParseApplicationUserModelId(wstr ptr ptr ptr ptr)
 @ stdcall ParseURLA(str ptr)
 @ stdcall ParseURLW(wstr ptr)
 @ stdcall PathAddBackslashA(str)
@@ -1378,6 +1388,7 @@
 # @ stub ReleaseStateLock
 @ stdcall RemapPredefinedHandleInternal(long long)
 @ stdcall RemoveDirectoryA(str)
+@ stdcall RemoveDirectoryFromAppW(wstr)
 @ stdcall RemoveDirectoryW(wstr)
 @ stdcall RemoveDllDirectory(ptr)
 # @ stub RemovePackageStatus
@@ -1385,6 +1396,7 @@
 @ stdcall RemoveVectoredContinueHandler(ptr) ntdll.RtlRemoveVectoredContinueHandler
 @ stdcall RemoveVectoredExceptionHandler(ptr) ntdll.RtlRemoveVectoredExceptionHandler
 # @ stub ReplaceFileExInternal
+@ stdcall ReplaceFileFromAppW(wstr wstr wstr long ptr ptr)
 @ stdcall ReplaceFileW(wstr wstr wstr long ptr ptr)
 @ stdcall ResetEvent(long)
 # @ stub ResetState
@@ -1482,6 +1494,7 @@
 @ stdcall SetFileApisToANSI()
 @ stdcall SetFileApisToOEM()
 @ stdcall SetFileAttributesA(str long)
+@ stdcall SetFileAttributesFromAppW(wstr long)
 @ stdcall SetFileAttributesW(wstr long)
 @ stdcall SetFileInformationByHandle(long long ptr long)
 # @ stub SetFileIoOverlappedRange
@@ -1714,10 +1727,10 @@
 @ stdcall VerQueryValueA(ptr str ptr ptr)
 @ stdcall VerQueryValueW(ptr wstr ptr ptr)
 @ stdcall -ret64 VerSetConditionMask(long long long long) ntdll.VerSetConditionMask
-# @ stub VerifyApplicationUserModelId
-# @ stub VerifyPackageFamilyName
-# @ stub VerifyPackageFullName
-# @ stub VerifyPackageId
+@ stdcall VerifyApplicationUserModelId(wstr)
+@ stdcall VerifyPackageFamilyName(wstr)
+@ stdcall VerifyPackageFullName(wstr)
+@ stdcall VerifyPackageId(ptr)
 # @ stub VerifyPackageRelativeApplicationId
 # @ stub VerifyScripts
 @ stdcall VirtualAlloc2(long ptr long long long ptr long)

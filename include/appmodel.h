@@ -58,9 +58,32 @@
 #define PACKAGE_VERSION_MIN_LENGTH 7
 #define PACKAGE_VERSION_MAX_LENGTH 23
 
+#define PACKAGE_INFORMATION_BASIC 0x00000000
+#define PACKAGE_INFORMATION_FULL  0x00000100
+
 #if defined(__cplusplus)
 extern "C" {
 #endif
+
+typedef enum AppPolicyClrCompat
+{
+    AppPolicyClrCompat_Other           = 0,
+    AppPolicyClrCompat_ClassicDesktop  = 1,
+    AppPolicyClrCompat_Universal       = 2,
+    AppPolicyClrCompat_PackagedDesktop = 3,
+} AppPolicyClrCompat;
+
+typedef enum AppPolicyCreateFileAccess
+{
+    AppPolicyCreateFileAccess_Full    = 0,
+    AppPolicyCreateFileAccess_Limited = 1,
+} AppPolicyCreateFileAccess;
+
+typedef enum AppPolicyLifecycleManagement
+{
+    AppPolicyLifecycleManagement_Unmanaged = 0,
+    AppPolicyLifecycleManagement_Managed   = 1,
+} AppPolicyLifecycleManagement;
 
 typedef enum AppPolicyMediaFoundationCodecLoading
 {
@@ -124,13 +147,53 @@ typedef struct PACKAGE_ID
 }
 PACKAGE_ID;
 
+typedef struct _PACKAGE_INFO_REFERENCE *PACKAGE_INFO_REFERENCE;
+
+typedef struct PACKAGE_INFO
+{
+    UINT32 reserved;
+    UINT32 flags;
+    WCHAR *path;
+    WCHAR *packageFullName;
+    WCHAR *packageFamilyName;
+    PACKAGE_ID packageId;
+}
+PACKAGE_INFO;
+
+LONG WINAPI AppPolicyGetClrCompat(HANDLE token, AppPolicyClrCompat *policy);
+LONG WINAPI AppPolicyGetCreateFileAccess(HANDLE token, AppPolicyCreateFileAccess *policy);
+LONG WINAPI AppPolicyGetLifecycleManagement(HANDLE token, AppPolicyLifecycleManagement *policy);
 LONG WINAPI AppPolicyGetMediaFoundationCodecLoading(HANDLE token, AppPolicyMediaFoundationCodecLoading *policy);
 LONG WINAPI AppPolicyGetProcessTerminationMethod(HANDLE token, AppPolicyProcessTerminationMethod *policy);
 LONG WINAPI AppPolicyGetShowDeveloperDiagnostic(HANDLE token, AppPolicyShowDeveloperDiagnostic *policy);
 LONG WINAPI AppPolicyGetThreadInitializationType(HANDLE token, AppPolicyThreadInitializationType *policy);
 LONG WINAPI AppPolicyGetWindowingModel(HANDLE processToken, AppPolicyWindowingModel *policy);
+LONG WINAPI ClosePackageInfo(PACKAGE_INFO_REFERENCE packageInfoReference);
+LONG WINAPI FormatApplicationUserModelId(const WCHAR *packageFamilyName, const WCHAR *packageRelativeApplicationId, UINT32 *applicationUserModelIdLength, WCHAR *applicationUserModelId);
+LONG WINAPI GetApplicationUserModelId(HANDLE hProcess, UINT32 *applicationUserModelIdLength, WCHAR *applicationUserModelId);
+LONG WINAPI GetCurrentApplicationUserModelId(UINT32 *applicationUserModelIdLength, WCHAR *applicationUserModelId);
+LONG WINAPI GetCurrentPackageFamilyName(UINT32 *packageFamilyNameLength, WCHAR *packageFamilyName);
+LONG WINAPI GetCurrentPackageFullName(UINT32 *packageFullNameLength, WCHAR *packageFullName);
+LONG WINAPI GetCurrentPackageId(UINT32 *bufferLength, BYTE *buffer);
+LONG WINAPI GetCurrentPackageInfo(UINT32 flags, UINT32 *bufferLength, BYTE *buffer, UINT32 *count);
+LONG WINAPI GetCurrentPackagePath(UINT32 *pathLength, WCHAR *path);
+LONG WINAPI GetPackageFamilyName(HANDLE hProcess, UINT32 *packageFamilyNameLength, WCHAR *packageFamilyName);
+LONG WINAPI GetPackageFullName(HANDLE hProcess, UINT32 *packageFullNameLength, WCHAR *packageFullName);
+LONG WINAPI GetPackageId(HANDLE hProcess, UINT32 *bufferLength, BYTE *buffer);
+LONG WINAPI GetPackageInfo(PACKAGE_INFO_REFERENCE packageInfoReference, UINT32 flags, UINT32 *bufferLength, BYTE *buffer, UINT32 *count);
+LONG WINAPI GetPackagePath(const PACKAGE_ID *packageId, UINT32 reserved, UINT32 *pathLength, WCHAR *path);
+LONG WINAPI GetPackagePathByFullName(const WCHAR *packageFullName, UINT32 *pathLength, WCHAR *path);
+LONG WINAPI OpenPackageInfoByFullName(const WCHAR *packageFullName, UINT32 reserved, PACKAGE_INFO_REFERENCE *packageInfoReference);
+LONG WINAPI PackageFamilyNameFromFullName(const WCHAR *packageFullName, UINT32 *packageFamilyNameLength, WCHAR *packageFamilyName);
+LONG WINAPI PackageFamilyNameFromId(const PACKAGE_ID *packageId, UINT32 *packageFamilyNameLength, WCHAR *packageFamilyName);
 LONG WINAPI PackageFullNameFromId(const PACKAGE_ID *id, UINT32 *name_length, WCHAR *name);
 LONG WINAPI PackageIdFromFullName(const WCHAR *full_name, UINT32 flags, UINT32 *buffer_length, BYTE *buffer);
+LONG WINAPI PackageNameAndPublisherIdFromFamilyName(const WCHAR *packageFamilyName, UINT32 *packageNameLength, WCHAR *packageName, UINT32 *packagePublisherIdLength, WCHAR *packagePublisherId);
+LONG WINAPI ParseApplicationUserModelId(const WCHAR *applicationUserModelId, UINT32 *packageFamilyNameLength, WCHAR *packageFamilyName, UINT32 *packageRelativeApplicationIdLength, WCHAR *packageRelativeApplicationId);
+LONG WINAPI VerifyApplicationUserModelId(const WCHAR *applicationUserModelId);
+LONG WINAPI VerifyPackageFamilyName(const WCHAR *packageFamilyName);
+LONG WINAPI VerifyPackageFullName(const WCHAR *packageFullName);
+LONG WINAPI VerifyPackageId(const PACKAGE_ID *packageId);
 
 #if defined(__cplusplus)
 }

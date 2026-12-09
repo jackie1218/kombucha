@@ -32,6 +32,7 @@
 #include "winioctl.h"
 #include "wincon.h"
 #include "fileapi.h"
+#include "fileapifromapp.h"
 #include "shlwapi.h"
 #include "ddk/ntddk.h"
 #include "ddk/ntddser.h"
@@ -725,12 +726,14 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFile2( LPCWSTR name, DWORD access, DWORD s
                                     FILE_FLAG_POSIX_SEMANTICS |
                                     FILE_FLAG_RANDOM_ACCESS |
                                     FILE_FLAG_SEQUENTIAL_SCAN |
-                                    FILE_FLAG_WRITE_THROUGH;
+                                    FILE_FLAG_WRITE_THROUGH |
+                                    SECURITY_SQOS_PRESENT;
 
     LPSECURITY_ATTRIBUTES sa = params ? params->lpSecurityAttributes : NULL;
     HANDLE template = params ? params->hTemplateFile : NULL;
     DWORD attributes = params ? params->dwFileAttributes : 0;
     DWORD flags = params ? params->dwFileFlags : 0;
+    DWORD qos = params ? (params->dwSecurityQosFlags & 0x000F0000) : 0;
 
     TRACE( "%s %#lx %#lx %#lx %p", debugstr_w(name), access, sharing, creation, params );
     if (params) FIXME( "Ignoring extended parameters %p\n", params );
@@ -740,7 +743,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFile2( LPCWSTR name, DWORD access, DWORD s
     attributes &= attributes_mask;
     flags &= flags_mask;
 
-    return CreateFileW( name, access, sharing, sa, creation, flags | attributes, template );
+    return CreateFileW( name, access, sharing, sa, creation, flags | attributes | qos, template );
 }
 
 
@@ -3180,11 +3183,14 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetFileInformationByHandleEx( HANDLE handle, FILE_
     case FileStorageInfo:
     case FileDispositionInfoEx:
     case FileRenameInfoEx:
-    case FileCaseSensitiveInfo:
     case FileNormalizedNameInfo:
         FIXME( "%p, %u, %p, %lu\n", handle, class, info, size );
         SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
         return FALSE;
+
+    case FileCaseSensitiveInfo:
+        status = NtQueryInformationFile( handle, &io, info, size, FileCaseSensitiveInformation );
+        break;
 
     case FileStreamInfo:
         status = NtQueryInformationFile( handle, &io, info, size, FileStreamInformation );
@@ -4735,4 +4741,203 @@ HRESULT WINAPI QueryIoRingCapabilities(IORING_CAPABILITIES *caps)
     FIXME( "caps %p stub.\n", caps );
 
     return E_NOTIMPL;
+}
+
+
+/***********************************************************************
+ *	GetFileInformationByName   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH GetFileInformationByName( PCWSTR name, FILE_INFO_BY_NAME_CLASS class,
+                                                        PVOID info, ULONG size )
+{
+    FILE_INFORMATION_CLASS nt_class;
+    ULONG min_size;
+    UNICODE_STRING nt_name;
+    OBJECT_ATTRIBUTES attr;
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    TRACE( "(%s, %u, %p, %lu)\n", debugstr_w(name), class, info, size );
+
+    switch (class)
+    {
+    case FileStatByNameInfo:
+        nt_class = FileStatInformation;
+        min_size = sizeof(FILE_STAT_INFORMATION);
+        break;
+    case FileStatLxByNameInfo:
+        nt_class = FileStatLxInformation;
+        min_size = sizeof(FILE_STAT_LX_INFORMATION);
+        break;
+    case FileCaseSensitiveByNameInfo:
+        nt_class = FileCaseSensitiveInformation;
+        min_size = sizeof(FILE_CASE_SENSITIVE_INFORMATION);
+        break;
+    case FileStatBasicByNameInfo:
+        nt_class = FileStatBasicInformation;
+        min_size = sizeof(FILE_STAT_BASIC_INFORMATION);
+        break;
+    default:
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (size < min_size)
+    {
+        SetLastError( ERROR_BAD_LENGTH );
+        return FALSE;
+    }
+
+    status = RtlDosPathNameToNtPathName_U_WithStatus( name, &nt_name, NULL, NULL );
+    if (status != STATUS_SUCCESS)
+    {
+        set_ntstatus( status );
+        return FALSE;
+    }
+
+    InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, NULL, NULL );
+    status = NtQueryInformationByName( &attr, &io, info, size, nt_class );
+    RtlFreeUnicodeString( &nt_name );
+
+    if ((status & 0xC0000000) == 0xC0000000)
+        set_ntstatus( status );
+    return NT_SUCCESS( status );
+}
+
+
+/***********************************************************************
+ *	CreateFile2FromAppW   (kernelbase.@)
+ */
+HANDLE WINAPI DECLSPEC_HOTPATCH CreateFile2FromAppW( LPCWSTR name, DWORD access, DWORD sharing,
+                                                     DWORD creation,
+                                                     LPCREATEFILE2_EXTENDED_PARAMETERS params )
+{
+    HANDLE ret = CreateFile2( name, access, sharing, creation, params );
+    if (ret != INVALID_HANDLE_VALUE && ret != NULL) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	CreateFileFromAppW   (kernelbase.@)
+ */
+HANDLE WINAPI DECLSPEC_HOTPATCH CreateFileFromAppW( LPCWSTR name, DWORD access, DWORD sharing,
+                                                    LPSECURITY_ATTRIBUTES sa, DWORD creation,
+                                                    DWORD flags_and_attrs, HANDLE template )
+{
+    CREATEFILE2_EXTENDED_PARAMETERS ext;
+
+    ext.dwSize = sizeof(ext);
+    ext.dwFileAttributes = flags_and_attrs & 0x7FB7;
+    ext.dwFileFlags = flags_and_attrs & 0xFFF00000;
+    ext.dwSecurityQosFlags = flags_and_attrs & 0x000F0000;
+    ext.lpSecurityAttributes = sa;
+    ext.hTemplateFile = template;
+
+    return CreateFile2FromAppW( name, access, sharing, creation, &ext );
+}
+
+
+/***********************************************************************
+ *	DeleteFileFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH DeleteFileFromAppW( LPCWSTR name )
+{
+    BOOL ret = DeleteFileW( name );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	MoveFileFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH MoveFileFromAppW( LPCWSTR existing_name, LPCWSTR new_name )
+{
+    BOOL ret = MoveFileWithProgressW( existing_name, new_name, NULL, NULL, MOVEFILE_COPY_ALLOWED );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	CopyFileFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH CopyFileFromAppW( LPCWSTR existing_name, LPCWSTR new_name,
+                                                BOOL fail_if_exists )
+{
+    BOOL ret = CopyFileW( existing_name, new_name, fail_if_exists );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	CreateDirectoryFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH CreateDirectoryFromAppW( LPCWSTR path, LPSECURITY_ATTRIBUTES sa )
+{
+    BOOL ret = CreateDirectoryW( path, sa );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	RemoveDirectoryFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH RemoveDirectoryFromAppW( LPCWSTR path )
+{
+    BOOL ret = RemoveDirectoryW( path );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	GetFileAttributesExFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH GetFileAttributesExFromAppW( LPCWSTR name, GET_FILEEX_INFO_LEVELS level,
+                                                           LPVOID info )
+{
+    BOOL ret = GetFileAttributesExW( name, level, info );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	FindFirstFileExFromAppW   (kernelbase.@)
+ */
+HANDLE WINAPI DECLSPEC_HOTPATCH FindFirstFileExFromAppW( LPCWSTR name, FINDEX_INFO_LEVELS level,
+                                                         LPVOID data, FINDEX_SEARCH_OPS search_op,
+                                                         LPVOID filter, DWORD flags )
+{
+    HANDLE ret = FindFirstFileExW( name, level, data, search_op, filter, flags );
+    if (ret != INVALID_HANDLE_VALUE) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	SetFileAttributesFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH SetFileAttributesFromAppW( LPCWSTR name, DWORD attrs )
+{
+    BOOL ret = SetFileAttributesW( name, attrs );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
+}
+
+
+/***********************************************************************
+ *	ReplaceFileFromAppW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH ReplaceFileFromAppW( LPCWSTR replaced, LPCWSTR replacement,
+                                                   LPCWSTR backup, DWORD flags,
+                                                   LPVOID exclude, LPVOID reserved )
+{
+    BOOL ret = ReplaceFileW( replaced, replacement, backup, flags, exclude, reserved );
+    if (ret) SetLastError( ERROR_SUCCESS );
+    return ret;
 }

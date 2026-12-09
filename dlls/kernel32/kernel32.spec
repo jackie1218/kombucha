@@ -151,13 +151,20 @@
 @ stdcall AddVectoredExceptionHandler(long ptr) NTDLL.RtlAddVectoredExceptionHandler
 # @ stub AdjustCalendarDate
 @ stdcall -import AllocConsole()
+@ stdcall -import AllocConsoleWithOptions(ptr ptr)
 @ stub -i386 AllocLSCallback
 @ stdcall -i386 -private AllocSLCallback(ptr ptr) krnl386.exe16.AllocSLCallback
 @ stdcall -import AllocateUserPhysicalPages(long ptr ptr)
 @ stdcall -import AllocateUserPhysicalPagesNuma(long ptr ptr long)
 @ stdcall ApplicationRecoveryFinished(long)
 @ stdcall ApplicationRecoveryInProgress(ptr)
+@ stdcall AppPolicyGetClrCompat(ptr ptr) kernelbase.AppPolicyGetClrCompat
+@ stdcall AppPolicyGetCreateFileAccess(ptr ptr) kernelbase.AppPolicyGetCreateFileAccess
+@ stdcall AppPolicyGetLifecycleManagement(ptr ptr) kernelbase.AppPolicyGetLifecycleManagement
 @ stdcall AppPolicyGetMediaFoundationCodecLoading(ptr ptr) kernelbase.AppPolicyGetMediaFoundationCodecLoading
+@ stdcall AppPolicyGetProcessTerminationMethod(ptr ptr) kernelbase.AppPolicyGetProcessTerminationMethod
+@ stdcall AppPolicyGetShowDeveloperDiagnostic(ptr ptr) kernelbase.AppPolicyGetShowDeveloperDiagnostic
+@ stdcall AppPolicyGetThreadInitializationType(ptr ptr) kernelbase.AppPolicyGetThreadInitializationType
 @ stdcall AppPolicyGetWindowingModel(ptr ptr) kernelbase.AppPolicyGetWindowingModel
 @ stdcall -import AreFileApisANSI()
 @ stdcall AssignProcessToJobObject(ptr ptr)
@@ -225,6 +232,7 @@
 @ stdcall -import ClearCommError(long ptr ptr)
 @ stdcall CloseConsoleHandle(long)
 @ stdcall -import CloseHandle(long)
+@ stdcall ClosePackageInfo(ptr) kernelbase.ClosePackageInfo
 # @ stub ClosePrivateNamespace
 @ stdcall CloseProfileUserMapping()
 @ stdcall -import ClosePseudoConsole(ptr)
@@ -532,6 +540,7 @@
 @ stdcall -import FlushViewOfFile(ptr long)
 @ stdcall FoldStringA(long str long ptr long)
 @ stdcall -import FoldStringW(long wstr long ptr long)
+@ stdcall FormatApplicationUserModelId(wstr wstr ptr ptr) kernelbase.FormatApplicationUserModelId
 @ stdcall -import FormatMessageA(long ptr long long ptr long ptr)
 @ stdcall -import FormatMessageW(long ptr long long ptr long ptr)
 @ stdcall -import FreeConsole()
@@ -550,6 +559,7 @@
 @ stdcall -import GetACP()
 @ stdcall GetActiveProcessorCount(long)
 @ stdcall GetActiveProcessorGroupCount()
+@ stdcall GetApplicationUserModelId(ptr ptr ptr) kernelbase.GetApplicationUserModelId
 # @ stub GetApplicationRecoveryCallback
 @ stdcall -import GetApplicationRestartSettings(long ptr ptr ptr)
 @ stdcall GetAtomNameA(long ptr long)
@@ -693,6 +703,7 @@
 # @ stub GetFileBandwidthReservation
 @ stdcall -import GetFileInformationByHandle(long ptr)
 @ stdcall -import GetFileInformationByHandleEx(long long ptr long)
+@ stdcall -import GetFileInformationByName(wstr long ptr long)
 @ stdcall -import GetFileMUIInfo(long wstr ptr ptr)
 @ stdcall -import GetFileMUIPath(long wstr wstr ptr ptr ptr ptr)
 @ stdcall -import GetFileSize(long ptr)
@@ -781,10 +792,13 @@
 @ stdcall -import GetOverlappedResultEx(long ptr ptr long long)
 @ stdcall -import GetUserDefaultGeoName(ptr long)
 @ stdcall -import GetUserPreferredUILanguages(long ptr ptr ptr)
-@ stdcall GetPackageFamilyName(long ptr ptr) kernelbase.GetPackageFamilyName
-@ stdcall GetPackageFullName(long ptr ptr) kernelbase.GetPackageFullName
+@ stdcall GetPackageFamilyName(ptr ptr ptr) kernelbase.GetPackageFamilyName
+@ stdcall GetPackageFullName(ptr ptr ptr) kernelbase.GetPackageFullName
+@ stdcall GetPackageId(ptr ptr ptr) kernelbase.GetPackageId
+@ stdcall GetPackageInfo(ptr long ptr ptr ptr) kernelbase.GetPackageInfo
+@ stdcall GetPackagePath(ptr long ptr ptr) kernelbase.GetPackagePath
 @ stdcall GetPackagesByPackageFamily(wstr ptr ptr ptr ptr) kernelbase.GetPackagesByPackageFamily
-@ stdcall GetPackagePathByFullName(wstr ptr wstr) kernelbase.GetPackagePathByFullName
+@ stdcall GetPackagePathByFullName(wstr ptr ptr) kernelbase.GetPackagePathByFullName
 @ stdcall -import GetPhysicallyInstalledSystemMemory(ptr)
 @ stdcall -import GetPriorityClass(long)
 @ stdcall GetPrivateProfileIntA(str str long str)
@@ -1159,6 +1173,7 @@
 @ stdcall OpenMutexA(long long str)
 @ stdcall -import OpenMutexW(long long wstr)
 # @ stub OpenPrivateNamespaceA
+@ stdcall OpenPackageInfoByFullName(wstr long ptr) kernelbase.OpenPackageInfoByFullName
 # @ stub OpenPrivateNamespaceW
 @ stdcall -import OpenProcess(long long long)
 @ stdcall -import OpenProcessToken(long long ptr)
@@ -1176,8 +1191,12 @@
 @ stdcall -import PeekConsoleInputW(ptr ptr long ptr)
 @ stdcall -import PeekNamedPipe(long ptr long ptr ptr ptr)
 @ stdcall -import PostQueuedCompletionStatus(long long ptr ptr)
+@ stdcall PackageFamilyNameFromFullName(wstr ptr ptr) kernelbase.PackageFamilyNameFromFullName
+@ stdcall PackageFamilyNameFromId(ptr ptr ptr) kernelbase.PackageFamilyNameFromId
 @ stdcall -import PackageIdFromFullName(wstr long ptr ptr)
 @ stdcall -import PackageFullNameFromId(ptr ptr ptr)
+@ stdcall PackageNameAndPublisherIdFromFamilyName(wstr ptr ptr ptr ptr) kernelbase.PackageNameAndPublisherIdFromFamilyName
+@ stdcall ParseApplicationUserModelId(wstr ptr ptr ptr ptr) kernelbase.ParseApplicationUserModelId
 @ stdcall PowerClearRequest(long long)
 @ stdcall PowerCreateRequest(ptr)
 @ stdcall PowerSetRequest(long long)

@@ -79,6 +79,8 @@ static NTSTATUS (WINAPI *pNtSetIoCompletion)(HANDLE, ULONG_PTR, ULONG_PTR, NTSTA
 static NTSTATUS (WINAPI *pNtSetIoCompletionEx)(HANDLE, HANDLE, ULONG_PTR, ULONG_PTR, NTSTATUS, SIZE_T);
 static NTSTATUS (WINAPI *pNtSetInformationFile)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, FILE_INFORMATION_CLASS);
 static NTSTATUS (WINAPI *pNtQueryAttributesFile)(const OBJECT_ATTRIBUTES*,FILE_BASIC_INFORMATION*);
+static NTSTATUS (WINAPI *pNtQueryInformationByName)(POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK, PVOID, ULONG, FILE_INFORMATION_CLASS);
+static NTSTATUS (WINAPI *pZwQueryInformationByName)(POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK, PVOID, ULONG, FILE_INFORMATION_CLASS);
 static NTSTATUS (WINAPI *pNtQueryInformationFile)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, FILE_INFORMATION_CLASS);
 static NTSTATUS (WINAPI *pNtQueryDirectoryFile)(HANDLE,HANDLE,PIO_APC_ROUTINE,PVOID,PIO_STATUS_BLOCK,
                                                 PVOID,ULONG,FILE_INFORMATION_CLASS,BOOLEAN,PUNICODE_STRING,BOOLEAN);
@@ -4578,6 +4580,145 @@ static void test_file_stat_information(void)
     CloseHandle( h );
 }
 
+static void test_query_information_by_name(void)
+{
+    WCHAR tmpdir[MAX_PATH], dir[MAX_PATH], file[MAX_PATH], missing[MAX_PATH];
+    UNICODE_STRING nt_dir, nt_file, nt_missing, rel_name;
+    OBJECT_ATTRIBUTES attr;
+    IO_STATUS_BLOCK io;
+    FILE_STAT_INFORMATION st, st_fh;
+    FILE_STAT_LX_INFORMATION lx, lx_fh;
+    FILE_CASE_SENSITIVE_INFORMATION cs, cs_fh;
+    FILE_STAT_BASIC_INFORMATION basic, basic_fh;
+    BYTE unaligned_buf[128];
+    DWORD written;
+    HANDLE h, hdir;
+    NTSTATUS status;
+
+    ok( pNtQueryInformationByName != NULL, "NtQueryInformationByName not exported\n" );
+    ok( pZwQueryInformationByName != NULL, "ZwQueryInformationByName not exported\n" );
+    if (!pNtQueryInformationByName || !pZwQueryInformationByName) return;
+
+    ok( sizeof(FILE_STAT_INFORMATION) == 72, "sizeof(FILE_STAT_INFORMATION) = %u\n", (unsigned)sizeof(FILE_STAT_INFORMATION) );
+    ok( sizeof(FILE_STAT_LX_INFORMATION) == 96, "sizeof(FILE_STAT_LX_INFORMATION) = %u\n", (unsigned)sizeof(FILE_STAT_LX_INFORMATION) );
+    ok( sizeof(FILE_CASE_SENSITIVE_INFORMATION) == 4, "sizeof(FILE_CASE_SENSITIVE_INFORMATION) = %u\n", (unsigned)sizeof(FILE_CASE_SENSITIVE_INFORMATION) );
+    ok( sizeof(FILE_STAT_BASIC_INFORMATION) == 104, "sizeof(FILE_STAT_BASIC_INFORMATION) = %u\n", (unsigned)sizeof(FILE_STAT_BASIC_INFORMATION) );
+
+    ok( GetTempPathW( ARRAY_SIZE(tmpdir), tmpdir ) != 0, "GetTempPathW failed\n" );
+    swprintf( dir, ARRAY_SIZE(dir), L"%sntqibn_%lu", tmpdir, GetCurrentProcessId() );
+    swprintf( file, ARRAY_SIZE(file), L"%s\\sample.dat", dir );
+    swprintf( missing, ARRAY_SIZE(missing), L"%s\\missing.dat", dir );
+
+    CreateDirectoryW( dir, NULL );
+    h = CreateFileW( file, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                     NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+    ok( h != INVALID_HANDLE_VALUE, "CreateFileW failed: %lu\n", GetLastError() );
+    ok( WriteFile( h, "abcdefghij", 10, &written, NULL ) && written == 10, "WriteFile failed\n" );
+
+    ok( pRtlDosPathNameToNtPathName_U( dir, &nt_dir, NULL, NULL ), "RtlDosPathNameToNtPathName_U dir failed\n" );
+    ok( pRtlDosPathNameToNtPathName_U( file, &nt_file, NULL, NULL ), "RtlDosPathNameToNtPathName_U file failed\n" );
+    ok( pRtlDosPathNameToNtPathName_U( missing, &nt_missing, NULL, NULL ), "RtlDosPathNameToNtPathName_U missing failed\n" );
+
+    InitializeObjectAttributes( &attr, &nt_file, OBJ_CASE_INSENSITIVE, NULL, NULL );
+
+    /* Invalid class -> STATUS_INVALID_INFO_CLASS */
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), FileBasicInformation );
+    ok( status == STATUS_INVALID_INFO_CLASS, "invalid class got %#lx\n", status );
+
+    /* Undersized buffer -> STATUS_INFO_LENGTH_MISMATCH */
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st) - 1, FileStatInformation );
+    ok( status == STATUS_INFO_LENGTH_MISMATCH, "stat short got %#lx\n", status );
+    status = pNtQueryInformationByName( &attr, &io, &lx, sizeof(lx) - 1, FileStatLxInformation );
+    ok( status == STATUS_INFO_LENGTH_MISMATCH, "lx short got %#lx\n", status );
+    status = pNtQueryInformationByName( &attr, &io, &cs, sizeof(cs) - 1, FileCaseSensitiveInformation );
+    ok( status == STATUS_INFO_LENGTH_MISMATCH, "cs short got %#lx\n", status );
+    status = pNtQueryInformationByName( &attr, &io, &basic, sizeof(basic) - 1, FileStatBasicInformation );
+    ok( status == STATUS_INFO_LENGTH_MISMATCH, "basic short got %#lx\n", status );
+
+    /* NULL pointer -> STATUS_ACCESS_VIOLATION */
+    status = pNtQueryInformationByName( NULL, &io, &st, sizeof(st), FileStatInformation );
+    ok( status == STATUS_ACCESS_VIOLATION, "NULL attr got %#lx\n", status );
+    status = pNtQueryInformationByName( &attr, NULL, &st, sizeof(st), FileStatInformation );
+    ok( status == STATUS_ACCESS_VIOLATION, "NULL io got %#lx\n", status );
+    status = pNtQueryInformationByName( &attr, &io, NULL, sizeof(st), FileStatInformation );
+    ok( status == STATUS_ACCESS_VIOLATION, "NULL info got %#lx\n", status );
+
+    /* Misaligned buffer -> STATUS_DATATYPE_MISALIGNMENT */
+    status = pNtQueryInformationByName( &attr, &io, unaligned_buf + 1, sizeof(FILE_STAT_INFORMATION), FileStatInformation );
+    ok( status == STATUS_DATATYPE_MISALIGNMENT, "misaligned stat got %#lx\n", status );
+    status = pNtQueryInformationByName( &attr, &io, unaligned_buf + 1, sizeof(FILE_CASE_SENSITIVE_INFORMATION), FileCaseSensitiveInformation );
+    ok( status == STATUS_DATATYPE_MISALIGNMENT, "misaligned cs got %#lx\n", status );
+
+    /* Non-existent file -> STATUS_OBJECT_NAME_NOT_FOUND */
+    InitializeObjectAttributes( &attr, &nt_missing, OBJ_CASE_INSENSITIVE, NULL, NULL );
+    io.Information = 0xdead;
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), FileStatInformation );
+    ok( status == STATUS_OBJECT_NAME_NOT_FOUND, "missing got %#lx\n", status );
+    ok( io.Information == 0, "missing io.Information = %Iu\n", io.Information );
+
+    /* Query regular file by name & compare with NtQueryInformationFile parity */
+    InitializeObjectAttributes( &attr, &nt_file, OBJ_CASE_INSENSITIVE, NULL, NULL );
+    memset( &st, 0xaa, sizeof(st) );
+    memset( &io, 0xbb, sizeof(io) );
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), FileStatInformation );
+    ok( status == STATUS_SUCCESS, "stat got %#lx\n", status );
+    ok( io.Information == sizeof(FILE_STAT_INFORMATION), "stat io.Information = %Iu\n", io.Information );
+    ok( st.EndOfFile.QuadPart == 10, "stat EndOfFile = %I64d\n", st.EndOfFile.QuadPart );
+
+    status = pNtQueryInformationFile( h, &io, &st_fh, sizeof(st_fh), FileStatInformation );
+    ok( status == STATUS_SUCCESS, "fh stat got %#lx\n", status );
+    ok( st.FileId.QuadPart == st_fh.FileId.QuadPart, "FileId mismatch\n" );
+
+    memset( &lx, 0xaa, sizeof(lx) );
+    status = pZwQueryInformationByName( &attr, &io, &lx, sizeof(lx), FileStatLxInformation );
+    ok( status == STATUS_SUCCESS, "Zw lx got %#lx\n", status );
+    ok( io.Information == sizeof(FILE_STAT_LX_INFORMATION), "lx io.Information = %Iu\n", io.Information );
+    ok( (lx.LxFlags & LX_FILE_METADATA_HAS_MODE) != 0, "LxFlags = %#lx\n", lx.LxFlags );
+
+    status = pNtQueryInformationFile( h, &io, &lx_fh, sizeof(lx_fh), FileStatLxInformation );
+    ok( status == STATUS_SUCCESS, "fh lx got %#lx\n", status );
+    ok( lx.FileId.QuadPart == lx_fh.FileId.QuadPart && lx.LxMode == lx_fh.LxMode, "lx parity mismatch\n" );
+
+    memset( &basic, 0xaa, sizeof(basic) );
+    status = pNtQueryInformationByName( &attr, &io, &basic, sizeof(basic), FileStatBasicInformation );
+    ok( status == STATUS_SUCCESS, "basic got %#lx\n", status );
+    ok( io.Information == sizeof(FILE_STAT_BASIC_INFORMATION), "basic io.Information = %Iu\n", io.Information );
+    ok( basic.EndOfFile.QuadPart == 10 && basic.FileId.QuadPart == st.FileId.QuadPart, "basic fields mismatch\n" );
+
+    status = pNtQueryInformationFile( h, &io, &basic_fh, sizeof(basic_fh), FileStatBasicInformation );
+    ok( status == STATUS_SUCCESS, "fh basic got %#lx\n", status );
+    ok( basic.FileId.QuadPart == basic_fh.FileId.QuadPart, "basic parity mismatch\n" );
+
+    /* Relative RootDirectory query + FileCaseSensitiveInformation on directory */
+    hdir = CreateFileW( dir, FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
+    ok( hdir != INVALID_HANDLE_VALUE, "open dir failed: %lu\n", GetLastError() );
+
+    status = pNtQueryInformationFile( hdir, &io, &cs_fh, sizeof(cs_fh), FileCaseSensitiveInformation );
+    ok( status == STATUS_SUCCESS, "fh cs got %#lx\n", status );
+    ok( io.Information == sizeof(FILE_CASE_SENSITIVE_INFORMATION), "fh cs info = %Iu\n", io.Information );
+
+    InitializeObjectAttributes( &attr, &nt_dir, OBJ_CASE_INSENSITIVE, NULL, NULL );
+    status = pNtQueryInformationByName( &attr, &io, &cs, sizeof(cs), FileCaseSensitiveInformation );
+    ok( status == STATUS_SUCCESS && cs.Flags == cs_fh.Flags, "dir cs got %#lx flags %#lx\n", status, cs.Flags );
+
+    pRtlInitUnicodeString( &rel_name, L"sample.dat" );
+    InitializeObjectAttributes( &attr, &rel_name, OBJ_CASE_INSENSITIVE, hdir, NULL );
+    memset( &st, 0xaa, sizeof(st) );
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), FileStatInformation );
+    ok( status == STATUS_SUCCESS, "relative query got %#lx\n", status );
+    ok( st.FileId.QuadPart == st_fh.FileId.QuadPart && st.EndOfFile.QuadPart == 10, "relative fields mismatch\n" );
+
+    CloseHandle( hdir );
+    CloseHandle( h );
+    pRtlFreeUnicodeString( &nt_dir );
+    pRtlFreeUnicodeString( &nt_file );
+    pRtlFreeUnicodeString( &nt_missing );
+    DeleteFileW( file );
+    RemoveDirectoryW( dir );
+}
+
 static void rename_file( HANDLE h, const WCHAR *filename )
 {
     FILE_RENAME_INFORMATION *fri;
@@ -7644,6 +7785,8 @@ START_TEST(file)
     pNtSetIoCompletionEx    = (void *)GetProcAddress(hntdll, "NtSetIoCompletionEx");
     pNtSetInformationFile   = (void *)GetProcAddress(hntdll, "NtSetInformationFile");
     pNtQueryAttributesFile  = (void *)GetProcAddress(hntdll, "NtQueryAttributesFile");
+    pNtQueryInformationByName = (void *)GetProcAddress(hntdll, "NtQueryInformationByName");
+    pZwQueryInformationByName = (void *)GetProcAddress(hntdll, "ZwQueryInformationByName");
     pNtQueryInformationFile = (void *)GetProcAddress(hntdll, "NtQueryInformationFile");
     pNtQueryDirectoryFile   = (void *)GetProcAddress(hntdll, "NtQueryDirectoryFile");
     pNtQueryVolumeInformationFile = (void *)GetProcAddress(hntdll, "NtQueryVolumeInformationFile");
@@ -7680,6 +7823,7 @@ START_TEST(file)
     test_file_access_information();
     test_file_attribute_tag_information();
     test_file_stat_information();
+    test_query_information_by_name();
     test_dotfile_file_attributes();
     test_file_mode();
     test_file_readonly_access();

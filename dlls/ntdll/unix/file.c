@@ -4690,13 +4690,14 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         0,                                             /* FileDesiredStorageClassInformation */
         sizeof(FILE_STAT_INFORMATION),                 /* FileStatInformation */
         0,                                             /* FileMemoryPartitionInformation */
-        0,                                             /* FileStatLxInformation */
-        0,                                             /* FileCaseSensitiveInformation */
+        sizeof(FILE_STAT_LX_INFORMATION),              /* FileStatLxInformation */
+        sizeof(FILE_CASE_SENSITIVE_INFORMATION),       /* FileCaseSensitiveInformation */
         0,                                             /* FileLinkInformationEx */
         0,                                             /* FileLinkInformationExBypassAccessCheck */
         0,                                             /* FileStorageReserveIdInformation */
         0,                                             /* FileCaseSensitiveInformationForceAccessCheck */
         0,                                             /* FileKnownFolderInformation */
+        sizeof(FILE_STAT_BASIC_INFORMATION),           /* FileStatBasicInformation */
     };
 
     struct stat st;
@@ -4837,7 +4838,7 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
     case FileStatInformation:
         if (fd_get_file_info( handle, fd, options, &st, &attr, &reparse_tag ) == -1)
             status = errno_to_status( errno );
-        else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+        else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
             status = STATUS_INVALID_INFO_CLASS;
         else
         {
@@ -4859,6 +4860,86 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             info->ReparseTag     = reparse_tag;
             info->NumberOfLinks  = std.NumberOfLinks;
             info->EffectiveAccess = FILE_ALL_ACCESS; /* FIXME */
+        }
+        break;
+    case FileStatLxInformation:
+        if (fd_get_file_info( handle, fd, options, &st, &attr, &reparse_tag ) == -1)
+            status = errno_to_status( errno );
+        else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
+            status = STATUS_INVALID_INFO_CLASS;
+        else
+        {
+            FILE_STAT_LX_INFORMATION *info = ptr;
+            FILE_BASIC_INFORMATION basic;
+            FILE_STANDARD_INFORMATION std;
+
+            fill_file_info( &st, attr, &basic, FileBasicInformation );
+            fill_file_info( &st, attr, &std, FileStandardInformation );
+
+            info->FileId.QuadPart = st.st_ino;
+            info->CreationTime    = basic.CreationTime;
+            info->LastAccessTime  = basic.LastAccessTime;
+            info->LastWriteTime   = basic.LastWriteTime;
+            info->ChangeTime      = basic.ChangeTime;
+            info->AllocationSize  = std.AllocationSize;
+            info->EndOfFile       = std.EndOfFile;
+            info->FileAttributes  = attr;
+            info->ReparseTag      = reparse_tag;
+            info->NumberOfLinks   = std.NumberOfLinks;
+            info->EffectiveAccess = FILE_ALL_ACCESS; /* FIXME */
+            info->LxFlags         = LX_FILE_METADATA_HAS_UID | LX_FILE_METADATA_HAS_GID | LX_FILE_METADATA_HAS_MODE;
+            if (S_ISBLK(st.st_mode) || S_ISCHR(st.st_mode))
+                info->LxFlags |= LX_FILE_METADATA_HAS_DEVICE_ID;
+            info->LxUid           = st.st_uid;
+            info->LxGid           = st.st_gid;
+            info->LxMode          = st.st_mode;
+            info->LxDeviceIdMajor = major( st.st_rdev );
+            info->LxDeviceIdMinor = minor( st.st_rdev );
+        }
+        break;
+    case FileCaseSensitiveInformation:
+        if (fd_get_file_info( handle, fd, options, &st, &attr, NULL ) == -1)
+            status = errno_to_status( errno );
+        else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
+            status = STATUS_INVALID_INFO_CLASS;
+        else
+        {
+            FILE_CASE_SENSITIVE_INFORMATION *info = ptr;
+            info->Flags = 0;
+        }
+        break;
+    case FileStatBasicInformation:
+        if (fd_get_file_info( handle, fd, options, &st, &attr, &reparse_tag ) == -1)
+            status = errno_to_status( errno );
+        else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
+            status = STATUS_INVALID_INFO_CLASS;
+        else
+        {
+            FILE_STAT_BASIC_INFORMATION *info = ptr;
+            FILE_BASIC_INFORMATION basic;
+            FILE_STANDARD_INFORMATION std;
+            struct mountmgr_unix_drive drive;
+
+            fill_file_info( &st, attr, &basic, FileBasicInformation );
+            fill_file_info( &st, attr, &std, FileStandardInformation );
+
+            memset( info, 0, sizeof(*info) );
+            info->FileId.QuadPart = st.st_ino;
+            info->CreationTime    = basic.CreationTime;
+            info->LastAccessTime  = basic.LastAccessTime;
+            info->LastWriteTime   = basic.LastWriteTime;
+            info->ChangeTime      = basic.ChangeTime;
+            info->AllocationSize  = std.AllocationSize;
+            info->EndOfFile       = std.EndOfFile;
+            info->FileAttributes  = attr;
+            info->ReparseTag      = reparse_tag;
+            info->NumberOfLinks   = std.NumberOfLinks;
+            info->DeviceType      = FILE_DEVICE_DISK;
+            info->DeviceCharacteristics = 0;
+            info->Reserved        = 0;
+            if (!get_mountmgr_fs_info( handle, fd, &drive, sizeof(drive) ))
+                info->VolumeSerialNumber.QuadPart = drive.serial;
+            *(ULONGLONG *)&info->FileId128 = st.st_ino;
         }
         break;
     default:

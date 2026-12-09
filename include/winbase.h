@@ -1971,8 +1971,17 @@ WINBASEAPI DWORD       WINAPI GetFileAttributesW(LPCWSTR);
 WINBASEAPI BOOL        WINAPI GetFileAttributesExA(LPCSTR,GET_FILEEX_INFO_LEVELS,LPVOID);
 WINBASEAPI BOOL        WINAPI GetFileAttributesExW(LPCWSTR,GET_FILEEX_INFO_LEVELS,LPVOID);
 #define                       GetFileAttributesEx WINELIB_NAME_AW(GetFileAttributesEx)
+typedef enum _FILE_INFO_BY_NAME_CLASS {
+    FileStatByNameInfo          = 0,
+    FileStatLxByNameInfo        = 1,
+    FileCaseSensitiveByNameInfo = 2,
+    FileStatBasicByNameInfo     = 3,
+    MaximumFileInfoByNameClass  = 4
+} FILE_INFO_BY_NAME_CLASS, *PFILE_INFO_BY_NAME_CLASS;
+
 WINBASEAPI BOOL        WINAPI GetFileInformationByHandle(HANDLE,BY_HANDLE_FILE_INFORMATION*);
 WINBASEAPI BOOL        WINAPI GetFileInformationByHandleEx(HANDLE,FILE_INFO_BY_HANDLE_CLASS,LPVOID,DWORD);
+WINBASEAPI BOOL        WINAPI GetFileInformationByName(PCWSTR,FILE_INFO_BY_NAME_CLASS,PVOID,ULONG);
 WINBASEAPI DWORD       WINAPI GetFinalPathNameByHandleA(HANDLE,LPSTR,DWORD,DWORD);
 WINBASEAPI DWORD       WINAPI GetFinalPathNameByHandleW(HANDLE,LPWSTR,DWORD,DWORD);
 #define                       GetFinalPathNameByHandle WINELIB_NAME_AW(GetFinalPathNameByHandle)

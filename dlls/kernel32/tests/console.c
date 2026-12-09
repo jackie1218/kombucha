@@ -5299,6 +5299,79 @@ static void test_AllocConsole_child(void)
     ok(res, "CloseHandle failed: %lu\n", GetLastError());
 }
 
+static void test_AllocConsoleWithOptions_child(void)
+{
+    typedef HRESULT (WINAPI *alloc_console_opts_fn)(PALLOC_CONSOLE_OPTIONS, PALLOC_CONSOLE_RESULT);
+    HMODULE hkb = GetModuleHandleA("kernelbase.dll");
+    HMODULE hk32 = GetModuleHandleA("kernel32.dll");
+    alloc_console_opts_fn pkb = (void *)GetProcAddress(hkb, "AllocConsoleWithOptions");
+    alloc_console_opts_fn pk32 = (void *)GetProcAddress(hk32, "AllocConsoleWithOptions");
+    ALLOC_CONSOLE_OPTIONS opts;
+    ALLOC_CONSOLE_RESULT res;
+    HRESULT hr;
+    BOOL bret;
+
+    ok(pkb != NULL, "kernelbase!AllocConsoleWithOptions not exported\n");
+    ok(pk32 != NULL, "kernel32!AllocConsoleWithOptions not exported\n");
+    ok(sizeof(ALLOC_CONSOLE_OPTIONS) == 12, "sizeof(ALLOC_CONSOLE_OPTIONS) = %u\n", (unsigned)sizeof(ALLOC_CONSOLE_OPTIONS));
+    if (!pkb || !pk32) return;
+
+    /* Detach from initial console first */
+    bret = FreeConsole();
+    ok(bret, "FreeConsole failed: %lu\n", GetLastError());
+
+    /* (a) Allocate with NULL options */
+    res = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+    hr = pkb(NULL, &res);
+    ok(hr == S_OK, "AllocConsoleWithOptions(NULL) hr = %#lx\n", hr);
+    ok(res == ALLOC_CONSOLE_RESULT_NEW_CONSOLE, "res = %d\n", res);
+
+    /* (b) Second call while attached -> S_OK + EXISTING_CONSOLE */
+    res = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+    hr = pk32(NULL, &res);
+    ok(hr == S_OK, "second AllocConsoleWithOptions hr = %#lx\n", hr);
+    ok(res == ALLOC_CONSOLE_RESULT_EXISTING_CONSOLE, "second res = %d\n", res);
+
+    /* result == NULL accepted */
+    hr = pkb(NULL, NULL);
+    ok(hr == S_OK, "AllocConsoleWithOptions(NULL, NULL) hr = %#lx\n", hr);
+
+    /* (c) AllocConsole() while attached -> FALSE + ERROR_ACCESS_DENIED */
+    SetLastError(0xdeadbeef);
+    bret = AllocConsole();
+    ok(!bret && GetLastError() == ERROR_ACCESS_DENIED, "AllocConsole while attached: ret=%d err=%lu\n", bret, GetLastError());
+
+    /* (d) FreeConsole(), then NO_WINDOW + useShowWindow = TRUE, SW_HIDE */
+    bret = FreeConsole();
+    ok(bret, "second FreeConsole failed: %lu\n", GetLastError());
+
+    opts.mode = ALLOC_CONSOLE_MODE_NO_WINDOW;
+    opts.useShowWindow = TRUE;
+    opts.showWindow = SW_HIDE;
+    res = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+    hr = pk32(&opts, &res);
+    ok(hr == S_OK, "NO_WINDOW AllocConsoleWithOptions hr = %#lx\n", hr);
+    ok(res == ALLOC_CONSOLE_RESULT_NEW_CONSOLE, "NO_WINDOW res = %d\n", res);
+
+    FreeConsole();
+}
+
+static void test_AllocConsoleWithOptions(void)
+{
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION info;
+    char **argv, buf[MAX_PATH];
+    BOOL res;
+
+    if (skip_nt) return;
+
+    winetest_get_mainargs(&argv);
+    sprintf(buf, "\"%s\" console alloc_console_options", argv[0]);
+    res = CreateProcessA(NULL, buf, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &info);
+    ok(res, "CreateProcess failed: %lu\n", GetLastError());
+    wait_child_process(&info);
+}
+
 static void test_AllocConsole(void)
 {
     SECURITY_ATTRIBUTES inheritable_attr = { sizeof(inheritable_attr), NULL, TRUE };
@@ -6065,6 +6138,12 @@ START_TEST(console)
         return;
     }
 
+    if (argc == 3 && !strcmp(argv[2], "alloc_console_options"))
+    {
+        test_AllocConsoleWithOptions_child();
+        return;
+    }
+
     if (argc == 4 && !strcmp(argv[2], "ctrl_handler"))
     {
         HANDLE event;
@@ -6343,6 +6422,7 @@ START_TEST(console)
         test_pseudo_console();
         test_AttachConsole(hConOut);
         test_AllocConsole();
+        test_AllocConsoleWithOptions();
         test_FreeConsole(hConIn, hConOut);
         test_condrv_server_as_root_directory();
         test_CreateProcessCUI();

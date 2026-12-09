@@ -512,3 +512,74 @@ ULONG WINAPIV EtwTraceMessage( TRACEHANDLE handle, ULONG flags, LPGUID guid, /*U
     va_end( valist );
     return ret;
 }
+
+/******************************************************************************
+ *                  NtQueryInformationByName   (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryInformationByName( POBJECT_ATTRIBUTES attr, PIO_STATUS_BLOCK io,
+                                          PVOID info, ULONG len, FILE_INFORMATION_CLASS class )
+{
+    ULONG min_size, align;
+    IO_STATUS_BLOCK open_io;
+    HANDLE handle;
+    NTSTATUS status;
+
+    C_ASSERT( sizeof(FILE_STAT_INFORMATION) == 72 );
+    C_ASSERT( sizeof(FILE_STAT_LX_INFORMATION) == 96 );
+    C_ASSERT( sizeof(FILE_CASE_SENSITIVE_INFORMATION) == 4 );
+    C_ASSERT( sizeof(FILE_STAT_BASIC_INFORMATION) == 104 );
+
+    TRACE( "(%p,%p,%p,%lu,%u)\n", attr, io, info, len, class );
+
+    switch (class)
+    {
+    case FileStatInformation:
+        min_size = sizeof(FILE_STAT_INFORMATION);
+        align = sizeof(void *) == 8 ? 8 : 4;
+        break;
+    case FileStatLxInformation:
+        min_size = sizeof(FILE_STAT_LX_INFORMATION);
+        align = sizeof(void *) == 8 ? 8 : 4;
+        break;
+    case FileCaseSensitiveInformation:
+        min_size = sizeof(FILE_CASE_SENSITIVE_INFORMATION);
+        align = 4;
+        break;
+    case FileStatBasicInformation:
+        min_size = sizeof(FILE_STAT_BASIC_INFORMATION);
+        align = sizeof(void *) == 8 ? 8 : 4;
+        break;
+    default:
+        return STATUS_INVALID_INFO_CLASS;
+    }
+
+    if (len < min_size)
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    if (!attr || !io || !info)
+        return STATUS_ACCESS_VIOLATION;
+
+    if ((ULONG_PTR)info & (align - 1))
+        return STATUS_DATATYPE_MISALIGNMENT;
+
+    io->Information = 0;
+
+    status = NtOpenFile( &handle, FILE_READ_ATTRIBUTES, attr, &open_io,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT );
+    if (status != STATUS_SUCCESS)
+    {
+        io->Status = status;
+        io->Information = 0;
+        return status;
+    }
+
+    status = NtQueryInformationFile( handle, io, info, len, class );
+    NtClose( handle );
+    if (status != STATUS_SUCCESS)
+    {
+        io->Status = status;
+        io->Information = 0;
+    }
+    return status;
+}

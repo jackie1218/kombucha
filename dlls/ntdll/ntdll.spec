@@ -323,6 +323,7 @@
 @ stdcall -syscall=0x0056 NtQueryEvent(long long ptr long ptr)
 @ stdcall -syscall NtQueryFullAttributesFile(ptr ptr)
 @ stdcall -syscall NtQueryInformationAtom(long long ptr long ptr)
+@ stdcall NtQueryInformationByName(ptr ptr ptr long long)
 @ stdcall -syscall=0x0011 NtQueryInformationFile(long ptr ptr long long)
 @ stdcall -syscall NtQueryInformationJobObject(long long ptr long ptr)
 # @ stub NtQueryInformationPort
@@ -1405,6 +1406,7 @@
 @ stdcall -private ZwQueryEvent(long long ptr long ptr) NtQueryEvent
 @ stdcall -private ZwQueryFullAttributesFile(ptr ptr) NtQueryFullAttributesFile
 @ stdcall -private ZwQueryInformationAtom(long long ptr long ptr) NtQueryInformationAtom
+@ stdcall -private ZwQueryInformationByName(ptr ptr ptr long long) NtQueryInformationByName
 @ stdcall -private ZwQueryInformationFile(long ptr ptr long long) NtQueryInformationFile
 @ stdcall -private ZwQueryInformationJobObject(long long ptr long ptr) NtQueryInformationJobObject
 # @ stub ZwQueryInformationPort

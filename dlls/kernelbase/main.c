@@ -80,72 +80,180 @@ INT WINAPI MulDiv( INT a, INT b, INT c )
     return ret;
 }
 
+static LONG app_policy_query_token( HANDLE token, BOOL *is_appcontainer )
+{
+    TOKEN_TYPE type;
+    DWORD is_app = 0, retlen = 0;
+    NTSTATUS status;
+
+    status = NtQueryInformationToken( token, TokenType, &type, sizeof(type), &retlen );
+    if (status < 0)
+        return HRESULT_FROM_NT( status );
+
+    if (NtQueryInformationToken( token, TokenIsAppContainer, &is_app, sizeof(is_app), &retlen ) == STATUS_SUCCESS)
+        *is_appcontainer = !!is_app;
+    else
+        *is_appcontainer = FALSE;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          AppPolicyGetClrCompat (KERNELBASE.@)
+ */
+LONG WINAPI AppPolicyGetClrCompat( HANDLE token, AppPolicyClrCompat *policy )
+{
+    BOOL is_appcontainer;
+    LONG ret;
+
+    TRACE( "(%p, %p)\n", token, policy );
+
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyClrCompat_Universal : AppPolicyClrCompat_ClassicDesktop;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          AppPolicyGetCreateFileAccess (KERNELBASE.@)
+ */
+LONG WINAPI AppPolicyGetCreateFileAccess( HANDLE token, AppPolicyCreateFileAccess *policy )
+{
+    BOOL is_appcontainer;
+    LONG ret;
+
+    TRACE( "(%p, %p)\n", token, policy );
+
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyCreateFileAccess_Limited : AppPolicyCreateFileAccess_Full;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          AppPolicyGetLifecycleManagement (KERNELBASE.@)
+ */
+LONG WINAPI AppPolicyGetLifecycleManagement( HANDLE token, AppPolicyLifecycleManagement *policy )
+{
+    BOOL is_appcontainer;
+    LONG ret;
+
+    TRACE( "(%p, %p)\n", token, policy );
+
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyLifecycleManagement_Managed : AppPolicyLifecycleManagement_Unmanaged;
+    return ERROR_SUCCESS;
+}
+
 /***********************************************************************
  *          AppPolicyGetMediaFoundationCodecLoading (KERNELBASE.@)
  */
-
-LONG WINAPI AppPolicyGetMediaFoundationCodecLoading(HANDLE token, AppPolicyMediaFoundationCodecLoading *policy)
+LONG WINAPI AppPolicyGetMediaFoundationCodecLoading( HANDLE token, AppPolicyMediaFoundationCodecLoading *policy )
 {
-    FIXME("%p, %p\n", token, policy);
+    BOOL is_appcontainer;
+    LONG ret;
 
-    if(policy)
-        *policy = AppPolicyMediaFoundationCodecLoading_All;
+    TRACE( "(%p, %p)\n", token, policy );
 
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyMediaFoundationCodecLoading_InboxOnly : AppPolicyMediaFoundationCodecLoading_All;
     return ERROR_SUCCESS;
 }
 
 /***********************************************************************
  *          AppPolicyGetProcessTerminationMethod (KERNELBASE.@)
  */
-LONG WINAPI AppPolicyGetProcessTerminationMethod(HANDLE token, AppPolicyProcessTerminationMethod *policy)
+LONG WINAPI AppPolicyGetProcessTerminationMethod( HANDLE token, AppPolicyProcessTerminationMethod *policy )
 {
-    FIXME("%p, %p\n", token, policy);
+    BOOL is_appcontainer;
+    LONG ret;
 
-    if(policy)
-        *policy = AppPolicyProcessTerminationMethod_ExitProcess;
+    TRACE( "(%p, %p)\n", token, policy );
 
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyProcessTerminationMethod_TerminateProcess : AppPolicyProcessTerminationMethod_ExitProcess;
     return ERROR_SUCCESS;
 }
 
 /***********************************************************************
  *          AppPolicyGetThreadInitializationType (KERNELBASE.@)
  */
-LONG WINAPI AppPolicyGetThreadInitializationType(HANDLE token, AppPolicyThreadInitializationType *policy)
+LONG WINAPI AppPolicyGetThreadInitializationType( HANDLE token, AppPolicyThreadInitializationType *policy )
 {
-    FIXME("%p, %p\n", token, policy);
+    BOOL is_appcontainer;
+    LONG ret;
 
-    if(policy)
-        *policy = AppPolicyThreadInitializationType_None;
+    TRACE( "(%p, %p)\n", token, policy );
 
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyThreadInitializationType_InitializeWinRT : AppPolicyThreadInitializationType_None;
     return ERROR_SUCCESS;
 }
 
 /***********************************************************************
  *          AppPolicyGetShowDeveloperDiagnostic (KERNELBASE.@)
  */
-LONG WINAPI AppPolicyGetShowDeveloperDiagnostic(HANDLE token, AppPolicyShowDeveloperDiagnostic *policy)
+LONG WINAPI AppPolicyGetShowDeveloperDiagnostic( HANDLE token, AppPolicyShowDeveloperDiagnostic *policy )
 {
-    FIXME("%p, %p\n", token, policy);
+    BOOL is_appcontainer;
+    LONG ret;
 
-    if(policy)
-        *policy = AppPolicyShowDeveloperDiagnostic_ShowUI;
+    TRACE( "(%p, %p)\n", token, policy );
 
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
+
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = AppPolicyShowDeveloperDiagnostic_ShowUI;
     return ERROR_SUCCESS;
 }
 
 /***********************************************************************
  *          AppPolicyGetWindowingModel (KERNELBASE.@)
  */
-LONG WINAPI AppPolicyGetWindowingModel(HANDLE token, AppPolicyWindowingModel *policy)
+LONG WINAPI AppPolicyGetWindowingModel( HANDLE token, AppPolicyWindowingModel *policy )
 {
-    static int once;
+    BOOL is_appcontainer;
+    LONG ret;
 
-    if(!once++)
-        FIXME("%p, %p\n", token, policy);
+    TRACE( "(%p, %p)\n", token, policy );
 
-    if(policy)
-        *policy = AppPolicyWindowingModel_ClassicDesktop;
+    if (!token || !policy) return ERROR_INVALID_PARAMETER;
+    *policy = 0;
 
+    if ((ret = app_policy_query_token( token, &is_appcontainer )))
+        return ret;
+
+    *policy = is_appcontainer ? AppPolicyWindowingModel_Universal : AppPolicyWindowingModel_ClassicDesktop;
     return ERROR_SUCCESS;
 }
 

@@ -1,6 +1,7 @@
 TESTDLL   = kernelbase.dll
 
 SOURCES = \
+	appmodel.c \
 	file.c \
 	memory.c \
 	path.c \

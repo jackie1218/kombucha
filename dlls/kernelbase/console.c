@@ -401,28 +401,49 @@ BOOL WINAPI DECLSPEC_HOTPATCH AttachConsole( DWORD pid )
 }
 
 
-static BOOL alloc_console( BOOL headless )
+/******************************************************************
+ *      AllocConsoleWithOptions   (kernelbase.@)
+ */
+HRESULT WINAPI DECLSPEC_HOTPATCH AllocConsoleWithOptions( PALLOC_CONSOLE_OPTIONS options,
+                                                          PALLOC_CONSOLE_RESULT result )
 {
-    SECURITY_ATTRIBUTES inheritable_attr = { sizeof(inheritable_attr), NULL, TRUE };
     STARTUPINFOEXW console_si;
     STARTUPINFOW app_si;
-    HANDLE server, console = NULL;
+    HANDLE server = NULL, console = NULL;
     WCHAR buffer[1024], cmd[256], conhost_path[MAX_PATH];
-    PROCESS_INFORMATION pi;
+    PROCESS_INFORMATION pi = { 0 };
+    ALLOC_CONSOLE_RESULT out_result = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+    BOOL headless = FALSE;
+    HRESULT hr = S_OK;
     SIZE_T size;
     void *redir;
     BOOL ret;
 
-    TRACE("()\n");
+    TRACE( "(%p, %p)\n", options, result );
 
     RtlEnterCriticalSection( &console_section );
 
     if (RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle)
     {
-        /* we already have a console opened on this process, don't create a new one */
+        /* Already attached to a console: return S_OK with EXISTING_CONSOLE */
+        out_result = ALLOC_CONSOLE_RESULT_EXISTING_CONSOLE;
         RtlLeaveCriticalSection( &console_section );
-        SetLastError( ERROR_ACCESS_DENIED );
-        return FALSE;
+        if (result) *result = out_result;
+        return S_OK;
+    }
+
+    if (options)
+    {
+        if (options->mode != ALLOC_CONSOLE_MODE_DEFAULT &&
+            options->mode != ALLOC_CONSOLE_MODE_NEW_WINDOW &&
+            options->mode != ALLOC_CONSOLE_MODE_NO_WINDOW)
+        {
+            RtlLeaveCriticalSection( &console_section );
+            if (result) *result = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+            return E_INVALIDARG;
+        }
+        if (options->mode == ALLOC_CONSOLE_MODE_NO_WINDOW)
+            headless = TRUE;
     }
 
     memset( &console_si, 0, sizeof(console_si) );
@@ -431,16 +452,20 @@ static BOOL alloc_console( BOOL headless )
     if (!(console_si.lpAttributeList = HeapAlloc( GetProcessHeap(), 0, size )))
     {
         RtlLeaveCriticalSection( &console_section );
-        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
-        return FALSE;
+        if (result) *result = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+        return E_OUTOFMEMORY;
     }
     InitializeProcThreadAttributeList( console_si.lpAttributeList, 1, 0, &size );
 
-    if (!(server = create_console_server()) || !(console = create_console_reference( server ))) goto error;
+    if (!(server = create_console_server()) || !(console = create_console_reference( server )))
+    {
+        hr = HRESULT_FROM_WIN32( GetLastError() );
+        goto error;
+    }
 
-    GetStartupInfoW(&app_si);
+    GetStartupInfoW( &app_si );
 
-    /* setup a view arguments for conhost (it'll use them as default values)  */
+    /* setup a few arguments for conhost (it'll use them as default values) */
     if (app_si.dwFlags & STARTF_USECOUNTCHARS)
     {
         console_si.StartupInfo.dwFlags |= STARTF_USECOUNTCHARS;
@@ -452,50 +477,68 @@ static BOOL alloc_console( BOOL headless )
         console_si.StartupInfo.dwFlags |= STARTF_USEFILLATTRIBUTE;
         console_si.StartupInfo.dwFillAttribute = app_si.dwFillAttribute;
     }
-    if (app_si.dwFlags & STARTF_USESHOWWINDOW)
+    if (options && options->useShowWindow)
+    {
+        console_si.StartupInfo.dwFlags |= STARTF_USESHOWWINDOW;
+        console_si.StartupInfo.wShowWindow = options->showWindow;
+    }
+    else if (app_si.dwFlags & STARTF_USESHOWWINDOW)
     {
         console_si.StartupInfo.dwFlags |= STARTF_USESHOWWINDOW;
         console_si.StartupInfo.wShowWindow = app_si.wShowWindow;
     }
     if (app_si.lpTitle)
         console_si.StartupInfo.lpTitle = app_si.lpTitle;
-    else if (GetModuleFileNameW(0, buffer, ARRAY_SIZE(buffer)))
+    else if (GetModuleFileNameW( 0, buffer, ARRAY_SIZE(buffer) ))
     {
         buffer[ARRAY_SIZE(buffer) - 1] = 0;
         console_si.StartupInfo.lpTitle = buffer;
     }
 
-
     UpdateProcThreadAttribute( console_si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                                &server, sizeof(server), NULL, NULL );
     swprintf( conhost_path, ARRAY_SIZE(conhost_path), L"%s\\conhost.exe", system_dir );
-    swprintf( cmd, ARRAY_SIZE(cmd),  L"\"%s\" --server 0x%x", conhost_path, condrv_handle( server ));
+    swprintf( cmd, ARRAY_SIZE(cmd), L"\"%s\" --server 0x%x", conhost_path, condrv_handle( server ) );
     if (headless) wcscat( cmd, L" --headless" );
     Wow64DisableWow64FsRedirection( &redir );
     ret = CreateProcessW( conhost_path, cmd, NULL, NULL, TRUE, DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT,
                           NULL, system_dir, &console_si.StartupInfo, &pi );
     Wow64RevertWow64FsRedirection( redir );
 
-    if (!ret || !create_console_connection( console)) goto error;
-    if (!init_console_std_handles( !(app_si.dwFlags & STARTF_USESTDHANDLES) )) goto error;
+    if (!ret || !create_console_connection( console ))
+    {
+        hr = HRESULT_FROM_WIN32( GetLastError() );
+        goto error;
+    }
+    if (!init_console_std_handles( !(app_si.dwFlags & STARTF_USESTDHANDLES) ))
+    {
+        hr = HRESULT_FROM_WIN32( GetLastError() );
+        goto error;
+    }
 
     RtlGetCurrentPeb()->ProcessParameters->ConsoleHandle = console;
     TRACE( "Started conhost pid=%08lx tid=%08lx\n", pi.dwProcessId, pi.dwThreadId );
 
     HeapFree( GetProcessHeap(), 0, console_si.lpAttributeList );
     CloseHandle( server );
+    CloseHandle( pi.hThread );
+    CloseHandle( pi.hProcess );
+    out_result = ALLOC_CONSOLE_RESULT_NEW_CONSOLE;
     RtlLeaveCriticalSection( &console_section );
-    SetLastError( ERROR_SUCCESS );
-    return TRUE;
+    if (result) *result = out_result;
+    return S_OK;
 
 error:
-    ERR("Can't allocate console\n");
+    ERR( "Can't allocate console\n" );
     HeapFree( GetProcessHeap(), 0, console_si.lpAttributeList );
-    NtClose( console );
-    NtClose( server );
+    if (pi.hThread) CloseHandle( pi.hThread );
+    if (pi.hProcess) CloseHandle( pi.hProcess );
+    if (console) NtClose( console );
+    if (server) NtClose( server );
     FreeConsole();
     RtlLeaveCriticalSection( &console_section );
-    return FALSE;
+    if (result) *result = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+    return FAILED( hr ) ? hr : E_FAIL;
 }
 
 
@@ -504,7 +547,27 @@ error:
  */
 BOOL WINAPI AllocConsole(void)
 {
-    return alloc_console( FALSE );
+    ALLOC_CONSOLE_OPTIONS opts = { ALLOC_CONSOLE_MODE_NEW_WINDOW, FALSE, 0 };
+    ALLOC_CONSOLE_RESULT res = ALLOC_CONSOLE_RESULT_NO_CONSOLE;
+    HRESULT hr = AllocConsoleWithOptions( &opts, &res );
+
+    if (FAILED( hr ))
+    {
+        if (HRESULT_FACILITY( hr ) == FACILITY_WIN32)
+            SetLastError( HRESULT_CODE( hr ) );
+        else if (hr & 0x10000000)
+            set_ntstatus( hr & ~0x10000000 );
+        else
+            SetLastError( hr );
+        return FALSE;
+    }
+    if (res == ALLOC_CONSOLE_RESULT_EXISTING_CONSOLE)
+    {
+        SetLastError( ERROR_ACCESS_DENIED );
+        return FALSE;
+    }
+    SetLastError( ERROR_SUCCESS );
+    return TRUE;
 }
 
 
@@ -2401,7 +2464,10 @@ void init_console( void )
         HMODULE mod = GetModuleHandleW( NULL );
         params->ConsoleHandle = NULL;
         if (RtlImageNtHeader( mod )->OptionalHeader.Subsystem == IMAGE_SUBSYSTEM_WINDOWS_CUI)
-            alloc_console( no_window );
+        {
+            ALLOC_CONSOLE_OPTIONS opts = { no_window ? ALLOC_CONSOLE_MODE_NO_WINDOW : ALLOC_CONSOLE_MODE_NEW_WINDOW, FALSE, 0 };
+            AllocConsoleWithOptions( &opts, NULL );
+        }
     }
     else if (params->ConsoleHandle && params->ConsoleHandle != CONSOLE_HANDLE_SHELL_NO_WINDOW)
     {
