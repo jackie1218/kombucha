@@ -402,7 +402,7 @@
 @ stdcall SHGetPathFromIDListA(ptr ptr)
 @ stdcall SHGetPathFromIDListEx(ptr ptr long long)
 @ stdcall SHGetPathFromIDListW(ptr ptr)
-@ stdcall SHGetPropertyStoreForWindow(long ptr ptr)
+@ stdcall SHGetPropertyStoreForWindow(ptr ptr ptr) propsys.SHGetPropertyStoreForWindow
 @ stdcall SHGetPropertyStoreFromParsingName(wstr ptr long ptr ptr)
 @ stdcall SHGetSettings(ptr long)
 @ stdcall SHGetSpecialFolderLocation(long long ptr)
