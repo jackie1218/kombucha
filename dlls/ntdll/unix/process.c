@@ -1224,7 +1224,7 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
             }
             else
             {
-                len = sizeof(pvmi);
+                len = sizeof(VM_COUNTERS);
                 ret = STATUS_INFO_LENGTH_MISMATCH;
             }
         }
@@ -1547,9 +1547,35 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
             else
             {
                 PROCESS_CYCLE_TIME_INFORMATION cycles;
+                struct timespec ts;
+                ULONG64 val = 0;
 
-                FIXME( "ProcessCycleTime (%p,%p,0x%08x,%p) stub\n", handle, info, size, ret_len );
-                cycles.AccumulatedCycles = 0;
+                if (handle == GetCurrentProcess())
+                {
+                    static ULONG64 last_cycles;
+                    ULONG64 prev;
+
+#ifdef CLOCK_PROCESS_CPUTIME_ID
+                    if (!clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &ts ))
+                        val = (ULONG64)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
+                    else
+#endif
+                    if (!clock_gettime( CLOCK_MONOTONIC, &ts ))
+                        val = (ULONG64)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
+
+                    do
+                    {
+                        prev = __atomic_load_n( &last_cycles, __ATOMIC_RELAXED );
+                        if (val <= prev) val = prev + 1;
+                    } while (!__atomic_compare_exchange_n( &last_cycles, &prev, val, 0,
+                                                           __ATOMIC_RELAXED, __ATOMIC_RELAXED ));
+                }
+                else
+                {
+                    FIXME( "ProcessCycleTime (%p,%p,0x%08x,%p) for non-current process\n",
+                           handle, info, size, ret_len );
+                }
+                cycles.AccumulatedCycles = val;
                 cycles.CurrentCycleCount = 0;
 
                 memcpy(info, &cycles, sizeof(PROCESS_CYCLE_TIME_INFORMATION));

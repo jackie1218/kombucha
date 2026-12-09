@@ -1745,8 +1745,11 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
                               const OBJECT_ATTRIBUTES *attr, const CLIENT_ID *id )
 {
     unsigned int ret;
+    HANDLE h = 0;
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
+    if (!id) return STATUS_INVALID_PARAMETER;
 
     SERVER_START_REQ( open_thread )
     {
@@ -1754,9 +1757,56 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
         req->access     = access;
         req->attributes = attr ? attr->Attributes : 0;
         ret = wine_server_call( req );
-        *handle = wine_server_ptr_handle( reply->handle );
+        h = wine_server_ptr_handle( reply->handle );
     }
     SERVER_END_REQ;
+
+    if (!ret && id->UniqueProcess)
+    {
+        HANDLE query_h = h;
+        BOOL close_query = FALSE;
+        DWORD pid = 0;
+        unsigned int qret;
+
+        if (!(access & (THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION)))
+        {
+            SERVER_START_REQ( open_thread )
+            {
+                req->tid        = HandleToULong(id->UniqueThread);
+                req->access     = THREAD_QUERY_LIMITED_INFORMATION;
+                req->attributes = 0;
+                qret = wine_server_call( req );
+                if (!qret)
+                {
+                    query_h = wine_server_ptr_handle( reply->handle );
+                    close_query = TRUE;
+                }
+            }
+            SERVER_END_REQ;
+        }
+        else qret = STATUS_SUCCESS;
+
+        if (!qret)
+        {
+            SERVER_START_REQ( get_thread_info )
+            {
+                req->handle = wine_server_obj_handle( query_h );
+                req->access = THREAD_QUERY_LIMITED_INFORMATION;
+                qret = wine_server_call( req );
+                if (!qret) pid = reply->pid;
+            }
+            SERVER_END_REQ;
+            if (close_query) NtClose( query_h );
+        }
+
+        if (!qret && pid != HandleToULong(id->UniqueProcess))
+        {
+            NtClose( h );
+            return STATUS_INVALID_CID;
+        }
+    }
+
+    if (!ret) *handle = h;
     return ret;
 }
 
@@ -2707,6 +2757,14 @@ NTSTATUS WINAPI NtSetInformationThread( HANDLE handle, THREADINFOCLASS class,
     case ThreadEnableAlignmentFaultFixup:
         if (length != sizeof(BOOLEAN)) return STATUS_INFO_LENGTH_MISMATCH;
         if (!data) return STATUS_ACCESS_VIOLATION;
+        SERVER_START_REQ( set_thread_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            req->mask   = 0;
+            status = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        if (status) return status;
         FIXME( "ThreadEnableAlignmentFaultFixup stub!\n" );
         return STATUS_SUCCESS;
 

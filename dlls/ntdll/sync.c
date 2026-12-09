@@ -347,34 +347,46 @@ NTSTATUS WINAPI RtlpUnWaitCriticalSection( RTL_CRITICAL_SECTION *crit )
  */
 NTSTATUS WINAPI RtlEnterCriticalSection( RTL_CRITICAL_SECTION *crit )
 {
+    if (InterlockedCompareExchange( &crit->LockCount, -2, -1 ) == -1) goto done;
+
+    if (crit->OwningThread == ULongToHandle(GetCurrentThreadId()))
+    {
+        crit->RecursionCount++;
+        return STATUS_SUCCESS;
+    }
+
     if (crit->SpinCount)
     {
         ULONG count;
 
-        if (RtlTryEnterCriticalSection( crit )) return STATUS_SUCCESS;
         for (count = crit->SpinCount; count > 0; count--)
         {
-            if (crit->LockCount > 0) break;  /* more than one waiter, don't bother spinning */
-            if (crit->LockCount == -1)       /* try again */
+            LONG val = *(volatile LONG *)&crit->LockCount;
+            if (val < -2) break;  /* waiters already queued, don't bother spinning */
+            if (val == -1)        /* try again */
             {
-                if (InterlockedCompareExchange( &crit->LockCount, 0, -1 ) == -1) goto done;
+                if (InterlockedCompareExchange( &crit->LockCount, -2, -1 ) == -1) goto done;
             }
             YieldProcessor();
         }
     }
 
-    if (InterlockedIncrement( &crit->LockCount ))
+    for (;;)
     {
-        NTSTATUS status;
-
-        if (crit->OwningThread == ULongToHandle(GetCurrentThreadId()))
+        LONG old = *(volatile LONG *)&crit->LockCount;
+        if (old & 1)
         {
-            crit->RecursionCount++;
-            return STATUS_SUCCESS;
+            if (InterlockedCompareExchange( &crit->LockCount, old - 1, old ) == old) goto done;
         }
-
-        /* Now wait for it */
-        if ((status = RtlpWaitForCriticalSection( crit ))) RtlRaiseStatus( status );
+        else
+        {
+            if (InterlockedCompareExchange( &crit->LockCount, old - 4, old ) == old)
+            {
+                NTSTATUS status;
+                if ((status = RtlpWaitForCriticalSection( crit ))) RtlRaiseStatus( status );
+                goto done;
+            }
+        }
     }
 done:
     crit->OwningThread   = ULongToHandle(GetCurrentThreadId());
@@ -389,7 +401,7 @@ done:
 BOOL WINAPI RtlTryEnterCriticalSection( RTL_CRITICAL_SECTION *crit )
 {
     BOOL ret = FALSE;
-    if (InterlockedCompareExchange( &crit->LockCount, 0, -1 ) == -1)
+    if (InterlockedCompareExchange( &crit->LockCount, -2, -1 ) == -1)
     {
         crit->OwningThread   = ULongToHandle(GetCurrentThreadId());
         crit->RecursionCount = 1;
@@ -397,7 +409,6 @@ BOOL WINAPI RtlTryEnterCriticalSection( RTL_CRITICAL_SECTION *crit )
     }
     else if (crit->OwningThread == ULongToHandle(GetCurrentThreadId()))
     {
-        InterlockedIncrement( &crit->LockCount );
         crit->RecursionCount++;
         ret = TRUE;
     }
@@ -431,16 +442,29 @@ NTSTATUS WINAPI RtlLeaveCriticalSection( RTL_CRITICAL_SECTION *crit )
 {
     if (--crit->RecursionCount)
     {
-        if (crit->RecursionCount > 0) InterlockedDecrement( &crit->LockCount );
-        else ERR( "section %p %s is not acquired\n", crit, debugstr_a( crit_section_get_name( crit )));
+        if (crit->RecursionCount < 0)
+            ERR( "section %p %s is not acquired\n", crit, debugstr_a( crit_section_get_name( crit )));
     }
     else
     {
         crit->OwningThread = 0;
-        if (InterlockedDecrement( &crit->LockCount ) >= 0)
+        for (;;)
         {
-            /* someone is waiting */
-            RtlpUnWaitCriticalSection( crit );
+            LONG old = *(volatile LONG *)&crit->LockCount;
+            if (old == -2)
+            {
+                if (InterlockedCompareExchange( &crit->LockCount, -1, -2 ) == -2) break;
+            }
+            else if (old <= -6)
+            {
+                if (InterlockedCompareExchange( &crit->LockCount, old + 4, old ) == old)
+                {
+                    /* someone is waiting */
+                    RtlpUnWaitCriticalSection( crit );
+                    break;
+                }
+            }
+            else break;
         }
     }
     return STATUS_SUCCESS;

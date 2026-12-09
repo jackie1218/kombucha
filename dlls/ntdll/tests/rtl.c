@@ -2442,7 +2442,6 @@ static void test_RtlCompressBuffer(void)
                                buf1, sizeof(buf1), 4096, &final_size, workspace);
     ok(status == STATUS_SUCCESS, "got wrong status 0x%08lx\n", status);
     ok((*(WORD *)buf1 & 0x7000) == 0x3000, "no chunk signature found %04x\n", *(WORD *)buf1);
-    todo_wine
     ok(final_size < sizeof(test_buffer), "got wrong final_size %lu\n", final_size);
 
     /* test decompression */
@@ -2852,7 +2851,6 @@ static void test_RtlDecompressBuffer(void)
         status = RtlDecompressFragment(COMPRESSION_FORMAT_LZNT1, buf, sizeof(buf), test_lznt[i].compressed,
                                        test_lznt[i].compressed_size, 0, &final_size, workspace);
         if (test_lznt[i].broken_flags & DECOMPRESS_BROKEN_FRAGMENT)
-            todo_wine
             ok(status == STATUS_BAD_COMPRESSION_BUFFER, "%d: got wrong status 0x%08lx\n", i, status);
         else
             ok(status == test_lznt[i].status, "%d: got wrong status 0x%08lx\n", i, status);
@@ -2872,7 +2870,6 @@ static void test_RtlDecompressBuffer(void)
         status = RtlDecompressFragment(COMPRESSION_FORMAT_LZNT1, buf, sizeof(buf), test_lznt[i].compressed,
                                        test_lznt[i].compressed_size, 1, &final_size, workspace);
         if (test_lznt[i].broken_flags & DECOMPRESS_BROKEN_FRAGMENT)
-            todo_wine
             ok(status == STATUS_BAD_COMPRESSION_BUFFER, "%d: got wrong status 0x%08lx\n", i, status);
         else
             ok(status == test_lznt[i].status, "%d: got wrong status 0x%08lx\n", i, status);
@@ -2880,7 +2877,6 @@ static void test_RtlDecompressBuffer(void)
         {
             if (test_lznt[i].uncompressed_size == 0)
             {
-                todo_wine
                 ok(final_size == 4095, "%d: got wrong final_size %lu\n", i, final_size);
                 /* Buffer doesn't contain any useful value on Windows */
                 ok(buf[4095] == 0x11, "%d: buf[4095] was modified\n", i);
@@ -2902,15 +2898,12 @@ static void test_RtlDecompressBuffer(void)
         status = RtlDecompressFragment(COMPRESSION_FORMAT_LZNT1, buf, sizeof(buf), test_lznt[i].compressed,
                                        test_lznt[i].compressed_size, 4095, &final_size, workspace);
         if (test_lznt[i].broken_flags & DECOMPRESS_BROKEN_FRAGMENT)
-            todo_wine
             ok(status == STATUS_BAD_COMPRESSION_BUFFER, "%d: got wrong status 0x%08lx\n", i, status);
         else
             ok(status == test_lznt[i].status, "%d: got wrong status 0x%08lx\n", i, status);
         if (!status)
         {
-            todo_wine
             ok(final_size == 1, "%d: got wrong final_size %lu\n", i, final_size);
-            todo_wine
             ok(buf[0] == 0, "%d: padding is not zero\n", i);
             ok(buf[1] == 0x11, "%d: buf[1] was modified\n", i);
         }
@@ -3076,7 +3069,6 @@ static void test_RtlLeaveCriticalSection(void)
 
     status = RtlEnterCriticalSection(&cs);
     ok(!status, "RtlEnterCriticalSection failed: %lx\n", status);
-    todo_wine
     ok(cs.LockCount == -2, "expected LockCount == -2, got %ld\n", cs.LockCount);
     ok(cs.RecursionCount == 1, "expected RecursionCount == 1, got %ld\n", cs.RecursionCount);
     ok(cs.OwningThread == ULongToHandle(GetCurrentThreadId()), "unexpected OwningThread\n");
@@ -3107,7 +3099,6 @@ static void test_RtlLeaveCriticalSection(void)
     /* entering section fixes RecursionCount */
     status = RtlEnterCriticalSection(&cs);
     ok(!status, "RtlEnterCriticalSection failed: %lx\n", status);
-    todo_wine
     ok(cs.LockCount == -2, "expected LockCount == -2, got %ld\n", cs.LockCount);
     ok(cs.RecursionCount == 1, "expected RecursionCount == 1, got %ld\n", cs.RecursionCount);
     ok(cs.OwningThread == ULongToHandle(GetCurrentThreadId()), "unexpected OwningThread\n");
@@ -3695,7 +3686,6 @@ static void test_RtlCreateHeap(void)
     params.InitialReserve = 0x10000;
 
     heap = RtlCreateHeap(0, NULL, 0, 0, NULL, &params);
-    todo_wine
     ok(!heap, "Unexpected heap.\n");
     if (heap)
         RtlDestroyHeap(heap);
@@ -3711,15 +3701,12 @@ static void test_RtlCreateHeap(void)
        new allocation via user callback. */
     ptr = RtlAllocateHeap(heap, 0, 0x4000);
     ok(!!ptr, "Failed to allocate a block.\n");
-    todo_wine
     ok(commit_context.base == base, "Unexpected base %p.\n", commit_context.base);
-    todo_wine
     ok(!!commit_context.size, "Unexpected allocation size.\n");
     RtlFreeHeap(heap, 0, ptr);
     RtlDestroyHeap(heap);
 
     ret = VirtualFree(reserve, 0, MEM_RELEASE);
-    todo_wine
     ok(ret, "Unexpected return value.\n");
 }
 

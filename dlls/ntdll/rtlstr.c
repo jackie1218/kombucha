@@ -1163,100 +1163,102 @@ NTSTATUS WINAPI RtlFindCharInUnicodeString(
 BOOLEAN WINAPI RtlIsTextUnicode( LPCVOID buf, INT len, INT *pf )
 {
     const WCHAR *s = buf;
-    int i;
-    unsigned int flags = ~0U, out_flags = 0;
+    UINT wchar_count, n, i;
+    int prev_lo = 0, prev_hi = 0;
+    int diff_lo = 0, diff_hi = 0;
+    int controls = 0, rev_controls = 0, illegal = 0;
+    int null_bytes = 0, ascii_crlf = 0;
+    unsigned int out_flags = 0;
 
-    if (len < sizeof(WCHAR))
+    if (len < (INT)sizeof(WCHAR))
     {
-        /* FIXME: MSDN documents IS_TEXT_UNICODE_BUFFER_TOO_SMALL but there is no such thing... */
         if (pf) *pf = 0;
         return FALSE;
     }
-    if (pf)
-        flags = *pf;
-    /*
-     * Apply various tests to the text string. According to the
-     * docs, each test "passed" sets the corresponding flag in
-     * the output flags. But some of the tests are mutually
-     * exclusive, so I don't see how you could pass all tests ...
-     */
 
-    /* Check for an odd length ... pass if even. */
-    if (len & 1) out_flags |= IS_TEXT_UNICODE_ODD_LENGTH;
+    wchar_count = (UINT)len >> 1;
+    n = wchar_count > 256 ? 256 : wchar_count;
 
-    if (((const char *)buf)[len - 1] == 0)
-        len--;  /* Windows seems to do something like that to avoid e.g. false IS_TEXT_UNICODE_NULL_BYTES  */
-
-    len /= sizeof(WCHAR);
-    /* Windows only checks the first 256 characters */
-    if (len > 256) len = 256;
-
-    /* Check for the special byte order unicode marks. */
-    if (*s == 0xFEFF) out_flags |= IS_TEXT_UNICODE_SIGNATURE;
-    if (*s == 0xFFFE) out_flags |= IS_TEXT_UNICODE_REVERSE_SIGNATURE;
-
-    /* apply some statistical analysis */
-    if (flags & IS_TEXT_UNICODE_STATISTICS)
+    if (len == 2 && s[0] != 0 && (s[0] >> 8) == 0)
     {
-        int stats = 0;
-        /* FIXME: checks only for ASCII characters in the unicode stream */
-        for (i = 0; i < len; i++)
-        {
-            if (s[i] <= 255) stats++;
-        }
-        if (stats > len / 2)
-            out_flags |= IS_TEXT_UNICODE_STATISTICS;
+        if (pf) *pf = 0;
+        return FALSE;
     }
 
-    /* Check for unicode NULL chars */
-    if (flags & IS_TEXT_UNICODE_NULL_BYTES)
+    if (len > 2 && wchar_count <= 256 && !(len & 1) && !(s[n - 1] & 0xFF00))
+        n--;
+
+    for (i = 0; i < n; i++)
     {
-        for (i = 0; i < len; i++)
-        {
-            if (!(s[i] & 0xff) || !(s[i] >> 8))
-            {
-                out_flags |= IS_TEXT_UNICODE_NULL_BYTES;
-                break;
-            }
-        }
+        WCHAR w = s[i];
+        int lo = w & 0xFF;
+        int hi = w >> 8;
+
+        if (w == 0x0009 || w == 0x000A || w == 0x000D || w == 0x0020 || w == 0x3000)
+            controls++;
+        if (w == 0x0900 || w == 0x0A00 || w == 0x0D00 || w == 0x2000)
+            rev_controls++;
+        if (w == 0x0000 || w == 0x0A0D || w == 0xFFFE || w == 0xFFFF)
+            illegal++;
+
+        if ((prev_hi == 0x0D && lo == 0x0A) || (prev_hi == 0x0A && lo == 0x0D))
+            ascii_crlf++;
+
+        if (lo == 0) null_bytes++;
+        if (hi == 0) null_bytes++;
+
+        diff_lo += lo > prev_lo ? lo - prev_lo : prev_lo - lo;
+        diff_hi += hi > prev_hi ? hi - prev_hi : prev_hi - hi;
+        prev_lo = lo;
+        prev_hi = hi;
     }
 
-    if (flags & IS_TEXT_UNICODE_CONTROLS)
-    {
-        for (i = 0; i < len; i++)
-        {
-            if (wcschr(L"\r\n\t \x3000", s[i]))
-            {
-                out_flags |= IS_TEXT_UNICODE_CONTROLS;
-                break;
-            }
-        }
-    }
+    if ((prev_lo == 0x0D && prev_hi == 0x0A) || (prev_lo == 0x0A && prev_hi == 0x0D))
+        ascii_crlf++;
+    if (prev_hi == 0x1A)
+        ascii_crlf++;
+    if (prev_hi == 0 && null_bytes > 0)
+        null_bytes--;
 
-    if (flags & IS_TEXT_UNICODE_REVERSE_CONTROLS)
-    {
-        for (i = 0; i < len; i++)
-        {
-            if (wcschr(L"\x0d00\x0a00\x0900\x2000", s[i]))
-            {
-                out_flags |= IS_TEXT_UNICODE_REVERSE_CONTROLS;
-                break;
-            }
-        }
-    }
+    if (diff_hi == 0 && diff_lo < 127)
+        out_flags |= IS_TEXT_UNICODE_ASCII16;
+    else if (diff_lo == 0 && diff_hi != 0)
+        out_flags |= IS_TEXT_UNICODE_REVERSE_ASCII16;
+
+    if (diff_lo > diff_hi * 3)
+        out_flags |= IS_TEXT_UNICODE_STATISTICS;
+    if (diff_hi > diff_lo * 3)
+        out_flags |= IS_TEXT_UNICODE_REVERSE_STATISTICS;
+
+    if (controls > 0)
+        out_flags |= IS_TEXT_UNICODE_CONTROLS;
+    if (rev_controls > 0)
+        out_flags |= IS_TEXT_UNICODE_REVERSE_CONTROLS;
+
+    if (illegal > 0 || (ascii_crlf > 0 && ascii_crlf >= (int)(min((UINT)len, 512u) / 40)))
+        out_flags |= IS_TEXT_UNICODE_ILLEGAL_CHARS;
+
+    if (len & 1)
+        out_flags |= IS_TEXT_UNICODE_ODD_LENGTH;
+    if (null_bytes > 0)
+        out_flags |= IS_TEXT_UNICODE_NULL_BYTES;
+
+    if (s[0] == 0xFEFF)
+        out_flags |= IS_TEXT_UNICODE_SIGNATURE;
+    else if (s[0] == 0xFFFE)
+        out_flags |= IS_TEXT_UNICODE_REVERSE_SIGNATURE;
 
     if (pf)
     {
         out_flags &= *pf;
         *pf = out_flags;
     }
-    /* check for flags that indicate it's definitely not valid Unicode */
-    if (out_flags & (IS_TEXT_UNICODE_REVERSE_MASK | IS_TEXT_UNICODE_NOT_UNICODE_MASK)) return FALSE;
-    /* now check for invalid ASCII, and assume Unicode if so */
-    if (out_flags & IS_TEXT_UNICODE_NOT_ASCII_MASK) return TRUE;
-    /* now check for Unicode flags */
-    if (out_flags & IS_TEXT_UNICODE_UNICODE_MASK) return TRUE;
-    /* no flags set */
+
+    if ((out_flags & 0x0B08) == IS_TEXT_UNICODE_SIGNATURE)
+        return TRUE;
+    if ((out_flags & (IS_TEXT_UNICODE_REVERSE_MASK | IS_TEXT_UNICODE_NOT_UNICODE_MASK)) == 0 &&
+        (out_flags & (IS_TEXT_UNICODE_UNICODE_MASK | IS_TEXT_UNICODE_NOT_ASCII_MASK)) != 0)
+        return TRUE;
     return FALSE;
 }
 
@@ -1798,6 +1800,7 @@ static NTSTATUS add_format( WCHAR **buffer, WCHAR *end, const WCHAR **src, int i
     }
     else return STATUS_INVALID_PARAMETER;
 
+    if (*buffer >= end) return STATUS_BUFFER_OVERFLOW;
     len = _snwprintf_s( *buffer, end - *buffer, end - *buffer - 1, fmt,
                         args[0], args[1], args[2], args[3], args[4] );
     if (len == -1) return STATUS_BUFFER_OVERFLOW;
@@ -1831,11 +1834,7 @@ NTSTATUS WINAPI RtlFormatMessageEx( const WCHAR *src, ULONG width, BOOLEAN ignor
 
     struct format_message_args args_data;
     NTSTATUS status = STATUS_SUCCESS;
-
-    WCHAR *start = buffer;                         /* start of buffer */
-    WCHAR *end   = buffer + size / sizeof(WCHAR);  /* end of buffer */
-    WCHAR *line  = buffer;                         /* start of last line */
-    WCHAR *space = NULL;                           /* last space */
+    WCHAR *cur = buffer, *end = buffer + size / sizeof(WCHAR), *line = buffer, *space = NULL;
 
     if (flags) FIXME( "%s unknown flags %lx\n", debugstr_w(src), flags );
 
@@ -1853,19 +1852,19 @@ NTSTATUS WINAPI RtlFormatMessageEx( const WCHAR *src, ULONG width, BOOLEAN ignor
         case '\n':
             if (!width)
             {
-                status = add_chars( &buffer, end, crlfW, 2 );
-                line = buffer;
+                status = add_chars( &cur, end, crlfW, 2 );
+                line = cur;
                 space = NULL;
                 break;
             }
             /* fall through */
         case ' ':
-            space = buffer;
-            status = add_chars( &buffer, end, &spaceW, 1 );
+            space = cur;
+            status = add_chars( &cur, end, &spaceW, 1 );
             break;
         case '\t':
-            if (space == buffer - 1) space = buffer;
-            status = add_chars( &buffer, end, &tabW, 1 );
+            if (space == cur - 1) space = cur;
+            status = add_chars( &cur, end, &tabW, 1 );
             break;
         case '%':
             src++;
@@ -1876,18 +1875,18 @@ NTSTATUS WINAPI RtlFormatMessageEx( const WCHAR *src, ULONG width, BOOLEAN ignor
             case 't':
                 if (!width)
                 {
-                    status = add_chars( &buffer, end, &tabW, 1 );
+                    status = add_chars( &cur, end, &tabW, 1 );
                     break;
                 }
                 /* fall through */
             case 'n':
-                status = add_chars( &buffer, end, crlfW, 2 );
-                line = buffer;
+                status = add_chars( &cur, end, crlfW, 2 );
+                line = cur;
                 space = NULL;
                 break;
             case 'r':
-                status = add_chars( &buffer, end, &crW, 1 );
-                line = buffer;
+                status = add_chars( &cur, end, &crW, 1 );
+                line = cur;
                 space = NULL;
                 break;
             case '0':
@@ -1899,25 +1898,25 @@ NTSTATUS WINAPI RtlFormatMessageEx( const WCHAR *src, ULONG width, BOOLEAN ignor
                     int nr = *src++ - '0';
 
                     if (*src >= '0' && *src <= '9') nr = nr * 10 + *src++ - '0';
-                    status = add_format( &buffer, end, &src, nr, ansi, &args_data );
+                    status = add_format( &cur, end, &src, nr, ansi, &args_data );
                     src--;
                     break;
                 }
                 /* fall through */
             default:
-                if (ignore_inserts) status = add_chars( &buffer, end, src - 1, 2 );
-                else status = add_chars( &buffer, end, src, 1 );
+                if (ignore_inserts) status = add_chars( &cur, end, src - 1, 2 );
+                else status = add_chars( &cur, end, src, 1 );
                 break;
             }
             break;
         default:
-            status = add_chars( &buffer, end, src, 1 );
+            status = add_chars( &cur, end, src, 1 );
             break;
         }
 
         if (status) return status;
 
-        if (width && buffer - line >= width)
+        if (width && cur - line >= width)
         {
             LONG_PTR diff = 2;
             WCHAR *next;
@@ -1928,20 +1927,20 @@ NTSTATUS WINAPI RtlFormatMessageEx( const WCHAR *src, ULONG width, BOOLEAN ignor
                 while (space > line && (space[-1] == ' ' || space[-1] == '\t')) space--;
                 diff -= next - space;
             }
-            else space = next = buffer;  /* split at the end of the buffer */
+            else space = next = cur;  /* split at the end of the buffer */
 
-            if (diff > 0 && end - buffer < diff) return STATUS_BUFFER_OVERFLOW;
-            memmove( space + 2, next, (buffer - next) * sizeof(WCHAR) );
-            buffer += diff;
+            if (diff > 0 && end - cur < diff) return STATUS_BUFFER_OVERFLOW;
+            memmove( space + 2, next, (cur - next) * sizeof(WCHAR) );
+            cur += diff;
             memcpy( space, crlfW, sizeof(crlfW) );
             line = space + 2;
             space = NULL;
         }
     }
 
-    if ((status = add_chars( &buffer, end, L"", 1 ))) return status;
+    if ((status = add_chars( &cur, end, L"", 1 ))) return status;
 
-    *retsize = (buffer - start) * sizeof(WCHAR);
+    *retsize = (cur - buffer) * sizeof(WCHAR);
     return STATUS_SUCCESS;
 }
 

@@ -1046,7 +1046,7 @@ HGLOBAL WINAPI DECLSPEC_HOTPATCH GlobalFree( HLOCAL handle )
  */
 HLOCAL WINAPI DECLSPEC_HOTPATCH LocalAlloc( UINT flags, SIZE_T size )
 {
-    DWORD heap_flags = 0x200 | HEAP_ADD_USER_INFO;
+    DWORD heap_flags = 0;
     HANDLE heap = GetProcessHeap();
     struct mem_entry *mem;
     HLOCAL handle;
@@ -1059,10 +1059,11 @@ HLOCAL WINAPI DECLSPEC_HOTPATCH LocalAlloc( UINT flags, SIZE_T size )
     if (!(flags & LMEM_MOVEABLE)) /* pointer */
     {
         ptr = HeapAlloc( heap, heap_flags, size );
-        if (ptr) RtlSetUserValueHeap( heap, heap_flags, ptr, ptr );
         TRACE_(globalmem)( "return %p\n", ptr );
         return ptr;
     }
+
+    heap_flags |= 0x200 | HEAP_ADD_USER_INFO;
 
     RtlLockHeap( heap );
     if ((mem = next_free_mem) < global_data.mem_entries || mem >= global_data.mem_entries_end)
@@ -1109,15 +1110,28 @@ HLOCAL WINAPI DECLSPEC_HOTPATCH LocalFree( HLOCAL handle )
     HANDLE heap = GetProcessHeap();
     struct mem_entry *mem;
     HLOCAL ret = handle;
+    DWORD error = ERROR_INVALID_HANDLE;
     void *ptr;
 
     TRACE_(globalmem)( "handle %p\n", handle );
 
+    if (!handle) return 0;
+
     RtlLockHeap( heap );
-    if ((ptr = unsafe_ptr_from_HLOCAL( handle )) &&
-        HeapValidate( heap, HEAP_NO_SERIALIZE, ptr ))
+    if ((ptr = unsafe_ptr_from_HLOCAL( handle )))
     {
-        if (HeapFree( heap, HEAP_NO_SERIALIZE, ptr )) ret = 0;
+        __TRY
+        {
+            (void)*(volatile const char *)ptr;
+            if (HeapValidate( heap, HEAP_NO_SERIALIZE, ptr ) &&
+                HeapFree( heap, HEAP_NO_SERIALIZE, ptr ))
+                ret = 0;
+        }
+        __EXCEPT_PAGE_FAULT
+        {
+            error = ERROR_NOACCESS;
+        }
+        __ENDTRY
     }
     else if ((mem = unsafe_mem_from_HLOCAL( handle )))
     {
@@ -1131,7 +1145,7 @@ HLOCAL WINAPI DECLSPEC_HOTPATCH LocalFree( HLOCAL handle )
     if (ret)
     {
         WARN_(globalmem)( "invalid handle %p\n", handle );
-        SetLastError( ERROR_INVALID_HANDLE );
+        SetLastError( error );
     }
     return ret;
 }
@@ -1186,7 +1200,7 @@ LPVOID WINAPI DECLSPEC_HOTPATCH LocalLock( HLOCAL handle )
  */
 HLOCAL WINAPI DECLSPEC_HOTPATCH LocalReAlloc( HLOCAL handle, SIZE_T size, UINT flags )
 {
-    DWORD heap_flags = 0x200 | HEAP_ADD_USER_INFO | HEAP_NO_SERIALIZE;
+    DWORD heap_flags = HEAP_NO_SERIALIZE;
     HANDLE heap = GetProcessHeap();
     struct mem_entry *mem;
     HLOCAL ret = 0;
@@ -1197,21 +1211,31 @@ HLOCAL WINAPI DECLSPEC_HOTPATCH LocalReAlloc( HLOCAL handle, SIZE_T size, UINT f
     if (flags & LMEM_ZEROINIT) heap_flags |= HEAP_ZERO_MEMORY;
 
     RtlLockHeap( heap );
-    if ((ptr = unsafe_ptr_from_HLOCAL( handle )) &&
-        HeapValidate( heap, HEAP_NO_SERIALIZE, ptr ))
+    if ((ptr = unsafe_ptr_from_HLOCAL( handle )))
     {
-        if (flags & LMEM_MODIFY) ret = handle;
-        else if (flags & LMEM_DISCARDABLE) SetLastError( ERROR_INVALID_PARAMETER );
-        else
+        __TRY
         {
-            if (!(flags & LMEM_MOVEABLE)) heap_flags |= HEAP_REALLOC_IN_PLACE_ONLY;
-            ret = HeapReAlloc( heap, heap_flags, ptr, size );
-            if (ret) RtlSetUserValueHeap( heap, heap_flags, ret, ret );
-            else SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+            (void)*(volatile const char *)ptr;
+            if (!HeapValidate( heap, HEAP_NO_SERIALIZE, ptr ))
+                SetLastError( ERROR_INVALID_HANDLE );
+            else if (flags & LMEM_MODIFY) ret = handle;
+            else if (flags & LMEM_DISCARDABLE) SetLastError( ERROR_INVALID_PARAMETER );
+            else
+            {
+                if (!(flags & LMEM_MOVEABLE)) heap_flags |= HEAP_REALLOC_IN_PLACE_ONLY;
+                ret = HeapReAlloc( heap, heap_flags, ptr, size );
+                if (!ret) SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+            }
         }
+        __EXCEPT_PAGE_FAULT
+        {
+            SetLastError( ERROR_NOACCESS );
+        }
+        __ENDTRY
     }
     else if ((mem = unsafe_mem_from_HLOCAL( handle )))
     {
+        heap_flags |= 0x200 | HEAP_ADD_USER_INFO;
         if (flags & LMEM_MODIFY)
         {
             if (flags & LMEM_DISCARDABLE) mem->flags |= MEM_FLAG_DISCARDABLE;

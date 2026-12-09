@@ -1067,17 +1067,13 @@ PVOID WINAPI RtlDecodePointer( PVOID ptr )
 NTSTATUS WINAPI RtlGetCompressionWorkSpaceSize(USHORT format, PULONG compress_workspace,
                                                PULONG decompress_workspace)
 {
-    FIXME("0x%04x, %p, %p: semi-stub\n", format, compress_workspace, decompress_workspace);
+    TRACE("0x%04x, %p, %p\n", format, compress_workspace, decompress_workspace);
 
     switch (format & COMPRESSION_FORMAT_MASK)
     {
         case COMPRESSION_FORMAT_LZNT1:
             if (compress_workspace)
-            {
-                /* FIXME: The current implementation of RtlCompressBuffer does not use a
-                 * workspace buffer, but Windows applications might expect a nonzero value. */
-                *compress_workspace = 16;
-            }
+                *compress_workspace = 0x8000;
             if (decompress_workspace)
                 *decompress_workspace = 0x1000;
             return STATUS_SUCCESS;
@@ -1092,28 +1088,146 @@ NTSTATUS WINAPI RtlGetCompressionWorkSpaceSize(USHORT format, PULONG compress_wo
     }
 }
 
-/* compress data using LZNT1, currently only a stub */
+static inline ULONG lznt1_hash3(const UCHAR *p)
+{
+    return (((ULONG)p[0] << 4) ^ ((ULONG)p[1] << 2) ^ p[2]) & 0x3ff;
+}
+
+/* compress a single LZNT1 chunk (<= 0x1000 bytes); returns compressed payload size,
+ * or >= block_size if the chunk is incompressible */
+static ULONG lznt1_compress_chunk(const UCHAR *src, ULONG block_size, UCHAR *dst)
+{
+    USHORT head[1024], prev[0x1000];
+    ULONG p = 0, out = 0;
+
+    memset(head, 0xff, sizeof(head));
+
+    while (p < block_size)
+    {
+        ULONG flag_idx = out++;
+        UCHAR flags = 0;
+        ULONG bit;
+
+        if (out >= block_size) return block_size;
+
+        for (bit = 0; bit < 8 && p < block_size; bit++)
+        {
+            ULONG disp_bits, len_bits, max_disp, max_len;
+            ULONG best_len = 0, best_disp = 0;
+
+            if (p > 0 && p + 3 <= block_size)
+            {
+                ULONG min_pos, h, steps = 0;
+                USHORT cand;
+
+                for (disp_bits = 12; disp_bits > 4; disp_bits--)
+                    if ((1u << (disp_bits - 1)) < p) break;
+                len_bits = 16 - disp_bits;
+                max_disp = 1u << disp_bits;
+                max_len = min(block_size - p, (1u << len_bits) + 2);
+                min_pos = p > max_disp ? p - max_disp : 0;
+
+                h = lznt1_hash3(src + p);
+                cand = head[h];
+                while (cand != 0xffff && cand >= min_pos && steps++ < 128)
+                {
+                    if (src[cand] == src[p] && src[cand + 1] == src[p + 1] && src[cand + 2] == src[p + 2])
+                    {
+                        ULONG len = 3;
+                        while (len < max_len && src[cand + len] == src[p + len]) len++;
+                        if (len > best_len)
+                        {
+                            best_len = len;
+                            best_disp = p - cand;
+                            if (best_len == max_len) break;
+                        }
+                    }
+                    cand = prev[cand];
+                }
+            }
+
+            if (best_len >= 3)
+            {
+                WORD code;
+                ULONG k;
+
+                if (out + 2 >= block_size) return block_size;
+
+                for (disp_bits = 12; disp_bits > 4; disp_bits--)
+                    if ((1u << (disp_bits - 1)) < p) break;
+                len_bits = 16 - disp_bits;
+
+                code = (WORD)(((best_disp - 1) << len_bits) | (best_len - 3));
+                flags |= (UCHAR)(1u << bit);
+                dst[out++] = (UCHAR)(code & 0xff);
+                dst[out++] = (UCHAR)(code >> 8);
+
+                for (k = 0; k < best_len; k++)
+                {
+                    if (p + k + 3 <= block_size)
+                    {
+                        ULONG h = lznt1_hash3(src + p + k);
+                        prev[p + k] = head[h];
+                        head[h] = (USHORT)(p + k);
+                    }
+                }
+                p += best_len;
+            }
+            else
+            {
+                if (out + 1 >= block_size) return block_size;
+                dst[out++] = src[p];
+                if (p + 3 <= block_size)
+                {
+                    ULONG h = lznt1_hash3(src + p);
+                    prev[p] = head[h];
+                    head[h] = (USHORT)p;
+                }
+                p++;
+            }
+        }
+        dst[flag_idx] = flags;
+    }
+
+    return out;
+}
+
+/* compress data using LZNT1 */
 static NTSTATUS lznt1_compress(UCHAR *src, ULONG src_size, UCHAR *dst, ULONG dst_size,
                                ULONG chunk_size, ULONG *final_size, UCHAR *workspace)
 {
     UCHAR *src_cur = src, *src_end = src + src_size;
     UCHAR *dst_cur = dst, *dst_end = dst + dst_size;
-    ULONG block_size;
+    UCHAR comp_buf[0x1000];
+    ULONG block_size, comp_len;
 
     while (src_cur < src_end)
     {
         /* determine size of current chunk */
-        block_size = min(0x1000, src_end - src_cur);
-        if (dst_cur + sizeof(WORD) + block_size > dst_end)
-            return STATUS_BUFFER_TOO_SMALL;
+        block_size = min(0x1000, (ULONG)(src_end - src_cur));
+        comp_len = lznt1_compress_chunk(src_cur, block_size, comp_buf);
 
-        /* write (uncompressed) chunk header */
-        *(WORD *)dst_cur = 0x3000 | (block_size - 1);
-        dst_cur += sizeof(WORD);
+        if (comp_len < block_size)
+        {
+            if (dst_cur + sizeof(WORD) + comp_len > dst_end)
+                return STATUS_BUFFER_TOO_SMALL;
 
-        /* write chunk content */
-        memcpy(dst_cur, src_cur, block_size);
-        dst_cur += block_size;
+            *(WORD *)dst_cur = (WORD)(0xb000 | (comp_len - 1));
+            dst_cur += sizeof(WORD);
+            memcpy(dst_cur, comp_buf, comp_len);
+            dst_cur += comp_len;
+        }
+        else
+        {
+            if (dst_cur + sizeof(WORD) + block_size > dst_end)
+                return STATUS_BUFFER_TOO_SMALL;
+
+            *(WORD *)dst_cur = (WORD)(0x3000 | (block_size - 1));
+            dst_cur += sizeof(WORD);
+            memcpy(dst_cur, src_cur, block_size);
+            dst_cur += block_size;
+        }
+
         src_cur += block_size;
     }
 
@@ -1130,7 +1244,7 @@ NTSTATUS WINAPI RtlCompressBuffer(USHORT format, PUCHAR uncompressed, ULONG unco
                                   PUCHAR compressed, ULONG compressed_size, ULONG chunk_size,
                                   PULONG final_size, PVOID workspace)
 {
-    FIXME("0x%04x, %p, %lu, %p, %lu, %lu, %p, %p: semi-stub\n", format, uncompressed,
+    TRACE("0x%04x, %p, %lu, %p, %lu, %lu, %p, %p\n", format, uncompressed,
           uncompressed_size, compressed, compressed_size, chunk_size, final_size, workspace);
 
     switch (format & COMPRESSION_FORMAT_MASK)
@@ -1207,7 +1321,7 @@ static UCHAR *lznt1_decompress_chunk(UCHAR *dst, ULONG dst_size, UCHAR *src, ULO
 
 /* decompress data encoded with LZNT1 */
 static NTSTATUS lznt1_decompress(UCHAR *dst, ULONG dst_size, UCHAR *src, ULONG src_size,
-                                 ULONG offset, ULONG *final_size, UCHAR *workspace)
+                                 ULONG offset, ULONG *final_size, UCHAR *workspace, BOOL is_fragment)
 {
     UCHAR *src_cur = src, *src_end = src + src_size;
     UCHAR *dst_cur = dst, *dst_end = dst + dst_size;
@@ -1236,6 +1350,8 @@ static NTSTATUS lznt1_decompress(UCHAR *dst, ULONG dst_size, UCHAR *src, ULONG s
     /* handle partially included chunk */
     if (offset && src_cur + sizeof(WORD) <= src_end)
     {
+        ULONG copy_len;
+
         chunk_header = *(WORD *)src_cur;
         src_cur += sizeof(WORD);
         if (!chunk_header) goto out;
@@ -1247,25 +1363,37 @@ static NTSTATUS lznt1_decompress(UCHAR *dst, ULONG dst_size, UCHAR *src, ULONG s
         if (dst_cur >= dst_end)
             goto out;
 
+        copy_len = min(0x1000 - offset, (ULONG)(dst_end - dst_cur));
+
         if (chunk_header & 0x8000)
         {
+            ULONG decomp_len, avail;
+
             /* compressed chunk */
             if (!workspace) return STATUS_ACCESS_VIOLATION;
             ptr = lznt1_decompress_chunk(workspace, 0x1000, src_cur, chunk_size);
             if (!ptr) return STATUS_BAD_COMPRESSION_BUFFER;
-            if (ptr - workspace > offset)
-            {
-                block_size = min((ptr - workspace) - offset, dst_end - dst_cur);
-                memcpy(dst_cur, workspace + offset, block_size);
-                dst_cur += block_size;
-            }
+            decomp_len = ptr - workspace;
+            if (decomp_len < 0x1000)
+                memset(workspace + decomp_len, 0, 0x1000 - decomp_len);
+            avail = decomp_len - offset;
+            if (avail < copy_len) copy_len = avail;
+            memcpy(dst_cur, workspace + offset, copy_len);
+            dst_cur += copy_len;
         }
         else
         {
             /* uncompressed chunk */
-            if (chunk_size > offset)
+            if (is_fragment)
             {
-                block_size = min(chunk_size - offset, dst_end - dst_cur);
+                if (chunk_size < offset + copy_len)
+                    return STATUS_BAD_COMPRESSION_BUFFER;
+                memcpy(dst_cur, src_cur + offset, copy_len);
+                dst_cur += copy_len;
+            }
+            else if (chunk_size > offset)
+            {
+                block_size = min(chunk_size - offset, (ULONG)(dst_end - dst_cur));
                 memcpy(dst_cur, src_cur + offset, block_size);
                 dst_cur += block_size;
             }
@@ -1310,9 +1438,20 @@ static NTSTATUS lznt1_decompress(UCHAR *dst, ULONG dst_size, UCHAR *src, ULONG s
         else
         {
             /* uncompressed chunk */
-            block_size = min(chunk_size, dst_end - dst_cur);
-            memcpy(dst_cur, src_cur, block_size);
-            dst_cur += block_size;
+            if (is_fragment)
+            {
+                ULONG copy_len = min(0x1000, (ULONG)(dst_end - dst_cur));
+                if (chunk_size < copy_len)
+                    return STATUS_BAD_COMPRESSION_BUFFER;
+                memcpy(dst_cur, src_cur, copy_len);
+                dst_cur += copy_len;
+            }
+            else
+            {
+                block_size = min(chunk_size, (ULONG)(dst_end - dst_cur));
+                memcpy(dst_cur, src_cur, block_size);
+                dst_cur += block_size;
+            }
         }
 
         src_cur += chunk_size;
@@ -1340,7 +1479,7 @@ NTSTATUS WINAPI RtlDecompressFragment(USHORT format, PUCHAR uncompressed, ULONG 
     {
         case COMPRESSION_FORMAT_LZNT1:
             return lznt1_decompress(uncompressed, uncompressed_size, compressed,
-                                    compressed_size, offset, final_size, workspace);
+                                    compressed_size, offset, final_size, workspace, TRUE);
 
         case COMPRESSION_FORMAT_NONE:
         case COMPRESSION_FORMAT_DEFAULT:
@@ -1362,8 +1501,20 @@ NTSTATUS WINAPI RtlDecompressBuffer(USHORT format, PUCHAR uncompressed, ULONG un
     TRACE("0x%04x, %p, %lu, %p, %lu, %p\n", format, uncompressed,
         uncompressed_size, compressed, compressed_size, final_size);
 
-    return RtlDecompressFragment(format, uncompressed, uncompressed_size,
-                                 compressed, compressed_size, 0, final_size, NULL);
+    switch (format & COMPRESSION_FORMAT_MASK)
+    {
+        case COMPRESSION_FORMAT_LZNT1:
+            return lznt1_decompress(uncompressed, uncompressed_size, compressed,
+                                    compressed_size, 0, final_size, NULL, FALSE);
+
+        case COMPRESSION_FORMAT_NONE:
+        case COMPRESSION_FORMAT_DEFAULT:
+            return STATUS_INVALID_PARAMETER;
+
+        default:
+            FIXME("format %u not implemented\n", format);
+            return STATUS_UNSUPPORTED_COMPRESSION;
+    }
 }
 
 /******************************************************************************

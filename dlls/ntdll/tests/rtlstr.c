@@ -1802,7 +1802,6 @@ static void test_RtlIsTextUnicode(void)
 
     flags = IS_TEXT_UNICODE_REVERSE_MASK;
     ok(!pRtlIsTextUnicode(&be_unicode[1], sizeof(unicode), &flags), "Reverse endian should be Unicode\n");
-    todo_wine
     ok(flags == (IS_TEXT_UNICODE_REVERSE_ASCII16 | IS_TEXT_UNICODE_REVERSE_STATISTICS | IS_TEXT_UNICODE_REVERSE_CONTROLS),
        "Expected flags 0x70, obtained %x\n", flags);
 
@@ -1875,7 +1874,7 @@ static void test_RtlIsTextUnicode(void)
     ok(flags == (IS_TEXT_UNICODE_CONTROLS | IS_TEXT_UNICODE_REVERSE_CONTROLS), "Expected flags 0x44, obtained %x\n", flags);
 
     flags = IS_TEXT_UNICODE_STATISTICS;
-    todo_wine ok(pRtlIsTextUnicode(false_positive, sizeof(false_positive), &flags), "Test should pass on false positive.\n");
+    ok(pRtlIsTextUnicode(false_positive, sizeof(false_positive), &flags), "Test should pass on false positive.\n");
 
     ok(!pRtlIsTextUnicode(&false_negative, sizeof(false_negative), NULL), "Test should fail on 0x0d0a (MALAYALAM LETTER UU).\n");
 
@@ -2667,7 +2666,6 @@ static void testfmt_arg_eaten( const WCHAR *src, ... )
     va_start( args, src );
     status = pRtlFormatMessage( src, 0, FALSE, FALSE, FALSE, &args, buffer, ARRAY_SIZE(buffer), &size );
     ok( status == STATUS_BUFFER_OVERFLOW, "%s: failed %lx\n", debugstr_w(src), status );
-    todo_wine
     ok( buffer[0] == 0xcccc, "%s: got %x\n", debugstr_w(src), buffer[0] );
     ok( size == 0xdeadbeef, "%s: wrong size %lu\n", debugstr_w(src), size );
     arg = va_arg( args, WCHAR * );

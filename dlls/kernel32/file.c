@@ -455,8 +455,6 @@ HFILE WINAPI OpenFile( LPCSTR name, OFSTRUCT *ofs, UINT mode )
         );
 
 
-    ofs->cBytes = sizeof(OFSTRUCT);
-    ofs->nErrCode = 0;
     if (mode & OF_REOPEN) name = ofs->szPathName;
 
     if (!name) return HFILE_ERROR;
@@ -478,6 +476,8 @@ HFILE WINAPI OpenFile( LPCSTR name, OFSTRUCT *ofs, UINT mode )
 
     if (mode & OF_PARSE)
     {
+        ofs->cBytes = sizeof(OFSTRUCT);
+        ofs->nErrCode = 0;
         ofs->fFixedDisk = (GetDriveTypeA( ofs->szPathName ) != DRIVE_REMOVABLE);
         TRACE("(%s): OF_PARSE, res = '%s'\n", name, ofs->szPathName );
         return 0;
@@ -508,6 +508,8 @@ HFILE WINAPI OpenFile( LPCSTR name, OFSTRUCT *ofs, UINT mode )
         if (mode & OF_DELETE)
         {
             if (!DeleteFileA( ofs->szPathName )) goto error;
+            ofs->cBytes = sizeof(OFSTRUCT);
+            ofs->nErrCode = 0;
             TRACE("(%s): OF_DELETE return = OK\n", name);
             return TRUE;
         }
@@ -531,6 +533,8 @@ HFILE WINAPI OpenFile( LPCSTR name, OFSTRUCT *ofs, UINT mode )
         ofs->Reserved1 = filedatetime[0];
         ofs->Reserved2 = filedatetime[1];
     }
+    ofs->cBytes = sizeof(OFSTRUCT);
+    ofs->nErrCode = 0;
     TRACE("(%s): OK, return = %p\n", name, handle );
     if (mode & OF_EXIST)  /* Return TRUE instead of a handle */
     {

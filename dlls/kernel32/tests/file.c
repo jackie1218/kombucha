@@ -1213,23 +1213,17 @@ static void test_CopyFileEx(void)
     ok(hfile != INVALID_HANDLE_VALUE, "failed to open destination file, error %ld\n", GetLastError());
     SetLastError(0xdeadbeef);
     retok = CopyFileExA(source, dest, copy_progress_cb, hfile, NULL, 0);
-    todo_wine
     ok(!retok, "CopyFileExA unexpectedly succeeded\n");
-    todo_wine
     ok(GetLastError() == ERROR_REQUEST_ABORTED, "expected ERROR_REQUEST_ABORTED, got %ld\n", GetLastError());
     ok(GetFileAttributesA(dest) != INVALID_FILE_ATTRIBUTES, "file was deleted\n");
 
     hfile = CreateFileA(dest, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                         NULL, OPEN_EXISTING, 0, 0);
-    todo_wine
     ok(hfile != INVALID_HANDLE_VALUE, "failed to open destination file, error %ld\n", GetLastError());
     SetLastError(0xdeadbeef);
     retok = CopyFileExA(source, dest, copy_progress_cb, hfile, NULL, 0);
-    todo_wine
     ok(!retok, "CopyFileExA unexpectedly succeeded\n");
-    todo_wine
     ok(GetLastError() == ERROR_REQUEST_ABORTED, "expected ERROR_REQUEST_ABORTED, got %ld\n", GetLastError());
-    todo_wine
     ok(GetFileAttributesA(dest) == INVALID_FILE_ATTRIBUTES, "file was not deleted\n");
 
     retok = CopyFileExA(source, NULL, copy_progress_cb, hfile, NULL, 0);
@@ -3325,9 +3319,7 @@ static void test_GetFileType(void)
     ok( h2 != NULL, "CreateFileMapping failed\n" );
     SetLastError( 12345678 );
     type = GetFileType( h2 );
-    todo_wine
     ok( type == FILE_TYPE_UNKNOWN, "expected type unknown got %ld\n", type );
-    todo_wine
     ok( GetLastError() == ERROR_INVALID_HANDLE, "expected ERROR_INVALID_HANDLE got %lx\n", GetLastError() );
     CloseHandle( h2 );
     CloseHandle( h );
@@ -3337,9 +3329,7 @@ static void test_GetFileType(void)
     ok( h != NULL, "CreateFileMapping failed\n" );
     SetLastError( 12345678 );
     type = GetFileType( h );
-    todo_wine
     ok( type == FILE_TYPE_UNKNOWN, "expected type unknown got %ld\n", type );
-    todo_wine
     ok( GetLastError() == ERROR_INVALID_HANDLE, "expected ERROR_INVALID_HANDLE got %lx\n", GetLastError() );
     CloseHandle( h );
 
@@ -3348,7 +3338,6 @@ static void test_GetFileType(void)
     SetLastError( 12345678 );
     type = GetFileType( h );
     ok( type == FILE_TYPE_UNKNOWN, "expected type unknown got %ld\n", type );
-    todo_wine
     ok( GetLastError() == NO_ERROR, "expected ERROR_NO_ERROR got %lx\n", GetLastError() );
     CloseHandle( h );
 
@@ -3655,7 +3644,6 @@ static void test_OpenFile(void)
         hFile = OpenFile(foo, &ofs, OF_EXIST);
         ok( hFile == HFILE_ERROR, "hFile != HFILE_ERROR : %ld\n", GetLastError());
         ok( GetLastError() == ERROR_FILE_NOT_FOUND, "GetLastError() returns %ld\n", GetLastError() );
-        todo_wine
         ok( ofs.cBytes == 0xA5, "OpenFile set ofs.cBytes to %d\n", ofs.cBytes );
         ok( ofs.nErrCode == ERROR_FILE_NOT_FOUND, "OpenFile set ofs.nErrCode to %d\n", ofs.nErrCode );
         ok( lstrcmpiA(ofs.szPathName, buff) == 0 || strncmp(ofs.szPathName, filled_0xA5, OFS_MAXPATHNAME) == 0,
@@ -3677,7 +3665,6 @@ static void test_OpenFile(void)
         ok( hFile == HFILE_ERROR, "hFile != HFILE_ERROR : %ld\n", GetLastError());
         ok( GetLastError() == ERROR_INVALID_DATA || GetLastError() == ERROR_FILENAME_EXCED_RANGE, 
             "GetLastError() returns %ld\n", GetLastError() );
-        todo_wine
         ok( ofs.cBytes == 0xA5, "OpenFile set ofs.cBytes to %d\n", ofs.cBytes );
         ok( ofs.nErrCode == ERROR_INVALID_DATA || ofs.nErrCode == ERROR_FILENAME_EXCED_RANGE,
             "OpenFile set ofs.nErrCode to %d\n", ofs.nErrCode );
@@ -4980,7 +4967,7 @@ static void test_SetFileValidData(void)
     ret = pSetFileValidData(handle, 0);
     error = GetLastError();
     ok(!ret, "SetFileValidData succeeded\n");
-    todo_wine ok(error == ERROR_PRIVILEGE_NOT_HELD, "got %lu\n", error);
+    ok(error == ERROR_PRIVILEGE_NOT_HELD, "got %lu\n", error);
     CloseHandle(handle);
 
     privs.PrivilegeCount = 1;
@@ -5013,8 +5000,8 @@ static void test_SetFileValidData(void)
     SetLastError(0xdeadbeef);
     ret = pSetFileValidData(handle, 2);
     error = GetLastError();
-    todo_wine ok(!ret, "SetFileValidData succeeded\n");
-    todo_wine ok(error == ERROR_INVALID_PARAMETER, "got %lu\n", error);
+    ok(!ret, "SetFileValidData succeeded\n");
+    ok(error == ERROR_INVALID_PARAMETER, "got %lu\n", error);
 
     ret = pSetFileValidData(handle, 4);
     ok(ret, "SetFileValidData failed %lu\n", GetLastError());
@@ -5033,8 +5020,8 @@ static void test_SetFileValidData(void)
     SetLastError(0xdeadbeef);
     ret = pSetFileValidData(handle, 2);
     error = GetLastError();
-    todo_wine ok(!ret, "SetFileValidData succeeded\n");
-    todo_wine ok(error == ERROR_INVALID_PARAMETER, "got %lu\n", error);
+    ok(!ret, "SetFileValidData succeeded\n");
+    ok(error == ERROR_INVALID_PARAMETER, "got %lu\n", error);
 
     ret = pSetFileValidData(handle, 4);
     ok(ret, "SetFileValidData failed %lu\n", GetLastError());
@@ -5044,8 +5031,8 @@ static void test_SetFileValidData(void)
 
     ret = pSetFileValidData(handle, 4);
     error = GetLastError();
-    todo_wine ok(!ret, "SetFileValidData succeeded\n");
-    todo_wine ok(error == ERROR_INVALID_PARAMETER, "got %lu\n", error);
+    ok(!ret, "SetFileValidData succeeded\n");
+    ok(error == ERROR_INVALID_PARAMETER, "got %lu\n", error);
 
     ret = pSetFileValidData(handle, 1024);
     ok(ret, "SetFileValidData failed %lu\n", GetLastError());
@@ -5934,12 +5921,10 @@ static void test_SetFileInformationByHandle(void)
     /* test FileDispositionInfo, additional details already covered by ntdll tests */
     SetLastError(0xdeadbeef);
     ret = pSetFileInformationByHandle(file, FileDispositionInfo, &dispinfo, 0);
-    todo_wine
     ok(!ret && GetLastError() == ERROR_BAD_LENGTH, "got %d, error %ld\n", ret, GetLastError());
 
     SetLastError(0xdeadbeef);
     ret = pSetFileInformationByHandle(file, FileBasicInfo, &basicinfo, 0);
-    todo_wine
     ok(!ret && GetLastError() == ERROR_BAD_LENGTH, "got %d, error %ld\n", ret, GetLastError());
 
     memset(&basicinfo, 0, sizeof(basicinfo));
@@ -6835,7 +6820,7 @@ static void test_symbolic_link(void)
     SetLastError( 0xdeadbeef );
     ret = CreateSymbolicLinkW( path, path2, TRUE );
     ok( ret == TRUE, "got %d\n", ret );
-    todo_wine ok( !GetLastError(), "got error %lu\n", GetLastError() );
+    ok( !GetLastError(), "got error %lu\n", GetLastError() );
 
     ret = GetFileAttributesW( path );
     ok( (ret & 0xfff) == (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT), "got attrs %#x\n", ret );
@@ -6877,7 +6862,7 @@ static void test_symbolic_link(void)
     SetLastError( 0xdeadbeef );
     ret = CreateSymbolicLinkW( path, L".\\target", TRUE );
     ok( ret == TRUE, "got %d\n", ret );
-    todo_wine ok( !GetLastError(), "got error %lu\n", GetLastError() );
+    ok( !GetLastError(), "got error %lu\n", GetLastError() );
 
     ret = GetFileAttributesW( path );
     ok( (ret & 0xfff) == (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT), "got attrs %#x\n", ret );
@@ -6919,7 +6904,7 @@ static void test_symbolic_link(void)
     swprintf( path, ARRAY_SIZE(path), L"%s/testsymlink", temp_path );
     ret = CreateSymbolicLinkW( path, L".\\target\\", FALSE );
     ok( ret == TRUE, "got %d\n", ret );
-    todo_wine ok( !GetLastError(), "got error %lu\n", GetLastError() );
+    ok( !GetLastError(), "got error %lu\n", GetLastError() );
 
     ret = GetFileAttributesW( path );
     ok( (ret & 0xfff) == (FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_REPARSE_POINT), "got attrs %#x\n", ret );

@@ -1167,6 +1167,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH OpenFileMappingFromApp( ULONG access, BOOL inher
     if (!get_open_object_attributes( &attr, &nameW, inherit, name )) return 0;
 
     if (access == FILE_MAP_COPY) access = SECTION_MAP_READ;
+    if (access & FILE_MAP_EXECUTE) access = (access & ~FILE_MAP_EXECUTE) | SECTION_MAP_EXECUTE;
 
     if (!set_ntstatus( NtOpenSection( &ret, access, &attr ))) return 0;
     return ret;

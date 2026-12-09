@@ -4199,9 +4199,22 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
                     memcpy( (char *)info + len, p, p->Size );
                 len += p->Size;
             }
+            else if (relation == RelationNumaNodeEx && p->Relationship == RelationNumaNode)
+            {
+                if (len + p->Size <= size)
+                {
+                    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *dst = (SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *)((char *)info + len);
+                    memcpy( dst, p, p->Size );
+                    dst->NumaNode.GroupCount = 1;
+                }
+                len += p->Size;
+            }
             p = (SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *)((char *)p + p->Size);
         }
-        ret = size >= len ? STATUS_SUCCESS : STATUS_INFO_LENGTH_MISMATCH;
+        if ((relation == RelationProcessorDie || relation == RelationProcessorModule) && !len)
+            ret = STATUS_UNSUCCESSFUL;
+        else
+            ret = size >= len ? STATUS_SUCCESS : STATUS_INFO_LENGTH_MISMATCH;
         break;
     }
 
@@ -4309,8 +4322,17 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
  */
 NTSTATUS WINAPI NtSetSystemInformation( SYSTEM_INFORMATION_CLASS class, void *info, ULONG length )
 {
-    FIXME( "(0x%08x,%p,0x%08x) stub\n", class, info, length );
-    return STATUS_SUCCESS;
+    switch (class)
+    {
+    case SystemTimeAdjustmentInformation:
+        if (length != sizeof(SYSTEM_TIME_ADJUSTMENT)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        FIXME( "SystemTimeAdjustmentInformation stub\n" );
+        return STATUS_SUCCESS;
+    default:
+        FIXME( "(0x%08x,%p,0x%08x) stub\n", class, info, length );
+        return STATUS_SUCCESS;
+    }
 }
 
 

@@ -57,7 +57,12 @@ static void test_ioring_caps(void)
 
     memset(&caps, 0xcc, sizeof(caps));
     hr = pQueryIoRingCapabilities(&caps);
-    todo_wine ok(hr == S_OK, "got %#lx.\n", hr);
+    ok(hr == S_OK, "got %#lx.\n", hr);
+    ok(caps.MaxVersion >= IORING_VERSION_1, "got version %u.\n", caps.MaxVersion);
+    ok(caps.MaxSubmissionQueueSize > 0, "got sq size %u.\n", caps.MaxSubmissionQueueSize);
+    ok(caps.MaxCompletionQueueSize > 0, "got cq size %u.\n", caps.MaxCompletionQueueSize);
+    hr = pQueryIoRingCapabilities(NULL);
+    ok(hr == E_POINTER, "got %#lx.\n", hr);
 }
 
 static void test_file_fromapp(void)

@@ -504,28 +504,31 @@ BOOL WINAPI DECLSPEC_HOTPATCH AreFileApisANSI(void)
 /******************************************************************************
  *  copy_file
  */
-static BOOL copy_file( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTENDED_PARAMETERS *params )
+static BOOL copy_file( const WCHAR *source, const WCHAR *dest, DWORD flags, BOOL *cancel_ptr,
+                       LPPROGRESS_ROUTINE ex_progress, void *ex_param,
+                       PCOPYFILE2_PROGRESS_ROUTINE cf2_progress, void *cf2_param )
 {
-    DWORD flags = params ? params->dwCopyFlags : 0;
-    BOOL *cancel_ptr = params ? params->pfCancel : NULL;
-    PCOPYFILE2_PROGRESS_ROUTINE progress = params ? params->pProgressRoutine : NULL;
-
     static const int buffer_size = 65536;
     HANDLE h1, h2;
     FILE_BASIC_INFORMATION info;
+    FILE_STANDARD_INFORMATION std_info;
+    LARGE_INTEGER total_size, transferred;
     IO_STATUS_BLOCK io;
-    DWORD count;
-    BOOL ret = FALSE;
+    DWORD count, error = 0, creation;
+    BOOL ret = FALSE, has_delete = FALSE, delete_dest = FALSE;
     char *buffer;
 
-    if (cancel_ptr)
-        FIXME("pfCancel is not supported\n");
-    if (progress)
+    if (cf2_progress)
         FIXME("PCOPYFILE2_PROGRESS_ROUTINE is not supported\n");
 
     if (!source || !dest)
     {
         SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (cancel_ptr && *cancel_ptr)
+    {
+        SetLastError( ERROR_REQUEST_ABORTED );
         return FALSE;
     }
     if (!(buffer = HeapAlloc( GetProcessHeap(), 0, buffer_size )))
@@ -559,6 +562,11 @@ static BOOL copy_file( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTENDE
         return FALSE;
     }
 
+    if (NtQueryInformationFile( h1, &io, &std_info, sizeof(std_info), FileStandardInformation ))
+        total_size.QuadPart = 0;
+    else
+        total_size = std_info.EndOfFile;
+
     if (!(flags & COPY_FILE_FAIL_IF_EXISTS))
     {
         BOOL same_file = FALSE;
@@ -577,9 +585,19 @@ static BOOL copy_file( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTENDE
         }
     }
 
-    if ((h2 = CreateFileW( dest, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                           (flags & COPY_FILE_FAIL_IF_EXISTS) ? CREATE_NEW : CREATE_ALWAYS,
-                           info.FileAttributes, h1 )) == INVALID_HANDLE_VALUE)
+    creation = (flags & COPY_FILE_FAIL_IF_EXISTS) ? CREATE_NEW : CREATE_ALWAYS;
+    h2 = CreateFileW( dest, GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                      NULL, creation, info.FileAttributes, h1 );
+    if (h2 != INVALID_HANDLE_VALUE)
+    {
+        has_delete = TRUE;
+    }
+    else if (GetLastError() == ERROR_SHARING_VIOLATION || GetLastError() == ERROR_ACCESS_DENIED)
+    {
+        h2 = CreateFileW( dest, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                          NULL, creation, info.FileAttributes, h1 );
+    }
+    if (h2 == INVALID_HANDLE_VALUE)
     {
         WARN("Unable to open dest %s\n", debugstr_w(dest));
         HeapFree( GetProcessHeap(), 0, buffer );
@@ -587,9 +605,45 @@ static BOOL copy_file( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTENDE
         return FALSE;
     }
 
+    transferred.QuadPart = 0;
+    if (cancel_ptr && *cancel_ptr)
+    {
+        delete_dest = TRUE;
+        error = ERROR_REQUEST_ABORTED;
+        goto done;
+    }
+    if (ex_progress)
+    {
+        DWORD action = ex_progress( total_size, transferred, total_size, transferred,
+                                    1, CALLBACK_STREAM_SWITCH, h1, h2, ex_param );
+        switch (action)
+        {
+        case PROGRESS_CANCEL:
+            delete_dest = TRUE;
+            error = ERROR_REQUEST_ABORTED;
+            goto done;
+        case PROGRESS_STOP:
+            error = ERROR_REQUEST_ABORTED;
+            goto done;
+        case PROGRESS_QUIET:
+            ex_progress = NULL;
+            break;
+        default:
+            break;
+        }
+    }
+
     while (ReadFile( h1, buffer, buffer_size, &count, NULL ) && count)
     {
+        DWORD written_total = count;
         char *p = buffer;
+
+        if (cancel_ptr && *cancel_ptr)
+        {
+            delete_dest = TRUE;
+            error = ERROR_REQUEST_ABORTED;
+            goto done;
+        }
         while (count != 0)
         {
             DWORD res;
@@ -597,16 +651,47 @@ static BOOL copy_file( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTENDE
             p += res;
             count -= res;
         }
+        transferred.QuadPart += written_total;
+        if (ex_progress)
+        {
+            DWORD action = ex_progress( total_size, transferred, total_size, transferred,
+                                        1, CALLBACK_CHUNK_FINISHED, h1, h2, ex_param );
+            switch (action)
+            {
+            case PROGRESS_CANCEL:
+                delete_dest = TRUE;
+                error = ERROR_REQUEST_ABORTED;
+                goto done;
+            case PROGRESS_STOP:
+                error = ERROR_REQUEST_ABORTED;
+                goto done;
+            case PROGRESS_QUIET:
+                ex_progress = NULL;
+                break;
+            default:
+                break;
+            }
+        }
     }
     ret = TRUE;
 done:
-    /* Maintain the timestamp of source file to destination file and read-only attribute */
-    info.FileAttributes &= FILE_ATTRIBUTE_READONLY;
-    NtSetInformationFile( h2, &io, &info, sizeof(info), FileBasicInformation );
+    if (ret)
+    {
+        /* Maintain the timestamp of source file to destination file and read-only attribute */
+        info.FileAttributes &= FILE_ATTRIBUTE_READONLY;
+        NtSetInformationFile( h2, &io, &info, sizeof(info), FileBasicInformation );
+    }
+    else if (delete_dest && has_delete)
+    {
+        FILE_DISPOSITION_INFORMATION disp;
+        disp.DoDeleteFile = TRUE;
+        NtSetInformationFile( h2, &io, &disp, sizeof(disp), FileDispositionInformation );
+    }
     HeapFree( GetProcessHeap(), 0, buffer );
     CloseHandle( h1 );
     CloseHandle( h2 );
     if (ret) SetLastError( 0 );
+    else if (error) SetLastError( error );
     return ret;
 }
 
@@ -615,7 +700,13 @@ done:
  */
 HRESULT WINAPI CopyFile2( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTENDED_PARAMETERS *params )
 {
-    return copy_file(source, dest, params) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+    BOOL ret = copy_file( source, dest,
+                          params ? params->dwCopyFlags : 0,
+                          params ? params->pfCancel : NULL,
+                          NULL, NULL,
+                          params ? params->pProgressRoutine : NULL,
+                          params ? params->pvCallbackContext : NULL );
+    return ret ? S_OK : HRESULT_FROM_WIN32(GetLastError());
 }
 
 
@@ -625,20 +716,7 @@ HRESULT WINAPI CopyFile2( const WCHAR *source, const WCHAR *dest, COPYFILE2_EXTE
 BOOL WINAPI CopyFileExW( const WCHAR *source, const WCHAR *dest, LPPROGRESS_ROUTINE progress,
                          void *param, BOOL *cancel_ptr, DWORD flags )
 {
-    COPYFILE2_EXTENDED_PARAMETERS params;
-
-    if (progress)
-        FIXME("LPPROGRESS_ROUTINE is not supported\n");
-    if (cancel_ptr)
-        FIXME("cancel_ptr is not supported\n");
-
-    params.dwSize = sizeof(params);
-    params.dwCopyFlags = flags;
-    params.pProgressRoutine = NULL;
-    params.pvCallbackContext = NULL;
-    params.pfCancel = NULL;
-
-    return copy_file( source, dest, &params );
+    return copy_file( source, dest, flags, cancel_ptr, progress, param, NULL, NULL );
 }
 
 
@@ -1101,6 +1179,11 @@ BOOLEAN WINAPI DECLSPEC_HOTPATCH CreateSymbolicLinkW( const WCHAR *link, const W
     status = NtDeviceIoControlFile( file, NULL, NULL, NULL, &io, FSCTL_SET_REPARSE_POINT, data, size, NULL, 0 );
     HeapFree( GetProcessHeap(), 0, data );
     NtClose( file );
+    if (!status)
+    {
+        SetLastError( ERROR_SUCCESS );
+        return TRUE;
+    }
     return set_ntstatus( status );
 }
 
@@ -3347,6 +3430,9 @@ DWORD WINAPI DECLSPEC_HOTPATCH GetFileType( HANDLE file )
         return FILE_TYPE_CHAR;
     case FILE_DEVICE_NAMED_PIPE:
         return FILE_TYPE_PIPE;
+    case FILE_DEVICE_MAILSLOT:
+        SetLastError( NO_ERROR );
+        return FILE_TYPE_UNKNOWN;
     default:
         return FILE_TYPE_DISK;
     }
@@ -4738,9 +4824,15 @@ BOOL WINAPI DECLSPEC_HOTPATCH WaitCommEvent( HANDLE handle, DWORD *events, OVERL
  */
 HRESULT WINAPI QueryIoRingCapabilities(IORING_CAPABILITIES *caps)
 {
-    FIXME( "caps %p stub.\n", caps );
+    TRACE( "caps %p\n", caps );
 
-    return E_NOTIMPL;
+    if (!caps) return E_POINTER;
+
+    caps->MaxVersion = IORING_VERSION_3;
+    caps->MaxSubmissionQueueSize = 0x10000;
+    caps->MaxCompletionQueueSize = 0x20000;
+    caps->FeatureFlags = IORING_FEATURE_FLAGS_NONE;
+    return S_OK;
 }
 
 
