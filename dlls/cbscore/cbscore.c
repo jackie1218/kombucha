@@ -96,38 +96,72 @@ WCHAR *cbs_get_foundation_identity(void)
 
 void cbs_host_lock_process(void)
 {
-    if (host_lock_process) host_lock_process();
+    void (WINAPI *fn)(void);
+    EnterCriticalSection(&cbs_global_cs);
+    fn = host_lock_process;
+    LeaveCriticalSection(&cbs_global_cs);
+    if (fn) fn();
 }
 
 void cbs_host_unlock_process(void)
 {
-    if (host_unlock_process) host_unlock_process();
+    void (WINAPI *fn)(void);
+    EnterCriticalSection(&cbs_global_cs);
+    fn = host_unlock_process;
+    LeaveCriticalSection(&cbs_global_cs);
+    if (fn) fn();
 }
 
 void cbs_host_instance_created(void)
 {
-    if (host_instance_created) host_instance_created();
+    void (WINAPI *fn)(void);
+    EnterCriticalSection(&cbs_global_cs);
+    fn = host_instance_created;
+    LeaveCriticalSection(&cbs_global_cs);
+    if (fn) fn();
 }
 
 void cbs_host_instance_destroyed(void)
 {
-    if (host_instance_destroyed) host_instance_destroyed();
+    void (WINAPI *fn)(void);
+    EnterCriticalSection(&cbs_global_cs);
+    fn = host_instance_destroyed;
+    LeaveCriticalSection(&cbs_global_cs);
+    if (fn) fn();
 }
 
 void cbs_host_require_shutdown_processing(void)
 {
-    if (host_require_shutdown_processing) host_require_shutdown_processing();
+    void (WINAPI *fn)(void);
+    EnterCriticalSection(&cbs_global_cs);
+    fn = host_require_shutdown_processing;
+    LeaveCriticalSection(&cbs_global_cs);
+    if (fn) fn();
 }
 
 LPWSTR cbs_alloc_strn(const WCHAR *src, SIZE_T len)
 {
-    SIZE_T bytes = (len + 1) * sizeof(WCHAR);
+    SIZE_T bytes;
+    IMalloc *m;
     LPWSTR dst;
 
-    if (cbs_global_malloc)
-        dst = IMalloc_Alloc(cbs_global_malloc, bytes);
+    if (len >= (SIZE_MAX / sizeof(WCHAR)) - 1) return NULL;
+    bytes = (len + 1) * sizeof(WCHAR);
+
+    EnterCriticalSection(&cbs_global_cs);
+    m = cbs_global_malloc;
+    if (m) IMalloc_AddRef(m);
+    LeaveCriticalSection(&cbs_global_cs);
+
+    if (m)
+    {
+        dst = IMalloc_Alloc(m, bytes);
+        IMalloc_Release(m);
+    }
     else
+    {
         dst = CoTaskMemAlloc(bytes);
+    }
     if (!dst) return NULL;
     if (len && src) memcpy(dst, src, len * sizeof(WCHAR));
     dst[len] = 0;
@@ -137,6 +171,27 @@ LPWSTR cbs_alloc_strn(const WCHAR *src, SIZE_T len)
 LPWSTR cbs_alloc_str(const WCHAR *src)
 {
     return cbs_alloc_strn(src ? src : L"", src ? wcslen(src) : 0);
+}
+
+void cbs_free_str(void *ptr)
+{
+    IMalloc *m;
+
+    if (!ptr) return;
+    EnterCriticalSection(&cbs_global_cs);
+    m = cbs_global_malloc;
+    if (m) IMalloc_AddRef(m);
+    LeaveCriticalSection(&cbs_global_cs);
+
+    if (m)
+    {
+        IMalloc_Free(m, ptr);
+        IMalloc_Release(m);
+    }
+    else
+    {
+        CoTaskMemFree(ptr);
+    }
 }
 
 CbsInstallState cbs_state_to_install_state(CbsState state)
@@ -199,6 +254,7 @@ HRESULT WINAPI CbsCoreInitialize(
     void (WINAPI *pfnRequireShutdownProcessing)(void),
     IClassFactory **ppClassFactory)
 {
+    IMalloc *old_malloc;
     HRESULT hr;
 
     TRACE("(%p, %p, %p, %p, %p, %p, %p, %p)\n", pMalloc, pfnLockProcess, pfnUnlockProcess,
@@ -211,12 +267,13 @@ HRESULT WINAPI CbsCoreInitialize(
 
     *ppClassFactory = NULL;
 
-    EnterCriticalSection(&cbs_global_cs);
-    if (cbs_global_malloc)
-        IMalloc_Release(cbs_global_malloc);
-    cbs_global_malloc = pMalloc;
-    IMalloc_AddRef(cbs_global_malloc);
+    hr = cbs_class_factory_create(ppClassFactory);
+    if (FAILED(hr)) return hr;
 
+    IMalloc_AddRef(pMalloc);
+    EnterCriticalSection(&cbs_global_cs);
+    old_malloc = cbs_global_malloc;
+    cbs_global_malloc = pMalloc;
     host_lock_process = pfnLockProcess;
     host_unlock_process = pfnUnlockProcess;
     host_instance_created = pfnInstanceCreated;
@@ -224,20 +281,19 @@ HRESULT WINAPI CbsCoreInitialize(
     host_require_shutdown_processing = pfnRequireShutdownProcessing;
     LeaveCriticalSection(&cbs_global_cs);
 
-    hr = cbs_class_factory_create(ppClassFactory);
-    return hr;
+    if (old_malloc) IMalloc_Release(old_malloc);
+    return S_OK;
 }
 
 HRESULT WINAPI CbsCoreFinalize(void)
 {
+    IMalloc *old_malloc;
+
     TRACE("()\n");
 
     EnterCriticalSection(&cbs_global_cs);
-    if (cbs_global_malloc)
-    {
-        IMalloc_Release(cbs_global_malloc);
-        cbs_global_malloc = NULL;
-    }
+    old_malloc = cbs_global_malloc;
+    cbs_global_malloc = NULL;
     host_lock_process = NULL;
     host_unlock_process = NULL;
     host_instance_created = NULL;
@@ -245,6 +301,8 @@ HRESULT WINAPI CbsCoreFinalize(void)
     host_require_shutdown_processing = NULL;
     cbs_active_offline_session = NULL;
     LeaveCriticalSection(&cbs_global_cs);
+
+    if (old_malloc) IMalloc_Release(old_malloc);
     return S_OK;
 }
 
@@ -284,13 +342,12 @@ HRESULT WINAPI CbsCoreGetActiveOfflineSession(ICbsSession **ppSession)
     *ppSession = NULL;
 
     EnterCriticalSection(&cbs_global_cs);
-    if (!cbs_active_offline_session)
+    if (!cbs_active_offline_session || !cbs_session_try_addref(cbs_active_offline_session))
     {
         LeaveCriticalSection(&cbs_global_cs);
         return E_UNEXPECTED;
     }
     *ppSession = cbs_active_offline_session;
-    ICbsSession_AddRef(*ppSession);
     LeaveCriticalSection(&cbs_global_cs);
     return S_OK;
 }
@@ -380,9 +437,9 @@ HRESULT WINAPI CbsCoreNotifyAllowingUserLogin(void)
     return S_OK;
 }
 
-HRESULT WINAPI CbsCoreSetCustomLogging(LPCWSTR log_path)
+HRESULT WINAPI CbsCoreSetCustomLogging(void *pLogCallback)
 {
-    TRACE("(%s)\n", debugstr_w(log_path));
+    TRACE("(%p)\n", pLogCallback);
     return S_OK;
 }
 

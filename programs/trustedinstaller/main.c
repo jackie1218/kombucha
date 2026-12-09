@@ -194,26 +194,38 @@ static HMODULE load_cbscore_module(void)
                        0, KEY_READ, &hkey))
     {
         WCHAR val_name[128], val_data[MAX_PATH];
-        DWORD name_len = ARRAY_SIZE(val_name), data_size = sizeof(val_data), type = 0;
+        DWORD name_len = ARRAY_SIZE(val_name), data_size = sizeof(val_data) - sizeof(WCHAR), type = 0;
 
+        val_data[0] = 0;
         if (!RegEnumValueW(hkey, 0, val_name, &name_len, NULL, &type, (BYTE *)val_data, &data_size) &&
-            (type == REG_SZ || type == REG_EXPAND_SZ) && val_data[0])
+            (type == REG_SZ || type == REG_EXPAND_SZ) && data_size >= sizeof(WCHAR))
         {
-            val_data[ARRAY_SIZE(val_data) - 1] = 0;
-            if (ExpandEnvironmentStringsW(val_data, expanded, ARRAY_SIZE(expanded)) &&
-                lstrlenW(expanded) + 16 < ARRAY_SIZE(path))
+            DWORD chars = min(data_size / sizeof(WCHAR), (DWORD)(ARRAY_SIZE(val_data) - 1));
+            DWORD exp_len;
+
+            val_data[chars] = 0;
+            if (val_data[0])
             {
-                lstrcpyW(path, expanded);
-                if (path[lstrlenW(path) - 1] != '\\') lstrcatW(path, L"\\");
-                lstrcatW(path, L"CbsCore.dll");
-                mod = LoadLibraryW(path);
+                exp_len = ExpandEnvironmentStringsW(val_data, expanded, ARRAY_SIZE(expanded));
+                if (exp_len > 0 && exp_len <= ARRAY_SIZE(expanded) &&
+                    lstrlenW(expanded) + 16 < ARRAY_SIZE(path))
+                {
+                    lstrcpyW(path, expanded);
+                    if (path[lstrlenW(path) - 1] != '\\') lstrcatW(path, L"\\");
+                    lstrcatW(path, L"CbsCore.dll");
+                    mod = LoadLibraryW(path);
+                }
             }
         }
         RegCloseKey(hkey);
     }
 
-    if (!mod && ExpandEnvironmentStringsW(L"%SystemRoot%\\servicing\\CbsCore.dll", path, ARRAY_SIZE(path)))
-        mod = LoadLibraryW(path);
+    if (!mod)
+    {
+        DWORD exp_len = ExpandEnvironmentStringsW(L"%SystemRoot%\\servicing\\CbsCore.dll", path, ARRAY_SIZE(path));
+        if (exp_len > 0 && exp_len <= ARRAY_SIZE(path))
+            mod = LoadLibraryW(path);
+    }
 
     if (!mod)
         mod = LoadLibraryW(L"cbscore.dll");

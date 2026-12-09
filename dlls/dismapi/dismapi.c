@@ -95,9 +95,7 @@ struct dism_session_entry
     DismSession handle;
     BOOL is_online;
     BOOL busy;
-    BOOL com_uninit;
     WCHAR *image_path;
-    ICbsSession *keepalive_cbs;
 };
 
 static CRITICAL_SECTION dism_cs;
@@ -264,9 +262,10 @@ static void dism_set_last_error(const WCHAR *msg)
                 list_remove(&e->entry);
                 free(e);
             }
-            else
+            else if (!(e->message = wcsdup(msg)))
             {
-                e->message = wcsdup(msg);
+                list_remove(&e->entry);
+                free(e);
             }
             LeaveCriticalSection(&dism_cs);
             return;
@@ -277,8 +276,10 @@ static void dism_set_last_error(const WCHAR *msg)
         if ((e = calloc(1, sizeof(*e))))
         {
             e->tid = tid;
-            e->message = wcsdup(msg);
-            list_add_tail(&dism_errors, &e->entry);
+            if ((e->message = wcsdup(msg)))
+                list_add_tail(&dism_errors, &e->entry);
+            else
+                free(e);
         }
     }
     LeaveCriticalSection(&dism_cs);
@@ -308,27 +309,34 @@ static BOOL check_caller_elevated(void)
 {
     SID_IDENTIFIER_AUTHORITY nt_auth = SECURITY_NT_AUTHORITY;
     PSID admin_sid = NULL;
-    BOOL is_admin = TRUE;
+    BOOL is_admin = FALSE;
 
     if (AllocateAndInitializeSid(&nt_auth, 2, SECURITY_BUILTIN_DOMAIN_RID,
                                  DOMAIN_ALIAS_RID_ADMINS, 0, 0, 0, 0, 0, 0, &admin_sid))
     {
-        CheckTokenMembership(NULL, admin_sid, &is_admin);
+        if (!CheckTokenMembership(NULL, admin_sid, &is_admin))
+            is_admin = FALSE;
         FreeSid(admin_sid);
     }
     return is_admin;
 }
 
+static HRESULT check_initialized_locked(void)
+{
+    if (dism_shutting_down)
+        return DISMAPI_E_SHUTDOWN_IN_PROGRESS;
+    if (dism_init_refcount == 0)
+        return DISMAPI_E_DISMAPI_NOT_INITIALIZED;
+    return S_OK;
+}
+
 static HRESULT check_initialized(void)
 {
-    HRESULT hr = S_OK;
+    HRESULT hr;
     if (!check_caller_elevated())
         return HRESULT_FROM_WIN32(ERROR_ELEVATION_REQUIRED);
     EnterCriticalSection(&dism_cs);
-    if (dism_shutting_down)
-        hr = DISMAPI_E_SHUTDOWN_IN_PROGRESS;
-    else if (dism_init_refcount == 0)
-        hr = DISMAPI_E_DISMAPI_NOT_INITIALIZED;
+    hr = check_initialized_locked();
     LeaveCriticalSection(&dism_cs);
     return hr;
 }
@@ -336,11 +344,24 @@ static HRESULT check_initialized(void)
 static HRESULT acquire_session(DismSession handle, struct dism_session_entry **out)
 {
     struct dism_session_entry *s;
-    HRESULT hr = check_initialized();
-    if (FAILED(hr)) return hr;
-    if (!handle) return DISMAPI_E_INVALID_DISM_SESSION;
+    HRESULT hr;
+
+    if (!check_caller_elevated())
+        return HRESULT_FROM_WIN32(ERROR_ELEVATION_REQUIRED);
 
     EnterCriticalSection(&dism_cs);
+    hr = check_initialized_locked();
+    if (FAILED(hr))
+    {
+        LeaveCriticalSection(&dism_cs);
+        return hr;
+    }
+    if (!handle)
+    {
+        LeaveCriticalSection(&dism_cs);
+        return DISMAPI_E_INVALID_DISM_SESSION;
+    }
+
     LIST_FOR_EACH_ENTRY(s, &dism_sessions, struct dism_session_entry, entry)
     {
         if (s->handle == handle)
@@ -670,11 +691,11 @@ static INT_PTR CDECL msu_open(char *file, int oflag, int pmode)
 }
 static UINT CDECL msu_read(INT_PTR hf, void *pv, UINT cb)
 {
-    DWORD n = 0; return ReadFile((HANDLE)hf, pv, cb, &n, NULL) ? n : 0;
+    DWORD n = 0; return ReadFile((HANDLE)hf, pv, cb, &n, NULL) ? n : (UINT)-1;
 }
 static UINT CDECL msu_write(INT_PTR hf, void *pv, UINT cb)
 {
-    DWORD n = 0; return WriteFile((HANDLE)hf, pv, cb, &n, NULL) ? n : 0;
+    DWORD n = 0; return WriteFile((HANDLE)hf, pv, cb, &n, NULL) ? n : (UINT)-1;
 }
 static int CDECL msu_close(INT_PTR hf) { return CloseHandle((HANDLE)hf) ? 0 : -1; }
 static LONG CDECL msu_seek(INT_PTR hf, LONG dist, int seektype)
@@ -711,6 +732,9 @@ static BOOL is_safe_msu_cab_entry(WCHAR *rel)
 
 static INT_PTR CDECL msu_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdin)
 {
+    if (fdint == fdintNEXT_CABINET || fdint == fdintPARTIAL_FILE)
+        return -1;
+
     if (fdint == fdintCOPY_FILE)
     {
         WCHAR rel[MAX_PATH], full[MAX_PATH];
@@ -720,7 +744,7 @@ static INT_PTR CDECL msu_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdi
         if (wcslen(dir) + 1 + wcslen(rel) >= ARRAY_SIZE(full)) return -1;
         swprintf(full, ARRAY_SIZE(full), L"%s\\%s", dir, rel);
         return (INT_PTR)CreateFileW(full, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
-                                    FILE_ATTRIBUTE_NORMAL, NULL);
+                                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     }
     if (fdint == fdintCLOSE_FILE_INFO)
     {
@@ -735,6 +759,8 @@ static void delete_temp_dir(const WCHAR *dir)
     WIN32_FIND_DATAW fd;
     WCHAR pat[MAX_PATH], child[MAX_PATH];
     HANDLE h;
+
+    if (wcslen(dir) + 2 >= ARRAY_SIZE(pat)) return;
     swprintf(pat, ARRAY_SIZE(pat), L"%s\\*", dir);
     h = FindFirstFileW(pat, &fd);
     if (h != INVALID_HANDLE_VALUE)
@@ -742,8 +768,15 @@ static void delete_temp_dir(const WCHAR *dir)
         do
         {
             if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+            if (wcslen(dir) + 1 + wcslen(fd.cFileName) >= ARRAY_SIZE(child)) continue;
             swprintf(child, ARRAY_SIZE(child), L"%s\\%s", dir, fd.cFileName);
-            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) delete_temp_dir(child);
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+                    RemoveDirectoryW(child);
+                else
+                    delete_temp_dir(child);
+            }
             else DeleteFileW(child);
         } while (FindNextFileW(h, &fd));
         FindClose(h);
@@ -760,11 +793,16 @@ static WCHAR *extract_msu_inner_cab(const WCHAR *msu_path, WCHAR **out_tempdir)
     ERF erf;
     WIN32_FIND_DATAW fd;
     HANDLE h;
-    WCHAR *inner = NULL;
+    WCHAR *inner = NULL, *dir_copy = NULL;
+    DWORD tlen;
+    int written;
 
     *out_tempdir = NULL;
-    if (!GetTempPathW(ARRAY_SIZE(tmp), tmp)) return NULL;
-    swprintf(dir, ARRAY_SIZE(dir), L"%sdism_msu_%lu_%ld", tmp, GetCurrentProcessId(), InterlockedIncrement(&seq));
+    tlen = GetTempPathW(ARRAY_SIZE(tmp), tmp);
+    if (!tlen || tlen >= ARRAY_SIZE(tmp)) return NULL;
+    written = swprintf(dir, ARRAY_SIZE(dir), L"%sdism_msu_%lu_%ld", tmp,
+                       GetCurrentProcessId(), InterlockedIncrement(&seq));
+    if (written < 0 || (SIZE_T)written + 6 >= ARRAY_SIZE(pat)) return NULL;
     if (!CreateDirectoryW(dir, NULL)) return NULL;
 
     if (!WideCharToMultiByte(CP_ACP, 0, msu_path, -1, pathA, ARRAY_SIZE(pathA), NULL, NULL))
@@ -773,7 +811,7 @@ static WCHAR *extract_msu_inner_cab(const WCHAR *msu_path, WCHAR **out_tempdir)
         return NULL;
     }
     hfdi = FDICreate(msu_alloc, msu_free, msu_open, msu_read, msu_write, msu_close, msu_seek, 0, &erf);
-    if (!hfdi || !FDICopy(hfdi, pathA, NULL, 0, msu_notify, NULL, dir))
+    if (!hfdi || !FDICopy(hfdi, pathA, (char *)"", 0, msu_notify, NULL, dir))
     {
         if (hfdi) FDIDestroy(hfdi);
         delete_temp_dir(dir);
@@ -795,12 +833,13 @@ static WCHAR *extract_msu_inner_cab(const WCHAR *msu_path, WCHAR **out_tempdir)
         FindClose(h);
     }
 
-    if (!inner)
+    if (!inner || !(dir_copy = wcsdup(dir)))
     {
+        free(inner);
         delete_temp_dir(dir);
         return NULL;
     }
-    *out_tempdir = wcsdup(dir);
+    *out_tempdir = dir_copy;
     return inner;
 }
 
@@ -908,6 +947,8 @@ HRESULT WINAPI DismOpenSession(PCWSTR ImagePath, PCWSTR WindowsDirectory, PCWSTR
                                DismSession *Session)
 {
     struct dism_session_entry *entry;
+    ICbsSession *probe_cbs = NULL;
+    BOOL need_uninit = FALSE;
     HRESULT hr;
     BOOL is_online;
 
@@ -939,25 +980,33 @@ HRESULT WINAPI DismOpenSession(PCWSTR ImagePath, PCWSTR WindowsDirectory, PCWSTR
     if (!(entry = calloc(1, sizeof(*entry))))
         return E_OUTOFMEMORY;
 
-    hr = open_cbs_session(0, &entry->com_uninit, &entry->keepalive_cbs);
+    if (!(entry->image_path = wcsdup(ImagePath)))
+    {
+        free(entry);
+        return E_OUTOFMEMORY;
+    }
+
+    /* Probe CBS connectivity and release balanced COM init on the same thread */
+    hr = open_cbs_session(0, &need_uninit, &probe_cbs);
     if (FAILED(hr))
     {
+        free(entry->image_path);
         free(entry);
         dism_set_hr_error(hr, L"DismOpenSession");
         return hr;
     }
+    close_cbs_session(probe_cbs, need_uninit);
 
     entry->is_online = TRUE;
-    entry->image_path = wcsdup(ImagePath);
 
     EnterCriticalSection(&dism_cs);
-    if (dism_init_refcount == 0 || dism_shutting_down)
+    hr = check_initialized_locked();
+    if (FAILED(hr))
     {
         LeaveCriticalSection(&dism_cs);
-        close_cbs_session(entry->keepalive_cbs, entry->com_uninit);
         free(entry->image_path);
         free(entry);
-        return dism_shutting_down ? DISMAPI_E_SHUTDOWN_IN_PROGRESS : DISMAPI_E_DISMAPI_NOT_INITIALIZED;
+        return hr;
     }
     entry->handle = dism_next_handle++;
     if (!entry->handle) entry->handle = dism_next_handle++;
@@ -974,13 +1023,22 @@ HRESULT WINAPI DismCloseSession(DismSession Session)
 
     TRACE("(%u)\n", Session);
 
-    hr = check_initialized();
-    if (FAILED(hr)) return hr;
-    dism_clear_last_error();
-
-    if (!Session) return DISMAPI_E_INVALID_DISM_SESSION;
+    if (!check_caller_elevated())
+        return HRESULT_FROM_WIN32(ERROR_ELEVATION_REQUIRED);
 
     EnterCriticalSection(&dism_cs);
+    hr = check_initialized_locked();
+    if (FAILED(hr))
+    {
+        LeaveCriticalSection(&dism_cs);
+        return hr;
+    }
+    if (!Session)
+    {
+        LeaveCriticalSection(&dism_cs);
+        dism_clear_last_error();
+        return DISMAPI_E_INVALID_DISM_SESSION;
+    }
     LIST_FOR_EACH_ENTRY(s, &dism_sessions, struct dism_session_entry, entry)
     {
         if (s->handle == Session)
@@ -997,9 +1055,9 @@ HRESULT WINAPI DismCloseSession(DismSession Session)
     }
     LeaveCriticalSection(&dism_cs);
 
+    dism_clear_last_error();
     if (!found) return DISMAPI_E_INVALID_DISM_SESSION;
 
-    close_cbs_session(found->keepalive_cbs, found->com_uninit);
     free(found->image_path);
     free(found);
     return S_OK;
@@ -1012,12 +1070,21 @@ HRESULT WINAPI DismDelete(VOID *DismStructure)
 
     TRACE("(%p)\n", DismStructure);
 
-    hr = check_initialized();
-    if (FAILED(hr)) return hr;
-
-    if (!DismStructure) return S_OK;
+    if (!check_caller_elevated())
+        return HRESULT_FROM_WIN32(ERROR_ELEVATION_REQUIRED);
 
     EnterCriticalSection(&dism_cs);
+    hr = check_initialized_locked();
+    if (FAILED(hr))
+    {
+        LeaveCriticalSection(&dism_cs);
+        return hr;
+    }
+    if (!DismStructure)
+    {
+        LeaveCriticalSection(&dism_cs);
+        return S_OK;
+    }
     LIST_FOR_EACH_ENTRY(hdr, &dism_allocs, struct dism_alloc_header, entry)
     {
         if ((void *)(hdr + 1) == DismStructure && hdr->magic == DISM_ALLOC_MAGIC)
@@ -1044,6 +1111,7 @@ HRESULT WINAPI DismGetLastErrorMessage(DismString **ErrorMessage)
     DWORD tid = GetCurrentThreadId();
     struct dism_error_entry *e;
     WCHAR *copy = NULL;
+    BOOL found = FALSE;
     DismString *str;
     HRESULT hr;
 
@@ -1059,13 +1127,15 @@ HRESULT WINAPI DismGetLastErrorMessage(DismString **ErrorMessage)
     {
         if (e->tid == tid && e->message && e->message[0])
         {
+            found = TRUE;
             copy = wcsdup(e->message);
             break;
         }
     }
     LeaveCriticalSection(&dism_cs);
 
-    if (!copy) return S_FALSE;
+    if (!found) return S_FALSE;
+    if (!copy) return E_OUTOFMEMORY;
 
     str = dism_alloc(1, sizeof(*str), free_dism_string);
     if (!str)
@@ -1110,11 +1180,19 @@ HRESULT WINAPI DismGetPackages(DismSession Session, DismPackage **Package, UINT 
         ICbsIdentity *id = NULL;
         UINT fetched = 0;
         hr = IEnumCbsIdentity_Next(enum_ids, 1, &id, &fetched);
+        if (FAILED(hr)) goto done;
         if (hr != S_OK || !fetched || !id) { hr = S_OK; break; }
         if (id_count == id_cap)
         {
             UINT nc = id_cap ? id_cap * 2 : 16;
-            ICbsIdentity **tmp = realloc(ids, nc * sizeof(*ids));
+            ICbsIdentity **tmp;
+            if ((id_cap && nc <= id_cap) || (SIZE_T)nc > SIZE_MAX / sizeof(*ids))
+            {
+                ICbsIdentity_Release(id);
+                hr = E_OUTOFMEMORY;
+                goto done;
+            }
+            tmp = realloc(ids, (SIZE_T)nc * sizeof(*ids));
             if (!tmp) { ICbsIdentity_Release(id); hr = E_OUTOFMEMORY; goto done; }
             ids = tmp;
             id_cap = nc;
@@ -1137,6 +1215,7 @@ HRESULT WINAPI DismGetPackages(DismSession Session, DismPackage **Package, UINT 
             ICbsIdentity_SaveAsStringId(ids[i], &id_str);
             arr[i].PackageName = dism_strdup(id_str);
             CoTaskMemFree(id_str);
+            if (!arr[i].PackageName) { DismDelete(arr); arr = NULL; hr = E_OUTOFMEMORY; goto done; }
 
             if (SUCCEEDED(ICbsSession_OpenPackage(cbs, 0, ids[i], NULL, &unk)) && unk)
             {
@@ -1214,11 +1293,16 @@ static HRESULT populate_package_info(ICbsPackage *pkg, DismPackageInfo *info)
     info->FullyOffline = map_offline_str(tmp);
     free(tmp);
     info->SupportInformation = get_pkg_prop_dup(pkg, CbsPackagePropertySupportInformation);
+    if (!info->PackageName || !info->Copyright || !info->Company || !info->DisplayName ||
+        !info->Description || !info->InstallClient || !info->InstallPackageName ||
+        !info->ProductName || !info->ProductVersion || !info->SupportInformation)
+        return E_OUTOFMEMORY;
 
     if (SUCCEEDED(ICbsPackage_EnumerateUpdates(pkg, 0, 0, &enum_upd)) && enum_upd)
     {
         DismFeature *feats = NULL;
         UINT fcount = 0, fcap = 0;
+        HRESULT enum_hr = S_OK;
 
         for (;;)
         {
@@ -1227,13 +1311,20 @@ static HRESULT populate_package_info(ICbsPackage *pkg, DismPackageInfo *info)
             LPWSTR fname = NULL;
             CbsInstallState cs = CbsInstallStateStaged, is = CbsInstallStateStaged, rs = CbsInstallStateStaged;
 
-            if (IEnumCbsUpdate_Next(enum_upd, 1, &u, &fetched) != S_OK || !fetched || !u)
-                break;
+            enum_hr = IEnumCbsUpdate_Next(enum_upd, 1, &u, &fetched);
+            if (FAILED(enum_hr)) break;
+            if (enum_hr != S_OK || !fetched || !u) { enum_hr = S_OK; break; }
             if (fcount == fcap)
             {
                 UINT nc = fcap ? fcap * 2 : 16;
-                DismFeature *t = realloc(feats, nc * sizeof(*feats));
-                if (!t) { ICbsUpdate_Release(u); break; }
+                DismFeature *t;
+                if ((fcap && nc <= fcap) || (SIZE_T)nc > SIZE_MAX / sizeof(*feats) ||
+                    !(t = realloc(feats, (SIZE_T)nc * sizeof(*feats))))
+                {
+                    ICbsUpdate_Release(u);
+                    enum_hr = E_OUTOFMEMORY;
+                    break;
+                }
                 feats = t;
                 fcap = nc;
             }
@@ -1243,11 +1334,13 @@ static HRESULT populate_package_info(ICbsPackage *pkg, DismPackageInfo *info)
             feats[fcount].State = map_cbs_state(cs, TRUE);
             CoTaskMemFree(fname);
             ICbsUpdate_Release(u);
+            if (!feats[fcount].FeatureName) { enum_hr = E_OUTOFMEMORY; break; }
             fcount++;
         }
         IEnumCbsUpdate_Release(enum_upd);
         info->Feature = feats;
         info->FeatureCount = fcount;
+        if (FAILED(enum_hr)) return enum_hr;
     }
     return S_OK;
 }
@@ -1334,7 +1427,12 @@ HRESULT WINAPI DismGetPackageInfoEx(DismSession Session, PCWSTR Identifier,
     if (SUCCEEDED(hr))
     {
         info->CapabilityId = get_pkg_prop_dup(pkg, CbsPackagePropertyCapabilityIdentity);
-        *PackageInfo = info;
+        if (!info->CapabilityId)
+        {
+            DismDelete(info);
+            hr = E_OUTOFMEMORY;
+        }
+        else *PackageInfo = info;
     }
     else DismDelete(info);
 
@@ -1425,7 +1523,8 @@ HRESULT WINAPI DismAddPackage(DismSession Session, PCWSTR PackagePath, BOOL Igno
     {
         CbsInstallState app_st = CbsInstallStateAbsent, cur_st = CbsInstallStateAbsent;
         hr = ICbsPackage_EvaluateApplicability(pkg, 0, &app_st, &cur_st);
-        if (SUCCEEDED(hr) && app_st == CbsInstallStateAbsent)
+        if (FAILED(hr)) goto done;
+        if (app_st == CbsInstallStateAbsent)
         {
             hr = CBS_E_NOT_APPLICABLE;
             goto done;
@@ -1542,13 +1641,20 @@ HRESULT WINAPI DismGetFeatures(DismSession Session, PCWSTR Identifier,
     {
         ICbsUpdate *u = NULL;
         UINT fetched = 0;
-        if (IEnumCbsUpdate_Next(enum_upd, 1, &u, &fetched) != S_OK || !fetched || !u)
-            break;
+        hr = IEnumCbsUpdate_Next(enum_upd, 1, &u, &fetched);
+        if (FAILED(hr)) goto done;
+        if (hr != S_OK || !fetched || !u) { hr = S_OK; break; }
         if (ucount == ucap)
         {
             UINT nc = ucap ? ucap * 2 : 16;
-            ICbsUpdate **tmp = realloc(upds, nc * sizeof(*upds));
-            if (!tmp) { ICbsUpdate_Release(u); hr = E_OUTOFMEMORY; goto done; }
+            ICbsUpdate **tmp;
+            if ((ucap && nc <= ucap) || (SIZE_T)nc > SIZE_MAX / sizeof(*upds) ||
+                !(tmp = realloc(upds, (SIZE_T)nc * sizeof(*upds))))
+            {
+                ICbsUpdate_Release(u);
+                hr = E_OUTOFMEMORY;
+                goto done;
+            }
             upds = tmp;
             ucap = nc;
         }
@@ -1569,6 +1675,7 @@ HRESULT WINAPI DismGetFeatures(DismSession Session, PCWSTR Identifier,
             arr[i].FeatureName = dism_strdup(fname);
             arr[i].State = map_cbs_state(cs, TRUE);
             CoTaskMemFree(fname);
+            if (!arr[i].FeatureName) { DismDelete(arr); arr = NULL; hr = E_OUTOFMEMORY; goto done; }
         }
     }
 
@@ -1645,6 +1752,13 @@ HRESULT WINAPI DismGetFeatureInfo(DismSession Session, PCWSTR FeatureName, PCWST
     info->RestartRequired = map_restart_str(s);
     CoTaskMemFree(s); s = NULL;
 
+    if (!info->FeatureName || !info->DisplayName || !info->Description)
+    {
+        DismDelete(info);
+        hr = E_OUTOFMEMORY;
+        goto done;
+    }
+
     *FeatureInfo = info;
 
 done:
@@ -1702,6 +1816,7 @@ HRESULT WINAPI DismGetFeatureParent(DismSession Session, PCWSTR FeatureName, PCW
         if (!arr) { hr = E_OUTOFMEMORY; goto done; }
 
         arr[0].FeatureName = dism_strdup(parent_name);
+        if (!arr[0].FeatureName) { DismDelete(arr); arr = NULL; hr = E_OUTOFMEMORY; goto done; }
         if (SUCCEEDED(ICbsPackage_GetUpdate(pkg, parent_name, &parent_upd)))
         {
             ICbsUpdate_GetInstallState(parent_upd, &cs, &is, &rs);
@@ -1809,11 +1924,16 @@ HRESULT WINAPI DismEnableFeature(DismSession Session, PCWSTR FeatureName, PCWSTR
     if (FAILED(hr)) goto done;
 
     if (!(list_copy = wcsdup(FeatureName))) { hr = E_OUTOFMEMORY; goto done; }
-    for (tok = wcstok(list_copy, L";", &ctx); tok; tok = wcstok(NULL, L";", &ctx))
     {
-        if (!tok[0]) continue;
-        hr = stage_feature_enable_recursive(pkg, tok, EnableAll, 0);
-        if (FAILED(hr)) goto done;
+        UINT staged_count = 0;
+        for (tok = wcstok(list_copy, L";", &ctx); tok; tok = wcstok(NULL, L";", &ctx))
+        {
+            if (!tok[0]) continue;
+            hr = stage_feature_enable_recursive(pkg, tok, EnableAll, 0);
+            if (FAILED(hr)) goto done;
+            staged_count++;
+        }
+        if (!staged_count) { hr = E_INVALIDARG; goto done; }
     }
 
     hr = ICbsSession_Finalize(cbs, &req_action);
@@ -1871,15 +1991,20 @@ HRESULT WINAPI DismDisableFeature(DismSession Session, PCWSTR FeatureName, PCWST
     if (FAILED(hr)) goto done;
 
     if (!(list_copy = wcsdup(FeatureName))) { hr = E_OUTOFMEMORY; goto done; }
-    for (tok = wcstok(list_copy, L";", &ctx); tok; tok = wcstok(NULL, L";", &ctx))
     {
-        ICbsUpdate *upd = NULL;
-        if (!tok[0]) continue;
-        hr = ICbsPackage_GetUpdate(pkg, tok, &upd);
-        if (FAILED(hr)) goto done;
-        hr = ICbsUpdate_SetInstallState(upd, RemovePayload ? 1 : 0, CbsInstallStateUninstallRequested);
-        ICbsUpdate_Release(upd);
-        if (FAILED(hr)) goto done;
+        UINT staged_count = 0;
+        for (tok = wcstok(list_copy, L";", &ctx); tok; tok = wcstok(NULL, L";", &ctx))
+        {
+            ICbsUpdate *upd = NULL;
+            if (!tok[0]) continue;
+            hr = ICbsPackage_GetUpdate(pkg, tok, &upd);
+            if (FAILED(hr)) goto done;
+            hr = ICbsUpdate_SetInstallState(upd, RemovePayload ? 1 : 0, CbsInstallStateUninstallRequested);
+            ICbsUpdate_Release(upd);
+            if (FAILED(hr)) goto done;
+            staged_count++;
+        }
+        if (!staged_count) { hr = E_INVALIDARG; goto done; }
     }
 
     hr = ICbsSession_Finalize(cbs, &req_action);
@@ -1931,13 +2056,20 @@ HRESULT WINAPI DismGetCapabilities(DismSession Session, DismCapability **Capabil
     {
         ICbsCapability *c = NULL;
         UINT fetched = 0;
-        if (IEnumCbsCapability_Next(enum_cap, 1, &c, &fetched) != S_OK || !fetched || !c)
-            break;
+        hr = IEnumCbsCapability_Next(enum_cap, 1, &c, &fetched);
+        if (FAILED(hr)) goto done;
+        if (hr != S_OK || !fetched || !c) { hr = S_OK; break; }
         if (count == cap)
         {
             UINT nc = cap ? cap * 2 : 8;
-            ICbsCapability **tmp = realloc(caps, nc * sizeof(*caps));
-            if (!tmp) { ICbsCapability_Release(c); hr = E_OUTOFMEMORY; goto done; }
+            ICbsCapability **tmp;
+            if ((cap && nc <= cap) || (SIZE_T)nc > SIZE_MAX / sizeof(*caps) ||
+                !(tmp = realloc(caps, (SIZE_T)nc * sizeof(*caps))))
+            {
+                ICbsCapability_Release(c);
+                hr = E_OUTOFMEMORY;
+                goto done;
+            }
             caps = tmp;
             cap = nc;
         }
@@ -1958,6 +2090,7 @@ HRESULT WINAPI DismGetCapabilities(DismSession Session, DismCapability **Capabil
             arr[i].Name = dism_strdup(name);
             arr[i].State = map_cbs_state(st, FALSE);
             CoTaskMemFree(name);
+            if (!arr[i].Name) { DismDelete(arr); arr = NULL; hr = E_OUTOFMEMORY; goto done; }
         }
     }
 
@@ -2062,6 +2195,13 @@ HRESULT WINAPI DismGetCapabilityInfo(DismSession Session, PCWSTR Name, DismCapab
     ICbsCapability_GetInstallSize(cap_obj, &inst);
     info->DownloadSize = dl;
     info->InstallSize = inst;
+
+    if (!info->Name || !info->DisplayName || !info->Description)
+    {
+        DismDelete(info);
+        hr = E_OUTOFMEMORY;
+        goto done;
+    }
 
     *Info = info;
 
@@ -2330,10 +2470,12 @@ HRESULT WINAPI DismGetRemoteManagementStatus(DismSession Session, BOOL *Enabled)
 
 HRESULT WINAPI DismGetReservedStorageState(DismSession Session, DWORD *State)
 {
-    HRESULT hr = check_initialized();
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
     if (FAILED(hr)) return hr;
-    if (!State) return E_INVALIDARG;
+    if (!State) { release_session(sess); return E_INVALIDARG; }
     *State = DISM_RESERVED_STORAGE_DISABLED;
+    release_session(sess);
     return S_OK;
 }
 
@@ -2417,8 +2559,10 @@ HRESULT WINAPI DismSetRemoteManagementStatus(DismSession Session, BOOL Enabled)
 
 HRESULT WINAPI DismSetReservedStorageState(DismSession Session, DWORD State)
 {
-    HRESULT hr = check_initialized();
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
     if (FAILED(hr)) return hr;
+    release_session(sess);
     return S_OK;
 }
 
@@ -2442,12 +2586,25 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)
     switch (reason)
     {
     case DLL_PROCESS_ATTACH:
-        DisableThreadLibraryCalls(hinst);
         InitializeCriticalSection(&dism_cs);
+        break;
+    case DLL_THREAD_DETACH:
+        dism_clear_last_error();
         break;
     case DLL_PROCESS_DETACH:
         if (!reserved)
+        {
+            struct dism_error_entry *e, *e2;
+            EnterCriticalSection(&dism_cs);
+            LIST_FOR_EACH_ENTRY_SAFE(e, e2, &dism_errors, struct dism_error_entry, entry)
+            {
+                list_remove(&e->entry);
+                free(e->message);
+                free(e);
+            }
+            LeaveCriticalSection(&dism_cs);
             DeleteCriticalSection(&dism_cs);
+        }
         break;
     }
     return TRUE;

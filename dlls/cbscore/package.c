@@ -138,7 +138,7 @@ static HRESULT WINAPI enum_upd_Next(IEnumCbsUpdate *iface, UINT celt, ICbsUpdate
 static HRESULT WINAPI enum_upd_Skip(IEnumCbsUpdate *iface, UINT celt)
 {
     struct cbs_enum_update *This = impl_from_IEnumCbsUpdate(iface);
-    if (This->pos + celt <= This->count)
+    if (celt <= This->count - This->pos)
     {
         This->pos += celt;
         return S_OK;
@@ -281,8 +281,8 @@ static HRESULT WINAPI update_GetParentUpdate(ICbsUpdate *iface, UINT index, LPWS
     *pSet = cbs_alloc_str(This->data->parent_set ? This->data->parent_set : L"");
     if (!*pParent || !*pSet)
     {
-        CoTaskMemFree(*pParent);
-        CoTaskMemFree(*pSet);
+        cbs_free_str(*pParent);
+        cbs_free_str(*pSet);
         *pParent = *pSet = NULL;
         return E_OUTOFMEMORY;
     }
@@ -338,13 +338,22 @@ static HRESULT WINAPI update_GetInstallState(ICbsUpdate *iface, CbsInstallState 
 static HRESULT WINAPI update_SetInstallState(ICbsUpdate *iface, UINT options, CbsInstallState eTargetState)
 {
     struct cbs_update *This = impl_from_ICbsUpdate(iface);
+    HRESULT hr = S_OK;
 
-    if (cbs_session_is_finalized(This->pkg->session))
-        return CBS_E_SESSION_FINALIZED;
-    if (cbs_session_is_readonly(This->pkg->session))
-        return CBS_E_SESSION_READONLY;
     if (options & ~1u)
         return E_INVALIDARG;
+
+    cbs_session_lock(This->pkg->session);
+    if (cbs_session_is_finalized(This->pkg->session))
+    {
+        cbs_session_unlock(This->pkg->session);
+        return CBS_E_SESSION_FINALIZED;
+    }
+    if (cbs_session_is_readonly(This->pkg->session))
+    {
+        cbs_session_unlock(This->pkg->session);
+        return CBS_E_SESSION_READONLY;
+    }
 
     switch (eTargetState)
     {
@@ -356,15 +365,20 @@ static HRESULT WINAPI update_SetInstallState(ICbsUpdate *iface, UINT options, Cb
     case CbsInstallStateDefault:
     case CbsInstallStateUninstallRequested:
     case CbsInstallStateInstallRequested:
-        This->data->has_pending_change = TRUE;
-        This->data->requested_state = eTargetState;
-        This->data->requested_options = options;
-        cbs_session_register_package(This->pkg->session, This->pkg->data, NULL);
+        hr = cbs_session_register_package(This->pkg->session, This->pkg->data, NULL);
+        if (SUCCEEDED(hr))
+        {
+            This->data->has_pending_change = TRUE;
+            This->data->requested_state = eTargetState;
+            This->data->requested_options = options;
+        }
         break;
     default:
-        return CBS_E_INVALID_INSTALL_STATE;
+        hr = CBS_E_INVALID_INSTALL_STATE;
+        break;
     }
-    return S_OK;
+    cbs_session_unlock(This->pkg->session);
+    return hr;
 }
 
 static const ICbsUpdateVtbl cbs_update_vtbl =
@@ -424,10 +438,7 @@ static ULONG WINAPI package_Release(ICbsPackage *iface)
     {
         UINT i;
         if (This->session)
-        {
-            cbs_session_unregister_package(This->session, This->data);
             cbs_session_release(This->session);
-        }
         for (i = 0; i < This->source_count; i++)
             free(This->sources[i]);
         free(This->sources);
@@ -647,11 +658,8 @@ static HRESULT WINAPI package_InitiateChanges(ICbsPackage *iface, UINT installOp
                                               CbsInstallState targetState, ICbsUIHandler *pUIHandler)
 {
     struct cbs_package *This = impl_from_ICbsPackage(iface);
+    HRESULT hr;
 
-    if (cbs_session_is_finalized(This->session))
-        return CBS_E_SESSION_FINALIZED;
-    if (cbs_session_is_readonly(This->session))
-        return CBS_E_SESSION_READONLY;
     if (This->data->manifest_only)
         return CBS_E_INVALID_PACKAGE;
 
@@ -674,9 +682,26 @@ static HRESULT WINAPI package_InitiateChanges(ICbsPackage *iface, UINT installOp
         (targetState == CbsInstallStateAbsent || targetState == CbsInstallStateUninstallRequested))
         return CBS_E_CANNOT_REMOVE;
 
-    This->data->target_state = targetState;
-    This->data->has_pending_change = TRUE;
-    return cbs_session_register_package(This->session, This->data, pUIHandler);
+    cbs_session_lock(This->session);
+    if (cbs_session_is_finalized(This->session))
+    {
+        cbs_session_unlock(This->session);
+        return CBS_E_SESSION_FINALIZED;
+    }
+    if (cbs_session_is_readonly(This->session))
+    {
+        cbs_session_unlock(This->session);
+        return CBS_E_SESSION_READONLY;
+    }
+
+    hr = cbs_session_register_package(This->session, This->data, pUIHandler);
+    if (SUCCEEDED(hr))
+    {
+        This->data->target_state = targetState;
+        This->data->has_pending_change = TRUE;
+    }
+    cbs_session_unlock(This->session);
+    return hr;
 }
 
 static HRESULT WINAPI package_Status(ICbsPackage *iface, CbsInstallState *pProgressState, HRESULT *pLastError)
@@ -804,7 +829,7 @@ static HRESULT WINAPI enum_cap_Next(IEnumCbsCapability *iface, UINT celt, ICbsCa
 static HRESULT WINAPI enum_cap_Skip(IEnumCbsCapability *iface, UINT celt)
 {
     struct cbs_enum_capability *This = impl_from_IEnumCbsCapability(iface);
-    if (This->pos + celt <= This->count)
+    if (celt <= This->count - This->pos)
     {
         This->pos += celt;
         return S_OK;
@@ -883,7 +908,8 @@ static CbsInstallState query_feature_state_in_foundation(const WCHAR *feature_na
             if (!RegOpenKeyExW(hpkg, L"Updates", 0, KEY_READ, &hupd))
             {
                 DWORD val = CbsStateStaged, type = 0, sz = sizeof(val);
-                if (!RegQueryValueExW(hupd, feature_name, NULL, &type, (BYTE *)&val, &sz) && type == REG_DWORD)
+                if (!RegQueryValueExW(hupd, feature_name, NULL, &type, (BYTE *)&val, &sz) &&
+                    type == REG_DWORD && sz == sizeof(val))
                     st = cbs_state_to_install_state((CbsState)val);
                 RegCloseKey(hupd);
             }
@@ -893,32 +919,6 @@ static CbsInstallState query_feature_state_in_foundation(const WCHAR *feature_na
     }
     free(found_id);
     return st;
-}
-
-static HRESULT set_feature_state_in_foundation(const WCHAR *feature_name, CbsInstallState target)
-{
-    WCHAR *found_id = cbs_get_foundation_identity();
-    HKEY hroot, hpkg, hupd;
-    HRESULT hr = CBS_E_OPEN_FAILED;
-
-    if (!found_id) return hr;
-    if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hroot, NULL))
-    {
-        if (!RegCreateKeyExW(hroot, found_id, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hpkg, NULL))
-        {
-            if (!RegCreateKeyExW(hpkg, L"Updates", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hupd, NULL))
-            {
-                DWORD st = (DWORD)cbs_install_state_to_state(target);
-                RegSetValueExW(hupd, feature_name, 0, REG_DWORD, (const BYTE *)&st, sizeof(st));
-                RegCloseKey(hupd);
-                hr = S_OK;
-            }
-            RegCloseKey(hpkg);
-        }
-        RegCloseKey(hroot);
-    }
-    free(found_id);
-    return hr;
 }
 
 static HRESULT WINAPI cap_QueryInterface(ICbsCapability2 *iface, REFIID riid, void **ppv)
@@ -967,6 +967,7 @@ static HRESULT WINAPI cap_GetProperty(ICbsCapability2 *iface, CbsPackageProperty
     struct cbs_capability *This = impl_from_ICbsCapability2(iface);
     const WCHAR *val = L"";
     if (!pValue) return E_POINTER;
+    *pValue = NULL;
     switch (prop)
     {
     case CbsPackagePropertyIdentityString:
@@ -1026,9 +1027,7 @@ static HRESULT WINAPI cap_InitiateChanges(ICbsCapability2 *iface, UINT installOp
 {
     struct cbs_capability *This = impl_from_ICbsCapability2(iface);
     CbsInstallState mapped = targetState;
-
-    if (cbs_session_is_finalized(This->session)) return CBS_E_SESSION_FINALIZED;
-    if (cbs_session_is_readonly(This->session)) return CBS_E_SESSION_READONLY;
+    HRESULT hr = S_OK;
 
     if (targetState == CbsInstallStateInstallRequested || targetState == CbsInstallStateInstalled)
         mapped = CbsInstallStateInstalled;
@@ -1038,9 +1037,21 @@ static HRESULT WINAPI cap_InitiateChanges(ICbsCapability2 *iface, UINT installOp
     else
         return CBS_E_INVALID_INSTALL_STATE;
 
+    cbs_session_lock(This->session);
+    if (cbs_session_is_finalized(This->session))
+    {
+        cbs_session_unlock(This->session);
+        return CBS_E_SESSION_FINALIZED;
+    }
+    if (cbs_session_is_readonly(This->session))
+    {
+        cbs_session_unlock(This->session);
+        return CBS_E_SESSION_READONLY;
+    }
     if (This->feature_name)
-        return set_feature_state_in_foundation(This->feature_name, mapped);
-    return S_OK;
+        hr = cbs_session_register_capability_change(This->session, This->feature_name, mapped, pUIHandler);
+    cbs_session_unlock(This->session);
+    return hr;
 }
 
 static HRESULT WINAPI cap_Status(ICbsCapability2 *iface, CbsInstallState *pProg, HRESULT *pLastErr)
@@ -1055,6 +1066,7 @@ static HRESULT WINAPI cap_Status(ICbsCapability2 *iface, CbsInstallState *pProg,
 static HRESULT WINAPI cap_ResourcesToCheck(ICbsCapability2 *iface, CbsResourceType type, IEnumString **pList)
 {
     if (!pList) return E_POINTER;
+    *pList = NULL;
     if (type != CbsResourceTypeProcess && type != CbsResourceTypeService) return E_INVALIDARG;
     return cbs_enum_string_create(NULL, 0, pList);
 }
@@ -1066,12 +1078,21 @@ static HRESULT WINAPI cap_GetCapability(ICbsCapability2 *iface, LPWSTR *ppszName
     const WCHAR *tilde;
 
     if (!ppszNamespace || !ppszLang || !ppszArch || !pdwMajor || !pdwMinor) return E_POINTER;
+    *ppszNamespace = *ppszLang = *ppszArch = NULL;
+    *pdwMajor = *pdwMinor = 0;
+
     tilde = wcschr(This->cap_name, '~');
     *ppszNamespace = tilde ? cbs_alloc_strn(This->cap_name, tilde - This->cap_name) : cbs_alloc_str(This->cap_name);
     *ppszLang = cbs_alloc_str(L"");
     *ppszArch = cbs_alloc_str(L"");
-    *pdwMajor = 0;
-    *pdwMinor = 0;
+    if (!*ppszNamespace || !*ppszLang || !*ppszArch)
+    {
+        cbs_free_str(*ppszNamespace);
+        cbs_free_str(*ppszLang);
+        cbs_free_str(*ppszArch);
+        *ppszNamespace = *ppszLang = *ppszArch = NULL;
+        return E_OUTOFMEMORY;
+    }
     return S_OK;
 }
 
@@ -1116,7 +1137,11 @@ static HRESULT WINAPI cap_GetOwnerInformation(ICbsCapability2 *iface, UINT dwFla
 {
     if (pdwOwnerCount) *pdwOwnerCount = 0;
     if (pdwState) *pdwState = 0;
-    if (ppszOwnerInfo) *ppszOwnerInfo = cbs_alloc_str(L"");
+    if (ppszOwnerInfo)
+    {
+        *ppszOwnerInfo = cbs_alloc_str(L"");
+        if (!*ppszOwnerInfo) return E_OUTOFMEMORY;
+    }
     return S_OK;
 }
 
@@ -1170,6 +1195,12 @@ HRESULT cbs_capability_create(struct cbs_session_impl *session, const WCHAR *cap
     obj->display_name = wcsdup(display_name);
     obj->description = wcsdup(description);
     obj->feature_name = feature_name ? wcsdup(feature_name) : NULL;
+    if (!obj->cap_name || !obj->display_name || !obj->description ||
+        (feature_name && !obj->feature_name))
+    {
+        ICbsCapability2_Release(&obj->ICbsCapability2_iface);
+        return E_OUTOFMEMORY;
+    }
     obj->download_size = download_size;
     obj->install_size = install_size;
     *out = (ICbsCapability *)&obj->ICbsCapability2_iface;

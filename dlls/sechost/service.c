@@ -515,7 +515,17 @@ BOOL WINAPI DECLSPEC_HOTPATCH ChangeServiceConfig2A( SC_HANDLE service, DWORD le
             SetLastError( ERROR_INVALID_PARAMETER );
             return FALSE;
         }
-        privW.pmszRequiredPrivileges = strdup_multi_AtoW( privA->pmszRequiredPrivileges );
+        if (privA->pmszRequiredPrivileges)
+        {
+            privW.pmszRequiredPrivileges = strdup_multi_AtoW( privA->pmszRequiredPrivileges );
+            if (!privW.pmszRequiredPrivileges)
+            {
+                SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+                return FALSE;
+            }
+        }
+        else
+            privW.pmszRequiredPrivileges = NULL;
         r = ChangeServiceConfig2W( service, level, &privW );
         free( privW.pmszRequiredPrivileges );
     }
@@ -542,6 +552,11 @@ BOOL WINAPI DECLSPEC_HOTPATCH ChangeServiceConfig2W( SC_HANDLE service, DWORD le
         {
             SERVICE_REQUIRED_PRIVILEGES_INFOW *privinfo = info;
 
+            if (!privinfo)
+            {
+                SetLastError( ERROR_INVALID_PARAMETER );
+                return FALSE;
+            }
             rpc_privinfo.cbRequiredPrivileges = multisz_size( privinfo->pmszRequiredPrivileges );
             rpc_privinfo.pRequiredPrivileges = (BYTE *)privinfo->pmszRequiredPrivileges;
             rpc_info.privinfo = &rpc_privinfo;
@@ -789,7 +804,13 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2A( SC_HANDLE service, DWORD lev
     TRACE( "%p %lu %p %lu %p\n", service, level, buffer, size, ret_size );
 
     if (buffer && size)
-        bufferW = malloc( size );
+    {
+        if (!(bufferW = malloc( size )))
+        {
+            SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+            return FALSE;
+        }
+    }
 
     if (!QueryServiceConfig2W( service, level, bufferW, size, ret_size ))
     {
@@ -965,10 +986,16 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryServiceConfig2W( SC_HANDLE service, DWORD lev
         if (priv)
         {
             if (!s->size) priv->pmszRequiredPrivileges = NULL;
-            else
+            else if (s->size <= size - sizeof(*priv))
             {
                 priv->pmszRequiredPrivileges = (WCHAR *)(priv + 1);
                 memcpy( priv->pmszRequiredPrivileges, s->description, s->size );
+            }
+            else
+            {
+                free( bufptr );
+                SetLastError( ERROR_INSUFFICIENT_BUFFER );
+                return FALSE;
             }
         }
         free( bufptr );

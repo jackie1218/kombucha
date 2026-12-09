@@ -82,6 +82,7 @@ struct cbs_update_data
 
 struct cbs_package_data
 {
+    LONG ref;
     WCHAR *identity_str;
     WCHAR *name;
     WCHAR *pubkey;
@@ -135,6 +136,7 @@ void cbs_host_require_shutdown_processing(void);
 
 LPWSTR cbs_alloc_str(const WCHAR *src);
 LPWSTR cbs_alloc_strn(const WCHAR *src, SIZE_T len);
+void cbs_free_str(void *ptr);
 CbsInstallState cbs_state_to_install_state(CbsState state);
 CbsState cbs_install_state_to_state(CbsInstallState state);
 
@@ -149,6 +151,7 @@ HRESULT cbs_enum_identity_create(ICbsIdentity **items, UINT count, IEnumCbsIdent
 HRESULT cbs_enum_string_create(WCHAR **items, UINT count, IEnumString **out);
 
 /* manifest.c */
+void cbs_package_data_addref(struct cbs_package_data *data);
 void cbs_package_data_free(struct cbs_package_data *data);
 HRESULT cbs_load_package_from_source(CbsPackageType pkg_type, const WCHAR *source_path,
                                      const WCHAR *sandbox_path, struct cbs_package_data **out);
@@ -170,14 +173,20 @@ HRESULT cbs_enum_update_create(ICbsUpdate **items, UINT count, IEnumCbsUpdate **
 /* session.c */
 HRESULT cbs_session_create(REFIID riid, void **ppv);
 HRESULT cbs_class_factory_create(IClassFactory **out);
+BOOL cbs_session_try_addref(ICbsSession *iface);
 
 BOOL cbs_session_is_initialized(struct cbs_session_impl *session);
 BOOL cbs_session_is_readonly(struct cbs_session_impl *session);
 BOOL cbs_session_is_finalized(struct cbs_session_impl *session);
+void cbs_session_lock(struct cbs_session_impl *session);
+void cbs_session_unlock(struct cbs_session_impl *session);
 const WCHAR *cbs_session_get_client_id(struct cbs_session_impl *session);
 HRESULT cbs_session_register_package(struct cbs_session_impl *session, struct cbs_package_data *data,
                                      ICbsUIHandler *handler);
-void cbs_session_unregister_package(struct cbs_session_impl *session, struct cbs_package_data *data);
+HRESULT cbs_session_register_capability_change(struct cbs_session_impl *session,
+                                               const WCHAR *feature_name,
+                                               CbsInstallState target_state,
+                                               ICbsUIHandler *handler);
 void cbs_session_addref(struct cbs_session_impl *session);
 void cbs_session_release(struct cbs_session_impl *session);
 

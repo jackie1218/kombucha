@@ -348,10 +348,12 @@ static void test_foundation_updates_and_ui_handler(void)
     hr = ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
     ok(hr == S_OK && unk != NULL, "OpenPackage(@Foundation) failed: %#lx\n", hr);
     ICbsIdentity_Release(id);
+    if (FAILED(hr) || !unk) { ICbsSession8_Release(sess8); ICbsSession_Release(sess); return; }
 
     hr = IUnknown_QueryInterface(unk, &IID_ICbsPackage, (void **)&pkg);
     IUnknown_Release(unk);
     ok(hr == S_OK && pkg != NULL, "QI(ICbsPackage) failed: %#lx\n", hr);
+    if (FAILED(hr) || !pkg) { ICbsSession8_Release(sess8); ICbsSession_Release(sess); return; }
 
     /* Unknown feature -> CBS_E_UNKNOWN_UPDATE */
     hr = ICbsPackage_GetUpdate(pkg, L"NoSuchFeature_XYZ", &upd);
@@ -404,8 +406,10 @@ static void test_foundation_updates_and_ui_handler(void)
 
     ICbsSession_CreateCbsIdentity(sess, &id);
     ICbsIdentity_LoadFromStringId(id, L"@Foundation");
-    ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
+    hr = ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
     ICbsIdentity_Release(id);
+    ok(hr == S_OK && unk != NULL, "OpenPackage 2 failed: %#lx\n", hr);
+    if (FAILED(hr) || !unk) { ICbsSession8_Release(sess8); ICbsSession_Release(sess); return; }
     IUnknown_QueryInterface(unk, &IID_ICbsPackage, (void **)&pkg);
     IUnknown_Release(unk);
 
@@ -432,8 +436,10 @@ static void test_foundation_updates_and_ui_handler(void)
     ICbsSession_Initialize(sess, 0, L"WineUpdateTest3", NULL, NULL);
     ICbsSession_CreateCbsIdentity(sess, &id);
     ICbsIdentity_LoadFromStringId(id, L"@Foundation");
-    ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
+    hr = ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
     ICbsIdentity_Release(id);
+    ok(hr == S_OK && unk != NULL, "OpenPackage 3 failed: %#lx\n", hr);
+    if (FAILED(hr) || !unk) { ICbsSession_Release(sess); return; }
     IUnknown_QueryInterface(unk, &IID_ICbsPackage, (void **)&pkg);
     IUnknown_Release(unk);
     ICbsPackage_GetUpdate(pkg, L"NetFx3", &upd);
@@ -452,8 +458,10 @@ static void test_foundation_updates_and_ui_handler(void)
     ICbsSession_Initialize(sess, 0, L"WineUpdateTest4", NULL, NULL);
     ICbsSession_CreateCbsIdentity(sess, &id);
     ICbsIdentity_LoadFromStringId(id, L"@Foundation");
-    ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
+    hr = ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
     ICbsIdentity_Release(id);
+    ok(hr == S_OK && unk != NULL, "OpenPackage 4 failed: %#lx\n", hr);
+    if (FAILED(hr) || !unk) { ICbsSession_Release(sess); return; }
     IUnknown_QueryInterface(unk, &IID_ICbsPackage, (void **)&pkg);
     IUnknown_Release(unk);
     ICbsPackage_GetUpdate(pkg, L"NetFx3", &upd);
@@ -462,6 +470,178 @@ static void test_foundation_updates_and_ui_handler(void)
     ICbsUpdate_Release(upd);
     ICbsPackage_Release(pkg);
     ICbsSession_Release(sess);
+}
+
+static void test_hardening_regressions(void)
+{
+    ICbsSession *sess = NULL;
+    ICbsIdentity *id = NULL;
+    IUnknown *unk = NULL;
+    ICbsPackage *pkg = NULL;
+    ICbsUpdate *upd = NULL;
+    IEnumCbsIdentity *enum_id = NULL;
+    IEnumCbsUpdate *enum_upd = NULL;
+    CbsRequiredAction req_action = CbsRequiredActionNone;
+    CbsInstallState cur = 0, intended = 0, req = 0;
+    WCHAR tmp_dir[MAX_PATH], pkg_dir[MAX_PATH], mum_path[MAX_PATH], man_path[MAX_PATH];
+    HANDLE hf;
+    DWORD wr = 0;
+    UINT fetched = 0;
+    HRESULT hr;
+
+    static const char trav_mum[] =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n"
+        "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v3\" manifestVersion=\"1.0\">\r\n"
+        "  <assemblyIdentity name=\"Wine-Trav-Test\" version=\"10.0.1.0\"\r\n"
+        "                    processorArchitecture=\"amd64\" language=\"neutral\"\r\n"
+        "                    publicKeyToken=\"31bf3856ad364e35\"/>\r\n"
+        "  <package identifier=\"Wine-Trav-Test\" releaseType=\"Update\"/>\r\n"
+        "</assembly>\r\n";
+    static const char trav_man[] =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n"
+        "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v3\" manifestVersion=\"1.0\">\r\n"
+        "  <assemblyIdentity name=\"Wine-Trav-Comp\" version=\"10.0.1.0\"\r\n"
+        "                    processorArchitecture=\"amd64\" language=\"neutral\"\r\n"
+        "                    publicKeyToken=\"31bf3856ad364e35\"/>\r\n"
+        "  <file sourceName=\"..\\..\\escape.txt\" destinationPath=\"%TEMP%\"/>\r\n"
+        "</assembly>\r\n";
+
+    /* 1. Release(pkg) BEFORE Finalize(sess) must still commit queued changes */
+    hr = CoCreateInstance(&CLSID_CbsSession, NULL, CLSCTX_LOCAL_SERVER, &IID_ICbsSession, (void **)&sess);
+    ok(hr == S_OK, "CoCreateInstance(release-before-finalize): %#lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = ICbsSession_Initialize(sess, 0, L"WineReleaseBeforeFinalize", NULL, NULL);
+        ok(hr == S_OK, "Initialize: %#lx\n", hr);
+
+        /* Also test IEnumCbsIdentity::Skip(UINT_MAX) integer overflow safety */
+        hr = ICbsSession_EnumeratePackages(sess, 0x50, &enum_id);
+        ok(hr == S_OK && enum_id != NULL, "EnumeratePackages: %#lx\n", hr);
+        if (SUCCEEDED(hr) && enum_id)
+        {
+            ICbsIdentity *first = NULL, *after = NULL;
+            fetched = 0;
+            hr = IEnumCbsIdentity_Next(enum_id, 1, &first, &fetched);
+            ok(hr == S_OK && fetched == 1, "first Next: %#lx fetched=%u\n", hr, fetched);
+            if (first) ICbsIdentity_Release(first);
+
+            hr = IEnumCbsIdentity_Skip(enum_id, 0xffffffffu);
+            ok(hr == S_FALSE, "Skip(UINT_MAX) expected S_FALSE, got %#lx\n", hr);
+            fetched = 99;
+            hr = IEnumCbsIdentity_Next(enum_id, 1, &after, &fetched);
+            ok(hr == S_FALSE && fetched == 0, "Next after Skip(UINT_MAX) expected S_FALSE/0, got %#lx/%u\n",
+               hr, fetched);
+            if (after) ICbsIdentity_Release(after);
+            IEnumCbsIdentity_Release(enum_id);
+        }
+
+        ICbsSession_CreateCbsIdentity(sess, &id);
+        ICbsIdentity_LoadFromStringId(id, L"@Foundation");
+        hr = ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
+        ICbsIdentity_Release(id);
+        if (SUCCEEDED(hr) && unk)
+        {
+            hr = IUnknown_QueryInterface(unk, &IID_ICbsPackage, (void **)&pkg);
+            IUnknown_Release(unk);
+            if (SUCCEEDED(hr) && pkg)
+            {
+                /* Also test IEnumCbsUpdate::Skip(UINT_MAX) overflow safety */
+                hr = ICbsPackage_EnumerateUpdates(pkg, 0, 0, &enum_upd);
+                ok(hr == S_OK && enum_upd != NULL, "EnumerateUpdates: %#lx\n", hr);
+                if (SUCCEEDED(hr) && enum_upd)
+                {
+                    ICbsUpdate *u1 = NULL, *u2 = NULL;
+                    fetched = 0;
+                    hr = IEnumCbsUpdate_Next(enum_upd, 1, &u1, &fetched);
+                    ok(hr == S_OK && fetched == 1, "upd Next: %#lx\n", hr);
+                    if (u1) ICbsUpdate_Release(u1);
+                    hr = IEnumCbsUpdate_Skip(enum_upd, 0xffffffffu);
+                    ok(hr == S_FALSE, "upd Skip(UINT_MAX) got %#lx\n", hr);
+                    fetched = 99;
+                    hr = IEnumCbsUpdate_Next(enum_upd, 1, &u2, &fetched);
+                    ok(hr == S_FALSE && fetched == 0, "upd Next after Skip(UINT_MAX) got %#lx/%u\n", hr, fetched);
+                    if (u2) ICbsUpdate_Release(u2);
+                    IEnumCbsUpdate_Release(enum_upd);
+                }
+
+                hr = ICbsPackage_GetUpdate(pkg, L"NetFx3", &upd);
+                ok(hr == S_OK, "GetUpdate(NetFx3): %#lx\n", hr);
+                if (SUCCEEDED(hr) && upd)
+                {
+                    hr = ICbsUpdate_SetInstallState(upd, 0, CbsInstallStateInstallRequested);
+                    ok(hr == S_OK, "SetInstallState: %#lx\n", hr);
+                    /* Release BOTH update and package BEFORE Finalize! */
+                    ICbsUpdate_Release(upd);
+                    upd = NULL;
+                }
+                ICbsPackage_Release(pkg);
+                pkg = NULL;
+            }
+        }
+
+        hr = ICbsSession_Finalize(sess, &req_action);
+        ok(hr == S_OK, "Finalize after Release(pkg): %#lx\n", hr);
+        ICbsSession_Release(sess);
+        sess = NULL;
+    }
+
+    /* Verify NetFx3 was actually persisted, then revert back to Staged */
+    hr = CoCreateInstance(&CLSID_CbsSession, NULL, CLSCTX_LOCAL_SERVER, &IID_ICbsSession, (void **)&sess);
+    ok(hr == S_OK, "CoCreateInstance verify: %#lx\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        ICbsSession_Initialize(sess, 0, L"WineReleaseBeforeFinalizeVerify", NULL, NULL);
+        ICbsSession_CreateCbsIdentity(sess, &id);
+        ICbsIdentity_LoadFromStringId(id, L"@Foundation");
+        hr = ICbsSession_OpenPackage(sess, 0, id, NULL, &unk);
+        ICbsIdentity_Release(id);
+        if (SUCCEEDED(hr) && unk)
+        {
+            if (SUCCEEDED(IUnknown_QueryInterface(unk, &IID_ICbsPackage, (void **)&pkg)) && pkg)
+            {
+                if (SUCCEEDED(ICbsPackage_GetUpdate(pkg, L"NetFx3", &upd)) && upd)
+                {
+                    ICbsUpdate_GetInstallState(upd, &cur, &intended, &req);
+                    ok(cur == CbsInstallStateInstalled,
+                       "expected NetFx3 committed after Release(pkg)+Finalize, got %d\n", cur);
+                    ICbsUpdate_SetInstallState(upd, 0, CbsInstallStateUninstallRequested);
+                    ICbsUpdate_Release(upd);
+                }
+                ICbsPackage_Release(pkg);
+            }
+            IUnknown_Release(unk);
+        }
+        ICbsSession_Finalize(sess, &req_action);
+        ICbsSession_Release(sess);
+        sess = NULL;
+    }
+
+    /* 2. Manifest sourceName="..\\..\\escape.txt" traversal must be rejected */
+    GetTempPathW(ARRAY_SIZE(tmp_dir), tmp_dir);
+    swprintf(pkg_dir, ARRAY_SIZE(pkg_dir), L"%scbs_trav_%lu", tmp_dir, GetCurrentProcessId());
+    CreateDirectoryW(pkg_dir, NULL);
+    swprintf(mum_path, ARRAY_SIZE(mum_path), L"%s\\update.mum", pkg_dir);
+    swprintf(man_path, ARRAY_SIZE(man_path), L"%s\\comp.manifest", pkg_dir);
+
+    hf = CreateFileW(mum_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hf != INVALID_HANDLE_VALUE) { WriteFile(hf, trav_mum, sizeof(trav_mum) - 1, &wr, NULL); CloseHandle(hf); }
+    hf = CreateFileW(man_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hf != INVALID_HANDLE_VALUE) { WriteFile(hf, trav_man, sizeof(trav_man) - 1, &wr, NULL); CloseHandle(hf); }
+
+    hr = CoCreateInstance(&CLSID_CbsSession, NULL, CLSCTX_LOCAL_SERVER, &IID_ICbsSession, (void **)&sess);
+    if (SUCCEEDED(hr))
+    {
+        ICbsSession_Initialize(sess, 0, L"WineTravTest", NULL, NULL);
+        unk = NULL;
+        hr = ICbsSession_CreatePackage(sess, 0, CbsPackageTypeExpanded, pkg_dir, NULL, &unk);
+        ok(hr == CBS_E_INVALID_PACKAGE, "manifest traversal expected CBS_E_INVALID_PACKAGE, got %#lx\n", hr);
+        if (unk) IUnknown_Release(unk);
+        ICbsSession_Release(sess);
+    }
+
+    DeleteFileW(mum_path);
+    DeleteFileW(man_path);
+    RemoveDirectoryW(pkg_dir);
 }
 
 static void WINAPI dummy_cb(void) {}
@@ -475,6 +655,7 @@ static void test_cbscore_c_exports(void)
     typedef HRESULT (WINAPI *pfn_set)(int, ULONG_PTR);
     typedef BOOL (WINAPI *pfn_idle)(void);
     typedef HRESULT (WINAPI *pfn_offline)(ICbsSession **);
+    typedef HRESULT (WINAPI *pfn_custom_log)(void *);
 
     HMODULE mod;
     pfn_init pInit;
@@ -482,6 +663,7 @@ static void test_cbscore_c_exports(void)
     pfn_set pSet;
     pfn_idle pIdle;
     pfn_offline pOffline;
+    pfn_custom_log pCustomLog;
     IMalloc *mal = NULL;
     IClassFactory *cf = NULL;
     ICbsSession *off = NULL;
@@ -499,7 +681,8 @@ static void test_cbscore_c_exports(void)
     pSet = (pfn_set)GetProcAddress(mod, "CbsCoreSetState");
     pIdle = (pfn_idle)GetProcAddress(mod, "CbsCoreIsExecutionEngineIdle");
     pOffline = (pfn_offline)GetProcAddress(mod, "CbsCoreGetActiveOfflineSession");
-    ok(pInit && pFin && pSet && pIdle && pOffline, "missing expected CbsCore exports\n");
+    pCustomLog = (pfn_custom_log)GetProcAddress(mod, "CbsCoreSetCustomLogging");
+    ok(pInit && pFin && pSet && pIdle && pOffline && pCustomLog, "missing expected CbsCore exports\n");
 
     CoGetMalloc(MEMCTX_TASK, &mal);
     ok(mal != NULL, "CoGetMalloc failed\n");
@@ -526,6 +709,7 @@ static void test_cbscore_c_exports(void)
 
     ok(pIdle() == TRUE, "expected execution engine idle\n");
     ok(pOffline(&off) == E_UNEXPECTED, "expected E_UNEXPECTED with no offline session\n");
+    ok(pCustomLog((void *)dummy_cb) == S_OK, "CbsCoreSetCustomLogging(cb) failed\n");
 
     if (cf) IClassFactory_Release(cf);
     ok(pFin() == S_OK, "CbsCoreFinalize failed\n");
@@ -541,6 +725,7 @@ START_TEST(cbscore)
     test_com_localservice_and_session();
     test_identity();
     test_foundation_updates_and_ui_handler();
+    test_hardening_regressions();
     test_cbscore_c_exports();
 
     CoUninitialize();

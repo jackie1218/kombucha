@@ -3243,6 +3243,12 @@ static void test_trustedinstaller_and_sid_info(void)
             ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
         }
 
+        /* NULL info for SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO must not crash */
+        SetLastError(0xdeadbeef);
+        ret = pChangeServiceConfig2W(tmp_svc, SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO, NULL);
+        ok(!ret, "expected ChangeServiceConfig2W(REQUIRED_PRIVILEGES, NULL) to fail\n");
+        ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
+
         DeleteService(tmp_svc);
         CloseServiceHandle(tmp_svc);
     }

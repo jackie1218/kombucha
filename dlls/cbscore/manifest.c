@@ -49,11 +49,26 @@ static BOOL ensure_parent_dirs(const WCHAR *filepath)
             {
                 *p = 0;
                 if (copy[0] && !(wcslen(copy) == 2 && copy[1] == ':'))
+                {
+                    DWORD attrs = GetFileAttributesW(copy);
+                    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+                    {
+                        ret = FALSE;
+                        break;
+                    }
                     CreateDirectoryW(copy, NULL);
+                }
                 *p = '\\';
             }
         }
-        CreateDirectoryW(copy, NULL);
+        if (ret)
+        {
+            DWORD attrs = GetFileAttributesW(copy);
+            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+                ret = FALSE;
+            else
+                CreateDirectoryW(copy, NULL);
+        }
     }
     free(copy);
     return ret;
@@ -75,7 +90,12 @@ static void delete_dir_recursive(const WCHAR *path)
             if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
             if (!(child = join_path(path, fd.cFileName))) continue;
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                delete_dir_recursive(child);
+            {
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+                    RemoveDirectoryW(child);
+                else
+                    delete_dir_recursive(child);
+            }
             else
                 DeleteFileW(child);
             free(child);
@@ -105,13 +125,13 @@ static INT_PTR CDECL cab_open(char *file, int oflag, int pmode)
 static UINT CDECL cab_read(INT_PTR hf, void *pv, UINT cb)
 {
     DWORD n = 0;
-    return ReadFile((HANDLE)hf, pv, cb, &n, NULL) ? n : 0;
+    return ReadFile((HANDLE)hf, pv, cb, &n, NULL) ? n : (UINT)-1;
 }
 
 static UINT CDECL cab_write(INT_PTR hf, void *pv, UINT cb)
 {
     DWORD n = 0;
-    return WriteFile((HANDLE)hf, pv, cb, &n, NULL) ? n : 0;
+    return WriteFile((HANDLE)hf, pv, cb, &n, NULL) ? n : (UINT)-1;
 }
 
 static int CDECL cab_close(INT_PTR hf)
@@ -151,21 +171,80 @@ static BOOL is_safe_relative_cab_entry(WCHAR *name)
     return TRUE;
 }
 
+struct cab_extract_ctx
+{
+    const WCHAR *dest_dir;
+    WCHAR *final_root;
+};
+
+static WCHAR *get_final_path_dup(HANDLE h)
+{
+    DWORD needed = GetFinalPathNameByHandleW(h, NULL, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    WCHAR *buf;
+    DWORD got;
+
+    if (!needed) return NULL;
+    if (!(buf = malloc((needed + 1) * sizeof(WCHAR)))) return NULL;
+    got = GetFinalPathNameByHandleW(h, buf, needed + 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!got || got >= needed + 1)
+    {
+        free(buf);
+        return NULL;
+    }
+    return buf;
+}
+
+static BOOL is_final_path_within_root(const WCHAR *root, const WCHAR *target)
+{
+    SIZE_T rlen;
+    if (!root || !target) return FALSE;
+    rlen = wcslen(root);
+    while (rlen > 0 && root[rlen - 1] == '\\') rlen--;
+    if (!rlen) return FALSE;
+    if (wcsnicmp(target, root, rlen)) return FALSE;
+    return target[rlen] == '\\';
+}
+
 static INT_PTR CDECL cab_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdin)
 {
+    if (fdint == fdintNEXT_CABINET || fdint == fdintPARTIAL_FILE)
+        return -1;
+
     if (fdint == fdintCOPY_FILE)
     {
+        struct cab_extract_ctx *ctx = pfdin->pv;
         int len = MultiByteToWideChar(CP_ACP, 0, pfdin->psz1, -1, NULL, 0);
         WCHAR *rel, *full;
         HANDLE h = INVALID_HANDLE_VALUE;
 
         if (len <= 0 || !(rel = malloc(len * sizeof(WCHAR)))) return -1;
         MultiByteToWideChar(CP_ACP, 0, pfdin->psz1, -1, rel, len);
-        if (is_safe_relative_cab_entry(rel) && (full = join_path((const WCHAR *)pfdin->pv, rel)))
+        if (is_safe_relative_cab_entry(rel) && (full = join_path(ctx->dest_dir, rel)))
         {
-            ensure_parent_dirs(full);
-            h = CreateFileW(full, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
-                            FILE_ATTRIBUTE_NORMAL, NULL);
+            if (ensure_parent_dirs(full))
+            {
+                DWORD existing = GetFileAttributesW(full);
+                if (existing == INVALID_FILE_ATTRIBUTES || !(existing & FILE_ATTRIBUTE_REPARSE_POINT))
+                {
+                    h = CreateFileW(full, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+                    if (h != INVALID_HANDLE_VALUE)
+                    {
+                        BY_HANDLE_FILE_INFORMATION info;
+                        WCHAR *final_file = get_final_path_dup(h);
+                        BOOL bad = (!GetFileInformationByHandle(h, &info) ||
+                                    (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+                                    (ctx->final_root && final_file &&
+                                     !is_final_path_within_root(ctx->final_root, final_file)));
+                        free(final_file);
+                        if (bad)
+                        {
+                            CloseHandle(h);
+                            h = INVALID_HANDLE_VALUE;
+                        }
+                    }
+                }
+            }
             free(full);
         }
         free(rel);
@@ -182,6 +261,8 @@ static INT_PTR CDECL cab_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdi
 static BOOL extract_cab_file(const WCHAR *cab_path, const WCHAR *dest_dir)
 {
     int len = WideCharToMultiByte(CP_ACP, 0, cab_path, -1, NULL, 0, NULL, NULL);
+    struct cab_extract_ctx ctx;
+    HANDLE hdir;
     char *pathA;
     HFDI hfdi;
     ERF erf;
@@ -190,14 +271,26 @@ static BOOL extract_cab_file(const WCHAR *cab_path, const WCHAR *dest_dir)
     if (len <= 0 || !(pathA = malloc(len))) return FALSE;
     WideCharToMultiByte(CP_ACP, 0, cab_path, -1, pathA, len, NULL, NULL);
 
+    ctx.dest_dir = dest_dir;
+    ctx.final_root = NULL;
+    hdir = CreateFileW(dest_dir, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                       NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (hdir != INVALID_HANDLE_VALUE)
+    {
+        ctx.final_root = get_final_path_dup(hdir);
+        CloseHandle(hdir);
+    }
+
     hfdi = FDICreate(cab_alloc, cab_free, cab_open, cab_read, cab_write, cab_close, cab_seek, 0, &erf);
     if (!hfdi)
     {
+        free(ctx.final_root);
         free(pathA);
         return FALSE;
     }
-    ok = FDICopy(hfdi, pathA, NULL, 0, cab_notify, NULL, (void *)dest_dir);
+    ok = FDICopy(hfdi, pathA, (char *)"", 0, cab_notify, NULL, &ctx);
     FDIDestroy(hfdi);
+    free(ctx.final_root);
     free(pathA);
     return ok;
 }
@@ -206,9 +299,10 @@ static WCHAR *create_sandbox_dir(void)
 {
     static LONG seq;
     WCHAR tmp[MAX_PATH], *dir;
-    DWORD n;
+    DWORD tlen, n;
 
-    if (!GetTempPathW(ARRAY_SIZE(tmp), tmp)) return NULL;
+    tlen = GetTempPathW(ARRAY_SIZE(tmp), tmp);
+    if (!tlen || tlen >= ARRAY_SIZE(tmp)) return NULL;
     if (!(dir = malloc((MAX_PATH + 40) * sizeof(WCHAR)))) return NULL;
     for (n = 0; n < 256; n++)
     {
@@ -219,6 +313,11 @@ static WCHAR *create_sandbox_dir(void)
     return NULL;
 }
 
+void cbs_package_data_addref(struct cbs_package_data *data)
+{
+    if (data) InterlockedIncrement(&data->ref);
+}
+
 void cbs_package_data_free(struct cbs_package_data *data)
 {
     struct cbs_update_data *u, *u2;
@@ -226,6 +325,7 @@ void cbs_package_data_free(struct cbs_package_data *data)
     struct cbs_reg_op *r, *r2;
 
     if (!data) return;
+    if (InterlockedDecrement(&data->ref) > 0) return;
     if (data->own_sandbox && data->sandbox_dir)
         delete_dir_recursive(data->sandbox_dir);
 
@@ -374,25 +474,41 @@ static WCHAR *xml_unescape_dup(const WCHAR *s, SIZE_T len)
     return out;
 }
 
-static BOOL xml_next_tag(struct xml_cursor *cur, const WCHAR **tag, SIZE_T *tag_len, BOOL *is_close)
+static BOOL xml_next_tag(struct xml_cursor *cur, const WCHAR **tag, SIZE_T *tag_len,
+                         BOOL *is_close, BOOL *parse_err)
 {
+    if (parse_err) *parse_err = FALSE;
     while (cur->ptr < cur->end)
     {
         const WCHAR *lt = wmemchr(cur->ptr, '<', cur->end - cur->ptr);
         if (!lt) { cur->ptr = cur->end; return FALSE; }
         cur->ptr = lt + 1;
-        if (cur->ptr >= cur->end) return FALSE;
+        if (cur->ptr >= cur->end)
+        {
+            if (parse_err) *parse_err = TRUE;
+            return FALSE;
+        }
         if (*cur->ptr == '?')
         {
             while (cur->ptr + 1 < cur->end && !(cur->ptr[0] == '?' && cur->ptr[1] == '>')) cur->ptr++;
-            cur->ptr = (cur->ptr + 1 < cur->end) ? cur->ptr + 2 : cur->end;
+            if (cur->ptr + 1 >= cur->end)
+            {
+                if (parse_err) *parse_err = TRUE;
+                return FALSE;
+            }
+            cur->ptr += 2;
             continue;
         }
         if (cur->ptr + 2 < cur->end && cur->ptr[0] == '!' && cur->ptr[1] == '-' && cur->ptr[2] == '-')
         {
             cur->ptr += 3;
             while (cur->ptr + 2 < cur->end && !(cur->ptr[0] == '-' && cur->ptr[1] == '-' && cur->ptr[2] == '>')) cur->ptr++;
-            cur->ptr = (cur->ptr + 2 < cur->end) ? cur->ptr + 3 : cur->end;
+            if (cur->ptr + 2 >= cur->end)
+            {
+                if (parse_err) *parse_err = TRUE;
+                return FALSE;
+            }
+            cur->ptr += 3;
             continue;
         }
         *is_close = FALSE;
@@ -405,7 +521,12 @@ static BOOL xml_next_tag(struct xml_cursor *cur, const WCHAR **tag, SIZE_T *tag_
         while (cur->ptr < cur->end && !xml_is_space(*cur->ptr) && *cur->ptr != '>' && *cur->ptr != '/')
             cur->ptr++;
         *tag_len = cur->ptr - *tag;
-        return *tag_len > 0;
+        if (*tag_len == 0)
+        {
+            if (parse_err) *parse_err = TRUE;
+            return FALSE;
+        }
+        return TRUE;
     }
     return FALSE;
 }
@@ -457,7 +578,7 @@ static BOOL wtok_eq(const WCHAR *tok, SIZE_T len, const WCHAR *lit)
     return len == llen && !wcsnicmp(tok, lit, len);
 }
 
-static void parse_component_manifest(const WCHAR *manifest_path, struct cbs_package_data *pkg)
+static HRESULT parse_component_manifest(const WCHAR *manifest_path, struct cbs_package_data *pkg)
 {
     WCHAR *xml = read_text_file_wide(manifest_path);
     struct xml_cursor cur;
@@ -465,12 +586,13 @@ static void parse_component_manifest(const WCHAR *manifest_path, struct cbs_pack
     SIZE_T tlen, nlen, vlen;
     BOOL is_close, self_close, err;
     WCHAR *current_reg_key = NULL;
+    HRESULT hr = S_OK;
 
-    if (!xml) return;
+    if (!xml) return S_OK;
     cur.ptr = xml;
     cur.end = xml + wcslen(xml);
 
-    while (xml_next_tag(&cur, &tag, &tlen, &is_close))
+    while (xml_next_tag(&cur, &tag, &tlen, &is_close, NULL))
     {
         if (is_close)
         {
@@ -493,13 +615,22 @@ static void parse_component_manifest(const WCHAR *manifest_path, struct cbs_pack
             }
             if (!err && src && dst)
             {
-                struct cbs_file_op *op = calloc(1, sizeof(*op));
-                if (op)
+                if (!is_safe_relative_cab_entry(src))
                 {
-                    op->source_name = src;
-                    op->dest_path = dst;
-                    list_add_tail(&pkg->file_ops, &op->entry);
-                    src = dst = NULL;
+                    free(src);
+                    free(dst);
+                    hr = CBS_E_INVALID_PACKAGE;
+                    break;
+                }
+                {
+                    struct cbs_file_op *op = calloc(1, sizeof(*op));
+                    if (op)
+                    {
+                        op->source_name = src;
+                        op->dest_path = dst;
+                        list_add_tail(&pkg->file_ops, &op->entry);
+                        src = dst = NULL;
+                    }
                 }
             }
             free(src);
@@ -541,8 +672,18 @@ static void parse_component_manifest(const WCHAR *manifest_path, struct cbs_pack
                     op->value_name = vname ? vname : wcsdup(L"");
                     op->value_type = vtype;
                     op->value_data = vdata ? vdata : wcsdup(L"");
-                    list_add_tail(&pkg->reg_ops, &op->entry);
-                    vname = vtype = vdata = NULL;
+                    if (op->key_name && op->value_name && op->value_data)
+                    {
+                        list_add_tail(&pkg->reg_ops, &op->entry);
+                        vname = vtype = vdata = NULL;
+                    }
+                    else
+                    {
+                        free(op->key_name);
+                        if (!vname) free(op->value_name);
+                        if (!vdata) free(op->value_data);
+                        free(op);
+                    }
                 }
             }
             free(vname); free(vtype); free(vdata);
@@ -554,6 +695,20 @@ static void parse_component_manifest(const WCHAR *manifest_path, struct cbs_pack
     }
     free(current_reg_key);
     free(xml);
+    return hr;
+}
+
+static BOOL is_valid_identity_component(const WCHAR *s, BOOL allow_empty)
+{
+    const WCHAR *p;
+    if (!s) return allow_empty;
+    if (!s[0]) return allow_empty;
+    for (p = s; *p; p++)
+    {
+        if (*p < 0x20 || *p == '~' || *p == '\\' || *p == '/')
+            return FALSE;
+    }
+    return TRUE;
 }
 
 static HRESULT parse_mum_xml(const WCHAR *xml, struct cbs_package_data *pkg)
@@ -561,14 +716,14 @@ static HRESULT parse_mum_xml(const WCHAR *xml, struct cbs_package_data *pkg)
     struct xml_cursor cur;
     const WCHAR *tag, *aname, *aval;
     SIZE_T tlen, nlen, vlen;
-    BOOL is_close, self_close, err;
+    BOOL is_close, self_close, err, tag_err = FALSE;
     BOOL saw_assembly = FALSE, saw_package = FALSE, in_parent = FALSE, in_detect_update = FALSE;
     struct cbs_update_data *cur_upd = NULL;
 
     cur.ptr = xml;
     cur.end = xml + wcslen(xml);
 
-    while (xml_next_tag(&cur, &tag, &tlen, &is_close))
+    while (xml_next_tag(&cur, &tag, &tlen, &is_close, &tag_err))
     {
         if (is_close)
         {
@@ -694,16 +849,20 @@ static HRESULT parse_mum_xml(const WCHAR *xml, struct cbs_package_data *pkg)
         }
     }
 
-    if (!saw_assembly || !pkg->name)
+    if (tag_err || !saw_assembly || !is_valid_identity_component(pkg->name, FALSE) ||
+        !is_valid_identity_component(pkg->pubkey, TRUE) ||
+        !is_valid_identity_component(pkg->arch, TRUE) ||
+        !is_valid_identity_component(pkg->lang, TRUE) ||
+        !is_valid_identity_component(pkg->version, TRUE))
         return CBS_E_XML_PARSER_FAILURE;
 
-    if (!pkg->pubkey) pkg->pubkey = wcsdup(L"");
-    if (!pkg->arch) pkg->arch = wcsdup(L"");
-    if (!pkg->lang) pkg->lang = wcsdup(L"");
-    if (!pkg->version) pkg->version = wcsdup(L"");
-    if (!pkg->release_type) pkg->release_type = wcsdup(L"Update");
-    if (!pkg->restart) pkg->restart = wcsdup(L"Possible");
-    if (!pkg->permanence) pkg->permanence = wcsdup(L"removable");
+    if (!pkg->pubkey && !(pkg->pubkey = wcsdup(L""))) return E_OUTOFMEMORY;
+    if (!pkg->arch && !(pkg->arch = wcsdup(L""))) return E_OUTOFMEMORY;
+    if (!pkg->lang && !(pkg->lang = wcsdup(L""))) return E_OUTOFMEMORY;
+    if (!pkg->version && !(pkg->version = wcsdup(L""))) return E_OUTOFMEMORY;
+    if (!pkg->release_type && !(pkg->release_type = wcsdup(L"Update"))) return E_OUTOFMEMORY;
+    if (!pkg->restart && !(pkg->restart = wcsdup(L"Possible"))) return E_OUTOFMEMORY;
+    if (!pkg->permanence && !(pkg->permanence = wcsdup(L"removable"))) return E_OUTOFMEMORY;
 
     {
         SIZE_T len = wcslen(pkg->name) + wcslen(pkg->pubkey) + wcslen(pkg->arch) +
@@ -735,46 +894,52 @@ static WCHAR *find_mum_in_dir(const WCHAR *dir)
     return cand;
 }
 
-static void scan_manifests_in_dir(const WCHAR *dir, struct cbs_package_data *pkg)
+static HRESULT scan_manifests_in_dir(const WCHAR *dir, struct cbs_package_data *pkg)
 {
     WCHAR *pat = join_path(dir, L"*.manifest");
     WIN32_FIND_DATAW fd;
     HANDLE h;
+    HRESULT hr = S_OK;
 
-    if (!pat) return;
+    if (!pat) return E_OUTOFMEMORY;
     h = FindFirstFileW(pat, &fd);
     free(pat);
-    if (h == INVALID_HANDLE_VALUE) return;
+    if (h == INVALID_HANDLE_VALUE) return S_OK;
     do
     {
         WCHAR *full;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         if ((full = join_path(dir, fd.cFileName)))
         {
-            parse_component_manifest(full, pkg);
+            hr = parse_component_manifest(full, pkg);
             free(full);
+            if (FAILED(hr)) break;
         }
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+    return hr;
 }
 
 static DWORD read_reg_dword(HKEY hkey, const WCHAR *name, DWORD def_val)
 {
     DWORD val = def_val, type = 0, sz = sizeof(val);
-    if (!RegQueryValueExW(hkey, name, NULL, &type, (BYTE *)&val, &sz) && type == REG_DWORD)
+    if (!RegQueryValueExW(hkey, name, NULL, &type, (BYTE *)&val, &sz) &&
+        type == REG_DWORD && sz == sizeof(val))
         return val;
     return def_val;
 }
 
 static WCHAR *read_reg_str(HKEY hkey, const WCHAR *name)
 {
-    DWORD type = 0, sz = 0;
+    DWORD type = 0, sz = 0, alloc_sz;
     WCHAR *buf;
     if (RegQueryValueExW(hkey, name, NULL, &type, NULL, &sz) ||
         (type != REG_SZ && type != REG_EXPAND_SZ) || !sz)
         return NULL;
-    if (!(buf = malloc(sz + sizeof(WCHAR)))) return NULL;
-    if (RegQueryValueExW(hkey, name, NULL, &type, (BYTE *)buf, &sz))
+    alloc_sz = sz;
+    if (!(buf = malloc(alloc_sz + sizeof(WCHAR)))) return NULL;
+    if (RegQueryValueExW(hkey, name, NULL, &type, (BYTE *)buf, &sz) ||
+        (type != REG_SZ && type != REG_EXPAND_SZ) || sz > alloc_sz)
     {
         free(buf);
         return NULL;
@@ -796,6 +961,7 @@ HRESULT cbs_load_package_from_source(CbsPackageType pkg_type, const WCHAR *sourc
     if (!source_path || !source_path[0]) return E_INVALIDARG;
 
     if (!(pkg = calloc(1, sizeof(*pkg)))) return E_OUTOFMEMORY;
+    pkg->ref = 1;
     list_init(&pkg->updates);
     list_init(&pkg->file_ops);
     list_init(&pkg->reg_ops);
@@ -859,7 +1025,8 @@ HRESULT cbs_load_package_from_source(CbsPackageType pkg_type, const WCHAR *sourc
         pkg->install_name = wcsdup(PathFindFileNameW(mum_path));
         pkg->install_location = wcsdup(source_path);
         free(mum_path);
-        scan_manifests_in_dir(pkg->sandbox_dir, pkg);
+        hr = scan_manifests_in_dir(pkg->sandbox_dir, pkg);
+        if (FAILED(hr)) { cbs_package_data_free(pkg); return hr; }
     }
     else if (pkg_type == CbsPackageTypeExpanded || pkg_type == CbsPackageTypeExpandedWithMum)
     {
@@ -878,7 +1045,13 @@ HRESULT cbs_load_package_from_source(CbsPackageType pkg_type, const WCHAR *sourc
         else
         {
             WCHAR *dir = wcsdup(source_path), *slash;
-            if (dir && (slash = wcsrchr(dir, '\\'))) *slash = 0;
+            if (dir)
+            {
+                slash = wcsrchr(dir, '\\');
+                if (!slash) slash = wcsrchr(dir, '/');
+                if (slash) *slash = 0;
+                else { free(dir); dir = wcsdup(L"."); }
+            }
             pkg->sandbox_dir = dir;
             pkg->own_sandbox = FALSE;
             mum_path = wcsdup(source_path);
@@ -896,7 +1069,10 @@ HRESULT cbs_load_package_from_source(CbsPackageType pkg_type, const WCHAR *sourc
         pkg->install_location = wcsdup(source_path);
         free(mum_path);
         if (pkg->sandbox_dir)
-            scan_manifests_in_dir(pkg->sandbox_dir, pkg);
+        {
+            hr = scan_manifests_in_dir(pkg->sandbox_dir, pkg);
+            if (FAILED(hr)) { cbs_package_data_free(pkg); return hr; }
+        }
     }
     else
     {
@@ -987,12 +1163,17 @@ HRESULT cbs_load_package_from_registry(const WCHAR *identity_str, struct cbs_pac
         RegCloseKey(hpkg);
         return E_OUTOFMEMORY;
     }
+    pkg->ref = 1;
     list_init(&pkg->updates);
     list_init(&pkg->file_ops);
     list_init(&pkg->reg_ops);
 
-    pkg->identity_str = wcsdup(identity_str);
-    split_identity_into_pkg(identity_str, pkg);
+    if (!(pkg->identity_str = wcsdup(identity_str)) || !split_identity_into_pkg(identity_str, pkg))
+    {
+        RegCloseKey(hpkg);
+        cbs_package_data_free(pkg);
+        return E_OUTOFMEMORY;
+    }
     pkg->is_foundation = !wcsnicmp(identity_str, L"Microsoft-Windows-Foundation-Package~", 37);
 
     st = read_reg_dword(hpkg, L"CurrentState", CbsStateInstalled);
@@ -1039,7 +1220,7 @@ HRESULT cbs_load_package_from_registry(const WCHAR *identity_str, struct cbs_pac
             struct cbs_update_data *u;
 
             if (r == ERROR_NO_MORE_ITEMS) break;
-            if (r != ERROR_SUCCESS || type != REG_DWORD) continue;
+            if (r != ERROR_SUCCESS || type != REG_DWORD || dsz != sizeof(uval)) continue;
 
             if (!(u = calloc(1, sizeof(*u)))) continue;
             def = cbs_find_builtin_feature(val_name);
@@ -1048,6 +1229,13 @@ HRESULT cbs_load_package_from_registry(const WCHAR *identity_str, struct cbs_pac
             u->description = wcsdup(def ? def->description : val_name);
             u->restart = wcsdup(L"Possible");
             u->parent = (def && def->parent) ? wcsdup(def->parent) : NULL;
+            if (!u->name || !u->display_name || !u->description || !u->restart ||
+                (def && def->parent && !u->parent))
+            {
+                free(u->name); free(u->display_name); free(u->description);
+                free(u->restart); free(u->parent); free(u);
+                continue;
+            }
             u->applicability = CbsApplicabilityApplicable;
             u->selectability = (def && !def->parent) ? CbsSelectabilityRootClass : CbsSelectabilityAllClass;
             u->current_state = cbs_state_to_install_state((CbsState)uval);
@@ -1079,6 +1267,13 @@ HRESULT cbs_load_package_from_registry(const WCHAR *identity_str, struct cbs_pac
                 u->description = wcsdup(defs[i].description);
                 u->restart = wcsdup(L"Possible");
                 u->parent = defs[i].parent ? wcsdup(defs[i].parent) : NULL;
+                if (!u->name || !u->display_name || !u->description || !u->restart ||
+                    (defs[i].parent && !u->parent))
+                {
+                    free(u->name); free(u->display_name); free(u->description);
+                    free(u->restart); free(u->parent); free(u);
+                    continue;
+                }
                 u->applicability = CbsApplicabilityApplicable;
                 u->selectability = defs[i].parent ? CbsSelectabilityAllClass : CbsSelectabilityRootClass;
                 u->current_state = cbs_state_to_install_state(defs[i].default_state);
@@ -1200,15 +1395,29 @@ HRESULT cbs_apply_package_payload(const struct cbs_package_data *data)
     {
         LIST_FOR_EACH_ENTRY(f, &data->file_ops, struct cbs_file_op, entry)
         {
-            WCHAR expanded[MAX_PATH], *src, *dst;
-            if (!ExpandEnvironmentStringsW(f->dest_path, expanded, ARRAY_SIZE(expanded)))
+            WCHAR expanded[MAX_PATH], *safe_src, *src, *dst;
+            DWORD exp_len;
+
+            if (!f->source_name || !f->dest_path) continue;
+            if (!(safe_src = wcsdup(f->source_name))) return E_OUTOFMEMORY;
+            if (!is_safe_relative_cab_entry(safe_src))
+            {
+                free(safe_src);
+                return CBS_E_INVALID_PACKAGE;
+            }
+            exp_len = ExpandEnvironmentStringsW(f->dest_path, expanded, ARRAY_SIZE(expanded));
+            if (!exp_len || exp_len > ARRAY_SIZE(expanded))
+            {
+                free(safe_src);
                 continue;
-            src = join_path(data->sandbox_dir, f->source_name);
-            dst = join_path(expanded, f->source_name);
+            }
+            src = join_path(data->sandbox_dir, safe_src);
+            dst = join_path(expanded, safe_src);
+            free(safe_src);
             if (src && dst && GetFileAttributesW(src) != INVALID_FILE_ATTRIBUTES)
             {
-                ensure_parent_dirs(dst);
-                CopyFileW(src, dst, FALSE);
+                if (ensure_parent_dirs(dst))
+                    CopyFileW(src, dst, FALSE);
             }
             free(src);
             free(dst);

@@ -8898,6 +8898,21 @@ static void test_nt_service_sid(void)
     ret = LookupAccountNameW(NULL, L"NT SERVICE\\NoSuchWineService_XYZ", sid_buf, &sid_len, domain, &dom_len, &use);
     ok(!ret, "expected nonexistent service lookup to fail\n");
     ok(GetLastError() == ERROR_NONE_MAPPED, "got error %lu\n", GetLastError());
+
+    /* Nested path separator in service name must be rejected */
+    sid_len = sizeof(sid_buf);
+    dom_len = ARRAY_SIZE(domain);
+    SetLastError(0xdeadbeef);
+    ret = LookupAccountNameW(NULL, L"NT SERVICE\\Foo\\Bar", sid_buf, &sid_len, domain, &dom_len, &use);
+    ok(!ret, "expected NT SERVICE\\Foo\\Bar lookup to fail\n");
+    ok(GetLastError() == ERROR_NONE_MAPPED, "got error %lu\n", GetLastError());
+
+    sid_len = sizeof(sid_buf);
+    dom_len = ARRAY_SIZE(domain);
+    SetLastError(0xdeadbeef);
+    ret = LookupAccountNameW(NULL, L"NT SERVICE\\TrustedInstaller\\Parameters", sid_buf, &sid_len, domain, &dom_len, &use);
+    ok(!ret, "expected nested subkey lookup to fail\n");
+    ok(GetLastError() == ERROR_NONE_MAPPED, "got error %lu\n", GetLastError());
 }
 
 START_TEST(security)

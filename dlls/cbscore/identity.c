@@ -129,8 +129,8 @@ static HRESULT WINAPI identity_IsEqual(ICbsIdentity *iface, ICbsIdentity *pIdent
     if (SUCCEEDED(hr))
         *pbIsEqual = (s1 && s2 && !wcsicmp(s1, s2));
 
-    CoTaskMemFree(s1);
-    CoTaskMemFree(s2);
+    cbs_free_str(s1);
+    cbs_free_str(s2);
     return hr;
 }
 
@@ -374,7 +374,7 @@ static HRESULT WINAPI enum_id_Next(IEnumCbsIdentity *iface, UINT celt, ICbsIdent
 static HRESULT WINAPI enum_id_Skip(IEnumCbsIdentity *iface, UINT celt)
 {
     struct cbs_enum_identity *This = impl_from_IEnumCbsIdentity(iface);
-    if (This->pos + celt <= This->count)
+    if (celt <= This->count - This->pos)
     {
         This->pos += celt;
         return S_OK;
@@ -492,6 +492,7 @@ static HRESULT WINAPI enum_str_Next(IEnumString *iface, ULONG celt, LPOLESTR *rg
 {
     struct cbs_enum_string *This = impl_from_IEnumString(iface);
     ULONG fetched = 0;
+    UINT orig_pos = This->pos;
 
     if (!rgelt) return E_POINTER;
     if (celt != 1 && !pceltFetched) return E_INVALIDARG;
@@ -501,7 +502,13 @@ static HRESULT WINAPI enum_str_Next(IEnumString *iface, ULONG celt, LPOLESTR *rg
         rgelt[fetched] = cbs_alloc_str(This->items[This->pos++]);
         if (!rgelt[fetched])
         {
-            while (fetched--) CoTaskMemFree(rgelt[fetched]);
+            while (fetched--)
+            {
+                cbs_free_str(rgelt[fetched]);
+                rgelt[fetched] = NULL;
+            }
+            This->pos = orig_pos;
+            if (pceltFetched) *pceltFetched = 0;
             return E_OUTOFMEMORY;
         }
         fetched++;
@@ -513,9 +520,9 @@ static HRESULT WINAPI enum_str_Next(IEnumString *iface, ULONG celt, LPOLESTR *rg
 static HRESULT WINAPI enum_str_Skip(IEnumString *iface, ULONG celt)
 {
     struct cbs_enum_string *This = impl_from_IEnumString(iface);
-    if (This->pos + celt <= This->count)
+    if (celt <= (ULONG)(This->count - This->pos))
     {
-        This->pos += celt;
+        This->pos += (UINT)celt;
         return S_OK;
     }
     This->pos = This->count;

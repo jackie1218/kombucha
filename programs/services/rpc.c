@@ -1034,7 +1034,8 @@ DWORD __cdecl svcctl_ChangeServiceConfig2W( SC_RPC_HANDLE hService, SC_RPC_CONFI
             if (config.privinfo->cbRequiredPrivileges && config.privinfo->pRequiredPrivileges)
             {
                 const WCHAR *src = (const WCHAR *)config.privinfo->pRequiredPrivileges;
-                if (!check_multisz( src, config.privinfo->cbRequiredPrivileges ))
+                if (config.privinfo->cbRequiredPrivileges > 0xffff ||
+                    !check_multisz( src, config.privinfo->cbRequiredPrivileges ))
                     return ERROR_INVALID_PARAMETER;
                 if (src[0])
                 {

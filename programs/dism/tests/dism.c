@@ -157,4 +157,20 @@ START_TEST(dism)
     /* 10. Unknown feature -> 0x800F080C */
     if (run_dism(L"/Online /Enable-Feature /FeatureName:NonExistentFeature_XYZ /Quiet", &code, output, sizeof(output)))
         ok(code == 0x800F080Cu, "unknown feature expected 0x800F080C, got %#lx\n", code);
+
+    /* 11. Multiple commands must fail with 87 */
+    if (run_dism(L"/Online /Get-Packages /Disable-Feature /FeatureName:NetFx3 /Quiet", &code, output, sizeof(output)))
+        ok(code == ERROR_INVALID_PARAMETER, "multi-command expected 87, got %lu\n", code);
+
+    /* 12. Malformed /LogLevel values must fail with 87 */
+    if (run_dism(L"/Online /Get-Features /LogLevel:1abc /Quiet", &code, output, sizeof(output)))
+        ok(code == ERROR_INVALID_PARAMETER, "/LogLevel:1abc expected 87, got %lu\n", code);
+
+    if (run_dism(L"/Online /Get-Features /LogLevel:-4294967295 /Quiet", &code, output, sizeof(output)))
+        ok(code == ERROR_INVALID_PARAMETER, "negative /LogLevel expected 87, got %lu\n", code);
+
+    /* 13. Inline /Enable-Feature:<name> combined with /PackagePath: must not falsely fail CLI parse with 87 */
+    if (run_dism(L"/Online /Enable-Feature:NetFx3 /PackagePath:C:\\nonexistent_wine_dism_pkg.cab /Quiet", &code, output, sizeof(output)))
+        ok(code != ERROR_INVALID_PARAMETER && code != 0,
+           "/Enable-Feature:... /PackagePath:... should pass CLI parse and fail open, got %#lx\n", code);
 }

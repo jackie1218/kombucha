@@ -27,12 +27,22 @@ struct pending_pkg_entry
     ICbsUIHandler *handler;
 };
 
+struct pending_cap_entry
+{
+    struct list entry;
+    WCHAR *feature_name;
+    CbsInstallState target_state;
+    ICbsUIHandler *handler;
+};
+
 struct cbs_session_impl
 {
     ICbsSession10 ICbsSession10_iface;
     LONG ref;
+    CRITICAL_SECTION cs;
     BOOL initialized;
     BOOL read_only;
+    BOOL finalizing;
     BOOL finalized;
     BOOL completed;
     BOOL is_offline;
@@ -56,6 +66,7 @@ struct cbs_session_impl
     UINT source_count;
     ICbsUIHandler *ui_handler;
     struct list pending_pkgs;
+    struct list pending_caps;
 };
 
 static LONG session_seq;
@@ -65,10 +76,36 @@ static inline struct cbs_session_impl *impl_from_ICbsSession10(ICbsSession10 *if
     return CONTAINING_RECORD(iface, struct cbs_session_impl, ICbsSession10_iface);
 }
 
+BOOL cbs_session_try_addref(ICbsSession *iface)
+{
+    struct cbs_session_impl *This;
+    LONG cur;
+
+    if (!iface) return FALSE;
+    This = impl_from_ICbsSession10((ICbsSession10 *)iface);
+    for (;;)
+    {
+        cur = InterlockedCompareExchange(&This->ref, 0, 0);
+        if (cur <= 0) return FALSE;
+        if (InterlockedCompareExchange(&This->ref, cur + 1, cur) == cur)
+            return TRUE;
+    }
+}
+
 BOOL cbs_session_is_initialized(struct cbs_session_impl *session) { return session && session->initialized; }
 BOOL cbs_session_is_readonly(struct cbs_session_impl *session) { return session && session->read_only; }
-BOOL cbs_session_is_finalized(struct cbs_session_impl *session) { return session && session->finalized; }
+BOOL cbs_session_is_finalized(struct cbs_session_impl *session) { return session && (session->finalized || session->finalizing); }
 const WCHAR *cbs_session_get_client_id(struct cbs_session_impl *session) { return session ? session->client_id : NULL; }
+
+void cbs_session_lock(struct cbs_session_impl *session)
+{
+    if (session) EnterCriticalSection(&session->cs);
+}
+
+void cbs_session_unlock(struct cbs_session_impl *session)
+{
+    if (session) LeaveCriticalSection(&session->cs);
+}
 
 void cbs_session_addref(struct cbs_session_impl *session)
 {
@@ -80,6 +117,7 @@ void cbs_session_release(struct cbs_session_impl *session)
     if (session) ICbsSession10_Release(&session->ICbsSession10_iface);
 }
 
+/* Caller must hold session->cs */
 HRESULT cbs_session_register_package(struct cbs_session_impl *session, struct cbs_package_data *data,
                                      ICbsUIHandler *handler)
 {
@@ -100,6 +138,7 @@ HRESULT cbs_session_register_package(struct cbs_session_impl *session, struct cb
         }
     }
     if (!(e = calloc(1, sizeof(*e)))) return E_OUTOFMEMORY;
+    cbs_package_data_addref(data);
     e->data = data;
     if (handler)
     {
@@ -110,19 +149,43 @@ HRESULT cbs_session_register_package(struct cbs_session_impl *session, struct cb
     return S_OK;
 }
 
-void cbs_session_unregister_package(struct cbs_session_impl *session, struct cbs_package_data *data)
+/* Caller must hold session->cs */
+HRESULT cbs_session_register_capability_change(struct cbs_session_impl *session,
+                                               const WCHAR *feature_name,
+                                               CbsInstallState target_state,
+                                               ICbsUIHandler *handler)
 {
-    struct pending_pkg_entry *e, *e2;
-    if (!session || !data) return;
-    LIST_FOR_EACH_ENTRY_SAFE(e, e2, &session->pending_pkgs, struct pending_pkg_entry, entry)
+    struct pending_cap_entry *c;
+
+    if (!session || !feature_name || !feature_name[0]) return E_INVALIDARG;
+    LIST_FOR_EACH_ENTRY(c, &session->pending_caps, struct pending_cap_entry, entry)
     {
-        if (e->data == data)
+        if (!wcsicmp(c->feature_name, feature_name))
         {
-            list_remove(&e->entry);
-            if (e->handler) ICbsUIHandler_Release(e->handler);
-            free(e);
+            c->target_state = target_state;
+            if (handler)
+            {
+                ICbsUIHandler_AddRef(handler);
+                if (c->handler) ICbsUIHandler_Release(c->handler);
+                c->handler = handler;
+            }
+            return S_OK;
         }
     }
+    if (!(c = calloc(1, sizeof(*c)))) return E_OUTOFMEMORY;
+    if (!(c->feature_name = wcsdup(feature_name)))
+    {
+        free(c);
+        return E_OUTOFMEMORY;
+    }
+    c->target_state = target_state;
+    if (handler)
+    {
+        c->handler = handler;
+        ICbsUIHandler_AddRef(handler);
+    }
+    list_add_tail(&session->pending_caps, &c->entry);
+    return S_OK;
 }
 
 static HRESULT WINAPI session_QueryInterface(ICbsSession10 *iface, REFIID riid, void **ppv)
@@ -155,6 +218,7 @@ static ULONG WINAPI session_Release(ICbsSession10 *iface)
     if (!ref)
     {
         struct pending_pkg_entry *e, *e2;
+        struct pending_cap_entry *c, *c2;
         UINT i;
 
         EnterCriticalSection(&cbs_global_cs);
@@ -166,7 +230,15 @@ static ULONG WINAPI session_Release(ICbsSession10 *iface)
         {
             list_remove(&e->entry);
             if (e->handler) ICbsUIHandler_Release(e->handler);
+            cbs_package_data_free(e->data);
             free(e);
+        }
+        LIST_FOR_EACH_ENTRY_SAFE(c, c2, &This->pending_caps, struct pending_cap_entry, entry)
+        {
+            list_remove(&c->entry);
+            if (c->handler) ICbsUIHandler_Release(c->handler);
+            free(c->feature_name);
+            free(c);
         }
         if (This->ui_handler) ICbsUIHandler_Release(This->ui_handler);
         for (i = 0; i < This->source_count; i++) free(This->sources[i]);
@@ -178,6 +250,7 @@ static ULONG WINAPI session_Release(ICbsSession10 *iface)
         free(This->error_detail);
         free(This->report);
         free(This->completion_time);
+        DeleteCriticalSection(&This->cs);
         free(This);
         cbs_host_instance_destroyed();
     }
@@ -191,13 +264,10 @@ static HRESULT WINAPI session_InitializeEx(ICbsSession10 *iface, UINT dwFlags, L
     struct cbs_session_impl *This = impl_from_ICbsSession10(iface);
     BOOL has_boot = (pszBootDrive && pszBootDrive[0]);
     BOOL has_win = (pszWindowsFolder && pszWindowsFolder[0]);
-    WCHAR sid_buf[64];
+    WCHAR sid_buf[64], *client_dup = NULL, *sid_dup = NULL, *boot_dup = NULL, *win_dup = NULL;
 
     TRACE("flags=%#x client=%s boot=%s win=%s\n", dwFlags, debugstr_w(pszClientID),
           debugstr_w(pszBootDrive), debugstr_w(pszWindowsFolder));
-
-    if (This->initialized)
-        return CBS_E_ALREADY_INITIALIZED;
 
     if (!pszClientID || !pszClientID[0])
         return E_INVALIDARG;
@@ -219,34 +289,70 @@ static HRESULT WINAPI session_InitializeEx(ICbsSession10 *iface, UINT dwFlags, L
         DWORD attrs = GetFileAttributesW(pszWindowsFolder);
         if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
             return CBS_E_IMAGE_NOT_ACCESSIBLE;
+        boot_dup = wcsdup(pszBootDrive);
+        win_dup = wcsdup(pszWindowsFolder);
+        if (!boot_dup || !win_dup)
+        {
+            free(boot_dup);
+            free(win_dup);
+            return E_OUTOFMEMORY;
+        }
+    }
 
+    client_dup = wcsdup(pszClientID);
+    swprintf(sid_buf, ARRAY_SIZE(sid_buf), L"%lu_%ld", GetCurrentProcessId(), InterlockedIncrement(&session_seq));
+    sid_dup = wcsdup(sid_buf);
+    if (!client_dup || !sid_dup)
+    {
+        free(boot_dup);
+        free(win_dup);
+        free(client_dup);
+        free(sid_dup);
+        return E_OUTOFMEMORY;
+    }
+
+    EnterCriticalSection(&This->cs);
+    if (This->initialized)
+    {
+        LeaveCriticalSection(&This->cs);
+        free(boot_dup);
+        free(win_dup);
+        free(client_dup);
+        free(sid_dup);
+        return CBS_E_ALREADY_INITIALIZED;
+    }
+
+    if (has_boot)
+    {
         EnterCriticalSection(&cbs_global_cs);
         if (cbs_active_offline_session)
         {
             LeaveCriticalSection(&cbs_global_cs);
+            LeaveCriticalSection(&This->cs);
+            free(boot_dup);
+            free(win_dup);
+            free(client_dup);
+            free(sid_dup);
             return CBS_E_BUSY;
         }
         cbs_active_offline_session = (ICbsSession *)iface;
         LeaveCriticalSection(&cbs_global_cs);
         This->is_offline = TRUE;
-        This->boot_drive = wcsdup(pszBootDrive);
-        This->windows_folder = wcsdup(pszWindowsFolder);
+        This->boot_drive = boot_dup;
+        This->windows_folder = win_dup;
     }
 
     This->flags = dwFlags;
     This->read_only = (dwFlags & CbsSessionOptionLoadHistorical) != 0;
     This->compression_enabled = (dwFlags & CbsSessionOptionDisableCompression) == 0;
-    This->client_id = wcsdup(pszClientID);
-    swprintf(sid_buf, ARRAY_SIZE(sid_buf), L"%lu_%ld", GetCurrentProcessId(), InterlockedIncrement(&session_seq));
-    This->session_id = wcsdup(sid_buf);
-    if (!This->client_id || !This->session_id)
-        return E_OUTOFMEMORY;
-
+    This->client_id = client_dup;
+    This->session_id = sid_dup;
     This->initialized = TRUE;
     This->state = CbsSessionStateReady;
     This->current_phase = 0;
     This->completed = FALSE;
     This->status_hr = S_OK;
+    LeaveCriticalSection(&This->cs);
     return S_OK;
 }
 
@@ -299,45 +405,137 @@ static void sync_wcf_cdf_registry(const WCHAR *feature_name, BOOL enabled)
     }
 }
 
+static HRESULT save_foundation_feature_state(const WCHAR *feature_name, CbsInstallState target)
+{
+    WCHAR *found_id = cbs_get_foundation_identity();
+    HKEY hroot, hpkg, hupd;
+    HRESULT hr = CBS_E_OPEN_FAILED;
+
+    if (!found_id) return E_OUTOFMEMORY;
+    if (!RegCreateKeyExW(HKEY_LOCAL_MACHINE, CBS_REG_PACKAGES, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hroot, NULL))
+    {
+        if (!RegCreateKeyExW(hroot, found_id, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hpkg, NULL))
+        {
+            if (!RegCreateKeyExW(hpkg, L"Updates", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &hupd, NULL))
+            {
+                DWORD st = (DWORD)cbs_install_state_to_state(target);
+                if (!RegSetValueExW(hupd, feature_name, 0, REG_DWORD, (const BYTE *)&st, sizeof(st)))
+                    hr = S_OK;
+                else
+                    hr = E_ACCESSDENIED;
+                RegCloseKey(hupd);
+            }
+            RegCloseKey(hpkg);
+        }
+        RegCloseKey(hroot);
+    }
+    free(found_id);
+    return hr;
+}
+
+struct cap_snapshot
+{
+    WCHAR *feature_name;
+    CbsInstallState target_state;
+};
+
 static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, CbsRequiredAction *pRequiredAction)
 {
     struct cbs_session_impl *This = impl_from_ICbsSession10(iface);
-    struct pending_pkg_entry *pe;
-    ICbsUIHandler *handler = This->ui_handler;
+    struct pending_pkg_entry *pe, *pe2;
+    struct pending_cap_entry *ce, *ce2;
+    struct cbs_package_data **pkg_snap = NULL;
+    struct cap_snapshot *cap_snap = NULL;
+    UINT pkg_count = 0, cap_count = 0, i;
+    ICbsUIHandler *handler = NULL;
+    WCHAR *client_id_copy = NULL;
     INT inst = 0;
     HRESULT hr = S_OK;
-    BOOL initiated = FALSE;
+    BOOL initiated = FALSE, reboot_req = FALSE;
 
     if (!pRequiredAction) return E_POINTER;
     *pRequiredAction = CbsRequiredActionNone;
 
-    if (!This->initialized) return CBS_E_NOT_INITIALIZED;
-    if (This->read_only) return CBS_E_SESSION_READONLY;
-    if (This->finalized) return CBS_E_SESSION_FINALIZED;
+    ICbsSession10_AddRef(iface);
 
-    /* Pick first package-specific UI handler if none was registered on the session */
-    if (!handler)
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized) { LeaveCriticalSection(&This->cs); ICbsSession10_Release(iface); return CBS_E_NOT_INITIALIZED; }
+    if (This->read_only)    { LeaveCriticalSection(&This->cs); ICbsSession10_Release(iface); return CBS_E_SESSION_READONLY; }
+    if (This->finalized)    { LeaveCriticalSection(&This->cs); ICbsSession10_Release(iface); return CBS_E_SESSION_FINALIZED; }
+    if (This->finalizing)   { LeaveCriticalSection(&This->cs); ICbsSession10_Release(iface); return CBS_E_BUSY; }
+
+    This->finalizing = TRUE;
+    This->state = CbsSessionStateStarted;
+
+    handler = This->ui_handler;
+    LIST_FOR_EACH_ENTRY(pe, &This->pending_pkgs, struct pending_pkg_entry, entry)
     {
-        LIST_FOR_EACH_ENTRY(pe, &This->pending_pkgs, struct pending_pkg_entry, entry)
+        if (!handler && pe->handler) handler = pe->handler;
+        pkg_count++;
+    }
+    LIST_FOR_EACH_ENTRY(ce, &This->pending_caps, struct pending_cap_entry, entry)
+    {
+        if (!handler && ce->handler) handler = ce->handler;
+        cap_count++;
+    }
+    if (handler) ICbsUIHandler_AddRef(handler);
+
+    if (This->client_id && !(client_id_copy = wcsdup(This->client_id)))
+        hr = E_OUTOFMEMORY;
+
+    if (SUCCEEDED(hr) && pkg_count)
+    {
+        if (!(pkg_snap = calloc(pkg_count, sizeof(*pkg_snap))))
+            hr = E_OUTOFMEMORY;
+        else
         {
-            if (pe->handler) { handler = pe->handler; break; }
+            i = 0;
+            LIST_FOR_EACH_ENTRY(pe, &This->pending_pkgs, struct pending_pkg_entry, entry)
+            {
+                cbs_package_data_addref(pe->data);
+                pkg_snap[i++] = pe->data;
+            }
         }
+    }
+    if (SUCCEEDED(hr) && cap_count)
+    {
+        if (!(cap_snap = calloc(cap_count, sizeof(*cap_snap))))
+            hr = E_OUTOFMEMORY;
+        else
+        {
+            i = 0;
+            LIST_FOR_EACH_ENTRY(ce, &This->pending_caps, struct pending_cap_entry, entry)
+            {
+                cap_snap[i].feature_name = wcsdup(ce->feature_name);
+                cap_snap[i].target_state = ce->target_state;
+                if (!cap_snap[i].feature_name) { hr = E_OUTOFMEMORY; break; }
+                i++;
+            }
+        }
+    }
+    LeaveCriticalSection(&This->cs);
+
+    if (FAILED(hr))
+    {
+        EnterCriticalSection(&This->cs);
+        This->finalizing = FALSE;
+        LeaveCriticalSection(&This->cs);
+        goto release_snap;
     }
 
     InterlockedIncrement(&cbs_executing_count);
     set_servicing_in_progress(1);
-    This->state = CbsSessionStateStarted;
 
     /* Validate parent dependencies for all staged feature enablements before mutating anything */
-    LIST_FOR_EACH_ENTRY(pe, &This->pending_pkgs, struct pending_pkg_entry, entry)
+    for (i = 0; i < pkg_count; i++)
     {
         struct cbs_update_data *u;
-        LIST_FOR_EACH_ENTRY(u, &pe->data->updates, struct cbs_update_data, entry)
+        LIST_FOR_EACH_ENTRY(u, &pkg_snap[i]->updates, struct cbs_update_data, entry)
         {
             if (u->has_pending_change && u->requested_state == CbsInstallStateInstallRequested &&
                 u->parent && u->parent[0])
             {
-                struct cbs_update_data *parent = find_update_in_pkg(pe->data, u->parent);
+                struct cbs_update_data *parent = find_update_in_pkg(pkg_snap[i], u->parent);
                 if (parent && !update_will_be_enabled(parent))
                 {
                     hr = CBS_E_PARENT_NOT_INSTALLED;
@@ -369,7 +567,9 @@ static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, Cbs
         }
     }
 
+    EnterCriticalSection(&This->cs);
     This->state = CbsSessionStateStaged;
+    LeaveCriticalSection(&This->cs);
 
     if (handler)
     {
@@ -383,9 +583,9 @@ static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, Cbs
     }
 
     /* Commit all pending package and update changes */
-    LIST_FOR_EACH_ENTRY(pe, &This->pending_pkgs, struct pending_pkg_entry, entry)
+    for (i = 0; i < pkg_count; i++)
     {
-        struct cbs_package_data *pkg = pe->data;
+        struct cbs_package_data *pkg = pkg_snap[i];
         struct cbs_update_data *u;
         BOOL dirty = FALSE;
 
@@ -394,7 +594,8 @@ static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, Cbs
             if (pkg->target_state == CbsInstallStateAbsent ||
                 pkg->target_state == CbsInstallStateUninstallRequested)
             {
-                cbs_delete_package_from_registry(pkg->identity_str);
+                hr = cbs_delete_package_from_registry(pkg->identity_str);
+                if (FAILED(hr)) goto done;
                 pkg->current_state = CbsInstallStateAbsent;
                 pkg->has_pending_change = FALSE;
                 continue;
@@ -402,10 +603,11 @@ static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, Cbs
             if (pkg->target_state == CbsInstallStateInstalled ||
                 pkg->target_state == CbsInstallStatePermanent)
             {
-                cbs_apply_package_payload(pkg);
+                hr = cbs_apply_package_payload(pkg);
+                if (FAILED(hr)) goto done;
                 pkg->current_state = pkg->target_state;
                 if (pkg->restart && !wcsicmp(pkg->restart, L"Required"))
-                    This->reboot_required = TRUE;
+                    reboot_req = TRUE;
                 dirty = TRUE;
             }
             else if (pkg->target_state == CbsInstallStateStaged ||
@@ -444,7 +646,17 @@ static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, Cbs
         }
 
         if (dirty)
-            cbs_save_package_to_registry(pkg, This->client_id);
+        {
+            hr = cbs_save_package_to_registry(pkg, client_id_copy);
+            if (FAILED(hr)) goto done;
+        }
+    }
+
+    /* Commit pending capability changes */
+    for (i = 0; i < cap_count; i++)
+    {
+        hr = save_foundation_feature_state(cap_snap[i].feature_name, cap_snap[i].target_state);
+        if (FAILED(hr)) goto done;
     }
 
     if (handler)
@@ -457,27 +669,63 @@ done:
     if (handler && initiated)
         ICbsUIHandler_Terminate(handler);
 
-    set_servicing_in_progress(0);
-    InterlockedDecrement(&cbs_executing_count);
-
-    This->finalized = TRUE;
-    This->completed = TRUE;
-    This->current_phase = 1;
-    This->status_hr = hr;
-    This->state = SUCCEEDED(hr) ? CbsSessionStateComplete : CbsSessionStateInterrupted;
+    if (InterlockedDecrement(&cbs_executing_count) == 0)
+        set_servicing_in_progress(0);
 
     {
         SYSTEMTIME st;
-        WCHAR tbuf[64];
+        WCHAR tbuf[64], *time_dup;
         GetSystemTime(&st);
         swprintf(tbuf, ARRAY_SIZE(tbuf), L"%04u/%02u/%02u/%02u:%02u:%02u",
                  st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        time_dup = wcsdup(tbuf);
+
+        EnterCriticalSection(&This->cs);
+        if (reboot_req) This->reboot_required = TRUE;
+        This->finalizing = FALSE;
+        This->finalized = TRUE;
+        This->completed = TRUE;
+        This->current_phase = 1;
+        This->status_hr = hr;
+        This->state = SUCCEEDED(hr) ? CbsSessionStateComplete : CbsSessionStateInterrupted;
         free(This->completion_time);
-        This->completion_time = wcsdup(tbuf);
+        This->completion_time = time_dup;
+        if (SUCCEEDED(hr) && This->reboot_required)
+            *pRequiredAction = CbsRequiredActionReboot;
+
+        LIST_FOR_EACH_ENTRY_SAFE(pe, pe2, &This->pending_pkgs, struct pending_pkg_entry, entry)
+        {
+            list_remove(&pe->entry);
+            if (pe->handler) ICbsUIHandler_Release(pe->handler);
+            cbs_package_data_free(pe->data);
+            free(pe);
+        }
+        LIST_FOR_EACH_ENTRY_SAFE(ce, ce2, &This->pending_caps, struct pending_cap_entry, entry)
+        {
+            list_remove(&ce->entry);
+            if (ce->handler) ICbsUIHandler_Release(ce->handler);
+            free(ce->feature_name);
+            free(ce);
+        }
+        LeaveCriticalSection(&This->cs);
     }
 
-    if (SUCCEEDED(hr) && This->reboot_required)
-        *pRequiredAction = CbsRequiredActionReboot;
+release_snap:
+    if (pkg_snap)
+    {
+        for (i = 0; i < pkg_count; i++)
+            cbs_package_data_free(pkg_snap[i]);
+        free(pkg_snap);
+    }
+    if (cap_snap)
+    {
+        for (i = 0; i < cap_count; i++)
+            free(cap_snap[i].feature_name);
+        free(cap_snap);
+    }
+    free(client_id_copy);
+    if (handler) ICbsUIHandler_Release(handler);
+    ICbsSession10_Release(iface);
     return hr;
 }
 
@@ -496,8 +744,11 @@ static HRESULT WINAPI session_CreatePackage(ICbsSession10 *iface, UINT dwOptions
     if (!ppPackage) return E_POINTER;
     *ppPackage = NULL;
 
-    if (!This->initialized) return CBS_E_NOT_INITIALIZED;
-    if (This->read_only) return CBS_E_SESSION_READONLY;
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized) { LeaveCriticalSection(&This->cs); return CBS_E_NOT_INITIALIZED; }
+    if (This->read_only)    { LeaveCriticalSection(&This->cs); return CBS_E_SESSION_READONLY; }
+    if (This->finalized || This->finalizing) { LeaveCriticalSection(&This->cs); return CBS_E_SESSION_FINALIZED; }
+    LeaveCriticalSection(&This->cs);
     if (ePackageType > CbsPackageTypeExpandedWithMum) return E_INVALIDARG;
     if (dwOptions & ~0xffu) return E_INVALIDARG;
 
@@ -528,7 +779,7 @@ static HRESULT WINAPI session_OpenPackage(ICbsSession10 *iface, UINT dwOptions, 
     if (FAILED(hr)) return hr;
     if (!id_str || !id_str[0])
     {
-        CoTaskMemFree(id_str);
+        cbs_free_str(id_str);
         return E_INVALIDARG;
     }
 
@@ -536,7 +787,7 @@ static HRESULT WINAPI session_OpenPackage(ICbsSession10 *iface, UINT dwOptions, 
         resolved_id = cbs_get_foundation_identity();
     else
         resolved_id = wcsdup(id_str);
-    CoTaskMemFree(id_str);
+    cbs_free_str(id_str);
 
     if (!resolved_id) return CBS_E_OPEN_FAILED;
 
@@ -581,10 +832,17 @@ static HRESULT WINAPI session_EnumeratePackages(ICbsSession10 *iface, UINT dwOpt
 
             if (!RegOpenKeyExW(hroot, subkey, 0, KEY_READ, &hsub))
             {
-                dsz = sizeof(vis);
-                RegQueryValueExW(hsub, L"Visibility", NULL, &type, (BYTE *)&vis, &dsz);
-                dsz = sizeof(st);
-                RegQueryValueExW(hsub, L"CurrentState", NULL, &type, (BYTE *)&st, &dsz);
+                DWORD val = 0;
+                dsz = sizeof(val);
+                type = 0;
+                if (!RegQueryValueExW(hsub, L"Visibility", NULL, &type, (BYTE *)&val, &dsz) &&
+                    type == REG_DWORD && dsz == sizeof(val))
+                    vis = val;
+                dsz = sizeof(val);
+                type = 0;
+                if (!RegQueryValueExW(hsub, L"CurrentState", NULL, &type, (BYTE *)&val, &dsz) &&
+                    type == REG_DWORD && dsz == sizeof(val))
+                    st = val;
                 RegCloseKey(hsub);
             }
 
@@ -626,13 +884,18 @@ static HRESULT WINAPI session_GetStatus(ICbsSession10 *iface, UINT *pCurrentPhas
 
     if (!pCurrentPhase || !pLastSuccessfulSessionState || !pbCompleted || !phrStatus)
         return E_POINTER;
-    if (!This->initialized)
-        return CBS_E_NOT_INITIALIZED;
 
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized)
+    {
+        LeaveCriticalSection(&This->cs);
+        return CBS_E_NOT_INITIALIZED;
+    }
     *pCurrentPhase = This->current_phase;
     *pLastSuccessfulSessionState = This->state;
     *pbCompleted = This->completed;
     *phrStatus = This->status_hr;
+    LeaveCriticalSection(&This->cs);
     return S_OK;
 }
 
@@ -658,11 +921,19 @@ static HRESULT WINAPI session_GetProperty(ICbsSession10 *iface, CbsSessionProper
 {
     struct cbs_session_impl *This = impl_from_ICbsSession10(iface);
     const WCHAR *val = L"";
+    LPWSTR out = NULL;
+    HRESULT hr = S_OK;
 
     if (!ppszValue) return E_POINTER;
     *ppszValue = NULL;
-    if (!This->initialized) return CBS_E_NOT_INITIALIZED;
     if (prop < 1 || prop > 35) return E_INVALIDARG;
+
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized)
+    {
+        LeaveCriticalSection(&This->cs);
+        return CBS_E_NOT_INITIALIZED;
+    }
 
     switch (prop)
     {
@@ -680,19 +951,26 @@ static HRESULT WINAPI session_GetProperty(ICbsSession10 *iface, CbsSessionProper
     case CbsSessionPropertyLastScavengeTime:
     case CbsSessionPropertySupersededCount:
     case CbsSessionPropertyCleanupRecommended:
-        if (!This->store_analyzed) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-        val = (prop == CbsSessionPropertyCleanupRecommended) ? L"false" : L"0";
+        if (!This->store_analyzed) hr = HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+        else val = (prop == CbsSessionPropertyCleanupRecommended) ? L"false" : L"0";
         break;
     case CbsSessionPropertySessionCompletionTime:
-        if (!This->completed || !This->completion_time) return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
-        val = This->completion_time;
+        if (!This->completed || !This->completion_time) hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        else val = This->completion_time;
         break;
     case CbsSessionPropertyRepairNeeded:       val = L"false"; break;
     default:                                   val = L""; break;
     }
 
-    *ppszValue = cbs_alloc_str(val);
-    return *ppszValue ? S_OK : E_OUTOFMEMORY;
+    if (SUCCEEDED(hr))
+    {
+        out = cbs_alloc_str(val);
+        if (!out) hr = E_OUTOFMEMORY;
+    }
+    LeaveCriticalSection(&This->cs);
+
+    *ppszValue = out;
+    return hr;
 }
 
 static HRESULT WINAPI session_AddPhaseBreak(ICbsSession10 *iface)
@@ -707,27 +985,39 @@ static HRESULT WINAPI session_AddSource(ICbsSession10 *iface, UINT dwOptions, LP
 
     if (!pszSourcePath) return E_POINTER;
     if (!pszSourcePath[0] || (dwOptions & ~0x3u)) return E_INVALIDARG;
-    if (!This->initialized) return CBS_E_NOT_INITIALIZED;
-
     if (!(copy = wcsdup(pszSourcePath))) return E_OUTOFMEMORY;
+
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized)
+    {
+        LeaveCriticalSection(&This->cs);
+        free(copy);
+        return CBS_E_NOT_INITIALIZED;
+    }
     if (!(tmp = realloc(This->sources, (This->source_count + 1) * sizeof(*tmp))))
     {
+        LeaveCriticalSection(&This->cs);
         free(copy);
         return E_OUTOFMEMORY;
     }
     This->sources = tmp;
     This->sources[This->source_count++] = copy;
+    LeaveCriticalSection(&This->cs);
     return S_OK;
 }
 
 static HRESULT WINAPI session_RegisterCbsUIHandler(ICbsSession10 *iface, ICbsUIHandler *pUIHandler)
 {
     struct cbs_session_impl *This = impl_from_ICbsSession10(iface);
+    ICbsUIHandler *old;
 
     if (!pUIHandler) return E_POINTER;
     ICbsUIHandler_AddRef(pUIHandler);
-    if (This->ui_handler) ICbsUIHandler_Release(This->ui_handler);
+    EnterCriticalSection(&This->cs);
+    old = This->ui_handler;
     This->ui_handler = pUIHandler;
+    LeaveCriticalSection(&This->cs);
+    if (old) ICbsUIHandler_Release(old);
     return S_OK;
 }
 
@@ -738,6 +1028,8 @@ static HRESULT WINAPI session_CreateWindowsUpdatePackage(ICbsSession10 *iface, U
                                                          IUnknown *pUnk9, USHORT unk10,
                                                          IUnknown **ppPackage)
 {
+    if (!ppPackage) return E_POINTER;
+    *ppPackage = NULL;
     if (eType == CbsPackageTypeManifest) return E_NOTIMPL;
     return session_CreatePackage(iface, dwOptions, eType, pszSourcePath, pszSandboxPath, ppPackage);
 }
@@ -806,16 +1098,41 @@ static HRESULT WINAPI session_SetEnhancedOptions(ICbsSession10 *iface, UINT dwOp
 static HRESULT WINAPI session_SetProperty(ICbsSession10 *iface, CbsSessionProperty prop, LPCWSTR pszValue)
 {
     struct cbs_session_impl *This = impl_from_ICbsSession10(iface);
+    WCHAR *copy = NULL;
 
-    if (!This->initialized) return CBS_E_NOT_INITIALIZED;
     if (prop < 1 || prop > 19) return E_INVALIDARG;
     if (!pszValue) return E_POINTER;
 
+    if (prop == CbsSessionPropertyReport && !(copy = wcsdup(pszValue)))
+        return E_OUTOFMEMORY;
+
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized)
+    {
+        LeaveCriticalSection(&This->cs);
+        free(copy);
+        return CBS_E_NOT_INITIALIZED;
+    }
+    if (This->read_only)
+    {
+        LeaveCriticalSection(&This->cs);
+        free(copy);
+        return CBS_E_SESSION_READONLY;
+    }
+    if (This->finalized || This->finalizing)
+    {
+        LeaveCriticalSection(&This->cs);
+        free(copy);
+        return CBS_E_SESSION_FINALIZED;
+    }
     if (prop == CbsSessionPropertyReport)
     {
         free(This->report);
-        This->report = wcsdup(pszValue);
+        This->report = copy;
+        copy = NULL;
     }
+    LeaveCriticalSection(&This->cs);
+    free(copy);
     return S_OK;
 }
 
@@ -824,16 +1141,20 @@ static HRESULT WINAPI session_PerformOperation(ICbsSession10 *iface, UINT dwFlag
 {
     struct cbs_session_impl *This = impl_from_ICbsSession10(iface);
 
-    if (!This->initialized) return CBS_E_NOT_INITIALIZED;
-    if (This->read_only) return CBS_E_SESSION_READONLY;
     if (eOperationType < 1 || eOperationType > 13) return E_INVALIDARG;
-    if (This->performed_op) return E_INVALIDARG;
+
+    EnterCriticalSection(&This->cs);
+    if (!This->initialized)                  { LeaveCriticalSection(&This->cs); return CBS_E_NOT_INITIALIZED; }
+    if (This->read_only)                     { LeaveCriticalSection(&This->cs); return CBS_E_SESSION_READONLY; }
+    if (This->finalized || This->finalizing) { LeaveCriticalSection(&This->cs); return CBS_E_SESSION_FINALIZED; }
+    if (This->performed_op)                  { LeaveCriticalSection(&This->cs); return E_INVALIDARG; }
 
     This->performed_op = TRUE;
     if (eOperationType == CbsOperationTypeAnalyzeStore)
         This->store_analyzed = TRUE;
     else if (eOperationType == CbsOperationTypeReserveReboot)
         This->reboot_required = TRUE;
+    LeaveCriticalSection(&This->cs);
     return S_OK;
 }
 
@@ -878,7 +1199,9 @@ HRESULT cbs_session_create(REFIID riid, void **ppv)
     obj->ICbsSession10_iface.lpVtbl = &cbs_session10_vtbl;
     obj->ref = 1;
     obj->state = CbsSessionStateUnknown;
+    InitializeCriticalSection(&obj->cs);
     list_init(&obj->pending_pkgs);
+    list_init(&obj->pending_caps);
     cbs_host_instance_created();
 
     hr = ICbsSession10_QueryInterface(&obj->ICbsSession10_iface, riid, ppv);

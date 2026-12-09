@@ -927,9 +927,15 @@ static BOOL service_exists_in_registry( const WCHAR *name, DWORD name_len )
     static const WCHAR prefix[] = L"SYSTEM\\CurrentControlSet\\Services\\";
     WCHAR *key_path;
     HKEY hkey;
+    DWORD i;
     BOOL exists = FALSE;
 
-    if (!name || !name_len) return FALSE;
+    if (!name || !name_len || name_len > 256) return FALSE;
+    for (i = 0; i < name_len; i++)
+    {
+        if (name[i] == '\\' || name[i] == '/' || name[i] == 0)
+            return FALSE;
+    }
     if (!(key_path = malloc( (ARRAY_SIZE(prefix) + name_len) * sizeof(WCHAR) ))) return FALSE;
     memcpy( key_path, prefix, (ARRAY_SIZE(prefix) - 1) * sizeof(WCHAR) );
     memcpy( key_path + ARRAY_SIZE(prefix) - 1, name, name_len * sizeof(WCHAR) );

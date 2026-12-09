@@ -174,7 +174,7 @@ int __cdecl wmain(int argc, WCHAR *argv[])
 {
     BOOL online = FALSE, quiet = FALSE, norestart = FALSE, enable_all = FALSE;
     BOOL limit_access = FALSE, remove_payload = FALSE, ignore_check = FALSE, prevent_pending = FALSE;
-    BOOL format_table = FALSE, has_inline_cmd_val = FALSE;
+    BOOL format_table = FALSE, has_inline_feature = FALSE, has_inline_package = FALSE;
     const WCHAR *image_path = NULL, *win_dir = NULL, *sys_drive = NULL;
     const WCHAR *log_path = NULL, *scratch_dir = NULL;
     const WCHAR *package_name = NULL, *capability_name = NULL;
@@ -225,9 +225,18 @@ int __cdecl wmain(int argc, WCHAR *argv[])
         else if (match_switch(arg, L"LogLevel", &val))
         {
             unsigned long lvl;
-            if (!val || !val[0]) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-            lvl = wcstoul(val, NULL, 10);
-            if (lvl < 1 || lvl > 4) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
+            WCHAR *end = NULL;
+            if (!val || !val[0] || val[0] < '0' || val[0] > '9')
+            {
+                exit_code = ERROR_INVALID_PARAMETER;
+                goto cleanup;
+            }
+            lvl = wcstoul(val, &end, 10);
+            if (!end || *end != 0 || lvl < 1 || lvl > 4)
+            {
+                exit_code = ERROR_INVALID_PARAMETER;
+                goto cleanup;
+            }
             log_level = (lvl == 1) ? DismLogErrors : (lvl == 2) ? DismLogErrorsWarnings : DismLogErrorsWarningsInfo;
         }
         else if (match_switch(arg, L"ScratchDir", &val))
@@ -260,8 +269,8 @@ int __cdecl wmain(int argc, WCHAR *argv[])
             prevent_pending = TRUE;
         else if (match_switch(arg, L"FeatureName", &val))
         {
-            if (!val || !val[0] || has_inline_cmd_val) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-            str_list_add(&feature_names, val);
+            if (!val || !val[0] || has_inline_feature) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
+            if (!str_list_add(&feature_names, val)) { exit_code = ERROR_OUTOFMEMORY; goto cleanup; }
         }
         else if (match_switch(arg, L"PackageName", &val))
         {
@@ -270,13 +279,13 @@ int __cdecl wmain(int argc, WCHAR *argv[])
         }
         else if (match_switch(arg, L"PackagePath", &val))
         {
-            if (!val || !val[0] || has_inline_cmd_val) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-            str_list_add(&package_paths, val);
+            if (!val || !val[0] || has_inline_package) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
+            if (!str_list_add(&package_paths, val)) { exit_code = ERROR_OUTOFMEMORY; goto cleanup; }
         }
         else if (match_switch(arg, L"Source", &val))
         {
             if (!val || !val[0]) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-            str_list_add(&sources, val);
+            if (!str_list_add(&sources, val)) { exit_code = ERROR_OUTOFMEMORY; goto cleanup; }
         }
         else if (match_switch(arg, L"CapabilityName", &val))
         {
@@ -284,53 +293,83 @@ int __cdecl wmain(int argc, WCHAR *argv[])
             capability_name = val;
         }
         else if (match_switch(arg, L"Get-Features", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_GET_FEATURES;
+        }
         else if (match_switch(arg, L"Get-FeatureInfo", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_GET_FEATURE_INFO;
+        }
         else if (match_switch(arg, L"Enable-Feature", &val))
         {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_ENABLE_FEATURE;
             if (val)
             {
                 if (!val[0] || feature_names.count) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-                has_inline_cmd_val = TRUE;
-                str_list_add(&feature_names, val);
+                has_inline_feature = TRUE;
+                if (!str_list_add(&feature_names, val)) { exit_code = ERROR_OUTOFMEMORY; goto cleanup; }
             }
         }
         else if (match_switch(arg, L"Disable-Feature", &val))
         {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_DISABLE_FEATURE;
             if (val)
             {
                 if (!val[0] || feature_names.count) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-                has_inline_cmd_val = TRUE;
-                str_list_add(&feature_names, val);
+                has_inline_feature = TRUE;
+                if (!str_list_add(&feature_names, val)) { exit_code = ERROR_OUTOFMEMORY; goto cleanup; }
             }
         }
         else if (match_switch(arg, L"Get-Packages", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_GET_PACKAGES;
+        }
         else if (match_switch(arg, L"Get-PackageInfo", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_GET_PACKAGE_INFO;
+        }
         else if (match_switch(arg, L"Add-Package", &val))
         {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_ADD_PACKAGE;
             if (val)
             {
                 if (!val[0] || package_paths.count) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
-                has_inline_cmd_val = TRUE;
-                str_list_add(&package_paths, val);
+                has_inline_package = TRUE;
+                if (!str_list_add(&package_paths, val)) { exit_code = ERROR_OUTOFMEMORY; goto cleanup; }
             }
         }
         else if (match_switch(arg, L"Remove-Package", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_REMOVE_PACKAGE;
+        }
         else if (match_switch(arg, L"Get-Capabilities", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_GET_CAPABILITIES;
+        }
         else if (match_switch(arg, L"Get-CapabilityInfo", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_GET_CAPABILITY_INFO;
+        }
         else if (match_switch(arg, L"Add-Capability", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_ADD_CAPABILITY;
+        }
         else if (match_switch(arg, L"Remove-Capability", &val) && !val)
+        {
+            if (cmd != CMD_NONE) { exit_code = ERROR_INVALID_PARAMETER; goto cleanup; }
             cmd = CMD_REMOVE_CAPABILITY;
+        }
         else
         {
             if (!quiet) fwprintf(stderr, L"Error: 87\n\nThe %s option is unknown.\n", arg);
@@ -429,6 +468,7 @@ int __cdecl wmain(int argc, WCHAR *argv[])
     case CMD_ENABLE_FEATURE:
     {
         UINT j;
+        BOOL reboot_req = FALSE;
         PCWSTR id = package_name ? package_name : (package_paths.count ? package_paths.items[0] : NULL);
         DismPackageIdentifier id_type = package_name ? DismPackageName :
                                         (package_paths.count ? DismPackagePath : DismPackageNone);
@@ -437,25 +477,44 @@ int __cdecl wmain(int argc, WCHAR *argv[])
         {
             hr = DismEnableFeature(session, feature_names.items[j], id, id_type, limit_access,
                                    sources.items, sources.count, enable_all, NULL, NULL, NULL);
-            if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED))
+            if (hr == HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED))
+                reboot_req = TRUE;
+            else if (FAILED(hr))
                 break;
         }
-        if (SUCCEEDED(hr) && !quiet)
+        if (SUCCEEDED(hr) && reboot_req)
+            hr = HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED);
+        if ((SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED)) && !quiet)
             wprintf(L"The operation completed successfully.\n");
         break;
     }
     case CMD_DISABLE_FEATURE:
     {
         UINT j;
+        BOOL reboot_req = FALSE;
+        DismPackageInfo *pkg_info = NULL;
+        PCWSTR resolved_pkg_name = package_name;
+
         if (!feature_names.count) { hr = E_INVALIDARG; break; }
+        if (!resolved_pkg_name && package_paths.count)
+        {
+            hr = DismGetPackageInfo(session, package_paths.items[0], DismPackagePath, &pkg_info);
+            if (FAILED(hr)) break;
+            resolved_pkg_name = pkg_info ? pkg_info->PackageName : NULL;
+        }
         for (j = 0; j < feature_names.count; j++)
         {
-            hr = DismDisableFeature(session, feature_names.items[j], package_name,
+            hr = DismDisableFeature(session, feature_names.items[j], resolved_pkg_name,
                                     remove_payload, NULL, NULL, NULL);
-            if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED))
+            if (hr == HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED))
+                reboot_req = TRUE;
+            else if (FAILED(hr))
                 break;
         }
-        if (SUCCEEDED(hr) && !quiet)
+        DismDelete(pkg_info);
+        if (SUCCEEDED(hr) && reboot_req)
+            hr = HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED);
+        if ((SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED)) && !quiet)
             wprintf(L"The operation completed successfully.\n");
         break;
     }
@@ -496,15 +555,20 @@ int __cdecl wmain(int argc, WCHAR *argv[])
     case CMD_ADD_PACKAGE:
     {
         UINT j;
+        BOOL reboot_req = FALSE;
         if (!package_paths.count) { hr = E_INVALIDARG; break; }
         for (j = 0; j < package_paths.count; j++)
         {
             hr = DismAddPackage(session, package_paths.items[j], ignore_check,
                                 prevent_pending, NULL, NULL, NULL);
-            if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED))
+            if (hr == HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED))
+                reboot_req = TRUE;
+            else if (FAILED(hr))
                 break;
         }
-        if (SUCCEEDED(hr) && !quiet)
+        if (SUCCEEDED(hr) && reboot_req)
+            hr = HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED);
+        if ((SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_SUCCESS_REBOOT_REQUIRED)) && !quiet)
             wprintf(L"The operation completed successfully.\n");
         break;
     }

@@ -120,7 +120,7 @@ static UINT CDECL cabinet_read(INT_PTR hf, void *pv, UINT cb)
     if (ReadFile(handle, pv, cb, &read, NULL))
         return read;
 
-    return 0;
+    return (UINT)-1;
 }
 
 static UINT CDECL cabinet_write(INT_PTR hf, void *pv, UINT cb)
@@ -131,7 +131,7 @@ static UINT CDECL cabinet_write(INT_PTR hf, void *pv, UINT cb)
     if (WriteFile(handle, pv, cb, &written, NULL))
         return written;
 
-    return 0;
+    return (UINT)-1;
 }
 
 static int CDECL cabinet_close(INT_PTR hf)
@@ -275,11 +275,11 @@ static INT_PTR CDECL cabinet_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION 
     {
     case fdintPARTIAL_FILE:
         FIXME("fdintPARTIAL_FILE not implemented\n");
-        return 0;
+        return -1;
 
     case fdintNEXT_CABINET:
         FIXME("fdintNEXT_CABINET not implemented\n");
-        return 0;
+        return -1;
 
     case fdintCOPY_FILE:
         return cabinet_copy_file(fdint, pfdin);
@@ -305,7 +305,7 @@ static BOOL extract_cabinet(const WCHAR *filename, const WCHAR *destination)
 
     if ((filenameA = strdupWtoA(filename)))
     {
-        ret = FDICopy(hfdi, filenameA, NULL, 0, cabinet_notify, NULL, (void *)destination);
+        ret = FDICopy(hfdi, filenameA, (char *)"", 0, cabinet_notify, NULL, (void *)destination);
         free(filenameA);
     }
 
@@ -318,8 +318,10 @@ static const WCHAR *create_temp_directory(struct installer_state *state)
     static UINT id;
     struct installer_tempdir *entry;
     WCHAR tmp[MAX_PATH];
+    DWORD tlen;
 
-    if (!GetTempPathW(ARRAY_SIZE(tmp), tmp)) return NULL;
+    tlen = GetTempPathW(ARRAY_SIZE(tmp), tmp);
+    if (!tlen || tlen >= ARRAY_SIZE(tmp)) return NULL;
     if (!(entry = malloc(sizeof(*entry)))) return NULL;
     if (!(entry->path = malloc((MAX_PATH + 20) * sizeof(WCHAR))))
     {
@@ -359,7 +361,12 @@ static BOOL delete_directory(const WCHAR *path)
             if (!wcscmp(data.cFileName, L"..")) continue;
             if (!(full_path = path_combine(path, data.cFileName))) continue;
             if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                delete_directory(full_path);
+            {
+                if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+                    RemoveDirectoryW(full_path);
+                else
+                    delete_directory(full_path);
+            }
             else
                 DeleteFileW(full_path);
             free(full_path);
@@ -1124,10 +1131,15 @@ static DWORD uninstall_by_kb(const WCHAR *kb_digits, struct installer_state *sta
         else if (!RegOpenKeyExW(hroot, subkey, 0, KEY_READ, &hpkg))
         {
             WCHAR val[64];
-            DWORD type = 0, sz = sizeof(val);
+            DWORD type = 0, sz = sizeof(val) - sizeof(WCHAR);
             if (!RegQueryValueExW(hpkg, L"KBNumber", NULL, &type, (BYTE *)val, &sz) &&
-                type == REG_SZ && !wcsicmp(val, kb_digits))
-                match = TRUE;
+                type == REG_SZ && sz >= sizeof(WCHAR))
+            {
+                DWORD chars = min(sz / sizeof(WCHAR), (DWORD)(ARRAY_SIZE(val) - 1));
+                val[chars] = 0;
+                if (!wcsicmp(val, kb_digits))
+                    match = TRUE;
+            }
             RegCloseKey(hpkg);
         }
 

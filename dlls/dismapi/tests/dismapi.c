@@ -626,6 +626,7 @@ static void test_online_operations(void)
             pkgs = NULL;
             count = 0;
             hr = DismGetPackages(session2, &pkgs, &count);
+            ok(hr == S_OK, "DismGetPackages after remove: %#lx\n", hr);
             found_pkg = FALSE;
             if (SUCCEEDED(hr))
             {
@@ -647,8 +648,90 @@ static void test_online_operations(void)
         DeleteFileA(mum_path);
     }
 
+    /* 8. Separator-only feature name & reserved storage session validation */
+    hr = DismEnableFeature(session2, L";;;", NULL, DismPackageNone, FALSE, NULL, 0, FALSE, NULL, NULL, NULL);
+    ok(hr == E_INVALIDARG, "DismEnableFeature(L\";;;\") expected E_INVALIDARG, got %#lx\n", hr);
+
+    hr = DismDisableFeature(session2, L";;;", NULL, FALSE, NULL, NULL, NULL);
+    ok(hr == E_INVALIDARG, "DismDisableFeature(L\";;;\") expected E_INVALIDARG, got %#lx\n", hr);
+
+    {
+        DWORD rs_state = 0xdeadbeef;
+        hr = DismGetReservedStorageState(999999, &rs_state);
+        ok(hr == DISMAPI_E_INVALID_DISM_SESSION, "invalid session reserved storage got %#lx\n", hr);
+        hr = DismGetReservedStorageState(session2, &rs_state);
+        ok(hr == S_OK, "valid session reserved storage got %#lx\n", hr);
+    }
+
     ok(DismCloseSession(session2) == S_OK, "DismCloseSession(session2) failed\n");
     ok(DismShutdown() == S_OK, "DismShutdown failed\n");
+}
+
+struct cross_thread_ctx
+{
+    DismSession session;
+    HRESULT hr;
+};
+
+static DWORD WINAPI open_session_thread(void *param)
+{
+    struct cross_thread_ctx *ctx = param;
+    ctx->hr = DismOpenSession(DISM_ONLINE_IMAGE, NULL, NULL, &ctx->session);
+    return 0;
+}
+
+static DWORD WINAPI close_session_thread(void *param)
+{
+    struct cross_thread_ctx *ctx = param;
+    ctx->hr = DismCloseSession(ctx->session);
+    return 0;
+}
+
+static void test_cross_thread_session(void)
+{
+    struct cross_thread_ctx ctx;
+    HANDLE th;
+    HRESULT hr;
+
+    hr = DismInitialize(DismLogErrors, NULL, NULL);
+    ok(hr == S_OK, "DismInitialize(cross-thread): %#lx\n", hr);
+    if (FAILED(hr)) return;
+
+    /* Open on worker thread, close on main thread */
+    ctx.session = 0;
+    ctx.hr = E_FAIL;
+    th = CreateThread(NULL, 0, open_session_thread, &ctx, 0, NULL);
+    ok(th != NULL, "CreateThread(open) failed\n");
+    if (th)
+    {
+        WaitForSingleObject(th, 15000);
+        CloseHandle(th);
+        ok(ctx.hr == S_OK && ctx.session != 0, "worker DismOpenSession: %#lx s=%u\n", ctx.hr, ctx.session);
+        if (ctx.session)
+        {
+            hr = DismCloseSession(ctx.session);
+            ok(hr == S_OK, "main-thread DismCloseSession: %#lx\n", hr);
+        }
+    }
+
+    /* Open on main thread, close on worker thread */
+    ctx.session = 0;
+    ctx.hr = E_FAIL;
+    hr = DismOpenSession(DISM_ONLINE_IMAGE, NULL, NULL, &ctx.session);
+    ok(hr == S_OK && ctx.session != 0, "main DismOpenSession: %#lx\n", hr);
+    if (SUCCEEDED(hr) && ctx.session)
+    {
+        th = CreateThread(NULL, 0, close_session_thread, &ctx, 0, NULL);
+        ok(th != NULL, "CreateThread(close) failed\n");
+        if (th)
+        {
+            WaitForSingleObject(th, 15000);
+            CloseHandle(th);
+            ok(ctx.hr == S_OK, "worker DismCloseSession: %#lx\n", ctx.hr);
+        }
+    }
+
+    ok(DismShutdown() == S_OK, "DismShutdown(cross-thread) failed\n");
 }
 
 START_TEST(dismapi)
@@ -656,4 +739,5 @@ START_TEST(dismapi)
     test_abi_packing();
     test_lifecycle_and_errors();
     test_online_operations();
+    test_cross_thread_session();
 }
