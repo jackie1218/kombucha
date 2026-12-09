@@ -1,0 +1,8 @@
+MODULE    = samcli.dll
+IMPORTLIB = samcli
+IMPORTS   = netutils advapi32 secur32
+
+SOURCES = \
+	group.c \
+	samstore.c \
+	user.c

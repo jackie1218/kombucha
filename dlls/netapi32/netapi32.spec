@@ -98,34 +98,34 @@
 @ stdcall NetGetAadJoinInformation(wstr ptr)
 @ stdcall NetGetAnyDCName(wstr wstr ptr)
 @ stdcall NetGetDCName(wstr wstr ptr)
-@ stub NetGetDisplayInformationIndex
+@ stdcall NetGetDisplayInformationIndex(wstr long wstr ptr) samcli.NetGetDisplayInformationIndex
 @ stdcall NetGetJoinInformation(wstr ptr ptr) wkscli.NetGetJoinInformation
-@ stub NetGroupAdd
-@ stdcall NetGroupAddUser(wstr wstr wstr)
-@ stub NetGroupDel
-@ stub NetGroupDelUser
-@ stdcall NetGroupEnum(wstr long ptr long ptr ptr ptr)
-@ stdcall NetGroupGetInfo(wstr wstr long ptr)
-@ stub NetGroupGetUsers
-@ stub NetGroupSetInfo
-@ stub NetGroupSetUsers
-@ stdcall NetLocalGroupAdd(wstr long ptr ptr)
-@ stdcall NetLocalGroupAddMember(wstr wstr ptr)
-@ stdcall NetLocalGroupAddMembers(wstr wstr long ptr long)
-@ stdcall NetLocalGroupDel(wstr wstr)
-@ stdcall NetLocalGroupDelMember(wstr wstr ptr)
-@ stdcall NetLocalGroupDelMembers(wstr wstr long ptr long)
-@ stdcall NetLocalGroupEnum(wstr long ptr long ptr ptr ptr)
-@ stdcall NetLocalGroupGetInfo(wstr wstr long ptr)
-@ stdcall NetLocalGroupGetMembers(wstr wstr long ptr long ptr ptr ptr)
-@ stdcall NetLocalGroupSetInfo(wstr wstr long ptr ptr)
-@ stdcall NetLocalGroupSetMembers(wstr wstr long ptr long)
+@ stdcall NetGroupAdd(wstr long ptr ptr) samcli.NetGroupAdd
+@ stdcall NetGroupAddUser(wstr wstr wstr) samcli.NetGroupAddUser
+@ stdcall NetGroupDel(wstr wstr) samcli.NetGroupDel
+@ stdcall NetGroupDelUser(wstr wstr wstr) samcli.NetGroupDelUser
+@ stdcall NetGroupEnum(wstr long ptr long ptr ptr ptr) samcli.NetGroupEnum
+@ stdcall NetGroupGetInfo(wstr wstr long ptr) samcli.NetGroupGetInfo
+@ stdcall NetGroupGetUsers(wstr wstr long ptr long ptr ptr ptr) samcli.NetGroupGetUsers
+@ stdcall NetGroupSetInfo(wstr wstr long ptr ptr) samcli.NetGroupSetInfo
+@ stdcall NetGroupSetUsers(wstr wstr long ptr long) samcli.NetGroupSetUsers
+@ stdcall NetLocalGroupAdd(wstr long ptr ptr) samcli.NetLocalGroupAdd
+@ stdcall NetLocalGroupAddMember(wstr wstr ptr) samcli.NetLocalGroupAddMember
+@ stdcall NetLocalGroupAddMembers(wstr wstr long ptr long) samcli.NetLocalGroupAddMembers
+@ stdcall NetLocalGroupDel(wstr wstr) samcli.NetLocalGroupDel
+@ stdcall NetLocalGroupDelMember(wstr wstr ptr) samcli.NetLocalGroupDelMember
+@ stdcall NetLocalGroupDelMembers(wstr wstr long ptr long) samcli.NetLocalGroupDelMembers
+@ stdcall NetLocalGroupEnum(wstr long ptr long ptr ptr ptr) samcli.NetLocalGroupEnum
+@ stdcall NetLocalGroupGetInfo(wstr wstr long ptr) samcli.NetLocalGroupGetInfo
+@ stdcall NetLocalGroupGetMembers(wstr wstr long ptr long ptr ptr ptr) samcli.NetLocalGroupGetMembers
+@ stdcall NetLocalGroupSetInfo(wstr wstr long ptr ptr) samcli.NetLocalGroupSetInfo
+@ stdcall NetLocalGroupSetMembers(wstr wstr long ptr long) samcli.NetLocalGroupSetMembers
 @ stub NetMessageBufferSend
 @ stub NetMessageNameAdd
 @ stub NetMessageNameDel
 @ stub NetMessageNameEnum
 @ stub NetMessageNameGetInfo
-@ stdcall NetQueryDisplayInformation(wstr long long long long ptr ptr)
+@ stdcall NetQueryDisplayInformation(wstr long long long long ptr ptr) samcli.NetQueryDisplayInformation
 @ stub NetRemoteComputerSupports
 @ stdcall NetRemoteTOD(wstr ptr)
 @ stub NetReplExportDirAdd
@@ -207,19 +207,19 @@
 @ stdcall NetUseDel(wstr wstr long) wkscli.NetUseDel
 @ stdcall NetUseEnum(wstr long ptr long ptr ptr ptr) wkscli.NetUseEnum
 @ stdcall NetUseGetInfo(ptr ptr long ptr) wkscli.NetUseGetInfo
-@ stdcall NetUserAdd(wstr long ptr ptr)
-@ stdcall NetUserChangePassword(wstr wstr wstr wstr)
-@ stdcall NetUserDel(wstr wstr)
-@ stdcall NetUserEnum(wstr long long ptr long ptr ptr ptr)
-@ stdcall NetUserGetGroups(wstr wstr long ptr long ptr ptr)
-@ stdcall NetUserGetInfo(wstr wstr long ptr)
-@ stdcall NetUserGetLocalGroups(wstr wstr long long ptr long ptr ptr)
-@ stdcall NetUserModalsGet(wstr long ptr)
-@ stub NetUserModalsSet
-@ stub NetUserSetGroups
-@ stub NetUserSetInfo
-@ stdcall NetValidatePasswordPolicy(wstr ptr long ptr ptr)
-@ stdcall NetValidatePasswordPolicyFree(ptr)
+@ stdcall NetUserAdd(wstr long ptr ptr) samcli.NetUserAdd
+@ stdcall NetUserChangePassword(wstr wstr wstr wstr) samcli.NetUserChangePassword
+@ stdcall NetUserDel(wstr wstr) samcli.NetUserDel
+@ stdcall NetUserEnum(wstr long long ptr long ptr ptr ptr) samcli.NetUserEnum
+@ stdcall NetUserGetGroups(wstr wstr long ptr long ptr ptr) samcli.NetUserGetGroups
+@ stdcall NetUserGetInfo(wstr wstr long ptr) samcli.NetUserGetInfo
+@ stdcall NetUserGetLocalGroups(wstr wstr long long ptr long ptr ptr) samcli.NetUserGetLocalGroups
+@ stdcall NetUserModalsGet(wstr long ptr) samcli.NetUserModalsGet
+@ stdcall NetUserModalsSet(wstr long ptr ptr) samcli.NetUserModalsSet
+@ stdcall NetUserSetGroups(wstr wstr long ptr long) samcli.NetUserSetGroups
+@ stdcall NetUserSetInfo(wstr wstr long ptr ptr) samcli.NetUserSetInfo
+@ stdcall NetValidatePasswordPolicy(wstr ptr long ptr ptr) samcli.NetValidatePasswordPolicy
+@ stdcall NetValidatePasswordPolicyFree(ptr) samcli.NetValidatePasswordPolicyFree
 @ stdcall NetWkstaGetInfo(wstr long ptr)
 @ stub NetWkstaSetInfo
 @ stub NetWkstaTransportAdd

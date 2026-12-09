@@ -1,0 +1,5 @@
+TESTDLL   = samcli.dll
+IMPORTS   = samcli netapi32 netutils advapi32
+
+SOURCES = \
+	samcli.c

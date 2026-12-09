@@ -58,6 +58,85 @@ extern "C" {
 #define UF_USE_DES_KEY_ONLY                     0x200000
 #define UF_DONT_REQUIRE_PREAUTH                 0x400000
 #define UF_PASSWORD_EXPIRED                     0x800000
+#define UF_TRUSTED_TO_AUTHENTICATE_FOR_DELEGATION 0x1000000
+#define UF_NO_AUTH_DATA_REQUIRED                0x2000000
+#define UF_PARTIAL_SECRETS_ACCOUNT              0x4000000
+#define UF_USE_AES_KEYS                         0x8000000
+
+#define FILTER_TEMP_DUPLICATE_ACCOUNT           0x0001
+#define FILTER_NORMAL_ACCOUNT                   0x0002
+#define FILTER_INTERDOMAIN_TRUST_ACCOUNT        0x0008
+#define FILTER_WORKSTATION_TRUST_ACCOUNT        0x0010
+#define FILTER_SERVER_TRUST_ACCOUNT             0x0020
+
+#define AF_OP_PRINT                             0x1
+#define AF_OP_COMM                              0x2
+#define AF_OP_SERVER                            0x4
+#define AF_OP_ACCOUNTS                          0x8
+
+#define TIMEQ_FOREVER                           ((DWORD)-1)
+#define USER_MAXSTORAGE_UNLIMITED               ((DWORD)-1)
+#define USER_NO_LOGOFF                          ((DWORD)-1)
+#define UNITS_PER_DAY                           24
+#define UNITS_PER_WEEK                          (UNITS_PER_DAY * 7)
+
+#define UAS_ROLE_STANDALONE                     0
+#define UAS_ROLE_MEMBER                         1
+#define UAS_ROLE_BACKUP                         2
+#define UAS_ROLE_PRIMARY                        3
+
+#define LG_INCLUDE_INDIRECT                     0x0001
+
+#define ENCRYPTED_PWLEN                         16
+
+#define PARM_ERROR_NONE                         0
+#define PARM_ERROR_UNKNOWN                      ((DWORD)-1)
+
+#define USER_NAME_PARMNUM                       1
+#define USER_PASSWORD_PARMNUM                   3
+#define USER_PASSWORD_AGE_PARMNUM               4
+#define USER_PRIV_PARMNUM                       5
+#define USER_HOME_DIR_PARMNUM                   6
+#define USER_COMMENT_PARMNUM                    7
+#define USER_FLAGS_PARMNUM                      8
+#define USER_SCRIPT_PATH_PARMNUM                9
+#define USER_AUTH_FLAGS_PARMNUM                 10
+#define USER_FULL_NAME_PARMNUM                  11
+#define USER_USR_COMMENT_PARMNUM                12
+#define USER_PARMS_PARMNUM                      13
+#define USER_WORKSTATIONS_PARMNUM               14
+#define USER_LAST_LOGON_PARMNUM                 15
+#define USER_LAST_LOGOFF_PARMNUM                16
+#define USER_ACCT_EXPIRES_PARMNUM               17
+#define USER_MAX_STORAGE_PARMNUM                18
+#define USER_UNITS_PER_WEEK_PARMNUM             19
+#define USER_LOGON_HOURS_PARMNUM                20
+#define USER_PAD_PW_COUNT_PARMNUM               21
+#define USER_NUM_LOGONS_PARMNUM                 22
+#define USER_LOGON_SERVER_PARMNUM               23
+#define USER_COUNTRY_CODE_PARMNUM               24
+#define USER_CODE_PAGE_PARMNUM                  25
+#define USER_PRIMARY_GROUP_PARMNUM              51
+#define USER_PROFILE_PARMNUM                    52
+#define USER_HOME_DIR_DRIVE_PARMNUM             53
+#define USER_PASSWORD_EXPIRED_PARMNUM           54
+
+#define GROUP_NAME_PARMNUM                      1
+#define GROUP_COMMENT_PARMNUM                   2
+#define GROUP_ATTRIBUTES_PARMNUM                3
+
+#define MODALS_MIN_PASSWD_LEN_PARMNUM           1
+#define MODALS_MAX_PASSWD_AGE_PARMNUM           2
+#define MODALS_MIN_PASSWD_AGE_PARMNUM           3
+#define MODALS_FORCE_LOGOFF_PARMNUM             4
+#define MODALS_PASSWD_HIST_LEN_PARMNUM          5
+#define MODALS_ROLE_PARMNUM                     6
+#define MODALS_PRIMARY_PARMNUM                  7
+#define MODALS_DOMAIN_NAME_PARMNUM              8
+#define MODALS_DOMAIN_ID_PARMNUM                9
+#define MODALS_LOCKOUT_DURATION_PARMNUM         10
+#define MODALS_LOCKOUT_OBSERVATION_WINDOW_PARMNUM 11
+#define MODALS_LOCKOUT_THRESHOLD_PARMNUM        12
 
 
 #define UF_MACHINE_ACCOUNT_MASK ( \
@@ -268,6 +347,37 @@ typedef struct _USER_INFO_20 {
     DWORD usri20_user_id;
 } USER_INFO_20, *PUSER_INFO_20, *LPUSER_INFO_20;
 
+typedef struct _USER_INFO_21 {
+    BYTE usri21_password[ENCRYPTED_PWLEN];
+} USER_INFO_21, *PUSER_INFO_21, *LPUSER_INFO_21;
+
+typedef struct _USER_INFO_22 {
+    LPWSTR usri22_name;
+    BYTE usri22_password[ENCRYPTED_PWLEN];
+    DWORD usri22_password_age;
+    DWORD usri22_priv;
+    LPWSTR usri22_home_dir;
+    LPWSTR usri22_comment;
+    DWORD usri22_flags;
+    LPWSTR usri22_script_path;
+    DWORD usri22_auth_flags;
+    LPWSTR usri22_full_name;
+    LPWSTR usri22_usr_comment;
+    LPWSTR usri22_parms;
+    LPWSTR usri22_workstations;
+    DWORD usri22_last_logon;
+    DWORD usri22_last_logoff;
+    DWORD usri22_acct_expires;
+    DWORD usri22_max_storage;
+    DWORD usri22_units_per_week;
+    PBYTE usri22_logon_hours;
+    DWORD usri22_bad_pw_count;
+    DWORD usri22_num_logons;
+    LPWSTR usri22_logon_server;
+    DWORD usri22_country_code;
+    DWORD usri22_code_page;
+} USER_INFO_22, *PUSER_INFO_22, *LPUSER_INFO_22;
+
 typedef struct _USER_INFO_23 {
     LPWSTR usri23_name;
     LPWSTR usri23_full_name;
@@ -275,6 +385,14 @@ typedef struct _USER_INFO_23 {
     DWORD usri23_flags;
     PSID usri23_user_sid;
 } USER_INFO_23, *PUSER_INFO_23, *LPUSER_INFO_23;
+
+typedef struct _USER_INFO_24 {
+    BOOL usri24_internet_identity;
+    DWORD usri24_flags;
+    LPWSTR usri24_internet_provider_name;
+    LPWSTR usri24_internet_principal_name;
+    PSID usri24_user_sid;
+} USER_INFO_24, *PUSER_INFO_24, *LPUSER_INFO_24;
 
 typedef struct _USER_INFO_1003 {
     LPWSTR  usri1003_password;
@@ -381,6 +499,74 @@ typedef struct _USER_MODALS_INFO_3 {
     DWORD usrmod3_lockout_threshold;
 } USER_MODALS_INFO_3, *PUSER_MODALS_INFO_3, *LPUSER_MODALS_INFO_3;
 
+typedef struct _USER_MODALS_INFO_1001 {
+    DWORD usrmod1001_min_passwd_len;
+} USER_MODALS_INFO_1001, *PUSER_MODALS_INFO_1001, *LPUSER_MODALS_INFO_1001;
+
+typedef struct _USER_MODALS_INFO_1002 {
+    DWORD usrmod1002_max_passwd_age;
+} USER_MODALS_INFO_1002, *PUSER_MODALS_INFO_1002, *LPUSER_MODALS_INFO_1002;
+
+typedef struct _USER_MODALS_INFO_1003 {
+    DWORD usrmod1003_min_passwd_age;
+} USER_MODALS_INFO_1003, *PUSER_MODALS_INFO_1003, *LPUSER_MODALS_INFO_1003;
+
+typedef struct _USER_MODALS_INFO_1004 {
+    DWORD usrmod1004_force_logoff;
+} USER_MODALS_INFO_1004, *PUSER_MODALS_INFO_1004, *LPUSER_MODALS_INFO_1004;
+
+typedef struct _USER_MODALS_INFO_1005 {
+    DWORD usrmod1005_password_hist_len;
+} USER_MODALS_INFO_1005, *PUSER_MODALS_INFO_1005, *LPUSER_MODALS_INFO_1005;
+
+typedef struct _USER_MODALS_INFO_1006 {
+    DWORD usrmod1006_role;
+} USER_MODALS_INFO_1006, *PUSER_MODALS_INFO_1006, *LPUSER_MODALS_INFO_1006;
+
+typedef struct _USER_MODALS_INFO_1007 {
+    LPWSTR usrmod1007_primary;
+} USER_MODALS_INFO_1007, *PUSER_MODALS_INFO_1007, *LPUSER_MODALS_INFO_1007;
+
+typedef struct _GROUP_INFO_0 {
+    LPWSTR grpi0_name;
+} GROUP_INFO_0, *PGROUP_INFO_0, *LPGROUP_INFO_0;
+
+typedef struct _GROUP_INFO_1 {
+    LPWSTR grpi1_name;
+    LPWSTR grpi1_comment;
+} GROUP_INFO_1, *PGROUP_INFO_1, *LPGROUP_INFO_1;
+
+typedef struct _GROUP_INFO_2 {
+    LPWSTR grpi2_name;
+    LPWSTR grpi2_comment;
+    DWORD grpi2_group_id;
+    DWORD grpi2_attributes;
+} GROUP_INFO_2, *PGROUP_INFO_2, *LPGROUP_INFO_2;
+
+typedef struct _GROUP_INFO_3 {
+    LPWSTR grpi3_name;
+    LPWSTR grpi3_comment;
+    PSID grpi3_group_sid;
+    DWORD grpi3_attributes;
+} GROUP_INFO_3, *PGROUP_INFO_3, *LPGROUP_INFO_3;
+
+typedef struct _GROUP_INFO_1002 {
+    LPWSTR grpi1002_comment;
+} GROUP_INFO_1002, *PGROUP_INFO_1002, *LPGROUP_INFO_1002;
+
+typedef struct _GROUP_INFO_1005 {
+    DWORD grpi1005_attributes;
+} GROUP_INFO_1005, *PGROUP_INFO_1005, *LPGROUP_INFO_1005;
+
+typedef struct _GROUP_USERS_INFO_0 {
+    LPWSTR grui0_name;
+} GROUP_USERS_INFO_0, *PGROUP_USERS_INFO_0, *LPGROUP_USERS_INFO_0;
+
+typedef struct _GROUP_USERS_INFO_1 {
+    LPWSTR grui1_name;
+    DWORD grui1_attributes;
+} GROUP_USERS_INFO_1, *PGROUP_USERS_INFO_1, *LPGROUP_USERS_INFO_1;
+
 typedef struct _NET_DISPLAY_USER {
     LPWSTR usri1_name;
     LPWSTR usri1_comment;
@@ -443,6 +629,19 @@ typedef struct _LOCALGROUP_USERS_INFO_0 {
     LPWSTR lgrui0_name;
 } LOCALGROUP_USERS_INFO_0, *PLOCALGROUP_USERS_INFO_0, *LPLOCALGROUP_USERS_INFO_0;
 
+#define NET_VALIDATE_PASSWORD_LAST_SET       0x00000001
+#define NET_VALIDATE_BAD_PASSWORD_TIME       0x00000002
+#define NET_VALIDATE_LOCKOUT_TIME            0x00000004
+#define NET_VALIDATE_BAD_PASSWORD_COUNT      0x00000008
+#define NET_VALIDATE_PASSWORD_HISTORY_LENGTH 0x00000010
+#define NET_VALIDATE_PASSWORD_HISTORY        0x00000020
+
+typedef enum _NET_VALIDATE_PASSWORD_TYPE {
+    NetValidateAuthentication = 1,
+    NetValidatePasswordChange,
+    NetValidatePasswordReset
+} NET_VALIDATE_PASSWORD_TYPE, *PNET_VALIDATE_PASSWORD_TYPE;
+
 typedef struct _NET_VALIDATE_PASSWORD_HASH {
     ULONG  Length;
     LPBYTE Hash;
@@ -463,6 +662,28 @@ typedef struct _NET_VALIDATE_OUTPUT_ARG {
     DWORD                ValidationStatus;
 } NET_VALIDATE_OUTPUT_ARG, *PNET_VALIDATE_OUTPUT_ARG;
 
+typedef struct _NET_VALIDATE_AUTHENTICATION_INPUT_ARG {
+    NET_VALIDATE_PERSISTED_FIELDS InputPersistedFields;
+    BOOLEAN PasswordMatched;
+} NET_VALIDATE_AUTHENTICATION_INPUT_ARG, *PNET_VALIDATE_AUTHENTICATION_INPUT_ARG;
+
+typedef struct _NET_VALIDATE_PASSWORD_CHANGE_INPUT_ARG {
+    NET_VALIDATE_PERSISTED_FIELDS InputPersistedFields;
+    LPWSTR ClearPassword;
+    LPWSTR UserAccountName;
+    NET_VALIDATE_PASSWORD_HASH HashedPassword;
+    BOOLEAN PasswordMatch;
+} NET_VALIDATE_PASSWORD_CHANGE_INPUT_ARG, *PNET_VALIDATE_PASSWORD_CHANGE_INPUT_ARG;
+
+typedef struct _NET_VALIDATE_PASSWORD_RESET_INPUT_ARG {
+    NET_VALIDATE_PERSISTED_FIELDS InputPersistedFields;
+    LPWSTR ClearPassword;
+    LPWSTR UserAccountName;
+    NET_VALIDATE_PASSWORD_HASH HashedPassword;
+    BOOLEAN PasswordMustChangeAtNextLogon;
+    BOOLEAN ClearLockout;
+} NET_VALIDATE_PASSWORD_RESET_INPUT_ARG, *PNET_VALIDATE_PASSWORD_RESET_INPUT_ARG;
+
 #define USER_PRIV_GUEST   0
 #define USER_PRIV_USER    1
 #define USER_PRIV_ADMIN   2
@@ -471,8 +692,18 @@ typedef struct _NET_VALIDATE_OUTPUT_ARG {
 #define LOCALGROUP_NAME_PARMNUM         1
 #define LOCALGROUP_COMMENT_PARMNUM      2
 
+NET_API_STATUS WINAPI NetGetAnyDCName(LPCWSTR,LPCWSTR,LPBYTE*);
 NET_API_STATUS WINAPI NetGetDCName(LPCWSTR,LPCWSTR,LPBYTE*);
-NET_API_STATUS WINAPI NetGroupEnum(LPCWSTR,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD,LPDWORD);
+NET_API_STATUS WINAPI NetGetDisplayInformationIndex(LPCWSTR,DWORD,LPCWSTR,LPDWORD);
+NET_API_STATUS WINAPI NetGroupAdd(LPCWSTR,DWORD,LPBYTE,LPDWORD);
+NET_API_STATUS WINAPI NetGroupAddUser(LPCWSTR,LPCWSTR,LPCWSTR);
+NET_API_STATUS WINAPI NetGroupDel(LPCWSTR,LPCWSTR);
+NET_API_STATUS WINAPI NetGroupDelUser(LPCWSTR,LPCWSTR,LPCWSTR);
+NET_API_STATUS WINAPI NetGroupEnum(LPCWSTR,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD,PDWORD_PTR);
+NET_API_STATUS WINAPI NetGroupGetInfo(LPCWSTR,LPCWSTR,DWORD,LPBYTE*);
+NET_API_STATUS WINAPI NetGroupGetUsers(LPCWSTR,LPCWSTR,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD,PDWORD_PTR);
+NET_API_STATUS WINAPI NetGroupSetInfo(LPCWSTR,LPCWSTR,DWORD,LPBYTE,LPDWORD);
+NET_API_STATUS WINAPI NetGroupSetUsers(LPCWSTR,LPCWSTR,DWORD,LPBYTE,DWORD);
 NET_API_STATUS WINAPI NetLocalGroupAdd(LPCWSTR,DWORD,LPBYTE,LPDWORD);
 NET_API_STATUS WINAPI NetLocalGroupAddMember(LPCWSTR,LPCWSTR,PSID);
 NET_API_STATUS WINAPI NetLocalGroupAddMembers(LPCWSTR,LPCWSTR,DWORD,LPBYTE,DWORD);
@@ -493,7 +724,10 @@ NET_API_STATUS WINAPI NetUserGetInfo(LPCWSTR,LPCWSTR,DWORD,LPBYTE*);
 NET_API_STATUS WINAPI NetUserGetGroups(LPCWSTR,LPCWSTR,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD);
 NET_API_STATUS WINAPI NetUserGetLocalGroups(LPCWSTR,LPCWSTR,DWORD,DWORD,LPBYTE*,DWORD,LPDWORD,LPDWORD);
 NET_API_STATUS WINAPI NetUserModalsGet(LPCWSTR,DWORD,LPBYTE*);
-NET_API_STATUS WINAPI NetValidatePasswordPolicy(LPCWSTR, LPVOID, DWORD, LPVOID, LPVOID*);
+NET_API_STATUS WINAPI NetUserModalsSet(LPCWSTR,DWORD,LPBYTE,LPDWORD);
+NET_API_STATUS WINAPI NetUserSetGroups(LPCWSTR,LPCWSTR,DWORD,LPBYTE,DWORD);
+NET_API_STATUS WINAPI NetUserSetInfo(LPCWSTR,LPCWSTR,DWORD,LPBYTE,LPDWORD);
+NET_API_STATUS WINAPI NetValidatePasswordPolicy(LPCWSTR,LPVOID,NET_VALIDATE_PASSWORD_TYPE,LPVOID,LPVOID*);
 NET_API_STATUS WINAPI NetValidatePasswordPolicyFree(LPVOID*);
 
 

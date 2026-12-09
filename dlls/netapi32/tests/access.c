@@ -109,16 +109,13 @@ static void run_usergetinfo_tests(void)
     ok(rc == ERROR_INVALID_LEVEL,"Invalid Level: rc=%ld\n",rc);
     rc = NetUserGetInfo(NULL, L"Nonexistent User", 0, (BYTE **)&ui0);
     ok(rc == NERR_UserNotFound,"Invalid User Name: rc=%ld\n",rc);
-    todo_wine {
-        /* FIXME - Currently Wine can't verify whether the network path is good or bad */
-        rc = NetUserGetInfo(L"\\\\Ba  path", L"testuser", 0, (BYTE **)&ui0);
-        ok(rc == ERROR_BAD_NETPATH ||
-           rc == ERROR_NETWORK_UNREACHABLE ||
-           rc == RPC_S_SERVER_UNAVAILABLE ||
-           rc == NERR_WkstaNotStarted || /* workstation service not running */
-           rc == RPC_S_INVALID_NET_ADDR, /* Some Win7 */
-           "Bad Network Path: rc=%ld\n",rc);
-    }
+    rc = NetUserGetInfo(L"\\\\Ba  path", L"testuser", 0, (BYTE **)&ui0);
+    ok(rc == ERROR_BAD_NETPATH ||
+       rc == ERROR_NETWORK_UNREACHABLE ||
+       rc == RPC_S_SERVER_UNAVAILABLE ||
+       rc == NERR_WkstaNotStarted || /* workstation service not running */
+       rc == RPC_S_INVALID_NET_ADDR, /* Some Win7 */
+       "Bad Network Path: rc=%ld\n",rc);
     rc = NetUserGetInfo(L"", L"testuser", 0, (BYTE **)&ui0);
     ok(rc == ERROR_BAD_NETPATH || rc == NERR_Success,
        "Bad Network Path: rc=%ld\n",rc);
