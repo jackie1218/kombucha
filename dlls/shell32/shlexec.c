@@ -28,6 +28,8 @@
 
 #define COBJMACROS
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winerror.h"
@@ -41,6 +43,7 @@
 #include "shresdef.h"
 
 #include "wine/debug.h"
+#include "wine/portal.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(exec);
 
@@ -1897,29 +1900,54 @@ static BOOL SHELL_execute( LPSHELLEXECUTEINFOW sei, SHELL_ExecuteW32 execfunc )
     }
     else if (PathIsDirectoryW(lpFile))
     {
-        WCHAR wExec[MAX_PATH];
-        WCHAR * lpQuotedFile = malloc( sizeof(WCHAR) * (lstrlenW(lpFile) + 3) );
+        BOOL portal_handled = FALSE;
 
-        if (lpQuotedFile)
+        if (!sei_tmp.lpVerb || !sei_tmp.lpVerb[0] ||
+            !wcsicmp( sei_tmp.lpVerb, L"open" ) ||
+            !wcsicmp( sei_tmp.lpVerb, L"explore" ))
         {
-            retval = SHELL_FindExecutable( sei_tmp.lpDirectory, L"explorer",
-                                           L"open", wExec, MAX_PATH,
-                                           NULL, &env, NULL, NULL );
-            if (retval > 32)
+            NTSTATUS status = __wine_portal_open_file( sei_tmp.hwnd, lpFile,
+                                                       WINE_PORTAL_OPEN_DIRECTORY_ONLY );
+            if (status == STATUS_SUCCESS)
             {
-                lstrcpyW(lpQuotedFile, L"\"");
-                lstrcatW(lpQuotedFile, lpFile);
-                lstrcatW(lpQuotedFile, L"\"");
-                retval = SHELL_quote_and_execute( wExec, lpQuotedFile,
-                                                  wszKeyname,
-                                                  wszApplicationName, env,
-                                                  &sei_tmp, sei, execfunc );
-                free( env );
+                retval = 33;
+                portal_handled = TRUE;
             }
-            free( lpQuotedFile );
+            else if (status == STATUS_CANCELLED)
+            {
+                SetLastError( ERROR_CANCELLED );
+                retval = SE_ERR_ACCESSDENIED;
+                sei_tmp.fMask |= SEE_MASK_FLAG_NO_UI;
+                portal_handled = TRUE;
+            }
         }
-        else
-            retval = 0; /* Out of memory */
+
+        if (!portal_handled)
+        {
+            WCHAR wExec[MAX_PATH];
+            WCHAR * lpQuotedFile = malloc( sizeof(WCHAR) * (lstrlenW(lpFile) + 3) );
+
+            if (lpQuotedFile)
+            {
+                retval = SHELL_FindExecutable( sei_tmp.lpDirectory, L"explorer",
+                                               L"open", wExec, MAX_PATH,
+                                               NULL, &env, NULL, NULL );
+                if (retval > 32)
+                {
+                    lstrcpyW(lpQuotedFile, L"\"");
+                    lstrcatW(lpQuotedFile, lpFile);
+                    lstrcatW(lpQuotedFile, L"\"");
+                    retval = SHELL_quote_and_execute( wExec, lpQuotedFile,
+                                                      wszKeyname,
+                                                      wszApplicationName, env,
+                                                      &sei_tmp, sei, execfunc );
+                    free( env );
+                }
+                free( lpQuotedFile );
+            }
+            else
+                retval = 0; /* Out of memory */
+        }
     }
     else if (PathIsURLW(lpFile))    /* File not found, check for URL */
     {

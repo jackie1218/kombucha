@@ -1143,6 +1143,7 @@ SOURCES = \
 	wine/opengl_driver.h \
 	wine/orpc.idl \
 	wine/plugplay.idl \
+	wine/portal.h \
 	wine/rbtree.h \
 	wine/schrpc.idl \
 	wine/server.h \

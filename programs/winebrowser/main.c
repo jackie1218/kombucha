@@ -42,6 +42,7 @@
 #include <string.h>
 
 #include <ntstatus.h>
+#define WIN32_NO_STATUS
 #include <windows.h>
 #include <winternl.h>
 #include <shlwapi.h>
@@ -50,6 +51,7 @@
 #include <ddeml.h>
 
 #include "wine/debug.h"
+#include "wine/portal.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winebrowser);
 
@@ -111,6 +113,20 @@ static LSTATUS get_commands( HKEY key, const WCHAR *value, WCHAR *buffer, DWORD 
     return res;
 }
 
+static BOOL has_custom_commands( const WCHAR *value, WCHAR *buffer, DWORD size )
+{
+    HKEY key;
+    LONG r;
+
+    /* @@ Wine registry key: HKCU\Software\Wine\WineBrowser */
+    if (!(r = RegOpenKeyW( HKEY_CURRENT_USER, L"Software\\Wine\\WineBrowser", &key )))
+    {
+        r = get_commands( key, value, buffer, size );
+        RegCloseKey( key );
+    }
+    return r == ERROR_SUCCESS;
+}
+
 static int open_http_url( const WCHAR *url )
 {
     static const WCHAR defaultbrowsers[] =
@@ -122,18 +138,18 @@ static int open_http_url( const WCHAR *url )
         "opera\0"
         "dillo\0";
     WCHAR browsers[256];
-    HKEY key;
-    LONG r;
 
-    /* @@ Wine registry key: HKCU\Software\Wine\WineBrowser */
-    if  (!(r = RegOpenKeyW( HKEY_CURRENT_USER, L"Software\\Wine\\WineBrowser", &key )))
+    if (has_custom_commands( L"Browsers", browsers, sizeof(browsers) ))
+        return launch_app( browsers, url );
+
+    if (wcsnicmp( url, L"file:", 5 ))
     {
-        r = get_commands( key, L"Browsers", browsers, sizeof(browsers) );
-        RegCloseKey( key );
+        NTSTATUS status = __wine_portal_open_uri( NULL, url );
+        if (status == STATUS_SUCCESS || status == STATUS_CANCELLED)
+            return 0;
     }
-    if (r != ERROR_SUCCESS)
-        memcpy( browsers, defaultbrowsers, sizeof(defaultbrowsers) );
 
+    memcpy( browsers, defaultbrowsers, sizeof(defaultbrowsers) );
     return launch_app( browsers, url );
 }
 
@@ -146,18 +162,17 @@ static int open_mailto_url( const WCHAR *url )
         "thunderbird\0"
         "evolution\0";
     WCHAR mailers[256];
-    HKEY key;
-    LONG r;
 
-    /* @@ Wine registry key: HKCU\Software\Wine\WineBrowser */
-    if (!(r = RegOpenKeyW( HKEY_CURRENT_USER, L"Software\\Wine\\WineBrowser", &key )))
+    if (has_custom_commands( L"Mailers", mailers, sizeof(mailers) ))
+        return launch_app( mailers, url );
+
     {
-        r = get_commands( key, L"Mailers", mailers, sizeof(mailers) );
-        RegCloseKey( key );
+        NTSTATUS status = __wine_portal_open_uri( NULL, url );
+        if (status == STATUS_SUCCESS || status == STATUS_CANCELLED)
+            return 0;
     }
-    if (r != ERROR_SUCCESS)
-        memcpy( mailers, defaultmailers, sizeof(defaultmailers) );
 
+    memcpy( mailers, defaultmailers, sizeof(defaultmailers) );
     return launch_app( mailers, url );
 }
 
@@ -407,6 +422,25 @@ int wmain(int argc, WCHAR *argv[])
     IUri_GetScheme(uri, &scheme);
 
     if(scheme == URL_SCHEME_FILE) {
+        WCHAR browsers[256];
+        if (!has_custom_commands( L"Browsers", browsers, sizeof(browsers) ))
+        {
+            BSTR filename = NULL;
+            if (SUCCEEDED(IUri_GetPath(uri, &filename)) && filename)
+            {
+                if (GetFileAttributesW(filename) != INVALID_FILE_ATTRIBUTES)
+                {
+                    NTSTATUS status = __wine_portal_open_file(NULL, filename, 0);
+                    if (status == STATUS_SUCCESS || status == STATUS_CANCELLED)
+                    {
+                        SysFreeString(filename);
+                        IUri_Release(uri);
+                        return 0;
+                    }
+                }
+                SysFreeString(filename);
+            }
+        }
         display_uri = convert_file_uri(uri);
         if(!display_uri) {
             WINE_ERR("Failed to convert file URL to unix path\n");

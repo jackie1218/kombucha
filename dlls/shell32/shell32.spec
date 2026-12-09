@@ -493,3 +493,9 @@
 @ stdcall -private StrStrIW(wstr wstr) shlwapi.StrStrIW
 @ stdcall -private StrStrW(wstr wstr) shlwapi.StrStrW
 @ stdcall WOWShellExecute(long str str str str long ptr)
+
+# Wine extensions
+@ cdecl __wine_portal_open_file(ptr wstr long)
+@ cdecl __wine_portal_open_directory(ptr wstr)
+@ cdecl __wine_portal_open_uri(ptr wstr)
+@ cdecl __wine_portal_file_chooser(ptr)

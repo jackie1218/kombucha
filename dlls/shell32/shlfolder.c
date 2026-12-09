@@ -27,6 +27,8 @@
 #include <stdio.h>
 
 #define COBJMACROS
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "winerror.h"
 #include "windef.h"
 #include "winbase.h"
@@ -41,6 +43,7 @@
 #include "shell32_main.h"
 #include "shlwapi.h"
 #include "wine/debug.h"
+#include "wine/portal.h"
 #include "shfldr.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL (shell);
@@ -662,6 +665,36 @@ HRESULT WINAPI SHOpenFolderAndSelectItems(PCIDLIST_ABSOLUTE pidlFolder, UINT cid
 
     if (flags & OFASI_EDIT && cidl > 1)
         flags &= ~OFASI_EDIT;
+
+    if (!(flags & OFASI_EDIT))
+    {
+        WCHAR target_path[MAX_PATH];
+
+        target_path[0] = 0;
+        if (!cidl)
+        {
+            SHGetPathFromIDListW(pidlFolder, target_path);
+        }
+        else if (apidl && apidl[0])
+        {
+            const ITEMIDLIST *rel = ILFindChild(pidlFolder, apidl[0]);
+            LPITEMIDLIST full_child = ILCombine(pidlFolder, rel ? rel : apidl[0]);
+            if (full_child)
+            {
+                SHGetPathFromIDListW(full_child, target_path);
+                ILFree(full_child);
+            }
+        }
+
+        if (target_path[0])
+        {
+            NTSTATUS status = __wine_portal_open_directory(NULL, target_path);
+            if (status == STATUS_SUCCESS)
+                return S_OK;
+            if (status == STATUS_CANCELLED)
+                return HRESULT_FROM_WIN32(ERROR_CANCELLED);
+        }
+    }
 
     hr = CoCreateInstance(&CLSID_ShellWindows, NULL, CLSCTX_LOCAL_SERVER, &IID_IShellWindows,
                           (void **)&sw);

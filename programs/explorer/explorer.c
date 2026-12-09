@@ -22,6 +22,8 @@
 
 #define COBJMACROS
 
+#include <ntstatus.h>
+#define WIN32_NO_STATUS
 #include "wine/debug.h"
 #include "explorer_private.h"
 #include "resource.h"
@@ -34,6 +36,7 @@
 #include <shlwapi.h>
 #include <commoncontrols.h>
 #include <commctrl.h>
+#include "wine/portal.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(explorer);
 
@@ -911,6 +914,44 @@ static void parse_command_line(LPWSTR commandline,parameters_struct *parameters)
     }
 }
 
+static BOOL try_open_with_portal(const parameters_struct *parameters)
+{
+    WCHAR path[MAX_PATH];
+    NTSTATUS status;
+
+    if (parameters->selection[0])
+    {
+        if (parameters->selection[0] == ':' && parameters->selection[1] == ':')
+            return FALSE;
+        if (!GetFullPathNameW(parameters->selection, ARRAY_SIZE(path), path, NULL))
+            return FALSE;
+        status = __wine_portal_open_directory(NULL, path);
+        return status == STATUS_SUCCESS || status == STATUS_CANCELLED;
+    }
+
+    if (!parameters->root[0])
+    {
+        if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, path)) || !path[0])
+        {
+            if (!GetCurrentDirectoryW(ARRAY_SIZE(path), path))
+                return FALSE;
+        }
+        status = __wine_portal_open_file(NULL, path, WINE_PORTAL_OPEN_DIRECTORY_ONLY);
+        return status == STATUS_SUCCESS || status == STATUS_CANCELLED;
+    }
+
+    if (parameters->root[0] == ':' && parameters->root[1] == ':')
+        return FALSE;
+
+    if (!PathIsDirectoryW(parameters->root))
+        return FALSE;
+
+    if (!GetFullPathNameW(parameters->root, ARRAY_SIZE(path), path, NULL))
+        return FALSE;
+    status = __wine_portal_open_file(NULL, path, WINE_PORTAL_OPEN_DIRECTORY_ONLY);
+    return status == STATUS_SUCCESS || status == STATUS_CANCELLED;
+}
+
 int WINAPI wWinMain(HINSTANCE hinstance,
                     HINSTANCE previnstance,
                     LPWSTR cmdline,
@@ -924,6 +965,8 @@ int WINAPI wWinMain(HINSTANCE hinstance,
     memset(&parameters,0,sizeof(parameters));
     explorer_hInstance = hinstance;
     parse_command_line(cmdline,&parameters);
+    if (try_open_with_portal(&parameters))
+        ExitProcess(EXIT_SUCCESS);
     hres = OleInitialize(NULL);
     if(FAILED(hres))
     {

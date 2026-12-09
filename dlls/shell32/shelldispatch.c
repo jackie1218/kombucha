@@ -2262,18 +2262,60 @@ static HRESULT WINAPI ShellDispatch_Windows(IShellDispatch6 *iface,
     return E_NOTIMPL;
 }
 
+static HRESULT shell_dispatch_exec_folder(VARIANT dir, const WCHAR *verb)
+{
+    SHELLEXECUTEINFOW sei = { sizeof(sei) };
+    LPITEMIDLIST pidl = NULL;
+    VARIANT var;
+    HRESULT hr;
+
+    VariantInit(&var);
+    switch (V_VT(&dir))
+    {
+        case VT_I2:
+            if (FAILED(hr = VariantChangeType(&var, &dir, 0, VT_I4)))
+                return hr;
+            /* fallthrough */
+        case VT_I4:
+        {
+            int csidl = (V_VT(&var) == VT_I4) ? V_I4(&var) : V_I4(&dir);
+            if (FAILED(hr = SHGetFolderLocation(NULL, csidl, NULL, 0, &pidl)))
+                return hr;
+            sei.fMask = SEE_MASK_IDLIST;
+            sei.lpVerb = verb;
+            sei.lpIDList = pidl;
+            sei.nShow = SW_SHOWNORMAL;
+            break;
+        }
+        case VT_BSTR:
+            if (!V_BSTR(&dir) || !V_BSTR(&dir)[0])
+                return E_INVALIDARG;
+            sei.lpVerb = verb;
+            sei.lpFile = V_BSTR(&dir);
+            sei.nShow = SW_SHOWNORMAL;
+            break;
+        default:
+            WARN("Unsupported directory variant %s\n", debugstr_variant(&dir));
+            return E_INVALIDARG;
+    }
+
+    hr = ShellExecuteExW(&sei) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
+    ILFree(pidl);
+    return hr;
+}
+
 static HRESULT WINAPI ShellDispatch_Open(IShellDispatch6 *iface, VARIANT dir)
 {
-    FIXME("(%p,%s)\n", iface, debugstr_variant(&dir));
+    TRACE("(%p,%s)\n", iface, debugstr_variant(&dir));
 
-    return E_NOTIMPL;
+    return shell_dispatch_exec_folder(dir, L"open");
 }
 
 static HRESULT WINAPI ShellDispatch_Explore(IShellDispatch6 *iface, VARIANT dir)
 {
-    FIXME("(%p,%s)\n", iface, debugstr_variant(&dir));
+    TRACE("(%p,%s)\n", iface, debugstr_variant(&dir));
 
-    return E_NOTIMPL;
+    return shell_dispatch_exec_folder(dir, L"explore");
 }
 
 static HRESULT WINAPI ShellDispatch_MinimizeAll(IShellDispatch6 *iface)

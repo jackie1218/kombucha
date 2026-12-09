@@ -140,7 +140,8 @@ if [ -n "$modules" ]; then
     export WINEDLLOVERRIDES
 fi
 WINETEST_PLATFORM=${platform:-wine}
-export WINETEST_PLATFORM WINETEST_DEBUG
+WINE_XDG_PORTAL=${WINE_XDG_PORTAL:-0}
+export WINETEST_PLATFORM WINETEST_DEBUG WINE_XDG_PORTAL
 
 # WINETEST_WRAPPER is normally empty, but can be set by caller, e.g.
 #  WINETEST_WRAPPER=time

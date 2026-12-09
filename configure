@@ -2676,7 +2676,7 @@ Optional Packages:
   --without-capi          do not use CAPI (ISDN support)
   --without-coreaudio     do not use the CoreAudio sound support
   --without-cups          do not use CUPS
-  --without-dbus          do not use DBus (dynamic device support)
+  --without-dbus          do not use DBus (dynamic device and portal support)
   --without-ffmpeg        do not use the FFmpeg library
   --without-fontconfig    do not use fontconfig
   --without-freetype      do not use the FreeType library
@@ -17398,9 +17398,9 @@ case $host_os in
   *) if test "x$ac_cv_lib_soname_dbus_1" = "x"
 then :
   case "x$with_dbus" in
-  x)   as_fn_append wine_notices "|libdbus ${notice_platform}development files not found, no dynamic device support." ;;
+  x)   as_fn_append wine_notices "|libdbus ${notice_platform}development files not found, no dynamic device or portal support." ;;
   xno) ;;
-  *)   as_fn_error $? "libdbus ${notice_platform}development files not found, no dynamic device support.
+  *)   as_fn_error $? "libdbus ${notice_platform}development files not found, no dynamic device or portal support.
 This is an error since --with-dbus was requested." "$LINENO" 5 ;;
 esac
 
