@@ -1,5 +1,6 @@
 MODULE    = wevtapi.dll
 IMPORTLIB = wevtapi
+IMPORTS   = advapi32
 
 SOURCES = \
 	main.c
