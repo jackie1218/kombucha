@@ -19,6 +19,13 @@
  */
 
 HRESULT PropertyStore_CreateInstance(IUnknown *outer, REFIID riid, void **ppv);
+HRESULT PropertyStoreMarshalByValue_CreateInstance(IUnknown *outer, REFIID riid, void **ppv);
+BOOL propvar_is_valid(REFPROPVARIANT propvar);
+HRESULT propvar_parse_guid_w(const WCHAR *str, int len, GUID *guid);
+HRESULT propsys_get_property_description_by_key(const PROPERTYKEY *key, IPropertyDescription **desc);
+HRESULT propsys_format_generic(REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags, LPWSTR *display);
+HRESULT propsys_coerce_value(VARTYPE target_vt, PROPVARIANT *propvar);
+HRESULT propsys_is_value_canonical(VARTYPE target_vt, REFPROPVARIANT propvar);
 
 static inline const char *debugstr_propkey(const PROPERTYKEY *key)
 {

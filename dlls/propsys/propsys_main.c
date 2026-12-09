@@ -3,6 +3,7 @@
  *
  * Copyright 1997, 2002 Alexandre Julliard
  * Copyright 2008 James Hawkins
+ * Copyright 2026 Kombucha contributors
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -22,33 +23,52 @@
 #define COBJMACROS
 
 #include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 #include "windef.h"
 #include "winbase.h"
+#include "winnls.h"
+#include "winuser.h"
 #include "objbase.h"
 #include "rpcproxy.h"
+#include "shlwapi.h"
 #include "propsys.h"
 #include "propkey.h"
+#include "propvarutil.h"
 #include "wine/debug.h"
 
 #include "propsys_private.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(propsys);
 
+#define MIN_CANONICAL_FILETIME 0x000000c92a69c000ULL
+
+static HRESULT check_com_initialized(void)
+{
+    APTTYPE type;
+    APTTYPEQUALIFIER qualifier;
+    return CoGetApartmentType(&type, &qualifier);
+}
+
 static HRESULT WINAPI ClassFactory_QueryInterface(IClassFactory *iface, REFIID riid, void **ppv)
 {
     *ppv = NULL;
 
-    if(IsEqualGUID(&IID_IUnknown, riid)) {
+    if (IsEqualGUID(&IID_IUnknown, riid))
+    {
         TRACE("(%p)->(IID_IUnknown %p)\n", iface, ppv);
         *ppv = iface;
-    }else if(IsEqualGUID(&IID_IClassFactory, riid)) {
+    }
+    else if (IsEqualGUID(&IID_IClassFactory, riid))
+    {
         TRACE("(%p)->(IID_IClassFactory %p)\n", iface, ppv);
         *ppv = iface;
     }
 
-    if(*ppv) {
-        IUnknown_AddRef((IUnknown*)*ppv);
+    if (*ppv)
+    {
+        IUnknown_AddRef((IUnknown *)*ppv);
         return S_OK;
     }
 
@@ -71,7 +91,6 @@ static ULONG WINAPI ClassFactory_Release(IClassFactory *iface)
 static HRESULT WINAPI ClassFactory_LockServer(IClassFactory *iface, BOOL fLock)
 {
     TRACE("(%p)->(%x)\n", iface, fLock);
-
     return S_OK;
 }
 
@@ -79,11 +98,11 @@ static HRESULT WINAPI InMemoryPropertyStoreFactory_CreateInstance(IClassFactory 
         REFIID riid, void **ppv)
 {
     TRACE("(%p %s %p)\n", outer, debugstr_guid(riid), ppv);
-
     return PropertyStore_CreateInstance(outer, riid, ppv);
 }
 
-static const IClassFactoryVtbl InMemoryPropertyStoreFactoryVtbl = {
+static const IClassFactoryVtbl InMemoryPropertyStoreFactoryVtbl =
+{
     ClassFactory_QueryInterface,
     ClassFactory_AddRef,
     ClassFactory_Release,
@@ -92,6 +111,24 @@ static const IClassFactoryVtbl InMemoryPropertyStoreFactoryVtbl = {
 };
 
 static IClassFactory InMemoryPropertyStoreFactory = { &InMemoryPropertyStoreFactoryVtbl };
+
+static HRESULT WINAPI InMemoryPropertyStoreMBVFactory_CreateInstance(IClassFactory *iface, IUnknown *outer,
+        REFIID riid, void **ppv)
+{
+    TRACE("(%p %s %p)\n", outer, debugstr_guid(riid), ppv);
+    return PropertyStoreMarshalByValue_CreateInstance(outer, riid, ppv);
+}
+
+static const IClassFactoryVtbl InMemoryPropertyStoreMBVFactoryVtbl =
+{
+    ClassFactory_QueryInterface,
+    ClassFactory_AddRef,
+    ClassFactory_Release,
+    InMemoryPropertyStoreMBVFactory_CreateInstance,
+    ClassFactory_LockServer
+};
+
+static IClassFactory InMemoryPropertyStoreMBVFactory = { &InMemoryPropertyStoreMBVFactoryVtbl };
 
 static IPropertySystem propsys;
 
@@ -122,9 +159,15 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
 {
     TRACE("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
 
-    if(IsEqualGUID(&CLSID_InMemoryPropertyStore, rclsid)) {
+    if (IsEqualGUID(&CLSID_InMemoryPropertyStore, rclsid))
+    {
         TRACE("(CLSID_InMemoryPropertyStore %s %p)\n", debugstr_guid(riid), ppv);
         return IClassFactory_QueryInterface(&InMemoryPropertyStoreFactory, riid, ppv);
+    }
+    if (IsEqualGUID(&CLSID_InMemoryPropertyStoreMarshalByValue, rclsid))
+    {
+        TRACE("(CLSID_InMemoryPropertyStoreMarshalByValue %s %p)\n", debugstr_guid(riid), ppv);
+        return IClassFactory_QueryInterface(&InMemoryPropertyStoreMBVFactory, riid, ppv);
     }
     if (IsEqualGUID(&CLSID_PropertySystem, rclsid))
     {
@@ -135,12 +178,427 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
     return PROPSYS_DllGetClassObject(rclsid, riid, ppv);
 }
 
+/* =========================================================================
+ * Generic Display Formatting & Canonical Coercion
+ * ========================================================================= */
+
+static WCHAR *alloc_sanitized_wide(const WCHAR *src)
+{
+    SIZE_T len, i, out_len = 0;
+    WCHAR *out;
+
+    if (!src) src = L"";
+    len = wcslen(src);
+    out = CoTaskMemAlloc((len + 1) * sizeof(WCHAR));
+    if (!out) return NULL;
+
+    for (i = 0; i < len; i++)
+    {
+        WCHAR ch = src[i];
+        if (ch == '\r')
+        {
+            if (i + 1 < len && src[i + 1] == '\n')
+                i++;
+            out[out_len++] = ' ';
+        }
+        else if (ch == '\n' || ch == '\t')
+        {
+            out[out_len++] = ' ';
+        }
+        else
+        {
+            out[out_len++] = ch;
+        }
+    }
+    out[out_len] = 0;
+    return out;
+}
+
+static HRESULT format_filetime_display(const FILETIME *ft, PROPDESC_FORMAT_FLAGS flags, LPWSTR *display)
+{
+    FILETIME local_ft;
+    SYSTEMTIME st;
+    WCHAR date_buf[128] = {0}, time_buf[128] = {0}, full_buf[260];
+    BOOL show_date = !(flags & PDFF_HIDEDATE);
+    BOOL show_time = !(flags & PDFF_HIDETIME);
+    DWORD date_flags = (flags & PDFF_LONGDATE) ? DATE_LONGDATE : DATE_SHORTDATE;
+    DWORD time_flags = (flags & PDFF_SHORTTIME) ? TIME_NOSECONDS : 0;
+
+    if (!FileTimeToLocalFileTime(ft, &local_ft) || !FileTimeToSystemTime(&local_ft, &st))
+        return E_FAIL;
+
+    if (show_date)
+        GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, date_flags, &st, NULL, date_buf, ARRAY_SIZE(date_buf), NULL);
+    if (show_time)
+        GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, time_flags, &st, NULL, time_buf, ARRAY_SIZE(time_buf));
+
+    if (show_date && date_buf[0] && show_time && time_buf[0])
+        swprintf(full_buf, ARRAY_SIZE(full_buf), L"%s %s", date_buf, time_buf);
+    else if (show_date && date_buf[0])
+        wcscpy(full_buf, date_buf);
+    else if (show_time && time_buf[0])
+        wcscpy(full_buf, time_buf);
+    else
+        full_buf[0] = 0;
+
+    *display = CoTaskMemAlloc((wcslen(full_buf) + 1) * sizeof(WCHAR));
+    if (!*display) return E_OUTOFMEMORY;
+    wcscpy(*display, full_buf);
+    return full_buf[0] ? S_OK : S_FALSE;
+}
+
+HRESULT propsys_format_generic(REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags, LPWSTR *display)
+{
+    VARTYPE base;
+    HRESULT hr;
+
+    if (!display)
+        return E_POINTER;
+    *display = NULL;
+
+    if (!propvar || !propvar_is_valid(propvar))
+        return E_INVALIDARG;
+
+    base = propvar->vt & VT_TYPEMASK;
+    if (base == VT_UNKNOWN || base == VT_STREAM || base == VT_STREAMED_OBJECT)
+        return E_INVALIDARG;
+
+    if (propvar->vt == VT_EMPTY || propvar->vt == VT_NULL)
+    {
+        *display = CoTaskMemAlloc(sizeof(WCHAR));
+        if (!*display) return E_OUTOFMEMORY;
+        (*display)[0] = 0;
+        return S_FALSE;
+    }
+
+    if (propvar->vt & (VT_VECTOR | VT_ARRAY))
+    {
+        ULONG count = PropVariantGetElementCount(propvar), i;
+        WCHAR **parts;
+        SIZE_T total = 0;
+        WCHAR *buf, *p;
+
+        if (count == 0)
+        {
+            *display = CoTaskMemAlloc(sizeof(WCHAR));
+            if (!*display) return E_OUTOFMEMORY;
+            (*display)[0] = 0;
+            return S_FALSE;
+        }
+
+        parts = calloc(count, sizeof(WCHAR *));
+        if (!parts) return E_OUTOFMEMORY;
+
+        hr = S_OK;
+        for (i = 0; i < count; i++)
+        {
+            PROPVARIANT elem;
+            hr = InitPropVariantFromPropVariantVectorElem(propvar, i, &elem);
+            if (SUCCEEDED(hr))
+            {
+                hr = propsys_format_generic(&elem, flags, &parts[i]);
+                PropVariantClear(&elem);
+            }
+            if (FAILED(hr)) break;
+            if (!parts[i])
+            {
+                parts[i] = CoTaskMemAlloc(sizeof(WCHAR));
+                if (!parts[i]) { hr = E_OUTOFMEMORY; break; }
+                parts[i][0] = 0;
+            }
+            total += wcslen(parts[i]);
+            if (i + 1 < count) total += 2;
+        }
+
+        if (SUCCEEDED(hr))
+        {
+            buf = CoTaskMemAlloc((total + 1) * sizeof(WCHAR));
+            if (!buf)
+                hr = E_OUTOFMEMORY;
+            else
+            {
+                p = buf;
+                for (i = 0; i < count; i++)
+                {
+                    SIZE_T l = wcslen(parts[i]);
+                    memcpy(p, parts[i], l * sizeof(WCHAR));
+                    p += l;
+                    if (i + 1 < count) { *p++ = ';'; *p++ = ' '; }
+                }
+                *p = 0;
+                *display = buf;
+                hr = buf[0] ? S_OK : S_FALSE;
+            }
+        }
+
+        for (i = 0; i < count; i++)
+            CoTaskMemFree(parts[i]);
+        free(parts);
+        return hr;
+    }
+
+    switch (propvar->vt)
+    {
+    case VT_LPWSTR:
+        *display = alloc_sanitized_wide(propvar->pwszVal);
+        if (!*display) return E_OUTOFMEMORY;
+        return (*display)[0] ? S_OK : S_FALSE;
+
+    case VT_BSTR:
+        *display = alloc_sanitized_wide(propvar->bstrVal);
+        if (!*display) return E_OUTOFMEMORY;
+        return (*display)[0] ? S_OK : S_FALSE;
+
+    case VT_LPSTR:
+    {
+        WCHAR *wide = NULL;
+        hr = PropVariantToStringAlloc(propvar, &wide);
+        if (FAILED(hr)) return hr;
+        *display = alloc_sanitized_wide(wide);
+        CoTaskMemFree(wide);
+        if (!*display) return E_OUTOFMEMORY;
+        return (*display)[0] ? S_OK : S_FALSE;
+    }
+
+    case VT_BOOL:
+    {
+        const WCHAR *s = (propvar->boolVal != VARIANT_FALSE) ? L"Yes" : L"No";
+        *display = CoTaskMemAlloc((wcslen(s) + 1) * sizeof(WCHAR));
+        if (!*display) return E_OUTOFMEMORY;
+        wcscpy(*display, s);
+        return S_OK;
+    }
+
+    case VT_FILETIME:
+        return format_filetime_display(&propvar->filetime, flags, display);
+
+    case VT_DATE:
+    {
+        FILETIME ft;
+        hr = PropVariantToFileTime(propvar, PSTF_UTC, &ft);
+        if (FAILED(hr)) return hr;
+        return format_filetime_display(&ft, flags, display);
+    }
+
+    default:
+        hr = PropVariantToStringAlloc(propvar, display);
+        if (SUCCEEDED(hr) && (!*display || !(*display)[0]))
+            return S_FALSE;
+        return hr;
+    }
+}
+
+static BOOL is_whitespace_only_w(const WCHAR *s)
+{
+    if (!s || !*s) return FALSE;
+    while (*s)
+    {
+        if (!IsCharSpaceW(*s))
+            return FALSE;
+        s++;
+    }
+    return TRUE;
+}
+
+HRESULT propsys_coerce_value(VARTYPE target_vt, PROPVARIANT *propvar)
+{
+    PROPVARIANT tmp;
+    HRESULT hr;
+
+    if (!propvar)
+        return E_INVALIDARG;
+
+    if (propvar->vt == VT_EMPTY)
+        return S_OK;
+
+    if (propvar->vt == VT_NULL)
+    {
+        propvar->vt = VT_EMPTY;
+        return S_OK;
+    }
+
+    if ((propvar->vt & (VT_VECTOR | VT_ARRAY)) && PropVariantGetElementCount(propvar) == 0)
+    {
+        PropVariantClear(propvar);
+        return S_OK;
+    }
+
+    /* Empty / whitespace-only string check */
+    if (propvar->vt == VT_LPWSTR || propvar->vt == VT_BSTR || propvar->vt == VT_LPSTR)
+    {
+        WCHAR *wide = NULL;
+        const WCHAR *s;
+
+        if (propvar->vt == VT_LPWSTR)
+            s = propvar->pwszVal;
+        else if (propvar->vt == VT_BSTR)
+            s = propvar->bstrVal;
+        else
+        {
+            if (!propvar->pszVal)
+                s = NULL;
+            else
+            {
+                hr = PropVariantToStringAlloc(propvar, &wide);
+                if (FAILED(hr))
+                {
+                    PropVariantClear(propvar);
+                    return TYPE_E_TYPEMISMATCH;
+                }
+                s = wide;
+            }
+        }
+
+        if (!s || !*s)
+        {
+            CoTaskMemFree(wide);
+            PropVariantClear(propvar);
+            return S_OK;
+        }
+        if (is_whitespace_only_w(s))
+        {
+            CoTaskMemFree(wide);
+            PropVariantClear(propvar);
+            return INPLACE_S_TRUNCATED;
+        }
+        CoTaskMemFree(wide);
+    }
+
+    /* Minimum canonical FILETIME check */
+    if (propvar->vt == VT_FILETIME)
+    {
+        ULARGE_INTEGER uli;
+        uli.LowPart = propvar->filetime.dwLowDateTime;
+        uli.HighPart = propvar->filetime.dwHighDateTime;
+        if (uli.QuadPart < MIN_CANONICAL_FILETIME)
+        {
+            PropVariantClear(propvar);
+            return INPLACE_S_TRUNCATED;
+        }
+    }
+
+    /* Structural string/vector coercion */
+    if (target_vt == VT_LPWSTR && (propvar->vt == (VT_VECTOR | VT_LPWSTR) || propvar->vt == (VT_VECTOR | VT_BSTR)))
+    {
+        WCHAR *joined = NULL;
+        hr = PropVariantToStringAlloc(propvar, &joined);
+        if (FAILED(hr))
+        {
+            PropVariantClear(propvar);
+            return TYPE_E_TYPEMISMATCH;
+        }
+        PropVariantClear(propvar);
+        propvar->vt = VT_LPWSTR;
+        propvar->pwszVal = joined;
+        return S_OK;
+    }
+
+    if (target_vt == (VT_VECTOR | VT_LPWSTR) &&
+        (propvar->vt == VT_LPWSTR || propvar->vt == VT_BSTR || propvar->vt == VT_LPSTR))
+    {
+        WCHAR *wide = NULL;
+        hr = PropVariantToStringAlloc(propvar, &wide);
+        if (SUCCEEDED(hr))
+        {
+            hr = InitPropVariantFromStringAsVector(wide, &tmp);
+            CoTaskMemFree(wide);
+        }
+        if (FAILED(hr))
+        {
+            PropVariantClear(propvar);
+            return TYPE_E_TYPEMISMATCH;
+        }
+        PropVariantClear(propvar);
+        if (tmp.vt == (VT_VECTOR | VT_LPWSTR) && tmp.calpwstr.cElems == 0)
+        {
+            PropVariantClear(&tmp);
+            return INPLACE_S_TRUNCATED;
+        }
+        *propvar = tmp;
+        return S_OK;
+    }
+
+    /* General type coercion */
+    if (target_vt != VT_NULL && target_vt != VT_EMPTY && propvar->vt != target_vt)
+    {
+        hr = PropVariantChangeType(&tmp, propvar, 0, target_vt);
+        if (FAILED(hr))
+        {
+            PropVariantClear(propvar);
+            return (hr == E_INVALIDARG) ? E_INVALIDARG : TYPE_E_TYPEMISMATCH;
+        }
+        PropVariantClear(propvar);
+        *propvar = tmp;
+
+        if (propvar->vt == VT_FILETIME)
+        {
+            ULARGE_INTEGER uli;
+            uli.LowPart = propvar->filetime.dwLowDateTime;
+            uli.HighPart = propvar->filetime.dwHighDateTime;
+            if (uli.QuadPart < MIN_CANONICAL_FILETIME)
+            {
+                PropVariantClear(propvar);
+                return INPLACE_S_TRUNCATED;
+            }
+        }
+    }
+
+    return S_OK;
+}
+
+HRESULT propsys_is_value_canonical(VARTYPE target_vt, REFPROPVARIANT propvar)
+{
+    if (!propvar || !propvar_is_valid(propvar))
+        return S_FALSE;
+
+    if (propvar->vt == VT_EMPTY)
+        return S_OK;
+
+    if (propvar->vt == VT_NULL)
+        return S_FALSE;
+
+    if ((propvar->vt & (VT_VECTOR | VT_ARRAY)) && PropVariantGetElementCount(propvar) == 0)
+        return S_FALSE;
+
+    if (target_vt != VT_NULL && target_vt != VT_EMPTY && propvar->vt != target_vt)
+        return S_FALSE;
+
+    if (propvar->vt == VT_LPWSTR)
+    {
+        if (!propvar->pwszVal || !propvar->pwszVal[0] || is_whitespace_only_w(propvar->pwszVal))
+            return S_FALSE;
+    }
+    else if (propvar->vt == VT_BSTR)
+    {
+        if (!propvar->bstrVal || !propvar->bstrVal[0] || is_whitespace_only_w(propvar->bstrVal))
+            return S_FALSE;
+    }
+    else if (propvar->vt == VT_FILETIME)
+    {
+        ULARGE_INTEGER uli;
+        uli.LowPart = propvar->filetime.dwLowDateTime;
+        uli.HighPart = propvar->filetime.dwHighDateTime;
+        if (uli.QuadPart < MIN_CANONICAL_FILETIME)
+            return S_FALSE;
+    }
+
+    return S_OK;
+}
+
+/* =========================================================================
+ * IPropertySystem implementation
+ * ========================================================================= */
+
+static HRESULT propdesc_get_by_name(const WCHAR *name, IPropertyDescription **desc);
+
 static HRESULT WINAPI propsys_QueryInterface(IPropertySystem *iface, REFIID riid, void **obj)
 {
     TRACE("(%p, %s, %p)\n", iface, debugstr_guid(riid), obj);
+    if (!obj) return E_POINTER;
     *obj = NULL;
 
-    if (IsEqualIID(riid, &IID_IPropertySystem) || IsEqualIID(riid, &IID_IUnknown)) {
+    if (IsEqualIID(riid, &IID_IPropertySystem) || IsEqualIID(riid, &IID_IUnknown))
+    {
         *obj = iface;
         IPropertySystem_AddRef(iface);
         return S_OK;
@@ -160,9 +618,6 @@ static ULONG WINAPI propsys_Release(IPropertySystem *iface)
     return 1;
 }
 
-static HRESULT propdesc_get_by_name( const WCHAR *name, IPropertyDescription **desc );
-static HRESULT propdesc_get_by_key( const PROPERTYKEY *key, IPropertyDescription **desc );
-
 static HRESULT WINAPI propsys_GetPropertyDescription(IPropertySystem *iface,
     REFPROPERTYKEY propkey, REFIID riid, void **ppv)
 {
@@ -174,15 +629,15 @@ static HRESULT WINAPI propsys_GetPropertyDescription(IPropertySystem *iface,
     if (!ppv)
         return E_INVALIDARG;
     *ppv = NULL;
-    hr = propdesc_get_by_key( propkey, &desc );
-    if (FAILED( hr ))
+    hr = propsys_get_property_description_by_key(propkey, &desc);
+    if (FAILED(hr))
     {
         FIXME("propkey not found %s\n", debugstr_propkey(propkey));
         return hr;
     }
 
-    hr = IPropertyDescription_QueryInterface( desc, riid, ppv );
-    IPropertyDescription_Release( desc );
+    hr = IPropertyDescription_QueryInterface(desc, riid, ppv);
+    IPropertyDescription_Release(desc);
     return hr;
 }
 
@@ -197,14 +652,17 @@ static HRESULT WINAPI propsys_GetPropertyDescriptionByName(IPropertySystem *ifac
     if (!ppv)
         return E_INVALIDARG;
     *ppv = NULL;
-    hr = propdesc_get_by_name( canonical_name, &desc );
-    if (FAILED( hr ))
+    if (!canonical_name)
+        return E_INVALIDARG;
+
+    hr = propdesc_get_by_name(canonical_name, &desc);
+    if (FAILED(hr))
     {
         FIXME("canonical_name not found %s\n", debugstr_w(canonical_name));
         return hr;
     }
-    hr = IPropertyDescription_QueryInterface( desc, riid, ppv );
-    IPropertyDescription_Release( desc );
+    hr = IPropertyDescription_QueryInterface(desc, riid, ppv);
+    IPropertyDescription_Release(desc);
     return hr;
 }
 
@@ -221,20 +679,64 @@ static HRESULT WINAPI propsys_EnumeratePropertyDescriptions(IPropertySystem *ifa
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propsys_FormatForDisplay(IPropertySystem *iface,
-    REFPROPERTYKEY key, REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags,
-    LPWSTR dest, DWORD destlen)
-{
-    FIXME("%p %p %x %p %ld: stub\n", key, propvar, flags, dest, destlen);
-    return E_NOTIMPL;
-}
-
 static HRESULT WINAPI propsys_FormatForDisplayAlloc(IPropertySystem *iface,
     REFPROPERTYKEY key, REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags,
     LPWSTR *text)
 {
-    FIXME("%p %p %x %p: stub\n", key, propvar, flags, text);
-    return E_NOTIMPL;
+    IPropertyDescription *desc = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %s, %p, %#x, %p)\n", iface, debugstr_propkey(key), propvar, flags, text);
+
+    if (!text)
+        return E_POINTER;
+    *text = NULL;
+
+    if (!propvar || !propvar_is_valid(propvar))
+        return E_INVALIDARG;
+
+    if (key && SUCCEEDED(propsys_get_property_description_by_key(key, &desc)))
+    {
+        hr = IPropertyDescription_FormatForDisplay(desc, propvar, flags, text);
+        IPropertyDescription_Release(desc);
+        return hr;
+    }
+
+    return propsys_format_generic(propvar, flags, text);
+}
+
+static HRESULT WINAPI propsys_FormatForDisplay(IPropertySystem *iface,
+    REFPROPERTYKEY key, REFPROPVARIANT propvar, PROPDESC_FORMAT_FLAGS flags,
+    LPWSTR dest, DWORD destlen)
+{
+    LPWSTR alloc = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %s, %p, %#x, %p, %lu)\n", iface, debugstr_propkey(key), propvar, flags, dest, destlen);
+
+    if (!dest)
+        return E_POINTER;
+    if (destlen == 0 || destlen > 0x7fffffff)
+    {
+        if (destlen != 0) dest[0] = 0;
+        return E_INVALIDARG;
+    }
+
+    dest[0] = 0;
+    hr = propsys_FormatForDisplayAlloc(iface, key, propvar, flags, &alloc);
+    if (FAILED(hr))
+        return hr;
+
+    if (wcslen(alloc) >= destlen)
+    {
+        dest[0] = 0;
+        CoTaskMemFree(alloc);
+        return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+    }
+
+    wcscpy(dest, alloc);
+    CoTaskMemFree(alloc);
+    return hr;
 }
 
 static HRESULT WINAPI propsys_RegisterPropertySchema(IPropertySystem *iface, LPCWSTR path)
@@ -249,10 +751,12 @@ static HRESULT WINAPI propsys_UnregisterPropertySchema(IPropertySystem *iface, L
 
 static HRESULT WINAPI propsys_RefreshPropertySchema(IPropertySystem *iface)
 {
-    return PSRefreshPropertySchema();
+    TRACE("(%p)\n", iface);
+    return S_OK;
 }
 
-static const IPropertySystemVtbl propsysvtbl = {
+static const IPropertySystemVtbl propsysvtbl =
+{
     propsys_QueryInterface,
     propsys_AddRef,
     propsys_Release,
@@ -269,15 +773,30 @@ static const IPropertySystemVtbl propsysvtbl = {
 
 static IPropertySystem propsys = { &propsysvtbl };
 
+/* =========================================================================
+ * Exported PS* API functions
+ * ========================================================================= */
+
 HRESULT WINAPI PSGetPropertySystem(REFIID riid, void **obj)
 {
+    HRESULT hr;
+
+    TRACE("(%s, %p)\n", debugstr_guid(riid), obj);
+
+    if (!obj)
+        return E_POINTER;
+    *obj = NULL;
+
+    hr = check_com_initialized();
+    if (FAILED(hr))
+        return CO_E_NOTINITIALIZED;
+
     return IPropertySystem_QueryInterface(&propsys, riid, obj);
 }
 
 HRESULT WINAPI PSRegisterPropertySchema(PCWSTR path)
 {
     FIXME("%s stub\n", debugstr_w(path));
-
     return S_OK;
 }
 
@@ -293,10 +812,30 @@ HRESULT WINAPI PSGetPropertyDescription(REFPROPERTYKEY propkey, REFIID riid, voi
     IPropertySystem *system;
 
     TRACE("%p, %p, %p\n", propkey, riid, ppv);
-    hr = IPropertySystem_QueryInterface(&propsys, &IID_IPropertySystem, (void **)&system);
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
     if (SUCCEEDED(hr))
     {
         hr = IPropertySystem_GetPropertyDescription(system, propkey, riid, ppv);
+        IPropertySystem_Release(system);
+    }
+    return hr;
+}
+
+HRESULT WINAPI PSGetPropertyDescriptionByName(LPCWSTR pszCanonicalName, REFIID riid, void **ppv)
+{
+    HRESULT hr;
+    IPropertySystem *system;
+
+    TRACE("(%s, %s, %p)\n", debugstr_w(pszCanonicalName), debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
+    if (SUCCEEDED(hr))
+    {
+        hr = IPropertySystem_GetPropertyDescriptionByName(system, pszCanonicalName, riid, ppv);
         IPropertySystem_Release(system);
     }
     return hr;
@@ -314,7 +853,7 @@ HRESULT WINAPI PSGetNameFromPropertyKey(REFPROPERTYKEY key, LPWSTR *name)
     IPropertySystem *system;
 
     TRACE("(%s, %p)\n", debugstr_propkey(key), name);
-    hr = IPropertySystem_QueryInterface(&propsys, &IID_IPropertySystem, (void **)&system);
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
     if (SUCCEEDED(hr))
     {
         IPropertyDescription *desc;
@@ -337,7 +876,7 @@ HRESULT WINAPI PSGetPropertyKeyFromName(PCWSTR name, PROPERTYKEY *key)
     IPropertySystem *system;
 
     TRACE("%s, %p\n", debugstr_w(name), debugstr_propkey(key));
-    hr = IPropertySystem_QueryInterface(&propsys, &IID_IPropertySystem, (void **)&system);
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
     if (SUCCEEDED(hr))
     {
         IPropertyDescription *desc;
@@ -355,8 +894,173 @@ HRESULT WINAPI PSGetPropertyKeyFromName(PCWSTR name, PROPERTYKEY *key)
 
 HRESULT WINAPI PSRefreshPropertySchema(void)
 {
-    FIXME("\n");
-    return S_OK;
+    IPropertySystem *system;
+    HRESULT hr;
+
+    TRACE("()\n");
+
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IPropertySystem_RefreshPropertySchema(system);
+    IPropertySystem_Release(system);
+    return hr;
+}
+
+HRESULT WINAPI PSFormatForDisplay(REFPROPERTYKEY propkey, REFPROPVARIANT propvar,
+                                  PROPDESC_FORMAT_FLAGS pdfFlags, LPWSTR pwszText, DWORD cchText)
+{
+    IPropertySystem *system;
+    HRESULT hr;
+
+    TRACE("(%s, %p, %#x, %p, %lu)\n", debugstr_propkey(propkey), propvar, pdfFlags, pwszText, cchText);
+
+    if (!pwszText)
+        return E_POINTER;
+    if (cchText == 0 || cchText > 0x7fffffff)
+    {
+        if (cchText != 0) pwszText[0] = 0;
+        return E_INVALIDARG;
+    }
+    pwszText[0] = 0;
+
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IPropertySystem_FormatForDisplay(system, propkey, propvar, pdfFlags, pwszText, cchText);
+    IPropertySystem_Release(system);
+    return hr;
+}
+
+HRESULT WINAPI PSFormatForDisplayAlloc(REFPROPERTYKEY key, REFPROPVARIANT propvar,
+                                       PROPDESC_FORMAT_FLAGS pdff, PWSTR *ppszDisplay)
+{
+    IPropertySystem *system;
+    HRESULT hr;
+
+    TRACE("(%s, %p, %#x, %p)\n", debugstr_propkey(key), propvar, pdff, ppszDisplay);
+
+    if (!ppszDisplay)
+        return E_POINTER;
+    *ppszDisplay = NULL;
+
+    hr = PSGetPropertySystem(&IID_IPropertySystem, (void **)&system);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IPropertySystem_FormatForDisplayAlloc(system, key, propvar, pdff, ppszDisplay);
+    IPropertySystem_Release(system);
+    return hr;
+}
+
+HRESULT WINAPI PSGetPropertyValue(IPropertyStore *pps, IPropertyDescription *ppd, PROPVARIANT *ppropvar)
+{
+    PROPERTYKEY pkey;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p)\n", pps, ppd, ppropvar);
+
+    if (!ppropvar)
+        return E_POINTER;
+    PropVariantInit(ppropvar);
+
+    if (!pps || !ppd)
+        return E_INVALIDARG;
+
+    hr = IPropertyDescription_GetPropertyKey(ppd, &pkey);
+    if (SUCCEEDED(hr))
+        hr = IPropertyStore_GetValue(pps, &pkey, ppropvar);
+    return hr;
+}
+
+HRESULT WINAPI PSSetPropertyValue(IPropertyStore *pps, IPropertyDescription *ppd, REFPROPVARIANT propvar)
+{
+    PROPERTYKEY pkey;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p)\n", pps, ppd, propvar);
+
+    if (!pps || !ppd || !propvar)
+        return E_INVALIDARG;
+
+    hr = IPropertyDescription_GetPropertyKey(ppd, &pkey);
+    if (SUCCEEDED(hr))
+        hr = IPropertyStore_SetValue(pps, &pkey, propvar);
+    return hr;
+}
+
+HRESULT WINAPI PSFormatPropertyValue(IPropertyStore *pps, IPropertyDescription *ppd,
+                                     PROPDESC_FORMAT_FLAGS pdff, LPWSTR *ppszDisplay)
+{
+    PROPVARIANT pv;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %#x, %p)\n", pps, ppd, pdff, ppszDisplay);
+
+    if (!ppszDisplay)
+        return E_POINTER;
+    *ppszDisplay = NULL;
+
+    if (!pps || !ppd)
+        return E_INVALIDARG;
+
+    hr = PSGetPropertyValue(pps, ppd, &pv);
+    if (SUCCEEDED(hr))
+    {
+        hr = IPropertyDescription_FormatForDisplay(ppd, &pv, pdff, ppszDisplay);
+        PropVariantClear(&pv);
+    }
+    return hr;
+}
+
+HRESULT WINAPI PSCoerceToCanonicalValue(REFPROPERTYKEY key, PROPVARIANT *ppropvar)
+{
+    IPropertyDescription *desc = NULL;
+    HRESULT hr;
+
+    TRACE("(%s, %p)\n", debugstr_propkey(key), ppropvar);
+
+    if (!key || !ppropvar)
+        return E_INVALIDARG;
+
+    hr = propsys_get_property_description_by_key(key, &desc);
+    if (FAILED(hr))
+        return S_FALSE;
+
+    hr = IPropertyDescription_CoerceToCanonicalValue(desc, ppropvar);
+    IPropertyDescription_Release(desc);
+    return hr;
+}
+
+HRESULT WINAPI PSGetImageReferenceForValue(REFPROPERTYKEY propkey, REFPROPVARIANT propvar, PWSTR *ppszImageRes)
+{
+    IPropertyDescription *desc = NULL;
+    IPropertyDescription2 *desc2 = NULL;
+    HRESULT hr;
+
+    TRACE("(%s, %p, %p)\n", debugstr_propkey(propkey), propvar, ppszImageRes);
+
+    if (!ppszImageRes)
+        return E_POINTER;
+    *ppszImageRes = NULL;
+
+    if (!propkey || !propvar)
+        return E_INVALIDARG;
+
+    hr = propsys_get_property_description_by_key(propkey, &desc);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IPropertyDescription_QueryInterface(desc, &IID_IPropertyDescription2, (void **)&desc2);
+    IPropertyDescription_Release(desc);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IPropertyDescription2_GetImageReferenceForValue(desc2, propvar, ppszImageRes);
+    IPropertyDescription2_Release(desc2);
+    return hr;
 }
 
 HRESULT WINAPI PSStringFromPropertyKey(REFPROPERTYKEY pkey, LPWSTR psz, UINT cch)
@@ -464,12 +1168,8 @@ static BOOL validate_indices(LPCWSTR s, int min, int max)
     return TRUE;
 }
 
-/* Adapted from CLSIDFromString helper in dlls/ole32/compobj.c and
- * UuidFromString in dlls/rpcrt4/rpcrt4_main.c. */
 static BOOL string_to_guid(LPCWSTR s, LPGUID id)
 {
-    /* in form {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX} */
-
     if (!validate_indices(s, 0, 8)) return FALSE;
     id->Data1 = (hex2bin[s[1]] << 28 | hex2bin[s[2]] << 24 | hex2bin[s[3]] << 20 | hex2bin[s[4]] << 16 |
                  hex2bin[s[5]] << 12 | hex2bin[s[6]] << 8  | hex2bin[s[7]] << 4  | hex2bin[s[8]]);
@@ -477,8 +1177,6 @@ static BOOL string_to_guid(LPCWSTR s, LPGUID id)
     id->Data2 = hex2bin[s[10]] << 12 | hex2bin[s[11]] << 8 | hex2bin[s[12]] << 4 | hex2bin[s[13]];
     if (!validate_indices(s, 15, 19)) return FALSE;
     id->Data3 = hex2bin[s[15]] << 12 | hex2bin[s[16]] << 8 | hex2bin[s[17]] << 4 | hex2bin[s[18]];
-
-    /* these are just sequential bytes */
 
     if (!validate_indices(s, 20, 21)) return FALSE;
     id->Data4[0] = hex2bin[s[20]] << 4 | hex2bin[s[21]];
@@ -520,8 +1218,6 @@ HRESULT WINAPI PSPropertyKeyFromString(LPCWSTR pszString, PROPERTYKEY *pkey)
     if (!*pszString)
         return E_INVALIDARG;
 
-    /* Only the space seems to be recognized as whitespace. The comma is only
-     * recognized once and processing terminates if another comma is found. */
     while (*pszString == ' ' || *pszString == ',')
     {
         if (*pszString == ',')
@@ -537,10 +1233,6 @@ HRESULT WINAPI PSPropertyKeyFromString(LPCWSTR pszString, PROPERTYKEY *pkey)
     if (!*pszString)
         return E_INVALIDARG;
 
-    /* Only two minus signs are recognized if no comma is detected. The first
-     * sign is ignored, and the second is interpreted. If a comma is detected
-     * before the minus sign, then only one minus sign counts, and property ID
-     * interpretation begins with the next character. */
     if (has_comma)
     {
         if (*pszString == '-')
@@ -554,7 +1246,6 @@ HRESULT WINAPI PSPropertyKeyFromString(LPCWSTR pszString, PROPERTYKEY *pkey)
         if (*pszString == '-')
             pszString++;
 
-        /* Skip any intermediate spaces after the first minus sign. */
         while (*pszString == ' ')
             pszString++;
 
@@ -564,12 +1255,10 @@ HRESULT WINAPI PSPropertyKeyFromString(LPCWSTR pszString, PROPERTYKEY *pkey)
             pszString++;
         }
 
-        /* Skip any remaining spaces after minus sign. */
         while (*pszString == ' ')
             pszString++;
     }
 
-    /* Overflow is not checked. */
     while ('0' <= *pszString && *pszString <= '9')
     {
         pkey->pid *= 10;
@@ -586,215 +1275,304 @@ HRESULT WINAPI PSPropertyKeyFromString(LPCWSTR pszString, PROPERTYKEY *pkey)
 HRESULT WINAPI PSCreateMemoryPropertyStore(REFIID riid, void **ppv)
 {
     TRACE("(%s, %p)\n", debugstr_guid(riid), ppv);
-
     return PropertyStore_CreateInstance(NULL, riid, ppv);
 }
 
+/* =========================================================================
+ * IPropertyDescription2 / IPropertyDescription implementation
+ * ========================================================================= */
+
 struct property_description
 {
-    IPropertyDescription IPropertyDescription_iface;
+    IPropertyDescription2 IPropertyDescription2_iface;
     LONG ref;
 
     PROPERTYKEY key;
     VARTYPE type;
     PROPDESC_TYPE_FLAGS type_flags;
     WCHAR *canonical_name;
+    WCHAR *display_name;
+    BOOL is_size;
 };
 
 static inline struct property_description *
-impl_from_IPropertyDescription( IPropertyDescription *iface )
+impl_from_IPropertyDescription2(IPropertyDescription2 *iface)
 {
-    return CONTAINING_RECORD( iface, struct property_description, IPropertyDescription_iface );
+    return CONTAINING_RECORD(iface, struct property_description, IPropertyDescription2_iface);
 }
 
-static HRESULT WINAPI propdesc_QueryInterface( IPropertyDescription *iface, REFIID iid, void **out )
+static HRESULT WINAPI propdesc_QueryInterface(IPropertyDescription2 *iface, REFIID iid, void **out)
 {
-    TRACE( "(%p, %s, %p)\n", iface, debugstr_guid( iid ), out );
+    TRACE("(%p, %s, %p)\n", iface, debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
     *out = NULL;
 
-    if (IsEqualGUID( &IID_IUnknown, iid ) ||
-        IsEqualGUID( &IID_IPropertyDescription, iid ))
+    if (IsEqualGUID(&IID_IUnknown, iid) ||
+        IsEqualGUID(&IID_IPropertyDescription, iid) ||
+        IsEqualGUID(&IID_IPropertyDescription2, iid))
     {
         *out = iface;
-        IUnknown_AddRef( iface );
+        IPropertyDescription2_AddRef(iface);
         return S_OK;
     }
 
-    FIXME( "%s not implemented\n", debugstr_guid( iid ) );
+    FIXME("%s not implemented\n", debugstr_guid(iid));
     return E_NOINTERFACE;
 }
 
-static ULONG WINAPI propdesc_AddRef( IPropertyDescription *iface )
+static ULONG WINAPI propdesc_AddRef(IPropertyDescription2 *iface)
 {
-    struct property_description *propdesc = impl_from_IPropertyDescription( iface );
-    TRACE( "(%p)\n", iface );
-    return InterlockedIncrement( &propdesc->ref );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p)\n", iface);
+    return InterlockedIncrement(&propdesc->ref);
 }
 
-static ULONG WINAPI propdesc_Release( IPropertyDescription *iface )
+static ULONG WINAPI propdesc_Release(IPropertyDescription2 *iface)
 {
-    struct property_description *propdesc = impl_from_IPropertyDescription( iface );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
     ULONG ref;
 
-    TRACE( "(%p)\n", iface );
-    ref = InterlockedDecrement( &propdesc->ref );
+    TRACE("(%p)\n", iface);
+    ref = InterlockedDecrement(&propdesc->ref);
     if (!ref)
     {
-        free( propdesc->canonical_name );
-        free( propdesc );
+        free(propdesc->canonical_name);
+        free(propdesc->display_name);
+        free(propdesc);
     }
 
     return ref;
 }
 
-static HRESULT WINAPI propdesc_GetPropertyKey( IPropertyDescription *iface, PROPERTYKEY *pkey )
+static HRESULT WINAPI propdesc_GetPropertyKey(IPropertyDescription2 *iface, PROPERTYKEY *pkey)
 {
-    struct property_description *propdesc = impl_from_IPropertyDescription( iface );
-
-    TRACE( "(%p, %p)\n", iface, pkey );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p, %p)\n", iface, pkey);
     *pkey = propdesc->key;
     return S_OK;
 }
 
-static HRESULT WINAPI propdesc_GetCanonicalName( IPropertyDescription *iface, LPWSTR *name )
+static HRESULT WINAPI propdesc_GetCanonicalName(IPropertyDescription2 *iface, LPWSTR *name)
 {
-    struct property_description *propdesc = impl_from_IPropertyDescription( iface );
-
-    TRACE( "(%p, %p)\n", iface, name );
-    *name = CoTaskMemAlloc( (wcslen( propdesc->canonical_name ) + 1) * sizeof( WCHAR ) );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p, %p)\n", iface, name);
+    *name = CoTaskMemAlloc((wcslen(propdesc->canonical_name) + 1) * sizeof(WCHAR));
     if (!*name)
         return E_OUTOFMEMORY;
-    wcscpy( *name, propdesc->canonical_name );
+    wcscpy(*name, propdesc->canonical_name);
     return S_OK;
 }
 
-static HRESULT WINAPI propdesc_GetPropertyType( IPropertyDescription *iface, VARTYPE *vt )
+static HRESULT WINAPI propdesc_GetPropertyType(IPropertyDescription2 *iface, VARTYPE *vt)
 {
-    struct property_description *propdesc = impl_from_IPropertyDescription( iface );
-
-    TRACE( "(%p, %p)\n", iface, vt );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p, %p)\n", iface, vt);
     *vt = propdesc->type;
     return S_OK;
 }
 
-static HRESULT WINAPI propdesc_GetDisplayName( IPropertyDescription *iface, LPWSTR *name )
+static HRESULT WINAPI propdesc_GetDisplayName(IPropertyDescription2 *iface, LPWSTR *name)
 {
-    FIXME( "(%p, %p) semi-stub!\n", iface, name );
-    return IPropertyDescription_GetCanonicalName( iface, name );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    const WCHAR *src = propdesc->display_name ? propdesc->display_name : propdesc->canonical_name;
+
+    TRACE("(%p, %p)\n", iface, name);
+    *name = CoTaskMemAlloc((wcslen(src) + 1) * sizeof(WCHAR));
+    if (!*name)
+        return E_OUTOFMEMORY;
+    wcscpy(*name, src);
+    return S_OK;
 }
 
-static HRESULT WINAPI propdesc_GetEditInvitation( IPropertyDescription *iface, LPWSTR *invite )
+static HRESULT WINAPI propdesc_GetEditInvitation(IPropertyDescription2 *iface, LPWSTR *invite)
 {
-    FIXME( "(%p, %p) stub!\n", iface, invite );
+    FIXME("(%p, %p) stub!\n", iface, invite);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetTypeFlags( IPropertyDescription *iface, PROPDESC_TYPE_FLAGS mask,
-                                             PROPDESC_TYPE_FLAGS *flags )
+static HRESULT WINAPI propdesc_GetTypeFlags(IPropertyDescription2 *iface, PROPDESC_TYPE_FLAGS mask,
+                                            PROPDESC_TYPE_FLAGS *flags)
 {
-    struct property_description *propdesc = impl_from_IPropertyDescription( iface );
-
-    TRACE( "(%p, %#x, %p)\n", iface, mask, flags );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p, %#x, %p)\n", iface, mask, flags);
     *flags = mask & propdesc->type_flags;
     return S_OK;
 }
 
-static HRESULT WINAPI propdesc_GetViewFlags( IPropertyDescription *iface, PROPDESC_VIEW_FLAGS *flags )
+static HRESULT WINAPI propdesc_GetViewFlags(IPropertyDescription2 *iface, PROPDESC_VIEW_FLAGS *flags)
 {
-    FIXME( "(%p, %p) stub!\n", iface, flags );
+    FIXME("(%p, %p) stub!\n", iface, flags);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetDefaultColumnWidth( IPropertyDescription *iface, UINT *chars )
+static HRESULT WINAPI propdesc_GetDefaultColumnWidth(IPropertyDescription2 *iface, UINT *chars)
 {
-    FIXME( "(%p, %p) stub!\n", iface, chars );
+    FIXME("(%p, %p) stub!\n", iface, chars);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetDisplayType( IPropertyDescription *iface, PROPDESC_DISPLAYTYPE *type )
+static HRESULT WINAPI propdesc_GetDisplayType(IPropertyDescription2 *iface, PROPDESC_DISPLAYTYPE *type)
 {
-    FIXME( "(%p, %p) stub!\n", iface, type );
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    VARTYPE base = propdesc->type & VT_TYPEMASK;
+    if (!type) return E_POINTER;
+    switch (base)
+    {
+    case VT_BOOL: *type = PDDT_BOOLEAN; break;
+    case VT_FILETIME: case VT_DATE: *type = PDDT_DATETIME; break;
+    case VT_I1: case VT_UI1: case VT_I2: case VT_UI2:
+    case VT_I4: case VT_UI4: case VT_I8: case VT_UI8:
+    case VT_R4: case VT_R8: *type = PDDT_NUMBER; break;
+    default: *type = PDDT_STRING; break;
+    }
+    return S_OK;
+}
+
+static HRESULT WINAPI propdesc_GetColumnState(IPropertyDescription2 *iface, SHCOLSTATEF *flags)
+{
+    FIXME("(%p, %p) stub!\n", iface, flags);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetColumnState( IPropertyDescription *iface, SHCOLSTATEF *flags )
+static HRESULT WINAPI propdesc_GetGroupingRange(IPropertyDescription2 *iface, PROPDESC_GROUPING_RANGE *range)
 {
-    FIXME( "(%p, %p) stub!\n", iface, flags );
+    FIXME("(%p, %p) stub!\n", iface, range);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetGroupingRange( IPropertyDescription *iface, PROPDESC_GROUPING_RANGE *range )
+static HRESULT WINAPI propdesc_GetRelativeDescriptionType(IPropertyDescription2 *iface,
+                                                          PROPDESC_RELATIVEDESCRIPTION_TYPE *type)
 {
-    FIXME( "(%p, %p) stub!\n", iface, range );
+    FIXME("(%p, %p) stub!\n", iface, type);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetRelativeDescriptionType( IPropertyDescription *iface,
-                                                           PROPDESC_RELATIVEDESCRIPTION_TYPE *type )
+static HRESULT WINAPI propdesc_GetRelativeDescription(IPropertyDescription2 *iface, REFPROPVARIANT propvar1,
+                                                      REFPROPVARIANT propvar2, LPWSTR *desc1, LPWSTR *desc2)
 {
-    FIXME( "(%p, %p) stub!\n", iface, type );
+    FIXME("(%p, %p, %p, %p, %p) stub!\n", iface, propvar1, propvar2, desc1, desc2);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetRelativeDescription( IPropertyDescription *iface, REFPROPVARIANT propvar1,
-                                                       REFPROPVARIANT propvar2, LPWSTR *desc1, LPWSTR *desc2 )
+static HRESULT WINAPI propdesc_GetSortDescription(IPropertyDescription2 *iface, PROPDESC_SORTDESCRIPTION *psd)
 {
-    FIXME( "(%p, %p, %p, %p, %p) stub!\n", iface, propvar1, propvar2, desc1, desc2 );
+    FIXME("(%p, %p) stub!\n", iface, psd);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetSortDescription( IPropertyDescription *iface, PROPDESC_SORTDESCRIPTION *psd )
+static HRESULT WINAPI propdesc_GetSortDescriptionLabel(IPropertyDescription2 *iface, BOOL descending, LPWSTR *desc)
 {
-    FIXME( "(%p, %p) stub!\n", iface, psd );
+    FIXME("(%p, %d, %p) stub!\n", iface, descending, desc);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetSortDescriptionLabel( IPropertyDescription *iface, BOOL descending, LPWSTR *desc )
+static HRESULT WINAPI propdesc_GetAggregationType(IPropertyDescription2 *iface, PROPDESC_AGGREGATION_TYPE *type)
 {
-    FIXME( "(%p, %d, %p) stub!\n", iface, descending, desc );
+    FIXME("(%p, %p) stub!\n", iface, type);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetAggregationType( IPropertyDescription *iface, PROPDESC_AGGREGATION_TYPE *type )
+static HRESULT WINAPI propdesc_GetConditionType(IPropertyDescription2 *iface, PROPDESC_CONDITION_TYPE *cond_type,
+                                                CONDITION_OPERATION *op_default)
 {
-    FIXME( "(%p, %p) stub!\n", iface, type );
+    FIXME("(%p, %p, %p) stub!\n", iface, cond_type, op_default);
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_GetConditionType( IPropertyDescription *iface, PROPDESC_CONDITION_TYPE *cond_type,
-                                                 CONDITION_OPERATION *op_default )
+static HRESULT WINAPI propdesc_GetEnumTypeList(IPropertyDescription2 *iface, REFIID riid, void **out)
 {
-    FIXME( "(%p, %p, %p) stub!\n", iface, cond_type, op_default );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI propdesc_GetEnumTypeList( IPropertyDescription *iface, REFIID riid, void **out )
-{
-    FIXME( "(%p, %s, %p) stub!\n", iface, debugstr_guid( riid ), out );
+    FIXME("(%p, %s, %p) stub!\n", iface, debugstr_guid(riid), out);
     *out = NULL;
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI propdesc_CoerceToCanonicalValue( IPropertyDescription *iface, PROPVARIANT *propvar )
+static HRESULT WINAPI propdesc_CoerceToCanonicalValue(IPropertyDescription2 *iface, PROPVARIANT *propvar)
 {
-    FIXME( "(%p, %p) stub!\n", iface, propvar );
-    return E_NOTIMPL;
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p, %p)\n", iface, propvar);
+    return propsys_coerce_value(propdesc->type, propvar);
 }
 
-static HRESULT WINAPI propdesc_FormatForDisplay( IPropertyDescription *iface, REFPROPVARIANT propvar,
-                                        PROPDESC_FORMAT_FLAGS flags, LPWSTR *display )
+static HRESULT WINAPI propdesc_FormatForDisplay(IPropertyDescription2 *iface, REFPROPVARIANT propvar,
+                                                PROPDESC_FORMAT_FLAGS flags, LPWSTR *display)
 {
-    FIXME( "(%p, %p, %#x, %p) stub!\n", iface, propvar, flags, display );
-    return E_NOTIMPL;
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    LPWSTR val_str = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %#x, %p)\n", iface, propvar, flags, display);
+
+    if (!display)
+        return E_POINTER;
+    *display = NULL;
+
+    if (!propvar || !propvar_is_valid(propvar))
+        return E_INVALIDARG;
+
+    if (propdesc->is_size && (flags & PDFF_ALWAYSKB) && propvar->vt != VT_EMPTY && propvar->vt != VT_NULL)
+    {
+        ULONGLONG bytes = 0;
+        if (SUCCEEDED(PropVariantToUInt64(propvar, &bytes)))
+        {
+            WCHAR buf[64];
+            if (StrFormatKBSizeW(bytes, buf, ARRAY_SIZE(buf)))
+            {
+                val_str = CoTaskMemAlloc((wcslen(buf) + 1) * sizeof(WCHAR));
+                if (!val_str) return E_OUTOFMEMORY;
+                wcscpy(val_str, buf);
+                hr = S_OK;
+            }
+            else
+                hr = propsys_format_generic(propvar, flags, &val_str);
+        }
+        else
+            hr = propsys_format_generic(propvar, flags, &val_str);
+    }
+    else
+    {
+        hr = propsys_format_generic(propvar, flags, &val_str);
+    }
+
+    if (FAILED(hr))
+        return hr;
+
+    if (hr == S_OK && (flags & PDFF_PREFIXNAME))
+    {
+        const WCHAR *name = propdesc->display_name ? propdesc->display_name : propdesc->canonical_name;
+        SIZE_T total = wcslen(name) + 2 + wcslen(val_str) + 1;
+        WCHAR *prefixed = CoTaskMemAlloc(total * sizeof(WCHAR));
+        if (!prefixed)
+        {
+            CoTaskMemFree(val_str);
+            return E_OUTOFMEMORY;
+        }
+        swprintf(prefixed, total, L"%s: %s", name, val_str);
+        CoTaskMemFree(val_str);
+        *display = prefixed;
+        return S_OK;
+    }
+
+    *display = val_str;
+    return hr;
 }
 
-static HRESULT WINAPI propdesc_IsValueCanonical( IPropertyDescription *iface, REFPROPVARIANT propvar )
+static HRESULT WINAPI propdesc_IsValueCanonical(IPropertyDescription2 *iface, REFPROPVARIANT propvar)
 {
-    FIXME( "(%p, %p) stub!\n", iface, propvar );
-    return E_NOTIMPL;
+    struct property_description *propdesc = impl_from_IPropertyDescription2(iface);
+    TRACE("(%p, %p)\n", iface, propvar);
+    return propsys_is_value_canonical(propdesc->type, propvar);
 }
 
-const static IPropertyDescriptionVtbl property_description_vtbl =
+static HRESULT WINAPI propdesc_GetImageReferenceForValue(IPropertyDescription2 *iface, REFPROPVARIANT propvar,
+                                                         LPWSTR *ppszImageRes)
+{
+    TRACE("(%p, %p, %p)\n", iface, propvar, ppszImageRes);
+    if (!ppszImageRes) return E_POINTER;
+    *ppszImageRes = NULL;
+    return E_FAIL;
+}
+
+static const IPropertyDescription2Vtbl property_description_vtbl =
 {
     /* IUnknown */
     propdesc_QueryInterface,
@@ -821,113 +1599,150 @@ const static IPropertyDescriptionVtbl property_description_vtbl =
     propdesc_GetEnumTypeList,
     propdesc_CoerceToCanonicalValue,
     propdesc_FormatForDisplay,
-    propdesc_IsValueCanonical
+    propdesc_IsValueCanonical,
+    /* IPropertyDescription2 */
+    propdesc_GetImageReferenceForValue
 };
 
 struct system_property_description
 {
     const WCHAR *canonical_name;
+    const WCHAR *display_name;
     const PROPERTYKEY *key;
-
     VARTYPE type;
+    BOOL is_size;
 };
 
-/* It may be ideal to construct rb_trees for looking up property descriptions by name and key if this array gets large
- * enough. */
-static struct system_property_description system_properties[] =
+static const struct system_property_description system_properties[] =
 {
-    {L"System.Devices.ContainerId", &PKEY_Devices_ContainerId, VT_CLSID},
-    {L"System.Devices.InterfaceClassGuid", &PKEY_Devices_InterfaceClassGuid, VT_CLSID},
-    {L"System.Devices.DeviceInstanceId", &PKEY_Devices_DeviceInstanceId, VT_LPWSTR},
-    {L"System.Devices.InterfaceEnabled", &PKEY_Devices_InterfaceEnabled, VT_BOOL},
-    {L"System.Devices.ClassGuid", &PKEY_Devices_ClassGuid, VT_CLSID},
-    {L"System.Devices.CompatibleIds", &PKEY_Devices_CompatibleIds, VT_VECTOR | VT_LPWSTR},
-    {L"System.Devices.DeviceCapabilities", &PKEY_Devices_DeviceCapabilities, VT_UI2},
-    {L"System.Devices.DeviceHasProblem", &PKEY_Devices_DeviceHasProblem, VT_BOOL},
-    {L"System.Devices.DeviceManufacturer", &PKEY_Devices_DeviceManufacturer, VT_LPWSTR},
-    {L"System.Devices.HardwareIds", &PKEY_Devices_HardwareIds, VT_VECTOR | VT_LPWSTR},
-    {L"System.Devices.Parent", &PKEY_Devices_Parent, VT_LPWSTR},
-    {L"System.ItemNameDisplay", &PKEY_ItemNameDisplay, VT_LPWSTR},
-    {L"System.Devices.Category", &PKEY_Devices_Category, VT_VECTOR | VT_LPWSTR},
-    {L"System.Devices.CategoryIds", &PKEY_Devices_CategoryIds, VT_VECTOR | VT_LPWSTR},
-    {L"System.Devices.CategoryPlural", &PKEY_Devices_CategoryPlural, VT_VECTOR | VT_LPWSTR},
-    {L"System.Devices.Connected", &PKEY_Devices_Connected, VT_BOOL},
-    {L"System.Devices.GlyphIcon", &PKEY_Devices_GlyphIcon, VT_LPWSTR},
-    {L"System.Devices.DevObjectType", &PKEY_Devices_DevObjectType, VT_UI4},
-    {L"System.DeviceInterface.Bluetooth.DeviceAddress", &PKEY_DeviceInterface_Bluetooth_DeviceAddress, VT_LPWSTR},
-    {L"System.Devices.Aep.AepId", &PKEY_Devices_Aep_AepId, VT_LPWSTR},
-    {L"System.Devices.Aep.ProtocolId", &PKEY_Devices_Aep_ProtocolId, VT_CLSID},
-    {L"System.Devices.Aep.IsPaired", &PKEY_Devices_Aep_IsPaired, VT_BOOL},
-    {L"System.Devices.Aep.IsConnected", &PKEY_Devices_Aep_IsConnected, VT_BOOL},
-    {L"System.Devices.Aep.Bluetooth.Le.AddressType", &PKEY_Devices_Aep_Bluetooth_Le_AddressType, VT_UI1},
-    {L"System.Devices.Aep.DeviceAddress", &PKEY_Devices_Aep_DeviceAddress, VT_LPWSTR},
-    {L"System.Devices.AepContainer.IsPaired", &PKEY_Devices_AepContainer_IsPaired, VT_BOOL},
-    {L"System.Devices.AepService.ProtocolId", &PKEY_Devices_AepService_ProtocolId, VT_CLSID},
-    {L"System.Devices.ModelName", &PKEY_Devices_ModelName, VT_LPWSTR},
-    {L"System.Devices.Manufacturer", &PKEY_Devices_Manufacturer, VT_LPWSTR},
+    {L"System.Devices.ContainerId", NULL, &PKEY_Devices_ContainerId, VT_CLSID},
+    {L"System.Devices.InterfaceClassGuid", NULL, &PKEY_Devices_InterfaceClassGuid, VT_CLSID},
+    {L"System.Devices.DeviceInstanceId", NULL, &PKEY_Devices_DeviceInstanceId, VT_LPWSTR},
+    {L"System.Devices.InterfaceEnabled", NULL, &PKEY_Devices_InterfaceEnabled, VT_BOOL},
+    {L"System.Devices.ClassGuid", NULL, &PKEY_Devices_ClassGuid, VT_CLSID},
+    {L"System.Devices.CompatibleIds", NULL, &PKEY_Devices_CompatibleIds, VT_VECTOR | VT_LPWSTR},
+    {L"System.Devices.DeviceCapabilities", NULL, &PKEY_Devices_DeviceCapabilities, VT_UI2},
+    {L"System.Devices.DeviceHasProblem", NULL, &PKEY_Devices_DeviceHasProblem, VT_BOOL},
+    {L"System.Devices.DeviceManufacturer", NULL, &PKEY_Devices_DeviceManufacturer, VT_LPWSTR},
+    {L"System.Devices.HardwareIds", NULL, &PKEY_Devices_HardwareIds, VT_VECTOR | VT_LPWSTR},
+    {L"System.Devices.Parent", NULL, &PKEY_Devices_Parent, VT_LPWSTR},
+    {L"System.ItemNameDisplay", L"Name", &PKEY_ItemNameDisplay, VT_LPWSTR},
+    {L"System.Devices.Category", NULL, &PKEY_Devices_Category, VT_VECTOR | VT_LPWSTR},
+    {L"System.Devices.CategoryIds", NULL, &PKEY_Devices_CategoryIds, VT_VECTOR | VT_LPWSTR},
+    {L"System.Devices.CategoryPlural", NULL, &PKEY_Devices_CategoryPlural, VT_VECTOR | VT_LPWSTR},
+    {L"System.Devices.Connected", NULL, &PKEY_Devices_Connected, VT_BOOL},
+    {L"System.Devices.GlyphIcon", NULL, &PKEY_Devices_GlyphIcon, VT_LPWSTR},
+    {L"System.Devices.DevObjectType", NULL, &PKEY_Devices_DevObjectType, VT_UI4},
+    {L"System.DeviceInterface.Bluetooth.DeviceAddress", NULL, &PKEY_DeviceInterface_Bluetooth_DeviceAddress, VT_LPWSTR},
+    {L"System.Devices.Aep.AepId", NULL, &PKEY_Devices_Aep_AepId, VT_LPWSTR},
+    {L"System.Devices.Aep.ProtocolId", NULL, &PKEY_Devices_Aep_ProtocolId, VT_CLSID},
+    {L"System.Devices.Aep.IsPaired", NULL, &PKEY_Devices_Aep_IsPaired, VT_BOOL},
+    {L"System.Devices.Aep.IsConnected", NULL, &PKEY_Devices_Aep_IsConnected, VT_BOOL},
+    {L"System.Devices.Aep.Bluetooth.Le.AddressType", NULL, &PKEY_Devices_Aep_Bluetooth_Le_AddressType, VT_UI1},
+    {L"System.Devices.Aep.DeviceAddress", NULL, &PKEY_Devices_Aep_DeviceAddress, VT_LPWSTR},
+    {L"System.Devices.AepContainer.IsPaired", NULL, &PKEY_Devices_AepContainer_IsPaired, VT_BOOL},
+    {L"System.Devices.AepService.ProtocolId", NULL, &PKEY_Devices_AepService_ProtocolId, VT_CLSID},
+    {L"System.Devices.ModelName", NULL, &PKEY_Devices_ModelName, VT_LPWSTR},
+    {L"System.Devices.Manufacturer", NULL, &PKEY_Devices_Manufacturer, VT_LPWSTR},
+    {L"System.Title", L"Title", &PKEY_Title, VT_LPWSTR},
+    {L"System.Subject", L"Subject", &PKEY_Subject, VT_LPWSTR},
+    {L"System.Author", L"Authors", &PKEY_Author, VT_VECTOR | VT_LPWSTR},
+    {L"System.Comment", L"Comments", &PKEY_Comment, VT_LPWSTR},
+    {L"System.Keywords", L"Tags", &PKEY_Keywords, VT_VECTOR | VT_LPWSTR},
+    {L"System.Size", L"Size", &PKEY_Size, VT_UI8, TRUE},
+    {L"System.DateModified", L"Date modified", &PKEY_DateModified, VT_FILETIME},
+    {L"System.DateCreated", L"Date created", &PKEY_DateCreated, VT_FILETIME},
+    {L"System.FileName", L"Filename", &PKEY_FileName, VT_LPWSTR},
+    {L"System.ItemName", L"Name", &PKEY_ItemName, VT_LPWSTR},
+    {L"System.ItemType", L"Item type", &PKEY_ItemType, VT_LPWSTR},
+    {L"System.ItemTypeText", L"Type", &PKEY_ItemTypeText, VT_LPWSTR},
+    {L"System.AppUserModel.ID", L"AppUserModelID", &PKEY_AppUserModel_ID, VT_LPWSTR},
+    {L"System.AppUserModel.PreventPinning", L"PreventPinning", &PKEY_AppUserModel_PreventPinning, VT_BOOL},
+    {L"System.AppUserModel.RelaunchCommand", L"RelaunchCommand", &PKEY_AppUserModel_RelaunchCommand, VT_LPWSTR},
+    {L"System.AppUserModel.RelaunchDisplayNameResource", L"RelaunchDisplayNameResource", &PKEY_AppUserModel_RelaunchDisplayNameResource, VT_LPWSTR},
+    {L"System.AppUserModel.RelaunchIconResource", L"RelaunchIconResource", &PKEY_AppUserModel_RelaunchIconResource, VT_LPWSTR},
 };
 
-static HRESULT propdesc_from_system_property( const struct system_property_description *desc, IPropertyDescription **out )
+static HRESULT propdesc_from_system_property(const struct system_property_description *desc, IPropertyDescription **out)
 {
     struct property_description *propdesc;
 
-    propdesc = calloc( 1, sizeof( *propdesc ) );
+    propdesc = calloc(1, sizeof(*propdesc));
     if (!propdesc)
         return E_OUTOFMEMORY;
 
-    propdesc->IPropertyDescription_iface.lpVtbl = &property_description_vtbl;
-    if (!(propdesc->canonical_name = wcsdup( desc->canonical_name )))
+    propdesc->IPropertyDescription2_iface.lpVtbl = &property_description_vtbl;
+    if (!(propdesc->canonical_name = wcsdup(desc->canonical_name)))
     {
-        free( propdesc );
+        free(propdesc);
+        return E_OUTOFMEMORY;
+    }
+    if (desc->display_name && !(propdesc->display_name = wcsdup(desc->display_name)))
+    {
+        free(propdesc->canonical_name);
+        free(propdesc);
         return E_OUTOFMEMORY;
     }
     propdesc->key = *desc->key;
     propdesc->type = desc->type;
-    propdesc->type_flags = PDTF_ISINNATE;
+    propdesc->is_size = desc->is_size;
+    propdesc->type_flags = PDTF_ISINNATE | PDTF_ISSYSTEMPROPERTY;
     if (propdesc->type & VT_VECTOR)
         propdesc->type_flags |= PDTF_MULTIPLEVALUES;
     propdesc->ref = 1;
 
-    *out = &propdesc->IPropertyDescription_iface;
+    *out = (IPropertyDescription *)&propdesc->IPropertyDescription2_iface;
     return S_OK;
 }
 
-static HRESULT propdesc_get_by_name( const WCHAR *name, IPropertyDescription **desc )
+static HRESULT propdesc_get_by_name(const WCHAR *name, IPropertyDescription **desc)
 {
     SIZE_T i;
 
-    for (i = 0; i < ARRAY_SIZE( system_properties ); i++)
+    for (i = 0; i < ARRAY_SIZE(system_properties); i++)
     {
-        if (!wcscmp( name, system_properties[i].canonical_name ))
-            return propdesc_from_system_property( &system_properties[i], desc );
+        if (!wcsicmp(name, system_properties[i].canonical_name))
+            return propdesc_from_system_property(&system_properties[i], desc);
     }
 
     return TYPE_E_ELEMENTNOTFOUND;
 }
 
-static HRESULT propdesc_get_by_key( const PROPERTYKEY *key, IPropertyDescription **desc )
+HRESULT propsys_get_property_description_by_key(const PROPERTYKEY *key, IPropertyDescription **desc)
 {
     SIZE_T i;
 
-    for (i = 0; i < ARRAY_SIZE( system_properties ); i++)
+    for (i = 0; i < ARRAY_SIZE(system_properties); i++)
     {
-        if (!memcmp( key, system_properties[i].key, sizeof( *key ) ))
-            return propdesc_from_system_property( &system_properties[i], desc );
+        if (!memcmp(key, system_properties[i].key, sizeof(*key)))
+            return propdesc_from_system_property(&system_properties[i], desc);
     }
 
     return TYPE_E_ELEMENTNOTFOUND;
 }
 
-
-HRESULT CALLBACK IPropertyDescription_CoerceToCanonicalValue_Proxy(IPropertyDescription* This, PROPVARIANT *propvar)
+HRESULT CALLBACK IPropertyDescription_CoerceToCanonicalValue_Proxy(IPropertyDescription *This, PROPVARIANT *propvar)
 {
-    FIXME("%p, %p\n", This, propvar);
-    return E_NOTIMPL;
+    PROPVARIANT out;
+    HRESULT hr;
+
+    PropVariantInit(&out);
+    hr = IPropertyDescription_RemoteCoerceToCanonicalValue_Proxy(This, propvar, &out);
+    if (SUCCEEDED(hr))
+    {
+        PropVariantClear(propvar);
+        *propvar = out;
+    }
+    return hr;
 }
 
-HRESULT __RPC_STUB IPropertyDescription_CoerceToCanonicalValue_Stub( IPropertyDescription* This,
+HRESULT __RPC_STUB IPropertyDescription_CoerceToCanonicalValue_Stub(IPropertyDescription *This,
                 REFPROPVARIANT propvar, PROPVARIANT *ppropvar)
 {
-    FIXME("%p, %p, %p\n", This, propvar, ppropvar);
-    return E_NOTIMPL;
+    HRESULT hr;
+
+    hr = PropVariantCopy(ppropvar, propvar);
+    if (SUCCEEDED(hr))
+        hr = IPropertyDescription_CoerceToCanonicalValue(This, ppropvar);
+    return hr;
 }

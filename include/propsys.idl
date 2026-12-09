@@ -726,7 +726,8 @@ interface IDelayedPropertyStoreFactory : IPropertyStoreFactory
 [v1_enum] enum _PERSIST_SPROPSTORE_FLAGS
 {
     FPSPS_DEFAULT = 0,
-    FPSPS_READONLY = 1
+    FPSPS_READONLY = 1,
+    FPSPS_TREAT_NEW_VALUES_AS_DIRTY = 2
 };
 typedef int PERSIST_SPROPSTORE_FLAGS;
 
@@ -766,7 +767,7 @@ interface IPersistSerializedPropStorage : IUnknown
 ]
 interface IPersistSerializedPropStorage2 : IPersistSerializedPropStorage
 {
-    HRESULT GetpropertyStorageSize(
+    HRESULT GetPropertyStorageSize(
         [out] DWORD *pcb
     );
     HRESULT GetPropertyStorageBuffer(
@@ -805,18 +806,62 @@ cpp_quote("#define PKEY_PIDSTR_MAX 10")
 cpp_quote("#define GUIDSTRING_MAX 39")
 cpp_quote("#define PKEYSTR_MAX (GUIDSTRING_MAX + 1 + PKEY_PIDSTR_MAX)")
 
+cpp_quote("PSSTDAPI PSCoerceToCanonicalValue(REFPROPERTYKEY,PROPVARIANT *);")
 cpp_quote("PSSTDAPI PSCreateMemoryPropertyStore(REFIID,void **);")
 cpp_quote("PSSTDAPI PSCreatePropertyStoreFromObject(IUnknown*,DWORD,REFIID,void **);")
+cpp_quote("PSSTDAPI PSCreatePropertyStoreFromPropertySetStorage(IPropertySetStorage*,DWORD,REFIID,void **);")
+cpp_quote("PSSTDAPI PSFormatForDisplay(REFPROPERTYKEY,REFPROPVARIANT,PROPDESC_FORMAT_FLAGS,LPWSTR,DWORD);")
+cpp_quote("PSSTDAPI PSFormatForDisplayAlloc(REFPROPERTYKEY,REFPROPVARIANT,PROPDESC_FORMAT_FLAGS,PWSTR *);")
+cpp_quote("PSSTDAPI PSFormatPropertyValue(IPropertyStore *,IPropertyDescription *,PROPDESC_FORMAT_FLAGS,LPWSTR *);")
+cpp_quote("PSSTDAPI PSGetImageReferenceForValue(REFPROPERTYKEY,REFPROPVARIANT,PWSTR *);")
 cpp_quote("PSSTDAPI PSGetPropertySystem(REFIID, void**);")
+cpp_quote("PSSTDAPI PSGetPropertyValue(IPropertyStore *,IPropertyDescription *,PROPVARIANT *);")
+cpp_quote("PSSTDAPI PSSetPropertyValue(IPropertyStore *,IPropertyDescription *,REFPROPVARIANT);")
 cpp_quote("PSSTDAPI PSStringFromPropertyKey(REFPROPERTYKEY,LPWSTR,UINT);")
 cpp_quote("PSSTDAPI PSGetPropertyKeyFromName(PCWSTR,PROPERTYKEY *);")
 cpp_quote("PSSTDAPI PSGetNameFromPropertyKey(REFPROPERTYKEY,LPWSTR *);")
 cpp_quote("PSSTDAPI PSPropertyKeyFromString(LPCWSTR,PROPERTYKEY*);")
 cpp_quote("PSSTDAPI PSGetPropertyDescription(REFPROPERTYKEY,REFIID,void **);")
+cpp_quote("PSSTDAPI PSGetPropertyDescriptionByName(LPCWSTR,REFIID,void **);")
 cpp_quote("PSSTDAPI PSGetPropertyDescriptionListFromString(LPCWSTR,REFIID,void **);")
+cpp_quote("PSSTDAPI PSGetPropertyFromPropertyStorage(PCUSERIALIZEDPROPSTORAGE,DWORD,REFPROPERTYKEY,PROPVARIANT *);")
+cpp_quote("PSSTDAPI PSGetNamedPropertyFromPropertyStorage(PCUSERIALIZEDPROPSTORAGE,DWORD,LPCWSTR,PROPVARIANT *);")
 cpp_quote("PSSTDAPI PSRefreshPropertySchema(void);")
 cpp_quote("PSSTDAPI PSRegisterPropertySchema(LPCWSTR);")
 cpp_quote("PSSTDAPI PSUnregisterPropertySchema(LPCWSTR);")
+cpp_quote("PSSTDAPI PSPropertyBag_Delete(IPropertyBag *,LPCWSTR);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadBOOL(IPropertyBag *,LPCWSTR,BOOL *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadBSTR(IPropertyBag *,LPCWSTR,BSTR *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadDWORD(IPropertyBag *,LPCWSTR,DWORD *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadGUID(IPropertyBag *,LPCWSTR,GUID *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadInt(IPropertyBag *,LPCWSTR,INT *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadLONG(IPropertyBag *,LPCWSTR,LONG *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadPOINTL(IPropertyBag *,LPCWSTR,POINTL *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadPOINTS(IPropertyBag *,LPCWSTR,POINTS *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadPropertyKey(IPropertyBag *,LPCWSTR,PROPERTYKEY *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadRECTL(IPropertyBag *,LPCWSTR,RECTL *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadSHORT(IPropertyBag *,LPCWSTR,SHORT *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadStr(IPropertyBag *,LPCWSTR,LPWSTR,int);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadStrAlloc(IPropertyBag *,LPCWSTR,PWSTR *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadStream(IPropertyBag *,LPCWSTR,IStream **);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadType(IPropertyBag *,LPCWSTR,VARIANT *,VARTYPE);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadULONGLONG(IPropertyBag *,LPCWSTR,ULONGLONG *);")
+cpp_quote("PSSTDAPI PSPropertyBag_ReadUnknown(IPropertyBag *,LPCWSTR,REFIID,void **);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteBOOL(IPropertyBag *,LPCWSTR,BOOL);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteBSTR(IPropertyBag *,LPCWSTR,BSTR);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteDWORD(IPropertyBag *,LPCWSTR,DWORD);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteGUID(IPropertyBag *,LPCWSTR,const GUID *);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteInt(IPropertyBag *,LPCWSTR,INT);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteLONG(IPropertyBag *,LPCWSTR,LONG);")
+cpp_quote("PSSTDAPI PSPropertyBag_WritePOINTL(IPropertyBag *,LPCWSTR,const POINTL *);")
+cpp_quote("PSSTDAPI PSPropertyBag_WritePOINTS(IPropertyBag *,LPCWSTR,const POINTS *);")
+cpp_quote("PSSTDAPI PSPropertyBag_WritePropertyKey(IPropertyBag *,LPCWSTR,REFPROPERTYKEY);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteRECTL(IPropertyBag *,LPCWSTR,const RECTL *);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteSHORT(IPropertyBag *,LPCWSTR,SHORT);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteStr(IPropertyBag *,LPCWSTR,LPCWSTR);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteStream(IPropertyBag *,LPCWSTR,IStream *);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteULONGLONG(IPropertyBag *,LPCWSTR,ULONGLONG);")
+cpp_quote("PSSTDAPI PSPropertyBag_WriteUnknown(IPropertyBag *,LPCWSTR,IUnknown *);")
 
 /* TODO: Add remainder of the C api here */
 
@@ -828,6 +873,10 @@ cpp_quote("PSSTDAPI PSUnregisterPropertySchema(LPCWSTR);")
 library PropSysObjects
 {
     [uuid(9a02e012-6303-4e1e-b9a1-630f802592c5)] coclass InMemoryPropertyStore
+    {
+        interface IPropertyStore;
+    }
+    [uuid(9cfc2df3-6ba3-46ef-a836-e519e81f0ec4)] coclass InMemoryPropertyStoreMarshalByValue
     {
         interface IPropertyStore;
     }

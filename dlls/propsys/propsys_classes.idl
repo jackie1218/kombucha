@@ -28,6 +28,13 @@
 coclass InMemoryPropertyStore { interface IPropertyStoreCache; }
 
 [
+    helpstring("Packed Property Storage Object (Marshal By Value)"),
+    threading(both),
+    uuid(9cfc2df3-6ba3-46ef-a836-e519e81f0ec4)
+]
+coclass InMemoryPropertyStoreMarshalByValue { interface IPropertyStoreCache; }
+
+[
     threading(both),
     uuid(b8967f85-58ae-4f46-9fb2-5d7904798f4b)
 ]
