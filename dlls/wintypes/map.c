@@ -34,7 +34,8 @@ static HRESULT map_entry_init( HSTRING key, IInspectable *value, struct map_entr
 {
     HRESULT hr;
     if (FAILED(hr = WindowsDuplicateString( key, &entry->key ))) return hr;
-    IInspectable_AddRef( (entry->value = value) );
+    entry->value = value;
+    if (entry->value) IInspectable_AddRef( entry->value );
     return S_OK;
 }
 
@@ -42,14 +43,15 @@ static void map_entry_copy( struct map_entry *dst, const struct map_entry *src )
 {
     /* key has been duplicated already and further duplication cannot fail */
     WindowsDuplicateString( src->key, &dst->key );
-    IInspectable_AddRef( (dst->value = src->value) );
+    dst->value = src->value;
+    if (dst->value) IInspectable_AddRef( dst->value );
 }
 
 static void map_entry_clear( struct map_entry *entry )
 {
     WindowsDeleteString( entry->key );
     entry->key = NULL;
-    IInspectable_Release( entry->value );
+    if (entry->value) IInspectable_Release( entry->value );
     entry->value = NULL;
 }
 
@@ -144,8 +146,9 @@ static HRESULT WINAPI pair_GetRuntimeClassName( IKeyValuePair_HSTRING_IInspectab
 
 static HRESULT WINAPI pair_GetTrustLevel( IKeyValuePair_HSTRING_IInspectable *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI pair_get_Key( IKeyValuePair_HSTRING_IInspectable *iface, HSTRING *value )
@@ -159,7 +162,8 @@ static HRESULT WINAPI pair_get_Value( IKeyValuePair_HSTRING_IInspectable *iface,
 {
     struct pair *impl = impl_from_IKeyValuePair_HSTRING_IInspectable( iface );
     TRACE( "iface %p, value %p\n", iface, value );
-    IInspectable_AddRef( (*value = impl->entry.value) );
+    *value = impl->entry.value;
+    if (*value) IInspectable_AddRef( *value );
     return S_OK;
 }
 
@@ -295,8 +299,9 @@ static HRESULT WINAPI iterator_GetRuntimeClassName( IIterator_IKeyValuePair_HSTR
 
 static HRESULT WINAPI iterator_GetTrustLevel( IIterator_IKeyValuePair_HSTRING_IInspectable *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI iterator_get_Current( IIterator_IKeyValuePair_HSTRING_IInspectable *iface, IKeyValuePair_HSTRING_IInspectable **value )
@@ -441,8 +446,9 @@ static HRESULT WINAPI map_view_GetRuntimeClassName( IMapView_HSTRING_IInspectabl
 
 static HRESULT WINAPI map_view_GetTrustLevel( IMapView_HSTRING_IInspectable *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI map_view_Lookup( IMapView_HSTRING_IInspectable *iface, HSTRING key, IInspectable **value )
@@ -456,7 +462,8 @@ static HRESULT WINAPI map_view_Lookup( IMapView_HSTRING_IInspectable *iface, HST
 
     if (FAILED(hr = map_view_check_serial( impl ))) return hr;
     if (!(entry = map_entries_lower_bound( impl->entries, impl->size, key, &order )) || order) return E_BOUNDS;
-    IInspectable_AddRef( (*value = entry->value ));
+    *value = entry->value;
+    if (*value) IInspectable_AddRef( *value );
     return S_OK;
 }
 
@@ -650,8 +657,9 @@ static HRESULT WINAPI map_inner_GetRuntimeClassName( IInspectable *iface, HSTRIN
 
 static HRESULT WINAPI map_inner_GetTrustLevel( IInspectable *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static const IInspectableVtbl map_inner_vtbl =
@@ -677,7 +685,8 @@ static HRESULT WINAPI map_Lookup( IMap_HSTRING_IInspectable *iface, HSTRING key,
     TRACE( "iface %p, key %s, value %p\n", iface, debugstr_hstring( key ), value );
 
     if (!(entry = map_entries_lower_bound( impl->entries, impl->size, key, &order )) || order) return E_BOUNDS;
-    IInspectable_AddRef( (*value = entry->value ));
+    *value = entry->value;
+    if (*value) IInspectable_AddRef( *value );
     return S_OK;
 }
 
@@ -932,8 +941,9 @@ static HRESULT WINAPI locked_map_inner_GetRuntimeClassName( IInspectable *iface,
 
 static HRESULT WINAPI locked_map_inner_GetTrustLevel( IInspectable *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static const IInspectableVtbl locked_map_inner_vtbl =

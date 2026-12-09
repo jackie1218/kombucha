@@ -1,0 +1,33 @@
+HKCR
+{
+    NoRemove CLSID
+    {
+        ForceRemove '{2f92b529-119b-4750-a419-74a154033c23}' = s 'WinRT Buffer Marshaler'
+        {
+            InprocServer32 = s '%MODULE%'
+            {
+                val ThreadingModel = s 'Both'
+            }
+        }
+    }
+}
+
+HKLM
+{
+    NoRemove Software
+    {
+        NoRemove Microsoft
+        {
+            NoRemove WindowsRuntime
+            {
+                NoRemove ActivatableClassId
+                {
+                    ForceRemove 'Windows.Storage.Streams.DataReader'
+                    {
+                        val 'DllPath' = s '%MODULE%'
+                    }
+                }
+            }
+        }
+    }
+}

@@ -25,6 +25,7 @@
 #include "wine/test.h"
 
 #define WIDL_using_Windows_Foundation
+#define WIDL_using_Windows_Foundation_Collections
 #include "windows.foundation.h"
 
 static void test_IUriRuntimeClassFactory(void)
@@ -363,8 +364,262 @@ static void test_IUriRuntimeClass(void)
 }
 
 
+static void test_Uri_extended(void)
+{
+    IActivationFactory *af = NULL;
+    IUriRuntimeClassFactory *uri_factory = NULL;
+    IUriEscapeStatics *escape_statics = NULL;
+    IUriRuntimeClass *u1 = NULL, *u2 = NULL, *u3 = NULL, *combined = NULL;
+    IUriRuntimeClassWithAbsoluteCanonicalUri *canon = NULL;
+    IStringable *stringable = NULL;
+    IAgileObject *agile = NULL;
+    IWwwFormUrlDecoderRuntimeClass *decoder = NULL;
+    HSTRING s1 = NULL, s2 = NULL, out = NULL, name = NULL;
+    TrustLevel trust = FullTrust;
+    ULONG iid_count = 0;
+    IID *iids = NULL;
+    boolean b = FALSE;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    WindowsCreateString(L"Windows.Foundation.Uri", 22, &name);
+    hr = RoGetActivationFactory(name, &IID_IActivationFactory, (void **)&af);
+    WindowsDeleteString(name);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    hr = IActivationFactory_GetTrustLevel(af, &trust);
+    ok(hr == S_OK && trust == BaseTrust, "got %#lx trust %d\n", hr, trust);
+    hr = IActivationFactory_QueryInterface(af, &IID_IUriRuntimeClassFactory, (void **)&uri_factory);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = IActivationFactory_QueryInterface(af, &IID_IUriEscapeStatics, (void **)&escape_statics);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IActivationFactory_Release(af);
+
+    /* EscapeComponent / UnescapeComponent */
+    WindowsCreateString(L"hello world/a+b?c=1&\u00e9", 21, &s1);
+    hr = IUriEscapeStatics_EscapeComponent(escape_statics, s1, &out);
+    ok(hr == S_OK, "EscapeComponent %#lx\n", hr);
+    ok(!wcscmp(WindowsGetStringRawBuffer(out, NULL), L"hello%20world%2Fa%2Bb%3Fc%3D1%26%C3%A9"),
+       "got %s\n", debugstr_hstring(out));
+    hr = IUriEscapeStatics_UnescapeComponent(escape_statics, out, &s2);
+    ok(hr == S_OK, "UnescapeComponent %#lx\n", hr);
+    ok(!wcscmp(WindowsGetStringRawBuffer(s2, NULL), L"hello world/a+b?c=1&\u00e9"),
+       "roundtrip got %s\n", debugstr_hstring(s2));
+    WindowsDeleteString(s1);
+    WindowsDeleteString(s2);
+    WindowsDeleteString(out);
+
+    /* Literal '+' must NOT become space in UnescapeComponent */
+    WindowsCreateString(L"a+b%20c", 7, &s1);
+    hr = IUriEscapeStatics_UnescapeComponent(escape_statics, s1, &out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), L"a+b c"),
+       "got %s\n", debugstr_hstring(out));
+    WindowsDeleteString(s1);
+    WindowsDeleteString(out);
+    IUriEscapeStatics_Release(escape_statics);
+
+    /* Uri interfaces & methods */
+    WindowsCreateString(L"https://Example.COM/a/b/c?foo=bar+baz&k=%C3%A9", 46, &s1);
+    WindowsCreateString(L"https://example.com/a/b/c?foo=bar+baz&k=%C3%A9", 46, &s2);
+    hr = IUriRuntimeClassFactory_CreateUri(uri_factory, s1, &u1);
+    ok(hr == S_OK, "CreateUri %#lx\n", hr);
+    hr = IUriRuntimeClassFactory_CreateUri(uri_factory, s2, &u2);
+    ok(hr == S_OK, "CreateUri %#lx\n", hr);
+
+    hr = IUriRuntimeClass_QueryInterface(u1, &IID_IAgileObject, (void **)&agile);
+    ok(hr == S_OK, "Uri IAgileObject %#lx\n", hr);
+    IAgileObject_Release(agile);
+
+    hr = IUriRuntimeClass_GetTrustLevel(u1, &trust);
+    ok(hr == S_OK && trust == BaseTrust, "got %#lx trust %d\n", hr, trust);
+    hr = IUriRuntimeClass_GetRuntimeClassName(u1, &out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), L"Windows.Foundation.Uri"),
+       "got class %s\n", debugstr_hstring(out));
+    WindowsDeleteString(out);
+    hr = IUriRuntimeClass_GetIids(u1, &iid_count, &iids);
+    ok(hr == S_OK && iid_count >= 3 && iids != NULL, "GetIids %#lx cnt %lu\n", hr, iid_count);
+    CoTaskMemFree(iids);
+
+    /* Equals */
+    b = FALSE;
+    hr = IUriRuntimeClass_Equals(u1, u2, &b);
+    ok(hr == S_OK && b == TRUE, "Equals same %#lx %d\n", hr, b);
+    b = TRUE;
+    hr = IUriRuntimeClass_Equals(u1, NULL, &b);
+    ok(hr == S_OK && b == FALSE, "Equals NULL %#lx %d\n", hr, b);
+
+    /* Suspicious */
+    b = TRUE;
+    hr = IUriRuntimeClass_get_Suspicious(u1, &b);
+    ok(hr == S_OK && b == FALSE, "Suspicious %#lx %d\n", hr, b);
+
+    /* IStringable & IUriRuntimeClassWithAbsoluteCanonicalUri */
+    hr = IUriRuntimeClass_QueryInterface(u1, &IID_IStringable, (void **)&stringable);
+    ok(hr == S_OK, "QI IStringable %#lx\n", hr);
+    hr = IStringable_ToString(stringable, &out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL),
+            L"https://example.com/a/b/c?foo=bar+baz&k=%C3%A9"), "ToString %s\n", debugstr_hstring(out));
+    WindowsDeleteString(out);
+    IStringable_Release(stringable);
+
+    hr = IUriRuntimeClass_QueryInterface(u1, &IID_IUriRuntimeClassWithAbsoluteCanonicalUri, (void **)&canon);
+    ok(hr == S_OK, "QI AbsoluteCanonicalUri %#lx\n", hr);
+    hr = IUriRuntimeClassWithAbsoluteCanonicalUri_get_AbsoluteCanonicalUri(canon, &out);
+    ok(hr == S_OK && out != NULL, "AbsoluteCanonicalUri %#lx\n", hr);
+    WindowsDeleteString(out);
+    hr = IUriRuntimeClassWithAbsoluteCanonicalUri_get_DisplayIri(canon, &out);
+    ok(hr == S_OK && out != NULL, "DisplayIri %#lx\n", hr);
+    WindowsDeleteString(out);
+    IUriRuntimeClassWithAbsoluteCanonicalUri_Release(canon);
+
+    /* CombineUri & CreateWithRelativeUri */
+    WindowsDeleteString(s2);
+    WindowsCreateString(L"../d/e.txt", 10, &s2);
+    hr = IUriRuntimeClass_CombineUri(u1, s2, &combined);
+    ok(hr == S_OK && combined != NULL, "CombineUri %#lx\n", hr);
+    hr = IUriRuntimeClass_get_AbsoluteUri(combined, &out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), L"https://example.com/a/d/e.txt"),
+       "CombineUri got %s\n", debugstr_hstring(out));
+    WindowsDeleteString(out);
+
+    hr = IUriRuntimeClassFactory_CreateWithRelativeUri(uri_factory, s1, s2, &u3);
+    ok(hr == S_OK && u3 != NULL, "CreateWithRelativeUri %#lx\n", hr);
+    b = FALSE;
+    hr = IUriRuntimeClass_Equals(combined, u3, &b);
+    ok(hr == S_OK && b == TRUE, "CreateWithRelativeUri equals CombineUri %#lx %d\n", hr, b);
+
+    /* QueryParsed */
+    hr = IUriRuntimeClass_get_QueryParsed(u1, &decoder);
+    ok(hr == S_OK && decoder != NULL, "QueryParsed %#lx\n", hr);
+    WindowsCreateString(L"foo", 3, &name);
+    hr = IWwwFormUrlDecoderRuntimeClass_GetFirstValueByName(decoder, name, &out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), L"bar baz"),
+       "QueryParsed foo got %s\n", debugstr_hstring(out));
+    WindowsDeleteString(out);
+    WindowsDeleteString(name);
+    WindowsCreateString(L"k", 1, &name);
+    hr = IWwwFormUrlDecoderRuntimeClass_GetFirstValueByName(decoder, name, &out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(out, NULL), L"\u00e9"),
+       "QueryParsed k got %s\n", debugstr_hstring(out));
+    WindowsDeleteString(out);
+    WindowsDeleteString(name);
+    IWwwFormUrlDecoderRuntimeClass_Release(decoder);
+
+    IUriRuntimeClass_Release(u3);
+    IUriRuntimeClass_Release(combined);
+    IUriRuntimeClass_Release(u2);
+    IUriRuntimeClass_Release(u1);
+    WindowsDeleteString(s1);
+    WindowsDeleteString(s2);
+    IUriRuntimeClassFactory_Release(uri_factory);
+    RoUninitialize();
+}
+
+static void test_WwwFormUrlDecoder(void)
+{
+    IActivationFactory *af = NULL;
+    IWwwFormUrlDecoderRuntimeClassFactory *factory = NULL;
+    IWwwFormUrlDecoderRuntimeClass *decoder = NULL;
+    IVectorView_IWwwFormUrlDecoderEntry *vec = NULL;
+    IIterable_IWwwFormUrlDecoderEntry *iterable = NULL;
+    IIterator_IWwwFormUrlDecoderEntry *iter = NULL;
+    IWwwFormUrlDecoderEntry *entry = NULL;
+    IAgileObject *agile = NULL;
+    HSTRING name = NULL, query = NULL, val = NULL, ename = NULL, eval = NULL;
+    UINT32 size = 0;
+    boolean has_cur = FALSE;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    WindowsCreateString(L"Windows.Foundation.WwwFormUrlDecoder", 36, &name);
+    hr = RoGetActivationFactory(name, &IID_IActivationFactory, (void **)&af);
+    WindowsDeleteString(name);
+    ok(hr == S_OK, "RoGetActivationFactory WwwFormUrlDecoder %#lx\n", hr);
+
+    hr = IActivationFactory_QueryInterface(af, &IID_IWwwFormUrlDecoderRuntimeClassFactory, (void **)&factory);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IActivationFactory_Release(af);
+
+    WindowsCreateString(L"?a=1+2&b=%3D&a=second&flag", 26, &query);
+    hr = IWwwFormUrlDecoderRuntimeClassFactory_CreateWwwFormUrlDecoder(factory, query, &decoder);
+    ok(hr == S_OK && decoder != NULL, "got %#lx\n", hr);
+    WindowsDeleteString(query);
+
+    hr = IWwwFormUrlDecoderRuntimeClass_QueryInterface(decoder, &IID_IAgileObject, (void **)&agile);
+    ok(hr == S_OK, "IAgileObject %#lx\n", hr);
+    IAgileObject_Release(agile);
+
+    hr = IWwwFormUrlDecoderRuntimeClass_QueryInterface(decoder, &IID_IVectorView_IWwwFormUrlDecoderEntry, (void **)&vec);
+    ok(hr == S_OK, "IVectorView %#lx\n", hr);
+    hr = IVectorView_IWwwFormUrlDecoderEntry_get_Size(vec, &size);
+    ok(hr == S_OK && size == 4, "got size %u hr %#lx\n", size, hr);
+
+    hr = IVectorView_IWwwFormUrlDecoderEntry_GetAt(vec, 1, &entry);
+    ok(hr == S_OK, "GetAt(1) %#lx\n", hr);
+    IWwwFormUrlDecoderEntry_get_Name(entry, &ename);
+    IWwwFormUrlDecoderEntry_get_Value(entry, &eval);
+    ok(!wcscmp(WindowsGetStringRawBuffer(ename, NULL), L"b"), "got name %s\n", debugstr_hstring(ename));
+    ok(!wcscmp(WindowsGetStringRawBuffer(eval, NULL), L"="), "got val %s\n", debugstr_hstring(eval));
+    WindowsDeleteString(ename);
+    WindowsDeleteString(eval);
+    IWwwFormUrlDecoderEntry_Release(entry);
+
+    hr = IVectorView_IWwwFormUrlDecoderEntry_GetAt(vec, 4, &entry);
+    ok(hr == E_BOUNDS, "GetAt(4) got %#lx\n", hr);
+    IVectorView_IWwwFormUrlDecoderEntry_Release(vec);
+
+    WindowsCreateString(L"a", 1, &name);
+    hr = IWwwFormUrlDecoderRuntimeClass_GetFirstValueByName(decoder, name, &val);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(val, NULL), L"1 2"), "got %s\n", debugstr_hstring(val));
+    WindowsDeleteString(val);
+    WindowsDeleteString(name);
+
+    WindowsCreateString(L"missing", 7, &name);
+    hr = IWwwFormUrlDecoderRuntimeClass_GetFirstValueByName(decoder, name, &val);
+    ok(hr == E_INVALIDARG && val == NULL, "missing got %#lx\n", hr);
+    WindowsDeleteString(name);
+
+    /* Iterate via IIterable */
+    hr = IWwwFormUrlDecoderRuntimeClass_QueryInterface(decoder, &IID_IIterable_IWwwFormUrlDecoderEntry, (void **)&iterable);
+    ok(hr == S_OK, "IIterable %#lx\n", hr);
+    hr = IIterable_IWwwFormUrlDecoderEntry_First(iterable, &iter);
+    ok(hr == S_OK, "First %#lx\n", hr);
+    size = 0;
+    IIterator_IWwwFormUrlDecoderEntry_get_HasCurrent(iter, &has_cur);
+    while (has_cur)
+    {
+        hr = IIterator_IWwwFormUrlDecoderEntry_get_Current(iter, &entry);
+        ok(hr == S_OK, "Current %#lx\n", hr);
+        IWwwFormUrlDecoderEntry_Release(entry);
+        size++;
+        IIterator_IWwwFormUrlDecoderEntry_MoveNext(iter, &has_cur);
+    }
+    ok(size == 4, "iterated %u\n", size);
+    IIterator_IWwwFormUrlDecoderEntry_Release(iter);
+    IIterable_IWwwFormUrlDecoderEntry_Release(iterable);
+    IWwwFormUrlDecoderRuntimeClass_Release(decoder);
+
+    /* Empty query */
+    hr = IWwwFormUrlDecoderRuntimeClassFactory_CreateWwwFormUrlDecoder(factory, NULL, &decoder);
+    ok(hr == S_OK, "empty query %#lx\n", hr);
+    IWwwFormUrlDecoderRuntimeClass_QueryInterface(decoder, &IID_IVectorView_IWwwFormUrlDecoderEntry, (void **)&vec);
+    IVectorView_IWwwFormUrlDecoderEntry_get_Size(vec, &size);
+    ok(size == 0, "empty size %u\n", size);
+    IVectorView_IWwwFormUrlDecoderEntry_Release(vec);
+    IWwwFormUrlDecoderRuntimeClass_Release(decoder);
+
+    IWwwFormUrlDecoderRuntimeClassFactory_Release(factory);
+    RoUninitialize();
+}
+
 START_TEST(iertutil)
 {
     test_IUriRuntimeClassFactory();
     test_IUriRuntimeClass();
+    test_Uri_extended();
+    test_WwwFormUrlDecoder();
 }

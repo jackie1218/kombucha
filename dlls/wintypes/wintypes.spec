@@ -1,11 +1,11 @@
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
-@ stub RoCreateNonAgilePropertySet
-@ stub RoCreatePropertySetSerializer
-@ stub RoGetBufferMarshaler
-@ stub RoGetMetaDataFile
+@ stdcall RoCreateNonAgilePropertySet(ptr)
+@ stdcall RoCreatePropertySetSerializer(ptr)
+@ stdcall RoGetBufferMarshaler(ptr)
+@ stdcall RoGetMetaDataFile(ptr ptr ptr ptr ptr)
 @ stdcall RoIsApiContractMajorVersionPresent(wstr long ptr)
-@ stub RoIsApiContractPresent
+@ stdcall RoIsApiContractPresent(wstr long long ptr)
 @ stdcall RoParseTypeName(ptr ptr ptr)
 @ stdcall RoResolveNamespace(ptr ptr long ptr ptr ptr ptr ptr)

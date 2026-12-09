@@ -22,8 +22,30 @@
 #include <windef.h>
 #include <hstring.h>
 
+#ifndef __IMetaDataDispenserEx_FWD_DEFINED__
+#define __IMetaDataDispenserEx_FWD_DEFINED__
+typedef interface IMetaDataDispenserEx IMetaDataDispenserEx;
+#endif
+
+#ifndef __IMetaDataImport2_FWD_DEFINED__
+#define __IMetaDataImport2_FWD_DEFINED__
+typedef interface IMetaDataImport2 IMetaDataImport2;
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+HRESULT WINAPI RoGetMetaDataFile(const HSTRING name, IMetaDataDispenserEx *dispenser,
+                                 HSTRING *meta_data_file_path, IMetaDataImport2 **meta_data_import,
+                                 UINT32 *type_def_token);
 HRESULT WINAPI RoIsApiContractMajorVersionPresent(const WCHAR *, UINT16, BOOL *);
+HRESULT WINAPI RoIsApiContractPresent(const WCHAR *, UINT16, UINT16, BOOL *);
 HRESULT WINAPI RoParseTypeName(HSTRING, DWORD *, HSTRING **);
 HRESULT WINAPI RoResolveNamespace(HSTRING, HSTRING, DWORD, const HSTRING *, DWORD *, HSTRING **, DWORD *, HSTRING **);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* _ROMETADATARESOLUTION_H */

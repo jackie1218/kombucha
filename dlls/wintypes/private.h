@@ -51,8 +51,17 @@ extern HRESULT single_threaded_map_create( const struct map_iids *iids, IInspect
 extern HRESULT multi_threaded_map_create( const struct map_iids *iids, IInspectable *outer, IInspectable **out );
 
 extern IActivationFactory *data_writer_activation_factory;
+extern IActivationFactory *data_reader_activation_factory;
 extern IActivationFactory *buffer_activation_factory;
 extern IActivationFactory *property_set_factory;
+extern IActivationFactory *memory_buffer_activation_factory;
+extern IActivationFactory *deferral_activation_factory;
+extern IPropertyValueStatics *property_value_statics_iface;
+
+extern HRESULT buffer_create_with_capacity( UINT32 capacity, IBuffer **out );
+extern HRESULT buffer_marshaler_get_class_object( REFCLSID clsid, REFIID riid, void **out );
+extern HRESULT memory_buffer_create_over_ibuffer( IBuffer *input, IMemoryBuffer **out );
+extern HRESULT property_set_create_internal( BOOL agile, IPropertySet **out );
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

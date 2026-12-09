@@ -19,28 +19,1083 @@
 #include "initguid.h"
 #include "private.h"
 #include "pathcch.h"
+#include "cor.h"
+#include "rometadataapi.h"
+#include "appmodel.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(wintypes);
 
 static const struct
 {
     const WCHAR *name;
-    unsigned int max_major;
+    UINT16 major;
+    UINT16 minor;
 }
 present_contracts[] =
 {
-    { L"Windows.Foundation.UniversalApiContract", 10, },
+    { L"Windows.Foundation.UniversalApiContract", 19, 0 },
+    { L"Windows.Foundation.FoundationContract", 4, 0 },
+    { L"Windows.Networking.Connectivity.WwanContract", 2, 0 },
+    { L"Windows.ApplicationModel.Calls.CallsPhoneContract", 6, 0 },
+    { L"Windows.UI.ViewManagement.ViewManagementViewScalingContract", 1, 0 },
+    { L"Windows.Gaming.XboxLive.StorageApiContract", 1, 0 },
+    { L"Windows.Services.Store.StoreContract", 4, 0 },
+    { L"Windows.System.Profile.SystemManufacturers.SystemManufacturersContract", 3, 0 },
+    { L"Windows.Devices.Printers.PrintersContract", 1, 0 },
+    { L"Windows.ApplicationModel.FullTrustAppContract", 2, 0 },
+    { L"Windows.ApplicationModel.StartupTaskContract", 3, 0 },
+    { L"Windows.ApplicationModel.SocialInfo.SocialInfoContract", 2, 0 },
+    { L"Windows.Devices.Custom.CustomDeviceContract", 1, 0 },
+    { L"Windows.Devices.Portable.PortableDeviceContract", 1, 0 },
+    { L"Windows.Devices.Scanners.ScannerDeviceContract", 1, 0 },
+    { L"Windows.Devices.SmartCards.SmartCardBackgroundTriggerContract", 3, 0 },
+    { L"Windows.Devices.SmartCards.SmartCardEmulatorContract", 6, 0 },
+    { L"Windows.Gaming.Preview.GamingPreviewContract", 1, 0 },
+    { L"Windows.Globalization.GlobalizationJapanesePhoneticAnalyzerContract", 1, 0 },
+    { L"Windows.Media.AppBroadcasting.AppBroadcastingContract", 1, 0 },
+    { L"Windows.Media.AppRecording.AppRecordingContract", 1, 0 },
+    { L"Windows.Media.Capture.AppBroadcastContract", 2, 0 },
+    { L"Windows.Media.Capture.AppCaptureContract", 4, 0 },
+    { L"Windows.Media.Capture.AppCaptureMetadataContract", 1, 0 },
+    { L"Windows.Media.Capture.CameraCaptureUIContract", 1, 0 },
+    { L"Windows.Media.Capture.GameBarContract", 1, 0 },
+    { L"Windows.Media.Devices.CallControlContract", 1, 0 },
+    { L"Windows.Media.MediaControlContract", 1, 0 },
+    { L"Windows.Media.Playlists.PlaylistsContract", 1, 0 },
+    { L"Windows.Media.Protection.ProtectionRenewalContract", 1, 0 },
+    { L"Windows.Networking.NetworkOperators.LegacyNetworkOperatorsContract", 1, 0 },
+    { L"Windows.Networking.Sockets.ControlChannelTriggerContract", 3, 0 },
+    { L"Windows.Networking.Vpn.VpnContract", 5, 0 },
+    { L"Windows.Perception.Automation.Core.PerceptionAutomationCoreContract", 1, 0 },
+    { L"Windows.Phone.PhoneContract", 1, 0 },
+    { L"Windows.Security.EnterpriseData.EnterpriseDataContract", 5, 0 },
+    { L"Windows.Security.ExchangeActiveSyncProvisioning.EasContract", 1, 0 },
+    { L"Windows.Services.Maps.GuidanceContract", 3, 0 },
+    { L"Windows.Services.Maps.LocalSearchContract", 4, 0 },
+    { L"Windows.Storage.Provider.CloudFilesContract", 7, 0 },
+    { L"Windows.System.Profile.ProfileHardwareTokenContract", 1, 0 },
+    { L"Windows.System.Profile.ProfileRetailInfoContract", 1, 0 },
+    { L"Windows.System.Profile.ProfileSharedModeContract", 2, 0 },
+    { L"Windows.System.SystemManagementContract", 7, 0 },
+    { L"Windows.System.UserProfile.UserProfileContract", 2, 0 },
+    { L"Windows.System.UserProfile.UserProfileLockScreenContract", 1, 0 },
+    { L"Windows.UI.Core.AnimationMetrics.AnimationMetricsContract", 1, 0 },
+    { L"Windows.UI.Core.CoreWindowDialogsContract", 1, 0 },
+    { L"Windows.UI.WebUI.Core.WebUICommandBarContract", 1, 0 },
+    { L"Windows.UI.Xaml.Hosting.HostingContract", 5, 0 },
+    { L"Windows.Web.Http.Diagnostics.HttpDiagnosticsContract", 2, 0 },
 };
 
-static BOOLEAN is_api_contract_present( const HSTRING hname, unsigned int version )
+typedef HRESULT (WINAPI *pfn_MetaDataGetDispenser)(REFCLSID, REFIID, void **);
+typedef LONG (WINAPI *pfn_GetCurrentPackageInfo)(const UINT32, UINT32 *, BYTE *, UINT32 *);
+
+#ifndef ofReadOnly
+#define ofReadOnly 0x00000010
+#endif
+
+#ifndef PACKAGE_FILTER_HEAD
+#define PACKAGE_FILTER_HEAD     0x00000010
+#define PACKAGE_FILTER_DIRECT   0x00000020
+#define PACKAGE_FILTER_RESOURCE 0x00000040
+#define PACKAGE_FILTER_BUNDLE   0x00000080
+#define PACKAGE_FILTER_OPTIONAL 0x00020000
+#endif
+
+struct winrt_package_info
 {
-    const WCHAR *name = WindowsGetStringRawBuffer( hname, NULL );
+    UINT32 reserved;
+    UINT32 flags;
+    WCHAR *path;
+    WCHAR *package_full_name;
+    WCHAR *package_family_name;
+    PACKAGE_ID package_id;
+};
+
+static HMODULE rometadata_module;
+
+static HRESULT get_default_metadata_dispenser(IMetaDataDispenserEx **out)
+{
+    pfn_MetaDataGetDispenser pMetaDataGetDispenser;
+    HMODULE mod;
+
+    *out = NULL;
+    mod = (HMODULE)InterlockedCompareExchangePointer((void *volatile *)&rometadata_module, NULL, NULL);
+    if (!mod)
+    {
+        mod = LoadLibraryW(L"rometadata.dll");
+        if (!mod) return HRESULT_FROM_WIN32(GetLastError());
+        if (InterlockedCompareExchangePointer((void *volatile *)&rometadata_module, mod, NULL))
+            FreeLibrary(mod);
+        mod = (HMODULE)InterlockedCompareExchangePointer((void *volatile *)&rometadata_module, NULL, NULL);
+    }
+
+    pMetaDataGetDispenser = (pfn_MetaDataGetDispenser)GetProcAddress(mod, "MetaDataGetDispenser");
+    if (!pMetaDataGetDispenser)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    return pMetaDataGetDispenser(&CLSID_CorMetaDataDispenser, &IID_IMetaDataDispenserEx, (void **)out);
+}
+
+static BOOL is_valid_winrt_ident_char(WCHAR ch)
+{
+    return (ch >= 'a' && ch <= 'z')
+        || (ch >= 'A' && ch <= 'Z')
+        || (ch >= '0' && ch <= '9')
+        || ch == '_' || ch == '`';
+}
+
+static BOOL validate_winrt_type_name(const WCHAR *name, UINT32 len)
+{
+    BOOL has_dot = FALSE, prev_dot = TRUE;
+    UINT32 i;
+
+    if (!name || !len) return FALSE;
+    for (i = 0; i < len; i++)
+    {
+        WCHAR ch = name[i];
+        if (ch == '.')
+        {
+            if (prev_dot) return FALSE;
+            has_dot = TRUE;
+            prev_dot = TRUE;
+        }
+        else if (is_valid_winrt_ident_char(ch))
+        {
+            prev_dot = FALSE;
+        }
+        else
+        {
+            return FALSE;
+        }
+    }
+    return has_dot && !prev_dot;
+}
+
+static BOOL validate_winrt_namespace_name(const WCHAR *name, UINT32 len)
+{
+    BOOL prev_dot = TRUE;
+    UINT32 i;
+
+    if (!name || !len) return FALSE;
+    for (i = 0; i < len; i++)
+    {
+        WCHAR ch = name[i];
+        if (ch == '.')
+        {
+            if (prev_dot) return FALSE;
+            prev_dot = TRUE;
+        }
+        else if (is_valid_winrt_ident_char(ch))
+        {
+            prev_dot = FALSE;
+        }
+        else
+        {
+            return FALSE;
+        }
+    }
+    return !prev_dot;
+}
+
+static HRESULT get_windows_metadata_dir(WCHAR *dir, size_t dir_len)
+{
+    WCHAR system_path[MAX_PATH];
+    BOOL is_wow64 = FALSE;
+    HRESULT hr;
+
+    if (!IsWow64Process(GetCurrentProcess(), &is_wow64))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    if (is_wow64)
+    {
+        WCHAR windows_path[MAX_PATH];
+        GetWindowsDirectoryW(windows_path, ARRAY_SIZE(windows_path));
+        if (FAILED(hr = PathCchCombine(system_path, ARRAY_SIZE(system_path), windows_path, L"Sysnative")))
+            return hr;
+        if (FAILED(hr = PathCchCombine(dir, dir_len, system_path, L"WinMetaData")))
+            return hr;
+        if (GetFileAttributesW(dir) != INVALID_FILE_ATTRIBUTES)
+            return S_OK;
+    }
+
+    GetSystemDirectoryW(system_path, ARRAY_SIZE(system_path));
+    return PathCchCombine(dir, dir_len, system_path, L"WinMetaData");
+}
+
+static BOOL scope_has_namespace(IMetaDataImport *import, const WCHAR *ns_name, UINT32 ns_len)
+{
+    HCORENUM henum = NULL;
+    mdTypeDef tds[32];
+    ULONG count = 0, i;
+    BOOL found = FALSE;
+
+    while (!found && SUCCEEDED(IMetaDataImport_EnumTypeDefs(import, &henum, tds, ARRAY_SIZE(tds), &count)) && count)
+    {
+        for (i = 0; i < count; i++)
+        {
+            WCHAR tname[512];
+            ULONG tlen = 0;
+            if (SUCCEEDED(IMetaDataImport_GetTypeDefProps(import, tds[i], tname, ARRAY_SIZE(tname), &tlen, NULL, NULL)))
+            {
+                if (tlen > ns_len + 1 && !wcsncmp(tname, ns_name, ns_len) && tname[ns_len] == '.')
+                {
+                    found = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+    if (henum) IMetaDataImport_CloseEnum(import, henum);
+    return found;
+}
+
+static HRESULT probe_winmd_dir(const WCHAR *dir, const WCHAR *type_name, UINT32 type_len,
+        IMetaDataDispenserEx *dispenser, BOOL require_import2,
+        HSTRING *path_out, IMetaDataImport **import_out, mdTypeDef *td_out, BOOL *is_namespace)
+{
+    WCHAR candidate[MAX_PATH], filename[MAX_PATH];
+    const WCHAR *dot;
+    HRESULT hr;
+
+    /* Check if <type_name>.winmd exists directly — if so, type_name is a namespace */
+    if (type_len + 6 < ARRAY_SIZE(filename))
+    {
+        memcpy(filename, type_name, type_len * sizeof(WCHAR));
+        wcscpy(filename + type_len, L".winmd");
+        if (SUCCEEDED(PathCchCombine(candidate, ARRAY_SIZE(candidate), dir, filename)) &&
+            GetFileAttributesW(candidate) != INVALID_FILE_ATTRIBUTES)
+        {
+            *is_namespace = TRUE;
+        }
+    }
+
+    /* Try progressive prefixes from longest to shortest */
+    dot = type_name + type_len;
+    while (dot > type_name)
+    {
+        UINT32 prefix_len;
+        IUnknown *unk = NULL;
+        IMetaDataImport *import = NULL;
+        mdTypeDef td = mdTypeDefNil;
+
+        do { dot--; } while (dot > type_name && *dot != '.');
+        if (dot == type_name) break;
+
+        prefix_len = (UINT32)(dot - type_name);
+        if (prefix_len + 6 >= ARRAY_SIZE(filename))
+            continue;
+
+        memcpy(filename, type_name, prefix_len * sizeof(WCHAR));
+        wcscpy(filename + prefix_len, L".winmd");
+
+        if (FAILED(PathCchCombine(candidate, ARRAY_SIZE(candidate), dir, filename)))
+            continue;
+        if (GetFileAttributesW(candidate) == INVALID_FILE_ATTRIBUTES)
+            continue;
+
+        hr = IMetaDataDispenserEx_OpenScope(dispenser, candidate, ofReadOnly,
+                require_import2 ? &IID_IMetaDataImport2 : &IID_IMetaDataImport, &unk);
+        if (FAILED(hr) && require_import2 && !import_out)
+            hr = IMetaDataDispenserEx_OpenScope(dispenser, candidate, ofReadOnly, &IID_IMetaDataImport, &unk);
+        if (FAILED(hr) || !unk)
+            continue;
+
+        import = (IMetaDataImport *)unk;
+        hr = IMetaDataImport_FindTypeDefByName(import, type_name, mdTokenNil, &td);
+        if (SUCCEEDED(hr) && td != mdTypeDefNil)
+        {
+            if (path_out)
+            {
+                hr = WindowsCreateString(candidate, wcslen(candidate), path_out);
+                if (FAILED(hr))
+                {
+                    IMetaDataImport_Release(import);
+                    return hr;
+                }
+            }
+            if (import_out)
+                *import_out = import;
+            else
+                IMetaDataImport_Release(import);
+            if (td_out)
+                *td_out = td;
+            return S_OK;
+        }
+
+        if (scope_has_namespace(import, type_name, type_len))
+            *is_namespace = TRUE;
+
+        IMetaDataImport_Release(import);
+    }
+
+    return RO_E_METADATA_NAME_NOT_FOUND;
+}
+
+static HRESULT ro_get_metadata_file_internal(const WCHAR *nameW, UINT32 name_len,
+        IMetaDataDispenserEx *meta_data_dispenser, BOOL require_import2,
+        HSTRING *meta_data_file_path, IMetaDataImport **meta_data_import, mdTypeDef *type_def_token)
+{
+    IMetaDataDispenserEx *dispenser = meta_data_dispenser;
+    BOOL own_dispenser = FALSE, is_namespace = FALSE;
+    HRESULT hr;
+
+    if (!dispenser)
+    {
+        if (FAILED(hr = get_default_metadata_dispenser(&dispenser)))
+            return hr;
+        own_dispenser = TRUE;
+    }
+
+    if (name_len > 8 && !wcsnicmp(nameW, L"Windows.", 8))
+    {
+        WCHAR dir[MAX_PATH];
+        if (SUCCEEDED(hr = get_windows_metadata_dir(dir, ARRAY_SIZE(dir))))
+            hr = probe_winmd_dir(dir, nameW, name_len, dispenser, require_import2,
+                    meta_data_file_path, meta_data_import, type_def_token, &is_namespace);
+    }
+    else
+    {
+        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+        pfn_GetCurrentPackageInfo pGetCurrentPackageInfo =
+            kb ? (pfn_GetCurrentPackageInfo)GetProcAddress(kb, "GetCurrentPackageInfo") : NULL;
+        BOOL packaged = FALSE;
+
+        hr = RO_E_METADATA_NAME_NOT_FOUND;
+
+        if (pGetCurrentPackageInfo)
+        {
+            UINT32 flags = PACKAGE_FILTER_HEAD | PACKAGE_FILTER_DIRECT | PACKAGE_FILTER_OPTIONAL
+                         | PACKAGE_FILTER_RESOURCE | PACKAGE_FILTER_BUNDLE;
+            UINT32 buf_len = 0, pkg_count = 0;
+            LONG err = pGetCurrentPackageInfo(flags, &buf_len, NULL, &pkg_count);
+            if (err == ERROR_INSUFFICIENT_BUFFER && buf_len)
+            {
+                BYTE *buf = malloc(buf_len);
+                packaged = TRUE;
+                if (buf)
+                {
+                    if (pGetCurrentPackageInfo(flags, &buf_len, buf, &pkg_count) == ERROR_SUCCESS)
+                    {
+                        const struct winrt_package_info *pkgs = (const struct winrt_package_info *)buf;
+                        UINT32 i;
+                        for (i = 0; i < pkg_count; i++)
+                        {
+                            WCHAR sub[MAX_PATH];
+                            if (!pkgs[i].path || !pkgs[i].path[0]) continue;
+                            hr = probe_winmd_dir(pkgs[i].path, nameW, name_len, dispenser, require_import2,
+                                    meta_data_file_path, meta_data_import, type_def_token, &is_namespace);
+                            if (SUCCEEDED(hr)) break;
+                            if (SUCCEEDED(PathCchCombine(sub, ARRAY_SIZE(sub), pkgs[i].path, L"WinMetadata")))
+                            {
+                                hr = probe_winmd_dir(sub, nameW, name_len, dispenser, require_import2,
+                                        meta_data_file_path, meta_data_import, type_def_token, &is_namespace);
+                                if (SUCCEEDED(hr)) break;
+                            }
+                        }
+                    }
+                    free(buf);
+                }
+            }
+        }
+
+        if (FAILED(hr) && !packaged)
+        {
+            WCHAR exe_dir[MAX_PATH], *slash;
+            if (GetModuleFileNameW(NULL, exe_dir, ARRAY_SIZE(exe_dir)))
+            {
+                slash = wcsrchr(exe_dir, '\\');
+                if (slash)
+                {
+                    *slash = 0;
+                    hr = probe_winmd_dir(exe_dir, nameW, name_len, dispenser, require_import2,
+                            meta_data_file_path, meta_data_import, type_def_token, &is_namespace);
+                }
+            }
+            if (FAILED(hr))
+                hr = is_namespace ? RO_E_METADATA_NAME_IS_NAMESPACE
+                                  : HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE);
+        }
+    }
+
+    if (own_dispenser)
+        IMetaDataDispenserEx_Release(dispenser);
+
+    if (hr == RO_E_METADATA_NAME_NOT_FOUND && is_namespace)
+        hr = RO_E_METADATA_NAME_IS_NAMESPACE;
+
+    return hr;
+}
+
+HRESULT WINAPI RoGetMetaDataFile(const HSTRING name, IMetaDataDispenserEx *meta_data_dispenser,
+        HSTRING *meta_data_file_path, IMetaDataImport2 **meta_data_import, mdTypeDef *type_def_token)
+{
+    const WCHAR *nameW;
+    UINT32 name_len = 0;
+    BOOL has_null = FALSE;
+
+    TRACE("name %s, dispenser %p, path %p, import %p, token %p.\n",
+            debugstr_hstring(name), meta_data_dispenser, meta_data_file_path,
+            meta_data_import, type_def_token);
+
+    if (meta_data_file_path) *meta_data_file_path = NULL;
+    if (meta_data_import) *meta_data_import = NULL;
+    if (type_def_token) *type_def_token = mdTypeDefNil;
+
+    if (!!meta_data_import != !!type_def_token)
+        return E_INVALIDARG;
+    if (WindowsIsStringEmpty(name))
+        return E_INVALIDARG;
+    WindowsStringHasEmbeddedNull(name, &has_null);
+    if (has_null)
+        return E_INVALIDARG;
+
+    nameW = WindowsGetStringRawBuffer(name, &name_len);
+    if (!validate_winrt_type_name(nameW, name_len))
+        return E_INVALIDARG;
+
+    return ro_get_metadata_file_internal(nameW, name_len, meta_data_dispenser,
+            meta_data_import != NULL, meta_data_file_path,
+            (IMetaDataImport **)meta_data_import, type_def_token);
+}
+
+static BOOL lookup_builtin_contract(const WCHAR *name, UINT16 *act_major, UINT16 *act_minor)
+{
     unsigned int i;
 
     for (i = 0; i < ARRAY_SIZE(present_contracts); ++i)
-        if (!wcsicmp( name, present_contracts[i].name )) return version <= present_contracts[i].max_major;
-
+    {
+        if (!wcsicmp(name, present_contracts[i].name))
+        {
+            *act_major = present_contracts[i].major;
+            *act_minor = present_contracts[i].minor;
+            return TRUE;
+        }
+    }
     return FALSE;
+}
+
+HRESULT WINAPI RoIsApiContractPresent(const WCHAR *name, UINT16 major, UINT16 minor, BOOL *present)
+{
+    IMetaDataImport *import = NULL;
+    mdTypeDef td = mdTypeDefNil;
+    UINT16 act_major = 0, act_minor = 0;
+
+    TRACE("name %s, major %u, minor %u, present %p.\n", debugstr_w(name), major, minor, present);
+
+    if (!present)
+        return E_INVALIDARG;
+    *present = FALSE;
+    if (!name || !name[0])
+        return E_INVALIDARG;
+
+    if (lookup_builtin_contract(name, &act_major, &act_minor))
+    {
+        *present = (major < act_major) || (major == act_major && minor <= act_minor);
+        return S_OK;
+    }
+
+    if (validate_winrt_type_name(name, wcslen(name)) &&
+        SUCCEEDED(ro_get_metadata_file_internal(name, wcslen(name), NULL, FALSE, NULL, &import, &td)))
+    {
+        const BYTE *blob = NULL;
+        ULONG blob_len = 0;
+
+        if (IMetaDataImport_GetCustomAttributeByName(import, td,
+                L"Windows.Foundation.Metadata.ApiContractAttribute", &blob, &blob_len) == S_OK)
+        {
+            blob = NULL;
+            blob_len = 0;
+            if (IMetaDataImport_GetCustomAttributeByName(import, td,
+                    L"Windows.Foundation.Metadata.ContractVersionAttribute", &blob, &blob_len) == S_OK &&
+                blob && blob_len >= 6 && blob[0] == 0x01 && blob[1] == 0x00)
+            {
+                UINT32 packed = (UINT32)blob[2] | ((UINT32)blob[3] << 8)
+                              | ((UINT32)blob[4] << 16) | ((UINT32)blob[5] << 24);
+                act_major = (UINT16)(packed >> 16);
+                act_minor = (UINT16)(packed & 0xffffu);
+                *present = (major < act_major) || (major == act_major && minor <= act_minor);
+            }
+        }
+        IMetaDataImport_Release(import);
+    }
+
+    return S_OK;
+}
+
+HRESULT WINAPI RoIsApiContractMajorVersionPresent(const WCHAR *name, UINT16 major, BOOL *result)
+{
+    TRACE("name %s, major %u, result %p.\n", debugstr_w(name), major, result);
+    return RoIsApiContractPresent(name, major, 0, result);
+}
+
+/* Built-in WinRT metadata fallback tables for standard types not always shipped as .winmd in Wine */
+static const WCHAR *const builtin_winrt_types[] =
+{
+    L"Windows.Foundation.AsyncStatus",
+    L"Windows.Foundation.Deferral",
+    L"Windows.Foundation.IDeferral",
+    L"Windows.Foundation.IMemoryBuffer",
+    L"Windows.Foundation.IMemoryBufferReference",
+    L"Windows.Foundation.IPropertyValue",
+    L"Windows.Foundation.IStringable",
+    L"Windows.Foundation.IUriEscapeStatics",
+    L"Windows.Foundation.IUriRuntimeClass",
+    L"Windows.Foundation.IUriRuntimeClassWithAbsoluteCanonicalUri",
+    L"Windows.Foundation.IWwwFormUrlDecoderEntry",
+    L"Windows.Foundation.IWwwFormUrlDecoderRuntimeClass",
+    L"Windows.Foundation.MemoryBuffer",
+    L"Windows.Foundation.PropertyType",
+    L"Windows.Foundation.PropertyValue",
+    L"Windows.Foundation.Uri",
+    L"Windows.Foundation.WwwFormUrlDecoder",
+    L"Windows.Foundation.Collections.IPropertySet",
+    L"Windows.Foundation.Collections.PropertySet",
+    L"Windows.Foundation.Collections.StringMap",
+    L"Windows.Foundation.Collections.ValueSet",
+    L"Windows.Foundation.Metadata.ApiInformation",
+    L"Windows.Foundation.Metadata.GCPressureAmount",
+    L"Windows.Foundation.Metadata.IApiInformationStatics",
+    L"Windows.Devices.Enumeration.DeviceWatcher",
+    L"Windows.Devices.Enumeration.DeviceWatcherStatus",
+    L"Windows.Devices.Enumeration.IDeviceWatcher",
+    L"Windows.Gaming.Input.ForceFeedback.ForceFeedbackEffectState",
+    L"Windows.Gaming.Input.ForceFeedback.IForceFeedbackEffect",
+    L"Windows.Storage.ApplicationData",
+    L"Windows.Storage.ApplicationDataContainer",
+    L"Windows.Storage.StorageFile",
+    L"Windows.Storage.StorageFolder",
+    L"Windows.Storage.Streams.Buffer",
+    L"Windows.Storage.Streams.ByteOrder",
+    L"Windows.Storage.Streams.DataReader",
+    L"Windows.Storage.Streams.DataWriter",
+    L"Windows.Storage.Streams.IBuffer",
+    L"Windows.Storage.Streams.IDataReader",
+    L"Windows.Storage.Streams.IDataWriter",
+    L"Windows.Storage.Streams.IInputStream",
+    L"Windows.Storage.Streams.IOutputStream",
+    L"Windows.Storage.Streams.IRandomAccessStream",
+    L"Windows.Storage.Streams.InMemoryRandomAccessStream",
+    L"Windows.Storage.Streams.InputStreamOptions",
+    L"Windows.Storage.Streams.RandomAccessStream",
+    L"Windows.Storage.Streams.UnicodeEncoding",
+    L"Windows.ApplicationModel.Package",
+    L"Windows.ApplicationModel.PackageId",
+    L"Windows.ApplicationModel.DesignMode",
+    L"Windows.ApplicationModel.Core.CoreApplication",
+    L"Windows.ApplicationModel.Core.CoreApplicationView",
+    L"Windows.System.DispatcherQueue",
+    L"Windows.System.DispatcherQueueController",
+    L"Windows.System.DispatcherQueueTimer",
+    L"Windows.UI.Core.CoreDispatcher",
+    L"Windows.UI.Core.CoreWindow",
+    L"Windows.UI.Core.ICoreWindow",
+    L"Windows.UI.ViewManagement.ApplicationView",
+    L"Windows.UI.ViewManagement.UISettings",
+    L"Windows.Graphics.Display.DisplayInformation",
+    L"Windows.Globalization.Language",
+    L"Windows.Globalization.ApplicationLanguages",
+};
+
+static const struct
+{
+    const WCHAR *type_name;
+    const WCHAR *method_name;
+    UINT32 arity;
+}
+builtin_winrt_methods[] =
+{
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsTypePresent", 1 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsMethodPresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsMethodPresent", 3 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsEventPresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsPropertyPresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsReadOnlyPropertyPresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsWriteablePropertyPresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsEnumNamedValuePresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsApiContractPresent", 2 },
+    { L"Windows.Foundation.Metadata.IApiInformationStatics", L"IsApiContractPresent", 3 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsTypePresent", 1 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsMethodPresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsMethodPresent", 3 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsEventPresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsPropertyPresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsReadOnlyPropertyPresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsWriteablePropertyPresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsEnumNamedValuePresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsApiContractPresent", 2 },
+    { L"Windows.Foundation.Metadata.ApiInformation", L"IsApiContractPresent", 3 },
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Start", 0 },
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Stop", 0 },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Start", 0 },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Stop", 0 },
+    { L"Windows.Gaming.Input.ForceFeedback.IForceFeedbackEffect", L"Start", 0 },
+    { L"Windows.Gaming.Input.ForceFeedback.IForceFeedbackEffect", L"Stop", 0 },
+    { L"Windows.Foundation.Uri", L"Equals", 1 },
+    { L"Windows.Foundation.Uri", L"CombineUri", 1 },
+    { L"Windows.Foundation.Uri", L"EscapeComponent", 1 },
+    { L"Windows.Foundation.Uri", L"UnescapeComponent", 1 },
+    { L"Windows.Foundation.MemoryBuffer", L"CreateReference", 0 },
+    { L"Windows.Foundation.Deferral", L"Complete", 0 },
+    { L"Windows.Storage.Streams.Buffer", L"CreateCopyFromMemoryBuffer", 1 },
+    { L"Windows.Storage.Streams.Buffer", L"CreateMemoryBufferOverIBuffer", 1 },
+    { L"Windows.Storage.Streams.DataReader", L"FromBuffer", 1 },
+    { L"Windows.Storage.Streams.DataReader", L"LoadAsync", 1 },
+    { L"Windows.Storage.Streams.DataReader", L"ReadByte", 0 },
+    { L"Windows.Storage.Streams.DataReader", L"ReadString", 1 },
+    { L"Windows.Storage.Streams.DataWriter", L"StoreAsync", 0 },
+    { L"Windows.Storage.Streams.DataWriter", L"FlushAsync", 0 },
+    { L"Windows.Storage.Streams.DataWriter", L"WriteString", 1 },
+    { L"Windows.System.DispatcherQueue", L"GetForCurrentThread", 0 },
+    { L"Windows.System.DispatcherQueue", L"TryEnqueue", 1 },
+    { L"Windows.System.DispatcherQueue", L"TryEnqueue", 2 },
+    { L"Windows.System.DispatcherQueue", L"CreateTimer", 0 },
+    { L"Windows.UI.Core.CoreWindow", L"GetForCurrentThread", 0 },
+    { L"Windows.UI.Core.CoreWindow", L"Activate", 0 },
+    { L"Windows.UI.Core.CoreWindow", L"Close", 0 },
+};
+
+static const struct
+{
+    const WCHAR *type_name;
+    const WCHAR *event_name;
+}
+builtin_winrt_events[] =
+{
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Added" },
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Updated" },
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Removed" },
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"EnumerationCompleted" },
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Stopped" },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Added" },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Updated" },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Removed" },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"EnumerationCompleted" },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Stopped" },
+    { L"Windows.Foundation.IMemoryBufferReference", L"Closed" },
+    { L"Windows.UI.Core.ICoreWindow", L"Activated" },
+    { L"Windows.UI.Core.ICoreWindow", L"Closed" },
+    { L"Windows.UI.Core.ICoreWindow", L"SizeChanged" },
+    { L"Windows.UI.Core.CoreWindow", L"Activated" },
+    { L"Windows.UI.Core.CoreWindow", L"Closed" },
+    { L"Windows.UI.Core.CoreWindow", L"SizeChanged" },
+};
+
+static const struct
+{
+    const WCHAR *type_name;
+    const WCHAR *prop_name;
+    BOOL has_get;
+    BOOL has_put;
+}
+builtin_winrt_properties[] =
+{
+    { L"Windows.Devices.Enumeration.IDeviceWatcher", L"Status", TRUE, FALSE },
+    { L"Windows.Devices.Enumeration.DeviceWatcher", L"Status", TRUE, FALSE },
+    { L"Windows.Gaming.Input.ForceFeedback.IForceFeedbackEffect", L"Gain", TRUE, TRUE },
+    { L"Windows.Gaming.Input.ForceFeedback.IForceFeedbackEffect", L"State", TRUE, FALSE },
+    { L"Windows.Foundation.IMemoryBufferReference", L"Capacity", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"AbsoluteUri", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"AbsoluteCanonicalUri", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"DisplayUri", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"DisplayIri", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Domain", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Extension", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Fragment", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Host", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Password", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Path", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Port", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Query", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"QueryParsed", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"RawUri", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"SchemeName", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"Suspicious", TRUE, FALSE },
+    { L"Windows.Foundation.Uri", L"UserName", TRUE, FALSE },
+    { L"Windows.Storage.Streams.Buffer", L"Capacity", TRUE, FALSE },
+    { L"Windows.Storage.Streams.Buffer", L"Length", TRUE, TRUE },
+    { L"Windows.Storage.Streams.IBuffer", L"Capacity", TRUE, FALSE },
+    { L"Windows.Storage.Streams.IBuffer", L"Length", TRUE, TRUE },
+    { L"Windows.Storage.Streams.DataReader", L"UnconsumedBufferLength", TRUE, FALSE },
+    { L"Windows.Storage.Streams.DataReader", L"UnicodeEncoding", TRUE, TRUE },
+    { L"Windows.Storage.Streams.DataReader", L"ByteOrder", TRUE, TRUE },
+    { L"Windows.Storage.Streams.DataReader", L"InputStreamOptions", TRUE, TRUE },
+    { L"Windows.Storage.Streams.DataWriter", L"UnstoredBufferLength", TRUE, FALSE },
+    { L"Windows.Storage.Streams.DataWriter", L"UnicodeEncoding", TRUE, TRUE },
+    { L"Windows.Storage.Streams.DataWriter", L"ByteOrder", TRUE, TRUE },
+    { L"Windows.System.DispatcherQueue", L"HasThreadAccess", TRUE, FALSE },
+};
+
+static const struct
+{
+    const WCHAR *enum_type;
+    const WCHAR *value_name;
+}
+builtin_winrt_enum_values[] =
+{
+    { L"Windows.Foundation.Metadata.GCPressureAmount", L"Low" },
+    { L"Windows.Foundation.Metadata.GCPressureAmount", L"Medium" },
+    { L"Windows.Foundation.Metadata.GCPressureAmount", L"High" },
+    { L"Windows.Storage.Streams.ByteOrder", L"LittleEndian" },
+    { L"Windows.Storage.Streams.ByteOrder", L"BigEndian" },
+    { L"Windows.Storage.Streams.UnicodeEncoding", L"Utf8" },
+    { L"Windows.Storage.Streams.UnicodeEncoding", L"Utf16LE" },
+    { L"Windows.Storage.Streams.UnicodeEncoding", L"Utf16BE" },
+    { L"Windows.Storage.Streams.InputStreamOptions", L"None" },
+    { L"Windows.Storage.Streams.InputStreamOptions", L"Partial" },
+    { L"Windows.Storage.Streams.InputStreamOptions", L"ReadAhead" },
+    { L"Windows.Foundation.AsyncStatus", L"Started" },
+    { L"Windows.Foundation.AsyncStatus", L"Completed" },
+    { L"Windows.Foundation.AsyncStatus", L"Canceled" },
+    { L"Windows.Foundation.AsyncStatus", L"Error" },
+    { L"Windows.Foundation.PropertyType", L"Empty" },
+    { L"Windows.Foundation.PropertyType", L"UInt8" },
+    { L"Windows.Foundation.PropertyType", L"Int16" },
+    { L"Windows.Foundation.PropertyType", L"UInt16" },
+    { L"Windows.Foundation.PropertyType", L"Int32" },
+    { L"Windows.Foundation.PropertyType", L"UInt32" },
+    { L"Windows.Foundation.PropertyType", L"Int64" },
+    { L"Windows.Foundation.PropertyType", L"UInt64" },
+    { L"Windows.Foundation.PropertyType", L"Single" },
+    { L"Windows.Foundation.PropertyType", L"Double" },
+    { L"Windows.Foundation.PropertyType", L"Char16" },
+    { L"Windows.Foundation.PropertyType", L"Boolean" },
+    { L"Windows.Foundation.PropertyType", L"String" },
+    { L"Windows.Foundation.PropertyType", L"Inspectable" },
+    { L"Windows.Foundation.PropertyType", L"DateTime" },
+    { L"Windows.Foundation.PropertyType", L"TimeSpan" },
+    { L"Windows.Foundation.PropertyType", L"Guid" },
+    { L"Windows.Foundation.PropertyType", L"Point" },
+    { L"Windows.Foundation.PropertyType", L"Size" },
+    { L"Windows.Foundation.PropertyType", L"Rect" },
+    { L"Windows.Foundation.PropertyType", L"OtherType" },
+};
+
+static BOOL decode_compressed_uint(const BYTE *sig, ULONG len, ULONG *pos, ULONG *val)
+{
+    BYTE b0;
+    if (*pos >= len) return FALSE;
+    b0 = sig[(*pos)++];
+    if ((b0 & 0x80) == 0)
+    {
+        *val = b0;
+        return TRUE;
+    }
+    if ((b0 & 0xc0) == 0x80)
+    {
+        if (*pos >= len) return FALSE;
+        *val = ((ULONG)(b0 & 0x3f) << 8) | sig[(*pos)++];
+        return TRUE;
+    }
+    if ((b0 & 0xe0) == 0xc0)
+    {
+        if (*pos + 3 > len) return FALSE;
+        *val = ((ULONG)(b0 & 0x1f) << 24)
+             | ((ULONG)sig[*pos] << 16)
+             | ((ULONG)sig[*pos + 1] << 8)
+             | sig[*pos + 2];
+        *pos += 3;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL get_method_sig_param_count(const COR_SIGNATURE *sig, ULONG sig_len, ULONG *param_count)
+{
+    ULONG pos = 0, dummy;
+    BYTE callconv;
+
+    if (!sig || !sig_len) return FALSE;
+    callconv = sig[pos++];
+    if (callconv & 0x10 /* IMAGE_CEE_CS_CALLCONV_GENERIC */)
+    {
+        if (!decode_compressed_uint(sig, sig_len, &pos, &dummy))
+            return FALSE;
+    }
+    return decode_compressed_uint(sig, sig_len, &pos, param_count);
+}
+
+static BOOL meta_typedef_has_method(IMetaDataImport *import, mdTypeDef td,
+        const WCHAR *method_name, BOOL check_arity, UINT32 arity, unsigned int depth)
+{
+    HCORENUM henum = NULL;
+    mdMethodDef methods[32];
+    ULONG count = 0, i;
+    BOOL found = FALSE;
+
+    if (depth > 4) return FALSE;
+
+    while (!found && SUCCEEDED(IMetaDataImport_EnumMethodsWithName(import, &henum, td,
+            method_name, methods, ARRAY_SIZE(methods), &count)) && count)
+    {
+        if (!check_arity)
+        {
+            found = TRUE;
+            break;
+        }
+        for (i = 0; i < count; i++)
+        {
+            const COR_SIGNATURE *sig = NULL;
+            ULONG sig_len = 0, pcount = 0;
+            if (SUCCEEDED(IMetaDataImport_GetMethodProps(import, methods[i], NULL, NULL, 0, NULL,
+                    NULL, &sig, &sig_len, NULL, NULL)) &&
+                get_method_sig_param_count(sig, sig_len, &pcount) &&
+                pcount == arity)
+            {
+                found = TRUE;
+                break;
+            }
+        }
+    }
+    if (henum) IMetaDataImport_CloseEnum(import, henum);
+    if (found) return TRUE;
+
+    /* Also inspect implemented interfaces */
+    henum = NULL;
+    while (!found)
+    {
+        mdInterfaceImpl impls[16];
+        if (FAILED(IMetaDataImport_EnumInterfaceImpls(import, &henum, td, impls, ARRAY_SIZE(impls), &count)) || !count)
+            break;
+        for (i = 0; i < count && !found; i++)
+        {
+            mdToken iface_tok = mdTokenNil;
+            if (FAILED(IMetaDataImport_GetInterfaceImplProps(import, impls[i], NULL, &iface_tok)))
+                continue;
+            if (TypeFromToken(iface_tok) == mdtTypeDef)
+            {
+                found = meta_typedef_has_method(import, iface_tok, method_name, check_arity, arity, depth + 1);
+            }
+            else if (TypeFromToken(iface_tok) == mdtTypeRef)
+            {
+                WCHAR ref_name[512];
+                ULONG ref_len = 0;
+                if (SUCCEEDED(IMetaDataImport_GetTypeRefProps(import, iface_tok, NULL, ref_name,
+                        ARRAY_SIZE(ref_name), &ref_len)) && ref_len > 1)
+                {
+                    IMetaDataImport *ref_import = NULL;
+                    mdTypeDef ref_td = mdTypeDefNil;
+                    if (SUCCEEDED(ro_get_metadata_file_internal(ref_name, ref_len - 1, NULL, FALSE,
+                            NULL, &ref_import, &ref_td)))
+                    {
+                        found = meta_typedef_has_method(ref_import, ref_td, method_name, check_arity, arity, depth + 1);
+                        IMetaDataImport_Release(ref_import);
+                    }
+                }
+            }
+        }
+    }
+    if (henum) IMetaDataImport_CloseEnum(import, henum);
+    return found;
+}
+
+static BOOL check_type_present_registry(const WCHAR *type_name)
+{
+    WCHAR key_path[512];
+    HKEY hkey;
+
+    if (wcslen(type_name) + 64 >= ARRAY_SIZE(key_path))
+        return FALSE;
+    wcscpy(key_path, L"Software\\Microsoft\\WindowsRuntime\\ActivatableClassId\\");
+    wcscat(key_path, type_name);
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key_path, 0, KEY_READ, &hkey) == ERROR_SUCCESS)
+    {
+        RegCloseKey(hkey);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL check_type_present(const WCHAR *nameW, UINT32 len)
+{
+    IMetaDataImport *import = NULL;
+    mdTypeDef td = mdTypeDefNil;
+    UINT16 maj, min;
+    unsigned int i;
+
+    if (lookup_builtin_contract(nameW, &maj, &min))
+        return TRUE;
+
+    for (i = 0; i < ARRAY_SIZE(builtin_winrt_types); i++)
+        if (!wcscmp(nameW, builtin_winrt_types[i]))
+            return TRUE;
+
+    if (validate_winrt_type_name(nameW, len) &&
+        SUCCEEDED(ro_get_metadata_file_internal(nameW, len, NULL, FALSE, NULL, &import, &td)))
+    {
+        IMetaDataImport_Release(import);
+        return TRUE;
+    }
+
+    return check_type_present_registry(nameW);
+}
+
+static BOOL check_method_present(const WCHAR *typeW, UINT32 type_len,
+        const WCHAR *methodW, BOOL check_arity, UINT32 arity)
+{
+    IMetaDataImport *import = NULL;
+    mdTypeDef td = mdTypeDefNil;
+    unsigned int i;
+    BOOL found = FALSE;
+
+    for (i = 0; i < ARRAY_SIZE(builtin_winrt_methods); i++)
+    {
+        if (!wcscmp(typeW, builtin_winrt_methods[i].type_name) &&
+            !wcscmp(methodW, builtin_winrt_methods[i].method_name) &&
+            (!check_arity || builtin_winrt_methods[i].arity == arity))
+            return TRUE;
+    }
+
+    if (validate_winrt_type_name(typeW, type_len) &&
+        SUCCEEDED(ro_get_metadata_file_internal(typeW, type_len, NULL, FALSE, NULL, &import, &td)))
+    {
+        found = meta_typedef_has_method(import, td, methodW, check_arity, arity, 0);
+        IMetaDataImport_Release(import);
+    }
+
+    return found;
+}
+
+static void check_property_access(const WCHAR *typeW, UINT32 type_len,
+        const WCHAR *propW, BOOL *has_get, BOOL *has_put)
+{
+    IMetaDataImport *import = NULL;
+    mdTypeDef td = mdTypeDefNil;
+    WCHAR accessor[256];
+    unsigned int i;
+
+    *has_get = FALSE;
+    *has_put = FALSE;
+
+    for (i = 0; i < ARRAY_SIZE(builtin_winrt_properties); i++)
+    {
+        if (!wcscmp(typeW, builtin_winrt_properties[i].type_name) &&
+            !wcscmp(propW, builtin_winrt_properties[i].prop_name))
+        {
+            *has_get = builtin_winrt_properties[i].has_get;
+            *has_put = builtin_winrt_properties[i].has_put;
+            return;
+        }
+    }
+
+    if (wcslen(propW) + 5 >= ARRAY_SIZE(accessor))
+        return;
+
+    if (validate_winrt_type_name(typeW, type_len) &&
+        SUCCEEDED(ro_get_metadata_file_internal(typeW, type_len, NULL, FALSE, NULL, &import, &td)))
+    {
+        wcscpy(accessor, L"get_");
+        wcscat(accessor, propW);
+        *has_get = meta_typedef_has_method(import, td, accessor, FALSE, 0, 0);
+
+        wcscpy(accessor, L"put_");
+        wcscat(accessor, propW);
+        *has_put = meta_typedef_has_method(import, td, accessor, FALSE, 0, 0);
+
+        IMetaDataImport_Release(import);
+    }
+}
+
+static BOOL check_event_present(const WCHAR *typeW, UINT32 type_len, const WCHAR *eventW)
+{
+    IMetaDataImport *import = NULL;
+    mdTypeDef td = mdTypeDefNil;
+    WCHAR add_name[256], rem_name[256];
+    unsigned int i;
+    BOOL found = FALSE;
+
+    for (i = 0; i < ARRAY_SIZE(builtin_winrt_events); i++)
+    {
+        if (!wcscmp(typeW, builtin_winrt_events[i].type_name) &&
+            !wcscmp(eventW, builtin_winrt_events[i].event_name))
+            return TRUE;
+    }
+
+    if (wcslen(eventW) + 8 >= ARRAY_SIZE(rem_name))
+        return FALSE;
+
+    if (validate_winrt_type_name(typeW, type_len) &&
+        SUCCEEDED(ro_get_metadata_file_internal(typeW, type_len, NULL, FALSE, NULL, &import, &td)))
+    {
+        wcscpy(add_name, L"add_");
+        wcscat(add_name, eventW);
+        wcscpy(rem_name, L"remove_");
+        wcscat(rem_name, eventW);
+        found = meta_typedef_has_method(import, td, add_name, FALSE, 0, 0)
+             && meta_typedef_has_method(import, td, rem_name, FALSE, 0, 0);
+        IMetaDataImport_Release(import);
+    }
+
+    return found;
+}
+
+static BOOL check_enum_value_present(const WCHAR *enumW, UINT32 enum_len, const WCHAR *valW)
+{
+    IMetaDataImport *import = NULL;
+    mdTypeDef td = mdTypeDefNil;
+    unsigned int i;
+    BOOL found = FALSE;
+
+    for (i = 0; i < ARRAY_SIZE(builtin_winrt_enum_values); i++)
+    {
+        if (!wcscmp(enumW, builtin_winrt_enum_values[i].enum_type) &&
+            !wcscmp(valW, builtin_winrt_enum_values[i].value_name))
+            return TRUE;
+    }
+
+    if (validate_winrt_type_name(enumW, enum_len) &&
+        SUCCEEDED(ro_get_metadata_file_internal(enumW, enum_len, NULL, FALSE, NULL, &import, &td)))
+    {
+        mdToken extends = mdTokenNil;
+        BOOL is_enum = FALSE;
+
+        if (SUCCEEDED(IMetaDataImport_GetTypeDefProps(import, td, NULL, 0, NULL, NULL, &extends)))
+        {
+            WCHAR base_name[128];
+            ULONG base_len = 0;
+            if (TypeFromToken(extends) == mdtTypeRef &&
+                SUCCEEDED(IMetaDataImport_GetTypeRefProps(import, extends, NULL, base_name,
+                        ARRAY_SIZE(base_name), &base_len)) &&
+                !wcscmp(base_name, L"System.Enum"))
+            {
+                is_enum = TRUE;
+            }
+            else if (TypeFromToken(extends) == mdtTypeDef &&
+                SUCCEEDED(IMetaDataImport_GetTypeDefProps(import, extends, base_name,
+                        ARRAY_SIZE(base_name), &base_len, NULL, NULL)) &&
+                !wcscmp(base_name, L"System.Enum"))
+            {
+                is_enum = TRUE;
+            }
+        }
+
+        if (is_enum)
+        {
+            HCORENUM henum = NULL;
+            mdFieldDef fields[16];
+            ULONG count = 0;
+
+            while (!found && SUCCEEDED(IMetaDataImport_EnumFieldsWithName(import, &henum, td,
+                    valW, fields, ARRAY_SIZE(fields), &count)) && count)
+            {
+                for (i = 0; i < count; i++)
+                {
+                    ULONG flags = 0;
+                    if (SUCCEEDED(IMetaDataImport_GetFieldProps(import, fields[i], NULL, NULL, 0,
+                            NULL, &flags, NULL, NULL, NULL, NULL, NULL)) &&
+                        (flags & (fdStatic | fdLiteral)) == (fdStatic | fdLiteral))
+                    {
+                        found = TRUE;
+                        break;
+                    }
+                }
+            }
+            if (henum) IMetaDataImport_CloseEnum(import, henum);
+        }
+
+        IMetaDataImport_Release(import);
+    }
+
+    return found;
 }
 
 struct api_information_statics
@@ -103,22 +1158,25 @@ static ULONG STDMETHODCALLTYPE api_information_statics_factory_Release(IActivati
 static HRESULT STDMETHODCALLTYPE api_information_statics_factory_GetIids(IActivationFactory *iface, ULONG *iid_count,
         IID **iids)
 {
-    FIXME("iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids);
-    return E_NOTIMPL;
+    if (!iid_count || !iids) return E_POINTER;
+    *iid_count = 0;
+    *iids = NULL;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_factory_GetRuntimeClassName(IActivationFactory *iface,
         HSTRING *class_name)
 {
-    FIXME("iface %p, class_name %p stub!\n", iface, class_name);
-    return E_NOTIMPL;
+    static const WCHAR name[] = L"Windows.Foundation.Metadata.ApiInformation";
+    return WindowsCreateString(name, ARRAY_SIZE(name) - 1, class_name);
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_factory_GetTrustLevel(IActivationFactory *iface,
         TrustLevel *trust_level)
 {
-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_factory_ActivateInstance(IActivationFactory *iface,
@@ -146,24 +1204,39 @@ DEFINE_IINSPECTABLE(api_information_statics, IApiInformationStatics, struct api_
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsTypePresent(
         IApiInformationStatics *iface, HSTRING type_name, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, value %p stub!\n", iface, debugstr_hstring(type_name), value);
+    const WCHAR *nameW;
+    UINT32 len = 0;
 
-    if (!type_name)
+    TRACE("iface %p, type_name %s, value %p.\n", iface, debugstr_hstring(type_name), value);
+
+    if (!type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    nameW = WindowsGetStringRawBuffer(type_name, &len);
+    *value = check_type_present(nameW, len) ? TRUE : FALSE;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsMethodPresent(
         IApiInformationStatics *iface, HSTRING type_name, HSTRING method_name, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, method_name %s, value %p stub!\n", iface,
+    const WCHAR *typeW, *methodW;
+    UINT32 type_len = 0, method_len = 0;
+
+    TRACE("iface %p, type_name %s, method_name %s, value %p.\n", iface,
             debugstr_hstring(type_name), debugstr_hstring(method_name), value);
 
-    if (!type_name)
+    if (!type_name || !value)
         return E_INVALIDARG;
 
     *value = FALSE;
+    if (!method_name)
+        return S_OK;
+
+    typeW = WindowsGetStringRawBuffer(type_name, &type_len);
+    methodW = WindowsGetStringRawBuffer(method_name, &method_len);
+    if (method_len)
+        *value = check_method_present(typeW, type_len, methodW, FALSE, 0) ? TRUE : FALSE;
     return S_OK;
 }
 
@@ -171,101 +1244,188 @@ static HRESULT STDMETHODCALLTYPE api_information_statics_IsMethodPresentWithArit
         IApiInformationStatics *iface, HSTRING type_name, HSTRING method_name,
         UINT32 input_parameter_count, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, method_name %s, input_parameter_count %u, value %p stub!\n",
+    const WCHAR *typeW, *methodW;
+    UINT32 type_len = 0, method_len = 0;
+
+    TRACE("iface %p, type_name %s, method_name %s, input_parameter_count %u, value %p.\n",
             iface, debugstr_hstring(type_name), debugstr_hstring(method_name),
             input_parameter_count, value);
 
-    if (!type_name)
+    if (!type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *value = FALSE;
+    if (!method_name)
+        return S_OK;
+
+    typeW = WindowsGetStringRawBuffer(type_name, &type_len);
+    methodW = WindowsGetStringRawBuffer(method_name, &method_len);
+    if (method_len)
+        *value = check_method_present(typeW, type_len, methodW, TRUE, input_parameter_count) ? TRUE : FALSE;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsEventPresent(
         IApiInformationStatics *iface, HSTRING type_name, HSTRING event_name, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, event_name %s, value %p stub!\n", iface,
+    const WCHAR *typeW, *eventW;
+    UINT32 type_len = 0, event_len = 0;
+
+    TRACE("iface %p, type_name %s, event_name %s, value %p.\n", iface,
             debugstr_hstring(type_name), debugstr_hstring(event_name), value);
 
-    if (!type_name)
+    if (!type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *value = FALSE;
+    if (!event_name)
+        return S_OK;
+
+    typeW = WindowsGetStringRawBuffer(type_name, &type_len);
+    eventW = WindowsGetStringRawBuffer(event_name, &event_len);
+    if (event_len)
+        *value = check_event_present(typeW, type_len, eventW) ? TRUE : FALSE;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsPropertyPresent(
         IApiInformationStatics *iface, HSTRING type_name, HSTRING property_name, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, property_name %s, value %p stub!\n", iface,
+    const WCHAR *typeW, *propW;
+    UINT32 type_len = 0, prop_len = 0;
+    BOOL has_get = FALSE, has_put = FALSE;
+
+    TRACE("iface %p, type_name %s, property_name %s, value %p.\n", iface,
             debugstr_hstring(type_name), debugstr_hstring(property_name), value);
 
-    if (!type_name)
+    if (!type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *value = FALSE;
+    if (!property_name)
+        return S_OK;
+
+    typeW = WindowsGetStringRawBuffer(type_name, &type_len);
+    propW = WindowsGetStringRawBuffer(property_name, &prop_len);
+    if (prop_len)
+    {
+        check_property_access(typeW, type_len, propW, &has_get, &has_put);
+        *value = (has_get || has_put) ? TRUE : FALSE;
+    }
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsReadOnlyPropertyPresent(
         IApiInformationStatics *iface, HSTRING type_name, HSTRING property_name,
         BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, property_name %s, value %p stub!\n", iface,
+    const WCHAR *typeW, *propW;
+    UINT32 type_len = 0, prop_len = 0;
+    BOOL has_get = FALSE, has_put = FALSE;
+
+    TRACE("iface %p, type_name %s, property_name %s, value %p.\n", iface,
             debugstr_hstring(type_name), debugstr_hstring(property_name), value);
 
-    if (!type_name)
+    if (!type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *value = FALSE;
+    if (!property_name)
+        return S_OK;
+
+    typeW = WindowsGetStringRawBuffer(type_name, &type_len);
+    propW = WindowsGetStringRawBuffer(property_name, &prop_len);
+    if (prop_len)
+    {
+        check_property_access(typeW, type_len, propW, &has_get, &has_put);
+        *value = (has_get && !has_put) ? TRUE : FALSE;
+    }
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsWriteablePropertyPresent(
         IApiInformationStatics *iface, HSTRING type_name, HSTRING property_name, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, property_name %s, value %p stub!\n", iface,
+    const WCHAR *typeW, *propW;
+    UINT32 type_len = 0, prop_len = 0;
+    BOOL has_get = FALSE, has_put = FALSE;
+
+    TRACE("iface %p, type_name %s, property_name %s, value %p.\n", iface,
             debugstr_hstring(type_name), debugstr_hstring(property_name), value);
 
-    if (!type_name)
+    if (!type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *value = FALSE;
+    if (!property_name)
+        return S_OK;
+
+    typeW = WindowsGetStringRawBuffer(type_name, &type_len);
+    propW = WindowsGetStringRawBuffer(property_name, &prop_len);
+    if (prop_len)
+    {
+        check_property_access(typeW, type_len, propW, &has_get, &has_put);
+        *value = has_put ? TRUE : FALSE;
+    }
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsEnumNamedValuePresent(
         IApiInformationStatics *iface, HSTRING enum_type_name, HSTRING value_name, BOOLEAN *value)
 {
-    FIXME("iface %p, enum_type_name %s, value_name %s, value %p stub!\n", iface,
+    const WCHAR *enumW, *valW;
+    UINT32 enum_len = 0, val_len = 0;
+
+    TRACE("iface %p, enum_type_name %s, value_name %s, value %p.\n", iface,
             debugstr_hstring(enum_type_name), debugstr_hstring(value_name), value);
 
-    if (!enum_type_name)
+    if (!enum_type_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *value = FALSE;
+    if (!value_name)
+        return S_OK;
+
+    enumW = WindowsGetStringRawBuffer(enum_type_name, &enum_len);
+    valW = WindowsGetStringRawBuffer(value_name, &val_len);
+    if (val_len)
+        *value = check_enum_value_present(enumW, enum_len, valW) ? TRUE : FALSE;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsApiContractPresentByMajor(
         IApiInformationStatics *iface, HSTRING contract_name, UINT16 major_version, BOOLEAN *value)
 {
-    FIXME("iface %p, contract_name %s, major_version %u, value %p semi-stub.\n", iface,
+    BOOL present = FALSE;
+    HRESULT hr;
+
+    TRACE("iface %p, contract_name %s, major_version %u, value %p.\n", iface,
             debugstr_hstring(contract_name), major_version, value);
 
-    if (!contract_name)
+    if (!contract_name || !value)
         return E_INVALIDARG;
 
-    *value = is_api_contract_present( contract_name, major_version );
-    return S_OK;
+    hr = RoIsApiContractMajorVersionPresent(WindowsGetStringRawBuffer(contract_name, NULL), major_version, &present);
+    *value = present ? TRUE : FALSE;
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsApiContractPresentByMajorAndMinor(
         IApiInformationStatics *iface, HSTRING contract_name, UINT16 major_version,
         UINT16 minor_version, BOOLEAN *value)
 {
-    FIXME("iface %p, contract_name %s, major_version %u, minor_version %u, value %p stub!\n", iface,
+    BOOL present = FALSE;
+    HRESULT hr;
+
+    TRACE("iface %p, contract_name %s, major_version %u, minor_version %u, value %p.\n", iface,
             debugstr_hstring(contract_name), major_version, minor_version, value);
 
-    if (!contract_name)
+    if (!contract_name || !value)
         return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    hr = RoIsApiContractPresent(WindowsGetStringRawBuffer(contract_name, NULL), major_version, minor_version, &present);
+    *value = present ? TRUE : FALSE;
+    return hr;
 }
 
 static const struct IApiInformationStaticsVtbl api_information_statics_vtbl =
@@ -371,8 +1531,9 @@ static HRESULT STDMETHODCALLTYPE property_value_statics_factory_GetRuntimeClassN
 static HRESULT STDMETHODCALLTYPE property_value_statics_factory_GetTrustLevel(IActivationFactory *iface,
         TrustLevel *trust_level)
 {
-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_statics_factory_ActivateInstance(IActivationFactory *iface,
@@ -448,10 +1609,12 @@ static HRESULT _property_value_get_primitive(IPropertyValue *iface, PropertyType
     return S_OK;
 }
 
-#define property_value_get_primitive_array(type) _property_value_get_primitive_array(iface, type, value_size, (void **)value)
-static HRESULT _property_value_get_primitive_array(IPropertyValue *iface, PropertyType type, unsigned int *value_size, void **value)
+#define property_value_get_primitive_array(type) _property_value_get_primitive_array(iface, type, sizeof(**value), value_size, (void **)value)
+static HRESULT _property_value_get_primitive_array(IPropertyValue *iface, PropertyType type, size_t unit_size,
+        unsigned int *value_size, void **value)
 {
     struct property_value *impl = impl_from_IPropertyValue(iface);
+    void *copy;
 
     if (!value_size || !value)
         return E_POINTER;
@@ -459,8 +1622,19 @@ static HRESULT _property_value_get_primitive_array(IPropertyValue *iface, Proper
     if (impl->type != type)
         return TYPE_E_TYPEMISMATCH;
 
+    if (!impl->value_size)
+    {
+        *value_size = 0;
+        *value = NULL;
+        return S_OK;
+    }
+
+    copy = CoTaskMemAlloc(unit_size * impl->value_size);
+    if (!copy)
+        return E_OUTOFMEMORY;
+    memcpy(copy, impl->value, unit_size * impl->value_size);
     *value_size = impl->value_size;
-    *value = impl->value;
+    *value = copy;
     return S_OK;
 }
 
@@ -472,6 +1646,7 @@ static HRESULT STDMETHODCALLTYPE property_value_QueryInterface(IPropertyValue *i
 
     if (IsEqualIID(riid, &IID_IUnknown)
         || IsEqualIID(riid, &IID_IInspectable)
+        || IsEqualIID(riid, &IID_IAgileObject)
         || IsEqualIID(riid, &IID_IPropertyValue))
     {
         IPropertyValue_AddRef(iface);
@@ -635,8 +1810,9 @@ static HRESULT STDMETHODCALLTYPE property_value_GetRuntimeClassName(IPropertyVal
 
 static HRESULT STDMETHODCALLTYPE property_value_GetTrustLevel(IPropertyValue *iface, TrustLevel *trust_level)
 {
-    FIXME("iface %p, trust_level %p stub!\n", iface, trust_level);
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_get_Type(IPropertyValue *iface, enum PropertyType *type)
@@ -843,18 +2019,34 @@ static HRESULT STDMETHODCALLTYPE property_value_GetBooleanArray(IPropertyValue *
 
 static HRESULT STDMETHODCALLTYPE property_value_GetStringArray(IPropertyValue *iface, UINT32 *value_size, HSTRING **value)
 {
+    struct property_value *impl = impl_from_IPropertyValue(iface);
+    HSTRING *src, *dst;
     unsigned int i;
-    HRESULT hr;
 
     TRACE("iface %p, value_size %p, value %p.\n", iface, value_size, value);
 
-    hr = property_value_get_primitive_array(PropertyType_StringArray);
-    if (SUCCEEDED(hr))
+    if (!value_size || !value)
+        return E_POINTER;
+    if (impl->type != PropertyType_StringArray)
+        return TYPE_E_TYPEMISMATCH;
+    if (!impl->value_size)
     {
-        for (i = 0; i < *value_size; i++)
-            WindowsDuplicateString((*value)[i], &(*value)[i]);
+        *value_size = 0;
+        *value = NULL;
+        return S_OK;
     }
-    return hr;
+
+    dst = CoTaskMemAlloc(sizeof(HSTRING) * impl->value_size);
+    if (!dst)
+        return E_OUTOFMEMORY;
+
+    src = impl->value;
+    for (i = 0; i < impl->value_size; i++)
+        WindowsDuplicateString(src[i], &dst[i]);
+
+    *value_size = impl->value_size;
+    *value = dst;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_GetInspectableArray(IPropertyValue *iface, UINT32 *value_size, IInspectable ***value)
@@ -957,7 +2149,7 @@ static HRESULT _create_primitive_property_value(PropertyType type, void *value,
 {
     struct property_value *impl;
 
-    if (!value || !property_value)
+    if (!property_value || (count && !value))
         return E_POINTER;
 
     impl = calloc(1, sizeof(*impl));
@@ -967,7 +2159,7 @@ static HRESULT _create_primitive_property_value(PropertyType type, void *value,
     impl->IPropertyValue_iface.lpVtbl = &property_value_vtbl;
     impl->type = type;
     impl->ref = 1;
-    if (type != PropertyType_Empty)
+    if (type != PropertyType_Empty && count)
     {
         impl->value = malloc(unit_size * count);
         if (!impl->value)
@@ -1642,15 +2834,15 @@ static HRESULT STDMETHODCALLTYPE property_value_statics_CreateStringArray(IPrope
 
     TRACE("iface %p, value_size %u, value %p, property_value %p.\n", iface, value_size, value, property_value);
 
-    if (!value || !property_value)
+    if (!property_value || (value_size && !value))
         return E_POINTER;
 
     impl = calloc(1, sizeof(*impl));
     if (!impl)
         return E_OUTOFMEMORY;
 
-    new_value = calloc(value_size, sizeof(HSTRING));
-    if (!new_value)
+    new_value = value_size ? calloc(value_size, sizeof(HSTRING)) : NULL;
+    if (value_size && !new_value)
     {
         free(impl);
         return E_OUTOFMEMORY;
@@ -1777,10 +2969,12 @@ static struct property_value_statics property_value_statics =
     1
 };
 
+IPropertyValueStatics *property_value_statics_iface = &property_value_statics.IPropertyValueStatics_iface;
+
 HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **out)
 {
-    FIXME("clsid %s, riid %s, out %p stub!\n", debugstr_guid(clsid), debugstr_guid(riid), out);
-    return CLASS_E_CLASSNOTAVAILABLE;
+    TRACE("clsid %s, riid %s, out %p.\n", debugstr_guid(clsid), debugstr_guid(riid), out);
+    return buffer_marshaler_get_class_object(clsid, riid, out);
 }
 
 HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **factory)
@@ -1789,28 +2983,144 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
 
     TRACE("classid %s, factory %p.\n", debugstr_hstring(classid), factory);
 
+    if (!factory) return E_POINTER;
     *factory = NULL;
 
     if (!wcscmp(buffer, L"Windows.Foundation.Metadata.ApiInformation"))
         IActivationFactory_AddRef((*factory = &api_information_statics.IActivationFactory_iface));
-    if (!wcscmp(buffer, L"Windows.Foundation.PropertyValue"))
+    else if (!wcscmp(buffer, L"Windows.Foundation.PropertyValue"))
         IActivationFactory_AddRef((*factory = &property_value_statics.IActivationFactory_iface));
-    if (!wcscmp(buffer, L"Windows.Foundation.Collections.PropertySet"))
+    else if (!wcscmp(buffer, L"Windows.Foundation.Collections.PropertySet"))
         IActivationFactory_AddRef((*factory = property_set_factory));
-    if (!wcscmp(buffer, L"Windows.Storage.Streams.Buffer"))
+    else if (!wcscmp(buffer, L"Windows.Foundation.MemoryBuffer"))
+        IActivationFactory_AddRef((*factory = memory_buffer_activation_factory));
+    else if (!wcscmp(buffer, L"Windows.Foundation.Deferral"))
+        IActivationFactory_AddRef((*factory = deferral_activation_factory));
+    else if (!wcscmp(buffer, L"Windows.Storage.Streams.Buffer"))
         IActivationFactory_AddRef((*factory = buffer_activation_factory));
-    if (!wcscmp(buffer, L"Windows.Storage.Streams.DataWriter"))
+    else if (!wcscmp(buffer, L"Windows.Storage.Streams.DataWriter"))
         IActivationFactory_AddRef((*factory = data_writer_activation_factory));
+    else if (!wcscmp(buffer, L"Windows.Storage.Streams.DataReader"))
+        IActivationFactory_AddRef((*factory = data_reader_activation_factory));
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
 
-HRESULT WINAPI RoIsApiContractMajorVersionPresent(const WCHAR *name, UINT16 major, BOOL *result)
+struct resolve_ns_result
 {
-    FIXME("name %s, major %u, result %p\n", debugstr_w(name), major, result);
-    *result = FALSE;
+    HSTRING *paths;
+    DWORD paths_count;
+    BOOL exact_found;
+    HSTRING *sub_ns;
+    DWORD sub_ns_count;
+};
+
+static HRESULT resolve_ns_add_sub(struct resolve_ns_result *res, const WCHAR *seg, UINT32 seg_len)
+{
+    DWORD i;
+    void *tmp;
+    HRESULT hr;
+
+    for (i = 0; i < res->sub_ns_count; i++)
+    {
+        UINT32 existing_len = 0;
+        const WCHAR *existing = WindowsGetStringRawBuffer(res->sub_ns[i], &existing_len);
+        if (existing_len == seg_len && !wcsnicmp(existing, seg, seg_len))
+            return S_OK;
+    }
+
+    tmp = CoTaskMemRealloc(res->sub_ns, sizeof(*res->sub_ns) * (res->sub_ns_count + 1));
+    if (!tmp) return E_OUTOFMEMORY;
+    res->sub_ns = tmp;
+    if (FAILED(hr = WindowsCreateString(seg, seg_len, &res->sub_ns[res->sub_ns_count])))
+        return hr;
+    res->sub_ns_count++;
     return S_OK;
+}
+
+static HRESULT resolve_ns_scan_dir(const WCHAR *dir, const WCHAR *nameW, UINT32 nameW_len,
+        BOOL want_paths, BOOL want_subs, struct resolve_ns_result *res)
+{
+    WCHAR search_pattern[MAX_PATH];
+    WIN32_FIND_DATAW find_data;
+    HANDLE hsearch;
+    HRESULT hr = S_OK;
+    DWORD i;
+
+    if (FAILED(hr = PathCchCombine(search_pattern, ARRAY_SIZE(search_pattern), dir, L"*.winmd")))
+        return hr;
+
+    hsearch = FindFirstFileW(search_pattern, &find_data);
+    if (hsearch == INVALID_HANDLE_VALUE)
+        return S_OK;
+
+    do
+    {
+        const WCHAR *file_name = find_data.cFileName;
+        ULONG file_name_len = wcslen(file_name);
+        ULONG file_ns_len;
+        BOOL is_exact, is_ancestor, is_descendant;
+
+        if ((find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || file_name_len <= 6)
+            continue;
+        if (wcsicmp(file_name + file_name_len - 6, L".winmd"))
+            continue;
+
+        file_ns_len = file_name_len - 6;
+        is_exact = (file_ns_len == nameW_len && !wcsnicmp(file_name, nameW, nameW_len));
+        is_ancestor = (file_ns_len < nameW_len && !wcsnicmp(file_name, nameW, file_ns_len)
+                       && nameW[file_ns_len] == '.');
+        is_descendant = (nameW_len < file_ns_len && !wcsnicmp(file_name, nameW, nameW_len)
+                         && file_name[nameW_len] == '.');
+
+        if (!is_exact && !is_ancestor && !is_descendant)
+            continue;
+
+        if (want_subs && is_descendant)
+        {
+            const WCHAR *seg = file_name + nameW_len + 1;
+            const WCHAR *seg_end = seg;
+            while ((ULONG)(seg_end - file_name) < file_ns_len && *seg_end != '.')
+                seg_end++;
+            if (seg_end > seg)
+            {
+                if (FAILED(hr = resolve_ns_add_sub(res, seg, (UINT32)(seg_end - seg))))
+                    break;
+            }
+        }
+
+        if (want_paths && !res->exact_found)
+        {
+            WCHAR full_path[MAX_PATH];
+            void *tmp;
+
+            if (is_exact)
+            {
+                for (i = 0; i < res->paths_count; i++)
+                    WindowsDeleteString(res->paths[i]);
+                res->paths_count = 0;
+                res->exact_found = TRUE;
+            }
+            tmp = CoTaskMemRealloc(res->paths, sizeof(*res->paths) * (res->paths_count + 1));
+            if (!tmp)
+            {
+                hr = E_OUTOFMEMORY;
+                break;
+            }
+            res->paths = tmp;
+            hr = PathCchCombine(full_path, ARRAY_SIZE(full_path), dir, file_name);
+            if (FAILED(hr) || FAILED(hr = WindowsCreateString(full_path, wcslen(full_path),
+                    &res->paths[res->paths_count])))
+                break;
+            res->paths_count++;
+            if (is_exact && !want_subs)
+                break;
+        }
+    } while (FindNextFileW(hsearch, &find_data));
+
+    FindClose(hsearch);
+    return hr;
 }
 
 HRESULT WINAPI RoResolveNamespace(HSTRING name, HSTRING windowsMetaDataDir,
@@ -1818,18 +3128,17 @@ HRESULT WINAPI RoResolveNamespace(HSTRING name, HSTRING windowsMetaDataDir,
                                   DWORD *metaDataFilePathsCount, HSTRING **metaDataFilePaths,
                                   DWORD *subNamespacesCount, HSTRING **subNamespaces)
 {
-    WCHAR system_path[MAX_PATH], metadata_path[MAX_PATH];
-    UINT32 nameW_len, i, paths_count = 0;
-    WIN32_FIND_DATAW find_data;
-    BOOL has_null, is_wow64;
-    HSTRING *paths = NULL;
+    struct resolve_ns_result res = {0};
+    WCHAR metadata_path[MAX_PATH];
+    UINT32 nameW_len = 0;
     const WCHAR *nameW;
+    BOOL has_null = FALSE;
     HRESULT hr = S_OK;
-    HANDLE hsearch;
+    DWORD i;
 
-    FIXME("name %s, windowsMetaDataDir %s, metaDataFilePaths %p, subNamespaces %p semi-stub!\n",
+    TRACE("name %s, windowsMetaDataDir %s, packageGraphDirsCount %lu, metaDataFilePaths %p, subNamespaces %p.\n",
             debugstr_hstring(name), debugstr_hstring(windowsMetaDataDir),
-            metaDataFilePaths, subNamespaces);
+            packageGraphDirsCount, metaDataFilePaths, subNamespaces);
 
     if (metaDataFilePathsCount)
         *metaDataFilePathsCount = 0;
@@ -1851,96 +3160,65 @@ HRESULT WINAPI RoResolveNamespace(HSTRING name, HSTRING windowsMetaDataDir,
         return E_INVALIDARG;
     if (!!subNamespacesCount != !!subNamespaces)
         return E_INVALIDARG;
-
-
-    if (!IsWow64Process(GetCurrentProcess(), &is_wow64))
-        return HRESULT_FROM_WIN32(GetLastError());
-    if (is_wow64)
-    {
-        WCHAR windows_path[MAX_PATH];
-
-        GetWindowsDirectoryW(windows_path, MAX_PATH);
-        hr = PathCchCombine(system_path, ARRAY_SIZE(system_path), windows_path, L"Sysnative");
-        if (FAILED(hr))
-            return hr;
-    }
-    else
-        GetSystemDirectoryW(system_path, ARRAY_SIZE(system_path));
-    hr = PathCchCombine(metadata_path, ARRAY_SIZE(metadata_path), system_path, L"WinMetaData\\*.winmd");
-    if (FAILED(hr))
-        return hr;
-
-    hsearch = FindFirstFileW(metadata_path, &find_data);
-    if (hsearch == INVALID_HANDLE_VALUE)
-        hr = HRESULT_FROM_WIN32(GetLastError());
+    if (packageGraphDirsCount && !packageGraphDirs)
+        return E_INVALIDARG;
 
     nameW = WindowsGetStringRawBuffer(name, &nameW_len);
-    hr = PathCchCombine(metadata_path, ARRAY_SIZE(metadata_path), system_path, L"WinMetaData");
-    while (hr == S_OK)
-    {
-        const WCHAR *file_name = find_data.cFileName;
-        ULONG file_name_len = wcslen(file_name), file_ns_len = file_name_len - 6;
+    if (!validate_winrt_namespace_name(nameW, nameW_len))
+        return RO_E_METADATA_NAME_NOT_FOUND;
 
-        /* According to Microsoft's WinRT metadata documentation, "All of the WinRT types in a given WinMD file must be
-         * under a namespace that matches the name of the WinMD file". We add a WinMD file to the list if:
-         * - The file's namespace starts with the requested namespace (file=windows.foundation.winmd,
-         *   name=windows.foundation.collections), or
-         * - The requested namespace starts with the file's namespace (file=windows.ui.xaml.winmd, name=windows.ui).
-         * If an exact match is found, then only that file is returned.
-         * Native does not check if there are any types with the namespace in the returned files, only that the
-         * either namespace is nested under the other one.
-         */
-        if (!(find_data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && file_name_len > 6 &&
-            !wcsnicmp(file_name, nameW, min(file_ns_len, nameW_len)))
-        {
-            WCHAR full_path[MAX_PATH];
-            void *tmp;
-
-            /* Exact match, so only this file path needs to be returned. */
-            if (file_ns_len == nameW_len)
-            {
-                for (i = 0; i < paths_count; i++)
-                    WindowsDeleteString(paths[i]);
-                paths_count = 0;
-            }
-            tmp = CoTaskMemRealloc(paths, sizeof(*paths) * (paths_count + 1));
-            if (!tmp)
-            {
-                hr = E_OUTOFMEMORY;
-                break;
-            }
-            paths = tmp;
-            hr = PathCchCombine(full_path, ARRAY_SIZE(full_path), metadata_path, file_name);
-            if (FAILED(hr) || FAILED(hr = WindowsCreateString(full_path, wcslen(full_path), &paths[paths_count])))
-                break;
-            paths_count++;
-            if (file_ns_len == nameW_len)
-                break;
-        }
-        if (!FindNextFileW(hsearch, &find_data))
-        {
-            DWORD err = GetLastError();
-            if (err == ERROR_NO_MORE_FILES)
-                break;
-            hr = HRESULT_FROM_WIN32(err);
-        }
-    }
-    FindClose(hsearch);
-    if (FAILED(hr))
+    if (!WindowsIsStringEmpty(windowsMetaDataDir))
     {
-        for (i = 0; i < paths_count; i++)
-            WindowsDeleteString(paths[i]);
-        CoTaskMemFree(paths);
+        const WCHAR *custom_dir = WindowsGetStringRawBuffer(windowsMetaDataDir, NULL);
+        hr = resolve_ns_scan_dir(custom_dir, nameW, nameW_len,
+                metaDataFilePaths != NULL, subNamespaces != NULL, &res);
     }
-    else if (paths_count)
+    else if ((nameW_len == 7 && !wcsicmp(nameW, L"Windows")) ||
+             (nameW_len > 8 && !wcsnicmp(nameW, L"Windows.", 8)))
     {
-        *metaDataFilePathsCount = paths_count;
-        *metaDataFilePaths = paths;
+        if (SUCCEEDED(hr = get_windows_metadata_dir(metadata_path, ARRAY_SIZE(metadata_path))))
+            hr = resolve_ns_scan_dir(metadata_path, nameW, nameW_len,
+                    metaDataFilePaths != NULL, subNamespaces != NULL, &res);
     }
     else
-        hr = RO_E_METADATA_NAME_NOT_FOUND;
+    {
+        for (i = 0; i < packageGraphDirsCount && SUCCEEDED(hr); i++)
+        {
+            if (WindowsIsStringEmpty(packageGraphDirs[i])) continue;
+            hr = resolve_ns_scan_dir(WindowsGetStringRawBuffer(packageGraphDirs[i], NULL),
+                    nameW, nameW_len, metaDataFilePaths != NULL, subNamespaces != NULL, &res);
+        }
+    }
 
-    return hr;
+    if (FAILED(hr))
+    {
+        for (i = 0; i < res.paths_count; i++)
+            WindowsDeleteString(res.paths[i]);
+        CoTaskMemFree(res.paths);
+        for (i = 0; i < res.sub_ns_count; i++)
+            WindowsDeleteString(res.sub_ns[i]);
+        CoTaskMemFree(res.sub_ns);
+        return hr;
+    }
+
+    if (!res.paths_count && !res.sub_ns_count)
+    {
+        CoTaskMemFree(res.paths);
+        CoTaskMemFree(res.sub_ns);
+        return RO_E_METADATA_NAME_NOT_FOUND;
+    }
+
+    if (metaDataFilePaths)
+    {
+        *metaDataFilePathsCount = res.paths_count;
+        *metaDataFilePaths = res.paths;
+    }
+    if (subNamespaces)
+    {
+        *subNamespacesCount = res.sub_ns_count;
+        *subNamespaces = res.sub_ns;
+    }
+    return S_OK;
 }
 
 struct parse_type_context

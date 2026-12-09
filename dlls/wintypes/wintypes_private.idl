@@ -23,7 +23,31 @@
 #endif
 
 import "windows.foundation.idl";
+import "windows.storage.streams.idl";
 
 declare {
     interface Windows.Foundation.IReference<HSTRING>;
+}
+
+[
+    object,
+    uuid(5b0d3235-4dba-4d44-865e-8f1d0e4fd04d),
+    local
+]
+interface IMemoryBufferByteAccess : IUnknown
+{
+    HRESULT GetBuffer([out, size_is(, *capacity)] BYTE **value, [out] UINT32 *capacity);
+}
+
+[
+    object,
+    uuid(fd416dfb-2a07-52eb-aae3-dfce14116c05),
+    local
+]
+interface IPropertySetSerializer : IInspectable
+{
+    HRESULT Serialize([in] Windows.Foundation.Collections.IPropertySet *property_set,
+                      [out, retval] Windows.Storage.Streams.IBuffer **result);
+    HRESULT Deserialize([in] Windows.Foundation.Collections.IPropertySet *property_set,
+                        [in] Windows.Storage.Streams.IBuffer *buffer);
 }

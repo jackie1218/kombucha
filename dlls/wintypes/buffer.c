@@ -23,10 +23,13 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(wintypes);
 
+DEFINE_GUID(CLSID_BufferMarshaler, 0x2f92b529, 0x119b, 0x4750, 0xa4, 0x19, 0x74, 0xa1, 0x54, 0x03, 0x3c, 0x23);
+
 struct buffer_factory_statics
 {
     IActivationFactory IActivationFactory_iface;
     IBufferFactory IBufferFactory_iface;
+    IBufferStatics IBufferStatics_iface;
     LONG ref;
 };
 
@@ -54,6 +57,13 @@ static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID 
     if (IsEqualGUID( iid, &IID_IBufferFactory ))
     {
         *out = &impl->IBufferFactory_iface;
+        IInspectable_AddRef( *out );
+        return S_OK;
+    }
+
+    if (IsEqualGUID( iid, &IID_IBufferStatics ))
+    {
+        *out = &impl->IBufferStatics_iface;
         IInspectable_AddRef( *out );
         return S_OK;
     }
@@ -93,8 +103,9 @@ static HRESULT WINAPI factory_GetRuntimeClassName( IActivationFactory *iface, HS
 
 static HRESULT WINAPI factory_GetTrustLevel( IActivationFactory *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInspectable **instance )
@@ -195,8 +206,9 @@ static HRESULT WINAPI buffer_GetRuntimeClassName( IBuffer *iface, HSTRING *class
 
 static HRESULT WINAPI buffer_GetTrustLevel( IBuffer *iface, TrustLevel *trust_level )
 {
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
+    if (!trust_level) return E_POINTER;
+    *trust_level = BaseTrust;
+    return S_OK;
 }
 
 static HRESULT WINAPI buffer_get_Capacity( IBuffer *iface, UINT32 *value )
@@ -290,15 +302,15 @@ static const struct IBufferByteAccessVtbl buffer_byte_access_vtbl =
 
 DEFINE_IINSPECTABLE( buffer_factory_statics, IBufferFactory, struct buffer_factory_statics, IActivationFactory_iface )
 
-static HRESULT WINAPI buffer_factory_statics_Create( IBufferFactory *iface, UINT32 capacity, IBuffer **value )
+HRESULT buffer_create_with_capacity( UINT32 capacity, IBuffer **value )
 {
     struct buffer *impl;
 
-    TRACE( "iface %p, capacity %u, value %p\n", iface, capacity, value );
-
+    if (!value) return E_POINTER;
     *value = NULL;
 
-    if (!(impl = malloc( offsetof( struct buffer, data[capacity] ) ))) return E_OUTOFMEMORY;
+    if (capacity > 0x7fffffffu) return E_INVALIDARG;
+    if (!(impl = calloc( 1, offsetof( struct buffer, data[capacity] ) ))) return E_OUTOFMEMORY;
 
     impl->IBuffer_iface.lpVtbl = &buffer_vtbl;
     impl->IBufferByteAccess_iface.lpVtbl = &buffer_byte_access_vtbl;
@@ -309,6 +321,12 @@ static HRESULT WINAPI buffer_factory_statics_Create( IBufferFactory *iface, UINT
     *value = &impl->IBuffer_iface;
     TRACE( "created IBuffer %p.\n", *value );
     return S_OK;
+}
+
+static HRESULT WINAPI buffer_factory_statics_Create( IBufferFactory *iface, UINT32 capacity, IBuffer **value )
+{
+    TRACE( "iface %p, capacity %u, value %p\n", iface, capacity, value );
+    return buffer_create_with_capacity( capacity, value );
 }
 
 static const struct IBufferFactoryVtbl buffer_factory_statics_vtbl =
@@ -324,11 +342,329 @@ static const struct IBufferFactoryVtbl buffer_factory_statics_vtbl =
     buffer_factory_statics_Create,
 };
 
+DEFINE_IINSPECTABLE( buffer_statics, IBufferStatics, struct buffer_factory_statics, IActivationFactory_iface )
+
+static HRESULT WINAPI buffer_statics_CreateCopyFromMemoryBuffer( IBufferStatics *iface,
+        IMemoryBuffer *input, IBuffer **value )
+{
+    IMemoryBufferReference *ref = NULL;
+    IMemoryBufferByteAccess *access = NULL;
+    IBufferByteAccess *dst_access = NULL;
+    IBuffer *buf = NULL;
+    BYTE *src = NULL, *dst = NULL;
+    UINT32 cap = 0;
+    HRESULT hr;
+
+    TRACE( "iface %p, input %p, value %p.\n", iface, input, value );
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!input) return E_INVALIDARG;
+
+    if (FAILED(hr = IMemoryBuffer_CreateReference( input, &ref )))
+        return hr;
+    hr = IMemoryBufferReference_QueryInterface( ref, &IID_IMemoryBufferByteAccess, (void **)&access );
+    if (SUCCEEDED(hr))
+    {
+        hr = IMemoryBufferByteAccess_GetBuffer( access, &src, &cap );
+        IMemoryBufferByteAccess_Release( access );
+    }
+    if (SUCCEEDED(hr))
+        hr = buffer_create_with_capacity( cap, &buf );
+    if (SUCCEEDED(hr) && cap > 0 && src)
+    {
+        hr = IBuffer_QueryInterface( buf, &IID_IBufferByteAccess, (void **)&dst_access );
+        if (SUCCEEDED(hr))
+        {
+            hr = IBufferByteAccess_Buffer( dst_access, &dst );
+            if (SUCCEEDED(hr))
+            {
+                memcpy( dst, src, cap );
+                hr = IBuffer_put_Length( buf, cap );
+            }
+            IBufferByteAccess_Release( dst_access );
+        }
+    }
+    IMemoryBufferReference_Release( ref );
+
+    if (FAILED(hr))
+    {
+        if (buf) IBuffer_Release( buf );
+        return hr;
+    }
+
+    *value = buf;
+    return S_OK;
+}
+
+static HRESULT WINAPI buffer_statics_CreateMemoryBufferOverIBuffer( IBufferStatics *iface,
+        IBuffer *input, IMemoryBuffer **value )
+{
+    TRACE( "iface %p, input %p, value %p.\n", iface, input, value );
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!input) return E_INVALIDARG;
+
+    return memory_buffer_create_over_ibuffer( input, value );
+}
+
+static const struct IBufferStaticsVtbl buffer_statics_vtbl =
+{
+    buffer_statics_QueryInterface,
+    buffer_statics_AddRef,
+    buffer_statics_Release,
+    buffer_statics_GetIids,
+    buffer_statics_GetRuntimeClassName,
+    buffer_statics_GetTrustLevel,
+    buffer_statics_CreateCopyFromMemoryBuffer,
+    buffer_statics_CreateMemoryBufferOverIBuffer,
+};
+
 static struct buffer_factory_statics buffer_factory_statics =
 {
     {&factory_vtbl},
     {&buffer_factory_statics_vtbl},
+    {&buffer_statics_vtbl},
     1,
 };
 
 IActivationFactory *buffer_activation_factory = &buffer_factory_statics.IActivationFactory_iface;
+
+/***********************************************************************
+ *      RoGetBufferMarshaler (wintypes.@)
+ */
+static HRESULT WINAPI buffer_marshaler_QueryInterface( IMarshal *iface, REFIID riid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (IsEqualIID( riid, &IID_IUnknown ) ||
+        IsEqualIID( riid, &IID_IAgileObject ) ||
+        IsEqualIID( riid, &IID_IMarshal ))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI buffer_marshaler_AddRef( IMarshal *iface )
+{
+    return 2;
+}
+
+static ULONG WINAPI buffer_marshaler_Release( IMarshal *iface )
+{
+    return 1;
+}
+
+static HRESULT WINAPI buffer_marshaler_GetUnmarshalClass( IMarshal *iface, REFIID riid, void *pv,
+        DWORD dest_context, void *dest_context_data, DWORD mshlflags, CLSID *cid )
+{
+    if (!cid) return E_POINTER;
+    *cid = CLSID_BufferMarshaler;
+    return S_OK;
+}
+
+static HRESULT WINAPI buffer_marshaler_GetMarshalSizeMax( IMarshal *iface, REFIID riid, void *pv,
+        DWORD dest_context, void *dest_context_data, DWORD mshlflags, DWORD *size )
+{
+    IBuffer *buf = NULL;
+    UINT32 len = 0;
+    HRESULT hr;
+
+    if (!size) return E_POINTER;
+    if (!pv) return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface( (IUnknown *)pv, &IID_IBuffer, (void **)&buf );
+    if (FAILED(hr)) return hr;
+    hr = IBuffer_get_Length( buf, &len );
+    IBuffer_Release( buf );
+    if (FAILED(hr)) return hr;
+
+    *size = sizeof(UINT32) * 2 + len;
+    return S_OK;
+}
+
+static HRESULT WINAPI buffer_marshaler_MarshalInterface( IMarshal *iface, IStream *stm, REFIID riid,
+        void *pv, DWORD dest_context, void *dest_context_data, DWORD mshlflags )
+{
+    IBuffer *buf = NULL;
+    IBufferByteAccess *access = NULL;
+    UINT32 hdr[2];
+    BYTE *ptr = NULL;
+    ULONG written = 0;
+    HRESULT hr;
+
+    if (!stm || !pv) return E_INVALIDARG;
+
+    if (FAILED(hr = IUnknown_QueryInterface( (IUnknown *)pv, &IID_IBuffer, (void **)&buf )))
+        return hr;
+    if (FAILED(hr = IBuffer_get_Capacity( buf, &hdr[0] )) ||
+        FAILED(hr = IBuffer_get_Length( buf, &hdr[1] )))
+    {
+        IBuffer_Release( buf );
+        return hr;
+    }
+    if (hdr[1] > hdr[0])
+    {
+        IBuffer_Release( buf );
+        return E_UNEXPECTED;
+    }
+
+    hr = IBuffer_QueryInterface( buf, &IID_IBufferByteAccess, (void **)&access );
+    if (SUCCEEDED(hr))
+    {
+        hr = IBufferByteAccess_Buffer( access, &ptr );
+        IBufferByteAccess_Release( access );
+    }
+    if (SUCCEEDED(hr))
+        hr = IStream_Write( stm, hdr, sizeof(hdr), &written );
+    if (SUCCEEDED(hr) && written != sizeof(hdr))
+        hr = E_FAIL;
+    if (SUCCEEDED(hr) && hdr[1] > 0)
+    {
+        written = 0;
+        hr = IStream_Write( stm, ptr, hdr[1], &written );
+        if (SUCCEEDED(hr) && written != hdr[1])
+            hr = E_FAIL;
+    }
+
+    IBuffer_Release( buf );
+    return hr;
+}
+
+static HRESULT WINAPI buffer_marshaler_UnmarshalInterface( IMarshal *iface, IStream *stm, REFIID riid, void **ppv )
+{
+    IBuffer *buf = NULL;
+    IBufferByteAccess *access = NULL;
+    UINT32 hdr[2];
+    BYTE *ptr = NULL;
+    ULONG got = 0;
+    HRESULT hr;
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (!stm || !riid) return E_INVALIDARG;
+
+    hr = IStream_Read( stm, hdr, sizeof(hdr), &got );
+    if (FAILED(hr)) return hr;
+    if (got != sizeof(hdr) || hdr[1] > hdr[0] || hdr[0] > 0x7fffffffu)
+        return E_FAIL;
+
+    if (FAILED(hr = buffer_create_with_capacity( hdr[0], &buf )))
+        return hr;
+
+    if (hdr[1] > 0)
+    {
+        hr = IBuffer_QueryInterface( buf, &IID_IBufferByteAccess, (void **)&access );
+        if (SUCCEEDED(hr))
+        {
+            hr = IBufferByteAccess_Buffer( access, &ptr );
+            IBufferByteAccess_Release( access );
+        }
+        if (SUCCEEDED(hr))
+        {
+            got = 0;
+            hr = IStream_Read( stm, ptr, hdr[1], &got );
+            if (SUCCEEDED(hr) && got != hdr[1])
+                hr = E_FAIL;
+        }
+        if (SUCCEEDED(hr))
+            hr = IBuffer_put_Length( buf, hdr[1] );
+    }
+
+    if (SUCCEEDED(hr))
+        hr = IBuffer_QueryInterface( buf, riid, ppv );
+    IBuffer_Release( buf );
+    return hr;
+}
+
+static HRESULT WINAPI buffer_marshaler_ReleaseMarshalData( IMarshal *iface, IStream *stm )
+{
+    return S_OK;
+}
+
+static HRESULT WINAPI buffer_marshaler_DisconnectObject( IMarshal *iface, DWORD reserved )
+{
+    return S_OK;
+}
+
+static const IMarshalVtbl buffer_marshaler_vtbl =
+{
+    buffer_marshaler_QueryInterface,
+    buffer_marshaler_AddRef,
+    buffer_marshaler_Release,
+    buffer_marshaler_GetUnmarshalClass,
+    buffer_marshaler_GetMarshalSizeMax,
+    buffer_marshaler_MarshalInterface,
+    buffer_marshaler_UnmarshalInterface,
+    buffer_marshaler_ReleaseMarshalData,
+    buffer_marshaler_DisconnectObject,
+};
+
+static IMarshal buffer_marshaler_instance = { &buffer_marshaler_vtbl };
+
+static HRESULT WINAPI buffer_marshaler_cf_QueryInterface( IClassFactory *iface, REFIID riid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (IsEqualIID( riid, &IID_IUnknown ) || IsEqualIID( riid, &IID_IClassFactory ))
+    {
+        *out = iface;
+        return S_OK;
+    }
+    if (IsEqualIID( riid, &IID_IMarshal ))
+    {
+        *out = &buffer_marshaler_instance;
+        return S_OK;
+    }
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI buffer_marshaler_cf_AddRef( IClassFactory *iface ) { return 2; }
+static ULONG WINAPI buffer_marshaler_cf_Release( IClassFactory *iface ) { return 1; }
+
+static HRESULT WINAPI buffer_marshaler_cf_CreateInstance( IClassFactory *iface, IUnknown *outer,
+        REFIID riid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (outer) return CLASS_E_NOAGGREGATION;
+    return IMarshal_QueryInterface( &buffer_marshaler_instance, riid, out );
+}
+
+static HRESULT WINAPI buffer_marshaler_cf_LockServer( IClassFactory *iface, BOOL lock )
+{
+    return S_OK;
+}
+
+static const IClassFactoryVtbl buffer_marshaler_cf_vtbl =
+{
+    buffer_marshaler_cf_QueryInterface,
+    buffer_marshaler_cf_AddRef,
+    buffer_marshaler_cf_Release,
+    buffer_marshaler_cf_CreateInstance,
+    buffer_marshaler_cf_LockServer,
+};
+
+static IClassFactory buffer_marshaler_cf = { &buffer_marshaler_cf_vtbl };
+
+HRESULT buffer_marshaler_get_class_object( REFCLSID clsid, REFIID riid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (IsEqualCLSID( clsid, &CLSID_BufferMarshaler ))
+        return IClassFactory_QueryInterface( &buffer_marshaler_cf, riid, out );
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+HRESULT WINAPI RoGetBufferMarshaler( IMarshal **buffer_marshaler )
+{
+    TRACE( "(%p)\n", buffer_marshaler );
+
+    if (!buffer_marshaler) return E_POINTER;
+    *buffer_marshaler = &buffer_marshaler_instance;
+    IMarshal_AddRef( *buffer_marshaler );
+    return S_OK;
+}

@@ -26,6 +26,8 @@ import "windows.foundation.metadata.idl";
 import "windows.storage.streams.idl";
 
 namespace Windows.Foundation {
+    runtimeclass Deferral;
+    runtimeclass MemoryBuffer;
     runtimeclass PropertyValue;
 }
 namespace Windows.Foundation.Collections {

@@ -25,4 +25,5 @@ import "windows.foundation.idl";
 
 namespace Windows.Foundation {
     runtimeclass Uri;
+    runtimeclass WwwFormUrlDecoder;
 }

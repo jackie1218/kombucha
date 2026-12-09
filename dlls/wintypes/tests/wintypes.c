@@ -39,8 +39,13 @@
 #include "windows.storage.streams.h"
 
 #include "robuffer.h"
-
 #include "wine/test.h"
+
+DEFINE_GUID(IID_IMemoryBufferByteAccess_test, 0x5b0d3235, 0x4dba, 0x4d44, 0x86, 0x5e, 0x8f, 0x1d, 0x0e, 0x4f, 0xd0, 0x4d);
+DEFINE_GUID(IID_IPropertySetSerializer_test,  0xfd416dfb, 0x2a07, 0x52eb, 0xaa, 0xe3, 0xdf, 0xce, 0x14, 0x11, 0x6c, 0x05);
+DEFINE_GUID(IID_IDataReader_test,             0xe2b50029, 0xb4c1, 0x4314, 0xa4, 0xb8, 0xfb, 0x81, 0x3a, 0x2f, 0x27, 0x5e);
+DEFINE_GUID(IID_IDataReaderFactory_test,      0xd7527847, 0x57da, 0x4e15, 0x91, 0x4c, 0x06, 0x80, 0x66, 0x99, 0xa0, 0x98);
+DEFINE_GUID(IID_IDataReaderStatics_test,      0x11fcbfc8, 0xf93a, 0x471b, 0xb1, 0x21, 0xf3, 0x79, 0xe3, 0x49, 0x31, 0x3c);
 
 static BOOL is_wow64;
 
@@ -518,9 +523,7 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsTypePresent(statics, str, &ret);
-    todo_wine
     ok(hr == S_OK, "IsTypePresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsTypePresent returned FALSE.\n");
 
     WindowsDeleteString(str);
@@ -549,7 +552,6 @@ static void test_IApiInformationStatics(void)
     ret = FALSE;
     hr = IApiInformationStatics_IsMethodPresent(statics, str, str2, &ret);
     ok(hr == S_OK, "IsMethodPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsMethodPresent returned FALSE.\n");
 
     /* IsMethodPresentWithArity() */
@@ -558,23 +560,17 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsMethodPresentWithArity(statics, str, NULL, 1, &ret);
-    todo_wine
     ok(hr == S_OK, "IsMethodPresentWithArity failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsMethodPresentWithArity returned FALSE.\n");
 
     ret = TRUE;
     hr = IApiInformationStatics_IsMethodPresentWithArity(statics, str, str2, 0, &ret);
-    todo_wine
     ok(hr == S_OK, "IsMethodPresentWithArity failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsMethodPresentWithArity returned FALSE.\n");
 
     ret = TRUE;
     hr = IApiInformationStatics_IsMethodPresentWithArity(statics, str, str2, 2, &ret);
-    todo_wine
     ok(hr == S_OK, "IsMethodPresentWithArity failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsMethodPresentWithArity returned FALSE.\n");
 
     if (0) /* Crash on Windows */
@@ -585,9 +581,7 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsMethodPresentWithArity(statics, str, str2, 1, &ret);
-    todo_wine
     ok(hr == S_OK, "IsMethodPresentWithArity failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsMethodPresentWithArity returned FALSE.\n");
 
     WindowsDeleteString(str2);
@@ -605,9 +599,7 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsEventPresent(statics, str, NULL, &ret);
-    todo_wine
     ok(hr == S_OK, "IsEventPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsEventPresent returned FALSE.\n");
 
     if (0) /* Crash on Windows */
@@ -618,9 +610,7 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsEventPresent(statics, str, str2, &ret);
-    todo_wine
     ok(hr == S_OK, "IsEventPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsEventPresent returned FALSE.\n");
 
     WindowsDeleteString(str2);
@@ -638,9 +628,7 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsPropertyPresent(statics, str, NULL, &ret);
-    todo_wine
     ok(hr == S_OK, "IsPropertyPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsPropertyPresent returned TRUE.\n");
 
     if (0) /* Crash on Windows */
@@ -651,9 +639,7 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsPropertyPresent(statics, str, str2, &ret);
-    todo_wine
     ok(hr == S_OK, "IsPropertyPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsPropertyPresent returned FALSE.\n");
 
     WindowsDeleteString(str2);
@@ -671,9 +657,7 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsReadOnlyPropertyPresent(statics, str, NULL, &ret);
-    todo_wine
     ok(hr == S_OK, "IsReadOnlyPropertyPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsReadOnlyPropertyPresent returned TRUE.\n");
 
     if (0) /* Crash on Windows */
@@ -684,9 +668,7 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsReadOnlyPropertyPresent(statics, str, str2, &ret);
-    todo_wine
     ok(hr == S_OK, "IsReadOnlyPropertyPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsReadOnlyPropertyPresent returned TRUE.\n");
 
     WindowsDeleteString(str2);
@@ -704,9 +686,7 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsWriteablePropertyPresent(statics, str, NULL, &ret);
-    todo_wine
     ok(hr == S_OK, "IsWriteablePropertyPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsWriteablePropertyPresent returned TRUE.\n");
 
     if (0) /* Crash on Windows */
@@ -717,9 +697,7 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsWriteablePropertyPresent(statics, str, str2, &ret);
-    todo_wine
     ok(hr == S_OK, "IsWriteablePropertyPresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE || broken(ret == FALSE) /* Win10 1507 */,
             "IsWriteablePropertyPresent returned FALSE.\n");
 
@@ -738,9 +716,7 @@ static void test_IApiInformationStatics(void)
 
     ret = TRUE;
     hr = IApiInformationStatics_IsEnumNamedValuePresent(statics, str, NULL, &ret);
-    todo_wine
     ok(hr == S_OK, "IsEnumNamedValuePresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsEnumNamedValuePresent returned TRUE.\n");
 
     if (0) /* Crash on Windows */
@@ -751,16 +727,12 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsEnumNamedValuePresent(statics, str, str2, &ret);
-    todo_wine
     ok(hr == S_OK, "IsEnumNamedValuePresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsEnumNamedValuePresent returned FALSE.\n");
 
     ret = TRUE;
     hr = IApiInformationStatics_IsEnumNamedValuePresent(statics, str, str, &ret);
-    todo_wine
     ok(hr == S_OK, "IsEnumNamedValuePresent failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsEnumNamedValuePresent returned TRUE.\n");
 
     WindowsDeleteString(str2);
@@ -783,13 +755,11 @@ static void test_IApiInformationStatics(void)
     ret = FALSE;
     hr = IApiInformationStatics_IsApiContractPresentByMajor(statics, str, 1, &ret);
     ok(hr == S_OK, "IsApiContractPresentByMajor failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsApiContractPresentByMajor returned FALSE.\n");
 
     ret = FALSE;
     hr = IApiInformationStatics_IsApiContractPresentByMajor(statics, str, 0, &ret);
     ok(hr == S_OK, "IsApiContractPresentByMajor failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsApiContractPresentByMajor returned FALSE.\n");
 
     ret = TRUE;
@@ -815,31 +785,23 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsApiContractPresentByMajorAndMinor(statics, str, 1, 0, &ret);
-    todo_wine
     ok(hr == S_OK, "IsApiContractPresentByMajorAndMinor failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsApiContractPresentByMajorAndMinor returned FALSE.\n");
 
     ret = FALSE;
     hr = IApiInformationStatics_IsApiContractPresentByMajorAndMinor(statics, str, 0, 999, &ret);
-    todo_wine
     ok(hr == S_OK, "IsApiContractPresentByMajorAndMinor failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE, "IsApiContractPresentByMajorAndMinor returned FALSE.\n");
 
     ret = FALSE;
     hr = IApiInformationStatics_IsApiContractPresentByMajorAndMinor(statics, str, 1, 999, &ret);
-    todo_wine
     ok(hr == S_OK, "IsApiContractPresentByMajorAndMinor failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == TRUE || broken(ret == FALSE) /* Win10 1507 */,
             "IsApiContractPresentByMajorAndMinor returned FALSE.\n");
 
     ret = TRUE;
     hr = IApiInformationStatics_IsApiContractPresentByMajorAndMinor(statics, str, 999, 999, &ret);
-    todo_wine
     ok(hr == S_OK, "IsApiContractPresentByMajorAndMinor failed, hr %#lx.\n", hr);
-    todo_wine
     ok(ret == FALSE, "IsApiContractPresentByMajorAndMinor returned TRUE.\n");
 
     WindowsDeleteString(str);
@@ -1937,6 +1899,931 @@ static void test_DataWriter(void)
     RoUninitialize();
 }
 
+typedef struct test_IMemoryBufferByteAccess test_IMemoryBufferByteAccess;
+typedef struct test_IMemoryBufferByteAccessVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(test_IMemoryBufferByteAccess *iface, REFIID riid, void **ppv);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(test_IMemoryBufferByteAccess *iface);
+    ULONG   (STDMETHODCALLTYPE *Release)(test_IMemoryBufferByteAccess *iface);
+    HRESULT (STDMETHODCALLTYPE *GetBuffer)(test_IMemoryBufferByteAccess *iface, BYTE **value, UINT32 *capacity);
+} test_IMemoryBufferByteAccessVtbl;
+struct test_IMemoryBufferByteAccess { const test_IMemoryBufferByteAccessVtbl *lpVtbl; };
+
+typedef struct test_IPropertySetSerializer test_IPropertySetSerializer;
+typedef struct test_IPropertySetSerializerVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(test_IPropertySetSerializer *iface, REFIID riid, void **ppv);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(test_IPropertySetSerializer *iface);
+    ULONG   (STDMETHODCALLTYPE *Release)(test_IPropertySetSerializer *iface);
+    HRESULT (STDMETHODCALLTYPE *GetIids)(test_IPropertySetSerializer *iface, ULONG *count, IID **iids);
+    HRESULT (STDMETHODCALLTYPE *GetRuntimeClassName)(test_IPropertySetSerializer *iface, HSTRING *name);
+    HRESULT (STDMETHODCALLTYPE *GetTrustLevel)(test_IPropertySetSerializer *iface, TrustLevel *level);
+    HRESULT (STDMETHODCALLTYPE *Serialize)(test_IPropertySetSerializer *iface, IPropertySet *set, IBuffer **result);
+    HRESULT (STDMETHODCALLTYPE *Deserialize)(test_IPropertySetSerializer *iface, IPropertySet *set, IBuffer *buf);
+} test_IPropertySetSerializerVtbl;
+struct test_IPropertySetSerializer { const test_IPropertySetSerializerVtbl *lpVtbl; };
+
+typedef struct test_IDataReader test_IDataReader;
+typedef struct test_IDataReaderFactory test_IDataReaderFactory;
+typedef struct test_IDataReaderStatics test_IDataReaderStatics;
+
+typedef struct test_IDataReaderVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(test_IDataReader *iface, REFIID riid, void **ppv);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(test_IDataReader *iface);
+    ULONG   (STDMETHODCALLTYPE *Release)(test_IDataReader *iface);
+    HRESULT (STDMETHODCALLTYPE *GetIids)(test_IDataReader *iface, ULONG *count, IID **iids);
+    HRESULT (STDMETHODCALLTYPE *GetRuntimeClassName)(test_IDataReader *iface, HSTRING *name);
+    HRESULT (STDMETHODCALLTYPE *GetTrustLevel)(test_IDataReader *iface, TrustLevel *level);
+    HRESULT (STDMETHODCALLTYPE *get_UnconsumedBufferLength)(test_IDataReader *iface, UINT32 *value);
+    HRESULT (STDMETHODCALLTYPE *get_UnicodeEncoding)(test_IDataReader *iface, UnicodeEncoding *value);
+    HRESULT (STDMETHODCALLTYPE *put_UnicodeEncoding)(test_IDataReader *iface, UnicodeEncoding value);
+    HRESULT (STDMETHODCALLTYPE *get_ByteOrder)(test_IDataReader *iface, ByteOrder *value);
+    HRESULT (STDMETHODCALLTYPE *put_ByteOrder)(test_IDataReader *iface, ByteOrder value);
+    HRESULT (STDMETHODCALLTYPE *get_InputStreamOptions)(test_IDataReader *iface, InputStreamOptions *value);
+    HRESULT (STDMETHODCALLTYPE *put_InputStreamOptions)(test_IDataReader *iface, InputStreamOptions value);
+    HRESULT (STDMETHODCALLTYPE *ReadByte)(test_IDataReader *iface, BYTE *value);
+    HRESULT (STDMETHODCALLTYPE *ReadBytes)(test_IDataReader *iface, UINT32 count, BYTE *value);
+    HRESULT (STDMETHODCALLTYPE *ReadBuffer)(test_IDataReader *iface, UINT32 length, IBuffer **buffer);
+    HRESULT (STDMETHODCALLTYPE *ReadBoolean)(test_IDataReader *iface, boolean *value);
+    HRESULT (STDMETHODCALLTYPE *ReadGuid)(test_IDataReader *iface, GUID *value);
+    HRESULT (STDMETHODCALLTYPE *ReadInt16)(test_IDataReader *iface, INT16 *value);
+    HRESULT (STDMETHODCALLTYPE *ReadInt32)(test_IDataReader *iface, INT32 *value);
+    HRESULT (STDMETHODCALLTYPE *ReadInt64)(test_IDataReader *iface, INT64 *value);
+    HRESULT (STDMETHODCALLTYPE *ReadUInt16)(test_IDataReader *iface, UINT16 *value);
+    HRESULT (STDMETHODCALLTYPE *ReadUInt32)(test_IDataReader *iface, UINT32 *value);
+    HRESULT (STDMETHODCALLTYPE *ReadUInt64)(test_IDataReader *iface, UINT64 *value);
+    HRESULT (STDMETHODCALLTYPE *ReadSingle)(test_IDataReader *iface, FLOAT *value);
+    HRESULT (STDMETHODCALLTYPE *ReadDouble)(test_IDataReader *iface, DOUBLE *value);
+    HRESULT (STDMETHODCALLTYPE *ReadString)(test_IDataReader *iface, UINT32 code_unit_count, HSTRING *value);
+    HRESULT (STDMETHODCALLTYPE *ReadDateTime)(test_IDataReader *iface, DateTime *value);
+    HRESULT (STDMETHODCALLTYPE *ReadTimeSpan)(test_IDataReader *iface, TimeSpan *value);
+    HRESULT (STDMETHODCALLTYPE *LoadAsync)(test_IDataReader *iface, UINT32 count, IAsyncOperation_UINT32 **op);
+    HRESULT (STDMETHODCALLTYPE *DetachBuffer)(test_IDataReader *iface, IBuffer **buffer);
+    HRESULT (STDMETHODCALLTYPE *DetachStream)(test_IDataReader *iface, IInputStream **stream);
+} test_IDataReaderVtbl;
+struct test_IDataReader { const test_IDataReaderVtbl *lpVtbl; };
+
+typedef struct test_IDataReaderFactoryVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(test_IDataReaderFactory *iface, REFIID riid, void **ppv);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(test_IDataReaderFactory *iface);
+    ULONG   (STDMETHODCALLTYPE *Release)(test_IDataReaderFactory *iface);
+    HRESULT (STDMETHODCALLTYPE *GetIids)(test_IDataReaderFactory *iface, ULONG *count, IID **iids);
+    HRESULT (STDMETHODCALLTYPE *GetRuntimeClassName)(test_IDataReaderFactory *iface, HSTRING *name);
+    HRESULT (STDMETHODCALLTYPE *GetTrustLevel)(test_IDataReaderFactory *iface, TrustLevel *level);
+    HRESULT (STDMETHODCALLTYPE *CreateDataReader)(test_IDataReaderFactory *iface, IInputStream *stream, test_IDataReader **reader);
+} test_IDataReaderFactoryVtbl;
+struct test_IDataReaderFactory { const test_IDataReaderFactoryVtbl *lpVtbl; };
+
+typedef struct test_IDataReaderStaticsVtbl
+{
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(test_IDataReaderStatics *iface, REFIID riid, void **ppv);
+    ULONG   (STDMETHODCALLTYPE *AddRef)(test_IDataReaderStatics *iface);
+    ULONG   (STDMETHODCALLTYPE *Release)(test_IDataReaderStatics *iface);
+    HRESULT (STDMETHODCALLTYPE *GetIids)(test_IDataReaderStatics *iface, ULONG *count, IID **iids);
+    HRESULT (STDMETHODCALLTYPE *GetRuntimeClassName)(test_IDataReaderStatics *iface, HSTRING *name);
+    HRESULT (STDMETHODCALLTYPE *GetTrustLevel)(test_IDataReaderStatics *iface, TrustLevel *level);
+    HRESULT (STDMETHODCALLTYPE *FromBuffer)(test_IDataReaderStatics *iface, IBuffer *buffer, test_IDataReader **reader);
+} test_IDataReaderStaticsVtbl;
+struct test_IDataReaderStatics { const test_IDataReaderStaticsVtbl *lpVtbl; };
+
+static void test_RoIsApiContractPresent(void)
+{
+    BOOL present = FALSE;
+    HRESULT hr;
+
+    hr = RoIsApiContractPresent(NULL, 1, 0, &present);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    hr = RoIsApiContractPresent(L"", 1, 0, &present);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    hr = RoIsApiContractPresent(L"Windows.Foundation.UniversalApiContract", 1, 0, NULL);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+
+    hr = RoIsApiContractPresent(L"Windows.Foundation.UniversalApiContract", 0, 999, &present);
+    ok(hr == S_OK && present == TRUE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractPresent(L"Windows.Foundation.UniversalApiContract", 1, 999, &present);
+    ok(hr == S_OK && present == TRUE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractPresent(L"Windows.Foundation.UniversalApiContract", 19, 0, &present);
+    ok(hr == S_OK && present == TRUE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractPresent(L"Windows.Foundation.UniversalApiContract", 19, 1, &present);
+    ok(hr == S_OK && present == FALSE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractPresent(L"Windows.Foundation.FoundationContract", 4, 0, &present);
+    ok(hr == S_OK && present == TRUE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractPresent(L"Windows.Foundation.FoundationContract", 4, 1, &present);
+    ok(hr == S_OK && present == FALSE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractPresent(L"Windows.NonExistent.Contract", 1, 0, &present);
+    ok(hr == S_OK && present == FALSE, "got %#lx, %d\n", hr, present);
+
+    hr = RoIsApiContractMajorVersionPresent(NULL, 1, &present);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    hr = RoIsApiContractMajorVersionPresent(L"Windows.Foundation.FoundationContract", 4, &present);
+    ok(hr == S_OK && present == TRUE, "got %#lx, %d\n", hr, present);
+    hr = RoIsApiContractMajorVersionPresent(L"Windows.Foundation.FoundationContract", 5, &present);
+    ok(hr == S_OK && present == FALSE, "got %#lx, %d\n", hr, present);
+}
+
+static void test_RoGetMetaDataFile(void)
+{
+    HSTRING name = NULL, path = (HSTRING)0xdeadbeef;
+    IMetaDataImport2 *import = (IMetaDataImport2 *)0xdeadbeef;
+    UINT32 token = 0xdeadbeef;
+    HRESULT hr;
+
+    hr = RoGetMetaDataFile(NULL, NULL, &path, NULL, NULL);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    ok(path == NULL, "path not cleared\n");
+
+    WindowsCreateString(L"NoDotType", 9, &name);
+    hr = RoGetMetaDataFile(name, NULL, &path, NULL, NULL);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    WindowsDeleteString(name);
+
+    WindowsCreateString(L"Windows.UI.Color", 16, &name);
+    hr = RoGetMetaDataFile(name, NULL, &path, &import, NULL);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    ok(import == NULL, "import not cleared\n");
+    hr = RoGetMetaDataFile(name, NULL, &path, NULL, &token);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    ok(token == 0x02000000, "token not reset, got %#x\n", token);
+
+    hr = RoGetMetaDataFile(name, NULL, &path, NULL, NULL);
+    ok(hr == S_OK || hr == RO_E_METADATA_NAME_NOT_FOUND, "got %#lx\n", hr);
+    if (hr == S_OK)
+    {
+        ok(path != NULL, "expected non-NULL path\n");
+        WindowsDeleteString(path);
+    }
+    WindowsDeleteString(name);
+
+    WindowsCreateString(L"Windows.UI", 10, &name);
+    hr = RoGetMetaDataFile(name, NULL, &path, NULL, NULL);
+    ok(hr == RO_E_METADATA_NAME_IS_NAMESPACE || hr == RO_E_METADATA_NAME_NOT_FOUND, "got %#lx\n", hr);
+    WindowsDeleteString(name);
+
+    WindowsCreateString(L"Contoso.NonExistent.Type", 24, &name);
+    hr = RoGetMetaDataFile(name, NULL, &path, NULL, NULL);
+    ok(hr == HRESULT_FROM_WIN32(APPMODEL_ERROR_NO_PACKAGE), "got %#lx\n", hr);
+    WindowsDeleteString(name);
+}
+
+static void test_RoResolveNamespace_custom(void)
+{
+    WCHAR temp_base[MAX_PATH], temp_dir[MAX_PATH], file1[MAX_PATH], file2[MAX_PATH];
+    HSTRING ns = NULL, dir_str = NULL, *paths = NULL, *subs = NULL;
+    DWORD paths_count = 0, subs_count = 0, i;
+    HANDLE h;
+    HRESULT hr;
+
+    GetTempPathW(ARRAY_SIZE(temp_base), temp_base);
+    swprintf(temp_dir, ARRAY_SIZE(temp_dir), L"%swintypes_ns_test_%lu", temp_base, GetCurrentProcessId());
+    if (!CreateDirectoryW(temp_dir, NULL)) return;
+
+    swprintf(file1, ARRAY_SIZE(file1), L"%s\\Contoso.Demo.winmd", temp_dir);
+    swprintf(file2, ARRAY_SIZE(file2), L"%s\\Contoso.Demo.Extra.winmd", temp_dir);
+    h = CreateFileW(file1, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    h = CreateFileW(file2, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+
+    WindowsCreateString(temp_dir, wcslen(temp_dir), &dir_str);
+    WindowsCreateString(L"Contoso.Demo", 12, &ns);
+
+    hr = RoResolveNamespace(ns, dir_str, 0, NULL, &paths_count, &paths, &subs_count, &subs);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    ok(paths_count == 1, "got paths_count %lu\n", paths_count);
+    ok(subs_count == 1, "got subs_count %lu\n", subs_count);
+    if (subs_count == 1)
+        ok(!wcscmp(WindowsGetStringRawBuffer(subs[0], NULL), L"Extra"),
+           "got sub %s\n", debugstr_hstring(subs[0]));
+
+    for (i = 0; i < paths_count; i++) WindowsDeleteString(paths[i]);
+    CoTaskMemFree(paths);
+    for (i = 0; i < subs_count; i++) WindowsDeleteString(subs[i]);
+    CoTaskMemFree(subs);
+
+    /* Also test via packageGraphDirs with NULL windowsMetaDataDir */
+    paths = NULL; paths_count = 0;
+    hr = RoResolveNamespace(ns, NULL, 1, &dir_str, &paths_count, &paths, NULL, NULL);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    ok(paths_count == 1, "got paths_count %lu\n", paths_count);
+    for (i = 0; i < paths_count; i++) WindowsDeleteString(paths[i]);
+    CoTaskMemFree(paths);
+
+    WindowsDeleteString(ns);
+    WindowsDeleteString(dir_str);
+    DeleteFileW(file1);
+    DeleteFileW(file2);
+    RemoveDirectoryW(temp_dir);
+}
+
+struct test_mem_closed_handler
+{
+    ITypedEventHandler_IMemoryBufferReference_IInspectable iface;
+    LONG ref;
+    LONG called;
+};
+
+static HRESULT STDMETHODCALLTYPE test_mem_closed_QI(
+        ITypedEventHandler_IMemoryBufferReference_IInspectable *iface, REFIID riid, void **out)
+{
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IAgileObject) ||
+        IsEqualIID(riid, &IID_ITypedEventHandler_IMemoryBufferReference_IInspectable))
+    {
+        *out = iface;
+        ITypedEventHandler_IMemoryBufferReference_IInspectable_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG STDMETHODCALLTYPE test_mem_closed_AddRef(
+        ITypedEventHandler_IMemoryBufferReference_IInspectable *iface)
+{
+    struct test_mem_closed_handler *h = CONTAINING_RECORD(iface, struct test_mem_closed_handler, iface);
+    return InterlockedIncrement(&h->ref);
+}
+
+static ULONG STDMETHODCALLTYPE test_mem_closed_Release(
+        ITypedEventHandler_IMemoryBufferReference_IInspectable *iface)
+{
+    struct test_mem_closed_handler *h = CONTAINING_RECORD(iface, struct test_mem_closed_handler, iface);
+    return InterlockedDecrement(&h->ref);
+}
+
+static HRESULT STDMETHODCALLTYPE test_mem_closed_Invoke(
+        ITypedEventHandler_IMemoryBufferReference_IInspectable *iface,
+        IMemoryBufferReference *sender, IInspectable *args)
+{
+    struct test_mem_closed_handler *h = CONTAINING_RECORD(iface, struct test_mem_closed_handler, iface);
+    InterlockedIncrement(&h->called);
+    return S_OK;
+}
+
+static const ITypedEventHandler_IMemoryBufferReference_IInspectableVtbl test_mem_closed_vtbl =
+{
+    test_mem_closed_QI, test_mem_closed_AddRef, test_mem_closed_Release, test_mem_closed_Invoke
+};
+
+static void test_MemoryBuffer_and_BufferStatics(void)
+{
+    IActivationFactory *af = NULL, *buf_af = NULL;
+    IMemoryBufferFactory *mbf = NULL;
+    IBufferStatics *buf_statics = NULL;
+    IMemoryBuffer *mb = NULL, *mb_over = NULL;
+    IMemoryBufferReference *mref = NULL, *mref2 = NULL;
+    test_IMemoryBufferByteAccess *access = NULL;
+    IClosable *closable = NULL;
+    IBuffer *copy_buf = NULL;
+    struct test_mem_closed_handler handler = { { &test_mem_closed_vtbl }, 1, 0 };
+    EventRegistrationToken tok = {0};
+    BYTE *ptr = NULL, *buf_ptr = NULL;
+    UINT32 cap = 0, len = 0;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    if (FAILED(get_activation_factory(L"Windows.Foundation.MemoryBuffer", &af)))
+    {
+        RoUninitialize();
+        return;
+    }
+
+    hr = IActivationFactory_QueryInterface(af, &IID_IMemoryBufferFactory, (void **)&mbf);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IActivationFactory_Release(af);
+
+    hr = IMemoryBufferFactory_Create(mbf, 0x80000000u, &mb);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+
+    hr = IMemoryBufferFactory_Create(mbf, 16, &mb);
+    ok(hr == S_OK && mb != NULL, "got %#lx\n", hr);
+    check_interface(mb, &IID_IAgileObject, TRUE);
+
+    hr = IMemoryBuffer_CreateReference(mb, &mref);
+    ok(hr == S_OK && mref != NULL, "got %#lx\n", hr);
+    hr = IMemoryBufferReference_get_Capacity(mref, &cap);
+    ok(hr == S_OK && cap == 16, "got %#lx, cap %u\n", hr, cap);
+
+    hr = IMemoryBufferReference_QueryInterface(mref, &IID_IMemoryBufferByteAccess_test, (void **)&access);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = access->lpVtbl->GetBuffer(access, &ptr, &cap);
+    ok(hr == S_OK && ptr != NULL && cap == 16, "got %#lx, ptr %p, cap %u\n", hr, ptr, cap);
+    memcpy(ptr, "0123456789ABCDEF", 16);
+
+    /* Test IBufferStatics */
+    hr = get_activation_factory(L"Windows.Storage.Streams.Buffer", &buf_af);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = IActivationFactory_QueryInterface(buf_af, &IID_IBufferStatics, (void **)&buf_statics);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IActivationFactory_Release(buf_af);
+
+    hr = IBufferStatics_CreateCopyFromMemoryBuffer(buf_statics, NULL, &copy_buf);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    hr = IBufferStatics_CreateCopyFromMemoryBuffer(buf_statics, mb, &copy_buf);
+    ok(hr == S_OK && copy_buf != NULL, "got %#lx\n", hr);
+    IBuffer_get_Length(copy_buf, &len);
+    ok(len == 16, "got len %u\n", len);
+    buf_ptr = buffer_get_data(copy_buf);
+    ok(!memcmp(buf_ptr, "0123456789ABCDEF", 16), "copy mismatch\n");
+
+    hr = IBufferStatics_CreateMemoryBufferOverIBuffer(buf_statics, NULL, &mb_over);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    hr = IBufferStatics_CreateMemoryBufferOverIBuffer(buf_statics, copy_buf, &mb_over);
+    ok(hr == S_OK && mb_over != NULL, "got %#lx\n", hr);
+    hr = IMemoryBuffer_CreateReference(mb_over, &mref2);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = IMemoryBufferReference_get_Capacity(mref2, &cap);
+    ok(hr == S_OK && cap == 16, "got %#lx, cap %u\n", hr, cap);
+    IMemoryBufferReference_Release(mref2);
+    IMemoryBuffer_Release(mb_over);
+    IBuffer_Release(copy_buf);
+    IBufferStatics_Release(buf_statics);
+
+    /* Closed event & idempotent Close */
+    hr = IMemoryBufferReference_add_Closed(mref, &handler.iface, &tok);
+    ok(hr == S_OK && tok.value != 0, "got %#lx\n", hr);
+
+    hr = IMemoryBuffer_QueryInterface(mb, &IID_IClosable, (void **)&closable);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = IClosable_Close(closable);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    ok(handler.called == 1, "expected Closed once, got %ld\n", handler.called);
+    hr = IClosable_Close(closable);
+    ok(hr == S_OK && handler.called == 1, "second Close hr %#lx called %ld\n", hr, handler.called);
+    IClosable_Release(closable);
+
+    hr = IMemoryBufferReference_get_Capacity(mref, &cap);
+    ok(hr == S_OK && cap == 0, "post-close cap %u\n", cap);
+    ptr = (BYTE *)0xdeadbeef;
+    hr = access->lpVtbl->GetBuffer(access, &ptr, &cap);
+    ok(hr == S_OK && ptr == NULL && cap == 0, "post-close GetBuffer hr %#lx ptr %p cap %u\n", hr, ptr, cap);
+
+    /* CreateReference after Close still succeeds with 0 capacity */
+    hr = IMemoryBuffer_CreateReference(mb, &mref2);
+    ok(hr == S_OK && mref2 != NULL, "got %#lx\n", hr);
+    hr = IMemoryBufferReference_get_Capacity(mref2, &cap);
+    ok(hr == S_OK && cap == 0, "got %#lx, cap %u\n", hr, cap);
+    IMemoryBufferReference_Release(mref2);
+
+    access->lpVtbl->Release(access);
+    IMemoryBufferReference_Release(mref);
+    IMemoryBuffer_Release(mb);
+    IMemoryBufferFactory_Release(mbf);
+    RoUninitialize();
+}
+
+struct test_deferral_handler
+{
+    IDeferralCompletedHandler iface;
+    LONG ref;
+    LONG called;
+};
+
+static HRESULT STDMETHODCALLTYPE test_def_QI(IDeferralCompletedHandler *iface, REFIID riid, void **out)
+{
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IAgileObject) ||
+        IsEqualIID(riid, &IID_IDeferralCompletedHandler))
+    {
+        *out = iface;
+        IDeferralCompletedHandler_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG STDMETHODCALLTYPE test_def_AddRef(IDeferralCompletedHandler *iface)
+{
+    struct test_deferral_handler *h = CONTAINING_RECORD(iface, struct test_deferral_handler, iface);
+    return InterlockedIncrement(&h->ref);
+}
+
+static ULONG STDMETHODCALLTYPE test_def_Release(IDeferralCompletedHandler *iface)
+{
+    struct test_deferral_handler *h = CONTAINING_RECORD(iface, struct test_deferral_handler, iface);
+    return InterlockedDecrement(&h->ref);
+}
+
+static HRESULT STDMETHODCALLTYPE test_def_Invoke(IDeferralCompletedHandler *iface)
+{
+    struct test_deferral_handler *h = CONTAINING_RECORD(iface, struct test_deferral_handler, iface);
+    InterlockedIncrement(&h->called);
+    return S_OK;
+}
+
+static const IDeferralCompletedHandlerVtbl test_def_vtbl =
+{
+    test_def_QI, test_def_AddRef, test_def_Release, test_def_Invoke
+};
+
+static void test_Deferral(void)
+{
+    IActivationFactory *af = NULL;
+    IDeferralFactory *df = NULL;
+    IDeferral *def = NULL;
+    IClosable *closable = NULL;
+    struct test_deferral_handler h1 = { { &test_def_vtbl }, 1, 0 };
+    struct test_deferral_handler h2 = { { &test_def_vtbl }, 1, 0 };
+    struct test_deferral_handler h3 = { { &test_def_vtbl }, 1, 0 };
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    if (FAILED(get_activation_factory(L"Windows.Foundation.Deferral", &af)))
+    {
+        RoUninitialize();
+        return;
+    }
+
+    hr = IActivationFactory_QueryInterface(af, &IID_IDeferralFactory, (void **)&df);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IActivationFactory_Release(af);
+
+    hr = IDeferralFactory_Create(df, NULL, &def);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+
+    /* Complete() invokes once, subsequent Complete()/Close() are no-ops */
+    hr = IDeferralFactory_Create(df, &h1.iface, &def);
+    ok(hr == S_OK && def != NULL, "got %#lx\n", hr);
+    check_interface(def, &IID_IAgileObject, TRUE);
+    hr = IDeferral_Complete(def);
+    ok(hr == S_OK && h1.called == 1, "hr %#lx called %ld\n", hr, h1.called);
+    hr = IDeferral_Complete(def);
+    ok(hr == S_OK && h1.called == 1, "hr %#lx called %ld\n", hr, h1.called);
+    IDeferral_Release(def);
+    ok(h1.ref == 1, "ref %ld\n", h1.ref);
+
+    /* Close() completes if not yet completed */
+    hr = IDeferralFactory_Create(df, &h2.iface, &def);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = IDeferral_QueryInterface(def, &IID_IClosable, (void **)&closable);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    hr = IClosable_Close(closable);
+    ok(hr == S_OK && h2.called == 1, "hr %#lx called %ld\n", hr, h2.called);
+    IClosable_Release(closable);
+    IDeferral_Release(def);
+    ok(h2.ref == 1, "ref %ld\n", h2.ref);
+
+    /* Release without Complete/Close does not invoke handler */
+    hr = IDeferralFactory_Create(df, &h3.iface, &def);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IDeferral_Release(def);
+    ok(h3.called == 0 && h3.ref == 1, "called %ld ref %ld\n", h3.called, h3.ref);
+
+    IDeferralFactory_Release(df);
+    RoUninitialize();
+}
+
+static void test_PropertySet_exports_and_BufferMarshaler(void)
+{
+    typedef HRESULT (WINAPI *pfn_RoCreateNonAgilePropertySet)(IPropertySet **);
+    typedef HRESULT (WINAPI *pfn_RoCreatePropertySetSerializer)(test_IPropertySetSerializer **);
+    typedef HRESULT (WINAPI *pfn_RoGetBufferMarshaler)(IMarshal **);
+    typedef HRESULT (WINAPI *pfn_CreateStreamOnHGlobal)(HGLOBAL, BOOL, IStream **);
+    HMODULE wt = GetModuleHandleW(L"wintypes.dll");
+    HMODULE ole32 = LoadLibraryW(L"ole32.dll");
+    pfn_RoCreateNonAgilePropertySet pRoCreateNonAgilePropertySet;
+    pfn_RoCreatePropertySetSerializer pRoCreatePropertySetSerializer;
+    pfn_RoGetBufferMarshaler pRoGetBufferMarshaler;
+    pfn_CreateStreamOnHGlobal pCreateStreamOnHGlobal;
+    IPropertySet *non_agile = NULL, *src_ps = NULL, *dst_ps = NULL, *nested = NULL;
+    test_IPropertySetSerializer *ser = NULL;
+    IPropertyValueStatics *pvs = NULL;
+    IActivationFactory *af = NULL;
+    IMap_HSTRING_IInspectable *src_map = NULL, *dst_map = NULL, *nested_map = NULL;
+    IInspectable *val = NULL, *out_val = NULL;
+    IPropertyValue *pv = NULL;
+    IBuffer *buf = NULL, *unmarshaled = NULL;
+    IMarshal *marshaler = NULL;
+    IStream *stm = NULL;
+    HSTRING k_int = NULL, k_str = NULL, k_arr = NULL, k_nested = NULL, s_val = NULL, out_s = NULL;
+    UINT32 arr_in[3] = { 10, 20, 30 }, *arr_out = NULL, arr_cnt = 0, u32 = 0, len = 0;
+    boolean replaced = FALSE;
+    HRESULT hr;
+
+    pRoCreateNonAgilePropertySet = (void *)GetProcAddress(wt, "RoCreateNonAgilePropertySet");
+    pRoCreatePropertySetSerializer = (void *)GetProcAddress(wt, "RoCreatePropertySetSerializer");
+    pRoGetBufferMarshaler = (void *)GetProcAddress(wt, "RoGetBufferMarshaler");
+    ok(pRoCreateNonAgilePropertySet != NULL, "RoCreateNonAgilePropertySet missing\n");
+    ok(pRoCreatePropertySetSerializer != NULL, "RoCreatePropertySetSerializer missing\n");
+    ok(pRoGetBufferMarshaler != NULL, "RoGetBufferMarshaler missing\n");
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    /* Non-agile PropertySet */
+    hr = pRoCreateNonAgilePropertySet(NULL);
+    ok(hr == E_POINTER, "got %#lx\n", hr);
+    hr = pRoCreateNonAgilePropertySet(&non_agile);
+    ok(hr == S_OK && non_agile != NULL, "got %#lx\n", hr);
+    check_interface(non_agile, &IID_IAgileObject, FALSE);
+    check_interface(non_agile, &IID_IMap_HSTRING_IInspectable, TRUE);
+    IPropertySet_Release(non_agile);
+
+    /* PropertySetSerializer */
+    hr = pRoCreatePropertySetSerializer(NULL);
+    ok(hr == E_POINTER, "got %#lx\n", hr);
+    hr = pRoCreatePropertySetSerializer(&ser);
+    ok(hr == S_OK && ser != NULL, "got %#lx\n", hr);
+    check_interface(ser, &IID_IAgileObject, TRUE);
+
+    hr = ser->lpVtbl->Serialize(ser, NULL, &buf);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+    hr = ser->lpVtbl->Deserialize(ser, NULL, NULL);
+    ok(hr == E_INVALIDARG, "got %#lx\n", hr);
+
+    get_activation_factory(L"Windows.Foundation.PropertyValue", &af);
+    IActivationFactory_QueryInterface(af, &IID_IPropertyValueStatics, (void **)&pvs);
+    IActivationFactory_Release(af);
+
+    pRoCreateNonAgilePropertySet(&src_ps);
+    pRoCreateNonAgilePropertySet(&nested);
+    pRoCreateNonAgilePropertySet(&dst_ps);
+    IPropertySet_QueryInterface(src_ps, &IID_IMap_HSTRING_IInspectable, (void **)&src_map);
+    IPropertySet_QueryInterface(nested, &IID_IMap_HSTRING_IInspectable, (void **)&nested_map);
+    IPropertySet_QueryInterface(dst_ps, &IID_IMap_HSTRING_IInspectable, (void **)&dst_map);
+
+    WindowsCreateString(L"num", 3, &k_int);
+    WindowsCreateString(L"str", 3, &k_str);
+    WindowsCreateString(L"arr", 3, &k_arr);
+    WindowsCreateString(L"sub", 3, &k_nested);
+    WindowsCreateString(L"hello", 5, &s_val);
+
+    IPropertyValueStatics_CreateUInt32(pvs, 0x12345678u, &val);
+    IMap_HSTRING_IInspectable_Insert(src_map, k_int, val, &replaced);
+    IInspectable_Release(val);
+
+    IPropertyValueStatics_CreateString(pvs, s_val, &val);
+    IMap_HSTRING_IInspectable_Insert(src_map, k_str, val, &replaced);
+    IMap_HSTRING_IInspectable_Insert(nested_map, k_str, val, &replaced);
+    IInspectable_Release(val);
+
+    IPropertyValueStatics_CreateUInt32Array(pvs, 3, arr_in, &val);
+    IMap_HSTRING_IInspectable_Insert(src_map, k_arr, val, &replaced);
+    IInspectable_Release(val);
+
+    IMap_HSTRING_IInspectable_Insert(src_map, k_nested, (IInspectable *)nested, &replaced);
+
+    hr = ser->lpVtbl->Serialize(ser, src_ps, &buf);
+    ok(hr == S_OK && buf != NULL, "Serialize hr %#lx\n", hr);
+    hr = ser->lpVtbl->Deserialize(ser, dst_ps, buf);
+    ok(hr == S_OK, "Deserialize hr %#lx\n", hr);
+
+    hr = IMap_HSTRING_IInspectable_Lookup(dst_map, k_int, &out_val);
+    ok(hr == S_OK, "Lookup num %#lx\n", hr);
+    IInspectable_QueryInterface(out_val, &IID_IPropertyValue, (void **)&pv);
+    IInspectable_Release(out_val);
+    IPropertyValue_GetUInt32(pv, &u32);
+    ok(u32 == 0x12345678u, "got u32 %#x\n", u32);
+    IPropertyValue_Release(pv);
+
+    hr = IMap_HSTRING_IInspectable_Lookup(dst_map, k_str, &out_val);
+    ok(hr == S_OK, "Lookup str %#lx\n", hr);
+    IInspectable_QueryInterface(out_val, &IID_IPropertyValue, (void **)&pv);
+    IInspectable_Release(out_val);
+    IPropertyValue_GetString(pv, &out_s);
+    ok(!wcscmp(WindowsGetStringRawBuffer(out_s, NULL), L"hello"), "got str %s\n", debugstr_hstring(out_s));
+    WindowsDeleteString(out_s);
+    IPropertyValue_Release(pv);
+
+    hr = IMap_HSTRING_IInspectable_Lookup(dst_map, k_arr, &out_val);
+    ok(hr == S_OK, "Lookup arr %#lx\n", hr);
+    IInspectable_QueryInterface(out_val, &IID_IPropertyValue, (void **)&pv);
+    IInspectable_Release(out_val);
+    IPropertyValue_GetUInt32Array(pv, &arr_cnt, &arr_out);
+    ok(arr_cnt == 3 && arr_out[0] == 10 && arr_out[1] == 20 && arr_out[2] == 30, "arr mismatch\n");
+    CoTaskMemFree(arr_out);
+    IPropertyValue_Release(pv);
+
+    hr = IMap_HSTRING_IInspectable_Lookup(dst_map, k_nested, &out_val);
+    ok(hr == S_OK, "Lookup nested %#lx\n", hr);
+    check_interface(out_val, &IID_IPropertySet, TRUE);
+    IInspectable_Release(out_val);
+
+    /* Truncated buffer fails Deserialize */
+    IBuffer_put_Length(buf, 4);
+    hr = ser->lpVtbl->Deserialize(ser, dst_ps, buf);
+    ok(FAILED(hr), "expected failure on truncated buffer, got %#lx\n", hr);
+    IBuffer_Release(buf);
+
+    /* RoGetBufferMarshaler round-trip */
+    hr = pRoGetBufferMarshaler(NULL);
+    ok(hr == E_POINTER, "got %#lx\n", hr);
+    hr = pRoGetBufferMarshaler(&marshaler);
+    ok(hr == S_OK && marshaler != NULL, "got %#lx\n", hr);
+
+    if (ole32 && (pCreateStreamOnHGlobal = (void *)GetProcAddress(ole32, "CreateStreamOnHGlobal")))
+    {
+        IBufferFactory *bf = NULL;
+        CLSID clsid;
+        LARGE_INTEGER zero = { { 0, 0 } };
+        DWORD max_size = 0;
+
+        get_activation_factory(L"Windows.Storage.Streams.Buffer", &af);
+        IActivationFactory_QueryInterface(af, &IID_IBufferFactory, (void **)&bf);
+        IActivationFactory_Release(af);
+        IBufferFactory_Create(bf, 32, &buf);
+        IBufferFactory_Release(bf);
+        memcpy(buffer_get_data(buf), "MARSHAL!", 8);
+        IBuffer_put_Length(buf, 8);
+
+        hr = IMarshal_GetUnmarshalClass(marshaler, &IID_IBuffer, buf, MSHCTX_INPROC, NULL, MSHLFLAGS_NORMAL, &clsid);
+        ok(hr == S_OK, "GetUnmarshalClass %#lx\n", hr);
+        hr = IMarshal_GetMarshalSizeMax(marshaler, &IID_IBuffer, buf, MSHCTX_INPROC, NULL, MSHLFLAGS_NORMAL, &max_size);
+        ok(hr == S_OK && max_size >= 16, "GetMarshalSizeMax %#lx size %lu\n", hr, max_size);
+
+        hr = pCreateStreamOnHGlobal(NULL, TRUE, &stm);
+        ok(hr == S_OK, "CreateStreamOnHGlobal %#lx\n", hr);
+        hr = IMarshal_MarshalInterface(marshaler, stm, &IID_IBuffer, buf, MSHCTX_INPROC, NULL, MSHLFLAGS_NORMAL);
+        ok(hr == S_OK, "MarshalInterface %#lx\n", hr);
+        IStream_Seek(stm, zero, STREAM_SEEK_SET, NULL);
+        hr = IMarshal_UnmarshalInterface(marshaler, stm, &IID_IBuffer, (void **)&unmarshaled);
+        ok(hr == S_OK && unmarshaled != NULL, "UnmarshalInterface %#lx\n", hr);
+        IBuffer_get_Length(unmarshaled, &len);
+        ok(len == 8 && !memcmp(buffer_get_data(unmarshaled), "MARSHAL!", 8), "unmarshal data mismatch\n");
+
+        IBuffer_Release(unmarshaled);
+        IBuffer_Release(buf);
+        IStream_Release(stm);
+    }
+
+    IMarshal_Release(marshaler);
+    if (ole32) FreeLibrary(ole32);
+    WindowsDeleteString(k_int);
+    WindowsDeleteString(k_str);
+    WindowsDeleteString(k_arr);
+    WindowsDeleteString(k_nested);
+    WindowsDeleteString(s_val);
+    IMap_HSTRING_IInspectable_Release(src_map);
+    IMap_HSTRING_IInspectable_Release(nested_map);
+    IMap_HSTRING_IInspectable_Release(dst_map);
+    IPropertySet_Release(src_ps);
+    IPropertySet_Release(nested);
+    IPropertySet_Release(dst_ps);
+    IPropertyValueStatics_Release(pvs);
+    ser->lpVtbl->Release(ser);
+    RoUninitialize();
+}
+
+static void test_DataReader_and_DataWriter_parity(void)
+{
+    static const GUID test_guid = { 0x11223344, 0x5566, 0x7788, { 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x01 } };
+    static const BYTE expected_be_guid[16] =
+        { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x01, 0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa, 0x99 };
+    IActivationFactory *dw_af = NULL, *dr_af = NULL, *ms_af = NULL;
+    IDataWriter *dw = NULL;
+    test_IDataReaderFactory *dr_factory = NULL;
+    test_IDataReaderStatics *dr_statics = NULL;
+    test_IDataReader *dr = NULL;
+    IInspectable *insp = NULL;
+    IBuffer *buf = NULL, *sub_buf = NULL, *detached = NULL;
+    IClosable *closable = NULL;
+    ByteOrder bo;
+    UnicodeEncoding enc;
+    InputStreamOptions opts;
+    BYTE b = 0, raw[16];
+    boolean bl = FALSE;
+    INT16 i16 = 0;
+    UINT16 u16 = 0;
+    INT32 i32 = 0;
+    UINT32 u32 = 0, cu = 0, unconsumed = 0;
+    INT64 i64 = 0;
+    UINT64 u64 = 0;
+    FLOAT f = 0.0f;
+    DOUBLE d = 0.0;
+    DateTime dt = {0};
+    TimeSpan ts = {0};
+    GUID g;
+    HSTRING s_in = NULL, s_out = NULL;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "got %#lx\n", hr);
+
+    if (FAILED(get_activation_factory(L"Windows.Storage.Streams.DataWriter", &dw_af)) ||
+        FAILED(get_activation_factory(L"Windows.Storage.Streams.DataReader", &dr_af)))
+    {
+        if (dw_af) IActivationFactory_Release(dw_af);
+        RoUninitialize();
+        return;
+    }
+
+    hr = IActivationFactory_ActivateInstance(dw_af, &insp);
+    ok(hr == S_OK, "got %#lx\n", hr);
+    IInspectable_QueryInterface(insp, &IID_IDataWriter, (void **)&dw);
+    IInspectable_Release(insp);
+    IActivationFactory_Release(dw_af);
+
+    /* Verify DataWriter defaults: BigEndian + Utf8 */
+    hr = IDataWriter_get_ByteOrder(dw, &bo);
+    ok(hr == S_OK && bo == ByteOrder_BigEndian, "default ByteOrder %u hr %#lx\n", bo, hr);
+    hr = IDataWriter_get_UnicodeEncoding(dw, &enc);
+    ok(hr == S_OK && enc == UnicodeEncoding_Utf8, "default Encoding %u hr %#lx\n", enc, hr);
+
+    /* Write all primitive types in BigEndian + UTF-8/UTF-16BE/UTF-16LE */
+    ok(IDataWriter_WriteByte(dw, 0x42) == S_OK, "WriteByte\n");
+    ok(IDataWriter_WriteBoolean(dw, TRUE) == S_OK, "WriteBoolean\n");
+    ok(IDataWriter_WriteInt16(dw, -1234) == S_OK, "WriteInt16\n");
+    ok(IDataWriter_WriteUInt16(dw, 0xabcd) == S_OK, "WriteUInt16\n");
+    ok(IDataWriter_WriteInt32(dw, -0x123456) == S_OK, "WriteInt32\n");
+    ok(IDataWriter_WriteUInt32(dw, 0xdeadbeef) == S_OK, "WriteUInt32\n");
+    ok(IDataWriter_WriteInt64(dw, -0x11223344556677LL) == S_OK, "WriteInt64\n");
+    ok(IDataWriter_WriteUInt64(dw, 0x0102030405060708ULL) == S_OK, "WriteUInt64\n");
+    ok(IDataWriter_WriteSingle(dw, 3.25f) == S_OK, "WriteSingle\n");
+    ok(IDataWriter_WriteDouble(dw, 6.5) == S_OK, "WriteDouble\n");
+    dt.UniversalTime = 132000000000000000LL;
+    ts.Duration = 50000000LL;
+    ok(IDataWriter_WriteDateTime(dw, dt) == S_OK, "WriteDateTime\n");
+    ok(IDataWriter_WriteTimeSpan(dw, ts) == S_OK, "WriteTimeSpan\n");
+    ok(IDataWriter_WriteGuid(dw, test_guid) == S_OK, "WriteGuid\n");
+
+    WindowsCreateString(L"Hi\u00e9", 3, &s_in);
+    hr = IDataWriter_MeasureString(dw, s_in, &cu);
+    ok(hr == S_OK && cu == 4, "MeasureString utf8 hr %#lx cu %u\n", hr, cu);
+    hr = IDataWriter_WriteString(dw, s_in, &cu);
+    ok(hr == S_OK && cu == 4, "WriteString utf8 hr %#lx cu %u\n", hr, cu);
+
+    IDataWriter_put_UnicodeEncoding(dw, UnicodeEncoding_Utf16BE);
+    hr = IDataWriter_WriteString(dw, s_in, &cu);
+    ok(hr == S_OK && cu == 3, "WriteString utf16be hr %#lx cu %u\n", hr, cu);
+    WindowsDeleteString(s_in);
+
+    hr = IDataWriter_get_UnstoredBufferLength(dw, &u32);
+    ok(hr == S_OK && u32 > 0, "UnstoredBufferLength %u hr %#lx\n", u32, hr);
+    hr = IDataWriter_DetachBuffer(dw, &buf);
+    ok(hr == S_OK && buf != NULL, "DetachBuffer %#lx\n", hr);
+
+    /* Verify wire bytes of BigEndian GUID (offset: 1+1+2+2+4+4+8+8+4+8+8+8 = 58) */
+    ok(!memcmp(buffer_get_data(buf) + 58, expected_be_guid, 16), "BigEndian GUID byte layout mismatch\n");
+
+    /* DataReader factory & statics validation */
+    hr = IActivationFactory_QueryInterface(dr_af, &IID_IDataReaderFactory_test, (void **)&dr_factory);
+    ok(hr == S_OK, "QI IDataReaderFactory %#lx\n", hr);
+    hr = IActivationFactory_QueryInterface(dr_af, &IID_IDataReaderStatics_test, (void **)&dr_statics);
+    ok(hr == S_OK, "QI IDataReaderStatics %#lx\n", hr);
+    IActivationFactory_Release(dr_af);
+
+    hr = dr_factory->lpVtbl->CreateDataReader(dr_factory, NULL, &dr);
+    ok(hr == E_INVALIDARG, "CreateDataReader(NULL) got %#lx\n", hr);
+    hr = dr_statics->lpVtbl->FromBuffer(dr_statics, NULL, &dr);
+    ok(hr == E_INVALIDARG, "FromBuffer(NULL) got %#lx\n", hr);
+
+    hr = dr_statics->lpVtbl->FromBuffer(dr_statics, buf, &dr);
+    ok(hr == S_OK && dr != NULL, "FromBuffer got %#lx\n", hr);
+    check_interface(dr, &IID_IAgileObject, TRUE);
+
+    dr->lpVtbl->get_ByteOrder(dr, &bo);
+    dr->lpVtbl->get_UnicodeEncoding(dr, &enc);
+    dr->lpVtbl->get_InputStreamOptions(dr, &opts);
+    ok(bo == ByteOrder_BigEndian && enc == UnicodeEncoding_Utf8 && opts == InputStreamOptions_None,
+       "DataReader defaults wrong: bo=%u enc=%u opts=%u\n", bo, enc, opts);
+
+    ok(dr->lpVtbl->ReadByte(dr, &b) == S_OK && b == 0x42, "ReadByte %#x\n", b);
+    ok(dr->lpVtbl->ReadBoolean(dr, &bl) == S_OK && bl == TRUE, "ReadBoolean %d\n", bl);
+    ok(dr->lpVtbl->ReadInt16(dr, &i16) == S_OK && i16 == -1234, "ReadInt16 %d\n", i16);
+    ok(dr->lpVtbl->ReadUInt16(dr, &u16) == S_OK && u16 == 0xabcd, "ReadUInt16 %#x\n", u16);
+    ok(dr->lpVtbl->ReadInt32(dr, &i32) == S_OK && i32 == -0x123456, "ReadInt32 %d\n", i32);
+    ok(dr->lpVtbl->ReadUInt32(dr, &u32) == S_OK && u32 == 0xdeadbeef, "ReadUInt32 %#x\n", u32);
+    ok(dr->lpVtbl->ReadInt64(dr, &i64) == S_OK && i64 == -0x11223344556677LL, "ReadInt64\n");
+    ok(dr->lpVtbl->ReadUInt64(dr, &u64) == S_OK && u64 == 0x0102030405060708ULL, "ReadUInt64\n");
+    ok(dr->lpVtbl->ReadSingle(dr, &f) == S_OK && f == 3.25f, "ReadSingle %f\n", f);
+    ok(dr->lpVtbl->ReadDouble(dr, &d) == S_OK && d == 6.5, "ReadDouble %f\n", d);
+    dt.UniversalTime = 0; ts.Duration = 0;
+    ok(dr->lpVtbl->ReadDateTime(dr, &dt) == S_OK && dt.UniversalTime == 132000000000000000LL, "ReadDateTime\n");
+    ok(dr->lpVtbl->ReadTimeSpan(dr, &ts) == S_OK && ts.Duration == 50000000LL, "ReadTimeSpan\n");
+    memset(&g, 0, sizeof(g));
+    ok(dr->lpVtbl->ReadGuid(dr, &g) == S_OK && IsEqualGUID(&g, &test_guid), "ReadGuid %s\n", debugstr_guid(&g));
+
+    ok(dr->lpVtbl->ReadString(dr, 0, &s_out) == S_OK && s_out == NULL, "ReadString(0)\n");
+    hr = dr->lpVtbl->ReadString(dr, 4, &s_out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(s_out, NULL), L"Hi\u00e9"), "ReadString utf8 %#lx\n", hr);
+    WindowsDeleteString(s_out);
+
+    dr->lpVtbl->put_UnicodeEncoding(dr, UnicodeEncoding_Utf16BE);
+    hr = dr->lpVtbl->ReadString(dr, 3, &s_out);
+    ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(s_out, NULL), L"Hi\u00e9"), "ReadString utf16be %#lx\n", hr);
+    WindowsDeleteString(s_out);
+
+    /* Bounds check at EOF does not advance cursor and zeroes output */
+    u32 = 0xdeadbeef;
+    hr = dr->lpVtbl->ReadUInt32(dr, &u32);
+    ok(hr == E_BOUNDS && u32 == 0, "EOF ReadUInt32 hr %#lx val %#x\n", hr, u32);
+    hr = dr->lpVtbl->ReadString(dr, 0, &s_out);
+    ok(hr == S_OK && s_out == NULL, "EOF ReadString(0) hr %#lx\n", hr);
+
+    /* Close() -> RO_E_CLOSED on read/state ops, S_OK on ByteOrder/Encoding getters */
+    dr->lpVtbl->QueryInterface(dr, &IID_IClosable, (void **)&closable);
+    ok(IClosable_Close(closable) == S_OK, "Close\n");
+    IClosable_Release(closable);
+    ok(dr->lpVtbl->get_UnconsumedBufferLength(dr, &unconsumed) == RO_E_CLOSED, "closed len\n");
+    ok(dr->lpVtbl->ReadByte(dr, &b) == RO_E_CLOSED, "closed ReadByte\n");
+    ok(dr->lpVtbl->DetachBuffer(dr, &detached) == RO_E_CLOSED, "closed DetachBuffer\n");
+    ok(dr->lpVtbl->get_ByteOrder(dr, &bo) == S_OK, "closed get_ByteOrder\n");
+    dr->lpVtbl->Release(dr);
+    IBuffer_Release(buf);
+
+    /* Test invalid UTF-8 (0x80070459 without advancing cursor) + invalid encoding + DetachBuffer shift */
+    raw[0] = 0xff; raw[1] = 0xfe; raw[2] = 'A'; raw[3] = 'B';
+    IDataWriter_WriteBytes(dw, 4, raw);
+    IDataWriter_DetachBuffer(dw, &buf);
+    hr = dr_statics->lpVtbl->FromBuffer(dr_statics, buf, &dr);
+    ok(hr == S_OK, "FromBuffer %#lx\n", hr);
+
+    hr = dr->lpVtbl->ReadString(dr, 2, &s_out);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_NO_UNICODE_TRANSLATION), "invalid UTF-8 got %#lx\n", hr);
+    dr->lpVtbl->get_UnconsumedBufferLength(dr, &unconsumed);
+    ok(unconsumed == 4, "cursor moved on invalid UTF-8: remaining %u\n", unconsumed);
+
+    dr->lpVtbl->put_UnicodeEncoding(dr, (UnicodeEncoding)99);
+    hr = dr->lpVtbl->ReadString(dr, 1, &s_out);
+    ok(hr == E_UNEXPECTED, "invalid encoding got %#lx\n", hr);
+
+    ok(dr->lpVtbl->ReadBuffer(dr, 2, &sub_buf) == S_OK, "ReadBuffer\n");
+    IBuffer_Release(sub_buf);
+    hr = dr->lpVtbl->DetachBuffer(dr, &detached);
+    ok(hr == S_OK && detached != NULL, "DetachBuffer %#lx\n", hr);
+    IBuffer_get_Length(detached, &u32);
+    ok(u32 == 2 && !memcmp(buffer_get_data(detached), "AB", 2), "DetachBuffer shift mismatch len=%u\n", u32);
+    dr->lpVtbl->get_UnconsumedBufferLength(dr, &unconsumed);
+    ok(unconsumed == 0, "after DetachBuffer remaining %u\n", unconsumed);
+    IBuffer_Release(detached);
+    dr->lpVtbl->Release(dr);
+    IBuffer_Release(buf);
+
+    /* Test LoadAsync over InMemoryRandomAccessStream preserving unconsumed bytes */
+    if (SUCCEEDED(get_activation_factory(L"Windows.Storage.Streams.InMemoryRandomAccessStream", &ms_af)))
+    {
+        IRandomAccessStream *ras = NULL;
+        IOutputStream *os = NULL;
+        IInputStream *is = NULL;
+        IDataWriter *dw2 = NULL;
+        IActivationFactory *dw_af2 = NULL;
+        IDataWriterFactory *dwf = NULL;
+        IAsyncOperation_UINT32 *op = NULL;
+        UINT32 loaded = 0;
+
+        IActivationFactory_ActivateInstance(ms_af, &insp);
+        IInspectable_QueryInterface(insp, &IID_IRandomAccessStream, (void **)&ras);
+        IInspectable_Release(insp);
+        IActivationFactory_Release(ms_af);
+
+        IRandomAccessStream_QueryInterface(ras, &IID_IOutputStream, (void **)&os);
+        get_activation_factory(L"Windows.Storage.Streams.DataWriter", &dw_af2);
+        IActivationFactory_QueryInterface(dw_af2, &IID_IDataWriterFactory, (void **)&dwf);
+        IActivationFactory_Release(dw_af2);
+        IDataWriterFactory_CreateDataWriter(dwf, os, &dw2);
+        IDataWriterFactory_Release(dwf);
+        IOutputStream_Release(os);
+
+        IDataWriter_WriteBytes(dw2, 6, (BYTE *)"ABCDEF");
+        hr = IDataWriter_StoreAsync(dw2, &op);
+        ok(hr == S_OK, "StoreAsync %#lx\n", hr);
+        await_IAsyncOperation_UINT32(op, 1000);
+        IAsyncOperation_UINT32_Release(op);
+        IDataWriter_DetachStream(dw2, &os);
+        IOutputStream_Release(os);
+        IDataWriter_Release(dw2);
+
+        IRandomAccessStream_Seek(ras, 0);
+        IRandomAccessStream_QueryInterface(ras, &IID_IInputStream, (void **)&is);
+        hr = dr_factory->lpVtbl->CreateDataReader(dr_factory, is, &dr);
+        ok(hr == S_OK, "CreateDataReader %#lx\n", hr);
+        IInputStream_Release(is);
+
+        hr = dr->lpVtbl->LoadAsync(dr, 3, &op);
+        ok(hr == S_OK, "LoadAsync(3) %#lx\n", hr);
+        await_IAsyncOperation_UINT32(op, 1000);
+        IAsyncOperation_UINT32_GetResults(op, &loaded);
+        ok(loaded == 3, "loaded %u\n", loaded);
+        IAsyncOperation_UINT32_Release(op);
+
+        /* Consume 1 byte ('A'), then load 3 more ('DEF') -> unconsumed should be "BCDEF" (5 bytes) */
+        ok(dr->lpVtbl->ReadByte(dr, &b) == S_OK && b == 'A', "got %c\n", b);
+        hr = dr->lpVtbl->LoadAsync(dr, 3, &op);
+        ok(hr == S_OK, "LoadAsync(3) #2 %#lx\n", hr);
+        await_IAsyncOperation_UINT32(op, 1000);
+        IAsyncOperation_UINT32_GetResults(op, &loaded);
+        ok(loaded == 3, "loaded2 %u\n", loaded);
+        IAsyncOperation_UINT32_Release(op);
+
+        dr->lpVtbl->get_UnconsumedBufferLength(dr, &unconsumed);
+        ok(unconsumed == 5, "unconsumed %u\n", unconsumed);
+        ok(dr->lpVtbl->ReadBytes(dr, 5, raw) == S_OK && !memcmp(raw, "BCDEF", 5), "prefix merge mismatch\n");
+
+        dr->lpVtbl->Release(dr);
+        IRandomAccessStream_Release(ras);
+    }
+
+    IDataWriter_Release(dw);
+    dr_factory->lpVtbl->Release(dr_factory);
+    dr_statics->lpVtbl->Release(dr_statics);
+    RoUninitialize();
+}
+
 START_TEST(wintypes)
 {
     IsWow64Process(GetCurrentProcess(), &is_wow64);
@@ -1947,6 +2834,13 @@ START_TEST(wintypes)
     test_IPropertyValueStatics();
     test_RoParseTypeName();
     test_RoResolveNamespace();
+    test_RoResolveNamespace_custom();
+    test_RoIsApiContractPresent();
+    test_RoGetMetaDataFile();
     test_IPropertySet();
+    test_MemoryBuffer_and_BufferStatics();
+    test_Deferral();
+    test_PropertySet_exports_and_BufferMarshaler();
     test_DataWriter();
+    test_DataReader_and_DataWriter_parity();
 }
