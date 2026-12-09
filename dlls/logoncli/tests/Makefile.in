@@ -1,0 +1,5 @@
+TESTDLL   = logoncli.dll
+IMPORTS   = logoncli netapi32 netutils advapi32 ws2_32
+
+SOURCES = \
+	logoncli.c

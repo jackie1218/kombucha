@@ -1,0 +1,7 @@
+MODULE    = logoncli.dll
+IMPORTLIB = logoncli
+IMPORTS   = netutils advapi32 dnsapi ws2_32 rpcrt4
+
+SOURCES = \
+	ds.c \
+	netlogon.c

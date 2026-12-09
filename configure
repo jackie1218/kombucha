@@ -1262,6 +1262,7 @@ enable_l3codecx_ax
 enable_loadperf
 enable_localspl
 enable_localui
+enable_logoncli
 enable_lz32
 enable_lzexpand
 enable_magnification
@@ -22469,6 +22470,8 @@ wine_fn_config_makefile dlls/localspl enable_localspl
 wine_fn_config_makefile dlls/localspl/tests enable_tests
 wine_fn_config_makefile dlls/localui enable_localui
 wine_fn_config_makefile dlls/localui/tests enable_tests
+wine_fn_config_makefile dlls/logoncli enable_logoncli
+wine_fn_config_makefile dlls/logoncli/tests enable_tests
 wine_fn_config_makefile dlls/lz32 enable_lz32
 wine_fn_config_makefile dlls/lz32/tests enable_tests
 wine_fn_config_makefile dlls/lzexpand.dll16 enable_lzexpand

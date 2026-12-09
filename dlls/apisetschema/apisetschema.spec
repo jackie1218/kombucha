@@ -373,6 +373,7 @@ apiset ext-ms-win-audiocore-policymanager-l1-1-1 =
 apiset ext-ms-win-audiocore-spatial-l1-1-0 =
 apiset ext-ms-win-authz-claimpolicies-l1-1-0 = authz.dll
 apiset ext-ms-win-authz-context-l1-1-0 = authz.dll
+apiset ext-ms-win-authz-remote-l1-1-0 = logoncli.dll
 apiset ext-ms-win-base-psapi-l1-1-0 = psapi.dll
 apiset ext-ms-win-base-rstrtmgr-l1-1-0 = rstrtmgr.dll
 apiset ext-ms-win-bluetooth-apis-internal-l1-1-0 = bluetoothapis.dll
