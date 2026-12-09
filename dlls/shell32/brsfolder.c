@@ -25,6 +25,8 @@
 #include <string.h>
 
 #define COBJMACROS
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "wine/debug.h"
 #include "pidl.h"
 #include "shell32_main.h"
@@ -32,6 +34,7 @@
 #include "shellapi.h"
 #include "shresdef.h"
 #include "shellfolder.h"
+#include "wine/portal.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
 
@@ -1203,6 +1206,65 @@ LPITEMIDLIST WINAPI SHBrowseForFolderA (LPBROWSEINFOA lpbi)
  * NOTES
  *  crashes when passed a null pointer
  */
+static BOOL try_browse_for_folder_portal( LPBROWSEINFOW lpbi, LPITEMIDLIST *pidl_out )
+{
+    struct wine_portal_file_chooser_args args;
+    WCHAR root_path[MAX_PATH];
+    NTSTATUS status;
+
+    *pidl_out = NULL;
+
+    if (lpbi->lpfn) return FALSE;
+    if (lpbi->ulFlags & (BIF_BROWSEFORCOMPUTER | BIF_BROWSEFORPRINTER | BIF_BROWSEINCLUDEFILES))
+        return FALSE;
+
+    root_path[0] = 0;
+    if (lpbi->pidlRoot)
+    {
+        if (!(lpbi->ulFlags & BIF_NEWDIALOGSTYLE) && IS_INTRESOURCE(lpbi->pidlRoot))
+        {
+            if (FAILED(SHGetFolderPathW( NULL, LOWORD(lpbi->pidlRoot), NULL, SHGFP_TYPE_CURRENT, root_path )) ||
+                !root_path[0])
+                return FALSE;
+        }
+        else if (!SHGetPathFromIDListW( lpbi->pidlRoot, root_path ) || !root_path[0])
+            return FALSE;
+    }
+
+    memset( &args, 0, sizeof(args) );
+    args.hwnd_owner = lpbi->hwndOwner;
+    args.flags = WINE_PORTAL_CHOOSER_DIRECTORY | WINE_PORTAL_CHOOSER_MODAL;
+    args.title = lpbi->lpszTitle;
+    args.initial_folder = root_path[0] ? root_path : NULL;
+
+    status = __wine_portal_file_chooser( &args );
+    if (status == STATUS_CANCELLED)
+        return TRUE;
+
+    if (status == STATUS_SUCCESS && args.results && args.results[0])
+    {
+        LPITEMIDLIST pidl = ILCreateFromPathW( args.results );
+        if (pidl)
+        {
+            if (lpbi->pszDisplayName)
+            {
+                const WCHAR *name = PathFindFileNameW( args.results );
+                if (!name || !name[0]) name = args.results;
+                lstrcpynW( lpbi->pszDisplayName, name, MAX_PATH );
+            }
+            HeapFree( GetProcessHeap(), 0, args.results );
+            *pidl_out = pidl;
+            return TRUE;
+        }
+        HeapFree( GetProcessHeap(), 0, args.results );
+        return FALSE;
+    }
+
+    if (args.results)
+        HeapFree( GetProcessHeap(), 0, args.results );
+    return FALSE;
+}
+
 LPITEMIDLIST WINAPI SHBrowseForFolderW (LPBROWSEINFOW lpbi)
 {
     browse_info info;
@@ -1210,6 +1272,10 @@ LPITEMIDLIST WINAPI SHBrowseForFolderW (LPBROWSEINFOW lpbi)
     HRESULT hr;
     const WCHAR * templateName;
     INITCOMMONCONTROLSEX icex;
+    LPITEMIDLIST portal_pidl;
+
+    if (try_browse_for_folder_portal( lpbi, &portal_pidl ))
+        return portal_pidl;
 
     info.hWnd = 0;
     info.pidlRet = NULL;

@@ -21,6 +21,8 @@
 #include <stdarg.h>
 
 #define COBJMACROS
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winuser.h"
@@ -34,6 +36,7 @@
 
 #include "wine/debug.h"
 #include "wine/list.h"
+#include "wine/portal.h"
 
 #define IDC_NAV_TOOLBAR      200
 #define IDC_NAVBACK          201
@@ -2524,12 +2527,195 @@ static ULONG WINAPI IFileDialog2_fnRelease(IFileDialog2 *iface)
     return ref;
 }
 
+static BOOL try_itemdlg_portal(FileDialogImpl *This, HWND hwndOwner, HRESULT *hr_out)
+{
+    struct wine_portal_file_chooser_args args;
+    struct wine_portal_filter *filters = NULL;
+    IShellItem *psi_init;
+    WCHAR *init_folder = NULL;
+    WCHAR init_file_buf[MAX_PATH];
+    NTSTATUS status;
+    IShellFolder *psf_desktop;
+    LPITEMIDLIST *pidla = NULL;
+    WCHAR *p;
+    UINT i, count = 0;
+    HRESULT hr;
+
+    if (!list_empty(&This->events_clients) || !list_empty(&This->cctrls) ||
+        This->hmenu_opendropdown || (This->options & FOS_ALLNONSTORAGEITEMS))
+        return FALSE;
+
+    psi_init = This->psi_setfolder ? This->psi_setfolder : This->psi_defaultfolder;
+    if (psi_init)
+    {
+        if (FAILED(IShellItem_GetDisplayName(psi_init, SIGDN_FILESYSPATH, &init_folder)) ||
+            !init_folder || !init_folder[0])
+        {
+            CoTaskMemFree(init_folder);
+            return FALSE;
+        }
+    }
+
+    if (This->filterspec_count > 0 && This->filterspecs)
+    {
+        filters = malloc(This->filterspec_count * sizeof(*filters));
+        if (!filters)
+        {
+            CoTaskMemFree(init_folder);
+            return FALSE;
+        }
+        for (i = 0; i < This->filterspec_count; i++)
+        {
+            filters[i].name = This->filterspecs[i].pszName;
+            filters[i].spec = This->filterspecs[i].pszSpec;
+        }
+    }
+
+    memset(&args, 0, sizeof(args));
+    args.hwnd_owner = hwndOwner;
+    args.flags = WINE_PORTAL_CHOOSER_MODAL;
+    if (This->dlg_type == ITEMDLG_TYPE_SAVE)
+        args.flags |= WINE_PORTAL_CHOOSER_SAVE;
+    if (This->options & FOS_ALLOWMULTISELECT)
+        args.flags |= WINE_PORTAL_CHOOSER_MULTIPLE;
+    if (This->options & FOS_PICKFOLDERS)
+        args.flags |= WINE_PORTAL_CHOOSER_DIRECTORY;
+    args.title = This->custom_title;
+    args.accept_label = This->custom_okbutton;
+    args.initial_folder = init_folder;
+    if (This->dlg_type == ITEMDLG_TYPE_SAVE && This->set_filename && This->set_filename[0])
+    {
+        args.initial_name = This->set_filename;
+        if (init_folder && PathCombineW(init_file_buf, init_folder, This->set_filename) &&
+            PathFileExistsW(init_file_buf) && !PathIsDirectoryW(init_file_buf))
+            args.initial_file = init_file_buf;
+    }
+    args.filters = filters;
+    args.filter_count = This->filterspec_count;
+    args.current_filter = This->filetypeindex;
+
+    status = __wine_portal_file_chooser(&args);
+    free(filters);
+    CoTaskMemFree(init_folder);
+
+    if (status == STATUS_CANCELLED)
+    {
+        *hr_out = HRESULT_FROM_WIN32(ERROR_CANCELLED);
+        return TRUE;
+    }
+
+    if (status != STATUS_SUCCESS || !args.results || !args.result_count)
+    {
+        if (args.results)
+            HeapFree(GetProcessHeap(), 0, args.results);
+        return FALSE;
+    }
+
+    if (This->filterspec_count > 0 && args.current_filter < This->filterspec_count)
+    {
+        This->filetypeindex = args.current_filter;
+        set_current_filter(This, This->filterspecs[This->filetypeindex].pszSpec);
+    }
+
+    pidla = calloc(args.result_count, sizeof(*pidla));
+    if (!pidla)
+    {
+        HeapFree(GetProcessHeap(), 0, args.results);
+        return FALSE;
+    }
+
+    for (p = args.results; *p && count < args.result_count; p += lstrlenW(p) + 1)
+    {
+        WCHAR path_buf[MAX_PATH];
+        lstrcpynW(path_buf, p, ARRAY_SIZE(path_buf));
+
+        if (This->dlg_type == ITEMDLG_TYPE_SAVE && !(This->options & FOS_PICKFOLDERS))
+        {
+            WCHAR extbuf[MAX_PATH], *newext = NULL;
+            const WCHAR *existing_ext = PathFindExtensionW(path_buf);
+
+            if (!existing_ext[0])
+            {
+                if (This->current_filter)
+                    newext = get_first_ext_from_spec(extbuf, This->current_filter);
+                if (!newext && This->default_ext && This->default_ext[0])
+                {
+                    lstrcpyW(extbuf, L".");
+                    lstrcatW(extbuf, This->default_ext);
+                    newext = extbuf;
+                }
+                if (newext && lstrlenW(path_buf) + lstrlenW(newext) < ARRAY_SIZE(path_buf))
+                    lstrcatW(path_buf, newext);
+            }
+        }
+
+        pidla[count] = SHSimpleIDListFromPath(path_buf);
+        if (pidla[count])
+            count++;
+    }
+
+    if (!count)
+    {
+        free(pidla);
+        HeapFree(GetProcessHeap(), 0, args.results);
+        return FALSE;
+    }
+
+    hr = SHGetDesktopFolder(&psf_desktop);
+    if (SUCCEEDED(hr))
+    {
+        if (This->psia_results)
+        {
+            IShellItemArray_Release(This->psia_results);
+            This->psia_results = NULL;
+        }
+        hr = SHCreateShellItemArray(NULL, psf_desktop, count, (PCUITEMID_CHILD_ARRAY)pidla,
+                                    &This->psia_results);
+        IShellFolder_Release(psf_desktop);
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        WCHAR folder_buf[MAX_PATH];
+        IShellItem *psi_parent = NULL;
+
+        lstrcpynW(folder_buf, args.results, ARRAY_SIZE(folder_buf));
+        if (!(This->options & FOS_PICKFOLDERS))
+            PathRemoveFileSpecW(folder_buf);
+        if (folder_buf[0])
+        {
+            if (SUCCEEDED(SHCreateItemFromParsingName(folder_buf, NULL, &IID_IShellItem, (void **)&psi_parent)))
+            {
+                if (This->psi_folder) IShellItem_Release(This->psi_folder);
+                This->psi_folder = psi_parent;
+            }
+            if (!(This->options & FOS_NOCHANGEDIR))
+                SetCurrentDirectoryW(folder_buf);
+        }
+    }
+
+    for (i = 0; i < count; i++)
+        ILFree(pidla[i]);
+    free(pidla);
+    HeapFree(GetProcessHeap(), 0, args.results);
+
+    if (FAILED(hr))
+        return FALSE;
+
+    *hr_out = S_OK;
+    return TRUE;
+}
+
 static HRESULT WINAPI IFileDialog2_fnShow(IFileDialog2 *iface, HWND hwndOwner)
 {
     FileDialogImpl *This = impl_from_IFileDialog2(iface);
+    HRESULT hr;
     TRACE("%p (%p)\n", iface, hwndOwner);
 
     This->opendropdown_has_selection = FALSE;
+
+    if (try_itemdlg_portal(This, hwndOwner, &hr))
+        return hr;
 
     return create_dialog(This, hwndOwner);
 }

@@ -44,6 +44,7 @@ enum portal_feature
 
 static INIT_ONCE unixlib_init_once = INIT_ONCE_STATIC_INIT;
 static BOOL unixlib_ready;
+static LONG64 next_cancel_cookie;
 
 static BOOL CALLBACK init_unixlib_callback( INIT_ONCE *once, void *param, void **context )
 {
@@ -157,6 +158,121 @@ static char *strdup_wu( const WCHAR *str )
     return ret;
 }
 
+static BOOL blob_append( char **buf, UINT32 *len, UINT32 *cap, const char *data, UINT32 size )
+{
+    if (*len + size > *cap)
+    {
+        UINT32 new_cap = *cap ? *cap * 2 : 256;
+        char *tmp;
+        while (new_cap < *len + size) new_cap *= 2;
+        tmp = realloc( *buf, new_cap );
+        if (!tmp) return FALSE;
+        *buf = tmp;
+        *cap = new_cap;
+    }
+    memcpy( *buf + *len, data, size );
+    *len += size;
+    return TRUE;
+}
+
+static BOOL serialize_filters( const struct wine_portal_filter *filters, UINT count,
+                               char **out_blob, UINT32 *out_size )
+{
+    char *blob = NULL;
+    UINT32 len = 0, cap = 0;
+    UINT i;
+    static const char nul = '\0';
+
+    *out_blob = NULL;
+    *out_size = 0;
+    if (!filters || !count) return TRUE;
+
+    for (i = 0; i < count; i++)
+    {
+        char *name_utf8 = strdup_wu( filters[i].name ? filters[i].name : L"" );
+        char *spec_utf8 = strdup_wu( filters[i].spec ? filters[i].spec : L"*" );
+        char *p;
+        BOOL added_pat = FALSE;
+
+        if (!name_utf8 || !spec_utf8)
+        {
+            free( name_utf8 );
+            free( spec_utf8 );
+            free( blob );
+            return FALSE;
+        }
+
+        if (!blob_append( &blob, &len, &cap, name_utf8, (UINT32)strlen(name_utf8) + 1 ))
+        {
+            free( name_utf8 );
+            free( spec_utf8 );
+            free( blob );
+            return FALSE;
+        }
+
+        p = spec_utf8;
+        while (*p)
+        {
+            char *semi = strchr( p, ';' );
+            char *tok_start, *tok_end;
+            if (semi) *semi = '\0';
+
+            tok_start = p;
+            while (*tok_start == ' ' || *tok_start == '\t') tok_start++;
+            tok_end = tok_start + strlen( tok_start );
+            while (tok_end > tok_start && (tok_end[-1] == ' ' || tok_end[-1] == '\t')) tok_end--;
+            *tok_end = '\0';
+
+            if (*tok_start)
+            {
+                if (!blob_append( &blob, &len, &cap, tok_start, (UINT32)(tok_end - tok_start) + 1 ))
+                {
+                    free( name_utf8 );
+                    free( spec_utf8 );
+                    free( blob );
+                    return FALSE;
+                }
+                added_pat = TRUE;
+            }
+
+            if (!semi) break;
+            p = semi + 1;
+        }
+
+        if (!added_pat)
+        {
+            if (!blob_append( &blob, &len, &cap, "*", 2 ))
+            {
+                free( name_utf8 );
+                free( spec_utf8 );
+                free( blob );
+                return FALSE;
+            }
+        }
+
+        if (!blob_append( &blob, &len, &cap, &nul, 1 ))
+        {
+            free( name_utf8 );
+            free( spec_utf8 );
+            free( blob );
+            return FALSE;
+        }
+
+        free( name_utf8 );
+        free( spec_utf8 );
+    }
+
+    if (!blob_append( &blob, &len, &cap, &nul, 1 ))
+    {
+        free( blob );
+        return FALSE;
+    }
+
+    *out_blob = blob;
+    *out_size = len;
+    return TRUE;
+}
+
 NTSTATUS CDECL __wine_portal_open_file( HWND hwnd, const WCHAR *dos_path, DWORD flags )
 {
     struct portal_open_file_params params;
@@ -236,8 +352,203 @@ NTSTATUS CDECL __wine_portal_open_uri( HWND hwnd, const WCHAR *uri )
     return status;
 }
 
+struct file_chooser_thread_ctx
+{
+    struct portal_file_chooser_params params;
+    NTSTATUS status;
+};
+
+static DWORD WINAPI file_chooser_thread_proc( void *arg )
+{
+    struct file_chooser_thread_ctx *ctx = arg;
+
+    ctx->status = SHELL32_CALL( portal_file_chooser, &ctx->params );
+    return 0;
+}
+
 NTSTATUS CDECL __wine_portal_file_chooser( struct wine_portal_file_chooser_args *args )
 {
+    struct file_chooser_thread_ctx ctx;
+    char parent_window[64];
+    char *title_utf8 = NULL, *accept_utf8 = NULL, *init_name_utf8 = NULL;
+    WCHAR *init_folder = NULL, *init_file = NULL;
+    char *filters_blob = NULL;
+    UINT32 filters_blob_size = 0;
+    WCHAR *results_buf = NULL;
+    UINT32 results_len = 32768;
+    UINT32 result_count = 0;
+    UINT64 cancel_cookie;
+    HANDLE thread;
+    BOOL valid_owner, was_enabled = FALSE;
+    NTSTATUS status;
+
     TRACE( "(%p)\n", args );
-    return STATUS_NOT_SUPPORTED;
+
+    if (!args) return STATUS_INVALID_PARAMETER;
+    args->results = NULL;
+    args->result_count = 0;
+
+    if (!portal_is_enabled( PORTAL_FEATURE_FILE_CHOOSER )) return STATUS_NOT_SUPPORTED;
+    if (!ensure_unixlib()) return STATUS_NOT_SUPPORTED;
+
+    if (!serialize_filters( args->filters, args->filter_count, &filters_blob, &filters_blob_size ))
+        return STATUS_NO_MEMORY;
+
+    if (args->title && !(title_utf8 = strdup_wu( args->title )))
+    {
+        status = STATUS_NO_MEMORY;
+        goto cleanup;
+    }
+    if (args->accept_label && !(accept_utf8 = strdup_wu( args->accept_label )))
+    {
+        status = STATUS_NO_MEMORY;
+        goto cleanup;
+    }
+    if (args->initial_name && !(init_name_utf8 = strdup_wu( args->initial_name )))
+    {
+        status = STATUS_NO_MEMORY;
+        goto cleanup;
+    }
+    if (args->initial_folder && args->initial_folder[0])
+        init_folder = resolve_full_dos_path( args->initial_folder );
+    if (args->initial_file && args->initial_file[0])
+        init_file = resolve_full_dos_path( args->initial_file );
+
+    results_buf = HeapAlloc( GetProcessHeap(), 0, results_len * sizeof(WCHAR) );
+    if (!results_buf)
+    {
+        status = STATUS_NO_MEMORY;
+        goto cleanup;
+    }
+
+    get_parent_window_id( args->hwnd_owner, parent_window, sizeof(parent_window) );
+    cancel_cookie = (UINT64)InterlockedIncrement64( &next_cancel_cookie );
+
+    memset( &ctx, 0, sizeof(ctx) );
+    ctx.params.cancel_cookie = cancel_cookie;
+    ctx.params.parent_window = parent_window;
+    ctx.params.title = title_utf8 ? title_utf8 : "";
+    ctx.params.accept_label = accept_utf8;
+    ctx.params.initial_folder = init_folder;
+    ctx.params.initial_name = init_name_utf8;
+    ctx.params.initial_file = init_file;
+    ctx.params.filters_blob = filters_blob;
+    ctx.params.filters_blob_size = filters_blob_size;
+    ctx.params.current_filter = (args->filter_count > 0 && args->current_filter < args->filter_count)
+                                ? args->current_filter : ~0u;
+    ctx.params.flags = args->flags;
+    ctx.params.results_buf = results_buf;
+    ctx.params.results_len = &results_len;
+    ctx.params.result_count = &result_count;
+    ctx.status = STATUS_UNSUCCESSFUL;
+
+    valid_owner = args->hwnd_owner && IsWindow( args->hwnd_owner );
+    if (valid_owner && (args->flags & WINE_PORTAL_CHOOSER_MODAL))
+    {
+        was_enabled = IsWindowEnabled( args->hwnd_owner );
+        if (was_enabled) EnableWindow( args->hwnd_owner, FALSE );
+    }
+
+    thread = CreateThread( NULL, 0, file_chooser_thread_proc, &ctx, 0, NULL );
+    if (thread)
+    {
+        BOOL cancel_sent = FALSE;
+        BOOL got_quit = FALSE;
+        WPARAM quit_wparam = 0;
+
+        for (;;)
+        {
+            DWORD wait = MsgWaitForMultipleObjects( 1, &thread, FALSE, INFINITE, QS_ALLINPUT );
+            if (wait == WAIT_OBJECT_0) break;
+            if (wait == WAIT_OBJECT_0 + 1)
+            {
+                MSG msg;
+                while (PeekMessageW( &msg, NULL, 0, 0, PM_REMOVE ))
+                {
+                    if (msg.message == WM_QUIT)
+                    {
+                        got_quit = TRUE;
+                        quit_wparam = msg.wParam;
+                        if (!cancel_sent)
+                        {
+                            struct portal_cancel_params cp = { cancel_cookie };
+                            SHELL32_CALL( portal_cancel, &cp );
+                            cancel_sent = TRUE;
+                        }
+                        break;
+                    }
+                    TranslateMessage( &msg );
+                    DispatchMessageW( &msg );
+                }
+                if (valid_owner && !IsWindow( args->hwnd_owner ) && !cancel_sent)
+                {
+                    struct portal_cancel_params cp = { cancel_cookie };
+                    SHELL32_CALL( portal_cancel, &cp );
+                    cancel_sent = TRUE;
+                }
+            }
+            else
+            {
+                WaitForSingleObject( thread, INFINITE );
+                break;
+            }
+        }
+        CloseHandle( thread );
+        if (got_quit) PostQuitMessage( (int)quit_wparam );
+    }
+    else
+    {
+        ctx.status = SHELL32_CALL( portal_file_chooser, &ctx.params );
+    }
+
+    if (was_enabled && IsWindow( args->hwnd_owner ))
+    {
+        EnableWindow( args->hwnd_owner, TRUE );
+        SetForegroundWindow( args->hwnd_owner );
+    }
+
+    status = ctx.status;
+
+    if (status == STATUS_BUFFER_TOO_SMALL && results_len > 0)
+    {
+        struct portal_fetch_results_params fetch_params;
+        WCHAR *big_buf;
+
+        HeapFree( GetProcessHeap(), 0, results_buf );
+        results_buf = NULL;
+
+        big_buf = HeapAlloc( GetProcessHeap(), 0, results_len * sizeof(WCHAR) );
+        fetch_params.cancel_cookie = cancel_cookie;
+        fetch_params.results_buf = big_buf;
+        fetch_params.results_len = &results_len;
+        fetch_params.result_count = &result_count;
+
+        status = SHELL32_CALL( portal_fetch_results, &fetch_params );
+        if (big_buf && status == STATUS_SUCCESS)
+            results_buf = big_buf;
+        else
+        {
+            if (big_buf) HeapFree( GetProcessHeap(), 0, big_buf );
+            if (!big_buf) status = STATUS_NO_MEMORY;
+        }
+    }
+
+    if (status == STATUS_SUCCESS)
+    {
+        args->results = results_buf;
+        args->result_count = result_count;
+        results_buf = NULL;
+        if (args->filter_count > 0 && ctx.params.current_filter < args->filter_count)
+            args->current_filter = ctx.params.current_filter;
+    }
+
+cleanup:
+    if (results_buf) HeapFree( GetProcessHeap(), 0, results_buf );
+    free( filters_blob );
+    free( init_file );
+    free( init_folder );
+    free( init_name_utf8 );
+    free( accept_utf8 );
+    free( title_utf8 );
+    return status;
 }
