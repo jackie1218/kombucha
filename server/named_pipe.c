@@ -687,6 +687,12 @@ static void named_pipe_dir_destroy( struct object *obj )
     release_object( file->device );
 }
 
+int is_named_pipe_fd( struct fd *fd )
+{
+    const struct object *obj = get_fd_user( fd );
+    return obj && (obj->ops == &pipe_server_ops || obj->ops == &pipe_client_ops);
+}
+
 static void pipe_end_flush( struct fd *fd, struct async *async )
 {
     struct pipe_end *pipe_end = get_fd_user( fd );

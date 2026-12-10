@@ -3251,6 +3251,13 @@ DECL_HANDLER(flush)
 
     if (!fd) return;
 
+    if (is_named_pipe_fd( fd ) && !(get_handle_access( current->process, req->async.handle ) & FILE_WRITE_DATA))
+    {
+        set_error( STATUS_ACCESS_DENIED );
+        release_object( fd );
+        return;
+    }
+
     if ((async = create_request_async( fd, &req->async, 0 )))
     {
         if (fd->fd_ops->flush) fd->fd_ops->flush( fd, async );

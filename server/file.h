@@ -212,6 +212,7 @@ extern struct obj_locator get_shared_object_locator( volatile void *object_shm )
 
 extern struct object *create_named_pipe_device( struct object *root, struct unicode_str name,
                                                 unsigned int attr, const struct security_descriptor *sd );
+extern int is_named_pipe_fd( struct fd *fd );
 extern struct object *create_mailslot_device( struct object *root, struct unicode_str name,
                                               unsigned int attr, const struct security_descriptor *sd );
 extern struct object *create_console_device( struct object *root, struct unicode_str name,

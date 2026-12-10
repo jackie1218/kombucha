@@ -238,10 +238,24 @@ HCATINFO WINAPI CryptCATAdminAddCatalog(HCATADMIN catAdmin, PWSTR catalogFile,
     lstrcatW(target, slashW);
     lstrcatW(target, selectBaseName);
 
-    if (!CopyFileW(catalogFile, target, FALSE))
     {
-        free(target);
-        return NULL;
+        DWORD old_attr = GetFileAttributesW(target);
+        BOOL cleared = FALSE;
+
+        if (old_attr != INVALID_FILE_ATTRIBUTES &&
+            (old_attr & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)))
+        {
+            SetFileAttributesW(target, FILE_ATTRIBUTE_NORMAL);
+            cleared = TRUE;
+        }
+        if (!CopyFileW(catalogFile, target, FALSE))
+        {
+            DWORD err = GetLastError();
+            if (cleared) SetFileAttributesW(target, old_attr);
+            SetLastError(err);
+            free(target);
+            return NULL;
+        }
     }
     SetFileAttributesW(target, FILE_ATTRIBUTE_SYSTEM);
 

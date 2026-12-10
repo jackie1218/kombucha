@@ -4898,7 +4898,7 @@ NTSTATUS WINAPI NtCreateFile( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBU
     if (status == STATUS_SUCCESS)
     {
         if (!created && !new_attr.RootDirectory &&
-            (disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF))
+            (disposition == FILE_SUPERSEDE || disposition == FILE_OVERWRITE || disposition == FILE_OVERWRITE_IF))
         {
             struct stat exist_st;
             ULONG exist_attr = 0;
@@ -5400,6 +5400,15 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             if ((granted_access & req_access) != req_access) return STATUS_ACCESS_DENIED;
         }
         return server_get_file_info( handle, io, ptr, len, class );
+    }
+    if (req_access & ~(FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA))
+    {
+        NTSTATUS acc_status = server_get_fd_info( handle, &granted_access, NULL, NULL );
+        if (acc_status || (granted_access & req_access) != req_access)
+        {
+            if (needs_close) close( fd );
+            return acc_status ? acc_status : STATUS_ACCESS_DENIED;
+        }
     }
 
     /* Step 5: Execute query */
@@ -5997,6 +6006,16 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             if ((granted & access) != access) return STATUS_ACCESS_DENIED;
         }
         return server_set_file_info( handle, io, ptr, len, class );
+    }
+    if (access & ~(FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA))
+    {
+        ACCESS_MASK granted = 0;
+        NTSTATUS acc_status = server_get_fd_info( handle, &granted, NULL, NULL );
+        if (acc_status || (granted & access) != access)
+        {
+            if (needs_close) close( fd );
+            return acc_status ? acc_status : STATUS_ACCESS_DENIED;
+        }
     }
 
     switch (class)
@@ -9087,6 +9106,17 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
     }
     else if (status) return status;
 
+    if (req_access & ~(FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA))
+    {
+        ACCESS_MASK granted = 0;
+        NTSTATUS acc_status = server_get_fd_info( handle, &granted, NULL, NULL );
+        if (acc_status || (granted & req_access) != req_access)
+        {
+            if (needs_close) close( fd );
+            return acc_status ? acc_status : STATUS_ACCESS_DENIED;
+        }
+    }
+
     if (type == FD_TYPE_FILE)
     {
         static const WCHAR sectionW[] = {'S','e','c','t','i','o','n'};
@@ -9464,6 +9494,15 @@ NTSTATUS WINAPI NtQueryEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer,
     if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
     if ((status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL )))
         return status;
+    {
+        ACCESS_MASK granted = 0;
+        NTSTATUS acc_status = server_get_fd_info( handle, &granted, NULL, NULL );
+        if (acc_status || !(granted & FILE_READ_EA))
+        {
+            if (needs_close) close( fd );
+            return acc_status ? acc_status : STATUS_ACCESS_DENIED;
+        }
+    }
 
     ea_len = xattr_fget( fd, XATTR_EA, ea_buf, sizeof(ea_buf) );
     if (needs_close) close( fd );
@@ -9501,6 +9540,15 @@ NTSTATUS WINAPI NtSetEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer, U
 
     if ((status = server_get_unix_fd( handle, FILE_WRITE_EA, &fd, &needs_close, NULL, NULL )))
         return status;
+    {
+        ACCESS_MASK granted = 0;
+        NTSTATUS acc_status = server_get_fd_info( handle, &granted, NULL, NULL );
+        if (acc_status || !(granted & FILE_WRITE_EA))
+        {
+            if (needs_close) close( fd );
+            return acc_status ? acc_status : STATUS_ACCESS_DENIED;
+        }
+    }
 
     if (xattr_fset( fd, XATTR_EA, buffer, length ) == -1)
     {
