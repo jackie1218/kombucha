@@ -408,8 +408,19 @@ static int continue_debug_event( struct debug_obj *debug_obj, struct process *pr
                 }
                 else if (status == DBG_TERMINATE_PROCESS)
                 {
-                    kill_process( process, 1 );
+                    struct thread *t;
+                    grab_object( process );
+                    process->is_terminating = 1;
                     process->exit_code = DBG_TERMINATE_PROCESS;
+                restart_term:
+                    LIST_FOR_EACH_ENTRY( t, &process->thread_list, struct thread, proc_entry )
+                    {
+                        t->exit_code = DBG_TERMINATE_PROCESS;
+                        if (t->state == TERMINATED) continue;
+                        kill_thread( t, 1 );
+                        goto restart_term;
+                    }
+                    release_object( process );
                 }
                 return 1;
             }

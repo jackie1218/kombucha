@@ -3969,6 +3969,10 @@ static void test_k3_om_conformance(void)
     ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
     status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, ~0u, 0, 0);
     ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, 0x08000000, 0, DUPLICATE_CLOSE_SOURCE);
+    ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+    status = pNtQueryObject(ev, ObjectHandleFlagInformation, &hinfo, sizeof(hinfo), &ret_len);
+    ok(status == STATUS_SUCCESS, "reserved bits + DUPLICATE_CLOSE_SOURCE should not close source: %#lx\n", status);
 
     /* Protected handle + DUPLICATE_CLOSE_SOURCE: source remains open */
     if (pNtSetInformationObject)

@@ -704,10 +704,13 @@ DECL_HANDLER(dup_handle)
     if (options & DUPLICATE_MAKE_GLOBAL)
     {
         if (!(options & DUPLICATE_SAME_ACCESS) && (req->access & 0x0ce00000))
+        {
             set_error( STATUS_ACCESS_DENIED );
-        else
-            reply->handle = duplicate_handle( src, req->src_handle, NULL,
-                                              req->access, req->attributes, options );
+            release_object( src );
+            return;
+        }
+        reply->handle = duplicate_handle( src, req->src_handle, NULL,
+                                          req->access, req->attributes, options );
     }
     else if (!req->dst_process)
     {
@@ -726,10 +729,14 @@ DECL_HANDLER(dup_handle)
     else if ((dst = get_process_from_handle( req->dst_process, PROCESS_DUP_HANDLE )))
     {
         if (!(options & DUPLICATE_SAME_ACCESS) && (req->access & 0x0ce00000))
+        {
             set_error( STATUS_ACCESS_DENIED );
-        else
-            reply->handle = duplicate_handle( src, req->src_handle, dst,
-                                              req->access, req->attributes, options );
+            release_object( dst );
+            release_object( src );
+            return;
+        }
+        reply->handle = duplicate_handle( src, req->src_handle, dst,
+                                          req->access, req->attributes, options );
         release_object( dst );
     }
 
