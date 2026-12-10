@@ -1879,10 +1879,7 @@ DECL_HANDLER(create_named_pipe)
                 if (sd)
                 {
                     char *ptr = (char *)(sd + 1);
-                    sd->control = SE_SELF_RELATIVE |
-                        (owner_len ? SE_OWNER_DEFAULTED : 0) |
-                        (group_len ? SE_GROUP_DEFAULTED : 0) |
-                        (dacl_len ? (SE_DACL_PRESENT | SE_DACL_DEFAULTED) : 0);
+                    sd->control = SE_SELF_RELATIVE | (dacl_len ? SE_DACL_PRESENT : 0);
                     sd->owner_len = owner_len;
                     sd->group_len = group_len;
                     sd->sacl_len  = 0;
