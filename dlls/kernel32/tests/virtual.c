@@ -4161,12 +4161,9 @@ static void test_mapping( HANDLE hfile, DWORD sec_flags, BOOL readonly )
         if (readonly && (page_prot[i] == PAGE_READWRITE || page_prot[i] == PAGE_EXECUTE_READ
                     || page_prot[i] == PAGE_EXECUTE_READWRITE || page_prot[i] == PAGE_EXECUTE_WRITECOPY))
         {
-            todo_wine_if(page_prot[i] == PAGE_EXECUTE_READ || page_prot[i] == PAGE_EXECUTE_WRITECOPY)
-            {
-                ok(!hmap, "%ld: CreateFileMapping(%04lx) should fail\n", i, page_prot[i]);
-                ok(GetLastError() == ERROR_ACCESS_DENIED || broken(GetLastError() == ERROR_INVALID_PARAMETER),
-                        "expected ERROR_ACCESS_DENIED, got %ld\n", GetLastError());
-            }
+            ok(!hmap, "%ld: CreateFileMapping(%04lx) should fail\n", i, page_prot[i]);
+            ok(GetLastError() == ERROR_ACCESS_DENIED || broken(GetLastError() == ERROR_INVALID_PARAMETER),
+                    "expected ERROR_ACCESS_DENIED, got %ld\n", GetLastError());
             if (hmap) CloseHandle(hmap);
             continue;
         }

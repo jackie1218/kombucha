@@ -458,7 +458,11 @@ LPVOID WINAPI DECLSPEC_HOTPATCH MapViewOfFile3( HANDLE handle, HANDLE process, P
 BOOL WINAPI DECLSPEC_HOTPATCH ReadProcessMemory( HANDLE process, const void *addr, void *buffer,
                                                  SIZE_T size, SIZE_T *bytes_read )
 {
-    return set_ntstatus( NtReadVirtualMemory( process, addr, buffer, size, bytes_read ));
+    SIZE_T ret = 0;
+    NTSTATUS status = NtReadVirtualMemory( process, addr, buffer, size, &ret );
+
+    if (bytes_read) *bytes_read = ret;
+    return set_ntstatus( status );
 }
 
 

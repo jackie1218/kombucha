@@ -1982,6 +1982,60 @@ static BOOL break_cow_page( struct file_view *view, char *page )
 
 
 /***********************************************************************
+ *           virtual_break_cow_range
+ *
+ * Break copy-on-write (and clear software write-watch) on committed
+ * writable pages in [addr, addr + size) so cross-process writes via
+ * process_vm_writev succeed and preserve Windows COW semantics.
+ */
+NTSTATUS virtual_break_cow_range( void *addr, SIZE_T size )
+{
+    char *base;
+    size_t len, off;
+    sigset_t sigset;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    if (!size || ((UINT_PTR)addr + size - 1 < (UINT_PTR)addr) ||
+        is_beyond_limit( addr, size, address_space_limit ))
+        return STATUS_INVALID_PARAMETER;
+
+    base = ROUND_ADDR( addr, host_page_mask );
+    len = ROUND_SIZE( addr, size, host_page_mask );
+
+    server_enter_uninterrupted_section( &virtual_mutex, &sigset );
+    for (off = 0; off < len; off += host_page_size)
+    {
+        char *page = base + off;
+        struct file_view *view = find_view( page, 0 );
+        BYTE vprot;
+
+        if (!view || (view->protect & (VPROT_FREE_PLACEHOLDER | VPROT_USER_SHARED_DATA)))
+            continue;
+        vprot = get_host_page_vprot( page );
+        if (!(vprot & VPROT_COMMITTED) || (vprot & VPROT_GUARD) ||
+            !(vprot & (VPROT_WRITE | VPROT_WRITECOPY)))
+            continue;
+        if (vprot & VPROT_WRITECOPY)
+        {
+            if (!break_cow_page( view, page ))
+            {
+                status = STATUS_NO_MEMORY;
+                break;
+            }
+            vprot = get_host_page_vprot( page );
+        }
+        if ((vprot & VPROT_WRITEWATCH) && !(enable_write_exceptions && is_vprot_exec_write( vprot )))
+        {
+            set_page_vprot_bits( page, host_page_size, 0, VPROT_WRITEWATCH );
+            mprotect_range( page, host_page_size, 0, 0 );
+        }
+    }
+    server_leave_uninterrupted_section( &virtual_mutex, &sigset );
+    return status;
+}
+
+
+/***********************************************************************
  *           set_vprot
  *
  * Change the protection of a range of pages.
@@ -8741,6 +8795,7 @@ NTSTATUS WINAPI NtWriteVirtualMemory( HANDLE process, void *addr, const void *bu
     {
         SIZE_T writable = 0;
         BOOL check_prot = TRUE;
+        BOOL needs_cow_break = FALSE;
 
         while (writable < size)
         {
@@ -8757,6 +8812,8 @@ NTSTATUS WINAPI NtWriteVirtualMemory( HANDLE process, void *addr, const void *bu
                 mbi.BaseAddress == (void *)0x7ffe0000 ||
                 !(mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
                 break;
+            if (mbi.Protect & (PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY))
+                needs_cow_break = TRUE;
             {
                 SIZE_T next;
                 if (!mbi.RegionSize || (char *)mbi.BaseAddress + mbi.RegionSize <= cur) break;
@@ -8774,6 +8831,18 @@ NTSTATUS WINAPI NtWriteVirtualMemory( HANDLE process, void *addr, const void *bu
         else
         {
             SIZE_T to_write = check_prot ? writable : size;
+            if (needs_cow_break)
+            {
+                union apc_call call;
+                union apc_result result;
+
+                memset( &call, 0, sizeof(call) );
+                call.virtual_protect.type = APC_VIRTUAL_PROTECT;
+                call.virtual_protect.addr = wine_server_client_ptr( addr );
+                call.virtual_protect.size = to_write;
+                call.virtual_protect.prot = VIRTUAL_APC_BREAK_COW;
+                server_queue_process_apc( process, &call, &result );
+            }
             SERVER_START_REQ( write_process_memory )
             {
                 req->handle = wine_server_obj_handle( process );
@@ -8783,6 +8852,30 @@ NTSTATUS WINAPI NtWriteVirtualMemory( HANDLE process, void *addr, const void *bu
                 written = reply->written;
             }
             SERVER_END_REQ;
+            if (status == STATUS_PARTIAL_COPY && check_prot && !needs_cow_break && written < to_write)
+            {
+                union apc_call call;
+                union apc_result result;
+
+                memset( &call, 0, sizeof(call) );
+                call.virtual_protect.type = APC_VIRTUAL_PROTECT;
+                call.virtual_protect.addr = wine_server_client_ptr( (char *)addr + written );
+                call.virtual_protect.size = to_write - written;
+                call.virtual_protect.prot = VIRTUAL_APC_BREAK_COW;
+                if (server_queue_process_apc( process, &call, &result ) == STATUS_SUCCESS &&
+                    result.virtual_protect.status == STATUS_SUCCESS)
+                {
+                    SERVER_START_REQ( write_process_memory )
+                    {
+                        req->handle = wine_server_obj_handle( process );
+                        req->addr   = wine_server_client_ptr( (char *)addr + written );
+                        wine_server_add_data( req, (const char *)buffer + written, to_write - written );
+                        status = wine_server_call( req );
+                        written += reply->written;
+                    }
+                    SERVER_END_REQ;
+                }
+            }
             if (!status && check_prot && to_write < size)
                 status = STATUS_PARTIAL_COPY;
         }

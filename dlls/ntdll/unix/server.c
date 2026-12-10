@@ -529,12 +529,22 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
         size = call->virtual_protect.size;
         if ((ULONG_PTR)addr == call->virtual_protect.addr && size == call->virtual_protect.size)
         {
-            ULONG prot;
-            result->virtual_protect.status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size,
-                                                                     call->virtual_protect.prot, &prot );
-            result->virtual_protect.addr = wine_server_client_ptr( addr );
-            result->virtual_protect.size = size;
-            result->virtual_protect.prot = prot;
+            if (call->virtual_protect.prot == VIRTUAL_APC_BREAK_COW)
+            {
+                result->virtual_protect.status = virtual_break_cow_range( addr, size );
+                result->virtual_protect.addr = wine_server_client_ptr( addr );
+                result->virtual_protect.size = size;
+                result->virtual_protect.prot = 0;
+            }
+            else
+            {
+                ULONG prot;
+                result->virtual_protect.status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size,
+                                                                         call->virtual_protect.prot, &prot );
+                result->virtual_protect.addr = wine_server_client_ptr( addr );
+                result->virtual_protect.size = size;
+                result->virtual_protect.prot = prot;
+            }
         }
         else result->virtual_protect.status = STATUS_INVALID_PARAMETER;
         break;
