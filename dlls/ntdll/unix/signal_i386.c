@@ -2106,9 +2106,12 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         if (rec.ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
             rec.ExceptionInformation[0] == EXCEPTION_EXECUTE_FAULT)
         {
+            void *prev_jmp_buf = data->jmp_buf;
             ULONG flags;
+            data->jmp_buf = NULL;
             NtQueryInformationProcess( GetCurrentProcess(), ProcessExecuteFlags,
                                        &flags, sizeof(flags), NULL );
+            data->jmp_buf = prev_jmp_buf;
             if (!(flags & MEM_EXECUTE_OPTION_DISABLE_THUNK_EMULATION) &&
                 check_atl_thunk( sigcontext, &rec, &xcontext.c ))
                 return;
@@ -2253,14 +2256,16 @@ static void fpe_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 static void int_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 {
     ucontext_t *sigcontext = _sigcontext;
+    struct thread_data *data = init_handler( sigcontext );
+    void *prev_jmp_buf = data->jmp_buf;
     HANDLE handle;
 
-    init_handler( sigcontext );
-
     if (!p__wine_ctrl_routine) return;
+    data->jmp_buf = NULL;
     if (!NtCreateThreadEx( &handle, THREAD_ALL_ACCESS, NULL, NtCurrentProcess(),
                            p__wine_ctrl_routine, 0 /* CTRL_C_EVENT */, 0, 0, 0, 0, NULL ))
         NtClose( handle );
+    data->jmp_buf = prev_jmp_buf;
 }
 
 /**********************************************************************
@@ -2306,7 +2311,9 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 {
     ucontext_t *sigcontext = _sigcontext;
     struct thread_data *data = init_handler( sigcontext );
+    void *prev_jmp_buf = data->jmp_buf;
 
+    data->jmp_buf = NULL;
     if (!data->teb)
     {
         server_select( NULL, 0, SELECT_INTERRUPTIBLE, 0, NULL, NULL );
@@ -2321,6 +2328,7 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         if ((char *)context < (char *)get_kernel_stack( data ))
         {
             ERR_(seh)( "kernel stack overflow.\n" );
+            data->jmp_buf = prev_jmp_buf;
             return;
         }
         context->c.ContextFlags = CONTEXT_FULL | CONTEXT_EXCEPTION_REQUEST;
@@ -2357,6 +2365,7 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         wait_suspend( &context.c );
         restore_context( data, &context.c, sigcontext );
     }
+    data->jmp_buf = prev_jmp_buf;
 }
 
 

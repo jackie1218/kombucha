@@ -1451,14 +1451,17 @@ static void int_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 {
     ucontext_t *sigcontext = _sigcontext;
     struct thread_data *data = init_handler( sigcontext );
+    void *prev_jmp_buf = data->jmp_buf;
     HANDLE handle;
 
+    data->jmp_buf = NULL;
     if (p__wine_ctrl_routine)
     {
         if (!NtCreateThreadEx( &handle, THREAD_ALL_ACCESS, NULL, NtCurrentProcess(),
                                p__wine_ctrl_routine, 0 /* CTRL_C_EVENT */, 0, 0, 0, 0, NULL ))
             NtClose( handle );
     }
+    data->jmp_buf = prev_jmp_buf;
     leave_handler( data, sigcontext );
 }
 
@@ -1531,6 +1534,7 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 {
     ucontext_t *sigcontext = _sigcontext;
     struct thread_data *data = init_handler( sigcontext );
+    void *prev_jmp_buf = data->jmp_buf;
     CHPE_V2_CPU_AREA_INFO *chpe;
     CONTEXT context;
 
@@ -1540,6 +1544,7 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
     extern const ULONG_PTR __wine_unix_call_dispatcher_user_stack;
     extern const ULONG_PTR call_user_mode_callback_user_stack_ptr;
 
+    data->jmp_buf = NULL;
     /* if we're in a syscall dispatcher, but not yet on the syscall stack, construct
      * the frame now from the signal context. */
     if ((ULONG_PTR)__wine_syscall_dispatcher <= PC_sig(sigcontext) &&
@@ -1593,8 +1598,10 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         context.ContextFlags |= CONTEXT_EXCEPTION_REPORTING;
         wait_suspend( &context );
         restore_context( data, &context, sigcontext );
+        data->jmp_buf = prev_jmp_buf;
         return;
     }
+    data->jmp_buf = prev_jmp_buf;
     leave_handler( data, sigcontext );
 }
 

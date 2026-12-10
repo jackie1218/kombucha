@@ -3057,7 +3057,7 @@ static NTSTATUS get_manifest_in_pe_file( struct actctx_loader* acl, struct assem
 static NTSTATUS get_manifest_in_manifest_file( struct actctx_loader* acl, struct assembly_identity* ai,
                                                LPCWSTR filename, LPCWSTR directory, BOOL shared, HANDLE file )
 {
-    FILE_END_OF_FILE_INFORMATION info;
+    FILE_STANDARD_INFORMATION info;
     IO_STATUS_BLOCK io;
     HANDLE              mapping;
     OBJECT_ATTRIBUTES   attr;
@@ -3083,7 +3083,7 @@ static NTSTATUS get_manifest_in_manifest_file( struct actctx_loader* acl, struct
     NtClose( mapping );
     if (status != STATUS_SUCCESS) return status;
 
-    status = NtQueryInformationFile( file, &io, &info, sizeof(info), FileEndOfFileInformation );
+    status = NtQueryInformationFile( file, &io, &info, sizeof(info), FileStandardInformation );
     if (status == STATUS_SUCCESS)
         status = parse_manifest(acl, ai, filename, NULL, directory, shared, base, info.EndOfFile.QuadPart);
 

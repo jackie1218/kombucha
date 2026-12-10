@@ -969,12 +969,16 @@ static void fpe_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
  */
 static void int_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 {
+    struct thread_data *data = get_thread_data();
+    void *prev_jmp_buf = data->jmp_buf;
     HANDLE handle;
 
     if (!p__wine_ctrl_routine) return;
+    data->jmp_buf = NULL;
     if (!NtCreateThreadEx( &handle, THREAD_ALL_ACCESS, NULL, NtCurrentProcess(),
                            p__wine_ctrl_routine, 0 /* CTRL_C_EVENT */, 0, 0, 0, 0, NULL ))
         NtClose( handle );
+    data->jmp_buf = prev_jmp_buf;
 }
 
 
@@ -1021,8 +1025,10 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
 {
     ucontext_t *sigcontext = _sigcontext;
     struct thread_data *data = get_thread_data();
+    void *prev_jmp_buf = data->jmp_buf;
     CONTEXT context;
 
+    data->jmp_buf = NULL;
     if (!data->teb)
     {
         server_select( NULL, 0, SELECT_INTERRUPTIBLE, 0, NULL, NULL );
@@ -1041,6 +1047,7 @@ static void usr1_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         wait_suspend( &context );
         restore_context( &context, sigcontext );
     }
+    data->jmp_buf = prev_jmp_buf;
 }
 
 
