@@ -68,6 +68,25 @@ NTSTATUS open_hkcu_key( const char *path, HANDLE *key )
 }
 
 
+static LONG active_reg_notifies;
+
+static void drain_pending_reg_apcs( void )
+{
+    LARGE_INTEGER zero;
+
+    if (__atomic_load_n( &active_reg_notifies, __ATOMIC_RELAXED ) <= 0) return;
+    zero.QuadPart = 0;
+    server_wait( NULL, 0, SELECT_INTERRUPTIBLE, &zero );
+}
+
+static BOOL reg_notify_async_cb( void *user, ULONG_PTR *info, unsigned int *status )
+{
+    __atomic_sub_fetch( &active_reg_notifies, 1, __ATOMIC_RELAXED );
+    release_fileio( user );
+    *info = 0;
+    return TRUE;
+}
+
 /******************************************************************************
  *              NtCreateKey  (NTDLL.@)
  */
@@ -130,6 +149,7 @@ NTSTATUS WINAPI NtCreateKey( HANDLE *key, ACCESS_MASK access, const OBJECT_ATTRI
     {
         *key = local_key;
         if (dispos) *dispos = REG_CREATED_NEW_KEY;
+        drain_pending_reg_apcs();
     }
 
     TRACE( "<- %p\n", *key );
@@ -239,6 +259,7 @@ NTSTATUS WINAPI NtDeleteKey( HANDLE key )
         ret = wine_server_call( req );
     }
     SERVER_END_REQ;
+    if (!ret) drain_pending_reg_apcs();
     return ret;
 }
 
@@ -262,6 +283,7 @@ NTSTATUS WINAPI NtRenameKey( HANDLE key, UNICODE_STRING *name )
         ret = wine_server_call( req );
     }
     SERVER_END_REQ;
+    if (!ret) drain_pending_reg_apcs();
     return ret;
 }
 
@@ -726,7 +748,8 @@ NTSTATUS WINAPI NtQueryValueKey( HANDLE handle, const UNICODE_STRING *name,
 NTSTATUS WINAPI NtQueryMultipleValueKey( HANDLE key, KEY_MULTIPLE_VALUE_INFORMATION *info,
                                          ULONG count, void *buffer, ULONG *length, ULONG *retlen )
 {
-    ULONG i, buf_len, offset = 0;
+    ULONG i, buf_len;
+    ULONGLONG offset = 0;
     BOOL overflow = FALSE;
     NTSTATUS ret = STATUS_SUCCESS;
 
@@ -760,7 +783,7 @@ NTSTATUS WINAPI NtQueryMultipleValueKey( HANDLE key, KEY_MULTIPLE_VALUE_INFORMAT
     for (i = 0; i < count; i++)
     {
         const UNICODE_STRING *vname = info[i].ValueName;
-        ULONG aligned_off = (offset + 3) & ~3;
+        ULONGLONG aligned_off = (offset + 3) & ~(ULONGLONG)3;
         ULONG val_type = 0, val_len = 0;
         void *dest = NULL;
         ULONG avail = 0;
@@ -772,10 +795,12 @@ NTSTATUS WINAPI NtQueryMultipleValueKey( HANDLE key, KEY_MULTIPLE_VALUE_INFORMAT
             return STATUS_ACCESS_VIOLATION;
         if (vname->Length > MAX_VALUE_LENGTH) return STATUS_OBJECT_NAME_NOT_FOUND;
 
+        if (aligned_off > 0xffffffffULL) return STATUS_BUFFER_OVERFLOW;
+
         if (!overflow && aligned_off < buf_len)
         {
             dest = (char *)buffer + aligned_off;
-            avail = buf_len - aligned_off;
+            avail = buf_len - (ULONG)aligned_off;
         }
 
         SERVER_START_REQ( get_key_value )
@@ -794,17 +819,18 @@ NTSTATUS WINAPI NtQueryMultipleValueKey( HANDLE key, KEY_MULTIPLE_VALUE_INFORMAT
 
         if (ret) return ret;
 
-        if (aligned_off + val_len > buf_len || aligned_off + val_len < aligned_off)
+        if (aligned_off + val_len > 0xffffffffULL) return STATUS_BUFFER_OVERFLOW;
+        if (aligned_off + val_len > buf_len)
             overflow = TRUE;
 
         info[i].Type       = val_type;
         info[i].DataLength = val_len;
-        info[i].DataOffset = aligned_off;
+        info[i].DataOffset = (ULONG)aligned_off;
         offset = aligned_off + val_len;
     }
 
-    *length = offset;
-    if (retlen) *retlen = offset;
+    *length = (ULONG)offset;
+    if (retlen) *retlen = (ULONG)offset;
     return overflow ? STATUS_BUFFER_OVERFLOW : STATUS_SUCCESS;
 }
 
@@ -831,6 +857,7 @@ NTSTATUS WINAPI NtSetValueKey( HANDLE key, const UNICODE_STRING *name, ULONG ind
         ret = wine_server_call( req );
     }
     SERVER_END_REQ;
+    if (!ret) drain_pending_reg_apcs();
     return ret;
 }
 
@@ -853,6 +880,7 @@ NTSTATUS WINAPI NtDeleteValueKey( HANDLE key, const UNICODE_STRING *name )
         ret = wine_server_call( req );
     }
     SERVER_END_REQ;
+    if (!ret) drain_pending_reg_apcs();
     return ret;
 }
 
@@ -865,6 +893,7 @@ NTSTATUS WINAPI NtNotifyChangeMultipleKeys( HANDLE key, ULONG count, OBJECT_ATTR
                                             IO_STATUS_BLOCK *io, ULONG filter, BOOLEAN subtree,
                                             void *buffer, ULONG length, BOOLEAN async )
 {
+    struct async_fileio *user = NULL;
     unsigned int ret;
 
     TRACE( "(%p,%u,%p,%p,%p,%p,%p,0x%08x, 0x%08x,%p,0x%08x,0x%08x)\n",
@@ -876,10 +905,10 @@ NTSTATUS WINAPI NtNotifyChangeMultipleKeys( HANDLE key, ULONG count, OBJECT_ATTR
                    REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_SECURITY |
                    REG_NOTIFY_THREAD_AGNOSTIC | 0x80000000))
         return STATUS_INVALID_PARAMETER;
-    if (!io || (!in_wow64_call() && !virtual_check_buffer_for_write( io, sizeof(*io) )))
+    if (!io || !virtual_check_buffer_for_write( io, sizeof(*io) ))
         return STATUS_ACCESS_VIOLATION;
 
-    if (count || attr || apc || apc_context || buffer || length)
+    if (count || attr || buffer || length)
         FIXME( "Unimplemented optional parameter\n" );
 
     if (!async)
@@ -889,13 +918,22 @@ NTSTATUS WINAPI NtNotifyChangeMultipleKeys( HANDLE key, ULONG count, OBJECT_ATTR
         ret = NtCreateEvent( &event, EVENT_ALL_ACCESS, &ev_attr, SynchronizationEvent, FALSE );
         if (ret) return ret;
     }
+    else
+    {
+        if (!(user = alloc_fileio( sizeof(*user), reg_notify_async_cb )))
+            return STATUS_NO_MEMORY;
+    }
 
     SERVER_START_REQ( set_registry_notification )
     {
-        req->hkey    = wine_server_obj_handle( key );
-        req->event   = wine_server_obj_handle( event );
-        req->subtree = subtree;
-        req->filter  = filter;
+        req->hkey        = wine_server_obj_handle( key );
+        req->event       = wine_server_obj_handle( event );
+        req->subtree     = subtree;
+        req->filter      = filter;
+        req->user        = wine_server_client_ptr( user );
+        req->iosb        = async ? iosb_client_ptr( io ) : 0;
+        req->apc         = async ? wine_server_client_ptr( apc ) : 0;
+        req->apc_context = async ? wine_server_client_ptr( apc_context ) : 0;
         ret = wine_server_call( req );
     }
     SERVER_END_REQ;
@@ -904,8 +942,13 @@ NTSTATUS WINAPI NtNotifyChangeMultipleKeys( HANDLE key, ULONG count, OBJECT_ATTR
     {
         if (ret == STATUS_PENDING)
         {
+            __atomic_add_fetch( &active_reg_notifies, 1, __ATOMIC_RELAXED );
             io->Status = STATUS_PENDING;
             io->Information = 0;
+        }
+        else
+        {
+            release_fileio( user );
         }
     }
     else
@@ -1021,7 +1064,8 @@ NTSTATUS WINAPI NtLoadKeyEx( const OBJECT_ATTRIBUTES *attr, OBJECT_ATTRIBUTES *f
         NtClose( key );
         return ret;
     }
-    objattr->attributes |= OBJ_OPENIF | OBJ_CASE_INSENSITIVE;
+    objattr->attributes |= OBJ_CASE_INSENSITIVE;
+    if (!(flags & REG_APP_HIVE)) objattr->attributes |= OBJ_OPENIF;
 
     SERVER_START_REQ( load_registry )
     {

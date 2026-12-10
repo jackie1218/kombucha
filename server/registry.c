@@ -52,15 +52,25 @@
 
 #include "winternl.h"
 
+struct notify_waiter
+{
+    struct event   *event;
+    struct thread  *thread;
+    apc_param_t     user;
+    apc_param_t     iosb;
+    apc_param_t     apc;
+    apc_param_t     apc_context;
+};
+
 struct notify
 {
-    struct list       entry;    /* entry in list of notifications */
-    struct event    **events;   /* events to set when changing this key */
-    unsigned int      event_count; /* number of events */
-    int               subtree;  /* true if subtree notification */
-    unsigned int      filter;   /* which events to notify on */
-    obj_handle_t      hkey;     /* hkey associated with this notification */
-    struct process   *process;  /* process in which the hkey is valid */
+    struct list           entry;        /* entry in list of notifications */
+    struct notify_waiter *waiters;      /* pending waiters */
+    unsigned int          waiter_count; /* number of waiters */
+    int                   subtree;      /* true if subtree notification */
+    unsigned int          filter;       /* which events to notify on */
+    obj_handle_t          hkey;         /* hkey associated with this notification */
+    struct process       *process;      /* process in which the hkey is valid */
 };
 
 static const WCHAR key_name[] = {'K','e','y'};
@@ -115,6 +125,11 @@ struct key
 #define KEY_SYMLINK  0x0008  /* key is a symbolic link */
 #define KEY_WOWSHARE 0x0010  /* key is a Wow64 shared key (used for Software\Classes) */
 #define KEY_PREDEF   0x0020  /* key is marked as predefined */
+#define KEY_APP_HIVE 0x0040  /* key is an application hive root */
+
+#define MAX_REG_KEY_DEPTH 512
+#define MAX_REG_LINE_LEN  (16 * 1024 * 1024)
+#define MAX_REG_VALUE_LEN (16 * 1024 * 1024)
 
 #define OBJ_KEY_WOW64 0x100000 /* magic flag added to attributes for WoW64 redirection */
 
@@ -170,7 +185,7 @@ struct file_load_info
     const char *filename; /* input file name */
     FILE       *file;     /* input file */
     char       *buffer;   /* line buffer */
-    int         len;      /* buffer length */
+    size_t      len;      /* buffer length */
     int         line;     /* current input line */
     WCHAR      *tmp;      /* temp buffer to use while parsing input */
     size_t      tmplen;   /* length of temp buffer */
@@ -222,8 +237,10 @@ static inline int is_wow6432node( const WCHAR *name, unsigned int len )
 
 static inline struct key *get_parent( const struct key *key )
 {
-    struct object *parent = key->obj.name->parent;
+    struct object *parent;
 
+    if (!key->obj.name) return NULL;
+    parent = key->obj.name->parent;
     if (!parent || parent->ops != &key_ops) return NULL;
     return (struct key *)parent;
 }
@@ -440,18 +457,46 @@ static bool key_init( struct object *obj, const void *init_data )
 }
 
 /* notify waiter and maybe delete the notification */
-static void do_notification( struct key *key, struct notify *notify, int del )
+static void do_notification( struct key *key, struct notify *notify, int del, unsigned int status )
 {
     unsigned int i;
 
-    for (i = 0; i < notify->event_count; ++i)
+    for (i = 0; i < notify->waiter_count; ++i)
     {
-        set_event( notify->events[i] );
-        release_object( notify->events[i] );
+        struct notify_waiter *w = &notify->waiters[i];
+        if (w->user && w->iosb)
+        {
+            union apc_call data;
+            memset( &data, 0, sizeof(data) );
+            data.type            = APC_ASYNC_IO;
+            data.async_io.user   = w->user;
+            data.async_io.sb     = w->iosb;
+            data.async_io.status = status;
+            data.async_io.result = 0;
+            thread_queue_apc( notify->process, NULL, NULL, &data );
+        }
+        if (w->apc && w->thread)
+        {
+            union apc_call data;
+            memset( &data, 0, sizeof(data) );
+            data.type         = APC_USER;
+            data.user.flags   = 0;
+            data.user.func    = w->apc;
+            data.user.args[0] = w->apc_context;
+            data.user.args[1] = w->iosb;
+            data.user.args[2] = 0;
+            thread_queue_apc( NULL, w->thread, NULL, &data );
+        }
+        if (w->event)
+        {
+            set_event( w->event );
+            release_object( w->event );
+        }
+        if (w->thread) release_object( w->thread );
     }
-    free( notify->events );
-    notify->events = NULL;
-    notify->event_count = 0;
+    free( notify->waiters );
+    notify->waiters = NULL;
+    notify->waiter_count = 0;
 
     if (del)
     {
@@ -660,7 +705,7 @@ static int key_link_name( struct object *obj, struct object_name *name, struct o
         parent_key->subkeys[i] = parent_key->subkeys[i - 1];
     parent_key->subkeys[index] = (struct key *)grab_object( key );
     if (is_wow6432node( name->name, name->len ) &&
-        !is_wow6432node( parent_key->obj.name->name, parent_key->obj.name->len ))
+        (!parent_key->obj.name || !is_wow6432node( parent_key->obj.name->name, parent_key->obj.name->len )))
         parent_key->wow6432node = key;
     name->parent = parent;
     return 1;
@@ -734,20 +779,47 @@ static void set_key_handle_tag( struct key *key, struct process *process, obj_ha
     }
 }
 
+static int delete_key( struct key *key, int recurse );
+
+static int key_tree_has_other_handles( const struct key *key, const struct key *closing )
+{
+    int i;
+    unsigned int min_handles = (key == closing) ? 2 : 1;
+
+    if (key->obj.handle_count >= min_handles) return 1;
+    for (i = 0; i <= key->last_subkey; i++)
+        if (key_tree_has_other_handles( key->subkeys[i], closing )) return 1;
+    return 0;
+}
+
 /* close the notification associated with a handle */
 static int key_close_handle( struct object *obj, struct process *process, obj_handle_t handle )
 {
     struct key * key = (struct key *) obj;
     struct notify *notify = find_notify( key, process, handle );
     struct key_handle_tag *t, *next;
+    struct key *cur;
 
-    if (notify) do_notification( key, notify, 1 );
+    if (notify) do_notification( key, notify, 1, STATUS_NOTIFY_CLEANUP );
     LIST_FOR_EACH_ENTRY_SAFE( t, next, &key->handle_tags, struct key_handle_tag, entry )
     {
         if (t->process == process && t->hkey == handle)
         {
             list_remove( &t->entry );
             free( t );
+            break;
+        }
+    }
+    for (cur = key; cur; cur = get_parent( cur ))
+    {
+        if (cur->flags & KEY_APP_HIVE)
+        {
+            if (!(cur->flags & KEY_DELETED) && !key_tree_has_other_handles( cur, key ))
+            {
+                unsigned int saved_err = get_error();
+                delete_key( cur, 1 );
+                set_error( saved_err );
+            }
             break;
         }
     }
@@ -778,7 +850,7 @@ static void key_destroy( struct object *obj )
     while ((ptr = list_head( &key->notify_list )))
     {
         struct notify *notify = LIST_ENTRY( ptr, struct notify, entry );
-        do_notification( key, notify, 1 );
+        do_notification( key, notify, 1, STATUS_NOTIFY_CLEANUP );
     }
     while ((ptr = list_head( &key->handle_tags )))
     {
@@ -819,7 +891,7 @@ static void check_notify( struct key *key, unsigned int change, int not_subtree 
     {
         struct notify *n = LIST_ENTRY( ptr, struct notify, entry );
         if ( ( not_subtree || n->subtree ) && ( change & n->filter ) )
-            do_notification( key, n, 0 );
+            do_notification( key, n, 0, STATUS_SUCCESS );
     }
 }
 
@@ -889,9 +961,28 @@ static struct key *create_key_recursive( struct key *root, struct unicode_str na
     struct key_init_data data = { .modif = modif };
     struct object_params params = { .ops = &key_ops, .name = name, .attr = OBJ_OPENIF, .init_data = &data };
     data_size_t len = name.len;
+    unsigned int depth = 0;
+    struct key *cur;
+
+    for (cur = root; cur; cur = get_parent( cur ))
+    {
+        if (++depth >= MAX_REG_KEY_DEPTH)
+        {
+            release_object( parent );
+            set_error( STATUS_INVALID_PARAMETER );
+            return NULL;
+        }
+    }
 
     while (len)
     {
+        if (++depth > MAX_REG_KEY_DEPTH)
+        {
+            release_object( parent );
+            set_error( STATUS_INVALID_PARAMETER );
+            return NULL;
+        }
+        data.options = (parent->flags & KEY_VOLATILE) ? REG_OPTION_VOLATILE : 0;
         params.name.len = get_path_element( params.name.str, len );
         params.root = &parent->obj;
         key = create_named_object( &params );
@@ -1392,25 +1483,33 @@ static struct key *get_hkey_obj( obj_handle_t hkey, unsigned int access )
 static int read_next_line( struct file_load_info *info )
 {
     char *newbuf;
-    int newlen, pos = 0;
+    size_t newlen, pos = 0;
 
     info->line++;
     for (;;)
     {
-        if (!fgets( info->buffer + pos, info->len - pos, info->file ))
+        size_t chunk = info->len - pos;
+        if (chunk > INT_MAX) chunk = INT_MAX;
+        if (!fgets( info->buffer + pos, (int)chunk, info->file ))
             return (pos != 0);  /* EOF */
-        pos = strlen(info->buffer);
-        if (info->buffer[pos-1] == '\n')
+        pos += strlen( info->buffer + pos );
+        if (pos > 0 && info->buffer[pos - 1] == '\n')
         {
             /* got a full line */
             info->buffer[--pos] = 0;
-            if (pos > 0 && info->buffer[pos-1] == '\r') info->buffer[pos-1] = 0;
+            if (pos > 0 && info->buffer[pos - 1] == '\r') info->buffer[pos - 1] = 0;
             return 1;
         }
-        if (pos < info->len - 1) return 1;  /* EOF but something was read */
+        if (pos < info->len - 1) return 1;  /* EOF or embedded NUL */
 
+        if (info->len >= MAX_REG_LINE_LEN)
+        {
+            set_error( STATUS_NOT_REGISTRY_FILE );
+            return -1;
+        }
         /* need to enlarge the buffer */
         newlen = info->len + info->len / 2;
+        if (newlen < info->len || newlen > MAX_REG_LINE_LEN) newlen = MAX_REG_LINE_LEN;
         if (!(newbuf = realloc( info->buffer, newlen )))
         {
             set_error( STATUS_NO_MEMORY );
@@ -1676,23 +1775,32 @@ static int load_value( struct key *key, const char *buffer, struct file_load_inf
         len = sizeof(dw);
         break;
     case REG_BINARY:  /* hex digits */
-        len = 0;
+    {
+        size_t total_len = 0;
         for (;;)
         {
-            maxlen = 1 + strlen(buffer) / 2;  /* at least 2 chars for one hex byte */
-            if (!get_file_tmp_space( info, len + maxlen )) return 0;
-            if ((res = parse_hex( (unsigned char *)info->tmp + len, &maxlen, buffer )) == -1) goto error;
-            len += maxlen;
+            size_t chunk_max = 1 + strlen(buffer) / 2;  /* at least 2 chars for one hex byte */
+            if (chunk_max > MAX_REG_VALUE_LEN || total_len > MAX_REG_VALUE_LEN - chunk_max)
+            {
+                set_error( STATUS_NOT_REGISTRY_FILE );
+                goto error;
+            }
+            if (!get_file_tmp_space( info, total_len + chunk_max )) return 0;
+            maxlen = (data_size_t)chunk_max;
+            if ((res = parse_hex( (unsigned char *)info->tmp + total_len, &maxlen, buffer )) == -1) goto error;
+            total_len += maxlen;
             buffer += res;
             while (isspace(*buffer)) buffer++;
             if (!*buffer) break;
             if (*buffer != '\\') goto error;
-            if (read_next_line( info) != 1) goto error;
+            if (read_next_line( info ) != 1) goto error;
             buffer = info->buffer;
             while (isspace(*buffer)) buffer++;
         }
+        len = (data_size_t)total_len;
         ptr = info->tmp;
         break;
+    }
     default:
         assert(0);
         ptr = NULL;  /* keep compiler quiet */
@@ -1746,12 +1854,13 @@ static int get_prefix_len( struct key *key, const char *name, struct file_load_i
 
 /* load all the keys from the input file */
 /* prefix_len is the number of key name prefixes to skip, or -1 for autodetection */
-static void load_keys( struct key *key, const char *filename, FILE *f, int prefix_len )
+static void load_keys( struct key *key, struct key *prefix_key, const char *filename, FILE *f, int prefix_len )
 {
     struct key *subkey = NULL;
     struct file_load_info info;
     timeout_t modif = current_time;
     char *p;
+    int line_res;
 
     info.filename = filename;
     info.file   = f;
@@ -1772,7 +1881,7 @@ static void load_keys( struct key *key, const char *filename, FILE *f, int prefi
         goto done;
     }
 
-    while (read_next_line( &info ) == 1)
+    while ((line_res = read_next_line( &info )) == 1)
     {
         p = info.buffer;
         while (*p && isspace(*p)) p++;
@@ -1784,13 +1893,19 @@ static void load_keys( struct key *key, const char *filename, FILE *f, int prefi
                 update_key_time( subkey, modif );
                 release_object( subkey );
             }
-            if (prefix_len == -1) prefix_len = get_prefix_len( key, p + 1, &info );
+            if (prefix_len == -1) prefix_len = get_prefix_len( prefix_key, p + 1, &info );
             if (!(subkey = load_key( key, p + 1, prefix_len, &info, &modif )))
+            {
                 file_read_error( "Error creating key", &info );
+                if (get_error()) goto done;
+            }
             break;
         case '@':   /* default value */
         case '\"':  /* value */
-            if (subkey) load_value( subkey, p, &info );
+            if (subkey)
+            {
+                if (!load_value( subkey, p, &info ) && get_error()) goto done;
+            }
             else file_read_error( "Value without key", &info );
             break;
         case '#':   /* option */
@@ -1805,6 +1920,7 @@ static void load_keys( struct key *key, const char *filename, FILE *f, int prefi
             break;
         }
     }
+    if (line_res < 0 && !get_error()) set_error( STATUS_NOT_REGISTRY_FILE );
 
  done:
     if (subkey)
@@ -1817,23 +1933,38 @@ static void load_keys( struct key *key, const char *filename, FILE *f, int prefi
 }
 
 /* load a part of the registry from a file */
-static void load_registry( struct key *key, obj_handle_t handle )
+static void load_registry( struct key *key, struct key *prefix_key, obj_handle_t handle )
 {
     struct file *file;
-    int fd;
+    int unix_fd, fd;
 
     if (!(file = get_file_obj( current->process, handle, FILE_READ_DATA ))) return;
-    fd = dup( get_file_unix_fd( file ) );
+    unix_fd = get_file_unix_fd( file );
+    if (unix_fd == -1)
+    {
+        release_object( file );
+        set_error( STATUS_INVALID_HANDLE );
+        return;
+    }
+    fd = dup( unix_fd );
     release_object( file );
-    if (fd != -1)
+    if (fd == -1)
+    {
+        file_set_error();
+        return;
+    }
     {
         FILE *f = fdopen( fd, "r" );
         if (f)
         {
-            load_keys( key, NULL, f, -1 );
+            load_keys( key, prefix_key, NULL, f, -1 );
             fclose( f );
         }
-        else file_set_error();
+        else
+        {
+            file_set_error();
+            close( fd );
+        }
     }
 }
 
@@ -1844,7 +1975,7 @@ static int load_init_registry_from_file( const char *filename, struct key *key )
 
     if ((f = fopen( filename, "r" )))
     {
-        load_keys( key, filename, f, 0 );
+        load_keys( key, key, filename, f, 0 );
         fclose( f );
         if (get_error() == STATUS_NOT_REGISTRY_FILE)
         {
@@ -2504,7 +2635,7 @@ DECL_HANDLER(delete_key_value)
 /* load a registry branch from a file */
 DECL_HANDLER(load_registry)
 {
-    struct key *key, *parent = NULL;
+    struct key *key, *parent = NULL, *app_root = NULL;
     struct key_init_data data = { .modif = current_time,
                                   .options = (req->flags & REG_APP_HIVE) ? REG_OPTION_VOLATILE : 0 };
     struct object_params params = { .ops = &key_ops, .init_data = &data };
@@ -2512,6 +2643,7 @@ DECL_HANDLER(load_registry)
     reply->hkey = 0;
     if (!get_req_object_attributes( &params )) return;
     if (params.root) release_object( params.root );
+    params.root = NULL;
 
     if (!(req->flags & REG_APP_HIVE))
     {
@@ -2520,52 +2652,118 @@ DECL_HANDLER(load_registry)
             set_error( STATUS_PRIVILEGE_NOT_HELD );
             return;
         }
+        if (params.objattr->rootdir)
+        {
+            if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 ))) return;
+            params.root = &parent->obj;
+        }
     }
-    else if (root_key)
+    else
     {
         static const WCHAR app_hiveW[] = {'A'};
         static const struct unicode_str app_hive_str = { app_hiveW, sizeof(app_hiveW) };
+        static const WCHAR reg_a_prefixW[] = {'\\','R','e','g','i','s','t','r','y','\\','A','\\'};
         int idx;
-        if (!find_subkey( root_key, app_hive_str, &idx ))
+        data_size_t i;
+
+        if (!root_key)
+        {
+            set_error( STATUS_OBJECT_PATH_NOT_FOUND );
+            return;
+        }
+        if (!(app_root = find_subkey( root_key, app_hive_str, &idx )))
         {
             struct key_init_data app_data = { .modif = current_time, .options = REG_OPTION_VOLATILE };
             struct object_params app_params = { .ops = &key_ops, .root = &root_key->obj,
                                                 .name = app_hive_str, .attr = OBJ_CASE_INSENSITIVE,
                                                 .init_data = &app_data };
-            struct key *app_root = create_named_object( &app_params );
-            if (app_root)
-            {
-                make_object_permanent( &app_root->obj );
-                release_object( app_root );
-            }
+            app_root = create_named_object( &app_params );
+            if (!app_root) return;
+            make_object_permanent( &app_root->obj );
             clear_error();
         }
-    }
+        else grab_object( app_root );
 
-    if (params.objattr->rootdir)
-    {
-        if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 ))) return;
-        params.root = &parent->obj;
+        if (params.objattr->rootdir)
+        {
+            if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 )))
+            {
+                release_object( app_root );
+                return;
+            }
+            if (parent != app_root)
+            {
+                release_object( parent );
+                release_object( app_root );
+                set_error( STATUS_ACCESS_DENIED );
+                return;
+            }
+            params.root = &parent->obj;
+        }
+        else
+        {
+            if (params.name.len <= sizeof(reg_a_prefixW) ||
+                memicmp_strW( params.name.str, reg_a_prefixW, sizeof(reg_a_prefixW) ))
+            {
+                release_object( app_root );
+                set_error( STATUS_ACCESS_DENIED );
+                return;
+            }
+            params.name.str += ARRAY_SIZE(reg_a_prefixW);
+            params.name.len -= sizeof(reg_a_prefixW);
+            params.root = &app_root->obj;
+        }
+
+        if (!params.name.len)
+        {
+            if (parent) release_object( parent );
+            release_object( app_root );
+            set_error( STATUS_INVALID_PARAMETER );
+            return;
+        }
+        for (i = 0; i < params.name.len / sizeof(WCHAR); i++)
+        {
+            if (params.name.str[i] == '\\')
+            {
+                if (parent) release_object( parent );
+                release_object( app_root );
+                set_error( STATUS_ACCESS_DENIED );
+                return;
+            }
+        }
+        params.attr &= ~OBJ_OPENIF;
     }
 
     if ((key = create_named_object( &params )))
     {
         int existed = (get_error() == STATUS_OBJECT_NAME_EXISTS);
         clear_error();
-        load_registry( key, req->file );
+        if (req->flags & REG_APP_HIVE) key->flags |= KEY_APP_HIVE;
+        load_registry( key, key, req->file );
         if (!get_error() && (req->flags & REG_APP_HIVE))
             reply->hkey = alloc_handle( current->process, key, req->access, params.attr );
-        else if (!get_error() && existed)
+        if (get_error())
+        {
+            if (!existed)
+            {
+                unsigned int saved_err = get_error();
+                delete_key( key, 1 );
+                set_error( saved_err );
+            }
+        }
+        else if (existed && !(req->flags & REG_APP_HIVE))
             set_error( STATUS_OBJECT_NAME_EXISTS );
         release_object( key );
     }
     if (parent) release_object( parent );
+    if (app_root) release_object( app_root );
 }
 
 /* restore a registry branch from a file */
 DECL_HANDLER(restore_registry)
 {
-    struct key *key;
+    struct key *key, *staging;
+    struct key_init_data stage_data = { .modif = current_time, .options = 0 };
     int i;
 
     if (req->flags & ~(REG_WHOLE_HIVE_VOLATILE | REG_REFRESH_HIVE | REG_NO_LAZY_FLUSH | REG_FORCE_RESTORE))
@@ -2586,11 +2784,35 @@ DECL_HANDLER(restore_registry)
         return;
     }
 
-    /* clear existing values and subkeys before restoring */
+    if ((key->flags & KEY_VOLATILE) || (req->flags & REG_WHOLE_HIVE_VOLATILE))
+        stage_data.options |= REG_OPTION_VOLATILE;
+
+    if (!(staging = alloc_object( &key_ops )))
+    {
+        release_object( key );
+        return;
+    }
+    if (!key_init( &staging->obj, &stage_data ))
+    {
+        release_object( staging );
+        release_object( key );
+        return;
+    }
+
+    load_registry( staging, key, req->file );
+    if (get_error())
+    {
+        release_object( staging );
+        release_object( key );
+        return;
+    }
+
+    /* clear existing values and subkeys only after staged load succeeded */
     while (key->last_subkey >= 0)
     {
         if (!delete_key( key->subkeys[key->last_subkey], 1 ))
         {
+            release_object( staging );
             release_object( key );
             return;
         }
@@ -2600,10 +2822,32 @@ DECL_HANDLER(restore_registry)
         free( key->values[i].name );
         free( key->values[i].data );
     }
-    key->last_value = -1;
+    free( key->values );
+    free( key->subkeys );
 
-    load_registry( key, req->file );
-    if (!get_error()) touch_key( key, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET );
+    key->values      = staging->values;
+    key->last_value  = staging->last_value;
+    key->nb_values   = staging->nb_values;
+    key->subkeys     = staging->subkeys;
+    key->last_subkey = staging->last_subkey;
+    key->nb_subkeys  = staging->nb_subkeys;
+    key->wow6432node = staging->wow6432node;
+    for (i = 0; i <= key->last_subkey; i++)
+    {
+        if (key->subkeys[i]->obj.name)
+            key->subkeys[i]->obj.name->parent = &key->obj;
+    }
+    if (req->flags & REG_WHOLE_HIVE_VOLATILE) key->flags |= KEY_VOLATILE;
+    staging->values      = NULL;
+    staging->last_value  = -1;
+    staging->nb_values   = 0;
+    staging->subkeys     = NULL;
+    staging->last_subkey = -1;
+    staging->nb_subkeys  = 0;
+    staging->wow6432node = NULL;
+
+    release_object( staging );
+    touch_key( key, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET );
     release_object( key );
 }
 
@@ -2660,45 +2904,56 @@ DECL_HANDLER(save_registry)
 DECL_HANDLER(set_registry_notification)
 {
     struct key *key;
-    struct event *event;
+    struct event *event = NULL;
     struct notify *notify;
 
     key = get_hkey_obj( req->hkey, KEY_NOTIFY );
     if (key)
     {
-        event = get_event_obj( current->process, req->event, EVENT_MODIFY_STATE );
-        if (event)
+        if (req->event || !req->apc)
         {
-            notify = find_notify( key, current->process, req->hkey );
-            if (!notify)
+            event = get_event_obj( current->process, req->event, EVENT_MODIFY_STATE );
+            if (!event)
             {
-                notify = mem_alloc( sizeof(*notify) );
-                if (notify)
-                {
-                    notify->events  = NULL;
-                    notify->event_count = 0;
-                    notify->subtree = req->subtree;
-                    notify->filter  = req->filter;
-                    notify->hkey    = req->hkey;
-                    notify->process = current->process;
-                    list_add_head( &key->notify_list, &notify->entry );
-                }
+                release_object( key );
+                return;
             }
+        }
+        notify = find_notify( key, current->process, req->hkey );
+        if (!notify)
+        {
+            notify = mem_alloc( sizeof(*notify) );
             if (notify)
             {
-                struct event **new_array;
-
-                if ((new_array = realloc( notify->events, (notify->event_count + 1) * sizeof(*notify->events) )))
-                {
-                    notify->events = new_array;
-                    notify->events[notify->event_count++] = (struct event *)grab_object( event );
-                    reset_event( event );
-                    set_error( STATUS_PENDING );
-                }
-                else set_error( STATUS_NO_MEMORY );
+                notify->waiters      = NULL;
+                notify->waiter_count = 0;
+                notify->subtree      = req->subtree;
+                notify->filter       = req->filter;
+                notify->hkey         = req->hkey;
+                notify->process      = current->process;
+                list_add_head( &key->notify_list, &notify->entry );
             }
-            release_object( event );
         }
+        if (notify)
+        {
+            struct notify_waiter *new_array;
+
+            if ((new_array = realloc( notify->waiters, (notify->waiter_count + 1) * sizeof(*new_array) )))
+            {
+                struct notify_waiter *w = &new_array[notify->waiter_count++];
+                notify->waiters = new_array;
+                w->event       = event ? (struct event *)grab_object( event ) : NULL;
+                w->thread      = !(req->filter & REG_NOTIFY_THREAD_AGNOSTIC) ? (struct thread *)grab_object( current ) : NULL;
+                w->user        = req->user;
+                w->iosb        = req->iosb;
+                w->apc         = req->apc;
+                w->apc_context = req->apc_context;
+                if (event) reset_event( event );
+                set_error( STATUS_PENDING );
+            }
+            else set_error( STATUS_NO_MEMORY );
+        }
+        if (event) release_object( event );
         release_object( key );
     }
 }

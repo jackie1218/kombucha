@@ -2708,6 +2708,7 @@ LSTATUS WINAPI RegNotifyChangeKeyValue( HKEY hkey, BOOL fWatchSubTree,
                                         DWORD fdwNotifyFilter, HANDLE hEvent,
                                         BOOL fAsync )
 {
+    static IO_STATUS_BLOCK async_iosb;
     NTSTATUS status;
     IO_STATUS_BLOCK iosb;
 
@@ -2717,7 +2718,7 @@ LSTATUS WINAPI RegNotifyChangeKeyValue( HKEY hkey, BOOL fWatchSubTree,
     TRACE("(%p,%i,%ld,%p,%i)\n", hkey, fWatchSubTree, fdwNotifyFilter,
           hEvent, fAsync);
 
-    status = NtNotifyChangeKey( hkey, hEvent, NULL, NULL, &iosb,
+    status = NtNotifyChangeKey( hkey, hEvent, NULL, NULL, fAsync ? &async_iosb : &iosb,
                                 fdwNotifyFilter, fWatchSubTree, NULL, 0,
                                 fAsync);
 

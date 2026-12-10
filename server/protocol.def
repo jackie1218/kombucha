@@ -2274,6 +2274,10 @@ struct process_info
     obj_handle_t event;        /* event to set */
     int          subtree;      /* should we watch the whole subtree? */
     unsigned int filter;       /* things to watch */
+    apc_param_t  user;         /* client async_fileio callback */
+    apc_param_t  iosb;         /* client IO_STATUS_BLOCK address */
+    apc_param_t  apc;          /* optional user APC routine */
+    apc_param_t  apc_context;  /* optional user APC context */
 @END
 
 

@@ -2900,6 +2900,10 @@ struct set_registry_notification_request
     int          subtree;
     unsigned int filter;
     char __pad_28[4];
+    apc_param_t  user;
+    apc_param_t  iosb;
+    apc_param_t  apc;
+    apc_param_t  apc_context;
 };
 struct set_registry_notification_reply
 {
@@ -7613,6 +7617,6 @@ union generic_reply
     struct compare_tokens_reply compare_tokens_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 1002
+#define SERVER_PROTOCOL_VERSION 1003
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

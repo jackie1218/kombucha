@@ -1269,6 +1269,10 @@ static void dump_set_registry_notification_request( const struct set_registry_no
     fprintf( stderr, ", event=%04x", req->event );
     fprintf( stderr, ", subtree=%d", req->subtree );
     fprintf( stderr, ", filter=%08x", req->filter );
+    dump_uint64( ", user=", &req->user );
+    dump_uint64( ", iosb=", &req->iosb );
+    dump_uint64( ", apc=", &req->apc );
+    dump_uint64( ", apc_context=", &req->apc_context );
 }
 
 static void dump_rename_key_request( const struct rename_key_request *req )
@@ -4857,6 +4861,7 @@ static const struct
     { "NAME_TOO_LONG",               STATUS_NAME_TOO_LONG },
     { "NETWORK_BUSY",                STATUS_NETWORK_BUSY },
     { "NETWORK_UNREACHABLE",         STATUS_NETWORK_UNREACHABLE },
+    { "NOTIFY_CLEANUP",              STATUS_NOTIFY_CLEANUP },
     { "NOT_ALL_ASSIGNED",            STATUS_NOT_ALL_ASSIGNED },
     { "NOT_APPCONTAINER",            STATUS_NOT_APPCONTAINER },
     { "NOT_A_DIRECTORY",             STATUS_NOT_A_DIRECTORY },
