@@ -2240,19 +2240,80 @@ static NTSTATUS get_mountmgr_fs_info( HANDLE handle, int fd, struct mountmgr_uni
 }
 
 
+static NTSTATUS validate_ea_buffer( const void *buffer, ULONG length, ULONG *error_offset )
+{
+    size_t pos = 0, ulen = length;
+
+    if (error_offset) *error_offset = 0;
+    if (!buffer || !ulen) return STATUS_EA_LIST_INCONSISTENT;
+
+    while (pos < ulen)
+    {
+        const FILE_FULL_EA_INFORMATION *ea;
+        size_t entry_size;
+        unsigned int i;
+
+        if (ulen - pos < offsetof( FILE_FULL_EA_INFORMATION, EaName ))
+        {
+            if (error_offset) *error_offset = (ULONG)pos;
+            return STATUS_EA_LIST_INCONSISTENT;
+        }
+        ea = (const FILE_FULL_EA_INFORMATION *)((const char *)buffer + pos);
+        if (!ea->EaNameLength)
+        {
+            if (error_offset) *error_offset = (ULONG)pos;
+            return STATUS_EA_LIST_INCONSISTENT;
+        }
+        entry_size = offsetof( FILE_FULL_EA_INFORMATION, EaName ) +
+                     (size_t)ea->EaNameLength + 1 + (size_t)ea->EaValueLength;
+        if (entry_size > ulen - pos || ea->EaName[ea->EaNameLength] != '\0')
+        {
+            if (error_offset) *error_offset = (ULONG)pos;
+            return STATUS_EA_LIST_INCONSISTENT;
+        }
+        for (i = 0; i < ea->EaNameLength; i++)
+        {
+            unsigned char c = (unsigned char)ea->EaName[i];
+            if (c < 0x20 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' ||
+                c == '"' || c == '<' || c == '>' || c == '|' || c == ',' || c == ';' ||
+                c == '=' || c == '+' || c == '[' || c == ']')
+            {
+                if (error_offset) *error_offset = (ULONG)pos;
+                return STATUS_EA_LIST_INCONSISTENT;
+            }
+        }
+        if (!ea->NextEntryOffset) break;
+        if ((ea->NextEntryOffset & 3) || ea->NextEntryOffset < entry_size ||
+            (size_t)ea->NextEntryOffset >= ulen - pos)
+        {
+            if (error_offset) *error_offset = (ULONG)pos;
+            return STATUS_EA_LIST_INCONSISTENT;
+        }
+        pos += ea->NextEntryOffset;
+    }
+    return STATUS_SUCCESS;
+}
+
 static ULONG compute_ea_size_from_buf( const char *buf, int len )
 {
     ULONG total = 0;
-    int pos = 0;
+    size_t pos = 0, ulen;
 
-    while (pos + (int)offsetof( FILE_FULL_EA_INFORMATION, EaName ) <= len)
+    if (len <= 0) return 0;
+    ulen = (size_t)len;
+
+    while (ulen - pos >= offsetof( FILE_FULL_EA_INFORMATION, EaName ))
     {
         const FILE_FULL_EA_INFORMATION *ea = (const FILE_FULL_EA_INFORMATION *)(buf + pos);
-        ULONG entry_size = offsetof( FILE_FULL_EA_INFORMATION, EaName ) + ea->EaNameLength + 1 + ea->EaValueLength;
-        if (pos + (int)entry_size > len) break;
-        total += (entry_size + 3) & ~3;
+        size_t entry_size = offsetof( FILE_FULL_EA_INFORMATION, EaName ) +
+                            (size_t)ea->EaNameLength + 1 + (size_t)ea->EaValueLength;
+        size_t padded;
+        if (entry_size > ulen - pos) break;
+        padded = (entry_size + 3) & ~(size_t)3;
+        if (padded > UINT_MAX - total) break;
+        total += (ULONG)padded;
         if (!ea->NextEntryOffset) break;
-        if (ea->NextEntryOffset < entry_size) break;
+        if (ea->NextEntryOffset < entry_size || (size_t)ea->NextEntryOffset > ulen - pos) break;
         pos += ea->NextEntryOffset;
     }
     return total;
@@ -2749,9 +2810,7 @@ static unsigned int get_cached_dir_data( HANDLE handle, struct dir_data **data_r
 
 static BOOL probe_iosb_for_write( IO_STATUS_BLOCK *io )
 {
-    if (!io) return FALSE;
-    if (in_wow64_call()) return TRUE;
-    return virtual_check_buffer_for_write( io, sizeof(*io) );
+    return io && virtual_check_buffer_for_write( io, sizeof(*io) );
 }
 
 
@@ -3684,7 +3743,9 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
                     ULONG rem_len = name_len - ARRAY_SIZE(systemrootW);
                     ULONG target_chars = target.Length / sizeof(WCHAR);
                     ULONG total_chars = target_chars + rem_len;
-                    WCHAR *buf = malloc( (total_chars + 1) * sizeof(WCHAR) );
+                    WCHAR *buf;
+                    if (total_chars >= 0x7fff) return STATUS_NAME_TOO_LONG;
+                    buf = malloc( (total_chars + 1) * sizeof(WCHAR) );
                     if (!buf) return STATUS_NO_MEMORY;
                     memcpy( buf, target.Buffer, target.Length );
                     if (rem_len) memcpy( buf + target_chars, name + ARRAY_SIZE(systemrootW), rem_len * sizeof(WCHAR) );
@@ -3878,7 +3939,13 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
                     ULONG root_chars = obj_name.name.Name.Length / sizeof(WCHAR);
                     BOOL need_sep = (root_chars == 0 || (obj_name.name.Name.Buffer[root_chars - 1] != '\\' && name_len > 0));
                     ULONG total_chars = root_chars + (need_sep ? 1 : 0) + name_len;
-                    WCHAR *combined = malloc( (total_chars + 1) * sizeof(WCHAR) );
+                    WCHAR *combined;
+                    if (total_chars >= 0x7fff)
+                    {
+                        free( unix_name );
+                        return STATUS_NAME_TOO_LONG;
+                    }
+                    combined = malloc( (total_chars + 1) * sizeof(WCHAR) );
                     if (!combined)
                     {
                         free( unix_name );
@@ -4072,11 +4139,25 @@ static NTSTATUS collapse_relative_symlink( WCHAR *path, unsigned int len, unsign
     const WCHAR *end = path + len;
     WCHAR *p, *start, *next;
 
-    if (path[0] == '\\')
+    if (len && path[0] == '\\')
     {
-        p = path + 4;
-        while (*p && *p != '\\') p++;
-        p++;
+        static const WCHAR deviceW[] = {'\\','D','e','v','i','c','e','\\'};
+        if (len >= ARRAY_SIZE(deviceW) && !wcsnicmp( path, deviceW, ARRAY_SIZE(deviceW) ))
+        {
+            p = path + ARRAY_SIZE(deviceW);
+            while (p < end && *p && *p != '\\') p++;
+            if (p < end && *p == '\\') p++;
+        }
+        else if (len >= 4)
+        {
+            p = path + 4;
+            while (p < end && *p && *p != '\\') p++;
+            if (p < end && *p == '\\') p++;
+        }
+        else
+        {
+            p = path + len;
+        }
     }
     else
     {
@@ -4182,7 +4263,7 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
 
     TRACE( "size %d tag %#x\n", size, data->ReparseTag );
 
-    if (size < sizeof(*data))
+    if (size < (int)offsetof( REPARSE_DATA_BUFFER, GenericReparseBuffer ))
     {
         free( data );
         return STATUS_IO_REPARSE_DATA_INVALID;
@@ -4192,12 +4273,31 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
     {
     case IO_REPARSE_TAG_SYMLINK:
     {
-        const WCHAR *target = data->SymbolicLinkReparseBuffer.PathBuffer
-                        + data->SymbolicLinkReparseBuffer.SubstituteNameOffset / sizeof(WCHAR);
-        USHORT target_len = data->SymbolicLinkReparseBuffer.SubstituteNameLength / sizeof(WCHAR);
+        size_t hdr_size = offsetof( REPARSE_DATA_BUFFER, SymbolicLinkReparseBuffer.PathBuffer );
+        size_t path_buf_len;
+        USHORT sub_off, sub_len;
+        const WCHAR *target;
+        USHORT target_len;
+
+        if ((size_t)size < hdr_size)
+        {
+            free( data );
+            return STATUS_IO_REPARSE_DATA_INVALID;
+        }
+        path_buf_len = (size_t)size - hdr_size;
+        sub_off = data->SymbolicLinkReparseBuffer.SubstituteNameOffset;
+        sub_len = data->SymbolicLinkReparseBuffer.SubstituteNameLength;
+        if (!sub_len || (sub_off & 1) || (sub_len & 1) || (size_t)sub_off + sub_len > path_buf_len)
+        {
+            free( data );
+            return STATUS_IO_REPARSE_DATA_INVALID;
+        }
+        target = data->SymbolicLinkReparseBuffer.PathBuffer + sub_off / sizeof(WCHAR);
+        target_len = sub_len / sizeof(WCHAR);
 
         if (data->SymbolicLinkReparseBuffer.Flags & SYMLINK_FLAG_RELATIVE)
         {
+            unsigned int orig_nt_pos = nt_pos;
             unsigned int collapsed_len;
             WCHAR *new_nt_name;
 
@@ -4235,7 +4335,7 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
                     {
                         ULONG root_chars = root_obj.info.Name.Length / sizeof(WCHAR);
                         BOOL add_sep = (root_chars > 0 && root_obj.info.Name.Buffer[root_chars - 1] != '\\');
-                        ULONG full_len = root_chars + (add_sep ? 1 : 0) + nt_pos + target_len;
+                        ULONG full_len = root_chars + (add_sep ? 1 : 0) + orig_nt_pos + target_len;
                         WCHAR *full_nt = malloc( (full_len + 1 + remainder_len + 1) * sizeof(WCHAR) );
                         unsigned int dummy_nt_pos = 0;
                         int dummy_unix_len = 0;
@@ -4244,8 +4344,8 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
                         {
                             memcpy( full_nt, root_obj.info.Name.Buffer, root_chars * sizeof(WCHAR) );
                             if (add_sep) full_nt[root_chars++] = '\\';
-                            memcpy( full_nt + root_chars, name, nt_pos * sizeof(WCHAR) );
-                            memcpy( full_nt + root_chars + nt_pos, target, target_len * sizeof(WCHAR) );
+                            memcpy( full_nt + root_chars, name, orig_nt_pos * sizeof(WCHAR) );
+                            memcpy( full_nt + root_chars + orig_nt_pos, target, target_len * sizeof(WCHAR) );
                             full_nt[full_len] = 0;
 
                             status = collapse_relative_symlink( full_nt, full_len, &collapsed_len,
@@ -4259,6 +4359,13 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
                                     if (collapsed_len && full_nt[collapsed_len - 1] != '\\')
                                         full_nt[collapsed_len++] = '\\';
                                     memcpy( full_nt + collapsed_len, remainder, remainder_len * sizeof(WCHAR) );
+                                }
+                                if (collapsed_len + remainder_len >= 0x7fff)
+                                {
+                                    free( full_nt );
+                                    free( new_nt_name );
+                                    free( data );
+                                    return STATUS_NAME_TOO_LONG;
                                 }
                                 full_nt[collapsed_len + remainder_len] = 0;
 
@@ -4290,9 +4397,15 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
 
             if (remainder_len)
             {
-                if (new_nt_name[collapsed_len - 1] != '\\')
+                if (collapsed_len && new_nt_name[collapsed_len - 1] != '\\')
                     new_nt_name[collapsed_len++] = '\\';
                 memcpy( new_nt_name + collapsed_len, remainder, remainder_len * sizeof(WCHAR) );
+            }
+            if (collapsed_len + remainder_len >= 0x7fff)
+            {
+                free( new_nt_name );
+                free( data );
+                return STATUS_NAME_TOO_LONG;
             }
             new_nt_name[collapsed_len + remainder_len] = 0;
 
@@ -4316,9 +4429,27 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
 
     case IO_REPARSE_TAG_MOUNT_POINT:
     {
-        const WCHAR *target = data->MountPointReparseBuffer.PathBuffer
-                        + data->MountPointReparseBuffer.SubstituteNameOffset / sizeof(WCHAR);
-        USHORT target_len = data->MountPointReparseBuffer.SubstituteNameLength / sizeof(WCHAR);
+        size_t hdr_size = offsetof( REPARSE_DATA_BUFFER, MountPointReparseBuffer.PathBuffer );
+        size_t path_buf_len;
+        USHORT sub_off, sub_len;
+        const WCHAR *target;
+        USHORT target_len;
+
+        if ((size_t)size < hdr_size)
+        {
+            free( data );
+            return STATUS_IO_REPARSE_DATA_INVALID;
+        }
+        path_buf_len = (size_t)size - hdr_size;
+        sub_off = data->MountPointReparseBuffer.SubstituteNameOffset;
+        sub_len = data->MountPointReparseBuffer.SubstituteNameLength;
+        if (!sub_len || (sub_off & 1) || (sub_len & 1) || (size_t)sub_off + sub_len > path_buf_len)
+        {
+            free( data );
+            return STATUS_IO_REPARSE_DATA_INVALID;
+        }
+        target = data->MountPointReparseBuffer.PathBuffer + sub_off / sizeof(WCHAR);
+        target_len = sub_len / sizeof(WCHAR);
 
         status = resolve_absolute_reparse_point( target, target_len, attr, nt_name, remainder, remainder_len,
                                                  unix_name, disposition, open_reparse, reparse_count );
@@ -4802,7 +4933,11 @@ NTSTATUS WINAPI NtCreateFile( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBU
 
     TRACE( "handle=%p access=%08x name=%s objattr=%08x root=%p sec=%p io=%p alloc_size=%p "
            "attr=%08x sharing=%08x disp=%d options=%08x ea=%p.0x%08x\n",
-           handle, access, (attr && virtual_check_buffer_for_read( attr, sizeof(*attr) )) ?
+           handle, access,
+           (attr && virtual_check_buffer_for_read( attr, sizeof(*attr) ) &&
+            attr->ObjectName && virtual_check_buffer_for_read( attr->ObjectName, sizeof(*attr->ObjectName) ) &&
+            (!attr->ObjectName->Length ||
+             (attr->ObjectName->Buffer && virtual_check_buffer_for_read( attr->ObjectName->Buffer, attr->ObjectName->Length )))) ?
            debugstr_us(attr->ObjectName) : "(invalid)",
            (attr && virtual_check_buffer_for_read( attr, sizeof(*attr) )) ? attr->Attributes : 0,
            (attr && virtual_check_buffer_for_read( attr, sizeof(*attr) )) ? attr->RootDirectory : NULL,
@@ -4863,8 +4998,15 @@ NTSTATUS WINAPI NtCreateFile( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBU
     }
     if (ea_length)
     {
+        ULONG ea_err = 0;
         if (!ea_buffer || !virtual_check_buffer_for_read( ea_buffer, ea_length ))
             return STATUS_ACCESS_VIOLATION;
+        if (validate_ea_buffer( ea_buffer, ea_length, &ea_err ))
+        {
+            io->Status = STATUS_EA_LIST_INCONSISTENT;
+            io->Information = ea_err;
+            return STATUS_EA_LIST_INCONSISTENT;
+        }
     }
 
     new_attr = *attr;
@@ -5707,7 +5849,6 @@ NTSTATUS WINAPI NtQueryInformationByName( OBJECT_ATTRIBUTES *attr, IO_STATUS_BLO
     ULONG min_size, align;
     ACCESS_MASK access;
     IO_STATUS_BLOCK open_io, query_io;
-    IO_STATUS_BLOCK32 open_io32, query_io32;
     HANDLE handle;
     NTSTATUS status;
 
@@ -5730,12 +5871,7 @@ NTSTATUS WINAPI NtQueryInformationByName( OBJECT_ATTRIBUTES *attr, IO_STATUS_BLO
         return STATUS_ACCESS_VIOLATION;
     if (!virtual_check_buffer_for_read( attr, sizeof(*attr) ))
         return STATUS_ACCESS_VIOLATION;
-    if (in_wow64_call())
-    {
-        if (!io->Pointer || !virtual_check_buffer_for_write( io->Pointer, sizeof(IO_STATUS_BLOCK32) ))
-            return STATUS_ACCESS_VIOLATION;
-    }
-    else if (!virtual_check_buffer_for_write( io, sizeof(*io) ))
+    if (!probe_iosb_for_write( io ))
         return STATUS_ACCESS_VIOLATION;
     if (!virtual_check_buffer_for_write( info, len ))
         return STATUS_ACCESS_VIOLATION;
@@ -5764,7 +5900,6 @@ NTSTATUS WINAPI NtQueryInformationByName( OBJECT_ATTRIBUTES *attr, IO_STATUS_BLO
         return STATUS_DATATYPE_MISALIGNMENT;
 
     /* Step 3: Open target & query (IoStatusBlock ALWAYS written from here on) */
-    open_io.Pointer = &open_io32;
     status = NtOpenFile( &handle, access, attr, &open_io,
                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT );
@@ -5775,7 +5910,6 @@ NTSTATUS WINAPI NtQueryInformationByName( OBJECT_ATTRIBUTES *attr, IO_STATUS_BLO
         return status;
     }
 
-    query_io.Pointer = &query_io32;
     status = NtQueryInformationFile( handle, &query_io, info, len, class );
     NtClose( handle );
     io->Status = status;
@@ -6178,6 +6312,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             char *unix_name = NULL;
 
             if (!info->FileNameLength || (info->FileNameLength & 1) ||
+                info->FileNameLength > 0xfffe ||
                 info->FileNameLength > len - offsetof( FILE_RENAME_INFORMATION, FileName ))
             {
                 if (needs_close) close( fd );
@@ -6213,7 +6348,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
 
             name_str.Buffer = info->FileName;
             name_str.Length = info->FileNameLength;
-            name_str.MaximumLength = info->FileNameLength + sizeof(WCHAR);
+            name_str.MaximumLength = info->FileNameLength;
             InitializeObjectAttributes( &attr, &name_str, OBJ_CASE_INSENSITIVE, info->RootDirectory, NULL );
             status = get_nt_and_unix_names( &attr, &nt_name, &unix_name, FILE_OPEN_IF, TRUE );
             if (status == STATUS_SUCCESS || status == STATUS_NO_SUCH_FILE)
@@ -6302,6 +6437,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             char *unix_name = NULL;
 
             if (!info->FileNameLength || (info->FileNameLength & 1) ||
+                info->FileNameLength > 0xfffe ||
                 info->FileNameLength > len - offsetof( FILE_LINK_INFORMATION, FileName ))
             {
                 if (needs_close) close( fd );
@@ -6337,7 +6473,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
 
             name_str.Buffer = info->FileName;
             name_str.Length = info->FileNameLength;
-            name_str.MaximumLength = info->FileNameLength + sizeof(WCHAR);
+            name_str.MaximumLength = info->FileNameLength;
             InitializeObjectAttributes( &attr, &name_str, OBJ_CASE_INSENSITIVE, info->RootDirectory, NULL );
             status = get_nt_and_unix_names( &attr, &nt_name, &unix_name, FILE_OPEN_IF, TRUE );
             if (status == STATUS_SUCCESS || status == STATUS_NO_SUCH_FILE)
@@ -7452,16 +7588,17 @@ NTSTATUS WINAPI NtReadFileScatter( HANDLE file, HANDLE event, PIO_APC_ROUTINE ap
     if ((type != FD_TYPE_FILE) ||
         (options & (FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT)) ||
         !(options & FILE_NO_INTERMEDIATE_BUFFERING) ||
-        !offset || offset->QuadPart < 0 || (offset->QuadPart & 511) || (length & 511))
+        !offset || offset->QuadPart < 0 || (offset->QuadPart & 511) || (length & 511) ||
+        (ULONGLONG)offset->QuadPart + length > (ULONGLONG)INT64_MAX)
     {
         status = STATUS_INVALID_PARAMETER;
         goto error;
     }
 
-    seg_count = (length + page_size - 1) / page_size;
+    seg_count = (length / page_size) + ((length % page_size) != 0);
     if (seg_count)
     {
-        if (!segments || !virtual_check_buffer_for_read( segments, seg_count * sizeof(*segments) ))
+        if (!segments || !virtual_check_buffer_for_read( segments, (SIZE_T)seg_count * sizeof(*segments) ))
         {
             status = STATUS_ACCESS_VIOLATION;
             goto error;
@@ -7844,10 +7981,10 @@ NTSTATUS WINAPI NtWriteFileGather( HANDLE file, HANDLE event, PIO_APC_ROUTINE ap
         goto done;
     }
 
-    seg_count = (length + page_size - 1) / page_size;
+    seg_count = (length / page_size) + ((length % page_size) != 0);
     if (seg_count)
     {
-        if (!segments || !virtual_check_buffer_for_read( segments, seg_count * sizeof(*segments) ))
+        if (!segments || !virtual_check_buffer_for_read( segments, (SIZE_T)seg_count * sizeof(*segments) ))
         {
             status = STATUS_ACCESS_VIOLATION;
             goto done;
@@ -7879,6 +8016,12 @@ NTSTATUS WINAPI NtWriteFileGather( HANDLE file, HANDLE event, PIO_APC_ROUTINE ap
         write_off = st.st_size;
     }
     else write_off = offset->QuadPart;
+
+    if (write_off < 0 || (ULONGLONG)write_off + length > (ULONGLONG)INT64_MAX)
+    {
+        status = STATUS_INVALID_PARAMETER;
+        goto done;
+    }
 
     if (length && (status = check_file_lock_range( file, unix_handle, write_off, length, key, TRUE )))
         goto done;
@@ -7984,6 +8127,30 @@ NTSTATUS WINAPI NtDeviceIoControlFile( HANDLE handle, HANDLE event, PIO_APC_ROUT
 
     if (!probe_iosb_for_write( io ))
         return STATUS_ACCESS_VIOLATION;
+
+    switch (code & 3)
+    {
+    case METHOD_BUFFERED:
+        if (in_size && (!in_buffer || !virtual_check_buffer_for_read( in_buffer, in_size )))
+            return STATUS_ACCESS_VIOLATION;
+        if (out_size && (!out_buffer || !virtual_check_buffer_for_write( out_buffer, out_size )))
+            return STATUS_ACCESS_VIOLATION;
+        break;
+    case METHOD_IN_DIRECT:
+        if (in_size && (!in_buffer || !virtual_check_buffer_for_read( in_buffer, in_size )))
+            return STATUS_ACCESS_VIOLATION;
+        if (out_size && (!out_buffer || !virtual_check_buffer_for_read( out_buffer, out_size )))
+            return STATUS_ACCESS_VIOLATION;
+        break;
+    case METHOD_OUT_DIRECT:
+        if (in_size && (!in_buffer || !virtual_check_buffer_for_read( in_buffer, in_size )))
+            return STATUS_ACCESS_VIOLATION;
+        if (out_size && (!out_buffer || !virtual_check_buffer_for_write( out_buffer, out_size )))
+            return STATUS_ACCESS_VIOLATION;
+        break;
+    case METHOD_NEITHER:
+        break;
+    }
 
     /* some broken applications call this frequently with INVALID_HANDLE_VALUE,
      * and run slowly if we make a server call every time */
@@ -8109,7 +8276,11 @@ NTSTATUS WINAPI NtFsControlFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
                                   in_buffer, in_size, out_buffer, out_size );
 
     case FSCTL_IS_VOLUME_MOUNTED:
-        if (status == STATUS_BAD_DEVICE_TYPE || (type != FD_TYPE_FILE && type != FD_TYPE_DIR && type != FD_TYPE_DEVICE))
+        if (status == STATUS_BAD_DEVICE_TYPE)
+            return server_ioctl_file( handle, event, apc, apc_context, io, code,
+                                      in_buffer, in_size, out_buffer, out_size );
+        if (status) return status;
+        if (type != FD_TYPE_FILE && type != FD_TYPE_DIR && type != FD_TYPE_DEVICE)
             return STATUS_INVALID_DEVICE_REQUEST;
         if (event) NtResetEvent( event, NULL );
         status = STATUS_SUCCESS;
@@ -8275,12 +8446,18 @@ NTSTATUS WINAPI NtFsControlFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
             }
             else
             {
-                off_t cur = req_range.FileOffset.QuadPart;
-                off_t limit = req_range.FileOffset.QuadPart + req_range.Length.QuadPart;
+                ULONGLONG start_u = (ULONGLONG)req_range.FileOffset.QuadPart;
+                ULONGLONG len_u = (ULONGLONG)req_range.Length.QuadPart;
+                off_t saved_pos = lseek( fd, 0, SEEK_CUR );
+                off_t cur = (off_t)start_u;
+                off_t limit;
                 ULONG max_entries = out_size / sizeof(req_range);
                 ULONG count = 0;
 
-                if (limit < cur || limit > st.st_size) limit = st.st_size;
+                if (start_u > (ULONGLONG)st.st_size || len_u > (ULONGLONG)st.st_size - start_u)
+                    limit = st.st_size;
+                else
+                    limit = (off_t)(start_u + len_u);
                 out_ranges = out_buffer;
                 status = STATUS_SUCCESS;
 
@@ -8305,6 +8482,7 @@ NTSTATUS WINAPI NtFsControlFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
                     data_start = cur;
                     hole_start = limit;
 #endif
+                    if (hole_start <= data_start) break;
                     if (count >= max_entries)
                     {
                         status = STATUS_BUFFER_OVERFLOW;
@@ -8315,6 +8493,7 @@ NTSTATUS WINAPI NtFsControlFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
                     count++;
                     cur = hole_start;
                 }
+                if (saved_pos != (off_t)-1) lseek( fd, saved_pos, SEEK_SET );
                 size = count * sizeof(req_range);
             }
         }
@@ -8557,18 +8736,19 @@ NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void
 
     if (!io_status || !offset || !count) return STATUS_ACCESS_VIOLATION;
     if (((ULONG_PTR)offset & 3) || ((ULONG_PTR)count & 3)) return STATUS_DATATYPE_MISALIGNMENT;
-    if (in_wow64_call())
-    {
-        if (!io_status->Pointer || !virtual_check_buffer_for_write( io_status->Pointer, sizeof(IO_STATUS_BLOCK32) ))
-            return STATUS_ACCESS_VIOLATION;
-    }
-    else if (!virtual_check_buffer_for_write( io_status, sizeof(*io_status) ))
-        return STATUS_ACCESS_VIOLATION;
+    if (!probe_iosb_for_write( io_status )) return STATUS_ACCESS_VIOLATION;
     if (!virtual_check_buffer_for_read( offset, sizeof(*offset) ) ||
         !virtual_check_buffer_for_read( count, sizeof(*count) ))
         return STATUS_ACCESS_VIOLATION;
 
     if (apc_user && !apc && !warn++) FIXME( "I/O completion on lock not implemented yet\n" );
+
+    {
+        ACCESS_MASK granted = 0;
+        NTSTATUS acc_status = server_get_fd_info( file, &granted, NULL, NULL );
+        if (acc_status) return acc_status;
+        if (!(granted & (FILE_READ_DATA | FILE_WRITE_DATA))) return STATUS_ACCESS_DENIED;
+    }
 
     if (event)
     {
@@ -8640,13 +8820,7 @@ NTSTATUS WINAPI NtUnlockFile( HANDLE handle, IO_STATUS_BLOCK *io_status, LARGE_I
 
     if (!io_status || !offset || !count) return STATUS_ACCESS_VIOLATION;
     if (((ULONG_PTR)offset & 3) || ((ULONG_PTR)count & 3)) return STATUS_DATATYPE_MISALIGNMENT;
-    if (in_wow64_call())
-    {
-        if (!io_status->Pointer || !virtual_check_buffer_for_write( io_status->Pointer, sizeof(IO_STATUS_BLOCK32) ))
-            return STATUS_ACCESS_VIOLATION;
-    }
-    else if (!virtual_check_buffer_for_write( io_status, sizeof(*io_status) ))
-        return STATUS_ACCESS_VIOLATION;
+    if (!probe_iosb_for_write( io_status )) return STATUS_ACCESS_VIOLATION;
     if (!virtual_check_buffer_for_read( offset, sizeof(*offset) ) ||
         !virtual_check_buffer_for_read( count, sizeof(*count) ))
         return STATUS_ACCESS_VIOLATION;
@@ -9492,6 +9666,12 @@ NTSTATUS WINAPI NtQueryEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer,
            handle, io, buffer, length, single_entry, list, list_len, index, restart );
 
     if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
+    if (length && (!buffer || !virtual_check_buffer_for_write( buffer, length )))
+        return STATUS_ACCESS_VIOLATION;
+    if (list_len && (!list || !virtual_check_buffer_for_read( list, list_len )))
+        return STATUS_ACCESS_VIOLATION;
+    if (index && !virtual_check_buffer_for_read( index, sizeof(*index) ))
+        return STATUS_ACCESS_VIOLATION;
     if ((status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL )))
         return status;
     {
@@ -9549,6 +9729,16 @@ NTSTATUS WINAPI NtSetEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer, U
             return acc_status ? acc_status : STATUS_ACCESS_DENIED;
         }
     }
+    {
+        ULONG err_off = 0;
+        if (validate_ea_buffer( buffer, length, &err_off ))
+        {
+            if (needs_close) close( fd );
+            io->Status = STATUS_EA_LIST_INCONSISTENT;
+            io->Information = err_off;
+            return STATUS_EA_LIST_INCONSISTENT;
+        }
+    }
 
     if (xattr_fset( fd, XATTR_EA, buffer, length ) == -1)
     {
@@ -9592,7 +9782,7 @@ static void *put_object_type_info( OBJECT_TYPE_INFORMATION *p, struct object_typ
 static BOOL is_pseudo_handle( HANDLE handle )
 {
     LONG_PTR h = (LONG_PTR)handle;
-    return h == -1 || h == -2 || h == -4 || h == -5 || h == -6;
+    return h == -1 || h == -2 || h == -4 || h == -6;
 }
 
 /**************************************************************************

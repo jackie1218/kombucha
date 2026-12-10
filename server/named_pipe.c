@@ -1882,10 +1882,14 @@ DECL_HANDLER(create_named_pipe)
                 size_t group_len = group ? sid_len( group ) : 0;
                 size_t dacl_len = dacl ? dacl->size : 0;
                 struct security_descriptor *sd = mem_alloc( sizeof(*sd) + owner_len + group_len + dacl_len );
-                if (sd)
+                if (!sd)
+                {
+                    release_object( pipe );
+                    return;
+                }
                 {
                     char *ptr = (char *)(sd + 1);
-                    sd->control = SE_SELF_RELATIVE | (dacl_len ? SE_DACL_PRESENT : 0);
+                    sd->control = dacl_len ? SE_DACL_PRESENT : 0;
                     sd->owner_len = owner_len;
                     sd->group_len = group_len;
                     sd->sacl_len  = 0;

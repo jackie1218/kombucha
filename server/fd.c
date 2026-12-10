@@ -2511,7 +2511,8 @@ static void set_reparse_point( struct fd *fd, struct async *async )
         return;
     }
 
-    if (data_size < offsetof( REPARSE_DATA_BUFFER, GenericReparseBuffer ))
+    if (data_size < offsetof( REPARSE_DATA_BUFFER, GenericReparseBuffer ) ||
+        data_size > MAXIMUM_REPARSE_DATA_BUFFER_SIZE)
     {
         set_error( STATUS_INVALID_BUFFER_SIZE );
         return;
@@ -2531,13 +2532,28 @@ static void set_reparse_point( struct fd *fd, struct async *async )
 
     if (data->ReparseTag == IO_REPARSE_TAG_MOUNT_POINT)
     {
+        size_t hdr_size = offsetof( REPARSE_DATA_BUFFER, MountPointReparseBuffer.PathBuffer );
+        size_t path_len;
         if (!S_ISDIR(st.st_mode))
         {
             set_error( STATUS_NOT_A_DIRECTORY );
             return;
         }
-        if (data_size < offsetof( REPARSE_DATA_BUFFER, MountPointReparseBuffer.PathBuffer ) ||
-            !data->MountPointReparseBuffer.SubstituteNameLength)
+        if (data_size < hdr_size)
+        {
+            set_error( STATUS_IO_REPARSE_DATA_INVALID );
+            return;
+        }
+        path_len = data_size - hdr_size;
+        if (!data->MountPointReparseBuffer.SubstituteNameLength ||
+            (data->MountPointReparseBuffer.SubstituteNameOffset & 1) ||
+            (data->MountPointReparseBuffer.SubstituteNameLength & 1) ||
+            (data->MountPointReparseBuffer.PrintNameOffset & 1) ||
+            (data->MountPointReparseBuffer.PrintNameLength & 1) ||
+            (size_t)data->MountPointReparseBuffer.SubstituteNameOffset +
+                data->MountPointReparseBuffer.SubstituteNameLength > path_len ||
+            (size_t)data->MountPointReparseBuffer.PrintNameOffset +
+                data->MountPointReparseBuffer.PrintNameLength > path_len)
         {
             set_error( STATUS_IO_REPARSE_DATA_INVALID );
             return;
@@ -2545,13 +2561,28 @@ static void set_reparse_point( struct fd *fd, struct async *async )
     }
     else if (data->ReparseTag == IO_REPARSE_TAG_SYMLINK)
     {
+        size_t hdr_size = offsetof( REPARSE_DATA_BUFFER, SymbolicLinkReparseBuffer.PathBuffer );
+        size_t path_len;
         if (!S_ISDIR(st.st_mode) && st.st_size > 0)
         {
             set_error( STATUS_IO_REPARSE_DATA_INVALID );
             return;
         }
-        if (data_size < offsetof( REPARSE_DATA_BUFFER, SymbolicLinkReparseBuffer.PathBuffer ) ||
-            !data->SymbolicLinkReparseBuffer.SubstituteNameLength)
+        if (data_size < hdr_size)
+        {
+            set_error( STATUS_IO_REPARSE_DATA_INVALID );
+            return;
+        }
+        path_len = data_size - hdr_size;
+        if (!data->SymbolicLinkReparseBuffer.SubstituteNameLength ||
+            (data->SymbolicLinkReparseBuffer.SubstituteNameOffset & 1) ||
+            (data->SymbolicLinkReparseBuffer.SubstituteNameLength & 1) ||
+            (data->SymbolicLinkReparseBuffer.PrintNameOffset & 1) ||
+            (data->SymbolicLinkReparseBuffer.PrintNameLength & 1) ||
+            (size_t)data->SymbolicLinkReparseBuffer.SubstituteNameOffset +
+                data->SymbolicLinkReparseBuffer.SubstituteNameLength > path_len ||
+            (size_t)data->SymbolicLinkReparseBuffer.PrintNameOffset +
+                data->SymbolicLinkReparseBuffer.PrintNameLength > path_len)
         {
             set_error( STATUS_IO_REPARSE_DATA_INVALID );
             return;
@@ -2584,6 +2615,7 @@ static void set_reparse_point( struct fd *fd, struct async *async )
 
         if (rename( old_name, reparse_name ))
         {
+            file_set_error();
             free( reparse_name );
             return;
         }
@@ -3210,19 +3242,35 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
         return;
     }
 
-    LIST_FOR_EACH_ENTRY( fd_ptr, &fd->inode->open, struct fd, inode_entry )
     {
-        char *dup_u = (fd_ptr == fd) ? new_unix_name : strdup( new_unix_name );
-        WCHAR *dup_nt;
-        data_size_t dup_ntlen;
+        char *old_unix_name = fd->unix_name;
+        LIST_FOR_EACH_ENTRY( fd_ptr, &fd->inode->open, struct fd, inode_entry )
+        {
+            char *dup_u;
+            WCHAR *dup_nt;
+            data_size_t dup_ntlen;
 
-        if (!dup_u) continue;
-        dup_nt = dup_nt_name( root, nt_name, &dup_ntlen );
-        free( fd_ptr->nt_name );
-        fd_ptr->nt_name = dup_nt;
-        fd_ptr->nt_namelen = dup_nt ? dup_ntlen : 0;
-        free( fd_ptr->unix_name );
-        fd_ptr->closed->unix_name = fd_ptr->unix_name = dup_u;
+            if (fd_ptr == fd) continue;
+            if (!fd_ptr->unix_name || !old_unix_name || strcmp( fd_ptr->unix_name, old_unix_name )) continue;
+            dup_u = strdup( new_unix_name );
+            if (!dup_u) continue;
+            dup_nt = dup_nt_name( root, nt_name, &dup_ntlen );
+            free( fd_ptr->nt_name );
+            fd_ptr->nt_name = dup_nt;
+            fd_ptr->nt_namelen = dup_nt ? dup_ntlen : 0;
+            free( fd_ptr->unix_name );
+            fd_ptr->closed->unix_name = fd_ptr->unix_name = dup_u;
+        }
+        {
+            WCHAR *dup_nt;
+            data_size_t dup_ntlen;
+            dup_nt = dup_nt_name( root, nt_name, &dup_ntlen );
+            free( fd->nt_name );
+            fd->nt_name = dup_nt;
+            fd->nt_namelen = dup_nt ? dup_ntlen : 0;
+            free( old_unix_name );
+            fd->closed->unix_name = fd->unix_name = new_unix_name;
+        }
     }
     return;
 
