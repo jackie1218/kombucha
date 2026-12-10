@@ -59,6 +59,10 @@ static HANDLE   (WINAPI * pDbgUiGetThreadDebugObject)(void);
 static void     (WINAPI * pDbgUiSetThreadDebugObject)(HANDLE);
 static NTSTATUS (WINAPI * pNtSystemDebugControl)(SYSDBG_COMMAND,PVOID,ULONG,PVOID,ULONG,PULONG);
 static BOOLEAN  (WINAPI * pRtlIsProcessorFeaturePresent)(UINT);
+static NTSTATUS (WINAPI * pNtOpenProcess)(HANDLE *, ACCESS_MASK, const OBJECT_ATTRIBUTES *, const CLIENT_ID *);
+static NTSTATUS (WINAPI * pNtIsProcessInJob)(HANDLE, HANDLE);
+static NTSTATUS (WINAPI * pNtQueryInformationJobObject)(HANDLE, JOBOBJECTINFOCLASS, PVOID, ULONG, PULONG);
+static NTSTATUS (WINAPI * pNtQuerySystemEnvironmentValueEx)(PUNICODE_STRING, LPGUID, PVOID, PULONG, PULONG);
 
 static BOOL is_wow64;
 static BOOL old_wow64;
@@ -117,6 +121,10 @@ static void InitFunctionPtrs(void)
     NTDLL_GET_PROC(DbgUiSetThreadDebugObject);
     NTDLL_GET_PROC(NtSystemDebugControl);
     NTDLL_GET_PROC(RtlIsProcessorFeaturePresent);
+    NTDLL_GET_PROC(NtOpenProcess);
+    NTDLL_GET_PROC(NtIsProcessInJob);
+    NTDLL_GET_PROC(NtQueryInformationJobObject);
+    NTDLL_GET_PROC(NtQuerySystemEnvironmentValueEx);
 
     if (!IsWow64Process( GetCurrentProcess(), &is_wow64 )) is_wow64 = FALSE;
 
@@ -1924,7 +1932,7 @@ static void test_query_process_vm(void)
 
     status = NtQueryInformationProcess( GetCurrentProcess(), ProcessVmCounters, &pvi, 46, &ReturnLength);
     ok( status == STATUS_INFO_LENGTH_MISMATCH, "Expected STATUS_INFO_LENGTH_MISMATCH, got %08lx\n", status);
-    todo_wine_if(is_wow64) ok( ReturnLength == sizeof(VM_COUNTERS), "wrong size %ld\n", ReturnLength);
+    ok( ReturnLength == sizeof(VM_COUNTERS), "wrong size %ld\n", ReturnLength);
 
     /* Check if we have some return values */
     if (winetest_debug > 1)
@@ -2029,10 +2037,7 @@ static void test_query_process_io(void)
 
     /* Check if we have some return values */
     if (winetest_debug > 1) trace("OtherOperationCount : 0x%s\n", wine_dbgstr_longlong(pii.OtherOperationCount));
-    todo_wine
-    {
-        ok( pii.OtherOperationCount > 0, "Expected an OtherOperationCount > 0\n");
-    }
+    ok( pii.OtherOperationCount > 0, "Expected an OtherOperationCount > 0\n");
 }
 
 static void test_query_process_times(void)
@@ -2366,10 +2371,7 @@ static void test_query_process_handlecount(void)
 
     /* Check if we have some return values */
     if (winetest_debug > 1) trace("HandleCount : %ld\n", handlecount);
-    todo_wine
-    {
-        ok( handlecount > 0, "Expected some handles, got 0\n");
-    }
+    ok( handlecount > 0, "Expected some handles, got 0\n");
 }
 
 static void test_query_process_image_file_name(void)
@@ -3414,7 +3416,7 @@ static void test_priority(void)
     ok( status == STATUS_SUCCESS, "NtQueryInformationProcess failed after setting priority: %08lx\n", status );
     if (is_wow64)
     {
-        todo_wine ok( pbi.BasePriority == 0xcdcdcdcd, "got %#lx\n", pbi.BasePriority );
+        ok( pbi.BasePriority == 0xcdcdcdcd, "got %#lx\n", pbi.BasePriority );
         pbi.BasePriority = tbi.Priority - THREAD_PRIORITY_HIGHEST;
     }
     expected_nt_priority = pbi.BasePriority + THREAD_PRIORITY_HIGHEST;
@@ -3461,7 +3463,7 @@ static void test_priority(void)
     ok( status == STATUS_SUCCESS, "NtQueryInformationProcess failed after setting priority: %08lx\n", status );
     if (is_wow64)
     {
-        todo_wine ok( pbi.BasePriority == 0xcdcdcdcd, "got %#lx\n", pbi.BasePriority );
+        ok( pbi.BasePriority == 0xcdcdcdcd, "got %#lx\n", pbi.BasePriority );
         pbi.BasePriority = tbi.Priority - THREAD_PRIORITY_LOWEST;
     }
     expected_nt_priority = pbi.BasePriority + THREAD_PRIORITY_LOWEST;
@@ -3477,7 +3479,7 @@ static void test_priority(void)
     ok( status == STATUS_SUCCESS, "NtQueryInformationProcess failed after setting base priority: %08lx\n", status );
     if (is_wow64)
     {
-        todo_wine ok( pbi.BasePriority == 0xcdcdcdcd, "got %#lx\n", pbi.BasePriority );
+        ok( pbi.BasePriority == 0xcdcdcdcd, "got %#lx\n", pbi.BasePriority );
         pbi.BasePriority = process_base_priority;
     }
     ok( process_base_priority == pbi.BasePriority, "After setting, effective base priority (%ld) does not match expected base priority %ld.\n",
@@ -4346,12 +4348,12 @@ static void test_process_token(int argc, char **argv)
 
     token_info.Token = token;
     status = pNtSetInformationProcess( pi.hProcess, ProcessAccessToken, &token_info, sizeof(token_info) );
-    todo_wine ok( status == STATUS_TOKEN_ALREADY_IN_USE, "got %#lx\n", status );
+    ok( status == STATUS_TOKEN_ALREADY_IN_USE, "got %#lx\n", status );
 
     ret = DuplicateTokenEx( token, TOKEN_ALL_ACCESS, NULL, SecurityAnonymous, TokenImpersonation, &token_info.Token );
     ok( ret, "got error %lu\n", GetLastError() );
     status = pNtSetInformationProcess( pi.hProcess, ProcessAccessToken, &token_info, sizeof(token_info) );
-    todo_wine ok( status == STATUS_BAD_IMPERSONATION_LEVEL, "got %#lx\n", status );
+    ok( status == STATUS_BAD_IMPERSONATION_LEVEL, "got %#lx\n", status );
     CloseHandle( token_info.Token );
 
     ret = DuplicateTokenEx( token, TOKEN_QUERY, NULL, SecurityAnonymous, TokenPrimary, &token_info.Token );
@@ -4670,6 +4672,648 @@ static void test_process_parameters_flags( int argc, char **argv )
     RegDeleteKeyA( HKEY_LOCAL_MACHINE, keyname );
 }
 
+static void test_process_info_extended(void)
+{
+    NTSTATUS status;
+    ULONG ret_len, cookie1 = 0, cookie2 = 0, subsys = 0xdeadbeef;
+    char unaligned_buf[32];
+    PROCESS_EXTENDED_BASIC_INFORMATION pebi;
+    VM_COUNTERS_EX2 vm2;
+    PS_PROTECTION prot;
+    PROCESS_MITIGATION_POLICY_INFORMATION pol;
+    PROCESS_CYCLE_TIME_INFORMATION pcycle;
+    PROCESS_LEAP_SECOND_INFO leap;
+    PROCESS_POWER_THROTTLING_STATE pthrottling;
+    ULONGLONG seq = 0;
+    USHORT groups[4];
+    HANDLE h;
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name;
+    CLIENT_ID cid;
+
+    /* Validation precedence: misalignment checked before invalid class/handle/ret_len */
+    status = pNtQueryInformationProcess((HANDLE)0xdead, (PROCESSINFOCLASS)0x7fff,
+                                        unaligned_buf + 1, sizeof(ULONG), (ULONG *)0x1000);
+    ok(status == STATUS_DATATYPE_MISALIGNMENT, "misaligned query got %#lx\n", status);
+
+    /* len=0 with bad ret_len -> STATUS_ACCESS_VIOLATION */
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessBasicInformation,
+                                        NULL, 0, (ULONG *)0x1000);
+    ok(status == STATUS_ACCESS_VIOLATION, "bad ret_len got %#lx\n", status);
+
+    /* 1-byte alignment allowed for ProcessPriorityClass & ProcessProtectionInformation */
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessPriorityClass,
+                                        unaligned_buf + 1, sizeof(PROCESS_PRIORITY_CLASS), &ret_len);
+    ok(status == STATUS_SUCCESS, "1B-aligned ProcessPriorityClass got %#lx\n", status);
+    ok(ret_len == sizeof(PROCESS_PRIORITY_CLASS), "got ret_len %lu\n", ret_len);
+
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessProtectionInformation,
+                                        unaligned_buf + 1, sizeof(PS_PROTECTION), &ret_len);
+    ok(status == STATUS_SUCCESS, "1B-aligned ProcessProtectionInformation got %#lx\n", status);
+    ok(ret_len == sizeof(PS_PROTECTION), "got ret_len %lu\n", ret_len);
+
+    /* ProcessProtectionInformation len=0 validates handle */
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessProtectionInformation, NULL, 0, NULL);
+    ok(status == STATUS_SUCCESS, "ProcessProtectionInformation(0) valid handle got %#lx\n", status);
+    status = pNtQueryInformationProcess((HANDLE)0xdead, ProcessProtectionInformation, NULL, 0, NULL);
+    ok(status == STATUS_INVALID_HANDLE, "ProcessProtectionInformation(0) invalid handle got %#lx\n", status);
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessProtectionInformation, &prot, 2, NULL);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessProtectionInformation(2) got %#lx\n", status);
+
+    /* ProcessBasicInformation extended form (64B on x64 / 32B on x86) */
+    memset(&pebi, 0xaa, sizeof(pebi));
+    pebi.Size = sizeof(pebi);
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessBasicInformation, &pebi, sizeof(pebi), &ret_len);
+    ok(status == STATUS_SUCCESS, "extended ProcessBasicInformation got %#lx\n", status);
+    ok(ret_len == sizeof(pebi), "extended ProcessBasicInformation ret_len %lu != %Iu\n", ret_len, sizeof(pebi));
+    ok(pebi.Size == sizeof(pebi), "pebi.Size %Iu != %Iu\n", pebi.Size, sizeof(pebi));
+    ok(pebi.BasicInfo.UniqueProcessId == GetCurrentProcessId(), "pid %Iu != %lu\n",
+       pebi.BasicInfo.UniqueProcessId, GetCurrentProcessId());
+    ok(!!pebi.IsWow64Process == !!is_wow64, "IsWow64Process %u != %u\n", pebi.IsWow64Process, is_wow64);
+
+    /* Mismatched size must not clobber buffer */
+    memset(&pebi, 0x55, sizeof(pebi));
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessBasicInformation,
+                                        &pebi, sizeof(PROCESS_BASIC_INFORMATION) + 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "mismatched PBI got %#lx\n", status);
+    ok(*(ULONG *)&pebi == 0x55555555, "buffer clobbered on mismatch\n");
+
+    /* ProcessVmCounters VM_COUNTERS_EX2 (112B on x64 / 64B on x86) */
+    memset(&vm2, 0xaa, sizeof(vm2));
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessVmCounters, &vm2, sizeof(vm2), &ret_len);
+    ok(status == STATUS_SUCCESS, "VM_COUNTERS_EX2 got %#lx\n", status);
+    ok(ret_len == sizeof(vm2), "VM_COUNTERS_EX2 ret_len %lu != %Iu\n", ret_len, sizeof(vm2));
+    ok(vm2.CountersEx.WorkingSetSize > 0, "WorkingSetSize == 0\n");
+
+    memset(&vm2, 0xaa, sizeof(vm2));
+    status = pNtQueryInformationProcess((HANDLE)0xdead, ProcessVmCounters, &vm2, sizeof(vm2), NULL);
+    ok(status == STATUS_INVALID_HANDLE, "invalid handle VM_COUNTERS_EX2 got %#lx\n", status);
+    ok(vm2.CountersEx.PeakVirtualSize == (SIZE_T)(is_wow64 ? 0xaaaaaaaa : 0xaaaaaaaaaaaaaaaaULL) ||
+       *(ULONG *)&vm2 == 0xaaaaaaaa, "buffer clobbered on invalid handle\n");
+
+    /* ProcessCookie: non-current handle requires PROCESS_VM_WRITE (0x0020) */
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessCookie, &cookie1, sizeof(cookie1), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessCookie(self) got %#lx\n", status);
+    ok(ret_len == sizeof(cookie1) && cookie1 != 0, "cookie1 %#lx ret_len %lu\n", cookie1, ret_len);
+
+    h = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, GetCurrentProcessId());
+    ok(h != NULL, "OpenProcess(QUERY) failed: %lu\n", GetLastError());
+    if (h)
+    {
+        status = pNtQueryInformationProcess(h, ProcessCookie, &cookie2, sizeof(cookie2), &ret_len);
+        ok(status == STATUS_ACCESS_DENIED || status == STATUS_INVALID_PARAMETER,
+           "ProcessCookie(QUERY) got %#lx\n", status);
+        CloseHandle(h);
+    }
+    h = OpenProcess(PROCESS_VM_WRITE, FALSE, GetCurrentProcessId());
+    ok(h != NULL, "OpenProcess(VM_WRITE) failed: %lu\n", GetLastError());
+    if (h)
+    {
+        cookie2 = 0;
+        status = pNtQueryInformationProcess(h, ProcessCookie, &cookie2, sizeof(cookie2), &ret_len);
+        ok(status == STATUS_SUCCESS || broken(status == STATUS_INVALID_PARAMETER),
+           "ProcessCookie(VM_WRITE) got %#lx\n", status);
+        if (!status) ok(cookie2 == cookie1, "cookie mismatch %#lx != %#lx\n", cookie2, cookie1);
+        CloseHandle(h);
+    }
+
+    /* ProcessSubsystemInformation */
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSubsystemInformation, &subsys, sizeof(subsys), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessSubsystemInformation got %#lx\n", status);
+    ok(ret_len == sizeof(subsys) && subsys == SubsystemInformationTypeWin32,
+       "subsys %lu ret_len %lu\n", subsys, ret_len);
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSubsystemInformation, &subsys, 2, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessSubsystemInformation(2) got %#lx\n", status);
+
+    /* ProcessMitigationPolicy */
+    memset(&pol, 0, sizeof(pol));
+    pol.Policy = ProcessDEPPolicy;
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessMitigationPolicy, &pol, sizeof(pol), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessMitigationPolicy(DEP) got %#lx\n", status);
+    ok(ret_len == sizeof(pol), "ProcessMitigationPolicy ret_len %lu\n", ret_len);
+    pol.Policy = (PROCESS_MITIGATION_POLICY)99;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessMitigationPolicy, &pol, sizeof(pol), &ret_len);
+    ok(status == STATUS_INVALID_PARAMETER, "ProcessMitigationPolicy(99) got %#lx\n", status);
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessMitigationPolicy, &pol, 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessMitigationPolicy(4) got %#lx\n", status);
+
+    /* ProcessCommandLineInformation */
+    {
+        UNICODE_STRING small_us;
+        void *cmdbuf;
+        ret_len = 0;
+        status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessCommandLineInformation,
+                                            &small_us, sizeof(small_us), &ret_len);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessCommandLineInformation(small) got %#lx\n", status);
+        ok(ret_len >= sizeof(UNICODE_STRING) + sizeof(WCHAR), "unexpected cmdline ret_len %lu\n", ret_len);
+        cmdbuf = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, ret_len + 64);
+        if (cmdbuf)
+        {
+            UNICODE_STRING *us = cmdbuf;
+            status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessCommandLineInformation,
+                                                cmdbuf, ret_len + 64, &ret_len);
+            ok(status == STATUS_SUCCESS, "ProcessCommandLineInformation got %#lx\n", status);
+            ok(us->Buffer == (WCHAR *)(us + 1), "unexpected cmdline Buffer %p\n", us->Buffer);
+            ok(us->Buffer[us->Length / sizeof(WCHAR)] == 0, "cmdline not NUL-terminated\n");
+            HeapFree(GetProcessHeap(), 0, cmdbuf);
+        }
+    }
+
+    /* ProcessCycleTime */
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessCycleTime, &pcycle, sizeof(pcycle), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessCycleTime got %#lx\n", status);
+    ok(ret_len == sizeof(pcycle), "ProcessCycleTime ret_len %lu\n", ret_len);
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessCycleTime, &pcycle, 8, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessCycleTime(8) got %#lx\n", status);
+
+    /* ProcessGroupInformation */
+    memset(groups, 0xff, sizeof(groups));
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessGroupInformation, groups, sizeof(groups), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessGroupInformation got %#lx\n", status);
+    ok(ret_len >= sizeof(USHORT) && groups[0] == 0, "groups[0] %u ret_len %lu\n", groups[0], ret_len);
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessGroupInformation, groups, 1, &ret_len);
+    ok(status == STATUS_BUFFER_TOO_SMALL, "ProcessGroupInformation(1) got %#lx\n", status);
+    ok(ret_len >= sizeof(USHORT), "ProcessGroupInformation(1) ret_len %lu\n", ret_len);
+
+    /* ProcessDefaultCpuSetsInformation */
+    ret_len = 0xdeadbeef;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessDefaultCpuSetsInformation, NULL, 0, &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessDefaultCpuSetsInformation got %#lx\n", status);
+    ok(ret_len == 0, "ProcessDefaultCpuSetsInformation ret_len %lu\n", ret_len);
+
+    /* ProcessLeapSecondInformation */
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessLeapSecondInformation, &leap, sizeof(leap), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessLeapSecondInformation got %#lx\n", status);
+    ok(ret_len == sizeof(leap), "ProcessLeapSecondInformation ret_len %lu\n", ret_len);
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessLeapSecondInformation, &leap, 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessLeapSecondInformation(4) got %#lx\n", status);
+
+    /* ProcessPowerThrottlingState query + set */
+    memset(&pthrottling, 0, sizeof(pthrottling));
+    pthrottling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    pthrottling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    pthrottling.StateMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    h = OpenProcess(PROCESS_SET_LIMITED_INFORMATION, FALSE, GetCurrentProcessId());
+    ok(h != NULL, "OpenProcess(SET_LIMITED) failed: %lu\n", GetLastError());
+    if (h)
+    {
+        status = pNtSetInformationProcess(h, ProcessPowerThrottlingState, &pthrottling, sizeof(pthrottling));
+        ok(status == STATUS_SUCCESS, "Set ProcessPowerThrottlingState(SET_LIMITED) got %#lx\n", status);
+        CloseHandle(h);
+    }
+    memset(&pthrottling, 0, sizeof(pthrottling));
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessPowerThrottlingState,
+                                        &pthrottling, sizeof(pthrottling), &ret_len);
+    ok(status == STATUS_SUCCESS, "Query ProcessPowerThrottlingState got %#lx\n", status);
+    ok(ret_len == sizeof(pthrottling) && pthrottling.Version == PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+       "throttling version %lu ret_len %lu\n", pthrottling.Version, ret_len);
+    ok(pthrottling.StateMask == PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+       "throttling StateMask %#lx\n", pthrottling.StateMask);
+    /* Restore & test bad version / bad size */
+    pthrottling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    pthrottling.StateMask = 0;
+    pNtSetInformationProcess(GetCurrentProcess(), ProcessPowerThrottlingState, &pthrottling, sizeof(pthrottling));
+    pthrottling.Version = 99;
+    status = pNtSetInformationProcess(GetCurrentProcess(), ProcessPowerThrottlingState, &pthrottling, sizeof(pthrottling));
+    ok(status == STATUS_INVALID_PARAMETER, "bad throttling version got %#lx\n", status);
+    status = pNtSetInformationProcess(GetCurrentProcess(), ProcessPowerThrottlingState, &pthrottling, 4);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "bad throttling size got %#lx\n", status);
+
+    /* ProcessSequenceNumber */
+    ret_len = 0;
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSequenceNumber, &seq, sizeof(seq), &ret_len);
+    ok(status == STATUS_SUCCESS, "ProcessSequenceNumber got %#lx\n", status);
+    ok(ret_len == sizeof(seq) && seq > 0, "seq %s ret_len %lu\n", wine_dbgstr_longlong(seq), ret_len);
+    status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSequenceNumber, &seq, 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessSequenceNumber(4) got %#lx\n", status);
+
+    /* NtSetInformationProcess unknown class & size mismatch */
+    status = pNtSetInformationProcess(GetCurrentProcess(), (PROCESSINFOCLASS)0x7fff, &subsys, sizeof(subsys));
+    ok(status == STATUS_INVALID_INFO_CLASS, "Set unknown class got %#lx\n", status);
+    status = pNtSetInformationProcess(GetCurrentProcess(), ProcessDefaultHardErrorMode, &subsys, 2);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "Set HardErrorMode(2) got %#lx\n", status);
+
+    /* NtOpenProcess mutual exclusion & UniqueThread lookup */
+    if (pNtOpenProcess)
+    {
+        RtlInitUnicodeString(&name, L"\\Device\\Null");
+        InitializeObjectAttributes(&attr, &name, 0, 0, NULL);
+        cid.UniqueProcess = ULongToHandle(GetCurrentProcessId());
+        cid.UniqueThread = 0;
+        h = (HANDLE)0xdeadbeef;
+        status = pNtOpenProcess(&h, PROCESS_QUERY_LIMITED_INFORMATION, &attr, &cid);
+        ok(status == STATUS_INVALID_PARAMETER_MIX, "NtOpenProcess(name+cid) got %#lx\n", status);
+        ok(h == (HANDLE)0xdeadbeef, "NtOpenProcess clobbered handle to %p\n", h);
+
+        InitializeObjectAttributes(&attr, NULL, 0, 0, NULL);
+        cid.UniqueProcess = 0;
+        cid.UniqueThread = ULongToHandle(GetCurrentThreadId());
+        h = NULL;
+        status = pNtOpenProcess(&h, PROCESS_QUERY_LIMITED_INFORMATION, &attr, &cid);
+        ok(status == STATUS_SUCCESS, "NtOpenProcess(tid only) got %#lx\n", status);
+        if (!status)
+        {
+            ok(GetProcessId(h) == GetCurrentProcessId(), "opened wrong pid %lu\n", GetProcessId(h));
+            pNtClose(h);
+        }
+
+        cid.UniqueProcess = ULongToHandle(0x7ffffffc);
+        cid.UniqueThread = ULongToHandle(GetCurrentThreadId());
+        h = (HANDLE)0xdeadbeef;
+        status = pNtOpenProcess(&h, PROCESS_QUERY_LIMITED_INFORMATION, &attr, &cid);
+        ok(status == STATUS_INVALID_CID, "NtOpenProcess(wrong pid+tid) got %#lx\n", status);
+        ok(!h, "NtOpenProcess(wrong pid+tid) handle %p\n", h);
+    }
+
+    /* Job syscalls: NtIsProcessInJob access mask & NtQueryInformationJobObject(NULL) */
+    if (pNtIsProcessInJob)
+    {
+        h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentProcessId());
+        ok(h != NULL, "OpenProcess(LIMITED) failed: %lu\n", GetLastError());
+        if (h)
+        {
+            status = pNtIsProcessInJob(h, NULL);
+            ok(status == STATUS_PROCESS_NOT_IN_JOB || status == STATUS_PROCESS_IN_JOB,
+               "NtIsProcessInJob(LIMITED) got %#lx\n", status);
+            CloseHandle(h);
+        }
+        status = pNtIsProcessInJob(NULL, NULL);
+        ok(status == STATUS_INVALID_HANDLE, "NtIsProcessInJob(NULL) got %#lx\n", status);
+
+        if (pNtQueryInformationJobObject && pNtIsProcessInJob(GetCurrentProcess(), NULL) == STATUS_PROCESS_NOT_IN_JOB)
+        {
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION acct;
+            status = pNtQueryInformationJobObject(NULL, JobObjectBasicAccountingInformation,
+                                                  &acct, sizeof(acct), &ret_len);
+            ok(status == STATUS_ACCESS_DENIED, "NtQueryInformationJobObject(NULL) not in job got %#lx\n", status);
+        }
+    }
+}
+
+static void test_thread_info_extended(void)
+{
+    NTSTATUS status;
+    ULONG ret_len, val;
+    BYTE buf[128];
+    THREAD_BASIC_INFORMATION tbi;
+    KERNEL_USER_TIMES times;
+    void *start_addr;
+    GROUP_AFFINITY gaff;
+    PROCESSOR_NUMBER orig_pn, pn;
+    THREAD_CYCLE_TIME_INFORMATION tcycle;
+    THREAD_POWER_THROTTLING_STATE tthrottling;
+    THREAD_NAME_INFORMATION tname;
+    SYSTEM_BASIC_INFORMATION sbi;
+    HANDLE h_limited, h_open;
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name;
+    CLIENT_ID cid;
+
+    /* Strict exact sizes: no truncation, no sentinel or *ret_len clobber */
+    memset(buf, 0xaa, sizeof(buf));
+    ret_len = 0xdeadbeef;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadBasicInformation, buf, sizeof(tbi) - 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "TBI(small) got %#lx\n", status);
+    ok(buf[0] == 0xaa && ret_len == 0xdeadbeef, "TBI(small) clobbered buf/ret_len (%02x/%#lx)\n", buf[0], ret_len);
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadBasicInformation, buf, sizeof(tbi) + 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "TBI(large) got %#lx\n", status);
+    ok(buf[0] == 0xaa && ret_len == 0xdeadbeef, "TBI(large) clobbered buf/ret_len (%02x/%#lx)\n", buf[0], ret_len);
+
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadTimes, buf, sizeof(times) - 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ThreadTimes(small) got %#lx\n", status);
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadTimes, buf, sizeof(times) + 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ThreadTimes(large) got %#lx\n", status);
+
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadQuerySetWin32StartAddress, buf, sizeof(start_addr) + 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "StartAddress(large) got %#lx\n", status);
+
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadGroupInformation, buf, sizeof(gaff) - 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ThreadGroupInfo(small) got %#lx\n", status);
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadGroupInformation, buf, sizeof(gaff) + 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ThreadGroupInfo(large) got %#lx\n", status);
+
+    /* ThreadAmILastThread ignores handle completely */
+    val = 0xdeadbeef;
+    ret_len = 0;
+    status = pNtQueryInformationThread((HANDLE)0xdead, ThreadAmILastThread, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS, "ThreadAmILastThread(bad handle) got %#lx\n", status);
+    ok(ret_len == sizeof(val) && (val == 0 || val == 1), "val %#lx ret_len %lu\n", val, ret_len);
+
+    /* ThreadIsIoPending NULL buffer -> STATUS_ACCESS_VIOLATION */
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadIsIoPending, NULL, sizeof(ULONG), NULL);
+    ok(status == STATUS_ACCESS_VIOLATION, "ThreadIsIoPending(NULL) got %#lx\n", status);
+
+    /* ThreadSuspendCount writes *ret_len */
+    val = 0xdeadbeef;
+    ret_len = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadSuspendCount, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS, "ThreadSuspendCount got %#lx\n", status);
+    ok(ret_len == sizeof(val) && val == 0, "suspend count %lu ret_len %lu\n", val, ret_len);
+
+    /* ThreadNameInformation: invalid handle error preserved & short buffer does not overflow */
+    status = pNtQueryInformationThread((HANDLE)0xdead, ThreadNameInformation, NULL, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "ThreadNameInformation(bad handle, 0) got %#lx\n", status);
+
+    memset(buf, 0x55, sizeof(buf));
+    ret_len = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadNameInformation, buf, 4, &ret_len);
+    ok(status == STATUS_BUFFER_TOO_SMALL, "ThreadNameInformation(len=4) got %#lx\n", status);
+    ok(ret_len >= sizeof(THREAD_NAME_INFORMATION), "ThreadNameInformation(len=4) ret_len %lu\n", ret_len);
+    ok(buf[4] == 0x55 && buf[15] == 0x55, "ThreadNameInformation(len=4) overflowed buffer!\n");
+
+    /* ThreadIdealProcessorEx query + IN/OUT set (native + WoW64) */
+    memset(&orig_pn, 0xaa, sizeof(orig_pn));
+    ret_len = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &orig_pn, sizeof(orig_pn), &ret_len);
+    ok(status == STATUS_SUCCESS, "Query ThreadIdealProcessorEx got %#lx\n", status);
+    ok(ret_len == sizeof(orig_pn) && orig_pn.Group == 0 && orig_pn.Reserved == 0,
+       "orig_pn {%u,%u,%u} ret_len %lu\n", orig_pn.Group, orig_pn.Number, orig_pn.Reserved, ret_len);
+
+    memset(&sbi, 0, sizeof(sbi));
+    pNtQuerySystemInformation(SystemBasicInformation, &sbi, sizeof(sbi), NULL);
+
+    pn.Group = 0;
+    pn.Number = 0;
+    pn.Reserved = 0;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &pn, sizeof(pn));
+    ok(status == STATUS_SUCCESS, "Set ThreadIdealProcessorEx(0) got %#lx\n", status);
+    ok(pn.Group == orig_pn.Group && pn.Number == orig_pn.Number && pn.Reserved == 0,
+       "IN/OUT prev pn {%u,%u,%u} != orig {%u,%u,%u}\n",
+       pn.Group, pn.Number, pn.Reserved, orig_pn.Group, orig_pn.Number, orig_pn.Reserved);
+
+    if (sbi.NumberOfProcessors >= 2)
+    {
+        pn.Group = 0;
+        pn.Number = 1;
+        pn.Reserved = 0;
+        status = pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &pn, sizeof(pn));
+        ok(status == STATUS_SUCCESS, "Set ThreadIdealProcessorEx(1) got %#lx\n", status);
+        ok(pn.Number == 0, "expected prev Number 0, got %u\n", pn.Number);
+
+        pn.Group = 0;
+        pn.Number = is_wow64 ? 64 : MAXIMUM_PROCESSORS;
+        pn.Reserved = 0;
+        status = pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &pn, sizeof(pn));
+        ok(status == STATUS_SUCCESS, "Set ThreadIdealProcessorEx(MAX) got %#lx\n", status);
+        ok(pn.Number == 1, "expected queried Number 1, got %u\n", pn.Number);
+    }
+
+    /* Invalid Reserved / Number / size rejected */
+    pn.Group = 0;
+    pn.Number = 0;
+    pn.Reserved = 1;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &pn, sizeof(pn));
+    ok(status == STATUS_INVALID_PARAMETER, "ThreadIdealProcessorEx(Reserved=1) got %#lx\n", status);
+    pn.Reserved = 0;
+    pn.Number = (is_wow64 ? 64 : MAXIMUM_PROCESSORS) + 1;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &pn, sizeof(pn));
+    ok(status == STATUS_INVALID_PARAMETER, "ThreadIdealProcessorEx(Number>MAX) got %#lx\n", status);
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &pn, 2);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ThreadIdealProcessorEx(len=2) got %#lx\n", status);
+    /* Restore original ideal processor */
+    pNtSetInformationThread(GetCurrentThread(), ThreadIdealProcessorEx, &orig_pn, sizeof(orig_pn));
+
+    /* ThreadCycleTime */
+    ret_len = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadCycleTime, &tcycle, sizeof(tcycle), &ret_len);
+    ok(status == STATUS_SUCCESS, "ThreadCycleTime got %#lx\n", status);
+    ok(ret_len == sizeof(tcycle), "ThreadCycleTime ret_len %lu\n", ret_len);
+
+    /* ThreadDynamicCodePolicyInfo */
+    val = 0xdeadbeef;
+    ret_len = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadDynamicCodePolicyInfo, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS, "Query ThreadDynamicCodePolicyInfo got %#lx\n", status);
+    ok(ret_len == sizeof(val) && val == 0, "DynamicCodePolicy %lu ret_len %lu\n", val, ret_len);
+    val = 1;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadDynamicCodePolicyInfo, &val, sizeof(val));
+    ok(status == STATUS_SUCCESS, "Set ThreadDynamicCodePolicyInfo(1) got %#lx\n", status);
+    val = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadDynamicCodePolicyInfo, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 1, "DynamicCodePolicy after set(1): %#lx val=%lu\n", status, val);
+    val = 0;
+    pNtSetInformationThread(GetCurrentThread(), ThreadDynamicCodePolicyInfo, &val, sizeof(val));
+    val = 2;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadDynamicCodePolicyInfo, &val, sizeof(val));
+    ok(status == STATUS_INVALID_PARAMETER, "Set ThreadDynamicCodePolicyInfo(2) got %#lx\n", status);
+
+    /* ThreadPowerThrottlingState */
+    memset(&tthrottling, 0, sizeof(tthrottling));
+    tthrottling.Version = 1; /* THREAD_POWER_THROTTLING_CURRENT_VERSION */
+    tthrottling.ControlMask = 1; /* THREAD_POWER_THROTTLING_EXECUTION_SPEED */
+    tthrottling.StateMask = 1;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadPowerThrottlingState, &tthrottling, sizeof(tthrottling));
+    ok(status == STATUS_SUCCESS, "Set ThreadPowerThrottlingState got %#lx\n", status);
+    memset(&tthrottling, 0, sizeof(tthrottling));
+    ret_len = 0;
+    status = pNtQueryInformationThread(GetCurrentThread(), ThreadPowerThrottlingState, &tthrottling, sizeof(tthrottling), &ret_len);
+    ok(status == STATUS_SUCCESS && ret_len == sizeof(tthrottling), "Query ThreadPowerThrottlingState got %#lx (%lu)\n", status, ret_len);
+    ok(tthrottling.StateMask == 1, "got StateMask %#lx\n", tthrottling.StateMask);
+    tthrottling.ControlMask = 1;
+    tthrottling.StateMask = 0;
+    pNtSetInformationThread(GetCurrentThread(), ThreadPowerThrottlingState, &tthrottling, sizeof(tthrottling));
+    tthrottling.Version = 99;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadPowerThrottlingState, &tthrottling, sizeof(tthrottling));
+    ok(status == STATUS_INVALID_PARAMETER, "bad thread throttling version got %#lx\n", status);
+
+    /* THREAD_SET_LIMITED_INFORMATION (0x0400) vs THREAD_SET_INFORMATION (0x0020) */
+    h_limited = OpenThread(THREAD_SET_LIMITED_INFORMATION, FALSE, GetCurrentThreadId());
+    ok(h_limited != NULL, "OpenThread(SET_LIMITED) failed: %lu\n", GetLastError());
+    if (h_limited)
+    {
+        ULONG boost = 0;
+        ULONG_PTR aff = 1;
+        status = pNtSetInformationThread(h_limited, ThreadPriorityBoost, &boost, sizeof(boost));
+        ok(status == STATUS_SUCCESS, "ThreadPriorityBoost(SET_LIMITED) got %#lx\n", status);
+        status = pNtSetInformationThread(h_limited, ThreadAffinityMask, &aff, sizeof(aff));
+        ok(status == STATUS_SUCCESS, "ThreadAffinityMask(SET_LIMITED) got %#lx\n", status);
+        /* Restore full affinity */
+        aff = get_affinity_mask(sbi.NumberOfProcessors);
+        pNtSetInformationThread(GetCurrentThread(), ThreadAffinityMask, &aff, sizeof(aff));
+
+        /* ThreadIdealProcessorEx requires full THREAD_SET_INFORMATION */
+        pn = orig_pn;
+        status = pNtSetInformationThread(h_limited, ThreadIdealProcessorEx, &pn, sizeof(pn));
+        ok(status == STATUS_ACCESS_DENIED, "ThreadIdealProcessorEx(SET_LIMITED) got %#lx\n", status);
+        CloseHandle(h_limited);
+    }
+
+    /* NtSetInformationThread ThreadNameInformation validation + unknown class */
+    tname.ThreadName.Length = 3;
+    tname.ThreadName.MaximumLength = 6;
+    tname.ThreadName.Buffer = (WCHAR *)L"ab";
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadNameInformation, &tname, sizeof(tname));
+    ok(status == STATUS_INVALID_PARAMETER, "ThreadName(odd len) got %#lx\n", status);
+    tname.ThreadName.Length = 6;
+    tname.ThreadName.MaximumLength = 4;
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadNameInformation, &tname, sizeof(tname));
+    ok(status == STATUS_INVALID_PARAMETER, "ThreadName(len>max) got %#lx\n", status);
+    tname.ThreadName.Length = 2;
+    tname.ThreadName.MaximumLength = 4;
+    tname.ThreadName.Buffer = (WCHAR *)(buf + 1);
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadNameInformation, &tname, sizeof(tname));
+    ok(status == STATUS_DATATYPE_MISALIGNMENT, "ThreadName(odd buffer) got %#lx\n", status);
+
+    status = pNtSetInformationThread(GetCurrentThread(), (THREADINFOCLASS)0x7fff, &val, sizeof(val));
+    ok(status == STATUS_INVALID_INFO_CLASS, "SetThread unknown class got %#lx\n", status);
+    status = pNtSetInformationThread(GetCurrentThread(), ThreadPriority, &val, 2);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "SetThread ThreadPriority(2) got %#lx\n", status);
+
+    /* NtOpenThread mutual exclusion & wrong PID */
+    if (pNtOpenThread)
+    {
+        RtlInitUnicodeString(&name, L"\\Device\\Null");
+        InitializeObjectAttributes(&attr, &name, 0, 0, NULL);
+        cid.UniqueProcess = 0;
+        cid.UniqueThread = ULongToHandle(GetCurrentThreadId());
+        h_open = (HANDLE)0xdeadbeef;
+        status = pNtOpenThread(&h_open, THREAD_QUERY_LIMITED_INFORMATION, &attr, &cid);
+        ok(status == STATUS_INVALID_PARAMETER_MIX, "NtOpenThread(name+cid) got %#lx\n", status);
+        ok(h_open == (HANDLE)0xdeadbeef, "NtOpenThread clobbered handle to %p\n", h_open);
+
+        InitializeObjectAttributes(&attr, NULL, 0, 0, NULL);
+        cid.UniqueProcess = ULongToHandle(0x7ffffffc);
+        cid.UniqueThread = ULongToHandle(GetCurrentThreadId());
+        h_open = (HANDLE)0xdeadbeef;
+        status = pNtOpenThread(&h_open, THREAD_QUERY_LIMITED_INFORMATION, &attr, &cid);
+        ok(status == STATUS_INVALID_CID, "NtOpenThread(wrong pid) got %#lx\n", status);
+        ok(!h_open, "NtOpenThread(wrong pid) handle %p\n", h_open);
+    }
+}
+
+static void test_system_info_extended(void)
+{
+    NTSTATUS status;
+    ULONG ret_len, val = 0;
+    BYTE buf[128];
+    SYSTEM_BASIC_INFORMATION sbi;
+    SYSTEM_PROCESS_ID_INFORMATION pid_info;
+    SYSTEM_LEAP_SECOND_INFORMATION sys_leap;
+    SYSTEM_SPECULATION_CONTROL_INFORMATION spec_ctrl;
+    SYSTEM_SHADOW_STACK_INFORMATION shstk;
+    SYSTEM_POLICY_INFORMATION sys_pol;
+
+    memset(&sbi, 0, sizeof(sbi));
+    status = pNtQuerySystemInformation(SystemBasicInformation, &sbi, sizeof(sbi), NULL);
+    ok(status == STATUS_SUCCESS, "SystemBasicInformation got %#lx\n", status);
+
+    /* NtSetSystemInformation unknown class -> STATUS_INVALID_INFO_CLASS */
+    status = pNtSetSystemInformation((SYSTEM_INFORMATION_CLASS)0x7fff, &val, sizeof(val));
+    ok(status == STATUS_INVALID_INFO_CLASS, "NtSetSystemInformation(0x7fff) got %#lx\n", status);
+
+    /* SystemTimeOfDayInformation edge cases */
+    ret_len = 0xdeadbeef;
+    status = pNtQuerySystemInformation(SystemTimeOfDayInformation, NULL, 0, &ret_len);
+    ok(status == STATUS_SUCCESS, "TimeOfDay(NULL, 0) got %#lx\n", status);
+    ok(ret_len == 0, "TimeOfDay(NULL, 0) ret_len %lu\n", ret_len);
+
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemTimeOfDayInformation, buf, 64, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "TimeOfDay(64) got %#lx\n", status);
+    ok(ret_len == sizeof(SYSTEM_TIMEOFDAY_INFORMATION), "TimeOfDay(64) ret_len %lu\n", ret_len);
+
+    /* SystemProcessorPerformanceInformation non-multiple rejection */
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemProcessorPerformanceInformation, buf, 50, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcPerf(50) got %#lx\n", status);
+    ok(ret_len == sbi.NumberOfProcessors * sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION),
+       "ProcPerf(50) ret_len %lu != %Iu\n",
+       ret_len, sbi.NumberOfProcessors * sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION));
+
+    /* SystemProcessorIdleCycleTimeInformation tiny & partial fill */
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemProcessorIdleCycleTimeInformation, buf, 4, &ret_len);
+    ok(status == STATUS_BUFFER_TOO_SMALL, "IdleCycleTime(4) got %#lx\n", status);
+    if (sbi.NumberOfProcessors >= 2)
+    {
+        ULONG64 idle_buf[2] = { 0xaaaaaaaaaaaaaaaaULL, 0xbbbbbbbbbbbbbbbbULL };
+        ret_len = 0;
+        status = pNtQuerySystemInformation(SystemProcessorIdleCycleTimeInformation,
+                                           idle_buf, sizeof(ULONG64), &ret_len);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "IdleCycleTime(8) got %#lx\n", status);
+        ok(ret_len == sbi.NumberOfProcessors * sizeof(ULONG64), "IdleCycleTime(8) ret_len %lu\n", ret_len);
+        ok(idle_buf[0] != 0xaaaaaaaaaaaaaaaaULL, "IdleCycleTime(8) did not partial-fill entry 0\n");
+        ok(idle_buf[1] == 0xbbbbbbbbbbbbbbbbULL, "IdleCycleTime(8) overflowed into entry 1\n");
+    }
+
+    /* SystemProcessIdInformation strict size, odd MaximumLength & odd Buffer */
+    memset(&pid_info, 0, sizeof(pid_info));
+    pid_info.ProcessId = GetCurrentProcessId();
+    status = pNtQuerySystemInformation(SystemProcessIdInformation, buf, sizeof(pid_info) + 8, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessIdInfo(large) got %#lx\n", status);
+
+    pid_info.ImageName.MaximumLength = 3;
+    pid_info.ImageName.Buffer = (WCHAR *)buf;
+    status = pNtQuerySystemInformation(SystemProcessIdInformation, &pid_info, sizeof(pid_info), &ret_len);
+    ok(status == STATUS_INVALID_PARAMETER, "ProcessIdInfo(odd max) got %#lx\n", status);
+
+    pid_info.ImageName.MaximumLength = 4;
+    pid_info.ImageName.Buffer = (WCHAR *)(buf + 1);
+    status = pNtQuerySystemInformation(SystemProcessIdInformation, &pid_info, sizeof(pid_info), &ret_len);
+    ok(status == STATUS_DATATYPE_MISALIGNMENT, "ProcessIdInfo(odd buf) got %#lx\n", status);
+
+    /* SystemLeapSecondInformation exact size */
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemLeapSecondInformation, &sys_leap, sizeof(sys_leap), &ret_len);
+    ok(status == STATUS_SUCCESS, "SystemLeapSecondInformation got %#lx\n", status);
+    ok(ret_len == sizeof(sys_leap), "SystemLeapSecondInformation ret_len %lu\n", ret_len);
+    status = pNtQuerySystemInformation(SystemLeapSecondInformation, buf, sizeof(sys_leap) + 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "SystemLeapSecondInformation(12) got %#lx\n", status);
+
+    /* Win10/11 classes: SecureBoot (1B aligned), SpeculationControl, ShadowStack, Policy */
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemSecureBootInformation, buf + 1, sizeof(SYSTEM_SECUREBOOT_INFORMATION), &ret_len);
+    ok(status == STATUS_SUCCESS, "SystemSecureBootInformation got %#lx\n", status);
+    ok(ret_len == sizeof(SYSTEM_SECUREBOOT_INFORMATION), "SecureBoot ret_len %lu\n", ret_len);
+    status = pNtQuerySystemInformation(SystemSecureBootInformation, buf, 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "SecureBoot(4) got %#lx\n", status);
+
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemSpeculationControlInformation, &spec_ctrl, sizeof(spec_ctrl), &ret_len);
+    ok(status == STATUS_SUCCESS, "SystemSpeculationControlInformation got %#lx\n", status);
+    ok(ret_len == sizeof(spec_ctrl), "SpeculationControl ret_len %lu\n", ret_len);
+    status = pNtQuerySystemInformation(SystemSpeculationControlInformation, &spec_ctrl, 2, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "SpeculationControl(2) got %#lx\n", status);
+
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemShadowStackInformation, &shstk, sizeof(shstk), &ret_len);
+    ok(status == STATUS_SUCCESS, "SystemShadowStackInformation got %#lx\n", status);
+    ok(ret_len == sizeof(shstk), "ShadowStack ret_len %lu\n", ret_len);
+    status = pNtQuerySystemInformation(SystemShadowStackInformation, &shstk, 2, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "ShadowStack(2) got %#lx\n", status);
+
+    memset(&sys_pol, 0, sizeof(sys_pol));
+    ret_len = 0;
+    status = pNtQuerySystemInformation(SystemPolicyInformation, &sys_pol, sizeof(sys_pol), &ret_len);
+    ok(status == STATUS_SUCCESS || status == STATUS_NOT_IMPLEMENTED, "SystemPolicyInformation got %#lx\n", status);
+    if (!status) ok(ret_len == sizeof(sys_pol), "SystemPolicyInformation ret_len %lu\n", ret_len);
+    status = pNtQuerySystemInformation(SystemPolicyInformation, &sys_pol, 4, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "SystemPolicyInformation(4) got %#lx\n", status);
+
+    /* NtQuerySystemEnvironmentValueEx requires SeSystemEnvironmentPrivilege */
+    if (pNtQuerySystemEnvironmentValueEx)
+    {
+        UNICODE_STRING env_name;
+        GUID guid = { 0 };
+        ULONG env_len = sizeof(buf);
+        RtlInitUnicodeString(&env_name, L"BootOrder");
+        status = pNtQuerySystemEnvironmentValueEx(&env_name, &guid, buf, &env_len, NULL);
+        ok(status == STATUS_PRIVILEGE_NOT_HELD, "NtQuerySystemEnvironmentValueEx got %#lx\n", status);
+    }
+}
+
 START_TEST(info)
 {
     char **argv;
@@ -4754,4 +5398,7 @@ START_TEST(info)
     test_process_id();
     test_processor_idle_cycle_time();
     test_process_parameters_flags(argc, argv);
+    test_process_info_extended();
+    test_thread_info_extended();
+    test_system_info_extended();
 }

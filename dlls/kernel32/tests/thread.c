@@ -108,6 +108,12 @@ static PVOID (WINAPI *pRtlAddVectoredExceptionHandler)(ULONG,PVECTORED_EXCEPTION
 static ULONG (WINAPI *pRtlRemoveVectoredExceptionHandler)(PVOID);
 static NTSTATUS (WINAPI *pNtQueryInformationThread)(HANDLE,THREADINFOCLASS,PVOID,ULONG,PULONG);
 static DWORD (WINAPI *pRtlGetThreadErrorMode)(void);
+static NTSTATUS (WINAPI *pNtTerminateThread)(HANDLE,NTSTATUS);
+static NTSTATUS (WINAPI *pNtSuspendThread)(HANDLE,PULONG);
+static NTSTATUS (WINAPI *pNtResumeThread)(HANDLE,PULONG);
+static NTSTATUS (WINAPI *pNtAlertThread)(HANDLE);
+static NTSTATUS (WINAPI *pNtAlertResumeThread)(HANDLE,PULONG);
+static NTSTATUS (WINAPI *pNtDelayExecution)(BOOLEAN,const LARGE_INTEGER *);
 
 static HANDLE create_target_process(const char *arg)
 {
@@ -2494,7 +2500,6 @@ static void test_thread_info(void)
             break;
 
         case ThreadIsIoPending:
-            todo_wine
             ok(status == STATUS_ACCESS_DENIED, "for info %lu expected STATUS_ACCESS_DENIED, got %08lx (ret_len %lu)\n", i, status, ret_len);
             break;
 
@@ -2776,6 +2781,12 @@ static void init_funcs(void)
        X(NtSetInformationThread);
        X(RtlAddVectoredExceptionHandler);
        X(RtlRemoveVectoredExceptionHandler);
+       X(NtTerminateThread);
+       X(NtSuspendThread);
+       X(NtResumeThread);
+       X(NtAlertThread);
+       X(NtAlertResumeThread);
+       X(NtDelayExecution);
    }
 #undef X
 }
@@ -2874,6 +2885,189 @@ static void test_CreateRemoteThreadEx_affinity(void)
     }
 }
 
+static DWORD WINAPI terminate_null_worker(void *arg)
+{
+    NTSTATUS status = pNtTerminateThread(NULL, 0x1234);
+    /* Should never return in a multi-threaded process */
+    ok(0, "NtTerminateThread(NULL) returned %#lx in multi-threaded process\n", status);
+    return 0x9999;
+}
+
+struct alert_worker_args
+{
+    HANDLE ready_event;
+    NTSTATUS wait_status;
+};
+
+static DWORD WINAPI alert_wait_worker(void *arg)
+{
+    struct alert_worker_args *a = arg;
+    LARGE_INTEGER timeout;
+
+    timeout.QuadPart = (LONGLONG)-50000000; /* 5 seconds */
+    SetEvent(a->ready_event);
+    a->wait_status = pNtDelayExecution(TRUE, &timeout);
+    return 0;
+}
+
+static DWORD WINAPI alert_resume_worker(void *arg)
+{
+    struct alert_worker_args *a = arg;
+    LARGE_INTEGER timeout;
+
+    timeout.QuadPart = (LONGLONG)-50000000; /* 5 seconds */
+    SetEvent(a->ready_event);
+    /* Wait briefly for parent to suspend & alert-resume us, or enter alertable delay directly */
+    while (WaitForSingleObject(a->ready_event, 0) == WAIT_OBJECT_0) Sleep(1);
+    a->wait_status = pNtDelayExecution(TRUE, &timeout);
+    return 0;
+}
+
+static void test_nt_thread_lifecycle_alerts(void)
+{
+    struct alert_worker_args wargs;
+    HANDLE thread, h_resume, h_limited, h_alert, child;
+    LARGE_INTEGER timeout;
+    ULONG prev_count;
+    DWORD tid, exit_code, wait_res;
+    NTSTATUS status;
+
+    if (!pNtTerminateThread || !pNtSuspendThread || !pNtResumeThread ||
+        !pNtAlertThread || !pNtAlertResumeThread || !pNtDelayExecution || !pOpenThread)
+    {
+        win_skip("NT thread lifecycle/alert functions not available\n");
+        return;
+    }
+
+    /* NtTerminateThread(NULL, code) terminates current thread in multi-threaded process */
+    thread = CreateThread(NULL, 0, terminate_null_worker, NULL, 0, &tid);
+    ok(thread != NULL, "CreateThread failed: %lu\n", GetLastError());
+    wait_res = WaitForSingleObject(thread, 5000);
+    ok(wait_res == WAIT_OBJECT_0, "worker did not terminate: %lu\n", wait_res);
+    exit_code = 0;
+    ok(GetExitCodeThread(thread, &exit_code), "GetExitCodeThread failed: %lu\n", GetLastError());
+    ok(exit_code == 0x1234, "expected exit code 0x1234, got %#lx\n", exit_code);
+
+    /* NtSuspendThread on terminated thread -> STATUS_THREAD_IS_TERMINATING */
+    prev_count = 0xdeadbeef;
+    status = pNtSuspendThread(thread, &prev_count);
+    ok(status == STATUS_THREAD_IS_TERMINATING, "expected STATUS_THREAD_IS_TERMINATING, got %#lx\n", status);
+    ok(prev_count == 0xdeadbeef, "prev_count modified to %#lx\n", prev_count);
+    CloseHandle(thread);
+
+    /* NtSuspendThread / NtResumeThread probe count pointer before handle lookup */
+    status = pNtSuspendThread((HANDLE)0xdead, (ULONG *)0x1000);
+    ok(status == STATUS_ACCESS_VIOLATION, "expected STATUS_ACCESS_VIOLATION, got %#lx\n", status);
+    status = pNtResumeThread((HANDLE)0xdead, (ULONG *)0x1000);
+    ok(status == STATUS_ACCESS_VIOLATION, "expected STATUS_ACCESS_VIOLATION, got %#lx\n", status);
+
+    /* NtTerminateThread(NULL, 0) in a single-threaded child process -> STATUS_CANT_TERMINATE_SELF */
+    child = create_target_process("terminate_null");
+    if (child)
+    {
+        wait_res = WaitForSingleObject(child, 10000);
+        ok(wait_res == WAIT_OBJECT_0, "child timed out: %lu\n", wait_res);
+        exit_code = 0;
+        ok(GetExitCodeProcess(child, &exit_code), "GetExitCodeProcess failed: %lu\n", GetLastError());
+        ok(exit_code == 0x42, "expected child exit code 0x42 (STATUS_CANT_TERMINATE_SELF), got %#lx\n", exit_code);
+        CloseHandle(child);
+    }
+
+    /* NtResumeThread accepts THREAD_RESUME (0x1000) alone; NtSuspendThread rejects it */
+    wargs.ready_event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    wargs.wait_status = STATUS_UNSUCCESSFUL;
+    thread = CreateThread(NULL, 0, alert_wait_worker, &wargs, CREATE_SUSPENDED, &tid);
+    ok(thread != NULL, "CreateThread failed: %lu\n", GetLastError());
+
+    h_resume = pOpenThread(THREAD_RESUME, FALSE, tid);
+    ok(h_resume != NULL, "OpenThread(THREAD_RESUME) failed: %lu\n", GetLastError());
+    if (h_resume)
+    {
+        status = pNtSuspendThread(h_resume, &prev_count);
+        ok(status == STATUS_ACCESS_DENIED, "NtSuspendThread(THREAD_RESUME) got %#lx\n", status);
+
+        prev_count = 0xdeadbeef;
+        status = pNtResumeThread(h_resume, &prev_count);
+        ok(status == STATUS_SUCCESS, "NtResumeThread(THREAD_RESUME) got %#lx\n", status);
+        ok(prev_count == 1, "expected prev_count 1, got %lu\n", prev_count);
+        CloseHandle(h_resume);
+    }
+    else
+    {
+        ResumeThread(thread);
+    }
+    /* Wait until worker is past LdrInitializeThunk and in alertable wait, then alert it */
+    WaitForSingleObject(wargs.ready_event, 5000);
+    Sleep(30);
+    status = pNtAlertThread(thread);
+    ok(status == STATUS_SUCCESS, "NtAlertThread got %#lx\n", status);
+    wait_res = WaitForSingleObject(thread, 5000);
+    ok(wait_res == WAIT_OBJECT_0, "worker did not exit: %lu\n", wait_res);
+    ok(wargs.wait_status == STATUS_ALERTED, "expected STATUS_ALERTED, got %#lx\n", wargs.wait_status);
+    CloseHandle(thread);
+
+    /* NtAlertThread access check: THREAD_QUERY_LIMITED_INFORMATION lacks THREAD_ALERT (0x4) */
+    h_limited = pOpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentThreadId());
+    ok(h_limited != NULL, "OpenThread(LIMITED) failed: %lu\n", GetLastError());
+    if (h_limited)
+    {
+        status = pNtAlertThread(h_limited);
+        ok(status == STATUS_ACCESS_DENIED, "NtAlertThread(LIMITED) got %#lx\n", status);
+        CloseHandle(h_limited);
+    }
+
+    /* NtAlertThread with THREAD_ALERT (0x4) sets sticky alert consumed by NtDelayExecution(TRUE) */
+    h_alert = pOpenThread(0x0004 /* THREAD_ALERT */, FALSE, GetCurrentThreadId());
+    ok(h_alert != NULL, "OpenThread(THREAD_ALERT) failed: %lu\n", GetLastError());
+    if (h_alert)
+    {
+        status = pNtAlertThread(h_alert);
+        ok(status == STATUS_SUCCESS, "NtAlertThread(THREAD_ALERT) got %#lx\n", status);
+        timeout.QuadPart = (LONGLONG)-50000000;
+        status = pNtDelayExecution(TRUE, &timeout);
+        ok(status == STATUS_ALERTED, "NtDelayExecution after sticky alert got %#lx\n", status);
+
+        /* Alert should have been consumed; short alertable delay now completes normally */
+        timeout.QuadPart = (LONGLONG)-10000; /* 1ms */
+        status = pNtDelayExecution(TRUE, &timeout);
+        ok(status == STATUS_SUCCESS, "second NtDelayExecution got %#lx\n", status);
+        CloseHandle(h_alert);
+    }
+
+    /* NtAlertThread wakes another thread blocked in alertable wait */
+    ResetEvent(wargs.ready_event);
+    wargs.wait_status = STATUS_UNSUCCESSFUL;
+    thread = CreateThread(NULL, 0, alert_wait_worker, &wargs, 0, &tid);
+    ok(thread != NULL, "CreateThread failed: %lu\n", GetLastError());
+    WaitForSingleObject(wargs.ready_event, 5000);
+    Sleep(30);
+    status = pNtAlertThread(thread);
+    ok(status == STATUS_SUCCESS, "NtAlertThread(worker) got %#lx\n", status);
+    wait_res = WaitForSingleObject(thread, 5000);
+    ok(wait_res == WAIT_OBJECT_0, "alerted worker did not wake: %lu\n", wait_res);
+    ok(wargs.wait_status == STATUS_ALERTED, "expected STATUS_ALERTED, got %#lx\n", wargs.wait_status);
+    CloseHandle(thread);
+
+    /* NtAlertResumeThread alerts and decrements suspend count (after LdrInitializeThunk) */
+    ResetEvent(wargs.ready_event);
+    wargs.wait_status = STATUS_UNSUCCESSFUL;
+    thread = CreateThread(NULL, 0, alert_resume_worker, &wargs, 0, &tid);
+    ok(thread != NULL, "CreateThread failed: %lu\n", GetLastError());
+    WaitForSingleObject(wargs.ready_event, 5000);
+    status = pNtSuspendThread(thread, &prev_count);
+    ok(status == STATUS_SUCCESS && prev_count == 0, "NtSuspendThread got %#lx (%lu)\n", status, prev_count);
+    ResetEvent(wargs.ready_event);
+    prev_count = 0xdeadbeef;
+    status = pNtAlertResumeThread(thread, &prev_count);
+    ok(status == STATUS_SUCCESS, "NtAlertResumeThread got %#lx\n", status);
+    ok(prev_count == 1, "expected prev_count 1, got %lu\n", prev_count);
+    wait_res = WaitForSingleObject(thread, 5000);
+    ok(wait_res == WAIT_OBJECT_0, "alert-resumed worker did not wake: %lu\n", wait_res);
+    ok(wargs.wait_status == STATUS_ALERTED, "expected STATUS_ALERTED, got %#lx\n", wargs.wait_status);
+    CloseHandle(thread);
+    CloseHandle(wargs.ready_event);
+}
+
 START_TEST(thread)
 {
    int argc;
@@ -2884,6 +3078,11 @@ START_TEST(thread)
 
    if (argc >= 3)
    {
+       if (!strcmp(argv[2], "terminate_null"))
+       {
+           NTSTATUS st = pNtTerminateThread ? pNtTerminateThread(NULL, 0) : STATUS_NOT_IMPLEMENTED;
+           ExitProcess(st == STATUS_CANT_TERMINATE_SELF ? 0x42 : (DWORD)st);
+       }
        if (!strcmp(argv[2], "sleep"))
        {
            HANDLE hAddrEvents[2];
@@ -2936,6 +3135,7 @@ START_TEST(thread)
    test_thread_actctx();
    test_thread_description();
    test_CreateRemoteThreadEx_affinity();
+   test_nt_thread_lifecycle_alerts();
 
    test_threadpool();
 }

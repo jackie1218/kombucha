@@ -3451,6 +3451,130 @@ static void test_arm64ec(void)
 #endif
 }
 
+static void test_syscall_stubs_and_thunks(void)
+{
+    HMODULE hntdll = GetModuleHandleA("ntdll.dll");
+    NTSTATUS (WINAPI *pNtTraceEvent)(HANDLE, ULONG, ULONG, void *);
+    NTSTATUS (WINAPI *pNtWaitForMultipleObjects32)(ULONG, const LONG *, WAIT_TYPE, BOOLEAN, const LARGE_INTEGER *);
+    NTSTATUS (WINAPI *pNtApphelpCacheControl)(ULONG, void *);
+    NTSTATUS (WINAPI *pNtCreateProcessEx)(HANDLE *, ACCESS_MASK, OBJECT_ATTRIBUTES *, HANDLE, ULONG, HANDLE, HANDLE, HANDLE, BOOLEAN);
+    NTSTATUS status;
+    HANDLE event;
+    LONG handle32;
+
+    pNtTraceEvent = (void *)GetProcAddress(hntdll, "NtTraceEvent");
+    pNtWaitForMultipleObjects32 = (void *)GetProcAddress(hntdll, "NtWaitForMultipleObjects32");
+    pNtApphelpCacheControl = (void *)GetProcAddress(hntdll, "NtApphelpCacheControl");
+    pNtCreateProcessEx = (void *)GetProcAddress(hntdll, "NtCreateProcessEx");
+
+    if (pNtTraceEvent)
+    {
+        status = pNtTraceEvent(NULL, 0, 0, NULL);
+        ok(status == STATUS_INVALID_HANDLE || status == STATUS_INVALID_PARAMETER,
+           "NtTraceEvent(NULL) got %#lx\n", status);
+    }
+
+    if (pNtWaitForMultipleObjects32)
+    {
+        status = pNtWaitForMultipleObjects32(0, NULL, WaitAny, FALSE, NULL);
+        ok(status == STATUS_INVALID_PARAMETER_1, "NtWaitForMultipleObjects32(0) got %#lx\n", status);
+
+        event = CreateEventA(NULL, TRUE, TRUE, NULL);
+        ok(event != NULL, "CreateEvent failed: %lu\n", GetLastError());
+        handle32 = HandleToLong(event);
+        status = pNtWaitForMultipleObjects32(1, &handle32, WaitAny, FALSE, NULL);
+        ok(status == STATUS_WAIT_0, "NtWaitForMultipleObjects32(signaled) got %#lx\n", status);
+        CloseHandle(event);
+    }
+
+    if (pNtApphelpCacheControl)
+    {
+        status = pNtApphelpCacheControl(0xdead, NULL);
+        ok(status == STATUS_INVALID_PARAMETER || status == STATUS_NOT_SUPPORTED ||
+           status == STATUS_ACCESS_DENIED || status == STATUS_NOT_IMPLEMENTED,
+           "NtApphelpCacheControl(0xdead) got %#lx\n", status);
+    }
+
+    if (pNtCreateProcessEx)
+    {
+        status = pNtCreateProcessEx(NULL, 0, NULL, NULL, 0, NULL, NULL, NULL, FALSE);
+        ok(status == STATUS_ACCESS_VIOLATION || status == STATUS_INVALID_PARAMETER ||
+           status == STATUS_NOT_IMPLEMENTED,
+           "NtCreateProcessEx(NULL) got %#lx\n", status);
+    }
+
+#ifndef _WIN64
+    if (is_wow64 && pNtQuerySystemInformation && pNtQuerySystemInformationEx)
+    {
+        ULONG ret_len = 0, len;
+        DWORD rel;
+        void *buf;
+
+        /* WoW64 SystemModuleInformation size & thunk check */
+        ret_len = 0xdeadbeef;
+        status = pNtQuerySystemInformation(SystemModuleInformation, NULL, 0, &ret_len);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "SystemModuleInformation(0) got %#lx\n", status);
+        ok(ret_len >= offsetof(RTL_PROCESS_MODULES, Modules) && ret_len != 0xdeadbeef,
+           "SystemModuleInformation(0) unexpected ret_len %lu\n", ret_len);
+        len = ret_len + 4096;
+        buf = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len);
+        ok(buf != NULL, "HeapAlloc failed\n");
+        if (buf)
+        {
+            RTL_PROCESS_MODULES *mods = buf;
+            status = pNtQuerySystemInformation(SystemModuleInformation, buf, len, &ret_len);
+            ok(status == STATUS_SUCCESS, "SystemModuleInformation got %#lx\n", status);
+            ok(ret_len == offsetof(RTL_PROCESS_MODULES, Modules[mods->ModulesCount]),
+               "SystemModuleInformation ret_len %lu != expected %Iu (count %lu)\n",
+               ret_len, offsetof(RTL_PROCESS_MODULES, Modules[mods->ModulesCount]), mods->ModulesCount);
+            HeapFree(GetProcessHeap(), 0, buf);
+        }
+
+        /* WoW64 SystemModuleInformationEx size & thunk check */
+        ret_len = 0xdeadbeef;
+        status = pNtQuerySystemInformation(SystemModuleInformationEx, NULL, 0, &ret_len);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH || status == STATUS_SUCCESS,
+           "SystemModuleInformationEx(0) got %#lx\n", status);
+        ok(ret_len >= sizeof(USHORT) && ret_len != 0xdeadbeef,
+           "SystemModuleInformationEx(0) unexpected ret_len %lu\n", ret_len);
+        len = ret_len + 4096;
+        buf = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, len);
+        if (buf)
+        {
+            status = pNtQuerySystemInformation(SystemModuleInformationEx, buf, len, &ret_len);
+            ok(status == STATUS_SUCCESS, "SystemModuleInformationEx got %#lx\n", status);
+            HeapFree(GetProcessHeap(), 0, buf);
+        }
+
+        /* WoW64 SystemLogicalProcessorInformationEx passes 4-byte DWORD relation, not handle */
+        rel = RelationAll;
+        ret_len = 0;
+        status = pNtQuerySystemInformationEx(SystemLogicalProcessorInformationEx, &rel, sizeof(rel),
+                                             NULL, 0, &ret_len);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "SystemLogicalProcessorInformationEx(0) got %#lx\n", status);
+        ok(ret_len >= sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX),
+           "SystemLogicalProcessorInformationEx ret_len %lu\n", ret_len);
+        buf = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, ret_len);
+        if (buf)
+        {
+            SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *ex = buf;
+            status = pNtQuerySystemInformationEx(SystemLogicalProcessorInformationEx, &rel, sizeof(rel),
+                                                 buf, ret_len, &ret_len);
+            ok(status == STATUS_SUCCESS, "SystemLogicalProcessorInformationEx got %#lx\n", status);
+            ok(ex->Size > 0 && ex->Size <= ret_len, "unexpected ex->Size %lu (ret_len %lu)\n", ex->Size, ret_len);
+            HeapFree(GetProcessHeap(), 0, buf);
+        }
+
+        /* Faulting WoW64 syscall unwinds cleanly and preserves TEB32->LastErrorValue */
+        SetLastError(0x12345);
+        status = NtQueryInformationProcess(GetCurrentProcess(), ProcessBasicInformation,
+                                           (void *)0x1000, sizeof(PROCESS_BASIC_INFORMATION), NULL);
+        ok(status == STATUS_ACCESS_VIOLATION, "faulting syscall got %#lx\n", status);
+        ok(GetLastError() == 0x12345, "LastError clobbered to %#lx\n", GetLastError());
+    }
+#endif
+}
+
 START_TEST(wow64)
 {
     init();
@@ -3475,5 +3599,6 @@ START_TEST(wow64)
     test_memory_notifications();
     test_cpu_area();
     test_exception_dispatcher();
+    test_syscall_stubs_and_thunks();
     test_arm64ec();
 }

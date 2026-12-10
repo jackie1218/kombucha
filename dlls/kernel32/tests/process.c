@@ -4389,7 +4389,6 @@ static void test_process_info(HANDLE hproc)
                 ok(status == STATUS_SUCCESS || status == STATUS_INVALID_PARAMETER,
                     "for info %lu, got %08lx (ret_len %lu)\n", i, status, ret_len);
             else
-                todo_wine
                 ok(status == STATUS_ACCESS_DENIED,
                     "for info %lu expected STATUS_ACCESS_DENIED, got %08lx (ret_len %lu)\n", i, status, ret_len);
             break;
