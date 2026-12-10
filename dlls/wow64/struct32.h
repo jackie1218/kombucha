@@ -226,6 +226,13 @@ typedef struct
 
 typedef struct
 {
+    ULONG Size;
+    PROCESS_BASIC_INFORMATION32 BasicInfo;
+    ULONG Flags;
+} PROCESS_EXTENDED_BASIC_INFORMATION32;
+
+typedef struct
+{
     ULONG ReserveSize;
     ULONG ZeroBits;
     ULONG StackBase;
@@ -484,6 +491,13 @@ typedef struct
     ULONG PeakPagefileUsage;
     ULONG PrivateUsage;
 } VM_COUNTERS_EX32;
+
+typedef struct
+{
+    VM_COUNTERS_EX32 CountersEx;
+    ULONG PrivateWorkingSetSize;
+    ULONGLONG SharedCommitUsage;
+} VM_COUNTERS_EX2_32;
 
 typedef struct
 {

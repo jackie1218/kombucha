@@ -58,6 +58,13 @@ struct process
     int                  user_threads;    /* number of user threads running in this process */
     timeout_t            start_time;      /* absolute time at process start */
     timeout_t            end_time;        /* absolute time at process end */
+    timeout_t            sequence_number; /* unique monotonic process sequence number */
+    unsigned int         cookie;          /* per-process random non-zero cookie */
+    unsigned int         error_mode;      /* default hard error mode */
+    unsigned int         power_throttling_control; /* power throttling control mask */
+    unsigned int         power_throttling_state;   /* power throttling state mask */
+    unsigned int         io_priority;     /* IO priority hint */
+    unsigned int         page_priority;   /* memory page priority */
     affinity_t           affinity;        /* process affinity mask */
     int                  priority;        /* priority class */
     int                  base_priority;   /* base priority to calculate thread priority */

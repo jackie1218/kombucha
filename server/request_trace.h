@@ -200,6 +200,7 @@ static void dump_terminate_thread_reply( const struct terminate_thread_reply *re
 static void dump_get_process_info_request( const struct get_process_info_request *req )
 {
     fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", access=%08x", req->access );
 }
 
 static void dump_get_process_info_reply( const struct get_process_info_reply *req )
@@ -217,6 +218,25 @@ static void dump_get_process_info_reply( const struct get_process_info_reply *re
     fprintf( stderr, ", disable_boost=%04x", req->disable_boost );
     fprintf( stderr, ", machine=%04x", req->machine );
     dump_varargs_pe_image_info( ", image=", cur_size );
+}
+
+static void dump_get_process_extended_info_request( const struct get_process_extended_info_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", access=%08x", req->access );
+}
+
+static void dump_get_process_extended_info_reply( const struct get_process_extended_info_reply *req )
+{
+    dump_timeout( " sequence_number=", &req->sequence_number );
+    fprintf( stderr, ", handle_count=%08x", req->handle_count );
+    fprintf( stderr, ", cookie=%08x", req->cookie );
+    fprintf( stderr, ", error_mode=%08x", req->error_mode );
+    fprintf( stderr, ", flags=%08x", req->flags );
+    fprintf( stderr, ", power_throttling_control=%08x", req->power_throttling_control );
+    fprintf( stderr, ", power_throttling_state=%08x", req->power_throttling_state );
+    fprintf( stderr, ", io_priority=%08x", req->io_priority );
+    fprintf( stderr, ", page_priority=%08x", req->page_priority );
 }
 
 static void dump_get_process_debug_info_request( const struct get_process_debug_info_request *req )
@@ -267,6 +287,10 @@ static void dump_set_process_info_request( const struct set_process_info_request
     fprintf( stderr, ", base_priority=%d", req->base_priority );
     fprintf( stderr, ", disable_boost=%d", req->disable_boost );
     fprintf( stderr, ", token=%04x", req->token );
+    fprintf( stderr, ", error_mode=%08x", req->error_mode );
+    fprintf( stderr, ", debug_flags=%08x", req->debug_flags );
+    fprintf( stderr, ", power_throttling_control=%08x", req->power_throttling_control );
+    fprintf( stderr, ", power_throttling_state=%08x", req->power_throttling_state );
     fprintf( stderr, ", mask=%d", req->mask );
 }
 
@@ -420,6 +444,7 @@ static void dump_set_object_permanence_request( const struct set_object_permanen
 static void dump_open_process_request( const struct open_process_request *req )
 {
     fprintf( stderr, " pid=%04x", req->pid );
+    fprintf( stderr, ", tid=%04x", req->tid );
     fprintf( stderr, ", access=%08x", req->access );
     fprintf( stderr, ", attributes=%08x", req->attributes );
 }
@@ -3775,6 +3800,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_terminate_process_request,
     (dump_func)dump_terminate_thread_request,
     (dump_func)dump_get_process_info_request,
+    (dump_func)dump_get_process_extended_info_request,
     (dump_func)dump_get_process_debug_info_request,
     (dump_func)dump_get_process_image_name_request,
     (dump_func)dump_get_process_vm_counters_request,
@@ -4106,6 +4132,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_terminate_process_reply,
     (dump_func)dump_terminate_thread_reply,
     (dump_func)dump_get_process_info_reply,
+    (dump_func)dump_get_process_extended_info_reply,
     (dump_func)dump_get_process_debug_info_reply,
     (dump_func)dump_get_process_image_name_reply,
     (dump_func)dump_get_process_vm_counters_reply,
@@ -4437,6 +4464,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "terminate_process",
     "terminate_thread",
     "get_process_info",
+    "get_process_extended_info",
     "get_process_debug_info",
     "get_process_image_name",
     "get_process_vm_counters",

@@ -1302,6 +1302,8 @@ struct get_process_info_request
 {
     struct request_header __header;
     obj_handle_t handle;
+    unsigned int access;
+    char __pad_20[4];
 };
 struct get_process_info_reply
 {
@@ -1320,6 +1322,31 @@ struct get_process_info_reply
     unsigned short machine;
     /* VARARG(image,pe_image_info); */
 };
+
+
+
+struct get_process_extended_info_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    unsigned int access;
+    char __pad_20[4];
+};
+struct get_process_extended_info_reply
+{
+    struct reply_header __header;
+    timeout_t    sequence_number;
+    unsigned int handle_count;
+    unsigned int cookie;
+    unsigned int error_mode;
+    unsigned int flags;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int io_priority;
+    unsigned int page_priority;
+};
+#define GET_PROCESS_INFO_FLAG_TERMINATING 0x01
+#define GET_PROCESS_INFO_FLAG_WOW64       0x02
 
 
 
@@ -1382,18 +1409,25 @@ struct set_process_info_request
     int          base_priority;
     int          disable_boost;
     obj_handle_t token;
+    unsigned int error_mode;
+    unsigned int debug_flags;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
     int          mask;
-    char __pad_44[4];
+    char __pad_60[4];
 };
 struct set_process_info_reply
 {
     struct reply_header __header;
 };
-#define SET_PROCESS_INFO_PRIORITY      0x01
-#define SET_PROCESS_INFO_BASE_PRIORITY 0x02
-#define SET_PROCESS_INFO_DISABLE_BOOST 0x04
-#define SET_PROCESS_INFO_AFFINITY      0x08
-#define SET_PROCESS_INFO_TOKEN         0x10
+#define SET_PROCESS_INFO_PRIORITY         0x01
+#define SET_PROCESS_INFO_BASE_PRIORITY    0x02
+#define SET_PROCESS_INFO_DISABLE_BOOST    0x04
+#define SET_PROCESS_INFO_AFFINITY         0x08
+#define SET_PROCESS_INFO_TOKEN            0x10
+#define SET_PROCESS_INFO_ERROR_MODE       0x20
+#define SET_PROCESS_INFO_DEBUG_FLAGS      0x40
+#define SET_PROCESS_INFO_POWER_THROTTLING 0x80
 
 
 
@@ -1627,8 +1661,10 @@ struct open_process_request
 {
     struct request_header __header;
     process_id_t pid;
+    thread_id_t  tid;
     unsigned int access;
     unsigned int attributes;
+    char __pad_28[4];
 };
 struct open_process_reply
 {
@@ -6632,6 +6668,7 @@ enum request
     REQ_terminate_process,
     REQ_terminate_thread,
     REQ_get_process_info,
+    REQ_get_process_extended_info,
     REQ_get_process_debug_info,
     REQ_get_process_image_name,
     REQ_get_process_vm_counters,
@@ -6966,6 +7003,7 @@ union generic_request
     struct terminate_process_request terminate_process_request;
     struct terminate_thread_request terminate_thread_request;
     struct get_process_info_request get_process_info_request;
+    struct get_process_extended_info_request get_process_extended_info_request;
     struct get_process_debug_info_request get_process_debug_info_request;
     struct get_process_image_name_request get_process_image_name_request;
     struct get_process_vm_counters_request get_process_vm_counters_request;
@@ -7298,6 +7336,7 @@ union generic_reply
     struct terminate_process_reply terminate_process_reply;
     struct terminate_thread_reply terminate_thread_reply;
     struct get_process_info_reply get_process_info_reply;
+    struct get_process_extended_info_reply get_process_extended_info_reply;
     struct get_process_debug_info_reply get_process_debug_info_reply;
     struct get_process_image_name_reply get_process_image_name_reply;
     struct get_process_vm_counters_reply get_process_vm_counters_reply;
@@ -7617,6 +7656,6 @@ union generic_reply
     struct compare_tokens_reply compare_tokens_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 1003
+#define SERVER_PROTOCOL_VERSION 1004
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

@@ -595,6 +595,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
                                 const struct security_descriptor *sd, const obj_handle_t *handles,
                                 unsigned int handle_count, struct token *token )
 {
+    static timeout_t next_sequence_number = 1;
     struct process *process;
 
     if (!(process = alloc_object( &process_ops )))
@@ -623,6 +624,13 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
     process->is_system       = 0;
     process->debug_children  = 1;
     process->is_terminating  = 0;
+    process->sequence_number = next_sequence_number++;
+    process->cookie          = 0;
+    process->error_mode      = 0;
+    process->power_throttling_control = 0;
+    process->power_throttling_state   = 0;
+    process->io_priority     = 2;
+    process->page_priority   = 5;
     process->imagelen        = 0;
     process->image           = NULL;
     process->job             = NULL;
@@ -664,6 +672,10 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
         close( fd );
         goto error;
     }
+    process->cookie = (unsigned int)(current_time ^ (current_time >> 32) ^
+                                     ((unsigned int)process->id * 2654435761u) ^
+                                     (unsigned int)process->sequence_number);
+    if (!process->cookie) process->cookie = 0x5a5a5a5au;
     if (!(process->msg_fd = create_anonymous_fd( &process_fd_ops, fd, &process->obj, 0 ))) goto error;
     if (!(process->sync = create_internal_sync( 1, 0 ))) goto error;
 
@@ -1448,8 +1460,29 @@ DECL_HANDLER(init_process_done)
 /* open a handle to a process */
 DECL_HANDLER(open_process)
 {
-    struct process *process = get_process_from_id( req->pid );
+    struct process *process = NULL;
     reply->handle = 0;
+    if (req->tid)
+    {
+        struct thread *thread = get_thread_from_id( req->tid );
+        if (!thread)
+        {
+            set_error( STATUS_INVALID_CID );
+            return;
+        }
+        if (req->pid && thread->process->id != req->pid)
+        {
+            release_object( thread );
+            set_error( STATUS_INVALID_CID );
+            return;
+        }
+        process = (struct process *)grab_object( thread->process );
+        release_object( thread );
+    }
+    else
+    {
+        process = get_process_from_id( req->pid );
+    }
     if (process)
     {
         reply->handle = alloc_handle( current->process, process, req->access, req->attributes );
@@ -1484,8 +1517,9 @@ DECL_HANDLER(terminate_process)
 DECL_HANDLER(get_process_info)
 {
     struct process *process;
+    unsigned int access = req->access ? req->access : PROCESS_QUERY_LIMITED_INFORMATION;
 
-    if ((process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION )))
+    if ((process = get_process_from_handle( req->handle, access )))
     {
         reply->pid              = get_process_id( process );
         reply->ppid             = process->parent_id;
@@ -1508,12 +1542,35 @@ DECL_HANDLER(get_process_info)
     }
 }
 
+/* fetch extended information about a process */
+DECL_HANDLER(get_process_extended_info)
+{
+    struct process *process;
+    unsigned int access = req->access ? req->access : PROCESS_QUERY_LIMITED_INFORMATION;
+
+    if ((process = get_process_from_handle( req->handle, access )))
+    {
+        reply->sequence_number          = process->sequence_number;
+        reply->handle_count             = get_handle_table_count( process );
+        reply->cookie                   = process->cookie;
+        reply->error_mode               = process->error_mode;
+        reply->flags                    = 0;
+        if (process->is_terminating) reply->flags |= GET_PROCESS_INFO_FLAG_TERMINATING;
+        if (is_wow64_process( process )) reply->flags |= GET_PROCESS_INFO_FLAG_WOW64;
+        reply->power_throttling_control = process->power_throttling_control;
+        reply->power_throttling_state   = process->power_throttling_state;
+        reply->io_priority              = process->io_priority;
+        reply->page_priority            = process->page_priority;
+        release_object( process );
+    }
+}
+
 /* retrieve debug information about a process */
 DECL_HANDLER(get_process_debug_info)
 {
     struct process *process;
 
-    if (!(process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION ))) return;
+    if (!(process = get_process_from_handle( req->handle, PROCESS_QUERY_INFORMATION ))) return;
 
     reply->debug_children = process->debug_children;
     if (!process->debug_obj) set_error( STATUS_PORT_NOT_SET );
@@ -1636,8 +1693,6 @@ static void set_process_priority( struct process *process, int priority )
 {
     int base_priority;
 
-    process->priority = priority;
-
     switch (priority)
     {
     case PROCESS_PRIOCLASS_IDLE:
@@ -1659,9 +1714,11 @@ static void set_process_priority( struct process *process, int priority )
         base_priority = 24;
         break;
     default:
-        base_priority = 8;
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
     }
 
+    process->priority = priority;
     set_process_base_priority( process, base_priority );
 }
 
@@ -1699,21 +1756,49 @@ static void set_process_affinity( struct process *process, affinity_t affinity )
 DECL_HANDLER(set_process_info)
 {
     struct process *process;
+    unsigned int access = (req->mask == SET_PROCESS_INFO_POWER_THROTTLING) ?
+                          PROCESS_SET_LIMITED_INFORMATION : PROCESS_SET_INFORMATION;
 
-    if ((process = get_process_from_handle( req->handle, PROCESS_SET_INFORMATION )))
+    if ((process = get_process_from_handle( req->handle, access )))
     {
         if (req->mask & SET_PROCESS_INFO_PRIORITY) set_process_priority( process, req->priority );
         if (req->mask & SET_PROCESS_INFO_BASE_PRIORITY) set_process_base_priority( process, req->base_priority );
         if (req->mask & SET_PROCESS_INFO_DISABLE_BOOST) set_process_disable_boost( process, req->disable_boost );
         if (req->mask & SET_PROCESS_INFO_AFFINITY) set_process_affinity( process, req->affinity );
+        if (req->mask & SET_PROCESS_INFO_ERROR_MODE) process->error_mode = req->error_mode;
+        if (req->mask & SET_PROCESS_INFO_DEBUG_FLAGS) process->debug_children = !!(req->debug_flags & 1);
+        if (req->mask & SET_PROCESS_INFO_POWER_THROTTLING)
+        {
+            process->power_throttling_control = req->power_throttling_control;
+            process->power_throttling_state   = req->power_throttling_state;
+        }
         if (req->mask & SET_PROCESS_INFO_TOKEN)
         {
             struct token *token;
 
             if ((token = get_token_obj( current->process, req->token, TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY )))
             {
-                release_object( process->token );
-                process->token = token;
+                struct process *p;
+                int in_use = 0;
+
+                LIST_FOR_EACH_ENTRY( p, &process_list, struct process, entry )
+                {
+                    if (p->token == token)
+                    {
+                        in_use = 1;
+                        break;
+                    }
+                }
+                if (in_use)
+                {
+                    release_object( token );
+                    set_error( STATUS_TOKEN_ALREADY_IN_USE );
+                }
+                else
+                {
+                    release_object( process->token );
+                    process->token = token;
+                }
             }
         }
         release_object( process );
@@ -1861,7 +1946,7 @@ DECL_HANDLER(process_in_job)
     struct process *process;
     struct job *job;
 
-    if (!(process = get_process_from_handle( req->process, PROCESS_QUERY_INFORMATION )))
+    if (!(process = get_process_from_handle( req->process, PROCESS_QUERY_LIMITED_INFORMATION )))
         return;
 
     if (!req->job)
@@ -1883,7 +1968,15 @@ DECL_HANDLER(get_job_info)
     process_id_t *pids;
     data_size_t len;
 
-    if (!req->handle && current->process->job) job = (struct job *)grab_object( current->process->job );
+    if (!req->handle)
+    {
+        if (!current->process->job)
+        {
+            set_error( STATUS_ACCESS_DENIED );
+            return;
+        }
+        job = (struct job *)grab_object( current->process->job );
+    }
     else
     {
         job = get_job_obj( current->process, req->handle, JOB_OBJECT_QUERY );
@@ -1959,10 +2052,15 @@ DECL_HANDLER(suspend_process)
     {
         struct list *ptr, *next;
 
-        LIST_FOR_EACH_SAFE( ptr, next, &process->thread_list )
+        if (process->is_terminating || !process->running_threads)
+            set_error( STATUS_PROCESS_IS_TERMINATING );
+        else
         {
-            struct thread *thread = LIST_ENTRY( ptr, struct thread, proc_entry );
-            if (!thread->bypass_proc_suspend) suspend_thread( thread );
+            LIST_FOR_EACH_SAFE( ptr, next, &process->thread_list )
+            {
+                struct thread *thread = LIST_ENTRY( ptr, struct thread, proc_entry );
+                if (!thread->bypass_proc_suspend) suspend_thread( thread );
+            }
         }
 
         release_object( process );
@@ -2030,7 +2128,7 @@ DECL_HANDLER(list_processes)
         process_info->start_time = process->start_time;
         process_info->name_len = process->imagelen;
         process_info->thread_count = process->user_threads;
-        process_info->priority = process->priority;
+        process_info->priority = process->base_priority;
         process_info->pid = process->id;
         process_info->parent_pid = process->parent_id;
         process_info->session_id = process->session_id;

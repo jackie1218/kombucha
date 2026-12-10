@@ -1258,6 +1258,7 @@ typedef volatile struct
 /* Retrieve information about a process */
 @REQ(get_process_info)
     obj_handle_t handle;           /* process handle */
+    unsigned int access;           /* required access rights (0 = QUERY_LIMITED) */
 @REPLY
     process_id_t pid;              /* server process id */
     process_id_t ppid;             /* server process id of parent */
@@ -1273,6 +1274,25 @@ typedef volatile struct
     unsigned short machine;        /* process architecture */
     VARARG(image,pe_image_info);   /* image info for main exe */
 @END
+
+
+/* Retrieve extended information about a process */
+@REQ(get_process_extended_info)
+    obj_handle_t handle;           /* process handle */
+    unsigned int access;           /* required access rights (0 = QUERY_LIMITED) */
+@REPLY
+    timeout_t    sequence_number;  /* unique monotonic process sequence number */
+    unsigned int handle_count;     /* number of open handles */
+    unsigned int cookie;           /* per-process random non-zero cookie */
+    unsigned int error_mode;       /* process default hard error mode */
+    unsigned int flags;            /* GET_PROCESS_INFO_FLAG_* */
+    unsigned int power_throttling_control; /* power throttling control mask */
+    unsigned int power_throttling_state;   /* power throttling state mask */
+    unsigned int io_priority;      /* IO priority hint */
+    unsigned int page_priority;    /* memory page priority */
+@END
+#define GET_PROCESS_INFO_FLAG_TERMINATING 0x01
+#define GET_PROCESS_INFO_FLAG_WOW64       0x02
 
 
 /* Retrieve debug information about a process */
@@ -1317,13 +1337,20 @@ typedef volatile struct
     int          base_priority; /* process base priority */
     int          disable_boost; /* disable process priority boost */
     obj_handle_t token;        /* primary token */
+    unsigned int error_mode;   /* default hard error mode */
+    unsigned int debug_flags;  /* debug flags */
+    unsigned int power_throttling_control; /* power throttling control mask */
+    unsigned int power_throttling_state;   /* power throttling state mask */
     int          mask;         /* setting mask (see below) */
 @END
-#define SET_PROCESS_INFO_PRIORITY      0x01
-#define SET_PROCESS_INFO_BASE_PRIORITY 0x02
-#define SET_PROCESS_INFO_DISABLE_BOOST 0x04
-#define SET_PROCESS_INFO_AFFINITY      0x08
-#define SET_PROCESS_INFO_TOKEN         0x10
+#define SET_PROCESS_INFO_PRIORITY         0x01
+#define SET_PROCESS_INFO_BASE_PRIORITY    0x02
+#define SET_PROCESS_INFO_DISABLE_BOOST    0x04
+#define SET_PROCESS_INFO_AFFINITY         0x08
+#define SET_PROCESS_INFO_TOKEN            0x10
+#define SET_PROCESS_INFO_ERROR_MODE       0x20
+#define SET_PROCESS_INFO_DEBUG_FLAGS      0x40
+#define SET_PROCESS_INFO_POWER_THROTTLING 0x80
 
 
 /* Retrieve information about a thread */
@@ -1475,6 +1502,7 @@ typedef volatile struct
 /* Open a handle to a process */
 @REQ(open_process)
     process_id_t pid;          /* process id to open */
+    thread_id_t  tid;          /* optional thread id to open owning process */
     unsigned int access;       /* wanted access rights */
     unsigned int attributes;   /* object attributes */
 @REPLY

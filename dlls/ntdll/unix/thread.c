@@ -2246,12 +2246,13 @@ static void set_native_thread_name( HANDLE handle, const UNICODE_STRING *name )
 
 static BOOL is_process_wow64( const CLIENT_ID *id )
 {
+    OBJECT_ATTRIBUTES attr = { sizeof(attr) };
     HANDLE handle;
     ULONG_PTR info;
     BOOL ret = FALSE;
 
     if (id->UniqueProcess == ULongToHandle(pid)) return is_old_wow64();
-    if (!NtOpenProcess( &handle, PROCESS_QUERY_LIMITED_INFORMATION, NULL, id ))
+    if (!NtOpenProcess( &handle, PROCESS_QUERY_LIMITED_INFORMATION, &attr, id ))
     {
         if (!NtQueryInformationProcess( handle, ProcessWow64Information, &info, sizeof(info), NULL ))
             ret = !!info;

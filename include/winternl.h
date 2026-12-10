@@ -3086,6 +3086,147 @@ typedef struct _PROCESS_BASIC_INFORMATION64 {
     UINT64    InheritedFromUniqueProcessId;
 } PROCESS_BASIC_INFORMATION64;
 
+typedef struct _PROCESS_EXTENDED_BASIC_INFORMATION
+{
+    SIZE_T Size;
+    PROCESS_BASIC_INFORMATION BasicInfo;
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG IsProtectedProcess : 1;
+            ULONG IsWow64Process : 1;
+            ULONG IsProcessDeleting : 1;
+            ULONG IsCrossSessionCreate : 1;
+            ULONG IsFrozen : 1;
+            ULONG IsBackground : 1;
+            ULONG IsStronglyNamed : 1;
+            ULONG IsSecureProcess : 1;
+            ULONG IsSubsystemProcess : 1;
+            ULONG SpareBits : 23;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+} PROCESS_EXTENDED_BASIC_INFORMATION, *PPROCESS_EXTENDED_BASIC_INFORMATION;
+
+typedef struct _PS_PROTECTION
+{
+    union
+    {
+        UCHAR Level;
+        struct
+        {
+            UCHAR Type : 3;
+            UCHAR Audit : 1;
+            UCHAR Signer : 4;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+} PS_PROTECTION, *PPS_PROTECTION;
+
+typedef enum _SUBSYSTEM_INFORMATION_TYPE
+{
+    SubsystemInformationTypeWin32,
+    SubsystemInformationTypeWSL,
+    MaxSubsystemInformationType
+} SUBSYSTEM_INFORMATION_TYPE;
+
+#define PROCESS_POWER_THROTTLING_CURRENT_VERSION 1
+#define PROCESS_POWER_THROTTLING_EXECUTION_SPEED 0x1
+#define PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION 0x4
+
+typedef struct _PROCESS_POWER_THROTTLING_STATE
+{
+    ULONG Version;
+    ULONG ControlMask;
+    ULONG StateMask;
+} PROCESS_POWER_THROTTLING_STATE, *PPROCESS_POWER_THROTTLING_STATE;
+
+#define PROCESS_LEAP_SECOND_INFO_FLAG_ENABLE_SIXTY_SECOND 0x1
+#define PROCESS_LEAP_SECOND_INFO_VALID_FLAGS PROCESS_LEAP_SECOND_INFO_FLAG_ENABLE_SIXTY_SECOND
+
+typedef struct _PROCESS_LEAP_SECOND_INFO
+{
+    ULONG Flags;
+    ULONG Reserved;
+} PROCESS_LEAP_SECOND_INFO, *PPROCESS_LEAP_SECOND_INFO;
+
+typedef struct _THREAD_CYCLE_TIME_INFORMATION
+{
+    ULONGLONG AccumulatedCycles;
+    ULONGLONG CurrentCycleCount;
+} THREAD_CYCLE_TIME_INFORMATION, *PTHREAD_CYCLE_TIME_INFORMATION;
+
+typedef struct _SYSTEM_SECUREBOOT_INFORMATION
+{
+    BOOLEAN SecureBootEnabled;
+    BOOLEAN SecureBootCapable;
+} SYSTEM_SECUREBOOT_INFORMATION, *PSYSTEM_SECUREBOOT_INFORMATION;
+
+typedef struct _SYSTEM_SPECULATION_CONTROL_INFORMATION
+{
+    struct
+    {
+        ULONG BpbEnabled : 1;
+        ULONG BpbDisabledSystemPolicy : 1;
+        ULONG BpbDisabledNoHardwareSupport : 1;
+        ULONG SpecCtrlEnumerated : 1;
+        ULONG SpecCmdEnumerated : 1;
+        ULONG IbrsPresent : 1;
+        ULONG StibpPresent : 1;
+        ULONG SmepPresent : 1;
+        ULONG SpeculativeStoreBypassDisableAvailable : 1;
+        ULONG SpeculativeStoreBypassDisableSupported : 1;
+        ULONG SpeculativeStoreBypassDisabledSystemWide : 1;
+        ULONG SpeculativeStoreBypassDisabledKernel : 1;
+        ULONG SpeculativeStoreBypassDisableRequired : 1;
+        ULONG BpbDisabledKernelToUser : 1;
+        ULONG SpecCtrlRetpolineEnabled : 1;
+        ULONG SpecCtrlImportOptimizationEnabled : 1;
+        ULONG EnhancedIbrs : 1;
+        ULONG HvL1tfStatusAvailable : 1;
+        ULONG HvL1tfProcessorNotAffected : 1;
+        ULONG HvL1tfMigitationEnabled : 1;
+        ULONG HvL1tfMigitationNotEnabled_Hardware : 1;
+        ULONG HvL1tfMigitationNotEnabled_LoadOption : 1;
+        ULONG HvL1tfMigitationNotEnabled_CoreScheduler : 1;
+        ULONG EnhancedIbrsReported : 1;
+        ULONG MdsHardwareProtected : 1;
+        ULONG MbClearEnabled : 1;
+        ULONG MbClearReported : 1;
+        ULONG TsxCtrlStatus : 2;
+        ULONG TsxCtrlReported : 1;
+        ULONG TaaHardwareImmune : 1;
+        ULONG Reserved : 1;
+    } SpeculationControlFlags;
+} SYSTEM_SPECULATION_CONTROL_INFORMATION, *PSYSTEM_SPECULATION_CONTROL_INFORMATION;
+
+typedef struct _SYSTEM_SHADOW_STACK_INFORMATION
+{
+    union
+    {
+        ULONG Flags;
+        struct
+        {
+            ULONG CetCapable : 1;
+            ULONG UserCetAllowed : 1;
+            ULONG ReservedForUserCet : 6;
+            ULONG KernelCetEnabled : 1;
+            ULONG KernelCetAuditModeEnabled : 1;
+            ULONG ReservedForKernelCet : 22;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+} SYSTEM_SHADOW_STACK_INFORMATION, *PSYSTEM_SHADOW_STACK_INFORMATION;
+
+typedef struct _SYSTEM_POLICY_INFORMATION
+{
+    PVOID    InputData;
+    PVOID    OutputData;
+    ULONG    InputDataSize;
+    ULONG    OutputDataSize;
+    ULONG    Version;
+    NTSTATUS Status;
+} SYSTEM_POLICY_INFORMATION, *PSYSTEM_POLICY_INFORMATION;
+
 #define PROCESS_PRIOCLASS_IDLE          1
 #define PROCESS_PRIOCLASS_NORMAL        2
 #define PROCESS_PRIOCLASS_HIGH          3
@@ -3465,6 +3606,13 @@ typedef struct _VM_COUNTERS_EX
     SIZE_T PeakPagefileUsage;
     SIZE_T PrivateUsage;
 } VM_COUNTERS_EX, *PVM_COUNTERS_EX;
+
+typedef struct _VM_COUNTERS_EX2
+{
+    VM_COUNTERS_EX CountersEx;
+    SIZE_T PrivateWorkingSetSize;
+    ULONGLONG SharedCommitUsage;
+} VM_COUNTERS_EX2, *PVM_COUNTERS_EX2;
 
 typedef struct _SYSTEM_PROCESS_INFORMATION {
 #ifdef __WINESRC__                  /* win32/win64 */
