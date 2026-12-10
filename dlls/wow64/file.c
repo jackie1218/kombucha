@@ -27,9 +27,6 @@
 #include "winternl.h"
 #include "winioctl.h"
 #include "wow64_private.h"
-#include "wine/debug.h"
-
-WINE_DEFAULT_DEBUG_CHANNEL(wow);
 
 
 static FILE_OBJECTID_BUFFER windir_id, sysdir_id;
@@ -267,11 +264,10 @@ NTSTATUS WINAPI wow64_NtCreateFile( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
-    *handle_ptr = 0;
-    status = NtCreateFile( &handle, access, objattr_32to64_redirect( &attr, attr32 ),
+    status = NtCreateFile( handle_ptr ? &handle : NULL, access, objattr_32to64_redirect( &attr, attr32 ),
                            iosb_32to64( &io, io32 ), alloc_size, attributes,
                            sharing, disposition, options, ea_buffer, ea_length );
-    put_handle( handle_ptr, handle );
+    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -296,10 +292,9 @@ NTSTATUS WINAPI wow64_NtCreateMailslotFile( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
-    *handle_ptr = 0;
-    status = NtCreateMailslotFile( &handle, access, objattr_32to64( &attr, attr32 ),
+    status = NtCreateMailslotFile( handle_ptr ? &handle : NULL, access, objattr_32to64( &attr, attr32 ),
                                    iosb_32to64( &io, io32 ), options, quota, msg_size, timeout );
-    put_handle( handle_ptr, handle );
+    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -330,12 +325,11 @@ NTSTATUS WINAPI wow64_NtCreateNamedPipeFile( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
-    *handle_ptr = 0;
-    status = NtCreateNamedPipeFile( &handle, access, objattr_32to64( &attr, attr32 ),
+    status = NtCreateNamedPipeFile( handle_ptr ? &handle : NULL, access, objattr_32to64( &attr, attr32 ),
                                     iosb_32to64( &io, io32 ), sharing, dispo, options,
                                     pipe_type, read_mode, completion_mode, max_inst,
                                     inbound_quota, outbound_quota, timeout );
-    put_handle( handle_ptr, handle );
+    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -471,7 +465,7 @@ NTSTATUS WINAPI wow64_NtLockFile( UINT *args )
     IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
     LARGE_INTEGER *offset = get_ptr( &args );
     LARGE_INTEGER *count = get_ptr( &args );
-    ULONG *key = get_ptr( &args );
+    ULONG key = get_ulong( &args );
     BOOLEAN dont_wait = get_ulong( &args );
     BOOLEAN exclusive = get_ulong( &args );
 
@@ -528,10 +522,9 @@ NTSTATUS WINAPI wow64_NtOpenFile( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
-    *handle_ptr = 0;
-    status = NtOpenFile( &handle, access, objattr_32to64_redirect( &attr, attr32 ),
+    status = NtOpenFile( handle_ptr ? &handle : NULL, access, objattr_32to64_redirect( &attr, attr32 ),
                          iosb_32to64( &io, io32 ), sharing, options );
-    put_handle( handle_ptr, handle );
+    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -616,6 +609,28 @@ NTSTATUS WINAPI wow64_NtQueryFullAttributesFile( UINT *args )
     struct object_attr64 attr;
 
     return NtQueryFullAttributesFile( objattr_32to64_redirect( &attr, attr32 ), info );
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryInformationByName
+ */
+NTSTATUS WINAPI wow64_NtQueryInformationByName( UINT *args )
+{
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+    void *info = get_ptr( &args );
+    ULONG len = get_ulong( &args );
+    FILE_INFORMATION_CLASS class = get_ulong( &args );
+
+    struct object_attr64 attr;
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    status = NtQueryInformationByName( objattr_32to64_redirect( &attr, attr32 ),
+                                       iosb_32to64( &io, io32 ), info, len, class );
+    put_iosb( io32, &io );
+    return status;
 }
 
 
@@ -758,12 +773,17 @@ NTSTATUS WINAPI wow64_NtRemoveIoCompletionEx( UINT *args )
     info = Wow64AllocateTemp( count * sizeof(*info) );
 
     status = NtRemoveIoCompletionEx( handle, info, count, written, timeout, alertable );
-    for (i = 0; i < *written; i++)
+    if (NT_SUCCESS(status) && status != STATUS_TIMEOUT &&
+        status != STATUS_USER_APC && status != STATUS_ALERTED && written)
     {
-        info32[i].CompletionKey             = info[i].CompletionKey;
-        info32[i].CompletionValue           = info[i].CompletionValue;
-        info32[i].IoStatusBlock.Status      = info[i].IoStatusBlock.Status;
-        info32[i].IoStatusBlock.Information = info[i].IoStatusBlock.Information;
+        ULONG n = min( *written, count );
+        for (i = 0; i < n; i++)
+        {
+            info32[i].CompletionKey             = info[i].CompletionKey;
+            info32[i].CompletionValue           = info[i].CompletionValue;
+            info32[i].IoStatusBlock.Status      = info[i].IoStatusBlock.Status;
+            info32[i].IoStatusBlock.Information = info[i].IoStatusBlock.Information;
+        }
     }
     return status;
 }
@@ -805,15 +825,24 @@ NTSTATUS WINAPI wow64_NtSetInformationFile( UINT *args )
     switch (class)
     {
     case FileBasicInformation:   /* FILE_BASIC_INFORMATION */
+    case FileDispositionInformation:   /* FILE_DISPOSITION_INFORMATION */
     case FilePositionInformation:   /* FILE_POSITION_INFORMATION */
+    case FileModeInformation:   /* FILE_MODE_INFORMATION */
+    case FileAllocationInformation:   /* FILE_ALLOCATION_INFORMATION */
     case FileEndOfFileInformation:   /* FILE_END_OF_FILE_INFORMATION */
     case FilePipeInformation:   /* FILE_PIPE_INFORMATION */
+    case FilePipeRemoteInformation:   /* FILE_PIPE_REMOTE_INFORMATION */
     case FileMailslotSetInformation:   /* FILE_MAILSLOT_SET_INFORMATION */
+    case FileValidDataLengthInformation:   /* FILE_VALID_DATA_LENGTH_INFORMATION */
+    case FileShortNameInformation:   /* FILE_SHORT_NAME_INFORMATION */
     case FileIoCompletionNotificationInformation:   /* FILE_IO_COMPLETION_NOTIFICATION_INFORMATION */
     case FileIoPriorityHintInformation:   /* FILE_IO_PRIORITY_HINT_INFO */
-    case FileValidDataLengthInformation:   /* FILE_VALID_DATA_LENGTH_INFORMATION */
-    case FileDispositionInformation:   /* FILE_DISPOSITION_INFORMATION */
+    case FileSfioReserveInformation:   /* FILE_SFIO_RESERVE_INFORMATION */
     case FileDispositionInformationEx:   /* FILE_DISPOSITION_INFORMATION_EX */
+    case FileDesiredStorageClassInformation:
+    case FileCaseSensitiveInformation:   /* FILE_CASE_SENSITIVE_INFORMATION */
+    case FileStorageReserveIdInformation:
+    case FileKnownFolderInformation:
         status = NtSetInformationFile( handle, iosb_32to64( &io, io32 ), ptr, len, class );
         break;
 
@@ -821,7 +850,10 @@ NTSTATUS WINAPI wow64_NtSetInformationFile( UINT *args )
     case FileRenameInformationEx:   /* FILE_RENAME_INFORMATION */
     case FileLinkInformation:   /* FILE_LINK_INFORMATION */
     case FileLinkInformationEx:   /* FILE_LINK_INFORMATION */
-        if (len >= sizeof(FILE_RENAME_INFORMATION32))
+        if (len < sizeof(FILE_RENAME_INFORMATION32))
+            return STATUS_INFO_LENGTH_MISMATCH;
+        if (!io32 || !ptr)
+            return STATUS_ACCESS_VIOLATION;
         {
             OBJECT_ATTRIBUTES attr;
             UNICODE_STRING name;
@@ -829,23 +861,31 @@ NTSTATUS WINAPI wow64_NtSetInformationFile( UINT *args )
             FILE_RENAME_INFORMATION *info;
             ULONG size;
 
+            if (!info32->FileNameLength || (info32->FileNameLength & 1) ||
+                info32->FileNameLength > len - offsetof( FILE_RENAME_INFORMATION32, FileName ))
+                return STATUS_INVALID_PARAMETER;
+
             name.Buffer = info32->FileName;
             name.Length = info32->FileNameLength;
+            name.MaximumLength = info32->FileNameLength;
             InitializeObjectAttributes( &attr, &name, 0, LongToHandle( info32->RootDirectory ), 0 );
             get_file_redirect( &attr );
             size = max( sizeof(*info), offsetof( FILE_RENAME_INFORMATION, FileName[name.Length/sizeof(WCHAR)] ));
-            info = Wow64AllocateTemp( size );
+            if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             info->Flags           = info32->Flags;
             info->RootDirectory   = attr.RootDirectory;
             info->FileNameLength  = name.Length;
             memcpy( info->FileName, name.Buffer, info->FileNameLength );
             status = NtSetInformationFile( handle, iosb_32to64( &io, io32 ), info, size, class );
         }
-        else status = io.Status = STATUS_INVALID_PARAMETER_3;
         break;
 
     case FileCompletionInformation:   /* FILE_COMPLETION_INFORMATION */
-        if (len >= sizeof(FILE_COMPLETION_INFORMATION32))
+    case FileReplaceCompletionInformation:
+        if (len < sizeof(FILE_COMPLETION_INFORMATION32))
+            return STATUS_INFO_LENGTH_MISMATCH;
+        if (!io32 || !ptr)
+            return STATUS_ACCESS_VIOLATION;
         {
             FILE_COMPLETION_INFORMATION32 *info32 = ptr;
             FILE_COMPLETION_INFORMATION info;
@@ -854,12 +894,10 @@ NTSTATUS WINAPI wow64_NtSetInformationFile( UINT *args )
             info.CompletionKey  = info32->CompletionKey;
             status = NtSetInformationFile( handle, iosb_32to64( &io, io32 ), &info, sizeof(info), class );
         }
-        else status = io.Status = STATUS_INVALID_PARAMETER_3;
         break;
 
     default:
-        FIXME( "unsupported class %u\n", class );
-        status = io.Status = STATUS_INVALID_INFO_CLASS;
+        status = NtSetInformationFile( handle, iosb_32to64( &io, io32 ), ptr, len, class );
         break;
     }
     put_iosb( io32, &io );
@@ -896,7 +934,7 @@ NTSTATUS WINAPI wow64_NtUnlockFile( UINT *args )
     IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
     LARGE_INTEGER *offset = get_ptr( &args );
     LARGE_INTEGER *count = get_ptr( &args );
-    ULONG *key = get_ptr( &args );
+    ULONG key = get_ulong( &args );
 
     IO_STATUS_BLOCK io;
     NTSTATUS status;

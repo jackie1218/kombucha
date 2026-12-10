@@ -4956,6 +4956,134 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
 }
 
 
+/******************************************************************************
+ *              NtQueryInformationByName   (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryInformationByName( OBJECT_ATTRIBUTES *attr, IO_STATUS_BLOCK *io,
+                                          void *info, ULONG len, FILE_INFORMATION_CLASS class )
+{
+    static const size_t query_min_sizes[FileMaximumInformation] =
+    {
+        [FileBasicInformation]                    = 40,
+        [FileStandardInformation]                 = 24,
+        [FileInternalInformation]                 = 8,
+        [FileEaInformation]                       = 4,
+        [FileAccessInformation]                   = 4,
+        [FileNameInformation]                     = 8,
+        [FilePositionInformation]                 = 8,
+        [FileModeInformation]                     = 4,
+        [FileAlignmentInformation]                = 4,
+        [FileAllInformation]                      = 104,
+        [FileAlternateNameInformation]            = 8,
+        [FileStreamInformation]                   = 32,
+        [FilePipeInformation]                     = 8,
+        [FilePipeLocalInformation]                = 40,
+        [FilePipeRemoteInformation]               = 16,
+        [FileMailslotQueryInformation]            = 24,
+        [FileCompressionInformation]              = 16,
+        [FileNetworkOpenInformation]              = 56,
+        [FileAttributeTagInformation]             = 8,
+        [FileIoCompletionNotificationInformation] = 4,
+        [FileIoPriorityHintInformation]           = 4,
+        [FileSfioReserveInformation]              = 20,
+        [FileSfioVolumeInformation]               = 12,
+        [FileHardLinkInformation]                 = 32,
+        [FileProcessIdsUsingFileInformation]      = 16,
+        [FileNormalizedNameInformation]           = 8,
+        [FileIsRemoteDeviceInformation]           = 1,
+        [FileNumaNodeInformation]                 = 2,
+        [FileStandardLinkInformation]             = 12,
+        [FileRemoteProtocolInformation]           = 116,
+        [FileIdInformation]                       = 24,
+        [FileDesiredStorageClassInformation]      = 8,
+        [FileStatInformation]                     = 72,
+        [FileStatLxInformation]                   = 96,
+        [FileCaseSensitiveInformation]            = 4,
+        [FileStorageReserveIdInformation]         = 4,
+        [FileKnownFolderInformation]              = 4,
+        [FileStatBasicInformation]                = 104,
+        [FileStreamReservationInformation]        = 16,
+    };
+    ULONG min_size, align;
+    ACCESS_MASK access;
+    IO_STATUS_BLOCK open_io, query_io;
+    IO_STATUS_BLOCK32 open_io32, query_io32;
+    HANDLE handle;
+    NTSTATUS status;
+
+    C_ASSERT( sizeof(FILE_STAT_INFORMATION) == 72 );
+    C_ASSERT( sizeof(FILE_STAT_LX_INFORMATION) == 96 );
+    C_ASSERT( sizeof(FILE_CASE_SENSITIVE_INFORMATION) == 4 );
+    C_ASSERT( sizeof(FILE_STAT_BASIC_INFORMATION) == 104 );
+
+    TRACE( "(%p,%p,%p,%u,%u)\n", attr, io, info, len, class );
+
+    /* Step 1: Standard query class / min-length / user-mode buffer probes (IoStatusBlock untouched) */
+    if ((int)class <= 0 || class >= FileMaximumInformation || !query_min_sizes[class])
+        return STATUS_INVALID_INFO_CLASS;
+
+    min_size = query_min_sizes[class];
+    if (len < min_size)
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+    if (!attr || !io || !info)
+        return STATUS_ACCESS_VIOLATION;
+    if (!virtual_check_buffer_for_read( attr, sizeof(*attr) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (in_wow64_call())
+    {
+        if (!io->Pointer || !virtual_check_buffer_for_write( io->Pointer, sizeof(IO_STATUS_BLOCK32) ))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    else if (!virtual_check_buffer_for_write( io, sizeof(*io) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (!virtual_check_buffer_for_write( info, len ))
+        return STATUS_ACCESS_VIOLATION;
+
+    /* Step 2: By-name allow-list & alignment check (IoStatusBlock untouched) */
+    switch (class)
+    {
+    case FileStatInformation:
+    case FileStatBasicInformation:
+        align = in_wow64_call() ? 4 : 8;
+        access = FILE_READ_ATTRIBUTES;
+        break;
+    case FileStatLxInformation:
+        align = in_wow64_call() ? 4 : 8;
+        access = FILE_READ_ATTRIBUTES | FILE_READ_EA;
+        break;
+    case FileCaseSensitiveInformation:
+        align = 4;
+        access = FILE_READ_ATTRIBUTES;
+        break;
+    default:
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if ((ULONG_PTR)info & (align - 1))
+        return STATUS_DATATYPE_MISALIGNMENT;
+
+    /* Step 3: Open target & query (IoStatusBlock ALWAYS written from here on) */
+    open_io.Pointer = &open_io32;
+    status = NtOpenFile( &handle, access, attr, &open_io,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                         FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT );
+    if (status != STATUS_SUCCESS)
+    {
+        io->Status = status;
+        io->Information = 0;
+        return status;
+    }
+
+    query_io.Pointer = &query_io32;
+    status = NtQueryInformationFile( handle, &query_io, info, len, class );
+    NtClose( handle );
+    io->Status = status;
+    io->Information = NT_SUCCESS(status) ? query_io.Information : 0;
+    return status;
+}
+
+
 static NTSTATUS server_set_file_info( HANDLE handle, IO_STATUS_BLOCK *io,
                                       void *ptr, ULONG len, FILE_INFORMATION_CLASS class );
 
@@ -5251,6 +5379,10 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             OBJECT_ATTRIBUTES attr;
             char *unix_name;
 
+            if (!info->FileNameLength || (info->FileNameLength & 1) ||
+                info->FileNameLength > len - offsetof( FILE_RENAME_INFORMATION, FileName ))
+                return STATUS_INVALID_PARAMETER;
+
             if (class == FileRenameInformation)
                 flags = info->ReplaceIfExists ? FILE_RENAME_REPLACE_IF_EXISTS : 0;
             else
@@ -5283,7 +5415,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             free( unix_name );
             free( nt_name.Buffer );
         }
-        else status = STATUS_INVALID_PARAMETER_3;
+        else return STATUS_INFO_LENGTH_MISMATCH;
         break;
 
     case FileLinkInformation:
@@ -5295,6 +5427,10 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             UNICODE_STRING name_str, nt_name;
             OBJECT_ATTRIBUTES attr;
             char *unix_name;
+
+            if (!info->FileNameLength || (info->FileNameLength & 1) ||
+                info->FileNameLength > len - offsetof( FILE_LINK_INFORMATION, FileName ))
+                return STATUS_INVALID_PARAMETER;
 
             if (class == FileLinkInformation)
                 flags = info->ReplaceIfExists ? FILE_LINK_REPLACE_IF_EXISTS : 0;
@@ -5328,7 +5464,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             free( unix_name );
             free( nt_name.Buffer );
         }
-        else status = STATUS_INVALID_PARAMETER_3;
+        else return STATUS_INFO_LENGTH_MISMATCH;
         break;
 
     case FileEndOfFileInformation:
@@ -6106,6 +6242,39 @@ static unsigned int set_pending_write( HANDLE device )
 }
 
 
+static LONG process_locks_used;
+
+static NTSTATUS check_file_lock_range( HANDLE handle, int unix_fd, ULONGLONG offset, ULONG length,
+                                       const ULONG *key, BOOL write )
+{
+    unsigned int status;
+
+    if (!length) return STATUS_SUCCESS;
+
+    if (!key && !__atomic_load_n( &process_locks_used, __ATOMIC_RELAXED ))
+    {
+        struct flock fl;
+        fl.l_type   = write ? F_WRLCK : F_RDLCK;
+        fl.l_whence = SEEK_SET;
+        fl.l_start  = offset;
+        fl.l_len    = length;
+        if (fcntl( unix_fd, F_GETLK, &fl ) == -1 || fl.l_type == F_UNLCK)
+            return STATUS_SUCCESS;
+    }
+
+    SERVER_START_REQ( check_file_lock )
+    {
+        req->handle = wine_server_obj_handle( handle );
+        req->offset = offset;
+        req->count  = length;
+        req->key    = key ? *key : 0;
+        req->write  = write;
+        status = wine_server_call( req );
+    }
+    SERVER_END_REQ;
+    return status;
+}
+
 /******************************************************************************
  *              NtReadFile   (NTDLL.@)
  */
@@ -6127,6 +6296,11 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
            handle, event, apc, apc_user, io, buffer, length, offset, key );
 
     if (!io) return STATUS_ACCESS_VIOLATION;
+    if (key)
+    {
+        if ((ULONG_PTR)key & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( key, sizeof(*key) )) return STATUS_ACCESS_VIOLATION;
+    }
 
     status = server_get_unix_fd( handle, FILE_READ_DATA, &unix_handle, &needs_close, &type, &options );
     if (status && status != STATUS_BAD_DEVICE_TYPE) return status;
@@ -6148,6 +6322,8 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
 
         if (offset && offset->QuadPart != FILE_USE_FILE_POINTER_POSITION)
         {
+            if ((status = check_file_lock_range( handle, unix_handle, offset->QuadPart, length, key, FALSE )))
+                goto err;
             /* async I/O doesn't make sense on regular files */
             while ((result = virtual_locked_pread( unix_handle, buffer, length, offset->QuadPart )) == -1)
             {
@@ -6163,6 +6339,13 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
             total = result;
             status = (total || !length) ? STATUS_SUCCESS : STATUS_END_OF_FILE;
             goto done;
+        }
+        else if (length)
+        {
+            off_t cur = lseek( unix_handle, 0, SEEK_CUR );
+            if (cur != (off_t)-1 &&
+                (status = check_file_lock_range( handle, unix_handle, cur, length, key, FALSE )))
+                goto err;
         }
     }
     else if (type == FD_TYPE_SERIAL || type == FD_TYPE_DEVICE)
@@ -6407,6 +6590,11 @@ NTSTATUS WINAPI NtWriteFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, v
            handle, event, apc, apc_user, io, buffer, length, offset, key );
 
     if (!io) return STATUS_ACCESS_VIOLATION;
+    if (key)
+    {
+        if ((ULONG_PTR)key & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( key, sizeof(*key) )) return STATUS_ACCESS_VIOLATION;
+    }
 
     status = server_get_unix_fd( handle, FILE_WRITE_DATA, &unix_handle, &needs_close, &type, &options );
     if (status == STATUS_ACCESS_DENIED)
@@ -6464,6 +6652,9 @@ NTSTATUS WINAPI NtWriteFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, v
                 goto done;
             }
 
+            if ((status = check_file_lock_range( handle, unix_handle, off, length, key, TRUE )))
+                goto err;
+
             /* async I/O doesn't make sense on regular files */
             while ((result = pwrite( unix_handle, buffer, length, off )) == -1)
             {
@@ -6482,6 +6673,13 @@ NTSTATUS WINAPI NtWriteFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, v
             total = result;
             status = STATUS_SUCCESS;
             goto done;
+        }
+        else if (length)
+        {
+            off_t cur = lseek( unix_handle, 0, SEEK_CUR );
+            if (cur != (off_t)-1 &&
+                (status = check_file_lock_range( handle, unix_handle, cur, length, key, TRUE )))
+                goto err;
         }
     }
     else if (type == FD_TYPE_SERIAL || type == FD_TYPE_DEVICE)
@@ -7060,21 +7258,38 @@ NTSTATUS WINAPI NtCancelSynchronousIoFile( HANDLE handle, IO_STATUS_BLOCK *io, I
 /******************************************************************
  *           NtLockFile   (NTDLL.@)
  */
-NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void* apc_user,
+NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user,
                             IO_STATUS_BLOCK *io_status, LARGE_INTEGER *offset,
-                            LARGE_INTEGER *count, ULONG *key, BOOLEAN dont_wait, BOOLEAN exclusive )
+                            LARGE_INTEGER *count, ULONG key, BOOLEAN dont_wait, BOOLEAN exclusive )
 {
     static int warn;
     unsigned int ret;
     HANDLE handle;
     BOOLEAN async;
 
-    if (apc || io_status || key)
+    TRACE( "%p %p %p %p %p %p %p %#x %u %u\n",
+           file, event, apc, apc_user, io_status, offset, count, key, dont_wait, exclusive );
+
+    if (!io_status || !offset || !count) return STATUS_ACCESS_VIOLATION;
+    if (((ULONG_PTR)offset & 3) || ((ULONG_PTR)count & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (in_wow64_call())
     {
-        FIXME("Unimplemented yet parameter\n");
-        return STATUS_NOT_IMPLEMENTED;
+        if (!io_status->Pointer || !virtual_check_buffer_for_write( io_status->Pointer, sizeof(IO_STATUS_BLOCK32) ))
+            return STATUS_ACCESS_VIOLATION;
     }
-    if (apc_user && !warn++) FIXME("I/O completion on lock not implemented yet\n");
+    else if (!virtual_check_buffer_for_write( io_status, sizeof(*io_status) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (!virtual_check_buffer_for_read( offset, sizeof(*offset) ) ||
+        !virtual_check_buffer_for_read( count, sizeof(*count) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    if (apc_user && !apc && !warn++) FIXME( "I/O completion on lock not implemented yet\n" );
+
+    if (event)
+    {
+        NTSTATUS ev_status = NtResetEvent( event, NULL );
+        if (ev_status) return ev_status;
+    }
 
     for (;;)
     {
@@ -7083,6 +7298,7 @@ NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void
             req->handle      = wine_server_obj_handle( file );
             req->offset      = offset->QuadPart;
             req->count       = count->QuadPart;
+            req->key         = key;
             req->shared      = !exclusive;
             req->wait        = !dont_wait;
             ret = wine_server_call( req );
@@ -7092,7 +7308,20 @@ NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void
         SERVER_END_REQ;
         if (ret != STATUS_PENDING)
         {
-            if (!ret && event) NtSetEvent( event, NULL );
+            if (ret == STATUS_SUCCESS)
+            {
+                __atomic_store_n( &process_locks_used, 1, __ATOMIC_RELAXED );
+                io_status->Status = STATUS_SUCCESS;
+                io_status->Information = 0;
+                if (event) NtSetEvent( event, NULL );
+                if (apc) NtQueueApcThread( GetCurrentThread(), (PNTAPCFUNC)apc,
+                                           (ULONG_PTR)apc_user, iosb_client_ptr( io_status ), 0 );
+            }
+            else if (ret == STATUS_LOCK_NOT_GRANTED)
+            {
+                io_status->Status = ret;
+                io_status->Information = 0;
+            }
             return ret;
         }
         if (async)
@@ -7120,30 +7349,43 @@ NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void
  *           NtUnlockFile   (NTDLL.@)
  */
 NTSTATUS WINAPI NtUnlockFile( HANDLE handle, IO_STATUS_BLOCK *io_status, LARGE_INTEGER *offset,
-                              LARGE_INTEGER *count, ULONG *key )
+                              LARGE_INTEGER *count, ULONG key )
 {
     unsigned int status;
 
-    TRACE( "%p %p %s %s\n",
-           handle, io_status, wine_dbgstr_longlong(offset->QuadPart), wine_dbgstr_longlong(count->QuadPart) );
-
-    io_status->Information = 0;
-    if (key)
+    if (!io_status || !offset || !count) return STATUS_ACCESS_VIOLATION;
+    if (((ULONG_PTR)offset & 3) || ((ULONG_PTR)count & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (in_wow64_call())
     {
-        FIXME("Unimplemented yet parameter\n");
-        return (io_status->Status = STATUS_NOT_IMPLEMENTED);
+        if (!io_status->Pointer || !virtual_check_buffer_for_write( io_status->Pointer, sizeof(IO_STATUS_BLOCK32) ))
+            return STATUS_ACCESS_VIOLATION;
     }
+    else if (!virtual_check_buffer_for_write( io_status, sizeof(*io_status) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (!virtual_check_buffer_for_read( offset, sizeof(*offset) ) ||
+        !virtual_check_buffer_for_read( count, sizeof(*count) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    TRACE( "%p %p %s %s %#x\n",
+           handle, io_status, wine_dbgstr_longlong(offset->QuadPart),
+           wine_dbgstr_longlong(count->QuadPart), key );
 
     SERVER_START_REQ( unlock_file )
     {
         req->handle = wine_server_obj_handle( handle );
         req->offset = offset->QuadPart;
         req->count  = count->QuadPart;
+        req->key    = key;
         status = wine_server_call( req );
     }
     SERVER_END_REQ;
 
-    return (io_status->Status = status);
+    if (status == STATUS_SUCCESS || status == STATUS_RANGE_NOT_LOCKED)
+    {
+        io_status->Status = status;
+        io_status->Information = 0;
+    }
+    return status;
 }
 
 

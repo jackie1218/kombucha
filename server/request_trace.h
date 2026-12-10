@@ -770,6 +770,7 @@ static void dump_lock_file_request( const struct lock_file_request *req )
     fprintf( stderr, " handle=%04x", req->handle );
     dump_uint64( ", offset=", &req->offset );
     dump_uint64( ", count=", &req->count );
+    fprintf( stderr, ", key=%08x", req->key );
     fprintf( stderr, ", shared=%d", req->shared );
     fprintf( stderr, ", wait=%d", req->wait );
 }
@@ -785,6 +786,16 @@ static void dump_unlock_file_request( const struct unlock_file_request *req )
     fprintf( stderr, " handle=%04x", req->handle );
     dump_uint64( ", offset=", &req->offset );
     dump_uint64( ", count=", &req->count );
+    fprintf( stderr, ", key=%08x", req->key );
+}
+
+static void dump_check_file_lock_request( const struct check_file_lock_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    dump_uint64( ", offset=", &req->offset );
+    dump_uint64( ", count=", &req->count );
+    fprintf( stderr, ", key=%08x", req->key );
+    fprintf( stderr, ", write=%d", req->write );
 }
 
 static void dump_recv_socket_request( const struct recv_socket_request *req )
@@ -3765,6 +3776,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_get_volume_info_request,
     (dump_func)dump_lock_file_request,
     (dump_func)dump_unlock_file_request,
+    (dump_func)dump_check_file_lock_request,
     (dump_func)dump_recv_socket_request,
     (dump_func)dump_send_socket_request,
     (dump_func)dump_socket_get_events_request,
@@ -4090,6 +4102,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_set_file_info_reply,
     (dump_func)dump_get_volume_info_reply,
     (dump_func)dump_lock_file_reply,
+    NULL,
     NULL,
     (dump_func)dump_recv_socket_reply,
     (dump_func)dump_send_socket_reply,
@@ -4417,6 +4430,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "get_volume_info",
     "lock_file",
     "unlock_file",
+    "check_file_lock",
     "recv_socket",
     "send_socket",
     "socket_get_events",
@@ -4779,6 +4793,7 @@ static const struct
     { "IO_TIMEOUT",                  STATUS_IO_TIMEOUT },
     { "KERNEL_APC",                  STATUS_KERNEL_APC },
     { "KEY_DELETED",                 STATUS_KEY_DELETED },
+    { "LOCK_NOT_GRANTED",            STATUS_LOCK_NOT_GRANTED },
     { "MAPPED_FILE_SIZE_ZERO",       STATUS_MAPPED_FILE_SIZE_ZERO },
     { "MORE_ENTRIES",                STATUS_MORE_ENTRIES },
     { "MUTANT_NOT_OWNED",            STATUS_MUTANT_NOT_OWNED },

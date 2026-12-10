@@ -235,6 +235,7 @@ struct file_lock
     struct list         fd_entry;    /* entry in list of locks on a given fd */
     struct list         inode_entry; /* entry in inode list of locks */
     int                 shared;      /* shared lock? */
+    unsigned int        key;         /* lock key */
     file_pos_t          start;       /* locked region is interval [start;end) */
     file_pos_t          end;
     struct process     *process;     /* process owning this lock */
@@ -1384,13 +1385,14 @@ static void remove_unix_locks( struct fd *fd, file_pos_t start, file_pos_t end )
 }
 
 /* create a new lock on a fd */
-static struct file_lock *add_lock( struct fd *fd, int shared, file_pos_t start, file_pos_t end )
+static struct file_lock *add_lock( struct fd *fd, int shared, unsigned int key, file_pos_t start, file_pos_t end )
 {
     struct file_lock *lock;
 
     if (!(lock = alloc_object( &file_lock_ops ))) return NULL;
     lock->sync    = NULL;
     lock->shared  = shared;
+    lock->key     = key;
     lock->start   = start;
     lock->end     = end;
     lock->fd      = fd;
@@ -1454,7 +1456,7 @@ static void remove_fd_locks( struct fd *fd )
 
 /* add a lock on an fd */
 /* returns handle to wait on */
-obj_handle_t lock_fd( struct fd *fd, file_pos_t start, file_pos_t count, int shared, int wait )
+obj_handle_t lock_fd( struct fd *fd, file_pos_t start, file_pos_t count, unsigned int key, int shared, int wait )
 {
     struct file_lock *lock;
     file_pos_t end = start + count;
@@ -1476,11 +1478,11 @@ obj_handle_t lock_fd( struct fd *fd, file_pos_t start, file_pos_t count, int sha
     LIST_FOR_EACH_ENTRY( lock, &fd->inode->locks, struct file_lock, inode_entry )
     {
         if (!lock_overlaps( lock, start, end )) continue;
-        if (shared && (lock->shared || lock->fd == fd)) continue;
+        if (shared && (lock->shared || (lock->fd == fd && lock->key == key))) continue;
         /* found one */
         if (!wait)
         {
-            set_error( STATUS_FILE_LOCK_CONFLICT );
+            set_error( STATUS_LOCK_NOT_GRANTED );
             return 0;
         }
         set_error( STATUS_PENDING );
@@ -1488,17 +1490,18 @@ obj_handle_t lock_fd( struct fd *fd, file_pos_t start, file_pos_t count, int sha
     }
 
     /* not found, add it */
-    if (add_lock( fd, shared, start, end )) return 0;
+    if (add_lock( fd, shared, key, start, end )) return 0;
     if (get_error() == STATUS_FILE_LOCK_CONFLICT)
     {
         /* Unix lock conflict -> tell client to wait and retry */
         if (wait) set_error( STATUS_PENDING );
+        else set_error( STATUS_LOCK_NOT_GRANTED );
     }
     return 0;
 }
 
 /* remove a lock on an fd */
-void unlock_fd( struct fd *fd, file_pos_t start, file_pos_t count )
+void unlock_fd( struct fd *fd, file_pos_t start, file_pos_t count, unsigned int key )
 {
     struct file_lock *lock;
     file_pos_t end = start + count;
@@ -1506,13 +1509,34 @@ void unlock_fd( struct fd *fd, file_pos_t start, file_pos_t count )
     /* find an existing lock with the exact same parameters */
     LIST_FOR_EACH_ENTRY( lock, &fd->locks, struct file_lock, fd_entry )
     {
-        if ((lock->start == start) && (lock->end == end))
+        if ((lock->start == start) && (lock->end == end) && (lock->key == key))
         {
             remove_lock( lock, 1 );
             return;
         }
     }
     set_error( STATUS_RANGE_NOT_LOCKED );
+}
+
+/* check whether reading or writing [start, start + count) conflicts with any lock */
+void check_fd_lock( struct fd *fd, file_pos_t start, file_pos_t count, unsigned int key, int write )
+{
+    struct file_lock *lock;
+    file_pos_t end;
+
+    if (!fd->inode || !count) return;
+    end = start + count;
+    if (end && end < start) end = 0;
+
+    LIST_FOR_EACH_ENTRY( lock, &fd->inode->locks, struct file_lock, inode_entry )
+    {
+        if (lock->start == lock->end) continue;
+        if (!lock_overlaps( lock, start, end )) continue;
+        if (!write && lock->shared) continue;
+        if (lock->fd == fd && lock->key == key && (!write || !lock->shared)) continue;
+        set_error( STATUS_FILE_LOCK_CONFLICT );
+        return;
+    }
 }
 
 

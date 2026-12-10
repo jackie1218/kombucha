@@ -1772,6 +1772,7 @@ enum server_fd_type
     obj_handle_t handle;        /* handle to the file */
     file_pos_t   offset;        /* offset of start of lock */
     file_pos_t   count;         /* count of bytes to lock */
+    unsigned int key;           /* lock key */
     int          shared;        /* shared or exclusive lock? */
     int          wait;          /* do we want to wait? */
 @REPLY
@@ -1785,6 +1786,17 @@ enum server_fd_type
     obj_handle_t handle;        /* handle to the file */
     file_pos_t   offset;        /* offset of start of unlock */
     file_pos_t   count;         /* count of bytes to unlock */
+    unsigned int key;           /* lock key */
+@END
+
+
+/* Check if a byte range conflicts with file locks */
+@REQ(check_file_lock)
+    obj_handle_t handle;        /* handle to the file */
+    file_pos_t   offset;        /* offset of start of range */
+    file_pos_t   count;         /* count of bytes */
+    unsigned int key;           /* lock key */
+    int          write;         /* write operation (vs read)? */
 @END
 
 

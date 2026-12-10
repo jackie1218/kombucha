@@ -670,8 +670,13 @@ DECL_HANDLER(lock_file)
 
     if ((file = get_file_obj( current->process, req->handle, 0 )))
     {
-        reply->handle = lock_fd( file->fd, req->offset, req->count, req->shared, req->wait );
-        reply->overlapped = is_fd_overlapped( file->fd );
+        if (!(get_handle_access( current->process, req->handle ) & (FILE_READ_DATA | FILE_WRITE_DATA)))
+            set_error( STATUS_ACCESS_DENIED );
+        else
+        {
+            reply->handle = lock_fd( file->fd, req->offset, req->count, req->key, req->shared, req->wait );
+            reply->overlapped = is_fd_overlapped( file->fd );
+        }
         release_object( file );
     }
 }
@@ -683,7 +688,22 @@ DECL_HANDLER(unlock_file)
 
     if ((file = get_file_obj( current->process, req->handle, 0 )))
     {
-        unlock_fd( file->fd, req->offset, req->count );
+        if (!(get_handle_access( current->process, req->handle ) & (FILE_READ_DATA | FILE_WRITE_DATA)))
+            set_error( STATUS_ACCESS_DENIED );
+        else
+            unlock_fd( file->fd, req->offset, req->count, req->key );
+        release_object( file );
+    }
+}
+
+/* check if a byte range conflicts with file locks */
+DECL_HANDLER(check_file_lock)
+{
+    struct file *file;
+
+    if ((file = get_file_obj( current->process, req->handle, 0 )))
+    {
+        check_fd_lock( file->fd, req->offset, req->count, req->key, req->write );
         release_object( file );
     }
 }

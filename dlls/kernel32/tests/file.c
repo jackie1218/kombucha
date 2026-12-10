@@ -2314,10 +2314,10 @@ static void test_LockFile(void)
 
     count.QuadPart = 0;
     offset.QuadPart = 0;
-    status = NtUnlockFile( handle, NULL, &count, &offset, NULL );
+    status = NtUnlockFile( handle, NULL, &count, &offset, 0 );
     ok( status == STATUS_ACCESS_VIOLATION, "got %#lx.\n", status );
     memset( &iosb, 0xcc, sizeof(iosb) );
-    status = NtUnlockFile( handle, &iosb, &count, &offset, NULL );
+    status = NtUnlockFile( handle, &iosb, &count, &offset, 0 );
     ok( status == STATUS_RANGE_NOT_LOCKED, "got %#lx.\n", status );
     ok( iosb.Status == status, "got %lu.\n", iosb.Status);
     ok( !iosb.Information, "got %Iu.\n", iosb.Information);
@@ -2349,16 +2349,16 @@ static void test_LockFile(void)
     ok( ret, "got error %lu.\n", GetLastError() );
     count.QuadPart = 5;
     offset.QuadPart = 4;
-    status = NtUnlockFile( handle, &iosb, &count, &offset, NULL );
+    status = NtUnlockFile( handle, &iosb, &count, &offset, 0 );
     ok( status == STATUS_RANGE_NOT_LOCKED, "got %#lx.\n", status );
     count.QuadPart = 4;
     offset.QuadPart = 5;
-    status = NtUnlockFile( handle, &iosb, &count, &offset, NULL );
+    status = NtUnlockFile( handle, &iosb, &count, &offset, 0 );
     ok( status == STATUS_RANGE_NOT_LOCKED, "got %#lx.\n", status );
     count.QuadPart = 5;
     offset.QuadPart = 5;
     memset( &iosb, 0xcc, sizeof(iosb) );
-    status = NtUnlockFile( handle, &iosb, &count, &offset, NULL );
+    status = NtUnlockFile( handle, &iosb, &count, &offset, 0 );
     ok( !status, "got %#lx.\n", status );
     ok( iosb.Status == status, "got %lu.\n", iosb.Status);
     ok( !iosb.Information, "got %Iu.\n", iosb.Information);

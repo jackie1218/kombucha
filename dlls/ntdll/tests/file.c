@@ -1765,14 +1765,14 @@ static void test_file_rename_information(FILE_INFORMATION_CLASS class)
     fri.FileNameLength = 1;
     fri.FileName[0] = '\\';
     res = pNtSetInformationFile( handle, &io, &fri, sizeof(FILE_RENAME_INFORMATION) - 1, class );
-    todo_wine ok( res == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", res );
+    ok( res == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", res );
     res = pNtSetInformationFile( handle, &io, &fri, sizeof(FILE_RENAME_INFORMATION), class );
-    todo_wine ok( res == STATUS_INVALID_PARAMETER, "got %#lx\n", res );
+    ok( res == STATUS_INVALID_PARAMETER, "got %#lx\n", res );
     fri.FileNameLength = 0;
     res = pNtSetInformationFile( handle, &io, &fri, sizeof(FILE_RENAME_INFORMATION) - 1, class );
-    todo_wine ok( res == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", res );
+    ok( res == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", res );
     res = pNtSetInformationFile( handle, &io, &fri, sizeof(FILE_RENAME_INFORMATION), class );
-    todo_wine ok( res == STATUS_INVALID_PARAMETER, "got %#lx\n", res );
+    ok( res == STATUS_INVALID_PARAMETER, "got %#lx\n", res );
 
     CloseHandle( handle2 );
     CloseHandle( handle );
@@ -4620,9 +4620,16 @@ static void test_query_information_by_name(void)
 
     InitializeObjectAttributes( &attr, &nt_file, OBJ_CASE_INSENSITIVE, NULL, NULL );
 
-    /* Invalid class -> STATUS_INVALID_INFO_CLASS */
+    /* Invalid / disallowed class -> STATUS_INVALID_INFO_CLASS / STATUS_INVALID_PARAMETER */
+    memset( &io, 0xbb, sizeof(io) );
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), FileEndOfFileInformation );
+    ok( status == STATUS_INVALID_INFO_CLASS, "non-queryable class got %#lx\n", status );
+    ok( io.Status == (NTSTATUS)0xbbbbbbbb, "non-queryable touched io.Status %#lx\n", io.Status );
+    status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), (FILE_INFORMATION_CLASS)999 );
+    ok( status == STATUS_INVALID_INFO_CLASS, "oob class got %#lx\n", status );
     status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st), FileBasicInformation );
-    ok( status == STATUS_INVALID_INFO_CLASS, "invalid class got %#lx\n", status );
+    ok( status == STATUS_INVALID_PARAMETER, "disallowed query class got %#lx\n", status );
+    ok( io.Status == (NTSTATUS)0xbbbbbbbb, "disallowed class touched io.Status %#lx\n", io.Status );
 
     /* Undersized buffer -> STATUS_INFO_LENGTH_MISMATCH */
     status = pNtQueryInformationByName( &attr, &io, &st, sizeof(st) - 1, FileStatInformation );
@@ -7708,7 +7715,7 @@ static void test_root_directory(void)
         memcpy( rename_info->FileName, string.Buffer, string.Length );
         ret = NtSetInformationFile( temp_src, &io, rename_info,
                                     sizeof(FILE_RENAME_INFORMATION) + string.Length, FileRenameInformation );
-        todo_wine_if (i == 2 || i == 8 || i >= 10)
+        todo_wine_if (i == 8 || i >= 11)
             ok( ret == tests[i].rename_status, "got %#lx\n", ret );
 
         CloseHandle( temp_src );
