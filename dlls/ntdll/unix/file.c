@@ -9824,9 +9824,16 @@ NTSTATUS WINAPI NtQueryObject( HANDLE handle, OBJECT_INFORMATION_CLASS info_clas
                 else
                 {
                     memset( p, 0, sizeof(*p) );
+                    p->Attributes = reply->attributes;
                     p->GrantedAccess = reply->access;
-                    p->PointerCount = reply->ref_count;
                     p->HandleCount = reply->handle_count;
+                    p->PointerCount = reply->ref_count;
+                    if (reply->name_len)
+                        p->NameInformationLength = sizeof(OBJECT_NAME_INFORMATION) + reply->name_len + sizeof(WCHAR);
+                    if (reply->type_len)
+                        p->TypeInformationLength = sizeof(OBJECT_TYPE_INFORMATION) + reply->type_len + sizeof(WCHAR);
+                    p->SecurityDescriptorLength = reply->sd_len;
+                    p->CreateTime.QuadPart = reply->creation_time;
                     if (used_len) *used_len = sizeof(*p);
                 }
             }

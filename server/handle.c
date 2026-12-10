@@ -1042,7 +1042,8 @@ DECL_HANDLER(set_object_permanence)
     const unsigned int access = req->permanent ? 0 : DELETE;
     struct object *obj;
 
-    if (req->permanent && !thread_single_check_privilege( current, SeCreatePermanentPrivilege ))
+    if (req->permanent && !current->process->is_system &&
+        !thread_single_check_privilege( current, SeCreatePermanentPrivilege ))
     {
         set_error( STATUS_PRIVILEGE_NOT_HELD );
         return;

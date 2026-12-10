@@ -969,7 +969,6 @@ cleanup:
 
     rc = GetFileAttributesA(file);
     rc &= ~(FILE_ATTRIBUTE_NOT_CONTENT_INDEXED|FILE_ATTRIBUTE_COMPRESSED);
-    todo_wine
     ok(rc == (FILE_ATTRIBUTE_ARCHIVE|FILE_ATTRIBUTE_READONLY),
        "expected FILE_ATTRIBUTE_ARCHIVE|FILE_ATTRIBUTE_READONLY got %#lx\n", rc);
 
@@ -5381,7 +5380,7 @@ static void test_CreateRestrictedToken(void)
     CloseHandle(process_token);
 }
 
-static void validate_default_security_descriptor(SECURITY_DESCRIPTOR *sd)
+static void validate_default_security_descriptor(SECURITY_DESCRIPTOR *sd, BOOL is_todo)
 {
     BOOL ret, present, defaulted;
     ACL *acl;
@@ -5396,9 +5395,9 @@ static void validate_default_security_descriptor(SECURITY_DESCRIPTOR *sd)
     SetLastError(0xdeadbeef);
     ret = GetSecurityDescriptorDacl(sd, &present, &acl, &defaulted);
     ok(ret, "GetSecurityDescriptorDacl error %ld\n", GetLastError());
-    todo_wine
+    todo_wine_if(is_todo)
     ok(present == 1, "acl is not present\n");
-    todo_wine
+    todo_wine_if(is_todo)
     ok(acl != (void *)0xdeadbeef && acl != NULL, "acl pointer is not set\n");
     ok(defaulted == 0, "defaulted is set to TRUE\n");
 
@@ -5407,7 +5406,7 @@ static void validate_default_security_descriptor(SECURITY_DESCRIPTOR *sd)
     SetLastError(0xdeadbeef);
     ret = GetSecurityDescriptorOwner(sd, &sid, &defaulted);
     ok(ret, "GetSecurityDescriptorOwner error %ld\n", GetLastError());
-    todo_wine
+    todo_wine_if(is_todo)
     ok(sid != (void *)0xdeadbeef && sid != NULL, "sid pointer is not set\n");
     ok(defaulted == 0, "defaulted is set to TRUE\n");
 
@@ -5416,12 +5415,12 @@ static void validate_default_security_descriptor(SECURITY_DESCRIPTOR *sd)
     SetLastError(0xdeadbeef);
     ret = GetSecurityDescriptorGroup(sd, &sid, &defaulted);
     ok(ret, "GetSecurityDescriptorGroup error %ld\n", GetLastError());
-    todo_wine
+    todo_wine_if(is_todo)
     ok(sid != (void *)0xdeadbeef && sid != NULL, "sid pointer is not set\n");
     ok(defaulted == 0, "defaulted is set to TRUE\n");
 }
 
-static void test_default_handle_security(HANDLE token, HANDLE handle, GENERIC_MAPPING *mapping)
+static void test_default_handle_security(HANDLE token, HANDLE handle, GENERIC_MAPPING *mapping, BOOL is_todo)
 {
     DWORD ret, granted, priv_set_len;
     BOOL status;
@@ -5429,14 +5428,14 @@ static void test_default_handle_security(HANDLE token, HANDLE handle, GENERIC_MA
     SECURITY_DESCRIPTOR *sd;
 
     sd = test_get_security_descriptor(handle, __LINE__);
-    validate_default_security_descriptor(sd);
+    validate_default_security_descriptor(sd, is_todo);
 
     priv_set_len = sizeof(priv_set);
     granted = 0xdeadbeef;
     status = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     ret = AccessCheck(sd, token, MAXIMUM_ALLOWED, mapping, &priv_set, &priv_set_len, &granted, &status);
-todo_wine {
+todo_wine_if(is_todo) {
     ok(ret, "AccessCheck error %ld\n", GetLastError());
     ok(status == 1, "expected 1, got %d\n", status);
     ok(granted == mapping->GenericAll, "expected all access %#lx, got %#lx\n", mapping->GenericAll, granted);
@@ -5446,17 +5445,18 @@ todo_wine {
     status = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     ret = AccessCheck(sd, token, 0, mapping, &priv_set, &priv_set_len, &granted, &status);
-todo_wine {
+todo_wine_if(is_todo)
     ok(ret, "AccessCheck error %ld\n", GetLastError());
+todo_wine
     ok(status == 0, "expected 0, got %d\n", status);
+todo_wine_if(is_todo)
     ok(granted == 0, "expected 0, got %#lx\n", granted);
-}
     priv_set_len = sizeof(priv_set);
     granted = 0xdeadbeef;
     status = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     ret = AccessCheck(sd, token, ACCESS_SYSTEM_SECURITY, mapping, &priv_set, &priv_set_len, &granted, &status);
-todo_wine {
+todo_wine_if(is_todo) {
     ok(ret, "AccessCheck error %ld\n", GetLastError());
     ok(status == 0, "expected 0, got %d\n", status);
     ok(granted == 0, "expected 0, got %#lx\n", granted);
@@ -5466,7 +5466,7 @@ todo_wine {
     status = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     ret = AccessCheck(sd, token, mapping->GenericRead, mapping, &priv_set, &priv_set_len, &granted, &status);
-todo_wine {
+todo_wine_if(is_todo) {
     ok(ret, "AccessCheck error %ld\n", GetLastError());
     ok(status == 1, "expected 1, got %d\n", status);
     ok(granted == mapping->GenericRead, "expected read access %#lx, got %#lx\n", mapping->GenericRead, granted);
@@ -5476,7 +5476,7 @@ todo_wine {
     status = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     ret = AccessCheck(sd, token, mapping->GenericWrite, mapping, &priv_set, &priv_set_len, &granted, &status);
-todo_wine {
+todo_wine_if(is_todo) {
     ok(ret, "AccessCheck error %ld\n", GetLastError());
     ok(status == 1, "expected 1, got %d\n", status);
     ok(granted == mapping->GenericWrite, "expected write access %#lx, got %#lx\n", mapping->GenericWrite, granted);
@@ -5486,7 +5486,7 @@ todo_wine {
     status = 0xdeadbeef;
     SetLastError(0xdeadbeef);
     ret = AccessCheck(sd, token, mapping->GenericExecute, mapping, &priv_set, &priv_set_len, &granted, &status);
-todo_wine {
+todo_wine_if(is_todo) {
     ok(ret, "AccessCheck error %ld\n", GetLastError());
     ok(status == 1, "expected 1, got %d\n", status);
     ok(granted == mapping->GenericExecute, "expected execute access %#lx, got %#lx\n", mapping->GenericExecute, granted);
@@ -5555,7 +5555,7 @@ static void test_mutex_security(HANDLE token)
         ok(GetLastError() == ERROR_ACCESS_DENIED, "wrong error %lu\n", GetLastError());
     }
 
-    test_default_handle_security(token, mutex, &mapping);
+    test_default_handle_security(token, mutex, &mapping, TRUE);
 
     CloseHandle (mutex);
 }
@@ -5610,7 +5610,7 @@ static void test_event_security(HANDLE token)
         ok(GetLastError() == ERROR_ACCESS_DENIED, "wrong error %lu\n", GetLastError());
     }
 
-    test_default_handle_security(token, event, &mapping);
+    test_default_handle_security(token, event, &mapping, TRUE);
 
     CloseHandle(event);
 }
@@ -5660,7 +5660,7 @@ static void test_semaphore_security(HANDLE token)
         CloseHandle(dup);
     }
 
-    test_default_handle_security(token, sem, &mapping);
+    test_default_handle_security(token, sem, &mapping, TRUE);
 
     CloseHandle(sem);
 }
@@ -5721,7 +5721,7 @@ static void test_named_pipe_security(HANDLE token)
                             0, 0, NMPWAIT_USE_DEFAULT_WAIT, NULL);
     ok(pipe != INVALID_HANDLE_VALUE, "CreateNamedPipe error %ld\n", GetLastError());
 
-    test_default_handle_security(token, pipe, &mapping);
+    test_default_handle_security(token, pipe, &mapping, FALSE);
 
     SetLastError(0xdeadbeef);
     file = CreateFileA(WINE_TEST_PIPE, FILE_ALL_ACCESS, 0, NULL, OPEN_EXISTING, 0, 0);
@@ -7003,8 +7003,8 @@ static void test_pseudo_tokens(void)
     SetLastError(0xdeadbeef);
     ret = GetTokenInformation(GetCurrentThreadToken(), TokenStatistics,
                               &statistics2, sizeof(statistics2), &retlen);
-    todo_wine ok(GetLastError() == ERROR_NO_TOKEN || broken(GetLastError() == ERROR_INVALID_HANDLE),
-                 "Expected ERROR_NO_TOKEN, got %lu\n", GetLastError());
+    ok(GetLastError() == ERROR_NO_TOKEN || broken(GetLastError() == ERROR_INVALID_HANDLE),
+       "Expected ERROR_NO_TOKEN, got %lu\n", GetLastError());
 }
 
 static void test_maximum_allowed(void)
@@ -8180,7 +8180,7 @@ static void test_duplicate_token(void)
     ret = GetTokenInformation(token2, TokenPrivileges, ret_privs, sizeof(ret_privs_buffer), &size);
     ok(ret, "got error %lu\n", GetLastError());
     priv = find_privilege(ret_privs, &privs.Privileges[0].Luid);
-    todo_wine ok(!priv, "Privilege shouldn't exist\n");
+    ok(!priv, "Privilege shouldn't exist\n");
     CloseHandle(token2);
 
     qos.ImpersonationLevel = SecurityIdentification;
@@ -8390,12 +8390,12 @@ static void test_elevation(void)
         type = TokenElevationTypeLimited;
         ret = SetTokenInformation(token, TokenElevationType, &type, sizeof(type));
         ok(!ret, "expected failure\n");
-        todo_wine ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
+        ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
 
         elevation.TokenIsElevated = FALSE;
         ret = SetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation));
         ok(!ret, "expected failure\n");
-        todo_wine ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
+        ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
     }
     else
     {
@@ -8451,12 +8451,12 @@ static void test_elevation(void)
         type = TokenElevationTypeLimited;
         ret = SetTokenInformation(token, TokenElevationType, &type, sizeof(type));
         ok(!ret, "expected failure\n");
-        todo_wine ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
+        ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
 
         elevation.TokenIsElevated = FALSE;
         ret = SetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation));
         ok(!ret, "expected failure\n");
-        todo_wine ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
+        ok(GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError());
     }
 
     ret = DuplicateTokenEx(token, TOKEN_ALL_ACCESS, NULL, SecurityAnonymous, TokenPrimary, &token2);

@@ -540,6 +540,7 @@ obj_handle_t create_named_obj_handle( struct process *process, const struct obje
     struct object *obj;
 
     if ((params->attr & OBJ_PERMANENT) &&
+        !current->process->is_system &&
         !thread_single_check_privilege( current, SeCreatePermanentPrivilege ) &&
         !is_wine_internal_permanent_path( params ))
     {
