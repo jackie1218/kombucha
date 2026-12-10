@@ -5793,9 +5793,37 @@ struct set_completion_info_request
     obj_handle_t  handle;
     apc_param_t   ckey;
     obj_handle_t  chandle;
-    char __pad_28[4];
+    int           replace;
 };
 struct set_completion_info_reply
+{
+    struct reply_header __header;
+};
+
+
+struct get_fd_info_request
+{
+    struct request_header __header;
+    obj_handle_t  handle;
+};
+struct get_fd_info_reply
+{
+    struct reply_header __header;
+    unsigned int  access;
+    unsigned int  options;
+    int           delete_pending;
+    char __pad_20[4];
+};
+
+
+struct set_fd_mode_request
+{
+    struct request_header __header;
+    obj_handle_t  handle;
+    unsigned int  options;
+    char __pad_20[4];
+};
+struct set_fd_mode_reply
 {
     struct reply_header __header;
 };
@@ -6832,6 +6860,8 @@ enum request
     REQ_poll_wait_completion_packets,
     REQ_check_alert_tid,
     REQ_set_completion_info,
+    REQ_get_fd_info,
+    REQ_set_fd_mode,
     REQ_add_fd_completion,
     REQ_set_fd_disp_info,
     REQ_set_fd_name_info,
@@ -7162,6 +7192,8 @@ union generic_request
     struct poll_wait_completion_packets_request poll_wait_completion_packets_request;
     struct check_alert_tid_request check_alert_tid_request;
     struct set_completion_info_request set_completion_info_request;
+    struct get_fd_info_request get_fd_info_request;
+    struct set_fd_mode_request set_fd_mode_request;
     struct add_fd_completion_request add_fd_completion_request;
     struct set_fd_disp_info_request set_fd_disp_info_request;
     struct set_fd_name_info_request set_fd_name_info_request;
@@ -7490,6 +7522,8 @@ union generic_reply
     struct poll_wait_completion_packets_reply poll_wait_completion_packets_reply;
     struct check_alert_tid_reply check_alert_tid_reply;
     struct set_completion_info_reply set_completion_info_reply;
+    struct get_fd_info_reply get_fd_info_reply;
+    struct set_fd_mode_reply set_fd_mode_reply;
     struct add_fd_completion_reply add_fd_completion_reply;
     struct set_fd_disp_info_reply set_fd_disp_info_reply;
     struct set_fd_name_info_reply set_fd_name_info_reply;
@@ -7536,6 +7570,6 @@ union generic_reply
     struct compare_tokens_reply compare_tokens_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 1000
+#define SERVER_PROTOCOL_VERSION 1001
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

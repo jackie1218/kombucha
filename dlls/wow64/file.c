@@ -261,13 +261,18 @@ NTSTATUS WINAPI wow64_NtCreateFile( UINT *args )
 
     struct object_attr64 attr;
     IO_STATUS_BLOCK io;
-    HANDLE handle = 0;
+    HANDLE handle = (HANDLE)(LONG_PTR)-1;
     NTSTATUS status;
 
+    if (handle_ptr)
+    {
+        volatile ULONG tmp = *handle_ptr;
+        *handle_ptr = tmp;
+    }
     status = NtCreateFile( handle_ptr ? &handle : NULL, access, objattr_32to64_redirect( &attr, attr32 ),
                            iosb_32to64( &io, io32 ), alloc_size, attributes,
                            sharing, disposition, options, ea_buffer, ea_length );
-    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
+    if (handle != (HANDLE)(LONG_PTR)-1) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -289,12 +294,17 @@ NTSTATUS WINAPI wow64_NtCreateMailslotFile( UINT *args )
 
     struct object_attr64 attr;
     IO_STATUS_BLOCK io;
-    HANDLE handle = 0;
+    HANDLE handle = (HANDLE)(LONG_PTR)-1;
     NTSTATUS status;
 
+    if (handle_ptr)
+    {
+        volatile ULONG tmp = *handle_ptr;
+        *handle_ptr = tmp;
+    }
     status = NtCreateMailslotFile( handle_ptr ? &handle : NULL, access, objattr_32to64( &attr, attr32 ),
                                    iosb_32to64( &io, io32 ), options, quota, msg_size, timeout );
-    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
+    if (handle != (HANDLE)(LONG_PTR)-1) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -322,14 +332,19 @@ NTSTATUS WINAPI wow64_NtCreateNamedPipeFile( UINT *args )
 
     struct object_attr64 attr;
     IO_STATUS_BLOCK io;
-    HANDLE handle = 0;
+    HANDLE handle = (HANDLE)(LONG_PTR)-1;
     NTSTATUS status;
 
+    if (handle_ptr)
+    {
+        volatile ULONG tmp = *handle_ptr;
+        *handle_ptr = tmp;
+    }
     status = NtCreateNamedPipeFile( handle_ptr ? &handle : NULL, access, objattr_32to64( &attr, attr32 ),
                                     iosb_32to64( &io, io32 ), sharing, dispo, options,
                                     pipe_type, read_mode, completion_mode, max_inst,
                                     inbound_quota, outbound_quota, timeout );
-    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
+    if (handle != (HANDLE)(LONG_PTR)-1) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -519,12 +534,17 @@ NTSTATUS WINAPI wow64_NtOpenFile( UINT *args )
 
     struct object_attr64 attr;
     IO_STATUS_BLOCK io;
-    HANDLE handle = 0;
+    HANDLE handle = (HANDLE)(LONG_PTR)-1;
     NTSTATUS status;
 
+    if (handle_ptr)
+    {
+        volatile ULONG tmp = *handle_ptr;
+        *handle_ptr = tmp;
+    }
     status = NtOpenFile( handle_ptr ? &handle : NULL, access, objattr_32to64_redirect( &attr, attr32 ),
                          iosb_32to64( &io, io32 ), sharing, options );
-    if (NT_SUCCESS(status)) put_handle( handle_ptr, handle );
+    if (handle != (HANDLE)(LONG_PTR)-1) put_handle( handle_ptr, handle );
     put_iosb( io32, &io );
     return status;
 }
@@ -568,6 +588,34 @@ NTSTATUS WINAPI wow64_NtQueryDirectoryFile( UINT *args )
     status = NtQueryDirectoryFile( handle, event, apc_32to64( apc ), apc_param_32to64( apc, apc_param ),
                                    iosb_32to64( &io, io32 ), buffer, len, class, single_entry,
                                    unicode_str_32to64( &mask, mask32 ), restart_scan );
+    put_iosb( io32, &io );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryDirectoryFileEx
+ */
+NTSTATUS WINAPI wow64_NtQueryDirectoryFileEx( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    HANDLE event = get_handle( &args );
+    ULONG apc = get_ulong( &args );
+    ULONG apc_param = get_ulong( &args );
+    IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    ULONG len = get_ulong( &args );
+    FILE_INFORMATION_CLASS class = get_ulong( &args );
+    ULONG query_flags = get_ulong( &args );
+    UNICODE_STRING32 *mask32 = get_ptr( &args );
+
+    UNICODE_STRING mask;
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    status = NtQueryDirectoryFileEx( handle, event, apc_32to64( apc ), apc_param_32to64( apc, apc_param ),
+                                     iosb_32to64( &io, io32 ), buffer, len, class, query_flags,
+                                     unicode_str_32to64( &mask, mask32 ) );
     put_iosb( io32, &io );
     return status;
 }

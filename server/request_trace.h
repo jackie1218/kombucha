@@ -3246,6 +3246,25 @@ static void dump_set_completion_info_request( const struct set_completion_info_r
     fprintf( stderr, " handle=%04x", req->handle );
     dump_uint64( ", ckey=", &req->ckey );
     fprintf( stderr, ", chandle=%04x", req->chandle );
+    fprintf( stderr, ", replace=%d", req->replace );
+}
+
+static void dump_get_fd_info_request( const struct get_fd_info_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+}
+
+static void dump_get_fd_info_reply( const struct get_fd_info_reply *req )
+{
+    fprintf( stderr, " access=%08x", req->access );
+    fprintf( stderr, ", options=%08x", req->options );
+    fprintf( stderr, ", delete_pending=%d", req->delete_pending );
+}
+
+static void dump_set_fd_mode_request( const struct set_fd_mode_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", options=%08x", req->options );
 }
 
 static void dump_add_fd_completion_request( const struct add_fd_completion_request *req )
@@ -3998,6 +4017,8 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_poll_wait_completion_packets_request,
     (dump_func)dump_check_alert_tid_request,
     (dump_func)dump_set_completion_info_request,
+    (dump_func)dump_get_fd_info_request,
+    (dump_func)dump_set_fd_mode_request,
     (dump_func)dump_add_fd_completion_request,
     (dump_func)dump_set_fd_disp_info_request,
     (dump_func)dump_set_fd_name_info_request,
@@ -4324,6 +4345,8 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     NULL,
     NULL,
     NULL,
+    NULL,
+    (dump_func)dump_get_fd_info_reply,
     NULL,
     NULL,
     NULL,
@@ -4652,6 +4675,8 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "poll_wait_completion_packets",
     "check_alert_tid",
     "set_completion_info",
+    "get_fd_info",
+    "set_fd_mode",
     "add_fd_completion",
     "set_fd_disp_info",
     "set_fd_name_info",
@@ -4725,6 +4750,7 @@ static const struct
     { "CONNECTION_REFUSED",          STATUS_CONNECTION_REFUSED },
     { "CONNECTION_RESET",            STATUS_CONNECTION_RESET },
     { "DEBUGGER_INACTIVE",           STATUS_DEBUGGER_INACTIVE },
+    { "DELETE_PENDING",              STATUS_DELETE_PENDING },
     { "DEVICE_BUSY",                 STATUS_DEVICE_BUSY },
     { "DEVICE_NOT_READY",            STATUS_DEVICE_NOT_READY },
     { "DIRECTORY_NOT_EMPTY",         STATUS_DIRECTORY_NOT_EMPTY },

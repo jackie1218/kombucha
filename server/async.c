@@ -903,9 +903,14 @@ DECL_HANDLER(cancel_async)
 
     if (obj)
     {
-        int count = cancel_process_async( current->process, obj, thread, req->iosb, &wait_handle );
-        if (!count && !thread) set_error( STATUS_NOT_FOUND );
-        else reply->cancel_handle = wait_handle;
+        struct fd *fd = get_obj_fd( obj );
+        if (fd)
+        {
+            int count = cancel_process_async( current->process, obj, thread, req->iosb, &wait_handle );
+            if (!count && !thread) set_error( STATUS_NOT_FOUND );
+            else reply->cancel_handle = wait_handle;
+            release_object( fd );
+        }
         release_object( obj );
     }
 }

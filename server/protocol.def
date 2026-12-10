@@ -4088,6 +4088,22 @@ struct handle_info
     obj_handle_t  handle;         /* object handle */
     apc_param_t   ckey;           /* completion key */
     obj_handle_t  chandle;        /* port handle */
+    int           replace;        /* replace existing completion port */
+@END
+
+/* get fd access/options/delete_pending metadata */
+@REQ(get_fd_info)
+    obj_handle_t  handle;         /* object handle */
+@REPLY
+    unsigned int  access;         /* granted access mask */
+    unsigned int  options;        /* fd options */
+    int           delete_pending; /* inode delete pending? */
+@END
+
+/* set fd mode options */
+@REQ(set_fd_mode)
+    obj_handle_t  handle;         /* object handle */
+    unsigned int  options;        /* new mode options */
 @END
 
 

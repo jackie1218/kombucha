@@ -286,6 +286,8 @@ DECL_HANDLER(cancel_wait_completion_packet);
 DECL_HANDLER(poll_wait_completion_packets);
 DECL_HANDLER(check_alert_tid);
 DECL_HANDLER(set_completion_info);
+DECL_HANDLER(get_fd_info);
+DECL_HANDLER(set_fd_mode);
 DECL_HANDLER(add_fd_completion);
 DECL_HANDLER(set_fd_disp_info);
 DECL_HANDLER(set_fd_name_info);
@@ -613,6 +615,8 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_poll_wait_completion_packets,
     (req_handler)req_check_alert_tid,
     (req_handler)req_set_completion_info,
+    (req_handler)req_get_fd_info,
+    (req_handler)req_set_fd_mode,
     (req_handler)req_add_fd_completion,
     (req_handler)req_set_fd_disp_info,
     (req_handler)req_set_fd_name_info,
@@ -2286,7 +2290,17 @@ C_ASSERT( sizeof(struct check_alert_tid_request) == 16 );
 C_ASSERT( offsetof(struct set_completion_info_request, handle) == 12 );
 C_ASSERT( offsetof(struct set_completion_info_request, ckey) == 16 );
 C_ASSERT( offsetof(struct set_completion_info_request, chandle) == 24 );
+C_ASSERT( offsetof(struct set_completion_info_request, replace) == 28 );
 C_ASSERT( sizeof(struct set_completion_info_request) == 32 );
+C_ASSERT( offsetof(struct get_fd_info_request, handle) == 12 );
+C_ASSERT( sizeof(struct get_fd_info_request) == 16 );
+C_ASSERT( offsetof(struct get_fd_info_reply, access) == 8 );
+C_ASSERT( offsetof(struct get_fd_info_reply, options) == 12 );
+C_ASSERT( offsetof(struct get_fd_info_reply, delete_pending) == 16 );
+C_ASSERT( sizeof(struct get_fd_info_reply) == 24 );
+C_ASSERT( offsetof(struct set_fd_mode_request, handle) == 12 );
+C_ASSERT( offsetof(struct set_fd_mode_request, options) == 16 );
+C_ASSERT( sizeof(struct set_fd_mode_request) == 24 );
 C_ASSERT( offsetof(struct add_fd_completion_request, handle) == 12 );
 C_ASSERT( offsetof(struct add_fd_completion_request, cvalue) == 16 );
 C_ASSERT( offsetof(struct add_fd_completion_request, information) == 24 );
