@@ -102,6 +102,7 @@ struct wine_driver
     SERVICE_STATUS_HANDLE service_handle;
     struct wine_rb_entry entry;
     struct list root_pnp_devices;
+    struct list client_extensions;
 };
 
 void ObReferenceObject( void *obj );

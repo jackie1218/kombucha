@@ -241,7 +241,11 @@ typedef struct _EPROCESS *PEPROCESS;
 typedef struct _KPROCESS KPROCESS, *PKPROCESS, *PRKPROCESS;
 typedef struct _IO_WORKITEM *PIO_WORKITEM;
 typedef struct _OBJECT_TYPE *POBJECT_TYPE;
-typedef struct _OBJECT_HANDLE_INFORMATION *POBJECT_HANDLE_INFORMATION;
+typedef struct _OBJECT_HANDLE_INFORMATION
+{
+    ULONG HandleAttributes;
+    ACCESS_MASK GrantedAccess;
+} OBJECT_HANDLE_INFORMATION, *POBJECT_HANDLE_INFORMATION;
 typedef struct _ZONE_HEADER *PZONE_HEADER;
 typedef struct _LOOKASIDE_LIST_EX *PLOOKASIDE_LIST_EX;
 
@@ -342,6 +346,29 @@ typedef ULONG64 POOL_FLAGS;
 #define POOL_FLAG_LAST_KNOWN_REQUIRED   POOL_FLAG_RESERVED3
 #define POOL_FLAG_REQUIRED_END          0x80000000
 
+typedef enum _POOL_EXTENDED_PARAMETER_TYPE {
+  PoolExtendedParameterInvalidType = 0,
+  PoolExtendedParameterPriority = 1,
+  PoolExtendedParameterSecurePool = 2,
+  PoolExtendedParameterNumaNode = 3,
+  PoolExtendedParameterMax = 4
+} POOL_EXTENDED_PARAMETER_TYPE;
+
+typedef struct _POOL_EXTENDED_PARAMETER {
+  struct {
+    ULONG64 Type : 8;
+    ULONG64 Optional : 1;
+    ULONG64 Reserved : 55;
+  };
+  union {
+    ULONG64 Reserved2;
+    PVOID Reserved3;
+    EX_POOL_PRIORITY Priority;
+    ULONG PreferredNode;
+  };
+} POOL_EXTENDED_PARAMETER, *PPOOL_EXTENDED_PARAMETER;
+typedef const POOL_EXTENDED_PARAMETER *PCPOOL_EXTENDED_PARAMETER;
+
 typedef struct _WAIT_CONTEXT_BLOCK {
   KDEVICE_QUEUE_ENTRY  WaitQueueEntry;
   struct _DRIVER_CONTROL  *DeviceRoutine;
@@ -356,6 +383,7 @@ typedef struct _WAIT_CONTEXT_BLOCK {
 #define DO_EXCLUSIVE                    0x00000008
 #define DO_DIRECT_IO                    0x00000010
 #define DO_MAP_IO_BUFFER                0x00000020
+#define DO_DEVICE_HAS_NAME              0x00000040
 #define DO_DEVICE_INITIALIZING          0x00000080
 #define DO_SHUTDOWN_REGISTERED          0x00000800
 #define DO_BUS_ENUMERATED_DEVICE        0x00001000
@@ -1310,6 +1338,15 @@ typedef struct _IO_STACK_LOCATION {
 #define MDL_ALLOCATED_MUST_SUCCEED  0x4000
 #define MDL_INTERNAL                0x8000
 
+#define MM_DONT_ZERO_ALLOCATION              0x00000001
+#define MM_ALLOCATE_FROM_LOCAL_NODE_ONLY     0x00000002
+#define MM_ALLOCATE_FULLY_REQUIRED           0x00000004
+#define MM_ALLOCATE_NO_WAIT                  0x00000008
+#define MM_ALLOCATE_PREFER_CONTIGUOUS        0x00000010
+#define MM_ALLOCATE_REQUIRE_CONTIGUOUS_CHUNKS 0x00000020
+#define MM_ALLOCATE_AND_HOT_REMOVE           0x00000040
+#define MM_ALLOCATE_FAST_LARGE_PAGES         0x00000080
+
 #define MDL_MAPPING_FLAGS (MDL_MAPPED_TO_SYSTEM_VA     | \
                            MDL_PAGES_LOCKED            | \
                            MDL_SOURCE_IS_NONPAGED_POOL | \
@@ -1871,6 +1908,7 @@ BOOLEAN   WINAPI ExAcquireSharedWaitForExclusive(ERESOURCE*,BOOLEAN);
 void      WINAPI ExFreePool(PVOID);
 PVOID     WINAPI ExAllocatePool(POOL_TYPE,SIZE_T) __WINE_ALLOC_SIZE(2) __WINE_DEALLOC(ExFreePool) __WINE_MALLOC;
 PVOID     WINAPI ExAllocatePool2(POOL_FLAGS,SIZE_T,ULONG) __WINE_ALLOC_SIZE(2) __WINE_DEALLOC(ExFreePool) __WINE_MALLOC;
+PVOID     WINAPI ExAllocatePool3(POOL_FLAGS,SIZE_T,ULONG,PCPOOL_EXTENDED_PARAMETER,ULONG) __WINE_ALLOC_SIZE(2) __WINE_DEALLOC(ExFreePool) __WINE_MALLOC;
 PVOID     WINAPI ExAllocatePoolWithQuota(POOL_TYPE,SIZE_T) __WINE_ALLOC_SIZE(2) __WINE_DEALLOC(ExFreePool) __WINE_MALLOC;
 void      WINAPI ExFreePoolWithTag(PVOID,ULONG);
 PVOID     WINAPI ExAllocatePoolWithTag(POOL_TYPE,SIZE_T,ULONG) __WINE_ALLOC_SIZE(2) __WINE_DEALLOC(ExFreePoolWithTag) __WINE_MALLOC;
@@ -1988,9 +2026,16 @@ BOOLEAN   WINAPI KeInsertDeviceQueue(KDEVICE_QUEUE*,KDEVICE_QUEUE_ENTRY*);
 void      WINAPI KeLeaveCriticalRegion(void);
 ULONG     WINAPI KeQueryActiveProcessorCountEx(USHORT);
 KAFFINITY WINAPI KeQueryActiveProcessors(void);
+ULONGLONG WINAPI KeQueryInterruptTime(void);
+ULONG64   WINAPI KeQueryInterruptTimePrecise(PULONG64);
+ULONGLONG WINAPI KeQueryPerformanceCounter(LARGE_INTEGER*);
 void      WINAPI KeQuerySystemTime(LARGE_INTEGER*);
+void      WINAPI KeQuerySystemTimePrecise(LARGE_INTEGER*);
 void      WINAPI KeQueryTickCount(LARGE_INTEGER*);
 ULONG     WINAPI KeQueryTimeIncrement(void);
+ULONGLONG WINAPI KeQueryUnbiasedInterruptTime(void);
+ULONG64   WINAPI KeQueryUnbiasedInterruptTimePrecise(PULONG64);
+BOOLEAN   WINAPI KeRemoveQueueDpc(PRKDPC);
 LONG      WINAPI KeReadStateEvent(PRKEVENT);
 void    FASTCALL KeReleaseInStackQueuedSpinLockFromDpcLevel(KLOCK_QUEUE_HANDLE*);
 LONG      WINAPI KeReleaseMutex(PRKMUTEX,BOOLEAN);
@@ -2016,6 +2061,8 @@ PVOID     WINAPI MmAllocateContiguousMemory(SIZE_T,PHYSICAL_ADDRESS) __WINE_ALLO
 void      WINAPI MmFreeNonCachedMemory(PVOID,SIZE_T);
 PVOID     WINAPI MmAllocateNonCachedMemory(SIZE_T) __WINE_ALLOC_SIZE(1) __WINE_DEALLOC(MmFreeNonCachedMemory) __WINE_MALLOC;
 PMDL      WINAPI MmAllocatePagesForMdl(PHYSICAL_ADDRESS,PHYSICAL_ADDRESS,PHYSICAL_ADDRESS,SIZE_T);
+PMDL      WINAPI MmAllocatePagesForMdlEx(PHYSICAL_ADDRESS,PHYSICAL_ADDRESS,PHYSICAL_ADDRESS,SIZE_T,MEMORY_CACHING_TYPE,ULONG);
+void      WINAPI MmFreePagesFromMdl(PMDL);
 void      WINAPI MmBuildMdlForNonPagedPool(MDL*);
 NTSTATUS  WINAPI MmCopyVirtualMemory(PEPROCESS,void*,PEPROCESS,void*,SIZE_T,KPROCESSOR_MODE,SIZE_T*);
 void *    WINAPI MmGetSystemRoutineAddress(UNICODE_STRING*);
@@ -2028,11 +2075,15 @@ void      WINAPI MmUnlockPages(PMDLX);
 
 void    FASTCALL ObfReferenceObject(void*);
 void      WINAPI ObDereferenceObject(void*);
+void      WINAPI ObDereferenceObjectDeferDelete(void*);
+void      WINAPI ObDereferenceObjectDeferDeleteWithTag(void*,ULONG);
 USHORT    WINAPI ObGetFilterVersion(void);
 NTSTATUS  WINAPI ObRegisterCallbacks(POB_CALLBACK_REGISTRATION, void**);
 NTSTATUS  WINAPI ObReferenceObjectByHandle(HANDLE,ACCESS_MASK,POBJECT_TYPE,KPROCESSOR_MODE,PVOID*,POBJECT_HANDLE_INFORMATION);
+NTSTATUS  WINAPI ObReferenceObjectByHandleWithTag(HANDLE,ACCESS_MASK,POBJECT_TYPE,KPROCESSOR_MODE,ULONG,PVOID*,POBJECT_HANDLE_INFORMATION);
 NTSTATUS  WINAPI ObReferenceObjectByName(UNICODE_STRING*,ULONG,ACCESS_STATE*,ACCESS_MASK,POBJECT_TYPE,KPROCESSOR_MODE,void*,void**);
 NTSTATUS  WINAPI ObReferenceObjectByPointer(void*,ACCESS_MASK,POBJECT_TYPE,KPROCESSOR_MODE);
+NTSTATUS  WINAPI ObReferenceObjectByPointerWithTag(void*,ACCESS_MASK,POBJECT_TYPE,KPROCESSOR_MODE,ULONG);
 void      WINAPI ObUnRegisterCallbacks(void*);
 
 NTSTATUS  WINAPI PoCallDriver(DEVICE_OBJECT*,IRP*);
@@ -2045,8 +2096,11 @@ NTSTATUS  WINAPI PsCreateSystemThread(PHANDLE,ULONG,POBJECT_ATTRIBUTES,HANDLE,PC
 #define          PsGetCurrentThread() ((PETHREAD)KeGetCurrentThread())
 HANDLE    WINAPI PsGetCurrentProcessId(void);
 HANDLE    WINAPI PsGetCurrentThreadId(void);
+NTSTATUS  WINAPI PsGetProcessExitStatus(PEPROCESS);
 HANDLE    WINAPI PsGetProcessInheritedFromUniqueProcessId(PEPROCESS);
+NTSTATUS  WINAPI PsGetThreadExitStatus(PETHREAD);
 BOOLEAN   WINAPI PsGetVersion(ULONG*,ULONG*,ULONG*,UNICODE_STRING*);
+BOOLEAN   WINAPI FsRtlIsDbcsInExpression(PANSI_STRING,PANSI_STRING);
 NTSTATUS  WINAPI PsTerminateSystemThread(NTSTATUS);
 
 #ifdef __x86_64__

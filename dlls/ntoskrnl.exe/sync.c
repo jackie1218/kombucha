@@ -470,22 +470,54 @@ void FASTCALL KeReleaseGuardedMutex(PKGUARDED_MUTEX mutex)
     /* FIXME: Leave Guarded Region */
 }
 
-static void CALLBACK ke_timer_complete_proc(PTP_CALLBACK_INSTANCE instance, void *timer_, PTP_TIMER tp_timer)
+struct ktimer_entry
 {
-    KTIMER *timer = timer_;
-    KDPC *dpc = timer->Dpc;
+    KTIMER *timer;
+    KDPC *dpc;
+    PTP_TIMER tp_timer;
+    LONG period;
+    LONG cancelled;
+};
 
-    TRACE("instance %p, timer %p, tp_timer %p.\n", instance, timer, tp_timer);
+static void CALLBACK ke_timer_complete_proc(PTP_CALLBACK_INSTANCE instance, void *context, PTP_TIMER tp_timer)
+{
+    struct ktimer_entry *entry = context;
+    KTIMER *timer;
+    KDPC *dpc;
+    BOOL orphaned;
+
+    TRACE("instance %p, entry %p, tp_timer %p.\n", instance, entry, tp_timer);
+
+    EnterCriticalSection( &sync_cs );
+    if (entry->cancelled)
+    {
+        LeaveCriticalSection( &sync_cs );
+        return;
+    }
+    timer = entry->timer;
+    dpc = entry->dpc;
+    orphaned = (timer->TimerListEntry.Blink != (LIST_ENTRY *)entry);
+    LeaveCriticalSection( &sync_cs );
 
     if (dpc && dpc->DeferredRoutine)
     {
         TRACE("Calling dpc->DeferredRoutine %p, dpc->DeferredContext %p.\n", dpc->DeferredRoutine, dpc->DeferredContext);
         dpc->DeferredRoutine(dpc, dpc->DeferredContext, dpc->SystemArgument1, dpc->SystemArgument2);
     }
+
     EnterCriticalSection( &sync_cs );
-    timer->Header.SignalState = TRUE;
-    if (timer->Header.WaitListHead.Blink)
-        SetEvent(timer->Header.WaitListHead.Blink);
+    if (!entry->cancelled)
+    {
+        timer->Header.SignalState = TRUE;
+        if (timer->Header.WaitListHead.Blink)
+            SetEvent(timer->Header.WaitListHead.Blink);
+        if (orphaned && !entry->period)
+        {
+            entry->cancelled = 1;
+            CloseThreadpoolTimer(tp_timer);
+            HeapFree(GetProcessHeap(), 0, entry);
+        }
+    }
     LeaveCriticalSection( &sync_cs );
 }
 
@@ -517,6 +549,7 @@ void WINAPI KeInitializeTimer( KTIMER *timer )
  */
 BOOLEAN WINAPI KeSetTimerEx( KTIMER *timer, LARGE_INTEGER duetime, LONG period, KDPC *dpc )
 {
+    struct ktimer_entry *entry;
     BOOL ret;
 
     TRACE("timer %p, duetime %s, period %ld, dpc %p.\n",
@@ -527,19 +560,43 @@ BOOLEAN WINAPI KeSetTimerEx( KTIMER *timer, LARGE_INTEGER duetime, LONG period, 
     if ((ret = timer->Header.Inserted))
         KeCancelTimer(timer);
 
+    timer->Header.SignalState = FALSE;
+    if (timer->Header.WaitListHead.Blink)
+        ResetEvent(timer->Header.WaitListHead.Blink);
+
     timer->Header.Inserted = TRUE;
 
-    if (!timer->TimerListEntry.Blink)
-        timer->TimerListEntry.Blink = (void *)CreateThreadpoolTimer(ke_timer_complete_proc, timer, NULL);
+    entry = (struct ktimer_entry *)timer->TimerListEntry.Blink;
+    if (!entry)
+    {
+        if ((entry = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*entry))))
+        {
+            entry->timer = timer;
+            entry->tp_timer = CreateThreadpoolTimer(ke_timer_complete_proc, entry, NULL);
+            if (!entry->tp_timer)
+            {
+                HeapFree(GetProcessHeap(), 0, entry);
+                entry = NULL;
+            }
+            else
+                timer->TimerListEntry.Blink = (LIST_ENTRY *)entry;
+        }
+    }
 
-    if (!timer->TimerListEntry.Blink)
+    if (!entry)
         ERR("Could not create thread pool timer.\n");
 
     timer->DueTime.QuadPart = duetime.QuadPart;
     timer->Period = period;
     timer->Dpc = dpc;
 
-    SetThreadpoolTimer((TP_TIMER *)timer->TimerListEntry.Blink, (FILETIME *)&duetime, period, 0);
+    if (entry)
+    {
+        entry->timer = timer;
+        entry->dpc = dpc;
+        entry->period = period;
+        SetThreadpoolTimer(entry->tp_timer, (FILETIME *)&duetime, period, 0);
+    }
     LeaveCriticalSection( &sync_cs );
 
     return ret;
@@ -547,24 +604,26 @@ BOOLEAN WINAPI KeSetTimerEx( KTIMER *timer, LARGE_INTEGER duetime, LONG period, 
 
 BOOLEAN WINAPI KeCancelTimer( KTIMER *timer )
 {
+    struct ktimer_entry *entry;
+    PTP_TIMER tp_timer;
     BOOL ret;
 
     TRACE("timer %p.\n", timer);
 
     EnterCriticalSection( &sync_cs );
-    if (timer->TimerListEntry.Blink)
+    entry = (struct ktimer_entry *)timer->TimerListEntry.Blink;
+    if (entry)
     {
-        SetThreadpoolTimer((TP_TIMER *)timer->TimerListEntry.Blink, NULL, 0, 0);
+        timer->TimerListEntry.Blink = NULL;
+        entry->cancelled = 1;
+        tp_timer = entry->tp_timer;
+        SetThreadpoolTimer(tp_timer, NULL, 0, 0);
 
         LeaveCriticalSection( &sync_cs );
-        WaitForThreadpoolTimerCallbacks((TP_TIMER *)timer->TimerListEntry.Blink, TRUE);
+        WaitForThreadpoolTimerCallbacks(tp_timer, TRUE);
+        CloseThreadpoolTimer(tp_timer);
+        HeapFree(GetProcessHeap(), 0, entry);
         EnterCriticalSection( &sync_cs );
-
-        if (timer->TimerListEntry.Blink)
-        {
-            CloseThreadpoolTimer((TP_TIMER *)timer->TimerListEntry.Blink);
-            timer->TimerListEntry.Blink = NULL;
-        }
     }
     timer->Header.SignalState = FALSE;
     if (timer->Header.WaitListHead.Blink && !*((ULONG_PTR *)&timer->Header.WaitListHead.Flink))

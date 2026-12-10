@@ -140,6 +140,7 @@
 @ stub ExAllocateFromPagedLookasideList
 @ stdcall ExAllocatePool(long long)
 @ stdcall ExAllocatePool2(int64 long long)
+@ stdcall ExAllocatePool3(int64 long long ptr long)
 @ stdcall ExAllocatePoolWithQuota(long long)
 @ stdcall ExAllocatePoolWithQuotaTag(long long long)
 @ stdcall ExAllocatePoolWithTag(long long long)
@@ -252,7 +253,7 @@
 @ stub FsRtlInitializeTunnelCache
 @ stub FsRtlInsertPerFileObjectContext
 @ stub FsRtlInsertPerStreamContext
-@ stub FsRtlIsDbcsInExpression
+@ stdcall FsRtlIsDbcsInExpression(ptr ptr)
 @ stub FsRtlIsFatDbcsLegal
 @ stub FsRtlIsHpfsDbcsLegal
 @ stdcall FsRtlIsNameInExpression(ptr ptr long ptr)
@@ -615,12 +616,17 @@
 @ stdcall KeQueryActiveProcessorCount(ptr)
 @ stdcall KeQueryActiveGroupCount() GetActiveProcessorGroupCount
 @ stdcall KeQueryGroupAffinity(long)
-@ stdcall KeQueryInterruptTime()
+@ stdcall -ret64 KeQueryInterruptTime()
+@ stdcall -ret64 KeQueryInterruptTimePrecise(ptr)
+@ stdcall -ret64 KeQueryPerformanceCounter(ptr) NTOSKRNL_KeQueryPerformanceCounter
 @ stdcall KeQueryPriorityThread(ptr)
 @ stub KeQueryRuntimeThread
 @ stdcall KeQuerySystemTime(ptr)
+@ stdcall KeQuerySystemTimePrecise(ptr)
 @ stdcall KeQueryTickCount(ptr)
 @ stdcall KeQueryTimeIncrement()
+@ stdcall -ret64 KeQueryUnbiasedInterruptTime()
+@ stdcall -ret64 KeQueryUnbiasedInterruptTimePrecise(ptr)
 @ stdcall KeQueryMaximumGroupCount() GetMaximumProcessorGroupCount
 @ stdcall KeQueryMaximumProcessorCountEx(long)
 @ stdcall KeQueryMaximumProcessorCount()
@@ -644,7 +650,7 @@
 @ stdcall KeRemoveDeviceQueue(ptr)
 @ stub KeRemoveEntryDeviceQueue
 @ stub KeRemoveQueue
-@ stub KeRemoveQueueDpc
+@ stdcall KeRemoveQueueDpc(ptr)
 @ stub KeRemoveSystemServiceTable
 @ stdcall KeResetEvent(ptr)
 @ stub KeRestoreFloatingPointState
@@ -714,6 +720,7 @@
 @ stub MmAllocateMappingAddress
 @ stdcall MmAllocateNonCachedMemory(long)
 @ stdcall MmAllocatePagesForMdl(int64 int64 int64 long)
+@ stdcall MmAllocatePagesForMdlEx(int64 int64 int64 long long long)
 @ stdcall MmBuildMdlForNonPagedPool(ptr)
 @ stub MmCanFileBeTruncated
 @ stub MmCommitSessionMappedView
@@ -727,7 +734,7 @@
 @ stub MmFreeContiguousMemorySpecifyCache
 @ stub MmFreeMappingAddress
 @ stdcall MmFreeNonCachedMemory(ptr long)
-@ stub MmFreePagesFromMdl
+@ stdcall MmFreePagesFromMdl(ptr)
 @ stdcall MmGetPhysicalAddress(ptr)
 @ stdcall MmGetPhysicalMemoryRanges()
 @ stdcall MmGetSystemRoutineAddress(ptr)
@@ -857,6 +864,8 @@
 @ stub ObCreateObject
 @ stub ObCreateObjectType
 @ stdcall ObDereferenceObject(ptr)
+@ stdcall ObDereferenceObjectDeferDelete(ptr)
+@ stdcall ObDereferenceObjectDeferDeleteWithTag(ptr long)
 @ stub ObDereferenceSecurityDescriptor
 @ stub ObFindHandleForObject
 @ stdcall ObGetFilterVersion()
@@ -870,8 +879,10 @@
 @ stdcall ObQueryNameString(ptr ptr long ptr)
 @ stub ObQueryObjectAuditingByHandle
 @ stdcall ObReferenceObjectByHandle(long long ptr long ptr ptr)
+@ stdcall ObReferenceObjectByHandleWithTag(long long ptr long long ptr ptr)
 @ stdcall ObReferenceObjectByName(ptr long ptr long ptr long ptr ptr)
 @ stdcall ObReferenceObjectByPointer(ptr long ptr long)
+@ stdcall ObReferenceObjectByPointerWithTag(ptr long ptr long long)
 @ stub ObReferenceSecurityDescriptor
 @ stdcall ObRegisterCallbacks(ptr ptr)
 @ stub ObReleaseObjectSecurity
@@ -926,7 +937,7 @@
 @ stdcall PsGetProcessCreateTimeQuadPart(ptr)
 @ stub PsGetProcessDebugPort
 @ stub PsGetProcessExitProcessCalled
-@ stub PsGetProcessExitStatus
+@ stdcall PsGetProcessExitStatus(ptr)
 @ stub PsGetProcessExitTime
 @ stdcall PsGetProcessId(ptr)
 @ stdcall PsGetProcessImageFileName(ptr)
@@ -943,6 +954,7 @@
 @ stub PsGetThreadFreezeCount
 @ stub PsGetThreadHardErrorsAreDisabled
 @ stdcall PsGetThreadId(ptr)
+@ stdcall PsGetThreadExitStatus(ptr)
 @ stdcall PsGetThreadProcess(ptr) IoThreadToProcess
 @ stdcall PsGetThreadProcessId(ptr)
 @ stub PsGetThreadSessionId
@@ -1138,7 +1150,7 @@
 @ stdcall RtlGetSaclSecurityDescriptor(ptr ptr ptr ptr)
 @ stub RtlGetSetBootStatusData
 @ stdcall RtlGetEnabledExtendedFeatures(int64)
-@ stdcall RtlGetVersion(ptr)
+@ stdcall RtlGetVersion(ptr) NTOSKRNL_RtlGetVersion
 @ stdcall RtlHashUnicodeString(ptr long long ptr)
 @ stdcall RtlIdnToAscii(long wstr long ptr ptr)
 @ stdcall RtlIdnToNameprepUnicode(long wstr long ptr ptr)
