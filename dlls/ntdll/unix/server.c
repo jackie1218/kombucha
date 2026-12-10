@@ -851,16 +851,48 @@ NTSTATUS WINAPI NtContinueEx( CONTEXT *context, KCONTINUE_ARGUMENT *args )
 {
     struct user_apc apc;
     NTSTATUS status;
-    BOOL alertable;
+    BOOL alertable = FALSE, deliver_apc = FALSE;
+    const ULONG_PTR ctx_align = (sizeof(void *) == 8) ? 15 : 3;
 
     if ((UINT_PTR)args > 0xff)
-        alertable = args->ContinueFlags & KCONTINUE_FLAG_TEST_ALERT;
+    {
+        if ((ULONG_PTR)args & (sizeof(void *) - 1))
+            return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( args, sizeof(*args) ))
+            return STATUS_ACCESS_VIOLATION;
+        if ((ULONG)args->ContinueType >= KCONTINUE_LAST ||
+            (args->ContinueFlags & ~(KCONTINUE_FLAG_TEST_ALERT | KCONTINUE_FLAG_DELIVER_APC)) ||
+            args->Reserved[0] || args->Reserved[1])
+            return STATUS_INVALID_PARAMETER;
+        alertable = !!(args->ContinueFlags & KCONTINUE_FLAG_TEST_ALERT);
+        deliver_apc = !!(args->ContinueFlags & KCONTINUE_FLAG_DELIVER_APC);
+    }
     else
+    {
         alertable = !!args;
+    }
+
+    if (!context) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)context & ctx_align) return STATUS_DATATYPE_MISALIGNMENT;
+    if (alertable || deliver_apc)
+    {
+        if (!virtual_check_buffer_for_write( context, sizeof(*context) ))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    else
+    {
+        if (!virtual_check_buffer_for_read( context, sizeof(*context) ))
+            return STATUS_ACCESS_VIOLATION;
+    }
 
     if (alertable)
     {
         status = server_select( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, 0, NULL, &apc );
+        if (status == STATUS_USER_APC) return invoke_user_apc( context, &apc, status );
+    }
+    else if (deliver_apc)
+    {
+        status = server_select( NULL, 0, SELECT_INTERRUPTIBLE, 0, NULL, &apc );
         if (status == STATUS_USER_APC) return invoke_user_apc( context, &apc, status );
     }
     return signal_set_full_context( context );

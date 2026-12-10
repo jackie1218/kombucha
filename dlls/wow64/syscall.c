@@ -679,23 +679,46 @@ NTSTATUS WINAPI wow64_NtContinueEx( UINT *args )
 {
     void *context = get_ptr( &args );
     KCONTINUE_ARGUMENT *cont_args = get_ptr( &args );
+    KCONTINUE_ARGUMENT cont64;
+    KCONTINUE_ARGUMENT *pass_args = cont_args;
 
-    NTSTATUS status = get_context_return_value( context );
+    NTSTATUS status;
     struct user_apc_frame *frame = NtCurrentTeb()->TlsSlots[WOW64_TLS_APCLIST];
-    BOOL alertable;
+    BOOL alertable = FALSE, deliver_apc = FALSE;
 
+    if ((UINT_PTR)cont_args > 0xff)
+    {
+        if ((ULONG_PTR)cont_args & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((ULONG)cont_args->ContinueType >= KCONTINUE_LAST ||
+            (cont_args->ContinueFlags & ~(KCONTINUE_FLAG_TEST_ALERT | KCONTINUE_FLAG_DELIVER_APC)) ||
+            cont_args->Reserved[0] || cont_args->Reserved[1])
+            return STATUS_INVALID_PARAMETER;
+        cont64 = *cont_args;
+        pass_args = &cont64;
+        alertable = !!(cont64.ContinueFlags & KCONTINUE_FLAG_TEST_ALERT);
+        deliver_apc = !!(cont64.ContinueFlags & KCONTINUE_FLAG_DELIVER_APC);
+    }
+    else
+    {
+        alertable = !!cont_args;
+    }
+
+    if (!context) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)context & 3) return STATUS_DATATYPE_MISALIGNMENT;
+
+    status = get_context_return_value( context );
     pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context );
 
     while (frame && frame->wow_context != context) frame = frame->prev_frame;
     NtCurrentTeb()->TlsSlots[WOW64_TLS_APCLIST] = frame ? frame->prev_frame : NULL;
-    if (frame) NtContinueEx( frame->context, cont_args );
-
-    if ((UINT_PTR)cont_args > 0xff)
-        alertable = cont_args->ContinueFlags & KCONTINUE_FLAG_TEST_ALERT;
-    else
-        alertable = !!cont_args;
+    if (frame) NtContinueEx( frame->context, pass_args );
 
     if (alertable) NtTestAlert();
+    else if (deliver_apc)
+    {
+        LARGE_INTEGER zero = { .QuadPart = 0 };
+        NtDelayExecution( FALSE, &zero );
+    }
     return status;
 }
 
@@ -812,9 +835,17 @@ NTSTATUS WINAPI wow64_NtRaiseException( UINT *args )
     EXCEPTION_RECORD32 *rec32 = get_ptr( &args );
     void *context32 = get_ptr( &args );
     BOOL first_chance = get_ulong( &args );
+    EXCEPTION_RECORD *rec64;
+
+    if (!rec32 || !context32) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)context32 & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (rec32->NumberParameters > EXCEPTION_MAXIMUM_PARAMETERS)
+        return STATUS_INVALID_PARAMETER;
 
     pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context32 );
-    raise_exception( rec32, context32, first_chance, exception_record_32to64( rec32 ));
+    rec64 = exception_record_32to64( rec32 );
+    rec64->ExceptionCode &= ~0x10000000;
+    raise_exception( rec32, context32, first_chance, rec64 );
     return STATUS_SUCCESS;
 }
 

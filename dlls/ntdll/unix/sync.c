@@ -1824,6 +1824,10 @@ NTSTATUS WINAPI NtCreateDebugObject( HANDLE *handle, ACCESS_MASK access,
     data_size_t len;
     struct object_attributes *objattr;
 
+    if (!handle || !virtual_check_buffer_for_write( handle, sizeof(*handle) ))
+        return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1))
+        return STATUS_DATATYPE_MISALIGNMENT;
     *handle = 0;
     if (flags & ~DEBUG_KILL_ON_CLOSE) return STATUS_INVALID_PARAMETER;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
@@ -1834,7 +1838,7 @@ NTSTATUS WINAPI NtCreateDebugObject( HANDLE *handle, ACCESS_MASK access,
         req->flags  = flags;
         wine_server_add_data( req, objattr, len );
         ret = wine_server_call( req );
-        *handle = wine_server_ptr_handle( reply->handle );
+        if (!ret) *handle = wine_server_ptr_handle( reply->handle );
     }
     SERVER_END_REQ;
     free( objattr );
@@ -1850,6 +1854,20 @@ NTSTATUS WINAPI NtSetInformationDebugObject( HANDLE handle, DEBUGOBJECTINFOCLASS
 {
     unsigned int ret;
     ULONG flags;
+
+    if (ret_len)
+    {
+        if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) ))
+            return STATUS_ACCESS_VIOLATION;
+        *ret_len = 0;
+    }
+    if (len)
+    {
+        if (!info || !virtual_check_buffer_for_read( info, len ))
+            return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    }
 
     if (class != DebugObjectKillProcessOnExitInformation) return STATUS_INVALID_PARAMETER;
     if (len != sizeof(ULONG))
@@ -1867,7 +1885,6 @@ NTSTATUS WINAPI NtSetInformationDebugObject( HANDLE handle, DEBUGOBJECTINFOCLASS
         ret = wine_server_call( req );
     }
     SERVER_END_REQ;
-    if (!ret && ret_len) *ret_len = 0;
     return ret;
 }
 
@@ -1979,8 +1996,21 @@ NTSTATUS WINAPI NtWaitForDebugEvent( HANDLE handle, BOOLEAN alertable, LARGE_INT
                                      DBGUI_WAIT_STATE_CHANGE *state )
 {
     union debug_event_data data;
+    LARGE_INTEGER local_timeout;
     unsigned int ret;
     BOOL wait = TRUE;
+
+    if (!state || !virtual_check_buffer_for_write( state, sizeof(*state) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (timeout)
+    {
+        if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) ))
+            return STATUS_ACCESS_VIOLATION;
+        local_timeout = *timeout;
+        timeout = &local_timeout;
+    }
+    memset( state, 0, sizeof(*state) );
 
     for (;;)
     {
@@ -1992,8 +2022,11 @@ NTSTATUS WINAPI NtWaitForDebugEvent( HANDLE handle, BOOLEAN alertable, LARGE_INT
             if (!ret)
             {
                 ret = event_data_to_state_change( &data, state );
-                state->NewState = data.code;
-                state->AppClientId = make_client_id( reply->pid, reply->tid );
+                if (ret == STATUS_SUCCESS)
+                {
+                    state->NewState = data.code;
+                    state->AppClientId = make_client_id( reply->pid, reply->tid );
+                }
             }
         }
         SERVER_END_REQ;
@@ -2017,10 +2050,18 @@ NTSTATUS WINAPI NtWaitForDebugEvent( HANDLE handle, BOOLEAN alertable, LARGE_INT
         }
 #endif
         if (ret != STATUS_PENDING) return ret;
-        if (!wait) return STATUS_TIMEOUT;
+        if (!wait)
+        {
+            memset( state, 0, sizeof(*state) );
+            return STATUS_TIMEOUT;
+        }
         wait = FALSE;
         ret = NtWaitForSingleObject( handle, alertable, timeout );
-        if (ret != STATUS_WAIT_0) return ret;
+        if (ret != STATUS_WAIT_0)
+        {
+            memset( state, 0, sizeof(*state) );
+            return ret;
+        }
     }
 }
 

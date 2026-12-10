@@ -673,20 +673,44 @@ void get_thread_context( struct thread *thread, struct context_data *context, un
     switch (context->machine)
     {
     case IMAGE_FILE_MACHINE_I386:
-        context->debug.i386_regs.dr0 = data[0];
-        context->debug.i386_regs.dr1 = data[1];
-        context->debug.i386_regs.dr2 = data[2];
-        context->debug.i386_regs.dr3 = data[3];
-        context->debug.i386_regs.dr6 = data[6];
-        context->debug.i386_regs.dr7 = data[7];
+        if (!(data[7] & 0x0355))
+        {
+            context->debug.i386_regs.dr0 = 0;
+            context->debug.i386_regs.dr1 = 0;
+            context->debug.i386_regs.dr2 = 0;
+            context->debug.i386_regs.dr3 = 0;
+            context->debug.i386_regs.dr6 = 0;
+            context->debug.i386_regs.dr7 = 0;
+        }
+        else
+        {
+            context->debug.i386_regs.dr0 = data[0];
+            context->debug.i386_regs.dr1 = data[1];
+            context->debug.i386_regs.dr2 = data[2];
+            context->debug.i386_regs.dr3 = data[3];
+            context->debug.i386_regs.dr6 = data[6];
+            context->debug.i386_regs.dr7 = data[7];
+        }
         break;
     case IMAGE_FILE_MACHINE_AMD64:
-        context->debug.x86_64_regs.dr0 = data[0];
-        context->debug.x86_64_regs.dr1 = data[1];
-        context->debug.x86_64_regs.dr2 = data[2];
-        context->debug.x86_64_regs.dr3 = data[3];
-        context->debug.x86_64_regs.dr6 = data[6];
-        context->debug.x86_64_regs.dr7 = data[7];
+        if (!(data[7] & 0x0355))
+        {
+            context->debug.x86_64_regs.dr0 = 0;
+            context->debug.x86_64_regs.dr1 = 0;
+            context->debug.x86_64_regs.dr2 = 0;
+            context->debug.x86_64_regs.dr3 = 0;
+            context->debug.x86_64_regs.dr6 = 0;
+            context->debug.x86_64_regs.dr7 = 0;
+        }
+        else
+        {
+            context->debug.x86_64_regs.dr0 = data[0];
+            context->debug.x86_64_regs.dr1 = data[1];
+            context->debug.x86_64_regs.dr2 = data[2];
+            context->debug.x86_64_regs.dr3 = data[3];
+            context->debug.x86_64_regs.dr6 = data[6];
+            context->debug.x86_64_regs.dr7 = data[7];
+        }
         break;
     default:
         set_error( STATUS_INVALID_PARAMETER );
@@ -710,28 +734,64 @@ void set_thread_context( struct thread *thread, const struct context_data *conte
     switch (context->machine)
     {
     case IMAGE_FILE_MACHINE_I386:
+    {
+        unsigned long dr0 = context->debug.i386_regs.dr0 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr0;
+        unsigned long dr1 = context->debug.i386_regs.dr1 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr1;
+        unsigned long dr2 = context->debug.i386_regs.dr2 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr2;
+        unsigned long dr3 = context->debug.i386_regs.dr3 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr3;
+        unsigned long dr7 = context->debug.i386_regs.dr7 & 0xffff0355U;
+
         if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), 0 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(0), context->debug.i386_regs.dr0 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(1), context->debug.i386_regs.dr1 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(2), context->debug.i386_regs.dr2 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(3), context->debug.i386_regs.dr3 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(6), context->debug.i386_regs.dr6 ) == -1) goto error;
+        if (!(dr7 & 0x0355))
+        {
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(0), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(1), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(2), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(3), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(6), 0 );
+            thread->system_regs &= ~SERVER_CTX_DEBUG_REGISTERS;
+            break;
+        }
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(0), dr0 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(1), dr1 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(2), dr2 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(3), dr3 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(6), 0 ) == -1) goto error;
         /* Linux 2.6.33+ needs enable bits set briefly to update value returned by PEEKUSER later */
-        ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), context->debug.i386_regs.dr7 | 0x55 );
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), context->debug.i386_regs.dr7 ) == -1) goto error;
+        ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), dr7 | 0x55 );
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), dr7 ) == -1) goto error;
         thread->system_regs |= SERVER_CTX_DEBUG_REGISTERS;
         break;
+    }
     case IMAGE_FILE_MACHINE_AMD64:
+    {
+        unsigned long dr0 = context->debug.x86_64_regs.dr0 > 0x00007ffffffeffffULL ? 0 : (unsigned long)context->debug.x86_64_regs.dr0;
+        unsigned long dr1 = context->debug.x86_64_regs.dr1 > 0x00007ffffffeffffULL ? 0 : (unsigned long)context->debug.x86_64_regs.dr1;
+        unsigned long dr2 = context->debug.x86_64_regs.dr2 > 0x00007ffffffeffffULL ? 0 : (unsigned long)context->debug.x86_64_regs.dr2;
+        unsigned long dr3 = context->debug.x86_64_regs.dr3 > 0x00007ffffffeffffULL ? 0 : (unsigned long)context->debug.x86_64_regs.dr3;
+        unsigned long dr7 = (unsigned long)(context->debug.x86_64_regs.dr7 & 0xffff0355ULL);
+
         if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), 0 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(0), context->debug.x86_64_regs.dr0 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(1), context->debug.x86_64_regs.dr1 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(2), context->debug.x86_64_regs.dr2 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(3), context->debug.x86_64_regs.dr3 ) == -1) goto error;
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(6), context->debug.x86_64_regs.dr6 ) == -1) goto error;
-        ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), context->debug.x86_64_regs.dr7 | 0x55 );
-        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), context->debug.x86_64_regs.dr7 ) == -1) goto error;
+        if (!(dr7 & 0x0355))
+        {
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(0), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(1), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(2), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(3), 0 );
+            ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(6), 0 );
+            thread->system_regs &= ~SERVER_CTX_DEBUG_REGISTERS;
+            break;
+        }
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(0), dr0 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(1), dr1 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(2), dr2 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(3), dr3 ) == -1) goto error;
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(6), 0 ) == -1) goto error;
+        ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), dr7 | 0x55 );
+        if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), dr7 ) == -1) goto error;
         thread->system_regs |= SERVER_CTX_DEBUG_REGISTERS;
         break;
+    }
     default:
         set_error( STATUS_INVALID_PARAMETER );
     }

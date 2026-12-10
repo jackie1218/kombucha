@@ -376,6 +376,8 @@ NTSTATUS WINAPI NtTraceControl( ULONG code, void *inbuf, ULONG inbuf_len,
 {
     FIXME( "code %u, inbuf %p, inbuf_len %u, outbuf %p, outbuf_len %u, size %p\n",
            code, inbuf, inbuf_len, outbuf, outbuf_len, size );
+    if (!code || code > 40) return STATUS_INVALID_PARAMETER;
+    if (size) *size = 0;
     return STATUS_SUCCESS;
 }
 
@@ -385,7 +387,20 @@ NTSTATUS WINAPI NtTraceControl( ULONG code, void *inbuf, ULONG inbuf_len,
  */
 NTSTATUS WINAPI NtSetDebugFilterState( ULONG component_id, ULONG level, BOOLEAN state )
 {
-    FIXME( "component_id %#x, level %u, state %#x stub.\n", component_id, level, state );
+    PRIVILEGE_SET ps;
+    BOOLEAN has_priv = FALSE;
+    NTSTATUS status;
 
+    TRACE( "component_id %#x, level %u, state %#x\n", component_id, level, state );
+
+    ps.PrivilegeCount = 1;
+    ps.Control = PRIVILEGE_SET_ALL_NECESSARY;
+    ps.Privilege[0].Luid.LowPart = SE_DEBUG_PRIVILEGE;
+    ps.Privilege[0].Luid.HighPart = 0;
+    ps.Privilege[0].Attributes = 0;
+
+    status = NtPrivilegeCheck( (HANDLE)(LONG_PTR)-6, &ps, &has_priv );
+    if (status) return status;
+    if (!has_priv) return STATUS_PRIVILEGE_NOT_HELD;
     return STATUS_SUCCESS;
 }

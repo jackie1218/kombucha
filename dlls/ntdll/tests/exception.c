@@ -3095,7 +3095,7 @@ static DWORD WINAPI prot_fault_handler( EXCEPTION_RECORD *rec, ULONG64 frame,
             "es %#x does not match ss %#x\n", context->SegEs, context->SegSs );
         ok( context->SegGs == context->SegSs,
             "gs %#x does not match ss %#x\n", context->SegGs, context->SegSs );
-        todo_wine ok( context->SegFs && context->SegFs != context->SegSs,
+        ok( context->SegFs && context->SegFs != context->SegSs,
                       "got fs %#x\n", context->SegFs );
     }
 #endif
@@ -3424,7 +3424,6 @@ static void test_exceptions(void)
     /* test alignment exceptions */
     got_exception = 0;
     run_exception_test(align_check_handler, NULL, align_check_code, sizeof(align_check_code), 0);
-    todo_wine
     ok(got_exception == 1 || broken(got_exception == 2) /* win7 */, "got %d alignment faults, expected 1\n", got_exception);
 
     /* test direction flag */
@@ -4135,10 +4134,10 @@ static void test_debugger(DWORD cont_status, BOOL with_WaitForDebugEventEx)
                     ok( status == STATUS_SUCCESS, "NtSetContextThread failed with %lx\n", status );
                     status = pNtGetContextThread( pi.hThread, &ctx );
                     ok( status == STATUS_SUCCESS, "NtGetContextThread failed with %lx\n", status );
-                    todo_wine ok( ctx.SegSs == ss, "wrong ss %04x / %04x\n", ctx.SegSs, ss );
+                    ok( ctx.SegSs == ss, "wrong ss %04x / %04x\n", ctx.SegSs, ss );
                     ok( ctx.SegDs == ctx.SegSs, "wrong ds %04x / %04x\n", ctx.SegDs, ctx.SegSs );
                     ok( ctx.SegEs == ctx.SegSs, "wrong es %04x / %04x\n", ctx.SegEs, ctx.SegSs );
-                    todo_wine ok( ctx.SegFs != ctx.SegSs, "wrong fs %04x / %04x\n", ctx.SegFs, ctx.SegSs );
+                    ok( ctx.SegFs != ctx.SegSs, "wrong fs %04x / %04x\n", ctx.SegFs, ctx.SegSs );
                     ok( ctx.SegGs == ctx.SegSs, "wrong gs %04x / %04x\n", ctx.SegGs, ctx.SegSs );
                     check_context_exception_request( ctx.ContextFlags, TRUE );
                 }

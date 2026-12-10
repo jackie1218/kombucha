@@ -927,9 +927,15 @@ NTSTATUS WINAPI NtSetContextThread( HANDLE handle, const CONTEXT *context )
     struct thread_data *data = get_thread_data();
     struct syscall_frame *frame = get_syscall_frame( data );
     struct x86_thread_data *x86_data = x86_thread_data( data );
-    DWORD flags = context->ContextFlags & ~CONTEXT_i386;
+    DWORD flags;
     BOOL self = (handle == GetCurrentThread());
 
+    if (!context) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)context & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( context, sizeof(*context) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    flags = context->ContextFlags & ~CONTEXT_i386;
     if (self && !frame) return STATUS_ACCESS_DENIED;
 
     if ((flags & CONTEXT_XSTATE) && xstate_extended_features)
@@ -984,7 +990,7 @@ NTSTATUS WINAPI NtSetContextThread( HANDLE handle, const CONTEXT *context )
         frame->esp    = context->Esp;
         frame->ebp    = context->Ebp;
         frame->eip    = context->Eip;
-        frame->eflags = context->EFlags;
+        frame->eflags = (context->EFlags & 0x00210dd5) | 0x00000200;
         frame->cs     = context->SegCs;
         frame->ss     = context->SegSs;
     }
@@ -1043,10 +1049,16 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
     struct thread_data *data = get_thread_data();
     struct syscall_frame *frame = get_syscall_frame( data );
     struct x86_thread_data *x86_data = x86_thread_data( data );
-    DWORD needed_flags = context->ContextFlags & ~CONTEXT_i386;
+    DWORD needed_flags;
     BOOL self = (handle == GetCurrentThread());
     NTSTATUS ret;
 
+    if (!context) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)context & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( context, sizeof(*context) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    needed_flags = context->ContextFlags & ~CONTEXT_i386;
     if (self && !frame) return STATUS_ACCESS_DENIED;
 
     /* debug registers require a server call */
@@ -1975,6 +1987,13 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         rec.ExceptionInformation[0] = (ERROR_sig(sigcontext) >> 1) & 0x09;
         rec.ExceptionInformation[1] = (ULONG_PTR)siginfo->si_addr;
         if (!virtual_handle_fault( data, &rec, stack )) return;
+        if (signal == SIGBUS)
+        {
+            rec.ExceptionCode = STATUS_IN_PAGE_ERROR;
+            rec.NumberParameters = 3;
+            rec.ExceptionInformation[2] = STATUS_END_OF_FILE;
+            break;
+        }
         if (rec.ExceptionCode == EXCEPTION_ACCESS_VIOLATION &&
             rec.ExceptionInformation[0] == EXCEPTION_EXECUTE_FAULT)
         {
@@ -1990,7 +2009,6 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
         }
         break;
     case TRAP_x86_ALIGNFLT:  /* Alignment check exception */
-        /* FIXME: pass through exception handler first? */
         if (xcontext.c.EFlags & 0x00040000)
         {
             EFL_sig(sigcontext) &= ~0x00040000;  /* disable AC flag */
