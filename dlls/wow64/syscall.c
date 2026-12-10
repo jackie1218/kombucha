@@ -156,14 +156,14 @@ static EXCEPTION_RECORD *exception_record_32to64_depth( const EXCEPTION_RECORD32
 
     if (!rec32 || depth >= 16) return NULL;
     if (!(rec = Wow64AllocateTemp( sizeof(*rec) ))) return NULL;
+    memset( rec, 0, sizeof(*rec) );
     rec->ExceptionCode = rec32->ExceptionCode;
     rec->ExceptionFlags = rec32->ExceptionFlags;
-    rec->ExceptionRecord = rec32->ExceptionRecord
-        ? exception_record_32to64_depth( ULongToPtr(rec32->ExceptionRecord), depth + 1 ) : NULL;
+    rec->ExceptionRecord = rec32->ExceptionRecord ?
+        exception_record_32to64_depth( ULongToPtr(rec32->ExceptionRecord), depth + 1 ) : NULL;
     rec->ExceptionAddress = ULongToPtr( rec32->ExceptionAddress );
-    count = min( rec32->NumberParameters, EXCEPTION_MAXIMUM_PARAMETERS );
+    count = min( rec32->NumberParameters, (ULONG)EXCEPTION_MAXIMUM_PARAMETERS );
     rec->NumberParameters = count;
-    memset( rec->ExceptionInformation, 0, sizeof(rec->ExceptionInformation) );
     for (i = 0; i < count; i++)
         rec->ExceptionInformation[i] = rec32->ExceptionInformation[i];
     return rec;
@@ -862,8 +862,7 @@ NTSTATUS WINAPI wow64_NtRaiseException( UINT *args )
 
     if ((status = pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context32 )))
         return status;
-    if (!(rec64 = exception_record_32to64( &local_rec32 )))
-        return STATUS_NO_MEMORY;
+    if (!(rec64 = exception_record_32to64( &local_rec32 ))) return STATUS_NO_MEMORY;
     raise_exception( &local_rec32, context32, first_chance, rec64 );
     return STATUS_SUCCESS;
 }

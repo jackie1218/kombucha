@@ -1990,7 +1990,7 @@ DECL_HANDLER(set_thread_extended_info)
     struct thread *thread;
     unsigned int access = 0;
 
-    if (req->mask & SET_THREAD_EXT_CPU_SETS)
+    if (req->mask & (SET_THREAD_EXT_CPU_SETS | SET_THREAD_EXT_DYNAMIC_CODE_POLICY))
         access |= THREAD_SET_LIMITED_INFORMATION;
     if (req->mask & (SET_THREAD_EXT_IDEAL_PROCESSOR | SET_THREAD_EXT_POWER_THROTTLING |
                      SET_THREAD_EXT_IO_PRIORITY | SET_THREAD_EXT_PAGE_PRIORITY |

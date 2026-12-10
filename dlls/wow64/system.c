@@ -412,7 +412,7 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
             if (!info) return STATUS_NO_MEMORY;
             status = NtQuerySystemInformation( class, info, size, &retsize );
             if (status != STATUS_INFO_LENGTH_MISMATCH) break;
-            if (retsize <= size) break;
+            if (retsize <= size || retsize > ~0u - 4096) break;
             size = retsize + 4096;
         }
         if (status)
@@ -439,9 +439,12 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
             RTL_PROCESS_MODULES *info;
             RTL_PROCESS_MODULES32 *info32 = ptr;
             ULONG count = (len - offsetof( RTL_PROCESS_MODULES32, Modules )) / sizeof(info32->Modules[0]);
-            ULONG i, size = offsetof( RTL_PROCESS_MODULES, Modules[count] );
+            ULONG i, size;
 
-            info = Wow64AllocateTemp( size );
+            if (count > (~0u - offsetof( RTL_PROCESS_MODULES, Modules )) / sizeof(RTL_PROCESS_MODULE_INFORMATION))
+                return STATUS_NO_MEMORY;
+            size = offsetof( RTL_PROCESS_MODULES, Modules[count] );
+            if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             if (!(status = NtQuerySystemInformation( class, info, size, &ret_size )))
             {
                 info32->ModulesCount = info->ModulesCount;
@@ -513,9 +516,12 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
             SYSTEM_HANDLE_INFORMATION *info;
             SYSTEM_HANDLE_INFORMATION32 *info32 = ptr;
             ULONG count = (len - offsetof(SYSTEM_HANDLE_INFORMATION32, Handle)) / sizeof(SYSTEM_HANDLE_ENTRY32);
-            ULONG i, size = offsetof( SYSTEM_HANDLE_INFORMATION, Handle[count] );
+            ULONG i, size;
 
-            info = Wow64AllocateTemp( size );
+            if (count > (~0u - offsetof( SYSTEM_HANDLE_INFORMATION, Handle )) / sizeof(SYSTEM_HANDLE_ENTRY))
+                return STATUS_NO_MEMORY;
+            size = offsetof( SYSTEM_HANDLE_INFORMATION, Handle[count] );
+            if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             if (!(status = NtQuerySystemInformation( class, info, size, &ret_size )))
             {
                 info32->Count = info->Count;
@@ -629,9 +635,12 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
             SYSTEM_HANDLE_INFORMATION_EX *info;
             SYSTEM_HANDLE_INFORMATION_EX32 *info32 = ptr;
             ULONG count = (len - offsetof(SYSTEM_HANDLE_INFORMATION_EX32, Handles)) / sizeof(info32->Handles[0]);
-            ULONG i, size = offsetof( SYSTEM_HANDLE_INFORMATION_EX, Handles[count] );
+            ULONG i, size;
 
-            info = Wow64AllocateTemp( size );
+            if (count > (~0u - offsetof( SYSTEM_HANDLE_INFORMATION_EX, Handles )) / sizeof(info->Handles[0]))
+                return STATUS_NO_MEMORY;
+            size = offsetof( SYSTEM_HANDLE_INFORMATION_EX, Handles[count] );
+            if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             if (!(status = NtQuerySystemInformation( class, info, size, &ret_size )))
             {
                 info32->NumberOfHandles = info->NumberOfHandles;
@@ -704,9 +713,12 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
             RTL_PROCESS_MODULE_INFORMATION_EX *info;
             RTL_PROCESS_MODULE_INFORMATION_EX32 *info32 = ptr;
             ULONG count = (len - sizeof(info32->NextOffset)) / sizeof(*info32);
-            ULONG i, size = count * sizeof(*info) + sizeof(info->NextOffset);
+            ULONG i, size;
 
-            info = Wow64AllocateTemp( size );
+            if (count > (~0u - sizeof(info->NextOffset)) / sizeof(*info))
+                return STATUS_NO_MEMORY;
+            size = count * sizeof(*info) + sizeof(info->NextOffset);
+            if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             if (!(status = NtQuerySystemInformation( class, info, size, &ret_size )))
             {
                 RTL_PROCESS_MODULE_INFORMATION_EX *mod = info;
@@ -793,7 +805,7 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformationEx( UINT *args )
         relation = *(DWORD *)query;
         status = NtQuerySystemInformationEx( class, &relation, sizeof(relation), NULL, 0, &size );
         if (status != STATUS_INFO_LENGTH_MISMATCH) return status;
-        info = Wow64AllocateTemp( size );
+        if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
         status = NtQuerySystemInformationEx( class, &relation, sizeof(relation), info, size, &size );
         if (!status)
         {

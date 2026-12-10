@@ -1325,31 +1325,6 @@ struct get_process_info_reply
 
 
 
-struct get_process_extended_info_request
-{
-    struct request_header __header;
-    obj_handle_t handle;
-    unsigned int access;
-    char __pad_20[4];
-};
-struct get_process_extended_info_reply
-{
-    struct reply_header __header;
-    timeout_t    sequence_number;
-    unsigned int handle_count;
-    unsigned int cookie;
-    unsigned int error_mode;
-    unsigned int flags;
-    unsigned int power_throttling_control;
-    unsigned int power_throttling_state;
-    unsigned int io_priority;
-    unsigned int page_priority;
-};
-#define GET_PROCESS_INFO_FLAG_TERMINATING 0x01
-#define GET_PROCESS_INFO_FLAG_WOW64       0x02
-
-
-
 struct get_process_debug_info_request
 {
     struct request_header __header;
@@ -1508,57 +1483,6 @@ struct set_thread_info_reply
 
 
 
-struct get_thread_extended_info_request
-{
-    struct request_header __header;
-    obj_handle_t handle;
-    unsigned int access;
-    char __pad_20[4];
-};
-struct get_thread_extended_info_reply
-{
-    struct reply_header __header;
-    unsigned int ideal_processor;
-    unsigned int power_throttling_control;
-    unsigned int power_throttling_state;
-    unsigned int dynamic_code_policy;
-    unsigned int io_priority;
-    unsigned int page_priority;
-    unsigned int break_on_termination;
-    char __pad_36[4];
-};
-
-
-
-struct set_thread_extended_info_request
-{
-    struct request_header __header;
-    obj_handle_t handle;
-    unsigned int mask;
-    unsigned int ideal_processor;
-    unsigned int power_throttling_control;
-    unsigned int power_throttling_state;
-    unsigned int dynamic_code_policy;
-    unsigned int io_priority;
-    unsigned int page_priority;
-    unsigned int break_on_termination;
-};
-struct set_thread_extended_info_reply
-{
-    struct reply_header __header;
-    unsigned int prev_ideal_processor;
-    char __pad_12[4];
-};
-#define SET_THREAD_EXT_IDEAL_PROCESSOR       0x01
-#define SET_THREAD_EXT_POWER_THROTTLING      0x02
-#define SET_THREAD_EXT_DYNAMIC_CODE_POLICY   0x04
-#define SET_THREAD_EXT_IO_PRIORITY           0x08
-#define SET_THREAD_EXT_PAGE_PRIORITY         0x10
-#define SET_THREAD_EXT_BREAK_ON_TERMINATION  0x20
-#define SET_THREAD_EXT_CPU_SETS              0x40
-
-
-
 struct suspend_thread_request
 {
     struct request_header __header;
@@ -1585,18 +1509,6 @@ struct resume_thread_reply
     struct reply_header __header;
     int          count;
     char __pad_12[4];
-};
-
-
-
-struct alert_thread_request
-{
-    struct request_header __header;
-    obj_handle_t handle;
-};
-struct alert_thread_reply
-{
-    struct reply_header __header;
 };
 
 
@@ -6723,6 +6635,94 @@ struct compare_tokens_reply
 };
 
 
+
+struct get_process_extended_info_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    unsigned int access;
+    char __pad_20[4];
+};
+struct get_process_extended_info_reply
+{
+    struct reply_header __header;
+    timeout_t    sequence_number;
+    unsigned int handle_count;
+    unsigned int cookie;
+    unsigned int error_mode;
+    unsigned int flags;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int io_priority;
+    unsigned int page_priority;
+};
+#define GET_PROCESS_INFO_FLAG_TERMINATING 0x01
+#define GET_PROCESS_INFO_FLAG_WOW64       0x02
+
+
+
+struct get_thread_extended_info_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    unsigned int access;
+    char __pad_20[4];
+};
+struct get_thread_extended_info_reply
+{
+    struct reply_header __header;
+    unsigned int ideal_processor;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int dynamic_code_policy;
+    unsigned int io_priority;
+    unsigned int page_priority;
+    unsigned int break_on_termination;
+    char __pad_36[4];
+};
+
+
+
+struct set_thread_extended_info_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    unsigned int mask;
+    unsigned int ideal_processor;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int dynamic_code_policy;
+    unsigned int io_priority;
+    unsigned int page_priority;
+    unsigned int break_on_termination;
+};
+struct set_thread_extended_info_reply
+{
+    struct reply_header __header;
+    unsigned int prev_ideal_processor;
+    char __pad_12[4];
+};
+#define SET_THREAD_EXT_IDEAL_PROCESSOR       0x01
+#define SET_THREAD_EXT_POWER_THROTTLING      0x02
+#define SET_THREAD_EXT_DYNAMIC_CODE_POLICY   0x04
+#define SET_THREAD_EXT_IO_PRIORITY           0x08
+#define SET_THREAD_EXT_PAGE_PRIORITY         0x10
+#define SET_THREAD_EXT_BREAK_ON_TERMINATION  0x20
+#define SET_THREAD_EXT_CPU_SETS              0x40
+
+
+
+struct alert_thread_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+};
+struct alert_thread_reply
+{
+    struct reply_header __header;
+};
+
+
 enum request
 {
     REQ_new_process,
@@ -6735,7 +6735,6 @@ enum request
     REQ_terminate_process,
     REQ_terminate_thread,
     REQ_get_process_info,
-    REQ_get_process_extended_info,
     REQ_get_process_debug_info,
     REQ_get_process_image_name,
     REQ_get_process_vm_counters,
@@ -6743,11 +6742,8 @@ enum request
     REQ_get_thread_info,
     REQ_get_thread_times,
     REQ_set_thread_info,
-    REQ_get_thread_extended_info,
-    REQ_set_thread_extended_info,
     REQ_suspend_thread,
     REQ_resume_thread,
-    REQ_alert_thread,
     REQ_queue_apc,
     REQ_get_apc_result,
     REQ_close_handle,
@@ -7056,6 +7052,10 @@ enum request
     REQ_get_token_audit_policy,
     REQ_create_lowbox_token,
     REQ_compare_tokens,
+    REQ_get_process_extended_info,
+    REQ_get_thread_extended_info,
+    REQ_set_thread_extended_info,
+    REQ_alert_thread,
     REQ_NB_REQUESTS
 };
 
@@ -7073,7 +7073,6 @@ union generic_request
     struct terminate_process_request terminate_process_request;
     struct terminate_thread_request terminate_thread_request;
     struct get_process_info_request get_process_info_request;
-    struct get_process_extended_info_request get_process_extended_info_request;
     struct get_process_debug_info_request get_process_debug_info_request;
     struct get_process_image_name_request get_process_image_name_request;
     struct get_process_vm_counters_request get_process_vm_counters_request;
@@ -7081,11 +7080,8 @@ union generic_request
     struct get_thread_info_request get_thread_info_request;
     struct get_thread_times_request get_thread_times_request;
     struct set_thread_info_request set_thread_info_request;
-    struct get_thread_extended_info_request get_thread_extended_info_request;
-    struct set_thread_extended_info_request set_thread_extended_info_request;
     struct suspend_thread_request suspend_thread_request;
     struct resume_thread_request resume_thread_request;
-    struct alert_thread_request alert_thread_request;
     struct queue_apc_request queue_apc_request;
     struct get_apc_result_request get_apc_result_request;
     struct close_handle_request close_handle_request;
@@ -7394,6 +7390,10 @@ union generic_request
     struct get_token_audit_policy_request get_token_audit_policy_request;
     struct create_lowbox_token_request create_lowbox_token_request;
     struct compare_tokens_request compare_tokens_request;
+    struct get_process_extended_info_request get_process_extended_info_request;
+    struct get_thread_extended_info_request get_thread_extended_info_request;
+    struct set_thread_extended_info_request set_thread_extended_info_request;
+    struct alert_thread_request alert_thread_request;
 };
 union generic_reply
 {
@@ -7409,7 +7409,6 @@ union generic_reply
     struct terminate_process_reply terminate_process_reply;
     struct terminate_thread_reply terminate_thread_reply;
     struct get_process_info_reply get_process_info_reply;
-    struct get_process_extended_info_reply get_process_extended_info_reply;
     struct get_process_debug_info_reply get_process_debug_info_reply;
     struct get_process_image_name_reply get_process_image_name_reply;
     struct get_process_vm_counters_reply get_process_vm_counters_reply;
@@ -7417,11 +7416,8 @@ union generic_reply
     struct get_thread_info_reply get_thread_info_reply;
     struct get_thread_times_reply get_thread_times_reply;
     struct set_thread_info_reply set_thread_info_reply;
-    struct get_thread_extended_info_reply get_thread_extended_info_reply;
-    struct set_thread_extended_info_reply set_thread_extended_info_reply;
     struct suspend_thread_reply suspend_thread_reply;
     struct resume_thread_reply resume_thread_reply;
-    struct alert_thread_reply alert_thread_reply;
     struct queue_apc_reply queue_apc_reply;
     struct get_apc_result_reply get_apc_result_reply;
     struct close_handle_reply close_handle_reply;
@@ -7730,8 +7726,12 @@ union generic_reply
     struct get_token_audit_policy_reply get_token_audit_policy_reply;
     struct create_lowbox_token_reply create_lowbox_token_reply;
     struct compare_tokens_reply compare_tokens_reply;
+    struct get_process_extended_info_reply get_process_extended_info_reply;
+    struct get_thread_extended_info_reply get_thread_extended_info_reply;
+    struct set_thread_extended_info_reply set_thread_extended_info_reply;
+    struct alert_thread_reply alert_thread_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 1005
+#define SERVER_PROTOCOL_VERSION 1006
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

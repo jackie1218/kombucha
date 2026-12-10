@@ -1517,7 +1517,10 @@ DECL_HANDLER(terminate_process)
 DECL_HANDLER(get_process_info)
 {
     struct process *process;
-    unsigned int access = req->access ? req->access : PROCESS_QUERY_LIMITED_INFORMATION;
+    unsigned int access = req->access & (PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION |
+                                         PROCESS_VM_READ | PROCESS_VM_WRITE);
+
+    if (!access) access = PROCESS_QUERY_LIMITED_INFORMATION;
 
     if ((process = get_process_from_handle( req->handle, access )))
     {
@@ -1546,7 +1549,10 @@ DECL_HANDLER(get_process_info)
 DECL_HANDLER(get_process_extended_info)
 {
     struct process *process;
-    unsigned int access = req->access ? req->access : PROCESS_QUERY_LIMITED_INFORMATION;
+    unsigned int access = req->access & (PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION |
+                                         PROCESS_VM_READ | PROCESS_VM_WRITE);
+
+    if (!access) access = PROCESS_QUERY_LIMITED_INFORMATION;
 
     if ((process = get_process_from_handle( req->handle, access )))
     {

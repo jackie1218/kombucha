@@ -1829,7 +1829,6 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
         {
             process_id_t target_pid = 0;
             UNICODE_STRING cmdline = { 0 };
-            WCHAR *cmd_buf = NULL;
             ULONG required;
 
             SERVER_START_REQ(get_process_info)
@@ -1845,6 +1844,7 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
                 if (peb && peb->ProcessParameters)
                     cmdline = peb->ProcessParameters->CommandLine;
             }
+            if (cmdline.Length > 0xfffc) cmdline.Length = 0xfffc;
             required = sizeof(UNICODE_STRING) + cmdline.Length + sizeof(WCHAR);
             len = required;
             write_ret_len = TRUE;
@@ -1863,7 +1863,6 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
                     memcpy( dst->Buffer, cmdline.Buffer, cmdline.Length );
                 dst->Buffer[cmdline.Length / sizeof(WCHAR)] = 0;
             }
-            (void)cmd_buf;
         }
         break;
 
@@ -1984,7 +1983,6 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
 
             len = sizeof(QUOTA_LIMITS);
             if (size != len) return STATUS_INFO_LENGTH_MISMATCH;
-            if (!info) return STATUS_ACCESS_VIOLATION;
 
             SERVER_START_REQ(get_process_info)
             {
@@ -1993,6 +1991,7 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
             }
             SERVER_END_REQ;
             if (ret) return ret;
+            if (!info) return STATUS_ACCESS_VIOLATION;
 
             /* FIXME: SetProcessWorkingSetSize can also set the quota values.
                         Quota Limits should be stored inside the process. */
@@ -2512,7 +2511,7 @@ NTSTATUS WINAPI NtGetNextProcess( HANDLE process, ACCESS_MASK access, ULONG attr
     }
     SERVER_END_REQ;
 
-    if (!ret) *handle = ret_handle;
+    *handle = ret_handle;
     return ret;
 }
 

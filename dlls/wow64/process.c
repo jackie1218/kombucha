@@ -266,25 +266,20 @@ static void put_ps_attributes( PS_ATTRIBUTE_LIST32 *attr32, const PS_ATTRIBUTE_L
     }
 }
 
-static inline ULONG clamp_size_t( SIZE_T val )
-{
-    return val > 0xffffffffu ? 0xffffffffu : (ULONG)val;
-}
-
 void put_vm_counters( VM_COUNTERS_EX32 *info32, const VM_COUNTERS_EX *info, ULONG size )
 {
-    info32->PeakVirtualSize            = clamp_size_t( info->PeakVirtualSize );
-    info32->VirtualSize                = clamp_size_t( info->VirtualSize );
+    info32->PeakVirtualSize            = info->PeakVirtualSize;
+    info32->VirtualSize                = info->VirtualSize;
     info32->PageFaultCount             = info->PageFaultCount;
-    info32->PeakWorkingSetSize         = clamp_size_t( info->PeakWorkingSetSize );
-    info32->WorkingSetSize             = clamp_size_t( info->WorkingSetSize );
-    info32->QuotaPeakPagedPoolUsage    = clamp_size_t( info->QuotaPeakPagedPoolUsage );
-    info32->QuotaPagedPoolUsage        = clamp_size_t( info->QuotaPagedPoolUsage );
-    info32->QuotaPeakNonPagedPoolUsage = clamp_size_t( info->QuotaPeakNonPagedPoolUsage );
-    info32->QuotaNonPagedPoolUsage     = clamp_size_t( info->QuotaNonPagedPoolUsage );
-    info32->PagefileUsage              = clamp_size_t( info->PagefileUsage );
-    info32->PeakPagefileUsage          = clamp_size_t( info->PeakPagefileUsage );
-    if (size >= sizeof(VM_COUNTERS_EX32)) info32->PrivateUsage = clamp_size_t( info->PrivateUsage );
+    info32->PeakWorkingSetSize         = info->PeakWorkingSetSize;
+    info32->WorkingSetSize             = info->WorkingSetSize;
+    info32->QuotaPeakPagedPoolUsage    = info->QuotaPeakPagedPoolUsage;
+    info32->QuotaPagedPoolUsage        = info->QuotaPagedPoolUsage;
+    info32->QuotaPeakNonPagedPoolUsage = info->QuotaPeakNonPagedPoolUsage;
+    info32->QuotaNonPagedPoolUsage     = info->QuotaNonPagedPoolUsage;
+    info32->PagefileUsage              = info->PagefileUsage;
+    info32->PeakPagefileUsage          = info->PeakPagefileUsage;
+    if (size >= sizeof(VM_COUNTERS_EX32)) info32->PrivateUsage = info->PrivateUsage;
 }
 
 
@@ -705,9 +700,9 @@ NTSTATUS WINAPI wow64_NtQueryInformationProcess( UINT *args )
             QUOTA_LIMITS info;
             QUOTA_LIMITS32 *info32 = ptr;
 
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if (!(status = NtQueryInformationProcess( handle, class, &info, sizeof(info), NULL )))
             {
+                if (!ptr) return STATUS_ACCESS_VIOLATION;
                 info32->PagedPoolLimit        = info.PagedPoolLimit;
                 info32->NonPagedPoolLimit     = info.NonPagedPoolLimit;
                 info32->MinimumWorkingSetSize = info.MinimumWorkingSetSize;
@@ -728,13 +723,13 @@ NTSTATUS WINAPI wow64_NtQueryInformationProcess( UINT *args )
             VM_COUNTERS_EX2 info;
             VM_COUNTERS_EX2_32 *info32 = ptr;
 
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if (!(status = NtQueryInformationProcess( handle, class, &info, sizeof(info), NULL )))
             {
+                if (!ptr) return STATUS_ACCESS_VIOLATION;
                 put_vm_counters( &info32->CountersEx, &info.CountersEx, len );
                 if (len == sizeof(VM_COUNTERS_EX2_32))
                 {
-                    info32->PrivateWorkingSetSize = clamp_size_t( info.PrivateWorkingSetSize );
+                    info32->PrivateWorkingSetSize = info.PrivateWorkingSetSize;
                     info32->SharedCommitUsage = info.SharedCommitUsage;
                 }
                 if (retlen) *retlen = len;
@@ -774,11 +769,11 @@ NTSTATUS WINAPI wow64_NtQueryInformationProcess( UINT *args )
             UNICODE_STRING *str;
             UNICODE_STRING32 *str32 = ptr;
 
-            if (len && ((ULONG_PTR)ptr & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+            if (len > 3 && ((ULONG_PTR)ptr & 3)) return STATUS_DATATYPE_MISALIGNMENT;
             if (retlen) *(volatile ULONG *)retlen |= 0;
             if (len > 0x7fffffff) return STATUS_INFO_LENGTH_MISMATCH;
             size = len + sizeof(UNICODE_STRING) - sizeof(UNICODE_STRING32);
-            str = Wow64AllocateTemp( size );
+            if (!(str = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             if (!(status = NtQueryInformationProcess( handle, class, str, size, &retsize )))
             {
                 if (!str32) return STATUS_ACCESS_VIOLATION;
@@ -941,8 +936,9 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
 
         if (len >= sizeof(*info32))
         {
+            if (len > 0x7fffffff) return STATUS_INFO_LENGTH_MISMATCH;
             size = sizeof(*info) + len - sizeof(*info32);
-            info = Wow64AllocateTemp( size );
+            if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
             status = NtQueryInformationThread( handle, class, info, size, &ret_size );
             if (!status)
             {
@@ -995,14 +991,8 @@ NTSTATUS WINAPI wow64_NtQueueApcThreadEx( UINT *args )
     ULONG arg1 = get_ulong( &args );
     ULONG arg2 = get_ulong( &args );
     ULONG arg3 = get_ulong( &args );
-    ULONG flags = 0;
 
-    if (reserve_handle == (HANDLE)QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC)
-    {
-        flags = QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC;
-        reserve_handle = NULL;
-    }
-    return NtQueueApcThreadEx2( handle, reserve_handle, flags, apc_32to64( func ),
+    return NtQueueApcThreadEx2( handle, reserve_handle, 0, apc_32to64( func ),
                                 (ULONG_PTR)apc_param_32to64( func, arg1 ), arg2, arg3 );
 }
 
@@ -1373,11 +1363,8 @@ NTSTATUS WINAPI wow64_NtWow64QueryInformationProcess64( UINT *args )
     switch (class)
     {
     case ProcessBasicInformation:
-    case ProcessImageFileName:
-    case ProcessImageFileNameWin32:
-    case ProcessCommandLineInformation:
         return NtQueryInformationProcess( handle, class, info, size, ret_len );
     default:
-        return STATUS_INVALID_INFO_CLASS;
+        return STATUS_NOT_IMPLEMENTED;
     }
 }

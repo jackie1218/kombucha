@@ -3250,7 +3250,7 @@ NTSTATUS WINAPI NtGetNextThread( HANDLE process, HANDLE thread, ACCESS_MASK acce
     }
     SERVER_END_REQ;
 
-    if (!ret) *handle = ret_handle;
+    *handle = ret_handle;
     return ret;
 }
 

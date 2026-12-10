@@ -4044,10 +4044,18 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         if (size != len) return STATUS_INFO_LENGTH_MISMATCH;
         str = &id->ImageName;
         if (str->Length || (str->MaximumLength & 1)) return STATUS_INVALID_PARAMETER;
-        if (str->MaximumLength && ((ULONG_PTR)str->Buffer & 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (str->MaximumLength)
+        {
+            if (!str->Buffer) return STATUS_ACCESS_VIOLATION;
+            if ((ULONG_PTR)str->Buffer & 1) return STATUS_DATATYPE_MISALIGNMENT;
+        }
         if (!id->ProcessId) return STATUS_INVALID_CID;
 
-        buffer = str->MaximumLength ? malloc( str->MaximumLength ) : NULL;
+        if (str->MaximumLength)
+        {
+            if (!(buffer = malloc( str->MaximumLength ))) return STATUS_NO_MEMORY;
+        }
+        else buffer = NULL;
         SERVER_START_REQ( get_process_image_name )
         {
             req->pid = id->ProcessId;
@@ -4163,10 +4171,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         break;
 
     case SystemCpuSetInformation:  /* 175 */
-    {
-        HANDLE process = NULL;
-        return NtQuerySystemInformationEx( class, &process, sizeof(process), info, size, ret_size );
-    }
+        return NtQuerySystemInformationEx( class, NULL, 0, info, size, ret_size );
 
     case SystemSpeculationControlInformation:  /* 201 */
     {

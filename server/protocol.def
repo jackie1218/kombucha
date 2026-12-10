@@ -1276,25 +1276,6 @@ typedef volatile struct
 @END
 
 
-/* Retrieve extended information about a process */
-@REQ(get_process_extended_info)
-    obj_handle_t handle;           /* process handle */
-    unsigned int access;           /* required access rights (0 = QUERY_LIMITED) */
-@REPLY
-    timeout_t    sequence_number;  /* unique monotonic process sequence number */
-    unsigned int handle_count;     /* number of open handles */
-    unsigned int cookie;           /* per-process random non-zero cookie */
-    unsigned int error_mode;       /* process default hard error mode */
-    unsigned int flags;            /* GET_PROCESS_INFO_FLAG_* */
-    unsigned int power_throttling_control; /* power throttling control mask */
-    unsigned int power_throttling_state;   /* power throttling state mask */
-    unsigned int io_priority;      /* IO priority hint */
-    unsigned int page_priority;    /* memory page priority */
-@END
-#define GET_PROCESS_INFO_FLAG_TERMINATING 0x01
-#define GET_PROCESS_INFO_FLAG_WOW64       0x02
-
-
 /* Retrieve debug information about a process */
 @REQ(get_process_debug_info)
     obj_handle_t handle;           /* process handle */
@@ -1412,44 +1393,6 @@ typedef volatile struct
 #define SET_THREAD_INFO_DISABLE_BOOST   0x100
 
 
-/* Retrieve extended information about a thread */
-@REQ(get_thread_extended_info)
-    obj_handle_t handle;       /* thread handle */
-    unsigned int access;       /* required access rights */
-@REPLY
-    unsigned int ideal_processor;
-    unsigned int power_throttling_control;
-    unsigned int power_throttling_state;
-    unsigned int dynamic_code_policy;
-    unsigned int io_priority;
-    unsigned int page_priority;
-    unsigned int break_on_termination;
-@END
-
-
-/* Set extended information about a thread */
-@REQ(set_thread_extended_info)
-    obj_handle_t handle;       /* thread handle */
-    unsigned int mask;         /* fields to set */
-    unsigned int ideal_processor;
-    unsigned int power_throttling_control;
-    unsigned int power_throttling_state;
-    unsigned int dynamic_code_policy;
-    unsigned int io_priority;
-    unsigned int page_priority;
-    unsigned int break_on_termination;
-@REPLY
-    unsigned int prev_ideal_processor;
-@END
-#define SET_THREAD_EXT_IDEAL_PROCESSOR       0x01
-#define SET_THREAD_EXT_POWER_THROTTLING      0x02
-#define SET_THREAD_EXT_DYNAMIC_CODE_POLICY   0x04
-#define SET_THREAD_EXT_IO_PRIORITY           0x08
-#define SET_THREAD_EXT_PAGE_PRIORITY         0x10
-#define SET_THREAD_EXT_BREAK_ON_TERMINATION  0x20
-#define SET_THREAD_EXT_CPU_SETS              0x40
-
-
 /* Suspend a thread */
 @REQ(suspend_thread)
     obj_handle_t handle;       /* thread handle */
@@ -1464,12 +1407,6 @@ typedef volatile struct
     int          alert;        /* also alert the thread (NtAlertResumeThread) */
 @REPLY
     int          count;        /* new suspend count */
-@END
-
-
-/* Alert a thread */
-@REQ(alert_thread)
-    obj_handle_t handle;       /* thread handle */
 @END
 
 
@@ -4671,4 +4608,67 @@ struct fd_desc
     obj_handle_t   second;        /* second token handle */
 @REPLY
     int            equal;         /* non-zero if semantically equal */
+@END
+
+
+/* Retrieve extended information about a process */
+@REQ(get_process_extended_info)
+    obj_handle_t handle;           /* process handle */
+    unsigned int access;           /* required access rights (0 = QUERY_LIMITED) */
+@REPLY
+    timeout_t    sequence_number;  /* unique monotonic process sequence number */
+    unsigned int handle_count;     /* number of open handles */
+    unsigned int cookie;           /* per-process random non-zero cookie */
+    unsigned int error_mode;       /* process default hard error mode */
+    unsigned int flags;            /* GET_PROCESS_INFO_FLAG_* */
+    unsigned int power_throttling_control; /* power throttling control mask */
+    unsigned int power_throttling_state;   /* power throttling state mask */
+    unsigned int io_priority;      /* IO priority hint */
+    unsigned int page_priority;    /* memory page priority */
+@END
+#define GET_PROCESS_INFO_FLAG_TERMINATING 0x01
+#define GET_PROCESS_INFO_FLAG_WOW64       0x02
+
+
+/* Retrieve extended information about a thread */
+@REQ(get_thread_extended_info)
+    obj_handle_t handle;       /* thread handle */
+    unsigned int access;       /* required access rights */
+@REPLY
+    unsigned int ideal_processor;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int dynamic_code_policy;
+    unsigned int io_priority;
+    unsigned int page_priority;
+    unsigned int break_on_termination;
+@END
+
+
+/* Set extended information about a thread */
+@REQ(set_thread_extended_info)
+    obj_handle_t handle;       /* thread handle */
+    unsigned int mask;         /* fields to set */
+    unsigned int ideal_processor;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int dynamic_code_policy;
+    unsigned int io_priority;
+    unsigned int page_priority;
+    unsigned int break_on_termination;
+@REPLY
+    unsigned int prev_ideal_processor;
+@END
+#define SET_THREAD_EXT_IDEAL_PROCESSOR       0x01
+#define SET_THREAD_EXT_POWER_THROTTLING      0x02
+#define SET_THREAD_EXT_DYNAMIC_CODE_POLICY   0x04
+#define SET_THREAD_EXT_IO_PRIORITY           0x08
+#define SET_THREAD_EXT_PAGE_PRIORITY         0x10
+#define SET_THREAD_EXT_BREAK_ON_TERMINATION  0x20
+#define SET_THREAD_EXT_CPU_SETS              0x40
+
+
+/* Alert a thread */
+@REQ(alert_thread)
+    obj_handle_t handle;       /* thread handle */
 @END
