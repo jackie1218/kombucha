@@ -3517,6 +3517,9 @@ enum caret_state
 /* Create a security token */
 @REQ(create_token)
     struct luid    auth_id;        /* authentication id */
+    struct luid    source_id;      /* token source id */
+    unsigned int   source_name_lo; /* token source name bytes 0..3 */
+    unsigned int   source_name_hi; /* token source name bytes 4..7 */
     unsigned int   access;         /* access rights to the new token */
     int            primary;        /* is the new token to be a primary one? */
     int            impersonation_level; /* impersonation level of the new token */
@@ -3570,6 +3573,7 @@ enum caret_state
     obj_handle_t  handle; /* handle to the token */
     int           disable_all; /* disable all privileges? */
     int           get_modified_state; /* get modified privileges? */
+    unsigned int  prev_len; /* caller PreviousState byte buffer length */
     VARARG(privileges,luid_attr); /* privileges to enable/disable/remove */
 @REPLY
     unsigned int  len; /* total length in bytes required to store token privileges */
@@ -3599,6 +3603,7 @@ enum caret_state
     unsigned int  access;        /* access rights to the new token */
     int           primary;       /* is the new token to be a primary one? */
     int           impersonation_level; /* impersonation level of the new token */
+    int           effective_only; /* strip disabled groups and privileges */
     VARARG(objattr,object_attributes); /* object attributes */
 @REPLY
     obj_handle_t  new_handle; /* duplicated handle */
@@ -3608,8 +3613,10 @@ enum caret_state
     obj_handle_t  handle;          /* handle to the token to duplicate */
     unsigned int  flags;           /* flags */
     data_size_t   privileges_size; /* size of privileges */
+    data_size_t   disable_sids_size; /* size of disable_sids */
     VARARG(privileges,luid_attr,privileges_size); /* privileges to remove from new token */
-    VARARG(disable_sids,sid);      /* array of groups to remove from new token */
+    VARARG(disable_sids,bytes,disable_sids_size); /* array of groups to disable in new token */
+    VARARG(restrict_sids,bytes);                  /* array of restricting SIDs */
 @REPLY
     obj_handle_t  new_handle;      /* filtered handle */
 @END
@@ -3637,6 +3644,7 @@ enum caret_state
 @REQ(get_token_groups)
     obj_handle_t    handle;       /* handle to the token */
     unsigned int    attr_mask;    /* mask for wanted attributes */
+    unsigned int    which;        /* 0=groups, 1=restricted_sids, 2=capabilities */
 @REPLY
     data_size_t     attr_len;     /* length needed to store attrs */
     data_size_t     sid_len;      /* length needed to store sids */
@@ -3659,6 +3667,7 @@ enum caret_state
 @REQ(set_security_object)
     obj_handle_t    handle;       /* handle to the object */
     unsigned int    security_info; /* which parts of security descriptor to set */
+    unsigned int    sd_status;    /* client capture error status if sd is absent/invalid */
     VARARG(sd,security_descriptor); /* security descriptor to set */
 @END
 
@@ -3926,6 +3935,7 @@ struct handle_info
 @REPLY
     struct luid    token_id;      /* locally-unique identifier of the token */
     struct luid    modified_id;   /* locally-unique identifier of the modified version of the token */
+    struct luid    auth_id;       /* authentication id */
     unsigned int   session_id;    /* token session id */
     int            primary;       /* is the token primary or impersonation? */
     int            impersonation_level; /* level of impersonation */
@@ -3933,7 +3943,18 @@ struct handle_info
     int            is_elevated;   /* is the token elevated as per GetTokenInformation(TokenElevation) */
     int            group_count;   /* the number of groups the token is a member of */
     int            privilege_count; /* the number of privileges the token has */
+    unsigned int   flags;         /* TOKEN_INFO_* bitmask */
 @END
+#define TOKEN_INFO_SANDBOX_INERT      0x0001
+#define TOKEN_INFO_HAS_RESTRICTIONS   0x0002
+#define TOKEN_INFO_IS_RESTRICTED      0x0004
+#define TOKEN_INFO_VIRT_ALLOWED       0x0008
+#define TOKEN_INFO_VIRT_ENABLED       0x0010
+#define TOKEN_INFO_UI_ACCESS          0x0020
+#define TOKEN_INFO_IS_APPCONTAINER    0x0040
+#define TOKEN_INFO_PRIVATE_NAMESPACE  0x0080
+#define TOKEN_INFO_IS_SANDBOXED       0x0100
+#define TOKEN_INFO_IS_APPSILO         0x0200
 
 
 /* Create a token which is an elevation counterpart to this token */
@@ -4467,4 +4488,59 @@ struct fd_desc
     mem_size_t   size;          /* requested new section size */
 @REPLY
     mem_size_t   size;          /* resulting section size */
+@END
+
+
+/* Get extended fixed-size information about a token */
+@REQ(get_token_ext_info)
+    obj_handle_t   handle;        /* handle to the token */
+    unsigned int   access;        /* required access (0 = TOKEN_QUERY, or TOKEN_QUERY_SOURCE) */
+@REPLY
+    struct luid    origin_id;     /* originating logon session id */
+    struct luid    source_id;     /* token source identifier */
+    abstime_t      expire;        /* token expiration time */
+    unsigned int   source_name_lo;/* token source name bytes 0..3 */
+    unsigned int   source_name_hi;/* token source name bytes 4..7 */
+    unsigned int   mandatory_policy; /* TokenMandatoryPolicy */
+    unsigned int   appcontainer_number; /* TokenAppContainerNumber */
+    unsigned int   flags;         /* TOKEN_INFO_* bitmask */
+@END
+
+
+/* Set token information */
+@REQ(set_token_info)
+    obj_handle_t   handle;        /* handle to the token */
+    unsigned int   info_class;    /* TOKEN_INFORMATION_CLASS */
+    unsigned int   val;           /* scalar ULONG value */
+    struct luid    luid_val;      /* LUID value (TokenOrigin) */
+    obj_handle_t   linked_handle; /* linked token handle (TokenLinkedToken) */
+    VARARG(data,bytes);           /* SID or audit policy bytes */
+@END
+
+
+/* Get token audit policy (requires SeSecurityPrivilege) */
+@REQ(get_token_audit_policy)
+    obj_handle_t   handle;        /* handle to the token */
+@REPLY
+    VARARG(policy,bytes);         /* 31-byte per-user audit policy */
+@END
+
+
+/* Create an AppContainer LowBox token */
+@REQ(create_lowbox_token)
+    obj_handle_t   token;            /* existing token handle */
+    unsigned int   access;           /* desired access */
+    unsigned int   capability_count; /* number of capability SIDs */
+    VARARG(objattr,object_attributes); /* object attributes, followed by package_sid, cap_attrs[], cap_sids */
+@REPLY
+    obj_handle_t   new_handle;       /* new lowbox token handle */
+@END
+
+
+/* Compare two security tokens semantically */
+@REQ(compare_tokens)
+    obj_handle_t   first;         /* first token handle */
+    obj_handle_t   second;        /* second token handle */
+@REPLY
+    int            equal;         /* non-zero if semantically equal */
 @END

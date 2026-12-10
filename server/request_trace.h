@@ -2616,6 +2616,9 @@ static void dump_remove_clipboard_listener_request( const struct remove_clipboar
 static void dump_create_token_request( const struct create_token_request *req )
 {
     dump_luid( " auth_id=", &req->auth_id );
+    dump_luid( ", source_id=", &req->source_id );
+    fprintf( stderr, ", source_name_lo=%08x", req->source_name_lo );
+    fprintf( stderr, ", source_name_hi=%08x", req->source_name_hi );
     fprintf( stderr, ", access=%08x", req->access );
     fprintf( stderr, ", primary=%d", req->primary );
     fprintf( stderr, ", impersonation_level=%d", req->impersonation_level );
@@ -2664,6 +2667,7 @@ static void dump_adjust_token_privileges_request( const struct adjust_token_priv
     fprintf( stderr, " handle=%04x", req->handle );
     fprintf( stderr, ", disable_all=%d", req->disable_all );
     fprintf( stderr, ", get_modified_state=%d", req->get_modified_state );
+    fprintf( stderr, ", prev_len=%08x", req->prev_len );
     dump_varargs_luid_attr( ", privileges=", cur_size );
 }
 
@@ -2703,6 +2707,7 @@ static void dump_duplicate_token_request( const struct duplicate_token_request *
     fprintf( stderr, ", access=%08x", req->access );
     fprintf( stderr, ", primary=%d", req->primary );
     fprintf( stderr, ", impersonation_level=%d", req->impersonation_level );
+    fprintf( stderr, ", effective_only=%d", req->effective_only );
     dump_varargs_object_attributes( ", objattr=", cur_size );
 }
 
@@ -2716,8 +2721,10 @@ static void dump_filter_token_request( const struct filter_token_request *req )
     fprintf( stderr, " handle=%04x", req->handle );
     fprintf( stderr, ", flags=%08x", req->flags );
     fprintf( stderr, ", privileges_size=%u", req->privileges_size );
+    fprintf( stderr, ", disable_sids_size=%u", req->disable_sids_size );
     dump_varargs_luid_attr( ", privileges=", min( cur_size, req->privileges_size ));
-    dump_varargs_sid( ", disable_sids=", cur_size );
+    dump_varargs_bytes( ", disable_sids=", min( cur_size, req->disable_sids_size ));
+    dump_varargs_bytes( ", restrict_sids=", cur_size );
 }
 
 static void dump_filter_token_reply( const struct filter_token_reply *req )
@@ -2757,6 +2764,7 @@ static void dump_get_token_groups_request( const struct get_token_groups_request
 {
     fprintf( stderr, " handle=%04x", req->handle );
     fprintf( stderr, ", attr_mask=%08x", req->attr_mask );
+    fprintf( stderr, ", which=%08x", req->which );
 }
 
 static void dump_get_token_groups_reply( const struct get_token_groups_reply *req )
@@ -2788,6 +2796,7 @@ static void dump_set_security_object_request( const struct set_security_object_r
 {
     fprintf( stderr, " handle=%04x", req->handle );
     fprintf( stderr, ", security_info=%08x", req->security_info );
+    fprintf( stderr, ", sd_status=%08x", req->sd_status );
     dump_varargs_security_descriptor( ", sd=", cur_size );
 }
 
@@ -3084,6 +3093,7 @@ static void dump_get_token_info_reply( const struct get_token_info_reply *req )
 {
     dump_luid( " token_id=", &req->token_id );
     dump_luid( ", modified_id=", &req->modified_id );
+    dump_luid( ", auth_id=", &req->auth_id );
     fprintf( stderr, ", session_id=%08x", req->session_id );
     fprintf( stderr, ", primary=%d", req->primary );
     fprintf( stderr, ", impersonation_level=%d", req->impersonation_level );
@@ -3091,6 +3101,7 @@ static void dump_get_token_info_reply( const struct get_token_info_reply *req )
     fprintf( stderr, ", is_elevated=%d", req->is_elevated );
     fprintf( stderr, ", group_count=%d", req->group_count );
     fprintf( stderr, ", privilege_count=%d", req->privilege_count );
+    fprintf( stderr, ", flags=%08x", req->flags );
 }
 
 static void dump_create_linked_token_request( const struct create_linked_token_request *req )
@@ -3631,6 +3642,68 @@ static void dump_extend_mapping_reply( const struct extend_mapping_reply *req )
     dump_uint64( " size=", &req->size );
 }
 
+static void dump_get_token_ext_info_request( const struct get_token_ext_info_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", access=%08x", req->access );
+}
+
+static void dump_get_token_ext_info_reply( const struct get_token_ext_info_reply *req )
+{
+    dump_luid( " origin_id=", &req->origin_id );
+    dump_luid( ", source_id=", &req->source_id );
+    dump_abstime( ", expire=", &req->expire );
+    fprintf( stderr, ", source_name_lo=%08x", req->source_name_lo );
+    fprintf( stderr, ", source_name_hi=%08x", req->source_name_hi );
+    fprintf( stderr, ", mandatory_policy=%08x", req->mandatory_policy );
+    fprintf( stderr, ", appcontainer_number=%08x", req->appcontainer_number );
+    fprintf( stderr, ", flags=%08x", req->flags );
+}
+
+static void dump_set_token_info_request( const struct set_token_info_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", info_class=%08x", req->info_class );
+    fprintf( stderr, ", val=%08x", req->val );
+    dump_luid( ", luid_val=", &req->luid_val );
+    fprintf( stderr, ", linked_handle=%04x", req->linked_handle );
+    dump_varargs_bytes( ", data=", cur_size );
+}
+
+static void dump_get_token_audit_policy_request( const struct get_token_audit_policy_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+}
+
+static void dump_get_token_audit_policy_reply( const struct get_token_audit_policy_reply *req )
+{
+    dump_varargs_bytes( " policy=", cur_size );
+}
+
+static void dump_create_lowbox_token_request( const struct create_lowbox_token_request *req )
+{
+    fprintf( stderr, " token=%04x", req->token );
+    fprintf( stderr, ", access=%08x", req->access );
+    fprintf( stderr, ", capability_count=%08x", req->capability_count );
+    dump_varargs_object_attributes( ", objattr=", cur_size );
+}
+
+static void dump_create_lowbox_token_reply( const struct create_lowbox_token_reply *req )
+{
+    fprintf( stderr, " new_handle=%04x", req->new_handle );
+}
+
+static void dump_compare_tokens_request( const struct compare_tokens_request *req )
+{
+    fprintf( stderr, " first=%04x", req->first );
+    fprintf( stderr, ", second=%04x", req->second );
+}
+
+static void dump_compare_tokens_reply( const struct compare_tokens_reply *req )
+{
+    fprintf( stderr, " equal=%d", req->equal );
+}
+
 typedef void (*dump_func)( const void *req );
 
 static const dump_func req_dumpers[REQ_NB_REQUESTS] =
@@ -3952,6 +4025,11 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_alpc_create_port_request,
     (dump_func)dump_check_vm_access_request,
     (dump_func)dump_extend_mapping_request,
+    (dump_func)dump_get_token_ext_info_request,
+    (dump_func)dump_set_token_info_request,
+    (dump_func)dump_get_token_audit_policy_request,
+    (dump_func)dump_create_lowbox_token_request,
+    (dump_func)dump_compare_tokens_request,
 };
 
 static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
@@ -4273,6 +4351,11 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_alpc_create_port_reply,
     (dump_func)dump_check_vm_access_reply,
     (dump_func)dump_extend_mapping_reply,
+    (dump_func)dump_get_token_ext_info_reply,
+    NULL,
+    (dump_func)dump_get_token_audit_policy_reply,
+    (dump_func)dump_create_lowbox_token_reply,
+    (dump_func)dump_compare_tokens_reply,
 };
 
 static const char * const req_names[REQ_NB_REQUESTS] =
@@ -4594,6 +4677,11 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "alpc_create_port",
     "check_vm_access",
     "extend_mapping",
+    "get_token_ext_info",
+    "set_token_info",
+    "get_token_audit_policy",
+    "create_lowbox_token",
+    "compare_tokens",
 };
 
 static const struct
@@ -4667,15 +4755,20 @@ static const struct
     { "INVALID_IMAGE_PROTECT",       STATUS_INVALID_IMAGE_PROTECT },
     { "INVALID_IMAGE_WIN_16",        STATUS_INVALID_IMAGE_WIN_16 },
     { "INVALID_IMAGE_WIN_64",        STATUS_INVALID_IMAGE_WIN_64 },
+    { "INVALID_INFO_CLASS",          STATUS_INVALID_INFO_CLASS },
+    { "INVALID_LABEL",               STATUS_INVALID_LABEL },
     { "INVALID_LOCK_SEQUENCE",       STATUS_INVALID_LOCK_SEQUENCE },
     { "INVALID_OWNER",               STATUS_INVALID_OWNER },
+    { "INVALID_PACKAGE_SID_LENGTH",  STATUS_INVALID_PACKAGE_SID_LENGTH },
     { "INVALID_PARAMETER",           STATUS_INVALID_PARAMETER },
     { "INVALID_PARAMETER_1",         STATUS_INVALID_PARAMETER_1 },
     { "INVALID_PARAMETER_2",         STATUS_INVALID_PARAMETER_2 },
     { "INVALID_PARAMETER_3",         STATUS_INVALID_PARAMETER_3 },
     { "INVALID_PARAMETER_4",         STATUS_INVALID_PARAMETER_4 },
     { "INVALID_PARAMETER_5",         STATUS_INVALID_PARAMETER_5 },
+    { "INVALID_PARAMETER_MIX",       STATUS_INVALID_PARAMETER_MIX },
     { "INVALID_PIPE_STATE",          STATUS_INVALID_PIPE_STATE },
+    { "INVALID_PRIMARY_GROUP",       STATUS_INVALID_PRIMARY_GROUP },
     { "INVALID_READ_MODE",           STATUS_INVALID_READ_MODE },
     { "INVALID_SECURITY_DESCR",      STATUS_INVALID_SECURITY_DESCR },
     { "INVALID_STATE_TRANSITION",    STATUS_INVALID_STATE_TRANSITION },
@@ -4692,6 +4785,7 @@ static const struct
     { "NETWORK_BUSY",                STATUS_NETWORK_BUSY },
     { "NETWORK_UNREACHABLE",         STATUS_NETWORK_UNREACHABLE },
     { "NOT_ALL_ASSIGNED",            STATUS_NOT_ALL_ASSIGNED },
+    { "NOT_APPCONTAINER",            STATUS_NOT_APPCONTAINER },
     { "NOT_A_DIRECTORY",             STATUS_NOT_A_DIRECTORY },
     { "NOT_A_REPARSE_POINT",         STATUS_NOT_A_REPARSE_POINT },
     { "NOT_FOUND",                   STATUS_NOT_FOUND },
@@ -4707,6 +4801,7 @@ static const struct
     { "NO_MORE_ENTRIES",             STATUS_NO_MORE_ENTRIES },
     { "NO_SUCH_DEVICE",              STATUS_NO_SUCH_DEVICE },
     { "NO_SUCH_FILE",                STATUS_NO_SUCH_FILE },
+    { "NO_SUCH_LOGON_SESSION",       STATUS_NO_SUCH_LOGON_SESSION },
     { "NO_TOKEN",                    STATUS_NO_TOKEN },
     { "OBJECT_NAME_COLLISION",       STATUS_OBJECT_NAME_COLLISION },
     { "OBJECT_NAME_EXISTS",          STATUS_OBJECT_NAME_EXISTS },
@@ -4743,6 +4838,7 @@ static const struct
     { "THREAD_IS_TERMINATING",       STATUS_THREAD_IS_TERMINATING },
     { "THREAD_WAS_SUSPENDED",        STATUS_THREAD_WAS_SUSPENDED },
     { "TIMEOUT",                     STATUS_TIMEOUT },
+    { "TOKEN_ALREADY_IN_USE",        STATUS_TOKEN_ALREADY_IN_USE },
     { "TOO_MANY_OPENED_FILES",       STATUS_TOO_MANY_OPENED_FILES },
     { "UNSUCCESSFUL",                STATUS_UNSUCCESSFUL },
     { "USER_APC",                    STATUS_USER_APC },

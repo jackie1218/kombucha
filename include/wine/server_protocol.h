@@ -4881,6 +4881,9 @@ struct create_token_request
 {
     struct request_header __header;
     struct luid    auth_id;
+    struct luid    source_id;
+    unsigned int   source_name_lo;
+    unsigned int   source_name_hi;
     unsigned int   access;
     int            primary;
     int            impersonation_level;
@@ -4952,7 +4955,9 @@ struct adjust_token_privileges_request
     obj_handle_t  handle;
     int           disable_all;
     int           get_modified_state;
+    unsigned int  prev_len;
     /* VARARG(privileges,luid_attr); */
+    char __pad_28[4];
 };
 struct adjust_token_privileges_reply
 {
@@ -5000,8 +5005,8 @@ struct duplicate_token_request
     unsigned int  access;
     int           primary;
     int           impersonation_level;
+    int           effective_only;
     /* VARARG(objattr,object_attributes); */
-    char __pad_28[4];
 };
 struct duplicate_token_reply
 {
@@ -5016,8 +5021,11 @@ struct filter_token_request
     obj_handle_t  handle;
     unsigned int  flags;
     data_size_t   privileges_size;
+    data_size_t   disable_sids_size;
     /* VARARG(privileges,luid_attr,privileges_size); */
-    /* VARARG(disable_sids,sid); */
+    /* VARARG(disable_sids,bytes,disable_sids_size); */
+    /* VARARG(restrict_sids,bytes); */
+    char __pad_28[4];
 };
 struct filter_token_reply
 {
@@ -5065,7 +5073,7 @@ struct get_token_groups_request
     struct request_header __header;
     obj_handle_t    handle;
     unsigned int    attr_mask;
-    char __pad_20[4];
+    unsigned int    which;
 };
 struct get_token_groups_reply
 {
@@ -5105,8 +5113,8 @@ struct set_security_object_request
     struct request_header __header;
     obj_handle_t    handle;
     unsigned int    security_info;
+    unsigned int    sd_status;
     /* VARARG(sd,security_descriptor); */
-    char __pad_20[4];
 };
 struct set_security_object_reply
 {
@@ -5545,6 +5553,7 @@ struct get_token_info_reply
     struct reply_header __header;
     struct luid    token_id;
     struct luid    modified_id;
+    struct luid    auth_id;
     unsigned int   session_id;
     int            primary;
     int            impersonation_level;
@@ -5552,8 +5561,18 @@ struct get_token_info_reply
     int            is_elevated;
     int            group_count;
     int            privilege_count;
-    char __pad_52[4];
+    unsigned int   flags;
 };
+#define TOKEN_INFO_SANDBOX_INERT      0x0001
+#define TOKEN_INFO_HAS_RESTRICTIONS   0x0002
+#define TOKEN_INFO_IS_RESTRICTED      0x0004
+#define TOKEN_INFO_VIRT_ALLOWED       0x0008
+#define TOKEN_INFO_VIRT_ENABLED       0x0010
+#define TOKEN_INFO_UI_ACCESS          0x0020
+#define TOKEN_INFO_IS_APPCONTAINER    0x0040
+#define TOKEN_INFO_PRIVATE_NAMESPACE  0x0080
+#define TOKEN_INFO_IS_SANDBOXED       0x0100
+#define TOKEN_INFO_IS_APPSILO         0x0200
 
 
 
@@ -6425,6 +6444,93 @@ struct extend_mapping_reply
 };
 
 
+
+struct get_token_ext_info_request
+{
+    struct request_header __header;
+    obj_handle_t   handle;
+    unsigned int   access;
+    char __pad_20[4];
+};
+struct get_token_ext_info_reply
+{
+    struct reply_header __header;
+    struct luid    origin_id;
+    struct luid    source_id;
+    abstime_t      expire;
+    unsigned int   source_name_lo;
+    unsigned int   source_name_hi;
+    unsigned int   mandatory_policy;
+    unsigned int   appcontainer_number;
+    unsigned int   flags;
+    char __pad_52[4];
+};
+
+
+
+struct set_token_info_request
+{
+    struct request_header __header;
+    obj_handle_t   handle;
+    unsigned int   info_class;
+    unsigned int   val;
+    struct luid    luid_val;
+    obj_handle_t   linked_handle;
+    /* VARARG(data,bytes); */
+    char __pad_36[4];
+};
+struct set_token_info_reply
+{
+    struct reply_header __header;
+};
+
+
+
+struct get_token_audit_policy_request
+{
+    struct request_header __header;
+    obj_handle_t   handle;
+};
+struct get_token_audit_policy_reply
+{
+    struct reply_header __header;
+    /* VARARG(policy,bytes); */
+};
+
+
+
+struct create_lowbox_token_request
+{
+    struct request_header __header;
+    obj_handle_t   token;
+    unsigned int   access;
+    unsigned int   capability_count;
+    /* VARARG(objattr,object_attributes); */
+};
+struct create_lowbox_token_reply
+{
+    struct reply_header __header;
+    obj_handle_t   new_handle;
+    char __pad_12[4];
+};
+
+
+
+struct compare_tokens_request
+{
+    struct request_header __header;
+    obj_handle_t   first;
+    obj_handle_t   second;
+    char __pad_20[4];
+};
+struct compare_tokens_reply
+{
+    struct reply_header __header;
+    int            equal;
+    char __pad_12[4];
+};
+
+
 enum request
 {
     REQ_new_process,
@@ -6744,6 +6850,11 @@ enum request
     REQ_alpc_create_port,
     REQ_check_vm_access,
     REQ_extend_mapping,
+    REQ_get_token_ext_info,
+    REQ_set_token_info,
+    REQ_get_token_audit_policy,
+    REQ_create_lowbox_token,
+    REQ_compare_tokens,
     REQ_NB_REQUESTS
 };
 
@@ -7068,6 +7179,11 @@ union generic_request
     struct alpc_create_port_request alpc_create_port_request;
     struct check_vm_access_request check_vm_access_request;
     struct extend_mapping_request extend_mapping_request;
+    struct get_token_ext_info_request get_token_ext_info_request;
+    struct set_token_info_request set_token_info_request;
+    struct get_token_audit_policy_request get_token_audit_policy_request;
+    struct create_lowbox_token_request create_lowbox_token_request;
+    struct compare_tokens_request compare_tokens_request;
 };
 union generic_reply
 {
@@ -7390,8 +7506,13 @@ union generic_reply
     struct alpc_create_port_reply alpc_create_port_reply;
     struct check_vm_access_reply check_vm_access_reply;
     struct extend_mapping_reply extend_mapping_reply;
+    struct get_token_ext_info_reply get_token_ext_info_reply;
+    struct set_token_info_reply set_token_info_reply;
+    struct get_token_audit_policy_reply get_token_audit_policy_reply;
+    struct create_lowbox_token_reply create_lowbox_token_reply;
+    struct compare_tokens_reply compare_tokens_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 998
+#define SERVER_PROTOCOL_VERSION 999
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

@@ -800,26 +800,44 @@ DECL_HANDLER(set_security_object)
     const struct security_descriptor *sd = get_req_data();
     struct object *obj;
     unsigned int access = 0;
+    unsigned int info = req->security_info;
 
-    if (!sd_is_valid( sd, sd_size ))
+    /* Exact Windows 11 access-mask mapping for NtSetSecurityObject */
+    if (info & 0x00010013) /* OWNER | GROUP | LABEL | BACKUP */
+        access |= WRITE_OWNER;
+    if (info & 0x000100A4) /* DACL | ATTRIBUTE | PROCESS_TRUST_LABEL | BACKUP */
+        access |= WRITE_DAC;
+    if ((info & 0x00010148) || /* SACL | SCOPE | ACCESS_FILTER | BACKUP */
+        ((info & 0x50000000) && (info & 0x000001F8))) /* (UN)PROTECTED_SACL with SACL-family bit */
+        access |= ACCESS_SYSTEM_SECURITY;
+
+    /* Reference handle FIRST before validating security descriptor */
+    if (!(obj = get_handle_obj( current->process, req->handle, access, NULL ))) return;
+
+    if (req->sd_status)
     {
-        set_error( STATUS_ACCESS_VIOLATION );
+        set_error( req->sd_status );
+        release_object( obj );
         return;
     }
 
-    if (req->security_info & OWNER_SECURITY_INFORMATION ||
-        req->security_info & GROUP_SECURITY_INFORMATION ||
-        req->security_info & LABEL_SECURITY_INFORMATION)
-        access |= WRITE_OWNER;
-    if (req->security_info & SACL_SECURITY_INFORMATION)
-        access |= ACCESS_SYSTEM_SECURITY;
-    if (req->security_info & DACL_SECURITY_INFORMATION)
-        access |= WRITE_DAC;
+    if (!sd_is_valid( sd, sd_size ))
+    {
+        set_error( STATUS_INVALID_SECURITY_DESCR );
+        release_object( obj );
+        return;
+    }
 
-    if (!(obj = get_handle_obj( current->process, req->handle, access, NULL ))) return;
+    if (((info & OWNER_SECURITY_INFORMATION) && !sd->owner_len) ||
+        ((info & GROUP_SECURITY_INFORMATION) && !sd->group_len))
+    {
+        set_error( STATUS_INVALID_SECURITY_DESCR );
+        release_object( obj );
+        return;
+    }
 
-    if (obj->ops->set_sd) obj->ops->set_sd( obj, sd, req->security_info );
-    else default_set_sd( obj, sd, req->security_info );
+    if (obj->ops->set_sd) obj->ops->set_sd( obj, sd, info );
+    else default_set_sd( obj, sd, info );
 
     release_object( obj );
 }
@@ -828,17 +846,25 @@ DECL_HANDLER(get_security_object)
 {
     const struct security_descriptor *sd;
     struct object *obj;
-    unsigned int access = READ_CONTROL;
+    unsigned int access = 0;
+    unsigned int info = req->security_info;
     struct security_descriptor req_sd;
     int present;
     const struct sid *owner, *group;
     const struct acl *sacl, *dacl;
     struct acl *label_acl = NULL;
 
-    if (req->security_info & SACL_SECURITY_INFORMATION)
+    /* Exact Windows 11 access-mask mapping for NtQuerySecurityObject */
+    if (info & 0x000101F7) /* OWNER|GROUP|DACL|LABEL|ATTRIBUTE|SCOPE|PROCESS_TRUST_LABEL|ACCESS_FILTER|BACKUP */
+        access |= READ_CONTROL;
+    if (info & 0x00010008) /* SACL | BACKUP */
         access |= ACCESS_SYSTEM_SECURITY;
 
     if (!(obj = get_handle_obj( current->process, req->handle, access, NULL ))) return;
+
+    if (info & 0x00010000) /* BACKUP_SECURITY_INFORMATION */
+        info |= OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                DACL_SECURITY_INFORMATION | SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION;
 
     sd = obj->ops->get_sd ? obj->ops->get_sd( obj ) : obj->sd;
     if (sd)
@@ -846,21 +872,21 @@ DECL_HANDLER(get_security_object)
         req_sd.control = sd->control & ~SE_SELF_RELATIVE;
 
         owner = sd_get_owner( sd );
-        if (req->security_info & OWNER_SECURITY_INFORMATION)
+        if (info & OWNER_SECURITY_INFORMATION)
             req_sd.owner_len = sd->owner_len;
         else
             req_sd.owner_len = 0;
 
         group = sd_get_group( sd );
-        if (req->security_info & GROUP_SECURITY_INFORMATION)
+        if (info & GROUP_SECURITY_INFORMATION)
             req_sd.group_len = sd->group_len;
         else
             req_sd.group_len = 0;
 
         sacl = sd_get_sacl( sd, &present );
-        if (req->security_info & SACL_SECURITY_INFORMATION && present)
+        if (info & SACL_SECURITY_INFORMATION && present)
             req_sd.sacl_len = sd->sacl_len;
-        else if (req->security_info & LABEL_SECURITY_INFORMATION && present && sacl)
+        else if (info & LABEL_SECURITY_INFORMATION && present && sacl)
         {
             if (!(label_acl = extract_security_labels( sacl ))) goto done;
             req_sd.sacl_len = label_acl->size;
@@ -870,7 +896,7 @@ DECL_HANDLER(get_security_object)
             req_sd.sacl_len = 0;
 
         dacl = sd_get_dacl( sd, &present );
-        if (req->security_info & DACL_SECURITY_INFORMATION && present)
+        if (info & DACL_SECURITY_INFORMATION && present)
             req_sd.dacl_len = sd->dacl_len;
         else
             req_sd.dacl_len = 0;

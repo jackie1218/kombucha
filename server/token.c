@@ -41,6 +41,7 @@
 
 #define MAX_SUBAUTH_COUNT 1
 
+const struct luid SeCreateTokenPrivilege          = {  2, 0 };
 const struct luid SeIncreaseQuotaPrivilege        = {  5, 0 };
 const struct luid SeTcbPrivilege                  = {  7, 0 };
 const struct luid SeSecurityPrivilege             = {  8, 0 };
@@ -81,9 +82,13 @@ static const struct sid local_sid = { SID_REVISION, 1, SECURITY_LOCAL_SID_AUTHOR
 static const struct sid interactive_sid = { SID_REVISION, 1, SECURITY_NT_AUTHORITY, { SECURITY_INTERACTIVE_RID } };
 static const struct sid anonymous_logon_sid = { SID_REVISION, 1, SECURITY_NT_AUTHORITY, { SECURITY_ANONYMOUS_LOGON_RID } };
 static const struct sid authenticated_user_sid = { SID_REVISION, 1, SECURITY_NT_AUTHORITY, { SECURITY_AUTHENTICATED_USER_RID } };
+static const struct sid low_label_sid = { SID_REVISION, 1, SECURITY_MANDATORY_LABEL_AUTHORITY, { SECURITY_MANDATORY_LOW_RID } };
+static const struct sid medium_label_sid = { SID_REVISION, 1, SECURITY_MANDATORY_LABEL_AUTHORITY, { SECURITY_MANDATORY_MEDIUM_RID } };
 static const struct sid high_label_sid = { SID_REVISION, 1, SECURITY_MANDATORY_LABEL_AUTHORITY, { SECURITY_MANDATORY_HIGH_RID } };
+static const struct sid all_app_packages_sid = { SID_REVISION, 2, SECURITY_APP_PACKAGE_AUTHORITY, { SECURITY_APP_PACKAGE_BASE_RID, 1 } };
 
 static struct luid prev_luid_value = { 1000, 0 };
+static unsigned int next_appcontainer_number = 1;
 
 static const WCHAR token_name[] = {'T','o','k','e','n'};
 
@@ -105,16 +110,41 @@ struct token
     struct object  obj;             /* object header */
     struct luid    token_id;        /* system-unique id of token */
     struct luid    modified_id;     /* new id allocated every time token is modified */
+    struct luid    auth_id;         /* authentication id */
+    struct luid    origin_id;       /* originating logon session id */
+    struct luid    source_id;       /* token source identifier */
+    char           source_name[8];  /* token source name */
+    abstime_t      expire;          /* expiration time */
     struct list    privileges;      /* privileges available to the token */
     struct list    groups;          /* groups that the user of this token belongs to (sid_and_attributes) */
+    struct list    restricted_sids; /* restricting SIDs for filtered tokens */
+    struct list    capabilities;    /* AppContainer capability SIDs */
     struct sid    *user;            /* SID of user this token represents */
     struct sid    *owner;           /* SID of owner */
     struct sid    *primary_group;   /* SID of user's primary group */
+    struct sid    *integrity_level; /* Mandatory integrity level SID */
+    struct sid    *appcontainer_sid;/* AppContainer package SID (NULL if not AppContainer) */
+    struct sid    *trust_level_sid; /* Process trust level SID (NULL if none) */
+    struct token  *linked_token;    /* Explicitly linked token (optional) */
     unsigned int   primary;         /* is this a primary or impersonation token? */
     unsigned int   session_id;      /* token session id */
     struct acl    *default_dacl;    /* the default DACL to assign to objects created by this user */
     int            impersonation_level; /* impersonation level this token is capable of if non-primary token */
     int            elevation;       /* elevation type */
+    unsigned int   sandbox_inert;
+    unsigned int   has_restrictions;
+    unsigned int   is_restricted;
+    unsigned int   write_restricted;
+    unsigned int   virtualization_allowed;
+    unsigned int   virtualization_enabled;
+    unsigned int   ui_access;
+    unsigned int   mandatory_policy;
+    unsigned int   is_appcontainer;
+    unsigned int   appcontainer_number;
+    unsigned int   private_namespace;
+    unsigned int   is_appsilo;
+    unsigned int   child_process_flags;
+    unsigned char  audit_policy[31];
     struct list    kernel_object;   /* list of kernel object pointers */
 };
 
@@ -122,8 +152,10 @@ struct privilege
 {
     struct list entry;
     struct luid luid;
-    unsigned    enabled  : 1; /* is the privilege currently enabled? */
-    unsigned    def      : 1; /* is the privilege enabled by default? */
+    unsigned    enabled     : 1; /* is the privilege currently enabled? */
+    unsigned    def         : 1; /* is the privilege enabled by default? */
+    unsigned    sim_enabled : 1; /* dry-run state for atomic adjust */
+    unsigned    sim_removed : 1; /* dry-run removal state for atomic adjust */
 };
 
 struct group
@@ -425,6 +457,73 @@ static inline void privilege_remove( struct privilege *privilege )
     free( privilege );
 }
 
+static void free_group_list( struct list *head )
+{
+    struct list *cursor, *cursor_next;
+    LIST_FOR_EACH_SAFE( cursor, cursor_next, head )
+    {
+        struct group *group = LIST_ENTRY( cursor, struct group, entry );
+        list_remove( &group->entry );
+        free( group );
+    }
+}
+
+static int add_group_entry( struct list *head, const struct sid *sid, unsigned int attrs )
+{
+    size_t size = offsetof( struct group, sid.sub_auth[sid->sub_count] );
+    struct group *group = mem_alloc( size );
+    if (!group) return 0;
+    group->attrs = attrs;
+    copy_sid( &group->sid, sid );
+    list_add_tail( head, &group->entry );
+    return 1;
+}
+
+static int copy_group_list( struct list *dst, const struct list *src )
+{
+    const struct group *group;
+    LIST_FOR_EACH_ENTRY( group, src, const struct group, entry )
+    {
+        if (!add_group_entry( dst, &group->sid, group->attrs )) return 0;
+    }
+    return 1;
+}
+
+static unsigned int token_get_flags( const struct token *token )
+{
+    unsigned int flags = 0;
+    if (token->sandbox_inert)          flags |= TOKEN_INFO_SANDBOX_INERT;
+    if (token->has_restrictions)       flags |= TOKEN_INFO_HAS_RESTRICTIONS;
+    if (token->is_restricted)          flags |= TOKEN_INFO_IS_RESTRICTED;
+    if (token->virtualization_allowed) flags |= TOKEN_INFO_VIRT_ALLOWED;
+    if (token->virtualization_enabled) flags |= TOKEN_INFO_VIRT_ENABLED;
+    if (token->ui_access)              flags |= TOKEN_INFO_UI_ACCESS;
+    if (token->is_appcontainer)        flags |= TOKEN_INFO_IS_APPCONTAINER;
+    if (token->private_namespace)      flags |= TOKEN_INFO_PRIVATE_NAMESPACE;
+    if (token->is_appsilo)             flags |= TOKEN_INFO_IS_APPSILO;
+    if (token->is_appcontainer || token->is_restricted ||
+        (token->integrity_level && token->integrity_level->sub_count >= 1 &&
+         token->integrity_level->sub_auth[0] <= SECURITY_MANDATORY_LOW_RID))
+        flags |= TOKEN_INFO_IS_SANDBOXED;
+    return flags;
+}
+
+static int caller_has_privilege( struct luid luid )
+{
+    struct token *tok = current->token ? current->token : current->process->token;
+    const struct luid_attr req_priv = { luid, 0 };
+    return tok && token_check_privileges( tok, TRUE, &req_priv, 1, NULL );
+}
+
+static int is_valid_integrity_sid( const struct sid *sid, data_size_t size )
+{
+    static const SID_IDENTIFIER_AUTHORITY label_auth = { SECURITY_MANDATORY_LABEL_AUTHORITY };
+    if (!sid || !sid_valid_size( sid, size )) return 0;
+    if (sid->revision != SID_REVISION || sid->sub_count != 1) return 0;
+    if (memcmp( &sid->id_auth, &label_auth, sizeof(label_auth) )) return 0;
+    return 1;
+}
+
 static void token_destroy( struct object *obj )
 {
     struct token* token;
@@ -436,6 +535,10 @@ static void token_destroy( struct object *obj )
     free( token->user );
     free( token->owner );
     free( token->primary_group );
+    free( token->integrity_level );
+    free( token->appcontainer_sid );
+    free( token->trust_level_sid );
+    if (token->linked_token) release_object( token->linked_token );
 
     LIST_FOR_EACH_SAFE( cursor, cursor_next, &token->privileges )
     {
@@ -443,12 +546,9 @@ static void token_destroy( struct object *obj )
         privilege_remove( privilege );
     }
 
-    LIST_FOR_EACH_SAFE( cursor, cursor_next, &token->groups )
-    {
-        struct group *group = LIST_ENTRY( cursor, struct group, entry );
-        list_remove( &group->entry );
-        free( group );
-    }
+    free_group_list( &token->groups );
+    free_group_list( &token->restricted_sids );
+    free_group_list( &token->capabilities );
 
     free( token->default_dacl );
 }
@@ -478,8 +578,15 @@ static struct token *create_token( unsigned int primary, unsigned int session_id
             token->modified_id = *modified_id;
         else
             allocate_luid( &token->modified_id );
+        allocate_luid( &token->auth_id );
+        token->origin_id = token->auth_id;
+        allocate_luid( &token->source_id );
+        memcpy( token->source_name, "User32  ", 8 );
+        token->expire = 0x7fffffffffffffffLL;
         list_init( &token->privileges );
         list_init( &token->groups );
+        list_init( &token->restricted_sids );
+        list_init( &token->capabilities );
         list_init( &token->kernel_object );
         token->primary = primary;
         token->session_id = session_id;
@@ -489,7 +596,25 @@ static struct token *create_token( unsigned int primary, unsigned int session_id
         else
             token->impersonation_level = impersonation_level;
         token->default_dacl = NULL;
+        token->integrity_level = memdup( &high_label_sid, sid_len( &high_label_sid ) );
+        token->appcontainer_sid = NULL;
+        token->trust_level_sid = NULL;
+        token->linked_token = NULL;
         token->elevation = elevation;
+        token->sandbox_inert = 0;
+        token->has_restrictions = 0;
+        token->is_restricted = 0;
+        token->write_restricted = 0;
+        token->virtualization_allowed = 0;
+        token->virtualization_enabled = 0;
+        token->ui_access = 0;
+        token->mandatory_policy = TOKEN_MANDATORY_POLICY_NO_WRITEUP;
+        token->is_appcontainer = 0;
+        token->appcontainer_number = 0;
+        token->private_namespace = 0;
+        token->is_appsilo = 0;
+        token->child_process_flags = 0;
+        memset( token->audit_policy, 0, sizeof(token->audit_policy) );
 
         /* copy user */
         token->user = memdup( user, sid_len( user ));
@@ -579,17 +704,24 @@ static int filter_privilege( struct privilege *privilege, const struct luid_attr
     return 0;
 }
 
-struct token *token_duplicate( struct token *src_token, unsigned primary,
-                               int impersonation_level, const struct security_descriptor *sd,
-                               const struct luid_attr *remove_privs, unsigned int remove_priv_count,
-                               const struct sid *remove_groups, unsigned int remove_group_count)
+static struct token *token_duplicate_ex( struct token *src_token, unsigned primary,
+                                         int impersonation_level, int effective_only,
+                                         const struct security_descriptor *sd,
+                                         const struct luid_attr *remove_privs, unsigned int remove_priv_count,
+                                         const struct sid *remove_groups, unsigned int remove_group_count )
 {
     const struct luid *modified_id =
-        primary || (impersonation_level == src_token->impersonation_level) ?
+        (primary && !effective_only) || (!effective_only && impersonation_level == src_token->impersonation_level) ?
             &src_token->modified_id : NULL;
     struct token *token = NULL;
     struct privilege *privilege;
     struct group *group;
+
+    if (!src_token->primary && primary && src_token->impersonation_level < SecurityImpersonation)
+    {
+        set_error( STATUS_BAD_IMPERSONATION_LEVEL );
+        return NULL;
+    }
 
     if (!primary &&
         (impersonation_level < SecurityAnonymous ||
@@ -605,11 +737,57 @@ struct token *token_duplicate( struct token *src_token, unsigned primary,
                           modified_id, impersonation_level, src_token->elevation );
     if (!token) return token;
 
+    token->auth_id                = src_token->auth_id;
+    token->origin_id              = src_token->origin_id;
+    token->source_id              = src_token->source_id;
+    memcpy( token->source_name, src_token->source_name, sizeof(token->source_name) );
+    token->expire                 = src_token->expire;
+    token->sandbox_inert          = src_token->sandbox_inert;
+    token->has_restrictions       = src_token->has_restrictions;
+    token->is_restricted          = src_token->is_restricted;
+    token->write_restricted       = src_token->write_restricted;
+    token->virtualization_allowed = src_token->virtualization_allowed;
+    token->virtualization_enabled = src_token->virtualization_enabled;
+    token->ui_access              = src_token->ui_access;
+    token->mandatory_policy       = src_token->mandatory_policy;
+    token->is_appcontainer        = src_token->is_appcontainer;
+    token->appcontainer_number    = src_token->appcontainer_number;
+    token->private_namespace      = src_token->private_namespace;
+    token->is_appsilo             = src_token->is_appsilo;
+    token->child_process_flags    = src_token->child_process_flags;
+    memcpy( token->audit_policy, src_token->audit_policy, sizeof(token->audit_policy) );
+
+    if (src_token->integrity_level)
+    {
+        free( token->integrity_level );
+        token->integrity_level = memdup( src_token->integrity_level, sid_len( src_token->integrity_level ) );
+        if (!token->integrity_level) { release_object( token ); return NULL; }
+    }
+    if (src_token->appcontainer_sid)
+    {
+        token->appcontainer_sid = memdup( src_token->appcontainer_sid, sid_len( src_token->appcontainer_sid ) );
+        if (!token->appcontainer_sid) { release_object( token ); return NULL; }
+    }
+    if (src_token->trust_level_sid)
+    {
+        token->trust_level_sid = memdup( src_token->trust_level_sid, sid_len( src_token->trust_level_sid ) );
+        if (!token->trust_level_sid) { release_object( token ); return NULL; }
+    }
+    if (!copy_group_list( &token->restricted_sids, &src_token->restricted_sids ) ||
+        !copy_group_list( &token->capabilities, &src_token->capabilities ))
+    {
+        release_object( token );
+        return NULL;
+    }
+
     /* copy groups */
     LIST_FOR_EACH_ENTRY( group, &src_token->groups, struct group, entry )
     {
         size_t size = offsetof( struct group, sid.sub_auth[group->sid.sub_count] );
-        struct group *newgroup = mem_alloc( size );
+        struct group *newgroup;
+        if (effective_only && !(group->attrs & SE_GROUP_ENABLED) && !(group->attrs & SE_GROUP_USE_FOR_DENY_ONLY))
+            continue;
+        newgroup = mem_alloc( size );
         if (!newgroup)
         {
             release_object( token );
@@ -627,6 +805,7 @@ struct token *token_duplicate( struct token *src_token, unsigned primary,
     /* copy privileges */
     LIST_FOR_EACH_ENTRY( privilege, &src_token->privileges, struct privilege, entry )
     {
+        if (effective_only && !privilege->enabled) continue;
         if (filter_privilege( privilege, remove_privs, remove_priv_count )) continue;
         if (!privilege_add( token, privilege->luid, privilege->enabled ))
         {
@@ -646,7 +825,7 @@ struct token *token_duplicate( struct token *src_token, unsigned primary,
         int present;
 
         sacl = sd_get_sacl( src_token->obj.sd, &present );
-        if (present)
+        if (present && sacl)
         {
             for (i = 0, ace = ace_first( sacl ); i < sacl->count; i++, ace = ace_next( ace ))
             {
@@ -657,6 +836,15 @@ struct token *token_duplicate( struct token *src_token, unsigned primary,
     }
 
     return token;
+}
+
+struct token *token_duplicate( struct token *src_token, unsigned primary,
+                               int impersonation_level, const struct security_descriptor *sd,
+                               const struct luid_attr *remove_privs, unsigned int remove_priv_count,
+                               const struct sid *remove_groups, unsigned int remove_group_count)
+{
+    return token_duplicate_ex( src_token, primary, impersonation_level, 0, sd,
+                               remove_privs, remove_priv_count, remove_groups, remove_group_count );
 }
 
 static struct acl *create_default_dacl( const struct sid *user )
@@ -723,7 +911,14 @@ static struct security_descriptor *create_security_label_sd( struct token *token
 int token_assign_label( struct token *token, const struct sid *label )
 {
     struct security_descriptor *sd;
+    struct sid *il_copy;
     int ret = 0;
+
+    if ((il_copy = memdup( label, sid_len( label ) )))
+    {
+        free( token->integrity_level );
+        token->integrity_level = il_copy;
+    }
 
     if ((sd = create_security_label_sd( token, label )))
     {
@@ -818,51 +1013,6 @@ static struct privilege *token_find_privilege( struct token *token, struct luid 
     return NULL;
 }
 
-static unsigned int token_adjust_privileges( struct token *token, const struct luid_attr *privs,
-                                             unsigned int count, struct luid_attr *mod_privs,
-                                             unsigned int mod_privs_count )
-{
-    unsigned int i, modified_count = 0;
-
-    /* mark as modified */
-    allocate_luid( &token->modified_id );
-
-    for (i = 0; i < count; i++)
-    {
-        struct privilege *privilege = token_find_privilege( token, privs[i].luid, FALSE );
-        if (!privilege)
-        {
-            set_error( STATUS_NOT_ALL_ASSIGNED );
-            continue;
-        }
-
-        if (privs[i].attrs & SE_PRIVILEGE_REMOVED) privilege_remove( privilege );
-        else
-        {
-            /* save previous state for caller */
-            if (mod_privs_count)
-            {
-                *mod_privs++ = luid_and_attr_from_privilege( privilege );
-                mod_privs_count--;
-                modified_count++;
-            }
-            privilege->enabled = !!(privs[i].attrs & SE_PRIVILEGE_ENABLED);
-        }
-    }
-    return modified_count;
-}
-
-static void token_disable_privileges( struct token *token )
-{
-    struct privilege *privilege;
-
-    /* mark as modified */
-    allocate_luid( &token->modified_id );
-
-    LIST_FOR_EACH_ENTRY( privilege, &token->privileges, struct privilege, entry )
-        privilege->enabled = FALSE;
-}
-
 int token_check_privileges( struct token *token, int all_required, const struct luid_attr *reqprivs,
                             unsigned int count, struct luid_attr *usedprivs)
 {
@@ -904,6 +1054,91 @@ int token_sid_present( struct token *token, const struct sid *sid, int deny )
     return FALSE;
 }
 
+static int token_restricted_sid_present( struct token *token, const struct sid *sid )
+{
+    struct group *group;
+    LIST_FOR_EACH_ENTRY( group, &token->restricted_sids, struct group, entry )
+    {
+        if (equal_sid( &group->sid, sid )) return TRUE;
+    }
+    return FALSE;
+}
+
+static int token_appcontainer_sid_present( struct token *token, const struct sid *sid )
+{
+    struct group *group;
+    if (equal_sid( &all_app_packages_sid, sid )) return TRUE;
+    if (token->appcontainer_sid && equal_sid( token->appcontainer_sid, sid )) return TRUE;
+    LIST_FOR_EACH_ENTRY( group, &token->capabilities, struct group, entry )
+    {
+        if (!(group->attrs & SE_GROUP_ENABLED)) continue;
+        if (equal_sid( &group->sid, sid )) return TRUE;
+    }
+    return FALSE;
+}
+
+static unsigned int eval_dacl_pass( const struct acl *dacl, const struct generic_map *mapping,
+                                    unsigned int desired_access, unsigned int initial_access,
+                                    unsigned int initial_denied, struct token *token,
+                                    int pass_mode )
+{
+    unsigned int current_access = initial_access;
+    unsigned int denied_access = initial_denied;
+    const struct ace *ace;
+    ULONG i;
+
+    for (i = 0, ace = ace_first( dacl ); i < dacl->count; i++, ace = ace_next( ace ))
+    {
+        const struct sid *sid = (const struct sid *)(ace + 1);
+        int match = 0;
+
+        if (ace->flags & INHERIT_ONLY_ACE) continue;
+
+        switch (ace->type)
+        {
+        case ACCESS_DENIED_ACE_TYPE:
+            if (pass_mode == 0) match = token_sid_present( token, sid, TRUE );
+            else if (pass_mode == 1) match = token_restricted_sid_present( token, sid );
+            else match = token_appcontainer_sid_present( token, sid );
+            if (match)
+            {
+                unsigned int access = map_access( ace->mask, mapping );
+                if (desired_access & MAXIMUM_ALLOWED)
+                    denied_access |= access;
+                else
+                {
+                    denied_access |= (access & ~current_access);
+                    if (desired_access & denied_access) return 0;
+                }
+            }
+            break;
+        case ACCESS_ALLOWED_ACE_TYPE:
+            if (pass_mode == 0) match = token_sid_present( token, sid, FALSE );
+            else if (pass_mode == 1) match = token_restricted_sid_present( token, sid );
+            else match = token_appcontainer_sid_present( token, sid );
+            if (match)
+            {
+                unsigned int access = map_access( ace->mask, mapping );
+                if (desired_access & MAXIMUM_ALLOWED)
+                    current_access |= access;
+                else
+                    current_access |= (access & ~denied_access);
+            }
+            break;
+        }
+
+        if (!(desired_access & MAXIMUM_ALLOWED) &&
+            (current_access & desired_access) == desired_access)
+            break;
+    }
+
+    if (desired_access & MAXIMUM_ALLOWED)
+        return current_access & ~denied_access;
+    if ((current_access & desired_access) == desired_access)
+        return current_access & desired_access;
+    return 0;
+}
+
 /* Checks access to a security descriptor. 'sd' must have been validated by
  * caller. It returns STATUS_SUCCESS if call succeeded or an error indicating
  * the reason. 'status' parameter will indicate if access is granted or denied.
@@ -921,9 +1156,11 @@ static unsigned int token_access_check( struct token *token,
 {
     unsigned int current_access = 0;
     unsigned int denied_access = 0;
+    unsigned int il_blocked = 0;
+    unsigned int granted;
     ULONG i;
-    const struct acl *dacl;
-    int dacl_present;
+    const struct acl *dacl, *sacl;
+    int dacl_present, sacl_present;
     const struct ace *ace;
     const struct sid *owner;
 
@@ -938,6 +1175,7 @@ static unsigned int token_access_check( struct token *token,
     }
 
     dacl = sd_get_dacl( sd, &dacl_present );
+    sacl = sd_get_sacl( sd, &sacl_present );
     owner = sd_get_owner( sd );
     if (!owner || !sd_get_group( sd ))
     {
@@ -945,19 +1183,42 @@ static unsigned int token_access_check( struct token *token,
         return STATUS_INVALID_SECURITY_DESCR;
     }
 
-    /* 1: Grant desired access if the object is unprotected */
-    if (!dacl_present || !dacl)
+    /* 1: Mandatory Integrity Label check (BEFORE DACL and BEFORE NULL-DACL grant) */
+    if (sacl_present && sacl)
     {
-        if (priv_count) *priv_count = 0;
-        if (desired_access & MAXIMUM_ALLOWED)
-            *granted_access = mapping->all;
-        else
-            *granted_access = desired_access;
-        return *status = STATUS_SUCCESS;
+        unsigned int tok_rid = (token->integrity_level && token->integrity_level->sub_count >= 1)
+                               ? token->integrity_level->sub_auth[0] : SECURITY_MANDATORY_MEDIUM_RID;
+        for (i = 0, ace = ace_first( sacl ); i < sacl->count; i++, ace = ace_next( ace ))
+        {
+            const struct sid *label_sid;
+            if (ace->type != SYSTEM_MANDATORY_LABEL_ACE_TYPE) continue;
+            if (ace->flags & INHERIT_ONLY_ACE) continue;
+            label_sid = (const struct sid *)(ace + 1);
+            if (label_sid->sub_count >= 1 && tok_rid < label_sid->sub_auth[0])
+            {
+                if (ace->mask & SYSTEM_MANDATORY_LABEL_NO_WRITE_UP)
+                    il_blocked |= (mapping->write & ~(READ_CONTROL | SYNCHRONIZE)) |
+                                  WRITE_DAC | WRITE_OWNER | DELETE | ACCESS_SYSTEM_SECURITY;
+                if (ace->mask & SYSTEM_MANDATORY_LABEL_NO_READ_UP)
+                    il_blocked |= (mapping->read & ~(READ_CONTROL | SYNCHRONIZE));
+                if (ace->mask & SYSTEM_MANDATORY_LABEL_NO_EXECUTE_UP)
+                    il_blocked |= (mapping->exec & ~(READ_CONTROL | SYNCHRONIZE));
+            }
+        }
+        if (il_blocked)
+        {
+            if (!(desired_access & MAXIMUM_ALLOWED) && (desired_access & il_blocked))
+            {
+                if (priv_count) *priv_count = 0;
+                *granted_access = 0;
+                *status = STATUS_ACCESS_DENIED;
+                return STATUS_SUCCESS;
+            }
+            denied_access |= il_blocked;
+        }
     }
 
-    /* 2: Check if caller wants access to system security part. Note: access
-     * is only granted if specifically asked for */
+    /* 2: Check ACCESS_SYSTEM_SECURITY BEFORE NULL-DACL early grant */
     if (desired_access & ACCESS_SYSTEM_SECURITY)
     {
         const struct luid_attr security_priv = { SeSecurityPrivilege, 0 };
@@ -966,7 +1227,6 @@ static unsigned int token_access_check( struct token *token,
         {
             if (priv_count)
             {
-                /* assumes that there will only be one privilege to return */
                 if (*priv_count >= 1)
                 {
                     *priv_count = 1;
@@ -994,69 +1254,70 @@ static unsigned int token_access_check( struct token *token,
     }
     else if (priv_count) *priv_count = 0;
 
-    /* 3: Check whether the token is the owner */
-    /* NOTE: SeTakeOwnershipPrivilege is not checked for here - it is instead
-     * checked when a "set owner" call is made, overriding the access rights
-     * determined here. */
+    /* 3: Grant desired access if the object has NULL DACL */
+    if (!dacl_present || !dacl)
+    {
+        if (desired_access & MAXIMUM_ALLOWED)
+            *granted_access = (mapping->all | current_access) & ~denied_access;
+        else
+            *granted_access = desired_access;
+        *status = *granted_access ? STATUS_SUCCESS : STATUS_ACCESS_DENIED;
+        return STATUS_SUCCESS;
+    }
+
+    /* 4: Owner implicit rights: ONLY READ_CONTROL | WRITE_DAC (never DELETE/WRITE_OWNER/SYNCHRONIZE) */
     if (token_sid_present( token, owner, FALSE ))
     {
-        current_access |= (STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE);
-        if (desired_access == current_access)
+        unsigned int owner_rights = (READ_CONTROL | WRITE_DAC) & ~denied_access;
+        current_access |= owner_rights;
+        if (!(desired_access & MAXIMUM_ALLOWED) &&
+            (current_access & desired_access) == desired_access &&
+            !token->is_restricted && !token->is_appcontainer)
         {
-            *granted_access = current_access;
+            *granted_access = desired_access;
             return *status = STATUS_SUCCESS;
         }
     }
 
-    /* 4: Grant rights according to the DACL */
-    for (i = 0, ace = ace_first( dacl ); i < dacl->count; i++, ace = ace_next( ace ))
+    /* 5: Pass 1 — Grant rights according to the DACL for normal token SIDs */
+    granted = eval_dacl_pass( dacl, mapping, desired_access, current_access, denied_access, token, 0 );
+
+    /* 6: Pass 2 — Restricted SIDs dual-pass check */
+    if (granted && token->is_restricted && !list_empty( &token->restricted_sids ))
     {
-        const struct sid *sid = (const struct sid *)(ace + 1);
-
-        if (ace->flags & INHERIT_ONLY_ACE) continue;
-
-        switch (ace->type)
+        unsigned int write_bits = (mapping->write & ~(READ_CONTROL | SYNCHRONIZE)) |
+                                  WRITE_DAC | WRITE_OWNER | DELETE;
+        if (!token->write_restricted || (granted & write_bits))
         {
-        case ACCESS_DENIED_ACE_TYPE:
-            if (token_sid_present( token, sid, TRUE ))
-            {
-                unsigned int access = map_access( ace->mask, mapping );
-                if (desired_access & MAXIMUM_ALLOWED)
-                    denied_access |= access;
-                else
-                {
-                    denied_access |= (access & ~current_access);
-                    if (desired_access & access) goto done;
-                }
-            }
-            break;
-        case ACCESS_ALLOWED_ACE_TYPE:
-            if (token_sid_present( token, sid, FALSE ))
-            {
-                unsigned int access = map_access( ace->mask, mapping );
-                if (desired_access & MAXIMUM_ALLOWED)
-                    current_access |= access;
-                else
-                    current_access |= (access & ~denied_access);
-            }
-            break;
+            unsigned int restr_init = (current_access & ACCESS_SYSTEM_SECURITY);
+            unsigned int restr_granted;
+            if (token_restricted_sid_present( token, owner ))
+                restr_init |= (READ_CONTROL | WRITE_DAC) & ~denied_access;
+            restr_granted = eval_dacl_pass( dacl, mapping,
+                                            (desired_access & MAXIMUM_ALLOWED) ? MAXIMUM_ALLOWED : granted,
+                                            restr_init, denied_access, token, 1 );
+            if (token->write_restricted)
+                granted = (granted & ~write_bits) | (granted & restr_granted & write_bits);
+            else
+                granted &= restr_granted;
+            if (!(desired_access & MAXIMUM_ALLOWED) && (granted & desired_access) != desired_access)
+                granted = 0;
         }
-
-        /* don't bother carrying on checking if we've already got all of
-            * rights we need */
-        if (desired_access == *granted_access)
-            break;
     }
 
-done:
-    if (desired_access & MAXIMUM_ALLOWED)
-        *granted_access = current_access & ~denied_access;
-    else
-        if ((current_access & desired_access) == desired_access)
-            *granted_access = current_access & desired_access;
-        else
-            *granted_access = 0;
+    /* 7: Pass 3 — AppContainer dual-pass check */
+    if (granted && token->is_appcontainer)
+    {
+        unsigned int ac_init = (current_access & ACCESS_SYSTEM_SECURITY);
+        unsigned int ac_granted = eval_dacl_pass( dacl, mapping,
+                                                  (desired_access & MAXIMUM_ALLOWED) ? MAXIMUM_ALLOWED : granted,
+                                                  ac_init, denied_access, token, 2 );
+        granted &= ac_granted;
+        if (!(desired_access & MAXIMUM_ALLOWED) && (granted & desired_access) != desired_access)
+            granted = 0;
+    }
 
+    *granted_access = granted;
     *status = *granted_access ? STATUS_SUCCESS : STATUS_ACCESS_DENIED;
     return STATUS_SUCCESS;
 }
@@ -1219,6 +1480,12 @@ DECL_HANDLER(create_token)
                           req->impersonation_level, TokenElevationTypeFull );
     if (token)
     {
+        token->auth_id   = req->auth_id;
+        token->origin_id = req->auth_id;
+        token->source_id = req->source_id;
+        memcpy( token->source_name, &req->source_name_lo, 4 );
+        memcpy( token->source_name + 4, &req->source_name_hi, 4 );
+        token->expire    = req->expire;
         reply->token = alloc_handle( current->process, token, req->access, params.attr );
         release_object( token );
     }
@@ -1230,9 +1497,11 @@ DECL_HANDLER(create_token)
 /* open a security token */
 DECL_HANDLER(open_token)
 {
+    unsigned int attr = req->attributes & 0x00001DF2;
+
     if (req->flags & OPEN_TOKEN_THREAD)
     {
-        struct thread *thread = get_thread_from_handle( req->handle, 0 );
+        struct thread *thread = get_thread_from_handle( req->handle, THREAD_QUERY_LIMITED_INFORMATION );
         if (thread)
         {
             if (thread->token)
@@ -1240,8 +1509,15 @@ DECL_HANDLER(open_token)
                 if (!thread->token->primary && thread->token->impersonation_level <= SecurityAnonymous)
                     set_error( STATUS_CANT_OPEN_ANONYMOUS );
                 else
-                    reply->token = alloc_handle( current->process, thread->token,
-                                                 req->access, req->attributes );
+                {
+                    struct token *check_tok = (req->flags & OPEN_TOKEN_AS_SELF)
+                        ? current->process->token
+                        : (current->token ? current->token : current->process->token);
+                    unsigned int access = map_obj_access( &thread->token->obj, req->access );
+                    if (check_object_access( check_tok, &thread->token->obj, &access ))
+                        reply->token = alloc_handle_no_access_check( current->process, thread->token,
+                                                                     access, attr );
+                }
             }
             else
                 set_error( STATUS_NO_TOKEN );
@@ -1250,12 +1526,11 @@ DECL_HANDLER(open_token)
     }
     else
     {
-        struct process *process = get_process_from_handle( req->handle, 0 );
+        struct process *process = get_process_from_handle( req->handle, PROCESS_QUERY_LIMITED_INFORMATION );
         if (process)
         {
             if (process->token)
-                reply->token = alloc_handle( current->process, process->token, req->access,
-                                             req->attributes );
+                reply->token = alloc_handle( current->process, process->token, req->access, attr );
             else
                 set_error( STATUS_NO_TOKEN );
             release_object( process );
@@ -1263,7 +1538,7 @@ DECL_HANDLER(open_token)
     }
 }
 
-/* adjust the privileges held by a token */
+/* adjust the privileges held by a token (two-pass atomic) */
 DECL_HANDLER(adjust_token_privileges)
 {
     struct token *token;
@@ -1278,28 +1553,107 @@ DECL_HANDLER(adjust_token_privileges)
         struct luid_attr *modified_privs = NULL;
         unsigned int priv_count = get_req_data_size() / sizeof(*privs);
         unsigned int modified_priv_count = 0;
+        int not_all_assigned = 0, any_change = 0;
+        struct privilege *privilege;
+        unsigned int i;
 
-        if (req->get_modified_state && !req->disable_all)
+        /* Pass 1: Dry-run sizing with ZERO mutations */
+        LIST_FOR_EACH_ENTRY( privilege, &token->privileges, struct privilege, entry )
         {
-            unsigned int i;
-            /* count modified privs */
-            for (i = 0; i < priv_count; i++)
-            {
-                struct privilege *privilege = token_find_privilege( token, privs[i].luid, FALSE );
-                if (privilege && req->get_modified_state)
-                    modified_priv_count++;
-            }
-            reply->len = modified_priv_count;
-            modified_priv_count = min( modified_priv_count, get_reply_max_size() / sizeof(*modified_privs) );
-            if (modified_priv_count)
-                modified_privs = set_reply_data_size( modified_priv_count * sizeof(*modified_privs) );
+            privilege->sim_enabled = privilege->enabled;
+            privilege->sim_removed = 0;
         }
-        reply->len = modified_priv_count * sizeof(*modified_privs);
 
         if (req->disable_all)
-            token_disable_privileges( token );
+        {
+            LIST_FOR_EACH_ENTRY( privilege, &token->privileges, struct privilege, entry )
+            {
+                if (privilege->sim_enabled)
+                {
+                    privilege->sim_enabled = 0;
+                    modified_priv_count++;
+                    any_change = 1;
+                }
+            }
+        }
         else
-            token_adjust_privileges( token, privs, priv_count, modified_privs, modified_priv_count );
+        {
+            for (i = 0; i < priv_count; i++)
+            {
+                privilege = token_find_privilege( token, privs[i].luid, FALSE );
+                if (!privilege || privilege->sim_removed)
+                {
+                    not_all_assigned = 1;
+                    continue;
+                }
+                if (privs[i].attrs & SE_PRIVILEGE_REMOVED)
+                {
+                    privilege->sim_removed = 1;
+                    any_change = 1;
+                }
+                else
+                {
+                    unsigned want = !!(privs[i].attrs & SE_PRIVILEGE_ENABLED);
+                    if (want != privilege->sim_enabled)
+                    {
+                        privilege->sim_enabled = want;
+                        modified_priv_count++;
+                        any_change = 1;
+                    }
+                }
+            }
+        }
+
+        reply->len = modified_priv_count * sizeof(struct luid_attr);
+        if (req->get_modified_state &&
+            (req->prev_len < sizeof(unsigned int) + reply->len || reply->len > get_reply_max_size()))
+        {
+            set_error( STATUS_BUFFER_TOO_SMALL );
+            release_object( token );
+            return;
+        }
+
+        /* Pass 2: Commit mutations and populate PreviousState */
+        if (req->get_modified_state && modified_priv_count)
+            modified_privs = set_reply_data_size( reply->len );
+
+        if (req->disable_all)
+        {
+            LIST_FOR_EACH_ENTRY( privilege, &token->privileges, struct privilege, entry )
+            {
+                if (privilege->enabled)
+                {
+                    if (modified_privs)
+                        *modified_privs++ = luid_and_attr_from_privilege( privilege );
+                    privilege->enabled = 0;
+                }
+            }
+        }
+        else
+        {
+            for (i = 0; i < priv_count; i++)
+            {
+                privilege = token_find_privilege( token, privs[i].luid, FALSE );
+                if (!privilege) continue;
+                if (privs[i].attrs & SE_PRIVILEGE_REMOVED)
+                {
+                    privilege_remove( privilege );
+                }
+                else
+                {
+                    unsigned want = !!(privs[i].attrs & SE_PRIVILEGE_ENABLED);
+                    if (want != privilege->enabled)
+                    {
+                        if (modified_privs)
+                            *modified_privs++ = luid_and_attr_from_privilege( privilege );
+                        privilege->enabled = want;
+                    }
+                }
+            }
+        }
+
+        if (any_change) allocate_luid( &token->modified_id );
+        if (not_all_assigned) set_error( STATUS_NOT_ALL_ASSIGNED );
 
         release_object( token );
     }
@@ -1348,7 +1702,8 @@ DECL_HANDLER(duplicate_token)
                                                      TOKEN_DUPLICATE,
                                                      &token_ops )))
     {
-        struct token *token = token_duplicate( src_token, req->primary, req->impersonation_level, params.sd, NULL, 0, NULL, 0 );
+        struct token *token = token_duplicate_ex( src_token, req->primary, req->impersonation_level,
+                                                  req->effective_only, params.sd, NULL, 0, NULL, 0 );
         if (token)
         {
             unsigned int access = req->access ? req->access : get_handle_access( current->process, req->handle );
@@ -1365,23 +1720,105 @@ DECL_HANDLER(filter_token)
 {
     struct token *src_token;
 
+    if (req->flags & ~(DISABLE_MAX_PRIVILEGE | SANDBOX_INERT | LUA_TOKEN | WRITE_RESTRICTED))
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
+    }
+
     if ((src_token = (struct token *)get_handle_obj( current->process, req->handle, TOKEN_DUPLICATE, &token_ops )))
     {
-        const struct luid_attr *filter_privileges = get_req_data();
-        unsigned int priv_count, group_count;
-        const struct sid *filter_groups;
+        const char *data = get_req_data();
+        data_size_t total_size = get_req_data_size();
+        const struct luid_attr *filter_privileges = (const struct luid_attr *)data;
+        unsigned int priv_count, disable_count, restrict_count, i;
+        data_size_t priv_bytes, disable_bytes, restrict_bytes;
+        const struct sid *disable_sids, *restrict_sids, *sid;
         struct token *token;
 
-        priv_count = min( req->privileges_size, get_req_data_size() ) / sizeof(struct luid_attr);
-        filter_groups = (const struct sid *)((char *)filter_privileges + priv_count * sizeof(struct luid_attr));
-        group_count = get_sid_count( filter_groups, get_req_data_size() - priv_count * sizeof(struct luid_attr) );
+        priv_bytes = min( req->privileges_size, total_size );
+        priv_count = priv_bytes / sizeof(struct luid_attr);
+        disable_bytes = min( req->disable_sids_size, total_size - priv_bytes );
+        disable_sids = (const struct sid *)(data + priv_bytes);
+        disable_count = get_sid_count( disable_sids, disable_bytes );
+        restrict_bytes = total_size - priv_bytes - disable_bytes;
+        restrict_sids = (const struct sid *)(data + priv_bytes + disable_bytes);
+        restrict_count = get_sid_count( restrict_sids, restrict_bytes );
 
-        token = token_duplicate( src_token, src_token->primary, src_token->impersonation_level, NULL,
-                                 filter_privileges, priv_count, filter_groups, group_count );
+        if ((req->flags & WRITE_RESTRICTED) && !restrict_count)
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            release_object( src_token );
+            return;
+        }
+
+        token = token_duplicate_ex( src_token, src_token->primary, src_token->impersonation_level, 0, NULL,
+                                    filter_privileges, priv_count, disable_sids, disable_count );
         if (token)
         {
-            unsigned int access = get_handle_access( current->process, req->handle );
-            reply->new_handle = alloc_handle_no_access_check( current->process, token, access, 0 );
+            if (req->flags & DISABLE_MAX_PRIVILEGE)
+            {
+                struct list *cursor, *next;
+                LIST_FOR_EACH_SAFE( cursor, next, &token->privileges )
+                {
+                    struct privilege *priv = LIST_ENTRY( cursor, struct privilege, entry );
+                    if (!is_equal_luid( priv->luid, SeChangeNotifyPrivilege ))
+                        privilege_remove( priv );
+                }
+            }
+            if (req->flags & SANDBOX_INERT)
+                token->sandbox_inert = 1;
+            if (req->flags & LUA_TOKEN)
+            {
+                struct group *grp;
+                struct list *cursor, *next;
+                LIST_FOR_EACH_ENTRY( grp, &token->groups, struct group, entry )
+                {
+                    if (equal_sid( &grp->sid, &builtin_admins_sid ))
+                    {
+                        grp->attrs &= ~(SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT);
+                        grp->attrs |= SE_GROUP_USE_FOR_DENY_ONLY;
+                    }
+                }
+                LIST_FOR_EACH_SAFE( cursor, next, &token->privileges )
+                {
+                    struct privilege *priv = LIST_ENTRY( cursor, struct privilege, entry );
+                    if (!is_equal_luid( priv->luid, SeChangeNotifyPrivilege ) &&
+                        !is_equal_luid( priv->luid, SeShutdownPrivilege ) &&
+                        !is_equal_luid( priv->luid, SeUndockPrivilege ))
+                        privilege_remove( priv );
+                }
+                token_assign_label( token, &medium_label_sid );
+                token->elevation = TokenElevationTypeLimited;
+            }
+            if (req->flags & WRITE_RESTRICTED)
+                token->write_restricted = 1;
+            if (restrict_count)
+            {
+                free_group_list( &token->restricted_sids );
+                for (i = 0, sid = restrict_sids; i < restrict_count; i++)
+                {
+                    if (!add_group_entry( &token->restricted_sids, sid,
+                                          SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY ))
+                    {
+                        release_object( token );
+                        release_object( src_token );
+                        return;
+                    }
+                    sid = (const struct sid *)((const char *)sid + sid_len( sid ));
+                }
+                token->is_restricted = 1;
+            }
+            if (priv_count || disable_count || restrict_count || req->flags)
+            {
+                token->has_restrictions = 1;
+                allocate_luid( &token->modified_id );
+            }
+
+            {
+                unsigned int access = get_handle_access( current->process, req->handle );
+                reply->new_handle = alloc_handle_no_access_check( current->process, token, access, 0 );
+            }
             release_object( token );
         }
         release_object( src_token );
@@ -1420,12 +1857,6 @@ DECL_HANDLER(access_check)
     const struct security_descriptor *sd = get_req_data();
     struct token *token;
 
-    if (!sd_is_valid( sd, sd_size ))
-    {
-        set_error( STATUS_ACCESS_VIOLATION );
-        return;
-    }
-
     if ((token = (struct token *)get_handle_obj( current->process, req->handle,
                                                  TOKEN_QUERY,
                                                  &token_ops )))
@@ -1447,6 +1878,12 @@ DECL_HANDLER(access_check)
         if (token->impersonation_level <= SecurityAnonymous)
         {
             set_error( STATUS_BAD_IMPERSONATION_LEVEL );
+            release_object( token );
+            return;
+        }
+        if (!sd_is_valid( sd, sd_size ))
+        {
+            set_error( STATUS_INVALID_SECURITY_DESCR );
             release_object( token );
             return;
         }
@@ -1490,6 +1927,15 @@ DECL_HANDLER(get_token_sid)
         case TokenOwner:
             sid = token->owner;
             break;
+        case TokenIntegrityLevel:
+            sid = token->integrity_level ? token->integrity_level : &high_label_sid;
+            break;
+        case TokenAppContainerSid:
+            sid = token->appcontainer_sid;
+            break;
+        case TokenProcessTrustLevel:
+            sid = token->trust_level_sid;
+            break;
         default:
             set_error( STATUS_INVALID_PARAMETER );
             break;
@@ -1505,7 +1951,7 @@ DECL_HANDLER(get_token_sid)
     }
 }
 
-/* retrieves the groups that the user represented by the token belongs to */
+/* retrieves the groups, restricted SIDs, or capabilities of the token */
 DECL_HANDLER(get_token_groups)
 {
     struct token *token;
@@ -1514,13 +1960,26 @@ DECL_HANDLER(get_token_groups)
     {
         unsigned int group_count = 0;
         const struct group *group;
+        const struct list *head;
 
-        LIST_FOR_EACH_ENTRY( group, &token->groups, const struct group, entry )
+        if (req->which == 1) head = &token->restricted_sids;
+        else if (req->which == 2) head = &token->capabilities;
+        else head = &token->groups;
+
+        LIST_FOR_EACH_ENTRY( group, head, const struct group, entry )
         {
             if (req->attr_mask && !(group->attrs & req->attr_mask)) continue;
             group_count++;
             reply->sid_len += sid_len( &group->sid );
         }
+
+        if (req->attr_mask == SE_GROUP_LOGON_ID && !group_count)
+        {
+            set_error( STATUS_NOT_FOUND );
+            release_object( token );
+            return;
+        }
+
         reply->attr_len = sizeof(unsigned int) * group_count;
 
         if (reply->attr_len + reply->sid_len <= get_reply_max_size())
@@ -1530,7 +1989,7 @@ DECL_HANDLER(get_token_groups)
 
             if (attr_ptr)
             {
-                LIST_FOR_EACH_ENTRY( group, &token->groups, const struct group, entry )
+                LIST_FOR_EACH_ENTRY( group, head, const struct group, entry )
                 {
                     if (req->attr_mask && !(group->attrs & req->attr_mask)) continue;
                     sid = copy_sid( sid, &group->sid );
@@ -1552,6 +2011,7 @@ DECL_HANDLER(get_token_info)
     {
         reply->token_id = token->token_id;
         reply->modified_id = token->modified_id;
+        reply->auth_id = token->auth_id;
         reply->session_id = token->session_id;
         reply->primary = token->primary;
         reply->impersonation_level = token->impersonation_level;
@@ -1565,8 +2025,511 @@ DECL_HANDLER(get_token_info)
             reply->is_elevated = token->elevation == TokenElevationTypeFull;
         reply->group_count = list_count( &token->groups );
         reply->privilege_count = list_count( &token->privileges );
+        reply->flags = token_get_flags( token );
         release_object( token );
     }
+}
+
+DECL_HANDLER(get_token_ext_info)
+{
+    struct token *token;
+    unsigned int access = req->access ? req->access : TOKEN_QUERY;
+
+    if ((token = (struct token *)get_handle_obj( current->process, req->handle, access, &token_ops )))
+    {
+        reply->origin_id = token->origin_id;
+        reply->source_id = token->source_id;
+        reply->expire = token->expire;
+        memcpy( &reply->source_name_lo, token->source_name, 4 );
+        memcpy( &reply->source_name_hi, token->source_name + 4, 4 );
+        reply->mandatory_policy = token->mandatory_policy;
+        reply->appcontainer_number = token->appcontainer_number;
+        reply->flags = token_get_flags( token );
+        release_object( token );
+    }
+}
+
+DECL_HANDLER(get_token_audit_policy)
+{
+    struct token *token;
+
+    if ((token = (struct token *)get_handle_obj( current->process, req->handle, TOKEN_QUERY, &token_ops )))
+    {
+        if (!caller_has_privilege( SeSecurityPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            release_object( token );
+            return;
+        }
+        if (get_reply_max_size() >= sizeof(token->audit_policy))
+            set_reply_data( token->audit_policy, sizeof(token->audit_policy) );
+        else
+            set_error( STATUS_BUFFER_TOO_SMALL );
+        release_object( token );
+    }
+}
+
+DECL_HANDLER(set_token_info)
+{
+    struct token *token;
+    unsigned int access = TOKEN_ADJUST_DEFAULT;
+    const void *data = get_req_data();
+    data_size_t data_size = get_req_data_size();
+
+    if (req->info_class == TokenSessionId)
+        access |= TOKEN_ADJUST_SESSIONID;
+    else if (req->info_class == TokenLinkedToken)
+        access |= TOKEN_QUERY;
+
+    if (!(token = (struct token *)get_handle_obj( current->process, req->handle, access, &token_ops )))
+        return;
+
+    switch (req->info_class)
+    {
+    case TokenOwner:
+    {
+        const struct sid *sid = data;
+        struct group *group;
+        int allowed = 0;
+
+        if (!sid || !sid_valid_size( sid, data_size ))
+        {
+            set_error( STATUS_INVALID_OWNER );
+            break;
+        }
+        if (equal_sid( token->user, sid )) allowed = 1;
+        else
+        {
+            LIST_FOR_EACH_ENTRY( group, &token->groups, struct group, entry )
+            {
+                if ((group->attrs & SE_GROUP_OWNER) && equal_sid( &group->sid, sid ))
+                {
+                    allowed = 1;
+                    break;
+                }
+            }
+        }
+        if (!allowed)
+        {
+            set_error( STATUS_INVALID_OWNER );
+            break;
+        }
+        {
+            struct sid *copy = memdup( sid, sid_len( sid ) );
+            if (copy)
+            {
+                free( token->owner );
+                token->owner = copy;
+                allocate_luid( &token->modified_id );
+            }
+        }
+        break;
+    }
+    case TokenPrimaryGroup:
+    {
+        const struct sid *sid = data;
+        struct sid *copy;
+
+        if (!sid || !sid_valid_size( sid, data_size ))
+        {
+            set_error( STATUS_INVALID_PRIMARY_GROUP );
+            break;
+        }
+        copy = memdup( sid, sid_len( sid ) );
+        if (copy)
+        {
+            free( token->primary_group );
+            token->primary_group = copy;
+            allocate_luid( &token->modified_id );
+        }
+        break;
+    }
+    case TokenSessionId:
+        if (!caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token->session_id = req->val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenSessionReference:
+        if (!caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        break;
+    case TokenAuditPolicy:
+        if (!caller_has_privilege( SeSecurityPrivilege ) || !caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        if (data_size >= sizeof(token->audit_policy))
+            memcpy( token->audit_policy, data, sizeof(token->audit_policy) );
+        else if (data_size)
+            memcpy( token->audit_policy, data, data_size );
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenOrigin:
+        if (!caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token->origin_id = req->luid_val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenLinkedToken:
+    {
+        struct token *linked;
+        if (!caller_has_privilege( SeCreateTokenPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        if (token->linked_token)
+        {
+            set_error( STATUS_TOKEN_ALREADY_IN_USE );
+            break;
+        }
+        if ((linked = (struct token *)get_handle_obj( current->process, req->linked_handle,
+                                                      TOKEN_QUERY, &token_ops )))
+        {
+            token->linked_token = linked; /* keep ref */
+            allocate_luid( &token->modified_id );
+        }
+        break;
+    }
+    case TokenVirtualizationAllowed:
+        if (req->val && !caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token->virtualization_allowed = !!req->val;
+        if (!token->virtualization_allowed) token->virtualization_enabled = 0;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenVirtualizationEnabled:
+        if (req->val && !token->virtualization_allowed && !caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token->virtualization_enabled = !!req->val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenIntegrityLevel:
+    {
+        const struct sid *sid = data;
+        unsigned int cur_rid = (token->integrity_level && token->integrity_level->sub_count >= 1)
+                               ? token->integrity_level->sub_auth[0] : SECURITY_MANDATORY_HIGH_RID;
+        if (!is_valid_integrity_sid( sid, data_size ))
+        {
+            set_error( STATUS_INVALID_LABEL );
+            break;
+        }
+        if (sid->sub_auth[0] > cur_rid && !caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token_assign_label( token, sid );
+        allocate_luid( &token->modified_id );
+        break;
+    }
+    case TokenUIAccess:
+        if (req->val && !caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token->ui_access = !!req->val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenMandatoryPolicy:
+        if (req->val & ~TOKEN_MANDATORY_POLICY_VALID_MASK)
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            break;
+        }
+        token->mandatory_policy = req->val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenPrivateNameSpace:
+        if (!token->is_appcontainer)
+        {
+            set_error( STATUS_NOT_APPCONTAINER );
+            break;
+        }
+        if (!caller_has_privilege( SeTcbPrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            break;
+        }
+        token->private_namespace = !!req->val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenChildProcessFlags:
+        token->child_process_flags = req->val;
+        allocate_luid( &token->modified_id );
+        break;
+    case TokenIsAppContainer:
+    case TokenSecurityAttributes:
+    case 52:
+    case 58:
+        if (!caller_has_privilege( SeTcbPrivilege ))
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+        break;
+    default:
+        set_error( STATUS_INVALID_INFO_CLASS );
+        break;
+    }
+
+    release_object( token );
+}
+
+DECL_HANDLER(create_lowbox_token)
+{
+    static const SID_IDENTIFIER_AUTHORITY app_pkg_auth = { SECURITY_APP_PACKAGE_AUTHORITY };
+    struct token *src_token, *token;
+    struct object_params params;
+    data_size_t data_size;
+    const struct sid *pkg_sid, *cap_sid;
+    const unsigned int *cap_attrs;
+    unsigned int i, access;
+    struct list *cursor, *next;
+
+    if (!get_req_object_attributes( &params )) return;
+    if (params.root) release_object( params.root );
+
+    if (!(src_token = (struct token *)get_handle_obj( current->process, req->token,
+                                                      TOKEN_DUPLICATE, &token_ops )))
+        return;
+
+    if (!src_token->primary && src_token->impersonation_level < SecurityImpersonation)
+    {
+        set_error( STATUS_BAD_IMPERSONATION_LEVEL );
+        release_object( src_token );
+        return;
+    }
+
+    pkg_sid = (const struct sid *)get_req_data_after_objattr( &params, &data_size );
+    if (!pkg_sid || !sid_valid_size( pkg_sid, data_size ) ||
+        pkg_sid->revision != SID_REVISION ||
+        memcmp( &pkg_sid->id_auth, &app_pkg_auth, sizeof(app_pkg_auth) ) ||
+        pkg_sid->sub_count < 1 || pkg_sid->sub_auth[0] != SECURITY_APP_PACKAGE_BASE_RID)
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        release_object( src_token );
+        return;
+    }
+    if (pkg_sid->sub_count != 8 && pkg_sid->sub_count != 12)
+    {
+        set_error( STATUS_INVALID_PACKAGE_SID_LENGTH );
+        release_object( src_token );
+        return;
+    }
+    if (src_token->is_appcontainer)
+    {
+        if (!src_token->appcontainer_sid || src_token->appcontainer_sid->sub_count != 8 ||
+            pkg_sid->sub_count != 12 ||
+            memcmp( src_token->appcontainer_sid->sub_auth, pkg_sid->sub_auth, 8 * sizeof(unsigned int) ))
+        {
+            set_error( STATUS_INVALID_PARAMETER_MIX );
+            release_object( src_token );
+            return;
+        }
+    }
+
+    data_size -= sid_len( pkg_sid );
+    if (data_size < req->capability_count * sizeof(unsigned int))
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        release_object( src_token );
+        return;
+    }
+    cap_attrs = (const unsigned int *)((const char *)pkg_sid + sid_len( pkg_sid ));
+    cap_sid = (const struct sid *)&cap_attrs[req->capability_count];
+    data_size -= req->capability_count * sizeof(unsigned int);
+
+    {
+        const struct sid *scan = cap_sid;
+        data_size_t rem = data_size;
+        for (i = 0; i < req->capability_count; i++)
+        {
+            if (!sid_valid_size( scan, rem ) || scan->revision != SID_REVISION ||
+                memcmp( &scan->id_auth, &app_pkg_auth, sizeof(app_pkg_auth) ) ||
+                scan->sub_count < 2 || scan->sub_auth[0] != 3 ||
+                (cap_attrs[i] & ~SE_GROUP_ENABLED))
+            {
+                set_error( STATUS_INVALID_PARAMETER );
+                release_object( src_token );
+                return;
+            }
+            rem -= sid_len( scan );
+            scan = (const struct sid *)((const char *)scan + sid_len( scan ));
+        }
+    }
+
+    token = token_duplicate_ex( src_token, src_token->primary, src_token->impersonation_level,
+                                0, params.sd, NULL, 0, NULL, 0 );
+    if (!token)
+    {
+        release_object( src_token );
+        return;
+    }
+
+    token->is_appcontainer = 1;
+    token->appcontainer_number = next_appcontainer_number++;
+    free( token->appcontainer_sid );
+    token->appcontainer_sid = memdup( pkg_sid, sid_len( pkg_sid ) );
+    if (!token->appcontainer_sid)
+    {
+        release_object( token );
+        release_object( src_token );
+        return;
+    }
+
+    free_group_list( &token->capabilities );
+    for (i = 0; i < req->capability_count; i++)
+    {
+        if (!add_group_entry( &token->capabilities, cap_sid, cap_attrs[i] | SE_GROUP_ENABLED ))
+        {
+            release_object( token );
+            release_object( src_token );
+            return;
+        }
+        cap_sid = (const struct sid *)((const char *)cap_sid + sid_len( cap_sid ));
+    }
+
+    /* Strip privileges except SeChangeNotifyPrivilege */
+    LIST_FOR_EACH_SAFE( cursor, next, &token->privileges )
+    {
+        struct privilege *priv = LIST_ENTRY( cursor, struct privilege, entry );
+        if (!is_equal_luid( priv->luid, SeChangeNotifyPrivilege ))
+            privilege_remove( priv );
+    }
+
+    /* Add ALL APPLICATION PACKAGES group if not already present */
+    if (!token_sid_present( token, &all_app_packages_sid, FALSE ))
+        add_group_entry( &token->groups, &all_app_packages_sid,
+                         SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY );
+
+    /* Lower integrity level to Low */
+    token_assign_label( token, &low_label_sid );
+    token->elevation = TokenElevationTypeLimited;
+    allocate_luid( &token->modified_id );
+
+    access = req->access ? req->access : get_handle_access( current->process, req->token );
+    reply->new_handle = alloc_handle_no_access_check( current->process, token, access, params.attr );
+    release_object( token );
+    release_object( src_token );
+}
+
+static int compare_group_lists( const struct list *a, const struct list *b, int active_only )
+{
+    const struct group *ga, *gb;
+    unsigned int count_a = 0, count_b = 0;
+
+    LIST_FOR_EACH_ENTRY( ga, a, const struct group, entry )
+    {
+        int found = 0;
+        if (active_only && !(ga->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
+        count_a++;
+        LIST_FOR_EACH_ENTRY( gb, b, const struct group, entry )
+        {
+            if (active_only && !(gb->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
+            if (equal_sid( &ga->sid, &gb->sid ) &&
+                (!active_only ||
+                 ((ga->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY)) ==
+                  (gb->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY)))))
+            {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) return 0;
+    }
+    LIST_FOR_EACH_ENTRY( gb, b, const struct group, entry )
+    {
+        if (active_only && !(gb->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
+        count_b++;
+    }
+    return count_a == count_b;
+}
+
+static int compare_privileges( const struct list *a, const struct list *b )
+{
+    const struct privilege *pa, *pb;
+    unsigned int count_a = 0, count_b = 0;
+
+    LIST_FOR_EACH_ENTRY( pa, a, const struct privilege, entry )
+    {
+        int found = 0;
+        if (!pa->enabled) continue;
+        count_a++;
+        LIST_FOR_EACH_ENTRY( pb, b, const struct privilege, entry )
+        {
+            if (pb->enabled && is_equal_luid( pa->luid, pb->luid ))
+            {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) return 0;
+    }
+    LIST_FOR_EACH_ENTRY( pb, b, const struct privilege, entry )
+    {
+        if (pb->enabled) count_b++;
+    }
+    return count_a == count_b;
+}
+
+static int equal_opt_sid( const struct sid *a, const struct sid *b )
+{
+    if (!a && !b) return 1;
+    if (!a || !b) return 0;
+    return equal_sid( a, b );
+}
+
+DECL_HANDLER(compare_tokens)
+{
+    struct token *first, *second;
+
+    if (!(first = (struct token *)get_handle_obj( current->process, req->first, TOKEN_QUERY, &token_ops )))
+        return;
+    if (!(second = (struct token *)get_handle_obj( current->process, req->second, TOKEN_QUERY, &token_ops )))
+    {
+        release_object( first );
+        return;
+    }
+
+    if (first == second)
+    {
+        reply->equal = 1;
+    }
+    else
+    {
+        reply->equal =
+            equal_sid( first->user, second->user ) &&
+            (first->is_restricted == second->is_restricted) &&
+            (first->write_restricted == second->write_restricted) &&
+            (first->sandbox_inert == second->sandbox_inert) &&
+            (first->is_appcontainer == second->is_appcontainer) &&
+            equal_opt_sid( first->integrity_level, second->integrity_level ) &&
+            equal_opt_sid( first->appcontainer_sid, second->appcontainer_sid ) &&
+            equal_opt_sid( first->trust_level_sid, second->trust_level_sid ) &&
+            compare_group_lists( &first->groups, &second->groups, 1 ) &&
+            compare_group_lists( &first->restricted_sids, &second->restricted_sids, 0 ) &&
+            compare_group_lists( &first->capabilities, &second->capabilities, 1 ) &&
+            compare_privileges( &first->privileges, &second->privileges );
+    }
+
+    release_object( second );
+    release_object( first );
 }
 
 DECL_HANDLER(get_token_default_dacl)
@@ -1624,6 +2587,22 @@ DECL_HANDLER(create_linked_token)
     if ((token = (struct token *)get_handle_obj( current->process, req->handle,
                                                  TOKEN_QUERY, &token_ops )))
     {
+        if (token->linked_token)
+        {
+            if (caller_has_privilege( SeTcbPrivilege ))
+                linked = token_duplicate_ex( token->linked_token, token->linked_token->primary,
+                                             token->linked_token->impersonation_level, 0, NULL, NULL, 0, NULL, 0 );
+            else
+                linked = token_duplicate_ex( token->linked_token, FALSE,
+                                             SecurityIdentification, 0, NULL, NULL, 0, NULL, 0 );
+            if (linked)
+            {
+                reply->linked = alloc_handle( current->process, linked, TOKEN_ALL_ACCESS, 0 );
+                release_object( linked );
+            }
+            release_object( token );
+            return;
+        }
         switch (token->elevation)
         {
         case TokenElevationTypeFull:
@@ -1633,6 +2612,7 @@ DECL_HANDLER(create_linked_token)
             elevation = TokenElevationTypeFull;
             break;
         default:
+            set_error( STATUS_NO_SUCH_LOGON_SESSION );
             release_object( token );
             return;
         }

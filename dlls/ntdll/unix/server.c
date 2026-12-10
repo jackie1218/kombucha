@@ -2030,8 +2030,23 @@ NTSTATUS WINAPI NtCompareObjects( HANDLE first, HANDLE second )
  */
 NTSTATUS WINAPI NtCompareTokens( HANDLE first, HANDLE second, BOOLEAN *equal )
 {
-    FIXME( "%p,%p,%p: stub\n", first, second, equal );
-    return STATUS_NOT_IMPLEMENTED;
+    unsigned int status;
+
+    TRACE( "%p, %p, %p\n", first, second, equal );
+
+    if (!equal || !virtual_check_buffer_for_write( equal, sizeof(*equal) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    SERVER_START_REQ( compare_tokens )
+    {
+        req->first  = wine_server_obj_handle( first );
+        req->second = wine_server_obj_handle( second );
+        status = wine_server_call( req );
+        if (!status) *equal = reply->equal != 0;
+    }
+    SERVER_END_REQ;
+
+    return status;
 }
 
 
