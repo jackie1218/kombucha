@@ -4375,3 +4375,12 @@ struct fd_desc
 @REPLY
     obj_handle_t        handle;         /* handle to the ALPC port */
 @END
+
+
+/* Validate process handle access for VM operations */
+@REQ(check_vm_access)
+    obj_handle_t process;       /* process handle */
+    unsigned int access;        /* required access mask */
+@REPLY
+    int          is_self;       /* non-zero if handle refers to current process */
+@END

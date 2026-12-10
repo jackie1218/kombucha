@@ -49,10 +49,30 @@ ALL_SYSCALLS
 
 /**************************************************************************
  *		__chkstk (NTDLL.@)
- *
- * Supposed to touch all the stack pages, but we shouldn't need that.
  */
-__ASM_GLOBAL_FUNC( __chkstk, "ret" );
+__ASM_GLOBAL_FUNC( __chkstk,
+                   "subq $0x10,%rsp\n\t"
+                   "movq %r10,(%rsp)\n\t"
+                   "movq %r11,8(%rsp)\n\t"
+                   "xorq %r11,%r11\n\t"
+                   "leaq 0x18(%rsp),%r10\n\t"
+                   "subq %rax,%r10\n\t"
+                   "cmovbq %r11,%r10\n\t"
+                   "movq %gs:0x10,%r11\n\t"     /* TEB->Tib.StackLimit */
+                   "cmpq %r11,%r10\n\t"
+                   "jae 2f\n\t"
+                   "andq $~0xfff,%r10\n\t"
+                   "andq $~0xfff,%r11\n\t"
+                   "1:\n\t"
+                   "leaq -0x1000(%r11),%r11\n\t"
+                   "testb $0,(%r11)\n\t"
+                   "cmpq %r10,%r11\n\t"
+                   "ja 1b\n\t"
+                   "2:\n\t"
+                   "movq (%rsp),%r10\n\t"
+                   "movq 8(%rsp),%r11\n\t"
+                   "addq $0x10,%rsp\n\t"
+                   "ret" );
 
 
 __ASM_GLOBAL_FUNC( relay_call,
@@ -1086,14 +1106,21 @@ void WINAPI RtlUserThreadStart( PRTL_THREAD_START_ROUTINE entry, void *arg )
 extern void CDECL DECLSPEC_NORETURN signal_start_thread( CONTEXT *ctx );
 __ASM_GLOBAL_FUNC( signal_start_thread,
                    "movq %rcx,%rbx\n\t"        /* context */
-                   /* clear the thread stack */
+                   /* clear the committed portion of the thread stack */
+                   "leaq -32(%rbx),%rcx\n\t"
                    "andq $~0xfff,%rcx\n\t"     /* round down to page size */
                    "leaq -0xf000(%rcx),%rdi\n\t"
-                   "movq %rdi,%rsp\n\t"
+                   "movq %gs:0x10,%rax\n\t"    /* NtCurrentTeb()->Tib.StackLimit */
+                   "cmpq %rax,%rdi\n\t"
+                   "cmovbq %rax,%rdi\n\t"
+                   "cmpq %rcx,%rdi\n\t"
+                   "jae 1f\n\t"
+                   "leaq -32(%rbx),%rsp\n\t"
                    "subq %rdi,%rcx\n\t"
                    "xorl %eax,%eax\n\t"
                    "shrq $3,%rcx\n\t"
                    "rep; stosq\n\t"
+                   "1:\n\t"
                    /* switch to the initial context */
                    "leaq -32(%rbx),%rsp\n\t"
                    "movq %rbx,%rcx\n\t"

@@ -1100,11 +1100,13 @@ static struct ranges *create_ranges(void)
 
 static unsigned int get_mapping_flags( obj_handle_t handle, unsigned int flags )
 {
+    unsigned int no_change = flags & SEC_NO_CHANGE;
+
     switch (flags & (SEC_IMAGE | SEC_RESERVE | SEC_COMMIT | SEC_FILE))
     {
     case SEC_IMAGE:
         if (flags & (SEC_WRITECOMBINE | SEC_LARGE_PAGES)) break;
-        if (handle) return SEC_FILE | SEC_IMAGE;
+        if (handle) return SEC_FILE | SEC_IMAGE | no_change;
         set_error( STATUS_INVALID_FILE_FOR_SECTION );
         return 0;
     case SEC_COMMIT:
@@ -1112,7 +1114,7 @@ static unsigned int get_mapping_flags( obj_handle_t handle, unsigned int flags )
         /* fall through */
     case SEC_RESERVE:
         if (flags & SEC_LARGE_PAGES) break;
-        if (handle) return SEC_FILE | (flags & (SEC_NOCACHE | SEC_WRITECOMBINE));
+        if (handle) return SEC_FILE | (flags & (SEC_NOCACHE | SEC_WRITECOMBINE)) | no_change;
         return flags;
     }
     set_error( STATUS_INVALID_PARAMETER );
@@ -1875,5 +1877,15 @@ DECL_HANDLER(get_mapping_filename)
     }
     else set_error( STATUS_INVALID_ADDRESS );
 
+    release_object( process );
+}
+
+/* validate process handle access for VM operations */
+DECL_HANDLER(check_vm_access)
+{
+    struct process *process;
+
+    if (!(process = get_process_from_handle( req->process, req->access ))) return;
+    reply->is_self = (process == current->process);
     release_object( process );
 }

@@ -1037,7 +1037,7 @@
 @ stdcall ObjectDeleteAuditAlarmW(wstr ptr long)
 @ stdcall ObjectOpenAuditAlarmW(wstr ptr wstr wstr ptr long long long ptr long long ptr)
 @ stdcall ObjectPrivilegeAuditAlarmW(wstr ptr long long ptr long)
-# @ stub OfferVirtualMemory
+@ stdcall OfferVirtualMemory(ptr long long)
 @ stdcall OpenEventA(long long str)
 @ stdcall OpenEventW(long long wstr)
 @ stdcall OpenFileById(long ptr long long ptr long)
@@ -1313,7 +1313,7 @@
 @ stdcall ReadProcessMemory(long ptr ptr long ptr)
 # @ stub ReadStateAtomValue
 # @ stub ReadStateContainerValue
-# @ stub ReclaimVirtualMemory
+@ stdcall ReclaimVirtualMemory(ptr long)
 # @ stub RefreshPolicyExInternal
 # @ stub RefreshPolicyInternal
 @ stdcall RegCloseKey(long)

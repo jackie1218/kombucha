@@ -324,6 +324,7 @@ NTSTATUS WINAPI RtlCreateUserStack( SIZE_T commit, SIZE_T reserve, ULONG zero_bi
 
     reserve = (reserve + reserve_align - 1) & ~(reserve_align - 1);
     commit = (commit + commit_align - 1) & ~(commit_align - 1);
+    commit = (commit + page_size - 1) & ~(page_size - 1);
 
     if (reserve < commit) reserve = commit;
     if (reserve < 0x100000) reserve = 0x100000;
@@ -336,20 +337,32 @@ NTSTATUS WINAPI RtlCreateUserStack( SIZE_T commit, SIZE_T reserve, ULONG zero_bi
     if (!status)
     {
         void *addr;
-        SIZE_T size = page_size;
+        SIZE_T size;
 
-        addr = (char *)alloc.StackBase + page_size;
-        NtAllocateVirtualMemory( GetCurrentProcess(), &addr, 0, &size, MEM_COMMIT, PAGE_READWRITE | PAGE_GUARD );
-        addr = (char *)alloc.StackBase + 2 * page_size;
-        size = reserve - 2 * page_size;
-        NtAllocateVirtualMemory( GetCurrentProcess(), &addr, 0, &size, MEM_COMMIT, PAGE_READWRITE );
+        addr = (char *)alloc.StackBase + reserve - commit;
+        size = commit;
+        status = NtAllocateVirtualMemory( GetCurrentProcess(), &addr, 0, &size, MEM_COMMIT, PAGE_READWRITE );
+        if (!status && commit < reserve)
+        {
+            addr = (char *)alloc.StackBase + reserve - commit - page_size;
+            size = page_size;
+            status = NtAllocateVirtualMemory( GetCurrentProcess(), &addr, 0, &size,
+                                              MEM_COMMIT, PAGE_READWRITE | PAGE_GUARD );
+        }
+        if (status)
+        {
+            addr = alloc.StackBase;
+            size = 0;
+            NtFreeVirtualMemory( GetCurrentProcess(), &addr, &size, MEM_RELEASE );
+            return status;
+        }
 
         /* note: limit is lower than base since the stack grows down */
         stack->OldStackBase = 0;
         stack->OldStackLimit = 0;
         stack->DeallocationStack = alloc.StackBase;
         stack->StackBase = (char *)alloc.StackBase + reserve;
-        stack->StackLimit = (char *)alloc.StackBase + 2 * page_size;
+        stack->StackLimit = (char *)alloc.StackBase + reserve - commit;
     }
     return status;
 }

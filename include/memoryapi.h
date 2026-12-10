@@ -48,10 +48,20 @@ typedef struct DECLSPEC_ALIGN(8) WIN32_MEMORY_REGION_INFORMATION
     SIZE_T CommitSize;
 } WIN32_MEMORY_REGION_INFORMATION;
 
+typedef enum _OFFER_PRIORITY
+{
+    VmOfferPriorityVeryLow = 1,
+    VmOfferPriorityLow,
+    VmOfferPriorityBelowNormal,
+    VmOfferPriorityNormal
+} OFFER_PRIORITY;
+
 WINBASEAPI HANDLE WINAPI CreateFileMapping2(HANDLE,LPSECURITY_ATTRIBUTES,ULONG,ULONG,ULONG,ULONG64,const WCHAR*,MEM_EXTENDED_PARAMETER*,ULONG);
 WINBASEAPI DWORD  WINAPI DiscardVirtualMemory(void *addr, SIZE_T size);
 WINBASEAPI SIZE_T WINAPI GetLargePageMinimum(void);
+WINBASEAPI DWORD  WINAPI OfferVirtualMemory(void *addr, SIZE_T size, OFFER_PRIORITY priority);
 WINBASEAPI BOOL   WINAPI QueryVirtualMemoryInformation(HANDLE process,const void *addr, WIN32_MEMORY_INFORMATION_CLASS info_class, void *info, SIZE_T size, SIZE_T *ret_size);
+WINBASEAPI DWORD  WINAPI ReclaimVirtualMemory(const void *addr, SIZE_T size);
 
 #ifdef __cplusplus
 }

@@ -6269,6 +6269,22 @@ struct alpc_create_port_reply
 };
 
 
+
+struct check_vm_access_request
+{
+    struct request_header __header;
+    obj_handle_t process;
+    unsigned int access;
+    char __pad_20[4];
+};
+struct check_vm_access_reply
+{
+    struct reply_header __header;
+    int          is_self;
+    char __pad_12[4];
+};
+
+
 enum request
 {
     REQ_new_process,
@@ -6578,6 +6594,7 @@ enum request
     REQ_d3dkmt_sync_wait,
     REQ_d3dkmt_sync_signal,
     REQ_alpc_create_port,
+    REQ_check_vm_access,
     REQ_NB_REQUESTS
 };
 
@@ -6892,6 +6909,7 @@ union generic_request
     struct d3dkmt_sync_wait_request d3dkmt_sync_wait_request;
     struct d3dkmt_sync_signal_request d3dkmt_sync_signal_request;
     struct alpc_create_port_request alpc_create_port_request;
+    struct check_vm_access_request check_vm_access_request;
 };
 union generic_reply
 {
@@ -7204,8 +7222,9 @@ union generic_reply
     struct d3dkmt_sync_wait_reply d3dkmt_sync_wait_reply;
     struct d3dkmt_sync_signal_reply d3dkmt_sync_signal_reply;
     struct alpc_create_port_reply alpc_create_port_reply;
+    struct check_vm_access_reply check_vm_access_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 993
+#define SERVER_PROTOCOL_VERSION 995
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

@@ -515,14 +515,24 @@ extern void CDECL DECLSPEC_NORETURN signal_start_thread( CONTEXT *ctx );
 __ASM_GLOBAL_FUNC( signal_start_thread,
                    "movl 4(%esp),%esi\n\t"   /* context */
                    "leal -12(%esi),%edi\n\t"
-                   /* clear the thread stack */
+                   /* clear the committed portion of the thread stack */
                    "andl $~0xfff,%edi\n\t"   /* round down to page size */
-                   "movl $0xf000,%ecx\n\t"
-                   "subl %ecx,%edi\n\t"
-                   "movl %edi,%esp\n\t"
+                   "movl %edi,%edx\n\t"
+                   "subl $0xf000,%edi\n\t"
+                   "movl %fs:0x08,%eax\n\t"  /* NtCurrentTeb()->Tib.StackLimit */
+                   "cmpl %eax,%edi\n\t"
+                   "jae 1f\n\t"
+                   "movl %eax,%edi\n\t"
+                   "1:\n\t"
+                   "cmpl %edx,%edi\n\t"
+                   "jae 2f\n\t"
+                   "leal -12(%esi),%esp\n\t"
+                   "movl %edx,%ecx\n\t"
+                   "subl %edi,%ecx\n\t"
                    "xorl %eax,%eax\n\t"
                    "shrl $2,%ecx\n\t"
                    "rep; stosl\n\t"
+                   "2:\n\t"
                    /* switch to the initial context */
                    "leal -12(%esi),%esp\n\t"
                    "movl $1,4(%esp)\n\t"
@@ -602,23 +612,32 @@ __ASM_STDCALL_FUNC( NtCurrentTeb, 0, "movl %fs:0x18,%eax\n\tret" )
  *           _chkstk   (NTDLL.@)
  */
 __ASM_GLOBAL_FUNC( _chkstk,
-                   "negl %eax\n\t"
-                   "addl %esp,%eax\n\t"
+                   "pushl %ecx\n\t"
+                   "leal 8(%esp),%ecx\n\t"
+                   "subl %eax,%ecx\n\t"
+                   "sbbl %eax,%eax\n\t"
+                   "notl %eax\n\t"
+                   "andl %eax,%ecx\n\t"
+                   "movl %esp,%eax\n\t"
+                   "andl $~0xfff,%eax\n\t"
+                   "1:\n\t"
+                   "cmpl %eax,%ecx\n\t"
+                   "jae 2f\n\t"
+                   "subl $0x1000,%eax\n\t"
+                   "testl %eax,(%eax)\n\t"
+                   "jmp 1b\n\t"
+                   "2:\n\t"
+                   "movl %ecx,%eax\n\t"
+                   "movl (%esp),%ecx\n\t"
                    "xchgl %esp,%eax\n\t"
-                   "movl 0(%eax),%eax\n\t"  /* copy return address from old location */
-                   "movl %eax,0(%esp)\n\t"
-                   "ret" )
+                   "movl 4(%eax),%eax\n\t"
+                   "jmp *%eax" )
 
 /**************************************************************************
  *           _alloca_probe   (NTDLL.@)
  */
 __ASM_GLOBAL_FUNC( _alloca_probe,
-                   "negl %eax\n\t"
-                   "addl %esp,%eax\n\t"
-                   "xchgl %esp,%eax\n\t"
-                   "movl 0(%eax),%eax\n\t"  /* copy return address from old location */
-                   "movl %eax,0(%esp)\n\t"
-                   "ret" )
+                   "jmp " __ASM_NAME("_chkstk") )
 
 
 /**********************************************************************
