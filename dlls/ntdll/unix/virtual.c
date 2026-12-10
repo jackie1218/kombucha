@@ -9227,7 +9227,7 @@ static NTSTATUS allocate_user_physical_pages( HANDLE process, ULONG_PTR *num_pag
     sigset_t sigset;
     size_t free_slots = 0, needed_new;
 
-    if (!num_pages || !pfn_array) return STATUS_ACCESS_VIOLATION;
+    if (!num_pages) return STATUS_ACCESS_VIOLATION;
 
     __TRY
     {
@@ -9242,6 +9242,8 @@ static NTSTATUS allocate_user_physical_pages( HANDLE process, ULONG_PTR *num_pag
 
     if (!req_pages || req_pages > (((ULONG_PTR)1 << (sizeof(ULONG_PTR) * 8 - 3)) - 1))
         return STATUS_INVALID_PARAMETER;
+
+    if (!pfn_array) return STATUS_ACCESS_VIOLATION;
 
     if ((UINT_PTR)pfn_array & (sizeof(ULONG_PTR) - 1))
         return STATUS_DATATYPE_MISALIGNMENT;

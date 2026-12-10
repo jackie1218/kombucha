@@ -32,6 +32,7 @@
 #include "winnt.h"
 #include "winternl.h"
 #include "ntdll_misc.h"
+#include "wine/exception.h"
 #include "wine/list.h"
 #include "wine/debug.h"
 
@@ -298,6 +299,10 @@ struct heap
     DWORD            pending_pos;   /* Position in pending free requests ring */
     struct block   **pending_free;  /* Ring buffer for pending free requests */
     RTL_CRITICAL_SECTION cs;
+    RTL_CRITICAL_SECTION *lock;
+    SIZE_T           max_alloc_size;
+    SIZE_T           virt_threshold;
+    SIZE_T           segment_commit;
     struct entry     free_lists[FREE_LIST_COUNT];
     struct bin      *bins;
     PRTL_HEAP_COMMIT_ROUTINE commit_routine;
@@ -316,6 +321,14 @@ C_ASSERT( offsetof(struct heap, subheap) <= REGION_ALIGN - 1 );
 #define HEAP_INITIAL_GROW_SIZE 0x100000
 #define HEAP_MAX_GROW_SIZE     0xfd0000
 
+#ifdef _WIN64
+#define HEAP_MAX_REGION_SIZE   ((SIZE_T)0x7ffffffe0000)
+#define HEAP_MAX_SUBHEAP_SIZE  ((SIZE_T)0x100000000)
+#else
+#define HEAP_MAX_REGION_SIZE   ((SIZE_T)0xffff0000)
+#define HEAP_MAX_SUBHEAP_SIZE  ((SIZE_T)0xffff0000)
+#endif
+
 C_ASSERT( HEAP_MIN_LARGE_BLOCK_SIZE <= HEAP_INITIAL_GROW_SIZE );
 
 #define MAX_FREE_PENDING     1024    /* max number of free requests to delay */
@@ -331,6 +344,7 @@ C_ASSERT( HEAP_MIN_LARGE_BLOCK_SIZE <= HEAP_INITIAL_GROW_SIZE );
 #define HEAP_CHECKING_ENABLED 0x80000000
 
 static struct heap *process_heap;  /* main process heap */
+static LONG heap_terminate_on_corruption;
 
 static NTSTATUS heap_free_block_lfh( struct heap *heap, ULONG flags, struct block *block );
 
@@ -587,19 +601,32 @@ static inline ULONG heap_get_flags( const struct heap *heap, ULONG flags )
 static inline void heap_lock( struct heap *heap, ULONG flags )
 {
     if (flags & HEAP_NO_SERIALIZE) return;
-    RtlEnterCriticalSection( &heap->cs );
+    RtlEnterCriticalSection( heap->lock );
 }
 
 static inline void heap_unlock( struct heap *heap, ULONG flags )
 {
     if (flags & HEAP_NO_SERIALIZE) return;
-    RtlLeaveCriticalSection( &heap->cs );
+    RtlLeaveCriticalSection( heap->lock );
 }
 
-static void heap_set_status( const struct heap *heap, ULONG flags, NTSTATUS status )
+static void heap_set_status( const struct heap *heap, ULONG flags, NTSTATUS status, SIZE_T req_size )
 {
-    if (status == STATUS_NO_MEMORY && (flags & HEAP_GENERATE_EXCEPTIONS)) RtlRaiseStatus( status );
+    ULONG eff_flags = flags | (heap ? heap->flags : 0);
+
     if (status) RtlSetLastWin32ErrorAndNtStatusFromNtStatus( status );
+    if ((status == STATUS_NO_MEMORY || status == STATUS_ACCESS_VIOLATION) &&
+        (eff_flags & HEAP_GENERATE_EXCEPTIONS))
+    {
+        EXCEPTION_RECORD rec;
+        rec.ExceptionCode    = status;
+        rec.ExceptionFlags   = 0;
+        rec.ExceptionRecord  = NULL;
+        rec.ExceptionAddress = NULL;
+        rec.NumberParameters = 1;
+        rec.ExceptionInformation[0] = req_size;
+        RtlRaiseException( &rec );
+    }
 }
 
 static SIZE_T get_free_list_block_size( unsigned int index )
@@ -762,7 +789,7 @@ static struct heap *unsafe_heap_from_handle( HANDLE handle, ULONG flags, ULONG *
     struct heap *heap = handle;
     BOOL valid = TRUE;
 
-    if (!heap || (heap->magic != HEAP_MAGIC))
+    if (!heap || (ULONG_PTR)heap < 0x10000 || ((ULONG_PTR)heap & (BLOCK_ALIGN - 1)) || (heap->magic != HEAP_MAGIC))
     {
         ERR( "Invalid handle %p!\n", handle );
         return NULL;
@@ -782,6 +809,23 @@ static struct heap *unsafe_heap_from_handle( HANDLE handle, ULONG flags, ULONG *
 
     *heap_flags = heap_get_flags( heap, flags );
     return valid ? heap : NULL;
+}
+
+static struct heap *safe_heap_from_handle( HANDLE handle, ULONG flags, ULONG *heap_flags )
+{
+    struct heap *ret = NULL;
+
+    __TRY
+    {
+        ret = unsafe_heap_from_handle( handle, flags, heap_flags );
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        ret = NULL;
+    }
+    __ENDTRY
+
+    return ret;
 }
 
 
@@ -1113,8 +1157,11 @@ static SUBHEAP *create_subheap( struct heap *heap, DWORD flags, SIZE_T total_siz
     SIZE_T block_size;
     SUBHEAP *subheap;
 
+    if (heap->segment_commit && commit_size < heap->segment_commit)
+        commit_size = heap->segment_commit;
     commit_size = ROUND_SIZE( max( commit_size, REGION_ALIGN ), REGION_ALIGN - 1 );
-    total_size = min( max( commit_size, total_size ), 0xffff0000 );  /* don't allow a heap larger than 4GB */
+    total_size = min( max( commit_size, total_size ), HEAP_MAX_SUBHEAP_SIZE );
+    commit_size = min( commit_size, total_size );
 
     if (!(subheap = allocate_region( heap, flags, &total_size, &commit_size ))) return NULL;
 
@@ -1391,6 +1438,12 @@ static inline struct block *unsafe_block_from_ptr( struct heap *heap, ULONG flag
     const char *err = NULL;
     SUBHEAP *subheap;
 
+    if (!ptr || (ULONG_PTR)ptr < 0x10000 || ((ULONG_PTR)ptr % BLOCK_ALIGN))
+    {
+        WARN( "heap %p, ptr %p: invalid ptr alignment\n", heap, ptr );
+        return NULL;
+    }
+
     if (flags & HEAP_VALIDATE)
     {
         heap_lock( heap, flags );
@@ -1399,9 +1452,7 @@ static inline struct block *unsafe_block_from_ptr( struct heap *heap, ULONG flag
         return block;
     }
 
-    if ((ULONG_PTR)ptr % BLOCK_ALIGN)
-        err = "invalid ptr alignment";
-    else if (block_get_type( block ) == BLOCK_TYPE_DEAD)
+    if (block_get_type( block ) == BLOCK_TYPE_DEAD)
         err = "delayed freed block";
     else if (block_get_type( block ) == BLOCK_TYPE_FREE)
         err = "already freed block";
@@ -1477,6 +1528,9 @@ static void heap_set_debug_flags( HANDLE handle )
     heap->flags |= flags;
     heap->force_flags |= force_flags;
 
+    if (heap->flags & HEAP_PAGE_ALLOCS)
+        memset( heap, 0xee, offsetof( struct heap, flags ) );
+
     if (flags & (HEAP_FREE_CHECKING_ENABLED | HEAP_TAIL_CHECKING_ENABLED))  /* fix existing blocks */
     {
         struct block *block;
@@ -1525,17 +1579,30 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
     struct entry *entry;
     struct heap *heap;
     PRTL_HEAP_COMMIT_ROUTINE commit_routine = NULL;
-    SIZE_T block_size;
+    SIZE_T grow_size = HEAP_INITIAL_GROW_SIZE;
+    SIZE_T max_alloc_size = 0, virt_threshold = 0, segment_commit = 0;
+    SIZE_T block_size, subheap_total;
     SUBHEAP *subheap;
     unsigned int i;
 
     TRACE( "flags %#lx, addr %p, total_size %#Ix, commit_size %#Ix, lock %p, params %p\n",
            flags, addr, total_size, commit_size, lock, params );
 
+    if ((flags & HEAP_NO_SERIALIZE) && lock) return 0;
+
     if (params && params->Length == sizeof(*params))
     {
         if (!total_size) total_size = params->InitialReserve;
         if (!commit_size) commit_size = params->InitialCommit;
+        if (params->SegmentReserve)
+            grow_size = min( max( ROUND_SIZE( params->SegmentReserve, REGION_ALIGN - 1 ), (SIZE_T)REGION_ALIGN ),
+                             (SIZE_T)HEAP_MAX_SUBHEAP_SIZE );
+        if (params->SegmentCommit && params->SegmentCommit <= HEAP_MAX_SUBHEAP_SIZE)
+            segment_commit = ROUND_SIZE( params->SegmentCommit, 0xfff );
+        if (params->MaximumAllocationSize)
+            max_alloc_size = params->MaximumAllocationSize;
+        if (params->VirtualMemoryThreshold)
+            virt_threshold = params->VirtualMemoryThreshold;
         if (params->CommitRoutine)
         {
             if (!addr || !total_size || (flags & HEAP_GROWABLE)) return 0;
@@ -1561,7 +1628,9 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
     if (!(heap = addr))
     {
         if (!commit_size) commit_size = INITIAL_COMMIT_ALIGN;
-        total_size = min( max( total_size, commit_size ), 0xffff0000 );  /* don't allow a heap larger than 4GB */
+        if (total_size > HEAP_MAX_REGION_SIZE) return 0;
+        total_size = max( total_size, commit_size );
+        if (total_size > HEAP_MAX_REGION_SIZE) return 0;
         commit_size = min( total_size, commit_size );
         if (!(heap = allocate_region( NULL, flags, &total_size, &commit_size ))) return 0;
     }
@@ -1578,8 +1647,11 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
     heap->flags         = (flags & ~HEAP_SHARED);
     heap->compat_info   = HEAP_STD;
     heap->magic         = HEAP_MAGIC;
-    heap->grow_size     = HEAP_INITIAL_GROW_SIZE;
+    heap->grow_size     = grow_size;
     heap->min_size      = commit_size;
+    heap->max_alloc_size = max_alloc_size;
+    heap->virt_threshold = virt_threshold;
+    heap->segment_commit = segment_commit;
     heap->commit_routine = commit_routine;
     heap->user_region   = (addr != NULL);
     list_init( &heap->subheap_list );
@@ -1595,25 +1667,34 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
         if (i) list_add_after( &entry[-1].entry, &entry->entry );
     }
 
-    if (!process_heap)  /* do it by hand to avoid memory allocations */
+    if (lock)
     {
-        heap->cs.DebugInfo      = &process_heap_cs_debug;
-        heap->cs.LockCount      = -1;
-        heap->cs.RecursionCount = 0;
-        heap->cs.OwningThread   = 0;
-        heap->cs.LockSemaphore  = 0;
-        heap->cs.SpinCount      = 0;
-        process_heap_cs_debug.CriticalSection = &heap->cs;
+        heap->lock = lock;
     }
     else
     {
-        RtlInitializeCriticalSectionEx( &heap->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
-        heap->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": heap.cs");
+        heap->lock = &heap->cs;
+        if (!process_heap)  /* do it by hand to avoid memory allocations */
+        {
+            heap->cs.DebugInfo      = &process_heap_cs_debug;
+            heap->cs.LockCount      = -1;
+            heap->cs.RecursionCount = 0;
+            heap->cs.OwningThread   = 0;
+            heap->cs.LockSemaphore  = 0;
+            heap->cs.SpinCount      = 0;
+            process_heap_cs_debug.CriticalSection = &heap->cs;
+        }
+        else
+        {
+            RtlInitializeCriticalSectionEx( &heap->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
+            heap->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": heap.cs");
+        }
     }
 
     subheap = &heap->subheap;
     subheap->user_value = heap;
-    subheap_set_bounds( subheap, (char *)heap + commit_size, (char *)heap + total_size );
+    subheap_total = min( total_size, HEAP_MAX_SUBHEAP_SIZE );
+    subheap_set_bounds( subheap, (char *)heap + min( commit_size, subheap_total ), (char *)heap + subheap_total );
     block_size = (SIZE_T)ROUND_ADDR( subheap_size( subheap ) - subheap_overhead( subheap ), BLOCK_ALIGN - 1 );
     block_init_free( first_block( subheap ), flags, subheap, block_size );
 
@@ -1677,12 +1758,20 @@ HANDLE WINAPI RtlDestroyHeap( HANDLE handle )
 
     TRACE( "handle %p\n", handle );
 
-    if (!(heap = unsafe_heap_from_handle( handle, 0, &heap_flags )) && handle &&
-        (((struct heap *)handle)->flags & HEAP_VALIDATE_PARAMS) &&
+    if (!(heap = safe_heap_from_handle( handle, 0, &heap_flags )) && handle &&
+        (ULONG_PTR)handle >= 0x10000 && !((ULONG_PTR)handle & (BLOCK_ALIGN - 1)) &&
         NtCurrentTeb()->Peb->BeingDebugged)
     {
-        DbgPrint( "Attempt to destroy an invalid heap\n" );
-        DbgBreakPoint();
+        __TRY
+        {
+            if (((struct heap *)handle)->flags & HEAP_VALIDATE_PARAMS)
+            {
+                DbgPrint( "Attempt to destroy an invalid heap\n" );
+                DbgBreakPoint();
+            }
+        }
+        __EXCEPT_PAGE_FAULT {}
+        __ENDTRY
     }
     if (!heap) return handle;
 
@@ -1704,8 +1793,11 @@ HANDLE WINAPI RtlDestroyHeap( HANDLE handle )
     list_remove( &heap->entry );
     RtlLeaveCriticalSection( &process_heap->cs );
 
-    heap->cs.DebugInfo->Spare[0] = 0;
-    RtlDeleteCriticalSection( &heap->cs );
+    if (heap->lock == &heap->cs)
+    {
+        heap->cs.DebugInfo->Spare[0] = 0;
+        RtlDeleteCriticalSection( &heap->cs );
+    }
 
     LIST_FOR_EACH_ENTRY_SAFE( arena, arena_next, &heap->large_list, ARENA_LARGE, entry )
     {
@@ -1738,11 +1830,21 @@ HANDLE WINAPI RtlDestroyHeap( HANDLE handle )
     return 0;
 }
 
+static inline SIZE_T heap_large_threshold( const struct heap *heap )
+{
+    if (heap->virt_threshold && heap->virt_threshold < HEAP_MIN_LARGE_BLOCK_SIZE)
+        return heap->virt_threshold;
+    return HEAP_MIN_LARGE_BLOCK_SIZE;
+}
+
 static SIZE_T heap_get_block_size( const struct heap *heap, ULONG flags, SIZE_T size )
 {
     static const ULONG padd_flags = HEAP_VALIDATE | HEAP_VALIDATE_ALL | HEAP_VALIDATE_PARAMS | HEAP_ADD_USER_INFO;
     static const ULONG check_flags = HEAP_TAIL_CHECKING_ENABLED | HEAP_FREE_CHECKING_ENABLED | HEAP_CHECKING_ENABLED;
     SIZE_T overhead, block_size;
+
+    if (size >= ((SIZE_T)1 << (sizeof(SIZE_T) * 8 - 1))) return ~(SIZE_T)0;
+    if (heap->max_alloc_size && size > heap->max_alloc_size) return ~(SIZE_T)0;
 
     if ((flags & check_flags)) overhead = BLOCK_ALIGN;
     else overhead = sizeof(struct block);
@@ -1751,9 +1853,10 @@ static SIZE_T heap_get_block_size( const struct heap *heap, ULONG flags, SIZE_T 
     if (flags & padd_flags) overhead += BLOCK_ALIGN;
 
     if (size < BLOCK_ALIGN) size = BLOCK_ALIGN;
+    if (size > ~(SIZE_T)0 - overhead - (BLOCK_ALIGN - 1)) return ~(SIZE_T)0;
     block_size = ROUND_SIZE( size + overhead, BLOCK_ALIGN - 1 );
 
-    if (block_size < size) return ~0U;  /* overflow */
+    if (block_size < size) return ~(SIZE_T)0;  /* overflow */
     if (block_size < HEAP_MIN_BLOCK_SIZE) block_size = HEAP_MIN_BLOCK_SIZE;
     return block_size;
 }
@@ -1849,10 +1952,11 @@ static struct group *group_allocate( struct heap *heap, ULONG flags, SIZE_T bloc
 
     group_size = offsetof( struct group, first_block ) + GROUP_BLOCK_COUNT * block_size;
     group_block_size = heap_get_block_size( heap, flags, group_size );
+    if (group_block_size == ~(SIZE_T)0) return NULL;
 
     heap_lock( heap, flags );
 
-    if (group_block_size >= HEAP_MIN_LARGE_BLOCK_SIZE)
+    if (group_block_size >= heap_large_threshold( heap ))
         status = heap_allocate_large( heap, flags & ~HEAP_ZERO_MEMORY, group_block_size, group_size, (void **)&group );
     else
         status = heap_allocate_block( heap, flags & ~HEAP_ZERO_MEMORY, group_block_size, group_size, (void **)&group );
@@ -2096,42 +2200,54 @@ void heap_thread_detach(void)
     RtlLeaveCriticalSection( &process_heap->cs );
 }
 
+static NTSTATUS heap_alloc_internal( struct heap *heap, ULONG heap_flags, ULONG flags,
+                                     SIZE_T size, void **ptr )
+{
+    SIZE_T block_size;
+    NTSTATUS status;
+
+    *ptr = NULL;
+    if ((block_size = heap_get_block_size( heap, heap_flags, size )) == ~(SIZE_T)0)
+        status = STATUS_NO_MEMORY;
+    else if (block_size >= heap_large_threshold( heap ))
+        status = heap_allocate_large( heap, heap_flags, block_size, size, ptr );
+    else if (heap->bins && !heap_allocate_block_lfh( heap, heap_flags, block_size, size, ptr ))
+        status = STATUS_SUCCESS;
+    else
+    {
+        heap_lock( heap, heap_flags );
+        status = heap_allocate_block( heap, heap_flags, block_size, size, ptr );
+        heap_unlock( heap, heap_flags );
+
+        if (!status && heap->bins)
+        {
+            SIZE_T bin = BLOCK_SIZE_BIN( block_get_size( (struct block *)*ptr - 1 ) );
+            InterlockedIncrement( &heap->bins[bin].count_alloc );
+            if (!ReadNoFence( &heap->bins[bin].enabled )) bin_try_enable( heap, &heap->bins[bin] );
+        }
+    }
+
+    if (!status) valgrind_notify_alloc( *ptr, size, flags & HEAP_ZERO_MEMORY );
+    return status;
+}
+
 /***********************************************************************
  *           RtlAllocateHeap   (NTDLL.@)
  */
 void *WINAPI DECLSPEC_HOTPATCH RtlAllocateHeap( HANDLE handle, ULONG flags, SIZE_T size )
 {
     struct heap *heap;
-    SIZE_T block_size;
     void *ptr = NULL;
     ULONG heap_flags;
     NTSTATUS status;
 
-    heap = unsafe_heap_from_handle( handle, flags, &heap_flags );
-    if ((block_size = heap_get_block_size( heap, heap_flags, size )) == ~0U)
-        status = STATUS_NO_MEMORY;
-    else if (block_size >= HEAP_MIN_LARGE_BLOCK_SIZE)
-        status = heap_allocate_large( heap, heap_flags, block_size, size, &ptr );
-    else if (heap->bins && !heap_allocate_block_lfh( heap, heap_flags, block_size, size, &ptr ))
-        status = STATUS_SUCCESS;
+    if (!(heap = unsafe_heap_from_handle( handle, flags, &heap_flags )))
+        status = STATUS_ACCESS_VIOLATION;
     else
-    {
-        heap_lock( heap, heap_flags );
-        status = heap_allocate_block( heap, heap_flags, block_size, size, &ptr );
-        heap_unlock( heap, heap_flags );
-
-        if (!status && heap->bins)
-        {
-            SIZE_T bin = BLOCK_SIZE_BIN( block_get_size( (struct block *)ptr - 1 ) );
-            InterlockedIncrement( &heap->bins[bin].count_alloc );
-            if (!ReadNoFence( &heap->bins[bin].enabled )) bin_try_enable( heap, &heap->bins[bin] );
-        }
-    }
-
-    if (!status) valgrind_notify_alloc( ptr, size, flags & HEAP_ZERO_MEMORY );
+        status = heap_alloc_internal( heap, heap_flags, flags, size, &ptr );
 
     TRACE( "handle %p, flags %#lx, size %#Ix, return %p, status %#lx.\n", handle, flags, size, ptr, status );
-    heap_set_status( heap, flags, status );
+    heap_set_status( heap, flags, status, size );
     return ptr;
 }
 
@@ -2172,7 +2288,7 @@ BOOLEAN WINAPI DECLSPEC_HOTPATCH RtlFreeHeap( HANDLE handle, ULONG flags, void *
     }
 
     TRACE( "handle %p, flags %#lx, ptr %p, return %u, status %#lx.\n", handle, flags, ptr, !status, status );
-    heap_set_status( heap, flags, status );
+    heap_set_status( heap, flags, status, 0 );
     return !status;
 }
 
@@ -2188,6 +2304,10 @@ static NTSTATUS heap_resize_large( struct heap *heap, ULONG flags, struct block 
 
     /* FIXME: we could remap zero-pages instead */
     valgrind_notify_resize( block + 1, *old_size, size );
+    if (flags & 0x0e00)
+        block_set_flags( block, BLOCK_FLAG_USER_MASK & ~BLOCK_FLAG_USER_INFO, BLOCK_USER_FLAGS( flags & 0x0e00 ) );
+    if (flags & HEAP_ADD_USER_INFO)
+        block_set_flags( block, 0, BLOCK_FLAG_USER_INFO );
     initialize_block( block, *old_size, size, flags );
 
     large->data_size = size;
@@ -2214,6 +2334,8 @@ static NTSTATUS heap_resize_block( struct heap *heap, ULONG flags, struct block 
                                    SIZE_T size, SIZE_T old_block_size, SIZE_T *old_size, void **ret )
 {
     SUBHEAP *subheap = block_get_subheap( heap, block );
+    BOOL has_user_info = !!(block_get_flags( block ) & BLOCK_FLAG_USER_INFO);
+    void *old_user_value = NULL;
     struct block *next;
 
     if (block_size > old_block_size)
@@ -2223,6 +2345,13 @@ static NTSTATUS heap_resize_block( struct heap *heap, ULONG flags, struct block 
         if (!(block_get_flags( next ) & BLOCK_FLAG_FREE)) return STATUS_NO_MEMORY;
         if (block_size > old_block_size + block_get_size( next )) return STATUS_NO_MEMORY;
         if (!subheap_commit( heap, subheap, block, block_size )) return STATUS_NO_MEMORY;
+    }
+
+    if (has_user_info)
+    {
+        char *tmp = (char *)block + old_block_size - block->tail_size + sizeof(void *);
+        if ((flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) tmp += BLOCK_ALIGN;
+        old_user_value = *(void **)tmp;
     }
 
     if ((next = next_block( subheap, block )) && (block_get_flags( next ) & BLOCK_FLAG_FREE))
@@ -2240,10 +2369,20 @@ static NTSTATUS heap_resize_block( struct heap *heap, ULONG flags, struct block 
     }
 
     valgrind_notify_resize( block + 1, *old_size, size );
-    block_set_flags( block, BLOCK_FLAG_USER_MASK & ~BLOCK_FLAG_USER_INFO, BLOCK_USER_FLAGS( flags ) );
+    if (flags & 0x0e00)
+        block_set_flags( block, BLOCK_FLAG_USER_MASK & ~BLOCK_FLAG_USER_INFO, BLOCK_USER_FLAGS( flags & 0x0e00 ) );
+    if (flags & HEAP_ADD_USER_INFO)
+        block_set_flags( block, 0, BLOCK_FLAG_USER_INFO );
     block->tail_size = block_get_size( block ) - sizeof(*block) - size;
     initialize_block( block, *old_size, size, flags );
     mark_block_tail( block, flags );
+
+    if (has_user_info)
+    {
+        char *tmp = (char *)block + block_get_size( block ) - block->tail_size + sizeof(void *);
+        if ((flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) tmp += BLOCK_ALIGN;
+        *(void **)tmp = old_user_value;
+    }
 
     if ((next = next_block( subheap, block ))) block_set_flags( next, BLOCK_FLAG_PREV_FREE, 0 );
 
@@ -2270,7 +2409,7 @@ static NTSTATUS heap_resize_in_place( struct heap *heap, ULONG flags, struct blo
     *old_size = old_block_size - block_get_overhead( block );
     old_bin = BLOCK_SIZE_BIN( old_block_size );
 
-    if (block_size >= HEAP_MIN_LARGE_BLOCK_SIZE) return STATUS_NO_MEMORY;  /* growing small block to large block */
+    if (block_size >= heap_large_threshold( heap )) return STATUS_NO_MEMORY;  /* growing small block to large block */
 
     if (block_get_flags( block ) & BLOCK_FLAG_LFH)
         return heap_resize_block_lfh( block, flags, block_size, size, old_size, ret );
@@ -2310,51 +2449,134 @@ void *WINAPI RtlReAllocateHeap( HANDLE handle, ULONG flags, void *ptr, SIZE_T si
 
     if (!(heap = unsafe_heap_from_handle( handle, flags, &heap_flags )))
         status = STATUS_INVALID_HANDLE;
-    else if ((block_size = heap_get_block_size( heap, heap_flags, size )) == ~0U)
+    else if ((block_size = heap_get_block_size( heap, heap_flags, size )) == ~(SIZE_T)0)
         status = STATUS_NO_MEMORY;
     else if (!(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
-        status = STATUS_INVALID_PARAMETER;
-    else if ((status = heap_resize_in_place( heap, heap_flags, block, block_size, size,
-                                        &old_size, &ret )))
+        status = STATUS_ACCESS_VIOLATION;
+    else
     {
-        if (flags & HEAP_REALLOC_IN_PLACE_ONLY)
+        UINT old_bflags = block_get_flags( block );
+        BOOL has_user_info = !!(old_bflags & BLOCK_FLAG_USER_INFO);
+        ULONG old_user_flags = HEAP_USER_FLAGS( old_bflags ) & 0x0e00;
+        ULONG eff_flags = heap_flags | (has_user_info ? HEAP_ADD_USER_INFO : 0);
+
+        if (has_user_info && !(heap_flags & HEAP_ADD_USER_INFO))
+            block_size = heap_get_block_size( heap, eff_flags, size );
+
+        if (block_size == ~(SIZE_T)0)
             status = STATUS_NO_MEMORY;
-        else if (!(ret = RtlAllocateHeap( heap, flags, size )))
-            status = STATUS_NO_MEMORY;
-        else
+        else if ((status = heap_resize_in_place( heap, eff_flags, block, block_size, size,
+                                                 &old_size, &ret )))
         {
-            memcpy( ret, ptr, min( size, old_size ) );
-            RtlFreeHeap( heap, flags, ptr );
-            status = STATUS_SUCCESS;
+            if (eff_flags & HEAP_REALLOC_IN_PLACE_ONLY)
+                status = STATUS_NO_MEMORY;
+            else
+            {
+                void *old_user_value = NULL;
+                ULONG alloc_flags = flags & ~HEAP_REALLOC_IN_PLACE_ONLY;
+                ULONG alloc_heap_flags;
+
+                if (has_user_info)
+                {
+                    if (old_bflags & BLOCK_FLAG_LARGE)
+                        old_user_value = CONTAINING_RECORD( block, ARENA_LARGE, block )->user_value;
+                    else
+                    {
+                        char *tmp;
+                        heap_lock( heap, heap_flags );
+                        tmp = (char *)block + block_get_size( block ) - block->tail_size + sizeof(void *);
+                        if ((heap_flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) tmp += BLOCK_ALIGN;
+                        old_user_value = *(void **)tmp;
+                        heap_unlock( heap, heap_flags );
+                    }
+                    alloc_flags |= HEAP_ADD_USER_INFO;
+                }
+                if (!(alloc_flags & 0x0e00)) alloc_flags |= old_user_flags;
+                alloc_heap_flags = heap_get_flags( heap, alloc_flags );
+
+                status = heap_alloc_internal( heap, alloc_heap_flags, alloc_flags, size, &ret );
+                if (!status)
+                {
+                    memcpy( ret, ptr, min( size, old_size ) );
+                    if (has_user_info)
+                        RtlSetUserValueHeap( heap, alloc_flags & HEAP_NO_SERIALIZE, ret, old_user_value );
+                    RtlFreeHeap( heap, flags & HEAP_NO_SERIALIZE, ptr );
+                }
+            }
         }
     }
 
     TRACE( "handle %p, flags %#lx, ptr %p, size %#Ix, return %p, status %#lx.\n", handle, flags, ptr, size, ret, status );
-    heap_set_status( heap, flags, status );
+    heap_set_status( heap, flags, status, size );
     return ret;
 }
 
 
 /***********************************************************************
  *           RtlCompactHeap   (NTDLL.@)
- *
- * Compact the free space in a Heap.
- *
- * PARAMS
- *  heap  [I] Heap that block was allocated from
- *  flags [I] HEAP_ flags from "winnt.h"
- *
- * RETURNS
- *  The number of bytes compacted.
- *
- * NOTES
- *  This function is a harmless stub.
  */
 ULONG WINAPI RtlCompactHeap( HANDLE handle, ULONG flags )
 {
-    static BOOL reported;
-    if (!reported++) FIXME( "handle %p, flags %#lx stub!\n", handle, flags );
-    return 0;
+    struct heap *heap;
+    ULONG heap_flags;
+    SIZE_T max_free = 0;
+    SUBHEAP *subheap;
+
+    TRACE( "handle %p, flags %#lx\n", handle, flags );
+
+    if (!(heap = safe_heap_from_handle( handle, flags, &heap_flags )))
+    {
+        RtlSetLastWin32ErrorAndNtStatusFromNtStatus( STATUS_INVALID_HANDLE );
+        return 0;
+    }
+
+    heap_lock( heap, heap_flags );
+
+    LIST_FOR_EACH_ENTRY( subheap, &heap->subheap_list, SUBHEAP, entry )
+    {
+        const char *commit_end = subheap_commit_end( subheap );
+        struct block *block;
+
+        if (!check_subheap( subheap, heap )) break;
+
+        for (block = first_block( subheap ); block; block = next_block( subheap, block ))
+        {
+            if (block_get_flags( block ) & BLOCK_FLAG_FREE)
+            {
+                struct block *next;
+                SIZE_T block_size = block_get_size( block );
+                const char *block_end;
+                SIZE_T avail;
+
+                while ((next = next_block( subheap, block )) &&
+                       (block_get_flags( next ) & BLOCK_FLAG_FREE))
+                {
+                    struct entry *next_entry = (struct entry *)next;
+                    struct entry *cur_entry = (struct entry *)block;
+                    list_remove( &next_entry->entry );
+                    list_remove( &cur_entry->entry );
+                    block_size += block_get_size( next );
+                    block_init_free( block, heap_flags, subheap, block_size );
+                    insert_free_block( heap, heap_flags, subheap, block );
+                }
+
+                block_end = (const char *)block + block_size;
+                if (block_end > commit_end) block_end = commit_end;
+                if (block_end > (const char *)(block + 1))
+                {
+                    avail = block_end - (const char *)(block + 1);
+                    if (avail > max_free) max_free = avail;
+                }
+            }
+        }
+    }
+
+    heap_unlock( heap, heap_flags );
+
+    if (!max_free)
+        RtlSetLastWin32ErrorAndNtStatusFromNtStatus( STATUS_SUCCESS );
+
+    return (ULONG)min( max_free, (SIZE_T)~(ULONG)0 );
 }
 
 
@@ -2437,7 +2659,7 @@ SIZE_T WINAPI RtlSizeHeap( HANDLE handle, ULONG flags, const void *ptr )
     }
 
     TRACE( "handle %p, flags %#lx, ptr %p, return %#Ix, status %#lx.\n", handle, flags, ptr, size, status );
-    heap_set_status( heap, flags, status );
+    heap_set_status( heap, flags, status, 0 );
     return size;
 }
 
@@ -2760,18 +2982,34 @@ NTSTATUS WINAPI RtlQueryHeapInformation( HANDLE handle, HEAP_INFORMATION_CLASS i
 
     TRACE( "handle %p, info_class %u, info %p, size_in %Iu, size_out %p.\n", handle, info_class, info, size_in, size_out );
 
-    switch (info_class)
+    switch ((unsigned int)info_class)
     {
     case HeapCompatibilityInformation:
-        if (!(heap = unsafe_heap_from_handle( handle, 0, &flags ))) return STATUS_ACCESS_VIOLATION;
+        if (!(heap = safe_heap_from_handle( handle, 0, &flags ))) return STATUS_ACCESS_VIOLATION;
         if (size_out) *size_out = sizeof(ULONG);
         if (size_in < sizeof(ULONG)) return STATUS_BUFFER_TOO_SMALL;
+        if (!info) return STATUS_ACCESS_VIOLATION;
         *(ULONG *)info = ReadNoFence( &heap->compat_info );
         return STATUS_SUCCESS;
 
+    case HeapEnableTerminationOnCorruption:
+        if (size_out) *size_out = sizeof(ULONG);
+        if (size_in < sizeof(ULONG)) return STATUS_BUFFER_TOO_SMALL;
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        *(ULONG *)info = ReadNoFence( &heap_terminate_on_corruption );
+        return STATUS_SUCCESS;
+
+    case HeapTag:
+        if (!(heap = safe_heap_from_handle( handle, 0, &flags ))) return STATUS_ACCESS_VIOLATION;
+        if (size_out) *size_out = sizeof(ULONG64);
+        if (size_in < sizeof(ULONG64)) return STATUS_BUFFER_TOO_SMALL;
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        *(ULONG64 *)info = 0;
+        return STATUS_SUCCESS;
+
     default:
-        FIXME( "HEAP_INFORMATION_CLASS %u not implemented!\n", info_class );
-        return STATUS_INVALID_INFO_CLASS;
+        WARN( "HEAP_INFORMATION_CLASS %u not supported.\n", info_class );
+        return STATUS_INVALID_PARAMETER;
     }
 }
 
@@ -2794,26 +3032,51 @@ NTSTATUS WINAPI RtlSetHeapInformation( HANDLE handle, HEAP_INFORMATION_CLASS inf
 
     TRACE( "handle %p, info_class %u, info %p, size %Iu.\n", handle, info_class, info, size );
 
-    switch (info_class)
+    switch ((unsigned int)info_class)
     {
     case HeapCompatibilityInformation:
     {
         ULONG compat_info;
 
         if (size < sizeof(ULONG)) return STATUS_BUFFER_TOO_SMALL;
-        if (!(heap = unsafe_heap_from_handle( handle, 0, &flags ))) return STATUS_INVALID_HANDLE;
-        if (heap->flags & HEAP_NO_SERIALIZE) return STATUS_INVALID_PARAMETER;
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        if (!(heap = safe_heap_from_handle( handle, 0, &flags ))) return STATUS_INVALID_HANDLE;
 
         compat_info = *(ULONG *)info;
-        if (compat_info != HEAP_STD && compat_info != HEAP_LFH)
-        {
-            FIXME( "HeapCompatibilityInformation %lu not implemented!\n", compat_info );
+        if (compat_info != HEAP_LFH)
             return STATUS_UNSUCCESSFUL;
-        }
-        if (InterlockedCompareExchange( &heap->compat_info, compat_info, HEAP_STD ) != HEAP_STD)
+        if ((heap->flags & 0x75010f63) != HEAP_GROWABLE ||
+            (RtlGetNtGlobalFlags() & FLG_HEAP_DISABLE_COALESCING))
+            return STATUS_INVALID_PARAMETER;
+        if (InterlockedCompareExchange( &heap->compat_info, HEAP_LFH, HEAP_STD ) != HEAP_STD)
             return STATUS_UNSUCCESSFUL;
         return STATUS_SUCCESS;
     }
+
+    case HeapEnableTerminationOnCorruption:
+        InterlockedExchange( &heap_terminate_on_corruption, 1 );
+        return STATUS_SUCCESS;
+
+    case HeapOptimizeResources:
+        if (!info || size != 2 * sizeof(ULONG)) return STATUS_INVALID_PARAMETER;
+        if (((const ULONG *)info)[0] != 1 || ((const ULONG *)info)[1] != 0)
+            return STATUS_INVALID_PARAMETER;
+        return STATUS_SUCCESS;
+
+    case 5:
+        if (!info || size < 0x10 || *(const ULONG *)info != 1)
+            return STATUS_INVALID_PARAMETER;
+        return STATUS_SUCCESS;
+
+    case 6:
+        if (!info || size < 0x28 || *(const ULONG *)info != 1)
+            return STATUS_INVALID_PARAMETER;
+        return STATUS_SUCCESS;
+
+    case HeapTag:
+        if (!info || size < sizeof(ULONG64) || *(const ULONG *)info != 1)
+            return STATUS_INVALID_PARAMETER;
+        return STATUS_SUCCESS;
 
     default:
         FIXME( "HEAP_INFORMATION_CLASS %u not implemented!\n", info_class );
@@ -2830,41 +3093,44 @@ BOOLEAN WINAPI RtlGetUserInfoHeap( HANDLE handle, ULONG flags, void *ptr, void *
     struct block *block;
     struct heap *heap;
     ULONG heap_flags;
+    UINT bflags;
     char *tmp;
 
-    TRACE( "handle %p, flags %#lx, ptr %p, user_value %p, user_flags %p semi-stub!\n",
+    TRACE( "handle %p, flags %#lx, ptr %p, user_value %p, user_flags %p.\n",
            handle, flags, ptr, user_value, user_flags );
 
-    *user_flags = 0;
+    if (user_flags) *user_flags = 0;
 
-    if (!(heap = unsafe_heap_from_handle( handle, flags, &heap_flags )))
-        status = STATUS_SUCCESS;
-    else if (!(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
+    if (!(heap = safe_heap_from_handle( handle, flags, &heap_flags )))
+        status = STATUS_INVALID_PARAMETER;
+    else if (!ptr || !(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
     {
         status = STATUS_INVALID_PARAMETER;
-        *user_value = 0;
-    }
-    else if (!(*user_flags = HEAP_USER_FLAGS(block_get_flags( block ))))
-        WARN( "Block %p wasn't allocated with user info\n", ptr );
-    else if (block_get_flags( block ) & BLOCK_FLAG_LARGE)
-    {
-        const ARENA_LARGE *large = CONTAINING_RECORD( block, ARENA_LARGE, block );
-        *user_flags = *user_flags & ~HEAP_ADD_USER_INFO;
-        *user_value = large->user_value;
+        if (user_value) *user_value = NULL;
     }
     else
     {
-        heap_lock( heap, heap_flags );
-
-        tmp = (char *)block + block_get_size( block ) - block->tail_size + sizeof(void *);
-        if ((heap_flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) tmp += BLOCK_ALIGN;
-        *user_flags = *user_flags & ~HEAP_ADD_USER_INFO;
-        *user_value = *(void **)tmp;
-
-        heap_unlock( heap, heap_flags );
+        bflags = block_get_flags( block );
+        if (user_flags) *user_flags = HEAP_USER_FLAGS( bflags ) & ~HEAP_ADD_USER_INFO;
+        if (user_value && (bflags & BLOCK_FLAG_USER_INFO))
+        {
+            if (bflags & BLOCK_FLAG_LARGE)
+            {
+                const ARENA_LARGE *large = CONTAINING_RECORD( block, ARENA_LARGE, block );
+                *user_value = large->user_value;
+            }
+            else
+            {
+                heap_lock( heap, heap_flags );
+                tmp = (char *)block + block_get_size( block ) - block->tail_size + sizeof(void *);
+                if ((heap_flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) tmp += BLOCK_ALIGN;
+                *user_value = *(void **)tmp;
+                heap_unlock( heap, heap_flags );
+            }
+        }
     }
 
-    heap_set_status( heap, flags, status );
+    heap_set_status( heap, flags, status, 0 );
     return !status;
 }
 
@@ -2876,22 +3142,21 @@ BOOLEAN WINAPI RtlSetUserValueHeap( HANDLE handle, ULONG flags, void *ptr, void 
     struct block *block;
     struct heap *heap;
     ULONG heap_flags;
-    BOOLEAN ret;
+    NTSTATUS status = STATUS_SUCCESS;
     char *tmp;
 
     TRACE( "handle %p, flags %#lx, ptr %p, user_value %p.\n", handle, flags, ptr, user_value );
 
-    if (!(heap = unsafe_heap_from_handle( handle, flags, &heap_flags )))
-        ret = TRUE;
-    else if (!(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
-        ret = FALSE;
+    if (!(heap = safe_heap_from_handle( handle, flags, &heap_flags )))
+        status = STATUS_INVALID_PARAMETER;
+    else if (!ptr || !(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
+        status = STATUS_INVALID_PARAMETER;
     else if (!(block_get_flags( block ) & BLOCK_FLAG_USER_INFO))
-        ret = FALSE;
+        return FALSE;
     else if (block_get_flags( block ) & BLOCK_FLAG_LARGE)
     {
         ARENA_LARGE *large = CONTAINING_RECORD( block, ARENA_LARGE, block );
         large->user_value = user_value;
-        ret = TRUE;
     }
     else
     {
@@ -2900,12 +3165,12 @@ BOOLEAN WINAPI RtlSetUserValueHeap( HANDLE handle, ULONG flags, void *ptr, void 
         tmp = (char *)block + block_get_size( block ) - block->tail_size + sizeof(void *);
         if ((heap_flags & HEAP_TAIL_CHECKING_ENABLED) || RUNNING_ON_VALGRIND) tmp += BLOCK_ALIGN;
         *(void **)tmp = user_value;
-        ret = TRUE;
 
         heap_unlock( heap, heap_flags );
     }
 
-    return ret;
+    heap_set_status( heap, flags, status, 0 );
+    return !status;
 }
 
 /***********************************************************************
@@ -2916,27 +3181,33 @@ BOOLEAN WINAPI RtlSetUserFlagsHeap( HANDLE handle, ULONG flags, void *ptr, ULONG
     struct block *block;
     struct heap *heap;
     ULONG heap_flags;
-    BOOLEAN ret;
+    NTSTATUS status = STATUS_SUCCESS;
 
     TRACE( "handle %p, flags %#lx, ptr %p, clear %#lx, set %#lx.\n", handle, flags, ptr, clear, set );
 
     if ((clear | set) & ~(0xe00))
     {
-        SetLastError( ERROR_INVALID_PARAMETER );
+        RtlSetLastWin32ErrorAndNtStatusFromNtStatus( STATUS_INVALID_PARAMETER );
         return FALSE;
     }
 
-    if (!(heap = unsafe_heap_from_handle( handle, flags, &heap_flags )))
-        ret = TRUE;
-    else if (!(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
-        ret = FALSE;
-    else if (!(block_get_flags( block ) & BLOCK_FLAG_USER_INFO))
-        ret = FALSE;
+    if (!(heap = safe_heap_from_handle( handle, flags, &heap_flags )))
+        status = STATUS_INVALID_PARAMETER;
+    else if (!ptr || !(block = unsafe_block_from_ptr( heap, heap_flags, ptr )))
+        status = STATUS_INVALID_PARAMETER;
+    else if (block_get_flags( block ) & BLOCK_FLAG_LFH)
+    {
+        BYTE old_flags = (BYTE)ReadNoFence8( (const CHAR *)&block->block_flags );
+        BYTE new_flags = (old_flags & ~BLOCK_USER_FLAGS( clear )) | BLOCK_USER_FLAGS( set );
+        WriteRelease8( (CHAR *)&block->block_flags, (CHAR)new_flags );
+    }
     else
     {
+        heap_lock( heap, heap_flags );
         block_set_flags( block, BLOCK_USER_FLAGS( clear ), BLOCK_USER_FLAGS( set ) );
-        ret = TRUE;
+        heap_unlock( heap, heap_flags );
     }
 
-    return ret;
+    heap_set_status( heap, flags, status, 0 );
+    return !status;
 }

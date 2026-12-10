@@ -62,11 +62,31 @@ static BOOL WINAPIV send_cross_process_notification( HANDLE process, UINT id, co
 }
 
 
+typedef struct
+{
+    ULONG Offset;
+    ULONG Flags;
+} CFG_CALL_TARGET_INFO32;
+
+typedef struct
+{
+    ULONG NumberOfEntries;
+    ULONG Reserved;
+    ULONG NumberOfEntriesProcessed;
+    ULONG CallTargetInfo;
+    ULONG Section;
+    ULONG64 FileOffset;
+} CFG_CALL_TARGET_LIST_INFORMATION32;
+
 static MEMORY_RANGE_ENTRY *memory_range_entry_array_32to64( const MEMORY_RANGE_ENTRY32 *addresses32,
                                                             ULONG count )
 {
-    MEMORY_RANGE_ENTRY *addresses = Wow64AllocateTemp( sizeof(MEMORY_RANGE_ENTRY) * count );
+    MEMORY_RANGE_ENTRY *addresses;
     ULONG i;
+
+    if (!addresses32 || !count) return NULL;
+    addresses = Wow64AllocateTemp( sizeof(MEMORY_RANGE_ENTRY) * count );
+    if (!addresses) return NULL;
 
     for (i = 0; i < count; i++)
     {
@@ -86,37 +106,52 @@ static NTSTATUS mem_extended_parameters_32to64( MEM_EXTENDED_PARAMETER **ret_par
     MEM_ADDRESS_REQUIREMENTS *req;
     MEM_ADDRESS_REQUIREMENTS32 *req32 = NULL;
 
+    if (!*count && params32) return STATUS_INVALID_PARAMETER;
     if (*count && !params32) return STATUS_INVALID_PARAMETER;
+    if (*count >= 7) return STATUS_INVALID_PARAMETER;
+    if (!*count && !set_limit)
+    {
+        *ret_params = NULL;
+        return STATUS_SUCCESS;
+    }
 
     params = Wow64AllocateTemp( (*count + 1) * sizeof(*params) + sizeof(*req) );
+    if (!params) return STATUS_NO_MEMORY;
+    memset( params, 0, (*count + 1) * sizeof(*params) + sizeof(*req) );
     req = (MEM_ADDRESS_REQUIREMENTS *)(params + *count + 1);
 
     for (i = 0; i < *count; i++)
     {
         params[i].Type = params32[i].Type;
-        params[i].Reserved = 0;
+        params[i].Reserved = params32[i].Reserved;
         switch (params[i].Type)
         {
         case MemExtendedParameterAddressRequirements:
             req32 = ULongToPtr( params32[i].Pointer );
-            params[i].Pointer = req;
+            params[i].Pointer = req32 ? req : NULL;
             break;
         case MemExtendedParameterAttributeFlags:
         case MemExtendedParameterNumaNode:
         case MemExtendedParameterImageMachine:
-            params[i].ULong = params32[i].ULong;
+            params[i].ULong64 = params32[i].ULong64;
             break;
         case MemExtendedParameterPartitionHandle:
         case MemExtendedParameterUserPhysicalHandle:
-            params[i].Handle = ULongToHandle( params32[i].Handle );
+            params[i].Handle = LongToHandle( params32[i].Handle );
+            break;
+        default:
+            params[i].ULong64 = params32[i].ULong64;
             break;
         }
     }
 
     if (req32)
     {
-        if (req32->LowestStartingAddress > highest_user_address) return STATUS_INVALID_PARAMETER;
-        if (req32->HighestEndingAddress > highest_user_address) return STATUS_INVALID_PARAMETER;
+        if (set_limit)
+        {
+            if (req32->LowestStartingAddress > highest_user_address) return STATUS_INVALID_PARAMETER;
+            if (req32->HighestEndingAddress > highest_user_address) return STATUS_INVALID_PARAMETER;
+        }
         req->LowestStartingAddress = ULongToPtr( req32->LowestStartingAddress );
         req->HighestEndingAddress  = ULongToPtr( req32->HighestEndingAddress );
         req->Alignment             = req32->Alignment;
@@ -131,6 +166,43 @@ static NTSTATUS mem_extended_parameters_32to64( MEM_EXTENDED_PARAMETER **ret_par
         params[i].Reserved = 0;
         params[i].Pointer = req;
         *count = i + 1;
+    }
+    *ret_params = *count ? params : NULL;
+    return STATUS_SUCCESS;
+}
+
+static BOOL is_target_wow64( HANDLE process )
+{
+    ULONG_PTR wow64_info = 0;
+    if (RtlIsCurrentProcess( process )) return TRUE;
+    if (!NtQueryInformationProcess( process, ProcessWow64Information, &wow64_info, sizeof(wow64_info), NULL ))
+        return wow64_info != 0;
+    return TRUE;
+}
+
+static NTSTATUS section_extended_parameters_32to64( MEM_EXTENDED_PARAMETER **ret_params,
+                                                    const MEM_EXTENDED_PARAMETER32 *params32,
+                                                    ULONG count )
+{
+    MEM_EXTENDED_PARAMETER *params;
+    ULONG i;
+
+    if (!count && params32) return STATUS_INVALID_PARAMETER;
+    if (count && !params32) return STATUS_INVALID_PARAMETER;
+    if (count >= 7) return STATUS_INVALID_PARAMETER;
+    if (!count)
+    {
+        *ret_params = NULL;
+        return STATUS_SUCCESS;
+    }
+
+    params = Wow64AllocateTemp( count * sizeof(*params) );
+    if (!params) return STATUS_NO_MEMORY;
+    for (i = 0; i < count; i++)
+    {
+        params[i].Type = params32[i].Type;
+        params[i].Reserved = params32[i].Reserved;
+        params[i].ULong64 = params32[i].ULong64;
     }
     *ret_params = params;
     return STATUS_SUCCESS;
@@ -148,26 +220,40 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemory( UINT *args )
     ULONG type = get_ulong( &args );
     ULONG protect = get_ulong( &args );
 
-    void *addr = ULongToPtr( *addr32 );
-    SIZE_T size = *size32;
+    void *addr;
+    SIZE_T size;
     BOOL is_current = RtlIsCurrentProcess( process );
+    BOOL target_wow64 = is_target_wow64( process );
+    ULONG_PTR effective_zero_bits;
     NTSTATUS status;
 
+    if (!addr32 || !size32) return STATUS_ACCESS_VIOLATION;
+    addr = ULongToPtr( *addr32 );
+    size = *size32;
+
     if (!addr && (type & MEM_COMMIT)) type |= MEM_RESERVE;
-    if (*addr32 > highest_user_address) return STATUS_CONFLICTING_ADDRESSES;
-    if (*addr32 + size > highest_user_address + 1) return STATUS_CONFLICTING_ADDRESSES;
+    if (target_wow64)
+    {
+        if (*addr32 > highest_user_address) return STATUS_CONFLICTING_ADDRESSES;
+        if (*addr32 + size > highest_user_address + 1) return STATUS_CONFLICTING_ADDRESSES;
+        effective_zero_bits = get_zero_bits( zero_bits );
+    }
+    else
+    {
+        effective_zero_bits = zero_bits;
+    }
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualAlloc,
                                                       addr, size, 3, type, protect, 0 );
     else if (pBTCpuNotifyMemoryAlloc) pBTCpuNotifyMemoryAlloc( addr, size, type, protect, FALSE, 0 );
 
-    status = NtAllocateVirtualMemory( process, &addr, get_zero_bits( zero_bits ), &size, type, protect );
+    status = NtAllocateVirtualMemory( process, &addr, effective_zero_bits, &size, type, protect );
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPostVirtualAlloc,
                                                       addr, size, 3, type, protect, status );
     else if (pBTCpuNotifyMemoryAlloc) pBTCpuNotifyMemoryAlloc( addr, size, type, protect, TRUE, status );
 
-    if (!status)
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
@@ -189,17 +275,26 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemoryEx( UINT *args )
     MEM_EXTENDED_PARAMETER32 *params32 = get_ptr( &args );
     ULONG count = get_ulong( &args );
 
-    void *addr = ULongToPtr( *addr32 );
-    SIZE_T size = *size32;
+    void *addr;
+    SIZE_T size;
     NTSTATUS status;
-    MEM_EXTENDED_PARAMETER *params64;
+    MEM_EXTENDED_PARAMETER *params64 = NULL;
     BOOL is_current = RtlIsCurrentProcess( process );
-    BOOL set_limit = (!*addr32 && is_current);
+    BOOL target_wow64 = is_target_wow64( process );
+    BOOL set_limit;
 
-    if (!addr) type |= MEM_RESERVE;
+    if (!addr32 || !size32) return STATUS_ACCESS_VIOLATION;
+    addr = ULongToPtr( *addr32 );
+    size = *size32;
+    set_limit = (!*addr32 && target_wow64 && !(type & (MEM_RESET | MEM_RESET_UNDO | MEM_REPLACE_PLACEHOLDER)));
 
-    if (*addr32 > highest_user_address) return STATUS_CONFLICTING_ADDRESSES;
-    if (*addr32 + size > highest_user_address + 1) return STATUS_CONFLICTING_ADDRESSES;
+    if (!addr && (type & MEM_COMMIT)) type |= MEM_RESERVE;
+
+    if (target_wow64)
+    {
+        if (*addr32 > highest_user_address) return STATUS_CONFLICTING_ADDRESSES;
+        if (*addr32 + size > highest_user_address + 1) return STATUS_CONFLICTING_ADDRESSES;
+    }
     if ((status = mem_extended_parameters_32to64( &params64, params32, &count, set_limit ))) return status;
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualAlloc,
@@ -212,7 +307,7 @@ NTSTATUS WINAPI wow64_NtAllocateVirtualMemoryEx( UINT *args )
                                                       addr, size, 3, type, protect, status );
     else if (pBTCpuNotifyMemoryAlloc) pBTCpuNotifyMemoryAlloc( addr, size, type, protect, TRUE, status );
 
-    if (!status)
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
@@ -253,8 +348,9 @@ NTSTATUS WINAPI wow64_NtCreateSectionEx( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
-    if ((status = mem_extended_parameters_32to64( &params64, params32, &count, FALSE ))) return status;
+    if ((status = section_extended_parameters_32to64( &params64, params32, count ))) return status;
 
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
     *handle_ptr = 0;
     status = NtCreateSectionEx( &handle, access, objattr_32to64( &attr, attr32 ),
                                 size, protect, flags, file, params64, count );
@@ -297,12 +393,22 @@ NTSTATUS WINAPI wow64_NtFlushVirtualMemory( UINT *args )
     SIZE_T size;
     NTSTATUS status;
 
+    if (io32)
+    {
+        io.Status = io32->Status;
+        io.Information = io32->Information;
+    }
     status = NtFlushVirtualMemory( process, (const void **)addr_32to64( &addr, addr32 ),
-                                   size_32to64( &size, size32 ), iosb_32to64( &io, io32 ) );
-    if (!status)
+                                   size_32to64( &size, size32 ), io32 ? &io : NULL );
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
+        if (io32)
+        {
+            io32->Status = io.Status;
+            io32->Information = min( io.Information, MAXDWORD );
+        }
     }
     return status;
 }
@@ -318,10 +424,14 @@ NTSTATUS WINAPI wow64_NtFreeVirtualMemory( UINT *args )
     ULONG *size32 = get_ptr( &args );
     ULONG type = get_ulong( &args );
 
-    void *addr = ULongToPtr( *addr32 );
-    SIZE_T size = *size32;
+    void *addr;
+    SIZE_T size;
     BOOL is_current = RtlIsCurrentProcess( process );
     NTSTATUS status;
+
+    if (!addr32 || !size32) return STATUS_ACCESS_VIOLATION;
+    addr = ULongToPtr( *addr32 );
+    size = *size32;
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualFree,
                                                       addr, size, 2, type, 0 );
@@ -333,7 +443,7 @@ NTSTATUS WINAPI wow64_NtFreeVirtualMemory( UINT *args )
                                                       addr, size, 2, type, status );
     else if (pBTCpuNotifyMemoryFree) pBTCpuNotifyMemoryFree( addr, size, type, TRUE, status );
 
-    if (!status)
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
@@ -381,15 +491,20 @@ NTSTATUS WINAPI wow64_NtGetWriteWatch( UINT *args )
     ULONG *count_ptr = get_ptr( &args );
     ULONG *granularity = get_ptr( &args );
 
-    ULONG_PTR i, count = *count_ptr;
+    ULONG_PTR i, count;
     void **addresses;
     NTSTATUS status;
 
-    if (!count || !size) return STATUS_INVALID_PARAMETER;
-    if (flags & ~WRITE_WATCH_FLAG_RESET) return STATUS_INVALID_PARAMETER;
+    if (flags & ~WRITE_WATCH_FLAG_RESET) return STATUS_INVALID_PARAMETER_2;
+    if (!size) return STATUS_INVALID_PARAMETER_4;
+    if (!count_ptr || !granularity) return STATUS_ACCESS_VIOLATION;
+    count = *count_ptr;
+    if (!count) return STATUS_INVALID_PARAMETER_6;
     if (!addr_ptr) return STATUS_ACCESS_VIOLATION;
+    if (count > 0x10000000) return STATUS_NO_MEMORY;
 
     addresses = Wow64AllocateTemp( count * sizeof(*addresses) );
+    if (!addresses) return STATUS_NO_MEMORY;
     if (!(status = NtGetWriteWatch( handle, flags, base, size, addresses, &count, granularity )))
     {
         for (i = 0; i < count; i++) addr_ptr[i] = PtrToUlong( addresses[i] );
@@ -433,7 +548,7 @@ NTSTATUS WINAPI wow64_NtLockVirtualMemory( UINT *args )
 
     status = NtLockVirtualMemory( process, addr_32to64( &addr, addr32 ),
                                   size_32to64( &size, size32 ), unknown );
-    if (!status)
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
@@ -478,21 +593,24 @@ NTSTATUS WINAPI wow64_NtMapViewOfSection( UINT *args )
     void *addr;
     SIZE_T size;
     NTSTATUS status;
+    BOOL is_current = RtlIsCurrentProcess( process );
+    BOOL target_wow64 = is_target_wow64( process );
     void *prev = NtCurrentTeb()->Tib.ArbitraryUserPointer;
 
-    if (addr32)
+    if (target_wow64 && addr32)
     {
         if (*addr32 > highest_user_address) return STATUS_INVALID_PARAMETER;
         if (size32 && *addr32 + (SIZE_T)*size32 > highest_user_address + 1) return STATUS_CONFLICTING_ADDRESSES;
     }
     NtCurrentTeb()->Tib.ArbitraryUserPointer = ULongToPtr( NtCurrentTeb32()->Tib.ArbitraryUserPointer );
-    status = NtMapViewOfSection( handle, process, addr_32to64( &addr, addr32 ), get_zero_bits( zero_bits ),
+    status = NtMapViewOfSection( handle, process, addr_32to64( &addr, addr32 ),
+                                 target_wow64 ? get_zero_bits( zero_bits ) : zero_bits,
                                  commit, offset, size_32to64( &size, size32 ), inherit, alloc, protect );
     if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
-        if (RtlIsCurrentProcess( process ))
+        if (is_current)
             notify_map_view_of_section( handle, addr, size, alloc, protect, &status );
     }
     NtCurrentTeb()->Tib.ArbitraryUserPointer = prev;
@@ -517,12 +635,13 @@ NTSTATUS WINAPI wow64_NtMapViewOfSectionEx( UINT *args )
     void *addr;
     SIZE_T size;
     NTSTATUS status;
-    MEM_EXTENDED_PARAMETER *params64;
+    MEM_EXTENDED_PARAMETER *params64 = NULL;
     BOOL is_current = RtlIsCurrentProcess( process );
-    BOOL set_limit = (!*addr32 && is_current);
+    BOOL target_wow64 = is_target_wow64( process );
+    BOOL set_limit = (addr32 && !*addr32 && target_wow64 && !(alloc & MEM_REPLACE_PLACEHOLDER));
     void *prev = NtCurrentTeb()->Tib.ArbitraryUserPointer;
 
-    if (addr32)
+    if (target_wow64 && addr32)
     {
         if (*addr32 > highest_user_address) return STATUS_INVALID_PARAMETER;
         if (size32 && *addr32 + (SIZE_T)*size32 > highest_user_address + 1) return STATUS_CONFLICTING_ADDRESSES;
@@ -553,10 +672,15 @@ NTSTATUS WINAPI wow64_NtProtectVirtualMemory( UINT *args )
     ULONG new_prot = get_ulong( &args );
     ULONG *old_prot = get_ptr( &args );
 
-    void *addr = ULongToPtr( *addr32 );
-    SIZE_T size = *size32;
+    void *addr;
+    SIZE_T size;
     BOOL is_current = RtlIsCurrentProcess( process );
     NTSTATUS status;
+
+    if (!addr32 || !size32) return NtProtectVirtualMemory( process, addr_32to64( &addr, addr32 ),
+                                                           size_32to64( &size, size32 ), new_prot, old_prot );
+    addr = ULongToPtr( *addr32 );
+    size = *size32;
 
     if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualProtect,
                                                       addr, size, 2, new_prot, 0 );
@@ -568,7 +692,7 @@ NTSTATUS WINAPI wow64_NtProtectVirtualMemory( UINT *args )
                                                       addr, size, 2, new_prot, status );
     else if (pBTCpuNotifyMemoryProtect) pBTCpuNotifyMemoryProtect( addr, size, new_prot, TRUE, status );
 
-    if (!status)
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
@@ -590,35 +714,98 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
     ULONG *retlen = get_ptr( &args );
 
     SIZE_T res_len = 0;
+    BOOL write_retlen = FALSE;
     NTSTATUS status;
 
     switch (class)
     {
-    case MemoryBasicInformation:  /* MEMORY_BASIC_INFORMATION */
+    case MemoryBasicInformation:
+    case MemoryPrivilegedBasicInformation:
         if (len < sizeof(MEMORY_BASIC_INFORMATION32))
             status = STATUS_INFO_LENGTH_MISMATCH;
-        else if ((ULONG_PTR)addr > highest_user_address)
+        else if ((ULONG_PTR)addr > 0xfffeffff)
             status = STATUS_INVALID_PARAMETER;
         else
         {
             MEMORY_BASIC_INFORMATION info;
             MEMORY_BASIC_INFORMATION32 *info32 = ptr;
+            ULONG_PTR limit = highest_user_address;
 
-            if (!(status = NtQueryVirtualMemory( handle, addr, class, &info, sizeof(info), &res_len )))
+            if (!RtlIsCurrentProcess( handle ))
             {
-                info32->BaseAddress = PtrToUlong( info.BaseAddress );
-                info32->AllocationBase = PtrToUlong( info.AllocationBase );
-                info32->AllocationProtect = info.AllocationProtect;
-                info32->RegionSize = info.RegionSize;
-                info32->State = info.State;
-                info32->Protect = info.Protect;
-                info32->Type = info.Type;
-                if ((ULONG_PTR)info.BaseAddress + info.RegionSize > highest_user_address)
-                    info32->RegionSize = highest_user_address - (ULONG_PTR)info.BaseAddress + 1;
+                ULONG_PTR wow64_info = 0;
+                if (!NtQueryInformationProcess( handle, ProcessWow64Information, &wow64_info, sizeof(wow64_info), NULL ) && !wow64_info)
+                    limit = 0xfffeffff;
+            }
+            if ((ULONG_PTR)addr > limit)
+            {
+                status = STATUS_INVALID_PARAMETER;
+            }
+            else if (!(status = NtQueryVirtualMemory( handle, addr, class, &info, sizeof(info), &res_len )))
+            {
+                if (!ptr) return STATUS_ACCESS_VIOLATION;
+                if (info.BaseAddress == (void *)0x7fff0000 && limit == 0x7ffeffff)
+                {
+                    status = STATUS_INVALID_PARAMETER;
+                }
+                else
+                {
+                    info32->BaseAddress = PtrToUlong( info.BaseAddress );
+                    info32->AllocationBase = PtrToUlong( info.AllocationBase );
+                    info32->AllocationProtect = info.AllocationProtect;
+                    info32->RegionSize = min( info.RegionSize, (SIZE_T)MAXDWORD );
+                    info32->State = info.State;
+                    info32->Protect = info.Protect;
+                    info32->Type = info.Type;
+                    if ((ULONG_PTR)info.BaseAddress + info.RegionSize > limit)
+                        info32->RegionSize = (ULONG)(limit - (ULONG_PTR)info.BaseAddress + 1);
+                    res_len = sizeof(MEMORY_BASIC_INFORMATION32);
+                    write_retlen = TRUE;
+                }
             }
         }
-        res_len = sizeof(MEMORY_BASIC_INFORMATION32);
         break;
+
+    case MemoryWorkingSetInformation:
+    {
+        ULONG *info32 = ptr;
+        ULONG max_entries32;
+        SIZE_T buf64_len;
+        MEMORY_WORKING_SET_INFORMATION *info64;
+
+        if (len < sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        max_entries32 = (len - sizeof(ULONG)) / sizeof(ULONG);
+        buf64_len = FIELD_OFFSET(MEMORY_WORKING_SET_INFORMATION, WorkingSetInfo) +
+                    (SIZE_T)max_entries32 * sizeof(MEMORY_WORKING_SET_BLOCK);
+        info64 = Wow64AllocateTemp( buf64_len );
+        if (!info64) return STATUS_NO_MEMORY;
+
+        status = NtQueryVirtualMemory( handle, addr, class, info64, buf64_len, &res_len );
+        if (status == STATUS_SUCCESS || status == STATUS_INFO_LENGTH_MISMATCH)
+        {
+            ULONG out_count = 0, i;
+            ULONG avail = (status == STATUS_SUCCESS) ? (ULONG)min( info64->NumberOfEntries, (ULONG_PTR)max_entries32 ) : 0;
+            for (i = 0; i < avail; i++)
+            {
+                if (info64->WorkingSetInfo[i].VirtualPage <= 0xfffff)
+                    info32[1 + out_count++] = (ULONG)info64->WorkingSetInfo[i].Flags;
+            }
+            if (status == STATUS_SUCCESS)
+            {
+                info32[0] = out_count;
+                res_len = sizeof(ULONG) + (SIZE_T)out_count * sizeof(ULONG);
+            }
+            else
+            {
+                ULONG req_entries = (ULONG)min( info64->NumberOfEntries, (ULONG_PTR)MAXDWORD );
+                info32[0] = req_entries;
+                res_len = sizeof(ULONG) + (SIZE_T)req_entries * sizeof(ULONG);
+            }
+            write_retlen = TRUE;
+        }
+        break;
+    }
 
     case MemoryMappedFilenameInformation:  /* MEMORY_SECTION_NAME */
     {
@@ -626,43 +813,76 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
         MEMORY_SECTION_NAME32 *info32 = ptr;
         SIZE_T size = len + sizeof(*info) - sizeof(*info32);
 
+        if (len && !ptr) return STATUS_ACCESS_VIOLATION;
         info = Wow64AllocateTemp( size );
-        if (!(status = NtQueryVirtualMemory( handle, addr, class, info, size, &res_len )))
+        if (!info) return STATUS_NO_MEMORY;
+        status = NtQueryVirtualMemory( handle, addr, class, info, size, &res_len );
+        if (!status)
         {
-            info32->SectionFileName.Length = info->SectionFileName.Length;
-            info32->SectionFileName.MaximumLength = info->SectionFileName.MaximumLength;
-            info32->SectionFileName.Buffer = PtrToUlong( info32 + 1 );
-            memcpy( info32 + 1, info->SectionFileName.Buffer, info->SectionFileName.MaximumLength );
+            if (len < sizeof(*info32))
+            {
+                status = STATUS_INFO_LENGTH_MISMATCH;
+            }
+            else
+            {
+                info32->SectionFileName.Length = info->SectionFileName.Length;
+                info32->SectionFileName.MaximumLength = info->SectionFileName.MaximumLength;
+                info32->SectionFileName.Buffer = PtrToUlong( info32 + 1 );
+                memcpy( info32 + 1, info->SectionFileName.Buffer, info->SectionFileName.MaximumLength );
+            }
         }
-        res_len += sizeof(*info32) - sizeof(*info);
+        if (status == STATUS_SUCCESS || status == STATUS_BUFFER_OVERFLOW || status == STATUS_INFO_LENGTH_MISMATCH)
+        {
+            if (res_len >= sizeof(*info) - sizeof(*info32))
+                res_len -= sizeof(*info) - sizeof(*info32);
+            write_retlen = TRUE;
+        }
         break;
     }
 
-    case MemoryRegionInformation: /* MEMORY_REGION_INFORMATION */
+    case MemoryRegionInformation:
+    case MemoryRegionInformationEx:
     {
-        if (len < sizeof(MEMORY_REGION_INFORMATION32))
+        SIZE_T min_len32 = (class == MemoryRegionInformationEx)
+            ? FIELD_OFFSET(MEMORY_REGION_INFORMATION32, PartitionId)
+            : FIELD_OFFSET(MEMORY_REGION_INFORMATION32, CommitSize);
+        if (len < min_len32)
             status = STATUS_INFO_LENGTH_MISMATCH;
         else if ((ULONG_PTR)addr > highest_user_address)
             status = STATUS_INVALID_PARAMETER;
         else
         {
             MEMORY_REGION_INFORMATION info;
-            MEMORY_REGION_INFORMATION32 *info32 = ptr;
+            MEMORY_REGION_INFORMATION32 local32;
+            SIZE_T out_len32;
 
+            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if (!(status = NtQueryVirtualMemory( handle, addr, class, &info, sizeof(info), &res_len )))
             {
-                info32->AllocationBase = PtrToUlong( info.AllocationBase );
-                info32->AllocationProtect = info.AllocationProtect;
-                info32->RegionType = info.RegionType;
-                info32->RegionSize = info.RegionSize;
-                info32->CommitSize = info.CommitSize;
-                info32->PartitionId = info.PartitionId;
-                info32->NodePreference = info.NodePreference;
+                local32.AllocationBase = PtrToUlong( info.AllocationBase );
+                local32.AllocationProtect = info.AllocationProtect;
+                local32.RegionType = info.RegionType;
+                local32.RegionSize = min( info.RegionSize, (SIZE_T)MAXDWORD );
+                local32.CommitSize = min( info.CommitSize, (SIZE_T)MAXDWORD );
+                local32.PartitionId = (ULONG)info.PartitionId;
+                local32.NodePreference = (ULONG)info.NodePreference;
                 if ((ULONG_PTR)info.AllocationBase + info.RegionSize > highest_user_address)
-                    info32->RegionSize = highest_user_address - (ULONG_PTR)info.AllocationBase + 1;
+                    local32.RegionSize = (ULONG)(highest_user_address - (ULONG_PTR)info.AllocationBase + 1);
+
+                if (len >= sizeof(local32))
+                    out_len32 = sizeof(local32);
+                else if (len >= FIELD_OFFSET(MEMORY_REGION_INFORMATION32, NodePreference))
+                    out_len32 = FIELD_OFFSET(MEMORY_REGION_INFORMATION32, NodePreference);
+                else if (len >= FIELD_OFFSET(MEMORY_REGION_INFORMATION32, PartitionId))
+                    out_len32 = FIELD_OFFSET(MEMORY_REGION_INFORMATION32, PartitionId);
+                else
+                    out_len32 = FIELD_OFFSET(MEMORY_REGION_INFORMATION32, CommitSize);
+
+                memcpy( ptr, &local32, out_len32 );
+                res_len = out_len32;
+                write_retlen = TRUE;
             }
         }
-        res_len = sizeof(MEMORY_REGION_INFORMATION32);
         break;
     }
 
@@ -673,14 +893,36 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
         ULONG i, count = len / sizeof(*info32);
 
         if (len < sizeof(*info32)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (addr) return STATUS_INVALID_PARAMETER;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
 
         info = Wow64AllocateTemp( count * sizeof(*info) );
+        if (!info) return STATUS_NO_MEMORY;
         for (i = 0; i < count; i++) info[i].VirtualAddress = ULongToPtr( info32[i].VirtualAddress );
         if (!(status = NtQueryVirtualMemory( handle, addr, class, info, count * sizeof(*info), &res_len )))
         {
             count = res_len / sizeof(*info);
-            for (i = 0; i < count; i++) info32[i].VirtualAttributes.Flags = info[i].VirtualAttributes.Flags;
+            for (i = 0; i < count; i++)
+                info32[i].VirtualAttributes.Flags = info32[i].VirtualAddress ? (ULONG)info[i].VirtualAttributes.Flags : 0;
             res_len = count * sizeof(*info32);
+            write_retlen = TRUE;
+        }
+        break;
+    }
+
+    case MemorySharedCommitInformation:
+    {
+        MEMORY_SHARED_COMMIT_INFORMATION info;
+
+        if (len < sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)addr > highest_user_address)
+            status = STATUS_INVALID_PARAMETER;
+        else if (!(status = NtQueryVirtualMemory( handle, addr, class, &info, sizeof(info), &res_len )))
+        {
+            put_size( ptr, info.CommitSize );
+            res_len = sizeof(ULONG);
+            write_retlen = TRUE;
         }
         break;
     }
@@ -688,6 +930,7 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
     case MemoryImageInformation: /* MEMORY_IMAGE_INFORMATION */
     {
         if (len < sizeof(MEMORY_IMAGE_INFORMATION32)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
 
         if ((ULONG_PTR)addr > highest_user_address) status = STATUS_INVALID_PARAMETER;
         else
@@ -698,13 +941,22 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
             if (!(status = NtQueryVirtualMemory( handle, addr, class, &info, sizeof(info), &res_len )))
             {
                 info32->ImageBase   = PtrToUlong( info.ImageBase );
-                info32->SizeOfImage = info.SizeOfImage;
+                info32->SizeOfImage = min( info.SizeOfImage, (SIZE_T)MAXDWORD );
                 info32->ImageFlags  = info.ImageFlags;
+                res_len = sizeof(MEMORY_IMAGE_INFORMATION32);
+                write_retlen = TRUE;
             }
         }
-        res_len = sizeof(MEMORY_IMAGE_INFORMATION32);
         break;
     }
+
+    case MemoryBadInformation:
+        status = NtQueryVirtualMemory( handle, addr, class, ptr, len, &res_len );
+        if (!status) write_retlen = TRUE;
+        break;
+
+    case MemoryBadInformationAllProcesses:
+        return STATUS_NOT_SUPPORTED;
 
     case MemoryWineLoadUnixLibWow64:
     case MemoryWineLoadUnixLibByNameWow64:
@@ -730,7 +982,7 @@ NTSTATUS WINAPI wow64_NtQueryVirtualMemory( UINT *args )
         FIXME( "unsupported class %u\n", class );
         return STATUS_INVALID_INFO_CLASS;
     }
-    if (!status || status == STATUS_INFO_LENGTH_MISMATCH) put_size( retlen, res_len );
+    if (write_retlen) put_size( retlen, res_len );
     return status;
 }
 
@@ -746,11 +998,13 @@ NTSTATUS WINAPI wow64_NtReadVirtualMemory( UINT *args )
     SIZE_T size = get_ulong( &args );
     ULONG *retlen = get_ptr( &args );
 
-    SIZE_T ret_size;
+    SIZE_T ret_size = 0;
     NTSTATUS status;
 
-    status = NtReadVirtualMemory( process, addr, buffer, size, &ret_size );
-    put_size( retlen, ret_size );
+    if (retlen) ret_size = *retlen;
+    status = NtReadVirtualMemory( process, addr, buffer, size, retlen ? &ret_size : NULL );
+    if (retlen && (NT_SUCCESS(status) || status == STATUS_PARTIAL_COPY || status == STATUS_ACCESS_VIOLATION))
+        put_size( retlen, ret_size );
     return status;
 }
 
@@ -782,20 +1036,76 @@ NTSTATUS WINAPI wow64_NtSetInformationVirtualMemory( UINT *args )
 
     MEMORY_RANGE_ENTRY *addresses;
 
-    if (!count) return STATUS_INVALID_PARAMETER_3;
-    addresses = memory_range_entry_array_32to64( addresses32, count );
-
     switch (info_class)
     {
     case VmPrefetchInformation:
-        break;
+    case VmPagePriorityInformation:
+    case VmPageDirtyStateInformation:
+    case VmImageHotPatchInformation:
+    case VmPhysicalContiguityInformation:
+    case VmVirtualMachinePrepopulateInformation:
+    case VmRemoveFromWorkingSetInformation:
+        if (!count) return STATUS_INVALID_PARAMETER_3;
+        if (!addresses32) return STATUS_ACCESS_VIOLATION;
+        addresses = memory_range_entry_array_32to64( addresses32, count );
+        if (!addresses) return STATUS_NO_MEMORY;
+        return NtSetInformationVirtualMemory( process, info_class, count, addresses, ptr, len );
+
+    case VmCfgCallTargetInformation:
+    {
+        CFG_CALL_TARGET_LIST_INFORMATION32 *cfg32 = ptr;
+        CFG_CALL_TARGET_LIST_INFORMATION cfg64;
+        CFG_CALL_TARGET_INFO32 *entries32;
+        CFG_CALL_TARGET_INFO *entries64 = NULL;
+        ULONG *processed32;
+        ULONG processed64 = 0;
+        ULONG i;
+        NTSTATUS status;
+
+        if (!ptr) return STATUS_INVALID_PARAMETER_5;
+        if (len != sizeof(*cfg32)) return STATUS_INVALID_PARAMETER_6;
+        if (!count) return STATUS_INVALID_PARAMETER_3;
+        if (!addresses32) return STATUS_ACCESS_VIOLATION;
+        addresses = memory_range_entry_array_32to64( addresses32, count );
+        if (!addresses) return STATUS_NO_MEMORY;
+
+        entries32 = ULongToPtr( cfg32->CallTargetInfo );
+        processed32 = ULongToPtr( cfg32->NumberOfEntriesProcessed );
+        if (cfg32->NumberOfEntries && entries32)
+        {
+            entries64 = Wow64AllocateTemp( cfg32->NumberOfEntries * sizeof(*entries64) );
+            if (!entries64) return STATUS_NO_MEMORY;
+            for (i = 0; i < cfg32->NumberOfEntries; i++)
+            {
+                entries64[i].Offset = entries32[i].Offset;
+                entries64[i].Flags = entries32[i].Flags;
+            }
+        }
+        cfg64.NumberOfEntries = cfg32->NumberOfEntries;
+        cfg64.Reserved = cfg32->Reserved;
+        cfg64.NumberOfEntriesProcessed = processed32 ? &processed64 : NULL;
+        cfg64.CallTargetInfo = entries64;
+        cfg64.Section = LongToHandle( cfg32->Section );
+        cfg64.FileOffset = cfg32->FileOffset;
+
+        status = NtSetInformationVirtualMemory( process, info_class, count, addresses, &cfg64, sizeof(cfg64) );
+        if (NT_SUCCESS(status))
+        {
+            if (processed32) *processed32 = (ULONG)min( processed64, (ULONG_PTR)MAXDWORD );
+            if (entries64 && entries32)
+            {
+                for (i = 0; i < cfg32->NumberOfEntries; i++)
+                    entries32[i].Flags = (ULONG)entries64[i].Flags;
+            }
+        }
+        return status;
+    }
+
     default:
         FIXME( "(%p,info_class=%u,%lu,%p,%p,%lu): not implemented\n",
                process, info_class, count, addresses32, ptr, len );
         return STATUS_INVALID_PARAMETER_2;
     }
-
-    return NtSetInformationVirtualMemory( process, info_class, count, addresses, ptr, len );
 }
 
 
@@ -831,7 +1141,7 @@ NTSTATUS WINAPI wow64_NtUnlockVirtualMemory( UINT *args )
 
     status = NtUnlockVirtualMemory( process, addr_32to64( &addr, addr32 ),
                                     size_32to64( &size, size32 ), unknown );
-    if (!status)
+    if (NT_SUCCESS(status))
     {
         put_addr( addr32, addr );
         put_size( size32, size );
@@ -934,11 +1244,13 @@ NTSTATUS WINAPI wow64_NtWriteVirtualMemory( UINT *args )
     SIZE_T size = get_ulong( &args );
     ULONG *retlen = get_ptr( &args );
 
-    SIZE_T ret_size;
+    SIZE_T ret_size = 0;
     NTSTATUS status;
 
-    status = NtWriteVirtualMemory( process, addr, buffer, size, &ret_size );
-    put_size( retlen, ret_size );
+    if (retlen) ret_size = *retlen;
+    status = NtWriteVirtualMemory( process, addr, buffer, size, retlen ? &ret_size : NULL );
+    if (retlen && (NT_SUCCESS(status) || status == STATUS_PARTIAL_COPY || status == STATUS_ACCESS_VIOLATION))
+        put_size( retlen, ret_size );
     return status;
 }
 
@@ -993,7 +1305,7 @@ NTSTATUS WINAPI wow64_NtAllocateUserPhysicalPages( UINT *args )
 
     if (!num_pages32) return STATUS_ACCESS_VIOLATION;
     num_pages = *num_pages32;
-    if (!num_pages) return NtAllocateUserPhysicalPages( process, &num_pages, NULL );
+    if (!num_pages) return STATUS_INVALID_PARAMETER;
     if (!pfn_array32) return STATUS_ACCESS_VIOLATION;
 
     pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
@@ -1032,7 +1344,7 @@ NTSTATUS WINAPI wow64_NtAllocateUserPhysicalPagesEx( UINT *args )
 
     if (!num_pages32) return STATUS_ACCESS_VIOLATION;
     num_pages = *num_pages32;
-    if (!num_pages) return NtAllocateUserPhysicalPagesEx( process, &num_pages, NULL, params, count );
+    if (!num_pages) return STATUS_INVALID_PARAMETER;
     if (!pfn_array32) return STATUS_ACCESS_VIOLATION;
 
     pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
