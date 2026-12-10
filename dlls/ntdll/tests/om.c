@@ -4030,9 +4030,8 @@ static void test_k3_om_conformance(void)
     /* NtMakePermanentObject checks privilege before handle */
     if (pNtMakePermanentObject)
     {
-        status = pNtMakePermanentObject(INVALID_HANDLE_VALUE);
-        ok(status == STATUS_PRIVILEGE_NOT_HELD || status == STATUS_INVALID_HANDLE,
-           "got %#lx\n", status);
+        status = pNtMakePermanentObject((HANDLE)0xdeadbeef);
+        ok(status == STATUS_PRIVILEGE_NOT_HELD, "got %#lx\n", status);
     }
 
     /* NtCreateDirectoryObjectEx */

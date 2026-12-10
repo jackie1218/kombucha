@@ -695,16 +695,19 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
     case APC_DUP_HANDLE:
     {
         HANDLE dst_handle = NULL;
+        BOOL close_only = !!(call->dup_handle.options & 0x40000000);
+        ULONG opts = call->dup_handle.options & ~0x40000000;
 
         result->type = call->type;
 
         result->dup_handle.status = NtDuplicateObject( NtCurrentProcess(),
                                                        wine_server_ptr_handle(call->dup_handle.src_handle),
-                                                       wine_server_ptr_handle(call->dup_handle.dst_process),
-                                                       &dst_handle, call->dup_handle.access,
-                                                       call->dup_handle.attributes, call->dup_handle.options );
+                                                       close_only ? NULL : wine_server_ptr_handle(call->dup_handle.dst_process),
+                                                       close_only ? NULL : &dst_handle, call->dup_handle.access,
+                                                       call->dup_handle.attributes, opts );
         result->dup_handle.handle = wine_server_obj_handle( dst_handle );
-        if (!self) NtClose( wine_server_ptr_handle(call->dup_handle.dst_process) );
+        if (!self && call->dup_handle.dst_process)
+            NtClose( wine_server_ptr_handle(call->dup_handle.dst_process) );
         break;
     }
     default:
@@ -892,8 +895,9 @@ NTSTATUS WINAPI NtContinueEx( CONTEXT *context, KCONTINUE_ARGUMENT *args )
     }
     else if (deliver_apc)
     {
-        status = server_select( NULL, 0, SELECT_INTERRUPTIBLE, 0, NULL, &apc );
+        status = server_select( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, 0, NULL, &apc );
         if (status == STATUS_USER_APC) return invoke_user_apc( context, &apc, status );
+        if (status == STATUS_ALERTED) NtAlertThread( GetCurrentThread() );
     }
     return signal_set_full_context( context );
 }
@@ -1958,6 +1962,12 @@ NTSTATUS WINAPI NtAllocateReserveObject( HANDLE *handle, const OBJECT_ATTRIBUTES
 }
 
 
+static BOOL is_pseudo_handle_val( HANDLE handle )
+{
+    LONG_PTR v = (LONG_PTR)handle;
+    return (v <= -1 && v >= -6) || handle == (HANDLE)0x7fffffff;
+}
+
 /******************************************************************************
  *           NtDuplicateObject
  */
@@ -1976,7 +1986,8 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE 
         *dest = 0;
     }
 
-    if ((options & DUPLICATE_CLOSE_SOURCE) && source_process != NtCurrentProcess() && dest_process)
+    if ((options & DUPLICATE_CLOSE_SOURCE) && source_process != NtCurrentProcess() &&
+        !is_pseudo_handle_val( source ))
     {
         union apc_call call;
         union apc_result result;
@@ -1985,10 +1996,10 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE 
 
         call.dup_handle.type        = APC_DUP_HANDLE;
         call.dup_handle.src_handle  = wine_server_obj_handle( source );
-        call.dup_handle.dst_process = wine_server_obj_handle( dest_process );
+        call.dup_handle.dst_process = wine_server_obj_handle( dest_process ? dest_process : NtCurrentProcess() );
         call.dup_handle.access      = access;
         call.dup_handle.attributes  = attributes;
-        call.dup_handle.options     = options;
+        call.dup_handle.options     = (options & ~0x40000000) | (dest_process ? 0 : 0x40000000);
         ret = server_queue_process_apc( source_process, &call, &result );
         if (ret == STATUS_SUCCESS)
         {

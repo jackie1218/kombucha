@@ -735,10 +735,18 @@ void set_thread_context( struct thread *thread, const struct context_data *conte
     {
     case IMAGE_FILE_MACHINE_I386:
     {
+#ifdef __x86_64__
+        /* On 64-bit WoW64, LAA 32-bit apps validly set HW breakpoints in 0x80000000..0xFFFEFFFF */
+        unsigned long dr0 = context->debug.i386_regs.dr0;
+        unsigned long dr1 = context->debug.i386_regs.dr1;
+        unsigned long dr2 = context->debug.i386_regs.dr2;
+        unsigned long dr3 = context->debug.i386_regs.dr3;
+#else
         unsigned long dr0 = context->debug.i386_regs.dr0 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr0;
         unsigned long dr1 = context->debug.i386_regs.dr1 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr1;
         unsigned long dr2 = context->debug.i386_regs.dr2 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr2;
         unsigned long dr3 = context->debug.i386_regs.dr3 > 0x7ffeffffU ? 0 : context->debug.i386_regs.dr3;
+#endif
         unsigned long dr7 = context->debug.i386_regs.dr7 & 0xffff0355U;
 
         if (ptrace( PTRACE_POKEUSER, pid, DR_OFFSET(7), 0 ) == -1) goto error;

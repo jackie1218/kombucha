@@ -1194,7 +1194,7 @@ NTSTATUS WINAPI wow64_NtQueryObject( UINT *args )
         if (!(status = NtQueryObject( handle, class, info, sizeof(buffer), NULL )))
         {
             ULONG needed = sizeof(*info32) + ((info->TypeName.Length + sizeof(WCHAR) + 7) & ~7u);
-            if (len >= sizeof(*info32) + info->TypeName.Length + sizeof(WCHAR))
+            if (len >= needed)
                 put_object_type_info( info32, info );
             else
                 status = STATUS_INFO_LENGTH_MISMATCH;
@@ -1277,6 +1277,19 @@ NTSTATUS WINAPI wow64_NtQuerySection( UINT *args )
 
     NTSTATUS status;
     SIZE_T ret_size = 0;
+
+    if (ret_ptr)
+    {
+        if ((ULONG_PTR)ret_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        *(volatile ULONG *)ret_ptr = *(volatile ULONG *)ret_ptr;
+    }
+    if (size)
+    {
+        volatile char *p = ptr;
+        if (!p || (ULONG_PTR)p + size < (ULONG_PTR)p) return STATUS_ACCESS_VIOLATION;
+        p[0] = p[0];
+        p[size - 1] = p[size - 1];
+    }
 
     switch (class)
     {

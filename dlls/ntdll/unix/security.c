@@ -246,14 +246,12 @@ NTSTATUS WINAPI NtDuplicateToken( HANDLE token, ACCESS_MASK access, OBJECT_ATTRI
     data_size_t len;
     struct object_attributes *objattr;
 
-    if (!handle || !virtual_check_buffer_for_write( handle, sizeof(*handle) ))
-        return STATUS_ACCESS_VIOLATION;
+    if (!handle) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1))
         return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) ))
+        return STATUS_ACCESS_VIOLATION;
     *handle = 0;
-
-    if (type != TokenPrimary && type != TokenImpersonation)
-        return STATUS_INVALID_PARAMETER;
 
     if ((status = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return status;
 
@@ -280,7 +278,7 @@ NTSTATUS WINAPI NtDuplicateToken( HANDLE token, ACCESS_MASK access, OBJECT_ATTRI
     {
         req->handle              = wine_server_obj_handle( token );
         req->access              = access;
-        req->primary             = (type == TokenPrimary);
+        req->primary             = (type == TokenPrimary) ? 1 : ((type == TokenImpersonation) ? 0 : -1);
         req->impersonation_level = level;
         req->effective_only      = effective_only != 0;
         wine_server_add_data( req, objattr, len );
@@ -1375,21 +1373,41 @@ NTSTATUS WINAPI NtSetInformationToken( HANDLE token, TOKEN_INFORMATION_CLASS cla
     switch ((unsigned int)class)
     {
     case TokenDefaultDacl:
-        if (length < sizeof(TOKEN_DEFAULT_DACL)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (length < sizeof(TOKEN_DEFAULT_DACL))
+        {
+            SERVER_START_REQ( set_token_info )
+            {
+                req->handle = wine_server_obj_handle( token );
+                req->info_class = class;
+                req->linked_handle = 0xdead0001;
+                ret = wine_server_call( req );
+            }
+            SERVER_END_REQ;
+            return ret;
+        }
         SERVER_START_REQ( set_token_default_dacl )
         {
+            static const BYTE invalid_acl_marker = 0;
             ACL *acl = ((TOKEN_DEFAULT_DACL *)info)->DefaultDacl;
+            const void *send_ptr = acl;
             WORD size = 0;
 
             if (acl)
             {
-                if (!virtual_check_buffer_for_read( acl, sizeof(*acl) ) ||
-                    !virtual_check_buffer_for_read( acl, acl->AclSize ))
+                if (!virtual_check_buffer_for_read( acl, sizeof(*acl) ))
                     return STATUS_ACCESS_VIOLATION;
                 size = acl->AclSize;
+                if (size < sizeof(*acl))
+                {
+                    /* Non-NULL ACL with size < sizeof(ACL) must fail STATUS_INVALID_ACL, never clear DACL */
+                    send_ptr = &invalid_acl_marker;
+                    size = 1;
+                }
+                else if (!virtual_check_buffer_for_read( acl, size ))
+                    return STATUS_ACCESS_VIOLATION;
             }
             req->handle = wine_server_obj_handle( token );
-            wine_server_add_data( req, acl, size );
+            if (size) wine_server_add_data( req, send_ptr, size );
             ret = wine_server_call( req );
         }
         SERVER_END_REQ;
@@ -1400,17 +1418,29 @@ NTSTATUS WINAPI NtSetInformationToken( HANDLE token, TOKEN_INFORMATION_CLASS cla
     {
         SID *sid;
         ULONG sid_len = 0;
-        if (length < sizeof(PVOID)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (length < sizeof(PVOID))
+        {
+            SERVER_START_REQ( set_token_info )
+            {
+                req->handle = wine_server_obj_handle( token );
+                req->info_class = class;
+                req->linked_handle = 0xdead0001;
+                ret = wine_server_call( req );
+            }
+            SERVER_END_REQ;
+            return ret;
+        }
         sid = *(SID **)info;
         if (sid)
         {
             if (!virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) ))
                 return STATUS_ACCESS_VIOLATION;
-            if (sid->Revision != SID_REVISION || sid->SubAuthorityCount > SID_MAX_SUB_AUTHORITIES)
-                return (class == TokenOwner) ? STATUS_INVALID_OWNER : STATUS_INVALID_PRIMARY_GROUP;
-            sid_len = offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
-            if (!virtual_check_buffer_for_read( sid, sid_len ))
-                return STATUS_ACCESS_VIOLATION;
+            if (sid->Revision == SID_REVISION && sid->SubAuthorityCount <= SID_MAX_SUB_AUTHORITIES)
+            {
+                sid_len = offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
+                if (!virtual_check_buffer_for_read( sid, sid_len ))
+                    return STATUS_ACCESS_VIOLATION;
+            }
         }
         SERVER_START_REQ( set_token_info )
         {
@@ -1428,15 +1458,24 @@ NTSTATUS WINAPI NtSetInformationToken( HANDLE token, TOKEN_INFORMATION_CLASS cla
         TOKEN_MANDATORY_LABEL *tml = info;
         SID *sid;
         ULONG sid_len = 0;
-        if (length < sizeof(TOKEN_MANDATORY_LABEL)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (length < sizeof(TOKEN_MANDATORY_LABEL))
+        {
+            SERVER_START_REQ( set_token_info )
+            {
+                req->handle = wine_server_obj_handle( token );
+                req->info_class = class;
+                req->linked_handle = 0xdead0001;
+                ret = wine_server_call( req );
+            }
+            SERVER_END_REQ;
+            return ret;
+        }
         sid = tml->Label.Sid;
         if (sid)
         {
             if (!virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) ))
                 return STATUS_ACCESS_VIOLATION;
-            if (sid->Revision != SID_REVISION || sid->SubAuthorityCount > SID_MAX_SUB_AUTHORITIES)
-                sid_len = 0;
-            else
+            if (sid->Revision == SID_REVISION && sid->SubAuthorityCount <= SID_MAX_SUB_AUTHORITIES)
             {
                 sid_len = offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
                 if (!virtual_check_buffer_for_read( sid, sid_len ))
@@ -1463,51 +1502,57 @@ NTSTATUS WINAPI NtSetInformationToken( HANDLE token, TOKEN_INFORMATION_CLASS cla
     case TokenPrivateNameSpace:
     case TokenChildProcessFlags:
     case TokenIsAppContainer:
-        if (length < sizeof(DWORD)) return STATUS_INFO_LENGTH_MISMATCH;
         SERVER_START_REQ( set_token_info )
         {
             req->handle = wine_server_obj_handle( token );
             req->info_class = class;
-            req->val = *(DWORD *)info;
+            if (length < sizeof(DWORD)) req->linked_handle = 0xdead0001;
+            else req->val = *(DWORD *)info;
             ret = wine_server_call( req );
         }
         SERVER_END_REQ;
         return ret;
 
     case TokenOrigin:
-        if (length < sizeof(TOKEN_ORIGIN)) return STATUS_INFO_LENGTH_MISMATCH;
         SERVER_START_REQ( set_token_info )
         {
-            TOKEN_ORIGIN *org = info;
             req->handle = wine_server_obj_handle( token );
             req->info_class = class;
-            req->luid_val.low_part  = org->OriginatingLogonSession.LowPart;
-            req->luid_val.high_part = org->OriginatingLogonSession.HighPart;
+            if (length < sizeof(TOKEN_ORIGIN)) req->linked_handle = 0xdead0001;
+            else
+            {
+                TOKEN_ORIGIN *org = info;
+                req->luid_val.low_part  = org->OriginatingLogonSession.LowPart;
+                req->luid_val.high_part = org->OriginatingLogonSession.HighPart;
+            }
             ret = wine_server_call( req );
         }
         SERVER_END_REQ;
         return ret;
 
     case TokenLinkedToken:
-        if (length != sizeof(TOKEN_LINKED_TOKEN)) return STATUS_INFO_LENGTH_MISMATCH;
         SERVER_START_REQ( set_token_info )
         {
-            TOKEN_LINKED_TOKEN *lt = info;
             req->handle = wine_server_obj_handle( token );
             req->info_class = class;
-            req->linked_handle = wine_server_obj_handle( lt->LinkedToken );
+            if (length != sizeof(TOKEN_LINKED_TOKEN)) req->val = 0xdead0001;
+            else
+            {
+                TOKEN_LINKED_TOKEN *lt = info;
+                req->linked_handle = wine_server_obj_handle( lt->LinkedToken );
+            }
             ret = wine_server_call( req );
         }
         SERVER_END_REQ;
         return ret;
 
     case TokenAuditPolicy:
-        if (length < sizeof(TOKEN_AUDIT_POLICY)) return STATUS_INFO_LENGTH_MISMATCH;
         SERVER_START_REQ( set_token_info )
         {
             req->handle = wine_server_obj_handle( token );
             req->info_class = class;
-            wine_server_add_data( req, info, min( length, 31u ) );
+            if (length < sizeof(TOKEN_AUDIT_POLICY)) req->linked_handle = 0xdead0001;
+            else wine_server_add_data( req, info, min( length, 31u ) );
             ret = wine_server_call( req );
         }
         SERVER_END_REQ;
@@ -1533,11 +1578,15 @@ NTSTATUS WINAPI NtCreateLowBoxToken( HANDLE *token_handle, HANDLE token, ACCESS_
                                      OBJECT_ATTRIBUTES *attr, SID *sid, ULONG count,
                                      SID_AND_ATTRIBUTES *capabilities, ULONG handle_count, HANDLE *handles )
 {
-    static const SID_IDENTIFIER_AUTHORITY app_pkg_auth = { SECURITY_APP_PACKAGE_AUTHORITY };
     struct object_attributes *objattr;
-    data_size_t objattr_len, data_len, pkg_len;
+    data_size_t objattr_len, data_len = 0, pkg_len = 0;
     unsigned int status, i, *cap_attrs;
-    BYTE *buf, *p;
+    BYTE *buf = NULL, *p;
+    SID **cap_sids = NULL;
+    ULONG *cap_lens = NULL;
+    DWORD *cap_in_attrs = NULL;
+    BYTE pkg_sub;
+    BOOL valid_sid_format = TRUE;
 
     TRACE( "(%p, %p, %#x, %p, %p, %u, %p, %u, %p)\n",
            token_handle, token, access, attr, sid, count, capabilities, handle_count, handles );
@@ -1551,81 +1600,126 @@ NTSTATUS WINAPI NtCreateLowBoxToken( HANDLE *token_handle, HANDLE token, ACCESS_
 
     if ((count && !capabilities) || (handle_count && !handles) || count > 0x10000 || handle_count > 0x10000)
         return STATUS_INVALID_PARAMETER;
-    if (handle_count && !virtual_check_buffer_for_read( handles, handle_count * sizeof(HANDLE) ))
+    if (handle_count && !virtual_check_buffer_for_read( handles, (SIZE_T)handle_count * sizeof(HANDLE) ))
         return STATUS_ACCESS_VIOLATION;
     if (!sid || !virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) ))
         return STATUS_ACCESS_VIOLATION;
-    if (sid->Revision != SID_REVISION || sid->SubAuthorityCount > SID_MAX_SUB_AUTHORITIES)
-        return STATUS_INVALID_PARAMETER;
-    pkg_len = offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
-    if (!virtual_check_buffer_for_read( sid, pkg_len ))
-        return STATUS_ACCESS_VIOLATION;
-    if (memcmp( &sid->IdentifierAuthority, &app_pkg_auth, sizeof(app_pkg_auth) ) ||
-        sid->SubAuthorityCount < 1 || sid->SubAuthority[0] != SECURITY_APP_PACKAGE_BASE_RID)
-        return STATUS_INVALID_PARAMETER;
-    if (sid->SubAuthorityCount != 8 && sid->SubAuthorityCount != 12)
-        return STATUS_INVALID_PACKAGE_SID_LENGTH;
+    pkg_sub = sid->SubAuthorityCount;
+    if (sid->Revision != SID_REVISION || pkg_sub > SID_MAX_SUB_AUTHORITIES)
+        valid_sid_format = FALSE;
+    else
+    {
+        pkg_len = offsetof( SID, SubAuthority[pkg_sub] );
+        if (!virtual_check_buffer_for_read( sid, pkg_len ))
+            return STATUS_ACCESS_VIOLATION;
+    }
 
     if (count)
     {
-        if (!virtual_check_buffer_for_read( capabilities, count * sizeof(*capabilities) ))
+        if (!virtual_check_buffer_for_read( capabilities, (SIZE_T)count * sizeof(*capabilities) ))
             return STATUS_ACCESS_VIOLATION;
+        cap_sids = malloc( (SIZE_T)count * sizeof(*cap_sids) );
+        cap_lens = malloc( (SIZE_T)count * sizeof(*cap_lens) );
+        cap_in_attrs = malloc( (SIZE_T)count * sizeof(*cap_in_attrs) );
+        if (!cap_sids || !cap_lens || !cap_in_attrs)
+        {
+            free( cap_sids ); free( cap_lens ); free( cap_in_attrs );
+            return STATUS_NO_MEMORY;
+        }
     }
 
-    data_len = pkg_len + count * sizeof(unsigned int);
-    for (i = 0; i < count; i++)
+    if (valid_sid_format)
     {
-        SID *csid = capabilities[i].Sid;
-        ULONG clen;
-        if (!csid || !virtual_check_buffer_for_read( csid, offsetof( SID, SubAuthority[0] ) ))
-            return STATUS_ACCESS_VIOLATION;
-        if (csid->Revision != SID_REVISION || csid->SubAuthorityCount > SID_MAX_SUB_AUTHORITIES ||
-            memcmp( &csid->IdentifierAuthority, &app_pkg_auth, sizeof(app_pkg_auth) ) ||
-            csid->SubAuthorityCount < 2 || csid->SubAuthority[0] != 3 ||
-            (capabilities[i].Attributes & ~SE_GROUP_ENABLED))
-            return STATUS_INVALID_PARAMETER;
-        clen = offsetof( SID, SubAuthority[csid->SubAuthorityCount] );
-        if (!virtual_check_buffer_for_read( csid, clen ))
-            return STATUS_ACCESS_VIOLATION;
-        data_len += clen;
+        ULONGLONG total = (ULONGLONG)pkg_len + (ULONGLONG)count * sizeof(unsigned int);
+        for (i = 0; i < count; i++)
+        {
+            SID *csid = capabilities[i].Sid;
+            BYTE csub;
+            ULONG clen;
+            if (!csid || !virtual_check_buffer_for_read( csid, offsetof( SID, SubAuthority[0] ) ))
+            {
+                free( cap_sids ); free( cap_lens ); free( cap_in_attrs );
+                return STATUS_ACCESS_VIOLATION;
+            }
+            csub = csid->SubAuthorityCount;
+            if (csid->Revision != SID_REVISION || csub > SID_MAX_SUB_AUTHORITIES)
+            {
+                valid_sid_format = FALSE;
+                break;
+            }
+            clen = offsetof( SID, SubAuthority[csub] );
+            if (!virtual_check_buffer_for_read( csid, clen ))
+            {
+                free( cap_sids ); free( cap_lens ); free( cap_in_attrs );
+                return STATUS_ACCESS_VIOLATION;
+            }
+            cap_sids[i] = csid;
+            cap_lens[i] = clen;
+            cap_in_attrs[i] = capabilities[i].Attributes;
+            total += clen;
+        }
+        if (valid_sid_format) data_len = (data_size_t)total;
     }
 
     if ((status = wine_server_alloc_object_attributes( attr, &objattr, &objattr_len )))
+    {
+        free( cap_sids ); free( cap_lens ); free( cap_in_attrs );
         return status;
-
-    if (!(buf = malloc( data_len )))
-    {
-        free( objattr );
-        return STATUS_NO_MEMORY;
     }
-    p = buf;
-    memcpy( p, sid, pkg_len );
-    p += pkg_len;
-    cap_attrs = (unsigned int *)p;
-    p = (BYTE *)&cap_attrs[count];
-    for (i = 0; i < count; i++)
+
+    if (valid_sid_format && data_len)
     {
-        SID *csid = capabilities[i].Sid;
-        ULONG clen = offsetof( SID, SubAuthority[csid->SubAuthorityCount] );
-        cap_attrs[i] = capabilities[i].Attributes;
-        memcpy( p, csid, clen );
-        p += clen;
+        if (!(buf = malloc( data_len )))
+        {
+            free( objattr );
+            free( cap_sids ); free( cap_lens ); free( cap_in_attrs );
+            return STATUS_NO_MEMORY;
+        }
+        p = buf;
+        memcpy( p, sid, pkg_len );
+        p += pkg_len;
+        cap_attrs = (unsigned int *)p;
+        p = (BYTE *)&cap_attrs[count];
+        for (i = 0; i < count; i++)
+        {
+            cap_attrs[i] = cap_in_attrs[i];
+            memcpy( p, cap_sids[i], cap_lens[i] );
+            p += cap_lens[i];
+        }
     }
 
     SERVER_START_REQ( create_lowbox_token )
     {
         req->token = wine_server_obj_handle( token );
         req->access = access;
-        req->capability_count = count;
+        req->capability_count = valid_sid_format ? count : 0;
         wine_server_add_data( req, objattr, objattr_len );
-        wine_server_add_data( req, buf, data_len );
+        if (buf && data_len) wine_server_add_data( req, buf, data_len );
         status = wine_server_call( req );
         if (!status) *token_handle = wine_server_ptr_handle( reply->new_handle );
     }
     SERVER_END_REQ;
 
+    if (!status && handle_count)
+    {
+        for (i = 0; i < handle_count; i++)
+        {
+            OBJECT_BASIC_INFORMATION bi;
+            if (!handles[i] || NtQueryObject( handles[i], ObjectBasicInformation, &bi, sizeof(bi), NULL ))
+            {
+                NtClose( *token_handle );
+                *token_handle = 0;
+                status = STATUS_INVALID_HANDLE;
+                break;
+            }
+        }
+    }
+
     free( buf );
     free( objattr );
+    free( cap_sids );
+    free( cap_lens );
+    free( cap_in_attrs );
     return status;
 }
 
@@ -1703,101 +1797,138 @@ NTSTATUS WINAPI NtAdjustPrivilegesToken( HANDLE token, BOOLEAN disable, TOKEN_PR
 }
 
 
+static NTSTATUS capture_token_groups( const TOKEN_GROUPS *groups, BYTE **out_buf,
+                                      data_size_t *out_len, ULONG *out_count )
+{
+    ULONG count, i;
+    SID **sids = NULL;
+    ULONG *lens = NULL;
+    ULONGLONG total = 0;
+    BYTE *buf, *p;
+
+    *out_buf = NULL;
+    *out_len = 0;
+    if (out_count) *out_count = 0;
+    if (!groups) return STATUS_SUCCESS;
+
+    if (!virtual_check_buffer_for_read( groups, offsetof( TOKEN_GROUPS, Groups[0] ) ))
+        return STATUS_ACCESS_VIOLATION;
+    count = groups->GroupCount;
+    if (out_count) *out_count = count;
+    if (!count) return STATUS_SUCCESS;
+    if (count > 0x10000) return STATUS_INVALID_PARAMETER;
+    if (!virtual_check_buffer_for_read( groups->Groups, (SIZE_T)count * sizeof(SID_AND_ATTRIBUTES) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    sids = malloc( (SIZE_T)count * sizeof(*sids) );
+    lens = malloc( (SIZE_T)count * sizeof(*lens) );
+    if (!sids || !lens)
+    {
+        free( sids );
+        free( lens );
+        return STATUS_NO_MEMORY;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        SID *sid = groups->Groups[i].Sid;
+        BYTE sub_cnt;
+        ULONG slen;
+        if (!sid || !virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) ))
+        {
+            free( sids ); free( lens );
+            return STATUS_ACCESS_VIOLATION;
+        }
+        sub_cnt = sid->SubAuthorityCount;
+        if (sid->Revision != SID_REVISION || sub_cnt > SID_MAX_SUB_AUTHORITIES)
+        {
+            free( sids ); free( lens );
+            return STATUS_INVALID_SID;
+        }
+        slen = offsetof( SID, SubAuthority[sub_cnt] );
+        if (!virtual_check_buffer_for_read( sid, slen ))
+        {
+            free( sids ); free( lens );
+            return STATUS_ACCESS_VIOLATION;
+        }
+        sids[i] = sid;
+        lens[i] = slen;
+        total += slen;
+        if (total > 0x10000000ULL)
+        {
+            free( sids ); free( lens );
+            return STATUS_INVALID_PARAMETER;
+        }
+    }
+
+    if (!(buf = malloc( (SIZE_T)total )))
+    {
+        free( sids ); free( lens );
+        return STATUS_NO_MEMORY;
+    }
+    for (i = 0, p = buf; i < count; i++)
+    {
+        memcpy( p, sids[i], lens[i] );
+        p += lens[i];
+    }
+
+    free( sids );
+    free( lens );
+    *out_buf = buf;
+    *out_len = (data_size_t)total;
+    return STATUS_SUCCESS;
+}
+
 /***********************************************************************
  *             NtFilterToken  (NTDLL.@)
  */
 NTSTATUS WINAPI NtFilterToken( HANDLE token, ULONG flags, TOKEN_GROUPS *disable_sids,
                                TOKEN_PRIVILEGES *privileges, TOKEN_GROUPS *restrict_sids, HANDLE *new_token )
 {
-    data_size_t privileges_len = 0;
-    data_size_t disable_len = 0;
-    data_size_t restrict_len = 0;
+    data_size_t privileges_len = 0, disable_len = 0, restrict_len = 0;
     BYTE *disable_buf = NULL, *restrict_buf = NULL;
+    ULONG restrict_count = 0;
     unsigned int status;
 
     TRACE( "%p %#x %p %p %p %p\n", token, flags, disable_sids, privileges,
            restrict_sids, new_token );
 
-    if (!new_token || !virtual_check_buffer_for_write( new_token, sizeof(*new_token) ))
-        return STATUS_ACCESS_VIOLATION;
+    if (!new_token) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)new_token & (sizeof(HANDLE) - 1))
         return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( new_token, sizeof(*new_token) ))
+        return STATUS_ACCESS_VIOLATION;
     *new_token = 0;
 
     if (flags & ~(DISABLE_MAX_PRIVILEGE | SANDBOX_INERT | LUA_TOKEN | WRITE_RESTRICTED))
         return STATUS_INVALID_PARAMETER;
-    if ((flags & WRITE_RESTRICTED) && (!restrict_sids || !restrict_sids->GroupCount))
-        return STATUS_INVALID_PARAMETER;
 
     if (privileges)
     {
+        ULONG pcount;
         if (!virtual_check_buffer_for_read( privileges, FIELD_OFFSET( TOKEN_PRIVILEGES, Privileges ) ))
             return STATUS_ACCESS_VIOLATION;
-        privileges_len = privileges->PrivilegeCount * sizeof(LUID_AND_ATTRIBUTES);
+        pcount = privileges->PrivilegeCount;
+        if (pcount > 0x10000) return STATUS_INVALID_PARAMETER;
+        privileges_len = pcount * sizeof(LUID_AND_ATTRIBUTES);
         if (privileges_len && !virtual_check_buffer_for_read( privileges->Privileges, privileges_len ))
             return STATUS_ACCESS_VIOLATION;
     }
 
-    if (disable_sids)
-    {
-        DWORD len, i;
-        BYTE *tmp;
+    if ((status = capture_token_groups( disable_sids, &disable_buf, &disable_len, NULL )))
+        return status;
 
-        if (!virtual_check_buffer_for_read( disable_sids, offsetof( TOKEN_GROUPS, Groups[0] ) ))
-            return STATUS_ACCESS_VIOLATION;
-        for (i = 0; i < disable_sids->GroupCount; i++)
-        {
-            SID *sid = disable_sids->Groups[i].Sid;
-            if (!sid || !virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) ))
-                return STATUS_ACCESS_VIOLATION;
-            disable_len += offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
-        }
-        if (disable_len)
-        {
-            if (!(disable_buf = malloc( disable_len ))) return STATUS_NO_MEMORY;
-            for (i = 0, tmp = disable_buf; i < disable_sids->GroupCount; i++, tmp += len)
-            {
-                SID *sid = disable_sids->Groups[i].Sid;
-                len = offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
-                memcpy( tmp, sid, len );
-            }
-        }
+    if ((status = capture_token_groups( restrict_sids, &restrict_buf, &restrict_len, &restrict_count )))
+    {
+        free( disable_buf );
+        return status;
     }
 
-    if (restrict_sids)
+    if ((flags & WRITE_RESTRICTED) && !restrict_count)
     {
-        DWORD len, i;
-        BYTE *tmp;
-
-        if (!virtual_check_buffer_for_read( restrict_sids, offsetof( TOKEN_GROUPS, Groups[0] ) ))
-        {
-            free( disable_buf );
-            return STATUS_ACCESS_VIOLATION;
-        }
-        for (i = 0; i < restrict_sids->GroupCount; i++)
-        {
-            SID *sid = restrict_sids->Groups[i].Sid;
-            if (!sid || !virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) ))
-            {
-                free( disable_buf );
-                return STATUS_ACCESS_VIOLATION;
-            }
-            restrict_len += offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
-        }
-        if (restrict_len)
-        {
-            if (!(restrict_buf = malloc( restrict_len )))
-            {
-                free( disable_buf );
-                return STATUS_NO_MEMORY;
-            }
-            for (i = 0, tmp = restrict_buf; i < restrict_sids->GroupCount; i++, tmp += len)
-            {
-                SID *sid = restrict_sids->Groups[i].Sid;
-                len = offsetof( SID, SubAuthority[sid->SubAuthorityCount] );
-                memcpy( tmp, sid, len );
-            }
-        }
+        free( restrict_buf );
+        free( disable_buf );
+        return STATUS_INVALID_PARAMETER;
     }
 
     SERVER_START_REQ( filter_token )
@@ -1864,6 +1995,53 @@ NTSTATUS WINAPI NtImpersonateAnonymousToken( HANDLE thread )
 }
 
 
+static BOOL probe_sid_for_read( const SID *sid )
+{
+    BYTE sub;
+    if (!sid) return TRUE;
+    if (!virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[0] ) )) return FALSE;
+    sub = sid->SubAuthorityCount;
+    if (sub > SID_MAX_SUB_AUTHORITIES) return TRUE;
+    return virtual_check_buffer_for_read( sid, offsetof( SID, SubAuthority[sub] ) );
+}
+
+static BOOL probe_acl_for_read( const ACL *acl )
+{
+    WORD sz;
+    if (!acl) return TRUE;
+    if (!virtual_check_buffer_for_read( acl, sizeof(*acl) )) return FALSE;
+    sz = acl->AclSize;
+    if (sz < sizeof(*acl)) return TRUE;
+    return virtual_check_buffer_for_read( acl, sz );
+}
+
+static BOOL probe_security_descriptor_for_read( const void *descr )
+{
+    const SECURITY_DESCRIPTOR_RELATIVE *rel = descr;
+    if (!descr || !virtual_check_buffer_for_read( descr, sizeof(*rel) )) return FALSE;
+    if (rel->Revision != SECURITY_DESCRIPTOR_REVISION) return TRUE;
+    if (rel->Control & SE_SELF_RELATIVE)
+    {
+        if (rel->Owner && !probe_sid_for_read( (const SID *)((const BYTE *)rel + rel->Owner) )) return FALSE;
+        if (rel->Group && !probe_sid_for_read( (const SID *)((const BYTE *)rel + rel->Group) )) return FALSE;
+        if ((rel->Control & SE_DACL_PRESENT) && rel->Dacl &&
+            !probe_acl_for_read( (const ACL *)((const BYTE *)rel + rel->Dacl) )) return FALSE;
+        if ((rel->Control & SE_SACL_PRESENT) && rel->Sacl &&
+            !probe_acl_for_read( (const ACL *)((const BYTE *)rel + rel->Sacl) )) return FALSE;
+        return TRUE;
+    }
+    else
+    {
+        const SECURITY_DESCRIPTOR *abs = descr;
+        if (!virtual_check_buffer_for_read( abs, sizeof(*abs) )) return FALSE;
+        if (!probe_sid_for_read( abs->Owner )) return FALSE;
+        if (!probe_sid_for_read( abs->Group )) return FALSE;
+        if ((abs->Control & SE_DACL_PRESENT) && !probe_acl_for_read( abs->Dacl )) return FALSE;
+        if ((abs->Control & SE_SACL_PRESENT) && !probe_acl_for_read( abs->Sacl )) return FALSE;
+        return TRUE;
+    }
+}
+
 /***********************************************************************
  *             NtAccessCheck  (NTDLL.@)
  */
@@ -1881,6 +2059,7 @@ NTSTATUS WINAPI NtAccessCheck( PSECURITY_DESCRIPTOR descr, HANDLE token, ACCESS_
            descr, token, access, mapping, privs, retlen, access_granted, access_status );
 
     if (!descr || !mapping || !privs || !retlen || !access_granted || !access_status ||
+        !probe_security_descriptor_for_read( descr ) ||
         !virtual_check_buffer_for_read( mapping, sizeof(*mapping) ) ||
         !virtual_check_buffer_for_write( retlen, sizeof(*retlen) ) ||
         !virtual_check_buffer_for_write( access_granted, sizeof(*access_granted) ) ||
@@ -2054,7 +2233,7 @@ NTSTATUS WINAPI NtSetSecurityObject( HANDLE handle, SECURITY_INFORMATION info, P
 
     TRACE( "%p 0x%08x %p\n", handle, info, descr );
 
-    if (!descr || !virtual_check_buffer_for_read( descr, sizeof(SECURITY_DESCRIPTOR_RELATIVE) ))
+    if (!probe_security_descriptor_for_read( descr ))
     {
         sd_status = STATUS_ACCESS_VIOLATION;
     }

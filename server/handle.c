@@ -459,7 +459,7 @@ struct object *get_handle_obj( struct process *process, obj_handle_t handle,
     if (!(obj = get_magic_handle( process, handle )))
     {
         if (current && process == current->process && handle == 0xfffffffb &&
-            ops && ops->type == &token_type)
+            (!ops || ops->type == &token_type))
         {
             set_error( STATUS_NO_TOKEN );
             return NULL;
@@ -597,7 +597,7 @@ obj_handle_t duplicate_handle( struct process *src, obj_handle_t src_handle, str
     if (access & ~src_access)
     {
         if ((current->token && !check_object_access( current->token, obj, &access )) ||
-            !check_object_access( dst->token, obj, &access ))
+            (dst && !check_object_access( dst->token, obj, &access )))
         {
             release_object( obj );
             return 0;
@@ -605,6 +605,14 @@ obj_handle_t duplicate_handle( struct process *src, obj_handle_t src_handle, str
 
         if (options & DUPLICATE_MAKE_GLOBAL)
             res = alloc_global_handle( obj, access );
+        else if ((options & DUPLICATE_CLOSE_SOURCE) && src == dst &&
+                 entry && !(entry->access & RESERVED_CLOSE_PROTECT))
+        {
+            if (attr & OBJ_INHERIT) access |= RESERVED_INHERIT;
+            if (attr & OBJ_PROTECT_CLOSE) access |= RESERVED_CLOSE_PROTECT;
+            entry->access = access;
+            res = src_handle;
+        }
         else
             res = alloc_handle_no_access_check( dst, obj, access, attr );
     }
@@ -624,7 +632,7 @@ obj_handle_t duplicate_handle( struct process *src, obj_handle_t src_handle, str
             res = alloc_handle_entry( dst, obj, access, attr );
     }
 
-    if (res)
+    if (res && dst)
     {
         if (options & DUPLICATE_SAME_ATTRIBUTES)
             set_handle_flags( dst, res, ~0u, src_flags );
@@ -687,25 +695,23 @@ DECL_HANDLER(set_handle_info)
 DECL_HANDLER(dup_handle)
 {
     struct process *src, *dst = NULL;
+    unsigned int options = req->options & (DUPLICATE_CLOSE_SOURCE | DUPLICATE_SAME_ACCESS |
+                                           DUPLICATE_SAME_ATTRIBUTES | DUPLICATE_MAKE_GLOBAL);
 
     reply->handle = 0;
     if (!(src = get_process_from_handle( req->src_process, PROCESS_DUP_HANDLE ))) return;
 
-    if (!(req->options & DUPLICATE_SAME_ACCESS) && (req->access & 0x0ce00000))
+    if (options & DUPLICATE_MAKE_GLOBAL)
     {
-        set_error( STATUS_ACCESS_DENIED );
-        release_object( src );
-        return;
-    }
-
-    if (req->options & DUPLICATE_MAKE_GLOBAL)
-    {
-        reply->handle = duplicate_handle( src, req->src_handle, NULL,
-                                          req->access, req->attributes, req->options );
+        if (!(options & DUPLICATE_SAME_ACCESS) && (req->access & 0x0ce00000))
+            set_error( STATUS_ACCESS_DENIED );
+        else
+            reply->handle = duplicate_handle( src, req->src_handle, NULL,
+                                              req->access, req->attributes, options );
     }
     else if (!req->dst_process)
     {
-        if (req->options & DUPLICATE_CLOSE_SOURCE)
+        if (options & DUPLICATE_CLOSE_SOURCE)
         {
             if (!get_magic_handle( src, req->src_handle ))
             {
@@ -719,13 +725,16 @@ DECL_HANDLER(dup_handle)
     }
     else if ((dst = get_process_from_handle( req->dst_process, PROCESS_DUP_HANDLE )))
     {
-        reply->handle = duplicate_handle( src, req->src_handle, dst,
-                                          req->access, req->attributes, req->options );
+        if (!(options & DUPLICATE_SAME_ACCESS) && (req->access & 0x0ce00000))
+            set_error( STATUS_ACCESS_DENIED );
+        else
+            reply->handle = duplicate_handle( src, req->src_handle, dst,
+                                              req->access, req->attributes, options );
         release_object( dst );
     }
 
     /* close the handle no matter what happened (ignoring close status) */
-    if ((req->options & DUPLICATE_CLOSE_SOURCE) && (src != dst || req->src_handle != reply->handle))
+    if ((options & DUPLICATE_CLOSE_SOURCE) && (src != dst || req->src_handle != reply->handle))
     {
         unsigned int saved_err = get_error();
         if (!get_magic_handle( src, req->src_handle ))

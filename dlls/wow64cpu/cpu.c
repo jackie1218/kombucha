@@ -160,17 +160,25 @@ static void copy_context_64to32( I386_CONTEXT *ctx32, DWORD flags, AMD64_CONTEXT
     {
         *(XSAVE_FORMAT *)ctx32->ExtendedRegisters = ctx64->FltSave;
     }
-    if ((flags & CONTEXT_I386_XSTATE) && (ctx64->ContextFlags & CONTEXT_XSTATE) == CONTEXT_XSTATE)
+    if (flags & CONTEXT_I386_XSTATE)
     {
-        CONTEXT_EX *src_ex = (CONTEXT_EX *)(ctx64 + 1);
-        CONTEXT_EX *dst_ex = (CONTEXT_EX *)(ctx32 + 1);
-        if (src_ex->XState.Length >= sizeof(XSAVE_AREA_HEADER) &&
-            dst_ex->XState.Length >= src_ex->XState.Length)
+        if ((ctx64->ContextFlags & CONTEXT_XSTATE) == CONTEXT_XSTATE)
         {
-            memcpy( (char *)dst_ex + dst_ex->XState.Offset,
-                    (const char *)src_ex + src_ex->XState.Offset,
-                    src_ex->XState.Length );
-            dst_ex->XState.Length = src_ex->XState.Length;
+            CONTEXT_EX *src_ex = (CONTEXT_EX *)(ctx64 + 1);
+            CONTEXT_EX *dst_ex = (CONTEXT_EX *)(ctx32 + 1);
+            if (src_ex->XState.Length >= sizeof(XSAVE_AREA_HEADER) &&
+                src_ex->XState.Length <= 4096 &&
+                dst_ex->XState.Length >= src_ex->XState.Length)
+            {
+                memcpy( (char *)dst_ex + dst_ex->XState.Offset,
+                        (const char *)src_ex + src_ex->XState.Offset,
+                        src_ex->XState.Length );
+                dst_ex->XState.Length = src_ex->XState.Length;
+            }
+            else
+            {
+                ctx32->ContextFlags &= ~CONTEXT_I386_XSTATE;
+            }
         }
         else
         {
@@ -457,20 +465,20 @@ NTSTATUS WINAPI BTCpuResetToConsistentState( EXCEPTION_POINTERS *ptrs )
             wow_xctx.ex.All.Offset = wow_xctx.ex.Legacy.Offset;
             wow_xctx.ex.All.Length = (ULONG)((dst_xs + src_ex->XState.Length) - (BYTE *)&wow_xctx.c);
 
-            copy_context_64to32( &wow_xctx.c, CONTEXT_I386_ALL | CONTEXT_I386_XSTATE, context );
+            copy_context_64to32( &wow_xctx.c, (CONTEXT_I386_ALL & ~CONTEXT_I386_DEBUG_REGISTERS) | CONTEXT_I386_XSTATE, context );
             wow_xctx.c.EFlags &= ~(0x100|0x40000);
             BTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, &wow_xctx.c );
         }
         else
         {
-            copy_context_64to32( &wow_context, CONTEXT_I386_ALL, context );
+            copy_context_64to32( &wow_context, CONTEXT_I386_ALL & ~CONTEXT_I386_DEBUG_REGISTERS, context );
             wow_context.EFlags &= ~(0x100|0x40000);
             BTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, &wow_context );
         }
     }
     else
     {
-        copy_context_64to32( &wow_context, CONTEXT_I386_ALL, context );
+        copy_context_64to32( &wow_context, CONTEXT_I386_ALL & ~CONTEXT_I386_DEBUG_REGISTERS, context );
         wow_context.EFlags &= ~(0x100|0x40000);
         BTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, &wow_context );
     }

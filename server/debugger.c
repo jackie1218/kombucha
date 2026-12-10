@@ -321,7 +321,7 @@ static bool debug_obj_init( struct object *obj, const void *init_data )
 static int debug_obj_close_handle( struct object *obj, struct process *process, obj_handle_t handle )
 {
     struct debug_obj *debug_obj = (struct debug_obj *)obj;
-    if (obj->handle_count <= 1)
+    if (obj->handle_count <= 1 && !obj->is_permanent)
     {
         debug_obj->deleting = 1;
         if (debug_obj->sync) signal_sync( debug_obj->sync );
@@ -403,13 +403,13 @@ static int continue_debug_event( struct debug_obj *debug_obj, struct process *pr
                 resume_process( process );
                 if (status == DBG_TERMINATE_THREAD)
                 {
-                    thread->exit_code = STATUS_DEBUGGER_INACTIVE;
+                    thread->exit_code = DBG_TERMINATE_THREAD;
                     kill_thread( thread, 1 );
                 }
                 else if (status == DBG_TERMINATE_PROCESS)
                 {
-                    process->exit_code = STATUS_DEBUGGER_INACTIVE;
                     kill_process( process, 1 );
+                    process->exit_code = DBG_TERMINATE_PROCESS;
                 }
                 return 1;
             }
@@ -649,7 +649,7 @@ DECL_HANDLER(debug_process)
         {
             if (debug_obj->deleting)
                 set_error( STATUS_DEBUGGER_INACTIVE );
-            else if (!process->running_threads || list_empty( &process->thread_list ))
+            else if (process->is_terminating || !process->running_threads || list_empty( &process->thread_list ))
                 set_error( STATUS_PROCESS_IS_TERMINATING );
             else if (process->debug_obj)
                 set_error( STATUS_PORT_ALREADY_SET );

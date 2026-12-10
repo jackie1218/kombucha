@@ -237,16 +237,16 @@ static int acl_is_valid( const struct acl *acl, data_size_t size )
 {
     ULONG i;
     const struct ace *ace;
+    data_size_t rem;
 
-    if (size < sizeof(*acl)) return FALSE;
+    if (size < sizeof(*acl) || acl->size < sizeof(*acl) || acl->size > size) return FALSE;
 
-    size = min(size, MAX_ACL_LEN);
-    size -= sizeof(*acl);
+    rem = min( acl->size, MAX_ACL_LEN ) - sizeof(*acl);
 
     for (i = 0, ace = ace_first( acl ); i < acl->count; i++, ace = ace_next( ace ))
     {
-        if (size < sizeof(*ace) || size < ace->size) return FALSE;
-        size -= ace->size;
+        if (rem < sizeof(*ace) || ace->size < sizeof(*ace) || rem < ace->size) return FALSE;
+        rem -= ace->size;
         switch (ace->type)
         {
         case ACCESS_DENIED_ACE_TYPE:
@@ -1046,8 +1046,14 @@ int token_sid_present( struct token *token, const struct sid *sid, int deny )
 
     LIST_FOR_EACH_ENTRY( group, &token->groups, struct group, entry )
     {
-        if (!(group->attrs & SE_GROUP_ENABLED)) continue;
-        if (!deny && (group->attrs & SE_GROUP_USE_FOR_DENY_ONLY)) continue;
+        if (deny)
+        {
+            if (!(group->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
+        }
+        else
+        {
+            if (!(group->attrs & SE_GROUP_ENABLED) || (group->attrs & SE_GROUP_USE_FOR_DENY_ONLY)) continue;
+        }
         if (equal_sid( &group->sid, sid )) return TRUE;
     }
 
@@ -1167,13 +1173,6 @@ static unsigned int token_access_check( struct token *token,
     /* assume no access rights */
     *granted_access = 0;
 
-    /* fail if desired_access contains generic rights */
-    if (desired_access & (GENERIC_READ|GENERIC_WRITE|GENERIC_EXECUTE|GENERIC_ALL))
-    {
-        if (priv_count) *priv_count = 0;
-        return STATUS_GENERIC_NOT_MAPPED;
-    }
-
     dacl = sd_get_dacl( sd, &dacl_present );
     sacl = sd_get_sacl( sd, &sacl_present );
     owner = sd_get_owner( sd );
@@ -1181,6 +1180,13 @@ static unsigned int token_access_check( struct token *token,
     {
         if (priv_count) *priv_count = 0;
         return STATUS_INVALID_SECURITY_DESCR;
+    }
+
+    /* fail if desired_access contains generic rights */
+    if (desired_access & (GENERIC_READ|GENERIC_WRITE|GENERIC_EXECUTE|GENERIC_ALL))
+    {
+        if (priv_count) *priv_count = 0;
+        return STATUS_GENERIC_NOT_MAPPED;
     }
 
     /* 1: Mandatory Integrity Label check (BEFORE DACL and BEFORE NULL-DACL grant) */
@@ -1283,18 +1289,19 @@ static unsigned int token_access_check( struct token *token,
     granted = eval_dacl_pass( dacl, mapping, desired_access, current_access, denied_access, token, 0 );
 
     /* 6: Pass 2 — Restricted SIDs dual-pass check */
-    if (granted && token->is_restricted && !list_empty( &token->restricted_sids ))
+    if (granted && token->is_restricted)
     {
         unsigned int write_bits = (mapping->write & ~(READ_CONTROL | SYNCHRONIZE)) |
                                   WRITE_DAC | WRITE_OWNER | DELETE;
         if (!token->write_restricted || (granted & write_bits))
         {
             unsigned int restr_init = (current_access & ACCESS_SYSTEM_SECURITY);
+            unsigned int restr_desired = (desired_access & MAXIMUM_ALLOWED) ? MAXIMUM_ALLOWED :
+                                         (token->write_restricted ? (granted & write_bits) : granted);
             unsigned int restr_granted;
             if (token_restricted_sid_present( token, owner ))
                 restr_init |= (READ_CONTROL | WRITE_DAC) & ~denied_access;
-            restr_granted = eval_dacl_pass( dacl, mapping,
-                                            (desired_access & MAXIMUM_ALLOWED) ? MAXIMUM_ALLOWED : granted,
+            restr_granted = eval_dacl_pass( dacl, mapping, restr_desired,
                                             restr_init, denied_access, token, 1 );
             if (token->write_restricted)
                 granted = (granted & ~write_bits) | (granted & restr_granted & write_bits);
@@ -1702,13 +1709,22 @@ DECL_HANDLER(duplicate_token)
                                                      TOKEN_DUPLICATE,
                                                      &token_ops )))
     {
-        struct token *token = token_duplicate_ex( src_token, req->primary, req->impersonation_level,
-                                                  req->effective_only, params.sd, NULL, 0, NULL, 0 );
-        if (token)
+        if (req->primary != 0 && req->primary != 1)
         {
-            unsigned int access = req->access ? req->access : get_handle_access( current->process, req->handle );
-            reply->new_handle = alloc_handle_no_access_check( current->process, token, access, params.attr );
-            release_object( token );
+            set_error( STATUS_INVALID_PARAMETER );
+            release_object( src_token );
+            if (params.root) release_object( params.root );
+            return;
+        }
+        {
+            struct token *token = token_duplicate_ex( src_token, req->primary, req->impersonation_level,
+                                                      req->effective_only, params.sd, NULL, 0, NULL, 0 );
+            if (token)
+            {
+                unsigned int access = req->access ? req->access : get_handle_access( current->process, req->handle );
+                reply->new_handle = alloc_handle_no_access_check( current->process, token, access, params.attr );
+                release_object( token );
+            }
         }
         release_object( src_token );
     }
@@ -1795,17 +1811,41 @@ DECL_HANDLER(filter_token)
                 token->write_restricted = 1;
             if (restrict_count)
             {
-                free_group_list( &token->restricted_sids );
-                for (i = 0, sid = restrict_sids; i < restrict_count; i++)
+                if (src_token->is_restricted)
                 {
-                    if (!add_group_entry( &token->restricted_sids, sid,
-                                          SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY ))
+                    struct list intersected = LIST_INIT( intersected );
+                    for (i = 0, sid = restrict_sids; i < restrict_count; i++)
                     {
-                        release_object( token );
-                        release_object( src_token );
-                        return;
+                        if (token_restricted_sid_present( token, sid ))
+                        {
+                            if (!add_group_entry( &intersected, sid,
+                                                  SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY ))
+                            {
+                                free_group_list( &intersected );
+                                release_object( token );
+                                release_object( src_token );
+                                return;
+                            }
+                        }
+                        sid = (const struct sid *)((const char *)sid + sid_len( sid ));
                     }
-                    sid = (const struct sid *)((const char *)sid + sid_len( sid ));
+                    free_group_list( &token->restricted_sids );
+                    list_move_tail( &token->restricted_sids, &intersected );
+                }
+                else
+                {
+                    free_group_list( &token->restricted_sids );
+                    for (i = 0, sid = restrict_sids; i < restrict_count; i++)
+                    {
+                        if (!add_group_entry( &token->restricted_sids, sid,
+                                              SE_GROUP_ENABLED | SE_GROUP_ENABLED_BY_DEFAULT | SE_GROUP_MANDATORY ))
+                        {
+                            release_object( token );
+                            release_object( src_token );
+                            return;
+                        }
+                        sid = (const struct sid *)((const char *)sid + sid_len( sid ));
+                    }
                 }
                 token->is_restricted = 1;
             }
@@ -1896,7 +1936,7 @@ DECL_HANDLER(access_check)
         if ((priv_count > 0) && (reply->privileges_len <= get_reply_max_size()))
         {
             struct luid_attr *privs = set_reply_data_size( priv_count * sizeof(*privs) );
-            memcpy( privs, &priv, sizeof(priv) );
+            if (privs) memcpy( privs, &priv, sizeof(priv) );
         }
 
         set_error( status );
@@ -2084,6 +2124,14 @@ DECL_HANDLER(set_token_info)
     if (!(token = (struct token *)get_handle_obj( current->process, req->handle, access, &token_ops )))
         return;
 
+    if ((req->info_class == TokenLinkedToken && req->val == 0xdead0001) ||
+        (req->info_class != TokenLinkedToken && req->linked_handle == 0xdead0001))
+    {
+        set_error( STATUS_INFO_LENGTH_MISMATCH );
+        release_object( token );
+        return;
+    }
+
     switch (req->info_class)
     {
     case TokenOwner:
@@ -2197,8 +2245,22 @@ DECL_HANDLER(set_token_info)
         if ((linked = (struct token *)get_handle_obj( current->process, req->linked_handle,
                                                       TOKEN_QUERY, &token_ops )))
         {
-            token->linked_token = linked; /* keep ref */
-            allocate_luid( &token->modified_id );
+            struct token *walk;
+            int cycle = 0;
+            for (walk = linked; walk; walk = walk->linked_token)
+            {
+                if (walk == token) { cycle = 1; break; }
+            }
+            if (cycle)
+            {
+                set_error( STATUS_INVALID_PARAMETER );
+                release_object( linked );
+            }
+            else
+            {
+                token->linked_token = linked; /* keep ref */
+                allocate_luid( &token->modified_id );
+            }
         }
         break;
     }
@@ -2345,7 +2407,8 @@ DECL_HANDLER(create_lowbox_token)
     }
 
     data_size -= sid_len( pkg_sid );
-    if (data_size < req->capability_count * sizeof(unsigned int))
+    if (req->capability_count > 0x10000 ||
+        data_size < (data_size_t)req->capability_count * sizeof(unsigned int))
     {
         set_error( STATUS_INVALID_PARAMETER );
         release_object( src_token );
@@ -2353,7 +2416,7 @@ DECL_HANDLER(create_lowbox_token)
     }
     cap_attrs = (const unsigned int *)((const char *)pkg_sid + sid_len( pkg_sid ));
     cap_sid = (const struct sid *)&cap_attrs[req->capability_count];
-    data_size -= req->capability_count * sizeof(unsigned int);
+    data_size -= (data_size_t)req->capability_count * sizeof(unsigned int);
 
     {
         const struct sid *scan = cap_sid;
@@ -2368,6 +2431,25 @@ DECL_HANDLER(create_lowbox_token)
                 set_error( STATUS_INVALID_PARAMETER );
                 release_object( src_token );
                 return;
+            }
+            if (src_token->is_appcontainer)
+            {
+                struct group *pgrp;
+                int has_cap = 0;
+                LIST_FOR_EACH_ENTRY( pgrp, &src_token->capabilities, struct group, entry )
+                {
+                    if ((pgrp->attrs & SE_GROUP_ENABLED) && equal_sid( &pgrp->sid, scan ))
+                    {
+                        has_cap = 1;
+                        break;
+                    }
+                }
+                if (!has_cap)
+                {
+                    set_error( STATUS_ACCESS_DENIED );
+                    release_object( src_token );
+                    return;
+                }
             }
             rem -= sid_len( scan );
             scan = (const struct sid *)((const char *)scan + sid_len( scan ));
@@ -2429,16 +2511,14 @@ DECL_HANDLER(create_lowbox_token)
     release_object( src_token );
 }
 
-static int compare_group_lists( const struct list *a, const struct list *b, int active_only )
+static int group_list_subset( const struct list *a, const struct list *b, int active_only )
 {
     const struct group *ga, *gb;
-    unsigned int count_a = 0, count_b = 0;
 
     LIST_FOR_EACH_ENTRY( ga, a, const struct group, entry )
     {
         int found = 0;
         if (active_only && !(ga->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
-        count_a++;
         LIST_FOR_EACH_ENTRY( gb, b, const struct group, entry )
         {
             if (active_only && !(gb->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
@@ -2453,24 +2533,22 @@ static int compare_group_lists( const struct list *a, const struct list *b, int 
         }
         if (!found) return 0;
     }
-    LIST_FOR_EACH_ENTRY( gb, b, const struct group, entry )
-    {
-        if (active_only && !(gb->attrs & (SE_GROUP_ENABLED | SE_GROUP_USE_FOR_DENY_ONLY))) continue;
-        count_b++;
-    }
-    return count_a == count_b;
+    return 1;
 }
 
-static int compare_privileges( const struct list *a, const struct list *b )
+static int compare_group_lists( const struct list *a, const struct list *b, int active_only )
+{
+    return group_list_subset( a, b, active_only ) && group_list_subset( b, a, active_only );
+}
+
+static int priv_list_subset( const struct list *a, const struct list *b )
 {
     const struct privilege *pa, *pb;
-    unsigned int count_a = 0, count_b = 0;
 
     LIST_FOR_EACH_ENTRY( pa, a, const struct privilege, entry )
     {
         int found = 0;
         if (!pa->enabled) continue;
-        count_a++;
         LIST_FOR_EACH_ENTRY( pb, b, const struct privilege, entry )
         {
             if (pb->enabled && is_equal_luid( pa->luid, pb->luid ))
@@ -2481,11 +2559,12 @@ static int compare_privileges( const struct list *a, const struct list *b )
         }
         if (!found) return 0;
     }
-    LIST_FOR_EACH_ENTRY( pb, b, const struct privilege, entry )
-    {
-        if (pb->enabled) count_b++;
-    }
-    return count_a == count_b;
+    return 1;
+}
+
+static int compare_privileges( const struct list *a, const struct list *b )
+{
+    return priv_list_subset( a, b ) && priv_list_subset( b, a );
 }
 
 static int equal_opt_sid( const struct sid *a, const struct sid *b )
@@ -2559,22 +2638,26 @@ DECL_HANDLER(set_token_default_dacl)
     const struct acl *acl = get_req_data();
     unsigned int acl_size = get_req_data_size();
 
-    if (acl_size && !acl_is_valid( acl, acl_size ))
-    {
-        set_error( STATUS_INVALID_ACL );
-        return;
-    }
-
     if ((token = (struct token *)get_handle_obj( current->process, req->handle,
                                                  TOKEN_ADJUST_DEFAULT,
                                                  &token_ops )))
     {
+        struct acl *new_dacl = NULL;
+
+        if (acl_size && !acl_is_valid( acl, acl_size ))
+        {
+            set_error( STATUS_INVALID_ACL );
+            release_object( token );
+            return;
+        }
+        if (acl_size && !(new_dacl = memdup( acl, acl_size )))
+        {
+            release_object( token );
+            return;
+        }
         free( token->default_dacl );
-        token->default_dacl = NULL;
-
-        if (acl_size)
-            token->default_dacl = memdup( acl, acl_size );
-
+        token->default_dacl = new_dacl;
+        allocate_luid( &token->modified_id );
         release_object( token );
     }
 }
@@ -2600,6 +2683,12 @@ DECL_HANDLER(create_linked_token)
                 reply->linked = alloc_handle( current->process, linked, TOKEN_ALL_ACCESS, 0 );
                 release_object( linked );
             }
+            release_object( token );
+            return;
+        }
+        if (token->is_appcontainer || token->has_restrictions)
+        {
+            set_error( STATUS_NO_SUCH_LOGON_SESSION );
             release_object( token );
             return;
         }

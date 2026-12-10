@@ -700,8 +700,6 @@ DECL_HANDLER(associate_wait_completion_packet)
 
     if (target->ops->get_sync)
         sync = target->ops->get_sync( target );
-    else if (target->ops->add_queue && target->ops->signaled)
-        sync = grab_object( target );
     else
     {
         set_error( STATUS_OBJECT_TYPE_MISMATCH );

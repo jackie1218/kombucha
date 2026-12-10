@@ -480,6 +480,18 @@ static bool has_prefix_ci( struct unicode_str str, const WCHAR *prefix, data_siz
     return !memicmp_strW( str.str, prefix, prefix_len / sizeof(WCHAR) );
 }
 
+static bool is_exact_or_subpath_ci( struct unicode_str str, const WCHAR *prefix, data_size_t prefix_len )
+{
+    if (str.len < prefix_len) return false;
+    if (memicmp_strW( str.str, prefix, prefix_len / sizeof(WCHAR) )) return false;
+    return str.len == prefix_len || str.str[prefix_len / sizeof(WCHAR)] == '\\';
+}
+
+static bool is_exact_name_ci( struct unicode_str str, const WCHAR *name, data_size_t name_len )
+{
+    return str.len == name_len && !memicmp_strW( str.str, name, name_len / sizeof(WCHAR) );
+}
+
 /* Wine emulates NtGetNlsSectionPtr (\NLS\), DefineDosDeviceW (\DosDevices\), smss (\KnownDlls),
  * and ntoskrnl IoCreateSymbolicLink (\??\, \GLOBAL??\) from processes without SeCreatePermanentPrivilege. */
 static bool is_wine_internal_permanent_path( const struct object_params *params )
@@ -489,7 +501,11 @@ static bool is_wine_internal_permanent_path( const struct object_params *params 
     static const WCHAR qqW[] = {'\\','?','?','\\'};
     static const WCHAR globalqqW[] = {'\\','G','L','O','B','A','L','?','?','\\'};
     static const WCHAR knowndllsW[] = {'\\','K','n','o','w','n','D','l','l','s'};
+    static const WCHAR knowndlls32W[] = {'\\','K','n','o','w','n','D','l','l','s','3','2'};
+    static const WCHAR knowndllsarm32W[] = {'\\','K','n','o','w','n','D','l','l','s','A','r','m','3','2'};
     static const WCHAR knowndlls_nameW[] = {'K','n','o','w','n','D','l','l','s'};
+    static const WCHAR knowndlls32_nameW[] = {'K','n','o','w','n','D','l','l','s','3','2'};
+    static const WCHAR knowndllsarm32_nameW[] = {'K','n','o','w','n','D','l','l','s','A','r','m','3','2'};
 
     if (!params->root)
     {
@@ -500,13 +516,18 @@ static bool is_wine_internal_permanent_path( const struct object_params *params 
              has_prefix_ci( params->name, qqW, sizeof(qqW) ) ||
              has_prefix_ci( params->name, globalqqW, sizeof(globalqqW) )))
             return true;
-        if (has_prefix_ci( params->name, knowndllsW, sizeof(knowndllsW) ))
+        if (is_exact_or_subpath_ci( params->name, knowndllsW, sizeof(knowndllsW) ) ||
+            is_exact_or_subpath_ci( params->name, knowndlls32W, sizeof(knowndlls32W) ) ||
+            is_exact_or_subpath_ci( params->name, knowndllsarm32W, sizeof(knowndllsarm32W) ))
             return true;
     }
-    else if (params->root->name)
+    else if (params->root->name &&
+             (!params->root->name->parent || !params->root->name->parent->name))
     {
         struct unicode_str root_name = { params->root->name->name, params->root->name->len };
-        if (has_prefix_ci( root_name, knowndlls_nameW, sizeof(knowndlls_nameW) ))
+        if (is_exact_name_ci( root_name, knowndlls_nameW, sizeof(knowndlls_nameW) ) ||
+            is_exact_name_ci( root_name, knowndlls32_nameW, sizeof(knowndlls32_nameW) ) ||
+            is_exact_name_ci( root_name, knowndllsarm32_nameW, sizeof(knowndllsarm32_nameW) ))
             return true;
     }
     return false;

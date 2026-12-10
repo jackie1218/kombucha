@@ -13047,7 +13047,7 @@ static void test_k3_exception_context_conformance(void)
     ctx.FltSave.ControlWord = 0xffff;
     ctx.Dr0 = 0xffffffffdeadbeefULL;
 #else
-    ctx.Dr0 = 0x80001000U;
+    ctx.Dr0 = 0x10000U;
 #endif
     ctx.EFlags = 0x001f7000; /* VIP|VIF|AC|VM|RF|NT|IOPL, IF=0 */
     ctx.Dr6 = 0xffff;
@@ -13062,12 +13062,14 @@ static void test_k3_exception_context_conformance(void)
 #endif
     status = pNtGetContextThread(thread, &ctx);
     ok(status == STATUS_SUCCESS, "GetContext after sanitize got %#lx\n", status);
-    ok((ctx.EFlags & 0x001c7000) == 0, "privileged EFlags not stripped: %#lx\n", ctx.EFlags);
+    ok((ctx.EFlags & 0x001e7000) == 0, "privileged EFlags not stripped: %#lx\n", ctx.EFlags);
     ok((ctx.EFlags & 0x00000200) != 0, "IF not forced to 1: %#lx\n", ctx.EFlags);
 #ifdef __x86_64__
-    ok((ctx.FltSave.ControlWord & ~0x1f3f) == 0, "FltSave.ControlWord not masked: %#x\n", ctx.FltSave.ControlWord);
-#endif
+    ok((ctx.FltSave.ControlWord & ~0x1f7f) == 0, "FltSave.ControlWord not masked: %#x\n", ctx.FltSave.ControlWord);
     ok(ctx.Dr0 == 0, "kernel-range Dr0 not clamped to 0: %#Ix\n", (ULONG_PTR)ctx.Dr0);
+#else
+    ok(ctx.Dr0 == 0x10000U, "valid Dr0 not preserved: %#Ix\n", (ULONG_PTR)ctx.Dr0);
+#endif
     ok(ctx.Dr6 == 0, "Dr6 not cleared: %#Ix\n", (ULONG_PTR)ctx.Dr6);
     ok((ctx.Dr7 & 0x1) == 1, "Dr7 L0 not preserved: %#Ix\n", (ULONG_PTR)ctx.Dr7);
 

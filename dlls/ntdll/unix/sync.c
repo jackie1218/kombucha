@@ -2049,7 +2049,11 @@ NTSTATUS WINAPI NtWaitForDebugEvent( HANDLE handle, BOOLEAN alertable, LARGE_INT
             continue;
         }
 #endif
-        if (ret != STATUS_PENDING) return ret;
+        if (ret != STATUS_PENDING)
+        {
+            if (ret == STATUS_INVALID_HANDLE && !wait) return STATUS_DEBUGGER_INACTIVE;
+            return ret;
+        }
         if (!wait)
         {
             memset( state, 0, sizeof(*state) );
@@ -2919,7 +2923,12 @@ NTSTATUS WINAPI NtQueryPerformanceCounter( LARGE_INTEGER *counter, LARGE_INTEGER
 {
     if (!counter) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)counter & 3) return STATUS_DATATYPE_MISALIGNMENT;
-    if (frequency && ((ULONG_PTR)frequency & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( counter, sizeof(*counter) )) return STATUS_ACCESS_VIOLATION;
+    if (frequency)
+    {
+        if ((ULONG_PTR)frequency & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_write( frequency, sizeof(*frequency) )) return STATUS_ACCESS_VIOLATION;
+    }
     counter->QuadPart = monotonic_counter();
     if (frequency) frequency->QuadPart = TICKSPERSEC;
     return STATUS_SUCCESS;
@@ -2933,6 +2942,7 @@ NTSTATUS WINAPI NtQuerySystemTime( LARGE_INTEGER *time )
 {
     if (!time) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)time & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( time, sizeof(*time) )) return STATUS_ACCESS_VIOLATION;
 #ifdef HAVE_CLOCK_GETTIME
     {
         struct timespec ts;
@@ -3459,7 +3469,7 @@ NTSTATUS WINAPI NtAssociateWaitCompletionPacket( HANDLE packet, HANDLE completio
         status = wine_server_call( req );
         if (!status)
         {
-            if (!reply->already_signaled) InterlockedIncrement( &wcp_active_hint );
+            if (!reply->already_signaled) InterlockedExchange( &wcp_active_hint, 1 );
             if (already_signaled) *already_signaled = !!reply->already_signaled;
         }
     }
@@ -3541,8 +3551,17 @@ NTSTATUS WINAPI NtCreateSection( HANDLE *handle, ACCESS_MASK access, const OBJEC
     struct object_attributes *objattr;
     LONGLONG max_size;
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
-    max_size = size ? size->QuadPart : 0;
+    if (size)
+    {
+        if ((ULONG_PTR)size & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( size, sizeof(*size) )) return STATUS_ACCESS_VIOLATION;
+        max_size = size->QuadPart;
+    }
+    else max_size = 0;
 
     if (sec_flags & 0x7f) return STATUS_INVALID_PARAMETER;
     if (sec_flags & ~valid_sec_flags) return STATUS_INVALID_PARAMETER_6;
@@ -3618,6 +3637,9 @@ NTSTATUS WINAPI NtCreateSectionEx( HANDLE *handle, ACCESS_MASK access, const OBJ
     ULONG i, seen = 0;
 
     if (count && !parameters) return STATUS_INVALID_PARAMETER;
+    if (count > 64) return STATUS_INVALID_PARAMETER;
+    if (count && !virtual_check_buffer_for_read( parameters, (SIZE_T)count * sizeof(*parameters) ))
+        return STATUS_ACCESS_VIOLATION;
     for (i = 0; i < count; i++)
     {
         ULONG type = parameters[i].Type;
@@ -4091,7 +4113,8 @@ static NTSTATUS validate_alert_tid( HANDLE tid, struct tid_alert_entry **out_ent
     struct tid_alert_entry *entry;
     unsigned int status;
 
-    if (!tid || (ULONG_PTR)tid != (ULONG)(ULONG_PTR)tid) return STATUS_INVALID_CID;
+    if (!tid || (ULONG_PTR)tid != (ULONG)(ULONG_PTR)tid || (HandleToULong(tid) & 3))
+        return STATUS_INVALID_CID;
     if (!(entry = get_tid_alert_entry( tid ))) return STATUS_INVALID_CID;
 
     if (tid != ULongToHandle(get_thread_data()->tid) && !InterlockedCompareExchange( &entry->waiting, 0, 0 ))
@@ -4148,12 +4171,19 @@ NTSTATUS WINAPI NtAlertMultipleThreadByThreadId( HANDLE *tids, ULONG count, void
 
     if (unk1 || unk2) FIXME( "unk1 %p, unk2 %p.\n", unk1, unk2 );
     if (!count) return STATUS_SUCCESS;
-    if (!tids || !virtual_check_buffer_for_read( tids, (SIZE_T)count * sizeof(*tids) ))
+    if (!tids) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)tids & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    {
+        SIZE_T count_size = count;
+        if (count_size > (~(SIZE_T)0 / max( sizeof(*tids), sizeof(*entries) )))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    if (!virtual_check_buffer_for_read( tids, (SIZE_T)count * sizeof(*tids) ))
         return STATUS_ACCESS_VIOLATION;
 
     if (count > ARRAY_SIZE(stack_entries))
     {
-        if (!(entries = malloc( count * sizeof(*entries) ))) return STATUS_NO_MEMORY;
+        if (!(entries = malloc( (SIZE_T)count * sizeof(*entries) ))) return STATUS_NO_MEMORY;
     }
 
     for (i = 0; i < count; ++i)

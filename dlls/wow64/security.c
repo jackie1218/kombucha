@@ -31,15 +31,27 @@
 WINE_DEFAULT_DEBUG_CHANNEL(wow);
 
 
-static TOKEN_GROUPS *token_groups_32to64( const TOKEN_GROUPS32 *groups32 )
+static TOKEN_GROUPS *token_groups_32to64( const TOKEN_GROUPS32 *groups32, NTSTATUS *status )
 {
     TOKEN_GROUPS *groups;
-    ULONG i;
+    ULONG count, i;
 
+    *status = STATUS_SUCCESS;
     if (!groups32) return NULL;
-    groups = Wow64AllocateTemp( offsetof( TOKEN_GROUPS, Groups[groups32->GroupCount] ));
-    groups->GroupCount = groups32->GroupCount;
-    for (i = 0; i < groups->GroupCount; i++)
+    count = groups32->GroupCount;
+    if (count > 0x10000)
+    {
+        *status = STATUS_INVALID_PARAMETER;
+        return NULL;
+    }
+    groups = Wow64AllocateTemp( offsetof( TOKEN_GROUPS, Groups[count] ));
+    if (!groups)
+    {
+        *status = STATUS_NO_MEMORY;
+        return NULL;
+    }
+    groups->GroupCount = count;
+    for (i = 0; i < count; i++)
     {
         groups->Groups[i].Sid = ULongToPtr( groups32->Groups[i].Sid );
         groups->Groups[i].Attributes = groups32->Groups[i].Attributes;
@@ -219,7 +231,8 @@ NTSTATUS WINAPI wow64_NtCreateLowBoxToken( UINT *args )
 
     if (count)
     {
-        capabilities = Wow64AllocateTemp( count * sizeof(*capabilities) );
+        capabilities = Wow64AllocateTemp( (SIZE_T)count * sizeof(*capabilities) );
+        if (!capabilities) return STATUS_NO_MEMORY;
         for (i = 0; i < count; i++)
         {
             capabilities[i].Sid = ULongToPtr( capabilities32[i].Sid );
@@ -228,7 +241,8 @@ NTSTATUS WINAPI wow64_NtCreateLowBoxToken( UINT *args )
     }
     if (handle_count)
     {
-        handles = Wow64AllocateTemp( handle_count * sizeof(*handles) );
+        handles = Wow64AllocateTemp( (SIZE_T)handle_count * sizeof(*handles) );
+        if (!handles) return STATUS_NO_MEMORY;
         for (i = 0; i < handle_count; i++)
             handles[i] = LongToHandle( handles32[i] );
     }
@@ -265,10 +279,14 @@ NTSTATUS WINAPI wow64_NtCreateToken( UINT *args )
     TOKEN_PRIMARY_GROUP group;
     TOKEN_DEFAULT_DACL dacl;
     HANDLE handle = 0;
+    TOKEN_GROUPS *groups;
     NTSTATUS status;
 
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
+    groups = token_groups_32to64( groups32, &status );
+    if (status) return status;
     status = NtCreateToken( &handle, access, objattr_32to64( &attr, attr32 ), type, luid, expire,
-                            token_user_32to64( &user, user32 ), token_groups_32to64( groups32 ), privs,
+                            token_user_32to64( &user, user32 ), groups, privs,
                             token_owner_32to64( &owner, owner32 ), token_primary_group_32to64( &group, group32 ),
                             token_default_dacl_32to64( &dacl, dacl32 ), source );
     put_handle( handle_ptr, handle );
@@ -317,8 +335,14 @@ NTSTATUS WINAPI wow64_NtFilterToken( UINT *args )
 
     if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
     *handle_ptr = 0;
-    status = NtFilterToken( token, flags, token_groups_32to64( disable_sids32 ), privs,
-                            token_groups_32to64( restrict_sids32 ), &handle );
+    {
+        TOKEN_GROUPS *disable_sids = token_groups_32to64( disable_sids32, &status );
+        TOKEN_GROUPS *restrict_sids;
+        if (status) return status;
+        restrict_sids = token_groups_32to64( restrict_sids32, &status );
+        if (status) return status;
+        status = NtFilterToken( token, flags, disable_sids, privs, restrict_sids, &handle );
+    }
     put_handle( handle_ptr, handle );
     return status;
 }
@@ -460,10 +484,14 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
 
     if (!retlen) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)retlen & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    *(volatile ULONG *)retlen = *(volatile ULONG *)retlen;
     if (len)
     {
-        if (!info) return STATUS_ACCESS_VIOLATION;
-        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        volatile char *p = info;
+        if (!p || (ULONG_PTR)p + len < (ULONG_PTR)p) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)p & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        p[0] = p[0];
+        p[len - 1] = p[len - 1];
     }
 
     switch (class)
@@ -496,7 +524,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
     case TokenUser:  /* TOKEN_USER + SID */
     case TokenIntegrityLevel:  /* TOKEN_MANDATORY_LABEL + SID */
     {
-        ULONG_PTR buffer[(sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE) / sizeof(ULONG_PTR)];
+        ULONG_PTR buffer[(sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE + sizeof(ULONG_PTR) - 1) / sizeof(ULONG_PTR)];
         TOKEN_USER *user = (TOKEN_USER *)buffer;
         TOKEN_USER32 *user32 = info;
         SID *sid;
@@ -519,7 +547,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
     case TokenOwner:  /* TOKEN_OWNER + SID  */
     case TokenPrimaryGroup:  /* TOKEN_PRIMARY_GROUP + SID */
     {
-        ULONG_PTR buffer[(sizeof(TOKEN_OWNER) + SECURITY_MAX_SID_SIZE) / sizeof(ULONG_PTR)];
+        ULONG_PTR buffer[(sizeof(TOKEN_OWNER) + SECURITY_MAX_SID_SIZE + sizeof(ULONG_PTR) - 1) / sizeof(ULONG_PTR)];
         TOKEN_OWNER *owner = (TOKEN_OWNER *)buffer;
         TOKEN_OWNER32 *owner32 = info;
         SID *sid;
@@ -541,7 +569,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
     case TokenAppContainerSid:  /* TOKEN_APPCONTAINER_INFORMATION + optional SID */
     case TokenProcessTrustLevel: /* PSID + optional SID */
     {
-        ULONG_PTR buffer[(sizeof(TOKEN_OWNER) + SECURITY_MAX_SID_SIZE) / sizeof(ULONG_PTR)];
+        ULONG_PTR buffer[(sizeof(TOKEN_OWNER) + SECURITY_MAX_SID_SIZE + sizeof(ULONG_PTR) - 1) / sizeof(ULONG_PTR)];
         TOKEN_OWNER *owner = (TOKEN_OWNER *)buffer;
         TOKEN_OWNER32 *owner32 = info;
         SID *sid;
@@ -578,7 +606,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
 
         status = NtQueryInformationToken( handle, class, NULL, 0, &ret_size );
         if (status != STATUS_BUFFER_TOO_SMALL) return status;
-        groups = Wow64AllocateTemp( ret_size );
+        if (!(groups = Wow64AllocateTemp( ret_size ))) return STATUS_NO_MEMORY;
         status = NtQueryInformationToken( handle, class, groups, ret_size, &ret_size );
         if (status) return status;
         group_len = offsetof( TOKEN_GROUPS, Groups[groups->GroupCount] );
@@ -616,19 +644,21 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
 
     case TokenDefaultDacl:  /* TOKEN_DEFAULT_DACL + ACL */
     {
-        ULONG size = len + sizeof(TOKEN_DEFAULT_DACL) - sizeof(TOKEN_DEFAULT_DACL32);
         TOKEN_DEFAULT_DACL32 *dacl32 = info;
-        TOKEN_DEFAULT_DACL *dacl = Wow64AllocateTemp( size );
+        TOKEN_DEFAULT_DACL *dacl;
+        ULONG needed;
 
-        status = NtQueryInformationToken( handle, class, dacl, size, &ret_size );
-        if (!status)
-        {
-            dacl32->DefaultDacl = dacl->DefaultDacl ? PtrToUlong( dacl32 + 1 ) : 0;
-            if (dacl->DefaultDacl) memcpy( dacl32 + 1, dacl->DefaultDacl, ret_size - sizeof(*dacl) );
-        }
-        if (!status || status == STATUS_BUFFER_TOO_SMALL)
-            *retlen = ret_size + sizeof(*dacl32) - sizeof(*dacl);
-        return status;
+        status = NtQueryInformationToken( handle, class, NULL, 0, &ret_size );
+        if (status != STATUS_BUFFER_TOO_SMALL) return status;
+        if (!(dacl = Wow64AllocateTemp( ret_size ))) return STATUS_NO_MEMORY;
+        status = NtQueryInformationToken( handle, class, dacl, ret_size, &ret_size );
+        if (status) return status;
+        needed = ret_size + sizeof(*dacl32) - sizeof(*dacl);
+        *retlen = needed;
+        if (len < needed) return STATUS_BUFFER_TOO_SMALL;
+        dacl32->DefaultDacl = dacl->DefaultDacl ? PtrToUlong( dacl32 + 1 ) : 0;
+        if (dacl->DefaultDacl) memcpy( dacl32 + 1, dacl->DefaultDacl, ret_size - sizeof(*dacl) );
+        return STATUS_SUCCESS;
     }
 
     case TokenLinkedToken:  /* TOKEN_LINKED_TOKEN */
@@ -660,7 +690,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
 
         status = NtQueryInformationToken( handle, class, NULL, 0, &ret_size );
         if (status != STATUS_BUFFER_TOO_SMALL) return status;
-        gap = Wow64AllocateTemp( ret_size );
+        if (!(gap = Wow64AllocateTemp( ret_size ))) return STATUS_NO_MEMORY;
         status = NtQueryInformationToken( handle, class, gap, ret_size, &ret_size );
         if (status) return status;
 
@@ -748,7 +778,7 @@ NTSTATUS WINAPI wow64_NtQueryInformationToken( UINT *args )
 
         status = NtQueryInformationToken( handle, class, NULL, 0, &ret_size );
         if (status != STATUS_BUFFER_TOO_SMALL) return status;
-        tai = Wow64AllocateTemp( ret_size );
+        if (!(tai = Wow64AllocateTemp( ret_size ))) return STATUS_NO_MEMORY;
         status = NtQueryInformationToken( handle, class, tai, ret_size, &ret_size );
         if (status) return status;
 
@@ -952,20 +982,26 @@ NTSTATUS WINAPI wow64_NtSetInformationToken( UINT *args )
     void *ptr = get_ptr( &args );
     ULONG len = get_ulong( &args );
 
+    if (len)
+    {
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    }
+
     switch ((unsigned int)class)
     {
     case TokenOwner:
     case TokenPrimaryGroup:
-        if (len < sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
-        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        if (len < sizeof(ULONG))
+            return NtSetInformationToken( handle, class, ptr, 0 );
         {
             void *sid = ULongToPtr( *(ULONG *)ptr );
             return NtSetInformationToken( handle, class, &sid, sizeof(sid) );
         }
 
     case TokenIntegrityLevel: /* TOKEN_MANDATORY_LABEL */
-        if (len < sizeof(TOKEN_MANDATORY_LABEL32)) return STATUS_INFO_LENGTH_MISMATCH;
-        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        if (len < sizeof(TOKEN_MANDATORY_LABEL32))
+            return NtSetInformationToken( handle, class, ptr, 0 );
         {
             TOKEN_MANDATORY_LABEL32 *label32 = ptr;
             TOKEN_MANDATORY_LABEL label;
@@ -976,8 +1012,8 @@ NTSTATUS WINAPI wow64_NtSetInformationToken( UINT *args )
         }
 
     case TokenDefaultDacl:   /* TOKEN_DEFAULT_DACL */
-        if (len < sizeof(TOKEN_DEFAULT_DACL32)) return STATUS_INFO_LENGTH_MISMATCH;
-        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        if (len < sizeof(TOKEN_DEFAULT_DACL32))
+            return NtSetInformationToken( handle, class, ptr, 0 );
         {
             TOKEN_DEFAULT_DACL32 *dacl32 = ptr;
             TOKEN_DEFAULT_DACL dacl = { ULongToPtr( dacl32->DefaultDacl ) };
@@ -986,8 +1022,8 @@ NTSTATUS WINAPI wow64_NtSetInformationToken( UINT *args )
         }
 
     case TokenLinkedToken:
-        if (len != sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
-        if (!ptr) return STATUS_ACCESS_VIOLATION;
+        if (len != sizeof(ULONG))
+            return NtSetInformationToken( handle, class, ptr, 0 );
         {
             TOKEN_LINKED_TOKEN lt = { LongToHandle( *(ULONG *)ptr ) };
             return NtSetInformationToken( handle, class, &lt, sizeof(lt) );

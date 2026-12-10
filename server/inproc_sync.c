@@ -71,6 +71,16 @@ struct orphaned_inproc_mutex
 
 static struct list orphaned_inproc_mutexes = LIST_INIT( orphaned_inproc_mutexes );
 
+static int is_inproc_mutex_owner_alive( unsigned int tid )
+{
+    unsigned int saved_err = get_error();
+    struct thread *thread = get_thread_from_id( tid );
+    int alive = (thread && thread->state != TERMINATED);
+    if (thread) release_object( thread );
+    else set_error( saved_err );
+    return alive;
+}
+
 static void orphan_mutex_gc_timeout( void *private )
 {
     struct orphaned_inproc_mutex *orph = private;
@@ -86,11 +96,9 @@ static void orphan_mutex_gc_timeout( void *private )
         free( orph );
         return;
     }
-    if (!get_thread_from_id( args.owner ))
-    {
+    if (!is_inproc_mutex_owner_alive( args.owner ))
         ioctl( orph->fd, NTSYNC_IOC_MUTEX_KILL, &args.owner );
-        orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
-    }
+    orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
 }
 
 static void inproc_sync_dump( struct object *obj, int verbose );
@@ -236,8 +244,10 @@ static void inproc_sync_destroy( struct object *obj )
             struct orphaned_inproc_mutex *orph = mem_alloc( sizeof(*orph) );
             if (orph)
             {
+                if (!is_inproc_mutex_owner_alive( args.owner ))
+                    ioctl( sync->fd, NTSYNC_IOC_MUTEX_KILL, &args.owner );
                 orph->fd = sync->fd;
-                orph->gc_timeout = NULL;
+                orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
                 list_add_tail( &orphaned_inproc_mutexes, &orph->entry );
                 return;
             }

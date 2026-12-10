@@ -147,20 +147,29 @@ static void DECLSPEC_NORETURN stub_syscall( const char *name )
 #define SYSCALL_STUB(name) NTSTATUS WINAPI wow64_ ## name( UINT *args ) { stub_syscall( #name ); }
 ALL_SYSCALL_STUBS
 
-static EXCEPTION_RECORD *exception_record_32to64( const EXCEPTION_RECORD32 *rec32 )
+static EXCEPTION_RECORD *exception_record_32to64_depth( const EXCEPTION_RECORD32 *rec32, unsigned int depth )
 {
     EXCEPTION_RECORD *rec;
-    unsigned int i;
+    unsigned int i, count;
 
-    rec = Wow64AllocateTemp( sizeof(*rec) );
+    if (!rec32 || depth >= 16) return NULL;
+    if (!(rec = Wow64AllocateTemp( sizeof(*rec) ))) return NULL;
     rec->ExceptionCode = rec32->ExceptionCode;
     rec->ExceptionFlags = rec32->ExceptionFlags;
-    rec->ExceptionRecord = rec32->ExceptionRecord ? exception_record_32to64( ULongToPtr(rec32->ExceptionRecord) ) : NULL;
+    rec->ExceptionRecord = rec32->ExceptionRecord
+        ? exception_record_32to64_depth( ULongToPtr(rec32->ExceptionRecord), depth + 1 ) : NULL;
     rec->ExceptionAddress = ULongToPtr( rec32->ExceptionAddress );
-    rec->NumberParameters = rec32->NumberParameters;
-    for (i = 0; i < EXCEPTION_MAXIMUM_PARAMETERS; i++)
+    count = min( rec32->NumberParameters, EXCEPTION_MAXIMUM_PARAMETERS );
+    rec->NumberParameters = count;
+    memset( rec->ExceptionInformation, 0, sizeof(rec->ExceptionInformation) );
+    for (i = 0; i < count; i++)
         rec->ExceptionInformation[i] = rec32->ExceptionInformation[i];
     return rec;
+}
+
+static EXCEPTION_RECORD *exception_record_32to64( const EXCEPTION_RECORD32 *rec32 )
+{
+    return exception_record_32to64_depth( rec32, 0 );
 }
 
 
@@ -707,7 +716,10 @@ NTSTATUS WINAPI wow64_NtContinueEx( UINT *args )
     if ((ULONG_PTR)context & 3) return STATUS_DATATYPE_MISALIGNMENT;
 
     status = get_context_return_value( context );
-    pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context );
+    {
+        NTSTATUS set_status = pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context );
+        if (set_status) return set_status;
+    }
 
     while (frame && frame->wow_context != context) frame = frame->prev_frame;
     NtCurrentTeb()->TlsSlots[WOW64_TLS_APCLIST] = frame ? frame->prev_frame : NULL;
@@ -716,8 +728,7 @@ NTSTATUS WINAPI wow64_NtContinueEx( UINT *args )
     if (alertable) NtTestAlert();
     else if (deliver_apc)
     {
-        LARGE_INTEGER zero = { .QuadPart = 0 };
-        NtDelayExecution( FALSE, &zero );
+        if (NtTestAlert() == STATUS_ALERTED) NtAlertThread( GetCurrentThread() );
     }
     return status;
 }
@@ -728,7 +739,8 @@ NTSTATUS WINAPI wow64_NtContinueEx( UINT *args )
  */
 NTSTATUS WINAPI wow64_NtContinue( UINT *args )
 {
-    return wow64_NtContinueEx( args );
+    UINT clean_args[2] = { args[0], (UCHAR)args[1] };
+    return wow64_NtContinueEx( clean_args );
 }
 
 
@@ -834,18 +846,23 @@ NTSTATUS WINAPI wow64_NtRaiseException( UINT *args )
 {
     EXCEPTION_RECORD32 *rec32 = get_ptr( &args );
     void *context32 = get_ptr( &args );
-    BOOL first_chance = get_ulong( &args );
+    BOOL first_chance = (UCHAR)get_ulong( &args );
+    EXCEPTION_RECORD32 local_rec32;
     EXCEPTION_RECORD *rec64;
+    NTSTATUS status;
 
     if (!rec32 || !context32) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)context32 & 3) return STATUS_DATATYPE_MISALIGNMENT;
-    if (rec32->NumberParameters > EXCEPTION_MAXIMUM_PARAMETERS)
+    local_rec32 = *rec32;
+    if (local_rec32.NumberParameters > EXCEPTION_MAXIMUM_PARAMETERS)
         return STATUS_INVALID_PARAMETER;
+    local_rec32.ExceptionCode &= ~0x10000000;
 
-    pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context32 );
-    rec64 = exception_record_32to64( rec32 );
-    rec64->ExceptionCode &= ~0x10000000;
-    raise_exception( rec32, context32, first_chance, rec64 );
+    if ((status = pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context32 )))
+        return status;
+    if (!(rec64 = exception_record_32to64( &local_rec32 )))
+        return STATUS_NO_MEMORY;
+    raise_exception( &local_rec32, context32, first_chance, rec64 );
     return STATUS_SUCCESS;
 }
 

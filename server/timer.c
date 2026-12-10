@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/time.h>
@@ -137,8 +138,12 @@ static void timer_callback( void *private )
 
     if (timer->period)  /* schedule the next expiration */
     {
+        unsigned long long cur, per;
         if (timer->when > 0) timer->when = -monotonic_time;
-        timer->when -= timer->period;
+        cur = (unsigned long long)(-timer->when);
+        per = (unsigned long long)timer->period;
+        if (per > (unsigned long long)LLONG_MAX - cur) timer->when = -LLONG_MAX;
+        else timer->when = -(abstime_t)(cur + per);
         timer->timeout = add_timeout_user( abstime_to_timeout(timer->when), timer_callback, timer );
     }
     else timer->timeout = NULL;
@@ -180,7 +185,15 @@ static int set_timer( struct timer *timer, timeout_t expire, abstime_t period,
     int signaled = cancel_timer( timer );
     timer->signaled = 0;
     reset_sync( timer->sync );
-    timer->when     = (expire <= 0) ? expire - monotonic_time : max( expire, current_time );
+    if (expire <= 0)
+    {
+        unsigned long long rel = (expire == LLONG_MIN) ? (unsigned long long)LLONG_MAX : (unsigned long long)(-expire);
+        unsigned long long mono = (unsigned long long)monotonic_time;
+        if (rel > (unsigned long long)LLONG_MAX - mono) timer->when = -LLONG_MAX;
+        else timer->when = -(abstime_t)(rel + mono);
+    }
+    else
+        timer->when = max( expire, current_time );
     timer->period   = period;
     timer->callback = callback;
     timer->arg      = arg;

@@ -427,4 +427,5 @@ DECL_HANDLER(check_alert_tid)
     }
     if (thread->process != current->process)
         set_error( STATUS_ACCESS_DENIED );
+    release_object( thread );
 }
