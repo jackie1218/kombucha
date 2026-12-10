@@ -24,6 +24,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winreg.h"
@@ -3417,7 +3419,6 @@ static void test_heap_layout( HANDLE handle, DWORD global_flag, DWORD heap_flags
         memset( &expect_heap, 0xee, sizeof(expect_heap) );
         expect_heap.force_flags = heap->force_flags;
         expect_heap.flags = heap->flags;
-        todo_wine
         ok( !memcmp( heap, &expect_heap, sizeof(expect_heap) ), "got unexpected data\n" );
     }
     else
@@ -3830,6 +3831,209 @@ static void test_HeapSummary(void)
     HeapDestroy( heap );
 }
 
+static BOOL heap_exc_caught;
+static DWORD heap_exc_code;
+static DWORD heap_exc_nparams;
+static ULONG_PTR heap_exc_param0;
+static DWORD heap_exc_last_err;
+
+static LONG WINAPI heap_exc_veh( EXCEPTION_POINTERS *ep )
+{
+    if (ep->ExceptionRecord->ExceptionCode == STATUS_NO_MEMORY ||
+        ep->ExceptionRecord->ExceptionCode == STATUS_ACCESS_VIOLATION)
+    {
+        heap_exc_caught = TRUE;
+        heap_exc_code = ep->ExceptionRecord->ExceptionCode;
+        heap_exc_nparams = ep->ExceptionRecord->NumberParameters;
+        heap_exc_param0 = ep->ExceptionRecord->NumberParameters ? ep->ExceptionRecord->ExceptionInformation[0] : 0;
+        heap_exc_last_err = GetLastError();
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void test_rtl_heap_conformance(void)
+{
+    HANDLE heap;
+    CRITICAL_SECTION cs;
+    void *ptr, *ptr2, *ptr3, *veh, *val;
+    ULONG uflags, info_val;
+    SIZE_T req_size, ret_len;
+    ULONG opt[2];
+    NTSTATUS status;
+    BOOL ret;
+
+    /* 1. RtlCreateHeap with HEAP_NO_SERIALIZE + non-NULL lock must fail */
+    InitializeCriticalSection( &cs );
+    heap = RtlCreateHeap( HEAP_NO_SERIALIZE, NULL, 0, 0, &cs, NULL );
+    ok( !heap, "RtlCreateHeap(HEAP_NO_SERIALIZE, lock) unexpectedly succeeded\n" );
+
+    /* RtlCreateHeap with non-NULL lock without HEAP_NO_SERIALIZE must succeed and not destroy caller's lock */
+    heap = RtlCreateHeap( 0, NULL, 0, 0, &cs, NULL );
+    ok( !!heap, "RtlCreateHeap(0, lock) failed\n" );
+    if (heap)
+    {
+        ptr = RtlAllocateHeap( heap, 0, 64 );
+        ok( !!ptr, "RtlAllocateHeap failed\n" );
+        ret = RtlFreeHeap( heap, 0, ptr );
+        ok( ret, "RtlFreeHeap failed\n" );
+        ok( !RtlDestroyHeap( heap ), "RtlDestroyHeap failed\n" );
+    }
+    /* caller's CS must still be valid */
+    EnterCriticalSection( &cs );
+    LeaveCriticalSection( &cs );
+    DeleteCriticalSection( &cs );
+
+    /* 2. HEAP_GENERATE_EXCEPTIONS inherited from HeapCreate + MSB-set size guard */
+    heap = HeapCreate( HEAP_GENERATE_EXCEPTIONS, 0, 0 );
+    ok( !!heap, "HeapCreate(HEAP_GENERATE_EXCEPTIONS) failed, error %lu\n", GetLastError() );
+    if (heap)
+    {
+        req_size = (SIZE_T)1 << (sizeof(SIZE_T) * 8 - 1);
+        heap_exc_caught = FALSE;
+        heap_exc_code = 0;
+        heap_exc_nparams = 0;
+        heap_exc_param0 = 0;
+        heap_exc_last_err = 0;
+        SetLastError( 0xdeadbeef );
+        veh = AddVectoredExceptionHandler( TRUE, heap_exc_veh );
+        ok( !!veh, "AddVectoredExceptionHandler failed\n" );
+        ptr = RtlAllocateHeap( heap, 0, req_size );
+        RemoveVectoredExceptionHandler( veh );
+        ok( !ptr, "RtlAllocateHeap(%#Ix) unexpectedly succeeded\n", req_size );
+        ok( heap_exc_caught, "expected exception for HEAP_GENERATE_EXCEPTIONS heap\n" );
+        ok( heap_exc_code == STATUS_NO_MEMORY, "got exception code %#lx\n", heap_exc_code );
+        ok( heap_exc_nparams == 1, "got NumberParameters %lu\n", heap_exc_nparams );
+        ok( heap_exc_param0 == req_size, "got ExceptionInformation[0] %#Ix, expected %#Ix\n",
+            heap_exc_param0, req_size );
+        ok( heap_exc_last_err == ERROR_NOT_ENOUGH_MEMORY, "got LastError %lu in handler\n", heap_exc_last_err );
+        ok( GetLastError() == ERROR_NOT_ENOUGH_MEMORY, "got LastError %lu\n", GetLastError() );
+        ok( HeapDestroy( heap ), "HeapDestroy failed\n" );
+    }
+
+    /* 3. RtlGetUserInfoHeap NULL safety, RtlSetUserFlagsHeap without HEAP_ADD_USER_INFO,
+     *    invalid handle handling, and RtlReAllocateHeap metadata preservation */
+    heap = HeapCreate( 0, 0, 0 );
+    ok( !!heap, "HeapCreate failed\n" );
+    if (heap)
+    {
+        /* Standard block WITHOUT HEAP_ADD_USER_INFO */
+        ptr = RtlAllocateHeap( heap, 0, 32 );
+        ok( !!ptr, "RtlAllocateHeap failed\n" );
+
+        uflags = 0xdeadbeef;
+        ret = pRtlGetUserInfoHeap( heap, 0, ptr, NULL, &uflags );
+        ok( ret, "RtlGetUserInfoHeap(NULL user_value) failed\n" );
+        ok( uflags == 0, "got flags %#lx\n", uflags );
+
+        val = (void *)(ULONG_PTR)0xdeadbeef;
+        ret = pRtlGetUserInfoHeap( heap, 0, ptr, &val, NULL );
+        ok( ret, "RtlGetUserInfoHeap(NULL user_flags) failed\n" );
+        ok( val == (void *)(ULONG_PTR)0xdeadbeef, "unexpected user_value %p\n", val );
+
+        ret = pRtlSetUserFlagsHeap( heap, 0, ptr, 0, 0x200 );
+        ok( ret, "RtlSetUserFlagsHeap without HEAP_ADD_USER_INFO failed\n" );
+        uflags = 0;
+        ret = pRtlGetUserInfoHeap( heap, 0, ptr, NULL, &uflags );
+        ok( ret, "RtlGetUserInfoHeap failed\n" );
+        ok( uflags == 0x200, "got flags %#lx, expected 0x200\n", uflags );
+        RtlFreeHeap( heap, 0, ptr );
+
+        /* Block WITH HEAP_ADD_USER_INFO: preserve user_value & user_flags across relocation */
+        ptr = RtlAllocateHeap( heap, HEAP_ADD_USER_INFO | 0x400, 64 );
+        ok( !!ptr, "RtlAllocateHeap failed\n" );
+        memset( ptr, 0x5a, 64 );
+        ret = pRtlSetUserValueHeap( heap, 0, ptr, (void *)(ULONG_PTR)0x12345678 );
+        ok( ret, "RtlSetUserValueHeap failed\n" );
+        /* Allocate blocker right after ptr to force relocation */
+        ptr2 = RtlAllocateHeap( heap, 0, 64 );
+        ok( !!ptr2, "RtlAllocateHeap blocker failed\n" );
+        ptr3 = RtlReAllocateHeap( heap, 0, ptr, 4096 );
+        ok( !!ptr3, "RtlReAllocateHeap failed\n" );
+        ok( ptr3 != ptr, "expected relocation\n" );
+        ok( ((unsigned char *)ptr3)[0] == 0x5a && ((unsigned char *)ptr3)[63] == 0x5a, "data not preserved\n" );
+        val = NULL;
+        uflags = 0;
+        ret = pRtlGetUserInfoHeap( heap, 0, ptr3, &val, &uflags );
+        ok( ret, "RtlGetUserInfoHeap after relocation failed\n" );
+        ok( val == (void *)(ULONG_PTR)0x12345678, "user_value lost after relocation: %p\n", val );
+        ok( uflags == 0x400, "user_flags lost after relocation: %#lx\n", uflags );
+        RtlFreeHeap( heap, 0, ptr2 );
+        RtlFreeHeap( heap, 0, ptr3 );
+
+        /* Invalid heap handle for Rtl*User*Heap */
+        ptr = RtlAllocateHeap( heap, HEAP_ADD_USER_INFO, 32 );
+        ok( !!ptr, "RtlAllocateHeap failed\n" );
+
+        SetLastError( 0xdeadbeef );
+        ret = pRtlGetUserInfoHeap( NULL, 0, ptr, &val, &uflags );
+        ok( !ret, "RtlGetUserInfoHeap(NULL heap) succeeded\n" );
+        ok( GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError() );
+
+        SetLastError( 0xdeadbeef );
+        ret = pRtlSetUserValueHeap( NULL, 0, ptr, (void *)1 );
+        ok( !ret, "RtlSetUserValueHeap(NULL heap) succeeded\n" );
+        ok( GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError() );
+
+        SetLastError( 0xdeadbeef );
+        ret = pRtlSetUserFlagsHeap( NULL, 0, ptr, 0, 0x200 );
+        ok( !ret, "RtlSetUserFlagsHeap(NULL heap) succeeded\n" );
+        ok( GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError() );
+
+        SetLastError( 0xdeadbeef );
+        ret = pRtlGetUserInfoHeap( (HANDLE)(ULONG_PTR)0xdeadbeef, 0, ptr, &val, &uflags );
+        ok( !ret, "RtlGetUserInfoHeap(bad heap) succeeded\n" );
+        ok( GetLastError() == ERROR_INVALID_PARAMETER, "got error %lu\n", GetLastError() );
+
+        RtlFreeHeap( heap, 0, ptr );
+
+        /* 4. RtlQueryHeapInformation & RtlSetHeapInformation */
+        ret_len = 0;
+        status = RtlQueryHeapInformation( heap, HeapEnableTerminationOnCorruption, NULL, 0, &ret_len );
+        ok( status == STATUS_BUFFER_TOO_SMALL, "got status %#lx\n", status );
+        ok( ret_len == sizeof(ULONG), "got ret_len %Iu\n", ret_len );
+
+        info_val = 0xdeadbeef;
+        ret_len = 0;
+        status = RtlQueryHeapInformation( heap, HeapEnableTerminationOnCorruption, &info_val, sizeof(info_val), &ret_len );
+        ok( status == STATUS_SUCCESS, "got status %#lx\n", status );
+        ok( ret_len == sizeof(ULONG), "got ret_len %Iu\n", ret_len );
+        ok( info_val == 0 || info_val == 1, "got info_val %lu\n", info_val );
+
+        status = RtlQueryHeapInformation( heap, 99, &info_val, sizeof(info_val), &ret_len );
+        ok( status == STATUS_INVALID_PARAMETER, "unknown class got status %#lx\n", status );
+
+        /* Setting HeapCompatibilityInformation = 0 on standard heap must return STATUS_UNSUCCESSFUL */
+        info_val = 0;
+        status = RtlSetHeapInformation( heap, HeapCompatibilityInformation, &info_val, sizeof(info_val) );
+        ok( status == STATUS_UNSUCCESSFUL, "set compat=0 got status %#lx\n", status );
+
+        /* HeapOptimizeResources validation */
+        opt[0] = 1;
+        opt[1] = 0;
+        status = RtlSetHeapInformation( heap, HeapOptimizeResources, opt, sizeof(opt) );
+        ok( status == STATUS_SUCCESS, "HeapOptimizeResources valid got %#lx\n", status );
+        opt[0] = 2;
+        status = RtlSetHeapInformation( heap, HeapOptimizeResources, opt, sizeof(opt) );
+        ok( status == STATUS_INVALID_PARAMETER, "HeapOptimizeResources bad version got %#lx\n", status );
+        opt[0] = 1;
+        opt[1] = 1;
+        status = RtlSetHeapInformation( heap, HeapOptimizeResources, opt, sizeof(opt) );
+        ok( status == STATUS_INVALID_PARAMETER, "HeapOptimizeResources bad flags got %#lx\n", status );
+
+        /* 5. RtlCompactHeap returns > 0 after freeing adjacent blocks */
+        ptr = RtlAllocateHeap( heap, 0, 256 );
+        ptr2 = RtlAllocateHeap( heap, 0, 256 );
+        ok( !!ptr && !!ptr2, "RtlAllocateHeap failed\n" );
+        RtlFreeHeap( heap, 0, ptr );
+        RtlFreeHeap( heap, 0, ptr2 );
+        ret_len = RtlCompactHeap( heap, 0 );
+        ok( ret_len > 0, "RtlCompactHeap returned %Iu\n", ret_len );
+
+        ok( HeapDestroy( heap ), "HeapDestroy failed\n" );
+    }
+}
+
 START_TEST(heap)
 {
     int argc;
@@ -3845,6 +4049,7 @@ START_TEST(heap)
     }
 
     test_HeapCreate();
+    test_rtl_heap_conformance();
     test_GlobalAlloc();
     test_LocalAlloc();
 

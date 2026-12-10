@@ -44,6 +44,20 @@ static NTSTATUS (WINAPI *pNtMapViewOfSectionEx)(HANDLE, HANDLE, PVOID *, const L
 static NTSTATUS (WINAPI *pNtSetInformationVirtualMemory)(HANDLE, VIRTUAL_MEMORY_INFORMATION_CLASS,
                                                          ULONG_PTR, PMEMORY_RANGE_ENTRY,
                                                          PVOID, ULONG);
+static NTSTATUS (WINAPI *pNtExtendSection)(HANDLE, PLARGE_INTEGER);
+static NTSTATUS (WINAPI *pNtUnmapViewOfSectionEx)(HANDLE, PVOID, ULONG);
+static NTSTATUS (WINAPI *pNtReadVirtualMemoryEx)(HANDLE, const void *, void *, SIZE_T, SIZE_T *, ULONG);
+static NTSTATUS (WINAPI *pNtAllocateUserPhysicalPages)(HANDLE, ULONG_PTR *, ULONG_PTR *);
+static NTSTATUS (WINAPI *pNtAllocateUserPhysicalPagesEx)(HANDLE, ULONG_PTR *, ULONG_PTR *,
+                                                         MEM_EXTENDED_PARAMETER *, ULONG);
+static NTSTATUS (WINAPI *pNtFreeUserPhysicalPages)(HANDLE, ULONG_PTR *, ULONG_PTR *);
+static NTSTATUS (WINAPI *pNtMapUserPhysicalPages)(void *, ULONG_PTR, ULONG_PTR *);
+static NTSTATUS (WINAPI *pNtMapUserPhysicalPagesScatter)(void **, ULONG_PTR, ULONG_PTR *);
+static DWORD (WINAPI *pOfferVirtualMemory)(void *, SIZE_T, OFFER_PRIORITY);
+static DWORD (WINAPI *pReclaimVirtualMemory)(const void *, SIZE_T);
+static DWORD (WINAPI *pDiscardVirtualMemory)(void *, SIZE_T);
+static BOOL (WINAPI *pQueryVirtualMemoryInformation)(HANDLE, const void *, WIN32_MEMORY_INFORMATION_CLASS,
+                                                     void *, SIZE_T, SIZE_T *);
 
 #ifndef __aarch64__
 static NTSTATUS (WINAPI *pRtlGetNativeSystemInformation)(SYSTEM_INFORMATION_CLASS, PVOID, ULONG, PULONG);
@@ -1142,7 +1156,7 @@ static DWORD WINAPI test_stack_size_thread(void *ptr)
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
     reserved = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->DeallocationStack;
-    todo_wine ok( committed == args->expect_committed || broken(committed == 0x1000), "unexpected stack committed size %lx, expected %lx\n", committed, args->expect_committed );
+    ok( committed == args->expect_committed || broken(committed == 0x1000), "unexpected stack committed size %lx, expected %lx\n", committed, args->expect_committed );
     ok( reserved == args->expect_reserved, "unexpected stack reserved size %lx, expected %lx\n", reserved, args->expect_reserved );
 
     addr = (char *)NtCurrentTeb()->DeallocationStack;
@@ -1160,7 +1174,7 @@ static DWORD WINAPI test_stack_size_thread(void *ptr)
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
     reserved = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->DeallocationStack;
-    todo_wine ok( committed == 0x9000, "unexpected stack committed size %lx, expected 9000\n", committed );
+    ok( committed == 0x9000, "unexpected stack committed size %lx, expected 9000\n", committed );
     ok( reserved == args->expect_reserved, "unexpected stack reserved size %lx, expected %lx\n", reserved, args->expect_reserved );
 
 
@@ -1234,7 +1248,7 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
     ok( !status, "NtAllocateVirtualMemory returned %08lx\n", status );
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
+    ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), (char *)addr - 0x2000, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
@@ -1251,7 +1265,7 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
     addr = (char *)NtCurrentTeb()->Tib.StackLimit;
     status = NtQueryVirtualMemory( NtCurrentProcess(), addr, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
-    todo_wine ok( mbi.RegionSize == 0x6000, "unexpected RegionSize %I64x, expected 6000\n", (UINT64)mbi.RegionSize );
+    ok( mbi.RegionSize == 0x6000, "unexpected RegionSize %I64x, expected 6000\n", (UINT64)mbi.RegionSize );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
     ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
 
@@ -1265,30 +1279,30 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
     ok( !status, "NtAllocateVirtualMemory returned %08lx\n", status );
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x1000, "unexpected stack committed size %lx, expected 1000\n", committed );
+    ok( committed == 0x1000, "unexpected stack committed size %lx, expected 1000\n", committed );
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), tmp, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
-    todo_wine ok( mbi.RegionSize == guard_size + 0x1000, "unexpected RegionSize %I64x, expected %I64x\n", (UINT64)mbi.RegionSize, (UINT64)(guard_size + 0x1000) );
+    ok( mbi.RegionSize == guard_size + 0x1000, "unexpected RegionSize %I64x, expected %I64x\n", (UINT64)mbi.RegionSize, (UINT64)(guard_size + 0x1000) );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
-    todo_wine ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
+    ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
 
     force_stack_grow_small();
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x2000, "unexpected stack committed size %lx, expected 2000\n", committed );
+    ok( committed == 0x2000, "unexpected stack committed size %lx, expected 2000\n", committed );
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), tmp, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
     ok( mbi.RegionSize == 0x1000, "unexpected RegionSize %I64x, expected 1000\n", (UINT64)mbi.RegionSize );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
-    todo_wine ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
+    ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), (char *)tmp + 0x1000, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
     ok( mbi.RegionSize == guard_size, "unexpected RegionSize %I64x, expected %I64x\n", (UINT64)mbi.RegionSize, (UINT64)guard_size );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
-    todo_wine ok( mbi.Protect == (PAGE_READWRITE|PAGE_GUARD), "unexpected Protect %#lx, expected %#x\n", mbi.Protect, (PAGE_READWRITE|PAGE_GUARD) );
+    ok( mbi.Protect == (PAGE_READWRITE|PAGE_GUARD), "unexpected Protect %#lx, expected %#x\n", mbi.Protect, (PAGE_READWRITE|PAGE_GUARD) );
 
 
     /* forcing stack limit over guard pages still shrinks the stack on page fault */
@@ -1302,14 +1316,14 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), (char *)tmp + 0x1000, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
-    todo_wine ok( mbi.RegionSize == guard_size + 0x1000, "unexpected RegionSize %I64x, expected %I64x\n", (UINT64)mbi.RegionSize, (UINT64)(guard_size + 0x1000) );
+    ok( mbi.RegionSize == guard_size + 0x1000, "unexpected RegionSize %I64x, expected %I64x\n", (UINT64)mbi.RegionSize, (UINT64)(guard_size + 0x1000) );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
-    todo_wine ok( mbi.Protect == (PAGE_READWRITE|PAGE_GUARD), "unexpected Protect %#lx, expected %#x\n", mbi.Protect, (PAGE_READWRITE|PAGE_GUARD) );
+    ok( mbi.Protect == (PAGE_READWRITE|PAGE_GUARD), "unexpected Protect %#lx, expected %#x\n", mbi.Protect, (PAGE_READWRITE|PAGE_GUARD) );
 
     force_stack_grow_small();
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x2000, "unexpected stack committed size %lx, expected 2000\n", committed );
+    ok( committed == 0x2000, "unexpected stack committed size %lx, expected 2000\n", committed );
 
 
     /* it works with NtProtectVirtualMemory as well */
@@ -1320,16 +1334,16 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
     size = 0x1000;
     status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE | PAGE_GUARD, &prot );
     ok( !status, "NtProtectVirtualMemory returned %08lx\n", status );
-    todo_wine ok( prot == PAGE_READWRITE, "unexpected prot %#lx, expected %#x\n", prot, PAGE_READWRITE );
+    ok( prot == PAGE_READWRITE, "unexpected prot %#lx, expected %#x\n", prot, PAGE_READWRITE );
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
+    ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), (char *)addr - 0x2000, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
-    todo_wine ok( mbi.RegionSize == 0x2000, "unexpected RegionSize %I64x, expected 2000\n", (UINT64)mbi.RegionSize );
+    ok( mbi.RegionSize == 0x2000, "unexpected RegionSize %I64x, expected 2000\n", (UINT64)mbi.RegionSize );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
-    todo_wine ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
+    ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
 
     status = NtQueryVirtualMemory( NtCurrentProcess(), addr, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
@@ -1340,9 +1354,9 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
     addr = (char *)NtCurrentTeb()->Tib.StackLimit;
     status = NtQueryVirtualMemory( NtCurrentProcess(), addr, MemoryBasicInformation, &mbi, sizeof(mbi), &size );
     ok( !status, "NtQueryVirtualMemory returned %08lx\n", status );
-    todo_wine ok( mbi.RegionSize == 0x6000, "unexpected RegionSize %I64x, expected 6000\n", (UINT64)mbi.RegionSize );
+    ok( mbi.RegionSize == 0x6000, "unexpected RegionSize %I64x, expected 6000\n", (UINT64)mbi.RegionSize );
     ok( mbi.State == MEM_COMMIT, "unexpected State %#lx, expected %#x\n", mbi.State, MEM_COMMIT );
-    todo_wine ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
+    ok( mbi.Protect == PAGE_READWRITE, "unexpected Protect %#lx, expected %#x\n", mbi.Protect, PAGE_READWRITE );
 
 
     /* clearing the guard pages doesn't change StackLimit back */
@@ -1353,24 +1367,24 @@ static DWORD WINAPI test_stack_growth_thread(void *ptr)
     size = 0x1000;
     status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE | PAGE_GUARD, &prot );
     ok( !status, "NtProtectVirtualMemory returned %08lx\n", status );
-    todo_wine ok( prot == PAGE_READWRITE, "unexpected prot %#lx, expected %#x\n", prot, PAGE_READWRITE );
+    ok( prot == PAGE_READWRITE, "unexpected prot %#lx, expected %#x\n", prot, PAGE_READWRITE );
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
+    ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
 
     status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &prot );
     ok( !status, "NtProtectVirtualMemory returned %08lx\n", status );
     ok( prot == (PAGE_READWRITE | PAGE_GUARD), "unexpected prot %#lx, expected %#x\n", prot, (PAGE_READWRITE | PAGE_GUARD) );
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
+    ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
 
     /* and as we messed with it and it now doesn't fault, it doesn't grow back either */
 
     force_stack_grow();
 
     committed = (char *)NtCurrentTeb()->Tib.StackBase - (char *)NtCurrentTeb()->Tib.StackLimit;
-    todo_wine ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
+    ok( committed == 0x6000, "unexpected stack committed size %lx, expected 6000\n", committed );
 
     ExitThread(0);
 }
@@ -1437,7 +1451,7 @@ static void test_RtlCreateUserStack(void)
                 "%u: got unaligned memory %p\n", i, stack.DeallocationStack);
         ok((ULONG_PTR)stack.StackBase - (ULONG_PTR)stack.DeallocationStack == tests[i].expect_reserve,
                 "%u: got reserve %#Ix\n", i, (ULONG_PTR)stack.StackBase - (ULONG_PTR)stack.DeallocationStack);
-        todo_wine ok((ULONG_PTR)stack.StackBase - (ULONG_PTR)stack.StackLimit == tests[i].expect_commit,
+        ok((ULONG_PTR)stack.StackBase - (ULONG_PTR)stack.StackLimit == tests[i].expect_commit,
                 "%u: got commit %#Ix\n", i, (ULONG_PTR)stack.StackBase - (ULONG_PTR)stack.StackLimit);
         szret = VirtualQuery(stack.DeallocationStack, &mbi, sizeof(mbi));
         ok(szret == sizeof(mbi), "got %Iu.\n", szret);
@@ -1449,13 +1463,13 @@ static void test_RtlCreateUserStack(void)
         }
         else if (tests[i].commit + page_size <= max( tests[i].reserve, 0x100000))
         {
-            todo_wine ok(mbi.State == MEM_COMMIT, "%u: got %#lx.\n", i, mbi.State);
-            todo_wine ok(mbi.Protect == (PAGE_READWRITE | PAGE_GUARD), "%u: got %#lx.\n", i, mbi.Protect);
+            ok(mbi.State == MEM_COMMIT, "%u: got %#lx.\n", i, mbi.State);
+            ok(mbi.Protect == (PAGE_READWRITE | PAGE_GUARD), "%u: got %#lx.\n", i, mbi.Protect);
         }
         else
         {
-            todo_wine ok(mbi.State == MEM_COMMIT, "%u: got %#lx.\n", i, mbi.State);
-            todo_wine ok(mbi.Protect == PAGE_READWRITE, "%u: got %#lx.\n", i, mbi.Protect);
+            ok(mbi.State == MEM_COMMIT, "%u: got %#lx.\n", i, mbi.State);
+            ok(mbi.Protect == PAGE_READWRITE, "%u: got %#lx.\n", i, mbi.Protect);
         }
         pRtlFreeUserStack(stack.DeallocationStack);
     }
@@ -3370,7 +3384,6 @@ static void test_query_image_information(void)
     offset.QuadPart = 0;
     status = NtMapViewOfSection( mapping, NtCurrentProcess(), &ptr, 0, 0, &offset, &size, 1, 0, PAGE_READONLY );
     ok( status == STATUS_IMAGE_NOT_AT_BASE, "Unexpected status %08lx\n", status );
-    todo_wine
     ok( size == 0x4000, "wrong size %Ix\n", size );
     NtClose( mapping );
 
@@ -3382,7 +3395,6 @@ static void test_query_image_information(void)
     ok( info.ImageBase == ptr, "wrong image base %p/%p\n", info.ImageBase, ptr );
     ok( info.SizeOfImage == nt->OptionalHeader.SizeOfImage, "wrong size %Ix/%x\n",
         info.SizeOfImage, (UINT)nt->OptionalHeader.SizeOfImage );
-    todo_wine
     ok( info.ImagePartialMap, "wrong partial map\n" );
     ok( !info.ImageNotExecutable, "wrong not executable\n" );
     ok( info.ImageSigningLevel == 0 || info.ImageSigningLevel == 12,
@@ -3400,7 +3412,6 @@ static void test_query_image_information(void)
     offset.QuadPart = 0;
     status = NtMapViewOfSection( mapping, NtCurrentProcess(), &ptr, 0, 0, &offset, &size, 1, 0, PAGE_READONLY );
     ok( status == STATUS_IMAGE_NOT_AT_BASE, "Unexpected status %08lx\n", status );
-    todo_wine
     ok( size == 0x5000, "wrong size %Ix\n", size );
     NtClose( mapping );
 
@@ -3412,7 +3423,6 @@ static void test_query_image_information(void)
     ok( info.ImageBase == ptr, "wrong image base %p/%p\n", info.ImageBase, ptr );
     ok( info.SizeOfImage == nt->OptionalHeader.SizeOfImage, "wrong size %Ix/%x\n",
         info.SizeOfImage, (UINT)nt->OptionalHeader.SizeOfImage );
-    todo_wine
     ok( info.ImagePartialMap, "wrong partial map\n" );
     ok( !info.ImageNotExecutable, "wrong not executable\n" );
     ok( info.ImageSigningLevel == 0 || info.ImageSigningLevel == 12,
@@ -3740,6 +3750,1058 @@ static void test_exec_memory_writes(void)
     RtlRemoveVectoredExceptionHandler( handler );
 }
 
+static void test_protection_validation_matrix(void)
+{
+    static const DWORD invalid_prots[] =
+    {
+        PAGE_NOACCESS | PAGE_GUARD,
+        PAGE_GUARD | PAGE_NOCACHE,
+        PAGE_NOCACHE | PAGE_WRITECOMBINE,
+        PAGE_WRITECOMBINE | PAGE_EXECUTE_READ,
+        PAGE_READWRITE | 0x800,
+        PAGE_READWRITE | 0x10000,
+    };
+    void *base = NULL, *addr;
+    SIZE_T size = page_size;
+    ULONG old_prot;
+    NTSTATUS status;
+    unsigned int i;
+
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &base, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+    ok( !status, "NtAllocateVirtualMemory failed %#lx\n", status );
+
+    for (i = 0; i < ARRAY_SIZE(invalid_prots); i++)
+    {
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size,
+                                          MEM_RESERVE | MEM_COMMIT, invalid_prots[i] );
+        ok( status == STATUS_INVALID_PAGE_PROTECTION, "%u: NtAllocateVirtualMemory(%#lx) got %#lx\n",
+            i, invalid_prots[i], status );
+
+        addr = base;
+        size = page_size;
+        old_prot = 0xdeadbeef;
+        status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, invalid_prots[i], &old_prot );
+        ok( status == STATUS_INVALID_PAGE_PROTECTION, "%u: NtProtectVirtualMemory(%#lx) got %#lx\n",
+            i, invalid_prots[i], status );
+    }
+
+    /* PAGE_TARGETS_NO_UPDATE on non-executable page */
+    addr = NULL;
+    size = page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READONLY | PAGE_TARGETS_NO_UPDATE );
+    ok( status == STATUS_INVALID_PAGE_PROTECTION, "NtAllocateVirtualMemory(TARGETS_NO_UPDATE) got %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    old_prot = 0xdeadbeef;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size,
+                                     PAGE_READONLY | PAGE_TARGETS_NO_UPDATE, &old_prot );
+    ok( status == STATUS_INVALID_PARAMETER_4 || status == STATUS_INVALID_PAGE_PROTECTION,
+        "NtProtectVirtualMemory(TARGETS_NO_UPDATE) got %#lx\n", status );
+
+    /* Validation precedence: invalid NewAccessProtection wins over NULL OldAccessProtection & bad handle */
+    addr = base;
+    size = page_size;
+    status = NtProtectVirtualMemory( (HANDLE)(ULONG_PTR)0xdeadbeef, &addr, &size,
+                                     PAGE_NOACCESS | PAGE_GUARD, NULL );
+    ok( status == STATUS_INVALID_PAGE_PROTECTION, "precedence check got %#lx\n", status );
+
+    size = 0;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &base, &size, MEM_RELEASE );
+    ok( !status, "NtFreeVirtualMemory failed %#lx\n", status );
+}
+
+static void test_mem_reset_and_undo(void)
+{
+    static const char testfile[] = "test_reset_backing.tmp";
+    void *base = NULL, *addr, *view = NULL;
+    HANDLE file, mapping;
+    LARGE_INTEGER offset;
+    SIZE_T size;
+    DWORD written;
+    NTSTATUS status;
+    unsigned int i;
+
+    /* 1. Sub-page MEM_RESET covering no complete page -> STATUS_CONFLICTING_ADDRESSES */
+    size = 2 * page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &base, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+    ok( !status, "alloc failed %#lx\n", status );
+    memset( base, 0xaa, 2 * page_size );
+
+    addr = (char *)base + 0x100;
+    size = 0x800;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_RESET, PAGE_READWRITE );
+    ok( status == STATUS_CONFLICTING_ADDRESSES, "sub-page MEM_RESET got %#lx\n", status );
+    for (i = 0; i < 2 * page_size; i++)
+    {
+        if (((unsigned char *)base)[i] != 0xaa)
+        {
+            ok( 0, "byte %u modified after failed sub-page MEM_RESET\n", i );
+            break;
+        }
+    }
+    size = 0;
+    NtFreeVirtualMemory( NtCurrentProcess(), &base, &size, MEM_RELEASE );
+
+    /* 2. Inward rounding on 3-page region: [base+0x100, base+0x2100) resets ONLY page 1 */
+    base = NULL;
+    size = 3 * page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &base, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+    ok( !status, "alloc 3 pages failed %#lx\n", status );
+    memset( base, 0xaa, 3 * page_size );
+
+    addr = (char *)base + 0x100;
+    size = 2 * page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_RESET, PAGE_READWRITE );
+    ok( !status, "inward MEM_RESET got %#lx\n", status );
+    ok( addr == (char *)base + page_size, "got addr %p, expected %p\n", addr, (char *)base + page_size );
+    ok( size == page_size, "got size %#Ix, expected %#x\n", size, page_size );
+    for (i = 0; i < page_size; i++)
+    {
+        if (((unsigned char *)base)[i] != 0xaa || ((unsigned char *)base)[2 * page_size + i] != 0xaa)
+        {
+            ok( 0, "boundary page corrupted at offset %u\n", i );
+            break;
+        }
+    }
+
+    /* MEM_RESET_UNDO on private committed range */
+    addr = base;
+    size = 3 * page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_RESET_UNDO, PAGE_READWRITE );
+    ok( !status, "MEM_RESET_UNDO got %#lx\n", status );
+
+    /* MEM_RESET | MEM_COMMIT is invalid */
+    addr = base;
+    size = page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_RESET | MEM_COMMIT, PAGE_READWRITE );
+    ok( status == STATUS_INVALID_PARAMETER, "MEM_RESET|MEM_COMMIT got %#lx\n", status );
+
+    size = 0;
+    NtFreeVirtualMemory( NtCurrentProcess(), &base, &size, MEM_RELEASE );
+
+    /* 3. MEM_RESET on file-backed view -> STATUS_USER_MAPPED_FILE */
+    file = CreateFileA( testfile, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, 0 );
+    ok( file != INVALID_HANDLE_VALUE, "CreateFile failed %lu\n", GetLastError() );
+    WriteFile( file, "hello", 5, &written, NULL );
+    SetFilePointer( file, page_size, NULL, FILE_BEGIN );
+    SetEndOfFile( file );
+    mapping = CreateFileMappingA( file, NULL, PAGE_READWRITE, 0, page_size, NULL );
+    ok( !!mapping, "CreateFileMapping failed %lu\n", GetLastError() );
+    view = MapViewOfFile( mapping, FILE_MAP_WRITE, 0, 0, page_size );
+    ok( !!view, "MapViewOfFile failed %lu\n", GetLastError() );
+    addr = view;
+    size = page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_RESET, PAGE_READWRITE );
+    ok( status == STATUS_USER_MAPPED_FILE, "MEM_RESET on file view got %#lx\n", status );
+    UnmapViewOfFile( view );
+    CloseHandle( mapping );
+    CloseHandle( file );
+    DeleteFileA( testfile );
+
+    /* 4. MEM_RESET on PAGE_READONLY anonymous section view -> STATUS_SECTION_PROTECTION */
+    mapping = CreateFileMappingA( INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, page_size, NULL );
+    ok( !!mapping, "CreateFileMapping anon failed %lu\n", GetLastError() );
+    view = NULL;
+    offset.QuadPart = 0;
+    size = page_size;
+    status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                 ViewShare, 0, PAGE_READONLY );
+    ok( !status, "NtMapViewOfSection failed %#lx\n", status );
+    addr = view;
+    size = page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0, &size, MEM_RESET, PAGE_READWRITE );
+    ok( status == STATUS_SECTION_PROTECTION, "MEM_RESET on RO section got %#lx\n", status );
+    NtUnmapViewOfSection( NtCurrentProcess(), view );
+    CloseHandle( mapping );
+}
+
+static void test_zerobits_and_extparams_edge_cases(void)
+{
+    MEM_EXTENDED_PARAMETER ext;
+    MEM_ADDRESS_REQUIREMENTS req;
+    HANDLE mapping;
+    LARGE_INTEGER offset;
+    void *addr;
+    SIZE_T size;
+    NTSTATUS status;
+
+    if (is_win64)
+    {
+        /* 64-bit ZeroBits boundary: 21 valid, 22..32 & 0x3ff invalid, 0x400 valid */
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 21, &size,
+                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+        ok( status == STATUS_SUCCESS || status == STATUS_NO_MEMORY, "ZeroBits=21 got %#lx\n", status );
+        if (!status)
+        {
+            size = 0;
+            NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+        }
+
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 22, &size,
+                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+        ok( status == STATUS_INVALID_PARAMETER_3 || status == STATUS_INVALID_PARAMETER,
+            "ZeroBits=22 got %#lx\n", status );
+
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 32, &size,
+                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+        ok( status == STATUS_INVALID_PARAMETER_3 || status == STATUS_INVALID_PARAMETER,
+            "ZeroBits=32 got %#lx\n", status );
+
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0x3ff, &size,
+                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+        ok( status == STATUS_INVALID_PARAMETER_3 || status == STATUS_INVALID_PARAMETER,
+            "ZeroBits=0x3ff got %#lx\n", status );
+
+        /* 0x400 is accepted as a bitmask (not STATUS_INVALID_PARAMETER_3), though below min addr */
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0x400, &size,
+                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+        ok( status == STATUS_NO_MEMORY || status == STATUS_SUCCESS, "ZeroBits=0x400 got %#lx\n", status );
+        if (!status)
+        {
+            size = 0;
+            NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+        }
+
+        addr = NULL;
+        size = page_size;
+        status = NtAllocateVirtualMemory( NtCurrentProcess(), &addr, 0x7fffffff, &size,
+                                          MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+        ok( !status, "ZeroBits=0x7fffffff got %#lx\n", status );
+        if (!status)
+        {
+            size = 0;
+            NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+        }
+    }
+
+    if (pNtAllocateVirtualMemoryEx)
+    {
+        /* WoW64 & native: addr == NULL with AllocationType == 0 must fail */
+        addr = NULL;
+        size = page_size;
+        status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size, 0, PAGE_READWRITE, NULL, 0 );
+        ok( status == STATUS_INVALID_PARAMETER, "AllocEx(NULL, type=0) got %#lx\n", status );
+
+        /* count == 0 with non-NULL params */
+        memset( &ext, 0, sizeof(ext) );
+        addr = NULL;
+        size = page_size;
+        status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size,
+                                             MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &ext, 0 );
+        ok( status == STATUS_INVALID_PARAMETER, "AllocEx(count=0, params!=NULL) got %#lx\n", status );
+
+        /* Non-zero Reserved field */
+        memset( &ext, 0, sizeof(ext) );
+        ext.Type = MemExtendedParameterNumaNode;
+        ext.Reserved = 1;
+        addr = NULL;
+        size = page_size;
+        status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size,
+                                             MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &ext, 1 );
+        ok( status == STATUS_INVALID_PARAMETER, "AllocEx(Reserved=1) got %#lx\n", status );
+
+        /* Even non-page-end HighestEndingAddress */
+        memset( &req, 0, sizeof(req) );
+        memset( &ext, 0, sizeof(ext) );
+        req.HighestEndingAddress = (void *)0x10000000;
+        ext.Type = MemExtendedParameterAddressRequirements;
+        ext.Pointer = &req;
+        addr = NULL;
+        size = page_size;
+        status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size,
+                                             MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &ext, 1 );
+        ok( status == STATUS_INVALID_PARAMETER, "AllocEx(even HighestEndingAddress) got %#lx\n", status );
+
+        if (is_win64)
+        {
+            req.HighestEndingAddress = (void *)(ULONG_PTR)0x7fffffff0000ULL;
+            addr = NULL;
+            size = page_size;
+            status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size,
+                                                 MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &ext, 1 );
+            ok( status == STATUS_INVALID_PARAMETER, "AllocEx(HighestEndingAddress=0x7fffffff0000) got %#lx\n", status );
+        }
+
+        /* Disallowed MemExtendedParameterImageMachine in AllocEx */
+        memset( &ext, 0, sizeof(ext) );
+        ext.Type = MemExtendedParameterImageMachine;
+        ext.ULong = IMAGE_FILE_MACHINE_AMD64;
+        addr = NULL;
+        size = page_size;
+        status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size,
+                                             MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &ext, 1 );
+        ok( status == STATUS_INVALID_PARAMETER, "AllocEx(ImageMachine) got %#lx\n", status );
+    }
+
+    if (pNtMapViewOfSectionEx)
+    {
+        mapping = CreateFileMappingA( INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 0x20000, NULL );
+        ok( !!mapping, "CreateFileMapping failed\n" );
+
+        /* Non-zero Alignment in NtMapViewOfSectionEx */
+        memset( &req, 0, sizeof(req) );
+        memset( &ext, 0, sizeof(ext) );
+        req.Alignment = 0x20000;
+        ext.Type = MemExtendedParameterAddressRequirements;
+        ext.Pointer = &req;
+        addr = NULL;
+        size = 0x10000;
+        offset.QuadPart = 0;
+        status = pNtMapViewOfSectionEx( mapping, NtCurrentProcess(), &addr, &offset, &size,
+                                        0, PAGE_READWRITE, &ext, 1 );
+        ok( status == STATUS_INVALID_PARAMETER, "MapViewEx(Alignment=0x20000) got %#lx\n", status );
+
+        /* Disallowed PartitionHandle in MapViewEx */
+        memset( &ext, 0, sizeof(ext) );
+        ext.Type = MemExtendedParameterPartitionHandle;
+        addr = NULL;
+        size = 0x10000;
+        offset.QuadPart = 0;
+        status = pNtMapViewOfSectionEx( mapping, NtCurrentProcess(), &addr, &offset, &size,
+                                        0, PAGE_READWRITE, &ext, 1 );
+        ok( status == STATUS_INVALID_PARAMETER, "MapViewEx(PartitionHandle) got %#lx\n", status );
+
+        CloseHandle( mapping );
+    }
+}
+
+static void test_free_protect_precedence(void)
+{
+    HANDLE mapping;
+    LARGE_INTEGER offset;
+    void *base = NULL, *addr, *view = NULL;
+    SIZE_T size;
+    ULONG old_prot;
+    NTSTATUS status;
+
+    /* 1. NtFreeVirtualMemory on mapped section view -> STATUS_UNABLE_TO_DELETE_SECTION */
+    mapping = CreateFileMappingA( INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, page_size, NULL );
+    ok( !!mapping, "CreateFileMapping failed\n" );
+    view = MapViewOfFile( mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, page_size );
+    ok( !!view, "MapViewOfFile failed\n" );
+    addr = view;
+    size = 0;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+    ok( status == STATUS_UNABLE_TO_DELETE_SECTION, "NtFreeVirtualMemory on section got %#lx\n", status );
+    UnmapViewOfFile( view );
+    CloseHandle( mapping );
+
+    /* 2. NtFreeVirtualMemory invalid FreeType / alignment errors */
+    size = 0x20000;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &base, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+    ok( !status, "alloc failed %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, 0 );
+    ok( status == STATUS_INVALID_PARAMETER_4, "FreeType=0 got %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_DECOMMIT | MEM_RELEASE );
+    ok( status == STATUS_INVALID_PARAMETER_4, "DECOMMIT|RELEASE got %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_DECOMMIT | MEM_PRESERVE_PLACEHOLDER );
+    ok( status == STATUS_INVALID_PARAMETER_4, "DECOMMIT|PRESERVE_PLACEHOLDER got %#lx\n", status );
+
+    addr = (char *)base + 0x100;
+    size = 0x10000;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER );
+    ok( status == STATUS_INVALID_PARAMETER_2, "unaligned base PRESERVE_PLACEHOLDER got %#lx\n", status );
+
+    addr = base;
+    size = 0x100;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER );
+    ok( status == STATUS_INVALID_PARAMETER_3, "unaligned size PRESERVE_PLACEHOLDER got %#lx\n", status );
+
+    /* 3. NtProtectVirtualMemory on locked page -> STATUS_WAS_UNLOCKED */
+    addr = base;
+    size = page_size;
+    status = NtLockVirtualMemory( NtCurrentProcess(), &addr, &size, 1 );
+    ok( !status, "NtLockVirtualMemory failed %#lx\n", status );
+    addr = base;
+    size = page_size;
+    old_prot = 0;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_NOACCESS, &old_prot );
+    ok( status == STATUS_WAS_UNLOCKED, "Protect locked->NOACCESS got %#lx\n", status );
+    ok( old_prot == PAGE_READWRITE, "got old_prot %#lx\n", old_prot );
+
+    addr = base;
+    size = page_size;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
+    ok( !status, "restore RW failed %#lx\n", status );
+    addr = base;
+    size = page_size;
+    status = NtLockVirtualMemory( NtCurrentProcess(), &addr, &size, 1 );
+    ok( !status, "NtLockVirtualMemory 2 failed %#lx\n", status );
+    addr = base;
+    size = page_size;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE | PAGE_GUARD, &old_prot );
+    ok( status == STATUS_WAS_UNLOCKED, "Protect locked->GUARD got %#lx\n", status );
+
+    /* Free and check NtProtectVirtualMemory on MEM_FREE -> STATUS_CONFLICTING_ADDRESSES */
+    addr = base;
+    size = 0;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+    ok( !status, "free failed %#lx\n", status );
+    addr = base;
+    size = page_size;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
+    ok( status == STATUS_CONFLICTING_ADDRESSES, "Protect on MEM_FREE got %#lx\n", status );
+
+    /* 4. Placeholder MEM_DECOMMIT -> STATUS_MEMORY_NOT_ALLOCATED & Protect -> STATUS_CONFLICTING_ADDRESSES */
+    if (pNtAllocateVirtualMemoryEx)
+    {
+        base = NULL;
+        size = 0x10000;
+        status = pNtAllocateVirtualMemoryEx( NtCurrentProcess(), &base, &size,
+                                             MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, NULL, 0 );
+        if (!status)
+        {
+            addr = base;
+            size = page_size;
+            status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_DECOMMIT );
+            ok( status == STATUS_MEMORY_NOT_ALLOCATED, "DECOMMIT on placeholder got %#lx\n", status );
+
+            addr = base;
+            size = page_size;
+            status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
+            ok( status == STATUS_CONFLICTING_ADDRESSES, "Protect on placeholder got %#lx\n", status );
+
+            addr = base;
+            size = 0;
+            NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+        }
+    }
+
+    /* 5. PAGE_READONLY section -> PAGE_READWRITE => STATUS_SECTION_PROTECTION */
+    mapping = CreateFileMappingA( INVALID_HANDLE_VALUE, NULL, PAGE_READONLY, 0, page_size, NULL );
+    ok( !!mapping, "CreateFileMapping RO failed\n" );
+    view = NULL;
+    offset.QuadPart = 0;
+    size = page_size;
+    status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                 ViewShare, 0, PAGE_READONLY );
+    ok( !status, "map RO failed %#lx\n", status );
+    addr = view;
+    size = page_size;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
+    ok( status == STATUS_SECTION_PROTECTION, "Protect RO section->RW got %#lx\n", status );
+    NtUnmapViewOfSection( NtCurrentProcess(), view );
+    CloseHandle( mapping );
+
+    /* 6. SEC_NO_CHANGE section rejects protection changes with STATUS_SECTION_PROTECTION */
+    offset.QuadPart = page_size;
+    status = NtCreateSection( &mapping, SECTION_ALL_ACCESS, NULL, &offset,
+                              PAGE_READWRITE, SEC_COMMIT | SEC_NO_CHANGE, NULL );
+    ok( !status, "NtCreateSection(SEC_NO_CHANGE) failed %#lx\n", status );
+    if (!status)
+    {
+        view = NULL;
+        offset.QuadPart = 0;
+        size = page_size;
+        status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                     ViewShare, 0, PAGE_READWRITE );
+        ok( !status, "map SEC_NO_CHANGE failed %#lx\n", status );
+        addr = view;
+        size = page_size;
+        status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READONLY, &old_prot );
+        ok( status == STATUS_SECTION_PROTECTION, "Protect SEC_NO_CHANGE got %#lx\n", status );
+        NtUnmapViewOfSection( NtCurrentProcess(), view );
+        NtClose( mapping );
+    }
+}
+
+static void test_query_virtual_memory_classes(void)
+{
+    HANDLE lim_proc, mapping;
+    void *base = NULL, *free_addr, *view;
+    MEMORY_BASIC_INFORMATION mbi;
+    MEMORY_REGION_INFORMATION reg;
+    MEMORY_IMAGE_INFORMATION img;
+    MEMORY_SHARED_COMMIT_INFORMATION shared_commit;
+    MEMORY_WORKING_SET_EX_INFORMATION wsex;
+    MEMORY_WORKING_SET_INFORMATION ws;
+    char name_buf[1024];
+    SIZE_T size, ret_len;
+    NTSTATUS status;
+    BOOL bret;
+
+    size = 2 * page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &base, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+    ok( !status, "alloc failed %#lx\n", status );
+
+    /* Obtain a guaranteed MEM_FREE address */
+    free_addr = NULL;
+    size = 0x10000;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &free_addr, 0, &size, MEM_RESERVE, PAGE_NOACCESS );
+    ok( !status, "reserve temp failed %#lx\n", status );
+    size = 0;
+    NtFreeVirtualMemory( NtCurrentProcess(), &free_addr, &size, MEM_RELEASE );
+
+    /* 1. PROCESS_QUERY_LIMITED_INFORMATION access matrix */
+    lim_proc = OpenProcess( PROCESS_QUERY_LIMITED_INFORMATION, FALSE, GetCurrentProcessId() );
+    ok( !!lim_proc, "OpenProcess(QUERY_LIMITED) failed %lu\n", GetLastError() );
+    if (lim_proc)
+    {
+        status = NtQueryVirtualMemory( lim_proc, base, MemoryBasicInformation, &mbi, sizeof(mbi), &ret_len );
+        ok( !status, "QUERY_LIMITED class 0 got %#lx\n", status );
+
+        status = NtQueryVirtualMemory( lim_proc, GetModuleHandleA("ntdll.dll"),
+                                       MemoryMappedFilenameInformation, name_buf, sizeof(name_buf), &ret_len );
+        ok( !status, "QUERY_LIMITED class 2 got %#lx\n", status );
+
+        status = NtQueryVirtualMemory( lim_proc, base, MemoryRegionInformation, &reg, sizeof(reg), &ret_len );
+        ok( !status, "QUERY_LIMITED class 3 got %#lx\n", status );
+
+        status = NtQueryVirtualMemory( lim_proc, GetModuleHandleA("ntdll.dll"),
+                                       MemoryImageInformation, &img, sizeof(img), &ret_len );
+        ok( !status, "QUERY_LIMITED class 6 got %#lx\n", status );
+
+        status = NtQueryVirtualMemory( lim_proc, base, MemoryRegionInformationEx, &reg, sizeof(reg), &ret_len );
+        ok( !status, "QUERY_LIMITED class 7 got %#lx\n", status );
+
+        /* Class 5 (MemorySharedCommitInformation) on mapped section */
+        mapping = CreateFileMappingA( INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, page_size, NULL );
+        view = MapViewOfFile( mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, page_size );
+        ok( !!view, "MapViewOfFile failed\n" );
+        status = NtQueryVirtualMemory( lim_proc, view, MemorySharedCommitInformation,
+                                       &shared_commit, sizeof(shared_commit), &ret_len );
+        ok( !status, "QUERY_LIMITED class 5 got %#lx\n", status );
+        ok( ret_len == sizeof(shared_commit), "class 5 ret_len %#Ix\n", ret_len );
+        ok( shared_commit.CommitSize >= page_size, "class 5 CommitSize %#Ix\n", shared_commit.CommitSize );
+        UnmapViewOfFile( view );
+        CloseHandle( mapping );
+
+        /* Classes 1 & 4 require PROCESS_QUERY_INFORMATION */
+        status = NtQueryVirtualMemory( lim_proc, NULL, MemoryWorkingSetInformation, &ws, sizeof(ws), &ret_len );
+        ok( status == STATUS_ACCESS_DENIED, "QUERY_LIMITED class 1 got %#lx\n", status );
+
+        memset( &wsex, 0, sizeof(wsex) );
+        wsex.VirtualAddress = base;
+        status = NtQueryVirtualMemory( lim_proc, NULL, MemoryWorkingSetExInformation, &wsex, sizeof(wsex), &ret_len );
+        ok( status == STATUS_ACCESS_DENIED, "QUERY_LIMITED class 4 got %#lx\n", status );
+
+        CloseHandle( lim_proc );
+    }
+
+    /* 2. MemoryImageInformation (6) on MEM_FREE vs MEM_PRIVATE */
+    memset( &img, 0xaa, sizeof(img) );
+    ret_len = 0x1234;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), free_addr, MemoryImageInformation,
+                                   &img, sizeof(img), &ret_len );
+    ok( status == STATUS_INVALID_ADDRESS, "ImageInfo on MEM_FREE got %#lx\n", status );
+    ok( ret_len == 0x1234, "ret_len modified on MEM_FREE: %#Ix\n", ret_len );
+
+    memset( &img, 0xaa, sizeof(img) );
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryImageInformation,
+                                   &img, sizeof(img), &ret_len );
+    ok( !status, "ImageInfo on MEM_PRIVATE got %#lx\n", status );
+    ok( ret_len == sizeof(img), "got ret_len %#Ix\n", ret_len );
+    ok( !img.ImageBase && !img.SizeOfImage && !img.ImageFlags, "expected zeroed ImageInfo\n" );
+
+    /* 3. MemoryRegionInformation (3) vs MemoryRegionInformationEx (7) tiered sizes & RegionType */
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryRegionInformation,
+                                   &reg, FIELD_OFFSET(MEMORY_REGION_INFORMATION, CommitSize) - 4, &ret_len );
+    ok( status == STATUS_INFO_LENGTH_MISMATCH, "class 3 too small got %#lx\n", status );
+
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryRegionInformation,
+                                   &reg, FIELD_OFFSET(MEMORY_REGION_INFORMATION, CommitSize), &ret_len );
+    ok( !status, "class 3 tier1 got %#lx\n", status );
+    ok( ret_len == FIELD_OFFSET(MEMORY_REGION_INFORMATION, CommitSize), "class 3 tier1 len %#Ix\n", ret_len );
+    ok( reg.RegionType == MEM_PRIVATE, "class 3 RegionType %#lx, expected MEM_PRIVATE\n", reg.RegionType );
+
+    /* Class 7 requires at least PartitionId offset */
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryRegionInformationEx,
+                                   &reg, FIELD_OFFSET(MEMORY_REGION_INFORMATION, CommitSize), &ret_len );
+    ok( status == STATUS_INFO_LENGTH_MISMATCH, "class 7 tier1 got %#lx\n", status );
+
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryRegionInformationEx,
+                                   &reg, FIELD_OFFSET(MEMORY_REGION_INFORMATION, PartitionId), &ret_len );
+    ok( !status, "class 7 tier2 got %#lx\n", status );
+    ok( ret_len == FIELD_OFFSET(MEMORY_REGION_INFORMATION, PartitionId), "class 7 tier2 len %#Ix\n", ret_len );
+    ok( reg.Private && !reg.MappedDataFile && !reg.MappedImage, "class 7 flags %#lx\n", reg.RegionType );
+
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryRegionInformationEx,
+                                   &reg, FIELD_OFFSET(MEMORY_REGION_INFORMATION, NodePreference), &ret_len );
+    ok( !status, "class 7 tier3 got %#lx\n", status );
+    ok( ret_len == FIELD_OFFSET(MEMORY_REGION_INFORMATION, NodePreference), "class 7 tier3 len %#Ix\n", ret_len );
+
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), base, MemoryRegionInformationEx,
+                                   &reg, sizeof(reg), &ret_len );
+    ok( !status, "class 7 full got %#lx\n", status );
+    ok( ret_len == sizeof(reg), "class 7 full len %#Ix\n", ret_len );
+    ok( reg.NodePreference == ~(ULONG_PTR)0 || reg.NodePreference == 0xffffffff,
+        "got NodePreference %#Ix\n", reg.NodePreference );
+
+    if (pQueryVirtualMemoryInformation)
+    {
+        memset( &reg, 0, sizeof(reg) );
+        ret_len = 0;
+        bret = pQueryVirtualMemoryInformation( NtCurrentProcess(), base, MemoryRegionInfo,
+                                               &reg, sizeof(reg), &ret_len );
+        ok( bret, "QueryVirtualMemoryInformation failed %lu\n", GetLastError() );
+        ok( reg.Private, "QueryVirtualMemoryInformation expected Private=1, got %#lx\n", reg.RegionType );
+    }
+
+    /* 4. MemoryWorkingSetInformation (1) basic check */
+    memset( &ws, 0, sizeof(ws) );
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), NULL, MemoryWorkingSetInformation,
+                                   &ws, sizeof(ws), &ret_len );
+    ok( status == STATUS_SUCCESS || status == STATUS_INFO_LENGTH_MISMATCH, "class 1 got %#lx\n", status );
+    ok( ws.NumberOfEntries > 0, "class 1 expected NumberOfEntries > 0\n" );
+
+    /* 5. MemoryMappedFilenameInformation (2) small-buffer & WoW64 no-underflow check */
+    ret_len = 0x12345678;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), free_addr, MemoryMappedFilenameInformation,
+                                   name_buf, sizeof(name_buf), &ret_len );
+    ok( status == STATUS_INVALID_ADDRESS, "class 2 on MEM_FREE got %#lx\n", status );
+    ok( ret_len != (SIZE_T)0xfffffff8 && ret_len == 0x12345678, "class 2 MEM_FREE ret_len %#Ix\n", ret_len );
+
+    ret_len = 0;
+    status = NtQueryVirtualMemory( NtCurrentProcess(), GetModuleHandleA("ntdll.dll"),
+                                   MemoryMappedFilenameInformation, name_buf, sizeof(UNICODE_STRING), &ret_len );
+    ok( status == STATUS_BUFFER_OVERFLOW, "class 2 small buf got %#lx\n", status );
+    ok( ret_len > sizeof(UNICODE_STRING) && ret_len < sizeof(name_buf), "class 2 required len %#Ix\n", ret_len );
+
+    size = 0;
+    NtFreeVirtualMemory( NtCurrentProcess(), &base, &size, MEM_RELEASE );
+}
+
+static void test_section_extensions_and_queries(void)
+{
+    static const char testfile[] = "test_extend_sec.tmp";
+    HANDLE file, mapping, ro_mapping;
+    LARGE_INTEGER sec_size, new_size, file_size, offset;
+    void *view = NULL;
+    SIZE_T size, ret_len;
+    ULONG_PTR orig_base, reloc_delta;
+    ULONG old_prot;
+    MEMORY_IMAGE_INFORMATION img;
+    NTSTATUS status;
+
+    /* 1. NtExtendSection */
+    if (pNtExtendSection)
+    {
+        file = CreateFileA( testfile, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, 0 );
+        ok( file != INVALID_HANDLE_VALUE, "CreateFile failed %lu\n", GetLastError() );
+        SetFilePointer( file, page_size, NULL, FILE_BEGIN );
+        SetEndOfFile( file );
+
+        sec_size.QuadPart = page_size;
+        status = NtCreateSection( &mapping, SECTION_ALL_ACCESS, NULL, &sec_size,
+                                  PAGE_READWRITE, SEC_COMMIT, file );
+        ok( !status, "NtCreateSection failed %#lx\n", status );
+
+        /* Extend from 0x1000 to 0x4000 */
+        new_size.QuadPart = 4 * page_size;
+        status = pNtExtendSection( mapping, &new_size );
+        ok( !status, "NtExtendSection grow got %#lx\n", status );
+        ok( new_size.QuadPart == 4 * page_size, "got new_size %#I64x\n", new_size.QuadPart );
+        ok( GetFileSizeEx( file, &file_size ), "GetFileSizeEx failed\n" );
+        ok( file_size.QuadPart == 4 * page_size, "got file_size %#I64x\n", file_size.QuadPart );
+
+        /* Attempt shrink to 0x2000: succeeds and returns current 0x4000 */
+        new_size.QuadPart = 2 * page_size;
+        status = pNtExtendSection( mapping, &new_size );
+        ok( !status, "NtExtendSection shrink got %#lx\n", status );
+        ok( new_size.QuadPart == 4 * page_size, "shrink returned %#I64x\n", new_size.QuadPart );
+
+        /* Missing SECTION_EXTEND_SIZE -> STATUS_ACCESS_DENIED */
+        ok( DuplicateHandle( NtCurrentProcess(), mapping, NtCurrentProcess(), &ro_mapping,
+                             SECTION_QUERY | SECTION_MAP_READ, FALSE, 0 ), "DuplicateHandle failed\n" );
+        new_size.QuadPart = 8 * page_size;
+        status = pNtExtendSection( ro_mapping, &new_size );
+        ok( status == STATUS_ACCESS_DENIED, "NtExtendSection no access got %#lx\n", status );
+        NtClose( ro_mapping );
+        NtClose( mapping );
+        CloseHandle( file );
+        DeleteFileA( testfile );
+
+        /* Pagefile-backed section -> STATUS_SECTION_NOT_EXTENDED */
+        sec_size.QuadPart = page_size;
+        status = NtCreateSection( &mapping, SECTION_ALL_ACCESS, NULL, &sec_size,
+                                  PAGE_READWRITE, SEC_COMMIT, NULL );
+        ok( !status, "NtCreateSection pagefile failed %#lx\n", status );
+        new_size.QuadPart = 4 * page_size;
+        status = pNtExtendSection( mapping, &new_size );
+        ok( status == STATUS_SECTION_NOT_EXTENDED, "NtExtendSection pagefile got %#lx\n", status );
+        NtClose( mapping );
+
+        /* SEC_IMAGE section -> STATUS_SECTION_NOT_EXTENDED */
+        file = CreateFileA( "c:\\windows\\system32\\kernel32.dll", GENERIC_READ, FILE_SHARE_READ,
+                            NULL, OPEN_EXISTING, 0, 0 );
+        ok( file != INVALID_HANDLE_VALUE, "open kernel32 failed\n" );
+        status = NtCreateSection( &mapping, SECTION_ALL_ACCESS, NULL, NULL,
+                                  PAGE_READONLY, SEC_IMAGE, file );
+        ok( !status, "NtCreateSection image failed %#lx\n", status );
+        new_size.QuadPart = 0x1000000;
+        status = pNtExtendSection( mapping, &new_size );
+        ok( status == STATUS_SECTION_NOT_EXTENDED, "NtExtendSection image got %#lx\n", status );
+
+        /* 2. NtQuerySection classes 2, 3, and unknown 99 (WoW64 thunk lives in wow64/sync.c) */
+        reloc_delta = 0xdeadbeef;
+        ret_len = 0;
+        status = NtQuerySection( mapping, SectionRelocationInformation, &reloc_delta, sizeof(reloc_delta), &ret_len );
+        todo_wine_if( is_wow64 && status == STATUS_NOT_IMPLEMENTED )
+        ok( status == STATUS_SUCCESS || status == STATUS_INVALID_INFO_CLASS, "QuerySection class 2 got %#lx\n", status );
+        if (!status) ok( ret_len == sizeof(reloc_delta), "class 2 ret_len %#Ix\n", ret_len );
+
+        orig_base = 0;
+        ret_len = 0;
+        status = NtQuerySection( mapping, SectionOriginalBaseInformation, &orig_base, sizeof(orig_base), &ret_len );
+        todo_wine_if( is_wow64 && status == STATUS_NOT_IMPLEMENTED )
+        ok( !status, "QuerySection class 3 got %#lx\n", status );
+        if (!status)
+        {
+            ok( ret_len == sizeof(orig_base), "class 3 ret_len %#Ix\n", ret_len );
+            ok( orig_base != 0, "expected non-zero original image base\n" );
+        }
+
+        status = NtQuerySection( mapping, 99, &orig_base, sizeof(orig_base), &ret_len );
+        todo_wine_if( is_wow64 && status == STATUS_NOT_IMPLEMENTED )
+        ok( status == STATUS_INVALID_INFO_CLASS, "QuerySection class 99 got %#lx\n", status );
+
+        NtClose( mapping );
+
+        /* 3. SEC_IMAGE_NO_EXECUTE */
+        status = NtCreateSection( &mapping, SECTION_QUERY | SECTION_MAP_READ, NULL, NULL,
+                                  PAGE_READONLY, SEC_IMAGE_NO_EXECUTE, file );
+        ok( !status, "NtCreateSection(SEC_IMAGE_NO_EXECUTE) got %#lx\n", status );
+        if (!status)
+        {
+            view = NULL;
+            size = 0;
+            offset.QuadPart = 0;
+            status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                         ViewShare, 0, PAGE_READONLY );
+            ok( status == STATUS_SUCCESS || status == STATUS_IMAGE_NOT_AT_BASE,
+                "map SEC_IMAGE_NO_EXECUTE got %#lx\n", status );
+            if (NT_SUCCESS(status))
+            {
+                memset( &img, 0, sizeof(img) );
+                status = NtQueryVirtualMemory( NtCurrentProcess(), view, MemoryImageInformation,
+                                               &img, sizeof(img), &ret_len );
+                ok( !status, "ImageInfo got %#lx\n", status );
+                ok( img.ImageNotExecutable, "expected ImageNotExecutable == 1\n" );
+
+                offset.QuadPart = 0;
+                size = page_size;
+                {
+                    void *prot_addr = view;
+                    status = NtProtectVirtualMemory( NtCurrentProcess(), &prot_addr, &size,
+                                                     PAGE_EXECUTE_READ, &old_prot );
+                    ok( status == STATUS_SECTION_PROTECTION, "Protect NO_EXECUTE->RX got %#lx\n", status );
+                }
+                NtUnmapViewOfSection( NtCurrentProcess(), view );
+            }
+            NtClose( mapping );
+        }
+        CloseHandle( file );
+    }
+
+    /* 4. NtMapViewOfSection InheritDisposition & MEM_COMMIT + NtUnmapViewOfSectionEx flags */
+    mapping = CreateFileMappingA( INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, page_size, NULL );
+    ok( !!mapping, "CreateFileMapping failed\n" );
+
+    view = NULL;
+    size = page_size;
+    offset.QuadPart = 0;
+    status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                 0, 0, PAGE_READWRITE );
+    ok( status == STATUS_INVALID_PARAMETER_8, "InheritDisposition=0 got %#lx\n", status );
+
+    view = NULL;
+    size = page_size;
+    offset.QuadPart = 0;
+    status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                 3, 0, PAGE_READWRITE );
+    ok( status == STATUS_INVALID_PARAMETER_8, "InheritDisposition=3 got %#lx\n", status );
+
+    view = NULL;
+    size = page_size;
+    offset.QuadPart = 0;
+    status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                 ViewShare, MEM_COMMIT, PAGE_READWRITE );
+    ok( status == STATUS_INVALID_PARAMETER_9, "AllocationType=MEM_COMMIT got %#lx\n", status );
+
+    if (pNtUnmapViewOfSectionEx)
+    {
+        view = MapViewOfFile( mapping, FILE_MAP_READ, 0, 0, page_size );
+        ok( !!view, "MapViewOfFile failed\n" );
+        status = pNtUnmapViewOfSectionEx( NtCurrentProcess(), view, 0x100 );
+        ok( status == STATUS_INVALID_PARAMETER_3, "UnmapViewEx bad flags got %#lx\n", status );
+        status = pNtUnmapViewOfSectionEx( NtCurrentProcess(), view, 0 );
+        ok( !status, "UnmapViewEx valid got %#lx\n", status );
+    }
+    CloseHandle( mapping );
+}
+
+static void test_vm_misc_conformance(void)
+{
+    static const char testfile[] = "test_flush_vm.tmp";
+    const KUSER_SHARED_DATA *usd = (const KUSER_SHARED_DATA *)0x7ffe0000;
+    HANDLE file, mapping;
+    void *base = NULL, *addr, *view;
+    char buf[32], dst[32];
+    SIZE_T size, bytes;
+    IO_STATUS_BLOCK iosb;
+    MEMORY_RANGE_ENTRY range;
+    ULONG prio, processed, old_prot, gran;
+    CFG_CALL_TARGET_INFO cfg_target;
+    CFG_CALL_TARGET_LIST_INFORMATION cfg_list;
+    ULONG_PTR ww_count, awe_pages, pfn;
+    void *ww_addrs[4];
+    DWORD err;
+    NTSTATUS status;
+
+    /* 1. Zero-length NtReadVirtualMemory / NtWriteVirtualMemory short-circuit & invalid handle retlen */
+    bytes = 0x12345678;
+    status = NtReadVirtualMemory( (HANDLE)(ULONG_PTR)0xdeadbeef, NULL, buf, 0, &bytes );
+    ok( !status, "zero-len NtReadVirtualMemory got %#lx\n", status );
+    ok( bytes == 0, "zero-len read bytes %#Ix\n", bytes );
+
+    bytes = 0x12345678;
+    status = NtWriteVirtualMemory( (HANDLE)(ULONG_PTR)0xdeadbeef, NULL, buf, 0, &bytes );
+    ok( !status, "zero-len NtWriteVirtualMemory got %#lx\n", status );
+    ok( bytes == 0, "zero-len write bytes %#Ix\n", bytes );
+
+    bytes = 0x12345678;
+    status = NtReadVirtualMemory( (HANDLE)(ULONG_PTR)0xdeadbeef, buf, dst, sizeof(dst), &bytes );
+    ok( status == STATUS_INVALID_HANDLE, "bad handle read got %#lx\n", status );
+    ok( bytes == 0x12345678, "bad handle read overwrote bytes: %#Ix\n", bytes );
+
+    bytes = 0x12345678;
+    status = NtWriteVirtualMemory( (HANDLE)(ULONG_PTR)0xdeadbeef, dst, buf, sizeof(buf), &bytes );
+    ok( status == STATUS_INVALID_HANDLE, "bad handle write got %#lx\n", status );
+    ok( bytes == 0x12345678, "bad handle write overwrote bytes: %#Ix\n", bytes );
+
+    if (pNtReadVirtualMemoryEx)
+    {
+        memset( buf, 0x5c, sizeof(buf) );
+        memset( dst, 0, sizeof(dst) );
+        bytes = 0;
+        status = pNtReadVirtualMemoryEx( NtCurrentProcess(), buf, dst, sizeof(buf), &bytes, 0 );
+        ok( !status, "NtReadVirtualMemoryEx got %#lx\n", status );
+        ok( bytes == sizeof(buf) && !memcmp( buf, dst, sizeof(buf) ), "NtReadVirtualMemoryEx data mismatch\n" );
+
+        status = pNtReadVirtualMemoryEx( NtCurrentProcess(), buf, dst, sizeof(buf), &bytes, 0xdead );
+        ok( status == STATUS_INVALID_PARAMETER, "NtReadVirtualMemoryEx bad flags got %#lx\n", status );
+    }
+
+    /* 2. NtFlushVirtualMemory: NULL io, size==0 at non-zero offset, and WoW64 io32 copyback */
+    file = CreateFileA( testfile, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, 0 );
+    ok( file != INVALID_HANDLE_VALUE, "CreateFile failed\n" );
+    SetFilePointer( file, 2 * page_size, NULL, FILE_BEGIN );
+    SetEndOfFile( file );
+    mapping = CreateFileMappingA( file, NULL, PAGE_READWRITE, 0, 2 * page_size, NULL );
+    ok( !!mapping, "CreateFileMapping failed\n" );
+    view = MapViewOfFile( mapping, FILE_MAP_WRITE, 0, 0, 2 * page_size );
+    ok( !!view, "MapViewOfFile failed\n" );
+
+    addr = view;
+    size = page_size;
+    status = NtFlushVirtualMemory( NtCurrentProcess(), (const void **)&addr, &size, NULL );
+    ok( status == STATUS_ACCESS_VIOLATION, "Flush(io=NULL) got %#lx\n", status );
+
+    addr = (char *)view + page_size;
+    size = 0;
+    iosb.Status = 0xdeadbeef;
+    iosb.Information = 0xdeadbeef;
+    status = NtFlushVirtualMemory( NtCurrentProcess(), (const void **)&addr, &size, &iosb );
+    ok( !status, "Flush(offset=0x1000, size=0) got %#lx\n", status );
+    ok( size == page_size, "Flush(size=0) returned size %#Ix, expected %#x\n", size, page_size );
+    ok( iosb.Status == STATUS_SUCCESS, "Flush iosb.Status = %#lx (expected 0)\n", iosb.Status );
+
+    UnmapViewOfFile( view );
+    CloseHandle( mapping );
+    CloseHandle( file );
+    DeleteFileA( testfile );
+
+    /* 3. NtLockVirtualMemory MapType validation */
+    size = 2 * page_size;
+    status = NtAllocateVirtualMemory( NtCurrentProcess(), &base, 0, &size,
+                                      MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE );
+    ok( !status, "alloc failed %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    status = NtLockVirtualMemory( NtCurrentProcess(), &addr, &size, 0 );
+    ok( status == STATUS_INVALID_PARAMETER, "Lock(MapType=0) got %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    status = NtLockVirtualMemory( NtCurrentProcess(), &addr, &size, 4 );
+    ok( status == STATUS_INVALID_PARAMETER, "Lock(MapType=4) got %#lx\n", status );
+
+    addr = base;
+    size = page_size;
+    status = NtLockVirtualMemory( NtCurrentProcess(), &addr, &size, 2 );
+    ok( status == STATUS_PRIVILEGE_NOT_HELD || status == STATUS_SUCCESS, "Lock(MapType=2) got %#lx\n", status );
+    if (!status) NtUnlockVirtualMemory( NtCurrentProcess(), &addr, &size, 2 );
+
+    /* 4. NtGetWriteWatch / NtResetWriteWatch invalid handle & flags */
+    ww_count = ARRAY_SIZE(ww_addrs);
+    status = NtGetWriteWatch( (HANDLE)(ULONG_PTR)0xdeadbeef, 0, base, page_size, ww_addrs, &ww_count, &gran );
+    ok( status == STATUS_INVALID_HANDLE, "GetWriteWatch bad handle got %#lx\n", status );
+
+    ww_count = ARRAY_SIZE(ww_addrs);
+    status = NtGetWriteWatch( NtCurrentProcess(), 2, base, page_size, ww_addrs, &ww_count, &gran );
+    ok( status == STATUS_INVALID_PARAMETER_2, "GetWriteWatch flags=2 got %#lx\n", status );
+
+    status = NtResetWriteWatch( (HANDLE)(ULONG_PTR)0xdeadbeef, base, page_size );
+    ok( status == STATUS_INVALID_HANDLE, "ResetWriteWatch bad handle got %#lx\n", status );
+
+    /* 5. NtSetInformationVirtualMemory classes 1, 2, 7 (native & WoW64) */
+    if (pNtSetInformationVirtualMemory)
+    {
+        range.VirtualAddress = base;
+        range.NumberOfBytes = page_size;
+
+        prio = 5;
+        status = pNtSetInformationVirtualMemory( NtCurrentProcess(), VmPagePriorityInformation,
+                                                 1, &range, &prio, sizeof(prio) );
+        ok( !status, "VmPagePriorityInformation(5) got %#lx\n", status );
+
+        prio = 0;
+        status = pNtSetInformationVirtualMemory( NtCurrentProcess(), VmPagePriorityInformation,
+                                                 1, &range, &prio, sizeof(prio) );
+        ok( status == STATUS_INVALID_PARAMETER, "VmPagePriorityInformation(0) got %#lx\n", status );
+
+        prio = 6;
+        status = pNtSetInformationVirtualMemory( NtCurrentProcess(), VmPagePriorityInformation,
+                                                 1, &range, &prio, sizeof(prio) );
+        ok( status == STATUS_INVALID_PARAMETER, "VmPagePriorityInformation(6) got %#lx\n", status );
+
+        processed = 0xdeadbeef;
+        cfg_target.Offset = 0;
+        cfg_target.Flags = CFG_CALL_TARGET_VALID;
+        memset( &cfg_list, 0, sizeof(cfg_list) );
+        cfg_list.NumberOfEntries = 1;
+        cfg_list.NumberOfEntriesProcessed = &processed;
+        cfg_list.CallTargetInfo = &cfg_target;
+        status = pNtSetInformationVirtualMemory( NtCurrentProcess(), VmCfgCallTargetInformation,
+                                                 1, &range, &cfg_list, sizeof(cfg_list) );
+        ok( !status || status == STATUS_NOT_SUPPORTED, "VmCfgCallTargetInformation got %#lx\n", status );
+        if (!status) ok( processed == 1, "CFG processed = %lu\n", processed );
+
+        status = pNtSetInformationVirtualMemory( NtCurrentProcess(), VmRemoveFromWorkingSetInformation,
+                                                 1, &range, NULL, 0 );
+        ok( !status, "VmRemoveFromWorkingSetInformation got %#lx\n", status );
+    }
+
+    /* 6. OfferVirtualMemory / ReclaimVirtualMemory / DiscardVirtualMemory */
+    if (pOfferVirtualMemory && pReclaimVirtualMemory && pDiscardVirtualMemory)
+    {
+        err = pOfferVirtualMemory( (char *)base + 1, page_size, VmOfferPriorityNormal );
+        ok( err == ERROR_INVALID_PARAMETER, "Offer unaligned addr got %lu\n", err );
+        err = pOfferVirtualMemory( base, page_size + 1, VmOfferPriorityNormal );
+        ok( err == ERROR_INVALID_PARAMETER, "Offer unaligned size got %lu\n", err );
+        err = pOfferVirtualMemory( base, page_size, 0 );
+        ok( err == ERROR_INVALID_PARAMETER, "Offer bad priority got %lu\n", err );
+
+        err = pReclaimVirtualMemory( base, page_size );
+        ok( err == ERROR_INVALID_PARAMETER || err == ERROR_INVALID_ADDRESS,
+            "Reclaim non-offered RW got %lu\n", err );
+
+        err = pOfferVirtualMemory( base, page_size, VmOfferPriorityNormal );
+        ok( !err, "Offer valid got %lu\n", err );
+        err = pReclaimVirtualMemory( base, page_size );
+        ok( !err || err == ERROR_BUSY, "Reclaim offered got %lu\n", err );
+
+        err = pDiscardVirtualMemory( (char *)base + 1, page_size );
+        ok( err == ERROR_INVALID_PARAMETER, "Discard unaligned got %lu\n", err );
+        err = pDiscardVirtualMemory( base, page_size );
+        ok( !err, "Discard valid got %lu\n", err );
+    }
+
+    size = 0;
+    NtFreeVirtualMemory( NtCurrentProcess(), &base, &size, MEM_RELEASE );
+
+    /* 7. KUSER_SHARED_DATA immutability and populated fields */
+    addr = (void *)0x7ffe0000;
+    size = page_size;
+    status = NtProtectVirtualMemory( NtCurrentProcess(), &addr, &size, PAGE_READWRITE, &old_prot );
+    ok( status == STATUS_CONFLICTING_ADDRESSES || status == STATUS_ACCESS_DENIED,
+        "Protect KUSER_SHARED_DATA got %#lx\n", status );
+
+    addr = (void *)0x7ffe0000;
+    size = 0;
+    status = NtFreeVirtualMemory( NtCurrentProcess(), &addr, &size, MEM_RELEASE );
+    ok( status == STATUS_MEMORY_NOT_ALLOCATED || status == STATUS_INVALID_PARAMETER,
+        "Free KUSER_SHARED_DATA got %#lx\n", status );
+
+    ok( usd->QpcFrequency != 0, "KUSER_SHARED_DATA.QpcFrequency == 0\n" );
+    ok( usd->Cookie != 0, "KUSER_SHARED_DATA.Cookie == 0\n" );
+    ok( usd->BootId >= 1, "KUSER_SHARED_DATA.BootId == %lu\n", usd->BootId );
+    ok( usd->UnparkedProcessorCount == usd->ActiveProcessorCount,
+        "UnparkedProcessorCount %u != ActiveProcessorCount %lu\n",
+        usd->UnparkedProcessorCount, usd->ActiveProcessorCount );
+    ok( usd->ImageNumberLow != 0, "KUSER_SHARED_DATA.ImageNumberLow == 0\n" );
+
+    /* 8. AWE syscall validation */
+    if (pNtAllocateUserPhysicalPages && pNtFreeUserPhysicalPages && pNtMapUserPhysicalPages)
+    {
+        awe_pages = 0;
+        pfn = 0;
+        status = pNtAllocateUserPhysicalPages( NtCurrentProcess(), &awe_pages, &pfn );
+        ok( status == STATUS_INVALID_PARAMETER, "AllocAWE(0) got %#lx\n", status );
+
+        awe_pages = 1;
+        pfn = 0xdead;
+        status = pNtFreeUserPhysicalPages( NtCurrentProcess(), &awe_pages, &pfn );
+        ok( status == STATUS_INVALID_PARAMETER_1, "FreeAWE without pool got %#lx\n", status );
+        ok( awe_pages == 0, "FreeAWE did not zero *NumberOfPages: %#Ix\n", awe_pages );
+
+        status = pNtMapUserPhysicalPages( NULL, 0, NULL );
+        ok( status == STATUS_INVALID_PARAMETER, "MapAWE(0) got %#lx\n", status );
+
+        if (pNtAllocateUserPhysicalPagesEx)
+        {
+            MEM_EXTENDED_PARAMETER ext;
+            memset( &ext, 0, sizeof(ext) );
+            ext.Type = MemExtendedParameterAddressRequirements;
+            awe_pages = 1;
+            pfn = 0;
+            status = pNtAllocateUserPhysicalPagesEx( NtCurrentProcess(), &awe_pages, &pfn, &ext, 1 );
+            ok( status == STATUS_INVALID_PARAMETER, "AllocAWEEx bad ext got %#lx\n", status );
+        }
+
+        if (pNtMapUserPhysicalPagesScatter)
+        {
+            status = pNtMapUserPhysicalPagesScatter( NULL, 0, NULL );
+            ok( status == STATUS_INVALID_PARAMETER, "MapAWEScatter(0) got %#lx\n", status );
+        }
+    }
+}
+
 START_TEST(virtual)
 {
     HMODULE mod;
@@ -3761,6 +4823,14 @@ START_TEST(virtual)
     mod = GetModuleHandleA("kernel32.dll");
     pIsWow64Process = (void *)GetProcAddress(mod, "IsWow64Process");
     pGetEnabledXStateFeatures = (void *)GetProcAddress(mod, "GetEnabledXStateFeatures");
+    mod = GetModuleHandleA("kernelbase.dll");
+    if (mod)
+    {
+        pOfferVirtualMemory = (void *)GetProcAddress(mod, "OfferVirtualMemory");
+        pReclaimVirtualMemory = (void *)GetProcAddress(mod, "ReclaimVirtualMemory");
+        pDiscardVirtualMemory = (void *)GetProcAddress(mod, "DiscardVirtualMemory");
+        pQueryVirtualMemoryInformation = (void *)GetProcAddress(mod, "QueryVirtualMemoryInformation");
+    }
     mod = GetModuleHandleA("ntdll.dll");
     pRtlCreateUserStack = (void *)GetProcAddress(mod, "RtlCreateUserStack");
     pRtlCreateUserThread = (void *)GetProcAddress(mod, "RtlCreateUserThread");
@@ -3770,6 +4840,14 @@ START_TEST(virtual)
     pNtAllocateVirtualMemoryEx = (void *)GetProcAddress(mod, "NtAllocateVirtualMemoryEx");
     pNtMapViewOfSectionEx = (void *)GetProcAddress(mod, "NtMapViewOfSectionEx");
     pNtSetInformationVirtualMemory = (void *)GetProcAddress(mod, "NtSetInformationVirtualMemory");
+    pNtExtendSection = (void *)GetProcAddress(mod, "NtExtendSection");
+    pNtUnmapViewOfSectionEx = (void *)GetProcAddress(mod, "NtUnmapViewOfSectionEx");
+    pNtReadVirtualMemoryEx = (void *)GetProcAddress(mod, "NtReadVirtualMemoryEx");
+    pNtAllocateUserPhysicalPages = (void *)GetProcAddress(mod, "NtAllocateUserPhysicalPages");
+    pNtAllocateUserPhysicalPagesEx = (void *)GetProcAddress(mod, "NtAllocateUserPhysicalPagesEx");
+    pNtFreeUserPhysicalPages = (void *)GetProcAddress(mod, "NtFreeUserPhysicalPages");
+    pNtMapUserPhysicalPages = (void *)GetProcAddress(mod, "NtMapUserPhysicalPages");
+    pNtMapUserPhysicalPagesScatter = (void *)GetProcAddress(mod, "NtMapUserPhysicalPagesScatter");
 
 #ifndef __aarch64__
     pRtlGetNativeSystemInformation = (void *)GetProcAddress(mod, "RtlGetNativeSystemInformation");
@@ -3809,4 +4887,11 @@ START_TEST(virtual)
     test_query_region_information();
     test_query_image_information();
     test_exec_memory_writes();
+    test_protection_validation_matrix();
+    test_mem_reset_and_undo();
+    test_zerobits_and_extparams_edge_cases();
+    test_free_protect_precedence();
+    test_query_virtual_memory_classes();
+    test_section_extensions_and_queries();
+    test_vm_misc_conformance();
 }
