@@ -3276,94 +3276,120 @@ C_ASSERT( sizeof(struct process_info) <= sizeof(SYSTEM_PROCESS_INFORMATION) );
     {
         if (ret == STATUS_INFO_LENGTH_MISMATCH)
             *len = sizeof(SYSTEM_PROCESS_INFORMATION) * process_count
-                  + (total_name_len + process_count) * sizeof(WCHAR)
+                  + total_name_len + process_count * (sizeof(WCHAR) + 8)
                   + total_thread_count * thread_info_size;
 
         free( buffer );
         return ret;
     }
 
-    for (i = 0; i < process_count; i++)
     {
-        SYSTEM_PROCESS_INFORMATION *nt_process = (SYSTEM_PROCESS_INFORMATION *)((char *)info + *len);
-        const struct process_info *server_process;
-        const WCHAR *server_name, *file_part;
-        ULONG proc_len;
-        ULONG name_len = 0;
+        SYSTEM_PROCESS_INFORMATION *prev_process = NULL;
 
-        pos = (pos + 7) & ~7;
-        server_process = (const struct process_info *)(buffer + pos);
-        pos += sizeof(*server_process);
-
-        server_name = (const WCHAR *)(buffer + pos);
-        file_part = server_name + (server_process->name_len / sizeof(WCHAR));
-        pos += server_process->name_len;
-        while (file_part > server_name && file_part[-1] != '\\')
+        for (i = 0; i < process_count; i++)
         {
-            file_part--;
-            name_len++;
-        }
+            SYSTEM_PROCESS_INFORMATION *nt_process = (SYSTEM_PROCESS_INFORMATION *)((char *)info + *len);
+            const struct process_info *server_process;
+            const WCHAR *server_name, *file_part;
+            ULONG proc_len;
+            ULONG name_len = 0;
 
-        proc_len = sizeof(*nt_process) + server_process->thread_count * thread_info_size
-                     + (name_len + 1) * sizeof(WCHAR);
-        proc_len = (proc_len + 7) & ~(ULONG_PTR)7;
-        *len += proc_len;
+            pos = (pos + 7) & ~7;
+            server_process = (const struct process_info *)(buffer + pos);
+            pos += sizeof(*server_process);
 
-        if (*len <= size)
-        {
-            memset(nt_process, 0, proc_len);
-            if (i < process_count - 1)
-                nt_process->NextEntryOffset = proc_len;
-            nt_process->CreationTime.QuadPart = server_process->start_time;
-            nt_process->dwThreadCount = server_process->thread_count;
-            nt_process->dwBasePriority = server_process->priority;
-            nt_process->UniqueProcessId = UlongToHandle(server_process->pid);
-            nt_process->ParentProcessId = UlongToHandle(server_process->parent_pid);
-            nt_process->SessionId = server_process->session_id;
-            nt_process->HandleCount = server_process->handle_count;
-            get_thread_times( server_process->unix_pid, -1, &nt_process->KernelTime, &nt_process->UserTime );
-            fill_vm_counters( &nt_process->vmCounters, server_process->unix_pid );
-        }
+            server_name = (const WCHAR *)(buffer + pos);
+            file_part = server_name + (server_process->name_len / sizeof(WCHAR));
+            pos += server_process->name_len;
+            while (file_part > server_name && file_part[-1] != '\\')
+            {
+                file_part--;
+                name_len++;
+            }
 
-        pos = (pos + 7) & ~7;
-        for (j = 0; j < server_process->thread_count; j++)
-        {
-            const struct thread_info *server_thread = (const struct thread_info *)(buffer + pos);
-            SYSTEM_EXTENDED_THREAD_INFORMATION *ti;
+            proc_len = sizeof(*nt_process) + server_process->thread_count * thread_info_size
+                         + (name_len + 1) * sizeof(WCHAR);
+            proc_len = (proc_len + 7) & ~(ULONG_PTR)7;
+            *len += proc_len;
 
             if (*len <= size)
             {
-                ti = (SYSTEM_EXTENDED_THREAD_INFORMATION *)((BYTE *)nt_process->ti + j * thread_info_size);
-                ti->ThreadInfo.CreateTime.QuadPart = server_thread->start_time;
-                ti->ThreadInfo.ClientId = make_client_id( server_process->pid, server_thread->tid );
-                ti->ThreadInfo.dwCurrentPriority = server_thread->current_priority;
-                ti->ThreadInfo.dwBasePriority = server_thread->base_priority;
-                get_thread_times( server_process->unix_pid, server_thread->unix_tid,
-                                  &ti->ThreadInfo.KernelTime, &ti->ThreadInfo.UserTime );
-                if (class == SystemExtendedProcessInformation)
-                {
-                    ti->Win32StartAddress = wine_server_get_ptr( server_thread->entry_point );
-                    ti->TebBase = wine_server_get_ptr( server_thread->teb );
-                }
+                memset(nt_process, 0, proc_len);
+                if (prev_process)
+                    prev_process->NextEntryOffset = (char *)nt_process - (char *)prev_process;
+                prev_process = nt_process;
+                nt_process->CreationTime.QuadPart = server_process->start_time;
+                nt_process->dwThreadCount = server_process->thread_count;
+                nt_process->dwBasePriority = server_process->priority;
+                nt_process->UniqueProcessId = UlongToHandle(server_process->pid);
+                nt_process->ParentProcessId = UlongToHandle(server_process->parent_pid);
+                nt_process->SessionId = server_process->session_id;
+                nt_process->HandleCount = server_process->handle_count;
+                get_thread_times( server_process->unix_pid, -1, &nt_process->KernelTime, &nt_process->UserTime );
+                fill_vm_counters( &nt_process->vmCounters, server_process->unix_pid );
             }
 
-            pos += sizeof(*server_thread);
-        }
+            pos = (pos + 7) & ~7;
+            for (j = 0; j < server_process->thread_count; j++)
+            {
+                const struct thread_info *server_thread = (const struct thread_info *)(buffer + pos);
+                SYSTEM_EXTENDED_THREAD_INFORMATION *ti;
 
-        if (*len <= size)
-        {
-            nt_process->ProcessName.Buffer = (WCHAR *)((BYTE *)nt_process->ti
-                                                       + server_process->thread_count * thread_info_size);
-            nt_process->ProcessName.Length = name_len * sizeof(WCHAR);
-            nt_process->ProcessName.MaximumLength = (name_len + 1) * sizeof(WCHAR);
-            memcpy(nt_process->ProcessName.Buffer, file_part, name_len * sizeof(WCHAR));
-            nt_process->ProcessName.Buffer[name_len] = 0;
+                if (*len <= size)
+                {
+                    ti = (SYSTEM_EXTENDED_THREAD_INFORMATION *)((BYTE *)nt_process->ti + j * thread_info_size);
+                    ti->ThreadInfo.CreateTime.QuadPart = server_thread->start_time;
+                    ti->ThreadInfo.StartAddress = wine_server_get_ptr( server_thread->entry_point );
+                    ti->ThreadInfo.ClientId = make_client_id( server_process->pid, server_thread->tid );
+                    ti->ThreadInfo.dwCurrentPriority = server_thread->current_priority;
+                    ti->ThreadInfo.dwBasePriority = server_thread->base_priority;
+                    get_thread_times( server_process->unix_pid, server_thread->unix_tid,
+                                      &ti->ThreadInfo.KernelTime, &ti->ThreadInfo.UserTime );
+                    if (class == SystemExtendedProcessInformation)
+                    {
+                        ti->Win32StartAddress = wine_server_get_ptr( server_thread->entry_point );
+                        ti->TebBase = wine_server_get_ptr( server_thread->teb );
+                    }
+                }
+
+                pos += sizeof(*server_thread);
+            }
+
+            if (*len <= size)
+            {
+                nt_process->ProcessName.Buffer = (WCHAR *)((BYTE *)nt_process->ti
+                                                           + server_process->thread_count * thread_info_size);
+                nt_process->ProcessName.Length = name_len * sizeof(WCHAR);
+                nt_process->ProcessName.MaximumLength = (name_len + 1) * sizeof(WCHAR);
+                memcpy(nt_process->ProcessName.Buffer, file_part, name_len * sizeof(WCHAR));
+                nt_process->ProcessName.Buffer[name_len] = 0;
+            }
         }
     }
 
     if (*len > size) ret = STATUS_INFO_LENGTH_MISMATCH;
     free( buffer );
     return ret;
+}
+
+static ULONG system_query_alignment( SYSTEM_INFORMATION_CLASS class )
+{
+    switch (class)
+    {
+    case SystemLocksInformation:
+    case SystemHandleInformation:
+    case SystemExtendedHandleInformation:
+        return sizeof(void *);
+    case SystemKernelDebuggerInformation:
+    case SystemSecureBootInformation:
+    case SystemKernelDebuggerInformationEx:
+    case SystemCodeIntegrityUnlockInformation:
+    case SystemDmaGuardPolicyInformation:
+    case SystemWineVersionInformation:
+        return 1;
+    default:
+        return 4;
+    }
 }
 
 /******************************************************************************
@@ -3376,6 +3402,15 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
     ULONG len = 0;
 
     TRACE( "(0x%08x,%p,0x%08x,%p)\n", class, info, size, ret_size );
+
+    if (size)
+    {
+        ULONG align = system_query_alignment( class );
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        *(volatile char *)info |= 0;
+    }
+    if (ret_size) *(volatile ULONG *)ret_size |= 0;
 
     switch (class)
     {
@@ -3408,17 +3443,22 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
 
     case SystemPerformanceInformation:  /* 2 */
     {
+        static const ULONG ext_size = 376;
         SYSTEM_PERFORMANCE_INFORMATION spi;
         static BOOL fixme_written = FALSE;
 
         get_performance_info( &spi );
-        len = sizeof(spi);
-        if (size >= len)
+        if (size >= sizeof(spi))
         {
-            if (!info) ret = STATUS_ACCESS_VIOLATION;
-            else memcpy( info, &spi, len);
+            len = min( size, ext_size );
+            memcpy( info, &spi, sizeof(spi) );
+            if (len > sizeof(spi)) memset( (char *)info + sizeof(spi), 0, len - sizeof(spi) );
         }
-        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        else
+        {
+            len = ext_size;
+            ret = STATUS_INFO_LENGTH_MISMATCH;
+        }
         if(!fixme_written) {
             FIXME("info_class SYSTEM_PERFORMANCE_INFORMATION\n");
             fixme_written = TRUE;
@@ -3438,10 +3478,13 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         if (size <= sizeof(sti))
         {
             len = size;
-            if (!info) ret = STATUS_ACCESS_VIOLATION;
-            else memcpy( info, &sti, size);
+            if (size) memcpy( info, &sti, size );
         }
-        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        else
+        {
+            len = sizeof(sti);
+            ret = STATUS_INFO_LENGTH_MISMATCH;
+        }
         break;
     }
 
@@ -3453,14 +3496,15 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
     {
         SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION *sppi = NULL;
         unsigned int cpus = 0;
-        int out_cpus = size / sizeof(SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION);
+        int out_cpus;
 
-        if (out_cpus == 0)
+        if (size < sizeof(*sppi) || (size % sizeof(*sppi)) != 0)
         {
-            len = 0;
+            len = cpu_count * sizeof(*sppi);
             ret = STATUS_INFO_LENGTH_MISMATCH;
             break;
         }
+        out_cpus = min( cpu_count, (unsigned int)(size / sizeof(*sppi)) );
         if (!(sppi = calloc( out_cpus, sizeof(*sppi) )))
         {
             ret = STATUS_NO_MEMORY;
@@ -3624,6 +3668,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
 
         if (size < sizeof(SYSTEM_HANDLE_INFORMATION))
         {
+            len = sizeof(SYSTEM_HANDLE_INFORMATION);
             ret = STATUS_INFO_LENGTH_MISMATCH;
             break;
         }
@@ -3699,13 +3744,17 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
     {
         SYSTEM_TIME_ADJUSTMENT_QUERY query = { 156250, 156250, TRUE };
 
-        len = sizeof(query);
-        if (size == len)
+        if (size == sizeof(query) || size == 24)
         {
-            if (!info) ret = STATUS_ACCESS_VIOLATION;
-            else memcpy( info, &query, len );
+            len = size;
+            memcpy( info, &query, sizeof(query) );
+            if (size > sizeof(query)) memset( (char *)info + sizeof(query), 0, size - sizeof(query) );
         }
-        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        else
+        {
+            len = sizeof(query);
+            ret = STATUS_INFO_LENGTH_MISMATCH;
+        }
         break;
     }
 
@@ -3852,6 +3901,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
 
         if (size < sizeof(SYSTEM_HANDLE_INFORMATION_EX))
         {
+            len = sizeof(SYSTEM_HANDLE_INFORMATION_EX);
             ret = STATUS_INFO_LENGTH_MISMATCH;
             break;
         }
@@ -3984,24 +4034,24 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
     case SystemProcessIdInformation: /* 88 */
     {
         SYSTEM_PROCESS_ID_INFORMATION *id = info;
-        UNICODE_STRING *str = &id->ImageName;
+        UNICODE_STRING *str;
         ULONG name_len = 0;
         void *buffer;
 
         len = sizeof(*id);
         if (ret_size) *ret_size = len;
 
-        if (len > size)                ret = STATUS_INFO_LENGTH_MISMATCH;
-        else if (id->ImageName.Length) ret = STATUS_INVALID_PARAMETER;
-        else if (!id->ProcessId)       ret = STATUS_INVALID_CID;
+        if (size != len) return STATUS_INFO_LENGTH_MISMATCH;
+        str = &id->ImageName;
+        if (str->Length || (str->MaximumLength & 1)) return STATUS_INVALID_PARAMETER;
+        if (str->MaximumLength && ((ULONG_PTR)str->Buffer & 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!id->ProcessId) return STATUS_INVALID_CID;
 
-        if (ret) return ret;
-
-        buffer = malloc( str->MaximumLength );
+        buffer = str->MaximumLength ? malloc( str->MaximumLength ) : NULL;
         SERVER_START_REQ( get_process_image_name )
         {
             req->pid = id->ProcessId;
-            wine_server_set_reply( req, buffer, str->MaximumLength );
+            if (buffer) wine_server_set_reply( req, buffer, str->MaximumLength );
             ret = wine_server_call( req );
             name_len = reply->len;
         }
@@ -4043,7 +4093,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
 
         len = sizeof(SYSTEM_CODEINTEGRITY_INFORMATION);
 
-        if (size >= len)
+        if (size == len && integrity_info->Length == len)
             integrity_info->CodeIntegrityOptions = CODEINTEGRITY_OPTION_ENABLED;
         else
             ret = STATUS_INFO_LENGTH_MISMATCH;
@@ -4063,6 +4113,30 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
             ret = STATUS_INFO_LENGTH_MISMATCH;
         break;
 
+    case SystemPolicyInformation:  /* 134 */
+    {
+        SYSTEM_POLICY_INFORMATION *policy = info;
+
+        len = sizeof(*policy);
+        if (size == len)
+        {
+            policy->OutputDataSize = 0;
+            policy->Status = STATUS_SUCCESS;
+        }
+        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        break;
+    }
+
+    case SystemSecureBootInformation:  /* 145 */
+    {
+        SYSTEM_SECUREBOOT_INFORMATION sbi = { FALSE, FALSE };
+
+        len = sizeof(sbi);
+        if (size == len) memcpy( info, &sbi, len );
+        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        break;
+    }
+
     case SystemKernelDebuggerInformationEx:  /* 149 */
     {
         SYSTEM_KERNEL_DEBUGGER_INFORMATION_EX skdi;
@@ -4073,10 +4147,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
 
         len = sizeof(skdi);
         if (size >= len)
-        {
-            if (!info) ret = STATUS_ACCESS_VIOLATION;
-            else memcpy( info, &skdi, len );
-        }
+            memcpy( info, &skdi, len );
         else ret = STATUS_INFO_LENGTH_MISMATCH;
         break;
     }
@@ -4092,19 +4163,42 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         break;
 
     case SystemCpuSetInformation:  /* 175 */
-        return NtQuerySystemInformationEx(class, NULL, 0, info, size, ret_size);
+    {
+        HANDLE process = NULL;
+        return NtQuerySystemInformationEx( class, &process, sizeof(process), info, size, ret_size );
+    }
+
+    case SystemSpeculationControlInformation:  /* 201 */
+    {
+        SYSTEM_SPECULATION_CONTROL_INFORMATION spec = {{ 0 }};
+
+        len = sizeof(spec);
+        if (size >= len) memcpy( info, &spec, len );
+        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        break;
+    }
 
     case SystemLeapSecondInformation:  /* 206 */
     {
         SYSTEM_LEAP_SECOND_INFORMATION *leap = info;
 
         len = sizeof(*leap);
-        if (size >= len)
+        if (size == len)
         {
             FIXME( "SystemLeapSecondInformation - stub\n" );
             leap->Enabled = TRUE;
             leap->Flags   = 0;
         }
+        else ret = STATUS_INFO_LENGTH_MISMATCH;
+        break;
+    }
+
+    case SystemShadowStackInformation:  /* 221 */
+    {
+        SYSTEM_SHADOW_STACK_INFORMATION cet = {{ 0 }};
+
+        len = sizeof(cet);
+        if (size == len) memcpy( info, &cet, len );
         else ret = STATUS_INFO_LENGTH_MISMATCH;
         break;
     }
@@ -4152,20 +4246,41 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
                                             void *info, ULONG size, ULONG *ret_size )
 {
     ULONG len = 0;
-    unsigned int ret = STATUS_NOT_IMPLEMENTED;
+    unsigned int ret = STATUS_INVALID_INFO_CLASS;
 
     TRACE( "(0x%08x,%p,%u,%p,%u,%p) stub\n", class, query, query_len, info, size, ret_size );
+
+    if (!query || !query_len) return STATUS_INVALID_PARAMETER;
+    if (size)
+    {
+        ULONG align = system_query_alignment( class );
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        *(volatile char *)info |= 0;
+    }
+    if (ret_size) *(volatile ULONG *)ret_size |= 0;
 
     pthread_once( &logical_proc_init_once, init_logical_proc_info );
 
     switch (class)
     {
     case SystemProcessorIdleCycleTimeInformation:
+        if ((ULONG_PTR)query & 1) return STATUS_DATATYPE_MISALIGNMENT;
         len = cpu_count * sizeof(ULONG64);
-        if (!query || query_len < sizeof(USHORT) || *(USHORT *)query) return STATUS_INVALID_PARAMETER;
-        if (size < len)
+        if (query_len < sizeof(USHORT) || *(USHORT *)query) return STATUS_INVALID_PARAMETER;
+        if (size < sizeof(ULONG64))
         {
             ret = STATUS_BUFFER_TOO_SMALL;
+            break;
+        }
+        if (size < len)
+        {
+            ULONG64 *tmp = malloc( len );
+            if (!tmp) return STATUS_NO_MEMORY;
+            get_cpu_idle_cycle_times( tmp );
+            memcpy( info, tmp, (size / sizeof(ULONG64)) * sizeof(ULONG64) );
+            free( tmp );
+            ret = STATUS_INFO_LENGTH_MISMATCH;
             break;
         }
         get_cpu_idle_cycle_times( info );
@@ -4177,17 +4292,13 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
         SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *p;
         DWORD relation;
 
-        if (!query || query_len < sizeof(DWORD))
-        {
-            ret = STATUS_INVALID_PARAMETER;
-            break;
-        }
+        if ((ULONG_PTR)query & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (query_len < sizeof(DWORD)) return STATUS_INVALID_PARAMETER;
         if (!logical_proc_info_ex)
         {
             ret = STATUS_NOT_IMPLEMENTED;
             break;
         }
-        if (size && !info) return STATUS_ACCESS_VIOLATION;
 
         relation = *(DWORD *)query;
         len = 0;
@@ -4224,7 +4335,8 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
         PROCESS_BASIC_INFORMATION pbi;
         HANDLE process;
 
-        if (!query || query_len < sizeof(HANDLE))
+        if ((ULONG_PTR)query & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (query_len < sizeof(HANDLE))
             return STATUS_INVALID_PARAMETER;
 
         process = *(HANDLE *)query;
@@ -4236,8 +4348,6 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
             ret = STATUS_BUFFER_TOO_SMALL;
             break;
         }
-        if (!info)
-            return STATUS_ACCESS_VIOLATION;
 
         if ((ret = create_cpuset_info(info)))
             return ret;
@@ -4254,7 +4364,8 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
         USHORT machines_to_return[8];
         unsigned int machines_to_return_count = 0;
 
-        if (!query || query_len < sizeof(HANDLE)) return STATUS_INVALID_PARAMETER;
+        if ((ULONG_PTR)query & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (query_len < sizeof(HANDLE)) return STATUS_INVALID_PARAMETER;
         process = *(HANDLE *)query;
         if (process)
         {
@@ -4311,7 +4422,7 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
 
     default:
         FIXME( "(0x%08x,%p,%u,%p,%u,%p) stub\n", class, query, query_len, info, size, ret_size );
-        break;
+        return STATUS_INVALID_INFO_CLASS;
     }
     if (ret_size) *ret_size = len;
     return ret;
@@ -4323,19 +4434,49 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
  */
 NTSTATUS WINAPI NtSetSystemInformation( SYSTEM_INFORMATION_CLASS class, void *info, ULONG length )
 {
+    if (length)
+    {
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        (void)*(volatile const char *)info;
+    }
+
     switch (class)
     {
     case SystemTimeAdjustmentInformation:
         if (length != sizeof(SYSTEM_TIME_ADJUSTMENT)) return STATUS_INFO_LENGTH_MISMATCH;
-        if (!info) return STATUS_ACCESS_VIOLATION;
         FIXME( "SystemTimeAdjustmentInformation stub\n" );
         return STATUS_SUCCESS;
     default:
         FIXME( "(0x%08x,%p,0x%08x) stub\n", class, info, length );
-        return STATUS_SUCCESS;
+        return STATUS_INVALID_INFO_CLASS;
     }
 }
 
+
+static NTSTATUS check_system_environment_privilege(void)
+{
+    HANDLE token = 0;
+    PRIVILEGE_SET privs;
+    BOOLEAN has_priv = FALSE;
+    NTSTATUS status;
+
+    status = NtOpenThreadToken( NtCurrentThread(), TOKEN_QUERY, TRUE, &token );
+    if (status == STATUS_NO_TOKEN)
+        status = NtOpenProcessToken( NtCurrentProcess(), TOKEN_QUERY, &token );
+    if (status) return status;
+
+    privs.PrivilegeCount = 1;
+    privs.Control = PRIVILEGE_SET_ALL_NECESSARY;
+    privs.Privilege[0].Luid.LowPart = SE_SYSTEM_ENVIRONMENT_PRIVILEGE;
+    privs.Privilege[0].Luid.HighPart = 0;
+    privs.Privilege[0].Attributes = 0;
+
+    status = NtPrivilegeCheck( token, &privs, &has_priv );
+    NtClose( token );
+    if (!status && !has_priv) status = STATUS_PRIVILEGE_NOT_HELD;
+    return status;
+}
 
 /******************************************************************************
  *              NtQuerySystemEnvironmentValue  (NTDLL.@)
@@ -4343,6 +4484,12 @@ NTSTATUS WINAPI NtSetSystemInformation( SYSTEM_INFORMATION_CLASS class, void *in
 NTSTATUS WINAPI NtQuerySystemEnvironmentValue( UNICODE_STRING *name, WCHAR *buffer, ULONG length,
                                                ULONG *retlen )
 {
+    NTSTATUS status;
+
+    if ((status = check_system_environment_privilege())) return status;
+    if (!name) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)name & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (retlen) *(volatile ULONG *)retlen |= 0;
     FIXME( "(%s, %p, %u, %p), stub\n", debugstr_us(name), buffer, length, retlen );
     return STATUS_NOT_IMPLEMENTED;
 }
@@ -4354,6 +4501,14 @@ NTSTATUS WINAPI NtQuerySystemEnvironmentValue( UNICODE_STRING *name, WCHAR *buff
 NTSTATUS WINAPI NtQuerySystemEnvironmentValueEx( UNICODE_STRING *name, GUID *vendor, void *buffer,
                                                  ULONG *retlen, ULONG *attrib )
 {
+    NTSTATUS status;
+
+    if ((status = check_system_environment_privilege())) return status;
+    if (!name || !vendor || !retlen) return STATUS_ACCESS_VIOLATION;
+    if (((ULONG_PTR)name & 3) || ((ULONG_PTR)vendor & 3) || ((ULONG_PTR)retlen & 3))
+        return STATUS_DATATYPE_MISALIGNMENT;
+    *(volatile ULONG *)retlen |= 0;
+    if (attrib) *(volatile ULONG *)attrib |= 0;
     FIXME( "(%s, %s, %p, %p, %p), stub\n", debugstr_us(name),
            debugstr_guid(vendor), buffer, retlen, attrib );
     return STATUS_NOT_IMPLEMENTED;

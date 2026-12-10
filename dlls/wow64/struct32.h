@@ -935,4 +935,14 @@ typedef struct
     ULONG         PreviousState;
 } TIMER_SET_COALESCABLE_TIMER_INFO32, *PTIMER_SET_COALESCABLE_TIMER_INFO32;
 
+typedef struct
+{
+    ULONG    InputData;
+    ULONG    OutputData;
+    ULONG    InputDataSize;
+    ULONG    OutputDataSize;
+    ULONG    Version;
+    NTSTATUS Status;
+} SYSTEM_POLICY_INFORMATION32;
+
 #endif /* __WOW64_STRUCT32_H */
