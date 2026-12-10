@@ -362,7 +362,9 @@ void WINAPI DECLSPEC_HOTPATCH Sleep( DWORD timeout )
 {
     LARGE_INTEGER time;
 
-    NtDelayExecution( FALSE, get_nt_timeout( &time, timeout ) );
+    if (timeout == INFINITE) time.QuadPart = (LONGLONG)0x8000000000000000;
+    else time.QuadPart = (ULONGLONG)timeout * -10000;
+    NtDelayExecution( FALSE, &time );
 }
 
 
@@ -374,7 +376,9 @@ DWORD WINAPI DECLSPEC_HOTPATCH SleepEx( DWORD timeout, BOOL alertable )
     NTSTATUS status;
     LARGE_INTEGER time;
 
-    status = NtDelayExecution( alertable, get_nt_timeout( &time, timeout ) );
+    if (timeout == INFINITE) time.QuadPart = (LONGLONG)0x8000000000000000;
+    else time.QuadPart = (ULONGLONG)timeout * -10000;
+    status = NtDelayExecution( alertable, &time );
     if (status == STATUS_USER_APC) return WAIT_IO_COMPLETION;
     return 0;
 }

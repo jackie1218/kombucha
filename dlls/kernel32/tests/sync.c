@@ -1421,9 +1421,6 @@ static void test_WaitForSingleObject(void)
         ok(GetLastError() == ERROR_INVALID_HANDLE, "expected ERROR_INVALID_HANDLE, got %ld\n", GetLastError());
 
         status = pNtWaitForSingleObject(non_waitable_pseudohandles[i], FALSE, NULL);
-        todo_wine_if((non_waitable_pseudohandles[i] == GetCurrentProcessToken() ||
-                      non_waitable_pseudohandles[i] == GetCurrentThreadEffectiveToken()) &&
-                     NT_ERROR(status))
         ok(status == STATUS_INVALID_HANDLE, "expected STATUS_INVALID_HANDLE, got %08lx\n", status);
     }
 

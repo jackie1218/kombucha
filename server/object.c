@@ -867,7 +867,7 @@ struct reserve *reserve_obj_associate_apc( struct process *process, obj_handle_t
 {
     struct reserve *reserve;
 
-    if (!(reserve = (struct reserve *)get_handle_obj( process, handle, 0, &apc_reserve_ops ))) return NULL;
+    if (!(reserve = (struct reserve *)get_handle_obj( process, handle, 0x0002, &apc_reserve_ops ))) return NULL;
     if (reserve->bound_obj)
     {
         release_object( reserve );

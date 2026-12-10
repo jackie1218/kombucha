@@ -146,6 +146,25 @@ NTSTATUS WINAPI wow64_NtAcceptConnectPort( UINT *args )
 
 
 /**********************************************************************
+ *           wow64_NtAssociateWaitCompletionPacket
+ */
+NTSTATUS WINAPI wow64_NtAssociateWaitCompletionPacket( UINT *args )
+{
+    HANDLE packet = get_handle( &args );
+    HANDLE completion = get_handle( &args );
+    HANDLE target = get_handle( &args );
+    void *key = get_ptr( &args );
+    void *apc = get_ptr( &args );
+    NTSTATUS io_status = get_ulong( &args );
+    ULONG_PTR io_info = get_ulong( &args );
+    BOOLEAN *already_signaled = get_ptr( &args );
+
+    return NtAssociateWaitCompletionPacket( packet, completion, target, key, apc,
+                                            io_status, io_info, already_signaled );
+}
+
+
+/**********************************************************************
  *           wow64_NtCancelTimer
  */
 NTSTATUS WINAPI wow64_NtCancelTimer( UINT *args )
@@ -154,6 +173,30 @@ NTSTATUS WINAPI wow64_NtCancelTimer( UINT *args )
     BOOLEAN *state = get_ptr( &args );
 
     return NtCancelTimer( handle, state );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCancelTimer2
+ */
+NTSTATUS WINAPI wow64_NtCancelTimer2( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    T2_CANCEL_PARAMETERS *params = get_ptr( &args );
+
+    return NtCancelTimer2( handle, params );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCancelWaitCompletionPacket
+ */
+NTSTATUS WINAPI wow64_NtCancelWaitCompletionPacket( UINT *args )
+{
+    HANDLE packet = get_handle( &args );
+    BOOLEAN remove_signaled = get_ulong( &args );
+
+    return NtCancelWaitCompletionPacket( packet, remove_signaled );
 }
 
 
@@ -488,6 +531,50 @@ NTSTATUS WINAPI wow64_NtCreateTimer( UINT *args )
 
     *handle_ptr = 0;
     status = NtCreateTimer( &handle, access, objattr_32to64( &attr, attr32 ), type );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateTimer2
+ */
+NTSTATUS WINAPI wow64_NtCreateTimer2( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    void *reserved1 = get_ptr( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG attributes = get_ulong( &args );
+    ACCESS_MASK access = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    *handle_ptr = 0;
+    status = NtCreateTimer2( &handle, reserved1, objattr_32to64( &attr, attr32 ), attributes, access );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateWaitCompletionPacket
+ */
+NTSTATUS WINAPI wow64_NtCreateWaitCompletionPacket( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    *handle_ptr = 0;
+    status = NtCreateWaitCompletionPacket( &handle, access, objattr_32to64( &attr, attr32 ));
     put_handle( handle_ptr, handle );
     return status;
 }
@@ -1621,6 +1708,50 @@ NTSTATUS WINAPI wow64_NtSetTimer( UINT *args )
 
     return NtSetTimer( handle, when, apc_32to64( apc ), apc_param_32to64( apc, apc_param ),
                        resume, period, state );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetTimer2
+ */
+NTSTATUS WINAPI wow64_NtSetTimer2( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *due_time = get_ptr( &args );
+    LARGE_INTEGER *period = get_ptr( &args );
+    T2_SET_PARAMETERS *params = get_ptr( &args );
+
+    return NtSetTimer2( handle, due_time, period, params );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetTimerEx
+ */
+NTSTATUS WINAPI wow64_NtSetTimerEx( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    TIMER_SET_INFORMATION_CLASS class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG len = get_ulong( &args );
+
+    if (class != TimerSetCoalescableTimer) return STATUS_INVALID_INFO_CLASS;
+    if (len != sizeof(TIMER_SET_COALESCABLE_TIMER_INFO32)) return STATUS_INFO_LENGTH_MISMATCH;
+    if (!info) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    {
+        TIMER_SET_COALESCABLE_TIMER_INFO32 *info32 = info;
+        TIMER_SET_COALESCABLE_TIMER_INFO info64;
+
+        info64.DueTime         = info32->DueTime;
+        info64.TimerApcRoutine = apc_32to64( info32->TimerApcRoutine );
+        info64.TimerContext    = apc_param_32to64( info32->TimerApcRoutine, info32->TimerContext );
+        info64.WakeContext     = ULongToPtr( info32->WakeContext );
+        info64.Period          = info32->Period;
+        info64.TolerableDelay  = info32->TolerableDelay;
+        info64.PreviousState   = ULongToPtr( info32->PreviousState );
+        return NtSetTimerEx( handle, class, &info64, sizeof(info64) );
+    }
 }
 
 

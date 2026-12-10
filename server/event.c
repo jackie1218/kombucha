@@ -132,7 +132,11 @@ static int event_sync_signal( struct object *obj, unsigned int access, int signa
     assert( obj->ops == &event_sync_ops );
 
     /* wake up all waiters if manual reset, a single one otherwise */
-    if ((event->signaled = !!signal)) wake_up( &event->obj, !event->manual );
+    if ((event->signaled = !!signal))
+    {
+        wake_up( &event->obj, !event->manual );
+        if (event->signaled) notify_wait_completion_packets( &event->obj );
+    }
     return 1;
 }
 
@@ -409,4 +413,18 @@ DECL_HANDLER(open_keyed_event)
 {
     reply->handle = open_object( current->process, req->rootdir, req->access,
                                  &keyed_event_ops, get_req_unicode_str(), req->attributes );
+}
+
+/* validate thread id ownership for NtAlertThreadByThreadId */
+DECL_HANDLER(check_alert_tid)
+{
+    struct thread *thread = get_thread_from_id( req->tid );
+
+    if (!thread)
+    {
+        set_error( STATUS_INVALID_CID );
+        return;
+    }
+    if (thread->process != current->process)
+        set_error( STATUS_ACCESS_DENIED );
 }

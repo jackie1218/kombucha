@@ -2277,8 +2277,31 @@ struct process_info
     client_ptr_t callback;      /* callback function */
     client_ptr_t arg;           /* callback argument */
     int          period;        /* timer period in ms */
+    int          allow_irtimer; /* 1 for NtSetTimerEx (accepts both Timer and IRTimer) */
 @REPLY
     int          signaled;      /* was the timer signaled before this call ? */
+@END
+
+/* Create a Timer2 (IRTimer) */
+@REQ(create_timer2)
+    unsigned int access;        /* wanted access rights */
+    unsigned int attributes;    /* timer2 attributes */
+    VARARG(objattr,object_attributes); /* object attributes */
+@REPLY
+    obj_handle_t handle;        /* handle to the timer2 */
+@END
+
+/* Set a Timer2 (IRTimer) */
+@REQ(set_timer2)
+    obj_handle_t handle;        /* handle to the timer2 */
+    timeout_t    expire;        /* next expiration time */
+    timeout_t    period;        /* period in 100ns units */
+    timeout_t    tolerance;     /* no-wake tolerance in 100ns units */
+@END
+
+/* Cancel a Timer2 (IRTimer) */
+@REQ(cancel_timer2)
+    obj_handle_t handle;        /* handle to the timer2 */
 @END
 
 /* Cancel a waitable timer */
@@ -3981,6 +4004,49 @@ struct handle_info
     obj_handle_t  handle;         /* port handle */
 @REPLY
     unsigned int  depth;          /* completion queue depth */
+@END
+
+
+/* create a wait completion packet */
+@REQ(create_wait_completion_packet)
+    unsigned int access;          /* desired access */
+    VARARG(objattr,object_attributes); /* object attributes */
+@REPLY
+    obj_handle_t handle;          /* wait completion packet handle */
+@END
+
+
+/* associate a wait completion packet with an IOCP and target object */
+@REQ(associate_wait_completion_packet)
+    obj_handle_t packet;          /* wait completion packet handle */
+    apc_param_t  ckey;            /* key context */
+    apc_param_t  cvalue;          /* apc context */
+    apc_param_t  information;     /* IO status information */
+    obj_handle_t completion;      /* completion port handle */
+    obj_handle_t target;          /* target waitable object handle */
+    unsigned int status;          /* IO status */
+@REPLY
+    int          already_signaled;/* target was already signaled */
+@END
+
+
+/* cancel a wait completion packet */
+@REQ(cancel_wait_completion_packet)
+    obj_handle_t packet;          /* wait completion packet handle */
+    int          remove_signaled; /* remove already-queued completion entry */
+@END
+
+
+/* poll wait completion packets after client-side inproc sync signal */
+@REQ(poll_wait_completion_packets)
+    obj_handle_t handle;          /* signaled handle (optional) */
+    int          pulse;           /* 1 if called from PulseEvent */
+@END
+
+
+/* validate thread id ownership for NtAlertThreadByThreadId */
+@REQ(check_alert_tid)
+    thread_id_t  tid;             /* target thread id */
 @END
 
 

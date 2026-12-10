@@ -1275,11 +1275,37 @@ static void dump_set_timer_request( const struct set_timer_request *req )
     dump_uint64( ", callback=", &req->callback );
     dump_uint64( ", arg=", &req->arg );
     fprintf( stderr, ", period=%d", req->period );
+    fprintf( stderr, ", allow_irtimer=%d", req->allow_irtimer );
 }
 
 static void dump_set_timer_reply( const struct set_timer_reply *req )
 {
     fprintf( stderr, " signaled=%d", req->signaled );
+}
+
+static void dump_create_timer2_request( const struct create_timer2_request *req )
+{
+    fprintf( stderr, " access=%08x", req->access );
+    fprintf( stderr, ", attributes=%08x", req->attributes );
+    dump_varargs_object_attributes( ", objattr=", cur_size );
+}
+
+static void dump_create_timer2_reply( const struct create_timer2_reply *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+}
+
+static void dump_set_timer2_request( const struct set_timer2_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    dump_timeout( ", expire=", &req->expire );
+    dump_timeout( ", period=", &req->period );
+    dump_timeout( ", tolerance=", &req->tolerance );
+}
+
+static void dump_cancel_timer2_request( const struct cancel_timer2_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
 }
 
 static void dump_cancel_timer_request( const struct cancel_timer_request *req )
@@ -3149,6 +3175,50 @@ static void dump_query_completion_reply( const struct query_completion_reply *re
     fprintf( stderr, " depth=%08x", req->depth );
 }
 
+static void dump_create_wait_completion_packet_request( const struct create_wait_completion_packet_request *req )
+{
+    fprintf( stderr, " access=%08x", req->access );
+    dump_varargs_object_attributes( ", objattr=", cur_size );
+}
+
+static void dump_create_wait_completion_packet_reply( const struct create_wait_completion_packet_reply *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+}
+
+static void dump_associate_wait_completion_packet_request( const struct associate_wait_completion_packet_request *req )
+{
+    fprintf( stderr, " packet=%04x", req->packet );
+    dump_uint64( ", ckey=", &req->ckey );
+    dump_uint64( ", cvalue=", &req->cvalue );
+    dump_uint64( ", information=", &req->information );
+    fprintf( stderr, ", completion=%04x", req->completion );
+    fprintf( stderr, ", target=%04x", req->target );
+    fprintf( stderr, ", status=%08x", req->status );
+}
+
+static void dump_associate_wait_completion_packet_reply( const struct associate_wait_completion_packet_reply *req )
+{
+    fprintf( stderr, " already_signaled=%d", req->already_signaled );
+}
+
+static void dump_cancel_wait_completion_packet_request( const struct cancel_wait_completion_packet_request *req )
+{
+    fprintf( stderr, " packet=%04x", req->packet );
+    fprintf( stderr, ", remove_signaled=%d", req->remove_signaled );
+}
+
+static void dump_poll_wait_completion_packets_request( const struct poll_wait_completion_packets_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", pulse=%d", req->pulse );
+}
+
+static void dump_check_alert_tid_request( const struct check_alert_tid_request *req )
+{
+    fprintf( stderr, " tid=%04x", req->tid );
+}
+
 static void dump_set_completion_info_request( const struct set_completion_info_request *req )
 {
     fprintf( stderr, " handle=%04x", req->handle );
@@ -3670,6 +3740,9 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_create_timer_request,
     (dump_func)dump_open_timer_request,
     (dump_func)dump_set_timer_request,
+    (dump_func)dump_create_timer2_request,
+    (dump_func)dump_set_timer2_request,
+    (dump_func)dump_cancel_timer2_request,
     (dump_func)dump_cancel_timer_request,
     (dump_func)dump_get_timer_info_request,
     (dump_func)dump_get_thread_context_request,
@@ -3834,6 +3907,11 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_remove_completion_request,
     (dump_func)dump_get_thread_completion_request,
     (dump_func)dump_query_completion_request,
+    (dump_func)dump_create_wait_completion_packet_request,
+    (dump_func)dump_associate_wait_completion_packet_request,
+    (dump_func)dump_cancel_wait_completion_packet_request,
+    (dump_func)dump_poll_wait_completion_packets_request,
+    (dump_func)dump_check_alert_tid_request,
     (dump_func)dump_set_completion_info_request,
     (dump_func)dump_add_fd_completion_request,
     (dump_func)dump_set_fd_disp_info_request,
@@ -3983,6 +4061,9 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_create_timer_reply,
     (dump_func)dump_open_timer_reply,
     (dump_func)dump_set_timer_reply,
+    (dump_func)dump_create_timer2_reply,
+    NULL,
+    NULL,
     (dump_func)dump_cancel_timer_reply,
     (dump_func)dump_get_timer_info_reply,
     (dump_func)dump_get_thread_context_reply,
@@ -4147,6 +4228,11 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_remove_completion_reply,
     (dump_func)dump_get_thread_completion_reply,
     (dump_func)dump_query_completion_reply,
+    (dump_func)dump_create_wait_completion_packet_reply,
+    (dump_func)dump_associate_wait_completion_packet_reply,
+    NULL,
+    NULL,
+    NULL,
     NULL,
     NULL,
     NULL,
@@ -4296,6 +4382,9 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "create_timer",
     "open_timer",
     "set_timer",
+    "create_timer2",
+    "set_timer2",
+    "cancel_timer2",
     "cancel_timer",
     "get_timer_info",
     "get_thread_context",
@@ -4460,6 +4549,11 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "remove_completion",
     "get_thread_completion",
     "query_completion",
+    "create_wait_completion_packet",
+    "associate_wait_completion_packet",
+    "cancel_wait_completion_packet",
+    "poll_wait_completion_packets",
+    "check_alert_tid",
     "set_completion_info",
     "add_fd_completion",
     "set_fd_disp_info",
@@ -4576,8 +4670,10 @@ static const struct
     { "INVALID_LOCK_SEQUENCE",       STATUS_INVALID_LOCK_SEQUENCE },
     { "INVALID_OWNER",               STATUS_INVALID_OWNER },
     { "INVALID_PARAMETER",           STATUS_INVALID_PARAMETER },
+    { "INVALID_PARAMETER_1",         STATUS_INVALID_PARAMETER_1 },
     { "INVALID_PARAMETER_2",         STATUS_INVALID_PARAMETER_2 },
     { "INVALID_PARAMETER_3",         STATUS_INVALID_PARAMETER_3 },
+    { "INVALID_PARAMETER_4",         STATUS_INVALID_PARAMETER_4 },
     { "INVALID_PARAMETER_5",         STATUS_INVALID_PARAMETER_5 },
     { "INVALID_PIPE_STATE",          STATUS_INVALID_PIPE_STATE },
     { "INVALID_READ_MODE",           STATUS_INVALID_READ_MODE },

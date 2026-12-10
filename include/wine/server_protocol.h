@@ -2905,13 +2905,54 @@ struct set_timer_request
     client_ptr_t callback;
     client_ptr_t arg;
     int          period;
-    char __pad_44[4];
+    int          allow_irtimer;
 };
 struct set_timer_reply
 {
     struct reply_header __header;
     int          signaled;
     char __pad_12[4];
+};
+
+
+struct create_timer2_request
+{
+    struct request_header __header;
+    unsigned int access;
+    unsigned int attributes;
+    /* VARARG(objattr,object_attributes); */
+    char __pad_20[4];
+};
+struct create_timer2_reply
+{
+    struct reply_header __header;
+    obj_handle_t handle;
+    char __pad_12[4];
+};
+
+
+struct set_timer2_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    timeout_t    expire;
+    timeout_t    period;
+    timeout_t    tolerance;
+};
+struct set_timer2_reply
+{
+    struct reply_header __header;
+};
+
+
+struct cancel_timer2_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+};
+struct cancel_timer2_reply
+{
+    struct reply_header __header;
 };
 
 
@@ -5631,6 +5672,82 @@ struct query_completion_reply
 
 
 
+struct create_wait_completion_packet_request
+{
+    struct request_header __header;
+    unsigned int access;
+    /* VARARG(objattr,object_attributes); */
+};
+struct create_wait_completion_packet_reply
+{
+    struct reply_header __header;
+    obj_handle_t handle;
+    char __pad_12[4];
+};
+
+
+
+struct associate_wait_completion_packet_request
+{
+    struct request_header __header;
+    obj_handle_t packet;
+    apc_param_t  ckey;
+    apc_param_t  cvalue;
+    apc_param_t  information;
+    obj_handle_t completion;
+    obj_handle_t target;
+    unsigned int status;
+    char __pad_52[4];
+};
+struct associate_wait_completion_packet_reply
+{
+    struct reply_header __header;
+    int          already_signaled;
+    char __pad_12[4];
+};
+
+
+
+struct cancel_wait_completion_packet_request
+{
+    struct request_header __header;
+    obj_handle_t packet;
+    int          remove_signaled;
+    char __pad_20[4];
+};
+struct cancel_wait_completion_packet_reply
+{
+    struct reply_header __header;
+};
+
+
+
+struct poll_wait_completion_packets_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    int          pulse;
+    char __pad_20[4];
+};
+struct poll_wait_completion_packets_reply
+{
+    struct reply_header __header;
+};
+
+
+
+struct check_alert_tid_request
+{
+    struct request_header __header;
+    thread_id_t  tid;
+};
+struct check_alert_tid_reply
+{
+    struct reply_header __header;
+};
+
+
+
 struct set_completion_info_request
 {
     struct request_header __header;
@@ -6415,6 +6532,9 @@ enum request
     REQ_create_timer,
     REQ_open_timer,
     REQ_set_timer,
+    REQ_create_timer2,
+    REQ_set_timer2,
+    REQ_cancel_timer2,
     REQ_cancel_timer,
     REQ_get_timer_info,
     REQ_get_thread_context,
@@ -6579,6 +6699,11 @@ enum request
     REQ_remove_completion,
     REQ_get_thread_completion,
     REQ_query_completion,
+    REQ_create_wait_completion_packet,
+    REQ_associate_wait_completion_packet,
+    REQ_cancel_wait_completion_packet,
+    REQ_poll_wait_completion_packets,
+    REQ_check_alert_tid,
     REQ_set_completion_info,
     REQ_add_fd_completion,
     REQ_set_fd_disp_info,
@@ -6731,6 +6856,9 @@ union generic_request
     struct create_timer_request create_timer_request;
     struct open_timer_request open_timer_request;
     struct set_timer_request set_timer_request;
+    struct create_timer2_request create_timer2_request;
+    struct set_timer2_request set_timer2_request;
+    struct cancel_timer2_request cancel_timer2_request;
     struct cancel_timer_request cancel_timer_request;
     struct get_timer_info_request get_timer_info_request;
     struct get_thread_context_request get_thread_context_request;
@@ -6895,6 +7023,11 @@ union generic_request
     struct remove_completion_request remove_completion_request;
     struct get_thread_completion_request get_thread_completion_request;
     struct query_completion_request query_completion_request;
+    struct create_wait_completion_packet_request create_wait_completion_packet_request;
+    struct associate_wait_completion_packet_request associate_wait_completion_packet_request;
+    struct cancel_wait_completion_packet_request cancel_wait_completion_packet_request;
+    struct poll_wait_completion_packets_request poll_wait_completion_packets_request;
+    struct check_alert_tid_request check_alert_tid_request;
     struct set_completion_info_request set_completion_info_request;
     struct add_fd_completion_request add_fd_completion_request;
     struct set_fd_disp_info_request set_fd_disp_info_request;
@@ -7045,6 +7178,9 @@ union generic_reply
     struct create_timer_reply create_timer_reply;
     struct open_timer_reply open_timer_reply;
     struct set_timer_reply set_timer_reply;
+    struct create_timer2_reply create_timer2_reply;
+    struct set_timer2_reply set_timer2_reply;
+    struct cancel_timer2_reply cancel_timer2_reply;
     struct cancel_timer_reply cancel_timer_reply;
     struct get_timer_info_reply get_timer_info_reply;
     struct get_thread_context_reply get_thread_context_reply;
@@ -7209,6 +7345,11 @@ union generic_reply
     struct remove_completion_reply remove_completion_reply;
     struct get_thread_completion_reply get_thread_completion_reply;
     struct query_completion_reply query_completion_reply;
+    struct create_wait_completion_packet_reply create_wait_completion_packet_reply;
+    struct associate_wait_completion_packet_reply associate_wait_completion_packet_reply;
+    struct cancel_wait_completion_packet_reply cancel_wait_completion_packet_reply;
+    struct poll_wait_completion_packets_reply poll_wait_completion_packets_reply;
+    struct check_alert_tid_reply check_alert_tid_reply;
     struct set_completion_info_reply set_completion_info_reply;
     struct add_fd_completion_reply add_fd_completion_reply;
     struct set_fd_disp_info_reply set_fd_disp_info_reply;
@@ -7251,6 +7392,6 @@ union generic_reply
     struct extend_mapping_reply extend_mapping_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 997
+#define SERVER_PROTOCOL_VERSION 998
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

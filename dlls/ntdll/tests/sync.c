@@ -863,7 +863,7 @@ static void test_tid_alert( char **argv )
     ret = CreateProcessA( NULL, cmdline, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi );
     ok(ret, "failed to create process, error %lu\n", GetLastError());
     ret = pNtAlertThreadByThreadId( (HANDLE)(DWORD_PTR)pi.dwThreadId );
-    todo_wine ok(ret == STATUS_ACCESS_DENIED, "got %#lx\n", ret);
+    ok(ret == STATUS_ACCESS_DENIED, "got %#lx\n", ret);
     ok(!WaitForSingleObject( pi.hProcess, 1000 ), "wait failed\n");
     CloseHandle( pi.hProcess );
     CloseHandle( pi.hThread );

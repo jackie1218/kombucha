@@ -227,11 +227,6 @@ static int mutex_signal( struct object *obj, unsigned int access, int signal )
     assert( mutex->sync->ops == &mutex_sync_ops ); /* never called with inproc syncs */
     assert( signal == -1 ); /* always called from signal_object */
 
-    if (!(access & SYNCHRONIZE))
-    {
-        set_error( STATUS_ACCESS_DENIED );
-        return 0;
-    }
     return do_release( (struct mutex_sync *)mutex->sync, current, 1 );
 }
 

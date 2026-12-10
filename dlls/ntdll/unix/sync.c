@@ -405,14 +405,21 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
     struct timespec now;
     int ret;
 
-    if (!timeout || timeout->QuadPart == TIMEOUT_INFINITE)
+    if (!timeout || timeout->QuadPart == TIMEOUT_INFINITE || timeout->QuadPart == (LONGLONG)0x8000000000000000)
     {
         args.timeout = ~(__u64)0;
     }
     else if (timeout->QuadPart <= 0)
     {
+        ULONGLONG rel = -(ULONGLONG)timeout->QuadPart;
         clock_gettime( CLOCK_MONOTONIC, &now );
-        args.timeout = ((ULONGLONG)now.tv_sec * NSECPERSEC) + now.tv_nsec + (-timeout->QuadPart * 100);
+        if (rel > (~(ULONGLONG)0) / 100) args.timeout = ~(__u64)0;
+        else
+        {
+            ULONGLONG base = ((ULONGLONG)now.tv_sec * NSECPERSEC) + now.tv_nsec;
+            ULONGLONG delta = rel * 100;
+            args.timeout = (base > ~(__u64)0 - delta) ? ~(__u64)0 : base + delta;
+        }
     }
     else
     {
@@ -439,7 +446,7 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
             static const LARGE_INTEGER timeout;
 
             ret = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, &timeout );
-            assert( ret == STATUS_USER_APC );
+            assert( ret == STATUS_USER_APC || ret == STATUS_ALERTED );
             return ret;
         }
 
@@ -447,6 +454,7 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
     }
     if (errno == EOWNERDEAD) return STATUS_ABANDONED + (type != WaitAll ? args.index : 0);
     if (errno == ETIMEDOUT) return STATUS_TIMEOUT;
+    if (errno == EINVAL && type == WaitAll) return STATUS_INVALID_PARAMETER_MIX;
     return errno_to_status( errno );
 }
 
@@ -558,7 +566,21 @@ static inline unsigned int inproc_sync_handle_to_index( HANDLE handle, unsigned 
 
 static BOOL is_pseudo_handle( HANDLE handle )
 {
-    return ((ULONG)(ULONG_PTR)handle >= 0xfffffffa);
+    return ((LONG_PTR)handle >= -6 && (LONG_PTR)handle <= -1);
+}
+
+static LONG wcp_active_hint = 0;
+
+static void notify_server_wait_packets( HANDLE handle, int pulse )
+{
+    if (!InterlockedCompareExchange( &wcp_active_hint, 0, 0 )) return;
+    SERVER_START_REQ( poll_wait_completion_packets )
+    {
+        req->handle = wine_server_obj_handle( handle );
+        req->pulse  = pulse;
+        wine_server_call( req );
+    }
+    SERVER_END_REQ;
 }
 
 static struct inproc_sync *cache_inproc_sync( HANDLE handle, struct inproc_sync *sync )
@@ -748,7 +770,6 @@ extern NTSTATUS check_signal_access( struct inproc_sync *sync )
         if (!(sync->access & EVENT_MODIFY_STATE)) return STATUS_ACCESS_DENIED;
         return STATUS_SUCCESS;
     case INPROC_SYNC_MUTEX:
-        if (!(sync->access & SYNCHRONIZE)) return STATUS_ACCESS_DENIED;
         return STATUS_SUCCESS;
     case INPROC_SYNC_SEMAPHORE:
         if (!(sync->access & SEMAPHORE_MODIFY_STATE)) return STATUS_ACCESS_DENIED;
@@ -783,6 +804,7 @@ static NTSTATUS inproc_release_semaphore( HANDLE handle, ULONG count, ULONG *pre
     if ((ret = get_inproc_sync( handle, INPROC_SYNC_SEMAPHORE, SEMAPHORE_MODIFY_STATE, &stack, &sync ))) return ret;
     ret = linux_release_semaphore_obj( sync->fd, count, prev_count );
     release_inproc_sync( sync );
+    if (!ret) notify_server_wait_packets( handle, 0 );
     return ret;
 }
 
@@ -807,6 +829,7 @@ static NTSTATUS inproc_set_event( HANDLE handle, LONG *prev_state )
     if ((ret = get_inproc_sync( handle, INPROC_SYNC_EVENT, EVENT_MODIFY_STATE, &stack, &sync ))) return ret;
     ret = linux_set_event_obj( sync->fd, prev_state );
     release_inproc_sync( sync );
+    if (!ret) notify_server_wait_packets( handle, 0 );
     return ret;
 }
 
@@ -831,6 +854,7 @@ static NTSTATUS inproc_pulse_event( HANDLE handle, LONG *prev_state )
     if ((ret = get_inproc_sync( handle, INPROC_SYNC_EVENT, EVENT_MODIFY_STATE, &stack, &sync ))) return ret;
     ret = linux_pulse_event_obj( sync->fd, prev_state );
     release_inproc_sync( sync );
+    if (!ret) notify_server_wait_packets( handle, 1 );
     return ret;
 }
 
@@ -935,9 +959,12 @@ static NTSTATUS inproc_signal_and_wait( HANDLE signal, HANDLE wait,
     if (inproc_device_fd < 0) return STATUS_NOT_IMPLEMENTED;
 
     if ((ret = get_inproc_sync( signal, INPROC_SYNC_UNKNOWN, 0, &stack_signal, &signal_sync ))) return ret;
-    if ((ret = check_signal_access( signal_sync ))) goto done;
-
     if ((ret = get_inproc_sync( wait, INPROC_SYNC_UNKNOWN, SYNCHRONIZE, &stack_wait, &wait_sync ))) goto done;
+    if ((ret = check_signal_access( signal_sync )))
+    {
+        release_inproc_sync( wait_sync );
+        goto done;
+    }
 
     switch (signal_sync->type)
     {
@@ -949,6 +976,8 @@ static NTSTATUS inproc_signal_and_wait( HANDLE signal, HANDLE wait,
 
     if (!ret)
     {
+        if (signal_sync->type == INPROC_SYNC_EVENT || signal_sync->type == INPROC_SYNC_SEMAPHORE)
+            notify_server_wait_packets( signal, 0 );
         if (alertable) alert_fd = get_inproc_alert_fd();
         ret = linux_wait_objs( inproc_device_fd, 1, &wait_sync->fd, WaitAny, alert_fd, timeout );
     }
@@ -1293,6 +1322,9 @@ NTSTATUS WINAPI NtCreateMutant( HANDLE *handle, ACCESS_MASK access, const OBJECT
     TRACE( "access %#x, name %s, owned %u\n", access,
            attr ? debugstr_us(attr->ObjectName) : "(null)", owned );
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
 
@@ -1411,6 +1443,9 @@ NTSTATUS WINAPI NtCreateJobObject( HANDLE *handle, ACCESS_MASK access, const OBJ
     data_size_t len;
     struct object_attributes *objattr;
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
 
@@ -2312,7 +2347,7 @@ NTSTATUS WINAPI NtCreateTimer( HANDLE *handle, ACCESS_MASK access, const OBJECT_
            attr ? debugstr_us(attr->ObjectName) : "(null)", type );
 
     *handle = 0;
-    if (type != NotificationTimer && type != SynchronizationTimer) return STATUS_INVALID_PARAMETER;
+    if (type != NotificationTimer && type != SynchronizationTimer) return STATUS_INVALID_PARAMETER_4;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
 
     SERVER_START_REQ( create_timer )
@@ -2365,18 +2400,27 @@ NTSTATUS WINAPI NtSetTimer( HANDLE handle, const LARGE_INTEGER *when, PTIMER_APC
                             void *arg, BOOLEAN resume, ULONG period, BOOLEAN *state )
 {
     unsigned int ret = STATUS_SUCCESS;
+    LARGE_INTEGER due;
 
     TRACE( "(%p,%p,%p,%p,%08x,0x%08x,%p)\n", handle, when, callback, arg, resume, period, state );
 
+    if ((LONG)period < 0) return STATUS_INVALID_PARAMETER_6;
+    if (!when) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)when & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( when, sizeof(*when) )) return STATUS_ACCESS_VIOLATION;
+    if (state && !virtual_check_buffer_for_write( state, sizeof(*state) )) return STATUS_ACCESS_VIOLATION;
+    due = *when;
+
     SERVER_START_REQ( set_timer )
     {
-        req->handle   = wine_server_obj_handle( handle );
-        req->period   = period;
-        req->expire   = when->QuadPart;
-        req->callback = wine_server_client_ptr( callback );
-        req->arg      = wine_server_client_ptr( arg );
+        req->handle        = wine_server_obj_handle( handle );
+        req->period        = period;
+        req->allow_irtimer = 0;
+        req->expire        = due.QuadPart;
+        req->callback      = wine_server_client_ptr( callback );
+        req->arg           = wine_server_client_ptr( arg );
         ret = wine_server_call( req );
-        if (state) *state = reply->signaled;
+        if (!ret && state) *state = reply->signaled;
     }
     SERVER_END_REQ;
 
@@ -2395,11 +2439,13 @@ NTSTATUS WINAPI NtCancelTimer( HANDLE handle, BOOLEAN *state )
 
     TRACE( "handle %p, state %p\n", handle, state );
 
+    if (state && !virtual_check_buffer_for_write( state, sizeof(*state) )) return STATUS_ACCESS_VIOLATION;
+
     SERVER_START_REQ( cancel_timer )
     {
         req->handle = wine_server_obj_handle( handle );
         ret = wine_server_call( req );
-        if (state) *state = reply->signaled;
+        if (!ret && state) *state = reply->signaled;
     }
     SERVER_END_REQ;
     return ret;
@@ -2414,44 +2460,206 @@ NTSTATUS WINAPI NtQueryTimer( HANDLE handle, TIMER_INFORMATION_CLASS class,
 {
     TIMER_BASIC_INFORMATION *basic_info = info;
     unsigned int ret;
-    LARGE_INTEGER now;
+    LARGE_INTEGER now, rem;
+    BOOLEAN signaled = FALSE;
 
     TRACE( "(%p,%d,%p,0x%08x,%p)\n", handle, class, info, len, ret_len );
 
     switch (class)
     {
     case TimerBasicInformation:
-        if (len < sizeof(TIMER_BASIC_INFORMATION)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (len != sizeof(TIMER_BASIC_INFORMATION)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!info) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
 
         SERVER_START_REQ( get_timer_info )
         {
             req->handle = wine_server_obj_handle( handle );
-            ret = wine_server_call(req);
-            /* convert server time to absolute NTDLL time */
-            basic_info->RemainingTime.QuadPart = reply->when;
-            basic_info->TimerState = reply->signaled;
+            ret = wine_server_call( req );
+            if (!ret)
+            {
+                rem.QuadPart = reply->when;
+                signaled = reply->signaled;
+            }
         }
         SERVER_END_REQ;
+        if (ret) return ret;
 
         /* convert into relative time */
-        if (basic_info->RemainingTime.QuadPart > 0) NtQuerySystemTime( &now );
+        if (rem.QuadPart > 0) NtQuerySystemTime( &now );
         else
         {
             NtQueryPerformanceCounter( &now, NULL );
-            basic_info->RemainingTime.QuadPart = -basic_info->RemainingTime.QuadPart;
+            rem.QuadPart = -rem.QuadPart;
         }
 
-        if (now.QuadPart > basic_info->RemainingTime.QuadPart)
-            basic_info->RemainingTime.QuadPart = 0;
-        else
-            basic_info->RemainingTime.QuadPart -= now.QuadPart;
+        if (now.QuadPart > rem.QuadPart) rem.QuadPart = 0;
+        else rem.QuadPart -= now.QuadPart;
 
+        basic_info->RemainingTime = rem;
+        basic_info->TimerState = signaled;
         if (ret_len) *ret_len = sizeof(TIMER_BASIC_INFORMATION);
-        return ret;
+        return STATUS_SUCCESS;
     }
 
     FIXME( "Unhandled class %d\n", class );
     return STATUS_INVALID_INFO_CLASS;
+}
+
+
+/**************************************************************************
+ *		NtCreateTimer2 (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateTimer2( HANDLE *handle, void *reserved1, const OBJECT_ATTRIBUTES *attr,
+                                ULONG attributes, ACCESS_MASK access )
+{
+    unsigned int ret;
+    data_size_t len;
+    struct object_attributes *objattr;
+
+    TRACE( "handle %p, reserved1 %p, attr %p, attributes %#x, access %#x\n",
+           handle, reserved1, attr, attributes, access );
+
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
+    *handle = 0;
+
+    if ((attributes & ~0x8000000e) || (attributes & 0xe) == 0xa || (attributes & 0xe) == 0xe)
+        return STATUS_INVALID_PARAMETER_4;
+    if (reserved1 && !(attributes & 0x2))
+        return STATUS_INVALID_PARAMETER_2;
+
+    if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
+
+    SERVER_START_REQ( create_timer2 )
+    {
+        req->access     = access;
+        req->attributes = attributes;
+        wine_server_add_data( req, objattr, len );
+        ret = wine_server_call( req );
+        *handle = wine_server_ptr_handle( reply->handle );
+    }
+    SERVER_END_REQ;
+
+    free( objattr );
+    return ret;
+}
+
+
+/**************************************************************************
+ *		NtSetTimer2 (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetTimer2( HANDLE handle, const LARGE_INTEGER *due_time,
+                             const LARGE_INTEGER *period, T2_SET_PARAMETERS *params )
+{
+    unsigned int ret;
+    LARGE_INTEGER due, per = {{ 0 }};
+    T2_SET_PARAMETERS local_params;
+
+    TRACE( "(%p,%p,%p,%p)\n", handle, due_time, period, params );
+
+    if (!due_time) return STATUS_INVALID_PARAMETER_2;
+    if ((ULONG_PTR)due_time & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( due_time, sizeof(*due_time) )) return STATUS_ACCESS_VIOLATION;
+    due = *due_time;
+
+    if (period)
+    {
+        if ((ULONG_PTR)period & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( period, sizeof(*period) )) return STATUS_ACCESS_VIOLATION;
+        per = *period;
+        if (per.QuadPart < 0) return STATUS_INVALID_PARAMETER_3;
+    }
+
+    if (!params) return STATUS_INVALID_PARAMETER_4;
+    if ((ULONG_PTR)params & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( params, sizeof(*params) )) return STATUS_ACCESS_VIOLATION;
+    local_params = *params;
+    if (local_params.Version != 0 || local_params.Reserved != 0 || local_params.NoWakeTolerance < -1)
+        return STATUS_INVALID_PARAMETER_4;
+
+    SERVER_START_REQ( set_timer2 )
+    {
+        req->handle    = wine_server_obj_handle( handle );
+        req->expire    = due.QuadPart;
+        req->period    = per.QuadPart;
+        req->tolerance = local_params.NoWakeTolerance;
+        ret = wine_server_call( req );
+    }
+    SERVER_END_REQ;
+    return ret;
+}
+
+
+/**************************************************************************
+ *		NtCancelTimer2 (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCancelTimer2( HANDLE handle, T2_CANCEL_PARAMETERS *params )
+{
+    unsigned int ret;
+    T2_CANCEL_PARAMETERS local_params;
+
+    TRACE( "(%p,%p)\n", handle, params );
+
+    if (!params) return STATUS_INVALID_PARAMETER_2;
+    if ((ULONG_PTR)params & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( params, sizeof(*params) )) return STATUS_ACCESS_VIOLATION;
+    local_params = *params;
+    if (local_params.Version != 0 || local_params.Reserved != 0)
+        return STATUS_INVALID_PARAMETER_2;
+
+    SERVER_START_REQ( cancel_timer2 )
+    {
+        req->handle = wine_server_obj_handle( handle );
+        ret = wine_server_call( req );
+    }
+    SERVER_END_REQ;
+    return ret;
+}
+
+
+/**************************************************************************
+ *		NtSetTimerEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetTimerEx( HANDLE handle, TIMER_SET_INFORMATION_CLASS class,
+                              void *info, ULONG len )
+{
+    TIMER_SET_COALESCABLE_TIMER_INFO local;
+    unsigned int ret;
+
+    TRACE( "(%p,%u,%p,%u)\n", handle, class, info, len );
+
+    if (class != TimerSetCoalescableTimer) return STATUS_INVALID_INFO_CLASS;
+    if (len != sizeof(local)) return STATUS_INFO_LENGTH_MISMATCH;
+    if (!info) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)info & (sizeof(void *) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( info, sizeof(local) )) return STATUS_ACCESS_VIOLATION;
+    local = *(const TIMER_SET_COALESCABLE_TIMER_INFO *)info;
+
+    if (local.PreviousState && !virtual_check_buffer_for_write( local.PreviousState, sizeof(*local.PreviousState) ))
+        return STATUS_ACCESS_VIOLATION;
+    if ((LONG)local.Period < 0) return STATUS_INVALID_PARAMETER;
+
+    SERVER_START_REQ( set_timer )
+    {
+        req->handle        = wine_server_obj_handle( handle );
+        req->expire        = local.DueTime.QuadPart;
+        req->callback      = wine_server_client_ptr( local.TimerApcRoutine );
+        req->arg           = wine_server_client_ptr( local.TimerContext );
+        req->period        = local.Period;
+        req->allow_irtimer = 1;
+        ret = wine_server_call( req );
+        if (!ret && local.PreviousState) *local.PreviousState = reply->signaled;
+    }
+    SERVER_END_REQ;
+    return ret;
 }
 
 
@@ -2466,7 +2674,15 @@ NTSTATUS WINAPI NtWaitForMultipleObjects( DWORD count, const HANDLE *handles, WA
     unsigned int ret;
 
     if (!count || count > MAXIMUM_WAIT_OBJECTS) return STATUS_INVALID_PARAMETER_1;
-    if (type != WaitAll && type != WaitAny) FIXME( "Unsupported wait type %u\n", type );
+    if (type != WaitAll && type != WaitAny) return STATUS_INVALID_PARAMETER_3;
+    if (!handles) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handles & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( handles, count * sizeof(*handles) )) return STATUS_ACCESS_VIOLATION;
+    if (timeout)
+    {
+        if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
+    }
 
     if (TRACE_ON(sync))
     {
@@ -2491,6 +2707,7 @@ NTSTATUS WINAPI NtWaitForMultipleObjects( DWORD count, const HANDLE *handles, WA
     select_op.wait.op = type == WaitAll ? SELECT_WAIT_ALL : SELECT_WAIT;
     for (i = 0; i < count; i++) select_op.wait.handles[i] = wine_server_obj_handle( handles[i] );
     ret = server_wait( &select_op, offsetof( union select_op, wait.handles[count] ), flags, timeout );
+    if (ret == STATUS_OBJECT_TYPE_MISMATCH) ret = STATUS_INVALID_HANDLE;
     TRACE( "-> %#x\n", ret );
     return ret;
 }
@@ -2507,6 +2724,15 @@ NTSTATUS WINAPI NtWaitForSingleObject( HANDLE handle, BOOLEAN alertable, const L
 
     TRACE( "handle %p, alertable %u, timeout %s\n", handle, alertable, debugstr_timeout(timeout) );
 
+    if (timeout)
+    {
+        if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
+    }
+
+    if ((LONG_PTR)handle >= -6 && (LONG_PTR)handle <= -3)
+        return STATUS_INVALID_HANDLE;
+
     if ((ret = inproc_wait( 1, &handle, WaitAny, alertable, timeout )) != STATUS_NOT_IMPLEMENTED)
     {
         TRACE( "-> %#x\n", ret );
@@ -2517,6 +2743,7 @@ NTSTATUS WINAPI NtWaitForSingleObject( HANDLE handle, BOOLEAN alertable, const L
     select_op.wait.op = SELECT_WAIT;
     select_op.wait.handles[0] = wine_server_obj_handle( handle );
     ret = server_wait( &select_op, offsetof( union select_op, wait.handles[1] ), flags, timeout );
+    if (ret == STATUS_OBJECT_TYPE_MISMATCH) ret = STATUS_INVALID_HANDLE;
     TRACE( "-> %#x\n", ret );
     return ret;
 }
@@ -2533,6 +2760,12 @@ NTSTATUS WINAPI NtSignalAndWaitForSingleObject( HANDLE signal, HANDLE wait,
     NTSTATUS ret;
 
     TRACE( "signal %p, wait %p, alertable %u, timeout %s\n", signal, wait, alertable, debugstr_timeout(timeout) );
+
+    if (timeout)
+    {
+        if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
+    }
 
     if (!signal) return STATUS_INVALID_HANDLE;
 
@@ -2579,29 +2812,39 @@ NTSTATUS WINAPI NtYieldExecution(void)
 NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeout )
 {
     unsigned int status = STATUS_SUCCESS;
+    LONGLONG val;
+
+    if (!timeout) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
+    val = timeout->QuadPart;
 
     /* if alertable, we need to query the server */
     if (alertable)
     {
-        /* Since server_wait will result in an unconditional implicit yield,
-           we never return STATUS_NO_YIELD_PERFORMED */
-        if ((status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, timeout )) == STATUS_TIMEOUT)
-            status = STATUS_SUCCESS;
+        LARGE_INTEGER t;
+        t.QuadPart = val;
+        if (val == (LONGLONG)0x8000000000000000 || val == TIMEOUT_INFINITE)
+            status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, NULL );
+        else
+            status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, &t );
+        if (status == STATUS_TIMEOUT) status = STATUS_SUCCESS;
         return status;
     }
 
-    if (!timeout || timeout->QuadPart == TIMEOUT_INFINITE)  /* sleep forever */
+    if (val == TIMEOUT_INFINITE || val == (LONGLONG)0x8000000000000000)  /* sleep forever */
     {
         for (;;) select( 0, NULL, NULL, NULL, NULL );
     }
-    else if (!timeout->QuadPart)
+    else if (!val)
     {
-        return NtYieldExecution();
+        NtYieldExecution();
+        return STATUS_SUCCESS;
     }
-    else if (timeout->QuadPart < 0)
+    else if (val < 0)
     {
         struct timespec ts, rem;
-        timeout_t diff = -timeout->QuadPart;
+        ULONGLONG diff = -(ULONGLONG)val;
 
         ts.tv_sec  = diff / TICKSPERSEC;
         ts.tv_nsec = (diff % TICKSPERSEC) * 100;
@@ -2611,7 +2854,7 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
     else
     {
         LARGE_INTEGER now;
-        timeout_t when = timeout->QuadPart, diff;
+        timeout_t when = val, diff;
 
         for (;;)
         {
@@ -2693,6 +2936,13 @@ NTSTATUS WINAPI NtSetSystemTime( const LARGE_INTEGER *new, LARGE_INTEGER *old )
 NTSTATUS WINAPI NtQueryTimerResolution( ULONG *min_res, ULONG *max_res, ULONG *current_res )
 {
     TRACE( "(%p,%p,%p)\n", min_res, max_res, current_res );
+    if (!min_res || !max_res || !current_res) return STATUS_ACCESS_VIOLATION;
+    if (((ULONG_PTR)min_res & 3) || ((ULONG_PTR)max_res & 3) || ((ULONG_PTR)current_res & 3))
+        return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( min_res, sizeof(*min_res) ) ||
+        !virtual_check_buffer_for_write( max_res, sizeof(*max_res) ) ||
+        !virtual_check_buffer_for_write( current_res, sizeof(*current_res) ))
+        return STATUS_ACCESS_VIOLATION;
     *max_res = *current_res = 10000; /* See NtSetTimerResolution() */
     *min_res = 156250;
     return STATUS_SUCCESS;
@@ -2704,9 +2954,14 @@ NTSTATUS WINAPI NtQueryTimerResolution( ULONG *min_res, ULONG *max_res, ULONG *c
  */
 NTSTATUS WINAPI NtSetTimerResolution( ULONG res, BOOLEAN set, ULONG *current_res )
 {
-    static BOOL has_request = FALSE;
+    static LONG has_request = 0;
 
     TRACE( "(%u,%u,%p), semi-stub!\n", res, set, current_res );
+
+    if (!current_res) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)current_res & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( current_res, sizeof(*current_res) ))
+        return STATUS_ACCESS_VIOLATION;
 
     /* Wine has no support for anything other that 1 ms and does not keep of
      * track resolution requests anyway.
@@ -2719,9 +2974,8 @@ NTSTATUS WINAPI NtSetTimerResolution( ULONG res, BOOLEAN set, ULONG *current_res
     /* Just keep track of whether this process requested a specific timer
      * resolution.
      */
-    if (!has_request && !set)
+    if (!InterlockedExchange( &has_request, !!set ) && !set)
         return STATUS_TIMER_RESOLUTION_NOT_SET;
-    has_request = set;
 
     return STATUS_SUCCESS;
 }
@@ -2782,7 +3036,11 @@ NTSTATUS WINAPI NtCreateKeyedEvent( HANDLE *handle, ACCESS_MASK access,
     TRACE( "access %#x, name %s, flags %#x\n", access,
            attr ? debugstr_us(attr->ObjectName) : "(null)", flags );
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
+    if (flags) return STATUS_INVALID_PARAMETER_4;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
 
     SERVER_START_REQ( create_keyed_event )
@@ -3033,7 +3291,17 @@ NTSTATUS WINAPI NtRemoveIoCompletionEx( HANDLE handle, FILE_IO_COMPLETION_INFORM
 
     TRACE( "%p %p %u %p %p %u\n", handle, info, count, written, timeout, alertable );
 
-    if (!count) return STATUS_INVALID_PARAMETER;
+    if (!count || count > 0x07ffffff) return STATUS_INVALID_PARAMETER;
+    if (!info || !written) return STATUS_ACCESS_VIOLATION;
+    if (((ULONG_PTR)info & 3) || ((ULONG_PTR)written & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( info, (SIZE_T)count * sizeof(*info) ) ||
+        !virtual_check_buffer_for_write( written, sizeof(*written) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (timeout)
+    {
+        if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
+    }
 
     while (i < count)
     {
@@ -3061,8 +3329,9 @@ NTSTATUS WINAPI NtRemoveIoCompletionEx( HANDLE handle, FILE_IO_COMPLETION_INFORM
     }
     if (status == STATUS_USER_APC)
     {
-        status = NtDelayExecution( TRUE, NULL );
-        assert( status == STATUS_USER_APC );
+        static const LARGE_INTEGER zero;
+        status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, &zero );
+        assert( status == STATUS_USER_APC || status == STATUS_ALERTED );
         goto done;
     }
     if (!timeout || timeout->QuadPart) status = server_wait_for_object( wait_handle, alertable, timeout );
@@ -3083,7 +3352,97 @@ NTSTATUS WINAPI NtRemoveIoCompletionEx( HANDLE handle, FILE_IO_COMPLETION_INFORM
     SERVER_END_REQ;
 
 done:
-    *written = i ? i : 1;
+    if (i) *written = i;
+    else if ((LONG)status >= 0) *written = 1;
+    return status;
+}
+
+
+/***********************************************************************
+ *             NtCreateWaitCompletionPacket (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateWaitCompletionPacket( HANDLE *handle, ACCESS_MASK access,
+                                              const OBJECT_ATTRIBUTES *attr )
+{
+    unsigned int status;
+    data_size_t len;
+    struct object_attributes *objattr;
+
+    TRACE( "(%p, %#x, %p)\n", handle, access, attr );
+
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
+    *handle = 0;
+
+    if ((status = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return status;
+
+    SERVER_START_REQ( create_wait_completion_packet )
+    {
+        req->access = access;
+        wine_server_add_data( req, objattr, len );
+        status = wine_server_call( req );
+        *handle = wine_server_ptr_handle( reply->handle );
+    }
+    SERVER_END_REQ;
+
+    free( objattr );
+    return status;
+}
+
+
+/***********************************************************************
+ *             NtAssociateWaitCompletionPacket (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAssociateWaitCompletionPacket( HANDLE packet, HANDLE completion, HANDLE target,
+                                                 void *key, void *apc, NTSTATUS io_status,
+                                                 ULONG_PTR io_info, BOOLEAN *already_signaled )
+{
+    unsigned int status;
+
+    TRACE( "(%p, %p, %p, %p, %p, %#x, %#lx, %p)\n",
+           packet, completion, target, key, apc, io_status, io_info, already_signaled );
+
+    if (already_signaled && !virtual_check_buffer_for_write( already_signaled, sizeof(*already_signaled) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    SERVER_START_REQ( associate_wait_completion_packet )
+    {
+        req->packet      = wine_server_obj_handle( packet );
+        req->completion  = wine_server_obj_handle( completion );
+        req->target      = wine_server_obj_handle( target );
+        req->ckey        = wine_server_client_ptr( key );
+        req->cvalue      = wine_server_client_ptr( apc );
+        req->status      = io_status;
+        req->information = io_info;
+        status = wine_server_call( req );
+        if (!status)
+        {
+            if (!reply->already_signaled) InterlockedIncrement( &wcp_active_hint );
+            if (already_signaled) *already_signaled = !!reply->already_signaled;
+        }
+    }
+    SERVER_END_REQ;
+    return status;
+}
+
+
+/***********************************************************************
+ *             NtCancelWaitCompletionPacket (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCancelWaitCompletionPacket( HANDLE packet, BOOLEAN remove_signaled )
+{
+    unsigned int status;
+
+    TRACE( "(%p, %u)\n", packet, remove_signaled );
+
+    SERVER_START_REQ( cancel_wait_completion_packet )
+    {
+        req->packet          = wine_server_obj_handle( packet );
+        req->remove_signaled = !!remove_signaled;
+        status = wine_server_call( req );
+    }
+    SERVER_END_REQ;
     return status;
 }
 
@@ -3593,7 +3952,7 @@ NTSTATUS WINAPI NtQueryInformationAtom( RTL_ATOM atom, ATOM_INFORMATION_CLASS cl
 }
 
 
-union tid_alert_entry
+struct tid_alert_entry
 {
 #ifdef USE_FUTEX
     LONG futex;
@@ -3602,10 +3961,11 @@ union tid_alert_entry
 #else
     HANDLE event;
 #endif
+    LONG waiting;
 };
 
-#define TID_ALERT_BLOCK_SIZE (65536 / sizeof(union tid_alert_entry))
-static union tid_alert_entry *tid_alert_blocks[4096];
+#define TID_ALERT_BLOCK_SIZE (65536 / sizeof(struct tid_alert_entry))
+static struct tid_alert_entry *tid_alert_blocks[4096];
 
 static unsigned int handle_to_index( HANDLE handle, unsigned int *block_idx )
 {
@@ -3614,20 +3974,14 @@ static unsigned int handle_to_index( HANDLE handle, unsigned int *block_idx )
     return idx % TID_ALERT_BLOCK_SIZE;
 }
 
-static BOOL is_alert_tid_valid( HANDLE tid )
+static struct tid_alert_entry *get_tid_alert_entry( HANDLE tid )
 {
-    unsigned int block_idx;
+    unsigned int block_idx, idx;
+    struct tid_alert_entry *entry;
 
-    handle_to_index( tid, &block_idx );
-    return block_idx <= ARRAY_SIZE(tid_alert_blocks);
-}
-
-static union tid_alert_entry *get_tid_alert_entry( HANDLE tid )
-{
-    unsigned int block_idx, idx = handle_to_index( tid, &block_idx );
-    union tid_alert_entry *entry;
-
-    if (block_idx > ARRAY_SIZE(tid_alert_blocks))
+    if (!tid || (ULONG_PTR)tid != (ULONG)(ULONG_PTR)tid) return NULL;
+    idx = handle_to_index( tid, &block_idx );
+    if (block_idx >= ARRAY_SIZE(tid_alert_blocks))
     {
         FIXME( "tid %p is too high\n", tid );
         return NULL;
@@ -3635,7 +3989,7 @@ static union tid_alert_entry *get_tid_alert_entry( HANDLE tid )
 
     if (!tid_alert_blocks[block_idx])
     {
-        static const size_t size = TID_ALERT_BLOCK_SIZE * sizeof(union tid_alert_entry);
+        static const size_t size = TID_ALERT_BLOCK_SIZE * sizeof(struct tid_alert_entry);
         void *ptr = anon_mmap_alloc( size, PROT_READ | PROT_WRITE );
         if (ptr == MAP_FAILED) return NULL;
         if (InterlockedCompareExchangePointer( (void **)&tid_alert_blocks[block_idx], ptr, NULL ))
@@ -3691,23 +4045,85 @@ static union tid_alert_entry *get_tid_alert_entry( HANDLE tid )
     return entry;
 }
 
+static NTSTATUS validate_alert_tid( HANDLE tid, struct tid_alert_entry **out_entry )
+{
+    struct tid_alert_entry *entry;
+    unsigned int status;
+
+    if (!tid || (ULONG_PTR)tid != (ULONG)(ULONG_PTR)tid) return STATUS_INVALID_CID;
+    if (!(entry = get_tid_alert_entry( tid ))) return STATUS_INVALID_CID;
+
+    if (tid != ULongToHandle(get_thread_data()->tid) && !InterlockedCompareExchange( &entry->waiting, 0, 0 ))
+    {
+        SERVER_START_REQ( check_alert_tid )
+        {
+            req->tid = HandleToULong( tid );
+            status = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        if (status) return status;
+    }
+
+    *out_entry = entry;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS wake_tid_alert_entry( struct tid_alert_entry *entry )
+{
+#ifdef USE_FUTEX
+    LONG *futex = &entry->futex;
+    if (!InterlockedExchange( futex, 1 ))
+        futex_wake_one( futex );
+    return STATUS_SUCCESS;
+#elif defined(HAVE_KQUEUE)
+    static const struct kevent signal_event =
+    {
+        .ident = 1,
+        .filter = EVFILT_USER,
+        .flags = 0,
+        .fflags = NOTE_TRIGGER,
+        .data = 0,
+        .udata = NULL
+    };
+
+    kevent( entry->kq, &signal_event, 1, NULL, 0, NULL );
+    return STATUS_SUCCESS;
+#else
+    return NtSetEvent( entry->event, NULL );
+#endif
+}
+
 
 /***********************************************************************
  *             NtAlertMultipleThreadByThreadId (NTDLL.@)
  */
 NTSTATUS WINAPI NtAlertMultipleThreadByThreadId( HANDLE *tids, ULONG count, void *unk1, void *unk2 )
 {
+    struct tid_alert_entry *stack_entries[64], **entries = stack_entries;
     unsigned int i;
+    NTSTATUS status = STATUS_SUCCESS;
 
     TRACE( "%p %d %p %p\n", tids, (int)count, unk1, unk2 );
 
     if (unk1 || unk2) FIXME( "unk1 %p, unk2 %p.\n", unk1, unk2 );
+    if (!count) return STATUS_SUCCESS;
+    if (!tids || !virtual_check_buffer_for_read( tids, (SIZE_T)count * sizeof(*tids) ))
+        return STATUS_ACCESS_VIOLATION;
+
+    if (count > ARRAY_SIZE(stack_entries))
+    {
+        if (!(entries = malloc( count * sizeof(*entries) ))) return STATUS_NO_MEMORY;
+    }
+
     for (i = 0; i < count; ++i)
     {
-        if (!is_alert_tid_valid( tids[i] )) return STATUS_INVALID_CID;
+        if ((status = validate_alert_tid( tids[i], &entries[i] ))) goto done;
     }
-    for (i = 0; i < count; ++i) NtAlertThreadByThreadId( tids[i] );
-    return STATUS_SUCCESS;
+    for (i = 0; i < count; ++i) wake_tid_alert_entry( entries[i] );
+
+done:
+    if (entries != stack_entries) free( entries );
+    return status;
 }
 
 
@@ -3716,37 +4132,13 @@ NTSTATUS WINAPI NtAlertMultipleThreadByThreadId( HANDLE *tids, ULONG count, void
  */
 NTSTATUS WINAPI NtAlertThreadByThreadId( HANDLE tid )
 {
-    union tid_alert_entry *entry = get_tid_alert_entry( tid );
+    struct tid_alert_entry *entry;
+    NTSTATUS status;
 
     TRACE( "%p\n", tid );
 
-    if (!entry) return STATUS_INVALID_CID;
-
-#ifdef USE_FUTEX
-    {
-        LONG *futex = &entry->futex;
-        if (!InterlockedExchange( futex, 1 ))
-            futex_wake_one( futex );
-        return STATUS_SUCCESS;
-    }
-#elif defined(HAVE_KQUEUE)
-    {
-        static const struct kevent signal_event =
-        {
-            .ident = 1,
-            .filter = EVFILT_USER,
-            .flags = 0,
-            .fflags = NOTE_TRIGGER,
-            .data = 0,
-            .udata = NULL
-        };
-
-        kevent( entry->kq, &signal_event, 1, NULL, 0, NULL );
-        return STATUS_SUCCESS;
-    }
-#else
-    return NtSetEvent( entry->event, NULL );
-#endif
+    if ((status = validate_alert_tid( tid, &entry ))) return status;
+    return wake_tid_alert_entry( entry );
 }
 
 
@@ -3778,26 +4170,34 @@ static LONGLONG update_timeout( ULONGLONG end )
  */
 NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEGER *timeout )
 {
-    union tid_alert_entry *entry = get_tid_alert_entry( ULongToHandle(get_thread_data()->tid) );
+    struct tid_alert_entry *entry = get_tid_alert_entry( ULongToHandle(get_thread_data()->tid) );
+    NTSTATUS status;
 
     TRACE( "%p %s\n", address, debugstr_timeout( timeout ) );
 
+    if (timeout)
+    {
+        if ((ULONG_PTR)timeout & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
+    }
     if (!entry) return STATUS_INVALID_CID;
 
+    InterlockedIncrement( &entry->waiting );
 #ifdef USE_FUTEX
     {
         LONG *futex = &entry->futex;
-        ULONGLONG end;
+        ULONGLONG end = 0;
         int ret;
 
         if (timeout)
         {
-            if (timeout->QuadPart == TIMEOUT_INFINITE)
+            if (timeout->QuadPart == TIMEOUT_INFINITE || timeout->QuadPart == (LONGLONG)0x8000000000000000)
                 timeout = NULL;
             else
                 end = get_absolute_timeout( timeout );
         }
 
+        status = STATUS_ALERTED;
         while (!InterlockedExchange( futex, 0 ))
         {
             if (timeout)
@@ -3812,20 +4212,23 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
             else
                 ret = futex_wait( futex, 0, NULL );
 
-            if (ret == -1 && errno == ETIMEDOUT) return STATUS_TIMEOUT;
+            if (ret == -1 && errno == ETIMEDOUT)
+            {
+                status = STATUS_TIMEOUT;
+                break;
+            }
         }
-        return STATUS_ALERTED;
     }
 #elif defined(HAVE_KQUEUE)
     {
-        ULONGLONG end;
+        ULONGLONG end = 0;
         int ret;
         struct timespec timespec;
         struct kevent wait_event;
 
         if (timeout)
         {
-            if (timeout->QuadPart == TIMEOUT_INFINITE)
+            if (timeout->QuadPart == TIMEOUT_INFINITE || timeout->QuadPart == (LONGLONG)0x8000000000000000)
                 timeout = NULL;
             else
                 end = get_absolute_timeout( timeout );
@@ -3848,21 +4251,25 @@ NTSTATUS WINAPI NtWaitForAlertByThreadId( const void *address, const LARGE_INTEG
         switch (ret)
         {
         case 1:
-            return STATUS_ALERTED;
+            status = STATUS_ALERTED;
+            break;
         case 0:
-            return STATUS_TIMEOUT;
+            status = STATUS_TIMEOUT;
+            break;
         default:
             ERR( "kevent failed with error: %d (%s)\n", errno, strerror( errno ) );
-            return STATUS_INVALID_HANDLE;
+            status = STATUS_INVALID_HANDLE;
+            break;
         }
     }
 #else
     {
-        NTSTATUS status = NtWaitForSingleObject( entry->event, FALSE, timeout );
-        if (!status) return STATUS_ALERTED;
-        return status;
+        status = NtWaitForSingleObject( entry->event, FALSE, timeout );
+        if (!status) status = STATUS_ALERTED;
     }
 #endif
+    InterlockedDecrement( &entry->waiting );
+    return status;
 }
 
 

@@ -283,6 +283,11 @@ extern struct inproc_sync *create_inproc_mutex_sync( thread_id_t owner, unsigned
 extern void abandon_inproc_mutexes( thread_id_t owner );
 extern void signal_inproc_sync( struct inproc_sync *sync );
 extern void reset_inproc_sync( struct inproc_sync *sync );
+extern int inproc_sync_try_acquire( struct object *sync );
+extern int inproc_sync_is_client_signaled( struct object *sync );
+extern int inproc_sync_is_manual_event( struct object *sync );
+extern int inproc_sync_is_signaled_peek( struct object *sync );
+extern void notify_wait_completion_packets( struct object *sync );
 
 /* serial functions */
 
@@ -389,11 +394,13 @@ extern struct type_descr event_type;
 extern struct type_descr mutex_type;
 extern struct type_descr semaphore_type;
 extern struct type_descr timer_type;
+extern struct type_descr irtimer_type;
 extern struct type_descr keyed_event_type;
 extern struct type_descr winstation_type;
 extern struct type_descr desktop_type;
 extern struct type_descr device_type;
 extern struct type_descr completion_type;
+extern struct type_descr wait_completion_packet_type;
 extern struct type_descr file_type;
 extern struct type_descr mapping_type;
 extern struct type_descr key_type;

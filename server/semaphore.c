@@ -89,6 +89,7 @@ static int release_semaphore( struct semaphore_sync *sem, unsigned int count,
     {
         sem->count = count;
         wake_up( &sem->obj, count );
+        if (sem->count) notify_wait_completion_packets( &sem->obj );
     }
     return 1;
 }

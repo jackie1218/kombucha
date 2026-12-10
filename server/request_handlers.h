@@ -112,6 +112,9 @@ DECL_HANDLER(rename_key);
 DECL_HANDLER(create_timer);
 DECL_HANDLER(open_timer);
 DECL_HANDLER(set_timer);
+DECL_HANDLER(create_timer2);
+DECL_HANDLER(set_timer2);
+DECL_HANDLER(cancel_timer2);
 DECL_HANDLER(cancel_timer);
 DECL_HANDLER(get_timer_info);
 DECL_HANDLER(get_thread_context);
@@ -276,6 +279,11 @@ DECL_HANDLER(add_completion);
 DECL_HANDLER(remove_completion);
 DECL_HANDLER(get_thread_completion);
 DECL_HANDLER(query_completion);
+DECL_HANDLER(create_wait_completion_packet);
+DECL_HANDLER(associate_wait_completion_packet);
+DECL_HANDLER(cancel_wait_completion_packet);
+DECL_HANDLER(poll_wait_completion_packets);
+DECL_HANDLER(check_alert_tid);
 DECL_HANDLER(set_completion_info);
 DECL_HANDLER(add_fd_completion);
 DECL_HANDLER(set_fd_disp_info);
@@ -425,6 +433,9 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_create_timer,
     (req_handler)req_open_timer,
     (req_handler)req_set_timer,
+    (req_handler)req_create_timer2,
+    (req_handler)req_set_timer2,
+    (req_handler)req_cancel_timer2,
     (req_handler)req_cancel_timer,
     (req_handler)req_get_timer_info,
     (req_handler)req_get_thread_context,
@@ -589,6 +600,11 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_remove_completion,
     (req_handler)req_get_thread_completion,
     (req_handler)req_query_completion,
+    (req_handler)req_create_wait_completion_packet,
+    (req_handler)req_associate_wait_completion_packet,
+    (req_handler)req_cancel_wait_completion_packet,
+    (req_handler)req_poll_wait_completion_packets,
+    (req_handler)req_check_alert_tid,
     (req_handler)req_set_completion_info,
     (req_handler)req_add_fd_completion,
     (req_handler)req_set_fd_disp_info,
@@ -1288,9 +1304,22 @@ C_ASSERT( offsetof(struct set_timer_request, expire) == 16 );
 C_ASSERT( offsetof(struct set_timer_request, callback) == 24 );
 C_ASSERT( offsetof(struct set_timer_request, arg) == 32 );
 C_ASSERT( offsetof(struct set_timer_request, period) == 40 );
+C_ASSERT( offsetof(struct set_timer_request, allow_irtimer) == 44 );
 C_ASSERT( sizeof(struct set_timer_request) == 48 );
 C_ASSERT( offsetof(struct set_timer_reply, signaled) == 8 );
 C_ASSERT( sizeof(struct set_timer_reply) == 16 );
+C_ASSERT( offsetof(struct create_timer2_request, access) == 12 );
+C_ASSERT( offsetof(struct create_timer2_request, attributes) == 16 );
+C_ASSERT( sizeof(struct create_timer2_request) == 24 );
+C_ASSERT( offsetof(struct create_timer2_reply, handle) == 8 );
+C_ASSERT( sizeof(struct create_timer2_reply) == 16 );
+C_ASSERT( offsetof(struct set_timer2_request, handle) == 12 );
+C_ASSERT( offsetof(struct set_timer2_request, expire) == 16 );
+C_ASSERT( offsetof(struct set_timer2_request, period) == 24 );
+C_ASSERT( offsetof(struct set_timer2_request, tolerance) == 32 );
+C_ASSERT( sizeof(struct set_timer2_request) == 40 );
+C_ASSERT( offsetof(struct cancel_timer2_request, handle) == 12 );
+C_ASSERT( sizeof(struct cancel_timer2_request) == 16 );
 C_ASSERT( offsetof(struct cancel_timer_request, handle) == 12 );
 C_ASSERT( sizeof(struct cancel_timer_request) == 16 );
 C_ASSERT( offsetof(struct cancel_timer_reply, signaled) == 8 );
@@ -2202,6 +2231,28 @@ C_ASSERT( offsetof(struct query_completion_request, handle) == 12 );
 C_ASSERT( sizeof(struct query_completion_request) == 16 );
 C_ASSERT( offsetof(struct query_completion_reply, depth) == 8 );
 C_ASSERT( sizeof(struct query_completion_reply) == 16 );
+C_ASSERT( offsetof(struct create_wait_completion_packet_request, access) == 12 );
+C_ASSERT( sizeof(struct create_wait_completion_packet_request) == 16 );
+C_ASSERT( offsetof(struct create_wait_completion_packet_reply, handle) == 8 );
+C_ASSERT( sizeof(struct create_wait_completion_packet_reply) == 16 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, packet) == 12 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, ckey) == 16 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, cvalue) == 24 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, information) == 32 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, completion) == 40 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, target) == 44 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_request, status) == 48 );
+C_ASSERT( sizeof(struct associate_wait_completion_packet_request) == 56 );
+C_ASSERT( offsetof(struct associate_wait_completion_packet_reply, already_signaled) == 8 );
+C_ASSERT( sizeof(struct associate_wait_completion_packet_reply) == 16 );
+C_ASSERT( offsetof(struct cancel_wait_completion_packet_request, packet) == 12 );
+C_ASSERT( offsetof(struct cancel_wait_completion_packet_request, remove_signaled) == 16 );
+C_ASSERT( sizeof(struct cancel_wait_completion_packet_request) == 24 );
+C_ASSERT( offsetof(struct poll_wait_completion_packets_request, handle) == 12 );
+C_ASSERT( offsetof(struct poll_wait_completion_packets_request, pulse) == 16 );
+C_ASSERT( sizeof(struct poll_wait_completion_packets_request) == 24 );
+C_ASSERT( offsetof(struct check_alert_tid_request, tid) == 12 );
+C_ASSERT( sizeof(struct check_alert_tid_request) == 16 );
 C_ASSERT( offsetof(struct set_completion_info_request, handle) == 12 );
 C_ASSERT( offsetof(struct set_completion_info_request, ckey) == 16 );
 C_ASSERT( offsetof(struct set_completion_info_request, chandle) == 24 );
