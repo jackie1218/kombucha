@@ -368,6 +368,14 @@ static inline void init_thread_structure( struct thread *thread )
     thread->base_priority   = 0;
     thread->disable_boost   = 0;
     thread->suspend         = 0;
+    thread->ideal_processor = 0;
+    thread->power_throttling_control = 0;
+    thread->power_throttling_state   = 0;
+    thread->dynamic_code_policy      = 0;
+    thread->io_priority              = 2;
+    thread->page_priority            = 5;
+    thread->break_on_termination     = 0;
+    thread->alerted         = 0;
     thread->dbg_hidden      = 0;
     thread->bypass_proc_suspend = 0;
     thread->is_system       = 0;
@@ -635,6 +643,7 @@ static unsigned int thread_map_access( struct object *obj, unsigned int access )
     access = default_map_access( obj, access );
     if (access & THREAD_QUERY_INFORMATION) access |= THREAD_QUERY_LIMITED_INFORMATION;
     if (access & THREAD_SET_INFORMATION) access |= THREAD_SET_LIMITED_INFORMATION;
+    if (access & THREAD_SUSPEND_RESUME) access |= THREAD_RESUME;
     return access;
 }
 
@@ -1008,7 +1017,8 @@ static int object_sync_add_queue( struct object *obj, struct wait_queue_entry *e
     int ret = 0;
 
     if (sync->ops->add_queue) ret = sync->ops->add_queue( sync, entry );
-    else set_error( STATUS_OBJECT_TYPE_MISMATCH );
+    else set_error( entry->wait->select == SELECT_SIGNAL_AND_WAIT ?
+                    STATUS_OBJECT_TYPE_MISMATCH : STATUS_INVALID_HANDLE );
     release_object( sync );
     return ret;
 }
@@ -1109,7 +1119,7 @@ static int wait_on_handles( const union select_op *select_op, unsigned int count
                             int flags, abstime_t when )
 {
     struct object *objects[MAXIMUM_WAIT_OBJECTS];
-    unsigned int i;
+    unsigned int i, j;
     int ret = 0;
 
     assert( count <= MAXIMUM_WAIT_OBJECTS );
@@ -1118,8 +1128,25 @@ static int wait_on_handles( const union select_op *select_op, unsigned int count
         if (!(objects[i] = get_handle_obj( current->process, handles[i], SYNCHRONIZE, NULL )))
             break;
 
+    if (i == count && select_op->op == SELECT_WAIT_ALL)
+    {
+        for (j = 0; j < count; j++)
+        {
+            unsigned int k;
+            for (k = j + 1; k < count; k++)
+            {
+                if (objects[j] == objects[k])
+                {
+                    set_error( STATUS_INVALID_PARAMETER_MIX );
+                    goto done;
+                }
+            }
+        }
+    }
+
     if (i == count) ret = wait_on( select_op, count, objects, flags, when );
 
+done:
     while (i > 0) release_object( objects[--i] );
     return ret;
 }
@@ -1160,7 +1187,17 @@ static int check_wait( struct thread *thread )
             if (object_sync_signaled( entry->obj, entry )) return i;
     }
 
-    if ((wait->flags & SELECT_ALERTABLE) && !list_empty(&thread->user_apc)) return STATUS_USER_APC;
+    if (wait->flags & SELECT_ALERTABLE)
+    {
+        if (thread->alerted)
+        {
+            thread->alerted = 0;
+            if (list_empty( &thread->user_apc ) && thread->alert_sync)
+                reset_inproc_sync( thread->alert_sync );
+            return STATUS_ALERTED;
+        }
+        if (!list_empty( &thread->user_apc )) return STATUS_USER_APC;
+    }
     if (wait->when >= 0 && wait->when <= current_time) return STATUS_TIMEOUT;
     if (wait->when < 0 && -wait->when <= monotonic_time) return STATUS_TIMEOUT;
     return -1;
@@ -1264,22 +1301,6 @@ static void thread_timeout( void *ptr )
     wake_thread( thread );
 }
 
-/* try signaling an event flag, a semaphore or a mutex */
-static int signal_object( obj_handle_t handle )
-{
-    struct object *obj;
-    int ret = 0;
-
-    obj = get_handle_obj( current->process, handle, 0, NULL );
-    if (obj)
-    {
-        if (obj->ops->signal) ret = obj->ops->signal( obj, get_handle_access( current->process, handle ), -1 );
-        else set_error( STATUS_OBJECT_TYPE_MISMATCH );
-        release_object( obj );
-    }
-    return ret;
-}
-
 /* select on a list of handles */
 static int select_on( const union select_op *select_op, data_size_t op_size, client_ptr_t cookie,
                       int flags, abstime_t when )
@@ -1307,11 +1328,30 @@ static int select_on( const union select_op *select_op, data_size_t op_size, cli
         break;
 
     case SELECT_SIGNAL_AND_WAIT:
-        if (!wait_on_handles( select_op, 1, &select_op->signal_and_wait.wait, flags, when ))
-            return 1;
-        if (select_op->signal_and_wait.signal)
+    {
+        struct object *signal_obj = NULL;
+        unsigned int signal_access = 0;
+
+        if (op_size >= sizeof(select_op->signal_and_wait))
         {
-            if (!signal_object( select_op->signal_and_wait.signal ))
+            if (!(signal_obj = get_handle_obj( current->process, select_op->signal_and_wait.signal, 0, NULL )))
+                return 1;
+            signal_access = get_handle_access( current->process, select_op->signal_and_wait.signal );
+        }
+        if (!wait_on_handles( select_op, 1, &select_op->signal_and_wait.wait, flags, when ))
+        {
+            if (signal_obj) release_object( signal_obj );
+            return 1;
+        }
+        if (signal_obj)
+        {
+            int signaled = 0;
+            if (signal_obj->ops->signal)
+                signaled = signal_obj->ops->signal( signal_obj, signal_access, -1 );
+            else
+                set_error( STATUS_OBJECT_TYPE_MISMATCH );
+            release_object( signal_obj );
+            if (!signaled)
             {
                 end_wait( current, get_error() );
                 return 1;
@@ -1320,6 +1360,7 @@ static int select_on( const union select_op *select_op, data_size_t op_size, cli
             if (!current->wait) return 1;
         }
         break;
+    }
 
     case SELECT_KEYED_EVENT_WAIT:
     case SELECT_KEYED_EVENT_RELEASE:
@@ -1484,7 +1525,7 @@ void thread_cancel_apc( struct thread *thread, struct object *owner, enum apc_ty
         apc->executed = 1;
         signal_sync( apc->sync );
         release_object( apc );
-        if (list_empty( &thread->user_apc ) && thread->alert_sync)
+        if (!thread->alerted && list_empty( &thread->user_apc ) && thread->alert_sync)
             reset_inproc_sync( thread->alert_sync );
         return;
     }
@@ -1500,7 +1541,7 @@ static struct thread_apc *thread_dequeue_apc( struct thread *thread, int system 
     {
         apc = LIST_ENTRY( ptr, struct thread_apc, entry );
         list_remove( ptr );
-        if (list_empty( &thread->user_apc ) && thread->alert_sync)
+        if (!thread->alerted && list_empty( &thread->user_apc ) && thread->alert_sync)
             reset_inproc_sync( thread->alert_sync );
     }
     return apc;
@@ -1795,6 +1836,19 @@ DECL_HANDLER(terminate_thread)
 {
     struct thread *thread;
 
+    if (!req->handle)
+    {
+        if (current->process->user_threads <= 1)
+        {
+            set_error( STATUS_CANT_TERMINATE_SELF );
+            return;
+        }
+        current->exit_code = req->exit_code;
+        reply->self = 1;
+        cancel_terminating_thread_asyncs( current );
+        return;
+    }
+
     if ((thread = get_thread_from_handle( req->handle, THREAD_TERMINATE )))
     {
         thread->exit_code = req->exit_code;
@@ -1813,7 +1867,10 @@ DECL_HANDLER(open_thread)
     reply->handle = 0;
     if (thread)
     {
-        reply->handle = alloc_handle( current->process, thread, req->access, req->attributes );
+        if (req->pid && get_process_id( thread->process ) != req->pid)
+            set_error( STATUS_INVALID_CID );
+        else
+            reply->handle = alloc_handle( current->process, thread, req->access, req->attributes );
         release_object( thread );
     }
 }
@@ -1876,16 +1933,91 @@ DECL_HANDLER(get_thread_times)
     }
 }
 
+static void alert_thread( struct thread *thread )
+{
+    thread->alerted = 1;
+    if (thread->alert_sync) signal_inproc_sync( thread->alert_sync );
+    wake_thread( thread );
+}
+
 /* set information about a thread */
 DECL_HANDLER(set_thread_info)
 {
     struct thread *thread;
-    unsigned int access = (req->mask == SET_THREAD_INFO_DESCRIPTION) ? THREAD_SET_LIMITED_INFORMATION
-                                                                     : THREAD_SET_INFORMATION;
+    unsigned int access = 0;
+
+    if (req->mask & SET_THREAD_INFO_TOKEN)
+        access |= THREAD_SET_THREAD_TOKEN;
+    if (req->mask & (SET_THREAD_INFO_PRIORITY | SET_THREAD_INFO_BASE_PRIORITY |
+                     SET_THREAD_INFO_AFFINITY | SET_THREAD_INFO_DISABLE_BOOST |
+                     SET_THREAD_INFO_DESCRIPTION))
+        access |= THREAD_SET_LIMITED_INFORMATION;
+    if (!req->mask || (req->mask & (SET_THREAD_INFO_GROUP_AFFINITY |
+                                    SET_THREAD_INFO_ENTRYPOINT |
+                                    SET_THREAD_INFO_DBG_HIDDEN)))
+        access |= THREAD_SET_INFORMATION;
 
     if ((thread = get_thread_from_handle( req->handle, access )))
     {
         set_thread_info( thread, req );
+        release_object( thread );
+    }
+}
+
+/* fetch extended information about a thread */
+DECL_HANDLER(get_thread_extended_info)
+{
+    struct thread *thread;
+    unsigned int access = req->access & (THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION);
+
+    if (!access) access = THREAD_QUERY_LIMITED_INFORMATION;
+    if ((thread = get_thread_from_handle( req->handle, access )))
+    {
+        reply->ideal_processor          = thread->ideal_processor;
+        reply->power_throttling_control = thread->power_throttling_control;
+        reply->power_throttling_state   = thread->power_throttling_state;
+        reply->dynamic_code_policy      = thread->dynamic_code_policy;
+        reply->io_priority              = thread->io_priority;
+        reply->page_priority            = thread->page_priority;
+        reply->break_on_termination     = thread->break_on_termination;
+        release_object( thread );
+    }
+}
+
+/* set extended information about a thread */
+DECL_HANDLER(set_thread_extended_info)
+{
+    struct thread *thread;
+    unsigned int access = 0;
+
+    if (req->mask & SET_THREAD_EXT_CPU_SETS)
+        access |= THREAD_SET_LIMITED_INFORMATION;
+    if (req->mask & (SET_THREAD_EXT_IDEAL_PROCESSOR | SET_THREAD_EXT_POWER_THROTTLING |
+                     SET_THREAD_EXT_IO_PRIORITY | SET_THREAD_EXT_PAGE_PRIORITY |
+                     SET_THREAD_EXT_BREAK_ON_TERMINATION))
+        access |= THREAD_SET_INFORMATION;
+
+    if ((thread = get_thread_from_handle( req->handle, access )))
+    {
+        reply->prev_ideal_processor = thread->ideal_processor;
+        if (req->mask & SET_THREAD_EXT_IDEAL_PROCESSOR)
+        {
+            if (req->ideal_processor != ~0u)
+                thread->ideal_processor = req->ideal_processor;
+        }
+        if (req->mask & SET_THREAD_EXT_POWER_THROTTLING)
+        {
+            thread->power_throttling_control = req->power_throttling_control;
+            thread->power_throttling_state   = req->power_throttling_state;
+        }
+        if (req->mask & SET_THREAD_EXT_DYNAMIC_CODE_POLICY)
+            thread->dynamic_code_policy = req->dynamic_code_policy;
+        if (req->mask & SET_THREAD_EXT_IO_PRIORITY)
+            thread->io_priority = req->io_priority;
+        if (req->mask & SET_THREAD_EXT_PAGE_PRIORITY)
+            thread->page_priority = req->page_priority;
+        if (req->mask & SET_THREAD_EXT_BREAK_ON_TERMINATION)
+            thread->break_on_termination = !!req->break_on_termination;
         release_object( thread );
     }
 }
@@ -1897,7 +2029,7 @@ DECL_HANDLER(suspend_thread)
 
     if ((thread = get_thread_from_handle( req->handle, THREAD_SUSPEND_RESUME )))
     {
-        if (thread->state == TERMINATED) set_error( STATUS_ACCESS_DENIED );
+        if (thread->state == TERMINATED) set_error( STATUS_THREAD_IS_TERMINATING );
         else reply->count = suspend_thread( thread );
         release_object( thread );
     }
@@ -1908,9 +2040,34 @@ DECL_HANDLER(resume_thread)
 {
     struct thread *thread;
 
-    if ((thread = get_thread_from_handle( req->handle, THREAD_SUSPEND_RESUME )))
+    if (req->alert)
+    {
+        if ((thread = get_thread_from_handle( req->handle, THREAD_SUSPEND_RESUME )))
+        {
+            if (thread->is_system) set_error( STATUS_ACCESS_DENIED );
+            else
+            {
+                alert_thread( thread );
+                reply->count = resume_thread( thread );
+            }
+            release_object( thread );
+        }
+    }
+    else if ((thread = get_thread_from_handle( req->handle, THREAD_RESUME )))
     {
         reply->count = resume_thread( thread );
+        release_object( thread );
+    }
+}
+
+/* alert a thread */
+DECL_HANDLER(alert_thread)
+{
+    struct thread *thread;
+
+    if ((thread = get_thread_from_handle( req->handle, 0x0004 /* THREAD_ALERT */ )))
+    {
+        alert_thread( thread );
         release_object( thread );
     }
 }
@@ -2078,7 +2235,7 @@ DECL_HANDLER(queue_apc)
         {
             release_object( apc );
             release_object( thread );
-            set_error( STATUS_ACCESS_DENIED );
+            set_error( STATUS_INVALID_HANDLE );
             return;
         }
         if (call && call->user.flags & SERVER_USER_APC_SPECIAL && is_wow64_process( thread->process ))

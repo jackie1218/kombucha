@@ -1412,6 +1412,44 @@ typedef volatile struct
 #define SET_THREAD_INFO_DISABLE_BOOST   0x100
 
 
+/* Retrieve extended information about a thread */
+@REQ(get_thread_extended_info)
+    obj_handle_t handle;       /* thread handle */
+    unsigned int access;       /* required access rights */
+@REPLY
+    unsigned int ideal_processor;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int dynamic_code_policy;
+    unsigned int io_priority;
+    unsigned int page_priority;
+    unsigned int break_on_termination;
+@END
+
+
+/* Set extended information about a thread */
+@REQ(set_thread_extended_info)
+    obj_handle_t handle;       /* thread handle */
+    unsigned int mask;         /* fields to set */
+    unsigned int ideal_processor;
+    unsigned int power_throttling_control;
+    unsigned int power_throttling_state;
+    unsigned int dynamic_code_policy;
+    unsigned int io_priority;
+    unsigned int page_priority;
+    unsigned int break_on_termination;
+@REPLY
+    unsigned int prev_ideal_processor;
+@END
+#define SET_THREAD_EXT_IDEAL_PROCESSOR       0x01
+#define SET_THREAD_EXT_POWER_THROTTLING      0x02
+#define SET_THREAD_EXT_DYNAMIC_CODE_POLICY   0x04
+#define SET_THREAD_EXT_IO_PRIORITY           0x08
+#define SET_THREAD_EXT_PAGE_PRIORITY         0x10
+#define SET_THREAD_EXT_BREAK_ON_TERMINATION  0x20
+#define SET_THREAD_EXT_CPU_SETS              0x40
+
+
 /* Suspend a thread */
 @REQ(suspend_thread)
     obj_handle_t handle;       /* thread handle */
@@ -1423,8 +1461,15 @@ typedef volatile struct
 /* Resume a thread */
 @REQ(resume_thread)
     obj_handle_t handle;       /* thread handle */
+    int          alert;        /* also alert the thread (NtAlertResumeThread) */
 @REPLY
     int          count;        /* new suspend count */
+@END
+
+
+/* Alert a thread */
+@REQ(alert_thread)
+    obj_handle_t handle;       /* thread handle */
 @END
 
 
@@ -1513,6 +1558,7 @@ typedef volatile struct
 /* Open a handle to a thread */
 @REQ(open_thread)
     thread_id_t  tid;          /* thread id to open */
+    process_id_t pid;          /* optional owning process id */
     unsigned int access;       /* wanted access rights */
     unsigned int attributes;   /* object attributes */
 @REPLY

@@ -98,6 +98,14 @@ struct thread
     int                    base_priority; /* base priority level (relative to process base priority class) */
     int                    disable_boost; /* disable thread priority boost */
     int                    suspend;       /* suspend count */
+    unsigned int           ideal_processor;
+    unsigned int           power_throttling_control;
+    unsigned int           power_throttling_state;
+    unsigned int           dynamic_code_policy;
+    unsigned int           io_priority;
+    unsigned int           page_priority;
+    bool                   break_on_termination;
+    bool                   alerted;       /* user-mode alert pending */
     bool                   is_system;     /* system thread (kernel mode only) */
     bool                   dbg_hidden;    /* hidden from debugger */
     bool                   bypass_proc_suspend; /* will still run if the process is suspended */

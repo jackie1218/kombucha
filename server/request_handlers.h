@@ -25,8 +25,11 @@ DECL_HANDLER(set_process_info);
 DECL_HANDLER(get_thread_info);
 DECL_HANDLER(get_thread_times);
 DECL_HANDLER(set_thread_info);
+DECL_HANDLER(get_thread_extended_info);
+DECL_HANDLER(set_thread_extended_info);
 DECL_HANDLER(suspend_thread);
 DECL_HANDLER(resume_thread);
+DECL_HANDLER(alert_thread);
 DECL_HANDLER(queue_apc);
 DECL_HANDLER(get_apc_result);
 DECL_HANDLER(close_handle);
@@ -357,8 +360,11 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_get_thread_info,
     (req_handler)req_get_thread_times,
     (req_handler)req_set_thread_info,
+    (req_handler)req_get_thread_extended_info,
+    (req_handler)req_set_thread_extended_info,
     (req_handler)req_suspend_thread,
     (req_handler)req_resume_thread,
+    (req_handler)req_alert_thread,
     (req_handler)req_queue_apc,
     (req_handler)req_get_apc_result,
     (req_handler)req_close_handle,
@@ -890,14 +896,40 @@ C_ASSERT( offsetof(struct set_thread_info_request, token) == 48 );
 C_ASSERT( offsetof(struct set_thread_info_request, disable_boost) == 52 );
 C_ASSERT( offsetof(struct set_thread_info_request, mask) == 56 );
 C_ASSERT( sizeof(struct set_thread_info_request) == 64 );
+C_ASSERT( offsetof(struct get_thread_extended_info_request, handle) == 12 );
+C_ASSERT( offsetof(struct get_thread_extended_info_request, access) == 16 );
+C_ASSERT( sizeof(struct get_thread_extended_info_request) == 24 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, ideal_processor) == 8 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, power_throttling_control) == 12 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, power_throttling_state) == 16 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, dynamic_code_policy) == 20 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, io_priority) == 24 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, page_priority) == 28 );
+C_ASSERT( offsetof(struct get_thread_extended_info_reply, break_on_termination) == 32 );
+C_ASSERT( sizeof(struct get_thread_extended_info_reply) == 40 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, handle) == 12 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, mask) == 16 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, ideal_processor) == 20 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, power_throttling_control) == 24 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, power_throttling_state) == 28 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, dynamic_code_policy) == 32 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, io_priority) == 36 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, page_priority) == 40 );
+C_ASSERT( offsetof(struct set_thread_extended_info_request, break_on_termination) == 44 );
+C_ASSERT( sizeof(struct set_thread_extended_info_request) == 48 );
+C_ASSERT( offsetof(struct set_thread_extended_info_reply, prev_ideal_processor) == 8 );
+C_ASSERT( sizeof(struct set_thread_extended_info_reply) == 16 );
 C_ASSERT( offsetof(struct suspend_thread_request, handle) == 12 );
 C_ASSERT( sizeof(struct suspend_thread_request) == 16 );
 C_ASSERT( offsetof(struct suspend_thread_reply, count) == 8 );
 C_ASSERT( sizeof(struct suspend_thread_reply) == 16 );
 C_ASSERT( offsetof(struct resume_thread_request, handle) == 12 );
-C_ASSERT( sizeof(struct resume_thread_request) == 16 );
+C_ASSERT( offsetof(struct resume_thread_request, alert) == 16 );
+C_ASSERT( sizeof(struct resume_thread_request) == 24 );
 C_ASSERT( offsetof(struct resume_thread_reply, count) == 8 );
 C_ASSERT( sizeof(struct resume_thread_reply) == 16 );
+C_ASSERT( offsetof(struct alert_thread_request, handle) == 12 );
+C_ASSERT( sizeof(struct alert_thread_request) == 16 );
 C_ASSERT( offsetof(struct queue_apc_request, handle) == 12 );
 C_ASSERT( offsetof(struct queue_apc_request, reserve_handle) == 16 );
 C_ASSERT( sizeof(struct queue_apc_request) == 24 );
@@ -943,9 +975,10 @@ C_ASSERT( sizeof(struct open_process_request) == 32 );
 C_ASSERT( offsetof(struct open_process_reply, handle) == 8 );
 C_ASSERT( sizeof(struct open_process_reply) == 16 );
 C_ASSERT( offsetof(struct open_thread_request, tid) == 12 );
-C_ASSERT( offsetof(struct open_thread_request, access) == 16 );
-C_ASSERT( offsetof(struct open_thread_request, attributes) == 20 );
-C_ASSERT( sizeof(struct open_thread_request) == 24 );
+C_ASSERT( offsetof(struct open_thread_request, pid) == 16 );
+C_ASSERT( offsetof(struct open_thread_request, access) == 20 );
+C_ASSERT( offsetof(struct open_thread_request, attributes) == 24 );
+C_ASSERT( sizeof(struct open_thread_request) == 32 );
 C_ASSERT( offsetof(struct open_thread_reply, handle) == 8 );
 C_ASSERT( sizeof(struct open_thread_reply) == 16 );
 C_ASSERT( offsetof(struct select_request, flags) == 12 );

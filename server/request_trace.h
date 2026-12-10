@@ -343,6 +343,41 @@ static void dump_set_thread_info_request( const struct set_thread_info_request *
     dump_varargs_unicode_str( ", desc=", cur_size );
 }
 
+static void dump_get_thread_extended_info_request( const struct get_thread_extended_info_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", access=%08x", req->access );
+}
+
+static void dump_get_thread_extended_info_reply( const struct get_thread_extended_info_reply *req )
+{
+    fprintf( stderr, " ideal_processor=%08x", req->ideal_processor );
+    fprintf( stderr, ", power_throttling_control=%08x", req->power_throttling_control );
+    fprintf( stderr, ", power_throttling_state=%08x", req->power_throttling_state );
+    fprintf( stderr, ", dynamic_code_policy=%08x", req->dynamic_code_policy );
+    fprintf( stderr, ", io_priority=%08x", req->io_priority );
+    fprintf( stderr, ", page_priority=%08x", req->page_priority );
+    fprintf( stderr, ", break_on_termination=%08x", req->break_on_termination );
+}
+
+static void dump_set_thread_extended_info_request( const struct set_thread_extended_info_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", mask=%08x", req->mask );
+    fprintf( stderr, ", ideal_processor=%08x", req->ideal_processor );
+    fprintf( stderr, ", power_throttling_control=%08x", req->power_throttling_control );
+    fprintf( stderr, ", power_throttling_state=%08x", req->power_throttling_state );
+    fprintf( stderr, ", dynamic_code_policy=%08x", req->dynamic_code_policy );
+    fprintf( stderr, ", io_priority=%08x", req->io_priority );
+    fprintf( stderr, ", page_priority=%08x", req->page_priority );
+    fprintf( stderr, ", break_on_termination=%08x", req->break_on_termination );
+}
+
+static void dump_set_thread_extended_info_reply( const struct set_thread_extended_info_reply *req )
+{
+    fprintf( stderr, " prev_ideal_processor=%08x", req->prev_ideal_processor );
+}
+
 static void dump_suspend_thread_request( const struct suspend_thread_request *req )
 {
     fprintf( stderr, " handle=%04x", req->handle );
@@ -356,11 +391,17 @@ static void dump_suspend_thread_reply( const struct suspend_thread_reply *req )
 static void dump_resume_thread_request( const struct resume_thread_request *req )
 {
     fprintf( stderr, " handle=%04x", req->handle );
+    fprintf( stderr, ", alert=%d", req->alert );
 }
 
 static void dump_resume_thread_reply( const struct resume_thread_reply *req )
 {
     fprintf( stderr, " count=%d", req->count );
+}
+
+static void dump_alert_thread_request( const struct alert_thread_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
 }
 
 static void dump_queue_apc_request( const struct queue_apc_request *req )
@@ -457,6 +498,7 @@ static void dump_open_process_reply( const struct open_process_reply *req )
 static void dump_open_thread_request( const struct open_thread_request *req )
 {
     fprintf( stderr, " tid=%04x", req->tid );
+    fprintf( stderr, ", pid=%04x", req->pid );
     fprintf( stderr, ", access=%08x", req->access );
     fprintf( stderr, ", attributes=%08x", req->attributes );
 }
@@ -3808,8 +3850,11 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_get_thread_info_request,
     (dump_func)dump_get_thread_times_request,
     (dump_func)dump_set_thread_info_request,
+    (dump_func)dump_get_thread_extended_info_request,
+    (dump_func)dump_set_thread_extended_info_request,
     (dump_func)dump_suspend_thread_request,
     (dump_func)dump_resume_thread_request,
+    (dump_func)dump_alert_thread_request,
     (dump_func)dump_queue_apc_request,
     (dump_func)dump_get_apc_result_request,
     (dump_func)dump_close_handle_request,
@@ -4140,8 +4185,11 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_get_thread_info_reply,
     (dump_func)dump_get_thread_times_reply,
     NULL,
+    (dump_func)dump_get_thread_extended_info_reply,
+    (dump_func)dump_set_thread_extended_info_reply,
     (dump_func)dump_suspend_thread_reply,
     (dump_func)dump_resume_thread_reply,
+    NULL,
     (dump_func)dump_queue_apc_reply,
     (dump_func)dump_get_apc_result_reply,
     NULL,
@@ -4472,8 +4520,11 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "get_thread_info",
     "get_thread_times",
     "set_thread_info",
+    "get_thread_extended_info",
+    "set_thread_extended_info",
     "suspend_thread",
     "resume_thread",
+    "alert_thread",
     "queue_apc",
     "get_apc_result",
     "close_handle",
@@ -4804,6 +4855,7 @@ static const struct
     { "CANCELLED",                   STATUS_CANCELLED },
     { "CANNOT_DELETE",               STATUS_CANNOT_DELETE },
     { "CANT_OPEN_ANONYMOUS",         STATUS_CANT_OPEN_ANONYMOUS },
+    { "CANT_TERMINATE_SELF",         STATUS_CANT_TERMINATE_SELF },
     { "CHILD_MUST_BE_VOLATILE",      STATUS_CHILD_MUST_BE_VOLATILE },
     { "CONFLICTING_ADDRESSES",       STATUS_CONFLICTING_ADDRESSES },
     { "CONNECTION_ABORTED",          STATUS_CONNECTION_ABORTED },

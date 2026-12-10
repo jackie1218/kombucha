@@ -570,7 +570,9 @@ NTSTATUS WINAPI wow64_NtOpenProcess( UINT *args )
     CLIENT_ID id;
     NTSTATUS status;
 
-    *handle_ptr = 0;
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
+    handle = LongToHandle( *(volatile ULONG *)handle_ptr );
+    *(volatile ULONG *)handle_ptr = HandleToULong( handle );
     status = NtOpenProcess( &handle, access, objattr_32to64( &attr, attr32 ), client_id_32to64( &id, id32 ));
     put_handle( handle_ptr, handle );
     return status;
@@ -592,7 +594,9 @@ NTSTATUS WINAPI wow64_NtOpenThread( UINT *args )
     CLIENT_ID id;
     NTSTATUS status;
 
-    *handle_ptr = 0;
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
+    handle = LongToHandle( *(volatile ULONG *)handle_ptr );
+    *(volatile ULONG *)handle_ptr = HandleToULong( handle );
     status = NtOpenThread( &handle, access, objattr_32to64( &attr, attr32 ), client_id_32to64( &id, id32 ));
     put_handle( handle_ptr, handle );
     return status;
@@ -835,6 +839,11 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
         THREAD_BASIC_INFORMATION32 info32;
         THREAD_BASIC_INFORMATION info;
 
+        if (len && ((ULONG_PTR)ptr & (len > 3 ? 3 : 0))) return STATUS_DATATYPE_MISALIGNMENT;
+        if (retlen) *(volatile ULONG *)retlen |= 0;
+        if (len != sizeof(info32)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
+
         status = NtQueryInformationThread( handle, class, &info, sizeof(info), NULL );
         if (!status)
         {
@@ -843,11 +852,11 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
                                     PtrToUlong(info.TebBaseAddress) + 0x2000 : 0;
             info32.ClientId.UniqueProcess = HandleToULong( info.ClientId.UniqueProcess );
             info32.ClientId.UniqueThread = HandleToULong( info.ClientId.UniqueThread );
-            info32.AffinityMask = info.AffinityMask;
+            info32.AffinityMask = (ULONG)(info.AffinityMask >> 32) | (ULONG)info.AffinityMask;
             info32.Priority = info.Priority;
             info32.BasePriority = info.BasePriority;
-            memcpy( ptr, &info32, min( len, sizeof(info32) ));
-            if (retlen) *retlen = min( len, sizeof(info32) );
+            memcpy( ptr, &info32, sizeof(info32) );
+            if (retlen) *retlen = sizeof(info32);
         }
         return status;
     }
@@ -855,13 +864,21 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
     case ThreadTimes:  /* KERNEL_USER_TIMES */
     case ThreadEnableAlignmentFaultFixup:  /* set only */
     case ThreadAmILastThread:  /* ULONG */
+    case ThreadIdealProcessor:  /* set only */
     case ThreadIsIoPending:  /* ULONG */
+    case ThreadBreakOnTermination:  /* ULONG */
     case ThreadIsTerminated: /* ULONG */
+    case ThreadIoPriority:  /* ULONG */
+    case ThreadCycleTime:  /* THREAD_CYCLE_TIME_INFORMATION */
+    case ThreadPagePriority:  /* ULONG */
     case ThreadHideFromDebugger:  /* BOOLEAN */
     case ThreadSuspendCount:  /* ULONG */
     case ThreadPriorityBoost:   /* ULONG */
     case ThreadIdealProcessorEx: /* PROCESSOR_NUMBER */
-        /* FIXME: check buffer alignment */
+    case ThreadSelectedCpuSets:  /* ULONG64[] */
+    case ThreadDynamicCodePolicyInfo:  /* ULONG */
+    case ThreadSubsystemInformation:  /* ULONG */
+    case ThreadPowerThrottlingState:  /* THREAD_POWER_THROTTLING_STATE */
         return NtQueryInformationThread( handle, class, ptr, len, retlen );
 
     case ThreadAffinityMask:  /* ULONG_PTR */
@@ -869,11 +886,16 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
     {
         ULONG_PTR data;
 
+        if (len && ((ULONG_PTR)ptr & (len > 3 ? 3 : 0))) return STATUS_DATATYPE_MISALIGNMENT;
+        if (retlen) *(volatile ULONG *)retlen |= 0;
+        if (len != sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
+
         status = NtQueryInformationThread( handle, class, &data, sizeof(data), NULL );
         if (!status)
         {
-            memcpy( ptr, &data, min( len, sizeof(ULONG) ));
-            if (retlen) *retlen = min( len, sizeof(ULONG) );
+            *(ULONG *)ptr = data;
+            if (retlen) *retlen = sizeof(ULONG);
         }
         return status;
     }
@@ -885,15 +907,21 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
         return STATUS_INVALID_INFO_CLASS;
 
     case ThreadGroupInformation:  /* GROUP_AFFINITY */
+    case ThreadActualGroupAffinity:  /* GROUP_AFFINITY */
     {
         GROUP_AFFINITY info;
+
+        if (len && ((ULONG_PTR)ptr & (len > 3 ? 3 : 0))) return STATUS_DATATYPE_MISALIGNMENT;
+        if (retlen) *(volatile ULONG *)retlen |= 0;
+        if (len != sizeof(GROUP_AFFINITY32)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (!ptr) return STATUS_ACCESS_VIOLATION;
 
         status = NtQueryInformationThread( handle, class, &info, sizeof(info), NULL );
         if (!status)
         {
-            GROUP_AFFINITY32 info32 = { info.Mask, info.Group };
-            memcpy( ptr, &info32, min( len, sizeof(info32) ));
-            if (retlen) *retlen = min( len, sizeof(info32) );
+            GROUP_AFFINITY32 info32 = { (ULONG)info.Mask, info.Group };
+            memcpy( ptr, &info32, sizeof(info32) );
+            if (retlen) *retlen = sizeof(info32);
         }
         return status;
     }
@@ -902,7 +930,14 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
     {
         THREAD_NAME_INFORMATION *info;
         THREAD_NAME_INFORMATION32 *info32 = ptr;
-        ULONG size, ret_size;
+        ULONG size, ret_size = 0;
+
+        if (len)
+        {
+            if (!ptr) return STATUS_ACCESS_VIOLATION;
+            if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        }
+        if (retlen) *(volatile ULONG *)retlen |= 0;
 
         if (len >= sizeof(*info32))
         {
@@ -914,18 +949,18 @@ NTSTATUS WINAPI wow64_NtQueryInformationThread( UINT *args )
                 info32->ThreadName.Length = info->ThreadName.Length;
                 info32->ThreadName.MaximumLength = info->ThreadName.MaximumLength;
                 info32->ThreadName.Buffer = PtrToUlong( info32 + 1 );
-                memcpy( info32 + 1, info + 1, min( len, info->ThreadName.MaximumLength ));
+                memcpy( info32 + 1, info + 1, min( len - sizeof(*info32), info->ThreadName.MaximumLength ));
             }
         }
         else status = NtQueryInformationThread( handle, class, NULL, 0, &ret_size );
 
-        if (retlen && (status == STATUS_SUCCESS || status == STATUS_BUFFER_TOO_SMALL))
+        if (retlen && (status == STATUS_SUCCESS || status == STATUS_BUFFER_TOO_SMALL) && ret_size >= sizeof(*info))
             *retlen = sizeof(*info32) + ret_size - sizeof(*info);
         return status;
     }
 
     default:
-        if (len && ((ULONG_PTR)ptr & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (len && ((ULONG_PTR)ptr & (len > 3 ? 3 : 0))) return STATUS_DATATYPE_MISALIGNMENT;
         if (retlen) *(volatile ULONG *)retlen |= 0;
         FIXME( "unsupported class %u\n", class );
         return STATUS_INVALID_INFO_CLASS;
@@ -960,8 +995,14 @@ NTSTATUS WINAPI wow64_NtQueueApcThreadEx( UINT *args )
     ULONG arg1 = get_ulong( &args );
     ULONG arg2 = get_ulong( &args );
     ULONG arg3 = get_ulong( &args );
+    ULONG flags = 0;
 
-    return NtQueueApcThreadEx2( handle, reserve_handle, 0, apc_32to64( func ),
+    if (reserve_handle == (HANDLE)QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC)
+    {
+        flags = QUEUE_USER_APC_FLAGS_SPECIAL_USER_APC;
+        reserve_handle = NULL;
+    }
+    return NtQueueApcThreadEx2( handle, reserve_handle, flags, apc_32to64( func ),
                                 (ULONG_PTR)apc_param_32to64( func, arg1 ), arg2, arg3 );
 }
 
@@ -1146,28 +1187,40 @@ NTSTATUS WINAPI wow64_NtSetInformationThread( UINT *args )
     case ThreadPriority:   /* ULONG */
     case ThreadBasePriority:   /* ULONG */
     case ThreadHideFromDebugger:   /* void */
+    case ThreadBreakOnTermination:   /* ULONG */
+    case ThreadIoPriority:   /* ULONG */
+    case ThreadPagePriority:   /* ULONG */
     case ThreadEnableAlignmentFaultFixup:   /* BOOLEAN */
     case ThreadPowerThrottlingState:  /* THREAD_POWER_THROTTLING_STATE */
     case ThreadIdealProcessor:   /* ULONG */
+    case ThreadIdealProcessorEx:   /* PROCESSOR_NUMBER (IN/OUT) */
+    case ThreadSelectedCpuSets:   /* ULONG64[] */
+    case ThreadDynamicCodePolicyInfo:   /* ULONG */
     case ThreadPriorityBoost:   /* ULONG */
         return NtSetInformationThread( handle, class, ptr, len );
 
     case ThreadImpersonationToken:   /* HANDLE */
         if (len == sizeof(ULONG))
         {
-            HANDLE token = LongToHandle( *(ULONG *)ptr );
+            HANDLE token;
+            if (!ptr) return STATUS_ACCESS_VIOLATION;
+            if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            token = LongToHandle( *(ULONG *)ptr );
             return NtSetInformationThread( handle, class, &token, sizeof(token) );
         }
-        else return STATUS_INVALID_PARAMETER;
+        else return STATUS_INFO_LENGTH_MISMATCH;
 
     case ThreadAffinityMask:  /* ULONG_PTR */
     case ThreadQuerySetWin32StartAddress:   /* PRTL_THREAD_START_ROUTINE */
         if (len == sizeof(ULONG))
         {
-            ULONG_PTR mask = *(ULONG *)ptr;
+            ULONG_PTR mask;
+            if (!ptr) return STATUS_ACCESS_VIOLATION;
+            if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            mask = *(ULONG *)ptr;
             return NtSetInformationThread( handle, class, &mask, sizeof(mask) );
         }
-        else return STATUS_INVALID_PARAMETER;
+        else return STATUS_INFO_LENGTH_MISMATCH;
 
     case ThreadWow64Context:  /* WOW64_CONTEXT* */
     case ThreadManageWritesToExecutableMemory: /* MANAGE_WRITES_TO_EXECUTABLE_MEMORY */
@@ -1177,11 +1230,19 @@ NTSTATUS WINAPI wow64_NtSetInformationThread( UINT *args )
         if (len == sizeof(GROUP_AFFINITY32))
         {
             GROUP_AFFINITY32 *info32 = ptr;
-            GROUP_AFFINITY info = { info32->Mask, info32->Group };
+            GROUP_AFFINITY info;
 
+            if (!ptr) return STATUS_ACCESS_VIOLATION;
+            if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            memset( &info, 0, sizeof(info) );
+            info.Mask = info32->Mask;
+            info.Group = info32->Group;
+            info.Reserved[0] = info32->Reserved[0];
+            info.Reserved[1] = info32->Reserved[1];
+            info.Reserved[2] = info32->Reserved[2];
             return NtSetInformationThread( handle, class, &info, sizeof(info) );
         }
-        else return STATUS_INVALID_PARAMETER;
+        else return STATUS_INFO_LENGTH_MISMATCH;
 
     case ThreadNameInformation:   /* THREAD_NAME_INFORMATION */
     case ThreadWineNativeThreadName:
@@ -1190,6 +1251,8 @@ NTSTATUS WINAPI wow64_NtSetInformationThread( UINT *args )
             THREAD_NAME_INFORMATION32 *info32 = ptr;
             THREAD_NAME_INFORMATION info;
 
+            if (!ptr) return STATUS_ACCESS_VIOLATION;
+            if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
             if (!unicode_str_32to64( &info.ThreadName, &info32->ThreadName ))
                 return STATUS_ACCESS_VIOLATION;
             return NtSetInformationThread( handle, class, &info, sizeof(info) );
