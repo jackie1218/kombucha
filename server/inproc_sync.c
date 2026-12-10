@@ -273,7 +273,7 @@ int inproc_sync_try_acquire( struct object *obj )
     args.objs = (uintptr_t)&fd;
     args.count = 1;
     args.timeout = 0;
-    args.owner = 0;
+    args.owner = 1;
     args.index = ~0u;
     return ioctl( get_inproc_device_fd(), NTSYNC_IOC_WAIT_ANY, &args ) == 0 ? 1 : 0;
 }
@@ -390,56 +390,6 @@ int inproc_sync_is_manual_event( struct object *obj )
 int inproc_sync_is_signaled_peek( struct object *obj )
 {
     return -1;
-}
-
-int inproc_sync_try_acquire( struct object *obj )
-{
-    struct ntsync_wait_args args = { 0 };
-    struct inproc_sync *sync;
-    int fd;
-
-    if (obj->ops != &inproc_sync_ops) return -1;
-    sync = (struct inproc_sync *)obj;
-    fd = sync->fd;
-    args.objs = (uintptr_t)&fd;
-    args.count = 1;
-    args.timeout = 0;
-    args.owner = 0;
-    args.index = ~0u;
-    return ioctl( get_inproc_device_fd(), NTSYNC_IOC_WAIT_ANY, &args ) == 0 ? 1 : 0;
-}
-
-int inproc_sync_is_client_signaled( struct object *obj )
-{
-    struct inproc_sync *sync;
-
-    if (obj->ops != &inproc_sync_ops) return 0;
-    sync = (struct inproc_sync *)obj;
-    return sync->type == INPROC_SYNC_EVENT || sync->type == INPROC_SYNC_SEMAPHORE;
-}
-
-int inproc_sync_is_manual_event( struct object *obj )
-{
-    struct ntsync_event_args args;
-    struct inproc_sync *sync;
-
-    if (obj->ops != &inproc_sync_ops) return -1;
-    sync = (struct inproc_sync *)obj;
-    if (sync->type != INPROC_SYNC_EVENT && sync->type != INPROC_SYNC_INTERNAL) return 0;
-    if (ioctl( sync->fd, NTSYNC_IOC_EVENT_READ, &args ) == -1) return 0;
-    return !!args.manual;
-}
-
-int inproc_sync_is_signaled_peek( struct object *obj )
-{
-    struct ntsync_event_args args;
-    struct inproc_sync *sync;
-
-    if (obj->ops != &inproc_sync_ops) return -1;
-    sync = (struct inproc_sync *)obj;
-    if (sync->type != INPROC_SYNC_EVENT && sync->type != INPROC_SYNC_INTERNAL) return -1;
-    if (ioctl( sync->fd, NTSYNC_IOC_EVENT_READ, &args ) == -1) return -1;
-    return !!args.signaled;
 }
 
 static int get_obj_inproc_sync( struct object *obj, int *type )

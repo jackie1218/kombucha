@@ -211,12 +211,28 @@ static struct object *completion_get_sync( struct object *obj )
     return grab_object( completion->sync );
 }
 
+static void cancel_completion_wait_packets( struct completion *completion );
+
 static int completion_close_handle( struct object *obj, struct process *process, obj_handle_t handle )
 {
     struct completion *completion = (struct completion *)obj;
     struct completion_wait *wait, *wait_next;
+    struct comp_msg *tmp, *next;
 
     if (completion->obj.handle_count != 1) return 1;
+
+    cancel_completion_wait_packets( completion );
+
+    LIST_FOR_EACH_ENTRY_SAFE( tmp, next, &completion->queue, struct comp_msg, queue_entry )
+    {
+        if (tmp->packet)
+        {
+            list_remove( &tmp->queue_entry );
+            completion->depth--;
+            detach_comp_msg_packet( tmp );
+            free( tmp );
+        }
+    }
 
     LIST_FOR_EACH_ENTRY_SAFE( wait, wait_next, &completion->wait_queue, struct completion_wait, wait_queue_entry )
     {
@@ -535,6 +551,20 @@ static void detach_comp_msg_packet( struct comp_msg *msg )
             pkt->completion = NULL;
         }
         release_object( pkt );
+    }
+}
+
+static void cancel_completion_wait_packets( struct completion *completion )
+{
+    struct wait_completion_packet *pkt, *next;
+
+    LIST_FOR_EACH_ENTRY_SAFE( pkt, next, &active_wait_packets, struct wait_completion_packet, active_entry )
+    {
+        if (pkt->completion != completion) continue;
+        wcp_unlink_associated( pkt );
+        pkt->state = WCP_UNASSOCIATED;
+        release_object( pkt->completion );
+        pkt->completion = NULL;
     }
 }
 

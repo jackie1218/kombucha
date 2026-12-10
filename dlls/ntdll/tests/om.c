@@ -3915,6 +3915,678 @@ static void test_NtAllocateReserveObject(void)
     }
 }
 
+static void test_k3_om_conformance(void)
+{
+    HMODULE hntdll = GetModuleHandleA("ntdll.dll");
+    NTSTATUS (WINAPI *pNtCreateDirectoryObjectEx)(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, HANDLE, ULONG);
+    NTSTATUS (WINAPI *pNtSetInformationObject)(HANDLE, OBJECT_INFORMATION_CLASS, PVOID, ULONG);
+    NTSTATUS (WINAPI *pNtMakePermanentObject)(HANDLE);
+    OBJECT_HANDLE_FLAG_INFORMATION hinfo;
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name, target, query_str;
+    HANDLE ev, dup, dir, shadow, link, ev2;
+    WCHAR buf[64];
+    ULONG ret_len;
+    NTSTATUS status;
+    int i;
+
+    pNtCreateDirectoryObjectEx = (void *)GetProcAddress(hntdll, "NtCreateDirectoryObjectEx");
+    pNtSetInformationObject = (void *)GetProcAddress(hntdll, "NtSetInformationObject");
+    pNtMakePermanentObject = (void *)GetProcAddress(hntdll, "NtMakePermanentObject");
+
+    /* NtClose pseudo-handle boundary (-1 .. -6 succeed; 32-bit zero-extended fail on x64) */
+    for (i = -1; i >= -6; i--)
+    {
+        status = pNtClose((HANDLE)(LONG_PTR)i);
+        ok(status == STATUS_SUCCESS, "NtClose(%d) got %#lx\n", i, status);
+    }
+    status = pNtClose(NULL);
+    ok(status == STATUS_INVALID_HANDLE, "NtClose(NULL) got %#lx\n", status);
+    if (sizeof(void *) == 8)
+    {
+        status = pNtClose((HANDLE)(ULONG_PTR)0xffffffffu);
+        ok(status == STATUS_INVALID_HANDLE, "NtClose(0x00000000ffffffff) got %#lx\n", status);
+        status = pNtClose((HANDLE)(ULONG_PTR)0xfffffffeu);
+        ok(status == STATUS_INVALID_HANDLE, "NtClose(0x00000000fffffffe) got %#lx\n", status);
+    }
+
+    /* NtDuplicateObject edge cases */
+    InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+    status = pNtCreateEvent(&ev, EVENT_ALL_ACCESS, &attr, NotificationEvent, FALSE);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* TargetProcess == NULL without DUPLICATE_CLOSE_SOURCE -> STATUS_INVALID_PARAMETER */
+    dup = (HANDLE)0xdead;
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, NULL, &dup, 0, 0, DUPLICATE_SAME_ACCESS);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+
+    /* Reserved access bits without DUPLICATE_SAME_ACCESS -> STATUS_ACCESS_DENIED; source stays open */
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, 0x08000000, 0, 0);
+    ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, 0x04000000, 0, 0);
+    ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, 0x00200000, 0, 0);
+    ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, ~0u, 0, 0);
+    ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+
+    /* Protected handle + DUPLICATE_CLOSE_SOURCE: source remains open */
+    if (pNtSetInformationObject)
+    {
+        hinfo.Inherit = FALSE;
+        hinfo.ProtectFromClose = TRUE;
+        status = pNtSetInformationObject(ev, ObjectHandleFlagInformation, &hinfo, sizeof(hinfo));
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        /* TargetProcess == NULL + DUPLICATE_CLOSE_SOURCE on protected handle: succeeds, source stays open */
+        status = pNtDuplicateObject(GetCurrentProcess(), ev, NULL, NULL, 0, 0, DUPLICATE_CLOSE_SOURCE);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        /* Same-process dup + DUPLICATE_CLOSE_SOURCE on protected handle: *TargetHandle != ev, ev stays open */
+        dup = NULL;
+        status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &dup, 0, 0,
+                                    DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        ok(dup != NULL && dup != ev, "expected distinct handle, got dup=%p ev=%p\n", dup, ev);
+        pNtClose(dup);
+
+        /* Unprotect before closing */
+        hinfo.ProtectFromClose = FALSE;
+        status = pNtSetInformationObject(ev, ObjectHandleFlagInformation, &hinfo, sizeof(hinfo));
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    }
+
+    /* TargetProcess == NULL + DUPLICATE_CLOSE_SOURCE + TargetHandle == NULL -> closes source */
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, NULL, NULL, 0, 0, DUPLICATE_CLOSE_SOURCE);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = pNtClose(ev);
+    ok(status == STATUS_INVALID_HANDLE, "expected source closed, got %#lx\n", status);
+
+    /* Invalid TargetProcess + DUPLICATE_CLOSE_SOURCE -> STATUS_INVALID_HANDLE AND source closed */
+    status = pNtCreateEvent(&ev, EVENT_ALL_ACCESS, &attr, NotificationEvent, FALSE);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = pNtDuplicateObject(GetCurrentProcess(), ev, (HANDLE)0xdeadbeef, &dup, 0, 0,
+                                DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE);
+    ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+    status = pNtClose(ev);
+    ok(status == STATUS_INVALID_HANDLE, "expected source closed on invalid target process, got %#lx\n", status);
+
+    /* NtSetInformationObject invalid & pseudo-handle -> STATUS_ACCESS_DENIED */
+    status = pNtCreateEvent(&ev, EVENT_ALL_ACCESS, &attr, NotificationEvent, FALSE);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    if (pNtSetInformationObject)
+    {
+        hinfo.Inherit = FALSE;
+        hinfo.ProtectFromClose = FALSE;
+        status = pNtSetInformationObject((HANDLE)0xdeadbeef, ObjectHandleFlagInformation, &hinfo, sizeof(hinfo));
+        ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+
+        status = pNtSetInformationObject(GetCurrentProcess(), ObjectHandleFlagInformation, &hinfo, sizeof(hinfo));
+        ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+    }
+    pNtClose(ev);
+
+    /* NtMakePermanentObject checks privilege before handle */
+    if (pNtMakePermanentObject)
+    {
+        status = pNtMakePermanentObject(INVALID_HANDLE_VALUE);
+        ok(status == STATUS_PRIVILEGE_NOT_HELD || status == STATUS_INVALID_HANDLE,
+           "got %#lx\n", status);
+    }
+
+    /* NtCreateDirectoryObjectEx */
+    if (pNtCreateDirectoryObjectEx)
+    {
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = pNtCreateDirectoryObject(&shadow, DIRECTORY_ALL_ACCESS, &attr);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        status = pNtCreateDirectoryObjectEx(&dir, DIRECTORY_ALL_ACCESS, &attr, shadow, 2);
+        ok(status == STATUS_INVALID_PARAMETER_5, "got %#lx\n", status);
+
+        status = pNtDuplicateObject(GetCurrentProcess(), shadow, GetCurrentProcess(), &dup,
+                                    DIRECTORY_TRAVERSE, 0, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = pNtCreateDirectoryObjectEx(&dir, DIRECTORY_ALL_ACCESS, &attr, dup, 0);
+        ok(status == STATUS_ACCESS_DENIED, "got %#lx\n", status);
+        pNtClose(dup);
+
+        status = pNtCreateDirectoryObjectEx(&dir, DIRECTORY_ALL_ACCESS, &attr, shadow, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        /* Event created in shadow directory is found via dir */
+        pRtlInitUnicodeString(&name, L"k3_shadow_ev");
+        InitializeObjectAttributes(&attr, &name, 0, shadow, NULL);
+        status = pNtCreateEvent(&ev, EVENT_ALL_ACCESS, &attr, NotificationEvent, FALSE);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        InitializeObjectAttributes(&attr, &name, 0, dir, NULL);
+        status = pNtOpenEvent(&ev2, EVENT_QUERY_STATE, &attr);
+        ok(status == STATUS_SUCCESS, "shadow lookup got %#lx\n", status);
+        if (!status) pNtClose(ev2);
+
+        pNtClose(ev);
+        pNtClose(dir);
+        pNtClose(shadow);
+    }
+
+    /* Symbolic link odd-length rejection and exact-size ReturnedLength == NULL rule */
+    InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+    target.Buffer = buf;
+    wcscpy(buf, L"\\BaseNamedObjects");
+    target.Length = 3; /* odd byte count */
+    target.MaximumLength = sizeof(buf);
+    status = pNtCreateSymbolicLinkObject(&link, SYMBOLIC_LINK_ALL_ACCESS, &attr, &target);
+    ok(status == STATUS_INVALID_PARAMETER, "odd-length symlink got %#lx\n", status);
+
+    pRtlInitUnicodeString(&target, L"\\BaseNamedObjects");
+    status = pNtCreateSymbolicLinkObject(&link, SYMBOLIC_LINK_ALL_ACCESS, &attr, &target);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    memset(buf, 0xcc, sizeof(buf));
+    query_str.Buffer = buf;
+    query_str.Length = 0;
+    query_str.MaximumLength = target.Length; /* exact bytes, no room for NUL */
+    ret_len = 0;
+    status = pNtQuerySymbolicLinkObject(link, &query_str, &ret_len);
+    ok(status == STATUS_BUFFER_TOO_SMALL, "expected BUFFER_TOO_SMALL with ReturnedLength, got %#lx\n", status);
+    ok(ret_len == target.Length + sizeof(WCHAR), "got ret_len %lu\n", ret_len);
+
+    query_str.Length = 0;
+    query_str.MaximumLength = target.Length;
+    status = pNtQuerySymbolicLinkObject(link, &query_str, NULL);
+    ok(status == STATUS_SUCCESS, "expected SUCCESS without ReturnedLength, got %#lx\n", status);
+    ok(query_str.Length == target.Length, "got Length %u\n", query_str.Length);
+    pNtClose(link);
+}
+
+static void test_k3_security_token_conformance(void)
+{
+    HMODULE hntdll = GetModuleHandleA("ntdll.dll");
+    NTSTATUS (WINAPI *pNtOpenProcessTokenEx)(HANDLE, ACCESS_MASK, ULONG, HANDLE *);
+    NTSTATUS (WINAPI *pNtQueryInformationToken)(HANDLE, TOKEN_INFORMATION_CLASS, void *, ULONG, ULONG *);
+    NTSTATUS (WINAPI *pNtSetInformationToken)(HANDLE, TOKEN_INFORMATION_CLASS, void *, ULONG);
+    NTSTATUS (WINAPI *pNtAdjustPrivilegesToken)(HANDLE, BOOLEAN, TOKEN_PRIVILEGES *, ULONG, TOKEN_PRIVILEGES *, ULONG *);
+    NTSTATUS (WINAPI *pNtCreateLowBoxToken)(HANDLE *, HANDLE, ACCESS_MASK, OBJECT_ATTRIBUTES *, SID *, ULONG, SID_AND_ATTRIBUTES *, ULONG, HANDLE *);
+    NTSTATUS (WINAPI *pNtFilterToken)(HANDLE, ULONG, TOKEN_GROUPS *, TOKEN_PRIVILEGES *, TOKEN_GROUPS *, HANDLE *);
+    NTSTATUS (WINAPI *pNtCompareTokens)(HANDLE, HANDLE, BOOLEAN *);
+    NTSTATUS (WINAPI *pNtAccessCheck)(PSECURITY_DESCRIPTOR, HANDLE, ACCESS_MASK, GENERIC_MAPPING *, PRIVILEGE_SET *, ULONG *, ACCESS_MASK *, NTSTATUS *);
+    NTSTATUS (WINAPI *pNtQuerySecurityObject)(HANDLE, SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, ULONG, ULONG *);
+    NTSTATUS (WINAPI *pNtSetSecurityObject)(HANDLE, SECURITY_INFORMATION, PSECURITY_DESCRIPTOR);
+    HANDLE tok, tok_query_only, dup_tok, imp_tok, anon_tok, lowbox, filtered, proc, ev, ev0, ev_rc;
+    BYTE buf[4096], sentinel[64];
+    ULONG ret_len, val, priv_len;
+    TOKEN_PRIVILEGES *orig_privs;
+    TOKEN_PRIVILEGES new_priv, prev_priv;
+    OBJECT_ATTRIBUTES attr;
+    SECURITY_QUALITY_OF_SERVICE qos;
+    BOOLEAN equal;
+    NTSTATUS status, access_status;
+    ACCESS_MASK granted;
+    DWORD i;
+
+    pNtOpenProcessTokenEx = (void *)GetProcAddress(hntdll, "NtOpenProcessTokenEx");
+    pNtQueryInformationToken = (void *)GetProcAddress(hntdll, "NtQueryInformationToken");
+    pNtSetInformationToken = (void *)GetProcAddress(hntdll, "NtSetInformationToken");
+    pNtAdjustPrivilegesToken = (void *)GetProcAddress(hntdll, "NtAdjustPrivilegesToken");
+    pNtCreateLowBoxToken = (void *)GetProcAddress(hntdll, "NtCreateLowBoxToken");
+    pNtFilterToken = (void *)GetProcAddress(hntdll, "NtFilterToken");
+    pNtCompareTokens = (void *)GetProcAddress(hntdll, "NtCompareTokens");
+    pNtAccessCheck = (void *)GetProcAddress(hntdll, "NtAccessCheck");
+    pNtQuerySecurityObject = (void *)GetProcAddress(hntdll, "NtQuerySecurityObject");
+    pNtSetSecurityObject = (void *)GetProcAddress(hntdll, "NtSetSecurityObject");
+
+    status = pNtOpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &tok);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = pNtOpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok_query_only);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    /* P0 WoW64 regressions: TokenAppContainerSid NULL-deref & TokenLinkedToken buffer overflow */
+    memset(buf, 0xcc, 32);
+    ret_len = 0xdeadbeef;
+    status = pNtQueryInformationToken(tok, TokenAppContainerSid, buf, sizeof(void *), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenAppContainerSid got %#lx\n", status);
+    ok(ret_len == sizeof(void *), "TokenAppContainerSid ret_len %lu\n", ret_len);
+    ok(*(void **)buf == NULL, "expected NULL AppContainerSid, got %p\n", *(void **)buf);
+
+    memset(sentinel, 0xa5, sizeof(sentinel));
+    ret_len = 0xdeadbeef;
+    status = pNtQueryInformationToken(tok, TokenLinkedToken, sentinel, 0, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "TokenLinkedToken(len=0) got %#lx\n", status);
+    ok(ret_len == sizeof(HANDLE), "TokenLinkedToken(len=0) ret_len %lu\n", ret_len);
+    ok(sentinel[0] == 0xa5 && sentinel[sizeof(HANDLE) - 1] == 0xa5, "TokenLinkedToken overflowed len=0 buffer\n");
+
+    memset(sentinel, 0xa5, sizeof(sentinel));
+    ret_len = 0xdeadbeef;
+    status = pNtQueryInformationToken(tok, TokenLinkedToken, sentinel, sizeof(HANDLE) - 1, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "TokenLinkedToken(len<HANDLE) got %#lx\n", status);
+    ok(ret_len == sizeof(HANDLE), "TokenLinkedToken(len<HANDLE) ret_len %lu\n", ret_len);
+    ok(sentinel[0] == 0xa5 && sentinel[sizeof(HANDLE) - 1] == 0xa5, "TokenLinkedToken overflowed small buffer\n");
+
+    /* NtQueryInformationToken validation order */
+    status = pNtQueryInformationToken(tok, TokenType, &val, sizeof(val), NULL);
+    ok(status == STATUS_ACCESS_VIOLATION, "ReturnLength==NULL got %#lx\n", status);
+
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, (TOKEN_INFORMATION_CLASS)999, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_INVALID_INFO_CLASS, "invalid class + invalid handle got %#lx\n", status);
+
+    ret_len = 0;
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenElevation, &val, 0, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "TokenElevation pre-handle len=0 got %#lx\n", status);
+    ok(ret_len == sizeof(ULONG), "got ret_len %lu\n", ret_len);
+
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenElevation, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenElevation len=4 invalid handle got %#lx\n", status);
+
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenUser, buf, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenUser invalid handle got %#lx\n", status);
+    status = pNtQueryInformationToken(INVALID_HANDLE_VALUE, TokenUser, buf, 0, &ret_len);
+    ok(status == STATUS_OBJECT_TYPE_MISMATCH, "TokenUser current process handle got %#lx\n", status);
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenIntegrityLevel, buf, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenIntegrityLevel invalid handle got %#lx\n", status);
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenUIAccess, buf, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenUIAccess invalid handle got %#lx\n", status);
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenAppContainerSid, buf, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenAppContainerSid invalid handle got %#lx\n", status);
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenIsAppContainer, buf, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenIsAppContainer invalid handle got %#lx\n", status);
+    status = pNtQueryInformationToken((HANDLE)0xdeadbeef, TokenVirtualizationEnabled, buf, 0, &ret_len);
+    ok(status == STATUS_INVALID_HANDLE, "TokenVirtualizationEnabled invalid handle got %#lx\n", status);
+
+    /* TokenSource requires TOKEN_QUERY_SOURCE; TokenImpersonationLevel fails on primary */
+    status = pNtQueryInformationToken(tok_query_only, TokenSource, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_ACCESS_DENIED, "TokenSource without TOKEN_QUERY_SOURCE got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenSource, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenSource got %#lx\n", status);
+
+    status = pNtQueryInformationToken(tok, TokenImpersonationLevel, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_INVALID_INFO_CLASS, "TokenImpersonationLevel on primary got %#lx\n", status);
+
+    /* Query extended Win10/11 token classes */
+    val = 0xdeadbeef;
+    status = pNtQueryInformationToken(tok, TokenUIAccess, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenUIAccess got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenIsAppContainer, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenIsAppContainer got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenAppContainerNumber, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenAppContainerNumber got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenIsRestricted, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenIsRestricted got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenHasRestrictions, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenHasRestrictions got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenSandBoxInert, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenSandBoxInert got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenVirtualizationAllowed, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenVirtualizationAllowed got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenMandatoryPolicy, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenMandatoryPolicy got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenPrivateNameSpace, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenPrivateNameSpace got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenIsSandboxed, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenIsSandboxed got %#lx val=%lu\n", status, val);
+    status = pNtQueryInformationToken(tok, TokenIsAppSilo, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS && val == 0, "TokenIsAppSilo got %#lx val=%lu\n", status, val);
+
+    status = pNtQueryInformationToken(tok, TokenCapabilities, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS && ((TOKEN_GROUPS *)buf)->GroupCount == 0, "TokenCapabilities got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenRestrictedSids, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS && ((TOKEN_GROUPS *)buf)->GroupCount == 0, "TokenRestrictedSids got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenGroupsAndPrivileges, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenGroupsAndPrivileges got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenAccessInformation, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenAccessInformation got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenOrigin, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenOrigin got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenSecurityAttributes, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS, "TokenSecurityAttributes got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenProcessTrustLevel, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS && *(void **)buf == NULL, "TokenProcessTrustLevel got %#lx\n", status);
+    status = pNtQueryInformationToken(tok, TokenBnoIsolation, buf, sizeof(buf), &ret_len);
+    ok(status == STATUS_SUCCESS && !((const struct { void *prefix; BOOLEAN enabled; } *)buf)->enabled,
+       "TokenBnoIsolation got %#lx\n", status);
+
+    /* NtOpenProcessTokenEx requires PROCESS_QUERY_LIMITED_INFORMATION */
+    if (pNtOpenProcessTokenEx)
+    {
+        CLIENT_ID cid = { (HANDLE)(ULONG_PTR)GetCurrentProcessId(), NULL };
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = pNtOpenProcess(&proc, SYNCHRONIZE, &attr, &cid);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = pNtOpenProcessTokenEx(proc, TOKEN_QUERY, 0, &dup_tok);
+        ok(status == STATUS_ACCESS_DENIED, "NtOpenProcessTokenEx(SYNCHRONIZE) got %#lx\n", status);
+        pNtClose(proc);
+
+        status = pNtOpenProcess(&proc, PROCESS_QUERY_LIMITED_INFORMATION, &attr, &cid);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = pNtOpenProcessTokenEx(proc, TOKEN_QUERY, 0, &dup_tok);
+        ok(status == STATUS_SUCCESS, "NtOpenProcessTokenEx(QUERY_LIMITED) got %#lx\n", status);
+        if (!status) pNtClose(dup_tok);
+        pNtClose(proc);
+    }
+
+    /* NtSetInformationToken validation & TokenIntegrityLevel */
+    if (pNtSetInformationToken)
+    {
+        status = pNtSetInformationToken(INVALID_HANDLE_VALUE, TokenUser, &val, sizeof(val));
+        ok(status == STATUS_INVALID_INFO_CLASS, "SetToken(TokenUser) got %#lx\n", status);
+
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = pNtDuplicateToken(tok, TOKEN_ALL_ACCESS, &attr, FALSE, TokenPrimary, &dup_tok);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        val = 1;
+        status = pNtSetInformationToken(dup_tok, TokenPrivateNameSpace, &val, sizeof(val));
+        ok(status == STATUS_NOT_APPCONTAINER, "SetToken(PrivateNameSpace) on non-AC got %#lx\n", status);
+
+        /* Invalid label SID authority -> STATUS_INVALID_LABEL */
+        {
+            struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[1]; } bad_sid = { 1, 1, {{0,0,0,0,0,5}}, {18} };
+            struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[1]; } low_sid = { 1, 1, {{0,0,0,0,0,16}}, {SECURITY_MANDATORY_LOW_RID} };
+            struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[1]; } high_sid = { 1, 1, {{0,0,0,0,0,16}}, {SECURITY_MANDATORY_SYSTEM_RID} };
+            TOKEN_MANDATORY_LABEL label;
+
+            label.Label.Sid = &bad_sid;
+            label.Label.Attributes = SE_GROUP_INTEGRITY;
+            status = pNtSetInformationToken(dup_tok, TokenIntegrityLevel, &label, sizeof(label));
+            ok(status == STATUS_INVALID_LABEL, "invalid label authority got %#lx\n", status);
+
+            label.Label.Sid = &low_sid;
+            status = pNtSetInformationToken(dup_tok, TokenIntegrityLevel, &label, sizeof(label));
+            ok(status == STATUS_SUCCESS, "lowering IL to Low got %#lx\n", status);
+
+            label.Label.Sid = &high_sid;
+            status = pNtSetInformationToken(dup_tok, TokenIntegrityLevel, &label, sizeof(label));
+            ok(status == STATUS_PRIVILEGE_NOT_HELD, "raising IL without SeTcbPrivilege got %#lx\n", status);
+        }
+        pNtClose(dup_tok);
+    }
+
+    /* NtAdjustPrivilegesToken two-pass atomicity */
+    if (pNtAdjustPrivilegesToken)
+    {
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = pNtDuplicateToken(tok, TOKEN_ALL_ACCESS, &attr, FALSE, TokenPrimary, &dup_tok);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        status = pNtAdjustPrivilegesToken(dup_tok, FALSE, NULL, 0, NULL, NULL);
+        ok(status == STATUS_INVALID_PARAMETER, "!DisableAll && !NewState got %#lx\n", status);
+
+        status = pNtAdjustPrivilegesToken(dup_tok, TRUE, NULL, sizeof(prev_priv), &prev_priv, NULL);
+        ok(status == STATUS_ACCESS_VIOLATION, "PreviousState && !ReturnLength got %#lx\n", status);
+
+        status = pNtQueryInformationToken(dup_tok, TokenPrivileges, buf, sizeof(buf), &priv_len);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        orig_privs = (TOKEN_PRIVILEGES *)buf;
+        if (orig_privs->PrivilegeCount > 0)
+        {
+            LUID target_luid = orig_privs->Privileges[0].Luid;
+            DWORD orig_attr = orig_privs->Privileges[0].Attributes;
+            DWORD toggled = (orig_attr & SE_PRIVILEGE_ENABLED) ? 0 : SE_PRIVILEGE_ENABLED;
+
+            new_priv.PrivilegeCount = 1;
+            new_priv.Privileges[0].Luid = target_luid;
+            new_priv.Privileges[0].Attributes = toggled;
+
+            /* Buffer too small: must return STATUS_BUFFER_TOO_SMALL AND NOT mutate the privilege! */
+            ret_len = 0;
+            status = pNtAdjustPrivilegesToken(dup_tok, FALSE, &new_priv, 4, &prev_priv, &ret_len);
+            ok(status == STATUS_BUFFER_TOO_SMALL, "small PreviousState got %#lx\n", status);
+            ok(ret_len == sizeof(TOKEN_PRIVILEGES), "got ret_len %lu\n", ret_len);
+
+            status = pNtQueryInformationToken(dup_tok, TokenPrivileges, buf, sizeof(buf), &priv_len);
+            ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+            for (i = 0; i < orig_privs->PrivilegeCount; i++)
+            {
+                if (orig_privs->Privileges[i].Luid.LowPart == target_luid.LowPart &&
+                    orig_privs->Privileges[i].Luid.HighPart == target_luid.HighPart)
+                {
+                    ok(orig_privs->Privileges[i].Attributes == orig_attr,
+                       "privilege mutated on STATUS_BUFFER_TOO_SMALL: %#lx vs %#lx\n",
+                       orig_privs->Privileges[i].Attributes, orig_attr);
+                    break;
+                }
+            }
+
+            /* Adequate buffer: mutates and records 1 changed entry */
+            memset(&prev_priv, 0xcc, sizeof(prev_priv));
+            ret_len = 0;
+            status = pNtAdjustPrivilegesToken(dup_tok, FALSE, &new_priv, sizeof(prev_priv), &prev_priv, &ret_len);
+            ok(status == STATUS_SUCCESS, "toggle priv got %#lx\n", status);
+            ok(prev_priv.PrivilegeCount == 1, "expected 1 changed priv, got %lu\n", prev_priv.PrivilegeCount);
+
+            /* Re-applying identical state records 0 changed entries */
+            prev_priv.PrivilegeCount = 99;
+            ret_len = 0;
+            status = pNtAdjustPrivilegesToken(dup_tok, FALSE, &new_priv, sizeof(prev_priv), &prev_priv, &ret_len);
+            ok(status == STATUS_SUCCESS, "re-apply same priv got %#lx\n", status);
+            ok(prev_priv.PrivilegeCount == 0, "expected 0 changed privs, got %lu\n", prev_priv.PrivilegeCount);
+
+            /* SE_PRIVILEGE_REMOVED permanently removes privilege */
+            new_priv.Privileges[0].Attributes = SE_PRIVILEGE_REMOVED;
+            status = pNtAdjustPrivilegesToken(dup_tok, FALSE, &new_priv, 0, NULL, NULL);
+            ok(status == STATUS_SUCCESS, "SE_PRIVILEGE_REMOVED got %#lx\n", status);
+            new_priv.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            status = pNtAdjustPrivilegesToken(dup_tok, FALSE, &new_priv, 0, NULL, NULL);
+            ok(status == STATUS_NOT_ALL_ASSIGNED, "re-enabling removed priv got %#lx\n", status);
+        }
+        pNtClose(dup_tok);
+    }
+
+    /* NtCreateLowBoxToken */
+    if (pNtCreateLowBoxToken)
+    {
+        struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[8]; } pkg_sid =
+            { 1, 8, {{0,0,0,0,0,15}}, {2, 1, 2, 3, 4, 5, 6, 7} };
+        struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[3]; } short_sid =
+            { 1, 3, {{0,0,0,0,0,15}}, {2, 1, 2} };
+        struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[8]; } bad_auth_sid =
+            { 1, 8, {{0,0,0,0,0,5}}, {2, 1, 2, 3, 4, 5, 6, 7} };
+
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        lowbox = NULL;
+        status = pNtCreateLowBoxToken(&lowbox, tok, TOKEN_ALL_ACCESS, &attr, (SID *)&bad_auth_sid, 0, NULL, 0, NULL);
+        ok(status == STATUS_INVALID_PARAMETER, "bad authority LowBox got %#lx\n", status);
+
+        status = pNtCreateLowBoxToken(&lowbox, tok, TOKEN_ALL_ACCESS, &attr, (SID *)&short_sid, 0, NULL, 0, NULL);
+        ok(status == STATUS_INVALID_PACKAGE_SID_LENGTH, "short pkg SID LowBox got %#lx\n", status);
+
+        lowbox = NULL;
+        status = pNtCreateLowBoxToken(&lowbox, tok, TOKEN_ALL_ACCESS, &attr, (SID *)&pkg_sid, 0, NULL, 0, NULL);
+        ok(status == STATUS_SUCCESS, "valid LowBox got %#lx\n", status);
+        ok(lowbox != NULL, "expected non-NULL LowBox token handle\n");
+        if (!status && lowbox)
+        {
+            val = 0;
+            status = pNtQueryInformationToken(lowbox, TokenIsAppContainer, &val, sizeof(val), &ret_len);
+            ok(status == STATUS_SUCCESS && val == 1, "LowBox TokenIsAppContainer got %#lx val=%lu\n", status, val);
+            val = 0;
+            status = pNtQueryInformationToken(lowbox, TokenIsSandboxed, &val, sizeof(val), &ret_len);
+            ok(status == STATUS_SUCCESS && val == 1, "LowBox TokenIsSandboxed got %#lx val=%lu\n", status, val);
+            status = pNtQueryInformationToken(lowbox, TokenAppContainerSid, buf, sizeof(buf), &ret_len);
+            ok(status == STATUS_SUCCESS && *(void **)buf != NULL, "LowBox AppContainerSid got %#lx\n", status);
+            if (pNtCompareTokens)
+            {
+                equal = TRUE;
+                status = pNtCompareTokens(tok, lowbox, &equal);
+                ok(status == STATUS_SUCCESS && !equal, "CompareTokens(tok, lowbox) got %#lx eq=%u\n", status, equal);
+            }
+            pNtClose(lowbox);
+        }
+    }
+
+    /* NtFilterToken & NtCompareTokens */
+    if (pNtFilterToken)
+    {
+        struct { BYTE rev; BYTE sub_cnt; SID_IDENTIFIER_AUTHORITY auth; DWORD sub[1]; } world_sid =
+            { 1, 1, {{0,0,0,0,0,1}}, {0} };
+        TOKEN_GROUPS restrict_groups;
+
+        filtered = NULL;
+        status = pNtFilterToken(tok, 0x10, NULL, NULL, NULL, &filtered);
+        ok(status == STATUS_INVALID_PARAMETER, "NtFilterToken bad flags got %#lx\n", status);
+
+        status = pNtFilterToken(tok, WRITE_RESTRICTED, NULL, NULL, NULL, &filtered);
+        ok(status == STATUS_INVALID_PARAMETER, "NtFilterToken WRITE_RESTRICTED without sids got %#lx\n", status);
+
+        /* NULL privileges must not crash; DISABLE_MAX_PRIVILEGE | SANDBOX_INERT + restricted SIDs */
+        restrict_groups.GroupCount = 1;
+        restrict_groups.Groups[0].Sid = &world_sid;
+        restrict_groups.Groups[0].Attributes = 0;
+        status = pNtFilterToken(tok, DISABLE_MAX_PRIVILEGE | SANDBOX_INERT, NULL, NULL, &restrict_groups, &filtered);
+        ok(status == STATUS_SUCCESS && filtered != NULL, "NtFilterToken got %#lx\n", status);
+        if (!status && filtered)
+        {
+            val = 0;
+            status = pNtQueryInformationToken(filtered, TokenSandBoxInert, &val, sizeof(val), &ret_len);
+            ok(status == STATUS_SUCCESS && val == 1, "filtered SandBoxInert got %#lx val=%lu\n", status, val);
+            val = 0;
+            status = pNtQueryInformationToken(filtered, TokenIsRestricted, &val, sizeof(val), &ret_len);
+            ok(status == STATUS_SUCCESS && val == 1, "filtered IsRestricted got %#lx val=%lu\n", status, val);
+            val = 0;
+            status = pNtQueryInformationToken(filtered, TokenHasRestrictions, &val, sizeof(val), &ret_len);
+            ok(status == STATUS_SUCCESS && val == 1, "filtered HasRestrictions got %#lx val=%lu\n", status, val);
+            status = pNtQueryInformationToken(filtered, TokenRestrictedSids, buf, sizeof(buf), &ret_len);
+            ok(status == STATUS_SUCCESS && ((TOKEN_GROUPS *)buf)->GroupCount == 1,
+               "filtered RestrictedSids got %#lx\n", status);
+
+            if (pNtCompareTokens)
+            {
+                equal = FALSE;
+                status = pNtCompareTokens(tok, (HANDLE)(LONG_PTR)-4, &equal);
+                ok(status == STATUS_SUCCESS && equal, "CompareTokens(tok, -4) got %#lx eq=%u\n", status, equal);
+                equal = TRUE;
+                status = pNtCompareTokens(tok, filtered, &equal);
+                ok(status == STATUS_SUCCESS && !equal, "CompareTokens(tok, filtered) got %#lx eq=%u\n", status, equal);
+            }
+            pNtClose(filtered);
+        }
+    }
+
+    /* NtAccessCheck & NtQuerySecurityObject / NtSetSecurityObject */
+    if (pNtAccessCheck)
+    {
+        SECURITY_DESCRIPTOR sd;
+        ACL empty_dacl;
+        GENERIC_MAPPING mapping = { FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS };
+        PRIVILEGE_SET priv_set;
+        ULONG pset_len = sizeof(priv_set);
+        TOKEN_USER *user_info = (TOKEN_USER *)buf;
+        BOOL bret;
+
+        status = pNtQueryInformationToken(tok, TokenUser, buf, sizeof(buf), &ret_len);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        bret = InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION);
+        ok(bret, "InitializeSecurityDescriptor failed\n");
+        bret = SetSecurityDescriptorOwner(&sd, user_info->User.Sid, FALSE);
+        ok(bret, "SetSecurityDescriptorOwner failed\n");
+        bret = SetSecurityDescriptorGroup(&sd, user_info->User.Sid, FALSE);
+        ok(bret, "SetSecurityDescriptorGroup failed\n");
+        bret = InitializeAcl(&empty_dacl, sizeof(empty_dacl), ACL_REVISION);
+        ok(bret, "InitializeAcl failed\n");
+        bret = SetSecurityDescriptorDacl(&sd, TRUE, &empty_dacl, FALSE);
+        ok(bret, "SetSecurityDescriptorDacl failed\n");
+
+        /* Primary token -> STATUS_NO_IMPERSONATION_TOKEN */
+        status = pNtAccessCheck(&sd, tok, READ_CONTROL, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_NO_IMPERSONATION_TOKEN, "primary token AccessCheck got %#lx\n", status);
+
+        /* Anonymous impersonation token -> STATUS_BAD_IMPERSONATION_LEVEL */
+        qos.Length = sizeof(qos);
+        qos.ImpersonationLevel = SecurityAnonymous;
+        qos.ContextTrackingMode = SECURITY_STATIC_TRACKING;
+        qos.EffectiveOnly = FALSE;
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        attr.SecurityQualityOfService = &qos;
+        status = pNtDuplicateToken(tok, TOKEN_QUERY, &attr, FALSE, TokenImpersonation, &anon_tok);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        pset_len = sizeof(priv_set);
+        status = pNtAccessCheck(&sd, anon_tok, READ_CONTROL, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_BAD_IMPERSONATION_LEVEL, "anon token AccessCheck got %#lx\n", status);
+        pNtClose(anon_tok);
+
+        /* SecurityImpersonation token: owner implicit rights grant READ_CONTROL | WRITE_DAC ONLY */
+        qos.ImpersonationLevel = SecurityImpersonation;
+        status = pNtDuplicateToken(tok, TOKEN_QUERY, &attr, FALSE, TokenImpersonation, &imp_tok);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        pset_len = sizeof(priv_set);
+        granted = 0; access_status = 0xdeadbeef;
+        status = pNtAccessCheck(&sd, imp_tok, READ_CONTROL | WRITE_DAC, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_SUCCESS && access_status == STATUS_SUCCESS && granted == (READ_CONTROL | WRITE_DAC),
+           "owner READ_CONTROL|WRITE_DAC got %#lx access=%#lx granted=%#lx\n", status, access_status, granted);
+
+        pset_len = sizeof(priv_set);
+        granted = 0; access_status = 0;
+        status = pNtAccessCheck(&sd, imp_tok, DELETE, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_SUCCESS && access_status == STATUS_ACCESS_DENIED && granted == 0,
+           "owner DELETE should be denied: got %#lx access=%#lx granted=%#lx\n", status, access_status, granted);
+
+        pset_len = sizeof(priv_set);
+        granted = 0; access_status = 0;
+        status = pNtAccessCheck(&sd, imp_tok, WRITE_OWNER, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_SUCCESS && access_status == STATUS_ACCESS_DENIED && granted == 0,
+           "owner WRITE_OWNER should be denied: got %#lx access=%#lx granted=%#lx\n", status, access_status, granted);
+
+        pset_len = sizeof(priv_set);
+        granted = 0; access_status = 0;
+        status = pNtAccessCheck(&sd, imp_tok, SYNCHRONIZE, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_SUCCESS && access_status == STATUS_ACCESS_DENIED && granted == 0,
+           "owner SYNCHRONIZE should be denied: got %#lx access=%#lx granted=%#lx\n", status, access_status, granted);
+
+        /* NULL DACL + ACCESS_SYSTEM_SECURITY still requires SeSecurityPrivilege */
+        SetSecurityDescriptorDacl(&sd, TRUE, NULL, FALSE);
+        pset_len = sizeof(priv_set);
+        granted = 0; access_status = 0;
+        status = pNtAccessCheck(&sd, imp_tok, ACCESS_SYSTEM_SECURITY, &mapping, &priv_set, &pset_len, &granted, &access_status);
+        ok(status == STATUS_SUCCESS && access_status == STATUS_PRIVILEGE_NOT_HELD,
+           "NULL DACL ACCESS_SYSTEM_SECURITY got %#lx access=%#lx\n", status, access_status);
+
+        pNtClose(imp_tok);
+    }
+
+    if (pNtQuerySecurityObject && pNtSetSecurityObject)
+    {
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = pNtCreateEvent(&ev, EVENT_ALL_ACCESS, &attr, NotificationEvent, FALSE);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &ev0, 0, 0, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+        status = pNtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &ev_rc, READ_CONTROL, 0, 0);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        /* SecurityInformation == 0 succeeds even with 0-access handle */
+        ret_len = 0;
+        status = pNtQuerySecurityObject(ev0, 0, buf, sizeof(buf), &ret_len);
+        ok(status == STATUS_SUCCESS, "QuerySecurityObject(0-access, info=0) got %#lx\n", status);
+
+        /* SACL_SECURITY_INFORMATION requires ACCESS_SYSTEM_SECURITY, not READ_CONTROL */
+        status = pNtQuerySecurityObject(ev_rc, SACL_SECURITY_INFORMATION, buf, sizeof(buf), &ret_len);
+        ok(status == STATUS_ACCESS_DENIED, "QuerySecurityObject(READ_CONTROL, SACL) got %#lx\n", status);
+
+        /* NtSetSecurityObject validates handle BEFORE SD */
+        memset(buf, 0xff, 64); /* bogus SD revision */
+        status = pNtSetSecurityObject((HANDLE)0xdeadbeef, OWNER_SECURITY_INFORMATION, buf);
+        ok(status == STATUS_INVALID_HANDLE, "SetSecurityObject(invalid handle, bad SD) got %#lx\n", status);
+
+        /* Valid handle + empty SD missing owner with OWNER_SECURITY_INFORMATION -> STATUS_INVALID_SECURITY_DESCR */
+        {
+            SECURITY_DESCRIPTOR empty_sd;
+            InitializeSecurityDescriptor(&empty_sd, SECURITY_DESCRIPTOR_REVISION);
+            status = pNtSetSecurityObject(ev, OWNER_SECURITY_INFORMATION, &empty_sd);
+            ok(status == STATUS_INVALID_SECURITY_DESCR, "SetSecurityObject(missing owner) got %#lx\n", status);
+        }
+
+        pNtClose(ev_rc);
+        pNtClose(ev0);
+        pNtClose(ev);
+    }
+
+    pNtClose(tok_query_only);
+    pNtClose(tok);
+}
+
 START_TEST(om)
 {
     HMODULE hntdll = GetModuleHandleA("ntdll.dll");
@@ -3985,4 +4657,6 @@ START_TEST(om)
     test_object_permanence();
     test_zero_access();
     test_NtAllocateReserveObject();
+    test_k3_om_conformance();
+    test_k3_security_token_conformance();
 }

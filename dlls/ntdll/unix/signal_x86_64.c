@@ -1385,7 +1385,7 @@ NTSTATUS set_thread_wow64_context( HANDLE handle, const void *ctx, ULONG size )
         sanitized.Dr1 = (context->Dr1 > 0x7ffeffffU) ? 0 : context->Dr1;
         sanitized.Dr2 = (context->Dr2 > 0x7ffeffffU) ? 0 : context->Dr2;
         sanitized.Dr3 = (context->Dr3 > 0x7ffeffffU) ? 0 : context->Dr3;
-        sanitized.Dr6 = context->Dr6;
+        sanitized.Dr6 = self ? context->Dr6 : 0;
         sanitized.Dr7 = context->Dr7 & 0xffff0355U;
     }
 

@@ -1437,6 +1437,335 @@ static void test_barrier(void)
     }
 }
 
+static void test_k3_sync_timer2_wcp_conformance(void)
+{
+    HMODULE module = GetModuleHandleA("ntdll.dll");
+    NTSTATUS (WINAPI *pNtCreateTimer2)(PHANDLE, PVOID, const OBJECT_ATTRIBUTES *, ULONG, ACCESS_MASK);
+    NTSTATUS (WINAPI *pNtSetTimer2)(HANDLE, const LARGE_INTEGER *, const LARGE_INTEGER *, PT2_SET_PARAMETERS);
+    NTSTATUS (WINAPI *pNtCancelTimer2)(HANDLE, PT2_CANCEL_PARAMETERS);
+    NTSTATUS (WINAPI *pNtSetTimerEx)(HANDLE, TIMER_SET_INFORMATION_CLASS, PVOID, ULONG);
+    NTSTATUS (WINAPI *pNtCreateWaitCompletionPacket)(PHANDLE, ACCESS_MASK, const OBJECT_ATTRIBUTES *);
+    NTSTATUS (WINAPI *pNtAssociateWaitCompletionPacket)(HANDLE, HANDLE, HANDLE, PVOID, PVOID, NTSTATUS, ULONG_PTR, PBOOLEAN);
+    NTSTATUS (WINAPI *pNtCancelWaitCompletionPacket)(HANDLE, BOOLEAN);
+    NTSTATUS (WINAPI *pNtQueryTimerResolution)(PULONG, PULONG, PULONG);
+    NTSTATUS (WINAPI *pNtSetTimerResolution)(ULONG, BOOLEAN, PULONG);
+    HANDLE ev, ev_dup, dir, mut, mut0, timer, timer2, iocp, wcp, handles[2];
+    LARGE_INTEGER due, period, zero_timeout;
+    FILE_IO_COMPLETION_INFORMATION comp_info;
+    TIMER_SET_COALESCABLE_TIMER_INFO coal_info;
+    TIMER_BASIC_INFORMATION tbasic;
+    T2_SET_PARAMETERS t2_set;
+    T2_CANCEL_PARAMETERS t2_cancel;
+    OBJECT_ATTRIBUTES attr;
+    BOOLEAN already_signaled, prev_state;
+    ULONG removed, max_res, min_res, cur_res;
+    char unaligned_buf[32];
+    NTSTATUS status;
+
+    pNtCreateTimer2 = (void *)GetProcAddress(module, "NtCreateTimer2");
+    pNtSetTimer2 = (void *)GetProcAddress(module, "NtSetTimer2");
+    pNtCancelTimer2 = (void *)GetProcAddress(module, "NtCancelTimer2");
+    pNtSetTimerEx = (void *)GetProcAddress(module, "NtSetTimerEx");
+    pNtCreateWaitCompletionPacket = (void *)GetProcAddress(module, "NtCreateWaitCompletionPacket");
+    pNtAssociateWaitCompletionPacket = (void *)GetProcAddress(module, "NtAssociateWaitCompletionPacket");
+    pNtCancelWaitCompletionPacket = (void *)GetProcAddress(module, "NtCancelWaitCompletionPacket");
+    pNtQueryTimerResolution = (void *)GetProcAddress(module, "NtQueryTimerResolution");
+    pNtSetTimerResolution = (void *)GetProcAddress(module, "NtSetTimerResolution");
+
+    zero_timeout.QuadPart = 0;
+    InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+
+    /* NtWaitForMultipleObjects contracts */
+    status = pNtCreateEvent(&ev, EVENT_ALL_ACCESS, &attr, NotificationEvent, TRUE);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = NtDuplicateObject(GetCurrentProcess(), ev, GetCurrentProcess(), &ev_dup, 0, 0, DUPLICATE_SAME_ACCESS);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = NtCreateDirectoryObject(&dir, STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE | 0xf, &attr);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    handles[0] = ev;
+    handles[1] = ev_dup;
+    status = NtWaitForMultipleObjects(2, handles, (WAIT_TYPE)2, FALSE, &zero_timeout);
+    ok(status == STATUS_INVALID_PARAMETER_3, "WaitType=2 got %#lx\n", status);
+
+    /* WaitAll with duplicate object (same handle and duplicated handle) -> STATUS_INVALID_PARAMETER_MIX */
+    handles[0] = ev;
+    handles[1] = ev;
+    status = NtWaitForMultipleObjects(2, handles, WaitAll, FALSE, &zero_timeout);
+    ok(status == STATUS_INVALID_PARAMETER_MIX, "WaitAll same handle got %#lx\n", status);
+
+    handles[0] = ev;
+    handles[1] = ev_dup;
+    status = NtWaitForMultipleObjects(2, handles, WaitAll, FALSE, &zero_timeout);
+    ok(status == STATUS_INVALID_PARAMETER_MIX, "WaitAll dup handle got %#lx\n", status);
+
+    /* Non-waitable object -> STATUS_INVALID_HANDLE */
+    handles[0] = dir;
+    status = NtWaitForMultipleObjects(1, handles, WaitAny, FALSE, &zero_timeout);
+    ok(status == STATUS_INVALID_HANDLE, "WaitForMultiple non-waitable got %#lx\n", status);
+
+    if (sizeof(void *) == 8)
+    {
+        handles[0] = (HANDLE)(ULONG_PTR)0xffffffffu;
+        status = NtWaitForMultipleObjects(1, handles, WaitAny, FALSE, &zero_timeout);
+        ok(status == STATUS_INVALID_HANDLE, "WaitForMultiple 32-bit -1 on x64 got %#lx\n", status);
+    }
+
+    /* NtSignalAndWaitForSingleObject: Mutant signal requires 0 access (no SYNCHRONIZE) */
+    status = pNtCreateMutant(&mut, MUTANT_ALL_ACCESS, &attr, TRUE);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    status = NtDuplicateObject(GetCurrentProcess(), mut, GetCurrentProcess(), &mut0, 0, 0, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    status = NtSignalAndWaitForSingleObject(mut0, ev, FALSE, &zero_timeout);
+    ok(status == STATUS_WAIT_0, "SignalAndWait(0-access mutant, signaled ev) got %#lx\n", status);
+
+    /* Re-acquire mutant and check non-waitable wait object -> STATUS_OBJECT_TYPE_MISMATCH */
+    status = NtWaitForSingleObject(mut, FALSE, &zero_timeout);
+    ok(status == STATUS_WAIT_0, "got %#lx\n", status);
+    status = NtSignalAndWaitForSingleObject(mut, dir, FALSE, &zero_timeout);
+    ok(status == STATUS_OBJECT_TYPE_MISMATCH, "SignalAndWait non-waitable target got %#lx\n", status);
+    pNtReleaseMutant(mut, NULL);
+    pNtClose(mut0);
+
+    /* NtRemoveIoCompletionEx Count bounds & *NumEntriesRemoved preservation on x64 */
+    status = NtCreateIoCompletion(&iocp, IO_COMPLETION_ALL_ACCESS, &attr, 0);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    removed = 0xdeadbeef;
+    status = NtRemoveIoCompletionEx(iocp, &comp_info, 0, &removed, &zero_timeout, FALSE);
+    ok(status == STATUS_INVALID_PARAMETER, "RemoveIoCompletionEx count=0 got %#lx\n", status);
+
+    if (sizeof(void *) == 8)
+    {
+        removed = 0xdeadbeef;
+        status = NtRemoveIoCompletionEx(iocp, &comp_info, 0x08000000, &removed, &zero_timeout, FALSE);
+        ok(status == STATUS_INVALID_PARAMETER, "RemoveIoCompletionEx huge count got %#lx\n", status);
+
+        removed = 0xdeadbeef;
+        status = NtRemoveIoCompletionEx((HANDLE)0xdeadbeef, &comp_info, 1, &removed, &zero_timeout, FALSE);
+        ok(status == STATUS_INVALID_HANDLE, "got %#lx\n", status);
+        ok(removed == 0xdeadbeef, "expected sentinel preserved on error, got %#lx\n", removed);
+    }
+
+    /* NtDelayExecution contracts */
+    status = pNtDelayExecution(FALSE, NULL);
+    ok(status == STATUS_ACCESS_VIOLATION, "DelayExecution(NULL) got %#lx\n", status);
+
+    memset(unaligned_buf, 0, sizeof(unaligned_buf));
+    status = pNtDelayExecution(FALSE, (const LARGE_INTEGER *)(unaligned_buf + 1));
+    ok(status == STATUS_DATATYPE_MISALIGNMENT, "DelayExecution(misaligned) got %#lx\n", status);
+
+    status = pNtDelayExecution(FALSE, &zero_timeout);
+    ok(status == STATUS_SUCCESS, "DelayExecution(0) got %#lx\n", status);
+
+    /* NtQueryTimerResolution / NtSetTimerResolution probes & NOT_SET */
+    if (pNtQueryTimerResolution && pNtSetTimerResolution)
+    {
+        status = pNtQueryTimerResolution(NULL, &min_res, &cur_res);
+        ok(status == STATUS_ACCESS_VIOLATION, "QueryTimerRes(NULL) got %#lx\n", status);
+        status = pNtQueryTimerResolution(&max_res, &min_res, &cur_res);
+        ok(status == STATUS_SUCCESS && min_res <= cur_res && cur_res <= max_res,
+           "QueryTimerRes got %#lx (%lu/%lu/%lu)\n", status, min_res, cur_res, max_res);
+
+        status = pNtSetTimerResolution(min_res, TRUE, NULL);
+        ok(status == STATUS_ACCESS_VIOLATION, "SetTimerRes(NULL) got %#lx\n", status);
+        status = pNtSetTimerResolution(min_res, FALSE, &cur_res);
+        ok(status == STATUS_TIMER_RESOLUTION_NOT_SET, "SetTimerRes(FALSE) unset got %#lx\n", status);
+        status = pNtSetTimerResolution(min_res, TRUE, &cur_res);
+        ok(status == STATUS_SUCCESS, "SetTimerRes(TRUE) got %#lx\n", status);
+        status = pNtSetTimerResolution(min_res, FALSE, &cur_res);
+        ok(status == STATUS_SUCCESS, "SetTimerRes(FALSE) clear got %#lx\n", status);
+        status = pNtSetTimerResolution(min_res, FALSE, &cur_res);
+        ok(status == STATUS_TIMER_RESOLUTION_NOT_SET, "SetTimerRes(FALSE) twice got %#lx\n", status);
+    }
+
+    /* Legacy timer & NtSetTimerEx contracts */
+    status = NtCreateTimer(&timer, TIMER_ALL_ACCESS, &attr, SynchronizationTimer);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+    due.QuadPart = -10000; /* 1 ms */
+    status = NtSetTimer(timer, &due, NULL, NULL, FALSE, -1, NULL);
+    ok(status == STATUS_INVALID_PARAMETER_6, "NtSetTimer negative period got %#lx\n", status);
+
+    status = NtQueryTimer(timer, TimerBasicInformation, &tbasic, 20, NULL);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "NtQueryTimer len=20 got %#lx\n", status);
+
+    /* Fire timer, verify signaled, then re-set far future and verify cleared */
+    due.QuadPart = -10000; /* 1 ms */
+    status = NtSetTimer(timer, &due, NULL, NULL, FALSE, 0, NULL);
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    Sleep(30);
+    status = NtQueryTimer(timer, TimerBasicInformation, &tbasic, sizeof(tbasic), NULL);
+    ok(status == STATUS_SUCCESS && tbasic.TimerState == TRUE, "expected signaled timer, got %#lx state=%u\n", status, tbasic.TimerState);
+
+    due.QuadPart = -600000000LL; /* 60s */
+    prev_state = FALSE;
+    status = NtSetTimer(timer, &due, NULL, NULL, FALSE, 0, &prev_state);
+    ok(status == STATUS_SUCCESS && prev_state == TRUE, "re-set signaled timer got %#lx prev=%u\n", status, prev_state);
+    status = NtQueryTimer(timer, TimerBasicInformation, &tbasic, sizeof(tbasic), NULL);
+    ok(status == STATUS_SUCCESS && tbasic.TimerState == FALSE, "expected cleared timer after re-set, got %#lx state=%u\n", status, tbasic.TimerState);
+
+    if (pNtSetTimerEx)
+    {
+        memset(&coal_info, 0, sizeof(coal_info));
+        coal_info.DueTime.QuadPart = -10000;
+        status = pNtSetTimerEx(timer, (TIMER_SET_INFORMATION_CLASS)99, &coal_info, sizeof(coal_info));
+        ok(status == STATUS_INVALID_INFO_CLASS, "SetTimerEx bad class got %#lx\n", status);
+
+        status = pNtSetTimerEx(timer, TimerSetCoalescableTimer, &coal_info, sizeof(coal_info) - 4);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "SetTimerEx bad len got %#lx\n", status);
+
+        status = pNtSetTimerEx(timer, TimerSetCoalescableTimer, &coal_info, sizeof(coal_info));
+        ok(status == STATUS_SUCCESS, "SetTimerEx on legacy timer got %#lx\n", status);
+        status = NtWaitForSingleObject(timer, FALSE, NULL);
+        ok(status == STATUS_WAIT_0, "SetTimerEx wait got %#lx\n", status);
+    }
+
+    /* Timer2 syscalls (NtCreateTimer2 / NtSetTimer2 / NtCancelTimer2) */
+    if (pNtCreateTimer2 && pNtSetTimer2 && pNtCancelTimer2)
+    {
+        static const ULONG bad_attrs[] = { 0x1, 0xa, 0xe, 0x10 };
+        unsigned int i;
+
+        for (i = 0; i < ARRAY_SIZE(bad_attrs); i++)
+        {
+            status = pNtCreateTimer2(&timer2, NULL, &attr, bad_attrs[i], TIMER_ALL_ACCESS);
+            ok(status == STATUS_INVALID_PARAMETER_4, "NtCreateTimer2(attr=%#lx) got %#lx\n", bad_attrs[i], status);
+        }
+
+        status = pNtCreateTimer2(&timer2, (void *)0x1234, &attr, 0, TIMER_ALL_ACCESS);
+        ok(status == STATUS_INVALID_PARAMETER_2, "NtCreateTimer2(res1!=NULL) got %#lx\n", status);
+
+        /* Legacy timer rejected by NtSetTimer2 / NtCancelTimer2 */
+        memset(&t2_set, 0, sizeof(t2_set));
+        due.QuadPart = -10000;
+        status = pNtSetTimer2(timer, &due, NULL, &t2_set);
+        ok(status == STATUS_OBJECT_TYPE_MISMATCH, "NtSetTimer2 on legacy timer got %#lx\n", status);
+
+        /* Create valid IRTimer */
+        status = pNtCreateTimer2(&timer2, NULL, &attr, 0, TIMER_ALL_ACCESS);
+        ok(status == STATUS_SUCCESS, "NtCreateTimer2 got %#lx\n", status);
+
+        status = pNtSetTimer2(timer2, NULL, NULL, &t2_set);
+        ok(status == STATUS_INVALID_PARAMETER_2, "NtSetTimer2(DueTime=NULL) got %#lx\n", status);
+
+        t2_set.Version = 1;
+        status = pNtSetTimer2(timer2, &due, NULL, &t2_set);
+        ok(status == STATUS_INVALID_PARAMETER_4, "NtSetTimer2(Version=1) got %#lx\n", status);
+
+        t2_set.Version = 0;
+        t2_set.NoWakeTolerance = -2;
+        status = pNtSetTimer2(timer2, &due, NULL, &t2_set);
+        ok(status == STATUS_INVALID_PARAMETER_4, "NtSetTimer2(NoWake=-2) got %#lx\n", status);
+
+        /* Valid set and wait */
+        t2_set.NoWakeTolerance = 0;
+        due.QuadPart = -50000; /* 5 ms */
+        status = pNtSetTimer2(timer2, &due, NULL, &t2_set);
+        ok(status == STATUS_SUCCESS, "NtSetTimer2 valid got %#lx\n", status);
+        status = NtWaitForSingleObject(timer2, FALSE, NULL);
+        ok(status == STATUS_WAIT_0, "Wait on IRTimer got %#lx\n", status);
+
+        /* Cancel validation and valid cancel */
+        due.QuadPart = -600000000LL;
+        period.QuadPart = 0;
+        status = pNtSetTimer2(timer2, &due, &period, &t2_set);
+        ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+
+        memset(&t2_cancel, 0, sizeof(t2_cancel));
+        t2_cancel.Version = 1;
+        status = pNtCancelTimer2(timer2, &t2_cancel);
+        ok(status == STATUS_INVALID_PARAMETER_2, "NtCancelTimer2(Version=1) got %#lx\n", status);
+
+        t2_cancel.Version = 0;
+        status = pNtCancelTimer2(timer2, &t2_cancel);
+        ok(status == STATUS_SUCCESS, "NtCancelTimer2 valid got %#lx\n", status);
+
+        /* NtSetTimerEx works on IRTimer too */
+        if (pNtSetTimerEx)
+        {
+            memset(&coal_info, 0, sizeof(coal_info));
+            coal_info.DueTime.QuadPart = -10000;
+            status = pNtSetTimerEx(timer2, TimerSetCoalescableTimer, &coal_info, sizeof(coal_info));
+            ok(status == STATUS_SUCCESS, "NtSetTimerEx on IRTimer got %#lx\n", status);
+            status = NtWaitForSingleObject(timer2, FALSE, NULL);
+            ok(status == STATUS_WAIT_0, "got %#lx\n", status);
+        }
+        pNtClose(timer2);
+    }
+
+    /* WaitCompletionPacket full lifecycle */
+    if (pNtCreateWaitCompletionPacket && pNtAssociateWaitCompletionPacket && pNtCancelWaitCompletionPacket)
+    {
+        pNtResetEvent(ev, NULL);
+
+        status = pNtCreateWaitCompletionPacket(&wcp, IO_COMPLETION_ALL_ACCESS, &attr);
+        ok(status == STATUS_SUCCESS, "NtCreateWaitCompletionPacket got %#lx\n", status);
+
+        /* Cancel while Unassociated -> STATUS_CANCELLED */
+        status = pNtCancelWaitCompletionPacket(wcp, FALSE);
+        ok(status == STATUS_CANCELLED, "Cancel unassociated WCP got %#lx\n", status);
+
+        /* Reject Mutant & IoCompletion as target object */
+        status = pNtAssociateWaitCompletionPacket(wcp, iocp, mut, (void *)0x11, (void *)0x22, STATUS_SUCCESS, 0x33, &already_signaled);
+        ok(status == STATUS_INVALID_PARAMETER_3, "Associate WCP on Mutant got %#lx\n", status);
+        status = pNtAssociateWaitCompletionPacket(wcp, iocp, iocp, (void *)0x11, (void *)0x22, STATUS_SUCCESS, 0x33, &already_signaled);
+        ok(status == STATUS_INVALID_PARAMETER_3, "Associate WCP on IOCP got %#lx\n", status);
+
+        /* Associate with non-signaled Event */
+        already_signaled = TRUE;
+        status = pNtAssociateWaitCompletionPacket(wcp, iocp, ev, (void *)0x1111, (void *)0x2222, STATUS_WAIT_0, 0x3333, &already_signaled);
+        ok(status == STATUS_SUCCESS && already_signaled == FALSE, "Associate non-signaled got %#lx sig=%u\n", status, already_signaled);
+
+        /* Double-associate while Associated -> STATUS_INVALID_PARAMETER_1 */
+        status = pNtAssociateWaitCompletionPacket(wcp, iocp, ev, (void *)0x1111, (void *)0x2222, STATUS_WAIT_0, 0x3333, &already_signaled);
+        ok(status == STATUS_INVALID_PARAMETER_1, "Double-associate WCP got %#lx\n", status);
+
+        /* Signal Event -> packet transitions to Queued on IOCP */
+        pNtSetEvent(ev, NULL);
+
+        /* Cancel with RemoveSignaledPacket == FALSE -> STATUS_PENDING (stays queued!) */
+        status = pNtCancelWaitCompletionPacket(wcp, FALSE);
+        ok(status == STATUS_PENDING, "Cancel queued WCP(FALSE) got %#lx\n", status);
+
+        /* Cancel with RemoveSignaledPacket == TRUE -> STATUS_SUCCESS (removed from IOCP & unassociated) */
+        status = pNtCancelWaitCompletionPacket(wcp, TRUE);
+        ok(status == STATUS_SUCCESS, "Cancel queued WCP(TRUE) got %#lx\n", status);
+
+        /* Re-associate with already-signaled Event -> *AlreadySignaled == TRUE */
+        already_signaled = FALSE;
+        status = pNtAssociateWaitCompletionPacket(wcp, iocp, ev, (void *)0x4444, (void *)0x5555, STATUS_ABANDONED_WAIT_0, 0x6666, &already_signaled);
+        ok(status == STATUS_SUCCESS && already_signaled == TRUE, "Associate signaled got %#lx sig=%u\n", status, already_signaled);
+
+        /* Dequeue via NtRemoveIoCompletionEx */
+        memset(&comp_info, 0, sizeof(comp_info));
+        removed = 0;
+        status = NtRemoveIoCompletionEx(iocp, &comp_info, 1, &removed, &zero_timeout, FALSE);
+        ok(status == STATUS_SUCCESS && removed == 1, "Dequeue WCP got %#lx removed=%lu\n", status, removed);
+        ok(comp_info.CompletionKey == 0x4444, "got Key %Ix\n", comp_info.CompletionKey);
+        ok(comp_info.CompletionValue == 0x5555, "got Value %Ix\n", comp_info.CompletionValue);
+        ok(comp_info.IoStatusBlock.Status == STATUS_ABANDONED_WAIT_0, "got Status %#lx\n", comp_info.IoStatusBlock.Status);
+        ok(comp_info.IoStatusBlock.Information == 0x6666, "got Info %Ix\n", comp_info.IoStatusBlock.Information);
+
+        /* After dequeue, packet is Unassociated again and can be re-associated */
+        pNtResetEvent(ev, NULL);
+        status = pNtAssociateWaitCompletionPacket(wcp, iocp, ev, (void *)0x7777, (void *)0x8888, STATUS_SUCCESS, 0, &already_signaled);
+        ok(status == STATUS_SUCCESS && already_signaled == FALSE, "Re-associate after dequeue got %#lx\n", status);
+        status = pNtCancelWaitCompletionPacket(wcp, TRUE);
+        ok(status == STATUS_SUCCESS, "Final cancel got %#lx\n", status);
+
+        pNtClose(wcp);
+    }
+
+    pNtClose(timer);
+    pNtClose(iocp);
+    pNtClose(mut);
+    pNtClose(dir);
+    pNtClose(ev_dup);
+    pNtClose(ev);
+}
+
 START_TEST(sync)
 {
     HMODULE module = GetModuleHandleA("ntdll.dll");
@@ -1493,4 +1822,5 @@ START_TEST(sync)
     test_completion_port_scheduling();
     test_delayexecution();
     test_barrier();
+    test_k3_sync_timer2_wcp_conformance();
 }

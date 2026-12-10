@@ -212,7 +212,9 @@ NTSTATUS WINAPI wow64_NtCreateLowBoxToken( UINT *args )
     ULONG i;
 
     if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
-    if ((count && !capabilities32) || (handle_count && !handles32))
+    if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    *handle_ptr = 0;
+    if ((count && !capabilities32) || (handle_count && !handles32) || count > 0x10000 || handle_count > 0x10000)
         return STATUS_INVALID_PARAMETER;
 
     if (count)

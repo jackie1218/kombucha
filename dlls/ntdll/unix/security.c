@@ -1542,13 +1542,14 @@ NTSTATUS WINAPI NtCreateLowBoxToken( HANDLE *token_handle, HANDLE token, ACCESS_
     TRACE( "(%p, %p, %#x, %p, %p, %u, %p, %u, %p)\n",
            token_handle, token, access, attr, sid, count, capabilities, handle_count, handles );
 
-    if (!token_handle || !virtual_check_buffer_for_write( token_handle, sizeof(*token_handle) ))
-        return STATUS_ACCESS_VIOLATION;
+    if (!token_handle) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)token_handle & (sizeof(HANDLE) - 1))
         return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( token_handle, sizeof(*token_handle) ))
+        return STATUS_ACCESS_VIOLATION;
     *token_handle = 0;
 
-    if ((count && !capabilities) || (handle_count && !handles))
+    if ((count && !capabilities) || (handle_count && !handles) || count > 0x10000 || handle_count > 0x10000)
         return STATUS_INVALID_PARAMETER;
     if (handle_count && !virtual_check_buffer_for_read( handles, handle_count * sizeof(HANDLE) ))
         return STATUS_ACCESS_VIOLATION;

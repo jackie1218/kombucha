@@ -2516,6 +2516,127 @@ static void test_unhandled_exception_filter(BYTE being_debugged_flag)
     winetest_pop_context();
 }
 
+static void test_k3_debug_object_conformance(const char *argv0)
+{
+    NTSTATUS (WINAPI *pNtDebugActiveProcess)(HANDLE, HANDLE);
+    NTSTATUS (WINAPI *pNtRemoveProcessDebug)(HANDLE, HANDLE);
+    NTSTATUS (WINAPI *pNtWaitForDebugEvent)(HANDLE, BOOLEAN, PLARGE_INTEGER, PDBGUI_WAIT_STATE_CHANGE);
+    NTSTATUS (WINAPI *pNtDebugContinue)(HANDLE, CLIENT_ID *, NTSTATUS);
+    HANDLE dbg1 = NULL, dbg2 = NULL, proc_sr;
+    DBGUI_WAIT_STATE_CHANGE state;
+    OBJECT_ATTRIBUTES attr;
+    PROCESS_INFORMATION pi;
+    STARTUPINFOA si;
+    LARGE_INTEGER timeout;
+    CLIENT_ID cid;
+    ULONG val, ret_len;
+    char cmd[MAX_PATH + 32];
+    NTSTATUS status;
+    BOOL bret;
+
+    pNtDebugActiveProcess = (void *)GetProcAddress(ntdll, "NtDebugActiveProcess");
+    pNtRemoveProcessDebug = (void *)GetProcAddress(ntdll, "NtRemoveProcessDebug");
+    pNtWaitForDebugEvent = (void *)GetProcAddress(ntdll, "NtWaitForDebugEvent");
+    pNtDebugContinue = (void *)GetProcAddress(ntdll, "NtDebugContinue");
+    if (!pNtCreateDebugObject || !pNtSetInformationDebugObject || !pNtDebugActiveProcess ||
+        !pNtRemoveProcessDebug || !pNtWaitForDebugEvent || !pNtDebugContinue)
+        return;
+
+    InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+
+    /* NtCreateDebugObject flags validation */
+    dbg1 = (HANDLE)0xdead;
+    status = pNtCreateDebugObject(&dbg1, DEBUG_ALL_ACCESS, &attr, 2);
+    ok(status == STATUS_INVALID_PARAMETER, "CreateDebugObject(flags=2) got %#lx\n", status);
+    ok(dbg1 == NULL, "expected *handle zeroed on entry, got %p\n", dbg1);
+
+    status = pNtCreateDebugObject(&dbg1, DEBUG_ALL_ACCESS, &attr, 0);
+    ok(status == STATUS_SUCCESS, "CreateDebugObject got %#lx\n", status);
+    status = pNtCreateDebugObject(&dbg2, DEBUG_ALL_ACCESS, &attr, 0);
+    ok(status == STATUS_SUCCESS, "CreateDebugObject 2 got %#lx\n", status);
+
+    /* NtSetInformationDebugObject: zeroes *ReturnLength upfront; sets 4 on mismatch */
+    val = 0;
+    ret_len = 0xdeadbeef;
+    status = pNtSetInformationDebugObject(dbg1, (DEBUGOBJECTINFOCLASS)99, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_INVALID_PARAMETER, "SetInfoDebug(bad class) got %#lx\n", status);
+    ok(ret_len == 0, "expected ret_len==0 on bad class, got %#lx\n", ret_len);
+
+    ret_len = 0xdeadbeef;
+    status = pNtSetInformationDebugObject(dbg1, DebugObjectKillProcessOnExitInformation, &val, 2, &ret_len);
+    ok(status == STATUS_INFO_LENGTH_MISMATCH, "SetInfoDebug(len=2) got %#lx\n", status);
+    ok(ret_len == sizeof(ULONG), "expected ret_len==4 on length mismatch, got %#lx\n", ret_len);
+
+    val = 2;
+    ret_len = 0xdeadbeef;
+    status = pNtSetInformationDebugObject(dbg1, DebugObjectKillProcessOnExitInformation, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_INVALID_PARAMETER, "SetInfoDebug(flags=2) got %#lx\n", status);
+    ok(ret_len == 0, "expected ret_len==0 on bad flags, got %#lx\n", ret_len);
+
+    val = 0;
+    ret_len = 0xdeadbeef;
+    status = pNtSetInformationDebugObject(dbg1, DebugObjectKillProcessOnExitInformation, &val, sizeof(val), &ret_len);
+    ok(status == STATUS_SUCCESS, "SetInfoDebug(valid) got %#lx\n", status);
+    ok(ret_len == 0, "expected ret_len==0 on success, got %#lx\n", ret_len);
+
+    /* NtWaitForDebugEvent zeroes StateChange on timeout */
+    memset(&state, 0xaa, sizeof(state));
+    timeout.QuadPart = 0;
+    status = pNtWaitForDebugEvent(dbg1, FALSE, &timeout, &state);
+    ok(status == STATUS_TIMEOUT, "WaitForDebugEvent(timeout=0) got %#lx\n", status);
+    ok(state.NewState == DbgIdle, "expected NewState==DbgIdle on timeout, got %d\n", state.NewState);
+
+    /* NtDebugContinue invalid status & non-matching ClientId -> STATUS_INVALID_PARAMETER */
+    cid.UniqueProcess = (HANDLE)(ULONG_PTR)GetCurrentProcessId();
+    cid.UniqueThread = (HANDLE)(ULONG_PTR)GetCurrentThreadId();
+    status = pNtDebugContinue(dbg1, &cid, 0x12345678);
+    ok(status == STATUS_INVALID_PARAMETER, "DebugContinue(bad status) got %#lx\n", status);
+    status = pNtDebugContinue(dbg1, &cid, DBG_CONTINUE);
+    ok(status == STATUS_INVALID_PARAMETER, "DebugContinue(no matching event) got %#lx\n", status);
+
+    /* NtDebugActiveProcess / NtRemoveProcessDebug with ONLY PROCESS_SUSPEND_RESUME */
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    sprintf(cmd, "\"%s\" debugger children last", argv0);
+    bret = CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &si, &pi);
+    ok(bret, "CreateProcess failed %lu\n", GetLastError());
+
+    proc_sr = OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, pi.dwProcessId);
+    ok(proc_sr != NULL, "OpenProcess(PROCESS_SUSPEND_RESUME) failed %lu\n", GetLastError());
+
+    /* Detach when not attached -> STATUS_PORT_NOT_SET */
+    status = pNtRemoveProcessDebug(proc_sr, dbg1);
+    ok(status == STATUS_PORT_NOT_SET, "RemoveProcessDebug(unattached) got %#lx\n", status);
+
+    /* Attach with ONLY PROCESS_SUSPEND_RESUME succeeds */
+    status = pNtDebugActiveProcess(proc_sr, dbg1);
+    ok(status == STATUS_SUCCESS, "DebugActiveProcess(PROCESS_SUSPEND_RESUME) got %#lx\n", status);
+
+    /* Double-attach -> STATUS_PORT_ALREADY_SET */
+    status = pNtDebugActiveProcess(proc_sr, dbg2);
+    ok(status == STATUS_PORT_ALREADY_SET, "DebugActiveProcess(already attached) got %#lx\n", status);
+
+    /* Detach with wrong debug object -> STATUS_PORT_NOT_SET */
+    status = pNtRemoveProcessDebug(proc_sr, dbg2);
+    ok(status == STATUS_PORT_NOT_SET, "RemoveProcessDebug(wrong dbg) got %#lx\n", status);
+
+    /* Detach with right debug object -> STATUS_SUCCESS */
+    status = pNtRemoveProcessDebug(proc_sr, dbg1);
+    ok(status == STATUS_SUCCESS, "RemoveProcessDebug(right dbg) got %#lx\n", status);
+
+    /* Second detach -> STATUS_PORT_NOT_SET */
+    status = pNtRemoveProcessDebug(proc_sr, dbg1);
+    ok(status == STATUS_PORT_NOT_SET, "RemoveProcessDebug(again) got %#lx\n", status);
+
+    TerminateProcess(pi.hProcess, 0);
+    WaitForSingleObject(pi.hProcess, 5000);
+    CloseHandle(proc_sr);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CloseHandle(dbg2);
+    CloseHandle(dbg1);
+}
+
 START_TEST(debugger)
 {
     HMODULE hdll;
@@ -2586,5 +2707,6 @@ START_TEST(debugger)
         test_OutputDebugString();
         test_unhandled_exception_filter(0);
         test_unhandled_exception_filter(1);
+        test_k3_debug_object_conformance(myARGV[0]);
     }
 }

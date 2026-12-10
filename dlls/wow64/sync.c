@@ -311,6 +311,7 @@ NTSTATUS WINAPI wow64_NtCreateDirectoryObjectEx( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
     *handle_ptr = 0;
     status = NtCreateDirectoryObjectEx( &handle, access, objattr_32to64( &attr, attr32 ), shadow, flags );
@@ -551,6 +552,7 @@ NTSTATUS WINAPI wow64_NtCreateTimer2( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
     *handle_ptr = 0;
     status = NtCreateTimer2( &handle, reserved1, objattr_32to64( &attr, attr32 ), attributes, access );
@@ -572,6 +574,7 @@ NTSTATUS WINAPI wow64_NtCreateWaitCompletionPacket( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
+    if (!handle_ptr) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
     *handle_ptr = 0;
     status = NtCreateWaitCompletionPacket( &handle, access, objattr_32to64( &attr, attr32 ));
@@ -1903,6 +1906,9 @@ NTSTATUS WINAPI wow64_NtWaitForDebugEvent( UINT *args )
     ULONG i;
     DBGUI_WAIT_STATE_CHANGE state;
     NTSTATUS status;
+
+    if (!state32) return STATUS_ACCESS_VIOLATION;
+    memset( state32, 0, sizeof(*state32) );
 
     do
     {
