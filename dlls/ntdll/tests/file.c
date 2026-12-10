@@ -183,7 +183,6 @@ static void create_file_test(void)
     io.Status = 0xdeadbeef;
     offset.QuadPart = 0;
     status = pNtWriteFile( dir, NULL, NULL, NULL, &io, testdata, sizeof(testdata), &offset, NULL);
-    todo_wine
     ok( status == STATUS_INVALID_DEVICE_REQUEST || status == STATUS_PENDING, "NtWriteFile error %08lx\n", status );
     if (status == STATUS_PENDING)
     {
@@ -427,7 +426,7 @@ static void open_file_test(void)
     CloseHandle( handle );
 
     status = pNtQueryAttributesFile( &attr, &info );
-    todo_wine ok( !status, "query %s failed %lx\n", wine_dbgstr_w(nameW.Buffer), status );
+    ok( !status, "query %s failed %lx\n", wine_dbgstr_w(nameW.Buffer), status );
     if (!status)
         ok( info.FileAttributes == FILE_ATTRIBUTE_DIRECTORY, "got %#lx\n", info.FileAttributes );
 
@@ -775,7 +774,7 @@ static void read_file_test(void)
     ok( is_signaled( event ), "event is not signaled\n" );
     ok( !apc_count, "apc was called\n" );
     SleepEx( 1, TRUE ); /* alertable sleep */
-    todo_wine ok( !apc_count, "apc was called\n" );
+    ok( !apc_count, "apc was called\n" );
 
     /* read beyond eof */
     apc_count = 0;
@@ -1220,7 +1219,6 @@ static void test_file_io_completion(void)
     iosb.Status = 0xdeadbeef;
     res = pNtSetInformationFile( server, &iosb, &fci, sizeof(fci), FileCompletionInformation );
     ok( res == STATUS_INVALID_PARAMETER, "NtSetInformationFile failed: %#lx\n", res );
-    todo_wine
     ok( iosb.Status == 0xdeadbeef, "wrong status %#lx\n", iosb.Status );
     CloseHandle( client );
     CloseHandle( server );
@@ -1602,7 +1600,7 @@ static void test_file_basic_information(void)
     memset(&fbi, 0, sizeof(fbi));
     res = pNtQueryInformationFile(h, &io, &fbi, sizeof fbi, FileBasicInformation);
     ok ( res == STATUS_SUCCESS, "can't get normal attribute\n");
-    todo_wine ok ( (fbi.FileAttributes & attrib_mask) == FILE_ATTRIBUTE_NORMAL, "attribute %lx not 0\n", fbi.FileAttributes );
+    ok ( (fbi.FileAttributes & attrib_mask) == FILE_ATTRIBUTE_NORMAL, "attribute %lx not 0\n", fbi.FileAttributes );
 
     CloseHandle( h );
 }
@@ -1637,7 +1635,7 @@ static void test_file_all_information(void)
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile(h, &io, &fai_buf.fai, sizeof fai_buf, FileAllInformation);
     ok ( res == STATUS_INVALID_INFO_CLASS || broken(res == STATUS_NOT_IMPLEMENTED), "shouldn't be able to set FileAllInformation, res %x\n", res);
-    todo_wine ok ( io.Status == 0xdeadbeef, "shouldn't be able to set FileAllInformation, io.Status is %lx\n", io.Status);
+    ok ( io.Status == 0xdeadbeef, "shouldn't be able to set FileAllInformation, io.Status is %lx\n", io.Status);
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile(h, &io, &fai_buf.fai.BasicInformation, sizeof fai_buf.fai.BasicInformation, FileBasicInformation);
     ok ( res == STATUS_SUCCESS, "can't set system attribute, res: %x\n", res );
@@ -1672,7 +1670,7 @@ static void test_file_all_information(void)
     memset(&fai_buf.fai, 0, sizeof(fai_buf.fai));
     res = pNtQueryInformationFile(h, &io, &fai_buf.fai, sizeof fai_buf, FileAllInformation);
     ok ( res == STATUS_SUCCESS, "can't get attributes\n");
-    todo_wine ok ( (fai_buf.fai.BasicInformation.FileAttributes & attrib_mask) == FILE_ATTRIBUTE_NORMAL, "attribute %lx not FILE_ATTRIBUTE_NORMAL\n", fai_buf.fai.BasicInformation.FileAttributes );
+    ok ( (fai_buf.fai.BasicInformation.FileAttributes & attrib_mask) == FILE_ATTRIBUTE_NORMAL, "attribute %lx not FILE_ATTRIBUTE_NORMAL\n", fai_buf.fai.BasicInformation.FileAttributes );
 
     CloseHandle( h );
 }
@@ -1758,7 +1756,7 @@ static void test_file_rename_information(FILE_INFORMATION_CLASS class)
     res = pNtQueryInformationFile( handle2, &io, fni, sizeof(FILE_NAME_INFORMATION) + MAX_PATH * sizeof(WCHAR), FileNameInformation );
     ok( res == STATUS_SUCCESS, "res expected STATUS_SUCCESS, got %lx\n", res );
     fni->FileName[ fni->FileNameLength / sizeof(WCHAR) ] = 0;
-    todo_wine ok( !lstrcmpiW(fni->FileName, newpath + 2), "FileName expected %s, got %s\n",
+    ok( !lstrcmpiW(fni->FileName, newpath + 2), "FileName expected %s, got %s\n",
         wine_dbgstr_w(newpath + 2), wine_dbgstr_w(fni->FileName) );
     HeapFree( GetProcessHeap(), 0, fni );
 
@@ -1923,11 +1921,11 @@ static void test_file_rename_information(FILE_INFORMATION_CLASS class)
     pRtlDosPathNameToNtPathName_U( newpath, &name_str, NULL, NULL );
     DeleteFileW( newpath );
     res = set_rename_information( handle, class, 0, NULL, name_str.Buffer );
-    todo_wine ok( res == STATUS_ACCESS_DENIED, "res expected STATUS_ACCESS_DENIED, got %lx\n", res );
+    ok( res == STATUS_ACCESS_DENIED, "res expected STATUS_ACCESS_DENIED, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
-    todo_wine ok( !fileDeleted, "file should exist\n" );
+    ok( !fileDeleted, "file should exist\n" );
     fileDeleted = GetFileAttributesW( newpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
-    todo_wine ok( fileDeleted, "file should not exist\n" );
+    ok( fileDeleted, "file should not exist\n" );
 
     pRtlFreeUnicodeString( &name_str );
     CloseHandle( handle );
@@ -2297,7 +2295,7 @@ static void test_file_rename_information_ex(void)
         return;
     }
 
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_ACCESS_DENIED, "res expected STATUS_ACCESS_DENIED, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -2433,7 +2431,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_OBJECT_NAME_COLLISION, "res expected STATUS_OBJECT_NAME_COLLISION, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -2536,7 +2534,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_OBJECT_NAME_COLLISION, "res expected STATUS_OBJECT_NAME_COLLISION, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -2570,7 +2568,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_ACCESS_DENIED, "res expected STATUS_ACCESS_DENIED, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -2950,7 +2948,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_OBJECT_NAME_COLLISION, "res expected STATUS_OBJECT_NAME_COLLISION, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -2983,7 +2981,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_ACCESS_DENIED, "res expected STATUS_ACCESS_DENIED, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -3054,7 +3052,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "got io status %#lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "got io status %#lx\n", io.Status );
     ok( res == STATUS_OBJECT_NAME_COLLISION, "got status %lx\n", res );
 
     fli->Flags = FILE_LINK_REPLACE_IF_EXISTS;
@@ -3085,7 +3083,7 @@ static void test_file_link_information(FILE_INFORMATION_CLASS class)
 
     io.Status = 0xdeadbeef;
     res = pNtSetInformationFile( handle, &io, fli, sizeof(FILE_LINK_INFORMATION) + fli->FileNameLength, class );
-    todo_wine ok( io.Status == 0xdeadbeef, "got io status %#lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "got io status %#lx\n", io.Status );
     ok( res == STATUS_OBJECT_NAME_COLLISION, "got status %lx\n", res );
 
     fli->Flags = FILE_LINK_REPLACE_IF_EXISTS;
@@ -3154,7 +3152,7 @@ static void test_file_link_information_ex(void)
         return;
     }
 
-    todo_wine ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
+    ok( io.Status == 0xdeadbeef, "io.Status expected 0xdeadbeef, got %lx\n", io.Status );
     ok( res == STATUS_ACCESS_DENIED, "res expected STATUS_ACCESS_DENIED, got %lx\n", res );
     fileDeleted = GetFileAttributesW( oldpath ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
     ok( !fileDeleted, "file should exist\n" );
@@ -3295,7 +3293,6 @@ static void test_file_disposition_information(void)
     ok( res == STATUS_SUCCESS, "unexpected FileDispositionInformation result (expected STATUS_SUCCESS, got %lx)\n", res );
     res = NtQueryInformationFile(handle, &io, &fsi, sizeof(fsi), FileStandardInformation);
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
-    todo_wine
     ok(fsi.DeletePending, "Handle should be marked for deletion\n");
     CloseHandle( handle );
     fileDeleted = GetFileAttributesA( buffer ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -3311,20 +3308,16 @@ static void test_file_disposition_information(void)
     res = pNtSetInformationFile( handle, &io, &fdi, sizeof fdi, FileDispositionInformation );
     ok( res == STATUS_SUCCESS, "unexpected FileDispositionInformation result (expected STATUS_SUCCESS, got %lx)\n", res );
     res = nt_get_file_attrs( buffer, &fdi2 );
-    todo_wine
     ok( res == STATUS_DELETE_PENDING, "got %#lx\n", res );
     /* can't open the deleted file */
     handle3 = CreateFileA(buffer, DELETE, FILE_SHARE_DELETE | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, 0);
-    todo_wine
     ok( handle3 == INVALID_HANDLE_VALUE, "CreateFile should fail\n" );
     if (handle3 != INVALID_HANDLE_VALUE)
         CloseHandle( handle3 );
-    todo_wine
     ok(GetLastError() == ERROR_ACCESS_DENIED, "got %lu\n", GetLastError());
     /* can't open the deleted file (wrong sharing mode) */
     handle3 = CreateFileA(buffer, DELETE, 0, NULL, OPEN_EXISTING, 0, 0);
     ok( handle3 == INVALID_HANDLE_VALUE, "CreateFile should fail\n" );
-    todo_wine
     ok(GetLastError() == ERROR_ACCESS_DENIED, "got %lu\n", GetLastError());
     CloseHandle( handle );
     fileDeleted = GetFileAttributesA( buffer ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -3413,11 +3406,9 @@ static void test_file_disposition_information(void)
     ok( handle != INVALID_HANDLE_VALUE, "failed to create temp file\n" );
     fdi.DoDeleteFile = TRUE;
     res = pNtSetInformationFile( handle, &io, &fdi, sizeof fdi, FileDispositionInformation );
-    todo_wine
     ok( res == STATUS_CANNOT_DELETE, "unexpected FileDispositionInformation result (expected STATUS_CANNOT_DELETE, got %lx)\n", res );
     CloseHandle( handle );
     fileDeleted = GetFileAttributesA( buffer ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
-    todo_wine
     ok( !fileDeleted, "File shouldn't have been deleted\n" );
     SetFileAttributesA( buffer, FILE_ATTRIBUTE_NORMAL );
     DeleteFileA( buffer );
@@ -3524,14 +3515,12 @@ static void test_file_disposition_information(void)
     ok( fileDeleted, "File should have been deleted\n" );
     res = NtQueryInformationFile(handle, &io, &fsi, sizeof(fsi), FileStandardInformation);
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
-    todo_wine
     ok(fsi.DeletePending, "Handle should be marked for deletion\n");
     res = nt_get_file_attrs( buffer, &fdi2 );
     todo_wine
     ok( res == STATUS_OBJECT_NAME_NOT_FOUND || broken(res == STATUS_DELETE_PENDING), "got %#lx\n", res );
     /* can't open the deleted file */
     handle2 = CreateFileA(buffer, DELETE, FILE_SHARE_DELETE | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, 0);
-    todo_wine
     ok( handle2 == INVALID_HANDLE_VALUE, "CreateFile should fail\n" );
     todo_wine
     ok( GetLastError() == ERROR_FILE_NOT_FOUND || broken(GetLastError() == ERROR_ACCESS_DENIED), "got %lu\n", GetLastError());
@@ -3581,14 +3570,12 @@ static void test_file_disposition_information(void)
     ok( fileDeleted, "Directory should have been deleted\n" );
     res = NtQueryInformationFile(handle, &io, &fsi, sizeof(fsi), FileStandardInformation);
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
-    todo_wine
     ok(fsi.DeletePending, "Handle should be marked for deletion\n");
     res = nt_get_file_attrs( buffer, &fdi2 );
     todo_wine
     ok( res == STATUS_OBJECT_NAME_NOT_FOUND || broken(res == STATUS_DELETE_PENDING), "got %#lx\n", res );
     /* can't open the deleted directory */
     handle2 = CreateFileA(buffer, DELETE, FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
-    todo_wine
     ok( handle2 == INVALID_HANDLE_VALUE, "CreateFile should fail\n" );
     todo_wine
     ok(GetLastError() == ERROR_FILE_NOT_FOUND || broken(GetLastError() == ERROR_ACCESS_DENIED), "got %lu\n", GetLastError());
@@ -3609,20 +3596,16 @@ static void test_file_disposition_information(void)
     res = pNtSetInformationFile( handle2, &io, &fdi, sizeof fdi, FileDispositionInformation );
     ok( res == STATUS_SUCCESS, "unexpected FileDispositionInformation result (expected STATUS_SUCCESS, got %lx)\n", res );
     res = nt_get_file_attrs( buffer, &fdi2 );
-    todo_wine
     ok( res == STATUS_DELETE_PENDING, "got %#lx\n", res );
     /* can't open the deleted directory */
     handle3 = CreateFileA(buffer, DELETE, FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
-    todo_wine
     ok( handle3 == INVALID_HANDLE_VALUE, "CreateFile should fail\n" );
     if (handle3 != INVALID_HANDLE_VALUE)
         CloseHandle( handle3 );
-    todo_wine
     ok(GetLastError() == ERROR_ACCESS_DENIED, "got %lu\n", GetLastError());
     /* can't open the deleted directory (wrong sharing mode) */
     handle3 = CreateFileA(buffer, DELETE, 0, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
     ok( handle3 == INVALID_HANDLE_VALUE, "CreateFile should fail\n" );
-    todo_wine
     ok(GetLastError() == ERROR_ACCESS_DENIED, "got %lu\n", GetLastError());
     CloseHandle( handle2 );
     fileDeleted = GetFileAttributesA( buffer ) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -3801,7 +3784,6 @@ static void test_file_disposition_information(void)
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
     res = NtQueryInformationFile(handle2, &io, &fsi, sizeof(fsi), FileStandardInformation);
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
-    todo_wine
     ok(fsi.DeletePending, "Handle should be marked for deletion\n");
     fdi.DoDeleteFile = FALSE;
     res = NtSetInformationFile(handle2, &io, &fdi, sizeof(fdi), FileDispositionInformation);
@@ -3812,7 +3794,6 @@ static void test_file_disposition_information(void)
     CloseHandle(handle);
     CloseHandle(handle2);
     res = GetFileAttributesA( buffer );
-    todo_wine
     ok( res != INVALID_FILE_ATTRIBUTES, "expected file to exist\n" );
 
     /* pending delete flag is shared across handles (even after closing) */
@@ -3832,7 +3813,6 @@ static void test_file_disposition_information(void)
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
     res = NtQueryInformationFile(handle2, &io, &fsi, sizeof(fsi), FileStandardInformation);
     ok(res == STATUS_SUCCESS, "NtQueryInformationFile failed %lx\n", res);
-    todo_wine
     ok(fsi.DeletePending, "Handle should be marked for deletion\n");
     fdi.DoDeleteFile = FALSE;
     res = NtSetInformationFile(handle2, &io, &fdi, sizeof(fdi), FileDispositionInformation);
@@ -3843,7 +3823,6 @@ static void test_file_disposition_information(void)
     ok(!fsi.DeletePending, "Handle shouldn't be marked for deletion\n");
     CloseHandle(handle);
     res = GetFileAttributesA( buffer );
-    todo_wine
     ok( res != INVALID_FILE_ATTRIBUTES, "expected file to exist\n" );
 }
 
@@ -4512,7 +4491,7 @@ static void test_file_attribute_tag_information(void)
     memset(&info, 0x11, sizeof(info));
     status = pNtQueryInformationFile( h, &io, &info, sizeof(info), FileAttributeTagInformation );
     ok( status == STATUS_SUCCESS, "got %#lx\n", status );
-    todo_wine ok( info.FileAttributes == FILE_ATTRIBUTE_SYSTEM, "got attributes %#lx\n", info.FileAttributes );
+    ok( info.FileAttributes == FILE_ATTRIBUTE_SYSTEM, "got attributes %#lx\n", info.FileAttributes );
     ok( !info.ReparseTag, "got reparse tag %#lx\n", info.ReparseTag );
 
     fbi.FileAttributes = FILE_ATTRIBUTE_HIDDEN;
@@ -4522,7 +4501,7 @@ static void test_file_attribute_tag_information(void)
     memset(&info, 0x11, sizeof(info));
     status = pNtQueryInformationFile( h, &io, &info, sizeof(info), FileAttributeTagInformation );
     ok( status == STATUS_SUCCESS, "got %#lx\n", status );
-    todo_wine ok( info.FileAttributes == FILE_ATTRIBUTE_HIDDEN, "got attributes %#lx\n", info.FileAttributes );
+    ok( info.FileAttributes == FILE_ATTRIBUTE_HIDDEN, "got attributes %#lx\n", info.FileAttributes );
     ok( !info.ReparseTag, "got reparse tag %#lx\n", info.ReparseTag );
 
     CloseHandle( h );
@@ -4941,7 +4920,7 @@ static void test_query_volume_information_file(void)
     "expected %ld, got %Iu\n", (FIELD_OFFSET(FILE_FS_VOLUME_INFORMATION, VolumeLabel) + ffvi->VolumeLabelLength),
      io.Information);
 
-    todo_wine ok(ffvi->VolumeCreationTime.QuadPart != 0, "Missing VolumeCreationTime\n");
+    ok(ffvi->VolumeCreationTime.QuadPart != 0, "Missing VolumeCreationTime\n");
     ok(ffvi->VolumeSerialNumber != 0, "Missing VolumeSerialNumber\n");
     ok(ffvi->SupportsObjects == 1,"expected 1, got %d\n", ffvi->SupportsObjects);
     ok(ffvi->VolumeLabelLength == lstrlenW(ffvi->VolumeLabel) * sizeof(WCHAR), "got %ld\n", ffvi->VolumeLabelLength);
@@ -5903,7 +5882,6 @@ static void test_ioctl(void)
 
     SetEvent(event);
     status = pNtFsControlFile(file, event, NULL, NULL, &iosb, 0xdeadbeef, 0, 0, 0, 0);
-    todo_wine
     ok(status == STATUS_INVALID_DEVICE_REQUEST, "NtFsControlFile returned %lx\n", status);
     ok(!is_signaled(event), "event is signaled\n");
 
@@ -5913,7 +5891,6 @@ static void test_ioctl(void)
     memset(&iosb, 0x55, sizeof(iosb));
     status = pNtFsControlFile(file, NULL, NULL, NULL, &iosb, FSCTL_PIPE_PEEK, NULL, 0,
                              &peek_buf, sizeof(peek_buf));
-    todo_wine
     ok(status == STATUS_INVALID_DEVICE_REQUEST, "NtFsControlFile failed: %lx\n", status);
     ok(iosb.Status == 0x55555555, "iosb.Status = %lx\n", iosb.Status);
 
@@ -6165,7 +6142,7 @@ static void test_mailslot_name(void)
     memset(buffer, 0xcc, sizeof(buffer));
     ret = NtQueryInformationFile( server, &io, buffer,
             offsetof(FILE_NAME_INFORMATION, FileName[5]), FileNameInformation );
-    todo_wine ok(ret == STATUS_BUFFER_OVERFLOW, "got %#lx\n", ret);
+    ok(ret == STATUS_BUFFER_OVERFLOW, "got %#lx\n", ret);
     if (ret == STATUS_BUFFER_OVERFLOW)
     {
         ok(name->FileNameLength == 18, "got length %lu\n", name->FileNameLength);
@@ -6175,7 +6152,7 @@ static void test_mailslot_name(void)
 
     memset(buffer, 0xcc, sizeof(buffer));
     ret = NtQueryInformationFile( server, &io, buffer, sizeof(buffer), FileNameInformation );
-    todo_wine ok(!ret, "got %#lx\n", ret);
+    ok(!ret, "got %#lx\n", ret);
     if (!ret)
     {
         ok(name->FileNameLength == 18, "got length %lu\n", name->FileNameLength);
@@ -6190,7 +6167,7 @@ static void test_mailslot_name(void)
     ok(ret == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", ret);
 
     ret = NtQueryInformationFile( client, &io, buffer, sizeof(buffer), FileNameInformation );
-    todo_wine ok(ret == STATUS_INVALID_PARAMETER || !ret /* win8+ */, "got %#lx\n", ret);
+    ok(ret == STATUS_INVALID_PARAMETER || !ret /* win8+ */, "got %#lx\n", ret);
     if (!ret)
     {
         ok(name->FileNameLength == 18, "got length %lu\n", name->FileNameLength);
@@ -6208,7 +6185,7 @@ static void test_mailslot_name(void)
     ok(ret == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", ret);
 
     ret = NtQueryInformationFile( device, &io, buffer, sizeof(buffer), FileNameInformation );
-    todo_wine ok(ret == STATUS_INVALID_PARAMETER, "got %#lx\n", ret);
+    ok(ret == STATUS_INVALID_PARAMETER, "got %#lx\n", ret);
 
     CloseHandle( device );
 }
@@ -6365,7 +6342,7 @@ static void test_reparse_points(void)
     status = NtFsControlFile( handle, NULL, NULL, NULL, &io, FSCTL_GET_REPARSE_POINT, NULL, 0, buffer, 1 );
     ok( status == STATUS_NOT_A_REPARSE_POINT, "got %#lx\n", status );
     status = NtFsControlFile( handle, NULL, NULL, NULL, &io, FSCTL_SET_REPARSE_POINT, data, data_size, NULL, 0 );
-    todo_wine ok( status == STATUS_NOT_A_DIRECTORY, "got %#lx\n", status );
+    ok( status == STATUS_NOT_A_DIRECTORY, "got %#lx\n", status );
 
     status = NtSetInformationFile( handle, &io, &fdi, sizeof(fdi), FileDispositionInformation );
     ok( !status, "got %#lx\n", status );
@@ -6445,7 +6422,7 @@ static void test_reparse_points(void)
 
     status = NtCreateFile( &handle2, GENERIC_ALL, &attr, &io, NULL, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            FILE_OPEN_IF, FILE_DIRECTORY_FILE, NULL, 0 );
-    todo_wine ok( status == STATUS_OBJECT_NAME_INVALID, "got %#lx\n", status );
+    ok( status == STATUS_OBJECT_NAME_INVALID, "got %#lx\n", status );
     if (!status) NtClose( handle2 );
 
     status = NtCreateFile( &handle2, GENERIC_ALL, &attr, &io, NULL, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -6599,7 +6576,7 @@ static void test_reparse_points(void)
     RtlInitUnicodeString( &nameW, L"" );
     status = NtCreateFile( &subdir, GENERIC_ALL, &attr2, &io, NULL, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            FILE_OPEN_IF, 0, NULL, 0 );
-    todo_wine ok( status == STATUS_IO_REPARSE_DATA_INVALID, "got %#lx\n", status );
+    ok( status == STATUS_IO_REPARSE_DATA_INVALID, "got %#lx\n", status );
     if (!status)
     {
         status = NtSetInformationFile( subdir, &io, &fdi, sizeof(fdi), FileDispositionInformation );
@@ -6620,7 +6597,7 @@ static void test_reparse_points(void)
     RtlInitUnicodeString( &nameW, L"testreparse_dirlink" );
     status = NtCreateFile( &handle2, GENERIC_READ, &attr, &io, NULL, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            FILE_OPEN, 0, NULL, 0 );
-    todo_wine ok( status == STATUS_NOT_A_DIRECTORY || broken(!status) /* < Win10 1709 */, "got %#lx\n", status );
+    ok( status == STATUS_NOT_A_DIRECTORY || broken(!status) /* < Win10 1709 */, "got %#lx\n", status );
     if (!status) NtClose( handle2 );
 
     swprintf( path, ARRAY_SIZE(path), L"\\??\\%stestreparse_dirlink", temp_path );
@@ -6673,11 +6650,11 @@ static void test_reparse_points(void)
 
     data->ReparseTag = 3;
     status = NtFsControlFile( handle, NULL, NULL, NULL, &io, FSCTL_DELETE_REPARSE_POINT, data, sizeof(REPARSE_DATA_BUFFER), NULL, 0 );
-    todo_wine ok( status == STATUS_IO_REPARSE_TAG_MISMATCH, "got %#lx\n", status );
+    ok( status == STATUS_IO_REPARSE_TAG_MISMATCH, "got %#lx\n", status );
 
     data->ReparseTag = IO_REPARSE_TAG_MOUNT_POINT;
     status = NtFsControlFile( handle, NULL, NULL, NULL, &io, FSCTL_DELETE_REPARSE_POINT, data, sizeof(REPARSE_DATA_BUFFER), NULL, 0 );
-    todo_wine ok( !status, "got %#lx\n", status );
+    ok( !status, "got %#lx\n", status );
 
     status = NtFsControlFile( handle, NULL, NULL, NULL, &io, FSCTL_DELETE_REPARSE_POINT, data, sizeof(REPARSE_DATA_BUFFER), NULL, 0 );
     ok( status == STATUS_NOT_A_REPARSE_POINT, "got %#lx\n", status );
@@ -6697,7 +6674,7 @@ static void test_reparse_points(void)
 
     RtlInitUnicodeString( &nameW, L"testreparse_dirlink" );
     status = NtCreateFile( &handle2, GENERIC_ALL, &attr, &io, NULL, 0, 0, FILE_OPEN, 0, NULL, 0 );
-    todo_wine ok( status == STATUS_NOT_A_DIRECTORY || broken(!status) /* < Win10 1709 */, "got %#lx\n", status );
+    ok( status == STATUS_NOT_A_DIRECTORY || broken(!status) /* < Win10 1709 */, "got %#lx\n", status );
     if (!status) NtClose( handle2 );
 
     swprintf( path, ARRAY_SIZE(path), L"%stestreparse_dir2", temp_path );
@@ -6827,7 +6804,6 @@ static void test_reparse_points(void)
 
     data_size = init_reparse_custom( &guid_data, 0x1000beef );
     status = NtFsControlFile( handle, NULL, NULL, NULL, &io, FSCTL_SET_REPARSE_POINT, guid_data, data_size, NULL, 0 );
-    todo_wine_if( status == STATUS_DIRECTORY_NOT_EMPTY )
     ok( !status || broken(status == STATUS_DIRECTORY_NOT_EMPTY), "got %#lx\n", status );
 
     if (!status)
@@ -6840,7 +6816,7 @@ static void test_reparse_points(void)
 
         RtlInitUnicodeString( &nameW, L"testreparse_customdir" );
         status = NtOpenFile( &handle2, GENERIC_READ, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0 );
-        todo_wine ok( !status, "got %#lx\n", status );
+        ok( !status, "got %#lx\n", status );
 
         if (!status)
         {
@@ -6854,7 +6830,7 @@ static void test_reparse_points(void)
 
         RtlInitUnicodeString( &nameW, L"testreparse_customdir\\file" );
         status = NtOpenFile( &handle2, GENERIC_READ, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0 );
-        todo_wine ok( !status, "got %#lx\n", status );
+        ok( !status, "got %#lx\n", status );
         if (!status) NtClose( handle2 );
     }
 
@@ -7697,8 +7673,7 @@ static void test_root_directory(void)
         attr.RootDirectory = file;
         RtlInitUnicodeString( &string, tests[i].name );
         ret = NtOpenFile( &file, FILE_READ_ATTRIBUTES, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, 0 );
-        todo_wine_if (i == 8 || i == 10 || i == 13 || i == 14)
-            ok( ret == tests[i].status, "got %#lx\n", ret );
+        ok( ret == tests[i].status, "got %#lx\n", ret );
         if (!ret) NtClose( file );
 
         /* test FileRenameInformation */
@@ -7715,8 +7690,7 @@ static void test_root_directory(void)
         memcpy( rename_info->FileName, string.Buffer, string.Length );
         ret = NtSetInformationFile( temp_src, &io, rename_info,
                                     sizeof(FILE_RENAME_INFORMATION) + string.Length, FileRenameInformation );
-        todo_wine_if (i == 8 || i >= 11)
-            ok( ret == tests[i].rename_status, "got %#lx\n", ret );
+        ok( ret == tests[i].rename_status, "got %#lx\n", ret );
 
         CloseHandle( temp_src );
         ret = DeleteFileW( temp_path );

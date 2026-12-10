@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
+#include <unistd.h>
 
 #include "ntstatus.h"
 #include "windef.h"
@@ -61,6 +62,10 @@ struct pipe_end
     struct pipe_end     *connection; /* the other end of the pipe */
     process_id_t         client_pid; /* process that created the client */
     process_id_t         server_pid; /* process that created the server */
+    unsigned int         client_session_id;
+    unsigned int         server_session_id;
+    timeout_t            collect_data_time;
+    unsigned int         max_collection_count;
     data_size_t          buffer_size;/* size of buffered data that doesn't block caller */
     struct list          message_queue;
     struct async_queue   read_q;     /* read queue */
@@ -85,6 +90,8 @@ struct named_pipe
     unsigned int        insize;
     unsigned int        instances;
     timeout_t           timeout;
+    WCHAR              *name;
+    data_size_t         name_len;
     struct list         listeners;   /* list of servers listening on this pipe */
     struct async_queue  waiters;     /* list of clients waiting to connect */
 };
@@ -253,6 +260,9 @@ static const struct object_ops named_pipe_device_ops =
 static void named_pipe_device_file_dump( struct object *obj, int verbose );
 static struct fd *named_pipe_device_file_get_fd( struct object *obj );
 static WCHAR *named_pipe_device_file_get_full_name( struct object *obj, data_size_t max, data_size_t *len );
+static void named_pipe_device_read( struct fd *fd, struct async *async, file_pos_t pos );
+static void named_pipe_device_write( struct fd *fd, struct async *async, file_pos_t pos );
+static void named_pipe_device_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class );
 static void named_pipe_device_ioctl( struct fd *fd, ioctl_code_t code, struct async *async );
 static enum server_fd_type named_pipe_device_file_get_fd_type( struct fd *fd );
 static void named_pipe_device_file_destroy( struct object *obj );
@@ -271,7 +281,9 @@ static const struct object_ops named_pipe_device_file_ops =
 static const struct fd_ops named_pipe_device_fd_ops =
 {
     .get_fd_type   = named_pipe_device_file_get_fd_type,
-    .get_file_info = default_fd_get_file_info,
+    .read          = named_pipe_device_read,
+    .write         = named_pipe_device_write,
+    .get_file_info = named_pipe_device_get_file_info,
     .set_file_info = default_fd_set_file_info,
     .ioctl         = named_pipe_device_ioctl,
     .queue_async   = default_fd_queue_async,
@@ -302,7 +314,9 @@ static const struct object_ops named_pipe_dir_ops =
 
 static const struct fd_ops named_pipe_dir_fd_ops =
 {
-    .get_file_info = default_fd_get_file_info,
+    .read          = named_pipe_device_read,
+    .write         = named_pipe_device_write,
+    .get_file_info = named_pipe_device_get_file_info,
     .set_file_info = default_fd_set_file_info,
     .ioctl         = named_pipe_dir_ioctl,
     .queue_async   = default_fd_queue_async,
@@ -317,6 +331,7 @@ static bool named_pipe_init( struct object *obj, const void *init_data )
 {
     struct named_pipe *pipe = (struct named_pipe *)obj;
     const struct named_pipe_init_data *data = init_data;
+    const WCHAR *name;
 
     pipe->instances    = 0;
     pipe->insize       = data->insize;
@@ -325,6 +340,9 @@ static bool named_pipe_init( struct object *obj, const void *init_data )
     pipe->timeout      = data->timeout;
     pipe->message_mode = (data->flags & NAMED_PIPE_MESSAGE_STREAM_WRITE) != 0;
     pipe->sharing      = data->sharing;
+    name = get_object_name( obj, &pipe->name_len );
+    pipe->name = (name && pipe->name_len) ? memdup( name, pipe->name_len ) : NULL;
+    if (!pipe->name) pipe->name_len = 0;
     init_async_queue( &pipe->waiters );
     list_init( &pipe->listeners );
     return true;
@@ -363,6 +381,7 @@ static void named_pipe_destroy( struct object *obj)
     assert( list_empty( &pipe->listeners ) );
     assert( !pipe->instances );
     free_async_queue( &pipe->waiters );
+    free( pipe->name );
 }
 
 static struct fd *pipe_end_get_fd( struct object *obj )
@@ -715,8 +734,18 @@ static void pipe_end_get_file_info( struct fd *fd, obj_handle_t handle, unsigned
                 return;
             }
 
-            /* FIXME: We should be able to return on unlinked pipe */
-            if (!pipe || !(name = get_object_name( &pipe->obj, &name_len )))
+            if (!pipe)
+            {
+                set_error( STATUS_PIPE_DISCONNECTED );
+                return;
+            }
+            name = get_object_name( &pipe->obj, &name_len );
+            if (!name)
+            {
+                name = pipe->name;
+                name_len = pipe->name_len;
+            }
+            if (!name)
             {
                 set_error( STATUS_PIPE_DISCONNECTED );
                 return;
@@ -737,18 +766,18 @@ static void pipe_end_get_file_info( struct fd *fd, obj_handle_t handle, unsigned
             break;
         }
     case FilePipeInformation:
-    {
+        {
             FILE_PIPE_INFORMATION *pipe_info;
-
-            if (!(get_handle_access( current->process, handle) & FILE_READ_ATTRIBUTES))
-            {
-                set_error( STATUS_ACCESS_DENIED );
-                return;
-            }
 
             if (get_reply_max_size() < sizeof(*pipe_info))
             {
                 set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+
+            if (!(get_handle_access( current->process, handle) & FILE_READ_ATTRIBUTES))
+            {
+                set_error( STATUS_ACCESS_DENIED );
                 return;
             }
 
@@ -768,16 +797,17 @@ static void pipe_end_get_file_info( struct fd *fd, obj_handle_t handle, unsigned
     case FilePipeLocalInformation:
         {
             FILE_PIPE_LOCAL_INFORMATION *pipe_info;
-
-            if (!(get_handle_access( current->process, handle) & FILE_READ_ATTRIBUTES))
-            {
-                set_error( STATUS_ACCESS_DENIED );
-                return;
-            }
+            data_size_t peer_avail, write_quota;
 
             if (get_reply_max_size() < sizeof(*pipe_info))
             {
                 set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+
+            if (!(get_handle_access( current->process, handle) & FILE_READ_ATTRIBUTES))
+            {
+                set_error( STATUS_ACCESS_DENIED );
                 return;
             }
 
@@ -812,20 +842,42 @@ static void pipe_end_get_file_info( struct fd *fd, obj_handle_t handle, unsigned
             pipe_info->NamedPipeEnd        = pipe_end->obj.ops == &pipe_server_ops
                 ? FILE_PIPE_SERVER_END : FILE_PIPE_CLIENT_END;
 
-            pipe_info->WriteQuotaAvailable = pipe_info->NamedPipeEnd == FILE_PIPE_CLIENT_END
+            peer_avail = pipe_end->connection ? pipe_end_get_avail( pipe_end->connection ) : 0;
+            write_quota = pipe_info->NamedPipeEnd == FILE_PIPE_CLIENT_END
                 ? pipe_info->InboundQuota : pipe_info->OutboundQuota;
-                /* FIXME: Needs to be reduced by ReadDataAvailable at the other end of the pipe. */
+            pipe_info->WriteQuotaAvailable = write_quota > peer_avail ? write_quota - peer_avail : 0;
+            break;
+        }
+    case FilePipeRemoteInformation:
+        {
+            FILE_PIPE_REMOTE_INFORMATION *remote_info;
+
+            if (get_reply_max_size() < sizeof(*remote_info))
+            {
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+
+            if (!(get_handle_access( current->process, handle ) & FILE_READ_ATTRIBUTES))
+            {
+                set_error( STATUS_ACCESS_DENIED );
+                return;
+            }
+
+            if (!pipe)
+            {
+                set_error( STATUS_PIPE_DISCONNECTED );
+                return;
+            }
+
+            if (!(remote_info = set_reply_data_size( sizeof(*remote_info) ))) return;
+            remote_info->CollectDataTime.QuadPart = pipe_end->collect_data_time;
+            remote_info->MaximumCollectionCount   = pipe_end->max_collection_count;
             break;
         }
     case FileStandardInformation:
         {
             FILE_STANDARD_INFORMATION *std_info;
-
-            if (!(get_handle_access( current->process, handle) & FILE_READ_ATTRIBUTES))
-            {
-                set_error( STATUS_ACCESS_DENIED );
-                return;
-            }
 
             if (get_reply_max_size() < sizeof(*std_info))
             {
@@ -842,8 +894,8 @@ static void pipe_end_get_file_info( struct fd *fd, obj_handle_t handle, unsigned
             if (!(std_info = set_reply_data_size( sizeof(*std_info) ))) return;
             std_info->AllocationSize.QuadPart = pipe->outsize + pipe->insize;
             std_info->EndOfFile.QuadPart      = pipe_end_get_avail( pipe_end );
-            std_info->NumberOfLinks           = 1; /* FIXME */
-            std_info->DeletePending           = 0; /* FIXME */
+            std_info->NumberOfLinks           = 1;
+            std_info->DeletePending           = 1;
             std_info->Directory               = 0;
             break;
         }
@@ -886,6 +938,26 @@ static void pipe_end_set_file_info( struct fd *fd, struct async *async, unsigned
         }
         break;
 
+    case FilePipeRemoteInformation:
+        {
+            const FILE_PIPE_REMOTE_INFORMATION *info = get_req_data();
+
+            if (get_req_data_size() < sizeof(*info))
+            {
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+            }
+            else if (!pipe_end->pipe)
+            {
+                set_error( STATUS_PIPE_DISCONNECTED );
+            }
+            else
+            {
+                pipe_end->collect_data_time    = info->CollectDataTime.QuadPart;
+                pipe_end->max_collection_count = info->MaximumCollectionCount;
+            }
+        }
+        break;
+
     default:
         default_fd_set_file_info( fd, async, info_class );
     }
@@ -918,6 +990,47 @@ static void pipe_end_get_volume_info( struct fd *fd, struct async *async, unsign
 {
     switch (info_class)
     {
+    case FileFsVolumeInformation:
+        {
+            static const WCHAR labelW[] = {'N','a','m','e','d','P','i','p','e'};
+            data_size_t min_size = offsetof( FILE_FS_VOLUME_INFORMATION, VolumeLabel );
+            data_size_t reply_size = min_size + sizeof(labelW);
+            FILE_FS_VOLUME_INFORMATION *info;
+
+            if (get_reply_max_size() < min_size)
+            {
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+            if (reply_size > get_reply_max_size())
+            {
+                reply_size = get_reply_max_size();
+                set_error( STATUS_BUFFER_OVERFLOW );
+            }
+            if (!(info = set_reply_data_size( reply_size ))) return;
+            info->VolumeCreationTime.QuadPart = 0;
+            info->VolumeSerialNumber          = 0;
+            info->VolumeLabelLength           = sizeof(labelW);
+            info->SupportsObjects             = FALSE;
+            if (reply_size > min_size)
+                memcpy( info->VolumeLabel, labelW, reply_size - min_size );
+            break;
+        }
+    case FileFsSizeInformation:
+        {
+            FILE_FS_SIZE_INFORMATION *info;
+            if (get_reply_max_size() < sizeof(*info))
+            {
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+            if (!(info = set_reply_data_size( sizeof(*info) ))) return;
+            info->TotalAllocationUnits.QuadPart     = 0;
+            info->AvailableAllocationUnits.QuadPart = 0;
+            info->SectorsPerAllocationUnit          = 1;
+            info->BytesPerSector                    = 1;
+            break;
+        }
     case FileFsDeviceInformation:
         {
             static const FILE_FS_DEVICE_INFORMATION device_info =
@@ -928,11 +1041,52 @@ static void pipe_end_get_volume_info( struct fd *fd, struct async *async, unsign
             if (get_reply_max_size() >= sizeof(device_info))
                 set_reply_data( &device_info, sizeof(device_info) );
             else
-                set_error( STATUS_BUFFER_TOO_SMALL );
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+            break;
+        }
+    case FileFsAttributeInformation:
+        {
+            static const WCHAR npfsW[] = {'N','P','F','S'};
+            data_size_t min_size = offsetof( FILE_FS_ATTRIBUTE_INFORMATION, FileSystemName );
+            data_size_t reply_size = min_size + sizeof(npfsW);
+            FILE_FS_ATTRIBUTE_INFORMATION *info;
+
+            if (get_reply_max_size() < min_size)
+            {
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+            if (reply_size > get_reply_max_size())
+            {
+                reply_size = get_reply_max_size();
+                set_error( STATUS_BUFFER_OVERFLOW );
+            }
+            if (!(info = set_reply_data_size( reply_size ))) return;
+            info->FileSystemAttributes       = FILE_CASE_PRESERVED_NAMES;
+            info->MaximumComponentNameLength = 255;
+            info->FileSystemNameLength       = sizeof(npfsW);
+            if (reply_size > min_size)
+                memcpy( info->FileSystemName, npfsW, reply_size - min_size );
+            break;
+        }
+    case FileFsFullSizeInformation:
+        {
+            FILE_FS_FULL_SIZE_INFORMATION *info;
+            if (get_reply_max_size() < sizeof(*info))
+            {
+                set_error( STATUS_INFO_LENGTH_MISMATCH );
+                return;
+            }
+            if (!(info = set_reply_data_size( sizeof(*info) ))) return;
+            info->TotalAllocationUnits.QuadPart           = 0;
+            info->CallerAvailableAllocationUnits.QuadPart = 0;
+            info->ActualAvailableAllocationUnits.QuadPart = 0;
+            info->SectorsPerAllocationUnit                = 1;
+            info->BytesPerSector                          = 1;
             break;
         }
     default:
-        set_error( STATUS_NOT_IMPLEMENTED );
+        set_error( STATUS_INVALID_INFO_CLASS );
     }
 }
 
@@ -1190,7 +1344,7 @@ static void pipe_end_peek( struct pipe_end *pipe_end )
     if (!(buffer = set_reply_data_size( offsetof( FILE_PIPE_PEEK_BUFFER, Data[reply_size] )))) return;
     buffer->NamedPipeState    = pipe_end->state;
     buffer->ReadDataAvailable = avail;
-    buffer->NumberOfMessages  = 0;  /* FIXME */
+    buffer->NumberOfMessages  = pipe_end->pipe->message_mode ? list_count( &pipe_end->message_queue ) : 0;
     buffer->MessageLength     = message_length;
 
     if (reply_size)
@@ -1250,6 +1404,7 @@ static void pipe_end_get_connection_attribute( struct pipe_end *pipe_end )
 {
     const char *attr = get_req_data();
     data_size_t value_size, attr_size = get_req_data_size();
+    WCHAR comp_name[256];
     void *value;
 
     if (attr_size == sizeof("ClientProcessId") && !memcmp( attr, "ClientProcessId", attr_size ))
@@ -1261,6 +1416,32 @@ static void pipe_end_get_connection_attribute( struct pipe_end *pipe_end )
     {
         value = &pipe_end->server_pid;
         value_size = sizeof(pipe_end->server_pid);
+    }
+    else if (attr_size == sizeof("ClientSessionId") && !memcmp( attr, "ClientSessionId", attr_size ))
+    {
+        value = &pipe_end->client_session_id;
+        value_size = sizeof(pipe_end->client_session_id);
+    }
+    else if (attr_size == sizeof("ServerSessionId") && !memcmp( attr, "ServerSessionId", attr_size ))
+    {
+        value = &pipe_end->server_session_id;
+        value_size = sizeof(pipe_end->server_session_id);
+    }
+    else if (attr_size == sizeof("ClientComputerName") && !memcmp( attr, "ClientComputerName", attr_size ))
+    {
+        char host[256];
+        size_t i, len = 0;
+
+        if (!gethostname( host, sizeof(host) - 1 ))
+        {
+            host[sizeof(host) - 1] = 0;
+            for (i = 0; host[i] && host[i] != '.' && i < ARRAY_SIZE(comp_name) - 1; i++)
+                comp_name[i] = (unsigned char)host[i];
+            len = i;
+        }
+        comp_name[len] = 0;
+        value = comp_name;
+        value_size = (len + 1) * sizeof(WCHAR);
     }
     else
     {
@@ -1391,6 +1572,12 @@ static void init_pipe_end( struct pipe_end *pipe_end, struct named_pipe *pipe,
     pipe_end->fd = NULL;
     pipe_end->flags = pipe_flags;
     pipe_end->connection = NULL;
+    pipe_end->client_pid = 0;
+    pipe_end->server_pid = 0;
+    pipe_end->client_session_id = 0;
+    pipe_end->server_session_id = 0;
+    pipe_end->collect_data_time = 0;
+    pipe_end->max_collection_count = 0;
     pipe_end->buffer_size = buffer_size;
     init_async_queue( &pipe_end->read_q );
     init_async_queue( &pipe_end->write_q );
@@ -1410,6 +1597,7 @@ static struct pipe_server *create_pipe_server( struct named_pipe *pipe, unsigned
     init_pipe_end( &server->pipe_end, pipe, pipe_flags, pipe->insize );
     server->pipe_end.state = FILE_PIPE_LISTENING_STATE;
     server->pipe_end.server_pid = get_process_id( current->process );
+    server->pipe_end.server_session_id = current->process->token ? token_get_session_id( current->process->token ) : 0;
     init_async_queue( &server->listen_q );
 
     list_add_tail( &pipe->listeners, &server->entry );
@@ -1435,6 +1623,7 @@ static struct pipe_end *create_pipe_client( struct named_pipe *pipe, data_size_t
     init_pipe_end( client, pipe, 0, buffer_size );
     client->state = FILE_PIPE_CONNECTED_STATE;
     client->client_pid = get_process_id( current->process );
+    client->client_session_id = current->process->token ? token_get_session_id( current->process->token ) : 0;
 
     client->fd = alloc_pseudo_fd( &pipe_client_fd_ops, &client->obj, options );
     if (!client->fd)
@@ -1491,10 +1680,39 @@ static struct object *named_pipe_open_file( struct object *obj, unsigned int acc
         server->pipe_end.connection = client;
         client->connection = &server->pipe_end;
         server->pipe_end.client_pid = client->client_pid;
+        server->pipe_end.client_session_id = client->client_session_id;
         client->server_pid = server->pipe_end.server_pid;
+        client->server_session_id = server->pipe_end.server_session_id;
         list_remove( &server->entry );
     }
     return &client->obj;
+}
+
+static void named_pipe_device_read( struct fd *fd, struct async *async, file_pos_t pos )
+{
+    set_error( STATUS_INVALID_PARAMETER );
+}
+
+static void named_pipe_device_write( struct fd *fd, struct async *async, file_pos_t pos )
+{
+    set_error( STATUS_INVALID_PARAMETER );
+}
+
+static void named_pipe_device_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class )
+{
+    switch (info_class)
+    {
+    case FileNameInformation:
+        if (get_reply_max_size() < sizeof(FILE_NAME_INFORMATION))
+        {
+            set_error( STATUS_INFO_LENGTH_MISMATCH );
+            return;
+        }
+        set_error( STATUS_INVALID_PARAMETER );
+        break;
+    default:
+        default_fd_get_file_info( fd, handle, info_class );
+    }
 }
 
 static void named_pipe_device_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
@@ -1512,8 +1730,16 @@ static void named_pipe_device_ioctl( struct fd *fd, ioctl_code_t code, struct as
         set_error( STATUS_PIPE_DISCONNECTED );
         return;
 
+    case FSCTL_PIPE_PEEK:
+    case FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE:
     case FSCTL_PIPE_QUERY_CLIENT_PROCESS:
         set_error( STATUS_INVALID_PARAMETER );
+        return;
+
+    case FSCTL_PIPE_ASSIGN_EVENT:
+    case FSCTL_PIPE_QUERY_EVENT:
+    case FSCTL_PIPE_SET_CLIENT_PROCESS:
+        set_error( STATUS_NOT_SUPPORTED );
         return;
 
     default:
@@ -1597,6 +1823,18 @@ DECL_HANDLER(create_named_pipe)
             return;
         }
         if (!(params.root = get_handle_obj( current->process, params.objattr->rootdir, 0, NULL ))) return;
+        if (params.root->ops != &named_pipe_dir_ops)
+        {
+            release_object( params.root );
+            set_error( STATUS_OBJECT_NAME_INVALID );
+            return;
+        }
+        if (req->disposition == FILE_OPEN)
+        {
+            release_object( params.root );
+            set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+            return;
+        }
     }
 
     switch (req->disposition)
@@ -1617,9 +1855,47 @@ DECL_HANDLER(create_named_pipe)
     }
 
     if (params.root) release_object( params.root );
-    if (!pipe) return;
+    if (!pipe)
+    {
+        if (get_error() == STATUS_OBJECT_TYPE_MISMATCH)
+            set_error( STATUS_OBJECT_NAME_INVALID );
+        return;
+    }
 
-    if (!reply->created)
+    if (reply->created)
+    {
+        if (!pipe->obj.sd)
+        {
+            struct token *token = current->token ? current->token : current->process->token;
+            if (token)
+            {
+                const struct sid *owner = token_get_owner( token );
+                const struct sid *group = token_get_primary_group( token );
+                const struct acl *dacl = token_get_default_dacl( token );
+                size_t owner_len = owner ? sid_len( owner ) : 0;
+                size_t group_len = group ? sid_len( group ) : 0;
+                size_t dacl_len = dacl ? dacl->size : 0;
+                struct security_descriptor *sd = mem_alloc( sizeof(*sd) + owner_len + group_len + dacl_len );
+                if (sd)
+                {
+                    char *ptr = (char *)(sd + 1);
+                    sd->control = SE_SELF_RELATIVE |
+                        (owner_len ? SE_OWNER_DEFAULTED : 0) |
+                        (group_len ? SE_GROUP_DEFAULTED : 0) |
+                        (dacl_len ? (SE_DACL_PRESENT | SE_DACL_DEFAULTED) : 0);
+                    sd->owner_len = owner_len;
+                    sd->group_len = group_len;
+                    sd->sacl_len  = 0;
+                    sd->dacl_len  = dacl_len;
+                    if (owner_len) { memcpy( ptr, owner, owner_len ); ptr += owner_len; }
+                    if (group_len) { memcpy( ptr, group, group_len ); ptr += group_len; }
+                    if (dacl_len)  { memcpy( ptr, dacl, dacl_len ); }
+                    pipe->obj.sd = sd;
+                }
+            }
+        }
+    }
+    else
     {
         if (pipe->maxinstances <= pipe->instances)
         {
@@ -1627,7 +1903,7 @@ DECL_HANDLER(create_named_pipe)
             release_object( pipe );
             return;
         }
-        if (pipe->sharing != req->sharing || req->disposition == FILE_CREATE)
+        if (pipe->sharing != req->sharing || req->disposition == FILE_CREATE || params.sd)
         {
             set_error( STATUS_ACCESS_DENIED );
             release_object( pipe );

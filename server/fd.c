@@ -2499,6 +2499,8 @@ static int xattr_fremove( int filedes, const char *name )
 
 static void set_reparse_point( struct fd *fd, struct async *async )
 {
+    const REPARSE_DATA_BUFFER *data = get_req_data();
+    data_size_t data_size = get_req_data_size();
     char *reparse_name;
     struct stat st;
     size_t len;
@@ -2509,19 +2511,60 @@ static void set_reparse_point( struct fd *fd, struct async *async )
         return;
     }
 
+    if (data_size < offsetof( REPARSE_DATA_BUFFER, GenericReparseBuffer ))
+    {
+        set_error( STATUS_INVALID_BUFFER_SIZE );
+        return;
+    }
+
+    if (!data->ReparseTag)
+    {
+        set_error( STATUS_IO_REPARSE_TAG_INVALID );
+        return;
+    }
+
     if (fstat( fd->unix_fd, &st ) == -1)
     {
         file_set_error();
         return;
     }
 
-    if (S_ISDIR(st.st_mode) && !is_dir_empty( fd->unix_fd ))
+    if (data->ReparseTag == IO_REPARSE_TAG_MOUNT_POINT)
+    {
+        if (!S_ISDIR(st.st_mode))
+        {
+            set_error( STATUS_NOT_A_DIRECTORY );
+            return;
+        }
+        if (data_size < offsetof( REPARSE_DATA_BUFFER, MountPointReparseBuffer.PathBuffer ) ||
+            !data->MountPointReparseBuffer.SubstituteNameLength)
+        {
+            set_error( STATUS_IO_REPARSE_DATA_INVALID );
+            return;
+        }
+    }
+    else if (data->ReparseTag == IO_REPARSE_TAG_SYMLINK)
+    {
+        if (!S_ISDIR(st.st_mode) && st.st_size > 0)
+        {
+            set_error( STATUS_IO_REPARSE_DATA_INVALID );
+            return;
+        }
+        if (data_size < offsetof( REPARSE_DATA_BUFFER, SymbolicLinkReparseBuffer.PathBuffer ) ||
+            !data->SymbolicLinkReparseBuffer.SubstituteNameLength)
+        {
+            set_error( STATUS_IO_REPARSE_DATA_INVALID );
+            return;
+        }
+    }
+
+    if (S_ISDIR(st.st_mode) && !(data->ReparseTag & 0x10000000) && !is_dir_empty( fd->unix_fd ))
     {
         set_error( STATUS_DIRECTORY_NOT_EMPTY );
         return;
     }
 
-    if (xattr_fset( fd->unix_fd, XATTR_REPARSE, get_req_data(), get_req_data_size() ) < 0)
+    if (xattr_fset( fd->unix_fd, XATTR_REPARSE, data, data_size ) < 0)
     {
         file_set_error();
         return;
@@ -2532,18 +2575,36 @@ static void set_reparse_point( struct fd *fd, struct async *async )
     {
         /* we are adding a reparse point where there previously was not one;
          * move the file out of the way so open attempts will fail */
+        char *old_name = fd->unix_name;
+        struct fd *other;
 
         if (!(reparse_name = mem_alloc( len + 2 ))) return;
-        memcpy( reparse_name, fd->unix_name, len );
+        memcpy( reparse_name, old_name, len );
         strcpy( reparse_name + len, "?" );
 
-        if (rename( fd->unix_name, reparse_name ))
+        if (rename( old_name, reparse_name ))
         {
             free( reparse_name );
             return;
         }
-        free( fd->unix_name );
         fd->closed->unix_name = fd->unix_name = reparse_name;
+        if (fd->inode)
+        {
+            LIST_FOR_EACH_ENTRY( other, &fd->inode->open, struct fd, inode_entry )
+            {
+                char *dup;
+                if (other == fd || !other->unix_name || strcmp( other->unix_name, old_name )) continue;
+                dup = mem_alloc( len + 2 );
+                if (dup)
+                {
+                    memcpy( dup, reparse_name, len + 2 );
+                    free( other->unix_name );
+                    other->unix_name = dup;
+                    if (other->closed) other->closed->unix_name = dup;
+                }
+            }
+        }
+        free( old_name );
     }
 }
 
@@ -2628,6 +2689,21 @@ static void delete_reparse_point( struct fd *fd, struct async *async )
         return;
     }
 
+    {
+        char existing[MAXIMUM_REPARSE_DATA_BUFFER_SIZE];
+        int ret = xattr_fget( fd->unix_fd, XATTR_REPARSE, existing, sizeof(existing) );
+        if (ret >= (int)sizeof(ULONG))
+        {
+            ULONG existing_tag;
+            memcpy( &existing_tag, existing, sizeof(existing_tag) );
+            if (existing_tag != data->ReparseTag)
+            {
+                set_error( STATUS_IO_REPARSE_TAG_MISMATCH );
+                return;
+            }
+        }
+    }
+
     if (!(base_name = mem_alloc( len )))
         return;
     memcpy( base_name, fd->unix_name, len - 1 );
@@ -2640,8 +2716,29 @@ static void delete_reparse_point( struct fd *fd, struct async *async )
         return;
     }
 
-    free( fd->unix_name );
-    fd->closed->unix_name = fd->unix_name = base_name;
+    {
+        char *old_name = fd->unix_name;
+        struct fd *other;
+
+        fd->closed->unix_name = fd->unix_name = base_name;
+        if (fd->inode)
+        {
+            LIST_FOR_EACH_ENTRY( other, &fd->inode->open, struct fd, inode_entry )
+            {
+                char *dup;
+                if (other == fd || !other->unix_name || strcmp( other->unix_name, old_name )) continue;
+                dup = mem_alloc( len );
+                if (dup)
+                {
+                    memcpy( dup, base_name, len );
+                    free( other->unix_name );
+                    other->unix_name = dup;
+                    if (other->closed) other->closed->unix_name = dup;
+                }
+            }
+        }
+        free( old_name );
+    }
 
     xattr_fremove( fd->unix_fd, XATTR_REPARSE );
 }

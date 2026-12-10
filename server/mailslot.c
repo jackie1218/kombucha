@@ -58,6 +58,9 @@ struct mailslot
     struct fd          *fd;
     unsigned int        max_msgsize;
     timeout_t           read_timeout;
+    int                 closed;
+    WCHAR              *name;
+    data_size_t         name_len;
     struct list         writers;
     struct list         messages;
     struct async_queue  read_q;
@@ -79,6 +82,7 @@ static WCHAR *mailslot_get_full_name( struct object *obj, data_size_t max, data_
 static int mailslot_link_name( struct object *obj, struct object_name *name, struct object *parent );
 static struct object *mailslot_open_file( struct object *obj, unsigned int access,
                                           unsigned int sharing, unsigned int options );
+static int mailslot_close_handle( struct object *obj, struct process *process, obj_handle_t handle );
 static void mailslot_destroy( struct object * );
 
 static const struct object_ops mailslot_ops =
@@ -93,6 +97,7 @@ static const struct object_ops mailslot_ops =
     .get_full_name = mailslot_get_full_name,
     .link_name     = mailslot_link_name,
     .open_file     = mailslot_open_file,
+    .close_handle  = mailslot_close_handle,
     .destroy       = mailslot_destroy,
 };
 
@@ -141,13 +146,14 @@ static const struct object_ops mail_writer_ops =
 static enum server_fd_type mail_writer_get_fd_type( struct fd *fd );
 static void mail_writer_read( struct fd *fd, struct async *async, file_pos_t pos );
 static void mail_writer_write( struct fd *fd, struct async *async, file_pos_t pos );
+static void mail_writer_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class );
 
 static const struct fd_ops mail_writer_fd_ops =
 {
     .get_fd_type   = mail_writer_get_fd_type,
     .read          = mail_writer_read,
     .write         = mail_writer_write,
-    .get_file_info = default_fd_get_file_info,
+    .get_file_info = mail_writer_get_file_info,
     .set_file_info = default_fd_set_file_info,
     .ioctl         = default_fd_ioctl,
     .queue_async   = default_fd_queue_async,
@@ -191,6 +197,7 @@ static struct fd *mailslot_device_file_get_fd( struct object *obj );
 static WCHAR *mailslot_device_file_get_full_name( struct object *obj, data_size_t max, data_size_t *len );
 static void mailslot_device_file_destroy( struct object *obj );
 static enum server_fd_type mailslot_device_file_get_fd_type( struct fd *fd );
+static void mailslot_device_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class );
 
 static const struct object_ops mailslot_device_file_ops =
 {
@@ -206,7 +213,7 @@ static const struct object_ops mailslot_device_file_ops =
 static const struct fd_ops mailslot_device_fd_ops =
 {
     .get_fd_type   = mailslot_device_file_get_fd_type,
-    .get_file_info = default_fd_get_file_info,
+    .get_file_info = mailslot_device_get_file_info,
     .set_file_info = default_fd_set_file_info,
     .ioctl         = default_fd_ioctl,
     .queue_async   = default_fd_queue_async,
@@ -231,9 +238,22 @@ static void mailslot_destroy( struct object *obj)
     }
 
     free_async_queue( &mailslot->read_q );
+    free( mailslot->name );
 
     assert( mailslot->fd );
     release_object( mailslot->fd );
+}
+
+static int mailslot_close_handle( struct object *obj, struct process *process, obj_handle_t handle )
+{
+    struct mailslot *mailslot = (struct mailslot *)obj;
+
+    if (obj->handle_count == 1)
+    {
+        mailslot->closed = 1;
+        unlink_named_object( obj );
+    }
+    return 1;
 }
 
 static void mailslot_dump( struct object *obj, int verbose )
@@ -249,11 +269,16 @@ static bool mailslot_init( struct object *obj, const void *init_data )
 {
     struct mailslot *mailslot = (struct mailslot *)obj;
     const struct mailslot_init_data *data = init_data;
+    const WCHAR *name;
 
     if (!(mailslot->fd = alloc_pseudo_fd( &mailslot_fd_ops, &mailslot->obj, data->options ))) return false;
 
     mailslot->max_msgsize = data->max_msgsize;
     mailslot->read_timeout = data->read_timeout;
+    mailslot->closed = 0;
+    name = get_object_name( obj, &mailslot->name_len );
+    mailslot->name = (name && mailslot->name_len) ? memdup( name, mailslot->name_len ) : NULL;
+    if (!mailslot->name) mailslot->name_len = 0;
     list_init( &mailslot->writers );
     list_init( &mailslot->messages );
     init_async_queue( &mailslot->read_q );
@@ -310,12 +335,53 @@ static void mailslot_write( struct fd *fd, struct async *async, file_pos_t pos )
     set_error( STATUS_INVALID_PARAMETER );
 }
 
+static void mailslot_fill_name_info( struct mailslot *mailslot )
+{
+    FILE_NAME_INFORMATION *name_info;
+    data_size_t name_len, reply_size;
+    const WCHAR *name;
+
+    if (get_reply_max_size() < sizeof(*name_info))
+    {
+        set_error( STATUS_INFO_LENGTH_MISMATCH );
+        return;
+    }
+
+    name = get_object_name( &mailslot->obj, &name_len );
+    if (!name)
+    {
+        name = mailslot->name;
+        name_len = mailslot->name_len;
+    }
+    if (!name)
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
+    }
+
+    reply_size = offsetof( FILE_NAME_INFORMATION, FileName[name_len / sizeof(WCHAR) + 1] );
+    if (reply_size > get_reply_max_size())
+    {
+        reply_size = get_reply_max_size();
+        set_error( STATUS_BUFFER_OVERFLOW );
+    }
+
+    if (!(name_info = set_reply_data_size( reply_size ))) return;
+    name_info->FileNameLength = name_len + sizeof(WCHAR);
+    name_info->FileName[0] = '\\';
+    reply_size -= offsetof( FILE_NAME_INFORMATION, FileName[1] );
+    if (reply_size) memcpy( &name_info->FileName[1], name, reply_size );
+}
+
 static void mailslot_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class )
 {
     struct mailslot *mailslot = get_fd_user( fd );
 
     switch (info_class)
     {
+    case FileNameInformation:
+        mailslot_fill_name_info( mailslot );
+        break;
     case FileMailslotQueryInformation:
         {
             FILE_MAILSLOT_QUERY_INFORMATION *info;
@@ -541,6 +607,23 @@ static enum server_fd_type mailslot_device_file_get_fd_type( struct fd *fd )
     return FD_TYPE_DEVICE;
 }
 
+static void mailslot_device_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class )
+{
+    switch (info_class)
+    {
+    case FileNameInformation:
+        if (get_reply_max_size() < sizeof(FILE_NAME_INFORMATION))
+        {
+            set_error( STATUS_INFO_LENGTH_MISMATCH );
+            return;
+        }
+        set_error( STATUS_INVALID_PARAMETER );
+        break;
+    default:
+        default_fd_get_file_info( fd, handle, info_class );
+    }
+}
+
 static void mail_writer_dump( struct object *obj, int verbose )
 {
     fprintf( stderr, "Mailslot writer\n" );
@@ -571,12 +654,38 @@ static void mail_writer_write( struct fd *fd, struct async *async, file_pos_t po
     struct mailslot_message *message;
     data_size_t size;
 
+    if (writer->mailslot->closed)
+    {
+        set_error( STATUS_FILE_FORCED_CLOSED );
+        return;
+    }
+    size = get_req_data_size();
+    if (writer->mailslot->max_msgsize && size > writer->mailslot->max_msgsize)
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
+    }
+
     if (!(message = mem_alloc( sizeof(*message) ))) return;
     message->iosb = async_get_iosb( async );
     size = message->iosb->in_size;
     list_add_tail( &writer->mailslot->messages, &message->entry );
     reselect_mailslot( writer->mailslot );
     async_request_complete( async, STATUS_SUCCESS, size, 0, NULL );
+}
+
+static void mail_writer_get_file_info( struct fd *fd, obj_handle_t handle, unsigned int info_class )
+{
+    struct mail_writer *writer = get_fd_user( fd );
+
+    switch (info_class)
+    {
+    case FileNameInformation:
+        mailslot_fill_name_info( writer->mailslot );
+        break;
+    default:
+        default_fd_get_file_info( fd, handle, info_class );
+    }
 }
 
 static struct fd *mail_writer_get_fd( struct object *obj )

@@ -576,7 +576,7 @@ void async_set_result( struct object *obj, unsigned int status, apc_param_t tota
          * note that we check the IOSB status here, not the initial status */
         if (async->pending || !NT_ERROR( status ))
         {
-            if (async->data.apc)
+            if (async->data.apc && !(async->blocking && status == STATUS_CANCELLED))
             {
                 union apc_call data;
                 memset( &data, 0, sizeof(data) );
@@ -588,14 +588,15 @@ void async_set_result( struct object *obj, unsigned int status, apc_param_t tota
                 data.user.args[2] = 0;
                 thread_queue_apc( NULL, async->thread, NULL, &data );
             }
-            else if (async->data.apc_context && (async->pending ||
+            else if (!async->data.apc && async->data.apc_context && (async->pending ||
                      !(async->comp_flags & FILE_SKIP_COMPLETION_PORT_ON_SUCCESS)))
             {
                 add_async_completion( async, async->data.apc_context, status, total );
             }
 
             if (async->event) set_event( async->event );
-            else if (async->fd && !async->is_system) set_fd_signaled( async->fd, 1 );
+            if ((!async->event || async->blocking) && async->fd && !async->is_system)
+                set_fd_signaled( async->fd, 1 );
         }
 
         if (!async->signaled)

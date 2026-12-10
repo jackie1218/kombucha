@@ -816,13 +816,12 @@ NTSTATUS WINAPI wow64_NtRemoveIoCompletionEx( UINT *args )
     ULONG i;
     FILE_IO_COMPLETION_INFORMATION *info;
 
-    if (!count) return STATUS_INVALID_PARAMETER;
+    if (!count || count > 0x07ffffff) return STATUS_INVALID_PARAMETER;
 
     info = Wow64AllocateTemp( count * sizeof(*info) );
 
     status = NtRemoveIoCompletionEx( handle, info, count, written, timeout, alertable );
-    if (NT_SUCCESS(status) && status != STATUS_TIMEOUT &&
-        status != STATUS_USER_APC && status != STATUS_ALERTED && written)
+    if (!status && written)
     {
         ULONG n = min( *written, count );
         for (i = 0; i < n; i++)
