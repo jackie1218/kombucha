@@ -185,6 +185,7 @@
 @ stdcall -syscall NtConvertBetweenAuxiliaryCounterAndPerformanceCounter(long ptr ptr ptr)
 @ stdcall -syscall=0x00a6 NtCreateDebugObject(ptr long ptr long)
 @ stdcall -syscall NtCreateDirectoryObject(ptr long ptr)
+@ stdcall -syscall NtCreateDirectoryObjectEx(ptr long ptr long long)
 @ stdcall -syscall=0x0048 NtCreateEvent(ptr long ptr long long)
 # @ stub NtCreateEventPair
 @ stdcall -syscall=0x0055 NtCreateFile(ptr long ptr ptr ptr long long long long ptr long)
@@ -1273,6 +1274,7 @@
 @ stdcall -private ZwConvertBetweenAuxiliaryCounterAndPerformanceCounter(long ptr ptr ptr) NtConvertBetweenAuxiliaryCounterAndPerformanceCounter
 @ stdcall -private ZwCreateDebugObject(ptr long ptr long) NtCreateDebugObject
 @ stdcall -private ZwCreateDirectoryObject(ptr long ptr) NtCreateDirectoryObject
+@ stdcall -private ZwCreateDirectoryObjectEx(ptr long ptr long long) NtCreateDirectoryObjectEx
 @ stdcall -private ZwCreateEvent(ptr long ptr long long) NtCreateEvent
 # @ stub ZwCreateEventPair
 @ stdcall -private ZwCreateFile(ptr long ptr ptr ptr long long long long ptr long) NtCreateFile

@@ -148,6 +148,8 @@ struct object
     struct object_name       *name;
     struct security_descriptor *sd;
     unsigned int              is_permanent:1;
+    unsigned int              is_exclusive:1;
+    timeout_t                 creation_time;
 #ifdef DEBUG_OBJECTS
     struct list               obj_list;
 #endif

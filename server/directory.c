@@ -86,11 +86,15 @@ struct directory
 {
     struct object     obj;        /* object header */
     struct namespace *entries;    /* directory's name space */
+    struct directory *shadow;     /* optional shadow directory for fallback lookup */
+    unsigned int      flags;      /* creation flags */
 };
 
 struct directory_init_data
 {
-    unsigned int hash_size;
+    unsigned int      hash_size;
+    struct directory *shadow;
+    unsigned int      flags;
 };
 
 static void directory_dump( struct object *obj, int verbose );
@@ -169,7 +173,15 @@ static bool directory_init( struct object *obj, const void *init_data )
     struct directory *dir = (struct directory *)obj;
     const struct directory_init_data *data = init_data;
 
-    return !!(dir->entries = create_namespace( data->hash_size ));
+    dir->shadow = data->shadow ? (struct directory *)grab_object( data->shadow ) : NULL;
+    dir->flags  = data->flags;
+    if (!(dir->entries = create_namespace( data->hash_size )))
+    {
+        if (dir->shadow) release_object( dir->shadow );
+        dir->shadow = NULL;
+        return false;
+    }
+    return true;
 }
 
 static struct object *directory_lookup_name( struct object *obj, struct unicode_str *name,
@@ -186,7 +198,18 @@ static struct object *directory_lookup_name( struct object *obj, struct unicode_
     tmp.str = name->str;
     tmp.len = get_path_element( name->str, name->len );
 
-    if ((found = find_object( dir->entries, tmp, attr )))
+    found = find_object( dir->entries, tmp, attr );
+    if (!found && dir->shadow)
+    {
+        struct directory *shadow = dir->shadow;
+        int depth = 0;
+        while (shadow && !found && depth++ < 32)
+        {
+            found = find_object( shadow->entries, tmp, attr );
+            shadow = shadow->shadow;
+        }
+    }
+    if (found)
     {
         /* Skip trailing \\ and move to the next element */
         if (tmp.len < name->len)
@@ -219,7 +242,7 @@ int directory_link_name( struct object *obj, struct object_name *name, struct ob
 
     if (parent->ops != &directory_ops)
     {
-        set_error( STATUS_OBJECT_TYPE_MISMATCH );
+        set_error( parent->ops->type == &device_type ? STATUS_OBJECT_PATH_NOT_FOUND : STATUS_OBJECT_TYPE_MISMATCH );
         return 0;
     }
     namespace_add( dir->entries, name );
@@ -231,6 +254,7 @@ static void directory_destroy( struct object *obj )
 {
     struct directory *dir = (struct directory *)obj;
     assert( obj->ops == &directory_ops );
+    if (dir->shadow) release_object( dir->shadow );
     free( dir->entries );
 }
 
@@ -510,12 +534,26 @@ void init_directories( struct fd *intl_fd )
 /* create a directory object */
 DECL_HANDLER(create_directory)
 {
-    struct directory_init_data data = { .hash_size = HASH_SIZE };
+    struct directory_init_data data = { .hash_size = HASH_SIZE, .flags = req->flags };
     struct object_params params = { .ops = &directory_ops, .access = req->access, .init_data = &data };
 
-    if (!get_req_object_attributes( &params )) return;
-    reply->handle = create_named_obj_handle( current->process, &params );
-    if (params.root) release_object( params.root );
+    if (req->flags & ~1)
+    {
+        set_error( STATUS_INVALID_PARAMETER_5 );
+        return;
+    }
+    if (req->shadow)
+    {
+        data.shadow = (struct directory *)get_handle_obj( current->process, req->shadow,
+                                                          DIRECTORY_QUERY | DIRECTORY_TRAVERSE, &directory_ops );
+        if (!data.shadow) return;
+    }
+    if (get_req_object_attributes( &params ))
+    {
+        reply->handle = create_named_obj_handle( current->process, &params );
+        if (params.root) release_object( params.root );
+    }
+    if (data.shadow) release_object( data.shadow );
 }
 
 /* open a directory object */
@@ -643,6 +681,8 @@ DECL_HANDLER(get_object_types)
 
     for (i = 0; i < ARRAY_SIZE(types); i++) size += (types[i]->name.len + 3) & ~3;
 
+    reply->count = ARRAY_SIZE(types);
+    reply->total_size = size;
     if (size <= get_reply_max_size())
     {
         if ((info = set_reply_data_size( size )))
@@ -666,7 +706,6 @@ DECL_HANDLER(get_object_types)
                 }
                 info = (struct object_type_info *)next;
             }
-            reply->count = i;
         }
     }
     else set_error( STATUS_BUFFER_OVERFLOW );

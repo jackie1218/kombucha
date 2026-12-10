@@ -5167,6 +5167,8 @@ struct create_directory_request
 {
     struct request_header __header;
     unsigned int   access;
+    obj_handle_t   shadow;
+    unsigned int   flags;
     /* VARARG(objattr,object_attributes); */
 };
 struct create_directory_reply
@@ -5271,7 +5273,12 @@ struct get_object_info_reply
     unsigned int   access;
     unsigned int   ref_count;
     unsigned int   handle_count;
-    char __pad_20[4];
+    unsigned int   attributes;
+    timeout_t      creation_time;
+    unsigned int   name_len;
+    unsigned int   type_len;
+    unsigned int   sd_len;
+    char __pad_44[4];
 };
 
 
@@ -5313,8 +5320,8 @@ struct get_object_types_reply
 {
     struct reply_header __header;
     int            count;
+    data_size_t    total_size;
     /* VARARG(info,object_types_info); */
-    char __pad_12[4];
 };
 
 
@@ -7244,6 +7251,6 @@ union generic_reply
     struct extend_mapping_reply extend_mapping_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 996
+#define SERVER_PROTOCOL_VERSION 997
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

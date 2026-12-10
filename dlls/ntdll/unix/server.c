@@ -440,7 +440,7 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
     case APC_VIRTUAL_ALLOC_EX:
     {
         MEM_ADDRESS_REQUIREMENTS r;
-        MEM_EXTENDED_PARAMETER ext[2];
+        MEM_EXTENDED_PARAMETER ext[2] = { 0 };
         ULONG count = 0;
 
         result->type = call->type;
@@ -481,7 +481,7 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
         result->virtual_alloc_ex.status = NtAllocateVirtualMemoryEx( NtCurrentProcess(), &addr, &size,
                                                                      call->virtual_alloc_ex.op_type,
                                                                      call->virtual_alloc_ex.prot,
-                                                                     ext, count );
+                                                                     count ? ext : NULL, count );
         result->virtual_alloc_ex.addr = wine_server_client_ptr( addr );
         result->virtual_alloc_ex.size = size;
         break;
@@ -588,7 +588,7 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
             offset.QuadPart = call->map_view.offset;
             result->map_view.status = NtMapViewOfSection( wine_server_ptr_handle(call->map_view.handle),
                                                           NtCurrentProcess(),
-                                                          &addr, bits, 0, &offset, &size, 0,
+                                                          &addr, bits, 0, &offset, &size, ViewShare,
                                                           call->map_view.alloc_type, call->map_view.prot );
             result->map_view.addr = wine_server_client_ptr( addr );
             result->map_view.size = size;
@@ -599,7 +599,7 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
     case APC_MAP_VIEW_EX:
     {
         MEM_ADDRESS_REQUIREMENTS addr_req;
-        MEM_EXTENDED_PARAMETER ext[2];
+        MEM_EXTENDED_PARAMETER ext[2] = { 0 };
         ULONG count = 0;
         LARGE_INTEGER offset;
         ULONG_PTR limit_low, limit_high;
@@ -637,7 +637,8 @@ static void invoke_system_apc( const union apc_call *call, union apc_result *res
         result->map_view_ex.status = NtMapViewOfSectionEx( wine_server_ptr_handle(call->map_view_ex.handle),
                                                            NtCurrentProcess(), &addr, &offset, &size,
                                                            call->map_view_ex.alloc_type,
-                                                           call->map_view_ex.prot, ext, count );
+                                                           call->map_view_ex.prot,
+                                                           count ? ext : NULL, count );
         result->map_view_ex.addr = wine_server_client_ptr( addr );
         result->map_view_ex.size = size;
         if (!self) NtClose( wine_server_ptr_handle(call->map_view_ex.handle) );
@@ -1933,11 +1934,17 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE 
 {
     sigset_t sigset;
     unsigned int ret;
+    BOOL flush_local;
     int fd = -1;
 
-    if (dest) *dest = 0;
+    if (dest)
+    {
+        if ((ULONG_PTR)dest & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_write( dest, sizeof(*dest) )) return STATUS_ACCESS_VIOLATION;
+        *dest = 0;
+    }
 
-    if ((options & DUPLICATE_CLOSE_SOURCE) && source_process != NtCurrentProcess())
+    if ((options & DUPLICATE_CLOSE_SOURCE) && source_process != NtCurrentProcess() && dest_process)
     {
         union apc_call call;
         union apc_result result;
@@ -1951,12 +1958,19 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE 
         call.dup_handle.attributes  = attributes;
         call.dup_handle.options     = options;
         ret = server_queue_process_apc( source_process, &call, &result );
-        if (ret != STATUS_SUCCESS) return ret;
-
-        if (!result.dup_handle.status)
-            *dest = wine_server_ptr_handle( result.dup_handle.handle );
-        return result.dup_handle.status;
+        if (ret == STATUS_SUCCESS)
+        {
+            if (!result.dup_handle.status && dest)
+                *dest = wine_server_ptr_handle( result.dup_handle.handle );
+            return result.dup_handle.status;
+        }
+        /* Fall through to direct server dup_handle if APC queueing failed (e.g. invalid dest_process
+         * or suspended/exiting source_process) so DUPLICATE_CLOSE_SOURCE semantics still execute. */
     }
+
+    flush_local = (options & DUPLICATE_CLOSE_SOURCE) &&
+                  (source_process == NtCurrentProcess() ||
+                   NtCompareObjects( source_process, NtCurrentProcess() ) == STATUS_SUCCESS);
 
     /* hold fd_cache_mutex to prevent the fd from being added again between the
      * call to remove_fd_from_cache and close_handle */
@@ -1964,7 +1978,7 @@ NTSTATUS WINAPI NtDuplicateObject( HANDLE source_process, HANDLE source, HANDLE 
 
     /* always remove the cached fd; if the server request fails we'll just
      * retrieve it again */
-    if (options & DUPLICATE_CLOSE_SOURCE)
+    if (flush_local)
     {
         fd = remove_fd_from_cache( source );
         close_inproc_sync( source );
@@ -2031,7 +2045,7 @@ NTSTATUS WINAPI NtClose( HANDLE handle )
     unsigned int ret;
     int fd;
 
-    if (HandleToLong( handle ) >= ~5 && HandleToLong( handle ) <= ~0)
+    if ((LONG_PTR)handle >= -6 && (LONG_PTR)handle <= -1)
         return STATUS_SUCCESS;
 
     /* hold fd_cache_mutex to prevent the fd from being added again between the
@@ -2054,14 +2068,24 @@ NTSTATUS WINAPI NtClose( HANDLE handle )
 
     if (fd != -1) close( fd );
 
-    if (ret != STATUS_INVALID_HANDLE || !handle) return ret;
-    if (!peb || !peb->BeingDebugged) return ret;
-    if (!NtQueryInformationProcess( NtCurrentProcess(), ProcessDebugPort, &port, sizeof(port), NULL) && port)
+    if ((ret == STATUS_INVALID_HANDLE && handle) || ret == STATUS_HANDLE_NOT_CLOSABLE)
     {
-        struct thread_data *data = get_thread_data();
-        if (!data->teb) return ret;
-        data->teb->ExceptionCode = ret;
-        call_raise_user_exception_dispatcher( data );
+        BOOL raise = (peb && (peb->NtGlobalFlag & 0x00400000));
+        if (!raise)
+        {
+            port = 0;
+            if (!NtQueryInformationProcess( NtCurrentProcess(), ProcessDebugPort, &port, sizeof(port), NULL ) && port)
+                raise = TRUE;
+        }
+        if (raise)
+        {
+            struct thread_data *data = get_thread_data();
+            if (data->teb)
+            {
+                data->teb->ExceptionCode = ret;
+                call_raise_user_exception_dispatcher( data );
+            }
+        }
     }
     return ret;
 }

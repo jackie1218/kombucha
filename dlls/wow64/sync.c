@@ -245,8 +245,32 @@ NTSTATUS WINAPI wow64_NtCreateDirectoryObject( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
+    if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
     *handle_ptr = 0;
     status = NtCreateDirectoryObject( &handle, access, objattr_32to64( &attr, attr32 ));
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateDirectoryObjectEx
+ */
+NTSTATUS WINAPI wow64_NtCreateDirectoryObjectEx( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE shadow = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    *handle_ptr = 0;
+    status = NtCreateDirectoryObjectEx( &handle, access, objattr_32to64( &attr, attr32 ), shadow, flags );
     put_handle( handle_ptr, handle );
     return status;
 }
@@ -512,10 +536,14 @@ NTSTATUS WINAPI wow64_NtDuplicateObject( UINT *args )
     HANDLE handle = 0;
     NTSTATUS status;
 
-    if (handle_ptr) *handle_ptr = 0;
-    status = NtDuplicateObject( source_process, source_handle, dest_process, &handle,
-                                access, attributes, options );
-    if (handle_ptr) put_handle( handle_ptr, handle );
+    if (handle_ptr)
+    {
+        if ((ULONG_PTR)handle_ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        *handle_ptr = 0;
+    }
+    status = NtDuplicateObject( source_process, source_handle, dest_process,
+                                handle_ptr ? &handle : NULL, access, attributes, options );
+    if (handle_ptr && !status) put_handle( handle_ptr, handle );
     return status;
 }
 
@@ -1069,17 +1097,18 @@ NTSTATUS WINAPI wow64_NtQueryObject( UINT *args )
 
     case ObjectTypeInformation:   /* OBJECT_TYPE_INFORMATION */
     {
-        ULONG_PTR buffer[(sizeof(OBJECT_TYPE_INFORMATION) + 64) / sizeof(ULONG_PTR)];
+        ULONG_PTR buffer[(sizeof(OBJECT_TYPE_INFORMATION) + 128) / sizeof(ULONG_PTR)];
         OBJECT_TYPE_INFORMATION *info = (OBJECT_TYPE_INFORMATION *)buffer;
         OBJECT_TYPE_INFORMATION32 *info32 = ptr;
 
         if (!(status = NtQueryObject( handle, class, info, sizeof(buffer), NULL )))
         {
-            if (len >= sizeof(*info32) + info->TypeName.MaximumLength)
+            ULONG needed = sizeof(*info32) + ((info->TypeName.Length + sizeof(WCHAR) + 7) & ~7u);
+            if (len >= sizeof(*info32) + info->TypeName.Length + sizeof(WCHAR))
                 put_object_type_info( info32, info );
             else
                 status = STATUS_INFO_LENGTH_MISMATCH;
-            if (retlen) *retlen = sizeof(*info32) + info->TypeName.Length + sizeof(WCHAR);
+            if (retlen) *retlen = needed;
         }
         return status;
     }
@@ -1087,11 +1116,24 @@ NTSTATUS WINAPI wow64_NtQueryObject( UINT *args )
     case ObjectTypesInformation:   /* OBJECT_TYPES_INFORMATION */
     {
         OBJECT_TYPES_INFORMATION *info, *info32 = ptr;
-        /* assume at most 32 types, with an average 16-char name */
-        ULONG ret_size, size = 32 * (sizeof(OBJECT_TYPE_INFORMATION) + 16 * sizeof(WCHAR));
+        ULONG size = 8192, ret_size = 0;
+        int tries = 0;
 
-        info = Wow64AllocateTemp( size );
-        if (!(status = NtQueryObject( handle, class, info, size, &ret_size )))
+        if (len < sizeof(*info32))
+        {
+            if (retlen) *retlen = 8;
+            return STATUS_INFO_LENGTH_MISMATCH;
+        }
+
+        do
+        {
+            info = Wow64AllocateTemp( size );
+            status = NtQueryObject( handle, class, info, size, &ret_size );
+            if (status != STATUS_INFO_LENGTH_MISMATCH || ret_size <= size) break;
+            size = ret_size;
+        } while (++tries < 3);
+
+        if (!status)
         {
             OBJECT_TYPE_INFORMATION *type;
             OBJECT_TYPE_INFORMATION32 *type32;
@@ -1115,8 +1157,7 @@ NTSTATUS WINAPI wow64_NtQueryObject( UINT *args )
     }
 
     default:
-        FIXME( "unsupported class %u\n", class );
-        return STATUS_NOT_IMPLEMENTED;
+        return NtQueryObject( handle, class, ptr, len, retlen );
     }
 }
 
@@ -1530,15 +1571,7 @@ NTSTATUS WINAPI wow64_NtSetInformationObject( UINT *args )
     void *ptr = get_ptr( &args );
     ULONG len = get_ulong( &args );
 
-    switch (class)
-    {
-    case ObjectHandleFlagInformation:   /* OBJECT_HANDLE_FLAG_INFORMATION */
-        return NtSetInformationObject( handle, class, ptr, len );
-
-    default:
-        FIXME( "unsupported class %u\n", class );
-        return STATUS_NOT_IMPLEMENTED;
-    }
+    return NtSetInformationObject( handle, class, ptr, len );
 }
 
 

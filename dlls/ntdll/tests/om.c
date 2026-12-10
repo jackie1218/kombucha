@@ -300,7 +300,7 @@ static void test_name_collisions(void)
 
     RtlInitUnicodeString(&str, L"\\??\\PIPE\\om.c-mutant");
     status = pNtCreateMutant(&h, GENERIC_ALL, &attr, FALSE);
-    todo_wine ok(status == STATUS_OBJECT_PATH_NOT_FOUND, "got %#lx\n", status);
+    ok(status == STATUS_OBJECT_PATH_NOT_FOUND, "got %#lx\n", status);
 
     dir = get_base_dir();
     RtlInitUnicodeString(&str, L"om.c-test");
@@ -1447,7 +1447,6 @@ static void test_symboliclink(void)
        "NtCreateSymbolicLinkObject should have failed with STATUS_OBJECT_TYPE_MISMATCH got(%08lx)\n", status);
     attr.Attributes = 0;
     status = pNtCreateSymbolicLinkObject(&h, SYMBOLIC_LINK_QUERY, &attr, &target);
-    todo_wine
     ok(status == STATUS_OBJECT_TYPE_MISMATCH,
        "NtCreateSymbolicLinkObject should have failed with STATUS_OBJECT_TYPE_MISMATCH got(%08lx)\n", status);
 
@@ -2355,9 +2354,7 @@ static void test_duplicate_object(void)
     handle = (HANDLE)0xdeadbeef;
     status = pNtDuplicateObject( GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(),
                                  &handle, ~0u, 0, 0 );
-    todo_wine
     ok( status == STATUS_ACCESS_DENIED, "NtDuplicateObject failed %lx\n", status );
-    todo_wine
     ok( !handle, "handle set %p\n", handle );
     if (!status) pNtClose( handle );
 }
@@ -3384,7 +3381,6 @@ static void test_object_permanence(void)
         status = NtCreateEvent( &handle, test->access, &attr, NotificationEvent, FALSE );
         if (test->initial_attr & OBJ_PERMANENT)
         {
-            todo_wine_if(status == STATUS_SUCCESS || status == STATUS_PRIVILEGE_NOT_HELD)
             ok( status == make_perma_status, "NtCreateEvent returned %08lx (expected %08lx)\n", status, make_perma_status );
         }
         else
@@ -3438,7 +3434,6 @@ static void test_object_permanence(void)
         if (test->make_permanent)
         {
             status = NtMakePermanentObject( handle );
-            todo_wine_if(status == STATUS_SUCCESS || status == STATUS_PRIVILEGE_NOT_HELD)
             ok( status == make_perma_status, "NtMakePermanentObject returned %08lx expected (%08lx)\n", status, make_perma_status );
             if (!NT_ERROR(status)) is_permanent = TRUE;
         }

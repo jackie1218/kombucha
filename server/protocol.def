@@ -3697,6 +3697,8 @@ struct handle_info
 /* Create a directory object */
 @REQ(create_directory)
     unsigned int   access;        /* access flags */
+    obj_handle_t   shadow;        /* optional shadow directory handle */
+    unsigned int   flags;         /* directory creation flags */
     VARARG(objattr,object_attributes); /* object attributes */
 @REPLY
     obj_handle_t   handle;        /* handle to the directory */
@@ -3763,6 +3765,11 @@ struct handle_info
     unsigned int   access;        /* granted access mask */
     unsigned int   ref_count;     /* object ref count */
     unsigned int   handle_count;  /* object handle count */
+    unsigned int   attributes;    /* object and handle attributes */
+    timeout_t      creation_time; /* object creation time */
+    unsigned int   name_len;      /* full name length in bytes */
+    unsigned int   type_len;      /* type name length in bytes */
+    unsigned int   sd_len;        /* security descriptor length in bytes */
 @END
 
 
@@ -3787,6 +3794,7 @@ struct handle_info
 @REQ(get_object_types)
 @REPLY
     int            count;          /* total count of object types */
+    data_size_t    total_size;     /* total buffer size required */
     VARARG(info,object_types_info); /* type information */
 @END
 

@@ -32,6 +32,7 @@ extern const struct luid SeSystemtimePrivilege;
 extern const struct luid SeProfileSingleProcessPrivilege;
 extern const struct luid SeIncreaseBasePriorityPrivilege;
 extern const struct luid SeCreatePagefilePrivilege;
+extern const struct luid SeCreatePermanentPrivilege;
 extern const struct luid SeBackupPrivilege;
 extern const struct luid SeRestorePrivilege;
 extern const struct luid SeShutdownPrivilege;

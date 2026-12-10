@@ -2825,6 +2825,8 @@ static void dump_create_mailslot_reply( const struct create_mailslot_reply *req 
 static void dump_create_directory_request( const struct create_directory_request *req )
 {
     fprintf( stderr, " access=%08x", req->access );
+    fprintf( stderr, ", shadow=%04x", req->shadow );
+    fprintf( stderr, ", flags=%08x", req->flags );
     dump_varargs_object_attributes( ", objattr=", cur_size );
 }
 
@@ -2906,6 +2908,11 @@ static void dump_get_object_info_reply( const struct get_object_info_reply *req 
     fprintf( stderr, " access=%08x", req->access );
     fprintf( stderr, ", ref_count=%08x", req->ref_count );
     fprintf( stderr, ", handle_count=%08x", req->handle_count );
+    fprintf( stderr, ", attributes=%08x", req->attributes );
+    dump_timeout( ", creation_time=", &req->creation_time );
+    fprintf( stderr, ", name_len=%08x", req->name_len );
+    fprintf( stderr, ", type_len=%08x", req->type_len );
+    fprintf( stderr, ", sd_len=%08x", req->sd_len );
 }
 
 static void dump_get_object_name_request( const struct get_object_name_request *req )
@@ -2936,6 +2943,7 @@ static void dump_get_object_types_request( const struct get_object_types_request
 static void dump_get_object_types_reply( const struct get_object_types_reply *req )
 {
     fprintf( stderr, " count=%d", req->count );
+    fprintf( stderr, ", total_size=%u", req->total_size );
     dump_varargs_object_types_info( ", info=", cur_size );
 }
 
@@ -4570,6 +4578,7 @@ static const struct
     { "INVALID_PARAMETER",           STATUS_INVALID_PARAMETER },
     { "INVALID_PARAMETER_2",         STATUS_INVALID_PARAMETER_2 },
     { "INVALID_PARAMETER_3",         STATUS_INVALID_PARAMETER_3 },
+    { "INVALID_PARAMETER_5",         STATUS_INVALID_PARAMETER_5 },
     { "INVALID_PIPE_STATE",          STATUS_INVALID_PIPE_STATE },
     { "INVALID_READ_MODE",           STATUS_INVALID_READ_MODE },
     { "INVALID_SECURITY_DESCR",      STATUS_INVALID_SECURITY_DESCR },

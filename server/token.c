@@ -51,6 +51,7 @@ const struct luid SeSystemtimePrivilege           = { 12, 0 };
 const struct luid SeProfileSingleProcessPrivilege = { 13, 0 };
 const struct luid SeIncreaseBasePriorityPrivilege = { 14, 0 };
 const struct luid SeCreatePagefilePrivilege       = { 15, 0 };
+const struct luid SeCreatePermanentPrivilege      = { 16, 0 };
 const struct luid SeBackupPrivilege               = { 17, 0 };
 const struct luid SeRestorePrivilege              = { 18, 0 };
 const struct luid SeShutdownPrivilege             = { 19, 0 };

@@ -1991,20 +1991,28 @@ NTSTATUS WINAPI NtWaitForDebugEvent( HANDLE handle, BOOLEAN alertable, LARGE_INT
 
 
 /**************************************************************************
- *           NtCreateDirectoryObject   (NTDLL.@)
+ *           NtCreateDirectoryObjectEx   (NTDLL.@)
  */
-NTSTATUS WINAPI NtCreateDirectoryObject( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+NTSTATUS WINAPI NtCreateDirectoryObjectEx( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                           HANDLE shadow, ULONG flags )
 {
     unsigned int ret;
     data_size_t len;
     struct object_attributes *objattr;
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
+
+    if (flags & ~1) return STATUS_INVALID_PARAMETER_5;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
 
     SERVER_START_REQ( create_directory )
     {
         req->access = access;
+        req->shadow = wine_server_obj_handle( shadow );
+        req->flags  = flags;
         wine_server_add_data( req, objattr, len );
         ret = wine_server_call( req );
         *handle = wine_server_ptr_handle( reply->handle );
@@ -2012,6 +2020,15 @@ NTSTATUS WINAPI NtCreateDirectoryObject( HANDLE *handle, ACCESS_MASK access, OBJ
     SERVER_END_REQ;
     free( objattr );
     return ret;
+}
+
+
+/**************************************************************************
+ *           NtCreateDirectoryObject   (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateDirectoryObject( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    return NtCreateDirectoryObjectEx( handle, access, attr, NULL, 0 );
 }
 
 
@@ -2148,9 +2165,17 @@ NTSTATUS WINAPI NtCreateSymbolicLinkObject( HANDLE *handle, ACCESS_MASK access,
     data_size_t len;
     struct object_attributes *objattr;
 
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handle & (sizeof(HANDLE) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_write( handle, sizeof(*handle) )) return STATUS_ACCESS_VIOLATION;
     *handle = 0;
-    if (!target->MaximumLength) return STATUS_INVALID_PARAMETER;
-    if (!target->Buffer) return STATUS_ACCESS_VIOLATION;
+    if (!target || !virtual_check_buffer_for_read( target, sizeof(*target) )) return STATUS_ACCESS_VIOLATION;
+    if (!target->Length || !target->MaximumLength ||
+        (target->Length & (sizeof(WCHAR) - 1)) || (target->MaximumLength & (sizeof(WCHAR) - 1)) ||
+        target->Length > target->MaximumLength)
+        return STATUS_INVALID_PARAMETER;
+    if (!target->Buffer) return STATUS_INVALID_PARAMETER;
+    if (!virtual_check_buffer_for_read( target->Buffer, target->Length )) return STATUS_ACCESS_VIOLATION;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
 
     SERVER_START_REQ( create_symlink )
@@ -2199,18 +2224,31 @@ NTSTATUS WINAPI NtOpenSymbolicLinkObject( HANDLE *handle, ACCESS_MASK access,
 NTSTATUS WINAPI NtQuerySymbolicLinkObject( HANDLE handle, UNICODE_STRING *target, ULONG *length )
 {
     unsigned int ret;
+    ULONG reply_max;
 
-    if (!target) return STATUS_ACCESS_VIOLATION;
+    if (!target || !virtual_check_buffer_for_write( target, sizeof(*target) )) return STATUS_ACCESS_VIOLATION;
+    if (length)
+    {
+        if ((ULONG_PTR)length & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_write( length, sizeof(*length) )) return STATUS_ACCESS_VIOLATION;
+    }
+    if (target->MaximumLength && !virtual_check_buffer_for_write( target->Buffer, target->MaximumLength ))
+        return STATUS_ACCESS_VIOLATION;
+
+    if (length)
+        reply_max = target->MaximumLength >= sizeof(WCHAR) ? target->MaximumLength - sizeof(WCHAR) : 0;
+    else
+        reply_max = target->MaximumLength;
 
     SERVER_START_REQ( query_symlink )
     {
         req->handle = wine_server_obj_handle( handle );
-        if (target->MaximumLength >= sizeof(WCHAR))
-            wine_server_set_reply( req, target->Buffer, target->MaximumLength - sizeof(WCHAR) );
+        if (reply_max) wine_server_set_reply( req, target->Buffer, reply_max );
         if (!(ret = wine_server_call( req )))
         {
             target->Length = wine_server_reply_size(reply);
-            target->Buffer[target->Length / sizeof(WCHAR)] = 0;
+            if (target->MaximumLength >= target->Length + sizeof(WCHAR))
+                target->Buffer[target->Length / sizeof(WCHAR)] = 0;
             if (length) *length = reply->total + sizeof(WCHAR);
         }
         else if (length && ret == STATUS_BUFFER_TOO_SMALL) *length = reply->total + sizeof(WCHAR);

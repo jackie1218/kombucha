@@ -276,10 +276,12 @@ void *alloc_object( const struct object_ops *ops )
     struct object *obj = mem_alloc( ops->size );
     if (obj)
     {
-        obj->refcount     = 1;
-        obj->handle_count = 0;
-        obj->is_permanent = 0;
-        obj->ops          = ops;
+        obj->refcount      = 1;
+        obj->handle_count  = 0;
+        obj->is_permanent  = 0;
+        obj->is_exclusive  = 0;
+        obj->creation_time = current_time;
+        obj->ops           = ops;
         obj->name         = NULL;
         obj->sd           = NULL;
         list_init( &obj->wait_queue );
@@ -414,16 +416,19 @@ static struct object *create_object_with_name( const struct object_params *param
 
     if (!new_name.len)
     {
-        if (params->attr & OBJ_OPENIF && parent->ops == params->ops)
+        if (parent->ops != params->ops)
+        {
+            release_object( parent );
+            set_error( STATUS_OBJECT_TYPE_MISMATCH );
+            return NULL;
+        }
+        if (params->attr & OBJ_OPENIF)
         {
             set_error( STATUS_OBJECT_NAME_EXISTS );
             return parent;
         }
         release_object( parent );
-        if (params->attr & OBJ_OPENIF)
-            set_error( STATUS_OBJECT_TYPE_MISMATCH );
-        else
-            set_error( STATUS_OBJECT_NAME_COLLISION );
+        set_error( STATUS_OBJECT_NAME_COLLISION );
         return NULL;
     }
 
@@ -469,13 +474,59 @@ void *create_named_object( const struct object_params *params )
     return obj;
 }
 
+static bool has_prefix_ci( struct unicode_str str, const WCHAR *prefix, data_size_t prefix_len )
+{
+    if (str.len < prefix_len) return false;
+    return !memicmp_strW( str.str, prefix, prefix_len / sizeof(WCHAR) );
+}
+
+/* Wine emulates NtGetNlsSectionPtr (\NLS\), DefineDosDeviceW (\DosDevices\), smss (\KnownDlls),
+ * and ntoskrnl IoCreateSymbolicLink (\??\, \GLOBAL??\) from processes without SeCreatePermanentPrivilege. */
+static bool is_wine_internal_permanent_path( const struct object_params *params )
+{
+    static const WCHAR nlsW[] = {'\\','N','L','S','\\'};
+    static const WCHAR dosdevW[] = {'\\','D','o','s','D','e','v','i','c','e','s','\\'};
+    static const WCHAR qqW[] = {'\\','?','?','\\'};
+    static const WCHAR globalqqW[] = {'\\','G','L','O','B','A','L','?','?','\\'};
+    static const WCHAR knowndllsW[] = {'\\','K','n','o','w','n','D','l','l','s'};
+    static const WCHAR knowndlls_nameW[] = {'K','n','o','w','n','D','l','l','s'};
+
+    if (!params->root)
+    {
+        if (params->ops->type == &mapping_type && has_prefix_ci( params->name, nlsW, sizeof(nlsW) ))
+            return true;
+        if (params->ops->type == &symlink_type &&
+            (has_prefix_ci( params->name, dosdevW, sizeof(dosdevW) ) ||
+             has_prefix_ci( params->name, qqW, sizeof(qqW) ) ||
+             has_prefix_ci( params->name, globalqqW, sizeof(globalqqW) )))
+            return true;
+        if (has_prefix_ci( params->name, knowndllsW, sizeof(knowndllsW) ))
+            return true;
+    }
+    else if (params->root->name)
+    {
+        struct unicode_str root_name = { params->root->name->name, params->root->name->len };
+        if (has_prefix_ci( root_name, knowndlls_nameW, sizeof(knowndlls_nameW) ))
+            return true;
+    }
+    return false;
+}
+
 /* create a handle as named child with the specified parameters */
 obj_handle_t create_named_obj_handle( struct process *process, const struct object_params *params )
 {
     obj_handle_t handle;
-    struct object *obj = create_object_with_name( params );
+    struct object *obj;
 
-    if (!obj) return 0;
+    if ((params->attr & OBJ_PERMANENT) &&
+        !thread_single_check_privilege( current, SeCreatePermanentPrivilege ) &&
+        !is_wine_internal_permanent_path( params ))
+    {
+        set_error( STATUS_PRIVILEGE_NOT_HELD );
+        return 0;
+    }
+
+    if (!(obj = create_object_with_name( params ))) return 0;
 
     if (get_error() == STATUS_OBJECT_NAME_EXISTS)
     {
@@ -484,6 +535,7 @@ obj_handle_t create_named_obj_handle( struct process *process, const struct obje
     }
     else
     {
+        if (params->attr & OBJ_EXCLUSIVE) obj->is_exclusive = 1;
         handle = alloc_handle_no_access_check( process, obj, params->access, params->attr );
         if (handle && (params->attr & OBJ_PERMANENT)) make_object_permanent( obj );
         else release_object( obj );

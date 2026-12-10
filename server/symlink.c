@@ -196,9 +196,8 @@ DECL_HANDLER(create_symlink)
 
     params.attr |= OBJ_OPENLINK;
     target.str = get_req_data_after_objattr( &params, &target.len );
-    target.len = (target.len / sizeof(WCHAR)) * sizeof(WCHAR);
 
-    if (target.len)
+    if (target.len && !(target.len & (sizeof(WCHAR) - 1)))
     {
         reply->handle = create_named_obj_handle( current->process, &params );
         if (reply->handle) clear_error();
