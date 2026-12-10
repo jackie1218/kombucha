@@ -77,9 +77,31 @@ NTSTATUS WINAPI NtCreateKey( HANDLE *key, ACCESS_MASK access, const OBJECT_ATTRI
     unsigned int ret;
     data_size_t len;
     struct object_attributes *objattr;
+    HANDLE local_key = 0;
+
+    if (!key || !virtual_check_buffer_for_write( key, sizeof(*key) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (class)
+    {
+        if (!virtual_check_buffer_for_read( class, sizeof(*class) )) return STATUS_ACCESS_VIOLATION;
+        if (class->Length & 1) return STATUS_INVALID_PARAMETER;
+        if (class->Length && !virtual_check_buffer_for_read( class->Buffer, class->Length ))
+            return STATUS_ACCESS_VIOLATION;
+    }
 
     *key = 0;
+
+    if (dispos && !virtual_check_buffer_for_write( dispos, sizeof(*dispos) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (!attr || !virtual_check_buffer_for_read( attr, sizeof(*attr) ))
+        return STATUS_ACCESS_VIOLATION;
     if (attr->Length != sizeof(OBJECT_ATTRIBUTES)) return STATUS_INVALID_PARAMETER;
+    if (!attr->ObjectName || !virtual_check_buffer_for_read( attr->ObjectName, sizeof(*attr->ObjectName) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (attr->ObjectName->Length & 1) return STATUS_OBJECT_NAME_INVALID;
+    if (attr->ObjectName->Length && !virtual_check_buffer_for_read( attr->ObjectName->Buffer, attr->ObjectName->Length ))
+        return STATUS_ACCESS_VIOLATION;
+    if (options & ~0x1f /* REG_LEGAL_OPTION */) return STATUS_INVALID_PARAMETER;
     if (!attr->ObjectName->Length && !attr->RootDirectory) return STATUS_OBJECT_PATH_SYNTAX_BAD;
     if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
     objattr->attributes |= OBJ_OPENIF | OBJ_CASE_INSENSITIVE;
@@ -94,17 +116,19 @@ NTSTATUS WINAPI NtCreateKey( HANDLE *key, ACCESS_MASK access, const OBJECT_ATTRI
         wine_server_add_data( req, objattr, len );
         if (class) wine_server_add_data( req, class->Buffer, class->Length );
         ret = wine_server_call( req );
-        *key = wine_server_ptr_handle( reply->hkey );
+        local_key = wine_server_ptr_handle( reply->hkey );
     }
     SERVER_END_REQ;
 
     if (ret == STATUS_OBJECT_NAME_EXISTS)
     {
+        *key = local_key;
         if (dispos) *dispos = REG_OPENED_EXISTING_KEY;
         ret = STATUS_SUCCESS;
     }
     else if (ret == STATUS_SUCCESS)
     {
+        *key = local_key;
         if (dispos) *dispos = REG_CREATED_NEW_KEY;
     }
 
@@ -135,13 +159,23 @@ NTSTATUS WINAPI NtOpenKeyEx( HANDLE *key, ACCESS_MASK access, const OBJECT_ATTRI
     unsigned int ret;
     ULONG attributes;
 
+    if (options & ~0x1c /* REG_OPTION_BACKUP_RESTORE | REG_OPTION_OPEN_LINK | REG_OPTION_DONT_VIRTUALIZE */)
+        return STATUS_INVALID_PARAMETER_4;
+    if (!key || !virtual_check_buffer_for_write( key, sizeof(*key) ))
+        return STATUS_ACCESS_VIOLATION;
+
     *key = 0;
+
+    if (!attr || !virtual_check_buffer_for_read( attr, sizeof(*attr) ))
+        return STATUS_ACCESS_VIOLATION;
     if (attr->Length != sizeof(*attr)) return STATUS_INVALID_PARAMETER;
+    if (!attr->ObjectName || !virtual_check_buffer_for_read( attr->ObjectName, sizeof(*attr->ObjectName) ))
+        return STATUS_ACCESS_VIOLATION;
     if (attr->ObjectName->Length & 1) return STATUS_OBJECT_NAME_INVALID;
+    if (attr->ObjectName->Length && !virtual_check_buffer_for_read( attr->ObjectName->Buffer, attr->ObjectName->Length ))
+        return STATUS_ACCESS_VIOLATION;
 
     TRACE( "(%p,%s,%x,%p)\n", attr->RootDirectory, debugstr_us(attr->ObjectName), access, key );
-
-    if (options & ~REG_OPTION_OPEN_LINK) FIXME( "options %x not implemented\n", options );
 
     attributes = attr->Attributes | OBJ_CASE_INSENSITIVE;
 
@@ -237,113 +271,170 @@ NTSTATUS WINAPI NtRenameKey( HANDLE key, UNICODE_STRING *name )
  *
  * Implementation of NtQueryKey and NtEnumerateKey
  */
-static NTSTATUS enumerate_key( HANDLE handle, int index, KEY_INFORMATION_CLASS info_class,
+static NTSTATUS enumerate_key( HANDLE handle, BOOL is_query, ULONG index, KEY_INFORMATION_CLASS info_class,
                                void *info, DWORD length, DWORD *result_len )
 
 {
     unsigned int ret;
-    void *data_ptr;
+    void *data_ptr = NULL;
     size_t fixed_size;
+
+    if (is_query)
+    {
+        if ((int)info_class < 0 || info_class > KeyTrustInformation)
+            return STATUS_INVALID_PARAMETER;
+    }
+    else
+    {
+        if ((int)info_class < 0 || info_class > KeyFullInformation)
+            return STATUS_INVALID_PARAMETER;
+    }
+
+    if (!result_len || !virtual_check_buffer_for_write( result_len, sizeof(*result_len) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (length && (!info || !virtual_check_buffer_for_write( info, length )))
+        return STATUS_ACCESS_VIOLATION;
 
     switch (info_class)
     {
-    case KeyBasicInformation:  data_ptr = ((KEY_BASIC_INFORMATION *)info)->Name; break;
-    case KeyFullInformation:   data_ptr = ((KEY_FULL_INFORMATION *)info)->Class; break;
-    case KeyNodeInformation:   data_ptr = ((KEY_NODE_INFORMATION *)info)->Name;  break;
-    case KeyNameInformation:   data_ptr = ((KEY_NAME_INFORMATION *)info)->Name;  break;
-    case KeyCachedInformation: data_ptr = ((KEY_CACHED_INFORMATION *)info)+1;    break;
+    case KeyBasicInformation:          fixed_size = offsetof( KEY_BASIC_INFORMATION, Name );          data_ptr = (char *)info + fixed_size; break;
+    case KeyFullInformation:           fixed_size = offsetof( KEY_FULL_INFORMATION, Class );          data_ptr = (char *)info + fixed_size; break;
+    case KeyNodeInformation:           fixed_size = offsetof( KEY_NODE_INFORMATION, Name );           data_ptr = (char *)info + fixed_size; break;
+    case KeyNameInformation:           fixed_size = offsetof( KEY_NAME_INFORMATION, Name );           data_ptr = (char *)info + fixed_size; break;
+    case KeyCachedInformation:         fixed_size = sizeof(KEY_CACHED_INFORMATION);                   break;
+    case KeyFlagsInformation:          fixed_size = sizeof(KEY_FLAGS_INFORMATION);                    break;
+    case KeyVirtualizationInformation: fixed_size = sizeof(KEY_VIRTUALIZATION_INFORMATION);           break;
+    case KeyHandleTagsInformation:     fixed_size = sizeof(KEY_HANDLE_TAGS_INFORMATION);              break;
+    case KeyTrustInformation:          fixed_size = sizeof(KEY_TRUST_INFORMATION);                    break;
     default:
-        FIXME( "Information class %d not implemented\n", info_class );
         return STATUS_INVALID_PARAMETER;
     }
-    fixed_size = (char *)data_ptr - (char *)info;
 
     SERVER_START_REQ( enum_key )
     {
         req->hkey       = wine_server_obj_handle( handle );
         req->index      = index;
         req->info_class = info_class;
-        if (length > fixed_size) wine_server_set_reply( req, data_ptr, length - fixed_size );
+        req->query      = is_query;
+        if (data_ptr && length > fixed_size) wine_server_set_reply( req, data_ptr, length - fixed_size );
         if (!(ret = wine_server_call( req )))
         {
-            switch (info_class)
-            {
-            case KeyBasicInformation:
-            {
-                KEY_BASIC_INFORMATION keyinfo;
-                keyinfo.LastWriteTime.QuadPart = reply->modif;
-                keyinfo.TitleIndex = 0;
-                keyinfo.NameLength = reply->namelen;
-                memcpy( info, &keyinfo, min( length, fixed_size ) );
-            break;
-            }
-
-            case KeyFullInformation:
-            {
-                KEY_FULL_INFORMATION keyinfo;
-                keyinfo.LastWriteTime.QuadPart = reply->modif;
-                keyinfo.TitleIndex = 0;
-                keyinfo.ClassLength = wine_server_reply_size(reply);
-                keyinfo.ClassOffset = keyinfo.ClassLength ? fixed_size : -1;
-                keyinfo.SubKeys = reply->subkeys;
-                keyinfo.MaxNameLen = reply->max_subkey;
-                keyinfo.MaxClassLen = reply->max_class;
-                keyinfo.Values = reply->values;
-                keyinfo.MaxValueNameLen = reply->max_value;
-                keyinfo.MaxValueDataLen = reply->max_data;
-                memcpy( info, &keyinfo, min( length, fixed_size ) );
-                break;
-            }
-
-            case KeyNodeInformation:
-            {
-                KEY_NODE_INFORMATION keyinfo;
-                keyinfo.LastWriteTime.QuadPart = reply->modif;
-                keyinfo.TitleIndex = 0;
-                if (reply->namelen < wine_server_reply_size(reply))
-                {
-                    keyinfo.ClassLength = wine_server_reply_size(reply) - reply->namelen;
-                    keyinfo.ClassOffset = fixed_size + reply->namelen;
-                }
-                else
-                {
-                    keyinfo.ClassLength = 0;
-                    keyinfo.ClassOffset = -1;
-                }
-                keyinfo.NameLength = reply->namelen;
-                memcpy( info, &keyinfo, min( length, fixed_size ) );
-                break;
-            }
-
-            case KeyNameInformation:
-            {
-                KEY_NAME_INFORMATION keyinfo;
-                keyinfo.NameLength = reply->namelen;
-                memcpy( info, &keyinfo, min( length, fixed_size ) );
-                break;
-            }
-
-            case KeyCachedInformation:
-            {
-                KEY_CACHED_INFORMATION keyinfo;
-                keyinfo.LastWriteTime.QuadPart = reply->modif;
-                keyinfo.TitleIndex = 0;
-                keyinfo.SubKeys = reply->subkeys;
-                keyinfo.MaxNameLen = reply->max_subkey;
-                keyinfo.Values = reply->values;
-                keyinfo.MaxValueNameLen = reply->max_value;
-                keyinfo.MaxValueDataLen = reply->max_data;
-                keyinfo.NameLength = reply->namelen;
-                memcpy( info, &keyinfo, min( length, fixed_size ) );
-                break;
-            }
-
-            default:
-                break;
-            }
             *result_len = fixed_size + reply->total;
-            if (length < fixed_size) ret = STATUS_BUFFER_TOO_SMALL;
-            else if (length < *result_len) ret = STATUS_BUFFER_OVERFLOW;
+            if (length < fixed_size)
+            {
+                ret = STATUS_BUFFER_TOO_SMALL;
+            }
+            else
+            {
+                switch (info_class)
+                {
+                case KeyBasicInformation:
+                {
+                    KEY_BASIC_INFORMATION keyinfo;
+                    keyinfo.LastWriteTime.QuadPart = reply->modif;
+                    keyinfo.TitleIndex = 0;
+                    keyinfo.NameLength = reply->namelen;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyFullInformation:
+                {
+                    KEY_FULL_INFORMATION keyinfo;
+                    keyinfo.LastWriteTime.QuadPart = reply->modif;
+                    keyinfo.TitleIndex = 0;
+                    keyinfo.ClassLength = reply->total;
+                    keyinfo.ClassOffset = keyinfo.ClassLength ? fixed_size : -1;
+                    keyinfo.SubKeys = reply->subkeys;
+                    keyinfo.MaxNameLen = reply->max_subkey;
+                    keyinfo.MaxClassLen = reply->max_class;
+                    keyinfo.Values = reply->values;
+                    keyinfo.MaxValueNameLen = reply->max_value;
+                    keyinfo.MaxValueDataLen = reply->max_data;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyNodeInformation:
+                {
+                    KEY_NODE_INFORMATION keyinfo;
+                    keyinfo.LastWriteTime.QuadPart = reply->modif;
+                    keyinfo.TitleIndex = 0;
+                    if (reply->total > reply->namelen)
+                    {
+                        keyinfo.ClassLength = reply->total - reply->namelen;
+                        keyinfo.ClassOffset = fixed_size + reply->namelen;
+                    }
+                    else
+                    {
+                        keyinfo.ClassLength = 0;
+                        keyinfo.ClassOffset = -1;
+                    }
+                    keyinfo.NameLength = reply->namelen;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyNameInformation:
+                {
+                    KEY_NAME_INFORMATION keyinfo;
+                    keyinfo.NameLength = reply->namelen;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyCachedInformation:
+                {
+                    KEY_CACHED_INFORMATION keyinfo;
+                    keyinfo.LastWriteTime.QuadPart = reply->modif;
+                    keyinfo.TitleIndex = 0;
+                    keyinfo.SubKeys = reply->subkeys;
+                    keyinfo.MaxNameLen = reply->max_subkey;
+                    keyinfo.Values = reply->values;
+                    keyinfo.MaxValueNameLen = reply->max_value;
+                    keyinfo.MaxValueDataLen = reply->max_data;
+                    keyinfo.NameLength = reply->namelen;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyFlagsInformation:
+                {
+                    KEY_FLAGS_INFORMATION keyinfo;
+                    keyinfo.Wow64Flags   = reply->flags;
+                    keyinfo.KeyFlags     = reply->max_subkey;
+                    keyinfo.ControlFlags = reply->max_class;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyVirtualizationInformation:
+                {
+                    ULONG val = reply->flags;
+                    memcpy( info, &val, fixed_size );
+                    break;
+                }
+
+                case KeyHandleTagsInformation:
+                {
+                    KEY_HANDLE_TAGS_INFORMATION keyinfo;
+                    keyinfo.HandleTags = reply->flags;
+                    memcpy( info, &keyinfo, fixed_size );
+                    break;
+                }
+
+                case KeyTrustInformation:
+                {
+                    ULONG val = reply->flags;
+                    memcpy( info, &val, fixed_size );
+                    break;
+                }
+
+                default:
+                    break;
+                }
+                if (length < *result_len) ret = STATUS_BUFFER_OVERFLOW;
+            }
         }
     }
     SERVER_END_REQ;
@@ -357,9 +448,7 @@ static NTSTATUS enumerate_key( HANDLE handle, int index, KEY_INFORMATION_CLASS i
 NTSTATUS WINAPI NtEnumerateKey( HANDLE handle, ULONG index, KEY_INFORMATION_CLASS info_class,
                                 void *info, DWORD length, DWORD *result_len )
 {
-    /* -1 means query key, so avoid it here */
-    if (index == (ULONG)-1) return STATUS_NO_MORE_ENTRIES;
-    return enumerate_key( handle, index, info_class, info, length, result_len );
+    return enumerate_key( handle, FALSE, index, info_class, info, length, result_len );
 }
 
 
@@ -369,7 +458,7 @@ NTSTATUS WINAPI NtEnumerateKey( HANDLE handle, ULONG index, KEY_INFORMATION_CLAS
 NTSTATUS WINAPI NtQueryKey( HANDLE handle, KEY_INFORMATION_CLASS info_class,
                             void *info, DWORD length, DWORD *result_len )
 {
-    return enumerate_key( handle, -1, info_class, info, length, result_len );
+    return enumerate_key( handle, TRUE, 0, info_class, info, length, result_len );
 }
 
 
@@ -378,8 +467,41 @@ NTSTATUS WINAPI NtQueryKey( HANDLE handle, KEY_INFORMATION_CLASS info_class,
  */
 NTSTATUS WINAPI NtSetInformationKey( HANDLE key, int class, void *info, ULONG length )
 {
-    FIXME( "(%p,0x%08x,%p,0x%08x) stub\n", key, class, info, length );
-    return STATUS_SUCCESS;
+    unsigned int ret;
+    ULONG expected_len;
+
+    TRACE( "(%p,0x%08x,%p,0x%08x)\n", key, class, info, length );
+
+    switch (class)
+    {
+    case KeyWriteTimeInformation:
+        expected_len = sizeof(LARGE_INTEGER);
+        break;
+    case KeyWow64FlagsInformation:
+    case KeyControlFlagsInformation:
+    case KeySetVirtualizationInformation:
+    case KeySetDebugInformation:
+    case KeySetHandleTagsInformation:
+        expected_len = sizeof(ULONG);
+        break;
+    default:
+        return STATUS_INVALID_INFO_CLASS;
+    }
+
+    if (length != expected_len)
+        return STATUS_INFO_LENGTH_MISMATCH;
+    if (!info || !virtual_check_buffer_for_read( info, length ))
+        return STATUS_ACCESS_VIOLATION;
+
+    SERVER_START_REQ( set_key_info )
+    {
+        req->hkey       = wine_server_obj_handle( key );
+        req->info_class = class;
+        wine_server_add_data( req, info, length );
+        ret = wine_server_call( req );
+    }
+    SERVER_END_REQ;
+    return ret;
 }
 
 
@@ -401,14 +523,18 @@ static void copy_key_value_info( KEY_VALUE_INFORMATION_CLASS info_class, void *i
     }
 
     case KeyValueFullInformation:
+    case KeyValueFullInformationAlign64:
     {
         KEY_VALUE_FULL_INFORMATION keyinfo;
+        size_t data_off = offsetof( KEY_VALUE_FULL_INFORMATION, Name ) + name_len;
+        if (info_class == KeyValueFullInformationAlign64)
+            data_off = (data_off + 7) & ~7;
         keyinfo.TitleIndex = 0;
         keyinfo.Type       = type;
-        keyinfo.DataOffset = (char *)keyinfo.Name - (char *)&keyinfo + name_len;
+        keyinfo.DataOffset = data_off;
         keyinfo.DataLength = data_len;
         keyinfo.NameLength = name_len;
-        length = min( length, (char *)keyinfo.Name - (char *)&keyinfo );
+        length = min( length, offsetof( KEY_VALUE_FULL_INFORMATION, Name ));
         memcpy( info, &keyinfo, length );
         break;
     }
@@ -455,14 +581,18 @@ NTSTATUS WINAPI NtEnumerateValueKey( HANDLE handle, ULONG index, KEY_VALUE_INFOR
     /* compute the length we want to retrieve */
     switch (info_class)
     {
-    case KeyValueBasicInformation:   ptr = ((KEY_VALUE_BASIC_INFORMATION *)info)->Name; break;
-    case KeyValueFullInformation:    ptr = ((KEY_VALUE_FULL_INFORMATION *)info)->Name; break;
-    case KeyValuePartialInformation: ptr = ((KEY_VALUE_PARTIAL_INFORMATION *)info)->Data; break;
+    case KeyValueBasicInformation:   fixed_size = offsetof( KEY_VALUE_BASIC_INFORMATION, Name );   break;
+    case KeyValueFullInformation:    fixed_size = offsetof( KEY_VALUE_FULL_INFORMATION, Name );    break;
+    case KeyValuePartialInformation: fixed_size = offsetof( KEY_VALUE_PARTIAL_INFORMATION, Data ); break;
     default:
-        FIXME( "Information class %d not implemented\n", info_class );
         return STATUS_INVALID_PARAMETER;
     }
-    fixed_size = (char *)ptr - (char *)info;
+    if (!result_len || !virtual_check_buffer_for_write( result_len, sizeof(*result_len) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (length && (!info || !virtual_check_buffer_for_write( info, length )))
+        return STATUS_ACCESS_VIOLATION;
+
+    ptr = (char *)info + fixed_size;
 
     SERVER_START_REQ( enum_key_value )
     {
@@ -472,10 +602,17 @@ NTSTATUS WINAPI NtEnumerateValueKey( HANDLE handle, ULONG index, KEY_VALUE_INFOR
         if (length > fixed_size) wine_server_set_reply( req, ptr, length - fixed_size );
         if (!(ret = wine_server_call( req )))
         {
-            copy_key_value_info( info_class, info, length, reply->type, reply->namelen,
-                                 wine_server_reply_size(reply) - reply->namelen );
             *result_len = fixed_size + reply->total;
-            if (length < *result_len) ret = STATUS_BUFFER_OVERFLOW;
+            if (length < fixed_size)
+            {
+                ret = STATUS_BUFFER_TOO_SMALL;
+            }
+            else
+            {
+                DWORD data_len = (info_class == KeyValueBasicInformation) ? 0 : (reply->total - reply->namelen);
+                copy_key_value_info( info_class, info, length, reply->type, reply->namelen, data_len );
+                if (length < *result_len) ret = STATUS_BUFFER_OVERFLOW;
+            }
         }
     }
     SERVER_END_REQ;
@@ -491,50 +628,55 @@ NTSTATUS WINAPI NtQueryValueKey( HANDLE handle, const UNICODE_STRING *name,
                                  void *info, DWORD length, DWORD *result_len )
 {
     unsigned int ret;
-    UCHAR *data_ptr;
+    UCHAR *data_ptr = NULL;
     unsigned int fixed_size, min_size;
 
     TRACE( "(%p,%s,%d,%p,%d)\n", handle, debugstr_us(name), info_class, info, length );
 
+    if (!name || !virtual_check_buffer_for_read( name, sizeof(*name) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (name->Length & 1) return STATUS_OBJECT_NAME_INVALID;
+    if (name->Length && !virtual_check_buffer_for_read( name->Buffer, name->Length ))
+        return STATUS_ACCESS_VIOLATION;
+    if (!result_len || !virtual_check_buffer_for_write( result_len, sizeof(*result_len) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (length && (!info || !virtual_check_buffer_for_write( info, length )))
+        return STATUS_ACCESS_VIOLATION;
+
     if (name->Length > MAX_VALUE_LENGTH) return STATUS_OBJECT_NAME_NOT_FOUND;
 
-    /* compute the length we want to retrieve */
-    switch(info_class)
+    /* compute the length we want to retrieve (do NOT touch caller's info before server call!) */
+    switch (info_class)
     {
     case KeyValueBasicInformation:
-    {
-        KEY_VALUE_BASIC_INFORMATION *basic_info = info;
-        min_size = FIELD_OFFSET(KEY_VALUE_BASIC_INFORMATION, Name);
+        min_size = FIELD_OFFSET( KEY_VALUE_BASIC_INFORMATION, Name );
         fixed_size = min_size + name->Length;
-        if (min_size < length)
-            memcpy(basic_info->Name, name->Buffer, min(length - min_size, name->Length));
         data_ptr = NULL;
         break;
-    }
 
     case KeyValueFullInformation:
-    {
-        KEY_VALUE_FULL_INFORMATION *full_info = info;
-        min_size = FIELD_OFFSET(KEY_VALUE_FULL_INFORMATION, Name);
+        min_size = FIELD_OFFSET( KEY_VALUE_FULL_INFORMATION, Name );
         fixed_size = min_size + name->Length;
-        if (min_size < length)
-            memcpy(full_info->Name, name->Buffer, min(length - min_size, name->Length));
-        data_ptr = (UCHAR *)full_info->Name + name->Length;
+        data_ptr = (UCHAR *)info + fixed_size;
         break;
-    }
+
+    case KeyValueFullInformationAlign64:
+        min_size = FIELD_OFFSET( KEY_VALUE_FULL_INFORMATION, Name );
+        fixed_size = (min_size + name->Length + 7) & ~7;
+        data_ptr = (UCHAR *)info + fixed_size;
+        break;
 
     case KeyValuePartialInformation:
-        min_size = fixed_size = FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION, Data);
-        data_ptr = ((KEY_VALUE_PARTIAL_INFORMATION *)info)->Data;
+        min_size = fixed_size = FIELD_OFFSET( KEY_VALUE_PARTIAL_INFORMATION, Data );
+        data_ptr = (UCHAR *)info + fixed_size;
         break;
 
     case KeyValuePartialInformationAlign64:
-        min_size = fixed_size = FIELD_OFFSET(KEY_VALUE_PARTIAL_INFORMATION_ALIGN64, Data);
-        data_ptr = ((KEY_VALUE_PARTIAL_INFORMATION_ALIGN64 *)info)->Data;
+        min_size = fixed_size = FIELD_OFFSET( KEY_VALUE_PARTIAL_INFORMATION_ALIGN64, Data );
+        data_ptr = (UCHAR *)info + fixed_size;
         break;
 
     default:
-        FIXME( "Information class %d not implemented\n", info_class );
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -545,11 +687,32 @@ NTSTATUS WINAPI NtQueryValueKey( HANDLE handle, const UNICODE_STRING *name,
         if (length > fixed_size && data_ptr) wine_server_set_reply( req, data_ptr, length - fixed_size );
         if (!(ret = wine_server_call( req )))
         {
-            copy_key_value_info( info_class, info, length, reply->type,
-                                 name->Length, reply->total );
-            *result_len = fixed_size + (info_class == KeyValueBasicInformation ? 0 : reply->total);
-            if (length < min_size) ret = STATUS_BUFFER_TOO_SMALL;
-            else if (length < *result_len) ret = STATUS_BUFFER_OVERFLOW;
+            unsigned int total_needed;
+            if (info_class == KeyValueBasicInformation)
+                total_needed = fixed_size;
+            else if (info_class == KeyValueFullInformationAlign64 && !reply->total)
+                total_needed = min_size + name->Length;
+            else
+                total_needed = fixed_size + reply->total;
+
+            *result_len = total_needed;
+            if (length < min_size)
+            {
+                ret = STATUS_BUFFER_TOO_SMALL;
+            }
+            else
+            {
+                copy_key_value_info( info_class, info, length, reply->type,
+                                     name->Length, reply->total );
+                if (info_class == KeyValueBasicInformation ||
+                    info_class == KeyValueFullInformation ||
+                    info_class == KeyValueFullInformationAlign64)
+                {
+                    if (length > min_size && name->Length)
+                        memcpy( (char *)info + min_size, name->Buffer, min( length - min_size, name->Length ));
+                }
+                if (length < total_needed) ret = STATUS_BUFFER_OVERFLOW;
+            }
         }
     }
     SERVER_END_REQ;
@@ -561,10 +724,88 @@ NTSTATUS WINAPI NtQueryValueKey( HANDLE handle, const UNICODE_STRING *name,
  *              NtQueryMultipleValueKey  (NTDLL.@)
  */
 NTSTATUS WINAPI NtQueryMultipleValueKey( HANDLE key, KEY_MULTIPLE_VALUE_INFORMATION *info,
-                                         ULONG count, void *buffer, ULONG length, ULONG *retlen )
+                                         ULONG count, void *buffer, ULONG *length, ULONG *retlen )
 {
-    FIXME( "(%p,%p,0x%08x,%p,0x%08x,%p) stub!\n", key, info, count, buffer, length, retlen );
-    return STATUS_SUCCESS;
+    ULONG i, buf_len, offset = 0;
+    BOOL overflow = FALSE;
+    NTSTATUS ret = STATUS_SUCCESS;
+
+    TRACE( "(%p,%p,0x%08x,%p,%p,%p)\n", key, info, count, buffer, length, retlen );
+
+    if (count > 0x10000) return STATUS_INVALID_PARAMETER;
+    if (!length || !virtual_check_buffer_for_write( length, sizeof(*length) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (retlen && !virtual_check_buffer_for_write( retlen, sizeof(*retlen) ))
+        return STATUS_ACCESS_VIOLATION;
+    buf_len = *length;
+    if (count && (!info || !virtual_check_buffer_for_write( info, count * sizeof(*info) )))
+        return STATUS_ACCESS_VIOLATION;
+    if (buf_len && (!buffer || !virtual_check_buffer_for_write( buffer, buf_len )))
+        return STATUS_ACCESS_VIOLATION;
+
+    if (!count)
+    {
+        KEY_BASIC_INFORMATION dummy;
+        DWORD dummy_len;
+        ret = NtQueryKey( key, KeyBasicInformation, &dummy, sizeof(dummy), &dummy_len );
+        if (ret == STATUS_BUFFER_OVERFLOW || ret == STATUS_BUFFER_TOO_SMALL) ret = STATUS_SUCCESS;
+        if (!ret)
+        {
+            *length = 0;
+            if (retlen) *retlen = 0;
+        }
+        return ret;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        const UNICODE_STRING *vname = info[i].ValueName;
+        ULONG aligned_off = (offset + 3) & ~3;
+        ULONG val_type = 0, val_len = 0;
+        void *dest = NULL;
+        ULONG avail = 0;
+
+        if (!vname || !virtual_check_buffer_for_read( vname, sizeof(*vname) ))
+            return STATUS_ACCESS_VIOLATION;
+        if (vname->Length & 1) return STATUS_OBJECT_NAME_INVALID;
+        if (vname->Length && !virtual_check_buffer_for_read( vname->Buffer, vname->Length ))
+            return STATUS_ACCESS_VIOLATION;
+        if (vname->Length > MAX_VALUE_LENGTH) return STATUS_OBJECT_NAME_NOT_FOUND;
+
+        if (!overflow && aligned_off < buf_len)
+        {
+            dest = (char *)buffer + aligned_off;
+            avail = buf_len - aligned_off;
+        }
+
+        SERVER_START_REQ( get_key_value )
+        {
+            req->hkey = wine_server_obj_handle( key );
+            wine_server_add_data( req, vname->Buffer, vname->Length );
+            if (dest && avail) wine_server_set_reply( req, dest, avail );
+            ret = wine_server_call( req );
+            if (!ret)
+            {
+                val_type = reply->type;
+                val_len  = reply->total;
+            }
+        }
+        SERVER_END_REQ;
+
+        if (ret) return ret;
+
+        if (aligned_off + val_len > buf_len || aligned_off + val_len < aligned_off)
+            overflow = TRUE;
+
+        info[i].Type       = val_type;
+        info[i].DataLength = val_len;
+        info[i].DataOffset = aligned_off;
+        offset = aligned_off + val_len;
+    }
+
+    *length = offset;
+    if (retlen) *retlen = offset;
+    return overflow ? STATUS_BUFFER_OVERFLOW : STATUS_SUCCESS;
 }
 
 
@@ -630,14 +871,22 @@ NTSTATUS WINAPI NtNotifyChangeMultipleKeys( HANDLE key, ULONG count, OBJECT_ATTR
            key, count, attr, event, apc, apc_context, io,
            filter, async, buffer, length, subtree );
 
+    if (count > 1) return STATUS_INVALID_PARAMETER;
+    if (filter & ~(REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_ATTRIBUTES |
+                   REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_SECURITY |
+                   REG_NOTIFY_THREAD_AGNOSTIC | 0x80000000))
+        return STATUS_INVALID_PARAMETER;
+    if (!io || (!in_wow64_call() && !virtual_check_buffer_for_write( io, sizeof(*io) )))
+        return STATUS_ACCESS_VIOLATION;
+
     if (count || attr || apc || apc_context || buffer || length)
         FIXME( "Unimplemented optional parameter\n" );
 
     if (!async)
     {
-        OBJECT_ATTRIBUTES attr;
-        InitializeObjectAttributes( &attr, NULL, 0, NULL, NULL );
-        ret = NtCreateEvent( &event, EVENT_ALL_ACCESS, &attr, SynchronizationEvent, FALSE );
+        OBJECT_ATTRIBUTES ev_attr;
+        InitializeObjectAttributes( &ev_attr, NULL, 0, NULL, NULL );
+        ret = NtCreateEvent( &event, EVENT_ALL_ACCESS, &ev_attr, SynchronizationEvent, FALSE );
         if (ret) return ret;
     }
 
@@ -651,10 +900,23 @@ NTSTATUS WINAPI NtNotifyChangeMultipleKeys( HANDLE key, ULONG count, OBJECT_ATTR
     }
     SERVER_END_REQ;
 
-    if (!async)
+    if (async)
+    {
+        if (ret == STATUS_PENDING)
+        {
+            io->Status = STATUS_PENDING;
+            io->Information = 0;
+        }
+    }
+    else
     {
         if (ret == STATUS_PENDING) ret = NtWaitForSingleObject( event, FALSE, NULL );
         NtClose( event );
+        if (!ret)
+        {
+            io->Status = STATUS_SUCCESS;
+            io->Information = 0;
+        }
     }
     return ret;
 }
@@ -715,47 +977,68 @@ NTSTATUS WINAPI NtLoadKeyEx( const OBJECT_ATTRIBUTES *attr, OBJECT_ATTRIBUTES *f
                              HANDLE event, ACCESS_MASK access, HANDLE *roothandle, IO_STATUS_BLOCK *iostatus )
 {
     unsigned int ret;
-    HANDLE key;
+    HANDLE key = 0, loaded_root = 0;
     data_size_t len;
     struct object_attributes *objattr;
-    char *unix_name;
-    UNICODE_STRING nt_name;
-    OBJECT_ATTRIBUTES new_attr = *file;
+    char *unix_name = NULL;
+    UNICODE_STRING nt_name = {0};
+    OBJECT_ATTRIBUTES new_attr;
 
     TRACE( "(%p,%p,0x%x,%p,%p,0x%x,%p,%p)\n",
            attr, file, flags, trustkey, event, access, roothandle, iostatus );
 
-    if (flags) FIXME( "flags %x not handled\n", flags );
+    if (flags & 0xffff000b) return STATUS_INVALID_PARAMETER;
+    if (!(flags & REG_APP_HIVE) && roothandle) return STATUS_INVALID_PARAMETER_7;
+    if (flags & REG_APP_HIVE)
+    {
+        if (!roothandle || !access) return STATUS_INVALID_PARAMETER;
+        if (!virtual_check_buffer_for_write( roothandle, sizeof(*roothandle) ))
+            return STATUS_ACCESS_VIOLATION;
+        *roothandle = 0;
+    }
+    if (!attr || !virtual_check_buffer_for_read( attr, sizeof(*attr) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (!file || !virtual_check_buffer_for_read( file, sizeof(*file) ))
+        return STATUS_ACCESS_VIOLATION;
+
     if (trustkey) FIXME("trustkey parameter not supported\n");
     if (event) FIXME("event parameter not supported\n");
-    if (access) FIXME("access parameter not supported\n");
-    if (roothandle) FIXME("roothandle is not filled\n");
     if (iostatus) FIXME("iostatus is not filled\n");
 
+    new_attr = *file;
     if (!(ret = get_nt_and_unix_names( &new_attr, &nt_name, &unix_name, FILE_OPEN, FALSE )))
     {
         ret = open_unix_file( &key, unix_name, GENERIC_READ | SYNCHRONIZE,
-                              &new_attr, 0, 0, FILE_OPEN, 0, NULL, 0 );
+                              &new_attr, 0, FILE_SHARE_READ, FILE_OPEN, 0, NULL, 0 );
     }
     free( unix_name );
     free( nt_name.Buffer );
 
     if (ret) return ret;
 
-    if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len ))) return ret;
+    if ((ret = wine_server_alloc_object_attributes( attr, &objattr, &len )))
+    {
+        NtClose( key );
+        return ret;
+    }
     objattr->attributes |= OBJ_OPENIF | OBJ_CASE_INSENSITIVE;
 
     SERVER_START_REQ( load_registry )
     {
-        req->file = wine_server_obj_handle( key );
+        req->file   = wine_server_obj_handle( key );
+        req->flags  = flags;
+        req->access = access;
         wine_server_add_data( req, objattr, len );
         ret = wine_server_call( req );
         if (ret == STATUS_OBJECT_NAME_EXISTS) ret = STATUS_SUCCESS;
+        if (!ret && (flags & REG_APP_HIVE))
+            loaded_root = wine_server_ptr_handle( reply->hkey );
     }
     SERVER_END_REQ;
 
     NtClose( key );
     free( objattr );
+    if (!ret && roothandle) *roothandle = loaded_root;
     return ret;
 }
 
@@ -809,8 +1092,22 @@ NTSTATUS WINAPI NtSaveKey( HANDLE key, HANDLE file )
  */
 NTSTATUS WINAPI NtRestoreKey( HANDLE key, HANDLE file, ULONG flags )
 {
-    FIXME( "(%p,%p,0x%08x) stub\n", key, file, flags );
-    return STATUS_SUCCESS;
+    unsigned int ret;
+
+    TRACE( "(%p,%p,0x%08x)\n", key, file, flags );
+
+    if (flags & ~(REG_WHOLE_HIVE_VOLATILE | REG_REFRESH_HIVE | REG_NO_LAZY_FLUSH | REG_FORCE_RESTORE))
+        return STATUS_INVALID_PARAMETER;
+
+    SERVER_START_REQ( restore_registry )
+    {
+        req->hkey  = wine_server_obj_handle( key );
+        req->file  = wine_server_obj_handle( file );
+        req->flags = flags;
+        ret = wine_server_call( req );
+    }
+    SERVER_END_REQ;
+    return ret;
 }
 
 

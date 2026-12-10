@@ -101,11 +101,13 @@ DECL_HANDLER(open_key);
 DECL_HANDLER(delete_key);
 DECL_HANDLER(flush_key);
 DECL_HANDLER(enum_key);
+DECL_HANDLER(set_key_info);
 DECL_HANDLER(set_key_value);
 DECL_HANDLER(get_key_value);
 DECL_HANDLER(enum_key_value);
 DECL_HANDLER(delete_key_value);
 DECL_HANDLER(load_registry);
+DECL_HANDLER(restore_registry);
 DECL_HANDLER(unload_registry);
 DECL_HANDLER(save_registry);
 DECL_HANDLER(set_registry_notification);
@@ -430,11 +432,13 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_delete_key,
     (req_handler)req_flush_key,
     (req_handler)req_enum_key,
+    (req_handler)req_set_key_info,
     (req_handler)req_set_key_value,
     (req_handler)req_get_key_value,
     (req_handler)req_enum_key_value,
     (req_handler)req_delete_key_value,
     (req_handler)req_load_registry,
+    (req_handler)req_restore_registry,
     (req_handler)req_unload_registry,
     (req_handler)req_save_registry,
     (req_handler)req_set_registry_notification,
@@ -1267,7 +1271,8 @@ C_ASSERT( sizeof(struct flush_key_request) == 16 );
 C_ASSERT( offsetof(struct enum_key_request, hkey) == 12 );
 C_ASSERT( offsetof(struct enum_key_request, index) == 16 );
 C_ASSERT( offsetof(struct enum_key_request, info_class) == 20 );
-C_ASSERT( sizeof(struct enum_key_request) == 24 );
+C_ASSERT( offsetof(struct enum_key_request, query) == 24 );
+C_ASSERT( sizeof(struct enum_key_request) == 32 );
 C_ASSERT( offsetof(struct enum_key_reply, subkeys) == 8 );
 C_ASSERT( offsetof(struct enum_key_reply, max_subkey) == 12 );
 C_ASSERT( offsetof(struct enum_key_reply, max_class) == 16 );
@@ -1275,9 +1280,13 @@ C_ASSERT( offsetof(struct enum_key_reply, values) == 20 );
 C_ASSERT( offsetof(struct enum_key_reply, max_value) == 24 );
 C_ASSERT( offsetof(struct enum_key_reply, max_data) == 28 );
 C_ASSERT( offsetof(struct enum_key_reply, modif) == 32 );
-C_ASSERT( offsetof(struct enum_key_reply, total) == 40 );
-C_ASSERT( offsetof(struct enum_key_reply, namelen) == 44 );
-C_ASSERT( sizeof(struct enum_key_reply) == 48 );
+C_ASSERT( offsetof(struct enum_key_reply, flags) == 40 );
+C_ASSERT( offsetof(struct enum_key_reply, total) == 44 );
+C_ASSERT( offsetof(struct enum_key_reply, namelen) == 48 );
+C_ASSERT( sizeof(struct enum_key_reply) == 56 );
+C_ASSERT( offsetof(struct set_key_info_request, hkey) == 12 );
+C_ASSERT( offsetof(struct set_key_info_request, info_class) == 16 );
+C_ASSERT( sizeof(struct set_key_info_request) == 24 );
 C_ASSERT( offsetof(struct set_key_value_request, hkey) == 12 );
 C_ASSERT( offsetof(struct set_key_value_request, type) == 16 );
 C_ASSERT( offsetof(struct set_key_value_request, namelen) == 20 );
@@ -1298,7 +1307,15 @@ C_ASSERT( sizeof(struct enum_key_value_reply) == 24 );
 C_ASSERT( offsetof(struct delete_key_value_request, hkey) == 12 );
 C_ASSERT( sizeof(struct delete_key_value_request) == 16 );
 C_ASSERT( offsetof(struct load_registry_request, file) == 12 );
-C_ASSERT( sizeof(struct load_registry_request) == 16 );
+C_ASSERT( offsetof(struct load_registry_request, flags) == 16 );
+C_ASSERT( offsetof(struct load_registry_request, access) == 20 );
+C_ASSERT( sizeof(struct load_registry_request) == 24 );
+C_ASSERT( offsetof(struct load_registry_reply, hkey) == 8 );
+C_ASSERT( sizeof(struct load_registry_reply) == 16 );
+C_ASSERT( offsetof(struct restore_registry_request, hkey) == 12 );
+C_ASSERT( offsetof(struct restore_registry_request, file) == 16 );
+C_ASSERT( offsetof(struct restore_registry_request, flags) == 20 );
+C_ASSERT( sizeof(struct restore_registry_request) == 24 );
 C_ASSERT( offsetof(struct unload_registry_request, parent) == 12 );
 C_ASSERT( offsetof(struct unload_registry_request, attributes) == 16 );
 C_ASSERT( sizeof(struct unload_registry_request) == 24 );

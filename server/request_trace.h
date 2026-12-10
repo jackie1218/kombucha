@@ -1160,6 +1160,7 @@ static void dump_enum_key_request( const struct enum_key_request *req )
     fprintf( stderr, " hkey=%04x", req->hkey );
     fprintf( stderr, ", index=%d", req->index );
     fprintf( stderr, ", info_class=%d", req->info_class );
+    fprintf( stderr, ", query=%d", req->query );
 }
 
 static void dump_enum_key_reply( const struct enum_key_reply *req )
@@ -1171,10 +1172,18 @@ static void dump_enum_key_reply( const struct enum_key_reply *req )
     fprintf( stderr, ", max_value=%d", req->max_value );
     fprintf( stderr, ", max_data=%d", req->max_data );
     dump_timeout( ", modif=", &req->modif );
+    fprintf( stderr, ", flags=%08x", req->flags );
     fprintf( stderr, ", total=%u", req->total );
     fprintf( stderr, ", namelen=%u", req->namelen );
     dump_varargs_unicode_str( ", name=", min( cur_size, req->namelen ));
     dump_varargs_unicode_str( ", class=", cur_size );
+}
+
+static void dump_set_key_info_request( const struct set_key_info_request *req )
+{
+    fprintf( stderr, " hkey=%04x", req->hkey );
+    fprintf( stderr, ", info_class=%d", req->info_class );
+    dump_varargs_bytes( ", data=", cur_size );
 }
 
 static void dump_set_key_value_request( const struct set_key_value_request *req )
@@ -1224,7 +1233,21 @@ static void dump_delete_key_value_request( const struct delete_key_value_request
 static void dump_load_registry_request( const struct load_registry_request *req )
 {
     fprintf( stderr, " file=%04x", req->file );
+    fprintf( stderr, ", flags=%08x", req->flags );
+    fprintf( stderr, ", access=%08x", req->access );
     dump_varargs_object_attributes( ", objattr=", cur_size );
+}
+
+static void dump_load_registry_reply( const struct load_registry_reply *req )
+{
+    fprintf( stderr, " hkey=%04x", req->hkey );
+}
+
+static void dump_restore_registry_request( const struct restore_registry_request *req )
+{
+    fprintf( stderr, " hkey=%04x", req->hkey );
+    fprintf( stderr, ", file=%04x", req->file );
+    fprintf( stderr, ", flags=%08x", req->flags );
 }
 
 static void dump_unload_registry_request( const struct unload_registry_request *req )
@@ -3832,11 +3855,13 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_delete_key_request,
     (dump_func)dump_flush_key_request,
     (dump_func)dump_enum_key_request,
+    (dump_func)dump_set_key_info_request,
     (dump_func)dump_set_key_value_request,
     (dump_func)dump_get_key_value_request,
     (dump_func)dump_enum_key_value_request,
     (dump_func)dump_delete_key_value_request,
     (dump_func)dump_load_registry_request,
+    (dump_func)dump_restore_registry_request,
     (dump_func)dump_unload_registry_request,
     (dump_func)dump_save_registry_request,
     (dump_func)dump_set_registry_notification_request,
@@ -4162,9 +4187,11 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     NULL,
     (dump_func)dump_enum_key_reply,
     NULL,
+    NULL,
     (dump_func)dump_get_key_value_reply,
     (dump_func)dump_enum_key_value_reply,
     NULL,
+    (dump_func)dump_load_registry_reply,
     NULL,
     NULL,
     NULL,
@@ -4490,11 +4517,13 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "delete_key",
     "flush_key",
     "enum_key",
+    "set_key_info",
     "set_key_value",
     "get_key_value",
     "enum_key_value",
     "delete_key_value",
     "load_registry",
+    "restore_registry",
     "unload_registry",
     "save_registry",
     "set_registry_notification",
@@ -4768,6 +4797,7 @@ static const struct
     { "ERROR_NO_MORE_USER_HANDLES",  0xc0010000 | ERROR_NO_MORE_USER_HANDLES },
     { "ERROR_WINDOW_OF_OTHER_THREAD", 0xc0010000 | ERROR_WINDOW_OF_OTHER_THREAD },
     { "FILE_DELETED",                STATUS_FILE_DELETED },
+    { "FILE_FORCED_CLOSED",          STATUS_FILE_FORCED_CLOSED },
     { "FILE_INVALID",                STATUS_FILE_INVALID },
     { "FILE_IS_A_DIRECTORY",         STATUS_FILE_IS_A_DIRECTORY },
     { "FILE_LOCK_CONFLICT",          STATUS_FILE_LOCK_CONFLICT },
@@ -4816,6 +4846,7 @@ static const struct
     { "INVALID_USER_BUFFER",         STATUS_INVALID_USER_BUFFER },
     { "IO_REPARSE_DATA_INVALID",     STATUS_IO_REPARSE_DATA_INVALID },
     { "IO_REPARSE_TAG_INVALID",      STATUS_IO_REPARSE_TAG_INVALID },
+    { "IO_REPARSE_TAG_MISMATCH",     STATUS_IO_REPARSE_TAG_MISMATCH },
     { "IO_TIMEOUT",                  STATUS_IO_TIMEOUT },
     { "KERNEL_APC",                  STATUS_KERNEL_APC },
     { "KEY_DELETED",                 STATUS_KEY_DELETED },

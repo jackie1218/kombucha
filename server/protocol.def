@@ -2165,8 +2165,9 @@ struct process_info
 /* Enumerate registry subkeys */
 @REQ(enum_key)
     obj_handle_t hkey;         /* handle to registry key */
-    int          index;        /* index of subkey (or -1 for current key) */
+    int          index;        /* index of subkey */
     int          info_class;   /* requested information class */
+    int          query;        /* non-zero for NtQueryKey, zero for NtEnumerateKey */
 @REPLY
     int          subkeys;      /* number of subkeys */
     int          max_subkey;   /* longest subkey name */
@@ -2175,10 +2176,19 @@ struct process_info
     int          max_value;    /* longest value name */
     int          max_data;     /* longest value data */
     timeout_t    modif;        /* last modification time */
+    unsigned int flags;        /* key flags / virtualization / handle tags / trust */
     data_size_t  total;        /* total length needed for full name and class */
     data_size_t  namelen;      /* length of key name in bytes */
     VARARG(name,unicode_str,namelen);  /* key name */
     VARARG(class,unicode_str);         /* class name */
+@END
+
+
+/* Set registry key information */
+@REQ(set_key_info)
+    obj_handle_t hkey;         /* handle to registry key */
+    int          info_class;   /* KEY_SET_INFORMATION_CLASS */
+    VARARG(data,bytes);        /* info buffer */
 @END
 
 
@@ -2227,7 +2237,19 @@ struct process_info
 /* Load a registry branch from a file */
 @REQ(load_registry)
     obj_handle_t file;         /* file to load from */
+    unsigned int flags;        /* load flags (REG_APP_HIVE, etc.) */
+    unsigned int access;       /* desired access for app hive root handle */
     VARARG(objattr,object_attributes); /* object attributes */
+@REPLY
+    obj_handle_t hkey;         /* opened root handle for REG_APP_HIVE */
+@END
+
+
+/* Restore a registry branch from a file */
+@REQ(restore_registry)
+    obj_handle_t hkey;         /* target key */
+    obj_handle_t file;         /* file to restore from */
+    unsigned int flags;        /* restore flags */
 @END
 
 

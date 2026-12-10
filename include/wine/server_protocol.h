@@ -2729,6 +2729,8 @@ struct enum_key_request
     obj_handle_t hkey;
     int          index;
     int          info_class;
+    int          query;
+    char __pad_28[4];
 };
 struct enum_key_reply
 {
@@ -2740,10 +2742,27 @@ struct enum_key_reply
     int          max_value;
     int          max_data;
     timeout_t    modif;
+    unsigned int flags;
     data_size_t  total;
     data_size_t  namelen;
     /* VARARG(name,unicode_str,namelen); */
     /* VARARG(class,unicode_str); */
+    char __pad_52[4];
+};
+
+
+
+struct set_key_info_request
+{
+    struct request_header __header;
+    obj_handle_t hkey;
+    int          info_class;
+    /* VARARG(data,bytes); */
+    char __pad_20[4];
+};
+struct set_key_info_reply
+{
+    struct reply_header __header;
 };
 
 
@@ -2817,9 +2836,27 @@ struct load_registry_request
 {
     struct request_header __header;
     obj_handle_t file;
+    unsigned int flags;
+    unsigned int access;
     /* VARARG(objattr,object_attributes); */
 };
 struct load_registry_reply
+{
+    struct reply_header __header;
+    obj_handle_t hkey;
+    char __pad_12[4];
+};
+
+
+
+struct restore_registry_request
+{
+    struct request_header __header;
+    obj_handle_t hkey;
+    obj_handle_t file;
+    unsigned int flags;
+};
+struct restore_registry_reply
 {
     struct reply_header __header;
 };
@@ -6675,11 +6712,13 @@ enum request
     REQ_delete_key,
     REQ_flush_key,
     REQ_enum_key,
+    REQ_set_key_info,
     REQ_set_key_value,
     REQ_get_key_value,
     REQ_enum_key_value,
     REQ_delete_key_value,
     REQ_load_registry,
+    REQ_restore_registry,
     REQ_unload_registry,
     REQ_save_registry,
     REQ_set_registry_notification,
@@ -7007,11 +7046,13 @@ union generic_request
     struct delete_key_request delete_key_request;
     struct flush_key_request flush_key_request;
     struct enum_key_request enum_key_request;
+    struct set_key_info_request set_key_info_request;
     struct set_key_value_request set_key_value_request;
     struct get_key_value_request get_key_value_request;
     struct enum_key_value_request enum_key_value_request;
     struct delete_key_value_request delete_key_value_request;
     struct load_registry_request load_registry_request;
+    struct restore_registry_request restore_registry_request;
     struct unload_registry_request unload_registry_request;
     struct save_registry_request save_registry_request;
     struct set_registry_notification_request set_registry_notification_request;
@@ -7337,11 +7378,13 @@ union generic_reply
     struct delete_key_reply delete_key_reply;
     struct flush_key_reply flush_key_reply;
     struct enum_key_reply enum_key_reply;
+    struct set_key_info_reply set_key_info_reply;
     struct set_key_value_reply set_key_value_reply;
     struct get_key_value_reply get_key_value_reply;
     struct enum_key_value_reply enum_key_value_reply;
     struct delete_key_value_reply delete_key_value_reply;
     struct load_registry_reply load_registry_reply;
+    struct restore_registry_reply restore_registry_reply;
     struct unload_registry_reply unload_registry_reply;
     struct save_registry_reply save_registry_reply;
     struct set_registry_notification_reply set_registry_notification_reply;
@@ -7570,6 +7613,6 @@ union generic_reply
     struct compare_tokens_reply compare_tokens_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 1001
+#define SERVER_PROTOCOL_VERSION 1002
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

@@ -77,6 +77,14 @@ struct type_descr key_type =
     },
 };
 
+struct key_handle_tag
+{
+    struct list     entry;
+    struct process *process;
+    obj_handle_t    hkey;
+    unsigned int    tag;
+};
+
 /* a registry key */
 struct key
 {
@@ -91,8 +99,13 @@ struct key
     int               nb_values;   /* count of allocated values in array */
     struct key_value *values;      /* values array */
     unsigned int      flags;       /* flags */
+    unsigned int      wow64_flags; /* KeyWow64FlagsInformation */
+    unsigned int      control_flags; /* KeyControlFlagsInformation */
+    unsigned int      virt_flags;  /* KeyVirtualizationInformation */
+    unsigned int      debug_flags; /* KeySetDebugInformation */
     timeout_t         modif;       /* last modification time */
     struct list       notify_list; /* list of notifications */
+    struct list       handle_tags; /* per-handle tags (KeyHandleTagsInformation) */
 };
 
 /* key flags */
@@ -396,6 +409,10 @@ static bool key_init( struct object *obj, const void *init_data )
 
     key->class       = NULL;
     key->flags       = 0;
+    key->wow64_flags = 0;
+    key->control_flags = 0;
+    key->virt_flags  = 0;
+    key->debug_flags = 0;
     key->last_subkey = -1;
     key->nb_subkeys  = 0;
     key->subkeys     = NULL;
@@ -405,6 +422,7 @@ static bool key_init( struct object *obj, const void *init_data )
     key->values      = NULL;
     key->modif       = data->modif;
     list_init( &key->notify_list );
+    list_init( &key->handle_tags );
 
     if ((key->classlen = (data->classlen / sizeof(WCHAR)) * sizeof(WCHAR)) &&
         !(key->class = memdup( data->class, key->classlen ))) return false;
@@ -683,12 +701,56 @@ static void key_unlink_name( struct object *obj, struct object_name *name )
     }
 }
 
+static unsigned int get_key_handle_tag( struct key *key, struct process *process, obj_handle_t hkey )
+{
+    struct key_handle_tag *t;
+
+    LIST_FOR_EACH_ENTRY( t, &key->handle_tags, struct key_handle_tag, entry )
+    {
+        if (t->process == process && t->hkey == hkey) return t->tag;
+    }
+    return 0;
+}
+
+static void set_key_handle_tag( struct key *key, struct process *process, obj_handle_t hkey, unsigned int tag )
+{
+    struct key_handle_tag *t;
+
+    tag &= 0xFFFF;
+    LIST_FOR_EACH_ENTRY( t, &key->handle_tags, struct key_handle_tag, entry )
+    {
+        if (t->process == process && t->hkey == hkey)
+        {
+            t->tag = tag;
+            return;
+        }
+    }
+    if ((t = mem_alloc( sizeof(*t) )))
+    {
+        t->process = process;
+        t->hkey    = hkey;
+        t->tag     = tag;
+        list_add_head( &key->handle_tags, &t->entry );
+    }
+}
+
 /* close the notification associated with a handle */
 static int key_close_handle( struct object *obj, struct process *process, obj_handle_t handle )
 {
     struct key * key = (struct key *) obj;
     struct notify *notify = find_notify( key, process, handle );
+    struct key_handle_tag *t, *next;
+
     if (notify) do_notification( key, notify, 1 );
+    LIST_FOR_EACH_ENTRY_SAFE( t, next, &key->handle_tags, struct key_handle_tag, entry )
+    {
+        if (t->process == process && t->hkey == handle)
+        {
+            list_remove( &t->entry );
+            free( t );
+            break;
+        }
+    }
     return 1;  /* ok to close */
 }
 
@@ -717,6 +779,12 @@ static void key_destroy( struct object *obj )
     {
         struct notify *notify = LIST_ENTRY( ptr, struct notify, entry );
         do_notification( key, notify, 1 );
+    }
+    while ((ptr = list_head( &key->handle_tags )))
+    {
+        struct key_handle_tag *t = LIST_ENTRY( ptr, struct key_handle_tag, entry );
+        list_remove( &t->entry );
+        free( t );
     }
 }
 
@@ -844,7 +912,8 @@ static struct key *create_key_recursive( struct key *root, struct unicode_str na
 }
 
 /* query information about a key or a subkey */
-static void enum_key( struct key *key, int index, int info_class, struct enum_key_reply *reply )
+static void enum_key( struct key *key, obj_handle_t hkey, int query, int index, int info_class,
+                      struct enum_key_reply *reply )
 {
     int i;
     data_size_t len, namelen, classlen;
@@ -859,7 +928,7 @@ static void enum_key( struct key *key, int index, int info_class, struct enum_ke
         return;
     }
 
-    if (index != -1)  /* -1 means use the specified key directly */
+    if (!query)  /* enumerate subkey by index */
     {
         if ((index < 0) || (index > key->last_subkey))
         {
@@ -871,6 +940,7 @@ static void enum_key( struct key *key, int index, int info_class, struct enum_ke
 
     namelen = key->obj.name->len;
     classlen = key->classlen;
+    reply->flags = 0;
 
     switch(info_class)
     {
@@ -885,6 +955,7 @@ static void enum_key( struct key *key, int index, int info_class, struct enum_ke
         reply->max_class  = 0;
         reply->max_value  = 0;
         reply->max_data   = 0;
+        reply->namelen    = namelen;
         break;
     case KeyFullInformation:
     case KeyCachedInformation:
@@ -907,6 +978,28 @@ static void enum_key( struct key *key, int index, int info_class, struct enum_ke
             classlen = 0; /* don't return any data, only its size */
         namelen = 0;  /* don't return name */
         break;
+    case KeyFlagsInformation:
+        reply->flags      = key->wow64_flags;
+        reply->max_subkey = (key->flags & KEY_VOLATILE) ? 1 : 0;
+        reply->max_class  = key->control_flags;
+        reply->namelen    = 0;
+        namelen = classlen = 0;
+        break;
+    case KeyVirtualizationInformation:
+        reply->flags   = key->virt_flags;
+        reply->namelen = 0;
+        namelen = classlen = 0;
+        break;
+    case KeyHandleTagsInformation:
+        reply->flags   = get_key_handle_tag( key, current->process, hkey );
+        reply->namelen = 0;
+        namelen = classlen = 0;
+        break;
+    case KeyTrustInformation:
+        reply->flags   = 0;
+        reply->namelen = 0;
+        namelen = classlen = 0;
+        break;
     default:
         set_error( STATUS_INVALID_PARAMETER );
         return;
@@ -921,18 +1014,15 @@ static void enum_key( struct key *key, int index, int info_class, struct enum_ke
     {
         if (len > namelen)
         {
-            reply->namelen = namelen;
             data = mem_append( data, key->obj.name->name, namelen );
             memcpy( data, key->class, len - namelen );
         }
         else if (info_class == KeyNameInformation)
         {
-            reply->namelen = namelen;
             memcpy( data, fullname, len );
         }
         else
         {
-            reply->namelen = len;
             memcpy( data, key->obj.name->name, len );
         }
     }
@@ -1023,7 +1113,7 @@ static int delete_key( struct key *key, int recurse )
     }
     else if (key->last_subkey >= 0)  /* we can only delete a key that has no subkeys */
     {
-        set_error( STATUS_ACCESS_DENIED );
+        set_error( STATUS_CANNOT_DELETE );
         return 0;
     }
 
@@ -1229,18 +1319,17 @@ static void enum_value( struct key *key, int i, int info_class, struct enum_key_
             return;
         }
 
+        reply->namelen = namelen;
         maxlen = min( reply->total, get_reply_max_size() );
         if (maxlen && ((data = set_reply_data_size( maxlen ))))
         {
             if (maxlen > namelen)
             {
-                reply->namelen = namelen;
                 data = mem_append( data, value->name, namelen );
                 memcpy( data, value->data, maxlen - namelen );
             }
             else
             {
-                reply->namelen = maxlen;
                 memcpy( data, value->name, maxlen );
             }
         }
@@ -2243,12 +2332,110 @@ DECL_HANDLER(flush_key)
 DECL_HANDLER(enum_key)
 {
     struct key *key;
+    unsigned int access;
 
-    if ((key = get_hkey_obj( req->hkey, req->index == -1 ? 0 : KEY_ENUMERATE_SUB_KEYS )))
+    if (req->query)
     {
-        enum_key( key, req->index, req->info_class, reply );
+        if (req->info_class < 0 || req->info_class > KeyTrustInformation)
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            return;
+        }
+        access = (req->info_class == KeyNameInformation || req->info_class == KeyHandleTagsInformation)
+                 ? 0 : KEY_QUERY_VALUE;
+    }
+    else
+    {
+        if (req->info_class < 0 || req->info_class > KeyFullInformation)
+        {
+            set_error( STATUS_INVALID_PARAMETER );
+            return;
+        }
+        access = KEY_ENUMERATE_SUB_KEYS;
+    }
+
+    if ((key = get_hkey_obj( req->hkey, access )))
+    {
+        enum_key( key, req->hkey, req->query, req->index, req->info_class, reply );
         release_object( key );
     }
+}
+
+/* set registry key information */
+DECL_HANDLER(set_key_info)
+{
+    struct key *key;
+    unsigned int access = KEY_SET_VALUE;
+    data_size_t expected_len;
+    const void *data = get_req_data();
+    data_size_t size = get_req_data_size();
+
+    switch (req->info_class)
+    {
+    case KeyWriteTimeInformation:
+        expected_len = sizeof(LARGE_INTEGER);
+        break;
+    case KeyWow64FlagsInformation:
+    case KeyControlFlagsInformation:
+    case KeySetVirtualizationInformation:
+    case KeySetDebugInformation:
+        expected_len = sizeof(ULONG);
+        break;
+    case KeySetHandleTagsInformation:
+        expected_len = sizeof(ULONG);
+        access = 0;
+        break;
+    default:
+        set_error( STATUS_INVALID_INFO_CLASS );
+        return;
+    }
+
+    if (size != expected_len)
+    {
+        set_error( STATUS_INFO_LENGTH_MISMATCH );
+        return;
+    }
+
+    if (!(key = get_hkey_obj( req->hkey, access ))) return;
+    if (key->flags & KEY_PREDEF)
+    {
+        set_error( STATUS_INVALID_HANDLE );
+        release_object( key );
+        return;
+    }
+
+    switch (req->info_class)
+    {
+    case KeyWriteTimeInformation:
+        {
+            LARGE_INTEGER wt;
+            memcpy( &wt, data, sizeof(wt) );
+            key->modif = wt.QuadPart;
+            make_dirty( key );
+        }
+        break;
+    case KeyWow64FlagsInformation:
+        memcpy( &key->wow64_flags, data, sizeof(ULONG) );
+        make_dirty( key );
+        break;
+    case KeyControlFlagsInformation:
+        memcpy( &key->control_flags, data, sizeof(ULONG) );
+        break;
+    case KeySetVirtualizationInformation:
+        memcpy( &key->virt_flags, data, sizeof(ULONG) );
+        break;
+    case KeySetDebugInformation:
+        memcpy( &key->debug_flags, data, sizeof(ULONG) );
+        break;
+    case KeySetHandleTagsInformation:
+        {
+            ULONG tag;
+            memcpy( &tag, data, sizeof(tag) );
+            set_key_handle_tag( key, current->process, req->hkey, tag );
+        }
+        break;
+    }
+    release_object( key );
 }
 
 /* set a value of a registry key */
@@ -2318,17 +2505,43 @@ DECL_HANDLER(delete_key_value)
 DECL_HANDLER(load_registry)
 {
     struct key *key, *parent = NULL;
-    struct key_init_data data = { .modif = current_time };
+    struct key_init_data data = { .modif = current_time,
+                                  .options = (req->flags & REG_APP_HIVE) ? REG_OPTION_VOLATILE : 0 };
     struct object_params params = { .ops = &key_ops, .init_data = &data };
 
+    reply->hkey = 0;
     if (!get_req_object_attributes( &params )) return;
     if (params.root) release_object( params.root );
 
-    if (!thread_single_check_privilege( current, SeRestorePrivilege ))
+    if (!(req->flags & REG_APP_HIVE))
     {
-        set_error( STATUS_PRIVILEGE_NOT_HELD );
-        return;
+        if (!thread_single_check_privilege( current, SeRestorePrivilege ))
+        {
+            set_error( STATUS_PRIVILEGE_NOT_HELD );
+            return;
+        }
     }
+    else if (root_key)
+    {
+        static const WCHAR app_hiveW[] = {'A'};
+        static const struct unicode_str app_hive_str = { app_hiveW, sizeof(app_hiveW) };
+        int idx;
+        if (!find_subkey( root_key, app_hive_str, &idx ))
+        {
+            struct key_init_data app_data = { .modif = current_time, .options = REG_OPTION_VOLATILE };
+            struct object_params app_params = { .ops = &key_ops, .root = &root_key->obj,
+                                                .name = app_hive_str, .attr = OBJ_CASE_INSENSITIVE,
+                                                .init_data = &app_data };
+            struct key *app_root = create_named_object( &app_params );
+            if (app_root)
+            {
+                make_object_permanent( &app_root->obj );
+                release_object( app_root );
+            }
+            clear_error();
+        }
+    }
+
     if (params.objattr->rootdir)
     {
         if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 ))) return;
@@ -2337,10 +2550,61 @@ DECL_HANDLER(load_registry)
 
     if ((key = create_named_object( &params )))
     {
+        int existed = (get_error() == STATUS_OBJECT_NAME_EXISTS);
+        clear_error();
         load_registry( key, req->file );
+        if (!get_error() && (req->flags & REG_APP_HIVE))
+            reply->hkey = alloc_handle( current->process, key, req->access, params.attr );
+        else if (!get_error() && existed)
+            set_error( STATUS_OBJECT_NAME_EXISTS );
         release_object( key );
     }
     if (parent) release_object( parent );
+}
+
+/* restore a registry branch from a file */
+DECL_HANDLER(restore_registry)
+{
+    struct key *key;
+    int i;
+
+    if (req->flags & ~(REG_WHOLE_HIVE_VOLATILE | REG_REFRESH_HIVE | REG_NO_LAZY_FLUSH | REG_FORCE_RESTORE))
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
+    }
+    if (!thread_single_check_privilege( current, SeRestorePrivilege ))
+    {
+        set_error( STATUS_PRIVILEGE_NOT_HELD );
+        return;
+    }
+    if (!(key = get_hkey_obj( req->hkey, 0 ))) return;
+    if (key->flags & KEY_PREDEF)
+    {
+        set_error( STATUS_INVALID_HANDLE );
+        release_object( key );
+        return;
+    }
+
+    /* clear existing values and subkeys before restoring */
+    while (key->last_subkey >= 0)
+    {
+        if (!delete_key( key->subkeys[key->last_subkey], 1 ))
+        {
+            release_object( key );
+            return;
+        }
+    }
+    for (i = 0; i <= key->last_value; i++)
+    {
+        free( key->values[i].name );
+        free( key->values[i].data );
+    }
+    key->last_value = -1;
+
+    load_registry( key, req->file );
+    if (!get_error()) touch_key( key, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET );
+    release_object( key );
 }
 
 DECL_HANDLER(unload_registry)
@@ -2402,7 +2666,7 @@ DECL_HANDLER(set_registry_notification)
     key = get_hkey_obj( req->hkey, KEY_NOTIFY );
     if (key)
     {
-        event = get_event_obj( current->process, req->event, SYNCHRONIZE );
+        event = get_event_obj( current->process, req->event, EVENT_MODIFY_STATE );
         if (event)
         {
             notify = find_notify( key, current->process, req->hkey );
