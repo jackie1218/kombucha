@@ -3386,7 +3386,7 @@ static void test_k4_reg_conformance(void)
         status = pNtNotifyChangeKey(child, event_full, NULL, NULL, &iosb, 0x100, FALSE, NULL, 0, TRUE);
         ok(status == STATUS_INVALID_PARAMETER, "expected STATUS_INVALID_PARAMETER for filter 0x100, got %#lx\n", status);
 
-        /* Async notify initializes iosb.Status = STATUS_PENDING before change, updates on change */
+        /* Async notify initializes iosb.Status = STATUS_PENDING before change, updates to STATUS_SUCCESS on change */
         iosb.Status = 0xdeadbeef;
         iosb.Information = 0xdeadbeef;
         status = pNtNotifyChangeKey(child, event_full, NULL, NULL, &iosb,
@@ -3397,12 +3397,13 @@ static void test_k4_reg_conformance(void)
         status = pNtSetValueKey(child, &val1_name, 0, REG_DWORD, &new_val, sizeof(new_val));
         ok(!status, "NtSetValueKey failed: %#lx\n", status);
         ok(WaitForSingleObject(event_full, 2000) == WAIT_OBJECT_0, "event not signaled\n");
+        ok(iosb.Status == STATUS_SUCCESS, "expected iosb.Status == STATUS_SUCCESS after trigger, got %#lx\n", iosb.Status);
 
         CloseHandle(event_sync);
         CloseHandle(event_full);
     }
 
-    /* 9. WoW64 stack canary test for NtLoadKeyEx roothandle (real app hive load) */
+    /* 9. WoW64 stack canary + multi-subkey REG_APP_HIVE + auto-unload + NtRestoreKey atomic staging */
     if (pNtLoadKeyEx && set_privileges(SE_BACKUP_NAME, TRUE))
     {
         struct
@@ -3411,35 +3412,129 @@ static void test_k4_reg_conformance(void)
             HANDLE root;
             DWORD canary_after;
         } guard = { 0x11223344, NULL, 0x55667788 };
-        WCHAR temp_dir[MAX_PATH], hive_path[MAX_PATH];
-        OBJECT_ATTRIBUTES key_attr, file_attr;
-        UNICODE_STRING hive_key, hive_file;
+        WCHAR temp_dir[MAX_PATH], hive_path[MAX_PATH], bad_path[MAX_PATH];
+        OBJECT_ATTRIBUTES key_attr, file_attr, sub_attr;
+        UNICODE_STRING hive_key, hive_file, sub_name;
+        HANDLE sub_create = NULL, sub_open = NULL;
+        DWORD sub_val = 0x12345678;
         LSTATUS lres;
+
+        /* Create a nested subkey under child so saved hive exercises volatile child creation */
+        pRtlInitUnicodeString(&sub_name, L"NestedSub");
+        InitializeObjectAttributes(&sub_attr, &sub_name, OBJ_CASE_INSENSITIVE, child, NULL);
+        status = pNtCreateKey(&sub_create, KEY_ALL_ACCESS, &sub_attr, 0, NULL, 0, NULL);
+        ok(!status, "NtCreateKey(NestedSub) failed: %#lx\n", status);
+        if (sub_create)
+        {
+            status = pNtSetValueKey(sub_create, &val1_name, 0, REG_DWORD, &sub_val, sizeof(sub_val));
+            ok(!status, "NtSetValueKey(NestedSub) failed: %#lx\n", status);
+        }
 
         GetTempPathW(MAX_PATH, temp_dir);
         swprintf(hive_path, ARRAY_SIZE(hive_path), L"%swine_canary_hive.dat", temp_dir);
+        swprintf(bad_path, ARRAY_SIZE(bad_path), L"%swine_bad_hive.dat", temp_dir);
         DeleteFileW(hive_path);
+        DeleteFileW(bad_path);
 
         lres = RegSaveKeyW(child, hive_path, NULL);
         ok(lres == ERROR_SUCCESS, "RegSaveKeyW failed: %ld\n", lres);
         if (lres == ERROR_SUCCESS)
         {
             BOOLEAN (WINAPI *pDosToNt)(PCWSTR, PUNICODE_STRING, PCWSTR *, CURDIR *);
+            NTSTATUS (WINAPI *pNtRestoreKey)(HANDLE, HANDLE, ULONG);
             pDosToNt = (void *)GetProcAddress(hntdll, "RtlDosPathNameToNtPathName_U");
+            pNtRestoreKey = (void *)GetProcAddress(hntdll, "NtRestoreKey");
             pDosToNt(hive_path, &hive_file, NULL, NULL);
-            pRtlInitUnicodeString(&hive_key, L"\\Registry\\A\\WineCanaryTest");
+
+            /* REG_APP_HIVE outside \Registry\A must be rejected */
+            pRtlInitUnicodeString(&hive_key, L"\\Registry\\Machine\\Software\\WineIllegalAppHive");
             InitializeObjectAttributes(&key_attr, &hive_key, OBJ_CASE_INSENSITIVE, 0, NULL);
             InitializeObjectAttributes(&file_attr, &hive_file, OBJ_CASE_INSENSITIVE, 0, NULL);
+            status = pNtLoadKeyEx(&key_attr, &file_attr, REG_APP_HIVE, NULL, NULL, KEY_READ, &guard.root, NULL);
+            ok(status == STATUS_ACCESS_DENIED || status == STATUS_OBJECT_PATH_NOT_FOUND,
+               "non-A REG_APP_HIVE got %#lx\n", status);
 
+            /* Valid multi-subkey REG_APP_HIVE load + WoW64 canary check */
+            pRtlInitUnicodeString(&hive_key, L"\\Registry\\A\\WineCanaryTest");
+            InitializeObjectAttributes(&key_attr, &hive_key, OBJ_CASE_INSENSITIVE, 0, NULL);
             status = pNtLoadKeyEx(&key_attr, &file_attr, REG_APP_HIVE, NULL, NULL, KEY_READ, &guard.root, NULL);
             ok(status == STATUS_SUCCESS, "NtLoadKeyEx REG_APP_HIVE failed: %#lx\n", status);
             ok(guard.root != NULL, "expected non-NULL root handle\n");
             ok(guard.canary_before == 0x11223344, "canary_before corrupted: %#lx\n", guard.canary_before);
             ok(guard.canary_after == 0x55667788, "canary_after corrupted: %#lx\n", guard.canary_after);
-            if (guard.root) pNtClose(guard.root);
+            if (guard.root)
+            {
+                /* Verify nested subkey loaded under volatile app hive */
+                InitializeObjectAttributes(&sub_attr, &sub_name, OBJ_CASE_INSENSITIVE, guard.root, NULL);
+                status = pNtOpenKey(&sub_open, KEY_READ, &sub_attr);
+                ok(status == STATUS_SUCCESS, "app hive NestedSub open got %#lx\n", status);
+                if (sub_open) pNtClose(sub_open);
+                pNtClose(guard.root);
+
+                /* After closing last handle, app hive must auto-unload so re-opening fails */
+                status = pNtOpenKey(&sub_open, KEY_READ, &key_attr);
+                ok(status == STATUS_OBJECT_NAME_NOT_FOUND, "app hive should auto-unload, got %#lx\n", status);
+                if (!status && sub_open) pNtClose(sub_open);
+            }
+
+            /* NtRestoreKey: invalid hive file must NOT wipe existing values/subkeys */
+            if (pNtRestoreKey && set_privileges(SE_RESTORE_NAME, TRUE))
+            {
+                HANDLE hbad = CreateFileW(bad_path, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+                                          CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+                HANDLE hgood;
+                DWORD written;
+                char junk[] = "NOT A HIVE FILE\r\n";
+
+                if (hbad != INVALID_HANDLE_VALUE)
+                {
+                    WriteFile(hbad, junk, sizeof(junk) - 1, &written, NULL);
+                    SetFilePointer(hbad, 0, NULL, FILE_BEGIN);
+                    status = pNtRestoreKey(child, hbad, 0);
+                    ok(status == STATUS_NOT_REGISTRY_FILE, "NtRestoreKey(junk) got %#lx\n", status);
+                    CloseHandle(hbad);
+
+                    /* Verify existing subkey was NOT wiped by failed restore */
+                    InitializeObjectAttributes(&sub_attr, &sub_name, OBJ_CASE_INSENSITIVE, child, NULL);
+                    status = pNtOpenKey(&sub_open, KEY_READ, &sub_attr);
+                    ok(status == STATUS_SUCCESS, "failed NtRestoreKey wiped NestedSub: %#lx\n", status);
+                    if (sub_open) pNtClose(sub_open);
+                }
+
+                /* Valid NtRestoreKey restores saved values/subkeys */
+                hgood = CreateFileW(hive_path, GENERIC_READ, FILE_SHARE_READ, NULL,
+                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+                if (hgood != INVALID_HANDLE_VALUE)
+                {
+                    status = pNtRestoreKey(child, hgood, 0);
+                    ok(status == STATUS_SUCCESS, "NtRestoreKey(valid) got %#lx\n", status);
+                    CloseHandle(hgood);
+
+                    InitializeObjectAttributes(&sub_attr, &sub_name, OBJ_CASE_INSENSITIVE, child, NULL);
+                    status = pNtOpenKey(&sub_open, KEY_READ, &sub_attr);
+                    ok(status == STATUS_SUCCESS, "restored NestedSub missing: %#lx\n", status);
+                    if (sub_open) pNtClose(sub_open);
+                }
+                set_privileges(SE_RESTORE_NAME, FALSE);
+            }
             pRtlFreeUnicodeString(&hive_file);
         }
+        if (sub_create)
+        {
+            pNtDeleteKey(sub_create);
+            pNtClose(sub_create);
+        }
+        else
+        {
+            InitializeObjectAttributes(&sub_attr, &sub_name, OBJ_CASE_INSENSITIVE, child, NULL);
+            if (!pNtOpenKey(&sub_open, DELETE, &sub_attr))
+            {
+                pNtDeleteKey(sub_open);
+                pNtClose(sub_open);
+            }
+        }
         DeleteFileW(hive_path);
+        DeleteFileW(bad_path);
         set_privileges(SE_BACKUP_NAME, FALSE);
     }
 

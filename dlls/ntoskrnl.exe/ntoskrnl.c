@@ -146,6 +146,16 @@ struct object_header
 static void free_kernel_object( void *obj )
 {
     struct object_header *header = (struct object_header *)obj - 1;
+
+    if (header->type == IoDeviceObjectType)
+    {
+        DEVICE_OBJECT *device = obj;
+        if (device->SecurityDescriptor)
+        {
+            LocalFree( device->SecurityDescriptor );
+            device->SecurityDescriptor = NULL;
+        }
+    }
     HeapFree( GetProcessHeap(), 0, header );
 }
 
@@ -402,8 +412,22 @@ NTSTATUS WINAPI ObReferenceObjectByHandleWithTag( HANDLE handle, ACCESS_MASK acc
     status = kernel_object_from_handle( handle, type, &obj );
     if (status) return status;
 
-    if (mode == UserMode && access && (access & ~basic.GrantedAccess))
-        return STATUS_ACCESS_DENIED;
+    if (mode == UserMode && access)
+    {
+        ACCESS_MASK mapped = access;
+        if (mapped & (GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | GENERIC_ALL))
+        {
+            union
+            {
+                OBJECT_TYPE_INFORMATION type_info;
+                char buf[256];
+            } u;
+            if (!NtQueryObject( handle, ObjectTypeInformation, &u, sizeof(u), NULL ))
+                RtlMapGenericMask( &mapped, &u.type_info.GenericMapping );
+        }
+        if (mapped & ~basic.GrantedAccess)
+            return STATUS_ACCESS_DENIED;
+    }
 
     ObReferenceObject( obj );
     *ptr = obj;
@@ -1839,7 +1863,10 @@ NTSTATUS WINAPI IoCreateDeviceSecure( DRIVER_OBJECT *driver, ULONG ext_size,
 
     if (sddl && sddl->Length)
     {
-        WCHAR *sddl_str = HeapAlloc( GetProcessHeap(), 0, sddl->Length + sizeof(WCHAR) );
+        WCHAR *sddl_str;
+        if (!sddl->Buffer || (sddl->Length & 1))
+            return STATUS_INVALID_PARAMETER;
+        sddl_str = HeapAlloc( GetProcessHeap(), 0, sddl->Length + sizeof(WCHAR) );
         if (!sddl_str) return STATUS_INSUFFICIENT_RESOURCES;
         memcpy( sddl_str, sddl->Buffer, sddl->Length );
         sddl_str[sddl->Length / sizeof(WCHAR)] = 0;
@@ -2463,6 +2490,7 @@ struct large_pool_entry
 {
     struct wine_rb_entry entry;
     void *ptr;
+    SIZE_T size;
 };
 
 static int large_pool_rb_compare( const void *key, const struct wine_rb_entry *entry )
@@ -2499,6 +2527,7 @@ static void *ex_allocate_pool_internal( POOL_FLAGS flags, SIZE_T size, ULONG tag
             else
             {
                 entry->ptr = ret;
+                entry->size = alloc_size;
                 EnterCriticalSection( &large_pool_cs );
                 wine_rb_put( &large_pool_tree, ret, &entry->entry );
                 LeaveCriticalSection( &large_pool_cs );
@@ -2900,11 +2929,14 @@ BOOLEAN WINAPI FsRtlIsNameInExpression(PUNICODE_STRING expression, PUNICODE_STRI
     TRACE( "%s, %s, %d, %p\n", debugstr_us(expression), debugstr_us(name), ignore, upcase );
 
     if (!expression || !name) return FALSE;
+    if ((expression->Length & 1) || (name->Length & 1)) return FALSE;
 
     expr_len = expression->Length / sizeof(WCHAR);
     name_len = name->Length / sizeof(WCHAR);
     expr_str = expression->Buffer;
     name_str = name->Buffer;
+
+    if ((expr_len && !expr_str) || (name_len && !name_str)) return FALSE;
 
     if (!expr_len) return name_len == 0;
     if (expr_len == 1 && expr_str[0] == '*') return TRUE;
@@ -3009,6 +3041,8 @@ BOOLEAN WINAPI FsRtlIsDbcsInExpression( PANSI_STRING expression, PANSI_STRING na
     name_len = name->Length;
     expr_str = (const unsigned char *)expression->Buffer;
     name_str = (const unsigned char *)name->Buffer;
+
+    if ((expr_len && !expr_str) || (name_len && !name_str)) return FALSE;
 
     if (!expr_len) return name_len == 0;
     if (expr_len == 1 && expr_str[0] == '*') return TRUE;
@@ -3777,11 +3811,19 @@ PMDL WINAPI MmAllocatePagesForMdlEx( PHYSICAL_ADDRESS lowaddress, PHYSICAL_ADDRE
            wine_dbgstr_longlong(highaddress.QuadPart), wine_dbgstr_longlong(skipbytes.QuadPart),
            size, cache_type, flags );
 
+    if (flags & ~0xff) return NULL;
+    if (lowaddress.QuadPart < 0 || highaddress.QuadPart < 0 || lowaddress.QuadPart > highaddress.QuadPart)
+        return NULL;
+    if (skipbytes.QuadPart < 0 || (skipbytes.QuadPart & 0xfff))
+        return NULL;
+
     alloc_size = (size + 0xfff) & ~(SIZE_T)0xfff;
     if (size && alloc_size < size) return NULL;
     if ((ULONG)alloc_size != alloc_size) return NULL;
 
     page_count = alloc_size >> 12;
+    if (page_count > (MAXSHORT - sizeof(MDL)) / sizeof(PFN_NUMBER))
+        return NULL;
     if (alloc_size)
     {
         pages = VirtualAlloc( NULL, alloc_size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE );
@@ -5516,14 +5558,22 @@ PVOID WINAPI PsGetProcessWow64Process(PEPROCESS process)
     return NULL;
 }
 
-static BOOL is_kernel_address( const void *addr, SIZE_T size )
+static BOOL is_kernel_address( PEPROCESS process, const void *addr, SIZE_T size )
 {
+    ULONG_PTR max_user = (sizeof(void *) == 8) ? (ULONG_PTR)0x7ffffffeffffULL : (ULONG_PTR)0x7ffeffffUL;
     ULONG_PTR start = (ULONG_PTR)addr;
     ULONG_PTR end = start + size;
     ULONG_PTR stack_low = 0, stack_high = 0;
     struct wine_driver *driver;
+    struct large_pool_entry *pool;
+    PROCESS_HEAP_ENTRY heap_entry;
 
     if (end < start) return FALSE;
+    if (process == PsInitialSystemProcess) return TRUE;
+    if (start >= max_user || end > max_user) return TRUE;
+
+    /* Never attribute a remote process's user VA to winedevice.exe's stack/drivers/pool */
+    if (process != PsGetCurrentProcess()) return FALSE;
 
     IoGetStackLimits( &stack_low, &stack_high );
     if (start >= stack_low && end <= stack_high) return TRUE;
@@ -5541,12 +5591,36 @@ static BOOL is_kernel_address( const void *addr, SIZE_T size )
     LeaveCriticalSection( &drivers_cs );
 
     EnterCriticalSection( &large_pool_cs );
-    if (wine_rb_get( &large_pool_tree, addr ))
+    WINE_RB_FOR_EACH_ENTRY( pool, &large_pool_tree, struct large_pool_entry, entry )
     {
-        LeaveCriticalSection( &large_pool_cs );
-        return TRUE;
+        ULONG_PTR pstart = (ULONG_PTR)pool->ptr;
+        if (start >= pstart && end <= pstart + pool->size)
+        {
+            LeaveCriticalSection( &large_pool_cs );
+            return TRUE;
+        }
     }
     LeaveCriticalSection( &large_pool_cs );
+
+    if (HeapLock( ntoskrnl_heap ))
+    {
+        BOOL in_heap = FALSE;
+        heap_entry.lpData = NULL;
+        while (HeapWalk( ntoskrnl_heap, &heap_entry ))
+        {
+            if (heap_entry.wFlags & PROCESS_HEAP_ENTRY_BUSY)
+            {
+                ULONG_PTR hstart = (ULONG_PTR)heap_entry.lpData;
+                if (start >= hstart && end <= hstart + heap_entry.cbData)
+                {
+                    in_heap = TRUE;
+                    break;
+                }
+            }
+        }
+        HeapUnlock( ntoskrnl_heap );
+        if (in_heap) return TRUE;
+    }
 
     return FALSE;
 }
@@ -5561,7 +5635,7 @@ NTSTATUS WINAPI MmCopyVirtualMemory(PEPROCESS fromprocess, void *fromaddress, PE
     BOOL from_kernel, to_kernel;
     HANDLE from_handle = NULL, to_handle = NULL;
     SIZE_T bytes_read = 0, bytes_written = 0;
-    NTSTATUS status = STATUS_SUCCESS;
+    NTSTATUS status = STATUS_SUCCESS, read_status, write_status;
     void *tmp = NULL;
 
     TRACE("fromprocess %p, fromaddress %p, toprocess %p, toaddress %p, bufsize %Iu, mode %d, copied %p.\n",
@@ -5571,17 +5645,19 @@ NTSTATUS WINAPI MmCopyVirtualMemory(PEPROCESS fromprocess, void *fromaddress, PE
     if (!fromprocess || !toprocess) return STATUS_INVALID_PARAMETER;
     if (!bufsize) return STATUS_SUCCESS;
 
-    from_kernel = (fromprocess == PsInitialSystemProcess) || is_kernel_address( fromaddress, bufsize );
-    to_kernel   = (toprocess == PsInitialSystemProcess)   || is_kernel_address( toaddress, bufsize );
+    if ((ULONG_PTR)fromaddress + bufsize < (ULONG_PTR)fromaddress ||
+        (ULONG_PTR)toaddress + bufsize < (ULONG_PTR)toaddress)
+        return STATUS_ACCESS_VIOLATION;
+
+    from_kernel = is_kernel_address( fromprocess, fromaddress, bufsize );
+    to_kernel   = is_kernel_address( toprocess, toaddress, bufsize );
 
     if (mode == UserMode)
     {
         ULONG_PTR max_user = (sizeof(void *) == 8) ? (ULONG_PTR)0x7ffffffeffffULL : (ULONG_PTR)0x7ffeffffUL;
         if (from_kernel || to_kernel ||
-            (ULONG_PTR)fromaddress >= max_user || (ULONG_PTR)fromaddress + bufsize < (ULONG_PTR)fromaddress ||
-            (ULONG_PTR)fromaddress + bufsize > max_user ||
-            (ULONG_PTR)toaddress >= max_user || (ULONG_PTR)toaddress + bufsize < (ULONG_PTR)toaddress ||
-            (ULONG_PTR)toaddress + bufsize > max_user)
+            (ULONG_PTR)fromaddress >= max_user || (ULONG_PTR)fromaddress + bufsize > max_user ||
+            (ULONG_PTR)toaddress >= max_user || (ULONG_PTR)toaddress + bufsize > max_user)
             return STATUS_ACCESS_VIOLATION;
     }
 
@@ -5590,31 +5666,36 @@ NTSTATUS WINAPI MmCopyVirtualMemory(PEPROCESS fromprocess, void *fromaddress, PE
 
     if (from_kernel)
         from_handle = GetCurrentProcess();
-    else if (!(from_handle = OpenProcess( PROCESS_VM_READ, FALSE, HandleToUlong(PsGetProcessId( fromprocess )) )))
+    else if ((status = ObOpenObjectByPointer( fromprocess, OBJ_KERNEL_HANDLE, NULL, PROCESS_VM_READ,
+                                              PsProcessType, KernelMode, &from_handle )))
+        goto done;
+
+    read_status = NtReadVirtualMemory( from_handle, fromaddress, tmp, bufsize, &bytes_read );
+    if (!NT_SUCCESS(read_status) && !bytes_read)
     {
-        status = STATUS_ACCESS_DENIED;
+        status = read_status;
         goto done;
     }
-
-    status = NtReadVirtualMemory( from_handle, fromaddress, tmp, bufsize, &bytes_read );
-    if (!NT_SUCCESS(status) && !bytes_read)
-        goto done;
 
     if (to_kernel)
         to_handle = GetCurrentProcess();
-    else if (!(to_handle = OpenProcess( PROCESS_VM_WRITE | PROCESS_VM_OPERATION, FALSE,
-                                        HandleToUlong(PsGetProcessId( toprocess )) )))
-    {
-        status = STATUS_ACCESS_DENIED;
+    else if ((status = ObOpenObjectByPointer( toprocess, OBJ_KERNEL_HANDLE, NULL,
+                                              PROCESS_VM_WRITE | PROCESS_VM_OPERATION,
+                                              PsProcessType, KernelMode, &to_handle )))
         goto done;
-    }
 
-    status = NtWriteVirtualMemory( to_handle, toaddress, tmp, bytes_read, &bytes_written );
+    write_status = NtWriteVirtualMemory( to_handle, toaddress, tmp, bytes_read, &bytes_written );
     *copied = bytes_written;
+    if (!NT_SUCCESS(write_status))
+        status = write_status;
+    else if (bytes_written < bufsize || read_status == STATUS_PARTIAL_COPY)
+        status = STATUS_PARTIAL_COPY;
+    else
+        status = STATUS_SUCCESS;
 
 done:
-    if (from_handle && !from_kernel) CloseHandle( from_handle );
-    if (to_handle && !to_kernel) CloseHandle( to_handle );
+    if (from_handle && !from_kernel) NtClose( from_handle );
+    if (to_handle && !to_kernel) NtClose( to_handle );
     HeapFree( GetProcessHeap(), 0, tmp );
     return status;
 }

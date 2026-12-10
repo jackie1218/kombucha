@@ -37,6 +37,7 @@
 #include "ddk/ntifs.h"
 #include "ddk/wdm.h"
 #include "ddk/fltkernel.h"
+#include "wine/exception.h"
 
 #include "driver.h"
 
@@ -3278,6 +3279,61 @@ static void test_k4_ntoskrnl_primitives(void)
         status = RtlGetVersion(ver);
         ok(status == STATUS_SUCCESS, "RtlGetVersion(0x124) got %#lx\n", status);
         ok(ver->dwMajorVersion != 0, "RtlGetVersion(0x124) dwMajorVersion == 0\n");
+    }
+
+    /* 9. Review regression checks: Timer re-arm deadlock, MDL CSHORT cap, FsRtl NULL Buffer, ExAllocatePool2 SEH */
+    {
+        KTIMER tmr;
+        LARGE_INTEGER due;
+        UNICODE_STRING bad_expr = { 4, 4, NULL }, ok_name;
+        ANSI_STRING bad_aexpr = { 2, 2, NULL }, ok_aname;
+
+        /* Re-arming an inserted timer must NOT deadlock */
+        KeInitializeTimer(&tmr);
+        due.QuadPart = -5 * 10000;
+        ok(!KeSetTimerEx(&tmr, due, 0, NULL), "first KeSetTimerEx returned TRUE\n");
+        ok(KeSetTimerEx(&tmr, due, 0, NULL), "re-arm KeSetTimerEx returned FALSE\n");
+        ok(KeCancelTimer(&tmr), "KeCancelTimer returned FALSE\n");
+
+        /* FsRtl NULL Buffer with Length > 0 must return FALSE without crashing */
+        RtlInitUnicodeString(&ok_name, L"test");
+        ok(!FsRtlIsNameInExpression(&bad_expr, &ok_name, FALSE, NULL), "NULL expr Buffer matched\n");
+        if (pFsRtlIsDbcsInExpression)
+        {
+            RtlInitAnsiString(&ok_aname, "test");
+            ok(!pFsRtlIsDbcsInExpression(&bad_aexpr, &ok_aname), "NULL DBCS expr Buffer matched\n");
+        }
+
+        /* MmAllocatePagesForMdlEx rejecting >MAXSHORT MDL size & unaligned skipbytes */
+        if (pMmAllocatePagesForMdlEx)
+        {
+            PHYSICAL_ADDRESS low = {{0}}, high = {{0xffffffff, 0}}, bad_skip = {{1}}, zero_skip = {{0}};
+            ok(!pMmAllocatePagesForMdlEx(low, high, bad_skip, 4096, MmCached, 0),
+               "unaligned skipbytes should return NULL\n");
+            ok(!pMmAllocatePagesForMdlEx(low, high, zero_skip, 64 * 1024 * 1024, MmCached, 0),
+               "64MB MDL (>MAXSHORT CSHORT) should return NULL\n");
+        }
+
+        /* ExAllocatePool2 POOL_FLAG_RAISE_ON_FAILURE raises STATUS_INSUFFICIENT_RESOURCES */
+        if (pExAllocatePool2)
+        {
+            BOOL raised = FALSE;
+            NTSTATUS exc_code = 0;
+            __TRY
+            {
+                pExAllocatePool2(POOL_FLAG_NON_PAGED | POOL_FLAG_RAISE_ON_FAILURE,
+                                 (SIZE_T)-4096, 0x74736574);
+            }
+            __EXCEPT_ALL
+            {
+                raised = TRUE;
+                exc_code = GetExceptionCode();
+            }
+            __ENDTRY
+            ok(raised, "POOL_FLAG_RAISE_ON_FAILURE did not raise exception\n");
+            ok(exc_code == STATUS_INSUFFICIENT_RESOURCES,
+               "expected STATUS_INSUFFICIENT_RESOURCES, got %#lx\n", exc_code);
+        }
     }
 }
 

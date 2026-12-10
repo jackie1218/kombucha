@@ -8033,7 +8033,12 @@ static void test_k4_file_conformance(void)
             ok(status == STATUS_SUCCESS, "NtReadFileScatter(512) got %#lx\n", status);
             ok(page_buf[0] == 'B', "scatter read data mismatch\n");
 
-            /* Unaligned SegmentArray[0].Buffer -> STATUS_INVALID_PARAMETER */
+            /* Length == 0xFFFFFE00 (32-bit seg_count wrap test) with NULL segments must NOT crash */
+        offset.QuadPart = 0;
+        status = pNtReadFileScatter(h2, ev, NULL, NULL, &io, NULL, 0xFFFFFE00, &offset, NULL);
+        ok(status == STATUS_ACCESS_VIOLATION, "NtReadFileScatter(0xFFFFFE00, NULL) got %#lx\n", status);
+
+        /* Unaligned SegmentArray[0].Buffer -> STATUS_INVALID_PARAMETER */
             segs[0].Buffer = page_buf + 16;
             status = pNtReadFileScatter(h2, ev, NULL, NULL, &io, segs, 512, &offset, NULL);
             ok(status == STATUS_INVALID_PARAMETER, "unaligned scatter seg got %#lx\n", status);
@@ -8087,11 +8092,25 @@ static void test_k4_file_conformance(void)
         status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_SET_ZERO_DATA, &zdi, sizeof(zdi), NULL, 0);
         ok(status == STATUS_SUCCESS, "FSCTL_SET_ZERO_DATA got %#lx\n", status);
 
-        query_range.FileOffset.QuadPart = 0;
-        query_range.Length.QuadPart = 512;
-        status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_QUERY_ALLOCATED_RANGES,
-                                  &query_range, sizeof(query_range), out_ranges, sizeof(out_ranges));
-        ok(status == STATUS_SUCCESS, "FSCTL_QUERY_ALLOCATED_RANGES got %#lx\n", status);
+        {
+            FILE_POSITION_INFORMATION pos_before, pos_after;
+            pos_before.CurrentByteOffset.QuadPart = 123;
+            status = pNtSetInformationFile(h, &io, &pos_before, sizeof(pos_before), FilePositionInformation);
+            ok(status == STATUS_SUCCESS, "FilePositionInformation set got %#lx\n", status);
+
+            query_range.FileOffset.QuadPart = 0;
+            query_range.Length.QuadPart = 512;
+            status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_QUERY_ALLOCATED_RANGES,
+                                      &query_range, sizeof(query_range), out_ranges, sizeof(out_ranges));
+            ok(status == STATUS_SUCCESS, "FSCTL_QUERY_ALLOCATED_RANGES got %#lx\n", status);
+
+            pos_after.CurrentByteOffset.QuadPart = -1;
+            status = pNtQueryInformationFile(h, &io, &pos_after, sizeof(pos_after), FilePositionInformation);
+            ok(status == STATUS_SUCCESS, "FilePositionInformation query got %#lx\n", status);
+            ok(pos_after.CurrentByteOffset.QuadPart == 123,
+               "FSCTL_QUERY_ALLOCATED_RANGES clobbered file position: got %I64d\n",
+               pos_after.CurrentByteOffset.QuadPart);
+        }
 
         status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_GET_COMPRESSION, NULL, 0, &comp_fmt, 1);
         ok(status == STATUS_BUFFER_TOO_SMALL, "FSCTL_GET_COMPRESSION(1) got %#lx\n", status);
@@ -8155,6 +8174,38 @@ static void test_k4_file_conformance(void)
         status = pNtSetInformationFile(h, &io, bad_rename_buf, sizeof(bad_rename_buf), FileRenameInformation);
         ok(status == STATUS_INVALID_PARAMETER || status == STATUS_INFO_LENGTH_MISMATCH,
            "OOB FileRenameInformation got %#lx\n", status);
+
+        /* 16-bit USHORT wrap test: FileNameLength = 0x10002 inside 0x10040 buffer must NOT truncate to 2 */
+        {
+            char *big_rename_buf = calloc(1, 0x10040);
+            if (big_rename_buf)
+            {
+                FILE_RENAME_INFORMATION *big_rename = (FILE_RENAME_INFORMATION *)big_rename_buf;
+                big_rename->FileNameLength = 0x10002;
+                big_rename->FileName[0] = 'x';
+                status = pNtSetInformationFile(h, &io, big_rename_buf, 0x10040, FileRenameInformation);
+                ok(status == STATUS_INVALID_PARAMETER, "0x10002 FileNameLength got %#lx\n", status);
+                free(big_rename_buf);
+            }
+        }
+
+        /* NtSetEaFile invalid EA chain -> STATUS_EA_LIST_INCONSISTENT with io.Information = error_offset */
+        {
+            NTSTATUS (WINAPI *pNtSetEaFile)(HANDLE, IO_STATUS_BLOCK *, void *, ULONG);
+            pNtSetEaFile = (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtSetEaFile");
+            if (pNtSetEaFile)
+            {
+                char bad_ea[32];
+                FILE_FULL_EA_INFORMATION *ea = (FILE_FULL_EA_INFORMATION *)bad_ea;
+                memset(bad_ea, 0, sizeof(bad_ea));
+                ea->NextEntryOffset = 0;
+                ea->EaNameLength = 0; /* invalid: zero-length EA name */
+                io.Information = 0xdeadbeef;
+                status = pNtSetEaFile(h, &io, bad_ea, sizeof(bad_ea));
+                ok(status == STATUS_EA_LIST_INCONSISTENT, "NtSetEaFile invalid EA got %#lx\n", status);
+                ok(io.Information == 0, "NtSetEaFile invalid EA error_offset got %Iu\n", io.Information);
+            }
+        }
 
         /* FileReplaceCompletionInformation on async handle */
         status = pNtOpenFile(&h2, GENERIC_READ | GENERIC_WRITE, &attr, &io,
