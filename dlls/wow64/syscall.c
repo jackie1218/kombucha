@@ -421,11 +421,15 @@ __ASM_GLOBAL_FUNC( raise_exception_handler,
                    "sub $0x28,%rsp\n\t"
                    ".seh_stackalloc 0x28\n\t"
                    ".seh_endprologue\n\t"
+                   "testl $6,4(%rcx)\n\t"      /* EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND */
+                   "jnz 1f\n\t"
                    "movq %rcx,%r8\n\t"         /* rec */
                    "movq %rdx,%rcx\n\t"        /* frame */
                    "leaq raise_exception_ret(%rip),%rdx\n\t"
-                   "call RtlUnwind\n\t"
-                   "int3" )
+                   "call RtlUnwind\n"
+                   "1:\tmovl $1,%eax\n\t"      /* ExceptionContinueSearch */
+                   "add $0x28,%rsp\n\t"
+                   "ret" )
 #endif
 
 
@@ -851,18 +855,21 @@ NTSTATUS WINAPI wow64_NtRaiseException( UINT *args )
     BOOL first_chance = (UCHAR)get_ulong( &args );
     EXCEPTION_RECORD32 local_rec32;
     EXCEPTION_RECORD *rec64;
+    ULONG num_params;
     NTSTATUS status;
 
     if (!rec32 || !context32) return STATUS_ACCESS_VIOLATION;
+    num_params = *(volatile const ULONG *)&rec32->NumberParameters;
+    if (num_params > EXCEPTION_MAXIMUM_PARAMETERS) return STATUS_INVALID_PARAMETER;
     if ((ULONG_PTR)context32 & 3) return STATUS_DATATYPE_MISALIGNMENT;
-    local_rec32 = *rec32;
-    if (local_rec32.NumberParameters > EXCEPTION_MAXIMUM_PARAMETERS)
-        return STATUS_INVALID_PARAMETER;
+    memset( &local_rec32, 0, sizeof(local_rec32) );
+    memcpy( &local_rec32, rec32, offsetof( EXCEPTION_RECORD32, ExceptionInformation[num_params] ));
+    local_rec32.NumberParameters = num_params;
     local_rec32.ExceptionCode &= ~0x10000000;
 
+    if (!(rec64 = exception_record_32to64( &local_rec32 ))) return STATUS_NO_MEMORY;
     if ((status = pBTCpuSetContext( GetCurrentThread(), GetCurrentProcess(), NULL, context32 )))
         return status;
-    if (!(rec64 = exception_record_32to64( &local_rec32 ))) return STATUS_NO_MEMORY;
     raise_exception( &local_rec32, context32, first_chance, rec64 );
     return STATUS_SUCCESS;
 }

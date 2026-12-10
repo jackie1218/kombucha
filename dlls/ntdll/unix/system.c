@@ -3383,6 +3383,7 @@ static ULONG system_query_alignment( SYSTEM_INFORMATION_CLASS class )
     case SystemKernelDebuggerInformation:
     case SystemSecureBootInformation:
     case SystemKernelDebuggerInformationEx:
+    case SystemKernelDebuggerFlags:
     case SystemCodeIntegrityUnlockInformation:
     case SystemDmaGuardPolicyInformation:
     case SystemWineVersionInformation:
@@ -3390,6 +3391,46 @@ static ULONG system_query_alignment( SYSTEM_INFORMATION_CLASS class )
     default:
         return 4;
     }
+}
+
+static ULONG system_set_alignment( SYSTEM_INFORMATION_CLASS class, ULONG length )
+{
+    switch (class)
+    {
+    case SystemKernelDebuggerInformation:
+    case SystemKernelDebuggerInformationEx:
+    case SystemKernelDebuggerFlags:
+    case 151: /* SystemCodeIntegrityUnlockInformation / 1B set */
+        return length == 1 ? 1 : 4;
+    case 89: /* 8B-aligned set class */
+        return sizeof(void *);
+    default:
+        return 4;
+    }
+}
+
+static NTSTATUS check_system_privilege( ULONG priv_id )
+{
+    HANDLE token = 0;
+    PRIVILEGE_SET privs;
+    BOOLEAN has_priv = FALSE;
+    NTSTATUS status;
+
+    status = NtOpenThreadToken( NtCurrentThread(), TOKEN_QUERY, TRUE, &token );
+    if (status == STATUS_NO_TOKEN)
+        status = NtOpenProcessToken( NtCurrentProcess(), TOKEN_QUERY, &token );
+    if (status) return status;
+
+    privs.PrivilegeCount = 1;
+    privs.Control = PRIVILEGE_SET_ALL_NECESSARY;
+    privs.Privilege[0].Luid.LowPart = priv_id;
+    privs.Privilege[0].Luid.HighPart = 0;
+    privs.Privilege[0].Attributes = 0;
+
+    status = NtPrivilegeCheck( token, &privs, &has_priv );
+    NtClose( token );
+    if (!status && !has_priv) status = STATUS_PRIVILEGE_NOT_HELD;
+    return status;
 }
 
 /******************************************************************************
@@ -3408,9 +3449,11 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         ULONG align = system_query_alignment( class );
         if (!info) return STATUS_ACCESS_VIOLATION;
         if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
-        *(volatile char *)info |= 0;
+        if ((ULONG_PTR)info + size < (ULONG_PTR)info || !virtual_check_buffer_for_write( info, size ))
+            return STATUS_ACCESS_VIOLATION;
     }
-    if (ret_size) *(volatile ULONG *)ret_size |= 0;
+    if (ret_size && !virtual_check_buffer_for_write( ret_size, sizeof(*ret_size) ))
+        return STATUS_ACCESS_VIOLATION;
 
     switch (class)
     {
@@ -4067,7 +4110,9 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         if (!ret)
         {
             str->Length = name_len;
-            if (!str->Buffer)
+            if (!str->Buffer ||
+                (ULONG_PTR)str->Buffer + str->Length + sizeof(WCHAR) < (ULONG_PTR)str->Buffer ||
+                !virtual_check_buffer_for_write( str->Buffer, str->Length + sizeof(WCHAR) ))
             {
                 free( buffer );
                 return STATUS_ACCESS_VIOLATION;
@@ -4192,6 +4237,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         if (size == len)
         {
             FIXME( "SystemLeapSecondInformation - stub\n" );
+            memset( leap, 0, sizeof(*leap) );
             leap->Enabled = TRUE;
             leap->Flags   = 0;
         }
@@ -4251,27 +4297,52 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
                                             void *query, ULONG query_len,
                                             void *info, ULONG size, ULONG *ret_size )
 {
-    ULONG len = 0;
+    ULONG len = 0, query_align;
     unsigned int ret = STATUS_INVALID_INFO_CLASS;
 
     TRACE( "(0x%08x,%p,%u,%p,%u,%p) stub\n", class, query, query_len, info, size, ret_size );
 
     if (!query || !query_len) return STATUS_INVALID_PARAMETER;
+
+    /* Validate Ex allowlist before probing input/output buffers */
+    switch (class)
+    {
+    case SystemProcessorIdleCycleTimeInformation:
+        query_align = sizeof(USHORT);
+        break;
+    case SystemLogicalProcessorInformationEx:
+        query_align = sizeof(DWORD);
+        break;
+    case SystemCpuSetInformation:
+    case SystemSupportedProcessorArchitectures:
+    case SystemSupportedProcessorArchitectures2:
+        query_align = sizeof(HANDLE);
+        break;
+    default:
+        FIXME( "(0x%08x,%p,%u,%p,%u,%p) stub\n", class, query, query_len, info, size, ret_size );
+        return STATUS_INVALID_INFO_CLASS;
+    }
+
+    if ((ULONG_PTR)query & (query_align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if ((ULONG_PTR)query + query_len < (ULONG_PTR)query || !virtual_check_buffer_for_read( query, query_len ))
+        return STATUS_ACCESS_VIOLATION;
+
     if (size)
     {
         ULONG align = system_query_alignment( class );
         if (!info) return STATUS_ACCESS_VIOLATION;
         if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
-        *(volatile char *)info |= 0;
+        if ((ULONG_PTR)info + size < (ULONG_PTR)info || !virtual_check_buffer_for_write( info, size ))
+            return STATUS_ACCESS_VIOLATION;
     }
-    if (ret_size) *(volatile ULONG *)ret_size |= 0;
+    if (ret_size && !virtual_check_buffer_for_write( ret_size, sizeof(*ret_size) ))
+        return STATUS_ACCESS_VIOLATION;
 
     pthread_once( &logical_proc_init_once, init_logical_proc_info );
 
     switch (class)
     {
     case SystemProcessorIdleCycleTimeInformation:
-        if ((ULONG_PTR)query & 1) return STATUS_DATATYPE_MISALIGNMENT;
         len = cpu_count * sizeof(ULONG64);
         if (query_len < sizeof(USHORT) || *(USHORT *)query) return STATUS_INVALID_PARAMETER;
         if (size < sizeof(ULONG64))
@@ -4440,17 +4511,22 @@ NTSTATUS WINAPI NtQuerySystemInformationEx( SYSTEM_INFORMATION_CLASS class,
  */
 NTSTATUS WINAPI NtSetSystemInformation( SYSTEM_INFORMATION_CLASS class, void *info, ULONG length )
 {
+    NTSTATUS status;
+
     if (length)
     {
+        ULONG align = system_set_alignment( class, length );
         if (!info) return STATUS_ACCESS_VIOLATION;
-        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
-        (void)*(volatile const char *)info;
+        if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((ULONG_PTR)info + length < (ULONG_PTR)info || !virtual_check_buffer_for_read( info, length ))
+            return STATUS_ACCESS_VIOLATION;
     }
 
     switch (class)
     {
     case SystemTimeAdjustmentInformation:
         if (length != sizeof(SYSTEM_TIME_ADJUSTMENT)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((status = check_system_privilege( SE_SYSTEMTIME_PRIVILEGE ))) return status;
         FIXME( "SystemTimeAdjustmentInformation stub\n" );
         return STATUS_SUCCESS;
     default:
@@ -4460,30 +4536,6 @@ NTSTATUS WINAPI NtSetSystemInformation( SYSTEM_INFORMATION_CLASS class, void *in
 }
 
 
-static NTSTATUS check_system_environment_privilege(void)
-{
-    HANDLE token = 0;
-    PRIVILEGE_SET privs;
-    BOOLEAN has_priv = FALSE;
-    NTSTATUS status;
-
-    status = NtOpenThreadToken( NtCurrentThread(), TOKEN_QUERY, TRUE, &token );
-    if (status == STATUS_NO_TOKEN)
-        status = NtOpenProcessToken( NtCurrentProcess(), TOKEN_QUERY, &token );
-    if (status) return status;
-
-    privs.PrivilegeCount = 1;
-    privs.Control = PRIVILEGE_SET_ALL_NECESSARY;
-    privs.Privilege[0].Luid.LowPart = SE_SYSTEM_ENVIRONMENT_PRIVILEGE;
-    privs.Privilege[0].Luid.HighPart = 0;
-    privs.Privilege[0].Attributes = 0;
-
-    status = NtPrivilegeCheck( token, &privs, &has_priv );
-    NtClose( token );
-    if (!status && !has_priv) status = STATUS_PRIVILEGE_NOT_HELD;
-    return status;
-}
-
 /******************************************************************************
  *              NtQuerySystemEnvironmentValue  (NTDLL.@)
  */
@@ -4491,12 +4543,33 @@ NTSTATUS WINAPI NtQuerySystemEnvironmentValue( UNICODE_STRING *name, WCHAR *buff
                                                ULONG *retlen )
 {
     NTSTATUS status;
+    UNICODE_STRING local_name;
 
-    if ((status = check_system_environment_privilege())) return status;
+    if ((status = check_system_privilege( SE_SYSTEM_ENVIRONMENT_PRIVILEGE ))) return status;
     if (!name) return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)name & 3) return STATUS_DATATYPE_MISALIGNMENT;
-    if (retlen) *(volatile ULONG *)retlen |= 0;
-    FIXME( "(%s, %p, %u, %p), stub\n", debugstr_us(name), buffer, length, retlen );
+    if (!virtual_check_buffer_for_read( name, sizeof(*name) )) return STATUS_ACCESS_VIOLATION;
+    local_name = *name;
+    if (local_name.Length)
+    {
+        if (!local_name.Buffer) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)local_name.Buffer & 1) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((ULONG_PTR)local_name.Buffer + local_name.Length < (ULONG_PTR)local_name.Buffer ||
+            !virtual_check_buffer_for_read( local_name.Buffer, local_name.Length ))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    if (length)
+    {
+        if (!buffer) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)buffer + length < (ULONG_PTR)buffer || !virtual_check_buffer_for_write( buffer, length ))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    if (retlen)
+    {
+        if ((ULONG_PTR)retlen & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!virtual_check_buffer_for_write( retlen, sizeof(*retlen) )) return STATUS_ACCESS_VIOLATION;
+    }
+    FIXME( "(%s, %p, %u, %p), stub\n", debugstr_us(&local_name), buffer, length, retlen );
     return STATUS_NOT_IMPLEMENTED;
 }
 
@@ -4508,15 +4581,38 @@ NTSTATUS WINAPI NtQuerySystemEnvironmentValueEx( UNICODE_STRING *name, GUID *ven
                                                  ULONG *retlen, ULONG *attrib )
 {
     NTSTATUS status;
+    UNICODE_STRING local_name;
+    GUID local_vendor;
+    ULONG buf_len;
 
-    if ((status = check_system_environment_privilege())) return status;
+    if ((status = check_system_privilege( SE_SYSTEM_ENVIRONMENT_PRIVILEGE ))) return status;
     if (!name || !vendor || !retlen) return STATUS_ACCESS_VIOLATION;
     if (((ULONG_PTR)name & 3) || ((ULONG_PTR)vendor & 3) || ((ULONG_PTR)retlen & 3))
         return STATUS_DATATYPE_MISALIGNMENT;
-    *(volatile ULONG *)retlen |= 0;
-    if (attrib) *(volatile ULONG *)attrib |= 0;
-    FIXME( "(%s, %s, %p, %p, %p), stub\n", debugstr_us(name),
-           debugstr_guid(vendor), buffer, retlen, attrib );
+    if (attrib && ((ULONG_PTR)attrib & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( name, sizeof(*name) ) ||
+        !virtual_check_buffer_for_read( vendor, sizeof(*vendor) ))
+        return STATUS_ACCESS_VIOLATION;
+    local_name = *name;
+    local_vendor = *vendor;
+    if (local_name.Length)
+    {
+        if (!local_name.Buffer) return STATUS_ACCESS_VIOLATION;
+        if ((ULONG_PTR)local_name.Buffer & 1) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((ULONG_PTR)local_name.Buffer + local_name.Length < (ULONG_PTR)local_name.Buffer ||
+            !virtual_check_buffer_for_read( local_name.Buffer, local_name.Length ))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    if (!virtual_check_buffer_for_write( retlen, sizeof(*retlen) )) return STATUS_ACCESS_VIOLATION;
+    buf_len = *retlen;
+    if (buf_len && buffer)
+    {
+        if ((ULONG_PTR)buffer + buf_len < (ULONG_PTR)buffer || !virtual_check_buffer_for_write( buffer, buf_len ))
+            return STATUS_ACCESS_VIOLATION;
+    }
+    if (attrib && !virtual_check_buffer_for_write( attrib, sizeof(*attrib) )) return STATUS_ACCESS_VIOLATION;
+    FIXME( "(%s, %s, %p, %p, %p), stub\n", debugstr_us(&local_name),
+           debugstr_guid(&local_vendor), buffer, retlen, attrib );
     return STATUS_NOT_IMPLEMENTED;
 }
 

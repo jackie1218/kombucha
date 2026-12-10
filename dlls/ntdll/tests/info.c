@@ -4676,7 +4676,7 @@ static void test_process_info_extended(void)
 {
     NTSTATUS status;
     ULONG ret_len, cookie1 = 0, cookie2 = 0, subsys = 0xdeadbeef;
-    char unaligned_buf[32];
+    char DECLSPEC_ALIGN(8) unaligned_buf[32];
     PROCESS_EXTENDED_BASIC_INFORMATION pebi;
     VM_COUNTERS_EX2 vm2;
     PS_PROTECTION prot;
@@ -4891,13 +4891,21 @@ static void test_process_info_extended(void)
     status = pNtSetInformationProcess(GetCurrentProcess(), ProcessPowerThrottlingState, &pthrottling, 4);
     ok(status == STATUS_INFO_LENGTH_MISMATCH, "bad throttling size got %#lx\n", status);
 
-    /* ProcessSequenceNumber */
+    /* ProcessSequenceNumber (also verify 4B-aligned stack works under WoW64) */
     ret_len = 0;
     status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSequenceNumber, &seq, sizeof(seq), &ret_len);
     ok(status == STATUS_SUCCESS, "ProcessSequenceNumber got %#lx\n", status);
     ok(ret_len == sizeof(seq) && seq > 0, "seq %s ret_len %lu\n", wine_dbgstr_longlong(seq), ret_len);
     status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSequenceNumber, &seq, 4, &ret_len);
     ok(status == STATUS_INFO_LENGTH_MISMATCH, "ProcessSequenceNumber(4) got %#lx\n", status);
+    if (is_wow64)
+    {
+        ret_len = 0;
+        status = pNtQueryInformationProcess(GetCurrentProcess(), ProcessSequenceNumber,
+                                            unaligned_buf + 4, sizeof(ULONGLONG), &ret_len);
+        ok(status == STATUS_SUCCESS, "WoW64 4B-aligned ProcessSequenceNumber got %#lx\n", status);
+        ok(ret_len == sizeof(ULONGLONG), "WoW64 4B-aligned ProcessSequenceNumber ret_len %lu\n", ret_len);
+    }
 
     /* NtSetInformationProcess unknown class & size mismatch */
     status = pNtSetInformationProcess(GetCurrentProcess(), (PROCESSINFOCLASS)0x7fff, &subsys, sizeof(subsys));
@@ -4966,7 +4974,7 @@ static void test_thread_info_extended(void)
 {
     NTSTATUS status;
     ULONG ret_len, val;
-    BYTE buf[128];
+    BYTE DECLSPEC_ALIGN(8) buf[128];
     THREAD_BASIC_INFORMATION tbi;
     KERNEL_USER_TIMES times;
     void *start_addr;
@@ -5197,7 +5205,7 @@ static void test_system_info_extended(void)
 {
     NTSTATUS status;
     ULONG ret_len, val = 0;
-    BYTE buf[128];
+    BYTE DECLSPEC_ALIGN(8) buf[128];
     SYSTEM_BASIC_INFORMATION sbi;
     SYSTEM_PROCESS_ID_INFORMATION pid_info;
     SYSTEM_LEAP_SECOND_INFORMATION sys_leap;
@@ -5212,6 +5220,16 @@ static void test_system_info_extended(void)
     /* NtSetSystemInformation unknown class -> STATUS_INVALID_INFO_CLASS */
     status = pNtSetSystemInformation((SYSTEM_INFORMATION_CLASS)0x7fff, &val, sizeof(val));
     ok(status == STATUS_INVALID_INFO_CLASS, "NtSetSystemInformation(0x7fff) got %#lx\n", status);
+
+    /* NtQuerySystemInformationEx allowlist & query probe precedence */
+    status = pNtQuerySystemInformationEx((SYSTEM_INFORMATION_CLASS)0x7fff, &val, sizeof(val),
+                                         buf + 1, sizeof(ULONG), NULL);
+    ok(status == STATUS_INVALID_INFO_CLASS, "Ex(0x7fff) with misaligned out got %#lx\n", status);
+    status = pNtQuerySystemInformationEx(SystemLogicalProcessorInformationEx, (void *)0x1000, 2,
+                                         NULL, 0, NULL);
+    ok(status == STATUS_ACCESS_VIOLATION, "Ex(short unmapped query) got %#lx\n", status);
+    status = pNtQuerySystemInformationEx((SYSTEM_INFORMATION_CLASS)0x7fff, NULL, 0, NULL, 0, NULL);
+    ok(status == STATUS_INVALID_PARAMETER, "Ex(NULL query) got %#lx\n", status);
 
     /* SystemTimeOfDayInformation edge cases */
     ret_len = 0xdeadbeef;

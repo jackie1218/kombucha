@@ -769,7 +769,7 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
     HANDLE parent = 0, debug = 0, token = 0;
     UNICODE_STRING nt_name, path = {0};
     OBJECT_ATTRIBUTES attr, empty_attr = { sizeof(empty_attr) };
-    SIZE_T i, attr_count = (ps_attr->TotalLength - sizeof(ps_attr->TotalLength)) / sizeof(PS_ATTRIBUTE);
+    SIZE_T i, attr_count, total_len;
     const PS_ATTRIBUTE *handles_attr = NULL, *jobs_attr = NULL;
     data_size_t handles_size, jobs_size;
     obj_handle_t *handles, *jobs;
@@ -787,7 +787,19 @@ NTSTATUS WINAPI NtCreateUserProcess( HANDLE *process_handle_ptr, HANDLE *thread_
     }
 
     if (!process_handle_ptr || !thread_handle_ptr) return STATUS_ACCESS_VIOLATION;
+    if (!virtual_check_buffer_for_write( process_handle_ptr, sizeof(*process_handle_ptr) ) ||
+        !virtual_check_buffer_for_write( thread_handle_ptr, sizeof(*thread_handle_ptr) ))
+        return STATUS_ACCESS_VIOLATION;
+    if (info && !virtual_check_buffer_for_write( info, sizeof(*info) )) return STATUS_ACCESS_VIOLATION;
     if (process_attr && ((ULONG_PTR)process_attr & 3)) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!ps_attr || !virtual_check_buffer_for_read( ps_attr, sizeof(ps_attr->TotalLength) ))
+        return STATUS_ACCESS_VIOLATION;
+    total_len = ps_attr->TotalLength;
+    if (total_len < sizeof(ps_attr->TotalLength)) return STATUS_INVALID_PARAMETER;
+    if ((ULONG_PTR)ps_attr + total_len < (ULONG_PTR)ps_attr ||
+        !virtual_check_buffer_for_read( ps_attr, total_len ))
+        return STATUS_ACCESS_VIOLATION;
+    attr_count = (total_len - sizeof(ps_attr->TotalLength)) / sizeof(PS_ATTRIBUTE);
 
     for (i = 0; i < attr_count; i++)
     {
@@ -1112,6 +1124,27 @@ void fill_vm_counters( VM_COUNTERS_EX *pvmi, int unix_pid )
     pvmi->PeakPagefileUsage = pvmi->PagefileUsage;
 
     fclose(f);
+
+    if (unix_pid == -1 && is_wow64() && pvmi->VirtualSize > 0x80000000ULL)
+    {
+        FILE *mf = fopen( "/proc/self/maps", "r" );
+        if (mf)
+        {
+            unsigned long long start, end, guard = 0;
+            char perms[8];
+
+            while (fgets( line, sizeof(line), mf ))
+            {
+                if (sscanf( line, "%llx-%llx %7s", &start, &end, perms ) == 3 &&
+                    start >= 0x80000000ULL && end > start && end - start >= 0x40000000ULL &&
+                    !strncmp( perms, "---", 3 ))
+                    guard += end - start;
+            }
+            fclose( mf );
+            if (guard < pvmi->VirtualSize) pvmi->VirtualSize -= guard;
+            if (guard < pvmi->PeakVirtualSize) pvmi->PeakVirtualSize -= guard;
+        }
+    }
 }
 
 #elif defined(HAVE_LIBPROCSTAT)
@@ -1170,8 +1203,11 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
         ULONG align = query_process_info_alignment( class );
         if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
         if ((ULONG_PTR)info + size < (ULONG_PTR)info) return STATUS_ACCESS_VIOLATION;
+        if (info && class != ProcessDebugObjectHandle && !virtual_check_buffer_for_write( info, size ))
+            return STATUS_ACCESS_VIOLATION;
     }
-    if (ret_len) *(volatile ULONG *)ret_len |= 0;
+    if (ret_len && !virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) ))
+        return STATUS_ACCESS_VIOLATION;
 
     switch (class)
     {
@@ -1450,8 +1486,17 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
             ret = wine_server_call( req );
             if (ret == STATUS_SUCCESS || ret == STATUS_PORT_NOT_SET)
             {
-                *(HANDLE *)info = wine_server_ptr_handle( reply->debug );
-                write_ret_len = TRUE;
+                HANDLE debug_handle = wine_server_ptr_handle( reply->debug );
+                if (!info || !virtual_check_buffer_for_write( info, sizeof(HANDLE) ))
+                {
+                    if (debug_handle) NtClose( debug_handle );
+                    ret = STATUS_ACCESS_VIOLATION;
+                }
+                else
+                {
+                    *(HANDLE *)info = debug_handle;
+                    write_ret_len = TRUE;
+                }
             }
         }
         SERVER_END_REQ;
@@ -1819,7 +1864,7 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
                 if (is_win64 && !is_wow64()) val = 0x3;
                 else val = (execute_flags & MEM_EXECUTE_OPTION_DISABLE) ? 0x1 : 0;
             }
-            else val = mitigation_policies[pol->Policy];
+            else val = __atomic_load_n( &mitigation_policies[pol->Policy], __ATOMIC_RELAXED );
             pol->ASLRPolicy.Flags = val;
             write_ret_len = TRUE;
         }
@@ -1844,6 +1889,8 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
                 if (peb && peb->ProcessParameters)
                     cmdline = peb->ProcessParameters->CommandLine;
             }
+            if (!cmdline.Buffer) cmdline.Length = 0;
+            cmdline.Length &= ~1;
             if (cmdline.Length > 0xfffc) cmdline.Length = 0xfffc;
             required = sizeof(UNICODE_STRING) + cmdline.Length + sizeof(WCHAR);
             len = required;
@@ -1853,13 +1900,13 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
                 ret = STATUS_INFO_LENGTH_MISMATCH;
                 break;
             }
-            if (!info) return STATUS_ACCESS_VIOLATION;
+            if (!info || !virtual_check_buffer_for_write( info, required )) return STATUS_ACCESS_VIOLATION;
             {
                 UNICODE_STRING *dst = info;
                 dst->Length = cmdline.Length;
                 dst->MaximumLength = cmdline.Length + sizeof(WCHAR);
                 dst->Buffer = (WCHAR *)(dst + 1);
-                if (cmdline.Length && cmdline.Buffer)
+                if (cmdline.Length)
                     memcpy( dst->Buffer, cmdline.Buffer, cmdline.Length );
                 dst->Buffer[cmdline.Length / sizeof(WCHAR)] = 0;
             }
@@ -1971,7 +2018,7 @@ NTSTATUS WINAPI NtQueryInformationProcess( HANDLE handle, PROCESSINFOCLASS class
         if (!info) return STATUS_ACCESS_VIOLATION;
         if (handle != NtCurrentProcess()) return STATUS_INVALID_PARAMETER;
         {
-            PROCESS_LEAP_SECOND_INFO leap = { leap_second_flags, 0 };
+            PROCESS_LEAP_SECOND_INFO leap = { __atomic_load_n( &leap_second_flags, __ATOMIC_RELAXED ), 0 };
             memcpy( info, &leap, sizeof(leap) );
             write_ret_len = TRUE;
         }
@@ -2093,6 +2140,14 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class, 
         ULONG align = set_process_info_alignment( class );
         if ((ULONG_PTR)info & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
         if (!info || (ULONG_PTR)info + size < (ULONG_PTR)info) return STATUS_ACCESS_VIOLATION;
+        if (class == ProcessThreadStackAllocation || class == ProcessWineMakeProcessSystem)
+        {
+            if (!virtual_check_buffer_for_write( info, size )) return STATUS_ACCESS_VIOLATION;
+        }
+        else if (!virtual_check_buffer_for_read( info, size ))
+        {
+            return STATUS_ACCESS_VIOLATION;
+        }
     }
 
     switch (class)
@@ -2253,6 +2308,17 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class, 
     case ProcessExecuteFlags:
         if (size != sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
         if (is_win64 && !is_wow64()) return STATUS_INVALID_PARAMETER;
+        if (handle != NtCurrentProcess())
+        {
+            SERVER_START_REQ( set_process_info )
+            {
+                req->handle = wine_server_obj_handle( handle );
+                req->mask   = 0;
+                ret = wine_server_call( req );
+            }
+            SERVER_END_REQ;
+            if (ret) return ret;
+        }
         if (execute_flags & MEM_EXECUTE_OPTION_PERMANENT) return STATUS_ACCESS_DENIED;
         else
         {
@@ -2273,13 +2339,37 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class, 
         }
         break;
 
+    case ProcessIoPriority:
+        if (size != sizeof(ULONG)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (*(const ULONG *)info > 4) return STATUS_INVALID_PARAMETER;
+        SERVER_START_REQ( set_process_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            req->mask   = 0;
+            ret = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        break;
+
+    case ProcessPagePriority:
+        if (size != sizeof(MEMORY_PRIORITY_INFORMATION)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (*(const ULONG *)info > 5) return STATUS_INVALID_PARAMETER;
+        SERVER_START_REQ( set_process_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            req->mask   = 0;
+            ret = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        break;
+
     case ProcessMitigationPolicy:
     {
         const PROCESS_MITIGATION_POLICY_INFORMATION *pol = info;
         if (size != sizeof(*pol)) return STATUS_INFO_LENGTH_MISMATCH;
         if (handle != NtCurrentProcess()) return STATUS_INVALID_PARAMETER;
         if ((ULONG)pol->Policy >= MaxProcessMitigationPolicy) return STATUS_INVALID_PARAMETER;
-        mitigation_policies[pol->Policy] = pol->ASLRPolicy.Flags;
+        __atomic_store_n( &mitigation_policies[pol->Policy], pol->ASLRPolicy.Flags, __ATOMIC_RELAXED );
         break;
     }
 
@@ -2385,7 +2475,7 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class, 
         if (handle != NtCurrentProcess()) return STATUS_INVALID_PARAMETER;
         if ((leap->Flags & ~PROCESS_LEAP_SECOND_INFO_VALID_FLAGS) || leap->Reserved)
             return STATUS_INVALID_PARAMETER;
-        leap_second_flags = leap->Flags;
+        __atomic_store_n( &leap_second_flags, leap->Flags, __ATOMIC_RELAXED );
         break;
     }
 
@@ -2422,6 +2512,7 @@ NTSTATUS WINAPI NtOpenProcess( HANDLE *handle, ACCESS_MASK access,
     unsigned int status;
     ULONG attributes = 0;
     const UNICODE_STRING *obj_name = NULL;
+    HANDLE id_pid, id_tid;
 
     if (!handle) return STATUS_ACCESS_VIOLATION;
     *(volatile HANDLE *)handle = *handle;
@@ -2435,12 +2526,20 @@ NTSTATUS WINAPI NtOpenProcess( HANDLE *handle, ACCESS_MASK access,
     if ((obj_name && id) || (!obj_name && !id)) return STATUS_INVALID_PARAMETER_MIX;
     if (obj_name) return STATUS_OBJECT_NAME_NOT_FOUND;
 
+    if (!virtual_check_buffer_for_read( id, sizeof(*id) )) return STATUS_ACCESS_VIOLATION;
+    id_pid = id->UniqueProcess;
+    id_tid = id->UniqueThread;
+
     *handle = 0;
+
+    if ((ULONG_PTR)id_pid != (ULONG_PTR)HandleToULong( id_pid ) ||
+        (ULONG_PTR)id_tid != (ULONG_PTR)HandleToULong( id_tid ))
+        return STATUS_INVALID_CID;
 
     SERVER_START_REQ( open_process )
     {
-        req->pid        = HandleToULong( id->UniqueProcess );
-        req->tid        = HandleToULong( id->UniqueThread );
+        req->pid        = HandleToULong( id_pid );
+        req->tid        = HandleToULong( id_tid );
         req->access     = access;
         req->attributes = attributes;
         status = wine_server_call( req );
@@ -2499,7 +2598,7 @@ NTSTATUS WINAPI NtGetNextProcess( HANDLE process, ACCESS_MASK access, ULONG attr
 
     if (!handle) return STATUS_ACCESS_VIOLATION;
     *(volatile HANDLE *)handle = *handle;
-    if (attributes & ~OBJ_VALID_ATTRIBUTES) return STATUS_INVALID_PARAMETER;
+    if (attributes & (~OBJ_VALID_ATTRIBUTES | OBJ_KERNEL_HANDLE)) return STATUS_INVALID_PARAMETER;
 
     SERVER_START_REQ( get_next_process )
     {

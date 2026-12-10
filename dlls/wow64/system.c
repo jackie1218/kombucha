@@ -269,6 +269,54 @@ NTSTATUS WINAPI wow64_NtQueryLicenseValue( UINT *args )
 }
 
 
+static NTSTATUS probe_read32( const void *ptr, ULONG len )
+{
+    const volatile char *p = ptr;
+    ULONG pos;
+
+    if (!len) return STATUS_SUCCESS;
+    if (!ptr || (ULONG_PTR)ptr + len < (ULONG_PTR)ptr) return STATUS_ACCESS_VIOLATION;
+    for (pos = 0; pos < len; pos += 4096) (void)p[pos];
+    (void)p[len - 1];
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS probe_write32( void *ptr, ULONG len )
+{
+    volatile char *p = ptr;
+    ULONG pos;
+
+    if (!len) return STATUS_SUCCESS;
+    if (!ptr || (ULONG_PTR)ptr + len < (ULONG_PTR)ptr) return STATUS_ACCESS_VIOLATION;
+    for (pos = 0; pos < len; pos += 4096) p[pos] |= 0;
+    p[len - 1] |= 0;
+    return STATUS_SUCCESS;
+}
+
+static NTSTATUS check_sys_env_privilege(void)
+{
+    HANDLE token = 0;
+    PRIVILEGE_SET privs;
+    BOOLEAN has_priv = FALSE;
+    NTSTATUS status;
+
+    status = NtOpenThreadToken( GetCurrentThread(), TOKEN_QUERY, TRUE, &token );
+    if (status == STATUS_NO_TOKEN)
+        status = NtOpenProcessToken( GetCurrentProcess(), TOKEN_QUERY, &token );
+    if (status) return status;
+
+    privs.PrivilegeCount = 1;
+    privs.Control = PRIVILEGE_SET_ALL_NECESSARY;
+    privs.Privilege[0].Luid.LowPart = SE_SYSTEM_ENVIRONMENT_PRIVILEGE;
+    privs.Privilege[0].Luid.HighPart = 0;
+    privs.Privilege[0].Attributes = 0;
+
+    status = NtPrivilegeCheck( token, &privs, &has_priv );
+    NtClose( token );
+    if (!status && !has_priv) status = STATUS_PRIVILEGE_NOT_HELD;
+    return status;
+}
+
 /**********************************************************************
  *           wow64_NtQuerySystemEnvironmentValue
  */
@@ -280,7 +328,11 @@ NTSTATUS WINAPI wow64_NtQuerySystemEnvironmentValue( UINT *args )
     ULONG *retlen = get_ptr( &args );
 
     UNICODE_STRING str;
+    NTSTATUS status;
 
+    if ((status = check_sys_env_privilege())) return status;
+    if (!str32) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)str32 & 3) return STATUS_DATATYPE_MISALIGNMENT;
     return NtQuerySystemEnvironmentValue( unicode_str_32to64( &str, str32 ), buffer, len, retlen );
 }
 
@@ -297,7 +349,11 @@ NTSTATUS WINAPI wow64_NtQuerySystemEnvironmentValueEx( UINT *args )
     ULONG *attrib = get_ptr( &args );
 
     UNICODE_STRING str;
+    NTSTATUS status;
 
+    if ((status = check_sys_env_privilege())) return status;
+    if (!str32) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)str32 & 3) return STATUS_DATATYPE_MISALIGNMENT;
     return NtQuerySystemEnvironmentValueEx( unicode_str_32to64( &str, str32 ),
                                             vendor, buffer, retlen, attrib );
 }
@@ -347,8 +403,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
         if (len != sizeof(*info32))
@@ -400,13 +456,13 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
 
-        size = (len <= 0x3fffffff) ? max( len * 2, (ULONG)65536 ) : len;
-        for (tries = 0; tries < 4; tries++)
+        size = min( max( len, (ULONG)65536 ), (ULONG)0x100000 );
+        for (tries = 0; tries < 8; tries++)
         {
             info = Wow64AllocateTemp( size );
             if (!info) return STATUS_NO_MEMORY;
@@ -429,8 +485,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
 
@@ -484,8 +540,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *retlen = sizeof(*info32);
         if (len != sizeof(*info32)) return STATUS_INFO_LENGTH_MISMATCH;
@@ -506,8 +562,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
 
@@ -625,8 +681,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
 
@@ -674,12 +730,20 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
     case SystemLogicalProcessorInformation:  /* SYSTEM_LOGICAL_PROCESSOR_INFORMATION */
         {
-            SYSTEM_LOGICAL_PROCESSOR_INFORMATION *info;
+            SYSTEM_LOGICAL_PROCESSOR_INFORMATION *info = NULL;
             SYSTEM_LOGICAL_PROCESSOR_INFORMATION32 *info32 = ptr;
-            ULONG i, size, count;
+            ULONG i, size = 0, count, alloc_size;
 
-            info = Wow64AllocateTemp( len * 2 );
-            status = NtQuerySystemInformation( class, info, len * 2, &size );
+            if (len)
+            {
+                if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+                if ((status = probe_write32( ptr, len ))) return status;
+            }
+            if (retlen) *(volatile ULONG *)retlen |= 0;
+            if (len > ~0u / 2) return STATUS_NO_MEMORY;
+            alloc_size = len * 2;
+            if (alloc_size && !(info = Wow64AllocateTemp( alloc_size ))) return STATUS_NO_MEMORY;
+            status = NtQuerySystemInformation( class, info, alloc_size, &size );
             if (status && status != STATUS_INFO_LENGTH_MISMATCH) return status;
             count = size / sizeof(*info);
             if (!status && len >= count * sizeof(*info32))
@@ -703,8 +767,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformation( UINT *args )
 
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
 
@@ -782,6 +846,8 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformationEx( UINT *args )
     HANDLE handle;
     NTSTATUS status;
 
+    if (!query || !query_len) return STATUS_INVALID_PARAMETER;
+
     switch (class)
     {
     case SystemProcessorIdleCycleTimeInformation:
@@ -794,17 +860,22 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformationEx( UINT *args )
         DWORD relation;
         ULONG size = 0, size32, pos = 0, pos32 = 0;
 
-        if (!query || query_len < sizeof(DWORD)) return STATUS_INVALID_PARAMETER;
         if ((ULONG_PTR)query & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((status = probe_read32( query, query_len ))) return status;
         if (len)
         {
-            if (!ptr) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)ptr & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if ((status = probe_write32( ptr, len ))) return status;
         }
         if (retlen) *(volatile ULONG *)retlen |= 0;
+        if (query_len < sizeof(DWORD)) return STATUS_INVALID_PARAMETER;
         relation = *(DWORD *)query;
         status = NtQuerySystemInformationEx( class, &relation, sizeof(relation), NULL, 0, &size );
-        if (status != STATUS_INFO_LENGTH_MISMATCH) return status;
+        if (status != STATUS_INFO_LENGTH_MISMATCH)
+        {
+            if (!status && retlen) *retlen = 0;
+            return status;
+        }
         if (!(info = Wow64AllocateTemp( size ))) return STATUS_NO_MEMORY;
         status = NtQuerySystemInformationEx( class, &relation, sizeof(relation), info, size, &size );
         if (!status)
@@ -847,7 +918,9 @@ NTSTATUS WINAPI wow64_NtQuerySystemInformationEx( UINT *args )
     case SystemCpuSetInformation:  /* SYSTEM_CPU_SET_INFORMATION */
     case SystemSupportedProcessorArchitectures:  /* SYSTEM_SUPPORTED_PROCESSOR_ARCHITECTURES_INFORMATION */
     case SystemSupportedProcessorArchitectures2: /* SYSTEM_SUPPORTED_PROCESSOR_ARCHITECTURES_INFORMATION */
-        if (!query || query_len < sizeof(LONG)) return STATUS_INVALID_PARAMETER;
+        if ((ULONG_PTR)query & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((status = probe_read32( query, query_len ))) return status;
+        if (query_len < sizeof(LONG)) return STATUS_INVALID_PARAMETER;
         handle = LongToHandle( *(LONG *)query );
         return NtQuerySystemInformationEx( class, &handle, sizeof(handle), ptr, len, retlen );
 

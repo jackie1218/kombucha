@@ -1645,6 +1645,7 @@ NTSTATUS send_debug_event( struct thread_data *data, EXCEPTION_RECORD *rec,
     DWORD i;
     obj_handle_t handle = 0;
     client_ptr_t params[EXCEPTION_MAXIMUM_PARAMETERS];
+    struct context_data server_contexts[2];
     union select_op select_op;
     sigset_t old_set;
 
@@ -1654,6 +1655,7 @@ NTSTATUS send_debug_event( struct thread_data *data, EXCEPTION_RECORD *rec,
         NtTerminateProcess( NtCurrentProcess(), rec->ExceptionCode );
     }
 
+    contexts_to_server( server_contexts, context );
     pthread_sigmask( SIG_BLOCK, &server_block_set, &old_set );
 
     for (i = 0; i < min( rec->NumberParameters, EXCEPTION_MAXIMUM_PARAMETERS ); i++)
@@ -1674,12 +1676,9 @@ NTSTATUS send_debug_event( struct thread_data *data, EXCEPTION_RECORD *rec,
 
     if (handle)
     {
-        struct context_data server_contexts[2];
-
         select_op.wait.op = SELECT_WAIT;
         select_op.wait.handles[0] = handle;
 
-        contexts_to_server( server_contexts, context );
         server_contexts[0].flags |= SERVER_CTX_EXEC_SPACE;
         server_contexts[0].exec_space.space.space = EXEC_SPACE_EXCEPTION;
         server_select( &select_op, offsetof( union select_op, wait.handles[1] ), SELECT_INTERRUPTIBLE,
@@ -1706,14 +1705,22 @@ NTSTATUS WINAPI NtRaiseException( EXCEPTION_RECORD *rec, CONTEXT *context, BOOL 
 {
     struct thread_data *data = get_thread_data();
     EXCEPTION_RECORD local_rec;
+    ULONG num_params;
     NTSTATUS status;
 
     if (!rec || !context) return STATUS_ACCESS_VIOLATION;
+    if (!virtual_check_buffer_for_read( rec, offsetof( EXCEPTION_RECORD, ExceptionInformation )))
+        return STATUS_ACCESS_VIOLATION;
+    num_params = *(volatile const ULONG *)&rec->NumberParameters;
+    if (num_params > EXCEPTION_MAXIMUM_PARAMETERS) return STATUS_INVALID_PARAMETER;
+    if (!virtual_check_buffer_for_read( rec, offsetof( EXCEPTION_RECORD, ExceptionInformation[num_params] )))
+        return STATUS_ACCESS_VIOLATION;
     if ((ULONG_PTR)context & (sizeof(void *) == 8 ? 15 : 3)) return STATUS_DATATYPE_MISALIGNMENT;
-    if (rec->NumberParameters > EXCEPTION_MAXIMUM_PARAMETERS) return STATUS_INVALID_PARAMETER;
+    if (!virtual_check_buffer_for_read( context, sizeof(*context) )) return STATUS_ACCESS_VIOLATION;
 
     memset( &local_rec, 0, sizeof(local_rec) );
-    memcpy( &local_rec, rec, offsetof( EXCEPTION_RECORD, ExceptionInformation[rec->NumberParameters] ));
+    memcpy( &local_rec, rec, offsetof( EXCEPTION_RECORD, ExceptionInformation[num_params] ));
+    local_rec.NumberParameters = num_params;
     local_rec.ExceptionCode &= ~0x10000000;
 
     status = send_debug_event( data, &local_rec, context, first_chance );
@@ -1753,7 +1760,7 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
                               const OBJECT_ATTRIBUTES *attr, const CLIENT_ID *id )
 {
     unsigned int ret;
-    HANDLE h = 0;
+    HANDLE h = 0, id_pid, id_tid;
 
     if (!handle) return STATUS_ACCESS_VIOLATION;
     {
@@ -1761,23 +1768,27 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
         *vh = *vh;
     }
     if (!attr) return STATUS_ACCESS_VIOLATION;
-    if ((ULONG_PTR)attr & (sizeof(void *) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+    if ((ULONG_PTR)attr & 3) return STATUS_DATATYPE_MISALIGNMENT;
     if (attr->Length != sizeof(*attr)) return STATUS_INVALID_PARAMETER;
     if ((attr->ObjectName && id) || (!attr->ObjectName && !id))
         return STATUS_INVALID_PARAMETER_MIX;
     if (attr->ObjectName)
         return STATUS_OBJECT_NAME_NOT_FOUND;
 
+    if (!virtual_check_buffer_for_read( id, sizeof(*id) )) return STATUS_ACCESS_VIOLATION;
+    id_pid = id->UniqueProcess;
+    id_tid = id->UniqueThread;
+
     *handle = 0;
 
-    if ((ULONG_PTR)id->UniqueThread != (ULONG_PTR)HandleToULong(id->UniqueThread) ||
-        (ULONG_PTR)id->UniqueProcess != (ULONG_PTR)HandleToULong(id->UniqueProcess))
+    if ((ULONG_PTR)id_tid != (ULONG_PTR)HandleToULong( id_tid ) ||
+        (ULONG_PTR)id_pid != (ULONG_PTR)HandleToULong( id_pid ))
         return STATUS_INVALID_CID;
 
     SERVER_START_REQ( open_thread )
     {
-        req->tid        = HandleToULong(id->UniqueThread);
-        req->pid        = HandleToULong(id->UniqueProcess);
+        req->tid        = HandleToULong( id_tid );
+        req->pid        = HandleToULong( id_pid );
         req->access     = access;
         req->attributes = attr->Attributes;
         ret = wine_server_call( req );
@@ -2290,6 +2301,7 @@ static ULONG thread_set_alignment( THREADINFOCLASS class )
 {
     switch (class)
     {
+    case ThreadHideFromDebugger:
     case ThreadEnableAlignmentFaultFixup:
         return 1;
     case ThreadImpersonationToken:
@@ -2319,16 +2331,17 @@ NTSTATUS WINAPI NtQueryInformationThread( HANDLE handle, THREADINFOCLASS class,
         ULONG align = thread_query_alignment( class, length );
         if (!data) return STATUS_ACCESS_VIOLATION;
         if ((ULONG_PTR)data & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
-        *(volatile char *)data |= 0;
-        *((volatile char *)data + length - 1) |= 0;
+        if ((ULONG_PTR)data + length < (ULONG_PTR)data || !virtual_check_buffer_for_write( data, length ))
+            return STATUS_ACCESS_VIOLATION;
     }
-    if (ret_len) *(volatile ULONG *)ret_len |= 0;
+    if (ret_len && !virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) ))
+        return STATUS_ACCESS_VIOLATION;
 
     switch (class)
     {
     case ThreadBasicInformation:
     {
-        THREAD_BASIC_INFORMATION info;
+        THREAD_BASIC_INFORMATION info = { 0 };
         const ULONG_PTR affinity_mask = get_system_affinity_mask();
 
         if (length != sizeof(info)) return STATUS_INFO_LENGTH_MISMATCH;
@@ -2798,15 +2811,14 @@ NTSTATUS WINAPI NtSetInformationThread( HANDLE handle, THREADINFOCLASS class,
         ULONG align = thread_set_alignment( class );
         if (!data) return STATUS_ACCESS_VIOLATION;
         if ((ULONG_PTR)data & (align - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if ((ULONG_PTR)data + length < (ULONG_PTR)data) return STATUS_ACCESS_VIOLATION;
         if (class == ThreadIdealProcessorEx)
         {
-            *(volatile char *)data |= 0;
-            *((volatile char *)data + length - 1) |= 0;
+            if (!virtual_check_buffer_for_write( (void *)data, length )) return STATUS_ACCESS_VIOLATION;
         }
-        else
+        else if (!virtual_check_buffer_for_read( data, length ))
         {
-            (void)*(volatile const char *)data;
-            (void)*((volatile const char *)data + length - 1);
+            return STATUS_ACCESS_VIOLATION;
         }
     }
 
@@ -3014,8 +3026,9 @@ NTSTATUS WINAPI NtSetInformationThread( HANDLE handle, THREADINFOCLASS class,
         {
             if (!info->ThreadName.Buffer) return STATUS_ACCESS_VIOLATION;
             if ((ULONG_PTR)info->ThreadName.Buffer & 1) return STATUS_DATATYPE_MISALIGNMENT;
-            (void)*(volatile const WCHAR *)info->ThreadName.Buffer;
-            (void)*(volatile const WCHAR *)((const char *)info->ThreadName.Buffer + info->ThreadName.Length - sizeof(WCHAR));
+            if ((ULONG_PTR)info->ThreadName.Buffer + info->ThreadName.Length < (ULONG_PTR)info->ThreadName.Buffer ||
+                !virtual_check_buffer_for_read( info->ThreadName.Buffer, info->ThreadName.Length ))
+                return STATUS_ACCESS_VIOLATION;
         }
 
         status = NtQueryInformationThread( handle, ThreadBasicInformation, &tbi, sizeof(tbi), NULL );
@@ -3237,7 +3250,7 @@ NTSTATUS WINAPI NtGetNextThread( HANDLE process, HANDLE thread, ACCESS_MASK acce
         volatile HANDLE *vh = handle;
         *vh = *vh;
     }
-    if (attributes & ~OBJ_VALID_ATTRIBUTES) return STATUS_INVALID_PARAMETER;
+    if (attributes & (~OBJ_VALID_ATTRIBUTES | OBJ_KERNEL_HANDLE)) return STATUS_INVALID_PARAMETER;
 
     SERVER_START_REQ( get_next_thread )
     {
@@ -3265,7 +3278,10 @@ NTSTATUS WINAPI NtWaitForMultipleObjects32( ULONG count, const LONG *handles, WA
     ULONG i;
 
     if (!count || count > MAXIMUM_WAIT_OBJECTS) return STATUS_INVALID_PARAMETER_1;
+    if (type != WaitAll && type != WaitAny) return STATUS_INVALID_PARAMETER_3;
     if (!handles) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)handles & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (!virtual_check_buffer_for_read( handles, count * sizeof(LONG) )) return STATUS_ACCESS_VIOLATION;
     for (i = 0; i < count; i++) handles64[i] = LongToHandle( handles[i] );
     return NtWaitForMultipleObjects( count, handles64, type, alertable, timeout );
 }

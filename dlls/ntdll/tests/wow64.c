@@ -3476,8 +3476,13 @@ static void test_syscall_stubs_and_thunks(void)
 
     if (pNtWaitForMultipleObjects32)
     {
+        char DECLSPEC_ALIGN(4) unaligned_h[8];
         status = pNtWaitForMultipleObjects32(0, NULL, WaitAny, FALSE, NULL);
         ok(status == STATUS_INVALID_PARAMETER_1, "NtWaitForMultipleObjects32(0) got %#lx\n", status);
+        status = pNtWaitForMultipleObjects32(1, (const LONG *)0x1000, (WAIT_TYPE)2, FALSE, NULL);
+        ok(status == STATUS_INVALID_PARAMETER_3, "NtWaitForMultipleObjects32(WaitType=2) got %#lx\n", status);
+        status = pNtWaitForMultipleObjects32(1, (const LONG *)(unaligned_h + 1), WaitAny, FALSE, NULL);
+        ok(status == STATUS_DATATYPE_MISALIGNMENT, "NtWaitForMultipleObjects32(unaligned) got %#lx\n", status);
 
         event = CreateEventA(NULL, TRUE, TRUE, NULL);
         ok(event != NULL, "CreateEvent failed: %lu\n", GetLastError());

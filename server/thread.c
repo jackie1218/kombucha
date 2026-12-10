@@ -1128,6 +1128,22 @@ static int wait_on_handles( const union select_op *select_op, unsigned int count
         if (!(objects[i] = get_handle_obj( current->process, handles[i], SYNCHRONIZE, NULL )))
             break;
 
+    if (i == count)
+    {
+        for (j = 0; j < count; j++)
+        {
+            struct object *sync = get_obj_sync( objects[j] );
+            int waitable = (sync->ops->add_queue != NULL);
+            release_object( sync );
+            if (!waitable)
+            {
+                set_error( select_op->op == SELECT_SIGNAL_AND_WAIT ?
+                           STATUS_OBJECT_TYPE_MISMATCH : STATUS_INVALID_HANDLE );
+                goto done;
+            }
+        }
+    }
+
     if (i == count && select_op->op == SELECT_WAIT_ALL)
     {
         for (j = 0; j < count; j++)
@@ -1990,12 +2006,28 @@ DECL_HANDLER(set_thread_extended_info)
     struct thread *thread;
     unsigned int access = 0;
 
+    if (!req->mask)
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
+    }
+    if ((req->mask & SET_THREAD_EXT_BREAK_ON_TERMINATION) &&
+        !thread_single_check_privilege( current, SeDebugPrivilege ))
+    {
+        set_error( STATUS_PRIVILEGE_NOT_HELD );
+        return;
+    }
     if (req->mask & (SET_THREAD_EXT_CPU_SETS | SET_THREAD_EXT_DYNAMIC_CODE_POLICY))
         access |= THREAD_SET_LIMITED_INFORMATION;
     if (req->mask & (SET_THREAD_EXT_IDEAL_PROCESSOR | SET_THREAD_EXT_POWER_THROTTLING |
                      SET_THREAD_EXT_IO_PRIORITY | SET_THREAD_EXT_PAGE_PRIORITY |
                      SET_THREAD_EXT_BREAK_ON_TERMINATION))
         access |= THREAD_SET_INFORMATION;
+    if (!access)
+    {
+        set_error( STATUS_INVALID_PARAMETER );
+        return;
+    }
 
     if ((thread = get_thread_from_handle( req->handle, access )))
     {
