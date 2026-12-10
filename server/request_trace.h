@@ -961,6 +961,7 @@ static void dump_get_image_view_info_reply( const struct get_image_view_info_rep
 {
     dump_uint64( " base=", &req->base );
     dump_uint64( ", size=", &req->size );
+    fprintf( stderr, ", flags=%08x", req->flags );
 }
 
 static void dump_unmap_view_request( const struct unmap_view_request *req )
@@ -3541,6 +3542,17 @@ static void dump_check_vm_access_reply( const struct check_vm_access_reply *req 
     fprintf( stderr, " is_self=%d", req->is_self );
 }
 
+static void dump_extend_mapping_request( const struct extend_mapping_request *req )
+{
+    fprintf( stderr, " handle=%04x", req->handle );
+    dump_uint64( ", size=", &req->size );
+}
+
+static void dump_extend_mapping_reply( const struct extend_mapping_reply *req )
+{
+    dump_uint64( " size=", &req->size );
+}
+
 typedef void (*dump_func)( const void *req );
 
 static const dump_func req_dumpers[REQ_NB_REQUESTS] =
@@ -3853,6 +3865,7 @@ static const dump_func req_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_d3dkmt_sync_signal_request,
     (dump_func)dump_alpc_create_port_request,
     (dump_func)dump_check_vm_access_request,
+    (dump_func)dump_extend_mapping_request,
 };
 
 static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
@@ -4165,6 +4178,7 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     NULL,
     (dump_func)dump_alpc_create_port_reply,
     (dump_func)dump_check_vm_access_reply,
+    (dump_func)dump_extend_mapping_reply,
 };
 
 static const char * const req_names[REQ_NB_REQUESTS] =
@@ -4477,6 +4491,7 @@ static const char * const req_names[REQ_NB_REQUESTS] =
     "d3dkmt_sync_signal",
     "alpc_create_port",
     "check_vm_access",
+    "extend_mapping",
 };
 
 static const struct

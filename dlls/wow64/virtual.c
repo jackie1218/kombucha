@@ -941,3 +941,187 @@ NTSTATUS WINAPI wow64_NtWriteVirtualMemory( UINT *args )
     put_size( retlen, ret_size );
     return status;
 }
+
+
+/**********************************************************************
+ *           wow64_NtReadVirtualMemoryEx
+ */
+NTSTATUS WINAPI wow64_NtReadVirtualMemoryEx( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    const void *addr = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    SIZE_T size = get_ulong( &args );
+    ULONG *retlen = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    SIZE_T ret_size = 0;
+    NTSTATUS status;
+
+    if (retlen) ret_size = *retlen;
+    status = NtReadVirtualMemoryEx( process, addr, buffer, size, retlen ? &ret_size : NULL, flags );
+    if (retlen && (NT_SUCCESS(status) || status == STATUS_PARTIAL_COPY || status == STATUS_ACCESS_VIOLATION))
+        put_size( retlen, ret_size );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtExtendSection
+ */
+NTSTATUS WINAPI wow64_NtExtendSection( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *new_size = get_ptr( &args );
+
+    return NtExtendSection( handle, new_size );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAllocateUserPhysicalPages
+ */
+NTSTATUS WINAPI wow64_NtAllocateUserPhysicalPages( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    ULONG *num_pages32 = get_ptr( &args );
+    ULONG *pfn_array32 = get_ptr( &args );
+
+    ULONG_PTR num_pages, i;
+    ULONG_PTR *pfn_array64;
+    NTSTATUS status;
+
+    if (!num_pages32) return STATUS_ACCESS_VIOLATION;
+    num_pages = *num_pages32;
+    if (!num_pages) return NtAllocateUserPhysicalPages( process, &num_pages, NULL );
+    if (!pfn_array32) return STATUS_ACCESS_VIOLATION;
+
+    pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
+    if (!pfn_array64) return STATUS_NO_MEMORY;
+
+    status = NtAllocateUserPhysicalPages( process, &num_pages, pfn_array64 );
+    *num_pages32 = (ULONG)min( num_pages, (ULONG_PTR)~0u );
+    if (NT_SUCCESS(status))
+    {
+        for (i = 0; i < num_pages; i++)
+            pfn_array32[i] = (ULONG)pfn_array64[i];
+    }
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtAllocateUserPhysicalPagesEx
+ */
+NTSTATUS WINAPI wow64_NtAllocateUserPhysicalPagesEx( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    ULONG *num_pages32 = get_ptr( &args );
+    ULONG *pfn_array32 = get_ptr( &args );
+    const MEM_EXTENDED_PARAMETER32 *params32 = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+
+    MEM_EXTENDED_PARAMETER *params = NULL;
+    ULONG_PTR num_pages, i;
+    ULONG_PTR *pfn_array64;
+    NTSTATUS status;
+
+    if ((status = mem_extended_parameters_32to64( &params, params32, &count, FALSE )))
+        return status;
+    if (!count) params = NULL;
+
+    if (!num_pages32) return STATUS_ACCESS_VIOLATION;
+    num_pages = *num_pages32;
+    if (!num_pages) return NtAllocateUserPhysicalPagesEx( process, &num_pages, NULL, params, count );
+    if (!pfn_array32) return STATUS_ACCESS_VIOLATION;
+
+    pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
+    if (!pfn_array64) return STATUS_NO_MEMORY;
+
+    status = NtAllocateUserPhysicalPagesEx( process, &num_pages, pfn_array64, params, count );
+    *num_pages32 = (ULONG)min( num_pages, (ULONG_PTR)~0u );
+    if (NT_SUCCESS(status))
+    {
+        for (i = 0; i < num_pages; i++)
+            pfn_array32[i] = (ULONG)pfn_array64[i];
+    }
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtFreeUserPhysicalPages
+ */
+NTSTATUS WINAPI wow64_NtFreeUserPhysicalPages( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    ULONG *num_pages32 = get_ptr( &args );
+    const ULONG *pfn_array32 = get_ptr( &args );
+
+    ULONG_PTR num_pages, i;
+    ULONG_PTR *pfn_array64 = NULL;
+    NTSTATUS status;
+
+    if (!num_pages32) return STATUS_ACCESS_VIOLATION;
+    num_pages = *num_pages32;
+    *num_pages32 = 0;
+    if (!num_pages) return STATUS_INVALID_PARAMETER;
+    if (!pfn_array32) return STATUS_ACCESS_VIOLATION;
+
+    pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
+    if (!pfn_array64) return STATUS_NO_MEMORY;
+    for (i = 0; i < num_pages; i++) pfn_array64[i] = pfn_array32[i];
+
+    status = NtFreeUserPhysicalPages( process, &num_pages, pfn_array64 );
+    *num_pages32 = (ULONG)min( num_pages, (ULONG_PTR)~0u );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtMapUserPhysicalPages
+ */
+NTSTATUS WINAPI wow64_NtMapUserPhysicalPages( UINT *args )
+{
+    void *addr = get_ptr( &args );
+    ULONG_PTR num_pages = get_ulong( &args );
+    const ULONG *pfn_array32 = get_ptr( &args );
+
+    ULONG_PTR *pfn_array64 = NULL, i;
+
+    if (pfn_array32 && num_pages)
+    {
+        pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
+        if (!pfn_array64) return STATUS_NO_MEMORY;
+        for (i = 0; i < num_pages; i++) pfn_array64[i] = pfn_array32[i];
+    }
+    return NtMapUserPhysicalPages( addr, num_pages, pfn_array64 );
+}
+
+
+/**********************************************************************
+ *           wow64_NtMapUserPhysicalPagesScatter
+ */
+NTSTATUS WINAPI wow64_NtMapUserPhysicalPagesScatter( UINT *args )
+{
+    const ULONG *addrs32 = get_ptr( &args );
+    ULONG_PTR num_pages = get_ulong( &args );
+    const ULONG *pfn_array32 = get_ptr( &args );
+
+    PVOID *addrs64 = NULL;
+    ULONG_PTR *pfn_array64 = NULL, i;
+
+    if (addrs32 && num_pages)
+    {
+        addrs64 = Wow64AllocateTemp( num_pages * sizeof(*addrs64) );
+        if (!addrs64) return STATUS_NO_MEMORY;
+        for (i = 0; i < num_pages; i++) addrs64[i] = ULongToPtr( addrs32[i] );
+    }
+    if (pfn_array32 && num_pages)
+    {
+        pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
+        if (!pfn_array64) return STATUS_NO_MEMORY;
+        for (i = 0; i < num_pages; i++) pfn_array64[i] = pfn_array32[i];
+    }
+    return NtMapUserPhysicalPagesScatter( addrs64, num_pages, pfn_array64 );
+}

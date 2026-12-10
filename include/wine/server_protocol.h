@@ -2382,6 +2382,8 @@ struct get_image_view_info_reply
     struct reply_header __header;
     client_ptr_t base;
     mem_size_t   size;
+    unsigned int flags;
+    char __pad_28[4];
 };
 
 
@@ -6285,6 +6287,20 @@ struct check_vm_access_reply
 };
 
 
+
+struct extend_mapping_request
+{
+    struct request_header __header;
+    obj_handle_t handle;
+    mem_size_t   size;
+};
+struct extend_mapping_reply
+{
+    struct reply_header __header;
+    mem_size_t   size;
+};
+
+
 enum request
 {
     REQ_new_process,
@@ -6595,6 +6611,7 @@ enum request
     REQ_d3dkmt_sync_signal,
     REQ_alpc_create_port,
     REQ_check_vm_access,
+    REQ_extend_mapping,
     REQ_NB_REQUESTS
 };
 
@@ -6910,6 +6927,7 @@ union generic_request
     struct d3dkmt_sync_signal_request d3dkmt_sync_signal_request;
     struct alpc_create_port_request alpc_create_port_request;
     struct check_vm_access_request check_vm_access_request;
+    struct extend_mapping_request extend_mapping_request;
 };
 union generic_reply
 {
@@ -7223,8 +7241,9 @@ union generic_reply
     struct d3dkmt_sync_signal_reply d3dkmt_sync_signal_reply;
     struct alpc_create_port_reply alpc_create_port_reply;
     struct check_vm_access_reply check_vm_access_reply;
+    struct extend_mapping_reply extend_mapping_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 995
+#define SERVER_PROTOCOL_VERSION 996
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */

@@ -131,6 +131,7 @@ struct mapping
     struct object        obj;        /* object header */
     mem_size_t           size;       /* mapping size */
     unsigned int         flags;      /* SEC_* flags */
+    unsigned int         file_access;/* file access rights used when creating mapping */
     struct fd           *fd;         /* fd for mapped file */
     struct pe_image_info image;      /* image info (for PE image mapping) */
     struct ranges       *committed;  /* list of committed ranges in this mapping */
@@ -1106,7 +1107,7 @@ static unsigned int get_mapping_flags( obj_handle_t handle, unsigned int flags )
     {
     case SEC_IMAGE:
         if (flags & (SEC_WRITECOMBINE | SEC_LARGE_PAGES)) break;
-        if (handle) return SEC_FILE | SEC_IMAGE | no_change;
+        if (handle) return SEC_FILE | SEC_IMAGE | (flags & SEC_NOCACHE) | no_change;
         set_error( STATUS_INVALID_FILE_FOR_SECTION );
         return 0;
     case SEC_COMMIT:
@@ -1130,6 +1131,7 @@ static bool mapping_init( struct object *obj, const void *init_data )
 
     mapping->size        = data->size;
     mapping->flags       = data->flags;
+    mapping->file_access = data->file_access;
     mapping->fd          = NULL;
     mapping->shared      = NULL;
     mapping->committed   = NULL;
@@ -1821,13 +1823,20 @@ DECL_HANDLER(get_image_view_info)
     struct process *process;
     struct memory_view *view;
 
-    if (!(process = get_process_from_handle( req->process, PROCESS_QUERY_INFORMATION ))) return;
+    if (!(process = get_process_from_handle( req->process, PROCESS_QUERY_LIMITED_INFORMATION ))) return;
 
     if ((view = find_mapped_addr( process, req->addr )) && (view->flags & SEC_IMAGE))
     {
         reply->base = view->base;
-        reply->size = view->size;
+        reply->size = view->image.map_size;
+        reply->flags = 0;
+        if (view->size < view->image.map_size) reply->flags |= 0x01;       /* ImagePartialMap */
+        if (view->flags & SEC_NOCACHE) reply->flags |= 0x02;               /* ImageNotExecutable */
+        if (view->image.machine != process->machine &&
+            (is_machine_64bit( process->machine ) || view->image.machine != native_machine))
+            reply->flags |= 0x80;                                          /* ImageMachineTypeMismatch */
     }
+    else set_error( STATUS_NOT_MAPPED_VIEW );
 
     release_object( process );
 }
@@ -1848,15 +1857,74 @@ DECL_HANDLER(add_mapping_committed_range)
     if (view) add_committed_range( view, req->offset, req->offset + req->size );
 }
 
+static int is_same_builtin_view( const struct memory_view *image_view, const struct memory_view *file_view )
+{
+    static const char builtin_signature[] = "Wine builtin DLL";
+    static const char fakedll_signature[] = "Wine placeholder DLL";
+    struct unicode_str name1, name2;
+    const WCHAR *base1, *base2;
+    data_size_t len1, len2, i;
+    int unix_fd;
+    struct
+    {
+        IMAGE_DOS_HEADER dos;
+        char buffer[32];
+    } mz;
+
+    if (!image_view->image.wine_builtin && !image_view->namelen) return 0;
+    if (!get_view_nt_name( image_view, &name1 ) || !get_view_nt_name( file_view, &name2 )) return 0;
+    if (!name1.len || !name2.len) return 0;
+
+    len1 = name1.len / sizeof(WCHAR);
+    len2 = name2.len / sizeof(WCHAR);
+    base1 = name1.str + len1;
+    while (base1 > name1.str && base1[-1] != '\\' && base1[-1] != '/') base1--;
+    base2 = name2.str + len2;
+    while (base2 > name2.str && base2[-1] != '\\' && base2[-1] != '/') base2--;
+    len1 = (name1.str + len1) - base1;
+    len2 = (name2.str + len2) - base2;
+    if (!len1 || len1 != len2) return 0;
+    for (i = 0; i < len1; i++)
+    {
+        WCHAR c1 = base1[i], c2 = base2[i];
+        if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+        if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+        if (c1 != c2) return 0;
+    }
+    if (!file_view->fd) return 1;
+    if ((unix_fd = get_unix_fd( file_view->fd )) == -1) return 0;
+    if (pread( unix_fd, &mz, sizeof(mz), 0 ) != sizeof(mz)) return 0;
+    if (mz.dos.e_magic != IMAGE_DOS_SIGNATURE) return 0;
+    if (!memcmp( mz.buffer, fakedll_signature, sizeof(fakedll_signature) ) ||
+        !memcmp( mz.buffer, builtin_signature, sizeof(builtin_signature) ))
+        return 1;
+    return 0;
+}
+
 /* check if two memory maps are for the same file */
 DECL_HANDLER(is_same_mapping)
 {
     struct memory_view *view1 = find_mapped_view( current->process, req->base1 );
     struct memory_view *view2 = find_mapped_view( current->process, req->base2 );
 
-    if (!view1 || !view2) return;
-    if (!view1->fd || !view2->fd || !(view1->flags & SEC_IMAGE) || !is_same_file_fd( view1->fd, view2->fd ))
+    if (!view1 || !view2)
+    {
+        set_error( STATUS_INVALID_ADDRESS );
+        return;
+    }
+    if (!(view1->flags & (SEC_FILE | SEC_IMAGE)) || !(view2->flags & (SEC_FILE | SEC_IMAGE)))
+    {
+        set_error( STATUS_CONFLICTING_ADDRESSES );
+        return;
+    }
+    if (!(view1->flags & SEC_IMAGE))
+    {
         set_error( STATUS_NOT_SAME_DEVICE );
+        return;
+    }
+    if (view1->fd && view2->fd && is_same_file_fd( view1->fd, view2->fd )) return;
+    if (is_same_builtin_view( view1, view2 )) return;
+    set_error( STATUS_NOT_SAME_DEVICE );
 }
 
 /* get the filename of a mapping */
@@ -1866,7 +1934,7 @@ DECL_HANDLER(get_mapping_filename)
     struct memory_view *view;
     struct unicode_str name;
 
-    if (!(process = get_process_from_handle( req->process, PROCESS_QUERY_INFORMATION ))) return;
+    if (!(process = get_process_from_handle( req->process, PROCESS_QUERY_LIMITED_INFORMATION ))) return;
 
     if ((view = find_mapped_addr( process, req->addr )) && get_view_nt_name( view, &name ))
     {
@@ -1888,4 +1956,42 @@ DECL_HANDLER(check_vm_access)
     if (!(process = get_process_from_handle( req->process, req->access ))) return;
     reply->is_self = (process == current->process);
     release_object( process );
+}
+
+/* extend a file-backed writable section */
+DECL_HANDLER(extend_mapping)
+{
+    struct mapping *mapping;
+    int unix_fd;
+
+    if (!(mapping = get_mapping_obj( current->process, req->handle, SECTION_EXTEND_SIZE ))) return;
+
+    if ((mapping->flags & SEC_IMAGE) || !(mapping->flags & SEC_FILE) ||
+        !(mapping->file_access & FILE_WRITE_DATA))
+    {
+        set_error( STATUS_SECTION_NOT_EXTENDED );
+        goto done;
+    }
+    if (req->size > ((mem_size_t)1 << 54))
+    {
+        set_error( STATUS_SECTION_TOO_BIG );
+        goto done;
+    }
+    if (req->size <= mapping->size)
+    {
+        reply->size = mapping->size;
+        goto done;
+    }
+    if ((unix_fd = get_unix_fd( mapping->fd )) == -1)
+    {
+        set_error( STATUS_SECTION_NOT_EXTENDED );
+        goto done;
+    }
+    if (!grow_file( unix_fd, req->size )) goto done;
+
+    mapping->size = req->size;
+    reply->size = mapping->size;
+
+done:
+    release_object( mapping );
 }

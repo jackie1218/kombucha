@@ -1952,6 +1952,7 @@ enum server_fd_type
 @REPLY
     client_ptr_t base;          /* view base address */
     mem_size_t   size;          /* view size */
+    unsigned int flags;         /* MEMORY_IMAGE_INFORMATION ImageFlags */
 @END
 
 
@@ -4383,4 +4384,13 @@ struct fd_desc
     unsigned int access;        /* required access mask */
 @REPLY
     int          is_self;       /* non-zero if handle refers to current process */
+@END
+
+
+/* Extend a file-backed writable section */
+@REQ(extend_mapping)
+    obj_handle_t handle;        /* section handle */
+    mem_size_t   size;          /* requested new section size */
+@REPLY
+    mem_size_t   size;          /* resulting section size */
 @END

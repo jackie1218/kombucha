@@ -315,6 +315,7 @@ DECL_HANDLER(d3dkmt_sync_wait);
 DECL_HANDLER(d3dkmt_sync_signal);
 DECL_HANDLER(alpc_create_port);
 DECL_HANDLER(check_vm_access);
+DECL_HANDLER(extend_mapping);
 
 typedef void (*req_handler)( const void *req, void *reply );
 static const req_handler req_handlers[REQ_NB_REQUESTS] =
@@ -627,6 +628,7 @@ static const req_handler req_handlers[REQ_NB_REQUESTS] =
     (req_handler)req_d3dkmt_sync_signal,
     (req_handler)req_alpc_create_port,
     (req_handler)req_check_vm_access,
+    (req_handler)req_extend_mapping,
 };
 
 C_ASSERT( sizeof(abstime_t) == 8 );
@@ -1137,7 +1139,8 @@ C_ASSERT( offsetof(struct get_image_view_info_request, addr) == 16 );
 C_ASSERT( sizeof(struct get_image_view_info_request) == 24 );
 C_ASSERT( offsetof(struct get_image_view_info_reply, base) == 8 );
 C_ASSERT( offsetof(struct get_image_view_info_reply, size) == 16 );
-C_ASSERT( sizeof(struct get_image_view_info_reply) == 24 );
+C_ASSERT( offsetof(struct get_image_view_info_reply, flags) == 24 );
+C_ASSERT( sizeof(struct get_image_view_info_reply) == 32 );
 C_ASSERT( offsetof(struct unmap_view_request, base) == 16 );
 C_ASSERT( sizeof(struct unmap_view_request) == 24 );
 C_ASSERT( offsetof(struct get_mapping_committed_range_request, base) == 16 );
@@ -2393,3 +2396,8 @@ C_ASSERT( offsetof(struct check_vm_access_request, access) == 16 );
 C_ASSERT( sizeof(struct check_vm_access_request) == 24 );
 C_ASSERT( offsetof(struct check_vm_access_reply, is_self) == 8 );
 C_ASSERT( sizeof(struct check_vm_access_reply) == 16 );
+C_ASSERT( offsetof(struct extend_mapping_request, handle) == 12 );
+C_ASSERT( offsetof(struct extend_mapping_request, size) == 16 );
+C_ASSERT( sizeof(struct extend_mapping_request) == 24 );
+C_ASSERT( offsetof(struct extend_mapping_reply, size) == 8 );
+C_ASSERT( sizeof(struct extend_mapping_reply) == 16 );

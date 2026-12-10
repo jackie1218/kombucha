@@ -151,7 +151,8 @@
 @ stdcall -syscall NtAlertThreadByThreadId(ptr)
 @ stdcall -syscall NtAllocateLocallyUniqueId(ptr)
 @ stdcall -syscall NtAllocateReserveObject(ptr ptr long)
-# @ stub NtAllocateUserPhysicalPages
+@ stdcall -syscall NtAllocateUserPhysicalPages(long ptr ptr)
+@ stdcall -syscall NtAllocateUserPhysicalPagesEx(long ptr ptr ptr long)
 @ stdcall -syscall NtAllocateUuids(ptr ptr ptr ptr)
 @ stdcall -syscall=0x0018 NtAllocateVirtualMemory(long ptr long ptr long long)
 @ stdcall -syscall NtAllocateVirtualMemoryEx(long ptr ptr long long ptr long)
@@ -231,7 +232,7 @@
 @ stdcall -syscall=0x0032 NtEnumerateKey(long long long ptr long ptr)
 # @ stub NtEnumerateSystemEnvironmentValuesEx
 @ stdcall -syscall=0x0013 NtEnumerateValueKey(long long long ptr long ptr)
-# @ stub NtExtendSection
+@ stdcall -syscall NtExtendSection(long ptr)
 @ stdcall -syscall NtFilterToken(long long ptr ptr ptr ptr)
 @ stdcall -syscall=0x0014 NtFindAtom(ptr long ptr)
 @ stdcall -syscall=0x004b NtFlushBuffersFile(long ptr)
@@ -241,7 +242,7 @@
 @ stdcall -syscall NtFlushProcessWriteBuffers()
 @ stdcall -syscall NtFlushVirtualMemory(long ptr ptr ptr)
 # @ stub NtFlushWriteBuffer
-# @ stub NtFreeUserPhysicalPages
+@ stdcall -syscall NtFreeUserPhysicalPages(long ptr ptr)
 @ stdcall -syscall=0x001e NtFreeVirtualMemory(long ptr ptr long)
 @ stdcall -syscall=0x0039 NtFsControlFile(long long ptr ptr ptr long ptr long ptr long)
 @ stdcall -norelay -syscall NtGetContextThread(long ptr)
@@ -272,8 +273,8 @@
 @ stdcall -syscall NtLockVirtualMemory(long ptr ptr long)
 @ stdcall -syscall NtMakePermanentObject(long)
 @ stdcall -syscall NtMakeTemporaryObject(long)
-# @ stub NtMapUserPhysicalPages
-@ stub -syscall=0x0003 NtMapUserPhysicalPagesScatter
+@ stdcall -syscall NtMapUserPhysicalPages(ptr long ptr)
+@ stdcall -syscall=0x0003 NtMapUserPhysicalPagesScatter(ptr long ptr)
 @ stdcall -syscall=0x0028 NtMapViewOfSection(long long ptr long long ptr ptr long long long)
 @ stdcall -syscall NtMapViewOfSectionEx(long long ptr ptr ptr long long ptr long)
 # @ stub NtModifyBootEntry
@@ -365,6 +366,7 @@
 @ stdcall -syscall=0x002e NtReadFileScatter(long long ptr ptr ptr ptr long ptr ptr)
 @ stdcall -syscall=0x0054 NtReadRequestData(long ptr long ptr long ptr)
 @ stdcall -syscall=0x003f NtReadVirtualMemory(long ptr ptr long ptr)
+@ stdcall -syscall NtReadVirtualMemoryEx(long ptr ptr long ptr long)
 @ stdcall -syscall NtRegisterThreadTerminatePort(ptr)
 @ stdcall -syscall NtReleaseKeyedEvent(long ptr long ptr)
 @ stdcall -syscall=0x0020 NtReleaseMutant(long ptr)
@@ -1237,7 +1239,8 @@
 @ stdcall -private ZwAlertThreadByThreadId(ptr) NtAlertThreadByThreadId
 @ stdcall -private ZwAllocateLocallyUniqueId(ptr) NtAllocateLocallyUniqueId
 @ stdcall -private ZwAllocateReserveObject(ptr ptr long) NtAllocateReserveObject
-# @ stub ZwAllocateUserPhysicalPages
+@ stdcall -private ZwAllocateUserPhysicalPages(long ptr ptr) NtAllocateUserPhysicalPages
+@ stdcall -private ZwAllocateUserPhysicalPagesEx(long ptr ptr ptr long) NtAllocateUserPhysicalPagesEx
 @ stdcall -private ZwAllocateUuids(ptr ptr ptr ptr) NtAllocateUuids
 @ stdcall -private ZwAllocateVirtualMemory(long ptr long ptr long long) NtAllocateVirtualMemory
 @ stdcall -private ZwAllocateVirtualMemoryEx(long ptr ptr long long ptr long) NtAllocateVirtualMemoryEx
@@ -1316,7 +1319,7 @@
 @ stdcall -private ZwEnumerateKey(long long long ptr long ptr) NtEnumerateKey
 # @ stub ZwEnumerateSystemEnvironmentValuesEx
 @ stdcall -private ZwEnumerateValueKey(long long long ptr long ptr) NtEnumerateValueKey
-# @ stub ZwExtendSection
+@ stdcall -private ZwExtendSection(long ptr) NtExtendSection
 @ stdcall -private ZwFilterToken(long long ptr ptr ptr ptr) NtFilterToken
 @ stdcall -private ZwFindAtom(ptr long ptr) NtFindAtom
 @ stdcall -private ZwFlushBuffersFile(long ptr) NtFlushBuffersFile
@@ -1326,7 +1329,7 @@
 @ stdcall -private ZwFlushProcessWriteBuffers() NtFlushProcessWriteBuffers
 @ stdcall -private ZwFlushVirtualMemory(long ptr ptr ptr) NtFlushVirtualMemory
 # @ stub ZwFlushWriteBuffer
-# @ stub ZwFreeUserPhysicalPages
+@ stdcall -private ZwFreeUserPhysicalPages(long ptr ptr) NtFreeUserPhysicalPages
 @ stdcall -private ZwFreeVirtualMemory(long ptr ptr long) NtFreeVirtualMemory
 @ stdcall -private ZwFsControlFile(long long ptr ptr ptr long ptr long ptr long) NtFsControlFile
 @ stdcall -private -norelay ZwGetContextThread(long ptr) NtGetContextThread
@@ -1356,8 +1359,8 @@
 @ stdcall -private ZwLockVirtualMemory(long ptr ptr long) NtLockVirtualMemory
 @ stdcall -private ZwMakePermanentObject(long) NtMakePermanentObject
 @ stdcall -private ZwMakeTemporaryObject(long) NtMakeTemporaryObject
-# @ stub ZwMapUserPhysicalPages
-@ stdcall -private ZwMapUserPhysicalPagesScatter() NtMapUserPhysicalPagesScatter
+@ stdcall -private ZwMapUserPhysicalPages(ptr long ptr) NtMapUserPhysicalPages
+@ stdcall -private ZwMapUserPhysicalPagesScatter(ptr long ptr) NtMapUserPhysicalPagesScatter
 @ stdcall -private ZwMapViewOfSection(long long ptr long long ptr ptr long long long) NtMapViewOfSection
 @ stdcall -private ZwMapViewOfSectionEx(long long ptr ptr ptr long long ptr long) NtMapViewOfSectionEx
 # @ stub ZwModifyBootEntry
@@ -1449,6 +1452,7 @@
 @ stdcall -private ZwReadFileScatter(long long ptr ptr ptr ptr long ptr ptr) NtReadFileScatter
 @ stdcall -private ZwReadRequestData(long ptr long ptr long ptr) NtReadRequestData
 @ stdcall -private ZwReadVirtualMemory(long ptr ptr long ptr) NtReadVirtualMemory
+@ stdcall -private ZwReadVirtualMemoryEx(long ptr ptr long ptr long) NtReadVirtualMemoryEx
 @ stdcall -private ZwRegisterThreadTerminatePort(ptr) NtRegisterThreadTerminatePort
 @ stdcall -private ZwReleaseKeyedEvent(long ptr long ptr) NtReleaseKeyedEvent
 @ stdcall -private ZwReleaseMutant(long ptr) NtReleaseMutant

@@ -1486,9 +1486,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryMemoryResourceNotification( HANDLE handle, BO
 BOOL WINAPI DECLSPEC_HOTPATCH AllocateUserPhysicalPages( HANDLE process, ULONG_PTR *pages,
                                                          ULONG_PTR *userarray )
 {
-    FIXME( "stub: %p %p %p\n", process, pages, userarray );
-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
-    return FALSE;
+    return set_ntstatus( NtAllocateUserPhysicalPages( process, pages, userarray ));
 }
 
 
@@ -1498,10 +1496,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH AllocateUserPhysicalPages( HANDLE process, ULONG_P
 BOOL WINAPI DECLSPEC_HOTPATCH FreeUserPhysicalPages( HANDLE process, ULONG_PTR *pages,
                                                      ULONG_PTR *userarray )
 {
-    FIXME( "stub: %p %p %p\n", process, pages, userarray );
-    *pages = 0;
-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
-    return FALSE;
+    return set_ntstatus( NtFreeUserPhysicalPages( process, pages, userarray ));
 }
 
 
@@ -1593,10 +1588,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH GlobalMemoryStatusEx( MEMORYSTATUSEX *status )
  */
 BOOL WINAPI DECLSPEC_HOTPATCH MapUserPhysicalPages( void *addr, ULONG_PTR page_count, ULONG_PTR *pages )
 {
-    FIXME( "stub: %p %Iu %p\n", addr, page_count, pages );
-    *pages = 0;
-    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
-    return FALSE;
+    return set_ntstatus( NtMapUserPhysicalPages( addr, page_count, pages ));
 }
 
 
@@ -1611,8 +1603,14 @@ BOOL WINAPI DECLSPEC_HOTPATCH MapUserPhysicalPages( void *addr, ULONG_PTR page_c
 BOOL WINAPI DECLSPEC_HOTPATCH AllocateUserPhysicalPagesNuma( HANDLE process, ULONG_PTR *pages,
                                                              ULONG_PTR *userarray, DWORD node )
 {
-    if (node) FIXME( "Ignoring preferred node %lu\n", node );
-    return AllocateUserPhysicalPages( process, pages, userarray );
+    MEM_EXTENDED_PARAMETER param = {0};
+
+    if (node == 0xffffffff)
+        return set_ntstatus( NtAllocateUserPhysicalPages( process, pages, userarray ));
+
+    param.Type = MemExtendedParameterNumaNode;
+    param.ULong = node;
+    return set_ntstatus( NtAllocateUserPhysicalPagesEx( process, pages, userarray, &param, 1 ));
 }
 
 
@@ -1783,9 +1781,10 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryVirtualMemoryInformation( HANDLE process, con
     switch (info_class)
     {
         case MemoryRegionInfo:
-            return set_ntstatus( NtQueryVirtualMemory( process, addr, MemoryRegionInformation, info, size, ret_size ));
+            return set_ntstatus( NtQueryVirtualMemory( process, addr, MemoryRegionInformationEx, info, size, ret_size ));
         default:
             FIXME("Unsupported info class %u.\n", info_class);
+            set_ntstatus( STATUS_INVALID_INFO_CLASS );
             return FALSE;
     }
 }
