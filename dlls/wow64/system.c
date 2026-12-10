@@ -798,6 +798,32 @@ NTSTATUS WINAPI wow64_NtShutdownSystem( UINT *args )
 
 
 /**********************************************************************
+ *           wow64_NtApphelpCacheControl
+ */
+NTSTATUS WINAPI wow64_NtApphelpCacheControl( UINT *args )
+{
+    ULONG class = get_ulong( &args );
+    void *context = get_ptr( &args );
+
+    return NtApphelpCacheControl( class, context );
+}
+
+
+/**********************************************************************
+ *           wow64_NtTraceEvent
+ */
+NTSTATUS WINAPI wow64_NtTraceEvent( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+    ULONG size = get_ulong( &args );
+    void *data = get_ptr( &args );
+
+    return NtTraceEvent( handle, flags | 0x80000000, size, data );
+}
+
+
+/**********************************************************************
  *           wow64_NtSystemDebugControl
  */
 NTSTATUS WINAPI wow64_NtSystemDebugControl( UINT *args )

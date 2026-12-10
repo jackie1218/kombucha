@@ -27,7 +27,7 @@
     SYSCALL_ENTRY( 0x0017, NtQueryValueKey, 24 ) \
     SYSCALL_ENTRY( 0x0018, NtAllocateVirtualMemory, 24 ) \
     SYSCALL_ENTRY_NtQueryInformationProcess( 0x0019, NtQueryInformationProcess, 20 ) \
-    SYSCALL_ENTRY( 0x001a, NtWaitForMultipleObjects32, 0 ) \
+    SYSCALL_ENTRY( 0x001a, NtWaitForMultipleObjects32, 20 ) \
     SYSCALL_ENTRY( 0x001b, NtWriteFileGather, 36 ) \
     SYSCALL_ENTRY( 0x001c, NtSetInformationProcess, 16 ) \
     SYSCALL_ENTRY( 0x001d, NtCreateKey, 28 ) \
@@ -77,8 +77,8 @@
     SYSCALL_ENTRY( 0x0049, NtQueryVolumeInformationFile, 20 ) \
     SYSCALL_ENTRY( 0x004a, NtCreateSection, 28 ) \
     SYSCALL_ENTRY( 0x004b, NtFlushBuffersFile, 8 ) \
-    SYSCALL_ENTRY( 0x004c, NtApphelpCacheControl, 0 ) \
-    SYSCALL_ENTRY( 0x004d, NtCreateProcessEx, 0 ) \
+    SYSCALL_ENTRY( 0x004c, NtApphelpCacheControl, 8 ) \
+    SYSCALL_ENTRY( 0x004d, NtCreateProcessEx, 36 ) \
     SYSCALL_ENTRY( 0x004e, NtCreateThread, 32 ) \
     SYSCALL_ENTRY( 0x004f, NtIsProcessInJob, 8 ) \
     SYSCALL_ENTRY( 0x0050, NtProtectVirtualMemory, 20 ) \
@@ -95,7 +95,7 @@
     SYSCALL_ENTRY( 0x005b, NtWaitForMultipleObjects, 20 ) \
     SYSCALL_ENTRY( 0x005c, NtSetInformationObject, 16 ) \
     SYSCALL_ENTRY( 0x005d, NtCancelIoFile, 8 ) \
-    SYSCALL_ENTRY( 0x005e, NtTraceEvent, 0 ) \
+    SYSCALL_ENTRY( 0x005e, NtTraceEvent, 16 ) \
     SYSCALL_ENTRY( 0x005f, NtPowerInformation, 20 ) \
     SYSCALL_ENTRY( 0x0060, NtSetValueKey, 24 ) \
     SYSCALL_ENTRY( 0x0061, NtCancelTimer, 8 ) \
@@ -167,12 +167,12 @@
     SYSCALL_ENTRY( 0x00a3, NtFlushKey, 4 ) \
     SYSCALL_ENTRY( 0x00a4, NtFlushProcessWriteBuffers, 0 ) \
     SYSCALL_ENTRY( 0x00a5, NtFlushVirtualMemory, 16 ) \
-    SYSCALL_ENTRY( 0x00a6, NtCreateDebugObject, 16 ) \
-    SYSCALL_ENTRY( 0x00a7, NtFreeUserPhysicalPages, 12 ) \
-    SYSCALL_ENTRY( 0x00a8, NtGetContextThread, 8 ) \
-    SYSCALL_ENTRY( 0x00a9, NtGetCurrentProcessorNumber, 0 ) \
-    SYSCALL_ENTRY( 0x00aa, NtGetNextProcess, 20 ) \
-    SYSCALL_ENTRY( 0x00ab, NtGetNextThread, 24 ) \
+    SYSCALL_ENTRY( 0x00a6, NtFreeUserPhysicalPages, 12 ) \
+    SYSCALL_ENTRY( 0x00a7, NtGetContextThread, 8 ) \
+    SYSCALL_ENTRY( 0x00a8, NtGetCurrentProcessorNumber, 0 ) \
+    SYSCALL_ENTRY( 0x00a9, NtGetNextProcess, 20 ) \
+    SYSCALL_ENTRY( 0x00aa, NtGetNextThread, 24 ) \
+    SYSCALL_ENTRY( 0x00ab, NtCreateDebugObject, 16 ) \
     SYSCALL_ENTRY( 0x00ac, NtGetNlsSectionPtr, 20 ) \
     SYSCALL_ENTRY( 0x00ad, NtGetWriteWatch, 28 ) \
     SYSCALL_ENTRY( 0x00ae, NtImpersonateAnonymousToken, 4 ) \
@@ -316,7 +316,7 @@
     SYSCALL_ENTRY( 0x0017, NtQueryValueKey, 48 ) \
     SYSCALL_ENTRY( 0x0018, NtAllocateVirtualMemory, 48 ) \
     SYSCALL_ENTRY_NtQueryInformationProcess( 0x0019, NtQueryInformationProcess, 40 ) \
-    SYSCALL_ENTRY( 0x001a, NtWaitForMultipleObjects32, 0 ) \
+    SYSCALL_ENTRY( 0x001a, NtWaitForMultipleObjects32, 40 ) \
     SYSCALL_ENTRY( 0x001b, NtWriteFileGather, 72 ) \
     SYSCALL_ENTRY( 0x001c, NtSetInformationProcess, 32 ) \
     SYSCALL_ENTRY( 0x001d, NtCreateKey, 56 ) \
@@ -366,8 +366,8 @@
     SYSCALL_ENTRY( 0x0049, NtQueryVolumeInformationFile, 40 ) \
     SYSCALL_ENTRY( 0x004a, NtCreateSection, 56 ) \
     SYSCALL_ENTRY( 0x004b, NtFlushBuffersFile, 16 ) \
-    SYSCALL_ENTRY( 0x004c, NtApphelpCacheControl, 0 ) \
-    SYSCALL_ENTRY( 0x004d, NtCreateProcessEx, 0 ) \
+    SYSCALL_ENTRY( 0x004c, NtApphelpCacheControl, 16 ) \
+    SYSCALL_ENTRY( 0x004d, NtCreateProcessEx, 72 ) \
     SYSCALL_ENTRY( 0x004e, NtCreateThread, 64 ) \
     SYSCALL_ENTRY( 0x004f, NtIsProcessInJob, 16 ) \
     SYSCALL_ENTRY( 0x0050, NtProtectVirtualMemory, 40 ) \
@@ -384,7 +384,7 @@
     SYSCALL_ENTRY( 0x005b, NtWaitForMultipleObjects, 40 ) \
     SYSCALL_ENTRY( 0x005c, NtSetInformationObject, 32 ) \
     SYSCALL_ENTRY( 0x005d, NtCancelIoFile, 16 ) \
-    SYSCALL_ENTRY( 0x005e, NtTraceEvent, 0 ) \
+    SYSCALL_ENTRY( 0x005e, NtTraceEvent, 32 ) \
     SYSCALL_ENTRY( 0x005f, NtPowerInformation, 40 ) \
     SYSCALL_ENTRY( 0x0060, NtSetValueKey, 48 ) \
     SYSCALL_ENTRY( 0x0061, NtCancelTimer, 16 ) \
@@ -456,12 +456,12 @@
     SYSCALL_ENTRY( 0x00a3, NtFlushKey, 8 ) \
     SYSCALL_ENTRY( 0x00a4, NtFlushProcessWriteBuffers, 0 ) \
     SYSCALL_ENTRY( 0x00a5, NtFlushVirtualMemory, 32 ) \
-    SYSCALL_ENTRY( 0x00a6, NtCreateDebugObject, 32 ) \
-    SYSCALL_ENTRY( 0x00a7, NtFreeUserPhysicalPages, 24 ) \
-    SYSCALL_ENTRY( 0x00a8, NtGetContextThread, 16 ) \
-    SYSCALL_ENTRY( 0x00a9, NtGetCurrentProcessorNumber, 0 ) \
-    SYSCALL_ENTRY( 0x00aa, NtGetNextProcess, 40 ) \
-    SYSCALL_ENTRY( 0x00ab, NtGetNextThread, 48 ) \
+    SYSCALL_ENTRY( 0x00a6, NtFreeUserPhysicalPages, 24 ) \
+    SYSCALL_ENTRY( 0x00a7, NtGetContextThread, 16 ) \
+    SYSCALL_ENTRY( 0x00a8, NtGetCurrentProcessorNumber, 0 ) \
+    SYSCALL_ENTRY( 0x00a9, NtGetNextProcess, 40 ) \
+    SYSCALL_ENTRY( 0x00aa, NtGetNextThread, 48 ) \
+    SYSCALL_ENTRY( 0x00ab, NtCreateDebugObject, 32 ) \
     SYSCALL_ENTRY( 0x00ac, NtGetNlsSectionPtr, 40 ) \
     SYSCALL_ENTRY( 0x00ad, NtGetWriteWatch, 56 ) \
     SYSCALL_ENTRY( 0x00ae, NtImpersonateAnonymousToken, 8 ) \
@@ -574,10 +574,5 @@
 #else
 #define ALL_SYSCALLS ALL_SYSCALLS32
 #endif
-#define ALL_SYSCALL_STUBS \
-    SYSCALL_STUB( NtApphelpCacheControl ) \
-    SYSCALL_STUB( NtCreateProcessEx ) \
-    SYSCALL_STUB( NtTraceEvent ) \
-    SYSCALL_STUB( NtWaitForMultipleObjects32 )
 #define SYSCALL_ENTRY_NtQueryInformationProcess(id,name,args) SYSCALL_ENTRY(id,name,args)
 #define SYSCALL_ENTRY_NtQuerySystemTime(id,name,args) SYSCALL_ENTRY(id,name,args)

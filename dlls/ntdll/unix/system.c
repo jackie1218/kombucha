@@ -4361,6 +4361,28 @@ NTSTATUS WINAPI NtQuerySystemEnvironmentValueEx( UNICODE_STRING *name, GUID *ven
 
 
 /******************************************************************************
+ *              NtApphelpCacheControl  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtApphelpCacheControl( ULONG class, void *context )
+{
+    FIXME( "(%u, %p) stub\n", class, context );
+    if (class > 100) return STATUS_INVALID_PARAMETER;
+    return STATUS_ACCESS_DENIED;
+}
+
+
+/******************************************************************************
+ *              NtTraceEvent  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtTraceEvent( HANDLE handle, ULONG flags, ULONG size, void *data )
+{
+    TRACE( "(%p, %#x, %u, %p) stub\n", handle, flags, size, data );
+    if (size && !data) return STATUS_ACCESS_VIOLATION;
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
  *              NtSystemDebugControl  (NTDLL.@)
  */
 NTSTATUS WINAPI NtSystemDebugControl( SYSDBG_COMMAND command, void *in_buff, ULONG in_len,

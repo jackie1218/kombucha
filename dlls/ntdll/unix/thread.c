@@ -2912,6 +2912,22 @@ NTSTATUS WINAPI NtGetNextThread( HANDLE process, HANDLE thread, ACCESS_MASK acce
 
 
 /******************************************************************************
+ *              NtWaitForMultipleObjects32  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtWaitForMultipleObjects32( ULONG count, const LONG *handles, WAIT_TYPE type,
+                                            BOOLEAN alertable, const LARGE_INTEGER *timeout )
+{
+    HANDLE handles64[MAXIMUM_WAIT_OBJECTS];
+    ULONG i;
+
+    if (!count || count > MAXIMUM_WAIT_OBJECTS) return STATUS_INVALID_PARAMETER_1;
+    if (!handles) return STATUS_ACCESS_VIOLATION;
+    for (i = 0; i < count; i++) handles64[i] = LongToHandle( handles[i] );
+    return NtWaitForMultipleObjects( count, handles64, type, alertable, timeout );
+}
+
+
+/******************************************************************************
  *              NtWorkerFactoryWorkerReady  (NTDLL.@)
  */
 NTSTATUS WINAPI NtWorkerFactoryWorkerReady( HANDLE handle )

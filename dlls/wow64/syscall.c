@@ -139,6 +139,7 @@ void __cdecl DECLSPEC_NORETURN __wine_spec_unimplemented_stub( const char *modul
     for (;;) RtlRaiseException( &record );
 }
 
+#ifdef ALL_SYSCALL_STUBS
 static void DECLSPEC_NORETURN stub_syscall( const char *name )
 {
     __wine_spec_unimplemented_stub( "ntdll", name );
@@ -146,6 +147,7 @@ static void DECLSPEC_NORETURN stub_syscall( const char *name )
 
 #define SYSCALL_STUB(name) NTSTATUS WINAPI wow64_ ## name( UINT *args ) { stub_syscall( #name ); }
 ALL_SYSCALL_STUBS
+#endif
 
 static EXCEPTION_RECORD *exception_record_32to64_depth( const EXCEPTION_RECORD32 *rec32, unsigned int depth )
 {
@@ -1243,12 +1245,16 @@ __ASM_GLOBAL_FUNC( wow64_syscall_handler,
                    "subq $0x28,%rsp\n\t"
                    ".seh_stackalloc 0x28\n\t"
                    ".seh_endprologue\n\t"
+                   "testl $6,4(%rcx)\n\t"          /* EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND */
+                   "jnz 1f\n\t"
                    "movl (%rcx),%r9d\n\t"          /* retval = rec->ExceptionCode */
                    "movq %rcx,%r8\n\t"             /* rec */
                    "movq %rdx,%rcx\n\t"            /* frame */
                    "leaq wow64_syscall_ret(%rip),%rdx\n\t"
-                   "call RtlUnwind\n\t"
-                   "int3" )
+                   "call RtlUnwind\n"
+                   "1:\tmovl $1,%eax\n\t"          /* ExceptionContinueSearch */
+                   "addq $0x28,%rsp\n\t"
+                   "ret" )
 #endif
 
 
@@ -1260,13 +1266,17 @@ NTSTATUS WINAPI Wow64SystemServiceEx( UINT num, UINT *args )
     NTSTATUS status;
     UINT id = num & 0xfff;
     const SYSTEM_SERVICE_TABLE *table = &syscall_tables[(num >> 12) & 3];
+    TEB *teb = NtCurrentTeb();
+    TEB32 *teb32 = teb->WowTebOffset ? NtCurrentTeb32() : NULL;
 
     if (id >= table->ServiceLimit)
     {
         ERR( "unsupported syscall %04x\n", num );
         return STATUS_INVALID_SYSTEM_SERVICE;
     }
+    if (teb32) teb->LastErrorValue = teb32->LastErrorValue;
     status = wow64_syscall( args, table->ServiceTable[id] );
+    if (teb32) teb32->LastErrorValue = teb->LastErrorValue;
     free_temp_data();
     return status;
 }

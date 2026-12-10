@@ -2327,7 +2327,7 @@ static const BYTE call_func64_code[] =
 
 static NTSTATUS call_func64( ULONG64 func64, int nb_args, ULONG64 *args )
 {
-    NTSTATUS (WINAPI *func)( ULONG64 func64, int nb_args, ULONG64 *args ) = code_mem;
+    NTSTATUS (CDECL *func)( ULONG64 func64, int nb_args, ULONG64 *args ) = code_mem;
 
     memcpy( code_mem, call_func64_code, sizeof(call_func64_code) );
     return func( func64, nb_args, args );

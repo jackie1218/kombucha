@@ -162,7 +162,7 @@
 @ stdcall -syscall NtAlpcDisconnectPort(ptr long)
 @ stdcall -syscall NtAlpcImpersonateClientOfPort(ptr ptr ptr)
 @ stdcall -syscall NtAlpcSendWaitReceivePort(ptr long ptr ptr ptr ptr ptr ptr)
-@ stub -syscall=0x004c NtApphelpCacheControl
+@ stdcall -syscall=0x004c NtApphelpCacheControl(long ptr)
 @ stdcall -syscall NtAreMappedFilesTheSame(ptr ptr)
 @ stdcall -syscall NtAssignProcessToJobObject(long long)
 @ stdcall -syscall NtAssociateWaitCompletionPacket(long long long ptr ptr long long ptr)
@@ -186,7 +186,7 @@
 @ stdcall -syscall=0x0043 NtContinue(ptr long)
 @ stdcall -syscall NtContinueEx(ptr ptr)
 @ stdcall -syscall NtConvertBetweenAuxiliaryCounterAndPerformanceCounter(long ptr ptr ptr)
-@ stdcall -syscall=0x00a6 NtCreateDebugObject(ptr long ptr long)
+@ stdcall -syscall=0x00ab NtCreateDebugObject(ptr long ptr long)
 @ stdcall -syscall NtCreateDirectoryObject(ptr long ptr)
 @ stdcall -syscall NtCreateDirectoryObjectEx(ptr long ptr long long)
 @ stdcall -syscall=0x0048 NtCreateEvent(ptr long ptr long long)
@@ -205,7 +205,7 @@
 @ stdcall -syscall NtCreatePagingFile(ptr ptr ptr ptr)
 @ stdcall -syscall NtCreatePort(ptr ptr long long ptr)
 # @ stub NtCreateProcess
-@ stub -syscall=0x004d NtCreateProcessEx
+@ stdcall -syscall=0x004d NtCreateProcessEx(ptr long ptr long long long long long long)
 # @ stub NtCreateProfile
 @ stdcall -syscall=0x004a NtCreateSection(ptr long ptr ptr long long long)
 @ stdcall -syscall NtCreateSectionEx(ptr long ptr ptr long long long ptr long)
@@ -453,7 +453,7 @@
 @ stdcall -syscall=0x0053 NtTerminateThread(long long)
 @ stdcall -syscall NtTestAlert()
 @ stdcall -syscall NtTraceControl(long ptr long ptr long long)
-@ stub -syscall=0x005e NtTraceEvent
+@ stdcall -syscall=0x005e NtTraceEvent(long long long ptr)
 # @ stub NtTranslateFilePath
 @ stdcall -syscall NtUnloadDriver(ptr)
 @ stdcall -syscall NtUnloadKey(ptr)
@@ -467,7 +467,7 @@
 @ stdcall -syscall NtWaitForDebugEvent(long long ptr ptr)
 @ stdcall -syscall NtWaitForKeyedEvent(long ptr long ptr)
 @ stdcall -syscall=0x005b NtWaitForMultipleObjects(long ptr long long ptr)
-@ stub -syscall=0x001a NtWaitForMultipleObjects32
+@ stdcall -syscall=0x001a NtWaitForMultipleObjects32(long ptr long long ptr)
 @ stdcall -syscall=0x0004 NtWaitForSingleObject(long long ptr)
 # @ stub NtWaitHighEventPair
 # @ stub NtWaitLowEventPair
@@ -1259,7 +1259,7 @@
 @ stdcall -private ZwAlpcDisconnectPort(ptr long) NtAlpcDisconnectPort
 @ stdcall -private ZwAlpcImpersonateClientOfPort(ptr ptr ptr) NtAlpcImpersonateClientOfPort
 @ stdcall -private ZwAlpcSendWaitReceivePort(ptr long ptr ptr ptr ptr ptr ptr) NtAlpcSendWaitReceivePort
-@ stdcall -private ZwApphelpCacheControl() NtApphelpCacheControl
+@ stdcall -private ZwApphelpCacheControl(long ptr) NtApphelpCacheControl
 @ stdcall -private ZwAreMappedFilesTheSame(ptr ptr) NtAreMappedFilesTheSame
 @ stdcall -private ZwAssignProcessToJobObject(long long) NtAssignProcessToJobObject
 @ stdcall -private ZwAssociateWaitCompletionPacket(long long long ptr ptr long long ptr) NtAssociateWaitCompletionPacket
@@ -1302,7 +1302,7 @@
 @ stdcall -private ZwCreatePagingFile(ptr ptr ptr ptr) NtCreatePagingFile
 @ stdcall -private ZwCreatePort(ptr ptr long long ptr) NtCreatePort
 # @ stub ZwCreateProcess
-@ stdcall -private ZwCreateProcessEx() NtCreateProcessEx
+@ stdcall -private ZwCreateProcessEx(ptr long ptr long long long long long long) NtCreateProcessEx
 # @ stub ZwCreateProfile
 @ stdcall -private ZwCreateSection(ptr long ptr ptr long long long) NtCreateSection
 @ stdcall -private ZwCreateSectionEx(ptr long ptr ptr long long long ptr long) NtCreateSectionEx
@@ -1548,7 +1548,7 @@
 @ stdcall -private ZwTerminateThread(long long) NtTerminateThread
 @ stdcall -private ZwTestAlert() NtTestAlert
 @ stdcall -private ZwTraceControl(long ptr long ptr long long) NtTraceControl
-@ stdcall -private ZwTraceEvent() NtTraceEvent
+@ stdcall -private ZwTraceEvent(long long long ptr) NtTraceEvent
 # @ stub ZwTranslateFilePath
 @ stdcall -private ZwUnloadDriver(ptr) NtUnloadDriver
 @ stdcall -private ZwUnloadKey(ptr) NtUnloadKey
@@ -1562,7 +1562,7 @@
 @ stdcall -private ZwWaitForDebugEvent(long long ptr ptr) NtWaitForDebugEvent
 @ stdcall -private ZwWaitForKeyedEvent(long ptr long ptr) NtWaitForKeyedEvent
 @ stdcall -private ZwWaitForMultipleObjects(long ptr long long ptr) NtWaitForMultipleObjects
-@ stdcall -private ZwWaitForMultipleObjects32() NtWaitForMultipleObjects32
+@ stdcall -private ZwWaitForMultipleObjects32(long ptr long long ptr) NtWaitForMultipleObjects32
 @ stdcall -private ZwWaitForSingleObject(long long ptr) NtWaitForSingleObject
 # @ stub ZwWaitHighEventPair
 # @ stub ZwWaitLowEventPair

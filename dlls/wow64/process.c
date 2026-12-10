@@ -349,6 +349,32 @@ NTSTATUS WINAPI wow64_NtAssignProcessToJobObject( UINT *args )
 
 
 /**********************************************************************
+ *           wow64_NtCreateProcessEx
+ */
+NTSTATUS WINAPI wow64_NtCreateProcessEx( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE parent = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+    HANDLE section = get_handle( &args );
+    HANDLE debug = get_handle( &args );
+    HANDLE token = get_handle( &args );
+    ULONG reserved = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateProcessEx( handle_ptr ? &handle : NULL, access, objattr_32to64( &attr, attr32 ),
+                                parent, flags, section, debug, token, reserved );
+    if (!status) put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
  *           wow64_NtCreateThread
  */
 NTSTATUS WINAPI wow64_NtCreateThread( UINT *args )
@@ -1166,6 +1192,21 @@ NTSTATUS WINAPI wow64_NtTerminateThread( UINT *args )
     if (pBTCpuThreadTerm) pBTCpuThreadTerm( handle, exit_code );
 
     return NtTerminateThread( handle, exit_code );
+}
+
+
+/**********************************************************************
+ *           wow64_NtWaitForMultipleObjects32
+ */
+NTSTATUS WINAPI wow64_NtWaitForMultipleObjects32( UINT *args )
+{
+    ULONG count = get_ulong( &args );
+    const LONG *handles = get_ptr( &args );
+    WAIT_TYPE type = get_ulong( &args );
+    BOOLEAN alertable = get_ulong( &args );
+    const LARGE_INTEGER *timeout = get_ptr( &args );
+
+    return NtWaitForMultipleObjects32( count, handles, type, alertable, timeout );
 }
 
 

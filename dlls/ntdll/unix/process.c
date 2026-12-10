@@ -1901,6 +1901,21 @@ NTSTATUS WINAPI NtSetInformationProcess( HANDLE handle, PROCESSINFOCLASS class, 
 
 
 /**********************************************************************
+ *           NtCreateProcessEx  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateProcessEx( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                   HANDLE parent, ULONG flags, HANDLE section, HANDLE debug,
+                                   HANDLE token, ULONG reserved )
+{
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    if (reserved) return STATUS_INVALID_PARAMETER;
+    FIXME( "(%p, %#x, %p, %p, %#x, %p, %p, %p, %#x) stub\n",
+           handle, access, attr, parent, flags, section, debug, token, reserved );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/**********************************************************************
  *           NtOpenProcess  (NTDLL.@)
  */
 NTSTATUS WINAPI NtOpenProcess( HANDLE *handle, ACCESS_MASK access,
