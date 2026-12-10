@@ -1765,10 +1765,10 @@ NTSTATUS WINAPI NtOpenThread( HANDLE *handle, ACCESS_MASK access,
     if (attr->Length != sizeof(*attr)) return STATUS_INVALID_PARAMETER;
     if ((attr->ObjectName && id) || (!attr->ObjectName && !id))
         return STATUS_INVALID_PARAMETER_MIX;
-
-    *handle = 0;
     if (attr->ObjectName)
         return STATUS_OBJECT_NAME_NOT_FOUND;
+
+    *handle = 0;
 
     if ((ULONG_PTR)id->UniqueThread != (ULONG_PTR)HandleToULong(id->UniqueThread) ||
         (ULONG_PTR)id->UniqueProcess != (ULONG_PTR)HandleToULong(id->UniqueProcess))

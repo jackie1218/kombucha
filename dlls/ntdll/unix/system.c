@@ -4044,11 +4044,7 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         if (size != len) return STATUS_INFO_LENGTH_MISMATCH;
         str = &id->ImageName;
         if (str->Length || (str->MaximumLength & 1)) return STATUS_INVALID_PARAMETER;
-        if (str->MaximumLength)
-        {
-            if (!str->Buffer) return STATUS_ACCESS_VIOLATION;
-            if ((ULONG_PTR)str->Buffer & 1) return STATUS_DATATYPE_MISALIGNMENT;
-        }
+        if (str->MaximumLength && ((ULONG_PTR)str->Buffer & 1)) return STATUS_DATATYPE_MISALIGNMENT;
         if (!id->ProcessId) return STATUS_INVALID_CID;
 
         if (str->MaximumLength)
@@ -4071,6 +4067,11 @@ NTSTATUS WINAPI NtQuerySystemInformation( SYSTEM_INFORMATION_CLASS class,
         if (!ret)
         {
             str->Length = name_len;
+            if (!str->Buffer)
+            {
+                free( buffer );
+                return STATUS_ACCESS_VIOLATION;
+            }
             memcpy( str->Buffer, buffer, str->Length );
             str->Buffer[str->Length / sizeof(WCHAR)] = 0;
         }
@@ -4538,6 +4539,7 @@ NTSTATUS WINAPI NtTraceEvent( HANDLE handle, ULONG flags, ULONG size, void *data
 {
     TRACE( "(%p, %#x, %u, %p) stub\n", handle, flags, size, data );
     if (size && !data) return STATUS_ACCESS_VIOLATION;
+    if (!handle) return STATUS_INVALID_HANDLE;
     return STATUS_SUCCESS;
 }
 
