@@ -4370,13 +4370,39 @@ static void test_query_virtual_memory_classes(void)
         ok( reg.Private, "QueryVirtualMemoryInformation expected Private=1, got %#lx\n", reg.RegionType );
     }
 
-    /* 4. MemoryWorkingSetInformation (1) basic check */
+    /* 4. MemoryWorkingSetInformation (1) basic check & MM_* protection index */
     memset( &ws, 0, sizeof(ws) );
     ret_len = 0;
     status = NtQueryVirtualMemory( NtCurrentProcess(), NULL, MemoryWorkingSetInformation,
                                    &ws, sizeof(ws), &ret_len );
     ok( status == STATUS_SUCCESS || status == STATUS_INFO_LENGTH_MISMATCH, "class 1 got %#lx\n", status );
     ok( ws.NumberOfEntries > 0, "class 1 expected NumberOfEntries > 0\n" );
+    if (ws.NumberOfEntries > 0)
+    {
+        SIZE_T ws_len = FIELD_OFFSET(MEMORY_WORKING_SET_INFORMATION, WorkingSetInfo) +
+                        (ws.NumberOfEntries + 64) * sizeof(MEMORY_WORKING_SET_BLOCK);
+        MEMORY_WORKING_SET_INFORMATION *ws_full = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, ws_len );
+        if (ws_full)
+        {
+            status = NtQueryVirtualMemory( NtCurrentProcess(), NULL, MemoryWorkingSetInformation,
+                                           ws_full, ws_len, &ret_len );
+            if (!status)
+            {
+                ULONG_PTR target_page = (ULONG_PTR)base >> 12;
+                ULONG_PTR j;
+                for (j = 0; j < ws_full->NumberOfEntries; j++)
+                {
+                    if (ws_full->WorkingSetInfo[j].VirtualPage == target_page)
+                    {
+                        ok( ws_full->WorkingSetInfo[j].Protection == 4,
+                            "expected MM_READWRITE (4), got %u\n", (unsigned)ws_full->WorkingSetInfo[j].Protection );
+                        break;
+                    }
+                }
+            }
+            HeapFree( GetProcessHeap(), 0, ws_full );
+        }
+    }
 
     /* 5. MemoryMappedFilenameInformation (2) small-buffer & WoW64 no-underflow check */
     ret_len = 0x12345678;
@@ -4444,6 +4470,10 @@ static void test_section_extensions_and_queries(void)
         NtClose( mapping );
         CloseHandle( file );
         DeleteFileA( testfile );
+
+        new_size.QuadPart = -1;
+        status = pNtExtendSection( (HANDLE)(ULONG_PTR)0xdeadbeef, &new_size );
+        ok( status == STATUS_INVALID_HANDLE, "NtExtendSection bad handle + neg size got %#lx\n", status );
 
         /* Pagefile-backed section -> STATUS_SECTION_NOT_EXTENDED */
         sec_size.QuadPart = page_size;
@@ -4552,6 +4582,23 @@ static void test_section_extensions_and_queries(void)
                                  ViewShare, MEM_COMMIT, PAGE_READWRITE );
     ok( status == STATUS_INVALID_PARAMETER_9, "AllocationType=MEM_COMMIT got %#lx\n", status );
 
+    view = NULL;
+    size = page_size;
+    offset.QuadPart = 0;
+    status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0, 0, &offset, &size,
+                                 ViewShare, 0, PAGE_READONLY | PAGE_TARGETS_INVALID );
+    ok( status == STATUS_INVALID_PAGE_PROTECTION, "MapView(RO|TARGETS_INVALID) got %#lx\n", status );
+
+    if (is_win64)
+    {
+        view = NULL;
+        size = page_size;
+        offset.QuadPart = 0;
+        status = NtMapViewOfSection( mapping, NtCurrentProcess(), &view, 0x3ff, 0, &offset, &size,
+                                     ViewShare, 0, PAGE_READWRITE );
+        ok( status == STATUS_INVALID_PARAMETER_4, "MapView(ZeroBits=0x3ff) got %#lx\n", status );
+    }
+
     if (pNtUnmapViewOfSectionEx)
     {
         view = MapViewOfFile( mapping, FILE_MAP_READ, 0, 0, page_size );
@@ -4602,6 +4649,12 @@ static void test_vm_misc_conformance(void)
     status = NtWriteVirtualMemory( (HANDLE)(ULONG_PTR)0xdeadbeef, dst, buf, sizeof(buf), &bytes );
     ok( status == STATUS_INVALID_HANDLE, "bad handle write got %#lx\n", status );
     ok( bytes == 0x12345678, "bad handle write overwrote bytes: %#Ix\n", bytes );
+
+    /* Bad bytes_read / bytes_written pointer must return STATUS_ACCESS_VIOLATION, not crash */
+    status = NtReadVirtualMemory( NtCurrentProcess(), buf, dst, sizeof(buf), (SIZE_T *)(ULONG_PTR)0x10 );
+    ok( status == STATUS_ACCESS_VIOLATION, "read bad retlen ptr got %#lx\n", status );
+    status = NtWriteVirtualMemory( NtCurrentProcess(), dst, buf, sizeof(buf), (SIZE_T *)(ULONG_PTR)0x10 );
+    ok( status == STATUS_ACCESS_VIOLATION, "write bad retlen ptr got %#lx\n", status );
 
     if (pNtReadVirtualMemoryEx)
     {
@@ -4678,6 +4731,11 @@ static void test_vm_misc_conformance(void)
 
     status = NtResetWriteWatch( (HANDLE)(ULONG_PTR)0xdeadbeef, base, page_size );
     ok( status == STATUS_INVALID_HANDLE, "ResetWriteWatch bad handle got %#lx\n", status );
+
+    /* Wrapping count in NtGetWriteWatch must return STATUS_ACCESS_VIOLATION */
+    ww_count = (~(ULONG_PTR)0 / sizeof(void *)) + 2;
+    status = NtGetWriteWatch( NtCurrentProcess(), 0, base, page_size, ww_addrs, &ww_count, &gran );
+    ok( status == STATUS_ACCESS_VIOLATION, "GetWriteWatch wrap count got %#lx\n", status );
 
     /* 5. NtSetInformationVirtualMemory classes 1, 2, 7 (native & WoW64) */
     if (pNtSetInformationVirtualMemory)
@@ -4788,10 +4846,17 @@ static void test_vm_misc_conformance(void)
             MEM_EXTENDED_PARAMETER ext;
             memset( &ext, 0, sizeof(ext) );
             ext.Type = MemExtendedParameterAddressRequirements;
+            ext.Pointer = (void *)(ULONG_PTR)0x10;
             awe_pages = 1;
             pfn = 0;
             status = pNtAllocateUserPhysicalPagesEx( NtCurrentProcess(), &awe_pages, &pfn, &ext, 1 );
             ok( status == STATUS_INVALID_PARAMETER, "AllocAWEEx bad ext got %#lx\n", status );
+        }
+
+        if (!is_win64)
+        {
+            status = pNtMapUserPhysicalPages( NULL, 0x200000, &pfn );
+            ok( status == STATUS_INVALID_PARAMETER, "MapAWE huge 32-bit count got %#lx\n", status );
         }
 
         if (pNtMapUserPhysicalPagesScatter)

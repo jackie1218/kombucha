@@ -500,8 +500,26 @@ NTSTATUS WINAPI wow64_NtGetWriteWatch( UINT *args )
     if (!count_ptr || !granularity) return STATUS_ACCESS_VIOLATION;
     count = *count_ptr;
     if (!count) return STATUS_INVALID_PARAMETER_6;
-    if (!addr_ptr) return STATUS_ACCESS_VIOLATION;
-    if (count > 0x10000000) return STATUS_NO_MEMORY;
+    if (!addr_ptr || count > (0xffffffffu / sizeof(ULONG)) ||
+        (ULONG64)(ULONG_PTR)addr_ptr + (ULONG64)count * sizeof(ULONG) > 0x100000000ULL)
+        return STATUS_ACCESS_VIOLATION;
+    {
+        volatile char *p = (volatile char *)addr_ptr;
+        SIZE_T rem = count * sizeof(ULONG);
+        ULONG_PTR max_pages = ((((ULONG64)(ULONG_PTR)base & 0xfff) + (ULONG64)size + 0xfff) >> 12);
+
+        while (rem > 0x1000)
+        {
+            *p |= 0;
+            p += 0x1000;
+            rem -= 0x1000;
+        }
+        p[0] |= 0;
+        p[rem - 1] |= 0;
+
+        if (!max_pages) max_pages = 1;
+        if (count > max_pages) count = max_pages;
+    }
 
     addresses = Wow64AllocateTemp( count * sizeof(*addresses) );
     if (!addresses) return STATUS_NO_MEMORY;
@@ -1338,9 +1356,8 @@ NTSTATUS WINAPI wow64_NtAllocateUserPhysicalPagesEx( UINT *args )
     ULONG_PTR *pfn_array64;
     NTSTATUS status;
 
-    if ((status = mem_extended_parameters_32to64( &params, params32, &count, FALSE )))
+    if ((status = section_extended_parameters_32to64( &params, params32, count )))
         return status;
-    if (!count) params = NULL;
 
     if (!num_pages32) return STATUS_ACCESS_VIOLATION;
     num_pages = *num_pages32;
@@ -1401,7 +1418,8 @@ NTSTATUS WINAPI wow64_NtMapUserPhysicalPages( UINT *args )
 
     ULONG_PTR *pfn_array64 = NULL, i;
 
-    if (pfn_array32 && num_pages)
+    if (!num_pages || num_pages > (0xffffffffu >> 12)) return STATUS_INVALID_PARAMETER;
+    if (pfn_array32)
     {
         pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
         if (!pfn_array64) return STATUS_NO_MEMORY;
@@ -1423,13 +1441,12 @@ NTSTATUS WINAPI wow64_NtMapUserPhysicalPagesScatter( UINT *args )
     PVOID *addrs64 = NULL;
     ULONG_PTR *pfn_array64 = NULL, i;
 
-    if (addrs32 && num_pages)
-    {
-        addrs64 = Wow64AllocateTemp( num_pages * sizeof(*addrs64) );
-        if (!addrs64) return STATUS_NO_MEMORY;
-        for (i = 0; i < num_pages; i++) addrs64[i] = ULongToPtr( addrs32[i] );
-    }
-    if (pfn_array32 && num_pages)
+    if (!num_pages || num_pages > (0xffffffffu >> 12)) return STATUS_INVALID_PARAMETER;
+    if (!addrs32) return STATUS_ACCESS_VIOLATION;
+    addrs64 = Wow64AllocateTemp( num_pages * sizeof(*addrs64) );
+    if (!addrs64) return STATUS_NO_MEMORY;
+    for (i = 0; i < num_pages; i++) addrs64[i] = ULongToPtr( addrs32[i] );
+    if (pfn_array32)
     {
         pfn_array64 = Wow64AllocateTemp( num_pages * sizeof(*pfn_array64) );
         if (!pfn_array64) return STATUS_NO_MEMORY;

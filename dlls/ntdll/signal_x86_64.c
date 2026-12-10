@@ -52,6 +52,9 @@ ALL_SYSCALLS
  */
 __ASM_GLOBAL_FUNC( __chkstk,
                    "subq $0x10,%rsp\n\t"
+                   __ASM_SEH(".seh_stackalloc 0x10\n\t")
+                   __ASM_SEH(".seh_endprologue\n\t")
+                   __ASM_CFI(".cfi_adjust_cfa_offset 0x10\n\t")
                    "movq %r10,(%rsp)\n\t"
                    "movq %r11,8(%rsp)\n\t"
                    "xorq %r11,%r11\n\t"
@@ -72,6 +75,7 @@ __ASM_GLOBAL_FUNC( __chkstk,
                    "movq (%rsp),%r10\n\t"
                    "movq 8(%rsp),%r11\n\t"
                    "addq $0x10,%rsp\n\t"
+                   __ASM_CFI(".cfi_adjust_cfa_offset -0x10\n\t")
                    "ret" );
 
 
