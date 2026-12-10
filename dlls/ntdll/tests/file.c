@@ -7731,6 +7731,457 @@ static void test_root_directory(void)
     NtClose( symlink );
 }
 
+static void test_k4_file_conformance(void)
+{
+    NTSTATUS (WINAPI *pNtLockFile)(HANDLE, HANDLE, PIO_APC_ROUTINE, void *, PIO_STATUS_BLOCK,
+                                   PLARGE_INTEGER, PLARGE_INTEGER, ULONG, BOOLEAN, BOOLEAN);
+    NTSTATUS (WINAPI *pNtUnlockFile)(HANDLE, PIO_STATUS_BLOCK, PLARGE_INTEGER, PLARGE_INTEGER, ULONG);
+    NTSTATUS (WINAPI *pNtSetVolumeInformationFile)(HANDLE, PIO_STATUS_BLOCK, PVOID, ULONG, FS_INFORMATION_CLASS);
+    NTSTATUS (WINAPI *pNtReadFileScatter)(HANDLE, HANDLE, PIO_APC_ROUTINE, PVOID, PIO_STATUS_BLOCK,
+                                          FILE_SEGMENT_ELEMENT *, ULONG, PLARGE_INTEGER, PULONG);
+    NTSTATUS (WINAPI *pNtWriteFileGather)(HANDLE, HANDLE, PIO_APC_ROUTINE, PVOID, PIO_STATUS_BLOCK,
+                                          FILE_SEGMENT_ELEMENT *, ULONG, PLARGE_INTEGER, PULONG);
+    NTSTATUS (WINAPI *pNtCancelIoFile)(HANDLE, PIO_STATUS_BLOCK);
+    NTSTATUS (WINAPI *pNtCancelIoFileEx)(HANDLE, PIO_STATUS_BLOCK, PIO_STATUS_BLOCK);
+    HMODULE hntdll = GetModuleHandleA("ntdll.dll");
+    WCHAR temp_dir[MAX_PATH], path[MAX_PATH], orphan_dir[MAX_PATH];
+    UNICODE_STRING nt_path, orphan_nt;
+    OBJECT_ATTRIBUTES attr;
+    IO_STATUS_BLOCK io;
+    HANDLE h = NULL, h2 = NULL, h_sentinel, ev, port;
+    LARGE_INTEGER offset, len, neg_alloc;
+    NTSTATUS status;
+    char buf[512];
+    ULONG key1 = 1, key2 = 2;
+
+    pNtLockFile = (void *)GetProcAddress(hntdll, "NtLockFile");
+    pNtUnlockFile = (void *)GetProcAddress(hntdll, "NtUnlockFile");
+    pNtSetVolumeInformationFile = (void *)GetProcAddress(hntdll, "NtSetVolumeInformationFile");
+    pNtReadFileScatter = (void *)GetProcAddress(hntdll, "NtReadFileScatter");
+    pNtWriteFileGather = (void *)GetProcAddress(hntdll, "NtWriteFileGather");
+    pNtCancelIoFile = (void *)GetProcAddress(hntdll, "NtCancelIoFile");
+    pNtCancelIoFileEx = (void *)GetProcAddress(hntdll, "NtCancelIoFileEx");
+
+    GetTempPathW(MAX_PATH, temp_dir);
+    swprintf(path, ARRAY_SIZE(path), L"%swine_k4_test.dat", temp_dir);
+    swprintf(orphan_dir, ARRAY_SIZE(orphan_dir), L"%swine_k4_orphan_dir", temp_dir);
+    DeleteFileW(path);
+    RemoveDirectoryW(orphan_dir);
+
+    ok(pRtlDosPathNameToNtPathName_U(path, &nt_path, NULL, NULL), "RtlDosPathNameToNtPathName_U failed\n");
+    ok(pRtlDosPathNameToNtPathName_U(orphan_dir, &orphan_nt, NULL, NULL), "RtlDosPathNameToNtPathName_U failed\n");
+
+    /* 1. NtCreateFile validation precedence & orphan-dir regression */
+    InitializeObjectAttributes(&attr, &orphan_nt, OBJ_CASE_INSENSITIVE, 0, NULL);
+    h_sentinel = (HANDLE)(ULONG_PTR)0xdeadbeef;
+    io.Status = 0xdeadbeef;
+    io.Information = 0xdeadbeef;
+    status = pNtCreateFile(&h_sentinel, GENERIC_ALL, &attr, &io, NULL, FILE_ATTRIBUTE_NORMAL,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_CREATE,
+                           FILE_DIRECTORY_FILE | FILE_NON_DIRECTORY_FILE, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+    ok(h_sentinel == (HANDLE)(ULONG_PTR)0xdeadbeef, "handle modified: %p\n", h_sentinel);
+    ok(io.Status == 0xdeadbeef && io.Information == 0xdeadbeef, "iosb modified\n");
+    ok(GetFileAttributesW(orphan_dir) == INVALID_FILE_ATTRIBUTES, "orphan directory was created!\n");
+
+    /* Invalid ShareAccess, FileAttributes, CreateDisposition, sync/delete/non-buffered/alloc/oplock options */
+    InitializeObjectAttributes(&attr, &nt_path, OBJ_CASE_INSENSITIVE, 0, NULL);
+    status = pNtCreateFile(&h_sentinel, GENERIC_READ, &attr, &io, NULL, 0, 0x8, FILE_OPEN_IF, 0, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "ShareAccess=0x8 got %#lx\n", status);
+    ok(h_sentinel == (HANDLE)(ULONG_PTR)0xdeadbeef && io.Status == 0xdeadbeef, "modified on ShareAccess=0x8\n");
+
+    status = pNtCreateFile(&h_sentinel, GENERIC_READ, &attr, &io, NULL, 0x40, 0, FILE_OPEN_IF, 0, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "FileAttributes=0x40 got %#lx\n", status);
+    ok(h_sentinel == (HANDLE)(ULONG_PTR)0xdeadbeef && io.Status == 0xdeadbeef, "modified on FileAttributes=0x40\n");
+
+    status = pNtCreateFile(&h_sentinel, GENERIC_READ, &attr, &io, NULL, 0, 0, 6, 0, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "Disposition=6 got %#lx\n", status);
+
+    status = pNtCreateFile(&h_sentinel, GENERIC_READ | SYNCHRONIZE, &attr, &io, NULL, 0, 0, FILE_OPEN_IF,
+                           FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "ALERT|NONALERT got %#lx\n", status);
+
+    status = pNtCreateFile(&h_sentinel, FILE_READ_DATA, &attr, &io, NULL, 0, 0, FILE_OPEN_IF,
+                           FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "NONALERT without SYNCHRONIZE got %#lx\n", status);
+
+    status = pNtCreateFile(&h_sentinel, FILE_READ_DATA, &attr, &io, NULL, 0, 0, FILE_OPEN_IF,
+                           FILE_DELETE_ON_CLOSE, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "DELETE_ON_CLOSE without DELETE got %#lx\n", status);
+
+    status = pNtCreateFile(&h_sentinel, FILE_APPEND_DATA, &attr, &io, NULL, 0, 0, FILE_OPEN_IF,
+                           FILE_NO_INTERMEDIATE_BUFFERING, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "NO_INTERMEDIATE_BUFFERING|FILE_APPEND_DATA got %#lx\n", status);
+
+    neg_alloc.QuadPart = -1;
+    status = pNtCreateFile(&h_sentinel, GENERIC_WRITE, &attr, &io, &neg_alloc, 0, 0, FILE_CREATE, 0, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "AllocationSize=-1 got %#lx\n", status);
+
+    status = pNtCreateFile(&h_sentinel, GENERIC_READ, &attr, &io, NULL, 0, 0, FILE_OPEN_IF,
+                           FILE_COMPLETE_IF_OPLOCKED | 0x00010000 /* FILE_OPEN_REQUIRING_OPLOCK */, NULL, 0);
+    ok(status == STATUS_INVALID_PARAMETER, "conflicting oplock flags got %#lx\n", status);
+
+    /* Create real test file with 512 bytes */
+    status = pNtCreateFile(&h, GENERIC_READ | GENERIC_WRITE | DELETE | SYNCHRONIZE, &attr, &io, NULL,
+                           FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           FILE_OVERWRITE_IF, FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+    ok(!status, "NtCreateFile failed: %#lx\n", status);
+    memset(buf, 'A', sizeof(buf));
+    status = pNtWriteFile(h, NULL, NULL, NULL, &io, buf, sizeof(buf), NULL, NULL);
+    ok(!status, "NtWriteFile failed: %#lx\n", status);
+
+    /* 2. NtLockFile / NtUnlockFile ULONG Key by-value ABI & access checks */
+    if (pNtLockFile && pNtUnlockFile)
+    {
+        offset.QuadPart = 0;
+        len.QuadPart = 10;
+
+        /* NULL IoStatusBlock -> STATUS_ACCESS_VIOLATION */
+        status = pNtLockFile(h, NULL, NULL, NULL, NULL, &offset, &len, 1, TRUE, TRUE);
+        ok(status == STATUS_ACCESS_VIOLATION, "NtLockFile(NULL io) got %#lx\n", status);
+
+        /* Non-zero by-value Key = 0xdeadbeef */
+        status = pNtLockFile(h, NULL, NULL, NULL, &io, &offset, &len, 0xdeadbeef, TRUE, TRUE);
+        ok(status == STATUS_SUCCESS, "NtLockFile(Key=0xdeadbeef) got %#lx\n", status);
+        status = pNtUnlockFile(h, &io, &offset, &len, 0xdeadbeef);
+        ok(status == STATUS_SUCCESS, "NtUnlockFile(Key=0xdeadbeef) got %#lx\n", status);
+
+        /* Lock [0, 10) with Key=1; verify conflict with Key=2 and unlock with Key=1 */
+        status = pNtLockFile(h, NULL, NULL, NULL, &io, &offset, &len, key1, TRUE, TRUE);
+        ok(status == STATUS_SUCCESS, "NtLockFile(Key=1) got %#lx\n", status);
+
+        status = pNtReadFile(h, NULL, NULL, NULL, &io, buf, 10, &offset, &key2);
+        ok(status == STATUS_FILE_LOCK_CONFLICT, "NtReadFile(Key=2) got %#lx\n", status);
+
+        status = pNtUnlockFile(h, &io, &offset, &len, key2);
+        ok(status == STATUS_RANGE_NOT_LOCKED, "NtUnlockFile(Key=2) got %#lx\n", status);
+
+        status = pNtUnlockFile(h, &io, &offset, &len, key1);
+        ok(status == STATUS_SUCCESS, "NtUnlockFile(Key=1) got %#lx\n", status);
+
+        /* Handle opened with ONLY FILE_READ_ATTRIBUTES -> STATUS_ACCESS_DENIED */
+        status = pNtOpenFile(&h2, FILE_READ_ATTRIBUTES, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, 0);
+        ok(!status, "NtOpenFile(FILE_READ_ATTRIBUTES) failed: %#lx\n", status);
+        status = pNtLockFile(h2, NULL, NULL, NULL, &io, &offset, &len, 1, TRUE, TRUE);
+        ok(status == STATUS_ACCESS_DENIED, "NtLockFile(FILE_READ_ATTRIBUTES) got %#lx\n", status);
+        status = pNtUnlockFile(h2, &io, &offset, &len, 1);
+        ok(status == STATUS_ACCESS_DENIED, "NtUnlockFile(FILE_READ_ATTRIBUTES) got %#lx\n", status);
+        pNtClose(h2);
+    }
+
+    /* 3. Information-class precedence, access checks, volume set, sector size, QueryInformationByName */
+    {
+        char info_buf[512];
+
+        /* Class checked BEFORE handle */
+        io.Status = 0xdeadbeef;
+        status = pNtQueryInformationFile((HANDLE)(ULONG_PTR)0xdeadbeef, &io, info_buf, sizeof(info_buf),
+                                         (FILE_INFORMATION_CLASS)999);
+        ok(status == STATUS_INVALID_INFO_CLASS, "invalid class + invalid handle got %#lx\n", status);
+        ok(io.Status == 0xdeadbeef, "iosb modified on invalid class\n");
+
+        status = pNtQueryInformationFile((HANDLE)(ULONG_PTR)0xdeadbeef, &io, info_buf, sizeof(info_buf),
+                                         FileEndOfFileInformation);
+        ok(status == STATUS_INVALID_INFO_CLASS, "set-only class + invalid handle got %#lx\n", status);
+
+        /* Length checked BEFORE handle */
+        io.Status = 0xdeadbeef;
+        status = pNtQueryInformationFile((HANDLE)(ULONG_PTR)0xdeadbeef, &io, info_buf, 1, FileBasicInformation);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "short len + invalid handle got %#lx\n", status);
+        ok(io.Status == 0xdeadbeef, "iosb modified on length mismatch\n");
+
+        /* SYNCHRONIZE-only handle access matrix */
+        status = pNtOpenFile(&h2, SYNCHRONIZE, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, 0);
+        ok(!status, "NtOpenFile(SYNCHRONIZE) failed: %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(FILE_STANDARD_INFORMATION), FileStandardInformation);
+        ok(status == STATUS_SUCCESS, "FileStandardInformation(SYNC) got %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(FILE_INTERNAL_INFORMATION), FileInternalInformation);
+        ok(status == STATUS_SUCCESS, "FileInternalInformation(SYNC) got %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(info_buf), FileNameInformation);
+        ok(status == STATUS_SUCCESS, "FileNameInformation(SYNC) got %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(FILE_BASIC_INFORMATION), FileBasicInformation);
+        ok(status == STATUS_ACCESS_DENIED, "FileBasicInformation(SYNC) got %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(info_buf), FileAllInformation);
+        ok(status == STATUS_ACCESS_DENIED, "FileAllInformation(SYNC) got %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(FILE_STAT_INFORMATION), FileStatInformation);
+        ok(status == STATUS_ACCESS_DENIED, "FileStatInformation(SYNC) got %#lx\n", status);
+        pNtClose(h2);
+
+        /* FileStatLxInformation requires FILE_READ_ATTRIBUTES | FILE_READ_EA */
+        status = pNtOpenFile(&h2, FILE_READ_ATTRIBUTES, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, 0);
+        ok(!status, "NtOpenFile(FILE_READ_ATTRIBUTES) failed: %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(FILE_STAT_LX_INFORMATION), FileStatLxInformation);
+        ok(status == STATUS_ACCESS_DENIED, "FileStatLxInformation(no EA) got %#lx\n", status);
+        pNtClose(h2);
+
+        status = pNtOpenFile(&h2, FILE_READ_ATTRIBUTES | FILE_READ_EA, &attr, &io, FILE_SHARE_READ | FILE_SHARE_WRITE, 0);
+        ok(!status, "NtOpenFile(ATTR|EA) failed: %#lx\n", status);
+        status = pNtQueryInformationFile(h2, &io, info_buf, sizeof(FILE_STAT_LX_INFORMATION), FileStatLxInformation);
+        ok(status == STATUS_SUCCESS, "FileStatLxInformation(ATTR|EA) got %#lx\n", status);
+        pNtClose(h2);
+
+        /* NtSetVolumeInformationFile rejects invalid / read-only classes */
+        if (pNtSetVolumeInformationFile)
+        {
+            status = pNtSetVolumeInformationFile(h, &io, info_buf, sizeof(info_buf), FileFsVolumeInformation);
+            ok(status == STATUS_INVALID_INFO_CLASS, "NtSetVolumeInformationFile(Volume) got %#lx\n", status);
+            status = pNtSetVolumeInformationFile(h, &io, info_buf, sizeof(info_buf), (FS_INFORMATION_CLASS)999);
+            ok(status == STATUS_INVALID_INFO_CLASS, "NtSetVolumeInformationFile(999) got %#lx\n", status);
+        }
+
+        /* FileFsSectorSizeInformation (11): 27B -> MISMATCH, 28B -> SUCCESS */
+        status = pNtQueryVolumeInformationFile(h, &io, info_buf, 27, FileFsSectorSizeInformation);
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "FileFsSectorSizeInformation(27) got %#lx\n", status);
+        memset(info_buf, 0, sizeof(info_buf));
+        status = pNtQueryVolumeInformationFile(h, &io, info_buf, sizeof(FILE_FS_SECTOR_SIZE_INFORMATION),
+                                               FileFsSectorSizeInformation);
+        ok(status == STATUS_SUCCESS, "FileFsSectorSizeInformation(28) got %#lx\n", status);
+        if (!status)
+        {
+            const FILE_FS_SECTOR_SIZE_INFORMATION *ss = (const FILE_FS_SECTOR_SIZE_INFORMATION *)info_buf;
+            ok(ss->LogicalBytesPerSector >= 512, "LogicalBytesPerSector %lu\n", ss->LogicalBytesPerSector);
+            ok(ss->PhysicalBytesPerSectorForAtomicity >= 512, "PhysicalBytes %lu\n", ss->PhysicalBytesPerSectorForAtomicity);
+        }
+
+        /* NtQueryInformationByName */
+        if (pNtQueryInformationByName)
+        {
+            OBJECT_ATTRIBUTES bad_attr;
+            UNICODE_STRING bad_nt;
+
+            io.Status = 0xdeadbeef;
+            status = pNtQueryInformationByName(&attr, &io, info_buf, sizeof(FILE_BASIC_INFORMATION), FileBasicInformation);
+            ok(status == STATUS_INVALID_PARAMETER, "QueryByName(FileBasic) got %#lx\n", status);
+            ok(io.Status == 0xdeadbeef, "iosb modified on disallowed QueryByName class\n");
+
+            io.Status = 0xdeadbeef;
+            status = pNtQueryInformationByName(&attr, &io, info_buf, 103, FileStatBasicInformation);
+            ok(status == STATUS_INFO_LENGTH_MISMATCH, "QueryByName(StatBasic 103) got %#lx\n", status);
+            ok(io.Status == 0xdeadbeef, "iosb modified on QueryByName length mismatch\n");
+
+            status = pNtQueryInformationByName(&attr, &io, info_buf, 104, FileStatBasicInformation);
+            ok(status == STATUS_SUCCESS, "QueryByName(StatBasic 104) got %#lx\n", status);
+            status = pNtQueryInformationByName(&attr, &io, info_buf, sizeof(FILE_STAT_INFORMATION), FileStatInformation);
+            ok(status == STATUS_SUCCESS, "QueryByName(Stat) got %#lx\n", status);
+            status = pNtQueryInformationByName(&attr, &io, info_buf, sizeof(FILE_STAT_LX_INFORMATION), FileStatLxInformation);
+            ok(status == STATUS_SUCCESS, "QueryByName(StatLx) got %#lx\n", status);
+
+            pRtlInitUnicodeString(&bad_nt, L"\\??\\C:\\nonexistent_wine_k4_qibn_file.dat");
+            InitializeObjectAttributes(&bad_attr, &bad_nt, OBJ_CASE_INSENSITIVE, 0, NULL);
+            io.Status = 0xdeadbeef;
+            io.Information = 0xdeadbeef;
+            status = pNtQueryInformationByName(&bad_attr, &io, info_buf, sizeof(FILE_STAT_INFORMATION), FileStatInformation);
+            ok(status == STATUS_OBJECT_NAME_NOT_FOUND, "QueryByName(missing) got %#lx\n", status);
+            ok(io.Status == STATUS_OBJECT_NAME_NOT_FOUND && io.Information == 0,
+               "QueryByName(missing) iosb=(%#lx, %Iu)\n", io.Status, io.Information);
+        }
+    }
+
+    /* 4. NO_INTERMEDIATE_BUFFERING & NtReadFileScatter / NtWriteFileGather */
+    {
+        char *page_buf = VirtualAlloc(NULL, 8192, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        FILE_SEGMENT_ELEMENT segs[2];
+
+        status = pNtOpenFile(&h2, GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, &attr, &io,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             FILE_NO_INTERMEDIATE_BUFFERING | FILE_SYNCHRONOUS_IO_NONALERT);
+        ok(!status, "NtOpenFile(NO_INTERMEDIATE_BUFFERING) failed: %#lx\n", status);
+
+        offset.QuadPart = 0;
+        status = pNtReadFile(h2, NULL, NULL, NULL, &io, page_buf, 13, &offset, NULL);
+        ok(status == STATUS_INVALID_PARAMETER, "unaligned read length got %#lx\n", status);
+
+        offset.QuadPart = 13;
+        status = pNtReadFile(h2, NULL, NULL, NULL, &io, page_buf, 512, &offset, NULL);
+        ok(status == STATUS_INVALID_PARAMETER, "unaligned read offset got %#lx\n", status);
+
+        offset.QuadPart = 0;
+        status = pNtWriteFile(h2, NULL, NULL, NULL, &io, page_buf, 13, &offset, NULL);
+        ok(status == STATUS_INVALID_PARAMETER, "unaligned write length got %#lx\n", status);
+
+        pNtClose(h2);
+
+        /* Async NO_INTERMEDIATE_BUFFERING handle for scatter/gather */
+        if (pNtReadFileScatter && pNtWriteFileGather)
+        {
+            ev = CreateEventW(NULL, TRUE, FALSE, NULL);
+            status = pNtOpenFile(&h2, GENERIC_READ | GENERIC_WRITE, &attr, &io,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 FILE_NO_INTERMEDIATE_BUFFERING);
+            ok(!status, "NtOpenFile(async NO_INTERMEDIATE_BUFFERING) failed: %#lx\n", status);
+
+            memset(segs, 0, sizeof(segs));
+            segs[0].Buffer = page_buf;
+            offset.QuadPart = 0;
+
+            /* Length == 0 -> STATUS_SUCCESS */
+            status = pNtReadFileScatter(h2, ev, NULL, NULL, &io, segs, 0, &offset, NULL);
+            if (status == STATUS_PENDING) { WaitForSingleObject(ev, 2000); status = io.Status; }
+            ok(status == STATUS_SUCCESS, "NtReadFileScatter(0) got %#lx\n", status);
+
+            /* Length == 512 (< PAGE_SIZE) -> STATUS_SUCCESS */
+            ResetEvent(ev);
+            memset(page_buf, 'B', 512);
+            status = pNtWriteFileGather(h2, ev, NULL, NULL, &io, segs, 512, &offset, NULL);
+            if (status == STATUS_PENDING) { WaitForSingleObject(ev, 2000); status = io.Status; }
+            ok(status == STATUS_SUCCESS, "NtWriteFileGather(512) got %#lx\n", status);
+
+            ResetEvent(ev);
+            memset(page_buf, 0, 512);
+            status = pNtReadFileScatter(h2, ev, NULL, NULL, &io, segs, 512, &offset, NULL);
+            if (status == STATUS_PENDING) { WaitForSingleObject(ev, 2000); status = io.Status; }
+            ok(status == STATUS_SUCCESS, "NtReadFileScatter(512) got %#lx\n", status);
+            ok(page_buf[0] == 'B', "scatter read data mismatch\n");
+
+            /* Unaligned SegmentArray[0].Buffer -> STATUS_INVALID_PARAMETER */
+            segs[0].Buffer = page_buf + 16;
+            status = pNtReadFileScatter(h2, ev, NULL, NULL, &io, segs, 512, &offset, NULL);
+            ok(status == STATUS_INVALID_PARAMETER, "unaligned scatter seg got %#lx\n", status);
+
+            pNtClose(h2);
+            CloseHandle(ev);
+        }
+        VirtualFree(page_buf, 0, MEM_RELEASE);
+    }
+
+    /* 5. NtCancelIoFile / NtCancelIoFileEx on Event handle & NULL IoStatusBlock */
+    if (pNtCancelIoFile && pNtCancelIoFileEx)
+    {
+        ev = CreateEventW(NULL, TRUE, FALSE, NULL);
+        status = pNtCancelIoFile(ev, &io);
+        ok(status == STATUS_OBJECT_TYPE_MISMATCH, "NtCancelIoFile(event) got %#lx\n", status);
+        status = pNtCancelIoFileEx(ev, NULL, &io);
+        ok(status == STATUS_OBJECT_TYPE_MISMATCH, "NtCancelIoFileEx(event) got %#lx\n", status);
+        status = pNtCancelIoFile(h, NULL);
+        ok(status == STATUS_ACCESS_VIOLATION, "NtCancelIoFile(NULL io) got %#lx\n", status);
+        status = pNtCancelIoFileEx(h, NULL, NULL);
+        ok(status == STATUS_ACCESS_VIOLATION, "NtCancelIoFileEx(NULL io) got %#lx\n", status);
+        CloseHandle(ev);
+    }
+
+    /* 6. NtFsControlFile NULL io, FSCTL_SET_SPARSE, FSCTL_SET_ZERO_DATA, FSCTL_QUERY_ALLOCATED_RANGES, FSCTL_GET_COMPRESSION */
+    {
+        struct { LARGE_INTEGER FileOffset; LARGE_INTEGER BeyondFinalZero; } zdi;
+        struct { LARGE_INTEGER FileOffset; LARGE_INTEGER Length; } query_range, out_ranges[4];
+        USHORT comp_fmt = 0xffff;
+
+        status = pNtFsControlFile(h, NULL, NULL, NULL, NULL, FSCTL_SET_SPARSE, NULL, 0, NULL, 0);
+        ok(status == STATUS_ACCESS_VIOLATION, "NtFsControlFile(NULL io) got %#lx\n", status);
+
+        status = pNtFsControlFile((HANDLE)(ULONG_PTR)0xdeadbeef, NULL, NULL, NULL, &io,
+                                  FSCTL_SET_SPARSE, NULL, 0, NULL, 0);
+        ok(status == STATUS_INVALID_HANDLE, "FSCTL_SET_SPARSE(bad handle) got %#lx\n", status);
+
+        status = pNtOpenFile(&h2, FILE_READ_DATA | SYNCHRONIZE, &attr, &io,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_SYNCHRONOUS_IO_NONALERT);
+        ok(!status, "NtOpenFile(RO) failed: %#lx\n", status);
+        status = pNtFsControlFile(h2, NULL, NULL, NULL, &io, FSCTL_SET_SPARSE, NULL, 0, NULL, 0);
+        ok(status == STATUS_ACCESS_DENIED, "FSCTL_SET_SPARSE(RO) got %#lx\n", status);
+        pNtClose(h2);
+
+        status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_SET_SPARSE, NULL, 0, NULL, 0);
+        ok(status == STATUS_SUCCESS, "FSCTL_SET_SPARSE(RW) got %#lx\n", status);
+
+        zdi.FileOffset.QuadPart = 0;
+        zdi.BeyondFinalZero.QuadPart = 256;
+        status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_SET_ZERO_DATA, &zdi, sizeof(zdi), NULL, 0);
+        ok(status == STATUS_SUCCESS, "FSCTL_SET_ZERO_DATA got %#lx\n", status);
+
+        query_range.FileOffset.QuadPart = 0;
+        query_range.Length.QuadPart = 512;
+        status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_QUERY_ALLOCATED_RANGES,
+                                  &query_range, sizeof(query_range), out_ranges, sizeof(out_ranges));
+        ok(status == STATUS_SUCCESS, "FSCTL_QUERY_ALLOCATED_RANGES got %#lx\n", status);
+
+        status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_GET_COMPRESSION, NULL, 0, &comp_fmt, 1);
+        ok(status == STATUS_BUFFER_TOO_SMALL, "FSCTL_GET_COMPRESSION(1) got %#lx\n", status);
+        status = pNtFsControlFile(h, NULL, NULL, NULL, &io, FSCTL_GET_COMPRESSION, NULL, 0, &comp_fmt, sizeof(comp_fmt));
+        ok(status == STATUS_SUCCESS, "FSCTL_GET_COMPRESSION(2) got %#lx\n", status);
+    }
+
+    /* 7. Mailslot MaxMessageSize enforcement & STATUS_FILE_FORCED_CLOSED after server close */
+    {
+        HANDLE ms_server = NULL, ms_client = NULL;
+        UNICODE_STRING ms_name;
+        OBJECT_ATTRIBUTES ms_attr;
+        LARGE_INTEGER ms_timeout;
+        char big_msg[32];
+
+        pRtlInitUnicodeString(&ms_name, L"\\Device\\Mailslot\\wine_k4_ms_test");
+        InitializeObjectAttributes(&ms_attr, &ms_name, OBJ_CASE_INSENSITIVE, 0, NULL);
+        ms_timeout.QuadPart = 0;
+        status = pNtCreateMailslotFile(&ms_server, GENERIC_READ | SYNCHRONIZE, &ms_attr, &io,
+                                       FILE_SYNCHRONOUS_IO_NONALERT, 0, 16, &ms_timeout);
+        ok(status == STATUS_SUCCESS, "NtCreateMailslotFile failed: %#lx\n", status);
+        ok(io.Status == STATUS_SUCCESS && io.Information == FILE_CREATED,
+           "mailslot iosb=(%#lx, %Iu)\n", io.Status, io.Information);
+
+        status = pNtCreateFile(&ms_client, GENERIC_WRITE | SYNCHRONIZE, &ms_attr, &io, NULL, 0,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_OPEN,
+                               FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+        ok(status == STATUS_SUCCESS, "open mailslot client failed: %#lx\n", status);
+
+        memset(big_msg, 'Z', sizeof(big_msg));
+        status = pNtWriteFile(ms_client, NULL, NULL, NULL, &io, big_msg, sizeof(big_msg), NULL, NULL);
+        ok(status == STATUS_INVALID_PARAMETER, "mailslot oversize write got %#lx\n", status);
+
+        pNtClose(ms_server);
+        status = pNtWriteFile(ms_client, NULL, NULL, NULL, &io, big_msg, 8, NULL, NULL);
+        ok(status == STATUS_FILE_FORCED_CLOSED, "mailslot write after server close got %#lx\n", status);
+        pNtClose(ms_client);
+    }
+
+    /* 8. NtSetInformationFile restored classes & OOB FileNameLength guard (native + WoW64) */
+    {
+        FILE_ALLOCATION_INFORMATION alloc_info;
+        FILE_MODE_INFORMATION mode_info;
+        FILE_COMPLETION_INFORMATION comp_info;
+        char bad_rename_buf[32];
+        FILE_RENAME_INFORMATION *bad_rename = (FILE_RENAME_INFORMATION *)bad_rename_buf;
+
+        alloc_info.AllocationSize.QuadPart = 1024;
+        status = pNtSetInformationFile(h, &io, &alloc_info, sizeof(alloc_info), FileAllocationInformation);
+        ok(status == STATUS_SUCCESS, "FileAllocationInformation got %#lx\n", status);
+
+        mode_info.Mode = FILE_SYNCHRONOUS_IO_NONALERT;
+        status = pNtSetInformationFile(h, &io, &mode_info, sizeof(mode_info), FileModeInformation);
+        ok(status == STATUS_SUCCESS, "FileModeInformation got %#lx\n", status);
+
+        /* Malicious FileNameLength = 0x100000 in 32-byte buffer must NOT crash or OOB read */
+        memset(bad_rename_buf, 0, sizeof(bad_rename_buf));
+        bad_rename->ReplaceIfExists = FALSE;
+        bad_rename->RootDirectory = NULL;
+        bad_rename->FileNameLength = 0x100000;
+        status = pNtSetInformationFile(h, &io, bad_rename_buf, sizeof(bad_rename_buf), FileRenameInformation);
+        ok(status == STATUS_INVALID_PARAMETER || status == STATUS_INFO_LENGTH_MISMATCH,
+           "OOB FileRenameInformation got %#lx\n", status);
+
+        /* FileReplaceCompletionInformation on async handle */
+        status = pNtOpenFile(&h2, GENERIC_READ | GENERIC_WRITE, &attr, &io,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0);
+        ok(!status, "NtOpenFile async failed: %#lx\n", status);
+        port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 0);
+        comp_info.CompletionPort = port;
+        comp_info.CompletionKey = 0x1234;
+        status = pNtSetInformationFile(h2, &io, &comp_info, sizeof(comp_info), FileCompletionInformation);
+        ok(status == STATUS_SUCCESS, "FileCompletionInformation got %#lx\n", status);
+        comp_info.CompletionPort = NULL;
+        comp_info.CompletionKey = 0;
+        status = pNtSetInformationFile(h2, &io, &comp_info, sizeof(comp_info), FileReplaceCompletionInformation);
+        ok(status == STATUS_SUCCESS || status == STATUS_INVALID_INFO_CLASS, /* pre-Win8.1 */
+           "FileReplaceCompletionInformation got %#lx\n", status);
+        ok(status == STATUS_SUCCESS, "FileReplaceCompletionInformation expected STATUS_SUCCESS, got %#lx\n", status);
+        CloseHandle(port);
+        pNtClose(h2);
+    }
+
+    pNtClose(h);
+    pRtlFreeUnicodeString(&nt_path);
+    pRtlFreeUnicodeString(&orphan_nt);
+    DeleteFileW(path);
+    RemoveDirectoryW(orphan_dir);
+}
+
 START_TEST(file)
 {
     HMODULE hkernel32 = GetModuleHandleA("kernel32.dll");
@@ -7817,4 +8268,5 @@ START_TEST(file)
     test_file_map_large_size();
     test_find_file();
     test_root_directory();
+    test_k4_file_conformance();
 }

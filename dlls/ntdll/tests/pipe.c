@@ -3133,6 +3133,81 @@ static void test_async_cancel_on_handle_close(void)
     CloseHandle(process_handle);
 }
 
+static void test_k4_pipe_conformance(void)
+{
+    HANDLE server, client;
+    IO_STATUS_BLOCK io;
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name;
+    NTSTATUS status;
+    char msg1[] = "msg1", msg2[] = "second";
+    char peek_buf[sizeof(FILE_PIPE_PEEK_BUFFER) + 64];
+    FILE_PIPE_PEEK_BUFFER *peek = (FILE_PIPE_PEEK_BUFFER *)peek_buf;
+    ULONG session_id = 0xdeadbeef, expected_session = 0;
+    WCHAR comp_name[256];
+
+    /* 1. Pipe handle with FILE_APPEND_DATA (without FILE_WRITE_DATA) must fail write and flush */
+    status = create_pipe(&server, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_SYNCHRONOUS_IO_NONALERT);
+    ok(!status, "create_pipe failed: %#lx\n", status);
+
+    RtlInitUnicodeString(&name, testpipe_nt);
+    InitializeObjectAttributes(&attr, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+    status = NtOpenFile(&client, FILE_APPEND_DATA | SYNCHRONIZE, &attr, &io,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_SYNCHRONOUS_IO_NONALERT);
+    ok(!status, "NtOpenFile with FILE_APPEND_DATA failed: %#lx\n", status);
+
+    status = NtWriteFile(client, NULL, NULL, NULL, &io, msg1, sizeof(msg1), NULL, NULL);
+    ok(status == STATUS_ACCESS_DENIED, "NtWriteFile on pipe with FILE_APPEND_DATA only returned %#lx\n", status);
+
+    status = NtFlushBuffersFile(client, &io);
+    ok(status == STATUS_ACCESS_DENIED, "NtFlushBuffersFile on pipe with FILE_APPEND_DATA only returned %#lx\n", status);
+
+    CloseHandle(client);
+    CloseHandle(server);
+
+    /* 2. FSCTL_PIPE_PEEK NumberOfMessages with 2 queued messages in message mode */
+    create_pipe_pair(&server, &client, PIPE_ACCESS_DUPLEX, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE, 4096);
+
+    status = NtWriteFile(client, NULL, NULL, NULL, &io, msg1, sizeof(msg1), NULL, NULL);
+    ok(!status, "NtWriteFile 1 failed: %#lx\n", status);
+    status = NtWriteFile(client, NULL, NULL, NULL, &io, msg2, sizeof(msg2), NULL, NULL);
+    ok(!status, "NtWriteFile 2 failed: %#lx\n", status);
+
+    memset(peek_buf, 0, sizeof(peek_buf));
+    status = NtFsControlFile(server, NULL, NULL, NULL, &io, FSCTL_PIPE_PEEK,
+                             NULL, 0, peek_buf, sizeof(peek_buf));
+    ok(!status, "FSCTL_PIPE_PEEK failed: %#lx\n", status);
+    ok(peek->NumberOfMessages == 2, "expected NumberOfMessages == 2, got %lu\n", peek->NumberOfMessages);
+    ok(peek->MessageLength == sizeof(msg1), "expected MessageLength %Iu, got %lu\n", sizeof(msg1), peek->MessageLength);
+
+    /* 3. FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE: ClientSessionId, ServerSessionId, ClientComputerName */
+    ProcessIdToSessionId(GetCurrentProcessId(), &expected_session);
+
+    session_id = 0xdeadbeef;
+    status = NtFsControlFile(server, NULL, NULL, NULL, &io, FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE,
+                             (void *)"ClientSessionId", sizeof("ClientSessionId"),
+                             &session_id, sizeof(session_id));
+    ok(!status, "ClientSessionId failed: %#lx\n", status);
+    ok(session_id == expected_session, "got ClientSessionId %lu, expected %lu\n", session_id, expected_session);
+
+    session_id = 0xdeadbeef;
+    status = NtFsControlFile(client, NULL, NULL, NULL, &io, FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE,
+                             (void *)"ServerSessionId", sizeof("ServerSessionId"),
+                             &session_id, sizeof(session_id));
+    ok(!status, "ServerSessionId failed: %#lx\n", status);
+    ok(session_id == expected_session, "got ServerSessionId %lu, expected %lu\n", session_id, expected_session);
+
+    memset(comp_name, 0xcc, sizeof(comp_name));
+    status = NtFsControlFile(server, NULL, NULL, NULL, &io, FSCTL_PIPE_GET_CONNECTION_ATTRIBUTE,
+                             (void *)"ClientComputerName", sizeof("ClientComputerName"),
+                             comp_name, sizeof(comp_name));
+    ok(!status, "ClientComputerName failed: %#lx\n", status);
+    ok(io.Information >= sizeof(WCHAR), "unexpected ClientComputerName length %Iu\n", io.Information);
+
+    CloseHandle(client);
+    CloseHandle(server);
+}
+
 START_TEST(pipe)
 {
     char **argv;
@@ -3212,4 +3287,5 @@ START_TEST(pipe)
     pipe_for_each_state(create_pipe_server, connect_pipe, test_pipe_state);
     pipe_for_each_state(create_pipe_server, connect_and_write_pipe, test_pipe_with_data_state);
     pipe_for_each_state(create_local_info_test_pipe, connect_pipe_reader, test_pipe_local_info);
+    test_k4_pipe_conformance();
 }

@@ -1710,6 +1710,70 @@ static void test_info_classes(void)
     ok( ret == TRUE, "failed to delete %s, error %lu\n", debugstr_w(path), GetLastError() );
 }
 
+static void test_NtQueryDirectoryFileEx(void)
+{
+    NTSTATUS (WINAPI *pNtQueryDirectoryFileEx)(HANDLE, HANDLE, PIO_APC_ROUTINE, PVOID, PIO_STATUS_BLOCK,
+                                               PVOID, ULONG, FILE_INFORMATION_CLASS, ULONG, PUNICODE_STRING);
+    WCHAR temp[MAX_PATH], dir_path[MAX_PATH], file_path[MAX_PATH];
+    UNICODE_STRING nt_path, mask;
+    OBJECT_ATTRIBUTES attr;
+    IO_STATUS_BLOCK io;
+    HANDLE dir = NULL, f;
+    char buf[1024];
+    NTSTATUS status;
+
+    pNtQueryDirectoryFileEx = (void *)GetProcAddress( GetModuleHandleA("ntdll.dll"), "NtQueryDirectoryFileEx" );
+    if (!pNtQueryDirectoryFileEx)
+    {
+        win_skip( "NtQueryDirectoryFileEx not available\n" );
+        return;
+    }
+
+    GetTempPathW( MAX_PATH, temp );
+    swprintf( dir_path, ARRAY_SIZE(dir_path), L"%swinetest_qdfex", temp );
+    CreateDirectoryW( dir_path, NULL );
+    swprintf( file_path, ARRAY_SIZE(file_path), L"%s\\alpha.txt", dir_path );
+    f = CreateFileW( file_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+    ok( f != INVALID_HANDLE_VALUE, "CreateFileW failed: %lu\n", GetLastError() );
+    CloseHandle( f );
+
+    ok( pRtlDosPathNameToNtPathName_U( dir_path, &nt_path, NULL, NULL ), "RtlDosPathNameToNtPathName_U failed\n" );
+    InitializeObjectAttributes( &attr, &nt_path, OBJ_CASE_INSENSITIVE, 0, NULL );
+    status = pNtOpenFile( &dir, FILE_LIST_DIRECTORY | SYNCHRONIZE, &attr, &io,
+                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                          FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT );
+    pRtlFreeUnicodeString( &nt_path );
+    ok( status == STATUS_SUCCESS, "NtOpenFile failed: %#lx\n", status );
+
+    /* Invalid QueryFlags bit */
+    status = pNtQueryDirectoryFileEx( dir, NULL, NULL, NULL, &io, buf, sizeof(buf),
+                                      FileBothDirectoryInformation, 0x80, NULL );
+    ok( status == STATUS_INVALID_PARAMETER, "got %#lx\n", status );
+
+    /* Valid query with SL_RESTART_SCAN | SL_RETURN_SINGLE_ENTRY and mask */
+    pRtlInitUnicodeString( &mask, L"alpha.*" );
+    memset( &io, 0xcc, sizeof(io) );
+    status = pNtQueryDirectoryFileEx( dir, NULL, NULL, NULL, &io, buf, sizeof(buf),
+                                      FileIdExtdDirectoryInformation,
+                                      SL_RESTART_SCAN | SL_RETURN_SINGLE_ENTRY, &mask );
+    ok( status == STATUS_SUCCESS, "got %#lx\n", status );
+    if (!status)
+    {
+        const FILE_ID_EXTD_DIR_INFORMATION *info = (const FILE_ID_EXTD_DIR_INFORMATION *)buf;
+        ok( info->FileNameLength == 9 * sizeof(WCHAR), "got FileNameLength %lu\n", info->FileNameLength );
+        ok( !wcsnicmp( info->FileName, L"alpha.txt", 9 ), "unexpected name\n" );
+    }
+
+    /* Next entry should be STATUS_NO_MORE_FILES */
+    status = pNtQueryDirectoryFileEx( dir, NULL, NULL, NULL, &io, buf, sizeof(buf),
+                                      FileIdExtdDirectoryInformation, SL_RETURN_SINGLE_ENTRY, NULL );
+    ok( status == STATUS_NO_MORE_FILES, "got %#lx\n", status );
+
+    pNtClose( dir );
+    DeleteFileW( file_path );
+    RemoveDirectoryW( dir_path );
+}
+
 START_TEST(directory)
 {
     WCHAR sysdir[MAX_PATH];
@@ -1735,4 +1799,5 @@ START_TEST(directory)
     test_NtQueryDirectoryFile_change_mask();
     test_redirection();
     test_info_classes();
+    test_NtQueryDirectoryFileEx();
 }

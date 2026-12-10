@@ -1108,12 +1108,12 @@ static void test_sync(void)
     ret = wait_single(&timer, -40 * 10000);
     ok(ret == 0, "got %#lx\n", ret);
     sleep_1ms();
-    todo_wine ok(dpc_context.called, "DPC was not called.\n");
+    ok(dpc_context.called, "DPC was not called.\n");
 
     ret = wait_single(&timer, 0);
     ok(ret == WAIT_TIMEOUT, "got %#lx\n", ret);
     sleep_1ms();
-    todo_wine ok(dpc_context.called, "DPC was not called.\n");
+    ok(dpc_context.called, "DPC was not called.\n");
 
     dpc_context.called = 0;
     KeSetTimerEx(&timer, timeout, 0, &dpc);
@@ -2535,8 +2535,8 @@ static void test_dpc(void)
     pKeInitializeDpc(&dpc, test_dpc_func, &data);
 
     ok(dpc.Number == 0, "Got unexpected Dpc Number %u.\n", dpc.Number);
-    todo_wine ok(dpc.Type == 0x13, "Got unexpected Dpc Type %u.\n", dpc.Type);
-    todo_wine ok(dpc.Importance == MediumImportance, "Got unexpected Dpc Importance %u.\n", dpc.Importance);
+    ok(dpc.Type == 0x13, "Got unexpected Dpc Type %u.\n", dpc.Type);
+    ok(dpc.Importance == MediumImportance, "Got unexpected Dpc Importance %u.\n", dpc.Importance);
     ok(dpc.DeferredRoutine == test_dpc_func, "Got unexpected Dpc DeferredRoutine %p.\n", dpc.DeferredRoutine);
     ok(dpc.DeferredContext == &data, "Got unexpected Dpc DeferredContext %p.\n", dpc.DeferredContext);
 
@@ -2631,7 +2631,7 @@ static void test_process_memory(const struct main_test_input *test_input)
         size = 0xdeadbeef;
         status = pMmCopyVirtualMemory(process, base + test_input->teststr_offset, PsGetCurrentProcess(),
                 buffer, sizeof(buffer), UserMode, &size);
-        todo_wine ok(status == STATUS_ACCESS_VIOLATION, "Got unexpected status %#lx.\n", status);
+        ok(status == STATUS_ACCESS_VIOLATION, "Got unexpected status %#lx.\n", status);
         ok(!size, "Got unexpected size %#Ix.\n", size);
 
         memset(buffer, 0, sizeof(buffer));
@@ -2641,9 +2641,9 @@ static void test_process_memory(const struct main_test_input *test_input)
                                  buffer, sizeof(buffer), KernelMode, NULL);
         status = pMmCopyVirtualMemory(process, base + test_input->teststr_offset, PsGetCurrentProcess(),
                 buffer, sizeof(buffer), KernelMode, &size);
-        todo_wine ok(status == STATUS_SUCCESS, "Got unexpected status %#lx.\n", status);
-        todo_wine ok(size == sizeof(buffer), "Got unexpected size %Iu.\n", size);
-        todo_wine ok(!strcmp(buffer, teststr), "Got unexpected test string.\n");
+        ok(status == STATUS_SUCCESS, "Got unexpected status %#lx.\n", status);
+        ok(size == sizeof(buffer), "Got unexpected size %Iu.\n", size);
+        ok(!strcmp(buffer, teststr), "Got unexpected test string.\n");
     }
     else
     {
@@ -2728,14 +2728,14 @@ static void test_driver_object_extension(void)
     }
 
     status = pIoAllocateDriverObjectExtension(driver_obj, NULL, 100, &driver_obj_ext);
-    todo_wine ok(status == STATUS_SUCCESS, "got %#lx\n", status);
-    todo_wine ok(driver_obj_ext != NULL, "got NULL\n");
+    ok(status == STATUS_SUCCESS, "got %#lx\n", status);
+    ok(driver_obj_ext != NULL, "got NULL\n");
 
     get_obj_ext = pIoGetDriverObjectExtension(driver_obj, NULL);
-    todo_wine ok(get_obj_ext == driver_obj_ext && get_obj_ext != NULL, "got %p != %p\n", get_obj_ext, driver_obj_ext);
+    ok(get_obj_ext == driver_obj_ext && get_obj_ext != NULL, "got %p != %p\n", get_obj_ext, driver_obj_ext);
 
     status = pIoAllocateDriverObjectExtension(driver_obj, NULL, 100, &driver_obj_ext);
-    todo_wine ok(status == STATUS_OBJECT_NAME_COLLISION, "got %#lx\n", status);
+    ok(status == STATUS_OBJECT_NAME_COLLISION, "got %#lx\n", status);
     ok(driver_obj_ext == NULL, "got %p\n", driver_obj_ext);
 
     get_obj_ext = pIoGetDriverObjectExtension(driver_obj, (void *)0xdead);
@@ -2823,34 +2823,34 @@ static void test_default_security(void)
 
 static void test_device_object(void)
 {
-    todo_wine ok(lower_device->Type == 3, "Got type %d.\n", lower_device->Type);
-    todo_wine ok(lower_device->ReferenceCount == 1, "Got refcount %ld.\n", lower_device->ReferenceCount);
+    ok(lower_device->Type == 3, "Got type %d.\n", lower_device->Type);
+    ok(lower_device->ReferenceCount == 1, "Got refcount %ld.\n", lower_device->ReferenceCount);
     ok(lower_device->DriverObject == driver_obj, "Got driver %p.\n", lower_device->DriverObject);
     ok(!lower_device->NextDevice, "Got next device %p.\n", lower_device->NextDevice);
     ok(lower_device->AttachedDevice == upper_device, "Got attached device %p.\n", lower_device->AttachedDevice);
     ok(!lower_device->CurrentIrp, "Got current IRP %p.\n", lower_device->CurrentIrp);
     ok(!lower_device->Timer, "Got timer %p.\n", lower_device->Timer);
-    todo_wine ok(lower_device->Flags == (0x40 | DO_BUFFERED_IO), "Got flags %#lx.\n", lower_device->Flags);
+    ok(lower_device->Flags == (0x40 | DO_BUFFERED_IO), "Got flags %#lx.\n", lower_device->Flags);
     ok(lower_device->Characteristics == (FILE_DEVICE_SECURE_OPEN | FILE_FLOPPY_DISKETTE | FILE_PORTABLE_DEVICE),
             "Got characteristics %#lx.\n", lower_device->Characteristics);
     ok(!lower_device->Vpb, "Got VPB %p.\n", lower_device->Vpb);
-    todo_wine ok(!lower_device->DeviceExtension, "Got extension %p.\n", lower_device->DeviceExtension);
+    ok(!lower_device->DeviceExtension, "Got extension %p.\n", lower_device->DeviceExtension);
     ok(lower_device->DeviceType == FILE_DEVICE_UNKNOWN, "Got device type %#lx.\n", lower_device->DeviceType);
     ok(lower_device->StackSize == 1, "Got stack size %u.\n", lower_device->StackSize);
     ok(!lower_device->AlignmentRequirement, "Got alignment %lu.\n", lower_device->AlignmentRequirement);
     ok(!lower_device->ActiveThreadCount, "Got thread count %lu.\n", lower_device->ActiveThreadCount);
     ok(!lower_device->SectorSize, "Got sector size %u.\n", lower_device->SectorSize);
-    todo_wine ok(lower_device->Spare1 == 0x1, "Got Spare1 %#x.\n", lower_device->Spare1);
+    ok(lower_device->Spare1 == 0x1, "Got Spare1 %#x.\n", lower_device->Spare1);
     ok(!lower_device->Reserved, "Got Reserved %p.\n", lower_device->Reserved);
 
-    todo_wine ok(upper_device->Type == 3, "Got type %d.\n", upper_device->Type);
+    ok(upper_device->Type == 3, "Got type %d.\n", upper_device->Type);
     ok(!upper_device->ReferenceCount, "Got refcount %ld.\n", upper_device->ReferenceCount);
     ok(upper_device->DriverObject == driver_obj, "Got driver %p.\n", upper_device->DriverObject);
     ok(upper_device->NextDevice == lower_device, "Got next device %p.\n", upper_device->NextDevice);
     ok(!upper_device->AttachedDevice, "Got attached device %p.\n", upper_device->AttachedDevice);
-    todo_wine ok(!upper_device->CurrentIrp, "Got current IRP %p.\n", upper_device->CurrentIrp);
+    ok(!upper_device->CurrentIrp, "Got current IRP %p.\n", upper_device->CurrentIrp);
     ok(!upper_device->Timer, "Got timer %p.\n", upper_device->Timer);
-    todo_wine ok(upper_device->Flags == (0x40 | DO_BUFFERED_IO), "Got flags %#lx.\n", upper_device->Flags);
+    ok(upper_device->Flags == (0x40 | DO_BUFFERED_IO), "Got flags %#lx.\n", upper_device->Flags);
     ok(upper_device->Characteristics == (FILE_DEVICE_SECURE_OPEN | FILE_READ_ONLY_DEVICE),
             "Got characteristics %#lx.\n", upper_device->Characteristics);
     ok(!upper_device->Vpb, "Got VPB %p.\n", upper_device->Vpb);
@@ -2862,6 +2862,423 @@ static void test_device_object(void)
     ok(!upper_device->SectorSize, "Got sector size %u.\n", upper_device->SectorSize);
     ok(!upper_device->Spare1, "Got Spare1 %#x.\n", upper_device->Spare1);
     ok(!upper_device->Reserved, "Got Reserved %p.\n", upper_device->Reserved);
+}
+
+static void test_k4_ntoskrnl_primitives(void)
+{
+    void *(WINAPI *pExAllocatePool2)(POOL_FLAGS, SIZE_T, ULONG);
+    void *(WINAPI *pExAllocatePool3)(POOL_FLAGS, SIZE_T, ULONG, PCPOOL_EXTENDED_PARAMETER, ULONG);
+    ULONGLONG (WINAPI *pKeQueryInterruptTime)(void);
+    ULONG64 (WINAPI *pKeQueryInterruptTimePrecise)(PULONG64);
+    ULONGLONG (WINAPI *pKeQueryUnbiasedInterruptTime)(void);
+    ULONG64 (WINAPI *pKeQueryUnbiasedInterruptTimePrecise)(PULONG64);
+    void (WINAPI *pKeQuerySystemTimePrecise)(PLARGE_INTEGER);
+    ULONGLONG (WINAPI *pKeQueryPerformanceCounter)(PLARGE_INTEGER);
+    BOOLEAN (WINAPI *pFsRtlIsNameInExpression)(PUNICODE_STRING, PUNICODE_STRING, BOOLEAN, PWCH);
+    BOOLEAN (WINAPI *pFsRtlIsDbcsInExpression)(PANSI_STRING, PANSI_STRING);
+    PMDL (WINAPI *pMmAllocatePagesForMdlEx)(PHYSICAL_ADDRESS, PHYSICAL_ADDRESS, PHYSICAL_ADDRESS,
+                                            SIZE_T, MEMORY_CACHING_TYPE, ULONG);
+    void (WINAPI *pMmFreePagesFromMdl)(PMDL);
+    NTSTATUS (WINAPI *pObReferenceObjectByHandleWithTag)(HANDLE, ACCESS_MASK, POBJECT_TYPE,
+                                                         KPROCESSOR_MODE, ULONG, PVOID *, POBJECT_HANDLE_INFORMATION);
+    NTSTATUS (WINAPI *pObReferenceObjectByPointerWithTag)(PVOID, ACCESS_MASK, POBJECT_TYPE,
+                                                          KPROCESSOR_MODE, ULONG);
+    void (WINAPI *pObDereferenceObjectDeferDelete)(PVOID);
+    void (WINAPI *pObDereferenceObjectDeferDeleteWithTag)(PVOID, ULONG);
+    NTSTATUS (WINAPI *pPsGetProcessExitStatus)(PEPROCESS);
+    NTSTATUS (WINAPI *pPsGetThreadExitStatus)(PETHREAD);
+    BOOLEAN (WINAPI *pKeRemoveQueueDpc)(PRKDPC);
+    void (WINAPI *pKeSetImportanceDpc)(PRKDPC, KDPC_IMPORTANCE);
+    BOOLEAN (WINAPI *pKeInsertQueueDpc)(PRKDPC, PVOID, PVOID);
+
+    pExAllocatePool2 = get_proc_address("ExAllocatePool2");
+    pExAllocatePool3 = get_proc_address("ExAllocatePool3");
+    pKeQueryInterruptTime = get_proc_address("KeQueryInterruptTime");
+    pKeQueryInterruptTimePrecise = get_proc_address("KeQueryInterruptTimePrecise");
+    pKeQueryUnbiasedInterruptTime = get_proc_address("KeQueryUnbiasedInterruptTime");
+    pKeQueryUnbiasedInterruptTimePrecise = get_proc_address("KeQueryUnbiasedInterruptTimePrecise");
+    pKeQuerySystemTimePrecise = get_proc_address("KeQuerySystemTimePrecise");
+    pKeQueryPerformanceCounter = get_proc_address("KeQueryPerformanceCounter");
+    pFsRtlIsNameInExpression = get_proc_address("FsRtlIsNameInExpression");
+    pFsRtlIsDbcsInExpression = get_proc_address("FsRtlIsDbcsInExpression");
+    pMmAllocatePagesForMdlEx = get_proc_address("MmAllocatePagesForMdlEx");
+    pMmFreePagesFromMdl = get_proc_address("MmFreePagesFromMdl");
+    pObReferenceObjectByHandleWithTag = get_proc_address("ObReferenceObjectByHandleWithTag");
+    pObReferenceObjectByPointerWithTag = get_proc_address("ObReferenceObjectByPointerWithTag");
+    pObDereferenceObjectDeferDelete = get_proc_address("ObDereferenceObjectDeferDelete");
+    pObDereferenceObjectDeferDeleteWithTag = get_proc_address("ObDereferenceObjectDeferDeleteWithTag");
+    pPsGetProcessExitStatus = get_proc_address("PsGetProcessExitStatus");
+    pPsGetThreadExitStatus = get_proc_address("PsGetThreadExitStatus");
+    pKeRemoveQueueDpc = get_proc_address("KeRemoveQueueDpc");
+    pKeSetImportanceDpc = get_proc_address("KeSetImportanceDpc");
+    pKeInsertQueueDpc = get_proc_address("KeInsertQueueDpc");
+
+    /* 1. ExAllocatePool2 zero-init, validation & page alignment */
+    if (pExAllocatePool2)
+    {
+        unsigned char *p, *poison;
+        SIZE_T i;
+        BOOL all_zero = TRUE;
+
+        poison = ExAllocatePool(NonPagedPool, 256);
+        ok(poison != NULL, "ExAllocatePool failed\n");
+        if (poison)
+        {
+            memset(poison, 0xaa, 256);
+            ExFreePool(poison);
+        }
+
+        p = pExAllocatePool2(POOL_FLAG_NON_PAGED, 256, 0x74736574);
+        ok(p != NULL, "ExAllocatePool2(256) failed\n");
+        if (p)
+        {
+            for (i = 0; i < 256; i++)
+                if (p[i] != 0) { all_zero = FALSE; break; }
+            ok(all_zero, "ExAllocatePool2 did not zero-initialize memory!\n");
+            ExFreePoolWithTag(p, 0x74736574);
+        }
+
+        /* Invalid Tag == 0 */
+        p = pExAllocatePool2(POOL_FLAG_NON_PAGED, 64, 0);
+        ok(p == NULL, "ExAllocatePool2(Tag=0) should return NULL, got %p\n", p);
+        if (p) ExFreePool(p);
+
+        /* Invalid Flags == 0 */
+        p = pExAllocatePool2(0, 64, 0x74736574);
+        ok(p == NULL, "ExAllocatePool2(Flags=0) should return NULL, got %p\n", p);
+        if (p) ExFreePool(p);
+
+        /* Conflicting pool types */
+        p = pExAllocatePool2(POOL_FLAG_NON_PAGED | POOL_FLAG_PAGED, 64, 0x74736574);
+        ok(p == NULL, "ExAllocatePool2(NON_PAGED|PAGED) should return NULL, got %p\n", p);
+        if (p) ExFreePool(p);
+
+        /* Reserved flag bit */
+        p = pExAllocatePool2(POOL_FLAG_NON_PAGED | POOL_FLAG_RESERVED1, 64, 0x74736574);
+        ok(p == NULL, "ExAllocatePool2(RESERVED1) should return NULL, got %p\n", p);
+        if (p) ExFreePool(p);
+
+        /* Page alignment for >= 4096 bytes */
+        p = pExAllocatePool2(POOL_FLAG_NON_PAGED, 4096, 0x74736574);
+        ok(p != NULL, "ExAllocatePool2(4096) failed\n");
+        if (p)
+        {
+            ok(((ULONG_PTR)p & 0xfff) == 0, "ExAllocatePool2(4096) not page-aligned: %p\n", p);
+            ok(p[0] == 0 && p[4095] == 0, "ExAllocatePool2(4096) not zeroed\n");
+            ExFreePoolWithTag(p, 0x74736574);
+        }
+    }
+
+    /* 2. ExAllocatePool3 extended parameter validation */
+    if (pExAllocatePool3)
+    {
+        POOL_EXTENDED_PARAMETER param;
+        void *p;
+
+        memset(&param, 0, sizeof(param));
+        param.Type = PoolExtendedParameterPriority;
+        param.Priority = NormalPoolPriority;
+        p = pExAllocatePool3(POOL_FLAG_NON_PAGED, 128, 0x74736574, &param, 1);
+        ok(p != NULL, "ExAllocatePool3(Priority=Normal) failed\n");
+        if (p) ExFreePool(p);
+
+        memset(&param, 0, sizeof(param));
+        param.Type = PoolExtendedParameterPriority;
+        param.Priority = (EX_POOL_PRIORITY)0x30;
+        p = pExAllocatePool3(POOL_FLAG_NON_PAGED, 128, 0x74736574, &param, 1);
+        ok(p == NULL, "ExAllocatePool3(Priority=0x30) should fail\n");
+        if (p) ExFreePool(p);
+
+        memset(&param, 0, sizeof(param));
+        param.Type = PoolExtendedParameterNumaNode;
+        param.PreferredNode = 0;
+        p = pExAllocatePool3(POOL_FLAG_NON_PAGED, 128, 0x74736574, &param, 1);
+        ok(p != NULL, "ExAllocatePool3(NumaNode=0) failed\n");
+        if (p) ExFreePool(p);
+
+        p = pExAllocatePool3(POOL_FLAG_PAGED, 128, 0x74736574, &param, 1);
+        ok(p == NULL, "ExAllocatePool3(NumaNode + PAGED) should fail\n");
+        if (p) ExFreePool(p);
+
+        memset(&param, 0, sizeof(param));
+        param.Type = 99;
+        param.Optional = 1;
+        p = pExAllocatePool3(POOL_FLAG_NON_PAGED, 64, 0x74736574, &param, 1);
+        ok(p != NULL, "ExAllocatePool3(unknown Optional=1) failed\n");
+        if (p) ExFreePool(p);
+
+        param.Optional = 0;
+        p = pExAllocatePool3(POOL_FLAG_NON_PAGED, 64, 0x74736574, &param, 1);
+        ok(p == NULL, "ExAllocatePool3(unknown Optional=0) should fail\n");
+        if (p) ExFreePool(p);
+
+        p = pExAllocatePool3(POOL_FLAG_NON_PAGED, 64, 0x74736574, NULL, 1);
+        ok(p == NULL, "ExAllocatePool3(NULL params, count=1) should fail\n");
+        if (p) ExFreePool(p);
+    }
+
+    /* 3. KeQueryInterruptTime* 100-ns units & precise/performance time queries */
+    if (pKeQueryInterruptTime)
+    {
+        LARGE_INTEGER delay, st, freq;
+        ULONGLONG t1, t2, u1 = 0, u2 = 0, qpc_cnt;
+        ULONG64 p1 = 0, p2 = 0, up1 = 0, up2 = 0, qts1 = 0, qts2 = 0, uqts1 = 0, uqts2 = 0;
+
+        t1 = pKeQueryInterruptTime();
+        if (pKeQueryInterruptTimePrecise) p1 = pKeQueryInterruptTimePrecise(&qts1);
+        if (pKeQueryUnbiasedInterruptTime) u1 = pKeQueryUnbiasedInterruptTime();
+        if (pKeQueryUnbiasedInterruptTimePrecise) up1 = pKeQueryUnbiasedInterruptTimePrecise(&uqts1);
+
+        delay.QuadPart = -50 * 10000; /* 50 ms */
+        KeDelayExecutionThread(KernelMode, FALSE, &delay);
+
+        t2 = pKeQueryInterruptTime();
+        if (pKeQueryInterruptTimePrecise) p2 = pKeQueryInterruptTimePrecise(&qts2);
+        if (pKeQueryUnbiasedInterruptTime) u2 = pKeQueryUnbiasedInterruptTime();
+        if (pKeQueryUnbiasedInterruptTimePrecise) up2 = pKeQueryUnbiasedInterruptTimePrecise(&uqts2);
+
+        /* 50ms in 100ns units is 500,000 (not 50!) */
+        ok(t2 > t1 && (t2 - t1) >= 200000, "KeQueryInterruptTime delta %I64u not in 100ns units\n", t2 - t1);
+        if (pKeQueryInterruptTimePrecise)
+        {
+            ok(p2 > p1 && (p2 - p1) >= 200000, "KeQueryInterruptTimePrecise delta %I64u\n", p2 - p1);
+            ok(qts2 > qts1, "QpcTimeStamp did not advance\n");
+        }
+        if (pKeQueryUnbiasedInterruptTime)
+            ok(u2 > u1 && (u2 - u1) >= 200000, "KeQueryUnbiasedInterruptTime delta %I64u\n", u2 - u1);
+        if (pKeQueryUnbiasedInterruptTimePrecise)
+        {
+            ok(up2 > up1 && (up2 - up1) >= 200000, "KeQueryUnbiasedInterruptTimePrecise delta %I64u\n", up2 - up1);
+            ok(uqts2 > uqts1, "Unbiased QpcTimeStamp did not advance\n");
+        }
+        if (pKeQuerySystemTimePrecise)
+        {
+            st.QuadPart = 0;
+            pKeQuerySystemTimePrecise(&st);
+            ok(st.QuadPart != 0, "KeQuerySystemTimePrecise returned 0\n");
+        }
+        if (pKeQueryPerformanceCounter)
+        {
+            freq.QuadPart = 0;
+            qpc_cnt = pKeQueryPerformanceCounter(&freq);
+            ok(qpc_cnt != 0 && freq.QuadPart > 0, "KeQueryPerformanceCounter (%I64u, %I64d)\n", qpc_cnt, freq.QuadPart);
+        }
+    }
+
+    /* 4. FsRtlIsNameInExpression & FsRtlIsDbcsInExpression */
+    if (pFsRtlIsNameInExpression)
+    {
+        UNICODE_STRING expr, name;
+
+        RtlInitUnicodeString(&expr, L"*");
+        RtlInitUnicodeString(&name, L"");
+        ok(pFsRtlIsNameInExpression(&expr, &name, TRUE, NULL), "* should match empty\n");
+        RtlInitUnicodeString(&name, L"hello.txt");
+        ok(pFsRtlIsNameInExpression(&expr, &name, TRUE, NULL), "* should match hello.txt\n");
+
+        RtlInitUnicodeString(&expr, L"");
+        RtlInitUnicodeString(&name, L"");
+        ok(pFsRtlIsNameInExpression(&expr, &name, TRUE, NULL), "empty should match empty\n");
+        RtlInitUnicodeString(&name, L"a");
+        ok(!pFsRtlIsNameInExpression(&expr, &name, TRUE, NULL), "empty should not match a\n");
+
+        RtlInitUnicodeString(&expr, L"*.TXT");
+        RtlInitUnicodeString(&name, L"hello.txt");
+        ok(pFsRtlIsNameInExpression(&expr, &name, TRUE, NULL), "*.TXT IgnoreCase should match hello.txt\n");
+        ok(!pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "*.TXT case-sensitive should not match hello.txt\n");
+
+        RtlInitUnicodeString(&expr, L"A?C");
+        RtlInitUnicodeString(&name, L"ABC");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A?C should match ABC\n");
+        RtlInitUnicodeString(&name, L"AC");
+        ok(!pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A?C should not match AC\n");
+
+        /* DOS_STAR '<', DOS_QM '>', DOS_DOT '"' */
+        RtlInitUnicodeString(&expr, L"A<.TXT");
+        RtlInitUnicodeString(&name, L"A.B.TXT");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A<.TXT should match A.B.TXT\n");
+        RtlInitUnicodeString(&expr, L"A<");
+        RtlInitUnicodeString(&name, L"ABC");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A< should match ABC\n");
+        RtlInitUnicodeString(&name, L"ABC.");
+        ok(!pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A< should not match ABC.\n");
+
+        RtlInitUnicodeString(&expr, L"A>>.TXT");
+        RtlInitUnicodeString(&name, L"A.TXT");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A>>.TXT should match A.TXT\n");
+        RtlInitUnicodeString(&name, L"ABC.TXT");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A>>.TXT should match ABC.TXT\n");
+        RtlInitUnicodeString(&name, L"ABCD.TXT");
+        ok(!pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "A>>.TXT should not match ABCD.TXT\n");
+
+        RtlInitUnicodeString(&expr, L"FOO\"");
+        RtlInitUnicodeString(&name, L"FOO");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "FOO\" should match FOO\n");
+        RtlInitUnicodeString(&name, L"FOO.");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "FOO\" should match FOO.\n");
+        RtlInitUnicodeString(&expr, L"FOO\"BAR");
+        RtlInitUnicodeString(&name, L"FOO.BAR");
+        ok(pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "FOO\"BAR should match FOO.BAR\n");
+        RtlInitUnicodeString(&name, L"FOOBAR");
+        ok(!pFsRtlIsNameInExpression(&expr, &name, FALSE, NULL), "FOO\"BAR should not match FOOBAR\n");
+    }
+
+    if (pFsRtlIsDbcsInExpression)
+    {
+        ANSI_STRING expr, name;
+        RtlInitAnsiString(&expr, "*.TXT");
+        RtlInitAnsiString(&name, "FOO.TXT");
+        ok(pFsRtlIsDbcsInExpression(&expr, &name), "DBCS *.TXT should match FOO.TXT\n");
+        RtlInitAnsiString(&name, "foo.txt");
+        ok(!pFsRtlIsDbcsInExpression(&expr, &name), "DBCS *.TXT should not match foo.txt\n");
+    }
+
+    /* 5. MmAllocatePagesForMdlEx & MmFreePagesFromMdl */
+    if (pMmAllocatePagesForMdlEx && pMmFreePagesFromMdl)
+    {
+        PHYSICAL_ADDRESS low = {{0}}, high = {{0xffffffff, 0}}, skip_bytes = {{0}};
+        PMDL mdl;
+        unsigned char *va;
+        ULONG i;
+        BOOL all_zero = TRUE;
+
+        mdl = pMmAllocatePagesForMdlEx(low, high, skip_bytes, 100, MmCached, 0);
+        ok(mdl != NULL, "MmAllocatePagesForMdlEx(100) failed\n");
+        if (mdl)
+        {
+            ok(mdl->ByteCount == 4096, "expected page-rounded ByteCount 4096, got %lu\n", mdl->ByteCount);
+            ok((mdl->MdlFlags & MDL_PAGES_LOCKED) != 0, "expected MDL_PAGES_LOCKED, got %#x\n", mdl->MdlFlags);
+            va = MmMapLockedPagesSpecifyCache(mdl, KernelMode, MmCached, NULL, FALSE, NormalPagePriority);
+            ok(va != NULL, "MmMapLockedPagesSpecifyCache failed\n");
+            if (va)
+            {
+                for (i = 0; i < 4096; i++)
+                    if (va[i] != 0) { all_zero = FALSE; break; }
+                ok(all_zero, "MmAllocatePagesForMdlEx did not zero-init pages\n");
+                MmUnmapLockedPages(va, mdl);
+            }
+            pMmFreePagesFromMdl(mdl);
+            ExFreePool(mdl);
+        }
+
+        mdl = pMmAllocatePagesForMdlEx(low, high, skip_bytes, 5000, MmCached, MM_DONT_ZERO_ALLOCATION);
+        ok(mdl != NULL, "MmAllocatePagesForMdlEx(5000, DONT_ZERO) failed\n");
+        if (mdl)
+        {
+            ok(mdl->ByteCount == 8192, "expected ByteCount 8192, got %lu\n", mdl->ByteCount);
+            pMmFreePagesFromMdl(mdl);
+            ExFreePool(mdl);
+        }
+    }
+
+    /* 6. PsLookupProcessByProcessId STATUS_INVALID_CID & ExitStatus */
+    {
+        PEPROCESS proc = (PEPROCESS)0xdeadbeef;
+        NTSTATUS status = PsLookupProcessByProcessId((HANDLE)(ULONG_PTR)0xfffffffc, &proc);
+        ok(status == STATUS_INVALID_CID, "PsLookupProcessByProcessId(bad pid) got %#lx\n", status);
+        if (pPsGetProcessExitStatus)
+        {
+            status = pPsGetProcessExitStatus(PsGetCurrentProcess());
+            ok(status == STATUS_PENDING, "PsGetProcessExitStatus(current) got %#lx\n", status);
+        }
+        if (pPsGetThreadExitStatus)
+        {
+            status = pPsGetThreadExitStatus(PsGetCurrentThread());
+            ok(status == STATUS_PENDING, "PsGetThreadExitStatus(current) got %#lx\n", status);
+        }
+    }
+
+    /* 7. ObReferenceObjectByHandle[WithTag] UserMode access & OBJECT_HANDLE_INFORMATION */
+    {
+        OBJECT_ATTRIBUTES attr;
+        OBJECT_HANDLE_INFORMATION hinfo;
+        HANDLE ev = NULL, kev = NULL;
+        void *obj = NULL;
+        NTSTATUS status;
+
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = ZwCreateEvent(&ev, SYNCHRONIZE, &attr, NotificationEvent, FALSE);
+        ok(!status, "ZwCreateEvent failed: %#lx\n", status);
+
+        if (!status)
+        {
+            status = ObReferenceObjectByHandle(ev, EVENT_MODIFY_STATE, *pExEventObjectType, UserMode, &obj, &hinfo);
+            ok(status == STATUS_ACCESS_DENIED, "UserMode insufficient access got %#lx\n", status);
+
+            memset(&hinfo, 0, sizeof(hinfo));
+            if (pObReferenceObjectByHandleWithTag)
+                status = pObReferenceObjectByHandleWithTag(ev, SYNCHRONIZE, *pExEventObjectType, UserMode,
+                                                           0x74736574, &obj, &hinfo);
+            else
+                status = ObReferenceObjectByHandle(ev, SYNCHRONIZE, *pExEventObjectType, UserMode, &obj, &hinfo);
+            ok(status == STATUS_SUCCESS, "UserMode valid access got %#lx\n", status);
+            ok(obj != NULL, "obj is NULL\n");
+            ok((hinfo.GrantedAccess & SYNCHRONIZE) == SYNCHRONIZE, "GrantedAccess %#lx\n", hinfo.GrantedAccess);
+            if (obj)
+            {
+                if (pObReferenceObjectByPointerWithTag)
+                {
+                    status = pObReferenceObjectByPointerWithTag(obj, 0, *pExEventObjectType, KernelMode, 0x74736574);
+                    ok(status == STATUS_SUCCESS, "ObReferenceObjectByPointerWithTag got %#lx\n", status);
+                    if (pObDereferenceObjectDeferDeleteWithTag)
+                        pObDereferenceObjectDeferDeleteWithTag(obj, 0x74736574);
+                    else
+                        ObDereferenceObject(obj);
+                }
+                if (pObDereferenceObjectDeferDelete)
+                    pObDereferenceObjectDeferDelete(obj);
+                else
+                    ObDereferenceObject(obj);
+            }
+            ZwClose(ev);
+        }
+
+        /* UserMode must reject kernel-handle bit and enforce DesiredAccess */
+        InitializeObjectAttributes(&attr, NULL, 0, NULL, NULL);
+        status = ZwCreateEvent(&kev, SYNCHRONIZE, &attr, NotificationEvent, FALSE);
+        ok(!status, "ZwCreateEvent(SYNCHRONIZE) failed: %#lx\n", status);
+        if (!status)
+        {
+            HANDLE fake_khandle = (HANDLE)((ULONG_PTR)kev | ((ULONG_PTR)-1 << 31));
+            status = ObReferenceObjectByHandle(fake_khandle, SYNCHRONIZE, *pExEventObjectType, UserMode, &obj, NULL);
+            ok(status == STATUS_INVALID_HANDLE, "UserMode kernel handle got %#lx\n", status);
+            status = ObReferenceObjectByHandle(kev, EVENT_MODIFY_STATE, *pExEventObjectType, UserMode, &obj, NULL);
+            ok(status == STATUS_ACCESS_DENIED, "UserMode insufficient access got %#lx\n", status);
+            status = ObReferenceObjectByHandle(kev, SYNCHRONIZE, *pExEventObjectType, UserMode, &obj, &hinfo);
+            ok(status == STATUS_SUCCESS, "UserMode sufficient access got %#lx\n", status);
+            if (!status && obj) ObDereferenceObject(obj);
+            ZwClose(kev);
+        }
+    }
+
+    /* 8. KeSetImportanceDpc & KeRemoveQueueDpc & RtlGetVersion 0x124 */
+    {
+        KDPC dpc;
+        unsigned char ver_buf[0x124];
+        RTL_OSVERSIONINFOEXW *ver = (RTL_OSVERSIONINFOEXW *)ver_buf;
+        NTSTATUS status;
+
+        KeInitializeDpc(&dpc, NULL, NULL);
+        if (pKeSetImportanceDpc)
+        {
+            pKeSetImportanceDpc(&dpc, HighImportance);
+            ok(dpc.Importance == HighImportance, "got Importance %u\n", dpc.Importance);
+        }
+        if (pKeRemoveQueueDpc && pKeInsertQueueDpc)
+        {
+            ok(!pKeRemoveQueueDpc(&dpc), "unqueued DPC returned TRUE\n");
+            ok(pKeInsertQueueDpc(&dpc, (void *)1, (void *)2), "first insert failed\n");
+            ok(!pKeInsertQueueDpc(&dpc, (void *)1, (void *)2), "duplicate insert succeeded\n");
+            ok(pKeRemoveQueueDpc(&dpc), "remove queued DPC failed\n");
+            ok(!pKeRemoveQueueDpc(&dpc), "second remove succeeded\n");
+        }
+
+        memset(ver_buf, 0xcc, sizeof(ver_buf));
+        ver->dwOSVersionInfoSize = 0x124;
+        status = RtlGetVersion(ver);
+        ok(status == STATUS_SUCCESS, "RtlGetVersion(0x124) got %#lx\n", status);
+        ok(ver->dwMajorVersion != 0, "RtlGetVersion(0x124) dwMajorVersion == 0\n");
+    }
 }
 
 static NTSTATUS main_test(DEVICE_OBJECT *device, IRP *irp, IO_STACK_LOCATION *stack)
@@ -2919,6 +3336,7 @@ static NTSTATUS main_test(DEVICE_OBJECT *device, IRP *irp, IO_STACK_LOCATION *st
     test_driver_object_extension();
     test_default_security();
     test_device_object();
+    test_k4_ntoskrnl_primitives();
 
     IoMarkIrpPending(irp);
     IoQueueWorkItem(work_item, main_test_task, DelayedWorkQueue, irp);

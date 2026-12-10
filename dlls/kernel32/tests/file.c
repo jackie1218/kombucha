@@ -4610,11 +4610,8 @@ static void test_CreateFile(void)
                 ok(ret, "%ld: SetFileTime error %ld\n", i, GetLastError());
             else
             {
-                todo_wine
-                {
                 ok(!ret, "%ld: SetFileTime should fail\n", i);
                 ok(GetLastError() == ERROR_ACCESS_DENIED, "%ld: expected ERROR_ACCESS_DENIED, got %ld\n", i, GetLastError());
-                }
             }
             CloseHandle(hfile);
         }

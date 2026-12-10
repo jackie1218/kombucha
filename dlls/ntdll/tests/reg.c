@@ -3153,6 +3153,304 @@ static void test_RtlQueryRegistryValues(void)
     ok(status == ERROR_FILE_NOT_FOUND, "Registry value WindowsDrive should have been deleted already\n");
 }
 
+static void test_k4_reg_conformance(void)
+{
+    NTSTATUS (WINAPI *pNtSetInformationKey)(HANDLE, KEY_SET_INFORMATION_CLASS, PVOID, ULONG);
+    NTSTATUS (WINAPI *pNtQueryMultipleValueKey)(HANDLE, PKEY_MULTIPLE_VALUE_INFORMATION, ULONG, PVOID, PULONG, PULONG);
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name, subname, val1_name, val2_name, missing_name;
+    HANDLE root_key = NULL, parent = NULL, child = NULL, enum_only = NULL, no_access = NULL, h_sentinel;
+    HANDLE event_full = NULL, event_sync = NULL;
+    char buf[256];
+    ULONG res_len, buf_len, req_len;
+    DWORD dword_val = 0x12345678;
+    WCHAR str_val[] = L"hello";
+    NTSTATUS status;
+
+    pNtSetInformationKey = (void *)GetProcAddress(hntdll, "NtSetInformationKey");
+    pNtQueryMultipleValueKey = (void *)GetProcAddress(hntdll, "NtQueryMultipleValueKey");
+
+    /* Create clean dedicated parent + child subkey (10-char name "SubKey0123") */
+    InitializeObjectAttributes(&attr, &winetestpath, OBJ_CASE_INSENSITIVE, 0, NULL);
+    status = pNtCreateKey(&root_key, KEY_ALL_ACCESS, &attr, 0, NULL, 0, NULL);
+    ok(!status, "NtCreateKey root_key failed: %#lx\n", status);
+
+    pRtlInitUnicodeString(&name, L"K4TestParent");
+    InitializeObjectAttributes(&attr, &name, OBJ_CASE_INSENSITIVE, root_key, NULL);
+    status = pNtCreateKey(&parent, KEY_ALL_ACCESS, &attr, 0, NULL, 0, NULL);
+    ok(!status, "NtCreateKey parent failed: %#lx\n", status);
+
+    pRtlInitUnicodeString(&subname, L"SubKey0123");
+    InitializeObjectAttributes(&attr, &subname, OBJ_CASE_INSENSITIVE, parent, NULL);
+    status = pNtCreateKey(&child, KEY_ALL_ACCESS, &attr, 0, NULL, 0, NULL);
+    ok(!status, "NtCreateKey child failed: %#lx\n", status);
+
+    /* 1. NtOpenKeyEx invalid OpenOptions outside 0x1C -> STATUS_INVALID_PARAMETER_4, *KeyHandle untouched */
+    if (pNtOpenKeyEx)
+    {
+        h_sentinel = (HANDLE)(ULONG_PTR)0xdeadbeef;
+        status = pNtOpenKeyEx(&h_sentinel, KEY_READ, &attr, 0x100);
+        ok(status == STATUS_INVALID_PARAMETER_4, "got %#lx\n", status);
+        ok(h_sentinel == (HANDLE)(ULONG_PTR)0xdeadbeef, "KeyHandle modified to %p\n", h_sentinel);
+    }
+
+    /* 2. NtDeleteKey on key with child subkey -> STATUS_CANNOT_DELETE */
+    status = pNtDeleteKey(parent);
+    ok(status == STATUS_CANNOT_DELETE, "NtDeleteKey on key with subkey returned %#lx\n", status);
+
+    /* 3. NtQueryKey access checks with KEY_ENUMERATE_SUB_KEYS only (no KEY_QUERY_VALUE) */
+    InitializeObjectAttributes(&attr, &name, OBJ_CASE_INSENSITIVE, root_key, NULL);
+    status = pNtOpenKey(&enum_only, KEY_ENUMERATE_SUB_KEYS, &attr);
+    ok(!status, "NtOpenKey KEY_ENUMERATE_SUB_KEYS failed: %#lx\n", status);
+
+    status = pNtQueryKey(enum_only, KeyNameInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyNameInformation with KEY_ENUMERATE_SUB_KEYS returned %#lx\n", status);
+    status = pNtQueryKey(enum_only, KeyHandleTagsInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyHandleTagsInformation with KEY_ENUMERATE_SUB_KEYS returned %#lx\n", status);
+    status = pNtQueryKey(enum_only, KeyBasicInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_ACCESS_DENIED, "KeyBasicInformation with KEY_ENUMERATE_SUB_KEYS returned %#lx\n", status);
+    status = pNtQueryKey(enum_only, KeyFullInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_ACCESS_DENIED, "KeyFullInformation with KEY_ENUMERATE_SUB_KEYS returned %#lx\n", status);
+    status = pNtQueryKey(enum_only, KeyCachedInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_ACCESS_DENIED, "KeyCachedInformation with KEY_ENUMERATE_SUB_KEYS returned %#lx\n", status);
+    status = pNtQueryKey(enum_only, KeyFlagsInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_ACCESS_DENIED, "KeyFlagsInformation with KEY_ENUMERATE_SUB_KEYS returned %#lx\n", status);
+
+    /* Classes 5..8 succeed with KEY_QUERY_VALUE */
+    status = pNtQueryKey(parent, KeyFlagsInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyFlagsInformation returned %#lx\n", status);
+    status = pNtQueryKey(parent, KeyVirtualizationInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyVirtualizationInformation returned %#lx\n", status);
+    status = pNtQueryKey(parent, KeyHandleTagsInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyHandleTagsInformation returned %#lx\n", status);
+    status = pNtQueryKey(parent, KeyTrustInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyTrustInformation returned %#lx\n", status);
+
+    /* 4. NtEnumerateKey class limits, Index=-1 on invalid handle, overflow & NameLength truncation */
+    status = pNtEnumerateKey(parent, 0, KeyNameInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_INVALID_PARAMETER, "NtEnumerateKey(KeyNameInformation) returned %#lx\n", status);
+    status = pNtEnumerateKey(parent, 0, KeyCachedInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_INVALID_PARAMETER, "NtEnumerateKey(KeyCachedInformation) returned %#lx\n", status);
+    status = pNtEnumerateKey((HANDLE)(ULONG_PTR)0xdeadbeef, (ULONG)-1, KeyBasicInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_INVALID_HANDLE, "NtEnumerateKey(invalid, -1) returned %#lx\n", status);
+
+    /* KeyBasicInformation header is 16 bytes, "SubKey0123" is 20 bytes -> total 36 bytes */
+    memset(buf, 0xaa, sizeof(buf));
+    res_len = 0;
+    status = pNtEnumerateKey(parent, 0, KeyBasicInformation, buf, 8, &res_len);
+    ok(status == STATUS_BUFFER_TOO_SMALL, "got %#lx\n", status);
+    ok(res_len == 36, "expected ResultLength 36, got %lu\n", res_len);
+    ok((unsigned char)buf[0] == 0xaa && (unsigned char)buf[7] == 0xaa, "buffer corrupted on STATUS_BUFFER_TOO_SMALL\n");
+
+    memset(buf, 0xaa, sizeof(buf));
+    res_len = 0;
+    status = pNtEnumerateKey(parent, 0, KeyBasicInformation, buf, 18, &res_len);
+    ok(status == STATUS_BUFFER_OVERFLOW, "got %#lx\n", status);
+    ok(res_len == 36, "expected ResultLength 36, got %lu\n", res_len);
+    ok(((KEY_BASIC_INFORMATION *)buf)->NameLength == 20, "expected untruncated NameLength 20, got %lu\n",
+       ((KEY_BASIC_INFORMATION *)buf)->NameLength);
+
+    /* 5. Set two values & test NtEnumerateValueKey / NtQueryValueKey / NtQueryMultipleValueKey */
+    pRtlInitUnicodeString(&val1_name, L"ValOne");
+    pRtlInitUnicodeString(&val2_name, L"ValTwo");
+    pRtlInitUnicodeString(&missing_name, L"NoSuchValue");
+    status = pNtSetValueKey(child, &val1_name, 0, REG_DWORD, &dword_val, sizeof(dword_val));
+    ok(!status, "NtSetValueKey 1 failed: %#lx\n", status);
+    status = pNtSetValueKey(child, &val2_name, 0, REG_SZ, str_val, sizeof(str_val));
+    ok(!status, "NtSetValueKey 2 failed: %#lx\n", status);
+
+    /* NtEnumerateValueKey Length=0 -> STATUS_BUFFER_TOO_SMALL; class 4 -> STATUS_INVALID_PARAMETER */
+    res_len = 0;
+    status = pNtEnumerateValueKey(child, 0, KeyValueBasicInformation, NULL, 0, &res_len);
+    ok(status == STATUS_BUFFER_TOO_SMALL, "got %#lx\n", status);
+    ok(res_len > 0, "expected non-zero res_len\n");
+
+    status = pNtEnumerateValueKey(child, 0, KeyValuePartialInformationAlign64, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_INVALID_PARAMETER, "got %#lx\n", status);
+
+    /* KeyValueFullInformation overflow: header = 20B, name = 12B, data = 4B/12B */
+    memset(buf, 0xcc, sizeof(buf));
+    status = pNtEnumerateValueKey(child, 0, KeyValueFullInformation, buf, 24, &res_len);
+    ok(status == STATUS_BUFFER_OVERFLOW, "got %#lx\n", status);
+    ok(((KEY_VALUE_FULL_INFORMATION *)buf)->NameLength == 12, "got NameLength %lu\n",
+       ((KEY_VALUE_FULL_INFORMATION *)buf)->NameLength);
+    ok(((KEY_VALUE_FULL_INFORMATION *)buf)->DataLength == sizeof(dword_val) ||
+       ((KEY_VALUE_FULL_INFORMATION *)buf)->DataLength == sizeof(str_val),
+       "underflowed DataLength %lu\n", ((KEY_VALUE_FULL_INFORMATION *)buf)->DataLength);
+
+    /* NtQueryValueKey non-existent value must NOT corrupt caller buffer */
+    memset(buf, 0xcd, sizeof(buf));
+    status = pNtQueryValueKey(child, &missing_name, KeyValueFullInformation, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_OBJECT_NAME_NOT_FOUND, "got %#lx\n", status);
+    ok((unsigned char)buf[0] == 0xcd && (unsigned char)buf[19] == 0xcd, "buffer corrupted on missing value\n");
+
+    /* NtQueryValueKey KeyValueFullInformationAlign64 */
+    memset(buf, 0, sizeof(buf));
+    status = pNtQueryValueKey(child, &val1_name, KeyValueFullInformationAlign64, buf, sizeof(buf), &res_len);
+    ok(status == STATUS_SUCCESS, "KeyValueFullInformationAlign64 returned %#lx\n", status);
+    if (!status)
+    {
+        const KEY_VALUE_FULL_INFORMATION *full = (const KEY_VALUE_FULL_INFORMATION *)buf;
+        ok((full->DataOffset & 7) == 0, "DataOffset %lu not 8-byte aligned\n", full->DataOffset);
+        ok(*(DWORD *)(buf + full->DataOffset) == dword_val, "unexpected aligned data\n");
+    }
+
+    /* 6. NtSetInformationKey */
+    if (pNtSetInformationKey)
+    {
+        KEY_WRITE_TIME_INFORMATION wti;
+        KEY_HANDLE_TAGS_INFORMATION hti;
+        KEY_BASIC_INFORMATION bi;
+        ULONG tag = 0x1234;
+
+        status = pNtSetInformationKey(child, KeyWriteTimeInformation, &tag, sizeof(tag));
+        ok(status == STATUS_INFO_LENGTH_MISMATCH, "got %#lx\n", status);
+
+        wti.LastWriteTime.QuadPart = 0x01d8000000000000ULL;
+        status = pNtSetInformationKey(child, KeyWriteTimeInformation, &wti, sizeof(wti));
+        ok(status == STATUS_SUCCESS, "KeyWriteTimeInformation returned %#lx\n", status);
+
+        memset(&bi, 0, sizeof(bi));
+        status = pNtQueryKey(child, KeyBasicInformation, &bi, sizeof(bi), &res_len);
+        ok(status == STATUS_SUCCESS || status == STATUS_BUFFER_OVERFLOW, "got %#lx\n", status);
+        ok(bi.LastWriteTime.QuadPart == wti.LastWriteTime.QuadPart, "LastWriteTime not updated\n");
+
+        /* KeySetHandleTagsInformation requires 0 access (succeeds even with KEY_ENUMERATE_SUB_KEYS only) */
+        InitializeObjectAttributes(&attr, &subname, OBJ_CASE_INSENSITIVE, parent, NULL);
+        status = pNtOpenKey(&no_access, KEY_ENUMERATE_SUB_KEYS, &attr);
+        ok(!status, "NtOpenKey(KEY_ENUMERATE_SUB_KEYS) failed: %#lx\n", status);
+        status = pNtSetInformationKey(no_access, KeySetHandleTagsInformation, &tag, sizeof(tag));
+        ok(status == STATUS_SUCCESS, "KeySetHandleTagsInformation returned %#lx\n", status);
+        hti.HandleTags = 0;
+        status = pNtQueryKey(no_access, KeyHandleTagsInformation, &hti, sizeof(hti), &res_len);
+        ok(status == STATUS_SUCCESS, "KeyHandleTagsInformation returned %#lx\n", status);
+        ok(hti.HandleTags == tag, "expected tag %#lx, got %#lx\n", tag, hti.HandleTags);
+        pNtClose(no_access);
+
+        status = pNtSetInformationKey(child, (KEY_SET_INFORMATION_CLASS)99, &tag, sizeof(tag));
+        ok(status == STATUS_INVALID_INFO_CLASS, "class 99 returned %#lx\n", status);
+    }
+
+    /* 7. NtQueryMultipleValueKey (works native x64 and WoW64) */
+    if (pNtQueryMultipleValueKey)
+    {
+        KEY_MULTIPLE_VALUE_INFORMATION entries[2];
+        char vbuf[128];
+
+        entries[0].ValueName = &val1_name;
+        entries[1].ValueName = &val2_name;
+        buf_len = 4;
+        req_len = 0;
+        status = pNtQueryMultipleValueKey(child, entries, 2, vbuf, &buf_len, &req_len);
+        ok(status == STATUS_BUFFER_OVERFLOW, "got %#lx\n", status);
+        ok(buf_len >= sizeof(dword_val) + sizeof(str_val), "expected updated buf_len, got %lu\n", buf_len);
+        ok(req_len == buf_len, "req_len %lu != buf_len %lu\n", req_len, buf_len);
+
+        memset(vbuf, 0, sizeof(vbuf));
+        buf_len = sizeof(vbuf);
+        req_len = 0;
+        status = pNtQueryMultipleValueKey(child, entries, 2, vbuf, &buf_len, &req_len);
+        ok(status == STATUS_SUCCESS, "NtQueryMultipleValueKey returned %#lx\n", status);
+        ok(entries[0].Type == REG_DWORD, "got type %lu\n", entries[0].Type);
+        ok(entries[0].DataLength == sizeof(dword_val), "got len %lu\n", entries[0].DataLength);
+        ok(*(DWORD *)(vbuf + entries[0].DataOffset) == dword_val, "unexpected dword\n");
+        ok(entries[1].Type == REG_SZ, "got type %lu\n", entries[1].Type);
+        ok(entries[1].DataLength == sizeof(str_val), "got len %lu\n", entries[1].DataLength);
+        ok(!memcmp(vbuf + entries[1].DataOffset, str_val, sizeof(str_val)), "unexpected string\n");
+
+        /* Missing value -> STATUS_OBJECT_NAME_NOT_FOUND */
+        entries[1].ValueName = &missing_name;
+        buf_len = sizeof(vbuf);
+        status = pNtQueryMultipleValueKey(child, entries, 2, vbuf, &buf_len, &req_len);
+        ok(status == STATUS_OBJECT_NAME_NOT_FOUND, "got %#lx\n", status);
+    }
+
+    /* 8. NtNotifyChangeKey EVENT_MODIFY_STATE, invalid filter bit, and async STATUS_PENDING */
+    if (pNtNotifyChangeKey)
+    {
+        IO_STATUS_BLOCK iosb;
+        DWORD new_val = 99;
+        BOOL bret;
+
+        event_full = CreateEventW(NULL, TRUE, FALSE, NULL);
+        bret = DuplicateHandle(GetCurrentProcess(), event_full, GetCurrentProcess(), &event_sync,
+                               SYNCHRONIZE, FALSE, 0);
+        ok(bret, "DuplicateHandle failed: %lu\n", GetLastError());
+
+        /* Event without EVENT_MODIFY_STATE -> STATUS_ACCESS_DENIED */
+        status = pNtNotifyChangeKey(child, event_sync, NULL, NULL, &iosb,
+                                    REG_NOTIFY_CHANGE_LAST_SET, FALSE, NULL, 0, TRUE);
+        ok(status == STATUS_ACCESS_DENIED, "expected STATUS_ACCESS_DENIED for sync-only event, got %#lx\n", status);
+
+        /* Invalid CompletionFilter bit -> STATUS_INVALID_PARAMETER */
+        status = pNtNotifyChangeKey(child, event_full, NULL, NULL, &iosb, 0x100, FALSE, NULL, 0, TRUE);
+        ok(status == STATUS_INVALID_PARAMETER, "expected STATUS_INVALID_PARAMETER for filter 0x100, got %#lx\n", status);
+
+        /* Async notify initializes iosb.Status = STATUS_PENDING before change, updates on change */
+        iosb.Status = 0xdeadbeef;
+        iosb.Information = 0xdeadbeef;
+        status = pNtNotifyChangeKey(child, event_full, NULL, NULL, &iosb,
+                                    REG_NOTIFY_CHANGE_LAST_SET, FALSE, NULL, 0, TRUE);
+        ok(status == STATUS_PENDING, "got %#lx\n", status);
+        ok(iosb.Status == STATUS_PENDING, "expected iosb.Status == STATUS_PENDING, got %#lx\n", iosb.Status);
+
+        status = pNtSetValueKey(child, &val1_name, 0, REG_DWORD, &new_val, sizeof(new_val));
+        ok(!status, "NtSetValueKey failed: %#lx\n", status);
+        ok(WaitForSingleObject(event_full, 2000) == WAIT_OBJECT_0, "event not signaled\n");
+
+        CloseHandle(event_sync);
+        CloseHandle(event_full);
+    }
+
+    /* 9. WoW64 stack canary test for NtLoadKeyEx roothandle (real app hive load) */
+    if (pNtLoadKeyEx && set_privileges(SE_BACKUP_NAME, TRUE))
+    {
+        struct
+        {
+            DWORD canary_before;
+            HANDLE root;
+            DWORD canary_after;
+        } guard = { 0x11223344, NULL, 0x55667788 };
+        WCHAR temp_dir[MAX_PATH], hive_path[MAX_PATH];
+        OBJECT_ATTRIBUTES key_attr, file_attr;
+        UNICODE_STRING hive_key, hive_file;
+        LSTATUS lres;
+
+        GetTempPathW(MAX_PATH, temp_dir);
+        swprintf(hive_path, ARRAY_SIZE(hive_path), L"%swine_canary_hive.dat", temp_dir);
+        DeleteFileW(hive_path);
+
+        lres = RegSaveKeyW(child, hive_path, NULL);
+        ok(lres == ERROR_SUCCESS, "RegSaveKeyW failed: %ld\n", lres);
+        if (lres == ERROR_SUCCESS)
+        {
+            BOOLEAN (WINAPI *pDosToNt)(PCWSTR, PUNICODE_STRING, PCWSTR *, CURDIR *);
+            pDosToNt = (void *)GetProcAddress(hntdll, "RtlDosPathNameToNtPathName_U");
+            pDosToNt(hive_path, &hive_file, NULL, NULL);
+            pRtlInitUnicodeString(&hive_key, L"\\Registry\\A\\WineCanaryTest");
+            InitializeObjectAttributes(&key_attr, &hive_key, OBJ_CASE_INSENSITIVE, 0, NULL);
+            InitializeObjectAttributes(&file_attr, &hive_file, OBJ_CASE_INSENSITIVE, 0, NULL);
+
+            status = pNtLoadKeyEx(&key_attr, &file_attr, REG_APP_HIVE, NULL, NULL, KEY_READ, &guard.root, NULL);
+            ok(status == STATUS_SUCCESS, "NtLoadKeyEx REG_APP_HIVE failed: %#lx\n", status);
+            ok(guard.root != NULL, "expected non-NULL root handle\n");
+            ok(guard.canary_before == 0x11223344, "canary_before corrupted: %#lx\n", guard.canary_before);
+            ok(guard.canary_after == 0x55667788, "canary_after corrupted: %#lx\n", guard.canary_after);
+            if (guard.root) pNtClose(guard.root);
+            pRtlFreeUnicodeString(&hive_file);
+        }
+        DeleteFileW(hive_path);
+        set_privileges(SE_BACKUP_NAME, FALSE);
+    }
+
+    pNtClose(enum_only);
+    pNtDeleteKey(child);
+    pNtClose(child);
+    pNtDeleteKey(parent);
+    pNtClose(parent);
+    pNtClose(root_key);
+}
+
 START_TEST(reg)
 {
     LSTATUS status;
@@ -3185,6 +3483,7 @@ START_TEST(reg)
     test_NtRenameKey();
     test_NtRegLoadKeyEx();
     test_RtlQueryRegistryValues();
+    test_k4_reg_conformance();
 
     status = RegDeleteTreeW(HKEY_CURRENT_USER, L"WineTest");
     ok(status == ERROR_SUCCESS, "Failed to delete the WineTest registry key: %lu\n", status);
