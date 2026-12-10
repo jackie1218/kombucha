@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -60,6 +61,37 @@ struct inproc_sync
 };
 
 static struct list inproc_mutexes = LIST_INIT( inproc_mutexes );
+
+struct orphaned_inproc_mutex
+{
+    struct list          entry;
+    int                  fd;
+    struct timeout_user *gc_timeout;
+};
+
+static struct list orphaned_inproc_mutexes = LIST_INIT( orphaned_inproc_mutexes );
+
+static void orphan_mutex_gc_timeout( void *private )
+{
+    struct orphaned_inproc_mutex *orph = private;
+    struct ntsync_mutex_args args;
+    int ret;
+
+    orph->gc_timeout = NULL;
+    ret = ioctl( orph->fd, NTSYNC_IOC_MUTEX_READ, &args );
+    if (ret == -1 || !args.count)
+    {
+        list_remove( &orph->entry );
+        close( orph->fd );
+        free( orph );
+        return;
+    }
+    if (!get_thread_from_id( args.owner ))
+    {
+        ioctl( orph->fd, NTSYNC_IOC_MUTEX_KILL, &args.owner );
+        orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
+    }
+}
 
 static void inproc_sync_dump( struct object *obj, int verbose );
 static int inproc_sync_signal( struct object *obj, unsigned int access, int signal );
@@ -195,15 +227,37 @@ static void inproc_sync_destroy( struct object *obj )
     struct inproc_sync *sync = (struct inproc_sync *)obj;
     assert( obj->ops == &inproc_sync_ops );
     list_remove( &sync->entry );
-    close( sync->fd );
+    if (sync->fd != -1 && sync->type == INPROC_SYNC_MUTEX)
+    {
+        struct ntsync_mutex_args args;
+        if (!ioctl( sync->fd, NTSYNC_IOC_MUTEX_READ, &args ) && args.count)
+        {
+            struct orphaned_inproc_mutex *orph = mem_alloc( sizeof(*orph) );
+            if (orph)
+            {
+                orph->fd = sync->fd;
+                orph->gc_timeout = NULL;
+                list_add_tail( &orphaned_inproc_mutexes, &orph->entry );
+                return;
+            }
+        }
+    }
+    if (sync->fd != -1) close( sync->fd );
 }
 
 void abandon_inproc_mutexes( thread_id_t tid )
 {
     struct inproc_sync *mutex;
+    struct orphaned_inproc_mutex *orph, *next;
 
     LIST_FOR_EACH_ENTRY( mutex, &inproc_mutexes, struct inproc_sync, entry )
         ioctl( mutex->fd, NTSYNC_IOC_MUTEX_KILL, &tid );
+
+    LIST_FOR_EACH_ENTRY_SAFE( orph, next, &orphaned_inproc_mutexes, struct orphaned_inproc_mutex, entry )
+    {
+        if (!ioctl( orph->fd, NTSYNC_IOC_MUTEX_KILL, &tid ) && !orph->gc_timeout)
+            orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
+    }
 }
 
 static int get_obj_inproc_sync( struct object *obj, int *type )

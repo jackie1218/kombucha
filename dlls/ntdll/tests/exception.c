@@ -233,7 +233,8 @@ static void test_debugger_xstate(HANDLE thread, CONTEXT *ctx, enum debugger_stag
     CONTEXT *xctx;
     DWORD length;
     XSTATE *xs;
-    M128A *xmm;
+    M128A xmm_val;
+    void *xmm;
     BOOL bret;
 
     if (!pRtlGetEnabledExtendedFeatures || !pRtlGetEnabledExtendedFeatures(1 << XSTATE_AVX))
@@ -251,7 +252,7 @@ static void test_debugger_xstate(HANDLE thread, CONTEXT *ctx, enum debugger_stag
     memset(ymm, 0xcc, sizeof(*ymm));
 
     xmm = pLocateXStateFeature(xctx, XSTATE_LEGACY_SSE, &length);
-    ok(length == sizeof(*xmm) * (sizeof(void *) == 8 ? 16 : 8), "Got unexpected length %#lx.\n", length);
+    ok(length == sizeof(M128A) * (sizeof(void *) == 8 ? 16 : 8), "Got unexpected length %#lx.\n", length);
     ok(!!xmm, "Got zero xmm.\n");
     memset(xmm, 0xcc, length);
 
@@ -263,8 +264,9 @@ static void test_debugger_xstate(HANDLE thread, CONTEXT *ctx, enum debugger_stag
     ok((xs->Mask & 7) == 4 || broken(!xs->Mask) /* Win7 */,
             "Got unexpected xs->Mask %s.\n", wine_dbgstr_longlong(xs->Mask));
 
-    ok(xmm[0].Low == 0x200000001, "Got unexpected data %s.\n", wine_dbgstr_longlong(xmm[0].Low));
-    ok(xmm[0].High == 0x400000003, "Got unexpected data %s.\n", wine_dbgstr_longlong(xmm[0].High));
+    memcpy(&xmm_val, xmm, sizeof(xmm_val));
+    ok(xmm_val.Low == 0x200000001, "Got unexpected data %s.\n", wine_dbgstr_longlong(xmm_val.Low));
+    ok(xmm_val.High == 0x400000003, "Got unexpected data %s.\n", wine_dbgstr_longlong(xmm_val.High));
 
     ok(ymm->Ymm0.Low == 0x600000005 || broken(!xs->Mask && ymm->Ymm0.Low == 0xcccccccccccccccc) /* Win7 */,
             "Got unexpected data %s.\n", wine_dbgstr_longlong(ymm->Ymm0.Low));
@@ -274,8 +276,9 @@ static void test_debugger_xstate(HANDLE thread, CONTEXT *ctx, enum debugger_stag
     xmm = pLocateXStateFeature(ctx, XSTATE_LEGACY_SSE, &length);
     ok(!!xmm, "Got zero xmm.\n");
 
-    xmm[0].Low = 0x2828282828282828;
-    xmm[0].High = xmm[0].Low;
+    xmm_val.Low = 0x2828282828282828;
+    xmm_val.High = xmm_val.Low;
+    memcpy(xmm, &xmm_val, sizeof(xmm_val));
     ymm->Ymm0.Low = 0x4848484848484848;
     ymm->Ymm0.High = ymm->Ymm0.Low;
 
@@ -12670,7 +12673,7 @@ static const BYTE call_func64_code[] =
 
 static NTSTATUS call_func64( ULONG64 func64, int nb_args, ULONG64 *args, void *code_mem )
 {
-    NTSTATUS (WINAPI *func)( ULONG64 func64, int nb_args, ULONG64 *args ) = code_mem;
+    NTSTATUS (CDECL *func)( ULONG64 func64, int nb_args, ULONG64 *args ) = code_mem;
 
     memcpy( code_mem, call_func64_code, sizeof(call_func64_code) );
     return func( func64, nb_args, args );

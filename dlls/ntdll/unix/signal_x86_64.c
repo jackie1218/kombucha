@@ -1125,6 +1125,8 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
     }
     if (needed_flags & CONTEXT_FLOATING_POINT)
     {
+        if (frame->xstate.Mask & xstate_extended_features)
+            frame->restore_flags |= CONTEXT_XSTATE;
         if (!user_shared_data->XState.CompactionEnabled ||
             (frame->xstate.Mask & XSTATE_MASK_LEGACY_FLOATING_POINT))
         {
@@ -1187,9 +1189,10 @@ NTSTATUS WINAPI NtGetContextThread( HANDLE handle, CONTEXT *context )
             if (context_ex->XState.Length < xstate_get_size( xstate->CompactionMask, xstate->Mask ))
                 return STATUS_BUFFER_OVERFLOW;
             copy_xstate( xstate, &frame->xstate, xstate->Mask );
-            /* copy_xstate may use avx in memcpy, restore xstate not to break the tests. */
-            frame->restore_flags |= CONTEXT_XSTATE;
         }
+        /* memcpy in NtGetContextThread / copy_xstate may use AVX and vzeroupper; restore xstate. */
+        if (frame->xstate.Mask & xstate_extended_features)
+            frame->restore_flags |= CONTEXT_XSTATE;
     }
     /* update the cached version of the debug registers */
     if (needed_flags & CONTEXT_DEBUG_REGISTERS)
@@ -1381,6 +1384,8 @@ NTSTATUS get_thread_wow64_context( HANDLE handle, void *ctx, ULONG size )
     }
     if (needed_flags & CONTEXT_I386_EXTENDED_REGISTERS)
     {
+        if (frame->xstate.Mask & xstate_extended_features)
+            frame->restore_flags |= CONTEXT_XSTATE;
         memcpy( context->ExtendedRegisters, &frame->xsave, sizeof(context->ExtendedRegisters) );
         context->ContextFlags |= CONTEXT_I386_EXTENDED_REGISTERS;
     }
@@ -1418,9 +1423,10 @@ NTSTATUS get_thread_wow64_context( HANDLE handle, void *ctx, ULONG size )
             if (context_ex->XState.Length < xstate_get_size( xstate->CompactionMask, xstate->Mask ))
                 return STATUS_BUFFER_OVERFLOW;
             copy_xstate( xstate, &frame->xstate, xstate->Mask );
-            /* copy_xstate may use avx in memcpy, restore xstate not to break the tests. */
-            frame->restore_flags |= CONTEXT_XSTATE;
         }
+        /* memcpy in NtGetContextThread / copy_xstate may use AVX and vzeroupper; restore xstate. */
+        if (frame->xstate.Mask & xstate_extended_features)
+            frame->restore_flags |= CONTEXT_XSTATE;
     }
     set_context_exception_reporting_flags( &context->ContextFlags, CONTEXT_SERVICE_ACTIVE );
     return STATUS_SUCCESS;

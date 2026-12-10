@@ -1483,7 +1483,7 @@ NTSTATUS WINAPI NtQueryInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS c
 
     TRACE( "semi-stub: %p %u %p %u %p\n", handle, class, info, len, ret_len );
 
-    if (class >= MaxJobObjectInfoClass) return STATUS_INVALID_PARAMETER;
+    if ((int)class < 1 || (int)class > 51) return STATUS_INVALID_INFO_CLASS;
 
     switch (class)
     {
@@ -1491,7 +1491,14 @@ NTSTATUS WINAPI NtQueryInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS c
     {
         JOBOBJECT_BASIC_ACCOUNTING_INFORMATION *accounting = info;
 
-        if (len < sizeof(*accounting)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (len != sizeof(*accounting)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
         SERVER_START_REQ(get_job_info)
         {
             req->handle = wine_server_obj_handle( handle );
@@ -1503,7 +1510,7 @@ NTSTATUS WINAPI NtQueryInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS c
             }
         }
         SERVER_END_REQ;
-        if (ret_len) *ret_len = sizeof(*accounting);
+        if (!ret && ret_len) *ret_len = sizeof(*accounting);
         return ret;
     }
     case JobObjectBasicProcessIdList:
@@ -1512,13 +1519,20 @@ NTSTATUS WINAPI NtQueryInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS c
         DWORD count, i;
 
         if (len < sizeof(*process)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
 
         count  = len - offsetof( JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList );
         count /= sizeof(process->ProcessIdList[0]);
 
         SERVER_START_REQ( get_job_info )
         {
-            req->handle = wine_server_user_handle(handle);
+            req->handle = wine_server_obj_handle( handle );
             wine_server_set_reply(req, process->ProcessIdList, count * sizeof(process_id_t));
             if (!(ret = wine_server_call(req)))
             {
@@ -1547,19 +1561,95 @@ NTSTATUS WINAPI NtQueryInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS c
     case JobObjectExtendedLimitInformation:
     {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION *extended_limit = info;
+        ULONG alt_size = sizeof(void *) == 8 ? sizeof(*extended_limit) + 8 : sizeof(*extended_limit);
 
-        if (len < sizeof(*extended_limit)) return STATUS_INFO_LENGTH_MISMATCH;
-        memset( extended_limit, 0, sizeof(*extended_limit) );
-        if (ret_len) *ret_len = sizeof(*extended_limit);
+        if (len != sizeof(*extended_limit) && len != alt_size) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
+        SERVER_START_REQ( get_job_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            ret = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        if (ret) return ret;
+        memset( extended_limit, 0, len );
+        if (ret_len) *ret_len = len;
         return STATUS_SUCCESS;
     }
     case JobObjectBasicLimitInformation:
     {
         JOBOBJECT_BASIC_LIMIT_INFORMATION *basic_limit = info;
 
-        if (len < sizeof(*basic_limit)) return STATUS_INFO_LENGTH_MISMATCH;
+        if (len != sizeof(*basic_limit)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
+        SERVER_START_REQ( get_job_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            ret = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        if (ret) return ret;
         memset( basic_limit, 0, sizeof(*basic_limit) );
         if (ret_len) *ret_len = sizeof(*basic_limit);
+        return STATUS_SUCCESS;
+    }
+    case JobObjectBasicAndIoAccountingInformation:
+    {
+        JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION *acct = info;
+
+        if (len != sizeof(*acct)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
+        SERVER_START_REQ( get_job_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            if (!(ret = wine_server_call( req )))
+            {
+                memset( acct, 0, sizeof(*acct) );
+                acct->BasicInfo.TotalProcesses = reply->total_processes;
+                acct->BasicInfo.ActiveProcesses = reply->active_processes;
+            }
+        }
+        SERVER_END_REQ;
+        if (!ret && ret_len) *ret_len = sizeof(*acct);
+        return ret;
+    }
+    case JobObjectBasicUIRestrictions:
+    {
+        if (len != sizeof(JOBOBJECT_BASIC_UI_RESTRICTIONS)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_write( info, len )) return STATUS_ACCESS_VIOLATION;
+        if (ret_len)
+        {
+            if ((ULONG_PTR)ret_len & 3) return STATUS_DATATYPE_MISALIGNMENT;
+            if (!virtual_check_buffer_for_write( ret_len, sizeof(*ret_len) )) return STATUS_ACCESS_VIOLATION;
+        }
+        SERVER_START_REQ( get_job_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            ret = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        if (ret) return ret;
+        memset( info, 0, len );
+        if (ret_len) *ret_len = len;
         return STATUS_SUCCESS;
     }
     default:
@@ -1580,7 +1670,7 @@ NTSTATUS WINAPI NtSetInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS cla
 
     TRACE( "(%p, %u, %p, %u)\n", handle, class, info, len );
 
-    if (class >= MaxJobObjectInfoClass) return STATUS_INVALID_PARAMETER;
+    if ((int)class < 1 || (int)class > 51) return STATUS_INVALID_INFO_CLASS;
 
     switch (class)
     {
@@ -1588,9 +1678,24 @@ NTSTATUS WINAPI NtSetInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS cla
     case JobObjectExtendedLimitInformation:
         info_size = sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION);
         limit_flags = JOB_OBJECT_EXTENDED_LIMIT_VALID_FLAGS;
-        /* fall through */
+        if (len != info_size && !(sizeof(void *) == 8 && len == info_size + 8))
+            return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_read( info, len )) return STATUS_ACCESS_VIOLATION;
+        basic_limit = info;
+        if (basic_limit->LimitFlags & ~limit_flags) return STATUS_INVALID_PARAMETER;
+        SERVER_START_REQ( set_job_limits )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            req->limit_flags = basic_limit->LimitFlags;
+            status = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        break;
     case JobObjectBasicLimitInformation:
-        if (len != info_size) return STATUS_INVALID_PARAMETER;
+        if (len != info_size) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_read( info, len )) return STATUS_ACCESS_VIOLATION;
         basic_limit = info;
         if (basic_limit->LimitFlags & ~limit_flags) return STATUS_INVALID_PARAMETER;
         SERVER_START_REQ( set_job_limits )
@@ -1602,7 +1707,9 @@ NTSTATUS WINAPI NtSetInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS cla
         SERVER_END_REQ;
         break;
     case JobObjectAssociateCompletionPortInformation:
-        if (len != sizeof(JOBOBJECT_ASSOCIATE_COMPLETION_PORT)) return STATUS_INVALID_PARAMETER;
+        if (len != sizeof(JOBOBJECT_ASSOCIATE_COMPLETION_PORT)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & (sizeof(void *) - 1)) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_read( info, len )) return STATUS_ACCESS_VIOLATION;
         SERVER_START_REQ( set_job_completion_port )
         {
             JOBOBJECT_ASSOCIATE_COMPLETION_PORT *port_info = info;
@@ -1614,8 +1721,17 @@ NTSTATUS WINAPI NtSetInformationJobObject( HANDLE handle, JOBOBJECTINFOCLASS cla
         SERVER_END_REQ;
         break;
     case JobObjectBasicUIRestrictions:
-        status = STATUS_SUCCESS;
-        /* fall through */
+        if (len != sizeof(JOBOBJECT_BASIC_UI_RESTRICTIONS)) return STATUS_INFO_LENGTH_MISMATCH;
+        if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
+        if (!info || !virtual_check_buffer_for_read( info, len )) return STATUS_ACCESS_VIOLATION;
+        SERVER_START_REQ( get_job_info )
+        {
+            req->handle = wine_server_obj_handle( handle );
+            status = wine_server_call( req );
+        }
+        SERVER_END_REQ;
+        if (!status) FIXME( "stub: JobObjectBasicUIRestrictions %p %u\n", handle, len );
+        break;
     default:
         FIXME( "stub: %p %u %p %u\n", handle, class, info, len );
     }
@@ -2479,6 +2595,9 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
  */
 NTSTATUS WINAPI NtQueryPerformanceCounter( LARGE_INTEGER *counter, LARGE_INTEGER *frequency )
 {
+    if (!counter) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)counter & 3) return STATUS_DATATYPE_MISALIGNMENT;
+    if (frequency && ((ULONG_PTR)frequency & 3)) return STATUS_DATATYPE_MISALIGNMENT;
     counter->QuadPart = monotonic_counter();
     if (frequency) frequency->QuadPart = TICKSPERSEC;
     return STATUS_SUCCESS;
@@ -2490,28 +2609,18 @@ NTSTATUS WINAPI NtQueryPerformanceCounter( LARGE_INTEGER *counter, LARGE_INTEGER
  */
 NTSTATUS WINAPI NtQuerySystemTime( LARGE_INTEGER *time )
 {
+    if (!time) return STATUS_ACCESS_VIOLATION;
+    if ((ULONG_PTR)time & 3) return STATUS_DATATYPE_MISALIGNMENT;
 #ifdef HAVE_CLOCK_GETTIME
-    struct timespec ts;
-    static clockid_t clock_id = CLOCK_MONOTONIC; /* placeholder */
-
-    if (clock_id == CLOCK_MONOTONIC)
     {
-#ifdef CLOCK_REALTIME_COARSE
-        struct timespec res;
+        struct timespec ts;
 
-        /* Use CLOCK_REALTIME_COARSE if it has 1 ms or better resolution */
-        if (!clock_getres( CLOCK_REALTIME_COARSE, &res ) && res.tv_sec == 0 && res.tv_nsec <= 1000000)
-            clock_id = CLOCK_REALTIME_COARSE;
-        else
-#endif /* CLOCK_REALTIME_COARSE */
-            clock_id = CLOCK_REALTIME;
+        if (!clock_gettime( CLOCK_REALTIME, &ts ))
+        {
+            time->QuadPart = ticks_from_time_t( ts.tv_sec ) + (ts.tv_nsec + 50) / 100;
+            return STATUS_SUCCESS;
+        }
     }
-
-    if (!clock_gettime( clock_id, &ts ))
-    {
-        time->QuadPart = ticks_from_time_t( ts.tv_sec ) + (ts.tv_nsec + 50) / 100;
-    }
-    else
 #endif /* HAVE_CLOCK_GETTIME */
     {
         struct timeval now;
@@ -2985,29 +3094,57 @@ NTSTATUS WINAPI NtCreateSection( HANDLE *handle, ACCESS_MASK access, const OBJEC
                                  const LARGE_INTEGER *size, ULONG protect,
                                  ULONG sec_flags, HANDLE file )
 {
+    static const ULONG valid_sec_flags = 0x00200000 /* SEC_BASED */ | 0x00400000 /* SEC_NO_CHANGE */ |
+                                         SEC_FILE | SEC_IMAGE | SEC_PROTECTED_IMAGE | SEC_RESERVE |
+                                         SEC_COMMIT | SEC_NOCACHE | SEC_WRITECOMBINE | SEC_LARGE_PAGES;
     unsigned int ret;
     unsigned int file_access;
     data_size_t len;
     struct object_attributes *objattr;
+    LONGLONG max_size;
 
     *handle = 0;
+    max_size = size ? size->QuadPart : 0;
 
-    switch (protect & 0xff)
+    if (sec_flags & 0x7f) return STATUS_INVALID_PARAMETER;
+    if (sec_flags & ~valid_sec_flags) return STATUS_INVALID_PARAMETER_6;
+    if ((sec_flags & (SEC_RESERVE | SEC_COMMIT)) == (SEC_RESERVE | SEC_COMMIT))
+        return STATUS_INVALID_PARAMETER_6;
+    if ((sec_flags & (SEC_IMAGE | SEC_PROTECTED_IMAGE)) == (SEC_IMAGE | SEC_PROTECTED_IMAGE))
+        return STATUS_INVALID_PARAMETER_6;
+    if ((sec_flags & SEC_IMAGE) && (sec_flags & (SEC_RESERVE | SEC_COMMIT | SEC_WRITECOMBINE)))
+        return STATUS_INVALID_PARAMETER_6;
+    if ((sec_flags & (SEC_NOCACHE | SEC_WRITECOMBINE)) == (SEC_NOCACHE | SEC_WRITECOMBINE))
+        return STATUS_INVALID_PARAMETER_6;
+    if ((sec_flags & SEC_LARGE_PAGES) && (file || !(sec_flags & SEC_COMMIT)))
+        return STATUS_INVALID_PARAMETER_6;
+
+    if (protect & ~0xff) return STATUS_INVALID_PAGE_PROTECTION;
+    if ((sec_flags & SEC_IMAGE) && (sec_flags & SEC_NOCACHE) && protect != PAGE_READONLY)
+        return STATUS_INVALID_PAGE_PROTECTION;
+    if ((sec_flags & SEC_WRITECOMBINE) && (protect & 0xf0))
+        return STATUS_INVALID_PAGE_PROTECTION;
+
+    switch (protect)
     {
     case PAGE_READONLY:
-    case PAGE_EXECUTE_READ:
     case PAGE_WRITECOPY:
-    case PAGE_EXECUTE_WRITECOPY:
         file_access = FILE_READ_DATA;
         break;
     case PAGE_READWRITE:
-    case PAGE_EXECUTE_READWRITE:
         if (sec_flags & SEC_IMAGE) file_access = FILE_READ_DATA;
         else file_access = FILE_READ_DATA | FILE_WRITE_DATA;
         break;
     case PAGE_EXECUTE:
-    case PAGE_NOACCESS:
-        file_access = 0;
+        file_access = (sec_flags & SEC_IMAGE) ? FILE_READ_DATA : FILE_EXECUTE;
+        break;
+    case PAGE_EXECUTE_READ:
+    case PAGE_EXECUTE_WRITECOPY:
+        file_access = (sec_flags & SEC_IMAGE) ? FILE_READ_DATA : (FILE_READ_DATA | FILE_EXECUTE);
+        break;
+    case PAGE_EXECUTE_READWRITE:
+        if (sec_flags & SEC_IMAGE) file_access = FILE_READ_DATA;
+        else file_access = FILE_READ_DATA | FILE_WRITE_DATA | FILE_EXECUTE;
         break;
     default:
         return STATUS_INVALID_PAGE_PROTECTION;
@@ -3021,7 +3158,7 @@ NTSTATUS WINAPI NtCreateSection( HANDLE *handle, ACCESS_MASK access, const OBJEC
         req->flags       = sec_flags;
         req->file_handle = wine_server_obj_handle( file );
         req->file_access = file_access;
-        req->size        = size ? size->QuadPart : 0;
+        req->size        = max_size;
         wine_server_add_data( req, objattr, len );
         ret = wine_server_call( req );
         *handle = wine_server_ptr_handle( reply->handle );
@@ -3040,7 +3177,18 @@ NTSTATUS WINAPI NtCreateSectionEx( HANDLE *handle, ACCESS_MASK access, const OBJ
                                    const LARGE_INTEGER *size, ULONG protect, ULONG sec_flags,
                                    HANDLE file, MEM_EXTENDED_PARAMETER *parameters, ULONG count )
 {
-    if (count) FIXME( "extended params not supported\n" );
+    ULONG i, seen = 0;
+
+    if (count && !parameters) return STATUS_INVALID_PARAMETER;
+    for (i = 0; i < count; i++)
+    {
+        ULONG type = parameters[i].Type;
+        if (parameters[i].Reserved) return STATUS_INVALID_PARAMETER;
+        if (type != 1 && type != 2) return STATUS_INVALID_PARAMETER;
+        if (seen & (1u << type)) return STATUS_INVALID_PARAMETER;
+        seen |= 1u << type;
+        if (type == 2 && parameters[i].ULong > 0) return STATUS_INVALID_PARAMETER;
+    }
     return NtCreateSection( handle, access, attr, size, protect, sec_flags, file );
 }
 
