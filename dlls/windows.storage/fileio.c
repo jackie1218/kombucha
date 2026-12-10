@@ -407,13 +407,21 @@ static HRESULT WINAPI hstr_vec_GetTrustLevel( IVector_HSTRING *iface, TrustLevel
 
 static HRESULT hstr_vec_reserve_locked( struct hstring_vector *impl, UINT32 needed )
 {
+    size_t max_items = (~(size_t)0) / sizeof(HSTRING);
     UINT32 new_cap;
     HSTRING *grown;
 
     if (needed <= impl->cap) return S_OK;
-    new_cap = impl->cap ? impl->cap * 2 : 16;
-    if (new_cap < needed) new_cap = needed;
-    if (!(grown = realloc( impl->items, new_cap * sizeof(HSTRING) ))) return E_OUTOFMEMORY;
+    if ((size_t)needed > max_items) return E_OUTOFMEMORY;
+    if (impl->cap > (~(UINT32)0) / 2 || (size_t)impl->cap > max_items / 2)
+        new_cap = needed;
+    else
+    {
+        new_cap = impl->cap ? impl->cap * 2 : 16;
+        if (new_cap < needed) new_cap = needed;
+    }
+    if ((size_t)new_cap > max_items) new_cap = needed;
+    if (!(grown = realloc( impl->items, (size_t)new_cap * sizeof(HSTRING) ))) return E_OUTOFMEMORY;
     impl->items = grown;
     impl->cap = new_cap;
     return S_OK;
@@ -705,7 +713,7 @@ static HRESULT read_entire_file( const WCHAR *path, BYTE **out_data, UINT32 *out
         return hr;
     }
 
-    if (fsize.QuadPart > 0x7FFFFFFF)
+    if (fsize.QuadPart < 0 || fsize.QuadPart > 0x7FFFFFFF)
     {
         CloseHandle( h );
         return E_OUTOFMEMORY;
@@ -755,9 +763,15 @@ static HRESULT write_entire_file( const WCHAR *path, const BYTE *data, UINT32 le
 
     while (written < len)
     {
+        done = 0;
         if (!WriteFile( h, data + written, len - written, &done, NULL ))
         {
             hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+        if (!done)
+        {
+            hr = E_FAIL;
             break;
         }
         written += done;
@@ -1018,9 +1032,15 @@ static HRESULT core_append_text( const WCHAR *path, const WCHAR *wstr, UINT32 wl
 
     while (written < blen)
     {
+        done = 0;
         if (!WriteFile( h, bytes + written, blen - written, &done, NULL ))
         {
             hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+        if (!done)
+        {
+            hr = E_FAIL;
             break;
         }
         written += done;
@@ -1110,7 +1130,7 @@ static HRESULT join_lines_crlf( IIterable_HSTRING *lines, WCHAR **out_buf, UINT3
         if (FAILED(hr = IIterator_HSTRING_get_Current( iter, &cur )))
             break;
         raw = WindowsGetStringRawBuffer( cur, &rlen );
-        if (rlen > 0x3FFFFFFFu || len > 0x3FFFFFFFu - rlen - 2)
+        if (rlen > 0x3FFFFFFFu - 2 || len > 0x3FFFFFFFu - 2 - rlen)
         {
             WindowsDeleteString( cur );
             hr = E_OUTOFMEMORY;
@@ -1119,9 +1139,17 @@ static HRESULT join_lines_crlf( IIterable_HSTRING *lines, WCHAR **out_buf, UINT3
         needed = len + rlen + 2;
         if (needed > cap)
         {
-            size_t new_cap = cap ? cap * 2 : 256;
+            size_t max_chars = (~(size_t)0) / sizeof(WCHAR);
+            size_t new_cap;
             WCHAR *grown;
-            if (new_cap < needed) new_cap = needed + 64;
+            if (needed > max_chars)
+            {
+                WindowsDeleteString( cur );
+                hr = E_OUTOFMEMORY;
+                break;
+            }
+            new_cap = (cap && cap <= max_chars / 2) ? cap * 2 : 256;
+            if (new_cap < needed) new_cap = (needed <= max_chars - 64) ? needed + 64 : needed;
             if (!(grown = realloc( buf, new_cap * sizeof(WCHAR) )))
             {
                 WindowsDeleteString( cur );
@@ -1205,13 +1233,17 @@ static HRESULT core_read_buffer( const WCHAR *path, IBuffer **out )
 
 static HRESULT core_write_buffer( const WCHAR *path, IBuffer *buffer )
 {
-    UINT32 len = 0;
+    UINT32 cap = 0, len = 0;
     IBufferByteAccess *access = NULL;
     BYTE *src = NULL;
     HRESULT hr;
 
+    if (FAILED(hr = IBuffer_get_Capacity( buffer, &cap )))
+        return hr;
     if (FAILED(hr = IBuffer_get_Length( buffer, &len )))
         return hr;
+    if (len > cap)
+        return E_INVALIDARG;
     if (!len)
         return write_entire_file( path, NULL, 0 );
 
@@ -1220,6 +1252,7 @@ static HRESULT core_write_buffer( const WCHAR *path, IBuffer *buffer )
     hr = IBufferByteAccess_Buffer( access, &src );
     IBufferByteAccess_Release( access );
     if (FAILED(hr)) return hr;
+    if (!src) return E_POINTER;
 
     return write_entire_file( path, src, len );
 }

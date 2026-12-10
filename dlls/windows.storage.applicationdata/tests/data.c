@@ -983,6 +983,167 @@ static void run_packaged_child_tests(void)
         hr = IMap_HSTRING_IInspectable_Lookup( vmap, k, &got );
         ok( hr == S_OK && got == NULL, "after Insert(NULL), Lookup got %#lx %p\n", hr, got );
         WindowsDeleteString( k );
+
+        /* Empty array round-trip (UInt8Array, Int32Array, StringArray) */
+        {
+            BYTE dummy_u8 = 0;
+            INT32 dummy_i32 = 0;
+            HSTRING dummy_hs = NULL;
+
+            k = make_hstr( L"k_empty_u8a" );
+            pv = NULL; got = NULL; gpv = NULL; u8a_out = NULL; arr_len = 99;
+            hr = IPropertyValueStatics_CreateUInt8Array( pvs, 0, &dummy_u8, &pv );
+            ok( hr == S_OK, "CreateUInt8Array(0) got %#lx\n", hr );
+            hr = IMap_HSTRING_IInspectable_Insert( vmap, k, pv, &replaced );
+            ok( hr == S_OK, "insert empty u8a got %#lx\n", hr );
+            IInspectable_Release( pv );
+            hr = IMap_HSTRING_IInspectable_Lookup( vmap, k, &got );
+            ok( hr == S_OK && got != NULL, "lookup empty u8a got %#lx %p\n", hr, got );
+            if (got)
+            {
+                IInspectable_QueryInterface( got, &IID_IPropertyValue, (void **)&gpv );
+                hr = IPropertyValue_GetUInt8Array( gpv, &arr_len, &u8a_out );
+                ok( hr == S_OK && arr_len == 0, "empty u8a got %#lx len %u\n", hr, arr_len );
+                CoTaskMemFree( u8a_out );
+                IPropertyValue_Release( gpv );
+                IInspectable_Release( got );
+            }
+            WindowsDeleteString( k );
+
+            k = make_hstr( L"k_empty_i32a" );
+            pv = NULL; got = NULL; gpv = NULL; i32a_out = NULL; arr_len = 99;
+            hr = IPropertyValueStatics_CreateInt32Array( pvs, 0, &dummy_i32, &pv );
+            ok( hr == S_OK, "CreateInt32Array(0) got %#lx\n", hr );
+            hr = IMap_HSTRING_IInspectable_Insert( vmap, k, pv, &replaced );
+            ok( hr == S_OK, "insert empty i32a got %#lx\n", hr );
+            IInspectable_Release( pv );
+            hr = IMap_HSTRING_IInspectable_Lookup( vmap, k, &got );
+            ok( hr == S_OK && got != NULL, "lookup empty i32a got %#lx %p\n", hr, got );
+            if (got)
+            {
+                IInspectable_QueryInterface( got, &IID_IPropertyValue, (void **)&gpv );
+                hr = IPropertyValue_GetInt32Array( gpv, &arr_len, &i32a_out );
+                ok( hr == S_OK && arr_len == 0, "empty i32a got %#lx len %u\n", hr, arr_len );
+                CoTaskMemFree( i32a_out );
+                IPropertyValue_Release( gpv );
+                IInspectable_Release( got );
+            }
+            WindowsDeleteString( k );
+
+            k = make_hstr( L"k_empty_stra" );
+            pv = NULL; got = NULL; gpv = NULL; stra_out = NULL; arr_len = 99;
+            hr = IPropertyValueStatics_CreateStringArray( pvs, 0, &dummy_hs, &pv );
+            ok( hr == S_OK, "CreateStringArray(0) got %#lx\n", hr );
+            hr = IMap_HSTRING_IInspectable_Insert( vmap, k, pv, &replaced );
+            ok( hr == S_OK, "insert empty stra got %#lx\n", hr );
+            IInspectable_Release( pv );
+            hr = IMap_HSTRING_IInspectable_Lookup( vmap, k, &got );
+            ok( hr == S_OK && got != NULL, "lookup empty stra got %#lx %p\n", hr, got );
+            if (got)
+            {
+                IInspectable_QueryInterface( got, &IID_IPropertyValue, (void **)&gpv );
+                hr = IPropertyValue_GetStringArray( gpv, &arr_len, &stra_out );
+                ok( hr == S_OK && arr_len == 0, "empty stra got %#lx len %u\n", hr, arr_len );
+                CoTaskMemFree( stra_out );
+                IPropertyValue_Release( gpv );
+                IInspectable_Release( got );
+            }
+            WindowsDeleteString( k );
+        }
+
+        /* PublisherCacheFolder whitespace/trailing-dot escape rejection */
+        {
+            IStorageFolder *bad_pub = (void *)0xdeadbeef;
+            HSTRING hbad;
+
+            hbad = make_hstr( L"   " );
+            hr = IApplicationData3_GetPublisherCacheFolder( ad_iface3, hbad, &bad_pub );
+            ok( hr == E_INVALIDARG && !bad_pub, "pub folder \"   \" got %#lx %p\n", hr, bad_pub );
+            WindowsDeleteString( hbad );
+
+            bad_pub = (void *)0xdeadbeef;
+            hbad = make_hstr( L". " );
+            hr = IApplicationData3_GetPublisherCacheFolder( ad_iface3, hbad, &bad_pub );
+            ok( hr == E_INVALIDARG && !bad_pub, "pub folder \". \" got %#lx %p\n", hr, bad_pub );
+            WindowsDeleteString( hbad );
+
+            bad_pub = (void *)0xdeadbeef;
+            hbad = make_hstr( L"TrailDot." );
+            hr = IApplicationData3_GetPublisherCacheFolder( ad_iface3, hbad, &bad_pub );
+            ok( hr == E_INVALIDARG && !bad_pub, "pub folder \"TrailDot.\" got %#lx %p\n", hr, bad_pub );
+            WindowsDeleteString( hbad );
+        }
+
+        /* Corrupt settings.dat count & 32-bit i386 GuidArray count=0x10000001 overflow hardening */
+        {
+            IStorageItem *li = NULL;
+            HSTRING lpath = NULL;
+            WCHAR dat_path[MAX_PATH * 2];
+            WCHAR *tail;
+            HANDLE hdat;
+            DWORD bw = 0;
+            unsigned int map_sz = 0;
+
+            IStorageFolder_QueryInterface( local_f, &IID_IStorageItem, (void **)&li );
+            IStorageItem_get_Path( li, &lpath );
+            wcscpy( dat_path, WindowsGetStringRawBuffer( lpath, NULL ) );
+            WindowsDeleteString( lpath );
+            IStorageItem_Release( li );
+
+            tail = wcsrchr( dat_path, '\\' );
+            ok( tail != NULL, "expected backslash in local_f path\n" );
+            if (tail)
+            {
+                wcscpy( tail, L"\\Settings\\local.dat" );
+
+                /* Case 1: Corrupt value_count = 0xFFFFFFFF -> ERROR_FILE_CORRUPT, no NULL deref */
+                {
+                    const UINT32 bad_cnt[4] = { 0x53444157u, 1u, 0u, 0xFFFFFFFFu };
+                    hdat = CreateFileW( dat_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+                    ok( hdat != INVALID_HANDLE_VALUE, "open local.dat failed\n" );
+                    WriteFile( hdat, bad_cnt, sizeof(bad_cnt), &bw, NULL );
+                    CloseHandle( hdat );
+
+                    hr = IMap_HSTRING_IInspectable_get_Size( vmap, &map_sz );
+                    ok( hr == HRESULT_FROM_WIN32(ERROR_FILE_CORRUPT), "corrupt count get_Size got %#lx\n", hr );
+                }
+
+                /* Case 2: Crafted GuidArray count = 0x10000001 (wraps 16B on 32-bit i386) -> E_FAIL, no OOB */
+                {
+                    BYTE buf[128];
+                    size_t off = 0;
+                    UINT32 u32;
+                    WCHAR wch = 'X';
+                    BYTE zeros[16] = {0};
+
+                    u32 = 0x53444157u; memcpy( buf + off, &u32, 4 ); off += 4; /* STORE_MAGIC */
+                    u32 = 1u;          memcpy( buf + off, &u32, 4 ); off += 4; /* STORE_VERSION */
+                    u32 = 0u;          memcpy( buf + off, &u32, 4 ); off += 4; /* root name len */
+                    u32 = 1u;          memcpy( buf + off, &u32, 4 ); off += 4; /* value_count = 1 */
+                    u32 = 1u;          memcpy( buf + off, &u32, 4 ); off += 4; /* key chars = 1 */
+                    memcpy( buf + off, &wch, 2 );                    off += 2; /* key = L"X" */
+                    u32 = 0u;          memcpy( buf + off, &u32, 4 ); off += 4; /* STORED_KIND_PROP */
+                    u32 = PropertyType_GuidArray; memcpy( buf + off, &u32, 4 ); off += 4;
+                    u32 = 20u;         memcpy( buf + off, &u32, 4 ); off += 4; /* payload_len = 4 + 16 */
+                    u32 = 0x10000001u; memcpy( buf + off, &u32, 4 ); off += 4; /* overflowing array count */
+                    memcpy( buf + off, zeros, 16 );                  off += 16;
+                    u32 = 0u;          memcpy( buf + off, &u32, 4 ); off += 4; /* child_count = 0 */
+
+                    hdat = CreateFileW( dat_path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+                    ok( hdat != INVALID_HANDLE_VALUE, "open local.dat for GuidArray failed\n" );
+                    WriteFile( hdat, buf, (DWORD)off, &bw, NULL );
+                    CloseHandle( hdat );
+
+                    k = make_hstr( L"X" );
+                    got = (void *)0xdeadbeef;
+                    hr = IMap_HSTRING_IInspectable_Lookup( vmap, k, &got );
+                    ok( hr == E_FAIL && !got, "32-bit GuidArray overflow Lookup got %#lx %p\n", hr, got );
+                    WindowsDeleteString( k );
+                }
+
+                DeleteFileW( dat_path );
+            }
+        }
     }
 
     /* Close ApplicationDataContainer -> RO_E_CLOSED */

@@ -118,14 +118,28 @@ static HRESULT make_hstring( const WCHAR *str, HSTRING *out )
 static HRESULT get_buffer_bytes( IBuffer *buffer, BYTE **data, UINT32 *capacity, UINT32 *length )
 {
     IBufferByteAccess *access;
+    UINT32 cap = 0, len = 0;
+    BYTE *ptr = NULL;
     HRESULT hr;
 
-    if (capacity && FAILED(hr = IBuffer_get_Capacity( buffer, capacity ))) return hr;
-    if (length && FAILED(hr = IBuffer_get_Length( buffer, length ))) return hr;
+    *data = NULL;
+    if (capacity) *capacity = 0;
+    if (length) *length = 0;
+    if (FAILED(hr = IBuffer_get_Capacity( buffer, &cap ))) return hr;
+    if (length)
+    {
+        if (FAILED(hr = IBuffer_get_Length( buffer, &len ))) return hr;
+        if (len > cap) return E_INVALIDARG;
+    }
     if (FAILED(hr = IBuffer_QueryInterface( buffer, &IID_IBufferByteAccess, (void **)&access ))) return hr;
-    hr = IBufferByteAccess_Buffer( access, data );
+    hr = IBufferByteAccess_Buffer( access, &ptr );
     IBufferByteAccess_Release( access );
-    return hr;
+    if (FAILED(hr)) return hr;
+    if (length && len && !ptr) return E_POINTER;
+    *data = ptr;
+    if (capacity) *capacity = cap;
+    if (length) *length = len;
+    return S_OK;
 }
 
 /* =========================================================================
@@ -318,7 +332,6 @@ static HRESULT internal_buffer_create( UINT32 capacity, BYTE *external_data, UIN
  * Generic WinRT Async Operation Implementation
  * ========================================================================= */
 
-#define ASYNC_STATUS_CLOSED 4
 #define HANDLER_UNSET ((void *)~(ULONG_PTR)0)
 
 enum async_kind
@@ -350,6 +363,9 @@ struct async_op
 
     CRITICAL_SECTION cs;
     AsyncStatus status;
+    BOOL finished;
+    BOOL cancel_requested;
+    BOOL closed;
     HRESULT error_code;
     IUnknown *completed_handler;
     IUnknown *progress_handler;
@@ -436,7 +452,7 @@ static void async_op_report_progress_u64( struct async_op *impl, UINT64 progress
     IUnknown *handler = NULL;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->progress_handler && impl->status == Started)
+    if (impl->progress_handler && !impl->finished && !impl->closed)
     {
         handler = impl->progress_handler;
         IUnknown_AddRef( handler );
@@ -457,14 +473,19 @@ static void async_op_finish( struct async_op *impl, HRESULT hr )
     AsyncStatus final_status;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Started)
+    if (!impl->finished)
     {
-        impl->error_code = hr;
-        impl->status = FAILED(hr) ? Error : Completed;
-    }
-    else if (impl->status == Canceled)
-    {
-        impl->error_code = E_ABORT;
+        if (impl->cancel_requested)
+        {
+            impl->status = Canceled;
+            impl->error_code = E_ABORT;
+        }
+        else
+        {
+            impl->error_code = hr;
+            impl->status = FAILED(hr) ? Error : Completed;
+        }
+        impl->finished = TRUE;
     }
     final_status = impl->status;
     if (impl->completed_handler && impl->completed_handler != HANDLER_UNSET)
@@ -567,7 +588,7 @@ static HRESULT async_op_put_completed_common( struct async_op *impl, IUnknown *h
     BOOL invoke_now = FALSE;
 
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else if (impl->completed_handler != HANDLER_UNSET)
         hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
@@ -577,7 +598,7 @@ static HRESULT async_op_put_completed_common( struct async_op *impl, IUnknown *h
         if (handler)
         {
             IUnknown_AddRef( handler );
-            if (impl->status != Started)
+            if (impl->finished)
             {
                 invoke_now = TRUE;
                 invoke_status = impl->status;
@@ -602,7 +623,7 @@ static HRESULT async_op_get_completed_common( struct async_op *impl, IUnknown **
     if (!handler) return E_POINTER;
     *handler = NULL;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else if (impl->completed_handler && impl->completed_handler != HANDLER_UNSET)
     {
@@ -619,7 +640,7 @@ static HRESULT async_op_put_progress_common( struct async_op *impl, IUnknown *ha
     HRESULT hr = S_OK;
 
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -640,7 +661,7 @@ static HRESULT async_op_get_progress_common( struct async_op *impl, IUnknown **h
     if (!handler) return E_POINTER;
     *handler = NULL;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else if (impl->progress_handler)
     {
@@ -695,7 +716,7 @@ static HRESULT WINAPI async_info_get_Id( IAsyncInfo *iface, UINT32 *id )
 
     if (!id) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED) hr = E_ILLEGAL_METHOD_CALL;
+    if (impl->closed) hr = E_ILLEGAL_METHOD_CALL;
     *id = impl->id;
     LeaveCriticalSection( &impl->cs );
     return hr;
@@ -708,8 +729,13 @@ static HRESULT WINAPI async_info_get_Status( IAsyncInfo *iface, AsyncStatus *sta
 
     if (!status) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED) hr = E_ILLEGAL_METHOD_CALL;
-    *status = impl->status;
+    if (impl->closed)
+    {
+        *status = Started;
+        hr = E_ILLEGAL_METHOD_CALL;
+    }
+    else
+        *status = impl->status;
     LeaveCriticalSection( &impl->cs );
     return hr;
 }
@@ -721,7 +747,7 @@ static HRESULT WINAPI async_info_get_ErrorCode( IAsyncInfo *iface, HRESULT *erro
 
     if (!error_code) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         *error_code = hr = E_ILLEGAL_METHOD_CALL;
     else
         *error_code = impl->error_code;
@@ -735,8 +761,8 @@ static HRESULT WINAPI async_info_Cancel( IAsyncInfo *iface )
     HRESULT hr = S_OK;
 
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_STATUS_CLOSED) hr = E_ILLEGAL_METHOD_CALL;
-    else if (impl->status == Started) impl->status = Canceled;
+    if (impl->closed) hr = E_ILLEGAL_METHOD_CALL;
+    else if (!impl->finished) impl->cancel_requested = TRUE;
     LeaveCriticalSection( &impl->cs );
     return hr;
 }
@@ -747,10 +773,10 @@ static HRESULT WINAPI async_info_Close( IAsyncInfo *iface )
     HRESULT hr = S_OK;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Started)
+    if (!impl->finished)
         hr = E_ILLEGAL_STATE_CHANGE;
-    else if ((int)impl->status != ASYNC_STATUS_CLOSED)
-        impl->status = (AsyncStatus)ASYNC_STATUS_CLOSED;
+    else
+        impl->closed = TRUE;
     LeaveCriticalSection( &impl->cs );
     return hr;
 }
@@ -789,7 +815,7 @@ static HRESULT WINAPI async_bool_GetResults( IAsyncOperation_boolean *iface, boo
     if (!results) return E_POINTER;
     *results = FALSE;
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Completed || impl->status == Error)
+    if (!impl->closed && (impl->status == Completed || impl->status == Error))
     {
         *results = impl->result.b;
         hr = impl->error_code;
@@ -843,7 +869,7 @@ static HRESULT WINAPI async_buf_u32_GetResults( IAsyncOperationWithProgress_IBuf
     if (!results) return E_POINTER;
     *results = NULL;
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Completed || impl->status == Error)
+    if (!impl->closed && (impl->status == Completed || impl->status == Error))
     {
         hr = impl->error_code;
         if (SUCCEEDED(hr) && impl->result.buf)
@@ -903,7 +929,7 @@ static HRESULT WINAPI async_u32_u32_GetResults( IAsyncOperationWithProgress_UINT
     if (!results) return E_POINTER;
     *results = 0;
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Completed || impl->status == Error)
+    if (!impl->closed && (impl->status == Completed || impl->status == Error))
     {
         *results = impl->result.u32;
         hr = impl->error_code;
@@ -959,7 +985,7 @@ static HRESULT WINAPI async_u64_u64_GetResults( IAsyncOperationWithProgress_UINT
     if (!results) return E_POINTER;
     *results = 0;
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Completed || impl->status == Error)
+    if (!impl->closed && (impl->status == Completed || impl->status == Error))
     {
         *results = impl->result.u64;
         hr = impl->error_code;
@@ -1016,6 +1042,7 @@ static HRESULT async_bool_completed_create( HRESULT result_hr, boolean value, IA
     impl->result.b = value;
     impl->error_code = result_hr;
     impl->status = FAILED(result_hr) ? Error : Completed;
+    impl->finished = TRUE;
     *out = &impl->main_iface.op_bool;
     return S_OK;
 }
@@ -1033,6 +1060,7 @@ static HRESULT async_buf_u32_completed_create( HRESULT result_hr, IBuffer *buf, 
     }
     impl->error_code = result_hr;
     impl->status = FAILED(result_hr) ? Error : Completed;
+    impl->finished = TRUE;
     *out = &impl->main_iface.op_buf_u32;
     return S_OK;
 }
@@ -1046,6 +1074,7 @@ static HRESULT async_u32_u32_completed_create( HRESULT result_hr, UINT32 value, 
     impl->result.u32 = value;
     impl->error_code = result_hr;
     impl->status = FAILED(result_hr) ? Error : Completed;
+    impl->finished = TRUE;
     *out = &impl->main_iface.op_u32_u32;
     return S_OK;
 }
@@ -1064,6 +1093,7 @@ static void CALLBACK async_tp_callback( TP_CALLBACK_INSTANCE *instance, void *ct
 struct sync_wait_handler
 {
     IUnknown IUnknown_iface; /* QI/AddRef/Release/Invoke match all WinRT completed handlers */
+    IUnknown *ftm;
     LONG ref;
     HANDLE event;
     AsyncStatus status;
@@ -1073,12 +1103,16 @@ struct sync_wait_handler
 static HRESULT WINAPI sync_wait_QueryInterface( IUnknown *iface, REFIID iid, void **out )
 {
     struct sync_wait_handler *impl = CONTAINING_RECORD( iface, struct sync_wait_handler, IUnknown_iface );
+
+    if (!out) return E_POINTER;
     if (IsEqualIID( iid, &IID_IUnknown ) || IsEqualIID( iid, &IID_IAgileObject ) || IsEqualIID( iid, &impl->iid ))
     {
         *out = iface;
         InterlockedIncrement( &impl->ref );
         return S_OK;
     }
+    if (IsEqualIID( iid, &IID_IMarshal ))
+        return query_ftm( &impl->IUnknown_iface, &impl->ftm, iid, out );
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -1095,6 +1129,8 @@ static ULONG WINAPI sync_wait_Release( IUnknown *iface )
     ULONG ref = InterlockedDecrement( &impl->ref );
     if (!ref)
     {
+        InterlockedIncrement( &impl->ref );
+        if (impl->ftm) IUnknown_Release( impl->ftm );
         if (impl->event) CloseHandle( impl->event );
         free( impl );
     }
@@ -1149,6 +1185,7 @@ static HRESULT sync_read_stream( IInputStream *src, IBuffer *buf, UINT32 count, 
 
     *out_buf = NULL;
     if (FAILED(hr = IInputStream_ReadAsync( src, buf, count, opts, &op ))) return hr;
+    if (!op) return E_POINTER;
     if (!(handler = sync_wait_handler_create( &IID_IAsyncOperationWithProgressCompletedHandler_IBuffer_UINT32 )))
     {
         IAsyncOperationWithProgress_IBuffer_UINT32_Release( op );
@@ -1174,6 +1211,7 @@ static HRESULT sync_write_stream( IOutputStream *dst, IBuffer *buf, UINT32 *out_
 
     *out_written = 0;
     if (FAILED(hr = IOutputStream_WriteAsync( dst, buf, &op ))) return hr;
+    if (!op) return E_POINTER;
     if (!(handler = sync_wait_handler_create( &IID_IAsyncOperationWithProgressCompletedHandler_UINT32_UINT32 )))
     {
         IAsyncOperationWithProgress_UINT32_UINT32_Release( op );
@@ -1199,6 +1237,7 @@ static HRESULT sync_flush_stream( IOutputStream *dst, boolean *out_flushed )
 
     if (out_flushed) *out_flushed = FALSE;
     if (FAILED(hr = IOutputStream_FlushAsync( dst, &op ))) return hr;
+    if (!op) return E_POINTER;
     if (!(handler = sync_wait_handler_create( &IID_IAsyncOperationCompletedHandler_boolean )))
     {
         IAsyncOperation_boolean_Release( op );
@@ -1271,15 +1310,11 @@ static HRESULT mem_backing_ensure_capacity( struct mem_backing *b, size_t needed
     return S_OK;
 }
 
-static HRESULT mem_backing_read( struct mem_backing *b, UINT64 *pos, IBuffer *buffer, UINT32 count )
+static HRESULT mem_backing_read_raw( struct mem_backing *b, UINT64 *pos, BYTE *dst, UINT32 count, UINT32 *out_read )
 {
-    UINT32 cap = 0, to_read;
-    BYTE *dst = NULL;
-    HRESULT hr;
+    UINT32 to_read;
 
-    if (FAILED(hr = get_buffer_bytes( buffer, &dst, &cap, NULL ))) return hr;
-    if (count > cap) return E_INVALIDARG;
-
+    *out_read = 0;
     AcquireSRWLockShared( &b->lock );
     if (*pos < b->size)
     {
@@ -1294,18 +1329,16 @@ static HRESULT mem_backing_read( struct mem_backing *b, UINT64 *pos, IBuffer *bu
     }
     ReleaseSRWLockShared( &b->lock );
 
-    return IBuffer_put_Length( buffer, to_read );
+    *out_read = to_read;
+    return S_OK;
 }
 
-static HRESULT mem_backing_write( struct mem_backing *b, UINT64 *pos, IBuffer *buffer, UINT32 *written )
+static HRESULT mem_backing_write_raw( struct mem_backing *b, UINT64 *pos, const BYTE *src, UINT32 len, UINT32 *written )
 {
-    UINT32 len = 0;
-    BYTE *src = NULL;
     UINT64 end_pos;
     HRESULT hr;
 
     *written = 0;
-    if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len ))) return hr;
     if (!len) return S_OK;
 
     end_pos = *pos + len;
@@ -1430,11 +1463,25 @@ static HRESULT WINAPI mem_sub_ReadAsync( IInputStream *iface, IBuffer *buffer, U
         InputStreamOptions options, IAsyncOperationWithProgress_IBuffer_UINT32 **operation )
 {
     struct mem_substream *impl = impl_from_mem_sub( iface );
+    UINT32 cap = 0, bytes_read = 0;
+    BYTE *dst = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+
+    hr = get_buffer_bytes( buffer, &dst, &cap, NULL );
+    if (SUCCEEDED(hr) && count > cap) hr = E_INVALIDARG;
+    else if (SUCCEEDED(hr) && count && !dst) hr = E_POINTER;
+    if (FAILED(hr))
+        return async_buf_u32_completed_create( hr, NULL, operation );
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -1442,9 +1489,10 @@ static HRESULT WINAPI mem_sub_ReadAsync( IInputStream *iface, IBuffer *buffer, U
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = mem_backing_read( impl->backing, &impl->pos, buffer, count );
+    hr = mem_backing_read_raw( impl->backing, &impl->pos, dst, count, &bytes_read );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
+    if (SUCCEEDED(hr)) hr = IBuffer_put_Length( buffer, bytes_read );
     return async_buf_u32_completed_create( hr, SUCCEEDED(hr) ? buffer : NULL, operation );
 }
 
@@ -1452,12 +1500,22 @@ static HRESULT WINAPI mem_sub_WriteAsync( IOutputStream *iface, IBuffer *buffer,
         IAsyncOperationWithProgress_UINT32_UINT32 **operation )
 {
     struct mem_substream *impl = impl_from_mem_sub( iface );
-    UINT32 written = 0;
+    UINT32 len = 0, written = 0;
+    BYTE *src = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+
+    if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len )))
+        return async_u32_u32_completed_create( hr, 0, operation );
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -1465,7 +1523,7 @@ static HRESULT WINAPI mem_sub_WriteAsync( IOutputStream *iface, IBuffer *buffer,
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = mem_backing_write( impl->backing, &impl->pos, buffer, &written );
+    hr = mem_backing_write_raw( impl->backing, &impl->pos, src, len, &written );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
     return async_u32_u32_completed_create( hr, written, operation );
@@ -1900,11 +1958,25 @@ static HRESULT WINAPI memory_stream_input_ReadAsync( IInputStream *iface, IBuffe
         InputStreamOptions options, IAsyncOperationWithProgress_IBuffer_UINT32 **operation )
 {
     struct memory_stream *impl = impl_from_mem_IInputStream( iface );
+    UINT32 cap = 0, bytes_read = 0;
+    BYTE *dst = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+
+    hr = get_buffer_bytes( buffer, &dst, &cap, NULL );
+    if (SUCCEEDED(hr) && count > cap) hr = E_INVALIDARG;
+    else if (SUCCEEDED(hr) && count && !dst) hr = E_POINTER;
+    if (FAILED(hr))
+        return async_buf_u32_completed_create( hr, NULL, operation );
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -1912,9 +1984,10 @@ static HRESULT WINAPI memory_stream_input_ReadAsync( IInputStream *iface, IBuffe
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = mem_backing_read( impl->backing, &impl->pos, buffer, count );
+    hr = mem_backing_read_raw( impl->backing, &impl->pos, dst, count, &bytes_read );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
+    if (SUCCEEDED(hr)) hr = IBuffer_put_Length( buffer, bytes_read );
     return async_buf_u32_completed_create( hr, SUCCEEDED(hr) ? buffer : NULL, operation );
 }
 
@@ -1969,12 +2042,22 @@ static HRESULT WINAPI memory_stream_output_WriteAsync( IOutputStream *iface, IBu
         IAsyncOperationWithProgress_UINT32_UINT32 **operation )
 {
     struct memory_stream *impl = impl_from_mem_IOutputStream( iface );
-    UINT32 written = 0;
+    UINT32 len = 0, written = 0;
+    BYTE *src = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+
+    if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len )))
+        return async_u32_u32_completed_create( hr, 0, operation );
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -1982,7 +2065,7 @@ static HRESULT WINAPI memory_stream_output_WriteAsync( IOutputStream *iface, IBu
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = mem_backing_write( impl->backing, &impl->pos, buffer, &written );
+    hr = mem_backing_write_raw( impl->backing, &impl->pos, src, len, &written );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
     return async_u32_u32_completed_create( hr, written, operation );
@@ -2158,16 +2241,14 @@ static void file_backing_release( struct file_backing *b, BOOL was_open )
     }
 }
 
-static HRESULT file_backing_read( struct file_backing *b, UINT64 *pos, IBuffer *buffer, UINT32 count )
+static HRESULT file_backing_read_raw( struct file_backing *b, UINT64 *pos, BYTE *dst, UINT32 count, UINT32 *out_read )
 {
-    UINT32 cap = 0;
-    BYTE *dst = NULL;
     LARGE_INTEGER li;
     DWORD bytes_read = 0;
     HRESULT hr;
 
-    if (FAILED(hr = get_buffer_bytes( buffer, &dst, &cap, NULL ))) return hr;
-    if (count > cap) return E_INVALIDARG;
+    *out_read = 0;
+    if (*pos > (UINT64)MAXLONGLONG) return E_INVALIDARG;
 
     AcquireSRWLockExclusive( &b->lock );
     if (b->handle == INVALID_HANDLE_VALUE)
@@ -2191,20 +2272,19 @@ static HRESULT file_backing_read( struct file_backing *b, UINT64 *pos, IBuffer *
     *pos += bytes_read;
     ReleaseSRWLockExclusive( &b->lock );
 
-    return IBuffer_put_Length( buffer, bytes_read );
+    *out_read = bytes_read;
+    return S_OK;
 }
 
-static HRESULT file_backing_write( struct file_backing *b, UINT64 *pos, IBuffer *buffer, UINT32 *written )
+static HRESULT file_backing_write_raw( struct file_backing *b, UINT64 *pos, const BYTE *src, UINT32 len, UINT32 *written )
 {
-    UINT32 len = 0;
-    BYTE *src = NULL;
     LARGE_INTEGER li;
     DWORD bytes_written = 0;
     HRESULT hr;
 
     *written = 0;
     if (!b->can_write) return E_ACCESSDENIED;
-    if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len ))) return hr;
+    if (*pos > (UINT64)MAXLONGLONG) return E_INVALIDARG;
     if (!len) return S_OK;
 
     AcquireSRWLockExclusive( &b->lock );
@@ -2348,11 +2428,23 @@ static HRESULT WINAPI file_sub_ReadAsync( IInputStream *iface, IBuffer *buffer, 
         InputStreamOptions options, IAsyncOperationWithProgress_IBuffer_UINT32 **operation )
 {
     struct file_substream *impl = impl_from_file_sub( iface );
+    UINT32 cap = 0, bytes_read = 0;
+    BYTE *dst = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+
+    if (FAILED(hr = get_buffer_bytes( buffer, &dst, &cap, NULL ))) return hr;
+    if (count > cap) return E_INVALIDARG;
+    if (count && !dst) return E_POINTER;
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -2360,9 +2452,10 @@ static HRESULT WINAPI file_sub_ReadAsync( IInputStream *iface, IBuffer *buffer, 
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = file_backing_read( impl->backing, &impl->pos, buffer, count );
+    hr = file_backing_read_raw( impl->backing, &impl->pos, dst, count, &bytes_read );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
+    if (SUCCEEDED(hr)) hr = IBuffer_put_Length( buffer, bytes_read );
     return async_buf_u32_completed_create( hr, SUCCEEDED(hr) ? buffer : NULL, operation );
 }
 
@@ -2370,12 +2463,22 @@ static HRESULT WINAPI file_sub_WriteAsync( IOutputStream *iface, IBuffer *buffer
         IAsyncOperationWithProgress_UINT32_UINT32 **operation )
 {
     struct file_substream *impl = impl_from_file_sub( iface );
-    UINT32 written = 0;
+    UINT32 len = 0, written = 0;
+    BYTE *src = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+    if (!impl->backing->can_write) return E_ACCESSDENIED;
+
+    if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len ))) return hr;
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -2383,7 +2486,7 @@ static HRESULT WINAPI file_sub_WriteAsync( IOutputStream *iface, IBuffer *buffer
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = file_backing_write( impl->backing, &impl->pos, buffer, &written );
+    hr = file_backing_write_raw( impl->backing, &impl->pos, src, len, &written );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
     return async_u32_u32_completed_create( hr, written, operation );
@@ -2669,6 +2772,7 @@ static HRESULT WINAPI file_stream_put_Size( IRandomAccessStream *iface, UINT64 v
     ReleaseSRWLockShared( &impl->pos_lock );
     if (closed) return RO_E_CLOSED;
     if (!impl->backing->can_write) return E_ACCESSDENIED;
+    if (value > (UINT64)MAXLONGLONG) return E_INVALIDARG;
 
     AcquireSRWLockExclusive( &impl->backing->lock );
     if (impl->backing->handle == INVALID_HANDLE_VALUE)
@@ -2760,17 +2864,28 @@ static HRESULT WINAPI file_stream_CloneStream( IRandomAccessStream *iface, IRand
 
 static HRESULT WINAPI file_stream_get_CanRead( IRandomAccessStream *iface, boolean *value )
 {
+    struct file_stream *impl = impl_from_file_IRandomAccessStream( iface );
+    BOOL closed;
+
     if (!value) return E_POINTER;
-    *value = TRUE;
-    return S_OK;
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    *value = !closed;
+    return closed ? RO_E_CLOSED : S_OK;
 }
 
 static HRESULT WINAPI file_stream_get_CanWrite( IRandomAccessStream *iface, boolean *value )
 {
     struct file_stream *impl = impl_from_file_IRandomAccessStream( iface );
+    BOOL closed;
+
     if (!value) return E_POINTER;
-    *value = impl->backing->can_write;
-    return S_OK;
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    *value = closed ? FALSE : impl->backing->can_write;
+    return closed ? RO_E_CLOSED : S_OK;
 }
 
 static const IRandomAccessStreamVtbl file_stream_vtbl =
@@ -2832,11 +2947,23 @@ static HRESULT WINAPI file_stream_input_ReadAsync( IInputStream *iface, IBuffer 
         InputStreamOptions options, IAsyncOperationWithProgress_IBuffer_UINT32 **operation )
 {
     struct file_stream *impl = impl_from_file_IInputStream( iface );
+    UINT32 cap = 0, bytes_read = 0;
+    BYTE *dst = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+
+    if (FAILED(hr = get_buffer_bytes( buffer, &dst, &cap, NULL ))) return hr;
+    if (count > cap) return E_INVALIDARG;
+    if (count && !dst) return E_POINTER;
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -2844,9 +2971,10 @@ static HRESULT WINAPI file_stream_input_ReadAsync( IInputStream *iface, IBuffer 
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    hr = file_backing_read( impl->backing, &impl->pos, buffer, count );
+    hr = file_backing_read_raw( impl->backing, &impl->pos, dst, count, &bytes_read );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
+    if (SUCCEEDED(hr)) hr = IBuffer_put_Length( buffer, bytes_read );
     return async_buf_u32_completed_create( hr, SUCCEEDED(hr) ? buffer : NULL, operation );
 }
 
@@ -2901,12 +3029,22 @@ static HRESULT WINAPI file_stream_output_WriteAsync( IOutputStream *iface, IBuff
         IAsyncOperationWithProgress_UINT32_UINT32 **operation )
 {
     struct file_stream *impl = impl_from_file_IOutputStream( iface );
-    UINT32 written = 0;
+    UINT32 len = 0, written = 0;
+    BYTE *src = NULL;
+    BOOL closed;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
+
+    AcquireSRWLockShared( &impl->pos_lock );
+    closed = impl->closed;
+    ReleaseSRWLockShared( &impl->pos_lock );
+    if (closed) return RO_E_CLOSED;
+    if (!impl->backing->can_write) return E_ACCESSDENIED;
+
+    if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len ))) return hr;
 
     AcquireSRWLockExclusive( &impl->pos_lock );
     if (impl->closed)
@@ -2914,12 +3052,7 @@ static HRESULT WINAPI file_stream_output_WriteAsync( IOutputStream *iface, IBuff
         ReleaseSRWLockExclusive( &impl->pos_lock );
         return RO_E_CLOSED;
     }
-    if (!impl->backing->can_write)
-    {
-        ReleaseSRWLockExclusive( &impl->pos_lock );
-        return E_ACCESSDENIED;
-    }
-    hr = file_backing_write( impl->backing, &impl->pos, buffer, &written );
+    hr = file_backing_write_raw( impl->backing, &impl->pos, src, len, &written );
     ReleaseSRWLockExclusive( &impl->pos_lock );
 
     return async_u32_u32_completed_create( hr, written, operation );
@@ -3155,12 +3288,30 @@ struct ras_over_stream
     IUnknown *ftm;
     LONG ref;
 
+    SRWLOCK lock;
     struct com_stream_backing *backing;
     BSOS_OPTIONS options;
+    BOOL can_read;
+    BOOL can_write;
     BOOL use_virtual_pos;
     UINT64 virtual_pos;
     BOOL closed;
 };
+
+static HRESULT ros_acquire_backing( struct ras_over_stream *impl, struct com_stream_backing **out )
+{
+    *out = NULL;
+    AcquireSRWLockShared( &impl->lock );
+    if (impl->closed || !impl->backing)
+    {
+        ReleaseSRWLockShared( &impl->lock );
+        return RO_E_CLOSED;
+    }
+    com_stream_backing_addref( impl->backing );
+    *out = impl->backing;
+    ReleaseSRWLockShared( &impl->lock );
+    return S_OK;
+}
 
 static inline struct ras_over_stream *impl_from_ros_IRandomAccessStream( IRandomAccessStream *iface )
 {
@@ -3277,19 +3428,21 @@ static HRESULT WINAPI ros_GetTrustLevel( IRandomAccessStream *iface, TrustLevel 
 static HRESULT WINAPI ros_get_Size( IRandomAccessStream *iface, UINT64 *value )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    struct com_stream_backing *backing = NULL;
     STATSTG stg = {0};
     HRESULT hr;
 
     if (!value) return E_POINTER;
     *value = 0;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else
-        hr = IStream_Stat( impl->backing->stream, &stg, STATFLAG_NONAME );
-    LeaveCriticalSection( &impl->backing->cs );
+        hr = IStream_Stat( backing->stream, &stg, STATFLAG_NONAME );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
     if (SUCCEEDED(hr)) *value = stg.cbSize.QuadPart;
     return hr;
 }
@@ -3297,43 +3450,53 @@ static HRESULT WINAPI ros_get_Size( IRandomAccessStream *iface, UINT64 *value )
 static HRESULT WINAPI ros_put_Size( IRandomAccessStream *iface, UINT64 value )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    struct com_stream_backing *backing = NULL;
     ULARGE_INTEGER uli;
     HRESULT hr;
 
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
-    if (!impl->backing->can_write) return E_ACCESSDENIED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
+    if (!backing->can_write)
+    {
+        com_stream_backing_release( backing );
+        return E_ACCESSDENIED;
+    }
 
     uli.QuadPart = value;
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else
-        hr = IStream_SetSize( impl->backing->stream, uli );
-    LeaveCriticalSection( &impl->backing->cs );
+        hr = IStream_SetSize( backing->stream, uli );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
     return hr;
 }
 
 static HRESULT ros_clone_at( struct ras_over_stream *impl, UINT64 position, IRandomAccessStream **out )
 {
+    struct com_stream_backing *backing = NULL;
     IStream *cloned = NULL;
     LARGE_INTEGER li;
     HRESULT hr;
 
     *out = NULL;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
+    if (position > (UINT64)MAXLONGLONG) return E_INVALIDARG;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
     {
-        LeaveCriticalSection( &impl->backing->cs );
+        LeaveCriticalSection( &backing->cs );
+        com_stream_backing_release( backing );
         return RO_E_CLOSED;
     }
-    hr = IStream_Clone( impl->backing->stream, &cloned );
+    hr = IStream_Clone( backing->stream, &cloned );
     if (SUCCEEDED(hr))
     {
         li.QuadPart = (LONGLONG)position;
         hr = IStream_Seek( cloned, li, STREAM_SEEK_SET, NULL );
-        LeaveCriticalSection( &impl->backing->cs );
+        LeaveCriticalSection( &backing->cs );
+        com_stream_backing_release( backing );
         if (SUCCEEDED(hr))
         {
             struct com_stream_backing *new_backing = com_stream_backing_create( cloned );
@@ -3357,15 +3520,18 @@ static HRESULT ros_clone_at( struct ras_over_stream *impl, UINT64 position, IRan
         {
             LARGE_INTEGER zero = {{0}};
             ULARGE_INTEGER cur = {{0}};
-            if (SUCCEEDED(IStream_Seek( impl->backing->stream, zero, STREAM_SEEK_CUR, &cur )))
+            if (SUCCEEDED(IStream_Seek( backing->stream, zero, STREAM_SEEK_CUR, &cur )))
                 impl->virtual_pos = cur.QuadPart;
             impl->use_virtual_pos = TRUE;
         }
-        LeaveCriticalSection( &impl->backing->cs );
-        return ras_over_stream_create_from_backing( impl->backing, impl->options, TRUE, position, out );
+        LeaveCriticalSection( &backing->cs );
+        hr = ras_over_stream_create_from_backing( backing, impl->options, TRUE, position, out );
+        com_stream_backing_release( backing );
+        return hr;
     }
 
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
     return hr;
 }
 
@@ -3386,13 +3552,17 @@ static HRESULT WINAPI ros_GetInputStreamAt( IRandomAccessStream *iface, UINT64 p
 static HRESULT WINAPI ros_GetOutputStreamAt( IRandomAccessStream *iface, UINT64 position, IOutputStream **stream )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    struct com_stream_backing *backing = NULL;
     IRandomAccessStream *cloned = NULL;
+    BOOL can_write;
     HRESULT hr;
 
     if (!stream) return E_POINTER;
     *stream = NULL;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
-    if (!impl->backing->can_write) return E_ACCESSDENIED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
+    can_write = backing->can_write;
+    com_stream_backing_release( backing );
+    if (!can_write) return E_ACCESSDENIED;
     if (FAILED(hr = ros_clone_at( impl, position, &cloned ))) return hr;
     hr = IRandomAccessStream_QueryInterface( cloned, &IID_IOutputStream, (void **)stream );
     IRandomAccessStream_Release( cloned );
@@ -3402,16 +3572,17 @@ static HRESULT WINAPI ros_GetOutputStreamAt( IRandomAccessStream *iface, UINT64 
 static HRESULT WINAPI ros_get_Position( IRandomAccessStream *iface, UINT64 *value )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    struct com_stream_backing *backing = NULL;
     LARGE_INTEGER zero = {{0}};
     ULARGE_INTEGER pos = {{0}};
     HRESULT hr;
 
     if (!value) return E_POINTER;
     *value = 0;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else if (impl->use_virtual_pos)
     {
@@ -3420,23 +3591,26 @@ static HRESULT WINAPI ros_get_Position( IRandomAccessStream *iface, UINT64 *valu
     }
     else
     {
-        hr = IStream_Seek( impl->backing->stream, zero, STREAM_SEEK_CUR, &pos );
+        hr = IStream_Seek( backing->stream, zero, STREAM_SEEK_CUR, &pos );
         if (SUCCEEDED(hr)) *value = pos.QuadPart;
     }
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
     return hr;
 }
 
 static HRESULT WINAPI ros_Seek( IRandomAccessStream *iface, UINT64 position )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    struct com_stream_backing *backing = NULL;
     LARGE_INTEGER li;
     HRESULT hr;
 
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
+    if (position > (UINT64)MAXLONGLONG) return E_INVALIDARG;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else if (impl->use_virtual_pos)
     {
@@ -3446,9 +3620,10 @@ static HRESULT WINAPI ros_Seek( IRandomAccessStream *iface, UINT64 position )
     else
     {
         li.QuadPart = (LONGLONG)position;
-        hr = IStream_Seek( impl->backing->stream, li, STREAM_SEEK_SET, NULL );
+        hr = IStream_Seek( backing->stream, li, STREAM_SEEK_SET, NULL );
     }
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
     return hr;
 }
 
@@ -3463,17 +3638,27 @@ static HRESULT WINAPI ros_CloneStream( IRandomAccessStream *iface, IRandomAccess
 static HRESULT WINAPI ros_get_CanRead( IRandomAccessStream *iface, boolean *value )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    BOOL closed;
+
     if (!value) return E_POINTER;
-    *value = impl->backing ? impl->backing->can_read : TRUE;
-    return S_OK;
+    AcquireSRWLockShared( &impl->lock );
+    closed = impl->closed;
+    *value = closed ? FALSE : impl->can_read;
+    ReleaseSRWLockShared( &impl->lock );
+    return closed ? RO_E_CLOSED : S_OK;
 }
 
 static HRESULT WINAPI ros_get_CanWrite( IRandomAccessStream *iface, boolean *value )
 {
     struct ras_over_stream *impl = impl_from_ros_IRandomAccessStream( iface );
+    BOOL closed;
+
     if (!value) return E_POINTER;
-    *value = impl->backing ? impl->backing->can_write : FALSE;
-    return S_OK;
+    AcquireSRWLockShared( &impl->lock );
+    closed = impl->closed;
+    *value = closed ? FALSE : impl->can_write;
+    ReleaseSRWLockShared( &impl->lock );
+    return closed ? RO_E_CLOSED : S_OK;
 }
 
 static const IRandomAccessStreamVtbl ros_vtbl =
@@ -3535,6 +3720,7 @@ static HRESULT WINAPI ros_input_ReadAsync( IInputStream *iface, IBuffer *buffer,
         InputStreamOptions options, IAsyncOperationWithProgress_IBuffer_UINT32 **operation )
 {
     struct ras_over_stream *impl = impl_from_ros_IInputStream( iface );
+    struct com_stream_backing *backing = NULL;
     UINT32 cap = 0;
     ULONG read_bytes = 0;
     BYTE *dst = NULL;
@@ -3543,33 +3729,51 @@ static HRESULT WINAPI ros_input_ReadAsync( IInputStream *iface, IBuffer *buffer,
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
 
     if (FAILED(hr = get_buffer_bytes( buffer, &dst, &cap, NULL )))
-        return async_buf_u32_completed_create( hr, NULL, operation );
+    {
+        com_stream_backing_release( backing );
+        return hr;
+    }
     if (count > cap)
-        return async_buf_u32_completed_create( E_INVALIDARG, NULL, operation );
+    {
+        com_stream_backing_release( backing );
+        return E_INVALIDARG;
+    }
+    if (count && !dst)
+    {
+        com_stream_backing_release( backing );
+        return E_POINTER;
+    }
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else
     {
+        hr = S_OK;
         if (impl->use_virtual_pos)
         {
-            LARGE_INTEGER li;
-            li.QuadPart = (LONGLONG)impl->virtual_pos;
-            hr = IStream_Seek( impl->backing->stream, li, STREAM_SEEK_SET, NULL );
+            if (impl->virtual_pos > (UINT64)MAXLONGLONG)
+                hr = E_INVALIDARG;
+            else
+            {
+                LARGE_INTEGER li;
+                li.QuadPart = (LONGLONG)impl->virtual_pos;
+                hr = IStream_Seek( backing->stream, li, STREAM_SEEK_SET, NULL );
+            }
         }
-        if (SUCCEEDED(hr))
+        if (SUCCEEDED(hr) && count)
         {
-            hr = IStream_Read( impl->backing->stream, dst, count, &read_bytes );
+            hr = IStream_Read( backing->stream, dst, count, &read_bytes );
             if (hr == S_FALSE) hr = S_OK;
             if (SUCCEEDED(hr) && impl->use_virtual_pos)
                 impl->virtual_pos += read_bytes;
         }
     }
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
 
     if (SUCCEEDED(hr)) hr = IBuffer_put_Length( buffer, read_bytes );
     return async_buf_u32_completed_create( hr, SUCCEEDED(hr) ? buffer : NULL, operation );
@@ -3626,6 +3830,7 @@ static HRESULT WINAPI ros_output_WriteAsync( IOutputStream *iface, IBuffer *buff
         IAsyncOperationWithProgress_UINT32_UINT32 **operation )
 {
     struct ras_over_stream *impl = impl_from_ros_IOutputStream( iface );
+    struct com_stream_backing *backing = NULL;
     UINT32 len = 0;
     ULONG written = 0;
     BYTE *src = NULL;
@@ -3634,31 +3839,45 @@ static HRESULT WINAPI ros_output_WriteAsync( IOutputStream *iface, IBuffer *buff
     if (!operation) return E_POINTER;
     *operation = NULL;
     if (!buffer) return E_POINTER;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
-    if (!impl->backing->can_write) return E_ACCESSDENIED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
+    if (!backing->can_write)
+    {
+        com_stream_backing_release( backing );
+        return E_ACCESSDENIED;
+    }
 
     if (FAILED(hr = get_buffer_bytes( buffer, &src, NULL, &len )))
-        return async_u32_u32_completed_create( hr, 0, operation );
+    {
+        com_stream_backing_release( backing );
+        return hr;
+    }
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else
     {
+        hr = S_OK;
         if (impl->use_virtual_pos)
         {
-            LARGE_INTEGER li;
-            li.QuadPart = (LONGLONG)impl->virtual_pos;
-            hr = IStream_Seek( impl->backing->stream, li, STREAM_SEEK_SET, NULL );
+            if (impl->virtual_pos > (UINT64)MAXLONGLONG)
+                hr = E_INVALIDARG;
+            else
+            {
+                LARGE_INTEGER li;
+                li.QuadPart = (LONGLONG)impl->virtual_pos;
+                hr = IStream_Seek( backing->stream, li, STREAM_SEEK_SET, NULL );
+            }
         }
         if (SUCCEEDED(hr) && len)
         {
-            hr = IStream_Write( impl->backing->stream, src, len, &written );
+            hr = IStream_Write( backing->stream, src, len, &written );
             if (SUCCEEDED(hr) && impl->use_virtual_pos)
                 impl->virtual_pos += written;
         }
     }
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
 
     return async_u32_u32_completed_create( hr, written, operation );
 }
@@ -3666,21 +3885,23 @@ static HRESULT WINAPI ros_output_WriteAsync( IOutputStream *iface, IBuffer *buff
 static HRESULT WINAPI ros_output_FlushAsync( IOutputStream *iface, IAsyncOperation_boolean **operation )
 {
     struct ras_over_stream *impl = impl_from_ros_IOutputStream( iface );
+    struct com_stream_backing *backing = NULL;
     HRESULT hr;
 
     if (!operation) return E_POINTER;
     *operation = NULL;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
 
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else
     {
-        hr = IStream_Commit( impl->backing->stream, STGC_DEFAULT );
+        hr = IStream_Commit( backing->stream, STGC_DEFAULT );
         if (hr == E_NOTIMPL) hr = S_OK;
     }
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
 
     return async_bool_completed_create( hr, SUCCEEDED(hr), operation );
 }
@@ -3738,18 +3959,15 @@ static HRESULT WINAPI ros_closable_Close( IClosable *iface )
     struct ras_over_stream *impl = impl_from_ros_IClosable( iface );
     struct com_stream_backing *backing = NULL;
 
-    if (!impl->closed && impl->backing)
+    AcquireSRWLockExclusive( &impl->lock );
+    if (!impl->closed)
     {
-        EnterCriticalSection( &impl->backing->cs );
-        if (!impl->closed)
-        {
-            impl->closed = TRUE;
-            backing = impl->backing;
-            impl->backing = NULL;
-        }
-        LeaveCriticalSection( &backing->cs );
-        if (backing) com_stream_backing_release( backing );
+        impl->closed = TRUE;
+        backing = impl->backing;
+        impl->backing = NULL;
     }
+    ReleaseSRWLockExclusive( &impl->lock );
+    if (backing) com_stream_backing_release( backing );
     return S_OK;
 }
 
@@ -3785,20 +4003,23 @@ static ULONG WINAPI ros_unwrap_Release( IRandomAccessStreamOverStreamUnwrap *ifa
 static HRESULT WINAPI ros_unwrap_GetUnderlyingStream( IRandomAccessStreamOverStreamUnwrap *iface, IStream **stream )
 {
     struct ras_over_stream *impl = impl_from_ros_IUnwrap( iface );
+    struct com_stream_backing *backing = NULL;
     HRESULT hr;
 
+    if (!stream) return E_POINTER;
     *stream = NULL;
-    if (impl->closed || !impl->backing) return RO_E_CLOSED;
-    EnterCriticalSection( &impl->backing->cs );
-    if (impl->closed || !impl->backing->stream)
+    if (FAILED(hr = ros_acquire_backing( impl, &backing ))) return hr;
+    EnterCriticalSection( &backing->cs );
+    if (!backing->stream)
         hr = RO_E_CLOSED;
     else
     {
-        *stream = impl->backing->stream;
+        *stream = backing->stream;
         IStream_AddRef( *stream );
         hr = S_OK;
     }
-    LeaveCriticalSection( &impl->backing->cs );
+    LeaveCriticalSection( &backing->cs );
+    com_stream_backing_release( backing );
     return hr;
 }
 
@@ -3823,9 +4044,12 @@ static HRESULT ras_over_stream_create_from_backing( struct com_stream_backing *b
     impl->IClosable_iface.lpVtbl = &ros_closable_vtbl;
     impl->IUnwrap_iface.lpVtbl = &ros_unwrap_vtbl;
     impl->ref = 1;
+    InitializeSRWLock( &impl->lock );
     impl->backing = backing;
     com_stream_backing_addref( backing );
     impl->options = options;
+    impl->can_read = backing->can_read;
+    impl->can_write = backing->can_write;
     impl->use_virtual_pos = use_virtual_pos;
     impl->virtual_pos = virtual_pos;
     module_lock();
@@ -3940,13 +4164,23 @@ static HRESULT WINAPI sor_Read( IStream *iface, void *pv, ULONG cb, ULONG *pcbRe
     hr = sync_read_stream( impl->input, buf, cb, InputStreamOptions_None, &res_buf );
     if (SUCCEEDED(hr) && res_buf)
     {
-        IBuffer_get_Length( res_buf, &read_len );
-        if (res_buf != buf && read_len)
+        hr = IBuffer_get_Length( res_buf, &read_len );
+        if (SUCCEEDED(hr) && read_len > cb)
+            hr = E_UNEXPECTED;
+        else if (SUCCEEDED(hr) && res_buf != buf && read_len)
         {
             BYTE *src = NULL;
-            if (SUCCEEDED(get_buffer_bytes( res_buf, &src, NULL, NULL )))
-                memcpy( pv, src, read_len );
+            UINT32 src_cap = 0, src_len = 0;
+            hr = get_buffer_bytes( res_buf, &src, &src_cap, &src_len );
+            if (SUCCEEDED(hr))
+            {
+                if (read_len > src_cap || !src)
+                    hr = E_UNEXPECTED;
+                else
+                    memcpy( pv, src, read_len );
+            }
         }
+        if (FAILED(hr)) read_len = 0;
         IBuffer_Release( res_buf );
     }
     IBuffer_Release( buf );
@@ -3977,8 +4211,7 @@ static HRESULT WINAPI sor_Write( IStream *iface, const void *pv, ULONG cb, ULONG
 static HRESULT WINAPI sor_Seek( IStream *iface, LARGE_INTEGER dlibMove, DWORD dwOrigin, ULARGE_INTEGER *plibNewPosition )
 {
     struct stream_over_ras *impl = impl_from_sor_IStream( iface );
-    UINT64 base = 0;
-    LONGLONG target;
+    UINT64 base = 0, target;
     HRESULT hr;
 
     switch (dwOrigin)
@@ -3996,10 +4229,20 @@ static HRESULT WINAPI sor_Seek( IStream *iface, LARGE_INTEGER dlibMove, DWORD dw
         return STG_E_INVALIDFUNCTION;
     }
 
-    target = (LONGLONG)base + dlibMove.QuadPart;
-    if (target < 0) return HRESULT_FROM_WIN32( ERROR_NEGATIVE_SEEK );
-    if (FAILED(hr = IRandomAccessStream_Seek( impl->ras, (UINT64)target ))) return hr;
-    if (plibNewPosition) plibNewPosition->QuadPart = (UINT64)target;
+    if (dlibMove.QuadPart < 0)
+    {
+        UINT64 mag = (UINT64)(-(dlibMove.QuadPart + 1)) + 1;
+        if (mag > base) return HRESULT_FROM_WIN32( ERROR_NEGATIVE_SEEK );
+        target = base - mag;
+    }
+    else
+    {
+        UINT64 add = (UINT64)dlibMove.QuadPart;
+        if (add > ~(UINT64)0 - base) return STG_E_SEEKERROR;
+        target = base + add;
+    }
+    if (FAILED(hr = IRandomAccessStream_Seek( impl->ras, target ))) return hr;
+    if (plibNewPosition) plibNewPosition->QuadPart = target;
     return S_OK;
 }
 
@@ -4207,13 +4450,13 @@ static HRESULT ras_copy_work( struct async_op *op )
     {
         IBuffer *res_buf = NULL;
         UINT32 to_read = chunk_size;
-        UINT32 got = 0, written = 0;
-        AsyncStatus status;
+        UINT32 got = 0, to_write = 0, written_total = 0;
+        BOOL canceled;
 
         EnterCriticalSection( &op->cs );
-        status = op->status;
+        canceled = op->cancel_requested;
         LeaveCriticalSection( &op->cs );
-        if (status == Canceled)
+        if (canceled)
         {
             hr = E_ABORT;
             break;
@@ -4221,12 +4464,13 @@ static HRESULT ras_copy_work( struct async_op *op )
 
         if (op->copy_has_limit)
         {
-            UINT64 rem = op->copy_limit - total;
-            if (!rem)
+            UINT64 rem;
+            if (total >= op->copy_limit)
             {
                 hr = S_OK;
                 break;
             }
+            rem = op->copy_limit - total;
             if (rem < to_read) to_read = (UINT32)rem;
         }
 
@@ -4235,19 +4479,81 @@ static HRESULT ras_copy_work( struct async_op *op )
         if (FAILED(hr)) break;
         if (!res_buf) break;
 
-        IBuffer_get_Length( res_buf, &got );
+        if (FAILED(hr = IBuffer_get_Length( res_buf, &got )))
+        {
+            IBuffer_Release( res_buf );
+            break;
+        }
         if (!got)
         {
             IBuffer_Release( res_buf );
             break;
         }
 
-        hr = sync_write_stream( op->copy_dst, res_buf, &written );
+        to_write = got;
+        if (op->copy_has_limit && to_write > to_read)
+            to_write = to_read;
+
+        if (to_write == got)
+        {
+            UINT32 written = 0;
+            hr = sync_write_stream( op->copy_dst, res_buf, &written );
+            if (SUCCEEDED(hr))
+            {
+                if (!written)
+                    hr = E_FAIL;
+                else
+                {
+                    if (written > to_write) written = to_write;
+                    written_total = written;
+                    total += written;
+                    async_op_report_progress_u64( op, total );
+                }
+            }
+        }
+
+        if (SUCCEEDED(hr) && written_total < to_write)
+        {
+            BYTE *src_ptr = NULL;
+            UINT32 src_cap = 0, src_len = 0;
+
+            hr = get_buffer_bytes( res_buf, &src_ptr, &src_cap, &src_len );
+            if (SUCCEEDED(hr) && (to_write > src_cap || !src_ptr))
+                hr = E_UNEXPECTED;
+            while (SUCCEEDED(hr) && written_total < to_write)
+            {
+                UINT32 rem_chunk = to_write - written_total;
+                IBuffer *slice = NULL;
+                UINT32 written = 0;
+
+                EnterCriticalSection( &op->cs );
+                canceled = op->cancel_requested;
+                LeaveCriticalSection( &op->cs );
+                if (canceled)
+                {
+                    hr = E_ABORT;
+                    break;
+                }
+
+                if (FAILED(hr = internal_buffer_create( rem_chunk, src_ptr + written_total, rem_chunk, &slice )))
+                    break;
+                hr = sync_write_stream( op->copy_dst, slice, &written );
+                IBuffer_Release( slice );
+                if (FAILED(hr)) break;
+                if (!written)
+                {
+                    hr = E_FAIL;
+                    break;
+                }
+                if (written > rem_chunk) written = rem_chunk;
+                written_total += written;
+                total += written;
+                async_op_report_progress_u64( op, total );
+            }
+        }
+
         IBuffer_Release( res_buf );
         if (FAILED(hr)) break;
-
-        total += written;
-        async_op_report_progress_u64( op, total );
     }
 
     IBuffer_Release( buf );
@@ -4342,13 +4648,16 @@ static HRESULT WINAPI memory_stream_factory_QueryInterface( IActivationFactory *
 static ULONG WINAPI memory_stream_factory_AddRef( IActivationFactory *iface )
 {
     struct memory_stream_factory *impl = impl_from_mem_factory( iface );
+    module_lock();
     return InterlockedIncrement( &impl->ref );
 }
 
 static ULONG WINAPI memory_stream_factory_Release( IActivationFactory *iface )
 {
     struct memory_stream_factory *impl = impl_from_mem_factory( iface );
-    return InterlockedDecrement( &impl->ref );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    module_unlock();
+    return ref;
 }
 
 static HRESULT WINAPI memory_stream_factory_GetIids( IActivationFactory *iface, ULONG *count, IID **iids )
@@ -4449,13 +4758,16 @@ static HRESULT WINAPI ras_factory_QueryInterface( IActivationFactory *iface, REF
 static ULONG WINAPI ras_factory_AddRef( IActivationFactory *iface )
 {
     struct ras_statics_factory *impl = impl_from_ras_factory( iface );
+    module_lock();
     return InterlockedIncrement( &impl->ref );
 }
 
 static ULONG WINAPI ras_factory_Release( IActivationFactory *iface )
 {
     struct ras_statics_factory *impl = impl_from_ras_factory( iface );
-    return InterlockedDecrement( &impl->ref );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    module_unlock();
+    return ref;
 }
 
 static HRESULT WINAPI ras_factory_GetIids( IActivationFactory *iface, ULONG *count, IID **iids )

@@ -73,17 +73,32 @@ static void file_backing_close_view( struct file_stream_backing *b )
 static HRESULT buffer_get_bytes( IBuffer *buffer, BYTE **out_ptr, UINT32 *out_cap, UINT32 *out_len )
 {
     IBufferByteAccess *access;
+    UINT32 cap = 0, len = 0;
+    BYTE *ptr = NULL;
     HRESULT hr;
 
-    if (out_cap && FAILED(hr = IBuffer_get_Capacity( buffer, out_cap )))
+    *out_ptr = NULL;
+    if (out_cap) *out_cap = 0;
+    if (out_len) *out_len = 0;
+    if (FAILED(hr = IBuffer_get_Capacity( buffer, &cap )))
         return hr;
-    if (out_len && FAILED(hr = IBuffer_get_Length( buffer, out_len )))
-        return hr;
+    if (out_len)
+    {
+        if (FAILED(hr = IBuffer_get_Length( buffer, &len )))
+            return hr;
+        if (len > cap)
+            return E_INVALIDARG;
+    }
     if (FAILED(hr = IBuffer_QueryInterface( buffer, &IID_IBufferByteAccess, (void **)&access )))
         return hr;
-    hr = IBufferByteAccess_Buffer( access, out_ptr );
+    hr = IBufferByteAccess_Buffer( access, &ptr );
     IBufferByteAccess_Release( access );
-    return hr;
+    if (FAILED(hr)) return hr;
+    if (out_len && len && !ptr) return E_POINTER;
+    *out_ptr = ptr;
+    if (out_cap) *out_cap = cap;
+    if (out_len) *out_len = len;
+    return S_OK;
 }
 
 static HRESULT file_backing_read_at( struct file_stream_backing *b, UINT64 *pos, IBuffer *buffer, UINT32 count )
@@ -97,6 +112,10 @@ static HRESULT file_backing_read_at( struct file_stream_backing *b, UINT64 *pos,
     if (FAILED(hr = buffer_get_bytes( buffer, &data, &cap, NULL )))
         return hr;
     if (count > cap)
+        return E_INVALIDARG;
+    if (count && !data)
+        return E_POINTER;
+    if (*pos > (UINT64)MAXLONGLONG)
         return E_INVALIDARG;
     if (!count)
     {
@@ -144,6 +163,8 @@ static HRESULT file_backing_write_at( struct file_stream_backing *b, UINT64 *pos
     if (!b->writable) return E_ACCESSDENIED;
     if (FAILED(hr = buffer_get_bytes( buffer, &data, NULL, &len )))
         return hr;
+    if (*pos > (UINT64)MAXLONGLONG)
+        return E_INVALIDARG;
     if (!len) return S_OK;
 
     EnterCriticalSection( &b->cs );
@@ -242,7 +263,10 @@ static HRESULT WINAPI file_substream_QueryInterface( IInputStream *iface, REFIID
         return S_OK;
     }
     if (IsEqualGUID( iid, &IID_IMarshal ))
-        return storage_query_ftm( &impl->ftm, (IUnknown *)&impl->IInputStream_iface, iid, out );
+    {
+        IUnknown *ctrl = impl->is_output ? (IUnknown *)&impl->IOutputStream_iface : (IUnknown *)&impl->IInputStream_iface;
+        return storage_query_ftm( &impl->ftm, ctrl, iid, out );
+    }
 
     *out = NULL;
     return E_NOINTERFACE;
@@ -623,6 +647,11 @@ static HRESULT WINAPI file_stream_put_Size( IRandomAccessStream *iface, UINT64 v
     {
         LeaveCriticalSection( &impl->cs );
         return E_ACCESSDENIED;
+    }
+    if (value > (UINT64)MAXLONGLONG)
+    {
+        LeaveCriticalSection( &impl->cs );
+        return E_INVALIDARG;
     }
 
     EnterCriticalSection( &impl->backing->cs );
@@ -1429,7 +1458,7 @@ static HRESULT WINAPI file_ras_statics_OpenWithOptionsAsync( IFileRandomAccessSt
         return E_INVALIDARG;
     if (sharing_options & ~(StorageOpenOptions_AllowOnlyReaders | StorageOpenOptions_AllowReadersAndWriters))
         return E_INVALIDARG;
-    if (open_disposition > FileOpenDisposition_TruncateExisting)
+    if ((UINT32)open_disposition > FileOpenDisposition_TruncateExisting)
         return E_INVALIDARG;
     if (open_disposition == FileOpenDisposition_TruncateExisting && access_mode != FileAccessMode_ReadWrite)
         return E_INVALIDARG;
@@ -1467,7 +1496,7 @@ static HRESULT WINAPI file_ras_statics_OpenTransactedWriteWithOptionsAsync( IFil
 
     if (open_options & ~(StorageOpenOptions_AllowOnlyReaders | StorageOpenOptions_AllowReadersAndWriters))
         return E_INVALIDARG;
-    if (open_disposition > FileOpenDisposition_TruncateExisting)
+    if ((UINT32)open_disposition > FileOpenDisposition_TruncateExisting)
         return E_INVALIDARG;
     if (FAILED(hr = storage_validate_absolute_path( file_path, &canon )))
         return hr;

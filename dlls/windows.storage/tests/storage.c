@@ -2252,6 +2252,225 @@ static void test_ApplicationUri(void)
     delete_tree( base );
 }
 
+static void test_review_hardening(void)
+{
+    IActivationFactory *af = NULL;
+    IStorageFolderStatics *folder_st = NULL;
+    IStorageFileStatics *file_st = NULL;
+    IFileRandomAccessStreamStatics *fras_st = NULL;
+    IAsyncOperation_StorageFolder *op_folder = NULL;
+    IAsyncOperation_StorageFile *op_file = NULL;
+    IAsyncOperation_IRandomAccessStream *op_ras = NULL;
+    IAsyncOperation_StorageStreamTransaction *op_tx = NULL;
+    IAsyncAction *act = NULL;
+    IStorageFolder *folder = NULL;
+    IStorageFile *file = NULL;
+    IStorageItem *item = NULL;
+    IRandomAccessStream *ras = NULL;
+    IOutputStream *sub_out = NULL;
+    IMarshal *marshal = NULL;
+    IUnknown *unk_out = NULL, *unk_marshal = NULL;
+    IAsyncInfo *ainfo = NULL;
+    AsyncStatus astatus = Completed;
+    WCHAR tmp[MAX_PATH], base[MAX_PATH], ext_dir[MAX_PATH + 8], ext_file[MAX_PATH + 8];
+    WCHAR target_dir[MAX_PATH], keep_file[MAX_PATH], link_dir[MAX_PATH], plain_file[MAX_PATH];
+    HSTRING hs;
+    HRESULT hr;
+
+    hr = get_activation_factory( L"Windows.Storage.StorageFolder", &af );
+    ok( hr == S_OK, "got %#lx\n", hr );
+    IActivationFactory_QueryInterface( af, &IID_IStorageFolderStatics, (void **)&folder_st );
+    IActivationFactory_Release( af );
+
+    hr = get_activation_factory( L"Windows.Storage.StorageFile", &af );
+    ok( hr == S_OK, "got %#lx\n", hr );
+    IActivationFactory_QueryInterface( af, &IID_IStorageFileStatics, (void **)&file_st );
+    IActivationFactory_Release( af );
+
+    hr = get_activation_factory( L"Windows.Storage.Streams.FileRandomAccessStream", &af );
+    ok( hr == S_OK, "got %#lx\n", hr );
+    IActivationFactory_QueryInterface( af, &IID_IFileRandomAccessStreamStatics, (void **)&fras_st );
+    IActivationFactory_Release( af );
+
+    /* 1. Device-namespace \\.\... rejection */
+    hs = make_hstr( L"\\\\.\\NUL" );
+    hr = IStorageFileStatics_GetFileFromPathAsync( file_st, hs, &op_file );
+    ok( hr == E_INVALIDARG && !op_file, "\\\\.\\NUL GetFile got %#lx %p\n", hr, op_file );
+    hr = IStorageFolderStatics_GetFolderFromPathAsync( folder_st, hs, &op_folder );
+    ok( hr == E_INVALIDARG && !op_folder, "\\\\.\\NUL GetFolder got %#lx %p\n", hr, op_folder );
+    WindowsDeleteString( hs );
+
+    hs = make_hstr( L"\\\\.\\PhysicalDrive0" );
+    hr = IStorageFileStatics_GetFileFromPathAsync( file_st, hs, &op_file );
+    ok( hr == E_INVALIDARG && !op_file, "\\\\.\\PhysicalDrive0 got %#lx\n", hr );
+    WindowsDeleteString( hs );
+
+    hs = make_hstr( L"\\\\.\\pipe\\testpipe" );
+    hr = IStorageFileStatics_GetFileFromPathAsync( file_st, hs, &op_file );
+    ok( hr == E_INVALIDARG && !op_file, "\\\\.\\pipe\\testpipe got %#lx\n", hr );
+    WindowsDeleteString( hs );
+
+    /* 2. Extended-length \\?\C:\... acceptance */
+    GetTempPathW( ARRAY_SIZE(tmp), tmp );
+    swprintf( base, ARRAY_SIZE(base), L"%swine_ws_hard_%lu", tmp, GetCurrentProcessId() );
+    delete_tree( base );
+    ok( CreateDirectoryW( base, NULL ), "mkdir base\n" );
+    swprintf( plain_file, ARRAY_SIZE(plain_file), L"%s\\ext.txt", base );
+    ok( write_raw_bytes( plain_file, "EXT", 3 ), "write ext.txt\n" );
+    swprintf( ext_dir, ARRAY_SIZE(ext_dir), L"\\\\?\\%s", base );
+    swprintf( ext_file, ARRAY_SIZE(ext_file), L"\\\\?\\%s", plain_file );
+
+    hs = make_hstr( ext_dir );
+    hr = IStorageFolderStatics_GetFolderFromPathAsync( folder_st, hs, &op_folder );
+    ok( hr == S_OK && op_folder != NULL, "\\\\?\\ GetFolderFromPathAsync got %#lx\n", hr );
+    if (op_folder)
+    {
+        ok( wait_async_info( op_folder ) == S_OK, "wait ext_dir failed\n" );
+        hr = IAsyncOperation_StorageFolder_GetResults( op_folder, &folder );
+        ok( hr == S_OK && folder != NULL, "\\\\?\\ GetFolder result got %#lx\n", hr );
+        if (folder) IStorageFolder_Release( folder );
+
+        /* Verify closed IAsyncInfo does not expose sentinel status 4 */
+        hr = IAsyncOperation_StorageFolder_QueryInterface( op_folder, &IID_IAsyncInfo, (void **)&ainfo );
+        ok( hr == S_OK, "QI IAsyncInfo got %#lx\n", hr );
+        hr = IAsyncInfo_Close( ainfo );
+        ok( hr == S_OK, "IAsyncInfo Close got %#lx\n", hr );
+        astatus = (AsyncStatus)0xdeadbeef;
+        hr = IAsyncInfo_get_Status( ainfo, &astatus );
+        ok( hr == E_ILLEGAL_METHOD_CALL && astatus != (AsyncStatus)4,
+            "closed get_Status got hr %#lx status %u\n", hr, astatus );
+        IAsyncInfo_Release( ainfo );
+        IAsyncOperation_StorageFolder_Release( op_folder );
+    }
+    WindowsDeleteString( hs );
+
+    hs = make_hstr( ext_file );
+    hr = IStorageFileStatics_GetFileFromPathAsync( file_st, hs, &op_file );
+    ok( hr == S_OK && op_file != NULL, "\\\\?\\ GetFileFromPathAsync got %#lx\n", hr );
+    if (op_file)
+    {
+        ok( wait_async_info( op_file ) == S_OK, "wait ext_file failed\n" );
+        hr = IAsyncOperation_StorageFile_GetResults( op_file, &file );
+        ok( hr == S_OK && file != NULL, "\\\\?\\ GetFile result got %#lx\n", hr );
+        if (file) IStorageFile_Release( file );
+        IAsyncOperation_StorageFile_Release( op_file );
+    }
+    WindowsDeleteString( hs );
+
+    /* 3. Root symlink StorageFolder::DeleteAsync MUST NOT wipe target directory */
+    swprintf( target_dir, ARRAY_SIZE(target_dir), L"%s\\real_target", base );
+    swprintf( keep_file, ARRAY_SIZE(keep_file), L"%s\\keep.txt", target_dir );
+    swprintf( link_dir, ARRAY_SIZE(link_dir), L"%s\\sym_link", base );
+    ok( CreateDirectoryW( target_dir, NULL ), "mkdir target_dir\n" );
+    ok( write_raw_bytes( keep_file, "SAFE", 4 ), "write keep.txt\n" );
+    if (CreateSymbolicLinkW( link_dir, target_dir, SYMBOLIC_LINK_FLAG_DIRECTORY ))
+    {
+        hs = make_hstr( link_dir );
+        hr = IStorageFolderStatics_GetFolderFromPathAsync( folder_st, hs, &op_folder );
+        ok( hr == S_OK && op_folder != NULL, "GetFolder(symlink) got %#lx\n", hr );
+        WindowsDeleteString( hs );
+        if (op_folder)
+        {
+            folder = NULL;
+            ok( wait_async_info( op_folder ) == S_OK, "wait symlink folder failed\n" );
+            hr = IAsyncOperation_StorageFolder_GetResults( op_folder, &folder );
+            ok( hr == S_OK && folder != NULL, "await symlink folder got %#lx\n", hr );
+            IAsyncOperation_StorageFolder_Release( op_folder );
+            if (folder)
+            {
+                IStorageFolder_QueryInterface( folder, &IID_IStorageItem, (void **)&item );
+                hr = IStorageItem_DeleteAsyncOverloadDefaultOptions( item, &act );
+                ok( hr == S_OK && act != NULL, "symlink DeleteAsync got %#lx\n", hr );
+                if (act)
+                {
+                    ok( wait_async_info( act ) == S_OK, "wait symlink delete failed\n" );
+                    hr = IAsyncAction_GetResults( act );
+                    ok( hr == S_OK, "symlink DeleteAsync res got %#lx\n", hr );
+                    IAsyncAction_Release( act );
+                }
+                IStorageItem_Release( item );
+                IStorageFolder_Release( folder );
+            }
+        }
+        ok( GetFileAttributesW( link_dir ) == INVALID_FILE_ATTRIBUTES, "symlink dir was not deleted\n" );
+        ok( GetFileAttributesW( target_dir ) != INVALID_FILE_ATTRIBUTES, "target dir was wrongly deleted!\n" );
+        ok( GetFileAttributesW( keep_file ) != INVALID_FILE_ATTRIBUTES, "target keep.txt was wrongly wiped!\n" );
+    }
+    else
+    {
+        skip( "CreateSymbolicLinkW unavailable (err %lu)\n", GetLastError() );
+    }
+
+    /* 4. Negative FileOpenDisposition rejected synchronously with E_INVALIDARG */
+    hs = make_hstr( plain_file );
+    op_ras = (void *)0xdeadbeef;
+    hr = IFileRandomAccessStreamStatics_OpenWithOptionsAsync( fras_st, hs, FileAccessMode_Read,
+            StorageOpenOptions_None, (FileOpenDisposition)-1, &op_ras );
+    ok( hr == E_INVALIDARG && !op_ras, "negative disp OpenWithOptionsAsync got %#lx %p\n", hr, op_ras );
+
+    op_tx = (void *)0xdeadbeef;
+    hr = IFileRandomAccessStreamStatics_OpenTransactedWriteWithOptionsAsync( fras_st, hs,
+            StorageOpenOptions_None, (FileOpenDisposition)-1, &op_tx );
+    ok( hr == E_INVALIDARG && !op_tx, "negative disp OpenTransactedWriteWithOptionsAsync got %#lx %p\n", hr, op_tx );
+
+    /* StorageStreamTransaction CreateAlways on existing directory -> E_ACCESSDENIED */
+    {
+        HSTRING hdir = make_hstr( target_dir );
+        IStorageStreamTransaction *tx = NULL;
+        hr = IFileRandomAccessStreamStatics_OpenTransactedWriteWithOptionsAsync( fras_st, hdir,
+                StorageOpenOptions_None, FileOpenDisposition_CreateAlways, &op_tx );
+        ok( hr == S_OK && op_tx != NULL, "tx on dir op got %#lx\n", hr );
+        if (op_tx)
+        {
+            ok( wait_async_info( op_tx ) == S_OK, "wait tx dir failed\n" );
+            hr = IAsyncOperation_StorageStreamTransaction_GetResults( op_tx, &tx );
+            ok( hr == E_ACCESSDENIED && !tx, "tx CreateAlways on dir got %#lx %p\n", hr, tx );
+            IAsyncOperation_StorageStreamTransaction_Release( op_tx );
+        }
+        WindowsDeleteString( hdir );
+    }
+
+    /* 5. file_substream IOutputStream FTM QI(IID_IUnknown) identity check */
+    hr = IFileRandomAccessStreamStatics_OpenAsync( fras_st, hs, FileAccessMode_ReadWrite, &op_ras );
+    ok( hr == S_OK && op_ras != NULL, "OpenAsync RW got %#lx\n", hr );
+    if (op_ras)
+    {
+        ok( wait_async_info( op_ras ) == S_OK, "wait OpenAsync RW failed\n" );
+        hr = IAsyncOperation_IRandomAccessStream_GetResults( op_ras, &ras );
+        ok( hr == S_OK && ras != NULL, "await ras got %#lx\n", hr );
+        IAsyncOperation_IRandomAccessStream_Release( op_ras );
+        if (ras)
+        {
+            hr = IRandomAccessStream_GetOutputStreamAt( ras, 0, &sub_out );
+            ok( hr == S_OK && sub_out != NULL, "GetOutputStreamAt got %#lx\n", hr );
+            if (sub_out)
+            {
+                hr = IOutputStream_QueryInterface( sub_out, &IID_IUnknown, (void **)&unk_out );
+                ok( hr == S_OK && unk_out != NULL, "sub_out QI IUnknown got %#lx\n", hr );
+                hr = IOutputStream_QueryInterface( sub_out, &IID_IMarshal, (void **)&marshal );
+                ok( hr == S_OK && marshal != NULL, "sub_out QI IMarshal got %#lx\n", hr );
+                if (marshal)
+                {
+                    hr = IMarshal_QueryInterface( marshal, &IID_IUnknown, (void **)&unk_marshal );
+                    ok( hr == S_OK && unk_marshal == unk_out,
+                        "FTM IUnknown identity mismatch: marshal=%p out=%p\n", unk_marshal, unk_out );
+                    if (unk_marshal) IUnknown_Release( unk_marshal );
+                    IMarshal_Release( marshal );
+                }
+                if (unk_out) IUnknown_Release( unk_out );
+                IOutputStream_Release( sub_out );
+            }
+            IRandomAccessStream_Release( ras );
+        }
+    }
+    WindowsDeleteString( hs );
+
+    delete_tree( base );
+    IFileRandomAccessStreamStatics_Release( fras_st );
+    IStorageFileStatics_Release( file_st );
+    IStorageFolderStatics_Release( folder_st );
+}
+
 START_TEST(storage)
 {
     int argc;
@@ -2276,6 +2495,7 @@ START_TEST(storage)
     test_KnownFolders_DataPaths();
     test_FileRandomAccessStream();
     test_ApplicationUri();
+    test_review_hardening();
 
     RoUninitialize();
 }

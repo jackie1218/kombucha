@@ -79,13 +79,25 @@ static HRESULT ensure_directory_recursive( const WCHAR *path )
     return S_OK;
 }
 
-static HRESULT delete_directory_children( const WCHAR *dir_path )
+static HRESULT delete_directory_children_depth( const WCHAR *dir_path, UINT32 depth )
 {
     WIN32_FIND_DATAW fd;
     HANDLE hfind;
+    DWORD attrs;
     size_t dir_len = wcslen( dir_path );
     WCHAR *pattern;
     HRESULT hr = S_OK;
+
+    if (depth > 64) return HRESULT_FROM_WIN32( ERROR_BUFFER_OVERFLOW );
+
+    attrs = GetFileAttributesW( dir_path );
+    if (attrs == INVALID_FILE_ATTRIBUTES)
+    {
+        DWORD err = GetLastError();
+        if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) return S_OK;
+        return HRESULT_FROM_WIN32( err );
+    }
+    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return S_OK;
 
     if (!(pattern = malloc( (dir_len + 4) * sizeof(WCHAR) ))) return E_OUTOFMEMORY;
     memcpy( pattern, dir_path, dir_len * sizeof(WCHAR) );
@@ -115,12 +127,13 @@ static HRESULT delete_directory_children( const WCHAR *dir_path )
             break;
         }
         swprintf( child, dir_len + name_len + 2, L"%s\\%s", dir_path, fd.cFileName );
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY)
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY) &&
+            !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
             SetFileAttributesW( child, fd.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY );
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
         {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
-                hr = delete_directory_children( child );
+                hr = delete_directory_children_depth( child, depth + 1 );
             if (SUCCEEDED(hr) && !RemoveDirectoryW( child ))
                 hr = HRESULT_FROM_WIN32( GetLastError() );
         }
@@ -136,6 +149,11 @@ static HRESULT delete_directory_children( const WCHAR *dir_path )
     return hr;
 }
 
+static HRESULT delete_directory_children( const WCHAR *dir_path )
+{
+    return delete_directory_children_depth( dir_path, 0 );
+}
+
 static WCHAR *join_path( const WCHAR *base, const WCHAR *sub )
 {
     size_t blen = wcslen( base ), slen = wcslen( sub );
@@ -148,15 +166,25 @@ static WCHAR *join_path( const WCHAR *base, const WCHAR *sub )
     return out;
 }
 
-static HANDLE lock_package_mutex( const WCHAR *pfn )
+static HRESULT lock_package_mutex( const WCHAR *pfn, HANDLE *out_mutex )
 {
     WCHAR name[256];
     HANDLE mutex;
+    DWORD wait;
 
+    *out_mutex = NULL;
     swprintf( name, ARRAY_SIZE(name), L"Local\\WineAppData_%s", pfn );
     mutex = CreateMutexW( NULL, FALSE, name );
-    if (mutex) WaitForSingleObject( mutex, INFINITE );
-    return mutex;
+    if (!mutex) return HRESULT_FROM_WIN32( GetLastError() );
+    wait = WaitForSingleObject( mutex, INFINITE );
+    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
+    {
+        DWORD err = GetLastError();
+        CloseHandle( mutex );
+        return err ? HRESULT_FROM_WIN32( err ) : E_FAIL;
+    }
+    *out_mutex = mutex;
+    return S_OK;
 }
 
 static void unlock_package_mutex( HANDLE mutex )
@@ -351,11 +379,18 @@ static BOOL manifest_parse_identity( const WCHAR *manifest_path, WCHAR *name, si
     return found;
 }
 
+static BOOL xml_tag_is_self_closing( const WCHAR *start, const WCHAR *gt )
+{
+    const WCHAR *q = gt;
+    while (q > start && (q[-1] == ' ' || q[-1] == '\t' || q[-1] == '\r' || q[-1] == '\n')) q--;
+    return q > start && q[-1] == '/';
+}
+
 static BOOL manifest_has_publisher_cache_folder( const WCHAR *pkg_root, const WCHAR *folder_name )
 {
     WCHAR *manifest_path, *xml;
     const WCHAR *p;
-    BOOL in_pub_cache = FALSE, found = FALSE;
+    BOOL in_pub_ext = FALSE, in_pub_cache = FALSE, found = FALSE;
 
     if (!pkg_root || !pkg_root[0]) return FALSE;
     if (!(manifest_path = join_path( pkg_root, L"AppxManifest.xml" ))) return FALSE;
@@ -366,6 +401,7 @@ static BOOL manifest_has_publisher_cache_folder( const WCHAR *pkg_root, const WC
     p = xml;
     while ((p = wcschr( p, '<' )))
     {
+        const WCHAR *after = NULL, *gt;
         p++;
         if (p[0] == '!' && p[1] == '-' && p[2] == '-')
         {
@@ -378,30 +414,48 @@ static BOOL manifest_has_publisher_cache_folder( const WCHAR *pkg_root, const WC
         {
             if (xml_local_tag_matches( p + 1, L"PublisherCacheFolders", NULL ))
                 in_pub_cache = FALSE;
+            else if (xml_local_tag_matches( p + 1, L"Extension", NULL ))
+            {
+                in_pub_cache = FALSE;
+                in_pub_ext = FALSE;
+            }
             continue;
         }
         if (*p == '?' || *p == '!') continue;
 
-        if (xml_local_tag_matches( p, L"PublisherCacheFolders", NULL ))
+        if (xml_local_tag_matches( p, L"Extension", &after ))
         {
-            in_pub_cache = TRUE;
-        }
-        else if (in_pub_cache)
-        {
-            const WCHAR *after = NULL, *gt;
-            if (xml_local_tag_matches( p, L"Folder", &after ))
+            WCHAR category[128];
+            gt = wcschr( after, '>' );
+            if (!gt) break;
+            if (!xml_tag_is_self_closing( after, gt ) &&
+                xml_extract_attr( after, gt, L"Category", category, ARRAY_SIZE(category) ) &&
+                CompareStringOrdinal( category, -1, L"windows.publisherCacheFolders", -1, TRUE ) == CSTR_EQUAL)
             {
-                WCHAR declared[260];
-                gt = wcschr( after, '>' );
-                if (gt && xml_extract_attr( after, gt, L"Name", declared, ARRAY_SIZE(declared) ))
-                {
-                    if (CompareStringOrdinal( declared, -1, folder_name, -1, TRUE ) == CSTR_EQUAL)
-                    {
-                        found = TRUE;
-                        break;
-                    }
-                }
+                in_pub_ext = TRUE;
             }
+            p = gt + 1;
+        }
+        else if (in_pub_ext && xml_local_tag_matches( p, L"PublisherCacheFolders", &after ))
+        {
+            gt = wcschr( after, '>' );
+            if (!gt) break;
+            if (!xml_tag_is_self_closing( after, gt ))
+                in_pub_cache = TRUE;
+            p = gt + 1;
+        }
+        else if (in_pub_cache && xml_local_tag_matches( p, L"Folder", &after ))
+        {
+            WCHAR declared[260];
+            gt = wcschr( after, '>' );
+            if (!gt) break;
+            if (xml_extract_attr( after, gt, L"Name", declared, ARRAY_SIZE(declared) ) &&
+                CompareStringOrdinal( declared, -1, folder_name, -1, TRUE ) == CSTR_EQUAL)
+            {
+                found = TRUE;
+                break;
+            }
+            p = gt + 1;
         }
     }
     free( xml );
@@ -652,6 +706,7 @@ struct folder_wait_handler
 
 static HRESULT WINAPI fwh_QueryInterface( IAsyncOperationCompletedHandler_StorageFolder *iface, REFIID iid, void **out )
 {
+    if (!out) return E_POINTER;
     if (IsEqualIID( iid, &IID_IUnknown ) || IsEqualIID( iid, &IID_IAgileObject ) ||
         IsEqualIID( iid, &IID_IAsyncOperationCompletedHandler_StorageFolder ))
     {
@@ -675,7 +730,7 @@ static ULONG WINAPI fwh_Release( IAsyncOperationCompletedHandler_StorageFolder *
     ULONG ref = InterlockedDecrement( &impl->ref );
     if (!ref)
     {
-        CloseHandle( impl->event );
+        if (impl->event) CloseHandle( impl->event );
         free( impl );
     }
     return ref;
@@ -724,7 +779,9 @@ static HRESULT open_storage_folder( const WCHAR *path, IStorageFolder **out )
                     h->iface.lpVtbl = &fwh_vtbl;
                     h->ref = 1;
                     h->event = CreateEventW( NULL, TRUE, FALSE, NULL );
-                    if (SUCCEEDED(hr = IAsyncOperation_StorageFolder_put_Completed( op, &h->iface )))
+                    if (!h->event)
+                        hr = HRESULT_FROM_WIN32( GetLastError() );
+                    else if (SUCCEEDED(hr = IAsyncOperation_StorageFolder_put_Completed( op, &h->iface )))
                     {
                         WaitForSingleObject( h->event, INFINITE );
                         hr = IAsyncOperation_StorageFolder_GetResults( op, out );
@@ -760,7 +817,6 @@ static HRESULT open_storage_folder( const WCHAR *path, IStorageFolder **out )
  * Async Operations: IAsyncAction & IAsyncOperation<ApplicationData*>
  * ========================================================================= */
 
-#define ASYNC_CLOSED 4
 #define HANDLER_UNSET ((void *)~(ULONG_PTR)0)
 
 struct ad_async_action;
@@ -776,6 +832,9 @@ struct ad_async_action
 
     CRITICAL_SECTION cs;
     AsyncStatus status;
+    BOOL finished;
+    BOOL cancel_requested;
+    BOOL closed;
     HRESULT error_code;
     IAsyncActionCompletedHandler *handler;
 
@@ -868,7 +927,7 @@ static HRESULT WINAPI ad_action_put_Completed( IAsyncAction *iface, IAsyncAction
     AsyncStatus status = Started;
 
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
+    if (impl->closed) hr = RO_E_CLOSED;
     else if (impl->handler != HANDLER_UNSET) hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
     else
     {
@@ -876,7 +935,7 @@ static HRESULT WINAPI ad_action_put_Completed( IAsyncAction *iface, IAsyncAction
         if (handler)
         {
             IAsyncActionCompletedHandler_AddRef( handler );
-            if (impl->status != Started)
+            if (impl->finished)
             {
                 invoke_now = TRUE;
                 status = impl->status;
@@ -902,7 +961,7 @@ static HRESULT WINAPI ad_action_get_Completed( IAsyncAction *iface, IAsyncAction
     if (!handler) return E_POINTER;
     *handler = NULL;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
+    if (impl->closed) hr = RO_E_CLOSED;
     else if (impl->handler && impl->handler != HANDLER_UNSET)
     {
         *handler = impl->handler;
@@ -918,8 +977,8 @@ static HRESULT WINAPI ad_action_GetResults( IAsyncAction *iface )
     HRESULT hr;
 
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
-    else if (impl->status == Started) hr = E_ILLEGAL_METHOD_CALL;
+    if (impl->closed) hr = RO_E_CLOSED;
+    else if (!impl->finished) hr = E_ILLEGAL_METHOD_CALL;
     else hr = impl->error_code;
     LeaveCriticalSection( &impl->cs );
     return hr;
@@ -937,38 +996,57 @@ DEFINE_IINSPECTABLE_( ad_action_info, IAsyncInfo, struct ad_async_action, impl_f
 static HRESULT WINAPI ad_action_info_get_Id( IAsyncInfo *iface, UINT32 *id )
 {
     struct ad_async_action *impl = impl_from_ad_action_info( iface );
+    HRESULT hr = S_OK;
+
     if (!id) return E_POINTER;
+    EnterCriticalSection( &impl->cs );
+    if (impl->closed) hr = E_ILLEGAL_METHOD_CALL;
     *id = impl->id;
-    return S_OK;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
 }
 
 static HRESULT WINAPI ad_action_info_get_Status( IAsyncInfo *iface, AsyncStatus *status )
 {
     struct ad_async_action *impl = impl_from_ad_action_info( iface );
+    HRESULT hr = S_OK;
+
     if (!status) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    *status = impl->status;
+    if (impl->closed)
+    {
+        *status = Started;
+        hr = E_ILLEGAL_METHOD_CALL;
+    }
+    else
+        *status = impl->status;
     LeaveCriticalSection( &impl->cs );
-    return S_OK;
+    return hr;
 }
 
 static HRESULT WINAPI ad_action_info_get_ErrorCode( IAsyncInfo *iface, HRESULT *error_code )
 {
     struct ad_async_action *impl = impl_from_ad_action_info( iface );
+    HRESULT hr = S_OK;
+
     if (!error_code) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    *error_code = impl->error_code;
+    if (impl->closed)
+        *error_code = hr = E_ILLEGAL_METHOD_CALL;
+    else
+        *error_code = impl->error_code;
     LeaveCriticalSection( &impl->cs );
-    return S_OK;
+    return hr;
 }
 
 static HRESULT WINAPI ad_action_info_Cancel( IAsyncInfo *iface )
 {
     struct ad_async_action *impl = impl_from_ad_action_info( iface );
     HRESULT hr = S_OK;
+
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
-    else if (impl->status == Started) impl->status = Canceled;
+    if (impl->closed) hr = RO_E_CLOSED;
+    else if (!impl->finished) impl->cancel_requested = TRUE;
     LeaveCriticalSection( &impl->cs );
     return hr;
 }
@@ -977,9 +1055,10 @@ static HRESULT WINAPI ad_action_info_Close( IAsyncInfo *iface )
 {
     struct ad_async_action *impl = impl_from_ad_action_info( iface );
     HRESULT hr = S_OK;
+
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Started) hr = E_ILLEGAL_STATE_CHANGE;
-    else impl->status = (AsyncStatus)ASYNC_CLOSED;
+    if (!impl->finished) hr = E_ILLEGAL_STATE_CHANGE;
+    else impl->closed = TRUE;
     LeaveCriticalSection( &impl->cs );
     return hr;
 }
@@ -1002,10 +1081,19 @@ static void CALLBACK ad_action_tp_cb( TP_CALLBACK_INSTANCE *inst, void *ctx, TP_
     hr = impl->work_fn( impl );
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == Started)
+    if (!impl->finished)
     {
-        impl->error_code = hr;
-        impl->status = FAILED(hr) ? Error : Completed;
+        if (impl->cancel_requested)
+        {
+            impl->status = Canceled;
+            impl->error_code = E_ABORT;
+        }
+        else
+        {
+            impl->error_code = hr;
+            impl->status = FAILED(hr) ? Error : Completed;
+        }
+        impl->finished = TRUE;
     }
     status = impl->status;
     if (impl->handler && impl->handler != HANDLER_UNSET)
@@ -1068,6 +1156,7 @@ struct ad_async_get_for_user
     UINT32 id;
     CRITICAL_SECTION cs;
     AsyncStatus status;
+    BOOL closed;
     HRESULT error_code;
     IApplicationData *result;
     IAsyncOperationCompletedHandler_ApplicationData *handler;
@@ -1150,7 +1239,7 @@ static HRESULT WINAPI ad_op_put_Completed( IAsyncOperation_ApplicationData *ifac
     AsyncStatus status = Started;
 
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
+    if (impl->closed) hr = RO_E_CLOSED;
     else if (impl->handler != HANDLER_UNSET) hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
     else
     {
@@ -1184,7 +1273,7 @@ static HRESULT WINAPI ad_op_get_Completed( IAsyncOperation_ApplicationData *ifac
     if (!handler) return E_POINTER;
     *handler = NULL;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
+    if (impl->closed) hr = RO_E_CLOSED;
     else if (impl->handler && impl->handler != HANDLER_UNSET)
     {
         *handler = impl->handler;
@@ -1202,7 +1291,7 @@ static HRESULT WINAPI ad_op_GetResults( IAsyncOperation_ApplicationData *iface, 
     if (!results) return E_POINTER;
     *results = NULL;
     EnterCriticalSection( &impl->cs );
-    if ((int)impl->status == ASYNC_CLOSED) hr = RO_E_CLOSED;
+    if (impl->closed) hr = RO_E_CLOSED;
     else if (impl->status == Started) hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -1229,41 +1318,65 @@ DEFINE_IINSPECTABLE_( ad_op_info, IAsyncInfo, struct ad_async_get_for_user, impl
 static HRESULT WINAPI ad_op_info_get_Id( IAsyncInfo *iface, UINT32 *id )
 {
     struct ad_async_get_for_user *impl = impl_from_ad_op_info( iface );
+    HRESULT hr = S_OK;
+
     if (!id) return E_POINTER;
+    EnterCriticalSection( &impl->cs );
+    if (impl->closed) hr = E_ILLEGAL_METHOD_CALL;
     *id = impl->id;
-    return S_OK;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
 }
 
 static HRESULT WINAPI ad_op_info_get_Status( IAsyncInfo *iface, AsyncStatus *status )
 {
     struct ad_async_get_for_user *impl = impl_from_ad_op_info( iface );
+    HRESULT hr = S_OK;
+
     if (!status) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    *status = impl->status;
+    if (impl->closed)
+    {
+        *status = Started;
+        hr = E_ILLEGAL_METHOD_CALL;
+    }
+    else
+        *status = impl->status;
     LeaveCriticalSection( &impl->cs );
-    return S_OK;
+    return hr;
 }
 
 static HRESULT WINAPI ad_op_info_get_ErrorCode( IAsyncInfo *iface, HRESULT *error_code )
 {
     struct ad_async_get_for_user *impl = impl_from_ad_op_info( iface );
+    HRESULT hr = S_OK;
+
     if (!error_code) return E_POINTER;
     EnterCriticalSection( &impl->cs );
-    *error_code = impl->error_code;
+    if (impl->closed)
+        *error_code = hr = E_ILLEGAL_METHOD_CALL;
+    else
+        *error_code = impl->error_code;
     LeaveCriticalSection( &impl->cs );
-    return S_OK;
+    return hr;
 }
 
 static HRESULT WINAPI ad_op_info_Cancel( IAsyncInfo *iface )
 {
-    return S_OK;
+    struct ad_async_get_for_user *impl = impl_from_ad_op_info( iface );
+    HRESULT hr = S_OK;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->closed) hr = RO_E_CLOSED;
+    LeaveCriticalSection( &impl->cs );
+    return hr;
 }
 
 static HRESULT WINAPI ad_op_info_Close( IAsyncInfo *iface )
 {
     struct ad_async_get_for_user *impl = impl_from_ad_op_info( iface );
     EnterCriticalSection( &impl->cs );
-    impl->status = (AsyncStatus)ASYNC_CLOSED;
+    impl->closed = TRUE;
     LeaveCriticalSection( &impl->cs );
     return S_OK;
 }
@@ -1287,7 +1400,9 @@ struct set_version_request
     LONG ref;
     UINT32 current_version;
     UINT32 desired_version;
+    CRITICAL_SECTION cs;
     LONG pending_deferrals;
+    BOOL handler_done;
     HANDLE all_done_event;
 };
 
@@ -1369,8 +1484,10 @@ static HRESULT WINAPI deferral_Complete( ISetVersionDeferral *iface )
     struct set_version_deferral *impl = impl_from_deferral( iface );
     if (InterlockedCompareExchange( &impl->completed, 1, 0 ) == 0)
     {
-        if (InterlockedDecrement( &impl->req->pending_deferrals ) == 0)
+        EnterCriticalSection( &impl->req->cs );
+        if (--impl->req->pending_deferrals == 0)
             SetEvent( impl->req->all_done_event );
+        LeaveCriticalSection( &impl->req->cs );
     }
     return S_OK;
 }
@@ -1419,6 +1536,7 @@ static ULONG WINAPI svreq_Release( ISetVersionRequest *iface )
         InterlockedIncrement( &impl->ref );
         if (impl->all_done_event) CloseHandle( impl->all_done_event );
         if (impl->ftm) IUnknown_Release( impl->ftm );
+        DeleteCriticalSection( &impl->cs );
         free( impl );
         appdata_module_unlock();
     }
@@ -1466,13 +1584,26 @@ static HRESULT WINAPI svreq_GetDeferral( ISetVersionRequest *iface, ISetVersionD
 
     if (!deferral) return E_INVALIDARG;
     *deferral = NULL;
-    if (!(def = calloc( 1, sizeof(*def) ))) return E_OUTOFMEMORY;
+
+    EnterCriticalSection( &impl->cs );
+    if (impl->handler_done)
+    {
+        LeaveCriticalSection( &impl->cs );
+        return E_ILLEGAL_METHOD_CALL;
+    }
+    if (!(def = calloc( 1, sizeof(*def) )))
+    {
+        LeaveCriticalSection( &impl->cs );
+        return E_OUTOFMEMORY;
+    }
     def->ISetVersionDeferral_iface.lpVtbl = &deferral_vtbl;
     def->ref = 1;
     def->req = impl;
     ISetVersionRequest_AddRef( iface );
-    InterlockedIncrement( &impl->pending_deferrals );
+    impl->pending_deferrals++;
     ResetEvent( impl->all_done_event );
+    LeaveCriticalSection( &impl->cs );
+
     appdata_module_lock();
     *deferral = &def->ISetVersionDeferral_iface;
     return S_OK;
@@ -1489,15 +1620,23 @@ static const ISetVersionRequestVtbl svreq_vtbl =
  * Version Persistence
  * ========================================================================= */
 
-static UINT32 read_persisted_version( const WCHAR *settings_dir, const WCHAR *pfn )
+static LONG version_tmp_seq = 0;
+
+static HRESULT read_persisted_version( const WCHAR *settings_dir, const WCHAR *pfn, UINT32 *out_ver )
 {
     WCHAR *path;
-    HANDLE mutex, hfile;
+    HANDLE mutex = NULL, hfile;
     UINT32 ver = 0;
     DWORD read = 0;
+    HRESULT hr;
 
-    if (!(path = join_path( settings_dir, L"version.dat" ))) return 0;
-    mutex = lock_package_mutex( pfn );
+    *out_ver = 0;
+    if (!(path = join_path( settings_dir, L"version.dat" ))) return E_OUTOFMEMORY;
+    if (FAILED(hr = lock_package_mutex( pfn, &mutex )))
+    {
+        free( path );
+        return hr;
+    }
     hfile = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
     if (hfile != INVALID_HANDLE_VALUE)
@@ -1506,39 +1645,83 @@ static UINT32 read_persisted_version( const WCHAR *settings_dir, const WCHAR *pf
             ver = 0;
         CloseHandle( hfile );
     }
+    else
+    {
+        DWORD err = GetLastError();
+        if (err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND)
+            hr = HRESULT_FROM_WIN32( err );
+    }
     unlock_package_mutex( mutex );
     free( path );
-    return ver;
+    if (SUCCEEDED(hr)) *out_ver = ver;
+    return hr;
 }
 
 static HRESULT write_persisted_version( const WCHAR *settings_dir, const WCHAR *pfn, UINT32 version )
 {
     WCHAR *path, *tmp;
-    HANDLE mutex, hfile;
-    DWORD written = 0;
+    HANDLE mutex = NULL, hfile = INVALID_HANDLE_VALUE;
     HRESULT hr;
+    int attempt;
 
     if (FAILED(hr = ensure_directory_recursive( settings_dir ))) return hr;
     if (!(path = join_path( settings_dir, L"version.dat" ))) return E_OUTOFMEMORY;
-    if (!(tmp = malloc( (wcslen( path ) + 32) * sizeof(WCHAR) )))
+    if (!(tmp = malloc( (wcslen( path ) + 48) * sizeof(WCHAR) )))
     {
         free( path );
         return E_OUTOFMEMORY;
     }
-    swprintf( tmp, wcslen( path ) + 32, L"%s.tmp.%lu.%lu", path, GetCurrentProcessId(), GetCurrentThreadId() );
 
-    mutex = lock_package_mutex( pfn );
-    hfile = CreateFileW( tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+    if (FAILED(hr = lock_package_mutex( pfn, &mutex )))
+    {
+        free( tmp );
+        free( path );
+        return hr;
+    }
+    for (attempt = 0; attempt < 16; attempt++)
+    {
+        LONG seq = InterlockedIncrement( &version_tmp_seq );
+        swprintf( tmp, wcslen( path ) + 48, L"%s.tmp.%lu.%lu.%ld", path,
+                  GetCurrentProcessId(), GetCurrentThreadId(), seq );
+        hfile = CreateFileW( tmp, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                             FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL );
+        if (hfile != INVALID_HANDLE_VALUE) break;
+        if (GetLastError() != ERROR_FILE_EXISTS)
+        {
+            hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+    }
     if (hfile == INVALID_HANDLE_VALUE)
     {
-        hr = HRESULT_FROM_WIN32( GetLastError() );
+        if (SUCCEEDED(hr)) hr = HRESULT_FROM_WIN32( ERROR_FILE_EXISTS );
     }
     else
     {
-        if (!WriteFile( hfile, &version, sizeof(version), &written, NULL ) || written != sizeof(version))
-            hr = HRESULT_FROM_WIN32( GetLastError() );
-        else
-            hr = S_OK;
+        const BYTE *src = (const BYTE *)&version;
+        DWORD off = 0;
+        hr = S_OK;
+        while (off < sizeof(version))
+        {
+            DWORD written = 0;
+            if (!WriteFile( hfile, src + off, (DWORD)sizeof(version) - off, &written, NULL ))
+            {
+                DWORD err = GetLastError();
+                hr = err ? HRESULT_FROM_WIN32( err ) : E_FAIL;
+                break;
+            }
+            if (!written)
+            {
+                hr = E_FAIL;
+                break;
+            }
+            off += written;
+        }
+        if (SUCCEEDED(hr) && !FlushFileBuffers( hfile ))
+        {
+            DWORD err = GetLastError();
+            hr = err ? HRESULT_FROM_WIN32( err ) : E_FAIL;
+        }
         CloseHandle( hfile );
         if (SUCCEEDED(hr) && !MoveFileExW( tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH ))
             hr = HRESULT_FROM_WIN32( GetLastError() );
@@ -1699,8 +1882,7 @@ static HRESULT WINAPI application_data_get_Version( IApplicationData *iface, UIN
 
     if (!value) return E_INVALIDARG;
     if (appdata_is_closed( impl )) return RO_E_CLOSED;
-    *value = read_persisted_version( impl->settings_dir, impl->pkg.pfn );
-    return S_OK;
+    return read_persisted_version( impl->settings_dir, impl->pkg.pfn, value );
 }
 
 struct set_version_ctx
@@ -1722,25 +1904,35 @@ static HRESULT set_version_work( struct ad_async_action *act )
 {
     struct set_version_ctx *ctx = act->ctx;
     struct set_version_request *req;
+    UINT32 cur_ver = 0;
     HRESULT hr;
+
+    if (FAILED(hr = read_persisted_version( ctx->ad->settings_dir, ctx->ad->pkg.pfn, &cur_ver )))
+        return hr;
 
     if (!(req = calloc( 1, sizeof(*req) ))) return E_OUTOFMEMORY;
     req->ISetVersionRequest_iface.lpVtbl = &svreq_vtbl;
     req->ref = 1;
-    req->current_version = read_persisted_version( ctx->ad->settings_dir, ctx->ad->pkg.pfn );
+    req->current_version = cur_ver;
     req->desired_version = ctx->desired_version;
     req->pending_deferrals = 1; /* represents handler invocation itself */
+    InitializeCriticalSection( &req->cs );
     req->all_done_event = CreateEventW( NULL, TRUE, FALSE, NULL );
     if (!req->all_done_event)
     {
+        DWORD err = GetLastError();
+        DeleteCriticalSection( &req->cs );
         free( req );
-        return HRESULT_FROM_WIN32( GetLastError() );
+        return HRESULT_FROM_WIN32( err );
     }
     appdata_module_lock();
 
     hr = IApplicationDataSetVersionHandler_Invoke( ctx->handler, &req->ISetVersionRequest_iface );
-    if (InterlockedDecrement( &req->pending_deferrals ) == 0)
+    EnterCriticalSection( &req->cs );
+    req->handler_done = TRUE;
+    if (--req->pending_deferrals == 0)
         SetEvent( req->all_done_event );
+    LeaveCriticalSection( &req->cs );
 
     if (SUCCEEDED(hr))
     {
@@ -2006,11 +2198,13 @@ static HRESULT WINAPI application_data_SignalDataChanged( IApplicationData *ifac
 
     if (snap)
     {
+        IApplicationData_AddRef( iface );
         for (i = 0; i < count; i++)
         {
             ITypedEventHandler_ApplicationData_IInspectable_Invoke( snap[i], iface, NULL );
             ITypedEventHandler_ApplicationData_IInspectable_Release( snap[i] );
         }
+        IApplicationData_Release( iface );
         free( snap );
     }
     return S_OK;
@@ -2077,20 +2271,46 @@ static BOOL validate_publisher_folder_name( HSTRING folder_name, const WCHAR **o
     BOOL has_null = FALSE;
 
     if (!folder_name) return FALSE;
-    if (SUCCEEDED(WindowsStringHasEmbeddedNull( folder_name, &has_null )) && has_null) return FALSE;
+    if (FAILED(WindowsStringHasEmbeddedNull( folder_name, &has_null )) || has_null) return FALSE;
     s = WindowsGetStringRawBuffer( folder_name, &len );
     if (!s || !len || len > 255) return FALSE;
+    if (s[0] == ' ' || s[len - 1] == ' ' || s[len - 1] == '.') return FALSE;
     if (!wcscmp( s, L"." ) || !wcscmp( s, L".." )) return FALSE;
     for (i = 0; i < len; i++)
     {
         WCHAR c = s[i];
-        if (c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' ||
+        if (c < 0x20 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' ||
             c == '"' || c == '<' || c == '>' || c == '|')
             return FALSE;
         if (c == '.' && i + 1 < len && s[i + 1] == '.') return FALSE;
     }
     *out_buf = s;
     return TRUE;
+}
+
+static BOOL verify_strict_child_path( const WCHAR *parent_dir, const WCHAR *child_path )
+{
+    HANDLE hparent, hchild;
+    WCHAR parent_final[MAX_PATH * 4], child_final[MAX_PATH * 4];
+    DWORD plen, clen;
+
+    hparent = CreateFileW( parent_dir, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
+    if (hparent == INVALID_HANDLE_VALUE) return FALSE;
+    plen = GetFinalPathNameByHandleW( hparent, parent_final, ARRAY_SIZE(parent_final), FILE_NAME_NORMALIZED );
+    CloseHandle( hparent );
+    if (!plen || plen >= ARRAY_SIZE(parent_final)) return FALSE;
+
+    hchild = CreateFileW( child_path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                          NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL );
+    if (hchild == INVALID_HANDLE_VALUE) return FALSE;
+    clen = GetFinalPathNameByHandleW( hchild, child_final, ARRAY_SIZE(child_final), FILE_NAME_NORMALIZED );
+    CloseHandle( hchild );
+    if (!clen || clen >= ARRAY_SIZE(child_final)) return FALSE;
+
+    while (plen > 0 && parent_final[plen - 1] == '\\') parent_final[--plen] = 0;
+    if (clen <= plen || child_final[plen] != '\\') return FALSE;
+    return CompareStringOrdinal( parent_final, (int)plen, child_final, (int)plen, TRUE ) == CSTR_EQUAL;
 }
 
 static HRESULT resolve_publisher_cache_path( struct application_data *impl, HSTRING folder_name, WCHAR **out_path )
@@ -2109,16 +2329,27 @@ static HRESULT resolve_publisher_cache_path( struct application_data *impl, HSTR
     free( pub_base );
     if (!pub_dir) return E_OUTOFMEMORY;
     full_path = join_path( pub_dir, name );
-    free( pub_dir );
-    if (!full_path) return E_OUTOFMEMORY;
+    if (!full_path)
+    {
+        free( pub_dir );
+        return E_OUTOFMEMORY;
+    }
 
     declared = manifest_has_publisher_cache_folder( impl->pkg.pkg_root, name );
     attrs = GetFileAttributesW( full_path );
     if (!declared && (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)))
     {
+        free( pub_dir );
         free( full_path );
         return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
     }
+    if (attrs != INVALID_FILE_ATTRIBUTES && !verify_strict_child_path( pub_dir, full_path ))
+    {
+        free( pub_dir );
+        free( full_path );
+        return E_ACCESSDENIED;
+    }
+    free( pub_dir );
 
     *out_path = full_path;
     return S_OK;
@@ -2340,13 +2571,16 @@ static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID 
 static ULONG WINAPI factory_AddRef( IActivationFactory *iface )
 {
     struct application_data_statics *impl = impl_from_IActivationFactory( iface );
+    appdata_module_lock();
     return InterlockedIncrement( &impl->ref );
 }
 
 static ULONG WINAPI factory_Release( IActivationFactory *iface )
 {
     struct application_data_statics *impl = impl_from_IActivationFactory( iface );
-    return InterlockedDecrement( &impl->ref );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    appdata_module_unlock();
+    return ref;
 }
 
 static HRESULT WINAPI factory_GetIids( IActivationFactory *iface, ULONG *iid_count, IID **iids )

@@ -140,12 +140,18 @@ static void container_node_free( struct container_node *node )
     UINT32 i;
     if (!node) return;
     free( node->name );
-    for (i = 0; i < node->value_count; i++)
-        stored_entry_clear( &node->values[i] );
-    free( node->values );
-    for (i = 0; i < node->child_count; i++)
-        container_node_free( node->children[i] );
-    free( node->children );
+    if (node->values)
+    {
+        for (i = 0; i < node->value_count; i++)
+            stored_entry_clear( &node->values[i] );
+        free( node->values );
+    }
+    if (node->children)
+    {
+        for (i = 0; i < node->child_count; i++)
+            container_node_free( node->children[i] );
+        free( node->children );
+    }
     free( node );
 }
 
@@ -173,7 +179,7 @@ static BOOL validate_key( HSTRING hkey, const WCHAR **out_str )
     BOOL has_null = FALSE;
 
     if (!hkey) return FALSE;
-    if (SUCCEEDED(WindowsStringHasEmbeddedNull( hkey, &has_null )) && has_null) return FALSE;
+    if (FAILED(WindowsStringHasEmbeddedNull( hkey, &has_null )) || has_null) return FALSE;
     s = WindowsGetStringRawBuffer( hkey, &len );
     if (!s || !len || len > MAX_KEY_CHARS) return FALSE;
     *out_str = s;
@@ -187,7 +193,7 @@ static BOOL validate_container_path( HSTRING hpath, const WCHAR **out_str, UINT3
     BOOL has_null = FALSE;
 
     if (!hpath) return FALSE;
-    if (SUCCEEDED(WindowsStringHasEmbeddedNull( hpath, &has_null )) && has_null) return FALSE;
+    if (FAILED(WindowsStringHasEmbeddedNull( hpath, &has_null )) || has_null) return FALSE;
     s = WindowsGetStringRawBuffer( hpath, &len );
     if (!s || !len) return FALSE;
     if (s[0] == '\\' || s[len - 1] == '\\') return FALSE;
@@ -240,11 +246,21 @@ struct byte_buf
 static BOOL bb_append( struct byte_buf *bb, const void *src, size_t n )
 {
     if (!n) return TRUE;
+    if (n > ~(size_t)0 - bb->len) return FALSE;
     if (bb->len + n > bb->cap)
     {
-        size_t new_cap = bb->cap ? bb->cap * 2 : 256;
+        size_t needed = bb->len + n;
+        size_t new_cap = bb->cap ? bb->cap : 256;
         BYTE *nb;
-        while (new_cap < bb->len + n) new_cap *= 2;
+        while (new_cap < needed)
+        {
+            if (new_cap > (~(size_t)0) / 2)
+            {
+                new_cap = needed;
+                break;
+            }
+            new_cap *= 2;
+        }
         if (!(nb = realloc( bb->data, new_cap ))) return FALSE;
         bb->data = nb;
         bb->cap = new_cap;
@@ -286,13 +302,15 @@ static BOOL br_read_u32( struct byte_reader *br, UINT32 *out )
     return br_read( br, out, sizeof(*out) );
 }
 
-static BOOL br_read_wstr( struct byte_reader *br, WCHAR **out )
+static BOOL br_read_wstr_len( struct byte_reader *br, WCHAR **out, UINT32 *out_len )
 {
     UINT32 chars = 0;
     WCHAR *s;
 
+    *out = NULL;
+    if (out_len) *out_len = 0;
     if (!br_read_u32( br, &chars )) return FALSE;
-    if (chars > 65536 || (size_t)chars * sizeof(WCHAR) > br->len - br->pos) return FALSE;
+    if (chars > 65536 || chars > (br->len - br->pos) / sizeof(WCHAR)) return FALSE;
     if (!(s = malloc( ((size_t)chars + 1) * sizeof(WCHAR) ))) return FALSE;
     if (chars && !br_read( br, s, (size_t)chars * sizeof(WCHAR) ))
     {
@@ -301,7 +319,13 @@ static BOOL br_read_wstr( struct byte_reader *br, WCHAR **out )
     }
     s[chars] = 0;
     *out = s;
+    if (out_len) *out_len = chars;
     return TRUE;
+}
+
+static BOOL br_read_wstr( struct byte_reader *br, WCHAR **out )
+{
+    return br_read_wstr_len( br, out, NULL );
 }
 
 /* =========================================================================
@@ -485,12 +509,14 @@ static HRESULT serialize_property_value( IPropertyValue *pv, PropertyType *out_t
         UINT32 count = 0; \
         elem_type *arr = NULL; \
         if (FAILED(hr = getter( pv, &count, &arr ))) return hr; \
-        if ((size_t)count * sizeof(elem_type) > MAX_VALUE_BYTES) \
+        if (count > MAX_VALUE_BYTES / sizeof(elem_type)) \
         { \
             CoTaskMemFree( arr ); \
             return HRESULT_FROM_WIN32( ERROR_STATE_SETTING_VALUE_SIZE_LIMIT_EXCEEDED ); \
         } \
-        if (!bb_append_u32( &bb, count ) || !bb_append( &bb, arr, (size_t)count * sizeof(elem_type) )) \
+        if (count && !arr) \
+            return E_INVALIDARG; \
+        if (!bb_append_u32( &bb, count ) || (count && !bb_append( &bb, arr, (size_t)count * sizeof(elem_type) ))) \
         { \
             CoTaskMemFree( arr ); \
             free( bb.data ); \
@@ -524,6 +550,13 @@ static HRESULT serialize_property_value( IPropertyValue *pv, PropertyType *out_t
         UINT32 count = 0, i;
         HSTRING *arr = NULL;
         if (FAILED(hr = IPropertyValue_GetStringArray( pv, &count, &arr ))) return hr;
+        if (count > MAX_VALUE_BYTES / sizeof(UINT32))
+        {
+            for (i = 0; i < count; i++) WindowsDeleteString( arr[i] );
+            CoTaskMemFree( arr );
+            return HRESULT_FROM_WIN32( ERROR_STATE_SETTING_VALUE_SIZE_LIMIT_EXCEEDED );
+        }
+        if (count && !arr) return E_INVALIDARG;
         if (!bb_append_u32( &bb, count ))
         {
             for (i = 0; i < count; i++) WindowsDeleteString( arr[i] );
@@ -535,7 +568,17 @@ static HRESULT serialize_property_value( IPropertyValue *pv, PropertyType *out_t
         {
             UINT32 slen = 0;
             const WCHAR *raw = WindowsGetStringRawBuffer( arr[i], &slen );
-            if (!bb_append_u32( &bb, slen ) || !bb_append( &bb, raw, (size_t)slen * sizeof(WCHAR) ))
+            if (slen > MAX_VALUE_BYTES / sizeof(WCHAR) ||
+                bb.len > MAX_VALUE_BYTES + sizeof(UINT32) ||
+                sizeof(UINT32) + (size_t)slen * sizeof(WCHAR) > (MAX_VALUE_BYTES + sizeof(UINT32)) - bb.len)
+            {
+                UINT32 j;
+                for (j = 0; j < count; j++) WindowsDeleteString( arr[j] );
+                CoTaskMemFree( arr );
+                free( bb.data );
+                return HRESULT_FROM_WIN32( ERROR_STATE_SETTING_VALUE_SIZE_LIMIT_EXCEEDED );
+            }
+            if (!bb_append_u32( &bb, slen ) || (slen && !bb_append( &bb, raw, (size_t)slen * sizeof(WCHAR) )))
             {
                 UINT32 j;
                 for (j = 0; j < count; j++) WindowsDeleteString( arr[j] );
@@ -645,9 +688,10 @@ static HRESULT deserialize_property_value( PropertyType type, const BYTE *data, 
     case PropertyType_String:
     {
         WCHAR *s = NULL;
+        UINT32 slen = 0;
         HSTRING h = NULL;
-        if (!br_read_wstr( &br, &s )) { hr = E_FAIL; break; }
-        hr = WindowsCreateString( s, wcslen( s ), &h );
+        if (!br_read_wstr_len( &br, &s, &slen )) { hr = E_FAIL; break; }
+        hr = WindowsCreateString( s, slen, &h );
         free( s );
         if (SUCCEEDED(hr))
         {
@@ -697,14 +741,18 @@ static HRESULT deserialize_property_value( PropertyType type, const BYTE *data, 
     case ptype: \
     { \
         UINT32 count = 0; \
+        elem_type dummy; \
         elem_type *arr = NULL; \
-        if (!br_read_u32( &br, &count ) || (size_t)count * sizeof(elem_type) > br.len - br.pos) { hr = E_FAIL; break; } \
+        memset( &dummy, 0, sizeof(dummy) ); \
+        if (!br_read_u32( &br, &count ) || \
+            count > MAX_VALUE_BYTES / sizeof(elem_type) || \
+            count > (br.len - br.pos) / sizeof(elem_type)) { hr = E_FAIL; break; } \
         if (count) \
         { \
             if (!(arr = malloc( (size_t)count * sizeof(elem_type) ))) { hr = E_OUTOFMEMORY; break; } \
             br_read( &br, arr, (size_t)count * sizeof(elem_type) ); \
         } \
-        hr = creator( statics, count, arr, out ); \
+        hr = creator( statics, count, arr ? arr : &dummy, out ); \
         free( arr ); \
         break; \
     }
@@ -731,19 +779,21 @@ static HRESULT deserialize_property_value( PropertyType type, const BYTE *data, 
     case PropertyType_StringArray:
     {
         UINT32 count = 0, i;
+        HSTRING dummy = NULL;
         HSTRING *arr = NULL;
-        if (!br_read_u32( &br, &count ) || count > 16384) { hr = E_FAIL; break; }
+        if (!br_read_u32( &br, &count ) || count > MAX_VALUE_BYTES / sizeof(UINT32)) { hr = E_FAIL; break; }
         if (count && !(arr = calloc( count, sizeof(HSTRING) ))) { hr = E_OUTOFMEMORY; break; }
         hr = S_OK;
         for (i = 0; i < count; i++)
         {
             WCHAR *s = NULL;
-            if (!br_read_wstr( &br, &s )) { hr = E_FAIL; break; }
-            hr = WindowsCreateString( s, wcslen( s ), &arr[i] );
+            UINT32 slen = 0;
+            if (!br_read_wstr_len( &br, &s, &slen )) { hr = E_FAIL; break; }
+            hr = WindowsCreateString( s, slen, &arr[i] );
             free( s );
             if (FAILED(hr)) break;
         }
-        if (SUCCEEDED(hr)) hr = IPropertyValueStatics_CreateStringArray( statics, count, arr, out );
+        if (SUCCEEDED(hr)) hr = IPropertyValueStatics_CreateStringArray( statics, count, arr ? arr : &dummy, out );
         for (i = 0; i < count; i++) WindowsDeleteString( arr[i] );
         free( arr );
         break;
@@ -789,11 +839,16 @@ static HRESULT serialize_inspectable_entry( const WCHAR *key, IInspectable *valu
             size_t total = 0;
             UINT32 i;
             for (i = 0; i < out->sub_count; i++)
-                total += (wcslen( out->sub_entries[i].key ) + 1) * sizeof(WCHAR) + out->sub_entries[i].payload_len + 16;
-            if (total > MAX_COMPOSITE_BYTES)
             {
-                stored_entry_clear( out );
-                return HRESULT_FROM_WIN32( ERROR_STATE_SETTING_VALUE_SIZE_LIMIT_EXCEEDED );
+                size_t key_bytes = (wcslen( out->sub_entries[i].key ) + 1) * sizeof(WCHAR) + 16;
+                if (out->sub_entries[i].payload_len > MAX_COMPOSITE_BYTES ||
+                    key_bytes > MAX_COMPOSITE_BYTES - out->sub_entries[i].payload_len ||
+                    key_bytes + out->sub_entries[i].payload_len > MAX_COMPOSITE_BYTES - total)
+                {
+                    stored_entry_clear( out );
+                    return HRESULT_FROM_WIN32( ERROR_STATE_SETTING_VALUE_SIZE_LIMIT_EXCEEDED );
+                }
+                total += key_bytes + out->sub_entries[i].payload_len;
             }
         }
         return S_OK;
@@ -871,13 +926,17 @@ static BOOL deserialize_entry( struct byte_reader *br, struct stored_entry *e, U
     }
     else if (e->kind == STORED_KIND_COMPOSITE && depth == 0)
     {
-        if (!br_read_u32( br, &e->sub_count )) goto fail;
-        if (e->sub_count > 4096) goto fail;
-        if (e->sub_count)
+        UINT32 sub_count = 0;
+        if (!br_read_u32( br, &sub_count )) goto fail;
+        if (sub_count > 4096) goto fail;
+        if (sub_count)
         {
-            if (!(e->sub_entries = calloc( e->sub_count, sizeof(*e->sub_entries) ))) goto fail;
-            for (i = 0; i < e->sub_count; i++)
+            if (!(e->sub_entries = calloc( sub_count, sizeof(*e->sub_entries) ))) goto fail;
+            for (i = 0; i < sub_count; i++)
+            {
                 if (!deserialize_entry( br, &e->sub_entries[i], depth + 1 )) goto fail;
+                e->sub_count = i + 1;
+            }
         }
     }
     else goto fail;
@@ -905,24 +964,30 @@ static BOOL serialize_node( struct byte_buf *bb, const struct container_node *no
 static struct container_node *deserialize_node( struct byte_reader *br, UINT32 depth )
 {
     struct container_node *node;
-    UINT32 i;
+    UINT32 i, vcount = 0, ccount = 0;
 
     if (depth > MAX_DEPTH + 1) return NULL;
     if (!(node = calloc( 1, sizeof(*node) ))) return NULL;
     if (!br_read_wstr( br, &node->name )) goto fail;
-    if (!br_read_u32( br, &node->value_count ) || node->value_count > 16384) goto fail;
-    if (node->value_count)
+    if (!br_read_u32( br, &vcount ) || vcount > 16384) goto fail;
+    if (vcount)
     {
-        if (!(node->values = calloc( node->value_count, sizeof(*node->values) ))) goto fail;
-        for (i = 0; i < node->value_count; i++)
+        if (!(node->values = calloc( vcount, sizeof(*node->values) ))) goto fail;
+        for (i = 0; i < vcount; i++)
+        {
             if (!deserialize_entry( br, &node->values[i], 0 )) goto fail;
+            node->value_count = i + 1;
+        }
     }
-    if (!br_read_u32( br, &node->child_count ) || node->child_count > 4096) goto fail;
-    if (node->child_count)
+    if (!br_read_u32( br, &ccount ) || ccount > 4096) goto fail;
+    if (ccount)
     {
-        if (!(node->children = calloc( node->child_count, sizeof(*node->children) ))) goto fail;
-        for (i = 0; i < node->child_count; i++)
+        if (!(node->children = calloc( ccount, sizeof(*node->children) ))) goto fail;
+        for (i = 0; i < ccount; i++)
+        {
             if (!(node->children[i] = deserialize_node( br, depth + 1 ))) goto fail;
+            node->child_count = i + 1;
+        }
     }
     return node;
 fail:
@@ -940,14 +1005,25 @@ static WCHAR *store_file_path( const WCHAR *settings_dir, ApplicationDataLocalit
     return path;
 }
 
-static HANDLE lock_settings_mutex( const WCHAR *pfn )
+static HRESULT lock_settings_mutex( const WCHAR *pfn, HANDLE *out_mutex )
 {
     WCHAR name[256];
     HANDLE mutex;
+    DWORD wait;
+
+    *out_mutex = NULL;
     swprintf( name, ARRAY_SIZE(name), L"Local\\WineAppData_%s", pfn );
     mutex = CreateMutexW( NULL, FALSE, name );
-    if (mutex) WaitForSingleObject( mutex, INFINITE );
-    return mutex;
+    if (!mutex) return HRESULT_FROM_WIN32( GetLastError() );
+    wait = WaitForSingleObject( mutex, INFINITE );
+    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED)
+    {
+        DWORD err = GetLastError();
+        CloseHandle( mutex );
+        return err ? HRESULT_FROM_WIN32( err ) : E_FAIL;
+    }
+    *out_mutex = mutex;
+    return S_OK;
 }
 
 static void unlock_settings_mutex( HANDLE mutex )
@@ -959,7 +1035,8 @@ static void unlock_settings_mutex( HANDLE mutex )
     }
 }
 
-static struct container_node *store_load_locked( const WCHAR *settings_dir, ApplicationDataLocality locality )
+static HRESULT store_load_locked( const WCHAR *settings_dir, ApplicationDataLocality locality,
+        struct container_node **out_root )
 {
     WCHAR *path = store_file_path( settings_dir, locality );
     HANDLE hfile;
@@ -967,44 +1044,91 @@ static struct container_node *store_load_locked( const WCHAR *settings_dir, Appl
     BYTE *buf = NULL;
     DWORD read_bytes = 0;
     struct container_node *root = NULL;
+    HRESULT hr = S_OK;
 
-    if (!path) return NULL;
+    *out_root = NULL;
+    if (!path) return E_OUTOFMEMORY;
     hfile = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
     free( path );
     if (hfile == INVALID_HANDLE_VALUE)
-        return container_node_new( L"" );
-
-    if (GetFileSizeEx( hfile, &sz ) && sz.QuadPart >= 8 && sz.QuadPart <= 16 * 1024 * 1024)
     {
-        if ((buf = malloc( (size_t)sz.QuadPart )))
+        DWORD err = GetLastError();
+        if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND)
         {
-            if (ReadFile( hfile, buf, (DWORD)sz.QuadPart, &read_bytes, NULL ) && read_bytes == (DWORD)sz.QuadPart)
-            {
-                struct byte_reader br = { buf, read_bytes, 0 };
-                UINT32 magic = 0, ver = 0;
-                if (br_read_u32( &br, &magic ) && br_read_u32( &br, &ver ) &&
-                    magic == STORE_MAGIC && ver == STORE_VERSION)
-                {
-                    root = deserialize_node( &br, 0 );
-                }
-            }
-            free( buf );
+            *out_root = container_node_new( L"" );
+            return *out_root ? S_OK : E_OUTOFMEMORY;
         }
+        return HRESULT_FROM_WIN32( err );
+    }
+
+    if (!GetFileSizeEx( hfile, &sz ))
+    {
+        hr = HRESULT_FROM_WIN32( GetLastError() );
+        CloseHandle( hfile );
+        return hr;
+    }
+    if (sz.QuadPart == 0)
+    {
+        CloseHandle( hfile );
+        *out_root = container_node_new( L"" );
+        return *out_root ? S_OK : E_OUTOFMEMORY;
+    }
+    if (sz.QuadPart < 8 || sz.QuadPart > 16 * 1024 * 1024)
+    {
+        CloseHandle( hfile );
+        return HRESULT_FROM_WIN32( ERROR_FILE_CORRUPT );
+    }
+    if (!(buf = malloc( (size_t)sz.QuadPart )))
+    {
+        CloseHandle( hfile );
+        return E_OUTOFMEMORY;
+    }
+    if (!ReadFile( hfile, buf, (DWORD)sz.QuadPart, &read_bytes, NULL ))
+    {
+        hr = HRESULT_FROM_WIN32( GetLastError() );
+        free( buf );
+        CloseHandle( hfile );
+        return hr;
     }
     CloseHandle( hfile );
-    return root ? root : container_node_new( L"" );
+    if (read_bytes != (DWORD)sz.QuadPart)
+    {
+        free( buf );
+        return E_FAIL;
+    }
+
+    {
+        struct byte_reader br = { buf, read_bytes, 0 };
+        UINT32 magic = 0, ver = 0;
+        if (br_read_u32( &br, &magic ) && br_read_u32( &br, &ver ) &&
+            magic == STORE_MAGIC && ver == STORE_VERSION)
+        {
+            root = deserialize_node( &br, 0 );
+        }
+    }
+    free( buf );
+    if (!root) return HRESULT_FROM_WIN32( ERROR_FILE_CORRUPT );
+    *out_root = root;
+    return S_OK;
 }
+
+static LONG settings_tmp_seq = 0;
 
 static HRESULT store_save_locked( const WCHAR *settings_dir, ApplicationDataLocality locality, const struct container_node *root )
 {
     struct byte_buf bb = {0};
     WCHAR *path, *tmp;
-    HANDLE hfile;
-    DWORD written = 0;
+    HANDLE hfile = INVALID_HANDLE_VALUE;
     HRESULT hr = S_OK;
+    int attempt;
 
     if (!bb_append_u32( &bb, STORE_MAGIC ) || !bb_append_u32( &bb, STORE_VERSION ) || !serialize_node( &bb, root ))
+    {
+        free( bb.data );
+        return E_OUTOFMEMORY;
+    }
+    if (bb.len > MAXDWORD)
     {
         free( bb.data );
         return E_OUTOFMEMORY;
@@ -1015,24 +1139,57 @@ static HRESULT store_save_locked( const WCHAR *settings_dir, ApplicationDataLoca
         free( bb.data );
         return E_OUTOFMEMORY;
     }
-    if (!(tmp = malloc( (wcslen( path ) + 32) * sizeof(WCHAR) )))
+    if (!(tmp = malloc( (wcslen( path ) + 48) * sizeof(WCHAR) )))
     {
         free( path );
         free( bb.data );
         return E_OUTOFMEMORY;
     }
-    swprintf( tmp, wcslen( path ) + 32, L"%s.tmp.%lu.%lu", path, GetCurrentProcessId(), GetCurrentThreadId() );
 
     CreateDirectoryW( settings_dir, NULL );
-    hfile = CreateFileW( tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
+    for (attempt = 0; attempt < 16; attempt++)
+    {
+        LONG seq = InterlockedIncrement( &settings_tmp_seq );
+        swprintf( tmp, wcslen( path ) + 48, L"%s.tmp.%lu.%lu.%ld", path,
+                  GetCurrentProcessId(), GetCurrentThreadId(), seq );
+        hfile = CreateFileW( tmp, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                             FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL );
+        if (hfile != INVALID_HANDLE_VALUE) break;
+        if (GetLastError() != ERROR_FILE_EXISTS)
+        {
+            hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+    }
     if (hfile == INVALID_HANDLE_VALUE)
     {
-        hr = HRESULT_FROM_WIN32( GetLastError() );
+        if (SUCCEEDED(hr)) hr = HRESULT_FROM_WIN32( ERROR_FILE_EXISTS );
     }
     else
     {
-        if (!WriteFile( hfile, bb.data, (DWORD)bb.len, &written, NULL ) || written != (DWORD)bb.len)
-            hr = HRESULT_FROM_WIN32( GetLastError() );
+        size_t off = 0;
+        while (off < bb.len)
+        {
+            DWORD chunk = (DWORD)(bb.len - off);
+            DWORD written = 0;
+            if (!WriteFile( hfile, bb.data + off, chunk, &written, NULL ))
+            {
+                DWORD err = GetLastError();
+                hr = err ? HRESULT_FROM_WIN32( err ) : E_FAIL;
+                break;
+            }
+            if (!written)
+            {
+                hr = E_FAIL;
+                break;
+            }
+            off += written;
+        }
+        if (SUCCEEDED(hr) && !FlushFileBuffers( hfile ))
+        {
+            DWORD err = GetLastError();
+            hr = err ? HRESULT_FROM_WIN32( err ) : E_FAIL;
+        }
         CloseHandle( hfile );
         if (SUCCEEDED(hr) && !MoveFileExW( tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH ))
             hr = HRESULT_FROM_WIN32( GetLastError() );
@@ -1128,11 +1285,12 @@ static BOOL node_delete_child_path( struct container_node *base, const WCHAR *re
 
 HRESULT appdata_settings_clear_locality( const WCHAR *settings_dir, const WCHAR *pfn, ApplicationDataLocality locality )
 {
-    HANDLE mutex = lock_settings_mutex( pfn );
-    struct container_node *empty = container_node_new( L"" );
+    HANDLE mutex = NULL;
+    struct container_node *empty;
     HRESULT hr;
 
-    if (!empty)
+    if (FAILED(hr = lock_settings_mutex( pfn, &mutex ))) return hr;
+    if (!(empty = container_node_new( L"" )))
     {
         unlock_settings_mutex( mutex );
         return E_OUTOFMEMORY;
@@ -1835,8 +1993,10 @@ static void map_events_fire( CRITICAL_SECTION *cs, struct map_events *ev,
     args = map_changed_args_create( change, key );
     if (args)
     {
+        IObservableMap_HSTRING_IInspectable_AddRef( sender );
         for (i = 0; i < count; i++)
             IMapChangedEventHandler_HSTRING_IInspectable_Invoke( snap[i], sender, args );
+        IObservableMap_HSTRING_IInspectable_Release( sender );
         IMapChangedEventArgs_HSTRING_Release( args );
     }
     for (i = 0; i < count; i++)
@@ -2344,13 +2504,16 @@ static HRESULT WINAPI comp_factory_QueryInterface( IActivationFactory *iface, RE
 static ULONG WINAPI comp_factory_AddRef( IActivationFactory *iface )
 {
     struct composite_factory *impl = CONTAINING_RECORD( iface, struct composite_factory, IActivationFactory_iface );
+    appdata_module_lock();
     return InterlockedIncrement( &impl->ref );
 }
 
 static ULONG WINAPI comp_factory_Release( IActivationFactory *iface )
 {
     struct composite_factory *impl = CONTAINING_RECORD( iface, struct composite_factory, IActivationFactory_iface );
-    return InterlockedDecrement( &impl->ref );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    appdata_module_unlock();
+    return ref;
 }
 
 static HRESULT WINAPI comp_factory_GetIids( IActivationFactory *iface, ULONG *count, IID **iids )
@@ -2550,20 +2713,20 @@ static HRESULT WINAPI cs_map_Lookup( IMap_HSTRING_IInspectable *iface, HSTRING k
 {
     struct container_settings *impl = impl_from_cs_map( iface );
     const WCHAR *k = NULL;
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     struct stored_entry copy = {0};
     BOOL found = FALSE;
     UINT32 i;
-    HRESULT hr = S_OK;
+    HRESULT hr;
 
     if (!value) return E_INVALIDARG;
     *value = NULL;
     if (!validate_key( key, &k )) return E_INVALIDARG;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
     {
         for (i = 0; i < node->value_count; i++)
         {
@@ -2578,8 +2741,9 @@ static HRESULT WINAPI cs_map_Lookup( IMap_HSTRING_IInspectable *iface, HSTRING k
     container_node_free( root );
     unlock_settings_mutex( mutex );
 
+    if (FAILED(hr)) return hr;
     if (!found) return S_OK; /* critical quirk: missing key -> S_OK + NULL */
-    if (SUCCEEDED(hr)) hr = deserialize_stored_entry( &copy, value );
+    hr = deserialize_stored_entry( &copy, value );
     stored_entry_clear( &copy );
     return hr;
 }
@@ -2587,35 +2751,37 @@ static HRESULT WINAPI cs_map_Lookup( IMap_HSTRING_IInspectable *iface, HSTRING k
 static HRESULT WINAPI cs_map_get_Size( IMap_HSTRING_IInspectable *iface, unsigned int *size )
 {
     struct container_settings *impl = impl_from_cs_map( iface );
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
+    HRESULT hr;
 
     if (!size) return E_INVALIDARG;
     *size = 0;
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
         *size = node->value_count;
     container_node_free( root );
     unlock_settings_mutex( mutex );
-    return S_OK;
+    return hr;
 }
 
 static HRESULT WINAPI cs_map_HasKey( IMap_HSTRING_IInspectable *iface, HSTRING key, boolean *found )
 {
     struct container_settings *impl = impl_from_cs_map( iface );
     const WCHAR *k = NULL;
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     UINT32 i;
+    HRESULT hr;
 
     if (!found) return E_INVALIDARG;
     *found = FALSE;
     if (!validate_key( key, &k )) return E_INVALIDARG;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
     {
         for (i = 0; i < node->value_count; i++)
         {
@@ -2628,21 +2794,25 @@ static HRESULT WINAPI cs_map_HasKey( IMap_HSTRING_IInspectable *iface, HSTRING k
     }
     container_node_free( root );
     unlock_settings_mutex( mutex );
-    return S_OK;
+    return hr;
 }
 
 static HRESULT WINAPI cs_map_GetView( IMap_HSTRING_IInspectable *iface, IMapView_HSTRING_IInspectable **view )
 {
     struct container_settings *impl = impl_from_cs_map( iface );
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     HRESULT hr;
 
     if (!view) return E_INVALIDARG;
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    node = root ? node_find_or_create_path( root, impl->rel_path, FALSE ) : NULL;
-    hr = prop_map_view_create( node ? node->values : NULL, node ? node->value_count : 0, view );
+    *view = NULL;
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr))
+    {
+        node = root ? node_find_or_create_path( root, impl->rel_path, FALSE ) : NULL;
+        hr = prop_map_view_create( node ? node->values : NULL, node ? node->value_count : 0, view );
+    }
     container_node_free( root );
     unlock_settings_mutex( mutex );
     return hr;
@@ -2653,10 +2823,10 @@ static HRESULT WINAPI cs_map_Insert( IMap_HSTRING_IInspectable *iface, HSTRING k
     struct container_settings *impl = impl_from_cs_map( iface );
     const WCHAR *k = NULL;
     struct stored_entry entry = {0};
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     UINT32 i;
-    HRESULT hr = S_OK;
+    HRESULT hr;
 
     if (!replaced) return E_INVALIDARG;
     *replaced = FALSE;
@@ -2666,9 +2836,9 @@ static HRESULT WINAPI cs_map_Insert( IMap_HSTRING_IInspectable *iface, HSTRING k
     {
         /* Insert(key, NULL) deletes key if present, sets *replaced = FALSE */
         BOOL removed = FALSE;
-        mutex = lock_settings_mutex( impl->pfn );
-        root = store_load_locked( impl->settings_dir, impl->locality );
-        if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
+        if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+        hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+        if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
         {
             for (i = 0; i < node->value_count; i++)
             {
@@ -2693,13 +2863,17 @@ static HRESULT WINAPI cs_map_Insert( IMap_HSTRING_IInspectable *iface, HSTRING k
     if (FAILED(hr = serialize_inspectable_entry( k, value, TRUE, &entry )))
         return hr;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (!root)
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex )))
+    {
+        stored_entry_clear( &entry );
+        return hr;
+    }
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (FAILED(hr))
     {
         unlock_settings_mutex( mutex );
         stored_entry_clear( &entry );
-        return E_OUTOFMEMORY;
+        return hr;
     }
     node = node_find_or_create_path( root, impl->rel_path, TRUE );
     if (!node)
@@ -2748,17 +2922,17 @@ static HRESULT WINAPI cs_map_Remove( IMap_HSTRING_IInspectable *iface, HSTRING k
 {
     struct container_settings *impl = impl_from_cs_map( iface );
     const WCHAR *k = NULL;
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     BOOL removed = FALSE;
     UINT32 i;
-    HRESULT hr = S_OK;
+    HRESULT hr;
 
     if (!validate_key( key, &k )) return E_INVALIDARG;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
     {
         for (i = 0; i < node->value_count; i++)
         {
@@ -2784,14 +2958,14 @@ static HRESULT WINAPI cs_map_Remove( IMap_HSTRING_IInspectable *iface, HSTRING k
 static HRESULT WINAPI cs_map_Clear( IMap_HSTRING_IInspectable *iface )
 {
     struct container_settings *impl = impl_from_cs_map( iface );
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     UINT32 i;
-    HRESULT hr = S_OK;
+    HRESULT hr;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )))
     {
         for (i = 0; i < node->value_count; i++) stored_entry_clear( &node->values[i] );
         free( node->values );
@@ -2821,15 +2995,19 @@ static HRESULT WINAPI cs_iter_First( IIterable_IKeyValuePair_HSTRING_IInspectabl
         IIterator_IKeyValuePair_HSTRING_IInspectable **value )
 {
     struct container_settings *impl = impl_from_cs_iter( iface );
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     HRESULT hr;
 
     if (!value) return E_INVALIDARG;
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    node = root ? node_find_or_create_path( root, impl->rel_path, FALSE ) : NULL;
-    hr = prop_iter_create( node ? node->values : NULL, node ? node->value_count : 0, value );
+    *value = NULL;
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr))
+    {
+        node = root ? node_find_or_create_path( root, impl->rel_path, FALSE ) : NULL;
+        hr = prop_iter_create( node ? node->values : NULL, node ? node->value_count : 0, value );
+    }
     container_node_free( root );
     unlock_settings_mutex( mutex );
     return hr;
@@ -3324,26 +3502,35 @@ static HRESULT WINAPI cmv_iter_First( IIterable_IKeyValuePair_HSTRING_Applicatio
     it->settings_dir = wcsdup( impl->settings_dir );
     it->pfn = wcsdup( impl->pfn );
     it->locality = impl->locality;
+    if (!it->settings_dir || !it->pfn) goto oom;
     if (impl->count)
     {
-        it->items = calloc( impl->count, sizeof(*it->items) );
-        if (!it->items)
-        {
-            free( it->settings_dir );
-            free( it->pfn );
-            free( it );
-            return E_OUTOFMEMORY;
-        }
-        it->count = impl->count;
+        if (!(it->items = calloc( impl->count, sizeof(*it->items) ))) goto oom;
         for (i = 0; i < impl->count; i++)
         {
             it->items[i].name = wcsdup( impl->items[i].name );
             it->items[i].full_rel_path = wcsdup( impl->items[i].full_rel_path );
+            it->count = i + 1;
+            if (!it->items[i].name || !it->items[i].full_rel_path) goto oom;
         }
     }
     appdata_module_lock();
     *value = &it->iface;
     return S_OK;
+oom:
+    if (it->items)
+    {
+        for (i = 0; i < it->count; i++)
+        {
+            free( it->items[i].name );
+            free( it->items[i].full_rel_path );
+        }
+        free( it->items );
+    }
+    free( it->settings_dir );
+    free( it->pfn );
+    free( it );
+    return E_OUTOFMEMORY;
 }
 
 static const IIterable_IKeyValuePair_HSTRING_ApplicationDataContainerVtbl cmv_iter_vtbl =
@@ -3367,25 +3554,35 @@ static HRESULT container_map_view_create( const WCHAR *settings_dir, const WCHAR
     impl->settings_dir = wcsdup( settings_dir );
     impl->pfn = wcsdup( pfn );
     impl->locality = locality;
+    if (!impl->settings_dir || !impl->pfn) goto oom;
     if (count)
     {
-        if (!(impl->items = calloc( count, sizeof(*impl->items) )))
-        {
-            free( impl->settings_dir );
-            free( impl->pfn );
-            free( impl );
-            return E_OUTOFMEMORY;
-        }
-        impl->count = count;
+        if (!(impl->items = calloc( count, sizeof(*impl->items) ))) goto oom;
         for (i = 0; i < count; i++)
         {
             impl->items[i].name = wcsdup( items[i].name );
             impl->items[i].full_rel_path = wcsdup( items[i].full_rel_path );
+            impl->count = i + 1;
+            if (!impl->items[i].name || !impl->items[i].full_rel_path) goto oom;
         }
     }
     appdata_module_lock();
     *out = &impl->IMapView_iface;
     return S_OK;
+oom:
+    if (impl->items)
+    {
+        for (i = 0; i < impl->count; i++)
+        {
+            free( impl->items[i].name );
+            free( impl->items[i].full_rel_path );
+        }
+        free( impl->items );
+    }
+    free( impl->settings_dir );
+    free( impl->pfn );
+    free( impl );
+    return E_OUTOFMEMORY;
 }
 
 /* =========================================================================
@@ -3522,8 +3719,8 @@ static HRESULT WINAPI container_get_Containers( IApplicationDataContainer *iface
         IMapView_HSTRING_ApplicationDataContainer **value )
 {
     struct appdata_container *impl = impl_from_container( iface );
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     struct child_ref *refs = NULL;
     UINT32 count = 0, i;
     HRESULT hr;
@@ -3532,33 +3729,38 @@ static HRESULT WINAPI container_get_Containers( IApplicationDataContainer *iface
     *value = NULL;
     if (container_is_closed( impl )) return RO_E_CLOSED;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )) && node->child_count)
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (node = node_find_or_create_path( root, impl->rel_path, FALSE )) && node->child_count)
     {
-        count = node->child_count;
-        if ((refs = calloc( count, sizeof(*refs) )))
+        if (!(refs = calloc( node->child_count, sizeof(*refs) )))
+            hr = E_OUTOFMEMORY;
+        else
         {
-            for (i = 0; i < count; i++)
+            for (i = 0; i < node->child_count; i++)
             {
                 const WCHAR *cname = node->children[i]->name;
                 size_t rlen = wcslen( impl->rel_path ) + wcslen( cname ) + 2;
                 refs[i].name = wcsdup( cname );
                 refs[i].full_rel_path = malloc( rlen * sizeof(WCHAR) );
-                if (refs[i].full_rel_path)
+                count = i + 1;
+                if (!refs[i].name || !refs[i].full_rel_path)
                 {
-                    if (impl->rel_path[0])
-                        swprintf( refs[i].full_rel_path, rlen, L"%s\\%s", impl->rel_path, cname );
-                    else
-                        wcscpy( refs[i].full_rel_path, cname );
+                    hr = E_OUTOFMEMORY;
+                    break;
                 }
+                if (impl->rel_path[0])
+                    swprintf( refs[i].full_rel_path, rlen, L"%s\\%s", impl->rel_path, cname );
+                else
+                    wcscpy( refs[i].full_rel_path, cname );
             }
         }
     }
     container_node_free( root );
     unlock_settings_mutex( mutex );
 
-    hr = container_map_view_create( impl->settings_dir, impl->pfn, impl->locality, refs, refs ? count : 0, value );
+    if (SUCCEEDED(hr))
+        hr = container_map_view_create( impl->settings_dir, impl->pfn, impl->locality, refs, count, value );
     if (refs)
     {
         for (i = 0; i < count; i++)
@@ -3577,10 +3779,10 @@ static HRESULT WINAPI container_CreateContainer( IApplicationDataContainer *ifac
     struct appdata_container *impl = impl_from_container( iface );
     const WCHAR *sub = NULL;
     WCHAR *full_rel;
-    HANDLE mutex;
-    struct container_node *root, *node;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *node;
     size_t flen;
-    HRESULT hr = S_OK;
+    HRESULT hr;
 
     if (!container) return E_INVALIDARG;
     *container = NULL;
@@ -3598,22 +3800,25 @@ static HRESULT WINAPI container_CreateContainer( IApplicationDataContainer *ifac
     else
         wcscpy( full_rel, sub );
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (!root)
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex )))
     {
-        hr = E_OUTOFMEMORY;
+        free( full_rel );
+        return hr;
     }
-    else if (disposition == ApplicationDataCreateDisposition_Existing)
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr))
     {
-        node = node_find_or_create_path( root, full_rel, FALSE );
-        if (!node) hr = HRESULT_FROM_WIN32( ERROR_OBJECT_NOT_FOUND );
-    }
-    else
-    {
-        node = node_find_or_create_path( root, full_rel, TRUE );
-        if (!node) hr = E_OUTOFMEMORY;
-        else hr = store_save_locked( impl->settings_dir, impl->locality, root );
+        if (disposition == ApplicationDataCreateDisposition_Existing)
+        {
+            node = node_find_or_create_path( root, full_rel, FALSE );
+            if (!node) hr = HRESULT_FROM_WIN32( ERROR_OBJECT_NOT_FOUND );
+        }
+        else
+        {
+            node = node_find_or_create_path( root, full_rel, TRUE );
+            if (!node) hr = E_OUTOFMEMORY;
+            else hr = store_save_locked( impl->settings_dir, impl->locality, root );
+        }
     }
     container_node_free( root );
     unlock_settings_mutex( mutex );
@@ -3628,17 +3833,17 @@ static HRESULT WINAPI container_DeleteContainer( IApplicationDataContainer *ifac
 {
     struct appdata_container *impl = impl_from_container( iface );
     const WCHAR *sub = NULL;
-    HANDLE mutex;
-    struct container_node *root, *base;
-    HRESULT hr = S_OK;
+    HANDLE mutex = NULL;
+    struct container_node *root = NULL, *base;
+    HRESULT hr;
 
     if (container_is_closed( impl )) return RO_E_CLOSED;
     if (!validate_container_path( name, &sub, compute_rel_depth( impl->rel_path ) ))
         return E_INVALIDARG;
 
-    mutex = lock_settings_mutex( impl->pfn );
-    root = store_load_locked( impl->settings_dir, impl->locality );
-    if (root && (base = node_find_or_create_path( root, impl->rel_path, FALSE )))
+    if (FAILED(hr = lock_settings_mutex( impl->pfn, &mutex ))) return hr;
+    hr = store_load_locked( impl->settings_dir, impl->locality, &root );
+    if (SUCCEEDED(hr) && root && (base = node_find_or_create_path( root, impl->rel_path, FALSE )))
     {
         if (node_delete_child_path( base, sub ))
             hr = store_save_locked( impl->settings_dir, impl->locality, root );

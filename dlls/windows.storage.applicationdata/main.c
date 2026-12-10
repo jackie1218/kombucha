@@ -92,7 +92,7 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
     if (!factory) return E_INVALIDARG;
     *factory = NULL;
     if (!classid) return E_INVALIDARG;
-    if (SUCCEEDED(WindowsStringHasEmbeddedNull( classid, &has_null )) && has_null) return E_INVALIDARG;
+    if (FAILED(WindowsStringHasEmbeddedNull( classid, &has_null )) || has_null) return E_INVALIDARG;
     buffer = WindowsGetStringRawBuffer( classid, &len );
     if (!buffer || !len) return E_INVALIDARG;
 

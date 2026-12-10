@@ -676,6 +676,7 @@ struct storage_stream_transaction
     WCHAR *target_path;
     WCHAR *staging_path;
     IRandomAccessStream *stream;
+    FileOpenDisposition disposition;
     BOOL committed;
     BOOL closed;
 };
@@ -789,8 +790,14 @@ static HRESULT WINAPI tx_CommitAsync( IStorageStreamTransaction *iface, IAsyncAc
         if (SUCCEEDED(IRandomAccessStream_QueryInterface( impl->stream, &IID_IOutputStream, (void **)&outs )))
         {
             IAsyncOperation_boolean *fop = NULL;
-            if (SUCCEEDED(IOutputStream_FlushAsync( outs, &fop )) && fop)
+            hr = IOutputStream_FlushAsync( outs, &fop );
+            if (SUCCEEDED(hr) && fop)
+            {
+                boolean flushed = FALSE;
+                hr = IAsyncOperation_boolean_GetResults( fop, &flushed );
+                if (SUCCEEDED(hr) && !flushed) hr = E_FAIL;
                 IAsyncOperation_boolean_Release( fop );
+            }
             IOutputStream_Release( outs );
         }
         if (SUCCEEDED(IRandomAccessStream_QueryInterface( impl->stream, &IID_IClosable, (void **)&cl )))
@@ -802,10 +809,14 @@ static HRESULT WINAPI tx_CommitAsync( IStorageStreamTransaction *iface, IAsyncAc
         impl->stream = NULL;
     }
 
-    if (!MoveFileExW( impl->staging_path, impl->target_path, MOVEFILE_REPLACE_EXISTING ))
-        hr = HRESULT_FROM_WIN32( GetLastError() );
-    else
-        impl->committed = TRUE;
+    if (SUCCEEDED(hr))
+    {
+        DWORD move_flags = (impl->disposition == FileOpenDisposition_CreateNew) ? 0 : MOVEFILE_REPLACE_EXISTING;
+        if (!MoveFileExW( impl->staging_path, impl->target_path, move_flags ))
+            hr = storage_map_collision_hr( GetLastError() );
+        else
+            impl->committed = TRUE;
+    }
     LeaveCriticalSection( &impl->cs );
 
     return storage_async_action_create( hr, operation );
@@ -834,6 +845,47 @@ static const struct IClosableVtbl tx_closable_vtbl =
     tx_closable_Close,
 };
 
+static HRESULT copy_file_bytes_to_handle( const WCHAR *src_path, HANDLE dst_handle )
+{
+    HANDLE hsrc;
+    BYTE buf[16384];
+    HRESULT hr = S_OK;
+
+    hsrc = CreateFileW( src_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
+    if (hsrc == INVALID_HANDLE_VALUE)
+        return HRESULT_FROM_WIN32( GetLastError() );
+
+    for (;;)
+    {
+        DWORD got = 0, off = 0;
+        if (!ReadFile( hsrc, buf, sizeof(buf), &got, NULL ))
+        {
+            hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+        if (!got) break;
+        while (off < got)
+        {
+            DWORD done = 0;
+            if (!WriteFile( dst_handle, buf + off, got - off, &done, NULL ))
+            {
+                hr = HRESULT_FROM_WIN32( GetLastError() );
+                break;
+            }
+            if (!done)
+            {
+                hr = E_FAIL;
+                break;
+            }
+            off += done;
+        }
+        if (FAILED(hr)) break;
+    }
+    CloseHandle( hsrc );
+    return hr;
+}
+
 HRESULT storage_stream_transaction_create( const WCHAR *target_path, StorageOpenOptions share_options,
         FileOpenDisposition disposition, IStorageStreamTransaction **out )
 {
@@ -841,8 +893,10 @@ HRESULT storage_stream_transaction_create( const WCHAR *target_path, StorageOpen
     DWORD attrs;
     size_t stg_len;
     WCHAR *staging;
+    HANDLE hstg = INVALID_HANDLE_VALUE;
     IRandomAccessStream *stream = NULL;
-    HRESULT hr;
+    HRESULT hr = S_OK;
+    int attempt;
 
     *out = NULL;
     attrs = GetFileAttributesW( target_path );
@@ -858,25 +912,50 @@ HRESULT storage_stream_transaction_create( const WCHAR *target_path, StorageOpen
         if (attrs != INVALID_FILE_ATTRIBUTES)
             return HRESULT_FROM_WIN32( ERROR_ALREADY_EXISTS );
     }
+    else if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY))
+    {
+        return E_ACCESSDENIED;
+    }
 
     stg_len = wcslen( target_path ) + 48;
     if (!(staging = malloc( stg_len * sizeof(WCHAR) ))) return E_OUTOFMEMORY;
-    swprintf( staging, stg_len, L"%s.~tx_%lu_%ld.tmp", target_path, GetCurrentProcessId(),
-            InterlockedIncrement( &tx_staging_seq ) );
 
-    if (attrs != INVALID_FILE_ATTRIBUTES &&
-        disposition != FileOpenDisposition_CreateAlways &&
-        disposition != FileOpenDisposition_TruncateExisting)
+    for (attempt = 0; attempt < 16; attempt++)
     {
-        if (!CopyFileW( target_path, staging, FALSE ))
+        swprintf( staging, stg_len, L"%s.~tx_%lu_%ld.tmp", target_path, GetCurrentProcessId(),
+                InterlockedIncrement( &tx_staging_seq ) );
+        hstg = CreateFileW( staging, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL );
+        if (hstg != INVALID_HANDLE_VALUE) break;
+        if (GetLastError() != ERROR_FILE_EXISTS)
         {
             hr = HRESULT_FROM_WIN32( GetLastError() );
             free( staging );
             return hr;
         }
     }
+    if (hstg == INVALID_HANDLE_VALUE)
+    {
+        free( staging );
+        return HRESULT_FROM_WIN32( ERROR_FILE_EXISTS );
+    }
 
-    hr = file_stream_open( staging, FileAccessMode_ReadWrite, share_options, FileOpenDisposition_OpenAlways,
+    if (attrs != INVALID_FILE_ATTRIBUTES &&
+        disposition != FileOpenDisposition_CreateAlways &&
+        disposition != FileOpenDisposition_TruncateExisting)
+    {
+        hr = copy_file_bytes_to_handle( target_path, hstg );
+    }
+    CloseHandle( hstg );
+
+    if (FAILED(hr))
+    {
+        DeleteFileW( staging );
+        free( staging );
+        return hr;
+    }
+
+    hr = file_stream_open( staging, FileAccessMode_ReadWrite, share_options, FileOpenDisposition_OpenExisting,
             FALSE, NULL, &stream );
     if (FAILED(hr))
     {
@@ -892,12 +971,21 @@ HRESULT storage_stream_transaction_create( const WCHAR *target_path, StorageOpen
         free( staging );
         return E_OUTOFMEMORY;
     }
+    impl->target_path = storage_strdup( target_path );
+    if (!impl->target_path)
+    {
+        IRandomAccessStream_Release( stream );
+        DeleteFileW( staging );
+        free( staging );
+        free( impl );
+        return E_OUTOFMEMORY;
+    }
     impl->IStorageStreamTransaction_iface.lpVtbl = &tx_vtbl;
     impl->IClosable_iface.lpVtbl = &tx_closable_vtbl;
     impl->ref = 1;
-    impl->target_path = storage_strdup( target_path );
     impl->staging_path = staging;
     impl->stream = stream;
+    impl->disposition = disposition;
     InitializeCriticalSectionEx( &impl->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
     impl->cs.DebugInfo->Spare[0] = (DWORD_PTR)( __FILE__ ": storage_stream_transaction.cs" );
 
@@ -1394,13 +1482,42 @@ static HRESULT WINAPI sfile_CopyOverload( IStorageFile *iface, IStorageFolder *f
 
     hr = extract_folder_path( folder, &dest_dir );
     if (SUCCEEDED(hr))
-        hr = resolve_dest_file_path( dest_dir, leaf, option, &dest );
-    if (SUCCEEDED(hr))
     {
-        if (!CopyFileW( src, dest, option == NameCollisionOption_FailIfExists ))
-            hr = storage_map_collision_hr( GetLastError() );
+        if (option == NameCollisionOption_GenerateUniqueName)
+        {
+            int attempt;
+            for (attempt = 0; attempt < 64; attempt++)
+            {
+                free( dest );
+                dest = NULL;
+                if (FAILED(hr = resolve_dest_file_path( dest_dir, leaf, option, &dest ))) break;
+                if (CopyFileW( src, dest, TRUE ))
+                {
+                    hr = storage_file_create( dest, FALSE, &new_file );
+                    break;
+                }
+                {
+                    DWORD err = GetLastError();
+                    if (err != ERROR_FILE_EXISTS && err != ERROR_ALREADY_EXISTS)
+                    {
+                        hr = storage_map_collision_hr( err );
+                        break;
+                    }
+                    hr = storage_map_collision_hr( err );
+                }
+            }
+        }
         else
-            hr = storage_file_create( dest, FALSE, &new_file );
+        {
+            hr = resolve_dest_file_path( dest_dir, leaf, option, &dest );
+            if (SUCCEEDED(hr))
+            {
+                if (!CopyFileW( src, dest, option == NameCollisionOption_FailIfExists ))
+                    hr = storage_map_collision_hr( GetLastError() );
+                else
+                    hr = storage_file_create( dest, FALSE, &new_file );
+            }
+        }
     }
 
     free( dest );
@@ -1502,19 +1619,53 @@ static HRESULT WINAPI sfile_MoveOverload( IStorageFile *iface, IStorageFolder *f
 
     hr = extract_folder_path( folder, &dest_dir );
     if (SUCCEEDED(hr))
-        hr = resolve_dest_file_path( dest_dir, leaf, option, &dest );
-    if (SUCCEEDED(hr))
     {
-        DWORD flags = MOVEFILE_COPY_ALLOWED | (option == NameCollisionOption_ReplaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
-        if (!MoveFileExW( src, dest, flags ))
-            hr = storage_map_collision_hr( GetLastError() );
+        if (option == NameCollisionOption_GenerateUniqueName)
+        {
+            int attempt;
+            for (attempt = 0; attempt < 64; attempt++)
+            {
+                free( dest );
+                dest = NULL;
+                if (FAILED(hr = resolve_dest_file_path( dest_dir, leaf, option, &dest ))) break;
+                if (MoveFileExW( src, dest, MOVEFILE_COPY_ALLOWED ))
+                {
+                    EnterCriticalSection( &impl->cs );
+                    free( impl->path );
+                    impl->path = dest;
+                    dest = NULL;
+                    LeaveCriticalSection( &impl->cs );
+                    hr = S_OK;
+                    break;
+                }
+                {
+                    DWORD err = GetLastError();
+                    if (err != ERROR_FILE_EXISTS && err != ERROR_ALREADY_EXISTS)
+                    {
+                        hr = storage_map_collision_hr( err );
+                        break;
+                    }
+                    hr = storage_map_collision_hr( err );
+                }
+            }
+        }
         else
         {
-            EnterCriticalSection( &impl->cs );
-            free( impl->path );
-            impl->path = dest;
-            dest = NULL;
-            LeaveCriticalSection( &impl->cs );
+            hr = resolve_dest_file_path( dest_dir, leaf, option, &dest );
+            if (SUCCEEDED(hr))
+            {
+                DWORD flags = MOVEFILE_COPY_ALLOWED | (option == NameCollisionOption_ReplaceExisting ? MOVEFILE_REPLACE_EXISTING : 0);
+                if (!MoveFileExW( src, dest, flags ))
+                    hr = storage_map_collision_hr( GetLastError() );
+                else
+                {
+                    EnterCriticalSection( &impl->cs );
+                    free( impl->path );
+                    impl->path = dest;
+                    dest = NULL;
+                    LeaveCriticalSection( &impl->cs );
+                }
+            }
         }
     }
 
@@ -2268,19 +2419,33 @@ static HRESULT WINAPI sfolder_CreateFileAsync( IStorageFolder *iface, HSTRING na
     {
         if (options == CreationCollisionOption_GenerateUniqueName)
         {
-            const WCHAR *leaf = storage_path_leaf( target );
-            WCHAR *uniq = NULL;
-            hr = compute_parent_dir( target, &target_dir );
-            if (SUCCEEDED(hr) && target_dir)
-                hr = storage_generate_unique_path( target_dir, leaf, FALSE, &uniq );
+            WCHAR *orig_leaf = storage_strdup( storage_path_leaf( target ) );
+            hr = orig_leaf ? compute_parent_dir( target, &target_dir ) : E_OUTOFMEMORY;
+            if (SUCCEEDED(hr) && !target_dir) hr = E_INVALIDARG;
             if (SUCCEEDED(hr))
             {
-                free( target );
-                target = uniq;
-                h = CreateFileW( target, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                        NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL );
-                if (h == INVALID_HANDLE_VALUE) hr = storage_map_collision_hr( GetLastError() );
+                int attempt;
+                for (attempt = 0; attempt < 64; attempt++)
+                {
+                    WCHAR *uniq = NULL;
+                    if (FAILED(hr = storage_generate_unique_path( target_dir, orig_leaf, FALSE, &uniq ))) break;
+                    free( target );
+                    target = uniq;
+                    h = CreateFileW( target, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL );
+                    if (h != INVALID_HANDLE_VALUE)
+                    {
+                        hr = S_OK;
+                        break;
+                    }
+                    {
+                        DWORD err = GetLastError();
+                        hr = storage_map_collision_hr( err );
+                        if (err != ERROR_FILE_EXISTS && err != ERROR_ALREADY_EXISTS) break;
+                    }
+                }
             }
+            free( orig_leaf );
             free( target_dir );
         }
         else if (options == CreationCollisionOption_ReplaceExisting)
@@ -2372,28 +2537,49 @@ static HRESULT WINAPI sfolder_CreateFolderAsync( IStorageFolder *iface, HSTRING 
 
         if (options == CreationCollisionOption_GenerateUniqueName)
         {
-            if (attrs != INVALID_FILE_ATTRIBUTES)
+            WCHAR *orig_leaf = storage_strdup( storage_path_leaf( target ) );
+            hr = orig_leaf ? compute_parent_dir( target, &target_dir ) : E_OUTOFMEMORY;
+            if (SUCCEEDED(hr) && !target_dir) hr = E_INVALIDARG;
+            if (SUCCEEDED(hr))
             {
-                WCHAR *uniq = NULL;
-                hr = compute_parent_dir( target, &target_dir );
-                if (SUCCEEDED(hr) && target_dir)
-                    hr = storage_generate_unique_path( target_dir, storage_path_leaf( target ), TRUE, &uniq );
-                free( target_dir );
-                if (SUCCEEDED(hr))
+                int attempt;
+                for (attempt = 0; attempt < 64; attempt++)
                 {
+                    WCHAR *uniq = NULL;
+                    if (FAILED(hr = storage_generate_unique_path( target_dir, orig_leaf, TRUE, &uniq ))) break;
                     free( target );
                     target = uniq;
+                    if (CreateDirectoryW( target, NULL ))
+                    {
+                        hr = S_OK;
+                        break;
+                    }
+                    {
+                        DWORD err = GetLastError();
+                        hr = storage_map_collision_hr( err );
+                        if (err != ERROR_FILE_EXISTS && err != ERROR_ALREADY_EXISTS) break;
+                    }
                 }
             }
-            if (SUCCEEDED(hr) && !CreateDirectoryW( target, NULL ))
-                hr = storage_map_collision_hr( GetLastError() );
+            free( orig_leaf );
+            free( target_dir );
         }
         else if (options == CreationCollisionOption_ReplaceExisting)
         {
             if (attrs != INVALID_FILE_ATTRIBUTES)
             {
                 if (attrs & FILE_ATTRIBUTE_DIRECTORY)
-                    hr = storage_delete_dir_recursive( target, FALSE );
+                {
+                    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT)
+                    {
+                        if (!RemoveDirectoryW( target ) || !CreateDirectoryW( target, NULL ))
+                            hr = HRESULT_FROM_WIN32( GetLastError() );
+                    }
+                    else
+                    {
+                        hr = storage_delete_dir_recursive( target, FALSE );
+                    }
+                }
                 else
                 {
                     if (!DeleteFileW( target ) || !CreateDirectoryW( target, NULL ))
@@ -2631,8 +2817,16 @@ static HRESULT sfolder_enumerate( struct storage_folder *impl, enum enum_mode mo
                         {
                             if (count == cap)
                             {
-                                UINT32 ncap = cap ? cap * 2 : 8;
-                                struct enum_entry *grown = realloc( entries, ncap * sizeof(*entries) );
+                                size_t max_entries = (~(size_t)0) / sizeof(*entries);
+                                UINT32 ncap;
+                                struct enum_entry *grown;
+                                if ((size_t)cap >= max_entries || cap > (~(UINT32)0) / 2 || (size_t)cap > max_entries / 2)
+                                {
+                                    hr = E_OUTOFMEMORY;
+                                    break;
+                                }
+                                ncap = cap ? cap * 2 : 8;
+                                grown = realloc( entries, (size_t)ncap * sizeof(*entries) );
                                 if (!grown) { hr = E_OUTOFMEMORY; break; }
                                 entries = grown;
                                 cap = ncap;
@@ -2672,7 +2866,13 @@ static HRESULT sfolder_enumerate( struct storage_folder *impl, enum enum_mode mo
 
         hfind = FindFirstFileW( pattern, &fd );
         free( pattern );
-        if (hfind != INVALID_HANDLE_VALUE)
+        if (hfind == INVALID_HANDLE_VALUE)
+        {
+            DWORD err = GetLastError();
+            if (err != ERROR_FILE_NOT_FOUND && err != ERROR_NO_MORE_FILES)
+                hr = HRESULT_FROM_WIN32( err );
+        }
+        else
         {
             do
             {
@@ -2687,8 +2887,16 @@ static HRESULT sfolder_enumerate( struct storage_folder *impl, enum enum_mode mo
 
                 if (count == cap)
                 {
-                    UINT32 ncap = cap ? cap * 2 : 16;
-                    struct enum_entry *grown = realloc( entries, ncap * sizeof(*entries) );
+                    size_t max_entries = (~(size_t)0) / sizeof(*entries);
+                    UINT32 ncap;
+                    struct enum_entry *grown;
+                    if ((size_t)cap >= max_entries || cap > (~(UINT32)0) / 2 || (size_t)cap > max_entries / 2)
+                    {
+                        hr = E_OUTOFMEMORY;
+                        break;
+                    }
+                    ncap = cap ? cap * 2 : 16;
+                    grown = realloc( entries, (size_t)ncap * sizeof(*entries) );
                     if (!grown) { hr = E_OUTOFMEMORY; break; }
                     entries = grown;
                     cap = ncap;

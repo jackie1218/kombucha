@@ -1515,6 +1515,159 @@ static void test_stream_interop_and_winrt_streams(void)
     IBuffer_Release(rbuf);
 }
 
+struct ros_close_race_ctx
+{
+    IRandomAccessStream *ras;
+    HANDLE start_event;
+    BOOL do_close;
+    LONG bad_hr;
+};
+
+static DWORD WINAPI ros_close_race_thread(void *arg)
+{
+    struct ros_close_race_ctx *ctx = arg;
+    IClosable *closable = NULL;
+    UINT64 val64 = 0;
+    boolean bval = FALSE;
+    HRESULT hr;
+
+    WaitForSingleObject(ctx->start_event, 5000);
+    if (ctx->do_close)
+    {
+        hr = IRandomAccessStream_QueryInterface(ctx->ras, &IID_IClosable, (void **)&closable);
+        if (hr != S_OK)
+        {
+            InterlockedIncrement(&ctx->bad_hr);
+            return 0;
+        }
+        hr = IClosable_Close(closable);
+        if (hr != S_OK) InterlockedIncrement(&ctx->bad_hr);
+        IClosable_Release(closable);
+    }
+    else
+    {
+        hr = IRandomAccessStream_get_Size(ctx->ras, &val64);
+        if (hr != S_OK && hr != RO_E_CLOSED) InterlockedIncrement(&ctx->bad_hr);
+        hr = IRandomAccessStream_Seek(ctx->ras, 2);
+        if (hr != S_OK && hr != RO_E_CLOSED) InterlockedIncrement(&ctx->bad_hr);
+        hr = IRandomAccessStream_get_CanRead(ctx->ras, &bval);
+        if (hr != S_OK && hr != RO_E_CLOSED) InterlockedIncrement(&ctx->bad_hr);
+    }
+    return 0;
+}
+
+static void test_ros_concurrent_close_and_bounds(void)
+{
+    static const BYTE data[] = "ConcurrentTest!";
+    WCHAR temp_dir[MAX_PATH], path[MAX_PATH];
+    IRandomAccessStream *ras = NULL;
+    IInputStream *in = NULL;
+    IStream *com_stm = NULL;
+    IClosable *closable = NULL;
+    IAsyncOperationWithProgress_IBuffer_UINT32 *op = NULL;
+    IBuffer *rbuf = NULL;
+    HANDLE hfile;
+    DWORD written_win32 = 0;
+    LARGE_INTEGER li;
+    ULARGE_INTEGER uli;
+    boolean bval = TRUE;
+    HRESULT hr;
+    int iter;
+
+    /* Concurrent RandomAccessStreamOverStream::Close stress test */
+    for (iter = 0; iter < 50; iter++)
+    {
+        struct ros_close_race_ctx ctx[4];
+        HANDLE threads[4];
+        HANDLE start_ev;
+        IStream *mem_stm;
+        int i;
+
+        mem_stm = pSHCreateMemStream(data, sizeof(data) - 1);
+        ok(mem_stm != NULL, "SHCreateMemStream failed\n");
+        hr = pCreateRandomAccessStreamOverStream(mem_stm, BSOS_DEFAULT, &IID_IRandomAccessStream, (void **)&ras);
+        ok(hr == S_OK && ras != NULL, "CreateRandomAccessStreamOverStream got %#lx\n", hr);
+        IStream_Release(mem_stm);
+
+        start_ev = CreateEventW(NULL, TRUE, FALSE, NULL);
+        for (i = 0; i < 4; i++)
+        {
+            ctx[i].ras = ras;
+            ctx[i].start_event = start_ev;
+            ctx[i].do_close = (i < 2);
+            ctx[i].bad_hr = 0;
+            IRandomAccessStream_AddRef(ras);
+            threads[i] = CreateThread(NULL, 0, ros_close_race_thread, &ctx[i], 0, NULL);
+            ok(threads[i] != NULL, "CreateThread failed\n");
+        }
+        SetEvent(start_ev);
+        WaitForMultipleObjects(4, threads, TRUE, 10000);
+        for (i = 0; i < 4; i++)
+        {
+            CloseHandle(threads[i]);
+            ok(ctx[i].bad_hr == 0, "iter %d thread %d saw unexpected hr\n", iter, i);
+            IRandomAccessStream_Release(ras);
+        }
+        CloseHandle(start_ev);
+
+        /* Must be cleanly closed now */
+        bval = TRUE;
+        hr = IRandomAccessStream_get_CanRead(ras, &bval);
+        ok(hr == RO_E_CLOSED && bval == FALSE, "closed ros CanRead got %#lx %d\n", hr, bval);
+        bval = TRUE;
+        hr = IRandomAccessStream_get_CanWrite(ras, &bval);
+        ok(hr == RO_E_CLOSED && bval == FALSE, "closed ros CanWrite got %#lx %d\n", hr, bval);
+        IRandomAccessStream_Release(ras);
+    }
+
+    /* FileRandomAccessStream > INT64_MAX put_Size, sync count > cap, and closed CanRead/CanWrite */
+    GetTempPathW(ARRAY_SIZE(temp_dir), temp_dir);
+    GetTempFileNameW(temp_dir, L"shb", 0, path);
+    hfile = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    ok(hfile != INVALID_HANDLE_VALUE, "CreateFileW failed\n");
+    WriteFile(hfile, "01234567", 8, &written_win32, NULL);
+    CloseHandle(hfile);
+
+    hr = pCreateRandomAccessStreamOnFile(path, 1, &IID_IRandomAccessStream, (void **)&ras);
+    ok(hr == S_OK && ras != NULL, "open got %#lx\n", hr);
+    hr = IRandomAccessStream_put_Size(ras, ((UINT64)1 << 63));
+    ok(hr == E_INVALIDARG, "put_Size > INT64_MAX got %#lx\n", hr);
+
+    rbuf = create_test_buffer(4, NULL, 0);
+    IRandomAccessStream_QueryInterface(ras, &IID_IInputStream, (void **)&in);
+    op = (void *)0xdeadbeef;
+    hr = IInputStream_ReadAsync(in, rbuf, 10, InputStreamOptions_None, &op);
+    ok(hr == E_INVALIDARG && !op, "file ReadAsync count>cap got %#lx %p\n", hr, op);
+    IInputStream_Release(in);
+    IBuffer_Release(rbuf);
+
+    /* CreateStreamOverRandomAccessStream Seek signed/unsigned boundary checks */
+    hr = pCreateStreamOverRandomAccessStream((IUnknown *)ras, &IID_IStream, (void **)&com_stm);
+    ok(hr == S_OK && com_stm != NULL, "CreateStreamOverRandomAccessStream got %#lx\n", hr);
+    li.QuadPart = (LONGLONG)((UINT64)1 << 63); /* INT64_MIN */
+    hr = IStream_Seek(com_stm, li, STREAM_SEEK_SET, &uli);
+    ok(hr == HRESULT_FROM_WIN32(ERROR_NEGATIVE_SEEK), "INT64_MIN seek got %#lx\n", hr);
+    hr = IRandomAccessStream_Seek(ras, ~(UINT64)0 - 10);
+    ok(hr == S_OK, "Seek near UINT64_MAX got %#lx\n", hr);
+    li.QuadPart = 100;
+    hr = IStream_Seek(com_stm, li, STREAM_SEEK_CUR, &uli);
+    ok(hr == STG_E_SEEKERROR, "overflow seek got %#lx\n", hr);
+    IStream_Release(com_stm);
+
+    IRandomAccessStream_QueryInterface(ras, &IID_IClosable, (void **)&closable);
+    IClosable_Close(closable);
+    IClosable_Release(closable);
+    bval = TRUE;
+    hr = IRandomAccessStream_get_CanRead(ras, &bval);
+    ok(hr == RO_E_CLOSED && bval == FALSE, "closed file CanRead got %#lx %d\n", hr, bval);
+    bval = TRUE;
+    hr = IRandomAccessStream_get_CanWrite(ras, &bval);
+    ok(hr == RO_E_CLOSED && bval == FALSE, "closed file CanWrite got %#lx %d\n", hr, bval);
+    IRandomAccessStream_Release(ras);
+
+    DeleteFileW(path);
+}
+
 START_TEST(shcore)
 {
     HMODULE hshcore = LoadLibraryA("shcore.dll");
@@ -1547,5 +1700,6 @@ START_TEST(shcore)
     ok(hr == S_OK, "RoInitialize failed %#lx\n", hr);
     test_random_access_stream_on_file();
     test_stream_interop_and_winrt_streams();
+    test_ros_concurrent_close_and_bounds();
     RoUninitialize();
 }

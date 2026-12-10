@@ -23,8 +23,6 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(storage);
 
-#define ASYNC_STATUS_CLOSED ((AsyncStatus)4)
-
 static LONG next_async_id = 0;
 
 /* Generic completed handler ABI layout shared by IAsyncActionCompletedHandler
@@ -90,6 +88,7 @@ struct storage_async
 
     CRITICAL_SECTION cs;
     AsyncStatus status;
+    BOOL closed;
     HRESULT hr;
     BOOL handler_set;
     IUnknown *progress_handler;
@@ -202,7 +201,7 @@ static HRESULT WINAPI storage_async_put_Completed( IGenericAsyncOp *iface, IGene
     TRACE( "iface %p, handler %p.\n", iface, handler );
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else if (impl->handler_set)
         hr = E_ILLEGAL_DELEGATE_ASSIGNMENT;
@@ -235,7 +234,7 @@ static HRESULT WINAPI storage_async_get_Completed( IGenericAsyncOp *iface, IGene
     *handler = NULL;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     LeaveCriticalSection( &impl->cs );
     return hr;
@@ -248,7 +247,7 @@ static HRESULT WINAPI storage_async_put_Progress( IGenericAsyncOp *iface, IUnkno
     HRESULT hr = S_OK;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -271,7 +270,7 @@ static HRESULT WINAPI storage_async_get_Progress( IGenericAsyncOp *iface, IUnkno
     *handler = NULL;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else if (impl->progress_handler)
     {
@@ -288,7 +287,7 @@ static HRESULT WINAPI storage_async_action_GetResults( IGenericAsyncOp *iface )
     HRESULT hr;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
         hr = impl->hr;
@@ -305,7 +304,7 @@ static HRESULT WINAPI storage_async_iface_GetResults( IGenericAsyncOp *iface, IU
     *result = NULL;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -329,7 +328,7 @@ static HRESULT WINAPI storage_async_hstring_GetResults( IGenericAsyncOp *iface, 
     *result = NULL;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -350,7 +349,7 @@ static HRESULT WINAPI storage_async_uint32_GetResults( IGenericAsyncOp *iface, U
     *result = 0;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -371,7 +370,7 @@ static HRESULT WINAPI storage_async_bool_GetResults( IGenericAsyncOp *iface, boo
     *result = FALSE;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     else
     {
@@ -499,7 +498,7 @@ static HRESULT WINAPI storage_async_info_get_Id( IAsyncInfo *iface, UINT32 *id )
 
     EnterCriticalSection( &impl->cs );
     *id = impl->id;
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     LeaveCriticalSection( &impl->cs );
     return hr;
@@ -513,9 +512,13 @@ static HRESULT WINAPI storage_async_info_get_Status( IAsyncInfo *iface, AsyncSta
     if (!status) return E_INVALIDARG;
 
     EnterCriticalSection( &impl->cs );
-    *status = impl->status;
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
+    {
+        *status = Started;
         hr = E_ILLEGAL_METHOD_CALL;
+    }
+    else
+        *status = impl->status;
     LeaveCriticalSection( &impl->cs );
     return hr;
 }
@@ -528,7 +531,7 @@ static HRESULT WINAPI storage_async_info_get_ErrorCode( IAsyncInfo *iface, HRESU
     if (!error_code) return E_INVALIDARG;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         *error_code = hr = E_ILLEGAL_METHOD_CALL;
     else
         *error_code = impl->hr;
@@ -542,7 +545,7 @@ static HRESULT WINAPI storage_async_info_Cancel( IAsyncInfo *iface )
     HRESULT hr = S_OK;
 
     EnterCriticalSection( &impl->cs );
-    if (impl->status == ASYNC_STATUS_CLOSED)
+    if (impl->closed)
         hr = E_ILLEGAL_METHOD_CALL;
     LeaveCriticalSection( &impl->cs );
     return hr;
@@ -555,7 +558,7 @@ static HRESULT WINAPI storage_async_info_Close( IAsyncInfo *iface )
     HSTRING rel_hstr = NULL;
 
     EnterCriticalSection( &impl->cs );
-    impl->status = ASYNC_STATUS_CLOSED;
+    impl->closed = TRUE;
     storage_async_clear_locked( impl, &rel_iface, &rel_hstr, &rel_prog );
     LeaveCriticalSection( &impl->cs );
 

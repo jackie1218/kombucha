@@ -181,46 +181,46 @@ HRESULT storage_validate_absolute_path( HSTRING path, WCHAR **out_canonical )
     WCHAR *full;
     DWORD flen;
     size_t i, start_idx;
-    BOOL has_colon_allowed = FALSE;
 
     *out_canonical = NULL;
     if (FAILED(storage_hstring_get_buf( path, &raw, &len )) || !len)
         return E_INVALIDARG;
 
-    /* Reject forward slashes and illegal characters */
-    for (i = 0; i < len; i++)
-    {
-        if (raw[i] == '/' || is_illegal_filename_char( raw[i] ))
-            return E_INVALIDARG;
-    }
-
     if (len >= 3 && iswalpha( raw[0] ) && raw[1] == ':' && raw[2] == '\\')
     {
         start_idx = 3;
-        has_colon_allowed = FALSE;
     }
     else if (len >= 7 && !wcsncmp( raw, L"\\\\?\\", 4 ) && iswalpha( raw[4] ) && raw[5] == ':' && raw[6] == '\\')
     {
         start_idx = 7;
-        has_colon_allowed = FALSE;
     }
     else if (len >= 5 && raw[0] == '\\' && raw[1] == '\\' && raw[2] != '\\')
     {
         const WCHAR *share_sep = wcschr( raw + 2, '\\' );
+        size_t srv_len;
         if (!share_sep || share_sep == raw + 2 || !share_sep[1] || share_sep[1] == '\\')
             return E_INVALIDARG;
+        srv_len = (size_t)(share_sep - (raw + 2));
+        /* Reject Win32 device namespace prefixes (\\.\..., \\?\...) and dot-only server names */
+        if ((srv_len == 1 && (raw[2] == '.' || raw[2] == '?')) ||
+            is_dot_traversal_segment( raw + 2, srv_len ))
+            return E_INVALIDARG;
+        for (i = 2; i < 2 + srv_len; i++)
+        {
+            if (raw[i] == '/' || raw[i] == ':' || is_illegal_filename_char( raw[i] ))
+                return E_INVALIDARG;
+        }
         start_idx = (size_t)(share_sep - raw) + 1;
-        has_colon_allowed = FALSE;
     }
     else
     {
         return E_INVALIDARG;
     }
 
-    /* Check remaining characters for stray colons and dot traversal segments */
+    /* Validate characters after the parsed prefix */
     for (i = start_idx; i < len; i++)
     {
-        if (!has_colon_allowed && raw[i] == ':')
+        if (raw[i] == '/' || raw[i] == ':' || is_illegal_filename_char( raw[i] ))
             return E_INVALIDARG;
     }
 
@@ -406,16 +406,46 @@ static BOOL is_path_within_root( const WCHAR *root, const WCHAR *candidate )
 
 HRESULT storage_verify_final_path_within_root( const WCHAR *root_path, const WCHAR *candidate_path )
 {
-    WCHAR *final_root, *final_cand;
+    WCHAR *final_root, *final_cand = NULL;
     BOOL inside;
-
-    if (GetFileAttributesW( candidate_path ) == INVALID_FILE_ATTRIBUTES)
-        return S_OK; /* Candidate does not exist on disk; caller returns ERROR_FILE_NOT_FOUND */
 
     final_root = get_final_path_by_handle_alloc( root_path );
     if (!final_root) return E_ACCESSDENIED;
 
-    final_cand = get_final_path_by_handle_alloc( candidate_path );
+    if (GetFileAttributesW( candidate_path ) != INVALID_FILE_ATTRIBUTES)
+    {
+        final_cand = get_final_path_by_handle_alloc( candidate_path );
+    }
+    else
+    {
+        /* Candidate does not exist yet: walk up to nearest existing ancestor and verify confinement */
+        WCHAR *anc = storage_strdup( candidate_path );
+        if (!anc)
+        {
+            free( final_root );
+            return E_OUTOFMEMORY;
+        }
+        while (anc[0])
+        {
+            WCHAR *sep = wcsrchr( anc, '\\' );
+            if (!sep || sep == anc) break;
+            if (sep == anc + 2 && iswalpha( anc[0] ) && anc[1] == ':')
+            {
+                sep[1] = 0;
+                if (GetFileAttributesW( anc ) != INVALID_FILE_ATTRIBUTES)
+                    final_cand = get_final_path_by_handle_alloc( anc );
+                break;
+            }
+            *sep = 0;
+            if (GetFileAttributesW( anc ) != INVALID_FILE_ATTRIBUTES)
+            {
+                final_cand = get_final_path_by_handle_alloc( anc );
+                break;
+            }
+        }
+        free( anc );
+    }
+
     if (!final_cand)
     {
         free( final_root );
@@ -909,11 +939,11 @@ static HRESULT percent_decode_uri_path( const WCHAR *src, UINT32 src_len, WCHAR 
             if (wc >= 0xD800 && wc <= 0xDBFF && i < src_len && src[i] >= 0xDC00 && src[i] <= 0xDFFF)
             {
                 WCHAR pair[2] = { wc, src[i++] };
-                n = WideCharToMultiByte( CP_UTF8, 0, pair, 2, mb, sizeof(mb), NULL, NULL );
+                n = WideCharToMultiByte( CP_UTF8, WC_ERR_INVALID_CHARS, pair, 2, mb, sizeof(mb), NULL, NULL );
             }
             else
             {
-                n = WideCharToMultiByte( CP_UTF8, 0, &wc, 1, mb, sizeof(mb), NULL, NULL );
+                n = WideCharToMultiByte( CP_UTF8, WC_ERR_INVALID_CHARS, &wc, 1, mb, sizeof(mb), NULL, NULL );
             }
             if (n <= 0)
             {
@@ -981,8 +1011,9 @@ static BOOL raw_uri_has_dot_traversal( const WCHAR *raw_uri )
     if (!raw_uri) return FALSE;
     p = wcsstr( raw_uri, L"://" );
     if (!p) return FALSE;
-    p = wcschr( p + 3, '/' );
-    if (!p) return FALSE;
+    p += 3;
+    while (*p && *p != '/' && *p != '\\' && *p != '?' && *p != '#') p++;
+    if (*p != '/' && *p != '\\') return FALSE;
 
     path_end = p;
     while (*path_end && *path_end != '?' && *path_end != '#') path_end++;
@@ -1080,8 +1111,13 @@ static WCHAR *find_qualified_appx_fallback( const WCHAR *candidate_path )
     do
     {
         const WCHAR *qual;
+        size_t fn_len = wcslen( fd.cFileName );
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        if (wcslen( fd.cFileName ) <= stem_len + ext_len + 1) continue;
+        if (fn_len <= stem_len + ext_len + 1) continue;
+        if (CompareStringOrdinal( fd.cFileName, (int)stem_len, leaf, (int)stem_len, TRUE ) != CSTR_EQUAL ||
+            fd.cFileName[stem_len] != '.' ||
+            CompareStringOrdinal( fd.cFileName + fn_len - ext_len, (int)ext_len, dot, (int)ext_len, TRUE ) != CSTR_EQUAL)
+            continue;
         qual = fd.cFileName + stem_len + 1;
         if (!_wcsnicmp( qual, L"scale-", 6 ) || !_wcsnicmp( qual, L"lang-", 5 ) ||
             !_wcsnicmp( qual, L"theme-", 6 ) || !_wcsnicmp( qual, L"contrast-", 9 ))
@@ -1141,7 +1177,7 @@ HRESULT storage_resolve_application_uri( IUriRuntimeClass *uri, WCHAR **out_path
     /* Check raw URI for un-normalized dot-traversal segments before canonicalization */
     if (SUCCEEDED(IUriRuntimeClass_get_RawUri( uri, &hraw )) && hraw)
     {
-        if (SUCCEEDED(storage_hstring_get_buf( hraw, &raw_uri, &raw_len )) && raw_uri_has_dot_traversal( raw_uri ))
+        if (FAILED(storage_hstring_get_buf( hraw, &raw_uri, &raw_len )) || raw_uri_has_dot_traversal( raw_uri ))
         {
             WindowsDeleteString( hraw );
             return E_INVALIDARG;
@@ -1434,13 +1470,26 @@ HRESULT storage_ensure_parent_dirs( const WCHAR *full_path )
     return S_OK;
 }
 
-HRESULT storage_delete_dir_recursive( const WCHAR *dir_path, BOOL remove_root )
+static HRESULT storage_delete_dir_recursive_depth( const WCHAR *dir_path, BOOL remove_root, UINT32 depth )
 {
     size_t dlen = wcslen( dir_path );
+    DWORD root_attrs;
     WCHAR *pattern;
     WIN32_FIND_DATAW fd;
     HANDLE hfind;
     HRESULT hr = S_OK;
+
+    if (depth > 64) return HRESULT_FROM_WIN32( ERROR_BUFFER_OVERFLOW );
+
+    root_attrs = GetFileAttributesW( dir_path );
+    if (root_attrs == INVALID_FILE_ATTRIBUTES)
+        return HRESULT_FROM_WIN32( GetLastError() );
+    if (root_attrs & FILE_ATTRIBUTE_REPARSE_POINT)
+    {
+        if (remove_root && !RemoveDirectoryW( dir_path ))
+            return HRESULT_FROM_WIN32( GetLastError() );
+        return S_OK;
+    }
 
     if (!(pattern = malloc( (dlen + 3) * sizeof(WCHAR) )))
         return E_OUTOFMEMORY;
@@ -1448,7 +1497,13 @@ HRESULT storage_delete_dir_recursive( const WCHAR *dir_path, BOOL remove_root )
 
     hfind = FindFirstFileW( pattern, &fd );
     free( pattern );
-    if (hfind != INVALID_HANDLE_VALUE)
+    if (hfind == INVALID_HANDLE_VALUE)
+    {
+        DWORD err = GetLastError();
+        if (err != ERROR_FILE_NOT_FOUND && err != ERROR_NO_MORE_FILES)
+            hr = HRESULT_FROM_WIN32( err );
+    }
+    else
     {
         do
         {
@@ -1475,12 +1530,13 @@ HRESULT storage_delete_dir_recursive( const WCHAR *dir_path, BOOL remove_root )
                 }
                 else
                 {
-                    hr = storage_delete_dir_recursive( child, TRUE );
+                    hr = storage_delete_dir_recursive_depth( child, TRUE, depth + 1 );
                 }
             }
             else
             {
-                if (fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY)
+                if ((fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY) &&
+                    !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
                     SetFileAttributesW( child, fd.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY );
                 if (!DeleteFileW( child ))
                     hr = HRESULT_FROM_WIN32( GetLastError() );
@@ -1497,6 +1553,11 @@ HRESULT storage_delete_dir_recursive( const WCHAR *dir_path, BOOL remove_root )
             hr = HRESULT_FROM_WIN32( GetLastError() );
     }
     return hr;
+}
+
+HRESULT storage_delete_dir_recursive( const WCHAR *dir_path, BOOL remove_root )
+{
+    return storage_delete_dir_recursive_depth( dir_path, remove_root, 0 );
 }
 
 HRESULT storage_generate_unique_path( const WCHAR *dir_path, const WCHAR *leaf_name, BOOL is_folder, WCHAR **out_path )
