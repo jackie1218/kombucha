@@ -47,6 +47,7 @@
 #include "request.h"
 #include "process.h"
 #include "security.h"
+#include "wine/ntfs_compat.h"
 
 static const WCHAR file_name[] = {'F','i','l','e'};
 
@@ -353,12 +354,81 @@ struct security_descriptor *mode_to_sd( mode_t mode, const struct sid *user, con
     return sd;
 }
 
+static int ntfs_file_user_in_group( gid_t gid )
+{
+    gid_t groups[64];
+    int i, count;
+
+    if (gid == getgid() || gid == getegid()) return 1;
+    count = getgroups( ARRAY_SIZE(groups), groups );
+    if (count < 0)
+    {
+        count = getgroups( 0, NULL );
+        if (count > 0)
+        {
+            gid_t *dyn = malloc( count * sizeof(*dyn) );
+            if (dyn)
+            {
+                count = getgroups( count, dyn );
+                for (i = 0; i < count; i++)
+                {
+                    if (dyn[i] == gid)
+                    {
+                        free( dyn );
+                        return 1;
+                    }
+                }
+                free( dyn );
+            }
+        }
+        return 0;
+    }
+    for (i = 0; i < count; i++)
+        if (groups[i] == gid) return 1;
+    return 0;
+}
+
+static void ntfs_file_adjust_mode_uid( int unix_fd, struct fd *fd, const struct stat *st,
+                                       mode_t *mode_out, uid_t *uid_out )
+{
+    mode_t mode = st->st_mode;
+    uid_t uid = st->st_uid;
+
+    if (uid != getuid() && wine_needs_win_names_fd( unix_fd ))
+    {
+        mode_t eff = (mode & S_IRWXO) << 6;
+        if (ntfs_file_user_in_group( st->st_gid ))
+            eff |= (mode & S_IRWXG) << 3;
+        if (!eff && fd)
+        {
+            char *path = dup_fd_name( fd, "" );
+            if (path)
+            {
+                if (access( path, R_OK ) == 0) eff |= S_IRUSR;
+                if (access( path, W_OK ) == 0) eff |= S_IWUSR;
+                if (access( path, X_OK ) == 0) eff |= S_IXUSR;
+                free( path );
+            }
+        }
+        if (eff)
+        {
+            uid = getuid();
+            mode = (mode & ~S_IRWXU) | (eff & S_IRWXU);
+        }
+    }
+
+    *mode_out = mode;
+    *uid_out = uid;
+}
+
 static struct security_descriptor *file_get_sd( struct object *obj )
 {
     struct file *file = (struct file *)obj;
     struct stat st;
     int unix_fd;
     struct security_descriptor *sd;
+    mode_t sd_mode;
+    uid_t sd_uid;
 
     assert( obj->ops == &file_ops );
 
@@ -368,12 +438,14 @@ static struct security_descriptor *file_get_sd( struct object *obj )
         return obj->sd;
 
     /* mode and uid the same? if so, no need to re-generate security descriptor */
-    if (obj->sd && (st.st_mode & (S_IRWXU|S_IRWXO)) == (file->mode & (S_IRWXU|S_IRWXO)) &&
+    if (obj->sd &&
+        (st.st_mode & (S_IRWXU|S_IRWXG|S_IRWXO)) == (file->mode & (S_IRWXU|S_IRWXG|S_IRWXO)) &&
         (st.st_uid == file->uid))
         return obj->sd;
 
-    sd = mode_to_sd( st.st_mode,
-                     security_unix_uid_to_sid( st.st_uid ),
+    ntfs_file_adjust_mode_uid( unix_fd, file->fd, &st, &sd_mode, &sd_uid );
+    sd = mode_to_sd( sd_mode,
+                     security_unix_uid_to_sid( sd_uid ),
                      token_get_primary_group( current->process->token ));
     if (!sd) return obj->sd;
 
@@ -506,8 +578,12 @@ static int file_set_sd( struct object *obj, const struct security_descriptor *sd
 
         if (((st.st_mode ^ mode) & (S_IRWXU|S_IRWXG|S_IRWXO)) && fchmod( unix_fd, mode ) == -1)
         {
-            file_set_error();
-            return 0;
+            if (!((errno == EPERM || errno == EOPNOTSUPP || errno == ENOSYS || errno == EINVAL) &&
+                  wine_needs_win_names_fd( unix_fd )))
+            {
+                file_set_error();
+                return 0;
+            }
         }
     }
     return 1;
@@ -584,6 +660,19 @@ void file_set_error(void)
     case ENXIO:     set_error( STATUS_NO_SUCH_DEVICE ); break;
     case EXDEV:     set_error( STATUS_NOT_SAME_DEVICE ); break;
     case ELOOP:     set_error( STATUS_REPARSE_POINT_NOT_RESOLVED ); break;
+    case ENAMETOOLONG: set_error( STATUS_NAME_TOO_LONG ); break;
+#ifdef EILSEQ
+    case EILSEQ:    set_error( STATUS_OBJECT_NAME_INVALID ); break;
+#endif
+#ifdef EOPNOTSUPP
+    case EOPNOTSUPP:
+#endif
+#if defined(ENOTSUP) && (!defined(EOPNOTSUPP) || ENOTSUP != EOPNOTSUPP)
+    case ENOTSUP:
+#endif
+#if defined(EOPNOTSUPP) || defined(ENOTSUP)
+                    set_error( STATUS_NOT_SUPPORTED ); break;
+#endif
 #ifdef EOVERFLOW
     case EOVERFLOW: set_error( STATUS_INVALID_PARAMETER ); break;
 #endif

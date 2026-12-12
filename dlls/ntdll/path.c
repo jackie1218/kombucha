@@ -418,7 +418,7 @@ ULONG WINAPI RtlDosSearchPath_U(LPCWSTR paths, LPCWSTR search, LPCWSTR ext,
  */
 static inline void collapse_path( WCHAR *path, UINT mark )
 {
-    WCHAR *p, *next;
+    WCHAR *p, *next, *comp, *trim;
 
     /* convert every / into a \ */
     for (p = path; *p; p++) if (*p == '/') *p = '\\';
@@ -470,11 +470,24 @@ static inline void collapse_path( WCHAR *path, UINT mark )
             }
         }
         /* skip to the next component */
+        comp = p;
         while (*p && *p != '\\') p++;
         if (*p == '\\')
         {
-            /* remove last dot in previous dir name */
-            if (p > path + mark && p[-1] == '.') memmove( p-1, p, (wcslen(p) + 1) * sizeof(WCHAR) );
+            /* remove trailing dots and spaces in intermediate dir name */
+            trim = p;
+            while (trim > comp && (trim[-1] == '.' || trim[-1] == ' ')) trim--;
+            if (trim < p)
+            {
+                if (trim == comp)
+                {
+                    memmove( comp, p + 1, (wcslen(p + 1) + 1) * sizeof(WCHAR) );
+                    p = comp;
+                    continue;
+                }
+                memmove( trim, p, (wcslen(p) + 1) * sizeof(WCHAR) );
+                p = trim + 1;
+            }
             else p++;
         }
     }

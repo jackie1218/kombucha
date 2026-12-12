@@ -105,6 +105,7 @@
 #include "winioctl.h"
 #include "ddk/ntifs.h"
 #include "ddk/wdm.h"
+#include "wine/ntfs_compat.h"
 
 #if defined(HAVE_SYS_EPOLL_H) && defined(HAVE_EPOLL_CREATE)
 # include <sys/epoll.h>
@@ -1943,6 +1944,130 @@ static int open_file_or_dir( const char *name, unsigned int access, int flags, m
     return fd;
 }
 
+static int validate_ntfs_create_name( const char *name, int is_relative )
+{
+    const char *p, *end;
+
+    if (!name || !name[0]) return 1;
+
+    end = name + strlen( name );
+    while (end > name && end[-1] == '/') end--;
+    if (end == name) return 1;
+
+    if (!is_relative)
+    {
+        p = end;
+        while (p > name && p[-1] != '/') p--;
+        if ((end - p == 1 && p[0] == '.') ||
+            (end - p == 2 && p[0] == '.' && p[1] == '.'))
+            return 1;
+        return wine_is_valid_ntfs_component_a( p, (size_t)(end - p) );
+    }
+
+    p = name;
+    while (p < end)
+    {
+        const char *slash;
+        size_t comp_len;
+
+        while (p < end && *p == '/') p++;
+        if (p >= end) break;
+        slash = p;
+        while (slash < end && *slash != '/') slash++;
+        comp_len = (size_t)(slash - p);
+        if (!((comp_len == 1 && p[0] == '.') ||
+              (comp_len == 2 && p[0] == '.' && p[1] == '.')))
+        {
+            if (!wine_is_valid_ntfs_component_a( p, comp_len ))
+                return 0;
+        }
+        p = slash;
+    }
+    return 1;
+}
+
+static int ntfs_name_iequal( const char *a, const char *b, size_t b_len )
+{
+    size_t i;
+
+    for (i = 0; i < b_len; i++)
+    {
+        unsigned char ca = (unsigned char)a[i];
+        unsigned char cb = (unsigned char)b[i];
+        if (!ca) return 0;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+    }
+    return a[b_len] == 0;
+}
+
+static int find_ntfs_case_collision( const char *path, char *out, size_t out_size )
+{
+    const char *end, *base;
+    size_t base_len, dir_len;
+    char dir_buf[PATH_MAX];
+    const char *dir_path;
+    DIR *dir;
+    struct dirent *de;
+
+    if (!path || !path[0]) return 0;
+
+    end = path + strlen( path );
+    while (end > path && end[-1] == '/') end--;
+    if (end == path) return 0;
+
+    base = end;
+    while (base > path && base[-1] != '/') base--;
+    base_len = (size_t)(end - base);
+    if (!base_len ||
+        (base_len == 1 && base[0] == '.') ||
+        (base_len == 2 && base[0] == '.' && base[1] == '.'))
+        return 0;
+
+    if (base == path)
+    {
+        dir_path = ".";
+        dir_len = 0;
+    }
+    else if (base == path + 1 && path[0] == '/')
+    {
+        dir_path = "/";
+        dir_len = 1;
+    }
+    else
+    {
+        dir_len = (size_t)(base - path - 1);
+        if (dir_len >= sizeof(dir_buf)) return 0;
+        memcpy( dir_buf, path, dir_len );
+        dir_buf[dir_len] = 0;
+        dir_path = dir_buf;
+    }
+
+    dir = opendir( dir_path );
+    if (!dir) return 0;
+
+    while ((de = readdir( dir )))
+    {
+        if (!strcmp( de->d_name, "." ) || !strcmp( de->d_name, ".." )) continue;
+        if (ntfs_name_iequal( de->d_name, base, base_len ))
+        {
+            int n;
+            if (dir_len == 0)
+                n = snprintf( out, out_size, "%s", de->d_name );
+            else if (dir_len == 1 && dir_path[0] == '/')
+                n = snprintf( out, out_size, "/%s", de->d_name );
+            else
+                n = snprintf( out, out_size, "%s/%s", dir_path, de->d_name );
+            closedir( dir );
+            return (n > 0 && (size_t)n < out_size) ? 1 : 0;
+        }
+    }
+
+    closedir( dir );
+    return 0;
+}
+
 /* open() wrapper that returns a struct fd with no fd user set */
 struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_name,
                     mode_t *mode, unsigned int access, unsigned int sharing,
@@ -1953,6 +2078,10 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
     struct fd *fd;
     int root_fd = -1;
     char *path;
+    const char *open_name = name;
+    char collision_buf[PATH_MAX];
+    unsigned int fs_flags;
+    int is_creating;
 
     if ((options & FILE_DELETE_ON_CLOSE) && !(access & DELETE))
     {
@@ -1985,7 +2114,36 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
         }
     }
 
-    if (!stat( name, &st ))
+    fs_flags = (root_fd != -1) ? wine_get_fs_flags_fd( root_fd )
+                               : wine_get_fs_flags_path( open_name );
+    if (options & FILE_DIRECTORY_FILE)
+        is_creating = (disposition == FILE_CREATE || disposition == FILE_OPEN_IF);
+    else
+        is_creating = (disposition == FILE_CREATE || disposition == FILE_OVERWRITE_IF ||
+                       disposition == FILE_OPEN_IF || disposition == FILE_SUPERSEDE);
+
+    if (is_creating && (fs_flags & WINE_FS_WIN_NAMES))
+    {
+        if (!validate_ntfs_create_name( open_name, root_fd != -1 ))
+        {
+            set_error( STATUS_OBJECT_NAME_INVALID );
+            goto error;
+        }
+        if (!(fs_flags & WINE_FS_NOCASE) && lstat( open_name, &st ) == -1 && errno == ENOENT)
+        {
+            if (find_ntfs_case_collision( open_name, collision_buf, sizeof(collision_buf) ))
+            {
+                if (disposition == FILE_CREATE)
+                {
+                    set_error( STATUS_OBJECT_NAME_COLLISION );
+                    goto error;
+                }
+                open_name = collision_buf;
+            }
+        }
+    }
+
+    if (!stat( open_name, &st ))
     {
         struct inode *existing = find_inode( st.st_dev, st.st_ino );
         if (existing && existing->delete_pending)
@@ -2001,7 +2159,7 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
         {
         case FILE_CREATE:
         case FILE_OPEN_IF:
-            if (mkdir( name, *mode ) != -1) break;
+            if (mkdir( open_name, *mode ) != -1) break;
             if (errno == EEXIST && disposition == FILE_OPEN_IF) break;
             file_set_error();
             goto error;
@@ -2013,27 +2171,27 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
             set_error( STATUS_INVALID_PARAMETER );
             goto error;
         }
-        fd->unix_fd = open( name, O_RDONLY | O_NONBLOCK, *mode );
+        fd->unix_fd = open( open_name, O_RDONLY | O_NONBLOCK, *mode );
     }
     else
     {
         switch (disposition)
         {
         case FILE_OPEN:
-            fd->unix_fd = open_file_or_dir( name, access, 0, *mode );
+            fd->unix_fd = open_file_or_dir( open_name, access, 0, *mode );
             break;
         case FILE_CREATE:
-            fd->unix_fd = open_file_or_dir( name, access, O_CREAT | O_EXCL, *mode );
+            fd->unix_fd = open_file_or_dir( open_name, access, O_CREAT | O_EXCL, *mode );
             break;
         case FILE_OVERWRITE:
-            fd->unix_fd = open_file_or_dir( name, access | FILE_WRITE_DATA, 0, *mode );
+            fd->unix_fd = open_file_or_dir( open_name, access | FILE_WRITE_DATA, 0, *mode );
             break;
         case FILE_OVERWRITE_IF:
-            fd->unix_fd = open_file_or_dir( name, access | FILE_WRITE_DATA, O_CREAT, *mode );
+            fd->unix_fd = open_file_or_dir( open_name, access | FILE_WRITE_DATA, O_CREAT, *mode );
             break;
         case FILE_OPEN_IF:
         case FILE_SUPERSEDE:
-            fd->unix_fd = open_file_or_dir( name, access, O_CREAT, *mode );
+            fd->unix_fd = open_file_or_dir( open_name, access, O_CREAT, *mode );
             break;
         }
     }
@@ -2041,7 +2199,7 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
     if (fd->unix_fd == -1)
     {
         /* check for trailing slash on file path */
-        if ((errno == ENOENT || (errno == ENOTDIR && !(options & FILE_DIRECTORY_FILE))) && name[strlen(name) - 1] == '/')
+        if ((errno == ENOENT || (errno == ENOTDIR && !(options & FILE_DIRECTORY_FILE))) && open_name[strlen(open_name) - 1] == '/')
             set_error( STATUS_OBJECT_NAME_INVALID );
         else
             file_set_error();
@@ -2067,7 +2225,7 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
             goto error;
         }
 
-        if ((path = dup_fd_name( root, name )))
+        if ((path = dup_fd_name( root, open_name )))
         {
             fd->unix_name = realpath( path, NULL );
             free( path );
@@ -2511,6 +2669,12 @@ static void set_reparse_point( struct fd *fd, struct async *async )
         return;
     }
 
+    if (fd->unix_fd != -1 && wine_needs_win_names_fd( fd->unix_fd ))
+    {
+        set_error( STATUS_NOT_SUPPORTED );
+        return;
+    }
+
     if (data_size < offsetof( REPARSE_DATA_BUFFER, GenericReparseBuffer ) ||
         data_size > MAXIMUM_REPARSE_DATA_BUFFER_SIZE)
     {
@@ -2609,12 +2773,19 @@ static void set_reparse_point( struct fd *fd, struct async *async )
         char *old_name = fd->unix_name;
         struct fd *other;
 
-        if (!(reparse_name = mem_alloc( len + 2 ))) return;
+        if (!(reparse_name = mem_alloc( len + 2 )))
+        {
+            xattr_fremove( fd->unix_fd, XATTR_REPARSE );
+            return;
+        }
         memcpy( reparse_name, old_name, len );
         strcpy( reparse_name + len, "?" );
 
         if (rename( old_name, reparse_name ))
         {
+            int saved_errno = errno;
+            xattr_fremove( fd->unix_fd, XATTR_REPARSE );
+            errno = saved_errno;
             file_set_error();
             free( reparse_name );
             return;
@@ -2659,6 +2830,12 @@ static void get_reparse_point( struct fd *fd, struct async *async )
         return;
     }
 
+    if (fd->unix_fd != -1 && wine_needs_win_names_fd( fd->unix_fd ))
+    {
+        set_error( STATUS_NOT_A_REPARSE_POINT );
+        return;
+    }
+
     if (fd->unix_name[strlen( fd->unix_name ) - 1] != '?')
     {
         set_error( STATUS_NOT_A_REPARSE_POINT );
@@ -2699,6 +2876,12 @@ static void delete_reparse_point( struct fd *fd, struct async *async )
     if (!get_req_data_size())
     {
         set_error( STATUS_INVALID_BUFFER_SIZE );
+        return;
+    }
+
+    if (fd->unix_fd != -1 && wine_needs_win_names_fd( fd->unix_fd ))
+    {
+        set_error( STATUS_NOT_A_REPARSE_POINT );
         return;
     }
 
@@ -3093,6 +3276,9 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
     struct fd *fd_ptr;
     struct stat st, st2;
     char *name, *new_unix_name;
+    char collision_buf[PATH_MAX];
+    unsigned int dst_fs_flags;
+    const char *existing_target = NULL;
     int have_st2 = !fstat( fd->unix_fd, &st2 );
     const unsigned int replace = flags & FILE_RENAME_REPLACE_IF_EXISTS;
 
@@ -3114,7 +3300,8 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
     }
     if (!(name = mem_alloc( len + 2 ))) return;
     memcpy( name, nameptr, len );
-    if (fd->unix_name[strlen( fd->unix_name ) - 1] == '?' && name[len - 1] != '?')
+    if (fd->unix_name[strlen( fd->unix_name ) - 1] == '?' && name[len - 1] != '?' &&
+        !wine_needs_win_names_fd( fd->unix_fd ))
         name[len++] = '?';
     name[len] = 0;
 
@@ -3128,6 +3315,13 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
         }
         free( name );
         name = combined_name;
+    }
+
+    dst_fs_flags = wine_get_fs_flags_path( name );
+    if ((dst_fs_flags & WINE_FS_WIN_NAMES) && !validate_ntfs_create_name( name, 0 ))
+    {
+        set_error( STATUS_OBJECT_NAME_INVALID );
+        goto failed;
     }
 
     /* when creating a hard link, source cannot be a dir */
@@ -3147,6 +3341,17 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
 
     if (!stat( name, &st ))
     {
+        existing_target = name;
+    }
+    else if ((dst_fs_flags & WINE_FS_WIN_NAMES) && !(dst_fs_flags & WINE_FS_NOCASE) &&
+             find_ntfs_case_collision( name, collision_buf, sizeof(collision_buf) ) &&
+             !stat( collision_buf, &st ))
+    {
+        existing_target = collision_buf;
+    }
+
+    if (existing_target)
+    {
         if (have_st2 && st.st_ino == st2.st_ino && st.st_dev == st2.st_dev)
         {
             if (create_link)
@@ -3155,7 +3360,7 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
                 free( name );
                 return;
             }
-            if (!strcmp( fd->unix_name, name ))
+            if (existing_target == name && !strcmp( fd->unix_name, name ))
             {
                 free( name );
                 return;
@@ -3197,11 +3402,12 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
                 }
             }
 
-            /* link() expects that the target doesn't exist */
-            /* rename() cannot replace files with directories */
-            if (create_link || (have_st2 && S_ISDIR( st2.st_mode )))
+            /* link() expects that the target doesn't exist;
+             * rename() cannot replace files with directories, and on case-sensitive NTFS
+             * must unlink a case-colliding target so two case-variants never coexist */
+            if (create_link || existing_target != name || (have_st2 && S_ISDIR( st2.st_mode )))
             {
-                if (unlink( name ))
+                if (unlink( existing_target ))
                 {
                     file_set_error();
                     goto failed;

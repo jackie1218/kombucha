@@ -53,6 +53,7 @@
 
 #include "unixlib.h"
 #include "wine/debug.h"
+#include "wine/ntfs_compat.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(mountmgr);
 
@@ -100,17 +101,35 @@ NTSTATUS errno_to_status( int err )
     }
 }
 
-static char *get_dosdevices_path( const char *dev )
+static char *get_dosdevices_dir(void)
 {
     const char *prefix = getenv( "WINEPREFIX" );
     char *path = NULL;
 
     if (prefix)
-        asprintf( &path, "%s/dosdevices/%s", prefix, dev );
+        asprintf( &path, "%s/dosdevices", prefix );
     else
-        asprintf( &path, "%s/.wine/dosdevices/%s", getenv( "HOME" ), dev );
+        asprintf( &path, "%s/.wine/dosdevices", getenv( "HOME" ) );
 
     return path;
+}
+
+static int resolve_mount_path( const char *dosdev_dir, const char *mount, char *out, size_t out_size )
+{
+    int n;
+
+    if (!mount || !mount[0]) return -1;
+    if (mount[0] == '/')
+    {
+        n = snprintf( out, out_size, "%s", mount );
+        return (n > 0 && (size_t)n < out_size) ? n : -1;
+    }
+    if (dosdev_dir && wine_resolve_dosdev_path( dosdev_dir, mount, out, out_size ) > 0)
+        return (int)strlen( out );
+
+    if (!dosdev_dir) return -1;
+    n = snprintf( out, out_size, "%s/%s", dosdev_dir, mount );
+    return (n > 0 && (size_t)n < out_size) ? n : -1;
 }
 
 static BOOL is_valid_device( struct stat *st )
@@ -214,15 +233,17 @@ static NTSTATUS dequeue_device_op( void *args )
 static NTSTATUS add_drive( void *args )
 {
     const struct add_drive_params *params = args;
-    char *path, *p;
+    char *dir;
+    char dev_name[4] = "a::";
+    char mount_name[3] = "a:";
+    char resolved[PATH_MAX];
     char in_use[26];
     struct stat dev_st, drive_st;
     int drive, first, last, avail = 0;
 
     if (stat( params->device, &dev_st ) == -1 || !is_valid_device( &dev_st )) return STATUS_NO_SUCH_DEVICE;
 
-    if (!(path = get_dosdevices_path( "a::" ))) return STATUS_NO_MEMORY;
-    p = path + strlen(path) - 3;
+    if (!(dir = get_dosdevices_dir())) return STATUS_NO_MEMORY;
 
     memset( in_use, 0, sizeof(in_use) );
 
@@ -249,42 +270,51 @@ static NTSTATUS add_drive( void *args )
         for (drive = first; drive < last; drive++)
         {
             if (in_use[drive]) continue;  /* already checked */
-            *p = 'a' + drive;
-            if (stat( path, &drive_st ) == -1)
-            {
-                if (lstat( path, &drive_st ) == -1 && errno == ENOENT)  /* this is a candidate */
-                {
-                    if (avail == -1)
-                    {
-                        p[2] = 0;
-                        /* if mount point symlink doesn't exist either, it's available */
-                        if (lstat( path, &drive_st ) == -1 && errno == ENOENT) avail = drive;
-                        p[2] = ':';
-                    }
-                }
-                else in_use[drive] = 1;
-            }
-            else
+            dev_name[0] = 'a' + drive;
+            if (wine_resolve_dosdev_path( dir, dev_name, resolved, sizeof(resolved) ) > 0)
             {
                 in_use[drive] = 1;
-                if (!is_valid_device( &drive_st )) continue;
-                if (dev_st.st_rdev == drive_st.st_rdev) goto done;
+                if (stat( resolved, &drive_st ) != -1 &&
+                    is_valid_device( &drive_st ) &&
+                    dev_st.st_rdev == drive_st.st_rdev)
+                    goto done;
             }
+            else if (errno == ENOENT)  /* this is a candidate */
+            {
+                if (avail == -1)
+                {
+                    mount_name[0] = 'a' + drive;
+                    /* if mount point entry doesn't exist either, it's available */
+                    if (wine_resolve_dosdev_path( dir, mount_name, resolved, sizeof(resolved) ) < 0 &&
+                        errno == ENOENT)
+                        avail = drive;
+                    else
+                        in_use[drive] = 1;
+                }
+            }
+            else in_use[drive] = 1;
         }
         if (avail != -1)
         {
             /* try to use the one we found */
             drive = avail;
-            *p = 'a' + drive;
-            if (symlink( params->device, path ) != -1) goto done;
-            /* failed, retry the search */
+            dev_name[0] = 'a' + drive;
+            if (wine_set_dosdev( dir, dev_name, params->device ) != -1) goto done;
+            in_use[drive] = 1;
+            if (errno != EEXIST)
+            {
+                NTSTATUS err = errno_to_status( errno );
+                free( dir );
+                return err;
+            }
+            /* EEXIST race, retry the search */
         }
     }
-    free( path );
+    free( dir );
     return STATUS_OBJECT_NAME_COLLISION;
 
 done:
-    free( path );
+    free( dir );
     *params->letter = drive;
     return STATUS_SUCCESS;
 }
@@ -292,35 +322,32 @@ done:
 static NTSTATUS get_dosdev_symlink( void *args )
 {
     const struct get_dosdev_symlink_params *params = args;
-    char *path;
+    char target[PATH_MAX];
+    char *dir;
     int ret;
 
-    if (!(path = get_dosdevices_path( params->dev ))) return STATUS_NO_MEMORY;
+    if (!(dir = get_dosdevices_dir())) return STATUS_NO_MEMORY;
 
-    ret = readlink( path, params->dest, params->size );
-    free( path );
-    if (ret == -1) return STATUS_NO_SUCH_DEVICE;
-    if (ret == params->size) return STATUS_BUFFER_TOO_SMALL;
-    params->dest[ret] = 0;
+    ret = wine_read_dosdev_target( dir, params->dev, target, sizeof(target) );
+    free( dir );
+    if (ret < 0) return STATUS_NO_SUCH_DEVICE;
+    if ((ULONG)ret >= params->size) return STATUS_BUFFER_TOO_SMALL;
+    memcpy( params->dest, target, ret + 1 );
     return STATUS_SUCCESS;
 }
 
 static NTSTATUS set_dosdev_symlink( void *args )
 {
     const struct set_dosdev_symlink_params *params = args;
-    char *path;
+    char *dir;
     NTSTATUS status = STATUS_SUCCESS;
 
-    if (!(path = get_dosdevices_path( params->dev ))) return STATUS_NO_MEMORY;
+    if (!(dir = get_dosdevices_dir())) return STATUS_NO_MEMORY;
 
-    if (params->dest && params->dest[0])
-    {
-        unlink( path );
-        if (symlink( params->dest, path ) == -1) status = STATUS_ACCESS_DENIED;
-    }
-    else unlink( path );
+    if (wine_set_dosdev( dir, params->dev, params->dest ) == -1)
+        status = STATUS_ACCESS_DENIED;
 
-    free( path );
+    free( dir );
     return status;
 }
 
@@ -378,9 +405,11 @@ static NTSTATUS get_volume_size_info( void *args )
 
     if (unix_mount[0] != '/')
     {
-        char *path = get_dosdevices_path( unix_mount );
-        if (path) fd = open( path, O_RDONLY );
-        free( path );
+        char resolved[PATH_MAX];
+        char *dir = get_dosdevices_dir();
+        if (dir && resolve_mount_path( dir, unix_mount, resolved, sizeof(resolved) ) > 0)
+            fd = open( resolved, O_RDONLY );
+        free( dir );
     }
     else fd = open( unix_mount, O_RDONLY );
 
@@ -446,39 +475,55 @@ static NTSTATUS get_volume_dos_devices( void *args )
 {
     const struct get_volume_dos_devices_params *params = args;
     struct stat dev_st, drive_st;
-    char *path;
+    char *dir;
+    char dev_name[3] = "a:";
+    char resolved[PATH_MAX];
     int i;
 
-    if (stat( params->mount_point, &dev_st ) == -1) return STATUS_NO_SUCH_DEVICE;
-    if (!(path = get_dosdevices_path( "a:" ))) return STATUS_NO_MEMORY;
+    if (!(dir = get_dosdevices_dir())) return STATUS_NO_MEMORY;
+    if (resolve_mount_path( dir, params->mount_point, resolved, sizeof(resolved) ) <= 0 ||
+        stat( resolved, &dev_st ) == -1)
+    {
+        free( dir );
+        return STATUS_NO_SUCH_DEVICE;
+    }
 
     *params->dosdev = 0;
     for (i = 0; i < 26; i++)
     {
-        path[strlen(path) - 2] = 'a' + i;
-        if (stat( path, &drive_st ) != -1 && drive_st.st_rdev == dev_st.st_rdev) *params->dosdev |= 1 << i;
+        dev_name[0] = 'a' + i;
+        if (wine_resolve_dosdev_path( dir, dev_name, resolved, sizeof(resolved) ) > 0 &&
+            stat( resolved, &drive_st ) != -1 && drive_st.st_rdev == dev_st.st_rdev)
+            *params->dosdev |= 1 << i;
     }
-    free( path );
+    free( dir );
     return STATUS_SUCCESS;
 }
 
 static NTSTATUS read_volume_file( void *args )
 {
     const struct read_volume_file_params *params = args;
+    char resolved[PATH_MAX];
     int ret, fd = -1;
-    char *name = NULL;
+    char *dir = NULL, *path = NULL;
 
-    asprintf( &name, "%s/%s", params->volume, params->file );
-
-    if (name[0] != '/')
+    if (params->volume[0] != '/')
     {
-        char *path = get_dosdevices_path( name );
-        if (path) fd = open( path, O_RDONLY );
-        free( path );
+        if ((dir = get_dosdevices_dir()) &&
+            resolve_mount_path( dir, params->volume, resolved, sizeof(resolved) ) > 0)
+        {
+            if (asprintf( &path, "%s/%s", resolved, params->file ) != -1)
+                fd = open( path, O_RDONLY );
+        }
     }
-    else fd = open( name, O_RDONLY );
+    else
+    {
+        if (asprintf( &path, "%s/%s", params->volume, params->file ) != -1)
+            fd = open( path, O_RDONLY );
+    }
 
-    free( name );
+    free( dir );
+    free( path );
     if (fd == -1) return STATUS_NO_SUCH_FILE;
     ret = read( fd, params->buffer, *params->size );
     close( fd );
@@ -582,6 +627,23 @@ static NTSTATUS set_shell_folder( void *args )
     if (status == STATUS_NO_SUCH_FILE) status = STATUS_SUCCESS;
     if (status) goto done;
 
+    if (wine_needs_win_names_path( folder ))
+    {
+        /* Keep shell folders as real directories on NTFS/Windows filesystems
+         * instead of replacing them with POSIX symlinks to Linux $HOME. */
+        if (lstat( folder, &st ) != 0)
+        {
+            if (errno == ENOENT) mkdir( folder, 0777 );
+        }
+        else if (S_ISLNK( st.st_mode ))
+        {
+            unlink( folder );
+            mkdir( folder, 0777 );
+        }
+        status = STATUS_SUCCESS;
+        goto done;
+    }
+
     if (params->create_backup) asprintf( &backup, "%s.backup", folder );
 
     if (!lstat( folder, &st )) /* move old folder/link out of the way */
@@ -604,7 +666,14 @@ static NTSTATUS set_shell_folder( void *args )
         else goto done; /* nothing to do, folder already exists */
     }
 
-    if (link) symlink( link, folder );
+    if (link)
+    {
+        if (symlink( link, folder ) == -1)
+        {
+            if (backup && !lstat( backup, &st ) && S_ISDIR( st.st_mode )) rename( backup, folder );
+            else mkdir( folder, 0777 );
+        }
+    }
     else
     {
         if (backup && !lstat( backup, &st ) && S_ISDIR( st.st_mode )) rename( backup, folder );

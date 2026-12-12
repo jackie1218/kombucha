@@ -35,6 +35,9 @@
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#ifdef HAVE_SYS_STATVFS_H
+# include <sys/statvfs.h>
+#endif
 #include <sys/mman.h>
 #include <sys/ioctl.h>
 #ifdef HAVE_SYS_SYSINFO_H
@@ -2904,32 +2907,53 @@ static NTSTATUS allocate_dos_memory( struct file_view **view, unsigned int vprot
  */
 static NTSTATUS map_pe_header( void *ptr, size_t size, size_t map_size, int fd, BOOL *removable )
 {
+#if defined(HAVE_SYS_STATVFS_H) && defined(ST_NOEXEC)
+    struct statvfs stvfs;
+#endif
+
     if (!size) return STATUS_INVALID_IMAGE_FORMAT;
 
     map_size &= ~host_page_mask;
 
+#if defined(HAVE_SYS_STATVFS_H) && defined(ST_NOEXEC)
+    if (!*removable && !fstatvfs( fd, &stvfs ) && (stvfs.f_flag & ST_NOEXEC))
+    {
+        WARN( "noexec file system, falling back to read\n" );
+        *removable = TRUE;
+    }
+#endif
+
     if (!*removable && map_size)
     {
-        if (mmap( ptr, map_size, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE, fd, 0 ) != MAP_FAILED)
+        if (mmap( ptr, map_size, PROT_READ | PROT_EXEC, MAP_FIXED | MAP_PRIVATE, fd, 0 ) != MAP_FAILED)
         {
-            if (size > map_size) pread( fd, (char *)ptr + map_size, size - map_size, map_size );
-            return STATUS_SUCCESS;
+            if (!mprotect( ptr, map_size, PROT_READ | PROT_WRITE ))
+            {
+                if (size > map_size) pread( fd, (char *)ptr + map_size, size - map_size, map_size );
+                return STATUS_SUCCESS;
+            }
+            WARN( "failed to make PE header writable (%s), falling back to read\n", strerror(errno) );
+            anon_mmap_fixed( ptr, map_size, PROT_READ | PROT_WRITE, 0 );
+            *removable = TRUE;
         }
-        switch (errno)
+        else
         {
-        case EPERM:
-        case EACCES:
-            WARN( "noexec file system, falling back to read\n" );
-            break;
-        case ENOEXEC:
-        case ENODEV:
-            WARN( "file system doesn't support mmap, falling back to read\n" );
-            break;
-        default:
-            ERR( "mmap error %s, range %p-%p\n", strerror(errno), ptr, (char *)ptr + size );
-            return STATUS_NO_MEMORY;
+            switch (errno)
+            {
+            case EPERM:
+            case EACCES:
+                WARN( "noexec file system, falling back to read\n" );
+                break;
+            case ENOEXEC:
+            case ENODEV:
+                WARN( "file system doesn't support mmap, falling back to read\n" );
+                break;
+            default:
+                ERR( "mmap error %s, range %p-%p\n", strerror(errno), ptr, (char *)ptr + size );
+                return STATUS_NO_MEMORY;
+            }
+            *removable = TRUE;
         }
-        *removable = TRUE;
     }
     pread( fd, ptr, size, 0 );
     return STATUS_SUCCESS;  /* page protections will be updated later */

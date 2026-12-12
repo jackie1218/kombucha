@@ -47,6 +47,7 @@
 #include "process.h"
 #include "security.h"
 #include "winternl.h"
+#include "wine/ntfs_compat.h"
 
 /* dnotify support */
 
@@ -315,12 +316,81 @@ static int get_dir_unix_fd( struct dir *dir )
     return get_unix_fd( dir->fd );
 }
 
+static int ntfs_dir_user_in_group( gid_t gid )
+{
+    gid_t groups[64];
+    int i, count;
+
+    if (gid == getgid() || gid == getegid()) return 1;
+    count = getgroups( ARRAY_SIZE(groups), groups );
+    if (count < 0)
+    {
+        count = getgroups( 0, NULL );
+        if (count > 0)
+        {
+            gid_t *dyn = malloc( count * sizeof(*dyn) );
+            if (dyn)
+            {
+                count = getgroups( count, dyn );
+                for (i = 0; i < count; i++)
+                {
+                    if (dyn[i] == gid)
+                    {
+                        free( dyn );
+                        return 1;
+                    }
+                }
+                free( dyn );
+            }
+        }
+        return 0;
+    }
+    for (i = 0; i < count; i++)
+        if (groups[i] == gid) return 1;
+    return 0;
+}
+
+static void ntfs_dir_adjust_mode_uid( int unix_fd, struct fd *fd, const struct stat *st,
+                                      mode_t *mode_out, uid_t *uid_out )
+{
+    mode_t mode = st->st_mode;
+    uid_t uid = st->st_uid;
+
+    if (uid != getuid() && wine_needs_win_names_fd( unix_fd ))
+    {
+        mode_t eff = (mode & S_IRWXO) << 6;
+        if (ntfs_dir_user_in_group( st->st_gid ))
+            eff |= (mode & S_IRWXG) << 3;
+        if (!eff && fd)
+        {
+            char *path = dup_fd_name( fd, "" );
+            if (path)
+            {
+                if (access( path, R_OK ) == 0) eff |= S_IRUSR;
+                if (access( path, W_OK ) == 0) eff |= S_IWUSR;
+                if (access( path, X_OK ) == 0) eff |= S_IXUSR;
+                free( path );
+            }
+        }
+        if (eff)
+        {
+            uid = getuid();
+            mode = (mode & ~S_IRWXU) | (eff & S_IRWXU);
+        }
+    }
+
+    *mode_out = mode;
+    *uid_out = uid;
+}
+
 static struct security_descriptor *dir_get_sd( struct object *obj )
 {
     struct dir *dir = (struct dir *)obj;
     int unix_fd;
     struct stat st;
     struct security_descriptor *sd;
+    mode_t sd_mode;
+    uid_t sd_uid;
     assert( obj->ops == &dir_ops );
 
     unix_fd = get_dir_unix_fd( dir );
@@ -330,12 +400,13 @@ static struct security_descriptor *dir_get_sd( struct object *obj )
 
     /* mode and uid the same? if so, no need to re-generate security descriptor */
     if (obj->sd &&
-        (st.st_mode & (S_IRWXU|S_IRWXO)) == (dir->mode & (S_IRWXU|S_IRWXO)) &&
+        (st.st_mode & (S_IRWXU|S_IRWXG|S_IRWXO)) == (dir->mode & (S_IRWXU|S_IRWXG|S_IRWXO)) &&
         (st.st_uid == dir->uid))
         return obj->sd;
 
-    sd = mode_to_sd( st.st_mode,
-                     security_unix_uid_to_sid( st.st_uid ),
+    ntfs_dir_adjust_mode_uid( unix_fd, dir->fd, &st, &sd_mode, &sd_uid );
+    sd = mode_to_sd( sd_mode,
+                     security_unix_uid_to_sid( sd_uid ),
                      token_get_primary_group( current->process->token ));
     if (!sd) return obj->sd;
 
@@ -387,8 +458,12 @@ static int dir_set_sd( struct object *obj, const struct security_descriptor *sd,
 
         if (((st.st_mode ^ mode) & (S_IRWXU|S_IRWXG|S_IRWXO)) && fchmod( unix_fd, mode ) == -1)
         {
-            file_set_error();
-            return 0;
+            if (!((errno == EPERM || errno == EOPNOTSUPP || errno == ENOSYS || errno == EINVAL) &&
+                  wine_needs_win_names_fd( unix_fd )))
+            {
+                file_set_error();
+                return 0;
+            }
         }
     }
     return 1;

@@ -60,6 +60,7 @@
 #include "security.h"
 #include "handle.h"
 #include "request_handlers.h"
+#include "wine/ntfs_compat.h"
 
 /* Some versions of glibc don't define this */
 #ifndef SCM_RIGHTS
@@ -616,7 +617,12 @@ static char *create_server_dir( int force )
     if (fstat( config_dir_fd, &st ) == -1)
         fatal_error( "stat %s: %s\n", config_dir, strerror( errno ));
     if (st.st_uid != getuid())
-        fatal_error( "%s is not owned by you\n", config_dir );
+    {
+        if (!wine_needs_win_names_fd( config_dir_fd ))
+            fatal_error( "%s is not owned by you\n", config_dir );
+        if (access( config_dir, R_OK | W_OK | X_OK ) != 0)
+            fatal_error( "%s is not accessible by you: %s\n", config_dir, strerror( errno ));
+    }
 
     /* create the base directory if needed */
 

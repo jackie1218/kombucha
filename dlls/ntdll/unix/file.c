@@ -127,6 +127,7 @@
 #include "wine/server.h"
 #include "wine/list.h"
 #include "wine/debug.h"
+#include "wine/ntfs_compat.h"
 #include "unix_private.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(file);
@@ -389,6 +390,10 @@ NTSTATUS errno_to_status( int err )
     case EFAULT:    return STATUS_ACCESS_VIOLATION;
     case ESPIPE:    return STATUS_ILLEGAL_FUNCTION;
     case ELOOP:     return STATUS_REPARSE_POINT_NOT_RESOLVED;
+    case ENAMETOOLONG: return STATUS_NAME_TOO_LONG;
+#ifdef EILSEQ
+    case EILSEQ:    return STATUS_OBJECT_NAME_INVALID;
+#endif
 #ifdef ETIME /* Missing on FreeBSD */
     case ETIME:     return STATUS_IO_TIMEOUT;
 #endif
@@ -403,6 +408,11 @@ NTSTATUS errno_to_status( int err )
 
 static int xattr_fremove( int filedes, const char *name )
 {
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_fd( filedes ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
 #ifdef HAVE_SYS_XATTR_H
 # ifdef XATTR_ADDITIONAL_OPTIONS
     return fremovexattr( filedes, name, 0 );
@@ -420,6 +430,11 @@ static int xattr_fremove( int filedes, const char *name )
 
 static int xattr_fset( int filedes, const char *name, const void *value, size_t size )
 {
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_fd( filedes ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
 #ifdef HAVE_SYS_XATTR_H
 # ifdef XATTR_ADDITIONAL_OPTIONS
     return fsetxattr( filedes, name, value, size, 0, 0 );
@@ -467,6 +482,11 @@ static BOOL xattr_exists( const char **path, int *filedes, const char *name )
 
 static int xattr_get( const char *path, const char *name, void *value, size_t size )
 {
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_path( path ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
 #ifdef __APPLE__
     if (!xattr_exists( &path, NULL, name ))
         return -1;
@@ -490,6 +510,11 @@ static int xattr_get( const char *path, const char *name, void *value, size_t si
 
 static int xattr_fget( int filedes, const char *name, void *value, size_t size )
 {
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_fd( filedes ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
 #ifdef __APPLE__
     if (!xattr_exists( NULL, &filedes, name ))
         return -1;
@@ -1025,7 +1050,11 @@ static BOOLEAN get_dir_case_sensitivity_stat( int root_fd, const char *dir )
     if ((fd = openat( root_fd, dir, O_RDONLY | O_NONBLOCK )) == -1)
         return TRUE;
 
-    if (ioctl( fd, EXT2_IOC_GETFLAGS, &flags ) != -1 && (flags & EXT4_CASEFOLD_FL))
+    if (wine_is_nocase_fs_fd( fd ))
+    {
+        sens = FALSE;
+    }
+    else if (ioctl( fd, EXT2_IOC_GETFLAGS, &flags ) != -1 && (flags & EXT4_CASEFOLD_FL))
     {
         sens = FALSE;
     }
@@ -1307,7 +1336,7 @@ static BOOL append_entry( struct dir_data *data, const char *long_name,
 
     long_len = ntdll_umbstowcs( long_name, strlen(long_name), long_nameW, ARRAY_SIZE(long_nameW) );
     if (long_len == ARRAY_SIZE(long_nameW)) return TRUE;
-    if (long_nameW[long_len - 1] == '?') --long_len;
+    if (long_len > 0 && long_nameW[long_len - 1] == '?') --long_len;
     long_nameW[long_len] = 0;
 
     if (short_name)
@@ -1477,7 +1506,14 @@ static NTSTATUS fd_set_file_info( int fd, UINT attr, BOOL force_set_xattr )
         /* add write permission only where we already have read permission */
         st.st_mode |= (0600 | ((st.st_mode & 044) >> 1)) & (~start_umask);
     }
-    if (fchmod( fd, st.st_mode ) == -1) return errno_to_status( errno );
+    if (fchmod( fd, st.st_mode ) == -1)
+    {
+        if ((errno == EPERM || errno == EOPNOTSUPP || errno == ENOSYS || errno == EINVAL) &&
+            wine_needs_win_names_fd( fd ))
+            WARN( "ignoring fchmod error %d (%s) on Windows filesystem\n", errno, strerror( errno ) );
+        else
+            return errno_to_status( errno );
+    }
 
     /* Preserve FILE_ATTRIBUTE_SPARSE_FILE (only FSCTL_SET_SPARSE may modify it) */
     attr &= ~FILE_ATTRIBUTE_SPARSE_FILE;
@@ -1608,7 +1644,16 @@ static BOOL set_file_times_precise( int fd, const LARGE_INTEGER *mtime,
 #ifdef __APPLE__
     if (!&futimens) return FALSE;
 #endif
-    if (futimens( fd, tv ) == -1) *status = errno_to_status( errno );
+    if (futimens( fd, tv ) == -1)
+    {
+        if ((errno == EPERM || errno == EOPNOTSUPP) && wine_needs_win_names_fd( fd ))
+        {
+            WARN( "ignoring futimens error %d (%s) on Windows filesystem\n", errno, strerror( errno ) );
+            *status = STATUS_SUCCESS;
+        }
+        else
+            *status = errno_to_status( errno );
+    }
     else *status = STATUS_SUCCESS;
     return TRUE;
 #else
@@ -2117,18 +2162,21 @@ static unsigned int get_drives_info( struct file_identity info[MAX_DOS_DRIVES] )
     mutex_lock( &cache_mutex );
     if (now != last_update)
     {
-        char *buffer, *p;
+        char *dosdev_dir;
+        char dev[3], resolved[PATH_MAX];
         struct stat st;
         unsigned int i;
 
-        if (asprintf( &buffer, "%s/dosdevices/a:", config_dir ) != -1)
+        if (asprintf( &dosdev_dir, "%s/dosdevices", config_dir ) != -1)
         {
-            p = buffer + strlen(buffer) - 2;
+            dev[1] = ':';
+            dev[2] = 0;
 
             for (i = nb_drives = 0; i < MAX_DOS_DRIVES; i++)
             {
-                *p = 'a' + i;
-                if (!stat( buffer, &st ))
+                dev[0] = 'a' + i;
+                if (wine_resolve_dosdev_path( dosdev_dir, dev, resolved, sizeof(resolved) ) > 0 &&
+                    !stat( resolved, &st ))
                 {
                     cache[i].dev = st.st_dev;
                     cache[i].ino = st.st_ino;
@@ -2140,7 +2188,7 @@ static unsigned int get_drives_info( struct file_identity info[MAX_DOS_DRIVES] )
                     cache[i].ino = 0;
                 }
             }
-            free( buffer );
+            free( dosdev_dir );
         }
         last_update = now;
     }
@@ -3165,11 +3213,19 @@ static BOOL replace_path( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *str, ULONG pr
  */
 static void init_redirects(void)
 {
-    static const char system_dir[] = "/dosdevices/c:/windows/system32";
-    char *dir;
+    char *dosdev_dir, *dir;
+    char resolved[PATH_MAX];
     struct stat st;
 
-    if (asprintf( &dir, "%s%s", config_dir, system_dir ) == -1) return;
+    if (asprintf( &dosdev_dir, "%s/dosdevices", config_dir ) == -1) return;
+    if (wine_resolve_dosdev_path( dosdev_dir, "c:", resolved, sizeof(resolved) ) <= 0)
+    {
+        free( dosdev_dir );
+        return;
+    }
+    free( dosdev_dir );
+
+    if (asprintf( &dir, "%s/windows/system32", resolved ) == -1) return;
     if (!stat( dir, &st ))
     {
         sysdir.dev = st.st_dev;
@@ -3183,7 +3239,6 @@ static void init_redirects(void)
     }
     else ERR( "%s: %s\n", dir, strerror(errno) );
     free( dir );
-
 }
 
 /***********************************************************************
@@ -3302,30 +3357,65 @@ static NTSTATUS get_dos_device( char **unix_name, int start_pos )
 {
     struct stat st;
     char *dev = *unix_name + start_pos;
+    char dosdev_dir[PATH_MAX];
+    char devname[MAX_DIR_ENTRY_LEN + 1];
+    char resolved[PATH_MAX];
+    size_t dir_len;
 
     /* special case for drive devices */
     if (dev[0] && dev[1] == ':' && !dev[2]) return STATUS_BAD_DEVICE_TYPE;
 
     if (strchr( dev, '/' )) goto failed;
 
+    dir_len = (start_pos > 0 && (*unix_name)[start_pos - 1] == '/') ? (size_t)(start_pos - 1) : (size_t)start_pos;
+    if (dir_len >= sizeof(dosdev_dir) || strlen( dev ) >= sizeof(devname)) goto failed;
+    memcpy( dosdev_dir, *unix_name, dir_len );
+    dosdev_dir[dir_len] = 0;
+    strcpy( devname, dev );
+
     for (;;)
     {
-        if (!stat( *unix_name, &st ))
+        if (wine_resolve_dosdev_path( dosdev_dir, devname, resolved, sizeof(resolved) ) > 0 &&
+            !stat( resolved, &st ))
         {
-            TRACE( "-> %s\n", debugstr_a(*unix_name));
+            char *dup = strdup( resolved );
+            if (!dup)
+            {
+                free( *unix_name );
+                *unix_name = NULL;
+                return STATUS_NO_MEMORY;
+            }
+            free( *unix_name );
+            *unix_name = dup;
+            TRACE( "-> %s\n", debugstr_a(*unix_name) );
             return STATUS_SUCCESS;
         }
-        if (!dev) break;
+        if (!wine_needs_win_names_path( dosdev_dir ) &&
+            snprintf( resolved, sizeof(resolved), "%s/%s", dosdev_dir, devname ) < (int)sizeof(resolved) &&
+            !stat( resolved, &st ))
+        {
+            char *dup = strdup( resolved );
+            if (!dup)
+            {
+                free( *unix_name );
+                *unix_name = NULL;
+                return STATUS_NO_MEMORY;
+            }
+            free( *unix_name );
+            *unix_name = dup;
+            TRACE( "-> %s\n", debugstr_a(*unix_name) );
+            return STATUS_SUCCESS;
+        }
 
         /* now try some defaults for it */
-        if (!strcmp( dev, "aux" ))
+        if (!strcmp( devname, "aux" ))
         {
-            strcpy( dev, "com1" );
+            strcpy( devname, "com1" );
             continue;
         }
-        if (!strcmp( dev, "prn" ))
+        if (!strcmp( devname, "prn" ))
         {
-            strcpy( dev, "lpt1" );
+            strcpy( devname, "lpt1" );
             continue;
         }
         break;
@@ -3538,6 +3628,27 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
         int unix_len, int pos, UINT disposition, BOOL open_reparse, BOOL is_unix, unsigned int reparse_count );
 
 
+static BOOL dir_needs_win_names( int root_fd, const char *unix_name, int pos )
+{
+    if (root_fd != AT_FDCWD)
+    {
+        if (pos > 1)
+        {
+            int fd = openat( root_fd, unix_name, O_RDONLY | O_DIRECTORY | O_NONBLOCK );
+            if (fd != -1)
+            {
+                BOOL ret = wine_needs_win_names_fd( fd );
+                close( fd );
+                return ret;
+            }
+        }
+        return wine_needs_win_names_fd( root_fd );
+    }
+    if (pos > 0) return wine_needs_win_names_path( unix_name );
+    return wine_needs_win_names_path( "/" );
+}
+
+
 /******************************************************************************
  *           lookup_unix_name
  *
@@ -3555,11 +3666,46 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
     struct stat st;
     char *unix_name = *buffer;
     const WCHAR *ptr, *end;
+    BOOL win_names;
+
+    /* strip default data stream suffix ::$DATA on final component */
+
+    if (!is_unix && name_len > 7)
+    {
+        const WCHAR *last_comp = name + name_len;
+        while (last_comp > name && last_comp[-1] != '\\') last_comp--;
+        if (name + name_len - last_comp > 7)
+        {
+            const WCHAR *sfx = name + name_len - 7;
+            if (sfx[0] == ':' && sfx[1] == ':' && sfx[2] == '$' &&
+                (sfx[3] == 'D' || sfx[3] == 'd') &&
+                (sfx[4] == 'A' || sfx[4] == 'a') &&
+                (sfx[5] == 'T' || sfx[5] == 't') &&
+                (sfx[6] == 'A' || sfx[6] == 'a'))
+            {
+                BOOL has_earlier_colon = FALSE;
+                for (ptr = last_comp; ptr < sfx; ptr++)
+                {
+                    if (*ptr == ':')
+                    {
+                        has_earlier_colon = TRUE;
+                        break;
+                    }
+                }
+                if (!has_earlier_colon) name_len -= 7;
+            }
+        }
+    }
+
+    if (pos > 0) unix_name[pos] = 0;
+    win_names = dir_needs_win_names( root_fd, unix_name, pos );
 
     /* check syntax of individual components */
 
     for (ptr = name, end = name + name_len; ptr < end; ptr++)
     {
+        const WCHAR *comp = ptr;
+
         if (*ptr == '\\') return STATUS_OBJECT_NAME_INVALID;  /* duplicate backslash */
         if (*ptr == '.')
         {
@@ -3576,8 +3722,11 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
         {
             if (!*ptr) return STATUS_OBJECT_NAME_INVALID;
             if (is_unix) continue;
-            if (*ptr < 32 || wcschr( invalid_charsW, *ptr )) return STATUS_OBJECT_NAME_INVALID;
+            if (*ptr < 32 || *ptr == ':' || wcschr( invalid_charsW, *ptr ))
+                return STATUS_OBJECT_NAME_INVALID;
         }
+        if (win_names && !wine_is_valid_ntfs_component_u16( comp, ptr - comp ))
+            return STATUS_OBJECT_NAME_INVALID;
     }
 
     /* try a shortcut first */
@@ -3601,18 +3750,27 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
     if (is_unix && (disposition == FILE_OPEN || disposition == FILE_OVERWRITE))
         return STATUS_OBJECT_NAME_NOT_FOUND;
 
+    if (pos > 0) unix_name[pos] = 0;
+    else unix_name[0] = 0;
+
     /* now do it component by component */
 
     while (name_len)
     {
         const WCHAR *end, *next;
         WCHAR *reparse_name;
+        BOOL comp_win_names;
+        BOOLEAN check_case;
 
         end = name;
         while (end < name + name_len && *end != '\\') end++;
         next = end;
         if (next < name + name_len) next++;
         name_len -= next - name;
+
+        comp_win_names = win_names || dir_needs_win_names( root_fd, unix_name, pos );
+        if (comp_win_names && !wine_is_valid_ntfs_component_u16( name, end - name ))
+            return STATUS_OBJECT_NAME_INVALID;
 
         /* grow the buffer if needed */
 
@@ -3624,10 +3782,12 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
             unix_name = *buffer = new_name;
         }
 
-        status = find_file_in_dir( root_fd, unix_name, pos, name, end - name, is_unix );
+        check_case = is_unix && !(comp_win_names && disposition != FILE_OPEN && disposition != FILE_OVERWRITE);
+        status = find_file_in_dir( root_fd, unix_name, pos, name, end - name, check_case );
 
         /* try to resolve it as a reparse point */
-        if (status == STATUS_OBJECT_NAME_NOT_FOUND && (reparse_name = malloc( (end - name + 1) * sizeof(WCHAR) )))
+        if (!comp_win_names && status == STATUS_OBJECT_NAME_NOT_FOUND &&
+            (reparse_name = malloc( (end - name + 1) * sizeof(WCHAR) )))
         {
             int reparse_fd;
 
@@ -3706,9 +3866,11 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
     const WCHAR *name;
     struct stat st;
     char *unix_name;
-    int pos, ret, name_len, unix_len, prefix_len;
+    char resolved[PATH_MAX];
+    int pos, dev_start, res_len, ret, name_len, unix_len, prefix_len;
     WCHAR prefix[MAX_DIR_ENTRY_LEN + 1];
     BOOLEAN is_unix = FALSE;
+    int is_win_dosdev;
 
     name     = attr->ObjectName->Buffer;
     name_len = attr->ObjectName->Length / sizeof(WCHAR);
@@ -3794,7 +3956,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
     if (!(unix_name = malloc( unix_len ))) return STATUS_NO_MEMORY;
     strcpy( unix_name, config_dir );
     strcat( unix_name, "/dosdevices/" );
-    pos = strlen(unix_name);
+    dev_start = pos = strlen(unix_name);
 
     ret = ntdll_wcstoumbs( prefix, prefix_len, unix_name + pos, unix_len - pos - 1, TRUE );
     if (ret <= 0)
@@ -3802,16 +3964,16 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
         free( unix_name );
         return STATUS_OBJECT_NAME_INVALID;
     }
+    unix_name[pos + ret] = 0;
 
     if (prefix_len == name_len)  /* no subdir, plain DOS device */
     {
-        unix_name[pos + ret] = 0;
         *unix_name_ret = unix_name;
         return get_dos_device( unix_name_ret, pos );
     }
     pos += ret;
 
-    /* check if prefix exists (except for DOS drives to avoid extra stat calls) */
+    /* check if prefix exists */
 
     if (wcschr( prefix, '/' ))
     {
@@ -3819,18 +3981,53 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
         return STATUS_OBJECT_PATH_NOT_FOUND;
     }
 
-    if (prefix_len != 2 || prefix[1] != ':')
+    unix_name[dev_start - 1] = 0;
+    res_len = wine_resolve_dosdev_path( unix_name, unix_name + dev_start, resolved, sizeof(resolved) );
+    is_win_dosdev = wine_needs_win_names_path( unix_name );
+    unix_name[dev_start - 1] = '/';
+
+    if (res_len > 0)
     {
-        unix_name[pos] = 0;
-        if (lstat( unix_name, &st ) == -1 && errno == ENOENT)
+        if (res_len == 1 && resolved[0] == '/')
         {
-            if (!is_unix)
-            {
-                free( unix_name );
-                return STATUS_BAD_DEVICE_TYPE;
-            }
-            pos = 0;  /* fall back to unix root */
+            pos = 0;
+            unix_name[0] = 0;
         }
+        else
+        {
+            int needed = res_len + name_len * 3 + MAX_DIR_ENTRY_LEN + 3;
+            if (needed > unix_len)
+            {
+                char *new_buf = realloc( unix_name, needed );
+                if (!new_buf)
+                {
+                    free( unix_name );
+                    return STATUS_NO_MEMORY;
+                }
+                unix_name = new_buf;
+                unix_len = needed;
+            }
+            memcpy( unix_name, resolved, res_len + 1 );
+            pos = res_len;
+        }
+    }
+    else if (prefix_len == 2 && prefix[1] == ':')
+    {
+        if (is_win_dosdev || lstat( unix_name, &st ) == -1)
+        {
+            free( unix_name );
+            return STATUS_OBJECT_PATH_NOT_FOUND;
+        }
+    }
+    else if (is_win_dosdev || (lstat( unix_name, &st ) == -1 && errno == ENOENT))
+    {
+        if (!is_unix)
+        {
+            free( unix_name );
+            return STATUS_BAD_DEVICE_TYPE;
+        }
+        pos = 0;  /* fall back to unix root */
+        unix_name[0] = 0;
     }
 
     prefix_len++;  /* skip initial backslash */
@@ -4014,7 +4211,7 @@ static NTSTATUS nt_to_unix_file_name( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *n
  */
 static WCHAR *collapse_path( WCHAR *path )
 {
-    WCHAR *p, *start, *next;
+    WCHAR *p, *start, *next, *comp, *trim;
 
     /* convert every / into a \ */
     for (p = path; *p; p++) if (*p == '/') *p = '\\';
@@ -4070,11 +4267,24 @@ static WCHAR *collapse_path( WCHAR *path )
             }
         }
         /* skip to the next component */
+        comp = p;
         while (*p && *p != '\\') p++;
         if (*p == '\\')
         {
-            /* remove last dot in previous dir name */
-            if (p > start && p[-1] == '.') memmove( p-1, p, (wcslen(p) + 1) * sizeof(WCHAR) );
+            /* remove trailing dots and spaces in intermediate dir name */
+            trim = p;
+            while (trim > comp && (trim[-1] == '.' || trim[-1] == ' ')) trim--;
+            if (trim < p)
+            {
+                if (trim == comp)
+                {
+                    memmove( comp, p + 1, (wcslen(p + 1) + 1) * sizeof(WCHAR) );
+                    p = comp;
+                    continue;
+                }
+                memmove( trim, p, (wcslen(p) + 1) * sizeof(WCHAR) );
+                p = trim + 1;
+            }
             else p++;
         }
     }
@@ -4660,13 +4870,68 @@ NTSTATUS get_nt_and_unix_names( OBJECT_ATTRIBUTES *attr, UNICODE_STRING *nt_name
         const WCHAR *name = attr->ObjectName->Buffer + ARRAY_SIZE(unix_prefixW);
         char *unix_name;
         WCHAR *buffer;
+        int ret;
+        ULONG i;
 
         lenW -= ARRAY_SIZE(unix_prefixW);
-        *unix_name_ret = unix_name = malloc( lenW * 3 + 1 );
+        unix_name = malloc( lenW * 3 + 1 );
         if (!unix_name) return STATUS_NO_MEMORY;
-        lenA = ntdll_wcstoumbs( name, lenW, unix_name, lenW * 3, FALSE );
-        for (ULONG i = 0; i < lenA; i++) if (unix_name[i] == '\\') unix_name[i] = '/';
+        ret = ntdll_wcstoumbs( name, lenW, unix_name, lenW * 3, TRUE );
+        if (ret < 0)
+        {
+            lenA = ntdll_wcstoumbs( name, lenW, unix_name, lenW * 3, FALSE );
+            unix_name[lenA] = 0;
+            for (i = 0; i < lenA; i++) if (unix_name[i] == '\\') unix_name[i] = '/';
+            if (wine_needs_win_names_path( unix_name ))
+            {
+                free( unix_name );
+                return STATUS_OBJECT_NAME_INVALID;
+            }
+        }
+        else
+        {
+            lenA = (ULONG)ret;
+            unix_name[lenA] = 0;
+            for (i = 0; i < lenA; i++) if (unix_name[i] == '\\') unix_name[i] = '/';
+        }
 
+        if (wine_needs_win_names_path( unix_name ))
+        {
+            const char *p = unix_name;
+            BOOL in_win_fs = wine_needs_win_names_path( "/" );
+            while (*p)
+            {
+                const char *comp;
+                size_t clen;
+                while (*p == '/') p++;
+                if (!*p) break;
+                comp = p;
+                while (*p && *p != '/') p++;
+                clen = (size_t)(p - comp);
+                if (!in_win_fs && comp > unix_name)
+                {
+                    size_t prefix_len = (size_t)(comp - unix_name);
+                    if (prefix_len > 1 && unix_name[prefix_len - 1] == '/') prefix_len--;
+                    if (prefix_len < PATH_MAX)
+                    {
+                        char parent[PATH_MAX];
+                        memcpy( parent, unix_name, prefix_len );
+                        parent[prefix_len] = 0;
+                        in_win_fs = wine_needs_win_names_path( parent );
+                    }
+                }
+                if (in_win_fs &&
+                    !(clen == 1 && comp[0] == '.') &&
+                    !(clen == 2 && comp[0] == '.' && comp[1] == '.') &&
+                    !wine_is_valid_ntfs_component_a( comp, clen ))
+                {
+                    free( unix_name );
+                    return STATUS_OBJECT_NAME_INVALID;
+                }
+            }
+        }
+
+        *unix_name_ret = unix_name;
         status = find_drive_nt_root( unix_name, lenA, &buffer, disposition );
         if (buffer)
         {
@@ -6354,7 +6619,12 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             if (status == STATUS_SUCCESS || status == STATUS_NO_SUCH_FILE)
             {
                 char *case_target = NULL;
-                if (status == STATUS_SUCCESS && unix_name && !attr.RootDirectory)
+                char *tmp_target = NULL;
+                BOOL target_win_names = wine_needs_win_names_fd( fd ) ||
+                                        (!attr.RootDirectory && unix_name && wine_needs_win_names_path( unix_name ));
+                BOOL is_nocase = wine_is_nocase_fs_fd( fd );
+
+                if (status == STATUS_SUCCESS && unix_name)
                 {
                     const WCHAR *wbase = info->FileName;
                     ULONG wlen = info->FileNameLength / sizeof(WCHAR);
@@ -6365,48 +6635,108 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                     while (wp > wbase && wp[-1] != '\\') wp--;
                     if (wp < wend)
                     {
-                        char *slash = strrchr( unix_name, '/' );
+                        size_t ulen = strlen( unix_name );
+                        char *slash;
                         char new_base[MAX_DIR_ENTRY_LEN * 3 + 1];
-                        int blen = ntdll_wcstoumbs( wp, wend - wp, new_base, sizeof(new_base) - 1, FALSE );
-                        if (blen > 0)
+                        int blen = ntdll_wcstoumbs( wp, wend - wp, new_base, sizeof(new_base) - 1, TRUE );
+                        while (ulen > 1 && unix_name[ulen - 1] == '/') unix_name[--ulen] = 0;
+                        slash = strrchr( unix_name, '/' );
+                        if (blen < 0)
+                        {
+                            status = STATUS_OBJECT_NAME_INVALID;
+                        }
+                        else if (blen > 0)
                         {
                             new_base[blen] = 0;
-                            if (slash && strcmp( slash + 1, new_base ) != 0)
+                            if (target_win_names && !wine_is_valid_ntfs_component_a( new_base, blen ))
                             {
-                                size_t dir_len = (slash - unix_name) + 1;
+                                status = STATUS_OBJECT_NAME_INVALID;
+                            }
+                            else if (slash)
+                            {
+                                size_t dir_len = (size_t)(slash - unix_name) + 1;
                                 struct stat src_st, dst_st;
-                                if ((case_target = malloc( dir_len + blen + 1 )))
-                                {
-                                    memcpy( case_target, unix_name, dir_len );
-                                    memcpy( case_target + dir_len, new_base, blen + 1 );
-                                }
-                                if (case_target && !fstat( fd, &src_st ) && !stat( unix_name, &dst_st ) &&
+                                int target_root_fd = AT_FDCWD;
+                                int rclose = 0;
+                                BOOL have_root_fd = TRUE;
+                                BOOL same_inode = FALSE;
+                                BOOL need_case_update = strcmp( slash + 1, new_base ) != 0;
+
+                                if (attr.RootDirectory)
+                                    have_root_fd = !server_get_unix_fd( attr.RootDirectory, 0, &target_root_fd, &rclose, NULL, NULL );
+
+                                if (have_root_fd && !fstat( fd, &src_st ) &&
+                                    !fstatat( target_root_fd, unix_name, &dst_st, 0 ) &&
                                     src_st.st_ino == dst_st.st_ino && src_st.st_dev == dst_st.st_dev)
                                 {
-                                    /* Same-inode case-only rename: rename directly to requested casing */
-                                    free( unix_name );
-                                    unix_name = case_target;
-                                    case_target = NULL;
+                                    same_inode = TRUE;
+                                    if (!need_case_update && is_nocase)
+                                    {
+                                        char *src_unix_name = NULL;
+                                        if (!server_get_unix_name( handle, &src_unix_name ) && src_unix_name)
+                                        {
+                                            const char *src_slash = strrchr( src_unix_name, '/' );
+                                            const char *src_base = src_slash ? src_slash + 1 : src_unix_name;
+                                            if (strcmp( src_base, new_base ) != 0)
+                                                need_case_update = TRUE;
+                                            free( src_unix_name );
+                                        }
+                                    }
                                 }
+
+                                if (need_case_update)
+                                {
+                                    if ((case_target = malloc( dir_len + blen + 1 )))
+                                    {
+                                        memcpy( case_target, unix_name, dir_len );
+                                        memcpy( case_target + dir_len, new_base, blen + 1 );
+                                    }
+                                    if (case_target && is_nocase && have_root_fd)
+                                    {
+                                        unsigned int attempt;
+                                        for (attempt = 0; attempt < 100; attempt++)
+                                        {
+                                            char tmp_leaf[64];
+                                            int tlen = snprintf( tmp_leaf, sizeof(tmp_leaf), ".wren_%u_%u.tmp",
+                                                                 (unsigned int)getpid(), attempt );
+                                            char *cand = malloc( dir_len + tlen + 1 );
+                                            struct stat tmp_st;
+                                            if (!cand) break;
+                                            memcpy( cand, unix_name, dir_len );
+                                            memcpy( cand + dir_len, tmp_leaf, tlen + 1 );
+                                            if (fstatat( target_root_fd, cand, &tmp_st, 0 ) != 0 && errno == ENOENT)
+                                            {
+                                                tmp_target = cand;
+                                                break;
+                                            }
+                                            free( cand );
+                                        }
+                                    }
+                                    if (case_target && same_inode)
+                                    {
+                                        if (is_nocase && tmp_target)
+                                        {
+                                            /* nocase FS needs a two-step rename via temp name to update casing */
+                                            free( unix_name );
+                                            unix_name = tmp_target;
+                                            tmp_target = NULL;
+                                        }
+                                        else
+                                        {
+                                            /* Same-inode case-only rename: rename directly to requested casing */
+                                            free( unix_name );
+                                            unix_name = case_target;
+                                            case_target = NULL;
+                                        }
+                                    }
+                                }
+                                if (rclose) close( target_root_fd );
                             }
                         }
                     }
                 }
-                SERVER_START_REQ( set_fd_name_info )
+                if (status == STATUS_SUCCESS || status == STATUS_NO_SUCH_FILE)
                 {
-                    req->handle   = wine_server_obj_handle( handle );
-                    req->rootdir  = wine_server_obj_handle( attr.RootDirectory );
-                    req->namelen  = attr.ObjectName->Length;
-                    req->link     = FALSE;
-                    req->flags    = flags;
-                    wine_server_add_data( req, attr.ObjectName->Buffer, attr.ObjectName->Length );
-                    wine_server_add_data( req, unix_name, strlen(unix_name) );
-                    status = wine_server_call( req );
-                }
-                SERVER_END_REQ;
-                if (status == STATUS_SUCCESS && case_target)
-                {
-                    /* Existing target was replaced under its old casing; apply new casing */
                     SERVER_START_REQ( set_fd_name_info )
                     {
                         req->handle   = wine_server_obj_handle( handle );
@@ -6415,11 +6745,47 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                         req->link     = FALSE;
                         req->flags    = flags;
                         wine_server_add_data( req, attr.ObjectName->Buffer, attr.ObjectName->Length );
-                        wine_server_add_data( req, case_target, strlen(case_target) );
+                        wine_server_add_data( req, unix_name, strlen(unix_name) );
                         status = wine_server_call( req );
                     }
                     SERVER_END_REQ;
+                    if (status == STATUS_SUCCESS && case_target)
+                    {
+                        if (is_nocase && tmp_target)
+                        {
+                            /* On nocase FS, hop through tmp_target so VFS rename updates on-disk casing */
+                            SERVER_START_REQ( set_fd_name_info )
+                            {
+                                req->handle   = wine_server_obj_handle( handle );
+                                req->rootdir  = wine_server_obj_handle( attr.RootDirectory );
+                                req->namelen  = attr.ObjectName->Length;
+                                req->link     = FALSE;
+                                req->flags    = flags;
+                                wine_server_add_data( req, attr.ObjectName->Buffer, attr.ObjectName->Length );
+                                wine_server_add_data( req, tmp_target, strlen(tmp_target) );
+                                status = wine_server_call( req );
+                            }
+                            SERVER_END_REQ;
+                        }
+                        if (status == STATUS_SUCCESS)
+                        {
+                            /* Existing target was replaced under its old casing; apply new casing */
+                            SERVER_START_REQ( set_fd_name_info )
+                            {
+                                req->handle   = wine_server_obj_handle( handle );
+                                req->rootdir  = wine_server_obj_handle( attr.RootDirectory );
+                                req->namelen  = attr.ObjectName->Length;
+                                req->link     = FALSE;
+                                req->flags    = flags;
+                                wine_server_add_data( req, attr.ObjectName->Buffer, attr.ObjectName->Length );
+                                wine_server_add_data( req, case_target, strlen(case_target) );
+                                status = wine_server_call( req );
+                            }
+                            SERVER_END_REQ;
+                        }
+                    }
                 }
+                free( tmp_target );
                 free( case_target );
             }
             free( unix_name );
@@ -9551,9 +9917,9 @@ static NTSTATUS set_volume_label( HANDLE handle, const FILE_FS_LABEL_INFORMATION
     struct mountmgr_unix_drive *drive = (struct mountmgr_unix_drive *)data;
     size_t len;
     const char *mount_point;
-    int fd, needs_close;
+    int fd, needs_close, path_ret;
     NTSTATUS status;
-    char *path, *labelA;
+    char *path = NULL, *labelA;
 
     if ((info->VolumeLabelLength & 1) ||
         info->VolumeLabelLength > length - offsetof( FILE_FS_LABEL_INFORMATION, VolumeLabel ))
@@ -9576,16 +9942,51 @@ static NTSTATUS set_volume_label( HANDLE handle, const FILE_FS_LABEL_INFORMATION
         return STATUS_ACCESS_DENIED;
 
     if (mount_point[0] == '/')
-        asprintf( &path, "%s/.windows-label", mount_point );
+        path_ret = asprintf( &path, "%s/.windows-label", mount_point );
     else
-        asprintf( &path, "%s/dosdevices/%s/.windows-label", config_dir, mount_point );
+    {
+        char *dosdev_dir;
+        char resolved[PATH_MAX];
+        if (asprintf( &dosdev_dir, "%s/dosdevices", config_dir ) == -1)
+            return STATUS_NO_MEMORY;
+        if (wine_resolve_dosdev_path( dosdev_dir, mount_point, resolved, sizeof(resolved) ) > 0)
+            path_ret = asprintf( &path, "%s/.windows-label", resolved );
+        else if (drive->letter)
+        {
+            char dev[3];
+            dev[0] = drive->letter;
+            dev[1] = ':';
+            dev[2] = 0;
+            if (wine_resolve_dosdev_path( dosdev_dir, dev, resolved, sizeof(resolved) ) > 0)
+                path_ret = asprintf( &path, "%s/.windows-label", resolved );
+            else
+                path_ret = asprintf( &path, "%s/dosdevices/%s/.windows-label", config_dir, mount_point );
+        }
+        else
+            path_ret = asprintf( &path, "%s/dosdevices/%s/.windows-label", config_dir, mount_point );
+        free( dosdev_dir );
+    }
+    if (path_ret == -1 || !path) return STATUS_NO_MEMORY;
     fd = open( path, O_WRONLY | O_CREAT | O_TRUNC, 0666 );
     free( path );
     if (fd < 0)
         return errno_to_status( errno );
     labelA = malloc( len * 3 + 1 );
-    len = ntdll_wcstoumbs( info->VolumeLabel, len, labelA, len * 3, FALSE );
-    write( fd, labelA, len );
+    if (!labelA)
+    {
+        close( fd );
+        return STATUS_NO_MEMORY;
+    }
+    {
+        int ret = ntdll_wcstoumbs( info->VolumeLabel, len, labelA, len * 3, TRUE );
+        if (ret < 0)
+        {
+            free( labelA );
+            close( fd );
+            return STATUS_INVALID_PARAMETER;
+        }
+        if (ret > 0) write( fd, labelA, ret );
+    }
     free( labelA );
     close( fd );
     return STATUS_SUCCESS;

@@ -1155,6 +1155,7 @@ SOURCES = \
 	wine/mscvpdb.h \
 	wine/mssign.h \
 	wine/nsi.h \
+	wine/ntfs_compat.h \
 	wine/opengl_driver.h \
 	wine/orpc.idl \
 	wine/plugplay.idl \

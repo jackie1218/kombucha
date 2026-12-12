@@ -47,6 +47,7 @@
 #include "process.h"
 #include "request.h"
 #include "security.h"
+#include "wine/ntfs_compat.h"
 
 /* list of memory ranges, used to store committed info */
 struct ranges
@@ -362,7 +363,7 @@ static int create_temp_file( file_pos_t size )
     if (temp_dir_fd == -1)
     {
         temp_dir_fd = server_dir_fd;
-        if (!check_current_dir_for_exec())
+        if (!check_current_dir_for_exec() && !wine_needs_win_names_fd( config_dir_fd ))
         {
             /* the server dir is noexec, try the config dir instead */
             fchdir( config_dir_fd );

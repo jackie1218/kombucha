@@ -77,6 +77,7 @@
 #include "winioctl.h"
 #include "wine/server.h"
 #include "wine/debug.h"
+#include "wine/ntfs_compat.h"
 #include "unix_private.h"
 #include "ddk/wdm.h"
 
@@ -1370,6 +1371,7 @@ static const char *init_server_dir( dev_t dev, ino_t ino )
 static int setup_config_dir(void)
 {
     char *p, *dir;
+    char resolved[PATH_MAX];
     struct stat st;
     int fd_cwd = open( ".", O_RDONLY );
 
@@ -1382,7 +1384,12 @@ static int setup_config_dir(void)
             while (p > dir + 1 && p[-1] == '/') p--;
             *p = 0;
             if (!stat( dir, &st ) && st.st_uid != getuid())
-                fatal_error( "'%s' is not owned by you, refusing to create a configuration directory there\n", dir );
+            {
+                if (!wine_needs_win_names_path( dir ))
+                    fatal_error( "'%s' is not owned by you, refusing to create a configuration directory there\n", dir );
+                if (access( dir, R_OK | W_OK | X_OK ) != 0)
+                    fatal_error( "'%s' is not accessible (read/write/execute required), refusing to create a configuration directory there\n", dir );
+            }
         }
         free( dir );
         mkdir( config_dir, 0777 );
@@ -1391,19 +1398,43 @@ static int setup_config_dir(void)
     }
 
     if (stat( ".", &st ) == -1) fatal_perror( "stat %s", config_dir );
-    if (st.st_uid != getuid()) fatal_error( "'%s' is not owned by you\n", config_dir );
+    if (st.st_uid != getuid())
+    {
+        if (!wine_needs_win_names_path( "." ))
+            fatal_error( "'%s' is not owned by you\n", config_dir );
+        if (access( ".", R_OK | W_OK | X_OK ) != 0)
+            fatal_error( "'%s' is not accessible (read/write/execute required)\n", config_dir );
+    }
 
     server_dir = init_server_dir( st.st_dev, st.st_ino );
 
     if (!mkdir( "dosdevices", 0777 ))
     {
         mkdir( "drive_c", 0777 );
-        symlink( "../drive_c", "dosdevices/c:" );
-        symlink( "/", "dosdevices/z:" );
+        wine_set_dosdev( "dosdevices", "c:", "../drive_c" );
+        wine_set_dosdev( "dosdevices", "z:", "/" );
     }
     else if (errno != EEXIST) fatal_perror( "cannot create %s/dosdevices", config_dir );
 
-    if (fd_cwd == -1) fd_cwd = open( "dosdevices/c:", O_RDONLY );
+    if (wine_needs_win_names_path( "dosdevices" ))
+    {
+        wine_migrate_ntfs_dosdevices( "dosdevices" );
+        if (wine_read_dosdev_target( "dosdevices", "c:", resolved, sizeof(resolved) ) <= 0)
+        {
+            mkdir( "drive_c", 0777 );
+            wine_set_dosdev( "dosdevices", "c:", "../drive_c" );
+        }
+        if (wine_read_dosdev_target( "dosdevices", "z:", resolved, sizeof(resolved) ) <= 0)
+            wine_set_dosdev( "dosdevices", "z:", "/" );
+    }
+
+    if (fd_cwd == -1)
+    {
+        if (wine_resolve_dosdev_path( "dosdevices", "c:", resolved, sizeof(resolved) ) > 0)
+            fd_cwd = open( resolved, O_RDONLY );
+        else
+            fd_cwd = open( "dosdevices/c:", O_RDONLY );
+    }
     fcntl( fd_cwd, F_SETFD, FD_CLOEXEC );
     return fd_cwd;
 }
