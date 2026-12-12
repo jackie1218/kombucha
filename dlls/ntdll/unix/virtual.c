@@ -5103,7 +5103,9 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec, 
         /* ignore fault if page is writable now */
         if (get_unix_prot( get_host_page_vprot( page )) & PROT_WRITE)
         {
-            if ((vprot & VPROT_WRITEWATCH) || is_write_watch_range( page, 1 ))
+            struct file_view *view = find_view( page, 1 );
+            if ((vprot & (VPROT_WRITEWATCH | VPROT_COW_BROKEN)) ||
+                (view && (view->protect & (VPROT_WRITEWATCH | VPROT_WRITECOPY))))
                 ret = STATUS_SUCCESS;
         }
     }

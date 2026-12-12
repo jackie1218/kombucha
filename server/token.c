@@ -2705,7 +2705,7 @@ DECL_HANDLER(create_linked_token)
             release_object( token );
             return;
         }
-        if ((linked = token_create_admin( FALSE, SecurityIdentification, elevation, token->session_id )))
+        if ((linked = token_create_admin( FALSE, SecurityImpersonation, elevation, token->session_id )))
         {
             reply->linked = alloc_handle( current->process, linked, TOKEN_ALL_ACCESS, 0 );
             release_object( linked );

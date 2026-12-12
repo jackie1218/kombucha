@@ -4226,21 +4226,26 @@ static BOOL needs_elevation(void)
 static void elevate_token(void)
 {
     PROCESS_ACCESS_TOKEN token;
-    TOKEN_ELEVATION_TYPE type;
+    TOKEN_ELEVATION_TYPE type = TokenElevationTypeDefault;
     TOKEN_LINKED_TOKEN linked;
+    ULONG size;
 
-    NtQueryInformationToken( GetCurrentThreadEffectiveToken(),
-                             TokenElevationType, &type, sizeof(type), NULL );
+    if (NtQueryInformationToken( GetCurrentThreadEffectiveToken(),
+                                 TokenElevationType, &type, sizeof(type), &size ))
+        return;
 
     if (type == TokenElevationTypeFull) return;
 
-    NtQueryInformationToken( GetCurrentThreadEffectiveToken(),
-                             TokenLinkedToken, &linked, sizeof(linked), NULL );
-    NtDuplicateToken( linked.LinkedToken, 0, NULL, FALSE, TokenPrimary, &token.Token );
+    if (NtQueryInformationToken( GetCurrentThreadEffectiveToken(),
+                                 TokenLinkedToken, &linked, sizeof(linked), &size ))
+        return;
 
-    token.Thread = NULL;
-    NtSetInformationProcess( GetCurrentProcess(), ProcessAccessToken, &token, sizeof(token) );
-    NtClose( token.Token );
+    if (!NtDuplicateToken( linked.LinkedToken, 0, NULL, FALSE, TokenPrimary, &token.Token ))
+    {
+        token.Thread = NULL;
+        NtSetInformationProcess( GetCurrentProcess(), ProcessAccessToken, &token, sizeof(token) );
+        NtClose( token.Token );
+    }
     NtClose( linked.LinkedToken );
 }
 
