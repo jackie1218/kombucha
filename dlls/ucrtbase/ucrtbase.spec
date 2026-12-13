@@ -15,15 +15,15 @@
 @ cdecl -arch=i386 _CItan()
 @ cdecl -arch=i386 _CItanh()
 @ cdecl -norelay _Cbuild(double double)
-@ stub _Cmulcc
-@ stub _Cmulcr
+@ cdecl -norelay _Cmulcc(int128 int128)
+@ cdecl -norelay _Cmulcr(int128 double)
 @ cdecl _CreateFrameInfo(ptr ptr)
 @ stdcall _CxxThrowException(ptr ptr)
 @ cdecl -arch=i386 -norelay _EH_prolog()
 @ cdecl _Exit(long) _exit
 @ cdecl -norelay _FCbuild(float float)
-@ stub _FCmulcc
-@ stub _FCmulcr
+@ cdecl -norelay _FCmulcc(int64 int64)
+@ cdecl -norelay _FCmulcr(int64 float)
 @ cdecl _FindAndUnlinkFrame(ptr)
 @ stub _GetImageBase
 @ stub _GetThrowImageBase
@@ -31,9 +31,9 @@
 @ cdecl _Getmonths()
 @ cdecl _Gettnames()
 @ cdecl _IsExceptionObjectToBeDestroyed(ptr)
-@ stub _LCbuild
-@ stub _LCmulcc
-@ stub _LCmulcr
+@ cdecl -norelay _LCbuild(double double) _Cbuild
+@ cdecl -norelay _LCmulcc(int128 int128) _Cmulcc
+@ cdecl -norelay _LCmulcr(int128 double) _Cmulcr
 @ stub _SetImageBase
 @ stub _SetThrowImageBase
 @ stub _NLG_Dispatch2
@@ -252,20 +252,20 @@
 @ cdecl _ctime64(ptr)
 @ cdecl _ctime64_s(str long ptr)
 @ cdecl _cwait(ptr long long)
-@ stub _d_int
+@ cdecl _d_int(ptr long)
 @ cdecl _dclass(double)
-@ stub _dexp
+@ cdecl _dexp(ptr double long)
 @ cdecl _difftime32(long long)
 @ cdecl _difftime64(int64 int64)
-@ stub _dlog
-@ stub _dnorm
+@ cdecl _dlog(double long)
+@ cdecl _dnorm(ptr)
 @ cdecl _dpcomp(double double)
-@ stub _dpoly
-@ stub _dscale
+@ cdecl _dpoly(double ptr long)
+@ cdecl _dscale(ptr long)
 @ cdecl _dsign(double)
-@ stub _dsin
+@ cdecl _dsin(double long)
 @ cdecl _dtest(ptr)
-@ stub _dunscale
+@ cdecl _dunscale(ptr ptr)
 @ cdecl _dup(long)
 @ cdecl _dup2(long long)
 @ cdecl _dupenv_s(ptr ptr str)
@@ -294,19 +294,19 @@
 @ cdecl _fcloseall()
 @ cdecl _fcvt(double long ptr ptr)
 @ cdecl _fcvt_s(ptr long double long ptr ptr)
-@ stub _fd_int
+@ cdecl _fd_int(ptr long)
 @ cdecl _fdclass(float)
-@ stub _fdexp
-@ stub _fdlog
-@ stub _fdnorm
+@ cdecl _fdexp(ptr float long)
+@ cdecl _fdlog(float long)
+@ cdecl _fdnorm(ptr)
 @ cdecl _fdopen(long str)
 @ cdecl _fdpcomp(float float)
-@ stub _fdpoly
-@ stub _fdscale
+@ cdecl _fdpoly(float ptr long)
+@ cdecl _fdscale(ptr long)
 @ cdecl _fdsign(float)
-@ stub _fdsin
+@ cdecl _fdsin(float long)
 @ cdecl _fdtest(ptr)
-@ stub _fdunscale
+@ cdecl _fdunscale(ptr ptr)
 @ cdecl _fflush_nolock(ptr)
 @ cdecl _fgetc_nolock(ptr)
 @ cdecl _fgetchar()
@@ -534,17 +534,17 @@
 @ cdecl _j1(double)
 @ cdecl _jn(long double)
 @ cdecl _kbhit()
-@ stub _ld_int
+@ cdecl _ld_int(ptr long) _d_int
 @ cdecl _ldclass(double) _dclass
-@ stub _ldexp
-@ stub _ldlog
+@ cdecl _ldexp(ptr double long) _dexp
+@ cdecl _ldlog(double long) _dlog
 @ cdecl _ldpcomp(double double) _dpcomp
-@ stub _ldpoly
-@ stub _ldscale
+@ cdecl _ldpoly(double ptr long) _dpoly
+@ cdecl _ldscale(ptr long) _dscale
 @ cdecl _ldsign(double) _dsign
-@ stub _ldsin
+@ cdecl _ldsin(double long) _dsin
 @ cdecl _ldtest(ptr) _dtest
-@ stub _ldunscale
+@ cdecl _ldunscale(ptr ptr) _dunscale
 @ cdecl _lfind(ptr ptr ptr long ptr)
 @ cdecl _lfind_s(ptr ptr ptr long ptr ptr)
 @ cdecl -arch=i386 -norelay _libm_sse2_acos_precise() __libm_sse2_acos
@@ -887,19 +887,19 @@
 @ cdecl _o__ctime32_s(str long ptr) _ctime32_s
 @ cdecl _o__ctime64_s(str long ptr) _ctime64_s
 @ cdecl _o__cwait(ptr long long) _cwait
-@ stub _o__d_int
+@ cdecl _o__d_int(ptr long) _d_int
 @ cdecl _o__dclass(double) _dclass
 @ cdecl _o__difftime32(long long) _difftime32
 @ cdecl _o__difftime64(int64 int64) _difftime64
-@ stub _o__dlog
-@ stub _o__dnorm
+@ cdecl _o__dlog(double long) _dlog
+@ cdecl _o__dnorm(ptr) _dnorm
 @ cdecl _o__dpcomp(double double) _dpcomp
-@ stub _o__dpoly
-@ stub _o__dscale
+@ cdecl _o__dpoly(double ptr long) _dpoly
+@ cdecl _o__dscale(ptr long) _dscale
 @ cdecl _o__dsign(double) _dsign
-@ stub _o__dsin
+@ cdecl _o__dsin(double long) _dsin
 @ cdecl _o__dtest(ptr) _dtest
-@ stub _o__dunscale
+@ cdecl _o__dunscale(ptr ptr) _dunscale
 @ cdecl _o__dup(long) _dup
 @ cdecl _o__dup2(long long) _dup2
 @ cdecl _o__dupenv_s(ptr ptr str) _dupenv_s
@@ -921,16 +921,16 @@
 @ cdecl _o__fcloseall() _fcloseall
 @ cdecl _o__fcvt(double long ptr ptr) _fcvt
 @ cdecl _o__fcvt_s(ptr long double long ptr ptr) _fcvt_s
-@ stub _o__fd_int
+@ cdecl _o__fd_int(ptr long) _fd_int
 @ cdecl _o__fdclass(float) _fdclass
-@ stub _o__fdexp
-@ stub _o__fdlog
+@ cdecl _o__fdexp(ptr float long) _fdexp
+@ cdecl _o__fdlog(float long) _fdlog
 @ cdecl _o__fdopen(long str) _fdopen
 @ cdecl _o__fdpcomp(float float) _fdpcomp
-@ stub _o__fdpoly
-@ stub _o__fdscale
+@ cdecl _o__fdpoly(float ptr long) _fdpoly
+@ cdecl _o__fdscale(ptr long) _fdscale
 @ cdecl _o__fdsign(float) _fdsign
-@ stub _o__fdsin
+@ cdecl _o__fdsin(float long) _fdsin
 @ cdecl _o__fflush_nolock(ptr) _fflush_nolock
 @ cdecl _o__fgetc_nolock(ptr) _fgetc_nolock
 @ cdecl _o__fgetchar() _fgetchar
@@ -1112,17 +1112,17 @@
 @ cdecl _o__j1(double) _j1
 @ cdecl _o__jn(long double) _jn
 @ cdecl _o__kbhit() _kbhit
-@ stub _o__ld_int
+@ cdecl _o__ld_int(ptr long) _d_int
 @ cdecl _o__ldclass(double) _dclass
-@ stub _o__ldexp
-@ stub _o__ldlog
+@ cdecl _o__ldexp(ptr double long) _dexp
+@ cdecl _o__ldlog(double long) _dlog
 @ cdecl _o__ldpcomp(double double) _dpcomp
-@ stub _o__ldpoly
-@ stub _o__ldscale
+@ cdecl _o__ldpoly(double ptr long) _dpoly
+@ cdecl _o__ldscale(ptr long) _dscale
 @ cdecl _o__ldsign(double) _dsign
-@ stub _o__ldsin
+@ cdecl _o__ldsin(double long) _dsin
 @ cdecl _o__ldtest(ptr) _dtest
-@ stub _o__ldunscale
+@ cdecl _o__ldunscale(ptr ptr) _dunscale
 @ cdecl _o__lfind(ptr ptr ptr long ptr) _lfind
 @ cdecl _o__lfind_s(ptr ptr ptr long ptr ptr) _lfind_s
 @ cdecl -arch=i386 -norelay _o__libm_sse2_acos_precise() __libm_sse2_acos
@@ -2183,60 +2183,60 @@
 @ cdecl btowc(long)
 @ stub c16rtomb
 @ stub c32rtomb
-@ stub cabs
-@ stub cabsf
-@ stub cabsl
-@ stub cacos
-@ stub cacosf
-@ stub cacosh
-@ stub cacoshf
-@ stub cacoshl
-@ stub cacosl
+@ cdecl cabs(int128)
+@ cdecl cabsf(int64)
+@ cdecl cabsl(int128) cabs
+@ cdecl -norelay cacos(int128)
+@ cdecl -norelay cacosf(int64)
+@ cdecl -norelay cacosh(int128)
+@ cdecl -norelay cacoshf(int64)
+@ cdecl -norelay cacoshl(int128) cacosh
+@ cdecl -norelay cacosl(int128) cacos
 @ cdecl calloc(long long)
 @ cdecl carg(int128)
 @ cdecl cargf(int64)
-@ stub cargl
-@ stub casin
-@ stub casinf
-@ stub casinh
-@ stub casinhf
-@ stub casinhl
-@ stub casinl
-@ stub catan
-@ stub catanf
-@ stub catanh
-@ stub catanhf
-@ stub catanhl
-@ stub catanl
+@ cdecl cargl(int128) carg
+@ cdecl -norelay casin(int128)
+@ cdecl -norelay casinf(int64)
+@ cdecl -norelay casinh(int128)
+@ cdecl -norelay casinhf(int64)
+@ cdecl -norelay casinhl(int128) casinh
+@ cdecl -norelay casinl(int128) casin
+@ cdecl -norelay catan(int128)
+@ cdecl -norelay catanf(int64)
+@ cdecl -norelay catanh(int128)
+@ cdecl -norelay catanhf(int64)
+@ cdecl -norelay catanhl(int128) catanh
+@ cdecl -norelay catanl(int128) catan
 @ cdecl cbrt(double)
 @ cdecl cbrtf(float)
 @ cdecl cbrtl(double) cbrt
-@ stub ccos
-@ stub ccosf
-@ stub ccosh
-@ stub ccoshf
-@ stub ccoshl
-@ stub ccosl
+@ cdecl -norelay ccos(int128)
+@ cdecl -norelay ccosf(int64)
+@ cdecl -norelay ccosh(int128)
+@ cdecl -norelay ccoshf(int64)
+@ cdecl -norelay ccoshl(int128) ccosh
+@ cdecl -norelay ccosl(int128) ccos
 @ cdecl ceil(double)
 @ cdecl -arch=!i386 ceilf(float)
 @ cdecl -norelay cexp(int128)
-@ stub cexpf
-@ stub cexpl
+@ cdecl -norelay cexpf(int64)
+@ cdecl -norelay cexpl(int128) cexp
 @ cdecl cimag(int128)
 @ cdecl cimagf(int64)
-@ stub cimagl
+@ cdecl cimagl(int128) cimag
 @ cdecl clearerr(ptr)
 @ cdecl clearerr_s(ptr)
 @ cdecl clock()
-@ stub clog
-@ stub clog10
-@ stub clog10f
-@ stub clog10l
-@ stub clogf
-@ stub clogl
-@ stub conj
-@ stub conjf
-@ stub conjl
+@ cdecl -norelay clog(int128)
+@ cdecl -norelay clog10(int128)
+@ cdecl -norelay clog10f(int64)
+@ cdecl -norelay clog10l(int128) clog10
+@ cdecl -norelay clogf(int64)
+@ cdecl -norelay clogl(int128) clog
+@ cdecl -norelay conj(int128)
+@ cdecl -norelay conjf(int64)
+@ cdecl -norelay conjl(int128) conj
 @ cdecl copysign(double double)
 @ cdecl copysignf(float float)
 @ cdecl copysignl(double double) copysign
@@ -2244,30 +2244,30 @@
 @ cdecl -arch=!i386 cosf(float)
 @ cdecl cosh(double)
 @ cdecl -arch=!i386 coshf(float)
-@ stub cpow
-@ stub cpowf
-@ stub cpowl
-@ stub cproj
-@ stub cprojf
-@ stub cprojl
+@ cdecl -norelay cpow(int128 int128)
+@ cdecl -norelay cpowf(int64 int64)
+@ cdecl -norelay cpowl(int128 int128) cpow
+@ cdecl -norelay cproj(int128)
+@ cdecl -norelay cprojf(int64)
+@ cdecl -norelay cprojl(int128) cproj
 @ cdecl creal(int128)
 @ cdecl crealf(int64)
-@ stub creall
-@ stub csin
-@ stub csinf
-@ stub csinh
-@ stub csinhf
-@ stub csinhl
-@ stub csinl
-@ stub csqrt
-@ stub csqrtf
-@ stub csqrtl
-@ stub ctan
-@ stub ctanf
-@ stub ctanh
-@ stub ctanhf
-@ stub ctanhl
-@ stub ctanl
+@ cdecl creall(int128) creal
+@ cdecl -norelay csin(int128)
+@ cdecl -norelay csinf(int64)
+@ cdecl -norelay csinh(int128)
+@ cdecl -norelay csinhf(int64)
+@ cdecl -norelay csinhl(int128) csinh
+@ cdecl -norelay csinl(int128) csin
+@ cdecl -norelay csqrt(int128)
+@ cdecl -norelay csqrtf(int64)
+@ cdecl -norelay csqrtl(int128) csqrt
+@ cdecl -norelay ctan(int128)
+@ cdecl -norelay ctanf(int64)
+@ cdecl -norelay ctanh(int128)
+@ cdecl -norelay ctanhf(int64)
+@ cdecl -norelay ctanhl(int128) ctanh
+@ cdecl -norelay ctanl(int128) ctan
 @ cdecl -ret64 div(long long)
 @ cdecl erf(double)
 @ cdecl erfc(double)
@@ -2448,9 +2448,9 @@
 @ cdecl nexttoward(double double) __nexttoward
 @ cdecl nexttowardf(float double) __nexttowardf
 @ cdecl nexttowardl(double double) __nexttoward
-@ stub norm
-@ stub normf
-@ stub norml
+@ cdecl norm(int128)
+@ cdecl normf(int64)
+@ cdecl norml(int128) norm
 @ cdecl perror(str)
 @ cdecl pow(double double)
 @ cdecl powf(float float)

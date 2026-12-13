@@ -839,7 +839,7 @@
 @ cdecl _Gettnames()
 @ extern _HUGE MSVCRT__HUGE
 @ cdecl _IsExceptionObjectToBeDestroyed(ptr)
-@ stub _LCbuild
+@ cdecl -norelay _LCbuild(double double) _Cbuild
 @ stub -arch=i386 _NLG_Dispatch2
 @ stub -arch=arm,win64 __NLG_Dispatch2
 @ stub -arch=i386 _NLG_Return
@@ -2038,60 +2038,60 @@
 @ cdecl bsearch(ptr ptr long long ptr)
 @ cdecl bsearch_s(ptr ptr long long ptr ptr)
 @ cdecl btowc(long)
-@ stub cabs
-@ stub cabsf
-@ stub cabsl
-@ stub cacos
-@ stub cacosf
-@ stub cacosh
-@ stub cacoshf
-@ stub cacoshl
-@ stub cacosl
+@ cdecl cabs(int128)
+@ cdecl cabsf(int64)
+@ cdecl cabsl(int128) cabs
+@ cdecl -norelay cacos(int128)
+@ cdecl -norelay cacosf(int64)
+@ cdecl -norelay cacosh(int128)
+@ cdecl -norelay cacoshf(int64)
+@ cdecl -norelay cacoshl(int128) cacosh
+@ cdecl -norelay cacosl(int128) cacos
 @ cdecl calloc(long long)
 @ cdecl carg(int128)
 @ cdecl cargf(int64)
-@ stub cargl
-@ stub casin
-@ stub casinf
-@ stub casinh
-@ stub casinhf
-@ stub casinhl
-@ stub casinl
-@ stub catan
-@ stub catanf
-@ stub catanh
-@ stub catanhf
-@ stub catanhl
-@ stub catanl
+@ cdecl cargl(int128) carg
+@ cdecl -norelay casin(int128)
+@ cdecl -norelay casinf(int64)
+@ cdecl -norelay casinh(int128)
+@ cdecl -norelay casinhf(int64)
+@ cdecl -norelay casinhl(int128) casinh
+@ cdecl -norelay casinl(int128) casin
+@ cdecl -norelay catan(int128)
+@ cdecl -norelay catanf(int64)
+@ cdecl -norelay catanh(int128)
+@ cdecl -norelay catanhf(int64)
+@ cdecl -norelay catanhl(int128) catanh
+@ cdecl -norelay catanl(int128) catan
 @ cdecl cbrt(double)
 @ cdecl cbrtf(float)
 @ cdecl cbrtl(double) cbrt
-@ stub ccos
-@ stub ccosf
-@ stub ccosh
-@ stub ccoshf
-@ stub ccoshl
-@ stub ccosl
+@ cdecl -norelay ccos(int128)
+@ cdecl -norelay ccosf(int64)
+@ cdecl -norelay ccosh(int128)
+@ cdecl -norelay ccoshf(int64)
+@ cdecl -norelay ccoshl(int128) ccosh
+@ cdecl -norelay ccosl(int128) ccos
 @ cdecl ceil(double)
 @ cdecl -arch=!i386 ceilf(float)
 @ cdecl -norelay cexp(int128)
-@ stub cexpf
-@ stub cexpl
+@ cdecl -norelay cexpf(int64)
+@ cdecl -norelay cexpl(int128) cexp
 @ cdecl cimag(int128)
 @ cdecl cimagf(int64)
-@ stub cimagl
+@ cdecl cimagl(int128) cimag
 @ cdecl clearerr(ptr)
 @ cdecl clearerr_s(ptr)
 @ cdecl clock()
-@ stub clog
-@ stub clog10
-@ stub clog10f
-@ stub clog10l
-@ stub clogf
-@ stub clogl
-@ stub conj
-@ stub conjf
-@ stub conjl
+@ cdecl -norelay clog(int128)
+@ cdecl -norelay clog10(int128)
+@ cdecl -norelay clog10f(int64)
+@ cdecl -norelay clog10l(int128) clog10
+@ cdecl -norelay clogf(int64)
+@ cdecl -norelay clogl(int128) clog
+@ cdecl -norelay conj(int128)
+@ cdecl -norelay conjf(int64)
+@ cdecl -norelay conjl(int128) conj
 @ cdecl copysign(double double)
 @ cdecl copysignf(float float)
 @ cdecl copysignl(double double) copysign
@@ -2099,30 +2099,30 @@
 @ cdecl -arch=!i386 cosf(float)
 @ cdecl cosh(double)
 @ cdecl -arch=!i386 coshf(float)
-@ stub cpow
-@ stub cpowf
-@ stub cpowl
-@ stub cproj
-@ stub cprojf
-@ stub cprojl
+@ cdecl -norelay cpow(int128 int128)
+@ cdecl -norelay cpowf(int64 int64)
+@ cdecl -norelay cpowl(int128 int128) cpow
+@ cdecl -norelay cproj(int128)
+@ cdecl -norelay cprojf(int64)
+@ cdecl -norelay cprojl(int128) cproj
 @ cdecl creal(int128)
 @ cdecl crealf(int64)
-@ stub creall
-@ stub csin
-@ stub csinf
-@ stub csinh
-@ stub csinhf
-@ stub csinhl
-@ stub csinl
-@ stub csqrt
-@ stub csqrtf
-@ stub csqrtl
-@ stub ctan
-@ stub ctanf
-@ stub ctanh
-@ stub ctanhf
-@ stub ctanhl
-@ stub ctanl
+@ cdecl creall(int128) creal
+@ cdecl -norelay csin(int128)
+@ cdecl -norelay csinf(int64)
+@ cdecl -norelay csinh(int128)
+@ cdecl -norelay csinhf(int64)
+@ cdecl -norelay csinhl(int128) csinh
+@ cdecl -norelay csinl(int128) csin
+@ cdecl -norelay csqrt(int128)
+@ cdecl -norelay csqrtf(int64)
+@ cdecl -norelay csqrtl(int128) csqrt
+@ cdecl -norelay ctan(int128)
+@ cdecl -norelay ctanf(int64)
+@ cdecl -norelay ctanh(int128)
+@ cdecl -norelay ctanhf(int64)
+@ cdecl -norelay ctanhl(int128) ctanh
+@ cdecl -norelay ctanl(int128) ctan
 @ cdecl -ret64 div(long long)
 @ cdecl erf(double)
 @ cdecl erfc(double)
@@ -2310,9 +2310,9 @@
 @ cdecl nexttoward(double double) __nexttoward
 @ cdecl nexttowardf(float double) __nexttowardf
 @ cdecl nexttowardl(double double) __nexttoward
-@ stub norm
-@ stub normf
-@ stub norml
+@ cdecl norm(int128)
+@ cdecl normf(int64)
+@ cdecl norml(int128) norm
 @ cdecl perror(str)
 @ cdecl pow(double double)
 @ cdecl -arch=!i386 powf(float float)
