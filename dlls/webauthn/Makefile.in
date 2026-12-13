@@ -1,0 +1,7 @@
+MODULE    = webauthn.dll
+IMPORTLIB = webauthn
+IMPORTS   = rpcrt4
+
+SOURCES = \
+	main.c \
+	plugin.c
