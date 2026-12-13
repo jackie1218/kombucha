@@ -1,0 +1,5 @@
+MODULE    = drvstore.dll
+IMPORTLIB = drvstore
+
+SOURCES = \
+	main.c
