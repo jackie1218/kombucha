@@ -23,6 +23,8 @@
 
 #include <stdarg.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "wine/windef16.h"
 #include "winbase.h"
@@ -1000,3 +1002,504 @@ BOOL WINAPI IMPSetIMEW( HWND hwnd, void *ime )
 {
     return FALSE;
 }
+
+/***********************************************************************
+ *           Magnification desktop helpers   (USER32.@)
+ */
+static CRITICAL_SECTION mag_cs;
+static CRITICAL_SECTION_DEBUG mag_cs_debug =
+{
+    0, 0, &mag_cs,
+    { &mag_cs_debug.ProcessLocksList, &mag_cs_debug.ProcessLocksList },
+      0, 0, { (DWORD_PTR)(__FILE__ ": mag_cs") }
+};
+static CRITICAL_SECTION mag_cs = { &mag_cs_debug, -1, 0, 0, 0, 0 };
+
+static double mag_scale = 1.0;
+static int mag_x_offset = 0;
+static int mag_y_offset = 0;
+static DWORD mag_sampling_mode = 0;
+static float mag_color_effect[25] =
+{
+    1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    0.0f, 1.0f, 0.0f, 0.0f, 0.0f,
+    0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+    0.0f, 0.0f, 0.0f, 1.0f, 0.0f,
+    0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
+};
+
+BOOL WINAPI GetMagnificationDesktopColorEffect( void *effect )
+{
+    if (!effect)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    memcpy( effect, mag_color_effect, sizeof(mag_color_effect) );
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI SetMagnificationDesktopColorEffect( const void *effect )
+{
+    if (!effect)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    memcpy( mag_color_effect, effect, sizeof(mag_color_effect) );
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI GetMagnificationDesktopMagnification( double *scale, int *x_offset, int *y_offset )
+{
+    if (!scale || !x_offset || !y_offset)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    *scale = mag_scale;
+    *x_offset = mag_x_offset;
+    *y_offset = mag_y_offset;
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI SetMagnificationDesktopMagnification( double scale, int x_offset, int y_offset )
+{
+    if (scale < 1.0 || scale > 4096.0)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    mag_scale = scale;
+    mag_x_offset = x_offset;
+    mag_y_offset = y_offset;
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI GetMagnificationDesktopMonitorMagnification( HMONITOR monitor, double *scale,
+                                                         int *x_offset, int *y_offset )
+{
+    if (!scale || !x_offset || !y_offset)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    *scale = mag_scale;
+    *x_offset = mag_x_offset;
+    *y_offset = mag_y_offset;
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI GetMagnificationDesktopSamplingMode( DWORD *mode )
+{
+    if (!mode)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    *mode = mag_sampling_mode;
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI SetMagnificationDesktopSamplingMode( DWORD mode )
+{
+    if (mode > 2)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    EnterCriticalSection( &mag_cs );
+    mag_sampling_mode = mode;
+    LeaveCriticalSection( &mag_cs );
+    return TRUE;
+}
+
+BOOL WINAPI GetMagnificationInputTransformForMonitor( HMONITOR monitor, BOOL *enabled,
+                                                      RECT *src, RECT *dest )
+{
+    if (!enabled)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *enabled = FALSE;
+    if (src) SetRectEmpty( src );
+    if (dest) SetRectEmpty( dest );
+    return TRUE;
+}
+
+BOOL WINAPI SetMagnificationDesktopMonitorTransformList( UINT count, const void *list )
+{
+    if (count && !list)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetMagnificationInputTransformList( UINT count, const void *list )
+{
+    if (count && !list)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           CreateWindowIndirect   (USER32.@)
+ */
+struct create_window_indirect_params
+{
+    DWORD cbSize;
+    DWORD dwExStyle;
+    LPCWSTR lpClassName;
+    LPCWSTR lpWindowName;
+    DWORD dwStyle;
+    INT x;
+    INT y;
+    INT nWidth;
+    INT nHeight;
+    HWND hwndParent;
+    HMENU hMenu;
+    HINSTANCE hInstance;
+    LPVOID lpParam;
+    WORD reserved;
+    WORD flags;
+    DWORD band;
+};
+
+HWND WINAPI CreateWindowIndirect( const struct create_window_indirect_params *params )
+{
+    if (!params || params->cbSize < 0x3c)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+    return CreateWindowExW( params->dwExStyle, params->lpClassName, params->lpWindowName,
+                            params->dwStyle, params->x, params->y, params->nWidth, params->nHeight,
+                            params->hwndParent, params->hMenu, params->hInstance, params->lpParam );
+}
+
+/***********************************************************************
+ *           SetThreadCursorCreationScaling   (USER32.@)
+ */
+static DWORD cursor_scaling_tls = TLS_OUT_OF_INDEXES;
+
+UINT WINAPI SetThreadCursorCreationScaling( UINT scaling )
+{
+    UINT prev;
+    DWORD idx;
+
+    if (scaling != 1 && scaling != 2 && (scaling < 96 || scaling > 960))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+
+    idx = cursor_scaling_tls;
+    if (idx == TLS_OUT_OF_INDEXES)
+    {
+        DWORD alloc_idx = TlsAlloc();
+        if (alloc_idx != TLS_OUT_OF_INDEXES)
+        {
+            if (InterlockedCompareExchange( (LONG *)&cursor_scaling_tls, alloc_idx,
+                                            TLS_OUT_OF_INDEXES ) != TLS_OUT_OF_INDEXES)
+                TlsFree( alloc_idx );
+        }
+        idx = cursor_scaling_tls;
+    }
+
+    if (idx == TLS_OUT_OF_INDEXES) return 2;
+
+    prev = (UINT)(ULONG_PTR)TlsGetValue( idx );
+    if (!prev) prev = 2; /* CURSOR_CREATION_SCALING_DEFAULT */
+    TlsSetValue( idx, ULongToPtr( scaling ));
+    return prev;
+}
+
+/***********************************************************************
+ *           SetWindowRgnEx   (USER32.@)
+ */
+int WINAPI SetWindowRgnEx( HWND hwnd, HRGN hrgn, DWORD flags )
+{
+    return SetWindowRgn( hwnd, hrgn, (flags & 1) != 0 );
+}
+
+/***********************************************************************
+ *           SetWindowsHookExAW   (USER32.@)
+ */
+HHOOK WINAPI SetWindowsHookExAW( int id, HOOKPROC proc, HINSTANCE hinst, DWORD tid, DWORD flags )
+{
+    if (flags & 2)
+        return SetWindowsHookExA( id, proc, hinst, tid );
+    return SetWindowsHookExW( id, proc, hinst, tid );
+}
+
+/***********************************************************************
+ *           PaintMenuBar   (USER32.@)
+ */
+BOOL WINAPI PaintMenuBar( HWND hwnd, HDC hdc, ULONG left, ULONG right, ULONG top, BOOL is_active )
+{
+    TRACE( "hwnd %p, hdc %p, left %lu, right %lu, top %lu, active %d\n",
+           hwnd, hdc, left, right, top, is_active );
+    if (!IsWindow( hwnd )) return FALSE;
+    return DrawMenuBar( hwnd );
+}
+
+/***********************************************************************
+ *           SoftModalMessageBox   (USER32.@)
+ */
+int WINAPI SoftModalMessageBox( MSGBOXPARAMSW *params )
+{
+    if (!params)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    return MessageBoxIndirectW( params );
+}
+
+/***********************************************************************
+ *           UserLpkPSMTextOut   (USER32.@)
+ */
+void WINAPI UserLpkPSMTextOut( HDC hdc, int x, int y, LPCWSTR str, int count, DWORD flags )
+{
+    if (!hdc || !str) return;
+    if (count < 0) count = lstrlenW( str );
+    ExtTextOutW( hdc, x, y, 0, NULL, str, count, NULL );
+}
+
+/***********************************************************************
+ *           UserLpkTabbedTextOut   (USER32.@)
+ */
+LONG WINAPI UserLpkTabbedTextOut( HDC hdc, int x, int y, LPCWSTR str, int count, int tab_count,
+                                  const INT *tabs, int tab_origin, BOOL draw, int cx_char,
+                                  int cy_char, int charset )
+{
+    if (!hdc || !str) return 0;
+    if (draw)
+        return TabbedTextOutW( hdc, x, y, str, count, tab_count, tabs, tab_origin );
+    return GetTabbedTextExtentW( hdc, str, count, tab_count, tabs );
+}
+
+/***********************************************************************
+ *           MBToWCSExt   (USER32.@)
+ */
+INT WINAPI MBToWCSExt( LPCSTR src, INT srclen, LPWSTR *dst, INT dstlen, BOOL alloc )
+{
+    return MBToWCSEx( 0, src, srclen, dst, dstlen, alloc );
+}
+
+/***********************************************************************
+ *           CheckDBCSEnabledExt   (USER32.@)
+ */
+BOOL WINAPI CheckDBCSEnabledExt(void)
+{
+    return GetSystemMetrics( SM_DBCSENABLED ) != 0;
+}
+
+/***********************************************************************
+ *           InitializeLpkHooks   (USER32.@)
+ */
+void WINAPI InitializeLpkHooks( const void *hooks )
+{
+    FIXME( "hooks %p stub!\n", hooks );
+}
+
+static LONG msg_pump_hook_count = 0;
+
+/***********************************************************************
+ *           RegisterMessagePumpHook   (USER32.@)
+ */
+BOOL WINAPI RegisterMessagePumpHook( const void *hook )
+{
+    if (!hook)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    InterlockedIncrement( &msg_pump_hook_count );
+    return TRUE;
+}
+
+/***********************************************************************
+ *           UnregisterMessagePumpHook   (USER32.@)
+ */
+BOOL WINAPI UnregisterMessagePumpHook(void)
+{
+    LONG prev = msg_pump_hook_count;
+    while (prev > 0)
+    {
+        LONG cur = InterlockedCompareExchange( &msg_pump_hook_count, prev - 1, prev );
+        if (cur == prev) return TRUE;
+        prev = cur;
+    }
+    return FALSE;
+}
+
+/***********************************************************************
+ *           InitDManipHook   (USER32.@)
+ */
+BOOL WINAPI InitDManipHook(void)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetShellChangeNotifyWindow   (USER32.@)
+ */
+HWND WINAPI GetShellChangeNotifyWindow(void)
+{
+    return NULL;
+}
+
+/***********************************************************************
+ *           IsServerSideWindow   (USER32.@)
+ */
+BOOL WINAPI IsServerSideWindow( HWND hwnd )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           DwmGetDxRgn   (USER32.@)
+ */
+BOOL WINAPI DwmGetDxRgn( HWND hwnd, HRGN hrgn, DWORD flags )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           DwmGetDxSharedSurface   (USER32.@)
+ */
+BOOL WINAPI DwmGetDxSharedSurface( HWND hwnd, HANDLE *surface, LUID *adapter_luid,
+                                   ULONG *fmt, ULONG *flags, ULONGLONG *update_id )
+{
+    FIXME( "hwnd %p stub!\n", hwnd );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           Shutdown reason & session helpers   (USER32.@)
+ */
+BOOL WINAPI ReasonCodeNeedsBugID( DWORD code )
+{
+    return (code & 0x02000000) != 0;
+}
+
+BOOL WINAPI ReasonCodeNeedsComment( DWORD code )
+{
+    return (code & 0x01000000) != 0;
+}
+
+BOOL WINAPI BuildReasonArray( void *reasons, BOOL clean, BOOL planned )
+{
+    FIXME( "reasons %p, clean %d, planned %d stub!\n", reasons, clean, planned );
+    return FALSE;
+}
+
+void WINAPI DestroyReasons( void *reasons )
+{
+    TRACE( "reasons %p\n", reasons );
+}
+
+BOOL WINAPI GetReasonTitleFromReasonCode( DWORD code, WCHAR *title, DWORD cch )
+{
+    FIXME( "code %#lx, title %p, cch %lu stub!\n", code, title, cch );
+    if (title && cch) title[0] = 0;
+    return FALSE;
+}
+
+BOOL WINAPI RecordShutdownReason( const void *data )
+{
+    FIXME( "data %p stub!\n", data );
+    return FALSE;
+}
+
+BOOL WINAPI IsSETEnabled(void)
+{
+    return FALSE;
+}
+
+BOOL WINAPI DisplayExitWindowsWarnings( DWORD flags )
+{
+    FIXME( "flags %#lx stub!\n", flags );
+    return TRUE;
+}
+
+BOOL WINAPI EnterReaderModeHelper( HWND hwnd )
+{
+    FIXME( "hwnd %p stub!\n", hwnd );
+    return FALSE;
+}
+
+NTSTATUS WINAPI ConsoleControl( DWORD command, void *info, DWORD len )
+{
+    FIXME( "command %lu, info %p, len %lu stub!\n", command, info, len );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI CsrBroadcastSystemMessageExW( DWORD flags, DWORD *recipients, UINT msg,
+                                          WPARAM wparam, LPARAM lparam, BSMINFO *info )
+{
+    return BroadcastSystemMessageExW( flags, recipients, msg, wparam, lparam, info );
+}
+
+BOOL WINAPI CtxInitUser32(void)
+{
+    return TRUE;
+}
+
+DWORD WINAPI CreateSystemThreads( DWORD arg )
+{
+    FIXME( "arg %#lx stub!\n", arg );
+    return 0;
+}
+
+static void *registered_ics_proc = NULL;
+
+BOOL WINAPI PrivateRegisterICSProc( void *proc )
+{
+    if (!proc) return FALSE;
+    return InterlockedCompareExchangePointer( &registered_ics_proc, proc, NULL ) == NULL;
+}
+
+NTSTATUS WINAPI _UserTestTokenForInteractive( HANDLE token, LUID *luid )
+{
+    if (!token) return STATUS_INVALID_HANDLE;
+    if (luid)
+    {
+        luid->LowPart = 0;
+        luid->HighPart = 0;
+    }
+    return STATUS_SUCCESS;
+}
+
+DWORD WINAPI VRipOutput(void)
+{
+    return 0;
+}
+
+DWORD WINAPI VTagOutput(void)
+{
+    return 0;
+}
+
+/* Shared info / message dispatch table data exports */
+ULONG_PTR gSharedInfo[32] = { 0 };
+void *gapfnScSendMessage[32] = { 0 };

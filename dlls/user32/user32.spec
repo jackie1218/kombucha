@@ -1,10 +1,10 @@
 1502 stub @
-# 1503 stub GetPointerFrameArrivalTimes
+1503 stdcall GetPointerFrameArrivalTimes(long long ptr)
 
 1550 stub @
 1551 stub @
 1552 stub @
-# 1553 stub DwmGetDxRgn
+1553 stdcall DwmGetDxRgn(long ptr long)
 1554 stub @
 
 2001 stub @
@@ -17,6 +17,7 @@
 2503 stdcall DelegateInput(ptr ptr ptr ptr ptr ptr)  # NtUserDelegateInput
 2504 stdcall UndelegateInput(ptr ptr)  # NtUserUndelegateInput
 @ stdcall ConvertToInterceptWindow(long) win32u.NtUserConvertToInterceptWindow
+@ stdcall ConvertPrimaryPointerToMouseDrag()
 @ stdcall CreateLayoutSyncForHwnd(long long) win32u.NtUserCreateLayoutSyncForHwnd
 @ stdcall EnableSynchronizedLayout(long) win32u.NtUserEnableSynchronizedLayout
 @ stdcall EnterMoveSizeLoop(long long long long) win32u.NtUserEnterMoveSizeLoop
@@ -70,7 +71,7 @@
 2548 stub -noname GetPrecisionTouchPadConfiguration  # NtUserGetPrecisionTouchPadConfiguration
 2549 stub -noname SetPrecisionTouchPadConfiguration  # NtUserSetPrecisionTouchPadConfiguration
 2550 stub -noname CompositionInputSinkLuidFromPoint  # NtUserCompositionInputSinkLuidFromPoint
-# 2551 stub ReportInertia
+2551 stdcall ReportInertia(long long long ptr ptr)
 2552 stub @
 2553 stub @
 2554 stub @
@@ -195,12 +196,12 @@
 @ stdcall RaiseLowerShellWindow(long long) win32u.NtUserRaiseLowerShellWindow
 # 2688 stub RegisterPrecisionTouchpadThread
 2689 stub RegisterPrecisionTouchpadWindow  # NtUserRegisterPrecisionTouchpadWindow
-# 2690 stub CreateSyntheticPointerDevice2
-# 2691 stub GetPointerTouchpadInfo
-# 2692 stub GetPointerTouchpadInfoHistory
-# 2693 stub GetPointerFrameTouchpadInfo
-# 2694 stub GetPointerFrameTouchpadInfoHistory
-# 2695 stub ReportPointerDeviceInertia
+2690 stdcall CreateSyntheticPointerDevice2(ptr)
+2691 stdcall GetPointerTouchpadInfo(long ptr)
+2692 stdcall GetPointerTouchpadInfoHistory(long ptr ptr)
+2693 stdcall GetPointerFrameTouchpadInfo(long ptr ptr)
+2694 stdcall GetPointerFrameTouchpadInfoHistory(long ptr ptr ptr)
+2695 stdcall ReportWindowContentInertia(long long)
 
 2700 stub @
 
@@ -249,7 +250,7 @@
 @ stdcall BroadcastSystemMessageExA(long ptr long long long ptr)
 @ stdcall BroadcastSystemMessageExW(long ptr long long long ptr)
 @ stdcall BroadcastSystemMessageW(long ptr long long long)
-# @ stub BuildReasonArray
+@ stdcall BuildReasonArray(ptr long long)
 @ stdcall CalcChildScroll(long long)
 @ stdcall CalcMenuBar(long long long long ptr) CalcMenuBar
 @ stdcall CalculatePopupWindowPosition(ptr ptr long ptr ptr) NtUserCalculatePopupWindowPosition
@@ -292,7 +293,7 @@
 @ stdcall -import CharUpperBuffW(wstr long)
 @ stdcall -import CharUpperW(wstr)
 @ stdcall CheckBannedOneCoreTransformApi(long)
-# @ stub CheckDBCSEnabledExt
+@ stdcall CheckDBCSEnabledExt()
 @ stdcall CheckDlgButton(long long long)
 @ stdcall CheckMenuItem(long long long) NtUserCheckMenuItem
 @ stdcall CheckMenuRadioItem(long long long long long)
@@ -313,7 +314,7 @@
 @ stdcall CloseTouchInputHandle(long)
 @ stdcall CloseWindow(long)
 @ stdcall CloseWindowStation(long) NtUserCloseWindowStation
-# @ stub ConsoleControl
+@ stdcall ConsoleControl(long ptr long)
 @ stdcall ControlMagnification(long long) win32u.NtUserMagControl
 @ stdcall CopyAcceleratorTableA(long ptr long)
 @ stdcall CopyAcceleratorTableW(long ptr long) NtUserCopyAcceleratorTable
@@ -344,16 +345,16 @@
 @ stdcall CreateMenu() NtUserCreateMenu
 @ stdcall CreatePopupMenu() NtUserCreatePopupMenu
 @ stdcall CreateSyntheticPointerDevice(long long long)
-# @ stub CreateSystemThreads
+@ stdcall CreateSystemThreads(long)
 @ stdcall CreateWindowExA(long str str long long long long long long long long ptr)
 @ stdcall CreateWindowExW(long wstr wstr long long long long long long long long ptr)
 @ stdcall CreateWindowInBand(long wstr wstr long long long long long long long long ptr long)
 @ stdcall CreateWindowInBandEx(long wstr wstr long long long long long long long long ptr long long)
-# @ stub CreateWindowIndirect
+@ stdcall CreateWindowIndirect(ptr)
 @ stdcall CreateWindowStationA(str long long ptr)
 @ stdcall CreateWindowStationW(wstr long long ptr)
-# @ stub CsrBroadcastSystemMessageExW
-# @ stub CtxInitUser32
+@ stdcall CsrBroadcastSystemMessageExW(long ptr long long long ptr)
+@ stdcall CtxInitUser32()
 @ stdcall DdeAbandonTransaction(long long long)
 @ stdcall DdeAccessData(long ptr)
 @ stdcall DdeAddData(long ptr long long)
@@ -406,7 +407,7 @@
 @ stdcall DestroyDCompositionHwndTarget(long long) win32u.NtUserDestroyDCompositionHwndTarget
 @ stdcall DestroyIcon(long)
 @ stdcall DestroyMenu(long) NtUserDestroyMenu
-# @ stub DestroyReasons
+@ stdcall DestroyReasons(ptr)
 @ stdcall DestroySyntheticPointerDevice(long) win32u.NtUserRemoveInjectionDevice
 @ stdcall DestroyWindow(long) NtUserDestroyWindow
 @ stdcall DialogBoxIndirectParamA(long ptr long ptr long)
@@ -419,7 +420,7 @@
 @ stdcall DispatchMessageW(ptr)
 @ stdcall DisplayConfigGetDeviceInfo(ptr)
 @ stdcall DisplayConfigSetDeviceInfo(ptr)
-# @ stub DisplayExitWindowsWarnings
+@ stdcall DisplayExitWindowsWarnings(long)
 @ stdcall DlgDirListA(long str long long long)
 @ stdcall DlgDirListComboBoxA(long ptr long long long)
 @ stdcall DlgDirListComboBoxW(long ptr long long long)
@@ -450,7 +451,7 @@
 @ stdcall DrawTextExA(long str long ptr long ptr)
 @ stdcall DrawTextExW(long wstr long ptr long ptr)
 @ stdcall DrawTextW(long wstr long ptr long)
-# @ stub DwmGetDxSharedSurface
+@ stdcall DwmGetDxSharedSurface(long ptr ptr ptr ptr ptr)
 @ stdcall DwmGetRemoteSessionOcclusionEvent() win32u.NtUserDwmGetRemoteSessionOcclusionEvent
 @ stdcall DwmGetRemoteSessionOcclusionState() win32u.NtUserDwmGetRemoteSessionOcclusionState
 @ stdcall DwmKernelShutdown() win32u.NtUserDwmKernelShutdown
@@ -472,7 +473,7 @@
 @ stdcall EndMenu() NtUserEndMenu
 @ stdcall EndPaint(long ptr) NtUserEndPaint
 @ stdcall EndTask(long long long)
-# @ stub EnterReaderModeHelper
+@ stdcall EnterReaderModeHelper(long)
 @ stdcall EnumChildWindows(long ptr long)
 @ stdcall EnumClipboardFormats(long) NtUserEnumClipboardFormats
 @ stdcall EnumDesktopWindows(long ptr ptr)
@@ -496,7 +497,7 @@
 @ stdcall EnumWindowStationsW(ptr long)
 @ stdcall EnumWindows(ptr long)
 @ stdcall EqualRect(ptr ptr)
-# @ stub EvaluateProximityToPolygon
+@ stdcall EvaluateProximityToPolygon(long ptr ptr ptr)
 @ stdcall EvaluateProximityToRect(ptr ptr ptr)
 @ stdcall ExcludeUpdateRgn(long long) NtUserExcludeUpdateRgn
 @ stdcall ExitWindowsEx(long long)
@@ -600,9 +601,11 @@
 @ stdcall GetLastInputInfo(ptr)
 @ stdcall GetLayeredWindowAttributes(long ptr ptr ptr) NtUserGetLayeredWindowAttributes
 @ stdcall GetListBoxInfo(long)
-# @ stub GetMagnificationDesktopColorEffect
-# @ stub GetMagnificationDesktopMagnification
-# @ stub GetMagnificationDesktopSamplingMode
+@ stdcall GetMagnificationDesktopColorEffect(ptr)
+@ stdcall GetMagnificationDesktopMagnification(ptr ptr ptr)
+@ stdcall GetMagnificationDesktopMonitorMagnification(ptr ptr ptr ptr)
+@ stdcall GetMagnificationDesktopSamplingMode(ptr)
+@ stdcall GetMagnificationInputTransformForMonitor(ptr ptr ptr ptr)
 @ stdcall GetMagnificationLensCtxInformation(long long long long) win32u.NtUserMagGetContextInformation
 @ stdcall GetMenu(long)
 @ stdcall GetMenuBarInfo(long long long ptr) NtUserGetMenuBarInfo
@@ -669,14 +672,14 @@
 @ stdcall GetRawInputDeviceInfoW(ptr long ptr ptr) NtUserGetRawInputDeviceInfo
 @ stdcall GetRawInputDeviceList(ptr ptr long) NtUserGetRawInputDeviceList
 @ stdcall GetRawPointerDeviceData(long long long ptr ptr)
-# @ stub GetReasonTitleFromReasonCode
+@ stdcall GetReasonTitleFromReasonCode(long ptr long)
 @ stdcall GetRegisteredRawInputDevices(ptr ptr long) NtUserGetRegisteredRawInputDevices
 @ stdcall GetScrollBarInfo(long long ptr) NtUserGetScrollBarInfo
 @ stdcall GetScrollInfo(long long ptr)
 @ stdcall GetScrollPos(long long)
 @ stdcall GetScrollRange(long long ptr ptr)
 @ stdcall GetSendMessageReceiver(long) NtUserGetSendMessageReceiver
-# @ stub GetShellChangeNotifyWindow
+@ stdcall GetShellChangeNotifyWindow()
 @ stdcall GetShellWindow()
 @ stdcall GetSubMenu(long long)
 @ stdcall GetSysColor(long)
@@ -751,12 +754,12 @@
 @ stdcall InSendMessageEx(ptr)
 @ stdcall InflateRect(ptr long long)
 @ stdcall InheritWindowMonitor(long long) NtUserInheritWindowMonitor
-# @ stub InitDManipHook
+@ stdcall InitDManipHook()
 @ stdcall InitializeGenericHidInjection(long long) win32u.NtUserInitializeGenericHidInjection
 @ stdcall InitializeInputDeviceInjection(long long long long long long long) win32u.NtUserInitializeInputDeviceInjection
-# @ stub InitializeLpkHooks
-# @ stub InitializePointerDeviceInjection
-# @ stub InitializePointerDeviceInjectionEx
+@ stdcall InitializeLpkHooks(ptr)
+@ stdcall InitializePointerDeviceInjection(long long ptr long ptr)
+@ stdcall InitializePointerDeviceInjectionEx(long long ptr long long ptr)
 @ stdcall InitializeTouchInjection(long long) NtUserInitializeTouchInjection
 @ stdcall InjectDeviceInput(long long long) win32u.NtUserInjectDeviceInput
 @ stdcall InjectGenericHidInput(long long long) win32u.NtUserInjectGenericHidInput
@@ -797,12 +800,12 @@
 @ stdcall IsInDesktopWindowBand()
 @ stdcall IsMenu(long)
 @ stdcall IsMouseInPointerEnabled() NtUserIsMouseInPointerEnabled
-# @ stub SetThreadCursorCreationScaling
+@ stdcall SetThreadCursorCreationScaling(long)
 @ stdcall IsOneCoreTransformMode() win32u.NtIsOneCoreTransformMode
 @ stdcall IsProcessDPIAware()
 @ stdcall IsRectEmpty(ptr)
-# @ stub IsSETEnabled
-# @ stub IsServerSideWindow
+@ stdcall IsSETEnabled()
+@ stdcall IsServerSideWindow(long)
 @ stdcall IsThreadDesktopComposited()
 @ stdcall IsThreadTSFEventAware(long)
 @ stdcall IsTopLevelWindow(long) NtUserIsTopLevelWindow
@@ -852,7 +855,7 @@
 @ stdcall LookupIconIdFromDirectory(ptr long)
 @ stdcall LookupIconIdFromDirectoryEx(ptr long long long long)
 @ stdcall MBToWCSEx(long str long ptr long long)
-# @ stub MBToWCSExt
+@ stdcall MBToWCSExt(str long ptr long long)
 @ stdcall MB_GetString(long)
 @ stdcall MITGetCursorUpdateHandle() win32u.NtMITGetCursorUpdateHandle
 @ stdcall MITSetLastInputRecipient(long) win32u.NtMITSetLastInputRecipient
@@ -905,7 +908,7 @@
 @ stdcall PackDDElParam(long long long)
 @ stdcall PackTouchHitTestingProximityEvaluation(ptr ptr)
 @ stdcall PaintDesktop(long)
-# @ stub PaintMenuBar
+@ stdcall PaintMenuBar(long long long long long long)
 @ stdcall PaintMonitor(long long long) win32u.NtUserPaintMonitor
 @ stdcall PeekMessageA(ptr long long long long)
 @ stdcall PeekMessageW(ptr long long long long)
@@ -922,7 +925,7 @@
 @ stdcall PrivateExtractIconExW(wstr long ptr ptr long)
 @ stdcall PrivateExtractIconsA(str long long long ptr ptr long long)
 @ stdcall PrivateExtractIconsW(wstr long long long ptr ptr long long)
-# @ stub PrivateRegisterICSProc
+@ stdcall PrivateRegisterICSProc(ptr)
 @ stdcall PtInRect(ptr int64)
 @ stdcall QueryBSDRWindow() win32u.NtUserQueryBSDRWindow
 @ stdcall QueryDisplayConfig(long ptr ptr ptr ptr ptr)
@@ -943,7 +946,7 @@
 @ stdcall RIMOnTimerNotification(long) win32u.NtRIMOnTimerNotification
 @ stdcall RIMQueryDevicePath(long long) win32u.NtRIMQueryDevicePath
 @ stdcall RIMReadInput(long long long long long long long) win32u.NtRIMReadInput
-# @ stub RIMRegisterForInput
+@ stdcall RIMRegisterForInput(long long long long long long long long long)
 @ stdcall RIMRemoveInputObserver(long) win32u.NtRIMRemoveInputObserver
 @ stdcall RIMSetExtendedDeviceProperty(long long long) win32u.NtRIMSetExtendedDeviceProperty
 @ stdcall RIMSetTestModeStatus(long) win32u.NtRIMSetTestModeStatus
@@ -953,9 +956,9 @@
 @ stdcall RealGetWindowClass(long ptr long) RealGetWindowClassA
 @ stdcall RealGetWindowClassA(long ptr long)
 @ stdcall RealGetWindowClassW(long ptr long)
-# @ stub ReasonCodeNeedsBugID
-# @ stub ReasonCodeNeedsComment
-# @ stub RecordShutdownReason
+@ stdcall ReasonCodeNeedsBugID(long)
+@ stdcall ReasonCodeNeedsComment(long)
+@ stdcall RecordShutdownReason(ptr)
 @ stdcall RedrawWindow(long ptr long long) NtUserRedrawWindow
 @ stdcall RegisterBSDRWindow(long long) win32u.NtUserRegisterBSDRWindow
 @ stdcall RegisterClassA(ptr)
@@ -972,11 +975,11 @@
 @ stdcall RegisterGhostWindow(long long) win32u.NtUserRegisterGhostWindow
 @ stdcall RegisterHotKey(long long long long) NtUserRegisterHotKey
 @ stdcall RegisterLogonProcess(long long)
-# @ stub RegisterMessagePumpHook
+@ stdcall RegisterMessagePumpHook(ptr)
 @ stub RegisterNetworkCapabilities
 @ stdcall RegisterPointerDeviceNotifications(long long)
-# @ stub RegisterPointerInputTarget
-# @ stub RegisterPointerInputTargetEx
+@ stdcall RegisterPointerInputTarget(long long)
+@ stdcall RegisterPointerInputTargetEx(long long long)
 @ stdcall RegisterPowerSettingNotification(long ptr long)
 @ stdcall -import RegisterRawInputDevices(ptr long long) NtUserRegisterRawInputDevices
 @ stdcall RegisterServicesProcess(long)
@@ -1060,10 +1063,13 @@
 @ stdcall SetLastErrorEx(long long)
 @ stdcall SetLayeredWindowAttributes(ptr long long long) NtUserSetLayeredWindowAttributes
 @ stdcall SetLogonNotifyWindow(long long)
-# @ stub SetMagnificationDesktopColorEffect
-# @ stub SetMagnificationDesktopMagnification
+@ stdcall SetMagnificationDesktopColorEffect(ptr)
+@ stdcall SetMagnificationDesktopMagnification(double long long)
+@ stdcall SetMagnificationDesktopMonitorTransformList(long ptr)
 @ stdcall SetMagnificationDesktopMagnifierOffsetsDWMUpdated(long) win32u.NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated
-# @ stub SetMagnificationDesktopSamplingMode
+@ stdcall SetMagnificationDesktopSamplingMode(long)
+@ stdcall SetMagnificationInputTransformList(long ptr)
+@ stdcall SetMaxTouchpadSensitivity(long)
 @ stdcall SetMagnificationLensCtxInformation(long long long long) win32u.NtUserMagSetContextInformation
 @ stdcall SetMenu(long long)
 @ stdcall SetMenuContextHelpId(long long) NtUserSetMenuContextHelpId
@@ -1124,14 +1130,14 @@
 @ stdcall SetWindowPlacement(long ptr) NtUserSetWindowPlacement
 @ stdcall SetWindowPos(long long long long long long long) NtUserSetWindowPos
 @ stdcall SetWindowRgn(long long long) NtUserSetWindowRgn
-# @ stub SetWindowRgnEx
+@ stdcall SetWindowRgnEx(long long long)
 @ stdcall SetWindowStationUser(long ptr ptr long)
 @ stdcall SetWindowTextA(long str)
 @ stdcall SetWindowTextW(long wstr)
 @ stdcall SetWindowWord(long long long) NtUserSetWindowWord
 @ stdcall SetWindowsHookA(long ptr)
 @ stdcall SetWindowsHookExA(long long long long)
-# @ stub SetWindowsHookExAW
+@ stdcall SetWindowsHookExAW(long ptr long long long)
 @ stdcall SetWindowsHookExW(long long long long)
 @ stdcall SetWindowsHookW(long ptr)
 @ stdcall ShellSetWindowPos(long long long long long long) win32u.NtUserShellSetWindowPos
@@ -1148,7 +1154,7 @@
 @ stdcall ShutdownBlockReasonQuery(long ptr ptr) NtUserShutdownBlockReasonQuery
 @ stdcall SignalRedirectionStartComplete() win32u.NtUserSignalRedirectionStartComplete
 @ stdcall SkipPointerFrameMessages(long)
-# @ stub SoftModalMessageBox
+@ stdcall SoftModalMessageBox(ptr)
 @ stdcall SoundSentry() NtUserSoundSentry
 @ stdcall SubtractRect(ptr ptr ptr)
 @ stdcall SwapMouseButton(long)
@@ -1186,9 +1192,9 @@
 @ stdcall UnregisterClassW(wstr long)
 @ stdcall UnregisterDeviceNotification(long)
 @ stdcall UnregisterHotKey(long long) NtUserUnregisterHotKey
-# @ stub UnregisterMessagePumpHook
-# @ stub UnregisterPointerInputTarget
-# @ stub UnregisterPointerInputTargetEx
+@ stdcall UnregisterMessagePumpHook()
+@ stdcall UnregisterPointerInputTarget(long long)
+@ stdcall UnregisterPointerInputTargetEx(long long)
 @ stdcall UnregisterPowerSettingNotification(ptr)
 @ stdcall UnregisterSessionPort() win32u.NtUserUnregisterSessionPort
 @ stdcall UnregisterSuspendResumeNotification(ptr)
@@ -1203,13 +1209,13 @@
 @ stdcall User32InitializeImmEntryTable(ptr)
 @ stdcall UserClientDllInitialize(long long ptr) DllMain
 @ stdcall UserHandleGrantAccess(ptr ptr long)
-# @ stub UserLpkPSMTextOut
-# @ stub UserLpkTabbedTextOut
+@ stdcall UserLpkPSMTextOut(long long long wstr long long)
+@ stdcall UserLpkTabbedTextOut(long long long wstr long long ptr long long long long long)
 @ stdcall UserRealizePalette(long) NtUserRealizePalette
 @ stdcall UserRegisterWowHandlers(ptr ptr)
 @ stdcall UserSignalProc(long long long long)
-# @ stub VRipOutput
-# @ stub VTagOutput
+@ stdcall VRipOutput()
+@ stdcall VTagOutput()
 @ stdcall ValidateRect(long ptr) NtUserValidateRect
 @ stdcall ValidateRgn(long long) NtUserValidateRgn
 @ stdcall VkKeyScanA(long)
@@ -1229,9 +1235,9 @@
 @ stdcall WindowFromDC(long) NtUserWindowFromDC
 @ stdcall WindowFromPhysicalPoint(int64)
 @ stdcall WindowFromPoint(int64)
-# @ stub _UserTestTokenForInteractive
-# @ extern gSharedInfo
-# @ extern gapfnScSendMessage
+@ stdcall _UserTestTokenForInteractive(long ptr)
+@ extern gSharedInfo
+@ extern gapfnScSendMessage
 @ stdcall keybd_event(long long long long)
 @ stdcall mouse_event(long long long long long)
 @ varargs wsprintfA(str str)

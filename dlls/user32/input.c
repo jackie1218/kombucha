@@ -24,6 +24,8 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "user_private.h"
 #include "dbt.h"
 #include "wine/debug.h"
@@ -921,4 +923,250 @@ UINT_PTR WINAPI DelegateInput(void *p1, void *p2, void *p3, void *p4, void *p5, 
 void WINAPI UndelegateInput(void *p1, void *p2)
 {
     FIXME( "p1 %p p2 %p stub!\n", p1, p2 );
+}
+
+#define PT_TOUCHPAD_LOCAL 5
+#ifdef _WIN64
+#define POINTER_TOUCHPAD_INFO_SIZE 0x90
+#else
+#define POINTER_TOUCHPAD_INFO_SIZE 0x88
+#endif
+
+/***********************************************************************
+ *           GetPointerFrameArrivalTimes (USER32.@)
+ */
+BOOL WINAPI GetPointerFrameArrivalTimes( UINT32 pointer_id, UINT32 count, UINT64 *times )
+{
+    FIXME( "pointer_id %u, count %u, times %p stub!\n", pointer_id, count, times );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           EvaluateProximityToPolygon (USER32.@)
+ */
+BOOL WINAPI EvaluateProximityToPolygon( UINT32 num_vertices, const POINT *polygon,
+                                        const TOUCH_HIT_TESTING_INPUT *input,
+                                        TOUCH_HIT_TESTING_PROXIMITY_EVALUATION *eval )
+{
+    LONG min_x, max_x, min_y, max_y, cx, cy;
+    UINT32 i;
+
+    if (!num_vertices || !polygon || !input || !eval)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    min_x = max_x = polygon[0].x;
+    min_y = max_y = polygon[0].y;
+    for (i = 1; i < num_vertices; i++)
+    {
+        if (polygon[i].x < min_x) min_x = polygon[i].x;
+        if (polygon[i].x > max_x) max_x = polygon[i].x;
+        if (polygon[i].y < min_y) min_y = polygon[i].y;
+        if (polygon[i].y > max_y) max_y = polygon[i].y;
+    }
+
+    cx = min_x + (max_x - min_x) / 2;
+    cy = min_y + (max_y - min_y) / 2;
+    if (input->point.x >= min_x && input->point.x <= max_x &&
+        input->point.y >= min_y && input->point.y <= max_y)
+    {
+        eval->score = TOUCH_HIT_TESTING_PROXIMITY_CLOSEST;
+        eval->adjustedPoint = input->point;
+    }
+    else
+    {
+        eval->score = TOUCH_HIT_TESTING_PROXIMITY_FARTHEST;
+        eval->adjustedPoint.x = cx;
+        eval->adjustedPoint.y = cy;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           CreateSyntheticPointerDevice2 (USER32.@)
+ */
+HSYNTHETICPOINTERDEVICE WINAPI CreateSyntheticPointerDevice2( const void *params )
+{
+    FIXME( "params %p stub!\n", params );
+    SetLastError( params ? ERROR_CALL_NOT_IMPLEMENTED : ERROR_INVALID_PARAMETER );
+    return NULL;
+}
+
+/***********************************************************************
+ *           InitializePointerDeviceInjection (USER32.@)
+ */
+BOOL WINAPI InitializePointerDeviceInjection( POINTER_INPUT_TYPE type, DWORD contact_count,
+                                              HMONITOR monitor, DWORD mode, HANDLE *device )
+{
+    FIXME( "type %lu, contact_count %lu, monitor %p, mode %#lx, device %p stub!\n",
+           type, contact_count, monitor, mode, device );
+    if (!device)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *device = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           InitializePointerDeviceInjectionEx (USER32.@)
+ */
+BOOL WINAPI InitializePointerDeviceInjectionEx( POINTER_INPUT_TYPE type, DWORD contact_count,
+                                                HMONITOR monitor, DWORD mode, DWORD flags, HANDLE *device )
+{
+    return InitializePointerDeviceInjection( type, contact_count, monitor, mode, device );
+}
+
+/***********************************************************************
+ *           RegisterPointerInputTarget (USER32.@)
+ */
+BOOL WINAPI RegisterPointerInputTarget( HWND hwnd, POINTER_INPUT_TYPE type )
+{
+    FIXME( "hwnd %p, type %lu stub!\n", hwnd, type );
+    if (!IsWindow( hwnd ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (type < PT_TOUCH || type > PT_PEN)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           RegisterPointerInputTargetEx (USER32.@)
+ */
+BOOL WINAPI RegisterPointerInputTargetEx( HWND hwnd, POINTER_INPUT_TYPE type, BOOL observe )
+{
+    FIXME( "hwnd %p, type %lu, observe %d stub!\n", hwnd, type, observe );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           UnregisterPointerInputTarget (USER32.@)
+ */
+BOOL WINAPI UnregisterPointerInputTarget( HWND hwnd, POINTER_INPUT_TYPE type )
+{
+    FIXME( "hwnd %p, type %lu stub!\n", hwnd, type );
+    if (!IsWindow( hwnd ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (type < PT_TOUCH || type > PT_PEN)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           UnregisterPointerInputTargetEx (USER32.@)
+ */
+BOOL WINAPI UnregisterPointerInputTargetEx( HWND hwnd, POINTER_INPUT_TYPE type )
+{
+    FIXME( "hwnd %p, type %lu stub!\n", hwnd, type );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetPointerTouchpadInfo (USER32.@)
+ */
+BOOL WINAPI GetPointerTouchpadInfo( UINT32 id, void *info )
+{
+    UINT32 count = 1, pointers = 1;
+
+    TRACE( "id %u, info %p\n", id, info );
+    return NtUserGetPointerInfoList( id, PT_TOUCHPAD_LOCAL, 0, 0, POINTER_TOUCHPAD_INFO_SIZE, &count, &pointers, info );
+}
+
+/***********************************************************************
+ *           GetPointerTouchpadInfoHistory (USER32.@)
+ */
+BOOL WINAPI GetPointerTouchpadInfoHistory( UINT32 id, UINT32 *count, void *info )
+{
+    UINT32 pointers = 1;
+
+    TRACE( "id %u, count %p, info %p\n", id, count, info );
+    return NtUserGetPointerInfoList( id, PT_TOUCHPAD_LOCAL, 1, 0, POINTER_TOUCHPAD_INFO_SIZE, count, &pointers, info );
+}
+
+/***********************************************************************
+ *           GetPointerFrameTouchpadInfo (USER32.@)
+ */
+BOOL WINAPI GetPointerFrameTouchpadInfo( UINT32 id, UINT32 *count, void *info )
+{
+    UINT32 entries = 1;
+
+    TRACE( "id %u, count %p, info %p\n", id, count, info );
+    return NtUserGetPointerInfoList( id, PT_TOUCHPAD_LOCAL, 0, 1, POINTER_TOUCHPAD_INFO_SIZE, &entries, count, info );
+}
+
+/***********************************************************************
+ *           GetPointerFrameTouchpadInfoHistory (USER32.@)
+ */
+BOOL WINAPI GetPointerFrameTouchpadInfoHistory( UINT32 id, UINT32 *entries, UINT32 *count, void *info )
+{
+    TRACE( "id %u, entries %p, count %p, info %p\n", id, entries, count, info );
+    return NtUserGetPointerInfoList( id, PT_TOUCHPAD_LOCAL, 1, 1, POINTER_TOUCHPAD_INFO_SIZE, entries, count, info );
+}
+
+/***********************************************************************
+ *           ReportInertia (USER32.@)
+ */
+BOOL WINAPI ReportInertia( HWND hwnd, DWORD flags, HWND target, const void *info, void *reserved )
+{
+    FIXME( "hwnd %p, flags %#lx, target %p, info %p, reserved %p stub!\n", hwnd, flags, target, info, reserved );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           ReportWindowContentInertia (USER32.@)
+ */
+BOOL WINAPI ReportWindowContentInertia( HWND hwnd, BOOL enable )
+{
+    FIXME( "hwnd %p, enable %d stub!\n", hwnd, enable );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetMaxTouchpadSensitivity (USER32.@)
+ */
+BOOL WINAPI SetMaxTouchpadSensitivity( BOOL enable )
+{
+    FIXME( "enable %d stub!\n", enable );
+    return TRUE;
+}
+
+/***********************************************************************
+ *           ConvertPrimaryPointerToMouseDrag (USER32.@)
+ */
+BOOL WINAPI ConvertPrimaryPointerToMouseDrag(void)
+{
+    FIXME( "stub!\n" );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           RIMRegisterForInput (USER32.@)
+ */
+NTSTATUS WINAPI RIMRegisterForInput( ULONG_PTR a1, ULONG_PTR a2, ULONG_PTR a3, ULONG_PTR a4,
+                                     ULONG_PTR a5, ULONG_PTR a6, ULONG_PTR a7, ULONG_PTR a8, ULONG_PTR a9 )
+{
+    FIXME( "stub!\n" );
+    return STATUS_NOT_SUPPORTED;
 }
