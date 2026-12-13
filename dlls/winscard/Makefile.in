@@ -7,5 +7,6 @@ VER_FILEDESCRIPTION_STR = "Wine Smart Card API"
 VER_PRODUCTVERSION      = 5,1,2600,2180
 
 SOURCES = \
+	scarddb.c \
 	unixlib.c \
 	winscard.c

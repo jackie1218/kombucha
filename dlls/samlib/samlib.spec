@@ -1,65 +1,81 @@
-@ stub SamAddMemberToAlias
-@ stub SamAddMemberToGroup
-@ stub SamAddMultipleMembersToAlias
-@ stub SamChangePasswordUser2
-@ stub SamChangePasswordUser3
-@ stub SamChangePasswordUser
-@ stub SamCloseHandle
-@ stub SamConnect
-@ stub SamConnectWithCreds
-@ stub SamCreateAliasInDomain
-@ stub SamCreateGroupInDomain
-@ stub SamCreateUser2InDomain
-@ stub SamCreateUserInDomain
-@ stub SamDeleteAlias
-@ stub SamDeleteGroup
-@ stub SamDeleteUser
-@ stub SamEnumerateAliasesInDomain
-@ stub SamEnumerateDomainsInSamServer
-@ stub SamEnumerateGroupsInDomain
-@ stub SamEnumerateUsersInDomain
-@ stub SamFreeMemory
-@ stub SamGetAliasMembership
-@ stub SamGetCompatibilityMode
-@ stub SamGetDisplayEnumerationIndex
-@ stub SamGetGroupsForUser
-@ stub SamGetMembersInAlias
-@ stub SamGetMembersInGroup
-@ stub SamLookupDomainInSamServer
-@ stub SamLookupIdsInDomain
-@ stub SamLookupNamesInDomain
-@ stub SamOpenAlias
-@ stub SamOpenDomain
-@ stub SamOpenGroup
-@ stub SamOpenUser
-@ stub SamQueryDisplayInformation
-@ stub SamQueryInformationAlias
-@ stub SamQueryInformationDomain
-@ stub SamQueryInformationGroup
-@ stub SamQueryInformationUser
-@ stub SamQuerySecurityObject
-@ stub SamRemoveMemberFromAlias
-@ stub SamRemoveMemberFromForeignDomain
-@ stub SamRemoveMemberFromGroup
-@ stub SamRemoveMultipleMembersFromAlias
-@ stub SamRidToSid
-@ stub SamSetInformationAlias
-@ stub SamSetInformationDomain
-@ stub SamSetInformationGroup
-@ stub SamSetInformationUser
-@ stub SamSetMemberAttributesOfGroup
-@ stub SamSetSecurityObject
-@ stub SamShutdownSamServer
-@ stub SamTestPrivateFunctionsDomain
-@ stub SamTestPrivateFunctionsUser
-@ stub SamiChangeKeys
-@ stub SamiChangePasswordUser2
-@ stub SamiChangePasswordUser3
-@ stub SamiChangePasswordUser
-@ stub SamiEncryptPasswords
-@ stub SamiGetBootKeyInformation
-@ stub SamiLmChangePasswordUser
-@ stub SamiOemChangePasswordUser2
-@ stub SamiSetBootKeyInformation
-@ stub SamiSetDSRMPassword
-@ stub SamiSetDSRMPasswordOWF
+@ stdcall OnMachineUILanguageInit(wstr long)
+@ stdcall SamAddMemberToAlias(ptr ptr)
+@ stdcall SamAddMemberToGroup(ptr long long)
+@ stdcall SamAddMultipleMembersToAlias(ptr ptr long)
+@ stdcall SamChangePasswordUser(ptr ptr ptr)
+@ stdcall SamChangePasswordUser2(ptr ptr ptr ptr)
+@ stdcall SamChangePasswordUser3(ptr ptr ptr ptr long ptr ptr)
+@ stdcall SamCloseHandle(ptr)
+@ stdcall SamConnect(ptr ptr long ptr)
+@ stdcall SamConnectWithCreds(ptr ptr long ptr ptr wstr ptr)
+@ stdcall SamCreateAliasInDomain(ptr ptr long ptr ptr)
+@ stdcall SamCreateGroupInDomain(ptr ptr long ptr ptr)
+@ stdcall SamCreateUser2InDomain(ptr ptr long long ptr ptr ptr)
+@ stdcall SamCreateUserInDomain(ptr ptr long ptr ptr)
+@ stdcall SamDeleteAlias(ptr)
+@ stdcall SamDeleteGroup(ptr)
+@ stdcall SamDeleteUser(ptr)
+@ stdcall SamEnumerateAliasesInDomain(ptr ptr ptr long ptr)
+@ stdcall SamEnumerateDomainsInSamServer(ptr ptr ptr long ptr)
+@ stdcall SamEnumerateGroupsInDomain(ptr ptr ptr long ptr)
+@ stdcall SamEnumerateUsersInDomain(ptr ptr long ptr long ptr)
+@ stdcall SamEnumerateUsersInDomain2(ptr ptr long long ptr long ptr)
+@ stdcall SamFreeMemory(ptr)
+@ stdcall SamGetAliasMembership(ptr long ptr ptr ptr)
+@ stdcall SamGetCompatibilityMode(ptr ptr)
+@ stdcall SamGetDisplayEnumerationIndex(ptr long ptr ptr)
+@ stdcall SamGetGroupsForUser(ptr ptr ptr)
+@ stdcall SamGetMembersInAlias(ptr ptr ptr)
+@ stdcall SamGetMembersInGroup(ptr ptr ptr ptr)
+@ stdcall SamLapsSysprepCleanup()
+@ stdcall SamLookupDomainInSamServer(ptr ptr ptr)
+@ stdcall SamLookupIdsInDomain(ptr long ptr ptr ptr)
+@ stdcall SamLookupNamesInDomain(ptr long ptr ptr ptr)
+@ stdcall SamLookupNamesInDomain2(ptr long ptr ptr ptr)
+@ stdcall SamOpenAlias(ptr long long ptr)
+@ stdcall SamOpenDomain(ptr long ptr ptr)
+@ stdcall SamOpenGroup(ptr long long ptr)
+@ stdcall SamOpenUser(ptr long long ptr)
+@ stdcall SamPerformGenericOperation(ptr long ptr ptr)
+@ stdcall SamQueryDisplayInformation(ptr long long long long ptr ptr ptr ptr)
+@ stdcall SamQueryInformationAlias(ptr long ptr)
+@ stdcall SamQueryInformationDomain(ptr long ptr)
+@ stdcall SamQueryInformationGroup(ptr long ptr)
+@ stdcall SamQueryInformationUser(ptr long ptr)
+@ stdcall SamQueryLapsManagedAccount(ptr ptr)
+@ stdcall SamQueryLocalizableAccountsInDomain(ptr long long long ptr)
+@ stdcall SamQuerySecurityObject(ptr long ptr)
+@ stdcall SamRegisterObjectChangeNotification(long ptr)
+@ stdcall SamRemoveMemberFromAlias(ptr ptr)
+@ stdcall SamRemoveMemberFromForeignDomain(ptr ptr)
+@ stdcall SamRemoveMemberFromGroup(ptr long)
+@ stdcall SamRemoveMultipleMembersFromAlias(ptr ptr long)
+@ stdcall SamRidToSid(ptr long ptr)
+@ stdcall SamSetInformationAlias(ptr long ptr)
+@ stdcall SamSetInformationDomain(ptr long ptr)
+@ stdcall SamSetInformationGroup(ptr long ptr)
+@ stdcall SamSetInformationUser(ptr long ptr)
+@ stdcall SamSetMemberAttributesOfGroup(ptr long long)
+@ stdcall SamSetSecurityObject(ptr long ptr)
+@ stdcall SamShutdownSamServer(ptr)
+@ stdcall SamTestPrivateFunctionsDomain(ptr)
+@ stdcall SamTestPrivateFunctionsUser(ptr)
+@ stdcall SamUnregisterObjectChangeNotification(long ptr)
+@ stdcall SamValidatePassword(ptr long ptr ptr)
+@ stdcall SamiAccountIsDelegateManagedServiceAccount(ptr ptr ptr ptr)
+@ stdcall SamiChangeKeys()
+@ stdcall SamiChangePasswordUser(ptr long ptr ptr long ptr ptr)
+@ stdcall SamiChangePasswordUser2(ptr ptr ptr ptr long ptr ptr)
+@ stdcall SamiChangePasswordUser3(ptr ptr ptr ptr long ptr ptr ptr ptr)
+@ stdcall SamiEncryptPasswords(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SamiFindOrCreateShadowAdminAccount(ptr ptr ptr)
+@ stdcall SamiGetBadPasswordErrorMessage(ptr ptr)
+@ stdcall SamiGetBootKeyInformation(ptr ptr)
+@ stdcall SamiIsShadowAdminAccount(ptr ptr ptr ptr)
+@ stdcall SamiLmChangePasswordUser(ptr ptr ptr)
+@ stdcall SamiOemChangePasswordUser2(ptr ptr ptr ptr)
+@ stdcall SamiSetBootKeyInformation(ptr long ptr ptr)
+@ stdcall SamiSetDSRMPassword(ptr long ptr)
+@ stdcall SamiSetDSRMPasswordOWF(ptr long ptr)
+@ stdcall SamiSyncDSRMPasswordFromAccount(long)
+@ stdcall SamiValidateComputerAccountReuseAttempt(ptr ptr long ptr)
