@@ -442,3 +442,18 @@ BOOL WINAPI UpdateDebugInfoFileEx(
   SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
   return FALSE;
 }
+
+BOOL WINAPI RemovePrivateCvSymbolicEx(void *debug_data, ULONG debug_size,
+        void **new_debug_data, ULONG *new_debug_size)
+{
+  FIXME("(%p, %lu, %p, %p): stub\n", debug_data, debug_size, new_debug_data, new_debug_size);
+  if (new_debug_data) *new_debug_data = NULL;
+  if (new_debug_size) *new_debug_size = 0;
+  if (!debug_data || debug_size < 8)
+  {
+    SetLastError(ERROR_INVALID_PARAMETER);
+    return FALSE;
+  }
+  SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+  return FALSE;
+}

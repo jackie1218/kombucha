@@ -967,3 +967,22 @@ error:
     HeapFree(GetProcessHeap(), 0, cert_data);
     return FALSE;
 }
+
+BOOL WINAPI ImageGetCertificateDataEx(HANDLE FileHandle, DWORD CertificateIndex,
+        LPWIN_CERTIFICATE Certificate, PDWORD RequiredLength, ULONG *Flags)
+{
+    TRACE("(%p, %lu, %p, %p, %p)\n", FileHandle, CertificateIndex, Certificate, RequiredLength, Flags);
+    if (Flags) *Flags = 0;
+    return ImageGetCertificateData(FileHandle, CertificateIndex, Certificate, RequiredLength);
+}
+
+BOOL WINAPI IsBufferCleanOfInvalidMarkers(const void *buffer, DWORD length, DWORD flags)
+{
+    FIXME("(%p, %lu, %#lx) stub\n", buffer, length, flags);
+    if (!buffer && length)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}

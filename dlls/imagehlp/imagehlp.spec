@@ -10,8 +10,8 @@
 @ stdcall -import FindDebugInfoFileEx(str str ptr ptr ptr)
 @ stdcall -import FindExecutableImage(str str str)
 @ stdcall -import FindExecutableImageEx(str str ptr ptr ptr)
-@ stub FindFileInPath
-@ stub FindFileInSearchPath
+@ stdcall FindFileInPath(long str str ptr long long long ptr) dbghelp.FindFileInPath
+@ stdcall FindFileInSearchPath(long str str long long long ptr) dbghelp.FindFileInSearchPath
 @ stdcall GetImageConfigInformation(ptr ptr)
 @ stdcall GetImageUnusedHeaderBytes(ptr ptr)
 @ stdcall -import GetTimestampForLoadedLibrary(long)
@@ -39,7 +39,7 @@
 @ stdcall ReBaseImage(str str long long long long ptr ptr ptr ptr long)
 @ stdcall ReBaseImage64(str str long long long long ptr ptr ptr ptr long)
 @ stdcall RemovePrivateCvSymbolic(ptr ptr ptr)
-@ stub RemovePrivateCvSymbolicEx
+@ stdcall RemovePrivateCvSymbolicEx(ptr long ptr ptr)
 @ stdcall RemoveRelocations(ptr)
 @ stdcall -import SearchTreeForFile(str str ptr)
 @ stdcall SetImageConfigInformation(ptr ptr)
@@ -50,7 +50,7 @@
 @ stdcall -import SymAddrIncludeInlineTrace(long int64)
 @ stdcall -import SymCleanup(long)
 @ stdcall -import SymEnumSourceFiles(ptr int64 str ptr ptr)
-@ stub SymEnumSym
+@ stdcall SymEnumSym(ptr int64 ptr ptr) dbghelp.SymEnumSym
 @ stdcall -import SymEnumSymbols(ptr int64 str ptr ptr)
 @ stdcall -import SymEnumTypes(ptr int64 ptr ptr)
 @ stdcall -import SymEnumTypesByName(ptr int64 str ptr ptr)
@@ -60,8 +60,9 @@
 @ stdcall -import SymEnumerateModules(long ptr ptr)
 @ stdcall -import SymEnumerateSymbols64(long int64 ptr ptr)
 @ stdcall -import SymEnumerateSymbols(long ptr ptr ptr)
-@ stub SymEnumerateSymbolsW64
-@ stub SymEnumerateSymbolsW
+@ stdcall SymEnumerateSymbolsW64(long int64 ptr ptr) dbghelp.SymEnumerateSymbolsW64
+@ stdcall -arch=win32 SymEnumerateSymbolsW(long long ptr ptr) dbghelp.SymEnumerateSymbolsW
+@ stdcall -arch=win64 SymEnumerateSymbolsW(long int64 ptr ptr) dbghelp.SymEnumerateSymbolsW64
 @ stdcall -import SymFindFileInPath(long str str ptr long long long ptr ptr ptr)
 @ stdcall -import SymFindFileInPathW(long wstr wstr ptr long long long ptr ptr ptr)
 @ stdcall -import SymFromAddr(ptr int64 ptr ptr)
@@ -132,3 +133,38 @@
 @ stdcall -import -arch=win32 UnmapDebugInformation(ptr)
 @ stdcall UpdateDebugInfoFile(str str str ptr)
 @ stdcall UpdateDebugInfoFileEx(str str str ptr long)
+@ stdcall GetSymLoadError() dbghelp.GetSymLoadError
+@ stdcall ImageGetCertificateDataEx(long long ptr ptr ptr)
+@ stdcall IsBufferCleanOfInvalidMarkers(ptr long long)
+@ stdcall RemoveInvalidModuleList(ptr) dbghelp.RemoveInvalidModuleList
+@ stdcall ReportSymbolLoadSummary(ptr wstr ptr) dbghelp.ReportSymbolLoadSummary
+@ stdcall SetCheckUserInterruptShared(ptr) dbghelp.SetCheckUserInterruptShared
+@ stdcall SetSymLoadError(long) dbghelp.SetSymLoadError
+@ stdcall StackWalk2(long long long ptr ptr ptr ptr ptr ptr ptr long) dbghelp.StackWalk2
+@ stdcall SymAllocDiaString(wstr) dbghelp.SymAllocDiaString
+@ stdcall SymCompareInlineTrace(ptr int64 long int64 int64 int64) dbghelp.SymCompareInlineTrace
+@ stdcall SymEnumSymbolsEx(ptr int64 str ptr ptr long) dbghelp.SymEnumSymbolsEx
+@ stdcall SymEnumSymbolsExW(ptr int64 wstr ptr ptr long) dbghelp.SymEnumSymbolsExW
+@ stdcall SymEnumSymbolsForAddr(ptr int64 ptr ptr) dbghelp.SymEnumSymbolsForAddr
+@ stdcall SymFreeDiaString(wstr) dbghelp.SymFreeDiaString
+@ stdcall SymFunctionTableAccess64AccessRoutines(ptr int64 ptr ptr) dbghelp.SymFunctionTableAccess64AccessRoutines
+@ stdcall SymGetDiaSession(ptr int64 ptr) dbghelp.SymGetDiaSession
+@ stdcall SymGetDiaSource(ptr int64 ptr) dbghelp.SymGetDiaSource
+@ stdcall SymGetParentWindow(ptr) dbghelp.SymGetParentWindow
+@ stdcall SymGetSourceFileChecksumW(ptr int64 wstr ptr ptr long ptr) dbghelp.SymGetSourceFileChecksumW
+@ stdcall SymGetSourceFileFromTokenByTokenName(ptr ptr str str ptr long) dbghelp.SymGetSourceFileFromTokenByTokenName
+@ stdcall SymGetSourceFileFromTokenByTokenNameW(ptr ptr wstr wstr ptr long) dbghelp.SymGetSourceFileFromTokenByTokenNameW
+@ stdcall SymGetSourceFileFromTokenW(ptr ptr wstr ptr long) dbghelp.SymGetSourceFileFromTokenW
+@ stdcall SymGetSourceFileTokenByTokenName(ptr int64 str str str ptr ptr) dbghelp.SymGetSourceFileTokenByTokenName
+@ stdcall SymGetSourceFileTokenByTokenNameW(ptr int64 wstr wstr wstr ptr ptr) dbghelp.SymGetSourceFileTokenByTokenNameW
+@ stdcall SymGetSourceVarFromTokenW(ptr ptr wstr wstr ptr long) dbghelp.SymGetSourceVarFromTokenW
+@ stdcall SymGetSymbolFile(ptr str str long ptr long ptr long) dbghelp.SymGetSymbolFile
+@ stdcall SymGetSymbolFileW(ptr wstr wstr long ptr long ptr long) dbghelp.SymGetSymbolFileW
+@ stdcall SymGetTypeFromNameW(ptr int64 wstr ptr) dbghelp.SymGetTypeFromNameW
+@ stdcall SymGetTypeInfoEx(ptr int64 ptr) dbghelp.SymGetTypeInfoEx
+@ stdcall SymRegisterGetSourcePathPartCallback(ptr ptr) dbghelp.SymRegisterGetSourcePathPartCallback
+@ stdcall SymRegisterSourceFileUrlListCallback(ptr ptr) dbghelp.SymRegisterSourceFileUrlListCallback
+@ stdcall SymSetDiaSession(ptr int64 ptr) dbghelp.SymSetDiaSession
+@ stdcall SymSetServiceManager(ptr ptr) dbghelp.SymSetServiceManager
+@ stdcall SymSrvGetFileIndexString(ptr str str ptr long long) dbghelp.SymSrvGetFileIndexString
+@ stdcall SymSrvGetFileIndexStringW(ptr wstr wstr ptr long long) dbghelp.SymSrvGetFileIndexStringW
