@@ -150,6 +150,8 @@ static NTSTATUS (WINAPI *pBCryptDeriveKey)(BCRYPT_SECRET_HANDLE, LPCWSTR, BCrypt
 static NTSTATUS (WINAPI *pBCryptDestroySecret)(BCRYPT_SECRET_HANDLE);
 static NTSTATUS (WINAPI *pBCryptGenRandom)(BCRYPT_ALG_HANDLE, PUCHAR, ULONG, ULONG);
 static NTSTATUS (WINAPI *pBCryptKeyDerivation)(BCRYPT_KEY_HANDLE, BCryptBufferDesc *, PUCHAR, ULONG, ULONG *, ULONG);
+static NTSTATUS (WINAPI *pBCryptEncapsulate)(BCRYPT_KEY_HANDLE, PUCHAR, ULONG, ULONG *, PUCHAR, ULONG, ULONG *, ULONG);
+static NTSTATUS (WINAPI *pBCryptDecapsulate)(BCRYPT_KEY_HANDLE, PUCHAR, ULONG, PUCHAR, ULONG, ULONG *, ULONG);
 
 static BOOL CALLBACK init_bcrypt_funcs( INIT_ONCE *once, void *param, void **context )
 {
@@ -185,6 +187,8 @@ static BOOL CALLBACK init_bcrypt_funcs( INIT_ONCE *once, void *param, void **con
     LOAD_FUNC( BCryptDestroySecret );
     LOAD_FUNC( BCryptGenRandom );
     LOAD_FUNC( BCryptKeyDerivation );
+    LOAD_FUNC( BCryptEncapsulate );
+    LOAD_FUNC( BCryptDecapsulate );
 #undef LOAD_FUNC
     return TRUE;
 }
@@ -510,15 +514,15 @@ static NTSTATUS WINAPI kem_open_alg( BCRYPT_ALG_HANDLE *ph, LPCWSTR alg_id, ULON
 static NTSTATUS WINAPI kem_encapsulate( BCRYPT_KEY_HANDLE key, PUCHAR secret, ULONG secret_len, ULONG *res_secret,
                                         PUCHAR cipher, ULONG cipher_len, ULONG *res_cipher, ULONG flags )
 {
-    FIXME( "(%p): stub\n", key );
-    return STATUS_NOT_SUPPORTED;
+    if (!ensure_bcrypt() || !pBCryptEncapsulate) return STATUS_NOT_SUPPORTED;
+    return pBCryptEncapsulate( key, secret, secret_len, res_secret, cipher, cipher_len, res_cipher, flags );
 }
 
 static NTSTATUS WINAPI kem_decapsulate( BCRYPT_KEY_HANDLE key, PUCHAR cipher, ULONG cipher_len,
                                         PUCHAR secret, ULONG secret_len, ULONG *res_secret, ULONG flags )
 {
-    FIXME( "(%p): stub\n", key );
-    return STATUS_NOT_SUPPORTED;
+    if (!ensure_bcrypt() || !pBCryptDecapsulate) return STATUS_NOT_SUPPORTED;
+    return pBCryptDecapsulate( key, cipher, cipher_len, secret, secret_len, res_secret, flags );
 }
 
 static BCRYPT_CIPHER_FUNCTION_TABLE cipher_function_table =

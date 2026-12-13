@@ -1,13 +1,14 @@
 @ stdcall BCryptAddContextFunction(long wstr long wstr long) bcrypt.BCryptAddContextFunction
 @ stdcall BCryptAddContextFunctionProvider(long wstr long wstr wstr long) bcrypt.BCryptAddContextFunctionProvider
 @ stdcall BCryptCloseAlgorithmProvider(ptr long) bcrypt.BCryptCloseAlgorithmProvider
-@ stub BCryptConfigureContext
-@ stub BCryptConfigureContextFunction
-@ stub BCryptCreateContext
+@ stdcall BCryptConfigureContext(long wstr ptr) bcrypt.BCryptConfigureContext
+@ stdcall BCryptConfigureContextFunction(long wstr long wstr ptr) bcrypt.BCryptConfigureContextFunction
+@ stdcall BCryptCreateContext(long wstr ptr) bcrypt.BCryptCreateContext
 @ stdcall BCryptCreateHash(ptr ptr ptr long ptr long long) bcrypt.BCryptCreateHash
 @ stdcall BCryptCreateMultiHash(ptr ptr long ptr long ptr long long) bcrypt.BCryptCreateMultiHash
+@ stdcall BCryptDecapsulate(ptr ptr long ptr long ptr long) bcrypt.BCryptDecapsulate
 @ stdcall BCryptDecrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptDecrypt
-@ stub BCryptDeleteContext
+@ stdcall BCryptDeleteContext(long wstr) bcrypt.BCryptDeleteContext
 @ stdcall BCryptDeriveKey(ptr wstr ptr ptr long ptr long) bcrypt.BCryptDeriveKey
 @ stdcall BCryptDeriveKeyCapi(ptr ptr ptr long long) bcrypt.BCryptDeriveKeyCapi
 @ stdcall BCryptDeriveKeyPBKDF2(ptr ptr long ptr long int64 ptr long long) bcrypt.BCryptDeriveKeyPBKDF2
@@ -16,12 +17,13 @@
 @ stdcall BCryptDestroySecret(ptr) bcrypt.BCryptDestroySecret
 @ stdcall BCryptDuplicateHash(ptr ptr ptr long long) bcrypt.BCryptDuplicateHash
 @ stdcall BCryptDuplicateKey(ptr ptr ptr long long) bcrypt.BCryptDuplicateKey
+@ stdcall BCryptEncapsulate(ptr ptr long ptr ptr long ptr long) bcrypt.BCryptEncapsulate
 @ stdcall BCryptEncrypt(ptr ptr long ptr ptr long ptr long ptr long) bcrypt.BCryptEncrypt
 @ stdcall BCryptEnumAlgorithms(long ptr ptr long) bcrypt.BCryptEnumAlgorithms
 @ stdcall BCryptEnumContextFunctionProviders(long wstr long wstr ptr ptr) bcrypt.BCryptEnumContextFunctionProviders
 @ stdcall BCryptEnumContextFunctions(long wstr long ptr ptr) bcrypt.BCryptEnumContextFunctions
 @ stdcall BCryptEnumContexts(long ptr ptr) bcrypt.BCryptEnumContexts
-@ stub BCryptEnumProviders
+@ stdcall BCryptEnumProviders(wstr ptr ptr long) bcrypt.BCryptEnumProviders
 @ stdcall BCryptEnumRegisteredProviders(ptr ptr) bcrypt.BCryptEnumRegisteredProviders
 @ stdcall BCryptExportKey(ptr ptr wstr ptr long ptr long) bcrypt.BCryptExportKey
 @ stdcall BCryptFinalizeKeyPair(ptr long) bcrypt.BCryptFinalizeKeyPair
@@ -43,31 +45,33 @@
 @ stdcall BCryptQueryContextFunctionConfiguration(long wstr long wstr ptr ptr) bcrypt.BCryptQueryContextFunctionConfiguration
 @ stdcall BCryptQueryContextFunctionProperty(long wstr long wstr wstr ptr ptr) bcrypt.BCryptQueryContextFunctionProperty
 @ stdcall BCryptQueryProviderRegistration(wstr long long ptr ptr) bcrypt.BCryptQueryProviderRegistration
-@ stub BCryptRegisterConfigChangeNotify
+@ stdcall BCryptRegisterConfigChangeNotify(ptr) bcrypt.BCryptRegisterConfigChangeNotify
 @ stdcall BCryptRegisterProvider(wstr long ptr) bcrypt.BCryptRegisterProvider
 @ stdcall BCryptRemoveContextFunction(long wstr long wstr) bcrypt.BCryptRemoveContextFunction
 @ stdcall BCryptRemoveContextFunctionProvider(long wstr long wstr wstr) bcrypt.BCryptRemoveContextFunctionProvider
 @ stdcall BCryptResolveProviders(wstr long wstr wstr long long ptr ptr) bcrypt.BCryptResolveProviders
 @ stdcall BCryptSecretAgreement(ptr ptr ptr long) bcrypt.BCryptSecretAgreement
-@ stub BCryptSetAuditingInterface
+@ stdcall BCryptSetAuditingInterface(ptr) bcrypt.BCryptSetAuditingInterface
 @ stdcall BCryptSetContextFunctionProperty(long wstr long wstr wstr long ptr) bcrypt.BCryptSetContextFunctionProperty
 @ stdcall BCryptSetProperty(ptr wstr ptr long long) bcrypt.BCryptSetProperty
 @ stdcall BCryptSignHash(ptr ptr ptr long ptr long ptr long) bcrypt.BCryptSignHash
-@ stub BCryptUnregisterConfigChangeNotify
+@ stdcall BCryptUnregisterConfigChangeNotify(ptr) bcrypt.BCryptUnregisterConfigChangeNotify
 @ stdcall BCryptUnregisterProvider(wstr) bcrypt.BCryptUnregisterProvider
 @ stdcall BCryptVerifySignature(ptr ptr ptr long ptr long long) bcrypt.BCryptVerifySignature
-@ stub GetIsolationServerInterface
-@ stub GetKeyStorageInterface
-@ stub GetSChannelInterface
-@ stub NCryptCloseKeyProtector
+@ stdcall GetIsolationServerInterface(wstr ptr long)
+@ stdcall GetKeyStorageInterface(wstr ptr long)
+@ stdcall GetSChannelInterface(wstr ptr long)
+@ stdcall NCryptCloseKeyProtector(ptr)
 @ stdcall NCryptCloseProtectionDescriptor(ptr)
-@ stub NCryptCreateClaim
+@ stdcall NCryptCreateClaim(ptr ptr long ptr ptr long ptr long)
 @ stdcall NCryptCreatePersistedKey(ptr ptr wstr wstr long long)
 @ stdcall NCryptCreateProtectionDescriptor(wstr long ptr)
+@ stdcall NCryptDecapsulate(ptr ptr long ptr long ptr long)
 @ stdcall NCryptDecrypt(ptr ptr long ptr ptr long ptr long)
 @ stdcall NCryptDeleteKey(ptr long)
 @ stdcall NCryptDeriveKey(ptr wstr ptr ptr long ptr long)
-@ stub NCryptDuplicateKeyProtectorHandle
+@ stdcall NCryptDuplicateKeyProtectorHandle(ptr ptr long)
+@ stdcall NCryptEncapsulate(ptr ptr long ptr ptr long ptr long)
 @ stdcall NCryptEncrypt(ptr ptr long ptr ptr long ptr long)
 @ stdcall NCryptEnumAlgorithms(ptr long ptr ptr long)
 @ stdcall NCryptEnumKeys(ptr wstr ptr ptr long)
@@ -82,16 +86,16 @@
 @ stdcall NCryptIsAlgSupported(ptr wstr long)
 @ stdcall NCryptIsKeyHandle(ptr)
 @ stdcall NCryptKeyDerivation(ptr ptr ptr long ptr long)
-@ stub NCryptNotifyChangeKey
+@ stdcall NCryptNotifyChangeKey(ptr ptr long)
 @ stdcall NCryptOpenKey(ptr ptr wstr long long)
-@ stub NCryptOpenKeyProtector
+@ stdcall NCryptOpenKeyProtector(ptr wstr long)
 @ stdcall NCryptOpenStorageProvider(ptr wstr long)
-@ stub NCryptProtectKey
+@ stdcall NCryptProtectKey(ptr ptr ptr long ptr long ptr long)
 @ stdcall NCryptProtectSecret(ptr long ptr long ptr ptr ptr ptr)
 @ stdcall NCryptQueryProtectionDescriptorName(wstr ptr ptr long)
 @ stdcall NCryptRegisterProtectionDescriptorName(wstr wstr long)
 @ stdcall NCryptSecretAgreement(ptr ptr ptr long)
-@ stub NCryptSetAuditingInterface
+@ stdcall NCryptSetAuditingInterface(ptr)
 @ stdcall NCryptSetProperty(ptr wstr ptr long long)
 @ stdcall NCryptSignHash(ptr ptr ptr long ptr long ptr long)
 @ stdcall NCryptStreamClose(ptr)
@@ -99,42 +103,60 @@
 @ stdcall NCryptStreamOpenToUnprotect(ptr long ptr ptr)
 @ stdcall NCryptStreamOpenToUnprotectEx(ptr long ptr ptr)
 @ stdcall NCryptStreamUpdate(ptr ptr ptr long)
-@ stub NCryptTranslateHandle
-@ stub NCryptUnprotectKey
+@ stdcall NCryptTranslateHandle(ptr ptr ptr ptr long long)
+@ stdcall NCryptUnprotectKey(ptr ptr long ptr long ptr long)
 @ stdcall NCryptUnprotectSecret(ptr long ptr long ptr ptr ptr ptr)
-@ stub NCryptVerifyClaim
+@ stdcall NCryptVerifyClaim(ptr ptr long ptr ptr long ptr long)
 @ stdcall NCryptVerifySignature(ptr ptr ptr long ptr long long)
-@ stub SslChangeNotify
-@ stub SslComputeClientAuthHash
-@ stub SslComputeEapKeyBlock
-@ stub SslComputeFinishedHash
-@ stub SslComputeSessionHash
-@ stub SslCreateClientAuthHash
-@ stub SslCreateEphemeralKey
-@ stub SslCreateHandshakeHash
-@ stub SslDecrementProviderReferenceCount
-@ stub SslDecryptPacket
-@ stub SslEncryptPacket
-@ stub SslEnumCipherSuites
-@ stub SslEnumEccCurves
-@ stub SslEnumProtocolProviders
-@ stub SslExportKey
-@ stub SslExportKeyingMaterial
-@ stub SslFreeBuffer
-@ stub SslFreeObject
-@ stub SslGenerateMasterKey
-@ stub SslGeneratePreMasterKey
-@ stub SslGenerateSessionKeys
-@ stub SslGetCipherSuitePRFHashAlgorithm
-@ stub SslGetKeyProperty
-@ stub SslGetProviderProperty
-@ stub SslHashHandshake
-@ stub SslImportKey
-@ stub SslImportMasterKey
-@ stub SslIncrementProviderReferenceCount
-@ stub SslLookupCipherLengths
-@ stub SslLookupCipherSuiteInfo
-@ stub SslOpenPrivateKey
-@ stub SslOpenProvider
-@ stub SslSignHash
-@ stub SslVerifySignature
+@ stdcall SslChangeNotify(ptr long)
+@ stdcall SslCombineKeys(ptr ptr ptr ptr wstr long)
+@ stdcall SslComputeClientAuthHash(ptr ptr ptr wstr ptr long ptr long)
+@ stdcall SslComputeEapKeyBlock(ptr ptr ptr long ptr long ptr long)
+@ stdcall SslComputeFinishedHash(ptr ptr ptr ptr long long)
+@ stdcall SslComputeSessionHash(ptr long long ptr ptr long long)
+@ stdcall SslCreateClientAuthHash(ptr ptr long long wstr long)
+@ stdcall SslCreateEphemeralKey(ptr ptr long long long long ptr long long)
+@ stdcall SslCreateHandshakeHash(ptr ptr long long long)
+@ stdcall SslDecrementProviderReferenceCount(ptr)
+@ stdcall SslDecryptPacket(ptr ptr ptr long ptr long ptr int64 long)
+@ stdcall SslDeriveSessionTicketKey(ptr ptr ptr long ptr wstr ptr long)
+@ stdcall SslDuplicateTranscriptHash(ptr ptr ptr long)
+@ stdcall SslEncryptPacket(ptr ptr ptr long ptr long ptr int64 long long)
+@ stdcall SslEnumCipherSuites(ptr ptr ptr ptr long)
+@ stdcall SslEnumCipherSuitesEx(ptr ptr ptr ptr long)
+@ stdcall SslEnumEccCurves(ptr ptr ptr long)
+@ stdcall SslEnumGroups(ptr ptr ptr long)
+@ stdcall SslEnumProtocolProviders(ptr ptr long)
+@ stdcall SslExpandBinderKey(ptr ptr ptr wstr long)
+@ stdcall SslExpandExporterMasterKey(ptr ptr ptr ptr wstr long)
+@ stdcall SslExpandNextGenTrafficKey(ptr ptr ptr ptr long)
+@ stdcall SslExpandPreSharedKey(ptr ptr ptr long ptr ptr long)
+@ stdcall SslExpandResumptionMasterKey(ptr ptr ptr ptr ptr long)
+@ stdcall SslExpandTrafficKeys(ptr ptr ptr ptr ptr ptr long)
+@ stdcall SslExpandWriteKey(ptr ptr ptr ptr long)
+@ stdcall SslExportKey(ptr ptr wstr ptr long ptr long)
+@ stdcall SslExportKeyingMaterial(ptr ptr str ptr long ptr long ptr long long)
+@ stdcall SslExtractEarlyKey(ptr ptr ptr long long ptr long)
+@ stdcall SslExtractHandshakeKey(ptr ptr ptr ptr long long long)
+@ stdcall SslExtractMasterKey(ptr ptr ptr ptr long)
+@ stdcall SslFreeBuffer(ptr)
+@ stdcall SslFreeObject(ptr long)
+@ stdcall SslGenerateMasterKey(ptr ptr ptr ptr long long ptr ptr long ptr long)
+@ stdcall SslGeneratePreMasterKey(ptr ptr ptr ptr long long ptr ptr long ptr)
+@ stdcall SslGenerateSessionKeys(ptr ptr ptr ptr ptr long)
+@ stdcall SslGetCipherSuitePRFHashAlgorithm(ptr long long long ptr long)
+@ stdcall SslGetKeyProperty(ptr wstr ptr ptr long)
+@ stdcall SslGetProviderProperty(ptr wstr ptr ptr ptr long)
+@ stdcall SslGetSessionTicketProtectionHeaderSize(ptr ptr ptr long)
+@ stdcall SslHashHandshake(ptr ptr ptr long long)
+@ stdcall SslImportKey(ptr ptr wstr ptr long long)
+@ stdcall SslImportMasterKey(ptr ptr ptr long long ptr ptr long long)
+@ stdcall SslIncrementProviderReferenceCount(ptr)
+@ stdcall SslLookupCipherLengths(ptr long long long ptr long long)
+@ stdcall SslLookupCipherSuiteInfo(ptr long long long ptr long)
+@ stdcall SslOpenPrivateKey(ptr ptr ptr long)
+@ stdcall SslOpenProvider(ptr wstr long)
+@ stdcall SslProtectSessionTicket(ptr ptr ptr long ptr long ptr)
+@ stdcall SslSignHash(ptr ptr ptr long ptr long ptr long)
+@ stdcall SslUnprotectSessionTicket(ptr ptr ptr long ptr long ptr)
+@ stdcall SslVerifySignature(ptr ptr ptr long ptr long long)
