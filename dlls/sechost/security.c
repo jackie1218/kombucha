@@ -22,10 +22,13 @@
 #include <stdarg.h>
 
 #define WINADVAPI
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "sddl.h"
 #include "iads.h"
+#include "ntsecapi.h"
 
 #include "wine/debug.h"
 
@@ -1269,4 +1272,886 @@ BOOL WINAPI DECLSPEC_HOTPATCH ConvertStringSecurityDescriptorToSecurityDescripto
 
     if (ret_size) *ret_size = size;
     return TRUE;
+}
+
+/* Capability check APIs */
+BOOL WINAPI CapabilityCheck( HANDLE token, const WCHAR *capability_name, BOOL *has_capability )
+{
+    TRACE("%p, %s, %p\n", token, debugstr_w(capability_name), has_capability);
+
+    if (!capability_name || !capability_name[0] || !has_capability)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    *has_capability = TRUE;
+    return TRUE;
+}
+
+BOOL WINAPI CapabilityCheckForSingleSessionSku( HANDLE token, const WCHAR *capability_name, BOOL *has_capability )
+{
+    return CapabilityCheck( token, capability_name, has_capability );
+}
+
+DWORD WINAPI RpcClientCapabilityCheck( const WCHAR *capability_name )
+{
+    TRACE("%s\n", debugstr_w(capability_name));
+    if (!capability_name || !capability_name[0]) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/* Audit policy APIs */
+void WINAPI AuditFree( void *buffer )
+{
+    LocalFree( buffer );
+}
+
+BOOL WINAPI AuditEnumerateCategories( GUID **categories, ULONG *count )
+{
+    FIXME("%p, %p: stub\n", categories, count);
+    if (!categories || !count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *categories = NULL;
+    *count = 0;
+    return TRUE;
+}
+
+BOOL WINAPI AuditEnumerateSubCategories( const GUID *category, BOOLEAN retrieve_all, GUID **subcategories, ULONG *count )
+{
+    FIXME("%s, %u, %p, %p: stub\n", debugstr_guid(category), retrieve_all, subcategories, count);
+    if (!subcategories || !count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *subcategories = NULL;
+    *count = 0;
+    return TRUE;
+}
+
+BOOL WINAPI AuditEnumeratePerUserPolicy( void **handles )
+{
+    FIXME("%p: stub\n", handles);
+    if (!handles)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *handles = NULL;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI AuditLookupCategoryNameW( const GUID *category, WCHAR **name )
+{
+    FIXME("%s, %p: stub\n", debugstr_guid(category), name);
+    if (!category || !name)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *name = NULL;
+    SetLastError( ERROR_FILE_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI AuditLookupSubCategoryNameW( const GUID *subcategory, WCHAR **name )
+{
+    FIXME("%s, %p: stub\n", debugstr_guid(subcategory), name);
+    if (!subcategory || !name)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *name = NULL;
+    SetLastError( ERROR_FILE_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI AuditSetSystemPolicy( void *policy, ULONG count )
+{
+    FIXME("%p, %lu: stub\n", policy, count);
+    if (!policy || !count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI AuditQueryPerUserPolicy( const PSID sid, const GUID *subcategories, ULONG count, void **policy )
+{
+    FIXME("%p, %p, %lu, %p: stub\n", sid, subcategories, count, policy);
+    if (policy) *policy = NULL;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI AuditSetPerUserPolicy( const PSID sid, void *policy, ULONG count )
+{
+    FIXME("%p, %p, %lu: stub\n", sid, policy, count);
+    if (!sid || !policy || !count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI AuditComputeEffectivePolicyBySid( const PSID sid, const GUID *subcategories, ULONG count, void **policy )
+{
+    FIXME("%p, %p, %lu, %p: stub\n", sid, subcategories, count, policy);
+    if (policy) *policy = NULL;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI AuditQueryGlobalSaclW( const WCHAR *object_type, PACL *acl )
+{
+    FIXME("%s, %p: stub\n", debugstr_w(object_type), acl);
+    if (!object_type || !acl)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *acl = NULL;
+    return TRUE;
+}
+
+BOOL WINAPI AuditSetGlobalSaclW( const WCHAR *object_type, PACL acl )
+{
+    FIXME("%s, %p: stub\n", debugstr_w(object_type), acl);
+    if (!object_type)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI AuditQuerySecurity( SECURITY_INFORMATION info, PSECURITY_DESCRIPTOR *sd )
+{
+    FIXME("%#lx, %p: stub\n", info, sd);
+    if (!sd)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *sd = NULL;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI AuditSetSecurity( SECURITY_INFORMATION info, PSECURITY_DESCRIPTOR sd )
+{
+    FIXME("%#lx, %p: stub\n", info, sd);
+    if (!sd)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* SDDL domain / conditional ACE / sharing SD helpers */
+BOOL WINAPI ConvertStringSDToSDDomainW( PSID domain_sid, PSID root_domain_sid, const WCHAR *str_sd,
+                                        DWORD revision, PSECURITY_DESCRIPTOR *sd, ULONG *ret_size )
+{
+    TRACE("%p, %p, %s, %lu, %p, %p\n", domain_sid, root_domain_sid, debugstr_w(str_sd), revision, sd, ret_size);
+    return ConvertStringSecurityDescriptorToSecurityDescriptorW( str_sd, revision, sd, ret_size );
+}
+
+BOOL WINAPI ConvertStringSDToSDDomainA( PSID domain_sid, PSID root_domain_sid, const char *str_sd,
+                                        DWORD revision, PSECURITY_DESCRIPTOR *sd, ULONG *ret_size )
+{
+    WCHAR *str_w;
+    DWORD len;
+    BOOL ret;
+
+    TRACE("%p, %p, %s, %lu, %p, %p\n", domain_sid, root_domain_sid, debugstr_a(str_sd), revision, sd, ret_size);
+    if (!str_sd)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    len = MultiByteToWideChar( CP_ACP, 0, str_sd, -1, NULL, 0 );
+    if (!(str_w = malloc( len * sizeof(WCHAR) )))
+    {
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return FALSE;
+    }
+    MultiByteToWideChar( CP_ACP, 0, str_sd, -1, str_w, len );
+    ret = ConvertStringSecurityDescriptorToSecurityDescriptorW( str_w, revision, sd, ret_size );
+    free( str_w );
+    return ret;
+}
+
+BOOL WINAPI ConvertStringSDToSDRootDomainW( PSID root_domain_sid, const WCHAR *str_sd, DWORD revision,
+                                            PSECURITY_DESCRIPTOR *sd, ULONG *ret_size )
+{
+    TRACE("%p, %s, %lu, %p, %p\n", root_domain_sid, debugstr_w(str_sd), revision, sd, ret_size);
+    return ConvertStringSecurityDescriptorToSecurityDescriptorW( str_sd, revision, sd, ret_size );
+}
+
+BOOL WINAPI ConvertSDToStringSDRootDomainW( PSID root_domain_sid, PSECURITY_DESCRIPTOR sd, DWORD revision,
+                                            SECURITY_INFORMATION sec_info, WCHAR **str_sd, ULONG *str_len )
+{
+    TRACE("%p, %p, %lu, %#lx, %p, %p\n", root_domain_sid, sd, revision, sec_info, str_sd, str_len);
+    return ConvertSecurityDescriptorToStringSecurityDescriptorW( sd, revision, sec_info, str_sd, str_len );
+}
+
+BOOL WINAPI BuildSecurityDescriptorForSharingAccess( void *a1, void *a2, PSECURITY_DESCRIPTOR *sd, ULONG *len )
+{
+    FIXME("%p, %p, %p, %p: stub\n", a1, a2, sd, len);
+    if (sd) *sd = NULL;
+    if (len) *len = 0;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI BuildSecurityDescriptorForSharingAccessEx( void *a1, void *a2, DWORD a3, PSECURITY_DESCRIPTOR *sd, ULONG *len )
+{
+    FIXME("%p, %p, %#lx, %p, %p: stub\n", a1, a2, a3, sd, len);
+    if (sd) *sd = NULL;
+    if (len) *len = 0;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+NTSTATUS WINAPI QueryTransientObjectSecurityDescriptor( ULONG obj_type, const WCHAR *obj_name, PSECURITY_DESCRIPTOR *sd )
+{
+    FIXME("%lu, %s, %p: stub\n", obj_type, debugstr_w(obj_name), sd);
+    if (sd) *sd = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+void WINAPI FreeTransientObjectSecurityDescriptor( PSECURITY_DESCRIPTOR sd )
+{
+    LocalFree( sd );
+}
+
+/* Conditional ACE / SDDL helper exports */
+DWORD WINAPI DecodeAttributeName( const WCHAR *encoded, ULONG len, WCHAR **decoded )
+{
+    FIXME("%s, %lu, %p: stub\n", debugstr_w(encoded), len, decoded);
+    if (decoded) *decoded = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI EncodeAttributeName( const WCHAR *name, ULONG len, WCHAR **encoded )
+{
+    FIXME("%s, %lu, %p: stub\n", debugstr_w(name), len, encoded);
+    if (encoded) *encoded = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+BOOL WINAPI GetCharFromDigit( BYTE digit, WCHAR *ch )
+{
+    if (!ch || digit > 15) return FALSE;
+    *ch = (digit < 10) ? ('0' + digit) : ('A' + (digit - 10));
+    return TRUE;
+}
+
+BOOL WINAPI GetDigitFromChar( WCHAR ch, BYTE *digit )
+{
+    if (!digit) return FALSE;
+    if (ch >= '0' && ch <= '9') { *digit = (BYTE)(ch - '0'); return TRUE; }
+    if (ch >= 'a' && ch <= 'f') { *digit = (BYTE)(ch - 'a' + 10); return TRUE; }
+    if (ch >= 'A' && ch <= 'F') { *digit = (BYTE)(ch - 'A' + 10); return TRUE; }
+    return FALSE;
+}
+
+BOOL WINAPI IsArrayType( BYTE op_type )
+{
+    return op_type == 0x10;
+}
+
+BOOL WINAPI IsValueSizeFixed( BYTE op_type )
+{
+    return op_type >= 0x01 && op_type <= 0x04;
+}
+
+DWORD WINAPI GetOperatorCodeAtIndex( ULONG idx )
+{
+    FIXME("%lu: stub\n", idx);
+    return 0;
+}
+
+ULONG WINAPI GetOperatorIndexByToken( BYTE token )
+{
+    FIXME("%#x: stub\n", token);
+    return 0xffffffff;
+}
+
+BOOL WINAPI GetOperatorUnaryAtIndex( ULONG idx )
+{
+    FIXME("%lu: stub\n", idx);
+    return FALSE;
+}
+
+void WINAPI FreeOperandValue( void *val )
+{
+    LocalFree( val );
+}
+
+DWORD WINAPI GetOperandValue( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, void *a8, void *a9 )
+{
+    FIXME("stub\n");
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI GetPrintableOperandValue( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, void *a8 )
+{
+    FIXME("stub\n");
+    return ERROR_NOT_SUPPORTED;
+}
+
+BOOL WINAPI LocalGetConditionForString( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, void *a8, void *a9 )
+{
+    FIXME("stub\n");
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI LocalGetReferencedTokenTypesForCondition( void *cond, ULONG len, ULONG *flags )
+{
+    FIXME("%p, %lu, %p: stub\n", cond, len, flags);
+    if (flags) *flags = 0;
+    return TRUE;
+}
+
+BOOL WINAPI LocalGetStringForCondition( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7 )
+{
+    FIXME("stub\n");
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI LocalGetSidForString( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, void *a8 )
+{
+    FIXME("stub\n");
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI LocalGetStringForRelativeAttribute( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7 )
+{
+    FIXME("stub\n");
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/* Account lookup local helpers */
+BOOL WINAPI LookupAccountNameLocalA( LPCSTR account_name, PSID sid, LPDWORD sid_len,
+                                     LPSTR domain_name, LPDWORD domain_len, PSID_NAME_USE use )
+{
+    typedef BOOL (WINAPI *fn_t)(LPCSTR, LPCSTR, PSID, LPDWORD, LPSTR, LPDWORD, PSID_NAME_USE);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LookupAccountNameA" ) : NULL;
+    if (!fn) { SetLastError( ERROR_CALL_NOT_IMPLEMENTED ); return FALSE; }
+    return fn( NULL, account_name, sid, sid_len, domain_name, domain_len, use );
+}
+
+BOOL WINAPI LookupAccountNameLocalW( LPCWSTR account_name, PSID sid, LPDWORD sid_len,
+                                     LPWSTR domain_name, LPDWORD domain_len, PSID_NAME_USE use )
+{
+    typedef BOOL (WINAPI *fn_t)(LPCWSTR, LPCWSTR, PSID, LPDWORD, LPWSTR, LPDWORD, PSID_NAME_USE);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LookupAccountNameW" ) : NULL;
+    if (!fn) { SetLastError( ERROR_CALL_NOT_IMPLEMENTED ); return FALSE; }
+    return fn( NULL, account_name, sid, sid_len, domain_name, domain_len, use );
+}
+
+/* LSA Lookup & Secret APIs */
+NTSTATUS WINAPI LsaLookupOpenLocalPolicy( PLSA_OBJECT_ATTRIBUTES attrs, ACCESS_MASK access, PLSA_HANDLE handle )
+{
+    typedef NTSTATUS (WINAPI *fn_t)(PLSA_UNICODE_STRING, PLSA_OBJECT_ATTRIBUTES, ACCESS_MASK, PLSA_HANDLE);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LsaOpenPolicy" ) : NULL;
+    if (!fn) return STATUS_NOT_IMPLEMENTED;
+    return fn( NULL, attrs, access, handle );
+}
+
+NTSTATUS WINAPI LsaLookupClose( LSA_HANDLE handle )
+{
+    typedef NTSTATUS (WINAPI *fn_t)(LSA_HANDLE);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LsaClose" ) : NULL;
+    if (!fn) return STATUS_SUCCESS;
+    return fn( handle );
+}
+
+NTSTATUS WINAPI LsaLookupFreeMemory( void *buf )
+{
+    typedef NTSTATUS (WINAPI *fn_t)(void *);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LsaFreeMemory" ) : NULL;
+    if (!fn) return STATUS_SUCCESS;
+    return fn( buf );
+}
+
+NTSTATUS WINAPI LsaLookupGetDomainInfo( LSA_HANDLE policy, ULONG info_class, void **domain_info )
+{
+    typedef NTSTATUS (WINAPI *fn_t)(LSA_HANDLE, POLICY_INFORMATION_CLASS, void **);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LsaQueryInformationPolicy" ) : NULL;
+    if (!fn) return STATUS_NOT_IMPLEMENTED;
+    return fn( policy, info_class, domain_info );
+}
+
+NTSTATUS WINAPI LsaLookupTranslateNames( LSA_HANDLE policy, ULONG flags, ULONG count,
+                                         PLSA_UNICODE_STRING names, PLSA_REFERENCED_DOMAIN_LIST *domains,
+                                         PLSA_TRANSLATED_SID2 *sids )
+{
+    typedef NTSTATUS (WINAPI *fn_t)(LSA_HANDLE, ULONG, ULONG, PLSA_UNICODE_STRING, PLSA_REFERENCED_DOMAIN_LIST *, PLSA_TRANSLATED_SID2 *);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LsaLookupNames2" ) : NULL;
+    if (!fn) return STATUS_NOT_IMPLEMENTED;
+    return fn( policy, flags, count, names, domains, sids );
+}
+
+NTSTATUS WINAPI LsaLookupTranslateSids( LSA_HANDLE policy, ULONG count, PSID *sids,
+                                        PLSA_REFERENCED_DOMAIN_LIST *domains, PLSA_TRANSLATED_NAME *names )
+{
+    typedef NTSTATUS (WINAPI *fn_t)(LSA_HANDLE, ULONG, PSID *, PLSA_REFERENCED_DOMAIN_LIST *, PLSA_TRANSLATED_NAME *);
+    HMODULE mod = LoadLibraryW( L"advapi32.dll" );
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "LsaLookupSids" ) : NULL;
+    if (!fn) return STATUS_NOT_IMPLEMENTED;
+    return fn( policy, count, sids, domains, names );
+}
+
+NTSTATUS WINAPI LsaLookupSids2( LSA_HANDLE policy, ULONG options, ULONG count, PSID *sids,
+                                PLSA_REFERENCED_DOMAIN_LIST *domains, PLSA_TRANSLATED_NAME *names )
+{
+    TRACE("%p, %#lx, %lu, %p, %p, %p\n", policy, options, count, sids, domains, names);
+    return LsaLookupTranslateSids( policy, count, sids, domains, names );
+}
+
+NTSTATUS WINAPI LsaLookupUserAccountType( PSID sid, ULONG *account_type )
+{
+    FIXME("%p, %p: stub\n", sid, account_type);
+    if (!sid || !account_type) return STATUS_INVALID_PARAMETER;
+    *account_type = 1; /* LocalUserAccountType */
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaLookupManageSidNameMapping( ULONG op, void *input, void **output )
+{
+    FIXME("%lu, %p, %p: stub\n", op, input, output);
+    if (output) *output = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaCreateSecret( LSA_HANDLE policy, PLSA_UNICODE_STRING name, ACCESS_MASK access, PLSA_HANDLE secret )
+{
+    FIXME("%p, %p, %#lx, %p: stub\n", policy, name, access, secret);
+    if (secret) *secret = (LSA_HANDLE)(ULONG_PTR)0x53454352;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaOpenSecret( LSA_HANDLE policy, PLSA_UNICODE_STRING name, ACCESS_MASK access, PLSA_HANDLE secret )
+{
+    FIXME("%p, %p, %#lx, %p: stub\n", policy, name, access, secret);
+    if (secret) *secret = NULL;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+NTSTATUS WINAPI LsaQuerySecret( LSA_HANDLE secret, PLSA_UNICODE_STRING *curr_val, PLARGE_INTEGER curr_set_time,
+                                PLSA_UNICODE_STRING *old_val, PLARGE_INTEGER old_set_time )
+{
+    FIXME("%p, %p, %p, %p, %p: stub\n", secret, curr_val, curr_set_time, old_val, old_set_time);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaDelete( LSA_HANDLE object )
+{
+    FIXME("%p: stub\n", object);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaICLookupNames( LSA_HANDLE policy, ULONG flags, ULONG count, PLSA_UNICODE_STRING names,
+                                  PLSA_REFERENCED_DOMAIN_LIST *domains, PLSA_TRANSLATED_SID2 *sids,
+                                  ULONG level, ULONG *mapped, ULONG a9, ULONG a10 )
+{
+    FIXME("%p, %#lx, %lu: stub\n", policy, flags, count);
+    return STATUS_NONE_MAPPED;
+}
+
+NTSTATUS WINAPI LsaICLookupNamesWithCreds( const WCHAR *server, const WCHAR *domain, ULONG auth_type,
+                                           void *auth_id, ULONG flags, ULONG count, PLSA_UNICODE_STRING names,
+                                           PLSA_REFERENCED_DOMAIN_LIST *domains, PLSA_TRANSLATED_SID2 *sids,
+                                           ULONG level, ULONG *mapped, ULONG a12 )
+{
+    FIXME("%s, %s, %lu: stub\n", debugstr_w(server), debugstr_w(domain), count);
+    return STATUS_NONE_MAPPED;
+}
+
+NTSTATUS WINAPI LsaICLookupSids( LSA_HANDLE policy, ULONG count, PSID *sids,
+                                 PLSA_REFERENCED_DOMAIN_LIST *domains, PLSA_TRANSLATED_NAME *names,
+                                 ULONG level, ULONG *mapped, ULONG a8, ULONG a9 )
+{
+    FIXME("%p, %lu: stub\n", policy, count);
+    return STATUS_NONE_MAPPED;
+}
+
+NTSTATUS WINAPI LsaICLookupSidsWithCreds( const WCHAR *server, const WCHAR *domain, ULONG auth_type,
+                                          void *auth_id, ULONG count, PSID *sids,
+                                          PLSA_REFERENCED_DOMAIN_LIST *domains, PLSA_TRANSLATED_NAME *names,
+                                          ULONG level, ULONG *mapped, ULONG a11, ULONG a12 )
+{
+    FIXME("%s, %s, %lu: stub\n", debugstr_w(server), debugstr_w(domain), count);
+    return STATUS_NONE_MAPPED;
+}
+
+NTSTATUS WINAPI LsaIOpenPolicyWithCreds( const WCHAR *server, void *auth_id, ULONG auth_type,
+                                         PLSA_OBJECT_ATTRIBUTES attrs, ACCESS_MASK access, PLSA_HANDLE policy )
+{
+    FIXME("%s, %p, %lu, %p, %#lx, %p: stub\n", debugstr_w(server), auth_id, auth_type, attrs, access, policy);
+    if (policy) *policy = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+/* Credential Manager extended APIs */
+BOOL WINAPI CredProtectA( BOOL as_self, LPSTR creds, DWORD creds_len, LPSTR protected_creds,
+                          DWORD *protected_len, DWORD *prot_type )
+{
+    FIXME("%d, %p, %lu, %p, %p, %p: stub\n", as_self, creds, creds_len, protected_creds, protected_len, prot_type);
+    if (!creds || !protected_len) { SetLastError( ERROR_INVALID_PARAMETER ); return FALSE; }
+    if (*protected_len < creds_len + 1)
+    {
+        *protected_len = creds_len + 1;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    if (protected_creds)
+    {
+        memcpy( protected_creds, creds, creds_len );
+        protected_creds[creds_len] = 0;
+    }
+    *protected_len = creds_len + 1;
+    if (prot_type) *prot_type = 0;
+    return TRUE;
+}
+
+BOOL WINAPI CredProtectW( BOOL as_self, LPWSTR creds, DWORD creds_len, LPWSTR protected_creds,
+                          DWORD *protected_len, DWORD *prot_type )
+{
+    FIXME("%d, %p, %lu, %p, %p, %p: stub\n", as_self, creds, creds_len, protected_creds, protected_len, prot_type);
+    if (!creds || !protected_len) { SetLastError( ERROR_INVALID_PARAMETER ); return FALSE; }
+    if (*protected_len < creds_len + 1)
+    {
+        *protected_len = creds_len + 1;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    if (protected_creds)
+    {
+        memcpy( protected_creds, creds, creds_len * sizeof(WCHAR) );
+        protected_creds[creds_len] = 0;
+    }
+    *protected_len = creds_len + 1;
+    if (prot_type) *prot_type = 0;
+    return TRUE;
+}
+
+BOOL WINAPI CredProtectEx( DWORD flags, LPWSTR creds, DWORD creds_len, LPWSTR protected_creds,
+                           DWORD *protected_len, DWORD *prot_type )
+{
+    return CredProtectW( FALSE, creds, creds_len, protected_creds, protected_len, prot_type );
+}
+
+BOOL WINAPI CredUnprotectA( BOOL as_self, LPSTR protected_creds, DWORD protected_len,
+                            LPSTR creds, DWORD *creds_len )
+{
+    FIXME("%d, %p, %lu, %p, %p: stub\n", as_self, protected_creds, protected_len, creds, creds_len);
+    if (!protected_creds || !creds_len) { SetLastError( ERROR_INVALID_PARAMETER ); return FALSE; }
+    if (*creds_len < protected_len + 1)
+    {
+        *creds_len = protected_len + 1;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    if (creds)
+    {
+        memcpy( creds, protected_creds, protected_len );
+        creds[protected_len] = 0;
+    }
+    *creds_len = protected_len + 1;
+    return TRUE;
+}
+
+BOOL WINAPI CredUnprotectW( BOOL as_self, LPWSTR protected_creds, DWORD protected_len,
+                            LPWSTR creds, DWORD *creds_len )
+{
+    FIXME("%d, %p, %lu, %p, %p: stub\n", as_self, protected_creds, protected_len, creds, creds_len);
+    if (!protected_creds || !creds_len) { SetLastError( ERROR_INVALID_PARAMETER ); return FALSE; }
+    if (*creds_len < protected_len + 1)
+    {
+        *creds_len = protected_len + 1;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    if (creds)
+    {
+        memcpy( creds, protected_creds, protected_len * sizeof(WCHAR) );
+        creds[protected_len] = 0;
+    }
+    *creds_len = protected_len + 1;
+    return TRUE;
+}
+
+BOOL WINAPI CredUnprotectEx( DWORD flags, LPWSTR protected_creds, DWORD protected_len,
+                             LPWSTR creds, DWORD *creds_len )
+{
+    return CredUnprotectW( FALSE, protected_creds, protected_len, creds, creds_len );
+}
+
+BOOL WINAPI CredIsProtectedA( LPSTR protected_creds, DWORD *prot_type )
+{
+    TRACE("%p, %p\n", protected_creds, prot_type);
+    if (prot_type) *prot_type = 0;
+    return FALSE;
+}
+
+BOOL WINAPI CredIsProtectedW( LPWSTR protected_creds, DWORD *prot_type )
+{
+    TRACE("%p, %p\n", protected_creds, prot_type);
+    if (prot_type) *prot_type = 0;
+    return FALSE;
+}
+
+BOOL WINAPI CredFindBestCredentialA( LPCSTR target, DWORD type, DWORD flags, void **cred )
+{
+    FIXME("%s, %lu, %#lx, %p: stub\n", debugstr_a(target), type, flags, cred);
+    if (cred) *cred = NULL;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI CredFindBestCredentialW( LPCWSTR target, DWORD type, DWORD flags, void **cred )
+{
+    FIXME("%s, %lu, %#lx, %p: stub\n", debugstr_w(target), type, flags, cred);
+    if (cred) *cred = NULL;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI CredGetTargetInfoA( LPCSTR target, DWORD flags, void **info )
+{
+    FIXME("%s, %#lx, %p: stub\n", debugstr_a(target), flags, info);
+    if (info) *info = NULL;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI CredGetTargetInfoW( LPCWSTR target, DWORD flags, void **info )
+{
+    FIXME("%s, %#lx, %p: stub\n", debugstr_w(target), flags, info);
+    if (info) *info = NULL;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI CredReadByTokenHandle( HANDLE token, LPCWSTR target, DWORD type, DWORD flags, void **cred )
+{
+    FIXME("%p, %s, %lu, %#lx, %p: stub\n", token, debugstr_w(target), type, flags, cred);
+    if (cred) *cred = NULL;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+BOOL WINAPI CredWriteDomainCredentialsA( void *target_info, void *cred, DWORD flags )
+{
+    FIXME("%p, %p, %#lx: stub\n", target_info, cred, flags);
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI CredWriteDomainCredentialsW( void *target_info, void *cred, DWORD flags )
+{
+    FIXME("%p, %p, %#lx: stub\n", target_info, cred, flags);
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI CredBackupCredentials( HANDLE token, LPCWSTR path, void *key, DWORD key_len, DWORD flags )
+{
+    FIXME("%p, %s, %p, %lu, %#lx: stub\n", token, debugstr_w(path), key, key_len, flags);
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI CredRestoreCredentials( LPCWSTR path, void *key, DWORD key_len, DWORD flags )
+{
+    FIXME("%s, %p, %lu, %#lx: stub\n", debugstr_w(path), key, key_len, flags);
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI CredEncryptAndMarshalBinaryBlob( void *blob, void *target, LPWSTR *marshalled )
+{
+    FIXME("%p, %p, %p: stub\n", blob, target, marshalled);
+    if (marshalled) *marshalled = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+DWORD WINAPI CredParseUserNameWithType( LPCWSTR username, LPWSTR *out_user, LPWSTR *out_domain, DWORD *type )
+{
+    FIXME("%s, %p, %p, %p: stub\n", debugstr_w(username), out_user, out_domain, type);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+BOOL WINAPI CredProfileLoaded( void )
+{
+    TRACE("()\n");
+    return TRUE;
+}
+
+BOOL WINAPI CredProfileLoadedEx( DWORD flags )
+{
+    TRACE("%#lx\n", flags);
+    return TRUE;
+}
+
+BOOL WINAPI CredProfileUnloaded( void )
+{
+    TRACE("()\n");
+    return TRUE;
+}
+
+DWORD WINAPI CredpConvertCredential( DWORD a1, DWORD a2, void *a3, void **a4 )
+{
+    FIXME("stub\n");
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI CredpConvertOneCredentialSize( void *a1, DWORD a2 )
+{
+    FIXME("stub\n");
+    return 0;
+}
+
+DWORD WINAPI CredpConvertTargetInfo( DWORD a1, void *a2, void **a3, DWORD *a4 )
+{
+    FIXME("stub\n");
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI CredpDecodeCredential( void *cred )
+{
+    FIXME("%p: stub\n", cred);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI CredpEncodeCredential( void *cred )
+{
+    FIXME("%p: stub\n", cred);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI CredpEncodeSecret( void *a1, void *a2, DWORD a3, void **a4, DWORD *a5 )
+{
+    FIXME("stub\n");
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/* Identity providers, Isolation containers, and Local RPC security */
+DWORD WINAPI EnumerateIdentityProviders( DWORD flags, void **ctx, void **info )
+{
+    FIXME("%#lx, %p, %p: stub\n", flags, ctx, info);
+    return ERROR_NO_MORE_ITEMS;
+}
+
+DWORD WINAPI GetDefaultIdentityProvider( void **info )
+{
+    FIXME("%p: stub\n", info);
+    if (info) *info = NULL;
+    return ERROR_NOT_FOUND;
+}
+
+DWORD WINAPI GetIdentityProviderInfoByGUID( const GUID *guid, DWORD flags, void **info )
+{
+    FIXME("%s, %#lx, %p: stub\n", debugstr_guid(guid), flags, info);
+    if (info) *info = NULL;
+    return ERROR_NOT_FOUND;
+}
+
+DWORD WINAPI GetIdentityProviderInfoByName( LPCWSTR name, DWORD flags, void **info )
+{
+    FIXME("%s, %#lx, %p: stub\n", debugstr_w(name), flags, info);
+    if (info) *info = NULL;
+    return ERROR_NOT_FOUND;
+}
+
+void WINAPI ReleaseIdentityProviderEnumContext( void *ctx )
+{
+    FIXME("%p: stub\n", ctx);
+}
+
+HRESULT WINAPI CreateIsolationContainer( LPCWSTR name, void *a2, void *a3, void **container )
+{
+    FIXME("%s, %p, %p, %p: stub\n", debugstr_w(name), a2, a3, container);
+    if (container) *container = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI DeleteIsolationContainer( LPCWSTR name, void *a2, DWORD flags )
+{
+    FIXME("%s, %p, %#lx: stub\n", debugstr_w(name), a2, flags);
+    return E_NOTIMPL;
+}
+
+void WINAPI FreeContainer( void *container )
+{
+    LocalFree( container );
+}
+
+HRESULT WINAPI CreateIsolatedProcess( void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7 )
+{
+    FIXME("stub\n");
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetEmbeddedContainerIsolationPolicy( LPCWSTR path, void **policy )
+{
+    FIXME("%s, %p: stub\n", debugstr_w(path), policy);
+    if (policy) *policy = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetEmbeddedImageMitigationPolicy( LPCWSTR path, DWORD flags, void *a3, void **policy )
+{
+    FIXME("%s, %#lx, %p, %p: stub\n", debugstr_w(path), flags, a3, policy);
+    if (policy) *policy = NULL;
+    return E_NOTIMPL;
+}
+
+DWORD WINAPI LocalRpcBindingCreateWithSecurity( LPCWSTR endpoint, void *a2, void *a3, void *a4, void **binding )
+{
+    FIXME("%s: stub\n", debugstr_w(endpoint));
+    if (binding) *binding = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI LocalRpcBindingSetAuthInfoEx( void *binding, void *security )
+{
+    FIXME("%p, %p: stub\n", binding, security);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetLocalRpcServerInterfaceSecurity( void *iface, void *sd, DWORD flags )
+{
+    FIXME("%p, %p, %#lx: stub\n", iface, sd, flags);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI SetLocalRpcServerProtseqSecurity( void )
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
 }

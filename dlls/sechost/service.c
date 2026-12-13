@@ -2332,3 +2332,278 @@ BOOL WINAPI I_ScUnregisterDeviceNotification( HDEVNOTIFY handle )
     LeaveCriticalSection(&service_cs);
     return ret;
 }
+
+BOOL WINAPI ControlServiceExA( SC_HANDLE service, DWORD control, DWORD info_level, void *control_params )
+{
+    SERVICE_CONTROL_STATUS_REASON_PARAMSA *params = control_params;
+
+    TRACE("%p, %lu, %lu, %p\n", service, control, info_level, control_params);
+
+    if (info_level != SERVICE_CONTROL_STATUS_REASON_INFO || !params)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (!ControlService( service, control, (SERVICE_STATUS *)&params->ServiceStatus ))
+        return FALSE;
+
+    params->ServiceStatus.dwProcessId = 0;
+    params->ServiceStatus.dwServiceFlags = 0;
+    return TRUE;
+}
+
+BOOL WINAPI ControlServiceExW( SC_HANDLE service, DWORD control, DWORD info_level, void *control_params )
+{
+    SERVICE_CONTROL_STATUS_REASON_PARAMSW *params = control_params;
+
+    TRACE("%p, %lu, %lu, %p\n", service, control, info_level, control_params);
+
+    if (info_level != SERVICE_CONTROL_STATUS_REASON_INFO || !params)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (!ControlService( service, control, (SERVICE_STATUS *)&params->ServiceStatus ))
+        return FALSE;
+
+    params->ServiceStatus.dwProcessId = 0;
+    params->ServiceStatus.dwServiceFlags = 0;
+    return TRUE;
+}
+
+SC_HANDLE WINAPI CreateServiceEx( SC_HANDLE manager, LPCWSTR name, LPCWSTR display_name, DWORD access,
+                                  DWORD service_type, DWORD start_type, DWORD error_control,
+                                  LPCWSTR binary_path, LPCWSTR load_order_group, LPDWORD tag_id,
+                                  LPCWSTR dependencies, LPCWSTR start_name, LPCWSTR password, void *reserved )
+{
+    TRACE("%p, %s, %s, %#lx, %#lx, %#lx, %#lx, %s, %p\n", manager, debugstr_w(name),
+          debugstr_w(display_name), access, service_type, start_type, error_control,
+          debugstr_w(binary_path), reserved);
+    return CreateServiceW( manager, name, display_name, access, service_type, start_type,
+                           error_control, binary_path, load_order_group, tag_id,
+                           dependencies, start_name, password );
+}
+
+DWORD WINAPI NotifyServiceStatusChangeA( SC_HANDLE service, DWORD notify_mask, PSERVICE_NOTIFYA notify_buf )
+{
+    TRACE("%p, %#lx, %p\n", service, notify_mask, notify_buf);
+    if (!notify_buf || notify_buf->dwVersion != SERVICE_NOTIFY_STATUS_CHANGE)
+        return ERROR_INVALID_PARAMETER;
+    return NotifyServiceStatusChangeW( service, notify_mask, (PSERVICE_NOTIFYW)notify_buf );
+}
+
+DWORD WINAPI NotifyServiceStatusChange( SC_HANDLE service, DWORD notify_mask, PSERVICE_NOTIFYW notify_buf )
+{
+    return NotifyServiceStatusChangeW( service, notify_mask, notify_buf );
+}
+
+DWORD WINAPI SubscribeServiceChangeNotifications( SC_HANDLE service, DWORD event_type, void *callback,
+                                                  void *context, void **subscription )
+{
+    FIXME("%p, %lu, %p, %p, %p: stub\n", service, event_type, callback, context, subscription);
+    if (!service || !callback || !subscription) return ERROR_INVALID_PARAMETER;
+    *subscription = (void *)(ULONG_PTR)0x53434e54;
+    return ERROR_SUCCESS;
+}
+
+void WINAPI UnsubscribeServiceChangeNotifications( void *subscription )
+{
+    FIXME("%p: stub\n", subscription);
+}
+
+DWORD WINAPI WaitServiceState( SC_HANDLE service, DWORD notify_mask, DWORD timeout, DWORD *current_state )
+{
+    SERVICE_STATUS status;
+    DWORD elapsed = 0;
+
+    TRACE("%p, %#lx, %lu, %p\n", service, notify_mask, timeout, current_state);
+
+    if (!service) return ERROR_INVALID_HANDLE;
+
+    for (;;)
+    {
+        if (!QueryServiceStatus( service, &status ))
+            return GetLastError();
+        if (current_state) *current_state = status.dwCurrentState;
+        if (!notify_mask || (status.dwCurrentState && (notify_mask & (1u << (status.dwCurrentState - 1)))))
+            return ERROR_SUCCESS;
+        if (timeout != INFINITE && elapsed >= timeout)
+            return ERROR_TIMEOUT;
+        Sleep( 50 );
+        if (timeout != INFINITE) elapsed += 50;
+    }
+}
+
+BOOL WINAPI QueryServiceDynamicInformation( SERVICE_STATUS_HANDLE status_handle, DWORD info_level, void **info )
+{
+    FIXME("%p, %lu, %p: stub\n", status_handle, info_level, info);
+    if (info) *info = NULL;
+    SetLastError( ERROR_INVALID_PARAMETER );
+    return FALSE;
+}
+
+DWORD WINAPI GetServiceDirectory( SERVICE_STATUS_HANDLE status_handle, DWORD dir_type,
+                                  WCHAR *path_buf, DWORD buf_len, DWORD *needed_len )
+{
+    FIXME("%p, %lu, %p, %lu, %p: stub\n", status_handle, dir_type, path_buf, buf_len, needed_len);
+    if (needed_len) *needed_len = 0;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetSharedServiceDirectory( SC_HANDLE service, DWORD dir_type, WCHAR *path_buf,
+                                        DWORD buf_len, DWORD *needed_len )
+{
+    FIXME("%p, %lu, %p, %lu, %p: stub\n", service, dir_type, path_buf, buf_len, needed_len);
+    if (needed_len) *needed_len = 0;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetServiceRegistryStateKey( SERVICE_STATUS_HANDLE status_handle, DWORD state_type,
+                                         DWORD access_mask, HKEY *key )
+{
+    FIXME("%p, %lu, %#lx, %p: stub\n", status_handle, state_type, access_mask, key);
+    if (key) *key = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetSharedServiceRegistryStateKey( SC_HANDLE service, DWORD state_type,
+                                               DWORD access_mask, HKEY *key )
+{
+    FIXME("%p, %lu, %#lx, %p: stub\n", service, state_type, access_mask, key);
+    if (key) *key = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetServiceProcessToken( SC_HANDLE service, DWORD access_mask, HANDLE *token )
+{
+    FIXME("%p, %#lx, %p: stub\n", service, access_mask, token);
+    if (token) *token = NULL;
+    return ERROR_ACCESS_DENIED;
+}
+
+DWORD WINAPI QueryLocalUserServiceName( const WCHAR *template_name, WCHAR *out_name, DWORD *out_len )
+{
+    FIXME("%s, %p, %p: stub\n", debugstr_w(template_name), out_name, out_len);
+    return ERROR_SERVICE_DOES_NOT_EXIST;
+}
+
+DWORD WINAPI QueryUserServiceName( const WCHAR *template_name, LUID *luid, WCHAR *out_name,
+                                   DWORD *out_len, DWORD flags )
+{
+    FIXME("%s, %p, %p, %p, %#lx: stub\n", debugstr_w(template_name), luid, out_name, out_len, flags);
+    return ERROR_SERVICE_DOES_NOT_EXIST;
+}
+
+DWORD WINAPI QueryUserServiceNameForContext( const WCHAR *template_name, void *ctx, WCHAR *out_name,
+                                             DWORD *out_len, DWORD flags )
+{
+    FIXME("%s, %p, %p, %p, %#lx: stub\n", debugstr_w(template_name), ctx, out_name, out_len, flags);
+    return ERROR_SERVICE_DOES_NOT_EXIST;
+}
+
+DWORD WINAPI ReparseServiceConfig( const WCHAR *service_name, DWORD flags, void *reserved )
+{
+    FIXME("%s, %#lx, %p: stub\n", debugstr_w(service_name), flags, reserved);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI ScSendSynchronousPowerMessage( DWORD event_type, DWORD event_data, void *a3, void *a4, void *a5 )
+{
+    FIXME("%lu, %lu, %p, %p, %p: stub\n", event_type, event_data, a3, a4, a5);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI I_QueryTagInformation( const WCHAR *machine, DWORD info_level, void *tag_info )
+{
+    FIXME("%s, %lu, %p: stub\n", debugstr_w(machine), info_level, tag_info);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI I_RegisterSvchostNotificationCallback( void *callback )
+{
+    FIXME("%p: stub\n", callback);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI I_ScBroadcastServiceControlMessage( DWORD service_type, DWORD control, DWORD flags, void *reserved )
+{
+    FIXME("%#lx, %lu, %#lx, %p: stub\n", service_type, control, flags, reserved);
+    return ERROR_SUCCESS;
+}
+
+void WINAPI I_ScIsSecurityProcess( void )
+{
+    TRACE("()\n");
+}
+
+DWORD WINAPI I_ScPnPGetServiceName( SERVICE_STATUS_HANDLE status_handle, WCHAR *buf, DWORD len )
+{
+    FIXME("%p, %p, %lu: stub\n", status_handle, buf, len);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI I_ScQueryServiceConfig( const WCHAR *name, DWORD info_level, void *buf )
+{
+    FIXME("%s, %lu, %p: stub\n", debugstr_w(name), info_level, buf);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI I_ScRegisterPreshutdownRestart( SERVICE_STATUS_HANDLE status_handle, DWORD flags )
+{
+    FIXME("%p, %#lx: stub\n", status_handle, flags);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI I_ScReparseServiceDatabase( void *reserved )
+{
+    FIXME("%p: stub\n", reserved);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI I_ScRpcBindA( LPCSTR machine )
+{
+    FIXME("%s: stub\n", debugstr_a(machine));
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI I_ScRpcBindW( LPCWSTR machine )
+{
+    FIXME("%s: stub\n", debugstr_w(machine));
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI I_ScSendPnPMessage( SERVICE_STATUS_HANDLE status_handle, DWORD control, DWORD event_type,
+                                 void *event_data, DWORD data_size, void *a6, void *a7 )
+{
+    FIXME("%p, %lu, %lu, %p, %lu, %p, %p: stub\n", status_handle, control, event_type, event_data, data_size, a6, a7);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI I_ScSendTSMessage( DWORD op_code, DWORD event_type, DWORD data_size, BYTE *event_data )
+{
+    FIXME("%lu, %lu, %lu, %p: stub\n", op_code, event_type, data_size, event_data);
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI I_ScSetServiceBitsA( SERVICE_STATUS_HANDLE status_handle, DWORD service_bits,
+                                 BOOL set_bits_on, BOOL update_immediately, LPSTR reserved )
+{
+    TRACE("%p, %#lx, %d, %d, %s\n", status_handle, service_bits, set_bits_on, update_immediately, debugstr_a(reserved));
+    return TRUE;
+}
+
+BOOL WINAPI I_ScSetServiceBitsW( SERVICE_STATUS_HANDLE status_handle, DWORD service_bits,
+                                 BOOL set_bits_on, BOOL update_immediately, LPWSTR reserved )
+{
+    TRACE("%p, %#lx, %d, %d, %s\n", status_handle, service_bits, set_bits_on, update_immediately, debugstr_w(reserved));
+    return TRUE;
+}
+
+DWORD WINAPI I_ScValidatePnPService( const WCHAR *machine, const WCHAR *service_name, DWORD flags, SC_HANDLE *handle )
+{
+    FIXME("%s, %s, %#lx, %p: stub\n", debugstr_w(machine), debugstr_w(service_name), flags, handle);
+    if (handle) *handle = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
