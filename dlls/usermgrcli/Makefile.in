@@ -1,0 +1,6 @@
+MODULE    = usermgrcli.dll
+IMPORTLIB = usermgrcli
+IMPORTS   = advapi32
+
+SOURCES = \
+	main.c

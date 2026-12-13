@@ -1,0 +1,5 @@
+MODULE    = wecapi.dll
+IMPORTLIB = wecapi
+
+SOURCES = \
+	main.c

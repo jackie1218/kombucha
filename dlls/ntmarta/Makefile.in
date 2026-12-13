@@ -1,0 +1,6 @@
+MODULE    = ntmarta.dll
+IMPORTLIB = ntmarta
+IMPORTS   = advapi32
+
+SOURCES = \
+	main.c

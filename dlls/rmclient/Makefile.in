@@ -1,0 +1,5 @@
+MODULE    = rmclient.dll
+IMPORTLIB = rmclient
+
+SOURCES = \
+	main.c

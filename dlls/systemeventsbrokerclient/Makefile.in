@@ -1,0 +1,5 @@
+MODULE    = systemeventsbrokerclient.dll
+IMPORTLIB = systemeventsbrokerclient
+
+SOURCES = \
+	main.c

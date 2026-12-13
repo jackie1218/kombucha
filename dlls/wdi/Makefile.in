@@ -1,0 +1,6 @@
+MODULE    = wdi.dll
+IMPORTLIB = wdi
+IMPORTS   = advapi32
+
+SOURCES = \
+	main.c
