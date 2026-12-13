@@ -1027,8 +1027,6 @@ BOOL WINAPI UmsThreadYield(void *param)
     return FALSE;
 }
 
-static void *wow_base_handlers;
-
 BOOL WINAPI ExitVDM(BOOL is_wow, ULONG i_wow_task)
 {
     TRACE("(%d, %lu)\n", is_wow, i_wow_task);
@@ -1060,7 +1058,6 @@ BOOL WINAPI SetVDMCurrentDirectories(ULONG len, LPSTR buf)
 void WINAPI RegisterWowBaseHandlers(void *handlers)
 {
     TRACE("(%p)\n", handlers);
-    wow_base_handlers = handlers;
 }
 
 BOOL WINAPI RegisterWowExec(HANDLE hwnd)

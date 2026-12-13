@@ -145,7 +145,7 @@
 # @ stub AddLocalAlternateComputerNameA
 # @ stub AddLocalAlternateComputerNameW
 @ stdcall -import AddRefActCtx(ptr)
-# @ stub AddSIDToBoundaryDescriptor
+@ stdcall AddSIDToBoundaryDescriptor(ptr ptr) kernelbase.AddSIDToBoundaryDescriptor
 # @ stub AddSecureMemoryCacheCallback
 @ stdcall AddVectoredContinueHandler(long ptr) NTDLL.RtlAddVectoredContinueHandler
 @ stdcall AddVectoredExceptionHandler(long ptr) NTDLL.RtlAddVectoredExceptionHandler
@@ -174,20 +174,20 @@
 @ stdcall BackupWrite(ptr ptr long ptr long long ptr)
 @ stub BaseAttachCompleteThunk
 @ stdcall -import BaseCheckAppcompatCache(wstr long wstr ptr)
-# @ stub BaseCheckAppcompatCacheEx
+@ stdcall BaseCheckAppcompatCacheEx(wstr long wstr long ptr ptr ptr ptr ptr) kernelbase.BaseCheckAppcompatCacheEx
 # @ stub BaseCheckRunApp
 @ stub BaseCleanupAppcompatCache
 @ stdcall -import BaseCleanupAppcompatCacheSupport(ptr)
 # @ stub BaseDllReadWriteIniFile
 @ stdcall -import BaseDumpAppcompatCache()
 @ stdcall -import BaseFlushAppcompatCache()
-# @ stub BaseFormatObjectAttributes
+@ stdcall BaseFormatObjectAttributes(ptr ptr ptr ptr) kernelbase.BaseFormatObjectAttributes
 # @ stub BaseFormatTimeOut
 # @ stub BaseGenerateAppCompatData
 @ stdcall -import BaseGetNamedObjectDirectory(ptr)
 @ stub BaseInitAppcompatCache
 @ stdcall -import BaseInitAppcompatCacheSupport()
-# @ stub BaseIsAppcompatInfrastructureDisabled
+@ stdcall BaseIsAppcompatInfrastructureDisabled() kernelbase.BaseIsAppcompatInfrastructureDisabled
 @ stub BaseProcessInitPostImport
 # @ stub BaseQueryModuleData
 # @ stub BaseSetLastNTError
@@ -233,7 +233,7 @@
 @ stdcall CloseConsoleHandle(long)
 @ stdcall -import CloseHandle(long)
 @ stdcall ClosePackageInfo(ptr) kernelbase.ClosePackageInfo
-# @ stub ClosePrivateNamespace
+@ stdcall ClosePrivateNamespace(long long) kernelbase.ClosePrivateNamespace
 @ stdcall CloseProfileUserMapping()
 @ stdcall -import ClosePseudoConsole(ptr)
 @ stub CloseSystemHandle
@@ -322,7 +322,7 @@
 # @ stub CreateNlsSecurityDescriptor
 @ stdcall -import CreatePipe(ptr ptr ptr long)
 # @ stub CreatePrivateNamespaceA
-# @ stub CreatePrivateNamespaceW
+@ stdcall CreatePrivateNamespaceW(ptr ptr wstr) kernelbase.CreatePrivateNamespaceW
 @ stdcall -import CreateProcessA(str str ptr ptr long long ptr str ptr ptr)
 @ stdcall -import CreateProcessAsUserA(long str str ptr ptr long long ptr str ptr ptr)
 @ stdcall -import CreateProcessAsUserW(long wstr wstr ptr ptr long long ptr wstr ptr ptr)
@@ -373,7 +373,7 @@
 @ stdcall -import DefineDosDeviceW(long wstr wstr)
 @ stdcall -import DelayLoadFailureHook(str str)
 @ stdcall DeleteAtom(long)
-# @ stub DeleteBoundaryDescriptor
+@ stdcall DeleteBoundaryDescriptor(ptr) kernelbase.DeleteBoundaryDescriptor
 @ stdcall DeleteCriticalSection(ptr) NTDLL.RtlDeleteCriticalSection
 @ stdcall -import DeleteFiber(ptr)
 @ stdcall -import DeleteFileA(str)
@@ -560,7 +560,7 @@
 @ stdcall GetActiveProcessorCount(long)
 @ stdcall GetActiveProcessorGroupCount()
 @ stdcall GetApplicationUserModelId(ptr ptr ptr) kernelbase.GetApplicationUserModelId
-# @ stub GetApplicationRecoveryCallback
+@ stdcall GetApplicationRecoveryCallback(long ptr ptr ptr ptr) kernelbase.GetApplicationRecoveryCallback
 @ stdcall -import GetApplicationRestartSettings(long ptr ptr ptr)
 @ stdcall GetAtomNameA(long ptr long)
 @ stdcall GetAtomNameW(long ptr long)
@@ -620,7 +620,7 @@
 @ stdcall GetConsoleFontInfo(ptr long long ptr)
 @ stdcall -import GetConsoleFontSize(long long)
 @ stdcall GetConsoleHardwareState(long ptr ptr)
-# @ stub GetConsoleHistoryInfo
+@ stdcall GetConsoleHistoryInfo(ptr) kernelbase.GetConsoleHistoryInfo
 @ stdcall -import GetConsoleInputExeNameA(long ptr)
 @ stdcall -import GetConsoleInputExeNameW(long ptr)
 @ stdcall GetConsoleInputWaitHandle()
@@ -634,7 +634,7 @@
 @ stdcall -import GetConsoleProcessList(ptr long)
 @ stdcall -import GetConsoleScreenBufferInfo(long ptr)
 @ stdcall -import GetConsoleScreenBufferInfoEx(long ptr)
-# @ stub GetConsoleSelectionInfo
+@ stdcall GetConsoleSelectionInfo(ptr) kernelbase.GetConsoleSelectionInfo
 @ stdcall -import GetConsoleTitleA(ptr long)
 @ stdcall -import GetConsoleTitleW(ptr long)
 @ stdcall -import GetConsoleWindow()
@@ -679,7 +679,7 @@
 @ stdcall -import GetDriveTypeA(str)
 @ stdcall -import GetDriveTypeW(wstr)
 # @ stub GetDurationFormat
-# @ stub GetDurationFormatEx
+@ stdcall GetDurationFormatEx(wstr long ptr int64 wstr ptr long) kernelbase.GetDurationFormatEx
 @ stdcall -import GetDynamicTimeZoneInformation(ptr)
 @ stdcall -import GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr)
 @ stdcall -import -ret64 -arch=i386,x86_64 GetEnabledXStateFeatures()
@@ -688,7 +688,7 @@
 @ stdcall -import GetEnvironmentStringsW()
 @ stdcall -import GetEnvironmentVariableA(str ptr long)
 @ stdcall -import GetEnvironmentVariableW(wstr ptr long)
-# @ stub GetEraNameCountedString
+@ stdcall GetEraNameCountedString(long long long ptr) kernelbase.GetEraNameCountedString
 @ stdcall -import GetErrorMode()
 @ stdcall GetExitCodeProcess(long ptr)
 @ stdcall -import GetExitCodeThread(long ptr)
@@ -755,7 +755,7 @@
 @ stdcall -import GetModuleHandleW(wstr)
 @ stdcall -import GetNLSVersion(long long ptr)
 @ stdcall -import GetNLSVersionEx(long wstr ptr)
-# @ stub GetNamedPipeAttribute
+@ stdcall GetNamedPipeAttribute(long long str ptr ptr) kernelbase.GetNamedPipeAttribute
 @ stdcall GetNamedPipeClientComputerNameA(long str long)
 @ stdcall GetNamedPipeClientComputerNameW(long wstr long)
 @ stdcall GetNamedPipeClientProcessId(long ptr)
@@ -827,7 +827,7 @@
 @ stdcall -import GetProcessPreferredUILanguages(long ptr ptr ptr)
 @ stdcall -import GetProcessPriorityBoost(long ptr)
 @ stdcall -import GetProcessShutdownParameters(ptr ptr)
-# @ stub GetProcessorSystemCycleTime
+@ stdcall GetProcessorSystemCycleTime(long ptr ptr) kernelbase.GetProcessorSystemCycleTime
 @ stdcall -import GetProcessTimes(long ptr ptr ptr ptr)
 # @ stub GetProcessUserModeExceptionPolicy
 @ stdcall -import GetProcessVersion(long)
@@ -850,7 +850,7 @@
 @ stdcall GetStartupInfoA(ptr)
 @ stdcall -import GetStartupInfoW(ptr)
 @ stdcall -import GetStdHandle(long)
-# @ stub GetStringScripts
+@ stdcall GetStringScripts(long wstr long ptr long) kernelbase.GetStringScripts
 @ stdcall -import GetStringTypeA(long long str long ptr)
 @ stdcall GetStringTypeExA(long long str long ptr)
 @ stdcall -import GetStringTypeExW(long long wstr long ptr)
@@ -908,7 +908,7 @@
 @ stdcall -import GetTimeFormatW(long long ptr wstr ptr long)
 @ stdcall -import GetTimeZoneInformation(ptr)
 @ stdcall -import GetTimeZoneInformationForYear(long ptr ptr)
-# @ stub GetUILanguageInfo
+@ stdcall GetUILanguageInfo(long wstr ptr ptr ptr) kernelbase.GetUILanguageInfo
 @ stdcall -arch=win64 GetUmsCompletionListEvent(ptr ptr)
 # @ stub -arch=win64 GetUmsSystemThreadInformation
 @ stdcall -import GetUserDefaultLCID()
@@ -1097,7 +1097,7 @@
 @ stdcall LoadModule(str ptr)
 @ stdcall -import LoadPackagedLibrary(wstr long)
 @ stdcall -import LoadResource(long long)
-# @ stub LoadStringBaseExW
+@ stdcall LoadStringBaseExW(long long ptr long long) kernelbase.LoadStringBaseExW
 # @ stub LoadStringBaseW
 @ stdcall -import LocalAlloc(long long)
 @ stdcall LocalCompact(long)
@@ -1147,16 +1147,16 @@
 @ stdcall -import MultiByteToWideChar(long long str long ptr long)
 @ stdcall -import NeedCurrentDirectoryForExePathA(str)
 @ stdcall -import NeedCurrentDirectoryForExePathW(wstr)
-# @ stub NlsCheckPolicy
+@ stdcall NlsCheckPolicy(wstr long) kernelbase.NlsCheckPolicy
 # @ stub NlsConvertIntegerToString
 # @ stub NlsEventDataDescCreate
-# @ stub NlsGetCacheUpdateCount
+@ stdcall NlsGetCacheUpdateCount() kernelbase.NlsGetCacheUpdateCount
 # @ stub NlsResetProcessLocale
-# @ stub NlsUpdateLocale
-# @ stub NlsUpdateSystemLocale
+@ stdcall NlsUpdateLocale(long long) kernelbase.NlsUpdateLocale
+@ stdcall NlsUpdateSystemLocale(long long) kernelbase.NlsUpdateSystemLocale
 # @ stub NlsWriteEtwEvent
 @ stdcall -import NormalizeString(long wstr long ptr long)
-# @ stub NotifyMountMgr
+@ stdcall NotifyMountMgr(wstr wstr long) kernelbase.NotifyMountMgr
 @ stub NotifyNLSUserCache
 # @ stub NotifyUILanguageChange
 # @ stub NumaVirtualQueryNode
@@ -1174,7 +1174,7 @@
 @ stdcall -import OpenMutexW(long long wstr)
 # @ stub OpenPrivateNamespaceA
 @ stdcall OpenPackageInfoByFullName(wstr long ptr) kernelbase.OpenPackageInfoByFullName
-# @ stub OpenPrivateNamespaceW
+@ stdcall OpenPrivateNamespaceW(ptr wstr) kernelbase.OpenPrivateNamespaceW
 @ stdcall -import OpenProcess(long long long)
 @ stdcall -import OpenProcessToken(long long ptr)
 @ stdcall OpenProfileUserMapping()
@@ -1232,7 +1232,7 @@
 @ stub QueryOldestEventLogRecord
 @ stdcall -import QueryPerformanceCounter(ptr)
 @ stdcall -import QueryPerformanceFrequency(ptr)
-# @ stub QueryProcessAffinityUpdateMode
+@ stdcall QueryProcessAffinityUpdateMode(long ptr) kernelbase.QueryProcessAffinityUpdateMode
 @ stdcall -import QueryProcessCycleTime(long ptr)
 @ stdcall -import QueryThreadCycleTime(long ptr)
 # @ stub QueryThreadProfiling
@@ -1407,7 +1407,7 @@
 @ stdcall -import SetComputerNameW(wstr)
 @ stdcall -import SetConsoleActiveScreenBuffer(long)
 @ stdcall -import SetConsoleCP(long)
-# @ stub SetConsoleHistoryInfo
+@ stdcall SetConsoleHistoryInfo(ptr) kernelbase.SetConsoleHistoryInfo
 @ stub SetConsoleCommandHistoryMode
 @ stdcall -import SetConsoleCtrlHandler(ptr long)
 @ stdcall SetConsoleCursor(long long)
@@ -1447,7 +1447,7 @@
 @ stdcall -import SetDefaultDllDirectories(long)
 @ stdcall SetDllDirectoryA(str)
 @ stdcall SetDllDirectoryW(wstr)
-# @ stub SetDynamicTimeZoneInformation
+@ stdcall SetDynamicTimeZoneInformation(ptr) kernelbase.SetDynamicTimeZoneInformation
 @ stdcall -import SetEndOfFile(long)
 @ stdcall -import SetEnvironmentStringsA(str)
 @ stdcall -import SetEnvironmentStringsW(wstr)
@@ -1465,7 +1465,7 @@
 # @ stub SetFileBandwidthReservation
 @ stdcall SetFileCompletionNotificationModes(long long)
 @ stdcall -import SetFileInformationByHandle(long long ptr long)
-# @ stub SetFileIoOverlappedRange
+@ stdcall SetFileIoOverlappedRange(long ptr long) kernelbase.SetFileIoOverlappedRange
 @ stdcall -import SetFilePointer(long long ptr long)
 @ stdcall -import SetFilePointerEx(long int64 ptr long)
 # @ stub SetFileShortNameA
@@ -1590,16 +1590,16 @@
 @ stdcall -import TrySubmitThreadpoolCallback(ptr ptr ptr)
 @ stdcall -import TzSpecificLocalTimeToSystemTime(ptr ptr ptr)
 @ stdcall -import TzSpecificLocalTimeToSystemTimeEx(ptr ptr ptr)
-# @ stub -arch=x86_64 uaw_lstrcmpW
-# @ stub -arch=x86_64 uaw_lstrcmpiW
-# @ stub -arch=x86_64 uaw_lstrlenW
-# @ stub -arch=x86_64 uaw_wcschr
-# @ stub -arch=x86_64 uaw_wcscpy
-# @ stub -arch=x86_64 uaw_wcsicmp
-# @ stub -arch=x86_64 uaw_wcslen
-# @ stub -arch=x86_64 uaw_wcsrchr
+@ stdcall -arch=x86_64 uaw_lstrcmpW(wstr wstr)
+@ stdcall -arch=x86_64 uaw_lstrcmpiW(wstr wstr)
+@ stdcall -arch=x86_64 uaw_lstrlenW(wstr)
+@ cdecl -arch=x86_64 uaw_wcschr(wstr long)
+@ cdecl -arch=x86_64 uaw_wcscpy(ptr wstr)
+@ cdecl -arch=x86_64 uaw_wcsicmp(wstr wstr)
+@ cdecl -arch=x86_64 uaw_wcslen(wstr)
+@ cdecl -arch=x86_64 uaw_wcsrchr(wstr long)
 @ stdcall -arch=win64 UmsThreadYield(ptr)
-# @ stub -arch=x86_64 __misaligned_access
+@ cdecl -arch=!i386 __misaligned_access() kernelbase.__misaligned_access
 @ stdcall -i386 -private UTRegister(long str str str ptr ptr ptr) krnl386.exe16.UTRegister
 @ stdcall -i386 -private UTUnRegister(long) krnl386.exe16.UTUnRegister
 @ stdcall -i386 -private UnMapLS(long) krnl386.exe16.UnMapLS
@@ -1627,7 +1627,7 @@
 @ stdcall -import VerLanguageNameW(long wstr long)
 @ stdcall -ret64 VerSetConditionMask(long long long long) NTDLL.VerSetConditionMask
 @ stdcall VerifyConsoleIoHandle(long)
-# @ stub VerifyScripts
+@ stdcall VerifyScripts(long wstr long wstr long) kernelbase.VerifyScripts
 @ stdcall VerifyVersionInfoA(ptr long int64)
 @ stdcall VerifyVersionInfoW(ptr long int64)
 @ stdcall -import VirtualAlloc(ptr long long long)
@@ -1682,7 +1682,7 @@
 @ stdcall Wow64GetThreadSelectorEntry(long long ptr)
 @ stdcall -import Wow64RevertWow64FsRedirection(ptr)
 @ stdcall -import Wow64SetThreadContext(long ptr)
-# @ stub Wow64SuspendThread
+@ stdcall Wow64SuspendThread(long) kernelbase.Wow64SuspendThread
 @ stdcall -import WriteConsoleA(long ptr long ptr ptr)
 @ stdcall -import WriteConsoleInputA(long ptr long ptr)
 @ stdcall WriteConsoleInputVDMA(long ptr long ptr)
@@ -1758,3 +1758,145 @@
 # Unix files
 @ cdecl wine_get_unix_file_name(wstr)
 @ cdecl wine_get_dos_file_name(str)
+@ stdcall ActivateActCtxWorker(ptr ptr) kernelbase.ActivateActCtx
+@ stdcall AddRefActCtxWorker(ptr) ntdll.RtlAddRefActivationContext
+@ stdcall AddResourceAttributeAce(ptr long long long ptr ptr ptr) kernelbase.AddResourceAttributeAce
+@ stdcall AddScopedPolicyIDAce(ptr long long long ptr) kernelbase.AddScopedPolicyIDAce
+@ stdcall AppXGetOSMaxVersionTested(wstr ptr) kernelbase.AppXGetOSMaxVersionTested
+@ stdcall AreShortNamesEnabled(long ptr) kernelbase.AreShortNamesEnabled
+@ stdcall BaseCheckAppcompatCacheExWorker(wstr long wstr long ptr ptr ptr ptr ptr) kernelbase.BaseCheckAppcompatCacheEx
+@ stdcall BaseCheckAppcompatCacheWorker(wstr long wstr ptr) kernelbase.BaseCheckAppcompatCache
+@ stdcall BaseCleanupAppcompatCacheSupportWorker(ptr) kernelbase.BaseCleanupAppcompatCacheSupport
+@ stdcall BaseDumpAppcompatCacheWorker() kernelbase.BaseDumpAppcompatCache
+@ stdcall BaseFlushAppcompatCacheWorker() kernelbase.BaseFlushAppcompatCache
+@ stdcall BaseInitAppcompatCacheSupportWorker() kernelbase.BaseInitAppcompatCacheSupport
+@ stdcall BaseIsAppcompatInfrastructureDisabledWorker() kernelbase.BaseIsAppcompatInfrastructureDisabled
+@ stdcall BaseUpdateAppcompatCacheWorker(wstr long long) kernelbase.BaseUpdateAppcompatCache
+@ stdcall BasepCheckPplSupport(wstr ptr) kernelbase.AppXCheckPplSupport
+@ stdcall BuildIoRingCancelRequest(ptr long long long long) kernelbase.BuildIoRingCancelRequest
+@ stdcall BuildIoRingFlushFile(ptr long long long long long) kernelbase.BuildIoRingFlushFile
+@ stdcall BuildIoRingReadFile(ptr long long long long long long int64 long long) kernelbase.BuildIoRingReadFile
+@ stdcall BuildIoRingReadFileScatter(ptr long long long ptr long int64 long long) kernelbase.BuildIoRingReadFileScatter
+@ stdcall BuildIoRingRegisterBuffers(ptr long ptr long) kernelbase.BuildIoRingRegisterBuffers
+@ stdcall BuildIoRingRegisterFileHandles(ptr long ptr long) kernelbase.BuildIoRingRegisterFileHandles
+@ stdcall BuildIoRingWriteFile(ptr long long long long long long int64 long long long) kernelbase.BuildIoRingWriteFile
+@ stdcall BuildIoRingWriteFileGather(ptr long long long ptr long int64 long long long) kernelbase.BuildIoRingWriteFileGather
+@ stdcall CeipIsOptedIn() kernelbase.CeipIsOptedIn
+@ stdcall CheckTokenCapability(long ptr ptr) kernelbase.CheckTokenCapability
+@ stdcall CheckTokenMembershipEx(long ptr long ptr) kernelbase.CheckTokenMembershipEx
+@ stdcall CloseIoRing(ptr) kernelbase.CloseIoRing
+@ stdcall CloseState(long) kernelbase.CloseState
+@ stdcall CreateActCtxWWorker(ptr) kernelbase.CreateActCtxW
+@ stdcall CreateDirectory2A(str long long long ptr) kernelbase.CreateDirectory2A
+@ stdcall CreateDirectory2W(wstr long long long ptr) kernelbase.CreateDirectory2W
+@ stdcall CreateEnclave(long ptr long long long ptr long ptr) kernelbase.CreateEnclave
+@ stdcall CreateFile3(wstr long long long ptr) kernelbase.CreateFile3
+@ stdcall CreateIoRing(long int64 long long ptr) kernelbase.CreateIoRing
+@ stdcall DeactivateActCtxWorker(long ptr) kernelbase.DeactivateActCtx
+@ stdcall DeleteFile2A(str long) kernelbase.DeleteFile2A
+@ stdcall DeleteFile2W(wstr long) kernelbase.DeleteFile2W
+@ stdcall DnsHostnameToComputerNameExW(wstr ptr ptr) kernelbase.DnsHostnameToComputerNameExW
+@ stdcall EnableProcessOptionalXStateFeatures(int64) kernelbase.EnableProcessOptionalXStateFeatures
+@ stdcall EnumSystemGeoNames(long ptr long) kernelbase.EnumSystemGeoNames
+@ stdcall FindActCtxSectionGuidWorker(long ptr long ptr ptr) kernelbase.FindActCtxSectionGuid
+@ stdcall FindActCtxSectionStringWWorker(long ptr long wstr ptr) kernelbase.FindActCtxSectionStringW
+@ stdcall FindPackagesByPackageFamily(wstr long ptr ptr ptr ptr ptr) kernelbase.FindPackagesByPackageFamily
+@ stdcall FlsGetValue2(long) kernelbase.FlsGetValue2
+@ stdcall GetAppContainerAce(ptr long ptr ptr) kernelbase.GetAppContainerAce
+@ stdcall GetAppContainerNamedObjectPath(long ptr long ptr ptr) kernelbase.GetAppContainerNamedObjectPath
+@ stdcall GetApplicationRecoveryCallbackWorker(long ptr ptr ptr ptr) kernelbase.GetApplicationRecoveryCallback
+@ stdcall GetApplicationRestartSettingsWorker(long ptr ptr ptr) kernelbase.GetApplicationRestartSettings
+@ stdcall GetCachedSigningLevel(long ptr ptr ptr ptr ptr) kernelbase.GetCachedSigningLevel
+@ stdcall GetCurrentActCtxWorker(ptr) kernelbase.GetCurrentActCtx
+@ stdcall GetDateFormatAWorker(long long ptr str ptr long) kernelbase.GetDateFormatA
+@ stdcall GetDateFormatWWorker(long long ptr wstr ptr long) kernelbase.GetDateFormatW
+@ stdcall GetIoRingInfo(ptr ptr) kernelbase.GetIoRingInfo
+@ stdcall GetMemoryErrorHandlingCapabilities(ptr) kernelbase.GetMemoryErrorHandlingCapabilities
+@ stdcall GetNumaNodeProcessorMask2(long ptr long ptr) kernelbase.GetNumaNodeProcessorMask2
+@ stdcall GetPackageApplicationIds(ptr ptr ptr ptr) kernelbase.GetPackageApplicationIds
+@ stdcall GetProcessDefaultCpuSetMasks(long ptr long ptr) kernelbase.GetProcessDefaultCpuSetMasks
+@ stdcall GetProcessDefaultCpuSets(long ptr long ptr) kernelbase.GetProcessDefaultCpuSets
+@ stdcall GetStagedPackagePathByFullName(wstr ptr ptr) kernelbase.GetStagedPackagePathByFullName
+@ stdcall GetStateFolder(long long ptr ptr) kernelbase.GetStateFolder
+@ stdcall GetSystemAppDataKey(long ptr ptr ptr) kernelbase.GetSystemAppDataKey
+@ stdcall -ret64 GetThreadEnabledXStateFeatures() kernelbase.GetThreadEnabledXStateFeatures
+@ stdcall GetThreadInformation(long long ptr long) kernelbase.GetThreadInformation
+@ stdcall GetThreadSelectedCpuSetMasks(long ptr long ptr) kernelbase.GetThreadSelectedCpuSetMasks
+@ stdcall GetThreadSelectedCpuSets(long ptr long ptr) kernelbase.GetThreadSelectedCpuSets
+@ stdcall GetTimeFormatAWorker(long long ptr str ptr long) kernelbase.GetTimeFormatA
+@ stdcall GetTimeFormatWWorker(long long ptr wstr ptr long) kernelbase.GetTimeFormatW
+@ stdcall InitializeEnclave(long ptr ptr long ptr) kernelbase.InitializeEnclave
+@ stdcall IsIoRingOpSupported(ptr long) kernelbase.IsIoRingOpSupported
+@ stdcall IsProcessCritical(long ptr) kernelbase.IsProcessCritical
+@ stdcall IsUserCetAvailableInEnvironment(long) kernelbase.IsUserCetAvailableInEnvironment
+@ stdcall IsWow64GuestMachineSupported(long ptr) kernelbase.IsWow64GuestMachineSupported
+@ stdcall LoadEnclaveData(long ptr ptr long long ptr long ptr ptr) kernelbase.LoadEnclaveData
+@ stdcall LocalFileTimeToLocalSystemTime(ptr ptr ptr) kernelbase.LocalFileTimeToLocalSystemTime
+@ stdcall LocalSystemTimeToLocalFileTime(ptr ptr ptr) kernelbase.LocalSystemTimeToLocalFileTime
+@ stdcall OfferVirtualMemory(ptr long long) kernelbase.OfferVirtualMemory
+@ stdcall OpenConsoleWStub(wstr long long long) OpenConsoleW
+@ stdcall OpenState() kernelbase.OpenState
+@ stdcall OpenStateExplicit(long wstr) kernelbase.OpenStateExplicit
+@ stdcall PopIoRingCompletion(ptr ptr) kernelbase.PopIoRingCompletion
+@ stdcall PssDuplicateSnapshot(long ptr long ptr long) kernelbase.PssDuplicateSnapshot
+@ stdcall PssWalkMarkerCreate(ptr ptr) kernelbase.PssWalkMarkerCreate
+@ stdcall PssWalkMarkerFree(ptr) kernelbase.PssWalkMarkerFree
+@ stdcall PssWalkMarkerGetPosition(ptr ptr) kernelbase.PssWalkMarkerGetPosition
+@ stdcall PssWalkMarkerRewind(ptr) kernelbase.PssWalkMarkerSeekToBeginning
+@ stdcall PssWalkMarkerSeek(ptr long) kernelbase.PssWalkMarkerSetPosition
+@ stdcall PssWalkMarkerSeekToBeginning(ptr) kernelbase.PssWalkMarkerSeekToBeginning
+@ stdcall PssWalkMarkerSetPosition(ptr long) kernelbase.PssWalkMarkerSetPosition
+@ stdcall PssWalkMarkerTell(ptr ptr) kernelbase.PssWalkMarkerGetPosition
+@ stdcall PssWalkSnapshot(ptr long ptr ptr long) kernelbase.PssWalkSnapshot
+@ stdcall QueryActCtxSettingsWWorker(long ptr wstr wstr ptr long ptr) kernelbase.QueryActCtxSettingsW
+@ stdcall QueryActCtxWWorker(long ptr ptr long ptr long ptr) kernelbase.QueryActCtxW
+@ stdcall QueryIoRingCapabilities(ptr) kernelbase.QueryIoRingCapabilities
+@ stdcall QueryProtectedPolicy(ptr ptr) kernelbase.QueryProtectedPolicy
+@ stdcall QuirkGetData2Worker(ptr ptr) kernelbase.QuirkGetData2
+@ stdcall QuirkGetDataWorker(ptr ptr) kernelbase.QuirkGetData
+@ stdcall QuirkIsEnabled2Worker(ptr ptr ptr) kernelbase.QuirkIsEnabled2
+@ stdcall QuirkIsEnabled3Worker(ptr ptr) kernelbase.QuirkIsEnabled3
+@ stdcall QuirkIsEnabledForPackage2Worker(wstr long long ptr ptr ptr) kernelbase.QuirkIsEnabledForPackage2
+@ stdcall QuirkIsEnabledForPackage3Worker(wstr long ptr ptr ptr) kernelbase.QuirkIsEnabledForPackage3
+@ stdcall QuirkIsEnabledForPackage4Worker(wstr long ptr ptr ptr) kernelbase.QuirkIsEnabledForPackage4
+@ stdcall QuirkIsEnabledForPackageWorker(wstr long ptr ptr) kernelbase.QuirkIsEnabledForPackage
+@ stdcall QuirkIsEnabledForProcessWorker(long ptr ptr) kernelbase.QuirkIsEnabledForProcess
+@ stdcall QuirkIsEnabledWorker(ptr) kernelbase.QuirkIsEnabled
+@ stdcall ReadDirectoryChangesExW(long ptr long long long ptr ptr ptr long) kernelbase.ReadDirectoryChangesExW
+@ stdcall ReclaimVirtualMemory(ptr long) kernelbase.ReclaimVirtualMemory
+@ stdcall RegCopyTreeW(long wstr long) kernelbase.RegCopyTreeW
+@ stdcall RegDisablePredefinedCacheEx() kernelbase.RegDisablePredefinedCacheEx
+@ stdcall RegisterBadMemoryNotification(ptr) kernelbase.RegisterBadMemoryNotification
+@ stdcall ReleaseActCtxWorker(ptr) ntdll.RtlReleaseActivationContext
+@ stdcall ReleasePseudoConsole(ptr) kernelbase.ReleasePseudoConsole
+@ stdcall RemoveDirectory2A(str long) kernelbase.RemoveDirectory2A
+@ stdcall RemoveDirectory2W(wstr long) kernelbase.RemoveDirectory2W
+@ stdcall ResolveDelayLoadsFromDll(ptr str long) kernelbase.ResolveDelayLoadsFromDll
+@ stdcall -arch=x86_64 RtlVirtualUnwind2(long long long ptr ptr ptr ptr ptr ptr ptr ptr ptr) ntdll.RtlVirtualUnwind2
+@ stdcall SetComputerNameEx2W(long long wstr) kernelbase.SetComputerNameEx2W
+@ stdcall SetIoRingCompletionEvent(ptr long) kernelbase.SetIoRingCompletionEvent
+@ stdcall SetProcessDefaultCpuSetMasks(long ptr long) kernelbase.SetProcessDefaultCpuSetMasks
+@ stdcall SetProcessDynamicEHContinuationTargets(long long ptr) kernelbase.SetProcessDynamicEHContinuationTargets
+@ stdcall SetProcessDynamicEnforcedCetCompatibleRanges(long long ptr) kernelbase.SetProcessDynamicEnforcedCetCompatibleRanges
+@ stdcall SetProtectedPolicy(ptr long ptr) kernelbase.SetProtectedPolicy
+@ stdcall SetThreadSelectedCpuSetMasks(long ptr long) kernelbase.SetThreadSelectedCpuSetMasks
+@ stdcall SetThreadpoolWaitEx(ptr long ptr ptr) kernelbase.SetThreadpoolWaitEx
+@ stdcall SetVolumeMountPointWStub(wstr wstr) SetVolumeMountPointW
+@ stdcall SubmitIoRing(ptr long long ptr) kernelbase.SubmitIoRing
+@ stdcall TlsGetValue2(long) kernelbase.TlsGetValue2
+@ stdcall UnregisterBadMemoryNotification(ptr) kernelbase.UnregisterBadMemoryNotification
+@ stdcall WerGetFlagsWorker(long ptr) kernelbase.WerGetFlags
+@ stdcall WerRegisterAdditionalProcess(long long) kernelbase.WerRegisterAdditionalProcess
+@ stdcall WerRegisterAppLocalDump(wstr) kernelbase.WerRegisterAppLocalDump
+@ stdcall WerRegisterExcludedMemoryBlock(ptr long) kernelbase.WerRegisterExcludedMemoryBlock
+@ stdcall WerRegisterFileWorker(wstr long long) kernelbase.WerRegisterFile
+@ stdcall WerRegisterMemoryBlockWorker(ptr long) kernelbase.WerRegisterMemoryBlock
+@ stdcall WerRegisterRuntimeExceptionModuleWorker(wstr ptr) kernelbase.WerRegisterRuntimeExceptionModule
+@ stdcall WerSetFlagsWorker(long) kernelbase.WerSetFlags
+@ stdcall WerUnregisterAdditionalProcess(long) kernelbase.WerUnregisterAdditionalProcess
+@ stdcall WerUnregisterAppLocalDump() kernelbase.WerUnregisterAppLocalDump
+@ stdcall WerUnregisterExcludedMemoryBlock(ptr) kernelbase.WerUnregisterExcludedMemoryBlock
+@ stdcall WerUnregisterFileWorker(wstr) kernelbase.WerUnregisterFile
+@ stdcall WerUnregisterMemoryBlockWorker(ptr) kernelbase.WerUnregisterMemoryBlock
+@ stdcall WerUnregisterRuntimeExceptionModuleWorker(wstr ptr) kernelbase.WerUnregisterRuntimeExceptionModule
+@ stdcall ZombifyActCtxWorker(ptr) kernelbase.ZombifyActCtx

@@ -527,3 +527,70 @@ INT WINAPI GetGeoInfoA(GEOID geoid, GEOTYPE geotype, LPSTR data, int data_len, L
     if (!GetGeoInfoW( geoid, geotype, buffer, ARRAY_SIZE(buffer), lang )) return 0;
     return WideCharToMultiByte( CP_ACP, 0, buffer, -1, data, data_len, NULL, NULL );
 }
+
+
+#ifdef __x86_64__
+/***********************************************************************
+ *           uaw_lstrcmpW   (KERNEL32.@)
+ */
+int WINAPI uaw_lstrcmpW(const WCHAR *s1, const WCHAR *s2)
+{
+    return lstrcmpW(s1, s2);
+}
+
+/***********************************************************************
+ *           uaw_lstrcmpiW   (KERNEL32.@)
+ */
+int WINAPI uaw_lstrcmpiW(const WCHAR *s1, const WCHAR *s2)
+{
+    return lstrcmpiW(s1, s2);
+}
+
+/***********************************************************************
+ *           uaw_lstrlenW   (KERNEL32.@)
+ */
+int WINAPI uaw_lstrlenW(const WCHAR *s)
+{
+    return lstrlenW(s);
+}
+
+/***********************************************************************
+ *           uaw_wcschr   (KERNEL32.@)
+ */
+WCHAR * __cdecl uaw_wcschr(const WCHAR *s, WCHAR c)
+{
+    return wcschr(s, c);
+}
+
+/***********************************************************************
+ *           uaw_wcscpy   (KERNEL32.@)
+ */
+WCHAR * __cdecl uaw_wcscpy(WCHAR *dst, const WCHAR *src)
+{
+    return wcscpy(dst, src);
+}
+
+/***********************************************************************
+ *           uaw_wcsicmp   (KERNEL32.@)
+ */
+int __cdecl uaw_wcsicmp(const WCHAR *s1, const WCHAR *s2)
+{
+    return wcsicmp(s1, s2);
+}
+
+/***********************************************************************
+ *           uaw_wcslen   (KERNEL32.@)
+ */
+size_t __cdecl uaw_wcslen(const WCHAR *s)
+{
+    return wcslen(s);
+}
+
+/***********************************************************************
+ *           uaw_wcsrchr   (KERNEL32.@)
+ */
+WCHAR * __cdecl uaw_wcsrchr(const WCHAR *s, WCHAR c)
+{
+    return wcsrchr(s, c);
+}
+#endif
