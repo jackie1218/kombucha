@@ -903,7 +903,17 @@ static long crt_max_wait = 60000;
 
 void * CDECL _recalloc_crt(void *ptr, size_t count, size_t size)
 {
+#if _MSVCR_VER >= 80
     return _recalloc(ptr, count, size);
+#else
+    size_t total = count * size;
+    if (size && total / size != count)
+    {
+        *_errno() = ENOMEM;
+        return NULL;
+    }
+    return realloc(ptr, total);
+#endif
 }
 
 long CDECL _set_malloc_crt_max_wait(long new_wait)

@@ -37,6 +37,7 @@
 #include "d3d9.h"
 #include "dxva2api.h"
 #include "propsys.h"
+#include "rtworkq.h"
 
 #include "mfplat_private.h"
 
@@ -2025,7 +2026,7 @@ HRESULT WINAPI MFCreateMediaEventResult(IMFMediaEvent *event, IMFAsyncResult **r
     if (!event || !result)
         return E_INVALIDARG;
 
-    return MFCreateAsyncResult((IUnknown *)event, NULL, NULL, result);
+    return RtwqCreateAsyncResult((IUnknown *)event, NULL, NULL, (IRtwqAsyncResult **)result);
 }
 
 HRESULT WINAPI MFCombineSamples(IMFSample *dest, IMFSample *src, DWORD flags, DWORD *combined)

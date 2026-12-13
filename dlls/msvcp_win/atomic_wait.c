@@ -292,12 +292,15 @@ struct tzdb_sys_info * __stdcall __std_tzdb_get_sys_info(const char *tz,
 
     if (tz && tz_len > 0)
     {
+        typedef DWORD (WINAPI *pEnumDynamicTimeZoneInformation_t)(DWORD, PDYNAMIC_TIME_ZONE_INFORMATION);
+        pEnumDynamicTimeZoneInformation_t pEnumDynTz = (pEnumDynamicTimeZoneInformation_t)GetProcAddress(
+                GetModuleHandleW(L"kernelbase.dll"), "EnumDynamicTimeZoneInformation");
         WCHAR tz_w[128];
         int wlen = MultiByteToWideChar(CP_UTF8, 0, tz, (int)tz_len, tz_w, ARRAY_SIZE(tz_w) - 1);
-        if (wlen > 0)
+        if (wlen > 0 && pEnumDynTz)
         {
             tz_w[wlen] = 0;
-            while (!EnumDynamicTimeZoneInformation(idx++, &tzd))
+            while (!pEnumDynTz(idx++, &tzd))
             {
                 if (!wcscmp(tzd.TimeZoneKeyName, tz_w) || !wcscmp(tzd.StandardName, tz_w))
                 {

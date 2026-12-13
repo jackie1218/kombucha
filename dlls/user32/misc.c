@@ -1237,7 +1237,7 @@ UINT WINAPI SetThreadCursorCreationScaling( UINT scaling )
  */
 int WINAPI SetWindowRgnEx( HWND hwnd, HRGN hrgn, DWORD flags )
 {
-    return SetWindowRgn( hwnd, hrgn, (flags & 1) != 0 );
+    return NtUserSetWindowRgn( hwnd, hrgn, (flags & 1) != 0 );
 }
 
 /***********************************************************************
@@ -1258,7 +1258,7 @@ BOOL WINAPI PaintMenuBar( HWND hwnd, HDC hdc, ULONG left, ULONG right, ULONG top
     TRACE( "hwnd %p, hdc %p, left %lu, right %lu, top %lu, active %d\n",
            hwnd, hdc, left, right, top, is_active );
     if (!IsWindow( hwnd )) return FALSE;
-    return DrawMenuBar( hwnd );
+    return NtUserDrawMenuBar( hwnd );
 }
 
 /***********************************************************************

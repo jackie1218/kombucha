@@ -1496,13 +1496,13 @@ void __cdecl kernelbase__exit( int code )
 void __cdecl kernelbase_exit( int code )
 {
     kernelbase__cexit();
-    ExitProcess( (UINT)code );
+    RtlExitUserProcess( (UINT)code );
 }
 
 void __cdecl kernelbase__amsg_exit( int rterrnum )
 {
     WARN( "rterrnum %d\n", rterrnum );
-    ExitProcess( 255 );
+    RtlExitUserProcess( 255 );
 }
 
 int __cdecl kernelbase__purecall( void )

@@ -1057,6 +1057,9 @@ void CDECL __std_exception_destroy(struct __std_exception_data *data)
     data->dofree = 0;
 }
 
+#endif /* _MSVCR_VER>=140 */
+
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 140
 /*********************************************************************
  *  __current_exception (UCRTBASE.@)
  */
@@ -1083,8 +1086,7 @@ int* CDECL __processing_throw(void)
     TRACE("()\n");
     return &msvcrt_get_thread_data()->processing_throw;
 }
-
-#endif /* _MSVCR_VER>=140 */
+#endif /* _MSVCR_VER == 0 || _MSVCR_VER >= 140 */
 
 #ifndef __i386__
 #define DUMP_SCOPE_TABLE(base,table) do { \
@@ -1430,32 +1432,6 @@ void * CDECL __GetPlatformExceptionInfo(int *is_std_exception)
     if (is_std_exception)
         *is_std_exception = 0;
     return NULL;
-}
-
-/*********************************************************************
- *		_is_exception_typeof (UCRTBASE.@)
- */
-int CDECL _is_exception_typeof(const type_info *ti, EXCEPTION_POINTERS *eptrs)
-{
-    EXCEPTION_RECORD *rec;
-    cxx_exception_type *exc_type;
-    uintptr_t base = 0;
-
-    if (!ti || !eptrs || !eptrs->ExceptionRecord)
-        return 0;
-
-    rec = eptrs->ExceptionRecord;
-    if (!is_cxx_exception(rec))
-        return 0;
-
-    exc_type = (cxx_exception_type *)rec->ExceptionInformation[2];
-    if (!exc_type)
-        return 0;
-#ifdef CXX_USE_RVA
-    if (rec->NumberParameters >= 4)
-        base = rec->ExceptionInformation[3];
-#endif
-    return find_caught_type(exc_type, base, ti, 0) != NULL;
 }
 
 /*********************************************************************

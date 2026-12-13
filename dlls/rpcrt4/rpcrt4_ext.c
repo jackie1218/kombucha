@@ -362,16 +362,6 @@ void RPC_ENTRY NdrRpcSmClientFree(void *node)
     RpcSsFree(node);
 }
 
-void RPC_ENTRY NdrRpcSmSetClientToOsf(PMIDL_STUB_MESSAGE stub_msg)
-{
-    TRACE("(%p)\n", stub_msg);
-    if (stub_msg)
-    {
-        stub_msg->pfnAllocate = NdrRpcSmClientAllocate;
-        stub_msg->pfnFree = NdrRpcSmClientFree;
-    }
-}
-
 void * RPC_ENTRY NdrRpcSsDefaultAllocate(size_t size)
 {
     return default_rpcss_alloc(size);
@@ -886,13 +876,6 @@ RPC_STATUS RPC_ENTRY I_RpcFixTransferSyntax(PRPC_MESSAGE msg)
 /* =========================================================================
  * Public Rpc* Server, Binding, Mgmt, Error, Auth, and InterfaceGroup APIs
  * ========================================================================= */
-
-HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **ppv)
-{
-    TRACE("(%s, %s, %p)\n", debugstr_guid(clsid), debugstr_guid(riid), ppv);
-    if (ppv) *ppv = NULL;
-    return CLASS_E_CLASSNOTAVAILABLE;
-}
 
 RPC_STATUS RPC_ENTRY RpcAsyncRegisterInfo(PRPC_ASYNC_STATE async)
 {
