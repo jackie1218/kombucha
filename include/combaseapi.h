@@ -54,8 +54,25 @@ enum AgileReferenceOptions
     AGILEREFERENCE_DELAYEDMARSHAL
 };
 
+typedef enum tagCWMO_FLAGS
+{
+    CWMO_DEFAULT                  = 0x00000000,
+    CWMO_DISPATCH_CALLS           = 0x00000001,
+    CWMO_DISPATCH_WINDOW_MESSAGES = 0x00000002
+} CWMO_FLAGS;
+
+#define CWMO_MAX_HANDLES 56
+
+typedef struct CO_DEVICE_CATALOG_COOKIE__ *CO_DEVICE_CATALOG_COOKIE;
+
+HRESULT WINAPI CoAllowUnmarshalerCLSID(REFCLSID clsid);
 HRESULT WINAPI CoDecodeProxy(DWORD client_pid, UINT64 proxy_addr, ServerInformation *server_info);
+HRESULT WINAPI CoGetProcessIdentifier(GUID *guid);
 HRESULT WINAPI CoRegisterActivationFilter(IActivationFilter *filter);
+HRESULT WINAPI CoRegisterDeviceCatalog(PCWSTR device_instance_id, CO_DEVICE_CATALOG_COOKIE *cookie);
+HRESULT WINAPI CoRevokeDeviceCatalog(CO_DEVICE_CATALOG_COOKIE cookie);
+HRESULT WINAPI CoWaitForMultipleObjects(DWORD flags, DWORD timeout, ULONG handle_count,
+        const HANDLE *handles, LPDWORD index);
 HRESULT WINAPI RoGetAgileReference(enum AgileReferenceOptions options, REFIID riid, IUnknown *obj, IAgileReference **agile_reference);
 
 #ifdef __cplusplus

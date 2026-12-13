@@ -1642,6 +1642,27 @@ RpcBindingServerFromClient(RPC_BINDING_HANDLE ClientBinding, RPC_BINDING_HANDLE*
 }
 
 /***********************************************************************
+ *             I_RpcBindingIsClientLocal (RPCRT4.@)
+ */
+RPC_STATUS RPC_ENTRY I_RpcBindingIsClientLocal(RPC_BINDING_HANDLE BindingHandle, unsigned int *ClientLocalFlag)
+{
+    RpcBinding *bind = BindingHandle;
+
+    TRACE("(%p, %p)\n", BindingHandle, ClientLocalFlag);
+
+    if (!ClientLocalFlag)
+        return RPC_S_INVALID_ARG;
+
+    if (!bind)
+        bind = I_RpcGetCurrentCallHandle();
+    if (!bind)
+        return RPC_S_NO_CALL_ACTIVE;
+
+    *ClientLocalFlag = (bind->Protseq && !stricmp(bind->Protseq, "ncalrpc")) ? 1 : 0;
+    return RPC_S_OK;
+}
+
+/***********************************************************************
  *             RpcBindingSetAuthInfoExA (RPCRT4.@)
  */
 RPCRTAPI RPC_STATUS RPC_ENTRY
