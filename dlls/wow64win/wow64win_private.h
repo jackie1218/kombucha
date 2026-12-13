@@ -23,6 +23,7 @@
 
 #include "../win32u/win32syscalls.h"
 #include "ntuser.h"
+#include "../win32u/win32u_syscalls.h"
 
 #define SYSCALL_ENTRY(id,name,_args) extern NTSTATUS WINAPI wow64_ ## name( UINT *args );
 ALL_SYSCALLS32

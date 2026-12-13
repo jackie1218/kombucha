@@ -5,6 +5,12 @@ ENABLE_ARCHS = aarch64 x86_64
 EXTRADLLFLAGS = -nodefaultlibs
 
 SOURCES = \
+	dcomp.c \
+	dxgk.c \
 	gdi.c \
+	gdi_ext.c \
+	mit_rim.c \
 	syscall.c \
-	user.c
+	user.c \
+	user_ext.c \
+	user_ext2.c

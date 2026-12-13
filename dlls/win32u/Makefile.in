@@ -19,6 +19,7 @@ SOURCES = \
 	d3dkmt.c \
 	dc.c \
 	dce.c \
+	dcomp.c \
 	defwnd.c \
 	dib.c \
 	dibdrv/bitblt.c \
@@ -27,9 +28,11 @@ SOURCES = \
 	dibdrv/objects.c \
 	dibdrv/primitives.c \
 	driver.c \
+	dxgk.c \
 	emfdrv.c \
 	font.c \
 	freetype.c \
+	gdi_ext.c \
 	gdiobj.c \
 	hook.c \
 	imm.c \
@@ -38,6 +41,7 @@ SOURCES = \
 	mapping.c \
 	menu.c \
 	message.c \
+	mit_rim.c \
 	opengl.c \
 	opentype.c \
 	painting.c \
@@ -52,6 +56,8 @@ SOURCES = \
 	syscall.c \
 	sysparams.c \
 	systray.c \
+	user_ext.c \
+	user_ext2.c \
 	vertical.c \
 	vulkan.c \
 	window.c \

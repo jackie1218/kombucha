@@ -25,6 +25,7 @@
 #include "winbase.h"
 #include "ntgdi.h"
 #include "ntuser.h"
+#include "win32u_syscalls.h"
 #include "rtlsupportapi.h"
 #include "wine/unixlib.h"
 #include "wine/asm.h"
@@ -3211,6 +3212,8 @@ DWORD SYSCALL_API NtGdiSetFontEnumeration( DWORD flags )
 {
     SYSCALL_FUNC( NtGdiSetFontEnumeration );
 }
+
+#include "win32u_arm64ec.h"
 
 #ifdef ALL_SYSCALL_STUBS
 #define SYSCALL_STUB(name) NTSTATUS SYSCALL_API name(void) { SYSCALL_FUNC( name ); }
