@@ -120,9 +120,10 @@ BOOL WINAPI I_CryptFindLruEntryData(DWORD unk0, DWORD unk1, DWORD unk2)
     return FALSE;
 }
 
-BOOL WINAPI I_CryptCreateLruEntry(HLRUCACHE h, DWORD unk0, DWORD unk1)
+BOOL WINAPI I_CryptCreateLruEntry(HLRUCACHE h, PCRYPT_DATA_BLOB data, LPVOID pv_data, void **out)
 {
-    FIXME("(%p, %08lx, %08lx): stub!\n", h, unk0, unk1);
+    FIXME("(%p, %p, %p, %p): stub!\n", h, data, pv_data, out);
+    if (out) *out = NULL;
     return FALSE;
 }
 
@@ -155,6 +156,12 @@ VOID WINAPI CryptMemFree(LPVOID pv)
 
 DWORD WINAPI I_CryptAllocTls(void)
 {
+    return TlsAlloc();
+}
+
+DWORD WINAPI I_CryptAllocTlsEx(DWORD flags)
+{
+    TRACE("(%#lx)\n", flags);
     return TlsAlloc();
 }
 

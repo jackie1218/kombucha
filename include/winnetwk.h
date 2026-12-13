@@ -377,8 +377,8 @@ typedef struct {
 DWORD WINAPI MultinetGetConnectionPerformanceA(LPNETRESOURCEA,LPNETCONNECTINFOSTRUCT);
 DWORD WINAPI MultinetGetConnectionPerformanceW(LPNETRESOURCEW,LPNETCONNECTINFOSTRUCT);
 #define      MultinetGetConnectionPerformance WINELIB_NAME_AW(MultinetGetConnectionPerformance)
-DWORD WINAPI MultinetGetErrorTextA(DWORD,DWORD,DWORD);
-DWORD WINAPI MultinetGetErrorTextW(DWORD,DWORD,DWORD);
+DWORD WINAPI MultinetGetErrorTextA(LPSTR,LPDWORD,LPSTR,LPDWORD);
+DWORD WINAPI MultinetGetErrorTextW(LPWSTR,LPDWORD,LPWSTR,LPDWORD);
 #define      MultinetGetErrorText WINELIB_NAME_AW(MultinetGetErrorText)
 
 /*

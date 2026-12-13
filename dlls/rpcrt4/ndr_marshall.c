@@ -834,7 +834,7 @@ static void PointerMarshall(PMIDL_STUB_MESSAGE pStubMsg,
     break;
   case FC_FP:
     pointer_needs_marshaling = !NdrFullPointerQueryPointer(
-      pStubMsg->FullPtrXlatTables, Pointer, 1, &pointer_id);
+      pStubMsg->FullPtrXlatTables, Pointer, (unsigned char *)desc, 1, &pointer_id);
     TRACE("writing 0x%08lx to buffer\n", pointer_id);
     NDR_LOCAL_UINT32_WRITE(Buffer, pointer_id);
     break;
@@ -921,7 +921,7 @@ static void PointerUnmarshall(PMIDL_STUB_MESSAGE pStubMsg,
     pointer_id = NDR_LOCAL_UINT32_READ(Buffer);
     TRACE("pointer_id is 0x%08lx\n", pointer_id);
     pointer_needs_unmarshaling = !NdrFullPointerQueryRefId(
-      pStubMsg->FullPtrXlatTables, pointer_id, 1, (void **)pPointer);
+      pStubMsg->FullPtrXlatTables, pointer_id, 1, (void **)pPointer, NULL);
     break;
   default:
     FIXME("unhandled ptr type=%02x\n", type);
@@ -979,7 +979,7 @@ static void PointerUnmarshall(PMIDL_STUB_MESSAGE pStubMsg,
 
     if (type == FC_FP)
       NdrFullPointerInsertRefId(pStubMsg->FullPtrXlatTables, pointer_id,
-                                *pPointer);
+                                (unsigned char *)desc, *pPointer);
   }
 
   TRACE("pointer=%p\n", *pPointer);
@@ -1020,7 +1020,7 @@ static void PointerBufferSize(PMIDL_STUB_MESSAGE pStubMsg,
     break;
   case FC_FP:
     pointer_needs_sizing = !NdrFullPointerQueryPointer(
-      pStubMsg->FullPtrXlatTables, Pointer, 0, &pointer_id);
+      pStubMsg->FullPtrXlatTables, Pointer, (unsigned char *)desc, 0, &pointer_id);
     if (!pointer_needs_sizing)
       return;
     break;
@@ -1077,7 +1077,7 @@ static ULONG PointerMemorySize(PMIDL_STUB_MESSAGE pStubMsg,
     pointer_id = NDR_LOCAL_UINT32_READ(Buffer);
     TRACE("pointer_id is 0x%08lx\n", pointer_id);
     pointer_needs_sizing = !NdrFullPointerQueryRefId(
-      pStubMsg->FullPtrXlatTables, pointer_id, 1, &pointer);
+      pStubMsg->FullPtrXlatTables, pointer_id, 1, &pointer, NULL);
     break;
   }
   default:

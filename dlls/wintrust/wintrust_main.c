@@ -39,121 +39,26 @@ WINE_DEFAULT_DEBUG_CHANNEL(wintrust);
 /***********************************************************************
  *		TrustIsCertificateSelfSigned (WINTRUST.@)
  */
-BOOL WINAPI TrustIsCertificateSelfSigned( PCCERT_CONTEXT cert )
+BOOL WINAPI TrustIsCertificateSelfSigned( PCCERT_CONTEXT cert, DWORD encoding, DWORD flags )
 {
-    PCERT_EXTENSION ext;
-    DWORD size;
-    BOOL ret;
+    DWORD verify_flags = CERT_STORE_SIGNATURE_FLAG;
 
-    TRACE("%p\n", cert);
-    if ((ext = CertFindExtension(szOID_AUTHORITY_KEY_IDENTIFIER2,
-     cert->pCertInfo->cExtension, cert->pCertInfo->rgExtension)))
+    TRACE("(%p, %#lx, %#lx)\n", cert, encoding, flags);
+
+    if (!cert || flags)
     {
-        CERT_AUTHORITY_KEY_ID2_INFO *info;
-
-        ret = CryptDecodeObjectEx(cert->dwCertEncodingType,
-         X509_AUTHORITY_KEY_ID2, ext->Value.pbData, ext->Value.cbData,
-         CRYPT_DECODE_ALLOC_FLAG | CRYPT_DECODE_NOCOPY_FLAG, NULL,
-         &info, &size);
-        if (ret)
-        {
-            if (info->AuthorityCertIssuer.cAltEntry &&
-             info->AuthorityCertSerialNumber.cbData)
-            {
-                PCERT_ALT_NAME_ENTRY directoryName = NULL;
-                DWORD i;
-
-                for (i = 0; !directoryName &&
-                 i < info->AuthorityCertIssuer.cAltEntry; i++)
-                    if (info->AuthorityCertIssuer.rgAltEntry[i].dwAltNameChoice
-                     == CERT_ALT_NAME_DIRECTORY_NAME)
-                        directoryName =
-                         &info->AuthorityCertIssuer.rgAltEntry[i];
-                if (directoryName)
-                {
-                    ret = CertCompareCertificateName(cert->dwCertEncodingType,
-                     &directoryName->DirectoryName, &cert->pCertInfo->Issuer)
-                     && CertCompareIntegerBlob(&info->AuthorityCertSerialNumber,
-                     &cert->pCertInfo->SerialNumber);
-                }
-                else
-                {
-                    FIXME("no supported name type in authority key id2\n");
-                    ret = FALSE;
-                }
-            }
-            else if (info->KeyId.cbData)
-            {
-                ret = CertGetCertificateContextProperty(cert,
-                 CERT_KEY_IDENTIFIER_PROP_ID, NULL, &size);
-                if (ret && size == info->KeyId.cbData)
-                {
-                    LPBYTE buf = CryptMemAlloc(size);
-
-                    if (buf)
-                    {
-                        CertGetCertificateContextProperty(cert,
-                         CERT_KEY_IDENTIFIER_PROP_ID, buf, &size);
-                        ret = !memcmp(buf, info->KeyId.pbData, size);
-                        CryptMemFree(buf);
-                    }
-                    else
-                        ret = FALSE;
-                }
-                else
-                    ret = FALSE;
-            }
-            LocalFree(info);
-        }
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
     }
-    else if ((ext = CertFindExtension(szOID_AUTHORITY_KEY_IDENTIFIER,
-     cert->pCertInfo->cExtension, cert->pCertInfo->rgExtension)))
-    {
-        CERT_AUTHORITY_KEY_ID_INFO *info;
 
-        ret = CryptDecodeObjectEx(cert->dwCertEncodingType,
-         X509_AUTHORITY_KEY_ID, ext->Value.pbData, ext->Value.cbData,
-         CRYPT_DECODE_ALLOC_FLAG | CRYPT_DECODE_NOCOPY_FLAG, NULL,
-         &info, &size);
-        if (ret)
-        {
-            if (info->CertIssuer.cbData && info->CertSerialNumber.cbData)
-            {
-                ret = CertCompareCertificateName(cert->dwCertEncodingType,
-                 &info->CertIssuer, &cert->pCertInfo->Issuer) &&
-                 CertCompareIntegerBlob(&info->CertSerialNumber,
-                 &cert->pCertInfo->SerialNumber);
-            }
-            else if (info->KeyId.cbData)
-            {
-                ret = CertGetCertificateContextProperty(cert,
-                 CERT_KEY_IDENTIFIER_PROP_ID, NULL, &size);
-                if (ret && size == info->KeyId.cbData)
-                {
-                    LPBYTE buf = CryptMemAlloc(size);
+    if (!CertCompareCertificateName(encoding, &cert->pCertInfo->Issuer,
+     &cert->pCertInfo->Subject))
+        return FALSE;
 
-                    if (buf)
-                    {
-                        CertGetCertificateContextProperty(cert,
-                         CERT_KEY_IDENTIFIER_PROP_ID, buf, &size);
-                        ret = !memcmp(buf, info->KeyId.pbData, size);
-                        CryptMemFree(buf);
-                    }
-                    else
-                        ret = FALSE;
-                }
-                else
-                    ret = FALSE;
-            }
-            else
-                ret = FALSE;
-            LocalFree(info);
-        }
-    }
-    else
-        ret = CertCompareCertificateName(cert->dwCertEncodingType,
-         &cert->pCertInfo->Subject, &cert->pCertInfo->Issuer);
-    return ret;
+    if (!CertVerifySubjectCertificateContext(cert, cert, &verify_flags))
+        return FALSE;
+
+    return !(verify_flags & CERT_STORE_SIGNATURE_FLAG);
 }
 
 typedef HRESULT (WINAPI *wintrust_step_func)(CRYPT_PROVIDER_DATA *data);
@@ -1291,4 +1196,28 @@ HRESULT WINAPI FindCertsByIssuer(PCERT_CHAIN pCertChains, DWORD *pcbCertChains,
      pcCertChains, pbEncodedIssuerName, cbEncodedIssuerName,
      debugstr_w(pwszPurpose), dwKeySpec);
     return E_FAIL;
+}
+
+static BOOL default_include_pe_page_hashes;
+
+/***********************************************************************
+ *              WintrustSetDefaultIncludePEPageHashes (WINTRUST.@)
+ */
+void WINAPI WintrustSetDefaultIncludePEPageHashes(BOOL include)
+{
+    TRACE("(%d)\n", include);
+    default_include_pe_page_hashes = include;
+}
+
+/***********************************************************************
+ *              WTHelperCertIsSelfSigned (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperCertIsSelfSigned(DWORD encoding, CERT_INFO *cert)
+{
+    TRACE("(%#lx, %p)\n", encoding, cert);
+
+    if (!cert)
+        return FALSE;
+
+    return CertCompareCertificateName(encoding, &cert->Issuer, &cert->Subject);
 }

@@ -23,7 +23,7 @@
 @ stdcall I_RpcAsyncSetHandle(ptr ptr)
 @ stub I_RpcBCacheAllocate
 @ stub I_RpcBCacheFree
-@ stub I_RpcBindingCopy
+@ stdcall I_RpcBindingCopy(ptr ptr) RpcBindingCopy
 @ stub I_RpcBindingInqConnId
 @ stub I_RpcBindingInqDynamicEndPoint
 @ stub I_RpcBindingInqDynamicEndPointA
@@ -32,7 +32,7 @@
 @ stub I_RpcBindingInqSecurityContext
 @ stdcall I_RpcBindingInqTransportType(ptr ptr)
 @ stub I_RpcBindingInqWireIdForSnego
-@ stub I_RpcBindingIsClientLocal
+@ stdcall I_RpcBindingIsClientLocal(ptr ptr)
 # 9x version of I_RpcBindingSetAsync has 3 arguments, not 2
 @ stdcall I_RpcBindingSetAsync(ptr ptr)
 @ stub I_RpcBindingToStaticStringBindingW
@@ -48,7 +48,7 @@
 @ stdcall I_RpcGetBuffer(ptr)
 @ stub I_RpcGetBufferWithObject
 @ stdcall I_RpcGetCurrentCallHandle()
-@ stub I_RpcGetExtendedError
+@ stdcall I_RpcGetExtendedError()
 @ stub I_RpcIfInqTransferSyntaxes
 @ stub I_RpcLogEvent
 @ stdcall I_RpcMapWin32Status(long)
@@ -62,7 +62,7 @@
 @ stub I_RpcPauseExecution
 @ stub I_RpcProxyNewConnection
 @ stub I_RpcReallocPipeBuffer
-@ stdcall I_RpcReceive(ptr)
+@ stdcall I_RpcReceive(ptr long)
 @ stub I_RpcRequestMutex
 @ stdcall I_RpcSend(ptr)
 @ stdcall I_RpcSendReceive(ptr)
@@ -192,9 +192,9 @@
 @ stdcall NdrFixedArrayUnmarshall(ptr ptr ptr long)
 @ stdcall NdrFreeBuffer(ptr)
 @ stdcall NdrFullPointerFree(ptr ptr)
-@ stdcall NdrFullPointerInsertRefId(ptr long ptr)
-@ stdcall NdrFullPointerQueryPointer(ptr ptr long ptr)
-@ stdcall NdrFullPointerQueryRefId(ptr long long ptr)
+@ stdcall NdrFullPointerInsertRefId(ptr long ptr ptr)
+@ stdcall NdrFullPointerQueryPointer(ptr ptr ptr long ptr)
+@ stdcall NdrFullPointerQueryRefId(ptr long long ptr ptr)
 @ stdcall NdrFullPointerXlatFree(ptr)
 @ stdcall NdrFullPointerXlatInit(long long) 
 @ stdcall NdrGetBuffer(ptr long ptr)
@@ -441,7 +441,7 @@
 @ stdcall RpcServerRegisterIf3(ptr ptr ptr long long long ptr ptr)
 @ stdcall RpcServerRegisterIf(ptr ptr ptr)
 @ stdcall RpcServerRegisterIfEx(ptr ptr ptr long long ptr)
-@ stub RpcServerTestCancel
+@ stdcall RpcServerTestCancel(ptr)
 @ stdcall RpcServerUnregisterIf(ptr ptr long)
 @ stdcall RpcServerUnregisterIfEx(ptr ptr long)
 @ stub RpcServerUseAllProtseqs
@@ -460,7 +460,7 @@
 @ stub RpcServerUseProtseqIfExW
 @ stub RpcServerUseProtseqIfW
 @ stdcall RpcServerUseProtseqW(wstr long ptr)
-@ stub RpcServerYield
+@ stdcall RpcServerYield()
 @ stub RpcSmAllocate
 @ stub RpcSmClientFree
 @ stdcall RpcSmDestroyClientContext(ptr)
@@ -490,7 +490,7 @@
 @ stdcall RpcStringBindingParseW(wstr ptr ptr ptr ptr ptr)
 @ stdcall RpcStringFreeA(ptr)
 @ stdcall RpcStringFreeW(ptr)
-@ stub RpcTestCancel
+@ stdcall RpcTestCancel()
 @ stub RpcUserFree
 @ stub SimpleTypeAlignment
 @ stub SimpleTypeBufferSize

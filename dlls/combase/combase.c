@@ -2261,6 +2261,94 @@ HRESULT WINAPI CoWaitForMultipleHandles(DWORD flags, DWORD timeout, ULONG handle
     return hr;
 }
 
+/***********************************************************************
+ *           CoWaitForMultipleObjects    (combase.@)
+ */
+HRESULT WINAPI CoWaitForMultipleObjects(DWORD flags, DWORD timeout, ULONG handle_count,
+        const HANDLE *handles, LPDWORD index)
+{
+    DWORD cowait_flags;
+
+    TRACE("(%#lx, %#lx, %lu, %p, %p)\n", flags, timeout, handle_count, handles, index);
+
+    if (!index)
+        return E_INVALIDARG;
+
+    *index = 0;
+
+    if ((flags & ~(CWMO_DISPATCH_CALLS | CWMO_DISPATCH_WINDOW_MESSAGES)) ||
+            handle_count > CWMO_MAX_HANDLES)
+        return E_INVALIDARG;
+
+    cowait_flags = COWAIT_INPUTAVAILABLE;
+    if (flags & CWMO_DISPATCH_CALLS)
+        cowait_flags |= 0x8;  /* COWAIT_DISPATCH_CALLS */
+    if (flags & CWMO_DISPATCH_WINDOW_MESSAGES)
+        cowait_flags |= 0x10; /* COWAIT_DISPATCH_WINDOW_MESSAGES */
+
+    return CoWaitForMultipleHandles(cowait_flags, timeout, handle_count, (HANDLE *)handles, index);
+}
+
+static INIT_ONCE process_id_once = INIT_ONCE_STATIC_INIT;
+static GUID process_identifier;
+
+static BOOL CALLBACK init_process_identifier(INIT_ONCE *once, void *param, void **ctx)
+{
+    CoCreateGuid(&process_identifier);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           CoGetProcessIdentifier    (combase.@)
+ */
+HRESULT WINAPI CoGetProcessIdentifier(GUID *guid)
+{
+    TRACE("(%p)\n", guid);
+
+    if (!guid)
+        return E_INVALIDARG;
+
+    InitOnceExecuteOnce(&process_id_once, init_process_identifier, NULL, NULL);
+    *guid = process_identifier;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           CoAllowUnmarshalerCLSID    (combase.@)
+ */
+HRESULT WINAPI CoAllowUnmarshalerCLSID(REFCLSID clsid)
+{
+    FIXME("(%s): semi-stub\n", debugstr_guid(clsid));
+
+    if (!clsid)
+        return E_INVALIDARG;
+
+    return S_OK;
+}
+
+/***********************************************************************
+ *           CoRegisterDeviceCatalog    (combase.@)
+ */
+HRESULT WINAPI CoRegisterDeviceCatalog(PCWSTR device_instance_id, CO_DEVICE_CATALOG_COOKIE *cookie)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(device_instance_id), cookie);
+
+    if (!device_instance_id || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = (CO_DEVICE_CATALOG_COOKIE)(ULONG_PTR)1;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           CoRevokeDeviceCatalog    (combase.@)
+ */
+HRESULT WINAPI CoRevokeDeviceCatalog(CO_DEVICE_CATALOG_COOKIE cookie)
+{
+    FIXME("(%p): stub\n", cookie);
+    return S_OK;
+}
+
 /******************************************************************************
  *            CoRegisterMessageFilter        (combase.@)
  */

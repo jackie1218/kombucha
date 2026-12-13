@@ -45,9 +45,9 @@ BOOL WINAPI ApphelpCheckInstallShieldPackage( void* ptr, LPCWSTR path )
     return TRUE;
 }
 
-BOOL WINAPI ApphelpCheckMsiPackage( void* ptr, LPCWSTR path )
+BOOL WINAPI ApphelpCheckMsiPackage( GUID *db_guid, GUID *id_guid, DWORD flags, BOOL no_ui )
 {
-    FIXME("stub: %p %s\n", ptr, debugstr_w(path));
+    FIXME("stub: %s %s %#lx %d\n", debugstr_guid(db_guid), debugstr_guid(id_guid), flags, no_ui);
     return TRUE;
 }
 

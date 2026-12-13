@@ -448,26 +448,27 @@ ULONG WINAPI MNLS_lstrcpyW(LPWSTR lpszDest, LPCWSTR lpszSrc)
 }
 
 /*************************************************************************
- * MNLS_CompareStringW@12 (MAPI32.65)
+ * MNLS_CompareStringW@24 (MAPI32.65)
  *
  * Compare two Unicode strings.
- *
- * PARAMS
- *  dwCp      [I] Code page for the comparison
- *  lpszLeft  [I] First string to compare
- *  lpszRight [I] Second string to compare
- *
- * RETURNS
- *  CSTR_LESS_THAN, CSTR_EQUAL or CSTR_GREATER_THAN, indicating that
- *  lpszLeft is less than, the same, or greater than lpszRight.
  */
-INT WINAPI MNLS_CompareStringW(DWORD dwCp, LPCWSTR lpszLeft, LPCWSTR lpszRight)
+INT WINAPI MNLS_CompareStringW(LCID lcid, DWORD flags, LPCWSTR lpszLeft, int cchLeft,
+                               LPCWSTR lpszRight, int cchRight)
 {
-    INT ret;
+    TRACE("(0x%08lx, 0x%08lx, %s, %d, %s, %d)\n", lcid, flags,
+          debugstr_wn(lpszLeft, cchLeft), cchLeft, debugstr_wn(lpszRight, cchRight), cchRight);
+    return CompareStringW(lcid, flags, lpszLeft, cchLeft, lpszRight, cchRight);
+}
 
-    TRACE("0x%08lx,%s,%s\n", dwCp, debugstr_w(lpszLeft), debugstr_w(lpszRight));
-    ret = MNLS_lstrcmpW(lpszLeft, lpszRight);
-    return ret < 0 ? CSTR_LESS_THAN : ret ? CSTR_GREATER_THAN : CSTR_EQUAL;
+/*************************************************************************
+ * SzFindLastCh@8 (MAPI32.131)
+ *
+ * Find the last occurrence of a character in a string.
+ */
+LPSTR WINAPI MAPI32_SzFindLastCh(LPCSTR lpsz, USHORT ch)
+{
+    TRACE("(%s, 0x%04x)\n", debugstr_a(lpsz), ch);
+    return StrRChrA(lpsz, NULL, ch);
 }
 
 /**************************************************************************

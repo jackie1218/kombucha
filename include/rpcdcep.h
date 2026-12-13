@@ -150,7 +150,7 @@ RPCRTAPI RPC_STATUS RPC_ENTRY
 RPCRTAPI RPC_STATUS RPC_ENTRY
   I_RpcSend( RPC_MESSAGE* Message );
 RPCRTAPI RPC_STATUS RPC_ENTRY
-  I_RpcReceive( RPC_MESSAGE* Message );
+  I_RpcReceive( RPC_MESSAGE* Message, unsigned int Size );
 
 RPCRTAPI void RPC_ENTRY
   I_RpcFree( void* Object );

@@ -1,4 +1,4 @@
-@ stdcall D3D11CoreCreateDevice(ptr ptr long ptr long ptr)
+@ stdcall D3D11CoreCreateDevice(ptr ptr long ptr long ptr long long ptr ptr)
 @ stub D3D11CoreCreateLayeredDevice
 @ stub D3D11CoreGetLayeredDeviceSize
 @ stdcall D3D11CoreRegisterLayers()
@@ -7,15 +7,15 @@
 @ stdcall D3D11On12CreateDevice(ptr long ptr long ptr long long ptr ptr ptr)
 @ stdcall D3DKMTCheckVidPnExclusiveOwnership(ptr) gdi32.D3DKMTCheckVidPnExclusiveOwnership
 @ stdcall D3DKMTCloseAdapter(ptr) gdi32.D3DKMTCloseAdapter
-@ stub D3DKMTCreateAllocation
+@ stdcall D3DKMTCreateAllocation(ptr) gdi32.D3DKMTCreateAllocation
 @ stub D3DKMTCreateContext
 @ stdcall D3DKMTCreateDevice(ptr) gdi32.D3DKMTCreateDevice
-@ stub D3DKMTCreateSynchronizationObject
-@ stub D3DKMTDestroyAllocation
+@ stdcall D3DKMTCreateSynchronizationObject(ptr) gdi32.D3DKMTCreateSynchronizationObject
+@ stdcall D3DKMTDestroyAllocation(ptr) gdi32.D3DKMTDestroyAllocation
 @ stub D3DKMTDestroyContext
 @ stdcall D3DKMTDestroyDevice(ptr) gdi32.D3DKMTDestroyDevice
-@ stub D3DKMTDestroySynchronizationObject
-@ stub D3DKMTEscape
+@ stdcall D3DKMTDestroySynchronizationObject(ptr) gdi32.D3DKMTDestroySynchronizationObject
+@ stdcall D3DKMTEscape(ptr) gdi32.D3DKMTEscape
 @ stub D3DKMTGetContextSchedulingPriority
 @ stub D3DKMTGetDeviceState
 @ stub D3DKMTGetDisplayModeList
@@ -24,12 +24,12 @@
 @ stub D3DKMTGetSharedPrimaryHandle
 @ stub D3DKMTLock
 @ stdcall D3DKMTOpenAdapterFromGdiDisplayName(ptr) gdi32.D3DKMTOpenAdapterFromGdiDisplayName
-@ stub D3DKMTOpenAdapterFromHdc
-@ stub D3DKMTOpenResource
+@ stdcall D3DKMTOpenAdapterFromHdc(ptr) gdi32.D3DKMTOpenAdapterFromHdc
+@ stdcall D3DKMTOpenResource(ptr) gdi32.D3DKMTOpenResource
 @ stub D3DKMTPresent
 @ stdcall D3DKMTQueryAdapterInfo(ptr) gdi32.D3DKMTQueryAdapterInfo
 @ stub D3DKMTQueryAllocationResidency
-@ stub D3DKMTQueryResourceInfo
+@ stdcall D3DKMTQueryResourceInfo(ptr) gdi32.D3DKMTQueryResourceInfo
 @ stub D3DKMTRender
 @ stub D3DKMTSetAllocationPriority
 @ stub D3DKMTSetContextSchedulingPriority
@@ -43,3 +43,8 @@
 @ stub D3DKMTWaitForVerticalBlankEvent
 @ stub OpenAdapter10
 @ stub OpenAdapter10_2
+@ stdcall D3DPerformance_BeginEvent(ptr wstr)
+@ stdcall D3DPerformance_EndEvent(ptr)
+@ stdcall D3DPerformance_GetStatus(ptr)
+@ stdcall D3DPerformance_SetMarker(ptr wstr)
+@ stdcall EnableFeatureLevelUpgrade()

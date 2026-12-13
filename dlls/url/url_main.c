@@ -97,9 +97,9 @@ void WINAPI OpenURLA(HWND hwnd, HINSTANCE inst, LPCSTR cmdline, INT show)
  *
  */
 
-HRESULT WINAPI TelnetProtocolHandlerA(HWND hWnd, LPSTR lpStr)
+HRESULT WINAPI TelnetProtocolHandlerA(HWND hWnd, HINSTANCE hInst, LPSTR lpStr, int nShowCmd)
 {
-    FIXME("(%p, %p): stub!\n",hWnd,lpStr);
+    FIXME("(%p, %p, %s, %d): stub!\n", hWnd, hInst, debugstr_a(lpStr), nShowCmd);
 
     return E_NOTIMPL;
 }

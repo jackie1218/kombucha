@@ -2334,20 +2334,23 @@ HRESULT WINAPI DismAddDriver(DismSession Session, PCWSTR DriverPath, BOOL ForceU
     return E_NOTIMPL;
 }
 
-HRESULT WINAPI DismAddLanguage(DismSession Session, PCWSTR Path, HANDLE CancelEvent,
-                               DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+HRESULT WINAPI DismAddLanguage(DismSession Session, PCWSTR LanguageName, DWORD Flags,
+                               BOOL LimitAccess, PCWSTR *SourcePaths, UINT SourcePathCount,
+                               HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
 {
     HRESULT hr = check_initialized();
     if (FAILED(hr)) return hr;
-    FIXME("(%u, %s) stub\n", Session, debugstr_w(Path));
+    FIXME("(%u, %s, %#lx, %d, %p, %u) stub\n", Session, debugstr_w(LanguageName),
+          Flags, LimitAccess, SourcePaths, SourcePathCount);
     return E_NOTIMPL;
 }
 
 HRESULT WINAPI DismAddProvisionedAppxPackage(DismSession Session, PCWSTR AppPath,
                                              PCWSTR *DependencyPackages, UINT DependencyPackageCount,
-                                             PCWSTR OptionalPackagePath, PCWSTR LicensePath,
+                                             PCWSTR *OptionalPackagePaths, UINT OptionalPackageCount,
+                                             PCWSTR *LicensePaths, UINT LicensePathCount,
                                              BOOL SkipLicense, PCWSTR CustomDataPath, PCWSTR Regions,
-                                             PCWSTR StubPackageOption, BOOL Reserved)
+                                             UINT StubPackageOption)
 {
     HRESULT hr = check_initialized();
     if (FAILED(hr)) return hr;
@@ -2488,10 +2491,12 @@ HRESULT WINAPI DismMountImage(PCWSTR ImageFilePath, PCWSTR MountPath, UINT Image
     return E_NOTIMPL;
 }
 
-HRESULT WINAPI DismRegisterRRMP(DismSession Session, PCWSTR Path, DWORD Flags)
+HRESULT WINAPI DismRegisterRRMP(DismSession Session, PCWSTR Name, PCWSTR Path, DWORD Flags,
+                                HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
 {
     HRESULT hr = check_initialized();
     if (FAILED(hr)) return hr;
+    FIXME("(%u, %s, %s, %#lx) stub\n", Session, debugstr_w(Name), debugstr_w(Path), Flags);
     return E_NOTIMPL;
 }
 

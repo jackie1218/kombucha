@@ -1555,42 +1555,42 @@ static void test_fullpointer_xlat(void)
 
     /* "marshaling" phase */
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 1, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 1, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x1, "RefId should be 0x1 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 0, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x1, "RefId should be 0x1 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebabe, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebabe, NULL, 0, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x2, "RefId should be 0x2 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, NULL, 0, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x3, "RefId should be 0x3 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, NULL, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, NULL, NULL, 0, &RefId);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(RefId == 0, "RefId should be 0 instead of 0x%lx\n", RefId);
 
     /* "unmarshaling" phase */
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x0, 0, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x0, 0, &Pointer, NULL);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 0, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 0, &Pointer, NULL);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(Pointer == (void *)0xcafebabe, "Pointer should be 0xcafebabe instead of %p\n", Pointer);
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x4, 0, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x4, 0, &Pointer, NULL);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(Pointer == NULL, "Pointer should be NULL instead of %p\n", Pointer);
 
-    NdrFullPointerInsertRefId(pXlatTables, 0x4, (void *)0xdeadbabe);
+    NdrFullPointerInsertRefId(pXlatTables, 0x4, NULL, (void *)0xdeadbabe);
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x4, 1, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x4, 1, &Pointer, NULL);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(Pointer == (void *)0xdeadbabe, "Pointer should be (void *)0xdeadbabe instead of %p\n", Pointer);
 
@@ -1600,39 +1600,39 @@ static void test_fullpointer_xlat(void)
 
     /* "unmarshaling" phase */
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 1, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 1, &Pointer, NULL);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(Pointer == NULL, "Pointer should be NULL instead of %p\n", Pointer);
 
-    NdrFullPointerInsertRefId(pXlatTables, 0x2, (void *)0xcafebabe);
+    NdrFullPointerInsertRefId(pXlatTables, 0x2, NULL, (void *)0xcafebabe);
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 0, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 0, &Pointer, NULL);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(Pointer == (void *)0xcafebabe, "Pointer should be (void *)0xcafebabe instead of %p\n", Pointer);
 
-    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 1, &Pointer);
+    ret = NdrFullPointerQueryRefId(pXlatTables, 0x2, 1, &Pointer, NULL);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(Pointer == (void *)0xcafebabe, "Pointer should be (void *)0xcafebabe instead of %p\n", Pointer);
 
     /* "marshaling" phase */
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 1, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 1, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x3, "RefId should be 0x3 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 1, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 1, &RefId);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(RefId == 0x3, "RefId should be 0x3 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 0, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x3, "RefId should be 0x3 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebabe, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebabe, NULL, 0, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x2, "RefId should be 0x2 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, 0, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, NULL, 0, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x4, "RefId should be 0x4 instead of 0x%lx\n", RefId);
 
@@ -1641,11 +1641,11 @@ static void test_fullpointer_xlat(void)
     ret = NdrFullPointerFree(pXlatTables, (void *)0xcafebeef);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 0x20, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 0x20, &RefId);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(RefId == 0x3, "RefId should be 0x3 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, 1, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xcafebeef, NULL, 1, &RefId);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(RefId == 0x3, "RefId should be 0x3 instead of 0x%lx\n", RefId);
 
@@ -1655,15 +1655,15 @@ static void test_fullpointer_xlat(void)
     ret = NdrFullPointerFree(pXlatTables, (void *)0xdeadbeef);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, 0x20, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, NULL, 0x20, &RefId);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(RefId == 0x4, "RefId should be 0x4 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, 1, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, NULL, 1, &RefId);
     ok(ret == 0, "ret should be 0 instead of 0x%x\n", ret);
     ok(RefId == 0x4, "RefId should be 0x4 instead of 0x%lx\n", RefId);
 
-    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, 1, &RefId);
+    ret = NdrFullPointerQueryPointer(pXlatTables, (void *)0xdeadbeef, NULL, 1, &RefId);
     ok(ret == 1, "ret should be 1 instead of 0x%x\n", ret);
     ok(RefId == 0x4, "RefId should be 0x4 instead of 0x%lx\n", RefId);
 

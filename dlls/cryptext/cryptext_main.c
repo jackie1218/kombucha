@@ -44,21 +44,36 @@ static inline WCHAR *strdupAW(const char *src)
 }
 
 /***********************************************************************
- * CryptExtAddPFX (CRYPTEXT.@)
+ * CryptExtAddPFXW (CRYPTEXT.@)
  */
-HRESULT WINAPI CryptExtAddPFX(LPCSTR filename)
+HRESULT WINAPI CryptExtAddPFXW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
 {
-    FIXME("stub: %s\n", debugstr_a(filename));
+    FIXME("stub: (%p, %p, %s, %lu)\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    if (!filename)
+        return E_FAIL;
     return E_NOTIMPL;
 }
 
 /***********************************************************************
- * CryptExtAddPFXW (CRYPTEXT.@)
+ * CryptExtAddPFX (CRYPTEXT.@)
  */
-HRESULT WINAPI CryptExtAddPFXW(LPCWSTR filename)
+HRESULT WINAPI CryptExtAddPFX(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
 {
-    FIXME("stub: %s\n", debugstr_w(filename));
-    return E_NOTIMPL;
+    HRESULT hr;
+    LPWSTR filenameW;
+
+    TRACE("(%p, %p, %s, %lu)\n", hwnd, hinst, debugstr_a(filename), showcmd);
+
+    if (!filename)
+        return E_FAIL;
+
+    filenameW = strdupAW(filename);
+    if (!filenameW)
+        return E_OUTOFMEMORY;
+
+    hr = CryptExtAddPFXW(hwnd, hinst, filenameW, showcmd);
+    free(filenameW);
+    return hr;
 }
 
 /***********************************************************************

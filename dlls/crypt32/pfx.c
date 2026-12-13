@@ -250,6 +250,11 @@ BOOL WINAPI PFXExportCertStore( HCERTSTORE store, CRYPT_DATA_BLOB *pfx, const WC
     return PFXExportCertStoreEx( store, pfx, password, NULL, flags );
 }
 
+BOOL WINAPI PFXExportCertStore2( HCERTSTORE store, CRYPT_DATA_BLOB *pfx, const WCHAR *password, DWORD flags )
+{
+    return PFXExportCertStoreEx( store, pfx, password, NULL, flags );
+}
+
 static void reverse_bytes( const BYTE *src, BYTE *dst, DWORD len )
 {
     DWORD i;

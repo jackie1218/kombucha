@@ -1090,3 +1090,43 @@ RPC_STATUS RPC_ENTRY RpcCancelThreadEx(void* ThreadHandle, LONG Timeout)
     else
         return rpc_cancel_thread(target_tid);
 }
+
+/******************************************************************************
+ * RpcServerTestCancel   (rpcrt4.@)
+ */
+RPC_STATUS RPC_ENTRY RpcServerTestCancel(RPC_BINDING_HANDLE BindingHandle)
+{
+    TRACE("(%p)\n", BindingHandle);
+
+    if (!BindingHandle && !I_RpcGetCurrentCallHandle())
+        return RPC_S_NO_CALL_ACTIVE;
+
+    return RPC_S_CALL_IN_PROGRESS;
+}
+
+/******************************************************************************
+ * RpcTestCancel   (rpcrt4.@)
+ */
+RPC_STATUS RPC_ENTRY RpcTestCancel(void)
+{
+    TRACE("()\n");
+    return RpcServerTestCancel(NULL);
+}
+
+/******************************************************************************
+ * RpcServerYield   (rpcrt4.@)
+ */
+void RPC_ENTRY RpcServerYield(void)
+{
+    TRACE("()\n");
+    SwitchToThread();
+}
+
+/******************************************************************************
+ * I_RpcGetExtendedError   (rpcrt4.@)
+ */
+RPC_STATUS RPC_ENTRY I_RpcGetExtendedError(void)
+{
+    TRACE("()\n");
+    return RPC_S_OK;
+}

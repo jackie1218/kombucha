@@ -6,8 +6,8 @@
 @ stub CryptExtAddCTLW
 @ stub CryptExtAddP7R
 @ stub CryptExtAddP7RW
-@ stdcall CryptExtAddPFX(str)
-@ stdcall CryptExtAddPFXW(wstr)
+@ stdcall CryptExtAddPFX(long ptr str long)
+@ stdcall CryptExtAddPFXW(long ptr wstr long)
 @ stub CryptExtAddSPC
 @ stub CryptExtAddSPCW
 @ stub CryptExtOpenCAT
