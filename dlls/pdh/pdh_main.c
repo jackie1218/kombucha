@@ -1429,3 +1429,1109 @@ PDH_STATUS WINAPI PdhGetRawCounterArrayW(PDH_HCOUNTER counter, DWORD *size, DWOR
     FIXME("%p %p %p %p: stub\n", counter, size, count, buffer);
     return PDH_NOT_IMPLEMENTED;
 }
+
+/* =========================================================================
+ * Extended Clean-Room PDH Implementation
+ * ========================================================================= */
+
+#define PDH_MAGIC_LOG 0x5044484cu /* 'PDHL' */
+
+struct pdh_log
+{
+    DWORD magic;
+    HANDLE file;
+    WCHAR *filename;
+    DWORD log_type;
+    DWORD access_flags;
+    GUID log_set_guid;
+    int run_id;
+    LONGLONG file_size;
+    PDH_HQUERY query;
+};
+
+static struct pdh_log *validate_log_handle( PDH_HLOG hlog )
+{
+    struct pdh_log *log = (struct pdh_log *)hlog;
+    if (!log || log->magic != PDH_MAGIC_LOG)
+        return NULL;
+    return log;
+}
+
+static PDH_STATUS copy_multisz_w( const WCHAR *item, WCHAR *buf, DWORD *buflen )
+{
+    DWORD needed;
+
+    if (!buflen) return PDH_INVALID_ARGUMENT;
+    needed = lstrlenW( item ) + 2;
+    if (!buf || *buflen < needed)
+    {
+        *buflen = needed;
+        return PDH_MORE_DATA;
+    }
+    memcpy( buf, item, (needed - 1) * sizeof(WCHAR) );
+    buf[needed - 1] = 0;
+    *buflen = needed;
+    return ERROR_SUCCESS;
+}
+
+static PDH_STATUS copy_multisz_a( const char *item, char *buf, DWORD *buflen )
+{
+    DWORD needed;
+
+    if (!buflen) return PDH_INVALID_ARGUMENT;
+    needed = lstrlenA( item ) + 2;
+    if (!buf || *buflen < needed)
+    {
+        *buflen = needed;
+        return PDH_MORE_DATA;
+    }
+    memcpy( buf, item, needed - 1 );
+    buf[needed - 1] = 0;
+    *buflen = needed;
+    return ERROR_SUCCESS;
+}
+
+static PDH_STATUS copy_str_w( const WCHAR *src, WCHAR *dst, DWORD *buflen )
+{
+    DWORD needed;
+
+    if (!buflen) return PDH_INVALID_ARGUMENT;
+    needed = lstrlenW( src ) + 1;
+    if (!dst || *buflen < needed)
+    {
+        *buflen = needed;
+        return PDH_MORE_DATA;
+    }
+    memcpy( dst, src, needed * sizeof(WCHAR) );
+    *buflen = needed;
+    return ERROR_SUCCESS;
+}
+
+static PDH_STATUS copy_str_a( const char *src, char *dst, DWORD *buflen )
+{
+    DWORD needed;
+
+    if (!buflen) return PDH_INVALID_ARGUMENT;
+    needed = lstrlenA( src ) + 1;
+    if (!dst || *buflen < needed)
+    {
+        *buflen = needed;
+        return PDH_MORE_DATA;
+    }
+    memcpy( dst, src, needed );
+    *buflen = needed;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhConnectMachineW( LPCWSTR machine )
+{
+    TRACE( "(%s)\n", debugstr_w(machine) );
+    if (!machine || !machine[0])
+        return ERROR_SUCCESS;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhOpenQueryH( PDH_HLOG data_source, DWORD_PTR user_data, PDH_HQUERY *query )
+{
+    TRACE( "(%p, %#Ix, %p)\n", data_source, user_data, query );
+    return PdhOpenQueryW( NULL, user_data, query );
+}
+
+BOOL WINAPI PdhIsRealTimeQuery( PDH_HQUERY hquery )
+{
+    struct query *query = hquery;
+    BOOL ret = FALSE;
+
+    TRACE( "(%p)\n", hquery );
+    if (!query) return FALSE;
+
+    EnterCriticalSection( &pdh_handle_cs );
+    if (query->magic == PDH_MAGIC_QUERY)
+        ret = TRUE;
+    LeaveCriticalSection( &pdh_handle_cs );
+    return ret;
+}
+
+PDH_STATUS WINAPI PdhParseInstanceNameW( LPCWSTR instance_str, LPWSTR instance_name, LPDWORD instance_len,
+                                         LPWSTR parent_name, LPDWORD parent_len, LPDWORD index )
+{
+    const WCHAR *slash = NULL, *hash = NULL, *inst_start, *inst_end, *p;
+    DWORD p_len = 0, i_len = 0, idx_val = 0;
+
+    TRACE( "(%s, %p, %p, %p, %p, %p)\n", debugstr_w(instance_str), instance_name, instance_len,
+           parent_name, parent_len, index );
+
+    if (!instance_str || !instance_len)
+        return PDH_INVALID_ARGUMENT;
+
+    for (p = instance_str; *p; p++)
+    {
+        if (*p == '/' && !slash) slash = p;
+        else if (*p == '#') hash = p;
+    }
+
+    if (slash)
+    {
+        p_len = (DWORD)(slash - instance_str);
+        inst_start = slash + 1;
+    }
+    else
+    {
+        inst_start = instance_str;
+    }
+
+    if (hash && hash > inst_start)
+    {
+        inst_end = hash;
+        for (p = hash + 1; *p >= '0' && *p <= '9'; p++)
+            idx_val = idx_val * 10 + (*p - '0');
+    }
+    else
+    {
+        inst_end = inst_start + lstrlenW( inst_start );
+    }
+    i_len = (DWORD)(inst_end - inst_start);
+
+    if (index) *index = idx_val;
+
+    if (parent_len)
+    {
+        DWORD needed = p_len ? (p_len + 1) : 0;
+        if (p_len && (!parent_name || *parent_len < needed))
+        {
+            *parent_len = needed;
+            *instance_len = i_len + 1;
+            return PDH_MORE_DATA;
+        }
+        if (parent_name && p_len)
+        {
+            memcpy( parent_name, instance_str, p_len * sizeof(WCHAR) );
+            parent_name[p_len] = 0;
+        }
+        else if (parent_name && *parent_len > 0)
+        {
+            parent_name[0] = 0;
+        }
+        *parent_len = needed;
+    }
+
+    if (!instance_name || *instance_len < i_len + 1)
+    {
+        *instance_len = i_len + 1;
+        return PDH_MORE_DATA;
+    }
+    memcpy( instance_name, inst_start, i_len * sizeof(WCHAR) );
+    instance_name[i_len] = 0;
+    *instance_len = i_len + 1;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhParseInstanceNameA( LPCSTR instance_str, LPSTR instance_name, LPDWORD instance_len,
+                                         LPSTR parent_name, LPDWORD parent_len, LPDWORD index )
+{
+    WCHAR *str_w, *inst_w = NULL, *par_w = NULL;
+    DWORD inst_wlen = 0, par_wlen = 0;
+    PDH_STATUS ret;
+
+    TRACE( "(%s, %p, %p, %p, %p, %p)\n", debugstr_a(instance_str), instance_name, instance_len,
+           parent_name, parent_len, index );
+
+    if (!instance_str || !instance_len)
+        return PDH_INVALID_ARGUMENT;
+
+    str_w = pdh_strdup_aw( instance_str );
+    if (!str_w) return PDH_MEMORY_ALLOCATION_FAILURE;
+
+    PdhParseInstanceNameW( str_w, NULL, &inst_wlen, NULL, parent_len ? &par_wlen : NULL, index );
+    inst_w = malloc( (inst_wlen ? inst_wlen : 1) * sizeof(WCHAR) );
+    if (parent_len && par_wlen) par_w = malloc( par_wlen * sizeof(WCHAR) );
+    if (!inst_w || (parent_len && par_wlen && !par_w))
+    {
+        free( str_w ); free( inst_w ); free( par_w );
+        return PDH_MEMORY_ALLOCATION_FAILURE;
+    }
+
+    ret = PdhParseInstanceNameW( str_w, inst_w, &inst_wlen, par_w, parent_len ? &par_wlen : NULL, index );
+    if (ret == ERROR_SUCCESS)
+    {
+        int req_i = WideCharToMultiByte( CP_ACP, 0, inst_w, -1, NULL, 0, NULL, NULL );
+        int req_p = (par_w && par_wlen) ? WideCharToMultiByte( CP_ACP, 0, par_w, -1, NULL, 0, NULL, NULL ) : 0;
+
+        if ((parent_len && req_p && (!parent_name || (int)*parent_len < req_p)) ||
+            (!instance_name || (int)*instance_len < req_i))
+        {
+            if (parent_len) *parent_len = req_p;
+            *instance_len = req_i;
+            ret = PDH_MORE_DATA;
+        }
+        else
+        {
+            WideCharToMultiByte( CP_ACP, 0, inst_w, -1, instance_name, *instance_len, NULL, NULL );
+            *instance_len = req_i;
+            if (parent_len)
+            {
+                if (req_p && parent_name)
+                    WideCharToMultiByte( CP_ACP, 0, par_w, -1, parent_name, *parent_len, NULL, NULL );
+                else if (parent_name && *parent_len > 0)
+                    parent_name[0] = 0;
+                *parent_len = req_p;
+            }
+        }
+    }
+
+    free( str_w );
+    free( inst_w );
+    free( par_w );
+    return ret;
+}
+
+PDH_STATUS WINAPI PdhParseCounterPathW( LPCWSTR full_path, PPDH_COUNTER_PATH_ELEMENTS_W elements,
+                                        LPDWORD buf_size, DWORD flags )
+{
+    const WCHAR *p, *mach_s = NULL, *mach_e = NULL, *obj_s, *obj_e, *inst_s = NULL, *inst_e = NULL;
+    const WCHAR *par_s = NULL, *par_e = NULL, *cnt_s, *cnt_e;
+    DWORD mach_len = 0, obj_len = 0, inst_len = 0, par_len = 0, cnt_len = 0, idx_val = 0;
+    DWORD needed;
+    WCHAR *cursor;
+
+    TRACE( "(%s, %p, %p, %#lx)\n", debugstr_w(full_path), elements, buf_size, flags );
+
+    if (!full_path || !buf_size || flags)
+        return PDH_INVALID_ARGUMENT;
+
+    p = full_path;
+    if (p[0] == '\\' && p[1] == '\\')
+    {
+        mach_s = p;
+        p += 2;
+        while (*p && *p != '\\') p++;
+        if (*p != '\\') return PDH_INVALID_PATH;
+        mach_e = p;
+        mach_len = (DWORD)(mach_e - mach_s);
+    }
+
+    if (*p != '\\') return PDH_INVALID_PATH;
+    p++;
+    obj_s = p;
+    while (*p && *p != '\\' && *p != '(') p++;
+    if (!*p || p == obj_s) return PDH_INVALID_PATH;
+    obj_e = p;
+    obj_len = (DWORD)(obj_e - obj_s);
+
+    if (*p == '(')
+    {
+        const WCHAR *close, *slash = NULL, *hash = NULL, *q;
+        p++;
+        close = p;
+        while (*close && *close != ')') close++;
+        if (*close != ')') return PDH_INVALID_PATH;
+        for (q = p; q < close; q++)
+        {
+            if (*q == '/' && !slash) slash = q;
+            else if (*q == '#') hash = q;
+        }
+        if (slash)
+        {
+            par_s = p;
+            par_e = slash;
+            par_len = (DWORD)(par_e - par_s);
+            inst_s = slash + 1;
+        }
+        else
+        {
+            inst_s = p;
+        }
+        if (hash && hash > inst_s)
+        {
+            inst_e = hash;
+            for (q = hash + 1; q < close && *q >= '0' && *q <= '9'; q++)
+                idx_val = idx_val * 10 + (*q - '0');
+        }
+        else
+        {
+            inst_e = close;
+        }
+        inst_len = (DWORD)(inst_e - inst_s);
+        p = close + 1;
+    }
+
+    if (*p != '\\') return PDH_INVALID_PATH;
+    p++;
+    if (!*p) return PDH_INVALID_PATH;
+    cnt_s = p;
+    cnt_len = lstrlenW( cnt_s );
+    cnt_e = cnt_s + cnt_len;
+    (void)cnt_e;
+
+    needed = sizeof(*elements) +
+             (mach_len ? (mach_len + 1) * sizeof(WCHAR) : 0) +
+             (obj_len + 1) * sizeof(WCHAR) +
+             (inst_len ? (inst_len + 1) * sizeof(WCHAR) : 0) +
+             (par_len ? (par_len + 1) * sizeof(WCHAR) : 0) +
+             (cnt_len + 1) * sizeof(WCHAR);
+
+    if (!elements || *buf_size < needed)
+    {
+        *buf_size = needed;
+        return PDH_MORE_DATA;
+    }
+
+    memset( elements, 0, sizeof(*elements) );
+    cursor = (WCHAR *)(elements + 1);
+
+    if (mach_len)
+    {
+        elements->szMachineName = cursor;
+        memcpy( cursor, mach_s, mach_len * sizeof(WCHAR) );
+        cursor[mach_len] = 0;
+        cursor += mach_len + 1;
+    }
+    elements->szObjectName = cursor;
+    memcpy( cursor, obj_s, obj_len * sizeof(WCHAR) );
+    cursor[obj_len] = 0;
+    cursor += obj_len + 1;
+
+    if (inst_len)
+    {
+        elements->szInstanceName = cursor;
+        memcpy( cursor, inst_s, inst_len * sizeof(WCHAR) );
+        cursor[inst_len] = 0;
+        cursor += inst_len + 1;
+    }
+    if (par_len)
+    {
+        elements->szParentInstance = cursor;
+        memcpy( cursor, par_s, par_len * sizeof(WCHAR) );
+        cursor[par_len] = 0;
+        cursor += par_len + 1;
+    }
+    elements->dwInstanceIndex = idx_val;
+    elements->szCounterName = cursor;
+    memcpy( cursor, cnt_s, cnt_len * sizeof(WCHAR) );
+    cursor[cnt_len] = 0;
+
+    *buf_size = needed;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhParseCounterPathA( LPCSTR full_path, PPDH_COUNTER_PATH_ELEMENTS_A elements,
+                                        LPDWORD buf_size, DWORD flags )
+{
+    WCHAR *path_w;
+    DWORD wsize = 0;
+    PDH_COUNTER_PATH_ELEMENTS_W *ew = NULL;
+    PDH_STATUS ret;
+    int mlen = 0, olen = 0, ilen = 0, plen = 0, clen = 0;
+    DWORD needed;
+    char *cursor;
+
+    TRACE( "(%s, %p, %p, %#lx)\n", debugstr_a(full_path), elements, buf_size, flags );
+
+    if (!full_path || !buf_size || flags)
+        return PDH_INVALID_ARGUMENT;
+
+    path_w = pdh_strdup_aw( full_path );
+    if (!path_w) return PDH_MEMORY_ALLOCATION_FAILURE;
+
+    ret = PdhParseCounterPathW( path_w, NULL, &wsize, 0 );
+    if (ret != PDH_MORE_DATA)
+    {
+        free( path_w );
+        return ret;
+    }
+    ew = malloc( wsize );
+    if (!ew)
+    {
+        free( path_w );
+        return PDH_MEMORY_ALLOCATION_FAILURE;
+    }
+    ret = PdhParseCounterPathW( path_w, ew, &wsize, 0 );
+    free( path_w );
+    if (ret != ERROR_SUCCESS)
+    {
+        free( ew );
+        return ret;
+    }
+
+    if (ew->szMachineName)    mlen = WideCharToMultiByte( CP_ACP, 0, ew->szMachineName, -1, NULL, 0, NULL, NULL );
+    if (ew->szObjectName)     olen = WideCharToMultiByte( CP_ACP, 0, ew->szObjectName, -1, NULL, 0, NULL, NULL );
+    if (ew->szInstanceName)   ilen = WideCharToMultiByte( CP_ACP, 0, ew->szInstanceName, -1, NULL, 0, NULL, NULL );
+    if (ew->szParentInstance) plen = WideCharToMultiByte( CP_ACP, 0, ew->szParentInstance, -1, NULL, 0, NULL, NULL );
+    if (ew->szCounterName)    clen = WideCharToMultiByte( CP_ACP, 0, ew->szCounterName, -1, NULL, 0, NULL, NULL );
+
+    needed = sizeof(*elements) + mlen + olen + ilen + plen + clen;
+    if (!elements || *buf_size < needed)
+    {
+        *buf_size = needed;
+        free( ew );
+        return PDH_MORE_DATA;
+    }
+
+    memset( elements, 0, sizeof(*elements) );
+    cursor = (char *)(elements + 1);
+    if (mlen) { elements->szMachineName = cursor; WideCharToMultiByte( CP_ACP, 0, ew->szMachineName, -1, cursor, mlen, NULL, NULL ); cursor += mlen; }
+    if (olen) { elements->szObjectName = cursor; WideCharToMultiByte( CP_ACP, 0, ew->szObjectName, -1, cursor, olen, NULL, NULL ); cursor += olen; }
+    if (ilen) { elements->szInstanceName = cursor; WideCharToMultiByte( CP_ACP, 0, ew->szInstanceName, -1, cursor, ilen, NULL, NULL ); cursor += ilen; }
+    if (plen) { elements->szParentInstance = cursor; WideCharToMultiByte( CP_ACP, 0, ew->szParentInstance, -1, cursor, plen, NULL, NULL ); cursor += plen; }
+    elements->dwInstanceIndex = ew->dwInstanceIndex;
+    if (clen) { elements->szCounterName = cursor; WideCharToMultiByte( CP_ACP, 0, ew->szCounterName, -1, cursor, clen, NULL, NULL ); }
+
+    *buf_size = needed;
+    free( ew );
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhFormatFromRawValue( DWORD counter_type, DWORD format, LONGLONG *time_base,
+                                         PPDH_RAW_COUNTER raw1, PPDH_RAW_COUNTER raw2,
+                                         PPDH_FMT_COUNTERVALUE value )
+{
+    double val;
+
+    TRACE( "(%#lx, %#lx, %p, %p, %p, %p)\n", counter_type, format, time_base, raw1, raw2, value );
+
+    if (!raw1 || !value)
+        return PDH_INVALID_ARGUMENT;
+
+    if (raw2 && raw2->FirstValue <= raw1->FirstValue)
+        val = (double)(raw1->FirstValue - raw2->FirstValue);
+    else
+        val = (double)raw1->FirstValue;
+
+    if (format & PDH_FMT_1000)
+        val *= 1000.0;
+
+    memset( value, 0, sizeof(*value) );
+    value->CStatus = PDH_CSTATUS_VALID_DATA;
+    if (format & PDH_FMT_DOUBLE)
+        value->doubleValue = val;
+    else if (format & PDH_FMT_LARGE)
+        value->largeValue = (LONGLONG)val;
+    else
+        value->longValue = (LONG)val;
+
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhComputeCounterStatistics( PDH_HCOUNTER hcounter, DWORD format, DWORD first_entry,
+                                               DWORD num_entries, PPDH_RAW_COUNTER raw_array,
+                                               PPDH_STATISTICS data )
+{
+    struct counter *counter = hcounter;
+    DWORD i, valid = 0;
+    double min_v = 0.0, max_v = 0.0, sum_v = 0.0;
+
+    TRACE( "(%p, %#lx, %lu, %lu, %p, %p)\n", hcounter, format, first_entry, num_entries, raw_array, data );
+
+    if (!counter || !raw_array || !data || !num_entries)
+        return PDH_INVALID_ARGUMENT;
+
+    EnterCriticalSection( &pdh_handle_cs );
+    if (counter->magic != PDH_MAGIC_COUNTER)
+    {
+        LeaveCriticalSection( &pdh_handle_cs );
+        return PDH_INVALID_HANDLE;
+    }
+    LeaveCriticalSection( &pdh_handle_cs );
+
+    for (i = 0; i < num_entries; i++)
+    {
+        DWORD idx = (first_entry + i) % num_entries;
+        double v = (double)raw_array[idx].FirstValue;
+        if (!valid)
+        {
+            min_v = max_v = v;
+        }
+        else
+        {
+            if (v < min_v) min_v = v;
+            if (v > max_v) max_v = v;
+        }
+        sum_v += v;
+        valid++;
+    }
+
+    memset( data, 0, sizeof(*data) );
+    data->dwFormat = format;
+    data->count = valid;
+    data->min.CStatus = PDH_CSTATUS_VALID_DATA;
+    data->max.CStatus = PDH_CSTATUS_VALID_DATA;
+    data->mean.CStatus = PDH_CSTATUS_VALID_DATA;
+    if (format & PDH_FMT_DOUBLE)
+    {
+        data->min.doubleValue = min_v;
+        data->max.doubleValue = max_v;
+        data->mean.doubleValue = valid ? (sum_v / valid) : 0.0;
+    }
+    else if (format & PDH_FMT_LARGE)
+    {
+        data->min.largeValue = (LONGLONG)min_v;
+        data->max.largeValue = (LONGLONG)max_v;
+        data->mean.largeValue = valid ? (LONGLONG)(sum_v / valid) : 0;
+    }
+    else
+    {
+        data->min.longValue = (LONG)min_v;
+        data->max.longValue = (LONG)max_v;
+        data->mean.longValue = valid ? (LONG)(sum_v / valid) : 0;
+    }
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhOpenLogW( LPCWSTR filename, DWORD access_flags, LPDWORD log_type,
+                               PDH_HQUERY query, DWORD max_size, LPCWSTR caption, PDH_HLOG *hlog )
+{
+    struct pdh_log *log;
+    DWORD creation, desired = GENERIC_READ;
+
+    TRACE( "(%s, %#lx, %p, %p, %lu, %s, %p)\n", debugstr_w(filename), access_flags, log_type,
+           query, max_size, debugstr_w(caption), hlog );
+
+    if (!filename || !filename[0] || !hlog)
+        return PDH_INVALID_ARGUMENT;
+
+    log = calloc( 1, sizeof(*log) );
+    if (!log) return PDH_MEMORY_ALLOCATION_FAILURE;
+
+    if (access_flags & 0x00020000) /* PDH_LOG_WRITE_ACCESS */
+    {
+        desired = GENERIC_READ | GENERIC_WRITE;
+        creation = (access_flags & 0x00000001) ? CREATE_NEW : CREATE_ALWAYS;
+    }
+    else
+    {
+        creation = OPEN_EXISTING;
+    }
+
+    log->file = CreateFileW( filename, desired, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                             NULL, creation, FILE_ATTRIBUTE_NORMAL, NULL );
+    if (log->file == INVALID_HANDLE_VALUE)
+    {
+        free( log );
+        return (desired == GENERIC_READ) ? PDH_FILE_NOT_FOUND : PDH_LOG_FILE_CREATE_ERROR;
+    }
+
+    log->magic = PDH_MAGIC_LOG;
+    log->access_flags = access_flags;
+    log->log_type = log_type ? *log_type : 0;
+    log->query = query;
+    log->filename = malloc( (lstrlenW( filename ) + 1) * sizeof(WCHAR) );
+    if (log->filename)
+        memcpy( log->filename, filename, (lstrlenW( filename ) + 1) * sizeof(WCHAR) );
+
+    *hlog = (PDH_HLOG)log;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhOpenLogA( LPCSTR filename, DWORD access_flags, LPDWORD log_type,
+                               PDH_HQUERY query, DWORD max_size, LPCSTR caption, PDH_HLOG *hlog )
+{
+    WCHAR *fn_w, *cap_w;
+    PDH_STATUS ret;
+
+    TRACE( "(%s, %#lx, %p, %p, %lu, %s, %p)\n", debugstr_a(filename), access_flags, log_type,
+           query, max_size, debugstr_a(caption), hlog );
+
+    if (!filename || !hlog) return PDH_INVALID_ARGUMENT;
+    fn_w = pdh_strdup_aw( filename );
+    cap_w = pdh_strdup_aw( caption );
+    if (!fn_w) { free( cap_w ); return PDH_MEMORY_ALLOCATION_FAILURE; }
+
+    ret = PdhOpenLogW( fn_w, access_flags, log_type, query, max_size, cap_w, hlog );
+    free( fn_w );
+    free( cap_w );
+    return ret;
+}
+
+PDH_STATUS WINAPI PdhCloseLog( PDH_HLOG hlog, DWORD flags )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %#lx)\n", hlog, flags );
+    if (!log) return PDH_INVALID_HANDLE;
+
+    if (log->file && log->file != INVALID_HANDLE_VALUE)
+        CloseHandle( log->file );
+    log->magic = 0;
+    free( log->filename );
+    free( log );
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhUpdateLogW( PDH_HLOG hlog, LPCWSTR user_string )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %s)\n", hlog, debugstr_w(user_string) );
+    if (!log) return PDH_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhUpdateLogA( PDH_HLOG hlog, LPCSTR user_string )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %s)\n", hlog, debugstr_a(user_string) );
+    if (!log) return PDH_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhUpdateLogFileCatalog( PDH_HLOG hlog )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p)\n", hlog );
+    if (!log) return PDH_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhGetLogFileSize( PDH_HLOG hlog, LONGLONG *size )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+    LARGE_INTEGER li;
+
+    TRACE( "(%p, %p)\n", hlog, size );
+    if (!size) return PDH_INVALID_ARGUMENT;
+    if (!log) return PDH_INVALID_HANDLE;
+
+    if (log->file && log->file != INVALID_HANDLE_VALUE && GetFileSizeEx( log->file, &li ))
+        *size = li.QuadPart;
+    else
+        *size = log->file_size;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhGetLogSetGUID( PDH_HLOG hlog, GUID *guid, int *run_id )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %p, %p)\n", hlog, guid, run_id );
+    if (!log) return PDH_INVALID_HANDLE;
+    if (guid) *guid = log->log_set_guid;
+    if (run_id) *run_id = log->run_id;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhSetLogSetRunID( PDH_HLOG hlog, int run_id )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %d)\n", hlog, run_id );
+    if (!log) return PDH_INVALID_HANDLE;
+    log->run_id = run_id;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhReadRawLogRecord( PDH_HLOG hlog, FILETIME ft_record,
+                                       PPDH_RAW_LOG_RECORD record, LPDWORD buf_len )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %#lx:%#lx, %p, %p)\n", hlog, ft_record.dwHighDateTime, ft_record.dwLowDateTime, record, buf_len );
+    if (!buf_len) return PDH_INVALID_ARGUMENT;
+    if (!log) return PDH_INVALID_HANDLE;
+    return PDH_END_OF_LOG_FILE;
+}
+
+PDH_STATUS WINAPI PdhRelogW( PDH_HLOG hlog_in, void *param )
+{
+    TRACE( "(%p, %p)\n", hlog_in, param );
+    if (!param) return PDH_INVALID_ARGUMENT;
+    return PDH_NOT_IMPLEMENTED;
+}
+
+PDH_STATUS WINAPI PdhGetDataSourceTimeRangeW( LPCWSTR data_source, LPDWORD num_entries,
+                                              PPDH_TIME_INFO info, LPDWORD buf_size )
+{
+    TRACE( "(%s, %p, %p, %p)\n", debugstr_w(data_source), num_entries, info, buf_size );
+    if (!num_entries || !buf_size) return PDH_INVALID_ARGUMENT;
+    if (!info || *buf_size < sizeof(*info))
+    {
+        *buf_size = sizeof(*info);
+        *num_entries = 1;
+        return PDH_MORE_DATA;
+    }
+    memset( info, 0, sizeof(*info) );
+    *num_entries = 1;
+    *buf_size = sizeof(*info);
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhGetDataSourceTimeRangeA( LPCSTR data_source, LPDWORD num_entries,
+                                              PPDH_TIME_INFO info, LPDWORD buf_size )
+{
+    WCHAR *ds_w = pdh_strdup_aw( data_source );
+    PDH_STATUS ret = PdhGetDataSourceTimeRangeW( ds_w, num_entries, info, buf_size );
+    free( ds_w );
+    return ret;
+}
+
+PDH_STATUS WINAPI PdhGetDataSourceTimeRangeH( PDH_HLOG data_source, LPDWORD num_entries,
+                                              PPDH_TIME_INFO info, LPDWORD buf_size )
+{
+    TRACE( "(%p, %p, %p, %p)\n", data_source, num_entries, info, buf_size );
+    return PdhGetDataSourceTimeRangeW( NULL, num_entries, info, buf_size );
+}
+
+PDH_STATUS WINAPI PdhSetQueryTimeRange( PDH_HQUERY hquery, PPDH_TIME_INFO info )
+{
+    struct query *query = hquery;
+
+    TRACE( "(%p, %p)\n", hquery, info );
+    if (!info) return PDH_INVALID_ARGUMENT;
+    if (!query) return PDH_INVALID_HANDLE;
+
+    EnterCriticalSection( &pdh_handle_cs );
+    if (query->magic != PDH_MAGIC_QUERY)
+    {
+        LeaveCriticalSection( &pdh_handle_cs );
+        return PDH_INVALID_HANDLE;
+    }
+    LeaveCriticalSection( &pdh_handle_cs );
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhEnumMachinesW( LPCWSTR data_source, PZZWSTR list, LPDWORD buflen )
+{
+    WCHAR name[MAX_COMPUTERNAME_LENGTH + 3];
+    DWORD len = MAX_COMPUTERNAME_LENGTH + 1;
+
+    TRACE( "(%s, %p, %p)\n", debugstr_w(data_source), list, buflen );
+    name[0] = '\\';
+    name[1] = '\\';
+    if (!GetComputerNameW( name + 2, &len ))
+        lstrcpyW( name + 2, L"LOCALHOST" );
+    return copy_multisz_w( name, list, buflen );
+}
+
+PDH_STATUS WINAPI PdhEnumMachinesA( LPCSTR data_source, PZZSTR list, LPDWORD buflen )
+{
+    char name[MAX_COMPUTERNAME_LENGTH + 3];
+    DWORD len = MAX_COMPUTERNAME_LENGTH + 1;
+
+    TRACE( "(%s, %p, %p)\n", debugstr_a(data_source), list, buflen );
+    name[0] = '\\';
+    name[1] = '\\';
+    if (!GetComputerNameA( name + 2, &len ))
+        lstrcpyA( name + 2, "LOCALHOST" );
+    return copy_multisz_a( name, list, buflen );
+}
+
+PDH_STATUS WINAPI PdhEnumMachinesHW( PDH_HLOG data_source, PZZWSTR list, LPDWORD buflen )
+{
+    return PdhEnumMachinesW( NULL, list, buflen );
+}
+
+PDH_STATUS WINAPI PdhEnumMachinesHA( PDH_HLOG data_source, PZZSTR list, LPDWORD buflen )
+{
+    return PdhEnumMachinesA( NULL, list, buflen );
+}
+
+PDH_STATUS WINAPI PdhEnumObjectsHW( PDH_HLOG data_source, LPCWSTR machine, PZZWSTR list,
+                                    LPDWORD size, DWORD detail, BOOL refresh )
+{
+    return PdhEnumObjectsW( NULL, machine, list, size, detail, refresh );
+}
+
+PDH_STATUS WINAPI PdhEnumObjectsHA( PDH_HLOG data_source, LPCSTR machine, PZZSTR list,
+                                    LPDWORD size, DWORD detail, BOOL refresh )
+{
+    return PdhEnumObjectsA( NULL, machine, list, size, detail, refresh );
+}
+
+PDH_STATUS WINAPI PdhEnumObjectItemsHW( PDH_HLOG data_source, LPCWSTR machine, LPCWSTR object_name,
+                                        LPWSTR counter_list, LPDWORD counter_len, LPWSTR instance_list,
+                                        LPDWORD instance_len, DWORD detail, DWORD flags )
+{
+    return PdhEnumObjectItemsW( NULL, machine, object_name, counter_list, counter_len,
+                                instance_list, instance_len, detail, flags );
+}
+
+PDH_STATUS WINAPI PdhEnumObjectItemsHA( PDH_HLOG data_source, LPCSTR machine, LPCSTR object_name,
+                                        LPSTR counter_list, LPDWORD counter_len, LPSTR instance_list,
+                                        LPDWORD instance_len, DWORD detail, DWORD flags )
+{
+    return PdhEnumObjectItemsA( NULL, machine, object_name, counter_list, counter_len,
+                                instance_list, instance_len, detail, flags );
+}
+
+PDH_STATUS WINAPI PdhExpandWildCardPathHW( PDH_HLOG data_source, LPCWSTR wildcard_path,
+                                           PZZWSTR expanded_list, LPDWORD buflen, DWORD flags )
+{
+    return PdhExpandWildCardPathW( NULL, wildcard_path, expanded_list, buflen, flags );
+}
+
+PDH_STATUS WINAPI PdhExpandWildCardPathHA( PDH_HLOG data_source, LPCSTR wildcard_path,
+                                           PZZSTR expanded_list, LPDWORD buflen, DWORD flags )
+{
+    return PdhExpandWildCardPathA( NULL, wildcard_path, expanded_list, buflen, flags );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfObjectW( LPCWSTR data_source, LPCWSTR machine, LPWSTR buf, LPDWORD buflen )
+{
+    TRACE( "(%s, %s, %p, %p)\n", debugstr_w(data_source), debugstr_w(machine), buf, buflen );
+    return copy_str_w( L"Processor", buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfObjectA( LPCSTR data_source, LPCSTR machine, LPSTR buf, LPDWORD buflen )
+{
+    TRACE( "(%s, %s, %p, %p)\n", debugstr_a(data_source), debugstr_a(machine), buf, buflen );
+    return copy_str_a( "Processor", buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfObjectHW( PDH_HLOG data_source, LPCWSTR machine, LPWSTR buf, LPDWORD buflen )
+{
+    return PdhGetDefaultPerfObjectW( NULL, machine, buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfObjectHA( PDH_HLOG data_source, LPCSTR machine, LPSTR buf, LPDWORD buflen )
+{
+    return PdhGetDefaultPerfObjectA( NULL, machine, buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfCounterW( LPCWSTR data_source, LPCWSTR machine, LPCWSTR object_name,
+                                             LPWSTR buf, LPDWORD buflen )
+{
+    TRACE( "(%s, %s, %s, %p, %p)\n", debugstr_w(data_source), debugstr_w(machine),
+           debugstr_w(object_name), buf, buflen );
+    if (!object_name) return PDH_INVALID_ARGUMENT;
+    return copy_str_w( L"% Processor Time", buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfCounterA( LPCSTR data_source, LPCSTR machine, LPCSTR object_name,
+                                             LPSTR buf, LPDWORD buflen )
+{
+    TRACE( "(%s, %s, %s, %p, %p)\n", debugstr_a(data_source), debugstr_a(machine),
+           debugstr_a(object_name), buf, buflen );
+    if (!object_name) return PDH_INVALID_ARGUMENT;
+    return copy_str_a( "% Processor Time", buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfCounterHW( PDH_HLOG data_source, LPCWSTR machine, LPCWSTR object_name,
+                                              LPWSTR buf, LPDWORD buflen )
+{
+    return PdhGetDefaultPerfCounterW( NULL, machine, object_name, buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhGetDefaultPerfCounterHA( PDH_HLOG data_source, LPCSTR machine, LPCSTR object_name,
+                                              LPSTR buf, LPDWORD buflen )
+{
+    return PdhGetDefaultPerfCounterA( NULL, machine, object_name, buf, buflen );
+}
+
+PDH_STATUS WINAPI PdhTranslate009CounterW( LPCWSTR src_path, LPWSTR dst_path, LPDWORD buflen )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(src_path), dst_path, buflen );
+    if (!src_path || !buflen) return PDH_INVALID_ARGUMENT;
+    return copy_str_w( src_path, dst_path, buflen );
+}
+
+PDH_STATUS WINAPI PdhTranslateLocaleCounterW( LPCWSTR src_path, LPWSTR dst_path, LPDWORD buflen )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(src_path), dst_path, buflen );
+    if (!src_path || !buflen) return PDH_INVALID_ARGUMENT;
+    return copy_str_w( src_path, dst_path, buflen );
+}
+
+PDH_STATUS WINAPI PdhBrowseCountersW( void *config )
+{
+    TRACE( "(%p)\n", config );
+    if (!config) return PDH_INVALID_ARGUMENT;
+    return PDH_DIALOG_CANCELLED;
+}
+
+PDH_STATUS WINAPI PdhBrowseCountersA( void *config )
+{
+    TRACE( "(%p)\n", config );
+    if (!config) return PDH_INVALID_ARGUMENT;
+    return PDH_DIALOG_CANCELLED;
+}
+
+PDH_STATUS WINAPI PdhBrowseCountersHW( void *config )
+{
+    TRACE( "(%p)\n", config );
+    if (!config) return PDH_INVALID_ARGUMENT;
+    return PDH_DIALOG_CANCELLED;
+}
+
+PDH_STATUS WINAPI PdhBrowseCountersHA( void *config )
+{
+    TRACE( "(%p)\n", config );
+    if (!config) return PDH_INVALID_ARGUMENT;
+    return PDH_DIALOG_CANCELLED;
+}
+
+PDH_STATUS WINAPI PdhSelectDataSourceW( HWND hwnd, DWORD flags, LPWSTR data_source, LPDWORD buflen )
+{
+    TRACE( "(%p, %#lx, %p, %p)\n", hwnd, flags, data_source, buflen );
+    if (!buflen) return PDH_INVALID_ARGUMENT;
+    return PDH_DIALOG_CANCELLED;
+}
+
+PDH_STATUS WINAPI PdhSelectDataSourceA( HWND hwnd, DWORD flags, LPSTR data_source, LPDWORD buflen )
+{
+    TRACE( "(%p, %#lx, %p, %p)\n", hwnd, flags, data_source, buflen );
+    if (!buflen) return PDH_INVALID_ARGUMENT;
+    return PDH_DIALOG_CANCELLED;
+}
+
+PDH_STATUS WINAPI PdhCreateSQLTablesW( LPCWSTR data_source )
+{
+    TRACE( "(%s)\n", debugstr_w(data_source) );
+    if (!data_source) return PDH_INVALID_ARGUMENT;
+    return PDH_INVALID_SQLDB;
+}
+
+PDH_STATUS WINAPI PdhCreateSQLTablesA( LPCSTR data_source )
+{
+    TRACE( "(%s)\n", debugstr_a(data_source) );
+    if (!data_source) return PDH_INVALID_ARGUMENT;
+    return PDH_INVALID_SQLDB;
+}
+
+PDH_STATUS WINAPI PdhVerifySQLDBW( LPCWSTR data_source )
+{
+    TRACE( "(%s)\n", debugstr_w(data_source) );
+    if (!data_source) return PDH_INVALID_ARGUMENT;
+    return PDH_INVALID_SQLDB;
+}
+
+PDH_STATUS WINAPI PdhVerifySQLDBA( LPCSTR data_source )
+{
+    TRACE( "(%s)\n", debugstr_a(data_source) );
+    if (!data_source) return PDH_INVALID_ARGUMENT;
+    return PDH_INVALID_SQLDB;
+}
+
+PDH_STATUS WINAPI PdhEnumLogSetNamesW( LPCWSTR data_source, PZZWSTR buf, LPDWORD buflen )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(data_source), buf, buflen );
+    if (!data_source || !buflen) return PDH_INVALID_ARGUMENT;
+    return PDH_INVALID_SQLDB;
+}
+
+PDH_STATUS WINAPI PdhEnumLogSetNamesA( LPCSTR data_source, PZZSTR buf, LPDWORD buflen )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_a(data_source), buf, buflen );
+    if (!data_source || !buflen) return PDH_INVALID_ARGUMENT;
+    return PDH_INVALID_SQLDB;
+}
+
+PDH_STATUS WINAPI PdhAddRelogCounter( PDH_HQUERY hquery, LPCWSTR path, DWORD type, DWORD scale,
+                                      DWORD_PTR user_data, void *raw_info, PDH_HCOUNTER *hcounter )
+{
+    TRACE( "(%p, %s, %#lx, %#lx, %#Ix, %p, %p)\n", hquery, debugstr_w(path), type, scale,
+           user_data, raw_info, hcounter );
+    if (!hquery || !path || !hcounter) return PDH_INVALID_ARGUMENT;
+    return PdhAddCounterW( hquery, path, user_data, hcounter );
+}
+
+PDH_STATUS WINAPI PdhResetRelogCounterValues( PDH_HQUERY hquery )
+{
+    struct query *query = hquery;
+
+    TRACE( "(%p)\n", hquery );
+    if (!query) return PDH_INVALID_HANDLE;
+    EnterCriticalSection( &pdh_handle_cs );
+    if (query->magic != PDH_MAGIC_QUERY)
+    {
+        LeaveCriticalSection( &pdh_handle_cs );
+        return PDH_INVALID_HANDLE;
+    }
+    LeaveCriticalSection( &pdh_handle_cs );
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhSetCounterValue( PDH_HCOUNTER hcounter, PPDH_RAW_COUNTER raw_val, DWORD flags )
+{
+    struct counter *counter = hcounter;
+
+    TRACE( "(%p, %p, %#lx)\n", hcounter, raw_val, flags );
+    if (!raw_val) return PDH_INVALID_ARGUMENT;
+    if (!counter) return PDH_INVALID_HANDLE;
+
+    EnterCriticalSection( &pdh_handle_cs );
+    if (counter->magic != PDH_MAGIC_COUNTER)
+    {
+        LeaveCriticalSection( &pdh_handle_cs );
+        return PDH_INVALID_HANDLE;
+    }
+    counter->one.largevalue = raw_val->FirstValue;
+    counter->two.largevalue = raw_val->SecondValue;
+    counter->stamp = raw_val->TimeStamp;
+    counter->status = raw_val->CStatus;
+    LeaveCriticalSection( &pdh_handle_cs );
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhWriteRelogSample( PDH_HLOG hlog, FILETIME ft_sample )
+{
+    struct pdh_log *log = validate_log_handle( hlog );
+
+    TRACE( "(%p, %#lx:%#lx)\n", hlog, ft_sample.dwHighDateTime, ft_sample.dwLowDateTime );
+    if (!log) return PDH_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+PDH_STATUS WINAPI PdhGetExplainText( LPCWSTR machine, LPCWSTR counter_path, LPWSTR *explain_text )
+{
+    TRACE( "(%s, %s, %p)\n", debugstr_w(machine), debugstr_w(counter_path), explain_text );
+    if (!counter_path || !explain_text) return PDH_INVALID_ARGUMENT;
+    *explain_text = NULL;
+    return PDH_STRING_NOT_FOUND;
+}
+
+DWORD WINAPI PdhVbIsGoodStatus( LONG status )
+{
+    TRACE( "(%#lx)\n", status );
+    return (status == ERROR_SUCCESS || status == PDH_CSTATUS_NEW_DATA) ? 1 : 0;
+}
+
+PDH_STATUS WINAPI PdhVbOpenQuery( PDH_HQUERY *hquery )
+{
+    TRACE( "(%p)\n", hquery );
+    return PdhOpenQueryW( NULL, 0, hquery );
+}
+
+PDH_STATUS WINAPI PdhVbOpenLog( LPCSTR filename, DWORD access_flags, LPDWORD log_type,
+                                PDH_HQUERY query, DWORD max_size, LPCSTR caption, PDH_HLOG *hlog )
+{
+    return PdhOpenLogA( filename, access_flags, log_type, query, max_size, caption, hlog );
+}
+
+PDH_STATUS WINAPI PdhVbUpdateLog( PDH_HLOG hlog, LPCSTR user_string )
+{
+    return PdhUpdateLogA( hlog, user_string );
+}
+
+PDH_STATUS WINAPI PdhVbGetLogFileSize( PDH_HLOG hlog, LONGLONG *size )
+{
+    return PdhGetLogFileSize( hlog, size );
+}
+
+DWORD WINAPI PdhVbCreateCounterPathList( DWORD detail_level, DWORD flags )
+{
+    TRACE( "(%lu, %#lx)\n", detail_level, flags );
+    return 0;
+}
+
+DWORD WINAPI PdhVbGetCounterPathFromList( DWORD index, LPSTR buffer, DWORD buflen )
+{
+    TRACE( "(%lu, %p, %lu)\n", index, buffer, buflen );
+    if (buffer && buflen) buffer[0] = 0;
+    return 0;
+}
+
+PDH_STATUS WINAPI PdhVbGetCounterPathElements( LPCSTR path, LPSTR machine, LPSTR object, LPSTR instance,
+                                               LPSTR parent, LPDWORD index, LPSTR counter )
+{
+    TRACE( "(%s, %p, %p, %p, %p, %p, %p)\n", debugstr_a(path), machine, object, instance, parent, index, counter );
+    if (!path) return PDH_INVALID_ARGUMENT;
+    return PDH_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI PdhVbGetOneCounterPath( LPSTR path_buf, DWORD path_len, DWORD detail_level, DWORD caption_str )
+{
+    TRACE( "(%p, %lu, %lu, %lu)\n", path_buf, path_len, detail_level, caption_str );
+    if (path_buf && path_len) path_buf[0] = 0;
+    return 0;
+}
