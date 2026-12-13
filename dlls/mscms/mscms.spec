@@ -3,20 +3,27 @@
 @ stdcall CheckBitmapBits(ptr ptr ptr long long long ptr ptr long)
 @ stdcall CheckColors(ptr ptr long long ptr)
 @ stdcall CloseColorProfile(ptr)
-@ stub CloseDisplay
-@ stub ColorCplGetDefaultProfileScope
-@ stub ColorCplGetDefaultRenderingIntentScope
-@ stub ColorCplGetProfileProperties
-@ stub ColorCplHasSystemWideAssociationListChanged
-@ stub ColorCplInitialize
-@ stub ColorCplLoadAssociationList
-@ stub ColorCplMergeAssociationLists
-@ stub ColorCplOverwritePerUserAssociationList
-@ stub ColorCplReleaseProfileProperties
-@ stub ColorCplResetSystemWideAssociationListChangedWarning
-@ stub ColorCplSaveAssociationList
-@ stub ColorCplSetUsePerUserProfiles
-@ stub ColorCplUninitialize
+@ stdcall CloseDisplay(ptr)
+@ stdcall ColorCplGetDefaultProfileScope(wstr long long ptr)
+@ stdcall ColorCplGetDefaultRenderingIntentScope(ptr)
+@ stdcall ColorCplGetProfileProperties(wstr ptr)
+@ stdcall ColorCplHasSystemWideAssociationListChanged(wstr long ptr)
+@ stdcall ColorCplInitialize()
+@ stdcall ColorCplLoadAssociationList(wstr long long long ptr)
+@ stdcall ColorCplMergeAssociationLists(ptr ptr)
+@ stdcall ColorCplOverwritePerUserAssociationList(wstr long)
+@ stdcall ColorCplReleaseProfileProperties(ptr)
+@ stdcall ColorCplResetSystemWideAssociationListChangedWarning(wstr long)
+@ stdcall ColorCplSaveAssociationList(wstr long long long ptr)
+@ stdcall ColorCplSetUsePerUserProfiles(wstr long long)
+@ stdcall ColorCplUninitialize()
+@ stdcall ColorProfileAddDisplayAssociation(long wstr int64 long long long)
+@ stdcall ColorProfileGetDeviceCapabilities(int64 long long long ptr)
+@ stdcall ColorProfileGetDisplayDefault(long int64 long long long ptr)
+@ stdcall ColorProfileGetDisplayList(long int64 long ptr ptr)
+@ stdcall ColorProfileGetDisplayUserScope(int64 long ptr)
+@ stdcall ColorProfileRemoveDisplayAssociation(long wstr int64 long long)
+@ stdcall ColorProfileSetDisplayDefaultAssociation(long wstr long long int64 long)
 @ stdcall ConvertColorNameToIndex(ptr ptr ptr long)
 @ stdcall ConvertIndexToColorName(ptr ptr ptr long)
 @ stdcall CreateColorTransformA(ptr ptr ptr long)
@@ -25,21 +32,22 @@
 @ stdcall CreateMultiProfileTransform(ptr long ptr long long long)
 @ stdcall CreateProfileFromLogColorSpaceA(ptr ptr)
 @ stdcall CreateProfileFromLogColorSpaceW(ptr ptr)
-@ stub DccwCreateDisplayProfileAssociationList
-@ stub DccwGetDisplayProfileAssociationList
-@ stub DccwGetGamutSize
-@ stub DccwReleaseDisplayProfileAssociationList
-@ stub DccwSetDisplayProfileAssociationList
+@ stdcall DccwCreateDisplayProfileAssociationList(ptr)
+@ stdcall DccwGetDisplayProfileAssociationList(wstr ptr ptr)
+@ stdcall DccwGetGamutSize(wstr ptr)
+@ stdcall DccwReleaseDisplayProfileAssociationList(ptr)
+@ stdcall DccwSetDisplayProfileAssociationList(wstr ptr long)
 @ stdcall DeleteColorTransform(ptr)
-@ stub DeviceRenameEvent
+@ stdcall DeviceRenameEvent(wstr wstr long)
 @ stdcall DisassociateColorProfileFromDeviceA(str str str)
 @ stdcall DisassociateColorProfileFromDeviceW(wstr wstr wstr)
 @ stdcall -private DllCanUnloadNow()
-#@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall EnumColorProfilesA(str ptr ptr ptr ptr)
 @ stdcall EnumColorProfilesW(wstr ptr ptr ptr ptr)
 @ stdcall GenerateCopyFilePaths(wstr wstr ptr long ptr ptr ptr ptr long)
 @ stdcall GetCMMInfo(ptr long)
+@ stdcall GetCalibrationDataFromProfile(ptr ptr ptr)
 @ stdcall GetColorDirectoryA(str ptr ptr)
 @ stdcall GetColorDirectoryW(wstr ptr ptr)
 @ stdcall GetColorProfileElement(ptr long long ptr ptr ptr)
@@ -55,19 +63,32 @@
 @ stdcall GetStandardColorSpaceProfileW(wstr long ptr ptr)
 @ stdcall InstallColorProfileA(str str)
 @ stdcall InstallColorProfileW(wstr wstr)
-@ stub InternalGetDeviceConfig
-@ stub InternalGetPS2CSAFromLCS
-@ stub InternalGetPS2ColorRenderingDictionary
-@ stub InternalGetPS2ColorSpaceArray
-@ stub InternalGetPS2PreviewCRD
-@ stub InternalRefreshCalibration
-@ stub InternalSetDeviceConfig
-@ stub InternalWcsAssociateColorProfileWithDevice
+@ stdcall InternalGetAppliedGDIGammaRamp(wstr ptr)
+@ stdcall InternalGetAppliedGammaRamp(wstr ptr)
+@ stdcall InternalGetChromaticAdaptationMatrixForDisplay(wstr ptr ptr ptr)
+@ stdcall InternalGetDeviceConfig(wstr long long long ptr ptr)
+@ stdcall InternalGetDeviceGammaCapability(wstr)
+@ stdcall InternalGetPS2CSAFromLCS(ptr ptr ptr ptr)
+@ stdcall InternalGetPS2ColorRenderingDictionary(ptr long ptr ptr ptr)
+@ stdcall InternalGetPS2ColorRenderingDictionary2(ptr long long ptr ptr ptr)
+@ stdcall InternalGetPS2ColorSpaceArray(ptr long long ptr ptr ptr)
+@ stdcall InternalGetPS2ColorSpaceArray2(ptr long long long ptr ptr ptr)
+@ stdcall InternalGetPS2PreviewCRD(ptr ptr long ptr ptr ptr)
+@ stdcall InternalGetPS2PreviewCRD2(ptr ptr long long ptr ptr ptr ptr)
+@ stdcall InternalRefreshCalibration(wstr long)
+@ stdcall InternalRefreshCalibrationFromColorServer()
+@ stdcall InternalSetAccessibilityColorMatrix(ptr)
+@ stdcall InternalSetDeviceConfig(wstr long long long ptr long)
+@ stdcall InternalSetDeviceGDIGammaRamp(wstr long ptr)
+@ stdcall InternalSetDeviceGammaRamp(wstr long ptr)
+@ stdcall InternalSetDeviceTemperature(wstr long long long)
+@ stdcall InternalWcsAssociateColorProfileWithDevice(long wstr wstr long long)
+@ stdcall InternalWcsDisassociateColorProfileWithDevice(long wstr wstr long)
 @ stdcall IsColorProfileTagPresent(ptr long ptr)
 @ stdcall IsColorProfileValid(ptr ptr)
 @ stdcall OpenColorProfileA(ptr long long long)
 @ stdcall OpenColorProfileW(ptr long long long)
-@ stub OpenDisplay
+@ stdcall OpenDisplay(wstr long long ptr)
 @ stdcall RegisterCMMA(str long str)
 @ stdcall RegisterCMMW(wstr long wstr)
 @ stdcall SelectCMM(long)
@@ -84,22 +105,22 @@
 @ stdcall UninstallColorProfileW(wstr wstr long)
 @ stdcall UnregisterCMMA(str long)
 @ stdcall UnregisterCMMW(wstr long)
-@ stub WcsAssociateColorProfileWithDevice
-@ stub WcsCheckColors
+@ stdcall WcsAssociateColorProfileWithDevice(long wstr wstr)
+@ stdcall WcsCheckColors(ptr long long long ptr long ptr)
 @ stdcall WcsCreateIccProfile(ptr long)
-@ stub WcsDisassociateColorProfileFromDevice
-@ stub WcsEnumColorProfiles
+@ stdcall WcsDisassociateColorProfileFromDevice(long wstr wstr)
+@ stdcall WcsEnumColorProfiles(long ptr ptr long ptr)
 @ stdcall WcsEnumColorProfilesSize(long ptr ptr)
 @ stdcall WcsGetCalibrationManagementState(ptr)
 @ stdcall WcsGetDefaultColorProfile(long wstr long long long long wstr)
 @ stdcall WcsGetDefaultColorProfileSize(long wstr long long long ptr)
 @ stdcall WcsGetDefaultRenderingIntent(long ptr)
 @ stdcall WcsGetUsePerUserProfiles(wstr long ptr)
-@ stub WcsGpCanInstallOrUninstallProfiles
+@ stdcall WcsGpCanInstallOrUninstallProfiles(ptr)
 @ stdcall WcsOpenColorProfileA(ptr ptr ptr long long long long)
 @ stdcall WcsOpenColorProfileW(ptr ptr ptr long long long long)
-@ stub WcsSetCalibrationManagementState
-@ stub WcsSetDefaultColorProfile
-@ stub WcsSetDefaultRenderingIntent
-@ stub WcsSetUsePerUserProfiles
-@ stub WcsTranslateColors
+@ stdcall WcsSetCalibrationManagementState(long)
+@ stdcall WcsSetDefaultColorProfile(long wstr long long long wstr)
+@ stdcall WcsSetDefaultRenderingIntent(long long)
+@ stdcall WcsSetUsePerUserProfiles(wstr long long)
+@ stdcall WcsTranslateColors(ptr long long long long ptr long long long ptr)

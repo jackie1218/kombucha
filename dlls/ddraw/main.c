@@ -935,3 +935,93 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
 
     return TRUE;
 }
+
+void WINAPI AcquireDDThreadLock(void)
+{
+    TRACE("\n");
+    wined3d_mutex_lock();
+}
+
+void WINAPI ReleaseDDThreadLock(void)
+{
+    TRACE("\n");
+    wined3d_mutex_unlock();
+}
+
+BOOL WINAPI CompleteCreateSysmemSurface(void *surface_lcl)
+{
+    FIXME("surface_lcl %p stub.\n", surface_lcl);
+    return surface_lcl != NULL;
+}
+
+HRESULT WINAPI D3DParseUnknownCommand(void *command, void **ret_command)
+{
+    const BYTE *cmd = command;
+
+    TRACE("command %p, ret_command %p.\n", command, ret_command);
+
+    if (!command || !ret_command)
+        return DDERR_INVALIDPARAMS;
+
+    *ret_command = command;
+    /* Unknown DP2 command opcodes return D3DERR_COMMAND_UNPARSED. */
+    (void)cmd;
+    return 0x88760bb8; /* D3DERR_COMMAND_UNPARSED */
+}
+
+HRESULT WINAPI DDGetAttachedSurfaceLcl(void *surface_lcl, void *dds_caps, void **attached_lcl)
+{
+    FIXME("surface_lcl %p, dds_caps %p, attached_lcl %p stub.\n", surface_lcl, dds_caps, attached_lcl);
+    if (attached_lcl)
+        *attached_lcl = NULL;
+    if (!surface_lcl || !dds_caps || !attached_lcl)
+        return DDERR_INVALIDPARAMS;
+    return DDERR_NOTFOUND;
+}
+
+HRESULT WINAPI DDInternalLock(void *surface_lcl, void **bits)
+{
+    FIXME("surface_lcl %p, bits %p stub.\n", surface_lcl, bits);
+    if (bits)
+        *bits = NULL;
+    return surface_lcl ? DDERR_UNSUPPORTED : DDERR_INVALIDPARAMS;
+}
+
+HRESULT WINAPI DDInternalUnlock(void *surface_lcl)
+{
+    FIXME("surface_lcl %p stub.\n", surface_lcl);
+    return surface_lcl ? DD_OK : DDERR_INVALIDPARAMS;
+}
+
+HRESULT WINAPI DSoundHelp(HWND hwnd, void *callback, void *context)
+{
+    FIXME("hwnd %p, callback %p, context %p stub.\n", hwnd, callback, context);
+    return DD_OK;
+}
+
+void * WINAPI GetDDSurfaceLocal(void *directdraw_gbl, DWORD handle, BOOL *is_new)
+{
+    FIXME("directdraw_gbl %p, handle %#lx, is_new %p stub.\n", directdraw_gbl, handle, is_new);
+    if (is_new)
+        *is_new = FALSE;
+    return NULL;
+}
+
+ULONG_PTR WINAPI GetOLEThunkData(ULONG_PTR ordinal)
+{
+    FIXME("ordinal %#Ix stub.\n", ordinal);
+    return 0;
+}
+
+HRESULT WINAPI RegisterSpecialCase(DWORD param1, DWORD param2, DWORD param3, DWORD param4)
+{
+    FIXME("param1 %#lx, param2 %#lx, param3 %#lx, param4 %#lx stub.\n",
+            param1, param2, param3, param4);
+    return DD_OK;
+}
+
+HRESULT WINAPI SetAppCompatData(DWORD type, DWORD value)
+{
+    FIXME("type %lu, value %#lx stub.\n", type, value);
+    return DD_OK;
+}
