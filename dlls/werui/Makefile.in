@@ -1,0 +1,6 @@
+MODULE    = werui.dll
+IMPORTLIB = werui
+IMPORTS   = comctl32 user32
+
+SOURCES = \
+	main.c

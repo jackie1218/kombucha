@@ -1,0 +1,5 @@
+@ stdcall WSManPluginShutdown(ptr long long)
+@ stdcall WSManPluginStartup(long wstr wstr ptr)
+@ stdcall WSManProvPullEvents(long ptr ptr ptr)
+@ stdcall WSManProvSubscribe(long ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall WSManProvUnsubscribe(long ptr ptr)
