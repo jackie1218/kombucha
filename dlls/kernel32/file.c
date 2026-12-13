@@ -867,3 +867,57 @@ BOOL WINAPI DosPathToSessionPathA(DWORD session_id, LPCSTR in_path, LPSTR *out_p
     memcpy(*out_path, in_path, size);
     return TRUE;
 }
+
+/***********************************************************************
+ *           BasepCopyEncryption   (KERNEL32.@)
+ */
+DWORD WINAPI BasepCopyEncryption( LPCWSTR src, LPCWSTR dst, void *reserved )
+{
+    TRACE( "(%s, %s, %p)\n", debugstr_w(src), debugstr_w(dst), reserved );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           BasepGetComputerNameFromNtPath   (KERNEL32.@)
+ */
+NTSTATUS WINAPI BasepGetComputerNameFromNtPath( const UNICODE_STRING *nt_path, HANDLE file,
+                                                WCHAR *computer_name, ULONG *len )
+{
+    TRACE( "(%p, %p, %p, %p)\n", nt_path, file, computer_name, len );
+    if (!len) return STATUS_INVALID_PARAMETER;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/***********************************************************************
+ *           BasepSetFileEncryptionCompression   (KERNEL32.@)
+ */
+DWORD WINAPI BasepSetFileEncryptionCompression( HANDLE src_handle, LPCWSTR src_name, HANDLE dst_handle,
+                                                LPCWSTR dst_name, DWORD copy_flags, DWORD src_attrs,
+                                                DWORD dst_attrs, DWORD *out_flags )
+{
+    TRACE( "(%p, %s, %p, %s, %#lx, %#lx, %#lx, %p)\n", src_handle, debugstr_w(src_name),
+           dst_handle, debugstr_w(dst_name), copy_flags, src_attrs, dst_attrs, out_flags );
+    if (out_flags) *out_flags = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           DuplicateEncryptionInfoFileExt   (KERNEL32.@)
+ */
+DWORD WINAPI DuplicateEncryptionInfoFileExt( LPCWSTR src, LPCWSTR dst, DWORD creation_disposition,
+                                             DWORD attrs, const SECURITY_ATTRIBUTES *sa )
+{
+    TRACE( "(%s, %s, %lu, %#lx, %p)\n", debugstr_w(src), debugstr_w(dst), creation_disposition, attrs, sa );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *           GetEncryptedFileVersionExt   (KERNEL32.@)
+ */
+DWORD WINAPI GetEncryptedFileVersionExt( LPCWSTR path, DWORD *version )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(path), version );
+    if (!path || !version) return ERROR_INVALID_PARAMETER;
+    *version = 0;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}

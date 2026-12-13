@@ -23,6 +23,8 @@
 #include <string.h>
 #include <signal.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winnls.h"
@@ -233,4 +235,100 @@ DWORD WINAPI BaseSetLastNTError(NTSTATUS status)
     DWORD err = RtlNtStatusToDosError(status);
     SetLastError(err);
     return err;
+}
+
+#ifndef _WIN64
+void *Wow64Transition = NULL;
+#endif
+
+/***********************************************************************
+ *           ReplacePartitionUnit   (KERNEL32.@)
+ */
+BOOL WINAPI ReplacePartitionUnit( LPWSTR target_instance_path, LPWSTR spare_instance_path, ULONG flags )
+{
+    TRACE( "(%s, %s, %#lx)\n", debugstr_w(target_instance_path), debugstr_w(spare_instance_path), flags );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           Terminal Services (Termsrv*) Compatibility Helpers
+ */
+NTSTATUS WINAPI TermsrvConvertSysRootToUserDir( UNICODE_STRING *path, UNICODE_STRING *user_dir )
+{
+    TRACE( "(%p, %p)\n", path, user_dir );
+    return STATUS_UNSUCCESSFUL;
+}
+
+NTSTATUS WINAPI TermsrvCreateRegEntry( HANDLE key, OBJECT_ATTRIBUTES *attr, ULONG title_index,
+                                       UNICODE_STRING *class_name, ULONG create_options )
+{
+    TRACE( "(%p, %p, %lu, %p, %#lx)\n", key, attr, title_index, class_name, create_options );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TermsrvDeleteKey( HANDLE key )
+{
+    TRACE( "(%p)\n", key );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TermsrvDeleteValue( HANDLE key, UNICODE_STRING *value_name )
+{
+    TRACE( "(%p, %p)\n", key, value_name );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TermsrvGetPreSetValue( HANDLE key, UNICODE_STRING *value_name, ULONG type, void *buf )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", key, value_name, type, buf );
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+UINT WINAPI TermsrvGetWindowsDirectoryA( LPSTR buffer, UINT size )
+{
+    return GetWindowsDirectoryA( buffer, size );
+}
+
+UINT WINAPI TermsrvGetWindowsDirectoryW( LPWSTR buffer, UINT size )
+{
+    return GetWindowsDirectoryW( buffer, size );
+}
+
+NTSTATUS WINAPI TermsrvOpenRegEntry( HANDLE *key, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    TRACE( "(%p, %#lx, %p)\n", key, access, attr );
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+NTSTATUS WINAPI TermsrvOpenUserClasses( ACCESS_MASK access, HANDLE *key )
+{
+    TRACE( "(%#lx, %p)\n", access, key );
+    if (key) *key = NULL;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+NTSTATUS WINAPI TermsrvRestoreKey( HANDLE key, HANDLE file, ULONG flags )
+{
+    TRACE( "(%p, %p, %#lx)\n", key, file, flags );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TermsrvSetKeySecurity( HANDLE key, SECURITY_INFORMATION info, PSECURITY_DESCRIPTOR sd )
+{
+    TRACE( "(%p, %#lx, %p)\n", key, info, sd );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TermsrvSetValueKey( HANDLE key, UNICODE_STRING *value_name, ULONG title_index,
+                                    ULONG type, void *data, ULONG data_size )
+{
+    TRACE( "(%p, %p, %lu, %lu, %p, %lu)\n", key, value_name, title_index, type, data, data_size );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TermsrvSyncUserIniFileExt( const UNICODE_STRING *file_name )
+{
+    TRACE( "(%p)\n", file_name );
+    return STATUS_SUCCESS;
 }
