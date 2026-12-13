@@ -649,6 +649,37 @@ HRESULT WINAPI MFTUnregisterLocalByCLSID(CLSID clsid);
 HRESULT WINAPI MFGetPluginControl(IMFPluginControl**);
 HRESULT WINAPI MFWrapMediaType(IMFMediaType *original, REFGUID major, REFGUID subtype, IMFMediaType **wrapped);
 HRESULT WINAPI MFUnwrapMediaType(IMFMediaType *wrapped, IMFMediaType **original);
+HRESULT WINAPI MFAppendCollection(IMFCollection *dest, IMFCollection *src);
+HRESULT WINAPI MFCalculateBitmapImageSize(const BITMAPINFOHEADER *bmih, UINT32 cb_bmih, UINT32 *image_size, BOOL *known);
+HRESULT WINAPI MFCombineSamples(IMFSample *dest, IMFSample *src, DWORD flags, DWORD *combined);
+HRESULT WINAPI MFConvertColorInfoFromDXVA(MFVIDEOFORMAT *video_format, DWORD dxva_info);
+HRESULT WINAPI MFConvertFromFP16Array(float *dest, const WORD *src, DWORD count);
+HRESULT WINAPI MFConvertToFP16Array(WORD *dest, const float *src, DWORD count);
+HRESULT WINAPI MFCreateMediaBufferWrapper(IMFMediaBuffer *buffer, DWORD offset, DWORD length, IMFMediaBuffer **out);
+HRESULT WINAPI MFCreateMFByteStreamOnIStreamWithFlags(IStream *stream, DWORD flags, IMFByteStream **bytestream);
+HRESULT WINAPI MFCreateStreamOnMFByteStream(IMFByteStream *bytestream, IStream **stream);
+HRESULT WINAPI MFCreateStreamOnMFByteStreamEx(IMFByteStream *bytestream, REFIID riid, void **out);
+HRESULT WINAPI MFCreateURLFromPath(const WCHAR *path, WCHAR **url);
+HRESULT WINAPI MFCreateVideoMediaTypeFromBitMapInfoHeader(const BITMAPINFOHEADER *bmih, DWORD par_x, DWORD par_y,
+        MFVideoInterlaceMode interlace_mode, QWORD video_flags, QWORD fps_num, QWORD fps_den, DWORD max_bitrate,
+        IMFVideoMediaType **video_type);
+HRESULT WINAPI MFCreateVideoMediaTypeFromBitMapInfoHeaderEx(const BITMAPINFOHEADER *bmih, UINT32 cb_bmih,
+        DWORD par_x, DWORD par_y, MFVideoInterlaceMode interlace_mode, QWORD video_flags, DWORD fps_num,
+        DWORD fps_den, DWORD max_bitrate, IMFVideoMediaType **video_type);
+HRESULT WINAPI MFCreateVideoMediaTypeFromVideoInfoHeader2(const VIDEOINFOHEADER2 *vih2, DWORD size,
+        QWORD add_video_flags, const GUID *subtype, IMFVideoMediaType **video_type);
+HRESULT WINAPI MFDeserializeEvent(IMFMediaEvent *event, DWORD flags, IStream *stream);
+HRESULT WINAPI MFDeserializeMediaTypeFromStream(IMFMediaType *type, IStream *stream);
+HRESULT WINAPI MFGetMFTMerit(IUnknown *mft, UINT32 verifier_size, const BYTE *verifier, DWORD *merit);
+DWORD   WINAPI MFGetPlatformVersion(void);
+HRESULT WINAPI MFGetRandomNumber(BYTE *buffer, UINT32 size);
+DWORD   WINAPI MFGetUncompressedVideoFormat(const MFVIDEOFORMAT *video_format);
+HRESULT WINAPI MFInitVideoFormat(MFVIDEOFORMAT *video_format, MFStandardVideoFormat type);
+HRESULT WINAPI MFIsBottomUpFormat(REFGUID subtype, BOOL *bottom_up);
+HRESULT WINAPI MFSerializeEvent(IMFMediaEvent *event, DWORD flags, IStream *stream);
+HRESULT WINAPI MFSerializeMediaTypeToStream(IMFMediaType *type, IStream *stream);
+HRESULT WINAPI MFSplitSample(IMFSample *sample, IMFAsyncCallback *callback, DWORD flags, IUnknown *state);
+HRESULT WINAPI MFValidateMediaTypeSize(GUID format_type, UINT8 *block, UINT32 size);
 
 #if defined(__cplusplus)
 }

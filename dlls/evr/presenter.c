@@ -2125,6 +2125,22 @@ HRESULT WINAPI MFCreateVideoPresenter(IUnknown *owner, REFIID riid_device, REFII
     return CoCreateInstance(&CLSID_MFVideoPresenter9, owner, CLSCTX_INPROC_SERVER, riid, obj);
 }
 
+HRESULT WINAPI MFCreateVideoPresenter2(IUnknown *owner, REFIID riid_device, REFIID riid, void **obj)
+{
+    TRACE("%p, %s, %s, %p.\n", owner, debugstr_guid(riid_device), debugstr_guid(riid), obj);
+
+    if (!obj)
+        return E_POINTER;
+
+    *obj = NULL;
+
+    if (!riid_device || (!IsEqualIID(riid_device, &IID_IDirect3DDevice9) &&
+            !IsEqualIID(riid_device, &IID_IDirect3DDevice9Ex)))
+        return E_INVALIDARG;
+
+    return CoCreateInstance(&CLSID_MFVideoPresenter9, owner, CLSCTX_INPROC_SERVER, riid, obj);
+}
+
 static HRESULT video_presenter_init_d3d(struct video_presenter *presenter)
 {
     D3DPRESENT_PARAMETERS present_params = { 0 };

@@ -1,86 +1,96 @@
-@ stub AppendPropVariant
-@ stub ConvertPropVariant
-@ stub CopyPropertyStore
-@ stub CreateNamedPropertyStore
+@ stdcall AppendPropVariant(ptr ptr)
+@ stdcall ConvertPropVariant(ptr long)
+@ stdcall CopyPropertyStore(ptr ptr long)
+@ stdcall CreateNamedPropertyStore(ptr)
 @ stdcall -private DllCanUnloadNow()
+@ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub ExtractPropVariant
+@ stdcall ExtractPropVariant(ptr long ptr)
 @ stdcall MFCreate3GPMediaSink(ptr ptr ptr ptr)
 @ stdcall MFCreateAC3MediaSink(ptr ptr ptr)
 @ stdcall MFCreateADTSMediaSink(ptr ptr ptr)
-@ stub MFCreateASFByteStreamPlugin
-@ stub MFCreateASFContentInfo
-@ stub MFCreateASFIndexer
-@ stub MFCreateASFIndexerByteStream
-@ stub MFCreateASFMediaSink
-@ stub MFCreateASFMediaSinkActivate
-@ stub MFCreateASFMultiplexer
-@ stub MFCreateASFProfile
-@ stub MFCreateASFProfileFromPresentationDescriptor
-@ stub MFCreateASFSplitter
-@ stub MFCreateASFStreamSelector
-@ stub MFCreateASFStreamingMediaSink
-@ stub MFCreateASFStreamingMediaSinkActivate
-@ stub MFCreateAggregateSource
-@ stub MFCreateAppSourceProxy
+@ stdcall MFCreateASFByteStreamPlugin(ptr ptr)
+@ stdcall MFCreateASFContentInfo(ptr)
+@ stdcall MFCreateASFIndexer(ptr)
+@ stdcall MFCreateASFIndexerByteStream(ptr int64 ptr)
+@ stdcall MFCreateASFMediaSink(ptr ptr)
+@ stdcall MFCreateASFMediaSinkActivate(wstr ptr ptr)
+@ stdcall MFCreateASFMultiplexer(ptr)
+@ stdcall MFCreateASFProfile(ptr)
+@ stdcall MFCreateASFProfileFromPresentationDescriptor(ptr ptr)
+@ stdcall MFCreateASFSplitter(ptr)
+@ stdcall MFCreateASFStreamSelector(ptr ptr)
+@ stdcall MFCreateASFStreamingMediaSink(ptr ptr)
+@ stdcall MFCreateASFStreamingMediaSinkActivate(ptr ptr ptr)
+@ stdcall MFCreateAggregateSource(ptr ptr)
+@ stdcall MFCreateAppSourceProxy(ptr ptr ptr)
 @ stdcall MFCreateAudioRenderer(ptr ptr)
 @ stdcall MFCreateAudioRendererActivate(ptr)
-@ stub MFCreateByteCacheFile
-@ stub MFCreateCacheManager
-@ stub MFCreateCredentialCache
+@ stdcall MFCreateByteCacheFile(wstr ptr)
+@ stdcall MFCreateCacheManager(long ptr)
+@ stdcall MFCreateCredentialCache(ptr)
 @ stdcall MFCreateDeviceSource(ptr ptr)
-@ stub MFCreateDeviceSourceActivate
-@ stub MFCreateDrmNetNDSchemePlugin
-@ stub MFCreateFileBlockMap
-@ stub MFCreateFileSchemePlugin
+@ stdcall MFCreateDeviceSourceActivate(ptr ptr)
+@ stdcall MFCreateDrmNetNDSchemePlugin(ptr ptr)
+@ stdcall MFCreateEncryptedMediaExtensionsStoreActivate(ptr ptr wstr ptr)
+@ stdcall MFCreateFileBlockMap(long wstr long long ptr ptr ptr ptr)
+@ stdcall MFCreateFileSchemePlugin(ptr ptr)
 @ stdcall MFCreateFMPEG4MediaSink(ptr ptr ptr ptr)
-@ stub MFCreateHttpSchemePlugin
-@ stub MFCreateLPCMByteStreamPlugin
-@ stub MFCreateMP3ByteStreamPlugin
+@ stdcall MFCreateHttpSchemePlugin(ptr ptr)
+@ stdcall MFCreateLPCMByteStreamPlugin(ptr ptr)
+@ stdcall MFCreateMP3ByteStreamPlugin(ptr ptr)
 @ stdcall MFCreateMP3MediaSink(ptr ptr)
 @ stdcall MFCreateMPEG4MediaSink(ptr ptr ptr ptr)
-@ stub MFCreateMediaProcessor
+@ stdcall MFCreateMediaProcessor(ptr)
 @ stdcall MFCreateMediaSession(ptr ptr)
-@ stub MFCreateNSCByteStreamPlugin
-@ stub MFCreateNetSchemePlugin
-@ stub MFCreatePMPHost
-@ stub MFCreatePMPMediaSession
-@ stub MFCreatePMPServer
+@ stdcall MFCreateMuxSink(int128 ptr ptr ptr)
+@ stdcall MFCreateNSCByteStreamPlugin(ptr ptr)
+@ stdcall MFCreateNetSchemePlugin(ptr ptr)
+@ stdcall MFCreatePMPHost(long ptr ptr)
+@ stdcall MFCreatePMPMediaSession(long ptr ptr ptr)
+@ stdcall MFCreatePMPServer(long ptr)
 @ stdcall MFCreatePresentationClock(ptr)
-@ stub MFCreatePresentationDescriptorFromASFProfile
-@ stub MFCreateProxyLocator
-@ stub MFCreateRemoteDesktopPlugin
-@ stub MFCreateSAMIByteStreamPlugin
+@ stdcall MFCreatePresentationDescriptorFromASFProfile(ptr ptr)
+@ stdcall MFCreateProtectedEnvironmentAccess(ptr)
+@ stdcall MFCreateProxyLocator(wstr ptr ptr)
+@ stdcall MFCreateRemoteDesktopPlugin(ptr)
+@ stdcall MFCreateSAMIByteStreamPlugin(ptr ptr)
 @ stdcall MFCreateSampleCopierMFT(ptr)
 @ stdcall MFCreateSampleGrabberSinkActivate(ptr ptr ptr)
-@ stub MFCreateSecureHttpSchemePlugin
+@ stdcall MFCreateSecureHttpSchemePlugin(ptr ptr)
 @ stdcall MFCreateSequencerSegmentOffset(long int64 ptr)
 @ stdcall MFCreateSequencerSource(ptr ptr)
-@ stub MFCreateSequencerSourceRemoteStream
+@ stdcall MFCreateSequencerSourceRemoteStream(ptr ptr ptr)
 @ stdcall MFCreateSimpleTypeHandler(ptr)
+@ stdcall MFCreateSoundEventSchemePlugin(ptr ptr)
 @ stdcall MFCreateSourceResolver(ptr) mfplat.MFCreateSourceResolver
 @ stdcall MFCreateStandardQualityManager(ptr)
 @ stdcall MFCreateTopoLoader(ptr)
 @ stdcall MFCreateTopology(ptr)
 @ stdcall MFCreateTopologyNode(long ptr)
-@ stub MFCreateTranscodeProfile
-@ stub MFCreateTranscodeSinkActivate
-@ stub MFCreateTranscodeTopology
-@ stub MFCreateUrlmonSchemePlugin
+@ stdcall MFCreateTranscodeProfile(ptr)
+@ stdcall MFCreateTranscodeSinkActivate(ptr)
+@ stdcall MFCreateTranscodeTopology(ptr wstr ptr ptr)
+@ stdcall MFCreateTranscodeTopologyFromByteStream(ptr ptr ptr ptr)
+@ stdcall MFCreateUrlmonSchemePlugin(ptr ptr)
 @ stdcall MFCreateVideoRenderer(ptr ptr)
 @ stdcall MFCreateVideoRendererActivate(long ptr)
-@ stub MFCreateWMAEncoderActivate
-@ stub MFCreateWMVEncoderActivate
+@ stdcall MFCreateWMAEncoderActivate(ptr ptr ptr)
+@ stdcall MFCreateWMVEncoderActivate(ptr ptr ptr)
 @ stdcall MFEnumDeviceSources(ptr ptr ptr)
-@ stub MFGetMultipleServiceProviders
+@ stdcall MFGetLocalId(ptr long ptr)
+@ stdcall MFGetMultipleServiceProviders(ptr ptr ptr ptr)
 @ stdcall MFGetService(ptr ptr ptr ptr)
 @ stdcall MFGetSupportedMimeTypes(ptr)
 @ stdcall MFGetSupportedSchemes(ptr)
+@ stdcall MFGetSystemId(ptr)
 @ stdcall MFGetTopoNodeCurrentType(ptr long long ptr)
-@ stub MFReadSequencerSegmentOffset
+@ stdcall MFLoadSignedLibrary(wstr ptr)
+@ stdcall MFRR_CreateActivate(ptr ptr)
+@ stdcall MFReadSequencerSegmentOffset(ptr ptr ptr)
 @ stdcall MFRequireProtectedEnvironment(ptr)
 @ stdcall MFShutdownObject(ptr)
 @ stdcall MFTranscodeGetAudioOutputAvailableTypes(ptr long ptr ptr)
-@ stub MergePropertyStore
+@ stdcall MergePropertyStore(ptr ptr long)

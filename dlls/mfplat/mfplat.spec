@@ -1,121 +1,173 @@
-@ stub FormatTagFromWfx
+@ stdcall FormatTagFromWfx(ptr)
 @ stub MFCreateGuid
 @ stub MFGetIoPortHandle
-@ stub MFGetPlatformVersion
-@ stub MFGetRandomNumber
-@ stub MFIsFeatureEnabled
+@ stdcall MFGetPlatformVersion()
+@ stdcall MFGetRandomNumber(ptr long)
+@ stdcall MFIsFeatureEnabled(long)
 @ stub MFIsQueueThread
-@ stub MFPlatformBigEndian
-@ stub MFPlatformLittleEndian
-@ stub ValidateWaveFormat
-@ stub CopyPropVariant
-@ stub CreatePropVariant
+@ stdcall MFPlatformBigEndian()
+@ stdcall MFPlatformLittleEndian()
+@ stdcall ValidateWaveFormat(ptr)
+@ stdcall CopyPropVariant(ptr ptr long)
+@ stdcall CreatePropVariant(ptr long ptr long)
 @ stdcall CreatePropertyStore(ptr)
-@ stub DestroyPropVariant
-@ stub GetAMSubtypeFromD3DFormat
-@ stub GetD3DFormatFromMFSubtype
+@ stdcall DestroyPropVariant(ptr)
+@ stdcall GetAMSubtypeFromD3DFormat(ptr long)
+@ stdcall GetD3DFormatFromMFSubtype(ptr)
 @ stub LFGetGlobalPool
 @ stdcall MFAddPeriodicCallback(ptr ptr ptr) rtworkq.RtwqAddPeriodicCallback
 @ stdcall MFAllocateSerialWorkQueue(long ptr) rtworkq.RtwqAllocateSerialWorkQueue
 @ stdcall MFAllocateWorkQueue(ptr)
 @ stdcall MFAllocateWorkQueueEx(long ptr) rtworkq.RtwqAllocateWorkQueue
-@ stub MFAppendCollection
+@ stdcall MFAppendCollection(ptr ptr)
 @ stdcall MFAverageTimePerFrameToFrameRate(int64 ptr ptr)
 @ stdcall MFBeginCreateFile(long long long wstr ptr ptr ptr)
-@ stub MFBeginGetHostByName
+@ stdcall MFBeginGetHostByName(wstr ptr ptr)
 @ stdcall MFBeginRegisterWorkQueueWithMMCSS(long wstr long ptr ptr)
 @ stdcall MFBeginRegisterWorkQueueWithMMCSSEx(long wstr long long ptr ptr) rtworkq.RtwqBeginRegisterWorkQueueWithMMCSS
 @ stdcall MFBeginUnregisterWorkQueueWithMMCSS(long ptr ptr) rtworkq.RtwqBeginUnregisterWorkQueueWithMMCSS
 @ stub MFBlockThread
-@ stub MFCalculateBitmapImageSize
+@ stdcall MFCalculateBitmapImageSize(ptr long ptr ptr)
 @ stdcall MFCalculateImageSize(ptr long long ptr)
+@ stdcall MFCallStackTracingClearSnapshot(ptr)
+@ stdcall MFCallStackTracingLogSessionErrors(int128 long long wstr)
+@ stdcall MFCallStackTracingRestoreSnapshot(ptr)
+@ stdcall MFCallStackTracingTakeSnapshot(ptr)
+@ stdcall MFCanEnableHWDRMByDefault(ptr long long ptr ptr ptr ptr)
 @ stdcall MFCancelCreateFile(ptr)
 @ stdcall MFCancelWorkItem(int64) rtworkq.RtwqCancelWorkItem
+@ stdcall MFCheckEnabledViaAppService(wstr wstr ptr)
+@ stdcall MFClearLocalMFTs()
+@ stdcall MFCombineSamples(ptr ptr long ptr)
 @ stdcall MFCompareFullToPartialMediaType(ptr ptr)
-@ stub MFCompareSockaddrAddresses
-@ stub MFConvertColorInfoFromDXVA
+@ stdcall MFCompareSockaddrAddresses(ptr ptr)
+@ stdcall MFConvertColorInfoFromDXVA(ptr long)
 @ stdcall MFConvertColorInfoToDXVA(ptr ptr)
-@ stub MFConvertFromFP16Array
-@ stub MFConvertToFP16Array
+@ stdcall MFConvertFromFP16Array(ptr ptr long)
+@ stdcall MFConvertToFP16Array(ptr ptr long)
 @ stdcall MFCopyImage(ptr long ptr long long long)
 @ stdcall MFCreate2DMediaBuffer(long long long long ptr)
+@ stdcall MFCreate2DMediaBufferOn1DMediaBuffer(ptr long long long long long ptr)
 @ stdcall MFCreateAMMediaTypeFromMFMediaType(ptr int128 ptr)
 @ stdcall MFCreateAlignedMemoryBuffer(long long ptr)
+@ stdcall MFCreateAlignedSharedMemoryBuffer(long long long ptr ptr)
 @ stdcall MFCreateAsyncResult(ptr ptr ptr ptr) rtworkq.RtwqCreateAsyncResult
 @ stdcall MFCreateAttributes(ptr long)
 @ stdcall MFCreateAudioMediaType(ptr ptr)
+@ stdcall MFCreateByteStreamHandlerAppServiceActivate(ptr)
+@ stdcall MFCreateByteStreamHandlerInprocActivate(ptr)
 @ stdcall MFCreateCollection(ptr)
+@ stdcall MFCreateContentDecryptorContext(ptr ptr ptr ptr)
+@ stdcall MFCreateContentProtectionDevice(ptr ptr)
 @ stdcall MFCreateD3D12SynchronizationObject(ptr ptr ptr)
+@ stdcall MFCreateDXGICrossAdapterBuffer(ptr ptr ptr long ptr)
 @ stdcall MFCreateDXGIDeviceManager(ptr ptr)
 @ stdcall MFCreateDXGISurfaceBuffer(ptr ptr long long ptr)
 @ stdcall MFCreateDXSurfaceBuffer(ptr ptr long ptr)
+@ stdcall MFCreateEMEStoreObject(ptr)
 @ stdcall MFCreateEventQueue(ptr)
 @ stdcall MFCreateFile(long long long wstr ptr)
+@ stdcall MFCreateFileFromHandle(long long long wstr ptr ptr)
 @ stdcall MFCreateLegacyMediaBufferOnMFMediaBuffer(ptr ptr long ptr)
+@ stdcall MFCreateMFByteStreamOnIStreamWithFlags(ptr long ptr)
 @ stdcall MFCreateMFByteStreamOnStream(ptr ptr)
 @ stdcall MFCreateMFByteStreamOnStreamEx(ptr ptr)
 @ stdcall MFCreateMFByteStreamWrapper(ptr ptr)
 @ stdcall MFCreateMFVideoFormatFromMFMediaType(ptr ptr ptr)
 @ stdcall MFCreateMediaBufferFromMediaType(ptr int64 long long ptr)
-@ stub MFCreateMediaBufferWrapper
+@ stdcall MFCreateMediaBufferWrapper(ptr long long ptr)
 @ stdcall MFCreateMediaEvent(long ptr long ptr ptr)
+@ stdcall MFCreateMediaEventResult(ptr ptr)
+@ stdcall MFCreateMediaExtensionActivate(wstr ptr ptr ptr)
+@ stdcall MFCreateMediaExtensionActivateNoInit(wstr ptr)
+@ stdcall MFCreateMediaExtensionAppServiceActivate(ptr)
+@ stdcall MFCreateMediaExtensionInprocActivate(ptr)
 @ stdcall MFCreateMediaType(ptr)
+@ stdcall MFCreateMediaTypeFromProperties(ptr ptr)
 @ stdcall MFCreateMediaTypeFromRepresentation(int128 ptr ptr)
 @ stdcall MFCreateMemoryBuffer(long ptr)
-@ stub MFCreateMemoryStream
+@ stdcall MFCreateMemoryBufferFromRawBuffer(long long ptr ptr ptr ptr)
+@ stdcall MFCreateMemoryStream(ptr long long ptr)
+@ stdcall MFCreateMuxStreamAttributes(ptr ptr)
+@ stdcall MFCreateMuxStreamMediaType(ptr ptr)
+@ stdcall MFCreateMuxStreamSample(ptr ptr)
+@ stdcall MFCreateOOPMFTProxy(ptr long ptr ptr)
+@ stdcall MFCreateOOPMFTRemote(ptr ptr)
 @ stdcall MFCreatePathFromURL(wstr ptr)
 @ stdcall MFCreatePresentationDescriptor(long ptr ptr)
+@ stdcall MFCreatePropertiesFromMediaType(ptr ptr ptr)
+@ stdcall MFCreateReusableByteStream(ptr ptr)
+@ stdcall MFCreateReusableByteStreamWithSharedLock(ptr ptr ptr)
 @ stdcall MFCreateSample(ptr)
-@ stub MFCreateSocket
-@ stub MFCreateSocketListener
+@ stdcall MFCreateSecureBufferAllocator(ptr)
+@ stdcall MFCreateSharedMemoryMediaBufferFromMediaType(ptr int64 long long long ptr ptr)
+@ stdcall MFCreateSocket(long long long ptr)
+@ stdcall MFCreateSocketListener(long ptr ptr)
 @ stdcall MFCreateSourceResolver(ptr)
+@ stdcall MFCreateSourceResolverInternal(ptr)
+@ stdcall MFCreateStagingSurfaceWrapper(ptr long ptr)
 @ stdcall MFCreateStreamDescriptor(long long ptr ptr)
+@ stdcall MFCreateStreamOnMFByteStream(ptr ptr)
+@ stdcall MFCreateStreamOnMFByteStreamEx(ptr ptr ptr)
 @ stdcall MFCreateSystemTimeSource(ptr)
 @ stub MFCreateSystemUnderlyingClock
+@ stdcall MFCreateTelemetrySession(int128 int128 ptr)
 @ stdcall MFCreateTempFile(long long long ptr)
 @ stdcall MFCreateTrackedSample(ptr)
 @ stdcall MFCreateTransformActivate(ptr)
-@ stub MFCreateURLFromPath
-@ stub MFCreateUdpSockets
+@ stdcall MFCreateURLFromPath(wstr ptr)
+@ stdcall MFCreateUdpSockets(long long long ptr ptr ptr ptr ptr ptr)
+@ stdcall MFCreateVideoDecryptorContext(ptr ptr ptr ptr)
 @ stdcall MFCreateVideoMediaType(ptr ptr)
-@ stub MFCreateVideoMediaTypeFromBitMapInfoHeader
-@ stub MFCreateVideoMediaTypeFromBitMapInfoHeaderEx
+@ stdcall MFCreateVideoMediaTypeFromBitMapInfoHeader(ptr long long long int64 int64 int64 long ptr)
+@ stdcall MFCreateVideoMediaTypeFromBitMapInfoHeaderEx(ptr long long long long int64 long long long ptr)
 @ stdcall MFCreateVideoMediaTypeFromSubtype(ptr ptr)
-@ stub MFCreateVideoMediaTypeFromVideoInfoHeader2
+@ stdcall MFCreateVideoMediaTypeFromVideoInfoHeader2(ptr long int64 ptr ptr)
 @ stdcall MFCreateVideoMediaTypeFromVideoInfoHeader(ptr long long long long int64 ptr ptr)
 @ stdcall MFCreateVideoSampleAllocatorEx(ptr ptr)
+@ stdcall MFCreateWICBitmapBuffer(ptr ptr ptr)
+@ stdcall MFCreateWICDecoderProxy(int128 ptr ptr)
 @ stdcall MFCreateWaveFormatExFromMFMediaType(ptr ptr ptr long)
 @ stdcall MFDeserializeAttributesFromStream(ptr long ptr)
-@ stub MFDeserializeEvent
-@ stub MFDeserializeMediaTypeFromStream
-@ stub MFDeserializePresentationDescriptor
+@ stdcall MFDeserializeEvent(ptr long ptr)
+@ stdcall MFDeserializeMediaTypeFromStream(ptr ptr)
+@ stdcall MFDeserializePresentationDescriptor(long ptr ptr)
 @ stdcall MFEndCreateFile(ptr ptr)
-@ stub MFEndGetHostByName
+@ stdcall MFEndGetHostByName(ptr ptr ptr)
 @ stdcall MFEndRegisterWorkQueueWithMMCSS(ptr ptr) rtworkq.RtwqEndRegisterWorkQueueWithMMCSS
 @ stdcall MFEndUnregisterWorkQueueWithMMCSS(ptr) rtworkq.RtwqEndUnregisterWorkQueueWithMMCSS
+@ stdcall MFEnumLocalMFTRegistrations(ptr)
 @ stdcall MFFrameRateToAverageTimePerFrame(long long ptr)
-@ stub MFFreeAdaptersAddresses
-@ stub MFGetAdaptersAddresses
+@ stdcall MFFreeAdaptersAddresses(ptr)
+@ stdcall MFGetAdaptersAddresses(long ptr)
 @ stdcall MFGetAttributesAsBlob(ptr ptr long)
 @ stdcall MFGetAttributesAsBlobSize(ptr ptr)
-@ stub MFGetConfigurationDWORD
-@ stub MFGetConfigurationPolicy
-@ stub MFGetConfigurationStore
-@ stub MFGetConfigurationString
-@ stub MFGetMFTMerit
-@ stub MFGetNumericNameFromSockaddr
+@ stdcall MFGetCallStackTracingWeakReference()
+@ stdcall MFGetConfigurationDWORD(wstr wstr long)
+@ stdcall MFGetConfigurationPolicy(wstr wstr ptr ptr)
+@ stdcall MFGetConfigurationStore(wstr wstr long ptr)
+@ stdcall MFGetConfigurationString(wstr wstr ptr ptr)
+@ stdcall MFGetContentProtectionSystemCLSID(ptr ptr)
+@ stdcall MFGetDXGIDeviceManageMode(ptr ptr)
+@ stdcall MFGetMFTMerit(ptr long ptr ptr)
+@ stdcall MFGetNumericNameFromSockaddr(ptr long ptr long long)
 @ stdcall MFGetPlaneSize(long long long ptr)
 @ stub MFGetPlatform
+@ stdcall MFGetPlatformFlags()
 @ stdcall MFGetPluginControl(ptr)
 @ stub MFGetPrivateWorkqueues
-@ stub MFGetSockaddrFromNumericName
+@ stdcall MFGetSockaddrFromNumericName(wstr ptr ptr)
 @ stdcall MFGetStrideForBitmapInfoHeader(long long ptr)
+@ stdcall MFGetSupportedMimeTypes(ptr)
+@ stdcall MFGetSupportedSchemes(ptr)
 @ stdcall MFGetSystemTime()
 @ stdcall MFGetTimerPeriodicity(ptr)
-@ stub MFGetUncompressedVideoFormat
+@ stdcall MFGetUncompressedVideoFormat(ptr)
 @ stdcall MFGetWorkQueueMMCSSClass(long ptr ptr) rtworkq.RtwqGetWorkQueueMMCSSClass
 @ stdcall MFGetWorkQueueMMCSSTaskId(long ptr) rtworkq.RtwqGetWorkQueueMMCSSTaskId
 @ stdcall MFGetWorkQueueMMCSSPriority(long ptr) rtworkq.RtwqGetWorkQueueMMCSSPriority
+@ stdcall MFHasLocallyRegisteredByteStreamHandlers(ptr)
+@ stdcall MFHasLocallyRegisteredSchemeHandlers(ptr)
 @ stdcall MFHeapAlloc(long long str long long)
 @ stdcall MFHeapFree(ptr)
 @ stdcall MFInitAMMediaTypeFromMFMediaType(ptr int128 ptr)
@@ -127,9 +179,14 @@
 @ stdcall MFInitMediaTypeFromVideoInfoHeader2(ptr ptr long ptr)
 @ stdcall MFInitMediaTypeFromVideoInfoHeader(ptr ptr long ptr)
 @ stdcall MFInitMediaTypeFromWaveFormatEx(ptr ptr long)
-@ stub MFInitVideoFormat
+@ stdcall MFInitVideoFormat(ptr long)
 @ stdcall MFInitVideoFormat_RGB(ptr long long long)
+@ stdcall MFInvalidateMFTEnumCache()
 @ stdcall MFInvokeCallback(ptr)
+@ stdcall MFIsBottomUpFormat(ptr ptr)
+@ stdcall MFIsContentProtectionDeviceSupported(ptr ptr)
+@ stdcall MFIsLocallyRegisteredMimeType(wstr ptr)
+@ stdcall MFIsLocallyRegisteredSchemeHandler(wstr ptr)
 @ stub MFJoinIoPort
 @ stdcall MFJoinWorkQueue(long long ptr) rtworkq.RtwqJoinWorkQueue
 @ stdcall MFLockDXGIDeviceManager(ptr ptr)
@@ -151,13 +208,16 @@
 @ stdcall MFScheduleWorkItem(ptr ptr int64 ptr)
 @ stdcall MFScheduleWorkItemEx(ptr int64 ptr) rtworkq.RtwqScheduleWorkItem
 @ stdcall MFSerializeAttributesToStream(ptr long ptr)
-@ stub MFSerializeEvent
-@ stub MFSerializeMediaTypeToStream
-@ stub MFSerializePresentationDescriptor
-@ stub MFSetSockaddrAny
+@ stdcall MFSerializeEvent(ptr long ptr)
+@ stdcall MFSerializeMediaTypeToStream(ptr ptr)
+@ stdcall MFSerializePresentationDescriptor(ptr ptr ptr)
+@ stdcall MFSetMinimumMemoryAlignment(long)
+@ stdcall MFSetSockaddrAny(ptr long)
+@ stdcall MFSetWindowForContentProtection(ptr)
 @ stdcall MFShutdown()
+@ stdcall MFSplitSample(ptr ptr long ptr)
 @ stdcall MFStartup(long long)
-@ stub MFStreamDescriptorProtectMediaType
+@ stdcall MFStreamDescriptorProtectMediaType(ptr long)
 @ stdcall MFTEnum(int128 long ptr ptr ptr ptr ptr)
 @ stdcall MFTEnum2(int128 long ptr ptr ptr ptr ptr)
 @ stdcall MFTEnumEx(int128 long ptr ptr ptr ptr)
@@ -169,16 +229,17 @@
 @ stdcall MFTUnregisterLocal(ptr)
 @ stdcall MFTUnregisterLocalByCLSID(int128)
 @ stdcall MFUnregisterPlatformFromMMCSS() rtworkq.RtwqUnregisterPlatformFromMMCSS
-@ stub MFTraceError
-@ stub MFTraceFuncEnter
+@ stdcall MFTraceError(long str long str ptr long)
+@ stdcall MFTraceFuncEnter(str ptr long str)
 @ stub MFUnblockThread
 @ stdcall MFUnjoinWorkQueue(long long) rtworkq.RtwqUnjoinWorkQueue
 @ stdcall MFUnlockDXGIDeviceManager()
 @ stdcall MFUnlockPlatform() rtworkq.RtwqUnlockPlatform
 @ stdcall MFUnlockWorkQueue(long) rtworkq.RtwqUnlockWorkQueue
 @ stdcall MFUnwrapMediaType(ptr ptr)
-@ stub MFValidateMediaTypeSize
+@ stdcall MFValidateMediaTypeSize(int128 ptr long)
 @ stdcall MFWrapMediaType(ptr ptr ptr ptr)
+@ stdcall MFWrapSocket(ptr long ptr long ptr long ptr)
 @ stdcall -ret64 MFllMulDiv(int64 int64 int64 int64)
-@ stub PropVariantFromStream
-@ stub PropVariantToStream
+@ stdcall PropVariantFromStream(ptr ptr)
+@ stdcall PropVariantToStream(ptr ptr)

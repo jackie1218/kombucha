@@ -59,7 +59,7 @@ BOOL WINAPI AvRtCreateThreadOrderingGroupExA(
 BOOL WINAPI AvRtCreateThreadOrderingGroupExW(
     PHANDLE Context, PLARGE_INTEGER Period,
     GUID *ThreadOrderingGuid, PLARGE_INTEGER Timeout,
-    LPCSTR TaskName);
+    LPCWSTR TaskName);
 #define AvRtCreateThreadOrderingGroupEx WINELIB_NAME_AW(AvRtCreateThreadOrderingGroupEx)
 
 BOOL WINAPI AvRtJoinThreadOrderingGroup(PHANDLE Context, GUID *ThreadOrderingGuid, BOOL Before);
@@ -67,6 +67,13 @@ BOOL WINAPI AvRtWaitOnThreadOrderingGroup(HANDLE Context);
 BOOL WINAPI AvRtLeaveThreadOrderingGroup(HANDLE Context);
 BOOL WINAPI AvRtDeleteThreadOrderingGroup(HANDLE Context);
 BOOL WINAPI AvQuerySystemResponsiveness(HANDLE AvrtHandle, PULONG SystemResponsivenessValue);
+
+HANDLE WINAPI AvCreateTaskIndex(LPCWSTR TaskName, LPDWORD TaskIndex, DWORD Flags);
+BOOL WINAPI AvQueryTaskIndexValue(HANDLE TaskHandle, PULONG TaskIndexValue);
+BOOL WINAPI AvSetMultimediaMode(HANDLE TaskHandle, DWORD Mode);
+BOOL WINAPI AvTaskIndexYield(HANDLE TaskHandle, DWORD Flags, DWORD Timeout);
+BOOL WINAPI AvTaskIndexYieldCancel(HANDLE TaskHandle);
+HANDLE WINAPI AvThreadOpenTaskIndex(HANDLE TaskHandle);
 
 #ifdef __cplusplus
 }
