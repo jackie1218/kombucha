@@ -6761,11 +6761,13 @@ static HRESULT parse_anchor(IUri *uri, LPWSTR output, DWORD output_len, DWORD *r
  */
 HRESULT WINAPI PrivateCoInternetCombineIUri(IUri *pBaseUri, IUri *pRelativeUri,
                                             DWORD dwCombineFlags, IUri **ppCombinedUri,
-                                            DWORD_PTR dwReserved)
+                                            DWORD_PTR dwReserved, IUnknown *protocol_info,
+                                            DWORD extra_flags, DWORD_PTR reserved2)
 {
     Uri *relative, *base;
 
-    TRACE("(%p %p %lx %p %Ix)\n", pBaseUri, pRelativeUri, dwCombineFlags, ppCombinedUri, dwReserved);
+    TRACE("(%p %p %lx %p %Ix %p %lx %Ix)\n", pBaseUri, pRelativeUri, dwCombineFlags, ppCombinedUri,
+          dwReserved, protocol_info, extra_flags, reserved2);
 
     if (!ppCombinedUri)
         return E_INVALIDARG;
@@ -6794,13 +6796,13 @@ HRESULT WINAPI PrivateCoInternetCombineIUri(IUri *pBaseUri, IUri *pRelativeUri,
  */
 HRESULT WINAPI PrivateCoInternetParseIUri(IUri *pIUri, PARSEACTION ParseAction, DWORD dwFlags,
                                           LPWSTR pwzResult, DWORD cchResult, DWORD *pcchResult,
-                                          DWORD_PTR dwReserved)
+                                          DWORD_PTR dwReserved, IUnknown *protocol_info, DWORD extra_flags)
 {
     HRESULT hr;
     Uri *uri;
 
-    TRACE("(%p %d %lx %p %ld %p %Ix)\n", pIUri, ParseAction, dwFlags, pwzResult, cchResult,
-          pcchResult, dwReserved);
+    TRACE("(%p %d %lx %p %ld %p %Ix %p %lx)\n", pIUri, ParseAction, dwFlags, pwzResult, cchResult,
+          pcchResult, dwReserved, protocol_info, extra_flags);
 
     if (!pcchResult)
         return E_POINTER;

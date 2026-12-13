@@ -316,7 +316,8 @@
 @ stub InternalCoIsSurrogateProcess
 @ stub InternalCoRegisterDisconnectCallback
 @ stub InternalCoRegisterSurrogatedObject
-@ stdcall InternalCoStdMarshalObject(ptr long ptr ptr)
+@ stdcall InternalCoStdMarshalObject(ptr ptr ptr long ptr long ptr)
+@ stdcall __wine_co_std_marshal_object(ptr long ptr ptr)
 @ stub InternalCoUnregisterDisconnectCallback
 @ stub InternalCompleteObjRef
 @ stub InternalCreateCAggId
@@ -326,7 +327,8 @@
 @ stub InternalFreeObjRef
 @ stub InternalGetWindowPropInterface
 @ stdcall InternalIrotEnumRunning(ptr)
-@ stdcall InternalIrotGetObject(ptr ptr ptr)
+@ stdcall InternalIrotGetObject(long ptr ptr ptr ptr)
+@ stdcall __wine_irot_get_object(ptr ptr ptr)
 @ stdcall InternalIrotGetTimeOfLastChange(ptr ptr)
 @ stdcall InternalIrotIsRunning(ptr)
 @ stdcall InternalIrotNoteChangeTime(long ptr)

@@ -26,7 +26,7 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(d3d10core);
 
-HRESULT WINAPI DXGID3D10CreateDevice(HMODULE d3d11, IDXGIFactory *factory, IDXGIAdapter *adapter,
+HRESULT WINAPI __wine_dxgi_d3d10_create_device(HMODULE d3d11, IDXGIFactory *factory, IDXGIAdapter *adapter,
         unsigned int flags, const D3D_FEATURE_LEVEL *feature_levels, unsigned int level_count, void **device);
 
 HRESULT WINAPI D3D10CoreRegisterLayers(void)
@@ -47,7 +47,7 @@ HRESULT WINAPI D3D10CoreCreateDevice(IDXGIFactory *factory, IDXGIAdapter *adapte
             factory, adapter, flags, feature_level, device);
 
     d3d11 = LoadLibraryA("d3d11.dll");
-    hr = DXGID3D10CreateDevice(d3d11, factory, adapter, flags, &feature_level, 1, (void **)&dxgi_device);
+    hr = __wine_dxgi_d3d10_create_device(d3d11, factory, adapter, flags, &feature_level, 1, (void **)&dxgi_device);
     FreeLibrary(d3d11);
     if (FAILED(hr))
     {

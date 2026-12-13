@@ -39,7 +39,7 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(ole);
 
-HRESULT WINAPI InternalCoStdMarshalObject(REFIID riid, DWORD dest_context, void *dest_context_data, void **ppvObject);
+HRESULT WINAPI __wine_co_std_marshal_object(REFIID riid, DWORD dest_context, void *dest_context_data, void **ppvObject);
 
 static HRESULT WINAPI StdMarshalCF_QueryInterface(LPCLASSFACTORY iface,
                                                   REFIID riid, LPVOID *ppv)
@@ -67,7 +67,7 @@ static HRESULT WINAPI StdMarshalCF_CreateInstance(LPCLASSFACTORY iface,
     LPUNKNOWN pUnk, REFIID riid, LPVOID *ppv)
 {
     if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IMarshal))
-        return InternalCoStdMarshalObject(riid, 0, NULL, ppv);
+        return __wine_co_std_marshal_object(riid, 0, NULL, ppv);
 
     FIXME("(%s), not supported.\n",debugstr_guid(riid));
     return E_NOINTERFACE;

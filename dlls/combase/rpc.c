@@ -329,12 +329,19 @@ HRESULT WINAPI InternalIrotIsRunning(const MonikerComparisonData *moniker_data)
     RPCSS_CALL_END
 }
 
-HRESULT WINAPI InternalIrotGetObject(const MonikerComparisonData *moniker_data, PInterfaceData *obj,
+HRESULT WINAPI __wine_irot_get_object(const MonikerComparisonData *moniker_data, PInterfaceData *obj,
         IrotCookie *cookie)
 {
     RPCSS_CALL_START
     hr = IrotGetObject(get_irot_handle(), moniker_data, obj, cookie);
     RPCSS_CALL_END
+}
+
+HRESULT WINAPI InternalIrotGetObject(DWORD process_id, const MonikerComparisonData *moniker_data,
+        PInterfaceData *obj, IrotCookie *cookie, void *reserved)
+{
+    TRACE("(%lx, %p, %p, %p, %p)\n", process_id, moniker_data, obj, cookie, reserved);
+    return E_NOTIMPL;
 }
 
 HRESULT WINAPI InternalIrotNoteChangeTime(IrotCookie cookie, const FILETIME *time)
