@@ -1,5 +1,5 @@
 MODULE    = msftedit.dll
-IMPORTS   = uuid riched20
+IMPORTS   = uuid riched20 user32
 
 EXTRADLLFLAGS = -Wb,--prefer-native
 
