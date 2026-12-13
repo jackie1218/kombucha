@@ -85,3 +85,8 @@ void WINAPI ServiceMain(DWORD argc, LPWSTR *argv)
 
     TRACE("Exiting LanmanServer\n");
 }
+
+void WINAPI SvchostPushServiceGlobals(void *globals)
+{
+    TRACE("(%p)\n", globals);
+}

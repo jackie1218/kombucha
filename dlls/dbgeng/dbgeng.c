@@ -4761,3 +4761,13 @@ HRESULT WINAPI DebugConnect(PCSTR RemoteOptions, REFIID InterfaceId, PVOID * pIn
 
     return E_NOTIMPL;
 }
+
+HRESULT WINAPI DebugConnectWide(PCWSTR remote_options, REFIID iid, PVOID *iface)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_w(remote_options), debugstr_guid(iid), iface);
+
+    if (!iface) return E_INVALIDARG;
+    *iface = NULL;
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return E_NOTIMPL;
+}

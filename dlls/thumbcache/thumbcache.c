@@ -207,3 +207,18 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, LPVOID *obj)
 
     return IClassFactory_QueryInterface( cf, iid, obj );
 }
+
+HRESULT WINAPI DllGetActivationFactory(void *classid, void **factory)
+{
+    FIXME("(%p, %p): stub\n", classid, factory);
+    if (!factory) return E_POINTER;
+    *factory = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+void WINAPI GetProxyDllInfo(void **info, CLSID **clsid)
+{
+    FIXME("(%p, %p): stub\n", info, clsid);
+    if (info) *info = NULL;
+    if (clsid) *clsid = NULL;
+}

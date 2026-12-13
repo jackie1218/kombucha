@@ -153,3 +153,11 @@ HRESULT WINAPI DllGetClassObject( REFCLSID riid, REFIID iid, LPVOID *ppv )
     FIXME("Unsupported interface %s\n", debugstr_guid(riid));
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI CreateExecutivePlatform(void **platform)
+{
+    FIXME("(%p): stub\n", platform);
+    if (!platform) return E_INVALIDARG;
+    *platform = NULL;
+    return E_NOTIMPL;
+}

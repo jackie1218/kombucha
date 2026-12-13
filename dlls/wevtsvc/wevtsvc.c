@@ -84,3 +84,8 @@ void WINAPI ServiceMain(DWORD argc, LPWSTR *argv)
 
     TRACE("exiting Event Log Service\n");
 }
+
+void WINAPI SvchostPushServiceGlobalsEx(void *globals)
+{
+    TRACE("(%p)\n", globals);
+}

@@ -84,6 +84,16 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **out)
     return CLASS_E_CLASSNOTAVAILABLE;
 }
 
+HRESULT WINAPI CreateInstance(REFCLSID clsid, IUnknown *outer, REFIID riid, void **out)
+{
+    TRACE("(%s, %p, %s, %p)\n", debugstr_guid(clsid), outer, debugstr_guid(riid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (clsid && IsEqualGUID(clsid, &CLSID_WMADecMediaObject))
+        return winegstreamer_create_wma_decoder(outer, riid, out);
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
 /***********************************************************************
  *              DllRegisterServer (wmadmod.@)
  */
