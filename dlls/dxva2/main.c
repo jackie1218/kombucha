@@ -1219,6 +1219,17 @@ HRESULT WINAPI GetNumberOfPhysicalMonitorsFromIDirect3DDevice9( IDirect3DDevice9
     return E_NOTIMPL;
 }
 
+HRESULT WINAPI GetPhysicalMonitorFromTarget( LUID adapter_luid, DWORD target_id, HANDLE *monitor )
+{
+    FIXME("(%#lx:%#lx, %#lx, %p): stub\n", adapter_luid.HighPart, adapter_luid.LowPart, target_id, monitor);
+
+    if (!monitor)
+        return E_POINTER;
+
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
 BOOL WINAPI GetPhysicalMonitorsFromHMONITOR( HMONITOR monitor, DWORD arraySize, LPPHYSICAL_MONITOR array )
 {
     FIXME("%p, %lu, %p: stub.\n", monitor, arraySize, array);
@@ -1249,6 +1260,22 @@ BOOL WINAPI GetVCPFeatureAndVCPFeatureReply( HMONITOR monitor, BYTE vcpCode, LPM
 
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
+}
+
+HRESULT WINAPI OPMGetVideoOutputForTarget( const LUID *adapter_luid, ULONG vidpn_target,
+                                           /* OPM_VIDEO_OUTPUT_SEMANTICS */ int vos,
+                                           /* IOPMVideoOutput */ void **video_output )
+{
+    FIXME("(%p, %lu, %#x, %p): stub\n", adapter_luid, vidpn_target, vos, video_output);
+
+    if (!adapter_luid || !video_output)
+        return E_INVALIDARG;
+
+    if (vos < 0 || vos > 2)
+        return E_INVALIDARG;
+
+    *video_output = NULL;
+    return E_NOTIMPL;
 }
 
 HRESULT WINAPI OPMGetVideoOutputsFromHMONITOR( HMONITOR monitor, /* OPM_VIDEO_OUTPUT_SEMANTICS */ int vos,

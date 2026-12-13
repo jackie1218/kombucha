@@ -1,9 +1,10 @@
 @ stdcall -private DllCanUnloadNow()
+@ stdcall DllFreeCodecResources()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub IEnumString_Next_WIC_Proxy
-@ stub IEnumString_Reset_WIC_Proxy
+@ stdcall IEnumString_Next_WIC_Proxy(ptr long ptr ptr)
+@ stdcall IEnumString_Reset_WIC_Proxy(ptr)
 @ stdcall IPropertyBag2_Write_Proxy(ptr long ptr ptr)
 @ stdcall IWICBitmapClipper_Initialize_Proxy(ptr ptr ptr) IWICBitmapClipper_Initialize_Proxy_W
 @ stdcall IWICBitmapCodecInfo_DoesSupportAnimation_Proxy(ptr ptr) IWICBitmapCodecInfo_DoesSupportAnimation_Proxy_W
@@ -109,10 +110,10 @@
 @ stdcall WICCreateBitmapFromSectionEx(long long ptr long long long long ptr)
 @ stdcall WICCreateColorContext_Proxy(ptr ptr)
 @ stdcall WICCreateImagingFactory_Proxy(long ptr)
-@ stub WICGetMetadataContentSize
+@ stdcall WICGetMetadataContentSize(ptr ptr ptr)
 @ stdcall WICMapGuidToShortName(ptr long ptr ptr)
 @ stdcall WICMapSchemaToName(ptr wstr long ptr ptr)
 @ stdcall WICMapShortNameToGuid(wstr ptr)
-@ stub WICMatchMetadataContent
-@ stub WICSerializeMetadataContent
+@ stdcall WICMatchMetadataContent(ptr ptr ptr ptr)
+@ stdcall WICSerializeMetadataContent(ptr ptr long ptr)
 @ stdcall WICSetEncoderFormat_Proxy(ptr ptr ptr ptr)

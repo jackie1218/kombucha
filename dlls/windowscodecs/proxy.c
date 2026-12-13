@@ -32,6 +32,21 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(wincodecs);
 
+HRESULT WINAPI IEnumString_Next_WIC_Proxy(IEnumString *iface,
+    ULONG celt, LPOLESTR *rgelt, ULONG *pceltFetched)
+{
+    if (!iface)
+        return E_INVALIDARG;
+    return IEnumString_Next(iface, celt, rgelt, pceltFetched);
+}
+
+HRESULT WINAPI IEnumString_Reset_WIC_Proxy(IEnumString *iface)
+{
+    if (!iface)
+        return E_INVALIDARG;
+    return IEnumString_Reset(iface);
+}
+
 HRESULT WINAPI IPropertyBag2_Write_Proxy(IPropertyBag2 *iface,
     ULONG cProperties, PROPBAG2 *ppropbag, VARIANT *pvarValue)
 {
