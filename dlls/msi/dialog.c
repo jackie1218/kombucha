@@ -3984,6 +3984,8 @@ static void dialog_end_dialog( msi_dialog *dialog )
 
 void msi_dialog_check_messages( HANDLE handle )
 {
+    static DWORD last_pump;
+    static BOOL has_pumped;
     DWORD r;
 
     /* in threads other than the UI thread, block */
@@ -4000,6 +4002,15 @@ void msi_dialog_check_messages( HANDLE handle )
             }
         }
         return;
+    }
+
+    if (!handle)
+    {
+        DWORD now = GetTickCount();
+        if (has_pumped && now - last_pump < 16)
+            return;
+        last_pump = now;
+        has_pumped = TRUE;
     }
 
     /* there are two choices for the UI thread */

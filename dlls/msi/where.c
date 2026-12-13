@@ -564,6 +564,58 @@ static UINT STRING_evaluate( MSIWHEREVIEW *wv, const UINT rows[],
     return r;
 }
 
+static void prepare_cond_strings( MSIWHEREVIEW *wv, struct expr *cond,
+                                  const MSIRECORD *record, BOOL in_strcmp,
+                                  UINT *wildcard_idx )
+{
+    UINT id;
+
+    if (!cond)
+        return;
+
+    switch (cond->type)
+    {
+    case EXPR_COMPLEX:
+        prepare_cond_strings( wv, cond->u.expr.left, record, FALSE, wildcard_idx );
+        prepare_cond_strings( wv, cond->u.expr.right, record, FALSE, wildcard_idx );
+        break;
+    case EXPR_UNARY:
+        prepare_cond_strings( wv, cond->u.expr.left, record, FALSE, wildcard_idx );
+        break;
+    case EXPR_STRCMP:
+        prepare_cond_strings( wv, cond->u.expr.left, record, TRUE, wildcard_idx );
+        prepare_cond_strings( wv, cond->u.expr.right, record, TRUE, wildcard_idx );
+        break;
+    case EXPR_SVAL:
+        if (!cond->u.sval || !*cond->u.sval)
+            cond->str_id = 0;
+        else if (msi_string2id( wv->db->strings, cond->u.sval, -1, &id ) == ERROR_SUCCESS)
+            cond->str_id = id;
+        else
+            cond->str_id = ~0u;
+        cond->str_resolved = TRUE;
+        break;
+    case EXPR_WILDCARD:
+        cond->wildcard_idx = ++(*wildcard_idx);
+        if (in_strcmp && record)
+        {
+            const WCHAR *s = MSI_RecordGetString( record, cond->wildcard_idx );
+            if (!s || !*s)
+                cond->str_id = 0;
+            else if (msi_string2id( wv->db->strings, s, -1, &id ) == ERROR_SUCCESS)
+                cond->str_id = id;
+            else
+                cond->str_id = ~0u;
+            cond->str_resolved = TRUE;
+        }
+        else
+            cond->str_resolved = FALSE;
+        break;
+    default:
+        break;
+    }
+}
+
 static UINT STRCMP_Evaluate( MSIWHEREVIEW *wv, const UINT rows[], const struct complex_expr *expr,
                              INT *val, const MSIRECORD *record )
 {
@@ -572,6 +624,80 @@ static UINT STRCMP_Evaluate( MSIWHEREVIEW *wv, const UINT rows[], const struct c
     UINT r;
 
     *val = TRUE;
+
+    if (!msi_string_table_has_duplicates( wv->db->strings ))
+    {
+        UINT lval = 0, rval = 0;
+
+        if (expr->left->type == EXPR_COL_NUMBER_STRING &&
+            expr->right->type == EXPR_SVAL && expr->right->str_resolved)
+        {
+            r = expr_fetch_value( &expr->left->u.column, rows, &lval );
+            if (r == ERROR_CONTINUE)
+                return r;
+            if (r != ERROR_SUCCESS)
+                lval = 0;
+            sr = (lval != expr->right->str_id);
+            *val = (expr->op == OP_EQ && !sr) || (expr->op == OP_NE && sr);
+            return ERROR_SUCCESS;
+        }
+        if (expr->left->type == EXPR_SVAL && expr->left->str_resolved &&
+            expr->right->type == EXPR_COL_NUMBER_STRING)
+        {
+            r = expr_fetch_value( &expr->right->u.column, rows, &rval );
+            if (r == ERROR_CONTINUE)
+                return r;
+            if (r != ERROR_SUCCESS)
+                rval = 0;
+            sr = (expr->left->str_id != rval);
+            *val = (expr->op == OP_EQ && !sr) || (expr->op == OP_NE && sr);
+            return ERROR_SUCCESS;
+        }
+        if (expr->left->type == EXPR_COL_NUMBER_STRING &&
+            expr->right->type == EXPR_COL_NUMBER_STRING)
+        {
+            r = expr_fetch_value( &expr->left->u.column, rows, &lval );
+            if (r == ERROR_CONTINUE)
+                return r;
+            if (r != ERROR_SUCCESS)
+                lval = 0;
+            r = expr_fetch_value( &expr->right->u.column, rows, &rval );
+            if (r == ERROR_CONTINUE)
+                return r;
+            if (r != ERROR_SUCCESS)
+                rval = 0;
+            sr = (lval != rval);
+            *val = (expr->op == OP_EQ && !sr) || (expr->op == OP_NE && sr);
+            return ERROR_SUCCESS;
+        }
+        if (expr->left->type == EXPR_COL_NUMBER_STRING &&
+            expr->right->type == EXPR_WILDCARD && expr->right->str_resolved)
+        {
+            r = expr_fetch_value( &expr->left->u.column, rows, &lval );
+            if (r == ERROR_CONTINUE)
+                return r;
+            if (r != ERROR_SUCCESS)
+                lval = 0;
+            ++wv->rec_index;
+            sr = (lval != expr->right->str_id);
+            *val = (expr->op == OP_EQ && !sr) || (expr->op == OP_NE && sr);
+            return ERROR_SUCCESS;
+        }
+        if (expr->left->type == EXPR_WILDCARD && expr->left->str_resolved &&
+            expr->right->type == EXPR_COL_NUMBER_STRING)
+        {
+            ++wv->rec_index;
+            r = expr_fetch_value( &expr->right->u.column, rows, &rval );
+            if (r == ERROR_CONTINUE)
+                return r;
+            if (r != ERROR_SUCCESS)
+                rval = 0;
+            sr = (expr->left->str_id != rval);
+            *val = (expr->op == OP_EQ && !sr) || (expr->op == OP_NE && sr);
+            return ERROR_SUCCESS;
+        }
+    }
+
     r = STRING_evaluate(wv, rows, expr->left, record, &l_str);
     if (r == ERROR_CONTINUE)
         return r;
@@ -647,15 +773,197 @@ static UINT WHERE_evaluate( MSIWHEREVIEW *wv, const UINT rows[],
     return ERROR_SUCCESS;
 }
 
+static BOOL match_str_eq_side( const struct expr *col_expr, const struct expr *val_expr,
+                               struct join_table *cur, const UINT table_rows[],
+                               UINT *col_out, UINT *val_out, BOOL *impossible_out )
+{
+    if (col_expr->type != EXPR_COL_NUMBER_STRING ||
+        col_expr->u.column.parsed.table != cur)
+        return FALSE;
+
+    if ((val_expr->type == EXPR_SVAL || val_expr->type == EXPR_WILDCARD) &&
+        val_expr->str_resolved)
+    {
+        if (val_expr->str_id == ~0u)
+        {
+            *impossible_out = TRUE;
+            return TRUE;
+        }
+        *col_out = col_expr->u.column.parsed.column;
+        *val_out = val_expr->str_id;
+        return TRUE;
+    }
+
+    if (val_expr->type == EXPR_COL_NUMBER_STRING &&
+        val_expr->u.column.parsed.table != cur &&
+        table_rows[val_expr->u.column.parsed.table->table_index] != INVALID_ROW_INDEX)
+    {
+        UINT other_val;
+        if (expr_fetch_value( &val_expr->u.column, table_rows, &other_val ) == ERROR_SUCCESS)
+        {
+            *col_out = col_expr->u.column.parsed.column;
+            *val_out = other_val;
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
+static BOOL match_int_eq_side( const struct expr *col_expr, const struct expr *val_expr,
+                               struct join_table *cur, const UINT table_rows[],
+                               MSIRECORD *record, UINT *col_out, UINT *val_out,
+                               BOOL *impossible_out )
+{
+    INT ival;
+
+    if ((col_expr->type != EXPR_COL_NUMBER && col_expr->type != EXPR_COL_NUMBER32) ||
+        col_expr->u.column.parsed.table != cur)
+        return FALSE;
+
+    if (val_expr->type == EXPR_UVAL)
+    {
+        ival = (INT)val_expr->u.uval;
+    }
+    else if (val_expr->type == EXPR_WILDCARD && record && val_expr->wildcard_idx)
+    {
+        ival = MSI_RecordGetInteger( record, val_expr->wildcard_idx );
+    }
+    else if ((val_expr->type == EXPR_COL_NUMBER || val_expr->type == EXPR_COL_NUMBER32) &&
+             val_expr->u.column.parsed.table != cur &&
+             table_rows[val_expr->u.column.parsed.table->table_index] != INVALID_ROW_INDEX)
+    {
+        UINT other_tval;
+        if (expr_fetch_value( &val_expr->u.column, table_rows, &other_tval ) != ERROR_SUCCESS)
+            return FALSE;
+        ival = (val_expr->type == EXPR_COL_NUMBER32) ? (INT)(other_tval - 0x80000000u)
+                                                     : (INT)(other_tval - 0x8000);
+    }
+    else
+        return FALSE;
+
+    if (col_expr->type == EXPR_COL_NUMBER32)
+    {
+        *col_out = col_expr->u.column.parsed.column;
+        *val_out = (UINT)ival + 0x80000000u;
+        return TRUE;
+    }
+    else
+    {
+        UINT tval = (UINT)(ival + 0x8000);
+        if (tval > 0xffff)
+        {
+            *impossible_out = TRUE;
+            return TRUE;
+        }
+        *col_out = col_expr->u.column.parsed.column;
+        *val_out = tval;
+        return TRUE;
+    }
+}
+
+static BOOL find_index_predicate( MSIWHEREVIEW *wv, const struct expr *cond,
+                                  struct join_table *cur, const UINT table_rows[],
+                                  MSIRECORD *record, UINT *col_out, UINT *val_out,
+                                  BOOL *impossible_out )
+{
+    if (!cond)
+        return FALSE;
+
+    if (cond->type == EXPR_COMPLEX && cond->u.expr.op == OP_AND)
+    {
+        if (find_index_predicate( wv, cond->u.expr.left, cur, table_rows, record,
+                                  col_out, val_out, impossible_out ))
+            return TRUE;
+        return find_index_predicate( wv, cond->u.expr.right, cur, table_rows, record,
+                                     col_out, val_out, impossible_out );
+    }
+
+    if (cond->type == EXPR_STRCMP && cond->u.expr.op == OP_EQ &&
+        !msi_string_table_has_duplicates( wv->db->strings ))
+    {
+        if (match_str_eq_side( cond->u.expr.left, cond->u.expr.right, cur, table_rows,
+                               col_out, val_out, impossible_out ))
+            return TRUE;
+        return match_str_eq_side( cond->u.expr.right, cond->u.expr.left, cur, table_rows,
+                                  col_out, val_out, impossible_out );
+    }
+
+    if (cond->type == EXPR_COMPLEX && cond->u.expr.op == OP_EQ)
+    {
+        if (match_int_eq_side( cond->u.expr.left, cond->u.expr.right, cur, table_rows,
+                               record, col_out, val_out, impossible_out ))
+            return TRUE;
+        return match_int_eq_side( cond->u.expr.right, cond->u.expr.left, cur, table_rows,
+                                  record, col_out, val_out, impossible_out );
+    }
+
+    return FALSE;
+}
+
 static UINT check_condition( MSIWHEREVIEW *wv, MSIRECORD *record, struct join_table **tables,
                              UINT table_rows[] )
 {
+    struct join_table *cur = *tables;
     UINT r = ERROR_FUNCTION_FAILED;
+    UINT idx_col = 0, idx_val = 0;
+    BOOL impossible = FALSE;
     INT val;
 
-    for (table_rows[(*tables)->table_index] = 0;
-         table_rows[(*tables)->table_index] < (*tables)->row_count;
-         table_rows[(*tables)->table_index]++)
+    if (wv->cond &&
+        find_index_predicate( wv, wv->cond, cur, table_rows, record,
+                              &idx_col, &idx_val, &impossible ))
+    {
+        struct msi_table_hash_iter iter;
+
+        if (impossible)
+        {
+            table_rows[cur->table_index] = INVALID_ROW_INDEX;
+            return ERROR_SUCCESS;
+        }
+
+        if ((cur->row_count >= 8 || wv->table_count > 1) &&
+            msi_table_hash_iter_init( cur->view, idx_col, idx_val, &iter ))
+        {
+            UINT row;
+
+            r = ERROR_SUCCESS;
+            while (msi_table_hash_iter_next( &iter, &row ))
+            {
+                table_rows[cur->table_index] = row;
+                val = 0;
+                wv->rec_index = 0;
+                r = WHERE_evaluate( wv, table_rows, wv->cond, &val, record );
+                if (r != ERROR_SUCCESS && r != ERROR_CONTINUE)
+                    break;
+                if (val)
+                {
+                    if (*(tables + 1))
+                    {
+                        r = check_condition( wv, record, tables + 1, table_rows );
+                        if (r != ERROR_SUCCESS)
+                            break;
+                    }
+                    else
+                    {
+                        if (r != ERROR_SUCCESS)
+                            break;
+                        add_row( wv, table_rows );
+                    }
+                }
+                else
+                    r = ERROR_SUCCESS;
+            }
+            if (r == ERROR_CONTINUE)
+                r = ERROR_SUCCESS;
+            table_rows[cur->table_index] = INVALID_ROW_INDEX;
+            return r;
+        }
+    }
+
+    for (table_rows[cur->table_index] = 0;
+         table_rows[cur->table_index] < cur->row_count;
+         table_rows[cur->table_index]++)
     {
         val = 0;
         wv->rec_index = 0;
@@ -678,7 +986,7 @@ static UINT check_condition( MSIWHEREVIEW *wv, MSIRECORD *record, struct join_ta
             }
         }
     }
-    table_rows[(*tables)->table_index] = INVALID_ROW_INDEX;
+    table_rows[cur->table_index] = INVALID_ROW_INDEX;
     return r;
 }
 
@@ -801,6 +1109,16 @@ static struct join_table **ordertables( MSIWHEREVIEW *wv )
         reorder_check(wv->cond, tables, TRUE, &table);
     }
 
+    if (!tables[0] && wv->tables)
+    {
+        add_to_array(tables, wv->tables);
+        if (wv->cond && wv->table_count > 2)
+        {
+            table = NULL;
+            reorder_check(wv->cond, tables, TRUE, &table);
+        }
+    }
+
     table = wv->tables;
     while (table)
     {
@@ -817,7 +1135,8 @@ static UINT WHERE_execute( struct tagMSIVIEW *view, MSIRECORD *record )
     struct join_table *table = wv->tables;
     UINT *rows;
     struct join_table **ordered_tables;
-    UINT i = 0;
+    UINT i = 0, wildcard_idx = 0;
+    BOOL need_sort;
 
     TRACE("%p %p\n", wv, record);
 
@@ -845,6 +1164,9 @@ static UINT WHERE_execute( struct tagMSIVIEW *view, MSIRECORD *record )
     }
     while ((table = table->next));
 
+    if (wv->cond)
+        prepare_cond_strings( wv, wv->cond, record, FALSE, &wildcard_idx );
+
     ordered_tables = ordertables( wv );
 
     rows = malloc(wv->table_count * sizeof(*rows));
@@ -856,7 +1178,22 @@ static UINT WHERE_execute( struct tagMSIVIEW *view, MSIRECORD *record )
     if (wv->order_info)
         wv->order_info->error = ERROR_SUCCESS;
 
-    qsort(wv->reorder, wv->row_count, sizeof(struct row_entry *), compare_entry);
+    need_sort = (wv->row_count > 1);
+    if (need_sort && !wv->order_info && wv->table_count == 1)
+    {
+        need_sort = FALSE;
+        for (i = 1; i < wv->row_count; i++)
+        {
+            if (wv->reorder[i - 1]->values[0] > wv->reorder[i]->values[0])
+            {
+                need_sort = TRUE;
+                break;
+            }
+        }
+    }
+
+    if (need_sort)
+        qsort(wv->reorder, wv->row_count, sizeof(struct row_entry *), compare_entry);
 
     if (wv->order_info)
         r = wv->order_info->error;
@@ -1101,6 +1438,8 @@ static UINT WHERE_sort(struct tagMSIVIEW *view, column_info *columns)
         r = parse_column(wv, &orderinfo->columns[i], NULL);
         if (r != ERROR_SUCCESS)
             goto error;
+
+        column = column->next;
     }
 
     wv->order_info = orderinfo;

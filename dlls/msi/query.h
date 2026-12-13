@@ -93,6 +93,9 @@ struct expr
         LPCWSTR sval;
         union ext_column column;
     } u;
+    UINT  str_id;
+    UINT  wildcard_idx;
+    BOOL  str_resolved;
 };
 
 typedef struct
@@ -111,6 +114,22 @@ typedef struct
 UINT MSI_ParseSQL( MSIDATABASE *db, LPCWSTR command, MSIVIEW **phview, struct list *mem );
 
 UINT TABLE_CreateView( MSIDATABASE *db, LPCWSTR name, MSIVIEW **view );
+
+struct table_view;
+
+struct msi_table_hash_iter
+{
+    const struct table_view *tv;
+    const UINT *next;
+    UINT entry;
+    UINT val;
+    UINT offset;
+    UINT bytes;
+};
+
+BOOL msi_table_hash_iter_init( MSIVIEW *view, UINT col, UINT val,
+                               struct msi_table_hash_iter *iter );
+BOOL msi_table_hash_iter_next( struct msi_table_hash_iter *iter, UINT *row );
 
 UINT SELECT_CreateView( MSIDATABASE *db, MSIVIEW **view, MSIVIEW *table, const column_info *columns );
 

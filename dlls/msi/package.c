@@ -187,6 +187,26 @@ static void free_package_structures( MSIPACKAGE *package )
         free( comp );
     }
 
+    free( package->features_hash.buckets );
+    package->features_hash.buckets = NULL;
+    package->features_hash.bucket_count = 0;
+    package->features_hash.count = 0;
+
+    free( package->folders_hash.buckets );
+    package->folders_hash.buckets = NULL;
+    package->folders_hash.bucket_count = 0;
+    package->folders_hash.count = 0;
+
+    free( package->files_hash.buckets );
+    package->files_hash.buckets = NULL;
+    package->files_hash.bucket_count = 0;
+    package->files_hash.count = 0;
+
+    free( package->components_hash.buckets );
+    package->components_hash.buckets = NULL;
+    package->components_hash.bucket_count = 0;
+    package->components_hash.count = 0;
+
     LIST_FOR_EACH_SAFE( item, cursor, &package->filepatches )
     {
         MSIFILEPATCH *patch = LIST_ENTRY( item, MSIFILEPATCH, entry );
@@ -386,48 +406,18 @@ UINT msi_clone_properties( MSIDATABASE *db )
 
     while (1)
     {
-        MSIQUERY *view_insert, *view_update;
         MSIRECORD *rec_select;
+        const WCHAR *prop, *val;
+        int val_len = 0;
 
         rc = MSI_ViewFetch( view_select, &rec_select );
         if (rc != ERROR_SUCCESS)
             break;
 
-        rc = MSI_DatabaseOpenViewW( db, L"INSERT INTO `_Property` (`_Property`,`Value`) VALUES (?,?)", &view_insert );
-        if (rc != ERROR_SUCCESS)
-        {
-            msiobj_release( &rec_select->hdr );
-            continue;
-        }
-
-        rc = MSI_ViewExecute( view_insert, rec_select );
-        MSI_ViewClose( view_insert );
-        msiobj_release( &view_insert->hdr );
-        if (rc != ERROR_SUCCESS)
-        {
-            MSIRECORD *rec_update;
-
-            TRACE("insert failed, trying update\n");
-
-            rc = MSI_DatabaseOpenViewW( db, L"UPDATE `_Property` SET `Value` = ? WHERE `_Property` = ?", &view_update );
-            if (rc != ERROR_SUCCESS)
-            {
-                WARN("open view failed %u\n", rc);
-                msiobj_release( &rec_select->hdr );
-                continue;
-            }
-
-            rec_update = MSI_CreateRecord( 2 );
-            MSI_RecordCopyField( rec_select, 1, rec_update, 2 );
-            MSI_RecordCopyField( rec_select, 2, rec_update, 1 );
-            rc = MSI_ViewExecute( view_update, rec_update );
-            if (rc != ERROR_SUCCESS)
-                WARN("update failed %u\n", rc);
-
-            MSI_ViewClose( view_update );
-            msiobj_release( &view_update->hdr );
-            msiobj_release( &rec_update->hdr );
-        }
+        prop = MSI_RecordGetString( rec_select, 1 );
+        val = msi_record_get_string( rec_select, 2, &val_len );
+        if (prop && *prop && val && (*val || val_len))
+            msi_property_table_set( db, prop, val, val_len );
 
         msiobj_release( &rec_select->hdr );
     }
@@ -1790,20 +1780,46 @@ LPWSTR msi_get_error_message(MSIDATABASE *db, int error)
 
 INT MSI_ProcessMessageVerbatim(MSIPACKAGE *package, INSTALLMESSAGE eMessageType, MSIRECORD *record)
 {
-    LPWSTR message = {0};
-    DWORD len;
+    LPWSTR message = NULL;
+    DWORD len = 0;
     DWORD log_type = 1 << (eMessageType >> 24);
+    DWORD msg_type = eMessageType & 0xff000000;
+    BOOL need_handler_w = gUIHandlerW && (gUIFilter & log_type);
+    BOOL need_handler_a = gUIHandlerA && (gUIFilter & log_type);
+    BOOL need_log = package && package->log_file != INVALID_HANDLE_VALUE &&
+                    msg_type != INSTALLMESSAGE_PROGRESS;
+    BOOL need_internal_msg = FALSE;
+    BOOL need_message, need_ansi;
     UINT res;
     INT rc = 0;
-    char *msg;
+    char *msg = NULL;
 
     TRACE("%x\n", eMessageType);
     if (TRACE_ON(msi)) dump_record(record);
 
-    if (!package || !record)
-        message = NULL;
-    else {
-        res = MSI_FormatRecordW(package, record, message, &len);
+    if (package && (package->ui_level & INSTALLUILEVEL_MASK) != INSTALLUILEVEL_NONE)
+    {
+        switch (msg_type)
+        {
+        case INSTALLMESSAGE_FATALEXIT:
+        case INSTALLMESSAGE_ERROR:
+        case INSTALLMESSAGE_OUTOFDISKSPACE:
+        case INSTALLMESSAGE_WARNING:
+        case INSTALLMESSAGE_USER:
+            need_internal_msg = !(package->ui_level & INSTALLUILEVEL_PROGRESSONLY);
+            break;
+        case INSTALLMESSAGE_ACTIONDATA:
+            need_internal_msg = TRUE;
+            break;
+        }
+    }
+
+    need_message = need_handler_w || need_handler_a || need_log || need_internal_msg;
+    need_ansi = (!need_handler_w && need_handler_a) || need_log;
+
+    if (need_message && package && record)
+    {
+        res = MSI_FormatRecordW(package, record, NULL, &len);
         if (res != ERROR_SUCCESS && res != ERROR_MORE_DATA)
             return res;
         len++;
@@ -1812,10 +1828,22 @@ INT MSI_ProcessMessageVerbatim(MSIPACKAGE *package, INSTALLMESSAGE eMessageType,
         MSI_FormatRecordW(package, record, message, &len);
     }
 
-    /* convert it to ANSI */
-    len = WideCharToMultiByte( CP_ACP, 0, message, -1, NULL, 0, NULL, NULL );
-    msg = malloc( len );
-    WideCharToMultiByte( CP_ACP, 0, message, -1, msg, len, NULL, NULL );
+    if (need_ansi)
+    {
+        if (message)
+        {
+            /* convert it to ANSI */
+            len = WideCharToMultiByte( CP_ACP, 0, message, -1, NULL, 0, NULL, NULL );
+            msg = malloc( len );
+            if (msg)
+                WideCharToMultiByte( CP_ACP, 0, message, -1, msg, len, NULL, NULL );
+        }
+        else
+        {
+            len = 0;
+            msg = calloc( 1, 1 );
+        }
+    }
 
     if (gUIHandlerRecord && (gUIFilterRecord & log_type))
     {
@@ -1825,13 +1853,13 @@ INT MSI_ProcessMessageVerbatim(MSIPACKAGE *package, INSTALLMESSAGE eMessageType,
         rc = gUIHandlerRecord( gUIContextRecord, eMessageType, rec );
         MsiCloseHandle( rec );
     }
-    if (!rc && gUIHandlerW && (gUIFilter & log_type))
+    if (!rc && need_handler_w)
     {
         TRACE( "calling UI handler %p(pvContext = %p, iMessageType = %#x, szMessage = %s)\n",
                gUIHandlerW, gUIContext, eMessageType, debugstr_w(message) );
         rc = gUIHandlerW( gUIContext, eMessageType, message );
     }
-    else if (!rc && gUIHandlerA && (gUIFilter & log_type))
+    else if (!rc && need_handler_a)
     {
         TRACE( "calling UI handler %p(pvContext = %p, iMessageType = %#x, szMessage = %s)\n",
                gUIHandlerA, gUIContext, eMessageType, debugstr_a(msg) );
@@ -1841,8 +1869,7 @@ INT MSI_ProcessMessageVerbatim(MSIPACKAGE *package, INSTALLMESSAGE eMessageType,
     if (!rc)
         rc = internal_ui_handler(package, eMessageType, record, message);
 
-    if (!rc && package && package->log_file != INVALID_HANDLE_VALUE &&
-        (eMessageType & 0xff000000) != INSTALLMESSAGE_PROGRESS)
+    if (!rc && need_log && msg && len > 0)
     {
         DWORD written;
         WriteFile( package->log_file, msg, len - 1, &written, NULL );
@@ -1856,6 +1883,13 @@ INT MSI_ProcessMessageVerbatim(MSIPACKAGE *package, INSTALLMESSAGE eMessageType,
 
 INT MSI_ProcessMessage( MSIPACKAGE *package, INSTALLMESSAGE eMessageType, MSIRECORD *record )
 {
+    DWORD log_type = 1 << (eMessageType >> 24);
+    BOOL has_ext_ui = (gUIHandlerRecord && (gUIFilterRecord & log_type)) ||
+                      (gUIHandlerW && (gUIFilter & log_type)) ||
+                      (gUIHandlerA && (gUIFilter & log_type));
+    BOOL has_log = package && package->log_file != INVALID_HANDLE_VALUE;
+    BOOL has_int_ui = package && (package->ui_level & INSTALLUILEVEL_MASK) != INSTALLUILEVEL_NONE;
+
     switch (eMessageType & 0xff000000)
     {
     case INSTALLMESSAGE_FATALEXIT:
@@ -1928,18 +1962,25 @@ INT MSI_ProcessMessage( MSIPACKAGE *package, INSTALLMESSAGE eMessageType, MSIREC
         break;
     case INSTALLMESSAGE_ACTIONSTART:
     {
-        WCHAR *template = msi_get_error_message(package->db, MSIERR_ACTIONSTART);
-        MSI_RecordSetStringW(record, 0, template);
-        free(template);
+        if (has_ext_ui || has_log)
+        {
+            WCHAR *template = msi_get_error_message(package->db, MSIERR_ACTIONSTART);
+            MSI_RecordSetStringW(record, 0, template);
+            free(template);
+        }
 
         free(package->LastAction);
         free(package->LastActionTemplate);
         package->LastAction = msi_dup_record_field(record, 1);
         if (!package->LastAction) package->LastAction = wcsdup(L"");
         package->LastActionTemplate = msi_dup_record_field(record, 3);
+        if (!has_ext_ui && !has_log && !has_int_ui)
+            return 0;
         break;
     }
     case INSTALLMESSAGE_ACTIONDATA:
+        if (!has_ext_ui && !has_log && !has_int_ui)
+            return 0;
         if (package->LastAction && package->LastActionTemplate)
         {
             size_t len = lstrlenW(package->LastAction) + lstrlenW(package->LastActionTemplate) + 7;
@@ -1952,9 +1993,14 @@ INT MSI_ProcessMessage( MSIPACKAGE *package, INSTALLMESSAGE eMessageType, MSIREC
         break;
     case INSTALLMESSAGE_COMMONDATA:
     {
-        WCHAR *template = msi_get_error_message(package->db, MSIERR_COMMONDATA);
-        MSI_RecordSetStringW(record, 0, template);
-        free(template);
+        if (!has_ext_ui && !has_log && !has_int_ui)
+            return 0;
+        if (has_ext_ui || has_log)
+        {
+            WCHAR *template = msi_get_error_message(package->db, MSIERR_COMMONDATA);
+            MSI_RecordSetStringW(record, 0, template);
+            free(template);
+        }
     }
     break;
     }
@@ -2047,51 +2093,9 @@ void msi_reset_source_folders( MSIPACKAGE *package )
 
 UINT msi_set_property( MSIDATABASE *db, const WCHAR *name, const WCHAR *value, int len )
 {
-    MSIQUERY *view;
-    MSIRECORD *row = NULL;
-    DWORD sz = 0;
-    WCHAR query[1024];
-    UINT rc;
-
     TRACE("%p %s %s %d\n", db, debugstr_w(name), debugstr_wn(value, len), len);
 
-    if (!name)
-        return ERROR_INVALID_PARAMETER;
-
-    /* this one is weird... */
-    if (!name[0])
-        return value ? ERROR_FUNCTION_FAILED : ERROR_SUCCESS;
-
-    if (value && len < 0) len = lstrlenW( value );
-
-    rc = msi_get_property( db, name, 0, &sz );
-    if (!value || (!*value && !len))
-    {
-        swprintf( query, ARRAY_SIZE(query), L"DELETE FROM `_Property` WHERE `_Property` = '%s'", name );
-    }
-    else if (rc == ERROR_MORE_DATA || rc == ERROR_SUCCESS)
-    {
-        swprintf( query, ARRAY_SIZE(query), L"UPDATE `_Property` SET `Value` = ? WHERE `_Property` = '%s'", name );
-        row = MSI_CreateRecord(1);
-        msi_record_set_string( row, 1, value, len );
-    }
-    else
-    {
-        lstrcpyW( query, L"INSERT INTO `_Property` (`_Property`,`Value`) VALUES (?,?)" );
-        row = MSI_CreateRecord(2);
-        msi_record_set_string( row, 1, name, -1 );
-        msi_record_set_string( row, 2, value, len );
-    }
-
-    rc = MSI_DatabaseOpenViewW(db, query, &view);
-    if (rc == ERROR_SUCCESS)
-    {
-        rc = MSI_ViewExecute(view, row);
-        MSI_ViewClose(view);
-        msiobj_release(&view->hdr);
-    }
-    if (row) msiobj_release(&row->hdr);
-    return rc;
+    return msi_property_table_set( db, name, value, len );
 }
 
 UINT WINAPI MsiSetPropertyW( MSIHANDLE hInstall, LPCWSTR szName, LPCWSTR szValue)
@@ -2128,90 +2132,80 @@ UINT WINAPI MsiSetPropertyW( MSIHANDLE hInstall, LPCWSTR szName, LPCWSTR szValue
     return ret;
 }
 
-static MSIRECORD *get_property_row( MSIDATABASE *db, const WCHAR *name )
+static BOOL get_property_value( MSIDATABASE *db, const WCHAR *name,
+                                const WCHAR **value, int *len, WCHAR **alloc_buf )
 {
-    MSIRECORD *rec, *row = NULL;
-    MSIQUERY *view;
-    UINT r;
-    WCHAR *buffer;
     int length;
+    WCHAR *buffer;
+
+    *alloc_buf = NULL;
+    *value = NULL;
+    *len = 0;
 
     if (!name || !*name)
-        return NULL;
+        return FALSE;
 
-    if (!wcscmp(name, L"Date"))
+    if (!wcscmp( name, L"Date" ))
     {
-        length = GetDateFormatW(LOCALE_USER_DEFAULT, DATE_SHORTDATE, NULL, NULL, NULL, 0);
+        length = GetDateFormatW( LOCALE_USER_DEFAULT, DATE_SHORTDATE, NULL, NULL, NULL, 0 );
         if (!length)
-            return NULL;
-        buffer = malloc(length * sizeof(WCHAR));
-        GetDateFormatW(LOCALE_USER_DEFAULT, DATE_SHORTDATE, NULL, NULL, buffer, length);
-
-        row = MSI_CreateRecord(1);
-        if (!row)
-        {
-            free(buffer);
-            return NULL;
-        }
-        MSI_RecordSetStringW(row, 1, buffer);
-        free(buffer);
-        return row;
+            return FALSE;
+        buffer = malloc( length * sizeof(WCHAR) );
+        if (!buffer)
+            return FALSE;
+        GetDateFormatW( LOCALE_USER_DEFAULT, DATE_SHORTDATE, NULL, NULL, buffer, length );
+        *alloc_buf = buffer;
+        *value = buffer;
+        *len = length - 1;
+        return TRUE;
     }
-    else if (!wcscmp(name, L"Time"))
+    else if (!wcscmp( name, L"Time" ))
     {
-        length = GetTimeFormatW(LOCALE_USER_DEFAULT, TIME_NOTIMEMARKER, NULL, NULL, NULL, 0);
+        length = GetTimeFormatW( LOCALE_USER_DEFAULT, TIME_NOTIMEMARKER, NULL, NULL, NULL, 0 );
         if (!length)
-            return NULL;
-        buffer = malloc(length * sizeof(WCHAR));
-        GetTimeFormatW(LOCALE_USER_DEFAULT, TIME_NOTIMEMARKER, NULL, NULL, buffer, length);
-
-        row = MSI_CreateRecord(1);
-        if (!row)
-        {
-            free(buffer);
-            return NULL;
-        }
-        MSI_RecordSetStringW(row, 1, buffer);
-        free(buffer);
-        return row;
+            return FALSE;
+        buffer = malloc( length * sizeof(WCHAR) );
+        if (!buffer)
+            return FALSE;
+        GetTimeFormatW( LOCALE_USER_DEFAULT, TIME_NOTIMEMARKER, NULL, NULL, buffer, length );
+        *alloc_buf = buffer;
+        *value = buffer;
+        *len = length - 1;
+        return TRUE;
     }
 
-    rec = MSI_CreateRecord(1);
-    if (!rec)
-        return NULL;
-
-    MSI_RecordSetStringW(rec, 1, name);
-
-    r = MSI_DatabaseOpenViewW(db, L"SELECT `Value` FROM `_Property` WHERE `_Property`=?", &view);
-    if (r == ERROR_SUCCESS)
-    {
-        MSI_ViewExecute(view, rec);
-        MSI_ViewFetch(view, &row);
-        MSI_ViewClose(view);
-        msiobj_release(&view->hdr);
-    }
-    msiobj_release(&rec->hdr);
-    return row;
+    return msi_property_table_get( db, name, value, len );
 }
 
 /* internal function, not compatible with MsiGetPropertyW */
 UINT msi_get_property( MSIDATABASE *db, LPCWSTR szName,
                        LPWSTR szValueBuf, LPDWORD pchValueBuf )
 {
-    MSIRECORD *row;
+    const WCHAR *val = NULL;
+    WCHAR *alloc_buf = NULL;
+    int len = 0;
     UINT rc = ERROR_FUNCTION_FAILED;
 
     TRACE("%p %s %p %p\n", db, debugstr_w(szName), szValueBuf, pchValueBuf);
 
-    row = get_property_row( db, szName );
-
-    if (*pchValueBuf > 0)
+    if (szValueBuf && *pchValueBuf > 0)
         szValueBuf[0] = 0;
 
-    if (row)
+    if (get_property_value( db, szName, &val, &len, &alloc_buf ))
     {
-        rc = MSI_RecordGetStringW(row, 1, szValueBuf, pchValueBuf);
-        msiobj_release(&row->hdr);
+        if (val)
+        {
+            if (szValueBuf)
+                memcpy( szValueBuf, val, min( (DWORD)(len + 1), *pchValueBuf ) * sizeof(WCHAR) );
+            rc = (szValueBuf && *pchValueBuf <= (DWORD)len) ? ERROR_MORE_DATA : ERROR_SUCCESS;
+            *pchValueBuf = len;
+        }
+        else
+        {
+            rc = (szValueBuf && *pchValueBuf == 0) ? ERROR_MORE_DATA : ERROR_SUCCESS;
+            *pchValueBuf = 0;
+        }
+        free( alloc_buf );
     }
 
     if (rc == ERROR_SUCCESS)
@@ -2228,41 +2222,56 @@ UINT msi_get_property( MSIDATABASE *db, LPCWSTR szName,
     return rc;
 }
 
-LPWSTR msi_dup_property(MSIDATABASE *db, LPCWSTR prop)
+WCHAR *msi_dup_property_len( MSIDATABASE *db, const WCHAR *prop, int *ret_len )
 {
-    DWORD sz = 0;
-    LPWSTR str;
-    UINT r;
+    const WCHAR *val = NULL;
+    WCHAR *alloc_buf = NULL, *str;
+    int len = 0;
 
-    r = msi_get_property(db, prop, NULL, &sz);
-    if (r != ERROR_SUCCESS && r != ERROR_MORE_DATA)
+    if (!get_property_value( db, prop, &val, &len, &alloc_buf ))
         return NULL;
 
-    sz++;
-    str = malloc(sz * sizeof(WCHAR));
-    r = msi_get_property(db, prop, str, &sz);
-    if (r != ERROR_SUCCESS)
+    if (alloc_buf)
     {
-        free(str);
-        str = NULL;
+        if (ret_len) *ret_len = len;
+        return alloc_buf;
     }
 
+    if (!val)
+    {
+        if (ret_len) *ret_len = 0;
+        return wcsdup( L"" );
+    }
+
+    str = msi_strdupW( val, len );
+    if (str && ret_len) *ret_len = len;
     return str;
+}
+
+LPWSTR msi_dup_property(MSIDATABASE *db, LPCWSTR prop)
+{
+    return msi_dup_property_len( db, prop, NULL );
 }
 
 int msi_get_property_int( MSIDATABASE *db, LPCWSTR prop, int def )
 {
-    LPWSTR str = msi_dup_property( db, prop );
-    int val = str ? wcstol(str, NULL, 10) : def;
-    free(str);
-    return val;
+    const WCHAR *val = NULL;
+    WCHAR *alloc_buf = NULL;
+    int len = 0, ret = def;
+
+    if (get_property_value( db, prop, &val, &len, &alloc_buf ))
+    {
+        ret = val ? wcstol( val, NULL, 10 ) : 0;
+        free( alloc_buf );
+    }
+    return ret;
 }
 
 UINT WINAPI MsiGetPropertyA(MSIHANDLE hinst, const char *name, char *buf, DWORD *sz)
 {
     const WCHAR *value = L"";
+    WCHAR *alloc_buf = NULL;
     MSIPACKAGE *package;
-    MSIRECORD *row;
     WCHAR *nameW;
     int len = 0;
     UINT r;
@@ -2318,14 +2327,24 @@ UINT WINAPI MsiGetPropertyA(MSIHANDLE hinst, const char *name, char *buf, DWORD 
         return r;
     }
 
-    row = get_property_row(package->db, nameW);
-    if (row)
-        value = msi_record_get_string(row, 1, &len);
+    if (get_property_value( package->db, nameW, &value, &len, &alloc_buf ))
+    {
+        if (!value)
+        {
+            value = L"";
+            len = 0;
+        }
+    }
+    else
+    {
+        value = L"";
+        len = 0;
+    }
 
     r = msi_strncpyWtoA(value, len, buf, sz, FALSE);
 
+    free(alloc_buf);
     free(nameW);
-    if (row) msiobj_release(&row->hdr);
     msiobj_release(&package->hdr);
     return r;
 }
@@ -2333,8 +2352,8 @@ UINT WINAPI MsiGetPropertyA(MSIHANDLE hinst, const char *name, char *buf, DWORD 
 UINT WINAPI MsiGetPropertyW(MSIHANDLE hinst, const WCHAR *name, WCHAR *buf, DWORD *sz)
 {
     const WCHAR *value = L"";
+    WCHAR *alloc_buf = NULL;
     MSIPACKAGE *package;
-    MSIRECORD *row;
     int len = 0;
     UINT r;
 
@@ -2381,13 +2400,23 @@ UINT WINAPI MsiGetPropertyW(MSIHANDLE hinst, const WCHAR *name, WCHAR *buf, DWOR
         return r;
     }
 
-    row = get_property_row(package->db, name);
-    if (row)
-        value = msi_record_get_string(row, 1, &len);
+    if (get_property_value( package->db, name, &value, &len, &alloc_buf ))
+    {
+        if (!value)
+        {
+            value = L"";
+            len = 0;
+        }
+    }
+    else
+    {
+        value = L"";
+        len = 0;
+    }
 
     r = msi_strncpyW(value, len, buf, sz);
 
-    if (row) msiobj_release(&row->hdr);
+    free(alloc_buf);
     msiobj_release(&package->hdr);
     return r;
 }

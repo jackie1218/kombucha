@@ -552,9 +552,180 @@ static UINT ACTION_HandleCustomAction(MSIPACKAGE *package, LPCWSTR action)
     return arc;
 }
 
+static void hash_insert_component( MSIPACKAGE *package, MSICOMPONENT *comp )
+{
+    struct msi_ptr_hash *ht = &package->components_hash;
+    UINT bucket;
+
+    if (!comp->Component) return;
+
+    if (!ht->buckets || (size_t)(ht->count + 1) * 10 > (size_t)ht->bucket_count * 7)
+    {
+        UINT new_cap = ht->bucket_count ? ht->bucket_count * 2 : 64;
+        void **new_buckets = calloc( new_cap, sizeof(void *) );
+        if (new_buckets)
+        {
+            UINT i, mask = new_cap - 1;
+            for (i = 0; i < ht->bucket_count; i++)
+            {
+                MSICOMPONENT *cur = ht->buckets[i];
+                while (cur)
+                {
+                    MSICOMPONENT *next = cur->hash_next;
+                    UINT b = msi_hash_str( cur->Component ) & mask;
+                    cur->hash_next = new_buckets[b];
+                    new_buckets[b] = cur;
+                    cur = next;
+                }
+            }
+            free( ht->buckets );
+            ht->buckets = new_buckets;
+            ht->bucket_count = new_cap;
+        }
+        else if (!ht->buckets)
+            return;
+    }
+
+    bucket = msi_hash_str( comp->Component ) & (ht->bucket_count - 1);
+    comp->hash_next = ht->buckets[bucket];
+    ht->buckets[bucket] = comp;
+    ht->count++;
+}
+
+static void hash_insert_feature( MSIPACKAGE *package, MSIFEATURE *feature )
+{
+    struct msi_ptr_hash *ht = &package->features_hash;
+    UINT bucket;
+
+    if (!feature->Feature) return;
+
+    if (!ht->buckets || (size_t)(ht->count + 1) * 10 > (size_t)ht->bucket_count * 7)
+    {
+        UINT new_cap = ht->bucket_count ? ht->bucket_count * 2 : 64;
+        void **new_buckets = calloc( new_cap, sizeof(void *) );
+        if (new_buckets)
+        {
+            UINT i, mask = new_cap - 1;
+            for (i = 0; i < ht->bucket_count; i++)
+            {
+                MSIFEATURE *cur = ht->buckets[i];
+                while (cur)
+                {
+                    MSIFEATURE *next = cur->hash_next;
+                    UINT b = msi_hash_str( cur->Feature ) & mask;
+                    cur->hash_next = new_buckets[b];
+                    new_buckets[b] = cur;
+                    cur = next;
+                }
+            }
+            free( ht->buckets );
+            ht->buckets = new_buckets;
+            ht->bucket_count = new_cap;
+        }
+        else if (!ht->buckets)
+            return;
+    }
+
+    bucket = msi_hash_str( feature->Feature ) & (ht->bucket_count - 1);
+    feature->hash_next = ht->buckets[bucket];
+    ht->buckets[bucket] = feature;
+    ht->count++;
+}
+
+static void hash_insert_file( MSIPACKAGE *package, MSIFILE *file )
+{
+    struct msi_ptr_hash *ht = &package->files_hash;
+    UINT bucket;
+
+    if (!file->File) return;
+
+    if (!ht->buckets || (size_t)(ht->count + 1) * 10 > (size_t)ht->bucket_count * 7)
+    {
+        UINT new_cap = ht->bucket_count ? ht->bucket_count * 2 : 64;
+        void **new_buckets = calloc( new_cap, sizeof(void *) );
+        if (new_buckets)
+        {
+            UINT i, mask = new_cap - 1;
+            for (i = 0; i < ht->bucket_count; i++)
+            {
+                MSIFILE *cur = ht->buckets[i];
+                while (cur)
+                {
+                    MSIFILE *next = cur->hash_next;
+                    UINT b = msi_hash_str_ci( cur->File ) & mask;
+                    cur->hash_next = new_buckets[b];
+                    new_buckets[b] = cur;
+                    cur = next;
+                }
+            }
+            free( ht->buckets );
+            ht->buckets = new_buckets;
+            ht->bucket_count = new_cap;
+        }
+        else if (!ht->buckets)
+            return;
+    }
+
+    bucket = msi_hash_str_ci( file->File ) & (ht->bucket_count - 1);
+    file->hash_next = ht->buckets[bucket];
+    ht->buckets[bucket] = file;
+    ht->count++;
+}
+
+static void hash_insert_folder( MSIPACKAGE *package, MSIFOLDER *folder )
+{
+    struct msi_ptr_hash *ht = &package->folders_hash;
+    UINT bucket;
+
+    if (!folder->Directory) return;
+
+    if (!ht->buckets || (size_t)(ht->count + 1) * 10 > (size_t)ht->bucket_count * 7)
+    {
+        UINT new_cap = ht->bucket_count ? ht->bucket_count * 2 : 64;
+        void **new_buckets = calloc( new_cap, sizeof(void *) );
+        if (new_buckets)
+        {
+            UINT i, mask = new_cap - 1;
+            for (i = 0; i < ht->bucket_count; i++)
+            {
+                MSIFOLDER *cur = ht->buckets[i];
+                while (cur)
+                {
+                    MSIFOLDER *next = cur->hash_next;
+                    UINT b = msi_hash_str( cur->Directory ) & mask;
+                    cur->hash_next = new_buckets[b];
+                    new_buckets[b] = cur;
+                    cur = next;
+                }
+            }
+            free( ht->buckets );
+            ht->buckets = new_buckets;
+            ht->bucket_count = new_cap;
+        }
+        else if (!ht->buckets)
+            return;
+    }
+
+    bucket = msi_hash_str( folder->Directory ) & (ht->bucket_count - 1);
+    folder->hash_next = ht->buckets[bucket];
+    ht->buckets[bucket] = folder;
+    ht->count++;
+}
+
 MSICOMPONENT *msi_get_loaded_component( MSIPACKAGE *package, const WCHAR *Component )
 {
     MSICOMPONENT *comp;
+
+    if (!Component) return NULL;
+    if (package->components_hash.buckets)
+    {
+        UINT bucket = msi_hash_str( Component ) & (package->components_hash.bucket_count - 1);
+        for (comp = package->components_hash.buckets[bucket]; comp; comp = comp->hash_next)
+        {
+            if (!wcscmp( Component, comp->Component )) return comp;
+        }
+        return NULL;
+    }
 
     LIST_FOR_EACH_ENTRY( comp, &package->components, MSICOMPONENT, entry )
     {
@@ -567,6 +738,17 @@ MSIFEATURE *msi_get_loaded_feature(MSIPACKAGE* package, const WCHAR *Feature )
 {
     MSIFEATURE *feature;
 
+    if (!Feature) return NULL;
+    if (package->features_hash.buckets)
+    {
+        UINT bucket = msi_hash_str( Feature ) & (package->features_hash.bucket_count - 1);
+        for (feature = package->features_hash.buckets[bucket]; feature; feature = feature->hash_next)
+        {
+            if (!wcscmp( Feature, feature->Feature )) return feature;
+        }
+        return NULL;
+    }
+
     LIST_FOR_EACH_ENTRY( feature, &package->features, MSIFEATURE, entry )
     {
         if (!wcscmp( Feature, feature->Feature )) return feature;
@@ -577,6 +759,17 @@ MSIFEATURE *msi_get_loaded_feature(MSIPACKAGE* package, const WCHAR *Feature )
 MSIFILE *msi_get_loaded_file( MSIPACKAGE *package, const WCHAR *key )
 {
     MSIFILE *file;
+
+    if (!key) return NULL;
+    if (package->files_hash.buckets)
+    {
+        UINT bucket = msi_hash_str_ci( key ) & (package->files_hash.bucket_count - 1);
+        for (file = package->files_hash.buckets[bucket]; file; file = file->hash_next)
+        {
+            if (!wcscmp( key, file->File )) return file;
+        }
+        return NULL;
+    }
 
     LIST_FOR_EACH_ENTRY( file, &package->files, MSIFILE, entry )
     {
@@ -589,6 +782,17 @@ MSIFOLDER *msi_get_loaded_folder( MSIPACKAGE *package, const WCHAR *dir )
 {
     MSIFOLDER *folder;
 
+    if (!dir) return NULL;
+    if (package->folders_hash.buckets)
+    {
+        UINT bucket = msi_hash_str( dir ) & (package->folders_hash.bucket_count - 1);
+        for (folder = package->folders_hash.buckets[bucket]; folder; folder = folder->hash_next)
+        {
+            if (!wcscmp( dir, folder->Directory )) return folder;
+        }
+        return NULL;
+    }
+
     LIST_FOR_EACH_ENTRY( folder, &package->folders, MSIFOLDER, entry )
     {
         if (!wcscmp( dir, folder->Directory )) return folder;
@@ -600,13 +804,17 @@ void msi_ui_progress( MSIPACKAGE *package, int a, int b, int c, int d )
 {
     MSIRECORD *row;
 
-    row = MSI_CreateRecord( 4 );
-    MSI_RecordSetInteger( row, 1, a );
-    MSI_RecordSetInteger( row, 2, b );
-    MSI_RecordSetInteger( row, 3, c );
-    MSI_RecordSetInteger( row, 4, d );
-    MSI_ProcessMessage( package, INSTALLMESSAGE_PROGRESS, row );
-    msiobj_release( &row->hdr );
+    if (gUIHandlerRecord || gUIHandlerW || gUIHandlerA ||
+        (package && (package->ui_level & INSTALLUILEVEL_MASK) != INSTALLUILEVEL_NONE))
+    {
+        row = MSI_CreateRecord( 4 );
+        MSI_RecordSetInteger( row, 1, a );
+        MSI_RecordSetInteger( row, 2, b );
+        MSI_RecordSetInteger( row, 3, c );
+        MSI_RecordSetInteger( row, 4, d );
+        MSI_ProcessMessage( package, INSTALLMESSAGE_PROGRESS, row );
+        msiobj_release( &row->hdr );
+    }
 
     msi_dialog_check_messages( NULL );
 }
@@ -792,6 +1000,7 @@ static UINT load_component( MSIRECORD *row, LPVOID param )
 
     /* fill in the data */
     comp->Component = msi_dup_record_field( row, 1 );
+    hash_insert_component( package, comp );
 
     TRACE("Loading Component %s\n", debugstr_w(comp->Component));
 
@@ -916,6 +1125,7 @@ static UINT load_feature(MSIRECORD *row, LPVOID param)
     feature->ActionRequest = INSTALLSTATE_UNKNOWN;
 
     list_add_tail( &package->features, &feature->entry );
+    hash_insert_feature( package, feature );
 
     /* load feature components */
 
@@ -986,36 +1196,149 @@ static LPWSTR folder_split_path(LPWSTR p, WCHAR ch)
     return p+1;
 }
 
-static UINT load_file_hash(MSIPACKAGE *package, MSIFILE *file)
+struct file_hash_entry
 {
-    MSIQUERY *view = NULL;
-    MSIRECORD *row = NULL;
-    UINT r;
+    struct file_hash_entry *next;
+    WCHAR *file;
+    MSIFILEHASHINFO hash;
+};
 
-    TRACE("%s\n", debugstr_w(file->File));
+struct file_hash_map
+{
+    struct file_hash_entry **buckets;
+    UINT bucket_count;
+    UINT count;
+};
 
-    r = MSI_OpenQuery(package->db, &view, L"SELECT * FROM `MsiFileHash` WHERE `File_` = '%s'", file->File);
-    if (r != ERROR_SUCCESS)
-        goto done;
+struct media_disk_entry
+{
+    UINT disk_id;
+    INT last_sequence;
+};
 
-    r = MSI_ViewExecute(view, NULL);
-    if (r != ERROR_SUCCESS)
-        goto done;
+struct load_file_ctx
+{
+    MSIPACKAGE *package;
+    struct file_hash_map hash_map;
+    struct media_disk_entry *media;
+    UINT media_count;
+    UINT media_cap;
+    BOOL media_valid;
+};
 
-    r = MSI_ViewFetch(view, &row);
-    if (r != ERROR_SUCCESS)
-        goto done;
+static UINT iterate_load_file_hash( MSIRECORD *row, LPVOID param )
+{
+    struct file_hash_map *map = param;
+    const WCHAR *file_key = MSI_RecordGetString( row, 1 );
+    struct file_hash_entry *entry, *cur;
+    UINT bucket;
 
-    file->hash.dwFileHashInfoSize = sizeof(MSIFILEHASHINFO);
-    file->hash.dwData[0] = MSI_RecordGetInteger(row, 3);
-    file->hash.dwData[1] = MSI_RecordGetInteger(row, 4);
-    file->hash.dwData[2] = MSI_RecordGetInteger(row, 5);
-    file->hash.dwData[3] = MSI_RecordGetInteger(row, 6);
+    if (!file_key)
+        return ERROR_SUCCESS;
 
-done:
-    if (view) msiobj_release(&view->hdr);
-    if (row) msiobj_release(&row->hdr);
-    return r;
+    if (!map->buckets || (size_t)(map->count + 1) * 10 > (size_t)map->bucket_count * 7)
+    {
+        UINT new_cap = map->bucket_count ? map->bucket_count * 2 : 64;
+        struct file_hash_entry **new_buckets = calloc( new_cap, sizeof(*new_buckets) );
+        if (!new_buckets)
+            return ERROR_OUTOFMEMORY;
+        if (map->buckets)
+        {
+            UINT i, mask = new_cap - 1;
+            for (i = 0; i < map->bucket_count; i++)
+            {
+                cur = map->buckets[i];
+                while (cur)
+                {
+                    struct file_hash_entry *next = cur->next;
+                    UINT b = msi_hash_str( cur->file ) & mask;
+                    cur->next = new_buckets[b];
+                    new_buckets[b] = cur;
+                    cur = next;
+                }
+            }
+            free( map->buckets );
+        }
+        map->buckets = new_buckets;
+        map->bucket_count = new_cap;
+    }
+
+    bucket = msi_hash_str( file_key ) & (map->bucket_count - 1);
+    for (cur = map->buckets[bucket]; cur; cur = cur->next)
+    {
+        if (!wcscmp( cur->file, file_key ))
+            return ERROR_SUCCESS; /* keep first row matching MSI_ViewFetch */
+    }
+
+    entry = malloc( sizeof(*entry) );
+    if (!entry)
+        return ERROR_OUTOFMEMORY;
+    entry->file = wcsdup( file_key );
+    if (!entry->file)
+    {
+        free( entry );
+        return ERROR_OUTOFMEMORY;
+    }
+    entry->hash.dwFileHashInfoSize = sizeof(MSIFILEHASHINFO);
+    entry->hash.dwData[0] = MSI_RecordGetInteger( row, 3 );
+    entry->hash.dwData[1] = MSI_RecordGetInteger( row, 4 );
+    entry->hash.dwData[2] = MSI_RecordGetInteger( row, 5 );
+    entry->hash.dwData[3] = MSI_RecordGetInteger( row, 6 );
+    entry->next = map->buckets[bucket];
+    map->buckets[bucket] = entry;
+    map->count++;
+    return ERROR_SUCCESS;
+}
+
+static void free_file_hash_map( struct file_hash_map *map )
+{
+    UINT i;
+
+    if (!map->buckets) return;
+    for (i = 0; i < map->bucket_count; i++)
+    {
+        struct file_hash_entry *cur = map->buckets[i];
+        while (cur)
+        {
+            struct file_hash_entry *next = cur->next;
+            free( cur->file );
+            free( cur );
+            cur = next;
+        }
+    }
+    free( map->buckets );
+    map->buckets = NULL;
+    map->bucket_count = 0;
+    map->count = 0;
+}
+
+static UINT iterate_load_media_disks( MSIRECORD *row, LPVOID param )
+{
+    struct load_file_ctx *ctx = param;
+    INT last_seq;
+
+    if (MSI_RecordIsNull( row, 2 ))
+    {
+        ctx->media_valid = FALSE;
+        return ERROR_SUCCESS;
+    }
+    last_seq = MSI_RecordGetInteger( row, 2 );
+    if (ctx->media_count >= ctx->media_cap)
+    {
+        UINT new_cap = ctx->media_cap ? ctx->media_cap * 2 : 8;
+        struct media_disk_entry *p = realloc( ctx->media, new_cap * sizeof(*p) );
+        if (!p)
+        {
+            ctx->media_valid = FALSE;
+            return ERROR_OUTOFMEMORY;
+        }
+        ctx->media = p;
+        ctx->media_cap = new_cap;
+    }
+    ctx->media[ctx->media_count].disk_id = MSI_RecordGetInteger( row, 1 );
+    ctx->media[ctx->media_count].last_sequence = last_seq;
+    ctx->media_count++;
+    return ERROR_SUCCESS;
 }
 
 static UINT load_file_disk_id( MSIPACKAGE *package, MSIFILE *file )
@@ -1035,7 +1358,8 @@ static UINT load_file_disk_id( MSIPACKAGE *package, MSIFILE *file )
 
 static UINT load_file(MSIRECORD *row, LPVOID param)
 {
-    MSIPACKAGE* package = param;
+    struct load_file_ctx *ctx = param;
+    MSIPACKAGE* package = ctx->package;
     LPCWSTR component;
     MSIFILE *file;
 
@@ -1089,17 +1413,45 @@ static UINT load_file(MSIRECORD *row, LPVOID param)
     }
     else file->IsCompressed = package->WordCount & msidbSumInfoSourceTypeCompressed;
 
-    load_file_hash(package, file);
-    load_file_disk_id(package, file);
+    if (file->File && ctx->hash_map.buckets)
+    {
+        UINT bucket = msi_hash_str( file->File ) & (ctx->hash_map.bucket_count - 1);
+        struct file_hash_entry *entry;
+        for (entry = ctx->hash_map.buckets[bucket]; entry; entry = entry->next)
+        {
+            if (!wcscmp( entry->file, file->File ))
+            {
+                file->hash = entry->hash;
+                break;
+            }
+        }
+    }
+
+    if (ctx->media_valid)
+    {
+        UINT i;
+        for (i = 0; i < ctx->media_count; i++)
+        {
+            if (ctx->media[i].last_sequence >= file->Sequence)
+            {
+                file->disk_id = ctx->media[i].disk_id;
+                break;
+            }
+        }
+    }
+    else
+        load_file_disk_id( package, file );
 
     TRACE("File loaded (file %s sequence %u)\n", debugstr_w(file->File), file->Sequence);
 
     list_add_tail( &package->files, &file->entry );
+    hash_insert_file( package, file );
     return ERROR_SUCCESS;
 }
 
 static UINT load_all_files(MSIPACKAGE *package)
 {
+    struct load_file_ctx ctx;
     MSIQUERY *view;
     UINT rc;
 
@@ -1110,8 +1462,34 @@ static UINT load_all_files(MSIPACKAGE *package)
     if (rc != ERROR_SUCCESS)
         return ERROR_SUCCESS;
 
-    rc = MSI_IterateRecords(view, NULL, load_file, package);
+    memset( &ctx, 0, sizeof(ctx) );
+    ctx.package = package;
+
+    {
+        MSIQUERY *hash_view;
+        if (MSI_DatabaseOpenViewW( package->db, L"SELECT * FROM `MsiFileHash`", &hash_view ) == ERROR_SUCCESS)
+        {
+            MSI_IterateRecords( hash_view, NULL, iterate_load_file_hash, &ctx.hash_map );
+            msiobj_release( &hash_view->hdr );
+        }
+    }
+
+    {
+        MSIQUERY *media_view;
+        if (MSI_DatabaseOpenViewW( package->db, L"SELECT `DiskId`, `LastSequence` FROM `Media`", &media_view ) == ERROR_SUCCESS)
+        {
+            ctx.media_valid = TRUE;
+            MSI_IterateRecords( media_view, NULL, iterate_load_media_disks, &ctx );
+            msiobj_release( &media_view->hdr );
+        }
+        else
+            ctx.media_valid = TRUE; /* no Media table: disk_id remains 0 */
+    }
+
+    rc = MSI_IterateRecords(view, NULL, load_file, &ctx);
     msiobj_release(&view->hdr);
+    free_file_hash_map( &ctx.hash_map );
+    free( ctx.media );
     return rc;
 }
 
@@ -1330,6 +1708,7 @@ static UINT load_folder( MSIRECORD *row, LPVOID param )
     load_folder_persistence( package, folder );
 
     list_add_tail( &package->folders, &folder->entry );
+    hash_insert_folder( package, folder );
     return ERROR_SUCCESS;
 }
 
@@ -2705,11 +3084,22 @@ static BYTE *reg_get_value( HKEY hkey, const WCHAR *name, DWORD *type, DWORD *si
     return ret;
 }
 
+struct write_reg_ctx
+{
+    MSIPACKAGE *package;
+    HKEY        cached_root;
+    REGSAM      cached_view;
+    WCHAR      *cached_key;
+    HKEY        cached_hkey;
+};
+
 static UINT ITERATE_WriteRegistryValues(MSIRECORD *row, LPVOID param)
 {
-    MSIPACKAGE *package = param;
+    struct write_reg_ctx *ctx = param;
+    MSIPACKAGE *package = ctx->package;
     BYTE *new_value, *old_value = NULL;
     HKEY  root_key, hkey;
+    REGSAM reg_view;
     DWORD type, old_type, new_size, old_size = 0;
     LPWSTR deformated, uikey;
     const WCHAR *szRoot, *component, *name, *key, *str;
@@ -2755,14 +3145,37 @@ static UINT ITERATE_WriteRegistryValues(MSIRECORD *row, LPVOID param)
     lstrcpyW(uikey,szRoot);
     lstrcatW(uikey,deformated);
 
-    if (!(hkey = open_key( comp, root_key, deformated, TRUE, KEY_QUERY_VALUE | KEY_SET_VALUE )))
+    reg_view = get_registry_view( comp );
+    if (ctx->cached_hkey && ctx->cached_root == root_key &&
+        ctx->cached_view == reg_view && ctx->cached_key &&
+        !wcscmp( ctx->cached_key, deformated ))
     {
-        ERR("Could not create key %s\n", debugstr_w(deformated));
-        free(uikey);
-        free(deformated);
-        return ERROR_FUNCTION_FAILED;
+        hkey = ctx->cached_hkey;
+        free( deformated );
     }
-    free( deformated );
+    else
+    {
+        if (ctx->cached_hkey)
+        {
+            RegCloseKey( ctx->cached_hkey );
+            ctx->cached_hkey = NULL;
+        }
+        free( ctx->cached_key );
+        ctx->cached_key = NULL;
+
+        if (!(hkey = open_key( comp, root_key, deformated, TRUE, KEY_QUERY_VALUE | KEY_SET_VALUE )))
+        {
+            ERR("Could not create key %s\n", debugstr_w(deformated));
+            free(uikey);
+            free(deformated);
+            return ERROR_FUNCTION_FAILED;
+        }
+        ctx->cached_root = root_key;
+        ctx->cached_view = reg_view;
+        ctx->cached_key = deformated;
+        ctx->cached_hkey = hkey;
+    }
+
     str = msi_record_get_string( row, 5, NULL );
     len = deformat_string( package, str, &deformated );
     new_value = parse_value( package, deformated, len, &type, &new_size );
@@ -2772,7 +3185,8 @@ static UINT ITERATE_WriteRegistryValues(MSIRECORD *row, LPVOID param)
 
     if (!is_special_entry( name ))
     {
-        old_value = reg_get_value( hkey, deformated, &old_type, &old_size );
+        if (type == REG_MULTI_SZ || check_first)
+            old_value = reg_get_value( hkey, deformated, &old_type, &old_size );
         if (type == REG_MULTI_SZ)
         {
             BYTE *new;
@@ -2801,7 +3215,6 @@ static UINT ITERATE_WriteRegistryValues(MSIRECORD *row, LPVOID param)
         }
         else TRACE("not overwriting existing value %s of %s\n", debugstr_w(deformated), debugstr_w(uikey));
     }
-    RegCloseKey(hkey);
 
     uirow = MSI_CreateRecord(3);
     MSI_RecordSetStringW(uirow,2,deformated);
@@ -2821,6 +3234,7 @@ static UINT ITERATE_WriteRegistryValues(MSIRECORD *row, LPVOID param)
 
 static UINT ACTION_WriteRegistryValues(MSIPACKAGE *package)
 {
+    struct write_reg_ctx ctx;
     MSIQUERY *view;
     UINT rc;
 
@@ -2831,7 +3245,13 @@ static UINT ACTION_WriteRegistryValues(MSIPACKAGE *package)
     if (rc != ERROR_SUCCESS)
         return ERROR_SUCCESS;
 
-    rc = MSI_IterateRecords(view, NULL, ITERATE_WriteRegistryValues, package);
+    memset( &ctx, 0, sizeof(ctx) );
+    ctx.package = package;
+
+    rc = MSI_IterateRecords(view, NULL, ITERATE_WriteRegistryValues, &ctx);
+    if (ctx.cached_hkey)
+        RegCloseKey( ctx.cached_hkey );
+    free( ctx.cached_key );
     msiobj_release(&view->hdr);
     return rc;
 }

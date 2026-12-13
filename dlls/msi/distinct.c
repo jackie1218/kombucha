@@ -35,15 +35,6 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(msidb);
 
-struct distinct_set
-{
-    UINT val;
-    UINT count;
-    UINT row;
-    struct distinct_set *nextrow;
-    struct distinct_set *nextcol;
-};
-
 struct distinct_view
 {
     MSIVIEW        view;
@@ -53,41 +44,17 @@ struct distinct_view
     UINT          *translation;
 };
 
-static struct distinct_set **distinct_insert( struct distinct_set **x, UINT val, UINT row )
+static inline UINT hash_row_values( const UINT *vals, UINT count )
 {
-    /* horrible O(n) find */
-    while( *x )
-    {
-        if( (*x)->val == val )
-        {
-            (*x)->count++;
-            return x;
-        }
-        x = &(*x)->nextrow;
-    }
+    UINT hash = 2166136261u;
+    UINT i;
 
-    /* nothing found, so add one */
-    *x = malloc( sizeof(**x) );
-    if( *x )
+    for (i = 0; i < count; i++)
     {
-        (*x)->val = val;
-        (*x)->count = 1;
-        (*x)->row = row;
-        (*x)->nextrow = NULL;
-        (*x)->nextcol = NULL;
+        hash ^= vals[i];
+        hash *= 16777619u;
     }
-    return x;
-}
-
-static void distinct_free( struct distinct_set *x )
-{
-    while( x )
-    {
-        struct distinct_set *next = x->nextrow;
-        distinct_free( x->nextcol );
-        free( x );
-        x = next;
-    }
+    return hash;
 }
 
 static UINT DISTINCT_fetch_int( struct tagMSIVIEW *view, UINT row, UINT col, UINT *val )
@@ -111,7 +78,8 @@ static UINT DISTINCT_execute( struct tagMSIVIEW *view, MSIRECORD *record )
 {
     struct distinct_view *dv = (struct distinct_view *)view;
     UINT r, i, j, r_count, c_count;
-    struct distinct_set *rowset = NULL;
+    UINT hash_size, mask, distinct_cap;
+    UINT *buckets = NULL, *hashes = NULL, *row_vals = NULL, *distinct_vals = NULL;
 
     TRACE("%p %p\n", dv, record);
 
@@ -126,48 +94,112 @@ static UINT DISTINCT_execute( struct tagMSIVIEW *view, MSIRECORD *record )
     if( r != ERROR_SUCCESS )
         return r;
 
-    dv->translation = malloc( r_count * sizeof(UINT) );
+    free( dv->translation );
+    dv->row_count = 0;
+    dv->translation = malloc( (r_count ? r_count : 1) * sizeof(UINT) );
     if( !dv->translation )
         return ERROR_FUNCTION_FAILED;
 
-    /* build it */
-    dv->row_count = 0;
-    for( i=0; i<r_count; i++ )
-    {
-        struct distinct_set **x = &rowset;
+    if (!r_count)
+        return ERROR_SUCCESS;
 
-        for( j=1; j<=c_count; j++ )
+    if (!c_count)
+    {
+        dv->translation[dv->row_count++] = 0;
+        return ERROR_SUCCESS;
+    }
+
+    hash_size = 16;
+    while ((size_t)hash_size * 7 < (size_t)r_count * 10 && hash_size < 0x40000000u)
+        hash_size <<= 1;
+    mask = hash_size - 1;
+
+    distinct_cap = r_count < 64 ? r_count : 64;
+    buckets = calloc( hash_size, sizeof(UINT) );
+    hashes = malloc( distinct_cap * sizeof(UINT) );
+    row_vals = malloc( c_count * sizeof(UINT) );
+    distinct_vals = malloc( (size_t)distinct_cap * c_count * sizeof(UINT) );
+    if (!buckets || !hashes || !row_vals || !distinct_vals)
+    {
+        r = ERROR_FUNCTION_FAILED;
+        goto done;
+    }
+
+    /* build it */
+    for (i = 0; i < r_count; i++)
+    {
+        UINT h, slot, entry;
+        BOOL dup = FALSE;
+
+        for (j = 1; j <= c_count; j++)
         {
             UINT val = 0;
             r = dv->table->ops->fetch_int( dv->table, i, j, &val );
-            if( r != ERROR_SUCCESS )
+            if (r != ERROR_SUCCESS)
             {
                 ERR("Failed to fetch int at %d %d\n", i, j );
-                distinct_free( rowset );
-                return r;
+                goto done;
             }
-            x = distinct_insert( x, val, i );
-            if( !*x )
-            {
-                ERR("Failed to insert at %d %d\n", i, j );
-                distinct_free( rowset );
-                return ERROR_FUNCTION_FAILED;
-            }
-            if( j != c_count )
-                x = &(*x)->nextcol;
+            row_vals[j - 1] = val;
         }
 
-        /* check if it was distinct and if so, include it */
-        if( (*x)->row == i )
+        h = hash_row_values( row_vals, c_count );
+        slot = h & mask;
+        while ((entry = buckets[slot]) != 0)
         {
+            UINT k = entry - 1;
+            if (hashes[k] == h &&
+                !memcmp( &distinct_vals[(size_t)k * c_count], row_vals, c_count * sizeof(UINT) ))
+            {
+                dup = TRUE;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+
+        if (!dup)
+        {
+            UINT k = dv->row_count;
+
+            if (k >= distinct_cap)
+            {
+                UINT new_cap = distinct_cap * 2;
+                UINT *new_hashes, *new_vals;
+
+                if (new_cap > r_count) new_cap = r_count;
+                new_hashes = realloc( hashes, new_cap * sizeof(UINT) );
+                if (!new_hashes)
+                {
+                    r = ERROR_FUNCTION_FAILED;
+                    goto done;
+                }
+                hashes = new_hashes;
+                new_vals = realloc( distinct_vals, (size_t)new_cap * c_count * sizeof(UINT) );
+                if (!new_vals)
+                {
+                    r = ERROR_FUNCTION_FAILED;
+                    goto done;
+                }
+                distinct_vals = new_vals;
+                distinct_cap = new_cap;
+            }
+
+            memcpy( &distinct_vals[(size_t)k * c_count], row_vals, c_count * sizeof(UINT) );
+            hashes[k] = h;
+            buckets[slot] = k + 1;
             TRACE("Row %d -> %d\n", dv->row_count, i);
             dv->translation[dv->row_count++] = i;
         }
     }
 
-    distinct_free( rowset );
+    r = ERROR_SUCCESS;
 
-    return ERROR_SUCCESS;
+done:
+    free( buckets );
+    free( hashes );
+    free( row_vals );
+    free( distinct_vals );
+    return r;
 }
 
 static UINT DISTINCT_close( struct tagMSIVIEW *view )

@@ -60,6 +60,7 @@ struct format
     MSIRECORD *record;
     LPWSTR deformatted;
     int len;
+    int cap;
     int n;
     BOOL propfailed;
     BOOL groupfailed;
@@ -182,24 +183,19 @@ static WCHAR *deformat_index( struct format *format, struct form_str *str, int *
 
 static WCHAR *deformat_property( struct format *format, struct form_str *str, int *ret_len )
 {
-    WCHAR *prop, *ret;
-    DWORD len = 0;
-    UINT r;
+    WCHAR stack_buf[128], *prop = stack_buf, *ret;
+    int len = 0;
 
-    if (!(prop = malloc( (str->len + 1) * sizeof(WCHAR) ))) return NULL;
-    lstrcpynW( prop, get_formstr_data(format, str), str->len + 1 );
-
-    r = msi_get_property( format->package->db, prop, NULL, &len );
-    if (r != ERROR_SUCCESS && r != ERROR_MORE_DATA)
+    if (str->len >= ARRAY_SIZE(stack_buf))
     {
-        free( prop );
-        return NULL;
+        if (!(prop = malloc( (str->len + 1) * sizeof(WCHAR) ))) return NULL;
     }
-    len++;
-    if ((ret = malloc( len * sizeof(WCHAR) )))
-        msi_get_property( format->package->db, prop, ret, &len );
-    free( prop );
-    *ret_len = len;
+    memcpy( prop, get_formstr_data( format, str ), str->len * sizeof(WCHAR) );
+    prop[str->len] = 0;
+
+    ret = msi_dup_property_len( format->package->db, prop, &len );
+    if (prop != stack_buf) free( prop );
+    if (ret) *ret_len = len;
     return ret;
 }
 
@@ -477,54 +473,54 @@ static struct form_str *format_replace( struct format *format, BOOL propfound, B
                                         int oldsize, int type, WCHAR *replace, int len )
 {
     struct form_str *ret;
-    LPWSTR str, ptr;
-    DWORD size = 0;
-    int n;
+    int new_tok_len = 0, new_len, tail_start, tail_len;
 
     if (replace)
-    {
-        if (!len)
-            size = 1;
-        else
-            size = len;
-    }
+        new_tok_len = len ? len : 1;
 
-    size -= oldsize;
-    size = format->len + size + 1;
+    new_len = format->len + new_tok_len - oldsize;
 
-    if (size <= 1)
+    if (new_len <= 0)
     {
         free(format->deformatted);
         format->deformatted = NULL;
         format->len = 0;
+        format->cap = 0;
         return NULL;
     }
 
-    str = malloc(size * sizeof(WCHAR));
-    if (!str)
-        return NULL;
+    if (new_len + 1 > format->cap)
+    {
+        int new_cap = format->cap ? format->cap * 2 : 64;
+        WCHAR *str;
 
-    str[0] = '\0';
-    memcpy(str, format->deformatted, format->n * sizeof(WCHAR));
-    n = format->n;
+        if (new_cap < new_len + 64)
+            new_cap = new_len + 64;
+        str = realloc( format->deformatted, new_cap * sizeof(WCHAR) );
+        if (!str)
+            return NULL;
+        format->deformatted = str;
+        format->cap = new_cap;
+    }
+
+    tail_start = format->n + oldsize;
+    tail_len = (tail_start <= format->len) ? (format->len - tail_start) : 0;
+    if (new_tok_len != oldsize)
+    {
+        memmove( format->deformatted + format->n + new_tok_len,
+                 format->deformatted + tail_start,
+                 (tail_len + 1) * sizeof(WCHAR) );
+    }
 
     if (replace)
     {
-        if (!len) str[n++] = 0;
+        if (!len)
+            format->deformatted[format->n] = 0;
         else
-        {
-            memcpy( str + n, replace, len * sizeof(WCHAR) );
-            n += len;
-            str[n] = 0;
-        }
+            memcpy( format->deformatted + format->n, replace, len * sizeof(WCHAR) );
     }
-
-    ptr = &format->deformatted[format->n + oldsize];
-    memcpy(&str[n], ptr, (lstrlenW(ptr) + 1) * sizeof(WCHAR));
-
-    free(format->deformatted);
-    format->deformatted = str;
-    format->len = size - 1;
+    format->deformatted[new_len] = 0;
+    format->len = new_len;
 
     /* don't reformat the NULL */
     if (replace && !len)
@@ -759,6 +755,17 @@ static BOOL verify_format(LPWSTR data)
     return TRUE;
 }
 
+static inline BOOL has_format_chars( const WCHAR *str )
+{
+    while (*str)
+    {
+        if (*str == '[' || *str == '{')
+            return TRUE;
+        str++;
+    }
+    return FALSE;
+}
+
 static DWORD deformat_string_internal(MSIPACKAGE *package, LPCWSTR ptr,
                                       WCHAR** data, DWORD *len,
                                       MSIRECORD* record)
@@ -767,7 +774,9 @@ static DWORD deformat_string_internal(MSIPACKAGE *package, LPCWSTR ptr,
     struct form_str *str = NULL;
     struct stack *stack, *temp;
     struct form_str *node;
-    int type;
+    const WCHAR *p;
+    BOOL has_special = FALSE;
+    int type, cap;
 
     if (!ptr)
     {
@@ -776,14 +785,44 @@ static DWORD deformat_string_internal(MSIPACKAGE *package, LPCWSTR ptr,
         return ERROR_SUCCESS;
     }
 
-    *data = wcsdup(ptr);
-    *len = lstrlenW(ptr);
+    for (p = ptr; *p; p++)
+    {
+        if (*p == '[' || *p == '{')
+        {
+            has_special = TRUE;
+            p += lstrlenW( p );
+            break;
+        }
+    }
+    *len = p - ptr;
+
+    if (!has_special)
+    {
+        *data = malloc( (*len + 1) * sizeof(WCHAR) );
+        if (!*data)
+        {
+            *len = 0;
+            return ERROR_OUTOFMEMORY;
+        }
+        memcpy( *data, ptr, (*len + 1) * sizeof(WCHAR) );
+        return ERROR_SUCCESS;
+    }
+
+    cap = (*len + 1) > 64 ? (*len * 2) : (*len + 64);
+    *data = malloc( cap * sizeof(WCHAR) );
+    if (!*data)
+    {
+        *len = 0;
+        return ERROR_OUTOFMEMORY;
+    }
+    memcpy( *data, ptr, (*len + 1) * sizeof(WCHAR) );
 
     ZeroMemory(&format, sizeof(format));
     format.package = package;
     format.record = record;
     format.deformatted = *data;
     format.len = *len;
+    format.cap = cap;
 
     if (!verify_format(*data))
         return ERROR_SUCCESS;
@@ -865,9 +904,10 @@ UINT MSI_FormatRecordW( MSIPACKAGE* package, MSIRECORD* record, LPWSTR buffer,
     MSI_RecordSetStringW(record_deformated, 0, format);
     for (i = 1; i <= field_count; i++)
     {
-        if (MSI_RecordGetString(record, i))
+        const WCHAR *field_str = MSI_RecordGetString(record, i);
+        if (field_str && has_format_chars(field_str))
         {
-            deformat_string_internal(package, MSI_RecordGetString(record, i), &deformated, &len, NULL);
+            deformat_string_internal(package, field_str, &deformated, &len, NULL);
             MSI_RecordSetStringW(record_deformated, i, deformated);
             free(deformated);
         }
@@ -1020,21 +1060,29 @@ done:
 /* wrapper to resist a need for a full rewrite right now */
 DWORD deformat_string( MSIPACKAGE *package, const WCHAR *fmt, WCHAR **data )
 {
-    DWORD len;
+    DWORD len = 0;
     MSIRECORD *rec;
 
     *data = NULL;
     if (!fmt) return 0;
+
+    if (!has_format_chars( fmt ))
+    {
+        len = lstrlenW( fmt );
+        if (!(*data = malloc( (len + 1) * sizeof(WCHAR) ))) return 0;
+        memcpy( *data, fmt, (len + 1) * sizeof(WCHAR) );
+        return len;
+    }
+
     if (!(rec = MSI_CreateRecord( 1 ))) return 0;
 
     MSI_RecordSetStringW( rec, 0, fmt );
-    MSI_FormatRecordW( package, rec, NULL, &len );
-    if (!(*data = malloc( ++len * sizeof(WCHAR) )))
-    {
-        msiobj_release( &rec->hdr );
-        return 0;
-    }
-    MSI_FormatRecordW( package, rec, *data, &len );
+    deformat_string_internal( package, fmt, data, &len, rec );
     msiobj_release( &rec->hdr );
+    if (!*data)
+    {
+        if (!(*data = calloc( 1, sizeof(WCHAR) ))) return 0;
+        len = 0;
+    }
     return len;
 }

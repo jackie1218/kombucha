@@ -23,6 +23,7 @@
 #define __WINE_MSI_PRIVATE__
 
 #include <stdarg.h>
+#include <wctype.h>
 
 #include "windef.h"
 #include "winbase.h"
@@ -122,6 +123,7 @@ typedef struct tagMSIDATABASE
     MSISTREAM *streams;
     UINT num_streams;
     UINT num_streams_allocated;
+    MSITABLE *property_table;
 } MSIDATABASE;
 
 typedef struct tagMSIVIEW MSIVIEW;
@@ -403,6 +405,13 @@ enum script
     SCRIPT_MAX      = 3
 };
 
+struct msi_ptr_hash
+{
+    void **buckets;
+    UINT   bucket_count;
+    UINT   count;
+};
+
 typedef struct tagMSIPACKAGE
 {
     MSIOBJECTHDR hdr;
@@ -422,6 +431,10 @@ typedef struct tagMSIPACKAGE
     struct list binaries;
     struct list cabinet_streams;
     struct list drlocators;
+    struct msi_ptr_hash components_hash;
+    struct msi_ptr_hash features_hash;
+    struct msi_ptr_hash files_hash;
+    struct msi_ptr_hash folders_hash;
     LPWSTR ActionFormat;
     LPWSTR LastAction;
     LPWSTR LastActionTemplate;
@@ -498,6 +511,7 @@ typedef struct tagMSISUMMARYINFO
 typedef struct tagMSIFEATURE
 {
     struct list entry;
+    struct tagMSIFEATURE *hash_next;
     LPWSTR Feature;
     LPWSTR Feature_Parent;
     LPWSTR Title;
@@ -527,6 +541,7 @@ typedef struct tagMSIASSEMBLY
 typedef struct tagMSICOMPONENT
 {
     struct list entry;
+    struct tagMSICOMPONENT *hash_next;
     LPWSTR Component;
     LPWSTR ComponentId;
     LPWSTR Directory;
@@ -578,6 +593,7 @@ enum folder_state
 typedef struct tagMSIFOLDER
 {
     struct list entry;
+    struct tagMSIFOLDER *hash_next;
     struct list children;
     LPWSTR Directory;
     LPWSTR Parent;
@@ -609,6 +625,7 @@ typedef enum _msi_file_state {
 typedef struct tagMSIFILE
 {
     struct list entry;
+    struct tagMSIFILE *hash_next;
     LPWSTR File;
     MSICOMPONENT *Component;
     LPWSTR FileName;
@@ -793,6 +810,7 @@ extern UINT msi_commit_streams( MSIDATABASE *db );
 /* string table functions */
 extern int msi_add_string( string_table *st, const WCHAR *data, int len, BOOL persistent );
 extern UINT msi_string2id( const string_table *st, const WCHAR *data, int len, UINT *id );
+extern BOOL msi_string_table_has_duplicates( const string_table *st );
 extern VOID msi_destroy_stringtable( string_table *st );
 extern const WCHAR *msi_string_lookup( const string_table *st, UINT id, int *len );
 extern HRESULT msi_init_string_table( IStorage *stg );
@@ -804,6 +822,8 @@ extern WCHAR *msi_strdupW( const WCHAR *value, int len ) __WINE_DEALLOC(free) __
 
 extern BOOL TABLE_Exists( MSIDATABASE *db, LPCWSTR name );
 extern MSICONDITION MSI_DatabaseIsTablePersistent( MSIDATABASE *db, LPCWSTR table );
+extern BOOL msi_property_table_get( MSIDATABASE *db, const WCHAR *name, const WCHAR **value, int *len );
+extern UINT msi_property_table_set( MSIDATABASE *db, const WCHAR *name, const WCHAR *value, int len );
 
 extern UINT read_stream_data( IStorage *stg, LPCWSTR stname, BOOL table,
                               BYTE **pdata, UINT *psz );
@@ -1044,6 +1064,7 @@ extern UINT ACTION_MsiUnpublishAssemblies(MSIPACKAGE *package);
 extern DWORD deformat_string(MSIPACKAGE *package, LPCWSTR ptr, WCHAR** data );
 extern WCHAR *msi_dup_record_field( MSIRECORD *row, INT index ) __WINE_DEALLOC(free) __WINE_MALLOC;
 extern WCHAR *msi_dup_property( MSIDATABASE *db, const WCHAR *prop ) __WINE_DEALLOC(free) __WINE_MALLOC;
+extern WCHAR *msi_dup_property_len( MSIDATABASE *db, const WCHAR *prop, int *len ) __WINE_DEALLOC(free) __WINE_MALLOC;
 extern UINT msi_set_property( MSIDATABASE *, const WCHAR *, const WCHAR *, int );
 extern UINT msi_get_property( MSIDATABASE *, LPCWSTR, LPWSTR, LPDWORD );
 extern int msi_get_property_int( MSIDATABASE *package, LPCWSTR prop, int def );
@@ -1220,6 +1241,33 @@ static inline int cost_from_size( int size )
     /* Cost is size rounded up to the nearest 4096 bytes,
      * expressed in units of 512 bytes. */
     return ((size + 4095) & ~4095) / 512;
+}
+
+static inline UINT msi_hash_str( const WCHAR *str )
+{
+    UINT hash = 2166136261u;
+
+    while (*str)
+    {
+        hash ^= *str++;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static inline UINT msi_hash_str_ci( const WCHAR *str )
+{
+    UINT hash = 2166136261u;
+
+    while (*str)
+    {
+        WCHAR c = *str++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        else if (c >= 0x80) c = towlower( c );
+        hash ^= c;
+        hash *= 16777619u;
+    }
+    return hash;
 }
 
 #endif /* __WINE_MSI_PRIVATE__ */

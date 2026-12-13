@@ -159,8 +159,8 @@ static MSIRECORD *get_assembly_record( MSIPACKAGE *package, const WCHAR *comp )
 
 struct assembly_name
 {
-    DWORD   count;
-    UINT    index;
+    UINT    count;
+    UINT    capacity;
     WCHAR **attrs;
 };
 
@@ -171,11 +171,21 @@ static UINT get_assembly_name_attribute( MSIRECORD *rec, LPVOID param )
     const WCHAR *value = MSI_RecordGetString( rec, 3 );
     int len = lstrlenW( L"%s=\"%s\"" ) + lstrlenW( attr ) + lstrlenW( value );
 
-    if (!(name->attrs[name->index] = malloc( len * sizeof(WCHAR) )))
+    if (name->count >= name->capacity)
+    {
+        UINT new_cap = name->capacity ? name->capacity * 2 : 8;
+        WCHAR **new_attrs = realloc( name->attrs, new_cap * sizeof(WCHAR *) );
+        if (!new_attrs)
+            return ERROR_OUTOFMEMORY;
+        name->attrs = new_attrs;
+        name->capacity = new_cap;
+    }
+
+    if (!(name->attrs[name->count] = malloc( len * sizeof(WCHAR) )))
         return ERROR_OUTOFMEMORY;
 
-    if (!wcsicmp( attr, L"name" )) lstrcpyW( name->attrs[name->index++], value );
-    else swprintf( name->attrs[name->index++], len, L"%s=\"%s\"", attr, value );
+    if (!wcsicmp( attr, L"name" )) lstrcpyW( name->attrs[name->count++], value );
+    else swprintf( name->attrs[name->count++], len, L"%s=\"%s\"", attr, value );
     return ERROR_SUCCESS;
 }
 
@@ -192,15 +202,10 @@ static WCHAR *get_assembly_display_name( MSIDATABASE *db, const WCHAR *comp, MSI
         return NULL;
 
     name.count = 0;
-    name.index = 0;
+    name.capacity = 0;
     name.attrs = NULL;
-    MSI_IterateRecords( view, &name.count, NULL, NULL );
-    if (!name.count) goto done;
-
-    name.attrs = malloc( name.count * sizeof(WCHAR *) );
-    if (!name.attrs) goto done;
-
     MSI_IterateRecords( view, NULL, get_assembly_name_attribute, &name );
+    if (!name.count) goto done;
 
     len = 0;
     for (i = 0; i < name.count; i++) len += lstrlenW( name.attrs[i] ) + 1;
@@ -208,12 +213,15 @@ static WCHAR *get_assembly_display_name( MSIDATABASE *db, const WCHAR *comp, MSI
     display_name = malloc( (len + 1) * sizeof(WCHAR) );
     if (display_name)
     {
-        display_name[0] = 0;
+        WCHAR *p = display_name;
         for (i = 0; i < name.count; i++)
         {
-            lstrcatW( display_name, name.attrs[i] );
-            if (i < name.count - 1) lstrcatW( display_name, L"," );
+            int alen = lstrlenW( name.attrs[i] );
+            memcpy( p, name.attrs[i], alen * sizeof(WCHAR) );
+            p += alen;
+            if (i < name.count - 1) *p++ = ',';
         }
+        *p = 0;
     }
 
 done:

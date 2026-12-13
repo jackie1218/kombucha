@@ -38,13 +38,14 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(msidb);
 
-#define MSITABLE_HASH_TABLE_SIZE 37
-
-struct column_hash_entry
+struct column_hash
 {
-    struct column_hash_entry *next;
-    UINT value;
-    UINT row;
+    UINT *buckets;     /* power-of-2 array; stores row_idx + 1, 0 = empty */
+    UINT *next;        /* array of size row_capacity; stores next_row_idx + 1, 0 = end */
+    UINT  bucket_count;
+    UINT  bucket_mask;
+    UINT  row_count;
+    UINT  row_capacity;
 };
 
 struct column_info
@@ -54,7 +55,7 @@ struct column_info
     LPCWSTR colname;
     UINT    type;
     UINT    offset;
-    struct column_hash_entry **hash_table;
+    struct column_hash *hash;
 };
 
 struct tagMSITABLE
@@ -62,6 +63,7 @@ struct tagMSITABLE
     BYTE **data;
     BOOL *data_persistent;
     UINT row_count;
+    UINT row_capacity;
     struct list entry;
     struct column_info *colinfo;
     UINT col_count;
@@ -355,10 +357,183 @@ end:
     return ret;
 }
 
+static inline UINT hash_uint( UINT val )
+{
+    val ^= val >> 16;
+    val *= 0x85ebca6bu;
+    val ^= val >> 13;
+    val *= 0xc2b2ae35u;
+    val ^= val >> 16;
+    return val;
+}
+
+static UINT read_table_int( BYTE *const *data, UINT row, UINT col, UINT bytes )
+{
+    UINT ret = 0, i;
+
+    for (i = 0; i < bytes; i++)
+        ret += data[row][col + i] << i * 8;
+
+    return ret;
+}
+
+static inline void write_table_int( BYTE *row_data, UINT offset, UINT bytes, UINT val )
+{
+    UINT i;
+
+    for (i = 0; i < bytes; i++)
+        row_data[offset + i] = (val >> (i * 8)) & 0xff;
+}
+
+static void free_column_hash( struct column_hash *hash )
+{
+    if (!hash) return;
+    free( hash->buckets );
+    free( hash->next );
+    free( hash );
+}
+
+static void table_invalidate_column_hash( MSITABLE *table, UINT col_idx )
+{
+    if (col_idx < table->col_count && table->colinfo[col_idx].hash)
+    {
+        free_column_hash( table->colinfo[col_idx].hash );
+        table->colinfo[col_idx].hash = NULL;
+    }
+}
+
+static void table_invalidate_all_hashes( MSITABLE *table )
+{
+    UINT i;
+
+    for (i = 0; i < table->col_count; i++)
+    {
+        if (table->colinfo[i].hash)
+        {
+            free_column_hash( table->colinfo[i].hash );
+            table->colinfo[i].hash = NULL;
+        }
+    }
+}
+
+static struct column_hash *table_build_column_hash( MSIDATABASE *db, MSITABLE *table, UINT col_idx )
+{
+    struct column_hash *hash;
+    UINT bucket_count = 16, row_cap, i, offset, bytes, mask;
+
+    if (col_idx >= table->col_count)
+        return NULL;
+
+    while ((size_t)bucket_count * 7 < (size_t)table->row_count * 10 && bucket_count < 0x40000000u)
+        bucket_count <<= 1;
+
+    row_cap = table->row_capacity > table->row_count ? table->row_capacity : table->row_count;
+    if (row_cap < 16) row_cap = 16;
+
+    hash = malloc( sizeof(*hash) );
+    if (!hash) return NULL;
+
+    hash->buckets = calloc( bucket_count, sizeof(UINT) );
+    hash->next = malloc( row_cap * sizeof(UINT) );
+    if (!hash->buckets || !hash->next)
+    {
+        free_column_hash( hash );
+        return NULL;
+    }
+
+    hash->bucket_count = bucket_count;
+    hash->bucket_mask = mask = bucket_count - 1;
+    hash->row_count = table->row_count;
+    hash->row_capacity = row_cap;
+
+    offset = table->colinfo[col_idx].offset;
+    bytes = bytes_per_column( db, &table->colinfo[col_idx], LONG_STR_BYTES );
+
+    /* insert in reverse order so hash chains iterate in ascending row order */
+    for (i = table->row_count; i > 0; i--)
+    {
+        UINT row = i - 1;
+        UINT val = read_table_int( table->data, row, offset, bytes );
+        UINT slot = hash_uint( val ) & mask;
+
+        hash->next[row] = hash->buckets[slot];
+        hash->buckets[slot] = row + 1;
+    }
+
+    return hash;
+}
+
+static struct column_hash *table_get_column_hash( MSIDATABASE *db, MSITABLE *table, UINT col_idx )
+{
+    struct column_hash *hash;
+
+    if (col_idx >= table->col_count)
+        return NULL;
+
+    hash = table->colinfo[col_idx].hash;
+    if (hash && hash->row_count == table->row_count)
+        return hash;
+
+    if (hash)
+    {
+        free_column_hash( hash );
+        table->colinfo[col_idx].hash = NULL;
+    }
+
+    hash = table_build_column_hash( db, table, col_idx );
+    table->colinfo[col_idx].hash = hash;
+    return hash;
+}
+
+static void table_hash_append_row( MSIDATABASE *db, MSITABLE *table, UINT row )
+{
+    UINT i;
+
+    for (i = 0; i < table->col_count; i++)
+    {
+        struct column_hash *hash = table->colinfo[i].hash;
+        UINT val, offset, bytes, slot;
+
+        if (!hash) continue;
+
+        if (hash->row_count != row ||
+            (size_t)(hash->row_count + 1) * 10 > (size_t)hash->bucket_count * 7)
+        {
+            table_invalidate_column_hash( table, i );
+            continue;
+        }
+
+        if (row >= hash->row_capacity)
+        {
+            UINT new_cap = hash->row_capacity ? hash->row_capacity * 2 : 16;
+            UINT *new_next;
+
+            if (new_cap <= row) new_cap = row + 1;
+            new_next = realloc( hash->next, new_cap * sizeof(UINT) );
+            if (!new_next)
+            {
+                table_invalidate_column_hash( table, i );
+                continue;
+            }
+            hash->next = new_next;
+            hash->row_capacity = new_cap;
+        }
+
+        offset = table->colinfo[i].offset;
+        bytes = bytes_per_column( db, &table->colinfo[i], LONG_STR_BYTES );
+        val = read_table_int( table->data, row, offset, bytes );
+        slot = hash_uint( val ) & hash->bucket_mask;
+
+        hash->next[row] = hash->buckets[slot];
+        hash->buckets[slot] = row + 1;
+        hash->row_count = row + 1;
+    }
+}
+
 static void free_colinfo( struct column_info *colinfo, UINT count )
 {
     UINT i;
-    for (i = 0; i < count; i++) free( colinfo[i].hash_table );
+    for (i = 0; i < count; i++) free_column_hash( colinfo[i].hash );
 }
 
 static void free_table( MSITABLE *table )
@@ -442,6 +617,7 @@ static UINT read_table_from_storage( MSIDATABASE *db, MSITABLE *t, IStorage *stg
     {
         if (!(t->data = calloc( t->row_count, sizeof(*t->data) ))) goto err;
         if (!(t->data_persistent = calloc( t->row_count, sizeof(BOOL) ))) goto err;
+        t->row_capacity = t->row_count;
     }
 
     /* transpose all the data */
@@ -495,6 +671,7 @@ err:
 
 void free_cached_tables( MSIDATABASE *db )
 {
+    db->property_table = NULL;
     while( !list_empty( &db->tables ) )
     {
         MSITABLE *t = LIST_ENTRY( list_head( &db->tables ), MSITABLE, entry );
@@ -615,6 +792,7 @@ static UINT get_table( MSIDATABASE *db, LPCWSTR name, MSITABLE **table_ret )
         return ERROR_FUNCTION_FAILED;
 
     table->row_count = 0;
+    table->row_capacity = 0;
     table->data = NULL;
     table->data_persistent = NULL;
     table->colinfo = NULL;
@@ -638,24 +816,17 @@ static UINT get_table( MSIDATABASE *db, LPCWSTR name, MSITABLE **table_ret )
         return r;
     }
     list_add_head( &db->tables, &table->entry );
+    if (!wcscmp( name, L"_Property" ))
+        db->property_table = table;
     *table_ret = table;
     return ERROR_SUCCESS;
-}
-
-static UINT read_table_int( BYTE *const *data, UINT row, UINT col, UINT bytes )
-{
-    UINT ret = 0, i;
-
-    for (i = 0; i < bytes; i++)
-        ret += data[row][col + i] << i * 8;
-
-    return ret;
 }
 
 static UINT get_tablecolumns( MSIDATABASE *db, const WCHAR *szTableName, struct column_info *colinfo, UINT *sz )
 {
     UINT r, i, n = 0, table_id, count, maxcount = *sz;
     MSITABLE *table = NULL;
+    struct column_hash *hash = NULL;
 
     TRACE("%s\n", debugstr_w(szTableName));
 
@@ -685,35 +856,78 @@ static UINT get_tablecolumns( MSIDATABASE *db, const WCHAR *szTableName, struct 
     /* if maxcount is non-zero, assume it's exactly right for this table */
     if (colinfo) memset( colinfo, 0, maxcount * sizeof(*colinfo) );
     count = table->row_count;
-    for (i = 0; i < count; i++)
-    {
-        if (read_table_int( table->data, i, 0, LONG_STR_BYTES) != table_id) continue;
-        if (colinfo)
-        {
-            UINT id = read_table_int( table->data, i, table->colinfo[2].offset, LONG_STR_BYTES );
-            UINT col = read_table_int( table->data, i, table->colinfo[1].offset, sizeof(USHORT) ) - (1 << 15);
+    if (count >= 8 || table->colinfo[0].hash)
+        hash = table_get_column_hash( db, table, 0 );
 
-            /* check the column number is in range */
-            if (col < 1 || col > maxcount)
+    if (hash)
+    {
+        UINT entry = hash->buckets[hash_uint( table_id ) & hash->bucket_mask];
+
+        while (entry)
+        {
+            i = entry - 1;
+            entry = hash->next[i];
+            if (read_table_int( table->data, i, 0, LONG_STR_BYTES ) != table_id) continue;
+            if (colinfo)
             {
-                ERR("column %d out of range (maxcount: %d)\n", col, maxcount);
-                continue;
+                UINT id = read_table_int( table->data, i, table->colinfo[2].offset, LONG_STR_BYTES );
+                UINT col = read_table_int( table->data, i, table->colinfo[1].offset, sizeof(USHORT) ) - (1 << 15);
+
+                /* check the column number is in range */
+                if (col < 1 || col > maxcount)
+                {
+                    ERR("column %d out of range (maxcount: %d)\n", col, maxcount);
+                    continue;
+                }
+                /* check if this column was already set */
+                if (colinfo[col - 1].number)
+                {
+                    ERR("duplicate column %d\n", col);
+                    continue;
+                }
+                colinfo[col - 1].tablename = msi_string_lookup( db->strings, table_id, NULL );
+                colinfo[col - 1].number = col;
+                colinfo[col - 1].colname = msi_string_lookup( db->strings, id, NULL );
+                colinfo[col - 1].type = read_table_int( table->data, i, table->colinfo[3].offset,
+                                                        sizeof(USHORT) ) - (1 << 15);
+                colinfo[col - 1].offset = 0;
+                colinfo[col - 1].hash = NULL;
             }
-            /* check if this column was already set */
-            if (colinfo[col - 1].number)
-            {
-                ERR("duplicate column %d\n", col);
-                continue;
-            }
-            colinfo[col - 1].tablename = msi_string_lookup( db->strings, table_id, NULL );
-            colinfo[col - 1].number = col;
-            colinfo[col - 1].colname = msi_string_lookup( db->strings, id, NULL );
-            colinfo[col - 1].type = read_table_int( table->data, i, table->colinfo[3].offset,
-                                                    sizeof(USHORT) ) - (1 << 15);
-            colinfo[col - 1].offset = 0;
-            colinfo[col - 1].hash_table = NULL;
+            n++;
         }
-        n++;
+    }
+    else
+    {
+        for (i = 0; i < count; i++)
+        {
+            if (read_table_int( table->data, i, 0, LONG_STR_BYTES) != table_id) continue;
+            if (colinfo)
+            {
+                UINT id = read_table_int( table->data, i, table->colinfo[2].offset, LONG_STR_BYTES );
+                UINT col = read_table_int( table->data, i, table->colinfo[1].offset, sizeof(USHORT) ) - (1 << 15);
+
+                /* check the column number is in range */
+                if (col < 1 || col > maxcount)
+                {
+                    ERR("column %d out of range (maxcount: %d)\n", col, maxcount);
+                    continue;
+                }
+                /* check if this column was already set */
+                if (colinfo[col - 1].number)
+                {
+                    ERR("duplicate column %d\n", col);
+                    continue;
+                }
+                colinfo[col - 1].tablename = msi_string_lookup( db->strings, table_id, NULL );
+                colinfo[col - 1].number = col;
+                colinfo[col - 1].colname = msi_string_lookup( db->strings, id, NULL );
+                colinfo[col - 1].type = read_table_int( table->data, i, table->colinfo[3].offset,
+                                                        sizeof(USHORT) ) - (1 << 15);
+                colinfo[col - 1].offset = 0;
+                colinfo[col - 1].hash = NULL;
+            }
+            n++;
+        }
     }
     TRACE("%s has %d columns\n", debugstr_w(szTableName), n);
 
@@ -751,6 +965,7 @@ UINT msi_create_table( MSIDATABASE *db, LPCWSTR name, column_info *col_info,
 
     table->ref_count = 0;
     table->row_count = 0;
+    table->row_capacity = 0;
     table->data = NULL;
     table->data_persistent = NULL;
     table->colinfo = NULL;
@@ -781,7 +996,7 @@ UINT msi_create_table( MSIDATABASE *db, LPCWSTR name, column_info *col_info,
         table->colinfo[ i ].colname = msi_string_lookup( db->strings, col_id, NULL );
         table->colinfo[ i ].type = col->type;
         table->colinfo[ i ].offset = 0;
-        table->colinfo[ i ].hash_table = NULL;
+        table->colinfo[ i ].hash = NULL;
     }
     table_calc_column_offsets( db, table->colinfo, table->col_count);
 
@@ -874,7 +1089,11 @@ err:
         tv->ops->delete( tv );
 
     if (r == ERROR_SUCCESS)
+    {
         list_add_head( &db->tables, &table->entry );
+        if (!wcscmp( name, L"_Property" ))
+            db->property_table = table;
+    }
     else
         free_table( table );
 
@@ -1004,6 +1223,23 @@ BOOL TABLE_Exists( MSIDATABASE *db, LPCWSTR name )
     {
         ERR("table _Tables not available\n");
         return FALSE;
+    }
+
+    if (table->row_count >= 8 || table->colinfo[0].hash)
+    {
+        struct column_hash *hash = table_get_column_hash( db, table, 0 );
+        if (hash)
+        {
+            UINT entry = hash->buckets[hash_uint( table_id ) & hash->bucket_mask];
+            while (entry)
+            {
+                UINT row = entry - 1;
+                if (read_table_int( table->data, row, 0, LONG_STR_BYTES ) == table_id)
+                    return TRUE;
+                entry = hash->next[row];
+            }
+            return FALSE;
+        }
     }
 
     for( i = 0; i < table->row_count; i++ )
@@ -1182,7 +1418,7 @@ static UINT TABLE_fetch_stream( struct tagMSIVIEW *view, UINT row, UINT col, ISt
 /* Set a table value, i.e. preadjusted integer or string ID. */
 static UINT table_set_bytes( struct table_view *tv, UINT row, UINT col, UINT val )
 {
-    UINT offset, n, i;
+    UINT offset, n, i, old_val;
 
     if( !tv->table )
         return ERROR_INVALID_PARAMETER;
@@ -1200,9 +1436,6 @@ static UINT table_set_bytes( struct table_view *tv, UINT row, UINT col, UINT val
         return ERROR_FUNCTION_FAILED;
     }
 
-    free( tv->columns[col-1].hash_table );
-    tv->columns[col-1].hash_table = NULL;
-
     n = bytes_per_column( tv->db, &tv->columns[col - 1], LONG_STR_BYTES );
     if ( n != 2 && n != 3 && n != 4 )
     {
@@ -1211,6 +1444,14 @@ static UINT table_set_bytes( struct table_view *tv, UINT row, UINT col, UINT val
     }
 
     offset = tv->columns[col-1].offset;
+    old_val = read_table_int( tv->table->data, row, offset, n );
+    if (col - 1 < tv->table->col_count)
+    {
+        struct column_hash *hash = tv->table->colinfo[col - 1].hash;
+        if (hash && row < hash->row_count && old_val != val)
+            table_invalidate_column_hash( tv->table, col - 1 );
+    }
+
     for ( i = 0; i < n; i++ )
         tv->table->data[row][offset + i] = (val >> i * 8) & 0xff;
 
@@ -1501,7 +1742,6 @@ static UINT table_create_new_row( struct tagMSIVIEW *view, UINT *num, BOOL tempo
     struct table_view *tv = (struct table_view *)view;
     BYTE **p, *row;
     BOOL *b;
-    UINT sz;
     BYTE ***data_ptr;
     BOOL **data_persist_ptr;
     UINT *row_count;
@@ -1521,33 +1761,29 @@ static UINT table_create_new_row( struct tagMSIVIEW *view, UINT *num, BOOL tempo
     if (*num == -1)
         *num = tv->table->row_count;
 
-    sz = (*row_count + 1) * sizeof (BYTE*);
-    if( *data_ptr )
-        p = realloc( *data_ptr, sz );
-    else
-        p = malloc( sz );
-    if( !p )
+    if (*row_count >= tv->table->row_capacity)
     {
-        free( row );
-        return ERROR_NOT_ENOUGH_MEMORY;
+        UINT new_cap = tv->table->row_capacity ? tv->table->row_capacity * 2 : 16;
+
+        p = realloc( *data_ptr, new_cap * sizeof(BYTE *) );
+        if( !p )
+        {
+            free( row );
+            return ERROR_NOT_ENOUGH_MEMORY;
+        }
+        *data_ptr = p;
+
+        b = realloc( *data_persist_ptr, new_cap * sizeof(BOOL) );
+        if( !b )
+        {
+            free( row );
+            return ERROR_NOT_ENOUGH_MEMORY;
+        }
+        *data_persist_ptr = b;
+        tv->table->row_capacity = new_cap;
     }
 
-    sz = (*row_count + 1) * sizeof (BOOL);
-    if( *data_persist_ptr )
-        b = realloc( *data_persist_ptr, sz );
-    else
-        b = malloc( sz );
-    if( !b )
-    {
-        free( row );
-        free( p );
-        return ERROR_NOT_ENOUGH_MEMORY;
-    }
-
-    *data_ptr = p;
     (*data_ptr)[*row_count] = row;
-
-    *data_persist_ptr = b;
     (*data_persist_ptr)[*row_count] = !temporary;
 
     (*row_count)++;
@@ -1627,9 +1863,9 @@ static UINT TABLE_get_column_info( struct tagMSIVIEW *view,
 
 static UINT table_find_row( struct table_view *, MSIRECORD *, UINT *, UINT * );
 
-static UINT table_validate_new( struct table_view *tv, MSIRECORD *rec, UINT *column )
+static UINT table_validate_nulls( struct table_view *tv, MSIRECORD *rec, UINT *column )
 {
-    UINT r, row, i;
+    UINT i;
 
     /* check there are no null values where they're not allowed */
     for( i = 0; i < tv->num_cols; i++ )
@@ -1662,6 +1898,17 @@ static UINT table_validate_new( struct table_view *tv, MSIRECORD *rec, UINT *col
             }
         }
     }
+
+    return ERROR_SUCCESS;
+}
+
+static UINT table_validate_new( struct table_view *tv, MSIRECORD *rec, UINT *column )
+{
+    UINT r, row;
+
+    r = table_validate_nulls( tv, rec, column );
+    if (r != ERROR_SUCCESS)
+        return r;
 
     /* check there are no duplicate keys */
     r = table_find_row( tv, rec, &row, column );
@@ -1746,10 +1993,46 @@ static int find_insert_index( struct table_view *tv, MSIRECORD *rec, BOOL tempor
     return high + 1;
 }
 
+static UINT table_insert_row_validated( struct table_view *tv, MSIRECORD *rec, UINT row, BOOL temporary )
+{
+    UINT r, old_row_count;
+
+    if (row == -1)
+        row = find_insert_index( tv, rec, temporary );
+
+    old_row_count = tv->table->row_count;
+    r = table_create_new_row( &tv->view, &row, temporary );
+    TRACE("insert_row returned %08x\n", r);
+    if( r != ERROR_SUCCESS )
+        return r;
+
+    /* shift the rows to make room for the new row */
+    if (row < old_row_count)
+    {
+        BYTE *new_row = tv->table->data[old_row_count];
+
+        table_invalidate_all_hashes( tv->table );
+        memmove( &tv->table->data[row + 1], &tv->table->data[row],
+                 (old_row_count - row) * sizeof(BYTE *) );
+        memmove( &tv->table->data_persistent[row + 1], &tv->table->data_persistent[row],
+                 (old_row_count - row) * sizeof(BOOL) );
+        tv->table->data[row] = new_row;
+    }
+
+    /* Re-set the persistence flag */
+    tv->table->data_persistent[row] = !temporary;
+    r = TABLE_set_row( &tv->view, row, rec, (1<<tv->num_cols) - 1 );
+    if (r == ERROR_SUCCESS && row == old_row_count)
+        table_hash_append_row( tv->db, tv->table, row );
+    else if (r != ERROR_SUCCESS)
+        table_invalidate_all_hashes( tv->table );
+    return r;
+}
+
 static UINT TABLE_insert_row( struct tagMSIVIEW *view, MSIRECORD *rec, UINT row, BOOL temporary )
 {
     struct table_view *tv = (struct table_view *)view;
-    UINT i, r;
+    UINT r;
 
     TRACE("%p %p %s\n", tv, rec, temporary ? "TRUE" : "FALSE" );
 
@@ -1758,31 +2041,13 @@ static UINT TABLE_insert_row( struct tagMSIVIEW *view, MSIRECORD *rec, UINT row,
     if( r != ERROR_SUCCESS )
         return ERROR_FUNCTION_FAILED;
 
-    if (row == -1)
-        row = find_insert_index( tv, rec, temporary );
-
-    r = table_create_new_row( view, &row, temporary );
-    TRACE("insert_row returned %08x\n", r);
-    if( r != ERROR_SUCCESS )
-        return r;
-
-    /* shift the rows to make room for the new row */
-    for (i = tv->table->row_count - 1; i > row; i--)
-    {
-        memmove(&(tv->table->data[i][0]),
-                &(tv->table->data[i - 1][0]), tv->row_size);
-        tv->table->data_persistent[i] = tv->table->data_persistent[i - 1];
-    }
-
-    /* Re-set the persistence flag */
-    tv->table->data_persistent[row] = !temporary;
-    return TABLE_set_row( view, row, rec, (1<<tv->num_cols) - 1 );
+    return table_insert_row_validated( tv, rec, row, temporary );
 }
 
 static UINT TABLE_delete_row( struct tagMSIVIEW *view, UINT row )
 {
     struct table_view *tv = (struct table_view *)view;
-    UINT r, num_rows, num_cols, i;
+    UINT r, num_rows, num_cols;
 
     TRACE("%p %d\n", tv, row);
 
@@ -1800,19 +2065,17 @@ static UINT TABLE_delete_row( struct tagMSIVIEW *view, UINT row )
     tv->table->row_count--;
 
     /* reset the hash tables */
-    for (i = 0; i < tv->num_cols; i++)
-    {
-        free(tv->columns[i].hash_table);
-        tv->columns[i].hash_table = NULL;
-    }
+    table_invalidate_all_hashes( tv->table );
 
-    for (i = row + 1; i < num_rows; i++)
+    free( tv->table->data[row] );
+    if (row < num_rows - 1)
     {
-        memcpy(tv->table->data[i - 1], tv->table->data[i], tv->row_size);
-        tv->table->data_persistent[i - 1] = tv->table->data_persistent[i];
+        memmove( &tv->table->data[row], &tv->table->data[row + 1],
+                 (num_rows - row - 1) * sizeof(BYTE *) );
+        memmove( &tv->table->data_persistent[row], &tv->table->data_persistent[row + 1],
+                 (num_rows - row - 1) * sizeof(BOOL) );
     }
-
-    free(tv->table->data[num_rows - 1]);
+    tv->table->data[num_rows - 1] = NULL;
 
     return ERROR_SUCCESS;
 }
@@ -1855,7 +2118,11 @@ static UINT table_assign(struct tagMSIVIEW *view, MSIRECORD *rec)
     if (r == ERROR_SUCCESS)
         return TABLE_set_row(view, row, rec, (1 << tv->num_cols) - 1);
     else
-        return TABLE_insert_row( view, rec, -1, FALSE );
+    {
+        if (table_validate_nulls( tv, rec, NULL ) != ERROR_SUCCESS)
+            return ERROR_FUNCTION_FAILED;
+        return table_insert_row_validated( tv, rec, -1, FALSE );
+    }
 }
 
 static UINT refresh_record( struct tagMSIVIEW *view, MSIRECORD *rec, UINT row )
@@ -1905,14 +2172,14 @@ static UINT TABLE_modify( struct tagMSIVIEW *view, MSIMODIFY eModifyMode,
         r = table_validate_new( tv, rec, NULL );
         if (r != ERROR_SUCCESS)
             break;
-        r = TABLE_insert_row( view, rec, -1, FALSE );
+        r = table_insert_row_validated( tv, rec, -1, FALSE );
         break;
 
     case MSIMODIFY_INSERT_TEMPORARY:
         r = table_validate_new( tv, rec, NULL );
         if (r != ERROR_SUCCESS)
             break;
-        r = TABLE_insert_row( view, rec, -1, TRUE );
+        r = table_insert_row_validated( tv, rec, -1, TRUE );
         break;
 
     case MSIMODIFY_REFRESH:
@@ -1932,9 +2199,9 @@ static UINT TABLE_modify( struct tagMSIVIEW *view, MSIMODIFY eModifyMode,
         r = table_find_row( tv, rec, &frow, &column );
         if (r != ERROR_SUCCESS)
         {
-            r = table_validate_new( tv, rec, NULL );
+            r = table_validate_nulls( tv, rec, NULL );
             if (r == ERROR_SUCCESS)
-                r = TABLE_insert_row( view, rec, -1, FALSE );
+                r = table_insert_row_validated( tv, rec, -1, FALSE );
         }
         break;
 
@@ -1988,6 +2255,7 @@ static UINT TABLE_remove_column(struct tagMSIVIEW *view, UINT number)
     if (tv->table->colinfo[number-1].type & MSITYPE_TEMPORARY)
     {
         UINT size = tv->table->colinfo[number-1].offset;
+        free_column_hash( tv->table->colinfo[number-1].hash );
         tv->table->col_count--;
         tv->table->colinfo = realloc(tv->table->colinfo, sizeof(*tv->table->colinfo) * tv->table->col_count);
 
@@ -2054,6 +2322,8 @@ static UINT TABLE_release(struct tagMSIVIEW *view)
 
         if (!tv->table->col_count)
         {
+            if (tv->db->property_table == tv->table)
+                tv->db->property_table = NULL;
             list_remove(&tv->table->entry);
             free_table(tv->table);
             TABLE_delete(view);
@@ -2099,7 +2369,7 @@ static UINT TABLE_add_column(struct tagMSIVIEW *view, LPCWSTR column,
     colinfo[tv->table->col_count].colname = msi_string_lookup( tv->db->strings, col_id, NULL );
     colinfo[tv->table->col_count].type = type;
     colinfo[tv->table->col_count].offset = 0;
-    colinfo[tv->table->col_count].hash_table = NULL;
+    colinfo[tv->table->col_count].hash = NULL;
     tv->table->col_count++;
 
     table_calc_column_offsets( tv->db, tv->table->colinfo, tv->table->col_count);
@@ -2196,6 +2466,8 @@ static UINT TABLE_drop(struct tagMSIVIEW *view)
     if (r != ERROR_SUCCESS)
         goto done;
 
+    if (tv->db->property_table == tv->table)
+        tv->db->property_table = NULL;
     list_remove(&tv->table->entry);
     free_table(tv->table);
 
@@ -2228,6 +2500,357 @@ static const MSIVIEWOPS table_ops =
     NULL,
     TABLE_drop,
 };
+
+BOOL msi_table_hash_iter_init( MSIVIEW *view, UINT col, UINT val,
+                               struct msi_table_hash_iter *iter )
+{
+    struct table_view *tv;
+    struct column_hash *hash;
+    UINT slot;
+
+    if (!view || view->ops != &table_ops)
+        return FALSE;
+
+    tv = (struct table_view *)view;
+    if (!tv->table || col == 0 || col > tv->table->col_count)
+        return FALSE;
+
+    if (!tv->table->row_count)
+    {
+        iter->tv = tv;
+        iter->next = NULL;
+        iter->entry = 0;
+        iter->val = val;
+        iter->offset = 0;
+        iter->bytes = 0;
+        return TRUE;
+    }
+
+    hash = table_get_column_hash( tv->db, tv->table, col - 1 );
+    if (!hash)
+        return FALSE;
+
+    slot = hash_uint( val ) & hash->bucket_mask;
+    iter->tv = tv;
+    iter->next = hash->next;
+    iter->entry = hash->buckets[slot];
+    iter->val = val;
+    iter->offset = tv->table->colinfo[col - 1].offset;
+    iter->bytes = bytes_per_column( tv->db, &tv->table->colinfo[col - 1], LONG_STR_BYTES );
+    return TRUE;
+}
+
+BOOL msi_table_hash_iter_next( struct msi_table_hash_iter *iter, UINT *row )
+{
+    while (iter->entry)
+    {
+        UINT r = iter->entry - 1;
+        iter->entry = iter->next[r];
+        if (read_table_int( iter->tv->table->data, r, iter->offset, iter->bytes ) == iter->val)
+        {
+            *row = r;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static MSITABLE *get_property_table( MSIDATABASE *db )
+{
+    MSITABLE *table = db->property_table;
+
+    if (!table)
+    {
+        table = find_cached_table( db, L"_Property" );
+        if (!table && get_table( db, L"_Property", &table ) != ERROR_SUCCESS)
+            return NULL;
+        db->property_table = table;
+    }
+    if (table->col_count < 2 ||
+        !(table->colinfo[0].type & MSITYPE_STRING) ||
+        !(table->colinfo[1].type & MSITYPE_STRING) ||
+        wcscmp( table->colinfo[0].colname, L"_Property" ) ||
+        wcscmp( table->colinfo[1].colname, L"Value" ))
+        return NULL;
+    return table;
+}
+
+static BOOL property_table_find_row( MSIDATABASE *db, MSITABLE *table, const WCHAR *name,
+                                     UINT name_id, BOOL have_name_id, UINT *row_out )
+{
+    UINT offset = table->colinfo[0].offset;
+    UINT bytes = bytes_per_column( db, &table->colinfo[0], LONG_STR_BYTES );
+    UINT i;
+
+    if (!table->row_count)
+        return FALSE;
+
+    if (msi_string_table_has_duplicates( db->strings ))
+    {
+        for (i = 0; i < table->row_count; i++)
+        {
+            UINT row_id = read_table_int( table->data, i, offset, bytes );
+            const WCHAR *row_str = msi_string_lookup( db->strings, row_id, NULL );
+            if (row_str && !wcscmp( row_str, name ))
+            {
+                *row_out = i;
+                return TRUE;
+            }
+        }
+        return FALSE;
+    }
+
+    if (!have_name_id)
+        return FALSE;
+
+    if (table->row_count >= 8 || table->colinfo[0].hash)
+    {
+        struct column_hash *hash = table_get_column_hash( db, table, 0 );
+        if (hash)
+        {
+            UINT entry = hash->buckets[hash_uint( name_id ) & hash->bucket_mask];
+            while (entry)
+            {
+                UINT r = entry - 1;
+                if (read_table_int( table->data, r, offset, bytes ) == name_id)
+                {
+                    *row_out = r;
+                    return TRUE;
+                }
+                entry = hash->next[r];
+            }
+            return FALSE;
+        }
+    }
+
+    for (i = 0; i < table->row_count; i++)
+    {
+        if (read_table_int( table->data, i, offset, bytes ) == name_id)
+        {
+            *row_out = i;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+BOOL msi_property_table_get( MSIDATABASE *db, const WCHAR *name, const WCHAR **value, int *len )
+{
+    MSITABLE *table;
+    UINT name_id = 0, row, val_id, offset, bytes;
+    BOOL have_name_id;
+    const WCHAR *str;
+    int slen = 0;
+
+    if (!name || !*name)
+        return FALSE;
+
+    table = get_property_table( db );
+    if (!table)
+        return FALSE;
+
+    have_name_id = (msi_string2id( db->strings, name, -1, &name_id ) == ERROR_SUCCESS);
+    if (!property_table_find_row( db, table, name, name_id, have_name_id, &row ))
+        return FALSE;
+
+    offset = table->colinfo[1].offset;
+    bytes = bytes_per_column( db, &table->colinfo[1], LONG_STR_BYTES );
+    val_id = read_table_int( table->data, row, offset, bytes );
+    if (!val_id)
+    {
+        *value = NULL;
+        if (len) *len = 0;
+        return TRUE;
+    }
+
+    str = msi_string_lookup( db->strings, val_id, &slen );
+    *value = str;
+    if (len) *len = str ? slen : 0;
+    return TRUE;
+}
+
+UINT msi_property_table_set( MSIDATABASE *db, const WCHAR *name, const WCHAR *value, int len )
+{
+    MSITABLE *table;
+    UINT name_id = 0, row = 0, val_id, col0_ofs, col0_bytes, col1_ofs, col1_bytes;
+    BOOL have_name_id, found = FALSE, is_delete, is_date_time;
+
+    if (!name)
+        return ERROR_INVALID_PARAMETER;
+    if (!name[0])
+        return value ? ERROR_FUNCTION_FAILED : ERROR_SUCCESS;
+
+    if (value && len < 0) len = lstrlenW( value );
+
+    table = get_property_table( db );
+    if (!table)
+        return ERROR_BAD_QUERY_SYNTAX;
+
+    is_delete = (!value || (!*value && !len));
+    is_date_time = (!wcscmp( name, L"Date" ) || !wcscmp( name, L"Time" ));
+
+    have_name_id = (msi_string2id( db->strings, name, -1, &name_id ) == ERROR_SUCCESS);
+    found = property_table_find_row( db, table, name, name_id, have_name_id, &row );
+
+    col0_ofs = table->colinfo[0].offset;
+    col0_bytes = bytes_per_column( db, &table->colinfo[0], LONG_STR_BYTES );
+    col1_ofs = table->colinfo[1].offset;
+    col1_bytes = bytes_per_column( db, &table->colinfo[1], LONG_STR_BYTES );
+
+    if (is_delete)
+    {
+        while (found)
+        {
+            UINT num_rows = table->row_count;
+            table->row_count--;
+            table_invalidate_all_hashes( table );
+            free( table->data[row] );
+            if (row < table->row_count)
+            {
+                memmove( &table->data[row], &table->data[row + 1],
+                         (table->row_count - row) * sizeof(BYTE *) );
+                memmove( &table->data_persistent[row], &table->data_persistent[row + 1],
+                         (table->row_count - row) * sizeof(BOOL) );
+            }
+            table->data[num_rows - 1] = NULL;
+            if (!msi_string_table_has_duplicates( db->strings ))
+                break;
+            found = property_table_find_row( db, table, name, name_id, have_name_id, &row );
+        }
+        return ERROR_SUCCESS;
+    }
+
+    if (found)
+    {
+        BOOL persistent = (table->persistent != MSICONDITION_FALSE) && table->data_persistent[row];
+        UINT old_val;
+
+        if (msi_string2id( db->strings, value, len, &val_id ) != ERROR_SUCCESS)
+        {
+            int added = msi_add_string( db->strings, value, len, persistent );
+            if (added < 0) return ERROR_NOT_ENOUGH_MEMORY;
+            val_id = added;
+        }
+
+        old_val = read_table_int( table->data, row, col1_ofs, col1_bytes );
+        if (old_val != val_id)
+        {
+            write_table_int( table->data[row], col1_ofs, col1_bytes, val_id );
+            if (table->colinfo[1].hash)
+                table_invalidate_column_hash( table, 1 );
+        }
+        if (msi_string_table_has_duplicates( db->strings ))
+        {
+            UINT i;
+            for (i = row + 1; i < table->row_count; i++)
+            {
+                UINT row_id = read_table_int( table->data, i, col0_ofs, col0_bytes );
+                const WCHAR *row_str = msi_string_lookup( db->strings, row_id, NULL );
+                if (row_str && !wcscmp( row_str, name ))
+                {
+                    old_val = read_table_int( table->data, i, col1_ofs, col1_bytes );
+                    if (old_val != val_id)
+                    {
+                        write_table_int( table->data[i], col1_ofs, col1_bytes, val_id );
+                        if (table->colinfo[1].hash)
+                            table_invalidate_column_hash( table, 1 );
+                    }
+                }
+            }
+        }
+        return ERROR_SUCCESS;
+    }
+
+    if (is_date_time)
+        return ERROR_SUCCESS;
+
+    /* insert new property row in sorted name_id order */
+    {
+        BOOL persistent = (table->persistent != MSICONDITION_FALSE);
+        UINT row_size = table_get_row_size( db, table->colinfo, table->col_count, LONG_STR_BYTES );
+        int low = 0, high = (int)table->row_count - 1;
+        UINT insert_row, old_row_count;
+        BYTE *new_row;
+
+        if (!have_name_id)
+        {
+            int added = msi_add_string( db->strings, name, -1, persistent );
+            if (added < 0) return ERROR_NOT_ENOUGH_MEMORY;
+            name_id = added;
+        }
+        if (msi_string2id( db->strings, value, len, &val_id ) != ERROR_SUCCESS)
+        {
+            int added = msi_add_string( db->strings, value, len, persistent );
+            if (added < 0) return ERROR_NOT_ENOUGH_MEMORY;
+            val_id = added;
+        }
+
+        while (low <= high)
+        {
+            int idx = (low + high) / 2;
+            UINT cur_id = read_table_int( table->data, idx, col0_ofs, col0_bytes );
+
+            if (name_id < cur_id)
+                high = idx - 1;
+            else if (name_id > cur_id)
+                low = idx + 1;
+            else
+            {
+                high = idx - 1;
+                break;
+            }
+        }
+        insert_row = (UINT)(high + 1);
+
+        new_row = calloc( 1, row_size );
+        if (!new_row)
+            return ERROR_NOT_ENOUGH_MEMORY;
+
+        old_row_count = table->row_count;
+        if (old_row_count >= table->row_capacity)
+        {
+            UINT new_cap = table->row_capacity ? table->row_capacity * 2 : 16;
+            BYTE **p = realloc( table->data, new_cap * sizeof(BYTE *) );
+            BOOL *b;
+
+            if (!p)
+            {
+                free( new_row );
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            table->data = p;
+
+            b = realloc( table->data_persistent, new_cap * sizeof(BOOL) );
+            if (!b)
+            {
+                free( new_row );
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            table->data_persistent = b;
+            table->row_capacity = new_cap;
+        }
+
+        write_table_int( new_row, col0_ofs, col0_bytes, name_id );
+        write_table_int( new_row, col1_ofs, col1_bytes, val_id );
+
+        if (insert_row < old_row_count)
+        {
+            table_invalidate_all_hashes( table );
+            memmove( &table->data[insert_row + 1], &table->data[insert_row],
+                     (old_row_count - insert_row) * sizeof(BYTE *) );
+            memmove( &table->data_persistent[insert_row + 1], &table->data_persistent[insert_row],
+                     (old_row_count - insert_row) * sizeof(BOOL) );
+        }
+        table->data[insert_row] = new_row;
+        table->data_persistent[insert_row] = TRUE;
+        table->row_count = old_row_count + 1;
+
+        if (insert_row == old_row_count)
+            table_hash_append_row( db, table, insert_row );
+    }
+
+    return ERROR_SUCCESS;
+}
 
 UINT TABLE_CreateView( MSIDATABASE *db, LPCWSTR name, MSIVIEW **view )
 {
@@ -2915,6 +3538,8 @@ static UINT TransformView_Create( MSIDATABASE *db, string_table *st, LPCWSTR nam
     msiobj_release( &q->hdr );
 
     memcpy( colinfo, tv->columns, tv->num_cols * sizeof(*colinfo) );
+    for (size = 0; size < tv->num_cols; size++)
+        colinfo[size].hash = NULL;
     tv->columns = colinfo;
     tv->num_cols += add_col;
     *view = (MSIVIEW *)tv;
@@ -3111,11 +3736,10 @@ static void dump_table( const string_table *st, const USHORT *rawdata, UINT raws
     }
 }
 
-static UINT *record_to_row( const struct table_view *tv, MSIRECORD *rec )
+static BOOL record_to_row_buf( const struct table_view *tv, MSIRECORD *rec, UINT *data )
 {
-    UINT i, r, *data;
+    UINT i, r;
 
-    data = malloc( tv->num_cols * sizeof (UINT) );
     for( i=0; i<tv->num_cols; i++ )
     {
         data[i] = 0;
@@ -3136,23 +3760,17 @@ static UINT *record_to_row( const struct table_view *tv, MSIRECORD *rec )
                 /* if there's no matching string in the string table,
                    these keys can't match any record, so fail now. */
                 if (r != ERROR_SUCCESS)
-                {
-                    free( data );
-                    return NULL;
-                }
+                    return FALSE;
             }
             else data[i] = 0;
         }
         else
         {
             if (int_to_table_storage( tv, i + 1, MSI_RecordGetInteger( rec, i + 1 ), &data[i] ))
-            {
-                free( data );
-                return NULL;
-            }
+                return FALSE;
         }
     }
-    return data;
+    return TRUE;
 }
 
 static UINT row_matches( struct table_view *tv, UINT row, const UINT *data, UINT *column )
@@ -3186,11 +3804,57 @@ static UINT row_matches( struct table_view *tv, UINT row, const UINT *data, UINT
 
 static UINT table_find_row( struct table_view *tv, MSIRECORD *rec, UINT *row, UINT *column )
 {
-    UINT i, r = ERROR_FUNCTION_FAILED, *data;
+    UINT stack_data[32], *data = stack_data;
+    UINT i, r = ERROR_FUNCTION_FAILED, key_col = tv->num_cols;
 
-    data = record_to_row( tv, rec );
-    if( !data )
+    if (!tv->table || !tv->table->row_count)
         return r;
+
+    if (tv->num_cols > ARRAY_SIZE(stack_data))
+    {
+        data = malloc( tv->num_cols * sizeof(UINT) );
+        if (!data) return ERROR_OUTOFMEMORY;
+    }
+
+    if (!record_to_row_buf( tv, rec, data ))
+        goto done;
+
+    for (i = 0; i < tv->num_cols && i < tv->table->col_count; i++)
+    {
+        if (tv->columns[i].type & MSITYPE_KEY)
+        {
+            key_col = i;
+            break;
+        }
+    }
+
+    if (key_col < tv->table->col_count &&
+        (tv->table->row_count >= 8 || tv->table->colinfo[key_col].hash))
+    {
+        struct column_hash *hash = table_get_column_hash( tv->db, tv->table, key_col );
+        if (hash)
+        {
+            UINT entry = hash->buckets[hash_uint( data[key_col] ) & hash->bucket_mask];
+            UINT key_ofs = tv->table->colinfo[key_col].offset;
+            UINT key_bytes = bytes_per_column( tv->db, &tv->table->colinfo[key_col], LONG_STR_BYTES );
+
+            while (entry)
+            {
+                UINT r_idx = entry - 1;
+                entry = hash->next[r_idx];
+                if (read_table_int( tv->table->data, r_idx, key_ofs, key_bytes ) != data[key_col])
+                    continue;
+                r = row_matches( tv, r_idx, data, column );
+                if (r == ERROR_SUCCESS)
+                {
+                    *row = r_idx;
+                    break;
+                }
+            }
+            goto done;
+        }
+    }
+
     for( i = 0; i < tv->table->row_count; i++ )
     {
         r = row_matches( tv, i, data, column );
@@ -3200,7 +3864,10 @@ static UINT table_find_row( struct table_view *tv, MSIRECORD *rec, UINT *row, UI
             break;
         }
     }
-    free( data );
+
+done:
+    if (data != stack_data)
+        free( data );
     return r;
 }
 

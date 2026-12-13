@@ -507,6 +507,18 @@ static MSIFILE *find_file( MSIPACKAGE *package, UINT disk_id, const WCHAR *filen
 {
     MSIFILE *file;
 
+    if (filename && package->files_hash.buckets)
+    {
+        UINT bucket = msi_hash_str_ci( filename ) & (package->files_hash.bucket_count - 1);
+        for (file = package->files_hash.buckets[bucket]; file; file = file->hash_next)
+        {
+            if (file->disk_id == disk_id &&
+                file->state != msifs_installed &&
+                !wcsicmp( filename, file->File )) return file;
+        }
+        return NULL;
+    }
+
     LIST_FOR_EACH_ENTRY( file, &package->files, MSIFILE, entry )
     {
         if (file->disk_id == disk_id &&

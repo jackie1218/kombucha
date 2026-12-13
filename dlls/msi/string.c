@@ -46,6 +46,7 @@ struct msistring
     USHORT nonpersistent_refcount;
     WCHAR *data;
     int    len;
+    UINT   hash;
 };
 
 struct string_table
@@ -53,10 +54,39 @@ struct string_table
     UINT maxcount;         /* the number of strings */
     UINT freeslot;
     UINT codepage;
-    UINT sortcount;
+    UINT hash_size;        /* power-of-2 hash table capacity */
+    UINT hash_count;       /* number of entries in hash_table */
+    BOOL has_duplicates;   /* TRUE if duplicate or embedded-NUL strings exist */
     struct msistring *strings; /* an array of strings */
-    UINT *sorted;              /* index */
+    UINT *hash_table;          /* open-addressed hash table (0 = empty) */
 };
+
+static inline UINT hash_string( const WCHAR *str, int len )
+{
+    UINT hash = 2166136261u;
+    int i;
+
+    for (i = 0; i < len; i++)
+    {
+        hash ^= str[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static inline BOOL str_equal( const WCHAR *str1, int len1, const WCHAR *str2, int len2 )
+{
+    return len1 == len2 && (!len1 || !memcmp( str1, str2, len1 * sizeof(WCHAR) ));
+}
+
+static UINT hash_calc_size( UINT entries )
+{
+    UINT size = 16;
+
+    while ((size_t)size * 7 < (size_t)entries * 10 && size < 0x40000000u)
+        size <<= 1;
+    return size;
+}
 
 static BOOL validate_codepage( UINT codepage )
 {
@@ -71,6 +101,7 @@ static BOOL validate_codepage( UINT codepage )
 static string_table *init_stringtable( int entries, UINT codepage )
 {
     string_table *st;
+    UINT hash_size;
 
     if (!validate_codepage( codepage ))
         return NULL;
@@ -88,8 +119,9 @@ static string_table *init_stringtable( int entries, UINT codepage )
         return NULL;
     }
 
-    st->sorted = malloc( sizeof(UINT) * entries );
-    if( !st->sorted )
+    hash_size = hash_calc_size( entries );
+    st->hash_table = calloc( hash_size, sizeof(UINT) );
+    if( !st->hash_table )
     {
         free( st->strings );
         free( st );
@@ -99,7 +131,9 @@ static string_table *init_stringtable( int entries, UINT codepage )
     st->maxcount = entries;
     st->freeslot = 1;
     st->codepage = codepage;
-    st->sortcount = 0;
+    st->hash_size = hash_size;
+    st->hash_count = 0;
+    st->has_duplicates = FALSE;
 
     return st;
 }
@@ -115,13 +149,13 @@ VOID msi_destroy_stringtable( string_table *st )
             free( st->strings[i].data );
     }
     free( st->strings );
-    free( st->sorted );
+    free( st->hash_table );
     free( st );
 }
 
 static int st_find_free_entry( string_table *st )
 {
-    UINT i, sz, *s;
+    UINT i, sz;
     struct msistring *p;
 
     TRACE("%p\n", st);
@@ -144,13 +178,6 @@ static int st_find_free_entry( string_table *st )
     memset( p + st->maxcount, 0, (sz - st->maxcount) * sizeof(*p) );
     st->strings = p;
 
-    if (!(s = realloc( st->sorted, sz * sizeof(*s) )))
-    {
-        free( p );
-        return -1;
-    }
-    st->sorted = s;
-
     st->freeslot = st->maxcount;
     st->maxcount = sz;
     if( st->strings[st->freeslot].persistent_refcount ||
@@ -159,49 +186,74 @@ static int st_find_free_entry( string_table *st )
     return st->freeslot;
 }
 
-static inline int cmp_string( const WCHAR *str1, int len1, const WCHAR *str2, int len2 )
+static BOOL hash_rehash( string_table *st, UINT new_size )
 {
-    if (len1 < len2) return -1;
-    else if (len1 > len2) return 1;
-    while (len1)
+    UINT *new_table;
+    UINT i, mask;
+
+    new_table = calloc( new_size, sizeof(UINT) );
+    if (!new_table)
+        return FALSE;
+
+    mask = new_size - 1;
+    for (i = 0; i < st->hash_size; i++)
     {
-        if (*str1 == *str2) { str1++; str2++; }
-        else return *str1 - *str2;
-        len1--;
+        UINT id = st->hash_table[i];
+        if (id)
+        {
+            UINT slot = st->strings[id].hash & mask;
+            while (new_table[slot])
+                slot = (slot + 1) & mask;
+            new_table[slot] = id;
+        }
     }
-    return 0;
+
+    free( st->hash_table );
+    st->hash_table = new_table;
+    st->hash_size = new_size;
+    return TRUE;
 }
 
-static int find_insert_index( const string_table *st, UINT string_id )
+static void hash_insert( string_table *st, UINT string_id )
 {
-    int i, c, low = 0, high = st->sortcount - 1;
+    const WCHAR *data = st->strings[string_id].data;
+    int len = st->strings[string_id].len;
+    UINT hash = st->strings[string_id].hash;
+    UINT mask, slot, cur;
 
-    while (low <= high)
+    if (!st->has_duplicates && data && len > 0)
     {
-        i = (low + high) / 2;
-        c = cmp_string( st->strings[string_id].data, st->strings[string_id].len,
-                        st->strings[st->sorted[i]].data, st->strings[st->sorted[i]].len );
-        if (c < 0)
-            high = i - 1;
-        else if (c > 0)
-            low = i + 1;
-        else
-            return -1; /* already exists */
+        int i;
+        for (i = 0; i < len; i++)
+        {
+            if (!data[i])
+            {
+                st->has_duplicates = TRUE;
+                break;
+            }
+        }
     }
-    return high + 1;
-}
 
-static void insert_string_sorted( string_table *st, UINT string_id )
-{
-    int i;
+    if ((size_t)(st->hash_count + 1) * 10 > (size_t)st->hash_size * 7)
+    {
+        if (!hash_rehash( st, st->hash_size * 2 ) && st->hash_count + 1 >= st->hash_size)
+            return;
+    }
 
-    i = find_insert_index( st, string_id );
-    if (i == -1)
-        return;
-
-    memmove( &st->sorted[i] + 1, &st->sorted[i], (st->sortcount - i) * sizeof(UINT) );
-    st->sorted[i] = string_id;
-    st->sortcount++;
+    mask = st->hash_size - 1;
+    slot = hash & mask;
+    while ((cur = st->hash_table[slot]) != 0)
+    {
+        if (st->strings[cur].hash == hash &&
+            str_equal( st->strings[cur].data, st->strings[cur].len, data, len ))
+        {
+            st->has_duplicates = TRUE;
+            return; /* already exists */
+        }
+        slot = (slot + 1) & mask;
+    }
+    st->hash_table[slot] = string_id;
+    st->hash_count++;
 }
 
 static void set_st_entry( string_table *st, UINT n, WCHAR *str, int len, USHORT refcount,
@@ -220,8 +272,9 @@ static void set_st_entry( string_table *st, UINT n, WCHAR *str, int len, USHORT 
 
     st->strings[n].data = str;
     st->strings[n].len  = len;
+    st->strings[n].hash = hash_string( str, len );
 
-    insert_string_sorted( st, n );
+    hash_insert( st, n );
 
     if( n < st->maxcount )
         st->freeslot = n + 1;
@@ -358,38 +411,6 @@ const WCHAR *msi_string_lookup( const string_table *st, UINT id, int *len )
 }
 
 /*
- *  id2string
- *
- *  [in] st         - pointer to the string table
- *  [in] id         - id of the string to retrieve
- *  [out] buffer    - destination of the UTF8 string
- *  [in/out] sz     - number of bytes available in the buffer on input
- *                    number of bytes used on output
- *
- *  Returned string is not nul terminated.
- */
-static UINT id2string( const string_table *st, UINT id, char *buffer, UINT *sz )
-{
-    int len, lenW;
-    const WCHAR *str;
-
-    TRACE("Finding string %d of %d\n", id, st->maxcount);
-
-    str = msi_string_lookup( st, id, &lenW );
-    if( !str )
-        return ERROR_FUNCTION_FAILED;
-
-    len = WideCharToMultiByte( st->codepage, 0, str, lenW, NULL, 0, NULL, NULL );
-    if( *sz < len )
-    {
-        *sz = len;
-        return ERROR_MORE_DATA;
-    }
-    *sz = WideCharToMultiByte( st->codepage, 0, str, lenW, buffer, *sz, NULL, NULL );
-    return ERROR_SUCCESS;
-}
-
-/*
  *  msi_string2id
  *
  *  [in] st         - pointer to the string table
@@ -398,26 +419,31 @@ static UINT id2string( const string_table *st, UINT id, char *buffer, UINT *sz )
  */
 UINT msi_string2id( const string_table *st, const WCHAR *str, int len, UINT *id )
 {
-    int i, c, low = 0, high = st->sortcount - 1;
+    UINT hash, mask, slot, cur;
 
     if (len < 0) len = lstrlenW( str );
+    if (!st->hash_count) return ERROR_INVALID_PARAMETER;
 
-    while (low <= high)
+    hash = hash_string( str, len );
+    mask = st->hash_size - 1;
+    slot = hash & mask;
+
+    while ((cur = st->hash_table[slot]) != 0)
     {
-        i = (low + high) / 2;
-        c = cmp_string( str, len, st->strings[st->sorted[i]].data, st->strings[st->sorted[i]].len );
-
-        if (c < 0)
-            high = i - 1;
-        else if (c > 0)
-            low = i + 1;
-        else
+        if (st->strings[cur].hash == hash &&
+            str_equal( str, len, st->strings[cur].data, st->strings[cur].len ))
         {
-            *id = st->sorted[i];
+            *id = cur;
             return ERROR_SUCCESS;
         }
+        slot = (slot + 1) & mask;
     }
     return ERROR_INVALID_PARAMETER;
+}
+
+BOOL msi_string_table_has_duplicates( const string_table *st )
+{
+    return st->has_duplicates;
 }
 
 static UINT max_persistent( const string_table *st )
@@ -430,44 +456,6 @@ static UINT max_persistent( const string_table *st )
             return i + 1;
     }
     return 1;
-}
-
-static void string_totalsize( const string_table *st, UINT *datasize, UINT *poolsize, UINT *count )
-{
-    UINT i, len, holesize;
-
-    if( st->strings[0].data || st->strings[0].persistent_refcount || st->strings[0].nonpersistent_refcount)
-        ERR("oops. element 0 has a string\n");
-
-    *poolsize = 4;
-    *datasize = 0;
-    holesize = 0;
-    *count = max_persistent( st );
-
-    for (i = 1; i < *count; i++)
-    {
-        if( !st->strings[i].persistent_refcount )
-        {
-            TRACE("[%u] nonpersistent = %s\n", i, debugstr_wn(st->strings[i].data, st->strings[i].len));
-            (*poolsize) += 4;
-        }
-        else if( st->strings[i].data )
-        {
-            TRACE("[%u] = %s\n", i, debugstr_wn(st->strings[i].data, st->strings[i].len));
-            len = WideCharToMultiByte( st->codepage, 0, st->strings[i].data, st->strings[i].len + 1,
-                                       NULL, 0, NULL, NULL);
-            if( len )
-                len--;
-            (*datasize) += len;
-            if (len>0xffff)
-                (*poolsize) += 4;
-            (*poolsize) += holesize + 4;
-            holesize = 0;
-        }
-        else
-            holesize += 4;
-    }
-    TRACE("data %u pool %u codepage %x\n", *datasize, *poolsize, st->codepage );
 }
 
 HRESULT msi_init_string_table( IStorage *stg )
@@ -576,32 +564,41 @@ end:
 
 UINT msi_save_string_table( const string_table *st, IStorage *storage, UINT *bytes_per_strref )
 {
-    UINT i, datasize = 0, poolsize = 0, sz, used, r, codepage, n, count;
+    UINT i, data_cap, pool_cap, used = 0, r, codepage, n, count;
     UINT ret = ERROR_FUNCTION_FAILED;
     CHAR *data = NULL;
     USHORT *pool = NULL;
 
     TRACE("\n");
 
-    /* construct the new table in memory first */
-    string_totalsize( st, &datasize, &poolsize, &count );
+    if (st->strings[0].data || st->strings[0].persistent_refcount || st->strings[0].nonpersistent_refcount)
+        ERR("oops. element 0 has a string\n");
 
-    TRACE("%u %u %u\n", st->maxcount, datasize, poolsize );
+    count = max_persistent( st );
 
-    pool = malloc( poolsize );
-    if( ! pool )
+    /* estimate initial buffer sizes to avoid repeated conversions */
+    data_cap = 256;
+    for (i = 1; i < count; i++)
     {
-        WARN("Failed to alloc pool %d bytes\n", poolsize );
+        if (st->strings[i].persistent_refcount && st->strings[i].data)
+            data_cap += st->strings[i].len;
+    }
+    data_cap += data_cap / 4;
+
+    pool_cap = (count + 1) * 2;
+    pool = malloc( pool_cap * sizeof(USHORT) );
+    if( !pool )
+    {
+        WARN("Failed to alloc pool %u bytes\n", pool_cap * (UINT)sizeof(USHORT) );
         goto err;
     }
-    data = malloc( datasize );
-    if( ! data )
+    data = malloc( data_cap );
+    if( !data )
     {
-        WARN("Failed to alloc data %d bytes\n", datasize );
+        WARN("Failed to alloc data %u bytes\n", data_cap );
         goto err;
     }
 
-    used = 0;
     codepage = st->codepage;
     pool[0] = codepage & 0xffff;
     pool[1] = codepage >> 16;
@@ -616,6 +613,20 @@ UINT msi_save_string_table( const string_table *st, IStorage *storage, UINT *byt
     n = 1;
     for (i = 1; i < count; i++)
     {
+        UINT sz = 0;
+
+        if ((n + 2) * 2 > pool_cap)
+        {
+            UINT new_pool_cap = pool_cap * 2;
+            USHORT *new_pool;
+
+            if (new_pool_cap < (n + 2) * 2) new_pool_cap = (n + 2) * 2;
+            new_pool = realloc( pool, new_pool_cap * sizeof(USHORT) );
+            if (!new_pool) goto err;
+            pool = new_pool;
+            pool_cap = new_pool_cap;
+        }
+
         if( !st->strings[i].persistent_refcount )
         {
             pool[ n*2 ] = 0;
@@ -624,12 +635,48 @@ UINT msi_save_string_table( const string_table *st, IStorage *storage, UINT *byt
             continue;
         }
 
-        sz = datasize - used;
-        r = id2string( st, i, data+used, &sz );
-        if( r != ERROR_SUCCESS )
+        if (st->strings[i].data && st->strings[i].len > 0)
         {
-            ERR("failed to fetch string\n");
-            sz = 0;
+            UINT lenW = st->strings[i].len;
+            UINT need = lenW * 4 + 16;
+            int converted;
+
+            if (data_cap - used < need)
+            {
+                UINT new_cap = data_cap * 2;
+                CHAR *new_data;
+
+                if (new_cap < used + need) new_cap = used + need;
+                new_data = realloc( data, new_cap );
+                if (!new_data) goto err;
+                data = new_data;
+                data_cap = new_cap;
+            }
+
+            converted = WideCharToMultiByte( codepage, 0, st->strings[i].data, lenW,
+                                             data + used, data_cap - used, NULL, NULL );
+            if (!converted && GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+            {
+                int exact = WideCharToMultiByte( codepage, 0, st->strings[i].data, lenW,
+                                                 NULL, 0, NULL, NULL );
+                if (exact > 0)
+                {
+                    UINT new_cap = data_cap * 2;
+                    CHAR *new_data;
+
+                    if (new_cap < used + (UINT)exact) new_cap = used + (UINT)exact;
+                    new_data = realloc( data, new_cap );
+                    if (!new_data) goto err;
+                    data = new_data;
+                    data_cap = new_cap;
+                    converted = WideCharToMultiByte( codepage, 0, st->strings[i].data, lenW,
+                                                     data + used, data_cap - used, NULL, NULL );
+                }
+            }
+            if (converted > 0)
+                sz = converted;
+            else
+                ERR("failed to fetch string\n");
         }
 
         if (sz)
@@ -649,25 +696,16 @@ UINT msi_save_string_table( const string_table *st, IStorage *storage, UINT *byt
             n += 2;
         }
         used += sz;
-        if( used > datasize  )
-        {
-            ERR("oops overran %d >= %d\n", used, datasize);
-            goto err;
-        }
     }
 
-    if( used != datasize )
-    {
-        ERR("oops used %d != datasize %d\n", used, datasize);
-        goto err;
-    }
+    TRACE("%u %u %u\n", st->maxcount, used, n * 4 );
 
     /* write the streams */
-    r = write_stream_data( storage, L"_StringData", data, datasize, TRUE );
+    r = write_stream_data( storage, L"_StringData", data, used, TRUE );
     TRACE("Wrote StringData r=%08x\n", r);
     if( r )
         goto err;
-    r = write_stream_data( storage, L"_StringPool", pool, poolsize, TRUE );
+    r = write_stream_data( storage, L"_StringPool", pool, n * 4, TRUE );
     TRACE("Wrote StringPool r=%08x\n", r);
     if( r )
         goto err;
