@@ -1187,6 +1187,272 @@ NTSTATUS WINAPI RtlDeleteSecurityObject( PSECURITY_DESCRIPTOR *descr )
     return STATUS_SUCCESS;
 }
 
+/******************************************************************************
+ *  RtlCreateAndSetSD   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlCreateAndSetSD( void *ace_data, ULONG ace_count, PSID owner_sid,
+                                   PSID group_sid, PSECURITY_DESCRIPTOR *new_sd )
+{
+    SECURITY_DESCRIPTOR abs_sd;
+    ACL *dacl = NULL;
+    ULONG dacl_size = sizeof(ACL);
+    ULONG rel_size = 0;
+    PSECURITY_DESCRIPTOR rel_sd;
+    NTSTATUS status;
+
+    TRACE( "(%p, %lu, %p, %p, %p)\n", ace_data, ace_count, owner_sid, group_sid, new_sd );
+
+    if (!new_sd) return STATUS_INVALID_PARAMETER;
+    *new_sd = NULL;
+
+    if ((status = RtlCreateSecurityDescriptor( &abs_sd, SECURITY_DESCRIPTOR_REVISION )))
+        return status;
+
+    if (owner_sid && (status = RtlSetOwnerSecurityDescriptor( &abs_sd, owner_sid, FALSE )))
+        return status;
+    if (group_sid && (status = RtlSetGroupSecurityDescriptor( &abs_sd, group_sid, FALSE )))
+        return status;
+
+    if (ace_count)
+    {
+        typedef struct { UCHAR AceType; UCHAR InheritFlags; UCHAR AceFlags; ACCESS_MASK Mask; PSID *Sid; } ACE_DATA_LOCAL;
+        const ACE_DATA_LOCAL *aces = ace_data;
+        ULONG i;
+
+        if (!aces) return STATUS_INVALID_PARAMETER;
+        for (i = 0; i < ace_count; i++)
+        {
+            if (!aces[i].Sid || !*aces[i].Sid || !RtlValidSid( *aces[i].Sid ))
+                return STATUS_INVALID_SID;
+            dacl_size += FIELD_OFFSET( ACCESS_ALLOWED_ACE, SidStart ) + RtlLengthSid( *aces[i].Sid );
+        }
+        dacl = RtlAllocateHeap( GetProcessHeap(), 0, dacl_size );
+        if (!dacl) return STATUS_NO_MEMORY;
+        if ((status = RtlCreateAcl( dacl, dacl_size, ACL_REVISION )))
+        {
+            RtlFreeHeap( GetProcessHeap(), 0, dacl );
+            return status;
+        }
+        for (i = 0; i < ace_count; i++)
+        {
+            if (aces[i].AceType == ACCESS_DENIED_ACE_TYPE)
+                status = RtlAddAccessDeniedAceEx( dacl, ACL_REVISION, aces[i].InheritFlags, aces[i].Mask, *aces[i].Sid );
+            else
+                status = RtlAddAccessAllowedAceEx( dacl, ACL_REVISION, aces[i].InheritFlags, aces[i].Mask, *aces[i].Sid );
+            if (status)
+            {
+                RtlFreeHeap( GetProcessHeap(), 0, dacl );
+                return status;
+            }
+        }
+        if ((status = RtlSetDaclSecurityDescriptor( &abs_sd, TRUE, dacl, FALSE )))
+        {
+            RtlFreeHeap( GetProcessHeap(), 0, dacl );
+            return status;
+        }
+    }
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, NULL, &rel_size );
+    if (status != STATUS_BUFFER_TOO_SMALL)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, dacl );
+        return status ? status : STATUS_INTERNAL_ERROR;
+    }
+
+    rel_sd = RtlAllocateHeap( GetProcessHeap(), 0, rel_size );
+    if (!rel_sd)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, dacl );
+        return STATUS_NO_MEMORY;
+    }
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, rel_sd, &rel_size );
+    RtlFreeHeap( GetProcessHeap(), 0, dacl );
+    if (status)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, rel_sd );
+        return status;
+    }
+
+    *new_sd = rel_sd;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************************
+ *  RtlCreateUserSecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlCreateUserSecurityObject( void *ace_data, ULONG ace_count, PSID owner_sid,
+                                             PSID group_sid, BOOLEAN is_directory,
+                                             PGENERIC_MAPPING generic_mapping,
+                                             PSECURITY_DESCRIPTOR *new_sd )
+{
+    PSECURITY_DESCRIPTOR creator_sd = NULL;
+    NTSTATUS status;
+
+    TRACE( "(%p, %lu, %p, %p, %u, %p, %p)\n", ace_data, ace_count, owner_sid, group_sid,
+           is_directory, generic_mapping, new_sd );
+
+    status = RtlCreateAndSetSD( ace_data, ace_count, owner_sid, group_sid, &creator_sd );
+    if (status) return status;
+
+    status = RtlNewSecurityObject( NULL, creator_sd, new_sd, is_directory, NULL, generic_mapping );
+    RtlFreeHeap( GetProcessHeap(), 0, creator_sd );
+    return status;
+}
+
+/******************************************************************************
+ *  RtlNewInstanceSecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlNewInstanceSecurityObject( BOOLEAN parent_sd_changed, BOOLEAN creator_sd_changed,
+                                              PLUID old_client_token_mod_id, PLUID new_client_token_mod_id,
+                                              PSECURITY_DESCRIPTOR parent_sd, PSECURITY_DESCRIPTOR creator_sd,
+                                              PSECURITY_DESCRIPTOR *new_sd, BOOLEAN is_directory,
+                                              HANDLE token, PGENERIC_MAPPING generic_mapping )
+{
+    TRACE( "(%u, %u, %p, %p, %p, %p, %p, %u, %p, %p)\n", parent_sd_changed, creator_sd_changed,
+           old_client_token_mod_id, new_client_token_mod_id, parent_sd, creator_sd, new_sd,
+           is_directory, token, generic_mapping );
+
+    return RtlNewSecurityObject( parent_sd, creator_sd, new_sd, is_directory, token, generic_mapping );
+}
+
+/******************************************************************************
+ *  RtlNewSecurityGrantedAccess   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlNewSecurityGrantedAccess( ACCESS_MASK desired_access, PPRIVILEGE_SET privileges,
+                                             PULONG length, HANDLE token, PGENERIC_MAPPING generic_mapping,
+                                             PACCESS_MASK remaining_desired_access )
+{
+    ACCESS_MASK access = desired_access;
+
+    TRACE( "(%#lx, %p, %p, %p, %p, %p)\n", desired_access, privileges, length, token,
+           generic_mapping, remaining_desired_access );
+
+    if (!privileges || !length || !generic_mapping || !remaining_desired_access)
+        return STATUS_INVALID_PARAMETER;
+
+    RtlMapGenericMask( &access, generic_mapping );
+    if (*length < sizeof(PRIVILEGE_SET))
+    {
+        *length = sizeof(PRIVILEGE_SET);
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    privileges->PrivilegeCount = 0;
+    privileges->Control = 0;
+    *length = sizeof(PRIVILEGE_SET);
+    *remaining_desired_access = access;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************************
+ *  RtlQuerySecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlQuerySecurityObject( PSECURITY_DESCRIPTOR obj_sd, SECURITY_INFORMATION sec_info,
+                                        PSECURITY_DESCRIPTOR result_sd, ULONG length,
+                                        PULONG length_needed )
+{
+    SECURITY_DESCRIPTOR abs_sd;
+    PSID sid = NULL;
+    PACL acl = NULL;
+    BOOLEAN defaulted = FALSE, present = FALSE;
+    ULONG needed = 0;
+    NTSTATUS status;
+
+    TRACE( "(%p, %#lx, %p, %lu, %p)\n", obj_sd, sec_info, result_sd, length, length_needed );
+
+    if (!obj_sd || !length_needed) return STATUS_INVALID_PARAMETER;
+    if (!RtlValidSecurityDescriptor( obj_sd )) return STATUS_INVALID_SECURITY_DESCR;
+
+    if ((status = RtlCreateSecurityDescriptor( &abs_sd, SECURITY_DESCRIPTOR_REVISION )))
+        return status;
+
+    if (sec_info & OWNER_SECURITY_INFORMATION)
+    {
+        if ((status = RtlGetOwnerSecurityDescriptor( obj_sd, &sid, &defaulted ))) return status;
+        if ((status = RtlSetOwnerSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+    }
+    if (sec_info & GROUP_SECURITY_INFORMATION)
+    {
+        if ((status = RtlGetGroupSecurityDescriptor( obj_sd, &sid, &defaulted ))) return status;
+        if ((status = RtlSetGroupSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+    }
+    if (sec_info & DACL_SECURITY_INFORMATION)
+    {
+        if ((status = RtlGetDaclSecurityDescriptor( obj_sd, &present, &acl, &defaulted ))) return status;
+        if ((status = RtlSetDaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+    }
+    if (sec_info & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION | 0x000000E0))
+    {
+        if ((status = RtlGetSaclSecurityDescriptor( obj_sd, &present, &acl, &defaulted ))) return status;
+        if ((status = RtlSetSaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+    }
+
+    needed = length;
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, result_sd, &needed );
+    *length_needed = needed;
+    return status;
+}
+
+/******************************************************************************
+ *  RtlSetSecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlSetSecurityObject( SECURITY_INFORMATION sec_info, PSECURITY_DESCRIPTOR mod_sd,
+                                      PSECURITY_DESCRIPTOR *obj_sd, PGENERIC_MAPPING generic_mapping,
+                                      HANDLE token )
+{
+    SECURITY_DESCRIPTOR abs_sd;
+    PSID sid = NULL;
+    PACL acl = NULL;
+    BOOLEAN defaulted = FALSE, present = FALSE;
+    ULONG rel_size = 0;
+    PSECURITY_DESCRIPTOR new_sd;
+    NTSTATUS status;
+
+    TRACE( "(%#lx, %p, %p, %p, %p)\n", sec_info, mod_sd, obj_sd, generic_mapping, token );
+
+    if (!mod_sd || !obj_sd || !*obj_sd) return STATUS_INVALID_PARAMETER;
+    if (!RtlValidSecurityDescriptor( mod_sd ) || !RtlValidSecurityDescriptor( *obj_sd ))
+        return STATUS_INVALID_SECURITY_DESCR;
+
+    if ((status = RtlCreateSecurityDescriptor( &abs_sd, SECURITY_DESCRIPTOR_REVISION )))
+        return status;
+
+    if ((status = RtlGetOwnerSecurityDescriptor( (sec_info & OWNER_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                 &sid, &defaulted ))) return status;
+    if ((status = RtlSetOwnerSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+
+    if ((status = RtlGetGroupSecurityDescriptor( (sec_info & GROUP_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                 &sid, &defaulted ))) return status;
+    if ((status = RtlSetGroupSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+
+    if ((status = RtlGetDaclSecurityDescriptor( (sec_info & DACL_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                &present, &acl, &defaulted ))) return status;
+    if ((status = RtlSetDaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+
+    if ((status = RtlGetSaclSecurityDescriptor( (sec_info & SACL_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                &present, &acl, &defaulted ))) return status;
+    if ((status = RtlSetSaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, NULL, &rel_size );
+    if (status != STATUS_BUFFER_TOO_SMALL)
+        return status ? status : STATUS_INTERNAL_ERROR;
+
+    new_sd = RtlAllocateHeap( GetProcessHeap(), 0, rel_size );
+    if (!new_sd) return STATUS_NO_MEMORY;
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, new_sd, &rel_size );
+    if (status)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, new_sd );
+        return status;
+    }
+
+    RtlFreeHeap( GetProcessHeap(), 0, *obj_sd );
+    *obj_sd = new_sd;
+    return STATUS_SUCCESS;
+}
+
 /*
  *	access control list's
  */
@@ -2122,4 +2388,705 @@ NTSTATUS WINAPI RtlGetAppContainerSidType( PSID sid, ULONG *sid_type )
         }
     }
     return STATUS_INVALID_SID;
+}
+
+/***********************************************************************
+ *      RtlSetSecurityObjectEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSetSecurityObjectEx( SECURITY_INFORMATION sec_info, PSECURITY_DESCRIPTOR mod_sd,
+                                        PSECURITY_DESCRIPTOR *obj_sd, ULONG auto_inherit_flags,
+                                        PGENERIC_MAPPING generic_mapping, HANDLE token )
+{
+    return RtlSetSecurityObject( sec_info, mod_sd, obj_sd, generic_mapping, token );
+}
+
+/***********************************************************************
+ *      RtlSetSecurityDescriptorRMControl   (NTDLL.@)
+ */
+void WINAPI RtlSetSecurityDescriptorRMControl( PSECURITY_DESCRIPTOR sd_ptr, PUCHAR rm_control )
+{
+    SECURITY_DESCRIPTOR *sd = sd_ptr;
+    if (!sd) return;
+    if (rm_control)
+    {
+        sd->Control |= SE_RM_CONTROL_VALID;
+        sd->Sbz1 = *rm_control;
+    }
+    else
+    {
+        sd->Control &= ~SE_RM_CONTROL_VALID;
+        sd->Sbz1 = 0;
+    }
+}
+
+/***********************************************************************
+ *      RtlSetAttributesSecurityDescriptor   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSetAttributesSecurityDescriptor( PSECURITY_DESCRIPTOR sd_ptr,
+                                                    SECURITY_DESCRIPTOR_CONTROL control,
+                                                    PULONG revision )
+{
+    SECURITY_DESCRIPTOR *sd = sd_ptr;
+    if (!sd) return STATUS_INVALID_PARAMETER;
+    if (revision) *revision = sd->Revision;
+    sd->Control = (sd->Control & SE_SELF_RELATIVE) | (control & ~SE_SELF_RELATIVE);
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlSelfRelativeToAbsoluteSD2   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSelfRelativeToAbsoluteSD2( PSECURITY_DESCRIPTOR sd_ptr, PULONG buf_size )
+{
+    ULONG abs_size = 0, dacl_size = 0, sacl_size = 0, owner_size = 0, group_size = 0;
+    BYTE *tmp;
+    NTSTATUS status;
+
+    if (!sd_ptr || !buf_size) return STATUS_INVALID_PARAMETER;
+    if (!RtlValidSecurityDescriptor( sd_ptr )) return STATUS_INVALID_SECURITY_DESCR;
+
+    status = RtlSelfRelativeToAbsoluteSD( sd_ptr, NULL, &abs_size, NULL, &dacl_size,
+                                          NULL, &sacl_size, NULL, &owner_size, NULL, &group_size );
+    if (status != STATUS_BUFFER_TOO_SMALL) return status;
+
+    if (*buf_size < abs_size + dacl_size + sacl_size + owner_size + group_size)
+    {
+        *buf_size = abs_size + dacl_size + sacl_size + owner_size + group_size;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    tmp = RtlAllocateHeap( GetProcessHeap(), 0, *buf_size );
+    if (!tmp) return STATUS_NO_MEMORY;
+
+    status = RtlSelfRelativeToAbsoluteSD( sd_ptr,
+        (PSECURITY_DESCRIPTOR)tmp, &abs_size,
+        dacl_size ? (PACL)(tmp + abs_size) : NULL, &dacl_size,
+        sacl_size ? (PACL)(tmp + abs_size + dacl_size) : NULL, &sacl_size,
+        owner_size ? (PSID)(tmp + abs_size + dacl_size + sacl_size) : NULL, &owner_size,
+        group_size ? (PSID)(tmp + abs_size + dacl_size + sacl_size + owner_size) : NULL, &group_size );
+    if (!status)
+    {
+        SECURITY_DESCRIPTOR *out = sd_ptr;
+        SECURITY_DESCRIPTOR *src = (SECURITY_DESCRIPTOR *)tmp;
+        LONG_PTR delta = (BYTE *)sd_ptr - tmp;
+        memcpy( sd_ptr, tmp, abs_size + dacl_size + sacl_size + owner_size + group_size );
+        if (src->Owner) out->Owner = (PSID)((BYTE *)src->Owner + delta);
+        if (src->Group) out->Group = (PSID)((BYTE *)src->Group + delta);
+        if (src->Dacl) out->Dacl = (PACL)((BYTE *)src->Dacl + delta);
+        if (src->Sacl) out->Sacl = (PACL)((BYTE *)src->Sacl + delta);
+    }
+    RtlFreeHeap( GetProcessHeap(), 0, tmp );
+    return status;
+}
+
+/***********************************************************************
+ *      RtlNormalizeSecurityDescriptor   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlNormalizeSecurityDescriptor( PSECURITY_DESCRIPTOR *sd, ULONG sd_len,
+                                               PSECURITY_DESCRIPTOR *new_sd, PULONG new_len,
+                                               BOOLEAN check_only )
+{
+    if (!sd || !*sd || !RtlValidSecurityDescriptor( *sd )) return FALSE;
+    if (!check_only && new_sd) *new_sd = *sd;
+    if (new_len) *new_len = sd_len;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      RtlReplaceSidInSd   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlReplaceSidInSd( PSECURITY_DESCRIPTOR sd, PSID old_sid, PSID new_sid, ULONG *num_replaced )
+{
+    if (num_replaced) *num_replaced = 0;
+    if (!sd || !old_sid || !new_sid) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlInitializeSidEx   (NTDLL.@)
+ */
+NTSTATUS WINAPIV RtlInitializeSidEx( PSID sid, PSID_IDENTIFIER_AUTHORITY auth, ULONG sub_count, ... )
+{
+    NTSTATUS status;
+    va_list args;
+    ULONG i;
+
+    status = RtlInitializeSid( sid, auth, (UCHAR)sub_count );
+    if (status) return status;
+
+    va_start( args, sub_count );
+    for (i = 0; i < (UCHAR)sub_count; i++)
+        *RtlSubAuthoritySid( sid, i ) = va_arg( args, ULONG );
+    va_end( args );
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlAllocateAndInitializeSidEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAllocateAndInitializeSidEx( PSID_IDENTIFIER_AUTHORITY auth, UCHAR sub_count,
+                                               const ULONG *sub_auths, PSID *sid_out )
+{
+    PSID sid;
+    ULONG size;
+    NTSTATUS status;
+
+    if (!auth || !sid_out || sub_count > SID_MAX_SUB_AUTHORITIES)
+        return STATUS_INVALID_PARAMETER;
+    if (sub_count && !sub_auths) return STATUS_INVALID_PARAMETER;
+
+    size = RtlLengthRequiredSid( sub_count );
+    sid = RtlAllocateHeap( GetProcessHeap(), 0, size );
+    if (!sid) return STATUS_NO_MEMORY;
+
+    status = RtlInitializeSid( sid, auth, sub_count );
+    if (status)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, sid );
+        return status;
+    }
+    if (sub_count)
+        memcpy( RtlSubAuthoritySid( sid, 0 ), sub_auths, sub_count * sizeof(ULONG) );
+    *sid_out = sid;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlCreateVirtualAccountSid   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCreateVirtualAccountSid( const UNICODE_STRING *name, ULONG base_sub_auth,
+                                            PSID sid, PULONG sid_len )
+{
+    static const SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
+    ULONG needed = RtlLengthRequiredSid( 2 );
+
+    if (!name || !sid_len) return STATUS_INVALID_PARAMETER;
+    if (!sid || *sid_len < needed)
+    {
+        *sid_len = needed;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    RtlInitializeSid( sid, (PSID_IDENTIFIER_AUTHORITY)&nt_auth, 2 );
+    *RtlSubAuthoritySid( sid, 0 ) = base_sub_auth;
+    *RtlSubAuthoritySid( sid, 1 ) = 0;
+    *sid_len = needed;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlLengthSidAsUnicodeString   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlLengthSidAsUnicodeString( PSID sid, PULONG string_length )
+{
+    UNICODE_STRING str;
+    NTSTATUS status;
+
+    if (!sid || !string_length) return STATUS_INVALID_PARAMETER;
+    status = RtlConvertSidToUnicodeString( &str, sid, TRUE );
+    if (status) return status;
+    *string_length = str.Length;
+    RtlFreeUnicodeString( &str );
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlIsElevatedRid   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlIsElevatedRid( const SID_AND_ATTRIBUTES *sid_attr )
+{
+    const SID *s;
+    ULONG rid;
+
+    if (!sid_attr || !sid_attr->Sid || !RtlValidSid( sid_attr->Sid )) return FALSE;
+    s = sid_attr->Sid;
+    if (!s->SubAuthorityCount) return FALSE;
+    rid = s->SubAuthority[s->SubAuthorityCount - 1];
+    return rid == DOMAIN_ALIAS_RID_ADMINS || rid == DOMAIN_USER_RID_ADMIN ||
+           rid == SECURITY_LOCAL_SYSTEM_RID;
+}
+
+/***********************************************************************
+ *      RtlIsValidProcessTrustLabelSid   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlIsValidProcessTrustLabelSid( PSID sid )
+{
+    static const SID_IDENTIFIER_AUTHORITY trust_auth = { { 0, 0, 0, 0, 0, 19 } };
+    const SID *s = sid;
+
+    if (!sid || !RtlValidSid( sid )) return FALSE;
+    return !memcmp( &s->IdentifierAuthority, &trust_auth, sizeof(trust_auth) ) &&
+           s->SubAuthorityCount == 2;
+}
+
+static NTSTATUS get_mandatory_rid( PSID sid, ULONG *rid )
+{
+    static const SID_IDENTIFIER_AUTHORITY label_auth = { SECURITY_MANDATORY_LABEL_AUTHORITY };
+    const SID *s = sid;
+    if (!sid || !RtlValidSid( sid )) return STATUS_INVALID_SID;
+    if (memcmp( &s->IdentifierAuthority, &label_auth, sizeof(label_auth) ) || s->SubAuthorityCount != 1)
+        return STATUS_INVALID_SID;
+    *rid = s->SubAuthority[0];
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlSidDominates   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSidDominates( PSID sid1, PSID sid2, BOOLEAN *dominates )
+{
+    ULONG r1, r2;
+    NTSTATUS status;
+    if (!dominates) return STATUS_INVALID_PARAMETER;
+    if ((status = get_mandatory_rid( sid1, &r1 )) || (status = get_mandatory_rid( sid2, &r2 )))
+        return status;
+    *dominates = (r1 >= r2);
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlSidDominatesForTrust   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSidDominatesForTrust( PSID sid1, PSID sid2, BOOLEAN *dominates )
+{
+    if (!dominates) return STATUS_INVALID_PARAMETER;
+    if (!RtlIsValidProcessTrustLabelSid( sid1 ) || !RtlIsValidProcessTrustLabelSid( sid2 ))
+        return STATUS_INVALID_SID;
+    *dominates = (*RtlSubAuthoritySid( sid1, 0 ) >= *RtlSubAuthoritySid( sid2, 0 ));
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlSidEqualLevel   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSidEqualLevel( PSID sid1, PSID sid2, BOOLEAN *equal )
+{
+    ULONG r1, r2;
+    NTSTATUS status;
+    if (!equal) return STATUS_INVALID_PARAMETER;
+    if ((status = get_mandatory_rid( sid1, &r1 )) || (status = get_mandatory_rid( sid2, &r2 )))
+        return status;
+    *equal = (r1 == r2);
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlSidIsHigherLevel   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSidIsHigherLevel( PSID sid1, PSID sid2, BOOLEAN *higher )
+{
+    ULONG r1, r2;
+    NTSTATUS status;
+    if (!higher) return STATUS_INVALID_PARAMETER;
+    if ((status = get_mandatory_rid( sid1, &r1 )) || (status = get_mandatory_rid( sid2, &r2 )))
+        return status;
+    *higher = (r1 > r2);
+    return STATUS_SUCCESS;
+}
+
+typedef struct _SID_AND_ATTRIBUTES_HASH_LOCAL
+{
+    ULONG SidCount;
+    PSID_AND_ATTRIBUTES SidAttr;
+    ULONG_PTR Hash[32];
+} SID_AND_ATTRIBUTES_HASH_LOCAL;
+
+/***********************************************************************
+ *      RtlSidHashInitialize   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSidHashInitialize( PSID_AND_ATTRIBUTES sid_attr, ULONG sid_count, void *hash_ptr )
+{
+    SID_AND_ATTRIBUTES_HASH_LOCAL *h = hash_ptr;
+    if (!h) return STATUS_INVALID_PARAMETER;
+    memset( h, 0, sizeof(*h) );
+    h->SidCount = sid_count;
+    h->SidAttr = sid_attr;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlSidHashLookup   (NTDLL.@)
+ */
+PSID_AND_ATTRIBUTES WINAPI RtlSidHashLookup( const void *hash_ptr, PSID sid )
+{
+    const SID_AND_ATTRIBUTES_HASH_LOCAL *h = hash_ptr;
+    ULONG i;
+
+    if (!h || !sid || !h->SidAttr) return NULL;
+    for (i = 0; i < h->SidCount; i++)
+    {
+        if (h->SidAttr[i].Sid && RtlEqualSid( h->SidAttr[i].Sid, sid ))
+            return &h->SidAttr[i];
+    }
+    return NULL;
+}
+
+/***********************************************************************
+ *      RtlFindAceByType   (NTDLL.@)
+ */
+PACE_HEADER WINAPI RtlFindAceByType( PACL acl, UCHAR ace_type, PULONG index )
+{
+    ULONG i, start = index ? *index : 0;
+    PACE_HEADER ace;
+
+    if (!acl || !RtlValidAcl( acl )) return NULL;
+    for (i = start; i < acl->AceCount; i++)
+    {
+        if (!RtlGetAce( acl, i, (void **)&ace ) && ace->AceType == ace_type)
+        {
+            if (index) *index = i;
+            return ace;
+        }
+    }
+    return NULL;
+}
+
+/***********************************************************************
+ *      RtlOwnerAcesPresent   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlOwnerAcesPresent( PACL acl )
+{
+    static const SID_IDENTIFIER_AUTHORITY creator_auth = { SECURITY_CREATOR_SID_AUTHORITY };
+    ULONG i;
+    PACE_HEADER ace;
+
+    if (!acl || !RtlValidAcl( acl )) return FALSE;
+    for (i = 0; i < acl->AceCount; i++)
+    {
+        if (!RtlGetAce( acl, i, (void **)&ace ))
+        {
+            const SID *s = (const SID *)&((const ACCESS_ALLOWED_ACE *)ace)->SidStart;
+            if (RtlValidSid( (PSID)s ) &&
+                !memcmp( &s->IdentifierAuthority, &creator_auth, sizeof(creator_auth) ) &&
+                s->SubAuthorityCount == 1 && s->SubAuthority[0] == SECURITY_CREATOR_OWNER_RID)
+                return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/***********************************************************************
+ *      RtlGetAcesBufferSize   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlGetAcesBufferSize( PACL acl, PULONG size )
+{
+    if (!acl || !size) return STATUS_INVALID_PARAMETER;
+    if (!RtlValidAcl( acl )) return STATUS_INVALID_ACL;
+    *size = acl->AclSize >= sizeof(ACL) ? acl->AclSize - sizeof(ACL) : 0;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlAddCompoundAce   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddCompoundAce( PACL acl, ULONG rev, UCHAR compound_type, ACCESS_MASK mask,
+                                   PSID server_sid, PSID client_sid )
+{
+    if (!acl || !server_sid || !client_sid) return STATUS_INVALID_PARAMETER;
+    return RtlAddAccessAllowedAce( acl, rev, mask, client_sid );
+}
+
+/***********************************************************************
+ *      RtlAddMandatoryAccessAllowedAce   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddMandatoryAccessAllowedAce( PACL acl, ULONG rev, ULONG flags, ACCESS_MASK mask, PSID sid )
+{
+    return RtlAddMandatoryAce( acl, rev, flags, mask, SYSTEM_MANDATORY_LABEL_ACE_TYPE, sid );
+}
+
+/***********************************************************************
+ *      RtlAddMandatoryAppAccessAllowedAce   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddMandatoryAppAccessAllowedAce( PACL acl, ULONG rev, ULONG flags, ACCESS_MASK mask,
+                                                    PSID sid, void *reserved )
+{
+    return RtlAddMandatoryAce( acl, rev, flags, mask, SYSTEM_MANDATORY_LABEL_ACE_TYPE, sid );
+}
+
+/***********************************************************************
+ *      RtlAddAccessFilterAce   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddAccessFilterAce( PACL acl, ULONG rev, ULONG flags, ACCESS_MASK mask,
+                                       PSID sid, UCHAR ace_type, const void *cond, ULONG cond_len )
+{
+    if (!acl || !sid) return STATUS_INVALID_PARAMETER;
+    return RtlAddAccessAllowedAceEx( acl, rev, flags, mask, sid );
+}
+
+/***********************************************************************
+ *      RtlAddResourceAttributeAce   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddResourceAttributeAce( PACL acl, ULONG rev, ULONG flags, ACCESS_MASK mask,
+                                            PSID sid, const void *attr_info, PULONG ret_len )
+{
+    if (!acl || !sid) return STATUS_INVALID_PARAMETER;
+    if (ret_len) *ret_len = 0;
+    return RtlAddMandatoryAce( acl, rev, flags, mask, 0x12 /* SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE */, sid );
+}
+
+/***********************************************************************
+ *      RtlAddScopedPolicyIDAce   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddScopedPolicyIDAce( PACL acl, ULONG rev, ULONG flags, ACCESS_MASK mask, PSID sid )
+{
+    if (!acl || !sid) return STATUS_INVALID_PARAMETER;
+    return RtlAddMandatoryAce( acl, rev, flags, mask, 0x13 /* SYSTEM_SCOPED_POLICY_ID_ACE_TYPE */, sid );
+}
+
+/***********************************************************************
+ *      RtlAcquirePrivilege   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAcquirePrivilege( const ULONG *privs, ULONG num_privs, ULONG flags, void **state_out )
+{
+    if (!privs || !num_privs || !state_out) return STATUS_INVALID_PARAMETER;
+    *state_out = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(ULONG) );
+    return *state_out ? STATUS_SUCCESS : STATUS_NO_MEMORY;
+}
+
+/***********************************************************************
+ *      RtlReleasePrivilege   (NTDLL.@)
+ */
+void WINAPI RtlReleasePrivilege( void *state )
+{
+    if (state) RtlFreeHeap( GetProcessHeap(), 0, state );
+}
+
+/***********************************************************************
+ *      RtlRemovePrivileges   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlRemovePrivileges( HANDLE token, const ULONG *privs, ULONG num_privs )
+{
+    TRACE( "(%p, %p, %lu)\n", token, privs, num_privs );
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlImpersonateSelfEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlImpersonateSelfEx( SECURITY_IMPERSONATION_LEVEL level, ACCESS_MASK access, HANDLE *thread_token )
+{
+    NTSTATUS status = RtlImpersonateSelf( level );
+    if (status) return status;
+    if (thread_token)
+        status = NtOpenThreadToken( GetCurrentThread(), access ? access : TOKEN_QUERY, TRUE, thread_token );
+    return status;
+}
+
+/***********************************************************************
+ *      RtlCheckSandboxedToken   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCheckSandboxedToken( HANDLE token, BOOLEAN *is_sandboxed )
+{
+    if (!is_sandboxed) return STATUS_INVALID_PARAMETER;
+    *is_sandboxed = FALSE;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlQueryTokenHostIdAsUlong64   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlQueryTokenHostIdAsUlong64( HANDLE token, ULONGLONG *host_id )
+{
+    if (!host_id) return STATUS_INVALID_PARAMETER;
+    *host_id = 0;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlGetTokenNamedObjectPath   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlGetTokenNamedObjectPath( HANDLE token, PSID sid, UNICODE_STRING *path )
+{
+    static const WCHAR base[] = L"\\BaseNamedObjects";
+    USHORT bytes = sizeof(base) - sizeof(WCHAR);
+
+    if (!path) return STATUS_INVALID_PARAMETER;
+    path->Buffer = RtlAllocateHeap( GetProcessHeap(), 0, bytes + sizeof(WCHAR) );
+    if (!path->Buffer) return STATUS_NO_MEMORY;
+    memcpy( path->Buffer, base, bytes + sizeof(WCHAR) );
+    path->Length = bytes;
+    path->MaximumLength = bytes + sizeof(WCHAR);
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlCreateBoundaryDescriptor   (NTDLL.@)
+ */
+void * WINAPI RtlCreateBoundaryDescriptor( const UNICODE_STRING *name, ULONG flags )
+{
+    BYTE *bd;
+    if (!name || !name->Length || !name->Buffer) return NULL;
+    bd = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, 32 + name->Length );
+    if (bd)
+    {
+        *(ULONG *)bd = 1;
+        memcpy( bd + 32, name->Buffer, name->Length );
+    }
+    return bd;
+}
+
+/***********************************************************************
+ *      RtlDeleteBoundaryDescriptor   (NTDLL.@)
+ */
+void WINAPI RtlDeleteBoundaryDescriptor( void *bd )
+{
+    if (bd) RtlFreeHeap( GetProcessHeap(), 0, bd );
+}
+
+/***********************************************************************
+ *      RtlAddSIDToBoundaryDescriptor   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddSIDToBoundaryDescriptor( void **bd, PSID sid )
+{
+    if (!bd || !*bd || !sid || !RtlValidSid( sid )) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlAddIntegrityLabelToBoundaryDescriptor   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlAddIntegrityLabelToBoundaryDescriptor( void **bd, PSID integrity_label )
+{
+    return RtlAddSIDToBoundaryDescriptor( bd, integrity_label );
+}
+
+/***********************************************************************
+ *      RtlMapSecurityErrorToNtStatus   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlMapSecurityErrorToNtStatus( HRESULT hr )
+{
+    if (hr == 0) return STATUS_SUCCESS;
+    if ((hr & 0xffff0000) == 0x80070000)
+        return STATUS_UNSUCCESSFUL;
+    return (NTSTATUS)hr;
+}
+
+/***********************************************************************
+ *      RtlIsUntrustedObject   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlIsUntrustedObject( HANDLE handle, HANDLE object, BOOLEAN *untrusted )
+{
+    if (!untrusted) return STATUS_INVALID_PARAMETER;
+    *untrusted = FALSE;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlTestProtectedAccess   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlTestProtectedAccess( UCHAR source_level, UCHAR target_level )
+{
+    return source_level >= target_level;
+}
+
+typedef struct _PROTECTED_POLICY_ENTRY
+{
+    struct _PROTECTED_POLICY_ENTRY *next;
+    GUID guid;
+    ULONG_PTR value;
+} PROTECTED_POLICY_ENTRY;
+
+static RTL_SRWLOCK protected_policy_lock = RTL_SRWLOCK_INIT;
+static PROTECTED_POLICY_ENTRY *protected_policies = NULL;
+
+/***********************************************************************
+ *      RtlQueryProtectedPolicy   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlQueryProtectedPolicy( const GUID *guid, ULONG_PTR *value )
+{
+    PROTECTED_POLICY_ENTRY *e;
+
+    if (!guid || !value) return STATUS_INVALID_PARAMETER;
+    *value = 0;
+    RtlAcquireSRWLockShared( &protected_policy_lock );
+    for (e = protected_policies; e; e = e->next)
+    {
+        if (!memcmp( &e->guid, guid, sizeof(*guid) ))
+        {
+            *value = e->value;
+            RtlReleaseSRWLockShared( &protected_policy_lock );
+            return STATUS_SUCCESS;
+        }
+    }
+    RtlReleaseSRWLockShared( &protected_policy_lock );
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/***********************************************************************
+ *      RtlSetProtectedPolicy   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSetProtectedPolicy( const GUID *guid, ULONG_PTR new_value, ULONG_PTR *old_value )
+{
+    PROTECTED_POLICY_ENTRY *e;
+
+    if (!guid) return STATUS_INVALID_PARAMETER;
+    RtlAcquireSRWLockExclusive( &protected_policy_lock );
+    for (e = protected_policies; e; e = e->next)
+    {
+        if (!memcmp( &e->guid, guid, sizeof(*guid) ))
+        {
+            if (old_value) *old_value = e->value;
+            e->value = new_value;
+            RtlReleaseSRWLockExclusive( &protected_policy_lock );
+            return STATUS_SUCCESS;
+        }
+    }
+    e = RtlAllocateHeap( GetProcessHeap(), 0, sizeof(*e) );
+    if (!e)
+    {
+        RtlReleaseSRWLockExclusive( &protected_policy_lock );
+        return STATUS_NO_MEMORY;
+    }
+    e->guid = *guid;
+    e->value = new_value;
+    e->next = protected_policies;
+    protected_policies = e;
+    if (old_value) *old_value = 0;
+    RtlReleaseSRWLockExclusive( &protected_policy_lock );
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlCheckBootStatusIntegrity   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCheckBootStatusIntegrity( HANDLE file, BOOLEAN *valid )
+{
+    if (valid) *valid = TRUE;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlCheckSystemBootStatusIntegrity   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCheckSystemBootStatusIntegrity( BOOLEAN *valid )
+{
+    if (valid) *valid = TRUE;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *      RtlpConvertAbsoluteToRelativeSecurityAttribute   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlpConvertAbsoluteToRelativeSecurityAttribute( const void *abs_attr, void *rel_attr, PULONG size )
+{
+    if (!abs_attr || !size) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *      RtlpConvertRelativeToAbsoluteSecurityAttribute   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlpConvertRelativeToAbsoluteSecurityAttribute( const void *rel_attr, ULONG rel_size,
+                                                                void *abs_attr, PULONG abs_size )
+{
+    if (!rel_attr || !abs_size) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *      RtlpMergeSecurityAttributeInformation   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlpMergeSecurityAttributeInformation( const void *a1, const void *a2, void *out, PULONG out_size )
+{
+    if (!out_size) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
 }

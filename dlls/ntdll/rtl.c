@@ -1798,6 +1798,15 @@ void * WINAPI RtlLookupElementGenericTableAvl(PRTL_AVL_TABLE table, void *buffer
     return NULL;
 }
 
+/******************************************************************************
+ *           RtlDeleteElementGenericTableAvl  (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlDeleteElementGenericTableAvl(PRTL_AVL_TABLE table, void *buffer)
+{
+    FIXME("(%p, %p) stub!\n", table, buffer);
+    return FALSE;
+}
+
 /*********************************************************************
  *           RtlQueryProcessPlaceholderCompatibilityMode [NTDLL.@]
  */
@@ -2321,4 +2330,76 @@ BOOLEAN WINAPI RtlFlushSecureMemoryCache( void *addr, SIZE_T length )
     }
     RtlReleaseSRWLockShared( &secure_mem_lock );
     return called;
+}
+
+/*************************************************************************
+ *      DbgPrompt   (NTDLL.@)
+ */
+ULONG WINAPI DbgPrompt( const char *prompt, char *response, ULONG max_len )
+{
+    TRACE( "(%s, %p, %lu)\n", debugstr_a(prompt), response, max_len );
+    if (response && max_len) response[0] = '\0';
+    return 0;
+}
+
+/*************************************************************************
+ *      RtlFinalReleaseOutOfProcessMemoryStream   (NTDLL.@)
+ */
+void WINAPI RtlFinalReleaseOutOfProcessMemoryStream( void *stream )
+{
+    TRACE( "(%p)\n", stream );
+}
+
+/*************************************************************************
+ *      RtlQueryInterfaceMemoryStream   (NTDLL.@)
+ */
+HRESULT WINAPI RtlQueryInterfaceMemoryStream( void *stream, const GUID *iid, void **out )
+{
+    TRACE( "(%p, %s, %p)\n", stream, debugstr_guid(iid), out );
+    return E_NOTIMPL;
+}
+
+/*************************************************************************
+ *      RtlReadMemoryStream   (NTDLL.@)
+ */
+HRESULT WINAPI RtlReadMemoryStream( void *stream, void *buffer, ULONG size, ULONG *bytes_read )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", stream, buffer, size, bytes_read );
+    return E_NOTIMPL;
+}
+
+/*************************************************************************
+ *      RtlReadOutOfProcessMemoryStream   (NTDLL.@)
+ */
+HRESULT WINAPI RtlReadOutOfProcessMemoryStream( void *stream, void *buffer, ULONG size, ULONG *bytes_read )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", stream, buffer, size, bytes_read );
+    return E_NOTIMPL;
+}
+
+/*************************************************************************
+ *      RtlReleaseMemoryStream   (NTDLL.@)
+ */
+ULONG WINAPI RtlReleaseMemoryStream( void *stream )
+{
+    TRACE( "(%p)\n", stream );
+    return 0;
+}
+
+/*************************************************************************
+ *      RtlRevertMemoryStream   (NTDLL.@)
+ */
+HRESULT WINAPI RtlRevertMemoryStream( void *stream )
+{
+    TRACE( "(%p)\n", stream );
+    return E_NOTIMPL;
+}
+
+/*************************************************************************
+ *      RtlWriteMemoryStream   (NTDLL.@)
+ */
+HRESULT WINAPI RtlWriteMemoryStream( void *stream, const void *buffer, ULONG size, ULONG *bytes_written )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", stream, buffer, size, bytes_written );
+    return E_NOTIMPL;
 }

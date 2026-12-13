@@ -3591,3 +3591,143 @@ void WINAPI TpDisablePoolCallbackChecks( TP_POOL *pool )
 {
     TRACE( "(%p)\n", pool );
 }
+
+typedef struct _TP_STUB_OBJECT
+{
+    HANDLE handle;
+    void *callback;
+    void *userdata;
+} TP_STUB_OBJECT;
+
+NTSTATUS WINAPI TpAllocAlpcCompletionEx( void **alpc_out, HANDLE alpc_port, void *callback,
+                                         void *userdata, TP_CALLBACK_ENVIRON *env )
+{
+    TP_STUB_OBJECT *obj;
+
+    TRACE( "(%p, %p, %p, %p, %p)\n", alpc_out, alpc_port, callback, userdata, env );
+    if (!alpc_out || !callback) return STATUS_INVALID_PARAMETER;
+    obj = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*obj) );
+    if (!obj) return STATUS_NO_MEMORY;
+    obj->handle = alpc_port;
+    obj->callback = callback;
+    obj->userdata = userdata;
+    *alpc_out = obj;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI TpAllocAlpcCompletion( void **alpc_out, HANDLE alpc_port, void *callback,
+                                       void *userdata, TP_CALLBACK_ENVIRON *env )
+{
+    return TpAllocAlpcCompletionEx( alpc_out, alpc_port, callback, userdata, env );
+}
+
+void WINAPI TpReleaseAlpcCompletion( void *alpc )
+{
+    TRACE( "(%p)\n", alpc );
+    if (alpc) RtlFreeHeap( GetProcessHeap(), 0, alpc );
+}
+
+void WINAPI TpWaitForAlpcCompletion( void *alpc )
+{
+    TRACE( "(%p)\n", alpc );
+}
+
+NTSTATUS WINAPI TpAlpcRegisterCompletionList( void *alpc )
+{
+    TRACE( "(%p)\n", alpc );
+    return alpc ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER;
+}
+
+void WINAPI TpAlpcUnregisterCompletionList( void *alpc )
+{
+    TRACE( "(%p)\n", alpc );
+}
+
+NTSTATUS WINAPI TpAllocJobNotification( void **job_out, HANDLE job_handle, void *callback,
+                                        void *userdata, TP_CALLBACK_ENVIRON *env )
+{
+    TP_STUB_OBJECT *obj;
+
+    TRACE( "(%p, %p, %p, %p, %p)\n", job_out, job_handle, callback, userdata, env );
+    if (!job_out || !callback) return STATUS_INVALID_PARAMETER;
+    obj = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*obj) );
+    if (!obj) return STATUS_NO_MEMORY;
+    obj->handle = job_handle;
+    obj->callback = callback;
+    obj->userdata = userdata;
+    *job_out = obj;
+    return STATUS_SUCCESS;
+}
+
+void WINAPI TpReleaseJobNotification( void *job )
+{
+    TRACE( "(%p)\n", job );
+    if (job) RtlFreeHeap( GetProcessHeap(), 0, job );
+}
+
+void WINAPI TpWaitForJobNotification( void *job )
+{
+    TRACE( "(%p)\n", job );
+}
+
+void WINAPI TpCallbackDetectedUnrecoverableError( TP_CALLBACK_INSTANCE *instance )
+{
+    TRACE( "(%p)\n", instance );
+}
+
+NTSTATUS WINAPI TpCallbackSendAlpcMessageOnCompletion( TP_CALLBACK_INSTANCE *instance, HANDLE port,
+                                                       ULONG flags, void *send_msg )
+{
+    TRACE( "(%p, %p, %#lx, %p)\n", instance, port, flags, send_msg );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI TpCallbackSendPendingAlpcMessage( TP_CALLBACK_INSTANCE *instance )
+{
+    TRACE( "(%p)\n", instance );
+    return STATUS_SUCCESS;
+}
+
+void WINAPI TpCaptureCaller( ULONG type )
+{
+    TRACE( "(%lu)\n", type );
+}
+
+void WINAPI TpCheckTerminateWorker( HANDLE thread )
+{
+    TRACE( "(%p)\n", thread );
+}
+
+NTSTATUS WINAPI TpDbgDumpHeapUsage( void *a1, void *a2, void *a3 )
+{
+    TRACE( "(%p, %p, %p)\n", a1, a2, a3 );
+    return STATUS_SUCCESS;
+}
+
+void WINAPI TpDbgSetLogRoutine( void *routine )
+{
+    TRACE( "(%p)\n", routine );
+}
+
+NTSTATUS WINAPI TpSetPoolThreadBasePriority( TP_POOL *pool, ULONG priority )
+{
+    TRACE( "(%p, %lu)\n", pool, priority );
+    return pool ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER;
+}
+
+NTSTATUS WINAPI TpSetPoolThreadCpuSets( TP_POOL *pool, const ULONG *cpu_sets, ULONG count )
+{
+    TRACE( "(%p, %p, %lu)\n", pool, cpu_sets, count );
+    return pool ? STATUS_SUCCESS : STATUS_INVALID_PARAMETER;
+}
+
+void WINAPI TpWorkOnBehalfClearTicket( TP_CALLBACK_INSTANCE *instance )
+{
+    TRACE( "(%p)\n", instance );
+}
+
+NTSTATUS WINAPI TpWorkOnBehalfSetTicket( TP_CALLBACK_INSTANCE *instance, const ULONGLONG *ticket )
+{
+    TRACE( "(%p, %p)\n", instance, ticket );
+    return STATUS_SUCCESS;
+}

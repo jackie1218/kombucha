@@ -522,3 +522,73 @@ ULONGLONG WINAPI RtlGetSystemTimeAndBias( ULONG *timezone_id, LARGE_INTEGER *bia
     if (unbiased) *unbiased = now;
     return (ULONGLONG)now.QuadPart;
 }
+
+
+/***********************************************************************
+ *           RtlCutoverTimeToSystemTime   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlCutoverTimeToSystemTime( PTIME_FIELDS cutover, PLARGE_INTEGER system_time,
+                                           PLARGE_INTEGER current_time, BOOLEAN this_year )
+{
+    static const int month_days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    TIME_FIELDS cur_tf, target_tf, test_tf;
+    LARGE_INTEGER target_li;
+    CSHORT year;
+
+    if (!cutover || !system_time || !current_time) return FALSE;
+    if (cutover->Month < 1 || cutover->Month > 12) return FALSE;
+
+    if (cutover->Year != 0)
+    {
+        if (!RtlTimeFieldsToTime( cutover, &target_li )) return FALSE;
+        if (target_li.QuadPart < current_time->QuadPart) return FALSE;
+        *system_time = target_li;
+        return TRUE;
+    }
+
+    if (cutover->Day < 1 || cutover->Day > 5 || cutover->Weekday < 0 || cutover->Weekday > 6)
+        return FALSE;
+
+    RtlTimeToTimeFields( current_time, &cur_tf );
+    year = cur_tf.Year;
+
+    for (;;)
+    {
+        int dim = month_days[cutover->Month - 1];
+        int first_wday, day;
+
+        if (cutover->Month == 2 && ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0))
+            dim = 29;
+
+        memset( &test_tf, 0, sizeof(test_tf) );
+        test_tf.Year = year;
+        test_tf.Month = cutover->Month;
+        test_tf.Day = 1;
+        if (!RtlTimeFieldsToTime( &test_tf, &target_li )) return FALSE;
+        RtlTimeToTimeFields( &target_li, &test_tf );
+        first_wday = test_tf.Weekday;
+
+        day = 1 + ((cutover->Weekday - first_wday + 7) % 7) + (cutover->Day - 1) * 7;
+        while (day > dim) day -= 7;
+
+        target_tf = *cutover;
+        target_tf.Year = year;
+        target_tf.Day = (CSHORT)day;
+        if (!RtlTimeFieldsToTime( &target_tf, &target_li )) return FALSE;
+
+        if (this_year || target_li.QuadPart >= current_time->QuadPart)
+        {
+            *system_time = target_li;
+            return TRUE;
+        }
+        year++;
+    }
+}
+
+
+/***********************************************************************
+ *           RtlDebugPrintTimes   (NTDLL.@)
+ */
+void WINAPI RtlDebugPrintTimes( void )
+{
+}
