@@ -746,3 +746,151 @@ LONG WINAPI RegDeleteKeyTransactedW(HKEY hkey, LPCWSTR subkey, REGSAM sam, DWORD
         return ERROR_INVALID_PARAMETER;
     return RegDeleteKeyExW(hkey, subkey, sam, 0);
 }
+
+/* Internal BaseReg / PerfReg / RemoteReg RPC wrapper exports */
+LONG WINAPI BaseRegCloseKey(PHKEY hkey)
+{
+    if (!hkey) return ERROR_INVALID_HANDLE;
+    return RegCloseKey(*hkey);
+}
+
+LONG WINAPI BaseRegCreateKey(HKEY hkey, PUNICODE_STRING subkey, PUNICODE_STRING cls, DWORD options,
+                             REGSAM sam, void *sa, PHKEY result, LPDWORD disp)
+{
+    FIXME("%p, %p: stub\n", hkey, subkey);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegDeleteKeyEx(HKEY hkey, PUNICODE_STRING subkey, REGSAM sam, DWORD reserved)
+{
+    FIXME("%p, %p, %#lx: stub\n", hkey, subkey, sam);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegDeleteValue(HKEY hkey, PUNICODE_STRING value_name)
+{
+    FIXME("%p, %p: stub\n", hkey, value_name);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegFlushKey(HKEY hkey)
+{
+    return RegFlushKey(hkey);
+}
+
+LONG WINAPI BaseRegGetVersion(HKEY hkey, LPDWORD version)
+{
+    if (!version) return ERROR_INVALID_PARAMETER;
+    *version = 5;
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI BaseRegLoadKey(HKEY hkey, PUNICODE_STRING subkey, PUNICODE_STRING file)
+{
+    FIXME("%p, %p, %p: stub\n", hkey, subkey, file);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegOpenKey(HKEY hkey, PUNICODE_STRING subkey, DWORD options, REGSAM sam, PHKEY result)
+{
+    FIXME("%p, %p, %#lx, %#lx: stub\n", hkey, subkey, options, sam);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegRestoreKey(HKEY hkey, PUNICODE_STRING file, DWORD flags)
+{
+    FIXME("%p, %p, %#lx: stub\n", hkey, file, flags);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegSaveKeyEx(HKEY hkey, PUNICODE_STRING file, void *sa, DWORD flags)
+{
+    FIXME("%p, %p, %p, %#lx: stub\n", hkey, file, sa, flags);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegSetKeySecurity(HKEY hkey, SECURITY_INFORMATION info, void *sd)
+{
+    FIXME("%p, %#lx, %p: stub\n", hkey, info, sd);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegSetValue(HKEY hkey, PUNICODE_STRING name, DWORD type, LPBYTE data, DWORD len)
+{
+    FIXME("%p, %p, %lu: stub\n", hkey, name, type);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI BaseRegUnLoadKey(HKEY hkey, PUNICODE_STRING subkey)
+{
+    FIXME("%p, %p: stub\n", hkey, subkey);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI SafeBaseRegGetKeySecurity(HKEY hkey, SECURITY_INFORMATION info, void *sd, LPDWORD len)
+{
+    FIXME("%p, %#lx, %p, %p: stub\n", hkey, info, sd, len);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI PerfRegCloseKey(PHKEY hkey)
+{
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI PerfRegEnumKey(HKEY hkey, DWORD idx, PUNICODE_STRING name, PUNICODE_STRING cls, void *a5, PFILETIME ft)
+{
+    return ERROR_NO_MORE_ITEMS;
+}
+
+LONG WINAPI PerfRegEnumValue(HKEY hkey, DWORD idx, PUNICODE_STRING name, LPDWORD type, LPBYTE data, LPDWORD len, LPDWORD a7, void *a8)
+{
+    return ERROR_NO_MORE_ITEMS;
+}
+
+LONG WINAPI PerfRegQueryInfoKey(HKEY hkey, PUNICODE_STRING cls, LPDWORD a3, LPDWORD a4, LPDWORD a5,
+                                LPDWORD a6, LPDWORD a7, LPDWORD a8, LPDWORD a9, LPDWORD a10, PFILETIME ft)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI PerfRegQueryValue(HKEY hkey, PUNICODE_STRING name, LPDWORD reserved, LPDWORD type, LPBYTE data, LPDWORD len, LPDWORD a7)
+{
+    return ERROR_FILE_NOT_FOUND;
+}
+
+LONG WINAPI PerfRegSetValue(HKEY hkey, LPWSTR name, DWORD reserved, DWORD type, LPBYTE data, DWORD len)
+{
+    return ERROR_ACCESS_DENIED;
+}
+
+LONG WINAPI RemoteRegEnumKeyWrapper(HKEY hkey, DWORD idx, PUNICODE_STRING name, PUNICODE_STRING cls, PFILETIME ft)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI RemoteRegEnumValueWrapper(HKEY hkey, DWORD idx, PUNICODE_STRING name, LPDWORD type, LPBYTE data, LPDWORD len, LPDWORD a7)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI RemoteRegQueryInfoKeyWrapper(HKEY hkey, PUNICODE_STRING cls, LPDWORD a3, LPDWORD a4, LPDWORD a5,
+                                         LPDWORD a6, LPDWORD a7, LPDWORD a8, LPDWORD a9, PFILETIME ft)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI RemoteRegQueryMultipleValuesWrapper(HKEY hkey, void *vals, DWORD count, LPSTR buf, LPDWORD total)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI RemoteRegQueryMultipleValues2Wrapper(HKEY hkey, void *vals, DWORD count, LPSTR buf, LPDWORD in_size, LPDWORD out_size)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI RemoteRegQueryValueWrapper(HKEY hkey, PUNICODE_STRING name, LPDWORD type, LPBYTE data, LPDWORD len, LPDWORD a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
