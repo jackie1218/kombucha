@@ -1,19 +1,19 @@
-@ stub CryptXmlAddObject
+@ stdcall CryptXmlAddObject(ptr long ptr long ptr ptr)
 @ stdcall CryptXmlClose(ptr)
-@ stub CryptXmlCreateReference
-@ stub CryptXmlDigestReference
-@ stub CryptXmlEncode
-@ stub CryptXmlEnumAlgorithmInfo
-@ stub CryptXmlFindAlgorithmInfo
-@ stub CryptXmlGetAlgorithmInfo
+@ stdcall CryptXmlCreateReference(ptr long wstr wstr wstr ptr ptr long ptr)
+@ stdcall CryptXmlDigestReference(ptr long ptr)
+@ stdcall CryptXmlEncode(ptr long ptr long ptr ptr)
+@ stdcall CryptXmlEnumAlgorithmInfo(long long ptr ptr)
+@ stdcall CryptXmlFindAlgorithmInfo(long ptr long long)
+@ stdcall CryptXmlGetAlgorithmInfo(ptr long ptr)
 @ stdcall CryptXmlGetDocContext(ptr ptr)
-@ stub CryptXmlGetReference
+@ stdcall CryptXmlGetReference(ptr ptr)
 @ stdcall CryptXmlGetSignature(ptr ptr)
 @ stdcall CryptXmlGetStatus(ptr ptr)
-@ stub CryptXmlGetTransforms
-@ stub CryptXmlImportPublicKey
+@ stdcall CryptXmlGetTransforms(ptr)
+@ stdcall CryptXmlImportPublicKey(long ptr ptr)
 @ stdcall CryptXmlOpenToDecode(ptr long ptr long ptr ptr)
-@ stub CryptXmlOpenToEncode
-@ stub CryptXmlSetHMACSecret
-@ stub CryptXmlSign
+@ stdcall CryptXmlOpenToEncode(ptr long wstr ptr long ptr ptr)
+@ stdcall CryptXmlSetHMACSecret(ptr ptr long)
+@ stdcall CryptXmlSign(ptr ptr long long long ptr ptr ptr)
 @ stdcall CryptXmlVerifySignature(ptr ptr long)

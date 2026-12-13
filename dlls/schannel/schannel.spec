@@ -25,13 +25,18 @@
 @ stdcall SealMessage(ptr long ptr long) secur32.SealMessage
 @ stdcall SpLsaModeInitialize(long ptr ptr ptr)
 @ stdcall SpUserModeInitialize(long ptr ptr ptr)
-@ stub SslCrackCertificate
+@ stdcall SslCopyTlsExtensions(ptr long ptr long ptr long)
+@ stdcall SslCrackCertificate(ptr long long ptr)
+@ stdcall SslDeserializeCertificateStore(ptr long ptr)
 @ stdcall SslEmptyCacheA(str long)
 @ stdcall SslEmptyCacheW(wstr long)
-@ stub SslFreeCertificate
+@ stdcall SslFreeCertificate(ptr)
+@ stdcall SslFreeCustomBuffer(ptr long ptr long)
 @ stub SslGenerateKeyPair
-@ stub SslGenerateRandomBits
-@ stub SslGetMaximumKeySize
-@ stub SslLoadCertificate
+@ stdcall SslGenerateRandomBits(ptr long)
+@ stdcall SslGetExtensions(ptr long ptr long ptr long)
+@ stdcall SslGetMaximumKeySize(long)
+@ stdcall SslGetServerIdentity(ptr long ptr ptr long)
+@ stdcall SslLoadCertificate(ptr long ptr)
 @ stdcall UnsealMessage(ptr ptr long ptr) secur32.UnsealMessage
 @ stdcall VerifySignature(ptr ptr long ptr) secur32.VerifySignature

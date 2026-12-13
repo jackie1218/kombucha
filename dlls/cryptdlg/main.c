@@ -1167,3 +1167,83 @@ HRESULT WINAPI DllUnregisterServer(void)
      szOID_CERT_POLICIES);
     return S_OK;
 }
+
+BOOL WINAPI CertConfigureTrustA(void)
+{
+    TRACE("()\n");
+    return FALSE;
+}
+
+BOOL WINAPI CertConfigureTrustW(void)
+{
+    TRACE("()\n");
+    return FALSE;
+}
+
+BOOL WINAPI DecodeAttrSequence(DWORD encoding_type, LPCSTR struct_type, const BYTE *encoded,
+                               DWORD encoded_len, DWORD flags, void *struct_info, DWORD *struct_info_len)
+{
+    FIXME("(%#lx, %s, %p, %lu, %#lx, %p, %p): stub\n",
+          encoding_type, debugstr_a(struct_type), encoded, encoded_len, flags, struct_info, struct_info_len);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI DecodeRecipientID(DWORD encoding_type, LPCSTR struct_type, const BYTE *encoded,
+                              DWORD encoded_len, DWORD flags, void *struct_info, DWORD *struct_info_len)
+{
+    FIXME("(%#lx, %s, %p, %lu, %#lx, %p, %p): stub\n",
+          encoding_type, debugstr_a(struct_type), encoded, encoded_len, flags, struct_info, struct_info_len);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI EncodeAttrSequence(DWORD encoding_type, LPCSTR struct_type, const void *struct_info,
+                               BYTE *encoded, DWORD *encoded_len)
+{
+    FIXME("(%#lx, %s, %p, %p, %p): stub\n",
+          encoding_type, debugstr_a(struct_type), struct_info, encoded, encoded_len);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI EncodeRecipientID(DWORD encoding_type, LPCSTR struct_type, const void *struct_info,
+                              BYTE *encoded, DWORD *encoded_len)
+{
+    FIXME("(%#lx, %s, %p, %p, %p): stub\n",
+          encoding_type, debugstr_a(struct_type), struct_info, encoded, encoded_len);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI FormatPKIXEmailProtection(DWORD encoding_type, DWORD format_type, DWORD format_str_type,
+                                      void *format_struct, LPCSTR struct_type, const BYTE *encoded,
+                                      DWORD encoded_len, void *format, DWORD *format_len)
+{
+    FIXME("(%#lx, %#lx, %#lx, %p, %s, %p, %lu, %p, %p): stub\n",
+          encoding_type, format_type, format_str_type, format_struct,
+          debugstr_a(struct_type), encoded, encoded_len, format, format_len);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+HRESULT WINAPI cryptdlg_CertModifyCertificatesToTrust(int count, PCTL_MODIFY_REQUEST certs, LPCSTR purpose, HWND hwnd,
+                                                      HCERTSTORE store, PCCERT_CONTEXT signer)
+{
+    FIXME("(%d, %p, %s, %p, %p, %p): stub\n", count, certs, debugstr_a(purpose), hwnd, store, signer);
+    return E_NOTIMPL;
+}
+
+BOOL WINAPI CertSelectCertificateA(PCERT_SELECT_STRUCT_A select_struct)
+{
+    FIXME("(%p): stub\n", select_struct);
+    SetLastError(ERROR_CANCELLED);
+    return FALSE;
+}
+
+BOOL WINAPI CertSelectCertificateW(PCERT_SELECT_STRUCT_W select_struct)
+{
+    FIXME("(%p): stub\n", select_struct);
+    SetLastError(ERROR_CANCELLED);
+    return FALSE;
+}

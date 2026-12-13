@@ -312,3 +312,95 @@ void __stdcall __std_tzdb_delete_leap_seconds(struct tzdb_leap_second *l)
 
     free(l);
 }
+
+static SRWLOCK atomic_mutex_table[256];
+
+int __stdcall __std_atomic_has_cmpxchg16b(void)
+{
+#ifdef _WIN64
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+unsigned char __stdcall __std_atomic_compare_exchange_128(long long *dest, long long exchange_high,
+                                                          long long exchange_low, long long *comparand_result)
+{
+#ifdef _WIN64
+    return InterlockedCompareExchange128(dest, exchange_high, exchange_low, comparand_result);
+#else
+    FIXME("(%p, %I64d, %I64d, %p): not supported on x86\n", dest, exchange_high, exchange_low, comparand_result);
+    return 0;
+#endif
+}
+
+void * __stdcall __std_atomic_get_mutex(const void *key)
+{
+    size_t idx = ((uintptr_t)key >> 4) & (ARRAY_SIZE(atomic_mutex_table) - 1);
+    return &atomic_mutex_table[idx];
+}
+
+void __stdcall __std_atomic_notify_one_indirect(const void *addr)
+{
+    TRACE("(%p)\n", addr);
+    WakeByAddressSingle((void *)addr);
+}
+
+void __stdcall __std_atomic_notify_all_indirect(const void *addr)
+{
+    TRACE("(%p)\n", addr);
+    WakeByAddressAll((void *)addr);
+}
+
+void __stdcall __std_atomic_set_api_level(DWORD level)
+{
+    TRACE("(%lu)\n", level);
+}
+
+unsigned long long __stdcall __std_atomic_wait_get_deadline(unsigned long long timeout)
+{
+    if (timeout == (unsigned long long)-1) return (unsigned long long)-1;
+    return GetTickCount64() + timeout;
+}
+
+DWORD __stdcall __std_atomic_wait_get_remaining_timeout(unsigned long long deadline)
+{
+    unsigned long long now;
+    if (deadline == (unsigned long long)-1) return INFINITE;
+    now = GetTickCount64();
+    if (now >= deadline) return 0;
+    return (deadline - now > 0xfffffffeULL) ? 0xfffffffeUL : (DWORD)(deadline - now);
+}
+
+BOOL __stdcall __std_atomic_wait_indirect(const void *storage, void *comparand, size_t size, void *param,
+                                          BOOL (WINAPI *compare)(const void *, void *, size_t), DWORD timeout)
+{
+    TRACE("(%p, %p, %Iu, %p, %p, %lu)\n", storage, comparand, size, param, compare, timeout);
+    if (compare && !compare(storage, comparand, size))
+        return TRUE;
+    return WaitOnAddress((volatile void *)storage, comparand, size, timeout);
+}
+
+struct tzdb_sys_info
+{
+    int64_t begin;
+    int64_t end;
+    int32_t offset;
+    int32_t save;
+    char *abbrev;
+};
+
+struct tzdb_sys_info * __stdcall __std_tzdb_get_sys_info(const char *tz, size_t tz_len, int64_t sys_time)
+{
+    FIXME("(%s, %Iu, %I64d): stub\n", debugstr_an(tz, tz_len), tz_len, sys_time);
+    return NULL;
+}
+
+void __stdcall __std_tzdb_delete_sys_info(struct tzdb_sys_info *info)
+{
+    TRACE("(%p)\n", info);
+    if (!info) return;
+    free(info->abbrev);
+    free(info);
+}

@@ -100,3 +100,49 @@ void __RPC_USER ATSVC_HANDLE_unbind(ATSVC_HANDLE ServerName, handle_t rpc_handle
 {
     RpcBindingFree(&rpc_handle);
 }
+
+HRESULT WINAPI ConvertAtJobsToTasks(void)
+{
+    FIXME("(): stub\n");
+    return S_OK;
+}
+
+HRESULT WINAPI GetNetScheduleAccountInformation(LPCWSTR server, DWORD cc_account, LPWSTR account)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), cc_account, account);
+    if (account && cc_account) account[0] = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SetNetScheduleAccountInformation(LPCWSTR server, LPCWSTR account, LPCWSTR password)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_w(server), debugstr_w(account), password);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SAGetAccountInformation(LPCWSTR server, LPCWSTR job_name, DWORD cc_account, LPWSTR account)
+{
+    FIXME("(%s, %s, %lu, %p): stub\n", debugstr_w(server), debugstr_w(job_name), cc_account, account);
+    if (account && cc_account) account[0] = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SAGetNSAccountInformation(LPCWSTR server, DWORD cc_account, LPWSTR account)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), cc_account, account);
+    if (account && cc_account) account[0] = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SASetAccountInformation(LPCWSTR server, LPCWSTR job_name, LPCWSTR account,
+                                       LPCWSTR password, DWORD flags)
+{
+    FIXME("(%s, %s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(job_name), debugstr_w(account), password, flags);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SASetNSAccountInformation(LPCWSTR server, LPCWSTR account, LPCWSTR password)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_w(server), debugstr_w(account), password);
+    return E_NOTIMPL;
+}

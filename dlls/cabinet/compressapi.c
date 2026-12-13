@@ -96,3 +96,56 @@ BOOL WINAPI CloseDecompressor( DECOMPRESSOR_HANDLE handle )
     FIXME("stub\n");
     return TRUE;
 }
+
+const char * WINAPI GetDllVersion(void)
+{
+    TRACE("()\n");
+    return "10.0.26100.1";
+}
+
+void WINAPI DeleteExtractedFiles(void *session)
+{
+    FIXME("(%p): stub\n", session);
+}
+
+BOOL WINAPI SetCompressorInformation(COMPRESSOR_HANDLE handle, DWORD info_class, const void *info, SIZE_T info_size)
+{
+    FIXME("(%p, %lu, %p, %Iu): stub\n", handle, info_class, info, info_size);
+    if (!info) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI QueryCompressorInformation(COMPRESSOR_HANDLE handle, DWORD info_class, void *info, SIZE_T info_size)
+{
+    FIXME("(%p, %lu, %p, %Iu): stub\n", handle, info_class, info, info_size);
+    if (!info) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    memset(info, 0, info_size);
+    return TRUE;
+}
+
+BOOL WINAPI ResetCompressor(COMPRESSOR_HANDLE handle)
+{
+    FIXME("(%p): stub\n", handle);
+    return TRUE;
+}
+
+BOOL WINAPI SetDecompressorInformation(DECOMPRESSOR_HANDLE handle, DWORD info_class, const void *info, SIZE_T info_size)
+{
+    FIXME("(%p, %lu, %p, %Iu): stub\n", handle, info_class, info, info_size);
+    if (!info) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI QueryDecompressorInformation(DECOMPRESSOR_HANDLE handle, DWORD info_class, void *info, SIZE_T info_size)
+{
+    FIXME("(%p, %lu, %p, %Iu): stub\n", handle, info_class, info, info_size);
+    if (!info) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    memset(info, 0, info_size);
+    return TRUE;
+}
+
+BOOL WINAPI ResetDecompressor(DECOMPRESSOR_HANDLE handle)
+{
+    FIXME("(%p): stub\n", handle);
+    return TRUE;
+}
