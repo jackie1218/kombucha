@@ -4114,3 +4114,72 @@ BOOL WINAPI CryptMsgSignCTL(DWORD dwMsgEncodingType, BYTE *pbCtlContent,
         ret = FALSE;
     return ret;
 }
+
+DWORD WINAPI CryptMsgCalculateEncodedLength(DWORD dwMsgEncodingType, DWORD dwFlags,
+                                            DWORD dwMsgType, const void *pvMsgEncodeInfo,
+                                            LPSTR pszInnerContentObjID, DWORD cbData)
+{
+    HCRYPTMSG msg;
+    DWORD len = 0;
+    BYTE *dummy = NULL;
+
+    TRACE("(%#lx, %#lx, %lu, %p, %s, %lu)\n", dwMsgEncodingType, dwFlags, dwMsgType,
+          pvMsgEncodeInfo, debugstr_a(pszInnerContentObjID), cbData);
+
+    msg = CryptMsgOpenToEncode(dwMsgEncodingType, dwFlags, dwMsgType, pvMsgEncodeInfo,
+                               pszInnerContentObjID, NULL);
+    if (!msg)
+        return 0;
+
+    if (cbData)
+    {
+        dummy = CryptMemAlloc(cbData);
+        if (!dummy)
+        {
+            CryptMsgClose(msg);
+            SetLastError(ERROR_OUTOFMEMORY);
+            return 0;
+        }
+        memset(dummy, 0, cbData);
+    }
+
+    if (CryptMsgUpdate(msg, dummy, cbData, TRUE))
+        CryptMsgGetParam(msg, CMSG_CONTENT_PARAM, 0, NULL, &len);
+
+    CryptMemFree(dummy);
+    CryptMsgClose(msg);
+    return len;
+}
+
+BOOL WINAPI CryptMsgCountersign(HCRYPTMSG hCryptMsg, DWORD dwIndex, DWORD cCountersigners,
+                                PCMSG_SIGNER_ENCODE_INFO rgCountersigners)
+{
+    TRACE("(%p, %lu, %lu, %p)\n", hCryptMsg, dwIndex, cCountersigners, rgCountersigners);
+
+    if (!hCryptMsg || !cCountersigners || !rgCountersigners)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    SetLastError(CRYPT_E_NO_SIGNER);
+    return FALSE;
+}
+
+BOOL WINAPI CryptMsgCountersignEncoded(DWORD dwEncodingType, PBYTE pbSignerInfo,
+                                       DWORD cbSignerInfo, DWORD cCountersigners,
+                                       PCMSG_SIGNER_ENCODE_INFO rgCountersigners,
+                                       PBYTE pbCountersignature, PDWORD pcbCountersignature)
+{
+    TRACE("(%#lx, %p, %lu, %lu, %p, %p, %p)\n", dwEncodingType, pbSignerInfo, cbSignerInfo,
+          cCountersigners, rgCountersigners, pbCountersignature, pcbCountersignature);
+
+    if (!pbSignerInfo || !cbSignerInfo || !cCountersigners || !rgCountersigners || !pcbCountersignature)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    SetLastError(CRYPT_E_NO_SIGNER);
+    return FALSE;
+}

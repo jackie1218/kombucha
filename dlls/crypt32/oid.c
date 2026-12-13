@@ -2017,3 +2017,46 @@ void crypt_oid_free(void)
     free_function_sets();
     free_oid_info();
 }
+
+BOOL WINAPI CryptEnumOIDFunction(DWORD dwEncodingType, LPCSTR pszFuncName, LPCSTR pszOID,
+                                 DWORD dwFlags, void *pvArg,
+                                 PFN_CRYPT_ENUM_OID_FUNC pfnEnumOIDFunc)
+{
+    struct OIDFunctionSet *set;
+    BOOL ret = TRUE;
+
+    TRACE("(%#lx, %s, %s, %#lx, %p, %p)\n", dwEncodingType, debugstr_a(pszFuncName),
+          debugstr_a(pszOID), dwFlags, pvArg, pfnEnumOIDFunc);
+
+    if (!pfnEnumOIDFunc)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    EnterCriticalSection(&funcSetCS);
+    LIST_FOR_EACH_ENTRY(set, &funcSets, struct OIDFunctionSet, next)
+    {
+        struct OIDFunction *func;
+
+        if (pszFuncName && _stricmp(set->name, pszFuncName))
+            continue;
+
+        EnterCriticalSection(&set->cs);
+        LIST_FOR_EACH_ENTRY(func, &set->functions, struct OIDFunction, next)
+        {
+            if (dwEncodingType && func->encoding != dwEncodingType)
+                continue;
+            if (pszOID && !oid_matches(func->entry.pszOID, pszOID))
+                continue;
+            ret = pfnEnumOIDFunc(func->encoding, set->name, func->entry.pszOID, 0, NULL, NULL, NULL, NULL, pvArg);
+            if (!ret)
+                break;
+        }
+        LeaveCriticalSection(&set->cs);
+        if (!ret)
+            break;
+    }
+    LeaveCriticalSection(&funcSetCS);
+    return ret;
+}

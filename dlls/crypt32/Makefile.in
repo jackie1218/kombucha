@@ -22,10 +22,13 @@ SOURCES = \
 	decode.c \
 	encode.c \
 	filestore.c \
+	internal_ext.c \
+	lru.c \
 	main.c \
 	message.c \
 	msg.c \
 	object.c \
+	ocsp_locator.c \
 	oid.c \
 	pfx.c \
 	proplist.c \

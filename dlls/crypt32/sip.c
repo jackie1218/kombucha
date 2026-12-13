@@ -913,3 +913,29 @@ BOOL WINAPI CryptSIPGetCaps(SIP_SUBJECTINFO *subj_info, void *caps_ptr)
     caps->isMultiSign = FALSE;
     return TRUE;
 }
+
+/***********************************************************************
+ *             CryptLoadSip (CRYPT32.@)
+ */
+BOOL WINAPI CryptLoadSip(const GUID *pgSubject, DWORD dwFlags, SIP_DISPATCH_INFO *pSipDispatch)
+{
+    return CryptSIPLoad(pgSubject, dwFlags, pSipDispatch);
+}
+
+/***********************************************************************
+ *             CryptSIPGetSealedDigest (CRYPT32.@)
+ */
+BOOL WINAPI CryptSIPGetSealedDigest(SIP_SUBJECTINFO *pSubjectInfo, const BYTE *pSig,
+                                    DWORD dwSig, BYTE *pbDigest, DWORD *pcbDigest)
+{
+    TRACE("(%p, %p, %lu, %p, %p)\n", pSubjectInfo, pSig, dwSig, pbDigest, pcbDigest);
+
+    if (!pSubjectInfo || !pcbDigest)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    SetLastError(TRUST_E_SUBJECT_FORM_UNKNOWN);
+    return FALSE;
+}

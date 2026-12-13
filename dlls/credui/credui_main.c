@@ -20,9 +20,12 @@
 
 #include <stdarg.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winnt.h"
+#include "winternl.h"
 #include "winuser.h"
 #include "wincred.h"
 #include "rpc.h"
@@ -992,4 +995,527 @@ BOOL  WINAPI CredUnPackAuthenticationBufferW( DWORD flags, void *buf, DWORD size
     FIXME( "(%08lx, %p, %lu, %p, %p, %p, %p, %p, %p) stub\n", flags, buf, size, username, len_username,
            domain, len_domain, password, len_password );
     return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+static WCHAR *strdup_a_to_w(const char *str)
+{
+    WCHAR *ret;
+    int len;
+
+    if (!str) return NULL;
+    len = MultiByteToWideChar(CP_ACP, 0, str, -1, NULL, 0);
+    if (!len) return NULL;
+    ret = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
+    if (!ret) return NULL;
+    MultiByteToWideChar(CP_ACP, 0, str, -1, ret, len);
+    return ret;
+}
+
+/******************************************************************************
+ * CredPackAuthenticationBufferA [CREDUI.@]
+ */
+BOOL WINAPI CredPackAuthenticationBufferA(DWORD flags, LPSTR username, LPSTR password,
+                                          PBYTE buf, DWORD *size)
+{
+    TRACE("(%08lx, %s, %p, %p, %p)\n", flags, debugstr_a(username), password, buf, size);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/******************************************************************************
+ * CredUnPackAuthenticationBufferA [CREDUI.@]
+ */
+BOOL WINAPI CredUnPackAuthenticationBufferA(DWORD flags, void *buf, DWORD size, LPSTR username,
+                                            DWORD *len_username, LPSTR domain, DWORD *len_domain,
+                                            LPSTR password, DWORD *len_password)
+{
+    TRACE("(%08lx, %p, %lu, %p, %p, %p, %p, %p, %p)\n", flags, buf, size, username,
+          len_username, domain, len_domain, password, len_password);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/******************************************************************************
+ * CredUIConfirmCredentialsA [CREDUI.@]
+ */
+DWORD WINAPI CredUIConfirmCredentialsA(PCSTR pszTargetName, BOOL bConfirm)
+{
+    WCHAR *targetW;
+    DWORD ret;
+
+    TRACE("(%s, %d)\n", debugstr_a(pszTargetName), bConfirm);
+
+    if (!pszTargetName)
+        return ERROR_INVALID_PARAMETER;
+
+    targetW = strdup_a_to_w(pszTargetName);
+    if (!targetW)
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    ret = CredUIConfirmCredentialsW(targetW, bConfirm);
+    HeapFree(GetProcessHeap(), 0, targetW);
+    return ret;
+}
+
+/******************************************************************************
+ * CredUIParseUserNameA [CREDUI.@]
+ */
+DWORD WINAPI CredUIParseUserNameA(PCSTR pszUserName, PSTR pszUser, ULONG ulMaxUserChars,
+                                  PSTR pszDomain, ULONG ulMaxDomainChars)
+{
+    WCHAR *userNameW, *userW, *domainW;
+    DWORD ret;
+    int req;
+
+    TRACE("(%s, %p, %lu, %p, %lu)\n", debugstr_a(pszUserName), pszUser,
+          ulMaxUserChars, pszDomain, ulMaxDomainChars);
+
+    if (!pszUserName || !pszUser || !ulMaxUserChars || !pszDomain || !ulMaxDomainChars)
+        return ERROR_INVALID_PARAMETER;
+
+    userNameW = strdup_a_to_w(pszUserName);
+    userW = HeapAlloc(GetProcessHeap(), 0, (CREDUI_MAX_USERNAME_LENGTH + 1) * sizeof(WCHAR));
+    domainW = HeapAlloc(GetProcessHeap(), 0, (CREDUI_MAX_USERNAME_LENGTH + 1) * sizeof(WCHAR));
+    if (!userNameW || !userW || !domainW)
+    {
+        HeapFree(GetProcessHeap(), 0, userNameW);
+        HeapFree(GetProcessHeap(), 0, userW);
+        HeapFree(GetProcessHeap(), 0, domainW);
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+
+    ret = CredUIParseUserNameW(userNameW, userW, CREDUI_MAX_USERNAME_LENGTH + 1,
+                               domainW, CREDUI_MAX_USERNAME_LENGTH + 1);
+    if (ret == ERROR_SUCCESS)
+    {
+        req = WideCharToMultiByte(CP_ACP, 0, userW, -1, NULL, 0, NULL, NULL);
+        if (!req || (ULONG)req > ulMaxUserChars)
+            ret = ERROR_INSUFFICIENT_BUFFER;
+        else
+        {
+            req = WideCharToMultiByte(CP_ACP, 0, domainW, -1, NULL, 0, NULL, NULL);
+            if (!req || (ULONG)req > ulMaxDomainChars)
+                ret = ERROR_INSUFFICIENT_BUFFER;
+            else
+            {
+                WideCharToMultiByte(CP_ACP, 0, userW, -1, pszUser, ulMaxUserChars, NULL, NULL);
+                WideCharToMultiByte(CP_ACP, 0, domainW, -1, pszDomain, ulMaxDomainChars, NULL, NULL);
+            }
+        }
+    }
+
+    HeapFree(GetProcessHeap(), 0, userNameW);
+    HeapFree(GetProcessHeap(), 0, userW);
+    HeapFree(GetProcessHeap(), 0, domainW);
+    return ret;
+}
+
+/******************************************************************************
+ * CredUIPromptForCredentialsA [CREDUI.@]
+ */
+DWORD WINAPI CredUIPromptForCredentialsA(PCREDUI_INFOA pUIInfo, PCSTR pszTargetName,
+                                         PCtxtHandle Reserved, DWORD dwAuthError,
+                                         PSTR pszUsername, ULONG ulUsernameMaxChars,
+                                         PSTR pszPassword, ULONG ulPasswordMaxChars,
+                                         PBOOL pfSave, DWORD dwFlags)
+{
+    CREDUI_INFOW infoW;
+    WCHAR *targetW = NULL, *msgW = NULL, *captionW = NULL;
+    WCHAR *userW = NULL, *passW = NULL;
+    ULONG userWLen, passWLen;
+    DWORD ret;
+
+    TRACE("(%p, %s, %p, %lu, %p, %lu, %p, %lu, %p, 0x%08lx)\n", pUIInfo,
+          debugstr_a(pszTargetName), Reserved, dwAuthError, pszUsername,
+          ulUsernameMaxChars, pszPassword, ulPasswordMaxChars, pfSave, dwFlags);
+
+    if (!pszTargetName)
+        return ERROR_INVALID_PARAMETER;
+    if (!pszUsername || !ulUsernameMaxChars || !pszPassword || !ulPasswordMaxChars)
+        return ERROR_INVALID_PARAMETER;
+
+    targetW = strdup_a_to_w(pszTargetName);
+    if (!targetW)
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    if (pUIInfo)
+    {
+        infoW.cbSize = sizeof(infoW);
+        infoW.hwndParent = pUIInfo->hwndParent;
+        infoW.hbmBanner = pUIInfo->hbmBanner;
+        msgW = strdup_a_to_w(pUIInfo->pszMessageText);
+        captionW = strdup_a_to_w(pUIInfo->pszCaptionText);
+        infoW.pszMessageText = msgW;
+        infoW.pszCaptionText = captionW;
+    }
+
+    userWLen = max(ulUsernameMaxChars, (ULONG)(CREDUI_MAX_USERNAME_LENGTH + 1));
+    passWLen = max(ulPasswordMaxChars, (ULONG)(CREDUI_MAX_PASSWORD_LENGTH + 1));
+    userW = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, userWLen * sizeof(WCHAR));
+    passW = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, passWLen * sizeof(WCHAR));
+    if (!userW || !passW)
+    {
+        ret = ERROR_NOT_ENOUGH_MEMORY;
+        goto cleanup;
+    }
+
+    if (pszUsername[0])
+        MultiByteToWideChar(CP_ACP, 0, pszUsername, -1, userW, userWLen);
+    if (pszPassword[0])
+        MultiByteToWideChar(CP_ACP, 0, pszPassword, -1, passW, passWLen);
+
+    ret = CredUIPromptForCredentialsW(pUIInfo ? &infoW : NULL, targetW, Reserved, dwAuthError,
+                                      userW, userWLen, passW, passWLen, pfSave, dwFlags);
+    if (ret == ERROR_SUCCESS)
+    {
+        int reqU = WideCharToMultiByte(CP_ACP, 0, userW, -1, NULL, 0, NULL, NULL);
+        int reqP = WideCharToMultiByte(CP_ACP, 0, passW, -1, NULL, 0, NULL, NULL);
+        if (!reqU || (ULONG)reqU > ulUsernameMaxChars || !reqP || (ULONG)reqP > ulPasswordMaxChars)
+            ret = ERROR_INSUFFICIENT_BUFFER;
+        else
+        {
+            WideCharToMultiByte(CP_ACP, 0, userW, -1, pszUsername, ulUsernameMaxChars, NULL, NULL);
+            WideCharToMultiByte(CP_ACP, 0, passW, -1, pszPassword, ulPasswordMaxChars, NULL, NULL);
+        }
+    }
+
+cleanup:
+    if (passW)
+    {
+        SecureZeroMemory(passW, passWLen * sizeof(WCHAR));
+        HeapFree(GetProcessHeap(), 0, passW);
+    }
+    HeapFree(GetProcessHeap(), 0, userW);
+    HeapFree(GetProcessHeap(), 0, msgW);
+    HeapFree(GetProcessHeap(), 0, captionW);
+    HeapFree(GetProcessHeap(), 0, targetW);
+    return ret;
+}
+
+/******************************************************************************
+ * CredUICmdLinePromptForCredentialsW [CREDUI.@]
+ */
+DWORD WINAPI CredUICmdLinePromptForCredentialsW(PCWSTR pszTargetName, PCtxtHandle Reserved,
+                                                DWORD dwAuthError, PWSTR pszUsername,
+                                                ULONG ulUsernameMaxChars, PWSTR pszPassword,
+                                                ULONG ulPasswordMaxChars, PBOOL pfSave,
+                                                DWORD dwFlags)
+{
+    TRACE("(%s, %p, %lu, %p, %lu, %p, %lu, %p, 0x%08lx)\n", debugstr_w(pszTargetName),
+          Reserved, dwAuthError, pszUsername, ulUsernameMaxChars, pszPassword,
+          ulPasswordMaxChars, pfSave, dwFlags);
+
+    if (!pszTargetName || !pszUsername || !ulUsernameMaxChars || !pszPassword || !ulPasswordMaxChars)
+        return ERROR_INVALID_PARAMETER;
+
+    if ((dwFlags & (CREDUI_FLAGS_ALWAYS_SHOW_UI | CREDUI_FLAGS_GENERIC_CREDENTIALS)) == CREDUI_FLAGS_ALWAYS_SHOW_UI)
+        return ERROR_INVALID_FLAGS;
+
+    if (!(dwFlags & CREDUI_FLAGS_ALWAYS_SHOW_UI) &&
+        !(dwFlags & CREDUI_FLAGS_INCORRECT_PASSWORD) &&
+        find_existing_credential(pszTargetName, pszUsername, ulUsernameMaxChars,
+                                 pszPassword, ulPasswordMaxChars))
+        return ERROR_SUCCESS;
+
+    return ERROR_NOT_SUPPORTED;
+}
+
+/******************************************************************************
+ * CredUICmdLinePromptForCredentialsA [CREDUI.@]
+ */
+DWORD WINAPI CredUICmdLinePromptForCredentialsA(PCSTR pszTargetName, PCtxtHandle Reserved,
+                                                DWORD dwAuthError, PSTR pszUsername,
+                                                ULONG ulUsernameMaxChars, PSTR pszPassword,
+                                                ULONG ulPasswordMaxChars, PBOOL pfSave,
+                                                DWORD dwFlags)
+{
+    WCHAR *targetW, *userW = NULL, *passW = NULL;
+    ULONG userWLen, passWLen;
+    DWORD ret;
+
+    TRACE("(%s, %p, %lu, %p, %lu, %p, %lu, %p, 0x%08lx)\n", debugstr_a(pszTargetName),
+          Reserved, dwAuthError, pszUsername, ulUsernameMaxChars, pszPassword,
+          ulPasswordMaxChars, pfSave, dwFlags);
+
+    if (!pszTargetName || !pszUsername || !ulUsernameMaxChars || !pszPassword || !ulPasswordMaxChars)
+        return ERROR_INVALID_PARAMETER;
+
+    targetW = strdup_a_to_w(pszTargetName);
+    if (!targetW)
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    userWLen = max(ulUsernameMaxChars, (ULONG)(CREDUI_MAX_USERNAME_LENGTH + 1));
+    passWLen = max(ulPasswordMaxChars, (ULONG)(CREDUI_MAX_PASSWORD_LENGTH + 1));
+    userW = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, userWLen * sizeof(WCHAR));
+    passW = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, passWLen * sizeof(WCHAR));
+    if (!userW || !passW)
+    {
+        ret = ERROR_NOT_ENOUGH_MEMORY;
+        goto cleanup;
+    }
+
+    if (pszUsername[0])
+        MultiByteToWideChar(CP_ACP, 0, pszUsername, -1, userW, userWLen);
+    if (pszPassword[0])
+        MultiByteToWideChar(CP_ACP, 0, pszPassword, -1, passW, passWLen);
+
+    ret = CredUICmdLinePromptForCredentialsW(targetW, Reserved, dwAuthError, userW, userWLen,
+                                             passW, passWLen, pfSave, dwFlags);
+    if (ret == ERROR_SUCCESS)
+    {
+        int reqU = WideCharToMultiByte(CP_ACP, 0, userW, -1, NULL, 0, NULL, NULL);
+        int reqP = WideCharToMultiByte(CP_ACP, 0, passW, -1, NULL, 0, NULL, NULL);
+        if (!reqU || (ULONG)reqU > ulUsernameMaxChars || !reqP || (ULONG)reqP > ulPasswordMaxChars)
+            ret = ERROR_INSUFFICIENT_BUFFER;
+        else
+        {
+            WideCharToMultiByte(CP_ACP, 0, userW, -1, pszUsername, ulUsernameMaxChars, NULL, NULL);
+            WideCharToMultiByte(CP_ACP, 0, passW, -1, pszPassword, ulPasswordMaxChars, NULL, NULL);
+        }
+    }
+
+cleanup:
+    if (passW)
+    {
+        SecureZeroMemory(passW, passWLen * sizeof(WCHAR));
+        HeapFree(GetProcessHeap(), 0, passW);
+    }
+    HeapFree(GetProcessHeap(), 0, userW);
+    HeapFree(GetProcessHeap(), 0, targetW);
+    return ret;
+}
+
+/******************************************************************************
+ * CredUIPromptForWindowsCredentialsA [CREDUI.@]
+ */
+DWORD WINAPI CredUIPromptForWindowsCredentialsA(PCREDUI_INFOA info, DWORD error, ULONG *package,
+                                                LPCVOID in_buf, ULONG in_buf_size, LPVOID *out_buf,
+                                                ULONG *out_buf_size, BOOL *save, DWORD flags)
+{
+    CREDUI_INFOW infoW;
+    WCHAR *msgW = NULL, *captionW = NULL;
+    DWORD ret;
+
+    TRACE("(%p, %lu, %p, %p, %lu, %p, %p, %p, 0x%08lx)\n", info, error, package, in_buf,
+          in_buf_size, out_buf, out_buf_size, save, flags);
+
+    if (info)
+    {
+        infoW.cbSize = sizeof(infoW);
+        infoW.hwndParent = info->hwndParent;
+        infoW.hbmBanner = info->hbmBanner;
+        msgW = strdup_a_to_w(info->pszMessageText);
+        captionW = strdup_a_to_w(info->pszCaptionText);
+        infoW.pszMessageText = msgW;
+        infoW.pszCaptionText = captionW;
+    }
+
+    ret = CredUIPromptForWindowsCredentialsW(info ? &infoW : NULL, error, package, in_buf,
+                                             in_buf_size, out_buf, out_buf_size, save, flags);
+    HeapFree(GetProcessHeap(), 0, msgW);
+    HeapFree(GetProcessHeap(), 0, captionW);
+    return ret;
+}
+
+/******************************************************************************
+ * CredUIPromptForWindowsCredentialsWorker [CREDUI.@]
+ */
+DWORD WINAPI CredUIPromptForWindowsCredentialsWorker(PCREDUI_INFOW info, DWORD error, ULONG *package,
+                                                     LPCVOID in_buf, ULONG in_buf_size, LPVOID *out_buf,
+                                                     ULONG *out_buf_size, BOOL *save, DWORD flags,
+                                                     DWORD reserved1, void *reserved2)
+{
+    TRACE("(%p, %lu, %p, %p, %lu, %p, %p, %p, 0x%08lx, 0x%08lx, %p)\n", info, error, package,
+          in_buf, in_buf_size, out_buf, out_buf_size, save, flags, reserved1, reserved2);
+
+    return CredUIPromptForWindowsCredentialsW(info, error, package, in_buf, in_buf_size,
+                                              out_buf, out_buf_size, save, flags);
+}
+
+/******************************************************************************
+ * SspiPromptForCredentialsA [CREDUI.@]
+ */
+ULONG SEC_ENTRY SspiPromptForCredentialsA(PCSTR target, void *info, ULONG error, PCSTR package,
+                                          PSEC_WINNT_AUTH_IDENTITY_OPAQUE input_id,
+                                          PSEC_WINNT_AUTH_IDENTITY_OPAQUE *output_id,
+                                          int *save, ULONG sspi_flags)
+{
+    CREDUI_INFOA *infoA = info;
+    CREDUI_INFOW infoW;
+    WCHAR *targetW = NULL, *packageW = NULL, *msgW = NULL, *captionW = NULL;
+    ULONG ret;
+
+    TRACE("(%s, %p, %lu, %s, %p, %p, %p, 0x%08lx)\n", debugstr_a(target), info, error,
+          debugstr_a(package), input_id, output_id, save, sspi_flags);
+
+    if (!target)
+        return ERROR_INVALID_PARAMETER;
+
+    targetW = strdup_a_to_w(target);
+    if (!targetW)
+        return ERROR_OUTOFMEMORY;
+
+    if (package)
+    {
+        packageW = strdup_a_to_w(package);
+        if (!packageW)
+        {
+            HeapFree(GetProcessHeap(), 0, targetW);
+            return ERROR_OUTOFMEMORY;
+        }
+    }
+
+    if (infoA)
+    {
+        infoW.cbSize = sizeof(infoW);
+        infoW.hwndParent = infoA->hwndParent;
+        infoW.hbmBanner = infoA->hbmBanner;
+        msgW = strdup_a_to_w(infoA->pszMessageText);
+        captionW = strdup_a_to_w(infoA->pszCaptionText);
+        infoW.pszMessageText = msgW;
+        infoW.pszCaptionText = captionW;
+    }
+
+    ret = SspiPromptForCredentialsW(targetW, infoA ? &infoW : NULL, error, packageW,
+                                    input_id, output_id, save, sspi_flags);
+
+    HeapFree(GetProcessHeap(), 0, msgW);
+    HeapFree(GetProcessHeap(), 0, captionW);
+    HeapFree(GetProcessHeap(), 0, packageW);
+    HeapFree(GetProcessHeap(), 0, targetW);
+    return ret;
+}
+
+/******************************************************************************
+ * SspiIsPromptingNeeded [CREDUI.@]
+ */
+BOOLEAN SEC_ENTRY SspiIsPromptingNeeded(ULONG error)
+{
+    TRACE("(0x%08lx)\n", error);
+
+    switch (error)
+    {
+    case ERROR_ACCESS_DENIED:
+    case 0x80070000u | ERROR_ACCESS_DENIED:
+    case (ULONG)STATUS_ACCESS_DENIED:
+    case (ULONG)(STATUS_ACCESS_DENIED | 0x10000000):
+    case ERROR_INVALID_PASSWORD:
+    case 0x80070000u | ERROR_INVALID_PASSWORD:
+    case (ULONG)STATUS_WRONG_PASSWORD:
+    case (ULONG)(STATUS_WRONG_PASSWORD | 0x10000000):
+    case ERROR_LOGON_FAILURE:
+    case 0x80070000u | ERROR_LOGON_FAILURE:
+    case (ULONG)STATUS_LOGON_FAILURE:
+    case (ULONG)(STATUS_LOGON_FAILURE | 0x10000000):
+    case ERROR_NO_SUCH_USER:
+    case 0x80070000u | ERROR_NO_SUCH_USER:
+    case (ULONG)STATUS_NO_SUCH_USER:
+    case (ULONG)(STATUS_NO_SUCH_USER | 0x10000000):
+    case ERROR_NO_SUCH_LOGON_SESSION:
+    case 0x80070000u | ERROR_NO_SUCH_LOGON_SESSION:
+    case (ULONG)STATUS_NO_SUCH_LOGON_SESSION:
+    case (ULONG)(STATUS_NO_SUCH_LOGON_SESSION | 0x10000000):
+    case ERROR_PASSWORD_EXPIRED:
+    case 0x80070000u | ERROR_PASSWORD_EXPIRED:
+    case (ULONG)STATUS_PASSWORD_EXPIRED:
+    case (ULONG)(STATUS_PASSWORD_EXPIRED | 0x10000000):
+    case ERROR_PASSWORD_MUST_CHANGE:
+    case 0x80070000u | ERROR_PASSWORD_MUST_CHANGE:
+    case (ULONG)STATUS_PASSWORD_MUST_CHANGE:
+    case (ULONG)(STATUS_PASSWORD_MUST_CHANGE | 0x10000000):
+    case ERROR_DOWNGRADE_DETECTED:
+    case 0x80070000u | ERROR_DOWNGRADE_DETECTED:
+    case (ULONG)STATUS_DOWNGRADE_DETECTED:
+    case (ULONG)(STATUS_DOWNGRADE_DETECTED | 0x10000000):
+    case ERROR_SMARTCARD_SUBSYSTEM_FAILURE:
+    case 0x80070000u | ERROR_SMARTCARD_SUBSYSTEM_FAILURE:
+    case ERROR_AUTHENTICATION_FIREWALL_FAILED:
+    case 0x80070000u | ERROR_AUTHENTICATION_FIREWALL_FAILED:
+    case 0x000008c2: /* NERR_PasswordExpired */
+    case 0x800708c2:
+    case (ULONG)SEC_E_LOGON_DENIED:
+    case (ULONG)SEC_E_NO_CREDENTIALS:
+    case (ULONG)SEC_E_DOWNGRADE_DETECTED:
+    case 0x80090361: /* SEC_E_DELEGATION_POLICY */
+    case 0xc000042d: /* STATUS_AUTHENTICATION_FIREWALL_FAILED */
+    case 0xc05d0002:
+    case 0xd05d0002:
+    case 0xc05d0003:
+    case 0xc05d0004:
+    case 0xc05d0006:
+    case 0xd05d0006:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+/******************************************************************************
+ * SspiGetCredUIContext [CREDUI.@]
+ */
+SECURITY_STATUS SEC_ENTRY SspiGetCredUIContext(HANDLE context_handle, GUID *cred_type,
+                                               LUID *logon_id, void **credui_contexts,
+                                               HANDLE *token_handle)
+{
+    TRACE("(%p, %p, %p, %p, %p)\n", context_handle, cred_type, logon_id, credui_contexts, token_handle);
+
+    if (!credui_contexts)
+        return STATUS_INVALID_PARAMETER;
+
+    *credui_contexts = NULL;
+    if (token_handle)
+        *token_handle = NULL;
+
+    if (!context_handle)
+        return 0xc000042d;
+
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+/******************************************************************************
+ * SspiUnmarshalCredUIContext [CREDUI.@]
+ */
+SECURITY_STATUS SEC_ENTRY SspiUnmarshalCredUIContext(PUCHAR marshaled_context,
+                                                     ULONG marshaled_len,
+                                                     void **credui_context)
+{
+    static const DWORD magic0 = 0x44455243; /* "CRED" */
+    static const DWORD magic1 = 0x54585443; /* "CTXT" */
+    BYTE *copy;
+
+    TRACE("(%p, %lu, %p)\n", marshaled_context, marshaled_len, credui_context);
+
+    if (!marshaled_context || !credui_context || marshaled_len < 0x40)
+        return STATUS_INVALID_PARAMETER;
+
+    *credui_context = NULL;
+
+    if (*(const DWORD *)marshaled_context != magic0 ||
+        *(const DWORD *)(marshaled_context + 4) != magic1)
+        return STATUS_INVALID_PARAMETER;
+
+    copy = LocalAlloc(LPTR, marshaled_len);
+    if (!copy)
+        return STATUS_NO_MEMORY;
+
+    memcpy(copy, marshaled_context, marshaled_len);
+    *credui_context = copy;
+    return SEC_E_OK;
+}
+
+/******************************************************************************
+ * SspiUpdateCredentials [CREDUI.@]
+ */
+SECURITY_STATUS SEC_ENTRY SspiUpdateCredentials(HANDLE context_handle, GUID *cred_type,
+                                                ULONG flat_len, PUCHAR flat_context)
+{
+    TRACE("(%p, %p, %lu, %p)\n", context_handle, cred_type, flat_len, flat_context);
+
+    if (!context_handle)
+        return 0xc000042d;
+
+    if (flat_len + 0x28 < 0x28)
+        return STATUS_INVALID_PARAMETER;
+
+    return SEC_E_UNSUPPORTED_FUNCTION;
 }
