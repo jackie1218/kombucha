@@ -1234,6 +1234,33 @@ DWORD WINAPI GetTokenForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry)
     return result;
 }
 
+void *WINAPI GetTargetForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry)
+{
+    TRACE("(%p, %p)\n", hinst, ppVTEntry);
+
+    if (!ppVTEntry)
+        return NULL;
+
+    return *ppVTEntry;
+}
+
+HRESULT WINAPI SetTargetForVTableEntry(HINSTANCE hinst, BYTE **ppVTEntry, void *target)
+{
+    DWORD old_protect;
+
+    TRACE("(%p, %p, %p)\n", hinst, ppVTEntry, target);
+
+    if (!ppVTEntry)
+        return E_POINTER;
+
+    if (!VirtualProtect(ppVTEntry, sizeof(*ppVTEntry), PAGE_READWRITE, &old_protect))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    *ppVTEntry = target;
+    VirtualProtect(ppVTEntry, sizeof(*ppVTEntry), old_protect, &old_protect);
+    return S_OK;
+}
+
 static void CDECL ReallyFixupVTable(struct dll_fixup *fixup)
 {
     HRESULT hr=S_OK;

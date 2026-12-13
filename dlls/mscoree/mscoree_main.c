@@ -57,6 +57,14 @@ struct print_handler_tls
 };
 
 static DWORD print_tls_index = TLS_OUT_OF_INDEXES;
+static DWORD strongname_error_tls_index = TLS_OUT_OF_INDEXES;
+static HANDLE executable_heap;
+
+static void set_strongname_error(DWORD err)
+{
+    if (strongname_error_tls_index != TLS_OUT_OF_INDEXES)
+        TlsSetValue(strongname_error_tls_index, (void *)(ULONG_PTR)err);
+}
 
 typedef HRESULT (*fnCreateInstance)(REFIID riid, LPVOID *ppObj);
 
@@ -290,6 +298,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
         if (print_tls_index == TLS_OUT_OF_INDEXES)
             return FALSE;
 
+        strongname_error_tls_index = TlsAlloc();
         break;
     case DLL_THREAD_DETACH:
         if (print_tls_index != TLS_OUT_OF_INDEXES)
@@ -299,6 +308,16 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
         expect_no_runtimes();
         if (lpvReserved) break; /* process is terminating */
         runtimehost_uninit();
+        if (executable_heap)
+        {
+            HeapDestroy(executable_heap);
+            executable_heap = NULL;
+        }
+        if (strongname_error_tls_index != TLS_OUT_OF_INDEXES)
+        {
+            TlsFree(strongname_error_tls_index);
+            strongname_error_tls_index = TLS_OUT_OF_INDEXES;
+        }
         if (print_tls_index != TLS_OUT_OF_INDEXES)
         {
             free(TlsGetValue(print_tls_index));
@@ -1020,4 +1039,834 @@ void WINAPI ND_CopyObjDst( const void *src, void *dst, INT offset, INT size )
 void WINAPI ND_CopyObjSrc( const void *src, INT offset, void *dst, INT size )
 {
     memcpy( dst, (const BYTE *)src + offset, size );
+}
+
+HRESULT WINAPI InitErrors(DWORD flags)
+{
+    TRACE("(%#lx)\n", flags);
+    return S_OK;
+}
+
+HRESULT CDECL PostError(HRESULT hr, ...)
+{
+    TRACE("(%#lx, ...)\n", hr);
+    return hr;
+}
+
+void WINAPI InitSSAutoEnterThread(void)
+{
+    TRACE("()\n");
+}
+
+void WINAPI UpdateError(void)
+{
+    TRACE("()\n");
+}
+
+HRESULT WINAPI ReOpenMetaDataWithMemory(void *unk, const void *data, ULONG size)
+{
+    FIXME("(%p, %p, %lu): stub\n", unk, data, size);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ReOpenMetaDataWithMemoryEx(void *unk, const void *data, ULONG size, DWORD flags)
+{
+    FIXME("(%p, %p, %lu, %#lx): stub\n", unk, data, size, flags);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI mscoree_ord24(REFIID riid, void **ppv)
+{
+    FIXME("(%s, %p): stub\n", debugstr_guid(riid), ppv);
+    if (ppv)
+        *ppv = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CallFunctionShim(LPCWSTR dll_name, LPCSTR func_name, void *arg1, void *arg2,
+                                LPCWSTR version, void *reserved)
+{
+    typedef HRESULT (WINAPI *shim_func_t)(void *, void *);
+    shim_func_t fn;
+    HMODULE mod;
+    HRESULT hr;
+
+    TRACE("(%s, %s, %p, %p, %s, %p)\n", debugstr_w(dll_name), debugstr_a(func_name),
+          arg1, arg2, debugstr_w(version), reserved);
+
+    if (!dll_name || !func_name)
+        return E_POINTER;
+
+    hr = LoadLibraryShim(dll_name, version, reserved, &mod);
+    if (FAILED(hr))
+        return hr;
+
+    fn = (shim_func_t)GetProcAddress(mod, func_name);
+    if (!fn)
+        hr = HRESULT_FROM_WIN32(GetLastError());
+    else
+        hr = fn(arg1, arg2);
+
+    FreeLibrary(mod);
+    return hr;
+}
+
+DWORD WINAPI OpenCtrs(LPWSTR device_names)
+{
+    TRACE("(%s)\n", debugstr_w(device_names));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI CollectCtrs(LPWSTR value_name, void **data, DWORD *total_bytes, DWORD *num_object_types)
+{
+    TRACE("(%s, %p, %p, %p)\n", debugstr_w(value_name), data, total_bytes, num_object_types);
+    if (total_bytes)
+        *total_bytes = 0;
+    if (num_object_types)
+        *num_object_types = 0;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI CloseCtrs(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+HRESULT WINAPI CoInitializeEE(DWORD flags)
+{
+    TRACE("(%#lx)\n", flags);
+    return S_OK;
+}
+
+void WINAPI CoUninitializeCor(void)
+{
+    TRACE("()\n");
+}
+
+void WINAPI CoUninitializeEE(BOOL flags)
+{
+    TRACE("(%d)\n", flags);
+}
+
+HRESULT WINAPI CorBindToRuntime(LPCWSTR version, LPCWSTR build_flavor, REFCLSID rclsid,
+                                REFIID riid, void **ppv)
+{
+    TRACE("(%s, %s, %s, %s, %p)\n", debugstr_w(version), debugstr_w(build_flavor),
+          debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+    return CorBindToRuntimeEx((LPWSTR)version, (LPWSTR)build_flavor, 0, rclsid, riid, ppv);
+}
+
+HRESULT WINAPI CorBindToRuntimeByCfg(IStream *cfg_stream, DWORD reserved, DWORD startup_flags,
+                                     REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    ICLRRuntimeInfo *info;
+    HRESULT hr;
+
+    TRACE("(%p, %#lx, %#lx, %s, %s, %p)\n", cfg_stream, reserved, startup_flags,
+          debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+
+    *ppv = NULL;
+    hr = get_runtime_info(NULL, NULL, NULL, cfg_stream, startup_flags, RUNTIME_INFO_UPGRADE_VERSION, TRUE, &info);
+    if (SUCCEEDED(hr))
+    {
+        hr = ICLRRuntimeInfo_GetInterface(info, rclsid, riid, ppv);
+        ICLRRuntimeInfo_Release(info);
+    }
+    return hr;
+}
+
+HRESULT WINAPI CorBindToRuntimeByPath(LPCWSTR full_path, BOOL *bind_by_path)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(full_path), bind_by_path);
+    if (bind_by_path)
+        *bind_by_path = FALSE;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CorBindToRuntimeByPathEx(LPCWSTR full_path, LPCWSTR version, DWORD flags)
+{
+    FIXME("(%s, %s, %#lx): stub\n", debugstr_w(full_path), debugstr_w(version), flags);
+    return E_NOTIMPL;
+}
+
+BOOL WINAPI CorDllMainWorker(HINSTANCE hinst, DWORD reason, void *reserved)
+{
+    TRACE("(%p, %lu, %p)\n", hinst, reason, reserved);
+    return _CorDllMain(hinst, reason, reserved);
+}
+
+void WINAPI CorMarkThreadInThreadPool(void)
+{
+    TRACE("()\n");
+}
+
+HRESULT WINAPI CorTickleSvc(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+HRESULT WINAPI EEDllGetClassObjectFromClass(REFCLSID rclsid, REFIID riid, void **ppv, void *context)
+{
+    TRACE("(%s, %s, %p, %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv, context);
+    return DllGetClassObject(rclsid, riid, ppv);
+}
+
+HRESULT WINAPI EEDllRegisterServer(LPCWSTR module)
+{
+    FIXME("(%s): stub\n", debugstr_w(module));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI EEDllUnregisterServer(LPCWSTR module)
+{
+    FIXME("(%s): stub\n", debugstr_w(module));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetCLRMetaHost(REFIID riid, void **ppv)
+{
+    TRACE("(%s, %p)\n", debugstr_guid(riid), ppv);
+    return CLRMetaHost_CreateInstance(riid, ppv);
+}
+
+HRESULT WINAPI GetCORRequiredVersion(LPWSTR buffer, DWORD cch_buffer, DWORD *length)
+{
+    TRACE("(%p, %lu, %p)\n", buffer, cch_buffer, length);
+    return GetCORVersion(buffer, cch_buffer, length);
+}
+
+HRESULT WINAPI GetCORRootDirectory(LPWSTR buffer, DWORD cch_buffer, DWORD *length)
+{
+    WCHAR root[MAX_PATH];
+    DWORD needed;
+
+    TRACE("(%p, %lu, %p)\n", buffer, cch_buffer, length);
+
+    if (!length)
+        return E_POINTER;
+
+    if (!get_install_root(root))
+        return GetCORSystemDirectory(buffer, cch_buffer, length);
+
+    needed = lstrlenW(root) + 1;
+    *length = needed;
+    if (!buffer || cch_buffer < needed)
+        return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+
+    memcpy(buffer, root, needed * sizeof(WCHAR));
+    return S_OK;
+}
+
+HRESULT WINAPI GetCompileInfo(void)
+{
+    FIXME("(): stub\n");
+    return E_NOTIMPL;
+}
+
+static HRESULT compute_crypto_hash(const BYTE *data, DWORD data_len, unsigned int *hash_alg,
+                                   BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    HCRYPTPROV prov = 0;
+    HCRYPTHASH hash = 0;
+    ALG_ID alg = CALG_SHA1;
+    DWORD needed = 0, param_len = sizeof(needed);
+    HRESULT hr = S_OK;
+
+    if (!hash_len)
+        return E_POINTER;
+
+    if (hash_alg && *hash_alg)
+        alg = *hash_alg;
+    else if (hash_alg)
+        *hash_alg = alg;
+
+    if (!CryptAcquireContextW(&prov, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
+    {
+        if (!CryptAcquireContextW(&prov, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT))
+            return HRESULT_FROM_WIN32(GetLastError());
+    }
+
+    if (!CryptCreateHash(prov, alg, 0, 0, &hash))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto done;
+    }
+
+    if (data_len && !CryptHashData(hash, data, data_len, 0))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto done;
+    }
+
+    if (!CryptGetHashParam(hash, HP_HASHSIZE, (BYTE *)&needed, &param_len, 0))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto done;
+    }
+
+    *hash_len = needed;
+    if (!hash_out || hash_cap < needed)
+    {
+        hr = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+        goto done;
+    }
+
+    if (!CryptGetHashParam(hash, HP_HASHVAL, hash_out, &needed, 0))
+        hr = HRESULT_FROM_WIN32(GetLastError());
+
+done:
+    if (hash) CryptDestroyHash(hash);
+    if (prov) CryptReleaseContext(prov, 0);
+    return hr;
+}
+
+HRESULT WINAPI GetHashFromBlob(BYTE *blob, DWORD blob_len, unsigned int *hash_alg,
+                               BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    TRACE("(%p, %lu, %p, %p, %lu, %p)\n", blob, blob_len, hash_alg, hash_out, hash_cap, hash_len);
+    if (!blob && blob_len)
+        return E_POINTER;
+    return compute_crypto_hash(blob, blob_len, hash_alg, hash_out, hash_cap, hash_len);
+}
+
+HRESULT WINAPI GetHashFromHandle(HANDLE file, unsigned int *hash_alg,
+                                 BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    HCRYPTPROV prov = 0;
+    HCRYPTHASH hash = 0;
+    ALG_ID alg = CALG_SHA1;
+    DWORD needed = 0, param_len = sizeof(needed), bytes_read;
+    BYTE buf[4096];
+    HRESULT hr = S_OK;
+
+    TRACE("(%p, %p, %p, %lu, %p)\n", file, hash_alg, hash_out, hash_cap, hash_len);
+
+    if (!hash_len)
+        return E_POINTER;
+    if (file == INVALID_HANDLE_VALUE || !file)
+        return E_HANDLE;
+
+    if (hash_alg && *hash_alg)
+        alg = *hash_alg;
+    else if (hash_alg)
+        *hash_alg = alg;
+
+    if (!CryptAcquireContextW(&prov, NULL, NULL, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
+    {
+        if (!CryptAcquireContextW(&prov, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT))
+            return HRESULT_FROM_WIN32(GetLastError());
+    }
+
+    if (!CryptCreateHash(prov, alg, 0, 0, &hash))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto done;
+    }
+
+    SetFilePointer(file, 0, NULL, FILE_BEGIN);
+    while (ReadFile(file, buf, sizeof(buf), &bytes_read, NULL) && bytes_read)
+    {
+        if (!CryptHashData(hash, buf, bytes_read, 0))
+        {
+            hr = HRESULT_FROM_WIN32(GetLastError());
+            goto done;
+        }
+    }
+
+    if (!CryptGetHashParam(hash, HP_HASHSIZE, (BYTE *)&needed, &param_len, 0))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto done;
+    }
+
+    *hash_len = needed;
+    if (!hash_out || hash_cap < needed)
+    {
+        hr = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+        goto done;
+    }
+
+    if (!CryptGetHashParam(hash, HP_HASHVAL, hash_out, &needed, 0))
+        hr = HRESULT_FROM_WIN32(GetLastError());
+
+done:
+    if (hash) CryptDestroyHash(hash);
+    if (prov) CryptReleaseContext(prov, 0);
+    return hr;
+}
+
+HRESULT WINAPI GetHashFromFileW(LPCWSTR path, unsigned int *hash_alg,
+                                BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    HANDLE file;
+    HRESULT hr;
+
+    TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_w(path), hash_alg, hash_out, hash_cap, hash_len);
+
+    if (!path || !hash_len)
+        return E_POINTER;
+
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    hr = GetHashFromHandle(file, hash_alg, hash_out, hash_cap, hash_len);
+    CloseHandle(file);
+    return hr;
+}
+
+HRESULT WINAPI GetHashFromFile(LPCSTR path, unsigned int *hash_alg,
+                               BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    WCHAR *path_w;
+    int len;
+    HRESULT hr;
+
+    TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_a(path), hash_alg, hash_out, hash_cap, hash_len);
+
+    if (!path || !hash_len)
+        return E_POINTER;
+
+    len = MultiByteToWideChar(CP_ACP, 0, path, -1, NULL, 0);
+    if (!len)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    path_w = malloc(len * sizeof(WCHAR));
+    if (!path_w)
+        return E_OUTOFMEMORY;
+
+    MultiByteToWideChar(CP_ACP, 0, path, -1, path_w, len);
+    hr = GetHashFromFileW(path_w, hash_alg, hash_out, hash_cap, hash_len);
+    free(path_w);
+    return hr;
+}
+
+HRESULT WINAPI GetHashFromAssemblyFileW(LPCWSTR path, unsigned int *hash_alg,
+                                        BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_w(path), hash_alg, hash_out, hash_cap, hash_len);
+    return GetHashFromFileW(path, hash_alg, hash_out, hash_cap, hash_len);
+}
+
+HRESULT WINAPI GetHashFromAssemblyFile(LPCSTR path, unsigned int *hash_alg,
+                                       BYTE *hash_out, DWORD hash_cap, DWORD *hash_len)
+{
+    TRACE("(%s, %p, %p, %lu, %p)\n", debugstr_a(path), hash_alg, hash_out, hash_cap, hash_len);
+    return GetHashFromFile(path, hash_alg, hash_out, hash_cap, hash_len);
+}
+
+HRESULT WINAPI GetHostConfigurationFile(LPWSTR buffer, DWORD *length)
+{
+    TRACE("(%p, %p)\n", buffer, length);
+    if (length)
+        *length = 0;
+    return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+}
+
+HRESULT WINAPI GetMetaDataInternalInterface(void *data, ULONG size, DWORD flags, REFIID riid, void **ppv)
+{
+    FIXME("(%p, %lu, %#lx, %s, %p): stub\n", data, size, flags, debugstr_guid(riid), ppv);
+    if (ppv)
+        *ppv = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetMetaDataInternalInterfaceFromPublic(void *pub, REFIID riid, void **ppv)
+{
+    FIXME("(%p, %s, %p): stub\n", pub, debugstr_guid(riid), ppv);
+    if (ppv)
+        *ppv = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetMetaDataPublicInterfaceFromInternal(void *internal, REFIID riid, void **ppv)
+{
+    FIXME("(%p, %s, %p): stub\n", internal, debugstr_guid(riid), ppv);
+    if (ppv)
+        *ppv = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetPermissionRequests(LPCWSTR filename, BYTE **minimal, DWORD *minimal_len,
+                                     BYTE **optional, DWORD *optional_len,
+                                     BYTE **refused, DWORD *refused_len)
+{
+    FIXME("(%s, %p, %p, %p, %p, %p, %p): stub\n", debugstr_w(filename),
+          minimal, minimal_len, optional, optional_len, refused, refused_len);
+    if (minimal) *minimal = NULL;
+    if (minimal_len) *minimal_len = 0;
+    if (optional) *optional = NULL;
+    if (optional_len) *optional_len = 0;
+    if (refused) *refused = NULL;
+    if (refused_len) *refused_len = 0;
+    return E_NOTIMPL;
+}
+
+void *WINAPI GetPrivateContextsPerfCounters(void)
+{
+    TRACE("()\n");
+    return NULL;
+}
+
+HANDLE WINAPI GetProcessExecutableHeap(void)
+{
+    HANDLE heap;
+
+    TRACE("()\n");
+
+    if (!executable_heap)
+    {
+        heap = HeapCreate(HEAP_CREATE_ENABLE_EXECUTE, 0, 0);
+        if (heap && InterlockedCompareExchangePointer(&executable_heap, heap, NULL))
+            HeapDestroy(heap);
+    }
+    return executable_heap ? executable_heap : GetProcessHeap();
+}
+
+HRESULT WINAPI GetRequestedRuntimeVersionForCLSID(REFCLSID rclsid, LPWSTR version, DWORD cch_buffer,
+                                                  DWORD *length, DWORD resolution_flags)
+{
+    TRACE("(%s, %p, %lu, %p, %#lx)\n", debugstr_guid(rclsid), version, cch_buffer, length, resolution_flags);
+    return GetCORVersion(version, cch_buffer, length);
+}
+
+DWORD WINAPI GetStartupFlags(void)
+{
+    TRACE("()\n");
+    return 0;
+}
+
+HRESULT WINAPI GetXMLElement(void *unk, void **out)
+{
+    FIXME("(%p, %p): stub\n", unk, out);
+    if (out)
+        *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetXMLElementAttribute(void *unk, LPCWSTR name, LPWSTR buf, DWORD len)
+{
+    FIXME("(%p, %s, %p, %lu): stub\n", unk, debugstr_w(name), buf, len);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetXMLObject(void **out)
+{
+    FIXME("(%p): stub\n", out);
+    if (out)
+        *out = NULL;
+    return E_NOTIMPL;
+}
+
+void *WINAPI IEE(void)
+{
+    FIXME("(): stub\n");
+    return NULL;
+}
+
+HRESULT WINAPI LoadLibraryWithPolicyShim(LPCWSTR dll_name, LPCWSTR version, BOOL safe_mode, HMODULE *mod)
+{
+    TRACE("(%s, %s, %d, %p)\n", debugstr_w(dll_name), debugstr_w(version), safe_mode, mod);
+    return LoadLibraryShim(dll_name, version, NULL, mod);
+}
+
+void WINAPI LogHelp_LogAssert(LPCSTR file, int line, LPCSTR expr)
+{
+    WARN("CLR assert failed at %s:%d: %s\n", debugstr_a(file), line, debugstr_a(expr));
+}
+
+BOOL WINAPI LogHelp_NoGuiOnAssert(void)
+{
+    TRACE("()\n");
+    return TRUE;
+}
+
+void WINAPI LogHelp_TerminateOnAssert(void)
+{
+    TRACE("()\n");
+}
+
+HRESULT WINAPI MetaDataGetDispenser(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    IUnknown *unk;
+    HRESULT hr;
+
+    TRACE("(%s, %s, %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+
+    *ppv = NULL;
+    hr = MetaDataDispenser_CreateInstance(&unk);
+    if (SUCCEEDED(hr))
+    {
+        hr = IUnknown_QueryInterface(unk, riid, ppv);
+        IUnknown_Release(unk);
+    }
+    return hr;
+}
+
+HRESULT WINAPI RunDll32ShimW(HWND hwnd, HINSTANCE hinst, LPCWSTR cmdline, int cmdshow)
+{
+    FIXME("(%p, %p, %s, %d): stub\n", hwnd, hinst, debugstr_w(cmdline), cmdshow);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI RuntimeOpenImage(LPCWSTR filename, HANDLE *image)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(filename), image);
+    if (image)
+        *image = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI RuntimeOSHandle(HANDLE image, HMODULE *module)
+{
+    FIXME("(%p, %p): stub\n", image, module);
+    if (module)
+        *module = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI RuntimeReleaseHandle(HANDLE image)
+{
+    FIXME("(%p): stub\n", image);
+    return S_OK;
+}
+
+BOOLEAN WINAPI StrongNameCompareAssemblies(LPCWSTR assembly1, LPCWSTR assembly2, DWORD *result)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_w(assembly1), debugstr_w(assembly2), result);
+    if (result)
+        *result = 0;
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+DWORD WINAPI StrongNameErrorInfo(void)
+{
+    if (strongname_error_tls_index == TLS_OUT_OF_INDEXES)
+        return S_OK;
+    return (DWORD)(ULONG_PTR)TlsGetValue(strongname_error_tls_index);
+}
+
+void WINAPI StrongNameFreeBuffer(BYTE *memory)
+{
+    TRACE("(%p)\n", memory);
+    free(memory);
+}
+
+BOOLEAN WINAPI StrongNameGetBlob(LPCWSTR filepath, BYTE *blob, DWORD *blob_len)
+{
+    FIXME("(%s, %p, %p): stub\n", debugstr_w(filepath), blob, blob_len);
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameGetBlobFromImage(BYTE *base, DWORD length, BYTE *blob, DWORD *blob_len)
+{
+    FIXME("(%p, %lu, %p, %p): stub\n", base, length, blob, blob_len);
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameGetPublicKey(LPCWSTR key_container, BYTE *key_blob, ULONG key_blob_len,
+                                      BYTE **public_key_blob, ULONG *public_key_blob_len)
+{
+    FIXME("(%s, %p, %lu, %p, %p): stub\n", debugstr_w(key_container), key_blob, key_blob_len,
+          public_key_blob, public_key_blob_len);
+    if (public_key_blob) *public_key_blob = NULL;
+    if (public_key_blob_len) *public_key_blob_len = 0;
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameHashSize(ULONG hash_alg, DWORD *size)
+{
+    TRACE("(%#lx, %p)\n", hash_alg, size);
+
+    if (!size)
+    {
+        set_strongname_error(E_POINTER);
+        return FALSE;
+    }
+
+    switch (hash_alg)
+    {
+    case 0:
+    case CALG_SHA1:
+        *size = 20;
+        break;
+    case CALG_MD5:
+        *size = 16;
+        break;
+    case CALG_SHA_256:
+        *size = 32;
+        break;
+    case CALG_SHA_384:
+        *size = 48;
+        break;
+    case CALG_SHA_512:
+        *size = 64;
+        break;
+    default:
+        set_strongname_error(E_INVALIDARG);
+        return FALSE;
+    }
+
+    set_strongname_error(S_OK);
+    return TRUE;
+}
+
+BOOLEAN WINAPI StrongNameKeyDelete(LPCWSTR key_container)
+{
+    FIXME("(%s): stub\n", debugstr_w(key_container));
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameKeyGenEx(LPCWSTR key_container, DWORD flags, DWORD key_size,
+                                  BYTE **key_blob, ULONG *key_blob_len)
+{
+    FIXME("(%s, %#lx, %lu, %p, %p): stub\n", debugstr_w(key_container), flags, key_size,
+          key_blob, key_blob_len);
+    if (key_blob) *key_blob = NULL;
+    if (key_blob_len) *key_blob_len = 0;
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameKeyGen(LPCWSTR key_container, DWORD flags, BYTE **key_blob, ULONG *key_blob_len)
+{
+    return StrongNameKeyGenEx(key_container, flags, 1024, key_blob, key_blob_len);
+}
+
+BOOLEAN WINAPI StrongNameKeyInstall(LPCWSTR key_container, BYTE *key_blob, ULONG key_blob_len)
+{
+    FIXME("(%s, %p, %lu): stub\n", debugstr_w(key_container), key_blob, key_blob_len);
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameSignatureGenerationEx(LPCWSTR filepath, LPCWSTR key_container,
+                                               BYTE *key_blob, ULONG key_blob_len,
+                                               BYTE **sig_blob, ULONG *sig_blob_len, DWORD flags)
+{
+    FIXME("(%s, %s, %p, %lu, %p, %p, %#lx): stub\n", debugstr_w(filepath), debugstr_w(key_container),
+          key_blob, key_blob_len, sig_blob, sig_blob_len, flags);
+    if (sig_blob) *sig_blob = NULL;
+    if (sig_blob_len) *sig_blob_len = 0;
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameSignatureGeneration(LPCWSTR filepath, LPCWSTR key_container,
+                                             BYTE *key_blob, ULONG key_blob_len,
+                                             BYTE **sig_blob, ULONG *sig_blob_len)
+{
+    return StrongNameSignatureGenerationEx(filepath, key_container, key_blob, key_blob_len,
+                                           sig_blob, sig_blob_len, 0);
+}
+
+BOOLEAN WINAPI StrongNameSignatureSize(BYTE *public_key_blob, ULONG public_key_blob_len, DWORD *size)
+{
+    TRACE("(%p, %lu, %p)\n", public_key_blob, public_key_blob_len, size);
+
+    if (!public_key_blob || !size)
+    {
+        set_strongname_error(E_POINTER);
+        return FALSE;
+    }
+
+    if (public_key_blob_len < 12 + sizeof(PUBLICKEYSTRUC) + sizeof(RSAPUBKEY))
+    {
+        set_strongname_error(E_INVALIDARG);
+        return FALSE;
+    }
+
+    {
+        const RSAPUBKEY *rsa = (const RSAPUBKEY *)(public_key_blob + 12 + sizeof(PUBLICKEYSTRUC));
+        *size = rsa->bitlen / 8;
+    }
+    set_strongname_error(S_OK);
+    return TRUE;
+}
+
+BOOLEAN WINAPI StrongNameSignatureVerificationFromImage(BYTE *base, DWORD length, DWORD in_flags, DWORD *out_flags)
+{
+    FIXME("(%p, %lu, %#lx, %p): stub\n", base, length, in_flags, out_flags);
+    if (out_flags)
+        *out_flags = 0;
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameTokenFromAssemblyEx(LPCWSTR filepath, BYTE **token, ULONG *token_len,
+                                             BYTE **public_key_blob, ULONG *public_key_blob_len)
+{
+    FIXME("(%s, %p, %p, %p, %p): stub\n", debugstr_w(filepath), token, token_len,
+          public_key_blob, public_key_blob_len);
+    if (token) *token = NULL;
+    if (token_len) *token_len = 0;
+    if (public_key_blob) *public_key_blob = NULL;
+    if (public_key_blob_len) *public_key_blob_len = 0;
+    set_strongname_error(E_NOTIMPL);
+    return FALSE;
+}
+
+BOOLEAN WINAPI StrongNameTokenFromPublicKey(BYTE *public_key_blob, ULONG public_key_blob_len,
+                                            BYTE **token, ULONG *token_len)
+{
+    BYTE sha1[20];
+    unsigned int alg = CALG_SHA1;
+    DWORD hash_len = sizeof(sha1);
+    BYTE *out;
+    HRESULT hr;
+    int i;
+
+    TRACE("(%p, %lu, %p, %p)\n", public_key_blob, public_key_blob_len, token, token_len);
+
+    if (!public_key_blob || !token || !token_len)
+    {
+        set_strongname_error(E_POINTER);
+        return FALSE;
+    }
+
+    hr = compute_crypto_hash(public_key_blob, public_key_blob_len, &alg, sha1, sizeof(sha1), &hash_len);
+    if (FAILED(hr) || hash_len < 8)
+    {
+        set_strongname_error(FAILED(hr) ? hr : E_FAIL);
+        return FALSE;
+    }
+
+    out = malloc(8);
+    if (!out)
+    {
+        set_strongname_error(E_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    for (i = 0; i < 8; i++)
+        out[i] = sha1[hash_len - 1 - i];
+
+    *token = out;
+    *token_len = 8;
+    set_strongname_error(S_OK);
+    return TRUE;
+}
+
+HRESULT WINAPI TranslateSecurityAttributes(void *sec_attr, BYTE *orig_blob, DWORD orig_len,
+                                           BYTE **translated, DWORD *translated_len, DWORD *flags)
+{
+    FIXME("(%p, %p, %lu, %p, %p, %p): stub\n", sec_attr, orig_blob, orig_len,
+          translated, translated_len, flags);
+    if (translated) *translated = NULL;
+    if (translated_len) *translated_len = 0;
+    if (flags) *flags = 0;
+    return E_NOTIMPL;
 }
