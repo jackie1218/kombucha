@@ -4210,3 +4210,8 @@ BOOL WINAPI InitializePrintProvidor(LPPRINTPROVIDOR pPrintProvidor,
 
     return TRUE;
 }
+
+const PRINTPROVIDOR *localspl_get_backend(void)
+{
+    return &backend;
+}
