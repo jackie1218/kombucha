@@ -1,9 +1,10 @@
 MODULE      = spoolss.dll
 IMPORTLIB   = spoolss
-IMPORTS     = winspool
+IMPORTS     = winspool advapi32
 
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
+	notify.c \
 	router.c \
 	spoolss_main.c
