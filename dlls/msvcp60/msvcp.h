@@ -468,6 +468,7 @@ void init_locale(void*);
 void init_io(void*);
 void free_io(void);
 void init_misc(void*);
+void init_msvcp60_extra(void*);
 
 /* class complex<float> */
 typedef struct {
