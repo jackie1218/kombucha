@@ -17,34 +17,44 @@ SOURCES = \
 	appmodel.c \
 	atom.c \
 	crypt.c \
+	csr.c \
 	debugbuffer.c \
 	env.c \
 	error.c \
 	exception.c \
+	feature.c \
 	handletable.c \
+	hashtable.c \
 	heap.c \
 	large_int.c \
 	loader.c \
 	locale.c \
 	math.c \
+	memutils.c \
 	misc.c \
+	mui_ext.c \
 	path.c \
 	printf.c \
 	process.c \
+	pss.c \
 	reg.c \
 	relay.c \
 	resource.c \
 	rtl.c \
 	rtlbitmap.c \
+	rtlext.c \
 	rtlstr.c \
+	rxact.c \
 	sec.c \
 	signal_arm.c \
 	signal_arm64.c \
 	signal_arm64ec.c \
 	signal_i386.c \
 	signal_x86_64.c \
+	sqm.c \
 	string.c \
 	sync.c \
+	sync_ext.c \
 	thread.c \
 	threadpool.c \
 	time.c \
@@ -72,7 +82,8 @@ SOURCES = \
 	unix/virtual.c \
 	unwind.c \
 	version.c \
-	wcstring.c
+	wcstring.c \
+	wnf.c
 
 EXTRA_OBJS = unix/version.o
 

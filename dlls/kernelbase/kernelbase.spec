@@ -7,7 +7,7 @@
 @ stdcall AccessCheckByTypeResultListAndAuditAlarmW(wstr ptr wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
 @ stdcall AcquireSRWLockExclusive(ptr) ntdll.RtlAcquireSRWLockExclusive
 @ stdcall AcquireSRWLockShared(ptr) ntdll.RtlAcquireSRWLockShared
-# @ stub AcquireStateLock
+@ stdcall AcquireStateLock(ptr long long)
 @ stdcall ActivateActCtx(ptr ptr)
 @ stdcall AddAccessAllowedAce(ptr long long ptr)
 @ stdcall AddAccessAllowedAceEx(ptr long long long ptr)
@@ -52,24 +52,24 @@
 @ stdcall AppPolicyGetThreadInitializationType(ptr ptr)
 @ stdcall AppPolicyGetWindowingModel(ptr ptr)
 @ stdcall AppXFreeMemory(ptr)
-# @ stub AppXGetApplicationData
-# @ stub AppXGetDevelopmentMode
+@ stdcall AppXGetApplicationData(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall AppXGetDevelopmentMode(ptr ptr)
 @ stdcall AppXGetOSMaxVersionTested(wstr ptr)
 @ stdcall AppXGetOSMinVersion(wstr ptr)
-# @ stub AppXGetPackageCapabilities
-# @ stub AppXGetPackageSid
-# @ stub AppXLookupDisplayName
-# @ stub AppXLookupMoniker
-# @ stub AppXPostSuccessExtension
-# @ stub AppXPreCreationExtension
-# @ stub AppXReleaseAppXContext
-# @ stub AppXUpdatePackageCapabilities
-# @ stub ApplicationUserModelIdFromProductId
+@ stdcall AppXGetPackageCapabilities(ptr ptr ptr ptr)
+@ stdcall AppXGetPackageSid(ptr ptr)
+@ stdcall AppXLookupDisplayName(ptr ptr)
+@ stdcall AppXLookupMoniker(ptr ptr)
+@ stdcall AppXPostSuccessExtension(ptr ptr)
+@ stdcall AppXPreCreationExtension(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall AppXReleaseAppXContext(ptr)
+@ stdcall AppXUpdatePackageCapabilities(ptr ptr ptr ptr)
+@ stdcall ApplicationUserModelIdFromProductId(ptr ptr ptr)
 @ stdcall AreAllAccessesGranted(long long)
 @ stdcall AreAnyAccessesGranted(long long)
 @ stdcall AreFileApisANSI()
-# @ stub AreThereVisibleLogoffScriptsInternal
-# @ stub AreThereVisibleShutdownScriptsInternal
+@ stdcall AreThereVisibleLogoffScriptsInternal(ptr)
+@ stdcall AreThereVisibleShutdownScriptsInternal(ptr)
 @ stdcall AttachConsole(long)
 @ stdcall BaseCheckAppcompatCache(wstr long wstr ptr)
 @ stdcall BaseCheckAppcompatCacheEx(wstr long wstr long ptr ptr ptr ptr ptr)
@@ -79,7 +79,7 @@
 @ stdcall BaseDumpAppcompatCache()
 @ stdcall BaseFlushAppcompatCache()
 @ stdcall BaseFormatObjectAttributes(ptr ptr ptr ptr)
-# @ stub BaseFreeAppCompatDataForProcess
+@ stdcall BaseFreeAppCompatDataForProcess(ptr)
 @ stdcall BaseGetNamedObjectDirectory(ptr)
 @ stub BaseGetProcessDllPath
 @ stub BaseGetProcessExePath
@@ -88,21 +88,21 @@
 @ stub BaseInvalidateProcessSearchPathCache
 @ stdcall BaseIsAppcompatInfrastructureDisabled()
 @ stdcall BaseMarkFileForDelete(long long)
-# @ stub BaseReadAppCompatDataForProcess
+@ stdcall BaseReadAppCompatDataForProcess(ptr ptr ptr)
 @ stub BaseReleaseProcessDllPath
 @ stub BaseReleaseProcessExePath
 @ stdcall BaseUpdateAppcompatCache(wstr long long)
-# @ stub BasepAdjustObjectAttributesForPrivateNamespace
-# @ stub BasepCopyFileCallback
-# @ stub BasepCopyFileExW
-# @ stub BasepNotifyTrackingService
+@ stdcall BasepAdjustObjectAttributesForPrivateNamespace(ptr)
+@ stdcall BasepCopyFileCallback(ptr ptr)
+@ stdcall BasepCopyFileExW(wstr wstr ptr ptr ptr long long ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepNotifyTrackingService(ptr ptr ptr ptr)
 @ stdcall Beep(long long)
 @ stub BemCopyReference
 @ stub BemCreateContractFrom
 @ stub BemCreateReference
 @ stub BemFreeContract
 @ stub BemFreeReference
-# @ stub CLOSE_LOCAL_HANDLE_INTERNAL
+@ stdcall CLOSE_LOCAL_HANDLE_INTERNAL(ptr ptr)
 @ stdcall CallNamedPipeW(wstr ptr long ptr long ptr long)
 @ stdcall CallbackMayRunLong(ptr)
 @ stdcall CancelIo(long)
@@ -126,9 +126,9 @@
 @ stdcall CharUpperBuffA(str long)
 @ stdcall CharUpperBuffW(wstr long)
 @ stdcall CharUpperW(wstr)
-# @ stub CheckAllowDecryptedRemoteDestinationPolicy
+@ stdcall CheckAllowDecryptedRemoteDestinationPolicy()
 @ stdcall CheckGroupPolicyEnabled(wstr long)
-# @ stub CheckIfStateChangeNotificationExists
+@ stdcall CheckIfStateChangeNotificationExists(ptr ptr)
 @ stdcall CheckRemoteDebuggerPresent(long ptr)
 @ stdcall CheckTokenCapability(long ptr ptr)
 @ stdcall CheckTokenMembership(long ptr ptr)
@@ -143,10 +143,10 @@
 @ stdcall ClosePrivateNamespace(long long)
 @ stdcall ClosePseudoConsole(ptr)
 @ stdcall CloseState(long)
-# @ stub CloseStateAtom
-# @ stub CloseStateChangeNotification
-# @ stub CloseStateContainer
-# @ stub CloseStateLock
+@ stdcall CloseStateAtom(ptr)
+@ stdcall CloseStateChangeNotification(ptr)
+@ stdcall CloseStateContainer(ptr)
+@ stdcall CloseStateLock(ptr)
 @ stdcall CloseThreadpool(ptr) ntdll.TpReleasePool
 @ stdcall CloseThreadpoolCleanupGroup(ptr) ntdll.TpReleaseCleanupGroup
 @ stdcall CloseThreadpoolCleanupGroupMembers(ptr long ptr) ntdll.TpReleaseCleanupGroupMembers
@@ -154,7 +154,7 @@
 @ stdcall CloseThreadpoolTimer(ptr) ntdll.TpReleaseTimer
 @ stdcall CloseThreadpoolWait(ptr) ntdll.TpReleaseWait
 @ stdcall CloseThreadpoolWork(ptr) ntdll.TpReleaseWork
-# @ stub CommitStateAtom
+@ stdcall CommitStateAtom(ptr ptr long)
 @ stdcall CompareFileTime(ptr ptr)
 @ stdcall CompareObjectHandles(ptr ptr)
 @ stdcall CompareStringA(long long str long str long)
@@ -177,7 +177,7 @@
 @ stdcall CopyFileW(wstr wstr long)
 @ stdcall -arch=x86_64 CopyMemoryNonTemporal(ptr ptr long) ntdll.RtlCopyMemoryNonTemporal
 @ stdcall CopySid(long ptr ptr)
-# @ stub CouldMultiUserAppsBehaviorBePossibleForPackage
+@ stdcall CouldMultiUserAppsBehaviorBePossibleForPackage(ptr ptr)
 @ stdcall CreateActCtxW(ptr)
 @ stdcall CreateAppContainerToken(long ptr ptr)
 @ stdcall CreateBoundaryDescriptorW(wstr long)
@@ -228,11 +228,11 @@
 @ stdcall CreateRestrictedToken(long long long ptr long ptr long ptr ptr)
 @ stdcall CreateSemaphoreExW(ptr long long wstr long long)
 @ stdcall CreateSemaphoreW(ptr long long wstr)
-# @ stub CreateStateAtom
-# @ stub CreateStateChangeNotification
-# @ stub CreateStateContainer
-# @ stub CreateStateLock
-# @ stub CreateStateSubcontainer
+@ stdcall CreateStateAtom()
+@ stdcall CreateStateChangeNotification(ptr)
+@ stdcall CreateStateContainer(ptr long ptr long)
+@ stdcall CreateStateLock(ptr)
+@ stdcall CreateStateSubcontainer(ptr ptr long)
 @ stdcall CreateSymbolicLinkW(wstr wstr long)
 @ stdcall CreateThread(ptr long ptr long long ptr)
 @ stdcall CreateThreadpool(ptr)
@@ -247,7 +247,7 @@
 @ stdcall CreateWaitableTimerW(ptr long wstr)
 @ stdcall CreateWellKnownSid(long ptr ptr ptr)
 @ stdcall CtrlRoutine(ptr)
-# @ stub CveEventWrite
+@ stdcall CveEventWrite(ptr ptr)
 @ stdcall DeactivateActCtx(long long)
 @ stdcall DeriveCapabilitySidsFromName(ptr ptr ptr ptr ptr)
 @ stdcall DebugActiveProcess(long)
@@ -258,7 +258,7 @@
 @ stdcall DecodeSystemPointer(ptr) ntdll.RtlDecodeSystemPointer
 @ stdcall DefineDosDeviceW(long wstr wstr)
 @ stdcall DelayLoadFailureHook(str str)
-# @ stub DelayLoadFailureHookLookup
+@ stdcall DelayLoadFailureHookLookup(str str ptr)
 @ stdcall DeleteAce(ptr long)
 @ stdcall DeleteBoundaryDescriptor(ptr)
 @ stdcall DeleteCriticalSection(ptr) ntdll.RtlDeleteCriticalSection
@@ -267,9 +267,9 @@
 @ stdcall DeleteFileFromAppW(wstr)
 @ stdcall DeleteFileW(wstr)
 @ stdcall DeleteProcThreadAttributeList(ptr)
-# @ stub DeleteStateAtomValue
-# @ stub DeleteStateContainer
-# @ stub DeleteStateContainerValue
+@ stdcall DeleteStateAtomValue(ptr ptr)
+@ stdcall DeleteStateContainer(ptr ptr)
+@ stdcall DeleteStateContainerValue(ptr ptr)
 @ stdcall DeleteSynchronizationBarrier(ptr)
 @ stdcall DeleteTimerQueueEx(long long)
 @ stdcall DeleteTimerQueueTimer(long long long)
@@ -282,26 +282,26 @@
 @ stdcall DiscardVirtualMemory(ptr long)
 @ stdcall DisconnectNamedPipe(long)
 @ stdcall DnsHostnameToComputerNameExW(wstr ptr ptr)
-# @ stub DsBindWithSpnExW
-# @ stub DsCrackNamesW
-# @ stub DsFreeDomainControllerInfoW
-# @ stub DsFreeNameResultW
-# @ stub DsFreeNgcKey
-# @ stub DsFreePasswordCredentials
-# @ stub DsGetDomainControllerInfoW
-# @ stub DsMakePasswordCredentialsW
-# @ stub DsReadNgcKeyW
-# @ stub DsUnBindW
-# @ stub DsWriteNgcKeyW
+@ stdcall DsBindWithSpnExW(wstr wstr ptr wstr long ptr)
+@ stdcall DsCrackNamesW(ptr long long long long ptr ptr)
+@ stdcall DsFreeDomainControllerInfoW(long long ptr)
+@ stdcall DsFreeNameResultW(ptr)
+@ stdcall DsFreeNgcKey(ptr)
+@ stdcall DsFreePasswordCredentials(ptr)
+@ stdcall DsGetDomainControllerInfoW(ptr wstr long ptr ptr)
+@ stdcall DsMakePasswordCredentialsW(wstr wstr wstr ptr)
+@ stdcall DsReadNgcKeyW(ptr wstr ptr ptr)
+@ stdcall DsUnBindW(ptr)
+@ stdcall DsWriteNgcKeyW(ptr wstr ptr long)
 @ stdcall DuplicateHandle(long long long ptr long long long)
-# @ stub DuplicateStateContainerHandle
+@ stdcall DuplicateStateContainerHandle(ptr)
 @ stdcall DuplicateToken(long long ptr)
 @ stdcall DuplicateTokenEx(long long ptr long long ptr)
 @ stdcall EmptyWorkingSet(long)
 @ stdcall EncodePointer(ptr) ntdll.RtlEncodePointer
 @ stdcall EncodeRemotePointer(long ptr ptr)
 @ stdcall EncodeSystemPointer(ptr) ntdll.RtlEncodeSystemPointer
-# @ stub EnterCriticalPolicySectionInternal
+@ stdcall EnterCriticalPolicySectionInternal(long)
 @ stdcall EnterCriticalSection(ptr) ntdll.RtlEnterCriticalSection
 @ stdcall EnterSynchronizationBarrier(ptr long)
 @ stdcall EnumCalendarInfoExEx(ptr wstr long wstr long long)
@@ -335,8 +335,8 @@
 @ stdcall EnumTimeFormatsEx(ptr wstr long long)
 @ stdcall EnumTimeFormatsW(ptr long long)
 @ stdcall EnumUILanguagesW(ptr long long)
-# @ stub EnumerateStateAtomValues
-# @ stub EnumerateStateContainerItems
+@ stdcall EnumerateStateAtomValues(ptr ptr ptr)
+@ stdcall EnumerateStateContainerItems(ptr long ptr ptr)
 @ stdcall EqualDomainSid(ptr ptr ptr)
 @ stdcall EqualPrefixSid(ptr ptr)
 @ stdcall EqualSid(ptr ptr)
@@ -402,15 +402,15 @@
 @ stdcall FlushProcessWriteBuffers() ntdll.NtFlushProcessWriteBuffers
 @ stdcall FlushViewOfFile(ptr long)
 @ stdcall FoldStringW(long wstr long ptr long)
-# @ stub ForceSyncFgPolicyInternal
+@ stdcall ForceSyncFgPolicyInternal(wstr)
 @ stdcall FormatApplicationUserModelId(wstr wstr ptr ptr)
 @ stdcall FormatMessageA(long ptr long long ptr long ptr)
 @ stdcall FormatMessageW(long ptr long long ptr long ptr)
 @ stdcall FreeConsole()
 @ stdcall FreeEnvironmentStringsA(ptr) FreeEnvironmentStringsW
 @ stdcall FreeEnvironmentStringsW(ptr)
-# @ stub FreeGPOListInternalA
-# @ stub FreeGPOListInternalW
+@ stdcall FreeGPOListInternalA(ptr)
+@ stdcall FreeGPOListInternalW(ptr)
 @ stdcall FreeLibrary(long)
 @ stdcall FreeLibraryAndExitThread(long long)
 @ stdcall FreeLibraryWhenCallbackReturns(ptr ptr) ntdll.TpCallbackUnloadDllOnCompletion
@@ -418,24 +418,24 @@
 @ stdcall FreeSid(ptr)
 @ stdcall FreeUserPhysicalPages(long ptr ptr)
 @ stdcall GenerateConsoleCtrlEvent(long long)
-# @ stub GenerateGPNotificationInternal
+@ stdcall GenerateGPNotificationInternal(long wstr long)
 @ stdcall GetACP()
 @ stdcall GetAcceptLanguagesA(ptr ptr)
 @ stdcall GetAcceptLanguagesW(ptr ptr)
 @ stdcall GetAce(ptr long ptr)
 @ stdcall GetAclInformation(ptr ptr long long)
-# @ stub GetAdjustObjectAttributesForPrivateNamespaceRoutine
-# @ stub GetAlternatePackageRoots
+@ stdcall GetAdjustObjectAttributesForPrivateNamespaceRoutine()
+@ stdcall GetAlternatePackageRoots(ptr ptr)
 @ stdcall GetAppContainerAce(ptr long ptr ptr)
 @ stdcall GetAppContainerNamedObjectPath(long ptr long ptr ptr)
-# @ stub GetAppDataFolder
+@ stdcall GetAppDataFolder(ptr ptr ptr)
 @ stdcall GetAppModelVersion(ptr)
 @ stdcall GetApplicationRecoveryCallback(long ptr ptr ptr ptr)
 @ stdcall GetApplicationRestartSettings(long ptr ptr ptr)
 @ stdcall GetApplicationUserModelId(ptr ptr ptr)
 @ stdcall GetApplicationUserModelIdFromToken(long ptr ptr)
-# @ stub GetAppliedGPOListInternalA
-# @ stub GetAppliedGPOListInternalW
+@ stdcall GetAppliedGPOListInternalA(long str ptr ptr ptr)
+@ stdcall GetAppliedGPOListInternalW(long wstr ptr ptr ptr)
 @ stdcall GetCPFileNameFromRegistry(long ptr long)
 @ stdcall -fastcall GetCPHashNode(long ptr)
 @ stdcall GetCPInfo(long ptr)
@@ -495,8 +495,8 @@
 @ stdcall GetCurrentDirectoryA(long ptr)
 @ stdcall GetCurrentDirectoryW(long ptr)
 @ stdcall GetCurrentPackageApplicationContext(long ptr ptr)
-# @ stub GetCurrentPackageApplicationResourcesContext
-# @ stub GetCurrentPackageContext
+@ stdcall GetCurrentPackageApplicationResourcesContext(long long ptr)
+@ stdcall GetCurrentPackageContext(long long ptr)
 @ stdcall GetCurrentPackageFamilyName(ptr ptr)
 @ stdcall GetCurrentPackageFullName(ptr ptr)
 @ stdcall GetCurrentPackageId(ptr ptr)
@@ -504,13 +504,13 @@
 @ stdcall GetCurrentPackageInfo2(long long ptr ptr ptr)
 @ stdcall GetCurrentPackagePath(ptr ptr)
 @ stdcall GetCurrentPackagePath2(long ptr ptr)
-# @ stub GetCurrentPackageResourcesContext
-# @ stub GetCurrentPackageSecurityContext
+@ stdcall GetCurrentPackageResourcesContext(long long ptr)
+@ stdcall GetCurrentPackageSecurityContext(long ptr)
 @ stdcall -norelay GetCurrentProcess() kernelbase_GetCurrentProcess
 @ stdcall -norelay GetCurrentProcessId() kernelbase_GetCurrentProcessId
 @ stdcall GetCurrentProcessorNumber() ntdll.NtGetCurrentProcessorNumber
 @ stdcall GetCurrentProcessorNumberEx(ptr) ntdll.RtlGetCurrentProcessorNumberEx
-# @ stub GetCurrentTargetPlatformContext
+@ stdcall GetCurrentTargetPlatformContext(long ptr)
 @ stdcall -norelay GetCurrentThread() kernelbase_GetCurrentThread
 @ stdcall -norelay GetCurrentThreadId() kernelbase_GetCurrentThreadId
 @ stdcall GetCurrentThreadStackLimits(ptr ptr)
@@ -532,9 +532,9 @@
 @ stdcall GetDurationFormatEx(wstr long ptr int64 wstr ptr long)
 @ stdcall GetDynamicTimeZoneInformation(ptr)
 @ stdcall GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr)
-# @ stub GetEffectivePackageStatusForUser
-# @ stub GetEightBitStringToUnicodeSizeRoutine
-# @ stub GetEightBitStringToUnicodeStringRoutine
+@ stdcall GetEffectivePackageStatusForUser(ptr ptr ptr)
+@ stdcall GetEightBitStringToUnicodeSizeRoutine()
+@ stdcall GetEightBitStringToUnicodeStringRoutine()
 @ stdcall -ret64 -arch=i386,x86_64 GetEnabledXStateFeatures()
 @ stdcall GetEnvironmentStrings() GetEnvironmentStringsA
 @ stdcall GetEnvironmentStringsA()
@@ -574,14 +574,14 @@
 @ stdcall GetFinalPathNameByHandleW(long ptr long long)
 @ stdcall GetFullPathNameA(str long ptr ptr)
 @ stdcall GetFullPathNameW(wstr long ptr ptr)
-# @ stub GetGPOListInternalA
-# @ stub GetGPOListInternalW
+@ stdcall GetGPOListInternalA(ptr str str str long ptr)
+@ stdcall GetGPOListInternalW(ptr wstr wstr wstr long ptr)
 @ stdcall GetGeoInfoW(long long ptr long long)
 @ stdcall GetGeoInfoEx(ptr long ptr long)
 @ stdcall GetHandleInformation(long ptr)
-# @ stub GetHivePath
+@ stdcall GetHivePath(ptr long ptr ptr)
 @ stdcall GetIntegratedDisplaySize(ptr)
-# @ stub GetIsEdpEnabled
+@ stdcall GetIsEdpEnabled()
 @ stdcall GetKernelObjectSecurity(long long ptr long ptr)
 @ stdcall GetLargePageMinimum()
 @ stdcall GetLargestConsoleWindowSize(long)
@@ -621,7 +621,7 @@
 @ stdcall GetNamedPipeHandleStateW(long ptr ptr ptr ptr ptr long)
 @ stdcall GetNamedPipeInfo(long ptr ptr ptr ptr)
 @ stdcall GetNativeSystemInfo(ptr)
-# @ stub GetNextFgPolicyRefreshInfoInternal
+@ stdcall GetNextFgPolicyRefreshInfoInternal(wstr ptr)
 @ stdcall GetNumaHighestNodeNumber(ptr)
 @ stdcall GetNumaNodeProcessorMaskEx(long ptr)
 @ stdcall GetNumaProximityNodeEx(long ptr)
@@ -634,12 +634,12 @@
 @ stdcall GetOsSafeBootMode(ptr)
 @ stdcall GetOverlappedResult(long ptr ptr long)
 @ stdcall GetOverlappedResultEx(long ptr ptr long long)
-# @ stub GetPackageApplicationContext
+@ stdcall GetPackageApplicationContext(ptr long long ptr)
 @ stdcall GetPackageApplicationIds(ptr ptr ptr ptr)
-# @ stub GetPackageApplicationProperty
-# @ stub GetPackageApplicationPropertyString
-# @ stub GetPackageApplicationResourcesContext
-# @ stub GetPackageContext
+@ stdcall GetPackageApplicationProperty(ptr long ptr ptr)
+@ stdcall GetPackageApplicationPropertyString(ptr long ptr ptr)
+@ stdcall GetPackageApplicationResourcesContext(ptr long long ptr)
+@ stdcall GetPackageContext(ptr long long ptr)
 @ stdcall GetPackageFamilyName(ptr ptr ptr)
 @ stdcall GetPackageFamilyNameFromToken(long ptr ptr)
 @ stdcall GetPackageFullName(ptr ptr ptr)
@@ -652,21 +652,21 @@
 @ stdcall GetPackagePath(ptr long ptr ptr)
 @ stdcall GetPackagePathByFullName(wstr ptr ptr)
 @ stdcall GetPackagePathByFullName2(wstr long ptr ptr)
-# @ stub GetPackagePathOnVolume
-# @ stub GetPackageProperty
-# @ stub GetPackagePropertyString
-# @ stub GetPackageResourcesContext
-# @ stub GetPackageResourcesProperty
-# @ stub GetPackageSecurityContext
-# @ stub GetPackageSecurityProperty
+@ stdcall GetPackagePathOnVolume(ptr ptr ptr ptr)
+@ stdcall GetPackageProperty(ptr long ptr ptr)
+@ stdcall GetPackagePropertyString(ptr long ptr ptr)
+@ stdcall GetPackageResourcesContext(ptr long long ptr)
+@ stdcall GetPackageResourcesProperty(ptr long ptr ptr ptr)
+@ stdcall GetPackageSecurityContext(ptr long ptr)
+@ stdcall GetPackageSecurityProperty(ptr long ptr ptr)
 @ stdcall GetPackageStatus(wstr ptr)
 @ stdcall GetPackageStatusForUser(ptr wstr ptr)
-# @ stub GetPackageTargetPlatformProperty
-# @ stub GetPackageVolumeSisPath
+@ stdcall GetPackageTargetPlatformProperty(ptr long ptr ptr)
+@ stdcall GetPackageVolumeSisPath(ptr ptr ptr)
 @ stdcall GetPackagesByPackageFamily(wstr ptr ptr ptr ptr)
 @ stdcall GetPerformanceInfo(ptr long)
 @ stdcall GetPhysicallyInstalledSystemMemory(ptr)
-# @ stub GetPreviousFgPolicyRefreshInfoInternal
+@ stdcall GetPreviousFgPolicyRefreshInfoInternal(wstr ptr)
 @ stdcall GetPriorityClass(long)
 @ stdcall GetPrivateObjectSecurity(ptr long ptr long ptr)
 @ stdcall GetProcAddress(long str)
@@ -693,12 +693,12 @@
 @ stdcall GetProductInfo(long long long long ptr)
 @ stdcall GetPtrCalData(long ptr ptr long)
 @ stdcall GetPtrCalDataArray(long ptr long)
-# @ stub GetPublisherCacheFolder
-# @ stub GetPublisherRootFolder
+@ stdcall GetPublisherCacheFolder(ptr ptr ptr ptr)
+@ stdcall GetPublisherRootFolder(ptr ptr ptr)
 @ stdcall GetQueuedCompletionStatus(long ptr ptr ptr long)
 @ stdcall GetQueuedCompletionStatusEx(ptr ptr long ptr long long)
-# @ stub GetRegistryExtensionFlags
-# @ stub GetRoamingLastObservedChangeTime
+@ stdcall GetRegistryExtensionFlags(ptr)
+@ stdcall GetRoamingLastObservedChangeTime(ptr ptr)
 @ stdcall GetSecurityDescriptorControl(ptr ptr ptr)
 @ stdcall GetSecurityDescriptorDacl(ptr ptr ptr ptr)
 @ stdcall GetSecurityDescriptorGroup(ptr ptr ptr)
@@ -706,8 +706,8 @@
 @ stdcall GetSecurityDescriptorOwner(ptr ptr ptr)
 @ stdcall GetSecurityDescriptorRMControl(ptr ptr)
 @ stdcall GetSecurityDescriptorSacl(ptr ptr ptr ptr)
-# @ stub GetSerializedAtomBytes
-# @ stub GetSharedLocalFolder
+@ stdcall GetSerializedAtomBytes(ptr ptr ptr)
+@ stdcall GetSharedLocalFolder(ptr ptr ptr)
 @ stdcall GetShortPathNameW(wstr ptr long)
 @ stdcall GetSidIdentifierAuthority(ptr)
 @ stdcall GetSidLengthRequired(long)
@@ -716,12 +716,12 @@
 @ stdcall GetStagedPackageOrigin(wstr ptr)
 @ stdcall GetStagedPackagePathByFullName(wstr ptr ptr)
 @ stdcall GetStartupInfoW(ptr)
-# @ stub GetStateContainerDepth
+@ stdcall GetStateContainerDepth(ptr ptr)
 @ stdcall GetStateFolder(long long ptr ptr)
-# @ stub GetStateRootFolder
-# @ stub GetStateRootFolderBase
-# @ stub GetStateSettingsFolder
-# @ stub GetStateVersion
+@ stdcall GetStateRootFolder(ptr ptr ptr)
+@ stdcall GetStateRootFolderBase(ptr ptr ptr)
+@ stdcall GetStateSettingsFolder(ptr ptr ptr)
+@ stdcall GetStateVersion(ptr ptr ptr)
 @ stdcall GetStdHandle(long)
 @ stdcall GetStringScripts(long wstr long ptr long)
 @ stdcall GetStringTableEntry(long ptr long long)
@@ -740,11 +740,11 @@
 @ stdcall GetSystemFileCacheSize(ptr ptr ptr)
 @ stdcall GetSystemFirmwareTable(long long ptr long)
 @ stdcall GetSystemInfo(ptr)
-# @ stub GetSystemMetadataPath
-# @ stub GetSystemMetadataPathForPackage
-# @ stub GetSystemMetadataPathForPackageFamily
+@ stdcall GetSystemMetadataPath(ptr ptr)
+@ stdcall GetSystemMetadataPathForPackage(ptr ptr ptr)
+@ stdcall GetSystemMetadataPathForPackageFamily(ptr ptr ptr)
 @ stdcall GetSystemPreferredUILanguages(long ptr ptr ptr)
-# @ stub GetSystemStateRootFolder
+@ stdcall GetSystemStateRootFolder(ptr ptr ptr)
 @ stdcall GetSystemTime(ptr)
 @ stdcall GetSystemTimeAdjustment(ptr ptr ptr)
 @ stdcall GetSystemTimeAsFileTime(ptr)
@@ -756,7 +756,7 @@
 @ stdcall GetSystemWow64Directory2W(ptr long long)
 @ stdcall GetSystemWow64DirectoryA(ptr long)
 @ stdcall GetSystemWow64DirectoryW(ptr long)
-# @ stub GetTargetPlatformContext
+@ stdcall GetTargetPlatformContext(ptr long ptr)
 @ stdcall GetTempFileNameA(str str long ptr)
 @ stdcall GetTempFileNameW(wstr wstr long ptr)
 @ stdcall GetTempPath2W(long ptr)
@@ -790,8 +790,8 @@
 @ stdcall GetTraceEnableLevel(int64) ntdll.EtwGetTraceEnableLevel
 @ stdcall -ret64 GetTraceLoggerHandle(ptr) ntdll.EtwGetTraceLoggerHandle
 @ stdcall GetUILanguageInfo(long wstr ptr ptr ptr)
-# @ stub GetUnicodeStringToEightBitSizeRoutine
-# @ stub GetUnicodeStringToEightBitStringRoutine
+@ stdcall GetUnicodeStringToEightBitSizeRoutine()
+@ stdcall GetUnicodeStringToEightBitStringRoutine()
 @ stdcall GetUserDefaultGeoName(ptr long)
 @ stdcall GetUserDefaultLCID()
 @ stdcall GetUserDefaultLangID()
@@ -800,8 +800,8 @@
 @ stdcall GetUserGeoID(long)
 @ stdcall GetUserInfo(ptr wstr ptr long long)
 @ stdcall GetUserInfoWord(ptr wstr ptr)
-# @ stub GetUserOverrideString
-# @ stub GetUserOverrideWord
+@ stdcall GetUserOverrideString(ptr long ptr ptr long long)
+@ stdcall GetUserOverrideWord(ptr long ptr ptr)
 @ stdcall GetUserPreferredUILanguages(long ptr ptr ptr)
 @ stdcall GetVersion()
 @ stdcall GetVersionExA(ptr)
@@ -822,8 +822,8 @@
 @ stdcall GlobalAlloc(long long)
 @ stdcall GlobalFree(long)
 @ stdcall GlobalMemoryStatusEx(ptr)
-# @ stub GuardCheckLongJumpTarget
-# @ stub HasPolicyForegroundProcessingCompletedInternal
+@ stdcall GuardCheckLongJumpTarget(ptr long)
+@ stdcall HasPolicyForegroundProcessingCompletedInternal(long ptr long ptr ptr)
 @ stdcall HashData(ptr long ptr long)
 @ stdcall HeapAlloc(long long long) ntdll.RtlAllocateHeap
 @ stdcall HeapCompact(long long)
@@ -846,7 +846,7 @@
 @ stdcall ImpersonateLoggedOnUser(long)
 @ stdcall ImpersonateNamedPipeClient(long)
 @ stdcall ImpersonateSelf(long)
-# @ stub IncrementPackageStatusVersion
+@ stdcall IncrementPackageStatusVersion()
 @ stdcall InitOnceBeginInitialize(ptr long ptr ptr)
 @ stdcall InitOnceComplete(ptr long ptr)
 @ stdcall InitOnceExecuteOnce(ptr ptr ptr ptr)
@@ -866,7 +866,7 @@
 @ stdcall InitializeSecurityDescriptor(ptr long)
 @ stdcall InitializeSid(ptr ptr long)
 @ stdcall InitializeSynchronizationBarrier(ptr long long)
-# @ stub InstallELAMCertificateInfo
+@ stdcall InstallELAMCertificateInfo(ptr)
 @ stdcall -arch=i386 InterlockedCompareExchange(ptr long long)
 @ stdcall -arch=i386 -ret64 InterlockedCompareExchange64(ptr int64 int64) ntdll.RtlInterlockedCompareExchange64
 @ stdcall -arch=i386 InterlockedDecrement(ptr)
@@ -891,7 +891,7 @@
 @ stdcall InternetTimeFromSystemTimeW(ptr long ptr long)
 @ stdcall InternetTimeToSystemTimeA(str ptr long)
 @ stdcall InternetTimeToSystemTimeW(wstr ptr long)
-# @ stub InvalidateAppModelVersionCache
+@ stdcall InvalidateAppModelVersionCache()
 @ stub InvalidateTzSpecificCache
 @ stdcall IsApiSetImplemented(str)
 @ stdcall IsCharAlphaA(long)
@@ -924,10 +924,10 @@
 @ stdcall IsProcessorFeaturePresent(long)
 @ stdcall IsSideloadingEnabled(ptr)
 @ stdcall IsSideloadingPolicyApplied(ptr)
-# @ stub IsSyncForegroundPolicyRefresh
+@ stdcall IsSyncForegroundPolicyRefresh(long ptr long)
 @ stdcall IsThreadAFiber()
 @ stdcall IsThreadpoolTimerSet(ptr) ntdll.TpIsTimerSet
-# @ stub IsTimeZoneRedirectionEnabled
+@ stdcall IsTimeZoneRedirectionEnabled()
 @ stdcall IsTokenRestricted(long)
 @ stdcall IsValidAcl(ptr)
 @ stdcall IsValidCodePage(long)
@@ -973,7 +973,7 @@
 @ stdcall LCMapStringA(long long str long ptr long)
 @ stdcall LCMapStringEx(wstr long wstr long ptr long ptr ptr long)
 @ stdcall LCMapStringW(long long wstr long ptr long)
-# @ stub LeaveCriticalPolicySectionInternal
+@ stdcall LeaveCriticalPolicySectionInternal(ptr)
 @ stdcall LeaveCriticalSection(ptr) ntdll.RtlLeaveCriticalSection
 @ stdcall LeaveCriticalSectionWhenCallbackReturns(ptr ptr) ntdll.TpCallbackLeaveCriticalSectionOnCompletion
 @ stdcall LoadAppInitDlls()
@@ -1003,7 +1003,7 @@
 @ stdcall MakeAbsoluteSD2(ptr ptr)
 @ stdcall MakeSelfRelativeSD(ptr ptr ptr)
 @ stdcall MapGenericMask(ptr ptr)
-# @ stub MapPredefinedHandleInternal
+@ stdcall MapPredefinedHandleInternal(ptr ptr ptr ptr)
 @ stdcall MapUserPhysicalPages(ptr long ptr)
 @ stdcall MapViewOfFile(long long long long long)
 @ stdcall MapViewOfFile3(long long ptr int64 long long long ptr long)
@@ -1016,8 +1016,8 @@
 @ stdcall MoveFileWithProgressW(wstr wstr ptr ptr long)
 @ stdcall MulDiv(long long long)
 @ stdcall MultiByteToWideChar(long long str long ptr long)
-# @ stub NamedPipeEventEnum
-# @ stub NamedPipeEventSelect
+@ stdcall NamedPipeEventEnum(ptr ptr ptr)
+@ stdcall NamedPipeEventSelect(ptr ptr long)
 @ stdcall NeedCurrentDirectoryForExePathA(str)
 @ stdcall NeedCurrentDirectoryForExePathW(wstr)
 @ stdcall NlsCheckPolicy(wstr long)
@@ -1043,7 +1043,7 @@
 @ stdcall OpenFileById(long ptr long long ptr long)
 @ stdcall OpenFileMappingFromApp(long long wstr)
 @ stdcall OpenFileMappingW(long long wstr)
-# @ stub OpenGlobalizationUserSettingsKey
+@ stdcall OpenGlobalizationUserSettingsKey(long ptr ptr)
 @ stdcall OpenMutexW(long long wstr)
 @ stdcall OpenPackageInfoByFullName(wstr long ptr)
 @ stdcall OpenPackageInfoByFullNameForUser(ptr wstr long ptr)
@@ -1053,28 +1053,28 @@
 @ stdcall OpenRegKey(ptr long wstr long long)
 @ stdcall OpenSemaphoreW(long long wstr)
 @ stdcall OpenState()
-# @ stub OpenStateAtom
+@ stdcall OpenStateAtom(ptr long)
 @ stdcall OpenStateExplicit(long wstr)
-# @ stub OpenStateExplicitForUserSid
-# @ stub OpenStateExplicitForUserSidString
+@ stdcall OpenStateExplicitForUserSid(ptr ptr)
+@ stdcall OpenStateExplicitForUserSidString(ptr ptr)
 @ stdcall OpenThread(long long long)
 @ stdcall OpenThreadToken(long long long ptr)
 @ stdcall OpenWaitableTimerW(long long wstr)
 @ stdcall OutputDebugStringA(str)
 @ stdcall OutputDebugStringW(wstr)
-# @ stub OverrideRoamingDataModificationTimesInRange
+@ stdcall OverrideRoamingDataModificationTimesInRange(ptr ptr ptr ptr)
 @ stdcall PackageFamilyNameFromFullName(wstr ptr ptr)
 @ stdcall PackageFamilyNameFromId(ptr ptr ptr)
-# @ stub PackageFamilyNameFromProductId
+@ stdcall PackageFamilyNameFromProductId(ptr ptr ptr)
 @ stdcall PackageFullNameFromId(ptr ptr ptr)
-# @ stub PackageFullNameFromProductId
+@ stdcall PackageFullNameFromProductId(ptr ptr ptr ptr ptr)
 @ stdcall PackageIdFromFullName(wstr long ptr ptr)
-# @ stub PackageIdFromProductId
+@ stdcall PackageIdFromProductId(ptr long ptr ptr ptr ptr)
 @ stdcall PackageNameAndPublisherIdFromFamilyName(wstr ptr ptr ptr ptr)
 @ stdcall PackagePublisherIdFromPublisher(wstr ptr ptr)
-# @ stub PackageRelativeApplicationIdFromProductId
-# @ stub PackageSidFromFamilyName
-# @ stub PackageSidFromProductId
+@ stdcall PackageRelativeApplicationIdFromProductId(ptr ptr ptr)
+@ stdcall PackageSidFromFamilyName(ptr ptr)
+@ stdcall PackageSidFromProductId(ptr ptr)
 @ stdcall ParseApplicationUserModelId(wstr ptr ptr ptr ptr)
 @ stdcall ParseURLA(str ptr)
 @ stdcall ParseURLW(wstr ptr)
@@ -1183,33 +1183,33 @@
 @ stdcall PathUnExpandEnvStringsW(wstr ptr long)
 @ stdcall PathUnquoteSpacesA(str)
 @ stdcall PathUnquoteSpacesW(wstr)
-# @ stub PcwAddQueryItem
-# @ stub PcwClearCounterSetSecurity
-# @ stub PcwCollectData
-# @ stub PcwCompleteNotification
-# @ stub PcwCreateNotifier
-# @ stub PcwCreateQuery
-# @ stub PcwDisconnectCounterSet
-# @ stub PcwEnumerateInstances
-# @ stub PcwIsNotifierAlive
-# @ stub PcwQueryCounterSetSecurity
-# @ stub PcwReadNotificationData
-# @ stub PcwRegisterCounterSet
-# @ stub PcwRemoveQueryItem
-# @ stub PcwSendNotification
-# @ stub PcwSendStatelessNotification
-# @ stub PcwSetCounterSetSecurity
-# @ stub PcwSetQueryItemUserData
+@ stdcall PcwAddQueryItem(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PcwClearCounterSetSecurity(ptr)
+@ stdcall PcwCollectData(ptr ptr long ptr)
+@ stdcall PcwCompleteNotification(ptr ptr ptr ptr ptr)
+@ stdcall PcwCreateNotifier(ptr ptr)
+@ stdcall PcwCreateQuery(ptr ptr)
+@ stdcall PcwDisconnectCounterSet(ptr ptr)
+@ stdcall PcwEnumerateInstances(ptr ptr ptr ptr long ptr)
+@ stdcall PcwIsNotifierAlive(ptr ptr ptr)
+@ stdcall PcwQueryCounterSetSecurity(ptr long ptr long ptr)
+@ stdcall PcwReadNotificationData(ptr ptr long ptr)
+@ stdcall PcwRegisterCounterSet(ptr ptr long)
+@ stdcall PcwRemoveQueryItem(ptr long)
+@ stdcall PcwSendNotification(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PcwSendStatelessNotification(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PcwSetCounterSetSecurity(ptr long ptr)
+@ stdcall PcwSetQueryItemUserData(ptr long ptr)
 @ stdcall PeekConsoleInputA(ptr ptr long ptr)
 @ stdcall PeekConsoleInputW(ptr ptr long ptr)
 @ stdcall PeekNamedPipe(long ptr long ptr ptr ptr)
 @ stdcall PerfCreateInstance(long ptr wstr long)
-# @ stub PerfDecrementULongCounterValue
-# @ stub PerfDecrementULongLongCounterValue
+@ stdcall PerfDecrementULongCounterValue(ptr ptr long long)
+@ stdcall PerfDecrementULongLongCounterValue(ptr ptr long int64)
 @ stdcall PerfDeleteInstance(long ptr)
-# @ stub PerfIncrementULongCounterValue
-# @ stub PerfIncrementULongLongCounterValue
-# @ stub PerfQueryInstance
+@ stdcall PerfIncrementULongCounterValue(ptr ptr long long)
+@ stdcall PerfIncrementULongLongCounterValue(ptr ptr long int64)
+@ stdcall PerfQueryInstance(ptr ptr ptr long)
 @ stdcall PerfSetCounterRefValue(long ptr long ptr)
 @ stdcall PerfSetCounterSetInfo(long ptr long)
 @ stdcall PerfSetULongCounterValue(long ptr long long)
@@ -1217,25 +1217,25 @@
 @ stdcall PerfStartProvider(ptr ptr ptr)
 @ stdcall PerfStartProviderEx(ptr ptr ptr)
 @ stdcall PerfStopProvider(long)
-# @ stub PoolPerAppKeyStateInternal
+@ stdcall PoolPerAppKeyStateInternal()
 @ stdcall PostQueuedCompletionStatus(long long ptr ptr)
 @ stdcall PrefetchVirtualMemory(ptr ptr ptr long)
 @ stdcall PrivCopyFileExW(wstr wstr ptr ptr ptr long)
 @ stdcall PrivilegeCheck(ptr ptr ptr)
 @ stdcall PrivilegedServiceAuditAlarmW(wstr wstr long ptr long)
 @ stdcall ProcessIdToSessionId(long ptr)
-# @ stub ProductIdFromPackageFamilyName
-# @ stub PsmCreateKey
-# @ stub PsmCreateKeyWithDynamicId
-# @ stub PsmEqualApplication
-# @ stub PsmEqualPackage
-# @ stub PsmGetApplicationNameFromKey
-# @ stub PsmGetKeyFromProcess
-# @ stub PsmGetKeyFromToken
-# @ stub PsmGetPackageFullNameFromKey
-# @ stub PsmIsChildKey
-# @ stub PsmIsDynamicKey
-# @ stub PsmIsValidKey
+@ stdcall ProductIdFromPackageFamilyName(ptr ptr)
+@ stdcall PsmCreateKey(ptr ptr ptr ptr)
+@ stdcall PsmCreateKeyWithDynamicId(ptr ptr ptr ptr ptr)
+@ stdcall PsmEqualApplication(ptr ptr)
+@ stdcall PsmEqualPackage(ptr ptr)
+@ stdcall PsmGetApplicationNameFromKey(ptr ptr ptr)
+@ stdcall PsmGetKeyFromProcess(ptr ptr ptr ptr)
+@ stdcall PsmGetKeyFromToken(ptr ptr ptr ptr)
+@ stdcall PsmGetPackageFullNameFromKey(ptr ptr ptr)
+@ stdcall PsmIsChildKey(ptr ptr)
+@ stdcall PsmIsDynamicKey(ptr)
+@ stdcall PsmIsValidKey(ptr)
 @ stdcall PssCaptureSnapshot(ptr long long ptr)
 @ stdcall PssDuplicateSnapshot(long ptr long ptr long)
 @ stdcall PssFreeSnapshot(ptr ptr)
@@ -1246,7 +1246,7 @@
 @ stdcall PssWalkMarkerSeekToBeginning(ptr)
 @ stdcall PssWalkMarkerSetPosition(ptr long)
 @ stdcall PssWalkSnapshot(ptr long ptr ptr long)
-# @ stub PublishStateChangeNotification
+@ stdcall PublishStateChangeNotification(ptr)
 @ stdcall PulseEvent(long)
 @ stdcall PurgeComm(long long)
 @ stdcall QISearch(ptr ptr ptr ptr)
@@ -1269,9 +1269,9 @@
 @ stdcall QueryProcessCycleTime(long ptr)
 @ stdcall QueryProtectedPolicy(ptr ptr)
 @ stdcall QuerySecurityAccessMask(long ptr)
-# @ stub QueryStateAtomValueInfo
-# @ stub QueryStateContainerCreatedNew
-# @ stub QueryStateContainerItemInfo
+@ stdcall QueryStateAtomValueInfo(ptr ptr ptr)
+@ stdcall QueryStateContainerCreatedNew(ptr ptr)
+@ stdcall QueryStateContainerItemInfo(ptr ptr ptr)
 @ stdcall QueryThreadCycleTime(long ptr)
 @ stdcall QueryThreadpoolStackInformation(ptr ptr)
 @ stdcall QueryUnbiasedInterruptTime(ptr) ntdll.RtlQueryUnbiasedInterruptTime
@@ -1311,11 +1311,11 @@
 @ stdcall ReadFileEx(long ptr long ptr ptr)
 @ stdcall ReadFileScatter(long ptr long ptr ptr)
 @ stdcall ReadProcessMemory(long ptr ptr long ptr)
-# @ stub ReadStateAtomValue
-# @ stub ReadStateContainerValue
+@ stdcall ReadStateAtomValue(ptr ptr ptr ptr ptr)
+@ stdcall ReadStateContainerValue(ptr ptr ptr ptr ptr)
 @ stdcall ReclaimVirtualMemory(ptr long)
-# @ stub RefreshPolicyExInternal
-# @ stub RefreshPolicyInternal
+@ stdcall RefreshPolicyExInternal(long long)
+@ stdcall RefreshPolicyInternal(long)
 @ stdcall RegCloseKey(long)
 @ stdcall RegCopyTreeW(long wstr long)
 @ stdcall RegCreateKeyExA(long str long ptr long long ptr ptr ptr)
@@ -1341,14 +1341,14 @@
 @ stdcall RegGetKeySecurity(long long ptr ptr)
 @ stdcall RegGetValueA(long str str long ptr ptr ptr)
 @ stdcall RegGetValueW(long wstr wstr long ptr ptr ptr)
-# @ stub RegKrnGetAppKeyEventAddressInternal
-# @ stub RegKrnGetAppKeyLoaded
-# @ stub RegKrnGetClassesEnumTableAddressInternal
-# @ stub RegKrnGetHKEY_ClassesRootAddress
-# @ stub RegKrnGetTermsrvRegistryExtensionFlags
-# @ stub RegKrnResetAppKeyLoaded
-# @ stub RegKrnSetDllHasThreadStateGlobal
-# @ stub RegKrnSetTermsrvRegistryExtensionFlags
+@ stdcall RegKrnGetAppKeyEventAddressInternal()
+@ stdcall RegKrnGetAppKeyLoaded()
+@ stdcall RegKrnGetClassesEnumTableAddressInternal()
+@ stdcall RegKrnGetHKEY_ClassesRootAddress()
+@ stdcall RegKrnGetTermsrvRegistryExtensionFlags()
+@ stdcall RegKrnResetAppKeyLoaded()
+@ stdcall RegKrnSetDllHasThreadStateGlobal(long)
+@ stdcall RegKrnSetTermsrvRegistryExtensionFlags(long)
 @ stdcall RegLoadAppKeyA(str ptr long long long)
 @ stdcall RegLoadAppKeyW(wstr ptr long long long)
 @ stdcall RegLoadKeyA(long str str)
@@ -1378,9 +1378,9 @@
 @ stdcall RegUnLoadKeyA(long str)
 @ stdcall RegUnLoadKeyW(long wstr)
 @ stdcall RegisterBadMemoryNotification(ptr)
-# @ stub RegisterGPNotificationInternal
-# @ stub RegisterStateChangeNotification
-# @ stub RegisterStateLock
+@ stdcall RegisterGPNotificationInternal(ptr long)
+@ stdcall RegisterStateChangeNotification(ptr ptr)
+@ stdcall RegisterStateLock(ptr)
 @ stdcall RegisterTraceGuidsW(ptr ptr ptr long ptr wstr wstr ptr) ntdll.EtwRegisterTraceGuidsW
 @ stdcall RegisterWaitForSingleObjectEx(long ptr ptr long long)
 @ stdcall ReleaseActCtx(ptr)
@@ -1390,21 +1390,21 @@
 @ stdcall ReleaseSRWLockShared(ptr) ntdll.RtlReleaseSRWLockShared
 @ stdcall ReleaseSemaphore(long long ptr)
 @ stdcall ReleaseSemaphoreWhenCallbackReturns(ptr long long) ntdll.TpCallbackReleaseSemaphoreOnCompletion
-# @ stub ReleaseStateLock
+@ stdcall ReleaseStateLock(ptr)
 @ stdcall RemapPredefinedHandleInternal(long long)
 @ stdcall RemoveDirectoryA(str)
 @ stdcall RemoveDirectoryFromAppW(wstr)
 @ stdcall RemoveDirectoryW(wstr)
 @ stdcall RemoveDllDirectory(ptr)
-# @ stub RemovePackageStatus
-# @ stub RemovePackageStatusForUser
+@ stdcall RemovePackageStatus(ptr)
+@ stdcall RemovePackageStatusForUser(ptr ptr)
 @ stdcall RemoveVectoredContinueHandler(ptr) ntdll.RtlRemoveVectoredContinueHandler
 @ stdcall RemoveVectoredExceptionHandler(ptr) ntdll.RtlRemoveVectoredExceptionHandler
-# @ stub ReplaceFileExInternal
+@ stdcall ReplaceFileExInternal(wstr wstr wstr long ptr ptr ptr ptr)
 @ stdcall ReplaceFileFromAppW(wstr wstr wstr long ptr ptr)
 @ stdcall ReplaceFileW(wstr wstr wstr long ptr ptr)
 @ stdcall ResetEvent(long)
-# @ stub ResetState
+@ stdcall ResetState(ptr)
 @ stdcall ResetWriteWatch(ptr long)
 @ stdcall ResizePseudoConsole(ptr long)
 @ stdcall -import ResolveDelayLoadedAPI(ptr ptr ptr ptr ptr long) LdrResolveDelayLoadedAPI
@@ -1413,12 +1413,12 @@
 @ stdcall RestoreLastError(long) ntdll.RtlRestoreLastWin32Error
 @ stdcall ResumeThread(long)
 @ stdcall RevertToSelf()
-# @ stub RsopLoggingEnabledInternal
-# @ stub SHCoCreateInstance
+@ stdcall RsopLoggingEnabledInternal()
+@ stdcall SHCoCreateInstance(wstr ptr ptr ptr ptr)
 @ stdcall SHExpandEnvironmentStringsA(str ptr long) ExpandEnvironmentStringsA
 @ stdcall SHExpandEnvironmentStringsW(wstr ptr long) ExpandEnvironmentStringsW
 @ stdcall SHLoadIndirectString(wstr ptr long ptr)
-# @ stub SHLoadIndirectStringInternal
+@ stdcall SHLoadIndirectStringInternal(ptr ptr long ptr)
 @ stdcall SHRegCloseUSKey(ptr)
 @ stdcall SHRegCreateUSKeyA(str long long ptr long)
 @ stdcall SHRegCreateUSKeyW(wstr long long ptr long)
@@ -1445,8 +1445,8 @@
 @ stdcall SHRegWriteUSValueA(long str long ptr long long)
 @ stdcall SHRegWriteUSValueW(long wstr long ptr long long)
 @ stdcall SHTruncateString(str long)
-# @ stub SaveAlternatePackageRootPath
-# @ stub SaveStateRootFolderPath
+@ stdcall SaveAlternatePackageRootPath(ptr)
+@ stdcall SaveStateRootFolderPath(ptr ptr)
 @ stdcall ScrollConsoleScreenBufferA(long ptr ptr ptr ptr)
 @ stdcall ScrollConsoleScreenBufferW(long ptr ptr ptr ptr)
 @ stdcall SearchPathA(str str str long ptr ptr)
@@ -1512,8 +1512,8 @@
 @ stdcall SetFileValidData(ptr int64)
 @ stdcall SetHandleCount(long)
 @ stdcall SetHandleInformation(long long long)
-# @ stub SetIsDeveloperModeEnabled
-# @ stub SetIsSideloadingEnabled
+@ stdcall SetIsDeveloperModeEnabled(long)
+@ stdcall SetIsSideloadingEnabled(long)
 @ stdcall SetKernelObjectSecurity(long long ptr)
 @ stdcall SetLastConsoleEventActive()
 @ stdcall SetLastError(long) ntdll.RtlSetLastWin32Error
@@ -1534,7 +1534,7 @@
 @ stdcall SetProcessValidCallTargets(long ptr long long ptr)
 @ stdcall SetProcessWorkingSetSizeEx(long long long long)
 @ stdcall SetProtectedPolicy(ptr long ptr)
-# @ stub SetRoamingLastObservedChangeTime
+@ stdcall SetRoamingLastObservedChangeTime(ptr ptr)
 @ stdcall SetSecurityAccessMask(long ptr)
 @ stdcall SetSecurityDescriptorControl(ptr long long)
 @ stdcall SetSecurityDescriptorDacl(ptr long ptr long)
@@ -1542,7 +1542,7 @@
 @ stdcall SetSecurityDescriptorOwner(ptr ptr long)
 @ stdcall SetSecurityDescriptorRMControl(ptr ptr)
 @ stdcall SetSecurityDescriptorSacl(ptr long ptr long)
-# @ stub SetStateVersion
+@ stdcall SetStateVersion(ptr long)
 @ stdcall SetStdHandle(long long)
 @ stdcall SetStdHandleEx(long long ptr)
 @ stdcall SetSystemFileCacheSize(long long long)
@@ -1579,7 +1579,7 @@
 @ stdcall SetWaitableTimerEx(long ptr long ptr ptr ptr long)
 @ stdcall -arch=i386,x86_64 SetXStateFeaturesMask(ptr int64)
 @ stdcall SetupComm(long long long)
-# @ stub SharedLocalIsEnabled
+@ stdcall SharedLocalIsEnabled(ptr)
 @ stdcall SignalObjectAndWait(long long long long)
 @ stdcall SizeofResource(long long)
 @ stdcall Sleep(long)
@@ -1657,8 +1657,8 @@
 @ stdcall StrTrimA(str str)
 @ stdcall StrTrimW(wstr wstr)
 @ stdcall SubmitThreadpoolWork(ptr) ntdll.TpPostWork
-# @ stub SubscribeEdpEnabledStateChange
-# @ stub SubscribeStateChangeNotification
+@ stdcall SubscribeEdpEnabledStateChange(ptr ptr ptr)
+@ stdcall SubscribeStateChangeNotification(ptr ptr ptr)
 @ stdcall SuspendThread(long)
 @ stdcall SwitchToFiber(ptr)
 @ stdcall SwitchToThread()
@@ -1690,15 +1690,15 @@
 @ stdcall UnmapViewOfFile2(long ptr long)
 @ stdcall UnmapViewOfFileEx(ptr long)
 @ stdcall UnregisterBadMemoryNotification(ptr)
-# @ stub UnregisterGPNotificationInternal
-# @ stub UnregisterStateChangeNotification
-# @ stub UnregisterStateLock
+@ stdcall UnregisterGPNotificationInternal(ptr)
+@ stdcall UnregisterStateChangeNotification(ptr)
+@ stdcall UnregisterStateLock(ptr long)
 @ stdcall UnregisterTraceGuids(int64) ntdll.EtwUnregisterTraceGuids
 @ stdcall UnregisterWaitEx(long long)
-# @ stub UnsubscribeEdpEnabledStateChange
-# @ stub UnsubscribeStateChangeNotification
-# @ stub UpdatePackageStatus
-# @ stub UpdatePackageStatusForUser
+@ stdcall UnsubscribeEdpEnabledStateChange(ptr)
+@ stdcall UnsubscribeStateChangeNotification(ptr)
+@ stdcall UpdatePackageStatus(ptr long long)
+@ stdcall UpdatePackageStatusForUser(ptr ptr long long)
 @ stdcall UpdateProcThreadAttribute(ptr long long ptr long ptr ptr)
 @ stdcall UrlApplySchemeA(str ptr ptr long)
 @ stdcall UrlApplySchemeW(wstr ptr ptr long)
@@ -1760,7 +1760,7 @@
 @ stdcall WaitCommEvent(long ptr ptr)
 @ stdcall WaitForDebugEvent(ptr long)
 @ stdcall WaitForDebugEventEx(ptr long)
-# @ stub WaitForMachinePolicyForegroundProcessingInternal
+@ stdcall WaitForMachinePolicyForegroundProcessingInternal()
 @ stdcall WaitForMultipleObjects(long ptr long long)
 @ stdcall WaitForMultipleObjectsEx(long ptr long long long)
 @ stdcall WaitForSingleObject(long long)
@@ -1769,7 +1769,7 @@
 @ stdcall WaitForThreadpoolTimerCallbacks(ptr long) ntdll.TpWaitForTimer
 @ stdcall WaitForThreadpoolWaitCallbacks(ptr long) ntdll.TpWaitForWait
 @ stdcall WaitForThreadpoolWorkCallbacks(ptr long) ntdll.TpWaitForWork
-# @ stub WaitForUserPolicyForegroundProcessingInternal
+@ stdcall WaitForUserPolicyForegroundProcessingInternal()
 @ stdcall WaitNamedPipeW(wstr long)
 @ stdcall WaitOnAddress(ptr ptr long long)
 @ stdcall WakeAllConditionVariable(ptr) ntdll.RtlWakeAllConditionVariable
@@ -1786,8 +1786,8 @@
 @ stdcall WerUnregisterFile(wstr)
 @ stdcall WerUnregisterMemoryBlock(ptr)
 @ stdcall WerUnregisterRuntimeExceptionModule(wstr ptr)
-# @ stub WerpNotifyLoadStringResource
-# @ stub WerpNotifyUseStringResource
+@ stdcall WerpNotifyLoadStringResource(ptr ptr ptr long)
+@ stdcall WerpNotifyUseStringResource(ptr)
 @ stdcall WideCharToMultiByte(long long wstr long ptr long ptr ptr)
 @ stdcall Wow64DisableWow64FsRedirection(ptr)
 @ stdcall Wow64EnableWow64FsRedirection(long) kernelbase_Wow64EnableWow64FsRedirection
@@ -1796,7 +1796,7 @@
 @ stdcall Wow64SetThreadContext(long ptr)
 @ stdcall Wow64SetThreadDefaultGuestMachine(long)
 @ stdcall Wow64SuspendThread(long)
-# @ stub -arch=i386 Wow64Transition
+@ extern -arch=win32 Wow64Transition
 @ stdcall WriteConsoleA(long ptr long ptr ptr)
 @ stdcall WriteConsoleInputA(long ptr long ptr)
 @ stdcall WriteConsoleInputW(long ptr long ptr)
@@ -1810,32 +1810,32 @@
 @ stdcall WriteFileEx(long ptr long ptr ptr)
 @ stdcall WriteFileGather(long ptr long ptr ptr)
 @ stdcall WriteProcessMemory(long ptr ptr long ptr)
-# @ stub WriteStateAtomValue
-# @ stub WriteStateContainerValue
+@ stdcall WriteStateAtomValue(ptr ptr long ptr long)
+@ stdcall WriteStateContainerValue(ptr ptr long ptr long long)
 @ stdcall ZombifyActCtx(ptr)
-# @ stub _AddMUIStringToCache
-# @ stub _GetMUIStringFromCache
-# @ stub _OpenMuiStringCache
+@ stdcall _AddMUIStringToCache(ptr ptr ptr long)
+@ stdcall _GetMUIStringFromCache(ptr ptr ptr ptr long ptr)
+@ stdcall _OpenMuiStringCache(long long ptr ptr ptr ptr)
 @ stdcall -arch=!i386 -private __C_specific_handler(ptr long ptr ptr) ntdll.__C_specific_handler
 @ cdecl -arch=!i386 -norelay __chkstk() ntdll.__chkstk
-# @ stub __dllonexit3
+@ cdecl __dllonexit3(ptr ptr ptr) kernelbase___dllonexit3
 @ cdecl -arch=!i386 __misaligned_access()
-# @ stub __wgetmainargs
-# @ stub _amsg_exit
-# @ stub _c_exit
-# @ stub _cexit
-# @ stub _exit
-# @ stub _initterm
-# @ stub _initterm_e
-# @ stub _invalid_parameter
+@ cdecl __wgetmainargs(ptr ptr ptr long ptr) kernelbase___wgetmainargs
+@ cdecl _amsg_exit(long) kernelbase__amsg_exit
+@ cdecl _c_exit() kernelbase__c_exit
+@ cdecl _cexit() kernelbase__cexit
+@ cdecl _exit(long) kernelbase__exit
+@ cdecl _initterm(ptr ptr) kernelbase__initterm
+@ cdecl _initterm_e(ptr ptr) kernelbase__initterm_e
+@ cdecl _invalid_parameter(wstr wstr wstr long long) kernelbase__invalid_parameter
 @ stdcall -arch=x86_64 -private _local_unwind(ptr ptr) ntdll._local_unwind
-# @ stub _onexit
-# @ stub _purecall
-# @ stub _time64
-# @ stub atexit
-# @ stub exit
-# @ stub hgets
-# @ stub hwprintf
+@ cdecl _onexit(ptr) kernelbase__onexit
+@ cdecl _purecall() kernelbase__purecall
+@ cdecl _time64(ptr) kernelbase__time64
+@ cdecl atexit(ptr) kernelbase_atexit
+@ cdecl exit(long) kernelbase_exit
+@ cdecl hgets(wstr long ptr) kernelbase_hgets
+@ varargs hwprintf(ptr wstr) kernelbase_hwprintf
 @ stdcall lstrcmp(str str) lstrcmpA
 @ stdcall lstrcmpA(str str)
 @ stdcall lstrcmpW(wstr wstr)
@@ -1848,8 +1848,8 @@
 @ stdcall lstrlen(str) KERNELBASE_lstrlenA
 @ stdcall lstrlenA(str) KERNELBASE_lstrlenA
 @ stdcall lstrlenW(wstr) KERNELBASE_lstrlenW
-# @ stub time
-# @ stub wprintf
+@ cdecl time(ptr) kernelbase_time
+@ varargs wprintf(wstr) kernelbase_wprintf
 @ stdcall AllocateUserPhysicalPages2(long ptr ptr ptr long)
 @ stdcall CallEnclave(ptr ptr long ptr)
 @ stdcall DeleteEnclave(ptr)
@@ -1975,3 +1975,98 @@
 @ stdcall VerifyPackagePublisher(wstr ptr)
 @ stdcall VerifyPackagePublisherA(str ptr)
 @ stdcall VerifyPackageRelativeApplicationIdA(str)
+
+# Windows 11 26100 parity additions
+@ stdcall AddDependencyToProcessPackageGraph(ptr long long ptr)
+@ stdcall AddExtensionProgId(ptr ptr ptr ptr)
+@ stdcall AddPackageNameAliasesByPackageDependency(ptr long ptr)
+@ stdcall AddPackageNameAliasesByPackageFullName(ptr long ptr)
+@ stdcall AreExternalFeatureDependenciesEnabled(long)
+@ stdcall ArmFeatureUsageSubscriberFlushNotification()
+@ stdcall BaseGetConsoleReference()
+@ stdcall CreateAppSiloToken(ptr ptr ptr)
+@ stdcall DeletePersistedRegistryValue(wstr wstr wstr)
+@ stdcall EnumerateExtensionNames(ptr ptr long ptr ptr ptr)
+@ stdcall ExtensionProgIdExists(ptr ptr ptr)
+@ stdcall FindPackageDependency(ptr ptr ptr)
+@ stdcall GetApiSetModuleBaseName(ptr ptr long ptr)
+@ stdcall GetCurrentPackageGlobalizationContext(long long ptr)
+@ stdcall GetCurrentPackageInfo_PackageNameAliases(long ptr ptr ptr)
+@ stdcall GetDeveloperDriveEnablementState()
+@ stdcall GetDiskSpaceInformationWCOS(wstr ptr ptr ptr)
+@ stdcall GetEffectivePackageStatusForUserSid(ptr ptr ptr)
+@ stdcall GetExtensionApplicationUserModelId(ptr ptr long ptr ptr)
+@ stdcall GetExtensionProgIds(ptr ptr ptr ptr ptr)
+@ stdcall GetExtensionProperty(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetExtensionProperty2(ptr ptr ptr ptr long ptr ptr ptr)
+@ stdcall GetFeatureToggleConfiguration(long int64 ptr) ntdll.RtlGetFeatureToggleConfiguration
+@ stdcall GetFeatureTogglesChangeToken() ntdll.RtlGetFeatureTogglesChangeToken
+@ stdcall GetIsWdagEnabled()
+@ stdcall GetPackageDependencyInformation(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPackageFamilyNameFromFilePath(ptr ptr ptr)
+@ stdcall GetPackageFamilyNameFromProgId(ptr ptr ptr)
+@ stdcall GetPackageGlobalizationContext(ptr long long ptr)
+@ stdcall GetPackageGlobalizationProperty(ptr long ptr ptr)
+@ stdcall GetPackageNameAliasesByPackageFullName(ptr ptr ptr)
+@ stdcall GetPackageStatusForUserSid(ptr ptr ptr)
+@ stdcall GetPackagedDataForFile(ptr long ptr ptr)
+@ stdcall GetPersistedFileLocationW(wstr wstr wstr long ptr)
+@ stdcall GetPersistedRegistryLocationW(wstr wstr wstr long ptr)
+@ stdcall GetPersistedRegistryValueW(wstr wstr wstr wstr long ptr ptr ptr)
+@ stdcall GetProcessesUsingPackageDependency(ptr long ptr ptr ptr)
+@ stdcall GetProtocolAumid(ptr long ptr ptr)
+@ stdcall GetProtocolProperty(ptr ptr long ptr ptr ptr)
+@ stdcall GetRegistryValueWithFallbackW(ptr wstr ptr wstr wstr long ptr ptr long ptr)
+@ stdcall GetRuntimeAttestationReport(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetSecureSystemAppDataFolder(ptr ptr ptr)
+@ stdcall IsMrtResourceRedirectionEnabled(ptr ptr)
+@ stdcall IsOnDemandRegistrationSupportedForExtensionCategory(ptr ptr)
+@ stdcall IsPackageFeatureSupported(long)
+@ stdcall KernelbasePostInit()
+@ stdcall LogFeatureProcessUsage(long long long)
+@ stdcall LogStagedFeatureUsage(long long long)
+@ stdcall MsixIsSystemPackageByAppUserModelId(ptr ptr ptr)
+@ stdcall MsixIsSystemPackageByPackageFullName(ptr ptr)
+@ stdcall NotifyFeatureToggleUsage(long int64 long) ntdll.RtlNotifyFeatureToggleUsage
+@ stdcall PackageIsEffectiveSupportedUsersMultiple(ptr ptr)
+@ stdcall PackagePublisherAddUserIfNecessary(ptr ptr long)
+@ stdcall PsmGetAumidFromKey(ptr ptr ptr)
+@ stdcall PsmGetDynamicIdFromKey(ptr ptr)
+@ stdcall PublisherFromPackageFullName(ptr ptr ptr)
+@ stdcall QueryGlobalizationUserSettingsStatus(ptr ptr)
+@ stdcall RaiseCustomSystemEventTrigger(ptr)
+@ stdcall RecordFeatureUsage2(long long long)
+@ stdcall RefreshPackageInfo(long)
+@ stdcall ReleasePackagedDataForFile(ptr)
+@ stdcall RemoveExtensionProgIds(ptr)
+@ stdcall SetExtensionProperty(ptr ptr ptr ptr long ptr)
+@ stdcall SetPersistedRegistryBOOL(wstr wstr wstr long)
+@ stdcall SetPersistedRegistryDWORD(wstr wstr wstr long)
+@ stdcall SetPersistedRegistryString(wstr wstr wstr wstr)
+@ stdcall SetPersistedRegistryValue(wstr wstr wstr long ptr long)
+@ stdcall SetProtocolProperty(ptr ptr long ptr long)
+@ stdcall SubscribeFeatureUsageFlush(ptr ptr)
+@ stdcall SubscribeWdagEnabledStateChange(ptr ptr ptr)
+@ stdcall TestClose(ptr)
+@ stdcall TestControlReporting(long)
+@ stdcall TestCreate(long long long long ptr ptr)
+@ stdcall TestOpen(long long long ptr ptr)
+@ stdcall TestQueryData(ptr long long ptr)
+@ stdcall TestRecoverResults(ptr)
+@ stdcall TestReport(ptr)
+@ stdcall TestUnlockData(ptr long ptr ptr)
+@ stdcall UnsubscribeFeatureUsageFlush(ptr)
+@ stdcall UnsubscribeWdagEnabledStateChange(ptr)
+@ stdcall UpdatePackageStatusForUserSid(ptr ptr long long)
+@ stdcall WilFailureNotifyWatchers(long ptr ptr)
+@ stdcall WilFailureWatcherResume(ptr)
+@ stdcall WilFailureWatcherSubscribe(ptr ptr long ptr)
+@ stdcall WilFailureWatcherSuspend(ptr)
+@ stdcall WilFailureWatcherUnsubscribe(ptr)
+@ stdcall __FC_Query_Config(long ptr ptr)
+@ stdcall __FC_Query_System()
+@ stdcall __FC_Report(long long long ptr ptr ptr)
+@ stdcall __FC_Subscribe(ptr ptr ptr ptr)
+@ stdcall __FC_Unsubscribe(ptr)
+@ extern -arch=win64 __argc kernelbase___argc
+@ extern -arch=win64 __wargv kernelbase___wargv

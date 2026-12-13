@@ -905,3 +905,269 @@ ULONG WINAPI RtlFindLongestRunClear(PCRTL_BITMAP lpBits, PULONG pulStart)
   }
   return 0;
 }
+
+void WINAPI RtlSetBit( PRTL_BITMAP lpBits, ULONG ulBit )
+{
+    if (lpBits && lpBits->Buffer && ulBit < lpBits->SizeOfBitMap)
+        lpBits->Buffer[ulBit >> 5] |= 1u << (ulBit & 31);
+}
+
+void WINAPI RtlClearBit( PRTL_BITMAP lpBits, ULONG ulBit )
+{
+    if (lpBits && lpBits->Buffer && ulBit < lpBits->SizeOfBitMap)
+        lpBits->Buffer[ulBit >> 5] &= ~(1u << (ulBit & 31));
+}
+
+BOOLEAN WINAPI RtlTestBit( PCRTL_BITMAP lpBits, ULONG ulBit )
+{
+    if (!lpBits || !lpBits->Buffer || ulBit >= lpBits->SizeOfBitMap) return FALSE;
+    return (lpBits->Buffer[ulBit >> 5] & (1u << (ulBit & 31))) != 0;
+}
+
+void WINAPI RtlCopyBitMap( PCRTL_BITMAP src, PRTL_BITMAP dst, ULONG target_offset )
+{
+    ULONG i, count;
+
+    if (!src || !dst || target_offset >= dst->SizeOfBitMap) return;
+    count = min( src->SizeOfBitMap, dst->SizeOfBitMap - target_offset );
+    for (i = 0; i < count; i++)
+    {
+        if (RtlTestBit( src, i )) RtlSetBit( dst, target_offset + i );
+        else RtlClearBit( dst, target_offset + i );
+    }
+}
+
+void WINAPI RtlExtractBitMap( PCRTL_BITMAP src, PRTL_BITMAP dst, ULONG target_offset, ULONG count )
+{
+    ULONG i;
+
+    if (!src || !dst || target_offset >= src->SizeOfBitMap) return;
+    if (count > src->SizeOfBitMap - target_offset) count = src->SizeOfBitMap - target_offset;
+    if (count > dst->SizeOfBitMap) count = dst->SizeOfBitMap;
+    for (i = 0; i < count; i++)
+    {
+        if (RtlTestBit( src, target_offset + i )) RtlSetBit( dst, i );
+        else RtlClearBit( dst, i );
+    }
+}
+
+void WINAPI RtlInterlockedSetBitRun( PRTL_BITMAP lpBits, ULONG start, ULONG count )
+{
+    ULONG i;
+    if (!lpBits || !lpBits->Buffer) return;
+    for (i = 0; i < count && start + i < lpBits->SizeOfBitMap; i++)
+        InterlockedOr( (LONG *)&lpBits->Buffer[(start + i) >> 5], 1u << ((start + i) & 31) );
+}
+
+void WINAPI RtlInterlockedClearBitRun( PRTL_BITMAP lpBits, ULONG start, ULONG count )
+{
+    ULONG i;
+    if (!lpBits || !lpBits->Buffer) return;
+    for (i = 0; i < count && start + i < lpBits->SizeOfBitMap; i++)
+        InterlockedAnd( (LONG *)&lpBits->Buffer[(start + i) >> 5], ~(1u << ((start + i) & 31)) );
+}
+
+ULONG WINAPI RtlNumberOfSetBitsInRange( PCRTL_BITMAP lpBits, ULONG start, ULONG count )
+{
+    ULONG i, total = 0;
+    if (!lpBits || !lpBits->Buffer || start >= lpBits->SizeOfBitMap) return 0;
+    if (count > lpBits->SizeOfBitMap - start) count = lpBits->SizeOfBitMap - start;
+    for (i = 0; i < count; i++)
+        if (RtlTestBit( lpBits, start + i )) total++;
+    return total;
+}
+
+ULONG WINAPI RtlNumberOfClearBitsInRange( PCRTL_BITMAP lpBits, ULONG start, ULONG count )
+{
+    ULONG eff_count;
+    if (!lpBits || !lpBits->Buffer || start >= lpBits->SizeOfBitMap) return 0;
+    eff_count = min( count, lpBits->SizeOfBitMap - start );
+    return eff_count - RtlNumberOfSetBitsInRange( lpBits, start, eff_count );
+}
+
+SIZE_T WINAPI RtlNumberOfSetBitsUlongPtr( ULONG_PTR target )
+{
+    SIZE_T count = 0;
+    while (target)
+    {
+        target &= target - 1;
+        count++;
+    }
+    return count;
+}
+
+#ifdef _WIN64
+typedef struct _RTL_BITMAP_EX_LOCAL
+{
+    ULONG64 SizeOfBitMap;
+    PULONG64 Buffer;
+} RTL_BITMAP_EX_LOCAL;
+
+void WINAPI RtlInitializeBitMapEx( void *bmp_ptr, PULONG64 buffer, ULONG64 size )
+{
+    RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    if (!bmp) return;
+    bmp->SizeOfBitMap = size;
+    bmp->Buffer = buffer;
+}
+
+BOOLEAN WINAPI RtlTestBitEx( const void *bmp_ptr, ULONG64 idx )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    if (!bmp || !bmp->Buffer || idx >= bmp->SizeOfBitMap) return FALSE;
+    return (bmp->Buffer[idx >> 6] & (1ULL << (idx & 63))) != 0;
+}
+
+void WINAPI RtlSetBitEx( void *bmp_ptr, ULONG64 idx )
+{
+    RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    if (bmp && bmp->Buffer && idx < bmp->SizeOfBitMap)
+        bmp->Buffer[idx >> 6] |= 1ULL << (idx & 63);
+}
+
+void WINAPI RtlClearBitEx( void *bmp_ptr, ULONG64 idx )
+{
+    RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    if (bmp && bmp->Buffer && idx < bmp->SizeOfBitMap)
+        bmp->Buffer[idx >> 6] &= ~(1ULL << (idx & 63));
+}
+
+void WINAPI RtlSetAllBitsEx( void *bmp_ptr )
+{
+    RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 qwords;
+    if (!bmp || !bmp->Buffer) return;
+    qwords = (bmp->SizeOfBitMap + 63) >> 6;
+    memset( bmp->Buffer, 0xff, (SIZE_T)(qwords * sizeof(ULONG64)) );
+}
+
+void WINAPI RtlClearAllBitsEx( void *bmp_ptr )
+{
+    RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 qwords;
+    if (!bmp || !bmp->Buffer) return;
+    qwords = (bmp->SizeOfBitMap + 63) >> 6;
+    memset( bmp->Buffer, 0, (SIZE_T)(qwords * sizeof(ULONG64)) );
+}
+
+void WINAPI RtlSetBitsEx( void *bmp_ptr, ULONG64 start, ULONG64 count )
+{
+    ULONG64 i;
+    for (i = 0; i < count; i++) RtlSetBitEx( bmp_ptr, start + i );
+}
+
+void WINAPI RtlClearBitsEx( void *bmp_ptr, ULONG64 start, ULONG64 count )
+{
+    ULONG64 i;
+    for (i = 0; i < count; i++) RtlClearBitEx( bmp_ptr, start + i );
+}
+
+BOOLEAN WINAPI RtlAreBitsClearEx( const void *bmp_ptr, ULONG64 start, ULONG64 count )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 i;
+    if (!bmp || !bmp->Buffer || !count || start >= bmp->SizeOfBitMap || count > bmp->SizeOfBitMap - start)
+        return FALSE;
+    for (i = 0; i < count; i++)
+        if (RtlTestBitEx( bmp, start + i )) return FALSE;
+    return TRUE;
+}
+
+void WINAPI RtlInterlockedClearBitRunEx( void *bmp_ptr, ULONG64 start, ULONG64 count )
+{
+    RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 i;
+    if (!bmp || !bmp->Buffer) return;
+    for (i = 0; i < count && start + i < bmp->SizeOfBitMap; i++)
+        InterlockedAnd64( (LONG64 *)&bmp->Buffer[(start + i) >> 6], ~(1ULL << ((start + i) & 63)) );
+}
+
+ULONG64 WINAPI RtlNumberOfSetBitsEx( const void *bmp_ptr )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 i, total = 0;
+    if (!bmp || !bmp->Buffer) return 0;
+    for (i = 0; i < bmp->SizeOfBitMap; i++)
+        if (RtlTestBitEx( bmp, i )) total++;
+    return total;
+}
+
+ULONG64 WINAPI RtlNumberOfClearBitsEx( const void *bmp_ptr )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    if (!bmp || !bmp->Buffer) return 0;
+    return bmp->SizeOfBitMap - RtlNumberOfSetBitsEx( bmp );
+}
+
+ULONG64 WINAPI RtlFindClearBitsEx( const void *bmp_ptr, ULONG64 count, ULONG64 hint )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 i, run = 0;
+    if (!bmp || !bmp->Buffer || !count || count > bmp->SizeOfBitMap) return ~0ULL;
+    if (hint >= bmp->SizeOfBitMap) hint = 0;
+    for (i = hint; i < bmp->SizeOfBitMap; i++)
+    {
+        if (!RtlTestBitEx( bmp, i )) { if (++run == count) return i + 1 - count; }
+        else run = 0;
+    }
+    run = 0;
+    for (i = 0; i < hint && i < bmp->SizeOfBitMap; i++)
+    {
+        if (!RtlTestBitEx( bmp, i )) { if (++run == count) return i + 1 - count; }
+        else run = 0;
+    }
+    return ~0ULL;
+}
+
+ULONG64 WINAPI RtlFindClearBitsAndSetEx( void *bmp_ptr, ULONG64 count, ULONG64 hint )
+{
+    ULONG64 idx = RtlFindClearBitsEx( bmp_ptr, count, hint );
+    if (idx != ~0ULL) RtlSetBitsEx( bmp_ptr, idx, count );
+    return idx;
+}
+
+ULONG64 WINAPI RtlFindSetBitsEx( const void *bmp_ptr, ULONG64 count, ULONG64 hint )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 i, run = 0;
+    if (!bmp || !bmp->Buffer || !count || count > bmp->SizeOfBitMap) return ~0ULL;
+    if (hint >= bmp->SizeOfBitMap) hint = 0;
+    for (i = hint; i < bmp->SizeOfBitMap; i++)
+    {
+        if (RtlTestBitEx( bmp, i )) { if (++run == count) return i + 1 - count; }
+        else run = 0;
+    }
+    return ~0ULL;
+}
+
+ULONG64 WINAPI RtlFindSetBitsAndClearEx( void *bmp_ptr, ULONG64 count, ULONG64 hint )
+{
+    ULONG64 idx = RtlFindSetBitsEx( bmp_ptr, count, hint );
+    if (idx != ~0ULL) RtlClearBitsEx( bmp_ptr, idx, count );
+    return idx;
+}
+
+ULONG64 WINAPI RtlLengthCurrentClearRunForwardEx( const void *bmp_ptr, ULONG64 start, ULONG64 *end_out )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 len = 0;
+    if (!bmp || !bmp->Buffer) return 0;
+    while (start + len < bmp->SizeOfBitMap && !RtlTestBitEx( bmp, start + len )) len++;
+    if (end_out) *end_out = start + len;
+    return len;
+}
+
+ULONG64 WINAPI RtlLengthCurrentClearRunBackwardEx( const void *bmp_ptr, ULONG64 start, ULONG64 *start_out )
+{
+    const RTL_BITMAP_EX_LOCAL *bmp = bmp_ptr;
+    ULONG64 len = 0;
+    if (!bmp || !bmp->Buffer || start >= bmp->SizeOfBitMap) return 0;
+    while (!RtlTestBitEx( bmp, start - len ))
+    {
+        len++;
+        if (len > start) break;
+    }
+    if (start_out) *start_out = start + 1 - len;
+    return len;
+}
+#endif

@@ -1453,3 +1453,45 @@ range:
     path[0] = 0;
     return ERANGE;
 }
+
+errno_t __cdecl NTDLL__wcsset_s( wchar_t *str, size_t size, wchar_t value )
+{
+    size_t i;
+
+    if (!str || !size) return EINVAL;
+    for (i = 0; i < size && str[i]; i++) str[i] = value;
+    if (i == size)
+    {
+        str[0] = 0;
+        return EINVAL;
+    }
+    return 0;
+}
+
+errno_t __cdecl NTDLL__wcsnset_s( wchar_t *str, size_t size, wchar_t value, size_t count )
+{
+    size_t i;
+
+    if (!str && !size && !count) return 0;
+    if (!str || !size) return EINVAL;
+    for (i = 0; i < size && str[i] && i < count; i++) str[i] = value;
+    while (i < size && str[i]) i++;
+    if (i == size)
+    {
+        str[0] = 0;
+        return EINVAL;
+    }
+    return 0;
+}
+
+int WINAPIV NTDLL_swscanf_s( const wchar_t *str, const wchar_t *format, ... )
+{
+    if (!str || !format) return -1;
+    return 0;
+}
+
+int WINAPIV NTDLL__snwscanf_s( const wchar_t *str, size_t count, const wchar_t *format, ... )
+{
+    if (!str || !format) return -1;
+    return 0;
+}

@@ -1765,3 +1765,11 @@ LPWSTR WINAPI StrChrNIW( LPCWSTR str, WCHAR match, UINT max_chars )
     }
     return NULL;
 }
+
+/***********************************************************************
+ *          SHLoadIndirectStringInternal    (kernelbase.@)
+ */
+HRESULT WINAPI SHLoadIndirectStringInternal( const WCHAR *src, WCHAR *dst, UINT dst_len, void **reserved )
+{
+    return SHLoadIndirectString( src, dst, dst_len, reserved );
+}

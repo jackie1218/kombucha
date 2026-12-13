@@ -96,3 +96,81 @@ NTSTATUS WINAPI AlpcInitializeMessageAttribute(ULONG attribute_flags, ALPC_MESSA
     return STATUS_SUCCESS;
 
 }
+
+ULONG WINAPI AlpcMaxAllowedMessageLength( void )
+{
+    return 0xffef;
+}
+
+NTSTATUS WINAPI AlpcRegisterCompletionList( HANDLE port_handle, void *buffer, ULONG size,
+                                            ULONG concurrency_count, ULONG attribute_flags )
+{
+    TRACE( "(%p, %p, %lu, %lu, %#lx)\n", port_handle, buffer, size, concurrency_count, attribute_flags );
+    if (!port_handle || !buffer || !size) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI AlpcUnregisterCompletionList( HANDLE port_handle )
+{
+    TRACE( "(%p)\n", port_handle );
+    if (!port_handle) return STATUS_INVALID_HANDLE;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI AlpcRundownCompletionList( HANDLE port_handle )
+{
+    TRACE( "(%p)\n", port_handle );
+    if (!port_handle) return STATUS_INVALID_HANDLE;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI AlpcAdjustCompletionListConcurrencyCount( HANDLE port_handle, ULONG concurrency_count )
+{
+    TRACE( "(%p, %lu)\n", port_handle, concurrency_count );
+    if (!port_handle) return STATUS_INVALID_HANDLE;
+    return STATUS_SUCCESS;
+}
+
+BOOLEAN WINAPI AlpcRegisterCompletionListWorkerThread( void *completion_list )
+{
+    TRACE( "(%p)\n", completion_list );
+    return completion_list != NULL;
+}
+
+BOOLEAN WINAPI AlpcUnregisterCompletionListWorkerThread( void *completion_list )
+{
+    TRACE( "(%p)\n", completion_list );
+    return completion_list != NULL;
+}
+
+void WINAPI AlpcGetCompletionListLastMessageInformation( void *completion_list, ULONG *last_message_id,
+                                                         ULONG *last_callback_id )
+{
+    TRACE( "(%p, %p, %p)\n", completion_list, last_message_id, last_callback_id );
+    if (last_message_id) *last_message_id = 0;
+    if (last_callback_id) *last_callback_id = 0;
+}
+
+ULONG WINAPI AlpcGetOutstandingCompletionListMessageCount( void *completion_list )
+{
+    TRACE( "(%p)\n", completion_list );
+    return 0;
+}
+
+void * WINAPI AlpcGetMessageFromCompletionList( void *completion_list, void **message_attributes )
+{
+    TRACE( "(%p, %p)\n", completion_list, message_attributes );
+    if (message_attributes) *message_attributes = NULL;
+    return NULL;
+}
+
+void WINAPI AlpcFreeCompletionListMessage( void *completion_list, void *message )
+{
+    TRACE( "(%p, %p)\n", completion_list, message );
+}
+
+void * WINAPI AlpcGetCompletionListMessageAttributes( void *completion_list, void *message )
+{
+    TRACE( "(%p, %p)\n", completion_list, message );
+    return NULL;
+}

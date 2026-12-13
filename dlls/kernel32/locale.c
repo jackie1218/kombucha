@@ -967,3 +967,39 @@ INT WINAPI GetTimeFormatAWorker(const void *locale_data, DWORD flags, const SYST
 {
     return GetTimeFormatA(LOCALE_USER_DEFAULT, flags, time, format, out, count);
 }
+
+/***********************************************************************
+ *           GetCalendarDateFormat   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarDateFormat(LCID lcid, DWORD flags, const CALDATETIME_LOCAL *cal,
+                                  LPCWSTR format, LPWSTR out, int count)
+{
+    SYSTEMTIME st;
+
+    TRACE("(0x%08lx, 0x%08lx, %p, %s, %p, %d)\n", lcid, flags, cal, debugstr_w(format), out, count);
+    if (!cal)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!ConvertCalDateTimeToSystemTime(cal, &st)) return FALSE;
+    return GetDateFormatW(lcid, flags, &st, format, out, count) != 0;
+}
+
+/***********************************************************************
+ *           GetCalendarDateFormatEx   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarDateFormatEx(LPCWSTR locale, DWORD flags, const CALDATETIME_LOCAL *cal,
+                                    LPCWSTR format, LPWSTR out, int count)
+{
+    SYSTEMTIME st;
+
+    TRACE("(%s, 0x%08lx, %p, %s, %p, %d)\n", debugstr_w(locale), flags, cal, debugstr_w(format), out, count);
+    if (!cal)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!ConvertCalDateTimeToSystemTime(cal, &st)) return FALSE;
+    return GetDateFormatEx(locale, flags, &st, format, out, count, NULL) != 0;
+}

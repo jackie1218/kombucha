@@ -519,6 +519,119 @@ ULONG WINAPI PerfSetULongLongCounterValue(HANDLE provider, PERF_COUNTERSET_INSTA
 }
 
 /***********************************************************************
+ *           PerfIncrementULongCounterValue   (KERNELBASE.@)
+ */
+ULONG WINAPI PerfIncrementULongCounterValue( HANDLE provider, PERF_COUNTERSET_INSTANCE *instance,
+                                             ULONG counterid, ULONG value )
+{
+    struct perf_provider *prov = perf_provider_from_handle( provider );
+    PERF_COUNTER_INFO *counter;
+
+    TRACE( "provider %p, instance %p, counterid %lu, value %lu.\n", provider, instance, counterid, value );
+
+    if (!prov || !instance) return ERROR_INVALID_PARAMETER;
+    counter = get_performance_counter_info( instance, counterid );
+    if (!counter) return ERROR_NOT_FOUND;
+    if (counter->Attrib & PERF_ATTRIB_BY_REFERENCE) return ERROR_INVALID_PARAMETER;
+    if (counter->Type & PERF_SIZE_LARGE) return ERROR_INVALID_PARAMETER;
+
+    InterlockedExchangeAdd( (LONG *)((BYTE *)(instance + 1) + counter->Offset), (LONG)value );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PerfDecrementULongCounterValue   (KERNELBASE.@)
+ */
+ULONG WINAPI PerfDecrementULongCounterValue( HANDLE provider, PERF_COUNTERSET_INSTANCE *instance,
+                                             ULONG counterid, ULONG value )
+{
+    struct perf_provider *prov = perf_provider_from_handle( provider );
+    PERF_COUNTER_INFO *counter;
+
+    TRACE( "provider %p, instance %p, counterid %lu, value %lu.\n", provider, instance, counterid, value );
+
+    if (!prov || !instance) return ERROR_INVALID_PARAMETER;
+    counter = get_performance_counter_info( instance, counterid );
+    if (!counter) return ERROR_NOT_FOUND;
+    if (counter->Attrib & PERF_ATTRIB_BY_REFERENCE) return ERROR_INVALID_PARAMETER;
+    if (counter->Type & PERF_SIZE_LARGE) return ERROR_INVALID_PARAMETER;
+
+    InterlockedExchangeAdd( (LONG *)((BYTE *)(instance + 1) + counter->Offset), -(LONG)value );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PerfIncrementULongLongCounterValue   (KERNELBASE.@)
+ */
+ULONG WINAPI PerfIncrementULongLongCounterValue( HANDLE provider, PERF_COUNTERSET_INSTANCE *instance,
+                                                 ULONG counterid, ULONGLONG value )
+{
+    struct perf_provider *prov = perf_provider_from_handle( provider );
+    PERF_COUNTER_INFO *counter;
+
+    TRACE( "provider %p, instance %p, counterid %lu, value %I64u.\n", provider, instance, counterid, value );
+
+    if (!prov || !instance) return ERROR_INVALID_PARAMETER;
+    counter = get_performance_counter_info( instance, counterid );
+    if (!counter) return ERROR_NOT_FOUND;
+    if (counter->Attrib & PERF_ATTRIB_BY_REFERENCE) return ERROR_INVALID_PARAMETER;
+    if (!(counter->Type & PERF_SIZE_LARGE)) return ERROR_INVALID_PARAMETER;
+
+    InterlockedExchangeAdd64( (LONGLONG *)((BYTE *)(instance + 1) + counter->Offset), (LONGLONG)value );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PerfDecrementULongLongCounterValue   (KERNELBASE.@)
+ */
+ULONG WINAPI PerfDecrementULongLongCounterValue( HANDLE provider, PERF_COUNTERSET_INSTANCE *instance,
+                                                 ULONG counterid, ULONGLONG value )
+{
+    struct perf_provider *prov = perf_provider_from_handle( provider );
+    PERF_COUNTER_INFO *counter;
+
+    TRACE( "provider %p, instance %p, counterid %lu, value %I64u.\n", provider, instance, counterid, value );
+
+    if (!prov || !instance) return ERROR_INVALID_PARAMETER;
+    counter = get_performance_counter_info( instance, counterid );
+    if (!counter) return ERROR_NOT_FOUND;
+    if (counter->Attrib & PERF_ATTRIB_BY_REFERENCE) return ERROR_INVALID_PARAMETER;
+    if (!(counter->Type & PERF_SIZE_LARGE)) return ERROR_INVALID_PARAMETER;
+
+    InterlockedExchangeAdd64( (LONGLONG *)((BYTE *)(instance + 1) + counter->Offset), -(LONGLONG)value );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PerfQueryInstance   (KERNELBASE.@)
+ */
+PERF_COUNTERSET_INSTANCE * WINAPI PerfQueryInstance( HANDLE provider, const GUID *guid,
+                                                     const WCHAR *name, ULONG id )
+{
+    struct perf_provider *prov = perf_provider_from_handle( provider );
+    struct counterset_instance *inst;
+
+    TRACE( "provider %p, guid %s, name %s, id %lu.\n", provider, debugstr_guid(guid), debugstr_w(name), id );
+
+    if (!prov || !guid || !name)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+
+    LIST_FOR_EACH_ENTRY( inst, &prov->instance_list, struct counterset_instance, entry )
+    {
+        const WCHAR *inst_name = (const WCHAR *)((const BYTE *)&inst->instance + inst->instance.InstanceNameOffset);
+        if (IsEqualGUID( &inst->instance.CounterSetGuid, guid ) &&
+            inst->instance.InstanceId == id && !wcscmp( inst_name, name ))
+            return &inst->instance;
+    }
+
+    SetLastError( ERROR_NOT_FOUND );
+    return NULL;
+}
+
+/***********************************************************************
  *           PerfStartProvider   (KERNELBASE.@)
  */
 ULONG WINAPI PerfStartProvider( GUID *guid, PERFLIBREQUEST callback, HANDLE *provider )
@@ -1090,4 +1203,405 @@ BOOL WINAPI QuirkIsEnabledForPackage4( LPCWSTR pkg, DWORD a, void *b, void *c, B
 {
     if (enabled) *enabled = FALSE;
     return TRUE;
+}
+
+/***********************************************************************
+ *           PCW (Performance Counters for Windows) APIs
+ */
+NTSTATUS WINAPI PcwAddQueryItem( HANDLE query, const WCHAR *path, void *user_data, void *p4,
+                                 void *p5, void *p6, void *p7, void *p8, void *p9 )
+{
+    TRACE( "(%p, %s, %p, %p, %p, %p, %p, %p, %p)\n", query, debugstr_w(path), user_data, p4, p5, p6, p7, p8, p9 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwClearCounterSetSecurity( const UNICODE_STRING *name )
+{
+    TRACE( "(%p)\n", name );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwCollectData( HANDLE query, void *buf, ULONG size, ULONG *ret_size )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", query, buf, size, ret_size );
+    if (ret_size) *ret_size = 0;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwCompleteNotification( HANDLE notifier, void *p2, void *p3, void *p4, void *p5 )
+{
+    TRACE( "(%p, %p, %p, %p, %p)\n", notifier, p2, p3, p4, p5 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwCreateNotifier( HANDLE *notifier, const UNICODE_STRING *name )
+{
+    TRACE( "(%p, %p)\n", notifier, name );
+    if (notifier) *notifier = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwCreateQuery( HANDLE *query, void *reserved )
+{
+    TRACE( "(%p, %p)\n", query, reserved );
+    if (query) *query = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwDisconnectCounterSet( HANDLE notifier, void *p2 )
+{
+    TRACE( "(%p, %p)\n", notifier, p2 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwEnumerateInstances( const UNICODE_STRING *machine, const UNICODE_STRING *counterset,
+                                       const UNICODE_STRING *instance, void *buf, ULONG size, ULONG *ret_size )
+{
+    TRACE( "(%p, %p, %p, %p, %lu, %p)\n", machine, counterset, instance, buf, size, ret_size );
+    if (ret_size) *ret_size = 0;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwIsNotifierAlive( const UNICODE_STRING *machine, const UNICODE_STRING *name, BOOLEAN *alive )
+{
+    TRACE( "(%p, %p, %p)\n", machine, name, alive );
+    if (alive) *alive = FALSE;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwQueryCounterSetSecurity( const UNICODE_STRING *name, SECURITY_INFORMATION info,
+                                            PSECURITY_DESCRIPTOR sd, ULONG size, ULONG *needed )
+{
+    TRACE( "(%p, %#lx, %p, %lu, %p)\n", name, info, sd, size, needed );
+    if (needed) *needed = 0;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwReadNotificationData( HANDLE notifier, void *buf, ULONG size, ULONG *ret_size )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", notifier, buf, size, ret_size );
+    if (ret_size) *ret_size = 0;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwRegisterCounterSet( HANDLE notifier, void *reg_info, ULONG size )
+{
+    TRACE( "(%p, %p, %lu)\n", notifier, reg_info, size );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwRemoveQueryItem( HANDLE query, ULONG item_id )
+{
+    TRACE( "(%p, %lu)\n", query, item_id );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwSendNotification( HANDLE notifier, void *p2, void *p3, void *p4,
+                                     void *p5, void *p6, void *p7, void *p8 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %p, %p)\n", notifier, p2, p3, p4, p5, p6, p7, p8 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwSendStatelessNotification( void *p1, void *p2, void *p3, void *p4,
+                                              void *p5, void *p6, void *p7, void *p8 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6, p7, p8 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwSetCounterSetSecurity( const UNICODE_STRING *name, SECURITY_INFORMATION info,
+                                          PSECURITY_DESCRIPTOR sd )
+{
+    TRACE( "(%p, %#lx, %p)\n", name, info, sd );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI PcwSetQueryItemUserData( HANDLE query, ULONG item_id, void *user_data )
+{
+    TRACE( "(%p, %lu, %p)\n", query, item_id, user_data );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *           AppCompat & Internal String Routine Accessors
+ */
+void WINAPI BaseFreeAppCompatDataForProcess( void *data )
+{
+    TRACE( "(%p)\n", data );
+    if (data) RtlFreeHeap( GetProcessHeap(), 0, data );
+}
+
+BOOL WINAPI BaseReadAppCompatDataForProcess( HANDLE process, void **data, SIZE_T *size )
+{
+    TRACE( "(%p, %p, %p)\n", process, data, size );
+    if (data) *data = NULL;
+    if (size) *size = 0;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+NTSTATUS WINAPI BasepAdjustObjectAttributesForPrivateNamespace( OBJECT_ATTRIBUTES *attr )
+{
+    TRACE( "(%p)\n", attr );
+    return STATUS_SUCCESS;
+}
+
+void * WINAPI GetAdjustObjectAttributesForPrivateNamespaceRoutine( void )
+{
+    return BasepAdjustObjectAttributesForPrivateNamespace;
+}
+
+void * WINAPI GetEightBitStringToUnicodeSizeRoutine( void )
+{
+    return AreFileApisANSI() ? (void *)RtlAnsiStringToUnicodeSize : (void *)RtlOemStringToUnicodeSize;
+}
+
+void * WINAPI GetEightBitStringToUnicodeStringRoutine( void )
+{
+    return AreFileApisANSI() ? (void *)RtlAnsiStringToUnicodeString : (void *)RtlOemStringToUnicodeString;
+}
+
+void * WINAPI GetUnicodeStringToEightBitSizeRoutine( void )
+{
+    return AreFileApisANSI() ? (void *)RtlUnicodeStringToAnsiSize : (void *)RtlUnicodeStringToOemSize;
+}
+
+void * WINAPI GetUnicodeStringToEightBitStringRoutine( void )
+{
+    return AreFileApisANSI() ? (void *)RtlUnicodeStringToAnsiString : (void *)RtlUnicodeStringToOemString;
+}
+
+/***********************************************************************
+ *           KernelBase MinCRT Exports
+ */
+#ifdef _WIN64
+int kernelbase___argc = 0;
+WCHAR **kernelbase___wargv = NULL;
+#else
+void *Wow64Transition = NULL;
+#endif
+
+typedef void (__cdecl *kb_pvfv_t)(void);
+typedef int (__cdecl *kb_pifv_t)(void);
+typedef int (__cdecl *kb_onexit_t)(void);
+
+static kb_onexit_t *kb_onexit_table = NULL;
+static size_t kb_onexit_count = 0;
+static size_t kb_onexit_cap = 0;
+static RTL_CRITICAL_SECTION kb_onexit_cs;
+static RTL_CRITICAL_SECTION_DEBUG kb_onexit_cs_debug =
+{
+    0, 0, &kb_onexit_cs,
+    { &kb_onexit_cs_debug.ProcessLocksList, &kb_onexit_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": kb_onexit_cs") }
+};
+static RTL_CRITICAL_SECTION kb_onexit_cs = { &kb_onexit_cs_debug, -1, 0, 0, 0, 0 };
+
+void __cdecl kernelbase__initterm( kb_pvfv_t *start, kb_pvfv_t *end )
+{
+    while (start < end)
+    {
+        if (*start) (*start)();
+        start++;
+    }
+}
+
+int __cdecl kernelbase__initterm_e( kb_pifv_t *start, kb_pifv_t *end )
+{
+    int ret = 0;
+    while (start < end && !ret)
+    {
+        if (*start) ret = (*start)();
+        start++;
+    }
+    return ret;
+}
+
+kb_onexit_t __cdecl kernelbase___dllonexit3( kb_onexit_t func, kb_onexit_t **start, kb_onexit_t **end )
+{
+    size_t count;
+    kb_onexit_t *new_tbl;
+
+    if (!func || !start || !end) return NULL;
+    if (!*start)
+    {
+        *start = RtlAllocateHeap( GetProcessHeap(), 0, 32 * sizeof(kb_onexit_t) );
+        if (!*start) return NULL;
+        *end = *start;
+    }
+    count = (size_t)(*end - *start);
+    new_tbl = RtlReAllocateHeap( GetProcessHeap(), 0, *start, (count + 2) * sizeof(kb_onexit_t) );
+    if (!new_tbl) return NULL;
+    *start = new_tbl;
+    new_tbl[count] = func;
+    *end = new_tbl + count + 1;
+    return func;
+}
+
+kb_onexit_t __cdecl kernelbase__onexit( kb_onexit_t func )
+{
+    kb_onexit_t *new_tbl;
+    if (!func) return NULL;
+    RtlEnterCriticalSection( &kb_onexit_cs );
+    if (kb_onexit_count >= kb_onexit_cap)
+    {
+        size_t new_cap = kb_onexit_cap ? kb_onexit_cap * 2 : 32;
+        new_tbl = kb_onexit_table
+            ? RtlReAllocateHeap( GetProcessHeap(), 0, kb_onexit_table, new_cap * sizeof(kb_onexit_t) )
+            : RtlAllocateHeap( GetProcessHeap(), 0, new_cap * sizeof(kb_onexit_t) );
+        if (!new_tbl)
+        {
+            RtlLeaveCriticalSection( &kb_onexit_cs );
+            return NULL;
+        }
+        kb_onexit_table = new_tbl;
+        kb_onexit_cap = new_cap;
+    }
+    kb_onexit_table[kb_onexit_count++] = func;
+    RtlLeaveCriticalSection( &kb_onexit_cs );
+    return func;
+}
+
+int __cdecl kernelbase_atexit( void (__cdecl *func)(void) )
+{
+    return kernelbase__onexit( (kb_onexit_t)func ) ? 0 : -1;
+}
+
+void __cdecl kernelbase__cexit( void )
+{
+    RtlEnterCriticalSection( &kb_onexit_cs );
+    while (kb_onexit_count > 0)
+    {
+        kb_onexit_t fn = kb_onexit_table[--kb_onexit_count];
+        RtlLeaveCriticalSection( &kb_onexit_cs );
+        if (fn) fn();
+        RtlEnterCriticalSection( &kb_onexit_cs );
+    }
+    RtlLeaveCriticalSection( &kb_onexit_cs );
+}
+
+void __cdecl kernelbase__c_exit( void )
+{
+    RtlEnterCriticalSection( &kb_onexit_cs );
+    kb_onexit_count = 0;
+    RtlLeaveCriticalSection( &kb_onexit_cs );
+}
+
+void __cdecl kernelbase__exit( int code )
+{
+    TerminateProcess( GetCurrentProcess(), (UINT)code );
+}
+
+void __cdecl kernelbase_exit( int code )
+{
+    kernelbase__cexit();
+    ExitProcess( (UINT)code );
+}
+
+void __cdecl kernelbase__amsg_exit( int rterrnum )
+{
+    WARN( "rterrnum %d\n", rterrnum );
+    ExitProcess( 255 );
+}
+
+int __cdecl kernelbase__purecall( void )
+{
+    RaiseException( STATUS_NOT_IMPLEMENTED, EXCEPTION_NONCONTINUABLE, 0, NULL );
+    return 0;
+}
+
+void __cdecl kernelbase__invalid_parameter( const WCHAR *expr, const WCHAR *func,
+                                            const WCHAR *file, unsigned int line, uintptr_t reserved )
+{
+    WARN( "(%s, %s, %s, %u)\n", debugstr_w(expr), debugstr_w(func), debugstr_w(file), line );
+    RaiseException( STATUS_INVALID_CRUNTIME_PARAMETER, EXCEPTION_NONCONTINUABLE, 0, NULL );
+}
+
+int __cdecl kernelbase___wgetmainargs( int *argc, WCHAR ***argv, WCHAR ***envp, int do_wildcard, void *startup_info )
+{
+    static WCHAR *empty_argv[1] = { NULL };
+    static WCHAR *empty_envp[1] = { NULL };
+    if (argc) *argc = 0;
+    if (argv) *argv = empty_argv;
+    if (envp) *envp = empty_envp;
+    return 0;
+}
+
+__int64 __cdecl kernelbase__time64( __int64 *timer )
+{
+    LARGE_INTEGER sys_time;
+    __int64 unix_secs;
+
+    NtQuerySystemTime( &sys_time );
+    unix_secs = (sys_time.QuadPart - 116444736000000000LL) / 10000000LL;
+    if (timer) *timer = unix_secs;
+    return unix_secs;
+}
+
+INT_PTR __cdecl kernelbase_time( INT_PTR *timer )
+{
+    __int64 secs = kernelbase__time64( NULL );
+    if (timer) *timer = (INT_PTR)secs;
+    return (INT_PTR)secs;
+}
+
+int __cdecl kernelbase_hgets( WCHAR *buf, int max_chars, HANDLE handle )
+{
+    DWORD read_count = 0;
+    int pos = 0;
+
+    if (!buf || max_chars <= 0) return 0;
+    while (pos < max_chars - 1)
+    {
+        WCHAR ch = 0;
+        if (!ReadFile( handle, &ch, sizeof(WCHAR), &read_count, NULL ) || read_count < sizeof(WCHAR))
+            break;
+        buf[pos++] = ch;
+        if (ch == '\n') break;
+    }
+    buf[pos] = 0;
+    return pos;
+}
+
+static int kb_vwprintf_handle( HANDLE h, const WCHAR *fmt, va_list ap )
+{
+    WCHAR stack_buf[1024];
+    int len;
+    DWORD written;
+
+    if (!fmt) return -1;
+    len = _vsnwprintf( stack_buf, ARRAY_SIZE(stack_buf) - 1, fmt, ap );
+    if (len < 0) len = ARRAY_SIZE(stack_buf) - 1;
+    stack_buf[len] = 0;
+    if (h && h != INVALID_HANDLE_VALUE && len > 0)
+    {
+        if (!WriteConsoleW( h, stack_buf, len, &written, NULL ))
+        {
+            char mb[2048];
+            int mblen = WideCharToMultiByte( CP_UTF8, 0, stack_buf, len, mb, sizeof(mb), NULL, NULL );
+            if (mblen > 0) WriteFile( h, mb, mblen, &written, NULL );
+        }
+    }
+    return len;
+}
+
+int __cdecl kernelbase_hwprintf( HANDLE handle, const WCHAR *fmt, ... )
+{
+    va_list ap;
+    int ret;
+    va_start( ap, fmt );
+    ret = kb_vwprintf_handle( handle, fmt, ap );
+    va_end( ap );
+    return ret;
+}
+
+int __cdecl kernelbase_wprintf( const WCHAR *fmt, ... )
+{
+    va_list ap;
+    int ret;
+    va_start( ap, fmt );
+    ret = kb_vwprintf_handle( GetStdHandle( STD_OUTPUT_HANDLE ), fmt, ap );
+    va_end( ap );
+    return ret;
 }

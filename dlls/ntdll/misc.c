@@ -592,3 +592,203 @@ ULONG WINAPI EtwCheckCoverage( const GUID *provider_id )
     TRACE( "(%s)\n", debugstr_guid(provider_id) );
     return 0;
 }
+
+
+/*********************************************************************
+ *                  DbgPrintReturnControlC   (NTDLL.@)
+ */
+ULONG WINAPIV DbgPrintReturnControlC( const char *fmt, ... )
+{
+    va_list args;
+    ULONG ret;
+
+    va_start( args, fmt );
+    ret = vDbgPrintExWithPrefix( "", ~0u, 0, fmt, args );
+    va_end( args );
+    return ret;
+}
+
+
+/*********************************************************************
+ *                  DbgUiConvertStateChangeStructureEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI DbgUiConvertStateChangeStructureEx( DBGUI_WAIT_STATE_CHANGE *state,
+                                                    DEBUG_EVENT *event )
+{
+    return DbgUiConvertStateChangeStructure( state, event );
+}
+
+
+/*********************************************************************
+ *                  EtwCreateTraceInstanceId   (NTDLL.@)
+ */
+ULONG WINAPI EtwCreateTraceInstanceId( HANDLE reg_handle, void *inst_info )
+{
+    TRACE( "(%p, %p)\n", reg_handle, inst_info );
+    if (!reg_handle || !inst_info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwDeliverDataBlock   (NTDLL.@)
+ */
+ULONG WINAPI EtwDeliverDataBlock( void *data_block )
+{
+    TRACE( "(%p)\n", data_block );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwEnumerateProcessRegGuids   (NTDLL.@)
+ */
+NTSTATUS WINAPI EtwEnumerateProcessRegGuids( void *buffer, ULONG length, ULONG *return_length )
+{
+    TRACE( "(%p, %lu, %p)\n", buffer, length, return_length );
+    if (return_length) *return_length = 0;
+    return STATUS_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwNotificationRegister   (NTDLL.@)
+ */
+ULONG WINAPI EtwNotificationRegister( const GUID *guid, ULONG type, void *callback,
+                                      void *context, REGHANDLE *reg_handle )
+{
+    TRACE( "(%s, %lu, %p, %p, %p)\n", debugstr_guid(guid), type, callback, context, reg_handle );
+    if (!reg_handle) return ERROR_INVALID_PARAMETER;
+    *reg_handle = 0xdeadbeef;
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwNotificationUnregister   (NTDLL.@)
+ */
+ULONG WINAPI EtwNotificationUnregister( REGHANDLE reg_handle, void **context )
+{
+    TRACE( "(%I64x, %p)\n", reg_handle, context );
+    if (context) *context = NULL;
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwProcessPrivateLoggerRequest   (NTDLL.@)
+ */
+ULONG WINAPI EtwProcessPrivateLoggerRequest( void *request )
+{
+    TRACE( "(%p)\n", request );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwReplyNotification   (NTDLL.@)
+ */
+ULONG WINAPI EtwReplyNotification( void *notification )
+{
+    TRACE( "(%p)\n", notification );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwSendNotification   (NTDLL.@)
+ */
+ULONG WINAPI EtwSendNotification( void *data_block, ULONG receive_type, void *reply_buf,
+                                  ULONG reply_len, ULONG *returned_len )
+{
+    TRACE( "(%p, %lu, %p, %lu, %p)\n", data_block, receive_type, reply_buf, reply_len, returned_len );
+    if (returned_len) *returned_len = 0;
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwSetMark   (NTDLL.@)
+ */
+ULONG WINAPI EtwSetMark( TRACEHANDLE handle, void *mark_info, ULONG size )
+{
+    TRACE( "(%I64x, %p, %lu)\n", handle, mark_info, size );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwTraceEventInstance   (NTDLL.@)
+ */
+ULONG WINAPI EtwTraceEventInstance( TRACEHANDLE handle, void *event_trace,
+                                    void *inst_info, void *parent_inst_info )
+{
+    TRACE( "(%I64x, %p, %p, %p)\n", handle, event_trace, inst_info, parent_inst_info );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwWriteUMSecurityEvent   (NTDLL.@)
+ */
+ULONG WINAPI EtwWriteUMSecurityEvent( const EVENT_DESCRIPTOR *descriptor, USHORT event_id,
+                                      ULONG count, EVENT_DATA_DESCRIPTOR *data )
+{
+    TRACE( "(%p, %u, %lu, %p)\n", descriptor, event_id, count, data );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwpCreateEtwThread   (NTDLL.@)
+ */
+HANDLE WINAPI EtwpCreateEtwThread( void *start_address, void *param )
+{
+    HANDLE thread = NULL;
+    CLIENT_ID cid;
+
+    TRACE( "(%p, %p)\n", start_address, param );
+    if (RtlCreateUserThread( GetCurrentProcess(), NULL, FALSE, 0, 0, 0,
+                             start_address, param, &thread, &cid ))
+        return NULL;
+    return thread;
+}
+
+
+/*********************************************************************
+ *                  EtwpGetCpuSpeed   (NTDLL.@)
+ */
+NTSTATUS WINAPI EtwpGetCpuSpeed( ULONG *cpu_speed )
+{
+    TRACE( "(%p)\n", cpu_speed );
+    if (!cpu_speed) return STATUS_INVALID_PARAMETER;
+    *cpu_speed = 2400;
+    return STATUS_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EvtIntReportEventAndSourceAsync   (NTDLL.@)
+ */
+ULONG WINAPI EvtIntReportEventAndSourceAsync( HANDLE reg_handle, const WCHAR *source, USHORT type,
+                                              USHORT category, ULONG event_id, PSID user_sid,
+                                              USHORT num_strings, ULONG data_size,
+                                              const WCHAR **strings, void *raw_data, void *reserved )
+{
+    TRACE( "(%p, %s, %u, %u, %lu, %p, %u, %lu, %p, %p, %p)\n", reg_handle, debugstr_w(source),
+           type, category, event_id, user_sid, num_strings, data_size, strings, raw_data, reserved );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EvtIntReportAuthzEventAndSourceAsync   (NTDLL.@)
+ */
+ULONG WINAPI EvtIntReportAuthzEventAndSourceAsync( HANDLE reg_handle, const WCHAR *source, USHORT type,
+                                                   USHORT category, ULONG event_id, PSID user_sid,
+                                                   USHORT num_strings, ULONG data_size,
+                                                   const WCHAR **strings, void *raw_data, void *reserved )
+{
+    return EvtIntReportEventAndSourceAsync( reg_handle, source, type, category, event_id,
+                                            user_sid, num_strings, data_size, strings, raw_data, reserved );
+}

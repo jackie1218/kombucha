@@ -9179,3 +9179,93 @@ BOOL WINAPI SetThreadPreferredUILanguages2( ULONG flags, PCZZWSTR languages, PUL
     if (prev_snapshot) *prev_snapshot = NULL;
     return SetThreadPreferredUILanguages( flags, languages, num_langs );
 }
+
+/***********************************************************************
+ *	GetUserOverrideString   (kernelbase.@)
+ */
+BOOL WINAPI GetUserOverrideString( void *p1, DWORD p2, const WCHAR *name, WCHAR *buf, DWORD len, DWORD flags )
+{
+    TRACE( "(%p, %lu, %s, %p, %lu, %#lx)\n", p1, p2, debugstr_w(name), buf, len, flags );
+    SetLastError( ERROR_FILE_NOT_FOUND );
+    return FALSE;
+}
+
+/***********************************************************************
+ *	GetUserOverrideWord   (kernelbase.@)
+ */
+BOOL WINAPI GetUserOverrideWord( void *p1, DWORD p2, const WCHAR *name, DWORD *val )
+{
+    TRACE( "(%p, %lu, %s, %p)\n", p1, p2, debugstr_w(name), val );
+    if (val) *val = 0;
+    SetLastError( ERROR_FILE_NOT_FOUND );
+    return FALSE;
+}
+
+/***********************************************************************
+ *	IsMrtResourceRedirectionEnabled   (kernelbase.@)
+ */
+BOOL WINAPI IsMrtResourceRedirectionEnabled( void *p1, BOOL *enabled )
+{
+    TRACE( "(%p, %p)\n", p1, enabled );
+    if (enabled) *enabled = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *	IsTimeZoneRedirectionEnabled   (kernelbase.@)
+ */
+BOOL WINAPI IsTimeZoneRedirectionEnabled( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+/***********************************************************************
+ *	OpenGlobalizationUserSettingsKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI OpenGlobalizationUserSettingsKey( DWORD scope, HANDLE token, HKEY *key )
+{
+    TRACE( "(%lu, %p, %p)\n", scope, token, key );
+    if (key) *key = NULL;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/***********************************************************************
+ *	QueryGlobalizationUserSettingsStatus   (kernelbase.@)
+ */
+NTSTATUS WINAPI QueryGlobalizationUserSettingsStatus( DWORD *status, void *p2 )
+{
+    TRACE( "(%p, %p)\n", status, p2 );
+    if (status) *status = 0;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *	_AddMUIStringToCache   (kernelbase.@)
+ */
+BOOL WINAPI _AddMUIStringToCache( HANDLE cache, const WCHAR *key, const WCHAR *val, DWORD flags )
+{
+    TRACE( "(%p, %s, %s, %#lx)\n", cache, debugstr_w(key), debugstr_w(val), flags );
+    return FALSE;
+}
+
+/***********************************************************************
+ *	_GetMUIStringFromCache   (kernelbase.@)
+ */
+BOOL WINAPI _GetMUIStringFromCache( HANDLE cache, const WCHAR *key, WCHAR *buf, DWORD *len,
+                                    DWORD flags, DWORD *out_flags )
+{
+    TRACE( "(%p, %s, %p, %p, %#lx, %p)\n", cache, debugstr_w(key), buf, len, flags, out_flags );
+    SetLastError( ERROR_FILE_NOT_FOUND );
+    return FALSE;
+}
+
+/***********************************************************************
+ *	_OpenMuiStringCache   (kernelbase.@)
+ */
+HANDLE WINAPI _OpenMuiStringCache( DWORD p1, DWORD p2, void *p3, void *p4, void *p5, void *p6 )
+{
+    TRACE( "(%lu, %lu, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6 );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return NULL;
+}

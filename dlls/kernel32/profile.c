@@ -2134,3 +2134,15 @@ BOOL WINAPI CloseProfileUserMapping(void) {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
 }
+
+/***********************************************************************
+ *           BaseDllReadWriteIniFile   (KERNEL32.@)
+ */
+NTSTATUS WINAPI BaseDllReadWriteIniFile( BOOLEAN unicode, BOOLEAN write_op, BOOLEAN section_op,
+                                         LPCWSTR file_name, LPCWSTR app_name, LPCWSTR key_name,
+                                         void *value, ULONG *value_len )
+{
+    TRACE( "(%u, %u, %u, %s, %s, %s, %p, %p)\n", unicode, write_op, section_op,
+           debugstr_w(file_name), debugstr_w(app_name), debugstr_w(key_name), value, value_len );
+    return (NTSTATUS)0xc0000002; /* STATUS_NOT_IMPLEMENTED */
+}

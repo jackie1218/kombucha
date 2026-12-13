@@ -1167,3 +1167,315 @@ ULONG WINAPI BaseIsDosApplication(PUNICODE_STRING path, NTSTATUS status)
     TRACE("(%p, 0x%08lx)\n", path, status);
     return 0;
 }
+
+/***********************************************************************
+ *           Process Creation / Elevation / AppCompat / VDM / SxS / Virtualization Helpers
+ */
+NTSTATUS WINAPI BaseCheckElevation( HANDLE process, LPCWSTR path, HANDLE file, DWORD flags,
+                                    DWORD *reason, void *p6, void *p7, void *p8,
+                                    void *p9, void *p10, void *p11, void *p12 )
+{
+    TRACE( "(%p, %s, %p, %#lx, %p)\n", process, debugstr_w(path), file, flags, reason );
+    if (reason) *reason = 0;
+    return STATUS_SUCCESS;
+}
+
+BOOL WINAPI BaseDestroyVDMEnvironment( ANSI_STRING *ansi_env, UNICODE_STRING *unicode_env )
+{
+    TRACE( "(%p, %p)\n", ansi_env, unicode_env );
+    if (ansi_env && ansi_env->Buffer) RtlFreeHeap( GetProcessHeap(), 0, ansi_env->Buffer );
+    if (unicode_env && unicode_env->Buffer) RtlFreeHeap( GetProcessHeap(), 0, unicode_env->Buffer );
+    return TRUE;
+}
+
+NTSTATUS WINAPI BaseElevationPostProcessing( DWORD flags, ULONG_PTR proc_id, HANDLE process )
+{
+    TRACE( "(%#lx, %Ix, %p)\n", flags, proc_id, process );
+    return STATUS_SUCCESS;
+}
+
+BOOL WINAPI BaseGenerateAppCompatData( LPCWSTR path, LPCWSTR env, void *p3, void *p4, void **data, DWORD *size )
+{
+    TRACE( "(%s, %p, %p, %p, %p, %p)\n", debugstr_w(path), env, p3, p4, data, size );
+    if (data) *data = NULL;
+    if (size) *size = 0;
+    return TRUE;
+}
+
+NTSTATUS WINAPI BaseMarkProcessTokenForInstallers( HANDLE token, void *p2, void *p3, void *p4,
+                                                   void *p5, void *p6, void *p7 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %p)\n", token, p2, p3, p4, p5, p6, p7 );
+    return STATUS_SUCCESS;
+}
+
+BOOL WINAPI BaseUpdateVDMEntry( ULONG index, HANDLE *wait_handle, ULONG binary_type, ULONG vdm_task )
+{
+    TRACE( "(%lu, %p, %lu, %lu)\n", index, wait_handle, binary_type, vdm_task );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+void WINAPI BaseWriteErrorElevationRequiredEvent( void )
+{
+    TRACE( "()\n" );
+}
+
+NTSTATUS WINAPI BasepAppContainerEnvironmentExtension( PSID sid, void *env, void **out_env )
+{
+    TRACE( "(%p, %p, %p)\n", sid, env, out_env );
+    if (out_env) *out_env = NULL;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BasepAppXExtension( void *p1, void *p2, void *p3, void *p4, void *p5, void *p6 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6 );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BasepBrokerSandboxedCreateProcess( void *ctx )
+{
+    TRACE( "(%p)\n", ctx );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI BasepCheckAppCompat( void *p1, void *p2, void *p3, void *p4 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", p1, p2, p3, p4 );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BasepCheckWebBladeHashes( HANDLE file )
+{
+    TRACE( "(%p)\n", file );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BasepCheckWinSaferRestrictions( HANDLE token, LPCWSTR path, HANDLE file, void *reserved )
+{
+    TRACE( "(%p, %s, %p, %p)\n", token, debugstr_w(path), file, reserved );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BasepConstructSxsCreateProcessMessage( void *p1, void *p2, void *p3, void *p4, void *p5,
+                                                       void *p6, void *p7, void *p8, void *p9, void *p10,
+                                                       void *p11, void *p12, void *p13, void *p14, void *p15,
+                                                       void *p16, void *p17, void *p18, void *p19, void *p20 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", p1, p2, p3, p4 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI BasepCreateProcessAsUserInsideSecurityEnvironment( void *p1, void *p2, void *p3 )
+{
+    TRACE( "(%p, %p, %p)\n", p1, p2, p3 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI BasepFinishPackageActivation( void *p1, void *p2, void *p3, void *p4,
+                                              void *p5, void *p6, void *p7 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6, p7 );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BasepFinishPackageActivationForSxS( void *p1, void *p2, void *p3,
+                                                    void *p4, void *p5, void *p6 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6 );
+    return STATUS_SUCCESS;
+}
+
+void WINAPI BasepFreeActivationTokenInfo( void *info )
+{
+    TRACE( "(%p)\n", info );
+}
+
+void WINAPI BasepFreeAppCompatData( void *compat_data, void *sxs_data, void *fusion_data )
+{
+    TRACE( "(%p, %p, %p)\n", compat_data, sxs_data, fusion_data );
+    if (compat_data) RtlFreeHeap( GetProcessHeap(), 0, compat_data );
+    if (sxs_data) RtlFreeHeap( GetProcessHeap(), 0, sxs_data );
+    if (fusion_data) RtlFreeHeap( GetProcessHeap(), 0, fusion_data );
+}
+
+BOOL WINAPI BasepGetAppCompatData( void *p1, void *p2, void *p3, void *p4, void *p5,
+                                   void *p6, void *p7, void *p8, void *p9, void *p10,
+                                   void *p11, void *p12, void *p13, void *p14, void *p15 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", p1, p2, p3, p4 );
+    return FALSE;
+}
+
+NTSTATUS WINAPI BasepGetExeArchType( USHORT *arch, HANDLE file, LPCWSTR path )
+{
+    TRACE( "(%p, %p, %s)\n", arch, file, debugstr_w(path) );
+    if (arch) *arch = IMAGE_FILE_MACHINE_UNKNOWN;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI BasepGetPackageActivationTokenForFilePath( LPCWSTR path, HANDLE token, void **out_info )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(path), token, out_info );
+    if (out_info) *out_info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI BasepGetPackageActivationTokenForFilePath2( LPCWSTR path, HANDLE token, void **out_info )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(path), token, out_info );
+    if (out_info) *out_info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI BasepGetPackageActivationTokenForSxS( void *p1, HANDLE token, void **out_info )
+{
+    TRACE( "(%p, %p, %p)\n", p1, token, out_info );
+    if (out_info) *out_info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI BasepGetPackageActivationTokenForSxS2( void *p1, HANDLE token, void **out_info )
+{
+    TRACE( "(%p, %p, %p)\n", p1, token, out_info );
+    if (out_info) *out_info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI BasepGetPackageActivationTokenForSxS3( void *p1, HANDLE token, DWORD flags, void **out_info )
+{
+    TRACE( "(%p, %p, %#lx, %p)\n", p1, token, flags, out_info );
+    if (out_info) *out_info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+BOOL WINAPI BasepInitAppCompatData( HANDLE process, void *data, SIZE_T size )
+{
+    TRACE( "(%p, %p, %Iu)\n", process, data, size );
+    return TRUE;
+}
+
+NTSTATUS WINAPI BasepIsProcessAllowed( LPCWSTR app_name )
+{
+    TRACE( "(%s)\n", debugstr_w(app_name) );
+    return STATUS_SUCCESS;
+}
+
+HRESULT WINAPI BasepNotifyLoadStringResource( HMODULE module, LPCWSTR str, HANDLE handle, DWORD flags )
+{
+    TRACE( "(%p, %s, %p, %#lx)\n", module, debugstr_w(str), handle, flags );
+    return E_NOTIMPL;
+}
+
+NTSTATUS WINAPI BasepProcessInvalidImage( NTSTATUS status, HANDLE token, LPCWSTR path, LPCWSTR *p4,
+                                          void *p5, void *p6, void *p7, void *p8, void *p9,
+                                          void *p10, void *p11, void *p12, void *p13, void *p14,
+                                          void *p15, void *p16, void *p17, void *p18, void *p19,
+                                          void *p20, void *p21 )
+{
+    TRACE( "(%#lx, %p, %s)\n", status, token, debugstr_w(path) );
+    return status ? status : STATUS_INVALID_IMAGE_FORMAT;
+}
+
+BOOL WINAPI BasepQueryAppCompat( void *p1, void *p2, void *p3, void *p4, void *p5, void *p6,
+                                 void *p7, void *p8, void *p9, void *p10, void *p11, void *p12,
+                                 void *p13, void *p14, void *p15, void *p16, void *p17, void *p18 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", p1, p2, p3, p4 );
+    return FALSE;
+}
+
+void WINAPI BasepReleaseSxsCreateProcessUtilityStruct( void *sxs_struct )
+{
+    TRACE( "(%p)\n", sxs_struct );
+}
+
+BOOL WINAPI BasepSandboxEngineCreateProcessHooks_IsSandboxedLaunchSignaled( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+NTSTATUS WINAPI BasepSandboxEngineCreateProcessHooks_SetMsixPackageSignal( void *p1, void *p2, void *p3,
+                                                                           void *p4, void *p5 )
+{
+    TRACE( "(%p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5 );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI CheckElevation( LPCWSTR app_name, DWORD *flags, HANDLE token, DWORD *run_level, DWORD *reason )
+{
+    TRACE( "(%s, %p, %p, %p, %p)\n", debugstr_w(app_name), flags, token, run_level, reason );
+    if (run_level) *run_level = 0;
+    if (reason) *reason = 0;
+    return STATUS_SUCCESS;
+}
+
+BOOL WINAPI NtVdm64CreateProcessInternalW( HANDLE token, LPCWSTR app_name, LPWSTR cmd_line,
+                                           LPSECURITY_ATTRIBUTES proc_attr, LPSECURITY_ATTRIBUTES thread_attr,
+                                           BOOL inherit, DWORD flags, LPVOID env, LPCWSTR cur_dir,
+                                           LPSTARTUPINFOW si, LPPROCESS_INFORMATION pi, PHANDLE new_token )
+{
+    TRACE( "(%p, %s, %s)\n", token, debugstr_w(app_name), debugstr_w(cmd_line) );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+void WINAPI RaiseInvalid16BitExeError( const UNICODE_STRING *path )
+{
+    TRACE( "(%p)\n", path );
+    SetLastError( ERROR_BAD_EXE_FORMAT );
+}
+
+/***********************************************************************
+ *           Package Virtualization Context APIs
+ */
+HRESULT WINAPI ActivatePackageVirtualizationContext( HANDLE context, ULONG_PTR *cookie )
+{
+    TRACE( "(%p, %p)\n", context, cookie );
+    if (cookie) *cookie = 0;
+    if (!context || !cookie) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreatePackageVirtualizationContext( LPCWSTR package_family_name, HANDLE *context )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(package_family_name), context );
+    if (context) *context = NULL;
+    if (!package_family_name || !context) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+void WINAPI DeactivatePackageVirtualizationContext( ULONG_PTR cookie )
+{
+    TRACE( "(%Ix)\n", cookie );
+}
+
+HRESULT WINAPI DuplicatePackageVirtualizationContext( HANDLE source, HANDLE *dest )
+{
+    TRACE( "(%p, %p)\n", source, dest );
+    if (dest) *dest = NULL;
+    if (!source || !dest) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HANDLE WINAPI GetCurrentPackageVirtualizationContext( void )
+{
+    TRACE( "()\n" );
+    return NULL;
+}
+
+HRESULT WINAPI GetProcessesInVirtualizationContext( LPCWSTR package_family_name, UINT32 *count, DWORD **processes )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(package_family_name), count, processes );
+    if (count) *count = 0;
+    if (processes) *processes = NULL;
+    if (!package_family_name || !count || !processes) return E_INVALIDARG;
+    return S_OK;
+}
+
+void WINAPI ReleasePackageVirtualizationContext( HANDLE context )
+{
+    TRACE( "(%p)\n", context );
+}

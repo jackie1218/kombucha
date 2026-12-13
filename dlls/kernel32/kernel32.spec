@@ -178,31 +178,31 @@
 # @ stub BaseCheckRunApp
 @ stub BaseCleanupAppcompatCache
 @ stdcall -import BaseCleanupAppcompatCacheSupport(ptr)
-# @ stub BaseDllReadWriteIniFile
+@ stdcall BaseDllReadWriteIniFile(long long long wstr wstr wstr ptr ptr)
 @ stdcall -import BaseDumpAppcompatCache()
 @ stdcall -import BaseFlushAppcompatCache()
 @ stdcall BaseFormatObjectAttributes(ptr ptr ptr ptr) kernelbase.BaseFormatObjectAttributes
 @ stdcall BaseFormatTimeOut(ptr long)
-# @ stub BaseGenerateAppCompatData
+@ stdcall BaseGenerateAppCompatData(wstr wstr ptr ptr ptr ptr)
 @ stdcall -import BaseGetNamedObjectDirectory(ptr)
 @ stub BaseInitAppcompatCache
 @ stdcall -import BaseInitAppcompatCacheSupport()
 @ stdcall BaseIsAppcompatInfrastructureDisabled() kernelbase.BaseIsAppcompatInfrastructureDisabled
 @ stub BaseProcessInitPostImport
-# @ stub BaseQueryModuleData
+@ stdcall BaseQueryModuleData(str str ptr ptr ptr ptr ptr)
 @ stdcall BaseSetLastNTError(long)
 @ stdcall -fastcall BaseThreadInitThunk(long ptr ptr)
 @ stdcall -import BaseUpdateAppcompatCache(wstr long long)
 # @ stub BaseVerifyUnicodeString
-# @ stub Basep8BitStringToDynamicUnicodeString
-# @ stub BasepAllocateActivationContextActivationBlock
-# @ stub BasepAnsiStringToDynamicUnicodeString
-# @ stub BasepCheckAppCompat
+@ stdcall Basep8BitStringToDynamicUnicodeString(ptr str)
+@ stdcall BasepAllocateActivationContextActivationBlock(long ptr ptr ptr)
+@ stdcall BasepAnsiStringToDynamicUnicodeString(ptr str)
+@ stdcall BasepCheckAppCompat(ptr ptr ptr ptr)
 # @ stub BasepCheckBadapp
-# @ stub BasepCheckWinSaferRestrictions
-# @ stub BasepFreeActivationContextActivationBlock
-# @ stub BasepFreeAppCompatData
-# @ stub BasepMapModuleHandle
+@ stdcall BasepCheckWinSaferRestrictions(ptr wstr ptr ptr)
+@ stdcall BasepFreeActivationContextActivationBlock(ptr)
+@ stdcall BasepFreeAppCompatData(ptr ptr ptr)
+@ stdcall BasepMapModuleHandle(ptr long)
 @ stdcall -import Beep(long long)
 @ stdcall BeginUpdateResourceA(str long)
 @ stdcall BeginUpdateResourceW(wstr long)
@@ -222,9 +222,9 @@
 @ stdcall CancelTimerQueueTimer(ptr ptr)
 @ stdcall -import CancelWaitableTimer(long)
 @ stdcall -import ChangeTimerQueueTimer(ptr ptr long long)
-# @ stub CheckElevation
+@ stdcall CheckElevation(wstr ptr ptr ptr ptr)
 @ stdcall CheckElevationEnabled(ptr)
-# @ stub CheckForReadOnlyResource
+@ stdcall CheckForReadOnlyResource(ptr long)
 @ stdcall CheckNameLegalDOS8Dot3A(str ptr long ptr ptr)
 @ stdcall CheckNameLegalDOS8Dot3W(wstr ptr long ptr ptr)
 @ stdcall -import CheckRemoteDebuggerPresent(long ptr)
@@ -571,8 +571,8 @@
 @ stdcall -import GetCPInfo(long ptr)
 @ stdcall GetCPInfoExA(long long ptr)
 @ stdcall -import GetCPInfoExW(long long ptr)
-# @ stub GetCalendarDateFormat
-# @ stub GetCalendarDateFormatEx
+@ stdcall GetCalendarDateFormat(long long ptr wstr wstr long)
+@ stdcall GetCalendarDateFormatEx(wstr long ptr wstr wstr long)
 @ stdcall GetCalendarDaysInMonth(long long long long)
 @ stdcall GetCalendarDifferenceInDays(ptr ptr ptr)
 @ stdcall GetCalendarInfoA(long long long ptr long ptr)
@@ -910,7 +910,7 @@
 @ stdcall -import GetTimeZoneInformationForYear(long ptr ptr)
 @ stdcall GetUILanguageInfo(long wstr ptr ptr ptr) kernelbase.GetUILanguageInfo
 @ stdcall -arch=win64 GetUmsCompletionListEvent(ptr ptr)
-# @ stub -arch=win64 GetUmsSystemThreadInformation
+@ stdcall -arch=win64 GetUmsSystemThreadInformation(long ptr)
 @ stdcall -import GetUserDefaultLCID()
 @ stdcall -import GetUserDefaultLangID()
 @ stdcall -import GetUserDefaultLocaleName(ptr long)
@@ -1338,7 +1338,7 @@
 @ stdcall RemoveDirectoryTransactedW(wstr ptr)
 @ stdcall -import RemoveDllDirectory(ptr)
 @ stdcall RemoveSecureMemoryCacheCallback(ptr)
-# @ stub ReplacePartitionUnit
+@ stdcall ReplacePartitionUnit(wstr wstr long)
 @ stdcall RequestDeviceWakeup(long)
 @ stdcall RequestWakeupLatency(long)
 @ stdcall -import ResetEvent(long)
@@ -1669,7 +1669,7 @@
 @ stdcall -import WerUnregisterMemoryBlock(ptr)
 @ stdcall -import WerUnregisterRuntimeExceptionModule(wstr ptr)
 # @ stub WerpCleanupMessageMapping
-# @ stub WerpInitiateRemoteRecovery
+@ stdcall WerpInitiateRemoteRecovery(ptr)
 # @ stub WerpNotifyLoadStringResource
 # @ stub WerpNotifyLoadStringResourceEx
 # @ stub WerpNotifyUseStringResource
@@ -1917,3 +1917,79 @@
 @ stdcall SetFirmwareEnvironmentVariableExW(wstr wstr ptr long long)
 @ stdcall SetIoRateControlInformationJobObject(long ptr)
 @ stdcall UnregisterWaitUntilOOBECompleted(ptr)
+
+# Windows 11 26100 parity additions
+@ stdcall ActivatePackageVirtualizationContext(ptr ptr)
+@ stdcall BaseCheckElevation(ptr wstr ptr long ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BaseDestroyVDMEnvironment(ptr ptr)
+@ stdcall BaseElevationPostProcessing(long long ptr)
+@ stdcall BaseFreeAppCompatDataForProcessWorker(ptr) kernelbase.BaseFreeAppCompatDataForProcess
+@ stdcall BaseMarkProcessTokenForInstallers(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BaseReadAppCompatDataForProcessWorker(long ptr ptr) kernelbase.BaseReadAppCompatDataForProcess
+@ stdcall BaseUpdateVDMEntry(long ptr long long)
+@ stdcall BaseWriteErrorElevationRequiredEvent()
+@ stdcall BasepAppContainerEnvironmentExtension(ptr ptr ptr)
+@ stdcall BasepAppXExtension(ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepBrokerSandboxedCreateProcess(ptr)
+@ stdcall BasepCheckWebBladeHashes(ptr)
+@ stdcall BasepConstructSxsCreateProcessMessage(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepCopyEncryption(wstr wstr ptr)
+@ stdcall BasepCreateProcessAsUserInsideSecurityEnvironment(ptr ptr ptr)
+@ stdcall BasepFinishPackageActivation(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepFinishPackageActivationForSxS(ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepFreeActivationTokenInfo(ptr)
+@ stdcall BasepGetAppCompatData(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepGetComputerNameFromNtPath(ptr ptr ptr ptr)
+@ stdcall BasepGetExeArchType(ptr ptr wstr)
+@ stdcall BasepGetPackageActivationTokenForFilePath(wstr ptr ptr)
+@ stdcall BasepGetPackageActivationTokenForFilePath2(wstr ptr ptr)
+@ stdcall BasepGetPackageActivationTokenForSxS(ptr ptr ptr)
+@ stdcall BasepGetPackageActivationTokenForSxS2(ptr ptr ptr)
+@ stdcall BasepGetPackageActivationTokenForSxS3(ptr ptr long ptr)
+@ stdcall BasepGetPackagedAppInfoForFile(wstr long ptr ptr) kernelbase.GetPackagedDataForFile
+@ stdcall BasepInitAppCompatData(ptr ptr long)
+@ stdcall BasepIsProcessAllowed(wstr)
+@ stdcall BasepNotifyLoadStringResource(ptr wstr ptr long)
+@ stdcall BasepPostSuccessAppXExtension(ptr long) kernelbase.AppXPostSuccessExtension
+@ stdcall BasepProcessInvalidImage(long ptr wstr wstr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepQueryAppCompat(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepQueryModuleChpeSettings(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BasepReleaseAppXContext(ptr) kernelbase.AppXReleaseAppXContext
+@ stdcall BasepReleasePackagedAppInfo(ptr) kernelbase.ReleasePackagedDataForFile
+@ stdcall BasepReleaseSxsCreateProcessUtilityStruct(ptr)
+@ stdcall BasepReportFault(ptr long)
+@ stdcall BasepSandboxEngineCreateProcessHooks_IsSandboxedLaunchSignaled()
+@ stdcall BasepSandboxEngineCreateProcessHooks_SetMsixPackageSignal(ptr ptr ptr ptr ptr)
+@ stdcall BasepSetFileEncryptionCompression(ptr wstr ptr wstr long long long ptr)
+@ stdcall CheckAllowDecryptedRemoteDestinationPolicy() kernelbase.CheckAllowDecryptedRemoteDestinationPolicy
+@ stdcall CheckForReadOnlyResourceFilter(ptr)
+@ stdcall CreatePackageVirtualizationContext(wstr ptr)
+@ stdcall DeactivatePackageVirtualizationContext(long)
+@ stdcall DuplicateEncryptionInfoFileExt(wstr wstr long long ptr)
+@ stdcall DuplicatePackageVirtualizationContext(ptr ptr)
+@ stdcall GetCurrentPackageVirtualizationContext()
+@ stdcall GetEncryptedFileVersionExt(wstr ptr)
+@ stdcall GetProcessesInVirtualizationContext(wstr ptr ptr)
+@ stdcall InstallELAMCertificateInfo(long) kernelbase.InstallELAMCertificateInfo
+@ stdcall LogUnexpectedCodepath(ptr) ntdll.RtlLogUnexpectedCodepath
+@ stdcall NtVdm64CreateProcessInternalW(ptr wstr wstr ptr ptr long long ptr wstr ptr ptr ptr)
+@ stdcall RaiseInvalid16BitExeError(ptr)
+@ stdcall ReleasePackageVirtualizationContext(ptr)
+@ stdcall TermsrvConvertSysRootToUserDir(ptr ptr)
+@ stdcall TermsrvCreateRegEntry(ptr ptr long ptr long)
+@ stdcall TermsrvDeleteKey(ptr)
+@ stdcall TermsrvDeleteValue(ptr ptr)
+@ stdcall TermsrvGetPreSetValue(ptr ptr long ptr)
+@ stdcall TermsrvGetWindowsDirectoryA(str long)
+@ stdcall TermsrvGetWindowsDirectoryW(wstr long)
+@ stdcall TermsrvOpenRegEntry(ptr long ptr)
+@ stdcall TermsrvOpenUserClasses(long ptr)
+@ stdcall TermsrvRestoreKey(ptr ptr long)
+@ stdcall TermsrvSetKeySecurity(ptr long ptr)
+@ stdcall TermsrvSetValueKey(ptr ptr long long ptr long)
+@ stdcall TermsrvSyncUserIniFileExt(ptr)
+@ stdcall WerpGetDebugger(ptr ptr)
+@ stdcall WerpLaunchAeDebug(ptr ptr ptr ptr long)
+@ stdcall WerpNotifyLoadStringResourceWorker(ptr wstr ptr long) kernelbase.WerpNotifyLoadStringResource
+@ stdcall WerpNotifyUseStringResourceWorker(wstr) kernelbase.WerpNotifyUseStringResource
+@ extern -arch=win32 Wow64Transition

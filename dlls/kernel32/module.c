@@ -355,3 +355,120 @@ FARPROC WINAPI GetProcAddress( HMODULE module, LPCSTR function )
 }
 
 #endif /* __x86_64__ */
+
+/***********************************************************************
+ *           BasepAnsiStringToDynamicUnicodeString   (KERNEL32.@)
+ */
+BOOL WINAPI BasepAnsiStringToDynamicUnicodeString( UNICODE_STRING *dst, LPCSTR src )
+{
+    ANSI_STRING ansi;
+    NTSTATUS status;
+
+    if (!dst)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    RtlInitAnsiString( &ansi, src );
+    status = RtlAnsiStringToUnicodeString( dst, &ansi, TRUE );
+    if (status)
+    {
+        SetLastError( RtlNtStatusToDosError( status ) );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           Basep8BitStringToDynamicUnicodeString   (KERNEL32.@)
+ */
+BOOL WINAPI Basep8BitStringToDynamicUnicodeString( UNICODE_STRING *dst, LPCSTR src )
+{
+    ANSI_STRING ansi;
+    NTSTATUS status;
+
+    if (!dst)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    RtlInitAnsiString( &ansi, src );
+    status = AreFileApisANSI()
+        ? RtlAnsiStringToUnicodeString( dst, &ansi, TRUE )
+        : RtlOemStringToUnicodeString( dst, &ansi, TRUE );
+    if (status)
+    {
+        SetLastError( RtlNtStatusToDosError( status ) );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           BasepMapModuleHandle   (KERNEL32.@)
+ */
+HMODULE WINAPI BasepMapModuleHandle( HMODULE module, BOOLEAN as_datafile )
+{
+    if (!module) return NtCurrentTeb()->Peb->ImageBaseAddress;
+    if ((ULONG_PTR)module & 3) return as_datafile ? module : NULL;
+    return module;
+}
+
+/***********************************************************************
+ *           BasepAllocateActivationContextActivationBlock   (KERNEL32.@)
+ */
+NTSTATUS WINAPI BasepAllocateActivationContextActivationBlock( DWORD flags, void *callback,
+                                                               void *context, void **block )
+{
+    TRACE( "(%#lx, %p, %p, %p)\n", flags, callback, context, block );
+    if (block) *block = NULL;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *           BasepFreeActivationContextActivationBlock   (KERNEL32.@)
+ */
+void WINAPI BasepFreeActivationContextActivationBlock( void *block )
+{
+    TRACE( "(%p)\n", block );
+    if (block) RtlFreeHeap( GetProcessHeap(), 0, block );
+}
+
+/***********************************************************************
+ *           BaseQueryModuleData   (KERNEL32.@)
+ */
+BOOL WINAPI BaseQueryModuleData( LPCSTR module_name, LPCSTR extension, void *p3, void *p4,
+                                 void *p5, void *p6, void *p7 )
+{
+    TRACE( "(%s, %s, %p, %p, %p, %p, %p)\n", debugstr_a(module_name), debugstr_a(extension), p3, p4, p5, p6, p7 );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BasepQueryModuleChpeSettings   (KERNEL32.@)
+ */
+NTSTATUS WINAPI BasepQueryModuleChpeSettings( void *p1, void *p2, void *p3, void *p4, void *p5,
+                                              void *p6, void *p7, void *p8, void *p9, void *p10, void *p11 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11 );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *           CheckForReadOnlyResource   (KERNEL32.@)
+ */
+LONG WINAPI CheckForReadOnlyResource( void *addr, DWORD flags )
+{
+    TRACE( "(%p, %#lx)\n", addr, flags );
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/***********************************************************************
+ *           CheckForReadOnlyResourceFilter   (KERNEL32.@)
+ */
+LONG WINAPI CheckForReadOnlyResourceFilter( EXCEPTION_POINTERS *ep )
+{
+    TRACE( "(%p)\n", ep );
+    return EXCEPTION_CONTINUE_SEARCH;
+}

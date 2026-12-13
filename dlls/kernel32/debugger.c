@@ -174,3 +174,40 @@ BOOL WINAPI DebugSetProcessKillOnExit(BOOL kill)
                                                       DebugObjectKillProcessOnExitInformation,
                                                       &flag, sizeof(flag), NULL ));
 }
+
+/***********************************************************************
+ *           BasepReportFault   (KERNEL32.@)
+ */
+DWORD WINAPI BasepReportFault( EXCEPTION_POINTERS *ep, DWORD flags )
+{
+    TRACE( "(%p, %#lx)\n", ep, flags );
+    return 0;
+}
+
+/***********************************************************************
+ *           WerpGetDebugger   (KERNEL32.@)
+ */
+HRESULT WINAPI WerpGetDebugger( HANDLE process, void *debugger_info )
+{
+    TRACE( "(%p, %p)\n", process, debugger_info );
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *           WerpInitiateRemoteRecovery   (KERNEL32.@)
+ */
+HRESULT WINAPI WerpInitiateRemoteRecovery( HANDLE process )
+{
+    TRACE( "(%p)\n", process );
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *           WerpLaunchAeDebug   (KERNEL32.@)
+ */
+HRESULT WINAPI WerpLaunchAeDebug( HANDLE process, HANDLE thread, EXCEPTION_POINTERS *ep,
+                                  HANDLE event, DWORD flags )
+{
+    TRACE( "(%p, %p, %p, %p, %#lx)\n", process, thread, ep, event, flags );
+    return E_NOTIMPL;
+}

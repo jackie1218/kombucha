@@ -199,3 +199,15 @@ DWORD WINAPI ReadThreadProfilingData(HANDLE perf_data, DWORD flags, void *data)
     if (!perf_data) return ERROR_INVALID_HANDLE;
     return ERROR_NOT_SUPPORTED;
 }
+
+#ifdef _WIN64
+/***********************************************************************
+ *           GetUmsSystemThreadInformation   (KERNEL32.@)
+ */
+BOOL WINAPI GetUmsSystemThreadInformation( HANDLE thread, void *info )
+{
+    TRACE( "(%p, %p)\n", thread, info );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+#endif

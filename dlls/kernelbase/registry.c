@@ -4417,3 +4417,184 @@ LSTATUS WINAPI RegDeleteKeyExInternalA( HKEY hkey, LPCSTR name, REGSAM access, D
 {
     return RegDeleteKeyExA( hkey, name, access, reserved );
 }
+
+/***********************************************************************
+ *           Persisted Registry & RegKrn Internal APIs
+ */
+static LONG regkrn_app_key_loaded = 0;
+static DWORD regkrn_termsrv_flags = 0;
+static HKEY regkrn_hkcr = HKEY_CLASSES_ROOT;
+static HANDLE regkrn_app_key_event = NULL;
+static void *regkrn_classes_enum_table = NULL;
+
+DWORD WINAPI GetPersistedRegistryLocationW( LPCWSTR state_id, LPCWSTR default_location,
+                                            LPWSTR out_buf, DWORD buf_size, LPDWORD required_size )
+{
+    DWORD needed;
+
+    TRACE( "(%s, %s, %p, %lu, %p)\n", debugstr_w(state_id), debugstr_w(default_location),
+           out_buf, buf_size, required_size );
+    if (!state_id || !default_location) return ERROR_INVALID_PARAMETER;
+    needed = (lstrlenW( default_location ) + 1) * sizeof(WCHAR);
+    if (required_size) *required_size = needed;
+    if (!out_buf || buf_size < needed) return ERROR_MORE_DATA;
+    memcpy( out_buf, default_location, needed );
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI GetPersistedRegistryValueW( LPCWSTR state_id, LPCWSTR default_location, LPCWSTR subkey,
+                                         LPCWSTR value_name, DWORD flags, LPDWORD type,
+                                         PVOID data, LPDWORD data_size )
+{
+    WCHAR full_path[512];
+    HKEY root = HKEY_LOCAL_MACHINE;
+    const WCHAR *key_path;
+
+    TRACE( "(%s, %s, %s, %s, %#lx, %p, %p, %p)\n", debugstr_w(state_id), debugstr_w(default_location),
+           debugstr_w(subkey), debugstr_w(value_name), flags, type, data, data_size );
+    if (!state_id || !default_location) return ERROR_INVALID_PARAMETER;
+
+    if (subkey && *subkey)
+    {
+        size_t len1 = lstrlenW( default_location ), len2 = lstrlenW( subkey );
+        if (len1 + 1 + len2 + 1 > ARRAY_SIZE(full_path)) return ERROR_BUFFER_OVERFLOW;
+        memcpy( full_path, default_location, len1 * sizeof(WCHAR) );
+        full_path[len1] = '\\';
+        memcpy( full_path + len1 + 1, subkey, (len2 + 1) * sizeof(WCHAR) );
+        key_path = full_path;
+    }
+    else key_path = default_location;
+
+    return RegGetValueW( root, key_path, value_name, flags, type, data, data_size );
+}
+
+DWORD WINAPI DeletePersistedRegistryValue( LPCWSTR state_id, LPCWSTR subkey, LPCWSTR value_name )
+{
+    TRACE( "(%s, %s, %s)\n", debugstr_w(state_id), debugstr_w(subkey), debugstr_w(value_name) );
+    if (!state_id) return ERROR_INVALID_PARAMETER;
+    return ERROR_FILE_NOT_FOUND;
+}
+
+DWORD WINAPI SetPersistedRegistryValue( LPCWSTR state_id, LPCWSTR subkey, LPCWSTR value_name,
+                                        DWORD type, const void *data, DWORD size )
+{
+    TRACE( "(%s, %s, %s, %lu, %p, %lu)\n", debugstr_w(state_id), debugstr_w(subkey),
+           debugstr_w(value_name), type, data, size );
+    if (!state_id) return ERROR_INVALID_PARAMETER;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetPersistedRegistryBOOL( LPCWSTR state_id, LPCWSTR subkey, LPCWSTR value_name, BOOL val )
+{
+    DWORD dw = val ? 1 : 0;
+    return SetPersistedRegistryValue( state_id, subkey, value_name, REG_DWORD, &dw, sizeof(dw) );
+}
+
+DWORD WINAPI SetPersistedRegistryDWORD( LPCWSTR state_id, LPCWSTR subkey, LPCWSTR value_name, DWORD val )
+{
+    return SetPersistedRegistryValue( state_id, subkey, value_name, REG_DWORD, &val, sizeof(val) );
+}
+
+DWORD WINAPI SetPersistedRegistryString( LPCWSTR state_id, LPCWSTR subkey, LPCWSTR value_name, LPCWSTR val )
+{
+    DWORD size = val ? (lstrlenW( val ) + 1) * sizeof(WCHAR) : 0;
+    return SetPersistedRegistryValue( state_id, subkey, value_name, REG_SZ, val, size );
+}
+
+LSTATUS WINAPI GetRegistryValueWithFallbackW( HKEY primary_key, LPCWSTR primary_subkey,
+                                              HKEY fallback_key, LPCWSTR fallback_subkey,
+                                              LPCWSTR value_name, DWORD flags, LPDWORD type,
+                                              PVOID data, DWORD data_size, LPDWORD out_size )
+{
+    DWORD size = data_size;
+    LSTATUS err;
+
+    TRACE( "(%p, %s, %p, %s, %s, %#lx, %p, %p, %lu, %p)\n", primary_key, debugstr_w(primary_subkey),
+           fallback_key, debugstr_w(fallback_subkey), debugstr_w(value_name), flags, type, data, data_size, out_size );
+
+    if (primary_key)
+    {
+        err = RegGetValueW( primary_key, primary_subkey, value_name, flags, type, data, &size );
+        if (err == ERROR_SUCCESS || err == ERROR_MORE_DATA)
+        {
+            if (out_size) *out_size = size;
+            return err;
+        }
+    }
+    if (fallback_key)
+    {
+        size = data_size;
+        err = RegGetValueW( fallback_key, fallback_subkey, value_name, flags, type, data, &size );
+        if (out_size && (err == ERROR_SUCCESS || err == ERROR_MORE_DATA)) *out_size = size;
+        return err;
+    }
+    return ERROR_FILE_NOT_FOUND;
+}
+
+DWORD WINAPI GetRegistryExtensionFlags( DWORD *flags )
+{
+    TRACE( "(%p)\n", flags );
+    if (flags) *flags = regkrn_termsrv_flags;
+    return ERROR_SUCCESS;
+}
+
+LSTATUS WINAPI CLOSE_LOCAL_HANDLE_INTERNAL( HKEY key, HANDLE close_handle )
+{
+    TRACE( "(%p, %p)\n", key, close_handle );
+    if (close_handle) NtClose( close_handle );
+    return ERROR_SUCCESS;
+}
+
+LSTATUS WINAPI MapPredefinedHandleInternal( HKEY key, HKEY *out_key, HANDLE *close_handle, void *p4 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", key, out_key, close_handle, p4 );
+    if (close_handle) *close_handle = NULL;
+    if (!out_key) return ERROR_INVALID_PARAMETER;
+    *out_key = key;
+    return ERROR_SUCCESS;
+}
+
+void WINAPI PoolPerAppKeyStateInternal( void )
+{
+    TRACE( "()\n" );
+}
+
+HANDLE * WINAPI RegKrnGetAppKeyEventAddressInternal( void )
+{
+    return &regkrn_app_key_event;
+}
+
+LONG WINAPI RegKrnGetAppKeyLoaded( void )
+{
+    return regkrn_app_key_loaded;
+}
+
+void ** WINAPI RegKrnGetClassesEnumTableAddressInternal( void )
+{
+    return &regkrn_classes_enum_table;
+}
+
+HKEY * WINAPI RegKrnGetHKEY_ClassesRootAddress( void )
+{
+    return &regkrn_hkcr;
+}
+
+DWORD WINAPI RegKrnGetTermsrvRegistryExtensionFlags( void )
+{
+    return regkrn_termsrv_flags;
+}
+
+LONG WINAPI RegKrnResetAppKeyLoaded( void )
+{
+    return InterlockedExchange( &regkrn_app_key_loaded, 0 );
+}
+
+void WINAPI RegKrnSetDllHasThreadStateGlobal( BOOL val )
+{
+    TRACE( "(%u)\n", val );
+}
+
+void WINAPI RegKrnSetTermsrvRegistryExtensionFlags( DWORD flags )
+{
+    regkrn_termsrv_flags = flags;
+}
