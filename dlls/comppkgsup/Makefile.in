@@ -1,0 +1,5 @@
+MODULE    = comppkgsup.dll
+IMPORTLIB = comppkgsup
+
+SOURCES = \
+	comppkgsup.c

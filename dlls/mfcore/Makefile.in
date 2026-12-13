@@ -1,0 +1,6 @@
+MODULE    = mfcore.dll
+IMPORTLIB = mfcore
+IMPORTS   = mf
+
+SOURCES = \
+	mfcore.c

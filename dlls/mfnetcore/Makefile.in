@@ -1,0 +1,6 @@
+MODULE    = mfnetcore.dll
+IMPORTLIB = mfnetcore
+IMPORTS   = mf
+
+SOURCES = \
+	mfnetcore.c
