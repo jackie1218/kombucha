@@ -1,0 +1,5 @@
+MODULE    = bcd.dll
+IMPORTLIB = bcd
+
+SOURCES = \
+	main.c

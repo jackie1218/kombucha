@@ -1,0 +1,5 @@
+MODULE    = srpapi.dll
+IMPORTLIB = srpapi
+
+SOURCES = \
+	main.c
