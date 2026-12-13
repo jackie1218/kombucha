@@ -1258,3 +1258,117 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)
     }
     return TRUE;
 }
+
+HRESULT WINAPI CosGetCallContext(REFIID iid, void **out)
+{
+    FIXME("(%s, %p): stub\n", debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+HRESULT WINAPI CoCreateActivity(IUnknown *config, REFIID iid, void **out)
+{
+    FIXME("(%p, %s, %p): stub\n", config, debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CoEnterServiceDomain(IUnknown *config)
+{
+    FIXME("(%p): stub\n", config);
+    return E_NOTIMPL;
+}
+
+void WINAPI CoLeaveServiceDomain(IUnknown *status)
+{
+    FIXME("(%p): stub\n", status);
+}
+
+HRESULT WINAPI CoLoadServices(LPCWSTR olestr, IUnknown *p2, REFIID iid, void **out)
+{
+    FIXME("(%s, %p, %s, %p): stub\n", debugstr_w(olestr), p2, debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+LONG WINAPI ComSvcsExceptionFilter(EXCEPTION_POINTERS *ep, LPCWSTR method, LPCWSTR msg)
+{
+    FIXME("(%p, %s, %s): stub\n", ep, debugstr_w(method), debugstr_w(msg));
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+HRESULT WINAPI ComSvcsLogError(HRESULT hr, int error_id, LPCWSTR msg, BOOL failfast)
+{
+    FIXME("(%#lx, %d, %s, %d): stub\n", hr, error_id, debugstr_w(msg), failfast);
+    return S_OK;
+}
+
+HRESULT WINAPI DispManGetContext(ULONG_PTR *id, void **ctx)
+{
+    FIXME("(%p, %p): stub\n", id, ctx);
+    if (ctx) *ctx = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetMTAThreadPoolMetrics(void *metrics)
+{
+    FIXME("(%p): stub\n", metrics);
+    if (!metrics) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetManagedExtensions(DWORD *exts)
+{
+    FIXME("(%p): stub\n", exts);
+    if (!exts) return E_INVALIDARG;
+    *exts = 0;
+    return S_OK;
+}
+
+HRESULT CDECL GetObjectContext(void **ctx)
+{
+    FIXME("(%p): stub\n", ctx);
+    if (!ctx) return E_POINTER;
+    *ctx = NULL;
+    return 0x8004e004; /* CONTEXT_E_NOCONTEXT */
+}
+
+HRESULT WINAPI GetTrkSvrObject(REFIID iid, void **out)
+{
+    FIXME("(%s, %p): stub\n", debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI MTSCreateActivity(REFIID iid, void **out)
+{
+    FIXME("(%s, %p): stub\n", debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+void WINAPI MiniDumpW(HWND hwnd, HINSTANCE hinst, LPCWSTR cmdline, int show)
+{
+    FIXME("(%p, %p, %s, %d): stub\n", hwnd, hinst, debugstr_w(cmdline), show);
+}
+
+HRESULT CDECL RecycleSurrogate(LONG reason)
+{
+    FIXME("(%ld): stub\n", reason);
+    return E_NOTIMPL;
+}
+
+void * CDECL SafeRef(REFIID iid, IUnknown *unk)
+{
+    void *out = NULL;
+    TRACE("(%s, %p)\n", debugstr_guid(iid), unk);
+    if (!unk || !iid) return NULL;
+    if (FAILED(IUnknown_QueryInterface(unk, iid, &out)))
+        return NULL;
+    return out;
+}

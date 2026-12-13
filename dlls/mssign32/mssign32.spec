@@ -1,30 +1,36 @@
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub FreeCryptProvFromCert
-@ stub GetCryptProvFromCert
+@ stdcall FreeCryptProvFromCert(long ptr wstr long wstr)
+@ stdcall FreeCryptProvFromCertEx(long ptr long wstr long wstr)
+@ stdcall GetCryptProvFromCert(ptr ptr ptr long long wstr ptr ptr)
+@ stdcall GetCryptProvFromCertEx(ptr ptr ptr long long wstr ptr ptr)
 @ stdcall PvkFreeCryptProv(ptr wstr long wstr)
 @ stdcall PvkGetCryptProv(ptr wstr wstr long wstr wstr ptr ptr ptr)
-@ stub PvkPrivateKeyAcquireContext
-@ stub PvkPrivateKeyAcquireContextA
+@ stdcall PvkPrivateKeyAcquireContext(wstr wstr ptr ptr long ptr ptr ptr)
+@ stdcall PvkPrivateKeyAcquireContextA(str str ptr ptr long ptr ptr ptr)
 @ stdcall PvkPrivateKeyAcquireContextFromMemory(wstr long ptr long ptr wstr ptr ptr ptr)
-@ stub PvkPrivateKeyAcquireContextFromMemoryA
-@ stub PvkPrivateKeyLoad
-@ stub PvkPrivateKeyLoadA
-@ stub PvkPrivateKeyLoadFromMemory
-@ stub PvkPrivateKeyLoadFromMemoryA
-@ stub PvkPrivateKeyReleaseContext
-@ stub PvkPrivateKeyReleaseContextA
-@ stub PvkPrivateKeySave
-@ stub PvkPrivateKeySaveA
-@ stub PvkPrivateKeySaveToMemory
-@ stub PvkPrivateKeySaveToMemoryA
-@ stub SignError
-@ stub SignerAddTimeStampResponse
-@ stub SignerAddTimeStampResponseEx
-@ stub SignerCreateTimeStampRequest
+@ stdcall PvkPrivateKeyAcquireContextFromMemoryA(str long ptr long ptr str ptr ptr ptr)
+@ stdcall PvkPrivateKeyLoad(ptr ptr ptr ptr long ptr)
+@ stdcall PvkPrivateKeyLoadA(ptr ptr ptr ptr long ptr)
+@ stdcall PvkPrivateKeyLoadFromMemory(ptr ptr long ptr ptr long ptr)
+@ stdcall PvkPrivateKeyLoadFromMemoryA(ptr ptr long ptr ptr long ptr)
+@ stdcall PvkPrivateKeyReleaseContext(ptr wstr long wstr)
+@ stdcall PvkPrivateKeyReleaseContextA(ptr str long str)
+@ stdcall PvkPrivateKeySave(ptr ptr ptr long ptr long)
+@ stdcall PvkPrivateKeySaveA(ptr ptr ptr long ptr long)
+@ stdcall PvkPrivateKeySaveToMemory(ptr long ptr ptr ptr long ptr)
+@ stdcall PvkPrivateKeySaveToMemoryA(ptr long ptr ptr ptr long ptr)
+@ stdcall SignError()
+@ stdcall SignerAddTimeStampResponse(ptr ptr long ptr)
+@ stdcall SignerAddTimeStampResponseEx(long ptr ptr long ptr ptr)
+@ stdcall SignerCreateTimeStampRequest(ptr ptr ptr ptr ptr)
 @ stdcall SignerFreeSignerContext(ptr)
 @ stdcall SignerSign(ptr ptr ptr ptr wstr ptr ptr)
 @ stdcall SignerSignEx(long ptr ptr ptr ptr wstr ptr ptr ptr)
-@ stub SignerTimeStamp
-@ stub SignerTimeStampEx
-@ stub SpcGetCertFromKey
+@ stdcall SignerSignEx2(long ptr ptr ptr ptr long wstr ptr ptr ptr ptr ptr ptr)
+@ stdcall SignerSignEx3(long ptr ptr ptr ptr long wstr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SignerTimeStamp(ptr wstr ptr ptr)
+@ stdcall SignerTimeStampEx(long ptr wstr ptr ptr ptr)
+@ stdcall SignerTimeStampEx2(long ptr wstr long ptr ptr ptr)
+@ stdcall SignerTimeStampEx3(long long ptr wstr wstr long ptr ptr ptr ptr)
+@ stdcall SpcGetCertFromKey(long ptr ptr ptr ptr)

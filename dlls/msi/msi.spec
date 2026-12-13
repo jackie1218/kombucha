@@ -5,8 +5,8 @@
 9 stdcall MsiCollectUserInfoA(str)
 10 stdcall MsiCollectUserInfoW(wstr)
 11 stdcall MsiConfigureFeatureA(str str long)
-12 stub MsiConfigureFeatureFromDescriptorA
-13 stub MsiConfigureFeatureFromDescriptorW
+12 stdcall MsiConfigureFeatureFromDescriptorA(str long)
+13 stdcall MsiConfigureFeatureFromDescriptorW(wstr long)
 14 stdcall MsiConfigureFeatureW(wstr wstr long)
 15 stdcall MsiConfigureProductA(str long long)
 16 stdcall MsiConfigureProductW(wstr long long)
@@ -61,8 +61,8 @@
 65 stdcall MsiGetProductCodeA(str str)
 66 stdcall MsiGetProductCodeW(wstr wstr)
 67 stdcall MsiGetProductInfoA(str str ptr ptr)
-68 stub MsiGetProductInfoFromScriptA
-69 stub MsiGetProductInfoFromScriptW
+68 stdcall MsiGetProductInfoFromScriptA(str ptr ptr ptr ptr ptr ptr ptr)
+69 stdcall MsiGetProductInfoFromScriptW(wstr ptr ptr ptr ptr ptr ptr ptr)
 70 stdcall MsiGetProductInfoW(wstr wstr ptr ptr)
 71 stdcall MsiGetProductPropertyA(long str ptr ptr)
 72 stdcall MsiGetProductPropertyW(long wstr ptr ptr)
@@ -78,8 +78,8 @@
 82 stdcall MsiGetUserInfoW(wstr ptr ptr ptr ptr ptr ptr)
 83 stdcall MsiInstallMissingComponentA(str str long)
 84 stdcall MsiInstallMissingComponentW(wstr wstr long)
-85 stub MsiInstallMissingFileA
-86 stub MsiInstallMissingFileW
+85 stdcall MsiInstallMissingFileA(str str)
+86 stdcall MsiInstallMissingFileW(wstr wstr)
 87 stdcall MsiInstallProductA(str str)
 88 stdcall MsiInstallProductW(wstr wstr)
 89 stdcall MsiLocateComponentA(str ptr ptr)
@@ -94,8 +94,8 @@
 98 stdcall MsiPreviewBillboardW(long wstr wstr)
 99 stdcall MsiPreviewDialogA(long str)
 100 stdcall MsiPreviewDialogW(long wstr)
-101 stub MsiProcessAdvertiseScriptA
-102 stub MsiProcessAdvertiseScriptW
+101 stdcall MsiProcessAdvertiseScriptA(str str ptr long long)
+102 stdcall MsiProcessAdvertiseScriptW(wstr wstr ptr long long)
 103 stdcall MsiProcessMessage(long long long)
 104 stdcall MsiProvideComponentA(str str str long ptr ptr)
 105 stdcall MsiProvideComponentFromDescriptorA(str ptr ptr ptr)
@@ -120,8 +120,8 @@
 124 stdcall MsiRecordSetStringA(long long str)
 125 stdcall MsiRecordSetStringW(long long wstr)
 126 stdcall MsiReinstallFeatureA(str str long)
-127 stub MsiReinstallFeatureFromDescriptorA
-128 stub MsiReinstallFeatureFromDescriptorW
+127 stdcall MsiReinstallFeatureFromDescriptorA(str long)
+128 stdcall MsiReinstallFeatureFromDescriptorW(wstr long)
 129 stdcall MsiReinstallFeatureW(wstr wstr long)
 130 stdcall MsiReinstallProductA(str long)
 131 stdcall MsiReinstallProductW(wstr long)
@@ -135,7 +135,7 @@
 139 stdcall MsiSetFeatureStateW(long wstr long)
 140 stdcall MsiSetInstallLevel(long long)
 141 stdcall MsiSetInternalUI(long ptr)
-142 stub MsiVerifyDiskSpace
+142 stdcall MsiVerifyDiskSpace(long)
 143 stdcall MsiSetMode(long long long)
 144 stdcall MsiSetPropertyA(long str str)
 145 stdcall MsiSetPropertyW(long wstr wstr)
@@ -176,15 +176,15 @@
 180 stdcall MsiEnumPatchesA(str long ptr ptr ptr)
 181 stdcall MsiEnumPatchesW(wstr long ptr ptr ptr)
 182 stdcall -private DllGetVersion(ptr)
-183 stub MsiGetProductCodeFromPackageCodeA
-184 stub MsiGetProductCodeFromPackageCodeW
+183 stdcall MsiGetProductCodeFromPackageCodeA(str ptr)
+184 stdcall MsiGetProductCodeFromPackageCodeW(wstr ptr)
 185 stdcall MsiCreateTransformSummaryInfoA(long long str long long)
 186 stdcall MsiCreateTransformSummaryInfoW(long long wstr long long)
-187 stub MsiQueryFeatureStateFromDescriptorA
-188 stub MsiQueryFeatureStateFromDescriptorW
+187 stdcall MsiQueryFeatureStateFromDescriptorA(str)
+188 stdcall MsiQueryFeatureStateFromDescriptorW(wstr)
 189 stdcall MsiConfigureProductExA(str long long str)
 190 stdcall MsiConfigureProductExW(wstr long long wstr)
-191 stub MsiInvalidateFeatureCache
+191 stdcall MsiInvalidateFeatureCache()
 192 stdcall MsiUseFeatureExA(str str long long)
 193 stdcall MsiUseFeatureExW(wstr wstr long long)
 194 stdcall MsiGetFileVersionA(str ptr ptr ptr ptr)
@@ -222,20 +222,20 @@
 226 stdcall MsiProvideAssemblyW(wstr wstr long long wstr ptr)
 227 stdcall MsiAdvertiseProductExA(str str str long long long)
 228 stdcall MsiAdvertiseProductExW(wstr wstr wstr long long long)
-229 stub MsiNotifySidChangeA
-230 stub MsiNotifySidChangeW
+229 stdcall MsiNotifySidChangeA(str str)
+230 stdcall MsiNotifySidChangeW(wstr wstr)
 231 stdcall MsiOpenPackageExA(str long ptr)
 232 stdcall MsiOpenPackageExW(wstr long ptr)
-233 stub MsiDeleteUserDataA
-234 stub MsiDeleteUserDataW
-235 stub Migrate10CachedPackagesA
+233 stdcall MsiDeleteUserDataA(str str long)
+234 stdcall MsiDeleteUserDataW(wstr wstr long)
+235 stdcall Migrate10CachedPackagesA(ptr ptr ptr long)
 236 stdcall Migrate10CachedPackagesW(ptr ptr ptr long)
 237 stdcall MsiRemovePatchesA(str str long str)
 238 stdcall MsiRemovePatchesW(wstr wstr long wstr)
 239 stdcall MsiApplyMultiplePatchesA(str str str)
 240 stdcall MsiApplyMultiplePatchesW(wstr wstr wstr)
-241 stub MsiExtractPatchXMLDataA
-242 stub MsiExtractPatchXMLDataW
+241 stdcall MsiExtractPatchXMLDataA(str long ptr ptr)
+242 stdcall MsiExtractPatchXMLDataW(wstr long ptr ptr)
 243 stdcall MsiGetPatchInfoExA(str str str long str ptr ptr)
 244 stdcall MsiGetPatchInfoExW(wstr wstr wstr long wstr ptr ptr)
 245 stdcall MsiEnumProductsExA(str str long long ptr ptr ptr ptr)
@@ -254,8 +254,8 @@
 258 stdcall MsiSourceListClearSourceW(wstr wstr long long wstr)
 259 stdcall MsiSourceListClearAllExA(str str long long)
 260 stdcall MsiSourceListClearAllExW(wstr wstr long long)
-261 stub MsiSourceListForceResolutionExA
-262 stub MsiSourceListForceResolutionExW
+261 stdcall MsiSourceListForceResolutionExA(str str long long)
+262 stdcall MsiSourceListForceResolutionExW(wstr wstr long long)
 263 stdcall MsiSourceListEnumSourcesA(str str long long long ptr ptr)
 264 stdcall MsiSourceListEnumSourcesW(wstr wstr long long long ptr ptr)
 265 stdcall MsiSourceListGetInfoA(str str long long str ptr ptr)
@@ -268,8 +268,8 @@
 272 stdcall MsiSourceListEnumMediaDisksW(wstr wstr long long long ptr ptr ptr ptr ptr)
 273 stdcall MsiSourceListAddMediaDiskA(str str long long long str str)
 274 stdcall MsiSourceListAddMediaDiskW(wstr wstr long long long wstr wstr)
-275 stub MsiSourceListClearMediaDiskA
-276 stub MsiSourceListClearMediaDiskW
+275 stdcall MsiSourceListClearMediaDiskA(str str long long long)
+276 stdcall MsiSourceListClearMediaDiskW(wstr wstr long long long)
 277 stdcall MsiDetermineApplicablePatchesA(str long ptr)
 278 stdcall MsiDetermineApplicablePatchesW(wstr long ptr)
 279 stdcall MsiMessageBoxExA(long str str long long long long)
@@ -281,14 +281,14 @@
 285 stdcall MsiBeginTransactionW(wstr long ptr ptr)
 286 stdcall MsiEndTransaction(long)
 287 stdcall MsiJoinTransaction(long long ptr)
-288 stub MsiSetOfflineContextW
+288 stdcall MsiSetOfflineContextW(wstr long)
 289 stdcall MsiEnumComponentsExA(str long long ptr ptr ptr ptr)
 290 stdcall MsiEnumComponentsExW(wstr long long ptr ptr ptr ptr)
 291 stdcall MsiEnumClientsExA(str str long long ptr ptr ptr ptr)
 292 stdcall MsiEnumClientsExW(wstr wstr long long ptr ptr ptr ptr)
 293 stdcall MsiGetComponentPathExA(str str str long ptr ptr)
 294 stdcall MsiGetComponentPathExW(wstr wstr wstr long ptr ptr)
-295 stub QueryInstanceCount
+295 stdcall QueryInstanceCount()
 
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)

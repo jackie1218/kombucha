@@ -4,24 +4,30 @@
 @ stdcall PTCloseProvider(ptr)
 @ stdcall BindPTProviderThunk(wstr long long ptr ptr) PTOpenProviderEx
 @ stdcall PTGetPrintCapabilities(ptr ptr ptr ptr)
+@ stdcall PTGetPrintDeviceCapabilities(ptr ptr ptr ptr)
+@ stdcall PTGetPrintDeviceResources(ptr wstr ptr ptr ptr)
 @ stdcall PTMergeAndValidatePrintTicket(ptr ptr ptr long ptr ptr)
 @ stdcall PTConvertPrintTicketToDevMode(ptr ptr long long ptr ptr ptr)
 @ stdcall PTConvertDevModeToPrintTicket(ptr long ptr long ptr)
 @ stdcall PTReleaseMemory(ptr)
 @ stdcall ConvertDevModeToPrintTicketThunk2(ptr ptr long long ptr ptr)
-@ stub ConvertDevModeToPrintTicketThunk
+@ stdcall ConvertDevModeToPrintTicketThunk(ptr ptr long ptr ptr)
 @ stdcall ConvertPrintTicketToDevModeThunk2(ptr ptr long long long ptr ptr ptr)
-@ stub ConvertPrintTicketToDevModeThunk
+@ stdcall ConvertPrintTicketToDevModeThunk(ptr ptr long long ptr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllMain(long long ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub GetDeviceDefaultPrintTicketThunk
-@ stub GetDeviceNamespacesThunk
+@ stdcall GetDeviceDefaultPrintTicketThunk(ptr ptr ptr)
+@ stdcall GetDeviceNamespacesThunk(ptr ptr ptr)
 @ stdcall GetPrintCapabilitiesThunk2(ptr ptr long ptr ptr ptr)
-@ stub GetPrintCapabilitiesThunk
-@ stub GetSchemaVersionThunk
-@ stub MergeAndValidatePrintTicketThunk2
-@ stub MergeAndValidatePrintTicketThunk
+@ stdcall GetPrintCapabilitiesThunk(ptr ptr ptr ptr ptr)
+@ stdcall GetPrintDeviceCapabilitiesThunk(ptr ptr ptr ptr ptr)
+@ stdcall GetPrintDeviceCapabilitiesThunk2(ptr ptr long ptr ptr ptr)
+@ stdcall GetPrintDeviceResourcesThunk(ptr wstr ptr ptr ptr ptr)
+@ stdcall GetPrintDeviceResourcesThunk2(ptr wstr ptr long ptr ptr ptr)
+@ stdcall GetSchemaVersionThunk(wstr)
+@ stdcall MergeAndValidatePrintTicketThunk2(ptr ptr long ptr long long ptr ptr ptr)
+@ stdcall MergeAndValidatePrintTicketThunk(ptr ptr ptr long ptr ptr ptr)
 @ stdcall UnbindPTProviderThunk(ptr) PTCloseProvider
