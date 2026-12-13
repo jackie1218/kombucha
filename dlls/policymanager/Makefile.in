@@ -1,0 +1,5 @@
+MODULE    = policymanager.dll
+IMPORTLIB = policymanager
+
+SOURCES = \
+	main.c
