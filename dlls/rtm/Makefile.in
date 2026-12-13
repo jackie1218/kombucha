@@ -1,0 +1,5 @@
+MODULE    = rtm.dll
+IMPORTLIB = rtm
+
+SOURCES = \
+	main.c

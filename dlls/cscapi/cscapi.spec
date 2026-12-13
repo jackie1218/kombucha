@@ -1,0 +1,7 @@
+@ stdcall CscNetApiGetInterface(ptr ptr ptr ptr)
+@ stdcall CscSearchApiGetInterface(long long ptr)
+@ stdcall OfflineFilesEnable(long ptr)
+@ stdcall OfflineFilesGetShareCachingMode(wstr ptr)
+@ stdcall OfflineFilesQueryStatus(ptr ptr)
+@ stdcall OfflineFilesQueryStatusEx(ptr ptr ptr)
+@ stdcall OfflineFilesStart()

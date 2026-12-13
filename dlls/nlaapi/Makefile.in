@@ -1,0 +1,5 @@
+MODULE    = nlaapi.dll
+IMPORTLIB = nlaapi
+
+SOURCES = \
+	main.c

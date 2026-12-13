@@ -1,0 +1,5 @@
+MODULE    = davhlpr.dll
+IMPORTLIB = davhlpr
+
+SOURCES = \
+	main.c

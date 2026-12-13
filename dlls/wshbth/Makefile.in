@@ -1,0 +1,6 @@
+MODULE    = wshbth.dll
+IMPORTLIB = wshbth
+IMPORTS   = ws2_32
+
+SOURCES = \
+	main.c
