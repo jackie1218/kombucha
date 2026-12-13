@@ -1252,3 +1252,908 @@ void NET_API_FUNCTION NetFreeAadJoinInformation(DSREG_JOIN_INFO *join_info)
 {
     FIXME("%p): stub\n", join_info);
 }
+
+static BOOL is_illegal_net_char(WCHAR c)
+{
+    return c < 0x20 || wcschr(L"\\/[]|:<>+=;?,*\"", c) != NULL;
+}
+
+/************************************************************
+ *  NetValidateName (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetValidateName(LPCWSTR server, LPCWSTR name, LPCWSTR account,
+                                      LPCWSTR password, NETSETUP_NAME_TYPE type)
+{
+    SIZE_T len, i;
+
+    TRACE("(%s, %s, %s, %p, %d)\n", debugstr_w(server), debugstr_w(name),
+          debugstr_w(account), password, type);
+
+    if (!name || !*name)
+        return ERROR_INVALID_PARAMETER;
+
+    len = wcslen(name);
+    for (i = 0; i < len; i++)
+    {
+        if (is_illegal_net_char(name[i]))
+            return ERROR_INVALID_NAME;
+    }
+
+    switch (type)
+    {
+    case NetSetupMachine:
+    case NetSetupWorkgroup:
+        if (len > MAX_COMPUTERNAME_LENGTH)
+            return ERROR_INVALID_NAME;
+        return NERR_Success;
+    case NetSetupDomain:
+    case NetSetupNonExistentDomain:
+    case NetSetupDnsMachine:
+        if (len > 255)
+            return ERROR_INVALID_NAME;
+        return NERR_Success;
+    default:
+        return ERROR_INVALID_PARAMETER;
+    }
+}
+
+/************************************************************
+ *  NetEnumerateComputerNames (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetEnumerateComputerNames(LPCWSTR server, NET_COMPUTER_NAME_TYPE type,
+                                                ULONG reserved, PDWORD entry_count, LPWSTR **names)
+{
+    WCHAR comp_name[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD len = ARRAY_SIZE(comp_name);
+    LPWSTR *arr;
+    NET_API_STATUS status;
+    SIZE_T str_bytes;
+
+    TRACE("(%s, %d, %#lx, %p, %p)\n", debugstr_w(server), type, reserved, entry_count, names);
+
+    if (reserved || !entry_count || !names || type >= NetComputerNameTypeMax)
+        return ERROR_INVALID_PARAMETER;
+
+    *entry_count = 0;
+    *names = NULL;
+
+    if (type == NetAlternateComputerNames)
+        return NERR_Success;
+
+    if (!GetComputerNameW(comp_name, &len))
+        return GetLastError();
+
+    str_bytes = (len + 1) * sizeof(WCHAR);
+    status = NetApiBufferAllocate(sizeof(LPWSTR) + str_bytes, (void **)&arr);
+    if (status != NERR_Success)
+        return status;
+
+    arr[0] = (LPWSTR)(arr + 1);
+    memcpy(arr[0], comp_name, str_bytes);
+    *entry_count = 1;
+    *names = arr;
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetJoinDomain (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetJoinDomain(LPCWSTR server, LPCWSTR domain, LPCWSTR ou,
+                                    LPCWSTR account, LPCWSTR password, DWORD options)
+{
+    FIXME("(%s, %s, %s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(domain),
+          debugstr_w(ou), debugstr_w(account), password, options);
+
+    if (!domain || !*domain)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetUnjoinDomain (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetUnjoinDomain(LPCWSTR server, LPCWSTR account, LPCWSTR password, DWORD options)
+{
+    FIXME("(%s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(account), password, options);
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetRenameMachineInDomain (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetRenameMachineInDomain(LPCWSTR server, LPCWSTR new_name,
+                                               LPCWSTR account, LPCWSTR password, DWORD options)
+{
+    FIXME("(%s, %s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(new_name),
+          debugstr_w(account), password, options);
+    if (!new_name || !*new_name)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetAddAlternateComputerName (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetAddAlternateComputerName(LPCWSTR server, LPCWSTR alt_name,
+                                                  LPCWSTR account, LPCWSTR password, ULONG reserved)
+{
+    FIXME("(%s, %s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(alt_name),
+          debugstr_w(account), password, reserved);
+    if (!alt_name || !*alt_name || reserved)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetRemoveAlternateComputerName (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetRemoveAlternateComputerName(LPCWSTR server, LPCWSTR alt_name,
+                                                     LPCWSTR account, LPCWSTR password, ULONG reserved)
+{
+    FIXME("(%s, %s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(alt_name),
+          debugstr_w(account), password, reserved);
+    if (!alt_name || !*alt_name || reserved)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetSetPrimaryComputerName (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetSetPrimaryComputerName(LPCWSTR server, LPCWSTR primary_name,
+                                                LPCWSTR account, LPCWSTR password, ULONG reserved)
+{
+    FIXME("(%s, %s, %s, %p, %#lx): stub\n", debugstr_w(server), debugstr_w(primary_name),
+          debugstr_w(account), password, reserved);
+    if (!primary_name || !*primary_name || reserved)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetGetJoinableOUs (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetGetJoinableOUs(LPCWSTR server, LPCWSTR domain, LPCWSTR account,
+                                        LPCWSTR password, DWORD *ou_count, LPWSTR **ous)
+{
+    FIXME("(%s, %s, %s, %p, %p, %p): stub\n", debugstr_w(server), debugstr_w(domain),
+          debugstr_w(account), password, ou_count, ous);
+    if (!domain || !ou_count || !ous)
+        return ERROR_INVALID_PARAMETER;
+    *ou_count = 0;
+    *ous = NULL;
+    return ERROR_NO_SUCH_DOMAIN;
+}
+
+/************************************************************
+ *  NetProvisionComputerAccount (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetProvisionComputerAccount(LPCWSTR domain, LPCWSTR machine_name,
+                                                  LPCWSTR ou, LPCWSTR dc_name, DWORD options,
+                                                  PBYTE *bin_data, DWORD *bin_data_size,
+                                                  LPWSTR *text_data)
+{
+    FIXME("(%s, %s, %s, %s, %#lx, %p, %p, %p): stub\n", debugstr_w(domain),
+          debugstr_w(machine_name), debugstr_w(ou), debugstr_w(dc_name), options,
+          bin_data, bin_data_size, text_data);
+    if (!domain || !machine_name)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/************************************************************
+ *  NetRequestOfflineDomainJoin (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetRequestOfflineDomainJoin(BYTE *bin_data, DWORD bin_data_size,
+                                                  DWORD options, LPCWSTR windows_path)
+{
+    FIXME("(%p, %lu, %#lx, %s): stub\n", bin_data, bin_data_size, options, debugstr_w(windows_path));
+    if (!bin_data || !bin_data_size)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/************************************************************
+ *  NetCreateProvisioningPackage (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetCreateProvisioningPackage(void *params, PBYTE *bin_data,
+                                                   DWORD *bin_data_size, LPWSTR *text_data)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", params, bin_data, bin_data_size, text_data);
+    if (!params) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/************************************************************
+ *  NetRequestProvisioningPackageInstall (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetRequestProvisioningPackageInstall(BYTE *bin_data, DWORD bin_data_size,
+                                                           DWORD options, LPCWSTR windows_path,
+                                                           void *reserved)
+{
+    FIXME("(%p, %lu, %#lx, %s, %p): stub\n", bin_data, bin_data_size, options,
+          debugstr_w(windows_path), reserved);
+    if (!bin_data || !bin_data_size)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/************************************************************
+ *  NetRegisterDomainNameChangeNotification (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetRegisterDomainNameChangeNotification(PHANDLE event_handle)
+{
+    HANDLE h;
+
+    TRACE("(%p)\n", event_handle);
+
+    if (!event_handle)
+        return ERROR_INVALID_PARAMETER;
+
+    h = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!h) return GetLastError();
+    *event_handle = h;
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetUnregisterDomainNameChangeNotification (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetUnregisterDomainNameChangeNotification(HANDLE event_handle)
+{
+    TRACE("(%p)\n", event_handle);
+
+    if (!event_handle)
+        return ERROR_INVALID_PARAMETER;
+
+    if (!CloseHandle(event_handle))
+        return GetLastError();
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetServerAliasAdd (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerAliasAdd(LPCWSTR server, DWORD level, PBYTE buf)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), level, buf);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerAliasDel (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerAliasDel(LPCWSTR server, DWORD level, PBYTE buf)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), level, buf);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerAliasEnum (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerAliasEnum(LPCWSTR server, DWORD level, PBYTE *bufptr,
+                                         DWORD prefmaxlen, LPDWORD entriesread,
+                                         LPDWORD totalentries, LPDWORD resumehandle)
+{
+    TRACE("(%s, %lu, %p, %lu, %p, %p, %p)\n", debugstr_w(server), level, bufptr,
+          prefmaxlen, entriesread, totalentries, resumehandle);
+    if (!bufptr || !entriesread || !totalentries)
+        return ERROR_INVALID_PARAMETER;
+    *bufptr = NULL;
+    *entriesread = 0;
+    *totalentries = 0;
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetShareDelEx (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetShareDelEx(LMSTR server, DWORD level, LPBYTE buf)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), level, buf);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+#ifndef SUPPORTS_REMOTE_ADMIN_PROTOCOL
+#define SUPPORTS_REMOTE_ADMIN_PROTOCOL  0x00000002
+#define SUPPORTS_RPC                    0x00000004
+#define SUPPORTS_SAM_PROTOCOL           0x00000008
+#define SUPPORTS_UNICODE                0x00000010
+#define SUPPORTS_LOCAL                  0x00000020
+#define SUPPORTS_ANY                    0xffffffff
+#endif
+
+/************************************************************
+ *  NetRemoteComputerSupports (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetRemoteComputerSupports(LPCWSTR unc_server, DWORD options_wanted,
+                                                LPDWORD options_supported)
+{
+    TRACE("(%s, %#lx, %p)\n", debugstr_w(unc_server), options_wanted, options_supported);
+
+    if (!options_supported || !options_wanted)
+        return ERROR_INVALID_PARAMETER;
+
+    *options_supported = options_wanted & (SUPPORTS_REMOTE_ADMIN_PROTOCOL | SUPPORTS_RPC | SUPPORTS_LOCAL);
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetpIsRemote (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetpIsRemote(LPCWSTR computer_name, LPDWORD local_or_remote,
+                                   LPWSTR canonicalized_name, DWORD max_len, DWORD flags)
+{
+    WCHAR local_name[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD len = ARRAY_SIZE(local_name);
+    const WCHAR *bare = computer_name;
+
+    TRACE("(%s, %p, %p, %lu, %#lx)\n", debugstr_w(computer_name), local_or_remote,
+          canonicalized_name, max_len, flags);
+
+    if (!local_or_remote) return ERROR_INVALID_PARAMETER;
+
+    if (!computer_name || !*computer_name)
+    {
+        *local_or_remote = 1; /* ISLOCAL */
+        return NERR_Success;
+    }
+
+    if (bare[0] == '\\' && bare[1] == '\\') bare += 2;
+    if (GetComputerNameW(local_name, &len) && !wcsicmp(bare, local_name))
+        *local_or_remote = 1; /* ISLOCAL */
+    else
+        *local_or_remote = 2; /* ISREMOTE */
+
+    if (canonicalized_name && max_len)
+    {
+        SIZE_T needed = wcslen(bare) + 3;
+        if (max_len < needed) return ERROR_INSUFFICIENT_BUFFER;
+        swprintf(canonicalized_name, max_len, L"\\\\%s", bare);
+    }
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetpwNameValidate (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetpwNameValidate(LPCWSTR name, DWORD type, DWORD flags)
+{
+    SIZE_T len, i;
+
+    TRACE("(%s, %lu, %#lx)\n", debugstr_w(name), type, flags);
+
+    if (!name || !*name)
+        return ERROR_INVALID_NAME;
+
+    len = wcslen(name);
+    if (len > 256) return ERROR_INVALID_NAME;
+
+    for (i = 0; i < len; i++)
+    {
+        if (is_illegal_net_char(name[i]))
+            return ERROR_INVALID_NAME;
+    }
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetpwNameCompare (NETAPI32.@)
+ */
+LONG WINAPI NetpwNameCompare(LPCWSTR name1, LPCWSTR name2, DWORD type, DWORD flags)
+{
+    TRACE("(%s, %s, %lu, %#lx)\n", debugstr_w(name1), debugstr_w(name2), type, flags);
+    if (!name1 || !name2) return name1 ? 1 : (name2 ? -1 : 0);
+    return wcsicmp(name1, name2);
+}
+
+/************************************************************
+ *  NetpwNameCanonicalize (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetpwNameCanonicalize(LPCWSTR name, LPWSTR outbuf, DWORD outbuf_len,
+                                            DWORD type, DWORD flags)
+{
+    SIZE_T needed;
+
+    TRACE("(%s, %p, %lu, %lu, %#lx)\n", debugstr_w(name), outbuf, outbuf_len, type, flags);
+
+    if (!name || !outbuf)
+        return ERROR_INVALID_PARAMETER;
+
+    needed = (wcslen(name) + 1) * sizeof(WCHAR);
+    if (outbuf_len < needed)
+        return NERR_BufTooSmall;
+
+    memcpy(outbuf, name, needed);
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetpwPathType (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetpwPathType(LPCWSTR path, LPDWORD path_type, DWORD flags)
+{
+    TRACE("(%s, %p, %#lx)\n", debugstr_w(path), path_type, flags);
+
+    if (!path || !*path || !path_type)
+        return ERROR_INVALID_PARAMETER;
+
+    if (path[0] == '\\' && path[1] == '\\')
+        *path_type = 0x00001000; /* ITYPE_UNC */
+    else if (((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':')
+        *path_type = 0x00002000; /* ITYPE_PATH_ABSD */
+    else
+        *path_type = 0x00002006; /* ITYPE_PATH_RELND */
+
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetpwPathCompare (NETAPI32.@)
+ */
+LONG WINAPI NetpwPathCompare(LPCWSTR path1, LPCWSTR path2, DWORD path_type, DWORD flags)
+{
+    TRACE("(%s, %s, %#lx, %#lx)\n", debugstr_w(path1), debugstr_w(path2), path_type, flags);
+    if (!path1 || !path2) return path1 ? 1 : (path2 ? -1 : 0);
+    return wcsicmp(path1, path2);
+}
+
+/************************************************************
+ *  NetpwPathCanonicalize (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetpwPathCanonicalize(LPCWSTR path, LPWSTR outbuf, DWORD outbuf_len,
+                                            LPCWSTR prefix, LPDWORD path_type, DWORD flags)
+{
+    SIZE_T needed;
+
+    TRACE("(%s, %p, %lu, %s, %p, %#lx)\n", debugstr_w(path), outbuf, outbuf_len,
+          debugstr_w(prefix), path_type, flags);
+
+    if (!path || !outbuf || !path_type)
+        return ERROR_INVALID_PARAMETER;
+
+    needed = (wcslen(path) + 1) * sizeof(WCHAR);
+    if (outbuf_len < needed)
+        return NERR_BufTooSmall;
+
+    memcpy(outbuf, path, needed);
+    return NetpwPathType(outbuf, path_type, flags);
+}
+
+/************************************************************
+ *  NetpIsUncComputerNameValid (NETAPI32.@)
+ */
+BOOL WINAPI NetpIsUncComputerNameValid(LPCWSTR name, DWORD unused1, DWORD unused2)
+{
+    TRACE("(%s)\n", debugstr_w(name));
+    if (!name || name[0] != '\\' || name[1] != '\\' || !name[2])
+        return FALSE;
+    return NetpwNameValidate(name + 2, 0, 0) == NERR_Success;
+}
+
+/************************************************************
+ *  NetpNtStatusToApiStatus (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetpNtStatusToApiStatus(NTSTATUS status)
+{
+    return RtlNtStatusToDosError(status);
+}
+
+/************************************************************
+ *  NetpApiStatusToNtStatus (NETAPI32.@)
+ */
+NTSTATUS WINAPI NetpApiStatusToNtStatus(NET_API_STATUS status)
+{
+    switch (status)
+    {
+    case NERR_Success:            return STATUS_SUCCESS;
+    case ERROR_ACCESS_DENIED:     return STATUS_ACCESS_DENIED;
+    case ERROR_INVALID_PARAMETER: return STATUS_INVALID_PARAMETER;
+    case ERROR_NOT_ENOUGH_MEMORY: return STATUS_NO_MEMORY;
+    case ERROR_INVALID_LEVEL:     return STATUS_INVALID_LEVEL;
+    case ERROR_NOT_SUPPORTED:     return STATUS_NOT_SUPPORTED;
+    case ERROR_FILE_NOT_FOUND:    return STATUS_OBJECT_NAME_NOT_FOUND;
+    default:                      return STATUS_UNSUCCESSFUL;
+    }
+}
+
+/************************************************************
+ *  NetpLocalTimeZoneOffset (NETAPI32.@)
+ */
+LONG WINAPI NetpLocalTimeZoneOffset(void)
+{
+    TIME_ZONE_INFORMATION tzi;
+    DWORD res = GetTimeZoneInformation(&tzi);
+    LONG bias = tzi.Bias;
+
+    if (res == TIME_ZONE_ID_DAYLIGHT)
+        bias += tzi.DaylightBias;
+    else if (res == TIME_ZONE_ID_STANDARD)
+        bias += tzi.StandardBias;
+
+    return bias * 60;
+}
+
+/************************************************************
+ *  NetConnectionEnum (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetConnectionEnum(LPCWSTR server, LPCWSTR qualifier, DWORD level,
+                                        PBYTE *bufptr, DWORD prefmaxlen, LPDWORD entriesread,
+                                        LPDWORD totalentries, LPDWORD resumehandle)
+{
+    TRACE("(%s, %s, %lu, %p, %lu, %p, %p, %p)\n", debugstr_w(server), debugstr_w(qualifier),
+          level, bufptr, prefmaxlen, entriesread, totalentries, resumehandle);
+    if (!qualifier || !bufptr || !entriesread || !totalentries)
+        return ERROR_INVALID_PARAMETER;
+    if (level != 0 && level != 1)
+        return ERROR_INVALID_LEVEL;
+    *bufptr = NULL;
+    *entriesread = 0;
+    *totalentries = 0;
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetFileClose (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetFileClose(LPCWSTR server, DWORD fileid)
+{
+    FIXME("(%s, %lu): stub\n", debugstr_w(server), fileid);
+    return NERR_FileIdNotFound;
+}
+
+/************************************************************
+ *  NetFileGetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetFileGetInfo(LPCWSTR server, DWORD fileid, DWORD level, PBYTE *bufptr)
+{
+    FIXME("(%s, %lu, %lu, %p): stub\n", debugstr_w(server), fileid, level, bufptr);
+    if (!bufptr) return ERROR_INVALID_PARAMETER;
+    *bufptr = NULL;
+    if (level != 2 && level != 3) return ERROR_INVALID_LEVEL;
+    return NERR_FileIdNotFound;
+}
+
+/************************************************************
+ *  NetSessionDel (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetSessionDel(LMSTR server, LMSTR client, LMSTR username)
+{
+    FIXME("(%s, %s, %s): stub\n", debugstr_w(server), debugstr_w(client), debugstr_w(username));
+    return NERR_ClientNameNotFound;
+}
+
+/************************************************************
+ *  NetSessionGetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetSessionGetInfo(LMSTR server, LMSTR client, LMSTR username,
+                                        DWORD level, LPBYTE *bufptr)
+{
+    FIXME("(%s, %s, %s, %lu, %p): stub\n", debugstr_w(server), debugstr_w(client),
+          debugstr_w(username), level, bufptr);
+    if (!client || !username || !bufptr) return ERROR_INVALID_PARAMETER;
+    *bufptr = NULL;
+    return NERR_ClientNameNotFound;
+}
+
+/************************************************************
+ *  NetShareCheck (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetShareCheck(LMSTR server, LMSTR device, LPDWORD type)
+{
+    TRACE("(%s, %s, %p)\n", debugstr_w(server), debugstr_w(device), type);
+    if (!device || !type) return ERROR_INVALID_PARAMETER;
+    return NERR_DeviceNotShared;
+}
+
+/************************************************************
+ *  NetShareSetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetShareSetInfo(LMSTR server, LMSTR netname, DWORD level,
+                                      LPBYTE buf, LPDWORD parm_err)
+{
+    FIXME("(%s, %s, %lu, %p, %p): stub\n", debugstr_w(server), debugstr_w(netname),
+          level, buf, parm_err);
+    if (!netname || !buf) return ERROR_INVALID_PARAMETER;
+    return NERR_NetNameNotFound;
+}
+
+/************************************************************
+ *  NetShareEnumSticky (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetShareEnumSticky(LMSTR server, DWORD level, LPBYTE *bufptr,
+                                         DWORD prefmaxlen, LPDWORD entriesread,
+                                         LPDWORD totalentries, LPDWORD resumehandle)
+{
+    TRACE("(%s, %lu, %p, %lu, %p, %p, %p)\n", debugstr_w(server), level, bufptr,
+          prefmaxlen, entriesread, totalentries, resumehandle);
+    if (!bufptr || !entriesread || !totalentries)
+        return ERROR_INVALID_PARAMETER;
+    *bufptr = NULL;
+    *entriesread = 0;
+    *totalentries = 0;
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetShareDelSticky (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetShareDelSticky(LMSTR server, LMSTR netname, DWORD reserved)
+{
+    FIXME("(%s, %s, %#lx): stub\n", debugstr_w(server), debugstr_w(netname), reserved);
+    if (!netname || reserved) return ERROR_INVALID_PARAMETER;
+    return NERR_NetNameNotFound;
+}
+
+/************************************************************
+ *  NetServerSetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerSetInfo(LPCWSTR server, DWORD level, PBYTE buf, LPDWORD parm_err)
+{
+    FIXME("(%s, %lu, %p, %p): stub\n", debugstr_w(server), level, buf, parm_err);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerComputerNameAdd (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerComputerNameAdd(LPCWSTR server, LPCWSTR emulated_domain,
+                                               LPCWSTR emulated_server)
+{
+    FIXME("(%s, %s, %s): stub\n", debugstr_w(server), debugstr_w(emulated_domain),
+          debugstr_w(emulated_server));
+    if (!emulated_server) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerComputerNameDel (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerComputerNameDel(LPCWSTR server, LPCWSTR emulated_server)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(server), debugstr_w(emulated_server));
+    if (!emulated_server) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerTransportAdd (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerTransportAdd(LPCWSTR server, DWORD level, PBYTE buf)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), level, buf);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerTransportAddEx (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerTransportAddEx(LPCWSTR server, DWORD level, PBYTE buf)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), level, buf);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerTransportDel (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerTransportDel(LPCWSTR server, DWORD level, PBYTE buf)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(server), level, buf);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetServerTransportEnum (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetServerTransportEnum(LPCWSTR server, DWORD level, PBYTE *bufptr,
+                                             DWORD prefmaxlen, LPDWORD entriesread,
+                                             LPDWORD totalentries, LPDWORD resumehandle)
+{
+    TRACE("(%s, %lu, %p, %lu, %p, %p, %p)\n", debugstr_w(server), level, bufptr,
+          prefmaxlen, entriesread, totalentries, resumehandle);
+    if (!bufptr || !entriesread || !totalentries)
+        return ERROR_INVALID_PARAMETER;
+    *bufptr = NULL;
+    *entriesread = 0;
+    *totalentries = 0;
+    return NERR_Success;
+}
+
+/************************************************************
+ *  NetWkstaSetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetWkstaSetInfo(LMSTR server, DWORD level, LPBYTE buf, LPDWORD parm_err)
+{
+    FIXME("(%s, %lu, %p, %p): stub\n", debugstr_w(server), level, buf, parm_err);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetWkstaTransportAdd (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetWkstaTransportAdd(LMSTR server, DWORD level, LPBYTE buf, LPDWORD parm_err)
+{
+    FIXME("(%s, %lu, %p, %p): stub\n", debugstr_w(server), level, buf, parm_err);
+    if (!buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetWkstaTransportDel (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetWkstaTransportDel(LMSTR server, LMSTR transport_name, DWORD ucond)
+{
+    FIXME("(%s, %s, %lu): stub\n", debugstr_w(server), debugstr_w(transport_name), ucond);
+    if (!transport_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetWkstaUserSetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetWkstaUserSetInfo(LMSTR reserved, DWORD level, LPBYTE buf, LPDWORD parm_err)
+{
+    FIXME("(%s, %lu, %p, %p): stub\n", debugstr_w(reserved), level, buf, parm_err);
+    if (reserved || !buf) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetDfsGetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsGetInfo(LPWSTR entry_path, LPWSTR server, LPWSTR share,
+                                    DWORD level, PBYTE *buf)
+{
+    TRACE("(%s, %s, %s, %lu, %p)\n", debugstr_w(entry_path), debugstr_w(server),
+          debugstr_w(share), level, buf);
+    if (!entry_path || !buf) return ERROR_INVALID_PARAMETER;
+    *buf = NULL;
+    return NERR_DfsNoSuchVolume;
+}
+
+/************************************************************
+ *  NetDfsGetClientInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsGetClientInfo(LPWSTR entry_path, LPWSTR server, LPWSTR share,
+                                          DWORD level, PBYTE *buf)
+{
+    return NetDfsGetInfo(entry_path, server, share, level, buf);
+}
+
+/************************************************************
+ *  NetDfsSetClientInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsSetClientInfo(LPWSTR entry_path, LPWSTR server, LPWSTR share,
+                                          DWORD level, PBYTE buf)
+{
+    TRACE("(%s, %s, %s, %lu, %p)\n", debugstr_w(entry_path), debugstr_w(server),
+          debugstr_w(share), level, buf);
+    if (!entry_path || !buf) return ERROR_INVALID_PARAMETER;
+    return NERR_DfsNoSuchVolume;
+}
+
+/************************************************************
+ *  NetDfsEnum (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsEnum(LPWSTR dfs_name, DWORD level, DWORD prefmaxlen,
+                                 PBYTE *buf, LPDWORD entriesread, LPDWORD resumehandle)
+{
+    TRACE("(%s, %lu, %lu, %p, %p, %p)\n", debugstr_w(dfs_name), level, prefmaxlen,
+          buf, entriesread, resumehandle);
+    if (!dfs_name || !buf || !entriesread) return ERROR_INVALID_PARAMETER;
+    *buf = NULL;
+    *entriesread = 0;
+    return ERROR_NO_MORE_ITEMS;
+}
+
+/************************************************************
+ *  NetDfsAdd (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsAdd(LPWSTR entry_path, LPWSTR server, LPWSTR share,
+                                LPWSTR comment, DWORD flags)
+{
+    FIXME("(%s, %s, %s, %s, %#lx): stub\n", debugstr_w(entry_path), debugstr_w(server),
+          debugstr_w(share), debugstr_w(comment), flags);
+    if (!entry_path || !server || !share) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/************************************************************
+ *  NetDfsRemove (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsRemove(LPWSTR entry_path, LPWSTR server, LPWSTR share)
+{
+    FIXME("(%s, %s, %s): stub\n", debugstr_w(entry_path), debugstr_w(server), debugstr_w(share));
+    if (!entry_path) return ERROR_INVALID_PARAMETER;
+    return NERR_DfsNoSuchVolume;
+}
+
+/************************************************************
+ *  NetDfsSetInfo (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsSetInfo(LPWSTR entry_path, LPWSTR server, LPWSTR share,
+                                    DWORD level, PBYTE buf)
+{
+    FIXME("(%s, %s, %s, %lu, %p): stub\n", debugstr_w(entry_path), debugstr_w(server),
+          debugstr_w(share), level, buf);
+    if (!entry_path || !buf) return ERROR_INVALID_PARAMETER;
+    return NERR_DfsNoSuchVolume;
+}
+
+/************************************************************
+ *  NetDfsMove (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsMove(LPWSTR old_path, LPWSTR new_path, ULONG flags)
+{
+    FIXME("(%s, %s, %#lx): stub\n", debugstr_w(old_path), debugstr_w(new_path), flags);
+    if (!old_path || !new_path) return ERROR_INVALID_PARAMETER;
+    return NERR_DfsNoSuchVolume;
+}
+
+/************************************************************
+ *  NetDfsRename (NETAPI32.@)
+ */
+NET_API_STATUS WINAPI NetDfsRename(LPWSTR path, LPWSTR new_path, DWORD flags, void *reserved1, void *reserved2)
+{
+    FIXME("(%s, %s, %#lx): stub\n", debugstr_w(path), debugstr_w(new_path), flags);
+    if (!path || !new_path) return ERROR_INVALID_PARAMETER;
+    return NERR_DfsNoSuchVolume;
+}
+
+/************************************************************
+ *  DavAddConnection (NETAPI32.@)
+ */
+DWORD WINAPI DavAddConnection(HANDLE *conn_handle, LPCWSTR remote_name, LPCWSTR user_name,
+                              LPCWSTR password, PBYTE client_cert, DWORD cert_size)
+{
+    FIXME("(%p, %s, %s, %p, %p, %lu): stub\n", conn_handle, debugstr_w(remote_name),
+          debugstr_w(user_name), password, client_cert, cert_size);
+    if (!conn_handle || !remote_name) return ERROR_INVALID_PARAMETER;
+    *conn_handle = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/************************************************************
+ *  DavDeleteConnection (NETAPI32.@)
+ */
+DWORD WINAPI DavDeleteConnection(HANDLE conn_handle)
+{
+    FIXME("(%p): stub\n", conn_handle);
+    if (!conn_handle) return ERROR_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+/************************************************************
+ *  DavFlushFile (NETAPI32.@)
+ */
+DWORD WINAPI DavFlushFile(HANDLE file_handle)
+{
+    TRACE("(%p)\n", file_handle);
+    if (!file_handle || file_handle == INVALID_HANDLE_VALUE)
+        return ERROR_INVALID_HANDLE;
+    return FlushFileBuffers(file_handle) ? ERROR_SUCCESS : GetLastError();
+}
+
+/************************************************************
+ *  DavGetExtendedError (NETAPI32.@)
+ */
+DWORD WINAPI DavGetExtendedError(HANDLE file_handle, DWORD *ext_error, LPWSTR ext_error_str,
+                                 DWORD *cch_size)
+{
+    TRACE("(%p, %p, %p, %p)\n", file_handle, ext_error, ext_error_str, cch_size);
+    if (!ext_error || !cch_size) return ERROR_INVALID_PARAMETER;
+    *ext_error = ERROR_SUCCESS;
+    if (ext_error_str && *cch_size) ext_error_str[0] = 0;
+    *cch_size = 0;
+    return ERROR_SUCCESS;
+}

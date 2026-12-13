@@ -100,19 +100,33 @@
 @ stdcall HttpAddRequestHeadersA(ptr str long long)
 @ stdcall HttpAddRequestHeadersW(ptr wstr long long)
 @ stub HttpCheckDavCompliance
+@ stdcall HttpCloseDependencyHandle(ptr)
+@ stdcall HttpDuplicateDependencyHandle(ptr ptr)
 @ stdcall HttpEndRequestA(ptr ptr long long)
 @ stdcall HttpEndRequestW(ptr ptr long long)
+@ stdcall HttpIndicatePageLoadComplete(ptr)
+@ stdcall HttpIsHostHstsEnabled(wstr ptr)
+@ stdcall HttpOpenDependencyHandle(ptr long ptr)
 @ stdcall HttpOpenRequestA(ptr str str str str ptr long long)
 @ stdcall HttpOpenRequestW(ptr wstr wstr wstr wstr ptr long long)
+@ stdcall HttpPushClose(ptr)
+@ stdcall HttpPushEnable(ptr ptr ptr)
+@ stdcall HttpPushWait(ptr long ptr)
 @ stdcall HttpQueryInfoA(ptr long ptr ptr ptr)
 @ stdcall HttpQueryInfoW(ptr long ptr ptr ptr)
 @ stdcall HttpSendRequestA(ptr str long ptr long)
 @ stdcall HttpSendRequestExA(long ptr ptr long long)
 @ stdcall HttpSendRequestExW(long ptr ptr long long)
 @ stdcall HttpSendRequestW(ptr wstr long ptr long)
+@ stdcall HttpWebSocketClose(ptr long ptr long)
+@ stdcall HttpWebSocketCompleteUpgrade(ptr ptr)
+@ stdcall HttpWebSocketQueryCloseStatus(ptr ptr ptr long ptr)
+@ stdcall HttpWebSocketReceive(ptr ptr long ptr ptr)
+@ stdcall HttpWebSocketSend(ptr long ptr long)
+@ stdcall HttpWebSocketShutdown(ptr long ptr long)
 @ stdcall IncrementUrlCacheHeaderData(long ptr)
-@ stub InternetAlgIdToStringA
-@ stub InternetAlgIdToStringW
+@ stdcall InternetAlgIdToStringA(long ptr ptr long)
+@ stdcall InternetAlgIdToStringW(long ptr ptr long)
 @ stdcall InternetAttemptConnect(long)
 @ stdcall InternetAutodial(long ptr)
 @ stub InternetAutodialCallback
@@ -130,6 +144,7 @@
 @ stdcall InternetConfirmZoneCrossingW(long wstr wstr long)
 @ stdcall InternetConnectA(ptr str long str str long long long)
 @ stdcall InternetConnectW(ptr wstr long wstr wstr long long long)
+@ stdcall InternetConvertUrlFromWireToWideChar(str long wstr long long long long ptr)
 @ stdcall InternetCrackUrlA(str long long ptr)
 @ stdcall InternetCrackUrlW(wstr long long ptr)
 @ stdcall InternetCreateUrlA(ptr long ptr ptr)
@@ -144,6 +159,8 @@
 @ stdcall InternetFindNextFileA(ptr ptr)
 @ stdcall InternetFindNextFileW(ptr ptr)
 @ stub InternetFortezzaCommand
+@ stdcall InternetFreeCookies(ptr long)
+@ stdcall InternetFreeProxyInfoList(ptr)
 @ stub InternetGetCertByURL
 @ stub InternetGetCertByURLA
 @ stdcall InternetGetConnectedState(ptr long)
@@ -151,6 +168,7 @@
 @ stdcall InternetGetConnectedStateExA(ptr ptr long long)
 @ stdcall InternetGetConnectedStateExW(ptr ptr long long)
 @ stdcall InternetGetCookieA(str str ptr ptr)
+@ stdcall InternetGetCookieEx2(wstr wstr long ptr ptr)
 @ stdcall InternetGetCookieExA(str str ptr ptr long ptr)
 @ stdcall InternetGetCookieExW(wstr wstr ptr ptr long ptr)
 @ stdcall InternetGetCookieW(wstr wstr ptr ptr)
@@ -158,6 +176,7 @@
 @ stdcall InternetGetLastResponseInfoW(ptr ptr ptr)
 @ stdcall InternetGetPerSiteCookieDecisionA(str ptr)
 @ stdcall InternetGetPerSiteCookieDecisionW(wstr ptr)
+@ stdcall InternetGetProxyForUrl(ptr wstr ptr)
 @ stdcall InternetGetSecurityInfoByURL(str ptr ptr) InternetGetSecurityInfoByURLA
 @ stdcall InternetGetSecurityInfoByURLA(str ptr ptr)
 @ stdcall InternetGetSecurityInfoByURLW(wstr ptr ptr)
@@ -179,16 +198,17 @@
 @ stdcall InternetReadFile(ptr ptr long ptr)
 @ stdcall InternetReadFileExA(ptr ptr long long)
 @ stdcall InternetReadFileExW(ptr ptr long long)
-@ stub InternetSecurityProtocolToStringA
-@ stub InternetSecurityProtocolToStringW
+@ stdcall InternetSecurityProtocolToStringA(long ptr ptr long)
+@ stdcall InternetSecurityProtocolToStringW(long ptr ptr long)
 @ stub InternetServerPushParse
 @ stdcall InternetSetCookieA(str str str)
+@ stdcall InternetSetCookieEx2(wstr ptr wstr long ptr)
 @ stdcall InternetSetCookieExA(str str str long long)
 @ stdcall InternetSetCookieExW(wstr wstr wstr long long)
 @ stdcall InternetSetCookieW(wstr wstr wstr)
-@ stub InternetSetDialState
-@ stub InternetSetDialStateA
-@ stub InternetSetDialStateW
+@ stdcall InternetSetDialState(str long long) InternetSetDialStateA
+@ stdcall InternetSetDialStateA(str long long)
+@ stdcall InternetSetDialStateW(wstr long long)
 @ stdcall InternetSetFilePointer(ptr long ptr long long)
 @ stdcall InternetSetOptionA(ptr long ptr long)
 @ stdcall InternetSetOptionExA(ptr long ptr long long)
@@ -196,6 +216,7 @@
 @ stdcall InternetSetOptionW(ptr long ptr long)
 @ stdcall InternetSetPerSiteCookieDecisionA(str long)
 @ stdcall InternetSetPerSiteCookieDecisionW(wstr long)
+@ stdcall InternetSetSecureLegacyServersAppCompat()
 @ stdcall InternetSetStatusCallback(ptr ptr) InternetSetStatusCallbackA
 @ stdcall InternetSetStatusCallbackA(ptr ptr)
 @ stdcall InternetSetStatusCallbackW(ptr ptr)
@@ -210,8 +231,8 @@
 @ stdcall InternetTimeToSystemTimeW(wstr ptr long)
 @ stdcall InternetUnlockRequestFile(ptr)
 @ stdcall InternetWriteFile(ptr ptr long ptr)
-@ stub InternetWriteFileExA
-@ stub InternetWriteFileExW
+@ stdcall InternetWriteFileExA(ptr ptr long long)
+@ stdcall InternetWriteFileExW(ptr ptr long long)
 @ stdcall IsHostInProxyBypassList(long str long)
 @ stdcall IsUrlCacheEntryExpiredA(str long ptr)
 @ stdcall IsUrlCacheEntryExpiredW(wstr long ptr)
@@ -246,4 +267,11 @@
 @ stdcall UnlockUrlCacheEntryFileW(wstr long)
 @ stdcall UnlockUrlCacheEntryStream(ptr long)
 @ stub UpdateUrlCacheContentPath
+@ stdcall UrlCacheCheckEntriesExist(ptr long ptr)
+@ stdcall UrlCacheCloseEntryHandle(ptr)
+@ stdcall UrlCacheFreeEntryInfo(ptr)
+@ stdcall UrlCacheGetGlobalCacheSize(long ptr ptr)
+@ stdcall UrlCacheGetGlobalLimit(long ptr)
+@ stdcall UrlCacheReloadSettings()
+@ stdcall UrlCacheSetGlobalLimit(long int64)
 @ stub UrlZonesDetach
