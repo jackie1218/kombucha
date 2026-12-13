@@ -1,151 +1,224 @@
-@ stub AbortPrinter
-@ stub AddFormW
-@ stub AddJobW
-@ stdcall AddMonitorW(wstr long ptr)
-@ stub AddPerMachineConnectionW
-@ stub AddPortExW
-@ stub AddPortW
-@ stub AddPrintProcessorW
-@ stub AddPrintProvidorW
-@ stub AddPrinterConnectionW
-@ stdcall AddPrinterDriverExW(wstr long ptr long)
-@ stub AddPrinterDriverW
-@ stub AddPrinterExW
-@ stub AddPrinterW
-@ stdcall AllocSplStr(wstr)
-@ stub AppendPrinterNotifyInfoData
+@ stdcall AbortPrinter(ptr)
+@ stdcall AddFormW(ptr ptr ptr)
+@ stdcall AddJobW(ptr ptr ptr ptr ptr)
+@ stdcall AddMonitorW(ptr ptr ptr)
+@ stdcall AddPerMachineConnectionW(ptr ptr ptr ptr)
+@ stdcall AddPortExW(ptr ptr ptr ptr)
+@ stdcall AddPortW(ptr ptr ptr)
+@ stdcall AddPrintDeviceObject(ptr ptr ptr)
+@ stdcall AddPrintProcessorW(ptr ptr ptr ptr)
+@ stdcall AddPrintProvidorW(ptr ptr ptr)
+@ stdcall AddPrinterConnectionW(ptr)
+@ stdcall AddPrinterDriverExW(ptr ptr ptr ptr)
+@ stdcall AddPrinterDriverW(ptr ptr ptr)
+@ stdcall AddPrinterExW(ptr ptr ptr ptr ptr)
+@ stdcall AddPrinterW(ptr ptr ptr)
+@ stdcall AdjustPointers(ptr ptr ptr)
+@ stdcall AdjustPointersInStructuresArray(ptr ptr ptr ptr ptr)
+@ stdcall AlignKMPtr(ptr ptr)
+@ stdcall AlignRpcPtr(ptr ptr)
+@ stdcall AllocSplStr(ptr)
+@ stdcall AllowRemoteCalls()
+@ stdcall AppendPrinterNotifyInfoData(ptr ptr ptr)
 @ stdcall BuildOtherNamesFromMachineName(ptr ptr)
-@ stub CallDrvDevModeConversion
-@ stub CallRouterFindFirstPrinterChangeNotification
-@ stub ClosePrinter
-@ stub ClusterSplClose
-@ stub ClusterSplIsAlive
-@ stub ClusterSplOpen
-@ stub ConfigurePortW
-@ stub CreatePrinterIC
-@ stub DbgGetPointers
-@ stub DeleteFormW
-@ stdcall DeleteMonitorW(wstr wstr wstr)
-@ stub DeletePerMachineConnectionW
-@ stub DeletePortW
-@ stub DeletePrintProcessorW
-@ stub DeletePrintProvidorW
-@ stub DeletePrinter
-@ stub DeletePrinterConnectionW
-@ stub DeletePrinterDataExW
-@ stub DeletePrinterDataW
-@ stub DeletePrinterDriverExW
-@ stub DeletePrinterDriverW
-@ stub DeletePrinterIC
-@ stub DeletePrinterKeyW
-@ stdcall DllAllocSplMem(long)
+@ stdcall CacheAddName(ptr)
+@ stdcall CacheCreateAndAddNode(ptr ptr)
+@ stdcall CacheCreateAndAddNodeWithIPAddresses(ptr ptr ptr ptr)
+@ stdcall CacheDeleteNode(ptr)
+@ stdcall CacheIsNameCluster(ptr)
+@ stdcall CacheIsNameInNodeList(ptr)
+@ stdcall CallDrvDevModeConversion(ptr ptr ptr ptr ptr ptr)
+@ stdcall CallRouterFindFirstPrinterChangeNotification(ptr ptr ptr ptr ptr)
+@ stdcall CheckLocalCall()
+@ stdcall ClosePrinter(ptr)
+@ stdcall ClusterSplClose(ptr)
+@ stdcall ClusterSplIsAlive(ptr)
+@ stdcall ClusterSplOpen(ptr ptr ptr ptr ptr)
+@ stdcall ConfigurePortW(ptr ptr ptr)
+@ stdcall CreatePrinterIC(ptr ptr)
+@ stdcall DbgGetPointers()
+@ stdcall DeleteFormW(ptr ptr)
+@ stdcall DeleteJobNamedProperty(ptr ptr ptr)
+@ stdcall DeleteMonitorW(ptr ptr ptr)
+@ stdcall DeletePerMachineConnectionW(ptr ptr)
+@ stdcall DeletePortW(ptr ptr ptr)
+@ stdcall DeletePrintProcessorW(ptr ptr ptr)
+@ stdcall DeletePrintProvidorW(ptr ptr ptr)
+@ stdcall DeletePrinter(ptr)
+@ stdcall DeletePrinterConnectionW(ptr)
+@ stdcall DeletePrinterDataExW(ptr ptr ptr)
+@ stdcall DeletePrinterDataW(ptr ptr)
+@ stdcall DeletePrinterDriverExW(ptr ptr ptr ptr ptr)
+@ stdcall DeletePrinterDriverW(ptr ptr ptr)
+@ stdcall DeletePrinterIC(ptr)
+@ stdcall DeletePrinterKeyW(ptr ptr)
+@ stdcall DllAllocSplMem(ptr)
+@ stdcall DllAllocSplStr(ptr)
 @ stdcall DllFreeSplMem(ptr)
-@ stdcall DllFreeSplStr(wstr)
-@ stub EndDocPrinter
-@ stub EndPagePrinter
-@ stub EnumFormsW
-@ stub EnumJobsW
-@ stdcall EnumMonitorsW(wstr long ptr long ptr ptr)
-@ stub EnumPerMachineConnectionsW
-@ stdcall EnumPortsW(wstr long ptr long ptr ptr)
-@ stub EnumPrintProcessorDatatypesW
-@ stub EnumPrintProcessorsW
-@ stub EnumPrinterDataExW
-@ stub EnumPrinterDataW
-@ stub EnumPrinterDriversW
-@ stub EnumPrinterKeyW
-@ stub EnumPrintersW
-@ stub FindClosePrinterChangeNotification
-@ stub FlushPrinter
-@ stub FormatPrinterForRegistryKey
-@ stub FormatRegistryKeyForPrinter
-@ stub FreeOtherNames
-@ stub GetClientUserHandle
-@ stub GetFormW
-@ stub GetJobAttributes
-@ stub GetJobW
-@ stub GetNetworkId
-@ stub GetPrintProcessorDirectoryW
-@ stub GetPrinterDataExW
-@ stub GetPrinterDataW
-@ stdcall GetPrinterDriverDirectoryW(wstr wstr long ptr long ptr)
-@ stub GetPrinterDriverExW
-@ stub GetPrinterDriverW
-@ stub GetPrinterW
-@ stdcall ImpersonatePrinterClient(long)
+@ stdcall DllFreeSplStr(ptr)
+@ stdcall -private DllMain(ptr long ptr)
+@ stdcall DllReallocSplMem(ptr ptr ptr)
+@ stdcall DllReallocSplStr(ptr ptr)
+@ stdcall EndDocPrinter(ptr)
+@ stdcall EndPagePrinter(ptr)
+@ stdcall EnumFormsW(ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumJobsW(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumMonitorsW(ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPerMachineConnectionsW(ptr ptr ptr ptr ptr)
+@ stdcall EnumPortsW(ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPrintProcessorDatatypesW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPrintProcessorsW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPrinterDataExW(ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPrinterDataW(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPrinterDriversW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall EnumPrinterKeyW(ptr ptr ptr ptr ptr)
+@ stdcall EnumPrintersW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FindClosePrinterChangeNotification(ptr)
+@ stdcall FlushPrinter(ptr ptr ptr ptr ptr)
+@ stdcall FormatPrinterForRegistryKey(ptr ptr ptr)
+@ stdcall FormatRegistryKeyForPrinter(ptr ptr ptr)
+@ stdcall FreeOtherNames(ptr ptr)
+@ stdcall FreePrintPropertyValue(ptr)
+@ stdcall GetClientUserHandle(ptr)
+@ stdcall GetFormW(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetJobAttributes(ptr ptr ptr)
+@ stdcall GetJobAttributesEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetJobNamedPropertyValue(ptr ptr ptr ptr)
+@ stdcall GetJobW(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetNetworkId(ptr ptr ptr)
+@ stdcall GetPrintProcessorDirectoryW(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrinterDataExW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrinterDataW(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrinterDriverDirectoryW(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrinterDriverExW(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrinterDriverW(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrinterW(ptr ptr ptr ptr ptr)
+@ stdcall GetServerPolicy(ptr ptr)
+@ stdcall GetShrinkedSize(ptr ptr)
+@ stdcall GetSpoolerTlsIndexes(ptr ptr ptr)
+@ stdcall ImpersonatePrinterClient(ptr)
 @ stdcall InitializeRouter()
 @ stdcall IsLocalCall()
-@ stub IsNamedPipeRpcCall
-@ stub LoadDriver
-@ stub LoadDriverFiletoConvertDevmode
-@ stub MIDL_user_allocate1
-@ stub MIDL_user_free1
-@ stub MarshallDownStructure
-@ stub MarshallUpStructure
-@ stub OldGetPrinterDriverW
-@ stub OpenPrinterExW
-@ stub OpenPrinterPortW
-@ stub OpenPrinterW
-@ stub PackStrings
-@ stub PartialReplyPrinterChangeNotification
-@ stub PlayGdiScriptOnPrinterIC
-@ stub PrinterHandleRundown
-@ stub PrinterMessageBoxW
-@ stub ProvidorFindClosePrinterChangeNotification
-@ stub ProvidorFindFirstPrinterChangeNotification
-@ stub ReadPrinter
-@ stub ReallocSplMem
-@ stub ReallocSplStr
-@ stub RemoteFindFirstPrinterChangeNotification
-@ stub ReplyClosePrinter
-@ stub ReplyOpenPrinter
-@ stub ReplyPrinterChangeNotification
-@ stub ResetPrinterW
+@ stdcall IsNameTheLocalMachineOrAClusterSpooler(ptr)
+@ stdcall IsNamedPipeRpcCall()
+@ stdcall LoadDriver(ptr)
+@ stdcall LoadDriverFiletoConvertDevmode(ptr)
+@ stdcall MIDL_user_allocate1(ptr)
+@ stdcall MIDL_user_free1(ptr)
+@ stdcall MakeOffset(ptr ptr)
+@ stdcall MakePTR(ptr ptr)
+@ stdcall MarshallDownStructure(ptr ptr ptr ptr)
+@ stdcall MarshallDownStructuresArray(ptr ptr ptr ptr ptr)
+@ stdcall MarshallUpStructure(ptr ptr ptr ptr ptr)
+@ stdcall MarshallUpStructuresArray(ptr ptr ptr ptr ptr ptr)
+@ stdcall OldGetPrinterDriverW(ptr ptr ptr ptr ptr ptr)
+@ stdcall OpenPrinter2W(ptr ptr ptr ptr)
+@ stdcall OpenPrinterExW(ptr ptr ptr ptr ptr)
+@ stdcall OpenPrinterPort2W(ptr ptr ptr ptr)
+@ stdcall OpenPrinterPortW(ptr ptr ptr)
+@ stdcall OpenPrinterPortWithClientInfo(ptr ptr ptr ptr ptr ptr)
+@ stdcall OpenPrinterW(ptr ptr ptr)
+@ stdcall PackStringToEOB(ptr ptr ptr)
+@ stdcall PackStrings(ptr ptr ptr ptr)
+@ stdcall PartialReplyPrinterChangeNotification(ptr ptr)
+@ stdcall PlayGdiScriptOnPrinterIC(ptr ptr ptr ptr ptr ptr)
+@ stdcall PrinterHandleRundown(ptr)
+@ stdcall PrinterMessageBoxW(ptr ptr ptr ptr ptr ptr)
+@ stdcall ProvidorFindClosePrinterChangeNotification(ptr)
+@ stdcall ProvidorFindFirstPrinterChangeNotification(ptr ptr ptr ptr ptr ptr)
+@ stdcall ReadPrinter(ptr ptr ptr ptr)
+@ stdcall ReallocSplMem(ptr ptr ptr)
+@ stdcall ReallocSplStr(ptr ptr)
+@ stdcall RemoteFindFirstPrinterChangeNotification(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall RemovePrintDeviceObject(ptr ptr)
+@ stdcall ReplyClosePrinter(ptr)
+@ stdcall ReplyOpenPrinter(ptr ptr ptr ptr ptr)
+@ stdcall ReplyPrinterChangeNotification(ptr ptr ptr ptr)
+@ stdcall ReplyPrinterChangeNotificationEx(ptr ptr ptr ptr ptr)
+@ stdcall ReportJobProcessingProgress(ptr ptr ptr ptr)
+@ stdcall ResetPrinterW(ptr ptr)
 @ stdcall RevertToPrinterSelf()
-@ stub RouterAllocPrinterNotifyInfo
-@ stub RouterFindFirstPrinterChangeNotification
-@ stub RouterFindNextPrinterChangeNotification
-@ stub RouterFreePrinterNotifyInfo
-@ stub RouterRefreshPrinterChangeNotification
-@ stub RouterReplyPrinter
-@ stub ScheduleJob
-@ stub SeekPrinter
-@ stub SetAllocFailCount
-@ stub SetFormW
-@ stub SetJobW
-@ stub SetPortW
-@ stub SetPrinterDataExW
-@ stub SetPrinterDataW
-@ stub SetPrinterW
-@ stub SplCloseSpoolFileHandle
-@ stub SplCommitSpoolData
-@ stub SplDriverUnloadComplete
-@ stub SplGetSpoolFileInfo
+@ stdcall RouterAddPrinterConnection2(ptr ptr ptr)
+@ stdcall RouterAllocBidiMem(ptr)
+@ stdcall RouterAllocBidiResponseContainer(ptr)
+@ stdcall RouterAllocPrinterNotifyInfo(ptr) spoolss_RouterAllocPrinterNotifyInfo
+@ stdcall RouterBroadcastMessage(ptr ptr ptr ptr ptr)
+@ stdcall RouterCorePrinterDriverInstalled(wstr wstr int128 int64 int64 ptr)
+@ stdcall RouterCreatePrintAsyncNotificationChannel(ptr ptr ptr ptr ptr ptr)
+@ stdcall RouterDeletePrinterDriverPackage(ptr ptr ptr)
+@ stdcall RouterFindCompatibleDriver(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall RouterFindFirstPrinterChangeNotification(ptr ptr ptr ptr ptr)
+@ stdcall RouterFindNextPrinterChangeNotification(ptr ptr ptr ptr)
+@ stdcall RouterFreeBidiMem(ptr)
+@ stdcall RouterFreeBidiResponseContainer(ptr)
+@ stdcall RouterFreePrinterNotifyInfo(ptr)
+@ stdcall RouterGetCorePrinterDrivers(ptr ptr ptr ptr ptr)
+@ stdcall RouterGetPrintClassObject(ptr ptr ptr)
+@ stdcall RouterGetPrinterDriverPackagePath(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall RouterInstallPrinterDriverFromPackage(ptr ptr ptr ptr ptr)
+@ stdcall RouterInstallPrinterDriverPackageFromConnection(ptr ptr ptr)
+@ stdcall RouterInternalGetPrinterDriver(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall RouterRefreshPrinterChangeNotification(ptr ptr ptr ptr)
+@ stdcall RouterRegisterForPrintAsyncNotifications(ptr ptr ptr ptr ptr ptr)
+@ stdcall RouterReplyPrinter(ptr ptr ptr ptr)
+@ stdcall RouterSpoolerSetPolicy(ptr ptr)
+@ stdcall RouterUnregisterForPrintAsyncNotifications(ptr)
+@ stdcall RouterUploadPrinterDriverPackage(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ScheduleJob(ptr ptr)
+@ stdcall SeekPrinter(ptr int64 ptr long long)
+@ stdcall SendRecvBidiData(ptr ptr ptr ptr)
+@ stdcall SetAllocFailCount(ptr ptr ptr ptr)
+@ stdcall SetFormW(ptr ptr ptr ptr)
+@ stdcall SetJobNamedProperty(ptr ptr ptr)
+@ stdcall SetJobW(ptr ptr ptr ptr ptr)
+@ stdcall SetPortW(ptr ptr ptr ptr)
+@ stdcall SetPrinterDataExW(ptr ptr ptr ptr ptr ptr)
+@ stdcall SetPrinterDataW(ptr ptr ptr ptr ptr)
+@ stdcall SetPrinterW(ptr ptr ptr ptr)
+@ stdcall SplCloseSpoolFileHandle(ptr)
+@ stdcall SplCommitSpoolData(ptr ptr)
+@ stdcall SplDriverUnloadComplete(ptr)
+@ stdcall SplGetClientUserHandle(ptr)
+@ stdcall SplGetSpoolFileInfo(ptr ptr ptr ptr ptr)
+@ stdcall SplGetUserSidStringFromToken(ptr ptr)
 @ stdcall SplInitializeWinSpoolDrv(ptr)
+@ stdcall SplIsSessionZero(ptr ptr ptr)
 @ stdcall SplIsUpgrade()
-@ stub SplProcessPnPEvent
-@ stub SplReadPrinter
-@ stub SplRegisterForDeviceEvents
-@ stub SplStartPhase2Init
-@ stub SplUnregisterForDeviceEvents
-@ stub SpoolerFindClosePrinterChangeNotification
-@ stub SpoolerFindFirstPrinterChangeNotification
-@ stub SpoolerFindNextPrinterChangeNotification
-@ stub SpoolerFreePrinterNotifyInfo
+@ stdcall SplProcessPnPEvent(ptr ptr ptr)
+@ stdcall SplProcessSessionEvent(ptr ptr)
+@ stdcall SplPromptUIInUsersSession(ptr ptr ptr ptr)
+@ stdcall SplQueryUserInfo(ptr ptr ptr ptr)
+@ stdcall SplReadPrinter(ptr ptr ptr)
+@ stdcall SplRegisterForDeviceEvents(ptr ptr ptr)
+@ stdcall SplRegisterForSessionEvents(ptr ptr)
+@ stdcall SplShutDownRouter()
+@ stdcall SplStartPhase2Init()
+@ stdcall SplUalCollectData(ptr)
+@ stdcall SplUnregisterForDeviceEvents(ptr)
+@ stdcall SplUnregisterForSessionEvents(ptr)
+@ stdcall SpoolerFindClosePrinterChangeNotification(ptr)
+@ stdcall SpoolerFindFirstPrinterChangeNotification(ptr ptr ptr ptr ptr ptr)
+@ stdcall SpoolerFindNextPrinterChangeNotification(ptr ptr ptr ptr)
+@ stdcall SpoolerFreePrinterNotifyInfo(ptr)
 @ stdcall SpoolerHasInitialized()
 @ stdcall SpoolerInit()
-@ stub StartDocPrinterW
-@ stub StartPagePrinter
-@ stub UnloadDriver
-@ stub UnloadDriverFile
-@ stub UpdateBufferSize
-@ stub UpdatePrinterRegAll
-@ stub UpdatePrinterRegUser
-@ stub WaitForPrinterChange
+@ stdcall SpoolerRefreshPrinterChangeNotification(ptr ptr ptr ptr)
+@ stdcall StartDocPrinterW(ptr ptr ptr)
+@ stdcall StartPagePrinter(ptr)
+@ stdcall UndoAlignKMPtr(ptr ptr)
+@ stdcall UndoAlignRpcPtr(ptr ptr ptr ptr)
+@ stdcall UnloadDriver(ptr)
+@ stdcall UnloadDriverFile(ptr)
+@ stdcall UpdateBufferSize(ptr ptr ptr ptr ptr)
+@ stdcall UpdatePrintDeviceObject(ptr ptr ptr)
+@ stdcall UpdatePrinterRegAll(ptr ptr ptr)
+@ stdcall UpdatePrinterRegAllEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall UpdatePrinterRegUser(ptr ptr ptr ptr ptr)
+@ stdcall WaitForPrinterChange(ptr ptr)
 @ stdcall WaitForSpoolerInitialization()
-@ stub WritePrinter
-@ stub XcvDataW
-@ stub bGetDevModePerUser
-@ stub bSetDevModePerUser
-@ stub pszDbgAllocMsgA
-@ stub vDbgLogError
+@ stdcall WritePrinter(ptr ptr ptr ptr)
+@ stdcall XcvDataW(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall bGetDevModePerUser(ptr ptr ptr)
+@ stdcall bSetDevModePerUser(ptr ptr ptr)
+@ varargs pszDbgAllocMsgA(str)
+@ varargs vDbgLogError(long long str)
