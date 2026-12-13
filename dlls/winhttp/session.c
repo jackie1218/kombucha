@@ -3271,11 +3271,9 @@ DWORD WINAPI WinHttpProbeConnectivity( DWORD flags, const WCHAR *url, DWORD time
 /***********************************************************************
  *          WinHttpSetSecureLegacyServersAppCompat (winhttp.@)
  */
-DWORD WINAPI WinHttpSetSecureLegacyServersAppCompat( DWORD a, DWORD b, DWORD c, DWORD d,
-                                                     DWORD e, DWORD f, DWORD g, DWORD h )
+void WINAPI WinHttpSetSecureLegacyServersAppCompat( void )
 {
-    FIXME( "stub\n" );
-    return ERROR_SUCCESS;
+    TRACE( "()\n" );
 }
 
 /***********************************************************************
@@ -3379,5 +3377,164 @@ DWORD WINAPI WinHttpConnectionDeletePolicyEntries( DWORD type, const void *entri
 DWORD WINAPI WinHttpConnectionUpdateIfIndexTable( void *table, DWORD count )
 {
     FIXME( "(%p, %lu): stub\n", table, count );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          Private1 (winhttp.@)
+ */
+DWORD WINAPI Private1( void *p1, DWORD p2, void *p3, void *p4, void *p5 )
+{
+    TRACE( "(%p, %#lx, %p, %p, %p)\n", p1, p2, p3, p4, p5 );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *          SvchostPushServiceGlobals (winhttp.@)
+ */
+void WINAPI SvchostPushServiceGlobals( void *globals )
+{
+    TRACE( "(%p)\n", globals );
+}
+
+/***********************************************************************
+ *          WinHttpAutoProxySvcMain (winhttp.@)
+ */
+void WINAPI WinHttpAutoProxySvcMain( DWORD argc, LPWSTR *argv )
+{
+    TRACE( "(%lu, %p)\n", argc, argv );
+}
+
+/***********************************************************************
+ *          WinHttpConnectionDeletePolicyEntriesByAppSid (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionDeletePolicyEntriesByAppSid( DWORD type, const void *entries, const void *sid )
+{
+    TRACE( "(%lu, %p, %p)\n", type, entries, sid );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpCreateProxyList (winhttp.@)
+ */
+HRESULT WINAPI WinHttpCreateProxyList( DWORD flags, const WCHAR *proxies, DWORD count, void *reserved, void **list_out )
+{
+    TRACE( "(%#lx, %s, %lu, %p, %p)\n", flags, debugstr_w(proxies), count, reserved, list_out );
+    if (!list_out) return E_INVALIDARG;
+    *list_out = NULL;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *          WinHttpCreateProxyManager (winhttp.@)
+ */
+HRESULT WINAPI WinHttpCreateProxyManager( DWORD flags, void *resolver_node, void *reserved, void **manager_out )
+{
+    TRACE( "(%#lx, %p, %p, %p)\n", flags, resolver_node, reserved, manager_out );
+    if (!manager_out) return E_INVALIDARG;
+    *manager_out = NULL;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *          WinHttpCreateProxyResult (winhttp.@)
+ */
+HRESULT WINAPI WinHttpCreateProxyResult( DWORD flags, const void *entries, DWORD count, void *handle,
+                                         void *reserved, void **result_out )
+{
+    TRACE( "(%#lx, %p, %lu, %p, %p, %p)\n", flags, entries, count, handle, reserved, result_out );
+    if (!result_out) return E_INVALIDARG;
+    *result_out = NULL;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *          WinHttpCreateUiCompatibleProxyString (winhttp.@)
+ */
+DWORD WINAPI WinHttpCreateUiCompatibleProxyString( const WCHAR *proxy_in, WCHAR **proxy_out )
+{
+    size_t len;
+    WCHAR *copy;
+
+    TRACE( "(%s, %p)\n", debugstr_w(proxy_in), proxy_out );
+    if (!proxy_out) return ERROR_INVALID_PARAMETER;
+    *proxy_out = NULL;
+    if (!proxy_in) return ERROR_INVALID_PARAMETER;
+    len = (lstrlenW( proxy_in ) + 1) * sizeof(WCHAR);
+    copy = GlobalAlloc( GPTR, len );
+    if (!copy) return ERROR_NOT_ENOUGH_MEMORY;
+    memcpy( copy, proxy_in, len );
+    *proxy_out = copy;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpGetProxyForUrlHvsi (winhttp.@)
+ */
+DWORD WINAPI WinHttpGetProxyForUrlHvsi( HINTERNET session, const WCHAR *url, void *options, DWORD session_id,
+                                        void *reserved1, void *reserved2, void *reserved3, void *proxy_info,
+                                        void *reserved4 )
+{
+    TRACE( "(%p, %s, %p, %lu, %p)\n", session, debugstr_w(url), options, session_id, proxy_info );
+    if (!url || !proxy_info) return ERROR_INVALID_PARAMETER;
+    return ERROR_WINHTTP_AUTODETECTION_FAILED;
+}
+
+/***********************************************************************
+ *          WinHttpGetTunnelSocket (winhttp.@)
+ */
+DWORD WINAPI WinHttpGetTunnelSocket( HINTERNET request, SOCKET *sock_out, BYTE **buf_out, DWORD *len_out )
+{
+    TRACE( "(%p, %p, %p, %p)\n", request, sock_out, buf_out, len_out );
+    if (!request || !sock_out) return ERROR_INVALID_PARAMETER;
+    *sock_out = INVALID_SOCKET;
+    if (buf_out) *buf_out = NULL;
+    if (len_out) *len_out = 0;
+    return ERROR_WINHTTP_INCORRECT_HANDLE_STATE;
+}
+
+/***********************************************************************
+ *          WinHttpPacJsWorkerMain (winhttp.@)
+ */
+void WINAPI WinHttpPacJsWorkerMain( DWORD argc, LPWSTR *argv )
+{
+    TRACE( "(%lu, %p)\n", argc, argv );
+}
+
+/***********************************************************************
+ *          WinHttpReadProxySettingsHvsi (winhttp.@)
+ */
+DWORD WINAPI WinHttpReadProxySettingsHvsi( HINTERNET session, const WCHAR *connection_name, BOOL default_settings,
+                                           BOOL auto_detect, DWORD session_id, DWORD *version, BOOL *default_out,
+                                           void *settings_out )
+{
+    TRACE( "(%p, %s, %d, %d, %lu, %p, %p, %p)\n", session, debugstr_w(connection_name),
+           default_settings, auto_detect, session_id, version, default_out, settings_out );
+    if (!settings_out) return ERROR_INVALID_PARAMETER;
+    if (version) *version = 0;
+    if (default_out) *default_out = TRUE;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpResolverGetProxyForUrl (winhttp.@)
+ */
+DWORD WINAPI WinHttpResolverGetProxyForUrl( HINTERNET resolver, const WCHAR *url, void *options,
+                                            void *session_options, DWORD_PTR context, void *reserved,
+                                            void *result_out )
+{
+    TRACE( "(%p, %s, %p, %p, %Ix, %p, %p)\n", resolver, debugstr_w(url), options,
+           session_options, context, reserved, result_out );
+    if (!resolver || !url) return ERROR_INVALID_PARAMETER;
+    return ERROR_WINHTTP_AUTODETECTION_FAILED;
+}
+
+/***********************************************************************
+ *          WinHttpSaveProxyCredentials (winhttp.@)
+ */
+DWORD WINAPI WinHttpSaveProxyCredentials( DWORD flags, const WCHAR *target, const WCHAR *user, const WCHAR *pass )
+{
+    TRACE( "(%#lx, %s, %s, %p)\n", flags, debugstr_w(target), debugstr_w(user), pass );
+    if (!target) return ERROR_INVALID_PARAMETER;
     return ERROR_SUCCESS;
 }
