@@ -6273,3 +6273,126 @@ void WINAPI SwMemFree( void *mem )
 {
     HeapFree( GetProcessHeap(), 0, mem );
 }
+
+CONFIGRET WINAPI CMP_RegisterServiceNotification( void *service_status, void *filter, DWORD flags, DWORD reserved )
+{
+    TRACE( "(%p, %p, %#lx, %#lx)\n", service_status, filter, flags, reserved );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Add_Driver_Package_ExW( const WCHAR *inf_path, const WCHAR *dest_path,
+        const WCHAR *machine_name, DWORD target_arch, DWORD flags, void *context, DWORD reserved,
+        WCHAR *dest_inf, DWORD *dest_inf_len, BOOL *need_reboot, HMACHINE machine )
+{
+    FIXME( "(%s, %s, %s, %#lx, %#lx, %p, %#lx, %p, %p, %p, %p) stub\n", debugstr_w(inf_path),
+           debugstr_w(dest_path), debugstr_w(machine_name), target_arch, flags, context, reserved,
+           dest_inf, dest_inf_len, need_reboot, machine );
+    if (machine) return CR_INVALID_POINTER;
+    if (!inf_path) return CR_INVALID_POINTER;
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Add_Driver_PackageW( const WCHAR *inf_path, const WCHAR *dest_path,
+        const WCHAR *machine_name, DWORD target_arch, DWORD flags, void *context, DWORD reserved,
+        WCHAR *dest_inf, DWORD *dest_inf_len, BOOL *need_reboot )
+{
+    return CM_Add_Driver_Package_ExW( inf_path, dest_path, machine_name, target_arch, flags,
+                                      context, reserved, dest_inf, dest_inf_len, need_reboot, NULL );
+}
+
+CONFIGRET WINAPI CM_Delete_Driver_Package_ExW( const WCHAR *inf_path, const WCHAR *machine_name,
+        const WCHAR *reserved1, DWORD flags, void *context, BOOL *need_reboot, HMACHINE machine )
+{
+    FIXME( "(%s, %s, %s, %#lx, %p, %p, %p) stub\n", debugstr_w(inf_path), debugstr_w(machine_name),
+           debugstr_w(reserved1), flags, context, need_reboot, machine );
+    if (machine) return CR_INVALID_POINTER;
+    if (!inf_path) return CR_INVALID_POINTER;
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Delete_Driver_PackageW( const WCHAR *inf_path, const WCHAR *machine_name,
+        const WCHAR *reserved1, DWORD flags, void *context, BOOL *need_reboot )
+{
+    return CM_Delete_Driver_Package_ExW( inf_path, machine_name, reserved1, flags, context, need_reboot, NULL );
+}
+
+CONFIGRET WINAPI CM_Query_Arbitrator_Free_Data( void *data, ULONG len, DEVINST node, RESOURCEID id, ULONG flags )
+{
+    FIXME( "(%p, %lu, %#lx, %#lx, %#lx) stub\n", data, len, node, id, flags );
+    if (!data) return CR_INVALID_POINTER;
+    if (flags) return CR_INVALID_FLAG;
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Query_Arbitrator_Free_Data_Ex( void *data, ULONG len, DEVINST node, RESOURCEID id,
+        ULONG flags, HMACHINE machine )
+{
+    if (machine) return CR_INVALID_POINTER;
+    return CM_Query_Arbitrator_Free_Data( data, len, node, id, flags );
+}
+
+CONFIGRET WINAPI CM_Query_Arbitrator_Free_Size( ULONG *size, DEVINST node, RESOURCEID id, ULONG flags )
+{
+    FIXME( "(%p, %#lx, %#lx, %#lx) stub\n", size, node, id, flags );
+    if (!size) return CR_INVALID_POINTER;
+    if (flags) return CR_INVALID_FLAG;
+    *size = 0;
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Query_Arbitrator_Free_Size_Ex( ULONG *size, DEVINST node, RESOURCEID id,
+        ULONG flags, HMACHINE machine )
+{
+    if (machine) return CR_INVALID_POINTER;
+    return CM_Query_Arbitrator_Free_Size( size, node, id, flags );
+}
+
+CONFIGRET WINAPI CM_Apply_PowerScheme( void )
+{
+    TRACE( "()\n" );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Delete_PowerScheme( const GUID *scheme, void *reserved )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(scheme), reserved );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Duplicate_PowerScheme( const GUID *src, GUID **dst, void *reserved )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_guid(src), dst, reserved );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Import_PowerScheme( void *reserved, const WCHAR *path, GUID **dst )
+{
+    TRACE( "(%p, %s, %p)\n", reserved, debugstr_w(path), dst );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_RestoreAll_DefaultPowerSchemes( void *reserved )
+{
+    TRACE( "(%p)\n", reserved );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Restore_DefaultPowerScheme( const GUID *scheme, void *reserved )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(scheme), reserved );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Set_ActiveScheme( const GUID *scheme, void *reserved )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(scheme), reserved );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Write_UserPowerKey( const GUID *scheme, const GUID *subgroup, const GUID *setting,
+        DWORD access, DWORD index, DWORD type, const void *buffer, DWORD size )
+{
+    TRACE( "(%s, %s, %s, %#lx, %lu, %lu, %p, %lu)\n", debugstr_guid(scheme), debugstr_guid(subgroup),
+           debugstr_guid(setting), access, index, type, buffer, size );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
