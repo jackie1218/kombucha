@@ -1945,3 +1945,176 @@ NTSTATUS WINAPI RtlDeriveCapabilitySidsFromName( UNICODE_STRING *cap_name, PSID 
 
     return STATUS_SUCCESS;
 }
+
+
+/***********************************************************************
+ *           RtlCopySidAndAttributesArray (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCopySidAndAttributesArray( ULONG count, const SID_AND_ATTRIBUTES *src, ULONG sid_area_size,
+                                              SID_AND_ATTRIBUTES *dst, void *sid_area, void **remaining_area,
+                                              ULONG *remaining_size )
+{
+    BYTE *ptr = sid_area;
+    ULONG rem = sid_area_size;
+    ULONG i;
+
+    if (count && (!src || !dst)) return STATUS_INVALID_PARAMETER;
+    for (i = 0; i < count; i++)
+    {
+        ULONG sid_len = src[i].Sid ? RtlLengthSid( src[i].Sid ) : 0;
+        ULONG aligned = (sid_len + sizeof(ULONG) - 1) & ~(sizeof(ULONG) - 1);
+        if (aligned > rem) return STATUS_BUFFER_TOO_SMALL;
+        if (sid_len)
+        {
+            memcpy( ptr, src[i].Sid, sid_len );
+            dst[i].Sid = ptr;
+            ptr += aligned;
+            rem -= aligned;
+        }
+        else dst[i].Sid = NULL;
+        dst[i].Attributes = src[i].Attributes;
+    }
+    if (remaining_area) *remaining_area = ptr;
+    if (remaining_size) *remaining_size = rem;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           RtlSetInformationAcl (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlSetInformationAcl( ACL *acl, void *info, ULONG info_len, ACL_INFORMATION_CLASS info_class )
+{
+    if (!acl || !info) return STATUS_INVALID_PARAMETER;
+    if (acl->AclRevision < MIN_ACL_REVISION || acl->AclRevision > MAX_ACL_REVISION)
+        return STATUS_INVALID_PARAMETER;
+
+    switch (info_class)
+    {
+    case AclRevisionInformation:
+    {
+        const ACL_REVISION_INFORMATION *rev = info;
+        if (info_len < sizeof(*rev)) return STATUS_BUFFER_TOO_SMALL;
+        if (rev->AclRevision < acl->AclRevision || rev->AclRevision > MAX_ACL_REVISION)
+            return STATUS_INVALID_PARAMETER;
+        acl->AclRevision = (BYTE)rev->AclRevision;
+        return STATUS_SUCCESS;
+    }
+    default:
+        return STATUS_INVALID_INFO_CLASS;
+    }
+}
+
+
+/***********************************************************************
+ *           RtlGetSecurityDescriptorRMControl (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlGetSecurityDescriptorRMControl( PSECURITY_DESCRIPTOR sd, UCHAR *rm_control )
+{
+    const SECURITY_DESCRIPTOR *desc = sd;
+
+    if (!desc || !(desc->Control & SE_RM_CONTROL_VALID)) return FALSE;
+    if (rm_control) *rm_control = desc->Sbz1;
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *           RtlCheckTokenMembershipEx (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCheckTokenMembershipEx( HANDLE token, PSID sid, ULONG flags, BOOLEAN *is_member )
+{
+    TOKEN_GROUPS *groups = NULL;
+    HANDLE eff_token = token;
+    BOOLEAN close_token = FALSE;
+    ULONG size = 0, i;
+    NTSTATUS status;
+
+    if (!is_member || !sid || !RtlValidSid( sid )) return STATUS_INVALID_PARAMETER;
+    *is_member = FALSE;
+
+    if (!eff_token)
+    {
+        status = NtOpenThreadToken( GetCurrentThread(), TOKEN_QUERY, TRUE, &eff_token );
+        if (status == STATUS_NO_TOKEN)
+            status = NtOpenProcessToken( GetCurrentProcess(), TOKEN_QUERY, &eff_token );
+        if (status) return status;
+        close_token = TRUE;
+    }
+
+    status = NtQueryInformationToken( eff_token, TokenGroups, NULL, 0, &size );
+    if (status == STATUS_BUFFER_TOO_SMALL && size)
+    {
+        if (!(groups = RtlAllocateHeap( GetProcessHeap(), 0, size )))
+        {
+            if (close_token) NtClose( eff_token );
+            return STATUS_NO_MEMORY;
+        }
+        status = NtQueryInformationToken( eff_token, TokenGroups, groups, size, &size );
+        if (!status)
+        {
+            for (i = 0; i < groups->GroupCount; i++)
+            {
+                if ((groups->Groups[i].Attributes & SE_GROUP_ENABLED) &&
+                    !(groups->Groups[i].Attributes & SE_GROUP_USE_FOR_DENY_ONLY) &&
+                    RtlEqualSid( groups->Groups[i].Sid, sid ))
+                {
+                    *is_member = TRUE;
+                    break;
+                }
+            }
+        }
+        RtlFreeHeap( GetProcessHeap(), 0, groups );
+    }
+
+    if (close_token) NtClose( eff_token );
+    return status;
+}
+
+
+/***********************************************************************
+ *           RtlCheckTokenMembership (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCheckTokenMembership( HANDLE token, PSID sid, BOOLEAN *is_member )
+{
+    return RtlCheckTokenMembershipEx( token, sid, 0, is_member );
+}
+
+
+/***********************************************************************
+ *           RtlCheckTokenCapability (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCheckTokenCapability( HANDLE token, PSID capability_sid, BOOLEAN *has_capability )
+{
+    return RtlCheckTokenMembershipEx( token, capability_sid, 0, has_capability );
+}
+
+
+/***********************************************************************
+ *           RtlGetAppContainerSidType (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlGetAppContainerSidType( PSID sid, ULONG *sid_type )
+{
+    const SID *s = sid;
+    static const SID_IDENTIFIER_AUTHORITY app_pkg_auth = { SECURITY_APP_PACKAGE_AUTHORITY };
+
+    if (!sid_type) return STATUS_INVALID_PARAMETER;
+    *sid_type = 0; /* InvalidAppContainerSidType */
+    if (!sid || !RtlValidSid( sid )) return STATUS_INVALID_SID;
+
+    if (!memcmp( &s->IdentifierAuthority, &app_pkg_auth, sizeof(app_pkg_auth) ) &&
+        s->SubAuthorityCount >= 2 && s->SubAuthority[0] == SECURITY_APP_PACKAGE_BASE_RID)
+    {
+        if (s->SubAuthorityCount == SECURITY_APP_PACKAGE_RID_COUNT)
+        {
+            *sid_type = 2; /* ParentAppContainerSidType */
+            return STATUS_SUCCESS;
+        }
+        if (s->SubAuthorityCount == SECURITY_CHILD_PACKAGE_RID_COUNT)
+        {
+            *sid_type = 1; /* ChildAppContainerSidType */
+            return STATUS_SUCCESS;
+        }
+    }
+    return STATUS_INVALID_SID;
+}

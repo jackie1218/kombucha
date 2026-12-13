@@ -5105,3 +5105,165 @@ BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, LPVOID reserved )
     if (reason == DLL_PROCESS_ATTACH) LdrDisableThreadCalloutsForDll( inst );
     return TRUE;
 }
+
+
+/******************************************************************
+ *      LdrControlFlowGuardEnforced   (NTDLL.@)
+ */
+BOOLEAN WINAPI LdrControlFlowGuardEnforced( void )
+{
+    return FALSE;
+}
+
+
+/******************************************************************
+ *      LdrGetProcedureAddressEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrGetProcedureAddressEx( HMODULE module, const ANSI_STRING *name, ULONG ord,
+                                          void **address, ULONG flags )
+{
+    return LdrGetProcedureAddress( module, name, ord, address );
+}
+
+
+/******************************************************************
+ *      LdrGetProcedureAddressForCaller   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrGetProcedureAddressForCaller( HMODULE module, const ANSI_STRING *name, ULONG ord,
+                                                 void **address, ULONG flags, void **caller )
+{
+    return LdrGetProcedureAddress( module, name, ord, address );
+}
+
+
+/******************************************************************
+ *      LdrGetDllHandleByName   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrGetDllHandleByName( const UNICODE_STRING *base_name, const UNICODE_STRING *full_name,
+                                       HMODULE *module )
+{
+    if (!module) return STATUS_INVALID_PARAMETER;
+    if (full_name && full_name->Length)
+        return LdrGetDllHandleEx( 1 /* LDR_GET_DLL_HANDLE_EX_UNCHANGED_REFCOUNT */, NULL, NULL, full_name, module );
+    if (base_name && base_name->Length)
+        return LdrGetDllHandleEx( 1 /* LDR_GET_DLL_HANDLE_EX_UNCHANGED_REFCOUNT */, NULL, NULL, base_name, module );
+    return STATUS_INVALID_PARAMETER;
+}
+
+
+/******************************************************************
+ *      LdrGetDllHandleByMapping   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrGetDllHandleByMapping( void *base, HMODULE *module )
+{
+    LIST_ENTRY *mark, *entry;
+    NTSTATUS status = STATUS_DLL_NOT_FOUND;
+
+    if (!base || !module) return STATUS_INVALID_PARAMETER;
+    *module = NULL;
+
+    RtlEnterCriticalSection( &loader_section );
+    mark = &NtCurrentTeb()->Peb->LdrData->InLoadOrderModuleList;
+    for (entry = mark->Flink; entry != mark; entry = entry->Flink)
+    {
+        LDR_DATA_TABLE_ENTRY *mod = CONTAINING_RECORD( entry, LDR_DATA_TABLE_ENTRY, InLoadOrderLinks );
+        if (mod->DllBase == base)
+        {
+            *module = mod->DllBase;
+            status = STATUS_SUCCESS;
+            break;
+        }
+    }
+    RtlLeaveCriticalSection( &loader_section );
+    return status;
+}
+
+
+/******************************************************************
+ *      LdrFindResourceEx_U   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrFindResourceEx_U( ULONG flags, HMODULE hmod, const LDR_RESOURCE_INFO *info,
+                                     ULONG level, const IMAGE_RESOURCE_DATA_ENTRY **entry )
+{
+    return LdrFindResource_U( hmod, info, level, entry );
+}
+
+
+/******************************************************************
+ *      LdrVerifyImageMatchesChecksum   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrVerifyImageMatchesChecksum( HANDLE file, void *callback, void *context, USHORT *characteristics )
+{
+    TRACE( "(%p, %p, %p, %p)\n", file, callback, context, characteristics );
+    if (!file) return STATUS_INVALID_HANDLE;
+    if (characteristics) *characteristics = 0;
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************
+ *      LdrVerifyImageMatchesChecksumEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrVerifyImageMatchesChecksumEx( HANDLE file, void *params )
+{
+    TRACE( "(%p, %p)\n", file, params );
+    if (!file) return STATUS_INVALID_HANDLE;
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************
+ *      LdrSetDllManifestProber   (NTDLL.@)
+ */
+void WINAPI LdrSetDllManifestProber( void *prober, void *create_cb, void *release_cb )
+{
+    TRACE( "(%p, %p, %p)\n", prober, create_cb, release_cb );
+}
+
+
+/******************************************************************
+ *      LdrSetAppCompatDllRedirectionCallback   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrSetAppCompatDllRedirectionCallback( ULONG flags, void *callback )
+{
+    TRACE( "(%#lx, %p)\n", flags, callback );
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************
+ *      LdrFlushAlternateResourceModules   (NTDLL.@)
+ */
+BOOLEAN WINAPI LdrFlushAlternateResourceModules( void )
+{
+    return TRUE;
+}
+
+
+/******************************************************************
+ *      LdrUnloadAlternateResourceModule   (NTDLL.@)
+ */
+BOOLEAN WINAPI LdrUnloadAlternateResourceModule( HMODULE module )
+{
+    return TRUE;
+}
+
+
+/******************************************************************
+ *      LdrIsModuleSxsRedirected   (NTDLL.@)
+ */
+BOOLEAN WINAPI LdrIsModuleSxsRedirected( HMODULE module )
+{
+    return FALSE;
+}
+
+
+#ifdef _WIN64
+/******************************************************************
+ *      LdrProcessInitializationComplete   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrProcessInitializationComplete( void )
+{
+    return STATUS_SUCCESS;
+}
+#endif

@@ -1845,3 +1845,480 @@ DWORD WINAPI RtlConvertDeviceFamilyInfoToString(DWORD *device_family_size, DWORD
     memcpy(device_form, unknown_form, form_length);
     return STATUS_SUCCESS;
 }
+
+
+/*************************************************************************
+ *      RtlRunEncodeUnicodeString   (NTDLL.@)
+ */
+void WINAPI RtlRunEncodeUnicodeString( UCHAR *seed, UNICODE_STRING *str )
+{
+    BYTE *bytes;
+    USHORT i;
+
+    if (!seed || !str || !str->Buffer || !str->Length) return;
+
+    if (!*seed)
+    {
+        LARGE_INTEGER now;
+        NtQuerySystemTime( &now );
+        *seed = (UCHAR)((now.LowPart ^ (now.LowPart >> 8)) & 0x7f);
+        if (!*seed) *seed = 1;
+    }
+
+    bytes = (BYTE *)str->Buffer;
+    bytes[0] ^= (*seed | 0x43);
+    for (i = 1; i < str->Length; i++)
+        bytes[i] ^= (bytes[i - 1] ^ *seed);
+}
+
+
+/*************************************************************************
+ *      RtlRunDecodeUnicodeString   (NTDLL.@)
+ */
+void WINAPI RtlRunDecodeUnicodeString( UCHAR seed, UNICODE_STRING *str )
+{
+    BYTE *bytes;
+    USHORT i;
+
+    if (!str || !str->Buffer || !str->Length) return;
+
+    bytes = (BYTE *)str->Buffer;
+    for (i = str->Length - 1; i > 0; i--)
+        bytes[i] ^= (bytes[i - 1] ^ seed);
+    bytes[0] ^= (seed | 0x43);
+}
+
+
+/*************************************************************************
+ *      RtlCrc32   (NTDLL.@)
+ */
+ULONG WINAPI RtlCrc32( const void *buffer, SIZE_T size, ULONG initial )
+{
+    const BYTE *p = buffer;
+    ULONG crc = ~initial;
+    SIZE_T i;
+
+    for (i = 0; i < size; i++)
+    {
+        int bit;
+        crc ^= p[i];
+        for (bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ (0xedb88320u & (ULONG)(-(LONG)(crc & 1)));
+    }
+    return ~crc;
+}
+
+
+/*************************************************************************
+ *      RtlCrc64   (NTDLL.@)
+ */
+ULONGLONG WINAPI RtlCrc64( const void *buffer, SIZE_T size, ULONGLONG initial )
+{
+    const BYTE *p = buffer;
+    ULONGLONG crc = ~initial;
+    SIZE_T i;
+
+    for (i = 0; i < size; i++)
+    {
+        int bit;
+        crc ^= p[i];
+        for (bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ (0xc96c5795d7870f42ULL & (ULONGLONG)(-(LONGLONG)(crc & 1)));
+    }
+    return ~crc;
+}
+
+
+/*************************************************************************
+ *      RtlCopyMappedMemory   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlCopyMappedMemory( void *dst, const void *src, SIZE_T size )
+{
+    memcpy( dst, src, size );
+    return STATUS_SUCCESS;
+}
+
+
+#ifdef _WIN64
+/*************************************************************************
+ *      RtlFillMemoryNonTemporal   (NTDLL.@)
+ */
+void WINAPI RtlFillMemoryNonTemporal( void *dst, SIZE_T size, UCHAR value )
+{
+    memset( dst, value, size );
+}
+#endif
+
+
+/*************************************************************************
+ *      RtlEqualWnfChangeStamps   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlEqualWnfChangeStamps( ULONG stamp1, ULONG stamp2 )
+{
+    return stamp1 == stamp2;
+}
+
+
+/*************************************************************************
+ *      RtlAreLongPathsEnabled   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlAreLongPathsEnabled( void )
+{
+    return FALSE;
+}
+
+
+/*************************************************************************
+ *      RtlGetCurrentProcessorNumber   (NTDLL.@)
+ */
+ULONG WINAPI RtlGetCurrentProcessorNumber( void )
+{
+    return NtGetCurrentProcessorNumber();
+}
+
+
+/*************************************************************************
+ *      RtlGetCurrentServiceSessionId   (NTDLL.@)
+ */
+ULONG WINAPI RtlGetCurrentServiceSessionId( void )
+{
+    return 0;
+}
+
+
+/*************************************************************************
+ *      RtlGetSuiteMask   (NTDLL.@)
+ */
+ULONG WINAPI RtlGetSuiteMask( void )
+{
+    return user_shared_data->SuiteMask;
+}
+
+
+/*************************************************************************
+ *      RtlGetNtSystemRoot   (NTDLL.@)
+ */
+PWSTR WINAPI RtlGetNtSystemRoot( void )
+{
+    return user_shared_data->NtSystemRoot;
+}
+
+
+/*************************************************************************
+ *      RtlEthernetAddressToStringA   (NTDLL.@)
+ */
+char * WINAPI RtlEthernetAddressToStringA( const BYTE *addr, char *str )
+{
+    static const char hex[] = "0123456789ABCDEF";
+    char *p = str;
+    int i;
+
+    if (!addr || !str) return str;
+    for (i = 0; i < 6; i++)
+    {
+        if (i) *p++ = '-';
+        *p++ = hex[(addr[i] >> 4) & 0xf];
+        *p++ = hex[addr[i] & 0xf];
+    }
+    *p = 0;
+    return p;
+}
+
+
+/*************************************************************************
+ *      RtlEthernetAddressToStringW   (NTDLL.@)
+ */
+WCHAR * WINAPI RtlEthernetAddressToStringW( const BYTE *addr, WCHAR *str )
+{
+    static const WCHAR hex[] = L"0123456789ABCDEF";
+    WCHAR *p = str;
+    int i;
+
+    if (!addr || !str) return str;
+    for (i = 0; i < 6; i++)
+    {
+        if (i) *p++ = '-';
+        *p++ = hex[(addr[i] >> 4) & 0xf];
+        *p++ = hex[addr[i] & 0xf];
+    }
+    *p = 0;
+    return p;
+}
+
+
+static int parse_hex_digit( WCHAR c )
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+
+/*************************************************************************
+ *      RtlEthernetStringToAddressA   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlEthernetStringToAddressA( const char *str, const char **terminator, BYTE *addr )
+{
+    const char *p = str;
+    char sep = 0;
+    BYTE out[6];
+    int i;
+
+    if (!str || !addr) return STATUS_INVALID_PARAMETER;
+    for (i = 0; i < 6; i++)
+    {
+        int hi = parse_hex_digit( (unsigned char)p[0] );
+        int lo = (hi >= 0) ? parse_hex_digit( (unsigned char)p[1] ) : -1;
+        if (hi < 0 || lo < 0)
+        {
+            if (terminator) *terminator = p;
+            return STATUS_INVALID_PARAMETER;
+        }
+        out[i] = (BYTE)((hi << 4) | lo);
+        p += 2;
+        if (i < 5)
+        {
+            if (!sep)
+            {
+                if (*p != '-' && *p != ':')
+                {
+                    if (terminator) *terminator = p;
+                    return STATUS_INVALID_PARAMETER;
+                }
+                sep = *p;
+            }
+            else if (*p != sep)
+            {
+                if (terminator) *terminator = p;
+                return STATUS_INVALID_PARAMETER;
+            }
+            p++;
+        }
+    }
+    memcpy( addr, out, 6 );
+    if (terminator) *terminator = p;
+    return STATUS_SUCCESS;
+}
+
+
+/*************************************************************************
+ *      RtlEthernetStringToAddressW   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlEthernetStringToAddressW( const WCHAR *str, const WCHAR **terminator, BYTE *addr )
+{
+    const WCHAR *p = str;
+    WCHAR sep = 0;
+    BYTE out[6];
+    int i;
+
+    if (!str || !addr) return STATUS_INVALID_PARAMETER;
+    for (i = 0; i < 6; i++)
+    {
+        int hi = parse_hex_digit( p[0] );
+        int lo = (hi >= 0) ? parse_hex_digit( p[1] ) : -1;
+        if (hi < 0 || lo < 0)
+        {
+            if (terminator) *terminator = p;
+            return STATUS_INVALID_PARAMETER;
+        }
+        out[i] = (BYTE)((hi << 4) | lo);
+        p += 2;
+        if (i < 5)
+        {
+            if (!sep)
+            {
+                if (*p != '-' && *p != ':')
+                {
+                    if (terminator) *terminator = p;
+                    return STATUS_INVALID_PARAMETER;
+                }
+                sep = *p;
+            }
+            else if (*p != sep)
+            {
+                if (terminator) *terminator = p;
+                return STATUS_INVALID_PARAMETER;
+            }
+            p++;
+        }
+    }
+    memcpy( addr, out, 6 );
+    if (terminator) *terminator = p;
+    return STATUS_SUCCESS;
+}
+
+
+/* Clean-room NT Prefix Table (Pfx*) implementation */
+typedef struct _RTL_PFX_TABLE_ENTRY
+{
+    SHORT NodeTypeCode;
+    SHORT NameLength;
+    struct _RTL_PFX_TABLE_ENTRY *NextPrefixTree;
+    RTL_SPLAY_LINKS Links;
+    STRING *Prefix;
+} RTL_PFX_TABLE_ENTRY;
+
+typedef struct _RTL_PFX_TABLE
+{
+    SHORT NodeTypeCode;
+    SHORT NameLength;
+    RTL_PFX_TABLE_ENTRY *NextPrefixTree;
+} RTL_PFX_TABLE;
+
+
+/*************************************************************************
+ *      PfxInitialize   (NTDLL.@)
+ */
+void WINAPI PfxInitialize( RTL_PFX_TABLE *table )
+{
+    if (!table) return;
+    table->NodeTypeCode = 0x0200;
+    table->NameLength = 0;
+    table->NextPrefixTree = (RTL_PFX_TABLE_ENTRY *)table;
+}
+
+
+/*************************************************************************
+ *      PfxInsertPrefix   (NTDLL.@)
+ */
+BOOLEAN WINAPI PfxInsertPrefix( RTL_PFX_TABLE *table, STRING *prefix, RTL_PFX_TABLE_ENTRY *entry )
+{
+    RTL_PFX_TABLE_ENTRY *cur, *prev;
+
+    if (!table || !prefix || !entry) return FALSE;
+    prev = (RTL_PFX_TABLE_ENTRY *)table;
+    for (cur = table->NextPrefixTree; cur && cur != (RTL_PFX_TABLE_ENTRY *)table; prev = cur, cur = cur->NextPrefixTree)
+    {
+        if (cur->Prefix && cur->Prefix->Length == prefix->Length &&
+            !memcmp( cur->Prefix->Buffer, prefix->Buffer, prefix->Length ))
+            return FALSE;
+        if (cur->NameLength < (SHORT)prefix->Length) break;
+    }
+    entry->NodeTypeCode = 0x0201;
+    entry->NameLength = (SHORT)prefix->Length;
+    entry->Prefix = prefix;
+    entry->Links.Parent = &entry->Links;
+    entry->Links.LeftChild = NULL;
+    entry->Links.RightChild = NULL;
+    entry->NextPrefixTree = cur;
+    prev->NextPrefixTree = entry;
+    return TRUE;
+}
+
+
+/*************************************************************************
+ *      PfxRemovePrefix   (NTDLL.@)
+ */
+void WINAPI PfxRemovePrefix( RTL_PFX_TABLE *table, RTL_PFX_TABLE_ENTRY *entry )
+{
+    RTL_PFX_TABLE_ENTRY *cur, *prev;
+
+    if (!table || !entry) return;
+    prev = (RTL_PFX_TABLE_ENTRY *)table;
+    for (cur = table->NextPrefixTree; cur && cur != (RTL_PFX_TABLE_ENTRY *)table; prev = cur, cur = cur->NextPrefixTree)
+    {
+        if (cur == entry)
+        {
+            prev->NextPrefixTree = cur->NextPrefixTree;
+            entry->NextPrefixTree = NULL;
+            return;
+        }
+    }
+}
+
+
+/*************************************************************************
+ *      PfxFindPrefix   (NTDLL.@)
+ */
+RTL_PFX_TABLE_ENTRY * WINAPI PfxFindPrefix( RTL_PFX_TABLE *table, STRING *full_name )
+{
+    RTL_PFX_TABLE_ENTRY *cur;
+
+    if (!table || !full_name) return NULL;
+    for (cur = table->NextPrefixTree; cur && cur != (RTL_PFX_TABLE_ENTRY *)table; cur = cur->NextPrefixTree)
+    {
+        if (cur->Prefix && cur->Prefix->Length <= full_name->Length &&
+            !memcmp( cur->Prefix->Buffer, full_name->Buffer, cur->Prefix->Length ))
+        {
+            if (cur->Prefix->Length == full_name->Length ||
+                full_name->Buffer[cur->Prefix->Length] == '\\' ||
+                (cur->Prefix->Length > 0 && cur->Prefix->Buffer[cur->Prefix->Length - 1] == '\\'))
+                return cur;
+        }
+    }
+    return NULL;
+}
+
+
+/* Secure memory cache callback stubs */
+static RTL_SRWLOCK secure_mem_lock = RTL_SRWLOCK_INIT;
+static void *secure_mem_callbacks[16];
+
+/*************************************************************************
+ *      RtlRegisterSecureMemoryCacheCallback   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlRegisterSecureMemoryCacheCallback( void *callback )
+{
+    size_t i;
+
+    if (!callback) return STATUS_INVALID_PARAMETER;
+    RtlAcquireSRWLockExclusive( &secure_mem_lock );
+    for (i = 0; i < ARRAY_SIZE(secure_mem_callbacks); i++)
+    {
+        if (!secure_mem_callbacks[i])
+        {
+            secure_mem_callbacks[i] = callback;
+            RtlReleaseSRWLockExclusive( &secure_mem_lock );
+            return STATUS_SUCCESS;
+        }
+    }
+    RtlReleaseSRWLockExclusive( &secure_mem_lock );
+    return STATUS_INSUFFICIENT_RESOURCES;
+}
+
+
+/*************************************************************************
+ *      RtlDeregisterSecureMemoryCacheCallback   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlDeregisterSecureMemoryCacheCallback( void *callback )
+{
+    size_t i;
+
+    if (!callback) return STATUS_INVALID_PARAMETER;
+    RtlAcquireSRWLockExclusive( &secure_mem_lock );
+    for (i = 0; i < ARRAY_SIZE(secure_mem_callbacks); i++)
+    {
+        if (secure_mem_callbacks[i] == callback)
+        {
+            secure_mem_callbacks[i] = NULL;
+            RtlReleaseSRWLockExclusive( &secure_mem_lock );
+            return STATUS_SUCCESS;
+        }
+    }
+    RtlReleaseSRWLockExclusive( &secure_mem_lock );
+    return STATUS_NOT_FOUND;
+}
+
+
+/*************************************************************************
+ *      RtlFlushSecureMemoryCache   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlFlushSecureMemoryCache( void *addr, SIZE_T length )
+{
+    typedef NTSTATUS (WINAPI *secure_cb_t)( void *, SIZE_T );
+    size_t i;
+    BOOLEAN called = FALSE;
+
+    RtlAcquireSRWLockShared( &secure_mem_lock );
+    for (i = 0; i < ARRAY_SIZE(secure_mem_callbacks); i++)
+    {
+        if (secure_mem_callbacks[i])
+        {
+            ((secure_cb_t)secure_mem_callbacks[i])( addr, length );
+            called = TRUE;
+        }
+    }
+    RtlReleaseSRWLockShared( &secure_mem_lock );
+    return called;
+}

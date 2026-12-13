@@ -1074,3 +1074,41 @@ NTSTATUS WINAPI RtlSetCurrentDirectory_U(const UNICODE_STRING* dir)
     if (old_handle) NtClose( old_handle );
     return nts;
 }
+
+
+/***********************************************************************
+ *           RtlGetLengthWithoutTrailingPathSeperators (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlGetLengthWithoutTrailingPathSeperators( ULONG flags, const UNICODE_STRING *path, ULONG *length )
+{
+    ULONG chars;
+
+    if (length) *length = 0;
+    if (flags || !path || !length) return STATUS_INVALID_PARAMETER;
+
+    chars = path->Length / sizeof(WCHAR);
+    while (chars > 0 && (path->Buffer[chars - 1] == '\\' || path->Buffer[chars - 1] == '/'))
+        chars--;
+    *length = chars;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           RtlGetLengthWithoutLastFullDosOrNtPathElement (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlGetLengthWithoutLastFullDosOrNtPathElement( ULONG flags, const UNICODE_STRING *path, ULONG *length )
+{
+    ULONG chars;
+
+    if (length) *length = 0;
+    if (flags || !path || !length) return STATUS_INVALID_PARAMETER;
+
+    chars = path->Length / sizeof(WCHAR);
+    while (chars > 0 && (path->Buffer[chars - 1] == '\\' || path->Buffer[chars - 1] == '/'))
+        chars--;
+    while (chars > 0 && path->Buffer[chars - 1] != '\\' && path->Buffer[chars - 1] != '/')
+        chars--;
+    *length = chars;
+    return STATUS_SUCCESS;
+}

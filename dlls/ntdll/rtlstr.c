@@ -2546,3 +2546,91 @@ WCHAR * WINAPI RtlIpv6AddressToStringW(const IN6_ADDR *address, WCHAR *str)
         return str;
     return str + size - 1;
 }
+
+
+/**************************************************************************
+ *      RtlUnicodeStringToCountedOemString   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlUnicodeStringToCountedOemString( OEM_STRING *oem, const UNICODE_STRING *uni, BOOLEAN allocate )
+{
+    NTSTATUS status;
+    ULONG len;
+
+    if (!oem || !uni) return STATUS_INVALID_PARAMETER;
+    len = RtlUnicodeStringToOemSize( uni );
+    if (len > 0) len--; /* counted OEM string excludes trailing NUL */
+    if (len > 0xffff) return STATUS_BUFFER_OVERFLOW;
+
+    if (allocate)
+    {
+        oem->MaximumLength = (USHORT)len;
+        if (!(oem->Buffer = RtlAllocateHeap( GetProcessHeap(), 0, len ? len : 1 )))
+            return STATUS_NO_MEMORY;
+    }
+    else if (len > oem->MaximumLength)
+    {
+        return STATUS_BUFFER_OVERFLOW;
+    }
+
+    oem->Length = (USHORT)len;
+    if (!len) return STATUS_SUCCESS;
+
+    status = RtlUnicodeToOemN( oem->Buffer, oem->MaximumLength, &len, uni->Buffer, uni->Length );
+    if (status && allocate)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, oem->Buffer );
+        oem->Buffer = NULL;
+    }
+    else
+    {
+        oem->Length = (USHORT)len;
+    }
+    return status;
+}
+
+
+/**************************************************************************
+ *      RtlConsoleMultiByteToUnicodeN   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlConsoleMultiByteToUnicodeN( WCHAR *dst, ULONG dstlen, ULONG *reslen,
+                                               const char *src, ULONG srclen, ULONG *unknown )
+{
+    if (unknown) *unknown = 0;
+    return RtlMultiByteToUnicodeN( dst, dstlen, reslen, src, srclen );
+}
+
+
+/**************************************************************************
+ *      RtlFindUnicodeSubstring   (NTDLL.@)
+ */
+const WCHAR * WINAPI RtlFindUnicodeSubstring( const UNICODE_STRING *str, const UNICODE_STRING *sub,
+                                              BOOLEAN case_insensitive )
+{
+    USHORT str_chars, sub_chars, i;
+
+    if (!str || !sub || !str->Buffer || !sub->Buffer) return NULL;
+    str_chars = str->Length / sizeof(WCHAR);
+    sub_chars = sub->Length / sizeof(WCHAR);
+    if (!sub_chars) return str->Buffer;
+    if (sub_chars > str_chars) return NULL;
+
+    for (i = 0; i <= str_chars - sub_chars; i++)
+    {
+        UNICODE_STRING slice;
+        slice.Buffer = str->Buffer + i;
+        slice.Length = sub->Length;
+        slice.MaximumLength = sub->Length;
+        if (RtlEqualUnicodeString( &slice, sub, case_insensitive ))
+            return str->Buffer + i;
+    }
+    return NULL;
+}
+
+
+/**************************************************************************
+ *      RtlFreeUTF8String   (NTDLL.@)
+ */
+void WINAPI RtlFreeUTF8String( STRING *str )
+{
+    RtlFreeAnsiString( str );
+}

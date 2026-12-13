@@ -743,3 +743,16 @@ void WINAPI DECLSPEC_HOTPATCH RtlProcessFlsData( void *teb_fls_data, ULONG flags
         RtlFreeHeap( GetProcessHeap(), 0, fls );
     }
 }
+
+
+/***********************************************************************
+ *           RtlQueueApcWow64Thread   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlQueueApcWow64Thread( HANDLE thread, PNTAPCFUNC apc, ULONG_PTR arg1,
+                                       ULONG_PTR arg2, ULONG_PTR arg3 )
+{
+#ifdef _WIN64
+    apc = (PNTAPCFUNC)(-(LONG_PTR)apc);
+#endif
+    return NtQueueApcThread( thread, apc, arg1, arg2, arg3 );
+}

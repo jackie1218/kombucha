@@ -3505,3 +3505,89 @@ NTSTATUS WINAPI RtlDeregisterWait(HANDLE WaitHandle)
 {
     return RtlDeregisterWaitEx(WaitHandle, NULL);
 }
+
+
+/***********************************************************************
+ *           TpSetWaitEx   (NTDLL.@)
+ */
+BOOL WINAPI TpSetWaitEx( TP_WAIT *wait, HANDLE handle, LARGE_INTEGER *timeout, void *reserved )
+{
+    TpSetWait( wait, handle, timeout );
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *           TpCallbackIndependent   (NTDLL.@)
+ */
+void WINAPI TpCallbackIndependent( TP_CALLBACK_INSTANCE *instance )
+{
+    TRACE( "(%p)\n", instance );
+}
+
+
+/***********************************************************************
+ *           TpSetPoolMaxThreadsSoftLimit   (NTDLL.@)
+ */
+void WINAPI TpSetPoolMaxThreadsSoftLimit( TP_POOL *pool, ULONG max_threads )
+{
+    TRACE( "(%p, %lu)\n", pool, max_threads );
+}
+
+
+/***********************************************************************
+ *           TpSetPoolWorkerThreadIdleTimeout   (NTDLL.@)
+ */
+NTSTATUS WINAPI TpSetPoolWorkerThreadIdleTimeout( TP_POOL *pool, ULONGLONG timeout )
+{
+    TRACE( "(%p, %I64u)\n", pool, timeout );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           TpSetDefaultPoolMaxThreads   (NTDLL.@)
+ */
+void WINAPI TpSetDefaultPoolMaxThreads( ULONG max_threads )
+{
+    TRACE( "(%lu)\n", max_threads );
+}
+
+
+/***********************************************************************
+ *           TpSetDefaultPoolStackInformation   (NTDLL.@)
+ */
+NTSTATUS WINAPI TpSetDefaultPoolStackInformation( TP_POOL_STACK_INFORMATION *info )
+{
+    TRACE( "(%p)\n", info );
+    if (!info) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           TpTimerOutstandingCallbackCount   (NTDLL.@)
+ */
+ULONG WINAPI TpTimerOutstandingCallbackCount( TP_TIMER *timer )
+{
+    TRACE( "(%p)\n", timer );
+    return 0;
+}
+
+
+/***********************************************************************
+ *           TpTrimPools   (NTDLL.@)
+ */
+void WINAPI TpTrimPools( void )
+{
+    TRACE( "()\n" );
+}
+
+
+/***********************************************************************
+ *           TpDisablePoolCallbackChecks   (NTDLL.@)
+ */
+void WINAPI TpDisablePoolCallbackChecks( TP_POOL *pool )
+{
+    TRACE( "(%p)\n", pool );
+}

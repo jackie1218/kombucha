@@ -3212,3 +3212,109 @@ BOOLEAN WINAPI RtlSetUserFlagsHeap( HANDLE handle, ULONG flags, void *ptr, ULONG
     heap_set_status( heap, flags, status, 0 );
     return !status;
 }
+
+
+/***********************************************************************
+ *           RtlEnumProcessHeaps   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlEnumProcessHeaps( NTSTATUS (WINAPI *callback)( void *, void * ), void *context )
+{
+    HANDLE stack_heaps[32];
+    HANDLE *heaps = stack_heaps;
+    ULONG count, i;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    if (!callback) return STATUS_INVALID_PARAMETER;
+    count = RtlGetProcessHeaps( ARRAY_SIZE(stack_heaps), stack_heaps );
+    if (count > ARRAY_SIZE(stack_heaps))
+    {
+        if (!(heaps = RtlAllocateHeap( GetProcessHeap(), 0, count * sizeof(*heaps) )))
+            return STATUS_NO_MEMORY;
+        count = RtlGetProcessHeaps( count, heaps );
+    }
+    for (i = 0; i < count; i++)
+    {
+        if ((status = callback( heaps[i], context ))) break;
+    }
+    if (heaps != stack_heaps) RtlFreeHeap( GetProcessHeap(), 0, heaps );
+    return status;
+}
+
+
+/***********************************************************************
+ *           RtlValidateProcessHeaps   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlValidateProcessHeaps( void )
+{
+    HANDLE stack_heaps[32];
+    HANDLE *heaps = stack_heaps;
+    ULONG count, i;
+    BOOLEAN ret = TRUE;
+
+    count = RtlGetProcessHeaps( ARRAY_SIZE(stack_heaps), stack_heaps );
+    if (count > ARRAY_SIZE(stack_heaps))
+    {
+        if (!(heaps = RtlAllocateHeap( GetProcessHeap(), 0, count * sizeof(*heaps) )))
+            return FALSE;
+        count = RtlGetProcessHeaps( count, heaps );
+    }
+    for (i = 0; i < count; i++)
+    {
+        if (!RtlValidateHeap( heaps[i], 0, NULL ))
+        {
+            ret = FALSE;
+            break;
+        }
+    }
+    if (heaps != stack_heaps) RtlFreeHeap( GetProcessHeap(), 0, heaps );
+    return ret;
+}
+
+
+/***********************************************************************
+ *           RtlZeroHeap   (NTDLL.@)
+ */
+BOOLEAN WINAPI RtlZeroHeap( HANDLE handle, ULONG flags )
+{
+    ULONG heap_flags;
+    if (!unsafe_heap_from_handle( handle, flags, &heap_flags )) return FALSE;
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *           RtlProtectHeap   (NTDLL.@)
+ */
+void WINAPI RtlProtectHeap( HANDLE handle, BOOLEAN readonly )
+{
+    TRACE( "(%p, %u)\n", handle, readonly );
+}
+
+
+/***********************************************************************
+ *           RtlCreateTagHeap   (NTDLL.@)
+ */
+ULONG WINAPI RtlCreateTagHeap( HANDLE handle, ULONG flags, PWSTR tag_prefix, PWSTR tag_names )
+{
+    TRACE( "(%p, %#lx, %s, %s)\n", handle, flags, debugstr_w(tag_prefix), debugstr_w(tag_names) );
+    return 0;
+}
+
+
+/***********************************************************************
+ *           RtlQueryTagHeap   (NTDLL.@)
+ */
+PWSTR WINAPI RtlQueryTagHeap( HANDLE handle, ULONG flags, USHORT tag_index, BOOLEAN reset, void *info )
+{
+    TRACE( "(%p, %#lx, %u, %u, %p)\n", handle, flags, tag_index, reset, info );
+    return NULL;
+}
+
+
+/***********************************************************************
+ *           RtlFlushHeaps   (NTDLL.@)
+ */
+void WINAPI RtlFlushHeaps( void )
+{
+    TRACE( "()\n" );
+}

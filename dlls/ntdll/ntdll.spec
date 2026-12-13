@@ -36,8 +36,8 @@
 @ varargs DbgPrintEx(long long str)
 # @ stub DbgPrintReturnControlC
 @ stub DbgPrompt
-# @ stub DbgQueryDebugFilterState
-# @ stub DbgSetDebugFilterState
+@ stdcall DbgQueryDebugFilterState(long long)
+@ stdcall DbgSetDebugFilterState(long long long)
 @ stdcall DbgUiConnectToDbg()
 @ stdcall DbgUiContinue(ptr long)
 @ stdcall DbgUiConvertStateChangeStructure(ptr ptr)
@@ -49,6 +49,7 @@
 @ stdcall DbgUiStopDebugging(long)
 @ stdcall DbgUiWaitStateChange(ptr ptr)
 @ stdcall DbgUserBreakPoint()
+@ stdcall EtwCheckCoverage(ptr)
 @ stdcall EtwEventActivityIdControl(long ptr)
 @ stdcall EtwEventEnabled(int64 ptr)
 @ stdcall EtwEventProviderEnabled(int64 long int64)
@@ -56,13 +57,18 @@
 @ stdcall EtwEventSetInformation(int64 long ptr long)
 @ stdcall EtwEventUnregister(int64)
 @ stdcall EtwEventWrite(int64 ptr long ptr)
+@ stdcall EtwEventWriteEndScenario(int64 ptr long ptr)
 @ stdcall EtwEventWriteEx(int64 ptr int64 long ptr ptr long ptr)
+@ stdcall EtwEventWriteFull(int64 ptr long ptr ptr long ptr)
+@ stdcall EtwEventWriteNoRegistration(ptr ptr long ptr)
+@ stdcall EtwEventWriteStartScenario(int64 ptr long ptr)
 @ stdcall EtwEventWriteString(int64 long int64 wstr)
 @ stdcall EtwEventWriteTransfer(int64 ptr ptr ptr long ptr)
 @ stdcall EtwGetTraceEnableFlags(int64)
 @ stdcall EtwGetTraceEnableLevel(int64)
 @ stdcall -ret64 EtwGetTraceLoggerHandle(ptr)
 @ stdcall EtwLogTraceEvent(int64 ptr)
+@ stdcall EtwRegisterSecurityProvider()
 @ stdcall EtwRegisterTraceGuidsA(ptr ptr ptr long ptr str str ptr)
 @ stdcall EtwRegisterTraceGuidsW(ptr ptr ptr long ptr wstr wstr ptr)
 @ varargs EtwTraceMessage(int64 long ptr long)
@@ -82,6 +88,7 @@
 @ stdcall LdrAddDllDirectory(ptr ptr)
 @ stdcall LdrAddRefDll(long ptr)
 # @ stub LdrAlternateResourcesEnabled
+@ stdcall LdrControlFlowGuardEnforced()
 # @ stub LdrCreateOutOfProcessImage
 # @ stub LdrDestroyOutOfProcessImage
 @ stdcall LdrDisableThreadCalloutsForDll(long)
@@ -90,40 +97,47 @@
 # @ stub LdrFindCreateProcessManifest
 @ stdcall LdrFindEntryForAddress(ptr ptr)
 @ stdcall LdrFindResourceDirectory_U(long ptr long ptr)
-# @ stub LdrFindResourceEx_U
+@ stdcall LdrFindResourceEx_U(long ptr ptr long ptr)
 @ stdcall LdrFindResource_U(long ptr long ptr)
-@ stub LdrFlushAlternateResourceModules
+@ stdcall LdrFlushAlternateResourceModules()
 @ stdcall LdrGetDllDirectory(ptr)
 @ stdcall LdrGetDllFullName(long ptr)
 @ stdcall LdrGetDllHandle(wstr long ptr ptr)
+@ stdcall LdrGetDllHandleByMapping(ptr ptr)
+@ stdcall LdrGetDllHandleByName(ptr ptr ptr)
 @ stdcall LdrGetDllHandleEx(long ptr ptr ptr ptr)
 # @ stub LdrGetDllHandleEx
 @ stdcall LdrGetDllPath(wstr long ptr ptr)
 @ stdcall LdrGetProcedureAddress(ptr ptr long ptr)
+@ stdcall LdrGetProcedureAddressEx(ptr ptr long ptr long)
+@ stdcall LdrGetProcedureAddressForCaller(ptr ptr long ptr long ptr)
 # @ stub LdrHotPatchRoutine
 @ stub LdrInitShimEngineDynamic
 @ stdcall LdrInitializeThunk(ptr long long long)
+@ stdcall LdrIsModuleSxsRedirected(ptr)
 @ stub LdrLoadAlternateResourceModule
 @ stdcall LdrLoadDll(wstr ptr ptr ptr)
 @ stdcall LdrLockLoaderLock(long ptr ptr)
+@ stdcall -arch=win64 LdrProcessInitializationComplete()
 @ stdcall LdrProcessRelocationBlock(ptr long ptr long)
 @ stdcall LdrQueryImageFileExecutionOptions(ptr wstr long ptr long ptr)
 @ stdcall LdrQueryProcessModuleInformation(ptr long ptr)
 @ stdcall LdrRegisterDllNotification(long ptr ptr ptr)
 @ stdcall LdrRemoveDllDirectory(ptr)
 @ stdcall LdrResolveDelayLoadedAPI(ptr ptr ptr ptr ptr long)
-@ stub LdrSetAppCompatDllRedirectionCallback
+@ stdcall LdrSetAppCompatDllRedirectionCallback(long ptr)
 @ stdcall LdrSetDefaultDllDirectories(long)
 @ stdcall LdrSetDllDirectory(ptr)
-@ stub LdrSetDllManifestProber
+@ stdcall LdrSetDllManifestProber(ptr ptr ptr)
 @ stdcall LdrShutdownProcess()
 @ stdcall LdrShutdownThread()
 @ extern LdrSystemDllInitBlock
-@ stub LdrUnloadAlternateResourceModule
+@ stdcall LdrUnloadAlternateResourceModule(ptr)
 @ stdcall LdrUnloadDll(ptr)
 @ stdcall LdrUnlockLoaderLock(long long)
 @ stdcall LdrUnregisterDllNotification(ptr)
-@ stub LdrVerifyImageMatchesChecksum
+@ stdcall LdrVerifyImageMatchesChecksum(ptr ptr ptr ptr)
+@ stdcall LdrVerifyImageMatchesChecksumEx(ptr ptr)
 @ stdcall MD4Final(ptr)
 @ stdcall MD4Init(ptr)
 @ stdcall MD4Update(ptr ptr long)
@@ -636,15 +650,16 @@
 @ stdcall NtdllDefWindowProc_W(long long long long)
 @ stdcall NtdllDialogWndProc_A(long long long long)
 @ stdcall NtdllDialogWndProc_W(long long long long)
-@ stub PfxFindPrefix
-@ stub PfxInitialize
-@ stub PfxInsertPrefix
-@ stub PfxRemovePrefix
+@ stdcall PfxFindPrefix(ptr ptr)
+@ stdcall PfxInitialize(ptr)
+@ stdcall PfxInsertPrefix(ptr ptr ptr)
+@ stdcall PfxRemovePrefix(ptr ptr)
 @ stdcall -arch=arm64ec ProcessPendingCrossProcessEmulatorWork()
 # @ stub PropertyLengthAsVariant
 @ stub RtlAbortRXact
 @ stdcall RtlAbsoluteToSelfRelativeSD(ptr ptr ptr)
 @ stdcall RtlAcquirePebLock()
+@ stdcall RtlAcquireReleaseSRWLockExclusive(ptr)
 @ stdcall RtlAcquireResourceExclusive(ptr long)
 @ stdcall RtlAcquireResourceShared(ptr long)
 @ stdcall RtlAcquireSRWLockExclusive(ptr)
@@ -695,6 +710,7 @@
 @ stdcall RtlAreAnyAccessesGranted(long long)
 @ stdcall RtlAreBitsClear(ptr long long)
 @ stdcall RtlAreBitsSet(ptr long long)
+@ stdcall RtlAreLongPathsEnabled()
 # @ stub RtlAssert2
 @ stdcall RtlAssert(ptr ptr long str)
 @ stdcall RtlBarrier(ptr long)
@@ -706,6 +722,9 @@
 # @ stub RtlCheckForOrphanedCriticalSections
 # @ stub RtlCheckProcessParameters
 @ stdcall RtlCheckRegistryKey(long ptr)
+@ stdcall RtlCheckTokenCapability(ptr ptr ptr)
+@ stdcall RtlCheckTokenMembership(ptr ptr ptr)
+@ stdcall RtlCheckTokenMembershipEx(ptr ptr long ptr)
 @ stdcall RtlClearAllBits(ptr)
 @ stdcall RtlClearBits(ptr long long)
 # @ stub RtlCloneMemoryStream
@@ -721,12 +740,13 @@
 @ stdcall RtlComputeCrc32(long ptr long)
 # @ stub RtlComputeImportTableHash
 # @ stub RtlComputePrivatizedDllName_U
-@ stub RtlConsoleMultiByteToUnicodeN
+@ stdcall RtlConsoleMultiByteToUnicodeN(ptr long ptr str long ptr)
 @ stdcall RtlConvertDeviceFamilyInfoToString(ptr ptr ptr ptr)
-@ stub RtlConvertExclusiveToShared
+@ stdcall RtlConvertExclusiveToShared(ptr)
 @ stdcall -arch=win32 -ret64 RtlConvertLongToLargeInteger(long)
 # @ stub RtlConvertPropertyToVariant
-@ stub RtlConvertSharedToExclusive
+@ stdcall RtlConvertSRWLockExclusiveToShared(ptr)
+@ stdcall RtlConvertSharedToExclusive(ptr)
 @ stdcall RtlConvertSidToUnicodeString(ptr ptr long)
 @ stdcall RtlConvertToAutoInheritSecurityObject(ptr ptr ptr ptr long ptr)
 @ stub RtlConvertUiListToApiList
@@ -736,6 +756,7 @@
 @ stdcall RtlCopyExtendedContext(ptr long ptr)
 @ stdcall RtlCopyLuid(ptr ptr)
 @ stdcall RtlCopyLuidAndAttributesArray(long ptr ptr)
+@ stdcall RtlCopyMappedMemory(ptr ptr long)
 @ stdcall -arch=!i386 RtlCopyMemory(ptr ptr long)
 @ stdcall -arch=x86_64 RtlCopyMemoryNonTemporal(ptr ptr long) RtlCopyMemory
 # @ stub RtlCopyMemoryStreamTo
@@ -743,9 +764,11 @@
 # @ stub RtlCopyRangeList
 @ stdcall RtlCopySecurityDescriptor(ptr ptr)
 @ stdcall RtlCopySid(long ptr ptr)
-@ stub RtlCopySidAndAttributesArray
+@ stdcall RtlCopySidAndAttributesArray(long ptr long ptr ptr ptr ptr)
 @ stdcall RtlCopyString(ptr ptr)
 @ stdcall RtlCopyUnicodeString(ptr ptr)
+@ stdcall RtlCrc32(ptr long long)
+@ stdcall -ret64 RtlCrc64(ptr long int64)
 @ stdcall RtlCreateAcl(ptr long long)
 @ stdcall RtlCreateActivationContext(long ptr long ptr ptr ptr)
 @ stub RtlCreateAndSetSD
@@ -761,7 +784,7 @@
 @ stdcall RtlCreateServiceSid(ptr ptr ptr)
 @ stdcall RtlCreateSecurityDescriptor(ptr long)
 # @ stub RtlCreateSystemVolumeInformationFolder
-@ stub RtlCreateTagHeap
+@ stdcall RtlCreateTagHeap(ptr long wstr wstr)
 @ stdcall RtlCreateTimer(ptr ptr ptr ptr long long long)
 @ stdcall RtlCreateTimerQueue(ptr)
 @ stdcall RtlCreateUnicodeString(ptr wstr)
@@ -799,6 +822,7 @@
 @ stdcall RtlDeleteTimer(ptr ptr ptr)
 # @ stub RtlDeleteTimerQueue
 @ stdcall RtlDeleteTimerQueueEx(ptr ptr)
+@ stdcall RtlDeregisterSecureMemoryCacheCallback(ptr)
 @ stdcall RtlDeregisterWait(ptr)
 @ stdcall RtlDeregisterWaitEx(ptr ptr)
 @ stdcall RtlDeriveCapabilitySidsFromName(ptr ptr ptr)
@@ -831,7 +855,7 @@
 @ stdcall -arch=win32 RtlEnlargedUnsignedDivide(int64 long ptr)
 @ stdcall -arch=win32 -ret64 RtlEnlargedUnsignedMultiply(long long)
 @ stdcall RtlEnterCriticalSection(ptr)
-@ stub RtlEnumProcessHeaps
+@ stdcall RtlEnumProcessHeaps(ptr ptr)
 @ stdcall RtlEnumerateGenericTable(ptr long)
 # @ stub RtlEnumerateGenericTableAvl
 # @ stub RtlEnumerateGenericTableLikeADirectory
@@ -845,7 +869,12 @@
 @ stdcall RtlEqualSid(ptr ptr)
 @ stdcall RtlEqualString(ptr ptr long)
 @ stdcall RtlEqualUnicodeString(ptr ptr long)
+@ stdcall RtlEqualWnfChangeStamps(long long)
 @ stdcall RtlEraseUnicodeString(ptr)
+@ stdcall RtlEthernetAddressToStringA(ptr ptr)
+@ stdcall RtlEthernetAddressToStringW(ptr ptr)
+@ stdcall RtlEthernetStringToAddressA(str ptr ptr)
+@ stdcall RtlEthernetStringToAddressW(wstr ptr ptr)
 @ stdcall RtlExitUserProcess(long)
 @ stdcall RtlExitUserThread(long)
 @ stdcall RtlExpandEnvironmentStrings(ptr wstr long ptr long ptr)
@@ -855,6 +884,7 @@
 @ stdcall -arch=win32 -ret64 RtlExtendedLargeIntegerDivide(int64 long ptr)
 @ stdcall -arch=win32 -ret64 RtlExtendedMagicDivide(int64 int64 long)
 @ stdcall RtlFillMemory(ptr long long)
+@ stdcall -arch=win64 RtlFillMemoryNonTemporal(ptr long long)
 @ stdcall RtlFillMemoryUlong(ptr long long)
 @ stub RtlFinalReleaseOutOfProcessMemoryStream
 @ stdcall RtlFindActivationContextSectionGuid(long ptr long ptr ptr)
@@ -877,14 +907,16 @@
 @ stdcall RtlFindSetBits(ptr long long)
 @ stdcall RtlFindSetBitsAndClear(ptr long long)
 @ stdcall RtlFindSetRuns(ptr ptr long long)
+@ stdcall RtlFindUnicodeSubstring(ptr ptr long)
 @ stdcall RtlFirstEntrySList(ptr)
 @ stdcall RtlFirstFreeAce(ptr ptr)
 @ stdcall RtlFlsAlloc(ptr ptr)
 @ stdcall RtlFlsFree(long)
 @ stdcall RtlFlsGetValue(long ptr)
 @ stdcall RtlFlsSetValue(long ptr)
+@ stdcall RtlFlushHeaps()
 @ stub RtlFlushPropertySet
-# @ stub RtlFlushSecureMemoryCache
+@ stdcall RtlFlushSecureMemoryCache(ptr long)
 @ stdcall RtlFormatCurrentUserKeyPath(ptr)
 @ stdcall RtlFormatMessage(ptr long long long long ptr ptr long ptr)
 @ stdcall RtlFormatMessageEx(ptr long long long long ptr ptr long ptr long)
@@ -896,8 +928,13 @@
 # @ stub RtlFreeRangeList
 @ stdcall RtlFreeSid (ptr)
 @ stdcall RtlFreeThreadActivationContextStack()
+@ stdcall RtlFreeUTF8String(ptr)
 @ stdcall RtlFreeUnicodeString(ptr)
 @ stdcall RtlFreeUserStack(ptr)
+@ stdcall RtlGetAppContainerSidType(ptr ptr)
+@ stdcall RtlGetCriticalSectionRecursionCount(ptr)
+@ stdcall RtlGetCurrentProcessorNumber()
+@ stdcall RtlGetCurrentServiceSessionId()
 @ stdcall RtlGetDeviceFamilyInfoEnum(ptr ptr ptr)
 @ stdcall RtlGUIDFromString(ptr ptr)
 @ stub RtlGenerate8dot3Name
@@ -923,17 +960,19 @@
 @ stdcall RtlGetFullPathName_U(wstr long ptr ptr)
 @ stdcall RtlGetFullPathName_UEx(wstr long ptr ptr ptr)
 @ stdcall RtlGetGroupSecurityDescriptor(ptr ptr ptr)
+@ stdcall -ret64 RtlGetInterruptTimePrecise(ptr)
 @ stdcall RtlGetLastNtStatus()
 @ stdcall RtlGetLastWin32Error()
-# @ stub RtlGetLengthWithoutLastFullDosOrNtPathElement
+@ stdcall RtlGetLengthWithoutLastFullDosOrNtPathElement(long ptr ptr)
 # Yes, Microsoft really misspelled this one!
-# @ stub RtlGetLengthWithoutTrailingPathSeperators
+@ stdcall RtlGetLengthWithoutTrailingPathSeperators(long ptr ptr)
 @ stdcall RtlGetLocaleFileMappingAddress(ptr ptr ptr)
 @ stdcall RtlGetLongestNtPathLength()
 @ stdcall RtlGetNativeSystemInformation(long ptr long ptr)
 # @ stub RtlGetNextRange
 @ stdcall RtlGetNtGlobalFlags()
 @ stdcall RtlGetNtProductType(ptr)
+@ stdcall RtlGetNtSystemRoot()
 @ stdcall RtlGetNtVersionNumbers(ptr ptr ptr)
 @ stdcall RtlGetOwnerSecurityDescriptor(ptr ptr ptr)
 @ stdcall RtlGetProductInfo(long long long long ptr)
@@ -941,9 +980,11 @@
 @ stdcall RtlGetProcessPreferredUILanguages(long ptr ptr ptr)
 @ stdcall RtlGetSaclSecurityDescriptor(ptr ptr ptr ptr)
 @ stdcall RtlGetSearchPath(ptr)
-# @ stub RtlGetSecurityDescriptorRMControl
+@ stdcall RtlGetSecurityDescriptorRMControl(ptr ptr)
 # @ stub RtlGetSetBootStatusData
+@ stdcall RtlGetSuiteMask()
 @ stdcall RtlGetSystemPreferredUILanguages(long long ptr ptr ptr)
+@ stdcall -ret64 RtlGetSystemTimeAndBias(ptr ptr ptr)
 @ stdcall -ret64 RtlGetSystemTimePrecise()
 @ stdcall RtlGetThreadErrorMode()
 @ stdcall RtlGetThreadPreferredUILanguages(long ptr ptr ptr)
@@ -1102,7 +1143,7 @@
 @ stdcall RtlPrefixUnicodeString(ptr ptr long)
 @ stdcall RtlProcessFlsData(ptr long)
 @ stub RtlPropertySetNameToGuid
-@ stub RtlProtectHeap
+@ stdcall RtlProtectHeap(ptr long)
 @ stdcall RtlPushFrame(ptr)
 @ stdcall RtlQueryActivationContextApplicationSettings(long ptr wstr wstr ptr long ptr)
 @ stdcall RtlQueryAtomInAtomTable(ptr long ptr ptr ptr ptr)
@@ -1130,10 +1171,10 @@
 @ stdcall RtlQueryRegistryValues(long ptr ptr ptr ptr)
 @ stdcall RtlQueryRegistryValuesEx(long ptr ptr ptr ptr) RtlQueryRegistryValues
 @ stub RtlQuerySecurityObject
-@ stub RtlQueryTagHeap
+@ stdcall RtlQueryTagHeap(ptr long long long ptr)
 @ stdcall RtlQueryTimeZoneInformation(ptr)
 @ stdcall RtlQueryUnbiasedInterruptTime(ptr)
-@ stub RtlQueueApcWow64Thread
+@ stdcall RtlQueueApcWow64Thread(ptr ptr ptr ptr ptr)
 @ stdcall RtlQueueWorkItem(ptr ptr long)
 @ stdcall -norelay RtlRaiseException(ptr)
 @ stdcall RtlRaiseStatus(long)
@@ -1146,7 +1187,7 @@
 @ stub RtlReadOutOfProcessMemoryStream
 @ stdcall RtlRealPredecessor(ptr)
 @ stdcall RtlRealSuccessor(ptr)
-@ stub RtlRegisterSecureMemoryCacheCallback
+@ stdcall RtlRegisterSecureMemoryCacheCallback(ptr)
 @ stdcall RtlRegisterWait(ptr ptr ptr ptr long long)
 @ stdcall RtlReleaseActivationContext(ptr)
 @ stub RtlReleaseMemoryStream
@@ -1165,8 +1206,8 @@
 @ stdcall RtlRestoreLastWin32Error(long) RtlSetLastWin32Error
 @ stdcall RtlRetrieveNtUserPfn(ptr ptr ptr)
 @ stub RtlRevertMemoryStream
-@ stub RtlRunDecodeUnicodeString
-@ stub RtlRunEncodeUnicodeString
+@ stdcall RtlRunDecodeUnicodeString(long ptr)
+@ stdcall RtlRunEncodeUnicodeString(ptr ptr)
 @ stdcall RtlRunOnceBeginInitialize(ptr long ptr)
 @ stdcall RtlRunOnceComplete(ptr long ptr)
 @ stdcall RtlRunOnceExecuteOnce(ptr ptr ptr ptr)
@@ -1189,7 +1230,7 @@
 @ stdcall RtlSetExtendedFeaturesMask(ptr int64)
 @ stdcall RtlSetGroupSecurityDescriptor(ptr ptr long)
 @ stdcall RtlSetHeapInformation(long long ptr long)
-@ stub RtlSetInformationAcl
+@ stdcall RtlSetInformationAcl(ptr ptr long long)
 @ stdcall RtlSetIoCompletionCallback(long ptr long)
 @ stdcall RtlSetLastWin32Error(long)
 @ stdcall RtlSetLastWin32ErrorAndNtStatusFromNtStatus(long)
@@ -1251,7 +1292,7 @@
 # @ stub RtlUnhandledExceptionFilter
 @ stdcall RtlUnicodeStringToAnsiSize(ptr)
 @ stdcall RtlUnicodeStringToAnsiString(ptr ptr long)
-@ stub RtlUnicodeStringToCountedOemString
+@ stdcall RtlUnicodeStringToCountedOemString(ptr ptr long)
 @ stdcall RtlUnicodeStringToInteger(ptr long ptr)
 @ stdcall RtlUnicodeStringToOemSize(ptr)
 @ stdcall RtlUnicodeStringToOemString(ptr ptr long)
@@ -1285,7 +1326,7 @@
 @ stdcall RtlValidSecurityDescriptor(ptr)
 @ stdcall RtlValidSid(ptr)
 @ stdcall RtlValidateHeap(long long ptr)
-@ stub RtlValidateProcessHeaps
+@ stdcall RtlValidateProcessHeaps()
 # @ stub RtlValidateUnicodeString
 @ stdcall RtlVerifyVersionInfo(ptr long int64)
 @ stdcall -arch=!i386 RtlVirtualUnwind(long long long ptr ptr ptr ptr ptr)
@@ -1316,7 +1357,7 @@
 @ stdcall -arch=win64 RtlWow64SuspendThread(long ptr)
 @ stub RtlWriteMemoryStream
 @ stdcall RtlWriteRegistryValue(long ptr wstr long ptr long)
-@ stub RtlZeroHeap
+@ stdcall RtlZeroHeap(ptr long)
 @ stdcall RtlZeroMemory(ptr long)
 @ stdcall RtlZombifyActivationContext(ptr)
 # @ stub RtlpApplyLengthFunction
@@ -1341,6 +1382,7 @@
 @ stdcall TpAllocTimer(ptr ptr ptr ptr)
 @ stdcall TpAllocWait(ptr ptr ptr ptr)
 @ stdcall TpAllocWork(ptr ptr ptr ptr)
+@ stdcall TpCallbackIndependent(ptr)
 @ stdcall TpCallbackLeaveCriticalSectionOnCompletion(ptr ptr)
 @ stdcall TpCallbackMayRunLong(ptr)
 @ stdcall TpCallbackReleaseMutexOnCompletion(ptr long)
@@ -1348,6 +1390,7 @@
 @ stdcall TpCallbackSetEventOnCompletion(ptr long)
 @ stdcall TpCallbackUnloadDllOnCompletion(ptr ptr)
 @ stdcall TpCancelAsyncIoOperation(ptr)
+@ stdcall TpDisablePoolCallbackChecks(ptr)
 @ stdcall TpDisassociateCallback(ptr)
 @ stdcall TpIsTimerSet(ptr)
 @ stdcall TpPostWork(ptr)
@@ -1359,14 +1402,21 @@
 @ stdcall TpReleaseTimer(ptr)
 @ stdcall TpReleaseWait(ptr)
 @ stdcall TpReleaseWork(ptr)
+@ stdcall TpSetDefaultPoolMaxThreads(long)
+@ stdcall TpSetDefaultPoolStackInformation(ptr)
 @ stdcall TpSetPoolMaxThreads(ptr long)
+@ stdcall TpSetPoolMaxThreadsSoftLimit(ptr long)
 @ stdcall TpSetPoolMinThreads(ptr long)
 @ stdcall TpSetPoolStackInformation(ptr ptr)
+@ stdcall TpSetPoolWorkerThreadIdleTimeout(ptr int64)
 @ stdcall TpSetTimer(ptr ptr long long)
 @ stdcall TpSetTimerEx(ptr ptr long long)
 @ stdcall TpSetWait(ptr long ptr)
+@ stdcall TpSetWaitEx(ptr ptr ptr ptr)
 @ stdcall TpSimpleTryPost(ptr ptr ptr)
 @ stdcall TpStartAsyncIoOperation(ptr)
+@ stdcall TpTimerOutstandingCallbackCount(ptr)
+@ stdcall TpTrimPools()
 @ stdcall TpWaitForIoCompletion(ptr long)
 @ stdcall TpWaitForTimer(ptr long)
 @ stdcall TpWaitForWait(ptr long)

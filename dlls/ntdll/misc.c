@@ -512,3 +512,83 @@ ULONG WINAPIV EtwTraceMessage( TRACEHANDLE handle, ULONG flags, LPGUID guid, /*U
     va_end( valist );
     return ret;
 }
+
+
+/*********************************************************************
+ *                  DbgQueryDebugFilterState   (NTDLL.@)
+ */
+NTSTATUS WINAPI DbgQueryDebugFilterState( ULONG component_id, ULONG level )
+{
+    return NtQueryDebugFilterState( component_id, level );
+}
+
+
+/*********************************************************************
+ *                  DbgSetDebugFilterState   (NTDLL.@)
+ */
+NTSTATUS WINAPI DbgSetDebugFilterState( ULONG component_id, ULONG level, BOOLEAN state )
+{
+    return NtSetDebugFilterState( component_id, level, state );
+}
+
+
+/*********************************************************************
+ *                  EtwEventWriteFull   (NTDLL.@)
+ */
+ULONG WINAPI EtwEventWriteFull( REGHANDLE handle, const EVENT_DESCRIPTOR *descriptor, USHORT event_property,
+                                const GUID *activity, const GUID *related_activity, ULONG count,
+                                EVENT_DATA_DESCRIPTOR *data )
+{
+    return EtwEventWriteTransfer( handle, descriptor, activity, related_activity, count, data );
+}
+
+
+/*********************************************************************
+ *                  EtwEventWriteNoRegistration   (NTDLL.@)
+ */
+ULONG WINAPI EtwEventWriteNoRegistration( const GUID *provider_id, const EVENT_DESCRIPTOR *descriptor,
+                                          ULONG count, EVENT_DATA_DESCRIPTOR *data )
+{
+    TRACE( "(%s, %p, %lu, %p)\n", debugstr_guid(provider_id), descriptor, count, data );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwEventWriteStartScenario   (NTDLL.@)
+ */
+ULONG WINAPI EtwEventWriteStartScenario( REGHANDLE handle, const EVENT_DESCRIPTOR *descriptor,
+                                         ULONG count, EVENT_DATA_DESCRIPTOR *data )
+{
+    return EtwEventWrite( handle, descriptor, count, data );
+}
+
+
+/*********************************************************************
+ *                  EtwEventWriteEndScenario   (NTDLL.@)
+ */
+ULONG WINAPI EtwEventWriteEndScenario( REGHANDLE handle, const EVENT_DESCRIPTOR *descriptor,
+                                       ULONG count, EVENT_DATA_DESCRIPTOR *data )
+{
+    return EtwEventWrite( handle, descriptor, count, data );
+}
+
+
+/*********************************************************************
+ *                  EtwRegisterSecurityProvider   (NTDLL.@)
+ */
+ULONG WINAPI EtwRegisterSecurityProvider( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+
+/*********************************************************************
+ *                  EtwCheckCoverage   (NTDLL.@)
+ */
+ULONG WINAPI EtwCheckCoverage( const GUID *provider_id )
+{
+    TRACE( "(%s)\n", debugstr_guid(provider_id) );
+    return 0;
+}

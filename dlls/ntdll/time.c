@@ -479,3 +479,46 @@ BOOL WINAPI RtlQueryUnbiasedInterruptTime(ULONGLONG *time)
     *time = (ULONGLONG)high << 32 | low;
     return TRUE;
 }
+
+
+/***********************************************************************
+ *           RtlGetInterruptTimePrecise   (NTDLL.@)
+ */
+ULONGLONG WINAPI RtlGetInterruptTimePrecise( LARGE_INTEGER *perf_counter )
+{
+    ULONG high, low;
+
+    do
+    {
+        high = user_shared_data->InterruptTime.High1Time;
+        low = user_shared_data->InterruptTime.LowPart;
+    }
+    while (high != user_shared_data->InterruptTime.High2Time);
+
+    if (perf_counter) RtlQueryPerformanceCounter( perf_counter );
+    return ((ULONGLONG)high << 32) | low;
+}
+
+
+/***********************************************************************
+ *           RtlGetSystemTimeAndBias   (NTDLL.@)
+ */
+ULONGLONG WINAPI RtlGetSystemTimeAndBias( ULONG *timezone_id, LARGE_INTEGER *bias, LARGE_INTEGER *unbiased )
+{
+    LARGE_INTEGER now, tz_bias;
+    LONG high;
+
+    NtQuerySystemTime( &now );
+    do
+    {
+        high = user_shared_data->TimeZoneBias.High1Time;
+        tz_bias.LowPart = user_shared_data->TimeZoneBias.LowPart;
+        tz_bias.HighPart = high;
+    }
+    while (high != user_shared_data->TimeZoneBias.High2Time);
+
+    if (timezone_id) *timezone_id = user_shared_data->TimeZoneId;
+    if (bias) *bias = tz_bias;
+    if (unbiased) *unbiased = now;
+    return (ULONGLONG)now.QuadPart;
+}

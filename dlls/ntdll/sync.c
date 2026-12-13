@@ -1552,3 +1552,78 @@ done:
     }
     return ret;
 }
+
+
+/***********************************************************************
+ *           RtlConvertExclusiveToShared  (NTDLL.@)
+ */
+void WINAPI RtlConvertExclusiveToShared( LPRTL_RWLOCK rwl )
+{
+    if (!rwl) return;
+    RtlEnterCriticalSection( &rwl->rtlCS );
+    if (rwl->iNumberActive == -1)
+    {
+        rwl->hOwningThreadId = 0;
+        rwl->iNumberActive = 1;
+        if (rwl->uSharedWaiters)
+        {
+            ULONG waiters = rwl->uSharedWaiters;
+            rwl->uSharedWaiters = 0;
+            rwl->iNumberActive += waiters;
+            NtReleaseSemaphore( rwl->hSharedReleaseSemaphore, waiters, NULL );
+        }
+    }
+    RtlLeaveCriticalSection( &rwl->rtlCS );
+}
+
+
+/***********************************************************************
+ *           RtlConvertSharedToExclusive  (NTDLL.@)
+ */
+void WINAPI RtlConvertSharedToExclusive( LPRTL_RWLOCK rwl )
+{
+    if (!rwl) return;
+    RtlEnterCriticalSection( &rwl->rtlCS );
+    if (rwl->iNumberActive == 1)
+    {
+        rwl->iNumberActive = -1;
+        rwl->hOwningThreadId = ULongToHandle( GetCurrentThreadId() );
+        RtlLeaveCriticalSection( &rwl->rtlCS );
+        return;
+    }
+    RtlLeaveCriticalSection( &rwl->rtlCS );
+    RtlReleaseResource( rwl );
+    RtlAcquireResourceExclusive( rwl, TRUE );
+}
+
+
+/***********************************************************************
+ *           RtlAcquireReleaseSRWLockExclusive  (NTDLL.@)
+ */
+void WINAPI RtlAcquireReleaseSRWLockExclusive( RTL_SRWLOCK *lock )
+{
+    RtlAcquireSRWLockExclusive( lock );
+    RtlReleaseSRWLockExclusive( lock );
+}
+
+
+/***********************************************************************
+ *           RtlConvertSRWLockExclusiveToShared  (NTDLL.@)
+ */
+void WINAPI RtlConvertSRWLockExclusiveToShared( RTL_SRWLOCK *lock )
+{
+    RtlReleaseSRWLockExclusive( lock );
+    RtlAcquireSRWLockShared( lock );
+}
+
+
+/***********************************************************************
+ *           RtlGetCriticalSectionRecursionCount  (NTDLL.@)
+ */
+LONG WINAPI RtlGetCriticalSectionRecursionCount( const RTL_CRITICAL_SECTION *crit )
+{
+    if (!crit) return 0;
+    if (crit->OwningThread == ULongToHandle( GetCurrentThreadId() ))
+        return crit->RecursionCount;
+    return 0;
+}
