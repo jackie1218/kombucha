@@ -296,6 +296,36 @@ HANDLE WINAPI FindFirstVolumeMountPointW(LPCWSTR root, LPWSTR mount_point, DWORD
 }
 
 /***********************************************************************
+ *           FindNextVolumeMountPointA   (KERNEL32.@)
+ */
+BOOL WINAPI FindNextVolumeMountPointA(HANDLE handle, LPSTR mount_point, DWORD len)
+{
+    TRACE("(%p, %p, %lu)\n", handle, mount_point, len);
+    if (!handle || handle == INVALID_HANDLE_VALUE)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_MORE_FILES);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           FindNextVolumeMountPointW   (KERNEL32.@)
+ */
+BOOL WINAPI FindNextVolumeMountPointW(HANDLE handle, LPWSTR mount_point, DWORD len)
+{
+    TRACE("(%p, %p, %lu)\n", handle, mount_point, len);
+    if (!handle || handle == INVALID_HANDLE_VALUE)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_MORE_FILES);
+    return FALSE;
+}
+
+/***********************************************************************
  *           FindVolumeMountPointClose   (KERNEL32.@)
  */
 BOOL WINAPI FindVolumeMountPointClose(HANDLE h)

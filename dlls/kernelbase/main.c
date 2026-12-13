@@ -765,3 +765,329 @@ HRESULT WINAPI GetIntegratedDisplaySize( double *sz_inches )
     FIXME( "%p stub.\n", sz_inches );
     return E_NOTIMPL;
 }
+
+/***********************************************************************
+ *           BaseCheckAppcompatCache   (kernelbase.@)
+ */
+BOOL WINAPI BaseCheckAppcompatCache( LPCWSTR path, HANDLE file, LPCWSTR env, DWORD *reason )
+{
+    TRACE( "(%s, %p, %p, %p)\n", debugstr_w(path), file, env, reason );
+    if (reason) *reason = 0;
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseCleanupAppcompatCacheSupport   (kernelbase.@)
+ */
+BOOL WINAPI BaseCleanupAppcompatCacheSupport( void *param )
+{
+    TRACE( "(%p)\n", param );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseDumpAppcompatCache   (kernelbase.@)
+ */
+BOOL WINAPI BaseDumpAppcompatCache( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseInitAppcompatCacheSupport   (kernelbase.@)
+ */
+BOOL WINAPI BaseInitAppcompatCacheSupport( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseUpdateAppcompatCache   (kernelbase.@)
+ */
+BOOL WINAPI BaseUpdateAppcompatCache( LPCWSTR path, HANDLE file, BOOL remove )
+{
+    TRACE( "(%s, %p, %d)\n", debugstr_w(path), file, remove );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           CheckGroupPolicyEnabled   (kernelbase.@)
+ */
+BOOL WINAPI CheckGroupPolicyEnabled( LPCWSTR name, BOOL is_machine )
+{
+    HKEY root = is_machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
+    HKEY key;
+    DWORD value = 0, type = 0, size = sizeof(value);
+    BOOL enabled = FALSE;
+
+    TRACE( "(%s, %d)\n", debugstr_w(name), is_machine );
+
+    if (!name) return FALSE;
+    if (!RegOpenKeyExW( root, L"Software\\Policies\\Microsoft\\Control Panel\\International",
+                        0, KEY_QUERY_VALUE, &key ))
+    {
+        if (!RegQueryValueExW( key, name, NULL, &type, (BYTE *)&value, &size ) &&
+            type == REG_DWORD && value)
+            enabled = TRUE;
+        RegCloseKey( key );
+    }
+    return enabled;
+}
+
+#ifndef __i386__
+/***********************************************************************
+ *           __misaligned_access   (kernelbase.@)
+ */
+void __cdecl __misaligned_access( void )
+{
+}
+#endif
+
+
+/***********************************************************************
+ *           GetOsSafeBootMode   (kernelbase.@)
+ */
+BOOL WINAPI GetOsSafeBootMode( PDWORD flags )
+{
+    TRACE( "(%p)\n", flags );
+    if (!flags)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *flags = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetOsManufacturingMode   (kernelbase.@)
+ */
+BOOL WINAPI GetOsManufacturingMode( PBOOL enabled )
+{
+    TRACE( "(%p)\n", enabled );
+    if (!enabled)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *enabled = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetComputerNameEx2W   (kernelbase.@)
+ */
+BOOL WINAPI SetComputerNameEx2W( COMPUTER_NAME_FORMAT type, DWORD flags, LPCWSTR name )
+{
+    TRACE( "(%u, 0x%08lx, %s)\n", type, flags, debugstr_w(name) );
+    return SetComputerNameExW( type, name );
+}
+
+/***********************************************************************
+ *           WTSGetServiceSessionId   (kernelbase.@)
+ */
+ULONG WINAPI WTSGetServiceSessionId( void )
+{
+    return 0;
+}
+
+/***********************************************************************
+ *           WTSIsServerContainer   (kernelbase.@)
+ */
+BOOL WINAPI WTSIsServerContainer( void )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           CeipIsOptedIn   (kernelbase.@)
+ */
+BOOL WINAPI CeipIsOptedIn( void )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           IsDeveloperModeEnabled   (kernelbase.@)
+ */
+HRESULT WINAPI IsDeveloperModeEnabled( BOOL *enabled )
+{
+    if (!enabled) return E_INVALIDARG;
+    *enabled = FALSE;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           IsDeveloperModePolicyApplied   (kernelbase.@)
+ */
+HRESULT WINAPI IsDeveloperModePolicyApplied( BOOL *applied )
+{
+    if (!applied) return E_INVALIDARG;
+    *applied = FALSE;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           IsSideloadingEnabled   (kernelbase.@)
+ */
+HRESULT WINAPI IsSideloadingEnabled( BOOL *enabled )
+{
+    if (!enabled) return E_INVALIDARG;
+    *enabled = TRUE;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           IsSideloadingPolicyApplied   (kernelbase.@)
+ */
+HRESULT WINAPI IsSideloadingPolicyApplied( BOOL *applied )
+{
+    if (!applied) return E_INVALIDARG;
+    *applied = FALSE;
+    return S_OK;
+}
+
+typedef struct _GAMING_DEVICE_MODEL_INFORMATION_LOCAL
+{
+    DWORD vendorId;
+    DWORD deviceId;
+} GAMING_DEVICE_MODEL_INFORMATION_LOCAL;
+
+/***********************************************************************
+ *           GetGamingDeviceModelInformation   (kernelbase.@)
+ */
+HRESULT WINAPI GetGamingDeviceModelInformation( GAMING_DEVICE_MODEL_INFORMATION_LOCAL *info )
+{
+    TRACE( "(%p)\n", info );
+    if (!info) return E_INVALIDARG;
+    info->vendorId = 0; /* GAMING_DEVICE_VENDOR_ID_NONE */
+    info->deviceId = 0; /* GAMING_DEVICE_DEVICE_ID_NONE */
+    return S_OK;
+}
+
+/***********************************************************************
+ *           BaseFormatObjectAttributes   (kernelbase.@)
+ */
+POBJECT_ATTRIBUTES WINAPI BaseFormatObjectAttributes( POBJECT_ATTRIBUTES attr,
+                                                      PSECURITY_ATTRIBUTES sa,
+                                                      PUNICODE_STRING name,
+                                                      POBJECT_ATTRIBUTES *out )
+{
+    TRACE( "(%p, %p, %p, %p)\n", attr, sa, name, out );
+
+    if (!attr)
+    {
+        if (out) *out = NULL;
+        return NULL;
+    }
+
+    if (!sa && !name)
+    {
+        if (out) *out = NULL;
+        return NULL;
+    }
+
+    attr->Length = sizeof(*attr);
+    attr->RootDirectory = NULL;
+    attr->ObjectName = name;
+    attr->Attributes = (sa && sa->bInheritHandle) ? OBJ_INHERIT : 0;
+    attr->SecurityDescriptor = sa ? sa->lpSecurityDescriptor : NULL;
+    attr->SecurityQualityOfService = NULL;
+    if (out) *out = attr;
+    return attr;
+}
+
+/***********************************************************************
+ *           BaseCheckAppcompatCacheEx   (kernelbase.@)
+ */
+BOOL WINAPI BaseCheckAppcompatCacheEx( LPCWSTR path, HANDLE file, LPCWSTR env, USHORT exe_type,
+                                       DWORD *reason, DWORD *flags, DWORD *data_size,
+                                       void **data, void *extra )
+{
+    TRACE( "(%s, %p, %p, %u, %p, %p, %p, %p, %p)\n",
+           debugstr_w(path), file, env, exe_type, reason, flags, data_size, data, extra );
+    if (reason) *reason = 0;
+    if (flags) *flags = 0;
+    if (data_size) *data_size = 0;
+    if (data) *data = NULL;
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseIsAppcompatInfrastructureDisabled   (kernelbase.@)
+ */
+BOOL WINAPI BaseIsAppcompatInfrastructureDisabled( void )
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QuirkIsEnabled2   (kernelbase.@)
+ */
+BOOL WINAPI QuirkIsEnabled2( void *a, void *b, void *c )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           QuirkGetData   (kernelbase.@)
+ */
+BOOL WINAPI QuirkGetData( void *a, void *b )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           QuirkGetData2   (kernelbase.@)
+ */
+BOOL WINAPI QuirkGetData2( void *a, void *b )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           QuirkIsEnabledForProcess   (kernelbase.@)
+ */
+BOOL WINAPI QuirkIsEnabledForProcess( HANDLE process, void *quirk, BOOL *enabled )
+{
+    if (enabled) *enabled = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QuirkIsEnabledForPackage   (kernelbase.@)
+ */
+BOOL WINAPI QuirkIsEnabledForPackage( LPCWSTR pkg, DWORD a, void *b, BOOL *enabled )
+{
+    if (enabled) *enabled = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QuirkIsEnabledForPackage2   (kernelbase.@)
+ */
+BOOL WINAPI QuirkIsEnabledForPackage2( LPCWSTR pkg, DWORD a, DWORD b, void *c, void *d, BOOL *enabled )
+{
+    if (enabled) *enabled = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QuirkIsEnabledForPackage3   (kernelbase.@)
+ */
+BOOL WINAPI QuirkIsEnabledForPackage3( LPCWSTR pkg, DWORD a, void *b, void *c, BOOL *enabled )
+{
+    if (enabled) *enabled = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QuirkIsEnabledForPackage4   (kernelbase.@)
+ */
+BOOL WINAPI QuirkIsEnabledForPackage4( LPCWSTR pkg, DWORD a, void *b, void *c, BOOL *enabled )
+{
+    if (enabled) *enabled = FALSE;
+    return TRUE;
+}

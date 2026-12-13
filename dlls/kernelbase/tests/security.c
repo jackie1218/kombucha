@@ -85,15 +85,99 @@ static void test_DeriveCapabilitySidsFromName(void)
     LocalFree(sids);
 }
 
+static void test_security_stubs_and_helpers(HMODULE hmod)
+{
+    void (WINAPI *pQuerySecurityAccessMask)(SECURITY_INFORMATION, LPDWORD);
+    void (WINAPI *pSetSecurityAccessMask)(SECURITY_INFORMATION, LPDWORD);
+    DWORD (WINAPI *pGetSecurityDescriptorRMControl)(PSECURITY_DESCRIPTOR, PUCHAR);
+    DWORD (WINAPI *pSetSecurityDescriptorRMControl)(PSECURITY_DESCRIPTOR, PUCHAR);
+    BOOL (WINAPI *pIsValidRelativeSecurityDescriptor)(PSECURITY_DESCRIPTOR, ULONG, SECURITY_INFORMATION);
+    BOOL (WINAPI *pMakeAbsoluteSD2)(PSECURITY_DESCRIPTOR, LPDWORD);
+    HRESULT (WINAPI *pAppContainerDeriveSidFromMoniker)(LPCWSTR, PSID *);
+    void (WINAPI *pAppContainerFreeMemory)(void *);
+    SECURITY_DESCRIPTOR sd;
+    BYTE rel_buf[256];
+    DWORD mask = 0, rel_size, ret;
+    UCHAR rm = 0x5a, out_rm = 0;
+    BOOL bret;
+    PSID sid = NULL;
+    HRESULT hr;
+
+    pQuerySecurityAccessMask = (void *)GetProcAddress(hmod, "QuerySecurityAccessMask");
+    pSetSecurityAccessMask = (void *)GetProcAddress(hmod, "SetSecurityAccessMask");
+    pGetSecurityDescriptorRMControl = (void *)GetProcAddress(hmod, "GetSecurityDescriptorRMControl");
+    pSetSecurityDescriptorRMControl = (void *)GetProcAddress(hmod, "SetSecurityDescriptorRMControl");
+    pIsValidRelativeSecurityDescriptor = (void *)GetProcAddress(hmod, "IsValidRelativeSecurityDescriptor");
+    pMakeAbsoluteSD2 = (void *)GetProcAddress(hmod, "MakeAbsoluteSD2");
+    pAppContainerDeriveSidFromMoniker = (void *)GetProcAddress(hmod, "AppContainerDeriveSidFromMoniker");
+    pAppContainerFreeMemory = (void *)GetProcAddress(hmod, "AppContainerFreeMemory");
+
+    if (pQuerySecurityAccessMask && pSetSecurityAccessMask)
+    {
+        pQuerySecurityAccessMask(OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &mask);
+        ok(mask == READ_CONTROL, "got mask %#lx\n", mask);
+        pQuerySecurityAccessMask(SACL_SECURITY_INFORMATION, &mask);
+        ok(mask == ACCESS_SYSTEM_SECURITY, "got mask %#lx\n", mask);
+        pQuerySecurityAccessMask(OWNER_SECURITY_INFORMATION | SACL_SECURITY_INFORMATION, &mask);
+        ok(mask == (READ_CONTROL | ACCESS_SYSTEM_SECURITY), "got mask %#lx\n", mask);
+
+        pSetSecurityAccessMask(OWNER_SECURITY_INFORMATION, &mask);
+        ok(mask == WRITE_OWNER, "got mask %#lx\n", mask);
+        pSetSecurityAccessMask(DACL_SECURITY_INFORMATION, &mask);
+        ok(mask == WRITE_DAC, "got mask %#lx\n", mask);
+        pSetSecurityAccessMask(SACL_SECURITY_INFORMATION, &mask);
+        ok(mask == ACCESS_SYSTEM_SECURITY, "got mask %#lx\n", mask);
+    }
+
+    if (pGetSecurityDescriptorRMControl && pSetSecurityDescriptorRMControl)
+    {
+        ok(InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION), "init sd failed\n");
+        ret = pGetSecurityDescriptorRMControl(&sd, &out_rm);
+        ok(ret == ERROR_INVALID_DATA, "got %lu\n", ret);
+        ret = pSetSecurityDescriptorRMControl(&sd, &rm);
+        ok(ret == ERROR_SUCCESS, "got %lu\n", ret);
+        ret = pGetSecurityDescriptorRMControl(&sd, &out_rm);
+        ok(ret == ERROR_SUCCESS && out_rm == 0x5a, "got %lu, rm=%#x\n", ret, out_rm);
+        ret = pSetSecurityDescriptorRMControl(&sd, NULL);
+        ok(ret == ERROR_SUCCESS, "got %lu\n", ret);
+        ret = pGetSecurityDescriptorRMControl(&sd, &out_rm);
+        ok(ret == ERROR_INVALID_DATA, "got %lu\n", ret);
+    }
+
+    if (pIsValidRelativeSecurityDescriptor && pMakeAbsoluteSD2)
+    {
+        ok(InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION), "init sd failed\n");
+        rel_size = sizeof(rel_buf);
+        ok(MakeSelfRelativeSD(&sd, rel_buf, &rel_size), "MakeSelfRelativeSD failed: %lu\n", GetLastError());
+        bret = pIsValidRelativeSecurityDescriptor(rel_buf, rel_size, 0);
+        ok(bret, "IsValidRelativeSecurityDescriptor failed: %lu\n", GetLastError());
+        rel_size = sizeof(rel_buf);
+        bret = pMakeAbsoluteSD2(rel_buf, &rel_size);
+        ok(bret, "MakeAbsoluteSD2 failed: %lu\n", GetLastError());
+    }
+
+    if (pAppContainerDeriveSidFromMoniker && pAppContainerFreeMemory)
+    {
+        hr = pAppContainerDeriveSidFromMoniker(L"Test.AppContainer.Moniker", &sid);
+        ok(hr == S_OK && sid != NULL, "got hr %#lx, sid %p\n", hr, sid);
+        if (sid)
+        {
+            ok(IsValidSid(sid), "derived SID invalid\n");
+            pAppContainerFreeMemory(sid);
+        }
+    }
+}
+
 START_TEST(security)
 {
-    HMODULE hmod;
+    HMODULE hmod, ntdll;
 
     hmod = LoadLibraryA("kernelbase.dll");
     pDeriveCapabilitySidsFromName = (void *)GetProcAddress(hmod, "DeriveCapabilitySidsFromName");
 
-    hmod = LoadLibraryA("ntdll.dll");
-    pRtlDeriveCapabilitySidsFromName = (void *)GetProcAddress(hmod, "RtlDeriveCapabilitySidsFromName");
+    ntdll = LoadLibraryA("ntdll.dll");
+    pRtlDeriveCapabilitySidsFromName = (void *)GetProcAddress(ntdll, "RtlDeriveCapabilitySidsFromName");
 
     test_DeriveCapabilitySidsFromName();
+    test_security_stubs_and_helpers(hmod);
 }

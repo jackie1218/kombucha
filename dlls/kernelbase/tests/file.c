@@ -293,6 +293,113 @@ static void test_GetFileInformationByName(void)
     RemoveDirectoryW(dir);
 }
 
+static void test_modern_file_and_ioring(HMODULE hmod)
+{
+    typedef struct { UINT32 Required; UINT32 Advisory; } IORING_CREATE_FLAGS_T;
+    typedef struct { IORING_VERSION IoRingVersion; IORING_CREATE_FLAGS_T Flags; UINT32 SqSize; UINT32 CqSize; } IORING_INFO_T;
+    typedef struct { UINT32 Kind; union { HANDLE Handle; UINT32 Index; } u; } IORING_HANDLE_REF_T;
+    typedef struct { UINT32 Kind; union { void *Address; struct { UINT32 idx; UINT32 off; } reg; } u; } IORING_BUFFER_REF_T;
+    typedef struct { UINT_PTR UserData; HRESULT ResultCode; ULONG_PTR Information; } IORING_CQE_T;
+
+    BOOL (WINAPI *pCreateDirectory2W)(LPCWSTR, DWORD, DWORD, DWORD, LPSECURITY_ATTRIBUTES);
+    BOOL (WINAPI *pDeleteFile2W)(LPCWSTR, DWORD);
+    BOOL (WINAPI *pRemoveDirectory2W)(LPCWSTR, DWORD);
+    HANDLE (WINAPI *pCreateFile3)(LPCWSTR, DWORD, DWORD, DWORD, void *);
+    LPWSTR *(WINAPI *pCommandLineToArgvW)(LPCWSTR, int *);
+    HRESULT (WINAPI *pCreateIoRing)(IORING_VERSION, IORING_CREATE_FLAGS_T, UINT32, UINT32, void **);
+    HRESULT (WINAPI *pCloseIoRing)(void *);
+    HRESULT (WINAPI *pGetIoRingInfo)(void *, IORING_INFO_T *);
+    BOOL (WINAPI *pIsIoRingOpSupported)(void *, UINT32);
+    HRESULT (WINAPI *pBuildIoRingWriteFile)(void *, IORING_HANDLE_REF_T, IORING_BUFFER_REF_T, UINT32, UINT64, UINT32, UINT_PTR, UINT32);
+    HRESULT (WINAPI *pBuildIoRingReadFile)(void *, IORING_HANDLE_REF_T, IORING_BUFFER_REF_T, UINT32, UINT64, UINT_PTR, UINT32);
+    HRESULT (WINAPI *pSubmitIoRing)(void *, UINT32, UINT32, UINT32 *);
+    HRESULT (WINAPI *pPopIoRingCompletion)(void *, IORING_CQE_T *);
+    WCHAR temp_path[MAX_PATH], dir[MAX_PATH], file[MAX_PATH];
+    HANDLE h;
+    int argc = 0;
+    LPWSTR *argv;
+
+    pCreateDirectory2W = (void *)GetProcAddress(hmod, "CreateDirectory2W");
+    pDeleteFile2W = (void *)GetProcAddress(hmod, "DeleteFile2W");
+    pRemoveDirectory2W = (void *)GetProcAddress(hmod, "RemoveDirectory2W");
+    pCreateFile3 = (void *)GetProcAddress(hmod, "CreateFile3");
+    pCommandLineToArgvW = (void *)GetProcAddress(hmod, "CommandLineToArgvW");
+    pCreateIoRing = (void *)GetProcAddress(hmod, "CreateIoRing");
+    pCloseIoRing = (void *)GetProcAddress(hmod, "CloseIoRing");
+    pGetIoRingInfo = (void *)GetProcAddress(hmod, "GetIoRingInfo");
+    pIsIoRingOpSupported = (void *)GetProcAddress(hmod, "IsIoRingOpSupported");
+    pBuildIoRingWriteFile = (void *)GetProcAddress(hmod, "BuildIoRingWriteFile");
+    pBuildIoRingReadFile = (void *)GetProcAddress(hmod, "BuildIoRingReadFile");
+    pSubmitIoRing = (void *)GetProcAddress(hmod, "SubmitIoRing");
+    pPopIoRingCompletion = (void *)GetProcAddress(hmod, "PopIoRingCompletion");
+
+    if (pCommandLineToArgvW)
+    {
+        argv = pCommandLineToArgvW(L"app.exe \"hello world\" foo", &argc);
+        ok(argv != NULL && argc == 3, "got argc %d\n", argc);
+        if (argv)
+        {
+            ok(!wcscmp(argv[0], L"app.exe"), "argv[0]=%s\n", wine_dbgstr_w(argv[0]));
+            ok(!wcscmp(argv[1], L"hello world"), "argv[1]=%s\n", wine_dbgstr_w(argv[1]));
+            ok(!wcscmp(argv[2], L"foo"), "argv[2]=%s\n", wine_dbgstr_w(argv[2]));
+            LocalFree(argv);
+        }
+    }
+
+    GetTempPathW(ARRAY_SIZE(temp_path), temp_path);
+    swprintf(dir, ARRAY_SIZE(dir), L"%skombucha_f3_test", temp_path);
+    swprintf(file, ARRAY_SIZE(file), L"%s\\test.bin", dir);
+
+    if (pCreateDirectory2W && pCreateFile3 && pDeleteFile2W && pRemoveDirectory2W)
+    {
+        RemoveDirectoryW(dir);
+        ok(pCreateDirectory2W(dir, 0, 0, 0, NULL), "CreateDirectory2W failed: %lu\n", GetLastError());
+        h = pCreateFile3(file, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, CREATE_ALWAYS, NULL);
+        ok(h != INVALID_HANDLE_VALUE, "CreateFile3 failed: %lu\n", GetLastError());
+        if (h != INVALID_HANDLE_VALUE)
+        {
+            if (pCreateIoRing && pCloseIoRing && pGetIoRingInfo && pIsIoRingOpSupported &&
+                pBuildIoRingWriteFile && pBuildIoRingReadFile && pSubmitIoRing && pPopIoRingCompletion)
+            {
+                void *ring = NULL;
+                IORING_CREATE_FLAGS_T flags = { 0, 0 };
+                IORING_INFO_T info;
+                IORING_HANDLE_REF_T href;
+                IORING_BUFFER_REF_T bref;
+                IORING_CQE_T cqe;
+                char wbuf[] = "kombucha-ioring";
+                char rbuf[32] = { 0 };
+                UINT32 submitted = 0;
+                HRESULT hr;
+
+                hr = pCreateIoRing(IORING_VERSION_3, flags, 8, 16, &ring);
+                ok(hr == S_OK && ring != NULL, "CreateIoRing got %#lx\n", hr);
+                if (hr == S_OK)
+                {
+                    memset(&info, 0, sizeof(info));
+                    ok(pGetIoRingInfo(ring, &info) == S_OK && info.IoRingVersion == IORING_VERSION_3, "GetIoRingInfo failed\n");
+                    ok(pIsIoRingOpSupported(ring, 1), "IORING_OP_READ not supported\n");
+                    memset(&href, 0, sizeof(href));
+                    href.u.Handle = h;
+                    memset(&bref, 0, sizeof(bref));
+                    bref.u.Address = wbuf;
+                    ok(pBuildIoRingWriteFile(ring, href, bref, sizeof(wbuf) - 1, 0, 0, 0x11, 0) == S_OK, "BuildWrite failed\n");
+                    bref.u.Address = rbuf;
+                    ok(pBuildIoRingReadFile(ring, href, bref, sizeof(wbuf) - 1, 0, 0x22, 0) == S_OK, "BuildRead failed\n");
+                    ok(pSubmitIoRing(ring, 2, 0, &submitted) == S_OK && submitted == 2, "SubmitIoRing failed (%u)\n", submitted);
+                    ok(pPopIoRingCompletion(ring, &cqe) == S_OK && cqe.UserData == 0x11 && cqe.ResultCode == S_OK, "Pop CQE 1 failed\n");
+                    ok(pPopIoRingCompletion(ring, &cqe) == S_OK && cqe.UserData == 0x22 && cqe.ResultCode == S_OK, "Pop CQE 2 failed\n");
+                    ok(!strcmp(rbuf, wbuf), "IoRing read mismatch: %s\n", rbuf);
+                    ok(pCloseIoRing(ring) == S_OK, "CloseIoRing failed\n");
+                }
+            }
+            CloseHandle(h);
+        }
+        ok(pDeleteFile2W(file, 0), "DeleteFile2W failed: %lu\n", GetLastError());
+        ok(pRemoveDirectory2W(dir, 0), "RemoveDirectory2W failed: %lu\n", GetLastError());
+    }
+}
+
 START_TEST(file)
 {
     HMODULE hmod;
@@ -315,4 +422,5 @@ START_TEST(file)
     test_ioring_caps();
     test_file_fromapp();
     test_GetFileInformationByName();
+    test_modern_file_and_ioring(hmod);
 }

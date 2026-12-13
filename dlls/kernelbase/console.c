@@ -2412,6 +2412,167 @@ HRESULT WINAPI ResizePseudoConsole( HPCON handle, COORD size )
     return S_OK;
 }
 
+/******************************************************************************
+ *	SetLastConsoleEventActive   (kernelbase.@)
+ */
+void WINAPI SetLastConsoleEventActive( void )
+{
+    TRACE( "()\n" );
+}
+
+/******************************************************************************
+ *	GetConsoleAliasExesA   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasExesA( LPSTR buffer, DWORD len )
+{
+    TRACE( "(%p, %lu)\n", buffer, len );
+    if (buffer && len) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	GetConsoleAliasExesW   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasExesW( LPWSTR buffer, DWORD len )
+{
+    TRACE( "(%p, %lu)\n", buffer, len );
+    if (buffer && len >= sizeof(WCHAR)) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	GetConsoleAliasesA   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasesA( LPSTR buffer, DWORD len, LPSTR exename )
+{
+    TRACE( "(%p, %lu, %s)\n", buffer, len, debugstr_a(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (buffer && len) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	GetConsoleAliasesW   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasesW( LPWSTR buffer, DWORD len, LPWSTR exename )
+{
+    TRACE( "(%p, %lu, %s)\n", buffer, len, debugstr_w(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (buffer && len >= sizeof(WCHAR)) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	SetConsoleNumberOfCommandsA   (kernelbase.@)
+ */
+BOOL WINAPI SetConsoleNumberOfCommandsA( DWORD count, LPCSTR exename )
+{
+    TRACE( "(%lu, %s)\n", count, debugstr_a(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ *	SetConsoleNumberOfCommandsW   (kernelbase.@)
+ */
+BOOL WINAPI SetConsoleNumberOfCommandsW( DWORD count, LPCWSTR exename )
+{
+    TRACE( "(%lu, %s)\n", count, debugstr_w(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ *	ReleasePseudoConsole   (kernelbase.@)
+ */
+HRESULT WINAPI ReleasePseudoConsole( HPCON handle )
+{
+    struct pseudo_console *pseudo_console = handle;
+
+    TRACE( "(%p)\n", handle );
+
+    if (!pseudo_console) return E_INVALIDARG;
+    if (pseudo_console->reference)
+    {
+        CloseHandle( pseudo_console->reference );
+        pseudo_console->reference = NULL;
+    }
+    return S_OK;
+}
+
+/******************************************************************************
+ *	CreatePseudoConsoleAsUser   (kernelbase.@)
+ */
+HRESULT WINAPI CreatePseudoConsoleAsUser( HANDLE token, COORD size, HANDLE input, HANDLE output,
+                                          DWORD flags, HPCON *ret )
+{
+    TRACE( "(%p, (%d,%d), %p, %p, 0x%08lx, %p)\n", token, size.X, size.Y, input, output, flags, ret );
+    return CreatePseudoConsole( size, input, output, flags, ret );
+}
+
+static CONSOLE_HISTORY_INFO console_history_info = { sizeof(CONSOLE_HISTORY_INFO), 50, 4, 0 };
+
+/******************************************************************************
+ *	GetConsoleHistoryInfo   (kernelbase.@)
+ */
+BOOL WINAPI GetConsoleHistoryInfo( CONSOLE_HISTORY_INFO *info )
+{
+    TRACE( "(%p)\n", info );
+    if (!info || info->cbSize != sizeof(*info))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *info = console_history_info;
+    return TRUE;
+}
+
+/******************************************************************************
+ *	SetConsoleHistoryInfo   (kernelbase.@)
+ */
+BOOL WINAPI SetConsoleHistoryInfo( CONSOLE_HISTORY_INFO *info )
+{
+    TRACE( "(%p)\n", info );
+    if (!info || info->cbSize != sizeof(*info))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    console_history_info = *info;
+    return TRUE;
+}
+
+/******************************************************************************
+ *	GetConsoleSelectionInfo   (kernelbase.@)
+ */
+BOOL WINAPI GetConsoleSelectionInfo( CONSOLE_SELECTION_INFO *info )
+{
+    TRACE( "(%p)\n", info );
+    if (!info)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    memset( info, 0, sizeof(*info) );
+    return TRUE;
+}
+
 static BOOL is_tty_handle( HANDLE handle )
 {
     return ((UINT_PTR)handle & 3) == 1;

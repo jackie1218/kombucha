@@ -1410,3 +1410,108 @@ BOOL WINAPI DECLSPEC_HOTPATCH QueryThreadpoolStackInformation( PTP_POOL pool, PT
 {
     return set_ntstatus( TpQueryPoolStackInformation( pool, stack_info ));
 }
+
+/**********************************************************************
+ *           TlsGetValue2   (kernelbase.@)
+ */
+LPVOID WINAPI DECLSPEC_HOTPATCH TlsGetValue2( DWORD index )
+{
+    if (index < TLS_MINIMUM_AVAILABLE) return NtCurrentTeb()->TlsSlots[index];
+
+    index -= TLS_MINIMUM_AVAILABLE;
+    if (index >= 8 * sizeof(NtCurrentTeb()->Peb->TlsExpansionBitmapBits))
+        return NULL;
+    if (!NtCurrentTeb()->TlsExpansionSlots) return NULL;
+    return NtCurrentTeb()->TlsExpansionSlots[index];
+}
+
+/**********************************************************************
+ *           FlsGetValue2   (kernelbase.@)
+ */
+PVOID WINAPI DECLSPEC_HOTPATCH FlsGetValue2( ULONG index )
+{
+    void *data = NULL;
+    if (RtlFlsGetValue( index, &data )) return NULL;
+    return data;
+}
+
+/**********************************************************************
+ *           GetThreadInformation   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH GetThreadInformation( HANDLE thread, THREAD_INFORMATION_CLASS info_class,
+                                                    VOID *info, DWORD size )
+{
+    TRACE( "(%p, %u, %p, %lu)\n", thread, info_class, info, size );
+
+    switch (info_class)
+    {
+    case ThreadMemoryPriority:
+        return set_ntstatus( NtQueryInformationThread( thread, ThreadPagePriority, info, size, NULL ));
+    case ThreadPowerThrottling:
+        return set_ntstatus( NtQueryInformationThread( thread, ThreadPowerThrottlingState, info, size, NULL ));
+    case ThreadAbsoluteCpuPriority:
+    case ThreadDynamicCodePolicy:
+        if (!info || size < sizeof(DWORD))
+        {
+            SetLastError( ERROR_INVALID_PARAMETER );
+            return FALSE;
+        }
+        memset( info, 0, size );
+        return TRUE;
+    default:
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+}
+
+/**********************************************************************
+ *           Wow64SuspendThread   (kernelbase.@)
+ */
+DWORD WINAPI DECLSPEC_HOTPATCH Wow64SuspendThread( HANDLE thread )
+{
+    ULONG prev_count = 0;
+    NTSTATUS status;
+
+    TRACE( "(%p)\n", thread );
+
+    status = RtlWow64SuspendThread( thread, &prev_count );
+    if (!set_ntstatus( status )) return ~0U;
+    return prev_count;
+}
+
+static USHORT thread_default_guest_machine = IMAGE_FILE_MACHINE_UNKNOWN;
+
+/**********************************************************************
+ *           Wow64SetThreadDefaultGuestMachine   (kernelbase.@)
+ */
+USHORT WINAPI Wow64SetThreadDefaultGuestMachine( USHORT machine )
+{
+    USHORT prev = thread_default_guest_machine;
+    TRACE( "(0x%04x)\n", machine );
+    thread_default_guest_machine = machine;
+    return prev;
+}
+
+
+/**********************************************************************
+ *           SetThreadpoolWaitEx   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH SetThreadpoolWaitEx( PTP_WAIT wait, HANDLE handle, PFILETIME timeout, PVOID reserved )
+{
+    LARGE_INTEGER li;
+
+    TRACE( "(%p, %p, %p, %p)\n", wait, handle, timeout, reserved );
+
+    if (!wait) return FALSE;
+    if (timeout)
+    {
+        li.u.LowPart = timeout->dwLowDateTime;
+        li.u.HighPart = timeout->dwHighDateTime;
+        TpSetWait( wait, handle, &li );
+    }
+    else
+    {
+        TpSetWait( wait, handle, NULL );
+    }
+    return TRUE;
+}

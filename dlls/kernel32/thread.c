@@ -157,3 +157,45 @@ DWORD WINAPI KERNEL32_GetCurrentThreadId(void)
 {
     return HandleToULong(NtCurrentTeb()->ClientId.UniqueThread);
 }
+
+
+/***********************************************************************
+ *           EnableThreadProfiling   (KERNEL32.@)
+ */
+DWORD WINAPI EnableThreadProfiling(HANDLE thread, DWORD flags, DWORD64 counters, HANDLE *perf_data)
+{
+    TRACE("(%p, 0x%08lx, %I64x, %p)\n", thread, flags, counters, perf_data);
+    if (!perf_data) return ERROR_INVALID_PARAMETER;
+    *perf_data = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *           DisableThreadProfiling   (KERNEL32.@)
+ */
+DWORD WINAPI DisableThreadProfiling(HANDLE perf_data)
+{
+    TRACE("(%p)\n", perf_data);
+    return perf_data ? ERROR_SUCCESS : ERROR_INVALID_HANDLE;
+}
+
+/***********************************************************************
+ *           QueryThreadProfiling   (KERNEL32.@)
+ */
+DWORD WINAPI QueryThreadProfiling(HANDLE thread, PBOOLEAN enabled)
+{
+    TRACE("(%p, %p)\n", thread, enabled);
+    if (!enabled) return ERROR_INVALID_PARAMETER;
+    *enabled = FALSE;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           ReadThreadProfilingData   (KERNEL32.@)
+ */
+DWORD WINAPI ReadThreadProfilingData(HANDLE perf_data, DWORD flags, void *data)
+{
+    TRACE("(%p, 0x%08lx, %p)\n", perf_data, flags, data);
+    if (!perf_data) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}

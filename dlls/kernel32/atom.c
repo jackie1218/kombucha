@@ -458,3 +458,20 @@ UINT WINAPI GetAtomNameW( ATOM atom, LPWSTR buffer, INT count )
     buffer[length] = '\0';
     return length;
 }
+
+
+/***********************************************************************
+ *           GlobalAddAtomExA   (KERNEL32.@)
+ */
+ATOM WINAPI GlobalAddAtomExA(LPCSTR str, DWORD flags)
+{
+    return GlobalAddAtomA(str);
+}
+
+/***********************************************************************
+ *           GlobalAddAtomExW   (KERNEL32.@)
+ */
+ATOM WINAPI GlobalAddAtomExW(LPCWSTR str, DWORD flags)
+{
+    return GlobalAddAtomW(str);
+}

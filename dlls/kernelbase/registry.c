@@ -4239,3 +4239,181 @@ BOOL WINAPI SHRegGetBoolUSValueW(const WCHAR *subkey, const WCHAR *value, BOOL i
 
     return ret;
 }
+
+
+/***********************************************************************
+ *           OpenRegKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI OpenRegKey( PHANDLE key_out, HANDLE root_key, LPCWSTR subkey, ACCESS_MASK access, ULONG options )
+{
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name_us;
+
+    TRACE( "(%p, %p, %s, 0x%08lx, 0x%08lx)\n", key_out, root_key, debugstr_w(subkey), access, options );
+
+    if (!key_out || !subkey) return STATUS_INVALID_PARAMETER;
+    RtlInitUnicodeString( &name_us, subkey );
+    InitializeObjectAttributes( &attr, &name_us, OBJ_CASE_INSENSITIVE, root_key, NULL );
+    return NtOpenKeyEx( key_out, access, &attr, options );
+}
+
+/***********************************************************************
+ *           RegDisablePredefinedCacheEx   (kernelbase.@)
+ */
+LSTATUS WINAPI RegDisablePredefinedCacheEx( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           RegQueryMultipleValuesW   (kernelbase.@)
+ */
+LSTATUS WINAPI DECLSPEC_HOTPATCH RegQueryMultipleValuesW( HKEY hkey, PVALENTW val_list, DWORD num_vals,
+                                                          LPWSTR value_buf, LPDWORD tot_size )
+{
+    DWORD i, offset = 0, total = 0;
+    LSTATUS ret;
+
+    TRACE( "(%p, %p, %lu, %p, %p)\n", hkey, val_list, num_vals, value_buf, tot_size );
+
+    if (!tot_size || (num_vals && !val_list)) return ERROR_INVALID_PARAMETER;
+    if (!num_vals)
+    {
+        *tot_size = 0;
+        return ERROR_SUCCESS;
+    }
+
+    for (i = 0; i < num_vals; i++)
+    {
+        DWORD type = 0, len = 0;
+        ret = RegQueryValueExW( hkey, val_list[i].ve_valuename, NULL, &type, NULL, &len );
+        if (ret) return ret;
+        val_list[i].ve_type = type;
+        val_list[i].ve_valuelen = len;
+        total += (len + 3) & ~3;
+    }
+
+    if (!value_buf || *tot_size < total)
+    {
+        *tot_size = total;
+        return ERROR_MORE_DATA;
+    }
+
+    for (i = 0; i < num_vals; i++)
+    {
+        DWORD type = 0, len = val_list[i].ve_valuelen;
+        BYTE *dst = (BYTE *)value_buf + offset;
+        ret = RegQueryValueExW( hkey, val_list[i].ve_valuename, NULL, &type, dst, &len );
+        if (ret) return ret;
+        val_list[i].ve_valueptr = (DWORD_PTR)dst;
+        val_list[i].ve_valuelen = len;
+        val_list[i].ve_type = type;
+        offset += (len + 3) & ~3;
+    }
+    *tot_size = offset;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           RegQueryMultipleValuesA   (kernelbase.@)
+ */
+LSTATUS WINAPI DECLSPEC_HOTPATCH RegQueryMultipleValuesA( HKEY hkey, PVALENTA val_list, DWORD num_vals,
+                                                          LPSTR value_buf, LPDWORD tot_size )
+{
+    DWORD i, offset = 0, total = 0;
+    LSTATUS ret;
+
+    TRACE( "(%p, %p, %lu, %p, %p)\n", hkey, val_list, num_vals, value_buf, tot_size );
+
+    if (!tot_size || (num_vals && !val_list)) return ERROR_INVALID_PARAMETER;
+    if (!num_vals)
+    {
+        *tot_size = 0;
+        return ERROR_SUCCESS;
+    }
+
+    for (i = 0; i < num_vals; i++)
+    {
+        DWORD type = 0, len = 0;
+        ret = RegQueryValueExA( hkey, val_list[i].ve_valuename, NULL, &type, NULL, &len );
+        if (ret) return ret;
+        val_list[i].ve_type = type;
+        val_list[i].ve_valuelen = len;
+        total += (len + 3) & ~3;
+    }
+
+    if (!value_buf || *tot_size < total)
+    {
+        *tot_size = total;
+        return ERROR_MORE_DATA;
+    }
+
+    for (i = 0; i < num_vals; i++)
+    {
+        DWORD type = 0, len = val_list[i].ve_valuelen;
+        BYTE *dst = (BYTE *)value_buf + offset;
+        ret = RegQueryValueExA( hkey, val_list[i].ve_valuename, NULL, &type, dst, &len );
+        if (ret) return ret;
+        val_list[i].ve_valueptr = (DWORD_PTR)dst;
+        val_list[i].ve_valuelen = len;
+        val_list[i].ve_type = type;
+        offset += (len + 3) & ~3;
+    }
+    *tot_size = offset;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           RegCreateKeyExInternalW   (kernelbase.@)
+ */
+LSTATUS WINAPI RegCreateKeyExInternalW( HKEY hkey, LPCWSTR name, DWORD reserved, LPWSTR class,
+                                        DWORD options, REGSAM access, SECURITY_ATTRIBUTES *sa,
+                                        PHKEY retkey, LPDWORD dispos, void *ext )
+{
+    return RegCreateKeyExW( hkey, name, reserved, class, options, access, sa, retkey, dispos );
+}
+
+/***********************************************************************
+ *           RegCreateKeyExInternalA   (kernelbase.@)
+ */
+LSTATUS WINAPI RegCreateKeyExInternalA( HKEY hkey, LPCSTR name, DWORD reserved, LPSTR class,
+                                        DWORD options, REGSAM access, SECURITY_ATTRIBUTES *sa,
+                                        PHKEY retkey, LPDWORD dispos, void *ext )
+{
+    return RegCreateKeyExA( hkey, name, reserved, class, options, access, sa, retkey, dispos );
+}
+
+/***********************************************************************
+ *           RegOpenKeyExInternalW   (kernelbase.@)
+ */
+LSTATUS WINAPI RegOpenKeyExInternalW( HKEY hkey, LPCWSTR name, DWORD options, REGSAM access,
+                                      PHKEY retkey, void *ext )
+{
+    return RegOpenKeyExW( hkey, name, options, access, retkey );
+}
+
+/***********************************************************************
+ *           RegOpenKeyExInternalA   (kernelbase.@)
+ */
+LSTATUS WINAPI RegOpenKeyExInternalA( HKEY hkey, LPCSTR name, DWORD options, REGSAM access,
+                                      PHKEY retkey, void *ext )
+{
+    return RegOpenKeyExA( hkey, name, options, access, retkey );
+}
+
+/***********************************************************************
+ *           RegDeleteKeyExInternalW   (kernelbase.@)
+ */
+LSTATUS WINAPI RegDeleteKeyExInternalW( HKEY hkey, LPCWSTR name, REGSAM access, DWORD reserved, void *ext )
+{
+    return RegDeleteKeyExW( hkey, name, access, reserved );
+}
+
+/***********************************************************************
+ *           RegDeleteKeyExInternalA   (kernelbase.@)
+ */
+LSTATUS WINAPI RegDeleteKeyExInternalA( HKEY hkey, LPCSTR name, REGSAM access, DWORD reserved, void *ext )
+{
+    return RegDeleteKeyExA( hkey, name, access, reserved );
+}

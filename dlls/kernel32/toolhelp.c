@@ -753,7 +753,58 @@ BOOL WINAPI Module32Next(HANDLE hSnapshot, LPMODULEENTRY32 lpme)
  */
 BOOL WINAPI Heap32ListFirst(HANDLE hSnapshot, LPHEAPLIST32 lphl)
 {
-    FIXME(": stub\n");
+    TRACE("(%p, %p)\n", hSnapshot, lphl);
+    if (!lphl || lphl->dwSize != sizeof(HEAPLIST32))
+    {
+        SetLastError(ERROR_BAD_LENGTH);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_MORE_FILES);
+    return FALSE;
+}
+
+/************************************************************************
+ *              Heap32ListNext (KERNEL32.@)
+ */
+BOOL WINAPI Heap32ListNext(HANDLE hSnapshot, LPHEAPLIST32 lphl)
+{
+    TRACE("(%p, %p)\n", hSnapshot, lphl);
+    if (!lphl || lphl->dwSize != sizeof(HEAPLIST32))
+    {
+        SetLastError(ERROR_BAD_LENGTH);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_MORE_FILES);
+    return FALSE;
+}
+
+/************************************************************************
+ *              Heap32First (KERNEL32.@)
+ */
+BOOL WINAPI Heap32First(LPHEAPENTRY32 lphe, DWORD pid, ULONG_PTR heap_id)
+{
+    TRACE("(%p, %lu, %Ix)\n", lphe, pid, heap_id);
+    if (!lphe || lphe->dwSize != sizeof(HEAPENTRY32))
+    {
+        SetLastError(ERROR_BAD_LENGTH);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_MORE_FILES);
+    return FALSE;
+}
+
+/************************************************************************
+ *              Heap32Next (KERNEL32.@)
+ */
+BOOL WINAPI Heap32Next(LPHEAPENTRY32 lphe)
+{
+    TRACE("(%p)\n", lphe);
+    if (!lphe || lphe->dwSize != sizeof(HEAPENTRY32))
+    {
+        SetLastError(ERROR_BAD_LENGTH);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_MORE_FILES);
     return FALSE;
 }
 

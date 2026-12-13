@@ -8648,3 +8648,534 @@ int WINAPI GetTimeFormatEx( const WCHAR *name, DWORD flags, const SYSTEMTIME *sy
     TRACE( "(%s,%lx,%p,%s,%p,%d)\n", debugstr_w(name), flags, systime, debugstr_w(format), buffer, len );
     return get_time_format( locale, flags, systime, format, buffer, len );
 }
+
+
+static volatile LONG nls_cache_update_count = 1;
+
+/***********************************************************************
+ *	NlsGetCacheUpdateCount   (kernelbase.@)
+ */
+ULONG WINAPI NlsGetCacheUpdateCount( void )
+{
+    return (ULONG)nls_cache_update_count;
+}
+
+
+/***********************************************************************
+ *	NlsIsUserDefaultLocale   (kernelbase.@)
+ */
+BOOL WINAPI NlsIsUserDefaultLocale( LCID lcid )
+{
+    TRACE( "(0x%04lx)\n", lcid );
+    return lcid == GetUserDefaultLCID();
+}
+
+
+/***********************************************************************
+ *	NlsGetACPFromLocale   (kernelbase.@)
+ */
+UINT WINAPI NlsGetACPFromLocale( LCID lcid, DWORD flags )
+{
+    UINT cp;
+
+    TRACE( "(0x%04lx, 0x%08lx)\n", lcid, flags );
+
+    if ((flags & (LOCALE_USE_CP_ACP | LOCALE_NOUSEROVERRIDE)) || lcid == LOCALE_SYSTEM_DEFAULT)
+        return GetACP();
+
+    cp = get_lcid_codepage( lcid, flags );
+    if (cp == CP_UTF8) return 0;
+    return cp;
+}
+
+
+/***********************************************************************
+ *	NlsCheckPolicy   (kernelbase.@)
+ */
+DWORD WINAPI NlsCheckPolicy( LPCWSTR name, DWORD policy )
+{
+    extern BOOL WINAPI CheckGroupPolicyEnabled( LPCWSTR name, BOOL is_machine );
+
+    TRACE( "(%s, 0x%08lx)\n", debugstr_w(name), policy );
+
+    if (policy == 0x102 || policy == 0x103) return ERROR_SUCCESS;
+    if (policy == 0x100 || policy == 0x101)
+        return CheckGroupPolicyEnabled( name, policy == 0x100 ) ? ERROR_ACCESS_DISABLED_BY_POLICY : ERROR_SUCCESS;
+    return ERROR_INVALID_PARAMETER;
+}
+
+
+/***********************************************************************
+ *	NlsUpdateLocale   (kernelbase.@)
+ */
+DWORD WINAPI NlsUpdateLocale( LCID lcid, DWORD flags )
+{
+    NTSTATUS status;
+
+    TRACE( "(0x%04lx, 0x%08lx)\n", lcid, flags );
+
+    if (!lcid) return ERROR_INVALID_PARAMETER;
+    if (!flags || (flags & ~7)) return ERROR_INVALID_FLAGS;
+
+    status = NtSetDefaultLocale( TRUE, lcid );
+    if (NT_SUCCESS(status))
+    {
+        InterlockedIncrement( &nls_cache_update_count );
+        return ERROR_SUCCESS;
+    }
+    return RtlNtStatusToDosError( status );
+}
+
+
+/***********************************************************************
+ *	NlsUpdateSystemLocale   (kernelbase.@)
+ */
+DWORD WINAPI NlsUpdateSystemLocale( LCID lcid, DWORD flags )
+{
+    NTSTATUS status;
+
+    TRACE( "(0x%04lx, 0x%08lx)\n", lcid, flags );
+
+    if (!lcid) return ERROR_INVALID_PARAMETER;
+    if (flags != 1) return ERROR_INVALID_FLAGS;
+    if (!PRIMARYLANGID( LANGIDFROMLCID( lcid ))) return ERROR_INVALID_PARAMETER;
+
+    status = NtSetDefaultLocale( FALSE, lcid );
+    if (NT_SUCCESS(status))
+    {
+        InterlockedIncrement( &nls_cache_update_count );
+        return ERROR_SUCCESS;
+    }
+    return RtlNtStatusToDosError( status );
+}
+
+
+/***********************************************************************
+ *	SpecialMBToWC   (kernelbase.@)
+ */
+INT WINAPI SpecialMBToWC( DWORD codepage, DWORD flags, LPCSTR src, INT srclen, LPWSTR dst, INT dstlen )
+{
+    return 0;
+}
+
+
+/***********************************************************************
+ *	GetUILanguageInfo   (kernelbase.@)
+ */
+BOOL WINAPI GetUILanguageInfo( DWORD flags, PCZZWSTR languages, PZZWSTR fallback,
+                               PDWORD fallback_len, PDWORD attrs )
+{
+    const WCHAR *p;
+
+    TRACE( "(0x%08lx, %p, %p, %p, %p)\n", flags, languages, fallback, fallback_len, attrs );
+
+    if (!languages || !attrs || (fallback && !fallback_len))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if ((flags & (MUI_LANGUAGE_ID | MUI_LANGUAGE_NAME)) == (MUI_LANGUAGE_ID | MUI_LANGUAGE_NAME))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    p = languages;
+    if (!*p)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    *attrs = MUI_LANGUAGE_INSTALLED | MUI_LANGUAGE_LICENSED | MUI_FULL_LANGUAGE;
+    if (fallback_len)
+    {
+        const WCHAR *def_lang = (flags & MUI_LANGUAGE_ID) ? L"0409" : L"en-US";
+        DWORD needed = wcslen( def_lang ) + 2;
+        if (!fallback || *fallback_len < needed)
+        {
+            *fallback_len = needed;
+            if (fallback)
+            {
+                SetLastError( ERROR_INSUFFICIENT_BUFFER );
+                return FALSE;
+            }
+        }
+        else
+        {
+            wcscpy( fallback, def_lang );
+            fallback[needed - 1] = 0;
+            *fallback_len = needed;
+        }
+    }
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *	GetCPFileNameFromRegistry   (kernelbase.@)
+ */
+BOOL WINAPI GetCPFileNameFromRegistry( UINT codepage, LPWSTR filename, ULONG len )
+{
+    WCHAR val_name[16];
+    HKEY key;
+    DWORD type = 0, size;
+    LSTATUS res;
+
+    TRACE( "(%u, %p, %lu)\n", codepage, filename, len );
+
+    if (!filename || !len)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    swprintf( val_name, ARRAY_SIZE(val_name), L"%u", codepage );
+    res = RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"System\\CurrentControlSet\\Control\\Nls\\CodePage",
+                         0, KEY_QUERY_VALUE, &key );
+    if (res)
+    {
+        SetLastError( res );
+        return FALSE;
+    }
+    size = len * sizeof(WCHAR);
+    res = RegQueryValueExW( key, val_name, NULL, &type, (BYTE *)filename, &size );
+    RegCloseKey( key );
+    if (res || type != REG_SZ)
+    {
+        SetLastError( res ? res : ERROR_FILE_NOT_FOUND );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *	GetCPHashNode   (kernelbase.@)
+ */
+DWORD __fastcall GetCPHashNode( UINT codepage, void **node )
+{
+    TRACE( "(%u, %p)\n", codepage, node );
+    if (node) *node = NULL;
+    if (codepage == CP_UTF8) return ERROR_SUCCESS;
+    return ERROR_INVALID_PARAMETER;
+}
+
+
+/***********************************************************************
+ *	GetNamedLocaleHashNode   (kernelbase.@)
+ */
+const NLS_LOCALE_DATA * __fastcall GetNamedLocaleHashNode( LPCWSTR name, DWORD flags )
+{
+    LCID lcid;
+
+    TRACE( "(%s, 0x%08lx)\n", debugstr_w(name), flags );
+    if (!name) return NULL;
+    return get_locale_by_name( name, &lcid );
+}
+
+
+/***********************************************************************
+ *	InternalLcidToName   (kernelbase.@)
+ */
+LPCWSTR __fastcall InternalLcidToName( LCID lcid, DWORD flags )
+{
+    const NLS_LOCALE_DATA *locale;
+
+    TRACE( "(0x%04lx, 0x%08lx)\n", lcid, flags );
+    if (!(locale = NlsValidateLocale( &lcid, flags ))) return NULL;
+    return locale_strings + locale->sname + 1;
+}
+
+
+/***********************************************************************
+ *	GetCalendar   (kernelbase.@)
+ */
+BOOL WINAPI GetCalendar( CALID calendar, void **cal_data )
+{
+    TRACE( "(%lu, %p)\n", calendar, cal_data );
+    if (cal_data) *cal_data = NULL;
+    if (!calendar || calendar > CAL_UMALQURA)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *	GetEraNameCountedString   (kernelbase.@)
+ */
+BOOL WINAPI GetEraNameCountedString( CALID calendar, DWORD era_index, DWORD flags, LPCWSTR *out )
+{
+    TRACE( "(%lu, %lu, 0x%08lx, %p)\n", calendar, era_index, flags, out );
+    if (out) *out = NULL;
+    SetLastError( ERROR_INVALID_PARAMETER );
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *	GetPtrCalData   (kernelbase.@)
+ */
+BOOL WINAPI GetPtrCalData( CALID calendar, void *data, void **out, DWORD flags )
+{
+    TRACE( "(%lu, %p, %p, 0x%08lx)\n", calendar, data, out, flags );
+    if (out) *out = NULL;
+    SetLastError( ERROR_INVALID_PARAMETER );
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *	GetPtrCalDataArray   (kernelbase.@)
+ */
+BOOL WINAPI GetPtrCalDataArray( CALID calendar, void **out, DWORD flags )
+{
+    TRACE( "(%lu, %p, 0x%08lx)\n", calendar, out, flags );
+    if (out) *out = NULL;
+    SetLastError( ERROR_INVALID_PARAMETER );
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *	GetStringTableEntry   (kernelbase.@)
+ */
+INT WINAPI GetStringTableEntry( UINT id, LPWSTR buffer, INT len, DWORD flags )
+{
+    TRACE( "(%u, %p, %d, 0x%08lx)\n", id, buffer, len, flags );
+    if (!buffer || len <= 0)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    return LoadStringW( kernelbase_handle, id, buffer, len );
+}
+
+
+/***********************************************************************
+ *	GetFallbackDisplayName   (kernelbase.@)
+ */
+LPCWSTR WINAPI GetFallbackDisplayName( const NLS_LOCALE_DATA *locale )
+{
+    TRACE( "(%p)\n", locale );
+    if (!locale) return NULL;
+    return locale_strings + locale->sname + 1;
+}
+
+
+/***********************************************************************
+ *	GetUserInfo   (kernelbase.@)
+ */
+BOOL WINAPI GetUserInfo( const NLS_LOCALE_DATA *locale, LPCWSTR value_name, LPWSTR buffer,
+                         DWORD buffer_len, BOOL cache )
+{
+    TRACE( "(%p, %s, %p, %lu, %d)\n", locale, debugstr_w(value_name), buffer, buffer_len, cache );
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *	GetUserInfoWord   (kernelbase.@)
+ */
+BOOL WINAPI GetUserInfoWord( const NLS_LOCALE_DATA *locale, LPCWSTR value_name, WORD *out )
+{
+    TRACE( "(%p, %s, %p)\n", locale, debugstr_w(value_name), out );
+    if (out) *out = 0;
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *	GetLocaleInfoHelper   (kernelbase.@)
+ */
+INT WINAPI GetLocaleInfoHelper( const NLS_LOCALE_DATA *locale, LCTYPE lctype, LPWSTR buffer, INT len )
+{
+    TRACE( "(%p, 0x%08lx, %p, %d)\n", locale, lctype, buffer, len );
+    if (!locale || len < 0 || (len && !buffer))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    return get_locale_info( locale, locale->ilanguage, lctype, buffer, len );
+}
+
+
+/***********************************************************************
+ *	Internal_EnumSystemLocales   (kernelbase.@)
+ */
+BOOL WINAPI Internal_EnumSystemLocales( LOCALE_ENUMPROCEX proc, DWORD flags, LPARAM lparam,
+                                        BOOL unicode, BOOL ex, DWORD reserved )
+{
+    TRACE( "(%p, 0x%08lx, %Ix, %d, %d, 0x%08lx)\n", proc, flags, lparam, unicode, ex, reserved );
+    if (!proc)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (ex)
+        return EnumSystemLocalesEx( proc, flags, lparam, NULL );
+    if (unicode)
+        return EnumSystemLocalesW( (LOCALE_ENUMPROCW)proc, flags );
+    return EnumSystemLocalesA( (LOCALE_ENUMPROCA)proc, flags );
+}
+
+
+/***********************************************************************
+ *	NlsDispatchAnsiEnumProc   (kernelbase.@)
+ */
+BOOL WINAPI NlsDispatchAnsiEnumProc( LCID lcid, void *proc, DWORD flags, LPCWSTR str1,
+                                     LPCWSTR str2, DWORD param1, DWORD param2, LPARAM lparam,
+                                     DWORD kind )
+{
+    char buf1[256], buf2[256];
+    UINT cp = get_lcid_codepage( lcid, flags );
+
+    TRACE( "(0x%04lx, %p, 0x%08lx, %s, %s, %lu, %lu, %Ix, %lu)\n",
+           lcid, proc, flags, debugstr_w(str1), debugstr_w(str2), param1, param2, lparam, kind );
+
+    if (!proc) return FALSE;
+    if (str1) WideCharToMultiByte( cp, 0, str1, -1, buf1, sizeof(buf1), NULL, NULL );
+    else buf1[0] = 0;
+    if (str2) WideCharToMultiByte( cp, 0, str2, -1, buf2, sizeof(buf2), NULL, NULL );
+    else buf2[0] = 0;
+
+    return ((BOOL (CALLBACK *)(LPSTR))proc)( buf1 );
+}
+
+
+/***********************************************************************
+ *	GetDurationFormatEx   (kernelbase.@)
+ */
+INT WINAPI GetDurationFormatEx( LPCWSTR locale_name, DWORD flags, const SYSTEMTIME *duration,
+                                ULONGLONG ull_duration, LPCWSTR format, LPWSTR out, INT out_len )
+{
+    ULONGLONG total_sec, hours, mins, secs;
+    WCHAR buf[64];
+    INT needed;
+
+    TRACE( "(%s, 0x%08lx, %p, %I64u, %s, %p, %d)\n",
+           debugstr_w(locale_name), flags, duration, ull_duration, debugstr_w(format), out, out_len );
+
+    if ((duration && ull_duration) || out_len < 0 || (out_len && !out))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+
+    if (duration)
+    {
+        hours = duration->wHour;
+        mins = duration->wMinute;
+        secs = duration->wSecond;
+    }
+    else
+    {
+        total_sec = ull_duration / 10000000ULL;
+        hours = total_sec / 3600;
+        mins = (total_sec % 3600) / 60;
+        secs = total_sec % 60;
+    }
+
+    swprintf( buf, ARRAY_SIZE(buf), L"%I64u:%02I64u:%02I64u", hours, mins, secs );
+    needed = wcslen( buf ) + 1;
+    if (!out_len) return needed;
+    if (out_len < needed)
+    {
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return 0;
+    }
+    memcpy( out, buf, needed * sizeof(WCHAR) );
+    return needed;
+}
+
+
+typedef BOOL (CALLBACK *GEO_ENUMNAMEPROC_LOCAL)(PWSTR, LPARAM);
+
+/***********************************************************************
+ *	EnumSystemGeoNames   (kernelbase.@)
+ */
+BOOL WINAPI EnumSystemGeoNames( GEOCLASS geo_class, GEO_ENUMNAMEPROC_LOCAL proc, LPARAM data )
+{
+    static const WCHAR *const common_geos[] = { L"US", L"GB", L"DE", L"FR", L"JP", L"CN", L"CA", L"AU" };
+    unsigned int i;
+
+    TRACE( "(%lu, %p, %Ix)\n", geo_class, proc, data );
+
+    if (!proc || (geo_class != GEOCLASS_NATION && geo_class != GEOCLASS_ALL))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    for (i = 0; i < ARRAY_SIZE(common_geos); i++)
+    {
+        if (!proc( (PWSTR)common_geos[i], data )) break;
+    }
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *	GetStringScripts   (kernelbase.@)
+ */
+INT WINAPI GetStringScripts( DWORD flags, LPCWSTR str, INT len, LPWSTR scripts, INT scripts_len )
+{
+    static const WCHAR latn[] = L"Latn;";
+    INT needed = ARRAY_SIZE(latn);
+
+    TRACE( "(0x%08lx, %s, %d, %p, %d)\n", flags, debugstr_w(str), len, scripts, scripts_len );
+
+    if (!str || scripts_len < 0 || (scripts_len && !scripts))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (!scripts_len) return needed;
+    if (scripts_len < needed)
+    {
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return 0;
+    }
+    memcpy( scripts, latn, needed * sizeof(WCHAR) );
+    return needed;
+}
+
+
+/***********************************************************************
+ *	VerifyScripts   (kernelbase.@)
+ */
+BOOL WINAPI VerifyScripts( DWORD flags, LPCWSTR locale_scripts, INT locale_len,
+                           LPCWSTR test_scripts, INT test_len )
+{
+    TRACE( "(0x%08lx, %s, %d, %s, %d)\n",
+           flags, debugstr_w(locale_scripts), locale_len, debugstr_w(test_scripts), test_len );
+
+    if (!locale_scripts || !test_scripts)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *	RestoreThreadPreferredUILanguages   (kernelbase.@)
+ */
+void WINAPI RestoreThreadPreferredUILanguages( HANDLE prev )
+{
+    TRACE( "(%p)\n", prev );
+}
+
+
+/***********************************************************************
+ *	SetThreadPreferredUILanguages2   (kernelbase.@)
+ */
+BOOL WINAPI SetThreadPreferredUILanguages2( ULONG flags, PCZZWSTR languages, PULONG num_langs,
+                                            HANDLE *prev_snapshot )
+{
+    TRACE( "(0x%08lx, %p, %p, %p)\n", flags, languages, num_langs, prev_snapshot );
+    if (prev_snapshot) *prev_snapshot = NULL;
+    return SetThreadPreferredUILanguages( flags, languages, num_langs );
+}

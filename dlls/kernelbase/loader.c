@@ -1196,6 +1196,8 @@ void WINAPI DECLSPEC_HOTPATCH AddRefActCtx( HANDLE context )
 }
 
 
+NTSYSAPI NTSTATUS WINAPI __wine_create_activation_context( struct _ACTIVATION_CONTEXT **, const void * );
+
 /***********************************************************************
  *          CreateActCtxW    (kernelbase.@)
  */
@@ -1205,7 +1207,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateActCtxW( PCACTCTXW ctx )
 
     TRACE( "%p %08lx\n", ctx, ctx ? ctx->dwFlags : 0 );
 
-    if (!set_ntstatus( RtlCreateActivationContext( &context, ctx ))) return INVALID_HANDLE_VALUE;
+    if (!set_ntstatus( __wine_create_activation_context( &context, ctx ))) return INVALID_HANDLE_VALUE;
     return context;
 }
 
@@ -1295,4 +1297,113 @@ void WINAPI DECLSPEC_HOTPATCH ReleaseActCtx( HANDLE context )
 BOOL WINAPI DECLSPEC_HOTPATCH ZombifyActCtx( HANDLE context )
 {
     return set_ntstatus( RtlZombifyActivationContext( context ));
+}
+
+
+/***********************************************************************
+ *          BaseDllMapResourceIdW    (kernelbase.@)
+ */
+ULONG_PTR WINAPI BaseDllMapResourceIdW( LPCWSTR name )
+{
+    ULONG id;
+    WCHAR *copy;
+    UNICODE_STRING us;
+    SIZE_T len;
+
+    TRACE( "(%s)\n", debugstr_w(name) );
+
+    if (IS_INTRESOURCE( name )) return (ULONG_PTR)name;
+
+    if (name[0] == '#')
+    {
+        RtlInitUnicodeString( &us, name + 1 );
+        if (RtlUnicodeStringToInteger( &us, 10, &id ) || (id & ~0xffff))
+        {
+            SetLastError( ERROR_INVALID_PARAMETER );
+            return (ULONG_PTR)-1;
+        }
+        return id;
+    }
+
+    len = (wcslen( name ) + 1) * sizeof(WCHAR);
+    if (!(copy = RtlAllocateHeap( GetProcessHeap(), 0, len )))
+    {
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return (ULONG_PTR)-1;
+    }
+    memcpy( copy, name, len );
+    for (id = 0; copy[id]; id++)
+        copy[id] = RtlUpcaseUnicodeChar( copy[id] );
+    return (ULONG_PTR)copy;
+}
+
+
+/***********************************************************************
+ *          BaseDllFreeResourceId    (kernelbase.@)
+ */
+void WINAPI BaseDllFreeResourceId( ULONG_PTR id )
+{
+    TRACE( "(%Ix)\n", id );
+
+    if (!IS_INTRESOURCE( id ) && id != (ULONG_PTR)-1)
+        RtlFreeHeap( GetProcessHeap(), 0, (void *)id );
+}
+
+
+/***********************************************************************
+ *          EnumResourceNamesA    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH EnumResourceNamesA( HMODULE module, LPCSTR type, ENUMRESNAMEPROCA func, LONG_PTR lparam )
+{
+    return EnumResourceNamesExA( module, type, func, lparam, 0, 0 );
+}
+
+
+/***********************************************************************
+ *          GetProcAddressForCaller    (kernelbase.@)
+ */
+FARPROC WINAPI GetProcAddressForCaller( HMODULE module, LPCSTR proc_name, PVOID caller )
+{
+    TRACE( "(%p, %s, %p)\n", module, debugstr_a(proc_name), caller );
+    return GetProcAddress( module, proc_name );
+}
+
+
+/***********************************************************************
+ *          QueryOptionalDelayLoadedAPI    (kernelbase.@)
+ */
+BOOL WINAPI QueryOptionalDelayLoadedAPI( HMODULE parent_module, LPCSTR dll_name, LPCSTR proc_name, DWORD reserved )
+{
+    HMODULE mod;
+    FARPROC proc;
+
+    TRACE( "(%p, %s, %s, 0x%08lx)\n", parent_module, debugstr_a(dll_name), debugstr_a(proc_name), reserved );
+
+    if (!dll_name || !proc_name || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    mod = GetModuleHandleA( dll_name );
+    if (!mod)
+    {
+        mod = LoadLibraryExA( dll_name, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS );
+        if (!mod) return FALSE;
+        proc = GetProcAddress( mod, proc_name );
+        FreeLibrary( mod );
+        return proc != NULL;
+    }
+    return GetProcAddress( mod, proc_name ) != NULL;
+}
+
+
+/***********************************************************************
+ *          ResolveDelayLoadsFromDll    (kernelbase.@)
+ */
+NTSTATUS WINAPI ResolveDelayLoadsFromDll( PVOID parent_base, LPCSTR target_dll_name, ULONG flags )
+{
+    TRACE( "(%p, %s, 0x%08lx)\n", parent_base, debugstr_a(target_dll_name), flags );
+    if (!parent_base || !target_dll_name) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
 }

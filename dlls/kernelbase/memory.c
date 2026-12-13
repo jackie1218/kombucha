@@ -2050,3 +2050,512 @@ UINT WINAPI GetSystemFirmwareTable( DWORD provider, DWORD id, void *buffer, DWOR
 
     return get_firmware_table( provider, SystemFirmwareTable_Get, id, buffer, size );
 }
+
+/***********************************************************************
+ *           GlobalLock   (kernelbase.@)
+ */
+LPVOID WINAPI DECLSPEC_HOTPATCH GlobalLock( HGLOBAL handle )
+{
+    return LocalLock( handle );
+}
+
+/***********************************************************************
+ *           GlobalUnlock   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH GlobalUnlock( HGLOBAL handle )
+{
+    return LocalUnlock( handle );
+}
+
+/***********************************************************************
+ *           GlobalReAlloc   (kernelbase.@)
+ */
+HGLOBAL WINAPI DECLSPEC_HOTPATCH GlobalReAlloc( HGLOBAL handle, SIZE_T size, UINT flags )
+{
+    struct mem_entry *mem;
+    HGLOBAL ret = LocalReAlloc( handle, size, flags );
+
+    if ((mem = unsafe_mem_from_HLOCAL( ret )) && (flags & GMEM_DDESHARE))
+        mem->flags |= MEM_FLAG_DDESHARE;
+    return ret;
+}
+
+/***********************************************************************
+ *           LocalSize   (kernelbase.@)
+ */
+SIZE_T WINAPI DECLSPEC_HOTPATCH LocalSize( HLOCAL handle )
+{
+    HANDLE heap = GetProcessHeap();
+    struct mem_entry *mem;
+    SIZE_T ret = 0;
+    void *ptr;
+
+    if (!handle)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return 0;
+    }
+    if ((ptr = unsafe_ptr_from_HLOCAL( handle )))
+    {
+        ret = HeapSize( heap, 0, ptr );
+        if (ret == (SIZE_T)-1)
+        {
+            SetLastError( ERROR_INVALID_HANDLE );
+            return 0;
+        }
+        return ret;
+    }
+    RtlLockHeap( heap );
+    if ((mem = unsafe_mem_from_HLOCAL( handle )))
+    {
+        if (mem->ptr) ret = HeapSize( heap, HEAP_NO_SERIALIZE, mem->ptr );
+        if (ret == (SIZE_T)-1) ret = 0;
+    }
+    else SetLastError( ERROR_INVALID_HANDLE );
+    RtlUnlockHeap( heap );
+    return ret;
+}
+
+/***********************************************************************
+ *           GlobalSize   (kernelbase.@)
+ */
+SIZE_T WINAPI DECLSPEC_HOTPATCH GlobalSize( HGLOBAL handle )
+{
+    return LocalSize( handle );
+}
+
+/***********************************************************************
+ *           GlobalFlags   (kernelbase.@)
+ */
+UINT WINAPI DECLSPEC_HOTPATCH GlobalFlags( HGLOBAL handle )
+{
+    HANDLE heap = GetProcessHeap();
+    struct mem_entry *mem;
+    UINT ret = GMEM_INVALID_HANDLE;
+
+    if (!handle)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return GMEM_INVALID_HANDLE;
+    }
+    if (unsafe_ptr_from_HLOCAL( handle ))
+        return 0;
+
+    RtlLockHeap( heap );
+    if ((mem = unsafe_mem_from_HLOCAL( handle )))
+    {
+        ret = mem->lock;
+        if (mem->flags & MEM_FLAG_DISCARDABLE) ret |= GMEM_DISCARDABLE;
+        if (mem->flags & MEM_FLAG_DISCARDED) ret |= GMEM_DISCARDED;
+        if (mem->flags & MEM_FLAG_DDESHARE) ret |= GMEM_DDESHARE;
+    }
+    else SetLastError( ERROR_INVALID_HANDLE );
+    RtlUnlockHeap( heap );
+    return ret;
+}
+
+/***********************************************************************
+ *           LocalFlags   (kernelbase.@)
+ */
+UINT WINAPI DECLSPEC_HOTPATCH LocalFlags( HLOCAL handle )
+{
+    UINT flags = GlobalFlags( handle );
+    return (flags == GMEM_INVALID_HANDLE) ? LMEM_INVALID_HANDLE : (flags & ~GMEM_DDESHARE);
+}
+
+/***********************************************************************
+ *           GlobalHandle   (kernelbase.@)
+ */
+HGLOBAL WINAPI DECLSPEC_HOTPATCH GlobalHandle( LPCVOID ptr )
+{
+    HANDLE heap = GetProcessHeap();
+    void *user_val = NULL;
+    ULONG flags = 0;
+
+    if (!ptr)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return NULL;
+    }
+    if (RtlGetUserInfoHeap( heap, 0, (void *)ptr, &user_val, &flags ) && user_val)
+        return user_val;
+    return (HGLOBAL)ptr;
+}
+
+/***********************************************************************
+ *           MapViewOfFile3FromApp   (kernelbase.@)
+ */
+PVOID WINAPI DECLSPEC_HOTPATCH MapViewOfFile3FromApp( HANDLE mapping, HANDLE process, PVOID base,
+                                                      ULONG64 offset, SIZE_T view_size,
+                                                      ULONG alloc_type, ULONG protect,
+                                                      MEM_EXTENDED_PARAMETER *params, ULONG count )
+{
+    return MapViewOfFile3( mapping, process, base, offset, view_size, alloc_type, protect, params, count );
+}
+
+/***********************************************************************
+ *           MapViewOfFileNuma2   (kernelbase.@)
+ */
+PVOID WINAPI DECLSPEC_HOTPATCH MapViewOfFileNuma2( HANDLE mapping, HANDLE process, ULONG64 offset,
+                                                   PVOID base, SIZE_T view_size, ULONG alloc_type,
+                                                   ULONG protect, ULONG node )
+{
+    MEM_EXTENDED_PARAMETER param;
+
+    if (node != (ULONG)-1) /* NUMA_NO_PREFERRED_NODE */
+    {
+        memset( &param, 0, sizeof(param) );
+        param.Type = MemExtendedParameterNumaNode;
+        param.ULong = node;
+        return MapViewOfFile3( mapping, process, base, offset, view_size, alloc_type, protect, &param, 1 );
+    }
+    return MapViewOfFile3( mapping, process, base, offset, view_size, alloc_type, protect, NULL, 0 );
+}
+
+/***********************************************************************
+ *           AllocateUserPhysicalPages2   (kernelbase.@)
+ */
+BOOL WINAPI AllocateUserPhysicalPages2( HANDLE process, PULONG_PTR num_pages, PULONG_PTR page_array,
+                                        MEM_EXTENDED_PARAMETER *params, ULONG count )
+{
+    TRACE( "(%p, %p, %p, %p, %lu)\n", process, num_pages, page_array, params, count );
+    return AllocateUserPhysicalPages( process, num_pages, page_array );
+}
+
+/***********************************************************************
+ *           VirtualUnlockEx   (kernelbase.@)
+ */
+BOOL WINAPI VirtualUnlockEx( HANDLE process, LPVOID addr, SIZE_T size )
+{
+    TRACE( "(%p, %p, %Iu)\n", process, addr, size );
+    return set_ntstatus( NtUnlockVirtualMemory( process, &addr, &size, 1 ));
+}
+
+/***********************************************************************
+ *           GetMemoryErrorHandlingCapabilities   (kernelbase.@)
+ */
+BOOL WINAPI GetMemoryErrorHandlingCapabilities( PULONG caps )
+{
+    TRACE( "(%p)\n", caps );
+    if (!caps)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *caps = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           RegisterBadMemoryNotification   (kernelbase.@)
+ */
+PVOID WINAPI RegisterBadMemoryNotification( void (CALLBACK *callback)(void) )
+{
+    TRACE( "(%p)\n", callback );
+    if (!callback)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+    return (PVOID)callback;
+}
+
+/***********************************************************************
+ *           UnregisterBadMemoryNotification   (kernelbase.@)
+ */
+BOOL WINAPI UnregisterBadMemoryNotification( PVOID handle )
+{
+    TRACE( "(%p)\n", handle );
+    if (!handle)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetMemoryNumaClosestInitiatorNode   (kernelbase.@)
+ */
+NTSTATUS WINAPI GetMemoryNumaClosestInitiatorNode( ULONG node, PULONG initiator )
+{
+    TRACE( "(%lu, %p)\n", node, initiator );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *           GetMemoryNumaPerformanceInformation   (kernelbase.@)
+ */
+NTSTATUS WINAPI GetMemoryNumaPerformanceInformation( ULONG node, ULONG initiator, void *info )
+{
+    TRACE( "(%lu, %lu, %p)\n", node, initiator, info );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *           OpenDedicatedMemoryPartition   (kernelbase.@)
+ */
+HANDLE WINAPI OpenDedicatedMemoryPartition( HANDLE partition, ULONG64 type_id, ACCESS_MASK access, BOOL inherit )
+{
+    TRACE( "(%p, %I64u, 0x%08lx, %d)\n", partition, type_id, access, inherit );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return NULL;
+}
+
+/***********************************************************************
+ *           QueryPartitionInformation   (kernelbase.@)
+ */
+BOOL WINAPI QueryPartitionInformation( HANDLE partition, ULONG info_class, PVOID info, ULONG len )
+{
+    TRACE( "(%p, %lu, %p, %lu)\n", partition, info_class, info, len );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           CreateEnclave   (kernelbase.@)
+ */
+LPVOID WINAPI CreateEnclave( HANDLE process, LPVOID addr, SIZE_T size, SIZE_T initial_commit,
+                             DWORD type, LPCVOID info, DWORD info_len, LPDWORD error )
+{
+    TRACE( "(%p, %p, %Iu, %Iu, %lu, %p, %lu, %p)\n",
+           process, addr, size, initial_commit, type, info, info_len, error );
+    if (error) *error = 0;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return NULL;
+}
+
+/***********************************************************************
+ *           InitializeEnclave   (kernelbase.@)
+ */
+BOOL WINAPI InitializeEnclave( HANDLE process, LPVOID base, LPCVOID info, DWORD info_len, LPDWORD error )
+{
+    TRACE( "(%p, %p, %p, %lu, %p)\n", process, base, info, info_len, error );
+    if (error) *error = 0;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           LoadEnclaveData   (kernelbase.@)
+ */
+BOOL WINAPI LoadEnclaveData( HANDLE process, LPVOID base, LPCVOID buffer, SIZE_T size, DWORD protect,
+                             LPCVOID page_info, DWORD page_info_len, PSIZE_T written, LPDWORD error )
+{
+    TRACE( "(%p, %p, %p, %Iu, 0x%08lx, %p, %lu, %p, %p)\n",
+           process, base, buffer, size, protect, page_info, page_info_len, written, error );
+    if (written) *written = 0;
+    if (error) *error = 0;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           LoadEnclaveImageW   (kernelbase.@)
+ */
+BOOL WINAPI LoadEnclaveImageW( LPVOID base, LPCWSTR image_name )
+{
+    TRACE( "(%p, %s)\n", base, debugstr_w(image_name) );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           LoadEnclaveImageA   (kernelbase.@)
+ */
+BOOL WINAPI LoadEnclaveImageA( LPVOID base, LPCSTR image_name )
+{
+    TRACE( "(%p, %s)\n", base, debugstr_a(image_name) );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+typedef LPVOID (WINAPI *LPENCLAVE_ROUTINE_LOCAL)(LPVOID);
+
+/***********************************************************************
+ *           CallEnclave   (kernelbase.@)
+ */
+BOOL WINAPI CallEnclave( LPENCLAVE_ROUTINE_LOCAL routine, LPVOID param, BOOL wait, LPVOID *ret )
+{
+    TRACE( "(%p, %p, %d, %p)\n", routine, param, wait, ret );
+    if (ret) *ret = NULL;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           DeleteEnclave   (kernelbase.@)
+ */
+BOOL WINAPI DeleteEnclave( LPVOID addr )
+{
+    TRACE( "(%p)\n", addr );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           TerminateEnclave   (kernelbase.@)
+ */
+BOOL WINAPI TerminateEnclave( LPVOID addr, BOOL wait )
+{
+    TRACE( "(%p, %d)\n", addr, wait );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           EnableProcessOptionalXStateFeatures   (kernelbase.@)
+ */
+BOOL WINAPI EnableProcessOptionalXStateFeatures( DWORD64 features )
+{
+    TRACE( "(%I64x)\n", features );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetThreadEnabledXStateFeatures   (kernelbase.@)
+ */
+DWORD64 WINAPI GetThreadEnabledXStateFeatures( void )
+{
+    return GetEnabledXStateFeatures();
+}
+
+/***********************************************************************
+ *           GetProcessorSystemCycleTime   (kernelbase.@)
+ */
+BOOL WINAPI GetProcessorSystemCycleTime( USHORT group, ULONG64 *buffer, PDWORD ret_len )
+{
+    SYSTEM_INFO si;
+    DWORD needed, i;
+
+    TRACE( "(%u, %p, %p)\n", group, buffer, ret_len );
+
+    if (!ret_len)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (group != 0)
+    {
+        *ret_len = 0;
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    GetSystemInfo( &si );
+    needed = si.dwNumberOfProcessors * sizeof(ULONG64);
+    if (!buffer || *ret_len < needed)
+    {
+        *ret_len = needed;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    for (i = 0; i < si.dwNumberOfProcessors; i++)
+        buffer[i] = 0;
+    *ret_len = needed;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetNumaNodeProcessorMask2   (kernelbase.@)
+ */
+BOOL WINAPI GetNumaNodeProcessorMask2( USHORT node, PGROUP_AFFINITY masks, USHORT count, PUSHORT req_count )
+{
+    GROUP_AFFINITY aff;
+
+    TRACE( "(%u, %p, %u, %p)\n", node, masks, count, req_count );
+
+    if (!req_count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!GetNumaNodeProcessorMaskEx( node, &aff )) return FALSE;
+    *req_count = 1;
+    if (!masks || count < 1)
+    {
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    masks[0] = aff;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetProcessDefaultCpuSets   (kernelbase.@)
+ */
+BOOL WINAPI GetProcessDefaultCpuSets( HANDLE process, PULONG ids, ULONG count, PULONG req_count )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", process, ids, count, req_count );
+    if (!req_count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *req_count = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetProcessDefaultCpuSetMasks   (kernelbase.@)
+ */
+BOOL WINAPI GetProcessDefaultCpuSetMasks( HANDLE process, PGROUP_AFFINITY masks, USHORT count, PUSHORT req_count )
+{
+    TRACE( "(%p, %p, %u, %p)\n", process, masks, count, req_count );
+    if (!req_count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *req_count = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetProcessDefaultCpuSetMasks   (kernelbase.@)
+ */
+BOOL WINAPI SetProcessDefaultCpuSetMasks( HANDLE process, PGROUP_AFFINITY masks, USHORT count )
+{
+    TRACE( "(%p, %p, %u)\n", process, masks, count );
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetThreadSelectedCpuSets   (kernelbase.@)
+ */
+BOOL WINAPI GetThreadSelectedCpuSets( HANDLE thread, PULONG ids, ULONG count, PULONG req_count )
+{
+    TRACE( "(%p, %p, %lu, %p)\n", thread, ids, count, req_count );
+    if (!req_count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *req_count = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetThreadSelectedCpuSetMasks   (kernelbase.@)
+ */
+BOOL WINAPI GetThreadSelectedCpuSetMasks( HANDLE thread, PGROUP_AFFINITY masks, USHORT count, PUSHORT req_count )
+{
+    TRACE( "(%p, %p, %u, %p)\n", thread, masks, count, req_count );
+    if (!req_count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *req_count = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetThreadSelectedCpuSetMasks   (kernelbase.@)
+ */
+BOOL WINAPI SetThreadSelectedCpuSetMasks( HANDLE thread, PGROUP_AFFINITY masks, USHORT count )
+{
+    TRACE( "(%p, %p, %u)\n", thread, masks, count );
+    return TRUE;
+}

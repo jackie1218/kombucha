@@ -1026,3 +1026,144 @@ BOOL WINAPI UmsThreadYield(void *param)
     SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
     return FALSE;
 }
+
+BOOL WINAPI ExitVDM(BOOL is_wow, ULONG i_wow_task)
+{
+    TRACE("(%d, %lu)\n", is_wow, i_wow_task);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI GetNextVDMCommand(void *vdm_info)
+{
+    TRACE("(%p)\n", vdm_info);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+DWORD WINAPI GetVDMCurrentDirectories(ULONG len, LPSTR buf)
+{
+    TRACE("(%lu, %p)\n", len, buf);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+BOOL WINAPI SetVDMCurrentDirectories(ULONG len, LPSTR buf)
+{
+    TRACE("(%lu, %p)\n", len, buf);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+void WINAPI RegisterWowBaseHandlers(void *handlers)
+{
+    TRACE("(%p)\n", handlers);
+}
+
+BOOL WINAPI RegisterWowExec(HANDLE hwnd)
+{
+    TRACE("(%p)\n", hwnd);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI VDMOperationStarted(BOOL is_wow)
+{
+    TRACE("(%d)\n", is_wow);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+
+/***********************************************************************
+ *           CreateJobSet   (KERNEL32.@)
+ */
+BOOL WINAPI CreateJobSet(ULONG num_jobs, void *user_job_set, ULONG flags)
+{
+    TRACE("(%lu, %p, 0x%08lx)\n", num_jobs, user_job_set, flags);
+    if (!user_job_set && num_jobs)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           FreeMemoryJobObject   (KERNEL32.@)
+ */
+void WINAPI FreeMemoryJobObject(void *buffer)
+{
+    HeapFree(GetProcessHeap(), 0, buffer);
+}
+
+/***********************************************************************
+ *           QueryIoRateControlInformationJobObject   (KERNEL32.@)
+ */
+DWORD WINAPI QueryIoRateControlInformationJobObject(HANDLE job, PCWSTR volume_name,
+                                                    void **info_blocks, ULONG *info_block_count)
+{
+    TRACE("(%p, %s, %p, %p)\n", job, debugstr_w(volume_name), info_blocks, info_block_count);
+    if (!info_blocks || !info_block_count) return ERROR_INVALID_PARAMETER;
+    *info_blocks = NULL;
+    *info_block_count = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           SetIoRateControlInformationJobObject   (KERNEL32.@)
+ */
+DWORD WINAPI SetIoRateControlInformationJobObject(HANDLE job, void *info)
+{
+    TRACE("(%p, %p)\n", job, info);
+    if (!info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+static ULONG complus_package_status;
+
+/***********************************************************************
+ *           GetComPlusPackageInstallStatus   (KERNEL32.@)
+ */
+ULONG WINAPI GetComPlusPackageInstallStatus(void)
+{
+    return complus_package_status;
+}
+
+/***********************************************************************
+ *           SetComPlusPackageInstallStatus   (KERNEL32.@)
+ */
+BOOL WINAPI SetComPlusPackageInstallStatus(ULONG flags)
+{
+    complus_package_status = flags;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           UnregisterApplicationRecoveryCallback   (KERNEL32.@)
+ */
+HRESULT WINAPI UnregisterApplicationRecoveryCallback(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+/***********************************************************************
+ *           CheckElevationEnabled   (KERNEL32.@)
+ */
+DWORD WINAPI CheckElevationEnabled(BOOL *enabled)
+{
+    TRACE("(%p)\n", enabled);
+    if (!enabled) return ERROR_INVALID_PARAMETER;
+    *enabled = FALSE;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           BaseIsDosApplication   (KERNEL32.@)
+ */
+ULONG WINAPI BaseIsDosApplication(PUNICODE_STRING path, NTSTATUS status)
+{
+    TRACE("(%p, 0x%08lx)\n", path, status);
+    return 0;
+}

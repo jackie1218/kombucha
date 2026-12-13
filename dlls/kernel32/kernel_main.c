@@ -223,3 +223,14 @@ HANDLE WINAPI CreateBoundaryDescriptorA(LPCSTR name, ULONG flags)
     FIXME("%s, %#lx - stub\n", debugstr_a(name), flags);
     return NULL;
 }
+
+
+/***********************************************************************
+ *           BaseSetLastNTError   (KERNEL32.@)
+ */
+DWORD WINAPI BaseSetLastNTError(NTSTATUS status)
+{
+    DWORD err = RtlNtStatusToDosError(status);
+    SetLastError(err);
+    return err;
+}

@@ -1814,3 +1814,135 @@ cleanup:
     HeapFree( GetProcessHeap(), 0, dynamic_buffer );
     return set_ntstatus( status );
 }
+
+
+/***********************************************************************
+ *         RegisterApplicationRestart   (kernelbase.@)
+ */
+HRESULT WINAPI RegisterApplicationRestart( LPCWSTR cmdline, DWORD flags )
+{
+    TRACE( "(%s, 0x%08lx)\n", debugstr_w(cmdline), flags );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         UnregisterApplicationRestart   (kernelbase.@)
+ */
+HRESULT WINAPI UnregisterApplicationRestart( void )
+{
+    TRACE( "()\n" );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         GetApplicationRecoveryCallback   (kernelbase.@)
+ */
+HRESULT WINAPI GetApplicationRecoveryCallback( HANDLE process, void **callback, void **param,
+                                               DWORD *ping_interval, DWORD *flags )
+{
+    TRACE( "(%p, %p, %p, %p, %p)\n", process, callback, param, ping_interval, flags );
+    if (!process || !callback) return E_INVALIDARG;
+    *callback = NULL;
+    if (param) *param = NULL;
+    if (ping_interval) *ping_interval = 0;
+    if (flags) *flags = 0;
+    return S_FALSE;
+}
+
+/***********************************************************************
+ *         WerRegisterAdditionalProcess   (kernelbase.@)
+ */
+HRESULT WINAPI WerRegisterAdditionalProcess( DWORD pid, DWORD capture_extra_tid )
+{
+    TRACE( "(%lu, %lu)\n", pid, capture_extra_tid );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         WerUnregisterAdditionalProcess   (kernelbase.@)
+ */
+HRESULT WINAPI WerUnregisterAdditionalProcess( DWORD pid )
+{
+    TRACE( "(%lu)\n", pid );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         WerRegisterAppLocalDump   (kernelbase.@)
+ */
+HRESULT WINAPI WerRegisterAppLocalDump( LPCWSTR local_path )
+{
+    TRACE( "(%s)\n", debugstr_w(local_path) );
+    if (!local_path || !*local_path) return E_INVALIDARG;
+    return S_OK;
+}
+
+/***********************************************************************
+ *         WerUnregisterAppLocalDump   (kernelbase.@)
+ */
+HRESULT WINAPI WerUnregisterAppLocalDump( void )
+{
+    TRACE( "()\n" );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         WerRegisterExcludedMemoryBlock   (kernelbase.@)
+ */
+HRESULT WINAPI WerRegisterExcludedMemoryBlock( const void *addr, DWORD size )
+{
+    TRACE( "(%p, %lu)\n", addr, size );
+    if (!addr || !size) return E_INVALIDARG;
+    return S_OK;
+}
+
+/***********************************************************************
+ *         WerUnregisterExcludedMemoryBlock   (kernelbase.@)
+ */
+HRESULT WINAPI WerUnregisterExcludedMemoryBlock( const void *addr )
+{
+    TRACE( "(%p)\n", addr );
+    if (!addr) return E_INVALIDARG;
+    return S_OK;
+}
+
+/***********************************************************************
+ *         WerSetMaxProcessHoldMilliseconds   (kernelbase.@)
+ */
+HRESULT WINAPI WerSetMaxProcessHoldMilliseconds( DWORD ms )
+{
+    TRACE( "(%lu)\n", ms );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         EncodeRemotePointer   (kernelbase.@)
+ */
+HRESULT WINAPI EncodeRemotePointer( HANDLE process, PVOID ptr, PVOID *encoded )
+{
+    TRACE( "(%p, %p, %p)\n", process, ptr, encoded );
+    if (!encoded) return E_INVALIDARG;
+    if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
+    {
+        *encoded = EncodePointer( ptr );
+        return S_OK;
+    }
+    *encoded = ptr;
+    return S_OK;
+}
+
+/***********************************************************************
+ *         DecodeRemotePointer   (kernelbase.@)
+ */
+HRESULT WINAPI DecodeRemotePointer( HANDLE process, PVOID ptr, PVOID *decoded )
+{
+    TRACE( "(%p, %p, %p)\n", process, ptr, decoded );
+    if (!decoded) return E_INVALIDARG;
+    if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
+    {
+        *decoded = DecodePointer( ptr );
+        return S_OK;
+    }
+    *decoded = ptr;
+    return S_OK;
+}
