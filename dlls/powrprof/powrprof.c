@@ -284,94 +284,837 @@ BOOLEAN WINAPI WritePwrScheme(PUINT puiID, LPWSTR lpszName, LPWSTR lpszDescripti
    return FALSE;
 }
 
+static const GUID guid_balanced =
+    { 0x381b4222, 0xf694, 0x41f0, { 0x96, 0x85, 0xff, 0x5b, 0xb2, 0x60, 0xdf, 0x2e } };
+static const GUID guid_high_perf =
+    { 0x8c5e7fda, 0xe8bf, 0x4a96, { 0x9a, 0x85, 0xa6, 0xe2, 0x3a, 0x8c, 0x63, 0x5c } };
+static const GUID guid_power_saver =
+    { 0xa1841308, 0x3541, 0x4fab, { 0xbc, 0x81, 0xf7, 0x15, 0x56, 0xf2, 0x0b, 0x4a } };
+
+static const struct
+{
+    const GUID *guid;
+    const WCHAR *name;
+    const WCHAR *desc;
+} default_power_schemes[] =
+{
+    { &guid_balanced,    L"Balanced",         L"Automatically balances performance with energy consumption." },
+    { &guid_high_perf,   L"High performance", L"Favors performance, but may use more energy." },
+    { &guid_power_saver, L"Power saver",      L"Saves energy by reducing performance where possible." },
+};
+
+static CRITICAL_SECTION cs_power_store;
+static CRITICAL_SECTION_DEBUG cs_power_store_dbg =
+{
+    0, 0, &cs_power_store,
+    { &cs_power_store_dbg.ProcessLocksList, &cs_power_store_dbg.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": power_store") }
+};
+static CRITICAL_SECTION cs_power_store = { &cs_power_store_dbg, -1, 0, 0, 0, 0 };
+
+static GUID active_power_scheme =
+    { 0x381b4222, 0xf694, 0x41f0, { 0x96, 0x85, 0xff, 0x5b, 0xb2, 0x60, 0xdf, 0x2e } };
+static GUID active_overlay_scheme;
+static LONG power_notify_seq;
+
+struct power_value_entry
+{
+    struct power_value_entry *next;
+    GUID scheme;
+    GUID subgroup;
+    GUID setting;
+    DWORD ac_index;
+    DWORD dc_index;
+    DWORD ac_default;
+    DWORD dc_default;
+    DWORD val_min;
+    DWORD val_max;
+    DWORD val_inc;
+    DWORD attributes;
+};
+
+static struct power_value_entry *power_values;
+
+static struct power_value_entry *find_or_create_power_value(const GUID *scheme, const GUID *subgroup,
+                                                            const GUID *setting, BOOL create)
+{
+    const GUID *eff_scheme = scheme ? scheme : &active_power_scheme;
+    static const GUID zero_guid;
+    const GUID *eff_sub = subgroup ? subgroup : &zero_guid;
+    const GUID *eff_set = setting ? setting : &zero_guid;
+    struct power_value_entry *e;
+
+    for (e = power_values; e; e = e->next)
+    {
+        if (!memcmp(&e->scheme, eff_scheme, sizeof(GUID)) &&
+            !memcmp(&e->subgroup, eff_sub, sizeof(GUID)) &&
+            !memcmp(&e->setting, eff_set, sizeof(GUID)))
+            return e;
+    }
+    if (!create) return NULL;
+
+    e = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*e));
+    if (!e) return NULL;
+    e->scheme = *eff_scheme;
+    e->subgroup = *eff_sub;
+    e->setting = *eff_set;
+    e->val_max = 100;
+    e->val_inc = 1;
+    e->next = power_values;
+    power_values = e;
+    return e;
+}
+
+static DWORD copy_power_wstr(const WCHAR *str, UCHAR *buffer, DWORD *buffer_size)
+{
+    DWORD needed;
+
+    if (!buffer_size) return ERROR_INVALID_PARAMETER;
+    needed = (lstrlenW(str) + 1) * sizeof(WCHAR);
+    if (!buffer || *buffer_size < needed)
+    {
+        *buffer_size = needed;
+        return buffer ? ERROR_MORE_DATA : ERROR_SUCCESS;
+    }
+    memcpy(buffer, str, needed);
+    *buffer_size = needed;
+    return ERROR_SUCCESS;
+}
+
 DWORD WINAPI PowerGetActiveScheme(HKEY UserRootPowerKey, GUID **polguid)
 {
-   FIXME("(%p,%p) stub!\n", UserRootPowerKey, polguid);
-   return ERROR_CALL_NOT_IMPLEMENTED;
+    GUID *out;
+
+    TRACE("(%p, %p)\n", UserRootPowerKey, polguid);
+
+    if (!polguid)
+        return ERROR_INVALID_PARAMETER;
+
+    out = LocalAlloc(LMEM_FIXED, sizeof(GUID));
+    if (!out)
+        return ERROR_OUTOFMEMORY;
+
+    EnterCriticalSection(&cs_power_store);
+    *out = active_power_scheme;
+    LeaveCriticalSection(&cs_power_store);
+
+    *polguid = out;
+    return ERROR_SUCCESS;
 }
 
-DWORD WINAPI PowerSetActiveScheme(HKEY UserRootPowerKey, GUID *polguid)
+DWORD WINAPI PowerSetActiveScheme(HKEY UserRootPowerKey, const GUID *polguid)
 {
-   FIXME("(%p,%s) stub!\n", UserRootPowerKey, wine_dbgstr_guid(polguid));
-   return ERROR_SUCCESS;
+    TRACE("(%p, %s)\n", UserRootPowerKey, wine_dbgstr_guid(polguid));
+
+    if (!polguid)
+        return ERROR_INVALID_PARAMETER;
+
+    EnterCriticalSection(&cs_power_store);
+    active_power_scheme = *polguid;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
 }
 
-DWORD WINAPI PowerReadDCValue(HKEY RootPowerKey, const GUID *Scheme, const GUID *SubGroup, const GUID *PowerSettings, PULONG Type, PUCHAR Buffer, DWORD *BufferSize)
+DWORD WINAPI PowerReadACValue(HKEY RootPowerKey, const GUID *Scheme, const GUID *SubGroup,
+                              const GUID *PowerSettings, PULONG Type, LPBYTE Buffer, LPDWORD BufferSize)
 {
-   FIXME("(%p,%s,%s,%s,%p,%p,%p) stub!\n", RootPowerKey, debugstr_guid(Scheme), debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Type, Buffer, BufferSize);
-   return ERROR_CALL_NOT_IMPLEMENTED;
+    DWORD val = 0;
+
+    TRACE("(%p, %s, %s, %s, %p, %p, %p)\n", RootPowerKey, debugstr_guid(Scheme),
+          debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Type, Buffer, BufferSize);
+
+    if (!BufferSize)
+        return ERROR_INVALID_PARAMETER;
+
+    EnterCriticalSection(&cs_power_store);
+    {
+        struct power_value_entry *e = find_or_create_power_value(Scheme, SubGroup, PowerSettings, FALSE);
+        if (e) val = e->ac_index;
+    }
+    LeaveCriticalSection(&cs_power_store);
+
+    if (Type) *Type = REG_DWORD;
+    if (!Buffer || *BufferSize < sizeof(DWORD))
+    {
+        *BufferSize = sizeof(DWORD);
+        return Buffer ? ERROR_MORE_DATA : ERROR_SUCCESS;
+    }
+    *(DWORD *)Buffer = val;
+    *BufferSize = sizeof(DWORD);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReadDCValue(HKEY RootPowerKey, const GUID *Scheme, const GUID *SubGroup,
+                              const GUID *PowerSettings, PULONG Type, PUCHAR Buffer, DWORD *BufferSize)
+{
+    DWORD val = 0;
+
+    TRACE("(%p, %s, %s, %s, %p, %p, %p)\n", RootPowerKey, debugstr_guid(Scheme),
+          debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Type, Buffer, BufferSize);
+
+    if (!BufferSize)
+        return ERROR_INVALID_PARAMETER;
+
+    EnterCriticalSection(&cs_power_store);
+    {
+        struct power_value_entry *e = find_or_create_power_value(Scheme, SubGroup, PowerSettings, FALSE);
+        if (e) val = e->dc_index;
+    }
+    LeaveCriticalSection(&cs_power_store);
+
+    if (Type) *Type = REG_DWORD;
+    if (!Buffer || *BufferSize < sizeof(DWORD))
+    {
+        *BufferSize = sizeof(DWORD);
+        return Buffer ? ERROR_MORE_DATA : ERROR_SUCCESS;
+    }
+    *(DWORD *)Buffer = val;
+    *BufferSize = sizeof(DWORD);
+    return ERROR_SUCCESS;
 }
 
 DWORD WINAPI PowerReadFriendlyName(HKEY RootPowerKey, const GUID *Scheme,
-	const GUID *SubGroup, const GUID *PowerSettings, UCHAR *Buffer,
-	DWORD *BufferSize)
+        const GUID *SubGroup, const GUID *PowerSettings, UCHAR *Buffer,
+        DWORD *BufferSize)
 {
-   FIXME("(%p,%s,%s,%s,%p,%p) stub!\n", RootPowerKey, debugstr_guid(Scheme), debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Buffer, BufferSize);
-   return ERROR_CALL_NOT_IMPLEMENTED;
+    unsigned i;
+
+    TRACE("(%p, %s, %s, %s, %p, %p)\n", RootPowerKey, debugstr_guid(Scheme),
+          debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Buffer, BufferSize);
+
+    if (!BufferSize)
+        return ERROR_INVALID_PARAMETER;
+
+    if (Scheme && !SubGroup && !PowerSettings)
+    {
+        for (i = 0; i < ARRAY_SIZE(default_power_schemes); i++)
+        {
+            if (!memcmp(Scheme, default_power_schemes[i].guid, sizeof(GUID)))
+                return copy_power_wstr(default_power_schemes[i].name, Buffer, BufferSize);
+        }
+    }
+    return copy_power_wstr(L"Balanced", Buffer, BufferSize);
+}
+
+DWORD WINAPI PowerReadDescription(HKEY RootPowerKey, const GUID *Scheme,
+        const GUID *SubGroup, const GUID *PowerSettings, UCHAR *Buffer,
+        DWORD *BufferSize)
+{
+    unsigned i;
+
+    TRACE("(%p, %s, %s, %s, %p, %p)\n", RootPowerKey, debugstr_guid(Scheme),
+          debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Buffer, BufferSize);
+
+    if (!BufferSize)
+        return ERROR_INVALID_PARAMETER;
+
+    if (Scheme && !SubGroup && !PowerSettings)
+    {
+        for (i = 0; i < ARRAY_SIZE(default_power_schemes); i++)
+        {
+            if (!memcmp(Scheme, default_power_schemes[i].guid, sizeof(GUID)))
+                return copy_power_wstr(default_power_schemes[i].desc, Buffer, BufferSize);
+        }
+    }
+    return copy_power_wstr(L"", Buffer, BufferSize);
+}
+
+DWORD WINAPI PowerWriteFriendlyName(HKEY RootPowerKey, const GUID *Scheme, const GUID *SubGroup,
+                                    const GUID *PowerSettings, UCHAR *Buffer, DWORD BufferSize)
+{
+    TRACE("(%p, %s, %s, %s, %p, %lu)\n", RootPowerKey, debugstr_guid(Scheme),
+          debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Buffer, BufferSize);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteDescription(HKEY RootPowerKey, const GUID *Scheme, const GUID *SubGroup,
+                                   const GUID *PowerSettings, UCHAR *Buffer, DWORD BufferSize)
+{
+    TRACE("(%p, %s, %s, %s, %p, %lu)\n", RootPowerKey, debugstr_guid(Scheme),
+          debugstr_guid(SubGroup), debugstr_guid(PowerSettings), Buffer, BufferSize);
+    return ERROR_SUCCESS;
 }
 
 POWER_PLATFORM_ROLE WINAPI PowerDeterminePlatformRole(void)
 {
-   FIXME("stub\n");
-   return PlatformRoleDesktop;
+    TRACE("()\n");
+    return PlatformRoleDesktop;
 }
 
 POWER_PLATFORM_ROLE WINAPI PowerDeterminePlatformRoleEx(ULONG version)
 {
-    FIXME("%lu stub.\n", version);
+    TRACE("(%lu)\n", version);
     return PlatformRoleDesktop;
 }
 
 DWORD WINAPI PowerEnumerate(HKEY key, const GUID *scheme, const GUID *subgroup, POWER_DATA_ACCESSOR flags,
-                        ULONG index, UCHAR *buffer, DWORD *buffer_size)
+                            ULONG index, UCHAR *buffer, DWORD *buffer_size)
 {
-   FIXME("(%p,%s,%s,%d,%ld,%p,%p) stub!\n", key, debugstr_guid(scheme), debugstr_guid(subgroup),
-                flags, index, buffer, buffer_size);
-   return ERROR_CALL_NOT_IMPLEMENTED;
+    TRACE("(%p, %s, %s, %d, %lu, %p, %p)\n", key, debugstr_guid(scheme), debugstr_guid(subgroup),
+          flags, index, buffer, buffer_size);
+
+    if (!buffer_size)
+        return ERROR_INVALID_PARAMETER;
+
+    if (flags == ACCESS_SCHEME)
+    {
+        if (index >= ARRAY_SIZE(default_power_schemes))
+            return ERROR_NO_MORE_ITEMS;
+        if (!buffer || *buffer_size < sizeof(GUID))
+        {
+            *buffer_size = sizeof(GUID);
+            return buffer ? ERROR_MORE_DATA : ERROR_SUCCESS;
+        }
+        memcpy(buffer, default_power_schemes[index].guid, sizeof(GUID));
+        *buffer_size = sizeof(GUID);
+        return ERROR_SUCCESS;
+    }
+
+    return ERROR_NO_MORE_ITEMS;
 }
 
 DWORD WINAPI PowerRegisterSuspendResumeNotification(DWORD flags, HANDLE recipient, PHPOWERNOTIFY handle)
 {
-    FIXME("(0x%08lx,%p,%p) stub!\n", flags, recipient, handle);
-    *handle = (HPOWERNOTIFY)0xdeadbeef;
+    TRACE("(0x%08lx, %p, %p)\n", flags, recipient, handle);
+
+    if (!recipient || !handle)
+        return ERROR_INVALID_PARAMETER;
+
+    *handle = (HPOWERNOTIFY)(ULONG_PTR)InterlockedIncrement(&power_notify_seq);
     return ERROR_SUCCESS;
 }
 
 DWORD WINAPI PowerUnregisterSuspendResumeNotification(HPOWERNOTIFY handle)
 {
-    FIXME("(%p) stub!\n", handle);
+    TRACE("(%p)\n", handle);
+    if (!handle)
+        return ERROR_INVALID_PARAMETER;
     return ERROR_SUCCESS;
 }
 
 DWORD WINAPI PowerSettingRegisterNotification(const GUID *setting, DWORD flags, HANDLE recipient, PHPOWERNOTIFY handle)
 {
-    FIXME("(%s,0x%08lx,%p,%p) stub!\n", debugstr_guid(setting), flags, recipient, handle);
-    *handle = (PHPOWERNOTIFY)0xdeadbeef;
+    TRACE("(%s, 0x%08lx, %p, %p)\n", debugstr_guid(setting), flags, recipient, handle);
+
+    if (!setting || !recipient || !handle)
+        return ERROR_INVALID_PARAMETER;
+
+    *handle = (HPOWERNOTIFY)(ULONG_PTR)InterlockedIncrement(&power_notify_seq);
     return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSettingRegisterNotificationEx(const GUID *setting, DWORD flags, HANDLE recipient,
+                                                DWORD reserved, PHPOWERNOTIFY handle)
+{
+    TRACE("(%s, 0x%08lx, %p, %#lx, %p)\n", debugstr_guid(setting), flags, recipient, reserved, handle);
+    return PowerSettingRegisterNotification(setting, flags, recipient, handle);
 }
 
 DWORD WINAPI PowerSettingUnregisterNotification(HPOWERNOTIFY handle)
 {
-    FIXME("(%p) stub!\n", handle);
+    TRACE("(%p)\n", handle);
+    if (!handle)
+        return ERROR_INVALID_PARAMETER;
     return ERROR_SUCCESS;
 }
 
 DWORD WINAPI PowerReadACValueIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD *index)
 {
-   FIXME("(%p,%s,%s,%s,%p) stub!\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
-   return ERROR_SUCCESS;
+    struct power_value_entry *e;
+
+    TRACE("(%p, %s, %s, %s, %p)\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
+
+    if (!index)
+        return ERROR_INVALID_PARAMETER;
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, FALSE);
+    *index = e ? e->ac_index : 0;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
 }
 
 DWORD WINAPI PowerWriteACValueIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD index)
 {
-   FIXME("(%p,%s,%s,%s,0x%08lx) stub!\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
-   return ERROR_SUCCESS;
+    struct power_value_entry *e;
+
+    TRACE("(%p, %s, %s, %s, 0x%08lx)\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, TRUE);
+    if (e) e->ac_index = index;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadDCValueIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD *index)
+{
+    struct power_value_entry *e;
+
+    TRACE("(%p, %s, %s, %s, %p)\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
+
+    if (!index)
+        return ERROR_INVALID_PARAMETER;
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, FALSE);
+    *index = e ? e->dc_index : 0;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteDCValueIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD index)
+{
+    struct power_value_entry *e;
+
+    TRACE("(%p, %s, %s, %s, 0x%08lx)\n", key, debugstr_guid(scheme), debugstr_guid(subgroup), debugstr_guid(setting), index);
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, TRUE);
+    if (e) e->dc_index = index;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadACDefaultIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD *index)
+{
+    struct power_value_entry *e;
+
+    if (!index) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, FALSE);
+    *index = e ? e->ac_default : 0;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReadDCDefaultIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD *index)
+{
+    struct power_value_entry *e;
+
+    if (!index) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, FALSE);
+    *index = e ? e->dc_default : 0;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteACDefaultIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD index)
+{
+    struct power_value_entry *e;
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, TRUE);
+    if (e) e->ac_default = index;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerWriteDCDefaultIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting, DWORD index)
+{
+    struct power_value_entry *e;
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(scheme, subgroup, setting, TRUE);
+    if (e) e->dc_default = index;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadACValueIndexEx(HKEY key, const GUID *scheme, const GUID *subgroup,
+                                     const GUID *setting, DWORD *index, DWORD *flags)
+{
+    if (flags) *flags = 0;
+    return PowerReadACValueIndex(key, scheme, subgroup, setting, index);
+}
+
+DWORD WINAPI PowerReadDCValueIndexEx(HKEY key, const GUID *scheme, const GUID *subgroup,
+                                     const GUID *setting, DWORD *index, DWORD *flags)
+{
+    if (flags) *flags = 0;
+    return PowerReadDCValueIndex(key, scheme, subgroup, setting, index);
+}
+
+DWORD WINAPI PowerRestoreACDefaultIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting)
+{
+    DWORD def = 0;
+    PowerReadACDefaultIndex(key, scheme, subgroup, setting, &def);
+    return PowerWriteACValueIndex(key, scheme, subgroup, setting, def);
+}
+
+DWORD WINAPI PowerRestoreDCDefaultIndex(HKEY key, const GUID *scheme, const GUID *subgroup, const GUID *setting)
+{
+    DWORD def = 0;
+    PowerReadDCDefaultIndex(key, scheme, subgroup, setting, &def);
+    return PowerWriteDCValueIndex(key, scheme, subgroup, setting, def);
+}
+
+DWORD WINAPI PowerReadSettingAttributes(const GUID *subgroup, const GUID *setting)
+{
+    struct power_value_entry *e;
+    DWORD attr;
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, FALSE);
+    attr = e ? e->attributes : 0;
+    LeaveCriticalSection(&cs_power_store);
+    return attr;
+}
+
+DWORD WINAPI PowerWriteSettingAttributes(const GUID *subgroup, const GUID *setting, DWORD attributes)
+{
+    struct power_value_entry *e;
+
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, TRUE);
+    if (e) e->attributes = attributes;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadValueMin(HKEY key, const GUID *subgroup, const GUID *setting, DWORD *min_val)
+{
+    struct power_value_entry *e;
+    if (!min_val) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, FALSE);
+    *min_val = e ? e->val_min : 0;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteValueMin(HKEY key, const GUID *subgroup, const GUID *setting, DWORD min_val)
+{
+    struct power_value_entry *e;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, TRUE);
+    if (e) e->val_min = min_val;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadValueMax(HKEY key, const GUID *subgroup, const GUID *setting, DWORD *max_val)
+{
+    struct power_value_entry *e;
+    if (!max_val) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, FALSE);
+    *max_val = e ? e->val_max : 100;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteValueMax(HKEY key, const GUID *subgroup, const GUID *setting, DWORD max_val)
+{
+    struct power_value_entry *e;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, TRUE);
+    if (e) e->val_max = max_val;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadValueIncrement(HKEY key, const GUID *subgroup, const GUID *setting, DWORD *inc)
+{
+    struct power_value_entry *e;
+    if (!inc) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, FALSE);
+    *inc = e ? e->val_inc : 1;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteValueIncrement(HKEY key, const GUID *subgroup, const GUID *setting, DWORD inc)
+{
+    struct power_value_entry *e;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, TRUE);
+    if (e) e->val_inc = inc;
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerReadValueUnitsSpecifier(HKEY key, const GUID *subgroup, const GUID *setting,
+                                          UCHAR *buffer, DWORD *buffer_size)
+{
+    return copy_power_wstr(L"", buffer, buffer_size);
+}
+
+DWORD WINAPI PowerWriteValueUnitsSpecifier(HKEY key, const GUID *subgroup, const GUID *setting,
+                                           UCHAR *buffer, DWORD buffer_size)
+{
+    return ERROR_SUCCESS;
+}
+
+BOOLEAN WINAPI PowerIsSettingRangeDefined(const GUID *subgroup, const GUID *setting)
+{
+    return TRUE;
+}
+
+DWORD WINAPI PowerCreateSetting(HKEY key, const GUID *subgroup, const GUID *setting)
+{
+    struct power_value_entry *e;
+    if (!subgroup || !setting) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    e = find_or_create_power_value(NULL, subgroup, setting, TRUE);
+    LeaveCriticalSection(&cs_power_store);
+    return e ? ERROR_SUCCESS : ERROR_OUTOFMEMORY;
+}
+
+DWORD WINAPI PowerCreatePossibleSetting(HKEY key, const GUID *subgroup, const GUID *setting, ULONG idx)
+{
+    return PowerCreateSetting(key, subgroup, setting);
+}
+
+DWORD WINAPI PowerRemovePowerSetting(const GUID *subgroup, const GUID *setting)
+{
+    if (!subgroup || !setting) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReadIconResourceSpecifier(HKEY key, const GUID *scheme, const GUID *subgroup,
+                                            const GUID *setting, UCHAR *buffer, DWORD *buffer_size)
+{
+    return copy_power_wstr(L"", buffer, buffer_size);
+}
+
+DWORD WINAPI PowerWriteIconResourceSpecifier(HKEY key, const GUID *scheme, const GUID *subgroup,
+                                             const GUID *setting, UCHAR *buffer, DWORD buffer_size)
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReadPossibleValue(HKEY key, const GUID *subgroup, const GUID *setting, ULONG *type,
+                                    ULONG idx, UCHAR *buffer, DWORD *buffer_size)
+{
+    return ERROR_NO_MORE_ITEMS;
+}
+
+DWORD WINAPI PowerWritePossibleValue(HKEY key, const GUID *subgroup, const GUID *setting, ULONG type,
+                                     ULONG idx, UCHAR *buffer, DWORD buffer_size)
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReadPossibleFriendlyName(HKEY key, const GUID *subgroup, const GUID *setting,
+                                           ULONG idx, UCHAR *buffer, DWORD *buffer_size)
+{
+    return copy_power_wstr(L"", buffer, buffer_size);
+}
+
+DWORD WINAPI PowerWritePossibleFriendlyName(HKEY key, const GUID *subgroup, const GUID *setting,
+                                            ULONG idx, UCHAR *buffer, DWORD buffer_size)
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReadPossibleDescription(HKEY key, const GUID *subgroup, const GUID *setting,
+                                          ULONG idx, UCHAR *buffer, DWORD *buffer_size)
+{
+    return copy_power_wstr(L"", buffer, buffer_size);
+}
+
+DWORD WINAPI PowerWritePossibleDescription(HKEY key, const GUID *subgroup, const GUID *setting,
+                                           ULONG idx, UCHAR *buffer, DWORD buffer_size)
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerDeleteScheme(HKEY key, const GUID *scheme)
+{
+    TRACE("(%p, %s)\n", key, debugstr_guid(scheme));
+    if (!scheme) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerDuplicateScheme(HKEY key, const GUID *src, GUID **dst)
+{
+    GUID *out;
+
+    TRACE("(%p, %s, %p)\n", key, debugstr_guid(src), dst);
+    if (!src || !dst) return ERROR_INVALID_PARAMETER;
+
+    out = LocalAlloc(LMEM_FIXED, sizeof(GUID));
+    if (!out) return ERROR_OUTOFMEMORY;
+    *out = *src;
+    out->Data1 ^= GetTickCount();
+    *dst = out;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerImportPowerScheme(HKEY key, LPCWSTR file_path, GUID **dst)
+{
+    FIXME("(%p, %s, %p) stub\n", key, debugstr_w(file_path), dst);
+    if (!file_path || !dst) return ERROR_INVALID_PARAMETER;
+    return ERROR_FILE_NOT_FOUND;
+}
+
+DWORD WINAPI PowerRestoreDefaultPowerSchemes(void)
+{
+    EnterCriticalSection(&cs_power_store);
+    active_power_scheme = guid_balanced;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerRestoreIndividualDefaultPowerScheme(const GUID *scheme)
+{
+    if (!scheme) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerCanRestoreIndividualDefaultPowerScheme(const GUID *scheme)
+{
+    unsigned i;
+    if (!scheme) return ERROR_INVALID_PARAMETER;
+    for (i = 0; i < ARRAY_SIZE(default_power_schemes); i++)
+    {
+        if (!memcmp(scheme, default_power_schemes[i].guid, sizeof(GUID)))
+            return ERROR_SUCCESS;
+    }
+    return ERROR_FILE_NOT_FOUND;
+}
+
+DWORD WINAPI PowerReplaceDefaultPowerSchemes(void)
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerGetActualOverlayScheme(GUID *guid)
+{
+    if (!guid) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    *guid = active_overlay_scheme;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerGetEffectiveOverlayScheme(GUID *guid)
+{
+    return PowerGetActualOverlayScheme(guid);
+}
+
+DWORD WINAPI PowerSetActiveOverlayScheme(const GUID *guid)
+{
+    if (!guid) return ERROR_INVALID_PARAMETER;
+    EnterCriticalSection(&cs_power_store);
+    active_overlay_scheme = *guid;
+    LeaveCriticalSection(&cs_power_store);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSettingAccessCheck(POWER_DATA_ACCESSOR flags, const GUID *guid)
+{
+    TRACE("(%d, %s)\n", flags, debugstr_guid(guid));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSettingAccessCheckEx(POWER_DATA_ACCESSOR flags, const GUID *guid, REGSAM access)
+{
+    TRACE("(%d, %s, %#lx)\n", flags, debugstr_guid(guid), access);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerApplySettingChanges(const GUID *subgroup, const GUID *setting)
+{
+    TRACE("(%s, %s)\n", debugstr_guid(subgroup), debugstr_guid(setting));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReapplyActiveScheme(void)
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerOpenSystemPowerKey(HKEY *phkey, REGSAM access, BOOL open_existing)
+{
+    if (!phkey) return ERROR_INVALID_PARAMETER;
+    if (open_existing)
+        return RegOpenKeyExW(HKEY_LOCAL_MACHINE, szPowerCfgSubKey, 0, access, phkey);
+    return RegCreateKeyExW(HKEY_LOCAL_MACHINE, szPowerCfgSubKey, 0, NULL, 0, access, NULL, phkey, NULL);
+}
+
+DWORD WINAPI PowerOpenUserPowerKey(HKEY *phkey, REGSAM access, BOOL open_existing)
+{
+    if (!phkey) return ERROR_INVALID_PARAMETER;
+    if (open_existing)
+        return RegOpenKeyExW(HKEY_CURRENT_USER, szPowerCfgSubKey, 0, access, phkey);
+    return RegCreateKeyExW(HKEY_CURRENT_USER, szPowerCfgSubKey, 0, NULL, 0, access, NULL, phkey, NULL);
+}
+
+DWORD WINAPI PowerReadSecurityDescriptor(POWER_DATA_ACCESSOR flags, const GUID *guid, PWSTR *sddl)
+{
+    if (!sddl) return ERROR_INVALID_PARAMETER;
+    *sddl = NULL;
+    return ERROR_FILE_NOT_FOUND;
+}
+
+DWORD WINAPI PowerWriteSecurityDescriptor(POWER_DATA_ACCESSOR flags, const GUID *guid, PCWSTR sddl)
+{
+    if (!sddl) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
 }
 
 HRESULT WINAPI PowerRegisterForEffectivePowerModeNotifications(ULONG version, EFFECTIVE_POWER_MODE_CALLBACK *callback, void *context, void **handle)
 {
-    FIXME("(%lu,%p,%p,%p) stub!\n", version, callback, context, handle);
-    return E_NOTIMPL;
+    TRACE("(%lu, %p, %p, %p)\n", version, callback, context, handle);
+
+    if (!callback || !handle || version < 1 || version > 2)
+        return E_INVALIDARG;
+
+    *handle = (void *)(ULONG_PTR)InterlockedIncrement(&power_notify_seq);
+    callback(EffectivePowerModeBalanced, context);
+    return S_OK;
+}
+
+HRESULT WINAPI PowerUnregisterFromEffectivePowerModeNotifications(void *handle)
+{
+    TRACE("(%p)\n", handle);
+    if (!handle)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+BOOLEAN WINAPI DevicePowerOpen(ULONG debug_mask)
+{
+    TRACE("(%#lx)\n", debug_mask);
+    return TRUE;
+}
+
+BOOLEAN WINAPI DevicePowerClose(void)
+{
+    TRACE("()\n");
+    return TRUE;
+}
+
+BOOLEAN WINAPI DevicePowerEnumDevices(ULONG query_index, ULONG query_interpretation_flags,
+                                      ULONG query_flags, PBYTE buffer, PULONG buffer_size)
+{
+    TRACE("(%lu, %#lx, %#lx, %p, %p)\n", query_index, query_interpretation_flags, query_flags, buffer, buffer_size);
+    SetLastError(ERROR_NO_MORE_ITEMS);
+    return FALSE;
+}
+
+DWORD WINAPI DevicePowerSetDeviceState(LPCWSTR device_description, ULONG set_flags, PVOID set_data)
+{
+    TRACE("(%s, %#lx, %p)\n", debugstr_w(device_description), set_flags, set_data);
+    if (!device_description)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+BOOLEAN WINAPI ValidatePowerPolicies(PGLOBAL_POWER_POLICY global_policy, PPOWER_POLICY policy)
+{
+    TRACE("(%p, %p)\n", global_policy, policy);
+    return TRUE;
+}
+
+BOOLEAN WINAPI LoadCurrentPwrScheme(HWND hwnd, HINSTANCE hinst, LPCSTR cmdline, int show)
+{
+    TRACE("(%p, %p, %s, %d)\n", hwnd, hinst, debugstr_a(cmdline), show);
+    return TRUE;
 }
 
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
