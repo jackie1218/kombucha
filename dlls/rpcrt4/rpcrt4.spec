@@ -21,76 +21,76 @@
 @ stdcall I_RpcAllocate(long)
 @ stdcall I_RpcAsyncAbortCall(ptr long)
 @ stdcall I_RpcAsyncSetHandle(ptr ptr)
-@ stub I_RpcBCacheAllocate
-@ stub I_RpcBCacheFree
+@ stdcall I_RpcBCacheAllocate(long)
+@ stdcall I_RpcBCacheFree(ptr)
 @ stdcall I_RpcBindingCopy(ptr ptr) RpcBindingCopy
 @ stub I_RpcBindingInqConnId
 @ stub I_RpcBindingInqDynamicEndPoint
 @ stub I_RpcBindingInqDynamicEndPointA
 @ stub I_RpcBindingInqDynamicEndPointW
 @ stdcall I_RpcBindingInqLocalClientPID(ptr ptr)
-@ stub I_RpcBindingInqSecurityContext
+@ stdcall I_RpcBindingInqSecurityContext(ptr ptr)
 @ stdcall I_RpcBindingInqTransportType(ptr ptr)
-@ stub I_RpcBindingInqWireIdForSnego
+@ stdcall I_RpcBindingInqWireIdForSnego(ptr ptr)
 @ stdcall I_RpcBindingIsClientLocal(ptr ptr)
 # 9x version of I_RpcBindingSetAsync has 3 arguments, not 2
 @ stdcall I_RpcBindingSetAsync(ptr ptr)
-@ stub I_RpcBindingToStaticStringBindingW
-@ stub I_RpcClearMutex
+@ stdcall I_RpcBindingToStaticStringBindingW(ptr ptr)
+@ stdcall I_RpcClearMutex(ptr)
 @ stub I_RpcConnectionInqSockBuffSize
 @ stub I_RpcConnectionSetSockBuffSize
-@ stub I_RpcDeleteMutex
-@ stub I_RpcEnableWmiTrace
+@ stdcall I_RpcDeleteMutex(ptr)
+@ stdcall I_RpcEnableWmiTrace(long ptr)
 @ stdcall I_RpcExceptionFilter(long) RpcExceptionFilter
 @ stdcall I_RpcFree(ptr)
 @ stdcall I_RpcFreeBuffer(ptr)
-@ stub I_RpcFreePipeBuffer
+@ stdcall I_RpcFreePipeBuffer(ptr)
 @ stdcall I_RpcGetBuffer(ptr)
-@ stub I_RpcGetBufferWithObject
+@ stdcall I_RpcGetBufferWithObject(ptr ptr)
 @ stdcall I_RpcGetCurrentCallHandle()
 @ stdcall I_RpcGetExtendedError()
-@ stub I_RpcIfInqTransferSyntaxes
-@ stub I_RpcLogEvent
+@ stdcall I_RpcIfInqTransferSyntaxes(ptr ptr long ptr)
+@ stdcall I_RpcLogEvent(long long ptr ptr ptr long long)
 @ stdcall I_RpcMapWin32Status(long)
 @ stdcall I_RpcNegotiateTransferSyntax(ptr)
-@ stub I_RpcNsBindingSetEntryName
-@ stub I_RpcNsBindingSetEntryNameA
-@ stub I_RpcNsBindingSetEntryNameW
-@ stub I_RpcNsInterfaceExported
-@ stub I_RpcNsInterfaceUnexported
-@ stub I_RpcParseSecurity
-@ stub I_RpcPauseExecution
+@ stdcall I_RpcNsBindingSetEntryName(ptr long wstr) I_RpcNsBindingSetEntryNameW
+@ stdcall I_RpcNsBindingSetEntryNameA(ptr long str)
+@ stdcall I_RpcNsBindingSetEntryNameW(ptr long wstr)
+@ stdcall I_RpcNsInterfaceExported(long ptr ptr)
+@ stdcall I_RpcNsInterfaceUnexported(long ptr ptr)
+@ stdcall I_RpcParseSecurity(wstr ptr)
+@ stdcall I_RpcPauseExecution(long)
 @ stub I_RpcProxyNewConnection
-@ stub I_RpcReallocPipeBuffer
+@ stdcall I_RpcReallocPipeBuffer(ptr long)
 @ stdcall I_RpcReceive(ptr long)
-@ stub I_RpcRequestMutex
+@ stdcall I_RpcRequestMutex(ptr)
 @ stdcall I_RpcSend(ptr)
 @ stdcall I_RpcSendReceive(ptr)
-@ stub I_RpcServerAllocateIpPort
-@ stub I_RpcServerInqAddressChangeFn
-@ stub I_RpcServerInqLocalConnAddress
-@ stub I_RpcServerInqTransportType
-@ stub I_RpcServerRegisterForwardFunction
-@ stub I_RpcServerSetAddressChangeFn
+@ stdcall I_RpcServerAllocateIpPort(long ptr)
+@ stdcall I_RpcServerInqAddressChangeFn()
+@ stdcall I_RpcServerInqLocalConnAddress(ptr ptr ptr ptr)
+@ stdcall I_RpcServerInqTransportType(ptr)
+@ stdcall I_RpcServerRegisterForwardFunction(ptr)
+@ stdcall I_RpcServerSetAddressChangeFn(ptr)
 @ stdcall I_RpcServerStartListening(ptr)
 @ stdcall I_RpcServerStopListening()
-@ stub I_RpcServerUseProtseq2A
-@ stub I_RpcServerUseProtseq2W
-@ stub I_RpcServerUseProtseqEp2A
-@ stub I_RpcServerUseProtseqEp2W
+@ stdcall I_RpcServerUseProtseq2A(str str long ptr ptr)
+@ stdcall I_RpcServerUseProtseq2W(wstr wstr long ptr ptr)
+@ stdcall I_RpcServerUseProtseqEp2A(str str long str ptr ptr)
+@ stdcall I_RpcServerUseProtseqEp2W(wstr wstr long wstr ptr ptr)
 @ stub I_RpcSetAsyncHandle
-@ stub I_RpcSsDontSerializeContext
-@ stub I_RpcSystemFunction001
-@ stub I_RpcTransConnectionAllocatePacket
-@ stub I_RpcTransConnectionFreePacket
-@ stub I_RpcTransConnectionReallocPacket
-@ stub I_RpcTransDatagramAllocate2
-@ stub I_RpcTransDatagramAllocate
-@ stub I_RpcTransDatagramFree
-@ stub I_RpcTransGetThreadEvent
-@ stub I_RpcTransIoCancelled
-@ stub I_RpcTransServerNewConnection
-@ stub I_RpcTurnOnEEInfoPropagation
+@ stdcall I_RpcSsDontSerializeContext()
+@ stdcall I_RpcSystemFunction001(ptr ptr ptr)
+@ stdcall I_RpcTransConnectionAllocatePacket(ptr long)
+@ stdcall I_RpcTransConnectionFreePacket(ptr ptr)
+@ stdcall I_RpcTransConnectionReallocPacket(ptr ptr long long)
+@ stdcall I_RpcTransDatagramAllocate2(ptr ptr ptr ptr)
+@ stdcall I_RpcTransDatagramAllocate(ptr ptr ptr ptr)
+@ stdcall I_RpcTransDatagramFree(ptr ptr)
+@ stdcall I_RpcTransGetThreadEvent()
+@ stdcall I_RpcTransIoCancelled(ptr ptr)
+@ stdcall I_RpcTransServerNewConnection(ptr)
+@ stdcall I_RpcTurnOnEEInfoPropagation()
 @ stdcall I_RpcWindowProc(ptr long long long)
 @ stdcall I_UuidCreate(ptr)
 @ stub MIDL_wchar_strcpy
@@ -103,7 +103,7 @@
 @ stdcall MesEncodeIncrementalHandleCreate(ptr ptr ptr ptr)
 @ stdcall MesHandleFree(ptr)
 @ stdcall MesIncrementalHandleReset(ptr ptr ptr ptr ptr long)
-@ stub MesInqProcEncodingId
+@ stdcall MesInqProcEncodingId(ptr ptr ptr)
 @ stdcall NDRCContextBinding(ptr)
 @ stdcall NDRCContextMarshall(ptr ptr)
 @ stdcall NDRCContextUnmarshall(ptr ptr ptr long)
@@ -131,7 +131,7 @@
 @ varargs -arch=win64 NdrClientCall3(ptr long ptr)
 @ stdcall NdrClientContextMarshall(ptr ptr long)
 @ stdcall NdrClientContextUnmarshall(ptr ptr ptr)
-@ stub NdrClientInitialize
+@ stdcall NdrClientInitialize(ptr ptr ptr long)
 @ stdcall NdrClientInitializeNew(ptr ptr ptr long)
 @ stdcall NdrComplexArrayBufferSize(ptr ptr ptr)
 @ stdcall NdrComplexArrayFree(ptr ptr ptr)
@@ -174,8 +174,8 @@
 @ stdcall NdrCorrelationFree(ptr)
 @ stdcall NdrCorrelationInitialize(ptr ptr long long)
 @ stdcall NdrCorrelationPass(ptr)
-@ stub NdrDcomAsyncClientCall
-@ stub NdrDcomAsyncStubCall
+@ varargs NdrDcomAsyncClientCall(ptr ptr)
+@ stdcall NdrDcomAsyncStubCall(ptr ptr ptr ptr)
 @ stdcall NdrDllCanUnloadNow(ptr)
 @ stdcall NdrDllGetClassObject(ptr ptr ptr ptr ptr ptr)
 @ stdcall NdrDllRegisterProxy(long ptr ptr)
@@ -198,13 +198,13 @@
 @ stdcall NdrFullPointerXlatFree(ptr)
 @ stdcall NdrFullPointerXlatInit(long long) 
 @ stdcall NdrGetBuffer(ptr long ptr)
-@ stub NdrGetDcomProtocolVersion
+@ stdcall NdrGetDcomProtocolVersion(ptr ptr)
 @ stub NdrGetPartialBuffer
 @ stub NdrGetPipeBuffer
-@ stub NdrGetSimpleTypeBufferAlignment
-@ stub NdrGetSimpleTypeBufferSize
-@ stub NdrGetSimpleTypeMemorySize
-@ stub NdrGetTypeFlags
+@ stdcall NdrGetSimpleTypeBufferAlignment(long)
+@ stdcall NdrGetSimpleTypeBufferSize(long)
+@ stdcall NdrGetSimpleTypeMemorySize(long)
+@ stdcall NdrGetTypeFlags(long)
 @ stdcall NdrGetUserMarshalInfo(ptr long ptr)
 @ stub NdrHardStructBufferSize #(ptr ptr ptr)
 @ stub NdrHardStructFree #(ptr ptr ptr)
@@ -219,17 +219,17 @@
 @ stub NdrIsAppDoneWithPipes
 @ stdcall NdrMapCommAndFaultStatus(ptr ptr ptr long)
 @ stub NdrMarkNextActivePipe
-@ stub NdrMesProcEncodeDecode2
+@ varargs NdrMesProcEncodeDecode2(ptr ptr ptr)
 @ varargs NdrMesProcEncodeDecode(ptr ptr ptr)
-@ stub NdrMesSimpleTypeAlignSize
-@ stub NdrMesSimpleTypeDecode
-@ stub NdrMesSimpleTypeEncode
-@ stub NdrMesTypeAlignSize2
-@ stub NdrMesTypeAlignSize
+@ stdcall NdrMesSimpleTypeAlignSize(ptr)
+@ stdcall NdrMesSimpleTypeDecode(ptr ptr long)
+@ stdcall NdrMesSimpleTypeEncode(ptr ptr ptr long)
+@ stdcall NdrMesTypeAlignSize2(ptr ptr ptr ptr ptr)
+@ stdcall NdrMesTypeAlignSize(ptr ptr ptr ptr)
 @ stdcall NdrMesTypeDecode2(ptr ptr ptr ptr ptr)
-@ stub NdrMesTypeDecode
+@ stdcall NdrMesTypeDecode(ptr ptr ptr ptr)
 @ stdcall NdrMesTypeEncode2(ptr ptr ptr ptr ptr)
-@ stub NdrMesTypeEncode
+@ stdcall NdrMesTypeEncode(ptr ptr ptr ptr)
 @ stdcall NdrMesTypeFree2(ptr ptr ptr ptr ptr)
 @ stdcall NdrNonConformantStringBufferSize(ptr ptr ptr)
 @ stdcall NdrNonConformantStringMarshall(ptr ptr ptr)
@@ -240,15 +240,15 @@
 @ stdcall NdrNonEncapsulatedUnionMarshall(ptr ptr ptr)
 @ stdcall NdrNonEncapsulatedUnionMemorySize(ptr ptr)
 @ stdcall NdrNonEncapsulatedUnionUnmarshall(ptr ptr ptr long)
-@ stub NdrNsGetBuffer
-@ stub NdrNsSendReceive
+@ stdcall NdrNsGetBuffer(ptr long ptr)
+@ stdcall NdrNsSendReceive(ptr ptr ptr)
 @ stdcall NdrOleAllocate(long)
 @ stdcall NdrOleFree(ptr)
-@ stub NdrOutInit
-@ stub NdrPartialIgnoreClientBufferSize
-@ stub NdrPartialIgnoreClientMarshall
-@ stub NdrPartialIgnoreServerInitialize
-@ stub NdrPartialIgnoreServerUnmarshall
+@ stdcall NdrOutInit(ptr ptr ptr)
+@ stdcall NdrPartialIgnoreClientBufferSize(ptr ptr)
+@ stdcall NdrPartialIgnoreClientMarshall(ptr ptr)
+@ stdcall NdrPartialIgnoreServerInitialize(ptr ptr ptr)
+@ stdcall NdrPartialIgnoreServerUnmarshall(ptr ptr)
 @ stub NdrPipePull
 @ stub NdrPipePush
 @ stub NdrPipeSendReceive
@@ -265,13 +265,13 @@
 @ stdcall NdrProxyInitialize(ptr ptr ptr ptr long)
 @ stdcall NdrProxySendReceive(ptr ptr)
 @ stdcall NdrRangeUnmarshall(ptr ptr ptr long)
-@ stub NdrRpcSmClientAllocate
-@ stub NdrRpcSmClientFree
-@ stub NdrRpcSmSetClientToOsf
-@ stub NdrRpcSsDefaultAllocate
-@ stub NdrRpcSsDefaultFree
-@ stub NdrRpcSsDisableAllocate
-@ stub NdrRpcSsEnableAllocate
+@ stdcall NdrRpcSmClientAllocate(long)
+@ stdcall NdrRpcSmClientFree(ptr)
+@ stdcall NdrRpcSmSetClientToOsf(ptr)
+@ stdcall NdrRpcSsDefaultAllocate(long)
+@ stdcall NdrRpcSsDefaultFree(ptr)
+@ stdcall NdrRpcSsDisableAllocate(ptr)
+@ stdcall NdrRpcSsEnableAllocate(ptr)
 @ stdcall NdrSendReceive(ptr ptr)
 @ stdcall NdrServerCall2(ptr)
 @ stdcall NdrServerCall(ptr)
@@ -280,11 +280,11 @@
 @ stdcall NdrServerContextNewMarshall(ptr ptr ptr ptr)
 @ stdcall NdrServerContextNewUnmarshall(ptr ptr)
 @ stdcall NdrServerContextUnmarshall(ptr)
-@ stub NdrServerInitialize
-@ stub NdrServerInitializeMarshall
+@ stdcall NdrServerInitialize(ptr ptr ptr)
+@ stdcall NdrServerInitializeMarshall(ptr ptr)
 @ stdcall NdrServerInitializeNew(ptr ptr ptr)
-@ stub NdrServerInitializePartial
-@ stub NdrServerInitializeUnmarshall
+@ stdcall NdrServerInitializePartial(ptr ptr ptr long)
+@ stdcall NdrServerInitializeUnmarshall(ptr ptr ptr)
 @ stub NdrServerMarshall
 @ stub NdrServerUnmarshall
 @ stdcall NdrSimpleStructBufferSize(ptr ptr ptr)
@@ -299,18 +299,18 @@
 @ stdcall NdrStubForwardingFunction(ptr ptr ptr ptr)
 @ stdcall NdrStubGetBuffer(ptr ptr ptr)
 @ stdcall NdrStubInitialize(ptr ptr ptr ptr)
-@ stub NdrStubInitializeMarshall
-@ stub NdrTypeFlags
-@ stub NdrTypeFree
-@ stub NdrTypeMarshall
-@ stub NdrTypeSize
-@ stub NdrTypeUnmarshall
-@ stub NdrUnmarshallBasetypeInline
+@ stdcall NdrStubInitializeMarshall(ptr ptr ptr)
+@ extern NdrTypeFlags
+@ stdcall NdrTypeFree(ptr ptr ptr)
+@ stdcall NdrTypeMarshall(ptr ptr ptr)
+@ stdcall NdrTypeSize(ptr ptr ptr)
+@ stdcall NdrTypeUnmarshall(ptr ptr ptr long)
+@ stdcall NdrUnmarshallBasetypeInline(ptr ptr long)
 @ stdcall NdrUserMarshalBufferSize(ptr ptr ptr)
 @ stdcall NdrUserMarshalFree(ptr ptr ptr)
 @ stdcall NdrUserMarshalMarshall(ptr ptr ptr)
 @ stdcall NdrUserMarshalMemorySize(ptr ptr)
-@ stub NdrUserMarshalSimpleTypeConvert
+@ stdcall NdrUserMarshalSimpleTypeConvert(ptr ptr long)
 @ stdcall NdrUserMarshalUnmarshall(ptr ptr ptr long)
 @ stdcall NdrVaryingArrayBufferSize(ptr ptr ptr)
 @ stdcall NdrVaryingArrayFree(ptr ptr ptr)
@@ -323,23 +323,23 @@
 @ stdcall NdrXmitOrRepAsMemorySize(ptr ptr)
 @ stdcall NdrXmitOrRepAsUnmarshall(ptr ptr ptr long)
 @ stdcall -arch=!i386 NdrpClientCall2(ptr ptr ptr long)
-@ stub NdrpCreateProxy
-@ stub NdrpCreateStub
-@ stub NdrpGetProcFormatString
-@ stub NdrpGetTypeFormatString
-@ stub NdrpGetTypeGenCookie
-@ stub NdrpMemoryIncrement
-@ stub NdrpReleaseTypeFormatString
-@ stub NdrpReleaseTypeGenCookie
+@ stdcall NdrpCreateProxy(ptr ptr ptr ptr)
+@ stdcall NdrpCreateStub(ptr ptr ptr)
+@ stdcall NdrpGetProcFormatString(ptr ptr ptr long ptr ptr)
+@ stdcall NdrpGetTypeFormatString(ptr ptr ptr)
+@ stdcall NdrpGetTypeGenCookie(ptr)
+@ stdcall NdrpMemoryIncrement(ptr ptr ptr)
+@ stdcall NdrpReleaseTypeFormatString(ptr)
+@ stdcall NdrpReleaseTypeGenCookie(ptr)
 @ stub NdrpSetRpcSsDefaults
-@ stub NdrpVarVtOfTypeDesc
+@ stdcall NdrpVarVtOfTypeDesc(ptr ptr ptr)
 @ stdcall RpcAbortAsyncCall(ptr long) RpcAsyncAbortCall
 @ stdcall RpcAsyncAbortCall(ptr long)
 @ stdcall RpcAsyncCancelCall(ptr long)
 @ stdcall RpcAsyncCompleteCall(ptr ptr)
 @ stdcall RpcAsyncGetCallStatus(ptr)
 @ stdcall RpcAsyncInitializeHandle(ptr long)
-@ stub RpcAsyncRegisterInfo
+@ stdcall RpcAsyncRegisterInfo(ptr)
 @ stdcall RpcBindingCopy(ptr ptr)
 @ stdcall RpcBindingFree(ptr)
 @ stdcall RpcBindingFromStringBindingA(str  ptr)
@@ -353,7 +353,7 @@
 @ stdcall RpcBindingInqAuthInfoExW(ptr ptr ptr ptr ptr ptr long ptr)
 @ stdcall RpcBindingInqAuthInfoW(ptr ptr ptr ptr ptr ptr)
 @ stdcall RpcBindingInqObject(ptr ptr)
-@ stub RpcBindingInqOption
+@ stdcall RpcBindingInqOption(ptr long ptr)
 @ stdcall RpcBindingReset(ptr)
 @ stdcall RpcBindingServerFromClient(ptr ptr)
 @ stdcall RpcBindingSetAuthInfoA(ptr str long long ptr long)
@@ -368,8 +368,8 @@
 @ stdcall RpcCancelAsyncCall(ptr long) RpcAsyncCancelCall
 @ stdcall RpcCancelThread(ptr)
 @ stdcall RpcCancelThreadEx(ptr long)
-@ stub RpcCertGeneratePrincipalNameA
-@ stub RpcCertGeneratePrincipalNameW
+@ stdcall RpcCertGeneratePrincipalNameA(ptr long ptr)
+@ stdcall RpcCertGeneratePrincipalNameW(ptr long ptr)
 @ stdcall RpcCompleteAsyncCall(ptr ptr) RpcAsyncCompleteCall
 @ stdcall RpcEpRegisterA(ptr ptr ptr str)
 @ stdcall RpcEpRegisterNoReplaceA(ptr ptr ptr str)
@@ -377,33 +377,33 @@
 @ stdcall RpcEpRegisterW(ptr ptr ptr wstr)
 @ stdcall RpcEpResolveBinding(ptr ptr)
 @ stdcall RpcEpUnregister(ptr ptr ptr)
-@ stub RpcErrorAddRecord
-@ stub RpcErrorClearInformation
+@ stdcall RpcErrorAddRecord(ptr)
+@ stdcall RpcErrorClearInformation()
 @ stdcall RpcErrorEndEnumeration(ptr)
 @ stdcall RpcErrorGetNextRecord(ptr long ptr)
 @ stdcall RpcErrorLoadErrorInfo(ptr long ptr)
 @ stub RpcErrorNumberOfRecords
-@ stub RpcErrorResetEnumeration
+@ stdcall RpcErrorResetEnumeration(ptr)
 @ stdcall RpcErrorSaveErrorInfo(ptr ptr ptr)
 @ stdcall RpcErrorStartEnumeration(ptr)
 @ stdcall RpcExceptionFilter(long)
-@ stub RpcFreeAuthorizationContext
+@ stdcall RpcFreeAuthorizationContext(ptr)
 @ stdcall RpcGetAsyncCallStatus(ptr) RpcAsyncGetCallStatus
-@ stub RpcIfIdVectorFree
+@ stdcall RpcIfIdVectorFree(ptr)
 @ stdcall RpcIfInqId(ptr ptr)
 @ stdcall RpcImpersonateClient(ptr)
 @ stdcall RpcInitializeAsyncHandle(ptr long) RpcAsyncInitializeHandle
 @ stdcall RpcMgmtEnableIdleCleanup()
 @ stdcall RpcMgmtEpEltInqBegin(ptr long ptr long ptr ptr)
-@ stub RpcMgmtEpEltInqDone
-@ stub RpcMgmtEpEltInqNextA
-@ stub RpcMgmtEpEltInqNextW
-@ stub RpcMgmtEpUnregister
-@ stub RpcMgmtInqComTimeout
-@ stub RpcMgmtInqDefaultProtectLevel
+@ stdcall RpcMgmtEpEltInqDone(ptr)
+@ stdcall RpcMgmtEpEltInqNextA(ptr ptr ptr ptr ptr)
+@ stdcall RpcMgmtEpEltInqNextW(ptr ptr ptr ptr ptr)
+@ stdcall RpcMgmtEpUnregister(ptr ptr ptr ptr)
+@ stdcall RpcMgmtInqComTimeout(ptr ptr)
+@ stdcall RpcMgmtInqDefaultProtectLevel(long ptr)
 @ stdcall RpcMgmtInqIfIds(ptr ptr)
-@ stub RpcMgmtInqServerPrincNameA
-@ stub RpcMgmtInqServerPrincNameW
+@ stdcall RpcMgmtInqServerPrincNameA(ptr long ptr)
+@ stdcall RpcMgmtInqServerPrincNameW(ptr long ptr)
 @ stdcall RpcMgmtInqStats(ptr ptr)
 @ stdcall RpcMgmtIsServerListening(ptr)
 @ stdcall RpcMgmtSetAuthorizationFn(ptr)
@@ -417,10 +417,10 @@
 @ stdcall RpcNetworkInqProtseqsW(ptr)
 @ stdcall RpcNetworkIsProtseqValidA(str)
 @ stdcall RpcNetworkIsProtseqValidW(wstr)
-@ stub RpcNsBindingInqEntryNameA
-@ stub RpcNsBindingInqEntryNameW
-@ stub RpcObjectInqType
-@ stub RpcObjectSetInqFn
+@ stdcall RpcNsBindingInqEntryNameA(ptr long ptr)
+@ stdcall RpcNsBindingInqEntryNameW(ptr long ptr)
+@ stdcall RpcObjectInqType(ptr ptr)
+@ stdcall RpcObjectSetInqFn(ptr)
 @ stdcall RpcObjectSetType(ptr ptr)
 @ stdcall RpcProtseqVectorFreeA(ptr)
 @ stdcall RpcProtseqVectorFreeW(ptr)
@@ -429,11 +429,11 @@
 @ stdcall RpcRevertToSelf()
 @ stdcall RpcRevertToSelfEx(ptr)
 @ stdcall RpcServerInqBindings(ptr)
-@ stub RpcServerInqCallAttributesA
-@ stub RpcServerInqCallAttributesW
+@ stdcall RpcServerInqCallAttributesA(ptr ptr)
+@ stdcall RpcServerInqCallAttributesW(ptr ptr)
 @ stdcall RpcServerInqDefaultPrincNameA(long ptr)
 @ stdcall RpcServerInqDefaultPrincNameW(long ptr)
-@ stub RpcServerInqIf
+@ stdcall RpcServerInqIf(ptr ptr ptr)
 @ stdcall RpcServerListen(long long long)
 @ stdcall RpcServerRegisterAuthInfoA(str  long ptr ptr)
 @ stdcall RpcServerRegisterAuthInfoW(wstr long ptr ptr)
@@ -444,46 +444,46 @@
 @ stdcall RpcServerTestCancel(ptr)
 @ stdcall RpcServerUnregisterIf(ptr ptr long)
 @ stdcall RpcServerUnregisterIfEx(ptr ptr long)
-@ stub RpcServerUseAllProtseqs
-@ stub RpcServerUseAllProtseqsEx
-@ stub RpcServerUseAllProtseqsIf
-@ stub RpcServerUseAllProtseqsIfEx
+@ stdcall RpcServerUseAllProtseqs(long ptr)
+@ stdcall RpcServerUseAllProtseqsEx(long ptr ptr)
+@ stdcall RpcServerUseAllProtseqsIf(long ptr ptr)
+@ stdcall RpcServerUseAllProtseqsIfEx(long ptr ptr ptr)
 @ stdcall RpcServerUseProtseqA(str long ptr)
 @ stdcall RpcServerUseProtseqEpA(str  long str  ptr)
 @ stdcall RpcServerUseProtseqEpExA(str  long str  ptr ptr)
 @ stdcall RpcServerUseProtseqEpExW(wstr long wstr ptr ptr)
 @ stdcall RpcServerUseProtseqEpW(wstr long wstr ptr)
-@ stub RpcServerUseProtseqExA
-@ stub RpcServerUseProtseqExW
-@ stub RpcServerUseProtseqIfA
-@ stub RpcServerUseProtseqIfExA
-@ stub RpcServerUseProtseqIfExW
-@ stub RpcServerUseProtseqIfW
+@ stdcall RpcServerUseProtseqExA(str long ptr ptr)
+@ stdcall RpcServerUseProtseqExW(wstr long ptr ptr)
+@ stdcall RpcServerUseProtseqIfA(str long ptr ptr)
+@ stdcall RpcServerUseProtseqIfExA(str long ptr ptr ptr)
+@ stdcall RpcServerUseProtseqIfExW(wstr long ptr ptr ptr)
+@ stdcall RpcServerUseProtseqIfW(wstr long ptr ptr)
 @ stdcall RpcServerUseProtseqW(wstr long ptr)
 @ stdcall RpcServerYield()
-@ stub RpcSmAllocate
-@ stub RpcSmClientFree
+@ stdcall RpcSmAllocate(long ptr)
+@ stdcall RpcSmClientFree(ptr)
 @ stdcall RpcSmDestroyClientContext(ptr)
-@ stub RpcSmDisableAllocate
-@ stub RpcSmEnableAllocate
-@ stub RpcSmFree
-@ stub RpcSmGetThreadHandle
-@ stub RpcSmSetClientAllocFree
-@ stub RpcSmSetThreadHandle
-@ stub RpcSmSwapClientAllocFree
-@ stub RpcSsAllocate
-@ stub RpcSsContextLockExclusive
-@ stub RpcSsContextLockShared
+@ stdcall RpcSmDisableAllocate()
+@ stdcall RpcSmEnableAllocate()
+@ stdcall RpcSmFree(ptr)
+@ stdcall RpcSmGetThreadHandle(ptr)
+@ stdcall RpcSmSetClientAllocFree(ptr ptr)
+@ stdcall RpcSmSetThreadHandle(ptr)
+@ stdcall RpcSmSwapClientAllocFree(ptr ptr ptr ptr)
+@ stdcall RpcSsAllocate(long)
+@ stdcall RpcSsContextLockExclusive(ptr ptr)
+@ stdcall RpcSsContextLockShared(ptr ptr)
 @ stdcall RpcSsDestroyClientContext(ptr)
-@ stub RpcSsDisableAllocate
+@ stdcall RpcSsDisableAllocate()
 @ stdcall RpcSsDontSerializeContext()
-@ stub RpcSsEnableAllocate
-@ stub RpcSsFree
-@ stub RpcSsGetContextBinding
-@ stub RpcSsGetThreadHandle
-@ stub RpcSsSetClientAllocFree
-@ stub RpcSsSetThreadHandle
-@ stub RpcSsSwapClientAllocFree
+@ stdcall RpcSsEnableAllocate()
+@ stdcall RpcSsFree(ptr)
+@ stdcall RpcSsGetContextBinding(ptr ptr)
+@ stdcall RpcSsGetThreadHandle()
+@ stdcall RpcSsSetClientAllocFree(ptr ptr)
+@ stdcall RpcSsSetThreadHandle(ptr)
+@ stdcall RpcSsSwapClientAllocFree(ptr ptr ptr ptr)
 @ stdcall RpcStringBindingComposeA(str  str  str  str  str  ptr)
 @ stdcall RpcStringBindingComposeW(wstr wstr wstr wstr wstr ptr)
 @ stdcall RpcStringBindingParseA(str  ptr ptr ptr ptr ptr)
@@ -491,10 +491,10 @@
 @ stdcall RpcStringFreeA(ptr)
 @ stdcall RpcStringFreeW(ptr)
 @ stdcall RpcTestCancel()
-@ stub RpcUserFree
-@ stub SimpleTypeAlignment
-@ stub SimpleTypeBufferSize
-@ stub SimpleTypeMemorySize
+@ stdcall RpcUserFree(ptr ptr)
+@ extern SimpleTypeAlignment
+@ extern SimpleTypeBufferSize
+@ extern SimpleTypeMemorySize
 @ stdcall TowerConstruct(ptr ptr str str str ptr)
 @ stdcall TowerExplode(ptr ptr ptr ptr ptr ptr)
 @ stdcall UuidCompare(ptr ptr ptr)
@@ -521,10 +521,10 @@
 @ stub long_array_from_ndr
 @ stub long_from_ndr
 @ stub long_from_ndr_temp
-@ stub pfnFreeRoutines
-@ stub pfnMarshallRoutines
-@ stub pfnSizeRoutines
-@ stub pfnUnmarshallRoutines
+@ extern pfnFreeRoutines
+@ extern pfnMarshallRoutines
+@ extern pfnSizeRoutines
+@ extern pfnUnmarshallRoutines
 @ stub short_array_from_ndr
 @ stub short_from_ndr
 @ stub short_from_ndr_temp
@@ -595,3 +595,92 @@
 @ cdecl NdrProxyForwardingFunction30()
 @ cdecl NdrProxyForwardingFunction31()
 @ cdecl NdrProxyForwardingFunction32()
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall I_RpcBindingCreateNP(wstr wstr wstr ptr)
+@ stdcall I_RpcBindingHandleToAsyncHandle(ptr ptr)
+@ stdcall I_RpcBindingInqClientTokenAttributes(ptr ptr ptr ptr)
+@ stdcall I_RpcBindingInqCurrentModifiedId(ptr ptr)
+@ stdcall I_RpcBindingInqDynamicEndpoint(ptr ptr) I_RpcBindingInqDynamicEndpointW
+@ stdcall I_RpcBindingInqDynamicEndpointA(ptr ptr)
+@ stdcall I_RpcBindingInqDynamicEndpointW(ptr ptr)
+@ stdcall I_RpcBindingInqMarshalledTargetInfo(ptr ptr ptr)
+@ stdcall I_RpcBindingInqSecurityContextKeyInfo(ptr ptr)
+@ stdcall I_RpcBindingIsServerLocal(ptr ptr)
+@ stdcall I_RpcBindingSetPrivateOption(ptr long ptr)
+@ stdcall I_RpcCertProcessAndProvision(ptr ptr ptr ptr)
+@ stdcall I_RpcCompleteAndFree(ptr ptr ptr)
+@ stdcall I_RpcFilterDCOMActivation(ptr ptr ptr ptr ptr)
+@ stdcall -arch=win64 I_RpcFixTransferSyntax(ptr)
+@ stdcall I_RpcFreeSystemHandle(long ptr)
+@ stdcall I_RpcFreeSystemHandleCollection(ptr long)
+@ stdcall I_RpcFwThisIsTheManager()
+@ stdcall I_RpcGetDefaultSD(ptr)
+@ stdcall I_RpcGetPortAllocationData(ptr)
+@ stdcall I_RpcGetSystemHandle(ptr long long long ptr)
+@ stdcall I_RpcInitFwImports(ptr)
+@ stdcall I_RpcInitHttpImports(ptr)
+@ stdcall I_RpcInitImports(ptr)
+@ stdcall I_RpcInitNdrImports(ptr)
+@ stdcall I_RpcMarshalBindingHandleAndInterfaceForNDF(ptr ptr ptr ptr ptr ptr)
+@ stdcall I_RpcMgmtEnableDedicatedThreadPool()
+@ stdcall I_RpcMgmtQueryDedicatedThreadPool()
+@ stdcall I_RpcNDRCGetWireRepresentation(ptr ptr)
+@ stdcall I_RpcNDRSContextEmergencyCleanup(ptr ptr)
+@ stdcall I_RpcOpenClientProcess(ptr long ptr)
+@ stdcall I_RpcOpenClientThread(ptr long ptr)
+@ stdcall I_RpcRecordCalloutFailure(long ptr wstr)
+@ stdcall I_RpcSNCHOption(long ptr)
+@ stdcall I_RpcServerCheckClientRestriction(ptr)
+@ stdcall I_RpcServerDisableExceptionFilter()
+@ stdcall I_RpcServerGetAssociationID(ptr ptr)
+@ stdcall I_RpcServerInqRemoteConnAddress(ptr ptr ptr ptr)
+@ stdcall I_RpcServerIsClientDisconnected(ptr ptr)
+@ stdcall I_RpcServerStartService(wstr wstr ptr)
+@ stdcall I_RpcServerSubscribeForDisconnectNotification(ptr ptr)
+@ stdcall I_RpcServerSubscribeForDisconnectNotification2(ptr ptr ptr)
+@ stdcall I_RpcServerUnsubscribeForDisconnectNotification(ptr int128)
+@ stdcall I_RpcServerTurnOnOffKeepalives(ptr long long long)
+@ stdcall I_RpcSessionStrictContextHandle()
+@ stdcall I_RpcSetDCOMAppId(ptr)
+@ stdcall I_RpcSetSystemHandle(ptr long long ptr ptr)
+@ stdcall I_RpcSystemHandleTypeSpecificWork(ptr long long long)
+@ stdcall I_RpcTransGetThreadEventThreadOptional()
+@ stdcall I_RpcVerifierCorruptionExpected()
+@ stdcall -arch=win64 Ndr64AsyncServerCall64(ptr)
+@ stdcall -arch=win64 Ndr64AsyncServerCallAll(ptr)
+@ varargs -arch=win64 Ndr64DcomAsyncClientCall(ptr long ptr)
+@ stdcall -arch=win64 Ndr64DcomAsyncStubCall(ptr ptr ptr ptr)
+@ stdcall NdrCreateServerInterfaceFromStub(ptr ptr)
+@ stdcall NdrGetBaseInterfaceFromStub(ptr ptr ptr)
+@ varargs -arch=win64 NdrMesProcEncodeDecode3(ptr ptr long ptr)
+@ stdcall -arch=win64 NdrMesSimpleTypeAlignSizeAll(ptr)
+@ stdcall -arch=win64 NdrMesSimpleTypeDecodeAll(ptr ptr long)
+@ stdcall -arch=win64 NdrMesSimpleTypeEncodeAll(ptr ptr ptr long)
+@ stdcall -arch=win64 NdrMesTypeAlignSize3(ptr ptr ptr ptr long ptr)
+@ stdcall -arch=win64 NdrMesTypeDecode3(ptr ptr ptr ptr long ptr)
+@ stdcall -arch=win64 NdrMesTypeEncode3(ptr ptr ptr ptr long ptr)
+@ stdcall -arch=win64 NdrMesTypeFree3(ptr ptr ptr ptr long ptr)
+@ stdcall -arch=win64 NdrServerCallNdr64(ptr)
+@ stdcall -arch=win64 NdrStubCall3(ptr ptr ptr ptr)
+@ stdcall RpcBindingBind(ptr ptr ptr)
+@ stdcall RpcBindingCreateA(ptr ptr ptr ptr)
+@ stdcall RpcBindingCreateW(ptr ptr ptr ptr)
+@ stdcall RpcBindingInqMaxCalls(ptr ptr)
+@ stdcall RpcBindingUnbind(ptr)
+@ stdcall RpcCertMatchPrincipalName(ptr wstr)
+@ stdcall RpcErrorGetNumberOfRecords(ptr ptr)
+@ stdcall RpcGetAuthorizationContextForClient(ptr long ptr ptr int64 long ptr ptr)
+@ stdcall RpcImpersonateClient2(ptr)
+@ stdcall RpcImpersonateClientContainer(ptr)
+@ stdcall RpcRevertContainerImpersonation()
+@ stdcall RpcServerCompleteSecurityCallback(ptr long)
+@ stdcall RpcServerInqBindingHandle(ptr)
+@ stdcall RpcServerInqBindingsEx(ptr ptr)
+@ stdcall RpcServerInterfaceGroupActivate(ptr)
+@ stdcall RpcServerInterfaceGroupClose(ptr)
+@ stdcall RpcServerInterfaceGroupCreateA(ptr long ptr long long ptr ptr ptr)
+@ stdcall RpcServerInterfaceGroupCreateW(ptr long ptr long long ptr ptr ptr)
+@ stdcall RpcServerInterfaceGroupDeactivate(ptr long)
+@ stdcall RpcServerInterfaceGroupInqBindings(ptr ptr)
+@ stdcall RpcServerSubscribeForNotification(ptr long long ptr)
+@ stdcall RpcServerUnsubscribeForNotification(ptr long ptr)
