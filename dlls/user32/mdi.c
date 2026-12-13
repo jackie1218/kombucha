@@ -1131,7 +1131,7 @@ LRESULT MDIClientWndProc_common( HWND hwnd, UINT message, WPARAM wParam, LPARAM 
       case WM_VSCROLL:
       case WM_HSCROLL:
 	ci->mdiFlags |= MDIF_NEEDUPDATE;
-        ScrollChildren( hwnd, message, wParam, lParam );
+        ScrollChildren( hwnd, message, wParam );
 	ci->mdiFlags &= ~MDIF_NEEDUPDATE;
         return 0;
 
@@ -1713,8 +1713,7 @@ done:
 /***********************************************************************
  *		ScrollChildren (USER32.@)
  */
-void WINAPI ScrollChildren(HWND hWnd, UINT uMsg, WPARAM wParam,
-                             LPARAM lParam)
+void WINAPI ScrollChildren(HWND hWnd, UINT uMsg, WPARAM wParam)
 {
     DPI_AWARENESS_CONTEXT context;
     INT newPos = -1;
@@ -1742,7 +1741,7 @@ void WINAPI ScrollChildren(HWND hWnd, UINT uMsg, WPARAM wParam,
         goto done;
     }
 
-    switch( wParam )
+    switch( LOWORD(wParam) )
     {
 	case SB_LINEUP:
 		        newPos = curPos - shift;
@@ -1758,7 +1757,7 @@ void WINAPI ScrollChildren(HWND hWnd, UINT uMsg, WPARAM wParam,
 			break;
 
 	case SB_THUMBPOSITION:
-			newPos = LOWORD(lParam);
+			newPos = (SHORT)HIWORD(wParam);
 			break;
 
 	case SB_THUMBTRACK:

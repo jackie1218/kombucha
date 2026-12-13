@@ -206,9 +206,9 @@ VOID WINAPI SetDebugErrorLevel( DWORD dwLevel )
 /***********************************************************************
  *		SetWindowStationUser (USER32.@)
  */
-DWORD WINAPI SetWindowStationUser(DWORD x1,DWORD x2)
+DWORD WINAPI SetWindowStationUser( HWINSTA hwinsta, PLUID luid, PSID sid, DWORD sid_len )
 {
-    FIXME("(0x%08lx,0x%08lx),stub!\n",x1,x2);
+    FIXME("(%p,%p,%p,%lu),stub!\n", hwinsta, luid, sid, sid_len);
     return 1;
 }
 
@@ -270,9 +270,9 @@ DWORD WINAPI RegisterTasklist (DWORD x)
 /***********************************************************************
  *           GetAppCompatFlags   (USER32.@)
  */
-DWORD WINAPI GetAppCompatFlags( HTASK hTask )
+DWORD WINAPI GetAppCompatFlags( HTASK hTask, DWORD flags )
 {
-    FIXME("(%p) stub\n", hTask);
+    FIXME("(%p, %#lx) stub\n", hTask, flags);
     return 0;
 }
 

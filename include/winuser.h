@@ -4139,7 +4139,7 @@ WINUSERAPI BOOL        WINAPI GetAltTabInfoA(HWND,INT,PALTTABINFO,LPSTR,UINT);
 WINUSERAPI BOOL        WINAPI GetAltTabInfoW(HWND,INT,PALTTABINFO,LPWSTR,UINT);
 #define                       GetAltTabInfo WINELIB_NAME_AW(GetAltTabInfo)
 WINUSERAPI HWND        WINAPI GetAncestor(HWND,UINT);
-WINUSERAPI DWORD       WINAPI GetAppCompatFlags(HTASK);
+WINUSERAPI DWORD       WINAPI GetAppCompatFlags(HTASK,DWORD);
 WINUSERAPI SHORT       WINAPI GetAsyncKeyState(INT);
 WINUSERAPI BOOL        WINAPI GetAutoRotationState(AR_STATE*);
 WINUSERAPI DPI_AWARENESS WINAPI GetAwarenessFromDpiAwarenessContext(DPI_AWARENESS_CONTEXT);
@@ -4554,7 +4554,7 @@ WINUSERAPI HANDLE      WINAPI RemovePropW(HWND,LPCWSTR);
 #define                       RemoveProp WINELIB_NAME_AW(RemoveProp)
 WINUSERAPI BOOL        WINAPI ReplyMessage(LRESULT);
 WINUSERAPI BOOL        WINAPI ScreenToClient(HWND,LPPOINT);
-WINUSERAPI VOID        WINAPI ScrollChildren(HWND,UINT,WPARAM,LPARAM);
+WINUSERAPI VOID        WINAPI ScrollChildren(HWND,UINT,WPARAM);
 WINUSERAPI BOOL        WINAPI ScrollDC(HDC,INT,INT,const RECT*,const RECT*,HRGN,LPRECT);
 WINUSERAPI BOOL        WINAPI ScrollWindow(HWND,INT,INT,const RECT*,const RECT*);
 WINUSERAPI INT         WINAPI ScrollWindowEx(HWND,INT,INT,const RECT*,const RECT*,HRGN,LPRECT,UINT);
@@ -4874,7 +4874,17 @@ struct user_api_hook
     LRESULT (WINAPI *pScrollBarWndProc)(HWND, UINT, WPARAM, LPARAM, BOOL);
 };
 
-WINUSERAPI BOOL WINAPI RegisterUserApiHook(const struct user_api_hook *new_hook, struct user_api_hook *old_hook);
+typedef struct tagUSERAPIHOOKINFO
+{
+    DWORD   m_size;
+    LPCWSTR m_dllname1;
+    LPCWSTR m_funname1;
+    LPCWSTR m_dllname2;
+    LPCWSTR m_funname2;
+} USERAPIHOOKINFO;
+
+WINUSERAPI BOOL WINAPI RegisterUserApiHook(const USERAPIHOOKINFO *info);
+WINUSERAPI BOOL WINAPI __wine_register_user_api_hook(const struct user_api_hook *new_hook, struct user_api_hook *old_hook);
 WINUSERAPI void WINAPI UnregisterUserApiHook(void);
 #endif
 

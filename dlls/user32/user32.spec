@@ -449,7 +449,7 @@
 # @ stub DwmKernelStartup
 # @ stub DwmLockScreenUpdates
 # @ stub DwmValidateWindow
-@ stdcall EditWndProc(long long long long) EditWndProcA
+@ stdcall EditWndProc(long long long long long)
 @ stdcall EmptyClipboard() NtUserEmptyClipboard
 @ stdcall EnableMenuItem(long long long) NtUserEnableMenuItem
 @ stdcall EnableMouseInPointer(long) NtUserEnableMouseInPointer
@@ -507,7 +507,7 @@
 @ stdcall GetAltTabInfoA(long long ptr ptr long)
 @ stdcall GetAltTabInfoW(long long ptr ptr long)
 @ stdcall GetAncestor(long long) NtUserGetAncestor
-@ stdcall GetAppCompatFlags(long)
+@ stdcall GetAppCompatFlags(long long)
 @ stdcall GetAppCompatFlags2(long)
 @ stdcall -import GetAsyncKeyState(long) NtUserGetAsyncKeyState
 @ stdcall GetAutoRotationState(ptr)
@@ -979,7 +979,7 @@
 @ stdcall RegisterTasklist(long)
 @ stdcall RegisterTouchHitTestingWindow(long long)
 @ stdcall RegisterTouchWindow(long long)
-@ stdcall RegisterUserApiHook(ptr ptr)
+@ stdcall RegisterUserApiHook(ptr)
 @ stdcall RegisterWindowMessageA(str)
 @ stdcall RegisterWindowMessageW(wstr)
 @ stdcall ReleaseCapture() NtUserReleaseCapture
@@ -997,7 +997,7 @@
 # @ stub ResolveDesktopForWOW
 @ stdcall ReuseDDElParam(long long long long long)
 @ stdcall ScreenToClient(long ptr)
-@ stdcall ScrollChildren(long long long long)
+@ stdcall ScrollChildren(long long long)
 @ stdcall ScrollDC(long long long ptr ptr long ptr) NtUserScrollDC
 @ stdcall ScrollWindow(long long long ptr ptr)
 @ stdcall ScrollWindowEx(long long long ptr ptr long ptr long) NtUserScrollWindowEx
@@ -1117,7 +1117,7 @@
 @ stdcall SetWindowPos(long long long long long long long) NtUserSetWindowPos
 @ stdcall SetWindowRgn(long long long) NtUserSetWindowRgn
 # @ stub SetWindowRgnEx
-@ stdcall SetWindowStationUser(long long)
+@ stdcall SetWindowStationUser(long ptr ptr long)
 @ stdcall SetWindowTextA(long str)
 @ stdcall SetWindowTextW(long wstr)
 @ stdcall SetWindowWord(long long long) NtUserSetWindowWord
@@ -1230,3 +1230,4 @@
 @ varargs wsprintfW(wstr wstr)
 @ stdcall wvsprintfA(ptr str ptr)
 @ stdcall wvsprintfW(ptr wstr ptr)
+@ stdcall __wine_register_user_api_hook(ptr ptr)
