@@ -326,3 +326,88 @@ LPWSTR WINAPI lstrcpyW( LPWSTR dst, LPCWSTR src )
     __ENDTRY
     return dst;
 }
+
+
+extern HANDLE WINAPI CreateFileMappingNumaW(HANDLE, LPSECURITY_ATTRIBUTES, DWORD, DWORD, DWORD, LPCWSTR, DWORD);
+
+/***********************************************************************
+ *           CreateFileMappingNumaA   (KERNEL32.@)
+ */
+HANDLE WINAPI CreateFileMappingNumaA(HANDLE file, LPSECURITY_ATTRIBUTES sa, DWORD protect,
+                                     DWORD max_high, DWORD max_low, LPCSTR name, DWORD preferred)
+{
+    WCHAR *nameW = NULL;
+    HANDLE ret;
+
+    TRACE("(%p, %p, 0x%08lx, %lu, %lu, %s, %lu)\n",
+          file, sa, protect, max_high, max_low, debugstr_a(name), preferred);
+
+    if (name)
+    {
+        int len = MultiByteToWideChar(CP_ACP, 0, name, -1, NULL, 0);
+        if (!len) return NULL;
+        nameW = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
+        if (!nameW)
+        {
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            return NULL;
+        }
+        MultiByteToWideChar(CP_ACP, 0, name, -1, nameW, len);
+    }
+    ret = CreateFileMappingNumaW(file, sa, protect, max_high, max_low, nameW, preferred);
+    HeapFree(GetProcessHeap(), 0, nameW);
+    return ret;
+}
+
+/***********************************************************************
+ *           GetNumaNodeNumberFromHandle   (KERNEL32.@)
+ */
+BOOL WINAPI GetNumaNodeNumberFromHandle(HANDLE file, PUSHORT node_number)
+{
+    TRACE("(%p, %p)\n", file, node_number);
+    if (!file || file == INVALID_HANDLE_VALUE || !node_number)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *node_number = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           AddSecureMemoryCacheCallback   (KERNEL32.@)
+ */
+BOOL WINAPI AddSecureMemoryCacheCallback(void (CALLBACK *callback)(PVOID, SIZE_T))
+{
+    TRACE("(%p)\n", callback);
+    if (!callback)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           RemoveSecureMemoryCacheCallback   (KERNEL32.@)
+ */
+BOOL WINAPI RemoveSecureMemoryCacheCallback(void (CALLBACK *callback)(PVOID, SIZE_T))
+{
+    TRACE("(%p)\n", callback);
+    if (!callback)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           MapUserPhysicalPagesScatter   (KERNEL32.@)
+ */
+BOOL WINAPI MapUserPhysicalPagesScatter(PVOID *virtual_addresses, ULONG_PTR num_pages, PULONG_PTR page_array)
+{
+    TRACE("(%p, %Iu, %p)\n", virtual_addresses, num_pages, page_array);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}

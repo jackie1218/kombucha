@@ -118,3 +118,140 @@ BOOL WINAPI DnsHostnameToComputerNameW(LPCWSTR hostname,
 {
     return DnsHostnameToComputerNameExW( hostname, computername, size );
 }
+
+
+/***********************************************************************
+ *           AddLocalAlternateComputerNameW   (KERNEL32.@)
+ */
+BOOL WINAPI AddLocalAlternateComputerNameW(LPCWSTR name, ULONG flags)
+{
+    if (!name || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           AddLocalAlternateComputerNameA   (KERNEL32.@)
+ */
+BOOL WINAPI AddLocalAlternateComputerNameA(LPCSTR name, ULONG flags)
+{
+    if (!name || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           RemoveLocalAlternateComputerNameW   (KERNEL32.@)
+ */
+BOOL WINAPI RemoveLocalAlternateComputerNameW(LPCWSTR name, ULONG flags)
+{
+    if (!name || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           RemoveLocalAlternateComputerNameA   (KERNEL32.@)
+ */
+BOOL WINAPI RemoveLocalAlternateComputerNameA(LPCSTR name, ULONG flags)
+{
+    if (!name || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetLocalPrimaryComputerNameW   (KERNEL32.@)
+ */
+BOOL WINAPI SetLocalPrimaryComputerNameW(LPCWSTR name, ULONG flags)
+{
+    if (!name || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetLocalPrimaryComputerNameA   (KERNEL32.@)
+ */
+BOOL WINAPI SetLocalPrimaryComputerNameA(LPCSTR name, ULONG flags)
+{
+    if (!name || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           EnumerateLocalComputerNamesW   (KERNEL32.@)
+ */
+BOOL WINAPI EnumerateLocalComputerNamesW(DWORD name_type, ULONG flags, LPWSTR buf, LPDWORD size)
+{
+    WCHAR name[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD len = ARRAY_SIZE(name);
+
+    if (!size)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!GetComputerNameW(name, &len)) return FALSE;
+    if (!buf || *size < len + 2)
+    {
+        *size = len + 2;
+        SetLastError(ERROR_MORE_DATA);
+        return FALSE;
+    }
+    memcpy(buf, name, (len + 1) * sizeof(WCHAR));
+    buf[len + 1] = 0;
+    *size = len + 2;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           EnumerateLocalComputerNamesA   (KERNEL32.@)
+ */
+BOOL WINAPI EnumerateLocalComputerNamesA(DWORD name_type, ULONG flags, LPSTR buf, LPDWORD size)
+{
+    char name[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD len = ARRAY_SIZE(name);
+
+    if (!size)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!GetComputerNameA(name, &len)) return FALSE;
+    if (!buf || *size < len + 2)
+    {
+        *size = len + 2;
+        SetLastError(ERROR_MORE_DATA);
+        return FALSE;
+    }
+    memcpy(buf, name, len + 1);
+    buf[len + 1] = 0;
+    *size = len + 2;
+    return TRUE;
+}

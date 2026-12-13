@@ -594,3 +594,358 @@ WCHAR * __cdecl uaw_wcsrchr(const WCHAR *s, WCHAR c)
     return wcsrchr(s, c);
 }
 #endif
+
+
+extern INT WINAPI GetDurationFormatEx(LPCWSTR, DWORD, const SYSTEMTIME *, ULONGLONG, LPCWSTR, LPWSTR, INT);
+
+/***********************************************************************
+ *           GetDurationFormat   (KERNEL32.@)
+ */
+INT WINAPI GetDurationFormat(LCID lcid, DWORD flags, const SYSTEMTIME *duration, ULONGLONG ull_duration,
+                             LPCWSTR format, LPWSTR out, INT out_len)
+{
+    WCHAR locale_name[LOCALE_NAME_MAX_LENGTH];
+    if (!LCIDToLocaleName(lcid, locale_name, ARRAY_SIZE(locale_name), 0))
+        return GetDurationFormatEx(LOCALE_NAME_INVARIANT, flags, duration, ull_duration, format, out, out_len);
+    return GetDurationFormatEx(locale_name, flags, duration, ull_duration, format, out, out_len);
+}
+
+typedef struct _CALDATETIME_LOCAL
+{
+    CALID CalId;
+    UINT Era;
+    UINT Year;
+    UINT Month;
+    UINT Day;
+    UINT DayOfWeek;
+    UINT Hour;
+    UINT Minute;
+    UINT Second;
+    ULONG Tick;
+} CALDATETIME_LOCAL;
+
+static BOOL is_gregorian_leap_year(UINT year)
+{
+    return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+}
+
+static UINT gregorian_days_in_month(UINT year, UINT month)
+{
+    static const BYTE days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    if (month < 1 || month > 12) return 0;
+    if (month == 2 && is_gregorian_leap_year(year)) return 29;
+    return days[month - 1];
+}
+
+/***********************************************************************
+ *           IsCalendarLeapYear   (KERNEL32.@)
+ */
+BOOL WINAPI IsCalendarLeapYear(CALID cal_id, UINT year, UINT era)
+{
+    TRACE("(%lu, %u, %u)\n", cal_id, year, era);
+    if (!year)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return is_gregorian_leap_year(year);
+}
+
+/***********************************************************************
+ *           IsCalendarLeapMonth   (KERNEL32.@)
+ */
+BOOL WINAPI IsCalendarLeapMonth(CALID cal_id, UINT year, UINT month, UINT era)
+{
+    TRACE("(%lu, %u, %u, %u)\n", cal_id, year, month, era);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           IsCalendarLeapDay   (KERNEL32.@)
+ */
+BOOL WINAPI IsCalendarLeapDay(CALID cal_id, UINT year, UINT month, UINT day, UINT era)
+{
+    TRACE("(%lu, %u, %u, %u, %u)\n", cal_id, year, month, day, era);
+    return month == 2 && day == 29 && is_gregorian_leap_year(year);
+}
+
+/***********************************************************************
+ *           GetCalendarDaysInMonth   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarDaysInMonth(CALID cal_id, UINT month, UINT year, UINT era)
+{
+    UINT days = gregorian_days_in_month(year, month);
+    TRACE("(%lu, %u, %u, %u)\n", cal_id, month, year, era);
+    if (!days)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+    return (BOOL)days;
+}
+
+/***********************************************************************
+ *           GetCalendarMonthsInYear   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarMonthsInYear(CALID cal_id, UINT year, UINT era)
+{
+    TRACE("(%lu, %u, %u)\n", cal_id, year, era);
+    if (!year)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+    return 12;
+}
+
+/***********************************************************************
+ *           ConvertCalDateTimeToSystemTime   (KERNEL32.@)
+ */
+BOOL WINAPI ConvertCalDateTimeToSystemTime(const CALDATETIME_LOCAL *cal, SYSTEMTIME *st)
+{
+    TRACE("(%p, %p)\n", cal, st);
+    if (!cal || !st)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    st->wYear = (WORD)cal->Year;
+    st->wMonth = (WORD)cal->Month;
+    st->wDay = (WORD)cal->Day;
+    st->wDayOfWeek = (WORD)cal->DayOfWeek;
+    st->wHour = (WORD)cal->Hour;
+    st->wMinute = (WORD)cal->Minute;
+    st->wSecond = (WORD)cal->Second;
+    st->wMilliseconds = (WORD)(cal->Tick / 10000);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           ConvertSystemTimeToCalDateTime   (KERNEL32.@)
+ */
+BOOL WINAPI ConvertSystemTimeToCalDateTime(const SYSTEMTIME *st, CALID cal_id, CALDATETIME_LOCAL *cal)
+{
+    TRACE("(%p, %lu, %p)\n", st, cal_id, cal);
+    if (!st || !cal)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    cal->CalId = cal_id;
+    cal->Era = 1;
+    cal->Year = st->wYear;
+    cal->Month = st->wMonth;
+    cal->Day = st->wDay;
+    cal->DayOfWeek = st->wDayOfWeek;
+    cal->Hour = st->wHour;
+    cal->Minute = st->wMinute;
+    cal->Second = st->wSecond;
+    cal->Tick = st->wMilliseconds * 10000;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           IsValidCalDateTime   (KERNEL32.@)
+ */
+BOOL WINAPI IsValidCalDateTime(CALDATETIME_LOCAL *cal, CALID cal_id)
+{
+    UINT max_day;
+
+    TRACE("(%p, %lu)\n", cal, cal_id);
+    if (!cal)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    max_day = gregorian_days_in_month(cal->Year, cal->Month);
+    return cal->Year >= 1 && cal->Year <= 9999 &&
+           cal->Month >= 1 && cal->Month <= 12 &&
+           cal->Day >= 1 && cal->Day <= max_day &&
+           cal->Hour < 24 && cal->Minute < 60 && cal->Second < 60;
+}
+
+/***********************************************************************
+ *           UpdateCalendarDayOfWeek   (KERNEL32.@)
+ */
+BOOL WINAPI UpdateCalendarDayOfWeek(CALDATETIME_LOCAL *cal)
+{
+    SYSTEMTIME st;
+    FILETIME ft;
+
+    if (!cal || !ConvertCalDateTimeToSystemTime(cal, &st)) return FALSE;
+    if (!SystemTimeToFileTime(&st, &ft) || !FileTimeToSystemTime(&ft, &st)) return FALSE;
+    cal->DayOfWeek = st.wDayOfWeek;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           CompareCalendarDates   (KERNEL32.@)
+ */
+BOOL WINAPI CompareCalendarDates(const CALDATETIME_LOCAL *cal1, const CALDATETIME_LOCAL *cal2, INT *result)
+{
+    SYSTEMTIME s1, s2;
+    FILETIME f1, f2;
+
+    if (!cal1 || !cal2 || !result)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    ConvertCalDateTimeToSystemTime(cal1, &s1);
+    ConvertCalDateTimeToSystemTime(cal2, &s2);
+    if (!SystemTimeToFileTime(&s1, &f1) || !SystemTimeToFileTime(&s2, &f2)) return FALSE;
+    *result = (INT)CompareFileTime(&f1, &f2);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetCalendarDifferenceInDays   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarDifferenceInDays(const CALDATETIME_LOCAL *cal1, const CALDATETIME_LOCAL *cal2, INT *days)
+{
+    SYSTEMTIME s1, s2;
+    FILETIME f1, f2;
+    ULARGE_INTEGER u1, u2;
+
+    if (!cal1 || !cal2 || !days)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    ConvertCalDateTimeToSystemTime(cal1, &s1);
+    ConvertCalDateTimeToSystemTime(cal2, &s2);
+    if (!SystemTimeToFileTime(&s1, &f1) || !SystemTimeToFileTime(&s2, &f2)) return FALSE;
+    u1.u.LowPart = f1.dwLowDateTime; u1.u.HighPart = f1.dwHighDateTime;
+    u2.u.LowPart = f2.dwLowDateTime; u2.u.HighPart = f2.dwHighDateTime;
+    *days = (INT)(((LONGLONG)u2.QuadPart - (LONGLONG)u1.QuadPart) / (86400LL * 10000000LL));
+    return TRUE;
+}
+
+/***********************************************************************
+ *           AdjustCalendarDate   (KERNEL32.@)
+ */
+BOOL WINAPI AdjustCalendarDate(CALDATETIME_LOCAL *cal, INT unit, INT amount)
+{
+    SYSTEMTIME st;
+    FILETIME ft;
+    ULARGE_INTEGER u;
+
+    TRACE("(%p, %d, %d)\n", cal, unit, amount);
+    if (!cal)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (unit == 4 /* DayUnit */ || unit == 3 /* WeekUnit */)
+    {
+        LONGLONG delta_days = (unit == 3) ? (LONGLONG)amount * 7 : (LONGLONG)amount;
+        ConvertCalDateTimeToSystemTime(cal, &st);
+        if (!SystemTimeToFileTime(&st, &ft)) return FALSE;
+        u.u.LowPart = ft.dwLowDateTime; u.u.HighPart = ft.dwHighDateTime;
+        u.QuadPart = (ULONGLONG)((LONGLONG)u.QuadPart + delta_days * 86400LL * 10000000LL);
+        ft.dwLowDateTime = u.u.LowPart; ft.dwHighDateTime = u.u.HighPart;
+        if (!FileTimeToSystemTime(&ft, &st)) return FALSE;
+        return ConvertSystemTimeToCalDateTime(&st, cal->CalId, cal);
+    }
+    if (unit == 1 /* YearUnit */)
+    {
+        cal->Year += amount;
+        return UpdateCalendarDayOfWeek(cal);
+    }
+    if (unit == 2 /* MonthUnit */)
+    {
+        INT m = (INT)cal->Month - 1 + amount;
+        while (m < 0) { m += 12; cal->Year--; }
+        while (m >= 12) { m -= 12; cal->Year++; }
+        cal->Month = (UINT)(m + 1);
+        return UpdateCalendarDayOfWeek(cal);
+    }
+    SetLastError(ERROR_INVALID_PARAMETER);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetCalendarSupportedDateRange   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarSupportedDateRange(CALID cal_id, CALDATETIME_LOCAL *begin, CALDATETIME_LOCAL *end)
+{
+    if (!begin || !end)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    memset(begin, 0, sizeof(*begin));
+    begin->CalId = cal_id; begin->Era = 1; begin->Year = 1601; begin->Month = 1; begin->Day = 1;
+    memset(end, 0, sizeof(*end));
+    end->CalId = cal_id; end->Era = 1; end->Year = 9999; end->Month = 12; end->Day = 31;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetCalendarWeekNumber   (KERNEL32.@)
+ */
+BOOL WINAPI GetCalendarWeekNumber(const CALDATETIME_LOCAL *cal, UINT first_dow, UINT first_week_rule, UINT *week)
+{
+    UINT doy = 0, m;
+
+    if (!cal || !week || cal->Month < 1 || cal->Month > 12)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    for (m = 1; m < cal->Month; m++) doy += gregorian_days_in_month(cal->Year, m);
+    doy += cal->Day;
+    *week = (doy - 1) / 7 + 1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           ConvertNLSDayOfWeekToWin32DayOfWeek   (KERNEL32.@)
+ */
+UINT WINAPI ConvertNLSDayOfWeekToWin32DayOfWeek(UINT nls_dow)
+{
+    return (nls_dow + 1) % 7;
+}
+
+extern INT WINAPI LoadStringW(HINSTANCE, UINT, LPWSTR, INT);
+
+/***********************************************************************
+ *           LoadStringBaseW   (KERNEL32.@)
+ */
+INT WINAPI LoadStringBaseW(HINSTANCE inst, UINT id, LPWSTR buf, INT len)
+{
+    return LoadStringW(inst, id, buf, len);
+}
+
+/***********************************************************************
+ *           SortCloseHandle   (KERNEL32.@)
+ */
+BOOL WINAPI SortCloseHandle(HANDLE h)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SortGetHandle   (KERNEL32.@)
+ */
+BOOL WINAPI SortGetHandle(LPCWSTR locale_name, DWORD flags, HANDLE *handle)
+{
+    if (!handle)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *handle = (HANDLE)1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NotifyUILanguageChange   (KERNEL32.@)
+ */
+BOOL WINAPI NotifyUILanguageChange(DWORD flags, PCWSTR new_lang, PCWSTR prev_lang,
+                                   DWORD reserved, PDWORD status)
+{
+    TRACE("(0x%08lx, %s, %s, 0x%08lx, %p)\n", flags, debugstr_w(new_lang), debugstr_w(prev_lang), reserved, status);
+    if (status) *status = ERROR_SUCCESS;
+    return TRUE;
+}

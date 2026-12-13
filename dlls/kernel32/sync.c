@@ -941,3 +941,112 @@ __ASM_STDCALL_FUNC(InterlockedDecrement, 4,
                   "ret $4")
 
 #endif  /* __i386__ */
+
+
+extern HANDLE WINAPI CreatePrivateNamespaceW(LPSECURITY_ATTRIBUTES, LPVOID, LPCWSTR);
+extern HANDLE WINAPI OpenPrivateNamespaceW(LPVOID, LPCWSTR);
+
+/***********************************************************************
+ *           CreatePrivateNamespaceA   (KERNEL32.@)
+ */
+HANDLE WINAPI CreatePrivateNamespaceA(LPSECURITY_ATTRIBUTES sa, LPVOID boundary, LPCSTR alias_prefix)
+{
+    WCHAR aliasW[MAX_PATH];
+
+    TRACE("(%p, %p, %s)\n", sa, boundary, debugstr_a(alias_prefix));
+    if (!alias_prefix)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+    if (!MultiByteToWideChar(CP_ACP, 0, alias_prefix, -1, aliasW, ARRAY_SIZE(aliasW)))
+        return NULL;
+    return CreatePrivateNamespaceW(sa, boundary, aliasW);
+}
+
+/***********************************************************************
+ *           OpenPrivateNamespaceA   (KERNEL32.@)
+ */
+HANDLE WINAPI OpenPrivateNamespaceA(LPVOID boundary, LPCSTR alias_prefix)
+{
+    WCHAR aliasW[MAX_PATH];
+
+    TRACE("(%p, %s)\n", boundary, debugstr_a(alias_prefix));
+    if (!alias_prefix)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+    if (!MultiByteToWideChar(CP_ACP, 0, alias_prefix, -1, aliasW, ARRAY_SIZE(aliasW)))
+        return NULL;
+    return OpenPrivateNamespaceW(boundary, aliasW);
+}
+
+/***********************************************************************
+ *           AddIntegrityLabelToBoundaryDescriptor   (KERNEL32.@)
+ */
+BOOL WINAPI AddIntegrityLabelToBoundaryDescriptor(HANDLE *descriptor, PSID integrity_label)
+{
+    TRACE("(%p, %p)\n", descriptor, integrity_label);
+    if (!descriptor || !*descriptor || !integrity_label || !IsValidSid(integrity_label))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           BaseFormatTimeOut   (KERNEL32.@)
+ */
+PLARGE_INTEGER WINAPI BaseFormatTimeOut(PLARGE_INTEGER timeout, DWORD ms)
+{
+    if (ms == INFINITE) return NULL;
+    timeout->QuadPart = (LONGLONG)ms * -10000;
+    return timeout;
+}
+
+/***********************************************************************
+ *           OOBEComplete   (KERNEL32.@)
+ */
+BOOL WINAPI OOBEComplete(PBOOL is_oobe_complete)
+{
+    TRACE("(%p)\n", is_oobe_complete);
+    if (!is_oobe_complete)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *is_oobe_complete = TRUE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           RegisterWaitUntilOOBECompleted   (KERNEL32.@)
+ */
+BOOL WINAPI RegisterWaitUntilOOBECompleted(void (CALLBACK *callback)(PVOID), PVOID context, PVOID *reg_handle)
+{
+    TRACE("(%p, %p, %p)\n", callback, context, reg_handle);
+    if (!callback || !reg_handle)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *reg_handle = (PVOID)callback;
+    callback(context);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           UnregisterWaitUntilOOBECompleted   (KERNEL32.@)
+ */
+BOOL WINAPI UnregisterWaitUntilOOBECompleted(PVOID reg_handle)
+{
+    TRACE("(%p)\n", reg_handle);
+    if (!reg_handle)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}

@@ -587,3 +587,30 @@ void WINAPI LZClose( HFILE fd )
             HeapFree( GetProcessHeap(), 0, lzs );
         }
 }
+
+
+/***********************************************************************
+ *           LZCloseFile   (KERNEL32.@)
+ */
+void WINAPI LZCloseFile(INT fd)
+{
+    LZClose(fd);
+}
+
+/***********************************************************************
+ *           LZCreateFileW   (KERNEL32.@)
+ */
+INT WINAPI LZCreateFileW(LPWSTR filename, DWORD access, DWORD share, DWORD creation, LPWSTR full_name)
+{
+    HANDLE h;
+    INT fd;
+
+    TRACE("(%s, 0x%08lx, 0x%08lx, %lu, %p)\n", debugstr_w(filename), access, share, creation, full_name);
+    if (!filename) return LZERROR_BADINHANDLE;
+    if (full_name) lstrcpynW(full_name, filename, MAX_PATH);
+    h = CreateFileW(filename, access, share, NULL, creation, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE) return LZERROR_BADINHANDLE;
+    fd = LZInit(HandleToLong(h));
+    if (fd < 0) CloseHandle(h);
+    return fd;
+}

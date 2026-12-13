@@ -586,3 +586,284 @@ BOOL WINAPI PrivMoveFileIdentityW(LPCWSTR old_file, LPCWSTR new_file, DWORD flag
         DeleteFileW(old_file);
     return ret;
 }
+
+
+/***********************************************************************
+ *           SetFileShortNameW   (KERNEL32.@)
+ */
+BOOL WINAPI SetFileShortNameW(HANDLE file, LPCWSTR short_name)
+{
+    TRACE("(%p, %s)\n", file, debugstr_w(short_name));
+    if (!file || file == INVALID_HANDLE_VALUE || !short_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetFileShortNameA   (KERNEL32.@)
+ */
+BOOL WINAPI SetFileShortNameA(HANDLE file, LPCSTR short_name)
+{
+    WCHAR nameW[MAX_PATH];
+
+    if (!short_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!MultiByteToWideChar(CP_ACP, 0, short_name, -1, nameW, ARRAY_SIZE(nameW)))
+        return FALSE;
+    return SetFileShortNameW(file, nameW);
+}
+
+/***********************************************************************
+ *           CopyFileTransactedW   (KERNEL32.@)
+ */
+BOOL WINAPI CopyFileTransactedW(LPCWSTR existing, LPCWSTR new_file, LPPROGRESS_ROUTINE progress,
+                                LPVOID data, LPBOOL cancel, DWORD flags, HANDLE txn)
+{
+    return CopyFileExW(existing, new_file, progress, data, cancel, flags);
+}
+
+/***********************************************************************
+ *           CopyFileTransactedA   (KERNEL32.@)
+ */
+BOOL WINAPI CopyFileTransactedA(LPCSTR existing, LPCSTR new_file, LPPROGRESS_ROUTINE progress,
+                                LPVOID data, LPBOOL cancel, DWORD flags, HANDLE txn)
+{
+    return CopyFileExA(existing, new_file, progress, data, cancel, flags);
+}
+
+/***********************************************************************
+ *           CreateSymbolicLinkTransactedW   (KERNEL32.@)
+ */
+BOOLEAN WINAPI CreateSymbolicLinkTransactedW(LPCWSTR link, LPCWSTR target, DWORD flags, HANDLE txn)
+{
+    return CreateSymbolicLinkW(link, target, flags);
+}
+
+/***********************************************************************
+ *           CreateSymbolicLinkTransactedA   (KERNEL32.@)
+ */
+BOOLEAN WINAPI CreateSymbolicLinkTransactedA(LPCSTR link, LPCSTR target, DWORD flags, HANDLE txn)
+{
+    return CreateSymbolicLinkA(link, target, flags);
+}
+
+/***********************************************************************
+ *           GetFullPathNameTransactedW   (KERNEL32.@)
+ */
+DWORD WINAPI GetFullPathNameTransactedW(LPCWSTR file, DWORD buf_len, LPWSTR buf, LPWSTR *file_part, HANDLE txn)
+{
+    return GetFullPathNameW(file, buf_len, buf, file_part);
+}
+
+/***********************************************************************
+ *           GetFullPathNameTransactedA   (KERNEL32.@)
+ */
+DWORD WINAPI GetFullPathNameTransactedA(LPCSTR file, DWORD buf_len, LPSTR buf, LPSTR *file_part, HANDLE txn)
+{
+    return GetFullPathNameA(file, buf_len, buf, file_part);
+}
+
+/***********************************************************************
+ *           GetLongPathNameTransactedW   (KERNEL32.@)
+ */
+DWORD WINAPI GetLongPathNameTransactedW(LPCWSTR short_path, LPWSTR long_path, DWORD buf_len, HANDLE txn)
+{
+    return GetLongPathNameW(short_path, long_path, buf_len);
+}
+
+/***********************************************************************
+ *           GetLongPathNameTransactedA   (KERNEL32.@)
+ */
+DWORD WINAPI GetLongPathNameTransactedA(LPCSTR short_path, LPSTR long_path, DWORD buf_len, HANDLE txn)
+{
+    return GetLongPathNameA(short_path, long_path, buf_len);
+}
+
+/***********************************************************************
+ *           SetFileAttributesTransactedW   (KERNEL32.@)
+ */
+BOOL WINAPI SetFileAttributesTransactedW(LPCWSTR file, DWORD attrs, HANDLE txn)
+{
+    return SetFileAttributesW(file, attrs);
+}
+
+/***********************************************************************
+ *           SetFileAttributesTransactedA   (KERNEL32.@)
+ */
+BOOL WINAPI SetFileAttributesTransactedA(LPCSTR file, DWORD attrs, HANDLE txn)
+{
+    return SetFileAttributesA(file, attrs);
+}
+
+/***********************************************************************
+ *           GetCompressedFileSizeTransactedW   (KERNEL32.@)
+ */
+DWORD WINAPI GetCompressedFileSizeTransactedW(LPCWSTR file, LPDWORD high, HANDLE txn)
+{
+    return GetCompressedFileSizeW(file, high);
+}
+
+/***********************************************************************
+ *           GetCompressedFileSizeTransactedA   (KERNEL32.@)
+ */
+DWORD WINAPI GetCompressedFileSizeTransactedA(LPCSTR file, LPDWORD high, HANDLE txn)
+{
+    return GetCompressedFileSizeA(file, high);
+}
+
+/***********************************************************************
+ *           FindFirstFileNameTransactedW   (KERNEL32.@)
+ */
+HANDLE WINAPI FindFirstFileNameTransactedW(LPCWSTR file, DWORD flags, LPDWORD str_len,
+                                           PWSTR link_name, HANDLE txn)
+{
+    return FindFirstFileNameW(file, flags, str_len, link_name);
+}
+
+/***********************************************************************
+ *           FindFirstStreamTransactedW   (KERNEL32.@)
+ */
+HANDLE WINAPI FindFirstStreamTransactedW(LPCWSTR file, STREAM_INFO_LEVELS level, LPVOID data,
+                                         DWORD flags, HANDLE txn)
+{
+    return FindFirstStreamW(file, level, data, flags);
+}
+
+/***********************************************************************
+ *           BackupReadEx   (KERNEL32.@)
+ */
+BOOL WINAPI BackupReadEx(HANDLE file, LPBYTE buf, DWORD to_read, LPDWORD read, BOOL abort, LPVOID *ctx)
+{
+    return BackupRead(file, buf, to_read, read, abort, FALSE, ctx);
+}
+
+/***********************************************************************
+ *           BackupWriteEx   (KERNEL32.@)
+ */
+BOOL WINAPI BackupWriteEx(HANDLE file, LPBYTE buf, DWORD to_write, LPDWORD written, BOOL abort, LPVOID *ctx)
+{
+    return BackupWrite(file, buf, to_write, written, abort, FALSE, ctx);
+}
+
+/***********************************************************************
+ *           SetFileBandwidthReservation   (KERNEL32.@)
+ */
+BOOL WINAPI SetFileBandwidthReservation(HANDLE file, DWORD period_ms, DWORD bytes_per_period,
+                                        BOOL discardable, LPDWORD transfer_size, LPDWORD outstanding)
+{
+    TRACE("(%p, %lu, %lu, %d, %p, %p)\n", file, period_ms, bytes_per_period, discardable, transfer_size, outstanding);
+    if (!file || file == INVALID_HANDLE_VALUE)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    if (transfer_size) *transfer_size = bytes_per_period ? bytes_per_period : 4096;
+    if (outstanding) *outstanding = 1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetFileBandwidthReservation   (KERNEL32.@)
+ */
+BOOL WINAPI GetFileBandwidthReservation(HANDLE file, LPDWORD period_ms, LPDWORD bytes_per_period,
+                                        LPBOOL discardable, LPDWORD transfer_size, LPDWORD outstanding)
+{
+    TRACE("(%p, %p, %p, %p, %p, %p)\n", file, period_ms, bytes_per_period, discardable, transfer_size, outstanding);
+    if (!file || file == INVALID_HANDLE_VALUE)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    if (period_ms) *period_ms = 0;
+    if (bytes_per_period) *bytes_per_period = 0;
+    if (discardable) *discardable = FALSE;
+    if (transfer_size) *transfer_size = 0;
+    if (outstanding) *outstanding = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetNamedPipeAttribute   (KERNEL32.@)
+ */
+BOOL WINAPI SetNamedPipeAttribute(HANDLE pipe, DWORD type, PSTR attr_name, PVOID attr_val, SIZE_T attr_val_len)
+{
+    IO_STATUS_BLOCK io;
+    ULONG fsctl, name_len, total;
+    BYTE *buf;
+    NTSTATUS status;
+
+    TRACE("(%p, %lu, %s, %p, %Iu)\n", pipe, type, debugstr_a(attr_name), attr_val, attr_val_len);
+
+    if (!attr_name || (attr_val_len && !attr_val))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    switch (type)
+    {
+    case 0: fsctl = 0x11002c; break;
+    case 1: fsctl = 0x110034; break;
+    case 2: fsctl = 0x11003c; break;
+    default:
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    name_len = strlen(attr_name) + 1;
+    total = name_len + (ULONG)attr_val_len;
+    if (!(buf = HeapAlloc(GetProcessHeap(), 0, total)))
+    {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return FALSE;
+    }
+    memcpy(buf, attr_name, name_len);
+    if (attr_val_len) memcpy(buf + name_len, attr_val, attr_val_len);
+    status = NtFsControlFile(pipe, NULL, NULL, NULL, &io, fsctl, buf, total, NULL, 0);
+    HeapFree(GetProcessHeap(), 0, buf);
+    return set_ntstatus(status);
+}
+
+/***********************************************************************
+ *           DosPathToSessionPathW   (KERNEL32.@)
+ */
+BOOL WINAPI DosPathToSessionPathW(DWORD session_id, LPCWSTR in_path, LPWSTR *out_path)
+{
+    SIZE_T size;
+
+    TRACE("(%lu, %s, %p)\n", session_id, debugstr_w(in_path), out_path);
+    if (!in_path || !out_path)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    size = (wcslen(in_path) + 1) * sizeof(WCHAR);
+    if (!(*out_path = LocalAlloc(LMEM_FIXED, size)))
+        return FALSE;
+    memcpy(*out_path, in_path, size);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           DosPathToSessionPathA   (KERNEL32.@)
+ */
+BOOL WINAPI DosPathToSessionPathA(DWORD session_id, LPCSTR in_path, LPSTR *out_path)
+{
+    SIZE_T size;
+
+    TRACE("(%lu, %s, %p)\n", session_id, debugstr_a(in_path), out_path);
+    if (!in_path || !out_path)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    size = strlen(in_path) + 1;
+    if (!(*out_path = LocalAlloc(LMEM_FIXED, size)))
+        return FALSE;
+    memcpy(*out_path, in_path, size);
+    return TRUE;
+}

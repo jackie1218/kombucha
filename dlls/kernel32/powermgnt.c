@@ -185,3 +185,77 @@ BOOL WINAPI SetMessageWaitingIndicator(HANDLE indicator, ULONG msg_count)
     TRACE("(%p, %lu)\n", indicator, msg_count);
     return set_ntstatus(STATUS_NOT_IMPLEMENTED);
 }
+
+
+/***********************************************************************
+ *           GetSystemPowerStatus2   (KERNEL32.@)
+ */
+HRESULT WINAPI GetSystemPowerStatus2(SYSTEM_POWER_STATUS *status)
+{
+    TRACE("(%p)\n", status);
+    if (!status) return E_POINTER;
+    memset(status, 0, sizeof(*status));
+    if (!GetSystemPowerStatus(status))
+    {
+        DWORD err = GetLastError();
+        return HRESULT_FROM_WIN32(err ? err : ERROR_GEN_FAILURE);
+    }
+    return S_OK;
+}
+
+/***********************************************************************
+ *           IsNativeVhdBoot   (KERNEL32.@)
+ */
+BOOL WINAPI IsNativeVhdBoot(PBOOL native_vhd)
+{
+    TRACE("(%p)\n", native_vhd);
+    if (!native_vhd)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *native_vhd = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           GetFirmwareEnvironmentVariableExW   (KERNEL32.@)
+ */
+DWORD WINAPI GetFirmwareEnvironmentVariableExW(LPCWSTR name, LPCWSTR guid, PVOID buf, DWORD size, PDWORD attrs)
+{
+    TRACE("(%s, %s, %p, %lu, %p)\n", debugstr_w(name), debugstr_w(guid), buf, size, attrs);
+    if (attrs) *attrs = 0;
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return 0;
+}
+
+/***********************************************************************
+ *           GetFirmwareEnvironmentVariableExA   (KERNEL32.@)
+ */
+DWORD WINAPI GetFirmwareEnvironmentVariableExA(LPCSTR name, LPCSTR guid, PVOID buf, DWORD size, PDWORD attrs)
+{
+    TRACE("(%s, %s, %p, %lu, %p)\n", debugstr_a(name), debugstr_a(guid), buf, size, attrs);
+    if (attrs) *attrs = 0;
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return 0;
+}
+
+/***********************************************************************
+ *           SetFirmwareEnvironmentVariableExW   (KERNEL32.@)
+ */
+BOOL WINAPI SetFirmwareEnvironmentVariableExW(LPCWSTR name, LPCWSTR guid, PVOID val, DWORD size, DWORD attrs)
+{
+    TRACE("(%s, %s, %p, %lu, 0x%08lx)\n", debugstr_w(name), debugstr_w(guid), val, size, attrs);
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetFirmwareEnvironmentVariableExA   (KERNEL32.@)
+ */
+BOOL WINAPI SetFirmwareEnvironmentVariableExA(LPCSTR name, LPCSTR guid, PVOID val, DWORD size, DWORD attrs)
+{
+    TRACE("(%s, %s, %p, %lu, 0x%08lx)\n", debugstr_a(name), debugstr_a(guid), val, size, attrs);
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return FALSE;
+}

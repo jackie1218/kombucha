@@ -316,3 +316,11 @@ BOOL WINAPI WriteConsoleInputVDMW(HANDLE console, const INPUT_RECORD *buf, DWORD
 {
     return WriteConsoleInputW(console, buf, len, written);
 }
+
+
+BOOL WINAPI UnregisterConsoleIME(void)
+{
+    TRACE("()\n");
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}

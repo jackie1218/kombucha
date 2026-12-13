@@ -141,15 +141,15 @@
 @ stdcall -import AddConsoleAliasA(str str str)
 @ stdcall -import AddConsoleAliasW(wstr wstr wstr)
 @ stdcall -import AddDllDirectory(wstr)
-# @ stub AddIntegrityLabelToBoundaryDescriptor
-# @ stub AddLocalAlternateComputerNameA
-# @ stub AddLocalAlternateComputerNameW
+@ stdcall AddIntegrityLabelToBoundaryDescriptor(ptr ptr)
+@ stdcall AddLocalAlternateComputerNameA(str long)
+@ stdcall AddLocalAlternateComputerNameW(wstr long)
 @ stdcall -import AddRefActCtx(ptr)
 @ stdcall AddSIDToBoundaryDescriptor(ptr ptr) kernelbase.AddSIDToBoundaryDescriptor
-# @ stub AddSecureMemoryCacheCallback
+@ stdcall AddSecureMemoryCacheCallback(ptr)
 @ stdcall AddVectoredContinueHandler(long ptr) NTDLL.RtlAddVectoredContinueHandler
 @ stdcall AddVectoredExceptionHandler(long ptr) NTDLL.RtlAddVectoredExceptionHandler
-# @ stub AdjustCalendarDate
+@ stdcall AdjustCalendarDate(ptr long long)
 @ stdcall -import AllocConsole()
 @ stdcall -import AllocConsoleWithOptions(ptr ptr)
 @ stub -i386 AllocLSCallback
@@ -182,7 +182,7 @@
 @ stdcall -import BaseDumpAppcompatCache()
 @ stdcall -import BaseFlushAppcompatCache()
 @ stdcall BaseFormatObjectAttributes(ptr ptr ptr ptr) kernelbase.BaseFormatObjectAttributes
-# @ stub BaseFormatTimeOut
+@ stdcall BaseFormatTimeOut(ptr long)
 # @ stub BaseGenerateAppCompatData
 @ stdcall -import BaseGetNamedObjectDirectory(ptr)
 @ stub BaseInitAppcompatCache
@@ -190,7 +190,7 @@
 @ stdcall BaseIsAppcompatInfrastructureDisabled() kernelbase.BaseIsAppcompatInfrastructureDisabled
 @ stub BaseProcessInitPostImport
 # @ stub BaseQueryModuleData
-# @ stub BaseSetLastNTError
+@ stdcall BaseSetLastNTError(long)
 @ stdcall -fastcall BaseThreadInitThunk(long ptr ptr)
 @ stdcall -import BaseUpdateAppcompatCache(wstr long long)
 # @ stub BaseVerifyUnicodeString
@@ -223,7 +223,7 @@
 @ stdcall -import CancelWaitableTimer(long)
 @ stdcall -import ChangeTimerQueueTimer(ptr ptr long long)
 # @ stub CheckElevation
-# @ stub CheckElevationEnabled
+@ stdcall CheckElevationEnabled(ptr)
 # @ stub CheckForReadOnlyResource
 @ stdcall CheckNameLegalDOS8Dot3A(str ptr long ptr ptr)
 @ stdcall CheckNameLegalDOS8Dot3W(wstr ptr long ptr ptr)
@@ -247,7 +247,7 @@
 @ stdcall CmdBatNotification(long)
 @ stdcall CommConfigDialogA(str long ptr)
 @ stdcall CommConfigDialogW(wstr long ptr)
-# @ stub CompareCalendarDates
+@ stdcall CompareCalendarDates(ptr ptr ptr)
 @ stdcall -import CompareFileTime(ptr ptr)
 @ stdcall -import CompareStringA(long long str long str long)
 @ stdcall -import CompareStringEx(wstr long wstr long wstr long ptr ptr long)
@@ -257,11 +257,11 @@
 @ stdcall ConsoleMenuControl(long long long)
 @ stub ConsoleSubst
 @ stdcall -import ContinueDebugEvent(long long long)
-# @ stub ConvertCalDateTimeToSystemTime
+@ stdcall ConvertCalDateTimeToSystemTime(ptr ptr)
 @ stdcall -import ConvertDefaultLocale (long)
 @ stdcall -import ConvertFiberToThread()
-# @ stub ConvertNLSDayOfWeekToWin32DayOfWeek
-# @ stub ConvertSystemTimeToCalDateTime
+@ stdcall ConvertNLSDayOfWeekToWin32DayOfWeek(long)
+@ stdcall ConvertSystemTimeToCalDateTime(ptr long ptr)
 @ stdcall -import ConvertThreadToFiber(ptr)
 @ stdcall -import ConvertThreadToFiberEx(ptr long)
 @ stdcall ConvertToGlobalHandle(long)
@@ -270,8 +270,8 @@
 @ stdcall CopyFileA(str str long)
 @ stdcall CopyFileExA (str str ptr ptr ptr long)
 @ stdcall -import CopyFileExW(wstr wstr ptr ptr ptr long)
-# @ stub CopyFileTransactedA
-# @ stub CopyFileTransactedW
+@ stdcall CopyFileTransactedA(str str ptr ptr ptr long long)
+@ stdcall CopyFileTransactedW(wstr wstr ptr ptr ptr long long)
 @ stdcall -import CopyFileW(wstr wstr long)
 @ stdcall CopyLZFile(long long) LZCopy
 @ stdcall CreateActCtxA(ptr)
@@ -295,7 +295,7 @@
 @ stdcall -import CreateFileA(str long long ptr long long long)
 @ stdcall CreateFileTransactedA(str long long ptr long long long ptr ptr ptr)
 @ stdcall CreateFileMappingA(long ptr long long long str)
-# @ stub CreateFileMappingNumaA
+@ stdcall CreateFileMappingNumaA(long ptr long long long str long)
 @ stdcall CreateFileMappingFromApp(long ptr long int64 wstr) kernelbase.CreateFileMappingFromApp
 @ stdcall -import CreateFileMappingNumaW(long ptr long long long wstr long)
 @ stdcall -import CreateFileMappingW(long ptr long long long wstr)
@@ -308,7 +308,7 @@
 @ stdcall -import CreateIoCompletionPort(long long long long)
 @ stdcall CreateJobObjectA(ptr str)
 @ stdcall CreateJobObjectW(ptr wstr)
-# @ stub CreateJobSet
+@ stdcall CreateJobSet(long ptr long)
 @ stub CreateKernelThread
 @ stdcall CreateMailslotA(str long long ptr)
 @ stdcall CreateMailslotW(wstr long long ptr)
@@ -321,7 +321,7 @@
 @ stdcall -import CreateNamedPipeW(wstr long long long long long long ptr)
 # @ stub CreateNlsSecurityDescriptor
 @ stdcall -import CreatePipe(ptr ptr ptr long)
-# @ stub CreatePrivateNamespaceA
+@ stdcall CreatePrivateNamespaceA(ptr ptr str)
 @ stdcall CreatePrivateNamespaceW(ptr ptr wstr) kernelbase.CreatePrivateNamespaceW
 @ stdcall -import CreateProcessA(str str ptr ptr long long ptr str ptr ptr)
 @ stdcall -import CreateProcessAsUserA(long str str ptr ptr long long ptr str ptr ptr)
@@ -339,8 +339,8 @@
 @ stdcall -import CreateSemaphoreW(ptr long long wstr)
 @ stdcall CreateSocketHandle()
 @ stdcall CreateSymbolicLinkA(str str long)
-# @ stub CreateSymbolicLinkTransactedA
-# @ stub CreateSymbolicLinkTransactedW
+@ stdcall CreateSymbolicLinkTransactedA(str str long long)
+@ stdcall CreateSymbolicLinkTransactedW(wstr wstr long long)
 @ stdcall -import CreateSymbolicLinkW(wstr wstr long)
 @ stdcall CreateTapePartition(long long long long)
 @ stdcall -import CreateThread(ptr long ptr long long ptr)
@@ -381,7 +381,7 @@
 @ stdcall DeleteFileTransactedW(wstr ptr)
 @ stdcall -import DeleteFileW(wstr)
 @ stdcall -import DeleteProcThreadAttributeList(ptr)
-# @ stub DisableThreadProfiling
+@ stdcall DisableThreadProfiling(long)
 @ stdcall DisassociateCurrentThreadFromCallback(ptr) NTDLL.TpDisassociateCallback
 @ stdcall DiscardVirtualMemory(ptr long) kernelbase.DiscardVirtualMemory
 @ stdcall DeleteSynchronizationBarrier(ptr)
@@ -399,11 +399,11 @@
 @ stdcall DnsHostnameToComputerNameA (str ptr ptr)
 @ stdcall DnsHostnameToComputerNameW (wstr ptr ptr)
 @ stdcall DosDateTimeToFileTime(long long ptr)
-# @ stub DosPathToSessionPathA
-# @ stub DosPathToSessionPathW
+@ stdcall DosPathToSessionPathA(long str ptr)
+@ stdcall DosPathToSessionPathW(long wstr ptr)
 @ stdcall DuplicateConsoleHandle(long long long long)
 @ stdcall -import DuplicateHandle(long long long ptr long long long)
-# @ stub EnableThreadProfiling
+@ stdcall EnableThreadProfiling(long long int64 ptr)
 @ stdcall EncodePointer(ptr) NTDLL.RtlEncodePointer
 @ stdcall EncodeSystemPointer(ptr) NTDLL.RtlEncodeSystemPointer
 @ stdcall EndUpdateResourceA(long long)
@@ -448,8 +448,8 @@
 @ stdcall -import EnumTimeFormatsW(ptr long long)
 @ stdcall EnumUILanguagesA(ptr long long)
 @ stdcall -import EnumUILanguagesW(ptr long long)
-# @ stub EnumerateLocalComputerNamesA
-# @ stub EnumerateLocalComputerNamesW
+@ stdcall EnumerateLocalComputerNamesA(long long ptr ptr)
+@ stdcall EnumerateLocalComputerNamesW(long long ptr ptr)
 @ stdcall -arch=win64 EnterUmsSchedulingMode(ptr)
 @ stdcall EraseTape(ptr long long)
 @ stdcall -import EscapeCommFunction(long long)
@@ -500,12 +500,12 @@
 @ stdcall -import FindFirstFileA(str ptr)
 @ stdcall -import FindFirstFileExA(str long ptr long ptr long)
 @ stdcall -import FindFirstFileExW(wstr long ptr long ptr long)
-# @ stub FindFirstFileNameTransactedW
+@ stdcall FindFirstFileNameTransactedW(wstr long ptr ptr long)
 @ stdcall -import FindFirstFileNameW(wstr long ptr ptr)
 @ stdcall FindFirstFileTransactedA(str long ptr long ptr long ptr)
 @ stdcall FindFirstFileTransactedW(wstr long ptr long ptr long ptr)
 @ stdcall -import FindFirstFileW(wstr ptr)
-# @ stub FindFirstStreamTransactedW
+@ stdcall FindFirstStreamTransactedW(wstr long ptr long long)
 @ stdcall -import FindFirstStreamW(wstr long ptr long)
 @ stdcall FindFirstVolumeA(ptr long)
 @ stdcall FindFirstVolumeMountPointA(str ptr long)
@@ -573,15 +573,15 @@
 @ stdcall -import GetCPInfoExW(long long ptr)
 # @ stub GetCalendarDateFormat
 # @ stub GetCalendarDateFormatEx
-# @ stub GetCalendarDaysInMonth
-# @ stub GetCalendarDifferenceInDays
+@ stdcall GetCalendarDaysInMonth(long long long long)
+@ stdcall GetCalendarDifferenceInDays(ptr ptr ptr)
 @ stdcall GetCalendarInfoA(long long long ptr long ptr)
 @ stdcall -import GetCalendarInfoW(long long long ptr long ptr)
 @ stdcall -import GetCalendarInfoEx(wstr long ptr long ptr long ptr)
-# @ stub GetCalendarMonthsInYear
-# @ stub GetCalendarSupportedDateRange
-# @ stub GetCalendarWeekNumber
-# @ stub GetComPlusPackageInstallStatus
+@ stdcall GetCalendarMonthsInYear(long long long)
+@ stdcall GetCalendarSupportedDateRange(long ptr ptr)
+@ stdcall GetCalendarWeekNumber(ptr long long ptr)
+@ stdcall GetComPlusPackageInstallStatus()
 @ stdcall -import GetCommConfig(long ptr ptr)
 @ stdcall -import GetCommMask(long ptr)
 @ stdcall -import GetCommModemStatus(long ptr)
@@ -591,8 +591,8 @@
 @ stdcall -import GetCommandLineA()
 @ stdcall -import GetCommandLineW()
 @ stdcall -import GetCompressedFileSizeA(str ptr)
-# @ stub GetCompressedFileSizeTransactedA
-# @ stub GetCompressedFileSizeTransactedW
+@ stdcall GetCompressedFileSizeTransactedA(str ptr long)
+@ stdcall GetCompressedFileSizeTransactedW(wstr ptr long)
 @ stdcall -import GetCompressedFileSizeW(wstr ptr)
 @ stdcall GetComputerNameA(ptr ptr)
 @ stdcall GetComputerNameExA(long ptr ptr)
@@ -678,7 +678,7 @@
 @ stdcall GetDllDirectoryW(long ptr)
 @ stdcall -import GetDriveTypeA(str)
 @ stdcall -import GetDriveTypeW(wstr)
-# @ stub GetDurationFormat
+@ stdcall GetDurationFormat(long long ptr int64 wstr ptr long)
 @ stdcall GetDurationFormatEx(wstr long ptr int64 wstr ptr long) kernelbase.GetDurationFormatEx
 @ stdcall -import GetDynamicTimeZoneInformation(ptr)
 @ stdcall -import GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr)
@@ -700,7 +700,7 @@
 @ stdcall GetFileAttributesTransactedA(str long ptr ptr)
 @ stdcall GetFileAttributesTransactedW(wstr long ptr ptr)
 @ stdcall -import GetFileAttributesW(wstr)
-# @ stub GetFileBandwidthReservation
+@ stdcall GetFileBandwidthReservation(long ptr ptr ptr ptr ptr)
 @ stdcall -import GetFileInformationByHandle(long ptr)
 @ stdcall -import GetFileInformationByHandleEx(long long ptr long)
 @ stdcall -import GetFileInformationByName(wstr long ptr long)
@@ -716,8 +716,8 @@
 @ stdcall GetFirmwareEnvironmentVariableW(wstr wstr ptr long)
 @ stdcall GetFirmwareType(ptr)
 @ stdcall -import GetFullPathNameA(str long ptr ptr)
-# @ stub GetFullPathNameTransactedA
-# @ stub GetFullPathNameTransactedW
+@ stdcall GetFullPathNameTransactedA(str long ptr ptr long)
+@ stdcall GetFullPathNameTransactedW(wstr long ptr ptr long)
 @ stdcall -import GetFullPathNameW(wstr long ptr ptr)
 @ stdcall GetGeoInfoA(long long ptr long long)
 @ stdcall -import GetGeoInfoW(long long ptr long long)
@@ -740,8 +740,8 @@
 @ stdcall -import GetLogicalProcessorInformation(ptr ptr)
 @ stdcall -import GetLogicalProcessorInformationEx(long ptr ptr)
 @ stdcall -import GetLongPathNameA(str ptr long)
-# @ stub GetLongPathNameTransactedA
-# @ stub GetLongPathNameTransactedW
+@ stdcall GetLongPathNameTransactedA(str ptr long long)
+@ stdcall GetLongPathNameTransactedW(wstr ptr long long)
 @ stdcall -import GetLongPathNameW(wstr ptr long)
 @ stdcall -import GetMachineTypeAttributes(long ptr)
 @ stdcall GetMailslotInfo(long ptr ptr ptr ptr)
@@ -773,7 +773,7 @@
 @ stdcall GetNumaAvailableMemoryNode(long ptr)
 @ stdcall GetNumaAvailableMemoryNodeEx(long ptr)
 @ stdcall -import GetNumaHighestNodeNumber(ptr)
-# @ stub GetNumaNodeNumberFromHandle
+@ stdcall GetNumaNodeNumberFromHandle(long ptr)
 @ stdcall GetNumaNodeProcessorMask(long ptr)
 @ stdcall -import GetNumaNodeProcessorMaskEx(long ptr)
 # @ stub GetNumaProcessorMap
@@ -1017,9 +1017,9 @@
 @ stdcall -norelay IsBadStringPtrA(ptr long)
 @ stdcall IsBadStringPtrW(ptr long)
 @ stdcall IsBadWritePtr(ptr long)
-# @ stub IsCalendarLeapDay
-# @ stub IsCalendarLeapMonth
-# @ stub IsCalendarLeapYear
+@ stdcall IsCalendarLeapDay(long long long long long)
+@ stdcall IsCalendarLeapMonth(long long long long)
+@ stdcall IsCalendarLeapYear(long long long)
 @ stdcall -import IsDBCSLeadByte(long)
 @ stdcall -import IsDBCSLeadByteEx(long long)
 @ stdcall -import IsDebuggerPresent()
@@ -1034,7 +1034,7 @@
 @ stdcall -import IsThreadAFiber()
 @ stdcall IsThreadpoolTimerSet(ptr) NTDLL.TpIsTimerSet
 # @ stub IsTimeZoneRedirectionEnabled
-# @ stub IsValidCalDateTime
+@ stdcall IsValidCalDateTime(ptr long)
 @ stdcall -import IsValidCodePage(long)
 @ stdcall -import IsValidLanguageGroup(long long)
 @ stdcall -import IsValidLocale(long long)
@@ -1077,9 +1077,9 @@
 @ stdcall -import LCMapStringEx(wstr long wstr long ptr long ptr ptr long)
 @ stdcall -import LCMapStringW(long long wstr long ptr long)
 @ stdcall LZClose(long)
-# @ stub LZCloseFile
+@ stdcall LZCloseFile(long)
 @ stdcall LZCopy(long long)
-# @ stub LZCreateFileW
+@ stdcall LZCreateFileW(wstr long long long ptr)
 @ stdcall LZDone()
 @ stdcall LZInit(long)
 @ stdcall LZOpenFileA(str ptr long)
@@ -1098,7 +1098,7 @@
 @ stdcall -import LoadPackagedLibrary(wstr long)
 @ stdcall -import LoadResource(long long)
 @ stdcall LoadStringBaseExW(long long ptr long long) kernelbase.LoadStringBaseExW
-# @ stub LoadStringBaseW
+@ stdcall LoadStringBaseW(long long ptr long)
 @ stdcall -import LocalAlloc(long long)
 @ stdcall LocalCompact(long)
 @ stdcall -import LocalFileTimeToFileTime(ptr ptr)
@@ -1126,7 +1126,7 @@
 @ stdcall -i386 -private MapSL(long) krnl386.exe16.MapSL
 @ stdcall -i386 -private MapSLFix(long) krnl386.exe16.MapSLFix
 @ stdcall -import MapUserPhysicalPages(ptr long ptr)
-# @ stub MapUserPhysicalPagesScatter
+@ stdcall MapUserPhysicalPagesScatter(ptr long ptr)
 @ stdcall -import MapViewOfFile(long long long long long)
 @ stdcall -import MapViewOfFileEx(long long long long long ptr)
 @ stdcall -import MapViewOfFileExNuma(long long long long long ptr long)
@@ -1158,7 +1158,7 @@
 @ stdcall -import NormalizeString(long wstr long ptr long)
 @ stdcall NotifyMountMgr(wstr wstr long) kernelbase.NotifyMountMgr
 @ stub NotifyNLSUserCache
-# @ stub NotifyUILanguageChange
+@ stdcall NotifyUILanguageChange(long wstr wstr long ptr)
 # @ stub NumaVirtualQueryNode
 @ stdcall OpenConsoleW(wstr long long long)
 @ stub OpenDataFile
@@ -1172,7 +1172,7 @@
 @ stdcall OpenJobObjectW(long long wstr)
 @ stdcall OpenMutexA(long long str)
 @ stdcall -import OpenMutexW(long long wstr)
-# @ stub OpenPrivateNamespaceA
+@ stdcall OpenPrivateNamespaceA(ptr str)
 @ stdcall OpenPackageInfoByFullName(wstr long ptr) kernelbase.OpenPackageInfoByFullName
 @ stdcall OpenPrivateNamespaceW(ptr wstr) kernelbase.OpenPrivateNamespaceW
 @ stdcall -import OpenProcess(long long long)
@@ -1235,7 +1235,7 @@
 @ stdcall QueryProcessAffinityUpdateMode(long ptr) kernelbase.QueryProcessAffinityUpdateMode
 @ stdcall -import QueryProcessCycleTime(long ptr)
 @ stdcall -import QueryThreadCycleTime(long ptr)
-# @ stub QueryThreadProfiling
+@ stdcall QueryThreadProfiling(long ptr)
 @ stdcall -import QueryThreadpoolStackInformation(ptr ptr)
 @ stdcall -arch=win64 QueryUmsThreadInformation(ptr long ptr long ptr)
 @ stdcall -import QueryUnbiasedInterruptTime(ptr)
@@ -1261,7 +1261,7 @@
 @ stdcall -import ReadFileEx(long ptr long ptr ptr)
 @ stdcall -import ReadFileScatter(long ptr long ptr ptr)
 @ stdcall -import ReadProcessMemory(long ptr ptr long ptr)
-# @ stub ReadThreadProfilingData
+@ stdcall ReadThreadProfilingData(long long ptr)
 @ stdcall -private -import RegCloseKey(long)
 @ stdcall -private -import RegCreateKeyExA(long str long ptr long long ptr ptr ptr)
 @ stdcall -private -import RegCreateKeyExW(long wstr long ptr long long ptr ptr ptr)
@@ -1326,8 +1326,8 @@
 @ stdcall ReleaseSRWLockShared(ptr) NTDLL.RtlReleaseSRWLockShared
 @ stdcall -import RemoveDirectoryA(str)
 @ stdcall -import RemoveDirectoryW(wstr)
-# @ stub RemoveLocalAlternateComputerNameA
-# @ stub RemoveLocalAlternateComputerNameW
+@ stdcall RemoveLocalAlternateComputerNameA(str long)
+@ stdcall RemoveLocalAlternateComputerNameW(wstr long)
 @ stdcall RemoveVectoredContinueHandler(ptr) NTDLL.RtlRemoveVectoredContinueHandler
 @ stdcall RemoveVectoredExceptionHandler(ptr) NTDLL.RtlRemoveVectoredExceptionHandler
 @ stdcall -import ReOpenFile(ptr long long long) ReOpenFile
@@ -1337,7 +1337,7 @@
 @ stdcall RemoveDirectoryTransactedA(str ptr)
 @ stdcall RemoveDirectoryTransactedW(wstr ptr)
 @ stdcall -import RemoveDllDirectory(ptr)
-# @ stub RemoveSecureMemoryCacheCallback
+@ stdcall RemoveSecureMemoryCacheCallback(ptr)
 # @ stub ReplacePartitionUnit
 @ stdcall RequestDeviceWakeup(long)
 @ stdcall RequestWakeupLatency(long)
@@ -1395,7 +1395,7 @@
 @ stdcall SetCalendarInfoA(long long long str)
 @ stdcall -import SetCalendarInfoW(long long long wstr)
 # @ stub SetClientTimeZoneInformation
-# @ stub SetComPlusPackageInstallStatus
+@ stdcall SetComPlusPackageInstallStatus(long)
 @ stdcall -import SetCommBreak(long)
 @ stdcall -import SetCommConfig(long ptr long)
 @ stdcall -import SetCommMask(long long)
@@ -1459,17 +1459,17 @@
 @ stdcall -import SetFileApisToANSI()
 @ stdcall -import SetFileApisToOEM()
 @ stdcall -import SetFileAttributesA(str long)
-# @ stub SetFileAttributesTransactedA
-# @ stub SetFileAttributesTransactedW
+@ stdcall SetFileAttributesTransactedA(str long long)
+@ stdcall SetFileAttributesTransactedW(wstr long long)
 @ stdcall -import SetFileAttributesW(wstr long)
-# @ stub SetFileBandwidthReservation
+@ stdcall SetFileBandwidthReservation(long long long long ptr ptr)
 @ stdcall SetFileCompletionNotificationModes(long long)
 @ stdcall -import SetFileInformationByHandle(long long ptr long)
 @ stdcall SetFileIoOverlappedRange(long ptr long) kernelbase.SetFileIoOverlappedRange
 @ stdcall -import SetFilePointer(long long ptr long)
 @ stdcall -import SetFilePointerEx(long int64 ptr long)
-# @ stub SetFileShortNameA
-# @ stub SetFileShortNameW
+@ stdcall SetFileShortNameA(long str)
+@ stdcall SetFileShortNameW(long wstr)
 @ stdcall -import SetFileTime(long ptr ptr ptr)
 @ stdcall -import SetFileValidData(ptr int64)
 @ stdcall SetFirmwareEnvironmentVariableA(str str ptr long)
@@ -1480,14 +1480,14 @@
 @ stdcall SetInformationJobObject(long long ptr long)
 @ stdcall SetLastConsoleEventActive() kernelbase.SetLastConsoleEventActive
 @ stdcall SetLastError(long) RtlSetLastWin32Error
-# @ stub SetLocalPrimaryComputerNameA
-# @ stub SetLocalPrimaryComputerNameW
+@ stdcall SetLocalPrimaryComputerNameA(str long)
+@ stdcall SetLocalPrimaryComputerNameW(wstr long)
 @ stdcall -import SetLocalTime(ptr)
 @ stdcall SetLocaleInfoA(long long str)
 @ stdcall -import SetLocaleInfoW(long long wstr)
 @ stdcall SetMailslotInfo(long long)
 @ stdcall SetMessageWaitingIndicator(long long)
-# @ stub SetNamedPipeAttribute
+@ stdcall SetNamedPipeAttribute(long long str ptr long)
 @ stdcall -import SetNamedPipeHandleState(long ptr ptr ptr)
 @ stdcall -import SetPriorityClass(long long)
 @ stdcall SetProcessAffinityMask(long long)
@@ -1557,8 +1557,8 @@
 @ stdcall -import SleepConditionVariableCS(ptr ptr long)
 @ stdcall -import SleepConditionVariableSRW(ptr ptr long long)
 @ stdcall -import SleepEx(long long)
-# @ stub SortCloseHandle
-# @ stub SortGetHandle
+@ stdcall SortCloseHandle(long)
+@ stdcall SortGetHandle(wstr long ptr)
 @ stdcall StartThreadpoolIo(ptr) NTDLL.TpStartAsyncIoOperation
 @ stdcall SubmitThreadpoolWork(ptr) NTDLL.TpPostWork
 @ stdcall -import SuspendThread(long)
@@ -1610,12 +1610,12 @@
 @ stdcall -import UnlockFileEx(long long long long ptr)
 @ stdcall -import UnmapViewOfFile(ptr)
 @ stdcall -import UnmapViewOfFileEx(ptr long)
-# @ stub UnregisterApplicationRecoveryCallback
+@ stdcall UnregisterApplicationRecoveryCallback()
 @ stdcall UnregisterApplicationRestart()
-# @ stub UnregisterConsoleIME
+@ stdcall UnregisterConsoleIME()
 @ stdcall UnregisterWait(long)
 @ stdcall -import UnregisterWaitEx(long long)
-# @ stub UpdateCalendarDayOfWeek
+@ stdcall UpdateCalendarDayOfWeek(ptr)
 @ stdcall -import UpdateProcThreadAttribute(ptr long long ptr long ptr ptr)
 @ stdcall UpdateResourceA(long str str long ptr long)
 @ stdcall UpdateResourceW(long wstr wstr long ptr long)
@@ -1900,3 +1900,20 @@
 @ stdcall WerUnregisterMemoryBlockWorker(ptr) kernelbase.WerUnregisterMemoryBlock
 @ stdcall WerUnregisterRuntimeExceptionModuleWorker(wstr ptr) kernelbase.WerUnregisterRuntimeExceptionModule
 @ stdcall ZombifyActCtxWorker(ptr) kernelbase.ZombifyActCtx
+@ stdcall BackupReadEx(long ptr long ptr long ptr)
+@ stdcall BackupWriteEx(long ptr long ptr long ptr)
+@ stdcall BaseIsDosApplication(ptr long)
+@ stdcall FreeMemoryJobObject(ptr)
+@ stdcall GetFirmwareEnvironmentVariableExA(str str ptr long ptr)
+@ stdcall GetFirmwareEnvironmentVariableExW(wstr wstr ptr long ptr)
+@ stdcall GetSystemPowerStatus2(ptr)
+@ stdcall GlobalAddAtomExA(str long)
+@ stdcall GlobalAddAtomExW(wstr long)
+@ stdcall IsNativeVhdBoot(ptr)
+@ stdcall OOBEComplete(ptr)
+@ stdcall QueryIoRateControlInformationJobObject(long wstr ptr ptr)
+@ stdcall RegisterWaitUntilOOBECompleted(ptr ptr ptr)
+@ stdcall SetFirmwareEnvironmentVariableExA(str str ptr long long)
+@ stdcall SetFirmwareEnvironmentVariableExW(wstr wstr ptr long long)
+@ stdcall SetIoRateControlInformationJobObject(long ptr)
+@ stdcall UnregisterWaitUntilOOBECompleted(ptr)
