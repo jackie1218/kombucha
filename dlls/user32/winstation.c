@@ -278,6 +278,55 @@ HDESK WINAPI CreateDesktopW( LPCWSTR name, LPCWSTR device, LPDEVMODEW devmode,
 }
 
 
+/***********************************************************************
+ *              CreateDesktopExW   (USER32.@)
+ */
+HDESK WINAPI CreateDesktopExW( LPCWSTR name, LPCWSTR device, LPDEVMODEW devmode,
+                               DWORD flags, ACCESS_MASK access, LPSECURITY_ATTRIBUTES sa,
+                               ULONG heap_size, PVOID reserved )
+{
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING str;
+
+    if (reserved || device || (devmode && !(flags & DF_WINE_VIRTUAL_DESKTOP))
+        || (flags & DF_WINE_ROOT_DESKTOP && flags & DF_WINE_VIRTUAL_DESKTOP))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+
+    RtlInitUnicodeString( &str, name );
+    InitializeObjectAttributes( &attr, &str, OBJ_CASE_INSENSITIVE | OBJ_OPENIF,
+                                NtUserGetProcessWindowStation(), sa ? sa->lpSecurityDescriptor : NULL );
+    if (sa && sa->bInheritHandle) attr.Attributes |= OBJ_INHERIT;
+    return NtUserCreateDesktopEx( &attr, NULL, devmode, flags, access, heap_size );
+}
+
+
+/***********************************************************************
+ *              CreateDesktopExA   (USER32.@)
+ */
+HDESK WINAPI CreateDesktopExA( LPCSTR name, LPCSTR device, LPDEVMODEA devmode,
+                               DWORD flags, ACCESS_MASK access, LPSECURITY_ATTRIBUTES sa,
+                               ULONG heap_size, PVOID reserved )
+{
+    WCHAR buffer[MAX_PATH];
+
+    if (reserved || device || devmode)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (!name) return CreateDesktopExW( NULL, NULL, NULL, flags, access, sa, heap_size, NULL );
+    if (!MultiByteToWideChar( CP_ACP, 0, name, -1, buffer, MAX_PATH ))
+    {
+        SetLastError( ERROR_FILENAME_EXCED_RANGE );
+        return 0;
+    }
+    return CreateDesktopExW( buffer, NULL, NULL, flags, access, sa, heap_size, NULL );
+}
+
+
 /******************************************************************************
  *              OpenDesktopA   (USER32.@)
  */
