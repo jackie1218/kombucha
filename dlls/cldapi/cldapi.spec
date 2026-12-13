@@ -1,51 +1,51 @@
-@ stub CfAbortOperation
-@ stub CfCloseAppPolicy
-@ stub CfCloseHandle
-@ stub CfConnectSyncRoot
-@ stub CfConvertToPlaceholder
-@ stub CfCreatePlaceholders
-@ stub CfDehydratePlaceholder
-@ stub CfDehydratePlaceholderEx
-@ stub CfDisconnectSyncRoot
-@ stub CfEnumAppPolicy
-@ stub CfExecute
-@ stub CfGetCorrelationVector
-@ stub CfGetLastSyncStatus
+@ stdcall CfAbortOperation(int64 long)
+@ stdcall CfCloseAppPolicy(ptr ptr)
+@ stdcall CfCloseHandle(ptr)
+@ stdcall CfConnectSyncRoot(wstr ptr ptr long ptr)
+@ stdcall CfConvertToPlaceholder(ptr ptr long long ptr ptr)
+@ stdcall CfCreatePlaceholders(wstr ptr long long ptr)
+@ stdcall CfDehydratePlaceholder(ptr int64 int64 long ptr)
+@ stdcall CfDehydratePlaceholderEx(ptr int64 int64 long long ptr)
+@ stdcall CfDisconnectSyncRoot(int64)
+@ stdcall CfEnumAppPolicy(ptr ptr long long ptr long ptr ptr)
+@ stdcall CfExecute(ptr ptr)
+@ stdcall CfGetCorrelationVector(ptr ptr)
+@ stdcall CfGetLastSyncStatus(ptr ptr long ptr)
 @ stdcall CfGetPlaceholderInfo(ptr long ptr long ptr)
-@ stub CfGetPlaceholderRangeInfo
-@ stub CfGetPlaceholderRangeInfoForHydration
-@ stub CfGetPlaceholderStateFromAttributeTag
-@ stub CfGetPlaceholderStateFromFileInfo
-@ stub CfGetPlaceholderStateFromFindData
+@ stdcall CfGetPlaceholderRangeInfo(ptr long int64 int64 ptr long ptr)
+@ stdcall CfGetPlaceholderRangeInfoForHydration(int64 int64 int64 long int64 int64 ptr long ptr)
+@ stdcall CfGetPlaceholderStateFromAttributeTag(long long)
+@ stdcall CfGetPlaceholderStateFromFileInfo(ptr long)
+@ stdcall CfGetPlaceholderStateFromFindData(ptr)
 @ stdcall CfGetPlatformInfo(ptr)
-@ stub CfGetSyncRootInfoByHandle
-@ stub CfGetSyncRootInfoByPath
-@ stub CfGetTransferKey
-@ stub CfGetWin32HandleFromProtectedHandle
-@ stub CfHydratePlaceholder
-@ stub CfHydratePlaceholderWithAttributionPrivate
-@ stub CfLockProperties
-@ stub CfOpenAppPolicy
-@ stub CfOpenFileWithOplock
-@ stub CfOpenProgressEvent
-@ stub CfQueryProgress
-@ stub CfQuerySyncProviderStatus
-@ stub CfReferenceProtectedHandle
-@ stub CfRegisterSyncRoot
-@ stub CfReleaseProtectedHandle
-@ stub CfReleaseTransferKey
-@ stub CfReportProviderProgress
-@ stub CfReportProviderProgress2
-@ stub CfReportSyncStatus
-@ stub CfRetrieveProperties
-@ stub CfRevertPlaceholder
-@ stub CfSetAppPolicy
-@ stub CfSetCorrelationVector
-@ stub CfSetInSyncState
-@ stub CfSetPinState
-@ stub CfStoreProperties
-@ stub CfTestToggleSyncMsgThreadWaitEvent
-@ stub CfUnlockProperties
-@ stub CfUnregisterSyncRoot
-@ stub CfUpdatePlaceholder
-@ stub CfUpdateSyncProviderStatus
+@ stdcall CfGetSyncRootInfoByHandle(ptr long ptr long ptr)
+@ stdcall CfGetSyncRootInfoByPath(wstr long ptr long ptr)
+@ stdcall CfGetTransferKey(ptr ptr)
+@ stdcall CfGetWin32HandleFromProtectedHandle(ptr)
+@ stdcall CfHydratePlaceholder(ptr int64 int64 long ptr)
+@ stdcall CfHydratePlaceholderWithAttributionPrivate(ptr int64 int64 long ptr ptr ptr)
+@ stdcall CfLockProperties(ptr ptr long long ptr)
+@ stdcall CfOpenAppPolicy(long ptr)
+@ stdcall CfOpenFileWithOplock(wstr long ptr)
+@ stdcall CfOpenProgressEvent(ptr)
+@ stdcall CfQueryProgress(ptr ptr ptr)
+@ stdcall CfQuerySyncProviderStatus(int64 ptr)
+@ stdcall CfReferenceProtectedHandle(ptr)
+@ stdcall CfRegisterSyncRoot(wstr ptr ptr long)
+@ stdcall CfReleaseProtectedHandle(ptr)
+@ stdcall CfReleaseTransferKey(ptr ptr)
+@ stdcall CfReportProviderProgress(int64 int64 int64 int64)
+@ stdcall CfReportProviderProgress2(int64 int64 int64 int64 int64 long)
+@ stdcall CfReportSyncStatus(wstr ptr)
+@ stdcall CfRetrieveProperties(ptr ptr long)
+@ stdcall CfRevertPlaceholder(ptr long ptr)
+@ stdcall CfSetAppPolicy(ptr long long long)
+@ stdcall CfSetCorrelationVector(ptr ptr)
+@ stdcall CfSetInSyncState(ptr long long ptr)
+@ stdcall CfSetPinState(ptr long long ptr)
+@ stdcall CfStoreProperties(ptr ptr long)
+@ stdcall CfTestToggleSyncMsgThreadWaitEvent(long)
+@ stdcall CfUnlockProperties(ptr ptr long)
+@ stdcall CfUnregisterSyncRoot(wstr)
+@ stdcall CfUpdatePlaceholder(ptr ptr ptr long ptr long long ptr ptr)
+@ stdcall CfUpdateSyncProviderStatus(int64 long)

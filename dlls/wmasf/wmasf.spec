@@ -1,35 +1,35 @@
-@ stub ASFCreateLibrary
-@ stub ASFGetHeaderObject
-@ stub ASFGetRootObject
-@ stub ASFGetStreamPropertiesObject
-@ stub ASFFindHeaderObject
-@ stub ASFFindRootObject
-@ stub ASFFindStreamPropertiesObject
-@ stub CreateAsfCellPoolAllocator
-@ stub ASFCreateIndexMaker
-@ stub ASFCreateIndexMakerFileSink
-@ stub ASFAddPresDelta
-@ stub ASFAddSendDelta
-@ stub ASFGUIDFromCodecID
-@ stub ASFGUIDToCodecID
-@ stub ASFReadHeaderFromFile
-@ stub ASFCalculatePresDelta
-@ stub ASFCreateBitrateTracker
-@ stub ASFWriteHeaderToFile
-@ stub ASFCreateIOMonitor
-@ stub ASFGetDataUnitInfo
-@ stub ASFCreateMediaObjectIndexMaker
-@ stub ASFCreateStreamSelector
-@ stub ASFGetTimeBase
-@ stub ASFPresDeltaTimeToTime
-@ stub ASFPresDeltaToFull
-@ stub ASFPresFullToDelta
-@ stub ASFPresTimeToSendTime
-@ stub ASFPresTimeToTime
-@ stub ASFReadHeaderFromFileHandle
-@ stub ASFSendTimeToPresTime
-@ stub ASFSendTimeToTime
-@ stub ASFSetDataUnitInfo
-@ stub ASFTimeToPresDeltaTime
-@ stub ASFTimeToPresTime
-@ stub ASFTimeToSendTime
+@ stdcall ASFCreateLibrary(ptr)
+@ stdcall ASFGetHeaderObject(ptr ptr ptr ptr)
+@ stdcall ASFGetRootObject(ptr ptr ptr ptr)
+@ stdcall ASFGetStreamPropertiesObject(ptr ptr ptr)
+@ stdcall ASFFindHeaderObject(ptr ptr ptr ptr)
+@ stdcall ASFFindRootObject(ptr ptr ptr ptr)
+@ stdcall ASFFindStreamPropertiesObject(ptr ptr ptr)
+@ stdcall CreateAsfCellPoolAllocator(ptr)
+@ stdcall ASFCreateIndexMaker(ptr long ptr)
+@ stdcall ASFCreateIndexMakerFileSink(ptr ptr)
+@ stdcall ASFAddPresDelta(ptr ptr long ptr)
+@ stdcall ASFAddSendDelta(ptr ptr long ptr)
+@ stdcall ASFGUIDFromCodecID(long ptr)
+@ stdcall ASFGUIDToCodecID(ptr ptr)
+@ stdcall ASFReadHeaderFromFile(wstr ptr)
+@ stdcall ASFCalculatePresDelta(ptr ptr ptr ptr)
+@ stdcall ASFCreateBitrateTracker(ptr)
+@ stdcall ASFWriteHeaderToFile(wstr ptr)
+@ stdcall ASFCreateIOMonitor(ptr long ptr)
+@ stdcall ASFGetDataUnitInfo(ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall ASFCreateMediaObjectIndexMaker(ptr long ptr)
+@ stdcall ASFCreateStreamSelector(ptr ptr)
+@ stdcall ASFGetTimeBase(ptr ptr ptr)
+@ stdcall ASFPresDeltaTimeToTime(ptr long ptr)
+@ stdcall ASFPresDeltaToFull(ptr ptr ptr ptr)
+@ stdcall ASFPresFullToDelta(ptr ptr ptr ptr)
+@ stdcall ASFPresTimeToSendTime(ptr ptr ptr)
+@ stdcall ASFPresTimeToTime(ptr long ptr)
+@ stdcall ASFReadHeaderFromFileHandle(ptr ptr)
+@ stdcall ASFSendTimeToPresTime(ptr ptr ptr)
+@ stdcall ASFSendTimeToTime(ptr long ptr)
+@ stdcall ASFSetDataUnitInfo(ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall ASFTimeToPresDeltaTime(ptr int64 ptr)
+@ stdcall ASFTimeToPresTime(ptr int64 ptr)
+@ stdcall ASFTimeToSendTime(ptr int64 ptr)

@@ -8573,6 +8573,171 @@ SQLRETURN WINAPI SQLSetStmtAttrW(SQLHSTMT StatementHandle, SQLINTEGER Attribute,
     return ret;
 }
 
+static LONG odbc_try_wait_value = 0;
+static BYTE odbc_shared_data[256];
+
+DWORD WINAPI OpenODBCPerfData(LPCWSTR device_names)
+{
+    TRACE("(%s)\n", debugstr_w(device_names));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI CollectODBCPerfData(LPCWSTR value_name, void **data, DWORD *total_bytes, DWORD *num_object_types)
+{
+    TRACE("(%s, %p, %p, %p)\n", debugstr_w(value_name), data, total_bytes, num_object_types);
+    if (total_bytes) *total_bytes = 0;
+    if (num_object_types) *num_object_types = 0;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI CloseODBCPerfData(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI ODBCGetTryWaitValue(void)
+{
+    return (DWORD)InterlockedCompareExchange(&odbc_try_wait_value, 0, 0);
+}
+
+BOOL WINAPI ODBCSetTryWaitValue(DWORD value)
+{
+    InterlockedExchange(&odbc_try_wait_value, (LONG)value);
+    return TRUE;
+}
+
+void * WINAPI GetODBCSharedData(void)
+{
+    return odbc_shared_data;
+}
+
+HRESULT WINAPI DllBidEntryPoint(void *handle, ULONG flags, const char *label, ULONG control,
+                                void *arg5, void *arg6, void *arg7, void *arg8, void *arg9)
+{
+    TRACE("(%p, %lu, %s, %lu, %p, %p, %p, %p, %p)\n",
+          handle, flags, debugstr_a(label), control, arg5, arg6, arg7, arg8, arg9);
+    return S_OK;
+}
+
+SQLRETURN WINAPI SQLCancelHandle(SQLSMALLINT handle_type, SQLHANDLE handle)
+{
+    TRACE("(%d, %p)\n", handle_type, handle);
+    if (!handle) return SQL_INVALID_HANDLE;
+    if (handle_type == SQL_HANDLE_STMT)
+        return SQLCancel((SQLHSTMT)handle);
+    if (handle_type == SQL_HANDLE_DBC)
+    {
+        struct connection *dbc = (struct connection *)lock_object(handle, SQL_HANDLE_DBC);
+        if (!dbc) return SQL_INVALID_HANDLE;
+        unlock_object(&dbc->hdr);
+        return SQL_SUCCESS;
+    }
+    return SQL_INVALID_HANDLE;
+}
+
+SQLRETURN WINAPI SQLCompleteAsync(SQLSMALLINT handle_type, SQLHANDLE handle, RETCODE *async_ret)
+{
+    FIXME("(%d, %p, %p): stub\n", handle_type, handle, async_ret);
+    if (!handle) return SQL_INVALID_HANDLE;
+    if (async_ret) *async_ret = SQL_ERROR;
+    return SQL_ERROR;
+}
+
+SQLRETURN WINAPI CursorLibLockDbc(SQLHDBC dbc, void *arg2)
+{
+    FIXME("(%p, %p): stub\n", dbc, arg2);
+    return dbc ? SQL_ERROR : SQL_INVALID_HANDLE;
+}
+
+SQLRETURN WINAPI CursorLibLockDesc(SQLHDESC desc, void *arg2)
+{
+    FIXME("(%p, %p): stub\n", desc, arg2);
+    return desc ? SQL_ERROR : SQL_INVALID_HANDLE;
+}
+
+SQLRETURN WINAPI CursorLibLockStmt(SQLHSTMT stmt, void *arg2)
+{
+    FIXME("(%p, %p): stub\n", stmt, arg2);
+    return stmt ? SQL_ERROR : SQL_INVALID_HANDLE;
+}
+
+SQLRETURN WINAPI CursorLibTransact(SQLHENV env, SQLHDBC dbc, SQLUSMALLINT type)
+{
+    FIXME("(%p, %p, %u): stub\n", env, dbc, type);
+    return SQLEndTran(dbc ? SQL_HANDLE_DBC : SQL_HANDLE_ENV, dbc ? dbc : env, type);
+}
+
+BOOL WINAPI LockHandle(SQLSMALLINT handle_type, SQLHANDLE handle, void **out_obj)
+{
+    FIXME("(%d, %p, %p): stub\n", handle_type, handle, out_obj);
+    if (out_obj) *out_obj = NULL;
+    return FALSE;
+}
+
+SQLRETURN WINAPI ODBCInternalConnectW(SQLHDBC dbc, void *arg2, SQLWCHAR *server, SQLSMALLINT server_len,
+                                      SQLWCHAR *user, SQLSMALLINT user_len, SQLWCHAR *auth, SQLSMALLINT auth_len,
+                                      DWORD flags)
+{
+    FIXME("(%p, %p, %s, %d, %s, %d, %p, %d, %#lx): stub\n",
+          dbc, arg2, debugstr_wn(server, server_len == SQL_NTS ? -1 : server_len), server_len,
+          debugstr_wn(user, user_len == SQL_NTS ? -1 : user_len), user_len, auth, auth_len, flags);
+    if (!dbc) return SQL_INVALID_HANDLE;
+    return SQLConnectW(dbc, server, server_len, user, user_len, auth, auth_len);
+}
+
+BOOL WINAPI ODBCQualifyFileDSNW(LPWSTR dsn)
+{
+    static const WCHAR ext[] = L".dsn";
+    size_t len;
+
+    TRACE("(%s)\n", debugstr_w(dsn));
+    if (!dsn || !dsn[0]) return FALSE;
+    len = lstrlenW(dsn);
+    if (len >= 4 && !wcsicmp(dsn + len - 4, ext)) return TRUE;
+    lstrcatW(dsn, ext);
+    return TRUE;
+}
+
+void WINAPI PostComponentError(void *err)
+{
+    FIXME("(%p): stub\n", err);
+}
+
+void WINAPI PostODBCComponentError(void *err)
+{
+    FIXME("(%p): stub\n", err);
+}
+
+void WINAPI PostODBCError(DWORD code, void *arg2, void *arg3, void *arg4)
+{
+    FIXME("(%lu, %p, %p, %p): stub\n", code, arg2, arg3, arg4);
+}
+
+void * WINAPI SearchStatusCode(void *table, void *code)
+{
+    FIXME("(%p, %p): stub\n", table, code);
+    return NULL;
+}
+
+void WINAPI VFreeErrors(void *queue)
+{
+    FIXME("(%p): stub\n", queue);
+}
+
+SQLRETURN WINAPI VRetrieveDriverErrorsRowCol(void *arg1, SQLSMALLINT arg2, void *arg3,
+                                             void *arg4, void *arg5, void *arg6)
+{
+    FIXME("(%p, %d, %p, %p, %p, %p): stub\n", arg1, arg2, arg3, arg4, arg5, arg6);
+    return SQL_NO_DATA;
+}
+
+BOOL WINAPI ValidateErrorQueue(void *queue, DWORD flags)
+{
+    FIXME("(%p, %#lx): stub\n", queue, flags);
+    return queue != NULL;
+}
+
 /***********************************************************************
  * DllMain [Internal] Initializes the internal 'ODBC32.DLL'.
  */
