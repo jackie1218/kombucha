@@ -1,0 +1,5 @@
+MODULE    = coreuicomponents.dll
+IMPORTLIB = coreuicomponents
+
+SOURCES = \
+	coreuicomponents.c

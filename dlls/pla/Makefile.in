@@ -1,0 +1,5 @@
+MODULE    = pla.dll
+IMPORTLIB = pla
+
+SOURCES = \
+	pla.c

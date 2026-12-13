@@ -1,0 +1,6 @@
+MODULE    = duser.dll
+IMPORTLIB = duser
+IMPORTS   = user32 gdi32
+
+SOURCES = \
+	duser.c
