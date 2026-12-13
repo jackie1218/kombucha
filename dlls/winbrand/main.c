@@ -50,3 +50,109 @@ LPWSTR WINAPI BrandingFormatString(LPWSTR format)
 
     return result;
 }
+
+LPWSTR WINAPI BrandingFormatStringForEdition(LPCWSTR format, LPCWSTR edition, void *reserved)
+{
+    FIXME("%s, %s, %p: semi-stub\n", debugstr_w(format), debugstr_w(edition), reserved);
+    if (!format)
+        return NULL;
+    return BrandingFormatString((LPWSTR)format);
+}
+
+HBITMAP WINAPI BrandingLoadBitmap(LPCWSTR module, UINT id)
+{
+    FIXME("%s, %u: stub\n", debugstr_w(module), id);
+    SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+    return NULL;
+}
+
+HCURSOR WINAPI BrandingLoadCursor(LPCWSTR module, UINT id)
+{
+    FIXME("%s, %u: stub\n", debugstr_w(module), id);
+    SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+    return NULL;
+}
+
+HICON WINAPI BrandingLoadIcon(LPCWSTR module, UINT id)
+{
+    FIXME("%s, %u: stub\n", debugstr_w(module), id);
+    SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+    return NULL;
+}
+
+HANDLE WINAPI BrandingLoadImage(LPCWSTR module, UINT id, UINT type, int cx, int cy, UINT flags)
+{
+    FIXME("%s, %u, %u, %d, %d, %#x: stub\n", debugstr_w(module), id, type, cx, cy, flags);
+    SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+    return NULL;
+}
+
+BOOL WINAPI BrandingLoadString(LPCWSTR module, UINT id, LPWSTR buffer, int buffer_len)
+{
+    FIXME("%s, %u, %p, %d: stub\n", debugstr_w(module), id, buffer, buffer_len);
+    if (buffer && buffer_len > 0)
+        buffer[0] = 0;
+    SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI BrandingLoadStringForEdition(LPCWSTR module, UINT id, LPCWSTR edition, LPWSTR buffer, int buffer_len)
+{
+    FIXME("%s, %u, %s, %p, %d: stub\n", debugstr_w(module), id, debugstr_w(edition), buffer, buffer_len);
+    if (buffer && buffer_len > 0)
+        buffer[0] = 0;
+    SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI BrandingLoadNeutralStringForEdition(LPCWSTR module, UINT id, LPCWSTR edition, LPWSTR buffer, int buffer_len)
+{
+    return BrandingLoadStringForEdition(module, id, edition, buffer, buffer_len);
+}
+
+void WINAPI EulaFreeBuffer(void *buffer)
+{
+    TRACE("%p\n", buffer);
+    HeapFree(GetProcessHeap(), 0, buffer);
+}
+
+HRESULT WINAPI GetEULAFile(LPCWSTR lang, LPCWSTR edition, LPCWSTR channel, LPWSTR *out_path, DWORD *flags)
+{
+    FIXME("%s, %s, %s, %p, %p: stub\n", debugstr_w(lang), debugstr_w(edition), debugstr_w(channel), out_path, flags);
+    if (out_path) *out_path = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetEULAFileEx(LPCWSTR lang, LPCWSTR edition, LPCWSTR channel, DWORD options, LPWSTR *out_path, DWORD *flags)
+{
+    FIXME("%s, %s, %s, %#lx, %p, %p: stub\n", debugstr_w(lang), debugstr_w(edition), debugstr_w(channel), options, out_path, flags);
+    if (out_path) *out_path = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetEULAInCurrentUILanguage(LPWSTR *out_path)
+{
+    FIXME("%p: stub\n", out_path);
+    if (out_path) *out_path = NULL;
+    return E_NOTIMPL;
+}
+
+HMODULE WINAPI GetHinstanceByNameSpace(LPCWSTR ns)
+{
+    FIXME("%s: stub\n", debugstr_w(ns));
+    SetLastError(ERROR_MOD_NOT_FOUND);
+    return NULL;
+}
+
+HRESULT WINAPI GetInstalledEULAPath(LPWSTR *out_path)
+{
+    FIXME("%p: stub\n", out_path);
+    if (out_path) *out_path = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI InstallEULA(LPCWSTR src, LPCWSTR dst, LPCWSTR edition, DWORD flags)
+{
+    FIXME("%s, %s, %s, %#lx: stub\n", debugstr_w(src), debugstr_w(dst), debugstr_w(edition), flags);
+    return E_NOTIMPL;
+}

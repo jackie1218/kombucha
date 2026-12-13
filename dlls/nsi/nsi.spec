@@ -1,26 +1,26 @@
-@ stub NsiAllocateAndGetPersistentDataWithMaskTable
+@ stdcall NsiAllocateAndGetPersistentDataWithMaskTable(ptr long ptr long ptr long ptr ptr)
 @ stdcall NsiAllocateAndGetTable(long ptr long ptr long ptr long ptr long ptr long ptr long)
 @ stdcall NsiCancelChangeNotification(ptr)
-@ stub NsiDeregisterChangeNotification
-@ stub NsiDeregisterChangeNotificationEx
+@ stdcall NsiDeregisterChangeNotification(ptr long ptr)
+@ stdcall NsiDeregisterChangeNotificationEx(ptr)
 @ stdcall NsiEnumerateObjectsAllParameters(long long ptr long ptr long ptr long ptr long ptr long ptr)
 @ stdcall NsiEnumerateObjectsAllParametersEx(ptr)
-@ stub NsiEnumerateObjectsAllPersistentParametersWithMask
-@ stub NsiFreePersistentDataWithMaskTable
+@ stdcall NsiEnumerateObjectsAllPersistentParametersWithMask(long ptr long ptr long ptr long ptr ptr)
+@ stdcall NsiFreePersistentDataWithMaskTable(ptr ptr ptr)
 @ stdcall NsiFreeTable(ptr ptr ptr ptr)
 @ stdcall NsiGetAllParameters(long ptr long ptr long ptr long ptr long ptr long)
 @ stdcall NsiGetAllParametersEx(ptr)
-@ stub NsiGetAllPersistentParametersWithMask
-@ stub NsiObjectSecurity
+@ stdcall NsiGetAllPersistentParametersWithMask(ptr long ptr long ptr long ptr)
+@ stdcall NsiGetObjectSecurity(ptr)
 @ stdcall NsiGetParameter(long ptr long ptr long long ptr long long)
 @ stdcall NsiGetParameterEx(ptr)
-@ stub NsiRegisterChangeNotification
-@ stub NsiRegisterChangeNotificationEx
+@ stdcall NsiRegisterChangeNotification(ptr long ptr long ptr ptr)
+@ stdcall NsiRegisterChangeNotificationEx(ptr)
 @ stdcall NsiRequestChangeNotification(long ptr long ptr ptr)
 @ stdcall NsiRequestChangeNotificationEx(ptr)
-@ stub NsiSetAllParameters
-@ stub NsiSetAllParametersEx
-@ stub NsiSetAllPersistentParametersWithMask
-@ stub NsiSetObjectSecurity
-@ stub NsiSetParameter
-@ stub NsiSetParameterEx
+@ stdcall NsiSetAllParameters(long long ptr long ptr long ptr long)
+@ stdcall NsiSetAllParametersEx(ptr)
+@ stdcall NsiSetAllPersistentParametersWithMask(long ptr long ptr long ptr ptr long)
+@ stdcall NsiSetObjectSecurity(ptr)
+@ stdcall NsiSetParameter(long long ptr long ptr long long ptr long long)
+@ stdcall NsiSetParameterEx(ptr)

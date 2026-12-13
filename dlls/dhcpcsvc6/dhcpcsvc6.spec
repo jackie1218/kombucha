@@ -1,22 +1,26 @@
-@ stub Dhcpv6AcquireParameters
-@ stub Dhcpv6CApiCleanup
-@ stub Dhcpv6CApiInitialize
-@ stub Dhcpv6CancelOperation
-@ stub Dhcpv6EnableDhcp
-@ stub Dhcpv6EnableTracing
-@ stub Dhcpv6FreeLeaseInfo
-@ stub Dhcpv6FreeLeaseInfoArray
-@ stub Dhcpv6GetTraceArray
-@ stub Dhcpv6GetUserClasses
-@ stub Dhcpv6IsEnabled
-@ stub Dhcpv6QueryLeaseInfo
-@ stub Dhcpv6QueryLeaseInfoArray
-@ stub Dhcpv6ReleaseParameters
-@ stub Dhcpv6ReleasePrefix
-@ stub Dhcpv6ReleasePrefixEx
-@ stub Dhcpv6RenewPrefix
-@ stub Dhcpv6RenewPrefixEx
-@ stub Dhcpv6RequestParams
-@ stub Dhcpv6RequestPrefix
-@ stub Dhcpv6RequestPrefixEx
-@ stub Dhcpv6SetUserClass
+@ stdcall Dhcpv6AcquireParameters(wstr)
+@ stdcall Dhcpv6CApiCleanup()
+@ stdcall Dhcpv6CApiInitialize(ptr)
+@ stdcall Dhcpv6CancelOperation()
+@ stdcall Dhcpv6EnableDhcp(wstr long)
+@ stdcall Dhcpv6EnableTracing(long)
+@ stdcall Dhcpv6FreeCachedParamsData(ptr ptr)
+@ stdcall Dhcpv6FreeCachedParamsDataEx(ptr)
+@ stdcall Dhcpv6FreeLeaseInfo(ptr)
+@ stdcall Dhcpv6FreeLeaseInfoArray(long ptr)
+@ stdcall Dhcpv6GetTraceArray(ptr)
+@ stdcall Dhcpv6GetUserClasses(long wstr ptr ptr)
+@ stdcall Dhcpv6IsEnabled(wstr ptr)
+@ stdcall Dhcpv6QueryLeaseInfo(wstr ptr)
+@ stdcall Dhcpv6QueryLeaseInfoArray(ptr ptr ptr)
+@ stdcall Dhcpv6ReleaseParameters(wstr)
+@ stdcall Dhcpv6ReleasePrefix(wstr ptr ptr)
+@ stdcall Dhcpv6ReleasePrefixEx(wstr ptr ptr long)
+@ stdcall Dhcpv6RenewPrefix(wstr ptr ptr ptr long)
+@ stdcall Dhcpv6RenewPrefixEx(wstr ptr ptr ptr long long)
+@ stdcall Dhcpv6RequestCachedParams(long wstr ptr ptr ptr)
+@ stdcall Dhcpv6RequestCachedParamsEx(long wstr ptr ptr ptr)
+@ stdcall Dhcpv6RequestParams(long ptr wstr ptr ptr ptr ptr long)
+@ stdcall Dhcpv6RequestPrefix(wstr ptr ptr ptr)
+@ stdcall Dhcpv6RequestPrefixEx(wstr ptr ptr ptr long)
+@ stdcall Dhcpv6SetUserClass(long wstr ptr)

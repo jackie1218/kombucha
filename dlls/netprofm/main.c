@@ -116,3 +116,9 @@ HRESULT WINAPI DllGetClassObject( REFCLSID rclsid, REFIID iid, LPVOID *ppv )
     if (!cf) return CLASS_E_CLASSNOTAVAILABLE;
     return IClassFactory_QueryInterface( cf, iid, ppv );
 }
+
+DWORD WINAPI InitHelperDll(DWORD netsh_version, void *reserved)
+{
+    FIXME("(%lu, %p): stub\n", netsh_version, reserved);
+    return NO_ERROR;
+}

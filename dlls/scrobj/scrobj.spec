@@ -2,4 +2,10 @@
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllInstall(long wstr)
 @ stdcall -private DllRegisterServer()
+@ stdcall DllRegisterServerEx(str) DllRegisterServerExA
+@ stdcall DllRegisterServerExA(str)
+@ stdcall DllRegisterServerExW(wstr)
 @ stdcall -private DllUnregisterServer()
+@ stdcall DllUnregisterServerEx(str)
+@ stdcall GenerateTypeLib(ptr ptr str long)
+@ stdcall GenerateTypeLibW(ptr ptr wstr long)

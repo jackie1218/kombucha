@@ -4,4 +4,4 @@
 @ stdcall -private DllUnregisterServer()
 @ stub GetPStoreProvider
 @ stdcall PStoreCreateInstance(ptr ptr ptr long)
-@ stub PStoreEnumProviders
+@ stdcall PStoreEnumProviders(long ptr)

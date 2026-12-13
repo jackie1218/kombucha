@@ -1,4 +1,5 @@
 # Generated with make_sqlite.py
+@ stdcall sqlite3_aggregate_context(ptr long)
 @ stdcall sqlite3_aggregate_count(ptr)
 @ stdcall sqlite3_auto_extension(ptr)
 @ stdcall sqlite3_autovacuum_pages(ptr ptr ptr ptr)
@@ -217,9 +218,11 @@
 @ varargs sqlite3_str_appendf(ptr ptr)
 @ stdcall sqlite3_str_errcode(ptr)
 @ stdcall sqlite3_str_finish(ptr)
+@ stdcall sqlite3_str_free(ptr)
 @ stdcall sqlite3_str_length(ptr)
 @ stdcall sqlite3_str_new(ptr)
 @ stdcall sqlite3_str_reset(ptr)
+@ stdcall sqlite3_str_truncate(ptr long)
 @ stdcall sqlite3_str_value(ptr)
 @ stdcall sqlite3_str_vappendf(ptr ptr ptr)
 @ stdcall sqlite3_strglob(ptr ptr)
@@ -238,7 +241,7 @@
 @ stdcall sqlite3_trace_v2(ptr long ptr ptr)
 @ stdcall sqlite3_transfer_bindings(ptr ptr)
 @ stdcall sqlite3_txn_state(ptr ptr)
-@ stub sqlite3_unsupported_selecttrace
+@ extern sqlite3_unsupported_selecttrace
 @ stdcall sqlite3_update_hook(ptr ptr ptr)
 @ stdcall sqlite3_uri_boolean(ptr ptr long)
 @ stdcall sqlite3_uri_int64(ptr ptr int64)
@@ -283,7 +286,7 @@
 @ stdcall sqlite3_wal_checkpoint(ptr ptr)
 @ stdcall sqlite3_wal_checkpoint_v2(ptr ptr long ptr ptr)
 @ stdcall sqlite3_wal_hook(ptr ptr ptr)
-@ stub sqlite3_win32_is_nt
+@ stdcall sqlite3_win32_is_nt()
 @ stdcall sqlite3_win32_mbcs_to_utf8(ptr)
 @ stdcall sqlite3_win32_mbcs_to_utf8_v2(ptr long)
 @ stdcall sqlite3_win32_set_directory(long ptr)

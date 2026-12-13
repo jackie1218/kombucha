@@ -1,4 +1,4 @@
 @ stdcall SnmpExtensionInit(long ptr ptr)
-@ stub SnmpExtensionInitEx
+@ stdcall SnmpExtensionInitEx(ptr)
 @ stdcall SnmpExtensionQuery(long ptr ptr ptr)
-@ stub SnmpExtensionTrap
+@ stdcall SnmpExtensionTrap(ptr ptr ptr ptr ptr)

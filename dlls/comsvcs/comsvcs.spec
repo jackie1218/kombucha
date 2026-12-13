@@ -1,20 +1,20 @@
-5 stub CosGetCallContext
-@ stub CoCreateActivity
-@ stub CoEnterServiceDomain
-@ stub CoLeaveServiceDomain
-@ stub CoLoadServices
-@ stub ComSvcsExceptionFilter
-@ stub ComSvcsLogError
-@ stub DispManGetContext
+5 stdcall CosGetCallContext(ptr ptr)
+@ stdcall CoCreateActivity(ptr ptr ptr)
+@ stdcall CoEnterServiceDomain(ptr)
+@ stdcall CoLeaveServiceDomain(ptr)
+@ stdcall CoLoadServices(wstr ptr ptr ptr)
+@ stdcall ComSvcsExceptionFilter(ptr wstr wstr)
+@ stdcall ComSvcsLogError(long long wstr long)
+@ stdcall DispManGetContext(ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub GetMTAThreadPoolMetrics
-@ stub GetManagedExtensions
-@ stub GetObjectContext
-@ stub GetTrkSvrObject
-@ stub MTSCreateActivity
-@ stub MiniDumpW
-@ stub RecycleSurrogate
-@ stub SafeRef
+@ stdcall GetMTAThreadPoolMetrics(ptr)
+@ stdcall GetManagedExtensions(ptr)
+@ cdecl GetObjectContext(ptr)
+@ stdcall GetTrkSvrObject(ptr ptr)
+@ stdcall MTSCreateActivity(ptr ptr)
+@ stdcall MiniDumpW(ptr ptr wstr long)
+@ cdecl RecycleSurrogate(long)
+@ cdecl SafeRef(ptr ptr)

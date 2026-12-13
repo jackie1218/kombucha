@@ -2,5 +2,5 @@
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub MsimtfIsGuidMapEnable
-@ stub MsimtfIsWindowFiltered
+@ stdcall MsimtfIsGuidMapEnable(ptr ptr)
+@ stdcall MsimtfIsWindowFiltered(long)

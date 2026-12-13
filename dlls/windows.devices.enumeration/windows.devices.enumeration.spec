@@ -1,3 +1,5 @@
+@ stdcall AqsFreeDevQueryFilter(long ptr)
+@ stdcall AqsToDevQueryFilter(wstr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)

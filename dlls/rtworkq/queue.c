@@ -1742,3 +1742,20 @@ HRESULT WINAPI RtwqUnregisterPlatformEvents(IRtwqPlatformEvents *events)
 
     return E_NOTIMPL;
 }
+
+LONG WINAPI RtwqDebugGetOutstandingRefs(void)
+{
+    FIXME("() stub!\n");
+    return 0;
+}
+
+void WINAPI RtwqDebugSetCleanShutdown(void)
+{
+    FIXME("() stub!\n");
+}
+
+DWORD WINAPI RtwqGetPlatform(void)
+{
+    FIXME("() stub!\n");
+    return 0;
+}

@@ -3821,3 +3821,10 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **obj)
     *obj = NULL;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllGetActivationFactory(void *classid, void **factory)
+{
+    FIXME("(%p, %p): stub\n", classid, factory);
+    if (factory) *factory = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}

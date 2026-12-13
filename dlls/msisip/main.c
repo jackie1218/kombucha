@@ -224,3 +224,52 @@ BOOL WINAPI MsiSIPIsMyTypeOfFile(WCHAR *name, GUID *subject)
     }
     return ret;
 }
+
+BOOL WINAPI MsiSIPPutSignedDataMsg(SIP_SUBJECTINFO *info, DWORD encoding, DWORD *index,
+        DWORD size, BYTE *msg)
+{
+    FIXME("(%p, %#lx, %p, %lu, %p) stub\n", info, encoding, index, size, msg);
+    if (!info || !index || !msg)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI MsiSIPRemoveSignedDataMsg(SIP_SUBJECTINFO *info, DWORD index)
+{
+    FIXME("(%p, %lu) stub\n", info, index);
+    if (!info)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI MsiSIPCreateIndirectData(SIP_SUBJECTINFO *info, DWORD *size, SIP_INDIRECT_DATA *data)
+{
+    FIXME("(%p, %p, %p) stub\n", info, size, data);
+    if (!info || !size)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI MsiSIPVerifyIndirectData(SIP_SUBJECTINFO *info, SIP_INDIRECT_DATA *data)
+{
+    FIXME("(%p, %p) stub\n", info, data);
+    if (!info || !data)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}

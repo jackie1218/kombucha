@@ -10,3 +10,4 @@
 @ stdcall D2D1Tan(float)
 @ stdcall D2D1Vec3Length(float float float)
 @ stdcall D2D1ComputeMaximumScaleFactor(ptr)
+@ stdcall D2D1GetGradientMeshInteriorPointsFromCoonsPatch(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)

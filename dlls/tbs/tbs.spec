@@ -1,21 +1,23 @@
-@ stub Tbsi_Create_Attestation_From_Log
-@ stub Tbsi_Get_TCG_Logs
-@ stub GetDeviceID
+@ stdcall Tbsi_Create_Attestation_From_Log(ptr long ptr long ptr long ptr ptr long)
+@ stdcall Tbsi_Get_TCG_Logs(long ptr ptr ptr ptr ptr)
+@ stdcall GetDeviceID(ptr long ptr ptr)
 @ stdcall GetDeviceIDString(ptr long ptr ptr)
-@ stub GetDeviceIDWithTimeout
+@ stdcall GetDeviceIDWithTimeout(ptr long ptr ptr long)
 @ stdcall Tbsi_Context_Create(ptr ptr)
-@ stub Tbsi_Create_Windows_Key
-@ stub Tbsi_FilterLog
+@ stdcall Tbsi_Create_Windows_Key(long)
+@ stdcall Tbsi_FilterLog(ptr long ptr long ptr ptr)
 @ stdcall Tbsi_GetDeviceInfo(long ptr)
-@ stub Tbsi_Get_OwnerAuth
-@ stub Tbsi_Get_TCG_Log
-@ stub Tbsi_Get_TCG_Log_Ex
-@ stub Tbsi_Physical_Presence_Command
-@ stub Tbsi_Revoke_Attestation
-@ stub Tbsi_ShaHash
-@ stub Tbsip_Cancel_Commands
-@ stub Tbsip_Context_Close
-@ stub Tbsip_Submit_Command
-@ stub Tbsip_Submit_Command_NonBlocking
-@ stub Tbsip_TestInterruptInformation
-@ stub Tbsip_TestMorBit
+@ stdcall Tbsi_Get_OwnerAuth(ptr long ptr ptr)
+@ stdcall Tbsi_Get_TCG_Log(ptr ptr ptr)
+@ stdcall Tbsi_Get_TCG_Log_Ex(long ptr ptr)
+@ stdcall Tbsi_Is_Tpm_Present()
+@ stdcall Tbsi_Physical_Presence_Command(ptr ptr long ptr ptr)
+@ stdcall Tbsi_Revoke_Attestation()
+@ stdcall Tbsi_ShaHash(ptr long ptr long ptr long ptr ptr)
+@ stdcall Tbsi_Tpm_Vendor_Maintenance_Mode(long ptr)
+@ stdcall Tbsip_Cancel_Commands(ptr)
+@ stdcall Tbsip_Context_Close(ptr)
+@ stdcall Tbsip_Submit_Command(ptr long long ptr long ptr ptr)
+@ stdcall Tbsip_Submit_Command_NonBlocking(ptr long long ptr long ptr ptr)
+@ stdcall Tbsip_TestInterruptInformation(ptr)
+@ stdcall Tbsip_TestMorBit(ptr)

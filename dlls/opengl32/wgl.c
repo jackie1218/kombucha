@@ -3325,3 +3325,57 @@ BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved )
     }
     return TRUE;
 }
+
+BOOL WINAPI GlmfBeginGlsBlock( HDC hdc )
+{
+    FIXME( "hdc %p stub.\n", hdc );
+    return FALSE;
+}
+
+BOOL WINAPI GlmfCloseMetaFile( HDC hdc )
+{
+    FIXME( "hdc %p stub.\n", hdc );
+    return FALSE;
+}
+
+BOOL WINAPI GlmfEndGlsBlock( HDC hdc )
+{
+    FIXME( "hdc %p stub.\n", hdc );
+    return FALSE;
+}
+
+BOOL WINAPI GlmfEndPlayback( HDC hdc )
+{
+    FIXME( "hdc %p stub.\n", hdc );
+    return FALSE;
+}
+
+BOOL WINAPI GlmfInitPlayback( HDC hdc, void *emr, LPRECTL rect )
+{
+    FIXME( "hdc %p, emr %p, rect %p stub.\n", hdc, emr, rect );
+    return FALSE;
+}
+
+BOOL WINAPI GlmfPlayGlsRecord( HDC hdc, DWORD cb, BYTE *data, LPRECTL bounds )
+{
+    FIXME( "hdc %p, cb %lu, data %p, bounds %p stub.\n", hdc, cb, data, bounds );
+    return FALSE;
+}
+
+DWORD WINAPI wglSwapMultipleBuffers( UINT count, const WGLSWAP *swaps )
+{
+    DWORD result = 0;
+    UINT i;
+
+    TRACE( "count %u, swaps %p.\n", count, swaps );
+
+    if (!swaps) return 0;
+    if (count > WGL_SWAPMULTIPLE_MAX) count = WGL_SWAPMULTIPLE_MAX;
+
+    for (i = 0; i < count; i++)
+    {
+        if (wglSwapLayerBuffers( swaps[i].hdc, swaps[i].uiFlags ))
+            result |= 1u << i;
+    }
+    return result;
+}

@@ -251,6 +251,18 @@ BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved )
     return TRUE;
 }
 
+HRESULT WINAPI DLLGetDocumentation(ITypeLib *ptlib, ITypeInfo *ptinfo, LCID lcid,
+        DWORD ctx, BSTR *help_string)
+{
+    FIXME("(%p, %p, %#lx, %#lx, %p) stub\n", ptlib, ptinfo, lcid, ctx, help_string);
+
+    if (!help_string)
+        return E_POINTER;
+
+    *help_string = NULL;
+    return E_NOTIMPL;
+}
+
 /***********************************************************************
  *      DllGetClassObject (scrrun.@)
  */

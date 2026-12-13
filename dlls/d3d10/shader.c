@@ -38,3 +38,27 @@ HRESULT WINAPI D3D10DisassembleShader(const void *data, SIZE_T data_size,
 
     return D3DDisassembleCode(data, data_size, color_code ? D3D_DISASM_ENABLE_COLOR_CODE : 0, comments, disassembly);
 }
+
+HRESULT WINAPI D3D10DisassembleEffect(ID3D10Effect *effect, BOOL color_code, ID3D10Blob **disassembly)
+{
+    FIXME("effect %p, color_code %#x, disassembly %p stub!\n", effect, color_code, disassembly);
+    if (!disassembly) return E_INVALIDARG;
+    *disassembly = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3D10PreprocessShader(const char *data, SIZE_T data_size, const char *filename,
+        const D3D10_SHADER_MACRO *defines, ID3D10Include *include, ID3D10Blob **shader_text,
+        ID3D10Blob **error_messages)
+{
+    TRACE("data %p, data_size %#Ix, filename %s, defines %p, include %p, shader_text %p, error_messages %p.\n",
+            data, data_size, debugstr_a(filename), defines, include, shader_text, error_messages);
+
+    return D3DPreprocessFromMemory(data, data_size, filename, defines, include, shader_text, error_messages);
+}
+
+UINT64 WINAPI D3D10GetVersion(void)
+{
+    TRACE("()\n");
+    return 0x000a000100041770ULL;
+}

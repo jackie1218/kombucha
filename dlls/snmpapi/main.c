@@ -646,3 +646,155 @@ VOID WINAPI SnmpUtilPrintAsnAny(AsnAny *any)
     }
     }
 }
+
+static UINT enterprise_oid_ids[] = { 1, 3, 6, 1, 4, 1, 311, 1, 1, 3, 1, 1 };
+static AsnObjectIdentifier enterprise_oid = { ARRAY_SIZE(enterprise_oid_ids), enterprise_oid_ids };
+
+BOOL WINAPI SnmpSvcAddrIsIpx(LPSTR addr_text, char *net_num, char *node_num)
+{
+    FIXME("(%s, %p, %p) stub\n", debugstr_a(addr_text), net_num, node_num);
+    return FALSE;
+}
+
+BOOL WINAPI SnmpSvcAddrToSocket(LPSTR addr_text, void *addr_encoding)
+{
+    FIXME("(%s, %p) stub\n", debugstr_a(addr_text), addr_encoding);
+    return FALSE;
+}
+
+AsnObjectIdentifier * WINAPI SnmpSvcGetEnterpriseOID(void)
+{
+    TRACE("()\n");
+    return &enterprise_oid;
+}
+
+DWORD WINAPI SnmpSvcInitUptime(void)
+{
+    TRACE("()\n");
+    startTime = GetTickCount64();
+    return (DWORD)startTime;
+}
+
+DWORD WINAPI SnmpSvcGetUptimeFromTime(DWORD now_time)
+{
+    TRACE("(%lu)\n", now_time);
+    return (now_time - (DWORD)startTime) / 10;
+}
+
+void WINAPI SnmpSvcSetLogLevel(INT level)
+{
+    TRACE("(%d)\n", level);
+}
+
+void WINAPI SnmpSvcSetLogType(INT type)
+{
+    TRACE("(%d)\n", type);
+}
+
+void WINAPI SnmpTfxClose(void *tfx_handle)
+{
+    FIXME("(%p) stub\n", tfx_handle);
+}
+
+void * WINAPI SnmpTfxOpen(DWORD num_views, void *supported_views)
+{
+    FIXME("(%lu, %p) stub\n", num_views, supported_views);
+    return NULL;
+}
+
+BOOL WINAPI SnmpTfxQuery(void *tfx_handle, BYTE request_type, SnmpVarBindList *vbl,
+        AsnInteger32 *error_status, AsnInteger32 *error_index)
+{
+    FIXME("(%p, %u, %p, %p, %p) stub\n", tfx_handle, request_type, vbl, error_status, error_index);
+    return FALSE;
+}
+
+static INT snmp_mb_to_unicode(UINT cp, LPWSTR *unicode, UINT max_chars, LPSTR mb, BOOLEAN alloc_output)
+{
+    int len;
+
+    if (!unicode || !mb)
+        return -1;
+
+    len = MultiByteToWideChar(cp, 0, mb, -1, NULL, 0);
+    if (len <= 0)
+        return -1;
+
+    if (alloc_output)
+    {
+        *unicode = SnmpUtilMemAlloc(len * sizeof(WCHAR));
+        if (!*unicode)
+            return -1;
+        max_chars = len;
+    }
+    else if (!*unicode || !max_chars)
+        return -1;
+
+    if (!MultiByteToWideChar(cp, 0, mb, -1, *unicode, max_chars))
+    {
+        if (alloc_output)
+        {
+            SnmpUtilMemFree(*unicode);
+            *unicode = NULL;
+        }
+        return -1;
+    }
+    return 0;
+}
+
+static INT snmp_unicode_to_mb(UINT cp, LPSTR *mb, UINT max_bytes, LPWSTR unicode, BOOLEAN alloc_output)
+{
+    int len;
+
+    if (!mb || !unicode)
+        return -1;
+
+    len = WideCharToMultiByte(cp, 0, unicode, -1, NULL, 0, NULL, NULL);
+    if (len <= 0)
+        return -1;
+
+    if (alloc_output)
+    {
+        *mb = SnmpUtilMemAlloc(len);
+        if (!*mb)
+            return -1;
+        max_bytes = len;
+    }
+    else if (!*mb || !max_bytes)
+        return -1;
+
+    if (!WideCharToMultiByte(cp, 0, unicode, -1, *mb, max_bytes, NULL, NULL))
+    {
+        if (alloc_output)
+        {
+            SnmpUtilMemFree(*mb);
+            *mb = NULL;
+        }
+        return -1;
+    }
+    return 0;
+}
+
+INT WINAPI SnmpUtilAnsiToUnicode(LPWSTR *unicode, UINT max_chars, LPSTR ansi, BOOLEAN alloc_output)
+{
+    TRACE("(%p, %u, %s, %u)\n", unicode, max_chars, debugstr_a(ansi), alloc_output);
+    return snmp_mb_to_unicode(CP_ACP, unicode, max_chars, ansi, alloc_output);
+}
+
+INT WINAPI SnmpUtilUTF8ToUnicode(LPWSTR *unicode, UINT max_chars, LPSTR utf8, BOOLEAN alloc_output)
+{
+    TRACE("(%p, %u, %s, %u)\n", unicode, max_chars, debugstr_a(utf8), alloc_output);
+    return snmp_mb_to_unicode(CP_UTF8, unicode, max_chars, utf8, alloc_output);
+}
+
+INT WINAPI SnmpUtilUnicodeToAnsi(LPSTR *ansi, UINT max_bytes, LPWSTR unicode, BOOLEAN alloc_output)
+{
+    TRACE("(%p, %u, %s, %u)\n", ansi, max_bytes, debugstr_w(unicode), alloc_output);
+    return snmp_unicode_to_mb(CP_ACP, ansi, max_bytes, unicode, alloc_output);
+}
+
+INT WINAPI SnmpUtilUnicodeToUTF8(LPSTR *utf8, UINT max_bytes, LPWSTR unicode, BOOLEAN alloc_output)
+{
+    TRACE("(%p, %u, %s, %u)\n", utf8, max_bytes, debugstr_w(unicode), alloc_output);
+    return snmp_unicode_to_mb(CP_UTF8, utf8, max_bytes, unicode, alloc_output);
+}

@@ -3982,19 +3982,13 @@ DWORD WINAPI GetUIVersion(void)
     return version;
 }
 
-/***********************************************************************
- *              ShellMessageBoxW [SHLWAPI.388]
- */
-INT WINAPIV ShellMessageBoxW( HINSTANCE hInstance, HWND hWnd, LPCWSTR lpText,
-	                      LPCWSTR lpCaption, UINT uType, ...)
+static INT shell_message_box_w_v( HINSTANCE hInstance, HWND hWnd, LPCWSTR lpText,
+                                  LPCWSTR lpCaption, UINT uType, va_list args )
 {
     WCHAR *szText = NULL, szTitle[100];
     LPCWSTR pszText, pszTitle = szTitle;
     LPWSTR pszTemp;
-    va_list args;
     int ret;
-
-    va_start(args, uType);
 
     TRACE("(%p,%p,%p,%p,%08x)\n", hInstance, hWnd, lpText, lpCaption, uType);
 
@@ -4016,7 +4010,6 @@ INT WINAPIV ShellMessageBoxW( HINSTANCE hInstance, HWND hWnd, LPCWSTR lpText,
         pszText = szText;
         if (!pszText) {
             WARN("Failed to load id %d\n", LOWORD(lpText));
-            va_end(args);
             return 0;
         }
     }
@@ -4026,12 +4019,42 @@ INT WINAPIV ShellMessageBoxW( HINSTANCE hInstance, HWND hWnd, LPCWSTR lpText,
     FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_STRING,
                    pszText, 0, 0, (LPWSTR)&pszTemp, 0, &args);
 
-    va_end(args);
-
     ret = MessageBoxW(hWnd, pszTemp, pszTitle, uType);
 
     free(szText);
     LocalFree(pszTemp);
+    return ret;
+}
+
+/***********************************************************************
+ *              ShellMessageBoxW [SHLWAPI.388]
+ */
+INT WINAPIV ShellMessageBoxW( HINSTANCE hInstance, HWND hWnd, LPCWSTR lpText,
+	                      LPCWSTR lpCaption, UINT uType, ...)
+{
+    va_list args;
+    int ret;
+
+    va_start(args, uType);
+    ret = shell_message_box_w_v(hInstance, hWnd, lpText, lpCaption, uType, args);
+    va_end(args);
+    return ret;
+}
+
+/***********************************************************************
+ *              ShellMessageBoxInternal [SHLWAPI.@]
+ */
+INT WINAPIV ShellMessageBoxInternal( HINSTANCE hInstance, HWND hWnd, DWORD flags,
+                                     LPCWSTR lpText, LPCWSTR lpCaption, UINT uType, ...)
+{
+    va_list args;
+    int ret;
+
+    TRACE("(%p,%p,%#lx,%p,%p,%08x)\n", hInstance, hWnd, flags, lpText, lpCaption, uType);
+
+    va_start(args, uType);
+    ret = shell_message_box_w_v(hInstance, hWnd, lpText, lpCaption, uType, args);
+    va_end(args);
     return ret;
 }
 

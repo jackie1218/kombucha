@@ -202,3 +202,112 @@ HRESULT WINAPI CryptXmlVerifySignature( HCRYPTXML handle, BCRYPT_KEY_HANDLE key,
     sig->hdr.status.dwInfoStatus  = sig->doc->hdr.status.dwInfoStatus  = CRYPT_XML_STATUS_SIGNATURE_VALID;
     return S_OK;
 }
+
+HRESULT WINAPI CryptXmlAddObject(HCRYPTXML signature_or_obj, DWORD flags, const CRYPT_XML_PROPERTY *props,
+                                 ULONG prop_count, const CRYPT_XML_BLOB *encoded, const void **out_obj)
+{
+    FIXME("(%p, %#lx, %p, %lu, %p, %p): stub\n", signature_or_obj, flags, props, prop_count, encoded, out_obj);
+    if (out_obj) *out_obj = NULL;
+    if (!signature_or_obj || !encoded) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlCreateReference(HCRYPTXML handle, DWORD flags, LPCWSTR id, LPCWSTR uri, LPCWSTR type,
+                                       const void *digest_method, const void *transform_chain,
+                                       ULONG transform_count, HCRYPTXML *reference)
+{
+    FIXME("(%p, %#lx, %s, %s, %s, %p, %p, %lu, %p): stub\n",
+          handle, flags, debugstr_w(id), debugstr_w(uri), debugstr_w(type),
+          digest_method, transform_chain, transform_count, reference);
+    if (reference) *reference = NULL;
+    if (!handle || !reference) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlDigestReference(HCRYPTXML reference, DWORD flags, void *data_provider)
+{
+    FIXME("(%p, %#lx, %p): stub\n", reference, flags, data_provider);
+    if (!reference) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlEncode(HCRYPTXML handle, DWORD charset, const CRYPT_XML_PROPERTY *props,
+                              ULONG prop_count, void *callback_state, void *write_callback)
+{
+    FIXME("(%p, %lu, %p, %lu, %p, %p): stub\n", handle, charset, props, prop_count, callback_state, write_callback);
+    if (!handle || !write_callback) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlEnumAlgorithmInfo(DWORD uri_group_id, DWORD flags, void *arg, void *enum_callback)
+{
+    FIXME("(%lu, %#lx, %p, %p): stub\n", uri_group_id, flags, arg, enum_callback);
+    if (!enum_callback) return E_INVALIDARG;
+    return S_OK;
+}
+
+const void * WINAPI CryptXmlFindAlgorithmInfo(DWORD find_by_type, const void *find_by, DWORD group_id, DWORD flags)
+{
+    FIXME("(%lu, %p, %lu, %#lx): stub\n", find_by_type, find_by, group_id, flags);
+    return NULL;
+}
+
+HRESULT WINAPI CryptXmlGetAlgorithmInfo(const void *xml_algo, DWORD flags, void **algo_info)
+{
+    FIXME("(%p, %#lx, %p): stub\n", xml_algo, flags, algo_info);
+    if (algo_info) *algo_info = NULL;
+    if (!xml_algo || !algo_info) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlGetReference(HCRYPTXML reference, const void **ref_struct)
+{
+    FIXME("(%p, %p): stub\n", reference, ref_struct);
+    if (ref_struct) *ref_struct = NULL;
+    if (!reference || !ref_struct) return E_INVALIDARG;
+    return CRYPT_XML_E_HANDLE;
+}
+
+HRESULT WINAPI CryptXmlGetTransforms(const CRYPT_XML_TRANSFORM_CHAIN_CONFIG **config)
+{
+    FIXME("(%p): stub\n", config);
+    if (!config) return E_INVALIDARG;
+    *config = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlImportPublicKey(DWORD flags, const void *key_value, BCRYPT_KEY_HANDLE *key)
+{
+    FIXME("(%#lx, %p, %p): stub\n", flags, key_value, key);
+    if (key) *key = NULL;
+    if (!key_value || !key) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlOpenToEncode(const CRYPT_XML_TRANSFORM_CHAIN_CONFIG *config, DWORD flags,
+                                    LPCWSTR id, const CRYPT_XML_PROPERTY *props, ULONG prop_count,
+                                    const CRYPT_XML_BLOB *encoded, HCRYPTXML *signature)
+{
+    FIXME("(%p, %#lx, %s, %p, %lu, %p, %p): stub\n",
+          config, flags, debugstr_w(id), props, prop_count, encoded, signature);
+    if (signature) *signature = NULL;
+    if (!signature) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlSetHMACSecret(HCRYPTXML signature, const BYTE *secret, ULONG secret_len)
+{
+    FIXME("(%p, %p, %lu): stub\n", signature, secret, secret_len);
+    if (!signature || !secret) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CryptXmlSign(HCRYPTXML signature, void *key, DWORD key_spec, DWORD flags,
+                            DWORD key_info_spec, const void *key_info_param,
+                            const void *signature_method, const void *canonicalization)
+{
+    FIXME("(%p, %p, %lu, %#lx, %lu, %p, %p, %p): stub\n",
+          signature, key, key_spec, flags, key_info_spec, key_info_param, signature_method, canonicalization);
+    if (!signature) return E_INVALIDARG;
+    return E_NOTIMPL;
+}

@@ -9,11 +9,11 @@
 22 stdcall AtlComModuleUnregisterServer(ptr long ptr)
 23 stdcall AtlUpdateRegistryFromResourceD(long wstr long ptr ptr)
 24 stdcall AtlWaitWithMessageLoop(long)
-25 stub AtlSetErrorInfo
+25 stdcall AtlSetErrorInfo(ptr wstr long wstr ptr long ptr)
 26 stdcall AtlCreateTargetDC(long ptr)
 27 stdcall AtlHiMetricToPixel(ptr ptr)
 28 stdcall AtlPixelToHiMetric(ptr ptr)
-29 stub AtlDevModeW2A
+29 stdcall AtlDevModeW2A(ptr ptr)
 30 stdcall AtlComPtrAssign(ptr ptr)
 31 stdcall AtlComQIPtrAssign(ptr ptr ptr)
 32 stdcall AtlInternalQueryInterface(ptr ptr ptr ptr)
@@ -28,8 +28,8 @@
 42 stdcall AtlAxWinInit()
 43 stdcall AtlWinModuleAddCreateWndData(ptr ptr ptr)
 44 stdcall AtlWinModuleExtractCreateWndData(ptr)
-45 stub AtlWinModuleRegisterWndClassInfoW
-46 stub AtlWinModuleRegisterWndClassInfoA
+45 stdcall AtlWinModuleRegisterWndClassInfoW(ptr ptr ptr ptr)
+46 stdcall AtlWinModuleRegisterWndClassInfoA(ptr ptr ptr ptr)
 47 stdcall AtlAxGetControl(long ptr)
 48 stdcall AtlAxGetHost(long ptr)
 49 stdcall AtlRegisterClassCategoriesHelper(ptr ptr long)
@@ -43,10 +43,10 @@
 59 stdcall AtlAxCreateControlLic(wstr long ptr ptr wstr)
 60 stdcall AtlAxCreateControlLicEx(wstr long ptr ptr ptr ptr ptr wstr)
 61 stdcall AtlCreateRegistrar(ptr)
-62 stub AtlWinModuleRegisterClassExW
-63 stub AtlWinModuleRegisterClassExA
+62 stdcall AtlWinModuleRegisterClassExW(ptr ptr)
+63 stdcall AtlWinModuleRegisterClassExA(ptr ptr)
 64 stdcall AtlCallTermFunc(ptr)
 65 stdcall AtlWinModuleInit(ptr)
-66 stub AtlWinModuleTerm
+66 stdcall AtlWinModuleTerm(ptr ptr)
 67 stdcall AtlSetPerUserRegistration(long)
 68 stdcall AtlGetPerUserRegistration(ptr)

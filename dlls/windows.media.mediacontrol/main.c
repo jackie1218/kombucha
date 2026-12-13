@@ -943,3 +943,67 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI CreateCaptureAudioStateMonitor(void **monitor)
+{
+    FIXME("(%p): stub\n", monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateCaptureAudioStateMonitorForCategory(DWORD category, void **monitor)
+{
+    FIXME("(%lu, %p): stub\n", category, monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateCaptureAudioStateMonitorForCategoryAndDeviceId(DWORD category, LPCWSTR device_id, void **monitor)
+{
+    FIXME("(%lu, %s, %p): stub\n", category, debugstr_w(device_id), monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateCaptureAudioStateMonitorForCategoryAndDeviceRole(DWORD category, DWORD role, void **monitor)
+{
+    FIXME("(%lu, %lu, %p): stub\n", category, role, monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateRenderAudioStateMonitor(void **monitor)
+{
+    FIXME("(%p): stub\n", monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateRenderAudioStateMonitorForCategory(DWORD category, void **monitor)
+{
+    FIXME("(%lu, %p): stub\n", category, monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateRenderAudioStateMonitorForCategoryAndDeviceId(DWORD category, LPCWSTR device_id, void **monitor)
+{
+    FIXME("(%lu, %s, %p): stub\n", category, debugstr_w(device_id), monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateRenderAudioStateMonitorForCategoryAndDeviceRole(DWORD category, DWORD role, void **monitor)
+{
+    FIXME("(%lu, %lu, %p): stub\n", category, role, monitor);
+    if (!monitor) return E_POINTER;
+    *monitor = NULL;
+    return E_NOTIMPL;
+}

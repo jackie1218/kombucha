@@ -1367,6 +1367,35 @@ strstreambuf* __thiscall strstreambuf_buffer_ctor(strstreambuf *this, char *buff
     return this;
 }
 
+/* ?_init@strstreambuf@@AEAAXPEADH0@Z */
+DEFINE_THISCALL_WRAPPER(strstreambuf_init, 16)
+void __thiscall strstreambuf_init(strstreambuf *this, char *buffer, int length, char *put)
+{
+    char *end_buffer;
+
+    TRACE("(%p %p %d %p)\n", this, buffer, length, put);
+
+    if (length > 0)
+        end_buffer = buffer + length;
+    else if (length == 0)
+        end_buffer = buffer ? buffer + strlen(buffer) : NULL;
+    else
+        end_buffer = (char *)-1;
+
+    streambuf_setb(&this->base, buffer, end_buffer, 0);
+    if (!put)
+    {
+        streambuf_setg(&this->base, buffer, buffer, end_buffer);
+    }
+    else
+    {
+        streambuf_setg(&this->base, buffer, buffer, put);
+        streambuf_setp(&this->base, put, end_buffer);
+    }
+    this->dynamic = 0;
+    this->constant = 1;
+}
+
 /* ??0strstreambuf@@QAE@PAEH0@Z */
 /* ??0strstreambuf@@QEAA@PEAEH0@Z */
 DEFINE_THISCALL_WRAPPER(strstreambuf_ubuffer_ctor, 16)
@@ -1903,6 +1932,21 @@ ios* __thiscall ios_assign(ios *this, const ios *rhs)
     this->width = (char) rhs->width;
     return this;
 }
+
+/* ?assign_default@ios@@IEAAXXZ */
+DEFINE_THISCALL_WRAPPER(ios_assign_default, 4)
+void __thiscall ios_assign_default(ios *this)
+{
+    TRACE("(%p)\n", this);
+    this->state = this->sb ? IOSTATE_goodbit : IOSTATE_badbit;
+    this->tie = NULL;
+    this->flags = 0;
+    this->precision = 6;
+    this->fill = ' ';
+    this->width = 0;
+}
+
+int __dummy_export = 0;
 
 /* ??7ios@@QBEHXZ */
 /* ??7ios@@QEBAHXZ */

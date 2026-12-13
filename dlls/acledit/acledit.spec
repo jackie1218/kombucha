@@ -1,8 +1,8 @@
-1 stub EditAuditInfo
-2 stub EditOwnerInfo
-3 stub EditPermissionInfo
+1 stdcall EditAuditInfo(long)
+2 stdcall EditOwnerInfo(long)
+3 stdcall EditPermissionInfo(long)
 4 stdcall FMExtensionProcW(long long long)
 5 stdcall -private DllMain(long long ptr)
-6 stub SedDiscretionaryAclEditor
-7 stub SedSystemAclEditor
-8 stub SedTakeOwnership
+6 stdcall SedDiscretionaryAclEditor(long long wstr ptr ptr wstr ptr long ptr long long ptr long)
+7 stdcall SedSystemAclEditor(long long wstr ptr ptr wstr ptr long ptr long ptr long)
+8 stdcall SedTakeOwnership(long long wstr wstr wstr long ptr long ptr long long ptr ptr long)

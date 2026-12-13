@@ -391,3 +391,111 @@ DWORD WINAPI NsiRequestChangeNotificationEx( struct nsi_request_change_notificat
     free( in );
     return err;
 }
+
+DWORD WINAPI NsiAllocateAndGetPersistentDataWithMaskTable( const NPI_MODULEID *module, DWORD table,
+        void **key_table, DWORD key_size, void **rw_table, DWORD rw_size, void **mask_table, DWORD *count )
+{
+    FIXME( "%p, %ld, %p, %ld, %p, %ld, %p, %p: stub\n", module, table, key_table, key_size,
+           rw_table, rw_size, mask_table, count );
+    if (key_table) *key_table = NULL;
+    if (rw_table) *rw_table = NULL;
+    if (mask_table) *mask_table = NULL;
+    if (count) *count = 0;
+    return ERROR_NOT_SUPPORTED;
+}
+
+void WINAPI NsiFreePersistentDataWithMaskTable( void *key_table, void *rw_table, void *mask_table )
+{
+    TRACE( "%p, %p, %p\n", key_table, rw_table, mask_table );
+    free( key_table );
+    free( rw_table );
+    free( mask_table );
+}
+
+DWORD WINAPI NsiEnumerateObjectsAllPersistentParametersWithMask( DWORD store, const NPI_MODULEID *module,
+        DWORD table, void *key_table, DWORD key_size, void *rw_table, DWORD rw_size, void *mask_table, DWORD *count )
+{
+    FIXME( "%ld, %p, %ld, %p, %ld, %p, %ld, %p, %p: stub\n", store, module, table,
+           key_table, key_size, rw_table, rw_size, mask_table, count );
+    if (count) *count = 0;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiGetAllPersistentParametersWithMask( const NPI_MODULEID *module, DWORD table,
+        const void *key, DWORD key_size, void *rw, DWORD rw_size, void *mask )
+{
+    FIXME( "%p, %ld, %p, %ld, %p, %ld, %p: stub\n", module, table, key, key_size, rw, rw_size, mask );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiSetAllPersistentParametersWithMask( DWORD action, const NPI_MODULEID *module, DWORD table,
+        const void *key, DWORD key_size, const void *rw, const void *mask, DWORD rw_size )
+{
+    FIXME( "%ld, %p, %ld, %p, %ld, %p, %p, %ld: stub\n", action, module, table, key, key_size, rw, mask, rw_size );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiRegisterChangeNotification( const NPI_MODULEID *module, DWORD table, void *callback,
+        BOOL initial, void *context, HANDLE *handle )
+{
+    FIXME( "%p, %ld, %p, %d, %p, %p: stub\n", module, table, callback, initial, context, handle );
+    if (handle) *handle = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiRegisterChangeNotificationEx( void *params )
+{
+    FIXME( "%p: stub\n", params );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiDeregisterChangeNotification( const NPI_MODULEID *module, DWORD table, HANDLE handle )
+{
+    FIXME( "%p, %ld, %p: stub\n", module, table, handle );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiDeregisterChangeNotificationEx( void *params )
+{
+    FIXME( "%p: stub\n", params );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiGetObjectSecurity( void *params )
+{
+    FIXME( "%p: stub\n", params );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiSetObjectSecurity( void *params )
+{
+    FIXME( "%p: stub\n", params );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiSetAllParameters( DWORD store, DWORD action, const NPI_MODULEID *module, DWORD table,
+        const void *key, DWORD key_size, const void *rw, DWORD rw_size )
+{
+    FIXME( "%ld, %ld, %p, %ld, %p, %ld, %p, %ld: stub\n", store, action, module, table, key, key_size, rw, rw_size );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiSetAllParametersEx( void *params )
+{
+    FIXME( "%p: stub\n", params );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiSetParameter( DWORD store, DWORD action, const NPI_MODULEID *module, DWORD table,
+        const void *key, DWORD key_size, DWORD param_type, const void *data, DWORD data_size, DWORD data_offset )
+{
+    FIXME( "%ld, %ld, %p, %ld, %p, %ld, %ld, %p, %ld, %ld: stub\n",
+           store, action, module, table, key, key_size, param_type, data, data_size, data_offset );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI NsiSetParameterEx( void *params )
+{
+    FIXME( "%p: stub\n", params );
+    return ERROR_NOT_SUPPORTED;
+}

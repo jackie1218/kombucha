@@ -75,6 +75,53 @@ HRESULT WINAPI LocateCatalogsW(WCHAR const *pwszScope, ULONG iBm,
 HRESULT WINAPI LoadIFilter(WCHAR const *pwcsPath, IUnknown *pUnkOuter, void **ppIUnk)
 {
     FIXME("%s %p %p\n", debugstr_w(pwcsPath), pUnkOuter, ppIUnk);
+    if (!ppIUnk)
+        return E_INVALIDARG;
+    *ppIUnk = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI LoadIFilterEx(WCHAR const *pwcsPath, DWORD flags, REFIID riid, void **ppIUnk)
+{
+    FIXME("%s %#lx %s %p\n", debugstr_w(pwcsPath), flags, debugstr_guid(riid), ppIUnk);
+    if (!ppIUnk)
+        return E_INVALIDARG;
+    *ppIUnk = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI LoadBinaryFilter(WCHAR const *pwcsPath, void **ppIFilt)
+{
+    FIXME("%s %p\n", debugstr_w(pwcsPath), ppIFilt);
+    if (!ppIFilt)
+        return E_INVALIDARG;
+    *ppIFilt = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI LoadTextFilter(WCHAR const *pwcsPath, void **ppIFilt)
+{
+    FIXME("%s %p\n", debugstr_w(pwcsPath), ppIFilt);
+    if (!ppIFilt)
+        return E_INVALIDARG;
+    *ppIFilt = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BindIFilterFromStorage(IStorage *pStg, IUnknown *pUnkOuter, void **ppIUnk)
+{
+    FIXME("%p %p %p\n", pStg, pUnkOuter, ppIUnk);
+    if (!pStg || !ppIUnk)
+        return E_INVALIDARG;
+    *ppIUnk = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BindIFilterFromStream(IStream *pStm, IUnknown *pUnkOuter, void **ppIUnk)
+{
+    FIXME("%p %p %p\n", pStm, pUnkOuter, ppIUnk);
+    if (!pStm || !ppIUnk)
+        return E_INVALIDARG;
     *ppIUnk = NULL;
     return E_NOTIMPL;
 }

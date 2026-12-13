@@ -108,3 +108,9 @@ HRESULT WINAPI DllCanUnloadNow( void )
 {
     return appdata_module_objects == 0 ? S_OK : S_FALSE;
 }
+
+HRESULT WINAPI CleanupTemporaryState( void )
+{
+    TRACE( "()\n" );
+    return S_OK;
+}

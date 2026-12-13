@@ -520,3 +520,56 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
     }
     return TRUE;
 }
+
+HRESULT WINAPI EditSecurityAdvanced(HWND owner, LPSECURITYINFO psi, SI_PAGE_TYPE page)
+{
+    FIXME("(%p, %p, %d): stub\n", owner, psi, page);
+    if (!psi) return E_INVALIDARG;
+    return EditSecurity(owner, psi) ? S_OK : E_FAIL;
+}
+
+HRESULT WINAPI EditResourceCondition(HWND owner, void *p2, void *p3, LPCWSTR condition, void *p5)
+{
+    FIXME("(%p, %p, %p, %s, %p): stub\n", owner, p2, p3, debugstr_w(condition), p5);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI EditConditionalAceClaims(HWND owner, void *p2, void *p3, DWORD flags, void *p5, void *p6)
+{
+    FIXME("(%p, %p, %p, %#lx, %p, %p): stub\n", owner, p2, p3, flags, p5, p6);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetLocalizedStringForCondition(void *p1, void *p2, void *p3, LPWSTR *out_str)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", p1, p2, p3, out_str);
+    if (out_str) *out_str = NULL;
+    return E_NOTIMPL;
+}
+
+PSID WINAPI AclUiGetAceSid(void *ace)
+{
+    FIXME("(%p): stub\n", ace);
+    return NULL;
+}
+
+HRESULT WINAPI AclUiLookupSid(void *p1, PSID sid, void *p3, void *p4)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", p1, sid, p3, p4);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI AclUiLookupSidsAsync(void *p1, void *p2, DWORD count, void *p4, void *p5, void *p6)
+{
+    FIXME("(%p, %p, %lu, %p, %p, %p): stub\n", p1, p2, count, p4, p5, p6);
+    return E_NOTIMPL;
+}
+
+DWORD WINAPI GetTlsIndexForClaimDictionary(void)
+{
+    static DWORD tls_index = TLS_OUT_OF_INDEXES;
+    TRACE("()\n");
+    if (tls_index == TLS_OUT_OF_INDEXES)
+        tls_index = TlsAlloc();
+    return tls_index;
+}

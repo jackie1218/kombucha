@@ -1982,3 +1982,33 @@ BOOL WINAPI SQLWritePrivateProfileString(LPCSTR lpszSection, LPCSTR lpszEntry,
 
     return ret;
 }
+
+BOOL WINAPI SQLCreateDataSourceEx(void *info)
+{
+    FIXME("(%p): stub\n", info);
+    return FALSE;
+}
+
+BOOL WINAPI SQLCreateDataSourceExW(void *info)
+{
+    FIXME("(%p): stub\n", info);
+    return FALSE;
+}
+
+BOOL WINAPI SelectTransDlg(HWND hwnd, void *arg2, void *arg3, void *arg4)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", hwnd, arg2, arg3, arg4);
+    return FALSE;
+}
+
+BOOL WINAPI SQLLoadDriverListBox(HWND hwnd)
+{
+    FIXME("(%p): stub\n", hwnd);
+    return FALSE;
+}
+
+BOOL WINAPI SQLLoadDataSourcesListBox(HWND hwnd)
+{
+    FIXME("(%p): stub\n", hwnd);
+    return FALSE;
+}

@@ -2521,3 +2521,31 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
     FIXME("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllRegisterServerExA(LPCSTR path)
+{
+    FIXME("(%s): stub\n", debugstr_a(path));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI DllRegisterServerExW(LPCWSTR path)
+{
+    FIXME("(%s): stub\n", debugstr_w(path));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI DllUnregisterServerEx(LPCSTR path)
+{
+    FIXME("(%s): stub\n", debugstr_a(path));
+    return E_NOTIMPL;
+}
+
+void WINAPI GenerateTypeLib(HWND hwnd, HINSTANCE hinst, LPCSTR cmdline, int show)
+{
+    FIXME("(%p, %p, %s, %d): stub\n", hwnd, hinst, debugstr_a(cmdline), show);
+}
+
+void WINAPI GenerateTypeLibW(HWND hwnd, HINSTANCE hinst, LPCWSTR cmdline, int show)
+{
+    FIXME("(%p, %p, %s, %d): stub\n", hwnd, hinst, debugstr_w(cmdline), show);
+}

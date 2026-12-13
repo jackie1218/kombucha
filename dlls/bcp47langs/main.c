@@ -412,6 +412,20 @@ HRESULT WINAPI Bcp47GetUnIsoRegionCode(HSTRING bcp47_tag, HSTRING *region_code)
     return format_hstring_api(bcp47_tag, BCP47_FMT_REGION, region_code);
 }
 
+void * WINAPI bcp47_get_un_iso_region_code_32(void *ret_buf)
+{
+    FIXME("(%p): stub\n", ret_buf);
+    if (ret_buf) memset(ret_buf, 0, 24);
+    return ret_buf;
+}
+
+void * WINAPI bcp47_get_un_iso_region_code_64(void *tag_obj, void *ret_buf)
+{
+    FIXME("(%p, %p): stub\n", tag_obj, ret_buf);
+    if (ret_buf) memset(ret_buf, 0, 32);
+    return ret_buf;
+}
+
 HRESULT WINAPI Bcp47GetNeutralForm(HSTRING bcp47_tag, HSTRING *neutral_tag)
 {
     TRACE("(%s, %p)\n", debugstr_hstring(bcp47_tag), neutral_tag);

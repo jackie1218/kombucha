@@ -1,3 +1,3 @@
 @ stdcall -private CalaisMain(long ptr)
-@ stub InitSmartCardService
-# @ stub SvchostPushServiceGlobals
+@ stdcall InitSmartCardService()
+@ stdcall SvchostPushServiceGlobals(ptr)

@@ -4077,6 +4077,98 @@ GpStatus WINGDIPAPI GdipEnumerateMetafileDestPointI(GpGraphics *graphics,
     return GdipEnumerateMetafileDestPoint(graphics, metafile, &ptf, callback, cb_data, attrs);
 }
 
+GpStatus WINGDIPAPI GdipEnumerateMetafileDestPoints(GpGraphics *graphics,
+    GDIPCONST GpMetafile *metafile, GDIPCONST GpPointF *destPoints, INT count,
+    EnumerateMetafileProc callback, VOID *cb_data, GDIPCONST GpImageAttributes *attrs)
+{
+    if (!graphics || !metafile || !destPoints) return InvalidParameter;
+
+    return GdipEnumerateMetafileSrcRectDestPoints(graphics, metafile, destPoints, count,
+        &metafile->bounds, metafile->unit, callback, cb_data, attrs);
+}
+
+GpStatus WINGDIPAPI GdipEnumerateMetafileDestPointsI(GpGraphics *graphics,
+    GDIPCONST GpMetafile *metafile, GDIPCONST GpPoint *destPoints, INT count,
+    EnumerateMetafileProc callback, VOID *cb_data, GDIPCONST GpImageAttributes *attrs)
+{
+    GpPointF points[3];
+    INT i;
+
+    if (!graphics || !metafile || !destPoints || count != 3) return InvalidParameter;
+
+    for (i = 0; i < 3; i++)
+    {
+        points[i].X = destPoints[i].X;
+        points[i].Y = destPoints[i].Y;
+    }
+
+    return GdipEnumerateMetafileDestPoints(graphics, metafile, points, count, callback, cb_data, attrs);
+}
+
+GpStatus WINGDIPAPI GdipEnumerateMetafileSrcRectDestPoint(GpGraphics *graphics,
+    GDIPCONST GpMetafile *metafile, GDIPCONST GpPointF *destPoint, GDIPCONST GpRectF *srcRect,
+    Unit srcUnit, EnumerateMetafileProc callback, VOID *cb_data, GDIPCONST GpImageAttributes *attrs)
+{
+    GpRectF destRect;
+
+    if (!graphics || !metafile || !destPoint || !srcRect) return InvalidParameter;
+
+    destRect.X = destPoint->X;
+    destRect.Y = destPoint->Y;
+    destRect.Width = units_to_pixels(srcRect->Width, srcUnit,
+                                     metafile->image.xres, metafile->printer_display);
+    destRect.Height = units_to_pixels(srcRect->Height, srcUnit,
+                                      metafile->image.yres, metafile->printer_display);
+
+    return GdipEnumerateMetafileSrcRectDestRect(graphics, metafile, &destRect, srcRect, srcUnit,
+        callback, cb_data, attrs);
+}
+
+GpStatus WINGDIPAPI GdipEnumerateMetafileSrcRectDestPointI(GpGraphics *graphics,
+    GDIPCONST GpMetafile *metafile, GDIPCONST GpPoint *destPoint, GDIPCONST GpRect *srcRect,
+    Unit srcUnit, EnumerateMetafileProc callback, VOID *cb_data, GDIPCONST GpImageAttributes *attrs)
+{
+    GpPointF ptf;
+    GpRectF rectf;
+
+    if (!graphics || !metafile || !destPoint || !srcRect) return InvalidParameter;
+
+    ptf.X = destPoint->X;
+    ptf.Y = destPoint->Y;
+    rectf.X = srcRect->X;
+    rectf.Y = srcRect->Y;
+    rectf.Width = srcRect->Width;
+    rectf.Height = srcRect->Height;
+
+    return GdipEnumerateMetafileSrcRectDestPoint(graphics, metafile, &ptf, &rectf, srcUnit,
+        callback, cb_data, attrs);
+}
+
+GpStatus WINGDIPAPI GdipEnumerateMetafileSrcRectDestPointsI(GpGraphics *graphics,
+    GDIPCONST GpMetafile *metafile, GDIPCONST GpPoint *destPoints, INT count,
+    GDIPCONST GpRect *srcRect, Unit srcUnit, EnumerateMetafileProc callback,
+    VOID *cb_data, GDIPCONST GpImageAttributes *attrs)
+{
+    GpPointF points[3];
+    GpRectF rectf;
+    INT i;
+
+    if (!graphics || !metafile || !destPoints || count != 3 || !srcRect) return InvalidParameter;
+
+    for (i = 0; i < 3; i++)
+    {
+        points[i].X = destPoints[i].X;
+        points[i].Y = destPoints[i].Y;
+    }
+    rectf.X = srcRect->X;
+    rectf.Y = srcRect->Y;
+    rectf.Width = srcRect->Width;
+    rectf.Height = srcRect->Height;
+
+    return GdipEnumerateMetafileSrcRectDestPoints(graphics, metafile, points, count, &rectf,
+        srcUnit, callback, cb_data, attrs);
+}
+
 GpStatus WINGDIPAPI GdipGetMetafileHeaderFromMetafile(GpMetafile * metafile,
     MetafileHeader * header)
 {
@@ -4613,6 +4705,23 @@ GpStatus WINGDIPAPI GdipConvertToEmfPlusToFile(const GpGraphics* refGraphics,
                                                const WCHAR* description, GpMetafile** out_metafile)
 {
     FIXME("stub: %p, %p, %p, %p, %u, %p, %p\n", refGraphics, metafile, conversionSuccess, filename, emfType, description, out_metafile);
+    return NotImplemented;
+}
+
+GpStatus WINGDIPAPI GdipConvertToEmfPlusToStream(const GpGraphics* refGraphics,
+                                                 GpMetafile* metafile, INT* conversionSuccess,
+                                                 IStream* stream, EmfType emfType,
+                                                 const WCHAR* description, GpMetafile** out_metafile)
+{
+    FIXME("stub: %p, %p, %p, %p, %u, %p, %p\n", refGraphics, metafile, conversionSuccess, stream, emfType, description, out_metafile);
+    if (conversionSuccess) *conversionSuccess = FALSE;
+    if (out_metafile) *out_metafile = NULL;
+    return NotImplemented;
+}
+
+GpStatus WINGDIPAPI GdipPlayTSClientRecord(void *handle, void *record, UINT size, void *a4, void *a5)
+{
+    FIXME("stub: %p, %p, %u, %p, %p\n", handle, record, size, a4, a5);
     return NotImplemented;
 }
 

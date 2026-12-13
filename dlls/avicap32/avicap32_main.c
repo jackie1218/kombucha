@@ -132,6 +132,17 @@ BOOL VFWAPI capGetDriverDescriptionW(WORD index, WCHAR *name, int name_len, WCHA
     return TRUE;
 }
 
+void WINAPI AppCleanup(DWORD htask)
+{
+    TRACE("htask %#lx.\n", htask);
+}
+
+DWORD WINAPI videoThunk32(DWORD arg1, DWORD arg2, DWORD arg3, DWORD arg4, DWORD arg5)
+{
+    FIXME("(%#lx, %#lx, %#lx, %#lx, %#lx) stub\n", arg1, arg2, arg3, arg4, arg5);
+    return 1;
+}
+
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
 {
     switch (reason)

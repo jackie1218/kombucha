@@ -690,3 +690,21 @@ HRESULT CDECL DtcGetTransactionManagerExW(WCHAR *host, WCHAR *tm_name, REFIID ri
     }
     return TransactionManager_Create(riid, ppv);
 }
+
+HMODULE WINAPI GetDtcLocaleResourceHandle(void)
+{
+    TRACE("()\n");
+    return GetModuleHandleW(L"xolehlp.dll");
+}
+
+HRESULT WINAPI FreezeLocalTransactionManagers(DWORD flags, void *reserved)
+{
+    FIXME("(%#lx, %p) stub\n", flags, reserved);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ThawLocalTransactionManagers(void)
+{
+    FIXME("() stub\n");
+    return E_NOTIMPL;
+}

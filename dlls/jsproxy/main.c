@@ -588,3 +588,36 @@ done:
     LeaveCriticalSection( &cs_jsproxy );
     return ret;
 }
+
+BOOL WINAPI InternetInitializeAutoProxyDllEx( DWORD version, LPSTR downloaded_file, LPSTR mime,
+                                              AutoProxyHelperFunctions *callbacks,
+                                              LPAUTO_PROXY_SCRIPT_BUFFER script_buffer,
+                                              void **context )
+{
+    FIXME( "%lu, %s, %s, %p, %p, %p\n", version, debugstr_a(downloaded_file), debugstr_a(mime),
+           callbacks, script_buffer, context );
+
+    if (!context)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *context = NULL;
+    if (!JSPROXY_InternetInitializeAutoProxyDll( version, downloaded_file, mime, callbacks, script_buffer ))
+        return FALSE;
+    *context = global_script;
+    return TRUE;
+}
+
+BOOL WINAPI InternetDeInitializeAutoProxyDllEx( void *context )
+{
+    TRACE( "%p\n", context );
+    return InternetDeInitializeAutoProxyDll( NULL, 0 );
+}
+
+BOOL WINAPI InternetGetProxyInfoEx( void *context, void *url_info, void *proxy_list, void *reserved )
+{
+    FIXME( "%p, %p, %p, %p\n", context, url_info, proxy_list, reserved );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}

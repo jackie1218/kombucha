@@ -1,15 +1,16 @@
-@ stub ApplyDeltaA
-@ stub ApplyDeltaB
-@ stub ApplyDeltaProvidedB
-@ stub ApplyDeltaW
-@ stub CreateDeltaA
-@ stub CreateDeltaB
-@ stub CreateDeltaW
-@ stub DeltaFree
-@ stub DeltaNormalizeProvidedB
-@ stub GetDeltaInfoA
-@ stub GetDeltaInfoB
-@ stub GetDeltaInfoW
-@ stub GetDeltaSignatureA
-@ stub GetDeltaSignatureB
-@ stub GetDeltaSignatureW
+@ stdcall ApplyDeltaA(int64 str str str)
+@ stdcall ApplyDeltaB(int64 ptr long long ptr long long ptr)
+@ stdcall ApplyDeltaGetReverseB(int64 ptr long long ptr long long ptr ptr ptr)
+@ stdcall ApplyDeltaProvidedB(int64 ptr long long ptr long long ptr long)
+@ stdcall ApplyDeltaW(int64 wstr wstr wstr)
+@ stdcall CreateDeltaA(int64 int64 int64 str str str str ptr long long ptr long str)
+@ stdcall CreateDeltaB(int64 int64 int64 ptr long long ptr long long ptr long long ptr long long ptr long long ptr long ptr)
+@ stdcall CreateDeltaW(int64 int64 int64 wstr wstr wstr wstr ptr long long ptr long wstr)
+@ stdcall DeltaFree(ptr)
+@ stdcall DeltaNormalizeProvidedB(int64 int64 ptr long long ptr long)
+@ stdcall GetDeltaInfoA(str ptr)
+@ stdcall GetDeltaInfoB(ptr long long ptr)
+@ stdcall GetDeltaInfoW(wstr ptr)
+@ stdcall GetDeltaSignatureA(int64 long str ptr)
+@ stdcall GetDeltaSignatureB(int64 long ptr long long ptr)
+@ stdcall GetDeltaSignatureW(int64 long wstr ptr)

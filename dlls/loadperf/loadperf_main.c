@@ -144,3 +144,70 @@ DWORD WINAPI UnloadPerfCounterTextStringsW(LPCWSTR cmdline, BOOL quiet)
 
     return ERROR_SUCCESS;
 }
+
+DWORD WINAPI BackupPerfRegistryToFileW(LPCWSTR filename, LPCWSTR comment)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(filename), debugstr_w(comment));
+    if (!filename)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI RestorePerfRegistryFromFileW(LPCWSTR filename, LPCWSTR lang_id)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(filename), debugstr_w(lang_id));
+    if (!filename)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI SetServiceAsTrustedW(LPCWSTR reserved, LPCWSTR service_name)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(reserved), debugstr_w(service_name));
+    if (!service_name)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI SetServiceAsTrustedA(LPCSTR reserved, LPCSTR service_name)
+{
+    DWORD ret;
+    LPWSTR serviceW = NULL;
+
+    if (service_name && !(serviceW = strdupAW(service_name)))
+        return ERROR_OUTOFMEMORY;
+
+    ret = SetServiceAsTrustedW(NULL, serviceW);
+    HeapFree(GetProcessHeap(), 0, serviceW);
+    return ret;
+}
+
+DWORD WINAPI UpdatePerfNameFilesA(LPCSTR new_ctr_file, LPCSTR new_hlp_file, LPSTR lang_id, ULONG_PTR flags)
+{
+    FIXME("(%s, %s, %s, %#Ix): stub\n", debugstr_a(new_ctr_file), debugstr_a(new_hlp_file),
+          debugstr_a(lang_id), flags);
+    if (!new_ctr_file)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI UpdatePerfNameFilesW(LPCWSTR new_ctr_file, LPCWSTR new_hlp_file, LPWSTR lang_id, ULONG_PTR flags)
+{
+    FIXME("(%s, %s, %s, %#Ix): stub\n", debugstr_w(new_ctr_file), debugstr_w(new_hlp_file),
+          debugstr_w(lang_id), flags);
+    if (!new_ctr_file)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI LpAcquireInstallationMutex(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI LpReleaseInstallationMutex(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}

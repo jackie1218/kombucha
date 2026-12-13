@@ -1083,3 +1083,9 @@ LRESULT CALLBACK MCIAVI_DriverProc(DWORD_PTR dwDevID, HDRVR hDriv, UINT wMsg,
     }
     return MCIERR_UNRECOGNIZED_COMMAND;
 }
+
+LRESULT WINAPI KeyboardHookProc(int code, WPARAM wparam, LPARAM lparam)
+{
+    TRACE("(%d, %Ix, %Ix)\n", code, wparam, lparam);
+    return CallNextHookEx(NULL, code, wparam, lparam);
+}

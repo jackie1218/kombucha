@@ -2370,3 +2370,19 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
 
     return TRUE;
 }
+
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+    if (ppv) *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+HRESULT WINAPI MFPCreateMediaPlayerEx(const WCHAR *url, BOOL start_playback, DWORD options,
+                                      IMFPMediaPlayerCallback *callback, HWND hwnd, void *props,
+                                      IMFPMediaPlayer **player)
+{
+    FIXME("(%s, %d, %#lx, %p, %p, %p, %p): semi-stub\n",
+          debugstr_w(url), start_playback, options, callback, hwnd, props, player);
+    return MFPCreateMediaPlayer(url, start_playback, options, callback, hwnd, player);
+}

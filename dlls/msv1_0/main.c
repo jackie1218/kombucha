@@ -2644,6 +2644,124 @@ NTSTATUS NTAPI SpUserModeInitialize( ULONG lsa_version, ULONG *package_version, 
     return STATUS_SUCCESS;
 }
 
+NTSTATUS NTAPI LsaApInitializePackage( ULONG package_id, LSA_DISPATCH_TABLE *dispatch,
+                                       LSA_STRING *database, LSA_STRING *confidentiality,
+                                       LSA_STRING **package_name )
+{
+    return ntlm_LsaApInitializePackage( package_id, dispatch, database, confidentiality, package_name );
+}
+
+NTSTATUS NTAPI SpInitialize( ULONG_PTR package_id, SECPKG_PARAMETERS *params,
+                             LSA_SECPKG_FUNCTION_TABLE *lsa_function_table )
+{
+    return ntlm_SpInitialize( package_id, params, lsa_function_table );
+}
+
+NTSTATUS NTAPI SpInstanceInit( ULONG version, SECPKG_DLL_FUNCTIONS *dll_funcs, void **user_funcs )
+{
+    return ntlm_SpInstanceInit( version, dll_funcs, user_funcs );
+}
+
+NTSTATUS NTAPI LsaApCallPackage( PLSA_CLIENT_REQUEST client_req, void *submit_buf, void *client_base,
+                                 ULONG submit_len, void **return_buf, ULONG *return_len, NTSTATUS *status )
+{
+    FIXME( "(%p, %p, %p, %lu, %p, %p, %p): stub\n",
+           client_req, submit_buf, client_base, submit_len, return_buf, return_len, status );
+    if (return_buf) *return_buf = NULL;
+    if (return_len) *return_len = 0;
+    if (status) *status = STATUS_NOT_IMPLEMENTED;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS NTAPI LsaApCallPackagePassthrough( PLSA_CLIENT_REQUEST client_req, void *submit_buf, void *client_base,
+                                            ULONG submit_len, void **return_buf, ULONG *return_len, NTSTATUS *status )
+{
+    return LsaApCallPackage( client_req, submit_buf, client_base, submit_len, return_buf, return_len, status );
+}
+
+NTSTATUS NTAPI LsaApCallPackageUntrusted( PLSA_CLIENT_REQUEST client_req, void *submit_buf, void *client_base,
+                                          ULONG submit_len, void **return_buf, ULONG *return_len, NTSTATUS *status )
+{
+    return LsaApCallPackage( client_req, submit_buf, client_base, submit_len, return_buf, return_len, status );
+}
+
+void NTAPI LsaApLogonTerminated( PLUID logon_id )
+{
+    FIXME( "(%p): stub\n", logon_id );
+}
+
+NTSTATUS NTAPI LsaApLogonUserEx2( PLSA_CLIENT_REQUEST client_req, SECURITY_LOGON_TYPE logon_type,
+                                  void *submit_buf, void *client_base, ULONG submit_len,
+                                  void **profile_buf, ULONG *profile_len, PLUID logon_id,
+                                  NTSTATUS *sub_status, LSA_TOKEN_INFORMATION_TYPE *token_info_type,
+                                  void **token_info, PUNICODE_STRING *account_name,
+                                  PUNICODE_STRING *auth_authority, PUNICODE_STRING *machine_name,
+                                  PSECPKG_PRIMARY_CRED primary_creds,
+                                  PSECPKG_SUPPLEMENTAL_CRED_ARRAY *supp_creds )
+{
+    FIXME( "(%p, %d, %p, %p, %lu, ...): stub\n", client_req, logon_type, submit_buf, client_base, submit_len );
+    if (sub_status) *sub_status = STATUS_NOT_IMPLEMENTED;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS NTAPI Msv1_0ExportSubAuthenticationRoutine( void *a1, void *a2, void *a3, ULONG a4, ULONG a5,
+                                                     void *a6, ULONG a7, void *a8, void *a9, void *a10 )
+{
+    FIXME( "(%p, %p, %p, %lu, %lu, %p, %lu, %p, %p, %p): stub\n", a1, a2, a3, a4, a5, a6, a7, a8, a9, a10 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS NTAPI Msv1_0ExportSubAuthenticationRoutineEx( void *a1, void *a2, void *a3, ULONG a4,
+                                                       void *a5, void *a6, void *a7 )
+{
+    FIXME( "(%p, %p, %p, %lu, %p, %p, %p): stub\n", a1, a2, a3, a4, a5, a6, a7 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+BOOLEAN NTAPI Msv1_0SubAuthenticationPresent( ULONG package_id )
+{
+    TRACE( "(%lu)\n", package_id );
+    return FALSE;
+}
+
+ULONG NTAPI MsvGetLogonAttemptCount( void )
+{
+    TRACE( "()\n" );
+    return 0;
+}
+
+BOOLEAN NTAPI MsvIsIpAddressLocal( void *addr, ULONG addr_len, void *reserved )
+{
+    FIXME( "(%p, %lu, %p): stub\n", addr, addr_len, reserved );
+    return FALSE;
+}
+
+BOOLEAN NTAPI MsvIsLocalhostAliases( const UNICODE_STRING *name )
+{
+    TRACE( "(%s)\n", debugstr_us(name) );
+    if (!name || !name->Buffer) return FALSE;
+    return name->Length == 9 * sizeof(WCHAR) && !wcsnicmp( name->Buffer, L"localhost", 9 );
+}
+
+NTSTATUS NTAPI MsvSamLogoff( void *a1, void *a2, void *a3 )
+{
+    FIXME( "(%p, %p, %p): stub\n", a1, a2, a3 );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS NTAPI MsvSamValidate( void *a1, ULONG a2, void *a3, void *a4, void *a5, void *a6, ULONG a7,
+                               void *a8, void *a9, void *a10, void *a11, void *a12, void *a13 )
+{
+    FIXME( "(%p, %lu, ...): stub\n", a1, a2 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS NTAPI MsvValidateTarget( void *target, ULONG flags, void *out )
+{
+    FIXME( "(%p, %#lx, %p): stub\n", target, flags, out );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
 BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
 {
     switch (reason)

@@ -756,6 +756,7 @@
 @ stdcall SHStrDupA (str ptr)
 @ stdcall SHStrDupW (wstr ptr)
 @ varargs ShellMessageBoxA(long long str str long)
+@ varargs ShellMessageBoxInternal(long long long wstr wstr long)
 @ stdcall StrCSpnA (str str)
 @ stdcall StrCSpnIA (str str)
 @ stdcall StrCSpnIW (wstr wstr)
@@ -847,6 +848,7 @@
 @ stdcall -import UrlIsW(wstr long)
 @ stdcall -import UrlUnescapeA(str ptr ptr long)
 @ stdcall -import UrlUnescapeW(wstr ptr ptr long)
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall IStream_Copy(ptr ptr long) shcore.IStream_Copy
 @ stdcall IStream_ReadStr(ptr ptr) shcore.IStream_ReadStr
 @ stdcall IStream_WriteStr(ptr wstr) shcore.IStream_WriteStr

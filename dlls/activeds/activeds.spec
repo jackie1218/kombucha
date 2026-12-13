@@ -14,14 +14,17 @@
 18 stdcall FreeADsStr(ptr)
 19 stdcall ReallocADsStr(ptr ptr)
 20 stdcall ADsEncodeBinaryData(ptr long ptr)
-21 stub PropVariantToAdsType
-22 stub AdsTypeToPropVariant
-23 stub AdsFreeAdsValues
-24 stub ADsDecodeBinaryData
-25 stub AdsTypeToPropVariant2
-26 stub PropVariantToAdsType2
-27 stub ConvertSecDescriptorToVariant
-28 stub ConvertSecurityDescriptorToSecDes
+21 stdcall PropVariantToAdsType(ptr long ptr ptr)
+22 stdcall AdsTypeToPropVariant(ptr long ptr)
+23 stdcall AdsFreeAdsValues(ptr long)
+24 stdcall ADsDecodeBinaryData(wstr ptr ptr)
+25 stdcall AdsTypeToPropVariant2(ptr long ptr wstr ptr long long)
+26 stdcall PropVariantToAdsType2(ptr long ptr ptr wstr ptr long long)
+27 stdcall ConvertSecDescriptorToVariant(wstr ptr ptr ptr long long)
+28 stdcall ConvertSecurityDescriptorToSecDes(wstr ptr ptr ptr ptr long long)
+29 stdcall BinarySDToSecurityDescriptor(ptr ptr wstr wstr wstr long)
+30 stdcall SecurityDescriptorToBinarySD(int128 ptr ptr wstr wstr wstr long)
+31 stdcall ConvertTrusteeToSid(wstr ptr wstr ptr ptr long long)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()

@@ -2,3 +2,6 @@ MODULE    = odbccu32.dll
 
 VER_FILEDESCRIPTION_STR = "Wine ODBC Cursor Library"
 VER_PRODUCTVERSION      = 6,1,7601,17632
+
+SOURCES = \
+	main.c

@@ -3,9 +3,9 @@
 @ stdcall SystemFunction003(ptr ptr)
 @ stdcall SystemFunction004(ptr ptr ptr)
 @ stdcall SystemFunction005(ptr ptr ptr)
-@ stub SystemFunction028
-@ stub SystemFunction029
-@ stub SystemFunction034
+@ stdcall SystemFunction028(ptr ptr)
+@ stdcall SystemFunction029(ptr ptr)
+@ stdcall SystemFunction034(ptr ptr ptr)
 @ stdcall SystemFunction036(ptr long)
 @ stdcall SystemFunction040(ptr long long)
 @ stdcall SystemFunction041(ptr long long)

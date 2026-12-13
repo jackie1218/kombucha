@@ -48,3 +48,15 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllGetActivationFactoryPerceptionStub( HSTRING classid, IActivationFactory **factory )
+{
+    return DllGetActivationFactory( classid, factory );
+}
+
+void WINAPI GetProxyDllInfo( void **proxy_info, const CLSID **clsid )
+{
+    TRACE( "proxy_info %p, clsid %p.\n", proxy_info, clsid );
+    if (proxy_info) *proxy_info = NULL;
+    if (clsid) *clsid = NULL;
+}

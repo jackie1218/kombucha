@@ -1,28 +1,28 @@
-@ stub bcp_batch
-@ stub bcp_bind
-@ stub bcp_colfmt
-@ stub bcp_collen
-@ stub bcp_colptr
-@ stub bcp_columns
-@ stub bcp_control
-@ stub bcp_done
-@ stub bcp_exec
-@ stub bcp_getcolfmt
-@ stub bcp_initA
-@ stub bcp_initW
-@ stub bcp_moretext
-@ stub bcp_readfmtA
-@ stub bcp_readfmtW
-@ stub bcp_sendrow
-@ stub bcp_setcolfmt
-@ stub bcp_writefmtA
-@ stub bcp_writefmtW
-@ stub dbprtypeA
-@ stub dbprtypeW
-@ stub LibMain
-@ stub SQLCloseEnumServers
-@ stub SQLGetNextEnumeration
-@ stub SQLInitEnumServers
-@ stub SQLLinkedCatalogsA
-@ stub SQLLinkedCatalogsW
-@ stub SQLLinkedServers
+@ stdcall bcp_batch(ptr)
+@ stdcall bcp_bind(ptr ptr long long ptr long long long)
+@ stdcall bcp_colfmt(ptr long long long long ptr long long)
+@ stdcall bcp_collen(ptr long long)
+@ stdcall bcp_colptr(ptr ptr long)
+@ stdcall bcp_columns(ptr long)
+@ stdcall bcp_control(ptr long ptr)
+@ stdcall bcp_done(ptr)
+@ stdcall bcp_exec(ptr ptr)
+@ stdcall bcp_getcolfmt(ptr long long ptr long ptr)
+@ stdcall bcp_initA(ptr str str str long)
+@ stdcall bcp_initW(ptr wstr wstr wstr long)
+@ stdcall bcp_moretext(ptr long ptr)
+@ stdcall bcp_readfmtA(ptr str)
+@ stdcall bcp_readfmtW(ptr wstr)
+@ stdcall bcp_sendrow(ptr)
+@ stdcall bcp_setcolfmt(ptr long long ptr long)
+@ stdcall bcp_writefmtA(ptr str)
+@ stdcall bcp_writefmtW(ptr wstr)
+@ stdcall dbprtypeA(long)
+@ stdcall dbprtypeW(long)
+@ stdcall LibMain(ptr long ptr)
+@ stdcall SQLCloseEnumServers(ptr)
+@ stdcall SQLGetNextEnumeration(ptr ptr ptr)
+@ stdcall SQLInitEnumServers(ptr ptr)
+@ stdcall SQLLinkedCatalogsA(ptr str long)
+@ stdcall SQLLinkedCatalogsW(ptr wstr long)
+@ stdcall SQLLinkedServers(ptr)

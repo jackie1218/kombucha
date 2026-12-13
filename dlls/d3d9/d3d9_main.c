@@ -358,3 +358,33 @@ HRESULT d3d9_resource_set_private_data(struct d3d9_resource *resource, const GUI
     wined3d_mutex_unlock();
     return hr;
 }
+
+void WINAPI PSGPError(void *inst, DWORD err_type, DWORD flags, void *arg4, DWORD arg5)
+{
+    FIXME("(%p, %lu, %#lx, %p, %lu): stub\n", inst, err_type, flags, arg4, arg5);
+}
+
+void WINAPI PSGPSampleTexture(void *inst, DWORD stage, float (*coord)[4], DWORD count, float (*out)[4])
+{
+    FIXME("(%p, %lu, %p, %lu, %p): stub\n", inst, stage, coord, count, out);
+}
+
+void WINAPI DebugSetLevel(void)
+{
+    TRACE("()\n");
+}
+
+INT WINAPI Direct3D9EnableMaximizedWindowedModeShim(UINT enable)
+{
+    FIXME("(%u): stub\n", enable);
+    return 0;
+}
+
+HRESULT WINAPI Direct3DCreate9On12Ex(UINT sdk_version, D3D9ON12_ARGS *override_list,
+                                     UINT num_override_entries, IDirect3D9Ex **output_interface)
+{
+    TRACE("(%u, %p, %u, %p)\n", sdk_version, override_list, num_override_entries, output_interface);
+    if (!output_interface) return D3DERR_INVALIDCALL;
+    *output_interface = NULL;
+    return Direct3DCreate9Ex(sdk_version, output_interface);
+}

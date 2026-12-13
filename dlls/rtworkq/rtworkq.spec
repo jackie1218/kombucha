@@ -9,7 +9,9 @@
 @ stdcall RtwqCreateAsyncResult(ptr ptr ptr ptr)
 @ stdcall RtwqEndRegisterWorkQueueWithMMCSS(ptr ptr)
 @ stdcall RtwqEndUnregisterWorkQueueWithMMCSS(ptr)
-@ stub RtwqGetPlatform
+@ stdcall RtwqDebugGetOutstandingRefs()
+@ stdcall RtwqDebugSetCleanShutdown()
+@ stdcall RtwqGetPlatform()
 @ stdcall RtwqGetWorkQueueMMCSSClass(long ptr ptr)
 @ stdcall RtwqGetWorkQueueMMCSSPriority(long ptr)
 @ stdcall RtwqGetWorkQueueMMCSSTaskId(long ptr)

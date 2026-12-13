@@ -1,5 +1,5 @@
-1 stub GetOpenCardNameA
-2 stub GetOpenCardNameW
-3 stub SCardDlgExtendedError
-4 stub SCardUIDlgSelectCardA
-5 stub SCardUIDlgSelectCardW
+1 stdcall GetOpenCardNameA(ptr)
+2 stdcall GetOpenCardNameW(ptr)
+3 stdcall SCardDlgExtendedError()
+4 stdcall SCardUIDlgSelectCardA(ptr)
+5 stdcall SCardUIDlgSelectCardW(ptr)

@@ -88,3 +88,8 @@ VOID WINAPI ServiceMain(DWORD argc, LPWSTR *argv)
     SetServiceStatus( service_handle, &status );
     TRACE( "service stopped\n" );
 }
+
+void WINAPI SvchostPushServiceGlobals(void *globals)
+{
+    TRACE("(%p)\n", globals);
+}

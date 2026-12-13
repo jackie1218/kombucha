@@ -120,3 +120,171 @@ HRESULT WINAPI CryptExtOpenCER(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWOR
     free(filenameW);
     return hr;
 }
+
+static HRESULT cryptext_call_w(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd,
+                               HRESULT (WINAPI *fn)(HWND, HINSTANCE, LPCWSTR, DWORD))
+{
+    WCHAR *filenameW;
+    HRESULT hr;
+
+    if (!filename) return E_FAIL;
+    if (!(filenameW = strdupAW(filename))) return E_OUTOFMEMORY;
+    hr = fn(hwnd, hinst, filenameW, showcmd);
+    free(filenameW);
+    return hr;
+}
+
+HRESULT WINAPI CryptExtAddCERW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddCER(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtAddCERW);
+}
+
+HRESULT WINAPI CryptExtAddCERMachineOnlyAndHwndW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddCRLW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddCRL(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtAddCRLW);
+}
+
+HRESULT WINAPI CryptExtAddCTLW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddCTL(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtAddCTLW);
+}
+
+HRESULT WINAPI CryptExtAddP7RW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddP7R(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtAddP7RW);
+}
+
+HRESULT WINAPI CryptExtAddPFXMachineOnlyAndHwndW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddSPCW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtAddSPC(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtAddSPCW);
+}
+
+HRESULT WINAPI CryptExtOpenCATW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtOpenCAT(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenCATW);
+}
+
+HRESULT WINAPI CryptExtOpenCRLW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtOpenCRL(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenCRLW);
+}
+
+HRESULT WINAPI CryptExtOpenCTLW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtOpenCTL(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenCTLW);
+}
+
+HRESULT WINAPI CryptExtOpenPKCS7W(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtOpenPKCS7(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenPKCS7W);
+}
+
+HRESULT WINAPI CryptExtOpenP7RW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    return CryptExtOpenPKCS7W(hwnd, hinst, filename, showcmd);
+}
+
+HRESULT WINAPI CryptExtOpenP7R(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenP7RW);
+}
+
+HRESULT WINAPI CryptExtOpenPFXW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    return CryptExtAddPFXW(hwnd, hinst, filename, showcmd);
+}
+
+HRESULT WINAPI CryptExtOpenPFX(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenPFXW);
+}
+
+HRESULT WINAPI CryptExtOpenSTRW(HWND hwnd, HINSTANCE hinst, LPCWSTR filename, DWORD showcmd)
+{
+    FIXME("(%p, %p, %s, %lu): stub\n", hwnd, hinst, debugstr_w(filename), showcmd);
+    return filename ? E_NOTIMPL : E_FAIL;
+}
+
+HRESULT WINAPI CryptExtOpenSTR(HWND hwnd, HINSTANCE hinst, LPCSTR filename, DWORD showcmd)
+{
+    return cryptext_call_w(hwnd, hinst, filename, showcmd, CryptExtOpenSTRW);
+}
+
+HRESULT WINAPI I_InvokeCommand(void *ctx, void *verb, DWORD flags)
+{
+    FIXME("(%p, %p, %#lx): stub\n", ctx, verb, flags);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+    if (ppv) *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}

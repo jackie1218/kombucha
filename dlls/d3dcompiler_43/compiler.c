@@ -495,3 +495,96 @@ HRESULT WINAPI D3DLoadModule(const void *data, SIZE_T size, ID3D11Module **modul
     FIXME("data %p, size %Iu, module %p stub!\n", data, size, module);
     return E_NOTIMPL;
 }
+
+void WINAPI DebugSetMute(void)
+{
+    TRACE("()\n");
+}
+
+BOOL WINAPI D3DReturnFailure1(DWORD a, DWORD b, DWORD c)
+{
+    TRACE("(%#lx, %#lx, %#lx)\n", a, b, c);
+    return FALSE;
+}
+
+HRESULT WINAPI D3DCompressShaders(UINT num_shaders, const void *shader_data,
+        UINT flags, ID3DBlob **compressed_data)
+{
+    FIXME("num_shaders %u, shader_data %p, flags %#x, compressed_data %p stub!\n",
+            num_shaders, shader_data, flags, compressed_data);
+    if (!compressed_data) return E_INVALIDARG;
+    *compressed_data = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DDecompressShaders(const void *src_data, SIZE_T src_size, UINT num_shaders,
+        UINT start_index, UINT *indices, UINT flags, ID3DBlob **shaders, UINT *total_shaders)
+{
+    FIXME("src_data %p, src_size %Iu, num_shaders %u, start_index %u, indices %p, flags %#x, shaders %p, total_shaders %p stub!\n",
+            src_data, src_size, num_shaders, start_index, indices, flags, shaders, total_shaders);
+    if (total_shaders) *total_shaders = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DDisassemble10Effect(void *effect, UINT flags, ID3DBlob **disassembly)
+{
+    FIXME("effect %p, flags %#x, disassembly %p stub!\n", effect, flags, disassembly);
+    if (!disassembly) return E_INVALIDARG;
+    *disassembly = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DDisassembleEffect(void *effect, UINT flags, ID3DBlob **disassembly)
+{
+    return D3DDisassemble10Effect(effect, flags, disassembly);
+}
+
+HRESULT WINAPI D3DDisassemble11Trace(const void *src_data, SIZE_T src_size, void *trace,
+        UINT start_step, UINT num_steps, UINT flags, ID3DBlob **disassembly)
+{
+    FIXME("src_data %p, src_size %Iu, trace %p, start_step %u, num_steps %u, flags %#x, disassembly %p stub!\n",
+            src_data, src_size, trace, start_step, num_steps, flags, disassembly);
+    if (!disassembly) return E_INVALIDARG;
+    *disassembly = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DDisassembleRegion(const void *src_data, SIZE_T src_size, UINT flags,
+        const char *comments, SIZE_T start_offset, SIZE_T num_insts, SIZE_T *finish_offset,
+        ID3DBlob **disassembly)
+{
+    FIXME("src_data %p, src_size %Iu, flags %#x, comments %s, start_offset %Iu, num_insts %Iu, finish_offset %p, disassembly %p stub!\n",
+            src_data, src_size, flags, debugstr_a(comments), start_offset, num_insts, finish_offset, disassembly);
+    if (finish_offset) *finish_offset = 0;
+    if (!disassembly) return E_INVALIDARG;
+    *disassembly = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DGetTraceInstructionOffsets(const void *src_data, SIZE_T src_size, UINT flags,
+        SIZE_T start_index, SIZE_T num_insts, SIZE_T *offsets, SIZE_T *total_insts)
+{
+    FIXME("src_data %p, src_size %Iu, flags %#x, start_index %Iu, num_insts %Iu, offsets %p, total_insts %p stub!\n",
+            src_data, src_size, flags, start_index, num_insts, offsets, total_insts);
+    if (total_insts) *total_insts = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DReflectLibrary(const void *src_data, SIZE_T src_size, REFIID iid, void **reflector)
+{
+    FIXME("src_data %p, src_size %Iu, iid %s, reflector %p stub!\n",
+            src_data, src_size, debugstr_guid(iid), reflector);
+    if (!reflector) return E_INVALIDARG;
+    *reflector = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DSetBlobPart(const void *src_data, SIZE_T src_size, D3D_BLOB_PART part,
+        UINT flags, const void *part_data, SIZE_T part_size, ID3DBlob **new_shader)
+{
+    FIXME("src_data %p, src_size %Iu, part %s, flags %#x, part_data %p, part_size %Iu, new_shader %p stub!\n",
+            src_data, src_size, debug_d3dcompiler_d3d_blob_part(part), flags, part_data, part_size, new_shader);
+    if (!new_shader) return E_INVALIDARG;
+    *new_shader = NULL;
+    return E_NOTIMPL;
+}

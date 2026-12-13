@@ -176,3 +176,40 @@ BOOLEAN WINAPI HidD_FlushQueue(HANDLE file)
     TRACE("file %p.\n", file);
     return sync_ioctl(file, IOCTL_HID_FLUSH_QUEUE, NULL, 0, NULL, 0);
 }
+
+BOOLEAN WINAPI HidD_GetConfiguration(HANDLE file, void *config, ULONG config_len)
+{
+    FIXME("file %p, config %p, config_len %lu stub.\n", file, config, config_len);
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return FALSE;
+}
+
+BOOLEAN WINAPI HidD_SetConfiguration(HANDLE file, void *config, ULONG config_len)
+{
+    FIXME("file %p, config %p, config_len %lu stub.\n", file, config, config_len);
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return FALSE;
+}
+
+BOOLEAN WINAPI HidD_GetMsGenreDescriptor(HANDLE file, void *buffer, ULONG buffer_len)
+{
+    FIXME("file %p, buffer %p, buffer_len %lu stub.\n", file, buffer, buffer_len);
+    SetLastError(ERROR_INVALID_FUNCTION);
+    return FALSE;
+}
+
+ULONG WINAPI HidD_Hello(char *buffer, ULONG buffer_len)
+{
+    static const char hello[] = "Hello\n";
+    ULONG copy_len = sizeof(hello);
+
+    TRACE("buffer %p, buffer_len %lu.\n", buffer, buffer_len);
+
+    if (buffer && buffer_len)
+    {
+        if (buffer_len < copy_len)
+            copy_len = buffer_len;
+        memcpy(buffer, hello, copy_len);
+    }
+    return sizeof(hello);
+}

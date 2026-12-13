@@ -221,3 +221,38 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
 
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    return S_FALSE;
+}
+
+HBITMAP WINAPI LoadAlterBitmap(int id, DWORD rgb_replace, DWORD rgb_instead)
+{
+    FIXME("(%d, %#lx, %#lx): stub\n", id, rgb_replace, rgb_instead);
+    return NULL;
+}
+
+BOOL WINAPI Ssync_ANSI_UNICODE_Struct_For_WOW(HWND hwnd, BOOL ansi_to_unicode, DWORD flags)
+{
+    FIXME("(%p, %d, %#lx): stub\n", hwnd, ansi_to_unicode, flags);
+    return FALSE;
+}
+
+LRESULT WINAPI WantArrows(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    FIXME("(%p, %#x, %Ix, %Ix): stub\n", hwnd, msg, wparam, lparam);
+    return DefWindowProcW(hwnd, msg, wparam, lparam);
+}
+
+LRESULT WINAPI dwLBSubclass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    FIXME("(%p, %#x, %Ix, %Ix): stub\n", hwnd, msg, wparam, lparam);
+    return DefWindowProcW(hwnd, msg, wparam, lparam);
+}
+
+LRESULT WINAPI dwOKSubclass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    FIXME("(%p, %#x, %Ix, %Ix): stub\n", hwnd, msg, wparam, lparam);
+    return DefWindowProcW(hwnd, msg, wparam, lparam);
+}

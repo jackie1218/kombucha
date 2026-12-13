@@ -530,3 +530,57 @@ DWORD VFWAPI DrawDibProfileDisplay(LPBITMAPINFOHEADER lpbi)
 
     return PD_CAN_DRAW_DIB;
 }
+
+/***********************************************************************
+ *              StretchDIB          [MSVFW32.@]
+ */
+void WINAPI StretchDIB(LPBITMAPINFOHEADER bi_dst, LPVOID dst_bits,
+        int dst_x, int dst_y, int dst_w, int dst_h,
+        LPBITMAPINFOHEADER bi_src, LPVOID src_bits,
+        int src_x, int src_y, int src_w, int src_h)
+{
+    int bytes_per_pixel, src_stride, dst_stride, x, y;
+    const BYTE *src = src_bits;
+    BYTE *dst = dst_bits;
+
+    TRACE("(%p, %p, %d, %d, %d, %d, %p, %p, %d, %d, %d, %d)\n",
+            bi_dst, dst_bits, dst_x, dst_y, dst_w, dst_h,
+            bi_src, src_bits, src_x, src_y, src_w, src_h);
+
+    if (!bi_dst || !dst_bits || !bi_src || !src_bits)
+        return;
+    if (dst_w <= 0 || dst_h <= 0 || src_w <= 0 || src_h <= 0)
+        return;
+    if (bi_dst->biBitCount != bi_src->biBitCount)
+        return;
+    if (bi_dst->biBitCount != 8 && bi_dst->biBitCount != 16 &&
+        bi_dst->biBitCount != 24 && bi_dst->biBitCount != 32)
+        return;
+
+    bytes_per_pixel = bi_src->biBitCount / 8;
+    src_stride = ((bi_src->biWidth * bytes_per_pixel) + 3) & ~3;
+    dst_stride = ((bi_dst->biWidth * bytes_per_pixel) + 3) & ~3;
+
+    for (y = 0; y < dst_h; y++)
+    {
+        int sy = src_y + (y * src_h) / dst_h;
+        int dy = dst_y + y;
+        const BYTE *src_row;
+        BYTE *dst_row;
+
+        if (sy < 0 || sy >= abs(bi_src->biHeight) || dy < 0 || dy >= abs(bi_dst->biHeight))
+            continue;
+        src_row = src + sy * src_stride;
+        dst_row = dst + dy * dst_stride;
+
+        for (x = 0; x < dst_w; x++)
+        {
+            int sx = src_x + (x * src_w) / dst_w;
+            int dx = dst_x + x;
+
+            if (sx < 0 || sx >= bi_src->biWidth || dx < 0 || dx >= bi_dst->biWidth)
+                continue;
+            memcpy(dst_row + dx * bytes_per_pixel, src_row + sx * bytes_per_pixel, bytes_per_pixel);
+        }
+    }
+}

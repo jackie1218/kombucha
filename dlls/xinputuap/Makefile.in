@@ -6,4 +6,5 @@ VER_FILEDESCRIPTION_STR = "Wine Common Controller API"
 VER_PRODUCTVERSION      = 10,0,19041,746
 
 SOURCES = \
+	audio.c \
 	main.c

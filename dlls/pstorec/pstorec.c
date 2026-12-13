@@ -363,3 +363,11 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID iid, LPVOID *ppv)
     FIXME("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(iid), ppv);
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI PStoreEnumProviders(DWORD flags, void **enum_providers)
+{
+    FIXME("(%#lx, %p): stub\n", flags, enum_providers);
+    if (!enum_providers) return E_INVALIDARG;
+    *enum_providers = NULL;
+    return E_NOTIMPL;
+}

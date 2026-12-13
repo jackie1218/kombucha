@@ -3,7 +3,7 @@
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub CreateControlInput
-@ stub CreateControlInputEx
+@ cdecl CreateControlInput(ptr ptr)
+@ cdecl CreateControlInputEx(ptr ptr ptr)
 @ stdcall GetWindowFromWindowId(int64 ptr)
 @ stdcall GetWindowIdFromWindow(ptr ptr)

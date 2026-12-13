@@ -1692,3 +1692,12 @@ BOOL WINAPI GetSaveFileNamePreviewW(LPOPENFILENAMEW lpofn)
 
   return GetFileNamePreview(lpofn, TRUE, TRUE);
 }
+
+/***********************************************************************
+ *		ICMThunk32	[MSVFW32.@]
+ */
+DWORD WINAPI ICMThunk32(DWORD arg1, DWORD arg2, DWORD arg3, DWORD arg4, DWORD arg5)
+{
+    FIXME("(%#lx, %#lx, %#lx, %#lx, %#lx) stub\n", arg1, arg2, arg3, arg4, arg5);
+    return (DWORD)ICERR_UNSUPPORTED;
+}

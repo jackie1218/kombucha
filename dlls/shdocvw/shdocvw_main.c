@@ -417,3 +417,117 @@ BOOL WINAPI DoOrganizeFavDlg(HWND hwnd, LPCSTR initDir)
     free(initDirW);
     return res;
 }
+
+HRESULT WINAPI AddUrlToFavorites(HWND hwnd, LPCWSTR url, LPCWSTR title, BOOL display_ui)
+{
+    FIXME("(%p, %s, %s, %d) stub\n", hwnd, debugstr_w(url), debugstr_w(title), display_ui);
+    return E_NOTIMPL;
+}
+
+BOOL WINAPI DllRegisterWindowClasses(void *si)
+{
+    FIXME("(%p) stub\n", si);
+    return TRUE;
+}
+
+BOOL WINAPI DoAddToFavDlg(HWND hwnd, LPSTR path, UINT path_size, LPSTR title, UINT title_size, void *pidl)
+{
+    FIXME("(%p, %p, %u, %p, %u, %p) stub\n", hwnd, path, path_size, title, title_size, pidl);
+    return FALSE;
+}
+
+BOOL WINAPI DoAddToFavDlgW(HWND hwnd, LPWSTR path, UINT path_size, LPWSTR title, UINT title_size, void *pidl)
+{
+    FIXME("(%p, %p, %u, %p, %u, %p) stub\n", hwnd, path, path_size, title, title_size, pidl);
+    return FALSE;
+}
+
+BOOL WINAPI DoFileDownloadEx(LPCWSTR url, BOOL save_as, DWORD arg3, DWORD arg4)
+{
+    FIXME("(%s, %d, %#lx, %#lx) stub\n", debugstr_w(url), save_as, arg3, arg4);
+    return FALSE;
+}
+
+HRESULT WINAPI DoPrivacyDlg(HWND hwnd, LPCWSTR url, void *privacy_enum, BOOL report_all)
+{
+    FIXME("(%p, %s, %p, %d) stub\n", hwnd, debugstr_w(url), privacy_enum, report_all);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkFindFrame(LPCWSTR frame_name, void **unk)
+{
+    FIXME("(%s, %p) stub\n", debugstr_w(frame_name), unk);
+    if (unk) *unk = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkFrameNavigate(DWORD flags, void *bc, void *bsc, void *hlink, void *site)
+{
+    FIXME("(%#lx, %p, %p, %p, %p) stub\n", flags, bc, bsc, hlink, site);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkFrameNavigateNHL(DWORD flags, void *bc, void *bsc, LPCWSTR target_frame,
+        LPCWSTR url, LPCWSTR location)
+{
+    FIXME("(%#lx, %p, %p, %s, %s, %s) stub\n",
+            flags, bc, bsc, debugstr_w(target_frame), debugstr_w(url), debugstr_w(location));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SHGetIDispatchForFolder(void *pidl, void **disp)
+{
+    FIXME("(%p, %p) stub\n", pidl, disp);
+    if (disp) *disp = NULL;
+    return E_NOTIMPL;
+}
+
+BOOL WINAPI SetShellOfflineState(BOOL offline)
+{
+    FIXME("(%d) stub\n", offline);
+    return FALSE;
+}
+
+HRESULT WINAPI SHAddSubscribeFavorite(HWND hwnd, LPCWSTR url, LPCWSTR title, DWORD flags,
+        DWORD sub_type, void *info)
+{
+    FIXME("(%p, %s, %s, %#lx, %#lx, %p) stub\n",
+            hwnd, debugstr_w(url), debugstr_w(title), flags, sub_type, info);
+    return E_NOTIMPL;
+}
+
+DWORD WINAPI SoftwareUpdateMessageBox(HWND hwnd, LPCWSTR dist_unit, DWORD flags, void *dist_info)
+{
+    FIXME("(%p, %s, %#lx, %p) stub\n", hwnd, debugstr_w(dist_unit), flags, dist_info);
+    return IDNO;
+}
+
+HRESULT WINAPI URLQualifyA(LPCSTR url, DWORD flags, LPSTR *translated)
+{
+    FIXME("(%s, %#lx, %p) stub\n", debugstr_a(url), flags, translated);
+    if (translated) *translated = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI URLQualifyW(LPCWSTR url, DWORD flags, LPWSTR *translated)
+{
+    FIXME("(%s, %#lx, %p) stub\n", debugstr_w(url), flags, translated);
+    if (translated) *translated = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SafeOpenPromptForShellExec(HWND hwnd, LPCWSTR file, LPCWSTR verb,
+        LPCWSTR params, DWORD flags)
+{
+    FIXME("(%p, %s, %s, %s, %#lx) stub\n",
+            hwnd, debugstr_w(file), debugstr_w(verb), debugstr_w(params), flags);
+    return S_OK;
+}
+
+HRESULT WINAPI ShowStoreAppRecommendation(HWND hwnd, LPCWSTR ext, LPCWSTR arg3,
+        DWORD arg4, DWORD arg5, void *arg6, void *arg7)
+{
+    FIXME("(%p, %s, %s, %#lx, %#lx, %p, %p) stub\n",
+            hwnd, debugstr_w(ext), debugstr_w(arg3), arg4, arg5, arg6, arg7);
+    return E_NOTIMPL;
+}

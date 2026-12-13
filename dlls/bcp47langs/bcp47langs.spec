@@ -1,4 +1,5 @@
-1 stub GetUnIsoRegionCode
+1 stdcall -arch=win32 GetUnIsoRegionCode(ptr) bcp47_get_un_iso_region_code_32
+1 stdcall -arch=win64 GetUnIsoRegionCode(ptr ptr) bcp47_get_un_iso_region_code_64
 @ stdcall AppendUserLanguageInputMethods(wstr long wstr)
 @ stdcall AppendUserLanguageInternal(long)
 @ stdcall AppendUserLanguages(long wstr)

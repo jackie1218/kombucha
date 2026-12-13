@@ -1,14 +1,16 @@
-@ stub BackupPerfRegistryToFileW
+@ stdcall BackupPerfRegistryToFileW(wstr wstr)
 @ stdcall InstallPerfDllA(str str long)
 @ stdcall InstallPerfDllW(wstr wstr long)
 @ stub LoadMofFromInstalledServiceA
 @ stub LoadMofFromInstalledServiceW
 @ stdcall LoadPerfCounterTextStringsA(str long)
 @ stdcall LoadPerfCounterTextStringsW(wstr long)
-@ stub RestorePerfRegistryFromFileW
-@ stub SetServiceAsTrustedA
-@ stub SetServiceAsTrustedW
+@ stdcall LpAcquireInstallationMutex()
+@ stdcall LpReleaseInstallationMutex()
+@ stdcall RestorePerfRegistryFromFileW(wstr wstr)
+@ stdcall SetServiceAsTrustedA(str str)
+@ stdcall SetServiceAsTrustedW(wstr wstr)
 @ stdcall UnloadPerfCounterTextStringsA(str long)
 @ stdcall UnloadPerfCounterTextStringsW(wstr long)
-@ stub UpdatePerfNameFilesA
-@ stub UpdatePerfNameFilesW
+@ stdcall UpdatePerfNameFilesA(str str str long)
+@ stdcall UpdatePerfNameFilesW(wstr wstr wstr long)

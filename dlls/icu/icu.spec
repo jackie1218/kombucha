@@ -1,9 +1,9 @@
-@ stub CloseDefaultICUGroupingLetters
-@ stub GetDefaultICUGroupingLetters
-@ stub GetICUGroupingLetter
-@ stub SortCloseHandle
-@ stub SortGetHandle
-@ stub SortGetSearchKey
+@ stdcall CloseDefaultICUGroupingLetters(ptr ptr)
+@ stdcall GetDefaultICUGroupingLetters(wstr ptr ptr)
+@ stdcall GetICUGroupingLetter(ptr wstr long ptr)
+@ stdcall SortCloseHandle(ptr)
+@ stdcall SortGetHandle(wstr long ptr)
+@ stdcall SortGetSearchKey(ptr long wstr long ptr long)
 @ cdecl UCNV_FROM_U_CALLBACK_ESCAPE(ptr ptr ptr long long long ptr)
 @ cdecl UCNV_FROM_U_CALLBACK_SKIP(ptr ptr ptr long long long ptr)
 @ cdecl UCNV_FROM_U_CALLBACK_STOP(ptr ptr ptr long long long ptr)

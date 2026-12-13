@@ -4,9 +4,9 @@
 @ stdcall -private DllMain(long long ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub RadioDeviceCreate
-@ stub RadioDeviceDelete
-@ stub RadioDeviceStart
-@ stub RadioDeviceStop
-@ stub StartRadioMonitor
-@ stub StopRadioMonitor
+@ stdcall RadioDeviceCreate(ptr ptr ptr ptr ptr ptr)
+@ stdcall RadioDeviceDelete(ptr ptr)
+@ stdcall RadioDeviceStart()
+@ stdcall RadioDeviceStop()
+@ stdcall StartRadioMonitor()
+@ stdcall StopRadioMonitor()

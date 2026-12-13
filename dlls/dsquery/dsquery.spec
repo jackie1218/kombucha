@@ -1,6 +1,6 @@
-256 stub OpenSavedDsQuery
-257 stub OpenSavedDsQueryW
-258 stub OpenQueryWindow
+256 stdcall OpenSavedDsQuery(str long long ptr)
+257 stdcall OpenSavedDsQueryW(wstr long long ptr)
+258 stdcall OpenQueryWindow(long ptr ptr ptr)
 512 stub @
 513 stub @
 514 stub @
@@ -14,6 +14,6 @@
 
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
-@ stub DllInstall
+@ stdcall -private DllInstall(long wstr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()

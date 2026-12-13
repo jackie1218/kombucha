@@ -1,19 +1,20 @@
 @ stdcall -private DllMain(long long ptr)
-@ stub LsaApCallPackage
-@ stub LsaApCallPackagePassthrough
-@ stub LsaApCallPackageUntrusted
-@ stub LsaApInitializePackage
-@ stub LsaApLogonTerminated
-@ stub LsaApLogonUserEx2
-@ stub Msv1_0ExportSubAuthenticationRoutine
-@ stub Msv1_0SubAuthenticationPresent
-@ stub MsvGetLogonAttemptCount
-@ stub MsvIsIpAddressLocal
-@ stub MsvIsLocalhostAliases
-@ stub MsvSamLogoff
-@ stub MsvSamValidate
-@ stub MsvValidateTarget
-@ stub SpInitialize
-@ stub SpInstanceInit
+@ stdcall LsaApCallPackage(ptr ptr ptr long ptr ptr ptr)
+@ stdcall LsaApCallPackagePassthrough(ptr ptr ptr long ptr ptr ptr)
+@ stdcall LsaApCallPackageUntrusted(ptr ptr ptr long ptr ptr ptr)
+@ stdcall LsaApInitializePackage(long ptr ptr ptr ptr)
+@ stdcall LsaApLogonTerminated(ptr)
+@ stdcall LsaApLogonUserEx2(ptr long ptr ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall Msv1_0ExportSubAuthenticationRoutine(ptr ptr ptr long long ptr long ptr ptr ptr)
+@ stdcall Msv1_0ExportSubAuthenticationRoutineEx(ptr ptr ptr long ptr ptr ptr)
+@ stdcall Msv1_0SubAuthenticationPresent(long)
+@ stdcall MsvGetLogonAttemptCount()
+@ stdcall MsvIsIpAddressLocal(ptr long ptr)
+@ stdcall MsvIsLocalhostAliases(ptr)
+@ stdcall MsvSamLogoff(ptr ptr ptr)
+@ stdcall MsvSamValidate(ptr long ptr ptr ptr ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall MsvValidateTarget(ptr long ptr)
+@ stdcall SpInitialize(ptr ptr ptr)
+@ stdcall SpInstanceInit(long ptr ptr)
 @ stdcall SpLsaModeInitialize(long ptr ptr ptr)
 @ stdcall SpUserModeInitialize(long ptr ptr ptr)

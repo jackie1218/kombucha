@@ -1,15 +1,16 @@
-@ stub CreateString
-@ stub CreateXamlUIPresenter
-@ stub DeleteString
-@ stub DisableDeferredInvoke
+@ stdcall CalculateAvailableMonitorRect(ptr ptr ptr ptr long long ptr)
+@ cdecl CreateString(wstr long ptr)
+@ stdcall CreateXamlUIPresenter(ptr ptr)
+@ cdecl DeleteString(ptr)
+@ stdcall DisableDeferredInvoke()
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllMain(long long ptr)
-@ stub GetDependencyObjectAddress
-@ stub GetErrorContextIndex
-@ stub GetGlobalModuleParams
-@ stub GetStringLen
-@ stub GetStringRawBuffer
-@ stub InitializeXamlDiagnosticsEx
-@ stub OverrideXamlMetadataProvider
-@ stub OverrideXamlResourcePropertyBag
+@ stdcall GetDependencyObjectAddress(ptr)
+@ stdcall GetErrorContextIndex()
+@ stdcall GetGlobalModuleParams(ptr ptr ptr)
+@ cdecl GetStringLen(ptr ptr)
+@ cdecl GetStringRawBuffer(ptr ptr ptr)
+@ stdcall InitializeXamlDiagnosticsEx(wstr long wstr wstr ptr wstr long long ptr)
+@ stdcall OverrideXamlMetadataProvider(ptr)
+@ stdcall OverrideXamlResourcePropertyBag(ptr)

@@ -62,7 +62,7 @@
 62 stdcall GdipCombineRegionRegion(ptr ptr long)
 63 stdcall GdipComment(ptr long ptr)
 64 stdcall GdipCreateAdjustableArrowCap(float float long ptr)
-65 stub GdipCreateBitmapFromDirectDrawSurface
+65 stdcall GdipCreateBitmapFromDirectDrawSurface(ptr ptr)
 66 stdcall GdipCreateBitmapFromFile(wstr ptr)
 67 stdcall GdipCreateBitmapFromFileICM(wstr ptr)
 68 stdcall GdipCreateBitmapFromGdiDib(ptr ptr ptr)
@@ -192,14 +192,14 @@
 192 stdcall GdipEndContainer(ptr long)
 193 stdcall GdipEnumerateMetafileDestPoint(ptr ptr ptr ptr ptr ptr)
 194 stdcall GdipEnumerateMetafileDestPointI(ptr ptr ptr ptr ptr ptr)
-195 stub GdipEnumerateMetafileDestPoints
-196 stub GdipEnumerateMetafileDestPointsI
+195 stdcall GdipEnumerateMetafileDestPoints(ptr ptr ptr long ptr ptr ptr)
+196 stdcall GdipEnumerateMetafileDestPointsI(ptr ptr ptr long ptr ptr ptr)
 197 stdcall GdipEnumerateMetafileDestRect(ptr ptr ptr ptr ptr ptr)
 198 stdcall GdipEnumerateMetafileDestRectI(ptr ptr ptr ptr ptr ptr)
-199 stub GdipEnumerateMetafileSrcRectDestPoint
-200 stub GdipEnumerateMetafileSrcRectDestPointI
+199 stdcall GdipEnumerateMetafileSrcRectDestPoint(ptr ptr ptr ptr long ptr ptr ptr)
+200 stdcall GdipEnumerateMetafileSrcRectDestPointI(ptr ptr ptr ptr long ptr ptr ptr)
 201 stdcall GdipEnumerateMetafileSrcRectDestPoints(ptr ptr ptr long ptr long ptr ptr ptr)
-202 stub GdipEnumerateMetafileSrcRectDestPointsI
+202 stdcall GdipEnumerateMetafileSrcRectDestPointsI(ptr ptr ptr long ptr long ptr ptr ptr)
 203 stdcall GdipEnumerateMetafileSrcRectDestRect(ptr ptr ptr ptr long ptr ptr ptr)
 204 stdcall GdipEnumerateMetafileSrcRectDestRectI(ptr ptr ptr ptr long ptr ptr ptr)
 205 stdcall GdipFillClosedCurve2(ptr ptr ptr long float long)
@@ -608,7 +608,7 @@
 608 stdcall GdiplusShutdown(long) GdiplusShutdown_wrapper
 609 stdcall GdiplusStartup(ptr ptr ptr)
 610 stdcall GdipFindFirstImageItem(ptr ptr)
-611 stub GdipFindNextImageItem
+611 stdcall GdipFindNextImageItem(ptr ptr)
 612 stdcall GdipGetImageItemData(ptr ptr)
 613 stdcall GdipCreateEffect(int128 ptr)
 614 stdcall GdipDeleteEffect(ptr)
@@ -626,5 +626,5 @@
 626 stdcall GdipDrawImageFX(ptr ptr ptr ptr ptr ptr long)
 627 stdcall GdipConvertToEmfPlus(ptr ptr ptr long wstr ptr)
 628 stdcall GdipConvertToEmfPlusToFile(ptr ptr ptr wstr long wstr ptr)
-629 stub GdipConvertToEmfPlusToStream
-630 stub GdipPlayTSClientRecord
+629 stdcall GdipConvertToEmfPlusToStream(ptr ptr ptr ptr long wstr ptr)
+630 stdcall GdipPlayTSClientRecord(ptr ptr long ptr ptr)

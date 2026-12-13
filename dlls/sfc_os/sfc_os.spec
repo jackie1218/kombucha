@@ -1,18 +1,18 @@
-@ stub BeginFileMapEnumeration
-@ stub CloseFileMapEnumeration
-@ stub GetNextFileMapContent
+@ stdcall BeginFileMapEnumeration(long wstr ptr)
+@ stdcall CloseFileMapEnumeration(long)
+@ stdcall GetNextFileMapContent(long long ptr ptr ptr)
 @ stdcall SRSetRestorePointA(ptr ptr)
 @ stdcall SRSetRestorePointW(ptr ptr)
-@ stub SfcClose
+@ stdcall SfcClose(long)
 @ stdcall SfcConnectToServer(long)
-@ stub SfcFileException
+@ stdcall SfcFileException(long wstr long)
 @ stdcall SfcGetNextProtectedFile(long ptr)
-@ stub SfcInitProt
-@ stub SfcInitiateScan
-@ stub SfcInstallProtectedFiles
+@ stdcall SfcInitProt(long long long long long wstr wstr)
+@ stdcall SfcInitiateScan(long long)
+@ stdcall SfcInstallProtectedFiles(long wstr long wstr wstr wstr ptr)
 @ stdcall SfcIsFileProtected(ptr wstr)
 @ stdcall SfcIsKeyProtected(long wstr long)
-@ stub SfcTerminateWatcherThread
-@ stub SfpDeleteCatalog
-@ stub SfpInstallCatalog
+@ stdcall SfcTerminateWatcherThread()
+@ stdcall SfpDeleteCatalog(wstr long)
+@ stdcall SfpInstallCatalog(wstr wstr ptr)
 @ stdcall SfpVerifyFile(str ptr long)

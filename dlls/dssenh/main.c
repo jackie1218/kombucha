@@ -1245,3 +1245,69 @@ BOOL WINAPI CPVerifySignature( HCRYPTPROV hprov, HCRYPTHASH hhash, const BYTE *s
 
     return TRUE;
 }
+
+BOOL WINAPI CPDecrypt( HCRYPTPROV hprov, HCRYPTKEY hkey, HCRYPTHASH hhash, BOOL final, DWORD flags,
+                       BYTE *data, DWORD *datalen )
+{
+    FIXME( "%IX, %IX, %IX, %d, %08lx, %p, %p: stub\n", hprov, hkey, hhash, final, flags, data, datalen );
+    SetLastError( NTE_FAIL );
+    return FALSE;
+}
+
+BOOL WINAPI CPEncrypt( HCRYPTPROV hprov, HCRYPTKEY hkey, HCRYPTHASH hhash, BOOL final, DWORD flags,
+                       BYTE *data, DWORD *datalen, DWORD buflen )
+{
+    FIXME( "%IX, %IX, %IX, %d, %08lx, %p, %p, %lu: stub\n", hprov, hkey, hhash, final, flags, data, datalen, buflen );
+    SetLastError( NTE_FAIL );
+    return FALSE;
+}
+
+BOOL WINAPI CPGetKeyParam( HCRYPTPROV hprov, HCRYPTKEY hkey, DWORD param, BYTE *data, DWORD *datalen, DWORD flags )
+{
+    struct key *key = (struct key *)hkey;
+
+    TRACE( "%IX, %IX, %lu, %p, %p, %08lx\n", hprov, hkey, param, data, datalen, flags );
+
+    if (!key || key->magic != MAGIC_KEY || !datalen)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    switch (param)
+    {
+    case KP_ALGID:
+        if (!data)
+        {
+            *datalen = sizeof(ALG_ID);
+            return TRUE;
+        }
+        if (*datalen < sizeof(ALG_ID))
+        {
+            *datalen = sizeof(ALG_ID);
+            SetLastError( ERROR_MORE_DATA );
+            return FALSE;
+        }
+        *(ALG_ID *)data = key->algid;
+        *datalen = sizeof(ALG_ID);
+        return TRUE;
+    default:
+        FIXME( "param %lu not supported\n", param );
+        SetLastError( NTE_BAD_TYPE );
+        return FALSE;
+    }
+}
+
+BOOL WINAPI CPHashSessionKey( HCRYPTPROV hprov, HCRYPTHASH hhash, HCRYPTKEY hkey, DWORD flags )
+{
+    FIXME( "%IX, %IX, %IX, %08lx: stub\n", hprov, hhash, hkey, flags );
+    SetLastError( NTE_BAD_KEY );
+    return FALSE;
+}
+
+BOOL WINAPI CPSetProvParam( HCRYPTPROV hprov, DWORD param, const BYTE *data, DWORD flags )
+{
+    FIXME( "%IX, %lu, %p, %08lx: stub\n", hprov, param, data, flags );
+    SetLastError( NTE_BAD_TYPE );
+    return FALSE;
+}

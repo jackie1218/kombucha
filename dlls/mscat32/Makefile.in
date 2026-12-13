@@ -1,2 +1,5 @@
 MODULE    = mscat32.dll
 IMPORTS   = wintrust
+
+SOURCES = \
+	main.c

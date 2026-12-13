@@ -1,45 +1,45 @@
-@ stub WSDAddFirewallCheck
-@ stub WSDCancelNetworkChangeNotify
-@ stub WSDCopyNameList
-@ stub WSDNotifyNetworkChange
-@ stub WSDRemoveFirewallCheck
-@ stub WSDXMLCompareNames
+@ stdcall WSDAddFirewallCheck(ptr ptr)
+@ stdcall WSDCancelNetworkChangeNotify(ptr)
+@ stdcall WSDCopyNameList(ptr ptr)
+@ stdcall WSDNotifyNetworkChange(ptr ptr ptr)
+@ stdcall WSDRemoveFirewallCheck(ptr)
+@ stdcall WSDXMLCompareNames(ptr ptr)
 @ stdcall WSDAllocateLinkedMemory(ptr long)
 @ stdcall WSDAttachLinkedMemory(ptr ptr)
-@ stub WSDCompareEndpoints
-@ stub WSDCopyEndpoint
-@ stub WSDCreateDeviceHost2
-@ stub WSDCreateDeviceHost
-@ stub WSDCreateDeviceHostAdvanced
-@ stub WSDCreateDeviceProxy2
-@ stub WSDCreateDeviceProxy
-@ stub WSDCreateDeviceProxyAdvanced
-@ stub WSDCreateDiscoveryProvider2
+@ stdcall WSDCompareEndpoints(ptr ptr)
+@ stdcall WSDCopyEndpoint(ptr ptr)
+@ stdcall WSDCreateDeviceHost2(wstr ptr ptr long ptr)
+@ stdcall WSDCreateDeviceHost(wstr ptr ptr)
+@ stdcall WSDCreateDeviceHostAdvanced(wstr ptr ptr long ptr)
+@ stdcall WSDCreateDeviceProxy2(wstr wstr ptr ptr long ptr)
+@ stdcall WSDCreateDeviceProxy(wstr wstr ptr ptr)
+@ stdcall WSDCreateDeviceProxyAdvanced(wstr ptr wstr ptr ptr)
+@ stdcall WSDCreateDiscoveryProvider2(ptr ptr long ptr)
 @ stdcall WSDCreateDiscoveryProvider(ptr ptr)
-@ stub WSDCreateDiscoveryPublisher2
+@ stdcall WSDCreateDiscoveryPublisher2(ptr ptr long ptr)
 @ stdcall WSDCreateDiscoveryPublisher(ptr ptr)
-@ stub WSDCreateHttpAddress
-@ stub WSDCreateHttpMessageParameters
-@ stub WSDCreateHttpTransport
-@ stub WSDCreateMetadataAgent
-@ stub WSDCreateOutboundAttachment
+@ stdcall WSDCreateHttpAddress(ptr)
+@ stdcall WSDCreateHttpMessageParameters(ptr)
+@ stdcall WSDCreateHttpTransport(wstr ptr ptr)
+@ stdcall WSDCreateMetadataAgent(wstr wstr ptr ptr ptr)
+@ stdcall WSDCreateOutboundAttachment(ptr)
 @ stdcall WSDCreateUdpAddress(ptr)
 @ stdcall WSDCreateUdpMessageParameters(ptr)
-@ stub WSDCreateUdpTransport
+@ stdcall WSDCreateUdpTransport(ptr)
 @ stdcall WSDDetachLinkedMemory(ptr)
 @ stdcall WSDFreeLinkedMemory(ptr)
-@ stub WSDGenerateFault
-@ stub WSDGenerateFaultEx
-@ stub WSDGenerateRandomDelay
-@ stub WSDGetConfigurationOption
-@ stub WSDProcessFault
-@ stub WSDSetConfigurationOption
-@ stub WSDUriDecode
-@ stub WSDUriEncode
+@ stdcall WSDGenerateFault(wstr wstr wstr wstr ptr ptr)
+@ stdcall WSDGenerateFaultEx(ptr ptr ptr wstr ptr)
+@ stdcall WSDGenerateRandomDelay(long long)
+@ stdcall WSDGetConfigurationOption(long ptr long)
+@ stdcall WSDProcessFault(ptr ptr ptr)
+@ stdcall WSDSetConfigurationOption(long ptr long)
+@ stdcall WSDUriDecode(wstr long ptr ptr)
+@ stdcall WSDUriEncode(wstr long ptr ptr)
 @ stdcall WSDXMLAddChild(ptr ptr)
 @ stdcall WSDXMLAddSibling(ptr ptr)
 @ stdcall WSDXMLBuildAnyForSingleElement(ptr wstr ptr)
 @ stdcall WSDXMLCleanupElement(ptr)
 @ stdcall WSDXMLCreateContext(ptr)
-@ stub WSDXMLGetNameFromBuiltinNamespace
+@ stdcall WSDXMLGetNameFromBuiltinNamespace(wstr wstr ptr)
 @ stdcall WSDXMLGetValueFromAny(wstr wstr ptr ptr)

@@ -2187,6 +2187,32 @@ GpStatus WINGDIPAPI GdipFindFirstImageItem(GpImage *image, ImageItemData* item)
     return NotImplemented;
 }
 
+GpStatus WINGDIPAPI GdipFindNextImageItem(GpImage *image, ImageItemData *item)
+{
+    static int calls;
+
+    TRACE("(%p,%p)\n", image, item);
+
+    if (!image || !item)
+        return InvalidParameter;
+
+    if (!(calls++))
+        FIXME("not implemented\n");
+
+    return NotImplemented;
+}
+
+GpStatus WINGDIPAPI GdipCreateBitmapFromDirectDrawSurface(void *surface, GpBitmap **bitmap)
+{
+    FIXME("(%p, %p) stub\n", surface, bitmap);
+
+    if (!surface || !bitmap)
+        return InvalidParameter;
+
+    *bitmap = NULL;
+    return NotImplemented;
+}
+
 GpStatus WINGDIPAPI GdipGetImageItemData(GpImage *image, ImageItemData *item)
 {
     static int calls;

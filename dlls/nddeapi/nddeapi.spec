@@ -25,5 +25,5 @@
 612 stdcall NDdeSetTrustedShareW(wstr wstr long)
 613 stdcall NDdeTrustedShareEnumW(wstr long ptr long ptr ptr)
 
-@ stub NDdeSpecialCommandA
-@ stub NDdeSpecialCommandW
+508 stdcall NDdeSpecialCommandA(str long ptr long ptr ptr)
+608 stdcall NDdeSpecialCommandW(wstr long ptr long ptr ptr)

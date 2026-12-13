@@ -1,9 +1,9 @@
-@ stub SnmpMgrClose
-@ stub SnmpMgrCtl
-@ stub SnmpMgrGetTrap
-@ stub SnmpMgrGetTrapEx
-@ stub SnmpMgrOidToStr
+@ stdcall SnmpMgrClose(ptr)
+@ stdcall SnmpMgrCtl(ptr long ptr long ptr long ptr)
+@ stdcall SnmpMgrGetTrap(ptr ptr ptr ptr ptr ptr)
+@ stdcall SnmpMgrGetTrapEx(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SnmpMgrOidToStr(ptr ptr)
 @ stdcall SnmpMgrOpen(str str long long)
-@ stub SnmpMgrRequest
-@ stub SnmpMgrStrToOid
+@ stdcall SnmpMgrRequest(ptr long ptr ptr ptr)
+@ stdcall SnmpMgrStrToOid(str ptr)
 @ stdcall SnmpMgrTrapListen(ptr)

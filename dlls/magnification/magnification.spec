@@ -1,21 +1,21 @@
-@ stub MagSetFullscreenUseBitmapSmoothing
-@ stub MagSetLensUseBitmapSmoothing
-@ stub MagGetColorEffect
-@ stub MagGetFullscreenColorEffect
-@ stub MagGetFullscreenTransform
-@ stub MagGetImageScalingCallback
-@ stub MagGetInputTransform
-@ stub MagGetWindowFilterList
-@ stub MagGetWindowSource
-@ stub MagGetWindowTransform
+@ stdcall MagSetFullscreenUseBitmapSmoothing(long)
+@ stdcall MagSetLensUseBitmapSmoothing(ptr long)
+@ stdcall MagGetColorEffect(ptr ptr)
+@ stdcall MagGetFullscreenColorEffect(ptr)
+@ stdcall MagGetFullscreenTransform(ptr ptr ptr)
+@ stdcall MagGetImageScalingCallback(ptr)
+@ stdcall MagGetInputTransform(ptr ptr ptr)
+@ stdcall MagGetWindowFilterList(ptr ptr long ptr)
+@ stdcall MagGetWindowSource(ptr ptr)
+@ stdcall MagGetWindowTransform(ptr ptr)
 @ stdcall MagInitialize()
-@ stub MagSetColorEffect
-@ stub MagSetFullscreenColorEffect
-@ stub MagSetFullscreenTransform
-@ stub MagSetImageScalingCallback
-@ stub MagSetInputTransform
-@ stub MagSetWindowFilterList
-@ stub MagSetWindowSource
-@ stub MagSetWindowTransform
-@ stub MagShowSystemCursor
+@ stdcall MagSetColorEffect(ptr ptr)
+@ stdcall MagSetFullscreenColorEffect(ptr)
+@ stdcall MagSetFullscreenTransform(float long long)
+@ stdcall MagSetImageScalingCallback(ptr ptr)
+@ stdcall MagSetInputTransform(long ptr ptr)
+@ stdcall MagSetWindowFilterList(ptr long long ptr)
+@ stdcall MagSetWindowSource(ptr int128)
+@ stdcall MagSetWindowTransform(ptr ptr)
+@ stdcall MagShowSystemCursor(long)
 @ stdcall MagUninitialize()

@@ -37,6 +37,7 @@
 @ stdcall ICInstall(long long long str long)
 @ stdcall ICLocate(long long ptr ptr long)
 @ stub    ICMThunk
+@ stdcall ICMThunk32(long long long long long)
 @ stdcall ICOpen(long long long)
 @ stdcall ICOpenFunction(long long long ptr)
 @ stdcall ICRemove(long long long)
@@ -48,4 +49,4 @@
 @ cdecl   MCIWndCreateA (long long long str)
 @ cdecl   MCIWndCreateW (long long long wstr)
 @ cdecl   MCIWndRegisterClass()
-@ stub    StretchDIB
+@ stdcall StretchDIB(ptr ptr long long long long ptr ptr long long long long)
