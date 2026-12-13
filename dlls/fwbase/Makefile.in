@@ -1,0 +1,9 @@
+MODULE    = fwbase.dll
+IMPORTLIB = fwbase
+IMPORTS   = advapi32
+
+SOURCES = \
+	fwbase.c \
+	reg.c \
+	string.c \
+	verify.c
