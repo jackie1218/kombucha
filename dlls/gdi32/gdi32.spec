@@ -264,7 +264,7 @@
 @ stdcall CreateDIBPatternBrushPt(ptr long)
 @ stdcall CreateDIBSection(long ptr long ptr long long)
 @ stdcall CreateDIBitmap(long ptr long ptr ptr long)
-# @ stub CreateDPIScaledDIBSection
+@ stdcall CreateDPIScaledDIBSection(long long long long long long long)
 @ stdcall CreateDiscardableBitmap(long long long)
 @ stdcall CreateEllipticRgn(long long long long) NtGdiCreateEllipticRgn
 @ stdcall CreateEllipticRgnIndirect(ptr)
@@ -295,8 +295,8 @@
 @ stdcall CreateRoundRectRgn(long long long long long long) NtGdiCreateRoundRectRgn
 @ stdcall CreateScalableFontResourceA(long str str str)
 @ stdcall CreateScalableFontResourceW(long wstr wstr wstr)
-# @ stub CreateScaledCompatibleBitmap
-# @ stub CreateSessionMappedDIBSection
+@ stdcall CreateScaledCompatibleBitmap(long long long long)
+@ stdcall CreateSessionMappedDIBSection(long long long long long)
 @ stdcall CreateSolidBrush(long)
 @ stdcall D3DKMTAcquireKeyedMutex(ptr) win32u.NtGdiDdDDIAcquireKeyedMutex
 @ stdcall D3DKMTAcquireKeyedMutex2(ptr) win32u.NtGdiDdDDIAcquireKeyedMutex2
@@ -363,7 +363,7 @@
 @ stdcall Ellipse(long long long long long)
 @ stdcall EnableEUDC(long)
 @ stdcall EndDoc(long)
-# @ stub EndFormPage
+@ stdcall EndFormPage(long) EndPage
 @ stdcall EndGdiRendering(long long long long) win32u.NtGdiEndGdiRendering
 @ stdcall EndPage(long)
 @ stdcall EndPath(long)
@@ -403,8 +403,8 @@
 @ stdcall EnumObjects(long long ptr long)
 @ stdcall EqualRgn(long long) NtGdiEqualRgn
 @ stdcall Escape(long long long ptr ptr)
-# @ stub EudcLoadLinkW
-# @ stub EudcUnloadLinkW
+@ stdcall EudcLoadLinkW(long long long long)
+@ stdcall EudcUnloadLinkW(long long)
 @ stdcall ExcludeClipRect(long long long long long)
 @ stdcall ExtCreatePen(long long ptr long ptr)
 @ stdcall ExtCreateRegion(ptr long ptr)
@@ -429,21 +429,21 @@
 @ stdcall FontIsLinked(long) NtGdiFontIsLinked
 @ stdcall FrameRgn(long long long long long)
 @ stub FreeImageColorMatcher
-# @ stub Gdi32DllInitialize
+@ stdcall Gdi32DllInitialize(long long long)
 @ stdcall GdiAddFontResourceW(wstr long long long long ptr) win32u.NtGdiAddFontResourceW
-# @ stub GdiAddGlsBounds
-# @ stub GdiAddGlsRecord
-# @ stub GdiAddInitialFonts
+@ stdcall GdiAddGlsBounds(long long)
+@ stdcall GdiAddGlsRecord(long long long long)
+@ stdcall GdiAddInitialFonts()
 @ stdcall GdiAlphaBlend(long long long long long long long long long long long)
-# @ stub GdiArtificialDecrementDriver
+@ stdcall GdiArtificialDecrementDriver(long long)
 @ stub GdiAssociateObject
-# @ stub GdiBatchLimit
+@ extern GdiBatchLimit
 @ stdcall GdiCleanCacheDC(long)
 @ stdcall GdiComment(long long ptr)
-# @ stub GdiConsoleTextOut
+@ stdcall GdiConsoleTextOut(long long long long)
 @ stdcall GdiConvertAndCheckDC(long)
 @ stdcall GdiConvertBitmap(long)
-# @ stub GdiConvertBitmapV5
+@ stdcall GdiConvertBitmapV5(long long long long)
 @ stdcall GdiConvertBrush(long)
 @ stdcall GdiConvertDC(long)
 @ stdcall GdiConvertEnhMetaFile(long)
@@ -474,96 +474,96 @@
 @ stub GdiDeleteLocalObject
 @ stdcall GdiDeleteSpoolFileHandle(ptr)
 @ stdcall GdiDescribePixelFormat(long long long ptr) NtGdiDescribePixelFormat
-# @ stub GdiDisableUMPDSandboxing
+@ stdcall GdiDisableUMPDSandboxing()
 @ stdcall GdiDllInitialize(ptr long ptr)
 @ stdcall GdiDrawStream(long long ptr) NtGdiDrawStream
-# @ stub GdiEndDocEMF
-# @ stub GdiEndPageEMF
-# @ stub GdiEntry1
-# @ stub GdiEntry10
-# @ stub GdiEntry11
-# @ stub GdiEntry12
+@ stdcall GdiEndDocEMF(long)
+@ stdcall GdiEndPageEMF(long long)
+@ stdcall GdiEntry1(long long)
+@ stdcall GdiEntry10(long long)
+@ stdcall GdiEntry11(long long)
+@ stdcall GdiEntry12(long long)
 @ stdcall GdiEntry13()
-# @ stub GdiEntry14
-# @ stub GdiEntry15
-# @ stub GdiEntry16
-# @ stub GdiEntry2
-# @ stub GdiEntry3
-# @ stub GdiEntry4
-# @ stub GdiEntry5
-# @ stub GdiEntry6
-# @ stub GdiEntry7
-# @ stub GdiEntry8
-# @ stub GdiEntry9
-# @ stub GdiFixUpHandle
+@ stdcall GdiEntry14(long long long)
+@ stdcall GdiEntry15(long long long)
+@ stdcall GdiEntry16(long long long)
+@ stdcall GdiEntry2(long long long long long long long long long long long)
+@ stdcall GdiEntry3(long)
+@ stdcall GdiEntry4(long long)
+@ stdcall GdiEntry5(long)
+@ stdcall GdiEntry6(long long)
+@ stdcall GdiEntry7(long long)
+@ stdcall GdiEntry8(long)
+@ stdcall GdiEntry9(long long long long long long)
+@ stdcall GdiFixUpHandle(long)
 @ stdcall GdiFlush() NtGdiFlush
 @ stdcall GdiFullscreenControl(long long long long long) win32u.NtGdiFullscreenControl
 @ stdcall GdiGetBatchLimit()
-# @ stub GdiGetBitmapBitsSize
+@ stdcall GdiGetBitmapBitsSize(long)
 @ stdcall GdiGetCharDimensions(long ptr ptr)
 @ stdcall GdiGetCodePage(long)
-# @ stub GdiGetDC
+@ stdcall GdiGetDC(long)
 @ stdcall GdiGetDevmodeForPage(ptr long ptr ptr)
 @ stub GdiGetLocalBitmap
 @ stdcall GdiGetLocalBrush(long)
 @ stdcall GdiGetLocalDC(long)
 @ stdcall GdiGetLocalFont(long)
-# @ stub GdiGetPageCount
-# @ stub GdiGetPageHandle
+@ stdcall GdiGetPageCount(long)
+@ stdcall GdiGetPageHandle(long long long)
 @ stdcall GdiGetSpoolFileHandle(wstr ptr wstr)
 @ stdcall GdiGetSpoolMessage(ptr long ptr long) NtGdiGetSpoolMessage
-# @ stub GdiGetVariationStoreDelta
+@ stdcall GdiGetVariationStoreDelta(long long long long long long)
 @ stdcall GdiGradientFill(long ptr long ptr long long) 
-# @ stub GdiHandleBeingTracked
+@ stdcall GdiHandleBeingTracked(long)
 @ stdcall GdiInitSpool() NtGdiInitSpool
 @ stdcall GdiInitializeLanguagePack(long)
 @ stdcall GdiIsMetaFileDC(long)
 @ stdcall GdiIsMetaPrintDC(long)
 @ stdcall GdiIsPlayMetafileDC(long)
-# @ stub GdiIsScreenDC
-# @ stub GdiIsUMPDSandboxingEnabled
-# @ stub GdiLoadType1Fonts
+@ stdcall GdiIsScreenDC(long)
+@ stdcall GdiIsUMPDSandboxingEnabled()
+@ stdcall GdiLoadType1Fonts()
 @ stdcall GdiPlayDCScript(long long long long long long)
-# @ stub GdiPlayEMF
+@ stdcall GdiPlayEMF(long long long long long)
 @ stdcall GdiPlayJournal(long long long long long)
-# @ stub GdiPlayPageEMF
-# @ stub GdiPlayPrivatePageEMF
+@ stdcall GdiPlayPageEMF(long long long long long)
+@ stdcall GdiPlayPrivatePageEMF(long long long)
 @ stdcall GdiPlayScript(long long long long long long long)
-# @ stub GdiPrinterThunk
-# @ stub GdiProcessSetup
+@ stdcall GdiPrinterThunk(long long long long)
+@ stdcall GdiProcessSetup()
 @ stdcall GdiQueryFonts(long long long) win32u.NtGdiQueryFonts
-# @ stub GdiQueryTable
+@ stdcall GdiQueryTable()
 @ stdcall GdiRealizationInfo(long ptr)
-# @ stub GdiReleaseDC
+@ stdcall GdiReleaseDC(long)
 @ stdcall GdiReleaseLocalDC(long)
-# @ stub GdiResetDCEMF
+@ stdcall GdiResetDCEMF(long long)
 @ stdcall GdiSetAttrs(long)
 @ stdcall GdiSetBatchLimit(long)
-# @ stub GdiSetLastError
+@ stdcall GdiSetLastError(long)
 @ stdcall GdiSetPixelFormat(long long ptr)
 @ stdcall GdiSetServerAttr(long ptr)
-# @ stub GdiStartDocEMF
-# @ stub GdiStartPageEMF
-# @ stub GdiSupportsFontChangeEvent
+@ stdcall GdiStartDocEMF(long long)
+@ stdcall GdiStartPageEMF(long)
+@ stdcall GdiSupportsFontChangeEvent()
 @ stdcall GdiSwapBuffers(long) NtGdiSwapBuffers
-# @ stub GdiTrackHCreate
-# @ stub GdiTrackHDelete
+@ stdcall GdiTrackHCreate(long)
+@ stdcall GdiTrackHDelete(long)
 @ stdcall GdiTransparentBlt(long long long long long long long long long long long)
-# @ stub GdiValidateHandle
+@ stdcall GdiValidateHandle(long)
 @ stub GdiWinWatchClose
 @ stub GdiWinWatchDidStatusChange
 @ stub GdiWinWatchGetClipList
 @ stub GdiWinWatchOpen
 @ stdcall GetArcDirection(long)
 @ stdcall GetAspectRatioFilterEx(long ptr)
-# @ stub GetBitmapAttributes
+@ stdcall GetBitmapAttributes(long)
 @ stdcall GetBitmapBits(long long ptr) NtGdiGetBitmapBits
 @ stdcall GetBitmapDimensionEx(long ptr) NtGdiGetBitmapDimension
 @ stdcall GetBitmapDpiScaleValue(long) win32u.NtGdiGetBitmapDpiScaleValue
 @ stdcall GetBkColor(long)
 @ stdcall GetBkMode(long)
 @ stdcall GetBoundsRect(long ptr long) NtGdiGetBoundsRect
-# @ stub GetBrushAttributes
+@ stdcall GetBrushAttributes(long)
 @ stdcall GetBrushOrgEx(long ptr)
 @ stdcall GetCOPPCompatibleOPMInformation(long long long) win32u.NtGdiGetCOPPCompatibleOPMInformation
 @ stdcall GetCertificate(long long long long) win32u.NtGdiGetCertificate
@@ -572,7 +572,7 @@
 @ stdcall GetCertificateSizeByHandle(long long long) win32u.NtGdiGetCertificateSizeByHandle
 @ stdcall GetCharABCWidthsA(long long long ptr)
 @ stdcall GetCharABCWidthsFloatA(long long long ptr)
-# @ stub GetCharABCWidthsFloatI
+@ stdcall GetCharABCWidthsFloatI(long long long long long)
 @ stdcall GetCharABCWidthsFloatW(long long long ptr)
 @ stdcall GetCharABCWidthsI(long long long ptr ptr)
 @ stdcall GetCharABCWidthsW(long long long ptr)
@@ -591,11 +591,11 @@
 @ stdcall GetClipRgn(long long)
 @ stdcall GetColorAdjustment(long ptr) NtGdiGetColorAdjustment
 @ stdcall GetColorSpace(long)
-# @ stub GetCurrentDpiInfo
+@ stdcall GetCurrentDpiInfo(long long)
 @ stdcall GetCurrentObject(long long)
 @ stdcall GetCurrentPositionEx(long ptr)
 @ stdcall GetDCBrushColor(long)
-# @ stub GetDCDpiScaleValue
+@ stdcall GetDCDpiScaleValue(long)
 @ stdcall GetDCOrgEx(long ptr)
 @ stdcall GetDCPenColor(long)
 @ stdcall GetDIBColorTable(long long long ptr)
@@ -603,8 +603,8 @@
 @ stdcall GetDeviceCaps(long long)
 @ stdcall GetDeviceGammaRamp(long ptr) NtGdiGetDeviceGammaRamp
 @ stdcall GetETM(long ptr)
-# @ stub GetEUDCTimeStamp
-# @ stub GetEUDCTimeStampExW
+@ stdcall GetEUDCTimeStamp()
+@ stdcall GetEUDCTimeStampExW(long)
 @ stdcall GetEnhMetaFileA(str)
 @ stdcall GetEnhMetaFileBits(long long ptr)
 @ stdcall GetEnhMetaFileDescriptionA(long long ptr)
@@ -613,7 +613,7 @@
 @ stdcall GetEnhMetaFilePaletteEntries(long long ptr)
 @ stdcall GetEnhMetaFilePixelFormat(long long ptr)
 @ stdcall GetEnhMetaFileW(wstr)
-# @ stub GetFontAssocStatus
+@ stdcall GetFontAssocStatus(long)
 @ stdcall GetFontData(long long long ptr long) NtGdiGetFontData
 @ stdcall GetFontFileData(long long int64 ptr long)
 @ stdcall GetFontFileInfo(long long ptr long ptr) NtGdiGetFontFileInfo
@@ -629,7 +629,7 @@
 @ stdcall GetGlyphOutlineW(long long long ptr long ptr ptr)
 @ stdcall GetGlyphOutlineWow(long long long ptr long ptr ptr)
 @ stdcall GetGraphicsMode(long)
-# @ stub GetHFONT
+@ stdcall GetHFONT(long)
 @ stdcall GetICMProfileA(long ptr ptr)
 @ stdcall GetICMProfileW(long ptr ptr)
 @ stdcall GetKerningPairs(long long ptr) GetKerningPairsA
@@ -662,7 +662,7 @@
 @ stdcall GetPixel(long long long) NtGdiGetPixel
 @ stdcall GetPixelFormat(long)
 @ stdcall GetPolyFillMode(long)
-# @ stub GetProcessSessionFonts
+@ stdcall GetProcessSessionFonts(long long long long long)
 @ stdcall GetROP2(long)
 @ stdcall GetRandomRgn(long long long) NtGdiGetRandomRgn
 @ stdcall GetRasterizerCaps(ptr long) NtGdiGetRasterizerCaps
@@ -671,7 +671,7 @@
 @ stdcall GetRgnBox(long ptr) NtGdiGetRgnBox
 @ stdcall GetStockObject(long)
 @ stdcall GetStretchBltMode(long)
-# @ stub GetStringBitmapA
+@ stdcall GetStringBitmapA(long long long long long)
 @ stdcall GetStringBitmapW(long long long long long) win32u.NtGdiGetStringBitmapW
 @ stdcall GetSuggestedOPMProtectedOutputArraySize(long long) win32u.NtGdiGetSuggestedOPMProtectedOutputArraySize
 @ stdcall GetSystemPaletteEntries(long long long ptr)
@@ -684,14 +684,14 @@
 @ stdcall GetTextExtentExPointA(long str long long ptr ptr ptr)
 @ stdcall GetTextExtentExPointI(long ptr long long ptr ptr ptr)
 @ stdcall GetTextExtentExPointW(long wstr long long ptr ptr ptr)
-# @ stub GetTextExtentExPointWPri
+@ stdcall GetTextExtentExPointWPri(long long long long long long long)
 @ stdcall GetTextExtentPoint32A(long str long ptr)
 @ stdcall GetTextExtentPoint32W(long wstr long ptr)
 @ stdcall GetTextExtentPointA(long str long ptr)
 @ stdcall GetTextExtentPointI(long ptr long ptr)
 @ stdcall GetTextExtentPointW(long wstr long ptr)
 @ stdcall GetTextFaceA(long long ptr)
-# @ stub GetTextFaceAliasW
+@ stdcall GetTextFaceAliasW(long long long)
 @ stdcall GetTextFaceW(long long ptr)
 @ stdcall GetTextMetricsA(long ptr)
 @ stdcall GetTextMetricsW(long ptr)
@@ -706,8 +706,8 @@
 @ stdcall HT_Get8BPPMaskPalette(long long long long long long) win32u.NtGdiHT_Get8BPPMaskPalette
 @ stdcall IntersectClipRect(long long long long long)
 @ stdcall InvertRgn(long long)
-# @ stub IsValidEnhMetaRecord
-# @ stub IsValidEnhMetaRecordOffExt
+@ stdcall IsValidEnhMetaRecord(long long)
+@ stdcall IsValidEnhMetaRecordOffExt(long long long long)
 @ stdcall LPtoDP(long ptr long)
 @ stdcall LineDDA(long long long long ptr long)
 @ stdcall LineTo(long long long)
@@ -739,7 +739,7 @@
 @ stdcall PolyBezier(long ptr long)
 @ stdcall PolyBezierTo(long ptr long)
 @ stdcall PolyDraw(long ptr ptr long)
-# @ stub PolyPatBlt
+@ stdcall PolyPatBlt(long long long long long)
 @ stdcall PolyPolygon(long ptr ptr long)
 @ stdcall PolyPolyline(long ptr ptr long)
 @ stdcall PolyTextOutA(long ptr long)
@@ -749,7 +749,7 @@
 @ stdcall PolylineTo(long ptr long)
 @ stdcall PtInRegion(long long long) NtGdiPtInRegion
 @ stdcall PtVisible(long long long) NtGdiPtVisible
-# @ stub QueryFontAssocStatus
+@ stdcall QueryFontAssocStatus()
 @ stdcall RealizePalette(long)
 @ stdcall RectInRegion(long ptr) NtGdiRectInRegion
 @ stdcall RectVisible(long ptr) NtGdiRectVisible
@@ -797,7 +797,7 @@
 @ stdcall ScriptLayout(long ptr ptr ptr)
 @ stdcall ScriptPlace(ptr ptr ptr long ptr ptr ptr ptr ptr)
 @ stdcall ScriptPlaceOpenType(ptr ptr ptr long long ptr ptr long wstr ptr ptr long ptr ptr long ptr ptr ptr)
-# @ stub ScriptPositionSingleGlyph
+@ stdcall ScriptPositionSingleGlyph(long ptr ptr long long long long long long int64 ptr ptr)
 @ stdcall ScriptRecordDigitSubstitution(long ptr)
 @ stdcall ScriptShape(ptr ptr ptr long long ptr ptr ptr ptr ptr)
 @ stdcall ScriptShapeOpenType(ptr ptr ptr long long ptr ptr long wstr long long ptr ptr ptr ptr ptr)
@@ -812,7 +812,7 @@
 @ stdcall ScriptString_pLogAttr(ptr)
 @ stdcall ScriptString_pSize(ptr)
 @ stdcall ScriptString_pcOutChars(ptr)
-# @ stub ScriptSubstituteSingleGlyph
+@ stdcall ScriptSubstituteSingleGlyph(long long long long long long long long long)
 @ stdcall ScriptTextOut(ptr ptr long long long ptr ptr ptr long ptr long ptr ptr ptr)
 @ stdcall ScriptXtoCP(long long long ptr ptr ptr ptr ptr ptr)
 @ stdcall SelectBrushLocal(long long)
@@ -846,7 +846,7 @@
 @ stdcall SetICMProfileA(long str)
 @ stdcall SetICMProfileW(long wstr)
 @ stdcall SetLayout(long long)
-# @ stub SetLayoutWidth
+@ stdcall SetLayoutWidth(long long long)
 @ stdcall SetMagicColors(ptr long long) NtGdiSetMagicColors
 @ stdcall SetMapMode(long long)
 @ stdcall SetMapperFlags(long long)
@@ -878,7 +878,7 @@
 @ stdcall SetWorldTransform(long ptr)
 @ stdcall StartDocA(long ptr)
 @ stdcall StartDocW(long ptr)
-# @ stub StartFormPage
+@ stdcall StartFormPage(long) StartPage
 @ stdcall StartPage(long)
 @ stdcall StretchBlt(long long long long long long long long long long long)
 @ stdcall StretchDIBits(long long long long long long long long long ptr ptr long long)
@@ -904,3 +904,145 @@
 @ extern pfnRealizePalette
 @ extern pfnSelectPalette
 @ stub pstackConnect
+
+# Win11 GDI32 parity exports
+@ stdcall CreateDCExW(long long long long long)
+@ stdcall D3DKMTNetDispStartMiracastDisplayDevice2(long long long)
+@ stdcall D3DKMTNetDispStartMiracastDisplayDeviceEx(long)
+@ stdcall D3DKMTPinDirectFlipResources(long)
+@ stdcall D3DKMTQueryFeatureInterface(long)
+@ stdcall D3DKMTRegisterTrimNotification(long)
+@ stdcall D3DKMTSetDisplayPrivateDriverFormat(long)
+@ stdcall D3DKMTSetVidPnSourceOwner1(long)
+@ stdcall D3DKMTSetVidPnSourceOwner2(ptr) win32u.NtGdiDdDDISetVidPnSourceOwner
+@ stdcall D3DKMTSignalSynchronizationObject2(long)
+@ stdcall D3DKMTUnpinDirectFlipResources(long)
+@ stdcall D3DKMTUnregisterTrimNotification(long)
+@ stdcall D3DKMTWaitForSynchronizationObject2(long)
+@ stdcall DdEntry0(long long long long long long)
+@ stdcall DdEntry1(long long long long)
+@ stdcall DdEntry10(long long)
+@ stdcall DdEntry11(long long long)
+@ stdcall DdEntry12(long long)
+@ stdcall DdEntry13(long long)
+@ stdcall DdEntry14(long long)
+@ stdcall DdEntry15(long)
+@ stdcall DdEntry16(long long long long long long long long)
+@ stdcall DdEntry17(long long long long long long long long)
+@ stdcall DdEntry18(long long)
+@ stdcall DdEntry19(long long long long long long)
+@ stdcall DdEntry2(long)
+@ stdcall DdEntry20(long)
+@ stdcall DdEntry21(long)
+@ stdcall DdEntry22(long long)
+@ stdcall DdEntry23(long long)
+@ stdcall DdEntry24(long)
+@ stdcall DdEntry25(long long)
+@ stdcall DdEntry26(long long long long long)
+@ stdcall DdEntry27(long long)
+@ stdcall DdEntry28(long long)
+@ stdcall DdEntry29(long long)
+@ stdcall DdEntry3(long)
+@ stdcall DdEntry30(long long)
+@ stdcall DdEntry31(long long)
+@ stdcall DdEntry32(long long long)
+@ stdcall DdEntry33(long long)
+@ stdcall DdEntry34(long long)
+@ stdcall DdEntry35(long long)
+@ stdcall DdEntry36(long long)
+@ stdcall DdEntry37(long long)
+@ stdcall DdEntry38(long long)
+@ stdcall DdEntry39(long long long)
+@ stdcall DdEntry4(long)
+@ stdcall DdEntry40(long long)
+@ stdcall DdEntry41(long long long long long long long long long long long)
+@ stdcall DdEntry42(long long)
+@ stdcall DdEntry43(long long)
+@ stdcall DdEntry44(long)
+@ stdcall DdEntry45(long long)
+@ stdcall DdEntry46(long long)
+@ stdcall DdEntry47(long long)
+@ stdcall DdEntry48(long long)
+@ stdcall DdEntry49(long long long)
+@ stdcall DdEntry5(long long long long long long long)
+@ stdcall DdEntry50(long long long)
+@ stdcall DdEntry51(long long long)
+@ stdcall DdEntry52(long long)
+@ stdcall DdEntry53(long long)
+@ stdcall DdEntry54(long long)
+@ stdcall DdEntry55(long long long)
+@ stdcall DdEntry56(long long)
+@ stdcall DdEntry6(long)
+@ stdcall DdEntry7(long long long)
+@ stdcall DdEntry8(long long long)
+@ stdcall DdEntry9(long long)
+@ stdcall EngAcquireSemaphore(long)
+@ stdcall EngComputeGlyphSet(long long long)
+@ stdcall EngCreateBitmap(int64 long long long ptr)
+@ stdcall EngCreateDeviceBitmap(ptr int64 long)
+@ stdcall EngCreateDeviceSurface(ptr int64 long)
+@ stdcall EngCreatePalette(long long long long long long)
+@ stdcall EngCreateSemaphore()
+@ stdcall EngDeletePalette(long)
+@ stdcall EngDeleteSemaphore(long)
+@ stdcall EngDeleteSurface(long)
+@ stdcall EngFindResource(long long long long)
+@ stdcall EngFreeModule(long)
+@ stdcall EngGetCurrentCodePage(long long)
+@ stdcall EngGetDriverName(long)
+@ stdcall EngGetPrinterDataFileName(long)
+@ stdcall EngLoadModule(long)
+@ stdcall EngMultiByteToUnicodeN(ptr long ptr str long) ntdll.RtlMultiByteToUnicodeN
+@ stdcall EngMultiByteToWideChar(long long long long long)
+@ stdcall EngQueryEMFInfo(long long)
+@ stdcall EngQueryLocalTime(long)
+@ stdcall EngReleaseSemaphore(long)
+@ stdcall EngUnicodeToMultiByteN(ptr long ptr wstr long) ntdll.RtlUnicodeToMultiByteN
+@ stdcall EngWideCharToMultiByte(long long long long long)
+@ stdcall GdiCurrentProcessSplWow64()
+@ stdcall GdiGetEntry(long long)
+@ stdcall GdiWaitForTextReady()
+@ stdcall GdipIsAssertEnabled(long)
+@ stdcall GditGetCallerTLStorage()
+@ stdcall GditPopCallerInfo()
+@ stdcall GditPushCallerInfo(long)
+@ stdcall InternalDeleteDC(long)
+@ stdcall InternalDeleteObject(long)
+@ stdcall LpkDrawTextEx(long long long long long long long long long long)
+@ extern LpkEditControl
+@ stdcall LpkExtTextOut(long long long long long long long long long)
+@ stdcall LpkGetCharacterPlacement(long long long long long long long)
+@ stdcall LpkGetEditControl()
+@ stdcall LpkGetTextExtentExPoint(long long long long long long long long long)
+@ stdcall LpkInitialize(long)
+@ stdcall LpkPSMTextOut(long long long long long long)
+@ stdcall LpkPresent()
+@ stdcall LpkTabbedTextOut(long long long long long long long long long long long long)
+@ stdcall LpkUseGDIWidthCache(long long long long long)
+@ extern LpkpEditControlSize
+@ stdcall LpkpInitializeEditControl(long long)
+@ stdcall ModerncoreCreateICW(long long long long)
+@ stdcall ModerncoreDeleteDC(long)
+@ stdcall ModerncoreGdiInit()
+@ stdcall UspAllocCache(long long)
+@ stdcall UspAllocTemp(long long)
+@ stdcall UspFreeMem(long)
+@ stdcall XLATEOBJ_piVector(long)
+@ stdcall bCreateDCW(long long long long long long)
+@ stdcall bDeleteLDC(long)
+@ stdcall bInitSystemAndFontsDirectoriesW(long long)
+@ stdcall bMakePathNameW(long long long long)
+@ stdcall cGetTTFFromFOT(long long long long long long long)
+@ extern fpClosePrinter
+@ stdcall ftsWordBreak(long long long long long)
+@ extern gCookie
+@ extern gMaxGdiHandleCount
+@ extern gW32PID
+@ extern g_systemCallFilterId
+@ extern ghICM
+@ stdcall hGetPEBHandle(long long)
+@ extern pGdiDevCaps
+@ extern pGdiSharedHandleTable
+@ extern pGdiSharedMemory
+@ stdcall pldcGet()
+@ stdcall vSetPldc(long long)

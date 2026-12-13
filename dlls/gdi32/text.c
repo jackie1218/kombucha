@@ -2908,3 +2908,238 @@ found:
     *cs = charset_info[i];
     return TRUE;
 }
+
+/***********************************************************************
+ *           GetCharABCWidthsFloatI    (GDI32.@)
+ */
+BOOL WINAPI GetCharABCWidthsFloatI( HDC hdc, UINT first, UINT count, const WORD *gi, ABCFLOAT *abcf )
+{
+    ABC *abc;
+    UINT i;
+    BOOL ret;
+
+    if (!abcf || !count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    abc = HeapAlloc( GetProcessHeap(), 0, count * sizeof(*abc) );
+    if (!abc) return FALSE;
+
+    ret = GetCharABCWidthsI( hdc, first, count, (WORD *)gi, abc );
+    if (ret)
+    {
+        for (i = 0; i < count; i++)
+        {
+            abcf[i].abcfA = (FLOAT)abc[i].abcA;
+            abcf[i].abcfB = (FLOAT)abc[i].abcB;
+            abcf[i].abcfC = (FLOAT)abc[i].abcC;
+        }
+    }
+    HeapFree( GetProcessHeap(), 0, abc );
+    return ret;
+}
+
+/***********************************************************************
+ *           GetTextFaceAliasW    (GDI32.@)
+ */
+INT WINAPI GetTextFaceAliasW( HDC hdc, INT count, LPWSTR name )
+{
+    return GetTextFaceW( hdc, count, name );
+}
+
+/***********************************************************************
+ *           GetTextExtentExPointWPri    (GDI32.@)
+ */
+BOOL WINAPI GetTextExtentExPointWPri( HDC hdc, LPCWSTR str, INT count, INT max_ext,
+                                      INT *fit, INT *dx, SIZE *size )
+{
+    return GetTextExtentExPointW( hdc, str, count, max_ext, fit, dx, size );
+}
+
+/***********************************************************************
+ *           GetStringBitmapA    (GDI32.@)
+ */
+UINT WINAPI GetStringBitmapA( HDC hdc, LPCSTR str, UINT count, BYTE *buf, UINT size )
+{
+    FIXME( "hdc %p, str %s, count %u stub!\n", hdc, debugstr_an( str, count ), count );
+    return 0;
+}
+
+/***********************************************************************
+ *           GetFontAssocStatus / QueryFontAssocStatus    (GDI32.@)
+ */
+DWORD WINAPI GetFontAssocStatus( HDC hdc )
+{
+    return 0;
+}
+
+DWORD WINAPI QueryFontAssocStatus(void)
+{
+    return 0;
+}
+
+/***********************************************************************
+ *           EUDC helpers    (GDI32.@)
+ */
+ULONG WINAPI GetEUDCTimeStamp(void)
+{
+    return 0;
+}
+
+ULONG WINAPI GetEUDCTimeStampExW( LPCWSTR face )
+{
+    return 0;
+}
+
+BOOL WINAPI EudcLoadLinkW( LPCWSTR base_face, LPCWSTR eudc_path, INT priority, INT charset )
+{
+    FIXME( "base %s, path %s stub!\n", debugstr_w( base_face ), debugstr_w( eudc_path ));
+    return FALSE;
+}
+
+BOOL WINAPI EudcUnloadLinkW( LPCWSTR base_face, LPCWSTR eudc_path )
+{
+    FIXME( "base %s, path %s stub!\n", debugstr_w( base_face ), debugstr_w( eudc_path ));
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetProcessSessionFonts    (GDI32.@)
+ */
+DWORD WINAPI GetProcessSessionFonts( ULONG *count, void *buf1, void *buf2, void *buf3, void *buf4 )
+{
+    if (count) *count = 0;
+    return 0;
+}
+
+/***********************************************************************
+ *           ScriptPositionSingleGlyph    (GDI32.@)
+ */
+HRESULT WINAPI ScriptPositionSingleGlyph( HDC hdc, SCRIPT_CACHE *psc, SCRIPT_ANALYSIS *psa,
+                                          OPENTYPE_TAG script_tag, OPENTYPE_TAG lang_tag,
+                                          OPENTYPE_TAG feature_tag, LONG param, WORD glyph,
+                                          INT advance, GOFFSET offset, INT *out_advance,
+                                          GOFFSET *out_offset )
+{
+    if (!out_advance || !out_offset) return E_INVALIDARG;
+    *out_advance = advance;
+    *out_offset = offset;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           ScriptSubstituteSingleGlyph    (GDI32.@)
+ */
+HRESULT WINAPI ScriptSubstituteSingleGlyph( HDC hdc, SCRIPT_CACHE *psc, SCRIPT_ANALYSIS *psa,
+                                            OPENTYPE_TAG script_tag, OPENTYPE_TAG lang_tag,
+                                            OPENTYPE_TAG feature_tag, LONG param, WORD glyph,
+                                            WORD *out_glyph )
+{
+    if (!out_glyph) return E_INVALIDARG;
+    *out_glyph = glyph;
+    return S_OK;
+}
+
+/***********************************************************************
+ *           UspAllocCache / UspAllocTemp / UspFreeMem    (GDI32.@)
+ */
+HRESULT WINAPI UspAllocCache( INT size, void **ptr )
+{
+    if (!ptr || size < 0) return E_INVALIDARG;
+    *ptr = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, size );
+    return *ptr ? S_OK : E_OUTOFMEMORY;
+}
+
+HRESULT WINAPI UspAllocTemp( INT size, void **ptr )
+{
+    if (!ptr || size < 0) return E_INVALIDARG;
+    *ptr = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, size );
+    return *ptr ? S_OK : E_OUTOFMEMORY;
+}
+
+HRESULT WINAPI UspFreeMem( void *ptr )
+{
+    if (ptr) HeapFree( GetProcessHeap(), 0, ptr );
+    return S_OK;
+}
+
+/***********************************************************************
+ *           LPK & word-break helpers    (GDI32.@)
+ */
+void *LpkEditControl[14] = { 0 };
+const DWORD LpkpEditControlSize = 14;
+
+BOOL WINAPI LpkPresent(void)
+{
+    return TRUE;
+}
+
+BOOL WINAPI LpkInitialize( DWORD flags )
+{
+    return TRUE;
+}
+
+void * WINAPI LpkGetEditControl(void)
+{
+    return LpkEditControl;
+}
+
+BOOL WINAPI LpkpInitializeEditControl( void *table, DWORD size )
+{
+    if (!table || size < 14) return FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI LpkExtTextOut( HDC hdc, INT x, INT y, UINT options, const RECT *rect,
+                           LPCWSTR str, UINT count, const INT *dx, INT unknown )
+{
+    return ExtTextOutW( hdc, x, y, options, rect, str, count, dx );
+}
+
+INT WINAPI LpkDrawTextEx( HDC hdc, INT x, INT y, LPCWSTR str, INT count, INT unknown1,
+                          UINT flags, void *params, INT unknown2, INT unknown3 )
+{
+    FIXME( "hdc %p, str %s stub!\n", hdc, debugstr_wn( str, count ));
+    return 0;
+}
+
+DWORD WINAPI LpkGetCharacterPlacement( HDC hdc, LPCWSTR str, INT count, INT max_extent,
+                                       GCP_RESULTSW *results, DWORD flags, INT unknown )
+{
+    return GetCharacterPlacementW( hdc, str, count, max_extent, results, flags );
+}
+
+BOOL WINAPI LpkGetTextExtentExPoint( HDC hdc, LPCWSTR str, INT count, INT max_extent,
+                                     INT *fit, INT *dx, SIZE *size, DWORD flags, INT unknown )
+{
+    return GetTextExtentExPointW( hdc, str, count, max_extent, fit, dx, size );
+}
+
+void WINAPI LpkPSMTextOut( HDC hdc, INT x, INT y, LPCWSTR str, INT count, DWORD flags )
+{
+    if (!hdc || !str) return;
+    if (count < 0) count = lstrlenW( str );
+    ExtTextOutW( hdc, x, y, 0, NULL, str, count, NULL );
+}
+
+LONG WINAPI LpkTabbedTextOut( HDC hdc, INT x, INT y, LPCWSTR str, INT count, INT tab_count,
+                              const INT *tabs, INT tab_origin, BOOL draw, INT cx_char,
+                              INT cy_char, INT charset )
+{
+    if (!hdc || !str) return 0;
+    if (draw)
+        return TabbedTextOutW( hdc, x, y, str, count, tab_count, tabs, tab_origin );
+    return GetTabbedTextExtentW( hdc, str, count, tab_count, tabs );
+}
+
+BOOL WINAPI LpkUseGDIWidthCache( HDC hdc, LPCWSTR str, INT count, DWORD flags, BOOL unknown )
+{
+    return FALSE;
+}
+
+INT WINAPI ftsWordBreak( LPCWSTR str, INT count, INT pos, INT action, INT charset )
+{
+    return 0;
+}
