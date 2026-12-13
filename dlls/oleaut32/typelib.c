@@ -11812,3 +11812,28 @@ void WINAPI ClearCustData(CUSTDATA *lpCust)
         lpCust->cCustData = 0;
     }
 }
+
+static BOOL per_user_tlib_registration;
+
+/******************************************************************************
+ *		OaEnablePerUserTLibRegistration	[OLEAUT32.444]
+ */
+void WINAPI OaEnablePerUserTLibRegistration(void)
+{
+    per_user_tlib_registration = TRUE;
+    TRACE("() -> %d\n", per_user_tlib_registration);
+}
+
+/******************************************************************************
+ *		OACreateTypeLib2	[OLEAUT32.144]
+ */
+HRESULT WINAPI OACreateTypeLib2(SYSKIND syskind, LPCOLESTR szFile, ICreateTypeLib2 **ppctlib)
+{
+    TRACE("(%d, %s, %p)\n", syskind, debugstr_w(szFile), ppctlib);
+
+    if (!szFile || !ppctlib)
+        return E_INVALIDARG;
+
+    *ppctlib = NULL;
+    return CreateTypeLib2(syskind, szFile, ppctlib);
+}

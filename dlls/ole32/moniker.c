@@ -1381,3 +1381,20 @@ void __RPC_USER MIDL_user_free(void *p)
 {
     free(p);
 }
+
+/******************************************************************************
+ *		MonikerRelativePathTo	[OLE32.@]
+ */
+HRESULT WINAPI MonikerRelativePathTo(IMoniker *pmkSrc, IMoniker *pmkDest, IMoniker **ppmkRelPath, BOOL dwReserved)
+{
+    TRACE("(%p, %p, %p, %d)\n", pmkSrc, pmkDest, ppmkRelPath, dwReserved);
+
+    if (!ppmkRelPath)
+        return E_INVALIDARG;
+
+    *ppmkRelPath = NULL;
+    if (!pmkSrc || !pmkDest)
+        return E_INVALIDARG;
+
+    return IMoniker_RelativePathTo(pmkSrc, pmkDest, ppmkRelPath);
+}

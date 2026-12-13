@@ -176,3 +176,60 @@ BOOL WINAPI IsValidInterface(LPUNKNOWN punk)
                  IsBadReadPtr(punk->lpVtbl->QueryInterface,9) ||
                  IsBadCodePtr((FARPROC)punk->lpVtbl->QueryInterface));
 }
+
+/******************************************************************************
+ *		IsValidPtrIn	[OLE32.@]
+ */
+BOOL WINAPI IsValidPtrIn(const void *pv, UINT cb)
+{
+    TRACE("(%p, %u)\n", pv, cb);
+    return TRUE;
+}
+
+/******************************************************************************
+ *		IsValidPtrOut	[OLE32.@]
+ */
+BOOL WINAPI IsValidPtrOut(void *pv, UINT cb)
+{
+    TRACE("(%p, %u)\n", pv, cb);
+    return TRUE;
+}
+
+/******************************************************************************
+ *		IsValidIid	[OLE32.@]
+ */
+BOOL WINAPI IsValidIid(REFIID riid)
+{
+    TRACE("(%s)\n", debugstr_guid(riid));
+    return TRUE;
+}
+
+/******************************************************************************
+ *		CoCheckElevationEnabled	[OLE32.@]
+ */
+HRESULT WINAPI CoCheckElevationEnabled(BOOL *enabled)
+{
+    TRACE("(%p)\n", enabled);
+    if (!enabled)
+        return E_INVALIDARG;
+    *enabled = FALSE;
+    return S_OK;
+}
+
+/******************************************************************************
+ *		IsRoInitializeASTAAllowedInDesktop	[OLE32.@]
+ */
+BOOL WINAPI IsRoInitializeASTAAllowedInDesktop(void)
+{
+    TRACE("()\n");
+    return TRUE;
+}
+
+/******************************************************************************
+ *		OleReleaseEnumVerbCache	[OLE32.@]
+ */
+HRESULT WINAPI OleReleaseEnumVerbCache(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}

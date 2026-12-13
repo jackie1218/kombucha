@@ -2582,3 +2582,103 @@ HRESULT __RPC_STUB IQuickActivate_QuickActivate_Stub(
     FIXME("not implemented\n");
     return E_NOTIMPL;
 }
+
+ULONG WINAPI LPSAFEARRAY_Size(ULONG *pFlags, ULONG Offset, LPSAFEARRAY *ppsa, const IID *piid)
+{
+    TRACE("(%p, %lu, %p, %s)\n", pFlags, Offset, ppsa, debugstr_guid(piid));
+    return LPSAFEARRAY_UserSize(pFlags, Offset, ppsa);
+}
+
+unsigned char * WINAPI LPSAFEARRAY_Marshal(ULONG *pFlags, unsigned char *pBuffer, LPSAFEARRAY *ppsa, const IID *piid)
+{
+    TRACE("(%p, %p, %p, %s)\n", pFlags, pBuffer, ppsa, debugstr_guid(piid));
+    return LPSAFEARRAY_UserMarshal(pFlags, pBuffer, ppsa);
+}
+
+unsigned char * WINAPI LPSAFEARRAY_Unmarshal(ULONG *pFlags, unsigned char *pBuffer, LPSAFEARRAY *ppsa, const IID *piid)
+{
+    TRACE("(%p, %p, %p, %s)\n", pFlags, pBuffer, ppsa, debugstr_guid(piid));
+    return LPSAFEARRAY_UserUnmarshal(pFlags, pBuffer, ppsa);
+}
+
+#ifdef _WIN64
+ULONG WINAPI BSTR_UserSize64(ULONG *pFlags, ULONG Start, BSTR *pstr)
+{
+    return BSTR_UserSize(pFlags, Start, pstr);
+}
+
+unsigned char * WINAPI BSTR_UserMarshal64(ULONG *pFlags, unsigned char *Buffer, BSTR *pstr)
+{
+    return BSTR_UserMarshal(pFlags, Buffer, pstr);
+}
+
+unsigned char * WINAPI BSTR_UserUnmarshal64(ULONG *pFlags, unsigned char *Buffer, BSTR *pstr)
+{
+    return BSTR_UserUnmarshal(pFlags, Buffer, pstr);
+}
+
+void WINAPI BSTR_UserFree64(ULONG *pFlags, BSTR *pstr)
+{
+    BSTR_UserFree(pFlags, pstr);
+}
+
+ULONG WINAPI VARIANT_UserSize64(ULONG *pFlags, ULONG Start, VARIANT *pvar)
+{
+    return VARIANT_UserSize(pFlags, Start, pvar);
+}
+
+unsigned char * WINAPI VARIANT_UserMarshal64(ULONG *pFlags, unsigned char *Buffer, VARIANT *pvar)
+{
+    return VARIANT_UserMarshal(pFlags, Buffer, pvar);
+}
+
+unsigned char * WINAPI VARIANT_UserUnmarshal64(ULONG *pFlags, unsigned char *Buffer, VARIANT *pvar)
+{
+    return VARIANT_UserUnmarshal(pFlags, Buffer, pvar);
+}
+
+void WINAPI VARIANT_UserFree64(ULONG *pFlags, VARIANT *pvar)
+{
+    VARIANT_UserFree(pFlags, pvar);
+}
+
+ULONG WINAPI LPSAFEARRAY_UserSize64(ULONG *pFlags, ULONG Start, LPSAFEARRAY *ppsa)
+{
+    return LPSAFEARRAY_UserSize(pFlags, Start, ppsa);
+}
+
+unsigned char * WINAPI LPSAFEARRAY_UserMarshal64(ULONG *pFlags, unsigned char *Buffer, LPSAFEARRAY *ppsa)
+{
+    return LPSAFEARRAY_UserMarshal(pFlags, Buffer, ppsa);
+}
+
+unsigned char * WINAPI LPSAFEARRAY_UserUnmarshal64(ULONG *pFlags, unsigned char *Buffer, LPSAFEARRAY *ppsa)
+{
+    return LPSAFEARRAY_UserUnmarshal(pFlags, Buffer, ppsa);
+}
+
+void WINAPI LPSAFEARRAY_UserFree64(ULONG *pFlags, LPSAFEARRAY *ppsa)
+{
+    LPSAFEARRAY_UserFree(pFlags, ppsa);
+}
+
+ULONG WINAPI HWND_UserSize64(ULONG *pFlags, ULONG Start, HWND *phwnd)
+{
+    return HWND_UserSize(pFlags, Start, phwnd);
+}
+
+unsigned char * WINAPI HWND_UserMarshal64(ULONG *pFlags, unsigned char *Buffer, HWND *phwnd)
+{
+    return HWND_UserMarshal(pFlags, Buffer, phwnd);
+}
+
+unsigned char * WINAPI HWND_UserUnmarshal64(ULONG *pFlags, unsigned char *Buffer, HWND *phwnd)
+{
+    return HWND_UserUnmarshal(pFlags, Buffer, phwnd);
+}
+
+void WINAPI HWND_UserFree64(ULONG *pFlags, HWND *phwnd)
+{
+    HWND_UserFree(pFlags, phwnd);
+}
+#endif

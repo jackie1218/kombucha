@@ -10776,3 +10776,256 @@ HRESULT WINAPI SetConvertStg(IStorage *storage, BOOL convert)
     IStream_Release(stream);
     return hr;
 }
+
+#define OLE_STREAM_DOCUMENT_BIT 0x00000002
+
+/***********************************************************************
+ *		OpenOrCreateStream (OLE32.@)
+ */
+HRESULT WINAPI OpenOrCreateStream(IStorage *pstg, const WCHAR *name, IStream **ppstm)
+{
+    HRESULT hr;
+
+    TRACE("(%p, %s, %p)\n", pstg, debugstr_w(name), ppstm);
+
+    if (!pstg || !name || !ppstm)
+        return E_INVALIDARG;
+
+    *ppstm = NULL;
+    hr = IStorage_CreateStream(pstg, name, STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0, 0, ppstm);
+    if (hr == STG_E_FILEALREADYEXISTS)
+        hr = IStorage_OpenStream(pstg, name, NULL, STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0, ppstm);
+    return hr;
+}
+
+/***********************************************************************
+ *		ReadStringStream (OLE32.@)
+ */
+HRESULT WINAPI ReadStringStream(IStream *pstm, LPOLESTR *ppsz)
+{
+    DWORD cb = 0, read = 0;
+    LPOLESTR str;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", pstm, ppsz);
+
+    if (!pstm || !ppsz)
+        return E_INVALIDARG;
+
+    *ppsz = NULL;
+    hr = IStream_Read(pstm, &cb, sizeof(cb), &read);
+    if (FAILED(hr))
+        return hr;
+    if (read != sizeof(cb))
+        return STG_E_READFAULT;
+    if (!cb)
+        return S_OK;
+
+    str = CoTaskMemAlloc(cb);
+    if (!str)
+        return E_OUTOFMEMORY;
+
+    hr = IStream_Read(pstm, str, cb, &read);
+    if (FAILED(hr) || read != cb)
+    {
+        CoTaskMemFree(str);
+        return FAILED(hr) ? hr : STG_E_READFAULT;
+    }
+
+    *ppsz = str;
+    return S_OK;
+}
+
+/***********************************************************************
+ *		WriteStringStream (OLE32.@)
+ */
+HRESULT WINAPI WriteStringStream(IStream *pstm, LPCOLESTR psz)
+{
+    DWORD cb = 0;
+    HRESULT hr;
+
+    TRACE("(%p, %s)\n", pstm, debugstr_w(psz));
+
+    if (!pstm)
+        return E_INVALIDARG;
+
+    if (!psz)
+        return IStream_Write(pstm, &cb, sizeof(cb), NULL);
+
+    cb = (lstrlenW(psz) + 1) * sizeof(WCHAR);
+    hr = IStream_Write(pstm, &cb, sizeof(cb), NULL);
+    if (FAILED(hr))
+        return hr;
+
+    return IStream_Write(pstm, psz, cb, NULL);
+}
+
+/***********************************************************************
+ *		GetDocumentBitStg (OLE32.@)
+ */
+HRESULT WINAPI GetDocumentBitStg(IStorage *storage)
+{
+    IStream *stream;
+    DWORD header[2];
+    HRESULT hr;
+
+    TRACE("(%p)\n", storage);
+
+    if (!storage)
+        return E_INVALIDARG;
+
+    hr = IStorage_OpenStream(storage, L"\1Ole", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &stream);
+    if (FAILED(hr))
+        return hr == STG_E_FILENOTFOUND ? S_FALSE : hr;
+
+    hr = IStream_Read(stream, header, sizeof(header), NULL);
+    IStream_Release(stream);
+    if (FAILED(hr))
+        return hr;
+
+    return (header[1] & OLE_STREAM_DOCUMENT_BIT) ? S_OK : S_FALSE;
+}
+
+/***********************************************************************
+ *		SetDocumentBitStg (OLE32.@)
+ */
+HRESULT WINAPI SetDocumentBitStg(IStorage *storage, BOOL is_document)
+{
+    DWORD flags = is_document ? OLE_STREAM_DOCUMENT_BIT : 0;
+    IStream *stream;
+    DWORD header[2];
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", storage, is_document);
+
+    if (!storage)
+        return E_INVALIDARG;
+
+    hr = IStorage_OpenStream(storage, L"\1Ole", NULL, STGM_READWRITE | STGM_SHARE_EXCLUSIVE, 0, &stream);
+    if (FAILED(hr))
+    {
+        if (hr != STG_E_FILENOTFOUND)
+            return hr;
+        return STORAGE_CreateOleStream(storage, flags);
+    }
+
+    hr = IStream_Read(stream, header, sizeof(header), NULL);
+    if (FAILED(hr))
+    {
+        IStream_Release(stream);
+        return hr;
+    }
+
+    if ((header[1] ^ flags) & OLE_STREAM_DOCUMENT_BIT)
+    {
+        LARGE_INTEGER pos = {{0}};
+        DWORD new_flags = is_document ? (header[1] | OLE_STREAM_DOCUMENT_BIT) : (header[1] & ~OLE_STREAM_DOCUMENT_BIT);
+
+        pos.QuadPart = sizeof(DWORD);
+        hr = IStream_Seek(stream, pos, STREAM_SEEK_SET, NULL);
+        if (SUCCEEDED(hr))
+            hr = IStream_Write(stream, &new_flags, sizeof(new_flags), NULL);
+    }
+
+    IStream_Release(stream);
+    return hr;
+}
+
+/***********************************************************************
+ *		ReadOleStg (OLE32.@)
+ */
+HRESULT WINAPI ReadOleStg(IStorage *pstg, DWORD *pdwFlags, DWORD *pdwOptUpdate,
+                          DWORD *pdwReserved, IMoniker **ppmk, IStream **ppstmOut)
+{
+    IStream *stream;
+    DWORD header[4];
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p, %p, %p, %p)\n", pstg, pdwFlags, pdwOptUpdate, pdwReserved, ppmk, ppstmOut);
+
+    if (ppmk) *ppmk = NULL;
+    if (ppstmOut) *ppstmOut = NULL;
+    if (!pstg)
+        return E_INVALIDARG;
+
+    hr = IStorage_OpenStream(pstg, L"\1Ole", NULL, STGM_READ | STGM_SHARE_EXCLUSIVE, 0, &stream);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IStream_Read(stream, header, sizeof(header), NULL);
+    if (FAILED(hr))
+    {
+        IStream_Release(stream);
+        return hr;
+    }
+
+    if (pdwFlags) *pdwFlags = header[1];
+    if (pdwOptUpdate) *pdwOptUpdate = header[2];
+    if (pdwReserved) *pdwReserved = header[3];
+
+    if (ppstmOut)
+        *ppstmOut = stream;
+    else
+        IStream_Release(stream);
+
+    return S_OK;
+}
+
+/***********************************************************************
+ *		WriteOleStg (OLE32.@)
+ */
+HRESULT WINAPI WriteOleStg(IStorage *pstg, IOleObject *pOleObject, DWORD dwReserved, IStream **ppstmOut)
+{
+    IStream *stream;
+    DWORD header[5] = { 0x02000001, 0, 0, dwReserved, 0 };
+    HRESULT hr;
+
+    TRACE("(%p, %p, %#lx, %p)\n", pstg, pOleObject, dwReserved, ppstmOut);
+
+    if (ppstmOut) *ppstmOut = NULL;
+    if (!pstg)
+        return E_INVALIDARG;
+
+    hr = OpenOrCreateStream(pstg, L"\1Ole", &stream);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IStream_Write(stream, header, sizeof(header), NULL);
+    if (FAILED(hr))
+    {
+        IStream_Release(stream);
+        return hr;
+    }
+
+    if (ppstmOut)
+        *ppstmOut = stream;
+    else
+        IStream_Release(stream);
+
+    return S_OK;
+}
+
+/***********************************************************************
+ *		StgOpenStorageOnHandle (OLE32.@)
+ */
+HRESULT WINAPI StgOpenStorageOnHandle(HANDLE hStream, DWORD grfMode, void *reserved1,
+                                      void *reserved2, REFIID riid, void **ppObjectOpen)
+{
+    WCHAR path[MAX_PATH];
+    DWORD len;
+
+    TRACE("(%p, %#lx, %p, %p, %s, %p)\n", hStream, grfMode, reserved1, reserved2, debugstr_guid(riid), ppObjectOpen);
+
+    if (!ppObjectOpen)
+        return STG_E_INVALIDPOINTER;
+    *ppObjectOpen = NULL;
+
+    if (!hStream || hStream == INVALID_HANDLE_VALUE || reserved1 || reserved2 || !riid)
+        return STG_E_INVALIDPARAMETER;
+
+    len = GetFinalPathNameByHandleW(hStream, path, ARRAY_SIZE(path), FILE_NAME_NORMALIZED);
+    if (!len || len >= ARRAY_SIZE(path))
+        return STG_E_INVALIDHANDLE;
+
+    return StgOpenStorageEx(path, grfMode, STGFMT_STORAGE, 0, NULL, NULL, riid, ppObjectOpen);
+}

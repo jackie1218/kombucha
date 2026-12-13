@@ -110,6 +110,41 @@ typedef struct {
 
 static bstr_cache_entry_t bstr_cache[0x10000/BUCKET_SIZE];
 
+typedef struct bstr_ref_entry {
+    struct bstr_ref_entry *next;
+    BSTR str;
+    LONG ref;
+} bstr_ref_entry_t;
+
+static bstr_ref_entry_t *bstr_ref_list;
+static LONG bstr_ref_count_active;
+
+static BOOL bstr_release_ref(BSTR str)
+{
+    bstr_ref_entry_t **pp, *entry;
+
+    if (!InterlockedCompareExchange(&bstr_ref_count_active, 0, 0))
+        return TRUE;
+
+    EnterCriticalSection(&cs_bstr_cache);
+    for (pp = &bstr_ref_list; *pp; pp = &(*pp)->next) {
+        if ((*pp)->str == str) {
+            entry = *pp;
+            if (--entry->ref > 0) {
+                LeaveCriticalSection(&cs_bstr_cache);
+                return FALSE;
+            }
+            *pp = entry->next;
+            InterlockedDecrement(&bstr_ref_count_active);
+            LeaveCriticalSection(&cs_bstr_cache);
+            CoTaskMemFree(entry);
+            return TRUE;
+        }
+    }
+    LeaveCriticalSection(&cs_bstr_cache);
+    return TRUE;
+}
+
 static inline size_t bstr_alloc_size(size_t size)
 {
     return (FIELD_OFFSET(bstr_t, u.ptr[size]) + sizeof(WCHAR) + BUCKET_SIZE-1) & ~(BUCKET_SIZE-1);
@@ -278,6 +313,9 @@ void WINAPI DECLSPEC_HOTPATCH SysFreeString(BSTR str)
     SIZE_T alloc_size;
 
     if(!str)
+        return;
+
+    if(!bstr_release_ref(str))
         return;
 
     bstr = bstr_from_str(str);
@@ -1297,4 +1335,71 @@ HRESULT WINAPI GetAltMonthNames(LCID lcid, LPOLESTR **str)
         *str = NULL;
 
     return S_OK;
+}
+
+/******************************************************************************
+ *		SysAddRefString	[OLEAUT32.@]
+ */
+HRESULT WINAPI SysAddRefString(BSTR str)
+{
+    bstr_ref_entry_t *entry;
+
+    TRACE("(%p)\n", str);
+
+    if (!str)
+        return S_OK;
+
+    EnterCriticalSection(&cs_bstr_cache);
+    for (entry = bstr_ref_list; entry; entry = entry->next) {
+        if (entry->str == str) {
+            entry->ref++;
+            LeaveCriticalSection(&cs_bstr_cache);
+            return S_OK;
+        }
+    }
+
+    entry = CoTaskMemAlloc(sizeof(*entry));
+    if (!entry) {
+        LeaveCriticalSection(&cs_bstr_cache);
+        return E_OUTOFMEMORY;
+    }
+
+    entry->str = str;
+    entry->ref = 2;
+    entry->next = bstr_ref_list;
+    bstr_ref_list = entry;
+    InterlockedIncrement(&bstr_ref_count_active);
+    LeaveCriticalSection(&cs_bstr_cache);
+    return S_OK;
+}
+
+/******************************************************************************
+ *		SysReleaseString	[OLEAUT32.@]
+ */
+void WINAPI SysReleaseString(BSTR str)
+{
+    TRACE("(%p)\n", str);
+    SysFreeString(str);
+}
+
+/******************************************************************************
+ *		OACleanup	[OLEAUT32.500]
+ */
+void WINAPI OACleanup(void)
+{
+    IMalloc *malloc = get_malloc();
+    unsigned i;
+
+    TRACE("()\n");
+
+    EnterCriticalSection(&cs_bstr_cache);
+    for (i = 0; i < ARRAY_SIZE(bstr_cache); i++) {
+        while (bstr_cache[i].cnt) {
+            bstr_t *bstr = bstr_cache[i].buf[bstr_cache[i].head++];
+            bstr_cache[i].head %= BUCKET_BUFFER_SIZE;
+            bstr_cache[i].cnt--;
+            IMalloc_Free(malloc, bstr);
+        }
+    }
+    LeaveCriticalSection(&cs_bstr_cache);
 }

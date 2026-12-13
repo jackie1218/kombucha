@@ -107,6 +107,84 @@ static inline void SAFEARRAY_Free(void *ptr)
   CoTaskMemFree(ptr);
 }
 
+static CRITICAL_SECTION cs_safearray_ref;
+static CRITICAL_SECTION_DEBUG cs_safearray_ref_dbg =
+{
+    0, 0, &cs_safearray_ref,
+    { &cs_safearray_ref_dbg.ProcessLocksList, &cs_safearray_ref_dbg.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": safearray_ref") }
+};
+static CRITICAL_SECTION cs_safearray_ref = { &cs_safearray_ref_dbg, -1, 0, 0, 0, 0 };
+
+typedef struct safearray_ref_entry
+{
+    struct safearray_ref_entry *next;
+    void *ptr;
+    LONG ref;
+} safearray_ref_entry_t;
+
+static safearray_ref_entry_t *safearray_desc_refs;
+static safearray_ref_entry_t *safearray_data_refs;
+static LONG safearray_ref_active;
+
+static HRESULT safearray_addref_ptr(safearray_ref_entry_t **list, void *ptr)
+{
+    safearray_ref_entry_t *entry;
+
+    EnterCriticalSection(&cs_safearray_ref);
+    for (entry = *list; entry; entry = entry->next)
+    {
+        if (entry->ptr == ptr)
+        {
+            entry->ref++;
+            LeaveCriticalSection(&cs_safearray_ref);
+            return S_OK;
+        }
+    }
+    entry = CoTaskMemAlloc(sizeof(*entry));
+    if (!entry)
+    {
+        LeaveCriticalSection(&cs_safearray_ref);
+        return E_OUTOFMEMORY;
+    }
+    entry->ptr = ptr;
+    entry->ref = 2;
+    entry->next = *list;
+    *list = entry;
+    InterlockedIncrement(&safearray_ref_active);
+    LeaveCriticalSection(&cs_safearray_ref);
+    return S_OK;
+}
+
+static BOOL safearray_release_ptr(safearray_ref_entry_t **list, void *ptr)
+{
+    safearray_ref_entry_t **pp, *entry;
+
+    if (!InterlockedCompareExchange(&safearray_ref_active, 0, 0))
+        return TRUE;
+
+    EnterCriticalSection(&cs_safearray_ref);
+    for (pp = list; *pp; pp = &(*pp)->next)
+    {
+        if ((*pp)->ptr == ptr)
+        {
+            entry = *pp;
+            if (--entry->ref > 0)
+            {
+                LeaveCriticalSection(&cs_safearray_ref);
+                return FALSE;
+            }
+            *pp = entry->next;
+            InterlockedDecrement(&safearray_ref_active);
+            LeaveCriticalSection(&cs_safearray_ref);
+            CoTaskMemFree(entry);
+            return TRUE;
+        }
+    }
+    LeaveCriticalSection(&cs_safearray_ref);
+    return TRUE;
+}
+
 /* Get the size of a supported VT type (0 means unsupported) */
 static DWORD SAFEARRAY_GetVTSize(VARTYPE vt)
 {
@@ -770,9 +848,73 @@ HRESULT WINAPI SafeArrayDestroyDescriptor(SAFEARRAY *psa)
         !(psa->fFeatures & FADF_DATADELETED))
         SAFEARRAY_DestroyData(psa, 0); /* Data not previously deleted */
 
-    SAFEARRAY_Free(lpv);
+    if (safearray_release_ptr(&safearray_desc_refs, psa))
+      SAFEARRAY_Free(lpv);
   }
   return S_OK;
+}
+
+/*************************************************************************
+ *		SafeArrayAddRef (OLEAUT32.@)
+ */
+HRESULT WINAPI SafeArrayAddRef(SAFEARRAY *psa, PVOID *ppDataToRelease)
+{
+  HRESULT hr;
+
+  TRACE("(%p, %p)\n", psa, ppDataToRelease);
+
+  if (!psa || !ppDataToRelease)
+    return E_INVALIDARG;
+
+  *ppDataToRelease = NULL;
+
+  hr = safearray_addref_ptr(&safearray_desc_refs, psa);
+  if (FAILED(hr))
+    return hr;
+
+  if (psa->pvData && !(psa->fFeatures & (FADF_AUTO | FADF_STATIC | FADF_EMBEDDED | FADF_CREATEVECTOR)))
+  {
+    hr = safearray_addref_ptr(&safearray_data_refs, psa->pvData);
+    if (FAILED(hr))
+    {
+      safearray_release_ptr(&safearray_desc_refs, psa);
+      return hr;
+    }
+    *ppDataToRelease = psa->pvData;
+  }
+
+  return S_OK;
+}
+
+/*************************************************************************
+ *		SafeArrayReleaseDescriptor (OLEAUT32.@)
+ */
+void WINAPI SafeArrayReleaseDescriptor(SAFEARRAY *psa)
+{
+  TRACE("(%p)\n", psa);
+
+  if (!psa)
+    return;
+
+  if (safearray_release_ptr(&safearray_desc_refs, psa))
+  {
+    void *lpv = (char*)psa - SAFEARRAY_HIDDEN_SIZE;
+    SAFEARRAY_Free(lpv);
+  }
+}
+
+/*************************************************************************
+ *		SafeArrayReleaseData (OLEAUT32.@)
+ */
+void WINAPI SafeArrayReleaseData(PVOID pData)
+{
+  TRACE("(%p)\n", pData);
+
+  if (!pData)
+    return;
+
+  if (safearray_release_ptr(&safearray_data_refs, pData))
+    SAFEARRAY_Free(pData);
 }
 
 /*************************************************************************
@@ -1280,7 +1422,8 @@ HRESULT WINAPI SafeArrayDestroyData(SAFEARRAY *psa)
     /* If this is not a vector, free the data memory block */
     if (!(psa->fFeatures & FADF_CREATEVECTOR))
     {
-      SAFEARRAY_Free(psa->pvData);
+      if (safearray_release_ptr(&safearray_data_refs, psa->pvData))
+        SAFEARRAY_Free(psa->pvData);
       psa->pvData = NULL;
     }
     else

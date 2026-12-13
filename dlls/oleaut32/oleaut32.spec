@@ -140,7 +140,7 @@
 141 stdcall VarAdd(ptr ptr ptr)
 142 stdcall VarAnd(ptr ptr ptr)
 143 stdcall VarDiv(ptr ptr ptr)
-144 stub OACreateTypeLib2
+144 stdcall OACreateTypeLib2(long wstr ptr)
 146 stdcall DispCallFunc(ptr long long long long ptr ptr ptr)
 147 stdcall VariantChangeTypeEx(ptr ptr long long long)
 148 stdcall SafeArrayPtrOfIndex(ptr ptr ptr)
@@ -289,9 +289,9 @@
 292 stdcall LPSAFEARRAY_UserMarshal(ptr ptr ptr)
 293 stdcall LPSAFEARRAY_UserUnmarshal(ptr ptr ptr)
 294 stdcall LPSAFEARRAY_UserFree(ptr ptr)
-295 stub LPSAFEARRAY_Size
-296 stub LPSAFEARRAY_Marshal
-297 stub LPSAFEARRAY_Unmarshal
+295 stdcall LPSAFEARRAY_Size(ptr long ptr ptr)
+296 stdcall LPSAFEARRAY_Marshal(ptr ptr ptr ptr)
+297 stdcall LPSAFEARRAY_Unmarshal(ptr ptr ptr ptr)
 298 stdcall VarDecCmpR8(ptr double)
 299 stdcall VarCyAdd(int64 int64 ptr)
 303 stdcall VarCyMul(int64 int64 ptr)
@@ -313,8 +313,8 @@
 319 stdcall VarDateFromUdateEx(ptr long long ptr)
 322 stdcall GetRecordInfoFromGuids(ptr long long long ptr ptr)
 323 stdcall GetRecordInfoFromTypeInfo(ptr ptr)
-325 stub SetVarConversionLocaleSetting
-326 stub GetVarConversionLocaleSetting
+325 stdcall SetVarConversionLocaleSetting(long)
+326 stdcall GetVarConversionLocaleSetting(ptr)
 327 stdcall SetOaNoCache()
 329 stdcall VarCyMulI8(int64 int64 ptr)
 330 stdcall VarDateFromUdate(ptr long ptr)
@@ -378,7 +378,7 @@
 398 stub UserMSG_free_inst
 399 stub UserMSG_free_local
 401 stdcall OleLoadPictureEx(ptr long long ptr long long long ptr)
-402 stub OleLoadPictureFileEx
+402 stdcall OleLoadPictureFileEx(int128 long long long ptr)
 411 stdcall SafeArrayCreateVector(long long long)
 412 stdcall SafeArrayCopyData(ptr ptr)
 413 stdcall VectorFromBstr(ptr ptr)
@@ -412,6 +412,34 @@
 441 stdcall VarUI8FromDec(long ptr)
 442 stdcall RegisterTypeLibForUser(ptr wstr wstr)
 443 stdcall UnRegisterTypeLibForUser(ptr long long long long)
+444 stdcall OaEnablePerUserTLibRegistration()
+445 stdcall HWND_UserFree(ptr ptr) combase.HWND_UserFree
+446 stdcall HWND_UserMarshal(ptr ptr ptr) combase.HWND_UserMarshal
+447 stdcall HWND_UserSize(ptr long ptr) combase.HWND_UserSize
+448 stdcall HWND_UserUnmarshal(ptr ptr ptr) combase.HWND_UserUnmarshal
+449 stdcall -arch=win64 HWND_UserFree64(ptr ptr)
+450 stdcall -arch=win64 HWND_UserMarshal64(ptr ptr ptr)
+451 stdcall -arch=win64 HWND_UserSize64(ptr long ptr)
+452 stdcall -arch=win64 HWND_UserUnmarshal64(ptr ptr ptr)
+500 stdcall OACleanup()
+
+@ stdcall -arch=win64 BSTR_UserFree64(ptr ptr)
+@ stdcall -arch=win64 BSTR_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 BSTR_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 BSTR_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 LPSAFEARRAY_UserFree64(ptr ptr)
+@ stdcall -arch=win64 LPSAFEARRAY_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 LPSAFEARRAY_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 LPSAFEARRAY_UserUnmarshal64(ptr ptr ptr)
+@ stdcall SafeArrayAddRef(ptr ptr)
+@ stdcall SafeArrayReleaseData(ptr)
+@ stdcall SafeArrayReleaseDescriptor(ptr)
+@ stdcall SysAddRefString(wstr)
+@ stdcall SysReleaseString(wstr)
+@ stdcall -arch=win64 VARIANT_UserFree64(ptr ptr)
+@ stdcall -arch=win64 VARIANT_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 VARIANT_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 VARIANT_UserUnmarshal64(ptr ptr ptr)
 
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
