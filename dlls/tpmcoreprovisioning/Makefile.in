@@ -1,0 +1,6 @@
+MODULE    = tpmcoreprovisioning.dll
+IMPORTLIB = tpmcoreprovisioning
+
+SOURCES = \
+	cert.c \
+	main.c

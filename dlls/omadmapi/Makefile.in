@@ -1,0 +1,6 @@
+MODULE    = omadmapi.dll
+IMPORTLIB = omadmapi
+
+SOURCES = \
+	helpers.c \
+	main.c

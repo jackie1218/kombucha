@@ -1,0 +1,5 @@
+MODULE    = diagnosticdatasettings.dll
+IMPORTLIB = diagnosticdatasettings
+
+SOURCES = \
+	main.c

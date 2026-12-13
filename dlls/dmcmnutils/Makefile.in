@@ -1,0 +1,7 @@
+MODULE    = dmcmnutils.dll
+IMPORTLIB = dmcmnutils
+IMPORTS   = advapi32
+
+SOURCES = \
+	main.c \
+	utils.c

@@ -1,0 +1,5 @@
+MODULE    = biwinrt.dll
+IMPORTLIB = biwinrt
+
+SOURCES = \
+	main.c
