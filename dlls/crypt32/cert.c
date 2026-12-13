@@ -4013,10 +4013,4 @@ const void * WINAPI CertCreateContext(DWORD dwContextType, DWORD dwEncodingType,
     }
 }
 
-BOOL WINAPI CryptSetKeyIdentifierProperty(const CRYPT_HASH_BLOB *pKeyIdentifier, DWORD dwPropId,
-    DWORD dwFlags, LPCWSTR pwszComputerName, void *pvReserved, const void *pvData)
-{
-    FIXME("(%p, 0x%lx, 0x%lx, %s, %p, %p): stub\n", pKeyIdentifier, dwPropId, dwFlags,
-        debugstr_w(pwszComputerName), pvReserved, pvData);
-    return FALSE;
-}
+/* CryptSetKeyIdentifierProperty is implemented in internal_ext.c */

@@ -581,3 +581,332 @@ BOOL WINAPI CryptEncryptMessage(PCRYPT_ENCRYPT_MESSAGE_PARA pEncryptPara,
     if (!ret) *pcbEncryptedBlob = 0;
     return ret;
 }
+
+BOOL WINAPI CryptDecryptMessage(PCRYPT_DECRYPT_MESSAGE_PARA pDecryptPara,
+                                const BYTE *pbEncryptedBlob, DWORD cbEncryptedBlob,
+                                BYTE *pbDecrypted, DWORD *pcbDecrypted,
+                                PCCERT_CONTEXT *ppXchgCert)
+{
+    HCRYPTMSG msg;
+    DWORD msg_type = 0, size = sizeof(msg_type), i;
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %p, %lu, %p, %p, %p)\n", pDecryptPara, pbEncryptedBlob, cbEncryptedBlob,
+          pbDecrypted, pcbDecrypted, ppXchgCert);
+
+    if (ppXchgCert) *ppXchgCert = NULL;
+
+    if (!pDecryptPara || pDecryptPara->cbSize < sizeof(CRYPT_DECRYPT_MESSAGE_PARA) ||
+        !pbEncryptedBlob || !cbEncryptedBlob)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    msg = CryptMsgOpenToDecode(pDecryptPara->dwMsgAndCertEncodingType, 0, 0, 0, NULL, NULL);
+    if (!msg)
+        return FALSE;
+
+    if (CryptMsgUpdate(msg, pbEncryptedBlob, cbEncryptedBlob, TRUE) &&
+        CryptMsgGetParam(msg, CMSG_TYPE_PARAM, 0, &msg_type, &size) &&
+        msg_type == CMSG_ENVELOPED)
+    {
+        DWORD recip_count = 0;
+        size = sizeof(recip_count);
+        if (CryptMsgGetParam(msg, CMSG_RECIPIENT_COUNT_PARAM, 0, &recip_count, &size))
+        {
+            for (i = 0; i < recip_count && !ret; i++)
+            {
+                DWORD info_size = 0, s;
+                CERT_INFO *recip_info = NULL;
+
+                if (!CryptMsgGetParam(msg, CMSG_RECIPIENT_INFO_PARAM, i, NULL, &info_size))
+                    continue;
+                recip_info = CryptMemAlloc(info_size);
+                if (!recip_info)
+                    break;
+                if (CryptMsgGetParam(msg, CMSG_RECIPIENT_INFO_PARAM, i, recip_info, &info_size))
+                {
+                    for (s = 0; s < pDecryptPara->cCertStore && !ret; s++)
+                    {
+                        PCCERT_CONTEXT cert = CertGetSubjectCertificateFromStore(
+                            pDecryptPara->rghCertStore[s],
+                            pDecryptPara->dwMsgAndCertEncodingType, recip_info);
+                        if (cert)
+                        {
+                            HCRYPTPROV prov = 0;
+                            DWORD key_spec = 0;
+                            BOOL free_prov = FALSE;
+                            if (CryptAcquireCertificatePrivateKey(cert, CRYPT_ACQUIRE_CACHE_FLAG,
+                                                                  NULL, &prov, &key_spec, &free_prov))
+                            {
+                                CMSG_CTRL_DECRYPT_PARA dec_para;
+                                memset(&dec_para, 0, sizeof(dec_para));
+                                dec_para.cbSize = sizeof(dec_para);
+                                dec_para.hCryptProv = prov;
+                                dec_para.dwKeySpec = key_spec;
+                                dec_para.dwRecipientIndex = i;
+                                if (CryptMsgControl(msg, 0, CMSG_CTRL_DECRYPT, &dec_para))
+                                {
+                                    if (!pcbDecrypted)
+                                        ret = TRUE;
+                                    else
+                                        ret = CryptMsgGetParam(msg, CMSG_CONTENT_PARAM, 0,
+                                                               pbDecrypted, pcbDecrypted);
+                                    if (ret && ppXchgCert)
+                                    {
+                                        *ppXchgCert = cert;
+                                        cert = NULL;
+                                    }
+                                }
+                                if (free_prov)
+                                    CryptReleaseContext(prov, 0);
+                            }
+                            if (cert)
+                                CertFreeCertificateContext(cert);
+                        }
+                    }
+                }
+                CryptMemFree(recip_info);
+            }
+        }
+        if (!ret && !GetLastError())
+            SetLastError(CRYPT_E_NO_DECRYPT_CERT);
+    }
+    else if (!GetLastError())
+        SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+
+    CryptMsgClose(msg);
+    return ret;
+}
+
+BOOL WINAPI CryptSignAndEncryptMessage(PCRYPT_SIGN_MESSAGE_PARA pSignPara,
+                                       PCRYPT_ENCRYPT_MESSAGE_PARA pEncryptPara,
+                                       DWORD cRecipientCert, PCCERT_CONTEXT rgpRecipientCert[],
+                                       const BYTE *pbToBeSignedAndEncrypted,
+                                       DWORD cbToBeSignedAndEncrypted,
+                                       BYTE *pbSignedAndEncryptedBlob,
+                                       DWORD *pcbSignedAndEncryptedBlob)
+{
+    const BYTE *buffers[1];
+    DWORD sizes[1];
+    BYTE *signed_blob = NULL;
+    DWORD signed_len = 0;
+    BOOL ret;
+
+    TRACE("(%p, %p, %lu, %p, %p, %lu, %p, %p)\n", pSignPara, pEncryptPara, cRecipientCert,
+          rgpRecipientCert, pbToBeSignedAndEncrypted, cbToBeSignedAndEncrypted,
+          pbSignedAndEncryptedBlob, pcbSignedAndEncryptedBlob);
+
+    if (!pSignPara || !pEncryptPara || !pcbSignedAndEncryptedBlob)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    buffers[0] = pbToBeSignedAndEncrypted;
+    sizes[0] = cbToBeSignedAndEncrypted;
+
+    if (!CryptSignMessage(pSignPara, FALSE, 1, buffers, sizes, NULL, &signed_len))
+        return FALSE;
+
+    signed_blob = CryptMemAlloc(signed_len);
+    if (!signed_blob)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    ret = CryptSignMessage(pSignPara, FALSE, 1, buffers, sizes, signed_blob, &signed_len);
+    if (ret)
+        ret = CryptEncryptMessage(pEncryptPara, cRecipientCert, rgpRecipientCert,
+                                  signed_blob, signed_len, pbSignedAndEncryptedBlob,
+                                  pcbSignedAndEncryptedBlob);
+
+    CryptMemFree(signed_blob);
+    return ret;
+}
+
+BOOL WINAPI CryptDecryptAndVerifyMessageSignature(
+    PCRYPT_DECRYPT_MESSAGE_PARA pDecryptPara, PCRYPT_VERIFY_MESSAGE_PARA pVerifyPara,
+    DWORD dwSignerIndex, const BYTE *pbEncryptedBlob, DWORD cbEncryptedBlob,
+    BYTE *pbDecrypted, DWORD *pcbDecrypted, PCCERT_CONTEXT *ppXchgCert,
+    PCCERT_CONTEXT *ppSignerCert)
+{
+    BYTE *inner = NULL;
+    DWORD inner_len = 0;
+    PCCERT_CONTEXT xchg = NULL;
+    BOOL ret;
+
+    TRACE("(%p, %p, %lu, %p, %lu, %p, %p, %p, %p)\n", pDecryptPara, pVerifyPara,
+          dwSignerIndex, pbEncryptedBlob, cbEncryptedBlob, pbDecrypted, pcbDecrypted,
+          ppXchgCert, ppSignerCert);
+
+    if (ppXchgCert) *ppXchgCert = NULL;
+    if (ppSignerCert) *ppSignerCert = NULL;
+
+    if (!pDecryptPara || !pVerifyPara || !pbEncryptedBlob || !cbEncryptedBlob)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    if (!CryptDecryptMessage(pDecryptPara, pbEncryptedBlob, cbEncryptedBlob,
+                             NULL, &inner_len, NULL))
+        return FALSE;
+
+    inner = CryptMemAlloc(inner_len);
+    if (!inner)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    ret = CryptDecryptMessage(pDecryptPara, pbEncryptedBlob, cbEncryptedBlob,
+                              inner, &inner_len, ppXchgCert ? &xchg : NULL);
+    if (ret)
+    {
+        ret = CryptVerifyMessageSignature(pVerifyPara, dwSignerIndex, inner, inner_len,
+                                          pbDecrypted, pcbDecrypted, ppSignerCert);
+        if (ret && ppXchgCert)
+        {
+            *ppXchgCert = xchg;
+            xchg = NULL;
+        }
+    }
+
+    if (xchg)
+        CertFreeCertificateContext(xchg);
+    CryptMemFree(inner);
+    return ret;
+}
+
+BOOL WINAPI CryptDecodeMessage(DWORD dwMsgTypeFlags, PCRYPT_DECRYPT_MESSAGE_PARA pDecryptPara,
+                               PCRYPT_VERIFY_MESSAGE_PARA pVerifyPara, DWORD dwSignerIndex,
+                               const BYTE *pbEncodedBlob, DWORD cbEncodedBlob,
+                               DWORD dwPrevInnerContentType, DWORD *pdwMsgType,
+                               DWORD *pdwInnerContentType, BYTE *pbDecoded, DWORD *pcbDecoded,
+                               PCCERT_CONTEXT *ppXchgCert, PCCERT_CONTEXT *ppSignerCert)
+{
+    HCRYPTMSG msg;
+    DWORD msg_type = 0, size = sizeof(msg_type);
+    DWORD enc_type = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
+    BOOL ret = FALSE;
+
+    TRACE("(%#lx, %p, %p, %lu, %p, %lu, %lu, %p, %p, %p, %p, %p, %p)\n", dwMsgTypeFlags,
+          pDecryptPara, pVerifyPara, dwSignerIndex, pbEncodedBlob, cbEncodedBlob,
+          dwPrevInnerContentType, pdwMsgType, pdwInnerContentType, pbDecoded, pcbDecoded,
+          ppXchgCert, ppSignerCert);
+
+    if (pdwMsgType) *pdwMsgType = 0;
+    if (pdwInnerContentType) *pdwInnerContentType = 0;
+    if (ppXchgCert) *ppXchgCert = NULL;
+    if (ppSignerCert) *ppSignerCert = NULL;
+
+    if (!pbEncodedBlob || !cbEncodedBlob)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    if (pVerifyPara)
+        enc_type = pVerifyPara->dwMsgAndCertEncodingType;
+    else if (pDecryptPara)
+        enc_type = pDecryptPara->dwMsgAndCertEncodingType;
+
+    msg = CryptMsgOpenToDecode(enc_type, 0, dwPrevInnerContentType, 0, NULL, NULL);
+    if (!msg)
+        return FALSE;
+
+    if (CryptMsgUpdate(msg, pbEncodedBlob, cbEncodedBlob, TRUE) &&
+        CryptMsgGetParam(msg, CMSG_TYPE_PARAM, 0, &msg_type, &size))
+    {
+        if (pdwMsgType) *pdwMsgType = msg_type;
+        if (pdwInnerContentType) *pdwInnerContentType = CMSG_DATA;
+
+        switch (msg_type)
+        {
+        case CMSG_DATA:
+            if (dwMsgTypeFlags & CMSG_DATA_FLAG)
+                ret = !pcbDecoded || CryptMsgGetParam(msg, CMSG_CONTENT_PARAM, 0, pbDecoded, pcbDecoded);
+            else
+                SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+            break;
+        case CMSG_SIGNED:
+            if ((dwMsgTypeFlags & CMSG_SIGNED_FLAG) && pVerifyPara)
+                ret = CryptVerifyMessageSignature(pVerifyPara, dwSignerIndex, pbEncodedBlob,
+                                                  cbEncodedBlob, pbDecoded, pcbDecoded, ppSignerCert);
+            else
+                SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+            break;
+        case CMSG_ENVELOPED:
+            if ((dwMsgTypeFlags & CMSG_ENVELOPED_FLAG) && pDecryptPara)
+                ret = CryptDecryptMessage(pDecryptPara, pbEncodedBlob, cbEncodedBlob,
+                                          pbDecoded, pcbDecoded, ppXchgCert);
+            else
+                SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+            break;
+        case CMSG_HASHED:
+            if (dwMsgTypeFlags & CMSG_HASHED_FLAG)
+                ret = !pcbDecoded || CryptMsgGetParam(msg, CMSG_CONTENT_PARAM, 0, pbDecoded, pcbDecoded);
+            else
+                SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+            break;
+        default:
+            SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+            break;
+        }
+    }
+
+    CryptMsgClose(msg);
+    return ret;
+}
+
+BOOL WINAPI CryptSignMessageWithKey(PCRYPT_KEY_SIGN_MESSAGE_PARA pSignPara,
+                                    const BYTE *pbToBeSigned, DWORD cbToBeSigned,
+                                    BYTE *pbSignedBlob, DWORD *pcbSignedBlob)
+{
+    HCRYPTHASH hash = 0;
+    ALG_ID alg;
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %p, %lu, %p, %p)\n", pSignPara, pbToBeSigned, cbToBeSigned,
+          pbSignedBlob, pcbSignedBlob);
+
+    if (!pSignPara || pSignPara->cbSize < sizeof(CRYPT_KEY_SIGN_MESSAGE_PARA) ||
+        !pSignPara->hCryptProv || !pcbSignedBlob)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    alg = CertOIDToAlgId(pSignPara->HashAlgorithm.pszObjId);
+    if (!alg) alg = CALG_SHA1;
+
+    if (CryptCreateHash(pSignPara->hCryptProv, alg, 0, 0, &hash))
+    {
+        if (!cbToBeSigned || CryptHashData(hash, pbToBeSigned, cbToBeSigned, 0))
+            ret = CryptSignHashW(hash, pSignPara->dwKeySpec, NULL, 0, pbSignedBlob, pcbSignedBlob);
+        CryptDestroyHash(hash);
+    }
+    return ret;
+}
+
+BOOL WINAPI CryptVerifyMessageSignatureWithKey(PCRYPT_KEY_VERIFY_MESSAGE_PARA pVerifyPara,
+                                               PCERT_PUBLIC_KEY_INFO pPublicKeyInfo,
+                                               const BYTE *pbSignedBlob, DWORD cbSignedBlob,
+                                               BYTE *pbDecoded, DWORD *pcbDecoded)
+{
+    TRACE("(%p, %p, %p, %lu, %p, %p)\n", pVerifyPara, pPublicKeyInfo, pbSignedBlob,
+          cbSignedBlob, pbDecoded, pcbDecoded);
+
+    if (!pVerifyPara || pVerifyPara->cbSize < sizeof(CRYPT_KEY_VERIFY_MESSAGE_PARA) ||
+        !pPublicKeyInfo || !pbSignedBlob || !cbSignedBlob)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    SetLastError(CRYPT_E_UNEXPECTED_MSG_TYPE);
+    return FALSE;
+}

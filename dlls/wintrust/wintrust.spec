@@ -1,26 +1,27 @@
-@ stub AddPersonalTrustDBPages
-@ stub CatalogCompactHashDatabase
-#@ stub ComputeFirstPageHash
-#@ stub ConfigCiFinalPolicy
-#@ stub ConfigCiPackageFamilyNameCheck
+@ stdcall AddPersonalTrustDBPages(ptr long ptr)
+@ stdcall CatalogCompactHashDatabase(wstr wstr wstr long)
+@ stdcall ComputeFirstPageHash(wstr wstr ptr long)
+@ stdcall ConfigCiFinalPolicy(ptr)
+@ stdcall ConfigCiPackageFamilyNameCheck(wstr ptr ptr)
 @ stdcall CryptCATAdminAcquireContext(ptr ptr long)
 @ stdcall CryptCATAdminAcquireContext2(ptr ptr wstr ptr long)
 @ stdcall CryptCATAdminAddCatalog(long wstr wstr long)
 @ stdcall CryptCATAdminCalcHashFromFileHandle(long ptr ptr long)
 @ stdcall CryptCATAdminCalcHashFromFileHandle2(ptr ptr ptr ptr long)
+@ stdcall CryptCATAdminCalcHashFromFileHandle3(ptr ptr ptr ptr long)
 @ stdcall CryptCATAdminEnumCatalogFromHash(long ptr long long ptr)
-@ stub CryptCATAdminPauseServiceForBackup
+@ stdcall CryptCATAdminPauseServiceForBackup(long long)
 @ stdcall CryptCATAdminReleaseCatalogContext(long long long)
 @ stdcall CryptCATAdminReleaseContext(long long)
 @ stdcall CryptCATAdminRemoveCatalog(ptr wstr long)
 @ stdcall CryptCATAdminResolveCatalogPath(ptr wstr ptr long)
-#@ stub CryptCATAllocSortedMemberInfo
+@ stdcall CryptCATAllocSortedMemberInfo(ptr wstr)
 @ stdcall CryptCATCDFClose(ptr)
-@ stub CryptCATCDFEnumAttributes
-@ stub CryptCATCDFEnumAttributesWithCDFTag
+@ stdcall CryptCATCDFEnumAttributes(ptr ptr ptr ptr)
+@ stdcall CryptCATCDFEnumAttributesWithCDFTag(ptr wstr ptr ptr ptr)
 @ stdcall CryptCATCDFEnumCatAttributes(ptr ptr ptr)
-@ stub CryptCATCDFEnumMembers
-@ stub CryptCATCDFEnumMembersByCDFTag
+@ stdcall CryptCATCDFEnumMembers(ptr ptr ptr)
+@ stdcall CryptCATCDFEnumMembersByCDFTag(ptr wstr ptr ptr)
 @ stdcall CryptCATCDFEnumMembersByCDFTagEx(ptr wstr ptr ptr long ptr)
 @ stdcall CryptCATCDFOpen(wstr ptr)
 @ stdcall CryptCATCatalogInfoFromContext(ptr ptr long)
@@ -28,9 +29,9 @@
 @ stdcall CryptCATEnumerateAttr(ptr ptr ptr)
 @ stdcall CryptCATEnumerateCatAttr(ptr ptr)
 @ stdcall CryptCATEnumerateMember(long ptr)
-#@ stub CryptCATFreeSortedMemberInfo
+@ stdcall CryptCATFreeSortedMemberInfo(ptr ptr)
 @ stdcall CryptCATGetAttrInfo(ptr ptr wstr)
-@ stdcall CryptCATGetCatAttrInfo(ptr wstr )
+@ stdcall CryptCATGetCatAttrInfo(ptr wstr)
 @ stdcall CryptCATGetMemberInfo(ptr wstr)
 @ stdcall CryptCATHandleFromStore(ptr)
 @ stdcall CryptCATOpen(wstr long long long long)
@@ -39,12 +40,12 @@
 @ stdcall CryptCATPutCatAttrInfo(ptr wstr long long ptr)
 @ stdcall CryptCATPutMemberInfo(ptr wstr wstr ptr long long ptr)
 @ stdcall CryptCATStoreFromHandle(ptr)
-@ stub CryptCATVerifyMember
+@ stdcall CryptCATVerifyMember(ptr ptr ptr)
 @ stdcall CryptSIPCreateIndirectData(ptr ptr ptr)
 @ stdcall CryptSIPGetCaps(ptr ptr)
-@ stub CryptSIPGetInfo
-@ stub CryptSIPGetRegWorkingFlags
-#@ stub CryptSIPGetSealedDigest
+@ stdcall CryptSIPGetInfo(ptr)
+@ stdcall CryptSIPGetRegWorkingFlags(ptr)
+@ stdcall CryptSIPGetSealedDigest(ptr ptr long ptr ptr)
 @ stdcall CryptSIPGetSignedDataMsg(ptr ptr long ptr ptr)
 @ stdcall CryptSIPPutSignedDataMsg(ptr long ptr long ptr)
 @ stdcall CryptSIPRemoveSignedDataMsg(ptr long)
@@ -57,99 +58,107 @@
 @ stdcall FindCertsByIssuer(ptr ptr ptr ptr long wstr long)
 @ stdcall GenericChainCertificateTrust(ptr)
 @ stdcall GenericChainFinalProv(ptr)
-#@ stub GetAuthenticodeSha256Hash
+@ stdcall GetAuthenticodeSha256Hash(wstr ptr ptr)
 @ stdcall HTTPSCertificateTrust(ptr)
 @ stdcall HTTPSFinalProv(ptr)
 @ stdcall IsCatalogFile(ptr wstr)
 @ stdcall MsCatConstructHashTag(long ptr ptr)
 @ stdcall MsCatFreeHashTag(ptr)
-@ stub OfficeCleanupPolicy
-@ stub OfficeInitializePolicy
+@ stdcall OfficeCleanupPolicy(ptr)
+@ stdcall OfficeInitializePolicy(ptr)
 @ stdcall OpenPersonalTrustDBDialog(ptr)
-#@ stub OpenPersonalTrustDBDialogEx
+@ stdcall OpenPersonalTrustDBDialogEx(ptr long ptr)
+@ stdcall SetMessageDigestInfo()
 @ stdcall SoftpubAuthenticode(ptr)
 @ stdcall SoftpubCheckCert(ptr long long long)
 @ stdcall SoftpubCleanup(ptr)
 @ stdcall SoftpubDefCertInit(ptr)
 @ stdcall SoftpubDllRegisterServer()
 @ stdcall SoftpubDllUnregisterServer()
-@ stub SoftpubDumpStructure
-@ stub SoftpubFreeDefUsageCallData
+@ stdcall SoftpubDumpStructure(ptr)
+@ stdcall SoftpubFreeDefUsageCallData(str ptr)
 @ stdcall SoftpubInitialize(ptr)
-@ stub SoftpubLoadDefUsageCallData
+@ stdcall SoftpubLoadDefUsageCallData(str ptr)
 @ stdcall SoftpubLoadMessage(ptr)
 @ stdcall SoftpubLoadSignature(ptr)
-#@ stub SrpCheckSmartlockerEAandProcessToken
-@ stub TrustDecode
-@ stub TrustFindIssuerCertificate
-@ stub TrustFreeDecode
+@ stdcall SrpCheckSmartlockerEAandProcessToken(ptr ptr ptr)
+@ stdcall TrustDecode(long ptr ptr long long str ptr long long)
+@ stdcall TrustFindIssuerCertificate(ptr long ptr ptr long ptr ptr long)
+@ stdcall TrustFreeDecode(long ptr)
 @ stdcall TrustIsCertificateSelfSigned(ptr long long)
-@ stub TrustOpenStores
-#@ stub WTGetBioSignatureInfo
-#@ stub WTGetPluginSignatureInfo
-#@ stub WTGetSignatureInfo
+@ stdcall TrustOpenStores(ptr ptr ptr long)
+@ stdcall WTConfigCiFreePrivateData(ptr)
+@ stdcall WTConvertCertCtxToChainInfo(ptr ptr ptr)
+@ stdcall WTGetBioSignatureInfo(wstr ptr long ptr ptr ptr)
+@ stdcall WTGetPluginSignatureInfo(wstr ptr long ptr ptr ptr)
+@ stdcall WTGetSignatureInfo(wstr ptr long ptr ptr ptr)
 @ stdcall WTHelperCertCheckValidSignature(ptr)
-@ stub WTHelperCertFindIssuerCertificate
+@ stdcall WTHelperCertFindIssuerCertificate(ptr long ptr ptr long ptr ptr)
 @ stdcall WTHelperCertIsSelfSigned(long ptr)
-@ stub WTHelperCheckCertUsage
-@ stub WTHelperGetAgencyInfo
+@ stdcall WTHelperCheckCertUsage(ptr str)
+@ stdcall WTHelperGetAgencyInfo(ptr ptr ptr)
 @ stdcall WTHelperGetFileHandle(ptr)
-#@ stub WTHelperGetFileHash
+@ stdcall WTHelperGetFileHash(wstr long ptr ptr ptr ptr)
 @ stdcall WTHelperGetFileName(ptr)
 @ stdcall WTHelperGetKnownUsages(long ptr)
 @ stdcall WTHelperGetProvCertFromChain(ptr long)
 @ stdcall WTHelperGetProvPrivateDataFromChain(ptr ptr)
 @ stdcall WTHelperGetProvSignerFromChain(ptr long long long)
-#@ stub WTHelperIsChainedToMicrosoft
-#@ stub WTHelperIsChainedToMicrosoftFromStateData
-@ stub WTHelperIsInRootStore
-@ stub WTHelperOpenKnownStores
+@ stdcall WTHelperIsChainedToMicrosoft(ptr ptr long)
+@ stdcall WTHelperIsChainedToMicrosoftFromStateData(ptr long)
+@ stdcall WTHelperIsInRootStore(ptr ptr)
+@ stdcall WTHelperOpenKnownStores(ptr)
 @ stdcall WTHelperProvDataFromStateData(ptr)
-#@ stub WTIsFirstConfigCiResultPreferred
-#@ stub WTLogConfigCiScriptEvent
-#@ stub WTLogConfigCiSignerEvent
-#@ stub WTValidateBioSignaturePolicy
-#@ stub WVTAsn1CatMemberInfo2Decode
-#@ stub WVTAsn1CatMemberInfo2Encode
+@ stdcall WTIsFirstConfigCiResultPreferred(ptr ptr ptr)
+@ stdcall WTLogConfigCiScriptEvent(ptr long long wstr ptr)
+@ stdcall WTLogConfigCiScriptEvent2(ptr long long wstr ptr long ptr)
+@ stdcall WTLogConfigCiSignerEvent(ptr ptr long long)
+@ stdcall WTLogSmartAppControlDefenderInfo(wstr long ptr)
+@ stdcall WTValidateBioSignaturePolicy(ptr ptr)
+@ stdcall WVTAsn1CatMemberInfo2Decode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1CatMemberInfo2Encode(long str ptr ptr ptr)
 @ stdcall WVTAsn1CatMemberInfoDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1CatMemberInfoEncode(long str ptr ptr ptr)
 @ stdcall WVTAsn1CatNameValueDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1CatNameValueEncode(long str ptr ptr ptr)
-#@ stub WVTAsn1IntentToSealAttributeDecode
-#@ stub WVTAsn1IntentToSealAttributeEncode
-#@ stub WVTAsn1SealingSignatureAttributeDecode
-#@ stub WVTAsn1SealingSignatureAttributeEncode
-#@ stub WVTAsn1SealingTimestampAttributeDecode
-#@ stub WVTAsn1SealingTimestampAttributeEncode
+@ stdcall WVTAsn1IntentToSealAttributeDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1IntentToSealAttributeEncode(long str ptr ptr ptr)
+@ stdcall WVTAsn1SealingSignatureAttributeDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1SealingSignatureAttributeEncode(long str ptr ptr ptr)
+@ stdcall WVTAsn1SealingTimestampAttributeDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1SealingTimestampAttributeEncode(long str ptr ptr ptr)
 @ stdcall WVTAsn1SpcFinancialCriteriaInfoDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1SpcFinancialCriteriaInfoEncode(long str ptr ptr ptr)
 @ stdcall WVTAsn1SpcIndirectDataContentDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1SpcIndirectDataContentEncode(long str ptr ptr ptr)
 @ stdcall WVTAsn1SpcLinkDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1SpcLinkEncode(long str ptr ptr ptr)
-@ stub WVTAsn1SpcMinimalCriteriaInfoDecode
-@ stub WVTAsn1SpcMinimalCriteriaInfoEncode
+@ stdcall WVTAsn1SpcMinimalCriteriaInfoDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1SpcMinimalCriteriaInfoEncode(long str ptr ptr ptr)
 @ stdcall WVTAsn1SpcPeImageDataDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1SpcPeImageDataEncode(long str ptr ptr ptr)
-@ stub WVTAsn1SpcSigInfoDecode
-@ stub WVTAsn1SpcSigInfoEncode
-@ stub WVTAsn1SpcSpAgencyInfoDecode
-@ stub WVTAsn1SpcSpAgencyInfoEncode
+@ stdcall WVTAsn1SpcSigInfoDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1SpcSigInfoEncode(long str ptr ptr ptr)
+@ stdcall WVTAsn1SpcSpAgencyInfoDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1SpcSpAgencyInfoEncode(long str ptr ptr ptr)
 @ stdcall WVTAsn1SpcSpOpusInfoDecode(long str ptr long long ptr ptr)
 @ stdcall WVTAsn1SpcSpOpusInfoEncode(long str ptr ptr ptr)
-@ stub WVTAsn1SpcStatementTypeDecode
-@ stub WVTAsn1SpcStatementTypeEncode
+@ stdcall WVTAsn1SpcStatementTypeDecode(long str ptr long long ptr ptr)
+@ stdcall WVTAsn1SpcStatementTypeEncode(long str ptr ptr ptr)
 @ stdcall WinVerifyTrust(long ptr ptr)
 @ stdcall WinVerifyTrustEx(long ptr ptr)
 @ stdcall WintrustAddActionID(ptr long ptr)
 @ stdcall WintrustAddDefaultForUsage(str ptr)
+@ stdcall WintrustAddProviderToProcess(ptr)
 @ stdcall WintrustCertificateTrust(ptr)
-@ stub WintrustGetDefaultForUsage
+@ stdcall WintrustGetDefaultForUsage(long str ptr)
+@ stdcall WintrustGetHash(ptr wstr long ptr)
 @ stdcall WintrustGetRegPolicyFlags(ptr)
 @ stdcall WintrustLoadFunctionPointers(ptr ptr)
 @ stdcall WintrustRemoveActionID(ptr)
 @ stdcall WintrustSetDefaultIncludePEPageHashes(long)
 @ stdcall WintrustSetRegPolicyFlags(long)
+@ stdcall WintrustUserWriteabilityCheck(ptr)
 @ stdcall mscat32DllRegisterServer()
 @ stdcall mscat32DllUnregisterServer()
 @ stdcall mssip32DllRegisterServer()

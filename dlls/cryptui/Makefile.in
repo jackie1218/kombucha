@@ -7,4 +7,6 @@ EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
 	cryptui.rc \
+	dialogs.c \
+	helpers.c \
 	main.c

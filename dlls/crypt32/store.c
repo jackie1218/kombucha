@@ -1849,3 +1849,45 @@ void init_empty_store(void)
 {
     CRYPT_InitStore(&empty_store, CERT_STORE_READONLY_FLAG, StoreTypeEmpty, &EmptyStoreVtbl);
 }
+
+BOOL WINAPI CertEnumSystemStoreLocation(DWORD dwFlags, void *pvArg,
+                                        PFN_CERT_ENUM_SYSTEM_STORE_LOCATION pfnEnum)
+{
+    static const struct
+    {
+        const WCHAR *name;
+        DWORD flag;
+    } locations[] =
+    {
+        { L"CurrentUser",             CERT_SYSTEM_STORE_CURRENT_USER },
+        { L"LocalMachine",            CERT_SYSTEM_STORE_LOCAL_MACHINE },
+        { L"CurrentService",          CERT_SYSTEM_STORE_CURRENT_SERVICE },
+        { L"Services",                CERT_SYSTEM_STORE_SERVICES },
+        { L"Users",                   CERT_SYSTEM_STORE_USERS },
+        { L"CurrentUserGroupPolicy",  CERT_SYSTEM_STORE_CURRENT_USER_GROUP_POLICY },
+        { L"LocalMachineGroupPolicy", CERT_SYSTEM_STORE_LOCAL_MACHINE_GROUP_POLICY },
+        { L"LocalMachineEnterprise",  CERT_SYSTEM_STORE_LOCAL_MACHINE_ENTERPRISE },
+    };
+    unsigned int i;
+
+    TRACE("(%#lx, %p, %p)\n", dwFlags, pvArg, pfnEnum);
+
+    if (!pfnEnum)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    for (i = 0; i < ARRAY_SIZE(locations); i++)
+    {
+        if (!pfnEnum(locations[i].name, locations[i].flag, NULL, pvArg))
+            return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI I_CertSyncStore(HCERTSTORE hDestStore, HCERTSTORE hSrcStore)
+{
+    TRACE("(%p, %p)\n", hDestStore, hSrcStore);
+    return I_CertUpdateStore(hDestStore, hSrcStore, 0, 0);
+}

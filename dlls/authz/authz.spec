@@ -1,42 +1,68 @@
-@ stdcall AuthzAccessCheck(long long ptr long ptr ptr long ptr ptr)
-@ stub AuthzAddSidsToContext
-@ stub AuthzCachedAccessCheck
-@ stub AuthzEnumerateSecurityEventSources
-@ stub AuthzEvaluateSacl
-@ stub AuthzFreeAuditEvent
-@ stdcall AuthzFreeContext(long)
-@ stub AuthzFreeHandle
+@ stdcall AuthzAccessCheck(long ptr ptr ptr ptr ptr long ptr ptr)
+@ stdcall AuthzAddSidsToContext(ptr ptr long ptr long ptr)
+@ stdcall AuthzCachedAccessCheck(long ptr ptr ptr ptr)
+@ stdcall AuthzComputeEffectivePermission(ptr ptr wstr ptr ptr long ptr long ptr long ptr long ptr ptr ptr)
+@ stdcall AuthzEnumerateSecurityEventSources(long ptr ptr ptr)
+@ stdcall AuthzEvaluateSacl(ptr ptr ptr long long ptr)
+@ stdcall AuthzFreeAuditEvent(ptr)
+@ stdcall AuthzFreeCentralAccessPolicyCache()
+@ stdcall AuthzFreeContext(ptr)
+@ stdcall AuthzFreeHandle(ptr)
 @ stdcall AuthzFreeResourceManager(ptr)
-@ stub AuthzGetInformationFromContext
-@ stub AuthzInitializeContextFromAuthzContext
-@ stdcall AuthzInitializeContextFromSid(long ptr long ptr int64 ptr ptr)
-@ stdcall AuthzInitializeContextFromToken(long long long ptr int64 ptr ptr)
-@ stub AuthzInitializeObjectAccessAuditEvent
-@ stub AuthzInitializeObjectAccessAuditEvent2
+@ stdcall AuthzGetInformationFromContext(ptr long long ptr ptr)
+@ stdcall AuthzInitializeCompoundContext(ptr ptr ptr)
+@ stdcall AuthzInitializeContextFromAuthzContext(long ptr ptr int64 ptr ptr)
+@ stdcall AuthzInitializeContextFromSid(long ptr ptr ptr int64 ptr ptr)
+@ stdcall AuthzInitializeContextFromToken(long long ptr ptr int64 ptr ptr)
+@ varargs AuthzInitializeObjectAccessAuditEvent(long ptr wstr wstr wstr wstr ptr long)
+@ varargs AuthzInitializeObjectAccessAuditEvent2(long ptr wstr wstr wstr wstr wstr ptr long)
+@ stdcall AuthzInitializeRemoteAccessCheck(ptr)
+@ stdcall AuthzInitializeRemoteResourceManager(ptr ptr)
 @ stdcall AuthzInitializeResourceManager(long ptr ptr ptr wstr ptr)
+@ stdcall AuthzInitializeResourceManagerEx(long ptr ptr)
 @ stdcall AuthzInstallSecurityEventSource(long ptr)
-@ stub AuthzOpenObjectAudit
-@ stub AuthzRegisterSecurityEventSource
-@ stub AuthzReportSecurityEvent
-@ stub AuthzReportSecurityEventFromParams
-@ stub AuthzUninstallSecurityEventSource
-@ stub AuthzUnregisterSecurityEventSource
-@ stub AuthziAllocateAuditParams
-@ stub AuthziCheckContextMembership
-@ stub AuthziFreeAuditEventType
-@ stub AuthziFreeAuditParams
-@ stub AuthziFreeAuditQueue
-@ stub AuthziGenerateAdminAlertAuditW
-@ stub AuthziInitializeAuditEvent
-@ stub AuthziInitializeAuditEventType
-@ stub AuthziInitializeAuditParams
-@ stub AuthziInitializeAuditParamsFromArray
-@ stub AuthziInitializeAuditParamsWithRM
-@ stub AuthziInitializeAuditQueue
-@ stub AuthziInitializeContextFromSid
-@ stub AuthziLogAuditEvent
-@ stub AuthziModifyAuditEvent2
-@ stub AuthziModifyAuditEvent
-@ stub AuthziModifyAuditEventType
-@ stub AuthziModifyAuditQueue
-@ stub AuthziSourceAudit
+@ stdcall AuthzModifyClaims(ptr long ptr ptr)
+@ stdcall AuthzModifySecurityAttributes(ptr ptr ptr)
+@ stdcall AuthzModifySids(ptr long ptr ptr)
+@ stdcall AuthzOpenObjectAudit(long ptr ptr ptr ptr ptr long ptr)
+@ stdcall AuthzRegisterCapChangeNotification(ptr ptr ptr)
+@ stdcall AuthzRegisterSecurityEventSource(long wstr ptr)
+@ varargs AuthzReportSecurityEvent(long ptr long ptr long)
+@ stdcall AuthzReportSecurityEventFromParams(long ptr long ptr ptr)
+@ stdcall AuthzSetAppContainerInformation(ptr ptr long ptr)
+@ stdcall AuthzShutdownRemoteAccessCheck()
+@ stdcall AuthzUninstallSecurityEventSource(long wstr)
+@ stdcall AuthzUnregisterCapChangeNotification(ptr)
+@ stdcall AuthzUnregisterSecurityEventSource(long ptr)
+@ stdcall AuthziAccessCheckEx(long ptr ptr ptr ptr ptr long ptr ptr ptr)
+@ stdcall AuthziAllocateAuditParams(ptr long)
+@ stdcall AuthziCheckContextMembership(long ptr ptr ptr)
+@ stdcall AuthziFreeAuditEventType(ptr)
+@ stdcall AuthziFreeAuditParams(ptr)
+@ stdcall AuthziFreeAuditQueue(ptr)
+@ stdcall AuthziGenerateAdminAlertAuditW(wstr wstr long long)
+@ stdcall AuthziInitializeAuditEvent(long ptr ptr ptr ptr long wstr wstr wstr wstr ptr)
+@ stdcall AuthziInitializeAuditEventType(long long long long ptr)
+@ varargs AuthziInitializeAuditParams(long ptr ptr wstr long)
+@ stdcall AuthziInitializeAuditParamsFromArray(long ptr long ptr ptr)
+@ varargs AuthziInitializeAuditParamsWithRM(long ptr long ptr)
+@ stdcall AuthziInitializeAuditQueue(long long long ptr ptr)
+@ stdcall AuthziInitializeContextFromSid(long ptr ptr ptr int64 ptr ptr)
+@ stdcall AuthziLogAuditEvent(long ptr ptr)
+@ stdcall AuthziModifyAuditEvent(long ptr long ptr wstr wstr wstr)
+@ stdcall AuthziModifyAuditEvent2(long ptr long ptr wstr wstr wstr wstr)
+@ stdcall AuthziModifyAuditEventType(long long long long ptr)
+@ stdcall AuthziModifyAuditQueue(ptr long long long long long)
+@ stdcall AuthziModifySecurityAttributes(ptr ptr ptr)
+@ stdcall AuthziQuerySecurityAttributes(ptr ptr long ptr long ptr)
+@ varargs AuthziSourceAudit(long long long wstr ptr long)
+@ stdcall FreeClaimDefinitions(ptr long)
+@ stdcall FreeClaimDictionary(ptr)
+@ stdcall GenerateNewCAPID(ptr)
+@ stdcall GetCentralAccessPoliciesByCapID(wstr ptr ptr long ptr ptr ptr)
+@ stdcall GetCentralAccessPoliciesByDN(ptr long ptr ptr ptr)
+@ stdcall GetClaimDefinitions(ptr long ptr ptr)
+@ stdcall GetClaimDomainInfo(ptr ptr ptr)
+@ stdcall GetDefaultCAPESecurityDescriptor(ptr)
+@ stdcall InitializeClaimDictionary(wstr long ptr)
+@ stdcall RefreshClaimDictionary(ptr)

@@ -281,8 +281,12 @@ WINADVAPI BOOL  WINAPI CredWriteA(PCREDENTIALA,DWORD);
 WINADVAPI BOOL  WINAPI CredWriteW(PCREDENTIALW,DWORD);
 #define                CredWrite WINELIB_NAME_AW(CredWrite)
 
+CREDUIAPI BOOL  WINAPI CredPackAuthenticationBufferA(DWORD,LPSTR,LPSTR,PBYTE,DWORD *);
 CREDUIAPI BOOL  WINAPI CredPackAuthenticationBufferW(DWORD,LPWSTR,LPWSTR,PBYTE,DWORD *);
+#define                CredPackAuthenticationBuffer WINELIB_NAME_AW(CredPackAuthenticationBuffer)
+CREDUIAPI BOOL  WINAPI CredUnPackAuthenticationBufferA(DWORD,PVOID,DWORD,LPSTR,DWORD *,LPSTR,DWORD *,LPSTR,DWORD *);
 CREDUIAPI BOOL  WINAPI CredUnPackAuthenticationBufferW(DWORD,PVOID,DWORD,LPWSTR,DWORD *,LPWSTR,DWORD *,LPWSTR,DWORD *);
+#define                CredUnPackAuthenticationBuffer WINELIB_NAME_AW(CredUnPackAuthenticationBuffer)
 CREDUIAPI DWORD WINAPI CredUICmdLinePromptForCredentialsW(PCWSTR,PCtxtHandle,DWORD,PWSTR,ULONG,PWSTR,ULONG,PBOOL,DWORD);
 CREDUIAPI DWORD WINAPI CredUICmdLinePromptForCredentialsA(PCSTR,PCtxtHandle,DWORD,PSTR,ULONG,PSTR,ULONG,PBOOL,DWORD);
 #define                CredUICmdLinePromptForCredentials WINELIB_NAME_AW(CredUICmdLinePromptForCredentials)
@@ -295,8 +299,11 @@ CREDUIAPI DWORD WINAPI CredUIParseUserNameA(PCSTR,PSTR,ULONG,PSTR,ULONG);
 CREDUIAPI DWORD WINAPI CredUIPromptForCredentialsW(PCREDUI_INFOW,PCWSTR,PCtxtHandle,DWORD,PWSTR,ULONG,PWSTR,ULONG,PBOOL,DWORD);
 CREDUIAPI DWORD WINAPI CredUIPromptForCredentialsA(PCREDUI_INFOA,PCSTR,PCtxtHandle,DWORD,PSTR,ULONG,PSTR,ULONG,PBOOL,DWORD);
 #define                CredUIPromptForCredentials WINELIB_NAME_AW(CredUIPromptForCredentials)
+CREDUIAPI DWORD WINAPI CredUIPromptForWindowsCredentialsA(PCREDUI_INFOA,DWORD,ULONG *,LPCVOID,ULONG,LPVOID *, ULONG *, BOOL *,
+                                                DWORD);
 CREDUIAPI DWORD WINAPI CredUIPromptForWindowsCredentialsW(PCREDUI_INFOW,DWORD,ULONG *,LPCVOID,ULONG,LPVOID *, ULONG *, BOOL *,
                                                 DWORD);
+#define                CredUIPromptForWindowsCredentials WINELIB_NAME_AW(CredUIPromptForWindowsCredentials)
 CREDUIAPI DWORD WINAPI CredUIStoreSSOCredW(PCWSTR,PCWSTR,PCWSTR,BOOL);
 /* Note: no CredUIStoreSSOCredA in PSDK header */
 CREDUIAPI DWORD WINAPI CredUIReadSSOCredW(PCWSTR,PWSTR*);

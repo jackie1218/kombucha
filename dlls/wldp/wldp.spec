@@ -1,29 +1,43 @@
-@ stub WldpIsAppApprovedByPolicy
-@ stub WldpIsProductionConfiguration
-@ stub WldpIsWcosProductionConfiguration
-@ stub WldpQueryPolicySettingEnabled2
-@ stub WldpQueryPolicySettingEnabled
-@ stub WldpQueryPolicySettingEnabledInternal
-@ stdcall WldpQueryWindowsLockdownMode(ptr)
-@ stub WldpQueryWindowsLockdownRestriction
-@ stub WldpResetProductionConfiguration
-@ stub WldpResetWcosProductionConfiguration
-@ stub WldpSetWindowsLockdownRestriction
-@ stub WldpTraceLoggingWDACBlockDialogShown
-@ stub WldpAddDeveloperCertificateForDynamicCodeTrust
-@ stub WldpCheckDeviceEncryptionNotStarted
+@ stdcall Experimental_WldpQueryBaselineSecurityMode(ptr ptr long ptr ptr)
+@ stdcall WldpAddDeveloperCertificateForDynamicCodeTrust(ptr)
+@ stdcall WldpCanExecuteBuffer(ptr long ptr long wstr ptr)
+@ stdcall WldpCanExecuteFile(ptr long long wstr ptr)
+@ stdcall WldpCanExecuteFileFromDetachedSignature(ptr long long long wstr ptr)
+@ stdcall WldpCanExecuteStream(ptr long ptr wstr ptr)
+@ stdcall WldpCheckDeviceEncryptionNotStarted(ptr)
 @ stub WldpCheckRetailConfiguration
-@ stub WldpCheckWcosDeviceEncryptionSecure
+@ stdcall WldpCheckWcosDeviceEncryptionSecure(ptr)
 @ stub WldpDisableDeveloperMode
 @ stub WldpEnableDeveloperMode
+@ stdcall WldpGetApplicationSettingBoolean(wstr wstr ptr)
+@ stdcall WldpGetApplicationSettingStringList(wstr wstr ptr ptr ptr)
+@ stdcall WldpGetApplicationSettingStringSet(wstr wstr ptr ptr ptr)
 @ stdcall WldpGetLockdownPolicy(ptr ptr long)
-@ stub WldpIsAllowedEntryPoint
-@ stub WldpIsClassInApprovedList
-@ stub WldpIsDebugAllowed
+@ stdcall WldpInstallEndpointSecurityPolicy(ptr ptr ptr)
+@ stdcall WldpIsAllowedEntryPoint(long ptr wstr ptr)
+@ stdcall WldpIsAppApprovedByPolicy(wstr int64)
+@ stdcall WldpIsClassInApprovedList(ptr ptr ptr long)
+@ stdcall WldpIsDebugAllowed(ptr ptr)
 @ stdcall WldpIsDynamicCodePolicyEnabled(ptr)
+@ stdcall WldpIsProductionConfiguration(ptr)
 @ stub WldpIsProductionConfigurationInProc
-@ stub WldpQueryDeviceSecurityInformation
-@ stub WldpQueryDynamicCodeTrust
-@ stub WldpQuerySecurityPolicy
-@ stub WldpSetDynamicCodeTrust
+@ stdcall WldpIsWcosProductionConfiguration(ptr)
+@ stdcall WldpQueryDeviceSecurityInformation(ptr long ptr)
+@ stdcall WldpQueryDynamicCodeTrust(long ptr long)
+@ stdcall WldpQueryPolicySettingEnabled(long ptr)
+@ stdcall WldpQueryPolicySettingEnabled2(wstr ptr)
+@ stub WldpQueryPolicySettingEnabledInternal
+@ stdcall WldpQuerySecurityPolicy(ptr ptr ptr ptr ptr ptr)
+@ stdcall WldpQueryWindowsLockdownMode(ptr)
+@ stdcall WldpQueryWindowsLockdownRestriction(ptr)
+@ stdcall WldpResetProductionConfiguration()
+@ stdcall WldpResetWcosProductionConfiguration()
+@ stdcall WldpSendSmartAppControlBlockToast2(wstr wstr long)
+@ stdcall WldpSendSmartAppControlSwitchEnforceToast()
+@ stdcall WldpSendWhqlOnlyBlockToast(wstr)
+@ stdcall WldpSetDynamicCodeTrust(long)
 @ stub WldpSetDynamicCodeTrust2
+@ stdcall WldpSetProcessAgentId(long wstr)
+@ stdcall WldpSetWindowsLockdownRestriction(long)
+@ stub WldpTraceLoggingWDACBlockDialogShown
+@ stdcall WldpUninstallEndpointSecurityPolicy(ptr ptr)

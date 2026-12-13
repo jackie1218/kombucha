@@ -469,3 +469,50 @@ BOOL WINAPI PFXExportCertStoreEx( HCERTSTORE store, CRYPT_DATA_BLOB *pfx, const 
     SetLastError( RtlNtStatusToDosError( status ) );
     return ret;
 }
+
+BOOL WINAPI I_PFXDecrypt( LPCSTR alg_oid, const BYTE *password, DWORD password_len,
+                          const BYTE *salt, const BYTE *data, DWORD data_len,
+                          BYTE **out_buf, DWORD *out_len, DWORD flags )
+{
+    TRACE( "(%s, %p, %lu, %p, %p, %lu, %p, %p, %#lx)\n", debugstr_a(alg_oid), password,
+           password_len, salt, data, data_len, out_buf, out_len, flags );
+
+    if (out_buf) *out_buf = NULL;
+    if (out_len) *out_len = 0;
+
+    if (!alg_oid || !data || !data_len || !out_buf || !out_len)
+    {
+        SetLastError( E_INVALIDARG );
+        return FALSE;
+    }
+
+    SetLastError( CRYPT_E_UNKNOWN_ALGO );
+    return FALSE;
+}
+
+BOOL WINAPI I_PFXHMAC( LPCSTR alg_oid, const BYTE *password, DWORD password_len,
+                       const BYTE *salt, const BYTE *data, DWORD data_len,
+                       DWORD *iterations, BYTE **out_hmac, DWORD *out_hmac_len, void *reserved )
+{
+    TRACE( "(%s, %p, %lu, %p, %p, %lu, %p, %p, %p, %p)\n", debugstr_a(alg_oid), password,
+           password_len, salt, data, data_len, iterations, out_hmac, out_hmac_len, reserved );
+
+    if (out_hmac) *out_hmac = NULL;
+    if (out_hmac_len) *out_hmac_len = 0;
+
+    if (!alg_oid || !data || !out_hmac || !out_hmac_len)
+    {
+        SetLastError( E_INVALIDARG );
+        return FALSE;
+    }
+
+    SetLastError( CRYPT_E_UNKNOWN_ALGO );
+    return FALSE;
+}
+
+HCERTSTORE WINAPI I_PFXImportCertStoreEx( CRYPT_DATA_BLOB *pfx, const WCHAR *password,
+                                          void *para, DWORD flags, void *reserved )
+{
+    TRACE( "(%p, %p, %p, %#lx, %p)\n", pfx, password, para, flags, reserved );
+    return PFXImportCertStore( pfx, password, flags );
+}
