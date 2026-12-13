@@ -359,8 +359,12 @@ const IRpcStubBufferVtbl CStdStubBuffer_Vtbl =
     CStdStubBuffer_DebugServerRelease
 };
 
-static HRESULT WINAPI CStdStubBuffer_Delegating_Connect(LPRPCSTUBBUFFER iface,
-                                                        LPUNKNOWN lpUnkServer)
+HRESULT WINAPI CStdStubBuffer2_QueryInterface(LPRPCSTUBBUFFER iface, REFIID riid, LPVOID *obj)
+{
+    return CStdStubBuffer_QueryInterface(iface, riid, obj);
+}
+
+HRESULT WINAPI CStdStubBuffer2_Connect(LPRPCSTUBBUFFER iface, LPUNKNOWN lpUnkServer)
 {
     cstdstubbuffer_delegating_t *This = impl_from_delegating(iface);
     HRESULT r;
@@ -373,7 +377,7 @@ static HRESULT WINAPI CStdStubBuffer_Delegating_Connect(LPRPCSTUBBUFFER iface,
     return r;
 }
 
-static void WINAPI CStdStubBuffer_Delegating_Disconnect(LPRPCSTUBBUFFER iface)
+void WINAPI CStdStubBuffer2_Disconnect(LPRPCSTUBBUFFER iface)
 {
     cstdstubbuffer_delegating_t *This = impl_from_delegating(iface);
     TRACE("(%p)->Disconnect()\n", This);
@@ -382,7 +386,7 @@ static void WINAPI CStdStubBuffer_Delegating_Disconnect(LPRPCSTUBBUFFER iface)
     CStdStubBuffer_Disconnect(iface);
 }
 
-static ULONG WINAPI CStdStubBuffer_Delegating_CountRefs(LPRPCSTUBBUFFER iface)
+ULONG WINAPI CStdStubBuffer2_CountRefs(LPRPCSTUBBUFFER iface)
 {
     cstdstubbuffer_delegating_t *This = impl_from_delegating(iface);
     ULONG ret;
@@ -396,14 +400,14 @@ static ULONG WINAPI CStdStubBuffer_Delegating_CountRefs(LPRPCSTUBBUFFER iface)
 
 const IRpcStubBufferVtbl CStdStubBuffer_Delegating_Vtbl =
 {
-    CStdStubBuffer_QueryInterface,
+    CStdStubBuffer2_QueryInterface,
     CStdStubBuffer_AddRef,
     NULL,
-    CStdStubBuffer_Delegating_Connect,
-    CStdStubBuffer_Delegating_Disconnect,
+    CStdStubBuffer2_Connect,
+    CStdStubBuffer2_Disconnect,
     CStdStubBuffer_Invoke,
     CStdStubBuffer_IsIIDSupported,
-    CStdStubBuffer_Delegating_CountRefs,
+    CStdStubBuffer2_CountRefs,
     CStdStubBuffer_DebugServerQueryInterface,
     CStdStubBuffer_DebugServerRelease
 };
