@@ -654,7 +654,7 @@ static XcursorImage *create_xcursor_frame( HDC hdc, const ICONINFOEXW *iinfo, HA
     /* draw the cursor frame to a temporary buffer then copy it into the XcursorImage */
     memset( color_bits, 0x00, color_size );
     NtGdiSelectBitmap( hdc, hbmColor );
-    if (!NtUserDrawIconEx( hdc, 0, 0, icon, width, height, istep, NULL, DI_NORMAL ))
+    if (!NtUserDrawIconEx( hdc, 0, 0, icon, width, height, istep, NULL, DI_NORMAL, FALSE, NULL ))
     {
         TRACE("Could not draw frame %d (walk past end of frames).\n", istep);
         goto cleanup;
@@ -673,7 +673,7 @@ static XcursorImage *create_xcursor_frame( HDC hdc, const ICONINFOEXW *iinfo, HA
         /* draw the cursor mask to a temporary buffer */
         memset( mask_bits, 0xFF, mask_size );
         NtGdiSelectBitmap( hdc, hbmMask );
-        if (!NtUserDrawIconEx( hdc, 0, 0, icon, width, height, istep, NULL, DI_MASK ))
+        if (!NtUserDrawIconEx( hdc, 0, 0, icon, width, height, istep, NULL, DI_MASK, FALSE, NULL ))
         {
             ERR("Failed to draw frame mask %d.\n", istep);
             goto cleanup;
@@ -1546,7 +1546,7 @@ void move_resize_window( HWND hwnd, int dir, POINT pos )
             send_mouse_input( hwnd, root_to_virtual_screen( x, y ), MOUSEEVENTF_ABSOLUTE | flags,
                               button_up_data[button], NtGetTickCount(), NULL );
 
-        while (NtUserPeekMessage( &msg, 0, 0, 0, PM_REMOVE ))
+        while (NtUserPeekMessage( &msg, 0, 0, 0, PM_REMOVE, FALSE ))
         {
             if (!NtUserCallMsgFilter( &msg, MSGF_SIZE ))
             {

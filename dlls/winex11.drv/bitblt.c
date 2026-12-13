@@ -1930,7 +1930,7 @@ static struct window_surface *create_surface( HWND hwnd, Window window, const XV
             bitmap = desc.hBitmap;
             NtGdiDeleteObjectApp( desc.hDc );
         }
-        if (desc.hDeviceDc) NtUserReleaseDC( hwnd, desc.hDeviceDc );
+        if (desc.hDeviceDc) NtUserReleaseDC( desc.hDeviceDc );
     }
 
     if (!(window_surface = window_surface_create( &x11drv_surface_funcs, hwnd, rect, info, bitmap )))

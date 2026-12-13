@@ -1019,7 +1019,7 @@ BOOL WAYLAND_ClipCursor(const RECT *clip, BOOL reset)
 
     TRACE("clip=%s reset=%d\n", wine_dbgstr_rect(clip), reset);
 
-    NtUserGetCursorPos(&cursor_pos);
+    NtUserGetCursorPos(&cursor_pos, 1);
     hwnd = NtUserGetForegroundWindow();
 
     if (!(data = wayland_win_data_get(hwnd))) return FALSE;

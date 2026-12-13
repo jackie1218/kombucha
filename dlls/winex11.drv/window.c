@@ -2250,8 +2250,8 @@ static void move_window_bits( HWND hwnd, Window window, const struct window_rect
     code = X11DRV_END_EXPOSURES;
     NtGdiExtEscape( hdc_dst, NULL, 0, X11DRV_ESCAPE, sizeof(code), (LPSTR)&code, sizeof(rgn), (LPSTR)&rgn );
 
-    NtUserReleaseDC( hwnd, hdc_dst );
-    if (hdc_src != hdc_dst) NtUserReleaseDC( parent, hdc_src );
+    NtUserReleaseDC( hdc_dst );
+    if (hdc_src != hdc_dst) NtUserReleaseDC( hdc_src );
 
     if (rgn)
     {

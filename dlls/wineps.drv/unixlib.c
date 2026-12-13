@@ -1716,7 +1716,7 @@ static NTSTATUS open_dc(void *arg)
         output_str.Buffer = (WCHAR *)params->output;
     }
     params->hdc = NtGdiOpenDCW(&device_str, params->devmode, params->output ? &output_str : NULL,
-            WINE_GDI_DRIVER_VERSION, 0, (HANDLE)&psdrv_funcs, NULL, NULL);
+            WINE_GDI_DRIVER_VERSION, 0, 0, (HANDLE)&psdrv_funcs, NULL, NULL);
     return TRUE;
 }
 

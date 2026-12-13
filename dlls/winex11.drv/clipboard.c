@@ -566,7 +566,7 @@ static void *create_dib_from_bitmap( HBITMAP hBmp, size_t *size )
     hdc = NtUserGetDC( 0 );
     nLinesCopied = NtGdiGetDIBitsInternal( hdc, hBmp, 0, bmp.bmHeight,  ret + OffsetBits,
                                            (LPBITMAPINFO) pbmiHeader, 0, 0, 0 );
-    NtUserReleaseDC( 0, hdc );
+    NtUserReleaseDC( hdc );
 
     /* Cleanup if GetDIBits failed */
     if (nLinesCopied != bmp.bmHeight)
@@ -892,7 +892,7 @@ static void *import_image_bmp( Atom type, const void *data, size_t size, size_t 
             ret = create_dib_from_bitmap( hbmp, ret_size );
             NtGdiDeleteObjectApp( hbmp );
         }
-        NtUserReleaseDC(0, hdc);
+        NtUserReleaseDC(hdc);
     }
     return ret;
 }

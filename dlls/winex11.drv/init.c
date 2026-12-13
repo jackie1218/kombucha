@@ -215,7 +215,7 @@ static BOOL needs_client_window_clipping( HWND hwnd )
         if (ret == SIMPLEREGION && EqualRect( &rect, &client )) ret = 0;
         NtGdiDeleteObjectApp( region );
     }
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 
     return ret > 0;
 }
@@ -352,8 +352,8 @@ static void client_surface_update_offscreen( HWND hwnd, struct x11drv_client_sur
         RECT rect = surface->client.virtual_rect;
 
         OffsetRect( &rect, -rect.left, -rect.top );
-        surface->hdc_dst = NtGdiOpenDCW( &device_str, NULL, NULL, 0, TRUE, NULL, NULL, NULL );
-        surface->hdc_src = NtGdiOpenDCW( &device_str, NULL, NULL, 0, TRUE, NULL, NULL, NULL );
+        surface->hdc_dst = NtGdiOpenDCW( &device_str, NULL, NULL, 0, TRUE, 0, NULL, NULL, NULL );
+        surface->hdc_src = NtGdiOpenDCW( &device_str, NULL, NULL, 0, TRUE, 0, NULL, NULL, NULL );
         set_dc_drawable( surface->hdc_src, surface->window, &rect, IncludeInferiors );
 
 #ifdef SONAME_LIBXCOMPOSITE

@@ -733,7 +733,7 @@ BOOL WINAPI NotifyIME( HIMC himc, DWORD action, DWORD index, DWORD value )
             break;
         case IMC_SETOPENSTATUS:
             if (!ctx->fOpen) ImmNotifyIME( himc, NI_COMPOSITIONSTR, CPS_COMPLETE, 0 );
-            NtUserNotifyIMEStatus( ctx->hWnd, ctx->fOpen );
+            NtUserNotifyIMEStatus( ctx->hWnd, ctx->fOpen, ctx->fdwConversion );
             break;
         }
         break;

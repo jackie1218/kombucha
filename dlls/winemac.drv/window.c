@@ -2007,7 +2007,7 @@ void macdrv_window_drag_begin(HWND hwnd, const macdrv_event *event)
 
     while (loop)
     {
-        while (!NtUserPeekMessage(&msg, 0, 0, 0, PM_REMOVE))
+        while (!NtUserPeekMessage(&msg, 0, 0, 0, PM_REMOVE, FALSE))
         {
             DWORD result = NtUserMsgWaitForMultipleObjectsEx(1, &drag_event, INFINITE, QS_ALLINPUT,
                                                              MWMO_INPUTAVAILABLE);

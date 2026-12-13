@@ -681,7 +681,7 @@ static void release_all_keys(HWND hwnd)
         if (state[vkey] & 0x80)
         {
             UINT scan = NtUserMapVirtualKeyEx(vkey, MAPVK_VK_TO_VSC_EX,
-                                              keyboard_hkl);
+                                              keyboard_hkl, TRUE);
             input.ki.wVk = vkey;
             input.ki.wScan = scan & 0xff;
             input.ki.dwFlags = KEYEVENTF_KEYUP;

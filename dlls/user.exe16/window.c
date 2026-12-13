@@ -2003,7 +2003,7 @@ void WINAPI CalcChildScroll16( HWND16 hwnd, WORD scroll )
  */
 void WINAPI ScrollChildren16(HWND16 hwnd, UINT16 uMsg, WPARAM16 wParam, LPARAM lParam)
 {
-    ScrollChildren( WIN_Handle32(hwnd), uMsg, wParam, lParam );
+    ScrollChildren( WIN_Handle32(hwnd), uMsg, wParam );
 }
 
 
