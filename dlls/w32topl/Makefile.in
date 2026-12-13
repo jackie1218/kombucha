@@ -1,0 +1,8 @@
+MODULE    = w32topl.dll
+IMPORTLIB = w32topl
+
+SOURCES = \
+	graph.c \
+	schedule.c \
+	spanning_tree.c \
+	w32topl_main.c
