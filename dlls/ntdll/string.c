@@ -2099,3 +2099,63 @@ range:
     path[0] = 0;
     return ERANGE;
 }
+
+errno_t __cdecl NTDLL__strset_s( char *str, size_t size, int value )
+{
+    size_t i;
+
+    if (!str || !size) return EINVAL;
+    for (i = 0; i < size && str[i]; i++) str[i] = (char)value;
+    if (i == size)
+    {
+        str[0] = 0;
+        return EINVAL;
+    }
+    return 0;
+}
+
+errno_t __cdecl NTDLL__strnset_s( char *str, size_t size, int value, size_t count )
+{
+    size_t i;
+
+    if (!str && !size && !count) return 0;
+    if (!str || !size) return EINVAL;
+    for (i = 0; i < size && str[i] && i < count; i++) str[i] = (char)value;
+    while (i < size && str[i]) i++;
+    if (i == size)
+    {
+        str[0] = 0;
+        return EINVAL;
+    }
+    return 0;
+}
+
+int WINAPIV NTDLL_sscanf_s( const char *str, const char *format, ... )
+{
+    int ret;
+    va_list valist;
+
+    if (!str || !format) return -1;
+    va_start( valist, format );
+    ret = _vsscanf( str, format, valist );
+    va_end( valist );
+    return ret;
+}
+
+int WINAPIV NTDLL__snscanf_s( const char *str, size_t count, const char *format, ... )
+{
+    char *tmp;
+    int ret;
+    va_list valist;
+
+    if (!str || !format) return -1;
+    tmp = RtlAllocateHeap( GetProcessHeap(), 0, count + 1 );
+    if (!tmp) return -1;
+    memcpy( tmp, str, count );
+    tmp[count] = '\0';
+    va_start( valist, format );
+    ret = _vsscanf( tmp, format, valist );
+    va_end( valist );
+    RtlFreeHeap( GetProcessHeap(), 0, tmp );
+    return ret;
+}

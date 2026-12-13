@@ -24,11 +24,13 @@ SOURCES = \
 	exception.c \
 	feature.c \
 	handletable.c \
+	hashtable.c \
 	heap.c \
 	large_int.c \
 	loader.c \
 	locale.c \
 	math.c \
+	memutils.c \
 	misc.c \
 	path.c \
 	printf.c \
