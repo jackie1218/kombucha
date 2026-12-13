@@ -1,3 +1,7 @@
 MODULE = esent.dll
 
 EXTRADLLFLAGS = -Wb,--prefer-native
+
+SOURCES = \
+	esent_api.c \
+	esent_engine.c
