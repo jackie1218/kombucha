@@ -2089,7 +2089,7 @@ DWORD WINAPI PssWalkMarkerSeekToBeginning( HPSSWALK walk_marker )
 DWORD WINAPI PssWalkSnapshot( HPSS snapshot, PSS_WALK_INFORMATION_CLASS info_class,
                               HPSSWALK walk_marker, void *buffer, DWORD buffer_len )
 {
-    TRACE( "(%p, %u, %p, %p, %lu)\n", snapshot, info_class, walk_marker, buffer, buffer_len );
+    TRACE( "(%p, %lu, %p, %p, %lu)\n", snapshot, info_class, walk_marker, buffer, buffer_len );
     if (!snapshot || !walk_marker) return ERROR_INVALID_HANDLE;
     return ERROR_NO_MORE_ITEMS;
 }

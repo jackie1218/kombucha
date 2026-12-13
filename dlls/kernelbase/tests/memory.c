@@ -131,11 +131,11 @@ static void test_new_kernelbase_process_memory_apis(HMODULE hmod)
         err = pPssWalkMarkerSetPosition(marker, 42);
         ok(err == ERROR_SUCCESS, "SetPosition got %lu\n", err);
         err = pPssWalkMarkerGetPosition(marker, &pos);
-        ok(err == ERROR_SUCCESS && pos == 42, "GetPosition got %lu, pos %Ix\n", err, pos);
+        ok(err == ERROR_SUCCESS && pos == 42, "GetPosition got %lu, pos %lu\n", err, (unsigned long)pos);
         err = pPssWalkMarkerSeekToBeginning(marker);
         ok(err == ERROR_SUCCESS, "SeekToBeginning got %lu\n", err);
         err = pPssWalkMarkerGetPosition(marker, &pos);
-        ok(err == ERROR_SUCCESS && pos == 0, "GetPosition after seek got %lu, pos %Ix\n", err, pos);
+        ok(err == ERROR_SUCCESS && pos == 0, "GetPosition after seek got %lu, pos %lu\n", err, (unsigned long)pos);
         err = pPssWalkMarkerFree(marker);
         ok(err == ERROR_SUCCESS, "Free got %lu\n", err);
     }
