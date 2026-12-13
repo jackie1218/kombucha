@@ -7360,3 +7360,640 @@ BOOL WINAPI NtUserSuppressWindowDisplayChange( HWND hwnd, BOOL suppress )
     }
     return TRUE;
 }
+
+/*****************************************************************
+ *           NtDCompositionBoostCompositorClock (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionBoostCompositorClock( BOOL enable )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionCommitChannel (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionCommitChannel( HANDLE channel, ULONG *out_sync, BOOL *out_discarded, BOOL in_flag, HANDLE in_event, void *arg6, void *arg7, ULONG arg8 )
+{
+    if (out_sync) *out_sync = 0;
+    if (out_discarded) *out_discarded = FALSE;
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionCommitSynchronizationObject (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionCommitSynchronizationObject( HANDLE sync_obj )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionConfirmFrame (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionConfirmFrame( HANDLE conn, void *info )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionCreateChannel (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionCreateChannel( HANDLE *channel, SIZE_T *section_size, void **section_addr )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/*****************************************************************
+ *           NtDCompositionCreateConnection (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionCreateConnection( HANDLE channel, HANDLE *conn, ULONG flags )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/*****************************************************************
+ *           NtDCompositionCreateSharedResourceHandle (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionCreateSharedResourceHandle( void *attrs, HANDLE *handle )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/*****************************************************************
+ *           NtDCompositionCreateSynchronizationObject (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionCreateSynchronizationObject( HANDLE *sync_obj )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/*****************************************************************
+ *           NtDCompositionDestroyChannel (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionDestroyChannel( HANDLE channel )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionDestroyConnection (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionDestroyConnection( HANDLE conn )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionEnableMMCSS (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionEnableMMCSS( BOOL enable )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionGetFrameId (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionGetFrameId( DWORD type, ULONGLONG *frame_id )
+{
+    if (!frame_id) return STATUS_INVALID_PARAMETER;
+    *frame_id = 1;
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionGetFrameIdFromBatchId (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionGetFrameIdFromBatchId( HANDLE channel, ULONG batch_id, ULONGLONG *frame_id )
+{
+    if (frame_id) *frame_id = 1;
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionGetFrameStatistics (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionGetFrameStatistics( void *stats, void *arg2 )
+{
+    if (!stats) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionGetStatistics (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionGetStatistics( void *frame_id, void *stats, UINT target_max, void *targets, UINT *target_count )
+{
+    if (target_count) *target_count = 0;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/*****************************************************************
+ *           NtDCompositionGetTargetStatistics (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionGetTargetStatistics( void *frame_id, void *target_id, void *stats )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+/*****************************************************************
+ *           NtDCompositionProcessChannelBatchBuffer (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionProcessChannelBatchBuffer( HANDLE channel, DWORD start_offset, DWORD *out_flag1, DWORD *out_flag2 )
+{
+    if (out_flag1) *out_flag1 = 0;
+    if (out_flag2) *out_flag2 = 0;
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionReleaseAllResources (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionReleaseAllResources( HANDLE channel, BOOL *out_flag )
+{
+    if (out_flag) *out_flag = FALSE;
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionSetChannelCommitCompletionEvent (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionSetChannelCommitCompletionEvent( HANDLE channel, ULONG batch_id, HANDLE event )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionSynchronize (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionSynchronize( HANDLE channel, void *arg2 )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionTelemetrySetApplicationId (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionTelemetrySetApplicationId( HANDLE channel, void *app_id, ULONG size )
+{
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtDCompositionWaitForCompositorClock (win32u.@)
+ */
+NTSTATUS WINAPI NtDCompositionWaitForCompositorClock( UINT count, const HANDLE *handles, DWORD timeout )
+{
+    return STATUS_WAIT_0;
+}
+
+/*****************************************************************
+ *           NtUserGetDpiForCurrentProcess (win32u.@)
+ */
+UINT WINAPI NtUserGetDpiForCurrentProcess( void )
+{
+    return NtUserGetSystemDpiForProcess( 0 );
+}
+
+/*****************************************************************
+ *           NtUserGetCurrentDpiInfoForWindow (win32u.@)
+ */
+BOOL WINAPI NtUserGetCurrentDpiInfoForWindow( HWND hwnd, void *info )
+{
+    if (!info)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    memset( info, 0, 96 );
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserEnableNonClientDpiScaling (win32u.@)
+ */
+BOOL WINAPI NtUserEnableNonClientDpiScaling( HWND hwnd )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserIsNonClientDpiScalingEnabled (win32u.@)
+ */
+BOOL WINAPI NtUserIsNonClientDpiScalingEnabled( HWND hwnd )
+{
+    return is_window( hwnd );
+}
+
+/*****************************************************************
+ *           NtUserEnableChildWindowDpiMessage (win32u.@)
+ */
+BOOL WINAPI NtUserEnableChildWindowDpiMessage( HWND hwnd, BOOL enable )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserEnableWindowGDIScaledDpiMessage (win32u.@)
+ */
+BOOL WINAPI NtUserEnableWindowGDIScaledDpiMessage( HWND hwnd, BOOL enable )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserDeferWindowDpiChanges (win32u.@)
+ */
+BOOL WINAPI NtUserDeferWindowDpiChanges( HWND hwnd )
+{
+    return is_window( hwnd );
+}
+
+/*****************************************************************
+ *           NtUserEnsureDpiDepSysMetCacheForPlateau (win32u.@)
+ */
+BOOL WINAPI NtUserEnsureDpiDepSysMetCacheForPlateau( UINT dpi )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserEnsureDpiMetricsForDpi (win32u.@)
+ */
+BOOL WINAPI NtUserEnsureDpiMetricsForDpi( UINT dpi )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserEnsureDpiServerInfoForDpi (win32u.@)
+ */
+BOOL WINAPI NtUserEnsureDpiServerInfoForDpi( UINT dpi )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserEnsureOemBitmapInfoForDpi (win32u.@)
+ */
+BOOL WINAPI NtUserEnsureOemBitmapInfoForDpi( UINT dpi )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetActiveProcessesDpis (win32u.@)
+ */
+UINT WINAPI NtUserGetActiveProcessesDpis( void )
+{
+    return 1;
+}
+
+/*****************************************************************
+ *           NtUserGetAutoRotationState (win32u.@)
+ */
+BOOL WINAPI NtUserGetAutoRotationState( AR_STATE *state )
+{
+    if (!state)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *state = AR_NOSENSOR;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetDisplayAutoRotationPreferences (win32u.@)
+ */
+BOOL WINAPI NtUserGetDisplayAutoRotationPreferences( ORIENTATION_PREFERENCE *pref )
+{
+    if (!pref)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *pref = ORIENTATION_PREFERENCE_NONE;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetDisplayAutoRotationPreferencesByProcessId (win32u.@)
+ */
+BOOL WINAPI NtUserGetDisplayAutoRotationPreferencesByProcessId( DWORD pid, ORIENTATION_PREFERENCE *pref, BOOL *supported )
+{
+    if (pref) *pref = ORIENTATION_PREFERENCE_NONE;
+    if (supported) *supported = FALSE;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetRequiredCursorSizes (win32u.@)
+ */
+BOOL WINAPI NtUserGetRequiredCursorSizes( UINT dpi, SIZE *size )
+{
+    if (size)
+    {
+        size->cx = 32;
+        size->cy = 32;
+    }
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserAllowSetForegroundWindow (win32u.@)
+ */
+BOOL WINAPI NtUserAllowSetForegroundWindow( DWORD pid )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserBlockInput (win32u.@)
+ */
+BOOL WINAPI NtUserBlockInput( BOOL block )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserChangeWindowMessageFilter (win32u.@)
+ */
+BOOL WINAPI NtUserChangeWindowMessageFilter( UINT msg, DWORD flag )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserChangeWindowMessageFilterEx (win32u.@)
+ */
+BOOL WINAPI NtUserChangeWindowMessageFilterEx( HWND hwnd, UINT msg, DWORD action, CHANGEFILTERSTRUCT *info )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (info && info->cbSize >= sizeof(*info))
+        info->ExtStatus = MSGFLTINFO_NONE;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserAutoPromoteMouseInPointer (win32u.@)
+ */
+BOOL WINAPI NtUserAutoPromoteMouseInPointer( BOOL enable )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserIsMouseInputEnabled (win32u.@)
+ */
+BOOL WINAPI NtUserIsMouseInputEnabled( void )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserIsTouchWindow (win32u.@)
+ */
+BOOL WINAPI NtUserIsTouchWindow( HWND hwnd, ULONG *flags )
+{
+    if (flags) *flags = 0;
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserDiscardPointerFrameMessages (win32u.@)
+ */
+BOOL WINAPI NtUserDiscardPointerFrameMessages( UINT32 pointer_id )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerDevices (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerDevices( UINT32 *count, void *devices )
+{
+    if (!count)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *count = 0;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerDevice (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerDevice( HANDLE device, void *info )
+{
+    RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerDeviceCursors (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerDeviceCursors( HANDLE device, UINT32 *count, void *cursors )
+{
+    RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerDeviceProperties (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerDeviceProperties( HANDLE device, UINT32 *count, void *props )
+{
+    RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerDeviceOrientation (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerDeviceOrientation( HANDLE device, DWORD *orientation )
+{
+    RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerInputTransform (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerInputTransform( UINT32 count, void *transforms, void *arg3 )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetGestureConfig (win32u.@)
+ */
+BOOL WINAPI NtUserGetGestureConfig( HWND hwnd, DWORD reserved, DWORD flags, UINT *count, void *config, UINT size )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetGestureInfo (win32u.@)
+ */
+BOOL WINAPI NtUserGetGestureInfo( HANDLE handle, void *info )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetTouchInputInfo (win32u.@)
+ */
+BOOL WINAPI NtUserGetTouchInputInfo( HANDLE handle, UINT count, void *inputs, INT size )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserEnableMouseInPointerForWindow (win32u.@)
+ */
+BOOL WINAPI NtUserEnableMouseInPointerForWindow( HWND hwnd, BOOL enable )
+{
+    return is_window( hwnd );
+}
+
+/*****************************************************************
+ *           NtUserEnableMouseInputForCursorSuppression (win32u.@)
+ */
+BOOL WINAPI NtUserEnableMouseInputForCursorSuppression( BOOL enable )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserDisableProcessWindowFiltering (win32u.@)
+ */
+BOOL WINAPI NtUserDisableProcessWindowFiltering( void )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserDisableProcessWindowsGhosting (win32u.@)
+ */
+BOOL WINAPI NtUserDisableProcessWindowsGhosting( void )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserDeregisterShellHookWindow (win32u.@)
+ */
+BOOL WINAPI NtUserDeregisterShellHookWindow( HWND hwnd )
+{
+    return is_window( hwnd );
+}
+
+/*****************************************************************
+ *           NtUserDwmWindowNotificationsEnabled (win32u.@)
+ */
+BOOL WINAPI NtUserDwmWindowNotificationsEnabled( HWND hwnd )
+{
+    return is_window( hwnd );
+}
+
+/*****************************************************************
+ *           NtUserCreateDCompositionHwndTarget (win32u.@)
+ */
+BOOL WINAPI NtUserCreateDCompositionHwndTarget( HWND hwnd, BOOL topmost, HANDLE *target )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (target) *target = 0;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserDestroyDCompositionHwndTarget (win32u.@)
+ */
+BOOL WINAPI NtUserDestroyDCompositionHwndTarget( HWND hwnd, BOOL topmost )
+{
+    return is_window( hwnd );
+}
+
+/*****************************************************************
+ *           NtUserGetClipboardMetadata (win32u.@)
+ */
+BOOL WINAPI NtUserGetClipboardMetadata( UINT format, void *metadata )
+{
+    RtlSetLastWin32Error( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetWindowThreadProcessId (win32u.@)
+ */
+DWORD WINAPI NtUserGetWindowThreadProcessId( HWND hwnd, DWORD *pid )
+{
+    return NtUserGetWindowThread( hwnd, pid );
+}
+
+/*****************************************************************
+ *           NtUserGetMenuIndex (win32u.@)
+ */
+INT WINAPI NtUserGetMenuIndex( HMENU menu, HMENU sub )
+{
+    return -1;
+}
+
+/*****************************************************************
+ *           NtUserClearForeground (win32u.@)
+ */
+BOOL WINAPI NtUserClearForeground( void )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserCreateEmptyCursorObject (win32u.@)
+ */
+HCURSOR WINAPI NtUserCreateEmptyCursorObject( BOOL arg )
+{
+    return 0;
+}
+
+/*****************************************************************
+ *           NtUserCheckProcessSession (win32u.@)
+ */
+NTSTATUS WINAPI NtUserCheckProcessSession( DWORD pid )
+{
+    return STATUS_SUCCESS;
+}
+

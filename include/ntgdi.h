@@ -572,6 +572,17 @@ W32KAPI HBITMAP  WINAPI NtGdiClearBitmapAttributes( HBITMAP bitmap, DWORD flags 
 W32KAPI HBRUSH   WINAPI NtGdiClearBrushAttributes( HBRUSH brush, DWORD flags );
 W32KAPI HBITMAP  WINAPI NtGdiSetBitmapAttributes( HBITMAP bitmap, DWORD flags );
 W32KAPI HBRUSH   WINAPI NtGdiSetBrushAttributes( HBRUSH brush, DWORD flags );
+W32KAPI UINT     WINAPI NtGdiGetBitmapDpiScaleValue( HBITMAP bitmap );
+W32KAPI UINT     WINAPI NtGdiGetDCDpiScaleValue( HDC hdc );
+W32KAPI NTSTATUS WINAPI NtGdiGetCurrentDpiInfo( HMONITOR monitor, void *info );
+W32KAPI BOOL     WINAPI NtGdiEnsureDpiDepDefaultGuiFontForPlateau( UINT dpi );
+W32KAPI BOOL     WINAPI NtGdiScaleRgn( HDC hdc, HRGN hrgn );
+W32KAPI BOOL     WINAPI NtGdiScaleValues( HDC hdc, LONG *values, UINT count );
+W32KAPI BOOL     WINAPI NtGdiAddInitialFonts( void );
+W32KAPI UINT     WINAPI NtGdiGetEmbedFonts( void );
+W32KAPI ULONG    WINAPI NtGdiGetPublicFontTableChangeCookie( void );
+W32KAPI DWORD    WINAPI NtGdiQueryFontAssocInfo( HDC hdc );
+W32KAPI DWORD    WINAPI NtGdiSetFontEnumeration( DWORD flags );
 
 /* Wine extensions */
 W32KAPI const struct vulkan_funcs *__wine_get_vulkan_driver( UINT version );

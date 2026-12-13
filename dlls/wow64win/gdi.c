@@ -3095,3 +3095,71 @@ NTSTATUS WINAPI wow64_NtGdiSetBrushAttributes( UINT *args )
 
     return HandleToUlong( NtGdiSetBrushAttributes( brush, flags ));
 }
+
+NTSTATUS WINAPI wow64_NtGdiGetBitmapDpiScaleValue( UINT *args )
+{
+    HBITMAP bitmap = get_handle( &args );
+    return NtGdiGetBitmapDpiScaleValue( bitmap );
+}
+
+NTSTATUS WINAPI wow64_NtGdiGetDCDpiScaleValue( UINT *args )
+{
+    HDC hdc = get_handle( &args );
+    return NtGdiGetDCDpiScaleValue( hdc );
+}
+
+NTSTATUS WINAPI wow64_NtGdiGetCurrentDpiInfo( UINT *args )
+{
+    HMONITOR monitor = get_handle( &args );
+    void *info = get_ptr( &args );
+    return NtGdiGetCurrentDpiInfo( monitor, info );
+}
+
+NTSTATUS WINAPI wow64_NtGdiEnsureDpiDepDefaultGuiFontForPlateau( UINT *args )
+{
+    UINT dpi = get_ulong( &args );
+    return NtGdiEnsureDpiDepDefaultGuiFontForPlateau( dpi );
+}
+
+NTSTATUS WINAPI wow64_NtGdiScaleRgn( UINT *args )
+{
+    HDC hdc = get_handle( &args );
+    HRGN hrgn = get_handle( &args );
+    return NtGdiScaleRgn( hdc, hrgn );
+}
+
+NTSTATUS WINAPI wow64_NtGdiScaleValues( UINT *args )
+{
+    HDC hdc = get_handle( &args );
+    LONG *values = get_ptr( &args );
+    UINT count = get_ulong( &args );
+    return NtGdiScaleValues( hdc, values, count );
+}
+
+NTSTATUS WINAPI wow64_NtGdiAddInitialFonts( UINT *args )
+{
+    return NtGdiAddInitialFonts();
+}
+
+NTSTATUS WINAPI wow64_NtGdiGetEmbedFonts( UINT *args )
+{
+    return NtGdiGetEmbedFonts();
+}
+
+NTSTATUS WINAPI wow64_NtGdiGetPublicFontTableChangeCookie( UINT *args )
+{
+    return NtGdiGetPublicFontTableChangeCookie();
+}
+
+NTSTATUS WINAPI wow64_NtGdiQueryFontAssocInfo( UINT *args )
+{
+    HDC hdc = get_handle( &args );
+    return NtGdiQueryFontAssocInfo( hdc );
+}
+
+NTSTATUS WINAPI wow64_NtGdiSetFontEnumeration( UINT *args )
+{
+    DWORD flags = get_ulong( &args );
+    return NtGdiSetFontEnumeration( flags );
+}
+

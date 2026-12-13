@@ -7060,3 +7060,94 @@ BOOL WINAPI NtGdiAnyLinkedFonts(void)
 {
     return FALSE;
 }
+
+/*****************************************************************
+ *           NtGdiGetBitmapDpiScaleValue (win32u.@)
+ */
+UINT WINAPI NtGdiGetBitmapDpiScaleValue( HBITMAP bitmap )
+{
+    return 1;
+}
+
+/*****************************************************************
+ *           NtGdiGetDCDpiScaleValue (win32u.@)
+ */
+UINT WINAPI NtGdiGetDCDpiScaleValue( HDC hdc )
+{
+    return 1;
+}
+
+/*****************************************************************
+ *           NtGdiGetCurrentDpiInfo (win32u.@)
+ */
+NTSTATUS WINAPI NtGdiGetCurrentDpiInfo( HMONITOR monitor, void *info )
+{
+    if (!info) return STATUS_INVALID_PARAMETER;
+    memset( info, 0, 96 );
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtGdiEnsureDpiDepDefaultGuiFontForPlateau (win32u.@)
+ */
+BOOL WINAPI NtGdiEnsureDpiDepDefaultGuiFontForPlateau( UINT dpi )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtGdiScaleRgn (win32u.@)
+ */
+BOOL WINAPI NtGdiScaleRgn( HDC hdc, HRGN hrgn )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtGdiScaleValues (win32u.@)
+ */
+BOOL WINAPI NtGdiScaleValues( HDC hdc, LONG *values, UINT count )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtGdiAddInitialFonts (win32u.@)
+ */
+BOOL WINAPI NtGdiAddInitialFonts( void )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtGdiGetEmbedFonts (win32u.@)
+ */
+UINT WINAPI NtGdiGetEmbedFonts( void )
+{
+    return 0;
+}
+
+/*****************************************************************
+ *           NtGdiGetPublicFontTableChangeCookie (win32u.@)
+ */
+ULONG WINAPI NtGdiGetPublicFontTableChangeCookie( void )
+{
+    return 1;
+}
+
+/*****************************************************************
+ *           NtGdiQueryFontAssocInfo (win32u.@)
+ */
+DWORD WINAPI NtGdiQueryFontAssocInfo( HDC hdc )
+{
+    return 0;
+}
+
+/*****************************************************************
+ *           NtGdiSetFontEnumeration (win32u.@)
+ */
+DWORD WINAPI NtGdiSetFontEnumeration( DWORD flags )
+{
+    return 0;
+}
+
