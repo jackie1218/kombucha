@@ -1,3 +1,4 @@
+@ stdcall -private DllMain(long long ptr)
 @ stdcall XInputGetCapabilities(long long ptr)
 @ stdcall XInputGetDSoundAudioDeviceGuids(long ptr ptr)
 @ stdcall XInputSetState(long ptr)

@@ -4,12 +4,12 @@
 4 stub WUCheckForUpdatesAtShutdown
 5 stub WUAutoUpdateAtShutdown
 
-@ stub GeneralizeForImaging
+@ stdcall GeneralizeForImaging()
 @ stub GetEngineStatusInfo
 @ stub RegisterServiceVersion
 @ stub ServiceHandler
 @ stub ServiceMain
-@ stub WUServiceMain
+@ stdcall WUServiceMain(long ptr)
 @ stub DllInstall
 @ stdcall -private DllMain(long long ptr)
 @ stdcall -private DllRegisterServer()

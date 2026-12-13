@@ -1,5 +1,5 @@
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
-@ stub DllGetActivationFactoryPerceptionStub
+@ stdcall -private DllGetActivationFactoryPerceptionStub(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
-@ stub GetProxyDllInfo
+@ stdcall -private GetProxyDllInfo(ptr ptr)

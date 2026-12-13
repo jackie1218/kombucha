@@ -1,1 +1,1 @@
-@ stub SendSAS
+@ stdcall SendSAS(long)

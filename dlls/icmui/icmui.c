@@ -27,6 +27,18 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(icmui);
 
+BOOL WINAPI SetupColorMatchingA( COLORMATCHSETUPA *cms )
+{
+    FIXME( "cms %p - stub!\n", cms );
+    if (!cms || cms->dwSize != sizeof(*cms))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    SetLastError( ERROR_INVALID_PARAMETER );
+    return FALSE;
+}
+
 BOOL WINAPI SetupColorMatchingW( COLORMATCHSETUPW *cms )
 {
     FIXME( "cms %p - stub!\n", cms );

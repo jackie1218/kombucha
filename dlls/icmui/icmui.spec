@@ -1,2 +1,2 @@
-@ stub SetupColorMatchingA
+@ stdcall SetupColorMatchingA(ptr)
 @ stdcall SetupColorMatchingW(ptr)

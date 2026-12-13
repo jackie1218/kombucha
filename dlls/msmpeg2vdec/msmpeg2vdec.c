@@ -25,6 +25,42 @@
 WINE_DEFAULT_DEBUG_CHANNEL(dmo);
 
 /***********************************************************************
+ *              GetH264DecoderFunctionTable (msmpeg2vdec.@)
+ */
+HRESULT WINAPI GetH264DecoderFunctionTable(void *table)
+{
+    FIXME("table %p stub.\n", table);
+    if (!table)
+        return E_POINTER;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CVIDEOfilter_GetSurface(void *this, int index, BYTE *surface, LONG size)
+{
+    FIXME("this %p, index %d, surface %p, size %ld stub.\n", this, index, surface, size);
+    if (!this || !surface)
+        return E_POINTER;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CVIDEOfilter_GetSurfaceSize(void *this, int index, LONG *size)
+{
+    FIXME("this %p, index %d, size %p stub.\n", this, index, size);
+    if (!this || !size)
+        return E_POINTER;
+    *size = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CVIDEOfilter_LoadSurface(void *this, int index, BYTE *surface, ULONG size)
+{
+    FIXME("this %p, index %d, surface %p, size %lu stub.\n", this, index, surface, size);
+    if (!this || !surface)
+        return E_POINTER;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
  *              DllGetClassObject (msmpeg2vdec.@)
  */
 HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **out)
