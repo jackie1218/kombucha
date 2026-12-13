@@ -2641,6 +2641,412 @@ HRESULT WINAPI GetDispatcherQueueForCurrentThread( PDISPATCHERQUEUE *dispatcher_
     return S_OK;
 }
 
+#define MSG_TAG_MASK           0xe0000000u
+#define MSG_LEN_MASK           0x1fffffffu
+#define MSG_TAG_SHARED_STRING  0x40000000u
+#define MSG_TAG_SHARED_BLOB    0x60000000u
+#define MSG_TAG_STACK_STRING   0x80000000u
+#define MSG_TAG_STACK_BLOB     0xa0000000u
+
+struct msg_shared_buffer
+{
+    UINT32 header;
+    LONG refcount;
+    union
+    {
+        BYTE bytes[1];
+        WCHAR chars[1];
+    } data;
+};
+
+struct msg_stack_buffer
+{
+    UINT32 header;
+    const void *data;
+};
+
+HRESULT WINAPI MsgBlobCreateShared( const void *data, INT32 size, void **out )
+{
+    struct msg_shared_buffer *buf;
+    SIZE_T alloc_size;
+
+    TRACE( "data %p, size %d, out %p.\n", data, size, out );
+
+    if (!out || size > (INT32)MSG_LEN_MASK) return E_INVALIDARG;
+    if (size < 0)
+    {
+        if (data) return E_INVALIDARG;
+        *out = NULL;
+        return S_OK;
+    }
+
+    alloc_size = (size > 0) ? (SIZE_T)size + 11 : 12;
+    if (!(buf = HeapAlloc( GetProcessHeap(), 0, alloc_size ))) return E_OUTOFMEMORY;
+
+    buf->header = (UINT32)size | MSG_TAG_SHARED_BLOB;
+    buf->refcount = 1;
+    if (data && size > 0)
+        memcpy( buf->data.bytes, data, (SIZE_T)size );
+    else
+        buf->data.bytes[0] = 0;
+
+    *out = buf;
+    return S_OK;
+}
+
+HRESULT WINAPI MsgBlobCreateStack( const void *data, INT32 size, void *storage, void **out )
+{
+    struct msg_stack_buffer *buf = storage;
+
+    TRACE( "data %p, size %d, storage %p, out %p.\n", data, size, storage, out );
+
+    if (!storage || !out || size > (INT32)MSG_LEN_MASK) return E_INVALIDARG;
+    if (!data)
+    {
+        if (size > 0) return E_INVALIDARG;
+        buf->header = 0;
+        *out = NULL;
+        return S_OK;
+    }
+    if (size < 0) return E_INVALIDARG;
+
+    buf->header = (UINT32)size | MSG_TAG_STACK_BLOB;
+    buf->data = data;
+    *out = buf;
+    return S_OK;
+}
+
+HRESULT WINAPI MsgStringCreateShared( const WCHAR *str, INT32 len, void **out )
+{
+    struct msg_shared_buffer *buf;
+    SIZE_T actual_len;
+
+    TRACE( "str %s, len %d, out %p.\n", debugstr_w(str), len, out );
+
+    if (!out || len > (INT32)MSG_LEN_MASK) return E_INVALIDARG;
+    if (!str)
+    {
+        if (len < 0)
+        {
+            *out = NULL;
+            return S_OK;
+        }
+        actual_len = (SIZE_T)len;
+    }
+    else if (len < 0)
+    {
+        actual_len = wcslen( str );
+        if (actual_len > MSG_LEN_MASK) return E_INVALIDARG;
+    }
+    else
+    {
+        if (str[len] != 0) return E_INVALIDARG;
+        actual_len = (SIZE_T)len;
+    }
+
+    if (!(buf = HeapAlloc( GetProcessHeap(), 0, actual_len * sizeof(WCHAR) + 12 )))
+        return E_OUTOFMEMORY;
+
+    buf->header = (UINT32)actual_len | MSG_TAG_SHARED_STRING;
+    buf->refcount = 1;
+    if (str && actual_len > 0)
+        memcpy( buf->data.chars, str, actual_len * sizeof(WCHAR) );
+    else
+        buf->data.chars[0] = 0;
+    buf->data.chars[actual_len] = 0;
+
+    *out = buf;
+    return S_OK;
+}
+
+HRESULT WINAPI MsgStringCreateStack( const WCHAR *str, INT32 len, void *storage, void **out )
+{
+    struct msg_stack_buffer *buf = storage;
+    SIZE_T actual_len;
+
+    TRACE( "str %s, len %d, storage %p, out %p.\n", debugstr_w(str), len, storage, out );
+
+    if (!storage || !out || len > (INT32)MSG_LEN_MASK) return E_INVALIDARG;
+    if (!str)
+    {
+        if (len > 0) return E_INVALIDARG;
+        buf->header = 0;
+        *out = NULL;
+        return S_OK;
+    }
+    if (len < 0)
+    {
+        actual_len = wcslen( str );
+        if (actual_len > MSG_LEN_MASK) return E_INVALIDARG;
+    }
+    else
+    {
+        if (str[len] != 0) return E_INVALIDARG;
+        actual_len = (SIZE_T)len;
+    }
+
+    buf->header = (UINT32)actual_len | MSG_TAG_STACK_STRING;
+    buf->data = str;
+    *out = buf;
+    return S_OK;
+}
+
+HRESULT WINAPI MsgBufferShare( void *msg, void **out )
+{
+    UINT32 header, tag, len;
+
+    TRACE( "msg %p, out %p.\n", msg, out );
+
+    if (!out) return E_INVALIDARG;
+    if (!msg)
+    {
+        *out = NULL;
+        return S_OK;
+    }
+
+    header = *(const UINT32 *)msg;
+    tag = header & MSG_TAG_MASK;
+    len = header & MSG_LEN_MASK;
+
+    if (tag == MSG_TAG_SHARED_STRING || tag == MSG_TAG_SHARED_BLOB)
+    {
+        struct msg_shared_buffer *shared = msg;
+        InterlockedIncrement( &shared->refcount );
+        *out = msg;
+        return S_OK;
+    }
+    if (tag == MSG_TAG_STACK_STRING)
+    {
+        const struct msg_stack_buffer *stack = msg;
+        return MsgStringCreateShared( stack->data, (INT32)len, out );
+    }
+    if (tag == MSG_TAG_STACK_BLOB)
+    {
+        const struct msg_stack_buffer *stack = msg;
+        return MsgBlobCreateShared( stack->data, (INT32)len, out );
+    }
+
+    return E_INVALIDARG;
+}
+
+void WINAPI MsgRelease( void *msg )
+{
+    UINT32 tag;
+
+    TRACE( "msg %p.\n", msg );
+
+    if (!msg) return;
+
+    tag = (*(const UINT32 *)msg) & MSG_TAG_MASK;
+    if (tag == MSG_TAG_STACK_STRING || tag == MSG_TAG_STACK_BLOB)
+    {
+        *(UINT32 *)msg = 0;
+    }
+    else if (tag == MSG_TAG_SHARED_STRING || tag == MSG_TAG_SHARED_BLOB)
+    {
+        struct msg_shared_buffer *shared = msg;
+        if (!InterlockedDecrement( &shared->refcount ))
+        {
+            shared->header = 0;
+            HeapFree( GetProcessHeap(), 0, shared );
+        }
+    }
+}
+
+HRESULT CDECL CoreUICallComputeMaximumMessageSize( void *host, const void * const *descs,
+        UINT32 count, void *arg4, void *arg5, void *arg6, UINT32 *out_size )
+{
+    FIXME( "host %p, descs %p, count %u, out_size %p stub.\n", host, descs, count, out_size );
+
+    if (!host || !descs || !out_size) return E_INVALIDARG;
+    *out_size = 0;
+    if (!count) return S_OK;
+
+    return E_NOTIMPL;
+}
+
+HRESULT CDECL CoreUICallCreateConversationHost( void *endpoint, void *conversation,
+        void **out_host, void **out_unk )
+{
+    FIXME( "endpoint %p, conversation %p, out_host %p, out_unk %p stub.\n",
+           endpoint, conversation, out_host, out_unk );
+
+    if (!endpoint || !conversation || (!out_host && !out_unk)) return E_POINTER;
+    if (out_host) *out_host = NULL;
+    if (out_unk) *out_unk = NULL;
+
+    return E_NOTIMPL;
+}
+
+HRESULT CDECL CoreUICallCreateEndpointHostWithSendPriority( void *endpoint, UINT32 priority,
+        void **out_host, void **out_unk )
+{
+    FIXME( "endpoint %p, priority %u, out_host %p, out_unk %p stub.\n",
+           endpoint, priority, out_host, out_unk );
+
+    if (!endpoint || (!out_host && !out_unk)) return E_POINTER;
+    if (out_host) *out_host = NULL;
+    if (out_unk) *out_unk = NULL;
+
+    return E_NOTIMPL;
+}
+
+HRESULT CDECL CoreUICallCreateEndpointHost( void *endpoint, void **out_host, void **out_unk )
+{
+    return CoreUICallCreateEndpointHostWithSendPriority( endpoint, 3, out_host, out_unk );
+}
+
+HRESULT CDECL CoreUICallGetAddressOfParameterInBuffer( const void *buffer, UINT32 buffer_size,
+        UINT32 param_index, const void **out_addr )
+{
+    const BYTE *base = buffer;
+    UINT32 offset = 8, i;
+
+    TRACE( "buffer %p, buffer_size %u, param_index %u, out_addr %p.\n",
+           buffer, buffer_size, param_index, out_addr );
+
+    if (!buffer || !out_addr || buffer_size < 8) return E_INVALIDARG;
+
+    for (i = 0; i <= param_index; i++)
+    {
+        UINT32 param_len, aligned;
+
+        if (offset > buffer_size || buffer_size - offset < 4) return E_INVALIDARG;
+        param_len = *(const UINT32 *)(base + offset);
+        if (param_len > 0xfffffffcu) return E_INVALIDARG;
+        aligned = (param_len + 3u) & ~3u;
+
+        if (i == param_index)
+        {
+            if (aligned > buffer_size - offset - 4) return E_INVALIDARG;
+            *out_addr = base + offset + 4;
+            return S_OK;
+        }
+
+        if (aligned + 4u > buffer_size - offset) return E_INVALIDARG;
+        offset += 4u + aligned;
+    }
+
+    return E_INVALIDARG;
+}
+
+HRESULT CDECL CoreUICallReceive( void *host, const void *desc, UINT32 arg3, UINT32 arg4,
+        void *context, void *arg6, void *arg7 )
+{
+    FIXME( "host %p, desc %p, arg3 %u, arg4 %u, context %p stub.\n",
+           host, desc, arg3, arg4, context );
+
+    if (!host || !desc) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT CDECL CoreUICallSendVaList( void *host, void *arg2, UINT32 arg3, UINT32 arg4,
+        UINT32 arg5, const void *desc, va_list args )
+{
+    FIXME( "host %p, arg2 %p, arg3 %u, arg4 %u, arg5 %u, desc %p stub.\n",
+           host, arg2, arg3, arg4, arg5, desc );
+
+    if (!host || !desc) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPIV CoreUICallSend( void *host, void *arg2, UINT32 arg3, UINT32 arg4,
+        UINT32 arg5, const void *desc, ... )
+{
+    va_list args;
+    HRESULT hr;
+
+    va_start( args, desc );
+    hr = CoreUICallSendVaList( host, arg2, arg3, arg4, arg5, desc, args );
+    va_end( args );
+    return hr;
+}
+
+HRESULT WINAPI CoreUIConfigureTestHost( void )
+{
+    TRACE( "().\n" );
+    return S_OK;
+}
+
+HRESULT WINAPI CoreUIConfigureUserIntegration( BOOL enable )
+{
+    TRACE( "enable %d.\n", enable );
+    return S_OK;
+}
+
+HRESULT WINAPI CoreUICreateEx( UINT32 flags, void **out )
+{
+    FIXME( "flags %#x, out %p stub.\n", flags, out );
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+
+    if ((flags & ~7u) || ((flags & 6u) == 6u)) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CoreUICreate( void **out )
+{
+    return CoreUICreateEx( 0, out );
+}
+
+HRESULT WINAPI CoreUICreateAnonymousStream( void **stream )
+{
+    FIXME( "stream %p stub.\n", stream );
+
+    if (!stream) return E_POINTER;
+    *stream = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CoreUIInitializeTestService( UINT32 mode, void *arg2, void *arg3 )
+{
+    FIXME( "mode %u, arg2 %p, arg3 %p stub.\n", mode, arg2, arg3 );
+
+    if (mode != 1 && mode != 2 && mode != 3) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI CoreUIOpenExisting( void **out )
+{
+    TRACE( "out %p.\n", out );
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return S_OK;
+}
+
+HRESULT WINAPI CoreUIRouteToTestRegistrar( void *arg1, const GUID *guid )
+{
+    FIXME( "arg1 %p, guid %s stub.\n", arg1, debugstr_guid(guid) );
+    return S_OK;
+}
+
+HRESULT WINAPI CoreUIUninitializeTestService( void )
+{
+    TRACE( "().\n" );
+    return S_OK;
+}
+
+HRESULT WINAPI DllGetClassObject( REFCLSID rclsid, REFIID riid, void **ppv )
+{
+    FIXME( "rclsid %s, riid %s, ppv %p.\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv );
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+void WINAPI ServiceMain( DWORD argc, WCHAR **argv )
+{
+    FIXME( "argc %lu, argv %p stub.\n", argc, argv );
+}
+
+void WINAPI SvchostPushServiceGlobals( void *globals )
+{
+    TRACE( "globals %p.\n", globals );
+}
+
 BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
 {
     switch (reason)
