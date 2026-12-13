@@ -1,0 +1,8 @@
+1 stdcall GetTranscodeComponentCreator(ptr)
+2 stdcall MFCreateSmartRemuxEngine(ptr ptr ptr)
+3 stdcall MFCreateTranscodeEngine(ptr ptr ptr)
+4 stdcall MFCreateTranscodeProfile(ptr) mftranscode_MFCreateTranscodeProfile
+5 stdcall MFCreateTranscodeSinkActivate(ptr) mftranscode_MFCreateTranscodeSinkActivate
+6 stdcall MFCreateTranscodeTopology(ptr wstr ptr ptr) mftranscode_MFCreateTranscodeTopology
+7 stdcall MFCreateTranscodeTopologyFromByteStream(ptr ptr ptr ptr) mftranscode_MFCreateTranscodeTopologyFromByteStream
+8 stdcall MFTranscodeGetAudioOutputAvailableTypes(ptr long ptr ptr) mftranscode_MFTranscodeGetAudioOutputAvailableTypes

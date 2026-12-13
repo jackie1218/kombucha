@@ -1,0 +1,5 @@
+MODULE    = reagent.dll
+IMPORTLIB = reagent
+
+SOURCES = \
+	reagent.c

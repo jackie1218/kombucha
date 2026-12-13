@@ -1,0 +1,6 @@
+MODULE    = mftranscode.dll
+IMPORTLIB = mftranscode
+IMPORTS   = mf
+
+SOURCES = \
+	mftranscode.c

@@ -1,0 +1,6 @@
+MODULE    = schedcli.dll
+IMPORTLIB = schedcli
+IMPORTS   = netutils
+
+SOURCES = \
+	schedcli.c

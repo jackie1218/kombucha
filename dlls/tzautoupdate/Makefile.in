@@ -1,0 +1,6 @@
+MODULE    = tzautoupdate.dll
+IMPORTLIB = tzautoupdate
+IMPORTS   = advapi32
+
+SOURCES = \
+	tzautoupdate.c
