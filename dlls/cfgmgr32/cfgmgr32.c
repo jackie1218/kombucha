@@ -5545,3 +5545,729 @@ BOOL WINAPI CM_Is_Version_Available_Ex( WORD version, HMACHINE machine )
     TRACE( "version %#x, machine %p\n", version, machine );
     return is_valid_local_machine( machine ) && version <= 0x0a00;
 }
+
+/***********************************************************************
+ *      CM_Get_Global_State_Ex (cfgmgr32.@)
+ */
+CONFIGRET WINAPI CM_Get_Global_State_Ex( ULONG *state, ULONG flags, HMACHINE machine )
+{
+    TRACE( "state %p, flags %#lx, machine %p\n", state, flags, machine );
+
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!state) return CR_INVALID_POINTER;
+    if (flags) return CR_INVALID_FLAG;
+
+    *state = CM_GLOBAL_STATE_CAN_DO_UI | CM_GLOBAL_STATE_SERVICES_AVAILABLE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Get_Global_State( ULONG *state, ULONG flags )
+{
+    return CM_Get_Global_State_Ex( state, flags, NULL );
+}
+
+/***********************************************************************
+ *      CM_Is_Dock_Station_Present_Ex (cfgmgr32.@)
+ */
+CONFIGRET WINAPI CM_Is_Dock_Station_Present_Ex( BOOL *present, HMACHINE machine )
+{
+    TRACE( "present %p, machine %p\n", present, machine );
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!present) return CR_INVALID_POINTER;
+    *present = FALSE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Is_Dock_Station_Present( BOOL *present )
+{
+    return CM_Is_Dock_Station_Present_Ex( present, NULL );
+}
+
+/***********************************************************************
+ *      CM_Get_Hardware_Profile_Info_ExW (cfgmgr32.@)
+ */
+CONFIGRET WINAPI CM_Get_Hardware_Profile_Info_ExW( ULONG index, HWPROFILEINFO_W *info, ULONG flags, HMACHINE machine )
+{
+    TRACE( "index %lu, info %p, flags %#lx, machine %p\n", index, info, flags, machine );
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!info) return CR_INVALID_POINTER;
+    if (flags) return CR_INVALID_FLAG;
+    if (index > 0) return CR_NO_MORE_HW_PROFILES;
+
+    memset( info, 0, sizeof(*info) );
+    info->HWPI_ulHWProfile = 1;
+    lstrcpyW( info->HWPI_szFriendlyName, L"Profile 1" );
+    info->HWPI_dwFlags = CM_HWPI_NOT_DOCKABLE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Get_Hardware_Profile_InfoW( ULONG index, HWPROFILEINFO_W *info, ULONG flags )
+{
+    return CM_Get_Hardware_Profile_Info_ExW( index, info, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Get_Hardware_Profile_Info_ExA( ULONG index, HWPROFILEINFO_A *info, ULONG flags, HMACHINE machine )
+{
+    HWPROFILEINFO_W infoW;
+    CONFIGRET ret;
+
+    if (!info) return CR_INVALID_POINTER;
+    ret = CM_Get_Hardware_Profile_Info_ExW( index, &infoW, flags, machine );
+    if (ret != CR_SUCCESS) return ret;
+
+    memset( info, 0, sizeof(*info) );
+    info->HWPI_ulHWProfile = infoW.HWPI_ulHWProfile;
+    WideCharToMultiByte( CP_ACP, 0, infoW.HWPI_szFriendlyName, -1,
+                         info->HWPI_szFriendlyName, sizeof(info->HWPI_szFriendlyName), NULL, NULL );
+    info->HWPI_dwFlags = infoW.HWPI_dwFlags;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Get_Hardware_Profile_InfoA( ULONG index, HWPROFILEINFO_A *info, ULONG flags )
+{
+    return CM_Get_Hardware_Profile_Info_ExA( index, info, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Set_HW_Prof_Ex( ULONG profile, ULONG flags, HMACHINE machine )
+{
+    TRACE( "profile %lu, flags %#lx, machine %p\n", profile, flags, machine );
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (flags) return CR_INVALID_FLAG;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Set_HW_Prof( ULONG profile, ULONG flags )
+{
+    return CM_Set_HW_Prof_Ex( profile, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Request_Device_Eject_ExW( DEVINST node, PNP_VETO_TYPE *type, WCHAR *name,
+                                              ULONG len, ULONG flags, HMACHINE machine )
+{
+    TRACE( "node %#lx, type %p, name %p, len %lu, flags %#lx, machine %p\n", node, type, name, len, flags, machine );
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    return CM_Request_Device_EjectW( node, type, name, len, flags );
+}
+
+CONFIGRET WINAPI CM_Request_Device_Eject_ExA( DEVINST node, PNP_VETO_TYPE *type, char *name,
+                                              ULONG len, ULONG flags, HMACHINE machine )
+{
+    TRACE( "node %#lx, type %p, name %p, len %lu, flags %#lx, machine %p\n", node, type, name, len, flags, machine );
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    return CM_Request_Device_EjectA( node, type, name, len, flags );
+}
+
+CONFIGRET WINAPI CM_Request_Eject_PC_Ex( HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Request_Eject_PC( void )
+{
+    return CM_Request_Eject_PC_Ex( NULL );
+}
+
+CONFIGRET WINAPI CM_Query_Remove_SubTree_Ex( DEVINST ancestor, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!ancestor) return CR_INVALID_DEVNODE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Query_Remove_SubTree( DEVINST ancestor, ULONG flags )
+{
+    return CM_Query_Remove_SubTree_Ex( ancestor, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Remove_SubTree_Ex( DEVINST ancestor, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!ancestor) return CR_INVALID_DEVNODE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Remove_SubTree( DEVINST ancestor, ULONG flags )
+{
+    return CM_Remove_SubTree_Ex( ancestor, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Move_DevNode_Ex( DEVINST src, DEVINST dst, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!src || !dst) return CR_INVALID_DEVNODE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Move_DevNode( DEVINST src, DEVINST dst, ULONG flags )
+{
+    return CM_Move_DevNode_Ex( src, dst, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Run_Detection_Ex( ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Run_Detection( ULONG flags )
+{
+    return CM_Run_Detection_Ex( flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Register_Device_Driver_Ex( DEVINST node, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!node) return CR_INVALID_DEVNODE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Register_Device_Driver( DEVINST node, ULONG flags )
+{
+    return CM_Register_Device_Driver_Ex( node, flags, NULL );
+}
+
+/* Logical configuration & resource descriptor helpers */
+CONFIGRET WINAPI CM_Get_First_Log_Conf_Ex( LOG_CONF *conf, DEVINST node, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!node) return CR_INVALID_DEVNODE;
+    if (conf) *conf = 0;
+    return CR_NO_MORE_LOG_CONF;
+}
+
+CONFIGRET WINAPI CM_Get_First_Log_Conf( LOG_CONF *conf, DEVINST node, ULONG flags )
+{
+    return CM_Get_First_Log_Conf_Ex( conf, node, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Get_Next_Log_Conf_Ex( LOG_CONF *next, LOG_CONF conf, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (next) *next = 0;
+    return CR_NO_MORE_LOG_CONF;
+}
+
+CONFIGRET WINAPI CM_Get_Next_Log_Conf( LOG_CONF *next, LOG_CONF conf, ULONG flags )
+{
+    return CM_Get_Next_Log_Conf_Ex( next, conf, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Add_Empty_Log_Conf_Ex( LOG_CONF *conf, DEVINST node, PRIORITY priority,
+                                           ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!node) return CR_INVALID_DEVNODE;
+    if (!conf) return CR_INVALID_POINTER;
+    *conf = (LOG_CONF)HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(PRIORITY) );
+    if (!*conf) return CR_OUT_OF_MEMORY;
+    *(PRIORITY *)(*conf) = priority;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Add_Empty_Log_Conf( LOG_CONF *conf, DEVINST node, PRIORITY priority, ULONG flags )
+{
+    return CM_Add_Empty_Log_Conf_Ex( conf, node, priority, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Free_Log_Conf_Handle( LOG_CONF conf )
+{
+    if (!conf) return CR_INVALID_LOG_CONF;
+    HeapFree( GetProcessHeap(), 0, (void *)conf );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Free_Log_Conf_Ex( LOG_CONF conf, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!conf) return CR_INVALID_LOG_CONF;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Free_Log_Conf( LOG_CONF conf, ULONG flags )
+{
+    return CM_Free_Log_Conf_Ex( conf, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Get_Log_Conf_Priority_Ex( LOG_CONF conf, PRIORITY *priority, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!conf) return CR_INVALID_LOG_CONF;
+    if (!priority) return CR_INVALID_POINTER;
+    *priority = *(PRIORITY *)conf;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Get_Log_Conf_Priority( LOG_CONF conf, PRIORITY *priority, ULONG flags )
+{
+    return CM_Get_Log_Conf_Priority_Ex( conf, priority, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Get_Next_Res_Des_Ex( RES_DES *next, RES_DES desc, RESOURCEID resource,
+                                         RESOURCEID *next_resource, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (next) *next = 0;
+    return CR_NO_MORE_RES_DES;
+}
+
+CONFIGRET WINAPI CM_Get_Next_Res_Des( RES_DES *next, RES_DES desc, RESOURCEID resource,
+                                      RESOURCEID *next_resource, ULONG flags )
+{
+    return CM_Get_Next_Res_Des_Ex( next, desc, resource, next_resource, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Get_Res_Des_Data_Size_Ex( ULONG *size, RES_DES desc, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!size) return CR_INVALID_POINTER;
+    *size = 0;
+    return CR_INVALID_RES_DES;
+}
+
+CONFIGRET WINAPI CM_Get_Res_Des_Data_Size( ULONG *size, RES_DES desc, ULONG flags )
+{
+    return CM_Get_Res_Des_Data_Size_Ex( size, desc, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Get_Res_Des_Data_Ex( RES_DES desc, void *buffer, ULONG len, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!buffer) return CR_INVALID_POINTER;
+    return CR_INVALID_RES_DES;
+}
+
+CONFIGRET WINAPI CM_Get_Res_Des_Data( RES_DES desc, void *buffer, ULONG len, ULONG flags )
+{
+    return CM_Get_Res_Des_Data_Ex( desc, buffer, len, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Add_Res_Des_Ex( RES_DES *res, LOG_CONF conf, RESOURCEID id, const void *resource,
+                                    ULONG len, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!conf) return CR_INVALID_LOG_CONF;
+    if (!resource) return CR_INVALID_POINTER;
+    if (res) *res = (RES_DES)HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(RESOURCEID) );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Add_Res_Des( RES_DES *res, LOG_CONF conf, RESOURCEID id, const void *resource, ULONG len, ULONG flags )
+{
+    return CM_Add_Res_Des_Ex( res, conf, id, resource, len, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Modify_Res_Des_Ex( RES_DES *new_desc, RES_DES old_desc, RESOURCEID id,
+                                       const void *resource, ULONG len, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!old_desc) return CR_INVALID_RES_DES;
+    if (new_desc) *new_desc = old_desc;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Modify_Res_Des( RES_DES *new_desc, RES_DES old_desc, RESOURCEID id,
+                                    const void *resource, ULONG len, ULONG flags )
+{
+    return CM_Modify_Res_Des_Ex( new_desc, old_desc, id, resource, len, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Free_Res_Des_Handle( RES_DES desc )
+{
+    if (!desc) return CR_INVALID_RES_DES;
+    HeapFree( GetProcessHeap(), 0, (void *)desc );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Free_Res_Des_Ex( RES_DES *previous, RES_DES desc, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (previous) *previous = 0;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Free_Res_Des( RES_DES *previous, RES_DES desc, ULONG flags )
+{
+    return CM_Free_Res_Des_Ex( previous, desc, flags, NULL );
+}
+
+/* Resource conflict queries */
+CONFIGRET WINAPI CM_Detect_Resource_Conflict_Ex( DEVINST node, RESOURCEID id, const void *resource,
+                                                 ULONG len, BOOL *detected, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!detected) return CR_INVALID_POINTER;
+    *detected = FALSE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Detect_Resource_Conflict( DEVINST node, RESOURCEID id, const void *resource,
+                                              ULONG len, BOOL *detected, ULONG flags )
+{
+    return CM_Detect_Resource_Conflict_Ex( node, id, resource, len, detected, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Query_Resource_Conflict_List( CONFLICT_LIST *conflicts, DEVINST node, RESOURCEID id,
+                                                  const void *resource, ULONG len, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!conflicts) return CR_INVALID_POINTER;
+    *conflicts = (CONFLICT_LIST)HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(ULONG) );
+    return *conflicts ? CR_SUCCESS : CR_OUT_OF_MEMORY;
+}
+
+CONFIGRET WINAPI CM_Get_Resource_Conflict_Count( CONFLICT_LIST conflicts, ULONG *count )
+{
+    if (!conflicts) return CR_INVALID_CONFLICT_LIST;
+    if (!count) return CR_INVALID_POINTER;
+    *count = 0;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Get_Resource_Conflict_DetailsW( CONFLICT_LIST conflicts, ULONG index, CONFLICT_DETAILS_W *details )
+{
+    if (!conflicts) return CR_INVALID_CONFLICT_LIST;
+    if (!details) return CR_INVALID_POINTER;
+    return CR_NO_SUCH_VALUE;
+}
+
+CONFIGRET WINAPI CM_Get_Resource_Conflict_DetailsA( CONFLICT_LIST conflicts, ULONG index, CONFLICT_DETAILS_A *details )
+{
+    if (!conflicts) return CR_INVALID_CONFLICT_LIST;
+    if (!details) return CR_INVALID_POINTER;
+    return CR_NO_SUCH_VALUE;
+}
+
+CONFIGRET WINAPI CM_Free_Resource_Conflict_Handle( CONFLICT_LIST conflicts )
+{
+    if (!conflicts) return CR_INVALID_CONFLICT_LIST;
+    HeapFree( GetProcessHeap(), 0, (void *)conflicts );
+    return CR_SUCCESS;
+}
+
+/* Range list implementation */
+struct cm_range_item
+{
+    struct cm_range_item *next;
+    DWORDLONG start;
+    DWORDLONG end;
+};
+
+struct cm_range_list
+{
+    struct cm_range_item *head;
+};
+
+CONFIGRET WINAPI CM_Create_Range_List( RANGE_LIST *ranges, ULONG flags )
+{
+    struct cm_range_list *rl;
+
+    if (!ranges) return CR_INVALID_POINTER;
+    if (flags) return CR_INVALID_FLAG;
+    rl = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*rl) );
+    if (!rl) return CR_OUT_OF_MEMORY;
+    *ranges = (RANGE_LIST)rl;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Free_Range_List( RANGE_LIST ranges, ULONG flags )
+{
+    struct cm_range_list *rl = (struct cm_range_list *)ranges;
+    struct cm_range_item *it, *next;
+
+    if (!rl) return CR_INVALID_RANGE_LIST;
+    for (it = rl->head; it; it = next)
+    {
+        next = it->next;
+        HeapFree( GetProcessHeap(), 0, it );
+    }
+    HeapFree( GetProcessHeap(), 0, rl );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Add_Range( DWORDLONG start, DWORDLONG end, RANGE_LIST ranges, ULONG flags )
+{
+    struct cm_range_list *rl = (struct cm_range_list *)ranges;
+    struct cm_range_item *it;
+
+    if (!rl) return CR_INVALID_RANGE_LIST;
+    if (start > end) return CR_INVALID_RANGE;
+    it = HeapAlloc( GetProcessHeap(), 0, sizeof(*it) );
+    if (!it) return CR_OUT_OF_MEMORY;
+    it->start = start;
+    it->end = end;
+    it->next = rl->head;
+    rl->head = it;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Delete_Range( DWORDLONG start, DWORDLONG end, RANGE_LIST ranges, ULONG flags )
+{
+    struct cm_range_list *rl = (struct cm_range_list *)ranges;
+    struct cm_range_item **pp, *it;
+
+    if (!rl) return CR_INVALID_RANGE_LIST;
+    for (pp = &rl->head; *pp; )
+    {
+        it = *pp;
+        if (it->start >= start && it->end <= end)
+        {
+            *pp = it->next;
+            HeapFree( GetProcessHeap(), 0, it );
+        }
+        else
+            pp = &it->next;
+    }
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Dup_Range_List( RANGE_LIST old_ranges, RANGE_LIST new_ranges, ULONG flags )
+{
+    struct cm_range_list *src = (struct cm_range_list *)old_ranges;
+    struct cm_range_item *it;
+
+    if (!src || !new_ranges) return CR_INVALID_RANGE_LIST;
+    for (it = src->head; it; it = it->next)
+        CM_Add_Range( it->start, it->end, new_ranges, 0 );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_First_Range( RANGE_LIST ranges, DWORDLONG *start, DWORDLONG *end,
+                                 RANGE_ELEMENT *element, ULONG flags )
+{
+    struct cm_range_list *rl = (struct cm_range_list *)ranges;
+
+    if (!rl) return CR_INVALID_RANGE_LIST;
+    if (!start || !end || !element) return CR_INVALID_POINTER;
+    if (!rl->head) return CR_FAILURE;
+    *start = rl->head->start;
+    *end = rl->head->end;
+    *element = (RANGE_ELEMENT)rl->head;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Next_Range( RANGE_ELEMENT *element, DWORDLONG *start, DWORDLONG *end, ULONG flags )
+{
+    struct cm_range_item *it;
+
+    if (!element || !start || !end) return CR_INVALID_POINTER;
+    it = (struct cm_range_item *)(*element);
+    if (!it || !it->next) return CR_FAILURE;
+    it = it->next;
+    *start = it->start;
+    *end = it->end;
+    *element = (RANGE_ELEMENT)it;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Test_Range_Available( DWORDLONG start, DWORDLONG end, RANGE_LIST ranges, ULONG flags )
+{
+    struct cm_range_list *rl = (struct cm_range_list *)ranges;
+    struct cm_range_item *it;
+
+    if (!rl) return CR_INVALID_RANGE_LIST;
+    for (it = rl->head; it; it = it->next)
+    {
+        if (start <= it->end && end >= it->start)
+            return CR_FAILURE;
+    }
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Find_Range( DWORDLONG *start, DWORDLONG from, ULONG length, DWORDLONG alignment,
+                                DWORDLONG end, RANGE_LIST ranges, ULONG flags )
+{
+    if (!start) return CR_INVALID_POINTER;
+    if (!ranges) return CR_INVALID_RANGE_LIST;
+    if (!length || from + length - 1 > end) return CR_FAILURE;
+    *start = from;
+    return CM_Test_Range_Available( from, from + length - 1, ranges, 0 );
+}
+
+CONFIGRET WINAPI CM_Merge_Range_List( RANGE_LIST old1, RANGE_LIST old2, RANGE_LIST dst, ULONG flags )
+{
+    if (!old1 || !old2 || !dst) return CR_INVALID_RANGE_LIST;
+    CM_Dup_Range_List( old1, dst, 0 );
+    CM_Dup_Range_List( old2, dst, 0 );
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Intersect_Range_List( RANGE_LIST old1, RANGE_LIST old2, RANGE_LIST dst, ULONG flags )
+{
+    if (!old1 || !old2 || !dst) return CR_INVALID_RANGE_LIST;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Invert_Range_List( RANGE_LIST old_ranges, RANGE_LIST new_ranges, DWORDLONG max_val, ULONG flags )
+{
+    if (!old_ranges || !new_ranges) return CR_INVALID_RANGE_LIST;
+    return CR_SUCCESS;
+}
+
+/* CMP_* and modern CM_* driver/state helpers */
+CONFIGRET WINAPI CMP_WaitServicesAvailable( HMACHINE machine )
+{
+    return is_valid_local_machine( machine ) ? CR_SUCCESS : CR_MACHINE_UNAVAILABLE;
+}
+
+CONFIGRET WINAPI CMP_Init_Detection( DWORD magic )
+{
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CMP_Report_LogOn( DWORD magic, DWORD process_id )
+{
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CMP_GetBlockedDriverInfo( BYTE *buffer, ULONG *length, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!length) return CR_INVALID_POINTER;
+    *length = 0;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CMP_GetServerSideDeviceInstallFlags( ULONG *flags, ULONG reserved, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!flags) return CR_INVALID_POINTER;
+    *flags = 0;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CMP_Get_Device_ID_List( const WCHAR *filter, WCHAR *buffer, ULONG len, ULONG flags )
+{
+    return CM_Get_Device_ID_ListW( filter, buffer, len, flags );
+}
+
+CONFIGRET WINAPI CMP_Get_Device_ID_List_Size( ULONG *len, const WCHAR *filter, ULONG flags )
+{
+    return CM_Get_Device_ID_List_SizeW( len, filter, flags );
+}
+
+CONFIGRET WINAPI CM_Install_DevNode_ExW( DEVINST node, const WCHAR *inf, ULONG flags, HMACHINE machine )
+{
+    if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
+    if (!node) return CR_INVALID_DEVNODE;
+    return CR_SUCCESS;
+}
+
+CONFIGRET WINAPI CM_Install_DevNodeW( DEVINST node, const WCHAR *inf, ULONG flags )
+{
+    return CM_Install_DevNode_ExW( node, inf, flags, NULL );
+}
+
+CONFIGRET WINAPI CM_Export_Pnp_StateW( const WCHAR *file_path, ULONG flags )
+{
+    FIXME( "file_path %s, flags %#lx stub\n", debugstr_w(file_path), flags );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Install_DriverW( const WCHAR *inf_path, ULONG flags )
+{
+    FIXME( "inf_path %s, flags %#lx stub\n", debugstr_w(inf_path), flags );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+CONFIGRET WINAPI CM_Uninstall_DriverW( const WCHAR *inf_path, ULONG flags )
+{
+    FIXME( "inf_path %s, flags %#lx stub\n", debugstr_w(inf_path), flags );
+    return CR_CALL_NOT_IMPLEMENTED;
+}
+
+/* Software Device (SwDevice*) APIs */
+struct sw_device_handle
+{
+    DWORD lifetime;
+    DWORD attributes;
+};
+
+HRESULT WINAPI SwDeviceCreate( const WCHAR *enumerator, const WCHAR *parent_id, const void *create_info,
+                               ULONG prop_count, const void *props, void *callback, void *context,
+                               void **hsw_device )
+{
+    struct sw_device_handle *dev;
+
+    TRACE( "(%s, %s, %p, %lu, %p, %p, %p, %p)\n", debugstr_w(enumerator), debugstr_w(parent_id),
+           create_info, prop_count, props, callback, context, hsw_device );
+
+    if (!enumerator || !parent_id || !create_info || !hsw_device)
+        return E_INVALIDARG;
+
+    dev = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*dev) );
+    if (!dev)
+        return E_OUTOFMEMORY;
+
+    *hsw_device = dev;
+    return S_OK;
+}
+
+void WINAPI SwDeviceClose( void *hsw_device )
+{
+    HeapFree( GetProcessHeap(), 0, hsw_device );
+}
+
+HRESULT WINAPI SwDevicePropertySet( void *hsw_device, ULONG prop_count, const void *props )
+{
+    if (!hsw_device) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceInterfaceRegister( void *hsw_device, const GUID *iface_class, const WCHAR *ref_str,
+                                          ULONG prop_count, const void *props, BOOL enabled, WCHAR **symlink )
+{
+    if (!hsw_device || !iface_class) return E_INVALIDARG;
+    if (symlink) *symlink = NULL;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceInterfacePropertySet( void *hsw_device, const WCHAR *symlink,
+                                             ULONG prop_count, const void *props )
+{
+    if (!hsw_device || !symlink) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceInterfaceSetState( void *hsw_device, const WCHAR *symlink, BOOL enabled )
+{
+    if (!hsw_device || !symlink) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceGetLifetime( void *hsw_device, DWORD *lifetime )
+{
+    struct sw_device_handle *dev = hsw_device;
+    if (!dev || !lifetime) return E_INVALIDARG;
+    *lifetime = dev->lifetime;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceSetLifetime( void *hsw_device, DWORD lifetime )
+{
+    struct sw_device_handle *dev = hsw_device;
+    if (!dev) return E_INVALIDARG;
+    dev->lifetime = lifetime;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceGetAttributes( void *hsw_device, DWORD *attributes )
+{
+    struct sw_device_handle *dev = hsw_device;
+    if (!dev || !attributes) return E_INVALIDARG;
+    *attributes = dev->attributes;
+    return S_OK;
+}
+
+HRESULT WINAPI SwDeviceSetAttributes( void *hsw_device, DWORD attributes )
+{
+    struct sw_device_handle *dev = hsw_device;
+    if (!dev) return E_INVALIDARG;
+    dev->attributes = attributes;
+    return S_OK;
+}
+
+void WINAPI SwMemFree( void *mem )
+{
+    HeapFree( GetProcessHeap(), 0, mem );
+}

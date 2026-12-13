@@ -6417,3 +6417,387 @@ HRESULT WINAPI DriverStoreDeleteDriverPackageA(const char *inf_path, void *unk1,
     free(inf_pathW);
     return hr;
 }
+
+BOOL WINAPI SetupDiGetClassPropertyExW(const GUID *class_guid, const DEVPROPKEY *prop_key,
+                                       DEVPROPTYPE *prop_type, PBYTE prop_buf, DWORD buf_size,
+                                       PDWORD req_size, DWORD flags, PCWSTR machine_name, PVOID reserved)
+{
+    ULONG size = buf_size;
+    CONFIGRET cr;
+
+    TRACE("(%s, %p, %p, %p, %lu, %p, %#lx, %s, %p)\n", debugstr_guid(class_guid), prop_key,
+          prop_type, prop_buf, buf_size, req_size, flags, debugstr_w(machine_name), reserved);
+
+    if (reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    cr = CM_Get_Class_Property_ExW(class_guid, prop_key, prop_type, prop_buf, &size, flags, NULL);
+    if (req_size) *req_size = size;
+    if (cr != CR_SUCCESS)
+    {
+        SetLastError(CM_MapCrToWin32Err(cr, ERROR_GEN_FAILURE));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetClassPropertyW(const GUID *class_guid, const DEVPROPKEY *prop_key,
+                                     DEVPROPTYPE *prop_type, PBYTE prop_buf, DWORD buf_size,
+                                     PDWORD req_size, DWORD flags)
+{
+    return SetupDiGetClassPropertyExW(class_guid, prop_key, prop_type, prop_buf, buf_size, req_size, flags, NULL, NULL);
+}
+
+BOOL WINAPI SetupDiSetClassPropertyExW(const GUID *class_guid, const DEVPROPKEY *prop_key,
+                                       DEVPROPTYPE prop_type, const BYTE *prop_buf, DWORD buf_size,
+                                       DWORD flags, PCWSTR machine_name, PVOID reserved)
+{
+    CONFIGRET cr;
+
+    TRACE("(%s, %p, %#lx, %p, %lu, %#lx, %s, %p)\n", debugstr_guid(class_guid), prop_key,
+          prop_type, prop_buf, buf_size, flags, debugstr_w(machine_name), reserved);
+
+    if (reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    cr = CM_Set_Class_Property_ExW(class_guid, prop_key, prop_type, prop_buf, buf_size, flags, NULL);
+    if (cr != CR_SUCCESS)
+    {
+        SetLastError(CM_MapCrToWin32Err(cr, ERROR_GEN_FAILURE));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiSetClassPropertyW(const GUID *class_guid, const DEVPROPKEY *prop_key,
+                                     DEVPROPTYPE prop_type, const BYTE *prop_buf, DWORD buf_size, DWORD flags)
+{
+    return SetupDiSetClassPropertyExW(class_guid, prop_key, prop_type, prop_buf, buf_size, flags, NULL, NULL);
+}
+
+BOOL WINAPI SetupDiGetClassPropertyKeysExW(const GUID *class_guid, DEVPROPKEY *keys, DWORD max_keys,
+                                           PDWORD req_keys, DWORD flags, PCWSTR machine_name, PVOID reserved)
+{
+    ULONG count = max_keys;
+    CONFIGRET cr;
+
+    if (reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    cr = CM_Get_Class_Property_Keys_Ex(class_guid, keys, &count, flags, NULL);
+    if (req_keys) *req_keys = count;
+    if (cr != CR_SUCCESS)
+    {
+        SetLastError(CM_MapCrToWin32Err(cr, ERROR_GEN_FAILURE));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetClassPropertyKeys(const GUID *class_guid, DEVPROPKEY *keys, DWORD max_keys,
+                                        PDWORD req_keys, DWORD flags)
+{
+    return SetupDiGetClassPropertyKeysExW(class_guid, keys, max_keys, req_keys, flags, NULL, NULL);
+}
+
+BOOL WINAPI SetupDiGetClassRegistryPropertyA(const GUID *class_guid, DWORD prop, PDWORD reg_type,
+                                             PBYTE prop_buf, DWORD buf_size, PDWORD req_size,
+                                             PCSTR machine_name, PVOID reserved)
+{
+    ULONG len = buf_size, type = 0;
+    CONFIGRET cr;
+
+    if (!class_guid || reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    cr = CM_Get_Class_Registry_PropertyA((GUID *)class_guid, prop, &type, prop_buf, &len, 0, NULL);
+    if (reg_type) *reg_type = type;
+    if (req_size) *req_size = len;
+    if (cr != CR_SUCCESS)
+    {
+        SetLastError(CM_MapCrToWin32Err(cr, ERROR_GEN_FAILURE));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiSetClassRegistryPropertyW(const GUID *class_guid, DWORD prop, const BYTE *prop_buf,
+                                             DWORD buf_size, PCWSTR machine_name, PVOID reserved)
+{
+    CONFIGRET cr;
+
+    if (!class_guid || reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    cr = CM_Set_Class_Registry_PropertyW((GUID *)class_guid, prop, prop_buf, buf_size, 0, NULL);
+    if (cr != CR_SUCCESS)
+    {
+        SetLastError(CM_MapCrToWin32Err(cr, ERROR_GEN_FAILURE));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiSetClassRegistryPropertyA(const GUID *class_guid, DWORD prop, const BYTE *prop_buf,
+                                             DWORD buf_size, PCSTR machine_name, PVOID reserved)
+{
+    CONFIGRET cr;
+
+    if (!class_guid || reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    cr = CM_Set_Class_Registry_PropertyA((GUID *)class_guid, prop, prop_buf, buf_size, 0, NULL);
+    if (cr != CR_SUCCESS)
+    {
+        SetLastError(CM_MapCrToWin32Err(cr, ERROR_GEN_FAILURE));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetDeviceInfoListClass(HDEVINFO devinfo, LPGUID class_guid)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p)\n", devinfo, class_guid);
+
+    if (!set)
+        return FALSE;
+    if (!class_guid)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (IsEqualGUID(&set->ClassGuid, &GUID_NULL))
+    {
+        SetLastError(ERROR_NO_ASSOCIATED_CLASS);
+        return FALSE;
+    }
+    *class_guid = set->ClassGuid;
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetSelectedDevice(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p)\n", devinfo, device_data);
+    if (!set) return FALSE;
+    if (!device_data || device_data->cbSize != sizeof(*device_data))
+    {
+        SetLastError(ERROR_INVALID_USER_BUFFER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_DEVICE_SELECTED);
+    return FALSE;
+}
+
+BOOL WINAPI SetupDiSelectDevice(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p)\n", devinfo, device_data);
+    if (!set) return FALSE;
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SetupDiGetDeviceInterfaceAlias(HDEVINFO devinfo, PSP_DEVICE_INTERFACE_DATA iface_data,
+                                           const GUID *alias_guid, PSP_DEVICE_INTERFACE_DATA alias_data)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p, %s, %p)\n", devinfo, iface_data, debugstr_guid(alias_guid), alias_data);
+    if (!set) return FALSE;
+    if (!iface_data || !alias_guid || !alias_data ||
+        iface_data->cbSize != sizeof(*iface_data) || alias_data->cbSize != sizeof(*alias_data))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NO_SUCH_DEVICE_INTERFACE);
+    return FALSE;
+}
+
+BOOL WINAPI SetupDiGetClassInstallParamsW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
+                                          PSP_CLASSINSTALL_HEADER params, DWORD params_size, PDWORD req_size)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p, %p, %lu, %p)\n", devinfo, device_data, params, params_size, req_size);
+    if (!set) return FALSE;
+    if (req_size) *req_size = 0;
+    SetLastError(ERROR_NO_CLASSINSTALL_PARAMS);
+    return FALSE;
+}
+
+BOOL WINAPI SetupDiGetClassInstallParamsA(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
+                                          PSP_CLASSINSTALL_HEADER params, DWORD params_size, PDWORD req_size)
+{
+    return SetupDiGetClassInstallParamsW(devinfo, device_data, params, params_size, req_size);
+}
+
+BOOL WINAPI SetupDiGetDriverInstallParamsW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
+                                           PSP_DRVINFO_DATA_W drv_data, PSP_DRVINSTALL_PARAMS params)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p, %p, %p)\n", devinfo, device_data, drv_data, params);
+    if (!set) return FALSE;
+    if (!drv_data || !params || params->cbSize != sizeof(*params))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    memset(params, 0, sizeof(*params));
+    params->cbSize = sizeof(*params);
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetDriverInstallParamsA(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
+                                           PSP_DRVINFO_DATA_A drv_data, PSP_DRVINSTALL_PARAMS params)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+
+    TRACE("(%p, %p, %p, %p)\n", devinfo, device_data, drv_data, params);
+    if (!set) return FALSE;
+    if (!drv_data || !params || params->cbSize != sizeof(*params))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    memset(params, 0, sizeof(*params));
+    params->cbSize = sizeof(*params);
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiSetDriverInstallParamsW(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
+                                           PSP_DRVINFO_DATA_W drv_data, PSP_DRVINSTALL_PARAMS params)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+    if (!set) return FALSE;
+    if (!drv_data || !params || params->cbSize != sizeof(*params))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiSetDriverInstallParamsA(HDEVINFO devinfo, PSP_DEVINFO_DATA device_data,
+                                           PSP_DRVINFO_DATA_A drv_data, PSP_DRVINSTALL_PARAMS params)
+{
+    struct DeviceInfoSet *set = get_device_set(devinfo);
+    if (!set) return FALSE;
+    if (!drv_data || !params || params->cbSize != sizeof(*params))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetHwProfileListExW(PDWORD list, DWORD list_size, PDWORD req_size,
+                                       PDWORD cur_idx, PCWSTR machine_name, PVOID reserved)
+{
+    if (reserved || machine_name || !req_size)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *req_size = 1;
+    if (cur_idx) *cur_idx = 0;
+    if (!list || list_size < 1)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    list[0] = 1;
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetHwProfileListExA(PDWORD list, DWORD list_size, PDWORD req_size,
+                                       PDWORD cur_idx, PCSTR machine_name, PVOID reserved)
+{
+    if (machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return SetupDiGetHwProfileListExW(list, list_size, req_size, cur_idx, NULL, reserved);
+}
+
+BOOL WINAPI SetupDiGetHwProfileList(PDWORD list, DWORD list_size, PDWORD req_size, PDWORD cur_idx)
+{
+    return SetupDiGetHwProfileListExW(list, list_size, req_size, cur_idx, NULL, NULL);
+}
+
+BOOL WINAPI SetupDiGetHwProfileFriendlyNameExW(DWORD profile, PWSTR name, DWORD name_size,
+                                               PDWORD req_size, PCWSTR machine_name, PVOID reserved)
+{
+    static const WCHAR def_name[] = L"Profile 1";
+    DWORD needed = ARRAY_SIZE(def_name);
+
+    if (reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (req_size) *req_size = needed;
+    if (!name || name_size < needed)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    lstrcpyW(name, def_name);
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetHwProfileFriendlyNameW(DWORD profile, PWSTR name, DWORD name_size, PDWORD req_size)
+{
+    return SetupDiGetHwProfileFriendlyNameExW(profile, name, name_size, req_size, NULL, NULL);
+}
+
+BOOL WINAPI SetupDiGetHwProfileFriendlyNameExA(DWORD profile, PSTR name, DWORD name_size,
+                                               PDWORD req_size, PCSTR machine_name, PVOID reserved)
+{
+    static const char def_name[] = "Profile 1";
+    DWORD needed = sizeof(def_name);
+
+    if (reserved || machine_name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (req_size) *req_size = needed;
+    if (!name || name_size < needed)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    lstrcpyA(name, def_name);
+    return TRUE;
+}
+
+BOOL WINAPI SetupDiGetHwProfileFriendlyNameA(DWORD profile, PSTR name, DWORD name_size, PDWORD req_size)
+{
+    return SetupDiGetHwProfileFriendlyNameExA(profile, name, name_size, req_size, NULL, NULL);
+}
