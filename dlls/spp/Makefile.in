@@ -1,0 +1,6 @@
+MODULE    = spp.dll
+IMPORTLIB = spp
+IMPORTS   = ole32
+
+SOURCES = \
+	spp.c

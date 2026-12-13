@@ -1,0 +1,6 @@
+MODULE    = appxalluserstore.dll
+IMPORTLIB = appxalluserstore
+IMPORTS   = ole32
+
+SOURCES = \
+	appxalluserstore.c
