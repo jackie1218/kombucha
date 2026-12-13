@@ -103,3 +103,66 @@ HRESULT WINAPI TelnetProtocolHandlerA(HWND hWnd, HINSTANCE hInst, LPSTR lpStr, i
 
     return E_NOTIMPL;
 }
+
+void WINAPI MailToProtocolHandlerA(HWND hwnd, HINSTANCE inst, LPCSTR url, int show_cmd)
+{
+    FIXME("(%p, %p, %s, %d): stub!\n", hwnd, inst, debugstr_a(url), show_cmd);
+}
+
+HRESULT WINAPI TranslateURLA(LPCSTR url, DWORD flags, LPSTR *translated)
+{
+    FIXME("(%s, %#lx, %p): stub!\n", debugstr_a(url), flags, translated);
+
+    if (!url || !translated)
+        return E_INVALIDARG;
+
+    *translated = NULL;
+    return S_FALSE;
+}
+
+HRESULT WINAPI TranslateURLW(LPCWSTR url, DWORD flags, LPWSTR *translated)
+{
+    FIXME("(%s, %#lx, %p): stub!\n", debugstr_w(url), flags, translated);
+
+    if (!url || !translated)
+        return E_INVALIDARG;
+
+    *translated = NULL;
+    return S_FALSE;
+}
+
+HRESULT WINAPI MIMEAssociationDialogA(HWND parent, DWORD flags, LPCSTR file, LPCSTR mime,
+        LPSTR app_buf, UINT app_buf_len)
+{
+    FIXME("(%p, %#lx, %s, %s, %p, %u): stub!\n", parent, flags, debugstr_a(file),
+          debugstr_a(mime), app_buf, app_buf_len);
+    if (app_buf && app_buf_len) app_buf[0] = 0;
+    return S_FALSE;
+}
+
+HRESULT WINAPI MIMEAssociationDialogW(HWND parent, DWORD flags, LPCWSTR file, LPCWSTR mime,
+        LPWSTR app_buf, UINT app_buf_len)
+{
+    FIXME("(%p, %#lx, %s, %s, %p, %u): stub!\n", parent, flags, debugstr_w(file),
+          debugstr_w(mime), app_buf, app_buf_len);
+    if (app_buf && app_buf_len) app_buf[0] = 0;
+    return S_FALSE;
+}
+
+HRESULT WINAPI URLAssociationDialogA(HWND parent, DWORD flags, LPCSTR file, LPCSTR url,
+        LPSTR app_buf, UINT app_buf_len)
+{
+    FIXME("(%p, %#lx, %s, %s, %p, %u): stub!\n", parent, flags, debugstr_a(file),
+          debugstr_a(url), app_buf, app_buf_len);
+    if (app_buf && app_buf_len) app_buf[0] = 0;
+    return S_FALSE;
+}
+
+HRESULT WINAPI URLAssociationDialogW(HWND parent, DWORD flags, LPCWSTR file, LPCWSTR url,
+        LPWSTR app_buf, UINT app_buf_len)
+{
+    FIXME("(%p, %#lx, %s, %s, %p, %u): stub!\n", parent, flags, debugstr_w(file),
+          debugstr_w(url), app_buf, app_buf_len);
+    if (app_buf && app_buf_len) app_buf[0] = 0;
+    return S_FALSE;
+}

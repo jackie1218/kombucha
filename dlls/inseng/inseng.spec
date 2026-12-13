@@ -1,12 +1,12 @@
-@ stub CheckForVersionConflict
-@ stub CheckTrust
+@ stdcall CheckForVersionConflict()
+@ stdcall CheckTrust(str ptr long)
 @ stdcall CheckTrustEx(ptr ptr ptr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall DllInstall(long wstr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub DownloadFile
-@ stub GetICifFileFromFile
-@ stub GetICifRWFileFromFile
-@ stub PurgeDownloadDirectory
+@ stdcall DownloadFile(str str ptr long long)
+@ stdcall GetICifFileFromFile(ptr str)
+@ stdcall GetICifRWFileFromFile(ptr str)
+@ stdcall PurgeDownloadDirectory(str)

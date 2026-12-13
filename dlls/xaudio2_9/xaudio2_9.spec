@@ -5,3 +5,6 @@
 5 cdecl -ordinal X3DAudioCalculate(ptr ptr ptr long ptr)
 6 cdecl -ordinal X3DAudioInitialize(long float ptr)
 7 stdcall -ordinal XAudio2CreateWithVersionInfo(ptr long long long)
+@ stdcall CreateAudioReverbV2_8(ptr)
+@ stdcall XAudio2CreateV2_9(ptr long long)
+@ stdcall XAudio2CreateWithSharedContexts(ptr long long long)
