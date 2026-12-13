@@ -1,89 +1,95 @@
-@ stub DRMAcquireAdvisories
-@ stub DRMAcquireIssuanceLicenseTemplate
-@ stub DRMAcquireLicense
-@ stub DRMActivate
-@ stub DRMAddLicense
-@ stub DRMAddRightWithUser
-@ stub DRMAttest
-@ stub DRMCheckSecurity
-@ stub DRMClearAllRights
-@ stub DRMCloseEnvironmentHandle
-@ stub DRMCloseHandle
-@ stub DRMClosePubHandle
-@ stub DRMCloseQueryHandle
-@ stub DRMCloseSession
-@ stub DRMConstructCertificateChain
-@ stub DRMCreateBoundLicense
-@ stub DRMCreateClientSession
-@ stub DRMCreateEnablingBitsDecryptor
-@ stub DRMCreateEnablingBitsEncryptor
-@ stub DRMCreateEnablingPrincipal
-@ stub DRMCreateIssuanceLicense
-@ stub DRMCreateLicenseStorageSession
-@ stub DRMCreateRight
-@ stub DRMCreateUser
-@ stub DRMDecode
-@ stub DRMDeconstructCertificateChain
-@ stub DRMDecrypt
-@ stub DRMDeleteLicense
-@ stub DRMDuplicateEnvironmentHandle
-@ stub DRMDuplicateHandle
-@ stub DRMDuplicatePubHandle
-@ stub DRMDuplicateSession
-@ stub DRMEncode
-@ stub DRMEncrypt
-@ stub DRMEnumerateLicense
-@ stub DRMGetApplicationSpecificData
-@ stub DRMGetBoundLicenseAttribute
-@ stub DRMGetBoundLicenseAttributeCount
-@ stub DRMGetBoundLicenseObject
-@ stub DRMGetBoundLicenseObjectCount
-@ stub DRMGetCertificateChainCount
-@ stub DRMGetClientVersion
-@ stub DRMGetEnvironmentInfo
-@ stub DRMGetInfo
-@ stub DRMGetIntervalTime
-@ stub DRMGetIssuanceLicenseInfo
-@ stub DRMGetIssuanceLicenseTemplate
-@ stub DRMGetMetaData
-@ stub DRMGetNameAndDescription
-@ stub DRMGetOwnerLicense
-@ stub DRMGetProcAddress
-@ stub DRMGetRevocationPoint
-@ stub DRMGetRightExtendedInfo
-@ stub DRMGetRightInfo
-@ stub DRMGetSecurityProvider
-@ stub DRMGetServiceLocation
-@ stub DRMGetSignedIssuanceLicense
-@ stub DRMGetSignedIssuanceLicenseEx
-@ stub DRMGetTime
-@ stub DRMGetUnboundLicenseAttribute
-@ stub DRMGetUnboundLicenseAttributeCount
-@ stub DRMGetUnboundLicenseObject
-@ stub DRMGetUnboundLicenseObjectCount
-@ stub DRMGetUsagePolicy
-@ stub DRMGetUserInfo
-@ stub DRMGetUserRights
-@ stub DRMGetUsers
-@ stub DRMInitEnvironment
-@ stub DRMIsActivated
-@ stub DRMIsWindowProtected
-@ stub DRMLoadLibrary
-@ stub DRMParseUnboundLicense
+@ stdcall DRMAcquireAdvisories(long wstr wstr ptr)
+@ stdcall DRMAcquireIssuanceLicenseTemplate(long long ptr long ptr wstr ptr)
+@ stdcall DRMAcquireLicense(long long wstr wstr wstr wstr ptr)
+@ stdcall DRMActivate(long long long ptr ptr ptr)
+@ stdcall DRMAddLicense(long long wstr)
+@ stdcall DRMAddRightWithUser(long long long)
+@ stdcall DRMAttest(long wstr long ptr wstr)
+@ stdcall DRMCheckSecurity(long long)
+@ stdcall DRMClearAllRights(long)
+@ stdcall DRMCloseEnvironmentHandle(long)
+@ stdcall DRMCloseHandle(long)
+@ stdcall DRMClosePubHandle(long)
+@ stdcall DRMCloseQueryHandle(long)
+@ stdcall DRMCloseSession(long)
+@ stdcall DRMConstructCertificateChain(long ptr ptr wstr)
+@ stdcall DRMCreateBoundLicense(long ptr wstr ptr ptr)
+@ stdcall DRMCreateClientSession(ptr long wstr wstr ptr)
+@ stdcall DRMCreateEnablingBitsDecryptor(long wstr long wstr ptr)
+@ stdcall DRMCreateEnablingBitsEncryptor(long wstr long wstr ptr)
+@ stdcall DRMCreateEnablingPrincipal(long long wstr ptr wstr ptr)
+@ stdcall DRMCreateIssuanceLicense(ptr ptr wstr wstr long wstr long ptr)
+@ stdcall DRMCreateLicenseStorageSession(long long long long wstr ptr)
+@ stdcall DRMCreateRight(wstr ptr ptr long ptr ptr ptr)
+@ stdcall DRMCreateUser(wstr wstr wstr ptr)
+@ stdcall DRMDecode(wstr wstr ptr ptr)
+@ stdcall DRMDeconstructCertificateChain(wstr long ptr wstr)
+@ stdcall DRMDecrypt(long long long ptr ptr ptr)
+@ stdcall DRMDeleteLicense(long wstr)
+@ stdcall DRMDuplicateEnvironmentHandle(long ptr)
+@ stdcall DRMDuplicateHandle(long ptr)
+@ stdcall DRMDuplicatePubHandle(long ptr)
+@ stdcall DRMDuplicateSession(long ptr)
+@ stdcall DRMEncode(wstr long ptr ptr wstr)
+@ stdcall DRMEncrypt(long long long ptr ptr ptr)
+@ stdcall DRMEnumerateLicense(long long long ptr ptr wstr)
+@ stdcall DRMGetApplicationSpecificData(long long ptr wstr ptr wstr)
+@ stdcall DRMGetBoundLicenseAttribute(long wstr long ptr ptr ptr)
+@ stdcall DRMGetBoundLicenseAttributeCount(long wstr ptr)
+@ stdcall DRMGetBoundLicenseObject(long wstr long ptr)
+@ stdcall DRMGetBoundLicenseObjectCount(long wstr ptr)
+@ stdcall DRMGetCertificateChainCount(wstr ptr)
+@ stdcall DRMGetClientVersion(ptr)
+@ stdcall DRMGetEnvironmentInfo(long wstr ptr ptr ptr)
+@ stdcall DRMGetInfo(long wstr ptr ptr ptr)
+@ stdcall DRMGetIntervalTime(long ptr)
+@ stdcall DRMGetIssuanceLicenseInfo(long ptr ptr long ptr wstr ptr wstr ptr ptr)
+@ stdcall DRMGetIssuanceLicenseTemplate(long ptr wstr)
+@ stdcall DRMGetMetaData(long ptr wstr ptr wstr ptr wstr ptr wstr ptr wstr ptr wstr)
+@ stdcall DRMGetNameAndDescription(long long ptr ptr wstr ptr wstr)
+@ stdcall DRMGetOwnerLicense(long ptr wstr)
+@ stdcall DRMGetProcAddress(long wstr ptr)
+@ stdcall DRMGetRevocationPoint(long ptr wstr ptr wstr ptr wstr ptr ptr wstr ptr wstr)
+@ stdcall DRMGetRightExtendedInfo(long long ptr wstr ptr wstr)
+@ stdcall DRMGetRightInfo(long ptr wstr ptr ptr)
+@ stdcall DRMGetSecurityProvider(long ptr wstr ptr wstr)
+@ stdcall DRMGetServiceLocation(long long long wstr ptr wstr)
+@ stdcall DRMGetSignedIssuanceLicense(long long long ptr long wstr wstr ptr wstr ptr)
+@ stdcall DRMGetSignedIssuanceLicenseEx(long long long ptr long wstr ptr long long ptr ptr)
+@ stdcall DRMGetTime(long long ptr)
+@ stdcall DRMGetUnboundLicenseAttribute(long wstr long ptr ptr ptr)
+@ stdcall DRMGetUnboundLicenseAttributeCount(long wstr ptr)
+@ stdcall DRMGetUnboundLicenseObject(long wstr long ptr)
+@ stdcall DRMGetUnboundLicenseObjectCount(long wstr ptr)
+@ stdcall DRMGetUsagePolicy(long long ptr ptr ptr wstr ptr wstr ptr wstr ptr wstr ptr wstr ptr ptr)
+@ stdcall DRMGetUserInfo(long ptr wstr ptr wstr ptr wstr)
+@ stdcall DRMGetUserRights(long long long ptr)
+@ stdcall DRMGetUsers(long long ptr)
+@ stdcall DRMInitEnvironment(long long wstr wstr wstr ptr ptr)
+@ stdcall DRMIsActivated(long long ptr)
+@ stdcall DRMIsWindowProtected(ptr ptr)
+@ stdcall DRMLoadLibrary(long long wstr wstr ptr)
+@ stdcall DRMParseUnboundLicense(wstr ptr)
 @ stdcall DRMRegisterContent(long)
-@ stub DRMRegisterProtectedWindow
-@ stub DRMRegisterRevocationList
-@ stub DRMRepair
-@ stub DRMSetApplicationSpecificData
-@ stub DRMSetGlobalOptions
-@ stub DRMSetIntervalTime
-@ stub DRMSetMetaData
-@ stub DRMSetNameAndDescription
-@ stub DRMSetRevocationPoint
-@ stub DRMSetUsagePolicy
-@ stub DRMVerify
+@ stdcall DRMRegisterProtectedWindow(long ptr)
+@ stdcall DRMRegisterRevocationList(long wstr)
+@ stdcall DRMRepair()
+@ stdcall DRMSetApplicationSpecificData(long long wstr wstr)
+@ stdcall DRMSetGlobalOptions(long ptr long)
+@ stdcall DRMSetIntervalTime(long long)
+@ stdcall DRMSetMetaData(long wstr wstr wstr wstr wstr wstr)
+@ stdcall DRMSetNameAndDescription(long long long wstr wstr)
+@ stdcall DRMSetRevocationPoint(long long wstr wstr wstr ptr wstr wstr)
+@ stdcall DRMSetUsagePolicy(long long long long wstr wstr wstr wstr wstr ptr long)
+@ stdcall DRMVerify(wstr ptr wstr ptr ptr wstr ptr wstr)
+@ stdcall DRMpCloseFile(ptr)
+@ stdcall DRMpFileInitialize(ptr ptr ptr ptr ptr)
+@ stdcall DRMpFileIsProtected(wstr ptr)
+@ stdcall DRMpFileProtect(ptr ptr ptr ptr ptr ptr)
+@ stdcall DRMpFileUnprotect(ptr ptr ptr)
+@ stdcall DRMpFreeMemory(ptr)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub __AddMachineCertToLicenseStore
+@ stdcall __AddMachineCertToLicenseStore(ptr ptr ptr)
