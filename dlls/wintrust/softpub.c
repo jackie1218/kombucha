@@ -1505,3 +1505,81 @@ HRESULT WINAPI HTTPSFinalProv(CRYPT_PROVIDER_DATA *data)
     FIXME("(%p)\n", data);
     return S_OK;
 }
+
+HRESULT WINAPI OfficeInitializePolicy(CRYPT_PROVIDER_DATA *data)
+{
+    TRACE("(%p)\n", data);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI OfficeCleanupPolicy(CRYPT_PROVIDER_DATA *data)
+{
+    TRACE("(%p)\n", data);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SoftpubDumpStructure(CRYPT_PROVIDER_DATA *data)
+{
+    TRACE("(%p)\n", data);
+
+    if (!data)
+        return E_INVALIDARG;
+
+    TRACE("cbStruct=%lu dwError=%#lx dwFinalError=%#lx csSigners=%lu chStores=%lu\n",
+          data->cbStruct, data->dwError, data->dwFinalError, data->csSigners, data->chStores);
+    return S_OK;
+}
+
+BOOL WINAPI SoftpubLoadDefUsageCallData(const char *pszUsageOID,
+                                        CRYPT_PROVIDER_DEFUSAGE *psDefUsage)
+{
+    SSL_EXTRA_CERT_CHAIN_POLICY_PARA *ssl_para;
+
+    TRACE("(%s, %p)\n", debugstr_a(pszUsageOID), psDefUsage);
+
+    if (!pszUsageOID || !psDefUsage || psDefUsage->cbStruct < sizeof(*psDefUsage))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    psDefUsage->pDefPolicyCallbackData = NULL;
+    psDefUsage->pDefSIPClientData = NULL;
+
+    if (!strcmp(pszUsageOID, szOID_PKIX_KP_SERVER_AUTH) ||
+        !strcmp(pszUsageOID, szOID_PKIX_KP_CLIENT_AUTH) ||
+        !strcmp(pszUsageOID, szOID_SERVER_GATED_CRYPTO) ||
+        !strcmp(pszUsageOID, szOID_SGC_NETSCAPE))
+    {
+        ssl_para = calloc(1, sizeof(*ssl_para));
+        if (!ssl_para)
+        {
+            SetLastError(ERROR_OUTOFMEMORY);
+            return FALSE;
+        }
+        ssl_para->cbStruct = sizeof(*ssl_para);
+        ssl_para->dwAuthType = !strcmp(pszUsageOID, szOID_PKIX_KP_CLIENT_AUTH) ?
+            AUTHTYPE_CLIENT : AUTHTYPE_SERVER;
+        psDefUsage->pDefPolicyCallbackData = ssl_para;
+    }
+
+    return TRUE;
+}
+
+BOOL WINAPI SoftpubFreeDefUsageCallData(const char *pszUsageOID,
+                                        CRYPT_PROVIDER_DEFUSAGE *psDefUsage)
+{
+    TRACE("(%s, %p)\n", debugstr_a(pszUsageOID), psDefUsage);
+
+    if (!pszUsageOID || !psDefUsage || psDefUsage->cbStruct < sizeof(*psDefUsage))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    free(psDefUsage->pDefPolicyCallbackData);
+    psDefUsage->pDefPolicyCallbackData = NULL;
+    free(psDefUsage->pDefSIPClientData);
+    psDefUsage->pDefSIPClientData = NULL;
+    return TRUE;
+}

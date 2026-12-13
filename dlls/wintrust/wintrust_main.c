@@ -1221,3 +1221,505 @@ BOOL WINAPI WTHelperCertIsSelfSigned(DWORD encoding, CERT_INFO *cert)
 
     return CertCompareCertificateName(encoding, &cert->Issuer, &cert->Subject);
 }
+
+/***********************************************************************
+ *              AddPersonalTrustDBPages (WINTRUST.@)
+ */
+BOOL WINAPI AddPersonalTrustDBPages(LPVOID lpvObj, DWORD dwFlags, LPVOID lpvReserved)
+{
+    TRACE("(%p, %#lx, %p)\n", lpvObj, dwFlags, lpvReserved);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *              OpenPersonalTrustDBDialogEx (WINTRUST.@)
+ */
+BOOL WINAPI OpenPersonalTrustDBDialogEx(HWND hwndParent, DWORD dwFlags, PVOID *pvReserved)
+{
+    CRYPTUI_CERT_MGR_STRUCT uiCertMgr;
+
+    TRACE("(%p, %#lx, %p)\n", hwndParent, dwFlags, pvReserved);
+
+    if (dwFlags & WT_TRUSTDBDIALOG_NOUI_FLAG)
+        return TRUE;
+
+    memset(&uiCertMgr, 0, sizeof(uiCertMgr));
+    uiCertMgr.dwSize = sizeof(uiCertMgr);
+    uiCertMgr.hwndParent = hwndParent;
+    if (dwFlags & WT_TRUSTDBDIALOG_ONLY_PUB_TAB_FLAG)
+        uiCertMgr.dwFlags = CRYPTUI_CERT_MGR_PUBLISHER_TAB;
+    return CryptUIDlgCertMgr(&uiCertMgr);
+}
+
+/***********************************************************************
+ *              SetMessageDigestInfo (WINTRUST.@)
+ */
+HRESULT WINAPI SetMessageDigestInfo(void)
+{
+    TRACE("()\n");
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *              TrustDecode (WINTRUST.@)
+ */
+BOOL WINAPI TrustDecode(DWORD dwTrustType, BYTE **ppbDecoded, DWORD *pcbDecoded,
+                        DWORD cbHint, DWORD dwEncoding, LPCSTR lpszStructType,
+                        const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags)
+{
+    DWORD size = 0;
+    BYTE *buf;
+
+    TRACE("(%#lx, %p, %p, %lu, %#lx, %s, %p, %lu, %#lx)\n",
+          dwTrustType, ppbDecoded, pcbDecoded, cbHint, dwEncoding,
+          debugstr_a(lpszStructType), pbEncoded, cbEncoded, dwFlags);
+
+    if (!ppbDecoded || !pcbDecoded || !pbEncoded)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    *ppbDecoded = NULL;
+    *pcbDecoded = 0;
+
+    if (cbHint)
+    {
+        buf = malloc(cbHint);
+        if (!buf)
+        {
+            SetLastError(ERROR_OUTOFMEMORY);
+            return FALSE;
+        }
+        size = cbHint;
+        if (CryptDecodeObject(dwEncoding, lpszStructType, pbEncoded, cbEncoded,
+                              dwFlags, buf, &size))
+        {
+            *ppbDecoded = buf;
+            *pcbDecoded = size;
+            return TRUE;
+        }
+        free(buf);
+        if (GetLastError() != ERROR_MORE_DATA)
+            return FALSE;
+    }
+    else if (!CryptDecodeObject(dwEncoding, lpszStructType, pbEncoded, cbEncoded,
+                                dwFlags, NULL, &size))
+        return FALSE;
+
+    if (!(buf = malloc(size)))
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    if (!CryptDecodeObject(dwEncoding, lpszStructType, pbEncoded, cbEncoded,
+                           dwFlags, buf, &size))
+    {
+        free(buf);
+        return FALSE;
+    }
+
+    *ppbDecoded = buf;
+    *pcbDecoded = size;
+    return TRUE;
+}
+
+/***********************************************************************
+ *              TrustFreeDecode (WINTRUST.@)
+ */
+BOOL WINAPI TrustFreeDecode(DWORD dwTrustType, BYTE **ppbDecoded)
+{
+    TRACE("(%#lx, %p)\n", dwTrustType, ppbDecoded);
+
+    if (ppbDecoded && *ppbDecoded)
+    {
+        free(*ppbDecoded);
+        *ppbDecoded = NULL;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *              TrustOpenStores (WINTRUST.@)
+ */
+BOOL WINAPI TrustOpenStores(HCRYPTPROV hProv, DWORD *pchStores,
+                            HCERTSTORE *pahStores, DWORD dwFlags)
+{
+    static const WCHAR * const store_names[] = { L"Root", L"Trust", L"CA", L"MY" };
+    DWORD count = 0, i;
+
+    TRACE("(%Ix, %p, %p, %#lx)\n", hProv, pchStores, pahStores, dwFlags);
+
+    if (!pchStores || dwFlags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!pahStores)
+    {
+        *pchStores = ARRAY_SIZE(store_names);
+        return TRUE;
+    }
+
+    if (*pchStores < ARRAY_SIZE(store_names))
+    {
+        *pchStores = ARRAY_SIZE(store_names);
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+
+    for (i = 0; i < ARRAY_SIZE(store_names); i++)
+    {
+        HCERTSTORE store = CertOpenSystemStoreW(hProv, store_names[i]);
+        if (store)
+            pahStores[count++] = store;
+    }
+
+    *pchStores = count;
+    return count > 0;
+}
+
+/***********************************************************************
+ *              WTHelperOpenKnownStores (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperOpenKnownStores(CRYPT_PROVIDER_DATA *pProvData)
+{
+    HCERTSTORE stores[4];
+    DWORD count = ARRAY_SIZE(stores), i;
+
+    TRACE("(%p)\n", pProvData);
+
+    if (!pProvData || !pProvData->psPfns || !pProvData->psPfns->pfnAddStore2Chain)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!TrustOpenStores(pProvData->hProv, &count, stores, 0))
+        return FALSE;
+
+    for (i = 0; i < count; i++)
+    {
+        pProvData->psPfns->pfnAddStore2Chain(pProvData, stores[i]);
+        CertCloseStore(stores[i], 0);
+    }
+
+    return TRUE;
+}
+
+/***********************************************************************
+ *              TrustFindIssuerCertificate (WINTRUST.@)
+ */
+PCCERT_CONTEXT WINAPI TrustFindIssuerCertificate(
+    PCCERT_CONTEXT pChildContext, DWORD chStores, HCERTSTORE *pahStores,
+    FILETIME *psftVerifyAsOf, DWORD dwEncoding, DWORD *pdwConfidence,
+    DWORD *pdwError, DWORD dwFlags)
+{
+    PCCERT_CONTEXT issuer = NULL;
+    DWORD i, confidence = 0, err = 0;
+
+    TRACE("(%p, %lu, %p, %p, %#lx, %p, %p, %#lx)\n", pChildContext, chStores,
+          pahStores, psftVerifyAsOf, dwEncoding, pdwConfidence, pdwError, dwFlags);
+
+    if (!pChildContext || (chStores && !pahStores))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    for (i = 0; i < chStores; i++)
+    {
+        DWORD check_flags = CERT_STORE_SIGNATURE_FLAG | CERT_STORE_TIME_VALIDITY_FLAG;
+        if (!pahStores[i])
+            continue;
+        issuer = CertGetIssuerCertificateFromStore(pahStores[i], pChildContext,
+                                                   NULL, &check_flags);
+        if (issuer)
+        {
+            if (!(check_flags & CERT_STORE_SIGNATURE_FLAG))
+                confidence |= CERT_CONFIDENCE_SIG;
+            if (!(check_flags & CERT_STORE_TIME_VALIDITY_FLAG))
+                confidence |= CERT_CONFIDENCE_TIME;
+            if (psftVerifyAsOf && !CertVerifyTimeValidity(psftVerifyAsOf, issuer->pCertInfo))
+                confidence |= CERT_CONFIDENCE_TIMENEST;
+            break;
+        }
+    }
+
+    if (!issuer)
+        err = CERT_E_CHAINING;
+    if (pdwConfidence)
+        *pdwConfidence = confidence;
+    if (pdwError)
+        *pdwError = err;
+    return issuer;
+}
+
+/***********************************************************************
+ *              WTHelperCertFindIssuerCertificate (WINTRUST.@)
+ */
+PCCERT_CONTEXT WINAPI WTHelperCertFindIssuerCertificate(
+    PCCERT_CONTEXT pChildContext, DWORD chStores, HCERTSTORE *pahStores,
+    FILETIME *psftVerifyAsOf, DWORD dwEncoding, DWORD *pdwConfidence,
+    DWORD *pdwError)
+{
+    TRACE("(%p, %lu, %p, %p, %#lx, %p, %p)\n", pChildContext, chStores,
+          pahStores, psftVerifyAsOf, dwEncoding, pdwConfidence, pdwError);
+    return TrustFindIssuerCertificate(pChildContext, chStores, pahStores,
+                                      psftVerifyAsOf, dwEncoding, pdwConfidence,
+                                      pdwError, 0);
+}
+
+/***********************************************************************
+ *              WTHelperCheckCertUsage (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperCheckCertUsage(PCCERT_CONTEXT pCertContext, LPCSTR pszOID)
+{
+    CERT_ENHKEY_USAGE *usage;
+    DWORD size = 0, i;
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %s)\n", pCertContext, debugstr_a(pszOID));
+
+    if (!pCertContext || !pszOID)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!CertGetEnhancedKeyUsage(pCertContext, CERT_FIND_EXT_ONLY_ENHKEY_USAGE_FLAG,
+                                 NULL, &size))
+    {
+        if (GetLastError() == CRYPT_E_NOT_FOUND)
+            return TRUE;
+        return FALSE;
+    }
+
+    if (!size)
+        return TRUE;
+
+    usage = malloc(size);
+    if (!usage)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    if (CertGetEnhancedKeyUsage(pCertContext, CERT_FIND_EXT_ONLY_ENHKEY_USAGE_FLAG,
+                                usage, &size))
+    {
+        if (!usage->cUsageIdentifier)
+            ret = TRUE;
+        else
+        {
+            for (i = 0; i < usage->cUsageIdentifier; i++)
+            {
+                if (!strcmp(usage->rgpszUsageIdentifier[i], pszOID))
+                {
+                    ret = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+
+    free(usage);
+    return ret;
+}
+
+/***********************************************************************
+ *              WTHelperGetAgencyInfo (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperGetAgencyInfo(PCCERT_CONTEXT pCert, DWORD *pcbAgencyInfo,
+                                  SPC_SP_AGENCY_INFO *pAgencyInfo)
+{
+    PCERT_EXTENSION ext;
+
+    TRACE("(%p, %p, %p)\n", pCert, pcbAgencyInfo, pAgencyInfo);
+
+    if (!pCert || !pcbAgencyInfo || !pCert->pCertInfo)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    ext = CertFindExtension(SPC_SP_AGENCY_INFO_OBJID, pCert->pCertInfo->cExtension,
+                            pCert->pCertInfo->rgExtension);
+    if (!ext)
+    {
+        SetLastError(CRYPT_E_NOT_FOUND);
+        return FALSE;
+    }
+
+    return CryptDecodeObject(pCert->dwCertEncodingType, SPC_SP_AGENCY_INFO_STRUCT,
+                             ext->Value.pbData, ext->Value.cbData, 0,
+                             pAgencyInfo, pcbAgencyInfo);
+}
+
+/***********************************************************************
+ *              WTHelperIsInRootStore (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperIsInRootStore(CRYPT_PROVIDER_DATA *pProvData,
+                                  PCCERT_CONTEXT pCertContext)
+{
+    PCCERT_CONTEXT found;
+
+    TRACE("(%p, %p)\n", pProvData, pCertContext);
+
+    if (!pProvData || !pCertContext || !pProvData->chStores || !pProvData->pahStores)
+        return FALSE;
+
+    if (pCertContext->hCertStore == pProvData->pahStores[0])
+        return TRUE;
+
+    found = CertFindCertificateInStore(pProvData->pahStores[0],
+                                       pCertContext->dwCertEncodingType, 0,
+                                       CERT_FIND_EXISTING, pCertContext, NULL);
+    if (found)
+    {
+        CertFreeCertificateContext(found);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/***********************************************************************
+ *              WTHelperGetFileHash (WINTRUST.@)
+ */
+HRESULT WINAPI WTHelperGetFileHash(LPCWSTR pwszFilename, DWORD dwFlags,
+                                   PVOID pvReserved, BYTE *pbFileHash,
+                                   DWORD *pcbFileHash, ALG_ID *pHashAlgid)
+{
+    HCATADMIN admin = NULL;
+    HANDLE file;
+    DWORD hash_len;
+    HRESULT hr = S_OK;
+
+    TRACE("(%s, %#lx, %p, %p, %p, %p)\n", debugstr_w(pwszFilename),
+          dwFlags, pvReserved, pbFileHash, pcbFileHash, pHashAlgid);
+
+    if (!pwszFilename || !pcbFileHash)
+        return E_INVALIDARG;
+
+    file = CreateFileW(pwszFilename, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    if (!CryptCATAdminAcquireContext2(&admin, NULL, L"SHA256", NULL, 0))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        CloseHandle(file);
+        return hr;
+    }
+
+    hash_len = *pcbFileHash;
+    if (!CryptCATAdminCalcHashFromFileHandle2(admin, file, &hash_len, pbFileHash, 0))
+    {
+        DWORD err = GetLastError();
+        *pcbFileHash = hash_len;
+        hr = HRESULT_FROM_WIN32(err);
+    }
+    else
+    {
+        *pcbFileHash = hash_len;
+        if (pHashAlgid)
+            *pHashAlgid = CALG_SHA_256;
+    }
+
+    CryptCATAdminReleaseContext(admin, 0);
+    CloseHandle(file);
+    return hr;
+}
+
+#ifndef CERT_CHAIN_POLICY_MICROSOFT_ROOT
+#define CERT_CHAIN_POLICY_MICROSOFT_ROOT ((LPCSTR)7)
+#endif
+#ifndef MICROSOFT_ROOT_CERT_CHAIN_POLICY_ENABLE_TEST_ROOT_FLAG
+#define MICROSOFT_ROOT_CERT_CHAIN_POLICY_ENABLE_TEST_ROOT_FLAG 0x00010000
+#endif
+
+/***********************************************************************
+ *              WTHelperIsChainedToMicrosoft (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperIsChainedToMicrosoft(PCCERT_CONTEXT pCertContext,
+                                         HCERTSTORE hAdditionalStore,
+                                         BOOL fIncludeTestRoots)
+{
+    CERT_CHAIN_PARA chain_para;
+    PCCERT_CHAIN_CONTEXT chain = NULL;
+    CERT_CHAIN_POLICY_PARA policy_para;
+    CERT_CHAIN_POLICY_STATUS policy_status;
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %p, %d)\n", pCertContext, hAdditionalStore, fIncludeTestRoots);
+
+    if (!pCertContext)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    memset(&chain_para, 0, sizeof(chain_para));
+    chain_para.cbSize = sizeof(chain_para);
+
+    if (!CertGetCertificateChain(NULL, pCertContext, NULL, hAdditionalStore,
+                                 &chain_para, 0, NULL, &chain))
+        return FALSE;
+
+    memset(&policy_para, 0, sizeof(policy_para));
+    policy_para.cbSize = sizeof(policy_para);
+    if (fIncludeTestRoots)
+        policy_para.dwFlags = MICROSOFT_ROOT_CERT_CHAIN_POLICY_ENABLE_TEST_ROOT_FLAG;
+
+    memset(&policy_status, 0, sizeof(policy_status));
+    policy_status.cbSize = sizeof(policy_status);
+
+    if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_MICROSOFT_ROOT,
+                                         chain, &policy_para, &policy_status))
+        ret = (policy_status.dwError == ERROR_SUCCESS);
+
+    CertFreeCertificateChain(chain);
+    return ret;
+}
+
+/***********************************************************************
+ *              WTHelperIsChainedToMicrosoftFromStateData (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperIsChainedToMicrosoftFromStateData(HANDLE hStateData,
+                                                      BOOL fIncludeTestRoots)
+{
+    CRYPT_PROVIDER_DATA *prov_data;
+    CRYPT_PROVIDER_SGNR *sgnr;
+    CRYPT_PROVIDER_CERT *cert;
+    HCERTSTORE store = NULL;
+
+    TRACE("(%p, %d)\n", hStateData, fIncludeTestRoots);
+
+    if (!hStateData)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    prov_data = WTHelperProvDataFromStateData(hStateData);
+    if (!prov_data)
+        return FALSE;
+
+    sgnr = WTHelperGetProvSignerFromChain(prov_data, 0, FALSE, 0);
+    if (!sgnr)
+        return FALSE;
+
+    cert = WTHelperGetProvCertFromChain(sgnr, 0);
+    if (!cert || !cert->pCert)
+        return FALSE;
+
+    if (prov_data->chStores && prov_data->pahStores)
+        store = prov_data->pahStores[0];
+
+    return WTHelperIsChainedToMicrosoft(cert->pCert, store, fIncludeTestRoots);
+}
