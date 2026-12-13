@@ -1,5 +1,5 @@
 MODULE    = printui.dll
-IMPORTS   = shell32
+IMPORTS   = shell32 user32 winspool
 
 EXTRADLLFLAGS = -Wb,--prefer-native
 

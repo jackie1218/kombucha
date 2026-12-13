@@ -1,35 +1,63 @@
-@ stub ClassInstall32
-@ stub PSetupAssociateICMProfiles
-@ stub PSetupBuildDriversFromPath
-@ stub PSetupCreateDrvSetupPage
+@ stdcall ClassInstall32(long ptr ptr)
+@ stdcall PSetupAssociateICMProfiles(wstr wstr)
+@ stdcall PSetupBuildDriverList(ptr)
+@ stdcall PSetupBuildDriversFromPath(ptr wstr long)
+@ stdcall PSetupCheckForDriversInDriverStore(ptr ptr ptr long ptr ptr ptr)
+@ stdcall PSetupCopyDriverPackageFiles(wstr wstr wstr long ptr)
+@ stdcall PSetupCreateDrvSetupPage(ptr ptr)
 @ stdcall PSetupCreateMonitorInfo(long wstr)
-@ stub PSetupCreatePrinterDeviceInfoList
-@ stub PSetupDestroyDriverInfo3
+@ stdcall PSetupCreatePrinterDeviceInfoList(ptr)
+@ stdcall PSetupDestroyDriverInfo3(ptr)
 @ stdcall PSetupDestroyMonitorInfo(long)
-@ stub PSetupDestroyPrinterDeviceInfoList
-@ stub PSetupDestroySelectedDriverInfo
-@ stub PSetupDriverInfoFromName
+@ stdcall PSetupDestroyPrinterDeviceInfoList(ptr)
+@ stdcall PSetupDestroySelectedDriverInfo(ptr)
+@ stdcall PSetupDisassociateICMProfiles(wstr)
+@ stdcall PSetupDownloadAndInstallLegacyDriverW(ptr wstr wstr)
+@ stdcall PSetupDriverInfoFromDeviceID(ptr wstr wstr long ptr)
+@ stdcall PSetupDriverInfoFromName(ptr wstr long)
+@ stdcall PSetupDriverStoreAddDriverPackage(wstr long wstr ptr)
+@ stdcall PSetupDriverStoreFindDriverPackageW(wstr long ptr ptr)
+@ stdcall PSetupElevateAndCallDriverStoreAddDriverPackage(ptr wstr long wstr ptr ptr)
+@ stdcall PSetupElevatedDriverStoreAddDriverPackageW(ptr ptr wstr long)
+@ stdcall PSetupElevatedInstallDownloadedLegacyDriverW(ptr ptr wstr long)
+@ stdcall PSetupElevatedInstallDriverPackageFromConnectionW(ptr ptr wstr long)
+@ stdcall PSetupElevatedInstallPrinterDriverFromTheWebW(ptr ptr wstr long)
+@ stdcall PSetupElevatedLegacyPrintDriverInstallW(ptr ptr wstr long)
 @ stdcall PSetupEnumMonitor(long long ptr ptr)
-@ stub PSetupFreeDrvField
+@ stdcall PSetupFindCompatibleDriverFromName(ptr wstr long ptr ptr ptr ptr)
+@ stdcall PSetupFreeDrvField(ptr)
+@ stdcall PSetupFreeMem(ptr)
+@ stdcall PSetupGetActualInstallSection(ptr wstr long ptr long ptr)
+@ stdcall PSetupGetCatalogNameFromInfW(wstr wstr ptr long)
 @ stub PSetupGetDriverInfForPrinter
-@ stub PSetupGetDriverInfo3
-@ stub PSetupGetLocalDataField
-@ stub PSetupGetPathToSearch
-@ stub PSetupGetSelectedDriverInfo
-@ stub PSetupInstallICMProfiles
-@ stub PSetupInstallMonitor
-@ stub PSetupInstallPrinterDriver
+@ stdcall PSetupGetDriverInfo3(ptr)
+@ stdcall PSetupGetInfDriverStoreLocation(long wstr ptr long)
+@ stdcall PSetupGetLocalDataField(ptr long ptr)
+@ stdcall PSetupGetPathToSearch(ptr wstr wstr long long ptr)
+@ stdcall PSetupGetSelectedDriverInfo(ptr ptr)
+@ stdcall PSetupInstallDriverPackageFromConnection(wstr long)
+@ stdcall PSetupInstallICMProfiles(wstr wstr)
+@ stdcall PSetupInstallInboxDriverSilently(wstr)
+@ stdcall PSetupInstallMonitor(ptr)
+@ stdcall PSetupInstallPrinterDriver(ptr ptr wstr long long ptr ptr ptr wstr long ptr)
 @ stub PSetupInstallPrinterDriverFromTheWeb
-@ stub PSetupIsCompatibleDriver
-@ stub PSetupIsDriverInstalled
+@ stdcall PSetupIsCompatibleDriver(ptr wstr wstr long ptr long ptr)
+@ stdcall PSetupIsDriverInstalled(wstr wstr long long ptr)
 @ stub PSetupIsMonitorInstalled
 @ stub PSetupIsOemDriver
-@ stub PSetupIsTheDriverFoundInInfInstalled
+@ stdcall PSetupIsTheDriverFoundInInfInstalled(wstr ptr long long)
 @ stub PSetupKillBadUserConnections
-@ stub PSetupPreSelectDriver
-@ stub PSetupProcessPrinterAdded
+@ stdcall PSetupParseInfAndCommitFileQueue(ptr wstr wstr wstr ptr long)
+@ stdcall PSetupPreSelectDriver(ptr wstr wstr)
+@ stdcall PSetupProcessPrinterAdded(ptr wstr wstr wstr long ptr)
 @ stub PSetupRefreshDriverList
-@ stub PSetupSelectDeviceButtons
-@ stub PSetupSelectDriver
-@ stub PSetupSetSelectDevTitleAndInstructions
-@ stub PSetupThisPlatform
+@ stdcall PSetupSelectDeviceButtons(ptr long long)
+@ stdcall PSetupSelectDriver(ptr)
+@ stdcall PSetupSetCoreInboxDriverPath(ptr wstr)
+@ stdcall PSetupSetDriverPlatform(ptr long long ptr wstr ptr)
+@ stdcall PSetupSetNonInteractiveMode(long)
+@ stdcall PSetupSetSelectDevTitleAndInstructions(ptr wstr wstr wstr)
+@ stdcall PSetupShowBlockedDriverUI(ptr wstr wstr long)
+@ stdcall PSetupThisPlatform()
+@ stdcall PSetupWebPnpGenerateDownLevelInfForInboxDriver(wstr wstr wstr long ptr ptr ptr)
+@ stdcall ServerInstallW(ptr ptr wstr long)

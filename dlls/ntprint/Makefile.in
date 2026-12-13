@@ -1,5 +1,5 @@
 MODULE    = ntprint.dll
-IMPORTS   = winspool
+IMPORTS   = winspool setupapi
 
 EXTRADLLFLAGS = -Wb,--prefer-native
 
