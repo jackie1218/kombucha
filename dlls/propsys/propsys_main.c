@@ -1746,3 +1746,664 @@ HRESULT __RPC_STUB IPropertyDescription_CoerceToCanonicalValue_Stub(IPropertyDes
         hr = IPropertyDescription_CoerceToCanonicalValue(This, ppropvar);
     return hr;
 }
+
+/* Simple IPropertyChange implementation */
+typedef struct
+{
+    IPropertyChange IPropertyChange_iface;
+    LONG ref;
+    PKA_FLAGS flags;
+    PROPERTYKEY key;
+    PROPVARIANT value;
+} simple_propchange;
+
+static inline simple_propchange *impl_from_IPropertyChange(IPropertyChange *iface)
+{
+    return CONTAINING_RECORD(iface, simple_propchange, IPropertyChange_iface);
+}
+
+static HRESULT WINAPI propchange_QueryInterface(IPropertyChange *iface, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IObjectWithPropertyKey) ||
+        IsEqualIID(riid, &IID_IPropertyChange))
+    {
+        *ppv = iface;
+        IPropertyChange_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI propchange_AddRef(IPropertyChange *iface)
+{
+    simple_propchange *This = impl_from_IPropertyChange(iface);
+    return InterlockedIncrement(&This->ref);
+}
+
+static ULONG WINAPI propchange_Release(IPropertyChange *iface)
+{
+    simple_propchange *This = impl_from_IPropertyChange(iface);
+    ULONG ref = InterlockedDecrement(&This->ref);
+    if (!ref)
+    {
+        PropVariantClear(&This->value);
+        HeapFree(GetProcessHeap(), 0, This);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI propchange_SetPropertyKey(IPropertyChange *iface, REFPROPERTYKEY key)
+{
+    simple_propchange *This = impl_from_IPropertyChange(iface);
+    if (!key) return E_INVALIDARG;
+    This->key = *key;
+    return S_OK;
+}
+
+static HRESULT WINAPI propchange_GetPropertyKey(IPropertyChange *iface, PROPERTYKEY *key)
+{
+    simple_propchange *This = impl_from_IPropertyChange(iface);
+    if (!key) return E_POINTER;
+    *key = This->key;
+    return S_OK;
+}
+
+static HRESULT WINAPI propchange_ApplyToPropVariant(IPropertyChange *iface, REFPROPVARIANT in, PROPVARIANT *out)
+{
+    simple_propchange *This = impl_from_IPropertyChange(iface);
+    if (!out) return E_POINTER;
+    PropVariantInit(out);
+    switch (This->flags)
+    {
+    case PKA_SET:
+        return PropVariantCopy(out, &This->value);
+    case PKA_APPEND:
+    case PKA_DELETE:
+    default:
+        return in ? PropVariantCopy(out, in) : S_OK;
+    }
+}
+
+static const IPropertyChangeVtbl propchange_vtbl =
+{
+    propchange_QueryInterface,
+    propchange_AddRef,
+    propchange_Release,
+    propchange_SetPropertyKey,
+    propchange_GetPropertyKey,
+    propchange_ApplyToPropVariant
+};
+
+HRESULT WINAPI PSCreateSimplePropertyChange(PKA_FLAGS flags, REFPROPERTYKEY key, REFPROPVARIANT propvar,
+                                            REFIID riid, void **ppv)
+{
+    simple_propchange *obj;
+    HRESULT hr;
+
+    TRACE("(%d, %p, %p, %s, %p)\n", flags, key, propvar, debugstr_guid(riid), ppv);
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (!key || !propvar) return E_INVALIDARG;
+
+    obj = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*obj));
+    if (!obj) return E_OUTOFMEMORY;
+
+    obj->IPropertyChange_iface.lpVtbl = &propchange_vtbl;
+    obj->ref = 1;
+    obj->flags = flags;
+    obj->key = *key;
+    PropVariantInit(&obj->value);
+    hr = PropVariantCopy(&obj->value, propvar);
+    if (SUCCEEDED(hr))
+        hr = IPropertyChange_QueryInterface(&obj->IPropertyChange_iface, riid, ppv);
+    IPropertyChange_Release(&obj->IPropertyChange_iface);
+    return hr;
+}
+
+/* IPropertyChangeArray implementation */
+typedef struct
+{
+    IPropertyChangeArray IPropertyChangeArray_iface;
+    LONG ref;
+    IPropertyChange **items;
+    UINT count;
+    UINT capacity;
+} propchange_array;
+
+static inline propchange_array *impl_from_IPropertyChangeArray(IPropertyChangeArray *iface)
+{
+    return CONTAINING_RECORD(iface, propchange_array, IPropertyChangeArray_iface);
+}
+
+static HRESULT WINAPI propchangearray_QueryInterface(IPropertyChangeArray *iface, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IPropertyChangeArray))
+    {
+        *ppv = iface;
+        IPropertyChangeArray_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI propchangearray_AddRef(IPropertyChangeArray *iface)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    return InterlockedIncrement(&This->ref);
+}
+
+static ULONG WINAPI propchangearray_Release(IPropertyChangeArray *iface)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    ULONG ref = InterlockedDecrement(&This->ref);
+    if (!ref)
+    {
+        UINT i;
+        for (i = 0; i < This->count; i++)
+            IPropertyChange_Release(This->items[i]);
+        HeapFree(GetProcessHeap(), 0, This->items);
+        HeapFree(GetProcessHeap(), 0, This);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI propchangearray_GetCount(IPropertyChangeArray *iface, UINT *count)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    if (!count) return E_POINTER;
+    *count = This->count;
+    return S_OK;
+}
+
+static HRESULT WINAPI propchangearray_GetAt(IPropertyChangeArray *iface, UINT idx, REFIID riid, void **ppv)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (idx >= This->count) return E_INVALIDARG;
+    return IPropertyChange_QueryInterface(This->items[idx], riid, ppv);
+}
+
+static HRESULT WINAPI propchangearray_InsertAt(IPropertyChangeArray *iface, UINT idx, IPropertyChange *change)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    if (!change || idx > This->count) return E_INVALIDARG;
+    if (This->count == This->capacity)
+    {
+        UINT new_cap = This->capacity ? This->capacity * 2 : 8;
+        IPropertyChange **new_items = This->items
+            ? HeapReAlloc(GetProcessHeap(), 0, This->items, new_cap * sizeof(*new_items))
+            : HeapAlloc(GetProcessHeap(), 0, new_cap * sizeof(*new_items));
+        if (!new_items) return E_OUTOFMEMORY;
+        This->items = new_items;
+        This->capacity = new_cap;
+    }
+    if (idx < This->count)
+        memmove(&This->items[idx + 1], &This->items[idx], (This->count - idx) * sizeof(*This->items));
+    This->items[idx] = change;
+    IPropertyChange_AddRef(change);
+    This->count++;
+    return S_OK;
+}
+
+static HRESULT WINAPI propchangearray_Append(IPropertyChangeArray *iface, IPropertyChange *change)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    return propchangearray_InsertAt(iface, This->count, change);
+}
+
+static HRESULT WINAPI propchangearray_AppendOrReplace(IPropertyChangeArray *iface, IPropertyChange *change)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    PROPERTYKEY key, cur;
+    UINT i;
+
+    if (!change) return E_INVALIDARG;
+    if (SUCCEEDED(IPropertyChange_GetPropertyKey(change, &key)))
+    {
+        for (i = 0; i < This->count; i++)
+        {
+            if (SUCCEEDED(IPropertyChange_GetPropertyKey(This->items[i], &cur)) && IsEqualPropertyKey(cur, key))
+            {
+                IPropertyChange_AddRef(change);
+                IPropertyChange_Release(This->items[i]);
+                This->items[i] = change;
+                return S_OK;
+            }
+        }
+    }
+    return propchangearray_Append(iface, change);
+}
+
+static HRESULT WINAPI propchangearray_RemoveAt(IPropertyChangeArray *iface, UINT idx)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    if (idx >= This->count) return E_INVALIDARG;
+    IPropertyChange_Release(This->items[idx]);
+    if (idx + 1 < This->count)
+        memmove(&This->items[idx], &This->items[idx + 1], (This->count - idx - 1) * sizeof(*This->items));
+    This->count--;
+    return S_OK;
+}
+
+static HRESULT WINAPI propchangearray_IsKeyInArray(IPropertyChangeArray *iface, REFPROPERTYKEY key)
+{
+    propchange_array *This = impl_from_IPropertyChangeArray(iface);
+    PROPERTYKEY cur;
+    UINT i;
+
+    if (!key) return E_INVALIDARG;
+    for (i = 0; i < This->count; i++)
+    {
+        if (SUCCEEDED(IPropertyChange_GetPropertyKey(This->items[i], &cur)) && IsEqualPropertyKey(cur, *key))
+            return S_OK;
+    }
+    return S_FALSE;
+}
+
+static const IPropertyChangeArrayVtbl propchangearray_vtbl =
+{
+    propchangearray_QueryInterface,
+    propchangearray_AddRef,
+    propchangearray_Release,
+    propchangearray_GetCount,
+    propchangearray_GetAt,
+    propchangearray_InsertAt,
+    propchangearray_Append,
+    propchangearray_AppendOrReplace,
+    propchangearray_RemoveAt,
+    propchangearray_IsKeyInArray
+};
+
+HRESULT WINAPI PSCreatePropertyChangeArray(const PROPERTYKEY *keys, const PKA_FLAGS *flags,
+                                           const PROPVARIANT *vars, UINT count, REFIID riid, void **ppv)
+{
+    propchange_array *arr;
+    HRESULT hr = S_OK;
+    UINT i;
+
+    TRACE("(%p, %p, %p, %u, %s, %p)\n", keys, flags, vars, count, debugstr_guid(riid), ppv);
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (count && (!keys || !flags || !vars)) return E_INVALIDARG;
+
+    arr = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*arr));
+    if (!arr) return E_OUTOFMEMORY;
+
+    arr->IPropertyChangeArray_iface.lpVtbl = &propchangearray_vtbl;
+    arr->ref = 1;
+
+    for (i = 0; i < count; i++)
+    {
+        IPropertyChange *change = NULL;
+        hr = PSCreateSimplePropertyChange(flags[i], &keys[i], &vars[i], &IID_IPropertyChange, (void **)&change);
+        if (FAILED(hr)) break;
+        hr = propchangearray_Append(&arr->IPropertyChangeArray_iface, change);
+        IPropertyChange_Release(change);
+        if (FAILED(hr)) break;
+    }
+
+    if (SUCCEEDED(hr))
+        hr = IPropertyChangeArray_QueryInterface(&arr->IPropertyChangeArray_iface, riid, ppv);
+    IPropertyChangeArray_Release(&arr->IPropertyChangeArray_iface);
+    return hr;
+}
+
+/* Multiplex IPropertyStore */
+typedef struct
+{
+    IPropertyStore IPropertyStore_iface;
+    LONG ref;
+    IPropertyStore **stores;
+    DWORD count;
+} multiplex_propstore;
+
+static inline multiplex_propstore *impl_from_multiplex_IPropertyStore(IPropertyStore *iface)
+{
+    return CONTAINING_RECORD(iface, multiplex_propstore, IPropertyStore_iface);
+}
+
+static HRESULT WINAPI multiplex_QueryInterface(IPropertyStore *iface, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IPropertyStore))
+    {
+        *ppv = iface;
+        IPropertyStore_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI multiplex_AddRef(IPropertyStore *iface)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    return InterlockedIncrement(&This->ref);
+}
+
+static ULONG WINAPI multiplex_Release(IPropertyStore *iface)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    ULONG ref = InterlockedDecrement(&This->ref);
+    if (!ref)
+    {
+        DWORD i;
+        for (i = 0; i < This->count; i++)
+            IPropertyStore_Release(This->stores[i]);
+        HeapFree(GetProcessHeap(), 0, This->stores);
+        HeapFree(GetProcessHeap(), 0, This);
+    }
+    return ref;
+}
+
+static HRESULT WINAPI multiplex_GetCount(IPropertyStore *iface, DWORD *cProps)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    DWORD total = 0, i;
+
+    if (!cProps) return E_POINTER;
+    for (i = 0; i < This->count; i++)
+    {
+        DWORD cnt = 0;
+        if (SUCCEEDED(IPropertyStore_GetCount(This->stores[i], &cnt)))
+            total += cnt;
+    }
+    *cProps = total;
+    return S_OK;
+}
+
+static HRESULT WINAPI multiplex_GetAt(IPropertyStore *iface, DWORD idx, PROPERTYKEY *pkey)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    DWORD i;
+
+    if (!pkey) return E_POINTER;
+    for (i = 0; i < This->count; i++)
+    {
+        DWORD cnt = 0;
+        if (SUCCEEDED(IPropertyStore_GetCount(This->stores[i], &cnt)))
+        {
+            if (idx < cnt)
+                return IPropertyStore_GetAt(This->stores[i], idx, pkey);
+            idx -= cnt;
+        }
+    }
+    return E_INVALIDARG;
+}
+
+static HRESULT WINAPI multiplex_GetValue(IPropertyStore *iface, REFPROPERTYKEY key, PROPVARIANT *pv)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    DWORD i;
+
+    if (!key || !pv) return E_POINTER;
+    PropVariantInit(pv);
+    for (i = 0; i < This->count; i++)
+    {
+        HRESULT hr = IPropertyStore_GetValue(This->stores[i], key, pv);
+        if (SUCCEEDED(hr) && pv->vt != VT_EMPTY)
+            return hr;
+    }
+    return S_OK;
+}
+
+static HRESULT WINAPI multiplex_SetValue(IPropertyStore *iface, REFPROPERTYKEY key, REFPROPVARIANT pv)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    if (!This->count) return STG_E_ACCESSDENIED;
+    return IPropertyStore_SetValue(This->stores[0], key, pv);
+}
+
+static HRESULT WINAPI multiplex_Commit(IPropertyStore *iface)
+{
+    multiplex_propstore *This = impl_from_multiplex_IPropertyStore(iface);
+    HRESULT hr = S_OK;
+    DWORD i;
+    for (i = 0; i < This->count; i++)
+    {
+        HRESULT r = IPropertyStore_Commit(This->stores[i]);
+        if (FAILED(r) && SUCCEEDED(hr))
+            hr = r;
+    }
+    return hr;
+}
+
+static const IPropertyStoreVtbl multiplex_vtbl =
+{
+    multiplex_QueryInterface,
+    multiplex_AddRef,
+    multiplex_Release,
+    multiplex_GetCount,
+    multiplex_GetAt,
+    multiplex_GetValue,
+    multiplex_SetValue,
+    multiplex_Commit
+};
+
+HRESULT WINAPI PSCreateMultiplexPropertyStore(IUnknown **stores, DWORD count, REFIID riid, void **ppv)
+{
+    multiplex_propstore *obj;
+    HRESULT hr;
+    DWORD i;
+
+    TRACE("(%p, %lu, %s, %p)\n", stores, count, debugstr_guid(riid), ppv);
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (count && !stores) return E_INVALIDARG;
+
+    obj = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*obj));
+    if (!obj) return E_OUTOFMEMORY;
+
+    obj->IPropertyStore_iface.lpVtbl = &multiplex_vtbl;
+    obj->ref = 1;
+    if (count)
+    {
+        obj->stores = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, count * sizeof(*obj->stores));
+        if (!obj->stores)
+        {
+            HeapFree(GetProcessHeap(), 0, obj);
+            return E_OUTOFMEMORY;
+        }
+        for (i = 0; i < count; i++)
+        {
+            if (stores[i] && SUCCEEDED(IUnknown_QueryInterface(stores[i], &IID_IPropertyStore, (void **)&obj->stores[obj->count])))
+                obj->count++;
+        }
+    }
+
+    hr = IPropertyStore_QueryInterface(&obj->IPropertyStore_iface, riid, ppv);
+    IPropertyStore_Release(&obj->IPropertyStore_iface);
+    return hr;
+}
+
+HRESULT WINAPI PSCreateDelayedMultiplexPropertyStore(GETPROPERTYSTOREFLAGS flags,
+                                                     IDelayedPropertyStoreFactory *factory,
+                                                     const DWORD *store_ids, DWORD count,
+                                                     REFIID riid, void **ppv)
+{
+    IUnknown **stores = NULL;
+    DWORD i, valid = 0;
+    HRESULT hr;
+
+    TRACE("(%#x, %p, %p, %lu, %s, %p)\n", flags, factory, store_ids, count, debugstr_guid(riid), ppv);
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (!factory || (count && !store_ids)) return E_INVALIDARG;
+
+    if (count)
+    {
+        stores = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, count * sizeof(*stores));
+        if (!stores) return E_OUTOFMEMORY;
+        for (i = 0; i < count; i++)
+        {
+            IPropertyStore *ps = NULL;
+            if (SUCCEEDED(IDelayedPropertyStoreFactory_GetDelayedPropertyStore(factory, flags, store_ids[i], &IID_IPropertyStore, (void **)&ps)))
+                stores[valid++] = (IUnknown *)ps;
+        }
+    }
+
+    hr = PSCreateMultiplexPropertyStore(stores, valid, riid, ppv);
+    for (i = 0; i < valid; i++)
+        IUnknown_Release(stores[i]);
+    HeapFree(GetProcessHeap(), 0, stores);
+    return hr;
+}
+
+HRESULT WINAPI PSCreateAdapterFromPropertyStore(IPropertyStore *pps, REFIID riid, void **ppv)
+{
+    TRACE("(%p, %s, %p)\n", pps, debugstr_guid(riid), ppv);
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (!pps) return E_INVALIDARG;
+    return IPropertyStore_QueryInterface(pps, riid, ppv);
+}
+
+HRESULT WINAPI PSLookupPropertyHandlerCLSID(PCWSTR file_path, CLSID *clsid)
+{
+    WCHAR key_path[MAX_PATH], clsid_str[64];
+    const WCHAR *ext;
+    DWORD size = sizeof(clsid_str);
+
+    TRACE("(%s, %p)\n", debugstr_w(file_path), clsid);
+
+    if (!file_path || !clsid)
+        return E_INVALIDARG;
+
+    *clsid = CLSID_NULL;
+    ext = PathFindExtensionW(file_path);
+    if (!ext || !*ext)
+        return REGDB_E_CLASSNOTREG;
+
+    swprintf(key_path, ARRAY_SIZE(key_path),
+             L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\%s", ext);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key_path, NULL, RRF_RT_REG_SZ, NULL, clsid_str, &size) != ERROR_SUCCESS)
+        return REGDB_E_CLASSNOTREG;
+
+    return CLSIDFromString(clsid_str, clsid);
+}
+
+HRESULT WINAPI PSGetItemPropertyHandler(IUnknown *item, BOOL read_write, REFIID riid, void **ppv)
+{
+    TRACE("(%p, %d, %s, %p)\n", item, read_write, debugstr_guid(riid), ppv);
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (!item) return E_INVALIDARG;
+    return PSCreateMemoryPropertyStore(riid, ppv);
+}
+
+HRESULT WINAPI PSGetItemPropertyHandlerWithCreateObject(IUnknown *item, BOOL read_write,
+                                                        IUnknown *create_object, REFIID riid, void **ppv)
+{
+    TRACE("(%p, %d, %p, %s, %p)\n", item, read_write, create_object, debugstr_guid(riid), ppv);
+    return PSGetItemPropertyHandler(item, read_write, riid, ppv);
+}
+
+/* Empty IPropertyDescriptionList for PSEnumeratePropertyDescriptions */
+typedef struct
+{
+    IPropertyDescriptionList IPropertyDescriptionList_iface;
+    LONG ref;
+} empty_propdesc_list;
+
+static inline empty_propdesc_list *impl_from_IPropertyDescriptionList(IPropertyDescriptionList *iface)
+{
+    return CONTAINING_RECORD(iface, empty_propdesc_list, IPropertyDescriptionList_iface);
+}
+
+static HRESULT WINAPI propdesclist_QueryInterface(IPropertyDescriptionList *iface, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    if (IsEqualIID(riid, &IID_IUnknown) || IsEqualIID(riid, &IID_IPropertyDescriptionList))
+    {
+        *ppv = iface;
+        IPropertyDescriptionList_AddRef(iface);
+        return S_OK;
+    }
+    *ppv = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI propdesclist_AddRef(IPropertyDescriptionList *iface)
+{
+    empty_propdesc_list *This = impl_from_IPropertyDescriptionList(iface);
+    return InterlockedIncrement(&This->ref);
+}
+
+static ULONG WINAPI propdesclist_Release(IPropertyDescriptionList *iface)
+{
+    empty_propdesc_list *This = impl_from_IPropertyDescriptionList(iface);
+    ULONG ref = InterlockedDecrement(&This->ref);
+    if (!ref) HeapFree(GetProcessHeap(), 0, This);
+    return ref;
+}
+
+static HRESULT WINAPI propdesclist_GetCount(IPropertyDescriptionList *iface, UINT *count)
+{
+    if (!count) return E_POINTER;
+    *count = 0;
+    return S_OK;
+}
+
+static HRESULT WINAPI propdesclist_GetAt(IPropertyDescriptionList *iface, UINT idx, REFIID riid, void **ppv)
+{
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    return E_INVALIDARG;
+}
+
+static const IPropertyDescriptionListVtbl propdesclist_vtbl =
+{
+    propdesclist_QueryInterface,
+    propdesclist_AddRef,
+    propdesclist_Release,
+    propdesclist_GetCount,
+    propdesclist_GetAt
+};
+
+HRESULT WINAPI PSEnumeratePropertyDescriptions(PROPDESC_ENUMFILTER filter, REFIID riid, void **ppv)
+{
+    empty_propdesc_list *list;
+    HRESULT hr;
+
+    TRACE("(%d, %s, %p)\n", filter, debugstr_guid(riid), ppv);
+
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+
+    list = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*list));
+    if (!list) return E_OUTOFMEMORY;
+
+    list->IPropertyDescriptionList_iface.lpVtbl = &propdesclist_vtbl;
+    list->ref = 1;
+
+    hr = IPropertyDescriptionList_QueryInterface(&list->IPropertyDescriptionList_iface, riid, ppv);
+    IPropertyDescriptionList_Release(&list->IPropertyDescriptionList_iface);
+    return hr;
+}
+
+HRESULT WINAPI PropVariantToWinRTPropertyValue(REFPROPVARIANT propvar, REFIID riid, void **ppv)
+{
+    FIXME("(%p, %s, %p) stub\n", propvar, debugstr_guid(riid), ppv);
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    if (!propvar) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WinRTPropertyValueToPropVariant(IUnknown *punk, PROPVARIANT *propvar)
+{
+    FIXME("(%p, %p) stub\n", punk, propvar);
+    if (!propvar) return E_POINTER;
+    PropVariantInit(propvar);
+    if (!punk) return S_OK;
+    return E_NOTIMPL;
+}

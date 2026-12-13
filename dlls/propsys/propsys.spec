@@ -55,8 +55,8 @@
 420 stub @
 421 stub @
 422 stub @
-435 stub PropVariantToWinRTPropertyValue
-436 stub WinRTPropertyValueToPropVariant
+435 stdcall PropVariantToWinRTPropertyValue(ptr ptr ptr)
+436 stdcall WinRTPropertyValueToPropVariant(ptr ptr)
 
 @ stdcall ClearPropVariantArray(ptr long)
 @ stdcall ClearVariantArray(ptr long)
@@ -100,20 +100,20 @@
 @ stdcall InitVariantFromUInt64Array(ptr long ptr)
 @ stdcall InitVariantFromVariantArrayElem(ptr long ptr)
 @ stdcall PSCoerceToCanonicalValue(ptr ptr)
-@ stub PSCreateAdapterFromPropertyStore
-@ stub PSCreateDelayedMultiplexPropertyStore
+@ stdcall PSCreateAdapterFromPropertyStore(ptr ptr ptr)
+@ stdcall PSCreateDelayedMultiplexPropertyStore(long ptr ptr long ptr ptr)
 @ stdcall PSCreateMemoryPropertyStore(ptr ptr)
-@ stub PSCreateMultiplexPropertyStore
-@ stub PSCreatePropertyChangeArray
+@ stdcall PSCreateMultiplexPropertyStore(ptr long ptr ptr)
+@ stdcall PSCreatePropertyChangeArray(ptr ptr ptr long ptr ptr)
 @ stdcall PSCreatePropertyStoreFromObject(ptr long ptr ptr)
 @ stdcall PSCreatePropertyStoreFromPropertySetStorage(ptr long ptr ptr)
-@ stub PSCreateSimplePropertyChange
-@ stub PSEnumeratePropertyDescriptions
+@ stdcall PSCreateSimplePropertyChange(long ptr ptr ptr ptr)
+@ stdcall PSEnumeratePropertyDescriptions(long ptr ptr)
 @ stdcall PSFormatForDisplay(ptr ptr long ptr long)
 @ stdcall PSFormatForDisplayAlloc(ptr ptr long ptr)
 @ stdcall PSFormatPropertyValue(ptr ptr long ptr)
-@ stub PSGetItemPropertyHandler
-@ stub PSGetItemPropertyHandlerWithCreateObject
+@ stdcall PSGetItemPropertyHandler(ptr long ptr ptr)
+@ stdcall PSGetItemPropertyHandlerWithCreateObject(ptr long ptr ptr ptr)
 @ stdcall PSGetNameFromPropertyKey(ptr ptr)
 @ stdcall PSGetNamedPropertyFromPropertyStorage(ptr long wstr ptr)
 @ stdcall PSGetPropertyDescription(ptr ptr ptr)
@@ -123,7 +123,7 @@
 @ stdcall PSGetPropertyKeyFromName(wstr ptr)
 @ stdcall PSGetPropertySystem(ptr ptr)
 @ stdcall PSGetPropertyValue(ptr ptr ptr)
-@ stub PSLookupPropertyHandlerCLSID
+@ stdcall PSLookupPropertyHandlerCLSID(wstr ptr)
 @ stdcall PSPropertyKeyFromString(wstr ptr)
 @ stdcall PSRefreshPropertySchema()
 @ stdcall PSRegisterPropertySchema(wstr)

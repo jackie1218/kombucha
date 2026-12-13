@@ -1657,14 +1657,18 @@ static DWORD WINAPI shcore_thread_wrapper(void *data)
 }
 
 /*************************************************************************
- *      SHCreateThread        [SHCORE.@]
+ *      SHCreateThreadWithHandle        [SHCORE.@]
  */
-BOOL WINAPI SHCreateThread(LPTHREAD_START_ROUTINE thread_proc, void *data, DWORD flags, LPTHREAD_START_ROUTINE callback)
+BOOL WINAPI SHCreateThreadWithHandle(LPTHREAD_START_ROUTINE thread_proc, void *data, DWORD flags,
+                                     LPTHREAD_START_ROUTINE callback, HANDLE *handle)
 {
     struct thread_data thread_data;
     BOOL called = FALSE;
 
-    TRACE("%p, %p, %#lx, %p.\n", thread_proc, data, flags, callback);
+    TRACE("%p, %p, %#lx, %p, %p.\n", thread_proc, data, flags, callback, handle);
+
+    if (handle)
+        *handle = NULL;
 
     thread_data.thread_proc = thread_proc;
     thread_data.callback = callback;
@@ -1693,7 +1697,10 @@ BOOL WINAPI SHCreateThread(LPTHREAD_START_ROUTINE thread_proc, void *data, DWORD
         {
             /* Wait for the thread to signal us to continue */
             WaitForSingleObject(thread_data.hEvent, INFINITE);
-            CloseHandle(hThread);
+            if (handle)
+                *handle = hThread;
+            else
+                CloseHandle(hThread);
             called = TRUE;
         }
         CloseHandle(thread_data.hEvent);
@@ -1718,6 +1725,14 @@ BOOL WINAPI SHCreateThread(LPTHREAD_START_ROUTINE thread_proc, void *data, DWORD
     }
 
     return called;
+}
+
+/*************************************************************************
+ *      SHCreateThread        [SHCORE.@]
+ */
+BOOL WINAPI SHCreateThread(LPTHREAD_START_ROUTINE thread_proc, void *data, DWORD flags, LPTHREAD_START_ROUTINE callback)
+{
+    return SHCreateThreadWithHandle(thread_proc, data, flags, callback, NULL);
 }
 
 /*************************************************************************
@@ -2556,13 +2571,31 @@ FEATURE_ENABLED_STATE WINAPI GetFeatureEnabledState(UINT32 feature, FEATURE_CHAN
     return FEATURE_ENABLED_STATE_DEFAULT;
 }
 
+static LONG scale_change_cookie;
+
 /*************************************************************************
  * RegisterScaleChangeEvent        [SHCORE.@]
  */
 HRESULT WINAPI RegisterScaleChangeEvent(HANDLE handle, DWORD_PTR *cookie)
 {
-    FIXME("(%p, %p) stub\n", handle, cookie);
-    return E_NOTIMPL;
+    TRACE("(%p, %p)\n", handle, cookie);
+
+    if (!handle || !cookie)
+        return E_INVALIDARG;
+
+    *cookie = (DWORD_PTR)InterlockedIncrement(&scale_change_cookie);
+    return S_OK;
+}
+
+/*************************************************************************
+ * UnregisterScaleChangeEvent        [SHCORE.@]
+ */
+HRESULT WINAPI UnregisterScaleChangeEvent(DWORD_PTR cookie)
+{
+    TRACE("(%Ix)\n", cookie);
+    if (!cookie)
+        return E_INVALIDARG;
+    return S_OK;
 }
 
 /*************************************************************************
@@ -2570,11 +2603,134 @@ HRESULT WINAPI RegisterScaleChangeEvent(HANDLE handle, DWORD_PTR *cookie)
  */
 HRESULT WINAPI RegisterScaleChangeNotifications(DISPLAY_DEVICE_TYPE display_device, HWND hwnd, UINT msg, DWORD *cookie)
 {
-    FIXME("(%d, %p, %u, %p) stub\n", display_device, hwnd, msg, cookie);
+    TRACE("(%d, %p, %u, %p)\n", display_device, hwnd, msg, cookie);
 
-    if (cookie) *cookie = 0;
+    if (!cookie)
+        return E_INVALIDARG;
 
-    return E_NOTIMPL;
+    *cookie = (DWORD)InterlockedIncrement(&scale_change_cookie);
+    return S_OK;
+}
+
+/*************************************************************************
+ * RevokeScaleChangeNotifications        [SHCORE.@]
+ */
+HRESULT WINAPI RevokeScaleChangeNotifications(DISPLAY_DEVICE_TYPE display_device, DWORD cookie)
+{
+    TRACE("(%d, %lu)\n", display_device, cookie);
+    if (!cookie)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+/*************************************************************************
+ * GetDpiForShellUIComponent        [SHCORE.@]
+ */
+UINT WINAPI GetDpiForShellUIComponent(UINT component)
+{
+    TRACE("(%u)\n", component);
+    return GetDpiForSystem();
+}
+
+/*************************************************************************
+ * IStream_Copy        [SHCORE.@]
+ */
+HRESULT WINAPI IStream_Copy(IStream *pstmFrom, IStream *pstmTo, DWORD cb)
+{
+    ULARGE_INTEGER ucb, written;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %lu)\n", pstmFrom, pstmTo, cb);
+
+    if (!pstmFrom || !pstmTo)
+        return E_INVALIDARG;
+
+    ucb.QuadPart = cb;
+    written.QuadPart = 0;
+    hr = IStream_CopyTo(pstmFrom, pstmTo, ucb, NULL, &written);
+    if (SUCCEEDED(hr) && written.QuadPart != cb)
+        return E_FAIL;
+    return hr;
+}
+
+/*************************************************************************
+ * IStream_ReadStr        [SHCORE.@]
+ */
+HRESULT WINAPI IStream_ReadStr(IStream *pstm, PWSTR *ppsz)
+{
+    DWORD cch = 0, read = 0;
+    PWSTR str;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", pstm, ppsz);
+
+    if (!pstm || !ppsz)
+        return E_INVALIDARG;
+
+    *ppsz = NULL;
+    hr = IStream_Read(pstm, &cch, sizeof(cch), &read);
+    if (FAILED(hr))
+        return hr;
+    if (read != sizeof(cch))
+        return E_FAIL;
+
+    str = CoTaskMemAlloc((cch + 1) * sizeof(WCHAR));
+    if (!str)
+        return E_OUTOFMEMORY;
+
+    if (cch)
+    {
+        hr = IStream_Read(pstm, str, cch * sizeof(WCHAR), &read);
+        if (FAILED(hr) || read != cch * sizeof(WCHAR))
+        {
+            CoTaskMemFree(str);
+            return FAILED(hr) ? hr : E_FAIL;
+        }
+    }
+    str[cch] = 0;
+    *ppsz = str;
+    return S_OK;
+}
+
+/*************************************************************************
+ * IStream_WriteStr        [SHCORE.@]
+ */
+HRESULT WINAPI IStream_WriteStr(IStream *pstm, PCWSTR psz)
+{
+    DWORD cch;
+    HRESULT hr;
+
+    TRACE("(%p, %s)\n", pstm, debugstr_w(psz));
+
+    if (!pstm || !psz)
+        return E_INVALIDARG;
+
+    cch = lstrlenW(psz);
+    hr = IStream_Write(pstm, &cch, sizeof(cch), NULL);
+    if (FAILED(hr) || !cch)
+        return hr;
+
+    return IStream_Write(pstm, psz, cch * sizeof(WCHAR), NULL);
+}
+
+/*************************************************************************
+ * SHRegGetValueFromHKCUHKLM        [SHCORE.@]
+ */
+LSTATUS WINAPI SHRegGetValueFromHKCUHKLM(PCWSTR key, PCWSTR value, SRRF flags,
+                                         DWORD *type, void *data, DWORD *size)
+{
+    DWORD orig_size = size ? *size : 0;
+    LSTATUS ret;
+
+    TRACE("(%s, %s, %#x, %p, %p, %p)\n", debugstr_w(key), debugstr_w(value), flags, type, data, size);
+
+    ret = RegGetValueW(HKEY_CURRENT_USER, key, value, flags, type, data, size);
+    if (ret == ERROR_FILE_NOT_FOUND || ret == ERROR_PATH_NOT_FOUND)
+    {
+        if (size) *size = orig_size;
+        ret = RegGetValueW(HKEY_LOCAL_MACHINE, key, value, flags, type, data, size);
+    }
+    return ret;
 }
 
 /*************************************************************************
@@ -2583,4 +2739,118 @@ HRESULT WINAPI RegisterScaleChangeNotifications(DISPLAY_DEVICE_TYPE display_devi
 void WINAPI RecordFeatureUsage(UINT32 feature_id, UINT32 kind, UINT32 addend, const CHAR *origin_name)
 {
     FIXME("(%u, %u, %u, %s) stub!\n", feature_id, kind, addend, wine_dbgstr_a(origin_name));
+}
+
+/*************************************************************************
+ * GetFeatureVariant        [SHCORE.@]
+ */
+UINT32 WINAPI GetFeatureVariant(UINT32 feature_id, UINT32 change_time, UINT32 *payload_id, BOOL *has_notification)
+{
+    TRACE("(%u, %u, %p, %p)\n", feature_id, change_time, payload_id, has_notification);
+    if (payload_id) *payload_id = 0;
+    if (has_notification) *has_notification = FALSE;
+    return 0;
+}
+
+/*************************************************************************
+ * RecordFeatureError        [SHCORE.@]
+ */
+void WINAPI RecordFeatureError(UINT32 feature_id, const void *error)
+{
+    TRACE("(%u, %p)\n", feature_id, error);
+}
+
+/*************************************************************************
+ * UnsubscribeFeatureStateChangeNotification        [SHCORE.@]
+ */
+void WINAPI UnsubscribeFeatureStateChangeNotification(void *subscription)
+{
+    TRACE("(%p)\n", subscription);
+}
+
+/*************************************************************************
+ * IsProcessInIsolatedContainer        [SHCORE.@]
+ */
+HRESULT WINAPI IsProcessInIsolatedContainer(BOOL *is_isolated)
+{
+    TRACE("(%p)\n", is_isolated);
+    if (!is_isolated)
+        return ERROR_INVALID_PARAMETER;
+    *is_isolated = FALSE;
+    return E_NOTIMPL;
+}
+
+/*************************************************************************
+ * IsProcessInWDAGContainer        [SHCORE.@]
+ */
+HRESULT WINAPI IsProcessInWDAGContainer(void *reserved, BOOL *is_wdag)
+{
+    TRACE("(%p, %p)\n", reserved, is_wdag);
+    if (!is_wdag)
+        return ERROR_INVALID_PARAMETER;
+    *is_wdag = FALSE;
+    return E_NOTIMPL;
+}
+
+static LONG shtaskpool_unique_ctx;
+static BOOL shtaskpool_thread_reuse = TRUE;
+
+/*************************************************************************
+ * SHTaskPoolGetUniqueContext        [SHCORE.@]
+ */
+ULONG WINAPI SHTaskPoolGetUniqueContext(void)
+{
+    return (ULONG)InterlockedIncrement(&shtaskpool_unique_ctx);
+}
+
+/*************************************************************************
+ * SHTaskPoolAllowThreadReuse        [SHCORE.@]
+ */
+void WINAPI SHTaskPoolAllowThreadReuse(void)
+{
+    shtaskpool_thread_reuse = TRUE;
+    TRACE("() -> %d\n", shtaskpool_thread_reuse);
+}
+
+/*************************************************************************
+ * SHTaskPoolSetThreadReuseAllowed        [SHCORE.@]
+ */
+void WINAPI SHTaskPoolSetThreadReuseAllowed(BOOL allowed)
+{
+    shtaskpool_thread_reuse = allowed;
+    TRACE("(%d)\n", shtaskpool_thread_reuse);
+}
+
+/*************************************************************************
+ * SHTaskPoolDoNotWaitForMoreTasks        [SHCORE.@]
+ */
+void WINAPI SHTaskPoolDoNotWaitForMoreTasks(void)
+{
+    TRACE("()\n");
+}
+
+/*************************************************************************
+ * SHTaskPoolGetCurrentThreadLifetime        [SHCORE.@]
+ */
+HRESULT WINAPI SHTaskPoolGetCurrentThreadLifetime(IUnknown **ppv)
+{
+    TRACE("(%p)\n", ppv);
+    if (!ppv)
+        return E_INVALIDARG;
+    *ppv = NULL;
+    return E_FAIL;
+}
+
+/*************************************************************************
+ * SHTaskPoolQueueTask        [SHCORE.@]
+ */
+HRESULT WINAPI SHTaskPoolQueueTask(DWORD priority, DWORD flags, ULONG_PTR ctx,
+                                   ULONG delay_ms, void *callback, void **reserved)
+{
+    TRACE("(%lu, %#lx, %Ix, %lu, %p, %p)\n", priority, flags, ctx, delay_ms, callback, reserved);
+    if (reserved)
+        *reserved = NULL;
+    if (!callback)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
 }

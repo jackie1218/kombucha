@@ -4459,6 +4459,62 @@ HRESULT WINAPI SHPropertyBag_ReadLONG(IPropertyBag *ppb, LPCWSTR pszPropName, LP
     return hr;
 }
 
+/*************************************************************************
+ *      SHPropertyBag_ReadStrAlloc    [SHLWAPI.@]
+ */
+HRESULT WINAPI SHPropertyBag_ReadStrAlloc(IPropertyBag *ppb, LPCWSTR pszPropName, PWSTR *pValue)
+{
+    VARIANT var;
+    HRESULT hr;
+
+    TRACE("(%p, %s, %p)\n", ppb, debugstr_w(pszPropName), pValue);
+
+    if (!ppb || !pszPropName || !pValue)
+        return E_INVALIDARG;
+
+    *pValue = NULL;
+    VariantInit(&var);
+    V_VT(&var) = VT_BSTR;
+    hr = IPropertyBag_Read(ppb, pszPropName, &var, NULL);
+    if (SUCCEEDED(hr))
+    {
+        if (V_VT(&var) == VT_BSTR && V_BSTR(&var))
+            hr = SHStrDupW(V_BSTR(&var), pValue);
+        else
+            hr = DISP_E_BADVARTYPE;
+        VariantClear(&var);
+    }
+    return hr;
+}
+
+/*************************************************************************
+ *      SHPropertyBag_WriteBSTR    [SHLWAPI.@]
+ */
+HRESULT WINAPI SHPropertyBag_WriteBSTR(IPropertyBag *ppb, LPCWSTR pszPropName, BSTR value)
+{
+    VARIANT var;
+
+    TRACE("(%p, %s, %s)\n", ppb, debugstr_w(pszPropName), debugstr_w(value));
+
+    if (!ppb || !pszPropName)
+        return E_INVALIDARG;
+
+    V_VT(&var) = VT_BSTR;
+    V_BSTR(&var) = value;
+    return IPropertyBag_Write(ppb, pszPropName, &var);
+}
+
+/*************************************************************************
+ *      SHRunIndirectRegClientCommand    [SHLWAPI.467]
+ */
+HRESULT WINAPI SHRunIndirectRegClientCommand(HWND hwnd, LPCWSTR client_type)
+{
+    FIXME("(%p, %s) stub\n", hwnd, debugstr_w(client_type));
+    if (!client_type)
+        return E_INVALIDARG;
+    return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+}
+
 /* return flags for SHGetObjectCompatFlags, names derived from registry value names */
 #define OBJCOMPAT_OTNEEDSSFCACHE           0x00000001
 #define OBJCOMPAT_NO_WEBVIEW               0x00000002

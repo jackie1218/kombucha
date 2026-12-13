@@ -28,6 +28,7 @@
 #define NO_SHLWAPI_REG
 #define NO_SHLWAPI_PATH
 #include "shlwapi.h"
+#include "shlobj.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(shell);
@@ -73,4 +74,68 @@ BOOL WINAPI SHIsEmptyStream(IStream *lpStream)
     }
   }
   return bRet;
+}
+
+/*************************************************************************
+ * IStream_ReadPidl    [SHLWAPI.512]
+ */
+HRESULT WINAPI IStream_ReadPidl(IStream *pstm, LPITEMIDLIST *ppidlOut)
+{
+    DWORD cb = 0, read = 0;
+    LPITEMIDLIST pidl;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", pstm, ppidlOut);
+
+    if (!pstm || !ppidlOut)
+        return E_INVALIDARG;
+
+    *ppidlOut = NULL;
+    hr = IStream_Read(pstm, &cb, sizeof(cb), &read);
+    if (FAILED(hr))
+        return hr;
+    if (read != sizeof(cb) || cb < sizeof(USHORT))
+        return E_FAIL;
+
+    pidl = CoTaskMemAlloc(cb);
+    if (!pidl)
+        return E_OUTOFMEMORY;
+
+    hr = IStream_Read(pstm, pidl, cb, &read);
+    if (FAILED(hr) || read != cb)
+    {
+        CoTaskMemFree(pidl);
+        return FAILED(hr) ? hr : E_FAIL;
+    }
+
+    *ppidlOut = pidl;
+    return S_OK;
+}
+
+/*************************************************************************
+ * IStream_WritePidl    [SHLWAPI.513]
+ */
+HRESULT WINAPI IStream_WritePidl(IStream *pstm, PCUIDLIST_RELATIVE pidl)
+{
+    const SHITEMID *item;
+    DWORD cb = sizeof(USHORT);
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", pstm, pidl);
+
+    if (!pstm || !pidl)
+        return E_INVALIDARG;
+
+    item = &pidl->mkid;
+    while (item->cb)
+    {
+        cb += item->cb;
+        item = (const SHITEMID *)((const BYTE *)item + item->cb);
+    }
+
+    hr = IStream_Write(pstm, &cb, sizeof(cb), NULL);
+    if (FAILED(hr))
+        return hr;
+
+    return IStream_Write(pstm, pidl, cb, NULL);
 }

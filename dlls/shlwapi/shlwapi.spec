@@ -464,7 +464,7 @@
 464 stdcall -noname SHExpandEnvironmentStringsForUserW(ptr wstr ptr long) userenv.ExpandEnvironmentStringsForUserW
 465 stub -noname PathUnExpandEnvStringsForUserA
 466 stub -noname PathUnExpandEnvStringsForUserW
-467 stub -ordinal SHRunIndirectRegClientCommand
+467 stdcall -ordinal SHRunIndirectRegClientCommand(long wstr)
 468 stub -noname RunIndirectRegCommand
 469 stub -noname RunRegCommand
 470 stub -noname IUnknown_ProfferServiceOld
@@ -505,8 +505,8 @@
 509 stdcall -noname IUnknown_OnFocusChangeIS(ptr ptr long)
 510 stub -noname SHLockSharedEx
 511 stub -noname PathFileExistsDefExtAndAttributesW
-512 stub -ordinal IStream_ReadPidl
-513 stub -ordinal IStream_WritePidl
+512 stdcall -ordinal IStream_ReadPidl(ptr ptr)
+513 stdcall -ordinal IStream_WritePidl(ptr ptr)
 514 stdcall -noname IUnknown_ProfferService(ptr ptr ptr ptr)
 515 stdcall -ordinal SHGetViewStatePropertyBag(ptr wstr long ptr ptr)
 516 stdcall -noname SKGetValueW(long wstr wstr ptr ptr ptr)
@@ -847,6 +847,15 @@
 @ stdcall -import UrlIsW(wstr long)
 @ stdcall -import UrlUnescapeA(str ptr ptr long)
 @ stdcall -import UrlUnescapeW(wstr ptr ptr long)
+@ stdcall IStream_Copy(ptr ptr long) shcore.IStream_Copy
+@ stdcall IStream_ReadStr(ptr ptr) shcore.IStream_ReadStr
+@ stdcall IStream_WriteStr(ptr wstr) shcore.IStream_WriteStr
+@ stdcall SHCreateThreadWithHandle(ptr ptr long ptr ptr) shcore.SHCreateThreadWithHandle
+@ stdcall SHPropertyBag_ReadStrAlloc(ptr wstr ptr)
+@ stdcall SHPropertyBag_WriteBSTR(ptr wstr wstr)
+@ stdcall SHRegGetBoolValueFromHKCUHKLM(wstr wstr long)
+@ stdcall SHRegGetValueFromHKCUHKLM(wstr wstr long ptr ptr ptr) shcore.SHRegGetValueFromHKCUHKLM
+@ stdcall StrChrNIW(wstr long long)
 @ stdcall _SHGetInstanceExplorer(ptr)
 @ varargs wnsprintfA(ptr long str)
 @ varargs wnsprintfW(ptr long wstr)
