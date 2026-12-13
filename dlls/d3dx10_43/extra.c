@@ -560,21 +560,3 @@ HRESULT WINAPI D3DX10CreateAsyncShaderResourceViewProcessor(ID3D10Device *device
     *processor = NULL;
     return E_NOTIMPL;
 }
-
-FLOAT * WINAPI D3DXSHMultiply5(FLOAT *out, const FLOAT *a, const FLOAT *b)
-{
-    FIXME("out %p, a %p, b %p stub!\n", out, a, b);
-    if (!out || !a || !b)
-        return NULL;
-    memset(out, 0, 25 * sizeof(FLOAT));
-    return out;
-}
-
-FLOAT * WINAPI D3DXSHMultiply6(FLOAT *out, const FLOAT *a, const FLOAT *b)
-{
-    FIXME("out %p, a %p, b %p stub!\n", out, a, b);
-    if (!out || !a || !b)
-        return NULL;
-    memset(out, 0, 36 * sizeof(FLOAT));
-    return out;
-}

@@ -21,7 +21,7 @@
 @ stdcall SLConsumeRight(ptr ptr ptr wstr ptr)
 @ stdcall SLDepositMigrationBlob(ptr)
 @ stdcall SLDepositOfflineConfirmationId(ptr ptr wstr wstr)
-@ stdcall SLDepositOfflineConfirmationIdEx(ptr ptr long wstr wstr)
+@ stdcall SLDepositOfflineConfirmationIdEx(ptr ptr wstr wstr long)
 @ stdcall SLDepositStoreToken(ptr long ptr)
 @ stdcall SLFireEvent(ptr wstr ptr)
 @ stdcall SLGatherMigrationBlob(long wstr ptr)

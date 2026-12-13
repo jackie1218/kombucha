@@ -112,12 +112,13 @@ HRESULT WINAPI DllGetActivationFactory(void *class_id, void **factory)
 HRESULT WINAPI ShutdownTextServices(IUnknown *unk)
 {
     IUnknown *ts = NULL;
+    static const GUID iid_text_services = { 0x8d33f740, 0xcf58, 0x11ce, { 0xa8, 0x9d, 0x00, 0xaa, 0x00, 0x6c, 0xad, 0xc5 } };
     HRESULT hr;
 
     TRACE("(%p)\n", unk);
     if (!unk) return E_INVALIDARG;
 
-    hr = IUnknown_QueryInterface(unk, &IID_ITextServices, (void **)&ts);
+    hr = IUnknown_QueryInterface(unk, &iid_text_services, (void **)&ts);
     if (FAILED(hr)) return E_INVALIDARG;
     IUnknown_Release(ts);
     return S_OK;

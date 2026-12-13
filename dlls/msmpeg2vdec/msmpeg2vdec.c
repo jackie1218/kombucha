@@ -35,7 +35,7 @@ HRESULT WINAPI GetH264DecoderFunctionTable(void *table)
     return E_NOTIMPL;
 }
 
-HRESULT WINAPI CVIDEOfilter_GetSurface(void *this, int index, BYTE *surface, LONG size)
+HRESULT CDECL CVIDEOfilter_GetSurface(void *this, int index, BYTE *surface, LONG size)
 {
     FIXME("this %p, index %d, surface %p, size %ld stub.\n", this, index, surface, size);
     if (!this || !surface)
@@ -43,7 +43,7 @@ HRESULT WINAPI CVIDEOfilter_GetSurface(void *this, int index, BYTE *surface, LON
     return E_NOTIMPL;
 }
 
-HRESULT WINAPI CVIDEOfilter_GetSurfaceSize(void *this, int index, LONG *size)
+HRESULT CDECL CVIDEOfilter_GetSurfaceSize(void *this, int index, LONG *size)
 {
     FIXME("this %p, index %d, size %p stub.\n", this, index, size);
     if (!this || !size)
@@ -52,7 +52,7 @@ HRESULT WINAPI CVIDEOfilter_GetSurfaceSize(void *this, int index, LONG *size)
     return E_NOTIMPL;
 }
 
-HRESULT WINAPI CVIDEOfilter_LoadSurface(void *this, int index, BYTE *surface, ULONG size)
+HRESULT CDECL CVIDEOfilter_LoadSurface(void *this, int index, BYTE *surface, ULONG size)
 {
     FIXME("this %p, index %d, surface %p, size %lu stub.\n", this, index, surface, size);
     if (!this || !surface)

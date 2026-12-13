@@ -1479,13 +1479,13 @@ static BOOL scale_point_for_window( HWND hwnd, POINT *pt, BOOL logical_to_physic
     {
         if (logical_to_physical)
         {
-            pt->x = MulDiv( pt->x, sys_dpi, win_dpi );
-            pt->y = MulDiv( pt->y, sys_dpi, win_dpi );
+            pt->x = muldiv( pt->x, sys_dpi, win_dpi );
+            pt->y = muldiv( pt->y, sys_dpi, win_dpi );
         }
         else
         {
-            pt->x = MulDiv( pt->x, win_dpi, sys_dpi );
-            pt->y = MulDiv( pt->y, win_dpi, sys_dpi );
+            pt->x = muldiv( pt->x, win_dpi, sys_dpi );
+            pt->y = muldiv( pt->y, win_dpi, sys_dpi );
         }
     }
     return TRUE;

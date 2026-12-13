@@ -31,7 +31,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(wow);
 
 NTSTATUS WINAPI RedirectDosPath( const WCHAR *src, WCHAR *dst, ULONG dst_len, ULONG flags )
 {
-    FIXME( "(%s, %p, %lu, %#lx) stub\n", debugstr_w(src), dst, dst_len, flags );
+    FIXME( "(%p, %p, %lu, %#lx) stub\n", src, dst, dst_len, flags );
     return STATUS_NOT_IMPLEMENTED;
 }
 
@@ -95,7 +95,7 @@ BOOLEAN WINAPI Wow64IsStackExtentsCheckEnforced( void )
 
 void WINAPIV Wow64LogPrint( ULONG flags, const char *format, ... )
 {
-    TRACE( "(%#lx, %s)\n", flags, debugstr_a(format) );
+    TRACE( "(%#lx, %p)\n", flags, format );
 }
 
 void WINAPI Wow64NotifyUnsimulateComplete( void )

@@ -223,10 +223,10 @@ HRESULT WINAPI SLDepositOfflineConfirmationId(HSLC handle, const SLID *sku,
 }
 
 HRESULT WINAPI SLDepositOfflineConfirmationIdEx(HSLC handle, const SLID *sku,
-        DWORD flags, LPCWSTR install_id, LPCWSTR confirm_id)
+        LPCWSTR install_id, LPCWSTR confirm_id, DWORD flags)
 {
-    FIXME("(%p, %s, %#lx, %s, %s) stub\n", handle, wine_dbgstr_guid(sku), flags,
-            debugstr_w(install_id), debugstr_w(confirm_id));
+    FIXME("(%p, %s, %s, %s, %#lx) stub\n", handle, wine_dbgstr_guid(sku),
+            debugstr_w(install_id), debugstr_w(confirm_id), flags);
     return E_NOTIMPL;
 }
 
@@ -262,7 +262,7 @@ HRESULT WINAPI SLGenerateOfflineInstallationId(HSLC handle, const SLID *sku, LPW
 }
 
 HRESULT WINAPI SLGenerateOfflineInstallationIdEx(HSLC handle, const SLID *sku,
-        void *options, LPWSTR *install_id)
+        const SL_ACTIVATION_INFO_HEADER *options, LPWSTR *install_id)
 {
     FIXME("(%p, %s, %p, %p) stub\n", handle, wine_dbgstr_guid(sku), options, install_id);
     if (install_id) *install_id = NULL;
@@ -414,10 +414,10 @@ HRESULT WINAPI SLGetProductSkuInformation(HSLC handle, const SLID *sku, LPCWSTR 
     return SL_E_VALUE_NOT_FOUND;
 }
 
-HRESULT WINAPI SLGetSLIDList(HSLC handle, DWORD query_type, const SLID *query_id,
-        DWORD return_type, UINT *count, SLID **ids)
+HRESULT WINAPI SLGetSLIDList(HSLC handle, SLIDTYPE query_type, const SLID *query_id,
+        SLIDTYPE return_type, UINT *count, SLID **ids)
 {
-    FIXME("(%p, %lu, %s, %lu, %p, %p) stub\n", handle, query_type,
+    FIXME("(%p, %u, %s, %u, %p, %p) stub\n", handle, query_type,
             wine_dbgstr_guid(query_id), return_type, count, ids);
     if (count) *count = 0;
     if (ids) *ids = NULL;

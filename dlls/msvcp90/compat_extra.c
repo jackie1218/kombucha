@@ -450,7 +450,7 @@ void __cdecl MSVCP__Atexit(void (__cdecl *func)(void))
 {
     TRACE("(%p)\n", func);
     if (func)
-        atexit(func);
+        _onexit((_onexit_t)func);
 }
 
 #define MP_LIMB_MASK 0xffffffffULL

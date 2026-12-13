@@ -68,10 +68,22 @@ HRESULT WINAPI D3DX10DisassembleEffect(void *effect, BOOL enable_color_code, ID3
 HRESULT WINAPI D3DX10DisassembleShader(const void *data, SIZE_T size, BOOL enable_color_code,
         const char *comments, ID3D10Blob **disassembly)
 {
+    typedef HRESULT (WINAPI *pD3DDisassemble_t)(const void *, SIZE_T, UINT, const char *, ID3D10Blob **);
+    static pD3DDisassemble_t pD3DDisassemble;
+    HMODULE mod;
+
     TRACE("data %p, size %Iu, enable_color_code %d, comments %s, disassembly %p.\n",
             data, size, enable_color_code, debugstr_a(comments), disassembly);
 
-    return D3DDisassemble(data, size, enable_color_code ? D3D_DISASM_ENABLE_COLOR_CODE : 0, comments, disassembly);
+    if (!pD3DDisassemble)
+    {
+        if ((mod = LoadLibraryA("d3dcompiler_47.dll")))
+            pD3DDisassemble = (pD3DDisassemble_t)GetProcAddress(mod, "D3DDisassemble");
+    }
+    if (pD3DDisassemble)
+        return pD3DDisassemble(data, size, enable_color_code ? D3D_DISASM_ENABLE_COLOR_CODE : 0, comments, disassembly);
+    if (disassembly) *disassembly = NULL;
+    return E_NOTIMPL;
 }
 
 HRESULT WINAPI D3DX10ReflectShader(const void *data, SIZE_T size, ID3D10ShaderReflection **reflector)

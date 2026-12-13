@@ -58,8 +58,8 @@ static BOOL scale_point_for_window_p2l( HWND hwnd, POINT *pt )
     sys_dpi = NtUserGetSystemDpiForProcess( NULL );
     if (win_dpi && sys_dpi && win_dpi != sys_dpi)
     {
-        pt->x = MulDiv( pt->x, win_dpi, sys_dpi );
-        pt->y = MulDiv( pt->y, win_dpi, sys_dpi );
+        pt->x = muldiv( pt->x, win_dpi, sys_dpi );
+        pt->y = muldiv( pt->y, win_dpi, sys_dpi );
     }
     return TRUE;
 }
