@@ -159,7 +159,16 @@ HWINSTA WINAPI CreateWindowStationW( LPCWSTR name, DWORD flags, ACCESS_MASK acce
     if (!(flags & CWF_CREATE_ONLY)) attr.Attributes |= OBJ_OPENIF;
     if (sa && sa->bInheritHandle) attr.Attributes |= OBJ_INHERIT;
 
-    return NtUserCreateWindowStation( &attr, access, 0, 0, 0, 0, 0 );
+    return NtUserCreateWindowStation( &attr, access, 0, 0, 0, NULL, NULL, 0 );
+}
+
+
+/******************************************************************************
+ *              SwitchDesktop  (USER32.@)
+ */
+BOOL WINAPI SwitchDesktop( HDESK desktop )
+{
+    return NtUserSwitchDesktop( desktop, 0, 0 );
 }
 
 

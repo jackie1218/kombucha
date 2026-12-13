@@ -433,7 +433,7 @@
 @ stub DrawFrame
 @ stdcall DrawFrameControl(long ptr long long)
 @ stdcall DrawIcon(long long long long)
-@ stdcall DrawIconEx(long long long long long long long long long) NtUserDrawIconEx
+@ stdcall DrawIconEx(long long long long long long long long long)
 @ stdcall DrawMenuBar(long) NtUserDrawMenuBar
 @ stdcall DrawMenuBarTemp(long long ptr long long) NtUserDrawMenuBarTemp
 @ stdcall DrawStateA(long long ptr long long long long long long long)
@@ -551,7 +551,7 @@
 # @ stub GetDialogControlDpiChangeBehavior
 # @ stub GetDialogDpiChangeBehavior
 @ stdcall GetDisplayAutoRotationPreferences(ptr)
-@ stdcall GetDisplayConfigBufferSizes(long ptr ptr) NtUserGetDisplayConfigBufferSizes
+@ stdcall GetDisplayConfigBufferSizes(long ptr ptr)
 @ stdcall GetDlgCtrlID(long)
 @ stdcall GetDlgItem(long long)
 @ stdcall GetDlgItemInt(long long ptr long)
@@ -854,7 +854,7 @@
 # @ stub MapPointsByVisualIdentifier
 @ stdcall MapVirtualKeyA(long long)
 @ stdcall MapVirtualKeyExA(long long long)
-@ stdcall MapVirtualKeyExW(long long long) NtUserMapVirtualKeyEx
+@ stdcall MapVirtualKeyExW(long long long)
 @ stdcall MapVirtualKeyW(long long)
 # @ stub MapVisualRelativePoints
 @ stdcall MapWindowPoints(long long ptr long)
@@ -917,7 +917,7 @@
 # @ stub PrivateRegisterICSProc
 @ stdcall PtInRect(ptr int64)
 # @ stub QueryBSDRWindow
-@ stdcall QueryDisplayConfig(long ptr ptr ptr ptr ptr) NtUserQueryDisplayConfig
+@ stdcall QueryDisplayConfig(long ptr ptr ptr ptr ptr)
 @ stub QuerySendMessage
 # @ stub RIMAddInputObserver
 # @ stub RIMAreSiblingDevices
@@ -983,7 +983,7 @@
 @ stdcall RegisterWindowMessageA(str)
 @ stdcall RegisterWindowMessageW(wstr)
 @ stdcall ReleaseCapture() NtUserReleaseCapture
-@ stdcall ReleaseDC(long long) NtUserReleaseDC
+@ stdcall ReleaseDC(long long)
 # @ stub ReleaseDwmHitTestWaiters
 @ stdcall RemoveClipboardFormatListener(long) NtUserRemoveClipboardFormatListener
 # @ stub RemoveInjectionDevice
@@ -1057,7 +1057,7 @@
 # @ stub SetMagnificationDesktopMagnifierOffsetsDWMUpdated
 # @ stub SetMagnificationDesktopSamplingMode
 # @ stub SetMagnificationLensCtxInformation
-@ stdcall SetMenu(long long) NtUserSetMenu
+@ stdcall SetMenu(long long)
 @ stdcall SetMenuContextHelpId(long long) NtUserSetMenuContextHelpId
 @ stdcall SetMenuDefaultItem(long long long) NtUserSetMenuDefaultItem
 @ stdcall SetMenuInfo(long ptr)
@@ -1088,7 +1088,7 @@
 # @ stub SetShellChangeNotifyWindow
 @ stdcall SetShellWindow(long)
 @ stdcall SetShellWindowEx(long long) NtUserSetShellWindowEx
-@ stdcall SetSysColors(long ptr ptr) NtUserSetSysColors
+@ stdcall SetSysColors(long ptr ptr)
 @ stdcall SetSysColorsTemp(ptr ptr long)
 @ stdcall SetSystemCursor(long long)
 @ stdcall SetSystemMenu(long long) NtUserSetSystemMenu
@@ -1144,7 +1144,7 @@
 # @ stub SoundSentry
 @ stdcall SubtractRect(ptr ptr ptr)
 @ stdcall SwapMouseButton(long)
-@ stdcall SwitchDesktop(long) NtUserSwitchDesktop
+@ stdcall SwitchDesktop(long)
 # @ stub SwitchDesktopWithFade
 @ stdcall SwitchToThisWindow(long long)
 @ stdcall SystemParametersInfoA(long long ptr long)
@@ -1206,7 +1206,7 @@
 @ stdcall ValidateRgn(long long) NtUserValidateRgn
 @ stdcall VkKeyScanA(long)
 @ stdcall VkKeyScanExA(long long)
-@ stdcall VkKeyScanExW(long long) NtUserVkKeyScanEx
+@ stdcall VkKeyScanExW(long long)
 @ stdcall VkKeyScanW(long)
 @ stub WCSToMBEx
 @ stdcall WINNLSEnableIME(long long)

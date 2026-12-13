@@ -436,7 +436,7 @@ void client_surface_present( struct client_surface *surface )
         client_surface_update_locked( surface );
         if (surface->offscreen) hdc = NtUserGetDCEx( hwnd, 0, DCX_CACHE | DCX_USESTYLE );
         surface->funcs->present( surface, hdc );
-        if (hdc) NtUserReleaseDC( hwnd, hdc );
+        if (hdc) NtUserReleaseDC( hdc );
     }
     pthread_mutex_unlock( &surfaces_lock );
 }
@@ -6549,7 +6549,7 @@ BOOL WINAPI NtUserDragDetect( HWND hwnd, int x, int y )
 
     for (;;)
     {
-        while (NtUserPeekMessage( &msg, 0, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE ))
+        while (NtUserPeekMessage( &msg, 0, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE, FALSE ))
         {
             if (msg.message == WM_LBUTTONUP)
             {

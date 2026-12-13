@@ -581,7 +581,7 @@
 @ stdcall -syscall NtGdiMoveTo(long long long ptr)
 @ stdcall -syscall NtGdiOffsetClipRgn(long long long)
 @ stdcall -syscall NtGdiOffsetRgn(long long long)
-@ stdcall -syscall NtGdiOpenDCW(ptr ptr ptr long long ptr ptr ptr)
+@ stdcall -syscall NtGdiOpenDCW(ptr ptr ptr long long long ptr ptr ptr)
 @ stub -syscall NtGdiPATHOBJ_bEnum
 @ stub -syscall NtGdiPATHOBJ_bEnumClipLines
 @ stub -syscall NtGdiPATHOBJ_vEnumStart
@@ -833,7 +833,7 @@
 @ stub -syscall NtUserCanBrokerForceForeground
 @ stub -syscall NtUserCancelQueueEventCompletionPacket
 @ stdcall -syscall NtUserChangeClipboardChain(long long)
-@ stdcall -syscall NtUserChangeDisplaySettings(ptr ptr long long ptr)
+@ stdcall -syscall NtUserChangeDisplaySettings(ptr ptr long ptr)
 @ stub -syscall NtUserChangeWindowMessageFilter
 @ stub -syscall NtUserChangeWindowMessageFilterEx
 @ stub -syscall NtUserCheckAccessForIntegrityLevel
@@ -876,7 +876,7 @@
 @ stub -syscall NtUserCreateSystemThreads
 @ stdcall -syscall NtUserCreateWindowEx(long ptr ptr ptr long long long long long ptr ptr ptr ptr long ptr ptr long)
 @ stub -syscall NtUserCreateWindowGroup
-@ stdcall -syscall NtUserCreateWindowStation(ptr long long long long long long)
+@ stdcall -syscall NtUserCreateWindowStation(ptr long long long long ptr ptr long)
 @ stub -syscall NtUserCsDdeUninitialize
 @ stub -syscall NtUserCtxDisplayIOCtl
 @ stub -syscall NtUserDWP_GetEnabledPopupOffset
@@ -921,7 +921,7 @@
 @ stub -syscall NtUserDrawAnimatedRects
 @ stub -syscall NtUserDrawCaption
 @ stdcall -syscall NtUserDrawCaptionTemp(long long ptr long long wstr long)
-@ stdcall -syscall NtUserDrawIconEx(long long long long long long long long long)
+@ stdcall -syscall NtUserDrawIconEx(long long long long long long long long long long ptr)
 @ stdcall -syscall NtUserDrawMenuBar(long)
 @ stdcall -syscall NtUserDrawMenuBarTemp(long long ptr long long)
 @ stub -syscall NtUserDwmGetRemoteSessionOcclusionEvent
@@ -1001,7 +1001,7 @@
 @ stdcall -syscall NtUserGetCursor()
 @ stdcall -syscall NtUserGetCursorFrameInfo(long long ptr ptr)
 @ stdcall -syscall NtUserGetCursorInfo(ptr)
-@ stdcall -syscall NtUserGetCursorPos(ptr)
+@ stdcall -syscall NtUserGetCursorPos(ptr long)
 @ stdcall -syscall NtUserGetDC(long)
 @ stdcall -syscall NtUserGetDCEx(long long long)
 @ stub -syscall NtUserGetDCompositionHwndBitmap
@@ -1011,7 +1011,7 @@
 @ stub -syscall NtUserGetDeviceChangeInfo
 @ stub -syscall NtUserGetDisplayAutoRotationPreferences
 @ stub -syscall NtUserGetDisplayAutoRotationPreferencesByProcessId
-@ stdcall -syscall NtUserGetDisplayConfigBufferSizes(long ptr ptr)
+@ stdcall -syscall NtUserGetDisplayConfigBufferSizes(long ptr)
 @ stdcall -syscall NtUserGetDoubleClickTime()
 @ stub -syscall NtUserGetDpiForCurrentProcess
 @ stdcall -syscall NtUserGetDpiForMonitor(long long ptr ptr)
@@ -1200,7 +1200,7 @@
 @ stub -syscall NtUserMagSetContextInformation
 @ stub -syscall NtUserMapDesktopObject
 @ stub -syscall NtUserMapPointsByVisualIdentifier
-@ stdcall -syscall NtUserMapVirtualKeyEx(long long long)
+@ stdcall -syscall NtUserMapVirtualKeyEx(long long long long)
 @ stub -syscall NtUserMarkWindowForRawMouse
 @ stdcall -syscall NtUserMenuItemFromPoint(long long long long)
 @ stdcall -syscall NtUserMessageBeep(long)
@@ -1213,7 +1213,7 @@
 @ stdcall -syscall NtUserMsgWaitForMultipleObjectsEx(long ptr long long long)
 @ stub -syscall NtUserNavigateFocus
 @ stub -syscall NtUserNlsKbdSendIMENotification
-@ stdcall -syscall NtUserNotifyIMEStatus(long long)
+@ stdcall -syscall NtUserNotifyIMEStatus(long long long)
 @ stub -syscall NtUserNotifyOverlayWindow
 @ stub -syscall NtUserNotifyProcessCreate
 @ stdcall -syscall NtUserNotifyWinEvent(long long long long)
@@ -1225,7 +1225,7 @@
 @ stub -syscall NtUserPaintDesktop
 @ stub -syscall NtUserPaintMenuBar
 @ stub -syscall NtUserPaintMonitor
-@ stdcall -syscall NtUserPeekMessage(ptr long long long long)
+@ stdcall -syscall NtUserPeekMessage(ptr long long long long long)
 @ stdcall -syscall NtUserPerMonitorDPIPhysicalToLogicalPoint(long ptr)
 @ stub -syscall NtUserPhysicalToLogicalDpiPointForWindow
 @ stub -syscall NtUserPhysicalToLogicalPoint
@@ -1242,7 +1242,7 @@
 @ stub -syscall NtUserPromotePointer
 @ stub -syscall NtUserQueryActivationObject
 @ stub -syscall NtUserQueryBSDRWindow
-@ stdcall -syscall NtUserQueryDisplayConfig(long ptr ptr ptr ptr ptr)
+@ stdcall -syscall NtUserQueryDisplayConfig(long ptr ptr ptr ptr)
 @ stub -syscall NtUserQueryInformationThread
 @ stdcall -syscall NtUserQueryInputContext(long long)
 @ stub -syscall NtUserQuerySendMessage
@@ -1288,7 +1288,7 @@
 @ stub -syscall NtUserRegisterWindowArrangementCallout
 @ stdcall -syscall NtUserRegisterWindowMessage(ptr)
 @ stdcall -syscall NtUserReleaseCapture()
-@ stdcall -syscall NtUserReleaseDC(long long)
+@ stdcall -syscall NtUserReleaseDC(long)
 @ stub -syscall NtUserReleaseDwmHitTestWaiters
 @ stub -syscall NtUserRemoteConnect
 @ stub -syscall NtUserRemoteConnectState
@@ -1384,7 +1384,7 @@
 @ stdcall -syscall NtUserSetLayeredWindowAttributes(ptr long long long)
 @ stub -syscall NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated
 @ stub -syscall NtUserSetManipulationInputTarget
-@ stdcall -syscall NtUserSetMenu(long long)
+@ stdcall -syscall NtUserSetMenu(long long long)
 @ stdcall -syscall NtUserSetMenuContextHelpId(long long)
 @ stdcall -syscall NtUserSetMenuDefaultItem(long long long)
 @ stub -syscall NtUserSetMenuFlagRtoL
@@ -1413,7 +1413,7 @@
 @ stub -syscall NtUserSetSharedWindowData
 @ stub -syscall NtUserSetShellChangeNotifyHWND
 @ stdcall -syscall NtUserSetShellWindowEx(long long)
-@ stdcall -syscall NtUserSetSysColors(long ptr ptr)
+@ stdcall -syscall NtUserSetSysColors(long ptr ptr long)
 @ stub -syscall NtUserSetSysMenu
 @ stub -syscall NtUserSetSystemContentRects
 @ stub -syscall NtUserSetSystemCursor
@@ -1480,7 +1480,7 @@
 @ stub -syscall NtUserSuppressWindowActions
 @ stub -syscall NtUserSuppressWindowDisplayChange
 @ stub -syscall NtUserSwapMouseButton
-@ stdcall -syscall NtUserSwitchDesktop(long)
+@ stdcall -syscall NtUserSwitchDesktop(long long long)
 @ stub -syscall NtUserSwitchToThisWindow
 @ stdcall -syscall NtUserSystemParametersInfo(long long ptr long)
 @ stdcall -syscall NtUserSystemParametersInfoForDpi(long long ptr long long)
@@ -1523,7 +1523,7 @@
 @ stdcall -syscall NtUserValidateRect(long ptr)
 @ stdcall -syscall NtUserValidateRgn(long long)
 @ stub -syscall NtUserValidateTimerCallback
-@ stdcall -syscall NtUserVkKeyScanEx(long long)
+@ stdcall -syscall NtUserVkKeyScanEx(long long long)
 @ stub -syscall NtUserWOWCleanup
 @ stub -syscall NtUserWOWModuleUnload
 @ stub -syscall NtUserWaitAvailableMessageEx

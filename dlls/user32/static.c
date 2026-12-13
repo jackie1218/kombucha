@@ -301,7 +301,7 @@ static VOID STATIC_TryPaintFcn(HWND hwnd, LONG full_style)
             (staticPaintFunc[style])( hwnd, hdc, hbrush, full_style );
         SelectClipRgn( hdc, hrgn );
         if (hrgn) DeleteObject( hrgn );
-        NtUserReleaseDC( hwnd, hdc );
+        NtUserReleaseDC( hdc );
     }
 }
 
@@ -763,7 +763,7 @@ static void STATIC_PaintIconfn( HWND hwnd, HDC hdc, HBRUSH hbrush, DWORD style )
             iconRect = rc;
         FillRect( hdc, &rc, hbrush );
         NtUserDrawIconEx( hdc, iconRect.left, iconRect.top, hIcon, iconRect.right - iconRect.left,
-                          iconRect.bottom - iconRect.top, 0, NULL, DI_NORMAL );
+                          iconRect.bottom - iconRect.top, 0, NULL, DI_NORMAL, FALSE, NULL );
     }
 }
 

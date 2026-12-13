@@ -152,7 +152,7 @@ static inline void paint_button( HWND hwnd, LONG style, UINT action )
     {
         HDC hdc = NtUserGetDC( hwnd );
         btnPaintFunc[style]( hwnd, hdc, action );
-        NtUserReleaseDC( hwnd, hdc );
+        NtUserReleaseDC( hdc );
     }
 }
 
@@ -361,7 +361,7 @@ LRESULT ButtonWndProc_common(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
             if (rc.right > client.right) rc.right = client.right;
             if (rc.bottom > client.bottom) rc.bottom = client.bottom;
             FillRect(hdc, &rc, hbrush);
-            NtUserReleaseDC( hWnd, hdc );
+            NtUserReleaseDC( hdc );
         }
 
         if (unicode) DefWindowProcW( hWnd, WM_SETTEXT, wParam, lParam );

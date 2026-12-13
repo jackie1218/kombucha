@@ -1842,14 +1842,13 @@ NTSTATUS WINAPI wow64_NtUserChangeDisplaySettings( UINT *args )
 {
     UNICODE_STRING32 *devname32 = get_ptr( &args );
     DEVMODEW *devmode = get_ptr( &args );
-    HWND hwnd = get_handle( &args );
     DWORD flags = get_ulong( &args );
     void *lparam = get_ptr( &args );
 
     UNICODE_STRING devname;
 
     return NtUserChangeDisplaySettings( unicode_str_32to64( &devname, devname32 ),
-                                        devmode, hwnd, flags, lparam );
+                                        devmode, flags, lparam );
 }
 
 NTSTATUS WINAPI wow64_NtUserCheckMenuItem( UINT *args )
@@ -2001,16 +2000,19 @@ NTSTATUS WINAPI wow64_NtUserCreateWindowStation( UINT *args )
 {
     OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
     ACCESS_MASK access = get_ulong( &args );
-    ULONG arg3 = get_ulong( &args );
+    HANDLE arg3 = get_handle( &args );
     ULONG arg4 = get_ulong( &args );
     ULONG arg5 = get_ulong( &args );
-    ULONG arg6 = get_ulong( &args );
-    ULONG arg7 = get_ulong( &args );
+    void *arg6 = get_ptr( &args );
+    UNICODE_STRING32 *arg7_32 = get_ptr( &args );
+    ULONG arg8 = get_ulong( &args );
 
     struct object_attr64 attr;
+    UNICODE_STRING arg7;
 
     return HandleToUlong( NtUserCreateWindowStation( objattr_32to64( &attr, attr32 ), access,
-                                                     arg3, arg4, arg5, arg6, arg7 ));
+                                                     arg3, arg4, arg5, arg6,
+                                                     unicode_str_32to64( &arg7, arg7_32 ), arg8 ));
 }
 
 NTSTATUS WINAPI wow64_NtUserDeferWindowPosAndBand( UINT *args )
@@ -2139,8 +2141,10 @@ NTSTATUS WINAPI wow64_NtUserDrawIconEx( UINT *args )
     UINT istep = get_ulong( &args );
     HBRUSH hbr = get_handle( &args );
     UINT flags = get_ulong( &args );
+    BOOL meta = get_ulong( &args );
+    void *data = get_ptr( &args );
 
-    return NtUserDrawIconEx( hdc, x0, y0, icon, width, height, istep, hbr, flags );
+    return NtUserDrawIconEx( hdc, x0, y0, icon, width, height, istep, hbr, flags, meta, data );
 }
 
 NTSTATUS WINAPI wow64_NtUserDrawMenuBar( UINT *args )
@@ -2525,8 +2529,9 @@ NTSTATUS WINAPI wow64_NtUserGetCursorInfo( UINT *args )
 NTSTATUS WINAPI wow64_NtUserGetCursorPos( UINT *args )
 {
     POINT *pt = get_ptr( &args );
+    DWORD type = get_ulong( &args );
 
-    return NtUserGetCursorPos( pt );
+    return NtUserGetCursorPos( pt, type );
 }
 
 NTSTATUS WINAPI wow64_NtUserGetDC( UINT *args )
@@ -2549,9 +2554,8 @@ NTSTATUS WINAPI wow64_NtUserGetDisplayConfigBufferSizes( UINT *args )
 {
     UINT32 flags = get_ulong( &args );
     UINT32 *num_path_info = get_ptr( &args );
-    UINT32 *num_mode_info = get_ptr( &args );
 
-    return NtUserGetDisplayConfigBufferSizes( flags, num_path_info, num_mode_info );
+    return NtUserGetDisplayConfigBufferSizes( flags, num_path_info );
 }
 
 NTSTATUS WINAPI wow64_NtUserGetDoubleClickTime( UINT *args )
@@ -3505,8 +3509,9 @@ NTSTATUS WINAPI wow64_NtUserMapVirtualKeyEx( UINT *args )
     UINT code = get_ulong( &args );
     UINT type = get_ulong( &args );
     HKL layout = get_handle( &args );
+    BOOL use_layout = get_ulong( &args );
 
-    return NtUserMapVirtualKeyEx( code, type, layout );
+    return NtUserMapVirtualKeyEx( code, type, layout, use_layout );
 }
 
 NTSTATUS WINAPI wow64_NtUserMenuItemFromPoint( UINT *args )
@@ -3996,8 +4001,9 @@ NTSTATUS WINAPI wow64_NtUserNotifyIMEStatus( UINT *args )
 {
     HWND hwnd = get_handle( &args );
     ULONG status = get_ulong( &args );
+    ULONG conversion = get_ulong( &args );
 
-    NtUserNotifyIMEStatus( hwnd, status );
+    NtUserNotifyIMEStatus( hwnd, status, conversion );
     return 0;
 }
 
@@ -4059,9 +4065,10 @@ NTSTATUS WINAPI wow64_NtUserPeekMessage( UINT *args )
     UINT first = get_ulong( &args );
     UINT last = get_ulong( &args );
     UINT flags = get_ulong( &args );
+    BOOL ansi = get_ulong( &args );
     MSG msg;
 
-    if (!NtUserPeekMessage( msg32 ? &msg : NULL, hwnd, first, last, flags )) return FALSE;
+    if (!NtUserPeekMessage( msg32 ? &msg : NULL, hwnd, first, last, flags, ansi )) return FALSE;
     msg_64to32( &msg, msg32 );
     return TRUE;
 }
@@ -4114,12 +4121,11 @@ NTSTATUS WINAPI wow64_NtUserQueryDisplayConfig( UINT *args )
 {
     UINT32 flags = get_ulong( &args );
     UINT32 *paths_count = get_ptr( &args );
-    DISPLAYCONFIG_PATH_INFO *paths = get_ptr( &args );
-    UINT32 *modes_count = get_ptr( &args );
-    DISPLAYCONFIG_MODE_INFO *modes = get_ptr( &args );
+    struct ntuser_displayconfig_path *paths = get_ptr( &args );
     DISPLAYCONFIG_TOPOLOGY_ID *topology_id = get_ptr( &args );
+    void *reserved = get_ptr( &args );
 
-    return NtUserQueryDisplayConfig( flags, paths_count, paths, modes_count, modes, topology_id );
+    return NtUserQueryDisplayConfig( flags, paths_count, paths, topology_id, reserved );
 }
 
 NTSTATUS WINAPI wow64_NtUserQueryInputContext( UINT *args )
@@ -4211,10 +4217,9 @@ NTSTATUS WINAPI wow64_NtUserReleaseCapture( UINT *args )
 
 NTSTATUS WINAPI wow64_NtUserReleaseDC( UINT *args )
 {
-    HWND hwnd = get_handle( &args );
     HDC hdc = get_handle( &args );
 
-    return NtUserReleaseDC( hwnd, hdc );
+    return NtUserReleaseDC( hdc );
 }
 
 NTSTATUS WINAPI wow64_NtUserRemoveClipboardFormatListener( UINT *args )
@@ -4572,8 +4577,9 @@ NTSTATUS WINAPI wow64_NtUserSetMenu( UINT *args )
 {
     HWND hwnd = get_handle( &args );
     HMENU menu = get_handle( &args );
+    BOOL redraw = get_ulong( &args );
 
-    return NtUserSetMenu( hwnd, menu );
+    return NtUserSetMenu( hwnd, menu, redraw );
 }
 
 NTSTATUS WINAPI wow64_NtUserSetMenuContextHelpId( UINT *args )
@@ -4672,8 +4678,9 @@ NTSTATUS WINAPI wow64_NtUserSetSysColors( UINT *args )
     INT count = get_ulong( &args );
     const INT *colors = get_ptr( &args );
     const COLORREF *values = get_ptr( &args );
+    UINT flags = get_ulong( &args );
 
-    return NtUserSetSysColors( count, colors, values );
+    return NtUserSetSysColors( count, colors, values, flags );
 }
 
 NTSTATUS WINAPI wow64_NtUserSetSystemMenu( UINT *args )
@@ -4885,8 +4892,10 @@ NTSTATUS WINAPI wow64_NtUserShowWindowAsync( UINT *args )
 NTSTATUS WINAPI wow64_NtUserSwitchDesktop( UINT *args )
 {
     HDESK handle = get_handle( &args );
+    DWORD fade_time = get_ulong( &args );
+    DWORD flags = get_ulong( &args );
 
-    return NtUserSwitchDesktop( handle );
+    return NtUserSwitchDesktop( handle, fade_time, flags );
 }
 
 NTSTATUS WINAPI wow64_NtUserSystemParametersInfo( UINT *args )
@@ -5273,8 +5282,9 @@ NTSTATUS WINAPI wow64_NtUserVkKeyScanEx( UINT *args )
 {
     WCHAR chr = get_ulong( &args );
     HKL layout = get_handle( &args );
+    BOOL use_layout = get_ulong( &args );
 
-    return NtUserVkKeyScanEx( chr, layout );
+    return NtUserVkKeyScanEx( chr, layout, use_layout );
 }
 
 NTSTATUS WINAPI wow64_NtUserWaitForInputIdle( UINT *args )

@@ -98,7 +98,7 @@ void WINAPI mouse_event( DWORD dwFlags, DWORD dx, DWORD dy,
  */
 BOOL WINAPI DECLSPEC_HOTPATCH GetCursorPos( POINT *pt )
 {
-    return NtUserGetCursorPos( pt );
+    return NtUserGetCursorPos( pt, 1 );
 }
 
 
@@ -169,7 +169,7 @@ SHORT WINAPI VkKeyScanA(CHAR cChar)
  */
 SHORT WINAPI VkKeyScanW(WCHAR cChar)
 {
-    return NtUserVkKeyScanEx( cChar, NtUserGetKeyboardLayout(0) );
+    return NtUserVkKeyScanEx( cChar, 0, FALSE );
 }
 
 /**********************************************************************
@@ -182,7 +182,15 @@ WORD WINAPI VkKeyScanExA(CHAR cChar, HKL dwhkl)
     if (IsDBCSLeadByte(cChar)) return -1;
 
     MultiByteToWideChar(CP_ACP, 0, &cChar, 1, &wChar, 1);
-    return NtUserVkKeyScanEx( wChar, dwhkl );
+    return NtUserVkKeyScanEx( wChar, dwhkl, TRUE );
+}
+
+/**********************************************************************
+ *		VkKeyScanExW (USER32.@)
+ */
+WORD WINAPI VkKeyScanExW(WCHAR cChar, HKL dwhkl)
+{
+    return NtUserVkKeyScanEx( cChar, dwhkl, TRUE );
 }
 
 /**********************************************************************
@@ -261,7 +269,7 @@ UINT WINAPI MapVirtualKeyA(UINT code, UINT maptype)
  */
 UINT WINAPI MapVirtualKeyW(UINT code, UINT maptype)
 {
-    return NtUserMapVirtualKeyEx( code, maptype, NtUserGetKeyboardLayout(0) );
+    return NtUserMapVirtualKeyEx( code, maptype, 0, FALSE );
 }
 
 /******************************************************************************
@@ -271,7 +279,7 @@ UINT WINAPI MapVirtualKeyExA(UINT code, UINT maptype, HKL hkl)
 {
     UINT ret;
 
-    ret = NtUserMapVirtualKeyEx( code, maptype, hkl );
+    ret = NtUserMapVirtualKeyEx( code, maptype, hkl, TRUE );
     if (maptype == MAPVK_VK_TO_CHAR)
     {
         BYTE ch = 0;
@@ -281,6 +289,14 @@ UINT WINAPI MapVirtualKeyExA(UINT code, UINT maptype, HKL hkl)
         ret = ch;
     }
     return ret;
+}
+
+/******************************************************************************
+ *		MapVirtualKeyExW (USER32.@)
+ */
+UINT WINAPI MapVirtualKeyExW(UINT code, UINT maptype, HKL hkl)
+{
+    return NtUserMapVirtualKeyEx( code, maptype, hkl, TRUE );
 }
 
 /****************************************************************************

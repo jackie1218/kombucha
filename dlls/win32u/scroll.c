@@ -382,7 +382,7 @@ static void refresh_scroll_bar( HWND hwnd, int nBar, BOOL arrows, BOOL interior 
     if (!hdc) return;
 
     draw_scroll_bar( hwnd, hdc, nBar, g_tracking_info.hit_test, &g_tracking_info, arrows, interior );
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 }
 
 static BOOL point_in_scroll_rect( RECT *r, POINT pt, BOOL vertical )
@@ -799,7 +799,7 @@ void handle_scroll_event( HWND hwnd, int bar, UINT msg, POINT pt )
         draw_scroll_bar( hwnd, hdc, bar, hittest, &g_tracking_info, TRUE, TRUE );
     }
 
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 }
 
 /***********************************************************************

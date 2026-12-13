@@ -988,7 +988,7 @@ static struct dce *alloc_dce(void)
     struct dce *dce;
 
     if (!(dce = malloc( sizeof(*dce) ))) return NULL;
-    if (!(dce->hdc = NtGdiOpenDCW( NULL, NULL, NULL, 0, TRUE, 0, NULL, NULL )))
+    if (!(dce->hdc = NtGdiOpenDCW( NULL, NULL, NULL, 0, TRUE, 0, 0, NULL, NULL )))
     {
         free( dce );
         return 0;
@@ -1424,9 +1424,9 @@ HDC WINAPI NtUserGetDCEx( HWND hwnd, HRGN clip_rgn, DWORD flags )
 /***********************************************************************
  *           NtUserReleaseDC (win32u.@)
  */
-INT WINAPI NtUserReleaseDC( HWND hwnd, HDC hdc )
+INT WINAPI NtUserReleaseDC( HDC hdc )
 {
-    return release_dc( hwnd, hdc, FALSE );
+    return release_dc( 0, hdc, FALSE );
 }
 
 /***********************************************************************
@@ -1685,7 +1685,7 @@ void move_window_bits( HWND hwnd, const struct window_rects *rects, const RECT *
 
         NtGdiStretchBlt( hdc, dst.left, dst.top, dst.right - dst.left, dst.bottom - dst.top,
                          hdc, src.left, src.top, src.right - src.left, src.bottom - src.top, SRCCOPY, 0 );
-        NtUserReleaseDC( hwnd, hdc );
+        NtUserReleaseDC( hdc );
     }
 }
 
@@ -1719,7 +1719,7 @@ void move_window_bits_surface( HWND hwnd, const RECT *window_rect, struct window
                                     0, old_surface->rect.bottom - old_surface->rect.top,
                                     bits, info, DIB_RGB_COLORS, 0, 0, FALSE, NULL );
     window_surface_unlock( old_surface );
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 }
 
 
@@ -1963,7 +1963,7 @@ BOOL WINAPI NtUserGetUpdateRect( HWND hwnd, RECT *rect, BOOL erase )
         *rect = map_dpi_rect( *rect, win_dpi, get_thread_dpi() );
         NtGdiTransformPoints( hdc, (POINT *)rect, (POINT *)rect, 2, NtGdiDPtoLP );
         NtGdiSetLayout( hdc, -1, layout );
-        NtUserReleaseDC( hwnd, hdc );
+        NtUserReleaseDC( hdc );
     }
     need_erase = send_erase( hwnd, flags, update_rgn, NULL, NULL );
 
@@ -2157,7 +2157,7 @@ INT WINAPI NtUserScrollWindowEx( HWND hwnd, INT dx, INT dy, const RECT *rect,
         if (hdc)
         {
             NtUserScrollDC( hdc, dx, dy, &rc, &cliprc, update_rgn, update_rect );
-            NtUserReleaseDC( hwnd, hdc );
+            NtUserReleaseDC( hdc );
             if (!update) NtUserRedrawWindow( hwnd, NULL, update_rgn, rdw_flags );
         }
 
@@ -2277,7 +2277,7 @@ BOOL WINAPI NtUserPrintWindow( HWND hwnd, HDC hdc, UINT flags )
         NtUserRedrawWindow( hwnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW );
         hwnd_dc = flags & PW_CLIENTONLY ? NtUserGetDC( hwnd ) : NtUserGetWindowDC( hwnd );
         NtGdiBitBlt( hdc, 0, 0, rect.right - rect.left, rect.bottom - rect.top, hwnd_dc, 0, 0, SRCCOPY, 0, 0 );
-        NtUserReleaseDC( hwnd, hwnd_dc );
+        NtUserReleaseDC( hwnd_dc );
     }
     else
     {

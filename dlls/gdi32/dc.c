@@ -374,7 +374,7 @@ HDC WINAPI CreateDCW( LPCWSTR driver, LPCWSTR device, LPCWSTR output,
     else
         ret = NtGdiOpenDCW( device || display ? &device_str : NULL, devmode,
                             output ? &output_str : NULL,
-                            0, is_display, entry_point, NULL, NULL );
+                            0, is_display, 0, entry_point, NULL, NULL );
 
     if (ret && hspool && (dc_attr = get_dc_attr( ret )))
     {

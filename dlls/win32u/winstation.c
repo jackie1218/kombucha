@@ -360,8 +360,9 @@ BOOL is_service_process(void)
 /***********************************************************************
  *           NtUserCreateWindowStation  (win32u.@)
  */
-HWINSTA WINAPI NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, ULONG arg3,
-                                          ULONG arg4, ULONG arg5, ULONG arg6, ULONG arg7 )
+HWINSTA WINAPI NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, HANDLE arg3,
+                                          ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                          ULONG arg8 )
 {
     HANDLE ret;
     NTSTATUS status;
@@ -626,9 +627,9 @@ HDESK WINAPI NtUserOpenInputDesktop( DWORD flags, BOOL inherit, ACCESS_MASK acce
     return ret;
 }
 
-BOOL WINAPI NtUserSwitchDesktop( HDESK desktop )
+BOOL WINAPI NtUserSwitchDesktop( HDESK desktop, DWORD fade_time, DWORD flags )
 {
-    TRACE( "desktop %p\n", desktop );
+    TRACE( "desktop %p, fade_time %u, flags %#x\n", desktop, fade_time, flags );
 
     SERVER_START_REQ( set_input_desktop )
     {
@@ -1019,7 +1020,8 @@ void winstation_init(void)
         InitializeObjectAttributes( &attr, &str, OBJ_CASE_INSENSITIVE | OBJ_OPENIF,
                                     dir, NULL );
 
-        handle = NtUserCreateWindowStation( &attr, STANDARD_RIGHTS_REQUIRED | WINSTA_ALL_ACCESS, 0, 0, 0, 0, 0 );
+        handle = NtUserCreateWindowStation( &attr, STANDARD_RIGHTS_REQUIRED | WINSTA_ALL_ACCESS,
+                                            0, 0, 0, NULL, NULL, 0 );
         if (handle)
         {
             NtUserSetProcessWindowStation( handle );

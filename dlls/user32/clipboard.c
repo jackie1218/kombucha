@@ -366,7 +366,7 @@ static HANDLE render_synthesized_bitmap( HANDLE data, UINT from )
                               bmi, DIB_RGB_COLORS );
         GlobalUnlock( data );
     }
-    NtUserReleaseDC( 0, hdc );
+    NtUserReleaseDC( hdc );
     return ret;
 }
 
@@ -423,7 +423,7 @@ static HANDLE render_synthesized_dib( HANDLE data, UINT format, UINT from )
     }
 
 done:
-    NtUserReleaseDC( 0, hdc );
+    NtUserReleaseDC( hdc );
     return ret;
 }
 
@@ -454,7 +454,7 @@ static HANDLE render_synthesized_metafile( HANDLE data )
         }
         HeapFree( GetProcessHeap(), 0, bits );
     }
-    NtUserReleaseDC( 0, hdc );
+    NtUserReleaseDC( hdc );
     return ret;
 }
 

@@ -731,8 +731,8 @@ BOOL WINAPI NtGdiRestoreDC( HDC hdc, INT level )
  *           NtGdiOpenDCW    (win32u.@)
  */
 HDC WINAPI NtGdiOpenDCW( UNICODE_STRING *device, const DEVMODEW *devmode, UNICODE_STRING *output,
-                         ULONG type, BOOL is_display, HANDLE hspool, DRIVER_INFO_2W *driver_info,
-                         void *pdev )
+                         ULONG type, BOOL is_display, ULONG flags, HANDLE hspool,
+                         DRIVER_INFO_2W *driver_info, void *pdev )
 {
     const struct gdi_dc_funcs *funcs = NULL;
     HDC hdc;

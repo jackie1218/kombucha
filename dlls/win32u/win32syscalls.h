@@ -583,7 +583,7 @@
     SYSCALL_ENTRY( 0x1243, NtGdiMoveTo, 16 ) \
     SYSCALL_ENTRY( 0x1244, NtGdiOffsetClipRgn, 12 ) \
     SYSCALL_ENTRY( 0x1245, NtGdiOffsetRgn, 12 ) \
-    SYSCALL_ENTRY( 0x1246, NtGdiOpenDCW, 32 ) \
+    SYSCALL_ENTRY( 0x1246, NtGdiOpenDCW, 36 ) \
     SYSCALL_ENTRY( 0x1247, NtGdiPATHOBJ_bEnum, 0 ) \
     SYSCALL_ENTRY( 0x1248, NtGdiPATHOBJ_bEnumClipLines, 0 ) \
     SYSCALL_ENTRY( 0x1249, NtGdiPATHOBJ_vEnumStart, 0 ) \
@@ -835,7 +835,7 @@
     SYSCALL_ENTRY( 0x133f, NtUserCanBrokerForceForeground, 0 ) \
     SYSCALL_ENTRY( 0x1340, NtUserCancelQueueEventCompletionPacket, 0 ) \
     SYSCALL_ENTRY( 0x1341, NtUserChangeClipboardChain, 8 ) \
-    SYSCALL_ENTRY( 0x1342, NtUserChangeDisplaySettings, 20 ) \
+    SYSCALL_ENTRY( 0x1342, NtUserChangeDisplaySettings, 16 ) \
     SYSCALL_ENTRY( 0x1343, NtUserChangeWindowMessageFilter, 0 ) \
     SYSCALL_ENTRY( 0x1344, NtUserChangeWindowMessageFilterEx, 0 ) \
     SYSCALL_ENTRY( 0x1345, NtUserCheckAccessForIntegrityLevel, 0 ) \
@@ -878,7 +878,7 @@
     SYSCALL_ENTRY( 0x136a, NtUserCreateSystemThreads, 0 ) \
     SYSCALL_ENTRY( 0x136b, NtUserCreateWindowEx, 68 ) \
     SYSCALL_ENTRY( 0x136c, NtUserCreateWindowGroup, 0 ) \
-    SYSCALL_ENTRY( 0x136d, NtUserCreateWindowStation, 28 ) \
+    SYSCALL_ENTRY( 0x136d, NtUserCreateWindowStation, 32 ) \
     SYSCALL_ENTRY( 0x136e, NtUserCsDdeUninitialize, 0 ) \
     SYSCALL_ENTRY( 0x136f, NtUserCtxDisplayIOCtl, 0 ) \
     SYSCALL_ENTRY( 0x1370, NtUserDWP_GetEnabledPopupOffset, 0 ) \
@@ -923,7 +923,7 @@
     SYSCALL_ENTRY( 0x1397, NtUserDrawAnimatedRects, 0 ) \
     SYSCALL_ENTRY( 0x1398, NtUserDrawCaption, 0 ) \
     SYSCALL_ENTRY( 0x1399, NtUserDrawCaptionTemp, 28 ) \
-    SYSCALL_ENTRY( 0x139a, NtUserDrawIconEx, 36 ) \
+    SYSCALL_ENTRY( 0x139a, NtUserDrawIconEx, 44 ) \
     SYSCALL_ENTRY( 0x139b, NtUserDrawMenuBar, 4 ) \
     SYSCALL_ENTRY( 0x139c, NtUserDrawMenuBarTemp, 20 ) \
     SYSCALL_ENTRY( 0x139d, NtUserDwmGetRemoteSessionOcclusionEvent, 0 ) \
@@ -1003,7 +1003,7 @@
     SYSCALL_ENTRY( 0x13e7, NtUserGetCursor, 0 ) \
     SYSCALL_ENTRY( 0x13e8, NtUserGetCursorFrameInfo, 16 ) \
     SYSCALL_ENTRY( 0x13e9, NtUserGetCursorInfo, 4 ) \
-    SYSCALL_ENTRY( 0x13ea, NtUserGetCursorPos, 4 ) \
+    SYSCALL_ENTRY( 0x13ea, NtUserGetCursorPos, 8 ) \
     SYSCALL_ENTRY( 0x13eb, NtUserGetDC, 4 ) \
     SYSCALL_ENTRY( 0x13ec, NtUserGetDCEx, 12 ) \
     SYSCALL_ENTRY( 0x13ed, NtUserGetDCompositionHwndBitmap, 0 ) \
@@ -1013,7 +1013,7 @@
     SYSCALL_ENTRY( 0x13f1, NtUserGetDeviceChangeInfo, 0 ) \
     SYSCALL_ENTRY( 0x13f2, NtUserGetDisplayAutoRotationPreferences, 0 ) \
     SYSCALL_ENTRY( 0x13f3, NtUserGetDisplayAutoRotationPreferencesByProcessId, 0 ) \
-    SYSCALL_ENTRY( 0x13f4, NtUserGetDisplayConfigBufferSizes, 12 ) \
+    SYSCALL_ENTRY( 0x13f4, NtUserGetDisplayConfigBufferSizes, 8 ) \
     SYSCALL_ENTRY( 0x13f5, NtUserGetDoubleClickTime, 0 ) \
     SYSCALL_ENTRY( 0x13f6, NtUserGetDpiForCurrentProcess, 0 ) \
     SYSCALL_ENTRY( 0x13f7, NtUserGetDpiForMonitor, 16 ) \
@@ -1202,7 +1202,7 @@
     SYSCALL_ENTRY( 0x14ae, NtUserMagSetContextInformation, 0 ) \
     SYSCALL_ENTRY( 0x14af, NtUserMapDesktopObject, 0 ) \
     SYSCALL_ENTRY( 0x14b0, NtUserMapPointsByVisualIdentifier, 0 ) \
-    SYSCALL_ENTRY( 0x14b1, NtUserMapVirtualKeyEx, 12 ) \
+    SYSCALL_ENTRY( 0x14b1, NtUserMapVirtualKeyEx, 16 ) \
     SYSCALL_ENTRY( 0x14b2, NtUserMarkWindowForRawMouse, 0 ) \
     SYSCALL_ENTRY( 0x14b3, NtUserMenuItemFromPoint, 16 ) \
     SYSCALL_ENTRY( 0x14b4, NtUserMessageBeep, 4 ) \
@@ -1215,7 +1215,7 @@
     SYSCALL_ENTRY( 0x14bb, NtUserMsgWaitForMultipleObjectsEx, 20 ) \
     SYSCALL_ENTRY( 0x14bc, NtUserNavigateFocus, 0 ) \
     SYSCALL_ENTRY( 0x14bd, NtUserNlsKbdSendIMENotification, 0 ) \
-    SYSCALL_ENTRY( 0x14be, NtUserNotifyIMEStatus, 8 ) \
+    SYSCALL_ENTRY( 0x14be, NtUserNotifyIMEStatus, 12 ) \
     SYSCALL_ENTRY( 0x14bf, NtUserNotifyOverlayWindow, 0 ) \
     SYSCALL_ENTRY( 0x14c0, NtUserNotifyProcessCreate, 0 ) \
     SYSCALL_ENTRY( 0x14c1, NtUserNotifyWinEvent, 16 ) \
@@ -1227,7 +1227,7 @@
     SYSCALL_ENTRY( 0x14c7, NtUserPaintDesktop, 0 ) \
     SYSCALL_ENTRY( 0x14c8, NtUserPaintMenuBar, 0 ) \
     SYSCALL_ENTRY( 0x14c9, NtUserPaintMonitor, 0 ) \
-    SYSCALL_ENTRY( 0x14ca, NtUserPeekMessage, 20 ) \
+    SYSCALL_ENTRY( 0x14ca, NtUserPeekMessage, 24 ) \
     SYSCALL_ENTRY( 0x14cb, NtUserPerMonitorDPIPhysicalToLogicalPoint, 8 ) \
     SYSCALL_ENTRY( 0x14cc, NtUserPhysicalToLogicalDpiPointForWindow, 0 ) \
     SYSCALL_ENTRY( 0x14cd, NtUserPhysicalToLogicalPoint, 0 ) \
@@ -1244,7 +1244,7 @@
     SYSCALL_ENTRY( 0x14d8, NtUserPromotePointer, 0 ) \
     SYSCALL_ENTRY( 0x14d9, NtUserQueryActivationObject, 0 ) \
     SYSCALL_ENTRY( 0x14da, NtUserQueryBSDRWindow, 0 ) \
-    SYSCALL_ENTRY( 0x14db, NtUserQueryDisplayConfig, 24 ) \
+    SYSCALL_ENTRY( 0x14db, NtUserQueryDisplayConfig, 20 ) \
     SYSCALL_ENTRY( 0x14dc, NtUserQueryInformationThread, 0 ) \
     SYSCALL_ENTRY( 0x14dd, NtUserQueryInputContext, 8 ) \
     SYSCALL_ENTRY( 0x14de, NtUserQuerySendMessage, 0 ) \
@@ -1290,7 +1290,7 @@
     SYSCALL_ENTRY( 0x1506, NtUserRegisterWindowArrangementCallout, 0 ) \
     SYSCALL_ENTRY( 0x1507, NtUserRegisterWindowMessage, 4 ) \
     SYSCALL_ENTRY( 0x1508, NtUserReleaseCapture, 0 ) \
-    SYSCALL_ENTRY( 0x1509, NtUserReleaseDC, 8 ) \
+    SYSCALL_ENTRY( 0x1509, NtUserReleaseDC, 4 ) \
     SYSCALL_ENTRY( 0x150a, NtUserReleaseDwmHitTestWaiters, 0 ) \
     SYSCALL_ENTRY( 0x150b, NtUserRemoteConnect, 0 ) \
     SYSCALL_ENTRY( 0x150c, NtUserRemoteConnectState, 0 ) \
@@ -1386,7 +1386,7 @@
     SYSCALL_ENTRY( 0x1566, NtUserSetLayeredWindowAttributes, 16 ) \
     SYSCALL_ENTRY( 0x1567, NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated, 0 ) \
     SYSCALL_ENTRY( 0x1568, NtUserSetManipulationInputTarget, 0 ) \
-    SYSCALL_ENTRY( 0x1569, NtUserSetMenu, 8 ) \
+    SYSCALL_ENTRY( 0x1569, NtUserSetMenu, 12 ) \
     SYSCALL_ENTRY( 0x156a, NtUserSetMenuContextHelpId, 8 ) \
     SYSCALL_ENTRY( 0x156b, NtUserSetMenuDefaultItem, 12 ) \
     SYSCALL_ENTRY( 0x156c, NtUserSetMenuFlagRtoL, 0 ) \
@@ -1415,7 +1415,7 @@
     SYSCALL_ENTRY( 0x1583, NtUserSetSharedWindowData, 0 ) \
     SYSCALL_ENTRY( 0x1584, NtUserSetShellChangeNotifyHWND, 0 ) \
     SYSCALL_ENTRY( 0x1585, NtUserSetShellWindowEx, 8 ) \
-    SYSCALL_ENTRY( 0x1586, NtUserSetSysColors, 12 ) \
+    SYSCALL_ENTRY( 0x1586, NtUserSetSysColors, 16 ) \
     SYSCALL_ENTRY( 0x1587, NtUserSetSysMenu, 0 ) \
     SYSCALL_ENTRY( 0x1588, NtUserSetSystemContentRects, 0 ) \
     SYSCALL_ENTRY( 0x1589, NtUserSetSystemCursor, 0 ) \
@@ -1482,7 +1482,7 @@
     SYSCALL_ENTRY( 0x15c6, NtUserSuppressWindowActions, 0 ) \
     SYSCALL_ENTRY( 0x15c7, NtUserSuppressWindowDisplayChange, 0 ) \
     SYSCALL_ENTRY( 0x15c8, NtUserSwapMouseButton, 0 ) \
-    SYSCALL_ENTRY( 0x15c9, NtUserSwitchDesktop, 4 ) \
+    SYSCALL_ENTRY( 0x15c9, NtUserSwitchDesktop, 12 ) \
     SYSCALL_ENTRY( 0x15ca, NtUserSwitchToThisWindow, 0 ) \
     SYSCALL_ENTRY( 0x15cb, NtUserSystemParametersInfo, 16 ) \
     SYSCALL_ENTRY( 0x15cc, NtUserSystemParametersInfoForDpi, 20 ) \
@@ -1525,7 +1525,7 @@
     SYSCALL_ENTRY( 0x15f1, NtUserValidateRect, 8 ) \
     SYSCALL_ENTRY( 0x15f2, NtUserValidateRgn, 8 ) \
     SYSCALL_ENTRY( 0x15f3, NtUserValidateTimerCallback, 0 ) \
-    SYSCALL_ENTRY( 0x15f4, NtUserVkKeyScanEx, 8 ) \
+    SYSCALL_ENTRY( 0x15f4, NtUserVkKeyScanEx, 12 ) \
     SYSCALL_ENTRY( 0x15f5, NtUserWOWCleanup, 0 ) \
     SYSCALL_ENTRY( 0x15f6, NtUserWOWModuleUnload, 0 ) \
     SYSCALL_ENTRY( 0x15f7, NtUserWaitAvailableMessageEx, 0 ) \
@@ -2125,7 +2125,7 @@
     SYSCALL_ENTRY( 0x1243, NtGdiMoveTo, 32 ) \
     SYSCALL_ENTRY( 0x1244, NtGdiOffsetClipRgn, 24 ) \
     SYSCALL_ENTRY( 0x1245, NtGdiOffsetRgn, 24 ) \
-    SYSCALL_ENTRY( 0x1246, NtGdiOpenDCW, 64 ) \
+    SYSCALL_ENTRY( 0x1246, NtGdiOpenDCW, 72 ) \
     SYSCALL_ENTRY( 0x1247, NtGdiPATHOBJ_bEnum, 0 ) \
     SYSCALL_ENTRY( 0x1248, NtGdiPATHOBJ_bEnumClipLines, 0 ) \
     SYSCALL_ENTRY( 0x1249, NtGdiPATHOBJ_vEnumStart, 0 ) \
@@ -2377,7 +2377,7 @@
     SYSCALL_ENTRY( 0x133f, NtUserCanBrokerForceForeground, 0 ) \
     SYSCALL_ENTRY( 0x1340, NtUserCancelQueueEventCompletionPacket, 0 ) \
     SYSCALL_ENTRY( 0x1341, NtUserChangeClipboardChain, 16 ) \
-    SYSCALL_ENTRY( 0x1342, NtUserChangeDisplaySettings, 40 ) \
+    SYSCALL_ENTRY( 0x1342, NtUserChangeDisplaySettings, 32 ) \
     SYSCALL_ENTRY( 0x1343, NtUserChangeWindowMessageFilter, 0 ) \
     SYSCALL_ENTRY( 0x1344, NtUserChangeWindowMessageFilterEx, 0 ) \
     SYSCALL_ENTRY( 0x1345, NtUserCheckAccessForIntegrityLevel, 0 ) \
@@ -2420,7 +2420,7 @@
     SYSCALL_ENTRY( 0x136a, NtUserCreateSystemThreads, 0 ) \
     SYSCALL_ENTRY( 0x136b, NtUserCreateWindowEx, 136 ) \
     SYSCALL_ENTRY( 0x136c, NtUserCreateWindowGroup, 0 ) \
-    SYSCALL_ENTRY( 0x136d, NtUserCreateWindowStation, 56 ) \
+    SYSCALL_ENTRY( 0x136d, NtUserCreateWindowStation, 64 ) \
     SYSCALL_ENTRY( 0x136e, NtUserCsDdeUninitialize, 0 ) \
     SYSCALL_ENTRY( 0x136f, NtUserCtxDisplayIOCtl, 0 ) \
     SYSCALL_ENTRY( 0x1370, NtUserDWP_GetEnabledPopupOffset, 0 ) \
@@ -2465,7 +2465,7 @@
     SYSCALL_ENTRY( 0x1397, NtUserDrawAnimatedRects, 0 ) \
     SYSCALL_ENTRY( 0x1398, NtUserDrawCaption, 0 ) \
     SYSCALL_ENTRY( 0x1399, NtUserDrawCaptionTemp, 56 ) \
-    SYSCALL_ENTRY( 0x139a, NtUserDrawIconEx, 72 ) \
+    SYSCALL_ENTRY( 0x139a, NtUserDrawIconEx, 88 ) \
     SYSCALL_ENTRY( 0x139b, NtUserDrawMenuBar, 8 ) \
     SYSCALL_ENTRY( 0x139c, NtUserDrawMenuBarTemp, 40 ) \
     SYSCALL_ENTRY( 0x139d, NtUserDwmGetRemoteSessionOcclusionEvent, 0 ) \
@@ -2545,7 +2545,7 @@
     SYSCALL_ENTRY( 0x13e7, NtUserGetCursor, 0 ) \
     SYSCALL_ENTRY( 0x13e8, NtUserGetCursorFrameInfo, 32 ) \
     SYSCALL_ENTRY( 0x13e9, NtUserGetCursorInfo, 8 ) \
-    SYSCALL_ENTRY( 0x13ea, NtUserGetCursorPos, 8 ) \
+    SYSCALL_ENTRY( 0x13ea, NtUserGetCursorPos, 16 ) \
     SYSCALL_ENTRY( 0x13eb, NtUserGetDC, 8 ) \
     SYSCALL_ENTRY( 0x13ec, NtUserGetDCEx, 24 ) \
     SYSCALL_ENTRY( 0x13ed, NtUserGetDCompositionHwndBitmap, 0 ) \
@@ -2555,7 +2555,7 @@
     SYSCALL_ENTRY( 0x13f1, NtUserGetDeviceChangeInfo, 0 ) \
     SYSCALL_ENTRY( 0x13f2, NtUserGetDisplayAutoRotationPreferences, 0 ) \
     SYSCALL_ENTRY( 0x13f3, NtUserGetDisplayAutoRotationPreferencesByProcessId, 0 ) \
-    SYSCALL_ENTRY( 0x13f4, NtUserGetDisplayConfigBufferSizes, 24 ) \
+    SYSCALL_ENTRY( 0x13f4, NtUserGetDisplayConfigBufferSizes, 16 ) \
     SYSCALL_ENTRY( 0x13f5, NtUserGetDoubleClickTime, 0 ) \
     SYSCALL_ENTRY( 0x13f6, NtUserGetDpiForCurrentProcess, 0 ) \
     SYSCALL_ENTRY( 0x13f7, NtUserGetDpiForMonitor, 32 ) \
@@ -2744,7 +2744,7 @@
     SYSCALL_ENTRY( 0x14ae, NtUserMagSetContextInformation, 0 ) \
     SYSCALL_ENTRY( 0x14af, NtUserMapDesktopObject, 0 ) \
     SYSCALL_ENTRY( 0x14b0, NtUserMapPointsByVisualIdentifier, 0 ) \
-    SYSCALL_ENTRY( 0x14b1, NtUserMapVirtualKeyEx, 24 ) \
+    SYSCALL_ENTRY( 0x14b1, NtUserMapVirtualKeyEx, 32 ) \
     SYSCALL_ENTRY( 0x14b2, NtUserMarkWindowForRawMouse, 0 ) \
     SYSCALL_ENTRY( 0x14b3, NtUserMenuItemFromPoint, 32 ) \
     SYSCALL_ENTRY( 0x14b4, NtUserMessageBeep, 8 ) \
@@ -2757,7 +2757,7 @@
     SYSCALL_ENTRY( 0x14bb, NtUserMsgWaitForMultipleObjectsEx, 40 ) \
     SYSCALL_ENTRY( 0x14bc, NtUserNavigateFocus, 0 ) \
     SYSCALL_ENTRY( 0x14bd, NtUserNlsKbdSendIMENotification, 0 ) \
-    SYSCALL_ENTRY( 0x14be, NtUserNotifyIMEStatus, 16 ) \
+    SYSCALL_ENTRY( 0x14be, NtUserNotifyIMEStatus, 24 ) \
     SYSCALL_ENTRY( 0x14bf, NtUserNotifyOverlayWindow, 0 ) \
     SYSCALL_ENTRY( 0x14c0, NtUserNotifyProcessCreate, 0 ) \
     SYSCALL_ENTRY( 0x14c1, NtUserNotifyWinEvent, 32 ) \
@@ -2769,7 +2769,7 @@
     SYSCALL_ENTRY( 0x14c7, NtUserPaintDesktop, 0 ) \
     SYSCALL_ENTRY( 0x14c8, NtUserPaintMenuBar, 0 ) \
     SYSCALL_ENTRY( 0x14c9, NtUserPaintMonitor, 0 ) \
-    SYSCALL_ENTRY( 0x14ca, NtUserPeekMessage, 40 ) \
+    SYSCALL_ENTRY( 0x14ca, NtUserPeekMessage, 48 ) \
     SYSCALL_ENTRY( 0x14cb, NtUserPerMonitorDPIPhysicalToLogicalPoint, 16 ) \
     SYSCALL_ENTRY( 0x14cc, NtUserPhysicalToLogicalDpiPointForWindow, 0 ) \
     SYSCALL_ENTRY( 0x14cd, NtUserPhysicalToLogicalPoint, 0 ) \
@@ -2786,7 +2786,7 @@
     SYSCALL_ENTRY( 0x14d8, NtUserPromotePointer, 0 ) \
     SYSCALL_ENTRY( 0x14d9, NtUserQueryActivationObject, 0 ) \
     SYSCALL_ENTRY( 0x14da, NtUserQueryBSDRWindow, 0 ) \
-    SYSCALL_ENTRY( 0x14db, NtUserQueryDisplayConfig, 48 ) \
+    SYSCALL_ENTRY( 0x14db, NtUserQueryDisplayConfig, 40 ) \
     SYSCALL_ENTRY( 0x14dc, NtUserQueryInformationThread, 0 ) \
     SYSCALL_ENTRY( 0x14dd, NtUserQueryInputContext, 16 ) \
     SYSCALL_ENTRY( 0x14de, NtUserQuerySendMessage, 0 ) \
@@ -2832,7 +2832,7 @@
     SYSCALL_ENTRY( 0x1506, NtUserRegisterWindowArrangementCallout, 0 ) \
     SYSCALL_ENTRY( 0x1507, NtUserRegisterWindowMessage, 8 ) \
     SYSCALL_ENTRY( 0x1508, NtUserReleaseCapture, 0 ) \
-    SYSCALL_ENTRY( 0x1509, NtUserReleaseDC, 16 ) \
+    SYSCALL_ENTRY( 0x1509, NtUserReleaseDC, 8 ) \
     SYSCALL_ENTRY( 0x150a, NtUserReleaseDwmHitTestWaiters, 0 ) \
     SYSCALL_ENTRY( 0x150b, NtUserRemoteConnect, 0 ) \
     SYSCALL_ENTRY( 0x150c, NtUserRemoteConnectState, 0 ) \
@@ -2928,7 +2928,7 @@
     SYSCALL_ENTRY( 0x1566, NtUserSetLayeredWindowAttributes, 32 ) \
     SYSCALL_ENTRY( 0x1567, NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated, 0 ) \
     SYSCALL_ENTRY( 0x1568, NtUserSetManipulationInputTarget, 0 ) \
-    SYSCALL_ENTRY( 0x1569, NtUserSetMenu, 16 ) \
+    SYSCALL_ENTRY( 0x1569, NtUserSetMenu, 24 ) \
     SYSCALL_ENTRY( 0x156a, NtUserSetMenuContextHelpId, 16 ) \
     SYSCALL_ENTRY( 0x156b, NtUserSetMenuDefaultItem, 24 ) \
     SYSCALL_ENTRY( 0x156c, NtUserSetMenuFlagRtoL, 0 ) \
@@ -2957,7 +2957,7 @@
     SYSCALL_ENTRY( 0x1583, NtUserSetSharedWindowData, 0 ) \
     SYSCALL_ENTRY( 0x1584, NtUserSetShellChangeNotifyHWND, 0 ) \
     SYSCALL_ENTRY( 0x1585, NtUserSetShellWindowEx, 16 ) \
-    SYSCALL_ENTRY( 0x1586, NtUserSetSysColors, 24 ) \
+    SYSCALL_ENTRY( 0x1586, NtUserSetSysColors, 32 ) \
     SYSCALL_ENTRY( 0x1587, NtUserSetSysMenu, 0 ) \
     SYSCALL_ENTRY( 0x1588, NtUserSetSystemContentRects, 0 ) \
     SYSCALL_ENTRY( 0x1589, NtUserSetSystemCursor, 0 ) \
@@ -3024,7 +3024,7 @@
     SYSCALL_ENTRY( 0x15c6, NtUserSuppressWindowActions, 0 ) \
     SYSCALL_ENTRY( 0x15c7, NtUserSuppressWindowDisplayChange, 0 ) \
     SYSCALL_ENTRY( 0x15c8, NtUserSwapMouseButton, 0 ) \
-    SYSCALL_ENTRY( 0x15c9, NtUserSwitchDesktop, 8 ) \
+    SYSCALL_ENTRY( 0x15c9, NtUserSwitchDesktop, 24 ) \
     SYSCALL_ENTRY( 0x15ca, NtUserSwitchToThisWindow, 0 ) \
     SYSCALL_ENTRY( 0x15cb, NtUserSystemParametersInfo, 32 ) \
     SYSCALL_ENTRY( 0x15cc, NtUserSystemParametersInfoForDpi, 40 ) \
@@ -3067,7 +3067,7 @@
     SYSCALL_ENTRY( 0x15f1, NtUserValidateRect, 16 ) \
     SYSCALL_ENTRY( 0x15f2, NtUserValidateRgn, 16 ) \
     SYSCALL_ENTRY( 0x15f3, NtUserValidateTimerCallback, 0 ) \
-    SYSCALL_ENTRY( 0x15f4, NtUserVkKeyScanEx, 16 ) \
+    SYSCALL_ENTRY( 0x15f4, NtUserVkKeyScanEx, 24 ) \
     SYSCALL_ENTRY( 0x15f5, NtUserWOWCleanup, 0 ) \
     SYSCALL_ENTRY( 0x15f6, NtUserWOWModuleUnload, 0 ) \
     SYSCALL_ENTRY( 0x15f7, NtUserWaitAvailableMessageEx, 0 ) \

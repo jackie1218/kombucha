@@ -1591,7 +1591,17 @@ BOOL WINAPI DestroyCursor( HCURSOR hCursor )
  */
 BOOL WINAPI DrawIcon( HDC hdc, INT x, INT y, HICON hIcon )
 {
-    return NtUserDrawIconEx( hdc, x, y, hIcon, 0, 0, 0, 0, DI_NORMAL | DI_COMPAT | DI_DEFAULTSIZE );
+    return NtUserDrawIconEx( hdc, x, y, hIcon, 0, 0, 0, 0,
+                             DI_NORMAL | DI_COMPAT | DI_DEFAULTSIZE, FALSE, NULL );
+}
+
+/***********************************************************************
+ *		DrawIconEx (USER32.@)
+ */
+BOOL WINAPI DrawIconEx( HDC hdc, INT x0, INT y0, HICON icon, INT width,
+                        INT height, UINT step, HBRUSH brush, UINT flags )
+{
+    return NtUserDrawIconEx( hdc, x0, y0, icon, width, height, step, brush, flags, FALSE, NULL );
 }
 
 /***********************************************************************
