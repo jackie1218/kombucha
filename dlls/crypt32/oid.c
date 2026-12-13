@@ -50,8 +50,10 @@ static struct list funcSets = { &funcSets, &funcSets };
 struct OIDFunctionSet
 {
     LPSTR name;
-    CRITICAL_SECTION cs; /* protects functions */
+    CRITICAL_SECTION cs; /* protects functions, regCache, and cacheGen */
     struct list functions;
+    struct list regCache;
+    DWORD cacheGen;
     struct list next;
 };
 
@@ -60,6 +62,24 @@ struct OIDFunction
     HMODULE hModule;
     DWORD encoding;
     CRYPT_OID_FUNC_ENTRY entry;
+    struct list next;
+};
+
+struct FuncAddr
+{
+    LONG ref;
+    HMODULE lib;
+    LPWSTR  dllList;
+    LPWSTR  currentDll;
+};
+
+struct OIDRegCacheEntry
+{
+    DWORD encoding;
+    LPCSTR oid;
+    struct FuncAddr *addr;
+    void *funcAddr;
+    DWORD err;
     struct list next;
 };
 
@@ -74,9 +94,37 @@ static const LPCWSTR LocalizedKeys[] =
 };
 static WCHAR LocalizedNames[ARRAY_SIZE(LocalizedKeys)][256];
 
+static BOOL is_module_registered(HMODULE hModule);
+
+static void release_func_addr(struct FuncAddr *addr, BOOL check_registered)
+{
+    if (!addr)
+        return;
+    if (!InterlockedDecrement(&addr->ref))
+    {
+        if (addr->lib && (!check_registered || !is_module_registered(addr->lib)))
+            FreeLibrary(addr->lib);
+        CryptMemFree(addr->dllList);
+        CryptMemFree(addr);
+    }
+}
+
+static void free_oid_reg_cache_list(struct list *entries, BOOL check_registered)
+{
+    struct OIDRegCacheEntry *cursor, *next;
+
+    LIST_FOR_EACH_ENTRY_SAFE(cursor, next, entries, struct OIDRegCacheEntry, next)
+    {
+        list_remove(&cursor->next);
+        release_func_addr(cursor->addr, check_registered);
+        CryptMemFree(cursor);
+    }
+}
+
 static void free_function_sets(void)
 {
     struct OIDFunctionSet *setCursor, *setNext;
+    struct list dead_cache = LIST_INIT(dead_cache);
 
     LIST_FOR_EACH_ENTRY_SAFE(setCursor, setNext, &funcSets,
      struct OIDFunctionSet, next)
@@ -91,11 +139,13 @@ static void free_function_sets(void)
             list_remove(&functionCursor->next);
             CryptMemFree(functionCursor);
         }
+        list_move_tail(&dead_cache, &setCursor->regCache);
         setCursor->cs.DebugInfo->Spare[0] = 0;
         DeleteCriticalSection(&setCursor->cs);
         CryptMemFree(setCursor);
     }
     DeleteCriticalSection(&funcSetCS);
+    free_oid_reg_cache_list(&dead_cache, FALSE);
 }
 
 /* There is no free function associated with this; therefore, the sets are
@@ -129,6 +179,7 @@ HCRYPTOIDFUNCSET WINAPI CryptInitOIDFunctionSet(LPCSTR pszFuncName,
                 InitializeCriticalSectionEx(&ret->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
                 ret->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": OIDFunctionSet.cs");
                 list_init(&ret->functions);
+                list_init(&ret->regCache);
                 strcpy(ret->name, pszFuncName);
                 list_add_tail(&funcSets, &ret->next);
             }
@@ -223,6 +274,42 @@ BOOL WINAPI CryptGetDefaultOIDDllList(HCRYPTOIDFUNCSET hFuncSet,
     return TRUE;
 }
 
+static BOOL oid_matches(LPCSTR a, LPCSTR b)
+{
+    if (IS_INTOID(a))
+        return IS_INTOID(b) && a == b;
+    return !IS_INTOID(b) && !stricmp(a, b);
+}
+
+static void clear_oid_reg_cache_locked(struct OIDFunctionSet *set, struct list *dead)
+{
+    set->cacheGen++;
+    list_move_tail(dead, &set->regCache);
+}
+
+static void invalidate_oid_reg_cache(LPCSTR pszFuncName)
+{
+    struct OIDFunctionSet *set;
+    struct list dead = LIST_INIT(dead);
+
+    if (!pszFuncName)
+        return;
+
+    EnterCriticalSection(&funcSetCS);
+    LIST_FOR_EACH_ENTRY(set, &funcSets, struct OIDFunctionSet, next)
+    {
+        if (!stricmp(pszFuncName, set->name))
+        {
+            EnterCriticalSection(&set->cs);
+            clear_oid_reg_cache_locked(set, &dead);
+            LeaveCriticalSection(&set->cs);
+            break;
+        }
+    }
+    LeaveCriticalSection(&funcSetCS);
+    free_oid_reg_cache_list(&dead, TRUE);
+}
+
 BOOL WINAPI CryptInstallOIDFunctionAddress(HMODULE hModule,
  DWORD dwEncodingType, LPCSTR pszFuncName, DWORD cFuncEntry,
  const CRYPT_OID_FUNC_ENTRY rgFuncEntry[], DWORD dwFlags)
@@ -236,6 +323,7 @@ BOOL WINAPI CryptInstallOIDFunctionAddress(HMODULE hModule,
     set = CryptInitOIDFunctionSet(pszFuncName, 0);
     if (set)
     {
+        struct list dead = LIST_INIT(dead);
         DWORD i;
 
         EnterCriticalSection(&set->cs);
@@ -270,28 +358,26 @@ BOOL WINAPI CryptInstallOIDFunctionAddress(HMODULE hModule,
             else
                 ret = FALSE;
         }
+        clear_oid_reg_cache_locked(set, &dead);
         LeaveCriticalSection(&set->cs);
+        free_oid_reg_cache_list(&dead, TRUE);
     }
     else
         ret = FALSE;
     return ret;
 }
 
-struct FuncAddr
-{
-    HMODULE lib;
-    LPWSTR  dllList;
-    LPWSTR  currentDll;
-};
-
 static BOOL CRYPT_GetFuncFromReg(DWORD dwEncodingType, LPCSTR pszOID,
- LPCSTR szFuncName, LPVOID *ppvFuncAddr, HCRYPTOIDFUNCADDR *phFuncAddr)
+ LPCSTR szFuncName, LPVOID *ppvFuncAddr, HMODULE *phLib)
 {
     BOOL ret = FALSE;
     char *keyName;
     const char *funcName;
     HKEY key;
     LSTATUS rc;
+
+    *ppvFuncAddr = NULL;
+    *phLib = NULL;
 
     keyName = CRYPT_GetKeyName(dwEncodingType, szFuncName, pszOID);
     rc = RegOpenKeyExA(HKEY_LOCAL_MACHINE, keyName, 0, KEY_READ, &key);
@@ -331,21 +417,8 @@ static BOOL CRYPT_GetFuncFromReg(DWORD dwEncodingType, LPCSTR pszOID,
                         *ppvFuncAddr = GetProcAddress(lib, funcName);
                         if (*ppvFuncAddr)
                         {
-                            struct FuncAddr *addr =
-                             CryptMemAlloc(sizeof(struct FuncAddr));
-
-                            if (addr)
-                            {
-                                addr->lib = lib;
-                                addr->dllList = addr->currentDll = NULL;
-                                *phFuncAddr = addr;
-                                ret = TRUE;
-                            }
-                            else
-                            {
-                                *phFuncAddr = NULL;
-                                FreeLibrary(lib);
-                            }
+                            *phLib = lib;
+                            ret = TRUE;
                         }
                         else
                         {
@@ -377,47 +450,135 @@ BOOL WINAPI CryptGetOIDFunctionAddress(HCRYPTOIDFUNCSET hFuncSet,
  DWORD dwEncodingType, LPCSTR pszOID, DWORD dwFlags, void **ppvFuncAddr,
  HCRYPTOIDFUNCADDR *phFuncAddr)
 {
-    BOOL ret = FALSE;
+    BOOL ret = FALSE, cached = FALSE;
+    DWORD enc = GET_CERT_ENCODING_TYPE(dwEncodingType);
+    DWORD err = ERROR_SUCCESS, saved_gen;
     struct OIDFunctionSet *set = hFuncSet;
+    struct OIDRegCacheEntry *cacheEntry;
+    struct FuncAddr *callerAddr = NULL, *discardAddr = NULL;
+    void *funcAddr = NULL;
+    HMODULE lib = NULL;
 
     TRACE("(%p, %ld, %s, %08lx, %p, %p)\n", hFuncSet, dwEncodingType,
      debugstr_a(pszOID), dwFlags, ppvFuncAddr, phFuncAddr);
 
     *ppvFuncAddr = NULL;
+    *phFuncAddr = NULL;
+    EnterCriticalSection(&set->cs);
     if (!(dwFlags & CRYPT_GET_INSTALLED_OID_FUNC_FLAG))
     {
         struct OIDFunction *function;
 
-        EnterCriticalSection(&set->cs);
         LIST_FOR_EACH_ENTRY(function, &set->functions, struct OIDFunction, next)
         {
-            if (function->encoding == GET_CERT_ENCODING_TYPE(dwEncodingType))
+            if (function->encoding == enc && oid_matches(function->entry.pszOID, pszOID))
             {
-                if (!IS_INTOID(pszOID))
-                {
-                    if (!IS_INTOID(function->entry.pszOID) &&
-                     !stricmp(function->entry.pszOID, pszOID))
-                    {
-                        *ppvFuncAddr = function->entry.pvFuncAddr;
-                        *phFuncAddr = NULL; /* FIXME: what should it be? */
-                        ret = TRUE;
-                        break;
-                    }
-                }
-                else if (function->entry.pszOID == pszOID)
-                {
-                    *ppvFuncAddr = function->entry.pvFuncAddr;
-                    *phFuncAddr = NULL; /* FIXME: what should it be? */
-                    ret = TRUE;
-                    break;
-                }
+                *ppvFuncAddr = function->entry.pvFuncAddr;
+                *phFuncAddr = NULL; /* FIXME: what should it be? */
+                LeaveCriticalSection(&set->cs);
+                TRACE("returning 1\n");
+                return TRUE;
             }
         }
-        LeaveCriticalSection(&set->cs);
     }
-    if (!*ppvFuncAddr)
-        ret = CRYPT_GetFuncFromReg(dwEncodingType, pszOID, set->name,
-         ppvFuncAddr, phFuncAddr);
+    LIST_FOR_EACH_ENTRY(cacheEntry, &set->regCache, struct OIDRegCacheEntry, next)
+    {
+        if (cacheEntry->encoding == enc && oid_matches(cacheEntry->oid, pszOID))
+        {
+            if (cacheEntry->addr)
+                InterlockedIncrement(&cacheEntry->addr->ref);
+            *ppvFuncAddr = cacheEntry->funcAddr;
+            *phFuncAddr = cacheEntry->addr;
+            ret = (cacheEntry->funcAddr != NULL);
+            err = cacheEntry->err;
+            cached = TRUE;
+            break;
+        }
+    }
+    saved_gen = set->cacheGen;
+    LeaveCriticalSection(&set->cs);
+
+    if (cached)
+    {
+        if (!ret)
+            SetLastError(err);
+        TRACE("returning %d\n", ret);
+        return ret;
+    }
+
+    ret = CRYPT_GetFuncFromReg(dwEncodingType, pszOID, set->name, &funcAddr, &lib);
+    if (!ret)
+        err = GetLastError();
+    else if (lib)
+    {
+        callerAddr = CryptMemAlloc(sizeof(*callerAddr));
+        if (!callerAddr)
+        {
+            FreeLibrary(lib);
+            SetLastError(ERROR_OUTOFMEMORY);
+            TRACE("returning 0\n");
+            return FALSE;
+        }
+        callerAddr->ref = 1;
+        callerAddr->lib = lib;
+        callerAddr->dllList = NULL;
+        callerAddr->currentDll = NULL;
+    }
+
+    EnterCriticalSection(&set->cs);
+    if (set->cacheGen == saved_gen)
+    {
+        cached = FALSE;
+        LIST_FOR_EACH_ENTRY(cacheEntry, &set->regCache, struct OIDRegCacheEntry, next)
+        {
+            if (cacheEntry->encoding == enc && oid_matches(cacheEntry->oid, pszOID))
+            {
+                discardAddr = callerAddr;
+                callerAddr = cacheEntry->addr;
+                if (callerAddr)
+                    InterlockedIncrement(&callerAddr->ref);
+                funcAddr = cacheEntry->funcAddr;
+                ret = (cacheEntry->funcAddr != NULL);
+                err = cacheEntry->err;
+                cached = TRUE;
+                break;
+            }
+        }
+        if (!cached)
+        {
+            if (!IS_INTOID(pszOID))
+                cacheEntry = CryptMemAlloc(sizeof(*cacheEntry) + strlen(pszOID) + 1);
+            else
+                cacheEntry = CryptMemAlloc(sizeof(*cacheEntry));
+            if (cacheEntry)
+            {
+                cacheEntry->encoding = enc;
+                if (!IS_INTOID(pszOID))
+                {
+                    LPSTR oid = (LPSTR)((LPBYTE)cacheEntry + sizeof(*cacheEntry));
+                    strcpy(oid, pszOID);
+                    cacheEntry->oid = oid;
+                }
+                else
+                    cacheEntry->oid = pszOID;
+                cacheEntry->addr = callerAddr;
+                if (callerAddr)
+                    InterlockedIncrement(&callerAddr->ref);
+                cacheEntry->funcAddr = funcAddr;
+                cacheEntry->err = err;
+                list_add_head(&set->regCache, &cacheEntry->next);
+            }
+        }
+    }
+    LeaveCriticalSection(&set->cs);
+
+    if (discardAddr)
+        release_func_addr(discardAddr, TRUE);
+
+    *ppvFuncAddr = funcAddr;
+    *phFuncAddr = callerAddr;
+    if (!ret)
+        SetLastError(err);
     TRACE("returning %d\n", ret);
     return ret;
 }
@@ -460,20 +621,10 @@ BOOL WINAPI CryptFreeOIDFunctionAddress(HCRYPTOIDFUNCADDR hFuncAddr,
     TRACE("(%p, %08lx)\n", hFuncAddr, dwFlags);
 
     /* FIXME: as MSDN states, need to check for DllCanUnloadNow in the DLL,
-     * and only unload it if it can be unloaded.  Also need to implement ref
-     * counting on the functions.
+     * and only unload it if it can be unloaded.
      */
     if (hFuncAddr)
-    {
-        struct FuncAddr *addr = hFuncAddr;
-
-        if (!is_module_registered(addr->lib))
-        {
-            CryptMemFree(addr->dllList);
-            FreeLibrary(addr->lib);
-            CryptMemFree(addr);
-        }
-    }
+        release_func_addr(hFuncAddr, TRUE);
     return TRUE;
 }
 
@@ -519,6 +670,7 @@ BOOL WINAPI CryptGetDefaultOIDFunctionAddress(HCRYPTOIDFUNCSET hFuncSet,
 
             if (addr)
             {
+                addr->ref = 1;
                 addr->lib = lib;
                 addr->dllList = addr->currentDll = NULL;
                 *phFuncAddr = addr;
@@ -557,6 +709,7 @@ BOOL WINAPI CryptGetDefaultOIDFunctionAddress(HCRYPTOIDFUNCSET hFuncSet,
                         addr = CryptMemAlloc(sizeof(struct FuncAddr));
                         if (addr)
                         {
+                            addr->ref = 1;
                             addr->dllList = dllList;
                             addr->currentDll = dllList;
                             addr->lib = NULL;
@@ -688,6 +841,7 @@ error_close_key:
         return FALSE;
     }
 
+    invalidate_oid_reg_cache(pszFuncName);
     return TRUE;
 }
 
@@ -851,6 +1005,7 @@ BOOL WINAPI CryptUnregisterOIDFunction(DWORD dwEncodingType, LPCSTR pszFuncName,
     szKey = CRYPT_GetKeyName(dwEncodingType, pszFuncName, pszOID);
     rc = RegDeleteKeyA(HKEY_LOCAL_MACHINE, szKey);
     CryptMemFree(szKey);
+    invalidate_oid_reg_cache(pszFuncName);
     if (rc)
         SetLastError(rc);
     return !rc;
@@ -923,9 +1078,11 @@ BOOL WINAPI CryptSetOIDFunctionValue(DWORD dwEncodingType, LPCSTR pszFuncName,
     {
         rc = RegSetValueExW(hKey, pwszValueName, 0, dwValueType, pbValueData,
          cbValueData);
+        RegCloseKey(hKey);
         if (rc)
             SetLastError(rc);
-        RegCloseKey(hKey);
+        else
+            invalidate_oid_reg_cache(pszFuncName);
     }
     return !rc;
 }

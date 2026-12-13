@@ -289,6 +289,146 @@ done:
     return hr;
 }
 
+static BOOL probe_gac_dir(const WCHAR *root, const WCHAR *subdir, const WCHAR *name,
+                          const WCHAR *prefix, const WCHAR *ver, const WCHAR *token_str,
+                          WCHAR *out_path, DWORD out_len)
+{
+    WCHAR dir_path[MAX_PATH];
+    DWORD attrs;
+    int len;
+
+    len = swprintf(dir_path, ARRAY_SIZE(dir_path), L"%s\\%s\\%s\\%s%s__%s",
+                   root, subdir, name, prefix, ver, token_str);
+    if (len <= 0 || len >= ARRAY_SIZE(dir_path))
+        return FALSE;
+
+    attrs = GetFileAttributesW(dir_path);
+    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+        return FALSE;
+
+    len = swprintf(out_path, out_len, L"%s\\%s.dll", dir_path, name);
+    return (len > 0 && (DWORD)len < out_len);
+}
+
+static BOOL try_query_assembly_direct(IAssemblyName *asmname, WCHAR *out_path, DWORD out_len, BOOL *found)
+{
+    WCHAR name[MAX_PATH], ver[24], token_str[TOKEN_LENGTH + 1], culture[16];
+    WCHAR root_ex[MAX_PATH], root[MAX_PATH];
+    WORD major, minor, build, revision;
+    BYTE token[BYTES_PER_TOKEN];
+    PEKIND arch = peNone;
+    DWORD size, major_size, minor_size, build_size, revision_size;
+    HRESULT hr;
+    SYSTEM_INFO info;
+    BOOL is_amd64;
+    const WCHAR *arch_subdir = NULL;
+
+    *found = FALSE;
+
+    size = ARRAY_SIZE(name);
+    if (FAILED(IAssemblyName_GetName(asmname, &size, name)) || !name[0])
+        return FALSE;
+
+    major_size = sizeof(major);
+    IAssemblyName_GetProperty(asmname, ASM_NAME_MAJOR_VERSION, &major, &major_size);
+    minor_size = sizeof(minor);
+    IAssemblyName_GetProperty(asmname, ASM_NAME_MINOR_VERSION, &minor, &minor_size);
+    build_size = sizeof(build);
+    IAssemblyName_GetProperty(asmname, ASM_NAME_BUILD_NUMBER, &build, &build_size);
+    revision_size = sizeof(revision);
+    IAssemblyName_GetProperty(asmname, ASM_NAME_REVISION_NUMBER, &revision, &revision_size);
+    if (major_size != sizeof(major) || minor_size != sizeof(minor) ||
+        build_size != sizeof(build) || revision_size != sizeof(revision))
+        return FALSE;
+
+    size = sizeof(token);
+    IAssemblyName_GetProperty(asmname, ASM_NAME_PUBLIC_KEY_TOKEN, token, &size);
+    if (size != sizeof(token))
+        return FALSE;
+
+    size = sizeof(culture);
+    culture[0] = 0;
+    hr = IAssemblyName_GetProperty(asmname, ASM_NAME_CULTURE, culture, &size);
+    if (FAILED(hr) || (size > sizeof(WCHAR) && culture[0]))
+        return FALSE;
+
+    size = sizeof(arch);
+    if (FAILED(IAssemblyName_GetProperty(asmname, ASM_NAME_ARCHITECTURE, &arch, &size)) ||
+        size != sizeof(arch))
+        arch = peNone;
+
+    size = ARRAY_SIZE(root_ex);
+    if (FAILED(GetCachePath(ASM_CACHE_ROOT_EX, root_ex, &size)))
+        return FALSE;
+    size = ARRAY_SIZE(root);
+    if (FAILED(GetCachePath(ASM_CACHE_ROOT, root, &size)))
+        return FALSE;
+
+    swprintf(ver, ARRAY_SIZE(ver), L"%u.%u.%u.%u", major, minor, build, revision);
+    token_to_str(token, token_str);
+
+    GetNativeSystemInfo(&info);
+    is_amd64 = (info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64);
+
+    if (arch == peAMD64 && is_amd64) arch_subdir = L"GAC_64";
+    else if (arch == peI386) arch_subdir = L"GAC_32";
+    else if (arch == peMSIL) arch_subdir = L"GAC_MSIL";
+
+    if (arch_subdir)
+    {
+        if (probe_gac_dir(root_ex, arch_subdir, name, L"v4.0_", ver, token_str, out_path, out_len) ||
+            probe_gac_dir(root, arch_subdir, name, L"", ver, token_str, out_path, out_len))
+        {
+            *found = TRUE;
+            return TRUE;
+        }
+    }
+
+    if (is_amd64 && (!arch_subdir || wcscmp(arch_subdir, L"GAC_64")) &&
+        probe_gac_dir(root_ex, L"GAC_64", name, L"v4.0_", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+    if ((!arch_subdir || wcscmp(arch_subdir, L"GAC_32")) &&
+        probe_gac_dir(root_ex, L"GAC_32", name, L"v4.0_", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+    if ((!arch_subdir || wcscmp(arch_subdir, L"GAC_MSIL")) &&
+        probe_gac_dir(root_ex, L"GAC_MSIL", name, L"v4.0_", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+    if (is_amd64 && (!arch_subdir || wcscmp(arch_subdir, L"GAC_64")) &&
+        probe_gac_dir(root, L"GAC_64", name, L"", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+    if ((!arch_subdir || wcscmp(arch_subdir, L"GAC_32")) &&
+        probe_gac_dir(root, L"GAC_32", name, L"", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+    if ((!arch_subdir || wcscmp(arch_subdir, L"GAC_MSIL")) &&
+        probe_gac_dir(root, L"GAC_MSIL", name, L"", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+    if (probe_gac_dir(root, L"GAC", name, L"", ver, token_str, out_path, out_len))
+    {
+        *found = TRUE;
+        return TRUE;
+    }
+
+    return TRUE;
+}
+
 static HRESULT WINAPI IAssemblyCacheImpl_QueryAssemblyInfo(IAssemblyCache *iface,
                                                            DWORD dwFlags,
                                                            LPCWSTR pszAssemblyName,
@@ -297,6 +437,8 @@ static HRESULT WINAPI IAssemblyCacheImpl_QueryAssemblyInfo(IAssemblyCache *iface
     IAssemblyCacheImpl *cache = impl_from_IAssemblyCache(iface);
     IAssemblyName *asmname, *next = NULL;
     IAssemblyEnum *asmenum = NULL;
+    WCHAR direct_path[MAX_PATH];
+    BOOL direct_found = FALSE;
     HRESULT hr;
 
     TRACE("(%p, %ld, %s, %p)\n", iface, dwFlags,
@@ -317,6 +459,33 @@ static HRESULT WINAPI IAssemblyCacheImpl_QueryAssemblyInfo(IAssemblyCache *iface
 
     cache_lock( cache );
 
+    if (try_query_assembly_direct(asmname, direct_path, ARRAY_SIZE(direct_path), &direct_found))
+    {
+        if (!direct_found)
+        {
+            hr = HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+            goto done;
+        }
+        if (pAsmInfo)
+        {
+            ULONG buf_size = pAsmInfo->pszCurrentAssemblyPathBuf ? pAsmInfo->cchBuf : 0;
+            ULONG needed = lstrlenW(direct_path) + 1;
+
+            pAsmInfo->cchBuf = needed;
+            if (needed <= buf_size)
+            {
+                lstrcpyW(pAsmInfo->pszCurrentAssemblyPathBuf, direct_path);
+                hr = S_OK;
+            }
+            else
+                hr = E_NOT_SUFFICIENT_BUFFER;
+            pAsmInfo->dwAssemblyFlags = ASSEMBLYINFO_FLAG_INSTALLED;
+        }
+        else
+            hr = S_OK;
+        goto done;
+    }
+
     hr = CreateAssemblyEnum(&asmenum, NULL, asmname, ASM_CACHE_GAC, NULL);
     if (FAILED(hr))
         goto done;
@@ -331,6 +500,8 @@ static HRESULT WINAPI IAssemblyCacheImpl_QueryAssemblyInfo(IAssemblyCache *iface
         }
         hr = IAssemblyName_IsEqual(asmname, next, ASM_CMPF_IL_ALL);
         if (hr == S_OK) break;
+        IAssemblyName_Release(next);
+        next = NULL;
     }
 
     if (!pAsmInfo)
@@ -414,13 +585,14 @@ static HRESULT WINAPI IAssemblyCacheImpl_InstallAssembly(IAssemblyCache *iface,
                                                          LPCFUSION_INSTALL_REFERENCE pRefData)
 {
     IAssemblyCacheImpl *cache = impl_from_IAssemblyCache(iface);
-    ASSEMBLY *assembly;
+    ASSEMBLY *assembly = NULL;
     const WCHAR *extension, *filename, *src_dir;
     WCHAR *name = NULL, *token = NULL, *version = NULL, *asmpath = NULL;
     WCHAR asmdir[MAX_PATH], *p, **external_files = NULL, *dst_dir = NULL;
     PEKIND architecture;
     char *clr_version;
     DWORD i, count = 0, src_len, dst_len = sizeof("\\\\v4.0___\\");
+    BOOL locked = FALSE;
     HRESULT hr;
 
     TRACE("(%p, %ld, %s, %p)\n", iface, dwFlags,
@@ -465,8 +637,6 @@ static HRESULT WINAPI IAssemblyCacheImpl_InstallAssembly(IAssemblyCache *iface,
     if (FAILED(hr))
         goto done;
 
-    cache_lock( cache );
-
     architecture = assembly_get_architecture(assembly);
     get_assembly_directory(asmdir, MAX_PATH, clr_version, architecture);
 
@@ -480,8 +650,6 @@ static HRESULT WINAPI IAssemblyCacheImpl_InstallAssembly(IAssemblyCache *iface,
         dst_len = swprintf(dst_dir, dst_len, L"%s\\%s\\v4.0_%s__%s\\", asmdir, name, version, token);
     else
         dst_len = swprintf(dst_dir, dst_len, L"%s\\%s\\%s__%s\\", asmdir, name, version, token);
-
-    create_full_path(dst_dir);
 
     hr = assembly_get_path(assembly, &asmpath);
     if (FAILED(hr))
@@ -499,6 +667,12 @@ static HRESULT WINAPI IAssemblyCacheImpl_InstallAssembly(IAssemblyCache *iface,
         src_dir  = NULL;
         src_len  = 0;
     }
+
+    cache_lock( cache );
+    locked = TRUE;
+
+    create_full_path(dst_dir);
+
     hr = copy_file(src_dir, src_len, dst_dir, dst_len, filename);
     if (FAILED(hr))
         goto done;
@@ -511,6 +685,7 @@ static HRESULT WINAPI IAssemblyCacheImpl_InstallAssembly(IAssemblyCache *iface,
     }
 
 done:
+    if (locked) cache_unlock( cache );
     free(name);
     free(token);
     free(version);
@@ -519,7 +694,6 @@ done:
     for (i = 0; i < count; i++) free(external_files[i]);
     free(external_files);
     assembly_release(assembly);
-    cache_unlock( cache );
     return hr;
 }
 

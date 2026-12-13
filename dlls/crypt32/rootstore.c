@@ -640,12 +640,30 @@ static void add_ms_root_certs(HKEY key, HCERTSTORE cached)
     }
 }
 
+static BOOL get_expected_bundle_stamp( WCHAR *stamp_w, DWORD max_chars )
+{
+    char raw[300], full[320];
+    struct get_root_certs_stamp_params params = { raw, sizeof(raw) };
+    int len, i;
+
+    if (CRYPT32_CALL( get_root_certs_stamp, &params ))
+        return FALSE;
+
+    len = snprintf( full, sizeof(full), "%s:%u", raw, (unsigned int)ARRAY_SIZE(msRootCerts) );
+    if (len <= 0 || (DWORD)len >= sizeof(full) || (DWORD)len >= max_chars)
+        return FALSE;
+
+    for (i = 0; i <= len; i++)
+        stamp_w[i] = (WCHAR)(unsigned char)full[i];
+    return TRUE;
+}
+
 /* Reads certificates from the list of known locations into store.  Stops when
  * any location contains any certificates, to prevent spending unnecessary time
  * adding redundant certificates, e.g. when both a certificate bundle and
  * individual certificates exist in the same directory.
  */
-static void sync_trusted_roots_from_known_locations( HKEY key, HCERTSTORE cached )
+static void sync_trusted_roots_from_known_locations( HKEY key, HCERTSTORE cached, const WCHAR *bundle_stamp )
 {
     DWORD needed, size;
     struct enum_root_certs_params params = { NULL, 2048, &needed };
@@ -754,6 +772,10 @@ static void sync_trusted_roots_from_known_locations( HKEY key, HCERTSTORE cached
     if (new_count)
         check_and_store_certs( cached, key, import_key );
 
+    if (bundle_stamp)
+        RegSetValueExW( import_key, L"BundleStamp", 0, REG_SZ, (const BYTE *)bundle_stamp,
+                        (lstrlenW(bundle_stamp) + 1) * sizeof(WCHAR) );
+
     RegCloseKey( import_key );
     TRACE( "existing %u, deleted %u, new %u.\n", existing_count, deleted_count, new_count );
 }
@@ -764,6 +786,8 @@ void CRYPT_ImportSystemRootCertsToReg(void)
     HKEY key = NULL;
     LONG rc;
     HANDLE hsem;
+    WCHAR expected_stamp[320];
+    BOOL have_stamp;
 
     static BOOL root_certs_imported = FALSE;
 
@@ -788,6 +812,31 @@ void CRYPT_ImportSystemRootCertsToReg(void)
     if (rc)
         goto done;
 
+    have_stamp = get_expected_bundle_stamp( expected_stamp, ARRAY_SIZE(expected_stamp) );
+    if (have_stamp)
+    {
+        DWORD subkey_count = 0;
+        HKEY import_key;
+
+        if (!RegQueryInfoKeyW( key, NULL, NULL, NULL, &subkey_count, NULL, NULL, NULL, NULL, NULL, NULL, NULL ) &&
+            subkey_count >= ARRAY_SIZE(msRootCerts) &&
+            !RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"Software\\Wine\\HostImportedCertificates", 0, KEY_READ, &import_key ))
+        {
+            WCHAR stored_stamp[320];
+            DWORD type = 0, size = sizeof(stored_stamp) - sizeof(WCHAR);
+
+            memset( stored_stamp, 0, sizeof(stored_stamp) );
+            if (!RegQueryValueExW( import_key, L"BundleStamp", NULL, &type, (BYTE *)stored_stamp, &size ) &&
+                type == REG_SZ && !wcscmp( stored_stamp, expected_stamp ))
+            {
+                TRACE( "Host cert bundle unchanged (%s), skipping sync.\n", debugstr_w(expected_stamp) );
+                RegCloseKey( import_key );
+                goto done;
+            }
+            RegCloseKey( import_key );
+        }
+    }
+
     if (!(cached = CertOpenStore(CERT_STORE_PROV_MEMORY, X509_ASN_ENCODING, 0, CERT_STORE_CREATE_NEW_FLAG, NULL)))
     {
         ERR("Failed to create memory store.\n");
@@ -795,7 +844,7 @@ void CRYPT_ImportSystemRootCertsToReg(void)
     }
     CRYPT_RegReadSerializedFromReg(key, CERT_STORE_CERTIFICATE_CONTEXT_FLAG, cached, CERT_STORE_ADD_ALWAYS);
     add_ms_root_certs(key, cached);
-    sync_trusted_roots_from_known_locations(key, cached);
+    sync_trusted_roots_from_known_locations(key, cached, have_stamp ? expected_stamp : NULL);
 
 done:
     RegCloseKey(key);

@@ -724,13 +724,14 @@ NTSTATUS WINAPI BCryptGenRandom( BCRYPT_ALG_HANDLE handle, UCHAR *buffer, ULONG 
 static struct algorithm *create_algorithm( enum alg_id id, DWORD flags )
 {
     struct algorithm *ret;
-    if (!(ret = calloc( 1, sizeof(*ret) ))) return NULL;
-    ret->hdr.magic     = MAGIC_ALG;
-    ret->id            = id;
-    ret->flags         = flags;
-    ret->curve_id      = builtin_algorithms[id].curve_id;
-    ret->chain_mode    = builtin_algorithms[id].chain_mode;
-    ret->msg_block_len = default_msg_block_len( id, ret->chain_mode );
+    if (!(ret = malloc( sizeof(*ret) ))) return NULL;
+    ret->hdr.magic         = MAGIC_ALG;
+    ret->id                = id;
+    ret->flags             = flags;
+    ret->curve_id          = builtin_algorithms[id].curve_id;
+    ret->chain_mode        = builtin_algorithms[id].chain_mode;
+    ret->msg_block_len     = default_msg_block_len( id, ret->chain_mode );
+    ret->effective_key_len = 0;
     return ret;
 }
 
@@ -1738,6 +1739,16 @@ static void prepare_hash( struct hash *hash )
     else SymCryptHashInit( hash->desc, &hash->state );
 }
 
+static void reset_hash( struct hash *hash )
+{
+    if (hash->flags & HASH_FLAG_CMAC)
+        SymCryptAesCmacInit( &hash->cmac_state, &hash->cmac );
+    else if (hash->flags & HASH_FLAG_HMAC)
+        SymCryptHmacInit( &hash->hmac_state, &hash->hmac );
+    else
+        SymCryptHashInit( hash->desc, &hash->state );
+}
+
 static const SYMCRYPT_HASH *get_hash_from_alg( enum alg_id alg_id )
 {
     switch (alg_id)
@@ -1782,11 +1793,14 @@ static NTSTATUS create_hash( const struct algorithm *alg, UCHAR *secret, ULONG s
         if (!(desc = get_hash_from_alg( alg->id ))) return STATUS_NOT_SUPPORTED;
     }
 
-    if (!(hash = calloc( 1, sizeof(*hash) ))) return STATUS_NO_MEMORY;
-    hash->hdr.magic = MAGIC_HASH;
-    hash->alg_id    = alg->id;
-    hash->len       = builtin_algorithms[alg->id].hash_length;
-    hash->desc      = desc;
+    if (!(hash = malloc( sizeof(*hash) ))) return STATUS_NO_MEMORY;
+    hash->hdr.magic  = MAGIC_HASH;
+    hash->alg_id     = alg->id;
+    hash->len        = builtin_algorithms[alg->id].hash_length;
+    hash->flags      = 0;
+    hash->secret     = NULL;
+    hash->secret_len = 0;
+    hash->desc       = desc;
     if (is_cmac) hash->flags = HASH_FLAG_CMAC;
     else if (is_hmac) hash->flags = HASH_FLAG_HMAC;
     if ((alg->flags & (BCRYPT_HASH_REUSABLE_FLAG | BCRYPT_MULTI_FLAG)) || (flags & BCRYPT_HASH_REUSABLE_FLAG))
@@ -1808,6 +1822,7 @@ static NTSTATUS create_hash( const struct algorithm *alg, UCHAR *secret, ULONG s
 NTSTATUS WINAPI BCryptCreateHash( BCRYPT_ALG_HANDLE handle, BCRYPT_HASH_HANDLE *ret_handle, UCHAR *object,
                                   ULONG object_len, UCHAR *secret, ULONG secret_len, ULONG flags )
 {
+    static int ignore_obj_once;
     struct algorithm *alg = get_alg_object( handle );
     struct hash *hash;
     NTSTATUS status;
@@ -1818,7 +1833,7 @@ NTSTATUS WINAPI BCryptCreateHash( BCRYPT_ALG_HANDLE handle, BCRYPT_HASH_HANDLE *
         FIXME( "unimplemented flags %#lx\n", flags );
         return STATUS_INVALID_PARAMETER;
     }
-    if (object) FIXME( "ignoring object buffer\n" );
+    if (object && !ignore_obj_once++) FIXME( "ignoring object buffer\n" );
 
     if (!alg) return STATUS_INVALID_HANDLE;
     if (!ret_handle) return STATUS_INVALID_PARAMETER;
@@ -1833,6 +1848,7 @@ NTSTATUS WINAPI BCryptCreateHash( BCRYPT_ALG_HANDLE handle, BCRYPT_HASH_HANDLE *
 NTSTATUS WINAPI BCryptDuplicateHash( BCRYPT_HASH_HANDLE handle, BCRYPT_HASH_HANDLE *handle_copy, UCHAR *object,
                                      ULONG object_len, ULONG flags )
 {
+    static int ignore_obj_once;
     const struct hash *hash_orig = get_hash_object( handle );
     struct hash *hash_copy;
 
@@ -1840,7 +1856,7 @@ NTSTATUS WINAPI BCryptDuplicateHash( BCRYPT_HASH_HANDLE handle, BCRYPT_HASH_HAND
 
     if (!hash_orig || (hash_orig->flags & HASH_FLAG_FINISHED)) return STATUS_INVALID_HANDLE;
     if (!handle_copy) return STATUS_INVALID_PARAMETER;
-    if (object) FIXME( "ignoring object buffer\n" );
+    if (object && !ignore_obj_once++) FIXME( "ignoring object buffer\n" );
 
     if (!(hash_copy = malloc( sizeof(*hash_copy) ))) return STATUS_NO_MEMORY;
 
@@ -1874,13 +1890,23 @@ NTSTATUS WINAPI BCryptDuplicateHash( BCRYPT_HASH_HANDLE handle, BCRYPT_HASH_HAND
 static void destroy_hash( struct hash *hash )
 {
     if (!hash) return;
-    secure_zero( hash->secret, hash->secret_len );
-    free( hash->secret );
-    secure_zero( &hash->state, sizeof(hash->state) );
-    secure_zero( &hash->hmac, sizeof(hash->hmac) );
-    secure_zero( &hash->hmac_state, sizeof(hash->hmac_state) );
-    secure_zero( &hash->cmac, sizeof(hash->cmac) );
-    secure_zero( &hash->cmac_state, sizeof(hash->cmac_state) );
+    if (hash->secret)
+    {
+        secure_zero( hash->secret, hash->secret_len );
+        free( hash->secret );
+    }
+    if (hash->flags & HASH_FLAG_CMAC)
+    {
+        secure_zero( &hash->cmac, sizeof(hash->cmac) );
+        secure_zero( &hash->cmac_state, sizeof(hash->cmac_state) );
+    }
+    else if (hash->flags & HASH_FLAG_HMAC)
+    {
+        secure_zero( &hash->hmac, sizeof(hash->hmac) );
+        secure_zero( &hash->hmac_state, sizeof(hash->hmac_state) );
+    }
+    else
+        secure_zero( &hash->state, sizeof(hash->state) );
     destroy_object( &hash->hdr );
 }
 
@@ -1949,7 +1975,7 @@ static void finish_hash( struct hash *hash, UCHAR *output )
     else
         SymCryptHashResult( hash->desc, &hash->state, output, hash->len );
 
-    if (hash->flags & HASH_FLAG_REUSABLE) prepare_hash( hash );
+    if (hash->flags & HASH_FLAG_REUSABLE) reset_hash( hash );
     else hash->flags |= HASH_FLAG_FINISHED;
 }
 
@@ -2126,6 +2152,16 @@ static NTSTATUS hash_single( const struct algorithm *alg, UCHAR *secret, ULONG s
 {
     struct hash *hash;
     NTSTATUS status;
+
+    if (alg->id != ALG_ID_AES_CMAC && !(alg->flags & BCRYPT_ALG_HANDLE_HMAC_FLAG))
+    {
+        const SYMCRYPT_HASH *desc;
+
+        if (secret || secret_len) return STATUS_INVALID_PARAMETER;
+        if (!(desc = get_hash_from_alg( alg->id ))) return STATUS_NOT_SUPPORTED;
+        SymCryptHash( desc, input, input_len, output, builtin_algorithms[alg->id].hash_length );
+        return STATUS_SUCCESS;
+    }
 
     if ((status = create_hash( alg, secret, secret_len, 0, &hash ))) return status;
 

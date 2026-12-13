@@ -199,28 +199,65 @@ static void CALLBACK CRYPT_ReturnhWnd(HWND *phWnd)
 	if (phWnd) *phWnd = crypt_hWindow;
 }
 
-#define CRYPT_GetProvFunc(name) \
-	if ( !(provider->pFuncs->p##name = (void*)GetProcAddress(provider->hModule, #name)) ) goto error
-#define CRYPT_GetProvFuncOpt(name) \
-	provider->pFuncs->p##name = (void*)GetProcAddress(provider->hModule, #name)
-static PCRYPTPROV CRYPT_LoadProvider(PCWSTR pImage)
+struct cached_csp
 {
-	PCRYPTPROV provider;
-	DWORD errorcode = ERROR_NOT_ENOUGH_MEMORY;
+	struct cached_csp *next;
+	WCHAR *req_name;
+	DWORD prov_type;
+	char *prov_name_a;
+	HMODULE hModule;
+	PROVFUNCS funcs;
+	VTableProvStruc vtable;
+	BOOL invalidated;
+};
 
-	if ( !(provider = CRYPT_Alloc(sizeof(CRYPTPROV))) ) goto error;
-	if ( !(provider->pFuncs = CRYPT_Alloc(sizeof(PROVFUNCS))) ) goto error;
-	if ( !(provider->pVTable = CRYPT_Alloc(sizeof(VTableProvStruc))) ) goto error;
-	if ( !(provider->hModule = LoadLibraryW(pImage)) )
+struct cryptprov_ex
+{
+	CRYPTPROV prov;
+	VTableProvStruc vtable;
+};
+
+static CRITICAL_SECTION csp_cache_cs;
+static CRITICAL_SECTION_DEBUG csp_cache_cs_debug =
+{
+	0, 0, &csp_cache_cs,
+	{ &csp_cache_cs_debug.ProcessLocksList, &csp_cache_cs_debug.ProcessLocksList },
+	0, 0, { (DWORD_PTR)(__FILE__ ": csp_cache_cs") }
+};
+static CRITICAL_SECTION csp_cache_cs = { &csp_cache_cs_debug, -1, 0, 0, 0, 0 };
+static struct cached_csp *csp_cache_head;
+static DWORD csp_default_gen;
+
+static void csp_cache_invalidate_default(DWORD dwProvType)
+{
+	struct cached_csp *entry;
+
+	EnterCriticalSection(&csp_cache_cs);
+	csp_default_gen++;
+	for (entry = csp_cache_head; entry; entry = entry->next)
+	{
+		if (!entry->req_name && entry->prov_type == dwProvType)
+			entry->invalidated = TRUE;
+	}
+	LeaveCriticalSection(&csp_cache_cs);
+}
+
+#define CRYPT_GetProvFunc(name) \
+	if ( !(funcs->p##name = (void*)GetProcAddress(hModule, #name)) ) goto error
+#define CRYPT_GetProvFuncOpt(name) \
+	funcs->p##name = (void*)GetProcAddress(hModule, #name)
+static BOOL CRYPT_LoadProviderFuncs(PCWSTR pImage, HMODULE *phModule, PPROVFUNCS funcs)
+{
+	HMODULE hModule = NULL;
+	DWORD errorcode = NTE_PROVIDER_DLL_FAIL;
+
+	if ( !(hModule = LoadLibraryW(pImage)) )
 	{
 		errorcode = (GetLastError() == ERROR_FILE_NOT_FOUND) ? NTE_PROV_DLL_NOT_FOUND : NTE_PROVIDER_DLL_FAIL;
 		FIXME("Failed to load dll %s\n", debugstr_w(pImage));
 		goto error;
 	}
-	provider->dwMagic = MAGIC_CRYPTPROV;
-	provider->refcount = 1;
 
-	errorcode = NTE_PROVIDER_DLL_FAIL;
 	CRYPT_GetProvFunc(CPAcquireContext);
 	CRYPT_GetProvFunc(CPCreateHash);
 	CRYPT_GetProvFunc(CPDecrypt);
@@ -247,34 +284,250 @@ static PCRYPTPROV CRYPT_LoadProvider(PCWSTR pImage)
 	CRYPT_GetProvFunc(CPSignHash);
 	CRYPT_GetProvFunc(CPVerifySignature);
 
-	/* FIXME: Not sure what the pbContextInfo field is for.
-	 *        Does it need memory allocation?
-         */
-	provider->pVTable->Version = 3;
-	provider->pVTable->FuncVerifyImage = CRYPT_VerifyImage;
-	provider->pVTable->FuncReturnhWnd = CRYPT_ReturnhWnd;
-	provider->pVTable->dwProvType = 0;
-	provider->pVTable->pbContextInfo = NULL;
-	provider->pVTable->cbContextInfo = 0;
-	provider->pVTable->pszProvName = NULL;
-	return provider;
+	*phModule = hModule;
+	return TRUE;
 
 error:
+	if (hModule)
+		FreeLibrary(hModule);
 	SetLastError(errorcode);
-	if (provider)
-	{
-		provider->dwMagic = 0;
-		if (provider->hModule)
-			FreeLibrary(provider->hModule);
-		CRYPT_Free(provider->pVTable);
-		CRYPT_Free(provider->pFuncs);
-		CRYPT_Free(provider);
-	}
-	return NULL;
+	return FALSE;
 }
 #undef CRYPT_GetProvFunc
 #undef CRYPT_GetProvFuncOpt
 
+static void CRYPT_FreeCachedCSP(struct cached_csp *entry)
+{
+	if (!entry) return;
+	if (entry->hModule)
+		FreeLibrary(entry->hModule);
+	CRYPT_Free(entry->req_name);
+	CRYPT_Free(entry->prov_name_a);
+	CRYPT_Free(entry);
+}
+
+static struct cached_csp *CRYPT_FindCachedCSP_locked(LPCWSTR req_name, DWORD dwProvType)
+{
+	struct cached_csp *entry;
+
+	for (entry = csp_cache_head; entry; entry = entry->next)
+	{
+		if (entry->invalidated || entry->prov_type != dwProvType)
+			continue;
+		if (!req_name)
+		{
+			if (!entry->req_name)
+				return entry;
+		}
+		else if (entry->req_name && !wcsicmp(entry->req_name, req_name))
+		{
+			return entry;
+		}
+	}
+	return NULL;
+}
+
+static struct cached_csp *CRYPT_ResolveCachedCSP(LPCWSTR pszProvider, DWORD dwProvType)
+{
+	LPCWSTR req_name = (pszProvider && *pszProvider) ? pszProvider : NULL;
+	struct cached_csp *cached, *existing;
+	HKEY key = NULL;
+	PWSTR imagepath = NULL, keyname = NULL, provname = NULL, temp = NULL;
+	DWORD keytype, type, len, saved_gen;
+	ULONG r;
+
+	EnterCriticalSection(&csp_cache_cs);
+	cached = CRYPT_FindCachedCSP_locked(req_name, dwProvType);
+	saved_gen = csp_default_gen;
+	LeaveCriticalSection(&csp_cache_cs);
+	if (cached)
+		return cached;
+
+	if (!req_name)
+	{
+		/* No CSP name specified so try the user default CSP first
+		 * then try the machine default CSP
+		 */
+		if ( !(keyname = CRYPT_GetTypeKeyName(dwProvType, TRUE)) ) {
+			TRACE("No provider registered for crypto provider type %ld.\n", dwProvType);
+			SetLastError(NTE_PROV_TYPE_NOT_DEF);
+			return NULL;
+		}
+		if (RegOpenKeyW(HKEY_CURRENT_USER, keyname, &key))
+		{
+			CRYPT_Free(keyname);
+			keyname = NULL;
+			if ( !(keyname = CRYPT_GetTypeKeyName(dwProvType, FALSE)) ) {
+				TRACE("No type registered for crypto provider type %ld.\n", dwProvType);
+				SetLastError(NTE_PROV_TYPE_NOT_DEF);
+				goto error;
+			}
+			if (RegOpenKeyW(HKEY_LOCAL_MACHINE, keyname, &key)) {
+				TRACE("Did not find registry entry of crypto provider for %s.\n", debugstr_w(keyname));
+				CRYPT_Free(keyname);
+				keyname = NULL;
+				SetLastError(NTE_PROV_TYPE_NOT_DEF);
+				goto error;
+			}
+		}
+		CRYPT_Free(keyname);
+		keyname = NULL;
+		r = RegQueryValueExW(key, L"Name", NULL, &keytype, NULL, &len);
+		if( r != ERROR_SUCCESS || !len || keytype != REG_SZ)
+		{
+			TRACE("error %ld reading size of 'Name' from registry\n", r );
+			RegCloseKey(key);
+			SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
+			goto error;
+		}
+		if(!(provname = CRYPT_Alloc(len)))
+		{
+			RegCloseKey(key);
+			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+			goto error;
+		}
+		r = RegQueryValueExW(key, L"Name", NULL, NULL, (LPBYTE)provname, &len);
+		RegCloseKey(key);
+		if( r != ERROR_SUCCESS )
+		{
+			TRACE("error %ld reading 'Name' from registry\n", r );
+			SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
+			goto error;
+		}
+	} else {
+		if ( !(provname = CRYPT_Alloc((lstrlenW(req_name) + 1) * sizeof(WCHAR))) )
+		{
+			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+			goto error;
+		}
+		lstrcpyW(provname, req_name);
+	}
+
+	keyname = CRYPT_GetProvKeyName(provname);
+	if (!keyname)
+		goto error;
+	r = RegOpenKeyW(HKEY_LOCAL_MACHINE, keyname, &key);
+	CRYPT_Free(keyname);
+	keyname = NULL;
+	if (r != ERROR_SUCCESS)
+	{
+		SetLastError(NTE_KEYSET_NOT_DEF);
+		goto error;
+	}
+	len = sizeof(DWORD);
+	r = RegQueryValueExW(key, L"Type", NULL, NULL, (BYTE*)&type, &len);
+	if (r != ERROR_SUCCESS)
+	{
+		RegCloseKey(key);
+		SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
+		goto error;
+	}
+	if (type != dwProvType)
+	{
+		TRACE("Crypto provider has wrong type (%ld vs expected %ld).\n", type, dwProvType);
+		RegCloseKey(key);
+		SetLastError(NTE_PROV_TYPE_NO_MATCH);
+		goto error;
+	}
+
+	r = RegQueryValueExW(key, L"Image Path", NULL, &keytype, NULL, &len);
+	if ( r != ERROR_SUCCESS || keytype != REG_SZ)
+	{
+		TRACE("error %ld reading size of 'Image Path' from registry\n", r );
+		RegCloseKey(key);
+		SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
+		goto error;
+	}
+	if (!(temp = CRYPT_Alloc(len)))
+	{
+		RegCloseKey(key);
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		goto error;
+	}
+	r = RegQueryValueExW(key, L"Image Path", NULL, NULL, (LPBYTE)temp, &len);
+	RegCloseKey(key);
+	if( r != ERROR_SUCCESS )
+	{
+		TRACE("error %ld reading 'Image Path' from registry\n", r );
+		SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
+		goto error;
+	}
+	len = ExpandEnvironmentStringsW(temp, NULL, 0);
+	if ( !(imagepath = CRYPT_Alloc(len * sizeof(WCHAR))) )
+	{
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		goto error;
+	}
+	if (!ExpandEnvironmentStringsW(temp, imagepath, len))
+	{
+		/* ExpandEnvironmentStrings will call SetLastError */
+		goto error;
+	}
+
+	if (!(cached = CRYPT_Alloc(sizeof(*cached))))
+	{
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		goto error;
+	}
+	cached->prov_type = dwProvType;
+	if (req_name)
+	{
+		if (!(cached->req_name = CRYPT_Alloc((lstrlenW(req_name) + 1) * sizeof(WCHAR))))
+		{
+			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+			goto error;
+		}
+		lstrcpyW(cached->req_name, req_name);
+	}
+	if (!CRYPT_UnicodeToANSI(provname, &cached->prov_name_a, 0))
+		goto error;
+	if (!CRYPT_LoadProviderFuncs(imagepath, &cached->hModule, &cached->funcs))
+		goto error;
+
+	/* FIXME: Not sure what the pbContextInfo field is for.
+	 *        Does it need memory allocation?
+	 */
+	cached->vtable.Version = 3;
+	cached->vtable.FuncVerifyImage = CRYPT_VerifyImage;
+	cached->vtable.FuncReturnhWnd = CRYPT_ReturnhWnd;
+	cached->vtable.dwProvType = dwProvType;
+	cached->vtable.pbContextInfo = NULL;
+	cached->vtable.cbContextInfo = 0;
+	cached->vtable.pszProvName = cached->prov_name_a;
+
+	CRYPT_Free(provname);
+	CRYPT_Free(temp);
+	CRYPT_Free(imagepath);
+
+	EnterCriticalSection(&csp_cache_cs);
+	existing = CRYPT_FindCachedCSP_locked(req_name, dwProvType);
+	if (!existing)
+	{
+		if (!req_name && csp_default_gen != saved_gen)
+			cached->invalidated = TRUE;
+		cached->next = csp_cache_head;
+		csp_cache_head = cached;
+		existing = cached;
+		cached = NULL;
+	}
+	LeaveCriticalSection(&csp_cache_cs);
+
+	if (cached)
+		CRYPT_FreeCachedCSP(cached);
+	return existing;
+
+error:
+	{
+		DWORD err = GetLastError();
+		CRYPT_FreeCachedCSP(cached);
+		CRYPT_Free(keyname);
+		CRYPT_Free(provname);
+		CRYPT_Free(temp);
+		CRYPT_Free(imagepath);
+		SetLastError(err);
+	}
+	return NULL;
+}
 
 static void CRYPT_CreateMachineGuid(void)
 {
@@ -308,6 +561,14 @@ static void CRYPT_CreateMachineGuid(void)
 		}
 		RegCloseKey(key);
 	}
+}
+
+static INIT_ONCE machine_guid_once = INIT_ONCE_STATIC_INIT;
+
+static BOOL CALLBACK init_machine_guid_cb(INIT_ONCE *once, void *param, void **context)
+{
+	CRYPT_CreateMachineGuid();
+	return TRUE;
 }
 
 
@@ -345,12 +606,10 @@ void WINAPI CloseEncryptedFileRaw(PVOID context)
 BOOL WINAPI CryptAcquireContextW (HCRYPTPROV *phProv, LPCWSTR pszContainer,
 		LPCWSTR pszProvider, DWORD dwProvType, DWORD dwFlags)
 {
+	struct cached_csp *cached;
+	struct cryptprov_ex *pProvEx = NULL;
 	PCRYPTPROV pProv = NULL;
-	HKEY key;
-	PWSTR imagepath = NULL, keyname = NULL, provname = NULL, temp = NULL;
-	PSTR provnameA = NULL, pszContainerA = NULL;
-	DWORD keytype, type, len;
-	ULONG r;
+	PSTR pszContainerA = NULL;
 
 	TRACE("(%p, %s, %s, %ld, %08lx)\n", phProv, debugstr_w(pszContainer),
 		debugstr_w(pszProvider), dwProvType, dwFlags);
@@ -368,137 +627,25 @@ BOOL WINAPI CryptAcquireContextW (HCRYPTPROV *phProv, LPCWSTR pszContainer,
 	}
 
 	/* Make sure the MachineGuid value exists */
-	CRYPT_CreateMachineGuid();
+	InitOnceExecuteOnce(&machine_guid_once, init_machine_guid_cb, NULL, NULL);
 
-	if (!pszProvider || !*pszProvider)
-	{
-		/* No CSP name specified so try the user default CSP first
-		 * then try the machine default CSP
-		 */
-		if ( !(keyname = CRYPT_GetTypeKeyName(dwProvType, TRUE)) ) {
-			TRACE("No provider registered for crypto provider type %ld.\n", dwProvType);
-			SetLastError(NTE_PROV_TYPE_NOT_DEF);
-			return FALSE;
-		}
-		if (RegOpenKeyW(HKEY_CURRENT_USER, keyname, &key))
-		{
-			CRYPT_Free(keyname);
-			if ( !(keyname = CRYPT_GetTypeKeyName(dwProvType, FALSE)) ) {
-				TRACE("No type registered for crypto provider type %ld.\n", dwProvType);
-				RegCloseKey(key);
-				SetLastError(NTE_PROV_TYPE_NOT_DEF);
-				goto error;
-			}
-			if (RegOpenKeyW(HKEY_LOCAL_MACHINE, keyname, &key)) {
-				TRACE("Did not find registry entry of crypto provider for %s.\n", debugstr_w(keyname));
-				CRYPT_Free(keyname);
-				RegCloseKey(key);
-				SetLastError(NTE_PROV_TYPE_NOT_DEF);
-				goto error;
-			}
-		}
-		CRYPT_Free(keyname);
-		r = RegQueryValueExW(key, L"Name", NULL, &keytype, NULL, &len);
-		if( r != ERROR_SUCCESS || !len || keytype != REG_SZ)
-		{
-			TRACE("error %ld reading size of 'Name' from registry\n", r );
-			RegCloseKey(key);
-			SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
-			goto error;
-		}
-		if(!(provname = CRYPT_Alloc(len)))
-		{
-			RegCloseKey(key);
-			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-			goto error;
-		}
-		r = RegQueryValueExW(key, L"Name", NULL, NULL, (LPBYTE)provname, &len);
-		if( r != ERROR_SUCCESS )
-		{
-			TRACE("error %ld reading 'Name' from registry\n", r );
-			RegCloseKey(key);
-			SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
-			goto error;
-		}
-		RegCloseKey(key);
-	} else {
-		if ( !(provname = CRYPT_Alloc((lstrlenW(pszProvider) +1)*sizeof(WCHAR))) )
-		{
-			SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-			goto error;
-		}
-		lstrcpyW(provname, pszProvider);
-	}
+	if (!(cached = CRYPT_ResolveCachedCSP(pszProvider, dwProvType)))
+		return FALSE;
 
-	keyname = CRYPT_GetProvKeyName(provname);
-	r = RegOpenKeyW(HKEY_LOCAL_MACHINE, keyname, &key);
-	CRYPT_Free(keyname);
-	if (r != ERROR_SUCCESS)
-	{
-		SetLastError(NTE_KEYSET_NOT_DEF);
-		goto error;
-	}
-	len = sizeof(DWORD);
-	r = RegQueryValueExW(key, L"Type", NULL, NULL, (BYTE*)&type, &len);
-	if (r != ERROR_SUCCESS)
-	{
-		SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
-		goto error;
-	}
-	if (type != dwProvType)
-	{
-		TRACE("Crypto provider has wrong type (%ld vs expected %ld).\n", type, dwProvType);
-		SetLastError(NTE_PROV_TYPE_NO_MATCH);
-		goto error;
-	}
-
-	r = RegQueryValueExW(key, L"Image Path", NULL, &keytype, NULL, &len);
-	if ( r != ERROR_SUCCESS || keytype != REG_SZ)
-	{
-		TRACE("error %ld reading size of 'Image Path' from registry\n", r );
-		RegCloseKey(key);
-		SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
-		goto error;
-	}
-	if (!(temp = CRYPT_Alloc(len)))
-	{
-		RegCloseKey(key);
-		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-		goto error;
-	}
-	r = RegQueryValueExW(key, L"Image Path", NULL, NULL, (LPBYTE)temp, &len);
-	if( r != ERROR_SUCCESS )
-	{
-		TRACE("error %ld reading 'Image Path' from registry\n", r );
-		RegCloseKey(key);
-		SetLastError(NTE_PROV_TYPE_ENTRY_BAD);
-		goto error;
-	}
-	RegCloseKey(key);
-	len = ExpandEnvironmentStringsW(temp, NULL, 0);
-	if ( !(imagepath = CRYPT_Alloc(len*sizeof(WCHAR))) )
+	if (!(pProvEx = CRYPT_Alloc(sizeof(*pProvEx))))
 	{
 		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-		goto error;
+		return FALSE;
 	}
-	if (!ExpandEnvironmentStringsW(temp, imagepath, len))
-	{
-		/* ExpandEnvironmentStrings will call SetLastError */
-		goto error;
-	}
-	pProv = CRYPT_LoadProvider(imagepath);
-	if (!pProv) {
-		/* CRYPT_LoadProvider calls SetLastError */
-		goto error;
-	}
-	pProv->pVTable->dwProvType = dwProvType;
-	if(!CRYPT_UnicodeToANSI(provname, &provnameA, 0))
-	{
-		/* CRYPT_UnicodeToANSI calls SetLastError */
-		goto error;
-	}
-	pProv->pVTable->pszProvName = provnameA;
-	if(!CRYPT_UnicodeToANSI(pszContainer, &pszContainerA, 0))
+	pProv = &pProvEx->prov;
+	pProv->dwMagic = MAGIC_CRYPTPROV;
+	pProv->refcount = 1;
+	pProv->hModule = cached->hModule;
+	pProv->pFuncs = &cached->funcs;
+	pProvEx->vtable = cached->vtable;
+	pProv->pVTable = &pProvEx->vtable;
+
+	if (!CRYPT_UnicodeToANSI(pszContainer, &pszContainerA, 0))
 	{
 		/* CRYPT_UnicodeToANSI calls SetLastError */
 		goto error;
@@ -513,36 +660,21 @@ BOOL WINAPI CryptAcquireContextW (HCRYPTPROV *phProv, LPCWSTR pszContainer,
 		{
 			*phProv = 0;
 			pProv->dwMagic = 0;
-			FreeLibrary(pProv->hModule);
-			CRYPT_Free(provnameA);
-			CRYPT_Free(pProv->pVTable);
-			CRYPT_Free(pProv->pFuncs);
-			CRYPT_Free(pProv);
+			CRYPT_Free(pProvEx);
 		} else {
 			*phProv = (HCRYPTPROV)pProv;
 		}
 		CRYPT_Free(pszContainerA);
-		CRYPT_Free(provname);
-		CRYPT_Free(temp);
-		CRYPT_Free(imagepath);
 		return TRUE;
 	}
 	/* FALLTHROUGH TO ERROR IF FALSE - CSP internal error! */
 error:
-	if (pProv)
+	if (pProvEx)
 	{
-		pProv->dwMagic = 0;
-		if (pProv->hModule)
-			FreeLibrary(pProv->hModule);
-		CRYPT_Free(pProv->pVTable);
-		CRYPT_Free(pProv->pFuncs);
-		CRYPT_Free(pProv);
+		pProvEx->prov.dwMagic = 0;
+		CRYPT_Free(pProvEx);
 	}
 	CRYPT_Free(pszContainerA);
-	CRYPT_Free(provnameA);
-	CRYPT_Free(provname);
-	CRYPT_Free(temp);
-	CRYPT_Free(imagepath);
 	return FALSE;
 }
 
@@ -635,13 +767,9 @@ BOOL WINAPI CryptReleaseContext (HCRYPTPROV hProv, DWORD dwFlags)
 	{
 		ret = pProv->pFuncs->pCPReleaseContext(pProv->hPrivate, dwFlags);
 		pProv->dwMagic = 0;
-		FreeLibrary(pProv->hModule);
 #if 0
 		CRYPT_Free(pProv->pVTable->pContextInfo);
 #endif
-		CRYPT_Free(pProv->pVTable->pszProvName);
-		CRYPT_Free(pProv->pVTable);
-		CRYPT_Free(pProv->pFuncs);
 		CRYPT_Free(pProv);
 	}
 	return ret;
@@ -2094,6 +2222,7 @@ BOOL WINAPI CryptSetProviderExW (LPCWSTR pszProvName, DWORD dwProvType, DWORD *p
 		RegCloseKey(hProvKey);
 	}
 	RegCloseKey(hTypeKey);
+	csp_cache_invalidate_default(dwProvType);
 
 	return TRUE;
 }

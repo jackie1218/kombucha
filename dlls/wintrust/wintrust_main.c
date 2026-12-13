@@ -914,37 +914,124 @@ static const WCHAR Software_Publishing[] = {
  'P','u','b','l','i','s','h','i','n','g',0 };
 static const WCHAR State[] = { 'S','t','a','t','e',0 };
 
+static CRITICAL_SECTION policy_cs;
+static CRITICAL_SECTION_DEBUG policy_cs_debug =
+{
+    0, 0, &policy_cs,
+    { &policy_cs_debug.ProcessLocksList, &policy_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": policy_cs") }
+};
+static CRITICAL_SECTION policy_cs = { &policy_cs_debug, -1, 0, 0, 0, 0 };
+static HKEY policy_key;
+static HANDLE policy_event;
+static DWORD cached_policy_flags;
+static BOOL policy_cached;
+
 /***********************************************************************
  *		WintrustGetRegPolicyFlags (WINTRUST.@)
  */
 void WINAPI WintrustGetRegPolicyFlags( DWORD* pdwPolicyFlags )
 {
-    HKEY key;
-    LONG r;
+    DWORD flags = 0, size;
+    BOOL need_set_default = FALSE;
+    LONG r, notify_r;
+    int attempt;
 
     TRACE("%p\n", pdwPolicyFlags);
 
-    *pdwPolicyFlags = 0;
-    r = RegCreateKeyExW(HKEY_CURRENT_USER, Software_Publishing, 0, NULL, 0,
-     KEY_READ, NULL, &key, NULL);
-    if (!r)
+    EnterCriticalSection(&policy_cs);
+    if (policy_cached && policy_event && WaitForSingleObject(policy_event, 0) == WAIT_TIMEOUT)
     {
-        DWORD size = sizeof(DWORD);
+        *pdwPolicyFlags = cached_policy_flags;
+        LeaveCriticalSection(&policy_cs);
+        return;
+    }
 
-        r = RegQueryValueExW(key, State, NULL, NULL, (LPBYTE)pdwPolicyFlags,
-         &size);
-        RegCloseKey(key);
-        if (r)
+    policy_cached = FALSE;
+    for (attempt = 0; attempt < 2; attempt++)
+    {
+        if (!policy_key)
+        {
+            r = RegCreateKeyExW(HKEY_CURRENT_USER, Software_Publishing, 0, NULL, 0,
+             KEY_READ, NULL, &policy_key, NULL);
+            if (r)
+            {
+                policy_key = NULL;
+                break;
+            }
+        }
+
+        if (!policy_event)
+            policy_event = CreateEventW(NULL, FALSE, FALSE, NULL);
+        if (policy_event)
+        {
+            ResetEvent(policy_event);
+            notify_r = RegNotifyChangeKeyValue(policy_key, FALSE, REG_NOTIFY_CHANGE_LAST_SET,
+             policy_event, TRUE);
+        }
+        else
+            notify_r = ERROR_INVALID_HANDLE;
+
+        if (notify_r != ERROR_SUCCESS)
+        {
+            RegCloseKey(policy_key);
+            policy_key = NULL;
+            policy_cached = FALSE;
+            if (attempt == 0)
+                continue;
+            r = RegCreateKeyExW(HKEY_CURRENT_USER, Software_Publishing, 0, NULL, 0,
+             KEY_READ, NULL, &policy_key, NULL);
+            if (r)
+            {
+                policy_key = NULL;
+                break;
+            }
+        }
+
+        size = sizeof(DWORD);
+        r = RegQueryValueExW(policy_key, State, NULL, NULL, (LPBYTE)&flags, &size);
+        if (r == ERROR_KEY_DELETED)
+        {
+            RegCloseKey(policy_key);
+            policy_key = NULL;
+            policy_cached = FALSE;
+            continue;
+        }
+        if (!r)
+        {
+            cached_policy_flags = flags;
+            if (notify_r == ERROR_SUCCESS)
+                policy_cached = TRUE;
+            else
+            {
+                RegCloseKey(policy_key);
+                policy_key = NULL;
+                policy_cached = FALSE;
+            }
+        }
+        else
         {
             /* Failed to query, create and return default value */
-            *pdwPolicyFlags = WTPF_IGNOREREVOCATIONONTS |
+            flags = WTPF_IGNOREREVOCATIONONTS |
              WTPF_OFFLINEOKNBU_COM |
              WTPF_OFFLINEOKNBU_IND |
              WTPF_OFFLINEOK_COM |
              WTPF_OFFLINEOK_IND;
-            WintrustSetRegPolicyFlags(*pdwPolicyFlags);
+            if (notify_r != ERROR_SUCCESS)
+            {
+                RegCloseKey(policy_key);
+                policy_key = NULL;
+            }
+            policy_cached = FALSE;
+            need_set_default = TRUE;
         }
+        break;
     }
+    LeaveCriticalSection(&policy_cs);
+
+    if (need_set_default)
+        WintrustSetRegPolicyFlags(flags);
+    *pdwPolicyFlags = flags;
 }
 
 /***********************************************************************
@@ -965,8 +1052,52 @@ BOOL WINAPI WintrustSetRegPolicyFlags( DWORD dwPolicyFlags)
          sizeof(DWORD));
         RegCloseKey(key);
     }
+    if (!r)
+    {
+        EnterCriticalSection(&policy_cs);
+        policy_cached = FALSE;
+        LeaveCriticalSection(&policy_cs);
+    }
     if (r) SetLastError(r);
     return r == ERROR_SUCCESS;
+}
+
+static HCRYPTPROV cached_prov_rsa_full;
+static HCRYPTPROV cached_prov_rsa_aes;
+
+HCRYPTPROV WINTRUST_GetDefaultProv(DWORD providerType)
+{
+    HCRYPTPROV *slot;
+    const WCHAR *providerName;
+    HCRYPTPROV prov, existing;
+
+    if (providerType == PROV_RSA_AES)
+    {
+        slot = &cached_prov_rsa_aes;
+        providerName = MS_ENH_RSA_AES_PROV_W;
+    }
+    else if (providerType == PROV_RSA_FULL)
+    {
+        slot = &cached_prov_rsa_full;
+        providerName = MS_DEF_PROV_W;
+    }
+    else
+        return 0;
+
+    prov = (HCRYPTPROV)InterlockedCompareExchangePointer((void **)slot, NULL, NULL);
+    if (prov)
+        return prov;
+
+    if (!CryptAcquireContextW(&prov, NULL, providerName, providerType, CRYPT_VERIFYCONTEXT))
+        return 0;
+
+    existing = (HCRYPTPROV)InterlockedCompareExchangePointer((void **)slot, (void *)prov, NULL);
+    if (existing)
+    {
+        CryptReleaseContext(prov, 0);
+        return existing;
+    }
+    return prov;
 }
 
 /* Utility functions */

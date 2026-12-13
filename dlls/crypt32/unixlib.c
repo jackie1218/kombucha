@@ -28,6 +28,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <dlfcn.h>
+#include <pthread.h>
 #include <sys/stat.h>
 #ifdef __APPLE__
 #include <Security/Security.h>
@@ -54,6 +55,7 @@ WINE_DECLARE_DEBUG_CHANNEL(winediag);
 int gnutls_x509_privkey_get_pk_algorithm2(gnutls_x509_privkey_t, unsigned int*);
 
 static void *libgnutls_handle;
+static pthread_once_t gnutls_once = PTHREAD_ONCE_INIT;
 #define MAKE_FUNCPTR(f) static typeof(f) * p##f
 MAKE_FUNCPTR(gnutls_global_deinit);
 MAKE_FUNCPTR(gnutls_global_init);
@@ -93,29 +95,19 @@ static void gnutls_log( int level, const char *msg )
     TRACE( "<%d> %s", level, msg );
 }
 
-static NTSTATUS process_attach( void *args )
+static void init_gnutls_once( void )
 {
-    const char *env_str;
+    void *handle;
     int ret;
 
-    if ((env_str = getenv("GNUTLS_SYSTEM_PRIORITY_FILE")))
-    {
-        WARN("GNUTLS_SYSTEM_PRIORITY_FILE is %s.\n", debugstr_a(env_str));
-    }
-    else
-    {
-        WARN("Setting GNUTLS_SYSTEM_PRIORITY_FILE to \"/dev/null\".\n");
-        setenv("GNUTLS_SYSTEM_PRIORITY_FILE", "/dev/null", 0);
-    }
-
-    if (!(libgnutls_handle = dlopen( SONAME_LIBGNUTLS, RTLD_NOW )))
+    if (!(handle = dlopen( SONAME_LIBGNUTLS, RTLD_NOW )))
     {
         ERR_(winediag)( "failed to load libgnutls, no support for pfx import/export\n" );
-        return STATUS_DLL_NOT_FOUND;
+        return;
     }
 
 #define LOAD_FUNCPTR(f) \
-    if (!(p##f = dlsym( libgnutls_handle, #f ))) \
+    if (!(p##f = dlsym( handle, #f ))) \
     { \
         ERR( "failed to load %s\n", #f ); \
         goto fail; \
@@ -168,12 +160,33 @@ static NTSTATUS process_attach( void *args )
         pgnutls_global_set_log_function( gnutls_log );
     }
 
-    return TRUE;
+    libgnutls_handle = handle;
+    return;
 
 fail:
-    dlclose( libgnutls_handle );
-    libgnutls_handle = NULL;
-    return STATUS_DLL_INIT_FAILED;
+    dlclose( handle );
+}
+
+static BOOL ensure_gnutls_loaded( void )
+{
+    pthread_once( &gnutls_once, init_gnutls_once );
+    return libgnutls_handle != NULL;
+}
+
+static NTSTATUS process_attach( void *args )
+{
+    const char *env_str;
+
+    if ((env_str = getenv("GNUTLS_SYSTEM_PRIORITY_FILE")))
+    {
+        WARN("GNUTLS_SYSTEM_PRIORITY_FILE is %s.\n", debugstr_a(env_str));
+    }
+    else
+    {
+        WARN("Setting GNUTLS_SYSTEM_PRIORITY_FILE to \"/dev/null\".\n");
+        setenv("GNUTLS_SYSTEM_PRIORITY_FILE", "/dev/null", 0);
+    }
+    return STATUS_SUCCESS;
 }
 
 static NTSTATUS process_detach( void *args )
@@ -472,7 +485,7 @@ static NTSTATUS open_cert_store( void *args )
     SIZE_T actual;
     struct cert_store_data *store_data;
 
-    if (!libgnutls_handle) return STATUS_DLL_NOT_FOUND;
+    if (!ensure_gnutls_loaded()) return STATUS_DLL_NOT_FOUND;
     if (params->password && !(pwd = password_to_ascii( params->password ))) return STATUS_NO_MEMORY;
 
     if ((ret = pgnutls_pkcs12_init( &p12 )) < 0) goto error;
@@ -580,7 +593,7 @@ static NTSTATUS export_cert_store( void *args )
     int ret;
     NTSTATUS status = STATUS_INVALID_PARAMETER;
 
-    if (!libgnutls_handle) return STATUS_DLL_NOT_FOUND;
+    if (!ensure_gnutls_loaded()) return STATUS_DLL_NOT_FOUND;
 
     if (params->password && !(pwd = password_to_ascii( params->password )))
         return STATUS_NO_MEMORY;
@@ -1017,6 +1030,40 @@ static NTSTATUS enum_root_certs( void *args )
     return STATUS_SUCCESS;
 }
 
+static NTSTATUS get_root_certs_stamp( void *args )
+{
+    struct get_root_certs_stamp_params *params = args;
+    unsigned int i;
+
+    if (!params->buffer || !params->size)
+        return STATUS_INVALID_PARAMETER;
+
+#ifdef __APPLE__
+    return STATUS_NOT_SUPPORTED;
+#else
+    for (i = 0; i < ARRAY_SIZE(CRYPT_knownLocations); i++)
+    {
+        struct stat st;
+
+        if (stat( CRYPT_knownLocations[i], &st ) == 0)
+        {
+            if (S_ISREG(st.st_mode) && st.st_size > 0)
+            {
+                int n = snprintf( params->buffer, params->size, "%s:%lld:%lld",
+                                  CRYPT_knownLocations[i],
+                                  (long long)st.st_mtime,
+                                  (long long)st.st_size );
+                if (n > 0 && (DWORD)n < params->size)
+                    return STATUS_SUCCESS;
+                return STATUS_BUFFER_TOO_SMALL;
+            }
+            return STATUS_NOT_SUPPORTED;
+        }
+    }
+    return STATUS_NOT_SUPPORTED;
+#endif
+}
+
 const unixlib_entry_t __wine_unix_call_funcs[] =
 {
     process_attach,
@@ -1027,6 +1074,7 @@ const unixlib_entry_t __wine_unix_call_funcs[] =
     close_cert_store,
     enum_root_certs,
     export_cert_store,
+    get_root_certs_stamp,
 };
 
 C_ASSERT( ARRAYSIZE(__wine_unix_call_funcs) == unix_funcs_count );
@@ -1150,6 +1198,23 @@ static NTSTATUS wow64_export_cert_store( void *args )
     return export_cert_store( &params );
 }
 
+static NTSTATUS wow64_get_root_certs_stamp( void *args )
+{
+    struct
+    {
+        PTR32 buffer;
+        DWORD size;
+    } const *params32 = args;
+
+    struct get_root_certs_stamp_params params =
+    {
+        ULongToPtr( params32->buffer ),
+        params32->size
+    };
+
+    return get_root_certs_stamp( &params );
+}
+
 const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
 {
     process_attach,
@@ -1160,6 +1225,7 @@ const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
     close_cert_store,
     wow64_enum_root_certs,
     wow64_export_cert_store,
+    wow64_get_root_certs_stamp,
 };
 
 C_ASSERT( ARRAYSIZE(__wine_unix_call_wow64_funcs) == unix_funcs_count );

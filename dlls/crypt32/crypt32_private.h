@@ -539,6 +539,12 @@ struct export_cert_store_params
     DWORD       *pfx_size;
 };
 
+struct get_root_certs_stamp_params
+{
+    char  *buffer;
+    DWORD  size;
+};
+
 enum unix_funcs
 {
     unix_process_attach,
@@ -549,9 +555,13 @@ enum unix_funcs
     unix_close_cert_store,
     unix_enum_root_certs,
     unix_export_cert_store,
+    unix_get_root_certs_stamp,
     unix_funcs_count,
 };
 
 #define CRYPT32_CALL( func, params ) WINE_UNIX_CALL( unix_ ## func, params )
+
+BOOL CRYPT_MemStoreFindCertBySha1(HCERTSTORE store, const BYTE sha1[20], PCCERT_CONTEXT prev, PCCERT_CONTEXT *out);
+void CRYPT_MemStoreInvalidateCertHash(WINECRYPT_CERTSTORE *store);
 
 #endif

@@ -1463,6 +1463,138 @@ static BOOL CRYPT_GetExpiration(const void *object, const char *pszObjectOid, FI
     return FALSE;
 }
 
+#define URL_NEG_CACHE_SIZE 64
+#define URL_NEG_CACHE_TTL_MS (5 * 60 * 1000)
+
+struct url_neg_cache_entry
+{
+    WCHAR *url;
+    ULONGLONG expire_tick;
+    DWORD last_error;
+};
+
+static CRITICAL_SECTION url_neg_cache_cs;
+static CRITICAL_SECTION_DEBUG url_neg_cache_cs_debug =
+{
+    0, 0, &url_neg_cache_cs,
+    { &url_neg_cache_cs_debug.ProcessLocksList, &url_neg_cache_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": url_neg_cache_cs") }
+};
+static CRITICAL_SECTION url_neg_cache_cs = { &url_neg_cache_cs_debug, -1, 0, 0, 0, 0 };
+static struct url_neg_cache_entry url_neg_cache[URL_NEG_CACHE_SIZE];
+static DWORD url_neg_cache_next;
+
+static BOOL url_is_network_scheme(LPCWSTR url)
+{
+    if (!url) return FALSE;
+    return !wcsnicmp(url, L"http://", 7) ||
+           !wcsnicmp(url, L"https://", 8) ||
+           !wcsnicmp(url, L"ftp://", 6) ||
+           !wcsnicmp(url, L"ldap://", 7);
+}
+
+static BOOL url_neg_cache_lookup(LPCWSTR url, DWORD *err_out)
+{
+    ULONGLONG now = GetTickCount64();
+    DWORD i;
+    BOOL hit = FALSE;
+
+    EnterCriticalSection(&url_neg_cache_cs);
+    for (i = 0; i < URL_NEG_CACHE_SIZE; i++)
+    {
+        if (url_neg_cache[i].url && !wcsicmp(url_neg_cache[i].url, url))
+        {
+            if (url_neg_cache[i].expire_tick > now)
+            {
+                if (err_out) *err_out = url_neg_cache[i].last_error;
+                hit = TRUE;
+            }
+            else
+            {
+                free(url_neg_cache[i].url);
+                url_neg_cache[i].url = NULL;
+                url_neg_cache[i].expire_tick = 0;
+            }
+            break;
+        }
+    }
+    LeaveCriticalSection(&url_neg_cache_cs);
+    return hit;
+}
+
+static void url_neg_cache_add(LPCWSTR url, DWORD err)
+{
+    ULONGLONG now = GetTickCount64();
+    DWORD i, slot = URL_NEG_CACHE_SIZE;
+    WCHAR *copy;
+
+    EnterCriticalSection(&url_neg_cache_cs);
+    for (i = 0; i < URL_NEG_CACHE_SIZE; i++)
+    {
+        if (url_neg_cache[i].url && !wcsicmp(url_neg_cache[i].url, url))
+        {
+            url_neg_cache[i].expire_tick = now + URL_NEG_CACHE_TTL_MS;
+            url_neg_cache[i].last_error = err;
+            LeaveCriticalSection(&url_neg_cache_cs);
+            return;
+        }
+        if (slot == URL_NEG_CACHE_SIZE && (!url_neg_cache[i].url || url_neg_cache[i].expire_tick <= now))
+            slot = i;
+    }
+    if (slot == URL_NEG_CACHE_SIZE)
+    {
+        slot = url_neg_cache_next;
+        url_neg_cache_next = (url_neg_cache_next + 1) % URL_NEG_CACHE_SIZE;
+    }
+    copy = malloc((wcslen(url) + 1) * sizeof(WCHAR));
+    if (copy)
+    {
+        wcscpy(copy, url);
+        free(url_neg_cache[slot].url);
+        url_neg_cache[slot].url = copy;
+        url_neg_cache[slot].expire_tick = now + URL_NEG_CACHE_TTL_MS;
+        url_neg_cache[slot].last_error = err;
+    }
+    LeaveCriticalSection(&url_neg_cache_cs);
+}
+
+static void url_neg_cache_remove(LPCWSTR url)
+{
+    DWORD i;
+
+    EnterCriticalSection(&url_neg_cache_cs);
+    for (i = 0; i < URL_NEG_CACHE_SIZE; i++)
+    {
+        if (url_neg_cache[i].url && !wcsicmp(url_neg_cache[i].url, url))
+        {
+            free(url_neg_cache[i].url);
+            url_neg_cache[i].url = NULL;
+            url_neg_cache[i].expire_tick = 0;
+            break;
+        }
+    }
+    LeaveCriticalSection(&url_neg_cache_cs);
+}
+
+static BOOL is_net_transport_error(DWORD err)
+{
+    switch (err)
+    {
+    case ERROR_INTERNET_TIMEOUT:
+    case ERROR_INTERNET_NAME_NOT_RESOLVED:
+    case ERROR_INTERNET_CANNOT_CONNECT:
+    case ERROR_INTERNET_CONNECTION_ABORTED:
+    case ERROR_INTERNET_CONNECTION_RESET:
+    case ERROR_INTERNET_DISCONNECTED:
+    case ERROR_INTERNET_SERVER_UNREACHABLE:
+    case ERROR_INTERNET_PROXY_SERVER_UNREACHABLE:
+    case ERROR_TIMEOUT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
 /***********************************************************************
  *    CryptRetrieveObjectByUrlW (CRYPTNET.@)
  */
@@ -1475,6 +1607,7 @@ BOOL WINAPI CryptRetrieveObjectByUrlW(LPCWSTR pszURL, LPCSTR pszObjectOid,
     SchemeDllRetrieveEncodedObjectW retrieve;
     ContextDllCreateObjectContext create;
     HCRYPTOIDFUNCADDR hRetrieve = 0, hCreate = 0;
+    BOOL is_net_url;
 
     TRACE("(%s, %s, %08lx, %ld, %p, %p, %p, %p, %p)\n", debugstr_w(pszURL),
      debugstr_a(pszObjectOid), dwRetrievalFlags, dwTimeout, ppvObject,
@@ -1484,6 +1617,18 @@ BOOL WINAPI CryptRetrieveObjectByUrlW(LPCWSTR pszURL, LPCSTR pszObjectOid,
     {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
+    }
+    is_net_url = url_is_network_scheme(pszURL);
+    if (is_net_url && !pCredentials &&
+        !(dwRetrievalFlags & (CRYPT_WIRE_ONLY_RETRIEVAL | CRYPT_CACHE_ONLY_RETRIEVAL)))
+    {
+        DWORD cached_err = ERROR_INTERNET_CANNOT_CONNECT;
+        if (url_neg_cache_lookup(pszURL, &cached_err))
+        {
+            TRACE("Skipping negatively cached URL %s (err %lu)\n", debugstr_w(pszURL), cached_err);
+            SetLastError(cached_err);
+            return FALSE;
+        }
     }
     ret = CRYPT_GetRetrieveFunction(pszURL, &retrieve, &hRetrieve);
     if (ret)
@@ -1500,6 +1645,8 @@ BOOL WINAPI CryptRetrieveObjectByUrlW(LPCWSTR pszURL, LPCSTR pszObjectOid,
          pAuxInfo);
         if (ret)
         {
+            if (is_net_url)
+                url_neg_cache_remove(pszURL);
             ret = create(pszObjectOid, dwRetrievalFlags, &object, ppvObject);
             if (ret && !(dwRetrievalFlags & CRYPT_DONT_CACHE_RESULT) &&
                 CRYPT_GetExpiration(*ppvObject, pszObjectOid, &expires))
@@ -1507,6 +1654,15 @@ BOOL WINAPI CryptRetrieveObjectByUrlW(LPCWSTR pszURL, LPCSTR pszObjectOid,
                 CRYPT_CacheURL(pszURL, &object, dwRetrievalFlags, expires);
             }
             freeObject(pszObjectOid, &object, freeContext);
+        }
+        else if (is_net_url && !pCredentials && !(dwRetrievalFlags & CRYPT_CACHE_ONLY_RETRIEVAL))
+        {
+            DWORD err = GetLastError();
+            if (is_net_transport_error(err) &&
+                (!dwTimeout || dwTimeout >= 1000 ||
+                 (err != ERROR_TIMEOUT && err != ERROR_INTERNET_TIMEOUT)))
+                url_neg_cache_add(pszURL, err);
+            SetLastError(err);
         }
     }
     if (hCreate)
@@ -1538,31 +1694,53 @@ static const char revocation_cache_signature[] = "Wine cached revocation";
 
 #define CACHED_CERT_HASH_SIZE 20
 
-static FILE *open_cached_revocation_file(const CERT_CONTEXT *cert, const CERT_REVOCATION_PARA *params,
-        const WCHAR *mode, int sharing)
+static INIT_ONCE rev_cache_dir_once = INIT_ONCE_STATIC_INIT;
+static WCHAR rev_cache_dir[MAX_PATH];
+static DWORD rev_cache_dir_len;
+
+static BOOL CALLBACK init_rev_cache_dir_cb(INIT_ONCE *once, void *param, void **context)
 {
-    BYTE hash_data[CACHED_CERT_HASH_SIZE];
-    WCHAR path[MAX_PATH];
     WCHAR *appdata_path;
-    DWORD len, i, size;
-    HCRYPTPROV prov;
-    HCRYPTHASH hash;
     HRESULT hr;
+    int ret;
 
     if (FAILED(hr = SHGetKnownFolderPath(&FOLDERID_LocalAppDataLow, 0, NULL, &appdata_path)))
     {
         ERR("Failed to get LocalAppDataLow path, hr %#lx.\n", hr);
-        return NULL;
+        return TRUE;
     }
 
-    len = swprintf(path, ARRAY_SIZE(path), L"%s\\Microsoft\\CryptnetUrlCache\\Content\\", appdata_path);
+    ret = swprintf(rev_cache_dir, ARRAY_SIZE(rev_cache_dir),
+     L"%s\\Microsoft\\CryptnetUrlCache\\Content\\", appdata_path);
     CoTaskMemFree(appdata_path);
 
-    if (len + CACHED_CERT_HASH_SIZE * 2 * sizeof(WCHAR) > ARRAY_SIZE(path) - 1)
+    if (ret < 0 || (DWORD)ret + CACHED_CERT_HASH_SIZE * 2 >= ARRAY_SIZE(rev_cache_dir))
     {
         WARN("Hash length exceeds static buffer; not caching.\n");
-        return NULL;
+        rev_cache_dir[0] = 0;
+        rev_cache_dir_len = 0;
     }
+    else
+        rev_cache_dir_len = (DWORD)ret;
+    return TRUE;
+}
+
+static FILE *open_cached_revocation_file(const CERT_CONTEXT *cert, const CERT_REVOCATION_PARA *params,
+        const WCHAR *mode, int sharing)
+{
+    static const WCHAR hex_lower[] = L"0123456789abcdef";
+    BYTE hash_data[CACHED_CERT_HASH_SIZE];
+    WCHAR path[MAX_PATH];
+    DWORD len, i, size;
+    HCRYPTPROV prov;
+    HCRYPTHASH hash;
+
+    InitOnceExecuteOnce(&rev_cache_dir_once, init_rev_cache_dir_cb, NULL, NULL);
+    if (!rev_cache_dir_len)
+        return NULL;
+
+    len = rev_cache_dir_len;
+    memcpy(path, rev_cache_dir, (len + 1) * sizeof(WCHAR));
 
     CryptAcquireContextW(&prov, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT);
     CryptCreateHash(prov, CALG_SHA1, 0, 0, &hash);
@@ -1582,13 +1760,15 @@ static FILE *open_cached_revocation_file(const CERT_CONTEXT *cert, const CERT_RE
     CryptDestroyHash(hash);
     CryptReleaseContext(prov, 0);
 
-    SHCreateDirectoryExW(NULL, path, NULL);
+    if (mode[0] != 'r')
+        SHCreateDirectoryExW(NULL, path, NULL);
 
     for (i = 0; i < CACHED_CERT_HASH_SIZE; ++i)
     {
-        swprintf(path + len, 3, L"%02x", hash_data[i]);
-        len += 2;
+        path[len++] = hex_lower[hash_data[i] >> 4];
+        path[len++] = hex_lower[hash_data[i] & 0xf];
     }
+    path[len] = 0;
 
     return _wfsopen(path, mode, sharing);
 }
@@ -2031,16 +2211,30 @@ static DWORD verify_cert_revocation_with_ocsp(const CERT_CONTEXT *cert, const WC
 {
     HINTERNET ses = NULL, con = NULL, req = NULL;
     BYTE *request_data = NULL, *response_data = NULL;
-    DWORD size, status, request_len, response_len, count, ret = CRYPT_E_REVOCATION_OFFLINE;
+    DWORD size, status = 0, request_len, response_len, count, ret = CRYPT_E_REVOCATION_OFFLINE;
     DWORD flags = INTERNET_FLAG_KEEP_CONNECTION;
+    DWORD timeout = 15000;
     URL_COMPONENTSW comp;
     WCHAR *url = NULL;
+    BOOL is_net_url, transport_err = FALSE;
 
     if (!revpara || !revpara->pIssuerCert)
     {
         TRACE("no issuer certificate\n");
         return CRYPT_E_REVOCATION_OFFLINE;
     }
+
+    is_net_url = url_is_network_scheme(base_url);
+    if (is_net_url && url_neg_cache_lookup(base_url, NULL))
+    {
+        TRACE("Skipping negatively cached OCSP URL %s.\n", debugstr_w(base_url));
+        return CRYPT_E_REVOCATION_OFFLINE;
+    }
+
+    if (revpara->cbSize >= RTL_SIZEOF_THROUGH_FIELD(CERT_REVOCATION_PARA, dwUrlRetrievalTimeout) &&
+        revpara->dwUrlRetrievalTimeout)
+        timeout = revpara->dwUrlRetrievalTimeout;
+
     if (!(request_data = build_ocsp_request(cert, revpara->pIssuerCert, &request_len)))
         return CRYPT_E_REVOCATION_OFFLINE;
 
@@ -2079,24 +2273,42 @@ static DWORD verify_cert_revocation_with_ocsp(const CERT_CONTEXT *cert, const WC
         ret = GetLastError();
         goto done;
     }
+    InternetSetOptionW(ses, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
+    InternetSetOptionW(ses, INTERNET_OPTION_SEND_TIMEOUT, &timeout, sizeof(timeout));
+    InternetSetOptionW(ses, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
+
     comp.lpszHostName[comp.dwHostNameLength] = 0;
     if (!(con = InternetConnectW(ses, comp.lpszHostName, comp.nPort, NULL, NULL, INTERNET_SERVICE_HTTP, 0, 0)))
     {
         ret = GetLastError();
+        transport_err = TRUE;
         goto done;
     }
     comp.lpszHostName[comp.dwHostNameLength] = '/';
-    if (!(req = HttpOpenRequestW(con, NULL, comp.lpszUrlPath, NULL, NULL, NULL, flags, 0)) ||
-        !HttpSendRequestW(req, NULL, 0, NULL, 0)) goto done;
+    if (!(req = HttpOpenRequestW(con, NULL, comp.lpszUrlPath, NULL, NULL, NULL, flags, 0)))
+        goto done;
+    if (!HttpSendRequestW(req, NULL, 0, NULL, 0))
+    {
+        transport_err = TRUE;
+        goto done;
+    }
 
     size = sizeof(status);
-    if (!HttpQueryInfoW(req, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &size, NULL)) goto done;
+    if (!HttpQueryInfoW(req, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &size, NULL))
+    {
+        transport_err = TRUE;
+        goto done;
+    }
     if (status == HTTP_STATUS_OK)
     {
         size = sizeof(response_len);
         if (!HttpQueryInfoW(req, HTTP_QUERY_FLAG_NUMBER | HTTP_QUERY_CONTENT_LENGTH, &response_len, &size, 0) ||
-            !response_len || !(response_data = malloc(response_len)) ||
-            !InternetReadFile(req, response_data, response_len, &count) || count != response_len) goto done;
+            !response_len || !(response_data = malloc(response_len))) goto done;
+        if (!InternetReadFile(req, response_data, response_len, &count) || count != response_len)
+        {
+            transport_err = TRUE;
+            goto done;
+        }
 
         ret = handle_ocsp_response(cert->pCertInfo, revpara->pIssuerCert->pCertInfo, response_data, response_len,
                                    next_update);
@@ -2118,21 +2330,44 @@ static DWORD verify_cert_revocation_with_ocsp(const CERT_CONTEXT *cert, const WC
         goto done;
     }
     flags &= ~INTERNET_FLAG_KEEP_CONNECTION;
-    if (!(req = HttpOpenRequestW(con, L"POST", comp.lpszUrlPath, NULL, NULL, NULL, flags, 0)) ||
-        !HttpSendRequestW(req, L"Content-Type: application/ocsp-request\0", -1, request_data, request_len)) goto done;
+    if (!(req = HttpOpenRequestW(con, L"POST", comp.lpszUrlPath, NULL, NULL, NULL, flags, 0)))
+        goto done;
+    if (!HttpSendRequestW(req, L"Content-Type: application/ocsp-request\0", -1, request_data, request_len))
+    {
+        transport_err = TRUE;
+        goto done;
+    }
+    size = sizeof(status);
+    if (!HttpQueryInfoW(req, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &size, NULL))
+    {
+        transport_err = TRUE;
+        goto done;
+    }
     if (status != HTTP_STATUS_OK)
-     {
+    {
         WARN("request status %lu.\n", status);
         goto done;
     }
+    size = sizeof(response_len);
     if (!HttpQueryInfoW(req, HTTP_QUERY_FLAG_NUMBER | HTTP_QUERY_CONTENT_LENGTH, &response_len, &size, 0) ||
-        !response_len || !(response_data = malloc(response_len)) ||
-        !InternetReadFile(req, response_data, response_len, &count) || count != response_len) goto done;
+        !response_len || !(response_data = malloc(response_len))) goto done;
+    if (!InternetReadFile(req, response_data, response_len, &count) || count != response_len)
+    {
+        transport_err = TRUE;
+        goto done;
+    }
 
     ret = handle_ocsp_response(cert->pCertInfo, revpara->pIssuerCert->pCertInfo, response_data, response_len,
                                next_update);
 
 done:
+    if (is_net_url)
+    {
+        if (ret == ERROR_SUCCESS || ret == CRYPT_E_REVOKED)
+            url_neg_cache_remove(base_url);
+        else if (transport_err)
+            url_neg_cache_add(base_url, ret);
+    }
     LocalFree(request_data);
     free(url);
     free(response_data);

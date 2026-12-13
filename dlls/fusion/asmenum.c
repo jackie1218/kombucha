@@ -19,6 +19,7 @@
  */
 
 #include <stdarg.h>
+#include <stdlib.h>
 
 #define COBJMACROS
 #include "windef.h"
@@ -31,28 +32,47 @@
 #include "fusionpriv.h"
 
 #include "wine/debug.h"
-#include "wine/list.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(fusion);
 
 typedef struct _tagASMNAME
 {
-    struct list entry;
     IAssemblyName *name;
+    WCHAR *sort_name;
+    WORD version[4];
+    BYTE token[BYTES_PER_TOKEN];
+    size_t order;
 } ASMNAME;
 
 typedef struct
 {
     IAssemblyEnum IAssemblyEnum_iface;
 
-    struct list assemblies;
-    struct list *iter;
+    ASMNAME *assemblies;
+    size_t count;
+    size_t capacity;
+    size_t iter;
     LONG ref;
 } IAssemblyEnumImpl;
 
 static inline IAssemblyEnumImpl *impl_from_IAssemblyEnum(IAssemblyEnum *iface)
 {
     return CONTAINING_RECORD(iface, IAssemblyEnumImpl, IAssemblyEnum_iface);
+}
+
+static void free_assemblies(IAssemblyEnumImpl *asmenum)
+{
+    size_t i;
+
+    for (i = 0; i < asmenum->count; i++)
+    {
+        IAssemblyName_Release(asmenum->assemblies[i].name);
+        free(asmenum->assemblies[i].sort_name);
+    }
+    free(asmenum->assemblies);
+    asmenum->assemblies = NULL;
+    asmenum->count = 0;
+    asmenum->capacity = 0;
 }
 
 static HRESULT WINAPI IAssemblyEnumImpl_QueryInterface(IAssemblyEnum *iface,
@@ -90,21 +110,12 @@ static ULONG WINAPI IAssemblyEnumImpl_Release(IAssemblyEnum *iface)
 {
     IAssemblyEnumImpl *This = impl_from_IAssemblyEnum(iface);
     ULONG refCount = InterlockedDecrement(&This->ref);
-    struct list *item, *cursor;
 
     TRACE("(%p)->(ref before = %lu)\n", This, refCount + 1);
 
     if (!refCount)
     {
-        LIST_FOR_EACH_SAFE(item, cursor, &This->assemblies)
-        {
-            ASMNAME *asmname = LIST_ENTRY(item, ASMNAME, entry);
-
-            list_remove(&asmname->entry);
-            IAssemblyName_Release(asmname->name);
-            free(asmname);
-        }
-
+        free_assemblies(This);
         free(This);
     }
 
@@ -117,21 +128,19 @@ static HRESULT WINAPI IAssemblyEnumImpl_GetNextAssembly(IAssemblyEnum *iface,
                                                         DWORD dwFlags)
 {
     IAssemblyEnumImpl *asmenum = impl_from_IAssemblyEnum(iface);
-    ASMNAME *asmname;
 
     TRACE("(%p, %p, %p, %ld)\n", iface, pvReserved, ppName, dwFlags);
 
     if (!ppName)
         return E_INVALIDARG;
 
-    asmname = LIST_ENTRY(asmenum->iter, ASMNAME, entry);
-    if (!asmname)
+    if (asmenum->iter >= asmenum->count)
         return S_FALSE;
 
-    *ppName = asmname->name;
+    *ppName = asmenum->assemblies[asmenum->iter].name;
     IAssemblyName_AddRef(*ppName);
 
-    asmenum->iter = list_next(&asmenum->assemblies, asmenum->iter);
+    asmenum->iter++;
 
     return S_OK;
 }
@@ -142,7 +151,7 @@ static HRESULT WINAPI IAssemblyEnumImpl_Reset(IAssemblyEnum *iface)
 
     TRACE("(%p)\n", iface);
 
-    asmenum->iter = list_head(&asmenum->assemblies);
+    asmenum->iter = 0;
     return S_OK;
 }
 
@@ -229,73 +238,76 @@ static void build_file_mask(IAssemblyName *name, int depth, const WCHAR *path,
     }
 }
 
-static int compare_assembly_names(ASMNAME *asmname1, ASMNAME *asmname2)
+static int __cdecl compare_assembly_names(const void *a, const void *b)
 {
+    const ASMNAME *asmname1 = a;
+    const ASMNAME *asmname2 = b;
     int ret;
-    WORD version1, version2;
-    WCHAR name1[MAX_PATH], name2[MAX_PATH];
-    WCHAR token_str1[TOKEN_LENGTH + 1], token_str2[TOKEN_LENGTH + 1];
-    BYTE token1[BYTES_PER_TOKEN], token2[BYTES_PER_TOKEN];
-    DWORD size, i;
+    unsigned int i;
 
-    size = sizeof(name1);
-    IAssemblyName_GetProperty(asmname1->name, ASM_NAME_NAME, name1, &size);
-    size = sizeof(name2);
-    IAssemblyName_GetProperty(asmname2->name, ASM_NAME_NAME, name2, &size);
+    if ((ret = wcsicmp(asmname1->sort_name, asmname2->sort_name)))
+        return ret;
 
-    if ((ret = wcsicmp(name1, name2))) return ret;
-
-    for (i = ASM_NAME_MAJOR_VERSION; i < ASM_NAME_CULTURE; i++)
+    for (i = 0; i < 4; i++)
     {
-        size = sizeof(version1);
-        IAssemblyName_GetProperty(asmname1->name, i, &version1, &size);
-        size = sizeof(version2);
-        IAssemblyName_GetProperty(asmname2->name, i, &version2, &size);
-
-        if (version1 < version2) return -1;
-        if (version1 > version2) return 1;
+        if (asmname1->version[i] < asmname2->version[i]) return -1;
+        if (asmname1->version[i] > asmname2->version[i]) return 1;
     }
 
     /* FIXME: compare cultures */
 
-    size = sizeof(token1);
-    IAssemblyName_GetProperty(asmname1->name, ASM_NAME_PUBLIC_KEY_TOKEN, token1, &size);
-    size = sizeof(token2);
-    IAssemblyName_GetProperty(asmname2->name, ASM_NAME_PUBLIC_KEY_TOKEN, token2, &size);
+    if ((ret = memcmp(asmname1->token, asmname2->token, BYTES_PER_TOKEN)))
+        return ret;
 
-    token_to_str(token1, token_str1);
-    token_to_str(token2, token_str2);
-
-    if ((ret = wcsicmp(token_str1, token_str2))) return ret;
-
+    if (asmname1->order < asmname2->order) return -1;
+    if (asmname1->order > asmname2->order) return 1;
     return 0;
 }
 
-/* insert assembly in list preserving sort order */
-static void insert_assembly(struct list *assemblies, ASMNAME *to_insert)
+static HRESULT append_assembly(IAssemblyEnumImpl *asmenum, IAssemblyName *name, const WCHAR *parent)
 {
-    struct list *item;
+    ASMNAME *entry;
+    WCHAR *sort_name;
+    DWORD size;
+    unsigned int i;
 
-    LIST_FOR_EACH(item, assemblies)
+    if (asmenum->count == asmenum->capacity)
     {
-        ASMNAME *name = LIST_ENTRY(item, ASMNAME, entry);
-
-        if (compare_assembly_names(name, to_insert) > 0)
-        {
-            list_add_before(&name->entry, &to_insert->entry);
-            return;
-        }
+        size_t new_cap = asmenum->capacity ? asmenum->capacity * 2 : 32;
+        ASMNAME *new_arr = realloc(asmenum->assemblies, new_cap * sizeof(*new_arr));
+        if (!new_arr)
+            return E_OUTOFMEMORY;
+        asmenum->assemblies = new_arr;
+        asmenum->capacity = new_cap;
     }
-    list_add_tail(assemblies, &to_insert->entry);
+
+    if (!(sort_name = wcsdup(parent)))
+        return E_OUTOFMEMORY;
+
+    entry = &asmenum->assemblies[asmenum->count];
+    entry->name = name;
+    entry->sort_name = sort_name;
+    entry->order = asmenum->count;
+    memset(entry->version, 0, sizeof(entry->version));
+    memset(entry->token, 0, sizeof(entry->token));
+
+    for (i = 0; i < 4; i++)
+    {
+        size = sizeof(entry->version[i]);
+        IAssemblyName_GetProperty(name, ASM_NAME_MAJOR_VERSION + i, &entry->version[i], &size);
+    }
+    size = sizeof(entry->token);
+    IAssemblyName_GetProperty(name, ASM_NAME_PUBLIC_KEY_TOKEN, entry->token, &size);
+
+    asmenum->count++;
+    return S_OK;
 }
 
-static HRESULT enum_gac_assemblies(struct list *assemblies, IAssemblyName *name,
-                                   int depth, const WCHAR *prefix, LPWSTR path)
+static HRESULT enum_gac_assemblies(IAssemblyEnumImpl *asmenum, IAssemblyName *name,
+                                   int depth, const WCHAR *prefix, const WCHAR *parent, LPWSTR path)
 {
     WIN32_FIND_DATAW ffd;
-    WCHAR buf[MAX_PATH], disp[MAX_PATH], asmpath[MAX_PATH], *ptr;
-    static WCHAR parent[MAX_PATH];
-    ASMNAME *asmname;
+    WCHAR buf[MAX_PATH], disp[MAX_PATH], asmpath[MAX_PATH], local_parent[MAX_PATH], *ptr;
     HANDLE hfind;
     HRESULT hr = S_OK;
 
@@ -316,14 +328,16 @@ static HRESULT enum_gac_assemblies(struct list *assemblies, IAssemblyName *name,
             else
                 ptr = ffd.cFileName;
 
-            lstrcpyW(parent, ptr);
+            lstrcpynW(local_parent, ptr, ARRAY_SIZE(local_parent));
         }
         else if (depth == 1)
         {
             const WCHAR *token, *version = ffd.cFileName;
+            IAssemblyName *asmname;
 
             swprintf(asmpath, ARRAY_SIZE(asmpath), L"%s\\%s\\%s.dll", path, ffd.cFileName, parent);
-            ptr = wcsstr(ffd.cFileName, L"__");
+            if (!(ptr = wcsstr(ffd.cFileName, L"__")))
+                continue;
             *ptr = '\0';
             token = ptr + 2;
 
@@ -336,34 +350,28 @@ static HRESULT enum_gac_assemblies(struct list *assemblies, IAssemblyName *name,
             }
             swprintf(disp, ARRAY_SIZE(disp), L"%s, Version=%s, Culture=neutral, PublicKeyToken=%s", parent, version, token);
 
-            if (!(asmname = malloc(sizeof(*asmname))))
-            {
-                hr = E_OUTOFMEMORY;
+            hr = CreateAssemblyNameObject(&asmname, disp, CANOF_PARSE_DISPLAY_NAME, NULL);
+            if (FAILED(hr))
                 break;
-            }
 
-            hr = CreateAssemblyNameObject(&asmname->name, disp,
-                                          CANOF_PARSE_DISPLAY_NAME, NULL);
+            hr = IAssemblyName_SetPath(asmname, asmpath);
             if (FAILED(hr))
             {
-                free(asmname);
+                IAssemblyName_Release(asmname);
                 break;
             }
 
-            hr = IAssemblyName_SetPath(asmname->name, asmpath);
+            hr = append_assembly(asmenum, asmname, parent);
             if (FAILED(hr))
             {
-                IAssemblyName_Release(asmname->name);
-                free(asmname);
+                IAssemblyName_Release(asmname);
                 break;
             }
-
-            insert_assembly(assemblies, asmname);
             continue;
         }
 
         swprintf(buf, ARRAY_SIZE(buf), L"%s\\%s", path, ffd.cFileName);
-        hr = enum_gac_assemblies(assemblies, name, depth + 1, prefix, buf);
+        hr = enum_gac_assemblies(asmenum, name, depth + 1, prefix, depth == 0 ? local_parent : parent, buf);
         if (FAILED(hr))
             break;
     } while (FindNextFileW(hfind, &ffd) != 0);
@@ -389,17 +397,17 @@ static HRESULT enumerate_gac(IAssemblyEnumImpl *asmenum, IAssemblyName *pName)
     if (info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64)
     {
         lstrcpyW(path + size - 1, L"\\GAC_64");
-        hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, L"v4.0_", path);
+        hr = enum_gac_assemblies(asmenum, pName, 0, L"v4.0_", NULL, path);
         if (FAILED(hr))
             return hr;
     }
     lstrcpyW(path + size - 1, L"\\GAC_32");
-    hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, L"v4.0_", path);
+    hr = enum_gac_assemblies(asmenum, pName, 0, L"v4.0_", NULL, path);
     if (FAILED(hr))
         return hr;
 
     lstrcpyW(path + size - 1, L"\\GAC_MSIL");
-    hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, L"v4.0_", path);
+    hr = enum_gac_assemblies(asmenum, pName, 0, L"v4.0_", NULL, path);
     if (FAILED(hr))
         return hr;
 
@@ -412,24 +420,27 @@ static HRESULT enumerate_gac(IAssemblyEnumImpl *asmenum, IAssemblyName *pName)
     if (info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64)
     {
         lstrcpyW(path + size - 1, L"\\GAC_64");
-        hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, NULL, path);
+        hr = enum_gac_assemblies(asmenum, pName, 0, NULL, NULL, path);
         if (FAILED(hr))
             return hr;
     }
     lstrcpyW(path + size - 1, L"\\GAC_32");
-    hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, NULL, path);
+    hr = enum_gac_assemblies(asmenum, pName, 0, NULL, NULL, path);
     if (FAILED(hr))
         return hr;
 
     lstrcpyW(path + size - 1, L"\\GAC_MSIL");
-    hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, NULL, path);
+    hr = enum_gac_assemblies(asmenum, pName, 0, NULL, NULL, path);
     if (FAILED(hr))
         return hr;
 
     lstrcpyW(path + size - 1, L"\\GAC");
-    hr = enum_gac_assemblies(&asmenum->assemblies, pName, 0, NULL, path);
+    hr = enum_gac_assemblies(asmenum, pName, 0, NULL, NULL, path);
     if (FAILED(hr))
         return hr;
+
+    if (asmenum->count > 1)
+        qsort(asmenum->assemblies, asmenum->count, sizeof(ASMNAME), compare_assembly_names);
 
     return S_OK;
 }
@@ -452,23 +463,23 @@ HRESULT WINAPI CreateAssemblyEnum(IAssemblyEnum **pEnum, IUnknown *pUnkReserved,
     if (dwFlags == 0 || dwFlags == ASM_CACHE_ROOT)
         return E_INVALIDARG;
 
-    if (!(asmenum = malloc(sizeof(*asmenum)))) return E_OUTOFMEMORY;
+    if (!(asmenum = calloc(1, sizeof(*asmenum)))) return E_OUTOFMEMORY;
 
     asmenum->IAssemblyEnum_iface.lpVtbl = &AssemblyEnumVtbl;
     asmenum->ref = 1;
-    list_init(&asmenum->assemblies);
 
     if (dwFlags & ASM_CACHE_GAC)
     {
         hr = enumerate_gac(asmenum, pName);
         if (FAILED(hr))
         {
+            free_assemblies(asmenum);
             free(asmenum);
             return hr;
         }
     }
 
-    asmenum->iter = list_head(&asmenum->assemblies);
+    asmenum->iter = 0;
     *pEnum = &asmenum->IAssemblyEnum_iface;
 
     return S_OK;

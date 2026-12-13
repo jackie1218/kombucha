@@ -26,6 +26,7 @@
 #include "mssip.h"
 #include "softpub.h"
 #include "winnls.h"
+#include "wintrust_priv.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(wintrust);
@@ -327,9 +328,12 @@ static DWORD SOFTPUB_VerifyImageHash(CRYPT_PROVIDER_DATA *data, HANDLE file)
 
     if (!prov)
     {
-        if (!CryptAcquireContextW(&prov, NULL, MS_ENH_RSA_AES_PROV_W, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
-            return GetLastError();
-        release_prov = TRUE;
+        if (!(prov = WINTRUST_GetDefaultProv(PROV_RSA_AES)))
+        {
+            if (!CryptAcquireContextW(&prov, NULL, MS_ENH_RSA_AES_PROV_W, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
+                return GetLastError();
+            release_prov = TRUE;
+        }
     }
 
     if (!CryptCreateHash(prov, algID, 0, 0, &hash))
@@ -1242,6 +1246,30 @@ end:
     return !err ? S_OK : S_FALSE;
 }
 
+static HCERTSTORE cached_disallowed_store;
+
+static HCERTSTORE get_disallowed_store(void)
+{
+    static const WCHAR disallowedW[] = { 'D','i','s','a','l','l','o','w','e','d',0 };
+    HCERTSTORE store = InterlockedCompareExchangePointer(&cached_disallowed_store, NULL, NULL);
+
+    if (!store)
+    {
+        HCERTSTORE opened = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, X509_ASN_ENCODING, 0,
+         CERT_SYSTEM_STORE_CURRENT_USER, disallowedW);
+
+        if (!opened)
+            return NULL;
+        store = InterlockedCompareExchangePointer(&cached_disallowed_store, opened, NULL);
+        if (store)
+            CertCloseStore(opened, 0);
+        else
+            store = opened;
+    }
+    CertControlStore(store, 0, CERT_STORE_CTRL_RESYNC, NULL);
+    return store;
+}
+
 HRESULT WINAPI SoftpubAuthenticode(CRYPT_PROVIDER_DATA *data)
 {
     BOOL ret;
@@ -1272,11 +1300,7 @@ HRESULT WINAPI SoftpubAuthenticode(CRYPT_PROVIDER_DATA *data)
              data->pasSigners[i].pasCertChain[0].pCert,
              CERT_SIGNATURE_HASH_PROP_ID, hash, &size)))
             {
-                static const WCHAR disallowedW[] =
-                 { 'D','i','s','a','l','l','o','w','e','d',0 };
-                HCERTSTORE disallowed = CertOpenStore(CERT_STORE_PROV_SYSTEM_W,
-                 X509_ASN_ENCODING, 0, CERT_SYSTEM_STORE_CURRENT_USER,
-                 disallowedW);
+                HCERTSTORE disallowed = get_disallowed_store();
 
                 if (disallowed)
                 {
@@ -1291,7 +1315,6 @@ HRESULT WINAPI SoftpubAuthenticode(CRYPT_PROVIDER_DATA *data)
                         ret = FALSE;
                         CertFreeCertificateContext(found);
                     }
-                    CertCloseStore(disallowed, 0);
                 }
             }
             if (ret)

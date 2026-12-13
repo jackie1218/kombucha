@@ -2202,10 +2202,14 @@ BOOL WINAPI RSAENH_CPAcquireContext(HCRYPTPROV *phProv, LPSTR pszContainer,
     {
         lstrcpynA(szKeyContainerName, pszContainer, MAX_PATH);
     } 
-    else
+    else if (!(dwFlags & CRYPT_VERIFYCONTEXT))
     {
         DWORD dwLen = sizeof(szKeyContainerName);
         if (!GetUserNameA(szKeyContainerName, &dwLen)) return FALSE;
+    }
+    else
+    {
+        szKeyContainerName[0] = 0;
     }
 
     switch (dwFlags & (CRYPT_NEWKEYSET|CRYPT_VERIFYCONTEXT|CRYPT_DELETEKEYSET)) 

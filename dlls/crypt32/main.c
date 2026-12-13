@@ -34,6 +34,9 @@
 WINE_DEFAULT_DEBUG_CHANNEL(crypt);
 
 static HCRYPTPROV hDefProv;
+static ALG_ID *defprov_algs;
+static DWORD defprov_alg_count;
+static LONG defprov_algs_loaded;
 HINSTANCE hInstance;
 
 static CRITICAL_SECTION prov_param_cs;
@@ -64,6 +67,8 @@ BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, PVOID pvReserved)
             crypt_oid_free();
             crypt_sip_free();
             default_chain_engine_free();
+            CryptMemFree(defprov_algs);
+            defprov_algs = NULL;
             if (hDefProv) CryptReleaseContext(hDefProv, 0);
             CRYPT32_CALL( process_detach, NULL );
             break;
@@ -212,6 +217,64 @@ static BOOL is_supported_algid(HCRYPTPROV prov, ALG_ID algid)
     return ret;
 }
 
+static BOOL is_defprov_supported_algid(HCRYPTPROV defprov, ALG_ID algid)
+{
+    DWORD i;
+
+    if (!InterlockedCompareExchange(&defprov_algs_loaded, 0, 0))
+    {
+        EnterCriticalSection(&prov_param_cs);
+        if (!defprov_algs_loaded)
+        {
+            PROV_ENUMALGS prov_algs;
+            DWORD size = sizeof(prov_algs);
+            DWORD count = 0, cap = 32;
+            ALG_ID *algs = CryptMemAlloc(cap * sizeof(*algs));
+            BOOL oom = FALSE;
+
+            if (algs && CryptGetProvParam(defprov, PP_ENUMALGS, (BYTE *)&prov_algs, &size, CRYPT_FIRST))
+            {
+                do
+                {
+                    if (count == cap)
+                    {
+                        ALG_ID *new_algs;
+                        cap *= 2;
+                        new_algs = CryptMemRealloc(algs, cap * sizeof(*algs));
+                        if (!new_algs)
+                        {
+                            oom = TRUE;
+                            break;
+                        }
+                        algs = new_algs;
+                    }
+                    algs[count++] = prov_algs.aiAlgid;
+                    size = sizeof(prov_algs);
+                } while (CryptGetProvParam(defprov, PP_ENUMALGS, (BYTE *)&prov_algs, &size, CRYPT_NEXT));
+                if (!oom)
+                {
+                    defprov_algs = algs;
+                    defprov_alg_count = count;
+                    InterlockedExchange(&defprov_algs_loaded, 1);
+                }
+                else
+                    CryptMemFree(algs);
+            }
+            else
+                CryptMemFree(algs);
+        }
+        LeaveCriticalSection(&prov_param_cs);
+    }
+
+    if (!InterlockedCompareExchange(&defprov_algs_loaded, 0, 0))
+        return is_supported_algid(defprov, algid);
+
+    for (i = 0; i < defprov_alg_count; i++)
+        if (defprov_algs[i] == algid)
+            return TRUE;
+    return FALSE;
+}
+
 HCRYPTPROV WINAPI DECLSPEC_HOTPATCH I_CryptGetDefaultCryptProv(ALG_ID algid)
 {
     HCRYPTPROV prov, defprov;
@@ -220,7 +283,7 @@ HCRYPTPROV WINAPI DECLSPEC_HOTPATCH I_CryptGetDefaultCryptProv(ALG_ID algid)
 
     defprov = CRYPT_GetDefaultProvider();
 
-    if (algid && !is_supported_algid(defprov, algid))
+    if (algid && !is_defprov_supported_algid(defprov, algid))
     {
         DWORD i = 0, type, size;
 

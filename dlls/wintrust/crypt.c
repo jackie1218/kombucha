@@ -32,6 +32,7 @@
 #include "mssip.h"
 #include "imagehlp.h"
 #include "winternl.h"
+#include "wintrust_priv.h"
 
 #include "wine/debug.h"
 
@@ -40,6 +41,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(wintrust);
 #define CATADMIN_MAGIC 0x43415441 /* 'CATA' */
 #define CRYPTCAT_MAGIC 0x43415443 /* 'CATC' */
 #define CATINFO_MAGIC  0x43415449 /* 'CATI' */
+#define CATADMIN_HASH_BUF_SIZE (128 * 1024)
 
 struct cryptcat
 {
@@ -67,19 +69,570 @@ struct catinfo
 {
     DWORD magic;
     WCHAR file[MAX_PATH];
+    DWORD enum_index;
 };
 
-static HCATINFO create_catinfo(const WCHAR *filename)
+struct cat_file_hash
+{
+    BYTE hash[32];
+    BYTE hash_len;
+};
+
+struct cat_file_entry
+{
+    WCHAR *name;
+    WCHAR *full_path;
+    FILETIME mtime;
+    DWORD size_low;
+    DWORD size_high;
+    BOOL seen;
+    BOOL indexed;
+    struct cat_file_hash *hashes;
+    DWORD hash_count;
+    DWORD hash_cap;
+};
+
+struct cat_hash_entry
+{
+    BYTE  hash[32];
+    BYTE  hash_len;
+    DWORD cat_idx;
+    int   next;
+};
+
+struct catroot_cache
+{
+    struct catroot_cache *next;
+    WCHAR path[MAX_PATH];
+    BOOL valid;
+    struct cat_file_entry *files;
+    DWORD file_count;
+    DWORD file_cap;
+    int *buckets;
+    DWORD bucket_count;
+    struct cat_hash_entry *entries;
+    DWORD entry_count;
+    DWORD entry_cap;
+};
+
+static CRITICAL_SECTION catroot_cache_cs;
+static CRITICAL_SECTION_DEBUG catroot_cache_cs_debug =
+{
+    0, 0, &catroot_cache_cs,
+    { &catroot_cache_cs_debug.ProcessLocksList, &catroot_cache_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": catroot_cache_cs") }
+};
+static CRITICAL_SECTION catroot_cache_cs = { &catroot_cache_cs_debug, -1, 0, 0, 0, 0 };
+static struct catroot_cache *catroot_caches;
+
+static DWORD cat_hash_bucket(const BYTE *hash, BYTE hash_len, DWORD bucket_count)
+{
+    DWORD h;
+
+    memcpy(&h, hash, sizeof(h));
+    h ^= (DWORD)hash_len * 0x9e3779b9u;
+    return h & (bucket_count - 1);
+}
+
+static void cat_file_entry_free(struct cat_file_entry *entry)
+{
+    free(entry->name);
+    free(entry->full_path);
+    free(entry->hashes);
+    memset(entry, 0, sizeof(*entry));
+}
+
+static void catroot_cache_free_index(struct catroot_cache *cache)
+{
+    free(cache->buckets);
+    cache->buckets = NULL;
+    cache->bucket_count = 0;
+
+    free(cache->entries);
+    cache->entries = NULL;
+    cache->entry_count = 0;
+    cache->entry_cap = 0;
+}
+
+static void catroot_cache_clear(struct catroot_cache *cache)
+{
+    DWORD i;
+
+    for (i = 0; i < cache->file_count; i++)
+        cat_file_entry_free(&cache->files[i]);
+    free(cache->files);
+    cache->files = NULL;
+    cache->file_count = 0;
+    cache->file_cap = 0;
+
+    catroot_cache_free_index(cache);
+    cache->valid = FALSE;
+}
+
+static void catroot_cache_invalidate(const WCHAR *path)
+{
+    struct catroot_cache *cache;
+
+    EnterCriticalSection(&catroot_cache_cs);
+    for (cache = catroot_caches; cache; cache = cache->next)
+    {
+        if (!wcsicmp(cache->path, path))
+        {
+            DWORD i;
+            for (i = 0; i < cache->file_count; i++)
+                cache->files[i].indexed = FALSE;
+            cache->valid = FALSE;
+            break;
+        }
+    }
+    LeaveCriticalSection(&catroot_cache_cs);
+}
+
+static BOOL catroot_cache_rehash(struct catroot_cache *cache, DWORD new_bucket_count)
+{
+    int *new_buckets;
+    DWORD i;
+
+    if (!(new_buckets = malloc(new_bucket_count * sizeof(*new_buckets))))
+        return FALSE;
+
+    for (i = 0; i < new_bucket_count; i++)
+        new_buckets[i] = -1;
+
+    for (i = 0; i < cache->entry_count; i++)
+    {
+        DWORD idx = cat_hash_bucket(cache->entries[i].hash, cache->entries[i].hash_len, new_bucket_count);
+        cache->entries[i].next = new_buckets[idx];
+        new_buckets[idx] = (int)i;
+    }
+
+    free(cache->buckets);
+    cache->buckets = new_buckets;
+    cache->bucket_count = new_bucket_count;
+    return TRUE;
+}
+
+static BOOL catroot_cache_add_hash(struct catroot_cache *cache, const BYTE *hash,
+                                   DWORD hash_len, DWORD cat_idx)
+{
+    DWORD idx;
+    int cur;
+    struct cat_hash_entry *entry;
+
+    if (hash_len != 20 && hash_len != 32)
+        return FALSE;
+
+    if (!cache->bucket_count || cache->entry_count >= cache->bucket_count)
+    {
+        DWORD new_count = cache->bucket_count ? cache->bucket_count * 2 : 256;
+        if (!catroot_cache_rehash(cache, new_count))
+            return FALSE;
+    }
+
+    idx = cat_hash_bucket(hash, (BYTE)hash_len, cache->bucket_count);
+    for (cur = cache->buckets[idx]; cur != -1; cur = cache->entries[cur].next)
+    {
+        entry = &cache->entries[cur];
+        if (entry->cat_idx == cat_idx && entry->hash_len == hash_len &&
+            !memcmp(entry->hash, hash, hash_len))
+            return TRUE;
+    }
+
+    if (cache->entry_count == cache->entry_cap)
+    {
+        DWORD new_cap = cache->entry_cap ? cache->entry_cap * 2 : 256;
+        struct cat_hash_entry *new_entries = realloc(cache->entries, new_cap * sizeof(*new_entries));
+        if (!new_entries)
+            return FALSE;
+        cache->entries = new_entries;
+        cache->entry_cap = new_cap;
+    }
+
+    entry = &cache->entries[cache->entry_count];
+    memcpy(entry->hash, hash, hash_len);
+    entry->hash_len = (BYTE)hash_len;
+    entry->cat_idx = cat_idx;
+    entry->next = cache->buckets[idx];
+    cache->buckets[idx] = (int)cache->entry_count;
+    cache->entry_count++;
+    return TRUE;
+}
+
+static BOOL catroot_file_add_hash(struct cat_file_entry *file_entry, const BYTE *hash, DWORD hash_len)
+{
+    if (hash_len != 20 && hash_len != 32)
+        return TRUE;
+
+    if (file_entry->hash_count == file_entry->hash_cap)
+    {
+        DWORD new_cap = file_entry->hash_cap ? file_entry->hash_cap * 2 : 32;
+        struct cat_file_hash *new_hashes = realloc(file_entry->hashes, new_cap * sizeof(*new_hashes));
+        if (!new_hashes)
+            return FALSE;
+        file_entry->hashes = new_hashes;
+        file_entry->hash_cap = new_cap;
+    }
+
+    memcpy(file_entry->hashes[file_entry->hash_count].hash, hash, hash_len);
+    file_entry->hashes[file_entry->hash_count].hash_len = (BYTE)hash_len;
+    file_entry->hash_count++;
+    return TRUE;
+}
+
+static BOOL catroot_index_file(struct cat_file_entry *file_entry, const WIN32_FIND_DATAW *find_data,
+                               HCRYPTPROV prov)
+{
+    static const DWORD encoding = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
+    BY_HANDLE_FILE_INFORMATION bhfi_before, bhfi_after;
+    HANDLE file;
+    HCRYPTMSG hmsg = NULL;
+    BYTE *buffer = NULL, *content = NULL;
+    CTL_INFO *ctl = NULL;
+    DWORD size, bytes_read, oid_size, content_size, ctl_size, i, j;
+    BOOL ok = TRUE;
+    char oid_buf[64];
+
+    file_entry->hash_count = 0;
+    file_entry->indexed = FALSE;
+
+    file = CreateFileW(file_entry->full_path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return FALSE;
+
+    if (!GetFileInformationByHandle(file, &bhfi_before) ||
+        bhfi_before.nFileSizeHigh || !bhfi_before.nFileSizeLow)
+    {
+        CloseHandle(file);
+        return FALSE;
+    }
+    size = bhfi_before.nFileSizeLow;
+    if (!(buffer = malloc(size)))
+    {
+        CloseHandle(file);
+        return FALSE;
+    }
+    if (!ReadFile(file, buffer, size, &bytes_read, NULL) || bytes_read != size ||
+        !GetFileInformationByHandle(file, &bhfi_after) ||
+        bhfi_after.ftLastWriteTime.dwLowDateTime != find_data->ftLastWriteTime.dwLowDateTime ||
+        bhfi_after.ftLastWriteTime.dwHighDateTime != find_data->ftLastWriteTime.dwHighDateTime ||
+        bhfi_after.nFileSizeLow != find_data->nFileSizeLow ||
+        bhfi_after.nFileSizeHigh != find_data->nFileSizeHigh)
+    {
+        free(buffer);
+        CloseHandle(file);
+        return FALSE;
+    }
+    CloseHandle(file);
+
+    if (!(hmsg = CryptMsgOpenToDecode(encoding, 0, 0, prov, NULL, NULL)))
+    {
+        free(buffer);
+        return FALSE;
+    }
+    if (!CryptMsgUpdate(hmsg, buffer, bytes_read, TRUE))
+    {
+        free(buffer);
+        CryptMsgClose(hmsg);
+        return FALSE;
+    }
+    free(buffer);
+
+    oid_size = sizeof(oid_buf);
+    if (!CryptMsgGetParam(hmsg, CMSG_INNER_CONTENT_TYPE_PARAM, 0, oid_buf, &oid_size) ||
+        strcmp(oid_buf, szOID_CTL))
+        goto done;
+
+    if (!CryptMsgGetParam(hmsg, CMSG_CONTENT_PARAM, 0, NULL, &content_size) || !content_size)
+        goto done;
+    if (!(content = malloc(content_size)))
+    {
+        ok = FALSE;
+        goto done;
+    }
+    if (!CryptMsgGetParam(hmsg, CMSG_CONTENT_PARAM, 0, content, &content_size))
+    {
+        ok = FALSE;
+        goto done;
+    }
+
+    ctl_size = 0;
+    if (!CryptDecodeObjectEx(encoding, szOID_CTL, content, content_size,
+                             CRYPT_DECODE_ALLOC_FLAG | CRYPT_DECODE_NOCOPY_FLAG,
+                             NULL, &ctl, &ctl_size) || !ctl)
+    {
+        DWORD err = GetLastError();
+        if (err == ERROR_OUTOFMEMORY || err == ERROR_NOT_ENOUGH_MEMORY)
+            ok = FALSE;
+        goto done;
+    }
+
+    for (i = 0; ok && i < ctl->cCTLEntry; i++)
+    {
+        CTL_ENTRY *entry = &ctl->rgCTLEntry[i];
+
+        for (j = 0; ok && j < entry->cAttribute; j++)
+        {
+            CRYPT_ATTRIBUTE *attr = &entry->rgAttribute[j];
+
+            if (attr->cValue == 1 && attr->pszObjId &&
+                !strcmp(attr->pszObjId, SPC_INDIRECT_DATA_OBJID))
+            {
+                BYTE stack_buf[512];
+                SPC_INDIRECT_DATA_CONTENT *indirect = (SPC_INDIRECT_DATA_CONTENT *)stack_buf;
+                DWORD ind_size = sizeof(stack_buf);
+                BOOL allocated = FALSE;
+                BOOL decoded;
+
+                decoded = CryptDecodeObjectEx(encoding, SPC_INDIRECT_DATA_OBJID,
+                                              attr->rgValue->pbData, attr->rgValue->cbData,
+                                              CRYPT_DECODE_NOCOPY_FLAG, NULL, indirect, &ind_size);
+                if (!decoded && GetLastError() == ERROR_MORE_DATA)
+                {
+                    indirect = NULL;
+                    ind_size = 0;
+                    decoded = CryptDecodeObjectEx(encoding, SPC_INDIRECT_DATA_OBJID,
+                                                  attr->rgValue->pbData, attr->rgValue->cbData,
+                                                  CRYPT_DECODE_ALLOC_FLAG | CRYPT_DECODE_NOCOPY_FLAG,
+                                                  NULL, &indirect, &ind_size);
+                    allocated = decoded;
+                    if (!decoded)
+                    {
+                        DWORD err = GetLastError();
+                        if (err == ERROR_OUTOFMEMORY || err == ERROR_NOT_ENOUGH_MEMORY)
+                            ok = FALSE;
+                    }
+                }
+                if (decoded && indirect && indirect->Digest.pbData &&
+                    (indirect->Digest.cbData == 20 || indirect->Digest.cbData == 32))
+                {
+                    if (!catroot_file_add_hash(file_entry, indirect->Digest.pbData,
+                                               indirect->Digest.cbData))
+                        ok = FALSE;
+                }
+                if (allocated)
+                    LocalFree(indirect);
+            }
+        }
+    }
+
+done:
+    LocalFree(ctl);
+    free(content);
+    CryptMsgClose(hmsg);
+    if (!ok)
+    {
+        file_entry->hash_count = 0;
+        return FALSE;
+    }
+    file_entry->mtime = find_data->ftLastWriteTime;
+    file_entry->size_low = find_data->nFileSizeLow;
+    file_entry->size_high = find_data->nFileSizeHigh;
+    file_entry->indexed = TRUE;
+    return TRUE;
+}
+
+static BOOL catroot_cache_rebuild_index(struct catroot_cache *cache)
+{
+    DWORD i, j;
+
+    catroot_cache_free_index(cache);
+    for (i = 0; i < cache->file_count; i++)
+    {
+        const struct cat_file_entry *file_entry = &cache->files[i];
+        for (j = 0; j < file_entry->hash_count; j++)
+        {
+            if (!catroot_cache_add_hash(cache, file_entry->hashes[j].hash,
+                                        file_entry->hashes[j].hash_len, i))
+                return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static struct catroot_cache *catroot_cache_get_or_build(const WCHAR *catroot_path)
+{
+    static const WCHAR slashW[] = {'\\',0};
+    static const WCHAR globW[]  = {'\\','*','.','c','a','t',0};
+    WIN32_FILE_ATTRIBUTE_DATA fad;
+    WIN32_FIND_DATAW data;
+    struct catroot_cache *cache;
+    HANDLE find;
+    HCRYPTPROV prov;
+    WCHAR *pattern;
+    DWORD path_len, i;
+    BOOL dirty = FALSE, had_error = FALSE, enum_complete = TRUE;
+
+    for (cache = catroot_caches; cache; cache = cache->next)
+    {
+        if (!wcsicmp(cache->path, catroot_path))
+            break;
+    }
+
+    if (!GetFileAttributesExW(catroot_path, GetFileExInfoStandard, &fad))
+    {
+        if (cache)
+            catroot_cache_clear(cache);
+        return NULL;
+    }
+
+    if (!cache)
+    {
+        if (!(cache = calloc(1, sizeof(*cache))))
+            return NULL;
+        lstrcpynW(cache->path, catroot_path, ARRAY_SIZE(cache->path));
+        cache->next = catroot_caches;
+        catroot_caches = cache;
+    }
+
+    path_len = lstrlenW(catroot_path);
+    if (!(pattern = malloc(path_len * sizeof(WCHAR) + sizeof(globW))))
+    {
+        cache->valid = FALSE;
+        return NULL;
+    }
+    lstrcpyW(pattern, catroot_path);
+    lstrcatW(pattern, globW);
+
+    for (i = 0; i < cache->file_count; i++)
+        cache->files[i].seen = FALSE;
+
+    prov = WINTRUST_GetDefaultProv(PROV_RSA_FULL);
+    find = FindFirstFileW(pattern, &data);
+    free(pattern);
+
+    if (find == INVALID_HANDLE_VALUE)
+    {
+        DWORD err = GetLastError();
+        if (err != ERROR_FILE_NOT_FOUND && err != ERROR_NO_MORE_FILES)
+        {
+            cache->valid = FALSE;
+            return NULL;
+        }
+    }
+    else
+    {
+        do
+        {
+            struct cat_file_entry *entry = NULL;
+
+            if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                continue;
+
+            for (i = 0; i < cache->file_count; i++)
+            {
+                if (!wcsicmp(cache->files[i].name, data.cFileName))
+                {
+                    entry = &cache->files[i];
+                    break;
+                }
+            }
+
+            if (entry)
+            {
+                entry->seen = TRUE;
+                if (entry->indexed &&
+                    entry->mtime.dwLowDateTime == data.ftLastWriteTime.dwLowDateTime &&
+                    entry->mtime.dwHighDateTime == data.ftLastWriteTime.dwHighDateTime &&
+                    entry->size_low == data.nFileSizeLow &&
+                    entry->size_high == data.nFileSizeHigh)
+                    continue;
+
+                dirty = TRUE;
+                if (!catroot_index_file(entry, &data, prov))
+                    had_error = TRUE;
+            }
+            else
+            {
+                WCHAR *name, *full_path;
+                DWORD name_len = lstrlenW(data.cFileName);
+                DWORD full_len = path_len + name_len + 2;
+
+                dirty = TRUE;
+                if (cache->file_count == cache->file_cap)
+                {
+                    DWORD new_cap = cache->file_cap ? cache->file_cap * 2 : 32;
+                    struct cat_file_entry *new_files = realloc(cache->files, new_cap * sizeof(*new_files));
+                    if (!new_files)
+                    {
+                        had_error = TRUE;
+                        continue;
+                    }
+                    cache->files = new_files;
+                    cache->file_cap = new_cap;
+                }
+
+                name = malloc((name_len + 1) * sizeof(WCHAR));
+                full_path = malloc(full_len * sizeof(WCHAR));
+                if (!name || !full_path)
+                {
+                    free(name);
+                    free(full_path);
+                    had_error = TRUE;
+                    continue;
+                }
+                lstrcpyW(name, data.cFileName);
+                lstrcpyW(full_path, catroot_path);
+                lstrcatW(full_path, slashW);
+                lstrcatW(full_path, data.cFileName);
+
+                entry = &cache->files[cache->file_count++];
+                memset(entry, 0, sizeof(*entry));
+                entry->name = name;
+                entry->full_path = full_path;
+                entry->seen = TRUE;
+
+                if (!catroot_index_file(entry, &data, prov))
+                    had_error = TRUE;
+            }
+        } while (FindNextFileW(find, &data));
+        if (GetLastError() != ERROR_NO_MORE_FILES)
+        {
+            enum_complete = FALSE;
+            had_error = TRUE;
+        }
+        FindClose(find);
+    }
+
+    if (enum_complete)
+    {
+        for (i = 0; i < cache->file_count; )
+        {
+            if (!cache->files[i].seen)
+            {
+                cat_file_entry_free(&cache->files[i]);
+                if (i + 1 < cache->file_count)
+                    memmove(&cache->files[i], &cache->files[i + 1],
+                            (cache->file_count - i - 1) * sizeof(*cache->files));
+                cache->file_count--;
+                dirty = TRUE;
+            }
+            else
+                i++;
+        }
+    }
+
+    if (dirty || !cache->valid)
+    {
+        if (!catroot_cache_rebuild_index(cache))
+            had_error = TRUE;
+    }
+
+    cache->valid = !had_error;
+    return cache;
+}
+
+static HCATINFO create_catinfo(const WCHAR *filename, DWORD enum_index)
 {
     struct catinfo *ci;
 
     if (!(ci = malloc(sizeof(*ci))))
     {
         SetLastError(ERROR_OUTOFMEMORY);
-        return INVALID_HANDLE_VALUE;
+        return NULL;
     }
-    lstrcpyW(ci->file, filename);
+    lstrcpynW(ci->file, filename, ARRAY_SIZE(ci->file));
     ci->magic = CATINFO_MAGIC;
+    ci->enum_index = enum_index;
     return ci;
 }
 
@@ -258,15 +811,13 @@ HCATINFO WINAPI CryptCATAdminAddCatalog(HCATADMIN catAdmin, PWSTR catalogFile,
         }
     }
     SetFileAttributesW(target, FILE_ATTRIBUTE_SYSTEM);
+    catroot_cache_invalidate(ca->path);
 
-    if (!(ci = malloc(sizeof(*ci))))
+    if (!(ci = create_catinfo(target, 0)))
     {
         free(target);
-        SetLastError(ERROR_OUTOFMEMORY);
         return NULL;
     }
-    ci->magic = CATINFO_MAGIC;
-    lstrcpyW(ci->file, target);
 
     free(target);
     return ci;
@@ -276,13 +827,13 @@ static BOOL pe_image_hash( HANDLE file, HCRYPTHASH hash )
 {
     UINT32 size, offset, file_size, sig_pos;
     HANDLE mapping;
-    BYTE *view;
+    BYTE *view = NULL;
     IMAGE_NT_HEADERS *nt;
     BOOL ret = FALSE;
 
     if ((file_size = GetFileSize( file, NULL )) == INVALID_FILE_SIZE) return FALSE;
 
-    if ((mapping = CreateFileMappingW( file, NULL, PAGE_READONLY, 0, 0, NULL )) == INVALID_HANDLE_VALUE)
+    if (!(mapping = CreateFileMappingW( file, NULL, PAGE_READONLY, 0, 0, NULL )))
         return FALSE;
 
     if (!(view = MapViewOfFile( mapping, FILE_MAP_READ, 0, 0, 0 )) || !(nt = ImageNtHeader( view ))) goto done;
@@ -341,7 +892,7 @@ static BOOL pe_image_hash( HANDLE file, HCRYPTHASH hash )
     }
 
 done:
-    UnmapViewOfFile( view );
+    if (view) UnmapViewOfFile( view );
     CloseHandle( mapping );
     return ret;
 }
@@ -394,40 +945,49 @@ static BOOL catadmin_calc_hash_from_filehandle(HCATADMIN catAdmin, HANDLE hFile,
     {
         HCRYPTPROV prov;
         HCRYPTHASH hash;
-        DWORD bytes_read;
-        BYTE *buffer;
+        BOOL release_prov = FALSE;
 
-        if (!(buffer = malloc(4096)))
+        prov = WINTRUST_GetDefaultProv(providerType);
+        if (!prov)
         {
-            SetLastError(ERROR_OUTOFMEMORY);
-            return FALSE;
-        }
-        ret = CryptAcquireContextW(&prov, NULL, providerName, providerType, CRYPT_VERIFYCONTEXT);
-        if (!ret)
-        {
-            free(buffer);
-            return FALSE;
+            ret = CryptAcquireContextW(&prov, NULL, providerName, providerType, CRYPT_VERIFYCONTEXT);
+            if (!ret)
+                return FALSE;
+            release_prov = TRUE;
         }
         ret = CryptCreateHash(prov, alg, 0, 0, &hash);
         if (!ret)
         {
-            free(buffer);
-            CryptReleaseContext(prov, 0);
+            if (release_prov) CryptReleaseContext(prov, 0);
             return FALSE;
         }
 
         if (!(ret = pe_image_hash(hFile, hash)))
         {
-            while ((ret = ReadFile(hFile, buffer, 4096, &bytes_read, NULL)) && bytes_read)
+            DWORD bytes_read;
+            BYTE *buffer;
+
+            if (!(buffer = malloc(CATADMIN_HASH_BUF_SIZE)))
             {
-                CryptHashData(hash, buffer, bytes_read, 0);
+                CryptDestroyHash(hash);
+                if (release_prov) CryptReleaseContext(prov, 0);
+                SetLastError(ERROR_OUTOFMEMORY);
+                return FALSE;
             }
+            while ((ret = ReadFile(hFile, buffer, CATADMIN_HASH_BUF_SIZE, &bytes_read, NULL)) && bytes_read)
+            {
+                if (!CryptHashData(hash, buffer, bytes_read, 0))
+                {
+                    ret = FALSE;
+                    break;
+                }
+            }
+            free(buffer);
         }
         if (ret) ret = CryptGetHashParam(hash, HP_HASHVAL, pbHash, pcbHash, 0);
 
-        free(buffer);
         CryptDestroyHash(hash);
-        CryptReleaseContext(prov, 0);
+        if (release_prov) CryptReleaseContext(prov, 0);
     }
     return ret;
 }
@@ -481,117 +1041,65 @@ HCATINFO WINAPI CryptCATAdminEnumCatalogFromHash(HCATADMIN hCatAdmin, BYTE* pbHa
                                                  DWORD cbHash, DWORD dwFlags,
                                                  HCATINFO* phPrevCatInfo )
 {
-    static const WCHAR slashW[] = {'\\',0};
-    static const WCHAR globW[]  = {'\\','*','.','c','a','t',0};
-
     struct catadmin *ca = hCatAdmin;
-    WIN32_FIND_DATAW data;
-    HCATINFO prev = NULL;
-    HCRYPTPROV prov;
-    DWORD size;
-    BOOL ret;
+    struct catinfo *prev = NULL;
+    struct catroot_cache *cache;
+    WCHAR matched_file[MAX_PATH];
+    DWORD target_idx = 0;
+    BOOL found = FALSE;
 
     TRACE("%p %p %ld %lx %p\n", hCatAdmin, pbHash, cbHash, dwFlags, phPrevCatInfo);
 
-    if (!ca || ca->magic != CATADMIN_MAGIC || !pbHash || cbHash != 20 || dwFlags)
+    if (!ca || ca->magic != CATADMIN_MAGIC || !pbHash || (cbHash != 20 && cbHash != 32) || dwFlags)
     {
         SetLastError(ERROR_INVALID_PARAMETER);
         return NULL;
     }
     if (phPrevCatInfo) prev = *phPrevCatInfo;
-
-    ret = CryptAcquireContextW(&prov, NULL, MS_DEF_PROV_W, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT);
-    if (!ret) return NULL;
-
-    if (!prev)
+    if (prev)
     {
-        WCHAR *path;
-
-        size = lstrlenW(ca->path) * sizeof(WCHAR) + sizeof(globW);
-        if (!(path = malloc(size)))
+        if (prev->magic != CATINFO_MAGIC)
         {
-            CryptReleaseContext(prov, 0);
-            SetLastError(ERROR_OUTOFMEMORY);
+            SetLastError(ERROR_INVALID_PARAMETER);
             return NULL;
         }
-        lstrcpyW(path, ca->path);
-        lstrcatW(path, globW);
+        target_idx = prev->enum_index + 1;
+        CryptCATAdminReleaseCatalogContext(hCatAdmin, prev, 0);
+    }
 
-        FindClose(ca->find);
-        ca->find = FindFirstFileW(path, &data);
+    EnterCriticalSection(&catroot_cache_cs);
+    cache = catroot_cache_get_or_build(ca->path);
+    if (cache && cache->bucket_count)
+    {
+        DWORD idx = cat_hash_bucket(pbHash, (BYTE)cbHash, cache->bucket_count);
+        DWORD match_num = 0;
+        int cur;
 
-        free(path);
-        if (ca->find == INVALID_HANDLE_VALUE)
+        for (cur = cache->buckets[idx]; cur != -1; cur = cache->entries[cur].next)
         {
-            CryptReleaseContext(prov, 0);
-            return NULL;
+            const struct cat_hash_entry *entry = &cache->entries[cur];
+
+            if (entry->hash_len == cbHash && !memcmp(entry->hash, pbHash, cbHash))
+            {
+                if (match_num == target_idx)
+                {
+                    lstrcpynW(matched_file, cache->files[entry->cat_idx].full_path, ARRAY_SIZE(matched_file));
+                    found = TRUE;
+                    break;
+                }
+                match_num++;
+            }
         }
     }
-    else if (!FindNextFileW(ca->find, &data))
+    LeaveCriticalSection(&catroot_cache_cs);
+
+    if (!found)
     {
-        CryptCATAdminReleaseCatalogContext(hCatAdmin, prev, 0);
-        CryptReleaseContext(prov, 0);
+        SetLastError(ERROR_NOT_FOUND);
         return NULL;
     }
-
-    while (1)
-    {
-        WCHAR *filename;
-        CRYPTCATMEMBER *member = NULL;
-        struct catinfo *ci;
-        HANDLE hcat;
-
-        size = (lstrlenW(ca->path) + lstrlenW(data.cFileName) + 2) * sizeof(WCHAR);
-        if (!(filename = malloc(size)))
-        {
-            SetLastError(ERROR_OUTOFMEMORY);
-            return NULL;
-        }
-        lstrcpyW(filename, ca->path);
-        lstrcatW(filename, slashW);
-        lstrcatW(filename, data.cFileName);
-
-        hcat = CryptCATOpen(filename, CRYPTCAT_OPEN_EXISTING, prov, 0, 0);
-        if (hcat == INVALID_HANDLE_VALUE)
-        {
-            WARN("couldn't open %s (%lu)\n", debugstr_w(filename), GetLastError());
-            continue;
-        }
-        while ((member = CryptCATEnumerateMember(hcat, member)))
-        {
-            if (member->pIndirectData->Digest.cbData != cbHash)
-            {
-                WARN("amount of hash bytes differs: %lu/%lu\n", member->pIndirectData->Digest.cbData, cbHash);
-                continue;
-            }
-            if (!memcmp(member->pIndirectData->Digest.pbData, pbHash, cbHash))
-            {
-                TRACE("file %s matches\n", debugstr_w(data.cFileName));
-
-                CryptCATClose(hcat);
-                CryptReleaseContext(prov, 0);
-                if (!phPrevCatInfo)
-                {
-                    FindClose(ca->find);
-                    ca->find = INVALID_HANDLE_VALUE;
-                }
-                ci = create_catinfo(filename);
-                free(filename);
-                return ci;
-            }
-        }
-        CryptCATClose(hcat);
-        free(filename);
-
-        if (!FindNextFileW(ca->find, &data))
-        {
-            FindClose(ca->find);
-            ca->find = INVALID_HANDLE_VALUE;
-            CryptReleaseContext(prov, 0);
-            return NULL;
-        }
-    }
-    return NULL;
+    TRACE("file %s matches\n", debugstr_w(matched_file));
+    return create_catinfo(matched_file, target_idx);
 }
 
 /***********************************************************************
@@ -708,6 +1216,7 @@ BOOL WINAPI CryptCATAdminRemoveCatalog(HCATADMIN hCatAdmin, LPCWSTR pwszCatalogF
         lstrcatW(target, pwszCatalogFile);
 
         DeleteFileW(target);
+        catroot_cache_invalidate(ca->path);
 
         free(target);
     }

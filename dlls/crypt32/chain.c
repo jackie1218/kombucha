@@ -2064,7 +2064,7 @@ static PCCERT_CONTEXT CRYPT_FindIssuer(const CertificateChainEngine *engine, con
 
             res = CryptRetrieveObjectByUrlW(urls->rgwszUrl[i], CONTEXT_OID_CERTIFICATE,
              (flags & CERT_CHAIN_CACHE_ONLY_URL_RETRIEVAL) ? CRYPT_CACHE_ONLY_RETRIEVAL : CRYPT_AIA_RETRIEVAL,
-             0, (void**)&new_cert, NULL, NULL, NULL, NULL);
+             15000, (void**)&new_cert, NULL, NULL, NULL, NULL);
             if(!res)
             {
                 TRACE("CryptRetrieveObjectByUrlW failed: %lu\n", GetLastError());

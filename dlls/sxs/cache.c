@@ -538,8 +538,8 @@ static HRESULT load_manifest( IXMLDOMDocument *doc, const WCHAR *filename )
 
 static HRESULT install_assembly( const WCHAR *manifest, struct assembly *assembly )
 {
-    WCHAR sxsdir[MAX_PATH], *p, *name, *dst, *src;
-    unsigned int len, len_name, len_sxsdir = build_sxs_path( sxsdir );
+    WCHAR sxsdir[MAX_PATH], *p, *name, *dst_dir = NULL, *dst, *src;
+    unsigned int len, len_name, len_dir, len_sxsdir = build_sxs_path( sxsdir );
     struct file *file;
     HRESULT hr = E_OUTOFMEMORY;
     BOOL ret;
@@ -568,38 +568,49 @@ static HRESULT install_assembly( const WCHAR *manifest, struct assembly *assembl
                                 assembly->language, &len_name );
     if (!name) return E_OUTOFMEMORY;
 
-    /* FIXME: this should be a transaction */
-    LIST_FOR_EACH_ENTRY( file, &assembly->files, struct file, entry )
+    if (!list_empty( &assembly->files ))
     {
-        if (!(src = build_source_filename( manifest, file ))) goto done;
+        len_dir = len_sxsdir + len_name;
+        if (!(dst_dir = malloc( (len_dir + 1) * sizeof(WCHAR) ))) goto done;
+        memcpy( dst_dir, sxsdir, len_sxsdir * sizeof(WCHAR) );
+        memcpy( dst_dir + len_sxsdir, name, (len_name + 1) * sizeof(WCHAR) );
+        CreateDirectoryW( dst_dir, NULL );
+        for (p = dst_dir; *p; p++) *p = towlower( *p );
 
-        len = len_sxsdir + len_name + lstrlenW( file->name );
-        if (!(dst = malloc( (len + 2) * sizeof(WCHAR) )))
+        /* FIXME: this should be a transaction */
+        LIST_FOR_EACH_ENTRY( file, &assembly->files, struct file, entry )
         {
+            unsigned int file_len;
+
+            if (!(src = build_source_filename( manifest, file ))) goto done;
+
+            file_len = lstrlenW( file->name );
+            len = len_dir + file_len;
+            if (!(dst = malloc( (len + 2) * sizeof(WCHAR) )))
+            {
+                free( src );
+                goto done;
+            }
+            memcpy( dst, dst_dir, len_dir * sizeof(WCHAR) );
+            dst[len_dir] = '\\';
+            memcpy( dst + len_dir + 1, file->name, (file_len + 1) * sizeof(WCHAR) );
+            for (p = dst + len_dir + 1; *p; p++) *p = towlower( *p );
+
+            ret = CopyFileW( src, dst, FALSE );
             free( src );
-            goto done;
-        }
-        lstrcpyW( dst, sxsdir );
-        lstrcatW( dst, name );
-        CreateDirectoryW( dst, NULL );
-
-        lstrcatW( dst, L"\\" );
-        lstrcatW( dst, file->name );
-        for (p = dst; *p; p++) *p = towlower( *p );
-
-        ret = CopyFileW( src, dst, FALSE );
-        free( src );
-        free( dst );
-        if (!ret)
-        {
-            hr = HRESULT_FROM_WIN32( GetLastError() );
-            WARN("failed to copy file 0x%08lx\n", hr);
-            goto done;
+            free( dst );
+            if (!ret)
+            {
+                hr = HRESULT_FROM_WIN32( GetLastError() );
+                WARN("failed to copy file 0x%08lx\n", hr);
+                goto done;
+            }
         }
     }
     hr = S_OK;
 
 done:
+    free( dst_dir );
     free( name );
     return hr;
 }
@@ -617,7 +628,6 @@ static HRESULT WINAPI cache_InstallAssembly(
 
     TRACE("%p, 0x%08lx, %s, %p\n", iface, flags, debugstr_w(path), ref);
 
-    cache_lock( cache );
     init = CoInitialize( NULL );
 
     hr = CoCreateInstance( &CLSID_DOMDocument, NULL, CLSCTX_INPROC_SERVER, &IID_IXMLDOMDocument, (void **)&doc );
@@ -627,15 +637,19 @@ static HRESULT WINAPI cache_InstallAssembly(
     if ((hr = load_manifest( doc, path )) != S_OK) goto done;
     if ((hr = parse_assembly( doc, &assembly )) != S_OK) goto done;
 
+    IXMLDOMDocument_Release( doc );
+    doc = NULL;
+
     /* FIXME: verify name attributes */
 
+    cache_lock( cache );
     hr = install_assembly( path, assembly );
+    cache_unlock( cache );
 
 done:
     free_assembly( assembly );
     if (doc) IXMLDOMDocument_Release( doc );
     if (SUCCEEDED(init)) CoUninitialize();
-    cache_unlock( cache );
     return hr;
 }
 

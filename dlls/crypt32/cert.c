@@ -410,9 +410,16 @@ static BOOL CertContext_GetHashProp(cert_t *cert, DWORD dwPropId,
      pcbData);
     if (ret && pvData)
     {
-        CRYPT_DATA_BLOB blob = { *pcbData, pvData };
+        if (dwPropId == CERT_SHA1_HASH_PROP_ID)
+            ret = cert->base.properties &&
+             ContextPropertyList_SetProperty(cert->base.properties, dwPropId,
+             pvData, *pcbData);
+        else
+        {
+            CRYPT_DATA_BLOB blob = { *pcbData, pvData };
 
-        ret = CertContext_SetProperty(cert, dwPropId, 0, &blob);
+            ret = CertContext_SetProperty(cert, dwPropId, 0, &blob);
+        }
     }
     return ret;
 }
@@ -830,6 +837,12 @@ static BOOL CertContext_SetProperty(cert_t *cert, DWORD dwPropId,
             {
                 ContextPropertyList_RemoveProperty(cert->base.properties, dwPropId);
                 ret = TRUE;
+            }
+            if (ret && dwPropId == CERT_HASH_PROP_ID)
+            {
+                CRYPT_MemStoreInvalidateCertHash(cert->base.store);
+                if (cert->base.linked)
+                    CRYPT_MemStoreInvalidateCertHash(cert->base.linked->store);
             }
             break;
         }
@@ -1938,6 +1951,16 @@ PCCERT_CONTEXT WINAPI CertFindCertificateInStore(HCERTSTORE hCertStore,
         compare = compare_cert_by_md5_hash;
         break;
     case CERT_COMPARE_SHA1_HASH:
+        if (pvPara && ((const CRYPT_HASH_BLOB *)pvPara)->cbData == 20 &&
+            ((const CRYPT_HASH_BLOB *)pvPara)->pbData &&
+            CRYPT_MemStoreFindCertBySha1(hCertStore, ((const CRYPT_HASH_BLOB *)pvPara)->pbData,
+             pPrevCertContext, &ret))
+        {
+            if (!ret)
+                SetLastError(CRYPT_E_NOT_FOUND);
+            TRACE("returning %p\n", ret);
+            return ret;
+        }
         compare = compare_cert_by_sha1_hash;
         break;
     case CERT_COMPARE_NAME:
@@ -1961,6 +1984,17 @@ PCCERT_CONTEXT WINAPI CertFindCertificateInStore(HCERTSTORE hCertStore,
         pvPara = &cert_id;
         /* fall through */
     case CERT_COMPARE_CERT_ID:
+        if (pvPara && ((const CERT_ID *)pvPara)->dwIdChoice == CERT_ID_SHA1_HASH &&
+            ((const CERT_ID *)pvPara)->HashId.cbData == 20 &&
+            ((const CERT_ID *)pvPara)->HashId.pbData &&
+            CRYPT_MemStoreFindCertBySha1(hCertStore, ((const CERT_ID *)pvPara)->HashId.pbData,
+             pPrevCertContext, &ret))
+        {
+            if (!ret)
+                SetLastError(CRYPT_E_NOT_FOUND);
+            TRACE("returning %p\n", ret);
+            return ret;
+        }
         compare = compare_cert_by_cert_id;
         break;
     case CERT_COMPARE_ISSUER_OF:

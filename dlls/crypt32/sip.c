@@ -47,6 +47,8 @@ static void CRYPT_guid2wstr( const GUID *guid, LPWSTR wstr )
     MultiByteToWideChar( CP_ACP, 0, str, -1, wstr, 40 );
 }
 
+static void invalidate_sip_detectors(void);
+
 /***********************************************************************
  *              CRYPT_SIPDeleteFunction
  *
@@ -110,6 +112,8 @@ BOOL WINAPI CryptSIPRemoveProvider(GUID *pgProv)
     CRYPT_SIPREMOVEPROV( L"IsMyFileType2\\" );
 
 #undef CRYPT_SIPREMOVEPROV
+
+    invalidate_sip_detectors();
 
     if (remove_error != ERROR_SUCCESS)
     {
@@ -220,6 +224,8 @@ BOOL WINAPI CryptSIPAddProvider(SIP_ADD_NEWPROVIDER *psNewProv)
 
 end_function:
 
+    invalidate_sip_detectors();
+
     if (r != ERROR_SUCCESS)
     {
         SetLastError(r);
@@ -262,6 +268,166 @@ end:
     return func;
 }
 
+struct sip_detector_entry
+{
+    HMODULE lib;
+    void *func;
+};
+
+struct sip_detector_list
+{
+    LONG ref;
+    DWORD count1;
+    DWORD count2;
+    struct sip_detector_entry *list1;
+    struct sip_detector_entry *list2;
+};
+
+static struct sip_detector_list *cached_detectors;
+static DWORD detectors_gen;
+static struct list providers = { &providers, &providers };
+static CRITICAL_SECTION providers_cs;
+static CRITICAL_SECTION_DEBUG providers_cs_debug =
+{
+    0, 0, &providers_cs,
+    { &providers_cs_debug.ProcessLocksList,
+    &providers_cs_debug.ProcessLocksList },
+    0, 0, { (DWORD_PTR)(__FILE__ ": providers_cs") }
+};
+static CRITICAL_SECTION providers_cs = { &providers_cs_debug, -1, 0, 0, 0, 0 };
+
+static void free_sip_detector_list(struct sip_detector_list *list)
+{
+    DWORD i;
+
+    if (!list) return;
+    for (i = 0; i < list->count1; i++)
+        FreeLibrary(list->list1[i].lib);
+    for (i = 0; i < list->count2; i++)
+        FreeLibrary(list->list2[i].lib);
+    CryptMemFree(list->list1);
+    CryptMemFree(list->list2);
+    CryptMemFree(list);
+}
+
+static void release_sip_detectors(struct sip_detector_list *list)
+{
+    if (list && !InterlockedDecrement(&list->ref))
+        free_sip_detector_list(list);
+}
+
+static void invalidate_sip_detectors(void)
+{
+    struct sip_detector_list *old;
+
+    EnterCriticalSection(&providers_cs);
+    detectors_gen++;
+    old = cached_detectors;
+    cached_detectors = NULL;
+    LeaveCriticalSection(&providers_cs);
+    release_sip_detectors(old);
+}
+
+static void load_sip_detector_subkeys(LPCWSTR key_path, struct sip_detector_entry **out_entries, DWORD *out_count)
+{
+    HKEY key;
+    LONG r;
+    DWORD index = 0, size, count = 0, cap = 0;
+    struct sip_detector_entry *entries = NULL;
+    WCHAR subKeyName[MAX_PATH];
+
+    *out_entries = NULL;
+    *out_count = 0;
+
+    r = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key_path, 0, KEY_READ, &key);
+    if (r != ERROR_SUCCESS)
+        return;
+
+    for (;;)
+    {
+        HKEY subKey;
+
+        size = ARRAY_SIZE(subKeyName);
+        r = RegEnumKeyExW(key, index++, subKeyName, &size, NULL, NULL, NULL, NULL);
+        if (r != ERROR_SUCCESS)
+            break;
+
+        r = RegOpenKeyExW(key, subKeyName, 0, KEY_READ, &subKey);
+        if (r == ERROR_SUCCESS)
+        {
+            HMODULE lib = NULL;
+            void *func = CRYPT_LoadSIPFuncFromKey(subKey, &lib);
+
+            RegCloseKey(subKey);
+            if (func)
+            {
+                if (count == cap)
+                {
+                    DWORD new_cap = cap ? cap * 2 : 8;
+                    struct sip_detector_entry *new_entries = entries ?
+                     CryptMemRealloc(entries, new_cap * sizeof(*new_entries)) :
+                     CryptMemAlloc(new_cap * sizeof(*new_entries));
+                    if (!new_entries)
+                    {
+                        FreeLibrary(lib);
+                        continue;
+                    }
+                    entries = new_entries;
+                    cap = new_cap;
+                }
+                entries[count].lib = lib;
+                entries[count].func = func;
+                count++;
+            }
+        }
+    }
+    RegCloseKey(key);
+    *out_entries = entries;
+    *out_count = count;
+}
+
+static struct sip_detector_list *get_sip_detectors(void)
+{
+    struct sip_detector_list *list;
+    DWORD saved_gen;
+
+    EnterCriticalSection(&providers_cs);
+    if (cached_detectors)
+    {
+        list = cached_detectors;
+        InterlockedIncrement(&list->ref);
+        LeaveCriticalSection(&providers_cs);
+        return list;
+    }
+    saved_gen = detectors_gen;
+    LeaveCriticalSection(&providers_cs);
+
+    if (!(list = CryptMemAlloc(sizeof(*list))))
+        return NULL;
+    list->ref = 1; /* one for caller; cache ref added below if published */
+    load_sip_detector_subkeys(L"Software\\Microsoft\\Cryptography\\OID\\EncodingType 0\\CryptSIPDllIsMyFileType\\",
+     &list->list1, &list->count1);
+    load_sip_detector_subkeys(L"Software\\Microsoft\\Cryptography\\OID\\EncodingType 0\\CryptSIPDllIsMyFileType2\\",
+     &list->list2, &list->count2);
+
+    EnterCriticalSection(&providers_cs);
+    if (cached_detectors)
+    {
+        struct sip_detector_list *existing = cached_detectors;
+        InterlockedIncrement(&existing->ref);
+        LeaveCriticalSection(&providers_cs);
+        free_sip_detector_list(list);
+        return existing;
+    }
+    if (detectors_gen == saved_gen)
+    {
+        list->ref = 2; /* one for cache, one for caller */
+        cached_detectors = list;
+    }
+    LeaveCriticalSection(&providers_cs);
+    return list;
+}
+
 /***********************************************************************
  *             CryptSIPRetrieveSubjectGuid (CRYPT32.@)
  *
@@ -285,7 +451,7 @@ BOOL WINAPI CryptSIPRetrieveSubjectGuid
 {
     HANDLE hFile;
     BOOL   bRet = FALSE;
-    DWORD  count;
+    DWORD  count, i;
     LARGE_INTEGER zero, oldPos;
     /* FIXME, find out if there is a name for this GUID */
     static const GUID unknown = { 0xC689AAB8, 0x8E78, 0x11D0, { 0x8C,0x47,0x00,0xC0,0x4F,0xC2,0x95,0xEE }};
@@ -294,8 +460,7 @@ BOOL WINAPI CryptSIPRetrieveSubjectGuid
     static const WORD dosHdr = IMAGE_DOS_SIGNATURE;
     static const BYTE cabHdr[] = { 'M','S','C','F' };
     BYTE hdr[SIP_MAX_MAGIC_NUMBER];
-    LONG r = ERROR_SUCCESS;
-    HKEY key;
+    struct sip_detector_list *detectors;
 
     TRACE("(%s %p %p)\n", wine_dbgstr_w(FileName), hFileIn, pgSubject);
 
@@ -403,75 +568,22 @@ BOOL WINAPI CryptSIPRetrieveSubjectGuid
         }
     }
 
-    /* Check for supported functions using CryptSIPDllIsMyFileType */
-    r = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Cryptography\\OID\\EncodingType 0\\CryptSIPDllIsMyFileType\\", 0, KEY_READ, &key);
-    if (r == ERROR_SUCCESS)
+    if ((detectors = get_sip_detectors()))
     {
-        DWORD index = 0, size;
-        WCHAR subKeyName[MAX_PATH];
-
-        do {
-            size = ARRAY_SIZE(subKeyName);
-            r = RegEnumKeyExW(key, index++, subKeyName, &size, NULL, NULL,
-             NULL, NULL);
-            if (r == ERROR_SUCCESS)
-            {
-                HKEY subKey;
-
-                r = RegOpenKeyExW(key, subKeyName, 0, KEY_READ, &subKey);
-                if (r == ERROR_SUCCESS)
-                {
-                    HMODULE lib;
-                    pfnIsFileSupported isMy = CRYPT_LoadSIPFuncFromKey(subKey,
-                     &lib);
-
-                    if (isMy)
-                    {
-                        bRet = isMy(hFile, pgSubject);
-                        FreeLibrary(lib);
-                    }
-                    RegCloseKey(subKey);
-                }
-            }
-        } while (!bRet && r == ERROR_SUCCESS);
-        RegCloseKey(key);
-    }
-
-    /* Check for supported functions using CryptSIPDllIsMyFileType2 */
-    if (!bRet)
-    {
-        r = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Cryptography\\OID\\EncodingType 0\\CryptSIPDllIsMyFileType2\\", 0, KEY_READ, &key);
-        if (r == ERROR_SUCCESS)
+        /* Check for supported functions using CryptSIPDllIsMyFileType */
+        for (i = 0; !bRet && i < detectors->count1; i++)
         {
-            DWORD index = 0, size;
-            WCHAR subKeyName[MAX_PATH];
-
-            do {
-                size = ARRAY_SIZE(subKeyName);
-                r = RegEnumKeyExW(key, index++, subKeyName, &size, NULL, NULL,
-                 NULL, NULL);
-                if (r == ERROR_SUCCESS)
-                {
-                    HKEY subKey;
-
-                    r = RegOpenKeyExW(key, subKeyName, 0, KEY_READ, &subKey);
-                    if (r == ERROR_SUCCESS)
-                    {
-                        HMODULE lib;
-                        pfnIsFileSupportedName isMy2 =
-                         CRYPT_LoadSIPFuncFromKey(subKey, &lib);
-
-                        if (isMy2)
-                        {
-                            bRet = isMy2((LPWSTR)FileName, pgSubject);
-                            FreeLibrary(lib);
-                        }
-                        RegCloseKey(subKey);
-                    }
-                }
-            } while (!bRet && r == ERROR_SUCCESS);
-            RegCloseKey(key);
+            pfnIsFileSupported isMy = (pfnIsFileSupported)detectors->list1[i].func;
+            bRet = isMy(hFile, pgSubject);
         }
+
+        /* Check for supported functions using CryptSIPDllIsMyFileType2 */
+        for (i = 0; !bRet && i < detectors->count2; i++)
+        {
+            pfnIsFileSupportedName isMy2 = (pfnIsFileSupportedName)detectors->list2[i].func;
+            bRet = isMy2((LPWSTR)FileName, pgSubject);
+        }
+        release_sip_detectors(detectors);
     }
 
     if (!bRet)
@@ -529,17 +641,6 @@ typedef struct _WINE_SIP_PROVIDER {
     struct list       entry;
 } WINE_SIP_PROVIDER;
 
-static struct list providers = { &providers, &providers };
-static CRITICAL_SECTION providers_cs;
-static CRITICAL_SECTION_DEBUG providers_cs_debug =
-{
-    0, 0, &providers_cs,
-    { &providers_cs_debug.ProcessLocksList,
-    &providers_cs_debug.ProcessLocksList },
-    0, 0, { (DWORD_PTR)(__FILE__ ": providers_cs") }
-};
-static CRITICAL_SECTION providers_cs = { &providers_cs_debug, -1, 0, 0, 0, 0 };
-
 static void CRYPT_CacheSIP(const GUID *pgSubject, SIP_DISPATCH_INFO *info)
 {
     WINE_SIP_PROVIDER *prov = CryptMemAlloc(sizeof(WINE_SIP_PROVIDER));
@@ -580,6 +681,8 @@ void crypt_sip_free(void)
 {
     WINE_SIP_PROVIDER *prov, *next;
 
+    release_sip_detectors(cached_detectors);
+    cached_detectors = NULL;
     LIST_FOR_EACH_ENTRY_SAFE(prov, next, &providers, WINE_SIP_PROVIDER, entry)
     {
         list_remove(&prov->entry);

@@ -108,6 +108,13 @@ static const WINE_CONTEXT_INTERFACE gCTLInterface = {
 };
 const WINE_CONTEXT_INTERFACE *pCTLInterface = &gCTLInterface;
 
+struct memstore_hash_entry
+{
+    BYTE sha1[20];
+    context_t *context;
+    struct memstore_hash_entry *next;
+};
+
 typedef struct _WINE_MEMSTORE
 {
     WINECRYPT_CERTSTORE hdr;
@@ -115,7 +122,214 @@ typedef struct _WINE_MEMSTORE
     struct list certs;
     struct list crls;
     struct list ctls;
+    struct memstore_hash_entry **cert_hash_buckets;
+    DWORD cert_hash_bucket_count;
+    DWORD cert_hash_count;
+    BOOL cert_hash_incomplete;
+    BOOL has_linked_certs;
+    LONG cert_hash_gen;
 } WINE_MEMSTORE;
+
+static LONG memstore_sha1_prop_gen;
+
+static DWORD memstore_sha1_bucket(const BYTE sha1[20], DWORD bucket_count)
+{
+    DWORD h;
+
+    memcpy(&h, sha1, sizeof(h));
+    return h & (bucket_count - 1);
+}
+
+static BOOL memstore_hash_rehash_locked(WINE_MEMSTORE *store, DWORD new_count)
+{
+    struct memstore_hash_entry **new_buckets;
+    DWORD i;
+
+    if (!(new_buckets = CryptMemAlloc(new_count * sizeof(*new_buckets))))
+        return FALSE;
+    memset(new_buckets, 0, new_count * sizeof(*new_buckets));
+
+    for (i = 0; i < store->cert_hash_bucket_count; i++)
+    {
+        struct memstore_hash_entry *entry = store->cert_hash_buckets[i];
+
+        while (entry)
+        {
+            struct memstore_hash_entry *next = entry->next;
+            DWORD idx = memstore_sha1_bucket(entry->sha1, new_count);
+
+            entry->next = new_buckets[idx];
+            new_buckets[idx] = entry;
+            entry = next;
+        }
+    }
+
+    CryptMemFree(store->cert_hash_buckets);
+    store->cert_hash_buckets = new_buckets;
+    store->cert_hash_bucket_count = new_count;
+    return TRUE;
+}
+
+static void memstore_hash_insert_locked(WINE_MEMSTORE *store, context_t *context, const BYTE sha1[20])
+{
+    struct memstore_hash_entry *entry;
+    DWORD idx;
+
+    if (!store->cert_hash_bucket_count || store->cert_hash_count >= store->cert_hash_bucket_count)
+    {
+        DWORD new_count = store->cert_hash_bucket_count ? store->cert_hash_bucket_count * 2 : 64;
+
+        if (!memstore_hash_rehash_locked(store, new_count))
+        {
+            store->cert_hash_incomplete = TRUE;
+            return;
+        }
+    }
+
+    if (!(entry = CryptMemAlloc(sizeof(*entry))))
+    {
+        store->cert_hash_incomplete = TRUE;
+        return;
+    }
+
+    memcpy(entry->sha1, sha1, sizeof(entry->sha1));
+    entry->context = context;
+    idx = memstore_sha1_bucket(sha1, store->cert_hash_bucket_count);
+    entry->next = store->cert_hash_buckets[idx];
+    store->cert_hash_buckets[idx] = entry;
+    store->cert_hash_count++;
+}
+
+static void memstore_hash_remove_locked(WINE_MEMSTORE *store, context_t *context)
+{
+    CONTEXT_PROPERTY_LIST *props;
+    CRYPT_DATA_BLOB blob;
+    DWORD i;
+
+    if (!store->cert_hash_buckets || !store->cert_hash_count)
+        return;
+
+    props = context->linked ? context->linked->properties : context->properties;
+    if (props && ContextPropertyList_FindProperty(props, CERT_HASH_PROP_ID, &blob) &&
+        blob.cbData == 20 && blob.pbData)
+    {
+        DWORD idx = memstore_sha1_bucket(blob.pbData, store->cert_hash_bucket_count);
+        struct memstore_hash_entry **pp = &store->cert_hash_buckets[idx];
+
+        while (*pp)
+        {
+            if ((*pp)->context == context)
+            {
+                struct memstore_hash_entry *victim = *pp;
+                *pp = victim->next;
+                CryptMemFree(victim);
+                store->cert_hash_count--;
+                return;
+            }
+            pp = &(*pp)->next;
+        }
+    }
+
+    for (i = 0; i < store->cert_hash_bucket_count; i++)
+    {
+        struct memstore_hash_entry **pp = &store->cert_hash_buckets[i];
+
+        while (*pp)
+        {
+            if ((*pp)->context == context)
+            {
+                struct memstore_hash_entry *victim = *pp;
+                *pp = victim->next;
+                CryptMemFree(victim);
+                store->cert_hash_count--;
+                return;
+            }
+            pp = &(*pp)->next;
+        }
+    }
+}
+
+static void memstore_hash_free(WINE_MEMSTORE *store)
+{
+    DWORD i;
+
+    if (!store->cert_hash_buckets)
+        return;
+
+    for (i = 0; i < store->cert_hash_bucket_count; i++)
+    {
+        struct memstore_hash_entry *entry = store->cert_hash_buckets[i];
+
+        while (entry)
+        {
+            struct memstore_hash_entry *next = entry->next;
+            CryptMemFree(entry);
+            entry = next;
+        }
+    }
+    CryptMemFree(store->cert_hash_buckets);
+    store->cert_hash_buckets = NULL;
+    store->cert_hash_bucket_count = 0;
+    store->cert_hash_count = 0;
+}
+
+void CRYPT_MemStoreInvalidateCertHash(WINECRYPT_CERTSTORE *store)
+{
+    InterlockedIncrement(&memstore_sha1_prop_gen);
+    if (store && store->dwMagic == WINE_CRYPTCERTSTORE_MAGIC && store->type == StoreTypeMem)
+    {
+        WINE_MEMSTORE *ms = (WINE_MEMSTORE *)store;
+        EnterCriticalSection(&ms->cs);
+        ms->cert_hash_incomplete = TRUE;
+        LeaveCriticalSection(&ms->cs);
+    }
+}
+
+BOOL CRYPT_MemStoreFindCertBySha1(HCERTSTORE hstore, const BYTE sha1[20],
+ PCCERT_CONTEXT prev, PCCERT_CONTEXT *out)
+{
+    WINECRYPT_CERTSTORE *cs = hstore;
+    WINE_MEMSTORE *ms;
+    context_t *found = NULL;
+
+    if (prev || !cs || cs->dwMagic != WINE_CRYPTCERTSTORE_MAGIC || cs->type != StoreTypeMem)
+        return FALSE;
+
+    ms = (WINE_MEMSTORE *)cs;
+    EnterCriticalSection(&ms->cs);
+    if (ms->cert_hash_incomplete ||
+        (ms->has_linked_certs && ms->cert_hash_gen != InterlockedCompareExchange(&memstore_sha1_prop_gen, 0, 0)))
+    {
+        LeaveCriticalSection(&ms->cs);
+        return FALSE;
+    }
+
+    if (ms->cert_hash_buckets && ms->cert_hash_bucket_count)
+    {
+        DWORD idx = memstore_sha1_bucket(sha1, ms->cert_hash_bucket_count);
+        struct memstore_hash_entry *entry;
+
+        for (entry = ms->cert_hash_buckets[idx]; entry; entry = entry->next)
+        {
+            if (!entry->context->deleted_from_store && !memcmp(entry->sha1, sha1, 20))
+            {
+                if (found)
+                {
+                    /* Multiple certs share this SHA-1; fall back to store list order. */
+                    LeaveCriticalSection(&ms->cs);
+                    return FALSE;
+                }
+                found = entry->context;
+            }
+        }
+        if (found)
+            Context_AddRef(found);
+    }
+    LeaveCriticalSection(&ms->cs);
+
+    *out = found ? (PCCERT_CONTEXT)context_ptr(found) : NULL;
+    return TRUE;
+}
 
 void CRYPT_InitStore(WINECRYPT_CERTSTORE *store, DWORD dwFlags, CertStoreType type, const store_vtbl_t *vtbl)
 {
@@ -186,21 +400,65 @@ static void memstore_free_context(context_t *context)
 }
 
 static BOOL MemStore_addContext(WINE_MEMSTORE *store, struct list *list, context_t *orig_context,
- context_t *existing, context_t **ret_context, BOOL use_link)
+ context_t *existing, context_t **ret_context, BOOL use_link, BOOL is_cert)
 {
     context_t *context;
+    BYTE sha1[20];
+    BOOL have_sha1 = FALSE;
+    LONG link_gen = 0;
 
     context = orig_context->vtbl->clone(orig_context, &store->hdr, use_link);
     if (!context)
         return FALSE;
+
+    if (is_cert)
+    {
+        PCCERT_CONTEXT cert = (PCCERT_CONTEXT)context_ptr(context);
+        CONTEXT_PROPERTY_LIST *props = context->linked ? context->linked->properties : context->properties;
+        CRYPT_DATA_BLOB blob;
+        DWORD size = sizeof(sha1);
+
+        if (use_link || context->linked)
+            link_gen = InterlockedCompareExchange(&memstore_sha1_prop_gen, 0, 0);
+        if (props && ContextPropertyList_FindProperty(props, CERT_HASH_PROP_ID, &blob) &&
+            blob.cbData == sizeof(sha1) && blob.pbData)
+        {
+            memcpy(sha1, blob.pbData, sizeof(sha1));
+            have_sha1 = TRUE;
+        }
+        else if (cert && cert->pbCertEncoded)
+        {
+            have_sha1 = CryptHashCertificate(0, CALG_SHA1, 0, cert->pbCertEncoded,
+             cert->cbCertEncoded, sha1, &size) && size == sizeof(sha1);
+        }
+    }
 
     TRACE("adding %p\n", context);
     EnterCriticalSection(&store->cs);
     if (existing) {
         list_add_before(&existing->u.entry, &context->u.entry);
         existing->deleted_from_store = TRUE;
+        if (is_cert)
+            memstore_hash_remove_locked(store, existing);
     }else {
         list_add_head(list, &context->u.entry);
+    }
+    if (is_cert)
+    {
+        if (use_link || context->linked)
+        {
+            if (!store->has_linked_certs)
+            {
+                store->has_linked_certs = TRUE;
+                store->cert_hash_gen = link_gen;
+            }
+            else if (store->cert_hash_gen != link_gen)
+                store->cert_hash_incomplete = TRUE;
+        }
+        if (have_sha1)
+            memstore_hash_insert_locked(store, context, sha1);
+        else
+            store->cert_hash_incomplete = TRUE;
     }
     LeaveCriticalSection(&store->cs);
 
@@ -244,12 +502,14 @@ static context_t *MemStore_enumContext(WINE_MEMSTORE *store, struct list *list, 
     return ret;
 }
 
-static BOOL MemStore_deleteContext(WINE_MEMSTORE *store, context_t *context)
+static BOOL MemStore_deleteContext(WINE_MEMSTORE *store, context_t *context, BOOL is_cert)
 {
     EnterCriticalSection(&store->cs);
     if (!context->deleted_from_store)
     {
         context->deleted_from_store = TRUE;
+        if (is_cert)
+            memstore_hash_remove_locked(store, context);
         if (!context->ref)
             memstore_free_context(context);
     }
@@ -281,7 +541,7 @@ static BOOL MemStore_addCert(WINECRYPT_CERTSTORE *store, context_t *cert,
     WINE_MEMSTORE *ms = (WINE_MEMSTORE *)store;
 
     TRACE("(%p, %p, %p, %p)\n", store, cert, toReplace, ppStoreContext);
-    return MemStore_addContext(ms, &ms->certs, cert, toReplace, ppStoreContext, use_link);
+    return MemStore_addContext(ms, &ms->certs, cert, toReplace, ppStoreContext, use_link, TRUE);
 }
 
 static context_t *MemStore_enumCert(WINECRYPT_CERTSTORE *store, context_t *prev)
@@ -299,7 +559,7 @@ static BOOL MemStore_deleteCert(WINECRYPT_CERTSTORE *store, context_t *context)
 
     TRACE("(%p, %p)\n", store, context);
 
-    return MemStore_deleteContext(ms, context);
+    return MemStore_deleteContext(ms, context, TRUE);
 }
 
 static BOOL MemStore_addCRL(WINECRYPT_CERTSTORE *store, context_t *crl,
@@ -309,7 +569,7 @@ static BOOL MemStore_addCRL(WINECRYPT_CERTSTORE *store, context_t *crl,
 
     TRACE("(%p, %p, %p, %p)\n", store, crl, toReplace, ppStoreContext);
 
-    return MemStore_addContext(ms, &ms->crls, crl, toReplace, ppStoreContext, use_link);
+    return MemStore_addContext(ms, &ms->crls, crl, toReplace, ppStoreContext, use_link, FALSE);
 }
 
 static context_t *MemStore_enumCRL(WINECRYPT_CERTSTORE *store, context_t *prev)
@@ -327,7 +587,7 @@ static BOOL MemStore_deleteCRL(WINECRYPT_CERTSTORE *store, context_t *context)
 
     TRACE("(%p, %p)\n", store, context);
 
-    return MemStore_deleteContext(ms, context);
+    return MemStore_deleteContext(ms, context, FALSE);
 }
 
 static BOOL MemStore_addCTL(WINECRYPT_CERTSTORE *store, context_t *ctl,
@@ -337,7 +597,7 @@ static BOOL MemStore_addCTL(WINECRYPT_CERTSTORE *store, context_t *ctl,
 
     TRACE("(%p, %p, %p, %p)\n", store, ctl, toReplace, ppStoreContext);
 
-    return MemStore_addContext(ms, &ms->ctls, ctl, toReplace, ppStoreContext, use_link);
+    return MemStore_addContext(ms, &ms->ctls, ctl, toReplace, ppStoreContext, use_link, FALSE);
 }
 
 static context_t *MemStore_enumCTL(WINECRYPT_CERTSTORE *store, context_t *prev)
@@ -355,7 +615,7 @@ static BOOL MemStore_deleteCTL(WINECRYPT_CERTSTORE *store, context_t *context)
 
     TRACE("(%p, %p)\n", store, context);
 
-    return MemStore_deleteContext(ms, context);
+    return MemStore_deleteContext(ms, context, FALSE);
 }
 
 static void MemStore_addref(WINECRYPT_CERTSTORE *store)
@@ -377,6 +637,7 @@ static DWORD MemStore_release(WINECRYPT_CERTSTORE *cert_store, DWORD flags)
     if(ref && !(flags & CERT_CLOSE_STORE_FORCE_FLAG))
         return (flags & CERT_CLOSE_STORE_CHECK_FLAG) ? CRYPT_E_PENDING_CLOSE : ERROR_SUCCESS;
 
+    memstore_hash_free(store);
     free_contexts(&store->certs);
     free_contexts(&store->crls);
     free_contexts(&store->ctls);
