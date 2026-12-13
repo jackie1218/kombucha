@@ -1,160 +1,160 @@
-@ stub JsProjectWinRTNamespace
-@ stub JsSetProjectionEnqueueCallback
-@ stub CreateChakraEngine
-@ stub DumpDiagInfo
-@ stub JsDiscardBackgroundParse
-@ stub JsInitializeJITServer
-@ stub JsQueueBackgroundParse
-@ stub MemProtectHeapAddRootSection
-@ stub MemProtectHeapCollect
-@ stub MemProtectHeapCreate
-@ stub MemProtectHeapDestroy
-@ stub MemProtectHeapDisableCollection
-@ stub MemProtectHeapIsValidObject
-@ stub MemProtectHeapMemSize
-@ stub MemProtectHeapNotifyCurrentThreadDetach
-@ stub MemProtectHeapProtectCurrentThread
-@ stub MemProtectHeapRemoveRootSection
-@ stub MemProtectHeapReportHeapSize
-@ stub MemProtectHeapRootAlloc
-@ stub MemProtectHeapRootAllocLeaf
-@ stub MemProtectHeapRootRealloc
-@ stub MemProtectHeapRootReallocLeaf
-@ stub MemProtectHeapSynchronizeWithCollector
-@ stub MemProtectHeapUnprotectCurrentThread
-@ stub MemProtectHeapUnrootAndZero
-@ stub RecyclerNativeHeapAddExternalMemoryUsage
-@ stub RecyclerNativeHeapAllocLeaf
-@ stub RecyclerNativeHeapAllocLeafFinalized
-@ stub RecyclerNativeHeapAllocTraced
-@ stub RecyclerNativeHeapAllocTracedFinalized
-@ stub RecyclerNativeHeapCollectGarbageInThread
-@ stub RecyclerNativeHeapCreateWeakReference
-@ stub RecyclerNativeHeapGetRealAddressFromInterior
-@ stub RecyclerNativeHeapGetStrongReference
-@ stub RecyclerNativeHeapHasWeakReferenceCleanupOccurred
-@ stub RecyclerNativeHeapRootAddRef
-@ stub RecyclerNativeHeapRootRelease
+@ stdcall JsProjectWinRTNamespace(wstr)
+@ stdcall JsSetProjectionEnqueueCallback(ptr ptr)
+@ stdcall CreateChakraEngine()
+@ stdcall DumpDiagInfo(ptr ptr ptr long)
+@ stdcall JsDiscardBackgroundParse(long ptr)
+@ stdcall JsInitializeJITServer(ptr ptr ptr)
+@ stdcall JsQueueBackgroundParse(ptr ptr)
+@ stdcall MemProtectHeapAddRootSection(ptr ptr)
+@ stdcall MemProtectHeapCollect(ptr long)
+@ stdcall MemProtectHeapCreate(ptr ptr)
+@ stdcall MemProtectHeapDestroy(ptr)
+@ stdcall MemProtectHeapDisableCollection(ptr)
+@ stdcall MemProtectHeapIsValidObject(ptr ptr)
+@ stdcall MemProtectHeapMemSize(ptr ptr ptr)
+@ stdcall MemProtectHeapNotifyCurrentThreadDetach(ptr)
+@ stdcall MemProtectHeapProtectCurrentThread(ptr ptr long)
+@ stdcall MemProtectHeapRemoveRootSection(ptr ptr)
+@ stdcall MemProtectHeapReportHeapSize(ptr)
+@ stdcall MemProtectHeapRootAlloc(ptr long)
+@ stdcall MemProtectHeapRootAllocLeaf(ptr long)
+@ stdcall MemProtectHeapRootRealloc(ptr ptr long)
+@ stdcall MemProtectHeapRootReallocLeaf(ptr ptr long)
+@ stdcall MemProtectHeapSynchronizeWithCollector(ptr)
+@ stdcall MemProtectHeapUnprotectCurrentThread(ptr)
+@ stdcall MemProtectHeapUnrootAndZero(ptr ptr)
+@ stdcall RecyclerNativeHeapAddExternalMemoryUsage(ptr long)
+@ stdcall RecyclerNativeHeapAllocLeaf(ptr long)
+@ stdcall RecyclerNativeHeapAllocLeafFinalized(ptr long)
+@ stdcall RecyclerNativeHeapAllocTraced(ptr long)
+@ stdcall RecyclerNativeHeapAllocTracedFinalized(ptr long)
+@ stdcall RecyclerNativeHeapCollectGarbageInThread(ptr long)
+@ stdcall RecyclerNativeHeapCreateWeakReference(ptr ptr ptr)
+@ stdcall RecyclerNativeHeapGetRealAddressFromInterior(ptr ptr)
+@ stdcall RecyclerNativeHeapGetStrongReference(ptr ptr)
+@ stdcall RecyclerNativeHeapHasWeakReferenceCleanupOccurred(ptr ptr)
+@ stdcall RecyclerNativeHeapRootAddRef(ptr ptr ptr)
+@ stdcall RecyclerNativeHeapRootRelease(ptr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub JsAddRef
-@ stub JsBoolToBoolean
-@ stub JsBooleanToBool
-@ stub JsCallFunction
-@ stub JsCollectGarbage
-@ stub JsConstructObject
-@ stub JsConvertValueToBoolean
-@ stub JsConvertValueToNumber
-@ stub JsConvertValueToObject
-@ stub JsConvertValueToString
-@ stub JsCreateArray
-@ stub JsCreateArrayBuffer
-@ stub JsCreateContext
-@ stub JsCreateDataView
-@ stub JsCreateError
-@ stub JsCreateExternalArrayBuffer
-@ stub JsCreateExternalObject
-@ stub JsCreateFunction
-@ stub JsCreateNamedFunction
-@ stub JsCreateObject
-@ stub JsCreateRangeError
-@ stub JsCreateReferenceError
-@ stub JsCreateRuntime
-@ stub JsCreateSymbol
-@ stub JsCreateSyntaxError
-@ stub JsCreateThreadService
-@ stub JsCreateTypeError
-@ stub JsCreateTypedArray
-@ stub JsCreateURIError
-@ stub JsDefineProperty
-@ stub JsDeleteIndexedProperty
-@ stub JsDeleteProperty
-@ stub JsDisableRuntimeExecution
-@ stub JsDisposeRuntime
-@ stub JsDoubleToNumber
-@ stub JsEnableRuntimeExecution
-@ stub JsEnumerateHeap
-@ stub JsEquals
-@ stub JsGetAndClearException
-@ stub JsGetArrayBufferStorage
-@ stub JsGetContextData
-@ stub JsGetContextOfObject
-@ stub JsGetCurrentContext
-@ stub JsGetDataViewStorage
-@ stub JsGetExtensionAllowed
-@ stub JsGetExternalData
-@ stub JsGetFalseValue
-@ stub JsGetGlobalObject
-@ stub JsGetIndexedPropertiesExternalData
-@ stub JsGetIndexedProperty
-@ stub JsGetNullValue
-@ stub JsGetOwnPropertyDescriptor
-@ stub JsGetOwnPropertyNames
-@ stub JsGetOwnPropertySymbols
-@ stub JsGetProperty
-@ stub JsGetPropertyIdFromName
-@ stub JsGetPropertyIdFromSymbol
-@ stub JsGetPropertyIdType
-@ stub JsGetPropertyNameFromId
-@ stub JsGetPrototype
-@ stub JsGetRuntime
-@ stub JsGetRuntimeMemoryLimit
-@ stub JsGetRuntimeMemoryUsage
-@ stub JsGetStringLength
-@ stub JsGetSymbolFromPropertyId
-@ stub JsGetTrueValue
-@ stub JsGetTypedArrayInfo
-@ stub JsGetTypedArrayStorage
-@ stub JsGetUndefinedValue
-@ stub JsGetValueType
-@ stub JsHasException
-@ stub JsHasExternalData
-@ stub JsHasIndexedPropertiesExternalData
-@ stub JsHasIndexedProperty
-@ stub JsHasProperty
-@ stub JsIdle
-@ stub JsInspectableToObject
-@ stub JsInstanceOf
-@ stub JsIntToNumber
-@ stub JsIsEnumeratingHeap
-@ stub JsIsRuntimeExecutionDisabled
-@ stub JsNumberToDouble
-@ stub JsNumberToInt
-@ stub JsObjectToInspectable
-@ stub JsParseScript
-@ stub JsParseScriptWithAttributes
-@ stub JsParseSerializedScript
-@ stub JsParseSerializedScriptWithCallback
-@ stub JsPointerToString
-@ stub JsPreventExtension
-@ stub JsRelease
-@ stub JsRunScript
-@ stub JsRunSerializedScript
-@ stub JsRunSerializedScriptWithCallback
-@ stub JsSerializeScript
-@ stub JsSetContextData
-@ stub JsSetCurrentContext
-@ stub JsSetException
-@ stub JsSetExternalData
-@ stub JsSetIndexedPropertiesToExternalData
-@ stub JsSetIndexedProperty
-@ stub JsSetObjectBeforeCollectCallback
-@ stub JsSetPromiseContinuationCallback
-@ stub JsSetProperty
-@ stub JsSetPrototype
-@ stub JsSetRuntimeBeforeCollectCallback
-@ stub JsSetRuntimeMemoryAllocationCallback
-@ stub JsSetRuntimeMemoryLimit
-@ stub JsStartDebugging
-@ stub JsStartProfiling
-@ stub JsStopProfiling
-@ stub JsStrictEquals
-@ stub JsStringToPointer
-@ stub JsValueToVariant
-@ stub JsVarAddRef
-@ stub JsVarRelease
-@ stub JsVarToExtension
-@ stub JsVarToScriptDirect
-@ stub JsVariantToValue
+@ stdcall JsAddRef(ptr ptr)
+@ stdcall JsBoolToBoolean(long ptr)
+@ stdcall JsBooleanToBool(ptr ptr)
+@ stdcall JsCallFunction(ptr ptr long ptr)
+@ stdcall JsCollectGarbage(ptr)
+@ stdcall JsConstructObject(ptr ptr long ptr)
+@ stdcall JsConvertValueToBoolean(ptr ptr)
+@ stdcall JsConvertValueToNumber(ptr ptr)
+@ stdcall JsConvertValueToObject(ptr ptr)
+@ stdcall JsConvertValueToString(ptr ptr)
+@ stdcall JsCreateArray(long ptr)
+@ stdcall JsCreateArrayBuffer(long ptr)
+@ stdcall JsCreateContext(ptr ptr)
+@ stdcall JsCreateDataView(ptr long long ptr)
+@ stdcall JsCreateError(ptr ptr)
+@ stdcall JsCreateExternalArrayBuffer(ptr long ptr ptr ptr)
+@ stdcall JsCreateExternalObject(ptr ptr ptr)
+@ stdcall JsCreateFunction(ptr ptr ptr)
+@ stdcall JsCreateNamedFunction(ptr ptr ptr ptr)
+@ stdcall JsCreateObject(ptr)
+@ stdcall JsCreateRangeError(ptr ptr)
+@ stdcall JsCreateReferenceError(ptr ptr)
+@ stdcall JsCreateRuntime(long ptr ptr)
+@ stdcall JsCreateSymbol(ptr ptr)
+@ stdcall JsCreateSyntaxError(ptr ptr)
+@ stdcall JsCreateThreadService(ptr ptr)
+@ stdcall JsCreateTypeError(ptr ptr)
+@ stdcall JsCreateTypedArray(long ptr long long ptr)
+@ stdcall JsCreateURIError(ptr ptr)
+@ stdcall JsDefineProperty(ptr ptr ptr ptr)
+@ stdcall JsDeleteIndexedProperty(ptr ptr)
+@ stdcall JsDeleteProperty(ptr ptr long ptr)
+@ stdcall JsDisableRuntimeExecution(ptr)
+@ stdcall JsDisposeRuntime(ptr)
+@ stdcall JsDoubleToNumber(double ptr)
+@ stdcall JsEnableRuntimeExecution(ptr)
+@ stdcall JsEnumerateHeap(ptr)
+@ stdcall JsEquals(ptr ptr ptr)
+@ stdcall JsGetAndClearException(ptr)
+@ stdcall JsGetArrayBufferStorage(ptr ptr ptr)
+@ stdcall JsGetContextData(ptr ptr)
+@ stdcall JsGetContextOfObject(ptr ptr)
+@ stdcall JsGetCurrentContext(ptr)
+@ stdcall JsGetDataViewStorage(ptr ptr ptr)
+@ stdcall JsGetExtensionAllowed(ptr ptr)
+@ stdcall JsGetExternalData(ptr ptr)
+@ stdcall JsGetFalseValue(ptr)
+@ stdcall JsGetGlobalObject(ptr)
+@ stdcall JsGetIndexedPropertiesExternalData(ptr ptr ptr ptr)
+@ stdcall JsGetIndexedProperty(ptr ptr ptr)
+@ stdcall JsGetNullValue(ptr)
+@ stdcall JsGetOwnPropertyDescriptor(ptr ptr ptr)
+@ stdcall JsGetOwnPropertyNames(ptr ptr)
+@ stdcall JsGetOwnPropertySymbols(ptr ptr)
+@ stdcall JsGetProperty(ptr ptr ptr)
+@ stdcall JsGetPropertyIdFromName(wstr ptr)
+@ stdcall JsGetPropertyIdFromSymbol(ptr ptr)
+@ stdcall JsGetPropertyIdType(ptr ptr)
+@ stdcall JsGetPropertyNameFromId(ptr ptr)
+@ stdcall JsGetPrototype(ptr ptr)
+@ stdcall JsGetRuntime(ptr ptr)
+@ stdcall JsGetRuntimeMemoryLimit(ptr ptr)
+@ stdcall JsGetRuntimeMemoryUsage(ptr ptr)
+@ stdcall JsGetStringLength(ptr ptr)
+@ stdcall JsGetSymbolFromPropertyId(ptr ptr)
+@ stdcall JsGetTrueValue(ptr)
+@ stdcall JsGetTypedArrayInfo(ptr ptr ptr ptr ptr)
+@ stdcall JsGetTypedArrayStorage(ptr ptr ptr ptr ptr)
+@ stdcall JsGetUndefinedValue(ptr)
+@ stdcall JsGetValueType(ptr ptr)
+@ stdcall JsHasException(ptr)
+@ stdcall JsHasExternalData(ptr ptr)
+@ stdcall JsHasIndexedPropertiesExternalData(ptr ptr)
+@ stdcall JsHasIndexedProperty(ptr ptr ptr)
+@ stdcall JsHasProperty(ptr ptr ptr)
+@ stdcall JsIdle(ptr)
+@ stdcall JsInspectableToObject(ptr ptr)
+@ stdcall JsInstanceOf(ptr ptr ptr)
+@ stdcall JsIntToNumber(long ptr)
+@ stdcall JsIsEnumeratingHeap(ptr)
+@ stdcall JsIsRuntimeExecutionDisabled(ptr ptr)
+@ stdcall JsNumberToDouble(ptr ptr)
+@ stdcall JsNumberToInt(ptr ptr)
+@ stdcall JsObjectToInspectable(ptr ptr)
+@ stdcall JsParseScript(wstr long wstr ptr)
+@ stdcall JsParseScriptWithAttributes(wstr long wstr long ptr)
+@ stdcall JsParseSerializedScript(wstr ptr long wstr ptr)
+@ stdcall JsParseSerializedScriptWithCallback(ptr ptr ptr long wstr ptr)
+@ stdcall JsPointerToString(wstr long ptr)
+@ stdcall JsPreventExtension(ptr)
+@ stdcall JsRelease(ptr ptr)
+@ stdcall JsRunScript(wstr long wstr ptr)
+@ stdcall JsRunSerializedScript(wstr ptr long wstr ptr)
+@ stdcall JsRunSerializedScriptWithCallback(ptr ptr ptr long wstr ptr)
+@ stdcall JsSerializeScript(wstr ptr ptr)
+@ stdcall JsSetContextData(ptr ptr)
+@ stdcall JsSetCurrentContext(ptr)
+@ stdcall JsSetException(ptr)
+@ stdcall JsSetExternalData(ptr ptr)
+@ stdcall JsSetIndexedPropertiesToExternalData(ptr ptr long long)
+@ stdcall JsSetIndexedProperty(ptr ptr ptr)
+@ stdcall JsSetObjectBeforeCollectCallback(ptr ptr ptr)
+@ stdcall JsSetPromiseContinuationCallback(ptr ptr)
+@ stdcall JsSetProperty(ptr ptr ptr long)
+@ stdcall JsSetPrototype(ptr ptr)
+@ stdcall JsSetRuntimeBeforeCollectCallback(ptr ptr ptr)
+@ stdcall JsSetRuntimeMemoryAllocationCallback(ptr ptr ptr)
+@ stdcall JsSetRuntimeMemoryLimit(ptr long)
+@ stdcall JsStartDebugging()
+@ stdcall JsStartProfiling(ptr long long)
+@ stdcall JsStopProfiling(long)
+@ stdcall JsStrictEquals(ptr ptr ptr)
+@ stdcall JsStringToPointer(ptr ptr ptr)
+@ stdcall JsValueToVariant(ptr ptr)
+@ stdcall JsVarAddRef(ptr)
+@ stdcall JsVarRelease(ptr)
+@ stdcall JsVarToExtension(ptr ptr)
+@ stdcall JsVarToScriptDirect(ptr ptr)
+@ stdcall JsVariantToValue(ptr ptr)
