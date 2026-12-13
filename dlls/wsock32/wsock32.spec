@@ -21,6 +21,7 @@
  21 stdcall setsockopt(long long long ptr long) WS1_setsockopt
  22 stdcall shutdown(long long) ws2_32.shutdown
  23 stdcall socket(long long long) ws2_32.socket
+ 24 stdcall MigrateWinsockConfiguration(ptr long long) mswsock.MigrateWinsockConfiguration
  51 stdcall gethostbyaddr(ptr long long) ws2_32.gethostbyaddr
  52 stdcall gethostbyname(str) ws2_32.gethostbyname
  53 stdcall getprotobyname(str) ws2_32.getprotobyname
@@ -49,15 +50,15 @@
 
 # applications *should* 'degrade gracefully if these are not present
 # ... as it is, they don't
-#1000 stub WSApSetPostRoutine
+1000 stdcall WSApSetPostRoutine(ptr) ws2_32.WSApSetPostRoutine
 1001 stdcall WsControl(long long ptr ptr ptr ptr)
 1100 stdcall inet_network(str) WSOCK32_inet_network
 1101 stdcall getnetbyname(str) WSOCK32_getnetbyname
-#1102 stub rcmd
-#1103 stub rexec
-#1104 stub rresvport
-#1105 stub sethostname
-#1106 stub dn_expand
+1102 stdcall rcmd(ptr long str str str ptr) mswsock.rcmd
+1103 stdcall rexec(ptr long str str str ptr) mswsock.rexec
+1104 stdcall rresvport(ptr) mswsock.rresvport
+1105 stdcall sethostname(str long) mswsock.sethostname
+1106 stdcall dn_expand(ptr ptr ptr ptr long) mswsock.dn_expand
 1107 stdcall WSARecvEx(long ptr long ptr)
 1108 stdcall s_perror(str)
 1109 stdcall GetAddressByNameA(long ptr str ptr long ptr ptr ptr ptr ptr)
@@ -66,13 +67,13 @@
 1112 stdcall EnumProtocolsW(ptr ptr ptr)
 1113 stdcall GetTypeByNameA(str ptr)
 1114 stdcall GetTypeByNameW(wstr ptr)
-#1115 stub GetNameByTypeA
-#1116 stub GetNameByTypeW
+1115 stdcall GetNameByTypeA(ptr ptr long) mswsock.GetNameByTypeA
+1116 stdcall GetNameByTypeW(ptr ptr long) mswsock.GetNameByTypeW
 1117 stdcall SetServiceA(long long long ptr ptr ptr)
 1118 stdcall SetServiceW(long long long ptr ptr ptr)
 1119 stdcall GetServiceA(long ptr ptr long ptr ptr ptr)
 1120 stdcall GetServiceW(long ptr ptr long ptr ptr ptr)
-#1130 stub NPLoadNameSpaces
+1130 stdcall NPLoadNameSpaces(ptr ptr ptr) mswsock.NPLoadNameSpaces
 1140 stdcall TransmitFile(long ptr long long ptr long) mswsock.TransmitFile
 1141 stdcall AcceptEx(long long ptr long long long ptr ptr) mswsock.AcceptEx
 1142 stdcall GetAcceptExSockaddrs(ptr long long long ptr ptr ptr ptr) mswsock.GetAcceptExSockaddrs
