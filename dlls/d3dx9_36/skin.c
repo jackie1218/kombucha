@@ -609,3 +609,30 @@ HRESULT WINAPI D3DXCreateSkinInfoFVF(DWORD vertex_count, DWORD fvf, DWORD bone_c
 
     return D3DXCreateSkinInfo(vertex_count, declaration, bone_count, skin_info);
 }
+
+HRESULT WINAPI D3DXCreateSkinInfoFromBlendedMesh(ID3DXBaseMesh *mesh, DWORD bone_count,
+        const D3DXBONECOMBINATION *bone_combination_table, ID3DXSkinInfo **skin_info)
+{
+    D3DVERTEXELEMENT9 declaration[MAX_FVF_DECL_SIZE];
+    ID3DXSkinInfo *skin;
+    DWORD vertex_count;
+    HRESULT hr;
+
+    TRACE("mesh %p, bone_count %lu, bone_combination_table %p, skin_info %p.\n",
+            mesh, bone_count, bone_combination_table, skin_info);
+
+    if (!mesh || !skin_info)
+        return D3DERR_INVALIDCALL;
+
+    *skin_info = NULL;
+
+    if (FAILED(hr = mesh->lpVtbl->GetDeclaration(mesh, declaration)))
+        return hr;
+
+    vertex_count = mesh->lpVtbl->GetNumVertices(mesh);
+    if (FAILED(hr = D3DXCreateSkinInfo(vertex_count, declaration, bone_count, &skin)))
+        return hr;
+
+    *skin_info = skin;
+    return D3D_OK;
+}

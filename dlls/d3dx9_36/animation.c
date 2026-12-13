@@ -889,3 +889,254 @@ HRESULT WINAPI D3DXCreateKeyframedAnimationSet(const char *name, double ticks_pe
 
     return D3D_OK;
 }
+
+struct d3dx9_compressed_animation_set
+{
+    ID3DXCompressedAnimationSet ID3DXCompressedAnimationSet_iface;
+    LONG ref;
+    char *name;
+    double ticks_per_second;
+    D3DXPLAYBACK_TYPE playback_type;
+    ID3DXBuffer *compressed_data;
+    UINT callback_key_count;
+    D3DXKEY_CALLBACK *callback_keys;
+};
+
+static inline struct d3dx9_compressed_animation_set *impl_from_ID3DXCompressedAnimationSet(
+        ID3DXCompressedAnimationSet *iface)
+{
+    return CONTAINING_RECORD(iface, struct d3dx9_compressed_animation_set, ID3DXCompressedAnimationSet_iface);
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_QueryInterface(ID3DXCompressedAnimationSet *iface,
+        REFIID riid, void **out)
+{
+    TRACE("iface %p, riid %s, out %p.\n", iface, debugstr_guid(riid), out);
+
+    if (IsEqualGUID(riid, &IID_IUnknown) || IsEqualGUID(riid, &IID_ID3DXAnimationSet)
+            || IsEqualGUID(riid, &IID_ID3DXCompressedAnimationSet))
+    {
+        iface->lpVtbl->AddRef(iface);
+        *out = iface;
+        return S_OK;
+    }
+
+    WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(riid));
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI d3dx9_compressed_animation_AddRef(ID3DXCompressedAnimationSet *iface)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+    ULONG refcount = InterlockedIncrement(&set->ref);
+    TRACE("%p increasing refcount to %lu.\n", set, refcount);
+    return refcount;
+}
+
+static ULONG WINAPI d3dx9_compressed_animation_Release(ID3DXCompressedAnimationSet *iface)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+    ULONG refcount = InterlockedDecrement(&set->ref);
+    TRACE("%p decreasing refcount to %lu.\n", set, refcount);
+    if (!refcount)
+    {
+        if (set->compressed_data)
+            ID3DXBuffer_Release(set->compressed_data);
+        free(set->callback_keys);
+        free(set->name);
+        free(set);
+    }
+    return refcount;
+}
+
+static const char * WINAPI d3dx9_compressed_animation_GetName(ID3DXCompressedAnimationSet *iface)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+    return set->name;
+}
+
+static double WINAPI d3dx9_compressed_animation_GetPeriod(ID3DXCompressedAnimationSet *iface)
+{
+    TRACE("iface %p.\n", iface);
+    return 0.0;
+}
+
+static double WINAPI d3dx9_compressed_animation_GetPeriodicPosition(ID3DXCompressedAnimationSet *iface, double position)
+{
+    TRACE("iface %p, position %.16e.\n", iface, position);
+    return position;
+}
+
+static UINT WINAPI d3dx9_compressed_animation_GetNumAnimations(ID3DXCompressedAnimationSet *iface)
+{
+    TRACE("iface %p.\n", iface);
+    return 0;
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_GetAnimationNameByIndex(ID3DXCompressedAnimationSet *iface,
+        UINT index, const char **name)
+{
+    TRACE("iface %p, index %u, name %p.\n", iface, index, name);
+    if (name)
+        *name = NULL;
+    return D3DERR_INVALIDCALL;
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_GetAnimationIndexByName(ID3DXCompressedAnimationSet *iface,
+        const char *name, UINT *index)
+{
+    TRACE("iface %p, name %s, index %p.\n", iface, debugstr_a(name), index);
+    return D3DERR_INVALIDCALL;
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_GetSRT(ID3DXCompressedAnimationSet *iface,
+        double periodic_position, UINT animation, D3DXVECTOR3 *scale,
+        D3DXQUATERNION *rotation, D3DXVECTOR3 *translation)
+{
+    TRACE("iface %p, periodic_position %.16e, animation %u.\n", iface, periodic_position, animation);
+    if (scale)
+    {
+        scale->x = 1.0f;
+        scale->y = 1.0f;
+        scale->z = 1.0f;
+    }
+    if (rotation)
+    {
+        rotation->x = 0.0f;
+        rotation->y = 0.0f;
+        rotation->z = 0.0f;
+        rotation->w = 1.0f;
+    }
+    if (translation)
+    {
+        translation->x = 0.0f;
+        translation->y = 0.0f;
+        translation->z = 0.0f;
+    }
+    return S_OK;
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_GetCallback(ID3DXCompressedAnimationSet *iface,
+        double position, DWORD flags, double *callback_position, void **callback_data)
+{
+    TRACE("iface %p, position %.16e, flags %#lx.\n", iface, position, flags);
+    if (callback_position)
+        *callback_position = 0.0;
+    if (callback_data)
+        *callback_data = NULL;
+    return S_FALSE;
+}
+
+static D3DXPLAYBACK_TYPE WINAPI d3dx9_compressed_animation_GetPlaybackType(ID3DXCompressedAnimationSet *iface)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+    return set->playback_type;
+}
+
+static double WINAPI d3dx9_compressed_animation_GetSourceTicksPerSecond(ID3DXCompressedAnimationSet *iface)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+    return set->ticks_per_second;
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_GetCompressedData(ID3DXCompressedAnimationSet *iface,
+        ID3DXBuffer **compressed_data)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+
+    if (!compressed_data)
+        return D3DERR_INVALIDCALL;
+
+    *compressed_data = set->compressed_data;
+    if (set->compressed_data)
+        ID3DXBuffer_AddRef(set->compressed_data);
+    return S_OK;
+}
+
+static UINT WINAPI d3dx9_compressed_animation_GetNumCallbackKeys(ID3DXCompressedAnimationSet *iface)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+    return set->callback_key_count;
+}
+
+static HRESULT WINAPI d3dx9_compressed_animation_GetCallbackKeys(ID3DXCompressedAnimationSet *iface,
+        D3DXKEY_CALLBACK *callback_keys)
+{
+    struct d3dx9_compressed_animation_set *set = impl_from_ID3DXCompressedAnimationSet(iface);
+
+    if (!callback_keys)
+        return D3DERR_INVALIDCALL;
+
+    if (set->callback_key_count && set->callback_keys)
+        memcpy(callback_keys, set->callback_keys, set->callback_key_count * sizeof(*callback_keys));
+    return S_OK;
+}
+
+static const struct ID3DXCompressedAnimationSetVtbl d3dx9_compressed_animation_vtbl =
+{
+    d3dx9_compressed_animation_QueryInterface,
+    d3dx9_compressed_animation_AddRef,
+    d3dx9_compressed_animation_Release,
+    d3dx9_compressed_animation_GetName,
+    d3dx9_compressed_animation_GetPeriod,
+    d3dx9_compressed_animation_GetPeriodicPosition,
+    d3dx9_compressed_animation_GetNumAnimations,
+    d3dx9_compressed_animation_GetAnimationNameByIndex,
+    d3dx9_compressed_animation_GetAnimationIndexByName,
+    d3dx9_compressed_animation_GetSRT,
+    d3dx9_compressed_animation_GetCallback,
+    d3dx9_compressed_animation_GetPlaybackType,
+    d3dx9_compressed_animation_GetSourceTicksPerSecond,
+    d3dx9_compressed_animation_GetCompressedData,
+    d3dx9_compressed_animation_GetNumCallbackKeys,
+    d3dx9_compressed_animation_GetCallbackKeys,
+};
+
+HRESULT WINAPI D3DXCreateCompressedAnimationSet(const char *name, double ticks_per_second,
+        D3DXPLAYBACK_TYPE playback_type, ID3DXBuffer *compressed_data, UINT callback_key_count,
+        const D3DXKEY_CALLBACK *callback_keys, ID3DXCompressedAnimationSet **animation_set)
+{
+    struct d3dx9_compressed_animation_set *object;
+
+    TRACE("name %s, ticks_per_second %.16e, playback_type %u, compressed_data %p, "
+            "callback_key_count %u, callback_keys %p, animation_set %p.\n",
+            debugstr_a(name), ticks_per_second, playback_type, compressed_data,
+            callback_key_count, callback_keys, animation_set);
+
+    if (!animation_set || !compressed_data)
+        return D3DERR_INVALIDCALL;
+
+    if (callback_key_count && !callback_keys)
+        return D3DERR_INVALIDCALL;
+
+    if (!(object = calloc(1, sizeof(*object))))
+        return E_OUTOFMEMORY;
+
+    object->ID3DXCompressedAnimationSet_iface.lpVtbl = &d3dx9_compressed_animation_vtbl;
+    object->ref = 1;
+    if (name && !(object->name = strdup(name)))
+    {
+        free(object);
+        return E_OUTOFMEMORY;
+    }
+    if (callback_key_count)
+    {
+        object->callback_keys = malloc(callback_key_count * sizeof(*object->callback_keys));
+        if (!object->callback_keys)
+        {
+            free(object->name);
+            free(object);
+            return E_OUTOFMEMORY;
+        }
+        memcpy(object->callback_keys, callback_keys, callback_key_count * sizeof(*callback_keys));
+        object->callback_key_count = callback_key_count;
+    }
+    object->ticks_per_second = ticks_per_second;
+    object->playback_type = playback_type;
+    object->compressed_data = compressed_data;
+    ID3DXBuffer_AddRef(compressed_data);
+
+    *animation_set = &object->ID3DXCompressedAnimationSet_iface;
+    return D3D_OK;
+}

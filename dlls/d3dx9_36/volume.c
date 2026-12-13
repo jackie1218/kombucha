@@ -416,3 +416,57 @@ HRESULT WINAPI D3DXSaveVolumeToFileW(const WCHAR *dst_filename, D3DXIMAGE_FILEFO
 
     return hr;
 }
+
+HRESULT WINAPI D3DXLoadVolumeFromResourceA(IDirect3DVolume9 *dst_volume, const PALETTEENTRY *dst_palette,
+        const D3DBOX *dst_box, HMODULE src_module, const char *resource, const D3DBOX *src_box,
+        DWORD filter, D3DCOLOR color_key, D3DXIMAGE_INFO *info)
+{
+    HRSRC resinfo;
+    void *data;
+    DWORD data_size;
+
+    TRACE("dst_volume %p, dst_palette %p, dst_box %p, src_module %p, resource %s, src_box %p, "
+            "filter %#lx, color_key 0x%08lx, info %p.\n",
+            dst_volume, dst_palette, dst_box, src_module, debugstr_a(resource), src_box,
+            filter, color_key, info);
+
+    if (!dst_volume)
+        return D3DERR_INVALIDCALL;
+
+    if (!(resinfo = FindResourceA(src_module, resource, (const char *)RT_RCDATA))
+            && !(resinfo = FindResourceA(src_module, resource, (const char *)RT_BITMAP)))
+        return D3DXERR_INVALIDDATA;
+
+    if (FAILED(load_resource_into_memory(src_module, resinfo, &data, &data_size)))
+        return D3DXERR_INVALIDDATA;
+
+    return D3DXLoadVolumeFromFileInMemory(dst_volume, dst_palette, dst_box, data, data_size,
+            src_box, filter, color_key, info);
+}
+
+HRESULT WINAPI D3DXLoadVolumeFromResourceW(IDirect3DVolume9 *dst_volume, const PALETTEENTRY *dst_palette,
+        const D3DBOX *dst_box, HMODULE src_module, const WCHAR *resource, const D3DBOX *src_box,
+        DWORD filter, D3DCOLOR color_key, D3DXIMAGE_INFO *info)
+{
+    HRSRC resinfo;
+    void *data;
+    DWORD data_size;
+
+    TRACE("dst_volume %p, dst_palette %p, dst_box %p, src_module %p, resource %s, src_box %p, "
+            "filter %#lx, color_key 0x%08lx, info %p.\n",
+            dst_volume, dst_palette, dst_box, src_module, debugstr_w(resource), src_box,
+            filter, color_key, info);
+
+    if (!dst_volume)
+        return D3DERR_INVALIDCALL;
+
+    if (!(resinfo = FindResourceW(src_module, resource, (const WCHAR *)RT_RCDATA))
+            && !(resinfo = FindResourceW(src_module, resource, (const WCHAR *)RT_BITMAP)))
+        return D3DXERR_INVALIDDATA;
+
+    if (FAILED(load_resource_into_memory(src_module, resinfo, &data, &data_size)))
+        return D3DXERR_INVALIDDATA;
+
+    return D3DXLoadVolumeFromFileInMemory(dst_volume, dst_palette, dst_box, data, data_size,
+            src_box, filter, color_key, info);
+}

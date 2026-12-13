@@ -3018,3 +3018,186 @@ HRESULT WINAPI D3DXGetShaderOutputSemantics(const DWORD *byte_code, D3DXSEMANTIC
 
     return get_shader_semantics(byte_code, semantics, count, TRUE);
 }
+
+static const D3DXTARGET_DESC d3dx9_target_descs[] =
+{
+    { "fx_2_0",  0xfeff0200, 0x00000001 },
+    { "ps_1_1",  D3DPS_VERSION(1, 1), 0x00000002 },
+    { "ps_1_2",  D3DPS_VERSION(1, 2), 0x00000002 },
+    { "ps_1_3",  D3DPS_VERSION(1, 3), 0x00000002 },
+    { "ps_1_4",  D3DPS_VERSION(1, 4), 0x00000002 },
+    { "ps_2_0",  D3DPS_VERSION(2, 0), 0x00000002 },
+    { "ps_2_a",  D3DPS_VERSION(2, 0), 0x00000002 },
+    { "ps_2_b",  D3DPS_VERSION(2, 0), 0x00000002 },
+    { "ps_2_sw", D3DPS_VERSION(2, 0), 0x00000002 },
+    { "ps_3_0",  D3DPS_VERSION(3, 0), 0x00000002 },
+    { "ps_3_sw", D3DPS_VERSION(3, 0), 0x00000002 },
+    { "tx_1_0",  0x54580100, 0x00000004 },
+    { "vs_1_1",  D3DVS_VERSION(1, 1), 0x00000001 },
+    { "vs_2_0",  D3DVS_VERSION(2, 0), 0x00000001 },
+    { "vs_2_a",  D3DVS_VERSION(2, 0), 0x00000001 },
+    { "vs_2_sw", D3DVS_VERSION(2, 0), 0x00000001 },
+    { "vs_3_0",  D3DVS_VERSION(3, 0), 0x00000001 },
+    { "vs_3_sw", D3DVS_VERSION(3, 0), 0x00000001 },
+};
+
+HRESULT WINAPI D3DXGetTargetDescByName(const char *name, DWORD flags, D3DXTARGET_DESC *desc)
+{
+    size_t i;
+
+    TRACE("name %s, flags %#lx, desc %p.\n", debugstr_a(name), flags, desc);
+
+    if (!name)
+        return D3DERR_INVALIDCALL;
+
+    for (i = 0; i < ARRAY_SIZE(d3dx9_target_descs); ++i)
+    {
+        if (!strcmp(d3dx9_target_descs[i].Name, name))
+        {
+            if ((d3dx9_target_descs[i].Flags & flags) != flags)
+                return E_FAIL;
+            if (desc)
+                *desc = d3dx9_target_descs[i];
+            return S_OK;
+        }
+    }
+
+    return E_FAIL;
+}
+
+HRESULT WINAPI D3DXGetTargetDescByVersion(DWORD version, DWORD flags, D3DXTARGET_DESC *desc)
+{
+    size_t i;
+
+    TRACE("version %#lx, flags %#lx, desc %p.\n", version, flags, desc);
+
+    for (i = 0; i < ARRAY_SIZE(d3dx9_target_descs); ++i)
+    {
+        if (d3dx9_target_descs[i].Version == version
+                && (d3dx9_target_descs[i].Flags & flags) == flags)
+        {
+            if (desc)
+                *desc = d3dx9_target_descs[i];
+            return S_OK;
+        }
+    }
+
+    return E_FAIL;
+}
+
+HRESULT WINAPI D3DXGatherFragments(const char *src_data, UINT src_data_len, const D3DXMACRO *defines,
+        ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader, ID3DXBuffer **error_messages)
+{
+    FIXME("src_data %p, src_data_len %u, defines %p, include %p, flags %#lx, shader %p, error_messages %p stub.\n",
+            src_data, src_data_len, defines, include, flags, shader, error_messages);
+
+    if (shader)
+        *shader = NULL;
+    if (error_messages)
+        *error_messages = NULL;
+    if (!src_data || !src_data_len || !shader)
+        return D3DERR_INVALIDCALL;
+
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DXGatherFragmentsFromFileA(const char *src_file, const D3DXMACRO *defines,
+        ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader, ID3DXBuffer **error_messages)
+{
+    WCHAR *filename_w;
+    HRESULT hr;
+    int len;
+
+    TRACE("src_file %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            debugstr_a(src_file), defines, include, flags, shader, error_messages);
+
+    if (!src_file)
+        return D3DERR_INVALIDCALL;
+
+    len = MultiByteToWideChar(CP_ACP, 0, src_file, -1, NULL, 0);
+    if (!(filename_w = malloc(len * sizeof(*filename_w))))
+        return E_OUTOFMEMORY;
+    MultiByteToWideChar(CP_ACP, 0, src_file, -1, filename_w, len);
+
+    hr = D3DXGatherFragmentsFromFileW(filename_w, defines, include, flags, shader, error_messages);
+    free(filename_w);
+    return hr;
+}
+
+HRESULT WINAPI D3DXGatherFragmentsFromFileW(const WCHAR *src_file, const D3DXMACRO *defines,
+        ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader, ID3DXBuffer **error_messages)
+{
+    struct d3dx_include_from_file include_from_file;
+    const void *buffer;
+    unsigned int len;
+    char *filename_a;
+    HRESULT hr;
+
+    TRACE("src_file %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            debugstr_w(src_file), defines, include, flags, shader, error_messages);
+
+    if (!src_file)
+        return D3DERR_INVALIDCALL;
+
+    if (!include)
+    {
+        include_from_file.ID3DXInclude_iface.lpVtbl = &d3dx_include_from_file_vtbl;
+        include = &include_from_file.ID3DXInclude_iface;
+    }
+
+    len = WideCharToMultiByte(CP_ACP, 0, src_file, -1, NULL, 0, NULL, NULL);
+    if (!(filename_a = malloc(len)))
+        return E_OUTOFMEMORY;
+    WideCharToMultiByte(CP_ACP, 0, src_file, -1, filename_a, len, NULL, NULL);
+
+    EnterCriticalSection(&from_file_mutex);
+    hr = ID3DXInclude_Open(include, D3DXINC_LOCAL, filename_a, NULL, &buffer, &len);
+    if (FAILED(hr))
+    {
+        LeaveCriticalSection(&from_file_mutex);
+        free(filename_a);
+        return D3DXERR_INVALIDDATA;
+    }
+
+    hr = D3DXGatherFragments(buffer, len, defines, include, flags, shader, error_messages);
+    ID3DXInclude_Close(include, buffer);
+    LeaveCriticalSection(&from_file_mutex);
+    free(filename_a);
+    return hr;
+}
+
+HRESULT WINAPI D3DXGatherFragmentsFromResourceA(HMODULE src_module, const char *src_resource,
+        const D3DXMACRO *defines, ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader,
+        ID3DXBuffer **error_messages)
+{
+    void *buffer;
+    HRSRC res;
+    DWORD len;
+
+    TRACE("src_module %p, src_resource %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            src_module, debugstr_a(src_resource), defines, include, flags, shader, error_messages);
+
+    if (!(res = FindResourceA(src_module, src_resource, (const char *)RT_RCDATA)))
+        return D3DXERR_INVALIDDATA;
+    if (FAILED(load_resource_into_memory(src_module, res, &buffer, &len)))
+        return D3DXERR_INVALIDDATA;
+    return D3DXGatherFragments(buffer, len, defines, include, flags, shader, error_messages);
+}
+
+HRESULT WINAPI D3DXGatherFragmentsFromResourceW(HMODULE src_module, const WCHAR *src_resource,
+        const D3DXMACRO *defines, ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader,
+        ID3DXBuffer **error_messages)
+{
+    void *buffer;
+    HRSRC res;
+    DWORD len;
+
+    TRACE("src_module %p, src_resource %s, defines %p, include %p, flags %#lx, shader %p, error_messages %p.\n",
+            src_module, debugstr_w(src_resource), defines, include, flags, shader, error_messages);
+
+    if (!(res = FindResourceW(src_module, src_resource, (const WCHAR *)RT_RCDATA)))
+        return D3DXERR_INVALIDDATA;
+    if (FAILED(load_resource_into_memory(src_module, res, &buffer, &len)))
+        return D3DXERR_INVALIDDATA;
+    return D3DXGatherFragments(buffer, len, defines, include, flags, shader, error_messages);
+}

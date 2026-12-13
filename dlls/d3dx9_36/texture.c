@@ -2237,3 +2237,161 @@ HRESULT WINAPI D3DXSHProjectCubeMap(unsigned int order, IDirect3DCubeTexture9 *t
     free(temp);
     return D3D_OK;
 }
+
+HRESULT WINAPI D3DXCreateCubeTextureFromResourceA(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const char *resource, struct IDirect3DCubeTexture9 **cube)
+{
+    TRACE("device %p, srcmodule %p, resource %s, cube %p.\n",
+            device, srcmodule, debugstr_a(resource), cube);
+
+    return D3DXCreateCubeTextureFromResourceExA(device, srcmodule, resource, D3DX_DEFAULT,
+            D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0,
+            NULL, NULL, cube);
+}
+
+HRESULT WINAPI D3DXCreateCubeTextureFromResourceW(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const WCHAR *resource, struct IDirect3DCubeTexture9 **cube)
+{
+    TRACE("device %p, srcmodule %p, resource %s, cube %p.\n",
+            device, srcmodule, debugstr_w(resource), cube);
+
+    return D3DXCreateCubeTextureFromResourceExW(device, srcmodule, resource, D3DX_DEFAULT,
+            D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0,
+            NULL, NULL, cube);
+}
+
+HRESULT WINAPI D3DXCreateCubeTextureFromResourceExA(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const char *resource, UINT size, UINT miplevels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+        DWORD filter, DWORD mipfilter, D3DCOLOR colorkey, D3DXIMAGE_INFO *srcinfo,
+        PALETTEENTRY *palette, struct IDirect3DCubeTexture9 **cube)
+{
+    HRSRC resinfo;
+    void *buffer;
+    DWORD datasize;
+
+    TRACE("device %p, srcmodule %p, resource %s, size %u, miplevels %u, usage %#lx, format %#x, "
+            "pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, srcinfo %p, palette %p, cube %p.\n",
+            device, srcmodule, debugstr_a(resource), size, miplevels, usage, format, pool,
+            filter, mipfilter, colorkey, srcinfo, palette, cube);
+
+    if (!device || !cube)
+        return D3DERR_INVALIDCALL;
+
+    if (!(resinfo = FindResourceA(srcmodule, resource, (const char *)RT_RCDATA))
+            && !(resinfo = FindResourceA(srcmodule, resource, (const char *)RT_BITMAP)))
+        return D3DXERR_INVALIDDATA;
+
+    if (FAILED(load_resource_into_memory(srcmodule, resinfo, &buffer, &datasize)))
+        return D3DXERR_INVALIDDATA;
+
+    return D3DXCreateCubeTextureFromFileInMemoryEx(device, buffer, datasize, size, miplevels, usage,
+            format, pool, filter, mipfilter, colorkey, srcinfo, palette, cube);
+}
+
+HRESULT WINAPI D3DXCreateCubeTextureFromResourceExW(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const WCHAR *resource, UINT size, UINT miplevels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+        DWORD filter, DWORD mipfilter, D3DCOLOR colorkey, D3DXIMAGE_INFO *srcinfo,
+        PALETTEENTRY *palette, struct IDirect3DCubeTexture9 **cube)
+{
+    HRSRC resinfo;
+    void *buffer;
+    DWORD datasize;
+
+    TRACE("device %p, srcmodule %p, resource %s, size %u, miplevels %u, usage %#lx, format %#x, "
+            "pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, srcinfo %p, palette %p, cube %p.\n",
+            device, srcmodule, debugstr_w(resource), size, miplevels, usage, format, pool,
+            filter, mipfilter, colorkey, srcinfo, palette, cube);
+
+    if (!device || !cube)
+        return D3DERR_INVALIDCALL;
+
+    if (!(resinfo = FindResourceW(srcmodule, resource, (const WCHAR *)RT_RCDATA))
+            && !(resinfo = FindResourceW(srcmodule, resource, (const WCHAR *)RT_BITMAP)))
+        return D3DXERR_INVALIDDATA;
+
+    if (FAILED(load_resource_into_memory(srcmodule, resinfo, &buffer, &datasize)))
+        return D3DXERR_INVALIDDATA;
+
+    return D3DXCreateCubeTextureFromFileInMemoryEx(device, buffer, datasize, size, miplevels, usage,
+            format, pool, filter, mipfilter, colorkey, srcinfo, palette, cube);
+}
+
+HRESULT WINAPI D3DXCreateVolumeTextureFromResourceA(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const char *resource, struct IDirect3DVolumeTexture9 **volume)
+{
+    TRACE("device %p, srcmodule %p, resource %s, volume %p.\n",
+            device, srcmodule, debugstr_a(resource), volume);
+
+    return D3DXCreateVolumeTextureFromResourceExA(device, srcmodule, resource, D3DX_DEFAULT,
+            D3DX_DEFAULT, D3DX_DEFAULT, D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED,
+            D3DX_DEFAULT, D3DX_DEFAULT, 0, NULL, NULL, volume);
+}
+
+HRESULT WINAPI D3DXCreateVolumeTextureFromResourceW(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const WCHAR *resource, struct IDirect3DVolumeTexture9 **volume)
+{
+    TRACE("device %p, srcmodule %p, resource %s, volume %p.\n",
+            device, srcmodule, debugstr_w(resource), volume);
+
+    return D3DXCreateVolumeTextureFromResourceExW(device, srcmodule, resource, D3DX_DEFAULT,
+            D3DX_DEFAULT, D3DX_DEFAULT, D3DX_DEFAULT, 0, D3DFMT_UNKNOWN, D3DPOOL_MANAGED,
+            D3DX_DEFAULT, D3DX_DEFAULT, 0, NULL, NULL, volume);
+}
+
+HRESULT WINAPI D3DXCreateVolumeTextureFromResourceExA(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const char *resource, UINT width, UINT height, UINT depth, UINT miplevels, DWORD usage,
+        D3DFORMAT format, D3DPOOL pool, DWORD filter, DWORD mipfilter, D3DCOLOR colorkey,
+        D3DXIMAGE_INFO *srcinfo, PALETTEENTRY *palette, struct IDirect3DVolumeTexture9 **volume)
+{
+    HRSRC resinfo;
+    void *buffer;
+    DWORD datasize;
+
+    TRACE("device %p, srcmodule %p, resource %s, width %u, height %u, depth %u, miplevels %u, "
+            "usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, "
+            "srcinfo %p, palette %p, volume %p.\n",
+            device, srcmodule, debugstr_a(resource), width, height, depth, miplevels, usage,
+            format, pool, filter, mipfilter, colorkey, srcinfo, palette, volume);
+
+    if (!device || !volume)
+        return D3DERR_INVALIDCALL;
+
+    if (!(resinfo = FindResourceA(srcmodule, resource, (const char *)RT_RCDATA))
+            && !(resinfo = FindResourceA(srcmodule, resource, (const char *)RT_BITMAP)))
+        return D3DXERR_INVALIDDATA;
+
+    if (FAILED(load_resource_into_memory(srcmodule, resinfo, &buffer, &datasize)))
+        return D3DXERR_INVALIDDATA;
+
+    return D3DXCreateVolumeTextureFromFileInMemoryEx(device, buffer, datasize, width, height, depth,
+            miplevels, usage, format, pool, filter, mipfilter, colorkey, srcinfo, palette, volume);
+}
+
+HRESULT WINAPI D3DXCreateVolumeTextureFromResourceExW(struct IDirect3DDevice9 *device, HMODULE srcmodule,
+        const WCHAR *resource, UINT width, UINT height, UINT depth, UINT miplevels, DWORD usage,
+        D3DFORMAT format, D3DPOOL pool, DWORD filter, DWORD mipfilter, D3DCOLOR colorkey,
+        D3DXIMAGE_INFO *srcinfo, PALETTEENTRY *palette, struct IDirect3DVolumeTexture9 **volume)
+{
+    HRSRC resinfo;
+    void *buffer;
+    DWORD datasize;
+
+    TRACE("device %p, srcmodule %p, resource %s, width %u, height %u, depth %u, miplevels %u, "
+            "usage %#lx, format %#x, pool %#x, filter %#lx, mipfilter %#lx, colorkey 0x%08lx, "
+            "srcinfo %p, palette %p, volume %p.\n",
+            device, srcmodule, debugstr_w(resource), width, height, depth, miplevels, usage,
+            format, pool, filter, mipfilter, colorkey, srcinfo, palette, volume);
+
+    if (!device || !volume)
+        return D3DERR_INVALIDCALL;
+
+    if (!(resinfo = FindResourceW(srcmodule, resource, (const WCHAR *)RT_RCDATA))
+            && !(resinfo = FindResourceW(srcmodule, resource, (const WCHAR *)RT_BITMAP)))
+        return D3DXERR_INVALIDDATA;
+
+    if (FAILED(load_resource_into_memory(srcmodule, resinfo, &buffer, &datasize)))
+        return D3DXERR_INVALIDDATA;
+
+    return D3DXCreateVolumeTextureFromFileInMemoryEx(device, buffer, datasize, width, height, depth,
+            miplevels, usage, format, pool, filter, mipfilter, colorkey, srcinfo, palette, volume);
+}

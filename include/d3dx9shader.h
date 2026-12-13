@@ -460,4 +460,34 @@ typedef struct _D3DXSHADER_STRUCTMEMBERINFO
     DWORD TypeInfo;
 } D3DXSHADER_STRUCTMEMBERINFO, *LPD3DXSHADER_STRUCTMEMBERINFO;
 
+typedef struct _D3DXTARGET_DESC
+{
+    const char *Name;
+    DWORD Version;
+    DWORD Flags;
+} D3DXTARGET_DESC, *LPD3DXTARGET_DESC;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+HRESULT WINAPI D3DXGatherFragments(const char *src_data, UINT src_data_len, const D3DXMACRO *defines,
+        ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader, ID3DXBuffer **error_messages);
+HRESULT WINAPI D3DXGatherFragmentsFromFileA(const char *src_file, const D3DXMACRO *defines,
+        ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader, ID3DXBuffer **error_messages);
+HRESULT WINAPI D3DXGatherFragmentsFromFileW(const WCHAR *src_file, const D3DXMACRO *defines,
+        ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader, ID3DXBuffer **error_messages);
+HRESULT WINAPI D3DXGatherFragmentsFromResourceA(HMODULE src_module, const char *src_resource,
+        const D3DXMACRO *defines, ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader,
+        ID3DXBuffer **error_messages);
+HRESULT WINAPI D3DXGatherFragmentsFromResourceW(HMODULE src_module, const WCHAR *src_resource,
+        const D3DXMACRO *defines, ID3DXInclude *include, DWORD flags, ID3DXBuffer **shader,
+        ID3DXBuffer **error_messages);
+HRESULT WINAPI D3DXGetTargetDescByName(const char *name, DWORD flags, D3DXTARGET_DESC *desc);
+HRESULT WINAPI D3DXGetTargetDescByVersion(DWORD version, DWORD flags, D3DXTARGET_DESC *desc);
+
+#ifdef __cplusplus
+}
+#endif
+
 #endif /* __D3DX9SHADER_H__ */

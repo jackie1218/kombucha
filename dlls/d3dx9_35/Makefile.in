@@ -19,6 +19,7 @@ SOURCES = \
 	math.c \
 	mesh.c \
 	preshader.c \
+	prt.c \
 	render.c \
 	shader.c \
 	skin.c \
