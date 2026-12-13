@@ -3789,3 +3789,1426 @@ HRESULT WINAPI UiaEventRemoveWindow(HUIAEVENT huiaevent, HWND hwnd)
     FIXME("(%p, %p): stub\n", huiaevent, hwnd);
     return E_NOTIMPL;
 }
+
+static struct uia_provider *unsafe_impl_from_IWineUiaProvider(IWineUiaProvider *iface)
+{
+    if (!iface || iface->lpVtbl != &uia_provider_vtbl)
+        return NULL;
+    return impl_from_IWineUiaProvider(iface);
+}
+
+static IRawElementProviderSimple *get_primary_elprov_from_node(HUIANODE huianode)
+{
+    struct uia_node *node = unsafe_impl_from_IWineUiaNode((IWineUiaNode *)huianode);
+    int i;
+
+    if (!node)
+        return NULL;
+
+    for (i = 0; i < node->prov_count; i++)
+    {
+        struct uia_provider *prov = unsafe_impl_from_IWineUiaProvider(node->prov[i]);
+        if (prov && prov->elprov)
+            return prov->elprov;
+    }
+
+    return NULL;
+}
+
+/***********************************************************************
+ *          UiaGetErrorDescription (uiautomationcore.@)
+ */
+BOOL WINAPI UiaGetErrorDescription(BSTR *description)
+{
+    TRACE("(%p)\n", description);
+
+    if (!description)
+        return FALSE;
+
+    *description = NULL;
+    return FALSE;
+}
+
+/***********************************************************************
+ *          UiaGetPatternProvider (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaGetPatternProvider(HUIANODE huianode, PATTERNID pattern_id, HUIAPATTERNOBJECT *hobj)
+{
+    struct uia_node *node = unsafe_impl_from_IWineUiaNode((IWineUiaNode *)huianode);
+    const struct uia_pattern_info *pattern_info;
+    int i;
+
+    TRACE("(%p, %d, %p)\n", huianode, pattern_id, hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+    *hobj = NULL;
+
+    if (!node)
+        return E_INVALIDARG;
+
+    pattern_info = uia_pattern_info_from_id(pattern_id);
+    if (!pattern_info)
+        return E_INVALIDARG;
+
+    for (i = 0; i < node->prov_count; i++)
+    {
+        struct uia_provider *prov = unsafe_impl_from_IWineUiaProvider(node->prov[i]);
+        IUnknown *unk = NULL, *pattern_prov = NULL;
+        HRESULT hr;
+
+        if (!prov || !prov->elprov)
+            continue;
+
+        hr = IRawElementProviderSimple_GetPatternProvider(prov->elprov, pattern_id, &unk);
+        if (FAILED(hr) || !unk)
+            continue;
+
+        if (pattern_info->pattern_iid)
+        {
+            hr = IUnknown_QueryInterface(unk, pattern_info->pattern_iid, (void **)&pattern_prov);
+            IUnknown_Release(unk);
+            if (SUCCEEDED(hr) && pattern_prov)
+            {
+                *hobj = (HUIAPATTERNOBJECT)pattern_prov;
+                return S_OK;
+            }
+        }
+        else
+        {
+            *hobj = (HUIAPATTERNOBJECT)unk;
+            return S_OK;
+        }
+    }
+
+    return S_OK;
+}
+
+/***********************************************************************
+ *          UiaHPatternObjectFromVariant (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaHPatternObjectFromVariant(VARIANT *in_val, HUIAPATTERNOBJECT *hobj)
+{
+    HUIANODE node = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", in_val, hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+    *hobj = NULL;
+
+    hr = UiaHUiaNodeFromVariant(in_val, &node);
+    if (SUCCEEDED(hr))
+        *hobj = (HUIAPATTERNOBJECT)node;
+    return hr;
+}
+
+/***********************************************************************
+ *          UiaHTextRangeFromVariant (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaHTextRangeFromVariant(VARIANT *in_val, HUIATEXTRANGE *hobj)
+{
+    HUIANODE node = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", in_val, hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+    *hobj = NULL;
+
+    hr = UiaHUiaNodeFromVariant(in_val, &node);
+    if (SUCCEEDED(hr))
+        *hobj = (HUIATEXTRANGE)node;
+    return hr;
+}
+
+/***********************************************************************
+ *          UiaPatternRelease (uiautomationcore.@)
+ */
+BOOL WINAPI UiaPatternRelease(HUIAPATTERNOBJECT hobj)
+{
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return FALSE;
+
+    IUnknown_Release((IUnknown *)hobj);
+    return TRUE;
+}
+
+/***********************************************************************
+ *          UiaTextRangeRelease (uiautomationcore.@)
+ */
+BOOL WINAPI UiaTextRangeRelease(HUIATEXTRANGE hobj)
+{
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return FALSE;
+
+    IUnknown_Release((IUnknown *)hobj);
+    return TRUE;
+}
+
+/***********************************************************************
+ *          UiaSetFocus (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaSetFocus(HUIANODE huianode)
+{
+    struct uia_node *node = unsafe_impl_from_IWineUiaNode((IWineUiaNode *)huianode);
+    int i;
+
+    TRACE("(%p)\n", huianode);
+
+    if (!node)
+        return E_INVALIDARG;
+
+    for (i = 0; i < node->prov_count; i++)
+    {
+        struct uia_provider *prov = unsafe_impl_from_IWineUiaProvider(node->prov[i]);
+        IRawElementProviderFragment *frag = NULL;
+
+        if (!prov || !prov->elprov)
+            continue;
+
+        if (SUCCEEDED(IRawElementProviderSimple_QueryInterface(prov->elprov,
+                &IID_IRawElementProviderFragment, (void **)&frag)) && frag)
+        {
+            HRESULT hr = IRawElementProviderFragment_SetFocus(frag);
+            IRawElementProviderFragment_Release(frag);
+            return hr;
+        }
+    }
+
+    if (node->hwnd && IsWindow(node->hwnd))
+    {
+        SetFocus(node->hwnd);
+        return S_OK;
+    }
+
+    return UIA_E_ELEMENTNOTAVAILABLE;
+}
+
+/***********************************************************************
+ *          UiaNodeFromPoint (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaNodeFromPoint(double x, double y, struct UiaCacheRequest *cache_req,
+        SAFEARRAY **out_req, BSTR *tree_struct)
+{
+    HUIANODE node = NULL;
+    POINT pt;
+    HWND hwnd;
+    HRESULT hr;
+
+    TRACE("(%f, %f, %p, %p, %p)\n", x, y, cache_req, out_req, tree_struct);
+
+    if (!cache_req || !out_req || !tree_struct)
+        return E_INVALIDARG;
+
+    *out_req = NULL;
+    *tree_struct = NULL;
+
+    pt.x = (LONG)x;
+    pt.y = (LONG)y;
+    hwnd = WindowFromPoint(pt);
+    if (hwnd)
+        hr = UiaNodeFromHandle(hwnd, &node);
+    else
+        hr = UiaGetRootNode(&node);
+
+    if (FAILED(hr))
+        return hr;
+
+    {
+        IRawElementProviderSimple *elprov = get_primary_elprov_from_node(node);
+        if (elprov)
+        {
+            IRawElementProviderFragmentRoot *frag_root = NULL;
+            if (SUCCEEDED(IRawElementProviderSimple_QueryInterface(elprov,
+                    &IID_IRawElementProviderFragmentRoot, (void **)&frag_root)) && frag_root)
+            {
+                IRawElementProviderFragment *frag = NULL;
+                if (SUCCEEDED(IRawElementProviderFragmentRoot_ElementProviderFromPoint(frag_root, x, y, &frag)) && frag)
+                {
+                    IRawElementProviderSimple *child_elprov = NULL;
+                    if (SUCCEEDED(IRawElementProviderFragment_QueryInterface(frag,
+                            &IID_IRawElementProviderSimple, (void **)&child_elprov)) && child_elprov)
+                    {
+                        HUIANODE child_node = NULL;
+                        if (SUCCEEDED(UiaNodeFromProvider(child_elprov, &child_node)) && child_node)
+                        {
+                            UiaNodeRelease(node);
+                            node = child_node;
+                        }
+                        IRawElementProviderSimple_Release(child_elprov);
+                    }
+                    IRawElementProviderFragment_Release(frag);
+                }
+                IRawElementProviderFragmentRoot_Release(frag_root);
+            }
+        }
+    }
+
+    hr = UiaGetUpdatedCache(node, cache_req, NormalizeState_View, NULL, out_req, tree_struct);
+    UiaNodeRelease(node);
+    return hr;
+}
+
+/***********************************************************************
+ *          Pattern & TextRange APIs (uiautomationcore.@)
+ */
+HRESULT WINAPI DockPattern_SetDockPosition(HUIAPATTERNOBJECT hobj, enum DockPosition dock_pos)
+{
+    IDockProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", hobj, dock_pos);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IDockProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IDockProvider_SetDockPosition(prov, dock_pos);
+    IDockProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ExpandCollapsePattern_Collapse(HUIAPATTERNOBJECT hobj)
+{
+    IExpandCollapseProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IExpandCollapseProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IExpandCollapseProvider_Collapse(prov);
+    IExpandCollapseProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ExpandCollapsePattern_Expand(HUIAPATTERNOBJECT hobj)
+{
+    IExpandCollapseProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IExpandCollapseProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IExpandCollapseProvider_Expand(prov);
+    IExpandCollapseProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI GridPattern_GetItem(HUIAPATTERNOBJECT hobj, int row, int column, HUIANODE *result)
+{
+    IRawElementProviderSimple *elprov = NULL;
+    IGridProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %d, %p)\n", hobj, row, column, result);
+
+    if (!result)
+        return E_INVALIDARG;
+    *result = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IGridProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IGridProvider_GetItem(prov, row, column, &elprov);
+    IGridProvider_Release(prov);
+    if (SUCCEEDED(hr) && elprov)
+    {
+        hr = UiaNodeFromProvider(elprov, result);
+        IRawElementProviderSimple_Release(elprov);
+    }
+    return hr;
+}
+
+HRESULT WINAPI InvokePattern_Invoke(HUIAPATTERNOBJECT hobj)
+{
+    IInvokeProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IInvokeProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IInvokeProvider_Invoke(prov);
+    IInvokeProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ItemContainerPattern_FindItemByProperty(HUIAPATTERNOBJECT hobj, HUIANODE start_after,
+        PROPERTYID prop_id, VARIANT value, HUIANODE *found)
+{
+    IRawElementProviderSimple *start_elprov, *found_elprov = NULL;
+    IItemContainerProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %d, %s, %p)\n", hobj, start_after, prop_id, debugstr_variant(&value), found);
+
+    if (!found)
+        return E_INVALIDARG;
+    *found = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IItemContainerProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    start_elprov = start_after ? get_primary_elprov_from_node(start_after) : NULL;
+    hr = IItemContainerProvider_FindItemByProperty(prov, start_elprov, prop_id, value, &found_elprov);
+    IItemContainerProvider_Release(prov);
+    if (SUCCEEDED(hr) && found_elprov)
+    {
+        hr = UiaNodeFromProvider(found_elprov, found);
+        IRawElementProviderSimple_Release(found_elprov);
+    }
+    return hr;
+}
+
+HRESULT WINAPI LegacyIAccessiblePattern_DoDefaultAction(HUIAPATTERNOBJECT hobj)
+{
+    ILegacyIAccessibleProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ILegacyIAccessibleProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ILegacyIAccessibleProvider_DoDefaultAction(prov);
+    ILegacyIAccessibleProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI LegacyIAccessiblePattern_GetIAccessible(HUIAPATTERNOBJECT hobj, IAccessible **acc)
+{
+    ILegacyIAccessibleProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, acc);
+
+    if (!acc)
+        return E_INVALIDARG;
+    *acc = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ILegacyIAccessibleProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ILegacyIAccessibleProvider_GetIAccessible(prov, acc);
+    ILegacyIAccessibleProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI LegacyIAccessiblePattern_Select(HUIAPATTERNOBJECT hobj, LONG flags_select)
+{
+    ILegacyIAccessibleProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %ld)\n", hobj, flags_select);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ILegacyIAccessibleProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ILegacyIAccessibleProvider_Select(prov, flags_select);
+    ILegacyIAccessibleProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI LegacyIAccessiblePattern_SetValue(HUIAPATTERNOBJECT hobj, LPCWSTR value)
+{
+    ILegacyIAccessibleProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %s)\n", hobj, debugstr_w(value));
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ILegacyIAccessibleProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ILegacyIAccessibleProvider_SetValue(prov, value);
+    ILegacyIAccessibleProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI MultipleViewPattern_GetViewName(HUIAPATTERNOBJECT hobj, int view_id, BSTR *name)
+{
+    IMultipleViewProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %p)\n", hobj, view_id, name);
+
+    if (!name)
+        return E_INVALIDARG;
+    *name = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IMultipleViewProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IMultipleViewProvider_GetViewName(prov, view_id, name);
+    IMultipleViewProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI MultipleViewPattern_SetCurrentView(HUIAPATTERNOBJECT hobj, int view_id)
+{
+    IMultipleViewProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", hobj, view_id);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IMultipleViewProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IMultipleViewProvider_SetCurrentView(prov, view_id);
+    IMultipleViewProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI RangeValuePattern_SetValue(HUIAPATTERNOBJECT hobj, double val)
+{
+    IRangeValueProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %f)\n", hobj, val);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IRangeValueProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IRangeValueProvider_SetValue(prov, val);
+    IRangeValueProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ScrollItemPattern_ScrollIntoView(HUIAPATTERNOBJECT hobj)
+{
+    IScrollItemProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IScrollItemProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IScrollItemProvider_ScrollIntoView(prov);
+    IScrollItemProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ScrollPattern_Scroll(HUIAPATTERNOBJECT hobj, enum ScrollAmount horiz, enum ScrollAmount vert)
+{
+    IScrollProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %d)\n", hobj, horiz, vert);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IScrollProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IScrollProvider_Scroll(prov, horiz, vert);
+    IScrollProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ScrollPattern_SetScrollPercent(HUIAPATTERNOBJECT hobj, double horiz_percent, double vert_percent)
+{
+    IScrollProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %f, %f)\n", hobj, horiz_percent, vert_percent);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IScrollProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IScrollProvider_SetScrollPercent(prov, horiz_percent, vert_percent);
+    IScrollProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI SelectionItemPattern_AddToSelection(HUIAPATTERNOBJECT hobj)
+{
+    ISelectionItemProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ISelectionItemProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ISelectionItemProvider_AddToSelection(prov);
+    ISelectionItemProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI SelectionItemPattern_RemoveFromSelection(HUIAPATTERNOBJECT hobj)
+{
+    ISelectionItemProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ISelectionItemProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ISelectionItemProvider_RemoveFromSelection(prov);
+    ISelectionItemProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI SelectionItemPattern_Select(HUIAPATTERNOBJECT hobj)
+{
+    ISelectionItemProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ISelectionItemProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ISelectionItemProvider_Select(prov);
+    ISelectionItemProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI SynchronizedInputPattern_Cancel(HUIAPATTERNOBJECT hobj)
+{
+    ISynchronizedInputProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ISynchronizedInputProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ISynchronizedInputProvider_Cancel(prov);
+    ISynchronizedInputProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI SynchronizedInputPattern_StartListening(HUIAPATTERNOBJECT hobj,
+        enum SynchronizedInputType input_type)
+{
+    ISynchronizedInputProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", hobj, input_type);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ISynchronizedInputProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ISynchronizedInputProvider_StartListening(prov, input_type);
+    ISynchronizedInputProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TextPattern_GetSelection(HUIAPATTERNOBJECT hobj, SAFEARRAY **ret_val)
+{
+    ITextProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextProvider_GetSelection(prov, ret_val);
+    ITextProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TextPattern_GetVisibleRanges(HUIAPATTERNOBJECT hobj, SAFEARRAY **ret_val)
+{
+    ITextProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextProvider_GetVisibleRanges(prov, ret_val);
+    ITextProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TextPattern_RangeFromChild(HUIAPATTERNOBJECT hobj, HUIANODE child, HUIATEXTRANGE *ret_val)
+{
+    IRawElementProviderSimple *child_elprov;
+    ITextRangeProvider *range = NULL;
+    ITextProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p)\n", hobj, child, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    child_elprov = child ? get_primary_elprov_from_node(child) : NULL;
+    hr = ITextProvider_RangeFromChild(prov, child_elprov, &range);
+    ITextProvider_Release(prov);
+    if (SUCCEEDED(hr))
+        *ret_val = (HUIATEXTRANGE)range;
+    return hr;
+}
+
+HRESULT WINAPI TextPattern_RangeFromPoint(HUIAPATTERNOBJECT hobj, struct UiaPoint point, HUIATEXTRANGE *ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    ITextProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, {%f, %f}, %p)\n", hobj, point.x, point.y, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextProvider_RangeFromPoint(prov, point, &range);
+    ITextProvider_Release(prov);
+    if (SUCCEEDED(hr))
+        *ret_val = (HUIATEXTRANGE)range;
+    return hr;
+}
+
+HRESULT WINAPI TextPattern_get_DocumentRange(HUIAPATTERNOBJECT hobj, HUIATEXTRANGE *ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    ITextProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextProvider_get_DocumentRange(prov, &range);
+    ITextProvider_Release(prov);
+    if (SUCCEEDED(hr))
+        *ret_val = (HUIATEXTRANGE)range;
+    return hr;
+}
+
+HRESULT WINAPI TextPattern_get_SupportedTextSelection(HUIAPATTERNOBJECT hobj,
+        enum SupportedTextSelection *ret_val)
+{
+    ITextProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = SupportedTextSelection_None;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextProvider_get_SupportedTextSelection(prov, ret_val);
+    ITextProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_AddToSelection(HUIATEXTRANGE hobj)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_AddToSelection(range);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_Clone(HUIATEXTRANGE hobj, HUIATEXTRANGE *ret_val)
+{
+    ITextRangeProvider *range = NULL, *cloned = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_Clone(range, &cloned);
+    ITextRangeProvider_Release(range);
+    if (SUCCEEDED(hr))
+        *ret_val = (HUIATEXTRANGE)cloned;
+    return hr;
+}
+
+HRESULT WINAPI TextRange_Compare(HUIATEXTRANGE hobj, HUIATEXTRANGE other, BOOL *ret_val)
+{
+    ITextRangeProvider *range = NULL, *other_range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p)\n", hobj, other, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = FALSE;
+    if (!hobj || !other)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IUnknown_QueryInterface((IUnknown *)other, &IID_ITextRangeProvider, (void **)&other_range);
+    if (SUCCEEDED(hr))
+    {
+        hr = ITextRangeProvider_Compare(range, other_range, ret_val);
+        ITextRangeProvider_Release(other_range);
+    }
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_CompareEndpoints(HUIATEXTRANGE hobj, enum TextPatternRangeEndpoint endpoint,
+        HUIATEXTRANGE target_range, enum TextPatternRangeEndpoint target_endpoint, int *ret_val)
+{
+    ITextRangeProvider *range = NULL, *target = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %p, %d, %p)\n", hobj, endpoint, target_range, target_endpoint, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = 0;
+    if (!hobj || !target_range)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IUnknown_QueryInterface((IUnknown *)target_range, &IID_ITextRangeProvider, (void **)&target);
+    if (SUCCEEDED(hr))
+    {
+        hr = ITextRangeProvider_CompareEndpoints(range, endpoint, target, target_endpoint, ret_val);
+        ITextRangeProvider_Release(target);
+    }
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_ExpandToEnclosingUnit(HUIATEXTRANGE hobj, enum TextUnit unit)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", hobj, unit);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_ExpandToEnclosingUnit(range, unit);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_FindAttribute(HUIATEXTRANGE hobj, TEXTATTRIBUTEID attr_id, VARIANT val,
+        BOOL backward, HUIATEXTRANGE *ret_val)
+{
+    ITextRangeProvider *range = NULL, *found = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %s, %d, %p)\n", hobj, attr_id, debugstr_variant(&val), backward, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_FindAttribute(range, attr_id, val, backward, &found);
+    ITextRangeProvider_Release(range);
+    if (SUCCEEDED(hr))
+        *ret_val = (HUIATEXTRANGE)found;
+    return hr;
+}
+
+HRESULT WINAPI TextRange_FindText(HUIATEXTRANGE hobj, BSTR text, BOOL backward, BOOL ignore_case,
+        HUIATEXTRANGE *ret_val)
+{
+    ITextRangeProvider *range = NULL, *found = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %s, %d, %d, %p)\n", hobj, debugstr_w(text), backward, ignore_case, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_FindText(range, text, backward, ignore_case, &found);
+    ITextRangeProvider_Release(range);
+    if (SUCCEEDED(hr))
+        *ret_val = (HUIATEXTRANGE)found;
+    return hr;
+}
+
+HRESULT WINAPI TextRange_GetAttributeValue(HUIATEXTRANGE hobj, TEXTATTRIBUTEID attr_id, VARIANT *ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %p)\n", hobj, attr_id, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    VariantInit(ret_val);
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_GetAttributeValue(range, attr_id, ret_val);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_GetBoundingRectangles(HUIATEXTRANGE hobj, SAFEARRAY **ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_GetBoundingRectangles(range, ret_val);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_GetChildren(HUIATEXTRANGE hobj, SAFEARRAY **ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_GetChildren(range, ret_val);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_GetEnclosingElement(HUIATEXTRANGE hobj, HUIANODE *ret_val)
+{
+    IRawElementProviderSimple *elprov = NULL;
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hobj, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_GetEnclosingElement(range, &elprov);
+    ITextRangeProvider_Release(range);
+    if (SUCCEEDED(hr) && elprov)
+    {
+        hr = UiaNodeFromProvider(elprov, ret_val);
+        IRawElementProviderSimple_Release(elprov);
+    }
+    return hr;
+}
+
+HRESULT WINAPI TextRange_GetText(HUIATEXTRANGE hobj, int max_length, BSTR *ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %p)\n", hobj, max_length, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = NULL;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_GetText(range, max_length, ret_val);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_Move(HUIATEXTRANGE hobj, enum TextUnit unit, int count, int *ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %d, %p)\n", hobj, unit, count, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = 0;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_Move(range, unit, count, ret_val);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_MoveEndpointByRange(HUIATEXTRANGE hobj, enum TextPatternRangeEndpoint endpoint,
+        HUIATEXTRANGE target_range, enum TextPatternRangeEndpoint target_endpoint)
+{
+    ITextRangeProvider *range = NULL, *target = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %p, %d)\n", hobj, endpoint, target_range, target_endpoint);
+
+    if (!hobj || !target_range)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IUnknown_QueryInterface((IUnknown *)target_range, &IID_ITextRangeProvider, (void **)&target);
+    if (SUCCEEDED(hr))
+    {
+        hr = ITextRangeProvider_MoveEndpointByRange(range, endpoint, target, target_endpoint);
+        ITextRangeProvider_Release(target);
+    }
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_MoveEndpointByUnit(HUIATEXTRANGE hobj, enum TextPatternRangeEndpoint endpoint,
+        enum TextUnit unit, int count, int *ret_val)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %d, %d, %p)\n", hobj, endpoint, unit, count, ret_val);
+
+    if (!ret_val)
+        return E_INVALIDARG;
+    *ret_val = 0;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_MoveEndpointByUnit(range, endpoint, unit, count, ret_val);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_RemoveFromSelection(HUIATEXTRANGE hobj)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_RemoveFromSelection(range);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_ScrollIntoView(HUIATEXTRANGE hobj, BOOL align_to_top)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", hobj, align_to_top);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_ScrollIntoView(range, align_to_top);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TextRange_Select(HUIATEXTRANGE hobj)
+{
+    ITextRangeProvider *range = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITextRangeProvider, (void **)&range);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITextRangeProvider_Select(range);
+    ITextRangeProvider_Release(range);
+    return hr;
+}
+
+HRESULT WINAPI TogglePattern_Toggle(HUIAPATTERNOBJECT hobj)
+{
+    IToggleProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IToggleProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IToggleProvider_Toggle(prov);
+    IToggleProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TransformPattern_Move(HUIAPATTERNOBJECT hobj, double x, double y)
+{
+    ITransformProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %f, %f)\n", hobj, x, y);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITransformProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITransformProvider_Move(prov, x, y);
+    ITransformProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TransformPattern_Resize(HUIAPATTERNOBJECT hobj, double width, double height)
+{
+    ITransformProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %f, %f)\n", hobj, width, height);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITransformProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITransformProvider_Resize(prov, width, height);
+    ITransformProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI TransformPattern_Rotate(HUIAPATTERNOBJECT hobj, double degrees)
+{
+    ITransformProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %f)\n", hobj, degrees);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_ITransformProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = ITransformProvider_Rotate(prov, degrees);
+    ITransformProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI ValuePattern_SetValue(HUIAPATTERNOBJECT hobj, LPCWSTR val)
+{
+    IValueProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %s)\n", hobj, debugstr_w(val));
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IValueProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IValueProvider_SetValue(prov, val);
+    IValueProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI VirtualizedItemPattern_Realize(HUIAPATTERNOBJECT hobj)
+{
+    IVirtualizedItemProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IVirtualizedItemProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IVirtualizedItemProvider_Realize(prov);
+    IVirtualizedItemProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI WindowPattern_Close(HUIAPATTERNOBJECT hobj)
+{
+    IWindowProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p)\n", hobj);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IWindowProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IWindowProvider_Close(prov);
+    IWindowProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI WindowPattern_SetWindowVisualState(HUIAPATTERNOBJECT hobj, enum WindowVisualState state)
+{
+    IWindowProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d)\n", hobj, state);
+
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IWindowProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IWindowProvider_SetVisualState(prov, state);
+    IWindowProvider_Release(prov);
+    return hr;
+}
+
+HRESULT WINAPI WindowPattern_WaitForInputIdle(HUIAPATTERNOBJECT hobj, int milliseconds, BOOL *result)
+{
+    IWindowProvider *prov = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %d, %p)\n", hobj, milliseconds, result);
+
+    if (!result)
+        return E_INVALIDARG;
+    *result = FALSE;
+    if (!hobj)
+        return E_INVALIDARG;
+
+    hr = IUnknown_QueryInterface((IUnknown *)hobj, &IID_IWindowProvider, (void **)&prov);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IWindowProvider_WaitForInputIdle(prov, milliseconds, result);
+    IWindowProvider_Release(prov);
+    return hr;
+}
