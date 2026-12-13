@@ -5400,4 +5400,401 @@ NTSTATUS WINAPI LdrProcessInitializationComplete( void )
 {
     return STATUS_SUCCESS;
 }
+
+/******************************************************************
+ *      LdrGetKnownDllSectionHandle   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrGetKnownDllSectionHandle( const WCHAR *dll_name, BOOLEAN is_32bit, HANDLE *section )
+{
+    TRACE( "(%s, %u, %p)\n", debugstr_w(dll_name), is_32bit, section );
+    if (section) *section = NULL;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
 #endif
+
+static BYTE ldr_failure_data[256];
+
+/******************************************************************
+ *      LdrGetFailureData   (NTDLL.@)
+ */
+void * WINAPI LdrGetFailureData( void )
+{
+    return ldr_failure_data;
+}
+
+/******************************************************************
+ *      LdrFastFailInLoaderCallout   (NTDLL.@)
+ */
+void WINAPI LdrFastFailInLoaderCallout( void )
+{
+    TRACE( "()\n" );
+}
+
+/******************************************************************
+ *      LdrAddLoadAsDataTable   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrAddLoadAsDataTable( void *module, const WCHAR *file_path, SIZE_T size,
+                                       HANDLE file_handle, void *actctx )
+{
+    TRACE( "(%p, %s, %Iu, %p, %p)\n", module, debugstr_w(file_path), size, file_handle, actctx );
+    if (!module) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrRemoveLoadAsDataTable   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrRemoveLoadAsDataTable( void *init_module, void **base_module, SIZE_T *size, ULONG flags )
+{
+    TRACE( "(%p, %p, %p, %#lx)\n", init_module, base_module, size, flags );
+    if (base_module) *base_module = init_module;
+    if (size) *size = 0;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrGetFileNameFromLoadAsDataTable   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrGetFileNameFromLoadAsDataTable( void *module, WCHAR **file_name )
+{
+    TRACE( "(%p, %p)\n", module, file_name );
+    if (file_name) *file_name = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+/******************************************************************
+ *      LdrAppxHandleIntegrityFailure   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrAppxHandleIntegrityFailure( NTSTATUS status )
+{
+    TRACE( "(%#lx)\n", status );
+    return status;
+}
+
+/******************************************************************
+ *      LdrCreateEnclave   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrCreateEnclave( HANDLE process, void **base_address, ULONG reserved,
+                                  SIZE_T size, SIZE_T initial_commit, ULONG enclave_type,
+                                  const void *enclave_info, ULONG info_length, ULONG *enclave_error )
+{
+    TRACE( "(%p, %p, %lu, %Iu, %Iu, %lu, %p, %lu, %p)\n", process, base_address, reserved,
+           size, initial_commit, enclave_type, enclave_info, info_length, enclave_error );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/******************************************************************
+ *      LdrInitializeEnclave   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrInitializeEnclave( HANDLE process, void *base_address, const void *enclave_info,
+                                      ULONG info_length, ULONG *enclave_error )
+{
+    TRACE( "(%p, %p, %p, %lu, %p)\n", process, base_address, enclave_info, info_length, enclave_error );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/******************************************************************
+ *      LdrLoadEnclaveModule   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrLoadEnclaveModule( void *base_address, ULONG *flags, const UNICODE_STRING *name )
+{
+    TRACE( "(%p, %p, %s)\n", base_address, flags, debugstr_us(name) );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/******************************************************************
+ *      LdrCallEnclave   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrCallEnclave( void *routine, ULONG flags, void **param_in_out )
+{
+    TRACE( "(%p, %#lx, %p)\n", routine, flags, param_in_out );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/******************************************************************
+ *      LdrDeleteEnclave   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrDeleteEnclave( void *base_address )
+{
+    TRACE( "(%p)\n", base_address );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/******************************************************************
+ *      LdrHotPatchNotify   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrHotPatchNotify( void *patch_info )
+{
+    TRACE( "(%p)\n", patch_info );
+    return STATUS_NOT_SUPPORTED;
+}
+
+/******************************************************************
+ *      LdrLoadAlternateResourceModuleEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrLoadAlternateResourceModuleEx( HMODULE module, LANGID lang, void **alt_module,
+                                                  ULONG_PTR *size, ULONG flags )
+{
+    TRACE( "(%p, %#x, %p, %p, %#lx)\n", module, lang, alt_module, size, flags );
+    if (alt_module) *alt_module = NULL;
+    if (size) *size = 0;
+    return STATUS_RESOURCE_DATA_NOT_FOUND;
+}
+
+/******************************************************************
+ *      LdrUnloadAlternateResourceModuleEx   (NTDLL.@)
+ */
+BOOLEAN WINAPI LdrUnloadAlternateResourceModuleEx( HMODULE module, ULONG flags )
+{
+    TRACE( "(%p, %#lx)\n", module, flags );
+    return TRUE;
+}
+
+/******************************************************************
+ *      LdrOpenImageFileOptionsKey   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrOpenImageFileOptionsKey( const UNICODE_STRING *subkey, BOOLEAN wow64, HANDLE *key_handle )
+{
+    TRACE( "(%s, %u, %p)\n", debugstr_us(subkey), wow64, key_handle );
+    if (!key_handle) return STATUS_INVALID_PARAMETER;
+    *key_handle = NULL;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/******************************************************************
+ *      LdrQueryImageFileKeyOption   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrQueryImageFileKeyOption( HANDLE key_handle, const WCHAR *value_name, ULONG type,
+                                            void *buffer, ULONG buffer_size, ULONG *returned_length )
+{
+    TRACE( "(%p, %s, %lu, %p, %lu, %p)\n", key_handle, debugstr_w(value_name), type,
+           buffer, buffer_size, returned_length );
+    if (returned_length) *returned_length = 0;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+/******************************************************************
+ *      LdrQueryImageFileExecutionOptionsEx   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrQueryImageFileExecutionOptionsEx( const UNICODE_STRING *subkey, const WCHAR *value_name,
+                                                     ULONG type, void *buffer, ULONG buffer_size,
+                                                     ULONG *returned_length, BOOLEAN wow64 )
+{
+    return LdrQueryImageFileExecutionOptions( subkey, value_name, type, buffer, buffer_size, returned_length );
+}
+
+/******************************************************************
+ *      LdrProcessRelocationBlockEx   (NTDLL.@)
+ */
+IMAGE_BASE_RELOCATION * WINAPI LdrProcessRelocationBlockEx( USHORT machine, ULONG_PTR page, ULONG count,
+                                                            USHORT *relocs, LONG_PTR delta )
+{
+    return LdrProcessRelocationBlock( (void *)page, count, relocs, delta );
+}
+
+/******************************************************************
+ *      LdrQueryModuleServiceTags   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrQueryModuleServiceTags( HMODULE module, ULONG *tags, ULONG *count )
+{
+    TRACE( "(%p, %p, %p)\n", module, tags, count );
+    if (!count) return STATUS_INVALID_PARAMETER;
+    *count = 0;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrQueryOptionalDelayLoadedAPI   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrQueryOptionalDelayLoadedAPI( HMODULE parent_module, const char *dll_name,
+                                                const char *func_name, ULONG flags )
+{
+    HMODULE mod = NULL;
+    ANSI_STRING func;
+    UNICODE_STRING dll_w;
+    void *proc = NULL;
+    NTSTATUS status;
+
+    TRACE( "(%p, %s, %s, %#lx)\n", parent_module, debugstr_a(dll_name), debugstr_a(func_name), flags );
+    if (!dll_name || !func_name || flags) return STATUS_INVALID_PARAMETER;
+
+    RtlInitAnsiString( &func, dll_name );
+    if ((status = RtlAnsiStringToUnicodeString( &dll_w, &func, TRUE ))) return status;
+    status = LdrGetDllHandle( NULL, 0, &dll_w, &mod );
+    RtlFreeUnicodeString( &dll_w );
+    if (status) return STATUS_DLL_NOT_FOUND;
+
+    if (((ULONG_PTR)func_name >> 16) == 0)
+        status = LdrGetProcedureAddress( mod, NULL, (ULONG)(ULONG_PTR)func_name, &proc );
+    else
+    {
+        RtlInitAnsiString( &func, func_name );
+        status = LdrGetProcedureAddress( mod, &func, 0, &proc );
+    }
+    return status;
+}
+
+/******************************************************************
+ *      LdrResolveDelayLoadsFromDll   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrResolveDelayLoadsFromDll( void *parent_base, const char *target_dll, ULONG flags )
+{
+    TRACE( "(%p, %s, %#lx)\n", parent_base, debugstr_a(target_dll), flags );
+    if (!parent_base || !target_dll) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrResFindResource   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrResFindResource( HMODULE module, ULONG_PTR type, ULONG_PTR name, ULONG_PTR lang,
+                                    void **data, ULONG_PTR *size, void *lang_buf, ULONG *lang_len,
+                                    ULONG flags )
+{
+    LDR_RESOURCE_INFO info;
+    const IMAGE_RESOURCE_DATA_ENTRY *entry = NULL;
+    NTSTATUS status;
+
+    TRACE( "(%p, %Ix, %Ix, %Ix, %p, %p, %p, %p, %#lx)\n", module, type, name, lang,
+           data, size, lang_buf, lang_len, flags );
+
+    info.Type = type;
+    info.Name = name;
+    info.Language = lang;
+    status = LdrFindResource_U( module, &info, lang ? 3 : 2, &entry );
+    if (status) return status;
+    return LdrAccessResource( module, entry, data, (ULONG *)size );
+}
+
+/******************************************************************
+ *      LdrResFindResourceDirectory   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrResFindResourceDirectory( HMODULE module, ULONG_PTR type, ULONG_PTR name,
+                                             const IMAGE_RESOURCE_DIRECTORY **dir,
+                                             void *lang_buf, ULONG *lang_len, ULONG flags )
+{
+    LDR_RESOURCE_INFO info;
+    ULONG level = 0;
+
+    TRACE( "(%p, %Ix, %Ix, %p, %p, %p, %#lx)\n", module, type, name, dir, lang_buf, lang_len, flags );
+
+    info.Type = type;
+    info.Name = name;
+    info.Language = 0;
+    if (type) level = name ? 2 : 1;
+    return LdrFindResourceDirectory_U( module, &info, level, dir );
+}
+
+/******************************************************************
+ *      LdrResSearchResource   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrResSearchResource( HMODULE module, const ULONG_PTR *id_path, ULONG id_path_len,
+                                      ULONG flags, void **out_data, ULONG_PTR *out_size,
+                                      void *lang_buf, ULONG *lang_len )
+{
+    TRACE( "(%p, %p, %lu, %#lx, %p, %p, %p, %p)\n", module, id_path, id_path_len, flags,
+           out_data, out_size, lang_buf, lang_len );
+    if (!module || !id_path || !id_path_len) return STATUS_INVALID_PARAMETER;
+    return LdrResFindResource( module, id_path[0], id_path_len > 1 ? id_path[1] : 0,
+                               id_path_len > 2 ? id_path[2] : 0, out_data, out_size,
+                               lang_buf, lang_len, flags );
+}
+
+/******************************************************************
+ *      LdrResGetRCConfig   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrResGetRCConfig( HMODULE module, SIZE_T length, void *buffer, ULONG flags, ULONG check_alt )
+{
+    TRACE( "(%p, %Iu, %p, %#lx, %lu)\n", module, length, buffer, flags, check_alt );
+    return STATUS_RESOURCE_DATA_NOT_FOUND;
+}
+
+/******************************************************************
+ *      LdrResRelease   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrResRelease( HMODULE module, ULONG flags, ULONG reserved )
+{
+    TRACE( "(%p, %#lx, %lu)\n", module, flags, reserved );
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrRscIsTypeExist   (NTDLL.@)
+ */
+BOOLEAN WINAPI LdrRscIsTypeExist( HMODULE module, ULONG_PTR type, ULONG flags, void *reserved )
+{
+    const IMAGE_RESOURCE_DIRECTORY *dir = NULL;
+    LDR_RESOURCE_INFO info = { type, 0, 0 };
+    return LdrFindResourceDirectory_U( module, &info, 1, &dir ) == STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrpResGetMappingSize   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrpResGetMappingSize( void *base, SIZE_T *size, ULONG flags, BOOLEAN check_image )
+{
+    IMAGE_NT_HEADERS *nt;
+
+    TRACE( "(%p, %p, %#lx, %u)\n", base, size, flags, check_image );
+    if (!base || !size) return STATUS_INVALID_PARAMETER;
+    nt = RtlImageNtHeader( (HMODULE)((ULONG_PTR)base & ~(ULONG_PTR)3) );
+    if (!nt) return STATUS_INVALID_IMAGE_FORMAT;
+    *size = nt->OptionalHeader.SizeOfImage;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrpResGetResourceDirectory   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrpResGetResourceDirectory( HMODULE module, SIZE_T mapping_size, ULONG flags,
+                                             const IMAGE_RESOURCE_DIRECTORY **dir, void **alt_base )
+{
+    ULONG res_size = 0;
+
+    TRACE( "(%p, %Iu, %#lx, %p, %p)\n", module, mapping_size, flags, dir, alt_base );
+    if (!module || !dir) return STATUS_INVALID_PARAMETER;
+    *dir = RtlImageDirectoryEntryToData( module, TRUE, IMAGE_DIRECTORY_ENTRY_RESOURCE, &res_size );
+    if (alt_base) *alt_base = NULL;
+    return *dir ? STATUS_SUCCESS : STATUS_RESOURCE_DATA_NOT_FOUND;
+}
+
+/******************************************************************
+ *      LdrSetImplicitPathOptions   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrSetImplicitPathOptions( ULONG options, ULONG *prev_options )
+{
+    static ULONG implicit_path_options = 0;
+
+    TRACE( "(%#lx, %p)\n", options, prev_options );
+    if (prev_options) *prev_options = implicit_path_options;
+    implicit_path_options = options;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrSetMUICacheType   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrSetMUICacheType( ULONG type )
+{
+    TRACE( "(%lu)\n", type );
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrStandardizeSystemPath   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrStandardizeSystemPath( UNICODE_STRING *path )
+{
+    TRACE( "(%s)\n", debugstr_us(path) );
+    if (!path) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************
+ *      LdrUpdatePackageSearchPath   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrUpdatePackageSearchPath( const WCHAR *search_path )
+{
+    TRACE( "(%s)\n", debugstr_w(search_path) );
+    return STATUS_SUCCESS;
+}

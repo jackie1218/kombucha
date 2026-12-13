@@ -203,3 +203,59 @@ NTSTATUS WINAPI CsrSetPriorityClass( HANDLE process, PULONG priority_class )
     TRACE( "(%p, %p)\n", process, priority_class );
     return STATUS_INVALID_PARAMETER;
 }
+
+/***********************************************************************
+ *      CsrGetProcessId   (NTDLL.@)
+ */
+HANDLE WINAPI CsrGetProcessId( void )
+{
+    return (HANDLE)0;
+}
+
+/***********************************************************************
+ *      CsrVerifyRegion   (NTDLL.@)
+ */
+BOOLEAN WINAPI CsrVerifyRegion( PVOID buffer, ULONG length )
+{
+    TRACE( "(%p, %lu)\n", buffer, length );
+    return buffer != NULL;
+}
+
+/***********************************************************************
+ *      CsrCaptureMessageMultiUnicodeStringsInPlace   (NTDLL.@)
+ */
+NTSTATUS WINAPI CsrCaptureMessageMultiUnicodeStringsInPlace( PVOID *capture_buffer,
+                                                             ULONG count,
+                                                             PUNICODE_STRING *strings )
+{
+    ULONG i, total = 0;
+
+    TRACE( "(%p, %lu, %p)\n", capture_buffer, count, strings );
+
+    if (!capture_buffer) return STATUS_INVALID_PARAMETER;
+    if (!count) return STATUS_SUCCESS;
+    if (!strings) return STATUS_INVALID_PARAMETER;
+
+    for (i = 0; i < count; i++)
+    {
+        if (strings[i]) total += strings[i]->Length + sizeof(WCHAR);
+    }
+
+    if (!*capture_buffer)
+    {
+        *capture_buffer = CsrAllocateCaptureBuffer( count, total );
+        if (!*capture_buffer) return STATUS_NO_MEMORY;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        if (strings[i] && strings[i]->Buffer && strings[i]->Length)
+        {
+            PVOID copy = NULL;
+            CsrCaptureMessageBuffer( *capture_buffer, strings[i]->Buffer,
+                                     strings[i]->Length, &copy );
+            strings[i]->Buffer = copy;
+        }
+    }
+    return STATUS_SUCCESS;
+}

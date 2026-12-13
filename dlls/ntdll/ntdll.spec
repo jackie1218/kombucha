@@ -2257,3 +2257,111 @@
 @ stdcall PssNtQuerySnapshot(long long ptr long)
 @ stdcall PssNtValidateDescriptor(ptr long)
 @ stdcall PssNtWalkSnapshot(long long long ptr long)
+
+# Windows 11 Alpc, Csr, Dbg, Etw/Evt, Tp, Ldr exports
+@ stdcall AlpcMaxAllowedMessageLength()
+@ stdcall AlpcRegisterCompletionList(long ptr long long long)
+@ stdcall AlpcUnregisterCompletionList(long)
+@ stdcall AlpcRundownCompletionList(long)
+@ stdcall AlpcAdjustCompletionListConcurrencyCount(long long)
+@ stdcall AlpcRegisterCompletionListWorkerThread(ptr)
+@ stdcall AlpcUnregisterCompletionListWorkerThread(ptr)
+@ stdcall AlpcGetCompletionListLastMessageInformation(ptr ptr ptr)
+@ stdcall AlpcGetOutstandingCompletionListMessageCount(ptr)
+@ stdcall AlpcGetMessageFromCompletionList(ptr ptr)
+@ stdcall AlpcFreeCompletionListMessage(ptr ptr)
+@ stdcall AlpcGetCompletionListMessageAttributes(ptr ptr)
+@ stdcall CsrCaptureMessageMultiUnicodeStringsInPlace(ptr long ptr)
+@ stdcall CsrGetProcessId()
+@ stdcall CsrVerifyRegion(ptr long)
+@ stdcall -arch=i386 NtWow64CsrAllocateCaptureBuffer(long long) CsrAllocateCaptureBuffer
+@ stdcall -arch=i386 NtWow64CsrAllocateMessagePointer(ptr long ptr) CsrAllocateMessagePointer
+@ stdcall -arch=i386 NtWow64CsrCaptureMessageBuffer(ptr ptr long ptr) CsrCaptureMessageBuffer
+@ stdcall -arch=i386 NtWow64CsrCaptureMessageString(ptr str long long ptr) CsrCaptureMessageString
+@ stdcall -arch=i386 NtWow64CsrClientCallServer(ptr ptr long long) CsrClientCallServer
+@ stdcall -arch=i386 NtWow64CsrClientConnectToServer(wstr long ptr ptr ptr) CsrClientConnectToServer
+@ stdcall -arch=i386 NtWow64CsrFreeCaptureBuffer(ptr) CsrFreeCaptureBuffer
+@ stdcall -arch=i386 NtWow64CsrGetProcessId() CsrGetProcessId
+@ stdcall -arch=i386 NtWow64CsrIdentifyAlertableThread() CsrIdentifyAlertableThread
+@ stdcall -arch=i386 NtWow64CsrVerifyRegion(ptr long) CsrVerifyRegion
+@ stdcall -arch=i386 ZwWow64CsrAllocateCaptureBuffer(long long) CsrAllocateCaptureBuffer
+@ stdcall -arch=i386 ZwWow64CsrAllocateMessagePointer(ptr long ptr) CsrAllocateMessagePointer
+@ stdcall -arch=i386 ZwWow64CsrCaptureMessageBuffer(ptr ptr long ptr) CsrCaptureMessageBuffer
+@ stdcall -arch=i386 ZwWow64CsrCaptureMessageString(ptr str long long ptr) CsrCaptureMessageString
+@ stdcall -arch=i386 ZwWow64CsrClientCallServer(ptr ptr long long) CsrClientCallServer
+@ stdcall -arch=i386 ZwWow64CsrClientConnectToServer(wstr long ptr ptr ptr) CsrClientConnectToServer
+@ stdcall -arch=i386 ZwWow64CsrFreeCaptureBuffer(ptr) CsrFreeCaptureBuffer
+@ stdcall -arch=i386 ZwWow64CsrGetProcessId() CsrGetProcessId
+@ stdcall -arch=i386 ZwWow64CsrIdentifyAlertableThread() CsrIdentifyAlertableThread
+@ stdcall -arch=i386 ZwWow64CsrVerifyRegion(ptr long) CsrVerifyRegion
+@ varargs DbgPrintReturnControlC(str)
+@ stdcall DbgUiConvertStateChangeStructureEx(ptr ptr)
+@ stdcall EtwCreateTraceInstanceId(long ptr)
+@ stdcall EtwDeliverDataBlock(ptr)
+@ stdcall EtwEnumerateProcessRegGuids(ptr long ptr)
+@ stdcall EtwNotificationRegister(ptr long ptr ptr ptr)
+@ stdcall EtwNotificationUnregister(int64 ptr)
+@ stdcall EtwProcessPrivateLoggerRequest(ptr)
+@ stdcall EtwReplyNotification(ptr)
+@ stdcall EtwSendNotification(ptr long ptr long ptr)
+@ stdcall EtwSetMark(int64 ptr long)
+@ stdcall EtwTraceEventInstance(int64 ptr ptr ptr)
+@ stdcall EtwWriteUMSecurityEvent(ptr long long ptr)
+@ stdcall EtwpCreateEtwThread(ptr ptr)
+@ stdcall EtwpGetCpuSpeed(ptr)
+@ stdcall EvtIntReportEventAndSourceAsync(long wstr long long long ptr long long ptr ptr ptr)
+@ stdcall EvtIntReportAuthzEventAndSourceAsync(long wstr long long long ptr long long ptr ptr ptr)
+@ stdcall TpAllocAlpcCompletion(ptr long ptr ptr ptr)
+@ stdcall TpAllocAlpcCompletionEx(ptr long ptr ptr ptr)
+@ stdcall TpAllocJobNotification(ptr long ptr ptr ptr)
+@ stdcall TpAlpcRegisterCompletionList(ptr)
+@ stdcall TpAlpcUnregisterCompletionList(ptr)
+@ stdcall TpCallbackDetectedUnrecoverableError(ptr)
+@ stdcall TpCallbackSendAlpcMessageOnCompletion(ptr long long ptr)
+@ stdcall TpCallbackSendPendingAlpcMessage(ptr)
+@ stdcall TpCaptureCaller(long)
+@ stdcall TpCheckTerminateWorker(long)
+@ stdcall TpDbgDumpHeapUsage(ptr ptr ptr)
+@ stdcall TpDbgSetLogRoutine(ptr)
+@ stdcall TpReleaseAlpcCompletion(ptr)
+@ stdcall TpReleaseJobNotification(ptr)
+@ stdcall TpSetPoolThreadBasePriority(ptr long)
+@ stdcall TpSetPoolThreadCpuSets(ptr ptr long)
+@ stdcall TpWaitForAlpcCompletion(ptr)
+@ stdcall TpWaitForJobNotification(ptr)
+@ stdcall TpWorkOnBehalfClearTicket(ptr)
+@ stdcall TpWorkOnBehalfSetTicket(ptr ptr)
+@ stdcall LdrAddLoadAsDataTable(ptr wstr long long ptr)
+@ stdcall LdrAppxHandleIntegrityFailure(long)
+@ stdcall LdrCallEnclave(ptr long ptr)
+@ stdcall LdrCreateEnclave(long ptr long long long long ptr long ptr)
+@ stdcall LdrDeleteEnclave(ptr)
+@ stdcall LdrFastFailInLoaderCallout()
+@ stdcall LdrGetFailureData()
+@ stdcall LdrGetFileNameFromLoadAsDataTable(ptr ptr)
+@ stdcall -arch=win64 LdrGetKnownDllSectionHandle(wstr long ptr)
+@ stdcall LdrHotPatchNotify(ptr)
+@ stdcall LdrInitializeEnclave(long ptr ptr long ptr)
+@ stdcall LdrLoadAlternateResourceModuleEx(ptr long ptr ptr long)
+@ stdcall LdrLoadEnclaveModule(ptr ptr ptr)
+@ stdcall LdrOpenImageFileOptionsKey(ptr long ptr)
+@ stdcall LdrProcessRelocationBlockEx(long long long ptr long)
+@ stdcall LdrQueryImageFileExecutionOptionsEx(ptr wstr long ptr long ptr long)
+@ stdcall LdrQueryImageFileKeyOption(long wstr long ptr long ptr)
+@ stdcall LdrQueryModuleServiceTags(ptr ptr ptr)
+@ stdcall LdrQueryOptionalDelayLoadedAPI(ptr str str long)
+@ stdcall LdrRemoveLoadAsDataTable(ptr ptr ptr long)
+@ stdcall LdrResFindResource(ptr long long long ptr ptr ptr ptr long)
+@ stdcall LdrResFindResourceDirectory(ptr long long ptr ptr ptr long)
+@ stdcall LdrResGetRCConfig(ptr long ptr long long)
+@ stdcall LdrResRelease(ptr long long)
+@ stdcall LdrResSearchResource(ptr ptr long long ptr ptr ptr long)
+@ stdcall LdrResolveDelayLoadsFromDll(ptr str long)
+@ stdcall LdrRscIsTypeExist(ptr long long ptr)
+@ stdcall LdrSetImplicitPathOptions(long ptr)
+@ stdcall LdrSetMUICacheType(long)
+@ stdcall LdrStandardizeSystemPath(ptr)
+@ stdcall LdrUnloadAlternateResourceModuleEx(ptr long)
+@ stdcall LdrUpdatePackageSearchPath(wstr)
+@ stdcall LdrpResGetMappingSize(ptr ptr long long)
+@ stdcall LdrpResGetResourceDirectory(ptr long long ptr ptr)
