@@ -165,3 +165,295 @@ BOOL WINAPI DiInstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BO
     FIXME("parent %p, inf_path %s, flags %#lx, reboot %p, stub!\n", parent, debugstr_w(inf_path), flags, reboot);
     return TRUE;
 }
+
+/***********************************************************************
+ *           DiInstallDevice (NEWDEV.@)
+ */
+BOOL WINAPI DiInstallDevice(HWND parent, HDEVINFO devinfo, SP_DEVINFO_DATA *devdata,
+        SP_DRVINFO_DATA_W *drvdata, DWORD flags, BOOL *reboot)
+{
+    FIXME("parent %p, devinfo %p, devdata %p, drvdata %p, flags %#lx, reboot %p, stub!\n",
+            parent, devinfo, devdata, drvdata, flags, reboot);
+
+    if (!devinfo || devinfo == INVALID_HANDLE_VALUE || !devdata || devdata->cbSize != sizeof(*devdata))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (flags & ~DIIDFLAG_BITS)
+    {
+        SetLastError(ERROR_INVALID_FLAGS);
+        return FALSE;
+    }
+    if (reboot) *reboot = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           DiRollbackDriver (NEWDEV.@)
+ */
+BOOL WINAPI DiRollbackDriver(HDEVINFO devinfo, SP_DEVINFO_DATA *devdata, HWND parent,
+        DWORD flags, BOOL *reboot)
+{
+    FIXME("devinfo %p, devdata %p, parent %p, flags %#lx, reboot %p, stub!\n",
+            devinfo, devdata, parent, flags, reboot);
+
+    if (!devinfo || devinfo == INVALID_HANDLE_VALUE || !devdata || devdata->cbSize != sizeof(*devdata))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (flags & ~ROLLBACK_BITS)
+    {
+        SetLastError(ERROR_INVALID_FLAGS);
+        return FALSE;
+    }
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_NO_MORE_ITEMS);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           DiShowUpdateDevice (NEWDEV.@)
+ */
+BOOL WINAPI DiShowUpdateDevice(HWND parent, HDEVINFO devinfo, SP_DEVINFO_DATA *devdata,
+        DWORD flags, BOOL *reboot)
+{
+    FIXME("parent %p, devinfo %p, devdata %p, flags %#lx, reboot %p, stub!\n",
+            parent, devinfo, devdata, flags, reboot);
+
+    if (!devinfo || devinfo == INVALID_HANDLE_VALUE || !devdata || devdata->cbSize != sizeof(*devdata))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_CANCELLED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           DiShowUpdateDriver (NEWDEV.@)
+ */
+BOOL WINAPI DiShowUpdateDriver(HWND parent, const WCHAR *file_path, DWORD flags, BOOL *reboot)
+{
+    FIXME("parent %p, file_path %s, flags %#lx, reboot %p, stub!\n",
+            parent, debugstr_w(file_path), flags, reboot);
+
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_CANCELLED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           DiUninstallDevice (NEWDEV.@)
+ */
+BOOL WINAPI DiUninstallDevice(HWND parent, HDEVINFO devinfo, SP_DEVINFO_DATA *devdata,
+        DWORD flags, BOOL *reboot)
+{
+    FIXME("parent %p, devinfo %p, devdata %p, flags %#lx, reboot %p, stub!\n",
+            parent, devinfo, devdata, flags, reboot);
+
+    if (!devinfo || devinfo == INVALID_HANDLE_VALUE || !devdata || devdata->cbSize != sizeof(*devdata))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (flags)
+    {
+        SetLastError(ERROR_INVALID_FLAGS);
+        return FALSE;
+    }
+    if (reboot) *reboot = FALSE;
+    return SetupDiCallClassInstaller(DIF_REMOVE, devinfo, devdata);
+}
+
+/***********************************************************************
+ *           DiUninstallDriverW (NEWDEV.@)
+ */
+BOOL WINAPI DiUninstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BOOL *reboot)
+{
+    FIXME("parent %p, inf_path %s, flags %#lx, reboot %p, stub!\n",
+            parent, debugstr_w(inf_path), flags, reboot);
+
+    if (!inf_path || !inf_path[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (flags & ~DIURFLAG_VALID)
+    {
+        SetLastError(ERROR_INVALID_FLAGS);
+        return FALSE;
+    }
+    if (reboot) *reboot = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           DiUninstallDriverA (NEWDEV.@)
+ */
+BOOL WINAPI DiUninstallDriverA(HWND parent, const char *inf_path, DWORD flags, BOOL *reboot)
+{
+    WCHAR inf_pathW[MAX_PATH];
+
+    TRACE("parent %p, inf_path %s, flags %#lx, reboot %p.\n",
+            parent, debugstr_a(inf_path), flags, reboot);
+
+    if (!inf_path || !inf_path[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!MultiByteToWideChar(CP_ACP, 0, inf_path, -1, inf_pathW, ARRAY_SIZE(inf_pathW)))
+        return FALSE;
+    return DiUninstallDriverW(parent, inf_pathW, flags, reboot);
+}
+
+/***********************************************************************
+ *           DeviceInternetSettingUiW (NEWDEV.@)
+ */
+BOOL WINAPI DeviceInternetSettingUiW(HWND hwnd, HINSTANCE hinst, const WCHAR *cmdline, int show)
+{
+    FIXME("hwnd %p, hinst %p, cmdline %s, show %d, stub!\n",
+            hwnd, hinst, debugstr_w(cmdline), show);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetInternetPolicies (NEWDEV.@)
+ */
+BOOL WINAPI GetInternetPolicies(DWORD *search_wu, DWORD *install_drivers, DWORD *wu_policy, DWORD *flags)
+{
+    FIXME("(%p, %p, %p, %p) stub!\n", search_wu, install_drivers, wu_policy, flags);
+    if (search_wu) *search_wu = 0;
+    if (install_drivers) *install_drivers = 0;
+    if (wu_policy) *wu_policy = 0;
+    if (flags) *flags = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetInternetPolicies (NEWDEV.@)
+ */
+BOOL WINAPI SetInternetPolicies(DWORD search_wu, DWORD install_drivers)
+{
+    FIXME("(%#lx, %#lx) stub!\n", search_wu, install_drivers);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           InstallLegacyDeviceDriver (NEWDEV.@)
+ */
+BOOL WINAPI InstallLegacyDeviceDriver(HWND parent, const WCHAR *inf_path, const WCHAR *hw_id,
+        DWORD flags, BOOL *reboot, void *arg6, void *arg7, void *arg8)
+{
+    FIXME("parent %p, inf_path %s, hw_id %s, flags %#lx, reboot %p, %p, %p, %p, stub!\n",
+            parent, debugstr_w(inf_path), debugstr_w(hw_id), flags, reboot, arg6, arg7, arg8);
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           InstallWindowsUpdateDriver (NEWDEV.@)
+ */
+BOOL WINAPI InstallWindowsUpdateDriver(HWND parent, const WCHAR *hw_id, DWORD flags,
+        BOOL *reboot, void *arg5, void *arg6, void *arg7)
+{
+    FIXME("parent %p, hw_id %s, flags %#lx, reboot %p, %p, %p, %p, stub!\n",
+            parent, debugstr_w(hw_id), flags, reboot, arg5, arg6, arg7);
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           InstallWindowsUpdateDriverEx (NEWDEV.@)
+ */
+BOOL WINAPI InstallWindowsUpdateDriverEx(HWND parent, const WCHAR *hw_id, DWORD flags,
+        BOOL *reboot, void *arg5, void *arg6, const WCHAR *arg7, void *arg8, void *arg9)
+{
+    FIXME("parent %p, hw_id %s, flags %#lx, reboot %p, %p, %p, %s, %p, %p, stub!\n",
+            parent, debugstr_w(hw_id), flags, reboot, arg5, arg6, debugstr_w(arg7), arg8, arg9);
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           InstallWindowsUpdateDrivers (NEWDEV.@)
+ */
+BOOL WINAPI InstallWindowsUpdateDrivers(HWND parent, void *arg2, DWORD flags, DWORD arg4,
+        BOOL *reboot, void *arg6)
+{
+    FIXME("parent %p, %p, flags %#lx, %#lx, reboot %p, %p, stub!\n",
+            parent, arg2, flags, arg4, reboot, arg6);
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           QueryWindowsUpdateDriverStatus (NEWDEV.@)
+ */
+BOOL WINAPI QueryWindowsUpdateDriverStatus(HWND parent, const WCHAR *instance_id, DWORD flags,
+        DWORD *status, void *arg5)
+{
+    FIXME("parent %p, instance_id %s, flags %#lx, status %p, %p, stub!\n",
+            parent, debugstr_w(instance_id), flags, status, arg5);
+    if (status) *status = 0;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetDriverPackageRestorePoint (NEWDEV.@)
+ */
+BOOL WINAPI SetDriverPackageRestorePoint(const WCHAR *description, DWORD flags, void *info)
+{
+    FIXME("description %s, flags %#lx, info %p, stub!\n", debugstr_w(description), flags, info);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           pDiDoDeviceInstallAsAdmin (NEWDEV.@)
+ */
+BOOL WINAPI pDiDoDeviceInstallAsAdmin(HWND parent, const WCHAR *instance_id, DWORD flags, BOOL *reboot)
+{
+    FIXME("parent %p, instance_id %s, flags %#lx, reboot %p, stub!\n",
+            parent, debugstr_w(instance_id), flags, reboot);
+    if (!instance_id || !instance_id[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (reboot) *reboot = FALSE;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           pDiDoNullDriverInstall (NEWDEV.@)
+ */
+BOOL WINAPI pDiDoNullDriverInstall(HWND parent, const WCHAR *instance_id)
+{
+    FIXME("parent %p, instance_id %s, stub!\n", parent, debugstr_w(instance_id));
+    if (!instance_id || !instance_id[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *           pDiRunFinishInstallOperations (NEWDEV.@)
+ */
+BOOL WINAPI pDiRunFinishInstallOperations(void)
+{
+    FIXME("() stub!\n");
+    return TRUE;
+}

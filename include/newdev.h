@@ -47,4 +47,30 @@ BOOL WINAPI DiInstallDriverA(HWND parent, const char *inf_path, DWORD flags, BOO
 BOOL WINAPI DiInstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BOOL *reboot);
 #define DiInstallDriver WINELIB_NAME_AW(DiInstallDriver)
 
+#define DIIDFLAG_SHOWSEARCHUI          0x00000001
+#define DIIDFLAG_NOFINISHINSTALLUI     0x00000002
+#define DIIDFLAG_INSTALLNULLDRIVER     0x00000004
+#define DIIDFLAG_INSTALLCOPYINFDRIVERS 0x00000008
+#define DIIDFLAG_BITS (DIIDFLAG_SHOWSEARCHUI | DIIDFLAG_NOFINISHINSTALLUI | DIIDFLAG_INSTALLNULLDRIVER | DIIDFLAG_INSTALLCOPYINFDRIVERS)
+
+#define ROLLBACK_FLAG_NO_UI            0x00000001
+#define ROLLBACK_BITS                  0x00000001
+
+#define DIURFLAG_NO_REMOVE_INF         0x00000001
+#define DIURFLAG_UNCONFIGURE_INF       0x00000002
+#define DIURFLAG_VALID                 (DIURFLAG_NO_REMOVE_INF | DIURFLAG_UNCONFIGURE_INF)
+
+BOOL WINAPI DiInstallDevice(HWND parent, HDEVINFO devinfo, SP_DEVINFO_DATA *devdata,
+        SP_DRVINFO_DATA_W *drvdata, DWORD flags, BOOL *reboot);
+BOOL WINAPI DiRollbackDriver(HDEVINFO devinfo, SP_DEVINFO_DATA *devdata, HWND parent,
+        DWORD flags, BOOL *reboot);
+BOOL WINAPI DiShowUpdateDevice(HWND parent, HDEVINFO devinfo, SP_DEVINFO_DATA *devdata,
+        DWORD flags, BOOL *reboot);
+BOOL WINAPI DiShowUpdateDriver(HWND parent, const WCHAR *file_path, DWORD flags, BOOL *reboot);
+BOOL WINAPI DiUninstallDevice(HWND parent, HDEVINFO devinfo, SP_DEVINFO_DATA *devdata,
+        DWORD flags, BOOL *reboot);
+BOOL WINAPI DiUninstallDriverA(HWND parent, const char *inf_path, DWORD flags, BOOL *reboot);
+BOOL WINAPI DiUninstallDriverW(HWND parent, const WCHAR *inf_path, DWORD flags, BOOL *reboot);
+#define DiUninstallDriver WINELIB_NAME_AW(DiUninstallDriver)
+
 #endif

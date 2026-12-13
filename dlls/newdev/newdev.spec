@@ -1,18 +1,28 @@
-@ stub DeviceInternetSettingUiW
-@ stub DiInstallDevice
+@ stdcall DeviceInternetSettingUiW(ptr ptr wstr long)
+@ stdcall DiInstallDevice(ptr ptr ptr ptr long ptr)
 @ stdcall DiInstallDriverA(ptr str long ptr)
 @ stdcall DiInstallDriverW(ptr wstr long ptr)
-@ stub DiRollbackDriver
-@ stub DiShowUpdateDevice
-@ stub DiUninstallDevice
+@ stdcall DiRollbackDriver(ptr ptr ptr long ptr)
+@ stdcall DiShowUpdateDevice(ptr ptr ptr long ptr)
+@ stdcall DiShowUpdateDriver(ptr wstr long ptr)
+@ stdcall DiUninstallDevice(ptr ptr ptr long ptr)
+@ stdcall DiUninstallDriverA(ptr str long ptr)
+@ stdcall DiUninstallDriverW(ptr wstr long ptr)
+@ stdcall GetInternetPolicies(ptr ptr ptr ptr)
+@ stdcall InstallLegacyDeviceDriver(ptr wstr wstr long ptr ptr ptr ptr)
 @ stdcall InstallNewDevice(long ptr ptr)
 @ stdcall InstallSelectedDriver(long ptr wstr long ptr)
-@ stub InstallWindowsUpdateDriver
-@ stub SetInternetPolicies
+@ stdcall InstallWindowsUpdateDriver(ptr wstr long ptr ptr ptr ptr)
+@ stdcall InstallWindowsUpdateDriverEx(ptr wstr long ptr ptr ptr wstr ptr ptr)
+@ stdcall InstallWindowsUpdateDrivers(ptr ptr long long ptr ptr)
+@ stdcall QueryWindowsUpdateDriverStatus(ptr wstr long ptr ptr)
+@ stdcall SetDriverPackageRestorePoint(wstr long ptr)
+@ stdcall SetInternetPolicies(long long)
 @ stdcall UpdateDriverForPlugAndPlayDevicesA(long str str long ptr)
 @ stdcall UpdateDriverForPlugAndPlayDevicesW(long wstr wstr long ptr)
 @ stub pDiDeviceInstallActionW
 @ stub pDiDeviceInstallNotificationW
-@ stub pDiDoDeviceInstallAsAdmin
+@ stdcall pDiDoDeviceInstallAsAdmin(ptr wstr long ptr)
 @ stub pDiDoFinishInstallAsAdmin
-@ stub pDiDoNullDriverInstall
+@ stdcall pDiDoNullDriverInstall(ptr wstr)
+@ stdcall pDiRunFinishInstallOperations()

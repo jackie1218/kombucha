@@ -1,41 +1,50 @@
 @ stub SLpAuthenticateGenuineTicketResponse
 @ stub SLpBeginGenuineTicketTransaction
-@ stub SLpCheckProductKey
+@ stdcall SLpCheckProductKey(wstr ptr)
 @ stub SLpGetGenuineBlob
-@ stub SLpGetGenuineLocal
+@ stdcall SLpGetGenuineLocal(ptr ptr ptr)
 @ stub SLpGetLicenseAcquisitionInfo
 @ stub SLpGetMachineUGUID
+@ stdcall SLpUpdateComponentTokens(wstr long)
 @ stub SLpVLActivateProduct
 @ stdcall SLClose(ptr) sppc.SLClose
-@ stub SLConsumeRight
-@ stub SLConsumeWindowsRight
-@ stub SLDepositOfflineConfirmationId
-@ stub SLFireEvent
-@ stub SLGenerateOfflineInstallationId
+@ stdcall SLConsumeRight(ptr ptr ptr wstr ptr)
+@ stdcall SLConsumeWindowsRight(long)
+@ stdcall SLDepositOfflineConfirmationId(ptr ptr wstr wstr)
+@ stdcall SLDepositOfflineConfirmationIdEx(ptr ptr wstr wstr long)
+@ stdcall SLFireEvent(ptr wstr ptr)
+@ stdcall SLGenerateOfflineInstallationId(ptr ptr ptr)
+@ stdcall SLGenerateOfflineInstallationIdEx(ptr ptr ptr ptr)
+@ stdcall SLGetApplicationInformation(ptr ptr wstr ptr ptr ptr)
+@ stdcall SLGetGenuineInformation(ptr wstr ptr ptr ptr)
+@ stdcall SLGetInstalledProductKeyIds(ptr ptr ptr ptr)
 @ stub SLGetInstalledSAMLicenseApplications
-@ stub SLGetLicense
-@ stub SLGetLicenseFileId
-@ stub SLGetLicenseInformation
+@ stdcall SLGetLicense(ptr ptr ptr ptr)
+@ stdcall SLGetLicenseFileId(ptr long ptr ptr)
+@ stdcall SLGetLicenseInformation(ptr ptr wstr ptr ptr ptr)
 @ stdcall SLGetLicensingStatusInformation(ptr ptr ptr wstr ptr ptr) sppc.SLGetLicensingStatusInformation
-@ stub SLGetPKeyId
-@ stub SLGetPKeyInformation
-@ stub SLGetPolicyInformation
-@ stub SLGetPolicyInformationDWORD
-@ stub SLGetProductSkuInformation
+@ stdcall SLGetPKeyId(ptr wstr wstr long ptr ptr)
+@ stdcall SLGetPKeyInformation(ptr ptr wstr ptr ptr ptr)
+@ stdcall SLGetPolicyInformation(ptr wstr ptr ptr ptr)
+@ stdcall SLGetPolicyInformationDWORD(ptr wstr ptr)
+@ stdcall SLGetProductSkuInformation(ptr ptr wstr ptr ptr ptr)
 @ stub SLGetSAMLicense
-@ stub SLGetSLIDList
-@ stub SLGetServiceInformation
+@ stdcall SLGetSLIDList(ptr long ptr long ptr ptr)
+@ stdcall SLGetServiceInformation(ptr wstr ptr ptr ptr)
 @ stdcall SLGetWindowsInformation(wstr ptr ptr ptr)
 @ stdcall SLGetWindowsInformationDWORD(wstr ptr)
-@ stub SLInstallLicense
-@ stub SLInstallProofOfPurchase
+@ stdcall SLInstallLicense(ptr long ptr ptr)
+@ stdcall SLInstallProofOfPurchase(ptr wstr wstr long ptr ptr)
 @ stub SLInstallSAMLicense
+@ stdcall SLIsWindowsGenuineLocal(ptr)
 @ stdcall SLOpen(ptr) sppc.SLOpen
-@ stub SLReArmWindows
-@ stub SLRegisterEvent
-@ stub SLRegisterWindowsEvent
-@ stub SLUninstallLicense
-@ stub SLUninstallProofOfPurchase
+@ stdcall SLReArmWindows()
+@ stdcall SLRegisterEvent(ptr wstr ptr ptr)
+@ stdcall SLRegisterWindowsEvent(ptr long)
+@ stdcall SLSetCurrentProductKey(ptr ptr ptr)
+@ stdcall SLSetGenuineInformation(ptr wstr long long ptr)
+@ stdcall SLUninstallLicense(ptr ptr)
+@ stdcall SLUninstallProofOfPurchase(ptr ptr)
 @ stub SLUninstallSAMLicense
-@ stub SLUnregisterEvent
-@ stub SLUnregisterWindowsEvent
+@ stdcall SLUnregisterEvent(ptr wstr ptr ptr)
+@ stdcall SLUnregisterWindowsEvent(ptr long)
