@@ -19,6 +19,7 @@
  */
 
 #include <stdarg.h>
+#include <stdio.h>
 
 #include "windef.h"
 #include "winbase.h"
@@ -1253,4 +1254,179 @@ HRESULT WINAPI mssip32DllUnregisterServer(void)
 {
      FIXME("stub\n");
      return S_OK;
+}
+
+static BOOL parse_guid_wstr(const WCHAR *str, GUID *guid)
+{
+    unsigned int d1, d2, d3, b[8];
+    int i;
+
+    if (!str || !guid)
+        return FALSE;
+
+    if (swscanf(str, L"{%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x}",
+                &d1, &d2, &d3, &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &b[6], &b[7]) != 11)
+        return FALSE;
+
+    guid->Data1 = d1;
+    guid->Data2 = (WORD)d2;
+    guid->Data3 = (WORD)d3;
+    for (i = 0; i < 8; i++)
+        guid->Data4[i] = (BYTE)b[i];
+    return TRUE;
+}
+
+typedef BOOL (WINAPI *pfn_usage_callback)(const char *, CRYPT_PROVIDER_DEFUSAGE *);
+
+/***********************************************************************
+ *              WintrustGetDefaultForUsage (WINTRUST.@)
+ */
+BOOL WINAPI WintrustGetDefaultForUsage(DWORD dwAction, const char *pszUsageOID,
+                                       CRYPT_PROVIDER_DEFUSAGE *psUsage)
+{
+    static const WCHAR Usages[] = {'U','s','a','g','e','s','\\', 0};
+    WCHAR *oid_w, *key_path;
+    WCHAR dll_name[MAX_PATH], guid_str[64];
+    char func_name[MAX_PATH];
+    DWORD len, size;
+    HKEY key;
+    LONG res;
+    BOOL ret = TRUE;
+
+    TRACE("(%#lx, %s, %p)\n", dwAction, debugstr_a(pszUsageOID), psUsage);
+
+    if (!pszUsageOID || !psUsage || psUsage->cbStruct != sizeof(*psUsage) ||
+        (dwAction != DWACTION_ALLOCANDFILL && dwAction != DWACTION_FREE))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    len = MultiByteToWideChar(CP_ACP, 0, pszUsageOID, -1, NULL, 0);
+    oid_w = malloc(len * sizeof(WCHAR));
+    if (!oid_w)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+    MultiByteToWideChar(CP_ACP, 0, pszUsageOID, -1, oid_w, len);
+
+    key_path = malloc((wcslen(Trust) + wcslen(Usages) + len) * sizeof(WCHAR));
+    if (!key_path)
+    {
+        free(oid_w);
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+    lstrcpyW(key_path, Trust);
+    lstrcatW(key_path, Usages);
+    lstrcatW(key_path, oid_w);
+    free(oid_w);
+
+    res = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key_path, 0, KEY_READ, &key);
+    free(key_path);
+    if (res != ERROR_SUCCESS)
+    {
+        SetLastError(res);
+        return FALSE;
+    }
+
+    if (dwAction == DWACTION_ALLOCANDFILL)
+    {
+        size = sizeof(guid_str);
+        res = RegQueryValueExW(key, DefaultId, NULL, NULL, (BYTE *)guid_str, &size);
+        if (res != ERROR_SUCCESS || !parse_guid_wstr(guid_str, &psUsage->gActionID))
+        {
+            RegCloseKey(key);
+            SetLastError(res != ERROR_SUCCESS ? res : ERROR_INVALID_DATA);
+            return FALSE;
+        }
+    }
+
+    size = sizeof(dll_name);
+    if (RegQueryValueExW(key, Dll, NULL, NULL, (BYTE *)dll_name, &size) == ERROR_SUCCESS)
+    {
+        const char *cb_val = (dwAction == DWACTION_ALLOCANDFILL) ?
+            "CallbackAllocFunction" : "CallbackFreeFunction";
+        size = sizeof(func_name);
+        if (RegQueryValueExA(key, cb_val, NULL, NULL, (BYTE *)func_name, &size) == ERROR_SUCCESS &&
+            func_name[0])
+        {
+            HMODULE mod = LoadLibraryW(dll_name);
+            if (mod)
+            {
+                pfn_usage_callback cb = (pfn_usage_callback)GetProcAddress(mod, func_name);
+                if (cb)
+                    ret = cb(pszUsageOID, psUsage);
+                else
+                {
+                    SetLastError(ERROR_PROC_NOT_FOUND);
+                    ret = FALSE;
+                }
+                FreeLibrary(mod);
+            }
+            else
+                ret = FALSE;
+        }
+    }
+
+    RegCloseKey(key);
+    return ret;
+}
+
+struct process_provider_entry
+{
+    GUID action_id;
+    CRYPT_PROVIDER_FUNCTIONS pfns;
+};
+
+/***********************************************************************
+ *              WintrustAddProviderToProcess (WINTRUST.@)
+ */
+BOOL WINAPI WintrustAddProviderToProcess(const void *pProvider)
+{
+    const struct process_provider_entry *entry = pProvider;
+    unsigned int i;
+
+    TRACE("(%p)\n", pProvider);
+
+    if (!entry)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    EnterCriticalSection(&cache_cs);
+    for (i = 0; i < provider_cache_size; i++)
+    {
+        if (IsEqualGUID(&provider_cache[i].guid, &entry->action_id))
+        {
+            provider_cache[i].provider_functions = entry->pfns;
+            LeaveCriticalSection(&cache_cs);
+            return TRUE;
+        }
+    }
+
+    {
+        struct provider_cache_entry *new_cache = realloc(provider_cache,
+            (provider_cache_size + 1) * sizeof(*new_cache));
+        if (!new_cache)
+        {
+            LeaveCriticalSection(&cache_cs);
+            SetLastError(ERROR_OUTOFMEMORY);
+            return FALSE;
+        }
+        provider_cache = new_cache;
+        provider_cache[provider_cache_size].guid = entry->action_id;
+        provider_cache[provider_cache_size].provider_functions = entry->pfns;
+        provider_cache[provider_cache_size].provider_functions.pfnAlloc = WINTRUST_Alloc;
+        provider_cache[provider_cache_size].provider_functions.pfnFree = WINTRUST_Free;
+        provider_cache[provider_cache_size].provider_functions.pfnAddStore2Chain = WINTRUST_AddStore;
+        provider_cache[provider_cache_size].provider_functions.pfnAddSgnr2Chain = WINTRUST_AddSgnr;
+        provider_cache[provider_cache_size].provider_functions.pfnAddCert2Chain = WINTRUST_AddCert;
+        provider_cache[provider_cache_size].provider_functions.pfnAddPrivData2Chain = WINTRUST_AddPrivData;
+        provider_cache_size++;
+    }
+    LeaveCriticalSection(&cache_cs);
+    return TRUE;
 }

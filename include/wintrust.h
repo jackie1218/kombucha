@@ -191,6 +191,17 @@ typedef struct _CRYPT_PROVIDER_REGDEFUSAGE
     char  *pwszFreeCallbackDataFunctionName;
 } CRYPT_PROVIDER_REGDEFUSAGE, *PCRYPT_PROVIDER_REGDEFUSAGE;
 
+typedef struct _CRYPT_PROVIDER_DEFUSAGE
+{
+    DWORD  cbStruct;
+    GUID   gActionID;
+    LPVOID pDefPolicyCallbackData;
+    LPVOID pDefSIPClientData;
+} CRYPT_PROVIDER_DEFUSAGE, *PCRYPT_PROVIDER_DEFUSAGE;
+
+#define DWACTION_ALLOCANDFILL 1
+#define DWACTION_FREE         2
+
 typedef struct _CRYPT_PROVUI_DATA {
     DWORD cbStruct;
     DWORD dwFinalError;
@@ -462,10 +473,71 @@ BOOL      WINAPI WintrustAddActionID(GUID*,DWORD,CRYPT_REGISTER_ACTIONID*);
 BOOL      WINAPI WintrustRemoveActionID(GUID*);
 BOOL      WINAPI WintrustLoadFunctionPointers(GUID*,CRYPT_PROVIDER_FUNCTIONS*);
 BOOL      WINAPI WintrustAddDefaultForUsage(const char*,CRYPT_PROVIDER_REGDEFUSAGE*);
+BOOL      WINAPI WintrustGetDefaultForUsage(DWORD,const char*,CRYPT_PROVIDER_DEFUSAGE*);
 void      WINAPI WintrustGetRegPolicyFlags(DWORD*);
 BOOL      WINAPI WintrustSetRegPolicyFlags(DWORD);
 LONG      WINAPI WinVerifyTrust(HWND,GUID*,LPVOID);
 HRESULT   WINAPI WinVerifyTrustEx(HWND,GUID*,WINTRUST_DATA*);
+BOOL      WINAPI OpenPersonalTrustDBDialogEx(HWND,DWORD,PVOID*);
+
+#define WT_TRUSTDBDIALOG_NOUI_FLAG             0x00000001
+#define WT_TRUSTDBDIALOG_ONLY_PUB_TAB_FLAG     0x00000002
+#define WT_TRUSTDBDIALOG_WRITE_LEGACY_REG_FLAG 0x00000100
+#define WT_TRUSTDBDIALOG_WRITE_IEAK_STORE_FLAG 0x00000200
+
+typedef enum _SIGNATURE_STATE
+{
+    SIGNATURE_STATE_UNSIGNED_MISSING = 0,
+    SIGNATURE_STATE_UNSIGNED_UNSUPPORTED = 1,
+    SIGNATURE_STATE_UNSIGNED_POLICY = 2,
+    SIGNATURE_STATE_INVALID_CORRUPT = 3,
+    SIGNATURE_STATE_INVALID_POLICY = 4,
+    SIGNATURE_STATE_VALID = 5,
+    SIGNATURE_STATE_TRUSTED = 6,
+    SIGNATURE_STATE_UNTRUSTED = 7,
+} SIGNATURE_STATE;
+
+typedef enum _SIGNATURE_INFO_TYPE
+{
+    SIT_UNKNOWN = 0,
+    SIT_AUTHENTICODE = 1,
+    SIT_CATALOG = 2,
+} SIGNATURE_INFO_TYPE;
+
+#define SIF_NONE                 0x0000
+#define SIF_AUTHENTICODE_SIGNED  0x0001
+#define SIF_CATALOG_SIGNED       0x0002
+#define SIF_VERSION_INFO         0x0004
+#define SIF_CHECK_OS_BINARY      0x0800
+#define SIF_BASE_VERIFICATION    0x1000
+#define SIF_CATALOG_FIRST        0x2000
+#define SIF_MOTW                 0x4000
+
+#define SIA_DISPLAYNAME          0x00000001
+#define SIA_PUBLISHERNAME        0x00000002
+#define SIA_MOREINFOURL          0x00000004
+#define SIA_HASH                 0x00000008
+
+typedef struct _SIGNATURE_INFO
+{
+    DWORD cbSize;
+    SIGNATURE_STATE nSignatureState;
+    SIGNATURE_INFO_TYPE nSignatureType;
+    DWORD dwSignatureInfoAvailability;
+    DWORD dwInfoAvailability;
+    PWSTR pszDisplayName;
+    DWORD cchDisplayName;
+    PWSTR pszPublisherName;
+    DWORD cchPublisherName;
+    PWSTR pszMoreInfoURL;
+    DWORD cchMoreInfoURL;
+    LPBYTE prgbHash;
+    DWORD cbHash;
+    BOOL fOSBinary;
+} SIGNATURE_INFO, *PSIGNATURE_INFO;
+
+HRESULT   WINAPI WTGetSignatureInfo(LPCWSTR,HANDLE,DWORD,SIGNATURE_INFO*,PCCERT_CONTEXT*,HANDLE*);
+HRESULT   WINAPI WTHelperGetFileHash(LPCWSTR,DWORD,PVOID,BYTE*,DWORD*,ALG_ID*);
 
 CRYPT_PROVIDER_CERT * WINAPI WTHelperGetProvCertFromChain(
  CRYPT_PROVIDER_SGNR *pSgnr, DWORD idxCert);
@@ -476,6 +548,9 @@ CRYPT_PROVIDER_DATA * WINAPI WTHelperProvDataFromStateData(HANDLE hStateData);
 CRYPT_PROVIDER_PRIVDATA * WINAPI WTHelperGetProvPrivateDataFromChain(CRYPT_PROVIDER_DATA *,GUID *);
 
 #define szOID_NESTED_SIGNATURE       "1.3.6.1.4.1.311.2.4.1"
+#define szOID_INTENT_TO_SEAL         "1.3.6.1.4.1.311.2.4.2"
+#define szOID_SEALING_SIGNATURE      "1.3.6.1.4.1.311.2.4.3"
+#define szOID_SEALING_TIMESTAMP      "1.3.6.1.4.1.311.2.4.4"
 
 #define SPC_INDIRECT_DATA_OBJID      "1.3.6.1.4.1.311.2.1.4"
 #define SPC_SP_AGENCY_INFO_OBJID     "1.3.6.1.4.1.311.2.1.10"
@@ -496,6 +571,7 @@ CRYPT_PROVIDER_PRIVDATA * WINAPI WTHelperGetProvPrivateDataFromChain(CRYPT_PROVI
 #define SPC_SIGINFO_OBJID            "1.3.6.1.4.1.311.2.1.30"
 #define CAT_NAMEVALUE_OBJID          "1.3.6.1.4.1.311.12.2.1"
 #define CAT_MEMBERINFO_OBJID         "1.3.6.1.4.1.311.12.2.2"
+#define CAT_MEMBERINFO2_OBJID        "1.3.6.1.4.1.311.12.2.3"
 
 #define SPC_SP_AGENCY_INFO_STRUCT        ((LPCSTR) 2000)
 #define SPC_MINIMAL_CRITERIA_STRUCT      ((LPCSTR) 2001)
@@ -507,9 +583,13 @@ CRYPT_PROVIDER_PRIVDATA * WINAPI WTHelperGetProvPrivateDataFromChain(CRYPT_PROVI
 #define SPC_SP_OPUS_INFO_STRUCT          ((LPCSTR) 2007)
 #define SPC_CAB_DATA_STRUCT              ((LPCSTR) 2008)
 #define SPC_JAVA_CLASS_DATA_STRUCT       ((LPCSTR) 2009)
+#define INTENT_TO_SEAL_ATTRIBUTE_STRUCT  ((LPCSTR) 2010)
+#define SEALING_SIGNATURE_ATTRIBUTE_STRUCT ((LPCSTR) 2011)
+#define SEALING_TIMESTAMP_ATTRIBUTE_STRUCT ((LPCSTR) 2012)
 #define SPC_SIGINFO_STRUCT               ((LPCSTR) 2130)
 #define CAT_NAMEVALUE_STRUCT             ((LPCSTR) 2221)
 #define CAT_MEMBERINFO_STRUCT            ((LPCSTR) 2222)
+#define CAT_MEMBERINFO2_STRUCT           ((LPCSTR) 2223)
 
 #define SPC_UUID_LENGTH 16
 typedef BYTE SPC_UUID[SPC_UUID_LENGTH];
@@ -607,6 +687,33 @@ typedef struct _CAT_MEMBERINFO
     LPWSTR pwszSubjGuid;
     DWORD  dwCertVersion;
 } CAT_MEMBERINFO, *PCAT_MEMBERINFO;
+
+typedef struct _CAT_MEMBERINFO2
+{
+    GUID  SubjectGuid;
+    DWORD dwCertVersion;
+} CAT_MEMBERINFO2, *PCAT_MEMBERINFO2;
+
+typedef struct _INTENT_TO_SEAL_ATTRIBUTE
+{
+    ULONG   version;
+    BOOLEAN seal;
+} INTENT_TO_SEAL_ATTRIBUTE, *PINTENT_TO_SEAL_ATTRIBUTE;
+
+typedef struct _SEALING_SIGNATURE_ATTRIBUTE
+{
+    ULONG                      version;
+    ULONG                      signerIndex;
+    CRYPT_ALGORITHM_IDENTIFIER signatureAlgorithm;
+    CRYPT_DIGEST_BLOB          encryptedDigest;
+} SEALING_SIGNATURE_ATTRIBUTE, *PSEALING_SIGNATURE_ATTRIBUTE;
+
+typedef struct _SEALING_TIMESTAMP_ATTRIBUTE
+{
+    ULONG           version;
+    ULONG           signerIndex;
+    CRYPT_DATA_BLOB sealTimeStampToken;
+} SEALING_TIMESTAMP_ATTRIBUTE, *PSEALING_TIMESTAMP_ATTRIBUTE;
 
 /* PSDK protects the remaining defines with WT_DEFINE_ALL_APIS, but it's
  * defined by default.  No need to protect against bad headers from old PSDKs.

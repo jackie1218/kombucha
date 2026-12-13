@@ -2314,3 +2314,738 @@ void WINAPI MsCatFreeHashTag(LPWSTR tag)
     TRACE("(%s)\n", debugstr_w(tag));
     LocalFree(tag);
 }
+
+/***********************************************************************
+ *      CatalogCompactHashDatabase  (WINTRUST.@)
+ */
+BOOL WINAPI CatalogCompactHashDatabase(LPCWSTR db_path, LPCWSTR db_name,
+                                       LPCWSTR backup_path, DWORD flags)
+{
+    TRACE("(%s, %s, %s, %#lx)\n", debugstr_w(db_path), debugstr_w(db_name),
+          debugstr_w(backup_path), flags);
+    return TRUE;
+}
+
+/***********************************************************************
+ *      CryptCATAdminPauseServiceForBackup  (WINTRUST.@)
+ */
+BOOL WINAPI CryptCATAdminPauseServiceForBackup(DWORD flags, BOOL resume)
+{
+    TRACE("(%#lx, %d)\n", flags, resume);
+    if (flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static BOOL flat_file_hash(HANDLE hFile, ALG_ID alg, const WCHAR *providerName,
+                           DWORD providerType, DWORD *pcbHash, BYTE *pbHash)
+{
+    HCRYPTPROV prov;
+    HCRYPTHASH hash;
+    DWORD hash_len = 0, len_size = sizeof(hash_len), bytes_read;
+    LARGE_INTEGER pos, zero = {{0}};
+    BYTE *buf;
+    BOOL ret = FALSE;
+
+    if (!CryptAcquireContextW(&prov, NULL, providerName, providerType, CRYPT_VERIFYCONTEXT))
+        return FALSE;
+    if (!CryptCreateHash(prov, alg, 0, 0, &hash))
+    {
+        CryptReleaseContext(prov, 0);
+        return FALSE;
+    }
+    if (!CryptGetHashParam(hash, HP_HASHSIZE, (BYTE *)&hash_len, &len_size, 0))
+        goto done;
+
+    if (!pbHash)
+    {
+        *pcbHash = hash_len;
+        ret = TRUE;
+        goto done;
+    }
+    if (*pcbHash < hash_len)
+    {
+        *pcbHash = hash_len;
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        goto done;
+    }
+
+    if (!SetFilePointerEx(hFile, zero, &pos, FILE_CURRENT))
+        goto done;
+    if (!SetFilePointerEx(hFile, zero, NULL, FILE_BEGIN))
+        goto done;
+
+    if (!(buf = malloc(CATADMIN_HASH_BUF_SIZE)))
+    {
+        SetFilePointerEx(hFile, pos, NULL, FILE_BEGIN);
+        SetLastError(ERROR_OUTOFMEMORY);
+        goto done;
+    }
+
+    ret = TRUE;
+    while (ReadFile(hFile, buf, CATADMIN_HASH_BUF_SIZE, &bytes_read, NULL) && bytes_read)
+    {
+        if (!CryptHashData(hash, buf, bytes_read, 0))
+        {
+            ret = FALSE;
+            break;
+        }
+    }
+    free(buf);
+    SetFilePointerEx(hFile, pos, NULL, FILE_BEGIN);
+
+    if (ret)
+        ret = CryptGetHashParam(hash, HP_HASHVAL, pbHash, pcbHash, 0);
+
+done:
+    CryptDestroyHash(hash);
+    CryptReleaseContext(prov, 0);
+    return ret;
+}
+
+/***********************************************************************
+ *      CryptCATAdminCalcHashFromFileHandle3  (WINTRUST.@)
+ */
+BOOL WINAPI CryptCATAdminCalcHashFromFileHandle3(HCATADMIN hCatAdmin, HANDLE hFile,
+                                                 DWORD *pcbHash, BYTE *pbHash, DWORD dwFlags)
+{
+    struct catadmin *ca = hCatAdmin;
+
+    TRACE("(%p, %p, %p, %p, %#lx)\n", hCatAdmin, hFile, pcbHash, pbHash, dwFlags);
+
+    if (!hFile || hFile == INVALID_HANDLE_VALUE || !pcbHash || (dwFlags & ~1u))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (ca && ca->magic != CATADMIN_MAGIC)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (dwFlags & 1u)
+    {
+        ALG_ID alg = ca ? ca->alg : CALG_SHA1;
+        const WCHAR *provider = ca ? ca->providerName : MS_DEF_PROV_W;
+        DWORD prov_type = ca ? ca->providerType : PROV_RSA_FULL;
+        return flat_file_hash(hFile, alg, provider, prov_type, pcbHash, pbHash);
+    }
+
+    return catadmin_calc_hash_from_filehandle(hCatAdmin, hFile, pcbHash, pbHash, 0);
+}
+
+#define CRYPTCAT_SORTED_MEMBER_FLAG 0x40000000
+
+/***********************************************************************
+ *      CryptCATAllocSortedMemberInfo  (WINTRUST.@)
+ */
+CRYPTCATMEMBER * WINAPI CryptCATAllocSortedMemberInfo(HANDLE hCatalog, WCHAR *pwszReferenceTag)
+{
+    CRYPTCATMEMBER *src, *dst;
+
+    TRACE("(%p, %s)\n", hCatalog, debugstr_w(pwszReferenceTag));
+
+    if (!hCatalog || hCatalog == INVALID_HANDLE_VALUE || !pwszReferenceTag)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    src = CryptCATGetMemberInfo(hCatalog, pwszReferenceTag);
+    if (!src)
+        return NULL;
+
+    dst = calloc(1, sizeof(*dst));
+    if (!dst)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return NULL;
+    }
+
+    *dst = *src;
+    dst->cbStruct = sizeof(*dst);
+    dst->fdwMemberFlags |= CRYPTCAT_SORTED_MEMBER_FLAG;
+    if (src->pwszReferenceTag)
+        dst->pwszReferenceTag = wcsdup(src->pwszReferenceTag);
+    if (src->pwszFileName)
+        dst->pwszFileName = wcsdup(src->pwszFileName);
+    if (src->sEncodedIndirectData.cbData && src->sEncodedIndirectData.pbData)
+    {
+        dst->sEncodedIndirectData.pbData = malloc(src->sEncodedIndirectData.cbData);
+        if (dst->sEncodedIndirectData.pbData)
+            memcpy(dst->sEncodedIndirectData.pbData, src->sEncodedIndirectData.pbData,
+                   src->sEncodedIndirectData.cbData);
+        else
+            dst->sEncodedIndirectData.cbData = 0;
+    }
+    if (src->sEncodedMemberInfo.cbData && src->sEncodedMemberInfo.pbData)
+    {
+        dst->sEncodedMemberInfo.pbData = malloc(src->sEncodedMemberInfo.cbData);
+        if (dst->sEncodedMemberInfo.pbData)
+            memcpy(dst->sEncodedMemberInfo.pbData, src->sEncodedMemberInfo.pbData,
+                   src->sEncodedMemberInfo.cbData);
+        else
+            dst->sEncodedMemberInfo.cbData = 0;
+    }
+    dst->pIndirectData = NULL;
+    if (src->pIndirectData)
+    {
+        dst->pIndirectData = calloc(1, sizeof(*dst->pIndirectData));
+        if (dst->pIndirectData)
+        {
+            *dst->pIndirectData = *src->pIndirectData;
+            if (src->pIndirectData->Digest.cbData && src->pIndirectData->Digest.pbData)
+            {
+                dst->pIndirectData->Digest.pbData = malloc(src->pIndirectData->Digest.cbData);
+                if (dst->pIndirectData->Digest.pbData)
+                    memcpy(dst->pIndirectData->Digest.pbData, src->pIndirectData->Digest.pbData,
+                           src->pIndirectData->Digest.cbData);
+                else
+                    dst->pIndirectData->Digest.cbData = 0;
+            }
+            dst->pIndirectData->Data.pszObjId = src->pIndirectData->Data.pszObjId ?
+                strdup(src->pIndirectData->Data.pszObjId) : NULL;
+            dst->pIndirectData->Data.Value.pbData = NULL;
+            dst->pIndirectData->Data.Value.cbData = 0;
+            dst->pIndirectData->DigestAlgorithm.pszObjId = src->pIndirectData->DigestAlgorithm.pszObjId ?
+                strdup(src->pIndirectData->DigestAlgorithm.pszObjId) : NULL;
+            dst->pIndirectData->DigestAlgorithm.Parameters.pbData = NULL;
+            dst->pIndirectData->DigestAlgorithm.Parameters.cbData = 0;
+        }
+    }
+    return dst;
+}
+
+/***********************************************************************
+ *      CryptCATFreeSortedMemberInfo  (WINTRUST.@)
+ */
+void WINAPI CryptCATFreeSortedMemberInfo(HANDLE hCatalog, CRYPTCATMEMBER *pCatMember)
+{
+    TRACE("(%p, %p)\n", hCatalog, pCatMember);
+
+    if (!pCatMember)
+        return;
+
+    if (pCatMember->fdwMemberFlags & CRYPTCAT_SORTED_MEMBER_FLAG)
+    {
+        free(pCatMember->pwszReferenceTag);
+        free(pCatMember->pwszFileName);
+        free(pCatMember->sEncodedIndirectData.pbData);
+        free(pCatMember->sEncodedMemberInfo.pbData);
+        if (pCatMember->pIndirectData)
+        {
+            free(pCatMember->pIndirectData->Digest.pbData);
+            free(pCatMember->pIndirectData->Data.pszObjId);
+            free(pCatMember->pIndirectData->DigestAlgorithm.pszObjId);
+            free(pCatMember->pIndirectData);
+        }
+        pCatMember->fdwMemberFlags = 0;
+        free(pCatMember);
+    }
+}
+
+/***********************************************************************
+ *      CryptCATCDFEnumAttributesWithCDFTag  (WINTRUST.@)
+ */
+CRYPTCATATTRIBUTE * WINAPI CryptCATCDFEnumAttributesWithCDFTag(
+    CRYPTCATCDF *pCDF, LPWSTR pwszMemberTag, CRYPTCATMEMBER *pMember,
+    CRYPTCATATTRIBUTE *pPrevAttr, PFN_CDF_PARSE_ERROR_CALLBACK pfnParseError)
+{
+    TRACE("(%p, %s, %p, %p, %p)\n", pCDF, debugstr_w(pwszMemberTag),
+          pMember, pPrevAttr, pfnParseError);
+
+    if (!pCDF || !pwszMemberTag || !pMember)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    if (pCDF->hCATStore && pCDF->hCATStore != INVALID_HANDLE_VALUE)
+        return CryptCATEnumerateAttr(pCDF->hCATStore, pMember, pPrevAttr);
+
+    return NULL;
+}
+
+/***********************************************************************
+ *      CryptCATCDFEnumAttributes  (WINTRUST.@)
+ */
+CRYPTCATATTRIBUTE * WINAPI CryptCATCDFEnumAttributes(
+    CRYPTCATCDF *pCDF, CRYPTCATMEMBER *pMember, CRYPTCATATTRIBUTE *pPrevAttr,
+    PFN_CDF_PARSE_ERROR_CALLBACK pfnParseError)
+{
+    TRACE("(%p, %p, %p, %p)\n", pCDF, pMember, pPrevAttr, pfnParseError);
+
+    if (!pCDF || !pMember)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    return CryptCATCDFEnumAttributesWithCDFTag(pCDF, pMember->pwszReferenceTag,
+                                               pMember, pPrevAttr, pfnParseError);
+}
+
+/***********************************************************************
+ *      CryptCATCDFEnumMembersByCDFTag  (WINTRUST.@)
+ */
+LPWSTR WINAPI CryptCATCDFEnumMembersByCDFTag(
+    CRYPTCATCDF *pCDF, LPWSTR pwszPrevCDFTag,
+    PFN_CDF_PARSE_ERROR_CALLBACK pfnParseError, CRYPTCATMEMBER **ppMember)
+{
+    TRACE("(%p, %s, %p, %p)\n", pCDF, debugstr_w(pwszPrevCDFTag), pfnParseError, ppMember);
+    return CryptCATCDFEnumMembersByCDFTagEx(pCDF, pwszPrevCDFTag, pfnParseError,
+                                            ppMember, FALSE, NULL);
+}
+
+/***********************************************************************
+ *      CryptCATCDFEnumMembers  (WINTRUST.@)
+ */
+CRYPTCATMEMBER * WINAPI CryptCATCDFEnumMembers(
+    CRYPTCATCDF *pCDF, CRYPTCATMEMBER *pPrevMember,
+    PFN_CDF_PARSE_ERROR_CALLBACK pfnParseError)
+{
+    TRACE("(%p, %p, %p)\n", pCDF, pPrevMember, pfnParseError);
+
+    if (!pCDF)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    if (pCDF->hCATStore && pCDF->hCATStore != INVALID_HANDLE_VALUE)
+        return CryptCATEnumerateMember(pCDF->hCATStore, pPrevMember);
+
+    return NULL;
+}
+
+/***********************************************************************
+ *      CryptCATVerifyMember  (WINTRUST.@)
+ */
+BOOL WINAPI CryptCATVerifyMember(HANDLE hCatalog, CRYPTCATMEMBER *pCatMember,
+                                 HANDLE hFileOrMemory)
+{
+    struct cryptcat *cc = hCatalog;
+    ALG_ID alg = CALG_SHA1;
+    const WCHAR *provider = MS_DEF_PROV_W;
+    DWORD prov_type = PROV_RSA_FULL;
+    BYTE hash[64];
+    DWORD hash_len = sizeof(hash);
+    BOOL ret;
+
+    TRACE("(%p, %p, %p)\n", hCatalog, pCatMember, hFileOrMemory);
+
+    if (!cc || cc == INVALID_HANDLE_VALUE || cc->magic != CRYPTCAT_MAGIC ||
+        !pCatMember || !hFileOrMemory || hFileOrMemory == INVALID_HANDLE_VALUE)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!pCatMember->pIndirectData || !pCatMember->pIndirectData->Digest.pbData ||
+        !pCatMember->pIndirectData->Digest.cbData)
+    {
+        SetLastError(TRUST_E_NOSIGNATURE);
+        return FALSE;
+    }
+
+    if (pCatMember->pIndirectData->DigestAlgorithm.pszObjId)
+    {
+        if (!strcmp(pCatMember->pIndirectData->DigestAlgorithm.pszObjId, szOID_NIST_sha256))
+        {
+            alg = CALG_SHA_256;
+            provider = MS_ENH_RSA_AES_PROV_W;
+            prov_type = PROV_RSA_AES;
+        }
+        else if (!strcmp(pCatMember->pIndirectData->DigestAlgorithm.pszObjId, szOID_NIST_sha384))
+        {
+            alg = CALG_SHA_384;
+            provider = MS_ENH_RSA_AES_PROV_W;
+            prov_type = PROV_RSA_AES;
+        }
+        else if (!strcmp(pCatMember->pIndirectData->DigestAlgorithm.pszObjId, szOID_NIST_sha512))
+        {
+            alg = CALG_SHA_512;
+            provider = MS_ENH_RSA_AES_PROV_W;
+            prov_type = PROV_RSA_AES;
+        }
+        else if (!strcmp(pCatMember->pIndirectData->DigestAlgorithm.pszObjId, szOID_RSA_MD5))
+        {
+            alg = CALG_MD5;
+        }
+    }
+
+    {
+        struct catadmin ca;
+        memset(&ca, 0, sizeof(ca));
+        ca.magic = CATADMIN_MAGIC;
+        ca.alg = alg;
+        ca.providerName = provider;
+        ca.providerType = prov_type;
+        ret = catadmin_calc_hash_from_filehandle(&ca, hFileOrMemory, &hash_len, hash, 0);
+    }
+    if (!ret)
+        return FALSE;
+
+    if (hash_len != pCatMember->pIndirectData->Digest.cbData ||
+        memcmp(hash, pCatMember->pIndirectData->Digest.pbData, hash_len))
+    {
+        SetLastError(TRUST_E_BAD_DIGEST);
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+struct sip_info_data
+{
+    DWORD cbStruct;
+    DWORD cSips;
+    const GUID *prgSips;
+};
+
+static const GUID builtin_sip_guids[] = {
+    { 0xc689aab8, 0x8e78, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0xc689aaba, 0x8e78, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0xde351a42, 0x8e59, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0xde351a43, 0x8e59, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0x9ba61d3f, 0xe73a, 0x11d0, { 0x8c, 0xd2, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+};
+
+/***********************************************************************
+ *      CryptSIPGetInfo  (WINTRUST.@)
+ */
+BOOL WINAPI CryptSIPGetInfo(void *pSipInfo)
+{
+    struct sip_info_data *info = pSipInfo;
+
+    TRACE("(%p)\n", pSipInfo);
+
+    if (!info)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    info->cbStruct = sizeof(*info);
+    info->cSips = ARRAY_SIZE(builtin_sip_guids);
+    info->prgSips = builtin_sip_guids;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      CryptSIPGetRegWorkingFlags  (WINTRUST.@)
+ */
+void WINAPI CryptSIPGetRegWorkingFlags(DWORD *pdwPolicyFlags)
+{
+    TRACE("(%p)\n", pdwPolicyFlags);
+    WintrustGetRegPolicyFlags(pdwPolicyFlags);
+}
+
+/***********************************************************************
+ *      CryptSIPGetSealedDigest  (WINTRUST.@)
+ */
+BOOL WINAPI CryptSIPGetSealedDigest(SIP_SUBJECTINFO *pSubjectInfo, const BYTE *pSig,
+                                    DWORD dwSig, BYTE *pbDigest, DWORD *pcbDigest)
+{
+    HCRYPTPROV prov;
+    HCRYPTHASH hash;
+    ALG_ID alg = CALG_SHA_256;
+    DWORD hash_len = 0, len_size = sizeof(hash_len);
+    HANDLE file;
+    BOOL opened = FALSE, ret = FALSE;
+
+    TRACE("(%p, %p, %lu, %p, %p)\n", pSubjectInfo, pSig, dwSig, pbDigest, pcbDigest);
+
+    if (!pSubjectInfo || !pcbDigest || pSubjectInfo->cbSize < sizeof(SIP_SUBJECTINFO))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (pSubjectInfo->DigestAlgorithm.pszObjId)
+    {
+        if (!strcmp(pSubjectInfo->DigestAlgorithm.pszObjId, szOID_OIWSEC_sha1))
+            alg = CALG_SHA1;
+        else if (!strcmp(pSubjectInfo->DigestAlgorithm.pszObjId, szOID_NIST_sha384))
+            alg = CALG_SHA_384;
+        else if (!strcmp(pSubjectInfo->DigestAlgorithm.pszObjId, szOID_NIST_sha512))
+            alg = CALG_SHA_512;
+    }
+
+    if (pSubjectInfo->hFile && pSubjectInfo->hFile != INVALID_HANDLE_VALUE)
+        file = pSubjectInfo->hFile;
+    else if (pSubjectInfo->pwsFileName)
+    {
+        file = CreateFileW(pSubjectInfo->pwsFileName, GENERIC_READ,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+        if (file == INVALID_HANDLE_VALUE)
+            return FALSE;
+        opened = TRUE;
+    }
+    else
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!CryptAcquireContextW(&prov, NULL, MS_ENH_RSA_AES_PROV_W, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
+    {
+        if (opened) CloseHandle(file);
+        return FALSE;
+    }
+    if (!CryptCreateHash(prov, alg, 0, 0, &hash))
+    {
+        CryptReleaseContext(prov, 0);
+        if (opened) CloseHandle(file);
+        return FALSE;
+    }
+
+    if (!CryptGetHashParam(hash, HP_HASHSIZE, (BYTE *)&hash_len, &len_size, 0))
+        goto done;
+
+    if (!pbDigest)
+    {
+        *pcbDigest = hash_len;
+        ret = TRUE;
+        goto done;
+    }
+    if (*pcbDigest < hash_len)
+    {
+        *pcbDigest = hash_len;
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        goto done;
+    }
+
+    if (!pe_image_hash(file, hash))
+    {
+        CryptDestroyHash(hash);
+        if (!CryptCreateHash(prov, alg, 0, 0, &hash))
+        {
+            hash = 0;
+            goto done;
+        }
+        {
+            LARGE_INTEGER pos, zero = {{0}};
+            BYTE *buf = malloc(CATADMIN_HASH_BUF_SIZE);
+            DWORD bytes_read;
+            if (!buf)
+            {
+                SetLastError(ERROR_OUTOFMEMORY);
+                goto done;
+            }
+            SetFilePointerEx(file, zero, &pos, FILE_CURRENT);
+            SetFilePointerEx(file, zero, NULL, FILE_BEGIN);
+            while (ReadFile(file, buf, CATADMIN_HASH_BUF_SIZE, &bytes_read, NULL) && bytes_read)
+                CryptHashData(hash, buf, bytes_read, 0);
+            SetFilePointerEx(file, pos, NULL, FILE_BEGIN);
+            free(buf);
+        }
+    }
+    if (pSig && dwSig)
+        CryptHashData(hash, pSig, dwSig, 0);
+
+    ret = CryptGetHashParam(hash, HP_HASHVAL, pbDigest, pcbDigest, 0);
+
+done:
+    if (hash) CryptDestroyHash(hash);
+    CryptReleaseContext(prov, 0);
+    if (opened) CloseHandle(file);
+    return ret;
+}
+
+/***********************************************************************
+ *      ComputeFirstPageHash  (WINTRUST.@)
+ */
+BOOL WINAPI ComputeFirstPageHash(LPCWSTR pwszHashAlgorithm, LPCWSTR pwszFilePath,
+                                 BYTE *pbHash, DWORD cbHash)
+{
+    ALG_ID alg;
+    DWORD expected_len, file_size, header_len;
+    HANDLE file, mapping = NULL;
+    BYTE *view = NULL, *page = NULL;
+    IMAGE_NT_HEADERS *nt;
+    HCRYPTPROV prov = 0;
+    HCRYPTHASH hash = 0;
+    BOOL ret = FALSE;
+
+    TRACE("(%s, %s, %p, %lu)\n", debugstr_w(pwszHashAlgorithm),
+          debugstr_w(pwszFilePath), pbHash, cbHash);
+
+    if (!pwszHashAlgorithm || !pwszFilePath)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!wcscmp(pwszHashAlgorithm, L"SHA1"))
+    {
+        alg = CALG_SHA1;
+        expected_len = 20;
+    }
+    else if (!wcscmp(pwszHashAlgorithm, L"SHA256"))
+    {
+        alg = CALG_SHA_256;
+        expected_len = 32;
+    }
+    else
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!pbHash || cbHash != expected_len)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+
+    file = CreateFileW(pwszFilePath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                       NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return FALSE;
+
+    file_size = GetFileSize(file, NULL);
+    if (file_size == INVALID_FILE_SIZE || !file_size)
+        goto done;
+
+    mapping = CreateFileMappingW(file, NULL, PAGE_READONLY, 0, 0, NULL);
+    if (!mapping)
+        goto done;
+
+    view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+    if (!view)
+        goto done;
+
+    nt = ImageNtHeader(view);
+    if (!nt)
+    {
+        SetLastError(ERROR_BAD_FORMAT);
+        goto done;
+    }
+
+    header_len = (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) ?
+        ((const IMAGE_NT_HEADERS64 *)nt)->OptionalHeader.SizeOfHeaders :
+        ((const IMAGE_NT_HEADERS32 *)nt)->OptionalHeader.SizeOfHeaders;
+    if (!header_len || header_len > file_size)
+        header_len = min(file_size, 4096u);
+
+    page = malloc(header_len);
+    if (!page)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        goto done;
+    }
+    memcpy(page, view, header_len);
+
+    if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+    {
+        const IMAGE_NT_HEADERS64 *nt64 = (const IMAGE_NT_HEADERS64 *)nt;
+        DWORD csum_off = (DWORD)((const BYTE *)&nt64->OptionalHeader.CheckSum - view);
+        DWORD sec_off = (DWORD)((const BYTE *)&nt64->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY] - view);
+        if (csum_off + sizeof(DWORD) <= header_len)
+            memset(page + csum_off, 0, sizeof(DWORD));
+        if (nt64->OptionalHeader.NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_SECURITY &&
+            sec_off + sizeof(IMAGE_DATA_DIRECTORY) <= header_len)
+            memset(page + sec_off, 0, sizeof(IMAGE_DATA_DIRECTORY));
+    }
+    else if (nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR32_MAGIC)
+    {
+        const IMAGE_NT_HEADERS32 *nt32 = (const IMAGE_NT_HEADERS32 *)nt;
+        DWORD csum_off = (DWORD)((const BYTE *)&nt32->OptionalHeader.CheckSum - view);
+        DWORD sec_off = (DWORD)((const BYTE *)&nt32->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY] - view);
+        if (csum_off + sizeof(DWORD) <= header_len)
+            memset(page + csum_off, 0, sizeof(DWORD));
+        if (nt32->OptionalHeader.NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_SECURITY &&
+            sec_off + sizeof(IMAGE_DATA_DIRECTORY) <= header_len)
+            memset(page + sec_off, 0, sizeof(IMAGE_DATA_DIRECTORY));
+    }
+
+    if (!CryptAcquireContextW(&prov, NULL, MS_ENH_RSA_AES_PROV_W, PROV_RSA_AES, CRYPT_VERIFYCONTEXT))
+        goto done;
+    if (!CryptCreateHash(prov, alg, 0, 0, &hash))
+        goto done;
+    if (!CryptHashData(hash, page, header_len, 0))
+        goto done;
+
+    {
+        DWORD out_len = cbHash;
+        ret = CryptGetHashParam(hash, HP_HASHVAL, pbHash, &out_len, 0);
+    }
+
+done:
+    free(page);
+    if (hash) CryptDestroyHash(hash);
+    if (prov) CryptReleaseContext(prov, 0);
+    if (view) UnmapViewOfFile(view);
+    if (mapping) CloseHandle(mapping);
+    CloseHandle(file);
+    return ret;
+}
+
+/***********************************************************************
+ *      GetAuthenticodeSha256Hash  (WINTRUST.@)
+ */
+HRESULT WINAPI GetAuthenticodeSha256Hash(LPCWSTR pwszFileName, HANDLE hFile, BYTE *pbHash)
+{
+    HCATADMIN admin = NULL;
+    HANDLE file = hFile;
+    BOOL opened = FALSE;
+    DWORD hash_len = 32;
+    HRESULT hr = S_OK;
+
+    TRACE("(%s, %p, %p)\n", debugstr_w(pwszFileName), hFile, pbHash);
+
+    if (!pbHash || (!pwszFileName && (!hFile || hFile == INVALID_HANDLE_VALUE)))
+        return E_INVALIDARG;
+
+    if (!file || file == INVALID_HANDLE_VALUE)
+    {
+        file = CreateFileW(pwszFileName, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                           NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (file == INVALID_HANDLE_VALUE)
+            return HRESULT_FROM_WIN32(GetLastError());
+        opened = TRUE;
+    }
+
+    if (!CryptCATAdminAcquireContext2(&admin, NULL, L"SHA256", NULL, 0))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        goto done;
+    }
+
+    if (!CryptCATAdminCalcHashFromFileHandle2(admin, file, &hash_len, pbHash, 0))
+        hr = HRESULT_FROM_WIN32(GetLastError());
+
+    CryptCATAdminReleaseContext(admin, 0);
+
+done:
+    if (opened) CloseHandle(file);
+    return hr;
+}
+
+/***********************************************************************
+ *      WintrustGetHash  (WINTRUST.@)
+ */
+HRESULT WINAPI WintrustGetHash(HANDLE hFile, LPCWSTR pwszHashAlgorithm,
+                               DWORD cbHash, BYTE *pbHash)
+{
+    HCATADMIN admin = NULL;
+    DWORD hash_len = cbHash;
+    HRESULT hr = S_OK;
+
+    TRACE("(%p, %s, %lu, %p)\n", hFile, debugstr_w(pwszHashAlgorithm), cbHash, pbHash);
+
+    if (!CryptCATAdminAcquireContext2(&admin, NULL, pwszHashAlgorithm, NULL, 0))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    if (!CryptCATAdminCalcHashFromFileHandle3(admin, hFile, &hash_len, pbHash, 1))
+        hr = HRESULT_FROM_WIN32(GetLastError());
+
+    CryptCATAdminReleaseContext(admin, 0);
+    return hr;
+}
