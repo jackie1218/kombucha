@@ -11160,6 +11160,934 @@ void* __thiscall _Winit_op_assign(void *this, void *rhs)
     return this;
 }
 
+/* =========================================================================
+ * Additional Win11 parity IOStream methods
+ * ========================================================================= */
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_wchar_getloc, 8)
+locale* __thiscall basic_streambuf_wchar_getloc(const basic_streambuf_wchar *this, locale *ret)
+{
+    TRACE("(%p %p)\n", this, ret);
+    return locale_copy_ctor(ret, IOS_LOCALE(this));
+}
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_char_pubseekpos_short, 36)
+fpos_int* __thiscall basic_streambuf_char_pubseekpos_short(basic_streambuf_char *this,
+        fpos_int *ret, fpos_int pos, short mode)
+{
+    return basic_streambuf_char_pubseekpos(this, ret, pos, (int)mode);
+}
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_wchar_pubseekpos_short, 36)
+fpos_int* __thiscall basic_streambuf_wchar_pubseekpos_short(basic_streambuf_wchar *this,
+        fpos_int *ret, fpos_int pos, short mode)
+{
+    return basic_streambuf_wchar_pubseekpos(this, ret, pos, (int)mode);
+}
+
+DEFINE_THISCALL_WRAPPER(ios_base_exceptions_set_short, 8)
+void __thiscall ios_base_exceptions_set_short(ios_base *this, short state)
+{
+    ios_base_exceptions_set(this, (IOSB_iostate)state);
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istream_short_read_ushort, 8)
+basic_istream_wchar* __thiscall basic_istream_short_read_ushort(basic_istream_wchar *this, unsigned short *v)
+{
+    basic_ios_wchar *base = basic_istream_short_get_basic_ios(this);
+    int state = IOSTATE_goodbit;
+
+    TRACE("(%p %p)\n", this, v);
+
+    if(basic_istream_short_sentry_create(this, FALSE)) {
+        basic_streambuf_wchar *strbuf = basic_ios_short_rdbuf_get(base);
+        const num_get *numget = num_get_short_use_facet(IOS_LOCALE(strbuf));
+        istreambuf_iterator_wchar first={0}, last={0};
+
+        first.strbuf = strbuf;
+        num_get_wchar_get_ushort(numget, &last, first, last, &base->base, &state, v);
+    }
+    basic_istream_short_sentry_destroy(this);
+
+    basic_ios_short_setstate(base, state);
+    return this;
+}
+
+basic_ostream_wchar* __cdecl basic_ostream_short_print_complex_float(basic_ostream_wchar *ostr, const complex_float *val)
+{
+    struct {
+        basic_ostringstream_wchar obj;
+        basic_ios_wchar vbase;
+    } oss;
+    ios_base *ostringstream_ios_base, *ostream_ios_base;
+    locale loc;
+    basic_string_wchar str;
+
+    basic_ostringstream_short_ctor(&oss.obj);
+    ostringstream_ios_base = &oss.vbase.base;
+    ostream_ios_base = &basic_ostream_short_get_basic_ios(ostr)->base;
+    TRACE("(%p %p)\n", ostr, val);
+
+    ios_base_imbue(ostringstream_ios_base, &loc, IOS_LOCALE(ostream_ios_base));
+    locale_dtor(&loc);
+    ios_base_precision_set(ostringstream_ios_base, ios_base_precision_get(ostream_ios_base));
+    ios_base_flags_set(ostringstream_ios_base, ios_base_flags_get(ostream_ios_base));
+
+    basic_ostream_short_print_ch(&oss.obj.base, '(');
+    basic_ostream_short_print_float(&oss.obj.base, val->real);
+    basic_ostream_short_print_ch(&oss.obj.base, ',');
+    basic_ostream_short_print_float(&oss.obj.base, val->imag);
+    basic_ostream_short_print_ch(&oss.obj.base, ')');
+
+    basic_ostringstream_short_str_get(&oss.obj, &str);
+    basic_ostringstream_short_dtor(&oss.vbase);
+    basic_ostream_short_print_bstr(ostr, &str);
+    MSVCP_basic_string_wchar_dtor(&str);
+    return ostr;
+}
+
+basic_ostream_wchar* __cdecl basic_ostream_short_print_complex_double(basic_ostream_wchar *ostr, const complex_double *val)
+{
+    struct {
+        basic_ostringstream_wchar obj;
+        basic_ios_wchar vbase;
+    } oss;
+    ios_base *ostringstream_ios_base, *ostream_ios_base;
+    locale loc;
+    basic_string_wchar str;
+
+    basic_ostringstream_short_ctor(&oss.obj);
+    ostringstream_ios_base = &oss.vbase.base;
+    ostream_ios_base = &basic_ostream_short_get_basic_ios(ostr)->base;
+    TRACE("(%p %p)\n", ostr, val);
+
+    ios_base_imbue(ostringstream_ios_base, &loc, IOS_LOCALE(ostream_ios_base));
+    locale_dtor(&loc);
+    ios_base_precision_set(ostringstream_ios_base, ios_base_precision_get(ostream_ios_base));
+    ios_base_flags_set(ostringstream_ios_base, ios_base_flags_get(ostream_ios_base));
+
+    basic_ostream_short_print_ch(&oss.obj.base, '(');
+    basic_ostream_short_print_double(&oss.obj.base, val->real);
+    basic_ostream_short_print_ch(&oss.obj.base, ',');
+    basic_ostream_short_print_double(&oss.obj.base, val->imag);
+    basic_ostream_short_print_ch(&oss.obj.base, ')');
+
+    basic_ostringstream_short_str_get(&oss.obj, &str);
+    basic_ostringstream_short_dtor(&oss.vbase);
+    basic_ostream_short_print_bstr(ostr, &str);
+    MSVCP_basic_string_wchar_dtor(&str);
+    return ostr;
+}
+
+basic_ostream_wchar* __cdecl basic_ostream_short_print_complex_ldouble(basic_ostream_wchar *ostr, const complex_double *val)
+{
+    struct {
+        basic_ostringstream_wchar obj;
+        basic_ios_wchar vbase;
+    } oss;
+    ios_base *ostringstream_ios_base, *ostream_ios_base;
+    locale loc;
+    basic_string_wchar str;
+
+    basic_ostringstream_short_ctor(&oss.obj);
+    ostringstream_ios_base = &oss.vbase.base;
+    ostream_ios_base = &basic_ostream_short_get_basic_ios(ostr)->base;
+    TRACE("(%p %p)\n", ostr, val);
+
+    ios_base_imbue(ostringstream_ios_base, &loc, IOS_LOCALE(ostream_ios_base));
+    locale_dtor(&loc);
+    ios_base_precision_set(ostringstream_ios_base, ios_base_precision_get(ostream_ios_base));
+    ios_base_flags_set(ostringstream_ios_base, ios_base_flags_get(ostream_ios_base));
+
+    basic_ostream_short_print_ch(&oss.obj.base, '(');
+    basic_ostream_short_print_ldouble(&oss.obj.base, val->real);
+    basic_ostream_short_print_ch(&oss.obj.base, ',');
+    basic_ostream_short_print_ldouble(&oss.obj.base, val->imag);
+    basic_ostream_short_print_ch(&oss.obj.base, ')');
+
+    basic_ostringstream_short_str_get(&oss.obj, &str);
+    basic_ostringstream_short_dtor(&oss.vbase);
+    basic_ostream_short_print_bstr(ostr, &str);
+    MSVCP_basic_string_wchar_dtor(&str);
+    return ostr;
+}
+
+basic_istream_char* __cdecl basic_istream_char_read_complex_float(basic_istream_char *istr, complex_float *val)
+{
+    char ch = 0;
+    float re = 0.0f, im = 0.0f;
+    basic_ios_char *base = basic_istream_char_get_basic_ios(istr);
+
+    basic_istream_char_read_ch(istr, &ch);
+    if (ch == '(') {
+        basic_istream_char_read_float(istr, &re);
+        basic_istream_char_read_ch(istr, &ch);
+        if (ch == ',') {
+            basic_istream_char_read_float(istr, &im);
+            basic_istream_char_read_ch(istr, &ch);
+            if (ch != ')')
+                basic_ios_char_setstate(base, IOSTATE_failbit);
+        } else if (ch != ')') {
+            basic_ios_char_setstate(base, IOSTATE_failbit);
+        }
+    } else if (!ios_base_fail(&base->base)) {
+        basic_istream_char_putback(istr, ch);
+        basic_istream_char_read_float(istr, &re);
+    }
+
+    if (!ios_base_fail(&base->base)) {
+        val->real = re;
+        val->imag = im;
+    }
+    return istr;
+}
+
+basic_istream_char* __cdecl basic_istream_char_read_complex_double(basic_istream_char *istr, complex_double *val)
+{
+    char ch = 0;
+    double re = 0.0, im = 0.0;
+    basic_ios_char *base = basic_istream_char_get_basic_ios(istr);
+
+    basic_istream_char_read_ch(istr, &ch);
+    if (ch == '(') {
+        basic_istream_char_read_double(istr, &re);
+        basic_istream_char_read_ch(istr, &ch);
+        if (ch == ',') {
+            basic_istream_char_read_double(istr, &im);
+            basic_istream_char_read_ch(istr, &ch);
+            if (ch != ')')
+                basic_ios_char_setstate(base, IOSTATE_failbit);
+        } else if (ch != ')') {
+            basic_ios_char_setstate(base, IOSTATE_failbit);
+        }
+    } else if (!ios_base_fail(&base->base)) {
+        basic_istream_char_putback(istr, ch);
+        basic_istream_char_read_double(istr, &re);
+    }
+
+    if (!ios_base_fail(&base->base)) {
+        val->real = re;
+        val->imag = im;
+    }
+    return istr;
+}
+
+basic_istream_char* __cdecl basic_istream_char_read_complex_ldouble(basic_istream_char *istr, complex_double *val)
+{
+    char ch = 0;
+    double re = 0.0, im = 0.0;
+    basic_ios_char *base = basic_istream_char_get_basic_ios(istr);
+
+    basic_istream_char_read_ch(istr, &ch);
+    if (ch == '(') {
+        basic_istream_char_read_ldouble(istr, &re);
+        basic_istream_char_read_ch(istr, &ch);
+        if (ch == ',') {
+            basic_istream_char_read_ldouble(istr, &im);
+            basic_istream_char_read_ch(istr, &ch);
+            if (ch != ')')
+                basic_ios_char_setstate(base, IOSTATE_failbit);
+        } else if (ch != ')') {
+            basic_ios_char_setstate(base, IOSTATE_failbit);
+        }
+    } else if (!ios_base_fail(&base->base)) {
+        basic_istream_char_putback(istr, ch);
+        basic_istream_char_read_ldouble(istr, &re);
+    }
+
+    if (!ios_base_fail(&base->base)) {
+        val->real = re;
+        val->imag = im;
+    }
+    return istr;
+}
+
+basic_istream_wchar* __cdecl basic_istream_short_read_complex_float(basic_istream_wchar *istr, complex_float *val)
+{
+    wchar_t ch = 0;
+    float re = 0.0f, im = 0.0f;
+    basic_ios_wchar *base = basic_istream_short_get_basic_ios(istr);
+
+    basic_istream_short_read_ch(istr, &ch);
+    if (ch == '(') {
+        basic_istream_short_read_float(istr, &re);
+        basic_istream_short_read_ch(istr, &ch);
+        if (ch == ',') {
+            basic_istream_short_read_float(istr, &im);
+            basic_istream_short_read_ch(istr, &ch);
+            if (ch != ')')
+                basic_ios_short_setstate(base, IOSTATE_failbit);
+        } else if (ch != ')') {
+            basic_ios_short_setstate(base, IOSTATE_failbit);
+        }
+    } else if (!ios_base_fail(&base->base)) {
+        basic_istream_short_putback(istr, ch);
+        basic_istream_short_read_float(istr, &re);
+    }
+
+    if (!ios_base_fail(&base->base)) {
+        val->real = re;
+        val->imag = im;
+    }
+    return istr;
+}
+
+basic_istream_wchar* __cdecl basic_istream_short_read_complex_double(basic_istream_wchar *istr, complex_double *val)
+{
+    wchar_t ch = 0;
+    double re = 0.0, im = 0.0;
+    basic_ios_wchar *base = basic_istream_short_get_basic_ios(istr);
+
+    basic_istream_short_read_ch(istr, &ch);
+    if (ch == '(') {
+        basic_istream_short_read_double(istr, &re);
+        basic_istream_short_read_ch(istr, &ch);
+        if (ch == ',') {
+            basic_istream_short_read_double(istr, &im);
+            basic_istream_short_read_ch(istr, &ch);
+            if (ch != ')')
+                basic_ios_short_setstate(base, IOSTATE_failbit);
+        } else if (ch != ')') {
+            basic_ios_short_setstate(base, IOSTATE_failbit);
+        }
+    } else if (!ios_base_fail(&base->base)) {
+        basic_istream_short_putback(istr, ch);
+        basic_istream_short_read_double(istr, &re);
+    }
+
+    if (!ios_base_fail(&base->base)) {
+        val->real = re;
+        val->imag = im;
+    }
+    return istr;
+}
+
+basic_istream_wchar* __cdecl basic_istream_short_read_complex_ldouble(basic_istream_wchar *istr, complex_double *val)
+{
+    wchar_t ch = 0;
+    double re = 0.0, im = 0.0;
+    basic_ios_wchar *base = basic_istream_short_get_basic_ios(istr);
+
+    basic_istream_short_read_ch(istr, &ch);
+    if (ch == '(') {
+        basic_istream_short_read_ldouble(istr, &re);
+        basic_istream_short_read_ch(istr, &ch);
+        if (ch == ',') {
+            basic_istream_short_read_ldouble(istr, &im);
+            basic_istream_short_read_ch(istr, &ch);
+            if (ch != ')')
+                basic_ios_short_setstate(base, IOSTATE_failbit);
+        } else if (ch != ')') {
+            basic_ios_short_setstate(base, IOSTATE_failbit);
+        }
+    } else if (!ios_base_fail(&base->base)) {
+        basic_istream_short_putback(istr, ch);
+        basic_istream_short_read_ldouble(istr, &re);
+    }
+
+    if (!ios_base_fail(&base->base)) {
+        val->real = re;
+        val->imag = im;
+    }
+    return istr;
+}
+
+/* --- Stream & streambuf copy constructors --- */
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_char_copy_ctor, 8)
+basic_streambuf_char* __thiscall basic_streambuf_char_copy_ctor(basic_streambuf_char *this, const basic_streambuf_char *rhs)
+{
+    *this = *rhs;
+    this->vtable = &basic_streambuf_char_vtable;
+    this->prbuf = &this->rbuf;
+    this->pwbuf = &this->wbuf;
+    this->prpos = &this->rpos;
+    this->pwpos = &this->wpos;
+    this->prsize = &this->rsize;
+    this->pwsize = &this->wsize;
+    locale_copy_ctor(&this->loc, &rhs->loc);
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_short_copy_ctor, 8)
+basic_streambuf_wchar* __thiscall basic_streambuf_short_copy_ctor(basic_streambuf_wchar *this, const basic_streambuf_wchar *rhs)
+{
+    *this = *rhs;
+    this->vtable = &basic_streambuf_short_vtable;
+    this->prbuf = &this->rbuf;
+    this->pwbuf = &this->wbuf;
+    this->prpos = &this->rpos;
+    this->pwpos = &this->wpos;
+    this->prsize = &this->rsize;
+    this->pwsize = &this->wsize;
+    locale_copy_ctor(&this->loc, &rhs->loc);
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_filebuf_char_copy_ctor, 8)
+basic_filebuf_char* __thiscall basic_filebuf_char_copy_ctor(basic_filebuf_char *this, const basic_filebuf_char *rhs)
+{
+    return basic_filebuf_char_ctor_file(this, rhs->file);
+}
+
+DEFINE_THISCALL_WRAPPER(basic_filebuf_short_copy_ctor, 8)
+basic_filebuf_wchar* __thiscall basic_filebuf_short_copy_ctor(basic_filebuf_wchar *this, const basic_filebuf_wchar *rhs)
+{
+    return basic_filebuf_short_ctor_file(this, rhs->file);
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringbuf_char_copy_ctor, 8)
+basic_stringbuf_char* __thiscall basic_stringbuf_char_copy_ctor(basic_stringbuf_char *this, const basic_stringbuf_char *rhs)
+{
+    basic_string_char s;
+    basic_stringbuf_char_str_get(rhs, &s);
+    basic_stringbuf_char_ctor_str(this, &s, rhs->state);
+    MSVCP_basic_string_char_dtor(&s);
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringbuf_short_copy_ctor, 8)
+basic_stringbuf_wchar* __thiscall basic_stringbuf_short_copy_ctor(basic_stringbuf_wchar *this, const basic_stringbuf_wchar *rhs)
+{
+    basic_string_wchar s;
+    basic_stringbuf_short_str_get(rhs, &s);
+    basic_stringbuf_short_ctor_str(this, &s, rhs->state);
+    MSVCP_basic_string_wchar_dtor(&s);
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ios_char_copy_ctor, 8)
+basic_ios_char* __thiscall basic_ios_char_copy_ctor(basic_ios_char *this, const basic_ios_char *rhs)
+{
+    ios_base_copy_ctor(&this->base, &rhs->base);
+    this->base.vtable = &basic_ios_char_vtable;
+    this->strbuf = rhs->strbuf;
+    this->stream = rhs->stream;
+    this->fillch = rhs->fillch;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ios_short_copy_ctor, 8)
+basic_ios_wchar* __thiscall basic_ios_short_copy_ctor(basic_ios_wchar *this, const basic_ios_wchar *rhs)
+{
+    ios_base_copy_ctor(&this->base, &rhs->base);
+    this->base.vtable = &basic_ios_short_vtable;
+    this->strbuf = rhs->strbuf;
+    this->stream = rhs->stream;
+    this->fillch = rhs->fillch;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istream_char_copy_ctor, 12)
+basic_istream_char* __thiscall basic_istream_char_copy_ctor(basic_istream_char *this,
+        const basic_istream_char *rhs, bool virt_init)
+{
+    basic_ios_char *basic_ios;
+    if (virt_init) {
+        this->vbtable = basic_istream_char_vbtable;
+        basic_ios = basic_istream_char_get_basic_ios(this);
+        basic_ios_char_copy_ctor(basic_ios, basic_istream_char_get_basic_ios((basic_istream_char*)rhs));
+    } else {
+        basic_ios = basic_istream_char_get_basic_ios(this);
+    }
+    this->count = rhs->count;
+    basic_ios->base.vtable = &basic_istream_char_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istream_short_copy_ctor, 12)
+basic_istream_wchar* __thiscall basic_istream_short_copy_ctor(basic_istream_wchar *this,
+        const basic_istream_wchar *rhs, bool virt_init)
+{
+    basic_ios_wchar *basic_ios;
+    if (virt_init) {
+        this->vbtable = basic_istream_short_vbtable;
+        basic_ios = basic_istream_short_get_basic_ios(this);
+        basic_ios_short_copy_ctor(basic_ios, basic_istream_short_get_basic_ios((basic_istream_wchar*)rhs));
+    } else {
+        basic_ios = basic_istream_short_get_basic_ios(this);
+    }
+    this->count = rhs->count;
+    basic_ios->base.vtable = &basic_istream_short_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostream_char_copy_ctor, 12)
+basic_ostream_char* __thiscall basic_ostream_char_copy_ctor(basic_ostream_char *this,
+        const basic_ostream_char *rhs, bool virt_init)
+{
+    basic_ios_char *basic_ios;
+    if (virt_init) {
+        this->vbtable = basic_ostream_char_vbtable;
+        basic_ios = basic_ostream_char_get_basic_ios(this);
+        basic_ios_char_copy_ctor(basic_ios, basic_ostream_char_get_basic_ios((basic_ostream_char*)rhs));
+    } else {
+        basic_ios = basic_ostream_char_get_basic_ios(this);
+    }
+    basic_ios->base.vtable = &basic_ostream_char_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostream_short_copy_ctor, 12)
+basic_ostream_wchar* __thiscall basic_ostream_short_copy_ctor(basic_ostream_wchar *this,
+        const basic_ostream_wchar *rhs, bool virt_init)
+{
+    basic_ios_wchar *basic_ios;
+    if (virt_init) {
+        this->vbtable = basic_ostream_short_vbtable;
+        basic_ios = basic_ostream_short_get_basic_ios(this);
+        basic_ios_short_copy_ctor(basic_ios, basic_ostream_short_get_basic_ios((basic_ostream_wchar*)rhs));
+    } else {
+        basic_ios = basic_ostream_short_get_basic_ios(this);
+    }
+    basic_ios->base.vtable = &basic_ostream_short_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_iostream_char_copy_ctor, 12)
+basic_iostream_char* __thiscall basic_iostream_char_copy_ctor(basic_iostream_char *this,
+        const basic_iostream_char *rhs, bool virt_init)
+{
+    basic_ios_char *basic_ios;
+    if (virt_init) {
+        this->base1.vbtable = basic_iostream_char_vbtable1;
+        this->base2.vbtable = basic_iostream_char_vbtable2;
+        basic_ios = basic_istream_char_get_basic_ios(&this->base1);
+        basic_ios_char_copy_ctor(basic_ios, basic_istream_char_get_basic_ios((basic_istream_char*)&rhs->base1));
+    } else {
+        basic_ios = basic_istream_char_get_basic_ios(&this->base1);
+    }
+    this->base1.count = rhs->base1.count;
+    basic_ios->base.vtable = &basic_iostream_char_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_iostream_short_copy_ctor, 12)
+basic_iostream_wchar* __thiscall basic_iostream_short_copy_ctor(basic_iostream_wchar *this,
+        const basic_iostream_wchar *rhs, bool virt_init)
+{
+    basic_ios_wchar *basic_ios;
+    if (virt_init) {
+        this->base1.vbtable = basic_iostream_short_vbtable1;
+        this->base2.vbtable = basic_iostream_short_vbtable2;
+        basic_ios = basic_istream_short_get_basic_ios(&this->base1);
+        basic_ios_short_copy_ctor(basic_ios, basic_istream_short_get_basic_ios((basic_istream_wchar*)&rhs->base1));
+    } else {
+        basic_ios = basic_istream_short_get_basic_ios(&this->base1);
+    }
+    this->base1.count = rhs->base1.count;
+    basic_ios->base.vtable = &basic_iostream_short_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istringstream_char_copy_ctor, 12)
+basic_istringstream_char* __thiscall basic_istringstream_char_copy_ctor(basic_istringstream_char *this,
+        const basic_istringstream_char *rhs, bool virt_init)
+{
+    basic_ios_char *basic_ios;
+    if (virt_init) {
+        this->base.vbtable = basic_istringstream_char_vbtable;
+        basic_ios = basic_istream_char_get_basic_ios(&this->base);
+        basic_ios_char_ctor(basic_ios);
+    } else {
+        basic_ios = basic_istream_char_get_basic_ios(&this->base);
+    }
+    basic_stringbuf_char_copy_ctor(&this->strbuf, &rhs->strbuf);
+    basic_istream_char_ctor(&this->base, &this->strbuf.base, FALSE, FALSE);
+    basic_ios->base.vtable = &basic_istringstream_char_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istringstream_short_copy_ctor, 12)
+basic_istringstream_wchar* __thiscall basic_istringstream_short_copy_ctor(basic_istringstream_wchar *this,
+        const basic_istringstream_wchar *rhs, bool virt_init)
+{
+    basic_ios_wchar *basic_ios;
+    if (virt_init) {
+        this->base.vbtable = basic_istringstream_short_vbtable;
+        basic_ios = basic_istream_short_get_basic_ios(&this->base);
+        basic_ios_short_ctor(basic_ios);
+    } else {
+        basic_ios = basic_istream_short_get_basic_ios(&this->base);
+    }
+    basic_stringbuf_short_copy_ctor(&this->strbuf, &rhs->strbuf);
+    basic_istream_short_ctor(&this->base, &this->strbuf.base, FALSE, FALSE);
+    basic_ios->base.vtable = &basic_istringstream_short_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostringstream_char_copy_ctor, 12)
+basic_ostringstream_char* __thiscall basic_ostringstream_char_copy_ctor(basic_ostringstream_char *this,
+        const basic_ostringstream_char *rhs, bool virt_init)
+{
+    basic_ios_char *basic_ios;
+    if (virt_init) {
+        this->base.vbtable = basic_ostringstream_char_vbtable;
+        basic_ios = basic_ostream_char_get_basic_ios(&this->base);
+        basic_ios_char_ctor(basic_ios);
+    } else {
+        basic_ios = basic_ostream_char_get_basic_ios(&this->base);
+    }
+    basic_stringbuf_char_copy_ctor(&this->strbuf, &rhs->strbuf);
+    basic_ostream_char_ctor(&this->base, &this->strbuf.base, FALSE, TRUE, FALSE);
+    basic_ios->base.vtable = &basic_ostringstream_char_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostringstream_short_copy_ctor, 12)
+basic_ostringstream_wchar* __thiscall basic_ostringstream_short_copy_ctor(basic_ostringstream_wchar *this,
+        const basic_ostringstream_wchar *rhs, bool virt_init)
+{
+    basic_ios_wchar *basic_ios;
+    if (virt_init) {
+        this->base.vbtable = basic_ostringstream_short_vbtable;
+        basic_ios = basic_ostream_short_get_basic_ios(&this->base);
+        basic_ios_short_ctor(basic_ios);
+    } else {
+        basic_ios = basic_ostream_short_get_basic_ios(&this->base);
+    }
+    basic_stringbuf_short_copy_ctor(&this->strbuf, &rhs->strbuf);
+    basic_ostream_short_ctor(&this->base, &this->strbuf.base, FALSE, TRUE, FALSE);
+    basic_ios->base.vtable = &basic_ostringstream_short_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringstream_char_copy_ctor, 12)
+basic_stringstream_char* __thiscall basic_stringstream_char_copy_ctor(basic_stringstream_char *this,
+        const basic_stringstream_char *rhs, bool virt_init)
+{
+    basic_ios_char *basic_ios;
+    if (virt_init) {
+        this->base.base1.vbtable = basic_stringstream_char_vbtable1;
+        this->base.base2.vbtable = basic_stringstream_char_vbtable2;
+        basic_ios = basic_istream_char_get_basic_ios(&this->base.base1);
+        basic_ios_char_ctor(basic_ios);
+    } else {
+        basic_ios = basic_istream_char_get_basic_ios(&this->base.base1);
+    }
+    basic_stringbuf_char_copy_ctor(&this->strbuf, &rhs->strbuf);
+    basic_iostream_char_ctor(&this->base, &this->strbuf.base, FALSE);
+    basic_ios->base.vtable = &basic_stringstream_char_vtable;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringstream_short_copy_ctor, 12)
+basic_stringstream_wchar* __thiscall basic_stringstream_short_copy_ctor(basic_stringstream_wchar *this,
+        const basic_stringstream_wchar *rhs, bool virt_init)
+{
+    basic_ios_wchar *basic_ios;
+    if (virt_init) {
+        this->base.base1.vbtable = basic_stringstream_short_vbtable1;
+        this->base.base2.vbtable = basic_stringstream_short_vbtable2;
+        basic_ios = basic_istream_short_get_basic_ios(&this->base.base1);
+        basic_ios_short_ctor(basic_ios);
+    } else {
+        basic_ios = basic_istream_short_get_basic_ios(&this->base.base1);
+    }
+    basic_stringbuf_short_copy_ctor(&this->strbuf, &rhs->strbuf);
+    basic_iostream_short_ctor(&this->base, &this->strbuf.base, FALSE);
+    basic_ios->base.vtable = &basic_stringstream_short_vtable;
+    return this;
+}
+
+/* --- Stream & streambuf copy assignment operators --- */
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_char_assign, 8)
+basic_streambuf_char* __thiscall basic_streambuf_char_assign(basic_streambuf_char *this, const basic_streambuf_char *rhs)
+{
+    if (this != rhs) {
+        this->rbuf = rhs->rbuf;
+        this->wbuf = rhs->wbuf;
+        this->rpos = rhs->rpos;
+        this->wpos = rhs->wpos;
+        this->rsize = rhs->rsize;
+        this->wsize = rhs->wsize;
+        locale_operator_assign(&this->loc, &rhs->loc);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_streambuf_short_assign, 8)
+basic_streambuf_wchar* __thiscall basic_streambuf_short_assign(basic_streambuf_wchar *this, const basic_streambuf_wchar *rhs)
+{
+    if (this != rhs) {
+        this->rbuf = rhs->rbuf;
+        this->wbuf = rhs->wbuf;
+        this->rpos = rhs->rpos;
+        this->wpos = rhs->wpos;
+        this->rsize = rhs->rsize;
+        this->wsize = rhs->wsize;
+        locale_operator_assign(&this->loc, &rhs->loc);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_filebuf_char_assign, 8)
+basic_filebuf_char* __thiscall basic_filebuf_char_assign(basic_filebuf_char *this, const basic_filebuf_char *rhs)
+{
+    if (this != rhs) {
+        basic_streambuf_char_assign(&this->base, &rhs->base);
+        this->cvt = rhs->cvt;
+        this->state0 = rhs->state0;
+        this->state = rhs->state;
+        this->str = rhs->str;
+        this->close = rhs->close;
+        locale_operator_assign(&this->loc, &rhs->loc);
+        this->file = rhs->file;
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_filebuf_short_assign, 8)
+basic_filebuf_wchar* __thiscall basic_filebuf_short_assign(basic_filebuf_wchar *this, const basic_filebuf_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_streambuf_short_assign(&this->base, &rhs->base);
+        this->cvt = rhs->cvt;
+        this->state0 = rhs->state0;
+        this->state = rhs->state;
+        this->str = rhs->str;
+        this->close = rhs->close;
+        locale_operator_assign(&this->loc, &rhs->loc);
+        this->file = rhs->file;
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringbuf_char_assign, 8)
+basic_stringbuf_char* __thiscall basic_stringbuf_char_assign(basic_stringbuf_char *this, const basic_stringbuf_char *rhs)
+{
+    if (this != rhs) {
+        basic_string_char s;
+        basic_stringbuf_char_str_get(rhs, &s);
+        basic_stringbuf_char_str_set(this, &s);
+        MSVCP_basic_string_char_dtor(&s);
+        this->state = rhs->state;
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringbuf_short_assign, 8)
+basic_stringbuf_wchar* __thiscall basic_stringbuf_short_assign(basic_stringbuf_wchar *this, const basic_stringbuf_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_string_wchar s;
+        basic_stringbuf_short_str_get(rhs, &s);
+        basic_stringbuf_short_str_set(this, &s);
+        MSVCP_basic_string_wchar_dtor(&s);
+        this->state = rhs->state;
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ios_char_assign, 8)
+basic_ios_char* __thiscall basic_ios_char_assign(basic_ios_char *this, const basic_ios_char *rhs)
+{
+    if (this != rhs) {
+        ios_base_assign(&this->base, &rhs->base);
+        this->strbuf = rhs->strbuf;
+        this->stream = rhs->stream;
+        this->fillch = rhs->fillch;
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ios_short_assign, 8)
+basic_ios_wchar* __thiscall basic_ios_short_assign(basic_ios_wchar *this, const basic_ios_wchar *rhs)
+{
+    if (this != rhs) {
+        ios_base_assign(&this->base, &rhs->base);
+        this->strbuf = rhs->strbuf;
+        this->stream = rhs->stream;
+        this->fillch = rhs->fillch;
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istream_char_assign, 8)
+basic_istream_char* __thiscall basic_istream_char_assign(basic_istream_char *this, const basic_istream_char *rhs)
+{
+    if (this != rhs) {
+        this->count = rhs->count;
+        basic_ios_char_assign(basic_istream_char_get_basic_ios(this),
+                basic_istream_char_get_basic_ios((basic_istream_char*)rhs));
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istream_short_assign, 8)
+basic_istream_wchar* __thiscall basic_istream_short_assign(basic_istream_wchar *this, const basic_istream_wchar *rhs)
+{
+    if (this != rhs) {
+        this->count = rhs->count;
+        basic_ios_short_assign(basic_istream_short_get_basic_ios(this),
+                basic_istream_short_get_basic_ios((basic_istream_wchar*)rhs));
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostream_char_assign, 8)
+basic_ostream_char* __thiscall basic_ostream_char_assign(basic_ostream_char *this, const basic_ostream_char *rhs)
+{
+    if (this != rhs) {
+        basic_ios_char_assign(basic_ostream_char_get_basic_ios(this),
+                basic_ostream_char_get_basic_ios((basic_ostream_char*)rhs));
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostream_short_assign, 8)
+basic_ostream_wchar* __thiscall basic_ostream_short_assign(basic_ostream_wchar *this, const basic_ostream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_ios_short_assign(basic_ostream_short_get_basic_ios(this),
+                basic_ostream_short_get_basic_ios((basic_ostream_wchar*)rhs));
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_iostream_char_assign, 8)
+basic_iostream_char* __thiscall basic_iostream_char_assign(basic_iostream_char *this, const basic_iostream_char *rhs)
+{
+    if (this != rhs) {
+        this->base1.count = rhs->base1.count;
+        basic_ios_char_assign(basic_istream_char_get_basic_ios(&this->base1),
+                basic_istream_char_get_basic_ios((basic_istream_char*)&rhs->base1));
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_iostream_short_assign, 8)
+basic_iostream_wchar* __thiscall basic_iostream_short_assign(basic_iostream_wchar *this, const basic_iostream_wchar *rhs)
+{
+    if (this != rhs) {
+        this->base1.count = rhs->base1.count;
+        basic_ios_short_assign(basic_istream_short_get_basic_ios(&this->base1),
+                basic_istream_short_get_basic_ios((basic_istream_wchar*)&rhs->base1));
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ifstream_char_assign, 8)
+basic_ifstream_char* __thiscall basic_ifstream_char_assign(basic_ifstream_char *this, const basic_ifstream_char *rhs)
+{
+    if (this != rhs) {
+        basic_istream_char_assign(&this->base, &rhs->base);
+        basic_filebuf_char_assign(&this->filebuf, &rhs->filebuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ifstream_short_assign, 8)
+basic_ifstream_wchar* __thiscall basic_ifstream_short_assign(basic_ifstream_wchar *this, const basic_ifstream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_istream_short_assign(&this->base, &rhs->base);
+        basic_filebuf_short_assign(&this->filebuf, &rhs->filebuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ofstream_char_assign, 8)
+basic_ofstream_char* __thiscall basic_ofstream_char_assign(basic_ofstream_char *this, const basic_ofstream_char *rhs)
+{
+    if (this != rhs) {
+        basic_ostream_char_assign(&this->base, &rhs->base);
+        basic_filebuf_char_assign(&this->filebuf, &rhs->filebuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ofstream_short_assign, 8)
+basic_ofstream_wchar* __thiscall basic_ofstream_short_assign(basic_ofstream_wchar *this, const basic_ofstream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_ostream_short_assign(&this->base, &rhs->base);
+        basic_filebuf_short_assign(&this->filebuf, &rhs->filebuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_fstream_char_assign, 8)
+basic_fstream_char* __thiscall basic_fstream_char_assign(basic_fstream_char *this, const basic_fstream_char *rhs)
+{
+    if (this != rhs) {
+        basic_iostream_char_assign(&this->base, &rhs->base);
+        basic_filebuf_char_assign(&this->filebuf, &rhs->filebuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_fstream_short_assign, 8)
+basic_fstream_wchar* __thiscall basic_fstream_short_assign(basic_fstream_wchar *this, const basic_fstream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_iostream_short_assign(&this->base, &rhs->base);
+        basic_filebuf_short_assign(&this->filebuf, &rhs->filebuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istringstream_char_assign, 8)
+basic_istringstream_char* __thiscall basic_istringstream_char_assign(basic_istringstream_char *this, const basic_istringstream_char *rhs)
+{
+    if (this != rhs) {
+        basic_istream_char_assign(&this->base, &rhs->base);
+        basic_stringbuf_char_assign(&this->strbuf, &rhs->strbuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_istringstream_short_assign, 8)
+basic_istringstream_wchar* __thiscall basic_istringstream_short_assign(basic_istringstream_wchar *this, const basic_istringstream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_istream_short_assign(&this->base, &rhs->base);
+        basic_stringbuf_short_assign(&this->strbuf, &rhs->strbuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostringstream_char_assign, 8)
+basic_ostringstream_char* __thiscall basic_ostringstream_char_assign(basic_ostringstream_char *this, const basic_ostringstream_char *rhs)
+{
+    if (this != rhs) {
+        basic_ostream_char_assign(&this->base, &rhs->base);
+        basic_stringbuf_char_assign(&this->strbuf, &rhs->strbuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_ostringstream_short_assign, 8)
+basic_ostringstream_wchar* __thiscall basic_ostringstream_short_assign(basic_ostringstream_wchar *this, const basic_ostringstream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_ostream_short_assign(&this->base, &rhs->base);
+        basic_stringbuf_short_assign(&this->strbuf, &rhs->strbuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringstream_char_assign, 8)
+basic_stringstream_char* __thiscall basic_stringstream_char_assign(basic_stringstream_char *this, const basic_stringstream_char *rhs)
+{
+    if (this != rhs) {
+        basic_iostream_char_assign(&this->base, &rhs->base);
+        basic_stringbuf_char_assign(&this->strbuf, &rhs->strbuf);
+    }
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(basic_stringstream_short_assign, 8)
+basic_stringstream_wchar* __thiscall basic_stringstream_short_assign(basic_stringstream_wchar *this, const basic_stringstream_wchar *rhs)
+{
+    if (this != rhs) {
+        basic_iostream_short_assign(&this->base, &rhs->base);
+        basic_stringbuf_short_assign(&this->strbuf, &rhs->strbuf);
+    }
+    return this;
+}
+
 void init_io(void *base)
 {
     INIT_RTTI(iosb, base);
