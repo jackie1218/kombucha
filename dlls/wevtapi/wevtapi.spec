@@ -1,4 +1,4 @@
-@ stub EvtIntSysprepCleanup
+@ stdcall EvtIntSysprepCleanup()
 @ stdcall EvtArchiveExportedLog(ptr wstr long long)
 @ stdcall EvtCancel(ptr)
 @ stdcall EvtClearLog(ptr wstr wstr long)
@@ -16,15 +16,15 @@
 @ stdcall EvtGetObjectArraySize(ptr ptr)
 @ stdcall EvtGetPublisherMetadataProperty(ptr long long long ptr ptr)
 @ stdcall EvtGetQueryInfo(ptr long long ptr ptr)
-@ stub EvtIntAssertConfig
-@ stub EvtIntCreateBinXMLFromCustomXML
-@ stub EvtIntCreateLocalLogfile
-@ stub EvtIntGetClassicLogDisplayName
-@ stub EvtIntRenderResourceEventTemplate
-@ stub EvtIntReportAuthzEventAndSourceAsync
-@ stub EvtIntReportEventAndSourceAsync
-@ stub EvtIntRetractConfig
-@ stub EvtIntWriteXmlEventToLocalLogfile
+@ stdcall EvtIntAssertConfig(ptr wstr long)
+@ stdcall EvtIntCreateBinXMLFromCustomXML(wstr long long ptr long ptr ptr ptr)
+@ stdcall EvtIntCreateLocalLogfile(wstr long)
+@ stdcall EvtIntGetClassicLogDisplayName(ptr wstr long long long ptr ptr)
+@ stdcall EvtIntRenderResourceEventTemplate(wstr long long ptr ptr ptr ptr ptr)
+@ stdcall EvtIntReportAuthzEventAndSourceAsync(ptr wstr long long long ptr long long ptr ptr ptr)
+@ stdcall EvtIntReportEventAndSourceAsync(ptr wstr long long long ptr long long ptr ptr ptr)
+@ stdcall EvtIntRetractConfig(ptr wstr long)
+@ stdcall EvtIntWriteXmlEventToLocalLogfile(ptr wstr long)
 @ stdcall EvtNext(ptr long ptr long long ptr)
 @ stdcall EvtNextChannelPath(ptr long ptr ptr)
 @ stdcall EvtNextEventMetadata(ptr long)

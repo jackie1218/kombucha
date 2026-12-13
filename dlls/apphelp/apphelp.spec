@@ -1,168 +1,230 @@
-@ stub AllowPermLayer
-@ stub ApphelpCheckExe
+@ stdcall AllowPermLayer(wstr)
+@ stdcall ApphelpCheckAPO(ptr wstr ptr)
+@ stdcall ApphelpCheckExe(wstr long long long)
+@ stdcall ApphelpCheckIME(wstr)
 @ stdcall ApphelpCheckInstallShieldPackage(ptr wstr)
+@ stdcall ApphelpCheckModule(wstr wstr ptr long ptr ptr ptr)
 @ stdcall ApphelpCheckMsiPackage(ptr ptr long long)
-@ stub ApphelpCheckRunApp
-@ stub ApphelpCheckRunAppEx
+@ stdcall ApphelpCheckRunApp(ptr ptr ptr wstr ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall ApphelpCheckRunAppEx(ptr ptr ptr wstr ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall ApphelpCheckShellObject(ptr long ptr)
-@ stub ApphelpCreateAppcompatData
-@ stub ApphelpFixMsiPackage
-@ stub ApphelpFixMsiPackageExe
-@ stub ApphelpFreeFileAttributes
-@ stub ApphelpGetFileAttributes
-@ stub ApphelpGetMsiProperties
-@ stub ApphelpGetNTVDMInfo
-@ stub ApphelpParseModuleData
-@ stub ApphelpQueryModuleData
-@ stub ApphelpQueryModuleDataEx
-@ stub ApphelpUpdateCacheEntry
-@ stub GetPermLayers
-@ stub SE_DllLoaded
-@ stub SE_DllUnloaded
-@ stub SE_GetHookAPIs
-@ stub SE_GetMaxShimCount
-@ stub SE_GetProcAddressLoad
-@ stub SE_GetShimCount
-@ stub SE_InstallAfterInit
-@ stub SE_InstallBeforeInit
-@ stub SE_IsShimDll
-@ stub SE_LdrEntryRemoved
-@ stub SE_ProcessDying
-@ stub SdbAddLayerTagRefToQuery
-@ stub SdbApphelpNotify
-@ stub SdbApphelpNotifyExSdbApphelpNotifyEx
-@ stub SdbBuildCompatEnvVariables
-@ stub SdbCloseApphelpInformation
+@ stdcall ApphelpChpeModSettingsFromQueryResult(ptr ptr wstr long ptr ptr)
+@ stdcall ApphelpCreateAppcompatData(wstr wstr wstr long ptr ptr)
+@ stdcall ApphelpFixMsiPackage(ptr ptr wstr wstr long)
+@ stdcall ApphelpFixMsiPackageExe(ptr ptr wstr wstr long)
+@ stdcall ApphelpFreeFileAttributes(ptr)
+@ stdcall ApphelpGetFileAttributes(wstr ptr ptr)
+@ stdcall ApphelpGetMsiProperties(ptr)
+@ stdcall ApphelpGetNTVDMInfo(wstr wstr wstr long ptr long ptr ptr)
+@ stdcall ApphelpGetShimDebugLevel()
+@ stdcall ApphelpIsPortMonAllowed(wstr)
+@ stdcall ApphelpNotifyPcaOfProblem(wstr long)
+@ stdcall ApphelpParseModuleData(ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall ApphelpQueryModSettingsAlloc(wstr long ptr ptr)
+@ stdcall ApphelpQueryModuleData(wstr long ptr ptr ptr)
+@ stdcall ApphelpQueryModuleDataEx(wstr long ptr ptr ptr ptr ptr)
+@ stdcall ApphelpShowDialog(ptr ptr)
+@ stdcall ApphelpUpdateCacheEntry(wstr ptr long long)
+@ stdcall -arch=i386 DWM8And16Bit_ChangeDisplaySettingsExW_CallOut(wstr ptr ptr long ptr)
+@ stdcall -arch=i386 DWM8And16Bit_DirectDrawCreateEx_CallOut(ptr)
+@ stdcall -arch=i386 DWM8And16Bit_DirectDrawCreate_CallOut(ptr)
+@ stdcall -arch=i386 DWM8And16Bit_EnumDisplaySettingsExW_CallOut(wstr long ptr long)
+@ stdcall -arch=i386 DWM8And16Bit_IsShimApplied_CallOut()
+@ stdcall -arch=i386 DWM8And16Bit_RestoreDisplayMode_CallOut()
+@ stdcall GetPermLayers(wstr ptr ptr long)
+@ stdcall SE_AddHookset(ptr long wstr long)
+@ stdcall SE_CALLBACK_AddHook(ptr ptr long wstr long)
+@ stdcall SE_CALLBACK_Lookup(ptr long)
+@ stdcall SE_COM_AddHook(ptr ptr long ptr long)
+@ stdcall SE_COM_AddServer(wstr long)
+@ stdcall SE_COM_HookInterface(ptr ptr ptr long)
+@ stdcall SE_COM_HookObject(ptr ptr ptr long long)
+@ stdcall SE_COM_Lookup(ptr ptr long)
+@ stdcall SE_DllLoaded(ptr)
+@ stdcall SE_DllUnloaded(ptr)
+@ stdcall SE_DynamicShim(wstr ptr ptr str long)
+@ stdcall SE_GetHookAPIs(str wstr ptr)
+@ stdcall SE_GetMaxShimCount()
+@ stdcall SE_GetProcAddressForCaller(ptr str ptr ptr long)
+@ stdcall SE_GetProcAddressIgnoreIncExc(ptr str)
+@ stdcall SE_GetProcAddressLoad(ptr)
+@ stdcall SE_GetShimCount()
+@ stdcall SE_GetShimId(wstr ptr)
+@ stdcall SE_InitializeEngine(ptr ptr long)
+@ stdcall SE_InstallAfterInit(wstr ptr)
+@ stdcall SE_InstallBeforeInit()
+@ stdcall SE_IsShimDll(ptr)
+@ stdcall SE_LdrEntryRemoved(ptr)
+@ stdcall SE_LdrResolveDllName(ptr ptr long)
+@ stdcall SE_LookupAddress(ptr ptr long)
+@ stdcall SE_LookupCaller(ptr ptr)
+@ stdcall SE_ProcessDying()
+@ varargs SE_ShimDPF(long str str)
+@ stdcall SE_ShimDllLoaded(ptr)
+@ stdcall SE_WINRT_AddHook(wstr ptr long ptr long)
+@ stdcall SE_WINRT_HookObject(wstr ptr ptr)
+@ stdcall SdbAddLayerTagRefToQuery(ptr long long)
+@ stdcall SdbApphelpNotify(ptr ptr long ptr)
+@ stdcall SdbApphelpNotifyEx(ptr ptr long ptr ptr)
+@ stdcall SdbApphelpNotifyEx2(ptr ptr long ptr)
+@ stdcall SdbBeginWriteListTag(ptr long)
+@ stdcall SdbBuildCompatEnvVariables(ptr ptr wstr wstr ptr ptr long)
+@ stdcall SdbCloseApphelpInformation(ptr)
 @ stdcall SdbCloseDatabase(ptr)
-@ stub SdbCloseDatabaseWrite
-@ stub SdbCloseLocalDatabase
-@ stub SdbCommitIndexes
+@ stdcall SdbCloseDatabaseWrite(ptr)
+@ stdcall SdbCloseLocalDatabase(ptr)
+@ stdcall SdbCommitIndexes(ptr)
 @ stdcall SdbCreateDatabase(wstr long)
-@ stub SdbCreateHelpCenterURL
-@ stub SdbCreateMsiTransformFile
-@ stub SdbDeclareIndex
-@ stub SdbDumpSearchPathPartCaches
-@ stub SdbEnumMsiTransforms
-@ stub SdbEscapeApphelpURL
-@ stub SdbFindFirstDWORDIndexedTag
-@ stub SdbFindFirstMsiPackage
-@ stub SdbFindFirstMsiPackage_Str
-@ stub SdbFindFirstNamedTag
-@ stub SdbFindFirstStringIndexedTag
-@ stub SdbFindFirstTag
-@ stub SdbFindFirstTagRef
-@ stub SdbFindNextDWORDIndexedTag
-@ stub SdbFindNextMsiPackage
-@ stub SdbFindNextStringIndexedTag
-@ stub SdbFindNextTag
-@ stub SdbFindNextTagRef
-@ stub SdbFreeDatabaseInformation
-@ stub SdbFreeFileInfo
-@ stub SdbFreeFlagInfo
-@ stub SdbGUIDFromString
-@ stub SdbGUIDToString
-@ stub SdbGetAppCompatDataSize
-@ stdcall SdbGetAppPatchDir(long ptr long)
-@ stub SdbGetBinaryTagData
-@ stub SdbGetDatabaseID
-@ stub SdbGetDatabaseInformation
-@ stub SdbGetDatabaseInformationByName
-@ stub SdbGetDatabaseMatch
-@ stub SdbGetDatabaseVersion
-@ stub SdbGetDllPath
-@ stub SdbGetEntryFlags
-@ stub SdbGetFileAttributes
-@ stub SdbGetFileImageType
-@ stub SdbGetFileImageTypeEx
-@ stub SdbGetFileInfo
+@ stdcall SdbCreateHelpCenterURL(wstr ptr long wstr wstr long)
+@ stdcall SdbCreateMsiTransformFile(ptr wstr ptr)
+@ stdcall SdbDeclareIndex(ptr long long long long ptr)
+@ stdcall SdbDeletePermLayerKeys(wstr long)
+@ stdcall SdbDumpSearchPathPartCaches(long)
+@ stdcall SdbEndWriteListTag(ptr long)
+@ stdcall SdbEnumMsiTransforms(ptr long ptr ptr)
+@ stdcall SdbEscapeApphelpURL(wstr ptr long)
+@ stdcall SdbFindCustomActionForPackage(ptr long wstr)
+@ stdcall SdbFindFirstDWORDIndexedTag(ptr long long long ptr)
+@ stdcall SdbFindFirstGUIDIndexedTag(ptr long long ptr ptr)
+@ stdcall SdbFindFirstMsiPackage(ptr ptr ptr ptr)
+@ stdcall SdbFindFirstMsiPackage_Str(ptr wstr wstr ptr)
+@ stdcall SdbFindFirstNamedTag(ptr long long long wstr)
+@ stdcall SdbFindFirstStringIndexedTag(ptr long long wstr ptr)
+@ stdcall SdbFindFirstTag(ptr long long)
+@ stdcall SdbFindFirstTagRef(ptr long long)
+@ stdcall SdbFindMsiPackageByID(ptr ptr)
+@ stdcall SdbFindNextDWORDIndexedTag(ptr ptr)
+@ stdcall SdbFindNextGUIDIndexedTag(ptr ptr)
+@ stdcall SdbFindNextMsiPackage(ptr ptr)
+@ stdcall SdbFindNextStringIndexedTag(ptr ptr)
+@ stdcall SdbFindNextTag(ptr long long)
+@ stdcall SdbFindNextTagRef(ptr long long)
+@ stdcall SdbFormatAttribute(ptr ptr long)
+@ stdcall SdbFreeDatabaseInformation(ptr)
+@ stdcall SdbFreeFileAttributes(ptr)
+@ stdcall SdbFreeFileInfo(ptr)
+@ stdcall SdbFreeFlagInfo(ptr)
+@ stdcall SdbGUIDFromString(wstr ptr)
+@ stdcall SdbGUIDToString(ptr ptr long)
+@ stdcall SdbGetAppCompatDataSize(ptr)
+@ stdcall SdbGetAppPatchDir(ptr ptr long)
+@ stdcall SdbGetBinaryTagData(ptr long)
+@ stdcall SdbGetDatabaseGUID(ptr ptr ptr)
+@ stdcall SdbGetDatabaseID(ptr ptr)
+@ stdcall SdbGetDatabaseInformation(ptr ptr)
+@ stdcall SdbGetDatabaseInformationByName(wstr ptr)
+@ stdcall SdbGetDatabaseMatch(ptr wstr ptr ptr long)
+@ stdcall SdbGetDatabaseVersion(wstr ptr ptr)
+@ stdcall SdbGetDllPath(ptr long ptr long)
+@ stdcall SdbGetEntryFlags(ptr ptr)
+@ stdcall SdbGetFileAttributes(wstr ptr ptr)
+@ stdcall SdbGetFileImageType(wstr long)
+@ stdcall SdbGetFileImageTypeEx(ptr wstr long ptr)
+@ stdcall SdbGetFileInfo(ptr wstr ptr ptr long long ptr ptr ptr)
 @ stdcall SdbGetFirstChild(ptr long)
-@ stub SdbGetIndex
-@ stub SdbGetItemFromItemRef
-@ stub SdbGetLayerName
-@ stub SdbGetLayerTagRef
-@ stub SdbGetLocalPDB
-@ stub SdbGetMatchingExe
-@ stub SdbGetMsiPackageInformation
-@ stub SdbGetNamedLayer
-@ stub SdbGetNextChild
-@ stub SdbGetNthUserSdb
+@ stdcall SdbGetImageType(ptr)
+@ stdcall SdbGetIndex(ptr long long ptr)
+@ stdcall SdbGetItemFromItemRef(ptr long long ptr ptr)
+@ stdcall SdbGetLayerName(ptr long)
+@ stdcall SdbGetLayerTagRef(ptr wstr)
+@ stdcall SdbGetLocalPDB(ptr)
+@ stdcall SdbGetMatchingExe(ptr wstr wstr wstr long ptr)
+@ stdcall SdbGetMsiPackageInformation(ptr long ptr)
+@ stdcall SdbGetNamedLayer(ptr wstr)
+@ stdcall SdbGetNextChild(ptr long long)
+@ stdcall SdbGetNthUserSdb(ptr wstr long long ptr)
+@ stdcall SdbGetPDBFromGUID(ptr ptr)
+@ stdcall SdbGetPathCustomSdb(ptr long ptr long)
+@ stdcall SdbGetPathSystemSdb(ptr long wstr ptr)
 @ stdcall SdbGetPermLayerKeys(wstr ptr ptr long)
-@ stub SdbGetShowDebugInfoOption
-@ stub SdbGetShowDebugInfoOptionValue
-@ stub SdbGetStandardDatabaseGUID
-@ stub SdbGetStringTagPtr
-@ stub SdbGetTagFromTagID
-@ stub SdbGrabMatchingInfo
-@ stub SdbGrabMatchingInfoEx
+@ stdcall SdbGetShowDebugInfoOption()
+@ stdcall SdbGetShowDebugInfoOptionValue()
+@ stdcall SdbGetStandardDatabaseGUID(long ptr)
+@ stdcall SdbGetStringTagPtr(ptr long)
+@ stdcall SdbGetTagDataSize(ptr long)
+@ stdcall SdbGetTagFromTagID(ptr long)
+@ stdcall SdbGrabMatchingInfo(wstr long wstr)
+@ stdcall SdbGrabMatchingInfoEx(wstr long wstr ptr ptr)
 @ stdcall SdbInitDatabase(long wstr)
-@ stub SdbInitDatabaseEx
-@ stub SdbIsNullGUID
-@ stub SdbIsStandardDatabase
-@ stub SdbIsTagrefFromLocalDB
-@ stub SdbIsTagrefFromMainDB
-@ stub SdbLoadString
-@ stub SdbMakeIndexKeyFromString
-@ stub SdbOpenApphelpDetailsDatabase
-@ stub SdbOpenApphelpDetailsDatabaseSP
-@ stub SdbOpenApphelpInformation
-@ stub SdbOpenApphelpInformationByID
-@ stub SdbOpenApphelpResourceFile
+@ stdcall SdbInitDatabaseEx(long wstr long)
+@ stdcall SdbIsDbRuntimePlatformSupportedOnHost(ptr long)
+@ stdcall SdbIsNullGUID(ptr)
+@ stdcall SdbIsStandardDatabase(ptr ptr ptr long)
+@ stdcall SdbIsTagrefFromLocalDB(long)
+@ stdcall SdbIsTagrefFromMainDB(long)
+@ stdcall SdbIsTagrefFromMergeStubDB(long)
+@ stdcall SdbLoadString(ptr long ptr long)
+@ stdcall SdbMakeIndexKeyFromString(wstr)
+@ stdcall SdbOpenApphelpDetailsDatabase(wstr)
+@ stdcall SdbOpenApphelpDetailsDatabaseSP()
+@ stdcall SdbOpenApphelpInformation(ptr ptr)
+@ stdcall SdbOpenApphelpInformationByID(ptr ptr long)
+@ stdcall SdbOpenApphelpResourceFile(wstr)
 @ stdcall SdbOpenDatabase(wstr long)
-@ stub SdbOpenDbFromGuid
-@ stub SdbOpenLocalDatabase
-@ stub SdbPackAppCompatData
-@ stub SdbQueryApphelpInformation
-@ stub SdbQueryBlockUpgrade
-@ stub SdbQueryContext
-@ stub SdbQueryData
-@ stub SdbQueryDataEx
-@ stub SdbQueryDataExTagID
-@ stub SdbQueryFlagInfo
-@ stub SdbQueryName
-@ stub SdbQueryReinstallUpgrade
-@ stub SdbReadApphelpData
-@ stub SdbReadApphelpDetailsData
-@ stub SdbReadBYTETag
-@ stub SdbReadBinaryTag
-@ stub SdbReadDWORDTagRef
-@ stub SdbReadEntryInformation
-@ stub SdbReadMsiTransformInfo
-@ stub SdbReadPatchBits
-@ stub SdbReadQWORDTag
-@ stub SdbReadQWORDTagRef
-@ stub SdbReadStringTag
-@ stub SdbReadStringTagRef
-@ stub SdbReadWORDTagRef
-@ stub SdbRegisterDatabase
-@ stub SdbReleaseDatabase
-@ stub SdbReleaseMatchingExe
-@ stub SdbResolveDatabase
-@ stub SdbSetApphelpDebugParameters
-@ stub SdbSetEntryFlags
-@ stub SdbSetImageType
+@ stdcall SdbOpenDbFromGuid(ptr ptr long ptr)
+@ stdcall SdbOpenLocalDatabase(ptr wstr)
+@ stdcall SdbPackAppCompatData(ptr ptr ptr ptr)
+@ stdcall SdbQueryApphelpInformation(ptr long ptr long)
+@ stdcall SdbQueryBlockUpgrade(ptr long ptr)
+@ stdcall SdbQueryContext(ptr ptr wstr long ptr)
+@ stdcall SdbQueryData(ptr long wstr ptr ptr ptr)
+@ stdcall SdbQueryDataEx(ptr long wstr ptr ptr ptr ptr)
+@ stdcall SdbQueryDataExTagID(ptr long wstr ptr ptr ptr ptr)
+@ stdcall SdbQueryFlagInfo(ptr long int64 ptr)
+@ stdcall SdbQueryFlagMask(ptr ptr long ptr ptr)
+@ stdcall SdbQueryName(ptr wstr ptr)
+@ stdcall SdbQueryReinstallUpgrade(ptr long ptr)
+@ stdcall SdbReadApphelpData(ptr long ptr)
+@ stdcall SdbReadApphelpDetailsData(ptr ptr)
+@ stdcall SdbReadBYTETag(ptr long long)
+@ stdcall SdbReadBYTETagRef(ptr long long)
+@ stdcall SdbReadBinaryTag(ptr long ptr long)
+@ stdcall SdbReadDWORDTag(ptr long long)
+@ stdcall SdbReadDWORDTagRef(ptr long long)
+@ stdcall SdbReadEntryInformation(ptr long ptr)
+@ stdcall SdbReadMsiTransformInfo(ptr long ptr)
+@ stdcall SdbReadPatchBits(ptr long ptr ptr)
+@ stdcall SdbReadQWORDTag(ptr long int64)
+@ stdcall SdbReadQWORDTagRef(ptr long int64)
+@ stdcall SdbReadStringTag(ptr long ptr long)
+@ stdcall SdbReadStringTagRef(ptr long ptr long)
+@ stdcall SdbReadWORDTag(ptr long long)
+@ stdcall SdbReadWORDTagRef(ptr long long)
+@ stdcall SdbRegisterDatabase(wstr long)
+@ stdcall SdbRegisterDatabaseEx(wstr long ptr)
+@ stdcall SdbReleaseDatabase(ptr)
+@ stdcall SdbReleaseMatchingExe(ptr long)
+@ stdcall SdbResolveDatabase(ptr ptr ptr ptr long)
+@ stdcall SdbSetApphelpDebugParameters(long long long long long)
+@ stdcall SdbSetEntryFlags(ptr long)
+@ stdcall SdbSetImageType(ptr long)
 @ stdcall SdbSetPermLayerKeys(wstr wstr long)
-@ stub SdbShowApphelpDialog
-@ stub SdbShowApphelpFromQuery
-@ stub SdbStartIndexing
-@ stub SdbStopIndexing
-@ stub SdbStringDuplicate
-@ stub SdbStringReplace
-@ stub SdbStringReplaceArray
-@ stub SdbTagIDToTagRef
-@ stub SdbTagToString
-@ stub SdbUnregisterDatabase
-@ stub SdbWriteBYTETag
-@ stub SdbWriteBinaryTag
-@ stub SdbWriteBinaryTagFromFile
-@ stub SdbWriteDWORDTag
-@ stub SdbWriteNULLTag
-@ stub SdbWriteQWORDTag
-@ stub SdbWriteStringRefTag
-@ stub SdbWriteStringTag
-@ stub SdbWriteStringTagDirect
-@ stub SdbWriteWORDTag
-@ stdcall SetPermLayerState(wstr ptr ptr long long)
-@ stub SetPermLayers
-@ stub ShimDbgPrint
-@ stub ShimDumpCache
+@ stdcall SdbShowApphelpDialog(ptr wstr ptr long)
+@ stdcall SdbShowApphelpFromQuery(ptr ptr wstr ptr long)
+@ stdcall SdbStartIndexing(ptr long)
+@ stdcall SdbStopIndexing(ptr long)
+@ stdcall SdbStringDuplicate(wstr)
+@ stdcall SdbStringReplace(ptr long wstr)
+@ stdcall SdbStringReplaceArray(ptr long ptr long)
+@ stdcall SdbTagIDToTagRef(ptr ptr long ptr)
+@ stdcall SdbTagRefToTagID(ptr long ptr ptr)
+@ stdcall SdbTagToString(long)
+@ stdcall SdbUnpackAppCompatData(ptr wstr ptr ptr)
+@ stdcall SdbUnpackQueryResult(ptr ptr)
+@ stdcall SdbUnregisterDatabase(ptr)
+@ stdcall SdbWriteBYTETag(ptr long long)
+@ stdcall SdbWriteBinaryTag(ptr long ptr long)
+@ stdcall SdbWriteBinaryTagFromFile(ptr long wstr)
+@ stdcall SdbWriteDWORDTag(ptr long long)
+@ stdcall SdbWriteNULLTag(ptr long)
+@ stdcall SdbWriteQWORDTag(ptr long int64)
+@ stdcall SdbWriteStringRefTag(ptr long long)
+@ stdcall SdbWriteStringTag(ptr long wstr)
+@ stdcall SdbWriteStringTagDirect(ptr long wstr)
+@ stdcall SdbWriteWORDTag(ptr long long)
+@ stdcall SetPermLayerState(wstr wstr long long long)
+@ stdcall SetPermLayerStateEx(wstr wstr long long long long)
+@ stdcall SetPermLayers(wstr wstr long)
+@ varargs ShimDbgPrint(long str str)
+@ stdcall ShimDumpCache(ptr ptr str long)
 @ stdcall ShimFlushCache(ptr ptr str long)

@@ -1,67 +1,9 @@
-@ stub WerSysprepCleanup
-@ stub WerSysprepGeneralize
-@ stub WerSysprepSpecialize
-@ stub WerUnattendedSetup
-@ stub WerpAddAppCompatData
-@ stub WerpAddFile
-@ stub WerpAddMemoryBlock
-@ stub WerpAddRegisteredDataToReport
-@ stub WerpAddSecondaryParameter
-@ stub WerpAddTextToReport
-@ stub WerpArchiveReport
-@ stub WerpCancelResponseDownload
-@ stub WerpCancelUpload
-@ stub WerpCloseStore
-@ stub WerpCreateMachineStore
-@ stub WerpDeleteReport
-@ stub WerpDestroyWerString
-@ stub WerpDownloadResponse
-@ stub WerpDownloadResponseTemplate
-@ stub WerpEnumerateStoreNext
-@ stub WerpEnumerateStoreStart
-@ stub WerpExtractReportFiles
-@ stub WerpGetBucketId
-@ stub WerpGetDynamicParameter
-@ stub WerpGetEventType
-@ stub WerpGetFileByIndex
-@ stub WerpGetFilePathByIndex
-@ stub WerpGetNumFiles
-@ stub WerpGetNumSecParams
-@ stub WerpGetNumSigParams
-@ stub WerpGetReportFinalConsent
-@ stub WerpGetReportFlags
-@ stub WerpGetReportInformation
-@ stub WerpGetReportTime
-@ stub WerpGetReportType
-@ stub WerpGetResponseId
-@ stub WerpGetResponseUrl
-@ stub WerpGetSecParamByIndex
-@ stub WerpGetSigParamByIndex
-@ stub WerpGetStoreLocation
-@ stub WerpGetStoreType
-@ stub WerpGetTextFromReport
-@ stub WerpGetUIParamByIndex
-@ stub WerpGetUploadTime
-@ stub WerpGetWerStringData
-@ stub WerpIsTransportAvailable
-@ stub WerpLoadReport
-@ stub WerpOpenMachineArchive
-@ stub WerpOpenMachineQueue
-@ stub WerpOpenUserArchive
-@ stub WerpReportCancel
-@ stub WerpRestartApplication
-@ stub WerpSetDynamicParameter
-@ stub WerpSetEventName
-@ stub WerpSetReportFlags
-@ stub WerpSetReportInformation
-@ stub WerpSetReportTime
-@ stub WerpSetReportUploadContextToken
-@ stub WerpShowNXNotification
-@ stub WerpShowSecondLevelConsent
-@ stub WerpShowUpsellUI
-@ stub WerpSubmitReportFromStore
-@ stub WerpSvcReportFromMachineQueue
+@ stdcall CloseThreadWaitChainSession(ptr) advapi32.CloseThreadWaitChainSession
+@ stdcall GetThreadWaitChain(ptr ptr long long ptr ptr ptr) advapi32.GetThreadWaitChain
+@ stdcall OpenThreadWaitChainSession(long ptr) advapi32.OpenThreadWaitChainSession
+@ stdcall RegisterWaitChainCOMCallback(ptr ptr) advapi32.RegisterWaitChainCOMCallback
 @ stdcall WerAddExcludedApplication(wstr long)
+@ stdcall WerFreeString(wstr)
 @ stdcall WerRemoveExcludedApplication(wstr long)
 @ stdcall WerReportAddDump(ptr ptr ptr long ptr ptr long)
 @ stdcall WerReportAddFile(ptr wstr long long)
@@ -70,8 +12,151 @@
 @ stdcall WerReportSetParameter(ptr long wstr wstr)
 @ stdcall WerReportSetUIOption(ptr long wstr)
 @ stdcall WerReportSubmit(ptr long long ptr)
-@ stub WerpGetReportConsent
-@ stub WerpIsDisabled
+@ stdcall WerStoreClose(ptr)
+@ stdcall WerStoreGetFirstReportKey(ptr ptr)
+@ stdcall WerStoreGetNextReportKey(ptr ptr)
+@ stdcall WerStoreGetReportCount(ptr ptr)
+@ stdcall WerStoreGetSizeOnDisk(ptr ptr)
+@ stdcall WerStoreOpen(long ptr)
+@ stdcall WerStorePurge()
+@ stdcall WerStoreQueryReportMetadataV1(ptr wstr ptr)
+@ stdcall WerStoreQueryReportMetadataV2(ptr wstr ptr)
+@ stdcall WerStoreQueryReportMetadataV3(ptr wstr ptr)
+@ stdcall WerStoreUploadReport(ptr wstr long ptr)
+@ stdcall WerSysprepCleanup()
+@ stdcall WerSysprepGeneralize()
+@ stub WerSysprepSpecialize
+@ stdcall WerUnattendedSetup()
+@ stdcall WerpAddAppCompatData(ptr wstr wstr)
+@ stdcall WerpAddFile(ptr wstr long long wstr long)
+@ stdcall WerpAddFileBuffer(ptr ptr long wstr long long long)
+@ stdcall WerpAddFileCallback(ptr ptr ptr wstr long long long)
+@ stdcall WerpAddIfRegisteredForAppLocalDump(ptr ptr long)
+@ stdcall WerpAddMemoryBlock(ptr ptr long long long)
+@ stdcall WerpAddRegisteredDataToReport(ptr ptr)
+@ stdcall WerpAddRegisteredDumpsToReport(ptr ptr)
+@ stdcall WerpAddRegisteredMetadataToReport(ptr ptr)
+@ stub WerpAddSecondaryParameter
+@ stdcall WerpAddTerminationReason(ptr long wstr long)
+@ stub WerpAddTextToReport
+@ stdcall WerpArchiveReport(ptr long ptr ptr ptr)
+@ stdcall WerpAuxmdDumpProcessImages(ptr ptr)
+@ stdcall WerpAuxmdDumpRegisteredBlocks(ptr)
+@ stdcall WerpAuxmdFree(ptr)
+@ stdcall WerpAuxmdFreeCopyBuffer(ptr)
+@ stdcall WerpAuxmdHashVaRanges(ptr ptr)
+@ stdcall WerpAuxmdInitialize(ptr long ptr ptr)
+@ stdcall WerpAuxmdMapFile(ptr)
+@ stub WerpCancelResponseDownload
+@ stdcall WerpCancelUpload(ptr)
+@ stdcall WerpCleanWer()
+@ stdcall WerpCloseStore(ptr)
+@ stdcall WerpCreateIntegratorReportId(ptr)
+@ stdcall WerpCreateMachineStore(long)
+@ stdcall WerpDeleteReport(ptr wstr)
+@ stdcall WerpDestroyWerString(ptr)
+@ stub WerpDownloadResponse
+@ stub WerpDownloadResponseTemplate
+@ stdcall WerpEnumerateStoreNext(ptr ptr)
+@ stdcall WerpEnumerateStoreStart(ptr)
+@ stdcall WerpExtractReportFiles(ptr wstr long)
+@ stdcall WerpFlushImageCache(ptr long)
+@ stdcall WerpForceDeferredCollection(ptr long long)
+@ stdcall WerpFreeString(wstr)
+@ stdcall WerpFreeUnmappedVaRanges(ptr)
+@ stdcall WerpGetBucketId(ptr ptr)
+@ stdcall WerpGetDynamicParameter(ptr wstr ptr ptr)
+@ stdcall WerpGetEventType(ptr ptr)
+@ stdcall WerpGetExtendedDiagData(ptr ptr ptr)
+@ stdcall WerpGetFileByIndex(ptr long ptr ptr ptr ptr ptr)
+@ stdcall WerpGetFilePathByIndex(ptr long ptr)
+@ stdcall WerpGetIntegratorReportId(ptr ptr)
+@ stdcall WerpGetLegacyBucketId(ptr ptr)
+@ stdcall WerpGetLoadedModuleByIndex(ptr long ptr)
+@ stdcall WerpGetNumFiles(ptr ptr)
+@ stdcall WerpGetNumLoadedModules(ptr ptr)
+@ stub WerpGetNumSecParams
+@ stdcall WerpGetNumSigParams(ptr ptr)
+@ stdcall WerpGetPathOfWERTempDirectory(ptr ptr)
+@ stdcall WerpGetReportConsent(ptr long ptr)
+@ stdcall WerpGetReportCount(ptr ptr)
+@ stdcall WerpGetReportFinalConsent(ptr ptr)
+@ stdcall WerpGetReportFlags(ptr ptr)
+@ stdcall WerpGetReportId(ptr ptr ptr)
+@ stdcall WerpGetReportInformation(ptr ptr)
+@ stdcall WerpGetReportSettings(ptr ptr)
+@ stdcall WerpGetReportTime(ptr ptr)
+@ stdcall WerpGetReportType(ptr ptr)
+@ stdcall WerpGetResponseId(ptr ptr ptr)
+@ stub WerpGetResponseUrl
+@ stub WerpGetSecParamByIndex
+@ stdcall WerpGetSigParamByIndex(ptr long ptr ptr)
+@ stdcall WerpGetStoreLocation(ptr ptr ptr)
+@ stdcall WerpGetStorePath(long ptr ptr)
+@ stdcall WerpGetStoreType(ptr ptr)
+@ stdcall WerpGetTextFromReport(ptr ptr ptr)
+@ stdcall WerpGetUIParamByIndex(ptr long ptr)
+@ stdcall WerpGetUploadTime(ptr ptr)
+@ stdcall WerpGetWerStringData(ptr)
+@ stdcall WerpGetWow64Process(ptr ptr ptr)
+@ stdcall WerpHasOobeCompleted(ptr)
+@ stdcall WerpHashApplicationParameters(wstr wstr ptr ptr ptr)
+@ stdcall WerpInitializeImageCache(ptr ptr)
+@ stdcall WerpIsDisabled(ptr ptr)
+@ stdcall WerpIsOnBattery()
+@ stdcall WerpIsTransportAvailable(long ptr)
+@ stdcall WerpLoadReport(ptr wstr long ptr ptr)
+@ stdcall WerpLoadReportFromBuffer(ptr long long ptr)
+@ stdcall WerpOpenMachineArchive(ptr)
+@ stdcall WerpOpenMachineQueue(ptr)
+@ stub WerpOpenUserArchive
 @ stub WerpOpenUserQueue
+@ stdcall WerpPromptUser(ptr long long ptr)
 @ stub WerpPromtUser
-@ stub WerpSetCallBack
+@ stdcall WerpPruneStore(ptr)
+@ stdcall WerpReportCancel(ptr)
+@ stdcall WerpReportSetMaxProcessHoldMilliseconds(ptr long)
+@ varargs WerpReportSprintfParameter(ptr long wstr wstr)
+@ stdcall WerpReserveMachineQueueReportDir(wstr ptr ptr)
+@ stdcall WerpResetTransientImageCacheStatistics(ptr)
+@ stdcall WerpRestartApplication(ptr long long ptr ptr)
+@ stdcall WerpSetAuxiliaryArchivePath(ptr wstr)
+@ stdcall WerpSetCallBack(ptr ptr ptr)
+@ stdcall WerpSetDefaultUserConsent(long long)
+@ stdcall WerpSetDynamicParameter(ptr wstr wstr long)
+@ stdcall WerpSetEventName(ptr wstr)
+@ stdcall WerpSetExitListeners()
+@ stdcall WerpSetIntegratorReportId(ptr ptr)
+@ stdcall WerpSetIptEnabled(ptr long)
+@ stdcall WerpSetProcessTimelines(ptr ptr long)
+@ stdcall WerpSetQuickDumpType(ptr long)
+@ stdcall WerpSetReportApplicationIdentity(ptr wstr)
+@ stdcall WerpSetReportFlags(ptr long)
+@ stdcall WerpSetReportInformation(ptr ptr)
+@ stdcall WerpSetReportIsFatal(ptr long)
+@ stdcall WerpSetReportNamespaceParameter(ptr long wstr wstr)
+@ stdcall WerpSetReportOption(ptr long long)
+@ stdcall WerpSetReportTime(ptr ptr)
+@ stdcall WerpSetReportUploadContextToken(ptr long)
+@ stdcall WerpSetTelemetryAppParams(ptr ptr)
+@ stdcall WerpSetTelemetryKernelParams(ptr ptr)
+@ stdcall WerpSetTelemetryServiceParams(ptr ptr ptr long)
+@ stdcall WerpSetTtdStatus(ptr long)
+@ stdcall WerpSetVelocityInformation(ptr ptr)
+@ stub WerpShowNXNotification
+@ stub WerpShowSecondLevelConsent
+@ stdcall WerpShowUpsellUI(ptr long)
+@ stdcall WerpStitchedMinidumpVmPostReadCallback(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall WerpStitchedMinidumpVmPreReadCallback(ptr ptr ptr ptr ptr ptr)
+@ stdcall WerpStitchedMinidumpVmQueryCallback(ptr ptr ptr ptr)
+@ stdcall WerpSubmitReportFromStore(ptr wstr long long long ptr ptr)
+@ stub WerpSvcReportFromMachineQueue
+@ stdcall WerpTraceAuxMemDumpStatistics(ptr ptr ptr ptr ptr)
+@ stdcall WerpTraceDuration(ptr ptr ptr ptr ptr ptr)
+@ stdcall WerpTraceImageCacheStatistics(ptr ptr ptr ptr)
+@ stdcall WerpTraceSnapshotStatistics(ptr ptr ptr)
+@ stdcall WerpTraceStitchedDumpWriterStatistics(ptr ptr ptr ptr)
+@ stdcall WerpTraceUnmappedVaRangesStatistics(ptr ptr ptr ptr ptr)
+@ stdcall WerpUnmapProcessViews(ptr ptr long)
+@ stdcall WerpValidateReportKey(wstr)
+@ stdcall WerpWalkGatherBlocks(ptr ptr ptr ptr)

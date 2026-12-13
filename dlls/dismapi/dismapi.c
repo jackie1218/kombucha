@@ -2614,3 +2614,693 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)
     }
     return TRUE;
 }
+
+/* ======================== Extended _Dism* Exports ======================== */
+
+HRESULT WINAPI _DismOpenSessionEx(PCWSTR ImagePath, PCWSTR WindowsDirectory, PCWSTR SystemDrive,
+                                  DWORD Flags, DismSession *Session)
+{
+    TRACE("(%s, %s, %s, %#lx, %p)\n", debugstr_w(ImagePath), debugstr_w(WindowsDirectory),
+          debugstr_w(SystemDrive), Flags, Session);
+    return DismOpenSession(ImagePath, WindowsDirectory, SystemDrive, Session);
+}
+
+HRESULT WINAPI _DismAddDriverEx(DismSession Session, PCWSTR DriverPath, BOOL ForceUnsigned,
+                                HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    return DismAddDriver(Session, DriverPath, ForceUnsigned);
+}
+
+HRESULT WINAPI _DismAddPackageEx(DismSession Session, PCWSTR PackagePath, BOOL IgnoreCheck,
+                                 BOOL PreventPending, DWORD Flags, PCWSTR *SourcePaths, UINT SourceCount,
+                                 BOOL LimitAccess, HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    return DismAddPackage(Session, PackagePath, IgnoreCheck, PreventPending, CancelEvent, Progress, UserData);
+}
+
+HRESULT WINAPI _DismRemovePackageEx(DismSession Session, PCWSTR Identifier, DismPackageIdentifier PackageIdentifier,
+                                    DWORD Flags, HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    return DismRemovePackage(Session, Identifier, PackageIdentifier, CancelEvent, Progress, UserData);
+}
+
+HRESULT WINAPI _DismGetPackageInfoEx(DismSession Session, PCWSTR Identifier,
+                                     DismPackageIdentifier PackageIdentifier, DismPackageInfoEx **PackageInfo)
+{
+    return DismGetPackageInfoEx(Session, Identifier, PackageIdentifier, PackageInfo);
+}
+
+HRESULT WINAPI _DismGetPackagesEx(DismSession Session, DWORD Flags, DismPackage **Package, UINT *Count)
+{
+    return DismGetPackages(Session, Package, Count);
+}
+
+HRESULT WINAPI _DismGetCapabilitiesEx(DismSession Session, DWORD Flags, HANDLE CancelEvent,
+                                      DISM_PROGRESS_CALLBACK Progress, PVOID UserData,
+                                      DismCapability **Capability, UINT *Count)
+{
+    return DismGetCapabilities(Session, Capability, Count);
+}
+
+HRESULT WINAPI _DismGetCapabilityInfoEx(DismSession Session, PCWSTR Name, DWORD Flags,
+                                        HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress,
+                                        DismCapabilityInfo **Info)
+{
+    return DismGetCapabilityInfo(Session, Name, Info);
+}
+
+HRESULT WINAPI _DismRemoveCapabilityEx(DismSession Session, PCWSTR Name, DWORD Flags,
+                                       HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    return DismRemoveCapability(Session, Name, CancelEvent, Progress, UserData);
+}
+
+HRESULT WINAPI _DismGetFeaturesEx(DismSession Session, PCWSTR Identifier, DismPackageIdentifier PackageIdentifier,
+                                  DWORD Flags, DismFeature **Feature, UINT *Count)
+{
+    return DismGetFeatures(Session, Identifier, PackageIdentifier, Feature, Count);
+}
+
+HRESULT WINAPI _DismEnableDisableFeature(DismSession Session, PCWSTR FeatureName, PCWSTR Identifier,
+                                         DismPackageIdentifier PackageIdentifier, BOOL Enable, BOOL LimitAccess,
+                                         PCWSTR *SourcePaths, UINT SourcePathCount, BOOL EnableAll,
+                                         HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    if (Enable)
+        return DismEnableFeature(Session, FeatureName, Identifier, PackageIdentifier, LimitAccess,
+                                 SourcePaths, SourcePathCount, EnableAll, CancelEvent, Progress, UserData);
+    return DismDisableFeature(Session, FeatureName, Identifier, PackageIdentifier, CancelEvent, Progress, UserData);
+}
+
+HRESULT WINAPI _DismGetDriversEx(DismSession Session, BOOL AllDrivers, HANDLE CancelEvent,
+                                 DISM_PROGRESS_CALLBACK Progress, DismDriverPackage **DriverPackage, UINT *Count)
+{
+    return DismGetDrivers(Session, AllDrivers, DriverPackage, Count);
+}
+
+HRESULT WINAPI _DismRemoveLanguageEx(DismSession Session, PCWSTR Name, DWORD Flags,
+                                     HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    return DismRemoveLanguage(Session, Name, CancelEvent, Progress, UserData);
+}
+
+HRESULT WINAPI _DismAddProvisionedAppxPackage(DismSession Session, PCWSTR AppPath,
+                                              PCWSTR *DependencyPackages, UINT DependencyPackageCount,
+                                              PCWSTR *OptionalPackagePaths, UINT OptionalPackageCount,
+                                              PCWSTR *LicensePaths, UINT LicensePathCount,
+                                              BOOL SkipLicense, PCWSTR CustomDataPath, PCWSTR Regions,
+                                              UINT StubPackageOption)
+{
+    return DismAddProvisionedAppxPackage(Session, AppPath, DependencyPackages, DependencyPackageCount,
+                                         OptionalPackagePaths, OptionalPackageCount, LicensePaths, LicensePathCount,
+                                         SkipLicense, CustomDataPath, Regions, StubPackageOption);
+}
+
+HRESULT WINAPI _DismAddProvisionedAppxPackageEx(DismSession Session, PCWSTR AppPath,
+                                                PCWSTR *DependencyPackages, UINT DependencyPackageCount,
+                                                PCWSTR *OptionalPackagePaths, UINT OptionalPackageCount,
+                                                PCWSTR *LicensePaths, UINT LicensePathCount,
+                                                BOOL SkipLicense, PCWSTR CustomDataPath, PCWSTR Regions,
+                                                UINT StubPackageOption, DWORD Flags)
+{
+    return DismAddProvisionedAppxPackage(Session, AppPath, DependencyPackages, DependencyPackageCount,
+                                         OptionalPackagePaths, OptionalPackageCount, LicensePaths, LicensePathCount,
+                                         SkipLicense, CustomDataPath, Regions, StubPackageOption);
+}
+
+HRESULT WINAPI _DismAddProvisionedAppxPackageEx2(DismSession Session, PCWSTR AppPath,
+                                                 PCWSTR *DependencyPackages, UINT DependencyPackageCount,
+                                                 PCWSTR *OptionalPackagePaths, UINT OptionalPackageCount,
+                                                 PCWSTR *LicensePaths, UINT LicensePathCount,
+                                                 BOOL SkipLicense, PCWSTR CustomDataPath, PCWSTR Regions,
+                                                 UINT StubPackageOption, DWORD Flags, PVOID Reserved)
+{
+    return DismAddProvisionedAppxPackage(Session, AppPath, DependencyPackages, DependencyPackageCount,
+                                         OptionalPackagePaths, OptionalPackageCount, LicensePaths, LicensePathCount,
+                                         SkipLicense, CustomDataPath, Regions, StubPackageOption);
+}
+
+HRESULT WINAPI _DismAddGenericAppPackage(DismSession Session, PVOID p2, PVOID p3, PVOID p4, PVOID p5,
+                                         PVOID p6, PVOID p7, PVOID p8, PVOID p9, PVOID p10,
+                                         PVOID p11, PVOID p12, PVOID p13, PVOID p14, PVOID p15,
+                                         PVOID p16, PVOID p17, PVOID p18, PVOID p19)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismAddGenericAppPackage2(DismSession Session, PVOID p2, PVOID p3, PVOID p4, PVOID p5,
+                                          PVOID p6, PVOID p7, PVOID p8, PVOID p9, PVOID p10,
+                                          PVOID p11, PVOID p12, PVOID p13, PVOID p14, PVOID p15,
+                                          PVOID p16, PVOID p17, PVOID p18, PVOID p19, PVOID p20)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetProvisionedAppxPackages(DismSession Session, DismAppxPackage **Package, UINT *Count)
+{
+    return DismGetProvisionedAppxPackages(Session, Package, Count);
+}
+
+HRESULT WINAPI _DismRemoveProvisionedAppxPackage(DismSession Session, PCWSTR PackageName)
+{
+    return DismRemoveProvisionedAppxPackage(Session, PackageName);
+}
+
+HRESULT WINAPI _DismRemoveProvisionedAppxPackageAllUsers(DismSession Session, PCWSTR PackageName, DWORD Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismOptimizeProvisionedAppxPackages(DismSession Session)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismAddAppxPackageFamilyToUninstallBlocklist(DismSession Session, PCWSTR FamilyName)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismAddPackageFamilyToUninstallBlocklist(DismSession Session, PCWSTR FamilyName)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismRemoveAppxPackageFamilyFromUninstallBlocklist(DismSession Session, PCWSTR FamilyName)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismRemovePackageFamilyFromUninstallBlocklist(DismSession Session, PCWSTR FamilyName)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismAddProvisionedAppSharedPackageContainer(DismSession Session, PCWSTR Path)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetProvisionedAppSharedPackageContainers(DismSession Session, PVOID *Containers, UINT *Count)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Containers) *Containers = NULL;
+    if (Count) *Count = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismRemoveProvisionedAppSharedPackageContainer(DismSession Session, PCWSTR Name)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetAppXProvisionedDataFile(DismSession Session, PCWSTR CustomDataPath, PCWSTR PackageName)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetAppxProvisionedDataFile(DismSession Session, PCWSTR CustomDataPath, PCWSTR PackageName)
+{
+    return _DismSetAppXProvisionedDataFile(Session, CustomDataPath, PackageName);
+}
+
+HRESULT WINAPI _DismGetNonRemovableAppsPolicy(DismSession Session, PVOID *Policy, UINT *Count)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Policy) *Policy = NULL;
+    if (Count) *Count = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetNonRemovableAppxAppsPolicy(DismSession Session, PVOID *Policy, UINT *Count)
+{
+    return _DismGetNonRemovableAppsPolicy(Session, Policy, Count);
+}
+
+HRESULT WINAPI _DismAddNetAdapter(DismSession Session, PCWSTR InfPath, DWORD Flags, PVOID Reserved)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismApplyCustomDataImage(DismSession Session, PCWSTR CustomDataImage, PCWSTR TargetPath,
+                                         BOOL SingleInstance, HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismApplyFfuImage(PCWSTR ImagePath, PCWSTR ApplyPath, PCWSTR PartPath)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismApplyOsImage(PVOID Params, PVOID Reserved)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismApplyProvisioningPackage(DismSession Session, PCWSTR PackagePath, BOOL QuietInstall,
+                                             HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetProvisioningPackageInfo(DismSession Session, PCWSTR PackagePath, PVOID *Info)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Info) *Info = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismCaptureOsImage(PVOID Params, PVOID Reserved)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismCaptureSoftwareInventory(DismSession Session, PCWSTR OutputFile, DWORD Flags,
+                                             HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismCleanImage(DismSession Session, DWORD Flags, HANDLE CancelEvent,
+                               DISM_PROGRESS_CALLBACK Progress, PVOID UserData, PVOID Reserved)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismOptimizeImage(DismSession Session, DWORD Flags, HANDLE CancelEvent,
+                                  DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismRevertPendingActions(DismSession Session, HANDLE CancelEvent,
+                                         DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismExportDriver(DismSession Session, PCWSTR DestPath, HANDLE CancelEvent,
+                                 DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismExportOsImage(PVOID Params, PVOID Reserved)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismExportSource(DismSession Session, PCWSTR CapabilityName, PCWSTR DestPath, DWORD Flags,
+                                 HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSplitFfuImage(PCWSTR ImagePath, PCWSTR SplitPath, DWORD PartSize, DWORD Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismStage(DismSession Session)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetCurrentEdition(DismSession Session, DismString **EditionId)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    if (!EditionId) { release_session(sess); return E_INVALIDARG; }
+    *EditionId = NULL;
+    release_session(sess);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetTargetEditions(DismSession Session, DismString **Editions, UINT *Count)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    if (!Editions || !Count) { release_session(sess); return E_INVALIDARG; }
+    *Editions = NULL;
+    *Count = 0;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismGetTargetCompositionEditions(DismSession Session, DismString **Editions, UINT *Count)
+{
+    return _DismGetTargetEditions(Session, Editions, Count);
+}
+
+HRESULT WINAPI _DismGetTargetVirtualEditions(DismSession Session, DWORD Flags, DismString **Editions, UINT *Count)
+{
+    return _DismGetTargetEditions(Session, Editions, Count);
+}
+
+HRESULT WINAPI _DismSetEdition(DismSession Session, PCWSTR EditionId, PCWSTR ProductKey,
+                               HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetEdition2(DismSession Session, PCWSTR EditionId, PCWSTR ProductKey,
+                                DWORD Flags, HANDLE CancelEvent, DISM_PROGRESS_CALLBACK Progress)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetEffectiveSystemUILanguage(DismSession Session, DismString **Language)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Language) *Language = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetInstallLanguage(DismSession Session, DismString **Language)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Language) *Language = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetKCacheBinaryValue(DismSession Session, PCWSTR Name, BYTE **Data, DWORD *Size)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Data) *Data = NULL;
+    if (Size) *Size = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetKCacheDwordValue(DismSession Session, PCWSTR Name, DWORD *Value)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Value) *Value = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetKCacheStringValue(DismSession Session, PCWSTR Name, DismString **Value)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Value) *Value = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetLastCBSSessionID(DismSession Session, DismString **SessionId)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (SessionId) *SessionId = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetStateFromCBSSessionID(DismSession Session, PCWSTR SessionId, DWORD *State, DWORD *Extra)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (State) *State = 0;
+    if (Extra) *Extra = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetOSUninstallWindow(DismSession Session, DWORD *Days)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    if (!Days) { release_session(sess); return E_INVALIDARG; }
+    *Days = 10;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismSetOSUninstallWindow(DismSession Session, DWORD Days)
+{
+    struct dism_session_entry *sess;
+    HRESULT hr = acquire_session(Session, &sess);
+    if (FAILED(hr)) return hr;
+    release_session(sess);
+    return S_OK;
+}
+
+HRESULT WINAPI _DismInitiateOSUninstall(DismSession Session, DWORD Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismRemoveOSUninstall(DismSession Session)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetOsInfo(DismSession Session, PVOID *OsInfo)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (OsInfo) *OsInfo = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetProductKeyInfo(DismSession Session, PCWSTR ProductKey, PVOID *KeyInfo, DWORD *Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (KeyInfo) *KeyInfo = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetProductKey(DismSession Session, PCWSTR ProductKey)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismValidateProductKey(DismSession Session, PCWSTR ProductKey)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetRegistryMountPoint(DismSession Session, PCWSTR HiveName, DismString **MountPoint)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (MountPoint) *MountPoint = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismClearRemoteManagementStatus(DismSession Session, DWORD Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetRemoteManagementStatusEx(DismSession Session, DWORD Flags, BOOL *Enabled)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (Enabled) *Enabled = FALSE;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetRemoteManagementStatusEx(DismSession Session, BOOL Enabled, DWORD Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetTargetPath(DismSession Session, DismString **TargetPath)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (TargetPath) *TargetPath = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetTargetPath(DismSession Session, PCWSTR TargetPath)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetTemplateAbsolutePath(DismSession Session, PCWSTR TemplatePath, DWORD p3, DWORD p4,
+                                            DWORD p5, DWORD p6, DismString **AbsPath)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (AbsPath) *AbsPath = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetTemplateString(DismSession Session, DismString **TemplateStr)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (TemplateStr) *TemplateStr = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetTemplateString(DismSession Session, PCWSTR TemplateStr)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismGetUsedSpace(DismSession Session, PCWSTR Path, ULONGLONG *UsedSpace)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    if (UsedSpace) *UsedSpace = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetAllIntlSettings(DismSession Session, PCWSTR Locale)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetIntlSettings(DismSession Session, PCWSTR SysLocale, PCWSTR UserLocale,
+                                    PCWSTR InputLocale, PCWSTR UILanguage, PCWSTR UIFallback)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetSkuIntlDefaults(DismSession Session, PCWSTR Locale)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetFirstBootCommandLine(DismSession Session, PCWSTR CommandLine, DWORD Flags)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetKeyboardLayeredDriver(DismSession Session, DWORD DriverType)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSetMachineName(DismSession Session, PCWSTR MachineName)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI _DismSysprepCleanup(DismSession Session, DWORD Flags, HANDLE CancelEvent,
+                                   DISM_PROGRESS_CALLBACK Progress, PVOID UserData, PVOID Reserved)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return S_OK;
+}
+
+HRESULT WINAPI _DismSysprepGeneralize(DismSession Session, DWORD Flags, DWORD Mode, HANDLE CancelEvent,
+                                      DISM_PROGRESS_CALLBACK Progress, PVOID UserData, PVOID Reserved)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return S_OK;
+}
+
+HRESULT WINAPI _DismSysprepSpecialize(DismSession Session, DWORD Flags, HANDLE CancelEvent,
+                                      DISM_PROGRESS_CALLBACK Progress, PVOID UserData)
+{
+    HRESULT hr = check_initialized();
+    if (FAILED(hr)) return hr;
+    return S_OK;
+}

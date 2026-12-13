@@ -1,34 +1,39 @@
-@ stub TdhAggregatePayloadFilters
-@ stub TdhApplyPayloadFilter
-@ stub TdhCleanupPayloadEventFilterDescriptor
-@ stub TdhCloseDecodingHandle
-@ stub TdhCreatePayloadFilter
-@ stub TdhDeletePayloadFilter
-@ stub TdhEnumerateManifestProviderEvents
-@ stub TdhEnumerateProviderFieldInformation
-@ stub TdhEnumerateProviderFilters
+@ stdcall -private DllCanUnloadNow()
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall TdhAggregatePayloadFilters(long ptr ptr ptr)
+@ stdcall TdhApplyPayloadFilter(ptr long ptr ptr long ptr ptr)
+@ stdcall TdhCleanupPayloadEventFilterDescriptor(ptr)
+@ stdcall TdhCloseDecodingHandle(ptr)
+@ stdcall TdhCreatePayloadFilter(ptr ptr long long ptr ptr)
+@ stdcall TdhDeletePayloadFilter(ptr)
+@ stdcall TdhEnumerateManifestProviderEvents(ptr ptr ptr)
+@ stdcall TdhEnumerateProviderFieldInformation(ptr long ptr ptr)
+@ stdcall TdhEnumerateProviderFilters(ptr long ptr ptr ptr ptr)
 @ stdcall TdhEnumerateProviders(ptr ptr)
-@ stub TdhEnumerateRemoteWBEMProviderFieldInformation
-@ stub TdhEnumerateRemoteWBEMProviders
-@ stub TdhFormatProperty
-@ stub TdhGetAllEventsInformation
-@ stub TdhGetDecodingParameter
-@ stub TdhGetEventInformation
-@ stub TdhGetEventMapInformation
-@ stub TdhGetManifestEventInformation
-@ stub TdhGetProperty
-@ stub TdhGetPropertyOffsetAndSize
-@ stub TdhGetPropertySize
-@ stub TdhGetWppMessage
-@ stub TdhGetWppProperty
+@ stdcall TdhEnumerateProvidersForDecodingSource(long ptr long ptr)
+@ stdcall TdhEnumerateRemoteWBEMProviderFieldInformation(wstr ptr long ptr ptr)
+@ stdcall TdhEnumerateRemoteWBEMProviders(wstr ptr ptr)
+@ stdcall TdhFormatProperty(ptr ptr long long long long long ptr ptr ptr ptr)
+@ stdcall TdhGetAllEventsInformation(ptr ptr long ptr ptr ptr)
+@ stdcall TdhGetDecodingParameter(ptr ptr)
+@ stdcall TdhGetEventInformation(ptr long ptr ptr ptr)
+@ stdcall TdhGetEventMapInformation(ptr wstr ptr ptr)
+@ stdcall TdhGetManifestEventInformation(ptr ptr ptr ptr)
+@ stdcall TdhGetProperty(ptr long ptr long ptr long ptr)
+@ stdcall TdhGetPropertyOffsetAndSize(ptr long ptr long ptr ptr)
+@ stdcall TdhGetPropertySize(ptr long ptr long ptr ptr)
+@ stdcall TdhGetWppMessage(ptr ptr ptr ptr)
+@ stdcall TdhGetWppProperty(ptr ptr wstr ptr ptr)
 @ stdcall TdhLoadManifest(wstr)
 @ stdcall TdhLoadManifestFromBinary(wstr)
-@ stub TdhOpenDecodingHandle
-@ stub TdhQueryProviderFieldInformation
-@ stub TdhQueryRemoteWBEMProviderFieldInformation
-@ stub TdhSetDecodingParameter
-@ stub TdhUnloadManifest
-@ stub TdhValidatePayloadFilter
+@ stdcall TdhLoadManifestFromMemory(ptr long)
+@ stdcall TdhOpenDecodingHandle(ptr)
+@ stdcall TdhQueryProviderFieldInformation(ptr int64 long ptr ptr)
+@ stdcall TdhQueryRemoteWBEMProviderFieldInformation(wstr ptr int64 long ptr ptr)
+@ stdcall TdhSetDecodingParameter(ptr ptr)
+@ stdcall TdhUnloadManifest(wstr)
+@ stdcall TdhUnloadManifestFromMemory(ptr long)
+@ stdcall TdhValidatePayloadFilter(ptr ptr long)
 @ stub TdhpFindMatchClassFromWBEM
 @ stub TdhpGetBestTraceEventInfoWBEM
 @ stub TdhpGetEventMapInfoWBEM

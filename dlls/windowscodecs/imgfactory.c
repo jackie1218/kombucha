@@ -1930,3 +1930,213 @@ HRESULT WINAPI WICCreateBitmapFromSection(UINT width, UINT height,
     return WICCreateBitmapFromSectionEx(width, height, format, section,
         stride, offset, WICSectionAccessLevelRead, bitmap);
 }
+
+static HRESULT match_metadata_in_enum(IEnumUnknown *enumerator, REFGUID container_format,
+        const GUID *vendor, IStream *stream, GUID *metadata_format)
+{
+    LARGE_INTEGER zero = {{0}};
+    ULARGE_INTEGER orig_pos;
+    BOOL have_pos;
+    IUnknown *item;
+    HRESULT hr;
+
+    have_pos = SUCCEEDED(IStream_Seek(stream, zero, STREAM_SEEK_CUR, &orig_pos));
+    IEnumUnknown_Reset(enumerator);
+
+    while (IEnumUnknown_Next(enumerator, 1, &item, NULL) == S_OK)
+    {
+        IWICMetadataReaderInfo *reader_info;
+
+        if (SUCCEEDED(IUnknown_QueryInterface(item, &IID_IWICMetadataReaderInfo, (void **)&reader_info)))
+        {
+            BOOL vendor_ok = TRUE;
+
+            if (vendor)
+            {
+                GUID item_vendor;
+                hr = IWICMetadataReaderInfo_GetVendorGUID(reader_info, &item_vendor);
+                vendor_ok = SUCCEEDED(hr) && IsEqualGUID(vendor, &item_vendor);
+            }
+
+            if (vendor_ok)
+            {
+                BOOL matches = FALSE;
+
+                if (have_pos)
+                {
+                    LARGE_INTEGER pos;
+                    pos.QuadPart = orig_pos.QuadPart;
+                    IStream_Seek(stream, pos, STREAM_SEEK_SET, NULL);
+                }
+
+                hr = IWICMetadataReaderInfo_MatchesPattern(reader_info, container_format, stream, &matches);
+                if (SUCCEEDED(hr) && matches)
+                {
+                    hr = IWICMetadataReaderInfo_GetMetadataFormat(reader_info, metadata_format);
+                    IWICMetadataReaderInfo_Release(reader_info);
+                    IUnknown_Release(item);
+                    if (have_pos)
+                    {
+                        LARGE_INTEGER pos;
+                        pos.QuadPart = orig_pos.QuadPart;
+                        IStream_Seek(stream, pos, STREAM_SEEK_SET, NULL);
+                    }
+                    return hr;
+                }
+            }
+
+            IWICMetadataReaderInfo_Release(reader_info);
+        }
+
+        IUnknown_Release(item);
+    }
+
+    if (have_pos)
+    {
+        LARGE_INTEGER pos;
+        pos.QuadPart = orig_pos.QuadPart;
+        IStream_Seek(stream, pos, STREAM_SEEK_SET, NULL);
+    }
+
+    return WINCODEC_ERR_COMPONENTNOTFOUND;
+}
+
+HRESULT WINAPI WICMatchMetadataContent(REFGUID container_format, const GUID *vendor,
+        IStream *stream, GUID *metadata_format)
+{
+    IEnumUnknown *enumerator;
+    HRESULT hr;
+
+    TRACE("%s, %s, %p, %p\n", debugstr_guid(container_format), debugstr_guid(vendor), stream, metadata_format);
+
+    if (!container_format || !stream || !metadata_format)
+        return E_INVALIDARG;
+
+    if (FAILED(hr = CreateComponentEnumerator(WICMetadataReader, WICComponentEnumerateDefault, &enumerator)))
+        return hr;
+
+    if (vendor)
+        hr = match_metadata_in_enum(enumerator, container_format, vendor, stream, metadata_format);
+    else
+        hr = WINCODEC_ERR_COMPONENTNOTFOUND;
+
+    if (hr == WINCODEC_ERR_COMPONENTNOTFOUND)
+        hr = match_metadata_in_enum(enumerator, container_format, NULL, stream, metadata_format);
+
+    IEnumUnknown_Release(enumerator);
+    return hr;
+}
+
+static HRESULT get_writer_metadata_header(IWICMetadataWriter *writer, REFGUID container_format,
+        WICMetadataHeader **header_out)
+{
+    IWICMetadataHandlerInfo *handler_info = NULL;
+    IWICMetadataWriterInfo *writer_info = NULL;
+    WICMetadataHeader *header = NULL;
+    UINT header_size = 0;
+    HRESULT hr;
+
+    *header_out = NULL;
+
+    hr = IWICMetadataWriter_GetMetadataHandlerInfo(writer, &handler_info);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IWICMetadataHandlerInfo_QueryInterface(handler_info, &IID_IWICMetadataWriterInfo, (void **)&writer_info);
+    IWICMetadataHandlerInfo_Release(handler_info);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IWICMetadataWriterInfo_GetHeader(writer_info, container_format, 0, NULL, &header_size);
+    if (SUCCEEDED(hr) && header_size >= sizeof(WICMetadataHeader))
+    {
+        if (!(header = calloc(1, header_size)))
+            hr = E_OUTOFMEMORY;
+        else
+        {
+            hr = IWICMetadataWriterInfo_GetHeader(writer_info, container_format, header_size, header, &header_size);
+            if (FAILED(hr))
+            {
+                free(header);
+                header = NULL;
+            }
+        }
+    }
+
+    IWICMetadataWriterInfo_Release(writer_info);
+    if (SUCCEEDED(hr))
+        *header_out = header;
+    return hr;
+}
+
+HRESULT WINAPI WICGetMetadataContentSize(REFGUID container_format, IWICMetadataWriter *writer,
+        ULARGE_INTEGER *size)
+{
+    WICMetadataHeader *header = NULL;
+    IWICPersistStream *persist = NULL;
+    ULARGE_INTEGER content_size = {{0}};
+    HRESULT hr;
+
+    TRACE("%s, %p, %p\n", debugstr_guid(container_format), writer, size);
+
+    if (!container_format || !writer || !size)
+        return E_INVALIDARG;
+
+    size->QuadPart = 0;
+
+    hr = IWICMetadataWriter_QueryInterface(writer, &IID_IWICPersistStream, (void **)&persist);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IWICPersistStream_GetSizeMax(persist, &content_size);
+    IWICPersistStream_Release(persist);
+    if (FAILED(hr))
+        return hr;
+
+    if (SUCCEEDED(get_writer_metadata_header(writer, container_format, &header)) && header)
+    {
+        size->QuadPart = header->Length + content_size.QuadPart;
+        free(header);
+    }
+    else
+    {
+        size->QuadPart = content_size.QuadPart;
+    }
+
+    return S_OK;
+}
+
+HRESULT WINAPI WICSerializeMetadataContent(REFGUID container_format, IWICMetadataWriter *writer,
+        DWORD persist_options, IStream *stream)
+{
+    WICMetadataHeader *header = NULL;
+    IWICPersistStream *persist = NULL;
+    HRESULT hr;
+
+    TRACE("%s, %p, %#lx, %p\n", debugstr_guid(container_format), writer, persist_options, stream);
+
+    if (!container_format || !writer || !stream)
+        return E_INVALIDARG;
+
+    hr = IWICMetadataWriter_QueryInterface(writer, &IID_IWICPersistStream, (void **)&persist);
+    if (FAILED(hr))
+        return hr;
+
+    if (SUCCEEDED(get_writer_metadata_header(writer, container_format, &header)) && header)
+    {
+        if (header->Header && header->Length)
+        {
+            ULONG written = 0;
+            hr = IStream_Write(stream, header->Header, header->Length, &written);
+            if (SUCCEEDED(hr) && written != header->Length)
+                hr = E_FAIL;
+        }
+        free(header);
+    }
+
+    if (SUCCEEDED(hr))
+        hr = IWICPersistStream_SaveEx(persist, stream, persist_options, TRUE);
+
+    IWICPersistStream_Release(persist);
+    return hr;
+}

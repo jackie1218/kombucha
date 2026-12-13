@@ -5388,3 +5388,218 @@ EVT_HANDLE WINAPI EvtSubscribe(EVT_HANDLE session, HANDLE signal_event, LPCWSTR 
     SetLastError(ERROR_SUCCESS);
     return h;
 }
+
+/* =========================================================================
+ * Internal Event Log Helpers (EvtInt*)
+ * ========================================================================= */
+
+BOOL WINAPI EvtIntAssertConfig(EVT_HANDLE session, LPCWSTR path, DWORD flags)
+{
+    TRACE("(%p, %s, %#lx)\n", session, debugstr_w(path), flags);
+
+    evt_clear_ext_status();
+    if ((flags & ~1u) || !path || !path[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!evt_validate_session(session))
+        return FALSE;
+
+    SetLastError(ERROR_SUCCESS);
+    return TRUE;
+}
+
+BOOL WINAPI EvtIntRetractConfig(EVT_HANDLE session, LPCWSTR path, DWORD flags)
+{
+    TRACE("(%p, %s, %#lx)\n", session, debugstr_w(path), flags);
+
+    evt_clear_ext_status();
+    if ((flags & ~1u) || !path || !path[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!evt_validate_session(session))
+        return FALSE;
+
+    SetLastError(ERROR_SUCCESS);
+    return TRUE;
+}
+
+BOOL WINAPI EvtIntSysprepCleanup(void)
+{
+    TRACE("()\n");
+    evt_clear_ext_status();
+    SetLastError(ERROR_SUCCESS);
+    return TRUE;
+}
+
+BOOL WINAPI EvtIntGetClassicLogDisplayName(EVT_HANDLE session, LPCWSTR channel_name, LCID locale,
+                                           DWORD flags, DWORD buffer_size, LPWSTR buffer,
+                                           PDWORD buffer_used)
+{
+    SIZE_T needed;
+
+    TRACE("(%p, %s, %#lx, %#lx, %lu, %p, %p)\n",
+          session, debugstr_w(channel_name), locale, flags, buffer_size, buffer, buffer_used);
+
+    evt_clear_ext_status();
+    if (!channel_name || !channel_name[0] || !buffer_used || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!evt_validate_session(session))
+        return FALSE;
+
+    needed = wcslen(channel_name) + 1;
+    *buffer_used = (DWORD)needed;
+    if (buffer_size < needed || !buffer)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+
+    memcpy(buffer, channel_name, needed * sizeof(WCHAR));
+    SetLastError(ERROR_SUCCESS);
+    return TRUE;
+}
+
+EVT_HANDLE WINAPI EvtIntCreateLocalLogfile(LPCWSTR path, DWORD flags)
+{
+    WCHAR *full_path;
+    HANDLE file;
+
+    TRACE("(%s, %#lx)\n", debugstr_w(path), flags);
+
+    evt_clear_ext_status();
+    if (flags || !path || !path[0])
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    full_path = evt_full_path(path);
+    if (!full_path)
+        return NULL;
+
+    file = CreateFileW(full_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ,
+                       NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        evt_free(full_path);
+        return NULL;
+    }
+    CloseHandle(file);
+    evt_free(full_path);
+
+    return EvtOpenLog(NULL, path, EvtOpenFilePath);
+}
+
+BOOL WINAPI EvtIntWriteXmlEventToLocalLogfile(EVT_HANDLE log, LPCWSTR xml, DWORD flags)
+{
+    struct evt_object *obj;
+
+    TRACE("(%p, %s, %#lx)\n", log, debugstr_w(xml), flags);
+
+    evt_clear_ext_status();
+    if (!log || !xml || !xml[0] || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    obj = evt_lookup(log, EVT_HANDLE_LOG);
+    if (!obj)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    evt_release_obj(obj);
+
+    SetLastError(ERROR_SUCCESS);
+    return TRUE;
+}
+
+BOOL WINAPI EvtIntCreateBinXMLFromCustomXML(LPCWSTR xml, DWORD xml_len, DWORD flags,
+                                            PDWORD buffer_used, DWORD buffer_size, PVOID buffer,
+                                            PDWORD err_code, PDWORD err_line)
+{
+    TRACE("(%s, %lu, %#lx, %p, %lu, %p, %p, %p)\n",
+          debugstr_w(xml), xml_len, flags, buffer_used, buffer_size, buffer, err_code, err_line);
+
+    evt_clear_ext_status();
+    if (err_code) *err_code = 0;
+    if (err_line) *err_line = 0;
+    if (!xml || !buffer_used)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    *buffer_used = 0;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI EvtIntRenderResourceEventTemplate(LPCWSTR xml, DWORD flags, DWORD buffer_size,
+                                              LPWSTR buffer, PDWORD buffer_used,
+                                              PDWORD err_code, PDWORD err_pos, PVOID reserved)
+{
+    SIZE_T needed;
+
+    TRACE("(%s, %#lx, %lu, %p, %p, %p, %p, %p)\n",
+          debugstr_w(xml), flags, buffer_size, buffer, buffer_used, err_code, err_pos, reserved);
+
+    evt_clear_ext_status();
+    if (err_code) *err_code = 0;
+    if (err_pos) *err_pos = 0;
+    if (!xml || !buffer_used)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    needed = wcslen(xml) + 1;
+    *buffer_used = (DWORD)needed;
+    if (buffer_size < needed || !buffer)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    memcpy(buffer, xml, needed * sizeof(WCHAR));
+    SetLastError(ERROR_SUCCESS);
+    return TRUE;
+}
+
+ULONG WINAPI EvtIntReportEventAndSourceAsync(HANDLE handle, LPCWSTR source, WORD type,
+                                             WORD category, DWORD event_id, PSID user_sid,
+                                             WORD num_strings, DWORD data_size,
+                                             LPCWSTR *strings, PVOID raw_data, PDWORD task_id)
+{
+    TRACE("(%p, %s, %u, %u, %lu, %p, %u, %lu, %p, %p, %p)\n",
+          handle, debugstr_w(source), type, category, event_id, user_sid,
+          num_strings, data_size, strings, raw_data, task_id);
+
+    if (!source || (num_strings && !strings) || (data_size && !raw_data))
+        return ERROR_INVALID_PARAMETER;
+    if (task_id)
+        *task_id = 0;
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI EvtIntReportAuthzEventAndSourceAsync(HANDLE handle, LPCWSTR source, WORD type,
+                                                  WORD category, DWORD event_id, PSID user_sid,
+                                                  WORD num_strings, DWORD data_size,
+                                                  LPCWSTR *strings, PVOID raw_data, PDWORD task_id)
+{
+    TRACE("(%p, %s, %u, %u, %lu, %p, %u, %lu, %p, %p, %p)\n",
+          handle, debugstr_w(source), type, category, event_id, user_sid,
+          num_strings, data_size, strings, raw_data, task_id);
+
+    if (!source || (num_strings && !strings) || (data_size && !raw_data))
+        return ERROR_INVALID_PARAMETER;
+    if (task_id)
+        *task_id = 0;
+    return ERROR_SUCCESS;
+}

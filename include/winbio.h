@@ -1,0 +1,161 @@
+/*
+ * Windows Biometric Framework API (winbio.dll)
+ *
+ * Copyright 2026 Kombucha Contributors
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ */
+
+#ifndef _WINBIO_H_
+#define _WINBIO_H_
+
+#include <windows.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef ULONG WINBIO_SESSION_HANDLE, *PWINBIO_SESSION_HANDLE;
+typedef ULONG WINBIO_FRAMEWORK_HANDLE, *PWINBIO_FRAMEWORK_HANDLE;
+typedef ULONG WINBIO_UNIT_ID, *PWINBIO_UNIT_ID;
+typedef ULONG WINBIO_BIOMETRIC_TYPE, *PWINBIO_BIOMETRIC_TYPE;
+typedef ULONG WINBIO_POOL_TYPE, *PWINBIO_POOL_TYPE;
+typedef ULONG WINBIO_SESSION_FLAGS, *PWINBIO_SESSION_FLAGS;
+typedef ULONG WINBIO_SETTING_SOURCE_TYPE, *PWINBIO_SETTING_SOURCE_TYPE;
+typedef ULONG WINBIO_EVENT_TYPE, *PWINBIO_EVENT_TYPE;
+typedef ULONG WINBIO_PROPERTY_TYPE, *PWINBIO_PROPERTY_TYPE;
+typedef ULONG WINBIO_PROPERTY_ID, *PWINBIO_PROPERTY_ID;
+typedef ULONG WINBIO_REJECT_DETAIL, *PWINBIO_REJECT_DETAIL;
+typedef ULONG WINBIO_COMPONENT, *PWINBIO_COMPONENT;
+typedef ULONG WINBIO_CREDENTIAL_TYPE, *PWINBIO_CREDENTIAL_TYPE;
+typedef ULONG WINBIO_CREDENTIAL_FORMAT, *PWINBIO_CREDENTIAL_FORMAT;
+typedef ULONG WINBIO_CREDENTIAL_STATE, *PWINBIO_CREDENTIAL_STATE;
+typedef ULONG WINBIO_ASYNC_NOTIFICATION_METHOD, *PWINBIO_ASYNC_NOTIFICATION_METHOD;
+typedef ULONG WINBIO_FRAMEWORK_CHANGE_TYPE, *PWINBIO_FRAMEWORK_CHANGE_TYPE;
+typedef UCHAR WINBIO_BIOMETRIC_SUBTYPE, *PWINBIO_BIOMETRIC_SUBTYPE;
+typedef UCHAR WINBIO_BIR_PURPOSE, *PWINBIO_BIR_PURPOSE;
+typedef UCHAR WINBIO_BIR_DATA_FLAGS, *PWINBIO_BIR_DATA_FLAGS;
+typedef ULONG WINBIO_IDENTITY_TYPE;
+
+#define WINBIO_TYPE_MULTIPLE             0x00000001u
+#define WINBIO_TYPE_FACIAL_FEATURES      0x00000002u
+#define WINBIO_TYPE_VOICE                0x00000004u
+#define WINBIO_TYPE_FINGERPRINT          0x00000008u
+#define WINBIO_TYPE_IRIS                 0x00000010u
+
+#define WINBIO_POOL_UNKNOWN              0u
+#define WINBIO_POOL_SYSTEM               1u
+#define WINBIO_POOL_PRIVATE              2u
+
+#define WINBIO_SETTING_SOURCE_INVALID    0u
+#define WINBIO_SETTING_SOURCE_DEFAULT    1u
+#define WINBIO_SETTING_SOURCE_POLICY     2u
+#define WINBIO_SETTING_SOURCE_LOCAL      3u
+
+#define WINBIO_CREDENTIAL_NOT_SET        1u
+#define WINBIO_CREDENTIAL_SET            2u
+
+#define WINBIO_E_UNSUPPORTED_FACTOR      ((HRESULT)0x80098001)
+#define WINBIO_E_INVALID_UNIT            ((HRESULT)0x80098002)
+#define WINBIO_E_UNKNOWN_ID              ((HRESULT)0x80098003)
+#define WINBIO_E_CANCELED                ((HRESULT)0x80098004)
+#define WINBIO_E_NO_MATCH                ((HRESULT)0x80098005)
+#define WINBIO_E_CAPTURE_ABORTED         ((HRESULT)0x80098006)
+#define WINBIO_E_ENROLLMENT_IN_PROGRESS  ((HRESULT)0x80098007)
+#define WINBIO_E_BAD_CAPTURE             ((HRESULT)0x80098008)
+#define WINBIO_E_INVALID_CONTROL_CODE    ((HRESULT)0x80098009)
+#define WINBIO_E_DATA_COLLECTION_IN_PROGRESS ((HRESULT)0x8009800B)
+#define WINBIO_E_UNSUPPORTED_DATA_FORMAT ((HRESULT)0x8009800C)
+#define WINBIO_E_UNSUPPORTED_DATA_TYPE   ((HRESULT)0x8009800D)
+#define WINBIO_E_UNSUPPORTED_PURPOSE     ((HRESULT)0x8009800E)
+#define WINBIO_E_INVALID_DEVICE_STATE    ((HRESULT)0x8009800F)
+#define WINBIO_E_DEVICE_BUSY             ((HRESULT)0x80098010)
+#define WINBIO_E_DATABASE_CANT_CREATE    ((HRESULT)0x80098011)
+#define WINBIO_E_DATABASE_CANT_OPEN      ((HRESULT)0x80098012)
+#define WINBIO_E_DATABASE_CANT_CLOSE     ((HRESULT)0x80098013)
+#define WINBIO_E_DATABASE_CANT_ERASE     ((HRESULT)0x80098014)
+#define WINBIO_E_DATABASE_CANT_FIND      ((HRESULT)0x80098015)
+#define WINBIO_E_DATABASE_ALREADY_EXISTS ((HRESULT)0x80098016)
+#define WINBIO_E_DATABASE_FULL           ((HRESULT)0x80098018)
+#define WINBIO_E_DATABASE_LOCKED         ((HRESULT)0x80098019)
+#define WINBIO_E_DATABASE_CORRUPTED      ((HRESULT)0x8009801A)
+#define WINBIO_E_DATABASE_NO_SUCH_RECORD ((HRESULT)0x8009801B)
+#define WINBIO_E_DUPLICATE_ENROLLMENT    ((HRESULT)0x8009801C)
+#define WINBIO_E_DATABASE_READ_ERROR     ((HRESULT)0x8009801D)
+#define WINBIO_E_DATABASE_WRITE_ERROR    ((HRESULT)0x8009801E)
+#define WINBIO_E_DATABASE_NO_RESULTS     ((HRESULT)0x8009801F)
+#define WINBIO_E_DATABASE_NO_MORE_RECORDS ((HRESULT)0x80098020)
+#define WINBIO_E_DATABASE_EOF            ((HRESULT)0x80098021)
+#define WINBIO_E_DATABASE_BAD_INDEX_VECTOR ((HRESULT)0x80098022)
+#define WINBIO_E_INCORRECT_BSP           ((HRESULT)0x80098024)
+#define WINBIO_E_INCORRECT_SENSOR_POOL   ((HRESULT)0x80098025)
+#define WINBIO_E_NO_CAPTURE_DATA         ((HRESULT)0x80098026)
+#define WINBIO_E_INVALID_SENSOR_MODE     ((HRESULT)0x80098027)
+#define WINBIO_E_LOCK_VIOLATION          ((HRESULT)0x8009802A)
+#define WINBIO_E_DUPLICATE_TEMPLATE      ((HRESULT)0x8009802B)
+#define WINBIO_E_INVALID_OPERATION       ((HRESULT)0x8009802C)
+#define WINBIO_E_SESSION_BUSY            ((HRESULT)0x8009802D)
+#define WINBIO_E_CRED_PROV_DISABLED      ((HRESULT)0x80098030)
+#define WINBIO_E_CRED_PROV_NO_CREDENTIAL ((HRESULT)0x80098031)
+#define WINBIO_E_DISABLED                ((HRESULT)0x80098032)
+#define WINBIO_E_INVALID_UNIT_STATE      ((HRESULT)0x80098033)
+#define WINBIO_E_INVALID_PROPERTY_TYPE   ((HRESULT)0x80098034)
+#define WINBIO_E_INVALID_PROPERTY_ID     ((HRESULT)0x80098035)
+#define WINBIO_E_UNSUPPORTED_PROPERTY    ((HRESULT)0x80098036)
+#define WINBIO_E_UNSUPPORTED_POOL_TYPE   ((HRESULT)0x80098037)
+#define WINBIO_E_ENROLLMENT_NOT_STARTED  ((HRESULT)0x80098042)
+#define WINBIO_E_NO_PREBOOT_IDENTITY     ((HRESULT)0x80098045)
+
+typedef struct _WINBIO_IDENTITY
+{
+    WINBIO_IDENTITY_TYPE Type;
+    union
+    {
+        ULONG Null;
+        ULONG Wildcard;
+        GUID TemplateGuid;
+        struct
+        {
+            ULONG Size;
+            UCHAR Data[SECURITY_MAX_SID_SIZE];
+        } AccountSid;
+    } Value;
+} WINBIO_IDENTITY, *PWINBIO_IDENTITY;
+
+HRESULT WINAPI WinBioAcquireFocus( void );
+HRESULT WINAPI WinBioReleaseFocus( void );
+HRESULT WINAPI WinBioFree( PVOID address );
+HRESULT WINAPI WinBioOpenSession( WINBIO_BIOMETRIC_TYPE factor, WINBIO_POOL_TYPE pool_type,
+                                  WINBIO_SESSION_FLAGS flags, WINBIO_UNIT_ID *unit_array,
+                                  SIZE_T unit_count, GUID *database_id,
+                                  WINBIO_SESSION_HANDLE *session_handle );
+HRESULT WINAPI WinBioCloseSession( WINBIO_SESSION_HANDLE session_handle );
+HRESULT WINAPI WinBioCancel( WINBIO_SESSION_HANDLE session_handle );
+HRESULT WINAPI WinBioWait( WINBIO_SESSION_HANDLE session_handle );
+HRESULT WINAPI WinBioEnumBiometricUnits( WINBIO_BIOMETRIC_TYPE factor, void **unit_schema_array,
+                                         SIZE_T *unit_count );
+HRESULT WINAPI WinBioEnumDatabases( WINBIO_BIOMETRIC_TYPE factor, void **storage_schema_array,
+                                    SIZE_T *storage_count );
+HRESULT WINAPI WinBioEnumServiceProviders( WINBIO_BIOMETRIC_TYPE factor, void **bsp_schema_array,
+                                           SIZE_T *bsp_count );
+HRESULT WINAPI WinBioGetCredentialState( WINBIO_IDENTITY identity, WINBIO_CREDENTIAL_TYPE type,
+                                         WINBIO_CREDENTIAL_STATE *state );
+HRESULT WINAPI WinBioRemoveCredential( WINBIO_IDENTITY identity, WINBIO_CREDENTIAL_TYPE type );
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* _WINBIO_H_ */

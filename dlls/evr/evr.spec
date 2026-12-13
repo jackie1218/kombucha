@@ -2,27 +2,27 @@
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub MFConvertColorInfoFromDXVA
+@ stdcall -import MFConvertColorInfoFromDXVA(ptr long)
 @ stdcall -import MFConvertColorInfoToDXVA(ptr ptr)
-@ stub MFConvertFromFP16Array
-@ stub MFConvertToFP16Array
+@ stdcall -import MFConvertFromFP16Array(ptr ptr long)
+@ stdcall -import MFConvertToFP16Array(ptr ptr long)
 @ stdcall -import MFCopyImage(ptr long ptr long long long)
 @ stdcall -import MFCreateDXSurfaceBuffer(ptr ptr long ptr)
 @ stdcall -import MFCreateVideoMediaType(ptr ptr)
-@ stub MFCreateVideoMediaTypeFromBitMapInfoHeader
+@ stdcall -import MFCreateVideoMediaTypeFromBitMapInfoHeader(ptr long long long int64 int64 int64 long ptr)
 @ stdcall -import MFCreateVideoMediaTypeFromSubtype(ptr ptr)
-@ stub MFCreateVideoMediaTypeFromVideoInfoHeader2
+@ stdcall -import MFCreateVideoMediaTypeFromVideoInfoHeader2(ptr long int64 ptr ptr)
 @ stdcall -import MFCreateVideoMediaTypeFromVideoInfoHeader(ptr long long long long int64 ptr ptr)
 @ stdcall MFCreateVideoMixer(ptr ptr ptr ptr)
 @ stdcall MFCreateVideoMixerAndPresenter(ptr ptr ptr ptr ptr ptr)
-@ stub MFCreateVideoOTA
-@ stub MFCreateVideoPresenter2
+@ stdcall MFCreateVideoOTA(ptr ptr)
+@ stdcall MFCreateVideoPresenter2(ptr ptr ptr ptr)
 @ stdcall MFCreateVideoPresenter(ptr ptr ptr ptr)
 @ stdcall MFCreateVideoSampleAllocator(ptr ptr)
 @ stdcall MFCreateVideoSampleFromSurface(ptr ptr)
 @ stdcall -import MFGetPlaneSize(long long long ptr)
 @ stdcall -import MFGetStrideForBitmapInfoHeader(long long ptr)
-@ stub MFGetUncompressedVideoFormat
-@ stub MFInitVideoFormat
+@ stdcall -import MFGetUncompressedVideoFormat(ptr)
+@ stdcall -import MFInitVideoFormat(ptr long)
 @ stdcall -import MFInitVideoFormat_RGB(ptr long long long)
 @ stdcall MFIsFormatYUV(long)

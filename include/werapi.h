@@ -60,6 +60,73 @@ extern "C" {
 /* #### */
 
 typedef HANDLE HREPORT;
+typedef PVOID HREPORTSTORE, *PHREPORTSTORE;
+
+typedef enum _REPORT_STORE_TYPES
+{
+    E_STORE_USER_ARCHIVE = 0,
+    E_STORE_USER_QUEUE = 1,
+    E_STORE_MACHINE_ARCHIVE = 2,
+    E_STORE_MACHINE_QUEUE = 3,
+    E_STORE_INVALID = 4
+} REPORT_STORE_TYPES;
+
+typedef struct _WER_REPORT_PARAMETER
+{
+    WCHAR Name[129];
+    WCHAR Value[260];
+} WER_REPORT_PARAMETER, *PWER_REPORT_PARAMETER;
+
+typedef struct _WER_REPORT_SIGNATURE
+{
+    WCHAR EventName[65];
+    WER_REPORT_PARAMETER Parameters[10];
+} WER_REPORT_SIGNATURE, *PWER_REPORT_SIGNATURE;
+
+typedef struct _WER_REPORT_METADATA_V1
+{
+    WER_REPORT_SIGNATURE Signature;
+    GUID BucketId;
+    GUID ReportId;
+    FILETIME CreationTime;
+    ULONGLONG SizeInBytes;
+} WER_REPORT_METADATA_V1, *PWER_REPORT_METADATA_V1;
+
+typedef struct _WER_REPORT_METADATA_V2
+{
+    WER_REPORT_SIGNATURE Signature;
+    GUID BucketId;
+    GUID ReportId;
+    FILETIME CreationTime;
+    ULONGLONG SizeInBytes;
+    WCHAR CabId[260];
+    DWORD ReportStatus;
+    GUID ReportIntegratorId;
+    DWORD NumberOfFiles;
+    DWORD SizeOfFileNames;
+    WCHAR *FileNames;
+} WER_REPORT_METADATA_V2, *PWER_REPORT_METADATA_V2;
+
+typedef struct _WER_REPORT_METADATA_V3
+{
+    WER_REPORT_SIGNATURE Signature;
+    GUID BucketId;
+    GUID ReportId;
+    FILETIME CreationTime;
+    ULONGLONG SizeInBytes;
+    WCHAR CabId[260];
+    DWORD ReportStatus;
+    GUID ReportIntegratorId;
+    DWORD NumberOfFiles;
+    DWORD SizeOfFileNames;
+    WCHAR *FileNames;
+    WCHAR FriendlyEventName[128];
+    WCHAR ApplicationName[128];
+    WCHAR ApplicationPath[MAX_PATH];
+    WCHAR Description[512];
+    WCHAR BucketIdString[260];
+    ULONGLONG LegacyBucketId;
+} WER_REPORT_METADATA_V3, *PWER_REPORT_METADATA_V3;
 
 typedef enum _WER_CONSENT
 {
@@ -191,6 +258,18 @@ HRESULT WINAPI WerUnregisterCustomMetadata(PCWSTR key);
 HRESULT WINAPI WerUnregisterFile(PCWSTR file);
 HRESULT WINAPI WerUnregisterMemoryBlock(void *block);
 HRESULT WINAPI WerUnregisterRuntimeExceptionModule(PCWSTR callbackdll, void *context);
+void    WINAPI WerFreeString(PCWSTR pwszStr);
+HRESULT WINAPI WerStoreOpen(REPORT_STORE_TYPES repStoreType, PHREPORTSTORE phReportStore);
+void    WINAPI WerStoreClose(HREPORTSTORE hReportStore);
+HRESULT WINAPI WerStoreGetFirstReportKey(HREPORTSTORE hReportStore, PCWSTR *ppszReportKey);
+HRESULT WINAPI WerStoreGetNextReportKey(HREPORTSTORE hReportStore, PCWSTR *ppszReportKey);
+HRESULT WINAPI WerStoreQueryReportMetadataV1(HREPORTSTORE hReportStore, PCWSTR pszReportKey, PWER_REPORT_METADATA_V1 pReportMetadata);
+HRESULT WINAPI WerStoreQueryReportMetadataV2(HREPORTSTORE hReportStore, PCWSTR pszReportKey, PWER_REPORT_METADATA_V2 pReportMetadata);
+HRESULT WINAPI WerStoreQueryReportMetadataV3(HREPORTSTORE hReportStore, PCWSTR pszReportKey, PWER_REPORT_METADATA_V3 pReportMetadata);
+HRESULT WINAPI WerStoreGetReportCount(HREPORTSTORE hReportStore, DWORD *pdwReportCount);
+HRESULT WINAPI WerStoreGetSizeOnDisk(HREPORTSTORE hReportStore, ULONGLONG *pqwSizeInBytes);
+HRESULT WINAPI WerStoreUploadReport(HREPORTSTORE hReportStore, PCWSTR pszReportKey, DWORD dwFlags, PWER_SUBMIT_RESULT pSubmitResult);
+HRESULT WINAPI WerStorePurge(void);
 
 
 #ifdef __cplusplus

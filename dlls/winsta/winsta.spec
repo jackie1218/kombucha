@@ -1,95 +1,188 @@
-@ stub LogonIdFromWinStationNameA
-@ stub LogonIdFromWinStationNameW
-@ stub RemoteAssistancePrepareSystemRestore
-@ stub ServerGetInternetConnectorStatus
-@ stub ServerLicensingClose
-@ stub ServerLicensingDeactivateCurrentPolicy
-@ stub ServerLicensingFreePolicyInformation
-@ stub ServerLicensingGetAvailablePolicyIds
-@ stub ServerLicensingGetPolicy
-@ stub ServerLicensingGetPolicyInformationA
-@ stub ServerLicensingGetPolicyInformationW
-@ stub ServerLicensingLoadPolicy
-@ stub ServerLicensingOpenA
-@ stub ServerLicensingOpenW
-@ stub ServerLicensingSetPolicy
-@ stub ServerLicensingUnloadPolicy
-@ stub ServerQueryInetConnectorInformationA
-@ stub ServerQueryInetConnectorInformationW
-@ stub ServerSetInternetConnectorStatus
-@ stub WinStationActivateLicense
-@ stub WinStationAutoReconnect
-@ stub WinStationBroadcastSystemMessage
-@ stub WinStationCheckLoopBack
-@ stub WinStationCloseServer
-@ stub WinStationConnectA
-@ stub WinStationConnectCallback
-@ stub WinStationConnectW
-@ stub WinStationDisconnect
-@ stub WinStationEnumerateA
-@ stub WinStationEnumerateLicenses
-@ stub WinStationEnumerateProcesses
+@ stdcall LogonIdFromWinStationNameA(ptr str ptr)
+@ stdcall LogonIdFromWinStationNameW(ptr wstr ptr)
+@ stdcall RemoteAssistancePrepareSystemRestore(ptr)
+@ stdcall ServerGetInternetConnectorStatus(ptr ptr ptr)
+@ stdcall ServerLicensingClose(ptr)
+@ stdcall ServerLicensingDeactivateCurrentPolicy(ptr)
+@ stdcall ServerLicensingFreePolicyInformation(ptr)
+@ stdcall ServerLicensingGetAadInfo(ptr ptr ptr ptr)
+@ stdcall ServerLicensingGetAvailablePolicyIds(ptr ptr ptr)
+@ stdcall ServerLicensingGetPolicy(ptr ptr)
+@ stdcall ServerLicensingGetPolicyInformationA(ptr long ptr ptr)
+@ stdcall ServerLicensingGetPolicyInformationW(ptr long ptr ptr)
+@ stdcall ServerLicensingLoadPolicy(ptr long)
+@ stdcall ServerLicensingOpenA(str)
+@ stdcall ServerLicensingOpenW(wstr)
+@ stdcall ServerLicensingSetAadInfo(ptr ptr ptr ptr)
+@ stdcall ServerLicensingSetPolicy(ptr long ptr)
+@ stdcall ServerLicensingUnloadPolicy(ptr long)
+@ stdcall ServerQueryInetConnectorInformationA(ptr ptr long ptr)
+@ stdcall ServerQueryInetConnectorInformationW(ptr ptr long ptr)
+@ stdcall ServerSetInternetConnectorStatus(ptr long long)
+@ stdcall WTSRegisterSessionNotificationEx(ptr ptr long)
+@ stdcall WTSUnRegisterSessionNotificationEx(ptr ptr)
+@ stdcall WinStationActivateLicense(ptr ptr long ptr)
+@ stdcall WinStationActiveSessionExists(ptr)
+@ stdcall WinStationAutoReconnect(long)
+@ stdcall WinStationBroadcastSystemMessage(ptr long long long long ptr long long long ptr)
+@ stdcall WinStationCheckAccess(ptr long long)
+@ stdcall WinStationCheckLoopBack(ptr long long ptr)
+@ stdcall WinStationCloseServer(ptr)
+@ stdcall WinStationConnectA(ptr long long str long)
+@ stdcall WinStationConnectAndLockDesktop(ptr long)
+@ stdcall WinStationConnectCallback(ptr long long ptr ptr)
+@ stdcall WinStationConnectEx(ptr ptr)
+@ stdcall WinStationConnectW(ptr long long wstr long)
+@ stdcall WinStationConsumeCacheSession()
+@ stdcall WinStationCreateAgentSessionTransport(wstr ptr)
+@ stdcall WinStationCreateChildSessionTransport(wstr ptr)
+@ stdcall WinStationCreateHeadlessSession(ptr ptr)
+@ stdcall WinStationDisconnect(ptr long long)
+@ stdcall WinStationEnableChildSessions(long)
+@ stdcall WinStationEnumerateA(ptr ptr ptr)
+@ stdcall WinStationEnumerateContainerSessions(ptr ptr)
+@ stdcall WinStationEnumerateExW(ptr ptr ptr)
+@ stdcall WinStationEnumerateLicenses(ptr ptr ptr)
+@ stdcall WinStationEnumerateProcesses(ptr ptr)
 @ stdcall WinStationEnumerateW(ptr ptr ptr)
-@ stub WinStationEnumerate_IndexedA
-@ stub WinStationEnumerate_IndexedW
-@ stub WinStationFreeGAPMemory
-@ stub WinStationFreeMemory
-@ stub WinStationGenerateLicense
+@ stdcall WinStationEnumerate_IndexedA(ptr ptr ptr ptr ptr)
+@ stdcall WinStationEnumerate_IndexedW(ptr ptr ptr ptr ptr)
+@ stdcall WinStationFreeConsoleNotification(ptr ptr)
+@ stdcall WinStationFreeEXECENVDATAEX(ptr long)
+@ stdcall WinStationFreeEnvironmentVariables(ptr)
+@ stdcall WinStationFreeGAPMemory(long ptr long)
+@ stdcall WinStationFreeMemory(ptr)
+@ stdcall WinStationFreePropertyValue(ptr)
+@ stdcall WinStationFreeSessionNotification(ptr ptr)
+@ stdcall WinStationFreeUserCertificates(ptr)
+@ stdcall WinStationFreeUserCredentials(ptr)
+@ stdcall WinStationFreeUserSessionInfo(ptr long)
+@ stdcall WinStationGenerateLicense(ptr ptr long ptr)
 @ stdcall WinStationGetAllProcesses(ptr long ptr ptr)
-@ stub WinStationGetLanAdapterNameA
-@ stub WinStationGetLanAdapterNameW
-@ stub WinStationGetMachinePolicy
+@ stdcall WinStationGetAllSessionsEx(ptr long ptr ptr)
+@ stdcall WinStationGetAllSessionsW(ptr long ptr ptr)
+@ stdcall WinStationGetAllUserSessions(ptr long ptr ptr)
+@ stdcall WinStationGetChildSessionId(ptr)
+@ stdcall WinStationGetConnectionProperty(long ptr ptr)
+@ stdcall WinStationGetCurrentSessionCapabilities(long ptr)
+@ stdcall WinStationGetCurrentSessionConnectionProperty(ptr ptr)
+@ stdcall WinStationGetCurrentSessionTerminalName(ptr)
+@ stdcall WinStationGetDeviceId(ptr long ptr ptr)
+@ stdcall WinStationGetInitialApplication(ptr long ptr long ptr)
+@ stdcall WinStationGetInitialApplicationEnvironmentVariables(long ptr)
+@ stdcall WinStationGetLanAdapterNameA(ptr long long ptr ptr ptr)
+@ stdcall WinStationGetLanAdapterNameW(ptr long long ptr ptr ptr)
+@ stdcall WinStationGetLastWinlogonNotification(long ptr ptr ptr ptr)
+@ stdcall WinStationGetLoggedOnCount(ptr ptr)
+@ stdcall WinStationGetMachinePolicy(ptr ptr)
+@ stdcall WinStationGetParentSessionId(long ptr)
 @ stdcall WinStationGetProcessSid(ptr long int64 ptr ptr)
-@ stub WinStationGetTermSrvCountersValue
-@ stub WinStationInstallLicense
-@ stub WinStationIsHelpAssistantSession
-@ stub WinStationNameFromLogonIdA
-@ stub WinStationNameFromLogonIdW
-@ stub WinStationNtsdDebug
-@ stub WinStationOpenServerA
-@ stub WinStationOpenServerW
+@ stdcall WinStationGetRedirectAuthInfo(long long ptr ptr ptr ptr)
+@ stdcall WinStationGetRestrictedLogonInfo(long ptr)
+@ stdcall WinStationGetSessionIds(ptr ptr ptr)
+@ stdcall WinStationGetSpecialSessionFlags(long ptr)
+@ stdcall WinStationGetTermSrvCountersValue(ptr long ptr)
+@ stdcall WinStationGetUserCertificates(ptr)
+@ stdcall WinStationGetUserCredentials(ptr)
+@ stdcall WinStationGetUserProfile(ptr long ptr ptr)
+@ stdcall WinStationInstallLicense(ptr ptr long)
+@ stdcall WinStationIsBoundToCacheTerminal(ptr)
+@ stdcall WinStationIsChildSessionsEnabled(ptr)
+@ stdcall WinStationIsCurrentSessionRemoteable(ptr)
+@ stdcall WinStationIsHelpAssistantSession(ptr long)
+@ stdcall WinStationIsSessionPermitted()
+@ stdcall WinStationIsSessionRemoteable(ptr long ptr)
+@ stdcall WinStationNameFromLogonIdA(ptr long ptr)
+@ stdcall WinStationNameFromLogonIdW(ptr long ptr)
+@ stdcall WinStationNegotiateSession(ptr long long ptr ptr ptr)
+@ stdcall WinStationNtsdDebug(ptr long long long ptr)
+@ stdcall WinStationOpenServerA(str)
+@ stdcall WinStationOpenServerExA(str)
+@ stdcall WinStationOpenServerExW(wstr)
+@ stdcall WinStationOpenServerW(wstr)
+@ stdcall WinStationPreCreateGlassReplacementSession(long ptr ptr)
+@ stdcall WinStationPreCreateGlassReplacementSessionEx(long ptr ptr ptr)
+@ stdcall WinStationQueryAllowConcurrentConnections()
+@ stdcall WinStationQueryCurrentSessionInformation(long ptr long ptr)
+@ stdcall WinStationQueryEnforcementCore(ptr wstr ptr ptr ptr ptr)
 @ stdcall WinStationQueryInformationA(ptr long long ptr long ptr)
 @ stdcall WinStationQueryInformationW(ptr long long ptr long ptr)
-@ stub WinStationQueryLicense
-@ stub WinStationQueryLogonCredentialsW
-@ stub WinStationQueryUpdateRequired
+@ stdcall WinStationQueryLicense(ptr ptr long)
+@ stdcall WinStationQueryLogonCredentialsW(ptr)
+@ stdcall WinStationQuerySessionVirtualIP(ptr long long ptr)
+@ stdcall WinStationQueryUpdateRequired(ptr ptr)
+@ stdcall WinStationRcmShadow2(long long long long ptr ptr)
+@ stdcall WinStationRedirectErrorMessage(long wstr)
+@ stdcall WinStationRedirectLogonBeginPainting()
+@ stdcall WinStationRedirectLogonError(long long wstr wstr long ptr)
+@ stdcall WinStationRedirectLogonMessage(wstr wstr long ptr)
+@ stdcall WinStationRedirectLogonStatus(wstr ptr)
+@ stdcall WinStationRedirectShellExecute(wstr wstr wstr)
 @ stdcall WinStationRegisterConsoleNotification(ptr ptr long)
-@ stub WinStationRemoveLicense
-@ stub WinStationRenameA
-@ stub WinStationRenameW
-@ stub WinStationReset
-@ stub WinStationSendMessageA
-@ stub WinStationSendMessageW
-@ stub WinStationSendWindowMessage
-@ stub WinStationServerPing
-@ stub WinStationSetInformationA
-@ stub WinStationSetInformationW
-@ stub WinStationSetPoolCount
-@ stub WinStationShadow
-@ stub WinStationShadowStop
-@ stub WinStationShutdownSystem
-@ stub WinStationTerminateProcess
+@ stdcall WinStationRegisterConsoleNotificationEx(ptr ptr long ptr)
+@ stdcall WinStationRegisterConsoleNotificationEx2(ptr ptr long ptr)
+@ stdcall WinStationRegisterCurrentSessionNotificationEvent(ptr long long)
+@ stdcall WinStationRegisterNotificationEvent(ptr ptr long long)
+@ stdcall WinStationRegisterSessionNotification(ptr ptr long)
+@ stdcall WinStationRegisterSessionNotificationEx(ptr ptr long ptr)
+@ stdcall WinStationRemoveLicense(ptr ptr long)
+@ stdcall WinStationRenameA(ptr str str)
+@ stdcall WinStationRenameW(ptr wstr wstr)
+@ stdcall WinStationReportLoggedOnCompleted()
+@ stdcall WinStationReportUIResult(long long long)
+@ stdcall WinStationReset(ptr long long)
+@ stdcall WinStationRevertFromServicesSession()
+@ stdcall WinStationSendMessageA(ptr long str long str long long long ptr long)
+@ stdcall WinStationSendMessageW(ptr long wstr long wstr long long long ptr long)
+@ stdcall WinStationSendWindowMessage(ptr long long long long long long ptr)
+@ stdcall WinStationServerPing(ptr)
+@ stdcall WinStationSetAutologonPassword(wstr wstr)
+@ stdcall WinStationSetInformationA(ptr long long ptr long)
+@ stdcall WinStationSetInformationW(ptr long long ptr long)
+@ stdcall WinStationSetLastWinlogonNotification(long ptr long)
+@ stdcall WinStationSetPoolCount(ptr long long)
+@ stdcall WinStationSetRenderHint(ptr ptr long long ptr)
+@ stdcall WinStationShadow(ptr wstr long long long)
+@ stdcall WinStationShadowAccessCheck(long long)
+@ stdcall WinStationShadowStop(ptr long long)
+@ stdcall WinStationShadowStop2()
+@ stdcall WinStationShutdownSystem(ptr long)
+@ stdcall WinStationStopHeadlessSession(long)
+@ stdcall WinStationSwitchToServicesSession()
+@ stdcall WinStationSystemShutdownStarted(long)
+@ stdcall WinStationSystemShutdownWait(long ptr)
+@ stdcall WinStationTerminateGlassReplacementSession(long)
+@ stdcall WinStationTerminateProcess(ptr long long)
 @ stdcall WinStationUnRegisterConsoleNotification(ptr ptr)
-@ stdcall WinStationVirtualOpen(ptr ptr ptr)
-@ stub WinStationWaitSystemEvent
-@ stub _NWLogonQueryAdmin
-@ stub _NWLogonSetAdmin
-@ stub _WinStationAnnoyancePopup
-@ stub _WinStationBeepOpen
-@ stub _WinStationBreakPoint
-@ stub _WinStationCallback
-@ stub _WinStationCheckForApplicationName
-@ stub _WinStationFUSCanRemoteUserDisconnect
-@ stub _WinStationGetApplicationInfo
-@ stub _WinStationNotifyDisconnectPipe
-@ stub _WinStationNotifyLogoff
-@ stub _WinStationNotifyLogon
-@ stub _WinStationNotifyNewSession
-@ stub _WinStationReInitializeSecurity
-@ stub _WinStationReadRegistry
-@ stub _WinStationShadowTarget
-@ stub _WinStationShadowTargetSetup
-@ stub _WinStationUpdateClientCachedCredentials
-@ stub _WinStationUpdateSettings
-@ stub _WinStationUpdateUserConfig
-@ stub _WinStationWaitForConnect
+@ stdcall WinStationUnRegisterNotificationEvent(ptr)
+@ stdcall WinStationUnRegisterSessionNotification(ptr ptr)
+@ stdcall WinStationUserLoginAccessCheck(ptr long ptr long)
+@ stdcall WinStationVerify(ptr long ptr long ptr ptr)
+@ stdcall WinStationVirtualOpen(ptr long str)
+@ stdcall WinStationVirtualOpenEx(ptr long str long)
+@ stdcall WinStationWaitSystemEvent(ptr long ptr)
+@ stdcall _NWLogonQueryAdmin(ptr ptr ptr)
+@ stdcall _NWLogonSetAdmin(ptr ptr ptr)
+@ stdcall _WinStationAnnoyancePopup(long ptr)
+@ stdcall _WinStationBeepOpen(long long ptr)
+@ stdcall _WinStationBreakPoint(ptr long long)
+@ stdcall _WinStationCallback(ptr long wstr)
+@ stdcall _WinStationCheckForApplicationName(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall _WinStationFUSCanRemoteUserDisconnect(long wstr wstr)
+@ stdcall _WinStationGetApplicationInfo(ptr long ptr ptr)
+@ stdcall _WinStationNotifyDisconnectPipe()
+@ stdcall _WinStationNotifyLogoff()
+@ stdcall _WinStationNotifyLogon(long ptr wstr wstr wstr long ptr ptr)
+@ stdcall _WinStationNotifyNewSession(ptr long)
+@ stdcall _WinStationOpenSessionDirectory(ptr wstr)
+@ stdcall _WinStationReInitializeSecurity(ptr)
+@ stdcall _WinStationReadRegistry(ptr)
+@ stdcall _WinStationSessionInitialized()
+@ stdcall _WinStationShadowTarget(ptr long long ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall _WinStationShadowTarget2(ptr long long ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall _WinStationShadowTargetSetup(ptr long)
+@ stdcall _WinStationUpdateClientCachedCredentials(ptr long ptr ptr ptr ptr ptr)
+@ stdcall _WinStationUpdateSettings(ptr long long)
+@ stdcall _WinStationUpdateUserConfig(ptr)
+@ stdcall _WinStationWaitForConnect()
+@ stdcall _WinStationWaitForConnectEx(ptr ptr ptr ptr)

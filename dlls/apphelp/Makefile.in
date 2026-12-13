@@ -1,6 +1,10 @@
-MODULE = apphelp.dll
+MODULE    = apphelp.dll
+IMPORTLIB = apphelp
+IMPORTS   = advapi32
 
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
-	apphelp.c
+	apphelp.c \
+	sdbapi.c \
+	sdbquery.c

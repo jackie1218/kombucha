@@ -1,75 +1,94 @@
-1 stub WinBioNotifyPasswordChange
-2 stub _BioLogonIdentifiedUser
+1 stdcall WinBioNotifyPasswordChange(ptr ptr)
+2 stdcall _BioLogonIdentifiedUser(long ptr)
 
-@ stub WinBioAcquireFocus
-@ stub WinBioAsyncEnumBiometricUnits
-@ stub WinBioAsyncEnumDatabases
-@ stub WinBioAsyncEnumServiceProviders
-@ stub WinBioAsyncMonitorFrameworkChanges
-@ stub WinBioAsyncOpenFramework
-@ stub WinBioAsyncOpenSession
-@ stub WinBioCancel
-@ stub WinBioCaptureSample
-@ stub WinBioCaptureSampleWithCallback
-@ stub WinBioCloseFramework
-@ stub WinBioCloseSession
-@ stub WinBioControlUnit
-@ stub WinBioControlUnitPrivileged
-@ stub WinBioDeleteTemplate
-@ stub WinBioDiscardTicket
-@ stub WinBioEnrollAuthorize
-@ stub WinBioEnrollBegin
-@ stub WinBioEnrollCapture
-@ stub WinBioEnrollCaptureWithCallback
-@ stub WinBioEnrollCommit
-@ stub WinBioEnrollDiscard
-@ stub WinBioEnrollRevoke
-@ stub WinBioEnrollSelect
-@ stub WinBioEnumBiometricUnits
-@ stub WinBioEnumDatabases
-@ stub WinBioEnumEnrollments
-@ stub WinBioEnumServiceProviders
-@ stub WinBioFree
-@ stub WinBioGetCredentialState
-@ stub WinBioGetCredentialWithTicket
-@ stub WinBioGetDomainLogonSetting
-@ stub WinBioGetEnabledSetting
-@ stub WinBioGetEnrolledFactors
-@ stub WinBioGetGestureMetadata
-@ stub WinBioGetLastBioUseTime
-@ stub WinBioGetLogonSetting
-@ stub WinBioGetPolicyProtectionSupport
-@ stub WinBioGetProperty
-@ stub WinBioGetProtectionPolicy
-@ stub WinBioIdentify
-@ stub WinBioIdentifyAndReleaseTicket
-@ stub WinBioIdentifyWithCallback
-@ stub WinBioLocateSensor
-@ stub WinBioLocateSensorWithCallback
-@ stub WinBioLockUnit
-@ stub WinBioLogonIdentifiedUser
-@ stub WinBioMonitorPresence
-@ stub WinBioNgcAuthorizeEnrollment
-@ stub WinBioNgcCloseAuthorizationSession
-@ stub WinBioNgcGetAuthorizationWithTicket
-@ stub WinBioNgcOpenAuthorizationSession
-@ stub WinBioOpenSession
-@ stub WinBioProtectData
-@ stub WinBioProtectDataWithPolicy
-@ stub WinBioRegisterEventMonitor
-@ stub WinBioRegisterServiceMonitor
-@ stub WinBioReleaseFocus
-@ stub WinBioRemoveAllCredentials
-@ stub WinBioRemoveAllDomainCredentials
-@ stub WinBioRemoveCredential
-@ stub WinBioSetCredential
-@ stub WinBioSetMSACredential
-@ stub WinBioSetProperty
-@ stub WinBioUnlockUnit
-@ stub WinBioUnprotectData
-@ stub WinBioUnregisterEventMonitor
-@ stub WinBioUnregisterServiceMonitor
-@ stub WinBioVerify
-@ stub WinBioVerifyAndReleaseTicket
-@ stub WinBioVerifyWithCallback
-@ stub WinBioWait
+@ stdcall WinBioAcquireFocus()
+@ stdcall WinBioAreEnhancedSignInSecurityRequirementsMet(ptr)
+@ stdcall WinBioAreNonEssSensorsEnabled(ptr)
+@ stdcall WinBioAsyncEnumBiometricUnits(long long)
+@ stdcall WinBioAsyncEnumDatabases(long long)
+@ stdcall WinBioAsyncEnumServiceProviders(long long)
+@ stdcall WinBioAsyncMonitorFrameworkChanges(long long)
+@ stdcall WinBioAsyncOpenFramework(long ptr long ptr ptr long ptr)
+@ stdcall WinBioAsyncOpenSession(long long long ptr long ptr long ptr long ptr ptr long ptr)
+@ stdcall WinBioCancel(long)
+@ stdcall WinBioCaptureSample(long long long ptr ptr ptr ptr)
+@ stdcall WinBioCaptureSampleWithCallback(long long long ptr ptr)
+@ stdcall WinBioCloseFramework(long)
+@ stdcall WinBioCloseSession(long)
+@ stdcall WinBioConsumeFactorDeletedByService(ptr long)
+@ stdcall WinBioControlUnit(long long long long ptr long ptr long ptr ptr)
+@ stdcall WinBioControlUnitPrivileged(long long long long ptr long ptr long ptr ptr)
+@ stdcall WinBioDeleteTemplate(long long ptr long)
+@ stdcall WinBioDeleteVtl0Containers()
+@ stdcall WinBioDiscardTicket(long long)
+@ stdcall WinBioEnrollAuthorize(long ptr ptr)
+@ stdcall WinBioEnrollBegin(long long long)
+@ stdcall WinBioEnrollCapture(long ptr)
+@ stdcall WinBioEnrollCaptureWithCallback(long ptr ptr)
+@ stdcall WinBioEnrollCommit(long ptr ptr)
+@ stdcall WinBioEnrollDiscard(long)
+@ stdcall WinBioEnrollRevoke(long)
+@ stdcall WinBioEnrollSelect(long int64)
+@ stdcall WinBioEnumBiometricUnits(long ptr ptr)
+@ stdcall WinBioEnumDatabases(long ptr ptr)
+@ stdcall WinBioEnumEnrollments(long long ptr ptr ptr)
+@ stdcall WinBioEnumServiceProviders(long ptr ptr)
+@ stdcall WinBioFree(ptr)
+@ stdcall WinBioGetConnectedSensors(ptr ptr)
+@ stdcall -arch=i386 WinBioGetCredentialState(long long long long long long long long long long long long long long long long long long long long ptr)
+@ stdcall -arch=win64 WinBioGetCredentialState(ptr long ptr)
+@ stdcall WinBioGetCredentialWithTicket(long ptr long ptr ptr ptr)
+@ stdcall WinBioGetDomainLogonSetting(ptr ptr)
+@ stdcall WinBioGetEnabledSetting(ptr ptr)
+@ stdcall WinBioGetEnhancedSignInSecurityEnrolledFactors(ptr ptr)
+@ stdcall WinBioGetEnhancedSignInSecurityStateSource(ptr)
+@ stdcall WinBioGetEnrolledFactors(ptr ptr)
+@ stdcall WinBioGetEssState(ptr)
+@ stdcall WinBioGetFactorsDeletedByService(ptr ptr)
+@ stdcall WinBioGetGestureMetadata(long ptr ptr)
+@ stdcall WinBioGetLastBioUseTime(ptr ptr)
+@ stdcall WinBioGetLogonSetting(ptr ptr)
+@ stdcall WinBioGetPolicyProtectionSupport(ptr)
+@ stdcall WinBioGetProperty(long long long long ptr long ptr ptr)
+@ stdcall WinBioGetProtectionPolicy(ptr long ptr ptr)
+@ stdcall WinBioGetSetting(long ptr ptr)
+@ stdcall WinBioIdentify(long ptr ptr ptr ptr)
+@ stdcall WinBioIdentifyAndReleaseTicket(long ptr ptr ptr ptr ptr)
+@ stdcall WinBioIdentifyWithCallback(long ptr ptr)
+@ stdcall WinBioImproveBegin(long long)
+@ stdcall WinBioImproveEnd(long)
+@ stdcall WinBioIsDeviceEnhancedSignInSecurityCapable(ptr)
+@ stdcall WinBioIsDeviceEnhancedSignInSecurityEnabled(ptr)
+@ stdcall WinBioIsESSCapable(ptr)
+@ stdcall WinBioLocateSensor(long ptr)
+@ stdcall WinBioLocateSensorWithCallback(long ptr ptr)
+@ stdcall WinBioLockUnit(long long)
+@ stdcall WinBioLogonIdentifiedUser(long)
+@ stdcall WinBioMonitorPresence(long long)
+@ stdcall WinBioNgcAuthorizeEnrollment(long ptr)
+@ stdcall WinBioNgcCloseAuthorizationSession(long)
+@ stdcall WinBioNgcGetAuthorizationWithTicket(long ptr ptr)
+@ stdcall WinBioNgcOpenAuthorizationSession(ptr long ptr)
+@ stdcall WinBioOpenSession(long long long ptr long ptr ptr)
+@ stdcall WinBioProtectData(ptr ptr long ptr ptr)
+@ stdcall WinBioProtectDataWithPolicy(ptr ptr ptr long ptr ptr)
+@ stdcall WinBioRegisterEventMonitor(long long ptr ptr)
+@ stdcall WinBioRegisterServiceMonitor(long ptr ptr ptr)
+@ stdcall WinBioReleaseFocus()
+@ stdcall WinBioRemoveAllCredentials()
+@ stdcall WinBioRemoveAllDomainCredentials()
+@ stdcall -arch=i386 WinBioRemoveCredential(long long long long long long long long long long long long long long long long long long long long)
+@ stdcall -arch=win64 WinBioRemoveCredential(ptr long)
+@ stdcall WinBioSendTelemetry(long long long long long long long)
+@ stdcall WinBioSetCredential(long ptr long long)
+@ stdcall WinBioSetMSACredential(ptr long long)
+@ stdcall WinBioSetProperty(long long long long ptr long ptr long)
+@ stdcall WinBioSetSetting(long long)
+@ stdcall WinBioUnlockUnit(long long)
+@ stdcall WinBioUnprotectData(ptr ptr long ptr ptr ptr)
+@ stdcall WinBioUnregisterEventMonitor(long)
+@ stdcall WinBioUnregisterServiceMonitor(ptr)
+@ stdcall WinBioVerify(long ptr long ptr ptr ptr)
+@ stdcall WinBioVerifyAndReleaseTicket(long ptr long ptr ptr ptr ptr)
+@ stdcall WinBioVerifyWithCallback(long ptr long ptr ptr)
+@ stdcall WinBioWait(long)
