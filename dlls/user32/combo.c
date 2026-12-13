@@ -184,7 +184,7 @@ static INT combo_get_text_height(const HEADCOMBO *combo)
     if (prev_font)
         SelectObject(hdc, prev_font);
 
-    NtUserReleaseDC( combo->self, hdc );
+    NtUserReleaseDC( hdc );
 
     return tm.tmHeight + 4;
 }
@@ -745,7 +745,7 @@ static void CBPaintText(
         SelectObject( hdc, hPrevBrush );
 
      if (!hdc_paint)
-       NtUserReleaseDC( lphc->self, hdc );
+       NtUserReleaseDC( hdc );
    }
    free(pText);
 }

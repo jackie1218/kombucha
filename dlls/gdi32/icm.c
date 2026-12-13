@@ -243,3 +243,43 @@ BOOL WINAPI UpdateICMRegKeyW(DWORD reserved, LPWSTR cmid, LPWSTR filename, UINT 
     FIXME("0x%08lx, %s, %s, 0x%08x stub\n", reserved, debugstr_w(cmid), debugstr_w(filename), command);
     return TRUE;
 }
+
+/**********************************************************************
+ *           CheckColorsInGamut       (GDI32.@)
+ */
+BOOL WINAPI CheckColorsInGamut( HDC hdc, LPVOID rgb, LPVOID result, DWORD count )
+{
+    if (!hdc || !rgb || !result || !count)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    memset( result, 0, count );
+    return TRUE;
+}
+
+/**********************************************************************
+ *           ColorCorrectPalette       (GDI32.@)
+ */
+BOOL WINAPI ColorCorrectPalette( HDC hdc, HPALETTE pal, DWORD first, DWORD count )
+{
+    if (!hdc || !pal)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/**********************************************************************
+ *           ColorMatchToTarget       (GDI32.@)
+ */
+BOOL WINAPI ColorMatchToTarget( HDC hdc, HDC target, DWORD action )
+{
+    if (!hdc)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}

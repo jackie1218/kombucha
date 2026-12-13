@@ -544,8 +544,9 @@ LONG WINAPI ChangeDisplaySettingsExW( LPCWSTR devname, LPDEVMODEW devmode, HWND 
                                       DWORD flags, LPVOID lparam )
 {
     UNICODE_STRING str;
+    if (hwnd) return DISP_CHANGE_BADPARAM;
     RtlInitUnicodeString( &str, devname );
-    return NtUserChangeDisplaySettings( &str, devmode, hwnd, flags, lparam );
+    return NtUserChangeDisplaySettings( &str, devmode, flags, lparam );
 }
 
 
@@ -1055,6 +1056,124 @@ BOOL WINAPI PhysicalToLogicalPoint( HWND hwnd, POINT *point )
 }
 
 /***********************************************************************
+ *              SetSysColors (USER32.@)
+ */
+BOOL WINAPI SetSysColors( INT count, const INT *colors, const COLORREF *values )
+{
+    return NtUserSetSysColors( count, colors, values, 7 );
+}
+
+/***********************************************************************
+ *              GetDisplayConfigBufferSizes (USER32.@)
+ */
+LONG WINAPI GetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info, UINT32 *num_mode_info )
+{
+    NTSTATUS status;
+
+    if (!num_path_info || !num_mode_info) return ERROR_INVALID_PARAMETER;
+
+    status = NtUserGetDisplayConfigBufferSizes( flags, num_path_info );
+    if (!status)
+    {
+        *num_mode_info = *num_path_info * 2;
+        if (flags & QDC_VIRTUAL_MODE_AWARE) *num_mode_info += *num_path_info;
+    }
+    return RtlNtStatusToDosError( status );
+}
+
+static BOOL displayconfig_source_mode_exists( const DISPLAYCONFIG_MODE_INFO *modes, UINT32 modes_count,
+                                              UINT32 source_id, UINT32 *found_mode_index )
+{
+    UINT32 i;
+
+    for (i = 0; i < modes_count; i++)
+    {
+        if (modes[i].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE &&
+            modes[i].id == source_id)
+        {
+            *found_mode_index = i;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/***********************************************************************
+ *              QueryDisplayConfig (USER32.@)
+ */
+LONG WINAPI QueryDisplayConfig( UINT32 flags, UINT32 *paths_count, DISPLAYCONFIG_PATH_INFO *paths,
+                                UINT32 *modes_count, DISPLAYCONFIG_MODE_INFO *modes,
+                                DISPLAYCONFIG_TOPOLOGY_ID *topology_id )
+{
+    struct ntuser_displayconfig_path *internal_paths;
+    UINT32 count, i, mode_index = 0, source_mode_index;
+    NTSTATUS status;
+
+    if (!paths_count || !modes_count || !*paths_count || !*modes_count || !paths || !modes)
+        return ERROR_INVALID_PARAMETER;
+
+    count = *paths_count;
+    if (!(internal_paths = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, count * sizeof(*internal_paths) )))
+        return ERROR_OUTOFMEMORY;
+
+    status = NtUserQueryDisplayConfig( flags, &count, internal_paths, topology_id, NULL );
+    if (status)
+    {
+        HeapFree( GetProcessHeap(), 0, internal_paths );
+        return RtlNtStatusToDosError( status );
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        if (mode_index == *modes_count)
+        {
+            HeapFree( GetProcessHeap(), 0, internal_paths );
+            return ERROR_INSUFFICIENT_BUFFER;
+        }
+
+        if (!displayconfig_source_mode_exists( modes, mode_index, internal_paths[i].source_mode.id, &source_mode_index ))
+        {
+            modes[mode_index] = internal_paths[i].source_mode;
+            source_mode_index = mode_index;
+            if (++mode_index == *modes_count)
+            {
+                HeapFree( GetProcessHeap(), 0, internal_paths );
+                return ERROR_INSUFFICIENT_BUFFER;
+            }
+        }
+
+        paths[i] = internal_paths[i].path;
+        modes[mode_index] = internal_paths[i].target_mode;
+        if (internal_paths[i].has_desktop_mode)
+        {
+            if (++mode_index == *modes_count)
+            {
+                HeapFree( GetProcessHeap(), 0, internal_paths );
+                return ERROR_INSUFFICIENT_BUFFER;
+            }
+            modes[mode_index] = internal_paths[i].desktop_mode;
+            paths[i].targetInfo.targetModeInfoIdx = mode_index - 1;
+            paths[i].targetInfo.desktopModeInfoIdx = mode_index;
+        }
+        else
+        {
+            paths[i].targetInfo.modeInfoIdx = mode_index;
+        }
+        mode_index++;
+
+        if (flags & QDC_VIRTUAL_MODE_AWARE)
+            paths[i].sourceInfo.sourceModeInfoIdx = source_mode_index;
+        else
+            paths[i].sourceInfo.modeInfoIdx = source_mode_index;
+    }
+
+    HeapFree( GetProcessHeap(), 0, internal_paths );
+    *paths_count = count;
+    *modes_count = mode_index;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
  *              DisplayConfigGetDeviceInfo (USER32.@)
  */
 LONG WINAPI DisplayConfigGetDeviceInfo(DISPLAYCONFIG_DEVICE_INFO_HEADER *packet)
@@ -1067,8 +1186,7 @@ LONG WINAPI DisplayConfigGetDeviceInfo(DISPLAYCONFIG_DEVICE_INFO_HEADER *packet)
  */
 LONG WINAPI DisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet )
 {
-    FIXME( "stub!\n" );
-    return RtlNtStatusToDosError( STATUS_NOT_IMPLEMENTED );
+    return RtlNtStatusToDosError( NtUserDisplayConfigSetDeviceInfo( packet ));
 }
 
 /***********************************************************************
@@ -1077,10 +1195,8 @@ LONG WINAPI DisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet
 LONG WINAPI SetDisplayConfig(UINT32 path_info_count, DISPLAYCONFIG_PATH_INFO *path_info, UINT32 mode_info_count,
         DISPLAYCONFIG_MODE_INFO *mode_info, UINT32 flags)
 {
-    FIXME("path_info_count %u, path_info %p, mode_info_count %u, mode_info %p, flags %#x stub.\n",
-            path_info_count, path_info, mode_info_count, mode_info, flags);
-
-    return ERROR_SUCCESS;
+    return RtlNtStatusToDosError( NtUserSetDisplayConfig( path_info_count, path_info,
+                                                          mode_info_count, mode_info, flags ));
 }
 
 

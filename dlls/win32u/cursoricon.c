@@ -552,7 +552,8 @@ BOOL WINAPI NtUserGetIconInfo( HICON icon, ICONINFO *info, UNICODE_STRING *modul
  *	     NtUserDrawIconEx (win32u.@)
  */
 BOOL WINAPI NtUserDrawIconEx( HDC hdc, INT x0, INT y0, HICON icon, INT width,
-                              INT height, UINT step, HBRUSH brush, UINT flags )
+                              INT height, UINT step, HBRUSH brush, UINT flags,
+                              BOOL meta, void *data )
 {
     struct cursoricon_object *obj;
     HBITMAP offscreen_bitmap = 0;

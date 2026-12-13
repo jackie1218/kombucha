@@ -1806,6 +1806,15 @@ WORD WINAPI TileWindows( HWND parent, UINT flags, const RECT *rect, UINT count, 
 }
 
 /**********************************************************************
+ *              ReleaseDC (USER32.@)
+ */
+INT WINAPI ReleaseDC( HWND hwnd, HDC hdc )
+{
+    if (!hdc) return 0;
+    return NtUserReleaseDC( hdc );
+}
+
+/**********************************************************************
  *              TileChildWindows (USER32.@)
  */
 WORD WINAPI TileChildWindows( HWND parent, UINT flags )

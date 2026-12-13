@@ -275,7 +275,7 @@ static void MSGBOX_OnInit(HWND hwnd, LPMSGBOXPARAMSW lpmb)
     theight = rect.bottom;
 
     SelectObject(hdc, hPrevFont);
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 
     tiheight = 16 + max(iheight, theight);
     wwidth  = tleft + twidth + ileft + borwidth;

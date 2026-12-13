@@ -561,3 +561,25 @@ BOOL WINAPI NtGdiSetBitmapDimension(
     GDI_ReleaseObj( hbitmap );
     return TRUE;
 }
+
+/***********************************************************************
+ *           NtGdiSetBitmapAttributes   (win32u.@)
+ */
+HBITMAP WINAPI NtGdiSetBitmapAttributes( HBITMAP bitmap, DWORD flags )
+{
+    BITMAPOBJ *bmp = GDI_GetObjPtr( bitmap, NTGDI_OBJ_BITMAP );
+    if (!bmp) return 0;
+    GDI_ReleaseObj( bitmap );
+    return bitmap;
+}
+
+/***********************************************************************
+ *           NtGdiClearBitmapAttributes   (win32u.@)
+ */
+HBITMAP WINAPI NtGdiClearBitmapAttributes( HBITMAP bitmap, DWORD flags )
+{
+    BITMAPOBJ *bmp = GDI_GetObjPtr( bitmap, NTGDI_OBJ_BITMAP );
+    if (!bmp) return 0;
+    GDI_ReleaseObj( bitmap );
+    return bitmap;
+}

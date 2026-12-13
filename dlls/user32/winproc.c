@@ -980,6 +980,11 @@ LRESULT WINAPI EditWndProcA( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam )
     return wow_handlers.edit_proc( hwnd, msg, wParam, lParam, FALSE );
 }
 
+LRESULT WINAPI EditWndProc( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, BOOL unicode )
+{
+    return wow_handlers.edit_proc( hwnd, msg, wParam, lParam, unicode );
+}
+
 static LRESULT WINAPI EditWndProcW( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam )
 {
     return wow_handlers.edit_proc( hwnd, msg, wParam, lParam, TRUE );

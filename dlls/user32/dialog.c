@@ -508,7 +508,7 @@ static HWND DIALOG_CreateIndirect( HINSTANCE hInst, LPCVOID dlgTemplate,
             }
             SelectObject( dc, hOldFont );
         }
-        NtUserReleaseDC( 0, dc );
+        NtUserReleaseDC( dc );
         TRACE("units = %d,%d\n", xBaseUnit, yBaseUnit );
     }
 

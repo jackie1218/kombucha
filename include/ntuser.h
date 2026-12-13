@@ -769,7 +769,7 @@ W32KAPI ULONG_PTR WINAPI NtUserCallNoParam( ULONG code );
 W32KAPI ULONG_PTR WINAPI NtUserCallOneParam( ULONG_PTR arg, ULONG code );
 W32KAPI ULONG_PTR WINAPI NtUserCallTwoParam( ULONG_PTR arg1, ULONG_PTR arg2, ULONG code );
 W32KAPI BOOL    WINAPI NtUserChangeClipboardChain( HWND hwnd, HWND next );
-W32KAPI LONG    WINAPI NtUserChangeDisplaySettings( UNICODE_STRING *devname, DEVMODEW *devmode, HWND hwnd,
+W32KAPI LONG    WINAPI NtUserChangeDisplaySettings( UNICODE_STRING *devname, DEVMODEW *devmode,
                                                     DWORD flags, void *lparam );
 W32KAPI DWORD   WINAPI NtUserCheckMenuItem( HMENU handle, UINT id, UINT flags );
 W32KAPI HWND    WINAPI NtUserChildWindowFromPointEx( HWND parent, LONG x, LONG y, UINT flags );
@@ -792,8 +792,9 @@ W32KAPI HWND    WINAPI NtUserCreateWindowEx( DWORD ex_style, UNICODE_STRING *cla
                                              DWORD style, INT x, INT y, INT cx, INT cy,
                                              HWND parent, HMENU menu, HINSTANCE instance, void *params,
                                              DWORD flags, HINSTANCE client_instance, const WCHAR *class, BOOL ansi );
-W32KAPI HWINSTA WINAPI NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK mask, ULONG arg3,
-                                                  ULONG arg4, ULONG arg5, ULONG arg6, ULONG arg7 );
+W32KAPI HWINSTA WINAPI NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK mask, HANDLE arg3,
+                                                  ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                                  ULONG arg8 );
 W32KAPI HDWP    WINAPI NtUserDeferWindowPosAndBand( HDWP hdwp, HWND hwnd, HWND after, INT x, INT y,
                                                     INT cx, INT cy, UINT flags, UINT unk1, UINT unk2 );
 W32KAPI BOOL    WINAPI NtUserDeleteMenu( HMENU menu, UINT id, UINT flags );
@@ -811,7 +812,8 @@ W32KAPI DWORD   WINAPI NtUserDragObject( HWND parent, HWND hwnd, UINT fmt, ULONG
 W32KAPI BOOL    WINAPI NtUserDrawCaptionTemp( HWND hwnd, HDC hdc, const RECT *rect, HFONT font,
                                               HICON icon, const WCHAR *str, UINT flags );
 W32KAPI BOOL    WINAPI NtUserDrawIconEx( HDC hdc, INT x0, INT y0, HICON icon, INT width,
-                                         INT height, UINT istep, HBRUSH hbr, UINT flags );
+                                         INT height, UINT istep, HBRUSH hbr, UINT flags,
+                                         BOOL meta, void *data );
 W32KAPI BOOL    WINAPI NtUserDrawMenuBar( HWND hwnd );
 W32KAPI DWORD   WINAPI NtUserDrawMenuBarTemp( HWND hwnd, HDC hdc, RECT *rect, HMENU handle, HFONT font );
 W32KAPI BOOL    WINAPI NtUserEmptyClipboard(void);
@@ -854,11 +856,10 @@ W32KAPI HCURSOR WINAPI NtUserGetCursor(void);
 W32KAPI HCURSOR WINAPI NtUserGetCursorFrameInfo( HCURSOR hCursor, DWORD istep, DWORD *rate_jiffies,
                                                  DWORD *num_steps );
 W32KAPI BOOL    WINAPI NtUserGetCursorInfo( CURSORINFO *info );
-W32KAPI BOOL    WINAPI NtUserGetCursorPos( POINT *pt );
+W32KAPI BOOL    WINAPI NtUserGetCursorPos( POINT *pt, DWORD type );
 W32KAPI HDC     WINAPI NtUserGetDC( HWND hwnd );
 W32KAPI HDC     WINAPI NtUserGetDCEx( HWND hwnd, HRGN clip_rgn, DWORD flags );
-W32KAPI LONG    WINAPI NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info,
-                                                          UINT32 *num_mode_info );
+W32KAPI NTSTATUS WINAPI NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info );
 W32KAPI UINT    WINAPI NtUserGetDoubleClickTime(void);
 W32KAPI BOOL    WINAPI NtUserGetDpiForMonitor( HMONITOR monitor, UINT type, UINT *x, UINT *y );
 W32KAPI HWND    WINAPI NtUserGetForegroundWindow(void);
@@ -929,7 +930,7 @@ W32KAPI BOOL    WINAPI NtUserKillSystemTimer( HWND hwnd, UINT_PTR id );
 W32KAPI BOOL    WINAPI NtUserKillTimer( HWND hwnd, UINT_PTR id );
 W32KAPI BOOL    WINAPI NtUserLockWindowUpdate( HWND hwnd );
 W32KAPI BOOL    WINAPI NtUserLogicalToPerMonitorDPIPhysicalPoint( HWND hwnd, POINT *pt );
-W32KAPI UINT    WINAPI NtUserMapVirtualKeyEx( UINT code, UINT type, HKL layout );
+W32KAPI UINT    WINAPI NtUserMapVirtualKeyEx( UINT code, UINT type, HKL layout, BOOL use_layout );
 W32KAPI INT     WINAPI NtUserMenuItemFromPoint( HWND hwnd, HMENU handle, int x, int y );
 W32KAPI BOOL    WINAPI NtUserMessageBeep( UINT type );
 W32KAPI LRESULT WINAPI NtUserMessageCall( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
@@ -938,21 +939,29 @@ W32KAPI BOOL    WINAPI NtUserModifyUserStartupInfoFlags( DWORD mask, DWORD flags
 W32KAPI BOOL    WINAPI NtUserMoveWindow( HWND hwnd, INT x, INT y, INT cx, INT cy, BOOL repaint );
 W32KAPI DWORD   WINAPI NtUserMsgWaitForMultipleObjectsEx( DWORD count, const HANDLE *handles,
                                                           DWORD timeout, DWORD mask, DWORD flags );
-W32KAPI void    WINAPI NtUserNotifyIMEStatus( HWND hwnd, UINT status );
+W32KAPI void    WINAPI NtUserNotifyIMEStatus( HWND hwnd, UINT status, UINT conversion );
 W32KAPI void    WINAPI NtUserNotifyWinEvent( DWORD event, HWND hwnd, LONG object_id, LONG child_id );
 W32KAPI HWINSTA WINAPI NtUserOpenWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access );
 W32KAPI BOOL    WINAPI NtUserOpenClipboard( HWND hwnd, ULONG unk );
 W32KAPI HDESK   WINAPI NtUserOpenDesktop( OBJECT_ATTRIBUTES *attr, DWORD flags, ACCESS_MASK access );
 W32KAPI HDESK   WINAPI NtUserOpenInputDesktop( DWORD flags, BOOL inherit, ACCESS_MASK access );
-W32KAPI BOOL    WINAPI NtUserPeekMessage( MSG *msg_out, HWND hwnd, UINT first, UINT last, UINT flags );
+W32KAPI BOOL    WINAPI NtUserPeekMessage( MSG *msg_out, HWND hwnd, UINT first, UINT last, UINT flags, BOOL ansi );
 W32KAPI BOOL    WINAPI NtUserPerMonitorDPIPhysicalToLogicalPoint( HWND hwnd, POINT *pt );
 W32KAPI BOOL    WINAPI NtUserPostMessage( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam );
 W32KAPI BOOL    WINAPI NtUserPostQuitMessage( INT exit_code );
 W32KAPI BOOL    WINAPI NtUserPostThreadMessage( DWORD thread, UINT msg, WPARAM wparam, LPARAM lparam );
 W32KAPI BOOL    WINAPI NtUserPrintWindow( HWND hwnd, HDC hdc, UINT flags );
-W32KAPI LONG    WINAPI NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count, DISPLAYCONFIG_PATH_INFO *paths,
-                                                 UINT32 *modes_count, DISPLAYCONFIG_MODE_INFO *modes,
-                                                 DISPLAYCONFIG_TOPOLOGY_ID *topology_id);
+struct ntuser_displayconfig_path
+{
+    DISPLAYCONFIG_PATH_INFO path;
+    DISPLAYCONFIG_MODE_INFO source_mode;
+    DISPLAYCONFIG_MODE_INFO target_mode;
+    DISPLAYCONFIG_MODE_INFO desktop_mode;
+    UINT32 has_desktop_mode;
+};
+W32KAPI NTSTATUS WINAPI NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count,
+                                                  struct ntuser_displayconfig_path *paths,
+                                                  DISPLAYCONFIG_TOPOLOGY_ID *topology_id, void *reserved );
 W32KAPI UINT_PTR WINAPI NtUserQueryInputContext( HIMC handle, UINT attr );
 W32KAPI HANDLE  WINAPI NtUserQueryWindow( HWND hwnd, WINDOWINFOCLASS cls );
 W32KAPI HWND    WINAPI NtUserRealChildWindowFromPoint( HWND parent, LONG x, LONG y );
@@ -965,7 +974,7 @@ W32KAPI BOOL    WINAPI NtUserRegisterRawInputDevices( const RAWINPUTDEVICE *devi
 W32KAPI BOOL    WINAPI NtUserRegisterTouchPadCapable( BOOL capable );
 W32KAPI ATOM    WINAPI NtUserRegisterWindowMessage( UNICODE_STRING *name );
 W32KAPI BOOL    WINAPI NtUserReleaseCapture(void);
-W32KAPI INT     WINAPI NtUserReleaseDC( HWND hwnd, HDC hdc );
+W32KAPI INT     WINAPI NtUserReleaseDC( HDC hdc );
 W32KAPI BOOL    WINAPI NtUserRemoveClipboardFormatListener( HWND hwnd );
 W32KAPI BOOL    WINAPI NtUserRemoveMenu( HMENU menu, UINT id, UINT flags );
 W32KAPI HANDLE  WINAPI NtUserRemoveProp( HWND hwnd, const WCHAR *str );
@@ -997,7 +1006,7 @@ W32KAPI BOOL    WINAPI NtUserSetForegroundWindow( HWND hwnd );
 W32KAPI void    WINAPI NtUserSetInternalWindowPos( HWND hwnd, UINT cmd, RECT *rect, POINT *pt );
 W32KAPI BOOL    WINAPI NtUserSetKeyboardState( BYTE *state );
 W32KAPI BOOL    WINAPI NtUserSetLayeredWindowAttributes( HWND hwnd, COLORREF key, BYTE alpha, DWORD flags );
-W32KAPI BOOL    WINAPI NtUserSetMenu( HWND hwnd, HMENU menu );
+W32KAPI BOOL    WINAPI NtUserSetMenu( HWND hwnd, HMENU menu, BOOL redraw );
 W32KAPI BOOL    WINAPI NtUserSetMenuContextHelpId( HMENU handle, DWORD id );
 W32KAPI BOOL    WINAPI NtUserSetMenuDefaultItem( HMENU handle, UINT item, UINT bypos );
 W32KAPI LPARAM  WINAPI NtUserSetMessageExtraInfo( LPARAM lparam );
@@ -1010,7 +1019,7 @@ W32KAPI HWND    WINAPI NtUserSetProgmanWindow( HWND hwnd );
 W32KAPI BOOL    WINAPI NtUserSetProp( HWND hwnd, const WCHAR *str, HANDLE handle );
 W32KAPI INT     WINAPI NtUserSetScrollInfo( HWND hwnd, INT bar, const SCROLLINFO *info, BOOL redraw );
 W32KAPI BOOL    WINAPI NtUserSetShellWindowEx( HWND shell, HWND list_view );
-W32KAPI BOOL    WINAPI NtUserSetSysColors( INT count, const INT *colors, const COLORREF *values );
+W32KAPI BOOL    WINAPI NtUserSetSysColors( INT count, const INT *colors, const COLORREF *values, UINT flags );
 W32KAPI BOOL    WINAPI NtUserSetSystemMenu( HWND hwnd, HMENU menu );
 W32KAPI UINT_PTR WINAPI NtUserSetSystemTimer( HWND hwnd, UINT_PTR id, UINT timeout );
 W32KAPI HWND    WINAPI NtUserSetTaskmanWindow( HWND hwnd );
@@ -1037,7 +1046,7 @@ W32KAPI BOOL    WINAPI NtUserShowWindow( HWND hwnd, INT cmd );
 W32KAPI BOOL    WINAPI NtUserShowWindowAsync( HWND hwnd, INT cmd );
 W32KAPI BOOL    WINAPI NtUserSystemParametersInfo( UINT action, UINT val, void *ptr, UINT winini );
 W32KAPI BOOL    WINAPI NtUserSystemParametersInfoForDpi( UINT action, UINT val, PVOID ptr, UINT winini, UINT dpi );
-W32KAPI BOOL    WINAPI NtUserSwitchDesktop( HDESK desktop );
+W32KAPI BOOL    WINAPI NtUserSwitchDesktop( HDESK desktop, DWORD fade_time, DWORD flags );
 W32KAPI BOOL    WINAPI NtUserThunkedMenuInfo( HMENU menu, const MENUINFO *info );
 W32KAPI UINT    WINAPI NtUserThunkedMenuItemInfo( HMENU menu, UINT pos, UINT flags, UINT method,
                                                   MENUITEMINFOW *info, UNICODE_STRING *str );
@@ -1058,11 +1067,76 @@ W32KAPI BOOL    WINAPI NtUserUpdateLayeredWindow( HWND hwnd, HDC hdc_dst, const 
                                                   const BLENDFUNCTION *blend, DWORD flags, const RECT *dirty );
 W32KAPI BOOL    WINAPI NtUserValidateRect( HWND hwnd, const RECT *rect );
 W32KAPI BOOL    WINAPI NtUserValidateRgn( HWND hwnd, HRGN hrgn );
-W32KAPI WORD    WINAPI NtUserVkKeyScanEx( WCHAR chr, HKL layout );
+W32KAPI WORD    WINAPI NtUserVkKeyScanEx( WCHAR chr, HKL layout, BOOL use_layout );
 W32KAPI DWORD   WINAPI NtUserWaitForInputIdle( HANDLE process, DWORD timeout, BOOL wow );
 W32KAPI BOOL    WINAPI NtUserWaitMessage(void);
 W32KAPI HWND    WINAPI NtUserWindowFromDC( HDC hdc );
 W32KAPI HWND    WINAPI NtUserWindowFromPoint( LONG x, LONG y );
+
+struct ntuser_window_composition_attrib_data
+{
+    DWORD attrib;
+    void *data;
+    SIZE_T size;
+};
+
+struct ntuser_process_uicontext_info
+{
+    DWORD context;
+    DWORD flags;
+};
+
+W32KAPI BOOL     WINAPI NtUserCalculatePopupWindowPosition( const POINT *anchor, const SIZE *window_size,
+                                                            UINT flags, RECT *exclude_rect, RECT *popup_rect );
+W32KAPI BOOL     WINAPI NtUserCanCurrentThreadChangeForeground(void);
+W32KAPI BOOL     WINAPI NtUserCheckProcessForClipboardAccess( DWORD pid, BOOL *allowed );
+W32KAPI BOOL     WINAPI NtUserCheckWindowThreadDesktop( HWND hwnd, DWORD tid );
+W32KAPI HWINSTA  WINAPI NtUserCreateWindowStationEx( OBJECT_ATTRIBUTES *attr, ACCESS_MASK mask, HANDLE arg3,
+                                                     ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                                     ULONG arg8, DWORD flags );
+W32KAPI NTSTATUS WINAPI NtUserDisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet );
+W32KAPI BOOL     WINAPI NtUserEnableSessionForMMCSS( BOOL enable );
+W32KAPI BOOL     WINAPI NtUserGetCIMSSM( INPUT_MESSAGE_SOURCE *source );
+W32KAPI BOOL     WINAPI NtUserGetDesktopID( HDESK desktop, ULONG_PTR *id );
+W32KAPI HDESK    WINAPI NtUserGetInputDesktop(void);
+W32KAPI DWORD    WINAPI NtUserGetKeyboardInputThreadId(void);
+W32KAPI BOOL     WINAPI NtUserGetPointerCursorId( UINT32 pointer_id, UINT32 *cursor_id );
+W32KAPI BOOL     WINAPI NtUserGetProcessUIContextInformation( HANDLE process,
+                                                              struct ntuser_process_uicontext_info *info );
+W32KAPI HWND     WINAPI NtUserGetSendMessageReceiver( DWORD tid );
+W32KAPI HWND     WINAPI NtUserGetTopLevelWindow( HWND hwnd );
+W32KAPI DWORD    WINAPI NtUserGetUnpredictedMessagePos(void);
+W32KAPI BOOL     WINAPI NtUserGetWindowBand( HWND hwnd, DWORD *band );
+W32KAPI BOOL     WINAPI NtUserGetWindowCompositionAttribute( HWND hwnd,
+                                                             struct ntuser_window_composition_attrib_data *data );
+W32KAPI BOOL     WINAPI NtUserGetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                                        UINT32 *size, void *config );
+W32KAPI BOOL     WINAPI NtUserGetWindowMinimizeRect( HWND hwnd, RECT *rect );
+W32KAPI HANDLE   WINAPI NtUserGetWindowProcessHandle( HWND hwnd, ACCESS_MASK access );
+W32KAPI HWND     WINAPI NtUserGhostWindowFromHungWindow( HWND hwnd );
+W32KAPI HWND     WINAPI NtUserHungWindowFromGhostWindow( HWND hwnd );
+W32KAPI BOOL     WINAPI NtUserInheritWindowMonitor( HWND hwnd, HWND inherit );
+W32KAPI BOOL     WINAPI NtUserIsTopLevelWindow( HWND hwnd );
+W32KAPI BOOL     WINAPI NtUserIsUtilitySession(void);
+W32KAPI BOOL     WINAPI NtUserIsWindowDisplayChangeSuppressed( HWND hwnd );
+W32KAPI BOOL     WINAPI NtUserLockWindowStation( HWINSTA winsta );
+W32KAPI HDESK    WINAPI NtUserOpenThreadDesktop( DWORD tid, DWORD flags, BOOL inherit, ACCESS_MASK access );
+W32KAPI NTSTATUS WINAPI NtUserSetDisplayConfig( UINT32 path_count, void *paths, UINT32 mode_count,
+                                                void *modes, UINT32 flags );
+W32KAPI BOOL     WINAPI NtUserSetMirrorRendering( HWND hwnd, BOOL enable );
+W32KAPI BOOL     WINAPI NtUserSetThreadInputBlocked( DWORD tid, BOOL blocked );
+W32KAPI BOOL     WINAPI NtUserSetWindowBand( HWND hwnd, HWND after, DWORD band );
+W32KAPI BOOL     WINAPI NtUserSetWindowCompositionAttribute( HWND hwnd,
+                                                             const struct ntuser_window_composition_attrib_data *data );
+W32KAPI BOOL     WINAPI NtUserSetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                                        UINT32 size, const void *config );
+W32KAPI int      WINAPI NtUserSetWindowRgnEx( HWND hwnd, HRGN hrgn, BOOL redraw );
+W32KAPI INT      WINAPI NtUserShowSystemCursor( BOOL show );
+W32KAPI BOOL     WINAPI NtUserShutdownBlockReasonQuery( HWND hwnd, WCHAR *buf, DWORD *count );
+W32KAPI BOOL     WINAPI NtUserSoundSentry(void);
+W32KAPI BOOL     WINAPI NtUserSuppressWindowDisplayChange( HWND hwnd, BOOL suppress );
+W32KAPI BOOL     WINAPI NtUserUnlockWindowStation( HWINSTA winsta );
+W32KAPI BOOL     WINAPI NtUserUpdateWindow( HWND hwnd );
 
 /* NtUserCallNoParam codes, not compatible with Windows */
 enum

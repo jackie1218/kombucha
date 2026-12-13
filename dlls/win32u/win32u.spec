@@ -1,822 +1,834 @@
 @ extern -arch=win32 Wow64Transition __wine_syscall_dispatcher
-@ stub -syscall NtBindCompositionSurface
-@ stub -syscall NtCloseCompositionInputSink
+@ stub -syscall=0x110a NtBindCompositionSurface(long long long long long long)
+@ stub -syscall=0x110b NtCloseCompositionInputSink(long)
 @ stub -syscall NtCompositionInputThread
-@ stub -syscall NtCompositionSetDropTarget
-@ stub -syscall NtCompositorNotifyExitWindows
+@ stub -syscall=0x110c NtCompositionSetDropTarget(long long long)
+@ stub -syscall=0x110d NtCompositorNotifyExitWindows()
 @ stub -syscall NtCompositorNotifyForegroundChanged
 @ stub -syscall NtCompositorUpdateLastInputTime
-@ stub -syscall NtConfigureInputSpace
-@ stub -syscall NtConfirmCompositionSurfaceIndependentFlipEntry
-@ stub -syscall NtCreateCompositionInputSink
-@ stub -syscall NtCreateCompositionSurfaceHandle
-@ stub -syscall NtCreateImplicitCompositionInputSink
-@ stub -syscall NtDCompositionAddCrossDeviceVisualChild
-@ stub -syscall NtDCompositionBeginFrame
-@ stub -syscall NtDCompositionBoostCompositorClock
-@ stub -syscall NtDCompositionCommitChannel
-@ stub -syscall NtDCompositionCommitSynchronizationObject
-@ stub -syscall NtDCompositionConfirmFrame
-@ stub -syscall NtDCompositionConnectPipe
-@ stub -syscall NtDCompositionCreateAndBindSharedSection
-@ stub -syscall NtDCompositionCreateChannel
-@ stub -syscall NtDCompositionCreateConnection
+@ stub -syscall=0x110e NtConfigureInputSpace(long long long)
+@ stub -syscall=0x110f NtConfirmCompositionSurfaceIndependentFlipEntry(long long long long long)
+@ stub -syscall=0x1110 NtCreateCompositionInputSink(long long)
+@ stub -syscall=0x1111 NtCreateCompositionSurfaceHandle(long long long)
+@ stub -syscall=0x1112 NtCreateImplicitCompositionInputSink(long long)
+@ stub -syscall=0x1113 NtDCompositionAddCrossDeviceVisualChild(long long long long long long long)
+@ stub -syscall=0x1114 NtDCompositionBeginFrame(long long long)
+@ stub -syscall=0x1115 NtDCompositionBoostCompositorClock(long)
+@ stub -syscall=0x1116 NtDCompositionCommitChannel(long long long long long long long long)
+@ stub -syscall=0x1117 NtDCompositionCommitSynchronizationObject(long)
+@ stub -syscall=0x1118 NtDCompositionConfirmFrame(long long)
+@ stub -syscall=0x1119 NtDCompositionConnectPipe(long long long)
+@ stub -syscall=0x111a NtDCompositionCreateAndBindSharedSection(long long long long)
+@ stub -syscall=0x111b NtDCompositionCreateBufferCollection(long long long long long)
+@ stub -syscall=0x111c NtDCompositionCreateChannel(long long long)
+@ stub -syscall=0x111d NtDCompositionCreateConnection(long long long)
 @ stub -syscall NtDCompositionCreateDwmChannel
-@ stub -syscall NtDCompositionCreateSharedResourceHandle
-@ stub -syscall NtDCompositionCreateSynchronizationObject
-@ stub -syscall NtDCompositionDestroyChannel
-@ stub -syscall NtDCompositionDestroyConnection
+@ stub -syscall=0x111e NtDCompositionCreateSharedResourceHandle(long long)
+@ stub -syscall=0x111f NtDCompositionCreateSynchronizationObject(long)
+@ stub -syscall=0x1120 NtDCompositionDestroyChannel(long)
+@ stub -syscall=0x1121 NtDCompositionDestroyConnection(long)
 @ stub -syscall NtDCompositionDiscardFrame
-@ stub -syscall NtDCompositionDuplicateHandleToProcess
-@ stub -syscall NtDCompositionDuplicateSwapchainHandleToDwm
-@ stub -syscall NtDCompositionEnableMMCSS
-@ stub -syscall NtDCompositionGetBatchId
-@ stub -syscall NtDCompositionGetChannels
-@ stub -syscall NtDCompositionGetConnectionBatch
-@ stub -syscall NtDCompositionGetDeletedResources
-@ stub -syscall NtDCompositionGetFrameId
-@ stub -syscall NtDCompositionGetFrameIdFromBatchId
-@ stub -syscall NtDCompositionGetFrameLegacyTokens
-@ stub -syscall NtDCompositionGetFrameStatistics
-@ stub -syscall NtDCompositionGetFrameSurfaceUpdates
+@ stub -syscall=0x1122 NtDCompositionDuplicateHandleToProcess(long long long)
+@ stub -syscall=0x1123 NtDCompositionDuplicateSwapchainHandleToDwm(long long)
+@ stub -syscall=0x1124 NtDCompositionEnableMMCSS(long)
+@ stub -syscall=0x1125 NtDCompositionGetBatchId(long long long)
+@ stub -syscall=0x1126 NtDCompositionGetChannels(long long long long)
+@ stub -syscall=0x1127 NtDCompositionGetConnectionBatch(long long long)
+@ stub -syscall=0x1128 NtDCompositionGetDeletedResources(long long long long)
+@ stub -syscall=0x1129 NtDCompositionGetFrameId(long long)
+@ stub -syscall=0x112a NtDCompositionGetFrameIdFromBatchId(long long long)
+@ stub -syscall=0x112b NtDCompositionGetFrameLegacyTokens(long long long)
+@ stub -syscall=0x112c NtDCompositionGetFrameStatistics(long long)
+@ stub -syscall=0x112d NtDCompositionGetFrameSurfaceUpdates(long long long)
 @ stub -syscall NtDCompositionGetMaterialProperty
-@ stub -syscall NtDCompositionGetStatistics
-@ stub -syscall NtDCompositionGetTargetStatistics
-@ stub -syscall NtDCompositionNotifySuperWetInkWork
-@ stub -syscall NtDCompositionProcessChannelBatchBuffer
+@ stub -syscall=0x112e NtDCompositionGetStatistics(long long long long long)
+@ stub -syscall=0x112f NtDCompositionGetTargetStatistics(long long long)
+@ stub -syscall=0x1130 NtDCompositionNotifySuperWetInkWork(long)
+@ stub -syscall=0x1131 NtDCompositionProcessChannelBatchBuffer(long long long long)
 @ stub -syscall NtDCompositionReferenceSharedResourceOnDwmChannel
-@ stub -syscall NtDCompositionRegisterThumbnailVisual
-@ stub -syscall NtDCompositionRegisterVirtualDesktopVisual
-@ stub -syscall NtDCompositionReleaseAllResources
-@ stub -syscall NtDCompositionRemoveCrossDeviceVisualChild
+@ stub -syscall=0x1132 NtDCompositionRegisterThumbnailVisual(long long long long long long long long long)
+@ stub -syscall=0x1133 NtDCompositionRegisterVirtualDesktopVisual(long long long)
+@ stub -syscall=0x1134 NtDCompositionReleaseAllResources(long long)
+@ stub -syscall=0x1135 NtDCompositionRemoveCrossDeviceVisualChild(long long long long)
 @ stub -syscall NtDCompositionRetireFrame
-@ stub -syscall NtDCompositionSetBlurredWallpaperSurface
-@ stub -syscall NtDCompositionSetChannelCommitCompletionEvent
-@ stub -syscall NtDCompositionSetChannelConnectionId
-@ stub -syscall NtDCompositionSetChildRootVisual
-@ stub -syscall NtDCompositionSetDebugCounter
+@ stub -syscall=0x1136 NtDCompositionSendDwmLpcMessage(long long)
+@ stub -syscall=0x1137 NtDCompositionSetBlurredWallpaperSurface(long long)
+@ stub -syscall=0x1138 NtDCompositionSetChannelCommitCompletionEvent(long long long)
+@ stub -syscall=0x1139 NtDCompositionSetChannelConnectionId(long long long long)
+@ stub -syscall=0x113a NtDCompositionSetChildRootVisual(long long)
+@ stub -syscall=0x113b NtDCompositionSetDebugCounter(long long)
 @ stub -syscall NtDCompositionSetMaterialProperty
 @ stub -syscall NtDCompositionSubmitDWMBatch
-@ stub -syscall NtDCompositionSuspendAnimations
-@ stub -syscall NtDCompositionSyncWait
-@ stub -syscall NtDCompositionSynchronize
+@ stub -syscall=0x113c NtDCompositionSuspendAnimations(long long)
+@ stub -syscall=0x113d NtDCompositionSyncWait(long)
+@ stub -syscall=0x113e NtDCompositionSynchronize(long long)
 @ stub -syscall NtDCompositionTelemetryAnimationScenarioBegin
 @ stub -syscall NtDCompositionTelemetryAnimationScenarioReference
 @ stub -syscall NtDCompositionTelemetryAnimationScenarioUnreference
-@ stub -syscall NtDCompositionTelemetrySetApplicationId
+@ stub -syscall=0x113f NtDCompositionTelemetrySetApplicationId(long long long)
 @ stub -syscall NtDCompositionTelemetryTouchInteractionBegin
 @ stub -syscall NtDCompositionTelemetryTouchInteractionEnd
 @ stub -syscall NtDCompositionTelemetryTouchInteractionUpdate
-@ stub -syscall NtDCompositionUpdatePointerCapture
-@ stub -syscall NtDCompositionWaitForChannel
-@ stub -syscall NtDCompositionWaitForCompositorClock
-@ stub -syscall NtDesktopCaptureBits
-@ stub -syscall NtDuplicateCompositionInputSink
-@ stub -syscall NtDxgkCancelPresents
-@ stub -syscall NtDxgkCheckSinglePlaneForMultiPlaneOverlaySupport
-@ stub -syscall NtDxgkConnectDoorbell
-@ stub -syscall NtDxgkCreateDoorbell
-@ stub -syscall NtDxgkCreateNativeFence
-@ stub -syscall NtDxgkCreateTrackedWorkload
-@ stub -syscall NtDxgkDestroyDoorbell
-@ stub -syscall NtDxgkDestroyTrackedWorkload
-@ stub -syscall NtDxgkDispMgrOperation
-@ stub -syscall NtDxgkDisplayMuxSwitchExecute
-@ stub -syscall NtDxgkDisplayMuxSwitchFinish
-@ stub -syscall NtDxgkDisplayMuxSwitchPrepare
-@ stub -syscall NtDxgkDisplayPortOperation
-@ stub -syscall NtDxgkDuplicateHandle
-@ stub -syscall NtDxgkEnumAdapters3
-@ stub -syscall NtDxgkEnumProcesses
-@ stub -syscall NtDxgkGetAvailableTrackedWorkloadIndex
-@ stub -syscall NtDxgkGetNativeFenceLogDetail
-@ stub -syscall NtDxgkGetProcessList
-@ stub -syscall NtDxgkGetProperties
-@ stub -syscall NtDxgkGetTrackedWorkloadStatistics
-@ stub -syscall NtDxgkIsFeatureEnabled
-@ stub -syscall NtDxgkNotifyWorkSubmission
-@ stub -syscall NtDxgkOpenNativeFenceFromNtHandle
-@ stub -syscall NtDxgkOutputDuplPresentToHwQueue
-@ stub -syscall NtDxgkPinResources
-@ stub -syscall NtDxgkRegisterVailProcess
-@ stub -syscall NtDxgkResetTrackedWorkloadStatistics
-@ stub -syscall NtDxgkSetProperties
-@ stub -syscall NtDxgkSubmitPresentBltToHwQueue
-@ stub -syscall NtDxgkSubmitPresentToHwQueue
-@ stub -syscall NtDxgkUnpinResources
-@ stub -syscall NtDxgkUpdateTrackedWorkload
-@ stub -syscall NtDxgkVailConnect
-@ stub -syscall NtDxgkVailDisconnect
-@ stub -syscall NtDxgkVailPromoteCompositionSurface
-@ stub -syscall NtEnableOneCoreTransformMode
-@ stub -syscall NtFlipObjectAddContent
-@ stub -syscall NtFlipObjectAddPoolBuffer
-@ stub -syscall NtFlipObjectConsumerAcquirePresent
-@ stub -syscall NtFlipObjectConsumerAdjustUsageReference
-@ stub -syscall NtFlipObjectConsumerBeginProcessPresent
-@ stub -syscall NtFlipObjectConsumerEndProcessPresent
-@ stub -syscall NtFlipObjectConsumerPostMessage
-@ stub -syscall NtFlipObjectConsumerQueryBufferInfo
-@ stub -syscall NtFlipObjectCreate
-@ stub -syscall NtFlipObjectDisconnectEndpoint
-@ stub -syscall NtFlipObjectEnablePresentStatisticsType
-@ stub -syscall NtFlipObjectOpen
-@ stub -syscall NtFlipObjectPresentCancel
-@ stub -syscall NtFlipObjectQueryBufferAvailableEvent
-@ stub -syscall NtFlipObjectQueryEndpointConnected
-@ stub -syscall NtFlipObjectQueryLostEvent
-@ stub -syscall NtFlipObjectQueryNextMessageToProducer
-@ stub -syscall NtFlipObjectReadNextMessageToProducer
-@ stub -syscall NtFlipObjectRemoveContent
-@ stub -syscall NtFlipObjectRemovePoolBuffer
-@ stub -syscall NtFlipObjectSetContent
+@ stub -syscall=0x1140 NtDCompositionUpdatePointerCapture(long long)
+@ stub -syscall=0x1141 NtDCompositionWaitForChannel(long long)
+@ stub -syscall=0x1142 NtDCompositionWaitForCompositorClock(long long long)
+@ stub -syscall=0x1143 NtDesktopCaptureBits(long long long long long long long long)
+@ stub -syscall=0x1144 NtDuplicateCompositionInputSink(long long)
+@ stub -syscall=0x1145 NtDxgkAcquireExclusiveEngineAccess(long)
+@ stub -syscall=0x1146 NtDxgkCancelPresents(long)
+@ stub -syscall=0x1147 NtDxgkCheckEngineAccess(long)
+@ stub -syscall=0x1148 NtDxgkCheckSinglePlaneForMultiPlaneOverlaySupport(long)
+@ stub -syscall=0x1149 NtDxgkConnectDoorbell(long)
+@ stub -syscall=0x114a NtDxgkCreateDoorbell(long)
+@ stub -syscall=0x114b NtDxgkCreateNativeFence(long)
+@ stub -syscall=0x114c NtDxgkCreateTrackedWorkload(long)
+@ stub -syscall=0x114d NtDxgkDDisplayEnum2(long)
+@ stub -syscall=0x114e NtDxgkDestroyDoorbell(long)
+@ stub -syscall=0x114f NtDxgkDestroyTrackedWorkload(long)
+@ stub -syscall=0x1150 NtDxgkDisableProcessDebugBlobCollection()
+@ stub -syscall=0x1151 NtDxgkDispMgrOperation(long)
+@ stub -syscall=0x1152 NtDxgkDisplayMuxSwitchExecute(long)
+@ stub -syscall=0x1153 NtDxgkDisplayMuxSwitchFinish(long)
+@ stub -syscall=0x1154 NtDxgkDisplayMuxSwitchPrepare(long)
+@ stub -syscall=0x1155 NtDxgkDisplayPortOperation(long)
+@ stub -syscall=0x1156 NtDxgkDuplicateHandle(long)
+@ stub -syscall=0x1157 NtDxgkEnableProcessDebugBlobCollection()
+@ stub -syscall=0x1158 NtDxgkEnumAdapters3(long)
+@ stub -syscall=0x1159 NtDxgkEnumProcesses(long)
+@ stub -syscall=0x115a NtDxgkGetAvailableTrackedWorkloadIndex(long)
+@ stub -syscall=0x115b NtDxgkGetContextQos(long)
+@ stub -syscall=0x115c NtDxgkGetNativeFenceLogDetail(long)
+@ stub -syscall=0x115d NtDxgkGetProcessList(long)
+@ stub -syscall=0x115e NtDxgkGetProperties(long)
+@ stub -syscall=0x115f NtDxgkGetTrackedWorkloadStatistics(long)
+@ stub -syscall=0x1160 NtDxgkIsFeatureEnabled(long)
+@ stub -syscall=0x1161 NtDxgkMapProcessDebugBlob(long)
+@ stub -syscall=0x1162 NtDxgkNotifyWorkSubmission(long)
+@ stub -syscall=0x1163 NtDxgkOpenNativeFenceFromNtHandle(long)
+@ stub -syscall=0x1164 NtDxgkOutputDuplPresentToHwQueue(long)
+@ stub -syscall=0x1165 NtDxgkPinResources(long)
+@ stub -syscall=0x1166 NtDxgkRegisterVailProcess(long)
+@ stub -syscall=0x1167 NtDxgkResetTrackedWorkloadStatistics(long)
+@ stub -syscall=0x1168 NtDxgkSetContextQosOverride(long)
+@ stub -syscall=0x1169 NtDxgkSetProperties(long)
+@ stub -syscall=0x116a NtDxgkSubmitPresentBltToHwQueue(long)
+@ stub -syscall=0x116b NtDxgkSubmitPresentToHwQueue(long)
+@ stub -syscall=0x116c NtDxgkUnmapProcessDebugBlob(long)
+@ stub -syscall=0x116d NtDxgkUnpinResources(long)
+@ stub -syscall=0x116e NtDxgkUpdateTrackedWorkload(long)
+@ stub -syscall=0x116f NtDxgkVailConnect()
+@ stub -syscall=0x1170 NtDxgkVailDisconnect()
+@ stub -syscall=0x1171 NtDxgkVailPromoteCompositionSurface(long long)
+@ stub -syscall=0x1172 NtEnableOneCoreTransformMode()
+@ stub -syscall=0x1173 NtFlipObjectAddContent(long long long long)
+@ stub -syscall=0x1174 NtFlipObjectAddPoolBuffer(long long long long long long)
+@ stub -syscall=0x1175 NtFlipObjectConsumerAcquirePresent(long long long long long)
+@ stub -syscall=0x1176 NtFlipObjectConsumerAdjustUsageReference(long long long)
+@ stub -syscall=0x1177 NtFlipObjectConsumerBeginProcessPresent(long long long)
+@ stub -syscall=0x1178 NtFlipObjectConsumerEndProcessPresent(long)
+@ stub -syscall=0x1179 NtFlipObjectConsumerPostMessage(long long long)
+@ stub -syscall=0x117a NtFlipObjectConsumerQueryBufferInfo(long long long long)
+@ stub -syscall=0x117b NtFlipObjectCreate(long long)
+@ stub -syscall=0x117c NtFlipObjectDisconnectEndpoint(long long)
+@ stub -syscall=0x117d NtFlipObjectEnablePresentStatisticsType(long long long)
+@ stub -syscall=0x117e NtFlipObjectOpen(long long long long)
+@ stub -syscall=0x117f NtFlipObjectPresentCancel(long long)
+@ stub -syscall=0x1180 NtFlipObjectQueryBufferAvailableEvent(long long long)
+@ stub -syscall=0x1181 NtFlipObjectQueryEndpointConnected(long long long)
+@ stub -syscall=0x1182 NtFlipObjectQueryLostEvent(long long)
+@ stub -syscall=0x1183 NtFlipObjectQueryNextMessageToProducer(long long)
+@ stub -syscall=0x1184 NtFlipObjectReadNextMessageToProducer(long long long)
+@ stub -syscall=0x1185 NtFlipObjectRemoveContent(long long)
+@ stub -syscall=0x1186 NtFlipObjectRemovePoolBuffer(long long)
+@ stub -syscall=0x1187 NtFlipObjectSetContent(long long long long long)
 @ stub -syscall NtFlipObjectSetMaximumBackchannelQueueDepth
-@ stdcall -syscall NtGdiAbortDoc(long)
-@ stdcall -syscall NtGdiAbortPath(long)
-@ stub -syscall NtGdiAddEmbFontToDC
-@ stdcall -syscall NtGdiAddFontMemResourceEx(ptr long ptr long ptr)
-@ stdcall -syscall NtGdiAddFontResourceW(wstr long long long long ptr)
-@ stub -syscall NtGdiAddInitialFonts
-@ stub -syscall NtGdiAddRemoteFontToDC
-@ stub -syscall NtGdiAddRemoteMMInstanceToDC
-@ stdcall -syscall NtGdiAlphaBlend(long long long long long long long long long long long ptr)
-@ stdcall -syscall NtGdiAngleArc(long long long long long long)
-@ stub -syscall NtGdiAnyLinkedFonts
-@ stdcall -syscall NtGdiArcInternal(long long long long long long long long long long)
-@ stub -syscall NtGdiBRUSHOBJ_DeleteRbrush
-@ stub -syscall NtGdiBRUSHOBJ_hGetColorTransform
-@ stub -syscall NtGdiBRUSHOBJ_pvAllocRbrush
-@ stub -syscall NtGdiBRUSHOBJ_pvGetRbrush
-@ stub -syscall NtGdiBRUSHOBJ_ulGetBrushColor
-@ stub -syscall NtGdiBeginGdiRendering
-@ stdcall -syscall NtGdiBeginPath(long)
-@ stdcall -syscall NtGdiBitBlt(long long long long long long long long long long long)
-@ stub -syscall NtGdiCLIPOBJ_bEnum
-@ stub -syscall NtGdiCLIPOBJ_cEnumStart
-@ stub -syscall NtGdiCLIPOBJ_ppoGetPath
-@ stdcall -syscall NtGdiCancelDC(long)
-@ stub -syscall NtGdiChangeGhostFont
-@ stub -syscall NtGdiCheckBitmapBits
-@ stub -syscall NtGdiClearBitmapAttributes
-@ stub -syscall NtGdiClearBrushAttributes
-@ stdcall -syscall NtGdiCloseFigure(long)
-@ stub -syscall NtGdiColorCorrectPalette
-@ stdcall -syscall NtGdiCombineRgn(long long long long)
-@ stub -syscall NtGdiCombineTransform
-@ stdcall -syscall NtGdiComputeXformCoefficients(long)
-@ stub -syscall NtGdiConfigureOPMProtectedOutput
-@ stub -syscall NtGdiConvertMetafileRect
-@ stdcall -syscall NtGdiCreateBitmap(long long long long ptr)
-@ stub -syscall NtGdiCreateBitmapFromDxSurface
-@ stub -syscall NtGdiCreateBitmapFromDxSurface2
-@ stdcall -syscall NtGdiCreateClientObj(long)
-@ stub -syscall NtGdiCreateColorSpace
-@ stub -syscall NtGdiCreateColorTransform
-@ stdcall -syscall NtGdiCreateCompatibleBitmap(long long long)
-@ stdcall -syscall NtGdiCreateCompatibleDC(long)
-@ stdcall -syscall NtGdiCreateDIBBrush(ptr long long long long ptr)
-@ stdcall -syscall NtGdiCreateDIBSection(long long long ptr long long long long ptr)
-@ stdcall -syscall NtGdiCreateDIBitmapInternal(long long long long ptr ptr long long long long long)
-@ stdcall -syscall NtGdiCreateEllipticRgn(long long long long)
-@ stdcall -syscall NtGdiCreateHalftonePalette(long)
-@ stdcall -syscall NtGdiCreateHatchBrushInternal(long long long)
-@ stdcall -syscall NtGdiCreateMetafileDC(long)
-@ stub -syscall NtGdiCreateOPMProtectedOutput
-@ stub -syscall NtGdiCreateOPMProtectedOutputs
-@ stdcall -syscall NtGdiCreatePaletteInternal(ptr long)
-@ stdcall -syscall NtGdiCreatePatternBrushInternal(long long long)
-@ stdcall -syscall NtGdiCreatePen(long long long long)
-@ stdcall -syscall NtGdiCreateRectRgn(long long long long)
-@ stdcall -syscall NtGdiCreateRoundRectRgn(long long long long long long)
-@ stub -syscall NtGdiCreateServerMetaFile
-@ stub -syscall NtGdiCreateSessionMappedDIBSection
-@ stdcall -syscall NtGdiCreateSolidBrush(long long)
-@ stub -syscall NtGdiDDCCIGetCapabilitiesString
-@ stub -syscall NtGdiDDCCIGetCapabilitiesStringLength
-@ stub -syscall NtGdiDDCCIGetTimingReport
-@ stub -syscall NtGdiDDCCIGetVCPFeature
-@ stub -syscall NtGdiDDCCISaveCurrentSettings
-@ stub -syscall NtGdiDDCCISetVCPFeature
-@ stub -syscall NtGdiDdCreateFullscreenSprite
-@ stub -syscall NtGdiDdDDIAbandonSwapChain
-@ stdcall -syscall NtGdiDdDDIAcquireKeyedMutex(ptr)
-@ stdcall -syscall NtGdiDdDDIAcquireKeyedMutex2(ptr)
-@ stub -syscall NtGdiDdDDIAcquireSwapChain
-@ stub -syscall NtGdiDdDDIAddSurfaceToSwapChain
-@ stub -syscall NtGdiDdDDIAdjustFullscreenGamma
-@ stub -syscall NtGdiDdDDICacheHybridQueryValue
-@ stub -syscall NtGdiDdDDIChangeVideoMemoryReservation
-@ stub -syscall NtGdiDdDDICheckExclusiveOwnership
-@ stub -syscall NtGdiDdDDICheckMonitorPowerState
-@ stub -syscall NtGdiDdDDICheckMultiPlaneOverlaySupport
-@ stub -syscall NtGdiDdDDICheckMultiPlaneOverlaySupport2
-@ stub -syscall NtGdiDdDDICheckMultiPlaneOverlaySupport3
-@ stdcall -syscall NtGdiDdDDICheckOcclusion(ptr)
-@ stub -syscall NtGdiDdDDICheckSharedResourceAccess
-@ stdcall -syscall NtGdiDdDDICheckVidPnExclusiveOwnership(ptr)
-@ stdcall -syscall NtGdiDdDDICloseAdapter(ptr)
-@ stub -syscall NtGdiDdDDIConfigureSharedResource
-@ stdcall -syscall NtGdiDdDDICreateAllocation(ptr)
+@ stdcall -syscall=0x1188 NtGdiAbortDoc(long)
+@ stdcall -syscall=0x1189 NtGdiAbortPath(long)
+@ stub -syscall=0x118a NtGdiAddEmbFontToDC(long long)
+@ stdcall -syscall=0x10fb NtGdiAddFontMemResourceEx(ptr long ptr long ptr)
+@ stdcall -syscall=0x118b NtGdiAddFontResourceW(wstr long long long long ptr)
+@ stub -syscall=0x118c NtGdiAddInitialFonts()
+@ stub -syscall=0x118d NtGdiAddRemoteFontToDC(long long long long)
+@ stub -syscall=0x118e NtGdiAddRemoteMMInstanceToDC(long long long)
+@ stdcall -syscall=0x1075 NtGdiAlphaBlend(long long long long long long long long long long long ptr)
+@ stdcall -syscall=0x118f NtGdiAngleArc(long long long long long long)
+@ stdcall -syscall=0x1190 NtGdiAnyLinkedFonts()
+@ stdcall -syscall=0x1191 NtGdiArcInternal(long long long long long long long long long long)
+@ stub -syscall=0x1192 NtGdiBRUSHOBJ_DeleteRbrush(long long)
+@ stub -syscall=0x1193 NtGdiBRUSHOBJ_hGetColorTransform(long)
+@ stub -syscall=0x1194 NtGdiBRUSHOBJ_pvAllocRbrush(long long)
+@ stub -syscall=0x1195 NtGdiBRUSHOBJ_pvGetRbrush(long)
+@ stub -syscall=0x1196 NtGdiBRUSHOBJ_ulGetBrushColor(long)
+@ stub -syscall=0x1197 NtGdiBeginGdiRendering(long long long)
+@ stdcall -syscall=0x10f5 NtGdiBeginPath(long)
+@ stdcall -syscall=0x1006 NtGdiBitBlt(long long long long long long long long long long long)
+@ stub -syscall=0x1198 NtGdiCLIPOBJ_bEnum(long long long)
+@ stub -syscall=0x1199 NtGdiCLIPOBJ_cEnumStart(long long long long long)
+@ stub -syscall=0x119a NtGdiCLIPOBJ_ppoGetPath(long)
+@ stdcall -syscall=0x119b NtGdiCancelDC(long)
+@ stub -syscall=0x119c NtGdiChangeGhostFont(long long)
+@ stub -syscall=0x119d NtGdiCheckBitmapBits(long long long long long long long long)
+@ stdcall -syscall=0x119e NtGdiClearBitmapAttributes(long long)
+@ stdcall -syscall=0x119f NtGdiClearBrushAttributes(long long)
+@ stdcall -syscall=0x10ec NtGdiCloseFigure(long)
+@ stub -syscall=0x11a0 NtGdiColorCorrectPalette(long long long long long long)
+@ stdcall -syscall=0x102f NtGdiCombineRgn(long long long long)
+@ stub -syscall=0x10dd NtGdiCombineTransform(long long long)
+@ stdcall -syscall=0x1083 NtGdiComputeXformCoefficients(long)
+@ stub -syscall=0x11a1 NtGdiConfigureOPMProtectedOutput(long long long long)
+@ stub -syscall=0x11a2 NtGdiConvertMetafileRect(long long)
+@ stdcall -syscall=0x1066 NtGdiCreateBitmap(long long long long ptr)
+@ stub -syscall=0x11a3 NtGdiCreateBitmapFromDxSurface(long long long long long)
+@ stub -syscall=0x11a4 NtGdiCreateBitmapFromDxSurface2(long long long long long long long)
+@ stdcall -syscall=0x10ac NtGdiCreateClientObj(long)
+@ stub -syscall=0x1107 NtGdiCreateColorSpace(long)
+@ stub -syscall=0x11a5 NtGdiCreateColorTransform(long long long long long long long long)
+@ stdcall -syscall=0x1046 NtGdiCreateCompatibleBitmap(long long long)
+@ stdcall -syscall=0x104f NtGdiCreateCompatibleDC(long)
+@ stdcall -syscall=0x106d NtGdiCreateDIBBrush(ptr long long long long ptr)
+@ stdcall -syscall=0x1092 NtGdiCreateDIBSection(long long long ptr long long long long ptr)
+@ stdcall -syscall=0x1096 NtGdiCreateDIBitmapInternal(long long long long ptr ptr long long long long long)
+@ stdcall -syscall=0x11a6 NtGdiCreateEllipticRgn(long long long long)
+@ stdcall -syscall=0x10da NtGdiCreateHalftonePalette(long)
+@ stdcall -syscall=0x11a7 NtGdiCreateHatchBrushInternal(long long long)
+@ stdcall -syscall=0x11a8 NtGdiCreateMetafileDC(long)
+@ stub -syscall=0x11a9 NtGdiCreateOPMProtectedOutput(long long)
+@ stub -syscall=0x11aa NtGdiCreateOPMProtectedOutputs(long long long long long)
+@ stdcall -syscall=0x109e NtGdiCreatePaletteInternal(ptr long)
+@ stdcall -syscall=0x10a3 NtGdiCreatePatternBrushInternal(long long long)
+@ stdcall -syscall=0x1051 NtGdiCreatePen(long long long long)
+@ stdcall -syscall=0x107c NtGdiCreateRectRgn(long long long long)
+@ stdcall -syscall=0x11ab NtGdiCreateRoundRectRgn(long long long long long long)
+@ stub -syscall=0x11ac NtGdiCreateServerMetaFile(long long long long long long)
+@ stub -syscall=0x11ad NtGdiCreateSessionMappedDIBSection(long long long long long long long long)
+@ stdcall -syscall=0x10aa NtGdiCreateSolidBrush(long long)
+@ stub -syscall=0x11ae NtGdiDDCCIGetCapabilitiesString(long long long)
+@ stub -syscall=0x11af NtGdiDDCCIGetCapabilitiesStringLength(long long)
+@ stub -syscall=0x11b0 NtGdiDDCCIGetTimingReport(long long)
+@ stub -syscall=0x11b1 NtGdiDDCCIGetVCPFeature(long long long long long)
+@ stub -syscall=0x11b2 NtGdiDDCCISaveCurrentSettings(long)
+@ stub -syscall=0x11b3 NtGdiDDCCISetVCPFeature(long long long)
+@ stub -syscall=0x11b4 NtGdiDdCreateFullscreenSprite(long long long long)
+@ stub -syscall=0x11b5 NtGdiDdDDIAbandonSwapChain(long)
+@ stdcall -syscall=0x11b6 NtGdiDdDDIAcquireKeyedMutex(ptr)
+@ stdcall -syscall=0x11b7 NtGdiDdDDIAcquireKeyedMutex2(ptr)
+@ stub -syscall=0x11b8 NtGdiDdDDIAcquireSwapChain(long)
+@ stub -syscall=0x11b9 NtGdiDdDDIAddSurfaceToSwapChain(long)
+@ stub -syscall=0x11ba NtGdiDdDDIAdjustFullscreenGamma(long)
+@ stub -syscall=0x11bb NtGdiDdDDICacheHybridQueryValue(long)
+@ stub -syscall=0x11bc NtGdiDdDDIChangeVideoMemoryReservation(long)
+@ stub -syscall=0x11bd NtGdiDdDDICheckExclusiveOwnership()
+@ stub -syscall=0x11be NtGdiDdDDICheckMonitorPowerState(long)
+@ stub -syscall=0x11bf NtGdiDdDDICheckMultiPlaneOverlaySupport(long)
+@ stub -syscall=0x11c0 NtGdiDdDDICheckMultiPlaneOverlaySupport2(long)
+@ stub -syscall=0x11c1 NtGdiDdDDICheckMultiPlaneOverlaySupport3(long)
+@ stdcall -syscall=0x11c2 NtGdiDdDDICheckOcclusion(ptr)
+@ stub -syscall=0x11c3 NtGdiDdDDICheckSharedResourceAccess(long)
+@ stdcall -syscall=0x11c4 NtGdiDdDDICheckVidPnExclusiveOwnership(ptr)
+@ stdcall -syscall=0x11c5 NtGdiDdDDICloseAdapter(ptr)
+@ stub -syscall=0x11c6 NtGdiDdDDIConfigureSharedResource(long)
+@ stdcall -syscall=0x11c7 NtGdiDdDDICreateAllocation(ptr)
 @ stdcall -syscall NtGdiDdDDICreateAllocation2(ptr)
-@ stub -syscall NtGdiDdDDICreateBundleObject
-@ stub -syscall NtGdiDdDDICreateContext
-@ stub -syscall NtGdiDdDDICreateContextVirtual
-@ stdcall -syscall NtGdiDdDDICreateDCFromMemory(ptr)
-@ stdcall -syscall NtGdiDdDDICreateDevice(ptr)
-@ stub -syscall NtGdiDdDDICreateHwContext
-@ stub -syscall NtGdiDdDDICreateHwQueue
-@ stdcall -syscall NtGdiDdDDICreateKeyedMutex(ptr)
-@ stdcall -syscall NtGdiDdDDICreateKeyedMutex2(ptr)
-@ stub -syscall NtGdiDdDDICreateOutputDupl
-@ stub -syscall NtGdiDdDDICreateOverlay
-@ stub -syscall NtGdiDdDDICreatePagingQueue
-@ stub -syscall NtGdiDdDDICreateProtectedSession
-@ stub -syscall NtGdiDdDDICreateSwapChain
-@ stdcall -syscall NtGdiDdDDICreateSynchronizationObject(ptr)
+@ stub -syscall=0x11c8 NtGdiDdDDICreateBundleObject(long)
+@ stub -syscall=0x11c9 NtGdiDdDDICreateContext(long)
+@ stub -syscall=0x11ca NtGdiDdDDICreateContextVirtual(long)
+@ stdcall -syscall=0x11cb NtGdiDdDDICreateDCFromMemory(ptr)
+@ stdcall -syscall=0x11cc NtGdiDdDDICreateDevice(ptr)
+@ stub -syscall=0x11cd NtGdiDdDDICreateHwContext(long)
+@ stub -syscall=0x11ce NtGdiDdDDICreateHwQueue(long)
+@ stdcall -syscall=0x11cf NtGdiDdDDICreateKeyedMutex(ptr)
+@ stdcall -syscall=0x11d0 NtGdiDdDDICreateKeyedMutex2(ptr)
+@ stub -syscall=0x11d1 NtGdiDdDDICreateOutputDupl(long)
+@ stub -syscall=0x11d2 NtGdiDdDDICreateOverlay(long)
+@ stub -syscall=0x11d3 NtGdiDdDDICreatePagingQueue(long)
+@ stub -syscall=0x11d4 NtGdiDdDDICreateProtectedSession(long)
+@ stub -syscall=0x11d5 NtGdiDdDDICreateSwapChain(long)
+@ stdcall -syscall=0x11d6 NtGdiDdDDICreateSynchronizationObject(ptr)
 @ stdcall -syscall NtGdiDdDDICreateSynchronizationObject2(ptr)
-@ stub -syscall NtGdiDdDDIDDisplayEnum
-@ stdcall -syscall NtGdiDdDDIDestroyAllocation(ptr)
-@ stdcall -syscall NtGdiDdDDIDestroyAllocation2(ptr)
-@ stub -syscall NtGdiDdDDIDestroyContext
-@ stdcall -syscall NtGdiDdDDIDestroyDCFromMemory(ptr)
-@ stdcall -syscall NtGdiDdDDIDestroyDevice(ptr)
-@ stub -syscall NtGdiDdDDIDestroyHwContext
-@ stub -syscall NtGdiDdDDIDestroyHwQueue
-@ stdcall -syscall NtGdiDdDDIDestroyKeyedMutex(ptr)
-@ stub -syscall NtGdiDdDDIDestroyOutputDupl
-@ stub -syscall NtGdiDdDDIDestroyOverlay
-@ stub -syscall NtGdiDdDDIDestroyPagingQueue
-@ stub -syscall NtGdiDdDDIDestroyProtectedSession
-@ stdcall -syscall NtGdiDdDDIDestroySynchronizationObject(ptr)
-@ stub -syscall NtGdiDdDDIDispMgrCreate
-@ stub -syscall NtGdiDdDDIDispMgrSourceOperation
-@ stub -syscall NtGdiDdDDIDispMgrTargetOperation
-@ stdcall -syscall NtGdiDdDDIEnumAdapters(ptr)
-@ stdcall -syscall NtGdiDdDDIEnumAdapters2(ptr)
-@ stdcall -syscall NtGdiDdDDIEscape(ptr)
-@ stub -syscall NtGdiDdDDIEvict
-@ stub -syscall NtGdiDdDDIExtractBundleObject
-@ stub -syscall NtGdiDdDDIFlipOverlay
-@ stub -syscall NtGdiDdDDIFlushHeapTransitions
-@ stub -syscall NtGdiDdDDIFreeGpuVirtualAddress
-@ stub -syscall NtGdiDdDDIGetAllocationPriority
-@ stub -syscall NtGdiDdDDIGetCachedHybridQueryValue
-@ stub -syscall NtGdiDdDDIGetContextInProcessSchedulingPriority
-@ stub -syscall NtGdiDdDDIGetContextSchedulingPriority
-@ stub -syscall NtGdiDdDDIGetDWMVerticalBlankEvent
-@ stub -syscall NtGdiDdDDIGetDeviceState
-@ stub -syscall NtGdiDdDDIGetDisplayModeList
-@ stub -syscall NtGdiDdDDIGetMemoryBudgetTarget
-@ stub -syscall NtGdiDdDDIGetMultiPlaneOverlayCaps
-@ stub -syscall NtGdiDdDDIGetMultisampleMethodList
-@ stub -syscall NtGdiDdDDIGetOverlayState
-@ stub -syscall NtGdiDdDDIGetPostCompositionCaps
-@ stub -syscall NtGdiDdDDIGetPresentHistory
-@ stub -syscall NtGdiDdDDIGetPresentQueueEvent
-@ stub -syscall NtGdiDdDDIGetProcessDeviceRemovalSupport
-@ stub -syscall NtGdiDdDDIGetProcessSchedulingPriorityBand
-@ stub -syscall NtGdiDdDDIGetProcessSchedulingPriorityClass
-@ stub -syscall NtGdiDdDDIGetResourcePresentPrivateDriverData
-@ stub -syscall NtGdiDdDDIGetRuntimeData
-@ stub -syscall NtGdiDdDDIGetScanLine
-@ stub -syscall NtGdiDdDDIGetSetSwapChainMetadata
-@ stub -syscall NtGdiDdDDIGetSharedPrimaryHandle
-@ stub -syscall NtGdiDdDDIGetSharedResourceAdapterLuid
-@ stub -syscall NtGdiDdDDIGetSharedResourceAdapterLuidFlipManager
-@ stub -syscall NtGdiDdDDIGetSwapChainSurfacePhysicalAddress
-@ stub -syscall NtGdiDdDDIGetYieldPercentage
-@ stub -syscall NtGdiDdDDIInvalidateActiveVidPn
-@ stub -syscall NtGdiDdDDIInvalidateCache
-@ stub -syscall NtGdiDdDDILock
-@ stub -syscall NtGdiDdDDILock2
-@ stub -syscall NtGdiDdDDIMakeResident
-@ stub -syscall NtGdiDdDDIMapGpuVirtualAddress
-@ stub -syscall NtGdiDdDDIMarkDeviceAsError
-@ stub -syscall NtGdiDdDDINetDispGetNextChunkInfo
-@ stub -syscall NtGdiDdDDINetDispQueryMiracastDisplayDeviceStatus
-@ stub -syscall NtGdiDdDDINetDispQueryMiracastDisplayDeviceSupport
-@ stub -syscall NtGdiDdDDINetDispStartMiracastDisplayDevice
-@ stub -syscall NtGdiDdDDINetDispStopMiracastDisplayDevice
-@ stub -syscall NtGdiDdDDIOfferAllocations
-@ stdcall -syscall NtGdiDdDDIOpenAdapterFromDeviceName(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenAdapterFromHdc(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenAdapterFromLuid(ptr)
-@ stub -syscall NtGdiDdDDIOpenBundleObjectNtHandleFromName
-@ stdcall -syscall NtGdiDdDDIOpenKeyedMutex(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenKeyedMutex2(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenKeyedMutexFromNtHandle(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenNtHandleFromName(ptr)
-@ stub -syscall NtGdiDdDDIOpenProtectedSessionFromNtHandle
-@ stdcall -syscall NtGdiDdDDIOpenResource(ptr)
+@ stub -syscall=0x11d7 NtGdiDdDDIDDisplayEnum(long)
+@ stdcall -syscall=0x11d8 NtGdiDdDDIDestroyAllocation(ptr)
+@ stdcall -syscall=0x11d9 NtGdiDdDDIDestroyAllocation2(ptr)
+@ stub -syscall=0x11da NtGdiDdDDIDestroyContext(long)
+@ stdcall -syscall=0x11db NtGdiDdDDIDestroyDCFromMemory(ptr)
+@ stdcall -syscall=0x11dc NtGdiDdDDIDestroyDevice(ptr)
+@ stub -syscall=0x11dd NtGdiDdDDIDestroyHwContext(long)
+@ stub -syscall=0x11de NtGdiDdDDIDestroyHwQueue(long)
+@ stdcall -syscall=0x11df NtGdiDdDDIDestroyKeyedMutex(ptr)
+@ stub -syscall=0x11e0 NtGdiDdDDIDestroyOutputDupl(long)
+@ stub -syscall=0x11e1 NtGdiDdDDIDestroyOverlay(long)
+@ stub -syscall=0x11e2 NtGdiDdDDIDestroyPagingQueue(long)
+@ stub -syscall=0x11e3 NtGdiDdDDIDestroyProtectedSession(long)
+@ stdcall -syscall=0x11e4 NtGdiDdDDIDestroySynchronizationObject(ptr)
+@ stub -syscall=0x11e5 NtGdiDdDDIDispMgrCreate(long)
+@ stub -syscall=0x11e6 NtGdiDdDDIDispMgrSourceOperation(long)
+@ stub -syscall=0x11e7 NtGdiDdDDIDispMgrTargetOperation(long)
+@ stdcall -syscall=0x11e8 NtGdiDdDDIEnumAdapters(ptr)
+@ stdcall -syscall=0x11e9 NtGdiDdDDIEnumAdapters2(ptr)
+@ stdcall -syscall=0x11ea NtGdiDdDDIEscape(ptr)
+@ stub -syscall=0x11eb NtGdiDdDDIEvict(long)
+@ stub -syscall=0x11ec NtGdiDdDDIExtractBundleObject(long)
+@ stub -syscall=0x11ed NtGdiDdDDIFlipOverlay(long)
+@ stub -syscall=0x11ee NtGdiDdDDIFlushHeapTransitions(long)
+@ stub -syscall=0x11ef NtGdiDdDDIFreeGpuVirtualAddress(long)
+@ stub -syscall=0x11f0 NtGdiDdDDIGetAllocationPriority(long)
+@ stub -syscall=0x11f1 NtGdiDdDDIGetCachedHybridQueryValue(long)
+@ stub -syscall=0x11f2 NtGdiDdDDIGetContextInProcessSchedulingPriority(long)
+@ stub -syscall=0x11f3 NtGdiDdDDIGetContextSchedulingPriority(long)
+@ stub -syscall=0x11f4 NtGdiDdDDIGetDWMVerticalBlankEvent(long)
+@ stub -syscall=0x11f5 NtGdiDdDDIGetDeviceState(long)
+@ stub -syscall=0x11f6 NtGdiDdDDIGetDisplayModeList(long)
+@ stub -syscall=0x11f7 NtGdiDdDDIGetMemoryBudgetTarget(long)
+@ stub -syscall=0x11f8 NtGdiDdDDIGetMultiPlaneOverlayCaps(long)
+@ stub -syscall=0x11f9 NtGdiDdDDIGetMultisampleMethodList(long)
+@ stub -syscall=0x11fa NtGdiDdDDIGetOverlayState(long)
+@ stub -syscall=0x11fb NtGdiDdDDIGetPostCompositionCaps(long)
+@ stub -syscall=0x11fc NtGdiDdDDIGetPresentHistory(long)
+@ stub -syscall=0x11fd NtGdiDdDDIGetPresentQueueEvent(long long)
+@ stub -syscall=0x11fe NtGdiDdDDIGetProcessDeviceRemovalSupport(long)
+@ stub -syscall=0x11ff NtGdiDdDDIGetProcessSchedulingPriorityBand(long)
+@ stub -syscall=0x1200 NtGdiDdDDIGetProcessSchedulingPriorityClass(long long)
+@ stub -syscall=0x1201 NtGdiDdDDIGetResourcePresentPrivateDriverData(long)
+@ stub -syscall=0x1202 NtGdiDdDDIGetRuntimeData(long)
+@ stub -syscall=0x1203 NtGdiDdDDIGetScanLine(long)
+@ stub -syscall=0x1204 NtGdiDdDDIGetSetSwapChainMetadata(long)
+@ stub -syscall=0x1205 NtGdiDdDDIGetSharedPrimaryHandle(long)
+@ stub -syscall=0x1206 NtGdiDdDDIGetSharedResourceAdapterLuid(long)
+@ stub -syscall=0x1207 NtGdiDdDDIGetSharedResourceAdapterLuidFlipManager(long)
+@ stub -syscall=0x1208 NtGdiDdDDIGetSwapChainSurfacePhysicalAddress(long)
+@ stub -syscall=0x1209 NtGdiDdDDIGetYieldPercentage(long)
+@ stub -syscall=0x120a NtGdiDdDDIInvalidateActiveVidPn(long)
+@ stub -syscall=0x120b NtGdiDdDDIInvalidateCache(long)
+@ stub -syscall=0x120c NtGdiDdDDILock(long)
+@ stub -syscall=0x120d NtGdiDdDDILock2(long)
+@ stub -syscall=0x120e NtGdiDdDDIMakeResident(long)
+@ stub -syscall=0x120f NtGdiDdDDIMapGpuVirtualAddress(long)
+@ stub -syscall=0x1210 NtGdiDdDDIMarkDeviceAsError(long)
+@ stub -syscall=0x1211 NtGdiDdDDINetDispGetNextChunkInfo(long long long long long long long)
+@ stub -syscall=0x1212 NtGdiDdDDINetDispQueryMiracastDisplayDeviceStatus(long long)
+@ stub -syscall=0x1213 NtGdiDdDDINetDispQueryMiracastDisplayDeviceSupport(long)
+@ stub -syscall=0x1214 NtGdiDdDDINetDispStartMiracastDisplayDevice(long)
+@ stub -syscall=0x1215 NtGdiDdDDINetDispStopMiracastDisplayDevice(long long)
+@ stub -syscall=0x1216 NtGdiDdDDIOfferAllocations(long)
+@ stdcall -syscall=0x1217 NtGdiDdDDIOpenAdapterFromDeviceName(ptr)
+@ stdcall -syscall=0x1218 NtGdiDdDDIOpenAdapterFromHdc(ptr)
+@ stdcall -syscall=0x1219 NtGdiDdDDIOpenAdapterFromLuid(ptr)
+@ stub -syscall=0x121a NtGdiDdDDIOpenBundleObjectNtHandleFromName(long)
+@ stdcall -syscall=0x121b NtGdiDdDDIOpenKeyedMutex(ptr)
+@ stdcall -syscall=0x121c NtGdiDdDDIOpenKeyedMutex2(ptr)
+@ stdcall -syscall=0x121d NtGdiDdDDIOpenKeyedMutexFromNtHandle(ptr)
+@ stdcall -syscall=0x121e NtGdiDdDDIOpenNtHandleFromName(ptr)
+@ stub -syscall=0x121f NtGdiDdDDIOpenProtectedSessionFromNtHandle(long)
+@ stdcall -syscall=0x1220 NtGdiDdDDIOpenResource(ptr)
 @ stdcall -syscall NtGdiDdDDIOpenResource2(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenResourceFromNtHandle(ptr)
-@ stub -syscall NtGdiDdDDIOpenSwapChain
-@ stdcall -syscall NtGdiDdDDIOpenSyncObjectFromNtHandle(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenSyncObjectFromNtHandle2(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenSyncObjectNtHandleFromName(ptr)
-@ stdcall -syscall NtGdiDdDDIOpenSynchronizationObject(ptr)
-@ stub -syscall NtGdiDdDDIOutputDuplGetFrameInfo
-@ stub -syscall NtGdiDdDDIOutputDuplGetMetaData
-@ stub -syscall NtGdiDdDDIOutputDuplGetPointerShapeData
-@ stub -syscall NtGdiDdDDIOutputDuplPresent
-@ stub -syscall NtGdiDdDDIOutputDuplReleaseFrame
-@ stub -syscall NtGdiDdDDIPollDisplayChildren
-@ stub -syscall NtGdiDdDDIPresent
-@ stub -syscall NtGdiDdDDIPresentMultiPlaneOverlay
-@ stub -syscall NtGdiDdDDIPresentMultiPlaneOverlay2
-@ stub -syscall NtGdiDdDDIPresentMultiPlaneOverlay3
-@ stub -syscall NtGdiDdDDIPresentRedirected
-@ stdcall -syscall NtGdiDdDDIQueryAdapterInfo(ptr)
-@ stub -syscall NtGdiDdDDIQueryAllocationResidency
-@ stub -syscall NtGdiDdDDIQueryClockCalibration
-@ stub -syscall NtGdiDdDDIQueryFSEBlock
-@ stub -syscall NtGdiDdDDIQueryProcessOfferInfo
-@ stub -syscall NtGdiDdDDIQueryProtectedSessionInfoFromNtHandle
-@ stub -syscall NtGdiDdDDIQueryProtectedSessionStatus
-@ stub -syscall NtGdiDdDDIQueryRemoteVidPnSourceFromGdiDisplayName
-@ stdcall -syscall NtGdiDdDDIQueryResourceInfo(ptr)
-@ stdcall -syscall NtGdiDdDDIQueryResourceInfoFromNtHandle(ptr)
-@ stdcall -syscall NtGdiDdDDIQueryStatistics(ptr)
-@ stub -syscall NtGdiDdDDIQueryVidPnExclusiveOwnership
-@ stdcall -syscall NtGdiDdDDIQueryVideoMemoryInfo(ptr)
-@ stub -syscall NtGdiDdDDIReclaimAllocations
-@ stub -syscall NtGdiDdDDIReclaimAllocations2
-@ stdcall -syscall NtGdiDdDDIReleaseKeyedMutex(ptr)
-@ stdcall -syscall NtGdiDdDDIReleaseKeyedMutex2(ptr)
-@ stub -syscall NtGdiDdDDIReleaseProcessVidPnSourceOwners
-@ stub -syscall NtGdiDdDDIReleaseSwapChain
-@ stub -syscall NtGdiDdDDIRemoveSurfaceFromSwapChain
-@ stub -syscall NtGdiDdDDIRender
-@ stub -syscall NtGdiDdDDIReserveGpuVirtualAddress
-@ stub -syscall NtGdiDdDDISetAllocationPriority
-@ stub -syscall NtGdiDdDDISetContextInProcessSchedulingPriority
-@ stub -syscall NtGdiDdDDISetContextSchedulingPriority
-@ stub -syscall NtGdiDdDDISetDisplayMode
-@ stub -syscall NtGdiDdDDISetDodIndirectSwapchain
-@ stub -syscall NtGdiDdDDISetFSEBlock
-@ stub -syscall NtGdiDdDDISetGammaRamp
-@ stub -syscall NtGdiDdDDISetHwProtectionTeardownRecovery
-@ stub -syscall NtGdiDdDDISetMemoryBudgetTarget
-@ stub -syscall NtGdiDdDDISetMonitorColorSpaceTransform
-@ stub -syscall NtGdiDdDDISetProcessDeviceRemovalSupport
-@ stub -syscall NtGdiDdDDISetProcessSchedulingPriorityBand
-@ stub -syscall NtGdiDdDDISetProcessSchedulingPriorityClass
-@ stdcall -syscall NtGdiDdDDISetQueuedLimit(ptr)
-@ stub -syscall NtGdiDdDDISetStablePowerState
-@ stub -syscall NtGdiDdDDISetStereoEnabled
-@ stub -syscall NtGdiDdDDISetSyncRefreshCountWaitTarget
-@ stub -syscall NtGdiDdDDISetVidPnSourceHwProtection
-@ stdcall -syscall NtGdiDdDDISetVidPnSourceOwner(ptr)
-@ stub -syscall NtGdiDdDDISetYieldPercentage
-@ stdcall -syscall NtGdiDdDDIShareObjects(long ptr ptr long ptr)
-@ stub -syscall NtGdiDdDDISharedPrimaryLockNotification
-@ stub -syscall NtGdiDdDDISharedPrimaryUnLockNotification
-@ stub -syscall NtGdiDdDDISignalSynchronizationObject
-@ stdcall -syscall NtGdiDdDDISignalSynchronizationObjectFromCpu(ptr)
-@ stub -syscall NtGdiDdDDISignalSynchronizationObjectFromGpu
-@ stub -syscall NtGdiDdDDISignalSynchronizationObjectFromGpu2
-@ stub -syscall NtGdiDdDDISubmitCommand
-@ stub -syscall NtGdiDdDDISubmitCommandToHwQueue
-@ stub -syscall NtGdiDdDDISubmitSignalSyncObjectsToHwQueue
-@ stub -syscall NtGdiDdDDISubmitWaitForSyncObjectsToHwQueue
-@ stub -syscall NtGdiDdDDITrimProcessCommitment
-@ stub -syscall NtGdiDdDDIUnOrderedPresentSwapChain
-@ stub -syscall NtGdiDdDDIUnlock
-@ stub -syscall NtGdiDdDDIUnlock2
-@ stub -syscall NtGdiDdDDIUpdateAllocationProperty
-@ stub -syscall NtGdiDdDDIUpdateGpuVirtualAddress
-@ stub -syscall NtGdiDdDDIUpdateOverlay
-@ stub -syscall NtGdiDdDDIWaitForIdle
-@ stub -syscall NtGdiDdDDIWaitForSynchronizationObject
-@ stdcall -syscall NtGdiDdDDIWaitForSynchronizationObjectFromCpu(ptr)
-@ stub -syscall NtGdiDdDDIWaitForSynchronizationObjectFromGpu
-@ stub -syscall NtGdiDdDDIWaitForVerticalBlankEvent
-@ stub -syscall NtGdiDdDDIWaitForVerticalBlankEvent2
-@ stub -syscall NtGdiDdDestroyFullscreenSprite
-@ stub -syscall NtGdiDdNotifyFullscreenSpriteUpdate
-@ stub -syscall NtGdiDdQueryVisRgnUniqueness
-@ stdcall -syscall NtGdiDeleteClientObj(long)
-@ stub -syscall NtGdiDeleteColorSpace
-@ stub -syscall NtGdiDeleteColorTransform
-@ stdcall -syscall NtGdiDeleteObjectApp(long )
-@ stdcall -syscall NtGdiDescribePixelFormat(long long long ptr)
-@ stub -syscall NtGdiDestroyOPMProtectedOutput
-@ stub -syscall NtGdiDestroyPhysicalMonitor
-@ stub -syscall NtGdiDisableUMPDSandboxing
-@ stub -syscall NtGdiDoBanding
-@ stdcall -syscall NtGdiDoPalette(long long long ptr long long)
-@ stub -syscall NtGdiDrawEscape
-@ stdcall -syscall NtGdiDrawStream(long long ptr)
-@ stub -syscall NtGdiDwmCreatedBitmapRemotingOutput
-@ stdcall -syscall NtGdiEllipse(long long long long long)
-@ stub -syscall NtGdiEnableEudc
-@ stdcall -syscall NtGdiEndDoc(long)
-@ stub -syscall NtGdiEndGdiRendering
-@ stdcall -syscall NtGdiEndPage(long)
-@ stdcall -syscall NtGdiEndPath(long)
-@ stub -syscall NtGdiEngAlphaBlend
-@ stub -syscall NtGdiEngAssociateSurface
-@ stub -syscall NtGdiEngBitBlt
-@ stub -syscall NtGdiEngCheckAbort
-@ stub -syscall NtGdiEngComputeGlyphSet
-@ stub -syscall NtGdiEngCopyBits
-@ stub -syscall NtGdiEngCreateBitmap
-@ stub -syscall NtGdiEngCreateClip
-@ stub -syscall NtGdiEngCreateDeviceBitmap
-@ stub -syscall NtGdiEngCreateDeviceSurface
-@ stub -syscall NtGdiEngCreatePalette
-@ stub -syscall NtGdiEngDeleteClip
-@ stub -syscall NtGdiEngDeletePalette
-@ stub -syscall NtGdiEngDeletePath
-@ stub -syscall NtGdiEngDeleteSurface
-@ stub -syscall NtGdiEngEraseSurface
-@ stub -syscall NtGdiEngFillPath
-@ stub -syscall NtGdiEngGradientFill
-@ stub -syscall NtGdiEngLineTo
-@ stub -syscall NtGdiEngLockSurface
-@ stub -syscall NtGdiEngMarkBandingSurface
-@ stub -syscall NtGdiEngPaint
-@ stub -syscall NtGdiEngPlgBlt
-@ stub -syscall NtGdiEngStretchBlt
-@ stub -syscall NtGdiEngStretchBltROP
-@ stub -syscall NtGdiEngStrokeAndFillPath
-@ stub -syscall NtGdiEngStrokePath
-@ stub -syscall NtGdiEngTextOut
-@ stub -syscall NtGdiEngTransparentBlt
-@ stub -syscall NtGdiEngUnlockSurface
-@ stub -syscall NtGdiEnsureDpiDepDefaultGuiFontForPlateau
-@ stdcall -syscall NtGdiEnumFonts(long long long long wstr long ptr ptr)
-@ stub -syscall NtGdiEnumObjects
-@ stdcall -syscall NtGdiEqualRgn(long long)
-@ stub -syscall NtGdiEudcLoadUnloadLink
-@ stdcall -syscall NtGdiExcludeClipRect(long long long long long)
-@ stdcall -syscall NtGdiExtCreatePen(long long long long long long long ptr long long long)
-@ stdcall -syscall NtGdiExtCreateRegion(ptr long ptr)
-@ stdcall -syscall NtGdiExtEscape(long wstr long long long ptr long ptr)
-@ stdcall -syscall NtGdiExtFloodFill(long long long long long)
-@ stdcall -syscall NtGdiExtGetObjectW(long long ptr)
-@ stdcall -syscall NtGdiExtSelectClipRgn(long long long)
-@ stdcall -syscall NtGdiExtTextOutW(long long long long ptr ptr long ptr long)
-@ stub -syscall NtGdiFONTOBJ_cGetAllGlyphHandles
-@ stub -syscall NtGdiFONTOBJ_cGetGlyphs
-@ stub -syscall NtGdiFONTOBJ_pQueryGlyphAttrs
-@ stub -syscall NtGdiFONTOBJ_pfdg
-@ stub -syscall NtGdiFONTOBJ_pifi
-@ stub -syscall NtGdiFONTOBJ_pvTrueTypeFontFile
-@ stub -syscall NtGdiFONTOBJ_pxoGetXform
-@ stub -syscall NtGdiFONTOBJ_vGetInfo
-@ stdcall -syscall NtGdiFillPath(long)
-@ stdcall -syscall NtGdiFillRgn(long long long)
-@ stdcall -syscall NtGdiFlattenPath(long)
-@ stdcall -syscall NtGdiFlush()
-@ stdcall -syscall NtGdiFontIsLinked(long)
-@ stub -syscall NtGdiForceUFIMapping
-@ stdcall -syscall NtGdiFrameRgn(long long long long long)
-@ stub -syscall NtGdiFullscreenControl
-@ stdcall -syscall NtGdiGetAndSetDCDword(long long long ptr)
-@ stdcall -syscall NtGdiGetAppClipBox(long ptr)
+@ stdcall -syscall=0x1221 NtGdiDdDDIOpenResourceFromNtHandle(ptr)
+@ stub -syscall=0x1222 NtGdiDdDDIOpenSwapChain(long)
+@ stdcall -syscall=0x1223 NtGdiDdDDIOpenSyncObjectFromNtHandle(ptr)
+@ stdcall -syscall=0x1224 NtGdiDdDDIOpenSyncObjectFromNtHandle2(ptr)
+@ stdcall -syscall=0x1225 NtGdiDdDDIOpenSyncObjectNtHandleFromName(ptr)
+@ stdcall -syscall=0x1226 NtGdiDdDDIOpenSynchronizationObject(ptr)
+@ stub -syscall=0x1227 NtGdiDdDDIOutputDuplGetFrameInfo(long)
+@ stub -syscall=0x1228 NtGdiDdDDIOutputDuplGetMetaData(long)
+@ stub -syscall=0x1229 NtGdiDdDDIOutputDuplGetPointerShapeData(long)
+@ stub -syscall=0x122a NtGdiDdDDIOutputDuplPresent(long)
+@ stub -syscall=0x122b NtGdiDdDDIOutputDuplReleaseFrame(long)
+@ stub -syscall=0x122c NtGdiDdDDIPollDisplayChildren(long)
+@ stub -syscall=0x122d NtGdiDdDDIPresent(long)
+@ stub -syscall=0x122e NtGdiDdDDIPresentMultiPlaneOverlay(long)
+@ stub -syscall=0x122f NtGdiDdDDIPresentMultiPlaneOverlay2(long)
+@ stub -syscall=0x1230 NtGdiDdDDIPresentMultiPlaneOverlay3(long)
+@ stub -syscall=0x1231 NtGdiDdDDIPresentRedirected(long)
+@ stdcall -syscall=0x1232 NtGdiDdDDIQueryAdapterInfo(ptr)
+@ stub -syscall=0x1233 NtGdiDdDDIQueryAllocationResidency(long)
+@ stub -syscall=0x1234 NtGdiDdDDIQueryClockCalibration(long)
+@ stub -syscall=0x1235 NtGdiDdDDIQueryFSEBlock(long)
+@ stub -syscall=0x1236 NtGdiDdDDIQueryProcessOfferInfo(long)
+@ stub -syscall=0x1237 NtGdiDdDDIQueryProtectedSessionInfoFromNtHandle(long)
+@ stub -syscall=0x1238 NtGdiDdDDIQueryProtectedSessionStatus(long)
+@ stub -syscall=0x1239 NtGdiDdDDIQueryRemoteVidPnSourceFromGdiDisplayName(long)
+@ stdcall -syscall=0x123a NtGdiDdDDIQueryResourceInfo(ptr)
+@ stdcall -syscall=0x123b NtGdiDdDDIQueryResourceInfoFromNtHandle(ptr)
+@ stdcall -syscall=0x123c NtGdiDdDDIQueryStatistics(ptr)
+@ stub -syscall=0x123d NtGdiDdDDIQueryVidPnExclusiveOwnership(long)
+@ stdcall -syscall=0x123e NtGdiDdDDIQueryVideoMemoryInfo(ptr)
+@ stub -syscall=0x123f NtGdiDdDDIReclaimAllocations(long)
+@ stub -syscall=0x1240 NtGdiDdDDIReclaimAllocations2(long)
+@ stdcall -syscall=0x1241 NtGdiDdDDIReleaseKeyedMutex(ptr)
+@ stdcall -syscall=0x1242 NtGdiDdDDIReleaseKeyedMutex2(ptr)
+@ stub -syscall=0x1243 NtGdiDdDDIReleaseProcessVidPnSourceOwners(long)
+@ stub -syscall=0x1244 NtGdiDdDDIReleaseSwapChain(long)
+@ stub -syscall=0x1245 NtGdiDdDDIRemoveSurfaceFromSwapChain(long)
+@ stub -syscall=0x1246 NtGdiDdDDIRender(long)
+@ stub -syscall=0x1247 NtGdiDdDDIReserveGpuVirtualAddress(long)
+@ stub -syscall=0x1248 NtGdiDdDDISetAllocationPriority(long)
+@ stub -syscall=0x1249 NtGdiDdDDISetContextInProcessSchedulingPriority(long)
+@ stub -syscall=0x124a NtGdiDdDDISetContextSchedulingPriority(long)
+@ stub -syscall=0x124b NtGdiDdDDISetDisplayMode(long)
+@ stub -syscall=0x124c NtGdiDdDDISetDodIndirectSwapchain(long)
+@ stub -syscall=0x124d NtGdiDdDDISetFSEBlock(long)
+@ stub -syscall=0x124e NtGdiDdDDISetGammaRamp(long)
+@ stub -syscall=0x124f NtGdiDdDDISetHwProtectionTeardownRecovery(long)
+@ stub -syscall=0x1250 NtGdiDdDDISetMemoryBudgetTarget(long)
+@ stub -syscall=0x1251 NtGdiDdDDISetMonitorColorSpaceTransform(long)
+@ stub -syscall=0x1252 NtGdiDdDDISetProcessDeviceRemovalSupport(long)
+@ stub -syscall=0x1253 NtGdiDdDDISetProcessSchedulingPriorityBand(long)
+@ stub -syscall=0x1254 NtGdiDdDDISetProcessSchedulingPriorityClass(long long)
+@ stdcall -syscall=0x1255 NtGdiDdDDISetQueuedLimit(ptr)
+@ stub -syscall=0x1256 NtGdiDdDDISetStablePowerState(long)
+@ stub -syscall=0x1257 NtGdiDdDDISetStereoEnabled(long)
+@ stub -syscall=0x1258 NtGdiDdDDISetSyncRefreshCountWaitTarget(long)
+@ stub -syscall=0x1259 NtGdiDdDDISetVidPnSourceHwProtection(long)
+@ stdcall -syscall=0x125a NtGdiDdDDISetVidPnSourceOwner(ptr)
+@ stub -syscall=0x125b NtGdiDdDDISetYieldPercentage(long)
+@ stdcall -syscall=0x125c NtGdiDdDDIShareObjects(long ptr ptr long ptr)
+@ stub -syscall=0x125d NtGdiDdDDISharedPrimaryLockNotification(long)
+@ stub -syscall=0x125e NtGdiDdDDISharedPrimaryUnLockNotification(long)
+@ stub -syscall=0x125f NtGdiDdDDISignalSynchronizationObject(long)
+@ stdcall -syscall=0x1260 NtGdiDdDDISignalSynchronizationObjectFromCpu(ptr)
+@ stub -syscall=0x1261 NtGdiDdDDISignalSynchronizationObjectFromGpu(long)
+@ stub -syscall=0x1262 NtGdiDdDDISignalSynchronizationObjectFromGpu2(long)
+@ stub -syscall=0x1263 NtGdiDdDDISubmitCommand(long)
+@ stub -syscall=0x1264 NtGdiDdDDISubmitCommandToHwQueue(long)
+@ stub -syscall=0x1265 NtGdiDdDDISubmitSignalSyncObjectsToHwQueue(long)
+@ stub -syscall=0x1266 NtGdiDdDDISubmitWaitForSyncObjectsToHwQueue(long)
+@ stub -syscall=0x1267 NtGdiDdDDITrimProcessCommitment(long)
+@ stub -syscall=0x1268 NtGdiDdDDIUnOrderedPresentSwapChain(long)
+@ stub -syscall=0x1269 NtGdiDdDDIUnlock(long)
+@ stub -syscall=0x126a NtGdiDdDDIUnlock2(long)
+@ stub -syscall=0x126b NtGdiDdDDIUpdateAllocationProperty(long)
+@ stub -syscall=0x126c NtGdiDdDDIUpdateGpuVirtualAddress(long)
+@ stub -syscall=0x126d NtGdiDdDDIUpdateOverlay(long)
+@ stub -syscall=0x126e NtGdiDdDDIWaitForIdle(long)
+@ stub -syscall=0x126f NtGdiDdDDIWaitForSynchronizationObject(long)
+@ stdcall -syscall=0x1270 NtGdiDdDDIWaitForSynchronizationObjectFromCpu(ptr)
+@ stub -syscall=0x1271 NtGdiDdDDIWaitForSynchronizationObjectFromGpu(long)
+@ stub -syscall=0x1272 NtGdiDdDDIWaitForVerticalBlankEvent(long)
+@ stub -syscall=0x1273 NtGdiDdDDIWaitForVerticalBlankEvent2(long)
+@ stub -syscall=0x1274 NtGdiDdDestroyFullscreenSprite(long long)
+@ stub -syscall=0x1275 NtGdiDdNotifyFullscreenSpriteUpdate(long long)
+@ stub -syscall=0x1276 NtGdiDdQueryVisRgnUniqueness()
+@ stdcall -syscall=0x107f NtGdiDeleteClientObj(long)
+@ stub -syscall=0x1108 NtGdiDeleteColorSpace(long)
+@ stub -syscall=0x1277 NtGdiDeleteColorTransform(long long)
+@ stdcall -syscall=0x1020 NtGdiDeleteObjectApp(long )
+@ stdcall -syscall=0x1278 NtGdiDescribePixelFormat(long long long ptr)
+@ stub -syscall=0x1279 NtGdiDestroyOPMProtectedOutput(long)
+@ stub -syscall=0x127a NtGdiDestroyPhysicalMonitor(long)
+@ stub -syscall=0x127b NtGdiDisableUMPDSandboxing()
+@ stub -syscall=0x127c NtGdiDoBanding(long long long long)
+@ stdcall -syscall=0x1042 NtGdiDoPalette(long long long ptr long long)
+@ stub -syscall=0x127d NtGdiDrawEscape(long long long long)
+@ stdcall -syscall=0x105c NtGdiDrawStream(long long ptr)
+@ stub -syscall=0x127e NtGdiDwmCreatedBitmapRemotingOutput()
+@ stdcall -syscall=0x127f NtGdiEllipse(long long long long long)
+@ stub -syscall=0x1280 NtGdiEnableEudc(long)
+@ stdcall -syscall=0x1281 NtGdiEndDoc(long)
+@ stub -syscall=0x1282 NtGdiEndGdiRendering(long long long long)
+@ stdcall -syscall=0x1283 NtGdiEndPage(long)
+@ stdcall -syscall=0x10f6 NtGdiEndPath(long)
+@ stub -syscall=0x1284 NtGdiEngAlphaBlend(long long long long long long long)
+@ stub -syscall=0x1285 NtGdiEngAssociateSurface(long long long)
+@ stub -syscall=0x1286 NtGdiEngBitBlt(long long long long long long long long long long long)
+@ stub -syscall=0x1287 NtGdiEngCheckAbort(long)
+@ stub -syscall=0x1288 NtGdiEngComputeGlyphSet(long long long)
+@ stub -syscall=0x1289 NtGdiEngCopyBits(long long long long long long)
+@ stub -syscall=0x128a NtGdiEngCreateBitmap(long long long long long long)
+@ stub -syscall=0x128b NtGdiEngCreateClip()
+@ stub -syscall=0x128c NtGdiEngCreateDeviceBitmap(long long long long)
+@ stub -syscall=0x128d NtGdiEngCreateDeviceSurface(long long long long)
+@ stub -syscall=0x128e NtGdiEngCreatePalette(long long long long long long)
+@ stub -syscall=0x128f NtGdiEngDeleteClip(long)
+@ stub -syscall=0x1290 NtGdiEngDeletePalette(long)
+@ stub -syscall=0x1291 NtGdiEngDeletePath(long)
+@ stub -syscall=0x1292 NtGdiEngDeleteSurface(long)
+@ stub -syscall=0x1293 NtGdiEngEraseSurface(long long long)
+@ stub -syscall=0x1294 NtGdiEngFillPath(long long long long long long long)
+@ stub -syscall=0x1295 NtGdiEngGradientFill(long long long long long long long long long long)
+@ stub -syscall=0x1296 NtGdiEngLineTo(long long long long long long long long long)
+@ stub -syscall=0x1297 NtGdiEngLockSurface(long)
+@ stub -syscall=0x1298 NtGdiEngMarkBandingSurface(long)
+@ stub -syscall=0x1299 NtGdiEngPaint(long long long long long)
+@ stub -syscall=0x129a NtGdiEngPlgBlt(long long long long long long long long long long long)
+@ stub -syscall=0x129b NtGdiEngStretchBlt(long long long long long long long long long long long)
+@ stub -syscall=0x129c NtGdiEngStretchBltROP(long long long long long long long long long long long long long)
+@ stub -syscall=0x129d NtGdiEngStrokeAndFillPath(long long long long long long long long long long)
+@ stub -syscall=0x129e NtGdiEngStrokePath(long long long long long long long long)
+@ stub -syscall=0x129f NtGdiEngTextOut(long long long long long long long long long long)
+@ stub -syscall=0x12a0 NtGdiEngTransparentBlt(long long long long long long long long)
+@ stub -syscall=0x12a1 NtGdiEngUnlockSurface(long)
+@ stub -syscall=0x12a2 NtGdiEnsureDpiDepDefaultGuiFontForPlateau(long)
+@ stdcall -syscall=0x12a3 NtGdiEnumFonts(long long long long wstr long ptr ptr)
+@ stub -syscall=0x12a4 NtGdiEnumObjects(long long long long)
+@ stdcall -syscall=0x10fc NtGdiEqualRgn(long long)
+@ stub -syscall=0x12a5 NtGdiEudcLoadUnloadLink(long long long long long long long)
+@ stdcall -syscall=0x1091 NtGdiExcludeClipRect(long long long long long)
+@ stdcall -syscall=0x109d NtGdiExtCreatePen(long long long long long long long ptr long long long)
+@ stdcall -syscall=0x1082 NtGdiExtCreateRegion(ptr long ptr)
+@ stdcall -syscall=0x1101 NtGdiExtEscape(long wstr long long long ptr long ptr)
+@ stdcall -syscall=0x12a6 NtGdiExtFloodFill(long long long long long)
+@ stdcall -syscall=0x104d NtGdiExtGetObjectW(long long ptr)
+@ stdcall -syscall=0x1029 NtGdiExtSelectClipRgn(long long long)
+@ stdcall -syscall=0x1033 NtGdiExtTextOutW(long long long long ptr ptr long ptr long)
+@ stub -syscall=0x12a7 NtGdiFONTOBJ_cGetAllGlyphHandles(long long)
+@ stub -syscall=0x12a8 NtGdiFONTOBJ_cGetGlyphs(long long long long long)
+@ stub -syscall=0x12a9 NtGdiFONTOBJ_pQueryGlyphAttrs(long long)
+@ stub -syscall=0x12aa NtGdiFONTOBJ_pfdg(long)
+@ stub -syscall=0x12ab NtGdiFONTOBJ_pifi(long)
+@ stub -syscall=0x12ac NtGdiFONTOBJ_pvTrueTypeFontFile(long long)
+@ stub -syscall=0x12ad NtGdiFONTOBJ_pxoGetXform(long)
+@ stub -syscall=0x12ae NtGdiFONTOBJ_vGetInfo(long long long)
+@ stdcall -syscall=0x10f7 NtGdiFillPath(long)
+@ stdcall -syscall=0x10c1 NtGdiFillRgn(long long long)
+@ stdcall -syscall=0x12af NtGdiFlattenPath(long)
+@ stdcall -syscall=0x1010 NtGdiFlush()
+@ stdcall -syscall=0x12b0 NtGdiFontIsLinked(long)
+@ stub -syscall=0x12b1 NtGdiForceUFIMapping(long long)
+@ stdcall -syscall=0x12b2 NtGdiFrameRgn(long long long long long)
+@ stub -syscall=0x12b3 NtGdiFullscreenControl(long long long long long)
+@ stdcall -syscall=0x1061 NtGdiGetAndSetDCDword(long long long ptr)
+@ stdcall -syscall=0x103e NtGdiGetAppClipBox(long ptr)
 @ stub -syscall NtGdiGetAppliedDeviceGammaRamp
-@ stdcall -syscall NtGdiGetBitmapBits(long long ptr)
-@ stdcall -syscall NtGdiGetBitmapDimension(long ptr)
-@ stub -syscall NtGdiGetBitmapDpiScaleValue
-@ stdcall -syscall NtGdiGetBoundsRect(long ptr long)
-@ stub -syscall NtGdiGetCOPPCompatibleOPMInformation
-@ stub -syscall NtGdiGetCertificate
-@ stub -syscall NtGdiGetCertificateByHandle
-@ stub -syscall NtGdiGetCertificateSize
-@ stub -syscall NtGdiGetCertificateSizeByHandle
-@ stdcall -syscall NtGdiGetCharABCWidthsW(long long long ptr long ptr)
-@ stub -syscall NtGdiGetCharSet
-@ stdcall -syscall NtGdiGetCharWidthInfo(long ptr)
-@ stdcall -syscall NtGdiGetCharWidthW(long long long ptr long ptr)
-@ stub -syscall NtGdiGetCharacterPlacementW
-@ stdcall -syscall NtGdiGetColorAdjustment(long ptr)
-@ stub -syscall NtGdiGetColorSpaceforBitmap
-@ stub -syscall NtGdiGetCurrentDpiInfo
-@ stub -syscall NtGdiGetDCDpiScaleValue
-@ stdcall -syscall NtGdiGetDCDword(long long ptr)
-@ stdcall -syscall NtGdiGetDCObject(long long)
-@ stdcall -syscall NtGdiGetDCPoint(long long ptr)
-@ stub -syscall NtGdiGetDCforBitmap
-@ stdcall -syscall NtGdiGetDIBitsInternal(long long long long ptr ptr long long long)
-@ stdcall -syscall NtGdiGetDeviceCaps(long long)
-@ stub -syscall NtGdiGetDeviceCapsAll
+@ stdcall -syscall=0x10cb NtGdiGetBitmapBits(long long ptr)
+@ stdcall -syscall=0x10e8 NtGdiGetBitmapDimension(long ptr)
+@ stub -syscall=0x12b4 NtGdiGetBitmapDpiScaleValue(long)
+@ stdcall -syscall=0x12b5 NtGdiGetBoundsRect(long ptr long)
+@ stub -syscall=0x12b6 NtGdiGetCOPPCompatibleOPMInformation(long long long)
+@ stub -syscall=0x12b7 NtGdiGetCertificate(long long long long)
+@ stub -syscall=0x12b8 NtGdiGetCertificateByHandle(long long long long)
+@ stub -syscall=0x12b9 NtGdiGetCertificateSize(long long long)
+@ stub -syscall=0x12ba NtGdiGetCertificateSizeByHandle(long long long)
+@ stdcall -syscall=0x12bb NtGdiGetCharABCWidthsW(long long long ptr long ptr)
+@ stub -syscall=0x1007 NtGdiGetCharSet(long)
+@ stdcall -syscall=0x10ba NtGdiGetCharWidthInfo(long ptr)
+@ stdcall -syscall=0x10b5 NtGdiGetCharWidthW(long long long ptr long ptr)
+@ stub -syscall=0x12bc NtGdiGetCharacterPlacementW(long long long long long long)
+@ stdcall -syscall=0x12bd NtGdiGetColorAdjustment(long ptr)
+@ stub -syscall=0x12be NtGdiGetColorSpaceforBitmap(long)
+@ stub -syscall=0x12bf NtGdiGetCurrentDpiInfo(long long)
+@ stub -syscall=0x12c0 NtGdiGetDCDpiScaleValue(long)
+@ stdcall -syscall=0x103a NtGdiGetDCDword(long long ptr)
+@ stdcall -syscall=0x1030 NtGdiGetDCObject(long long)
+@ stdcall -syscall=0x106c NtGdiGetDCPoint(long long ptr)
+@ stub -syscall=0x1093 NtGdiGetDCforBitmap(long)
+@ stdcall -syscall=0x107d NtGdiGetDIBitsInternal(long long long long ptr ptr long long long)
+@ stdcall -syscall=0x12c1 NtGdiGetDeviceCaps(long long)
+@ stub -syscall=0x12c2 NtGdiGetDeviceCapsAll(long long)
 @ stdcall -syscall NtGdiGetDeviceGammaRamp(long ptr)
-@ stub -syscall NtGdiGetDeviceWidth
-@ stub -syscall NtGdiGetDhpdev
-@ stub -syscall NtGdiGetETM
-@ stub -syscall NtGdiGetEmbUFI
-@ stub -syscall NtGdiGetEmbedFonts
-@ stub -syscall NtGdiGetEntry
-@ stub -syscall NtGdiGetEudcTimeStampEx
-@ stdcall -syscall NtGdiGetFontData(long long long ptr long)
-@ stdcall -syscall NtGdiGetFontFileData(long long ptr ptr long)
-@ stdcall -syscall NtGdiGetFontFileInfo(long long ptr long ptr)
-@ stub -syscall NtGdiGetFontResourceInfoInternalW
-@ stdcall -syscall NtGdiGetFontUnicodeRanges(long ptr)
+@ stub -syscall=0x12c3 NtGdiGetDeviceWidth(long)
+@ stub -syscall=0x12c4 NtGdiGetDhpdev(long)
+@ stub -syscall=0x12c5 NtGdiGetETM(long long)
+@ stub -syscall=0x12c6 NtGdiGetEmbUFI(long long long long long long long)
+@ stub -syscall=0x12c7 NtGdiGetEmbedFonts()
+@ stub -syscall=0x12c8 NtGdiGetEntry(long long)
+@ stub -syscall=0x12c9 NtGdiGetEudcTimeStampEx(long long long)
+@ stdcall -syscall=0x10c4 NtGdiGetFontData(long long long ptr long)
+@ stdcall -syscall=0x12ca NtGdiGetFontFileData(long long ptr ptr long)
+@ stdcall -syscall=0x12cb NtGdiGetFontFileInfo(long long ptr long ptr)
+@ stub -syscall=0x12cc NtGdiGetFontResourceInfoInternalW(long long long long long long long)
+@ stdcall -syscall=0x12cd NtGdiGetFontUnicodeRanges(long ptr)
 @ stub -syscall NtGdiGetGammaRampCapability
-@ stdcall -syscall NtGdiGetGlyphIndicesW(long wstr long ptr long)
-@ stub -syscall NtGdiGetGlyphIndicesWInternal
-@ stdcall -syscall NtGdiGetGlyphOutline(long long long ptr long ptr ptr long)
-@ stdcall -syscall NtGdiGetKerningPairs(long long ptr)
-@ stub -syscall NtGdiGetLinkedUFIs
-@ stdcall -syscall NtGdiGetMiterLimit(long ptr)
-@ stub -syscall NtGdiGetMonitorID
-@ stdcall -syscall NtGdiGetNearestColor(long long)
-@ stdcall -syscall NtGdiGetNearestPaletteIndex(long long)
-@ stub -syscall NtGdiGetNumberOfPhysicalMonitors
-@ stub -syscall NtGdiGetOPMInformation
-@ stub -syscall NtGdiGetOPMRandomNumber
-@ stub -syscall NtGdiGetObjectBitmapHandle
-@ stdcall -syscall NtGdiGetOutlineTextMetricsInternalW(long long ptr long)
-@ stdcall -syscall NtGdiGetPath(long ptr ptr long)
-@ stub -syscall NtGdiGetPerBandInfo
-@ stub -syscall NtGdiGetPhysicalMonitorDescription
-@ stub -syscall NtGdiGetPhysicalMonitorFromTarget
-@ stub -syscall NtGdiGetPhysicalMonitors
-@ stdcall -syscall NtGdiGetPixel(long long long)
-@ stub -syscall NtGdiGetProcessSessionFonts
-@ stub -syscall NtGdiGetPublicFontTableChangeCookie
-@ stdcall -syscall NtGdiGetRandomRgn(long long long)
-@ stdcall -syscall NtGdiGetRasterizerCaps(ptr long)
-@ stdcall -syscall NtGdiGetRealizationInfo(long ptr)
-@ stdcall -syscall NtGdiGetRegionData(long long ptr)
-@ stdcall -syscall NtGdiGetRgnBox(long ptr)
-@ stub -syscall NtGdiGetServerMetaFileBits
-@ stdcall -syscall NtGdiGetSpoolMessage(ptr long ptr long)
-@ stub -syscall NtGdiGetStats
-@ stub -syscall NtGdiGetStringBitmapW
-@ stub -syscall NtGdiGetSuggestedOPMProtectedOutputArraySize
-@ stdcall -syscall NtGdiGetSystemPaletteUse(long)
-@ stdcall -syscall NtGdiGetTextCharsetInfo(long ptr long)
-@ stub -syscall NtGdiGetTextExtent
-@ stdcall -syscall NtGdiGetTextExtentExW(long wstr long long ptr ptr ptr long)
-@ stdcall -syscall NtGdiGetTextFaceW(long long ptr long)
-@ stdcall -syscall NtGdiGetTextMetricsW(long ptr long)
-@ stdcall -syscall NtGdiGetTransform(long long ptr)
-@ stub -syscall NtGdiGetUFI
-@ stub -syscall NtGdiGetUFIPathname
-@ stub -syscall NtGdiGetWidthTable
-@ stdcall -syscall NtGdiGradientFill(long ptr long ptr long long)
-@ stub -syscall NtGdiHLSurfGetInformation
-@ stub -syscall NtGdiHLSurfSetInformation
-@ stub -syscall NtGdiHT_Get8BPPFormatPalette
-@ stub -syscall NtGdiHT_Get8BPPMaskPalette
-@ stdcall -syscall NtGdiHfontCreate(ptr long long long ptr)
-@ stdcall -syscall NtGdiIcmBrushInfo(long long ptr ptr ptr ptr ptr long)
-@ stub -syscall NtGdiInit
-@ stub -syscall NtGdiInit2
-@ stdcall -syscall NtGdiInitSpool()
-@ stdcall -syscall NtGdiIntersectClipRect(long long long long long)
-@ stdcall -syscall NtGdiInvertRgn(long long)
-@ stdcall -syscall NtGdiLineTo(long long long)
-@ stdcall -syscall NtGdiMakeFontDir(long ptr long wstr long)
-@ stub -syscall NtGdiMakeInfoDC
-@ stub -syscall NtGdiMakeObjectUnXferable
-@ stub -syscall NtGdiMakeObjectXferable
-@ stdcall -syscall NtGdiMaskBlt(long long long long long long long long long long long long long)
-@ stub -syscall NtGdiMirrorWindowOrg
-@ stdcall -syscall NtGdiModifyWorldTransform(long ptr long)
-@ stub -syscall NtGdiMonoBitmap
-@ stdcall -syscall NtGdiMoveTo(long long long ptr)
-@ stdcall -syscall NtGdiOffsetClipRgn(long long long)
-@ stdcall -syscall NtGdiOffsetRgn(long long long)
-@ stdcall -syscall NtGdiOpenDCW(ptr ptr ptr long long ptr ptr ptr)
-@ stub -syscall NtGdiPATHOBJ_bEnum
-@ stub -syscall NtGdiPATHOBJ_bEnumClipLines
-@ stub -syscall NtGdiPATHOBJ_vEnumStart
-@ stub -syscall NtGdiPATHOBJ_vEnumStartClipLines
-@ stub -syscall NtGdiPATHOBJ_vGetBounds
-@ stdcall -syscall NtGdiPatBlt(long long long long long long)
-@ stdcall -syscall NtGdiPathToRegion(long)
-@ stdcall -syscall NtGdiPlgBlt(long ptr long long long long long long long long long)
-@ stdcall -syscall NtGdiPolyDraw(long ptr ptr long)
-@ stub -syscall NtGdiPolyPatBlt
-@ stdcall -syscall NtGdiPolyPolyDraw(long ptr ptr long long)
-@ stub -syscall NtGdiPolyTextOutW
-@ stdcall -syscall NtGdiPtInRegion(long long long)
-@ stdcall -syscall NtGdiPtVisible(long long long)
-@ stub -syscall NtGdiQueryFontAssocInfo
-@ stub -syscall NtGdiQueryFonts
-@ stdcall -syscall NtGdiRectInRegion(long ptr)
-@ stdcall -syscall NtGdiRectVisible(long ptr)
-@ stdcall -syscall NtGdiRectangle(long long long long long)
-@ stdcall -syscall NtGdiRemoveFontMemResourceEx(long)
-@ stdcall -syscall NtGdiRemoveFontResourceW(wstr long long long long ptr)
-@ stub -syscall NtGdiRemoveMergeFont
-@ stdcall -syscall NtGdiResetDC(long ptr ptr ptr ptr)
-@ stdcall -syscall NtGdiResizePalette(long long)
-@ stdcall -syscall NtGdiRestoreDC(long long)
-@ stdcall -syscall NtGdiRoundRect(long long long long long long long)
-@ stub -syscall NtGdiSTROBJ_bEnum
-@ stub -syscall NtGdiSTROBJ_bEnumPositionsOnly
-@ stub -syscall NtGdiSTROBJ_bGetAdvanceWidths
-@ stub -syscall NtGdiSTROBJ_dwGetCodePage
-@ stub -syscall NtGdiSTROBJ_vEnumStart
-@ stdcall -syscall NtGdiSaveDC(long)
-@ stub -syscall NtGdiScaleRgn
-@ stub -syscall NtGdiScaleValues
-@ stdcall -syscall NtGdiScaleViewportExtEx(long long long long long ptr)
-@ stdcall -syscall NtGdiScaleWindowExtEx(long long long long long ptr)
-@ stdcall -syscall NtGdiSelectBitmap(long long)
-@ stdcall -syscall NtGdiSelectBrush(long long)
-@ stdcall -syscall NtGdiSelectClipPath(long long)
-@ stdcall -syscall NtGdiSelectFont(long long)
-@ stdcall -syscall NtGdiSelectPen(long long)
-@ stub -syscall NtGdiSetBitmapAttributes
-@ stdcall -syscall NtGdiSetBitmapBits(long long ptr)
-@ stdcall -syscall NtGdiSetBitmapDimension(long long long ptr)
-@ stdcall -syscall NtGdiSetBoundsRect(long ptr long)
-@ stub -syscall NtGdiSetBrushAttributes
-@ stdcall -syscall NtGdiSetBrushOrg(long long long ptr)
-@ stdcall -syscall NtGdiSetColorAdjustment(long ptr)
-@ stub -syscall NtGdiSetColorSpace
-@ stdcall -syscall NtGdiSetDIBitsToDeviceInternal(long long long long long long long long long ptr ptr long long long long long)
+@ stdcall -syscall=0x12ce NtGdiGetGlyphIndicesW(long wstr long ptr long)
+@ stub -syscall=0x12cf NtGdiGetGlyphIndicesWInternal(long long long long long long)
+@ stdcall -syscall=0x12d0 NtGdiGetGlyphOutline(long long long ptr long ptr ptr long)
+@ stdcall -syscall=0x12d1 NtGdiGetKerningPairs(long long ptr)
+@ stub -syscall=0x12d2 NtGdiGetLinkedUFIs(long long long)
+@ stdcall -syscall=0x12d3 NtGdiGetMiterLimit(long ptr)
+@ stub -syscall=0x12d4 NtGdiGetMonitorID(long long long)
+@ stdcall -syscall=0x106a NtGdiGetNearestColor(long long)
+@ stdcall -syscall=0x10b4 NtGdiGetNearestPaletteIndex(long long)
+@ stub -syscall=0x12d5 NtGdiGetNumberOfPhysicalMonitors(long long)
+@ stub -syscall=0x12d6 NtGdiGetOPMInformation(long long long)
+@ stub -syscall=0x12d7 NtGdiGetOPMRandomNumber(long long)
+@ stub -syscall=0x12d8 NtGdiGetObjectBitmapHandle(long long)
+@ stdcall -syscall=0x10a5 NtGdiGetOutlineTextMetricsInternalW(long long ptr long)
+@ stdcall -syscall=0x12d9 NtGdiGetPath(long ptr ptr long)
+@ stub -syscall=0x12da NtGdiGetPerBandInfo(long long)
+@ stub -syscall=0x12db NtGdiGetPhysicalMonitorDescription(long long long)
+@ stub -syscall=0x12dc NtGdiGetPhysicalMonitorFromTarget(long long long long)
+@ stub -syscall=0x12dd NtGdiGetPhysicalMonitors(long long long long)
+@ stdcall -syscall=0x10b1 NtGdiGetPixel(long long long)
+@ stub -syscall=0x12de NtGdiGetProcessSessionFonts(long long long long long)
+@ stub -syscall=0x12df NtGdiGetPublicFontTableChangeCookie()
+@ stdcall -syscall=0x1026 NtGdiGetRandomRgn(long long long)
+@ stdcall -syscall=0x10d4 NtGdiGetRasterizerCaps(ptr long)
+@ stdcall -syscall=0x12e0 NtGdiGetRealizationInfo(long ptr)
+@ stdcall -syscall=0x103b NtGdiGetRegionData(long long ptr)
+@ stdcall -syscall=0x1060 NtGdiGetRgnBox(long ptr)
+@ stub -syscall=0x12e1 NtGdiGetServerMetaFileBits(long long long long long long long)
+@ stdcall -syscall=0x12e2 NtGdiGetSpoolMessage(ptr long ptr long)
+@ stub -syscall=0x12e3 NtGdiGetStats(long long long long long)
+@ stub -syscall=0x12e4 NtGdiGetStringBitmapW(long long long long long)
+@ stub -syscall=0x12e5 NtGdiGetSuggestedOPMProtectedOutputArraySize(long long)
+@ stdcall -syscall=0x10fd NtGdiGetSystemPaletteUse(long)
+@ stdcall -syscall=0x1048 NtGdiGetTextCharsetInfo(long ptr long)
+@ stub -syscall=0x108c NtGdiGetTextExtent(long long long long long)
+@ stdcall -syscall=0x12e6 NtGdiGetTextExtentExW(long wstr long long ptr ptr ptr long)
+@ stdcall -syscall=0x1078 NtGdiGetTextFaceW(long long ptr long)
+@ stdcall -syscall=0x106e NtGdiGetTextMetricsW(long ptr long)
+@ stdcall -syscall=0x10c9 NtGdiGetTransform(long long ptr)
+@ stub -syscall=0x12e7 NtGdiGetUFI(long long long long long long)
+@ stub -syscall=0x12e8 NtGdiGetUFIPathname(long long long long long long long long long long)
+@ stub -syscall=0x1063 NtGdiGetWidthTable(long long long long long long long)
+@ stdcall -syscall=0x12e9 NtGdiGradientFill(long ptr long ptr long long)
+@ stub -syscall=0x12ea NtGdiHLSurfGetInformation(long long long long)
+@ stub -syscall=0x12eb NtGdiHLSurfSetInformation(long long long long)
+@ stub -syscall=0x12ec NtGdiHT_Get8BPPFormatPalette(long long long long)
+@ stub -syscall=0x12ed NtGdiHT_Get8BPPMaskPalette(long long long long long long)
+@ stdcall -syscall=0x1057 NtGdiHfontCreate(ptr long long long ptr)
+@ stdcall -syscall=0x12ee NtGdiIcmBrushInfo(long long ptr ptr ptr ptr ptr long)
+@ stub -syscall=0x12ef NtGdiInit()
+@ stub -syscall=0x12f0 NtGdiInit2()
+@ stdcall -syscall=0x12f1 NtGdiInitSpool()
+@ stdcall -syscall=0x101e NtGdiIntersectClipRect(long long long long long)
+@ stdcall -syscall=0x105f NtGdiInvertRgn(long long)
+@ stdcall -syscall=0x103c NtGdiLineTo(long long long)
+@ stdcall -syscall=0x12f2 NtGdiMakeFontDir(long ptr long wstr long)
+@ stub -syscall=0x12f3 NtGdiMakeInfoDC(long long)
+@ stub -syscall=0x12f4 NtGdiMakeObjectUnXferable(long)
+@ stub -syscall=0x12f5 NtGdiMakeObjectXferable(long long)
+@ stdcall -syscall=0x1062 NtGdiMaskBlt(long long long long long long long long long long long long long)
+@ stub -syscall=0x12f6 NtGdiMirrorWindowOrg(long)
+@ stdcall -syscall=0x10c3 NtGdiModifyWorldTransform(long ptr long)
+@ stub -syscall=0x12f7 NtGdiMonoBitmap(long)
+@ stdcall -syscall=0x12f8 NtGdiMoveTo(long long long ptr)
+@ stdcall -syscall=0x12f9 NtGdiOffsetClipRgn(long long long)
+@ stdcall -syscall=0x1076 NtGdiOffsetRgn(long long long)
+@ stdcall -syscall=0x10c7 NtGdiOpenDCW(ptr ptr ptr long long long ptr ptr ptr)
+@ stub -syscall=0x12fa NtGdiPATHOBJ_bEnum(long long)
+@ stub -syscall=0x12fb NtGdiPATHOBJ_bEnumClipLines(long long long)
+@ stub -syscall=0x12fc NtGdiPATHOBJ_vEnumStart(long)
+@ stub -syscall=0x12fd NtGdiPATHOBJ_vEnumStartClipLines(long long long long)
+@ stub -syscall=0x12fe NtGdiPATHOBJ_vGetBounds(long long)
+@ stdcall -syscall=0x1054 NtGdiPatBlt(long long long long long long)
+@ stdcall -syscall=0x12ff NtGdiPathToRegion(long)
+@ stdcall -syscall=0x1300 NtGdiPlgBlt(long ptr long long long long long long long long long)
+@ stdcall -syscall=0x1301 NtGdiPolyDraw(long ptr ptr long)
+@ stub -syscall=0x1068 NtGdiPolyPatBlt(long long long long long)
+@ stdcall -syscall=0x1043 NtGdiPolyPolyDraw(long ptr ptr long long)
+@ stub -syscall=0x1302 NtGdiPolyTextOutW(long long long long)
+@ stdcall -syscall=0x1303 NtGdiPtInRegion(long long long)
+@ stdcall -syscall=0x1304 NtGdiPtVisible(long long long)
+@ stub -syscall=0x10e1 NtGdiQueryFontAssocInfo(long)
+@ stub -syscall=0x1305 NtGdiQueryFonts(long long long)
+@ stdcall -syscall=0x10af NtGdiRectInRegion(long ptr)
+@ stdcall -syscall=0x102e NtGdiRectVisible(long ptr)
+@ stdcall -syscall=0x1088 NtGdiRectangle(long long long long long)
+@ stdcall -syscall=0x10fe NtGdiRemoveFontMemResourceEx(long)
+@ stdcall -syscall=0x1306 NtGdiRemoveFontResourceW(wstr long long long long ptr)
+@ stub -syscall=0x1307 NtGdiRemoveMergeFont(long long)
+@ stdcall -syscall=0x1308 NtGdiResetDC(long ptr ptr ptr ptr)
+@ stdcall -syscall=0x1309 NtGdiResizePalette(long long)
+@ stdcall -syscall=0x1035 NtGdiRestoreDC(long long)
+@ stdcall -syscall=0x130a NtGdiRoundRect(long long long long long long long)
+@ stub -syscall=0x130b NtGdiSTROBJ_bEnum(long long long)
+@ stub -syscall=0x130c NtGdiSTROBJ_bEnumPositionsOnly(long long long)
+@ stub -syscall=0x130d NtGdiSTROBJ_bGetAdvanceWidths(long long long long)
+@ stub -syscall=0x130e NtGdiSTROBJ_dwGetCodePage(long)
+@ stub -syscall=0x130f NtGdiSTROBJ_vEnumStart(long)
+@ stdcall -syscall=0x1036 NtGdiSaveDC(long)
+@ stub -syscall=0x1310 NtGdiScaleRgn(long long)
+@ stub -syscall=0x1311 NtGdiScaleValues(long long long)
+@ stdcall -syscall=0x1312 NtGdiScaleViewportExtEx(long long long long long ptr)
+@ stdcall -syscall=0x1313 NtGdiScaleWindowExtEx(long long long long long ptr)
+@ stdcall -syscall=0x1009 NtGdiSelectBitmap(long long)
+@ stdcall -syscall=0x1314 NtGdiSelectBrush(long long)
+@ stdcall -syscall=0x1315 NtGdiSelectClipPath(long long)
+@ stdcall -syscall=0x1034 NtGdiSelectFont(long long)
+@ stdcall -syscall=0x1316 NtGdiSelectPen(long long)
+@ stdcall -syscall=0x1317 NtGdiSetBitmapAttributes(long long)
+@ stdcall -syscall=0x10a6 NtGdiSetBitmapBits(long long ptr)
+@ stdcall -syscall=0x1102 NtGdiSetBitmapDimension(long long long ptr)
+@ stdcall -syscall=0x10e7 NtGdiSetBoundsRect(long ptr long)
+@ stdcall -syscall=0x1318 NtGdiSetBrushAttributes(long long)
+@ stdcall -syscall=0x109f NtGdiSetBrushOrg(long long long ptr)
+@ stdcall -syscall=0x1319 NtGdiSetColorAdjustment(long ptr)
+@ stub -syscall=0x131a NtGdiSetColorSpace(long long)
+@ stdcall -syscall=0x1025 NtGdiSetDIBitsToDeviceInternal(long long long long long long long long long ptr ptr long long long long long)
 @ stdcall -syscall NtGdiSetDeviceGammaRamp(ptr ptr)
-@ stub -syscall NtGdiSetFontEnumeration
-@ stub -syscall NtGdiSetFontXform
-@ stub -syscall NtGdiSetIcmMode
-@ stdcall -syscall NtGdiSetLayout(long long long)
-@ stub -syscall NtGdiSetLinkedUFIs
-@ stdcall -syscall NtGdiSetMagicColors(long long long)
-@ stdcall -syscall NtGdiSetMetaRgn(long)
-@ stdcall -syscall NtGdiSetMiterLimit(long long ptr)
-@ stub -syscall NtGdiSetOPMSigningKeyAndSequenceNumbers
-@ stub -syscall NtGdiSetPUMPDOBJ
-@ stdcall -syscall NtGdiSetPixel(long long long long)
-@ stdcall -syscall NtGdiSetPixelFormat(long long)
+@ stub -syscall=0x1103 NtGdiSetFontEnumeration(long)
+@ stub -syscall=0x131b NtGdiSetFontXform(long long long)
+@ stub -syscall=0x131c NtGdiSetIcmMode(long long long)
+@ stdcall -syscall=0x108e NtGdiSetLayout(long long long)
+@ stub -syscall=0x131d NtGdiSetLinkedUFIs(long long long)
+@ stdcall -syscall=0x131e NtGdiSetMagicColors(long long long)
+@ stdcall -syscall=0x10d1 NtGdiSetMetaRgn(long)
+@ stdcall -syscall=0x10d2 NtGdiSetMiterLimit(long long ptr)
+@ stub -syscall=0x131f NtGdiSetOPMSigningKeyAndSequenceNumbers(long long)
+@ stub -syscall=0x1320 NtGdiSetPUMPDOBJ(long long long long)
+@ stdcall -syscall=0x10a1 NtGdiSetPixel(long long long long)
+@ stdcall -syscall=0x1321 NtGdiSetPixelFormat(long long)
 @ stub -syscall NtGdiSetPrivateDeviceGammaRamp
-@ stdcall -syscall NtGdiSetRectRgn(long long long long long)
-@ stub -syscall NtGdiSetSizeDevice
-@ stdcall -syscall NtGdiSetSystemPaletteUse(long long)
-@ stdcall -syscall NtGdiSetTextJustification(long long long)
-@ stub -syscall NtGdiSetUMPDSandboxState
-@ stdcall -syscall NtGdiSetVirtualResolution(long long long long long)
-@ stdcall -syscall NtGdiStartDoc(long ptr ptr long)
-@ stdcall -syscall NtGdiStartPage(long)
-@ stdcall -syscall NtGdiStretchBlt(long long long long long long long long long long long long)
-@ stdcall -syscall NtGdiStretchDIBitsInternal(long long long long long long long long long ptr ptr long long long long long)
-@ stdcall -syscall NtGdiStrokeAndFillPath(long)
-@ stdcall -syscall NtGdiStrokePath(long)
-@ stdcall -syscall NtGdiSwapBuffers(long)
-@ stdcall -syscall NtGdiTransformPoints(long ptr ptr long long)
-@ stdcall -syscall NtGdiTransparentBlt(long long long long long long long long long long long)
-@ stub -syscall NtGdiUMPDEngFreeUserMem
-@ stub -syscall NtGdiUnloadPrinterDriver
-@ stub -syscall NtGdiUnmapMemFont
-@ stdcall -syscall NtGdiUnrealizeObject(long)
-@ stdcall -syscall NtGdiUpdateColors(long)
-@ stub -syscall NtGdiUpdateTransform
-@ stub -syscall NtGdiWaitForTextReady
-@ stdcall -syscall NtGdiWidenPath(long)
-@ stub -syscall NtGdiXFORMOBJ_bApplyXform
-@ stub -syscall NtGdiXFORMOBJ_iGetXform
-@ stub -syscall NtGdiXLATEOBJ_cGetPalette
-@ stub -syscall NtGdiXLATEOBJ_hGetColorTransform
-@ stub -syscall NtGdiXLATEOBJ_iXlate
-@ stub -syscall NtHWCursorUpdatePointer
-@ stub -syscall NtInputSpaceRegionFromPoint
-@ stub -syscall NtIsOneCoreTransformMode
-@ stub -syscall NtKSTInitialize
-@ stub -syscall NtKSTWait
-@ stub -syscall NtMITAccessibilityTimerNotification
-@ stub -syscall NtMITActivateInputProcessing
-@ stub -syscall NtMITConfigureVirtualTouchpad
-@ stub -syscall NtMITCoreMsgKOpenConnectionTo
-@ stub -syscall NtMITDeactivateInputProcessing
-@ stub -syscall NtMITDisableMouseIntercept
-@ stub -syscall NtMITDispatchCompletion
-@ stub -syscall NtMITEnableMouseIntercept
-@ stub -syscall NtMITGetCursorUpdateHandle
-@ stub -syscall NtMITInitMinuserThread
-@ stub -syscall NtMITMinuserSetInputTransformOffset
+@ stdcall -syscall=0x1322 NtGdiSetRectRgn(long long long long long)
+@ stub -syscall=0x1323 NtGdiSetSizeDevice(long long long)
+@ stdcall -syscall=0x1324 NtGdiSetSystemPaletteUse(long long)
+@ stdcall -syscall=0x1325 NtGdiSetTextJustification(long long long)
+@ stub -syscall=0x1326 NtGdiSetUMPDSandboxState(long)
+@ stdcall -syscall=0x10d3 NtGdiSetVirtualResolution(long long long long long)
+@ stdcall -syscall=0x1327 NtGdiStartDoc(long ptr ptr long)
+@ stdcall -syscall=0x1328 NtGdiStartPage(long)
+@ stdcall -syscall=0x102c NtGdiStretchBlt(long long long long long long long long long long long long)
+@ stdcall -syscall=0x1079 NtGdiStretchDIBitsInternal(long long long long long long long long long ptr ptr long long long long long)
+@ stdcall -syscall=0x1329 NtGdiStrokeAndFillPath(long)
+@ stdcall -syscall=0x132a NtGdiStrokePath(long)
+@ stdcall -syscall=0x132b NtGdiSwapBuffers(long)
+@ stdcall -syscall=0x106b NtGdiTransformPoints(long ptr ptr long long)
+@ stdcall -syscall=0x132c NtGdiTransparentBlt(long long long long long long long long long long long)
+@ stub -syscall=0x132d NtGdiUMPDEngFreeUserMem(long)
+@ stub -syscall=0x132e NtGdiUnloadPrinterDriver(long long)
+@ stub -syscall=0x132f NtGdiUnmapMemFont(long)
+@ stdcall -syscall=0x1086 NtGdiUnrealizeObject(long)
+@ stdcall -syscall=0x1330 NtGdiUpdateColors(long)
+@ stub -syscall=0x1331 NtGdiUpdateTransform(long)
+@ stub -syscall=0x1332 NtGdiWaitForTextReady()
+@ stdcall -syscall=0x1333 NtGdiWidenPath(long)
+@ stub -syscall=0x1334 NtGdiXFORMOBJ_bApplyXform(long long long long long)
+@ stub -syscall=0x1335 NtGdiXFORMOBJ_iGetXform(long long)
+@ stub -syscall=0x1336 NtGdiXLATEOBJ_cGetPalette(long long long long)
+@ stub -syscall=0x1338 NtGdiXLATEOBJ_hGetColorTransform(long)
+@ stub -syscall=0x1339 NtGdiXLATEOBJ_iXlate(long long)
+@ stub -syscall=0x133a NtHWCursorUpdatePointer(long long)
+@ stub -syscall=0x133b NtInputSpaceRegionFromPoint(long long long long long)
+@ stub -syscall=0x133c NtIsOneCoreTransformMode()
+@ stub -syscall=0x133d NtKSTInitialize(long long)
+@ stub -syscall=0x133e NtKSTWait()
+@ stub -syscall=0x133f NtMITAccessibilityTimerNotification(long)
+@ stub -syscall=0x1340 NtMITActivateInputProcessing(long long)
+@ stub -syscall=0x1341 NtMITConfigureVirtualTouchpad(long long)
+@ stub -syscall=0x1342 NtMITCoreMsgKOpenConnectionTo(long long)
+@ stub -syscall=0x1343 NtMITDeactivateInputProcessing()
+@ stub -syscall=0x1344 NtMITDisableMouseIntercept()
+@ stub -syscall=0x1345 NtMITDispatchCompletion(long long)
+@ stub -syscall=0x1346 NtMITEnableMouseIntercept(long)
+@ stub -syscall=0x1347 NtMITGetCursorUpdateHandle()
+@ stub -syscall=0x1348 NtMITInitMinuserThread(long)
+@ stub -syscall=0x1349 NtMITMinuserSetInputTransformOffset(long long long)
 @ stub -syscall NtMITMinuserWindowCreated
-@ stub -syscall NtMITMinuserWindowDestroyed
-@ stub -syscall NtMITPostMouseInputMessage
-@ stub -syscall NtMITPostThreadEventMessage
-@ stub -syscall NtMITPostWindowEventMessage
-@ stub -syscall NtMITPrepareReceiveInputMessage
-@ stub -syscall NtMITPrepareSendInputMessage
-@ stub -syscall NtMITProcessDelegateCapturedPointers
+@ stub -syscall=0x134a NtMITMinuserWindowDestroyed(long)
+@ stub -syscall=0x134b NtMITPostMouseInputMessage(long long long long)
+@ stub -syscall=0x134c NtMITPostThreadEventMessage(long long long long long)
+@ stub -syscall=0x134d NtMITPostWindowEventMessage(long long long long long)
+@ stub -syscall=0x134e NtMITPrepareReceiveInputMessage(long long long long long long)
+@ stub -syscall=0x134f NtMITPrepareSendInputMessage(long long long)
+@ stub -syscall=0x1350 NtMITProcessDelegateCapturedPointers(long)
 @ stub -syscall NtMITSetForegroundRoutingInfo
-@ stub -syscall NtMITSetInputCallbacks
-@ stub -syscall NtMITSetInputDelegationMode
-@ stub -syscall NtMITSetInputObservationState
-@ stub -syscall NtMITSetKeyboardInputRoutingPolicy
-@ stub -syscall NtMITSetKeyboardOverriderState
-@ stub -syscall NtMITSetLastInputRecipient
-@ stub -syscall NtMITSynthesizeKeyboardInput
-@ stub -syscall NtMITSynthesizeMouseInput
-@ stub -syscall NtMITSynthesizeTouchInput
-@ stub -syscall NtMITUninitMinuserThread
-@ stub -syscall NtMITUpdateInputGlobals
-@ stub -syscall NtMapVisualRelativePoints
-@ stub -syscall NtMinGetInputTransform
-@ stub -syscall NtMinInteropCoreMessagingWithInput
-@ stub -syscall NtMinQPeekForInput
-@ stub -syscall NtMinQSuspendInputProcessing
-@ stub -syscall NtMinQUpdateWakeMask
-@ stub -syscall NtModerncoreBeginLayoutUpdate
-@ stub -syscall NtModerncoreCreateDCompositionHwndTarget
-@ stub -syscall NtModerncoreCreateGDIHwndTarget
-@ stub -syscall NtModerncoreDestroyDCompositionHwndTarget
-@ stub -syscall NtModerncoreDestroyGDIHwndTarget
-@ stub -syscall NtModerncoreEnableResizeLayoutSynchronization
-@ stub -syscall NtModerncoreGetNavigationWindowVisual
-@ stub -syscall NtModerncoreGetResizeDCompositionSynchronizationObject
-@ stub -syscall NtModerncoreGetWindowContentVisual
-@ stub -syscall NtModerncoreIdleTimerThread
-@ stub -syscall NtModerncoreIsResizeLayoutSynchronizationEnabled
-@ stub -syscall NtModerncoreProcessConnect
-@ stub -syscall NtModerncoreRegisterEnhancedNavigationWindowHandle
-@ stub -syscall NtModerncoreRegisterNavigationWindowHandle
-@ stub -syscall NtModerncoreSetNavigationServiceSid
-@ stub -syscall NtModerncoreUnregisterNavigationWindowHandle
-@ stub -syscall NtNotifyPresentToCompositionSurface
-@ stub -syscall NtOpenCompositionSurfaceDirtyRegion
-@ stub -syscall NtOpenCompositionSurfaceRealizationInfo
-@ stub -syscall NtOpenCompositionSurfaceSectionInfo
+@ stub -syscall=0x1351 NtMITSetInputCallbacks(long)
+@ stub -syscall=0x1352 NtMITSetInputDelegationMode(long long long long)
+@ stub -syscall=0x1353 NtMITSetInputObservationState(long long long)
+@ stub -syscall=0x1354 NtMITSetKeyboardInputRoutingPolicy(long)
+@ stub -syscall=0x1355 NtMITSetKeyboardOverriderState(long)
+@ stub -syscall=0x1356 NtMITSetLastInputRecipient(long)
+@ stub -syscall=0x1357 NtMITSynthesizeKeyboardInput(long long long)
+@ stub -syscall=0x1358 NtMITSynthesizeMouseInput(long long long)
+@ stub -syscall=0x1359 NtMITSynthesizeTouchInput(long)
+@ stub -syscall=0x135a NtMITUninitMinuserThread()
+@ stub -syscall=0x135b NtMITUpdateInputGlobals(long long long long long)
+@ stub -syscall=0x135c NtMapVisualRelativePoints(long long long long long long long)
+@ stub -syscall=0x135d NtMinGetInputTransform(long long long)
+@ stub -syscall=0x135e NtMinInteropCoreMessagingWithInput(long)
+@ stub -syscall=0x135f NtMinQPeekForInput(long long long long long long long long long)
+@ stub -syscall=0x1360 NtMinQSuspendInputProcessing(long)
+@ stub -syscall=0x1361 NtMinQUpdateWakeMask(long)
+@ stub -syscall=0x1362 NtModerncoreBeginLayoutUpdate(long long)
+@ stub -syscall=0x1363 NtModerncoreCreateDCompositionHwndTarget(long long long long)
+@ stub -syscall=0x1364 NtModerncoreCreateGDIHwndTarget(long long long)
+@ stub -syscall=0x1365 NtModerncoreDestroyDCompositionHwndTarget(long long long)
+@ stub -syscall=0x1366 NtModerncoreDestroyGDIHwndTarget(long long)
+@ stub -syscall=0x1367 NtModerncoreEnableResizeLayoutSynchronization(long long long)
+@ stub -syscall=0x1368 NtModerncoreGetNavigationWindowVisual(long long long)
+@ stub -syscall=0x1369 NtModerncoreGetResizeDCompositionSynchronizationObject(long long long)
+@ stub -syscall=0x136a NtModerncoreGetWindowContentVisual(long long long long)
+@ stub -syscall=0x136b NtModerncoreIdleTimerThread()
+@ stub -syscall=0x136c NtModerncoreIsResizeLayoutSynchronizationEnabled(long long)
+@ stub -syscall=0x136d NtModerncoreProcessConnect(long long)
+@ stub -syscall=0x136e NtModerncoreRegisterEnhancedNavigationWindowHandle(long long)
+@ stub -syscall=0x136f NtModerncoreRegisterNavigationWindowHandle(long long)
+@ stub -syscall=0x1370 NtModerncoreSetNavigationServiceSid(long)
+@ stub -syscall=0x1371 NtModerncoreUnregisterNavigationWindowHandle(long long)
+@ stub -syscall=0x1372 NtNotifyPresentToCompositionSurface(long long)
+@ stub -syscall=0x1373 NtOpenCompositionSurfaceDirtyRegion(long long long long)
+@ stub -syscall=0x1374 NtOpenCompositionSurfaceRealizationInfo(long long long long)
+@ stub -syscall=0x1375 NtOpenCompositionSurfaceSectionInfo(long long long long)
 @ stub -syscall NtOpenCompositionSurfaceSwapChainHandleInfo
-@ stub -syscall NtQueryCompositionInputIsImplicit
-@ stub -syscall NtQueryCompositionInputQueueAndTransform
-@ stub -syscall NtQueryCompositionInputSink
-@ stub -syscall NtQueryCompositionInputSinkLuid
-@ stub -syscall NtQueryCompositionInputSinkViewId
-@ stub -syscall NtQueryCompositionSurfaceBinding
-@ stub -syscall NtQueryCompositionSurfaceFrameRate
-@ stub -syscall NtQueryCompositionSurfaceHDRMetaData
-@ stub -syscall NtQueryCompositionSurfaceRenderingRealization
-@ stub -syscall NtQueryCompositionSurfaceStatistics
-@ stub -syscall NtRIMAddInputObserver
-@ stub -syscall NtRIMAreSiblingDevices
-@ stub -syscall NtRIMDeviceIoControl
-@ stub -syscall NtRIMEnableMonitorMappingForDevice
-@ stub -syscall NtRIMFreeInputBuffer
-@ stub -syscall NtRIMGetDevicePreparsedData
-@ stub -syscall NtRIMGetDevicePreparsedDataLockfree
-@ stub -syscall NtRIMGetDeviceProperties
-@ stub -syscall NtRIMGetDevicePropertiesLockfree
-@ stub -syscall NtRIMGetPhysicalDeviceRect
-@ stub -syscall NtRIMGetSourceProcessId
-@ stub -syscall NtRIMObserveNextInput
-@ stub -syscall NtRIMOnAsyncPnpWorkNotification
-@ stub -syscall NtRIMOnPnpNotification
-@ stub -syscall NtRIMOnTimerNotification
-@ stub -syscall NtRIMQueryDevicePath
-@ stub -syscall NtRIMReadInput
+@ stub -syscall=0x1376 NtQueryCompositionInputIsImplicit(long long)
+@ stub -syscall=0x1377 NtQueryCompositionInputQueueAndTransform(long long long long)
+@ stub -syscall=0x1378 NtQueryCompositionInputSink(long long)
+@ stub -syscall=0x1379 NtQueryCompositionInputSinkLuid(long long)
+@ stub -syscall=0x137a NtQueryCompositionInputSinkViewId(long long)
+@ stub -syscall=0x137b NtQueryCompositionSurfaceBinding(long long long)
+@ stub -syscall=0x137c NtQueryCompositionSurfaceFrameRate(long long)
+@ stub -syscall=0x137d NtQueryCompositionSurfaceHDRMetaData(long long long long long)
+@ stub -syscall=0x137e NtQueryCompositionSurfaceRenderingRealization(long long)
+@ stub -syscall=0x137f NtQueryCompositionSurfaceStatistics(long long)
+@ stub -syscall=0x1380 NtRIMAddInputObserver(long long long long long long long long)
+@ stub -syscall=0x1381 NtRIMAreSiblingDevices(long long long)
+@ stub -syscall=0x1382 NtRIMDeviceIoControl(long long long long long long long long long)
+@ stub -syscall=0x1383 NtRIMEnableMonitorMappingForDevice(long long long)
+@ stub -syscall=0x1384 NtRIMFreeInputBuffer(long long)
+@ stub -syscall=0x1385 NtRIMGetDevicePreparsedData(long long long long)
+@ stub -syscall=0x1386 NtRIMGetDevicePreparsedDataLockfree(long long long)
+@ stub -syscall=0x1387 NtRIMGetDeviceProperties(long long long)
+@ stub -syscall=0x1388 NtRIMGetDevicePropertiesLockfree(long long)
+@ stub -syscall=0x1389 NtRIMGetPhysicalDeviceRect(long long long)
+@ stub -syscall=0x138a NtRIMGetSourceProcessId(long long long)
+@ stub -syscall=0x138b NtRIMObserveNextInput(long)
+@ stub -syscall=0x138c NtRIMOnAsyncPnpWorkNotification(long)
+@ stub -syscall=0x138d NtRIMOnPnpNotification(long)
+@ stub -syscall=0x138e NtRIMOnTimerNotification(long)
+@ stub -syscall=0x138f NtRIMQueryDevicePath(long long)
+@ stub -syscall=0x1390 NtRIMReadInput(long long long long long long long)
 @ stub -syscall NtRIMRegisterForInput
-@ stub -syscall NtRIMRegisterForInputEx
-@ stub -syscall NtRIMRemoveInputObserver
-@ stub -syscall NtRIMSetDeadzoneRotation
-@ stub -syscall NtRIMSetExtendedDeviceProperty
-@ stub -syscall NtRIMSetTestModeStatus
-@ stub -syscall NtRIMUnregisterForInput
-@ stub -syscall NtRIMUpdateInputObserverRegistration
-@ stub -syscall NtSetCompositionSurfaceAnalogExclusive
-@ stub -syscall NtSetCompositionSurfaceBufferUsage
-@ stub -syscall NtSetCompositionSurfaceDirectFlipState
-@ stub -syscall NtSetCompositionSurfaceIndependentFlipInfo
-@ stub -syscall NtSetCompositionSurfaceStatistics
-@ stub -syscall NtSetCursorInputSpace
-@ stub -syscall NtSetPointerDeviceInputSpace
-@ stub -syscall NtSetShellCursorState
-@ stub -syscall NtTokenManagerConfirmOutstandingAnalogToken
-@ stub -syscall NtTokenManagerCreateCompositionTokenHandle
-@ stub -syscall NtTokenManagerCreateFlipObjectReturnTokenHandle
-@ stub -syscall NtTokenManagerCreateFlipObjectTokenHandle
-@ stub -syscall NtTokenManagerGetAnalogExclusiveSurfaceUpdates
-@ stub -syscall NtTokenManagerGetAnalogExclusiveTokenEvent
-@ stub -syscall NtTokenManagerOpenSectionAndEvents
-@ stub -syscall NtTokenManagerThread
-@ stub -syscall NtUnBindCompositionSurface
-@ stub -syscall NtUpdateInputSinkTransforms
-@ stub -syscall NtUserAcquireIAMKey
-@ stub -syscall NtUserAcquireInteractiveControlBackgroundAccess
-@ stdcall -syscall NtUserActivateKeyboardLayout(long long)
-@ stdcall -syscall NtUserAddClipboardFormatListener(long)
-@ stub -syscall NtUserAddVisualIdentifier
+@ stub -syscall=0x1391 NtRIMRegisterForInputEx(long long long long long long long long long long)
+@ stub -syscall=0x1392 NtRIMRemoveInputObserver(long)
+@ stub -syscall=0x1393 NtRIMSetDeadzoneRotation(long)
+@ stub -syscall=0x1394 NtRIMSetExtendedDeviceProperty(long long long)
+@ stub -syscall=0x1395 NtRIMSetTestModeStatus(long)
+@ stub -syscall=0x1396 NtRIMUnregisterForInput(long)
+@ stub -syscall=0x1397 NtRIMUpdateInputObserverRegistration(long long long long)
+@ stub -syscall=0x1398 NtSetCompositionSurfaceAnalogExclusive(long long)
+@ stub -syscall=0x1399 NtSetCompositionSurfaceBufferUsage(long long long long long)
+@ stub -syscall=0x139a NtSetCompositionSurfaceDirectFlipState(long long long long)
+@ stub -syscall=0x139b NtSetCompositionSurfaceFlipAwayFence(long long long long long)
+@ stub -syscall=0x139c NtSetCompositionSurfaceIndependentFlipInfo(long long long long long long long long)
+@ stub -syscall=0x139d NtSetCompositionSurfaceStatistics(long long long)
+@ stub -syscall=0x139e NtSetCursorInputSpace(long long)
+@ stub -syscall=0x139f NtSetPointerDeviceInputSpace(long long long)
+@ stub -syscall=0x13a0 NtSetShellCursorState(long long long)
+@ stub -syscall=0x13a1 NtTokenManagerConfirmOutstandingAnalogToken()
+@ stub -syscall=0x13a2 NtTokenManagerCreateCompositionTokenHandle(long long long long long long)
+@ stub -syscall=0x13a3 NtTokenManagerCreateFlipObjectReturnTokenHandle(long long long)
+@ stub -syscall=0x13a4 NtTokenManagerCreateFlipObjectTokenHandle(long long long long long long long long long)
+@ stub -syscall=0x13a5 NtTokenManagerGetAnalogExclusiveSurfaceUpdates(long long long long long)
+@ stub -syscall=0x13a6 NtTokenManagerGetAnalogExclusiveTokenEvent(long)
+@ stub -syscall=0x13a7 NtTokenManagerOpenSectionAndEvents(long long long long)
+@ stub -syscall=0x13a8 NtTokenManagerThread(long)
+@ stub -syscall=0x13a9 NtUnBindCompositionSurface(long long)
+@ stub -syscall=0x13aa NtUpdateInputSinkTransforms(long long)
+@ stub -syscall=0x13ab NtUserAcquireIAMKey(long)
+@ stub -syscall=0x13ac NtUserAcquireInteractiveControlBackgroundAccess(long long long)
+@ stdcall -syscall=0x1109 NtUserActivateKeyboardLayout(long long)
+@ stdcall -syscall=0x13ad NtUserAddClipboardFormatListener(long)
+@ stub -syscall=0x13ae NtUserAddVisualIdentifier(long long)
 @ stub -syscall NtUserAllowForegroundActivation
-@ stub -syscall NtUserAllowSetForegroundWindow
-@ stdcall -syscall NtUserAlterWindowStyle(ptr long long)
-@ stub -syscall NtUserApplyWindowAction
-@ stdcall -syscall NtUserArrangeIconicWindows(long)
-@ stdcall -syscall NtUserAssociateInputContext(long long long)
-@ stdcall -syscall NtUserAttachThreadInput(long long long)
-@ stub -syscall NtUserAutoPromoteMouseInPointer
-@ stub -syscall NtUserAutoRotateScreen
-@ stdcall -syscall NtUserBeginDeferWindowPos(long)
-@ stub -syscall NtUserBeginLayoutUpdate
-@ stdcall -syscall NtUserBeginPaint(long ptr)
-@ stub -syscall NtUserBitBltSysBmp
-@ stub -syscall NtUserBlockInput
-@ stub -syscall NtUserBroadcastImeShowStatusChange
-@ stub -syscall NtUserBroadcastThemeChangeEvent
-@ stdcall -syscall NtUserBuildHimcList(long long ptr ptr)
-@ stdcall -syscall NtUserBuildHwndList(long long long long long long ptr ptr)
-@ stdcall -syscall NtUserBuildNameList(long long ptr ptr)
-@ stdcall -syscall NtUserBuildPropList(long long ptr ptr)
-@ stub -syscall NtUserCalcMenuBar
-@ stub -syscall NtUserCalculatePopupWindowPosition
+@ stub -syscall=0x13af NtUserAllowSetForegroundWindow(long)
+@ stdcall -syscall=0x10c0 NtUserAlterWindowStyle(ptr long long)
+@ stub -syscall=0x13b0 NtUserApplyWindowAction(long long)
+@ stdcall -syscall=0x13b1 NtUserArrangeIconicWindows(long)
+@ stdcall -syscall=0x13b2 NtUserAssociateInputContext(long long long)
+@ stdcall -syscall=0x10d9 NtUserAttachThreadInput(long long long)
+@ stub -syscall=0x13b3 NtUserAutoPromoteMouseInPointer(long)
+@ stub -syscall=0x13b4 NtUserAutoRotateScreen(long)
+@ stdcall -syscall=0x13b5 NtUserBeginDeferWindowPos(long)
+@ stub -syscall=0x13b6 NtUserBeginLayoutUpdate(long)
+@ stdcall -syscall=0x1015 NtUserBeginPaint(long ptr)
+@ stub -syscall=0x10b9 NtUserBitBltSysBmp(long long long long long)
+@ stub -syscall=0x13b7 NtUserBlockInput(long)
+@ stub -syscall=0x13b8 NtUserBroadcastImeShowStatusChange(long long)
+@ stub -syscall=0x13b9 NtUserBroadcastThemeChangeEvent(long long)
+@ stdcall -syscall=0x13ba NtUserBuildHimcList(long long ptr ptr)
+@ stdcall -syscall=0x101a NtUserBuildHwndList(long long long long long long ptr ptr)
+@ stdcall -syscall=0x10a0 NtUserBuildNameList(long long ptr ptr)
+@ stdcall -syscall=0x13bb NtUserBuildPropList(long long ptr ptr)
+@ stub -syscall=0x108f NtUserCalcMenuBar(long long long long long)
+@ stdcall -syscall=0x13bc NtUserCalculatePopupWindowPosition(ptr ptr long ptr ptr)
 @ stdcall -syscall NtUserCallHwnd(long long)
 @ stub -syscall NtUserCallHwndLock
 @ stub -syscall NtUserCallHwndLockSafe
@@ -825,718 +837,745 @@
 @ stub -syscall NtUserCallHwndParamLock
 @ stub -syscall NtUserCallHwndParamLockSafe
 @ stub -syscall NtUserCallHwndSafe
-@ stdcall -syscall NtUserCallMsgFilter(ptr long)
-@ stdcall -syscall NtUserCallNextHookEx(long long long long)
+@ stdcall -syscall=0x1013 NtUserCallMsgFilter(ptr long)
+@ stdcall -syscall=0x101c NtUserCallNextHookEx(long long long long)
 @ stdcall -syscall NtUserCallNoParam(long)
 @ stdcall -syscall NtUserCallOneParam(long long)
 @ stdcall -syscall NtUserCallTwoParam(long long long)
 @ stub -syscall NtUserCanBrokerForceForeground
-@ stub -syscall NtUserCancelQueueEventCompletionPacket
-@ stdcall -syscall NtUserChangeClipboardChain(long long)
-@ stdcall -syscall NtUserChangeDisplaySettings(ptr ptr long long ptr)
-@ stub -syscall NtUserChangeWindowMessageFilter
-@ stub -syscall NtUserChangeWindowMessageFilterEx
+@ stdcall -syscall=0x13bd NtUserCanCurrentThreadChangeForeground()
+@ stub -syscall=0x13be NtUserCancelQueueEventCompletionPacket()
+@ stdcall -syscall=0x1104 NtUserChangeClipboardChain(long long)
+@ stdcall -syscall=0x13bf NtUserChangeDisplaySettings(ptr ptr long ptr)
+@ stub -syscall=0x13c0 NtUserChangeWindowMessageFilter(long long)
+@ stub -syscall=0x13c1 NtUserChangeWindowMessageFilterEx(long long long long)
 @ stub -syscall NtUserCheckAccessForIntegrityLevel
-@ stub -syscall NtUserCheckImeShowStatusInThread
-@ stdcall -syscall NtUserCheckMenuItem(long long long)
-@ stub -syscall NtUserCheckProcessForClipboardAccess
-@ stub -syscall NtUserCheckProcessSession
-@ stub -syscall NtUserCheckWindowThreadDesktop
-@ stdcall -syscall NtUserChildWindowFromPointEx(long long long long)
-@ stub -syscall NtUserCitSetInfo
-@ stub -syscall NtUserClearForeground
-@ stub -syscall NtUserClearWakeMask
-@ stub -syscall NtUserClearWindowState
-@ stdcall -syscall NtUserClipCursor(ptr)
-@ stdcall -syscall NtUserCloseClipboard()
-@ stdcall -syscall NtUserCloseDesktop(long)
-@ stdcall -syscall NtUserCloseWindowStation(long)
-@ stub -syscall NtUserCompositionInputSinkLuidFromPoint
-@ stub -syscall NtUserCompositionInputSinkViewInstanceIdFromPoint
-@ stub -syscall NtUserConfigureActivationObject
-@ stub -syscall NtUserConfirmResizeCommit
-@ stub -syscall NtUserConsoleControl
-@ stub -syscall NtUserConvertMemHandle
-@ stdcall -syscall NtUserCopyAcceleratorTable(long ptr long)
-@ stdcall -syscall NtUserCountClipboardFormats()
-@ stdcall -syscall NtUserCreateAcceleratorTable(ptr long)
+@ stub -syscall=0x13c2 NtUserCheckImeShowStatusInThread(long)
+@ stdcall -syscall=0x10ef NtUserCheckMenuItem(long long long)
+@ stdcall -syscall=0x13c3 NtUserCheckProcessForClipboardAccess(long ptr)
+@ stub -syscall=0x13c4 NtUserCheckProcessSession(long)
+@ stdcall -syscall=0x13c5 NtUserCheckWindowThreadDesktop(long long)
+@ stdcall -syscall=0x13c6 NtUserChildWindowFromPointEx(long long long long)
+@ stub -syscall=0x13c7 NtUserCitSetInfo(long long)
+@ stub -syscall=0x13c8 NtUserClearForeground()
+@ stub -syscall=0x13c9 NtUserClearWakeMask()
+@ stub -syscall=0x13ca NtUserClearWindowState(long long)
+@ stdcall -syscall=0x13cb NtUserClipCursor(ptr)
+@ stdcall -syscall=0x10bc NtUserCloseClipboard()
+@ stdcall -syscall=0x1099 NtUserCloseDesktop(long)
+@ stdcall -syscall=0x10a7 NtUserCloseWindowStation(long)
+@ stub -syscall=0x13cc NtUserCompositionInputSinkLuidFromPoint(long long long long long)
+@ stub -syscall=0x13cd NtUserCompositionInputSinkViewInstanceIdFromPoint(long long)
+@ stub -syscall=0x13ce NtUserConfigureActivationObject(long long long long long)
+@ stub -syscall=0x13cf NtUserConfirmResizeCommit(long)
+@ stub -syscall=0x10cc NtUserConsoleControl(long long long)
+@ stub -syscall=0x10e9 NtUserConvertMemHandle(long long)
+@ stub -syscall=0x13d0 NtUserConvertPrimaryPointerToMouseDrag()
+@ stub -syscall=0x13d1 NtUserConvertToInterceptWindow(long)
+@ stdcall -syscall=0x1027 NtUserCopyAcceleratorTable(long ptr long)
+@ stdcall -syscall=0x10fa NtUserCountClipboardFormats()
+@ stdcall -syscall=0x10de NtUserCreateAcceleratorTable(ptr long)
 @ stub -syscall NtUserCreateActivationGroup
-@ stub -syscall NtUserCreateActivationObject
-@ stub -syscall NtUserCreateBaseWindow
-@ stdcall -syscall NtUserCreateCaret(long long long long)
-@ stub -syscall NtUserCreateDCompositionHwndTarget
-@ stdcall -syscall NtUserCreateDesktopEx(ptr ptr ptr long long long)
-@ stub -syscall NtUserCreateEmptyCursorObject
-@ stdcall -syscall NtUserCreateInputContext(ptr)
-@ stub -syscall NtUserCreateLocalMemHandle
-@ stdcall -syscall NtUserCreateMenu()
-@ stub -syscall NtUserCreatePalmRejectionDelayZone
-@ stdcall -syscall NtUserCreatePopupMenu()
-@ stub -syscall NtUserCreateSyntheticPointerDevice2
-@ stub -syscall NtUserCreateSystemThreads
-@ stdcall -syscall NtUserCreateWindowEx(long ptr ptr ptr long long long long long ptr ptr ptr ptr long ptr ptr long)
+@ stub -syscall=0x13d2 NtUserCreateActivationObject(long long long)
+@ stub -syscall=0x13d3 NtUserCreateBaseWindow(long long long)
+@ stdcall -syscall=0x102d NtUserCreateCaret(long long long long)
+@ stub -syscall=0x13d4 NtUserCreateDCompositionHwndTarget(long long long)
+@ stdcall -syscall=0x13d5 NtUserCreateDesktopEx(ptr ptr ptr long long long)
+@ stub -syscall=0x13d6 NtUserCreateEmptyCursorObject(long)
+@ stdcall -syscall=0x13d7 NtUserCreateInputContext(ptr)
+@ stub -syscall=0x13d8 NtUserCreateLayoutSyncForHwnd(long long)
+@ stub -syscall=0x10d8 NtUserCreateLocalMemHandle(long long long long)
+@ stdcall -syscall=0x13d9 NtUserCreateMenu()
+@ stub -syscall=0x13da NtUserCreatePalmRejectionDelayZone(long long long long long)
+@ stdcall -syscall=0x13db NtUserCreatePopupMenu()
+@ stub -syscall=0x13dc NtUserCreateSyntheticPointerDevice2(long long)
+@ stub -syscall=0x13dd NtUserCreateSystemThreads()
+@ stdcall -syscall=0x106f NtUserCreateWindowEx(long ptr ptr ptr long long long long long ptr ptr ptr ptr long ptr ptr long)
 @ stub -syscall NtUserCreateWindowGroup
-@ stdcall -syscall NtUserCreateWindowStation(ptr long long long long long long)
-@ stub -syscall NtUserCsDdeUninitialize
-@ stub -syscall NtUserCtxDisplayIOCtl
-@ stub -syscall NtUserDWP_GetEnabledPopupOffset
-@ stub -syscall NtUserDdeInitialize
-@ stub -syscall NtUserDefSetText
-@ stub -syscall NtUserDeferWindowDpiChanges
-@ stdcall -syscall NtUserDeferWindowPosAndBand(long long long long long long long long long long)
+@ stdcall -syscall=0x13de NtUserCreateWindowStation(ptr long long long long ptr ptr long)
+@ stdcall -syscall=0x13df NtUserCreateWindowStationEx(ptr long long long long ptr ptr long long)
+@ stub -syscall=0x13e0 NtUserCsDdeUninitialize(long)
+@ stub -syscall=0x13e1 NtUserCtxDisplayIOCtl(long long long)
+@ stub -syscall=0x13e2 NtUserDWP_GetEnabledPopupOffset(long)
+@ stub -syscall=0x10f8 NtUserDdeInitialize(long long long long long)
+@ stub -syscall=0x1077 NtUserDefSetText(long long)
+@ stub -syscall=0x13e3 NtUserDeferWindowDpiChanges(long)
+@ stdcall -syscall=0x13e4 NtUserDeferWindowPosAndBand(long long long long long long long long long long)
 @ stub -syscall NtUserDeferredDesktopRotation
-@ stub -syscall NtUserDelegateCapturePointers
-@ stub -syscall NtUserDelegateInput
-@ stdcall -syscall NtUserDeleteMenu(long long long)
+@ stub -syscall=0x13e5 NtUserDelegateCapturePointers(long long long)
+@ stub -syscall=0x13e6 NtUserDelegateInput(long long long long long long)
+@ stdcall -syscall=0x10ae NtUserDeleteMenu(long long long)
 @ stub -syscall NtUserDeleteWindowGroup
-@ stub -syscall NtUserDeregisterShellHookWindow
-@ stdcall -syscall NtUserDestroyAcceleratorTable(long)
+@ stub -syscall=0x13e7 NtUserDeregisterShellHookWindow(long)
+@ stdcall -syscall=0x10ea NtUserDestroyAcceleratorTable(long)
 @ stub -syscall NtUserDestroyActivationGroup
-@ stub -syscall NtUserDestroyActivationObject
-@ stdcall -syscall NtUserDestroyCaret()
-@ stdcall -syscall NtUserDestroyCursor(long long)
-@ stub -syscall NtUserDestroyDCompositionHwndTarget
-@ stdcall -syscall NtUserDestroyInputContext(long)
-@ stdcall -syscall NtUserDestroyMenu(long)
-@ stub -syscall NtUserDestroyPalmRejectionDelayZone
-@ stdcall -syscall NtUserDestroyWindow(long)
+@ stub -syscall=0x13e8 NtUserDestroyActivationObject(long)
+@ stdcall -syscall=0x13e9 NtUserDestroyCaret()
+@ stdcall -syscall=0x1094 NtUserDestroyCursor(long long)
+@ stub -syscall=0x13ea NtUserDestroyDCompositionHwndTarget(long long)
+@ stdcall -syscall=0x13eb NtUserDestroyInputContext(long)
+@ stdcall -syscall=0x10ca NtUserDestroyMenu(long)
+@ stub -syscall=0x13ec NtUserDestroyPalmRejectionDelayZone(long)
+@ stdcall -syscall=0x1095 NtUserDestroyWindow(long)
 @ stub -syscall NtUserDirectedYield
-@ stub -syscall NtUserDisableImmersiveOwner
-@ stub -syscall NtUserDisableProcessWindowFiltering
-@ stub -syscall NtUserDisableProcessWindowsGhosting
-@ stdcall -syscall NtUserDisableThreadIme(long)
-@ stub -syscall NtUserDiscardPointerFrameMessages
-@ stdcall -syscall NtUserDispatchMessage(ptr)
-@ stdcall -syscall NtUserDisplayConfigGetDeviceInfo(ptr)
-@ stub -syscall NtUserDisplayConfigSetDeviceInfo
-@ stub -syscall NtUserDoInitMessagePumpHook
-@ stub -syscall NtUserDoSoundConnect
-@ stub -syscall NtUserDoSoundDisconnect
-@ stub -syscall NtUserDoUninitMessagePumpHook
-@ stub -syscall NtUserDownlevelTouchpad
-@ stdcall -syscall NtUserDragDetect(long long long)
-@ stdcall -syscall NtUserDragObject(long long long long long)
-@ stub -syscall NtUserDrainThreadCoreMessagingCompletions
-@ stub -syscall NtUserDrainThreadCoreMessagingCompletions2
-@ stub -syscall NtUserDrawAnimatedRects
-@ stub -syscall NtUserDrawCaption
-@ stdcall -syscall NtUserDrawCaptionTemp(long long ptr long long wstr long)
-@ stdcall -syscall NtUserDrawIconEx(long long long long long long long long long)
-@ stdcall -syscall NtUserDrawMenuBar(long)
-@ stdcall -syscall NtUserDrawMenuBarTemp(long long ptr long long)
-@ stub -syscall NtUserDwmGetRemoteSessionOcclusionEvent
-@ stub -syscall NtUserDwmGetRemoteSessionOcclusionState
-@ stub -syscall NtUserDwmKernelShutdown
-@ stub -syscall NtUserDwmKernelStartup
-@ stub -syscall NtUserDwmLockScreenUpdates
-@ stub -syscall NtUserDwmValidateWindow
-@ stub -syscall NtUserDwmWindowNotificationsEnabled
-@ stdcall -syscall NtUserEmptyClipboard()
-@ stub -syscall NtUserEnableChildWindowDpiMessage
-@ stub -syscall NtUserEnableIAMAccess
-@ stdcall -syscall NtUserEnableMenuItem(long long long)
-@ stub -syscall NtUserEnableModernAppWindowKeyboardIntercept
-@ stdcall -syscall NtUserEnableMouseInPointer(long)
-@ stdcall -syscall NtUserEnableMouseInPointerForThread()
-@ stub -syscall NtUserEnableMouseInPointerForWindow
-@ stub -syscall NtUserEnableMouseInputForCursorSuppression
-@ stub -syscall NtUserEnableNonClientDpiScaling
+@ stub -syscall=0x13ed NtUserDisableImmersiveOwner(long)
+@ stub -syscall=0x13ee NtUserDisableProcessWindowFiltering()
+@ stub -syscall=0x13ef NtUserDisableProcessWindowsGhosting()
+@ stdcall -syscall=0x13f0 NtUserDisableThreadIme(long)
+@ stub -syscall=0x13f1 NtUserDiscardPointerFrameMessages(long)
+@ stdcall -syscall=0x1031 NtUserDispatchMessage(ptr)
+@ stdcall -syscall=0x13f2 NtUserDisplayConfigGetDeviceInfo(ptr)
+@ stdcall -syscall=0x13f3 NtUserDisplayConfigSetDeviceInfo(ptr)
+@ stub -syscall=0x13f4 NtUserDoInitMessagePumpHook()
+@ stub -syscall=0x13f5 NtUserDoMenuOperation(long)
+@ stub -syscall=0x13f6 NtUserDoSoundConnect()
+@ stub -syscall=0x13f7 NtUserDoSoundDisconnect()
+@ stub -syscall=0x13f8 NtUserDoUninitMessagePumpHook()
+@ stub -syscall=0x13f9 NtUserDownlevelTouchpad(long long)
+@ stdcall -syscall=0x13fa NtUserDragDetect(long long long)
+@ stdcall -syscall=0x13fb NtUserDragObject(long long long long long)
+@ stub -syscall=0x13fc NtUserDrainThreadCoreMessagingCompletions()
+@ stub -syscall=0x13fd NtUserDrainThreadCoreMessagingCompletions2(long)
+@ stub -syscall=0x13fe NtUserDrawAnimatedRects(long long long long)
+@ stub -syscall=0x13ff NtUserDrawCaption(long long long long)
+@ stdcall -syscall=0x1400 NtUserDrawCaptionTemp(long long ptr long long wstr long)
+@ stdcall -syscall=0x105a NtUserDrawIconEx(long long long long long long long long long long ptr)
+@ stdcall -syscall=0x1401 NtUserDrawMenuBar(long)
+@ stdcall -syscall=0x1402 NtUserDrawMenuBarTemp(long long ptr long long)
+@ stub -syscall=0x1403 NtUserDwmGetRemoteSessionOcclusionEvent()
+@ stub -syscall=0x1404 NtUserDwmGetRemoteSessionOcclusionState()
+@ stub -syscall=0x1405 NtUserDwmGetThreadDesktopID(long)
+@ stub -syscall=0x1406 NtUserDwmKernelShutdown()
+@ stub -syscall=0x1407 NtUserDwmKernelStartup()
+@ stub -syscall=0x1408 NtUserDwmLockScreenUpdates(long)
+@ stub -syscall=0x1409 NtUserDwmValidateWindow(long long)
+@ stub -syscall=0x140a NtUserDwmWindowNotificationsEnabled(long)
+@ stdcall -syscall=0x10e4 NtUserEmptyClipboard()
+@ stub -syscall=0x140b NtUserEnableChildWindowDpiMessage(long long)
+@ stub -syscall=0x140c NtUserEnableIAMAccess(long long)
+@ stdcall -syscall=0x10bf NtUserEnableMenuItem(long long long)
+@ stub -syscall=0x140d NtUserEnableModernAppWindowKeyboardIntercept(long long)
+@ stdcall -syscall=0x140e NtUserEnableMouseInPointer(long)
+@ stdcall -syscall=0x140f NtUserEnableMouseInPointerForThread()
+@ stub -syscall=0x1410 NtUserEnableMouseInPointerForWindow(long long)
+@ stub -syscall=0x1411 NtUserEnableMouseInputForCursorSuppression(long)
+@ stub -syscall=0x1412 NtUserEnableNonClientDpiScaling(long)
 @ stub -syscall NtUserEnablePerMonitorMenuScaling
-@ stub -syscall NtUserEnableResizeLayoutSynchronization
-@ stdcall -syscall NtUserEnableScrollBar(long long long)
-@ stub -syscall NtUserEnableSessionForMMCSS
-@ stub -syscall NtUserEnableShellWindowManagementBehavior
-@ stub -syscall NtUserEnableSoftwareCursorForScreenCapture
-@ stub -syscall NtUserEnableTouchPad
-@ stdcall -syscall NtUserEnableWindow(long long)
-@ stub -syscall NtUserEnableWindowGDIScaledDpiMessage
+@ stub -syscall=0x1413 NtUserEnableResizeLayoutSynchronization(long long)
+@ stdcall -syscall=0x10a9 NtUserEnableScrollBar(long long long)
+@ stdcall -syscall=0x1414 NtUserEnableSessionForMMCSS(long)
+@ stub -syscall=0x1415 NtUserEnableShellWindowManagementBehavior(long long)
+@ stub -syscall=0x1416 NtUserEnableSoftwareCursorForScreenCapture(long)
+@ stub -syscall=0x1417 NtUserEnableSynchronizedLayout(long)
+@ stub -syscall=0x1418 NtUserEnableTouchPad(long)
+@ stdcall -syscall=0x1419 NtUserEnableWindow(long long)
+@ stub -syscall=0x141a NtUserEnableWindowGDIScaledDpiMessage(long long)
 @ stub -syscall NtUserEnableWindowGroupPolicy
-@ stub -syscall NtUserEnableWindowResizeOptimization
-@ stub -syscall NtUserEnableWindowShellWindowManagementBehavior
-@ stdcall -syscall NtUserEndDeferWindowPosEx(long long)
-@ stdcall -syscall NtUserEndMenu()
-@ stdcall -syscall NtUserEndPaint(long ptr)
-@ stub -syscall NtUserEnsureDpiDepSysMetCacheForPlateau
-@ stdcall -syscall NtUserEnumClipboardFormats(long)
-@ stdcall -syscall NtUserEnumDisplayDevices(ptr long ptr long)
-@ stdcall -syscall NtUserEnumDisplayMonitors(long ptr ptr long)
-@ stdcall -syscall NtUserEnumDisplaySettings(ptr long ptr long)
-@ stub -syscall NtUserEvent
-@ stdcall -syscall NtUserExcludeUpdateRgn(long long)
-@ stub -syscall NtUserFillWindow
-@ stdcall -syscall NtUserFindExistingCursorIcon(ptr ptr ptr)
-@ stdcall -syscall NtUserFindWindowEx(long long ptr ptr long)
-@ stdcall -syscall NtUserFlashWindowEx(ptr)
-@ stub -syscall NtUserForceEnableNumpadTranslation
-@ stub -syscall NtUserForceWindowToDpiForTest
-@ stub -syscall NtUserFrostCrashedWindow
-@ stub -syscall NtUserFunctionalizeDisplayConfig
-@ stub -syscall NtUserGetActiveProcessesDpis
+@ stub -syscall=0x141c NtUserEnableWindowResizeOptimization(long long long)
+@ stub -syscall=0x141d NtUserEnableWindowShellWindowManagementBehavior(long long long)
+@ stdcall -syscall=0x1023 NtUserEndDeferWindowPosEx(long long)
+@ stdcall -syscall=0x141e NtUserEndMenu()
+@ stdcall -syscall=0x1017 NtUserEndPaint(long ptr)
+@ stub -syscall=0x141f NtUserEnsureDpiDepSysMetCacheForPlateau(long)
+@ stub -syscall=0x1420 NtUserEnsureDpiMetricsForDpi(long)
+@ stub -syscall=0x1421 NtUserEnsureDpiServerInfoForDpi(long)
+@ stub -syscall=0x1422 NtUserEnsureOemBitmapInfoForDpi(long)
+@ stub -syscall=0x1423 NtUserEnterMoveSizeLoop(long long long long)
+@ stdcall -syscall=0x1424 NtUserEnumClipboardFormats(long)
+@ stdcall -syscall=0x10e3 NtUserEnumDisplayDevices(ptr long ptr long)
+@ stdcall -syscall=0x1045 NtUserEnumDisplayMonitors(long ptr ptr long)
+@ stdcall -syscall=0x10ff NtUserEnumDisplaySettings(ptr long ptr long)
+@ stub -syscall=0x1425 NtUserEvent(long)
+@ stdcall -syscall=0x104b NtUserExcludeUpdateRgn(long long)
+@ stub -syscall=0x1081 NtUserFillWindow(long long long long)
+@ stdcall -syscall=0x1039 NtUserFindExistingCursorIcon(ptr ptr ptr)
+@ stdcall -syscall=0x1067 NtUserFindWindowEx(long long ptr ptr long)
+@ stdcall -syscall=0x1426 NtUserFlashWindowEx(ptr)
+@ stub -syscall=0x1427 NtUserForceEnableNumpadTranslation(long)
+@ stub -syscall=0x1428 NtUserForceWindowToDpiForTest(long long)
+@ stub -syscall=0x1429 NtUserFrostCrashedWindow(long long)
+@ stub -syscall=0x142a NtUserFunctionalizeDisplayConfig(long long long long long long)
+@ stub -syscall=0x142b NtUserGetActiveProcessesDpis()
 @ stub -syscall NtUserGetAltTabInfo
-@ stdcall -syscall NtUserGetAncestor(long long)
-@ stub -syscall NtUserGetAppImeLevel
-@ stdcall -syscall NtUserGetAsyncKeyState(long)
-@ stdcall -syscall NtUserGetAtomName(long ptr)
-@ stub -syscall NtUserGetAutoRotationState
-@ stub -syscall NtUserGetCIMSSM
-@ stub -syscall NtUserGetCPD
-@ stdcall -syscall NtUserGetCaretBlinkTime()
-@ stdcall -syscall NtUserGetCaretPos(ptr)
-@ stub -syscall NtUserGetClassIcoCur
-@ stdcall -syscall NtUserGetClassInfoEx(ptr ptr ptr ptr long)
-@ stdcall -syscall NtUserGetClassName(long long ptr)
-@ stdcall -syscall NtUserGetClipCursor(ptr)
-@ stub -syscall NtUserGetClipboardAccessToken
-@ stdcall -syscall NtUserGetClipboardData(long ptr)
-@ stdcall -syscall NtUserGetClipboardFormatName(long ptr long)
-@ stub -syscall NtUserGetClipboardMetadata
-@ stdcall -syscall NtUserGetClipboardOwner()
-@ stdcall -syscall NtUserGetClipboardSequenceNumber()
-@ stdcall -syscall NtUserGetClipboardViewer()
-@ stub -syscall NtUserGetComboBoxInfo
-@ stub -syscall NtUserGetControlBrush
-@ stub -syscall NtUserGetControlColor
-@ stub -syscall NtUserGetCurrentDpiInfoForWindow
-@ stdcall -syscall NtUserGetCurrentInputMessageSource(ptr)
-@ stdcall -syscall NtUserGetCursor()
-@ stdcall -syscall NtUserGetCursorFrameInfo(long long ptr ptr)
-@ stdcall -syscall NtUserGetCursorInfo(ptr)
-@ stdcall -syscall NtUserGetCursorPos(ptr)
-@ stdcall -syscall NtUserGetDC(long)
-@ stdcall -syscall NtUserGetDCEx(long long long)
-@ stub -syscall NtUserGetDCompositionHwndBitmap
-@ stub -syscall NtUserGetDManipHookInitFunction
-@ stub -syscall NtUserGetDesktopID
-@ stub -syscall NtUserGetDesktopVisualTransform
-@ stub -syscall NtUserGetDeviceChangeInfo
-@ stub -syscall NtUserGetDisplayAutoRotationPreferences
-@ stub -syscall NtUserGetDisplayAutoRotationPreferencesByProcessId
-@ stdcall -syscall NtUserGetDisplayConfigBufferSizes(long ptr ptr)
-@ stdcall -syscall NtUserGetDoubleClickTime()
-@ stub -syscall NtUserGetDpiForCurrentProcess
-@ stdcall -syscall NtUserGetDpiForMonitor(long long ptr ptr)
-@ stub -syscall NtUserGetDwmCursorShape
-@ stub -syscall NtUserGetExtendedPointerDeviceProperty
-@ stdcall -syscall NtUserGetForegroundWindow()
-@ stdcall -syscall NtUserGetGUIThreadInfo(long ptr)
-@ stub -syscall NtUserGetGestureConfig
-@ stub -syscall NtUserGetGestureExtArgs
-@ stub -syscall NtUserGetGestureInfo
-@ stub -syscall NtUserGetGuiResources
-@ stub -syscall NtUserGetHDevName
-@ stub -syscall NtUserGetHimetricScaleFactorFromPixelLocation
-@ stub -syscall NtUserGetIMEShowStatus
-@ stdcall -syscall NtUserGetIconInfo(long ptr ptr ptr ptr long)
-@ stdcall -syscall NtUserGetIconSize(long long ptr ptr)
-@ stub -syscall NtUserGetImeHotKey
-@ stub -syscall NtUserGetImeInfoEx
-@ stub -syscall NtUserGetInputContainerId
-@ stub -syscall NtUserGetInputDesktop
-@ stub -syscall NtUserGetInputEvent
-@ stub -syscall NtUserGetInputLocaleInfo
-@ stub -syscall NtUserGetInteractiveControlDeviceInfo
-@ stub -syscall NtUserGetInteractiveControlInfo
-@ stub -syscall NtUserGetInteractiveCtrlSupportedWaveforms
+@ stdcall -syscall=0x10a4 NtUserGetAncestor(long long)
+@ stub -syscall=0x142c NtUserGetAppImeLevel(long)
+@ stdcall -syscall=0x103f NtUserGetAsyncKeyState(long)
+@ stdcall -syscall=0x109c NtUserGetAtomName(long ptr)
+@ stub -syscall=0x142d NtUserGetAutoRotationState(long)
+@ stdcall -syscall=0x142e NtUserGetCIMSSM(ptr)
+@ stub -syscall=0x1040 NtUserGetCPD(long long long)
+@ stdcall -syscall=0x10e0 NtUserGetCaretBlinkTime()
+@ stdcall -syscall=0x142f NtUserGetCaretPos(ptr)
+@ stub -syscall=0x1430 NtUserGetClassIcoCur(long long)
+@ stdcall -syscall=0x10ab NtUserGetClassInfoEx(ptr ptr ptr ptr long)
+@ stdcall -syscall=0x1074 NtUserGetClassName(long long ptr)
+@ stdcall -syscall=0x1431 NtUserGetClipCursor(ptr)
+@ stub -syscall=0x1432 NtUserGetClipboardAccessToken(long long)
+@ stdcall -syscall=0x10e5 NtUserGetClipboardData(long ptr)
+@ stdcall -syscall=0x10d6 NtUserGetClipboardFormatName(long ptr long)
+@ stub -syscall=0x1433 NtUserGetClipboardMetadata(long long)
+@ stdcall -syscall=0x10b7 NtUserGetClipboardOwner()
+@ stdcall -syscall=0x1050 NtUserGetClipboardSequenceNumber()
+@ stdcall -syscall=0x1434 NtUserGetClipboardViewer()
+@ stub -syscall=0x1435 NtUserGetComboBoxInfo(long long)
+@ stub -syscall=0x1073 NtUserGetControlBrush(long long long)
+@ stub -syscall=0x10d0 NtUserGetControlColor(long long long long)
+@ stub -syscall=0x1436 NtUserGetCurrentDpiInfoForWindow(long long)
+@ stdcall -syscall=0x1437 NtUserGetCurrentInputMessageSource(ptr)
+@ stdcall -syscall=0x1438 NtUserGetCursor()
+@ stdcall -syscall=0x10df NtUserGetCursorFrameInfo(long long ptr ptr)
+@ stdcall -syscall=0x1439 NtUserGetCursorInfo(ptr)
+@ stdcall -syscall=0x143a NtUserGetCursorPos(ptr long)
+@ stdcall -syscall=0x1008 NtUserGetDC(long)
+@ stdcall -syscall=0x108a NtUserGetDCEx(long long long)
+@ stub -syscall=0x143b NtUserGetDCompositionHwndBitmap(long long)
+@ stub -syscall=0x143c NtUserGetDManipHookInitFunction(long long)
+@ stdcall -syscall=0x143d NtUserGetDesktopID(long ptr)
+@ stub -syscall=0x143e NtUserGetDesktopVisualTransform(long)
+@ stub -syscall=0x143f NtUserGetDeviceChangeInfo()
+@ stub -syscall=0x1440 NtUserGetDisplayAutoRotationPreferences(long)
+@ stub -syscall=0x1441 NtUserGetDisplayAutoRotationPreferencesByProcessId(long long long)
+@ stdcall -syscall=0x1442 NtUserGetDisplayConfigBufferSizes(long ptr)
+@ stdcall -syscall=0x10a8 NtUserGetDoubleClickTime()
+@ stub -syscall=0x1443 NtUserGetDpiForCurrentProcess()
+@ stdcall -syscall=0x1444 NtUserGetDpiForMonitor(long long ptr ptr)
+@ stub -syscall=0x1445 NtUserGetDwmCursorShape(long long long long)
+@ stub -syscall=0x1446 NtUserGetExtendedPointerDeviceProperty(long long)
+@ stdcall -syscall=0x1037 NtUserGetForegroundWindow()
+@ stdcall -syscall=0x10eb NtUserGetGUIThreadInfo(long ptr)
+@ stub -syscall=0x1447 NtUserGetGestureConfig(long long long long long long)
+@ stub -syscall=0x1448 NtUserGetGestureExtArgs(long long long)
+@ stub -syscall=0x1449 NtUserGetGestureInfo(long long)
+@ stub -syscall=0x144a NtUserGetGuiResources(long long)
+@ stub -syscall=0x144b NtUserGetHDevName(long long)
+@ stub -syscall=0x144c NtUserGetHimetricScaleFactorFromPixelLocation(long long long long long)
+@ stub -syscall=0x144d NtUserGetIMEShowStatus()
+@ stdcall -syscall=0x104a NtUserGetIconInfo(long ptr ptr ptr ptr long)
+@ stdcall -syscall=0x1080 NtUserGetIconSize(long long ptr ptr)
+@ stub -syscall=0x144e NtUserGetImeHotKey(long long long long)
+@ stub -syscall=0x144f NtUserGetImeInfoEx(long long)
+@ stub -syscall=0x1450 NtUserGetInputContainerId(long long long long)
+@ stdcall -syscall=0x1451 NtUserGetInputDesktop()
+@ stub -syscall=0x1452 NtUserGetInputEvent(long)
+@ stub -syscall=0x1453 NtUserGetInputLocaleInfo(long long)
+@ stub -syscall=0x1454 NtUserGetInteractiveControlDeviceInfo(long long)
+@ stub -syscall=0x1455 NtUserGetInteractiveControlInfo(long long)
+@ stub -syscall=0x1456 NtUserGetInteractiveCtrlSupportedWaveforms(long long long)
 @ stdcall -syscall NtUserGetInternalWindowPos(long ptr ptr)
-@ stdcall -syscall NtUserGetKeyNameText(long ptr long)
-@ stdcall -syscall NtUserGetKeyState(long)
-@ stdcall -syscall NtUserGetKeyboardLayout(long)
-@ stdcall -syscall NtUserGetKeyboardLayoutList(long ptr)
-@ stdcall -syscall NtUserGetKeyboardLayoutName(ptr)
-@ stdcall -syscall NtUserGetKeyboardState(ptr)
-@ stub -syscall NtUserGetKeyboardType
-@ stdcall -syscall NtUserGetLayeredWindowAttributes(long ptr ptr ptr)
-@ stub -syscall NtUserGetListBoxInfo
-@ stdcall -syscall NtUserGetMenuBarInfo(long long long ptr)
-@ stub -syscall NtUserGetMenuIndex
-@ stdcall -syscall NtUserGetMenuItemRect(long long long ptr)
-@ stdcall -syscall NtUserGetMessage(ptr long long long)
-@ stdcall -syscall NtUserGetMessagePos()
-@ stub -syscall NtUserGetMinuserIdForBaseWindow
-@ stub -syscall NtUserGetModernAppWindow
-@ stdcall -syscall NtUserGetMouseMovePointsEx(long ptr ptr long long)
-@ stdcall -syscall NtUserGetObjectInformation(long long long long ptr)
-@ stub -syscall NtUserGetOemBitmapSize
-@ stdcall -syscall NtUserGetOpenClipboardWindow()
-@ stub -syscall NtUserGetOwnerTransformedMonitorRect
-@ stub -syscall NtUserGetPhysicalDeviceRect
-@ stub -syscall NtUserGetPointerCursorId
-@ stub -syscall NtUserGetPointerDevice
-@ stub -syscall NtUserGetPointerDeviceCursors
-@ stub -syscall NtUserGetPointerDeviceInputSpace
-@ stub -syscall NtUserGetPointerDeviceOrientation
-@ stub -syscall NtUserGetPointerDeviceProperties
-@ stdcall -syscall NtUserGetPointerDeviceRects(long ptr ptr)
-@ stub -syscall NtUserGetPointerDevices
-@ stub -syscall NtUserGetPointerFrameTimes
-@ stdcall -syscall NtUserGetPointerInfoList(long long long long long ptr ptr ptr)
-@ stub -syscall NtUserGetPointerInputTransform
-@ stub -syscall NtUserGetPointerProprietaryId
-@ stdcall -syscall NtUserGetPointerType(long ptr)
+@ stdcall -syscall=0x1457 NtUserGetKeyNameText(long ptr long)
+@ stdcall -syscall=0x1002 NtUserGetKeyState(long)
+@ stdcall -syscall=0x1458 NtUserGetKeyboardInputThreadId()
+@ stdcall -syscall=0x1459 NtUserGetKeyboardLayout(long)
+@ stdcall -syscall=0x1053 NtUserGetKeyboardLayoutList(long ptr)
+@ stdcall -syscall=0x145a NtUserGetKeyboardLayoutName(ptr)
+@ stdcall -syscall=0x1071 NtUserGetKeyboardState(ptr)
+@ stub -syscall=0x145b NtUserGetKeyboardType(long)
+@ stub -syscall=0x145c NtUserGetLatestInputMessageData(long)
+@ stdcall -syscall=0x145d NtUserGetLayeredWindowAttributes(long ptr ptr ptr)
+@ stub -syscall=0x145e NtUserGetListBoxInfo(long)
+@ stdcall -syscall=0x10b3 NtUserGetMenuBarInfo(long long long ptr)
+@ stub -syscall=0x145f NtUserGetMenuIndex(long long)
+@ stdcall -syscall=0x1460 NtUserGetMenuItemRect(long long long ptr)
+@ stdcall -syscall=0x1004 NtUserGetMessage(ptr long long long)
+@ stdcall -syscall=0x1461 NtUserGetMessagePos()
+@ stub -syscall=0x1462 NtUserGetMinuserIdForBaseWindow(long)
+@ stub -syscall=0x1463 NtUserGetModernAppWindow(long)
+@ stdcall -syscall=0x1464 NtUserGetMouseMovePointsEx(long ptr ptr long long)
+@ stdcall -syscall=0x1065 NtUserGetObjectInformation(long long long long ptr)
+@ stub -syscall=0x1465 NtUserGetOemBitmapSize(long long)
+@ stdcall -syscall=0x10c5 NtUserGetOpenClipboardWindow()
+@ stub -syscall=0x1337 NtUserGetOwnerTransformedMonitorRect(long long long long)
+@ stub -syscall=0x1466 NtUserGetPhysicalDeviceRect(long long)
+@ stdcall -syscall=0x1467 NtUserGetPointerCursorId(long ptr)
+@ stub -syscall=0x1468 NtUserGetPointerDevice(long long)
+@ stub -syscall=0x1469 NtUserGetPointerDeviceCursors(long long long)
+@ stub -syscall=0x146a NtUserGetPointerDeviceInputSpace(long long)
+@ stub -syscall=0x146b NtUserGetPointerDeviceOrientation(long long)
+@ stub -syscall=0x146c NtUserGetPointerDeviceProperties(long long long)
+@ stdcall -syscall=0x146d NtUserGetPointerDeviceRects(long ptr ptr)
+@ stub -syscall=0x146e NtUserGetPointerDevices(long long)
+@ stub -syscall=0x146f NtUserGetPointerFrameTimes(long long long)
+@ stub -syscall=0x1470 NtUserGetPointerIdForPromotion()
+@ stdcall -syscall=0x1471 NtUserGetPointerInfoList(long long long long long ptr ptr ptr)
+@ stub -syscall=0x1472 NtUserGetPointerInputTransform(long long long)
+@ stub -syscall=0x1473 NtUserGetPointerProprietaryId(long long)
+@ stdcall -syscall=0x1474 NtUserGetPointerType(long ptr)
 @ stub -syscall NtUserGetPrecisionTouchPadConfiguration
-@ stdcall -syscall NtUserGetPriorityClipboardFormat(ptr long)
-@ stdcall -syscall NtUserGetProcessDefaultLayout(ptr)
-@ stdcall -syscall NtUserGetProcessDpiAwarenessContext(long)
-@ stub -syscall NtUserGetProcessUIContextInformation
-@ stdcall -syscall NtUserGetProcessWindowStation()
-@ stdcall -syscall NtUserGetProp(long wstr)
-@ stub -syscall NtUserGetProp2
-@ stub -syscall NtUserGetQueueIocp
-@ stdcall -syscall NtUserGetQueueStatus(long)
-@ stub -syscall NtUserGetQueueStatusReadonly
-@ stdcall -syscall NtUserGetRawInputBuffer(ptr ptr long)
-@ stdcall -syscall NtUserGetRawInputData(ptr long ptr ptr long)
-@ stdcall -syscall NtUserGetRawInputDeviceInfo(ptr long ptr ptr)
-@ stdcall -syscall NtUserGetRawInputDeviceList(ptr ptr long)
-@ stub -syscall NtUserGetRawPointerDeviceData
-@ stdcall -syscall NtUserGetRegisteredRawInputDevices(ptr ptr long)
-@ stub -syscall NtUserGetRequiredCursorSizes
-@ stub -syscall NtUserGetResizeDCompositionSynchronizationObject
-@ stdcall -syscall NtUserGetScrollBarInfo(long long ptr)
-@ stub -syscall NtUserGetSendMessageReceiver
-@ stub -syscall NtUserGetSharedWindowData
+@ stdcall -syscall=0x1475 NtUserGetPriorityClipboardFormat(ptr long)
+@ stdcall -syscall=0x1476 NtUserGetProcessDefaultLayout(ptr)
+@ stdcall -syscall=0x1477 NtUserGetProcessDpiAwarenessContext(long)
+@ stdcall -syscall=0x1478 NtUserGetProcessUIContextInformation(long ptr)
+@ stdcall -syscall=0x101f NtUserGetProcessWindowStation()
+@ stdcall -syscall=0x100c NtUserGetProp(long wstr)
+@ stub -syscall=0x1479 NtUserGetProp2(long long)
+@ stub -syscall=0x147a NtUserGetQueueIocp()
+@ stdcall -syscall=0x147b NtUserGetQueueStatus(long)
+@ stub -syscall=0x147c NtUserGetQueueStatusReadonly(long)
+@ stdcall -syscall=0x147d NtUserGetRawInputBuffer(ptr ptr long)
+@ stdcall -syscall=0x147e NtUserGetRawInputData(ptr long ptr ptr long)
+@ stdcall -syscall=0x147f NtUserGetRawInputDeviceInfo(ptr long ptr ptr)
+@ stdcall -syscall=0x1480 NtUserGetRawInputDeviceList(ptr ptr long)
+@ stub -syscall=0x1481 NtUserGetRawPointerDeviceData(long long long long long)
+@ stdcall -syscall=0x1482 NtUserGetRegisteredRawInputDevices(ptr ptr long)
+@ stub -syscall=0x1483 NtUserGetRequiredCursorSizes(long long)
+@ stub -syscall=0x1484 NtUserGetResizeDCompositionSynchronizationObject(long long)
+@ stdcall -syscall=0x108b NtUserGetScrollBarInfo(long long ptr)
+@ stdcall -syscall=0x1485 NtUserGetSendMessageReceiver(long)
+@ stub -syscall=0x1486 NtUserGetSharedWindowData(long long long long)
 @ stub -syscall NtUserGetSuppressedWindowActions
-@ stub -syscall NtUserGetSysMenuOffset
-@ stub -syscall NtUserGetSystemContentRects
-@ stdcall -syscall NtUserGetSystemDpiForProcess(long)
-@ stdcall -syscall NtUserGetSystemMenu(long long)
-@ stdcall -syscall NtUserGetThreadDesktop(long)
-@ stdcall -syscall NtUserGetThreadState(long)
-@ stdcall -syscall NtUserGetTitleBarInfo(long ptr)
-@ stub -syscall NtUserGetTopLevelWindow
-@ stub -syscall NtUserGetTouchInputInfo
-@ stub -syscall NtUserGetTouchValidationStatus
-@ stub -syscall NtUserGetUniformSpaceMapping
-@ stub -syscall NtUserGetUnpredictedMessagePos
-@ stdcall -syscall NtUserGetUpdateRect(long ptr long)
-@ stdcall -syscall NtUserGetUpdateRgn(long long long)
-@ stdcall -syscall NtUserGetUpdatedClipboardFormats(ptr long ptr)
-@ stub -syscall NtUserGetWOWClass
-@ stub -syscall NtUserGetWinStationInfo
-@ stub -syscall NtUserGetWindowBand
-@ stub -syscall NtUserGetWindowCompositionAttribute
-@ stub -syscall NtUserGetWindowCompositionInfo
-@ stdcall -syscall NtUserGetWindowContextHelpId(long)
-@ stdcall -syscall NtUserGetWindowDC(long)
-@ stdcall -syscall NtUserGetWindowDisplayAffinity(ptr ptr)
-@ stub -syscall NtUserGetWindowFeedbackSetting
+@ stub -syscall=0x1487 NtUserGetSysMenuOffset(long)
+@ stub -syscall=0x1488 NtUserGetSystemContentRects(long long)
+@ stdcall -syscall=0x1489 NtUserGetSystemDpiForProcess(long)
+@ stdcall -syscall=0x105b NtUserGetSystemMenu(long long)
+@ stdcall -syscall=0x107b NtUserGetThreadDesktop(long)
+@ stdcall -syscall=0x1000 NtUserGetThreadState(long)
+@ stdcall -syscall=0x1087 NtUserGetTitleBarInfo(long ptr)
+@ stdcall -syscall=0x148a NtUserGetTopLevelWindow(long)
+@ stub -syscall=0x148b NtUserGetTouchInputInfo(long long long long)
+@ stub -syscall=0x148c NtUserGetTouchValidationStatus(long)
+@ stub -syscall=0x148d NtUserGetUniformSpaceMapping(long long)
+@ stdcall -syscall=0x148e NtUserGetUnpredictedMessagePos()
+@ stdcall -syscall=0x104e NtUserGetUpdateRect(long ptr long)
+@ stdcall -syscall=0x107e NtUserGetUpdateRgn(long long long)
+@ stdcall -syscall=0x148f NtUserGetUpdatedClipboardFormats(ptr long ptr)
+@ stub -syscall=0x1490 NtUserGetWOWClass(long long)
+@ stub -syscall=0x1491 NtUserGetWinStationInfo(long)
+@ stdcall -syscall=0x1492 NtUserGetWindowBand(long ptr)
+@ stdcall -syscall=0x1493 NtUserGetWindowCompositionAttribute(long ptr)
+@ stub -syscall=0x1494 NtUserGetWindowCompositionInfo(long long)
+@ stdcall -syscall=0x1495 NtUserGetWindowContextHelpId(long)
+@ stdcall -syscall=0x105e NtUserGetWindowDC(long)
+@ stdcall -syscall=0x1496 NtUserGetWindowDisplayAffinity(ptr ptr)
+@ stdcall -syscall=0x1497 NtUserGetWindowFeedbackSetting(long long long ptr ptr)
 @ stub -syscall NtUserGetWindowGroupId
-@ stub -syscall NtUserGetWindowMinimizeRect
-@ stdcall -syscall NtUserGetWindowPlacement(long ptr)
-@ stub -syscall NtUserGetWindowProcessHandle
-@ stdcall -syscall NtUserGetWindowRgnEx(long long long)
-@ stub -syscall NtUserGetWindowThreadProcessId
-@ stub -syscall NtUserGetWindowTrackInfoAsync
-@ stub -syscall NtUserGhostWindowFromHungWindow
-@ stub -syscall NtUserHandleDelegatedInput
-@ stub -syscall NtUserHandleSystemThreadCreationFailure
-@ stub -syscall NtUserHardErrorControl
-@ stdcall -syscall NtUserHideCaret(long)
-@ stub -syscall NtUserHideCursorNoCapture
-@ stub -syscall NtUserHidePointerContactVisualization
-@ stdcall -syscall NtUserHiliteMenuItem(long long long long)
-@ stub -syscall NtUserHungWindowFromGhostWindow
-@ stub -syscall NtUserHwndQueryRedirectionInfo
-@ stub -syscall NtUserHwndSetRedirectionInfo
-@ stub -syscall NtUserImpersonateDdeClientWindow
-@ stub -syscall NtUserInheritWindowMonitor
-@ stub -syscall NtUserInitAnsiOem
+@ stdcall -syscall=0x1498 NtUserGetWindowMinimizeRect(long ptr)
+@ stdcall -syscall=0x10c2 NtUserGetWindowPlacement(long ptr)
+@ stdcall -syscall=0x1499 NtUserGetWindowProcessHandle(long long)
+@ stdcall -syscall=0x149a NtUserGetWindowRgnEx(long long long)
+@ stub -syscall=0x149b NtUserGetWindowThreadProcessId(long long)
+@ stub -syscall=0x149c NtUserGetWindowTrackInfoAsync(long)
+@ stdcall -syscall=0x149d NtUserGhostWindowFromHungWindow(long)
+@ stub -syscall=0x149e NtUserHandleDelegatedInput(long long)
+@ stub -syscall=0x149f NtUserHandleSystemThreadCreationFailure()
+@ stub -syscall=0x14a0 NtUserHardErrorControl(long long long)
+@ stdcall -syscall=0x101d NtUserHideCaret(long)
+@ stub -syscall=0x14a1 NtUserHideCursorNoCapture()
+@ stub -syscall=0x14a2 NtUserHidePointerContactVisualization(long)
+@ stdcall -syscall=0x14a3 NtUserHiliteMenuItem(long long long long)
+@ stdcall -syscall=0x14a4 NtUserHungWindowFromGhostWindow(long)
+@ stub -syscall=0x14a5 NtUserHwndQueryRedirectionInfo(long long long long)
+@ stub -syscall=0x14a6 NtUserHwndSetRedirectionInfo(long long long long)
+@ stub -syscall=0x14a7 NtUserImpersonateDdeClientWindow(long long)
+@ stdcall -syscall=0x14a8 NtUserInheritWindowMonitor(long long)
+@ stub -syscall=0x14a9 NtUserInitAnsiOem(long long)
 @ stub -syscall NtUserInitTask
-@ stub -syscall NtUserInitThreadCoreMessagingIocp
-@ stub -syscall NtUserInitThreadCoreMessagingIocp2
-@ stub -syscall NtUserInitialize
-@ stdcall -syscall NtUserInitializeClientPfnArrays(ptr ptr ptr ptr)
-@ stub -syscall NtUserInitializeGenericHidInjection
-@ stub -syscall NtUserInitializeInputDeviceInjection
+@ stub -syscall=0x14aa NtUserInitThreadCoreMessagingIocp(long)
+@ stub -syscall=0x14ab NtUserInitThreadCoreMessagingIocp2(long long)
+@ stub -syscall=0x14ac NtUserInitialize(long long)
+@ stdcall -syscall=0x14ad NtUserInitializeClientPfnArrays(ptr ptr ptr ptr)
+@ stub -syscall=0x14ae NtUserInitializeGenericHidInjection(long long)
+@ stub -syscall=0x14af NtUserInitializeInputDeviceInjection(long long long long long long long)
 @ stub -syscall NtUserInitializePointerDeviceInjection
 @ stub -syscall NtUserInitializePointerDeviceInjectionEx
-@ stdcall -syscall NtUserInitializeTouchInjection(long long)
-@ stub -syscall NtUserInjectDeviceInput
-@ stub -syscall NtUserInjectGenericHidInput
-@ stub -syscall NtUserInjectGesture
-@ stub -syscall NtUserInjectKeyboardInput
-@ stub -syscall NtUserInjectMouseInput
-@ stub -syscall NtUserInjectPointerInput
-@ stub -syscall NtUserInjectTouchInput
-@ stub -syscall NtUserInteractiveControlQueryUsage
-@ stdcall -syscall NtUserInternalGetWindowIcon(ptr long)
-@ stdcall -syscall NtUserInternalGetWindowText(long ptr long)
+@ stdcall -syscall=0x14b0 NtUserInitializeTouchInjection(long long)
+@ stub -syscall=0x14b1 NtUserInitializeUserModeMenus()
+@ stub -syscall=0x14b2 NtUserInjectDeviceInput(long long long)
+@ stub -syscall=0x14b3 NtUserInjectGenericHidInput(long long long)
+@ stub -syscall=0x14b4 NtUserInjectGesture(long long long long long)
+@ stub -syscall=0x14b5 NtUserInjectKeyboardInput(long long)
+@ stub -syscall=0x14b6 NtUserInjectMouseInput(long long)
+@ stub -syscall=0x14b7 NtUserInjectPointerInput(long long long)
+@ stub -syscall=0x14b8 NtUserInjectTouchInput(long long)
+@ stub -syscall=0x14b9 NtUserInjectTouchpadAction(long long)
+@ stub -syscall=0x14ba NtUserInteractiveControlQueryUsage(long long long long long)
+@ stdcall -syscall=0x14bb NtUserInternalGetWindowIcon(ptr long)
+@ stdcall -syscall=0x105d NtUserInternalGetWindowText(long ptr long)
 @ stub -syscall NtUserInternalStartMoveSize
-@ stub -syscall NtUserInternalToUnicode
-@ stdcall -syscall NtUserInvalidateRect(long ptr long)
-@ stdcall -syscall NtUserInvalidateRgn(long long long)
-@ stdcall -syscall NtUserIsChildWindowDpiMessageEnabled(ptr)
-@ stdcall -syscall NtUserIsClipboardFormatAvailable(long)
-@ stdcall -syscall NtUserIsMouseInPointerEnabled()
-@ stub -syscall NtUserIsMouseInputEnabled
-@ stub -syscall NtUserIsNonClientDpiScalingEnabled
+@ stub -syscall=0x14bc NtUserInternalToUnicode(long long long long long long)
+@ stdcall -syscall=0x1003 NtUserInvalidateRect(long ptr long)
+@ stdcall -syscall=0x10b6 NtUserInvalidateRgn(long long long)
+@ stdcall -syscall=0x14bd NtUserIsChildWindowDpiMessageEnabled(ptr)
+@ stdcall -syscall=0x102a NtUserIsClipboardFormatAvailable(long)
+@ stub -syscall=0x14be NtUserIsInterceptWindow(long long)
+@ stdcall -syscall=0x14bf NtUserIsMouseInPointerEnabled()
+@ stub -syscall=0x14c0 NtUserIsMouseInputEnabled()
+@ stub -syscall=0x14c1 NtUserIsNonClientDpiScalingEnabled(long)
 @ stub -syscall NtUserIsQueueAttached
-@ stub -syscall NtUserIsResizeLayoutSynchronizationEnabled
-@ stub -syscall NtUserIsTopLevelWindow
-@ stub -syscall NtUserIsTouchWindow
-@ stub -syscall NtUserIsWindowBroadcastingDpiToChildren
-@ stub -syscall NtUserIsWindowDisplayChangeSuppressed
-@ stub -syscall NtUserIsWindowGDIScaledDpiMessageEnabled
-@ stdcall -syscall NtUserKillSystemTimer(long long)
-@ stdcall -syscall NtUserKillTimer(long long)
-@ stub -syscall NtUserLW_LoadFonts
-@ stub -syscall NtUserLayoutCompleted
-@ stub -syscall NtUserLinkDpiCursor
-@ stub -syscall NtUserLoadCursorsAndIcons
-@ stub -syscall NtUserLoadKeyboardLayoutEx
-@ stub -syscall NtUserLoadUserApiHook
-@ stub -syscall NtUserLockCursor
-@ stub -syscall NtUserLockSetForegroundWindow
-@ stub -syscall NtUserLockWindowStation
-@ stdcall -syscall NtUserLockWindowUpdate(long)
-@ stub -syscall NtUserLockWorkStation
-@ stdcall -syscall NtUserLogicalToPerMonitorDPIPhysicalPoint(long ptr)
-@ stub -syscall NtUserLogicalToPhysicalDpiPointForWindow
-@ stub -syscall NtUserLogicalToPhysicalPoint
-@ stub -syscall NtUserMNDragLeave
-@ stub -syscall NtUserMNDragOver
-@ stub -syscall NtUserMagControl
-@ stub -syscall NtUserMagGetContextInformation
-@ stub -syscall NtUserMagSetContextInformation
-@ stub -syscall NtUserMapDesktopObject
-@ stub -syscall NtUserMapPointsByVisualIdentifier
-@ stdcall -syscall NtUserMapVirtualKeyEx(long long long)
-@ stub -syscall NtUserMarkWindowForRawMouse
-@ stdcall -syscall NtUserMenuItemFromPoint(long long long long)
-@ stdcall -syscall NtUserMessageBeep(long)
-@ stdcall -syscall NtUserMessageCall(long long long long long long long)
-@ stub -syscall NtUserMinInitialize
-@ stub -syscall NtUserMinMaximize
-@ stdcall -syscall NtUserModifyUserStartupInfoFlags(long long)
-@ stub -syscall NtUserModifyWindowTouchCapability
-@ stdcall -syscall NtUserMoveWindow(long long long long long long)
-@ stdcall -syscall NtUserMsgWaitForMultipleObjectsEx(long ptr long long long)
-@ stub -syscall NtUserNavigateFocus
-@ stub -syscall NtUserNlsKbdSendIMENotification
-@ stdcall -syscall NtUserNotifyIMEStatus(long long)
-@ stub -syscall NtUserNotifyOverlayWindow
-@ stub -syscall NtUserNotifyProcessCreate
-@ stdcall -syscall NtUserNotifyWinEvent(long long long long)
-@ stdcall -syscall NtUserOpenClipboard(long long)
-@ stdcall -syscall NtUserOpenDesktop(ptr long long)
-@ stdcall -syscall NtUserOpenInputDesktop(long long long)
-@ stub -syscall NtUserOpenThreadDesktop
-@ stdcall -syscall NtUserOpenWindowStation(ptr long)
-@ stub -syscall NtUserPaintDesktop
-@ stub -syscall NtUserPaintMenuBar
-@ stub -syscall NtUserPaintMonitor
-@ stdcall -syscall NtUserPeekMessage(ptr long long long long)
-@ stdcall -syscall NtUserPerMonitorDPIPhysicalToLogicalPoint(long ptr)
-@ stub -syscall NtUserPhysicalToLogicalDpiPointForWindow
-@ stub -syscall NtUserPhysicalToLogicalPoint
-@ stub -syscall NtUserPlayEventSound
-@ stub -syscall NtUserPostKeyboardInputMessage
-@ stdcall -syscall NtUserPostMessage(long long long long)
-@ stdcall -syscall NtUserPostQuitMessage(long)
-@ stdcall -syscall NtUserPostThreadMessage(long long long long)
-@ stub -syscall NtUserPrepareForLogoff
-@ stdcall -syscall NtUserPrintWindow(long long long)
-@ stub -syscall NtUserProcessConnect
-@ stub -syscall NtUserProcessInkFeedbackCommand
-@ stub -syscall NtUserPromoteMouseInPointer
-@ stub -syscall NtUserPromotePointer
+@ stub -syscall=0x14c2 NtUserIsResizeLayoutSynchronizationEnabled(long)
+@ stdcall -syscall=0x14c3 NtUserIsTopLevelWindow(long)
+@ stub -syscall=0x14c4 NtUserIsTouchWindow(long long)
+@ stdcall -syscall=0x14c5 NtUserIsUtilitySession()
+@ stub -syscall=0x14c6 NtUserIsWindowBroadcastingDpiToChildren(long)
+@ stdcall -syscall=0x14c7 NtUserIsWindowDisplayChangeSuppressed(long)
+@ stub -syscall=0x14c8 NtUserIsWindowGDIScaledDpiMessageEnabled(long)
+@ stdcall -syscall=0x14c9 NtUserKillSystemTimer(long long)
+@ stdcall -syscall=0x1019 NtUserKillTimer(long long)
+@ stub -syscall=0x14ca NtUserLW_LoadFonts(long)
+@ stub -syscall=0x14cb NtUserLayoutCompleted(long)
+@ stub -syscall=0x14cc NtUserLinkDpiCursor(long long long)
+@ stub -syscall=0x14cd NtUserLoadCursorsAndIcons()
+@ stub -syscall=0x14ce NtUserLoadKeyboardLayoutEx(long long long long long long long long)
+@ stub -syscall=0x14cf NtUserLoadUserApiHook()
+@ stub -syscall=0x14d0 NtUserLockCursor(long)
+@ stub -syscall=0x14d1 NtUserLockSetForegroundWindow(long)
+@ stdcall -syscall=0x14d2 NtUserLockWindowStation(long)
+@ stdcall -syscall=0x10f2 NtUserLockWindowUpdate(long)
+@ stub -syscall=0x14d3 NtUserLockWorkStation()
+@ stdcall -syscall=0x14d4 NtUserLogicalToPerMonitorDPIPhysicalPoint(long ptr)
+@ stub -syscall=0x14d5 NtUserLogicalToPhysicalDpiPointForWindow(long long)
+@ stub -syscall=0x14d6 NtUserLogicalToPhysicalPoint(long long)
+@ stub -syscall=0x14d7 NtUserMNDragLeave()
+@ stub -syscall=0x14d8 NtUserMNDragOver(long long)
+@ stub -syscall=0x14d9 NtUserMagControl(long long)
+@ stub -syscall=0x14da NtUserMagGetContextInformation(long long long long)
+@ stub -syscall=0x14db NtUserMagSetContextInformation(long long long long)
+@ stub -syscall=0x14dc NtUserMapDesktopObject(long)
+@ stub -syscall=0x14dd NtUserMapPointsByVisualIdentifier(long long long long long)
+@ stdcall -syscall=0x1055 NtUserMapVirtualKeyEx(long long long long)
+@ stub -syscall=0x14de NtUserMarkWindowForRawMouse(long)
+@ stdcall -syscall=0x14df NtUserMenuItemFromPoint(long long long long)
+@ stdcall -syscall=0x14e0 NtUserMessageBeep(long)
+@ stdcall -syscall=0x1005 NtUserMessageCall(long long long long long long long)
+@ stub -syscall=0x14e1 NtUserMinInitialize(long)
+@ stub -syscall=0x14e2 NtUserMinMaximize(long long long)
+@ stdcall -syscall=0x10f9 NtUserModifyUserStartupInfoFlags(long long)
+@ stub -syscall=0x14e3 NtUserModifyWindowTouchCapability(long long long)
+@ stdcall -syscall=0x1058 NtUserMoveWindow(long long long long long long)
+@ stdcall -syscall=0x14e4 NtUserMsgWaitForMultipleObjectsEx(long ptr long long long)
+@ stub -syscall=0x14e5 NtUserNavigateFocus(long long)
+@ stub -syscall=0x14e6 NtUserNlsKbdSendIMENotification(long long)
+@ stdcall -syscall=0x14e7 NtUserNotifyIMEStatus(long long long)
+@ stub -syscall=0x14e8 NtUserNotifyOverlayWindow(long long)
+@ stub -syscall=0x1085 NtUserNotifyProcessCreate(long long long long)
+@ stdcall -syscall=0x1028 NtUserNotifyWinEvent(long long long long)
+@ stdcall -syscall=0x10bd NtUserOpenClipboard(long long)
+@ stdcall -syscall=0x109a NtUserOpenDesktop(ptr long long)
+@ stdcall -syscall=0x14e9 NtUserOpenInputDesktop(long long long)
+@ stdcall -syscall=0x14ea NtUserOpenThreadDesktop(long long long long)
+@ stdcall -syscall=0x1097 NtUserOpenWindowStation(ptr long)
+@ stub -syscall=0x1100 NtUserPaintDesktop(long)
+@ stub -syscall=0x10db NtUserPaintMenuBar(long long long long long long)
+@ stub -syscall=0x14eb NtUserPaintMonitor(long long long)
+@ stdcall -syscall=0x1001 NtUserPeekMessage(ptr long long long long long)
+@ stdcall -syscall=0x14ec NtUserPerMonitorDPIPhysicalToLogicalPoint(long ptr)
+@ stub -syscall=0x14ed NtUserPhysicalToLogicalDpiPointForWindow(long long)
+@ stub -syscall=0x14ee NtUserPhysicalToLogicalPoint(long long)
+@ stub -syscall=0x14ef NtUserPlayEventSound(long)
+@ stub -syscall=0x14f0 NtUserPostKeyboardInputMessage(long long long)
+@ stdcall -syscall=0x100d NtUserPostMessage(long long long long)
+@ stdcall -syscall=0x14f1 NtUserPostQuitMessage(long)
+@ stdcall -syscall=0x1059 NtUserPostThreadMessage(long long long long)
+@ stub -syscall=0x14f2 NtUserPrepareForLogoff()
+@ stdcall -syscall=0x14f3 NtUserPrintWindow(long long long)
+@ stub -syscall=0x10e2 NtUserProcessConnect(long long long)
+@ stub -syscall=0x14f4 NtUserProcessInkFeedbackCommand(long long long)
+@ stub -syscall=0x14f5 NtUserPromoteMouseInPointer(long)
+@ stub -syscall=0x14f6 NtUserPromotePointer(long long)
 @ stub -syscall NtUserQueryActivationObject
-@ stub -syscall NtUserQueryBSDRWindow
-@ stdcall -syscall NtUserQueryDisplayConfig(long ptr ptr ptr ptr ptr)
-@ stub -syscall NtUserQueryInformationThread
-@ stdcall -syscall NtUserQueryInputContext(long long)
+@ stub -syscall=0x14f7 NtUserQueryBSDRWindow()
+@ stdcall -syscall=0x14f8 NtUserQueryDisplayConfig(long ptr ptr ptr ptr)
+@ stub -syscall=0x14f9 NtUserQueryInformationThread(long long long long)
+@ stdcall -syscall=0x14fa NtUserQueryInputContext(long long)
 @ stub -syscall NtUserQuerySendMessage
-@ stdcall -syscall NtUserQueryWindow(long long)
-@ stub -syscall NtUserRaiseLowerShellWindow
-@ stdcall -syscall NtUserRealChildWindowFromPoint(long long long)
-@ stub -syscall NtUserRealInternalGetMessage
-@ stub -syscall NtUserRealWaitMessageEx
-@ stdcall -syscall NtUserRealizePalette(long)
-@ stub -syscall NtUserReassociateQueueEventCompletionPacket
-@ stub -syscall NtUserRedrawFrame
-@ stub -syscall NtUserRedrawFrameAndHook
-@ stub -syscall NtUserRedrawTitle
-@ stdcall -syscall NtUserRedrawWindow(long ptr long long)
-@ stub -syscall NtUserRegisterBSDRWindow
-@ stdcall -syscall NtUserRegisterClassExWOW(ptr ptr ptr ptr long long long)
-@ stub -syscall NtUserRegisterCloakedNotification
-@ stub -syscall NtUserRegisterDManipHook
-@ stub -syscall NtUserRegisterEdgy
-@ stub -syscall NtUserRegisterErrorReportingDialog
-@ stub -syscall NtUserRegisterForCustomDockTargets
-@ stub -syscall NtUserRegisterForTooltipDismissNotification
-@ stub -syscall NtUserRegisterGhostWindow
-@ stdcall -syscall NtUserRegisterHotKey(long long long long)
-@ stub -syscall NtUserRegisterLPK
-@ stub -syscall NtUserRegisterLogonProcess
-@ stub -syscall NtUserRegisterManipulationThread
-@ stub -syscall NtUserRegisterPointerDeviceNotifications
-@ stub -syscall NtUserRegisterPointerInputTarget
+@ stdcall -syscall=0x100e NtUserQueryWindow(long long)
+@ stub -syscall=0x14fb NtUserRaiseLowerShellWindow(long long)
+@ stdcall -syscall=0x14fc NtUserRealChildWindowFromPoint(long long long)
+@ stub -syscall=0x10d7 NtUserRealInternalGetMessage(long long long long long long)
+@ stub -syscall=0x14fd NtUserRealWaitMessageEx(long long)
+@ stdcall -syscall=0x14fe NtUserRealizePalette(long)
+@ stub -syscall=0x14ff NtUserReassociateQueueEventCompletionPacket()
+@ stub -syscall=0x1500 NtUserRedrawFrame(long)
+@ stub -syscall=0x1501 NtUserRedrawFrameAndHook(long)
+@ stub -syscall=0x1502 NtUserRedrawTitle(long long)
+@ stdcall -syscall=0x1011 NtUserRedrawWindow(long ptr long long)
+@ stub -syscall=0x1503 NtUserRegisterBSDRWindow(long long)
+@ stdcall -syscall=0x10a2 NtUserRegisterClassExWOW(ptr ptr ptr ptr long long long)
+@ stub -syscall=0x1504 NtUserRegisterCloakedNotification(long long)
+@ stub -syscall=0x1505 NtUserRegisterCoreMessagingEndPoint(long long)
+@ stub -syscall=0x1506 NtUserRegisterDManipHook()
+@ stub -syscall=0x1507 NtUserRegisterEdgy(long long long)
+@ stub -syscall=0x1508 NtUserRegisterErrorReportingDialog(long long)
+@ stub -syscall=0x1509 NtUserRegisterForCustomDockTargets(long)
+@ stub -syscall=0x150a NtUserRegisterForTooltipDismissNotification(long long)
+@ stub -syscall=0x150b NtUserRegisterGhostWindow(long long)
+@ stdcall -syscall=0x150c NtUserRegisterHotKey(long long long long)
+@ stub -syscall=0x150d NtUserRegisterLPK(long)
+@ stub -syscall=0x150e NtUserRegisterLogonProcess(long long)
+@ stub -syscall=0x150f NtUserRegisterManipulationThread(long)
+@ stub -syscall=0x1510 NtUserRegisterPointerDeviceNotifications(long long)
+@ stub -syscall=0x1511 NtUserRegisterPointerInputTarget(long long long long)
 @ stub -syscall NtUserRegisterPrecisionTouchpadWindow
-@ stdcall -syscall NtUserRegisterRawInputDevices(ptr long long)
-@ stub -syscall NtUserRegisterServicesProcess
-@ stub -syscall NtUserRegisterSessionPort
-@ stub -syscall NtUserRegisterShellHookWindow
+@ stdcall -syscall=0x1512 NtUserRegisterRawInputDevices(ptr long long)
+@ stub -syscall=0x1513 NtUserRegisterServicesProcess(long)
+@ stub -syscall=0x1514 NtUserRegisterSessionPort(long)
+@ stub -syscall=0x1515 NtUserRegisterShellHookWindow(long)
 @ stub -syscall NtUserRegisterShellPTPListener
-@ stub -syscall NtUserRegisterSiblingFrostWindow
-@ stub -syscall NtUserRegisterSystemThread
-@ stub -syscall NtUserRegisterTasklist
-@ stub -syscall NtUserRegisterTouchHitTestingWindow
-@ stdcall -syscall NtUserRegisterTouchPadCapable(long)
-@ stub -syscall NtUserRegisterUserApiHook
+@ stub -syscall=0x1516 NtUserRegisterSiblingFrostWindow(long long)
+@ stub -syscall=0x1517 NtUserRegisterSystemThread(long)
+@ stub -syscall=0x1518 NtUserRegisterTasklist(long)
+@ stub -syscall=0x1519 NtUserRegisterTouchHitTestingWindow(long long)
+@ stdcall -syscall=0x151a NtUserRegisterTouchPadCapable(long)
+@ stub -syscall=0x151b NtUserRegisterTouchpadCapableWindow(long long)
+@ stub -syscall=0x151c NtUserRegisterUserApiHook(long long long long)
 @ stub -syscall NtUserRegisterUserHungAppHandlers
-@ stub -syscall NtUserRegisterWindowArrangementCallout
-@ stdcall -syscall NtUserRegisterWindowMessage(ptr)
-@ stdcall -syscall NtUserReleaseCapture()
-@ stdcall -syscall NtUserReleaseDC(long long)
-@ stub -syscall NtUserReleaseDwmHitTestWaiters
-@ stub -syscall NtUserRemoteConnect
-@ stub -syscall NtUserRemoteConnectState
-@ stub -syscall NtUserRemoteConsoleShadowStop
-@ stub -syscall NtUserRemoteDisconnect
-@ stub -syscall NtUserRemoteNotify
-@ stub -syscall NtUserRemotePassthruDisable
-@ stub -syscall NtUserRemotePassthruEnable
-@ stub -syscall NtUserRemoteReconnect
-@ stub -syscall NtUserRemoteRedrawRectangle
-@ stub -syscall NtUserRemoteRedrawScreen
-@ stub -syscall NtUserRemoteShadowCleanup
-@ stub -syscall NtUserRemoteShadowSetup
-@ stub -syscall NtUserRemoteShadowStart
-@ stub -syscall NtUserRemoteShadowStop
-@ stub -syscall NtUserRemoteStopScreenUpdates
-@ stub -syscall NtUserRemoteThinwireStats
-@ stdcall -syscall NtUserRemoveClipboardFormatListener(long)
-@ stub -syscall NtUserRemoveInjectionDevice
-@ stdcall -syscall NtUserRemoveMenu(long long long)
-@ stdcall -syscall NtUserRemoveProp(long wstr)
-@ stub -syscall NtUserRemoveQueueCompletion
-@ stub -syscall NtUserRemoveVisualIdentifier
-@ stdcall -syscall NtUserReplyMessage(long)
-@ stub -syscall NtUserReportInertia
+@ stub -syscall=0x151d NtUserRegisterWindowArrangementCallout(long long)
+@ stdcall -syscall=0x1032 NtUserRegisterWindowMessage(ptr)
+@ stdcall -syscall=0x151e NtUserReleaseCapture()
+@ stdcall -syscall=0x151f NtUserReleaseDC(long)
+@ stub -syscall=0x1520 NtUserReleaseDwmHitTestWaiters()
+@ stub -syscall=0x1521 NtUserRemoteConnect(long long long)
+@ stub -syscall=0x1522 NtUserRemoteConnectState()
+@ stub -syscall=0x1523 NtUserRemoteConsoleShadowStop()
+@ stub -syscall=0x1524 NtUserRemoteDisconnect()
+@ stub -syscall=0x1525 NtUserRemoteNotify(long)
+@ stub -syscall=0x1526 NtUserRemotePassthruDisable()
+@ stub -syscall=0x1527 NtUserRemotePassthruEnable()
+@ stub -syscall=0x1528 NtUserRemoteReconnect(long)
+@ stub -syscall=0x1529 NtUserRemoteRedrawRectangle(long long long long)
+@ stub -syscall=0x152a NtUserRemoteRedrawScreen()
+@ stub -syscall=0x152b NtUserRemoteShadowCleanup(long long)
+@ stub -syscall=0x152c NtUserRemoteShadowSetup()
+@ stub -syscall=0x152d NtUserRemoteShadowStart(long long)
+@ stub -syscall=0x152e NtUserRemoteShadowStop()
+@ stub -syscall=0x152f NtUserRemoteStopScreenUpdates()
+@ stub -syscall=0x1530 NtUserRemoteThinwireStats(long)
+@ stdcall -syscall=0x1531 NtUserRemoveClipboardFormatListener(long)
+@ stub -syscall=0x1532 NtUserRemoveInjectionDevice(long)
+@ stdcall -syscall=0x10e6 NtUserRemoveMenu(long long long)
+@ stdcall -syscall=0x1041 NtUserRemoveProp(long wstr)
+@ stub -syscall=0x1533 NtUserRemoveQueueCompletion()
+@ stub -syscall=0x1534 NtUserRemoveVisualIdentifier(long)
+@ stdcall -syscall=0x1535 NtUserReplyMessage(long)
+@ stub -syscall=0x1536 NtUserReportInertia(long long long long long long)
+@ stub -syscall=0x1537 NtUserRequestLowLatencyProfile(long long)
 @ stub -syscall NtUserRequestMoveSizeOperation
-@ stub -syscall NtUserResetDblClk
-@ stub -syscall NtUserResolveDesktopForWOW
-@ stub -syscall NtUserRestoreWindowDpiChanges
-@ stub -syscall NtUserSBGetParms
-@ stub -syscall NtUserScaleSystemMetricForDPIWithoutCache
-@ stdcall -syscall NtUserScheduleDispatchNotification(ptr)
-@ stdcall -syscall NtUserScrollDC(long long long ptr ptr long ptr)
-@ stdcall -syscall NtUserScrollWindowEx(long long long ptr ptr long ptr long)
-@ stdcall -syscall NtUserSelectPalette(long long long)
-@ stub -syscall NtUserSendEventMessage
-@ stdcall -syscall NtUserSendInput(long ptr long)
-@ stub -syscall NtUserSendInteractiveControlHapticsReport
-@ stub -syscall NtUserSetActivationFilter
-@ stub -syscall NtUserSetActiveProcessForMonitor
-@ stdcall -syscall NtUserSetActiveWindow(long)
-@ stdcall -syscall NtUserSetAdditionalForegroundBoostProcesses(ptr long ptr)
-@ stub -syscall NtUserSetAppImeLevel
-@ stub -syscall NtUserSetAutoRotation
-@ stub -syscall NtUserSetBridgeWindowChild
-@ stub -syscall NtUserSetBrokeredForeground
-@ stub -syscall NtUserSetCalibrationData
-@ stub -syscall NtUserSetCancelRotationDelayHintWindow
-@ stdcall -syscall NtUserSetCapture(long)
-@ stdcall -syscall NtUserSetCaretBlinkTime(long)
-@ stdcall -syscall NtUserSetCaretPos(long long)
-@ stub -syscall NtUserSetChildWindowNoActivate
-@ stdcall -syscall NtUserSetClassLong(long long long long)
-@ stdcall -syscall NtUserSetClassLongPtr(long long long long)
-@ stdcall -syscall NtUserSetClassWord(long long long)
-@ stdcall -syscall NtUserSetClipboardData(long ptr ptr)
-@ stdcall -syscall NtUserSetClipboardViewer(long)
-@ stub -syscall NtUserSetCoreWindow
-@ stub -syscall NtUserSetCoreWindowPartner
-@ stub -syscall NtUserSetCoveredWindowStates
-@ stdcall -syscall NtUserSetCursor(long)
+@ stub -syscall=0x1538 NtUserResetDblClk()
+@ stub -syscall=0x1539 NtUserResolveDesktopForWOW(long)
+@ stub -syscall=0x153a NtUserRestoreWindowDpiChanges(long)
+@ stub -syscall=0x1049 NtUserSBGetParms(long long long long)
+@ stub -syscall=0x153b NtUserScaleSystemMetricForDPIWithoutCache(long long)
+@ stdcall -syscall=0x153c NtUserScheduleDispatchNotification(ptr)
+@ stdcall -syscall=0x1064 NtUserScrollDC(long long long ptr ptr long ptr)
+@ stdcall -syscall=0x10b0 NtUserScrollWindowEx(long long long ptr ptr long ptr long)
+@ stdcall -syscall=0x101b NtUserSelectPalette(long long long)
+@ stub -syscall=0x153d NtUserSendEventMessage(long long long long)
+@ stdcall -syscall=0x107a NtUserSendInput(long ptr long)
+@ stub -syscall=0x153e NtUserSendInteractiveControlHapticsReport(long long long)
+@ stub -syscall=0x153f NtUserSetActivationFilter(long long)
+@ stub -syscall=0x1540 NtUserSetActiveProcessForMonitor(long long)
+@ stdcall -syscall=0x10cd NtUserSetActiveWindow(long)
+@ stdcall -syscall=0x1541 NtUserSetAdditionalForegroundBoostProcesses(ptr long ptr)
+@ stub -syscall=0x1542 NtUserSetAdditionalPowerThrottlingProcess(long long long)
+@ stub -syscall=0x1543 NtUserSetAppImeLevel(long long)
+@ stub -syscall=0x1544 NtUserSetAutoRotation(long)
+@ stub -syscall=0x1545 NtUserSetBridgeWindowChild(long long)
+@ stub -syscall=0x1546 NtUserSetBrokeredForeground(long)
+@ stub -syscall=0x1547 NtUserSetCalibrationData(long long long long)
+@ stub -syscall=0x1548 NtUserSetCancelRotationDelayHintWindow(long)
+@ stdcall -syscall=0x1044 NtUserSetCapture(long)
+@ stdcall -syscall=0x1549 NtUserSetCaretBlinkTime(long)
+@ stdcall -syscall=0x154a NtUserSetCaretPos(long long)
+@ stub -syscall=0x154b NtUserSetChildWindowNoActivate(long)
+@ stdcall -syscall=0x10b2 NtUserSetClassLong(long long long long)
+@ stdcall -syscall=0x15db NtUserSetClassLongPtr(long long long long)
+@ stdcall -syscall=0x154c NtUserSetClassWord(long long long)
+@ stdcall -syscall=0x10be NtUserSetClipboardData(long ptr ptr)
+@ stdcall -syscall=0x1105 NtUserSetClipboardViewer(long)
+@ stub -syscall=0x154d NtUserSetCoreWindow(long long)
+@ stub -syscall=0x154e NtUserSetCoreWindowPartner(long long long)
+@ stub -syscall=0x154f NtUserSetCoveredWindowStates(long long long)
+@ stdcall -syscall=0x1018 NtUserSetCursor(long)
 @ stub -syscall NtUserSetCursorContents
-@ stdcall -syscall NtUserSetCursorIconData(long ptr ptr ptr)
-@ stub -syscall NtUserSetCursorIconDataEx
-@ stdcall -syscall NtUserSetCursorPos(long long)
-@ stub -syscall NtUserSetDesktopColorTransform
-@ stub -syscall NtUserSetDesktopVisualInputSink
-@ stub -syscall NtUserSetDialogControlDpiChangeBehavior
-@ stub -syscall NtUserSetDialogPointer
-@ stub -syscall NtUserSetDialogSystemMenu
-@ stub -syscall NtUserSetDisplayAutoRotationPreferences
-@ stub -syscall NtUserSetDisplayConfig
-@ stub -syscall NtUserSetDisplayMapping
-@ stub -syscall NtUserSetDoubleClickTime
-@ stub -syscall NtUserSetDpiForWindow
+@ stdcall -syscall=0x1098 NtUserSetCursorIconData(long ptr ptr ptr)
+@ stub -syscall=0x1550 NtUserSetCursorIconDataEx(long long long long long)
+@ stdcall -syscall=0x1551 NtUserSetCursorPos(long long)
+@ stub -syscall=0x1552 NtUserSetDesktopColorTransform(long)
+@ stub -syscall=0x1553 NtUserSetDesktopVisualInputSink(long long)
+@ stub -syscall=0x1554 NtUserSetDialogControlDpiChangeBehavior(long long long)
+@ stub -syscall=0x1555 NtUserSetDialogPointer(long long)
+@ stub -syscall=0x1556 NtUserSetDialogSystemMenu(long)
+@ stub -syscall=0x1557 NtUserSetDisplayAutoRotationPreferences(long)
+@ stdcall -syscall=0x1558 NtUserSetDisplayConfig(long ptr long ptr long)
+@ stub -syscall=0x1559 NtUserSetDisplayMapping(long long)
+@ stub -syscall=0x155a NtUserSetDoubleClickTime(long)
+@ stub -syscall=0x155b NtUserSetDpiForWindow(long long)
 @ stub -syscall NtUserSetFallbackForeground
-@ stub -syscall NtUserSetFeatureReportResponse
-@ stdcall -syscall NtUserSetFocus(long)
-@ stub -syscall NtUserSetForegroundRedirectionForActivationObject
-@ stdcall -syscall NtUserSetForegroundWindow(long)
-@ stub -syscall NtUserSetForegroundWindowForApplication
-@ stub -syscall NtUserSetFullscreenMagnifierOffsetsDWMUpdated
-@ stub -syscall NtUserSetGestureConfig
-@ stub -syscall NtUserSetImeHotKey
-@ stub -syscall NtUserSetImeInfoEx
-@ stub -syscall NtUserSetImeOwnerWindow
-@ stub -syscall NtUserSetInformationThread
-@ stub -syscall NtUserSetInputServiceState
-@ stub -syscall NtUserSetInteractiveControlFocus
-@ stub -syscall NtUserSetInteractiveCtrlRotationAngle
-@ stdcall -syscall NtUserSetInternalWindowPos(long long ptr ptr)
-@ stdcall -syscall NtUserSetKeyboardState(ptr)
-@ stdcall -syscall NtUserSetLayeredWindowAttributes(ptr long long long)
-@ stub -syscall NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated
-@ stub -syscall NtUserSetManipulationInputTarget
-@ stdcall -syscall NtUserSetMenu(long long)
-@ stdcall -syscall NtUserSetMenuContextHelpId(long long)
-@ stdcall -syscall NtUserSetMenuDefaultItem(long long long)
-@ stub -syscall NtUserSetMenuFlagRtoL
-@ stdcall -syscall NtUserSetMessageExtraInfo(long)
-@ stub -syscall NtUserSetMirrorRendering
-@ stub -syscall NtUserSetModernAppWindow
-@ stub -syscall NtUserSetMonitorWorkArea
+@ stub -syscall=0x155c NtUserSetFeatureReportResponse(long long long)
+@ stdcall -syscall=0x104c NtUserSetFocus(long)
+@ stub -syscall=0x155d NtUserSetForegroundRedirectionForActivationObject(long long)
+@ stdcall -syscall=0x155e NtUserSetForegroundWindow(long)
+@ stub -syscall=0x155f NtUserSetForegroundWindowForApplication(long)
+@ stub -syscall=0x1560 NtUserSetFullscreenMagnifierOffsetsDWMUpdated(long long long)
+@ stub -syscall=0x1561 NtUserSetGUISystemInformation(long long long)
+@ stub -syscall=0x1562 NtUserSetGestureConfig(long long long long long)
+@ stub -syscall=0x1563 NtUserSetImeHotKey(long long long long long)
+@ stub -syscall=0x1564 NtUserSetImeInfoEx(long)
+@ stub -syscall=0x1565 NtUserSetImeOwnerWindow(long long)
+@ stub -syscall=0x10ce NtUserSetInformationThread(long long long long)
+@ stub -syscall=0x1566 NtUserSetInputServiceState(long long)
+@ stub -syscall=0x1567 NtUserSetInteractiveControlFocus(long long long)
+@ stub -syscall=0x1568 NtUserSetInteractiveCtrlRotationAngle(long long long long long)
+@ stdcall -syscall=0x1569 NtUserSetInternalWindowPos(long long ptr ptr)
+@ stub -syscall=0x156a NtUserSetJobUILimits(long long)
+@ stdcall -syscall=0x10dc NtUserSetKeyboardState(ptr)
+@ stdcall -syscall=0x156b NtUserSetLayeredWindowAttributes(ptr long long long)
+@ stub -syscall=0x156c NtUserSetMagnificationDesktopMagnifierOffsetsDWMUpdated(long)
+@ stub -syscall=0x156d NtUserSetManipulationInputTarget(long long long long long long)
+@ stub -syscall=0x156e NtUserSetMaxTouchpadSensitivity(long)
+@ stdcall -syscall=0x156f NtUserSetMenu(long long long)
+@ stdcall -syscall=0x1570 NtUserSetMenuContextHelpId(long long)
+@ stdcall -syscall=0x10ee NtUserSetMenuDefaultItem(long long long)
+@ stub -syscall=0x1571 NtUserSetMenuFlagRtoL(long)
+@ stdcall -syscall=0x1572 NtUserSetMessageExtraInfo(long)
+@ stdcall -syscall=0x1573 NtUserSetMirrorRendering(long long)
+@ stub -syscall=0x1574 NtUserSetModernAppWindow(long long)
+@ stub -syscall=0x1575 NtUserSetMonitorWorkArea(long long)
 @ stub -syscall NtUserSetMouseInputRateLimitingTimer
-@ stub -syscall NtUserSetMsgBox
-@ stdcall -syscall NtUserSetObjectInformation(long long ptr long)
-@ stdcall -syscall NtUserSetParent(long long)
+@ stub -syscall=0x1576 NtUserSetMsgBox(long)
+@ stdcall -syscall=0x1577 NtUserSetObjectInformation(long long ptr long)
+@ stdcall -syscall=0x1070 NtUserSetParent(long long)
 @ stub -syscall NtUserSetPrecisionTouchPadConfiguration
-@ stdcall -syscall NtUserSetProcessDefaultLayout(long)
-@ stdcall -syscall NtUserSetProcessDpiAwarenessContext(long long)
-@ stub -syscall NtUserSetProcessInteractionFlags
-@ stub -syscall NtUserSetProcessLaunchForegroundPolicy
-@ stub -syscall NtUserSetProcessMousewheelRoutingMode
-@ stub -syscall NtUserSetProcessRestrictionExemption
-@ stub -syscall NtUserSetProcessUIAccessZorder
-@ stdcall -syscall NtUserSetProcessWindowStation(long)
-@ stdcall -syscall NtUserSetProgmanWindow(long)
-@ stdcall -syscall NtUserSetProp(long wstr ptr)
-@ stub -syscall NtUserSetProp2
-@ stdcall -syscall NtUserSetScrollInfo(long long ptr long)
-@ stub -syscall NtUserSetSensorPresence
-@ stub -syscall NtUserSetSharedWindowData
-@ stub -syscall NtUserSetShellChangeNotifyHWND
-@ stdcall -syscall NtUserSetShellWindowEx(long long)
-@ stdcall -syscall NtUserSetSysColors(long ptr ptr)
-@ stub -syscall NtUserSetSysMenu
-@ stub -syscall NtUserSetSystemContentRects
-@ stub -syscall NtUserSetSystemCursor
-@ stdcall -syscall NtUserSetSystemMenu(long long)
-@ stdcall -syscall NtUserSetSystemTimer(long long long)
-@ stub -syscall NtUserSetTSFEventState
-@ stub -syscall NtUserSetTargetForResourceBrokering
-@ stdcall -syscall NtUserSetTaskmanWindow(long)
-@ stdcall -syscall NtUserSetThreadDesktop(long)
-@ stub -syscall NtUserSetThreadInputBlocked
-@ stub -syscall NtUserSetThreadLayoutHandles
-@ stub -syscall NtUserSetThreadQueueMergeSetting
-@ stub -syscall NtUserSetThreadState
-@ stdcall -syscall NtUserSetTimer(long long long ptr long)
-@ stub -syscall NtUserSetUserObjectCapability
-@ stub -syscall NtUserSetVisible
-@ stub -syscall NtUserSetWaitForQueueAttach
-@ stub -syscall NtUserSetWatermarkStrings
-@ stdcall -syscall NtUserSetWinEventHook(long long long ptr ptr long long long)
+@ stdcall -syscall=0x1578 NtUserSetProcessDefaultLayout(long)
+@ stdcall -syscall=0x1579 NtUserSetProcessDpiAwarenessContext(long long)
+@ stub -syscall=0x157a NtUserSetProcessInteractionFlags(long long long)
+@ stub -syscall=0x157b NtUserSetProcessLaunchForegroundPolicy(long long)
+@ stub -syscall=0x157c NtUserSetProcessMousewheelRoutingMode(long)
+@ stub -syscall=0x157d NtUserSetProcessRestrictionExemption(long)
+@ stub -syscall=0x157e NtUserSetProcessUIAccessZorder()
+@ stdcall -syscall=0x109b NtUserSetProcessWindowStation(long)
+@ stdcall -syscall=0x157f NtUserSetProgmanWindow(long)
+@ stdcall -syscall=0x1047 NtUserSetProp(long wstr ptr)
+@ stub -syscall=0x1580 NtUserSetProp2(long long long)
+@ stdcall -syscall=0x102b NtUserSetScrollInfo(long long ptr long)
+@ stub -syscall=0x141b NtUserSetSensorPresence(long)
+@ stub -syscall=0x1581 NtUserSetSharedWindowData(long long long)
+@ stub -syscall=0x1582 NtUserSetShellChangeNotifyHWND(long)
+@ stub -syscall=0x1583 NtUserSetShellSpecialWindow(long long)
+@ stdcall -syscall=0x1584 NtUserSetShellWindowEx(long long)
+@ stdcall -syscall=0x1585 NtUserSetSysColors(long ptr ptr long)
+@ stub -syscall=0x1586 NtUserSetSysMenu(long)
+@ stub -syscall=0x1587 NtUserSetSystemContentRects(long long)
+@ stub -syscall=0x1588 NtUserSetSystemCursor(long long)
+@ stdcall -syscall=0x10f3 NtUserSetSystemMenu(long long)
+@ stdcall -syscall=0x1589 NtUserSetSystemTimer(long long long)
+@ stub -syscall=0x158a NtUserSetTSFEventState(long)
+@ stub -syscall=0x158b NtUserSetTargetForResourceBrokering(long long)
+@ stdcall -syscall=0x158c NtUserSetTaskmanWindow(long)
+@ stdcall -syscall=0x1089 NtUserSetThreadDesktop(long)
+@ stdcall -syscall=0x158d NtUserSetThreadInputBlocked(long long)
+@ stub -syscall=0x158e NtUserSetThreadLayoutHandles(long long)
+@ stub -syscall=0x158f NtUserSetThreadQueueMergeSetting(long long)
+@ stub -syscall=0x10c6 NtUserSetThreadState(long long)
+@ stdcall -syscall=0x1016 NtUserSetTimer(long long long ptr long)
+@ stub -syscall=0x1590 NtUserSetUserObjectCapability(long long long long)
+@ stub -syscall=0x1591 NtUserSetVisible(long long)
+@ stub -syscall=0x1592 NtUserSetWaitForQueueAttach(long)
+@ stub -syscall=0x1593 NtUserSetWatermarkStrings(long)
+@ stdcall -syscall=0x10f0 NtUserSetWinEventHook(long long long ptr ptr long long long)
 @ stub -syscall NtUserSetWindowArrangement
-@ stub -syscall NtUserSetWindowBand
-@ stub -syscall NtUserSetWindowCompositionAttribute
-@ stub -syscall NtUserSetWindowCompositionTransition
-@ stdcall -syscall NtUserSetWindowContextHelpId(long long)
-@ stub -syscall NtUserSetWindowDisplayAffinity
-@ stdcall -syscall NtUserSetWindowFNID(long long)
-@ stub -syscall NtUserSetWindowFeedbackSetting
+@ stdcall -syscall=0x1594 NtUserSetWindowBand(long long long)
+@ stdcall -syscall=0x1595 NtUserSetWindowCompositionAttribute(long ptr)
+@ stub -syscall=0x1596 NtUserSetWindowCompositionTransition(long long long long long long long)
+@ stdcall -syscall=0x1597 NtUserSetWindowContextHelpId(long long)
+@ stub -syscall=0x1598 NtUserSetWindowDisplayAffinity(long long)
+@ stdcall -syscall=0x108d NtUserSetWindowFNID(long long)
+@ stdcall -syscall=0x1599 NtUserSetWindowFeedbackSetting(long long long long ptr)
 @ stub -syscall NtUserSetWindowGroup
-@ stdcall -syscall NtUserSetWindowLong(long long long long)
-@ stdcall -syscall NtUserSetWindowLongPtr(long long long long)
-@ stub -syscall NtUserSetWindowMessageCapability
-@ stdcall -syscall NtUserSetWindowPlacement(long ptr)
-@ stdcall -syscall NtUserSetWindowPos(long long long long long long long)
-@ stdcall -syscall NtUserSetWindowRgn(long long long)
-@ stub -syscall NtUserSetWindowRgnEx
-@ stub -syscall NtUserSetWindowShowState
-@ stub -syscall NtUserSetWindowState
-@ stub -syscall NtUserSetWindowStationUser
-@ stdcall -syscall NtUserSetWindowWord(long long long)
-@ stub -syscall NtUserSetWindowsHookAW
-@ stdcall -syscall NtUserSetWindowsHookEx(ptr ptr long long ptr long)
-@ stub -syscall NtUserShellForegroundBoostProcess
-@ stub -syscall NtUserShellHandwritingDelegateInput
-@ stub -syscall NtUserShellHandwritingHandleDelegatedInput
-@ stub -syscall NtUserShellHandwritingUndelegateInput
-@ stub -syscall NtUserShellMigrateWindow
-@ stub -syscall NtUserShellRegisterHotKey
-@ stub -syscall NtUserShellSetWindowPos
-@ stdcall -syscall NtUserShowCaret(long)
-@ stdcall -syscall NtUserShowCursor(long)
-@ stdcall -syscall NtUserShowOwnedPopups(long long)
-@ stdcall -syscall NtUserShowScrollBar(long long long)
-@ stub -syscall NtUserShowStartGlass
-@ stub -syscall NtUserShowSystemCursor
-@ stdcall -syscall NtUserShowWindow(long long)
-@ stdcall -syscall NtUserShowWindowAsync(long long)
-@ stub -syscall NtUserShutdownBlockReasonCreate
-@ stub -syscall NtUserShutdownBlockReasonQuery
-@ stub -syscall NtUserShutdownReasonDestroy
-@ stub -syscall NtUserSignalRedirectionStartComplete
-@ stub -syscall NtUserSlicerControl
-@ stub -syscall NtUserSoundSentry
-@ stub -syscall NtUserStopAndEndInertia
+@ stdcall -syscall=0x1056 NtUserSetWindowLong(long long long long)
+@ stdcall -syscall=0x15dc NtUserSetWindowLongPtr(long long long long)
+@ stub -syscall=0x159a NtUserSetWindowMessageCapability(long long long long)
+@ stdcall -syscall=0x10cf NtUserSetWindowPlacement(long ptr)
+@ stdcall -syscall=0x1021 NtUserSetWindowPos(long long long long long long long)
+@ stdcall -syscall=0x10b8 NtUserSetWindowRgn(long long long)
+@ stdcall -syscall=0x159b NtUserSetWindowRgnEx(long long long)
+@ stub -syscall=0x159c NtUserSetWindowShowState(long long long long)
+@ stub -syscall=0x159d NtUserSetWindowState(long long)
+@ stub -syscall=0x159e NtUserSetWindowStationUser(long long long long)
+@ stdcall -syscall=0x10d5 NtUserSetWindowWord(long long long)
+@ stub -syscall=0x10ed NtUserSetWindowsHookAW(long long long)
+@ stdcall -syscall=0x1084 NtUserSetWindowsHookEx(ptr ptr long long ptr long)
+@ stub -syscall=0x159f NtUserShellForegroundBoostProcess(long long)
+@ stub -syscall=0x15a0 NtUserShellHandwritingDelegateInput(long long long)
+@ stub -syscall=0x15a1 NtUserShellHandwritingHandleDelegatedInput(long long)
+@ stub -syscall=0x15a2 NtUserShellHandwritingUndelegateInput(long long)
+@ stub -syscall=0x15a3 NtUserShellMigrateWindow(long long long)
+@ stub -syscall=0x15a4 NtUserShellRegisterHotKey(long long long long long)
+@ stub -syscall=0x15a5 NtUserShellSetWindowPos(long long long long long long)
+@ stdcall -syscall=0x1022 NtUserShowCaret(long)
+@ stdcall -syscall=0x15a6 NtUserShowCursor(long)
+@ stdcall -syscall=0x15a7 NtUserShowOwnedPopups(long long)
+@ stdcall -syscall=0x1038 NtUserShowScrollBar(long long long)
+@ stub -syscall=0x15a8 NtUserShowStartGlass(long)
+@ stdcall -syscall=0x15a9 NtUserShowSystemCursor(long)
+@ stdcall -syscall=0x1052 NtUserShowWindow(long long)
+@ stdcall -syscall=0x1106 NtUserShowWindowAsync(long long)
+@ stub -syscall=0x15aa NtUserShutdownBlockReasonCreate(long long long)
+@ stdcall -syscall=0x15ab NtUserShutdownBlockReasonQuery(long ptr ptr)
+@ stub -syscall=0x15ac NtUserShutdownReasonDestroy(long)
+@ stub -syscall=0x15ad NtUserSignalRedirectionStartComplete()
+@ stub -syscall=0x15ae NtUserSlicerControl(long long long long)
+@ stdcall -syscall=0x15af NtUserSoundSentry()
+@ stub -syscall=0x15b0 NtUserStopAndEndInertia(long long)
 @ stub -syscall NtUserSuppressWindowActions
-@ stub -syscall NtUserSuppressWindowDisplayChange
-@ stub -syscall NtUserSwapMouseButton
-@ stdcall -syscall NtUserSwitchDesktop(long)
-@ stub -syscall NtUserSwitchToThisWindow
-@ stdcall -syscall NtUserSystemParametersInfo(long long ptr long)
-@ stdcall -syscall NtUserSystemParametersInfoForDpi(long long ptr long long)
-@ stub -syscall NtUserTestForInteractiveUser
-@ stub -syscall NtUserThreadMessageQueueAttached
-@ stdcall -syscall NtUserThunkedMenuInfo(long ptr)
-@ stdcall -syscall NtUserThunkedMenuItemInfo(long long long long ptr ptr)
-@ stdcall -syscall NtUserToUnicodeEx(long long ptr ptr long long long)
-@ stub -syscall NtUserTraceLoggingSendMixedModeTelemetry
-@ stdcall -syscall NtUserTrackMouseEvent(ptr)
-@ stdcall -syscall NtUserTrackPopupMenuEx(long long long long long ptr)
-@ stub -syscall NtUserTransformPoint
-@ stub -syscall NtUserTransformRect
-@ stdcall -syscall NtUserTranslateAccelerator(long long ptr)
-@ stdcall -syscall NtUserTranslateMessage(ptr long)
-@ stub -syscall NtUserUndelegateInput
-@ stdcall -syscall NtUserUnhookWinEvent(long)
-@ stdcall -syscall NtUserUnhookWindowsHook(long ptr)
-@ stdcall -syscall NtUserUnhookWindowsHookEx(long)
-@ stub -syscall NtUserUnloadKeyboardLayout
-@ stub -syscall NtUserUnlockWindowStation
-@ stdcall -syscall NtUserUnregisterClass(ptr ptr ptr)
-@ stdcall -syscall NtUserUnregisterHotKey(long long)
-@ stub -syscall NtUserUnregisterSessionPort
-@ stub -syscall NtUserUnregisterUserApiHook
-@ stub -syscall NtUserUpdateClientRect
-@ stub -syscall NtUserUpdateDefaultDesktopThumbnail
-@ stdcall -syscall NtUserUpdateInputContext(long long ptr)
-@ stub -syscall NtUserUpdateInstance
-@ stdcall -syscall NtUserUpdateLayeredWindow(long long ptr ptr long ptr long ptr long ptr)
-@ stub -syscall NtUserUpdatePerUserImmEnabling
-@ stub -syscall NtUserUpdatePerUserSystemParameters
-@ stub -syscall NtUserUpdateWindow
-@ stub -syscall NtUserUpdateWindowInputSinkHints
-@ stub -syscall NtUserUpdateWindowTrackingInfo
-@ stub -syscall NtUserUpdateWindows
-@ stub -syscall NtUserUserHandleGrantAccess
-@ stub -syscall NtUserUserPowerCalloutWorker
-@ stub -syscall NtUserValidateHandleSecure
-@ stdcall -syscall NtUserValidateRect(long ptr)
-@ stdcall -syscall NtUserValidateRgn(long long)
-@ stub -syscall NtUserValidateTimerCallback
-@ stdcall -syscall NtUserVkKeyScanEx(long long)
+@ stdcall -syscall=0x15b1 NtUserSuppressWindowDisplayChange(long long)
+@ stub -syscall=0x15b2 NtUserSwapMouseButton(long)
+@ stdcall -syscall=0x15b3 NtUserSwitchDesktop(long long long)
+@ stub -syscall=0x15b4 NtUserSwitchToThisWindow(long long)
+@ stdcall -syscall=0x103d NtUserSystemParametersInfo(long long ptr long)
+@ stdcall -syscall=0x15b5 NtUserSystemParametersInfoForDpi(long long ptr long long)
+@ stub -syscall=0x15b6 NtUserTestForInteractiveUser(long)
+@ stub -syscall=0x15b7 NtUserThreadMessageQueueAttached(long)
+@ stdcall -syscall=0x10f4 NtUserThunkedMenuInfo(long ptr)
+@ stdcall -syscall=0x1090 NtUserThunkedMenuItemInfo(long long long long ptr ptr)
+@ stdcall -syscall=0x1072 NtUserToUnicodeEx(long long ptr ptr long long long)
+@ stub -syscall=0x15b8 NtUserTraceLoggingSendMixedModeTelemetry()
+@ stdcall -syscall=0x10c8 NtUserTrackMouseEvent(ptr)
+@ stdcall -syscall=0x15b9 NtUserTrackPopupMenuEx(long long long long long ptr)
+@ stub -syscall=0x15ba NtUserTransformPoint(long long long long)
+@ stub -syscall=0x15bb NtUserTransformRect(long long long long)
+@ stdcall -syscall=0x100f NtUserTranslateAccelerator(long long ptr)
+@ stdcall -syscall=0x100b NtUserTranslateMessage(ptr long)
+@ stub -syscall=0x15bc NtUserUndelegateInput(long long)
+@ stdcall -syscall=0x10f1 NtUserUnhookWinEvent(long)
+@ stdcall -syscall=0x15bd NtUserUnhookWindowsHook(long ptr)
+@ stdcall -syscall=0x1069 NtUserUnhookWindowsHookEx(long)
+@ stub -syscall=0x15be NtUserUnloadKeyboardLayout(long)
+@ stdcall -syscall=0x15bf NtUserUnlockWindowStation(long)
+@ stdcall -syscall=0x10ad NtUserUnregisterClass(ptr ptr ptr)
+@ stdcall -syscall=0x15c0 NtUserUnregisterHotKey(long long)
+@ stub -syscall=0x15c1 NtUserUnregisterSessionPort()
+@ stub -syscall=0x15c2 NtUserUnregisterUserApiHook()
+@ stub -syscall=0x15c3 NtUserUpdateClientRect(long)
+@ stub -syscall=0x15c4 NtUserUpdateDefaultDesktopThumbnail(long long long long long)
+@ stdcall -syscall=0x15c5 NtUserUpdateInputContext(long long ptr)
+@ stub -syscall=0x15c6 NtUserUpdateInstance(long long long)
+@ stdcall -syscall=0x15c7 NtUserUpdateLayeredWindow(long long ptr ptr long ptr long ptr long ptr)
+@ stub -syscall=0x15c8 NtUserUpdatePerUserImmEnabling()
+@ stub -syscall=0x15c9 NtUserUpdatePerUserSystemParameters(long)
+@ stdcall -syscall=0x15ca NtUserUpdateWindow(long)
+@ stub -syscall=0x15cb NtUserUpdateWindowInputSinkHints(long long)
+@ stub -syscall=0x15cc NtUserUpdateWindowTrackingInfo(long long long)
+@ stub -syscall=0x15cd NtUserUpdateWindows(long long)
+@ stub -syscall=0x15ce NtUserUserHandleGrantAccess(long long long)
+@ stub -syscall=0x15cf NtUserUserPowerCalloutWorker()
+@ stub -syscall=0x15d0 NtUserValidateHandleSecure(long)
+@ stdcall -syscall=0x10bb NtUserValidateRect(long ptr)
+@ stdcall -syscall=0x15d1 NtUserValidateRgn(long long)
+@ stub -syscall=0x1014 NtUserValidateTimerCallback(long)
+@ stdcall -syscall=0x1024 NtUserVkKeyScanEx(long long long)
 @ stub -syscall NtUserWOWCleanup
 @ stub -syscall NtUserWOWModuleUnload
-@ stub -syscall NtUserWaitAvailableMessageEx
-@ stdcall -syscall NtUserWaitForInputIdle(long long long)
+@ stub -syscall=0x15d2 NtUserWaitAvailableMessageEx(long long)
+@ stdcall -syscall=0x15d3 NtUserWaitForInputIdle(long long long)
 @ stub -syscall NtUserWaitForMsgAndEvent
-@ stub -syscall NtUserWaitForRedirectionStartComplete
-@ stdcall -syscall NtUserWaitMessage()
-@ stub -syscall NtUserWakeRITForShutdown
-@ stdcall -syscall NtUserWindowFromDC(long)
-@ stub -syscall NtUserWindowFromPhysicalPoint
-@ stdcall -syscall NtUserWindowFromPoint(long long)
+@ stub -syscall=0x15d4 NtUserWaitForRedirectionStartComplete()
+@ stdcall -syscall=0x100a NtUserWaitMessage()
+@ stub -syscall=0x15d5 NtUserWakeRITForShutdown()
+@ stdcall -syscall=0x15d6 NtUserWindowFromDC(long)
+@ stub -syscall=0x15d7 NtUserWindowFromPhysicalPoint(long long)
+@ stdcall -syscall=0x1012 NtUserWindowFromPoint(long long)
 @ stub -syscall NtUserYieldTask
-@ stub -syscall NtUserZapActiveAndFocus
-@ stub -syscall NtValidateCompositionSurfaceHandle
-@ stub -syscall NtVisualCaptureBits
+@ stub -syscall=0x15d8 NtUserZapActiveAndFocus()
+@ stub -syscall=0x15d9 NtValidateCompositionSurfaceHandle(long long)
+@ stub -syscall=0x15da NtVisualCaptureBits(long long long long long long long long long)
 # extern gDispatchTableValues

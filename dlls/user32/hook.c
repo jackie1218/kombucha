@@ -542,7 +542,16 @@ BOOL WINAPI IsWinEventHookInstalled(DWORD dwEvent)
 }
 
 /* Undocumented RegisterUserApiHook() */
-BOOL WINAPI RegisterUserApiHook(const struct user_api_hook *new_hook, struct user_api_hook *old_hook)
+BOOL WINAPI RegisterUserApiHook(const USERAPIHOOKINFO *info)
+{
+    if (!info || info->m_size != sizeof(*info))
+        return FALSE;
+
+    FIXME("(%p): stub\n", info);
+    return FALSE;
+}
+
+BOOL WINAPI __wine_register_user_api_hook(const struct user_api_hook *new_hook, struct user_api_hook *old_hook)
 {
     if (!new_hook)
         return FALSE;

@@ -900,7 +900,7 @@ static void sys_command_size_move( HWND hwnd, WPARAM wparam )
         draw_moving_frame( parent, hdc, &sizing_rect, thickframe );
 
     set_capture_window( 0, GUI_INMOVESIZE, NULL );
-    NtUserReleaseDC( parent, hdc );
+    NtUserReleaseDC( hdc );
     if (parent) map_window_points( 0, parent, (POINT *)&sizing_rect, 2, get_thread_dpi() );
 
     if (call_hooks( WH_CBT, HCBT_MOVESIZE, (WPARAM)hwnd, (LPARAM)&sizing_rect, sizeof(sizing_rect) ))
@@ -1235,7 +1235,7 @@ BOOL draw_nc_sys_button( HWND hwnd, HDC hdc, BOOL down )
         pt.y = rect.top + (get_system_metrics( SM_CYCAPTION ) - get_system_metrics( SM_CYSMICON )) / 2;
         NtUserDrawIconEx( hdc, pt.x, pt.y, icon,
                           get_system_metrics( SM_CXSMICON ),
-                          get_system_metrics( SM_CYSMICON ), 0, 0, DI_NORMAL );
+                          get_system_metrics( SM_CYSMICON ), 0, 0, DI_NORMAL, FALSE, NULL );
     }
 
     return icon != 0;
@@ -1668,7 +1668,7 @@ BOOL WINAPI NtUserDrawCaptionTemp( HWND hwnd, HDC hdc, const RECT *rect, HFONT f
 
         if (!icon) icon = get_nc_icon_for_window( hwnd );
         NtUserDrawIconEx( hdc, pt.x, pt.y, icon, get_system_metrics( SM_CXSMICON ),
-                          get_system_metrics( SM_CYSMICON ), 0, 0, DI_NORMAL );
+                          get_system_metrics( SM_CYSMICON ), 0, 0, DI_NORMAL, FALSE, NULL );
         rc.left = pt.x + get_system_metrics( SM_CXSMICON );
     }
 
@@ -1826,7 +1826,7 @@ static void nc_paint( HWND hwnd, HRGN clip )
         fill_rect( hdc, &r, get_sys_color_brush( COLOR_BTNFACE ) );
     }
 
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 }
 
 static LRESULT handle_nc_paint( HWND hwnd , HRGN clip )
@@ -2145,7 +2145,7 @@ static void track_min_max_box( HWND hwnd, WORD wparam )
     if (pressed) paint_button( hwnd, hdc, FALSE, FALSE );
 
     NtUserReleaseCapture();
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
 
     /* If the minimize or maximize items of the sysmenu are not there
      * or if the style is not present, do nothing */
@@ -2193,7 +2193,7 @@ static void track_close_button( HWND hwnd, WPARAM wparam, LPARAM lparam )
     if (pressed) draw_close_button( hwnd, hdc, FALSE, FALSE );
 
     NtUserReleaseCapture();
-    NtUserReleaseDC( hwnd, hdc );
+    NtUserReleaseDC( hdc );
     if (pressed) send_message( hwnd, WM_SYSCOMMAND, SC_CLOSE, lparam );
 }
 
@@ -2225,7 +2225,7 @@ static LRESULT handle_nc_lbutton_down( HWND hwnd, WPARAM wparam, LPARAM lparam )
         {
             HDC hdc = NtUserGetWindowDC( hwnd );
             draw_nc_sys_button( hwnd, hdc, TRUE );
-            NtUserReleaseDC( hwnd, hdc );
+            NtUserReleaseDC( hdc );
             send_message( hwnd, WM_SYSCOMMAND, SC_MOUSEMENU + HTSYSMENU, lparam );
         }
         break;
@@ -2551,7 +2551,8 @@ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, 
                     x = (rc.right - rc.left - get_system_metrics( SM_CXICON )) / 2;
                     y = (rc.bottom - rc.top - get_system_metrics( SM_CYICON )) / 2;
                     TRACE( "Painting class icon: vis rect=(%s)\n", wine_dbgstr_rect(&ps.rcPaint) );
-                    NtUserDrawIconEx( hdc, x, y, icon, 0, 0, 0, 0, DI_NORMAL | DI_COMPAT | DI_DEFAULTSIZE );
+                    NtUserDrawIconEx( hdc, x, y, icon, 0, 0, 0, 0,
+                                      DI_NORMAL | DI_COMPAT | DI_DEFAULTSIZE, FALSE, NULL );
                 }
                 NtUserEndPaint( hwnd, &ps );
             }
@@ -2826,7 +2827,7 @@ LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, 
             HELPINFO hi;
 
             hi.cbSize = sizeof(HELPINFO);
-            NtUserGetCursorPos( &hi.MousePos );
+            NtUserGetCursorPos( &hi.MousePos, 1 );
             if (is_menu_active())
             {
                 MENUINFO info = { .cbSize = sizeof(info), .fMask = MIM_HELPID };

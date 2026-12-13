@@ -360,8 +360,9 @@ BOOL is_service_process(void)
 /***********************************************************************
  *           NtUserCreateWindowStation  (win32u.@)
  */
-HWINSTA WINAPI NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, ULONG arg3,
-                                          ULONG arg4, ULONG arg5, ULONG arg6, ULONG arg7 )
+HWINSTA WINAPI NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, HANDLE arg3,
+                                          ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                          ULONG arg8 )
 {
     HANDLE ret;
     NTSTATUS status;
@@ -626,9 +627,9 @@ HDESK WINAPI NtUserOpenInputDesktop( DWORD flags, BOOL inherit, ACCESS_MASK acce
     return ret;
 }
 
-BOOL WINAPI NtUserSwitchDesktop( HDESK desktop )
+BOOL WINAPI NtUserSwitchDesktop( HDESK desktop, DWORD fade_time, DWORD flags )
 {
-    TRACE( "desktop %p\n", desktop );
+    TRACE( "desktop %p, fade_time %u, flags %#x\n", desktop, fade_time, flags );
 
     SERVER_START_REQ( set_input_desktop )
     {
@@ -1019,7 +1020,8 @@ void winstation_init(void)
         InitializeObjectAttributes( &attr, &str, OBJ_CASE_INSENSITIVE | OBJ_OPENIF,
                                     dir, NULL );
 
-        handle = NtUserCreateWindowStation( &attr, STANDARD_RIGHTS_REQUIRED | WINSTA_ALL_ACCESS, 0, 0, 0, 0, 0 );
+        handle = NtUserCreateWindowStation( &attr, STANDARD_RIGHTS_REQUIRED | WINSTA_ALL_ACCESS,
+                                            0, 0, 0, NULL, NULL, 0 );
         if (handle)
         {
             NtUserSetProcessWindowStation( handle );
@@ -1046,4 +1048,82 @@ void winstation_init(void)
     }
     NtClose( dir );
     free( buffer );
+}
+
+/***********************************************************************
+ *           NtUserCreateWindowStationEx  (win32u.@)
+ */
+HWINSTA WINAPI NtUserCreateWindowStationEx( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, HANDLE arg3,
+                                            ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                            ULONG arg8, DWORD flags )
+{
+    TRACE( "attr %p, access %#x, flags %#x\n", attr, access, flags );
+    return NtUserCreateWindowStation( attr, access, arg3, arg4, arg5, arg6, arg7, arg8 );
+}
+
+/***********************************************************************
+ *           NtUserLockWindowStation  (win32u.@)
+ */
+BOOL WINAPI NtUserLockWindowStation( HWINSTA winsta )
+{
+    TRACE( "winsta %p\n", winsta );
+    if (!winsta)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NtUserUnlockWindowStation  (win32u.@)
+ */
+BOOL WINAPI NtUserUnlockWindowStation( HWINSTA winsta )
+{
+    TRACE( "winsta %p\n", winsta );
+    if (!winsta)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NtUserGetInputDesktop  (win32u.@)
+ */
+HDESK WINAPI NtUserGetInputDesktop(void)
+{
+    return NtUserOpenInputDesktop( 0, FALSE, DESKTOP_READOBJECTS );
+}
+
+/***********************************************************************
+ *           NtUserOpenThreadDesktop  (win32u.@)
+ */
+HDESK WINAPI NtUserOpenThreadDesktop( DWORD tid, DWORD flags, BOOL inherit, ACCESS_MASK access )
+{
+    TRACE( "tid %u, flags %#x, inherit %u, access %#x\n", tid, flags, inherit, access );
+    return NtUserGetThreadDesktop( tid );
+}
+
+/***********************************************************************
+ *           NtUserGetDesktopID  (win32u.@)
+ */
+BOOL WINAPI NtUserGetDesktopID( HDESK desktop, ULONG_PTR *id )
+{
+    if (!desktop || !id)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *id = (ULONG_PTR)desktop;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NtUserIsUtilitySession  (win32u.@)
+ */
+BOOL WINAPI NtUserIsUtilitySession(void)
+{
+    return FALSE;
 }

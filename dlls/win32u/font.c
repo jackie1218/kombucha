@@ -7052,3 +7052,11 @@ INT WINAPI DrawTextW( HDC hdc, const WCHAR *str, INT count, RECT *rect, UINT fla
     free( params );
     return ret;
 }
+
+/***********************************************************************
+ *           NtGdiAnyLinkedFonts   (win32u.@)
+ */
+BOOL WINAPI NtGdiAnyLinkedFonts(void)
+{
+    return FALSE;
+}

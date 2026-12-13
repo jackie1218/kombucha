@@ -2457,7 +2457,7 @@ static struct pbuffer *pbuffer_create( int format, SIZE size, const int *attribs
     BOOL largest = FALSE;
     UINT max_level = 0;
 
-    if (!(pbuffer = calloc( 1, sizeof(*pbuffer) )) || !(pbuffer->hdc = NtGdiOpenDCW( NULL, NULL, NULL, 0, TRUE, NULL, NULL, NULL )))
+    if (!(pbuffer = calloc( 1, sizeof(*pbuffer) )) || !(pbuffer->hdc = NtGdiOpenDCW( NULL, NULL, NULL, 0, TRUE, 0, NULL, NULL, NULL )))
     {
         RtlSetLastWin32Error( ERROR_NO_SYSTEM_RESOURCES );
         free( pbuffer );

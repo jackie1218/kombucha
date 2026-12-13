@@ -1094,3 +1094,102 @@ BOOL WINAPI GdiDllInitialize( HINSTANCE inst, DWORD reason, LPVOID reserved )
     FIXME( "stub\n" );
     return TRUE;
 }
+
+/***********************************************************************
+ *           GdiConvert* / GdiGetLocal* / GdiCreateLocal*   (GDI32.@)
+ */
+HBITMAP WINAPI GdiConvertBitmap( HBITMAP hbm ) { return hbm; }
+HBRUSH WINAPI GdiConvertBrush( HBRUSH hbr ) { return hbr; }
+HDC WINAPI GdiConvertDC( HDC hdc ) { return hdc; }
+HDC WINAPI GdiConvertAndCheckDC( HDC hdc ) { return hdc; }
+HENHMETAFILE WINAPI GdiConvertEnhMetaFile( HENHMETAFILE hmf ) { return hmf; }
+HFONT WINAPI GdiConvertFont( HFONT hfont ) { return hfont; }
+HGLOBAL WINAPI GdiConvertMetaFilePict( HGLOBAL hmf ) { return hmf; }
+HPALETTE WINAPI GdiConvertPalette( HPALETTE hpal ) { return hpal; }
+HRGN WINAPI GdiConvertRegion( HRGN hrgn ) { return hrgn; }
+HENHMETAFILE WINAPI GdiCreateLocalEnhMetaFile( HENHMETAFILE hmf ) { return hmf; }
+HGLOBAL WINAPI GdiCreateLocalMetaFilePict( HGLOBAL hmf ) { return hmf; }
+HBRUSH WINAPI GdiGetLocalBrush( HBRUSH hbr ) { return hbr; }
+HDC WINAPI GdiGetLocalDC( HDC hdc ) { return hdc; }
+HFONT WINAPI GdiGetLocalFont( HFONT hfont ) { return hfont; }
+BOOL WINAPI GdiDeleteLocalDC( HDC hdc ) { return TRUE; }
+BOOL WINAPI GdiReleaseLocalDC( HDC hdc ) { return TRUE; }
+BOOL WINAPI GdiCleanCacheDC( HDC hdc ) { return hdc != 0; }
+BOOL WINAPI GdiSetAttrs( HDC hdc ) { return TRUE; }
+BOOL WINAPI GdiSetServerAttr( HDC hdc, PVOID attr ) { return TRUE; }
+
+HBRUSH WINAPI SelectBrushLocal( HDC hdc, HBRUSH hbr )
+{
+    return SelectObject( hdc, hbr );
+}
+
+HFONT WINAPI SelectFontLocal( HDC hdc, HFONT hfont )
+{
+    return SelectObject( hdc, hfont );
+}
+
+DWORD WINAPI SetFontEnumeration( DWORD flags )
+{
+    return 0;
+}
+
+BOOL WINAPI UnloadNetworkFonts( DWORD flags )
+{
+    return TRUE;
+}
+
+INT WINAPI AddFontResourceTracking( LPCSTR filename, DWORD unk )
+{
+    return AddFontResourceA( filename );
+}
+
+BOOL WINAPI RemoveFontResourceTracking( LPCSTR filename, DWORD unk )
+{
+    return RemoveFontResourceA( filename );
+}
+
+BOOL WINAPI GetETM( HDC hdc, void *etm )
+{
+    if (!hdc || !etm) return FALSE;
+    return FALSE;
+}
+
+DWORD WINAPI GetGlyphOutlineWow( HDC hdc, UINT ch, UINT format, GLYPHMETRICS *gm,
+                                 DWORD size, void *buf, const MAT2 *mat )
+{
+    return GetGlyphOutlineW( hdc, ch, format, gm, size, buf, mat );
+}
+
+DWORD WINAPI DeviceCapabilitiesExA( LPCSTR driver, LPCSTR device, LPCSTR port,
+                                    WORD cap, LPSTR output, const DEVMODEA *dm )
+{
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ~0u;
+}
+
+DWORD WINAPI DeviceCapabilitiesExW( LPCWSTR driver, LPCWSTR device, LPCWSTR port,
+                                    WORD cap, LPWSTR output, const DEVMODEW *dm )
+{
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ~0u;
+}
+
+BOOL WINAPI GdiPlayDCScript( HDC hdc, DWORD a2, DWORD a3, DWORD a4, DWORD a5, DWORD a6 )
+{
+    return FALSE;
+}
+
+BOOL WINAPI GdiPlayJournal( HDC hdc, DWORD a2, DWORD a3, DWORD a4, DWORD a5 )
+{
+    return FALSE;
+}
+
+BOOL WINAPI GdiPlayScript( HDC hdc, DWORD a2, DWORD a3, DWORD a4, DWORD a5, DWORD a6, DWORD a7 )
+{
+    return FALSE;
+}
+
+DWORD WINAPI gdiPlaySpoolStream( DWORD a1, DWORD a2, DWORD a3, DWORD a4, DWORD a5, DWORD a6 )
+{
+    return 0;
+}

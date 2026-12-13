@@ -206,9 +206,9 @@ VOID WINAPI SetDebugErrorLevel( DWORD dwLevel )
 /***********************************************************************
  *		SetWindowStationUser (USER32.@)
  */
-DWORD WINAPI SetWindowStationUser(DWORD x1,DWORD x2)
+DWORD WINAPI SetWindowStationUser( HWINSTA hwinsta, PLUID luid, PSID sid, DWORD sid_len )
 {
-    FIXME("(0x%08lx,0x%08lx),stub!\n",x1,x2);
+    FIXME("(%p,%p,%p,%lu),stub!\n", hwinsta, luid, sid, sid_len);
     return 1;
 }
 
@@ -270,9 +270,9 @@ DWORD WINAPI RegisterTasklist (DWORD x)
 /***********************************************************************
  *           GetAppCompatFlags   (USER32.@)
  */
-DWORD WINAPI GetAppCompatFlags( HTASK hTask )
+DWORD WINAPI GetAppCompatFlags( HTASK hTask, DWORD flags )
 {
-    FIXME("(%p) stub\n", hTask);
+    FIXME("(%p, %#lx) stub\n", hTask, flags);
     return 0;
 }
 
@@ -560,4 +560,443 @@ LRESULT WINAPI ImeWndProcW( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam )
 {
     if (!imm_ime_wnd_proc) return DefWindowProcW(hwnd, msg, wParam, lParam);
     return imm_ime_wnd_proc( hwnd, msg, wParam, lParam, FALSE );
+}
+
+/***********************************************************************
+ *           DeferWindowPosAndBand   (USER32.@)
+ */
+HDWP WINAPI DeferWindowPosAndBand( HDWP hdwp, HWND hwnd, HWND after, INT x, INT y,
+                                   INT cx, INT cy, UINT flags, UINT band )
+{
+    return NtUserDeferWindowPosAndBand( hdwp, hwnd, after, x, y, cx, cy, flags, band, 1 );
+}
+
+/***********************************************************************
+ *           CreateWindowInBand   (USER32.@)
+ */
+HWND WINAPI CreateWindowInBand( DWORD ex_style, LPCWSTR class_name, LPCWSTR window_name,
+                                DWORD style, INT x, INT y, INT width, INT height,
+                                HWND parent, HMENU menu, HINSTANCE instance, LPVOID param,
+                                DWORD band )
+{
+    TRACE( "band %lu\n", band );
+    return CreateWindowExW( ex_style, class_name, window_name, style, x, y, width, height,
+                            parent, menu, instance, param );
+}
+
+/***********************************************************************
+ *           CreateWindowInBandEx   (USER32.@)
+ */
+HWND WINAPI CreateWindowInBandEx( DWORD ex_style, LPCWSTR class_name, LPCWSTR window_name,
+                                  DWORD style, INT x, INT y, INT width, INT height,
+                                  HWND parent, HMENU menu, HINSTANCE instance, LPVOID param,
+                                  DWORD band, DWORD flags )
+{
+    TRACE( "band %lu, flags %#lx\n", band, flags );
+    return CreateWindowExW( ex_style, class_name, window_name, style, x, y, width, height,
+                            parent, menu, instance, param );
+}
+
+/***********************************************************************
+ *           GetWindowCompositionAttribute   (USER32.@)
+ */
+BOOL WINAPI GetWindowCompositionAttribute( HWND hwnd, struct ntuser_window_composition_attrib_data *data )
+{
+    return NtUserGetWindowCompositionAttribute( hwnd, data );
+}
+
+/***********************************************************************
+ *           SetWindowCompositionAttribute   (USER32.@)
+ */
+BOOL WINAPI SetWindowCompositionAttribute( HWND hwnd, const struct ntuser_window_composition_attrib_data *data )
+{
+    return NtUserSetWindowCompositionAttribute( hwnd, data );
+}
+
+/***********************************************************************
+ *           GetWindowProcessHandle   (USER32.@)
+ */
+HANDLE WINAPI GetWindowProcessHandle( HWND hwnd, ACCESS_MASK access )
+{
+    return NtUserGetWindowProcessHandle( hwnd, access );
+}
+
+/***********************************************************************
+ *           GetWindowBand   (USER32.@)
+ */
+BOOL WINAPI GetWindowBand( HWND hwnd, DWORD *band )
+{
+    return NtUserGetWindowBand( hwnd, band );
+}
+
+static const WCHAR dlg_dpi_propW[] = L"__wine_dialog_dpi_behavior";
+static const WCHAR dlg_ctrl_dpi_propW[] = L"__wine_dialog_ctrl_dpi_behavior";
+
+/***********************************************************************
+ *           GetDialogControlDpiChangeBehavior   (USER32.@)
+ */
+DWORD WINAPI GetDialogControlDpiChangeBehavior( HWND hwnd )
+{
+    if (!IsWindow( hwnd ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return 0;
+    }
+    return (DWORD)(ULONG_PTR)GetPropW( hwnd, dlg_ctrl_dpi_propW );
+}
+
+/***********************************************************************
+ *           SetDialogControlDpiChangeBehavior   (USER32.@)
+ */
+BOOL WINAPI SetDialogControlDpiChangeBehavior( HWND hwnd, DWORD mask, DWORD values )
+{
+    DWORD cur;
+
+    if (!IsWindow( hwnd ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    cur = (DWORD)(ULONG_PTR)GetPropW( hwnd, dlg_ctrl_dpi_propW );
+    cur = (cur & ~mask) | (values & mask);
+    return SetPropW( hwnd, dlg_ctrl_dpi_propW, ULongToHandle( cur ));
+}
+
+/***********************************************************************
+ *           GetDialogDpiChangeBehavior   (USER32.@)
+ */
+DWORD WINAPI GetDialogDpiChangeBehavior( HWND hdlg )
+{
+    if (!IsWindow( hdlg ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return 0;
+    }
+    return (DWORD)(ULONG_PTR)GetPropW( hdlg, dlg_dpi_propW );
+}
+
+/***********************************************************************
+ *           SetDialogDpiChangeBehavior   (USER32.@)
+ */
+BOOL WINAPI SetDialogDpiChangeBehavior( HWND hdlg, DWORD mask, DWORD values )
+{
+    DWORD cur;
+
+    if (!IsWindow( hdlg ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    cur = (DWORD)(ULONG_PTR)GetPropW( hdlg, dlg_dpi_propW );
+    cur = (cur & ~mask) | (values & mask);
+    return SetPropW( hdlg, dlg_dpi_propW, ULongToHandle( cur ));
+}
+
+/***********************************************************************
+ *           MB_GetString   (USER32.@)
+ */
+LPCWSTR WINAPI MB_GetString( UINT id )
+{
+    static const WCHAR * const labels[] =
+    {
+        L"OK", L"Cancel", L"&Abort", L"&Retry", L"&Ignore",
+        L"&Yes", L"&No", L"&Close", L"Help", L"&Try Again", L"&Continue"
+    };
+    if (id < ARRAY_SIZE( labels )) return labels[id];
+    return NULL;
+}
+
+/***********************************************************************
+ *           IsWindowInDestroy   (USER32.@)
+ */
+BOOL WINAPI IsWindowInDestroy( HWND hwnd )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           IsWow64Message   (USER32.@)
+ */
+BOOL WINAPI IsWow64Message(void)
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           IsThreadDesktopComposited   (USER32.@)
+ */
+BOOL WINAPI IsThreadDesktopComposited(void)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           IsInDesktopWindowBand   (USER32.@)
+ */
+BOOL WINAPI IsInDesktopWindowBand(void)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           IsThreadMessageQueueAttached   (USER32.@)
+ */
+BOOL WINAPI IsThreadMessageQueueAttached( DWORD tid )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           IsThreadTSFEventAware   (USER32.@)
+ */
+BOOL WINAPI IsThreadTSFEventAware( DWORD tid )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           MakeThreadTSFEventAware   (USER32.@)
+ */
+BOOL WINAPI MakeThreadTSFEventAware( DWORD tid )
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           RemoveThreadTSFEventAwareness   (USER32.@)
+ */
+BOOL WINAPI RemoveThreadTSFEventAwareness( DWORD tid )
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           AllowForegroundActivation   (USER32.@)
+ */
+BOOL WINAPI AllowForegroundActivation(void)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           CancelShutdown   (USER32.@)
+ */
+BOOL WINAPI CancelShutdown(void)
+{
+    SetLastError( ERROR_ACCESS_DENIED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           CheckBannedOneCoreTransformApi   (USER32.@)
+ */
+BOOL WINAPI CheckBannedOneCoreTransformApi( DWORD arg )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetCurrentMonitorTopologyId   (USER32.@)
+ */
+DWORD WINAPI GetCurrentMonitorTopologyId(void)
+{
+    return 1;
+}
+
+/***********************************************************************
+ *           SkipPointerFrameMessages   (USER32.@)
+ */
+BOOL WINAPI SkipPointerFrameMessages( UINT32 pointer_id )
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           TranslateMessageEx   (USER32.@)
+ */
+BOOL WINAPI TranslateMessageEx( const MSG *msg, UINT flags )
+{
+    return NtUserTranslateMessage( msg, flags );
+}
+
+/***********************************************************************
+ *           EndTask   (USER32.@)
+ */
+BOOL WINAPI EndTask( HWND hwnd, BOOL shutdown, BOOL force )
+{
+    if (!IsWindow( hwnd ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    PostMessageW( hwnd, WM_CLOSE, 0, 0 );
+    return TRUE;
+}
+
+/***********************************************************************
+ *           DrawFrame   (USER32.@)
+ */
+BOOL WINAPI DrawFrame( HDC hdc, RECT *rect, INT width, DWORD type )
+{
+    if (!hdc || !rect) return FALSE;
+    return FrameRect( hdc, rect, GetStockObject( BLACK_BRUSH ));
+}
+
+/***********************************************************************
+ *           ClientThreadSetup   (USER32.@)
+ */
+BOOL WINAPI ClientThreadSetup(void)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           LoadRemoteFonts   (USER32.@)
+ */
+BOOL WINAPI LoadRemoteFonts(void)
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           UpdatePerUserSystemParameters   (USER32.@)
+ */
+BOOL WINAPI UpdatePerUserSystemParameters( DWORD flags )
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           CliImmSetHotKey   (USER32.@)
+ */
+BOOL WINAPI CliImmSetHotKey( DWORD id, UINT mod, UINT vk, HKL hkl )
+{
+    return TRUE;
+}
+
+/***********************************************************************
+ *           DdeGetQualityOfService   (USER32.@)
+ */
+BOOL WINAPI DdeGetQualityOfService( HWND hwnd, HWND client, SECURITY_QUALITY_OF_SERVICE *qos )
+{
+    if (!qos)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    qos->Length = sizeof(*qos);
+    qos->ImpersonationLevel = SecurityImpersonation;
+    qos->ContextTrackingMode = SECURITY_DYNAMIC_TRACKING;
+    qos->EffectiveOnly = TRUE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QuerySendMessage   (USER32.@)
+ */
+BOOL WINAPI QuerySendMessage( DWORD arg1, DWORD arg2, DWORD arg3, DWORD arg4 )
+{
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetCursorContents   (USER32.@)
+ */
+BOOL WINAPI SetCursorContents( HCURSOR cursor, HCURSOR new_cursor )
+{
+    if (!cursor || !new_cursor)
+    {
+        SetLastError( ERROR_INVALID_CURSOR_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           MBToWCSEx   (USER32.@)
+ */
+INT WINAPI MBToWCSEx( WORD codepage, LPCSTR src, INT srclen, LPWSTR *dst, INT dstlen, BOOL alloc )
+{
+    UINT cp = codepage ? codepage : CP_ACP;
+    INT len;
+
+    if (!src || !dst) return 0;
+    if (srclen == -1) srclen = strlen( src ) + 1;
+    if (alloc)
+    {
+        len = MultiByteToWideChar( cp, 0, src, srclen, NULL, 0 );
+        if (!len) return 0;
+        if (!(*dst = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) ))) return 0;
+        return MultiByteToWideChar( cp, 0, src, srclen, *dst, len );
+    }
+    return MultiByteToWideChar( cp, 0, src, srclen, *dst, dstlen );
+}
+
+/***********************************************************************
+ *           WCSToMBEx   (USER32.@)
+ */
+INT WINAPI WCSToMBEx( WORD codepage, LPCWSTR src, INT srclen, LPSTR *dst, INT dstlen, BOOL alloc )
+{
+    UINT cp = codepage ? codepage : CP_ACP;
+    INT len;
+
+    if (!src || !dst) return 0;
+    if (srclen == -1) srclen = lstrlenW( src ) + 1;
+    if (alloc)
+    {
+        len = WideCharToMultiByte( cp, 0, src, srclen, NULL, 0, NULL, NULL );
+        if (!len) return 0;
+        if (!(*dst = HeapAlloc( GetProcessHeap(), 0, len ))) return 0;
+        return WideCharToMultiByte( cp, 0, src, srclen, *dst, len, NULL, NULL );
+    }
+    return WideCharToMultiByte( cp, 0, src, srclen, *dst, dstlen, NULL, NULL );
+}
+
+/***********************************************************************
+ *           MenuWindowProcA   (USER32.@)
+ */
+LRESULT WINAPI MenuWindowProcA( HWND hwnd, HWND owner, UINT msg, WPARAM wparam, LPARAM lparam )
+{
+    return DefWindowProcA( hwnd, msg, wparam, lparam );
+}
+
+/***********************************************************************
+ *           MenuWindowProcW   (USER32.@)
+ */
+LRESULT WINAPI MenuWindowProcW( HWND hwnd, HWND owner, UINT msg, WPARAM wparam, LPARAM lparam )
+{
+    return DefWindowProcW( hwnd, msg, wparam, lparam );
+}
+
+/***********************************************************************
+ *           IMPGetIMEA / IMPGetIMEW / IMPQueryIMEA / IMPQueryIMEW / IMPSetIMEA / IMPSetIMEW
+ */
+BOOL WINAPI IMPGetIMEA( HWND hwnd, void *ime )
+{
+    return FALSE;
+}
+
+BOOL WINAPI IMPGetIMEW( HWND hwnd, void *ime )
+{
+    return FALSE;
+}
+
+BOOL WINAPI IMPQueryIMEA( void *ime )
+{
+    return FALSE;
+}
+
+BOOL WINAPI IMPQueryIMEW( void *ime )
+{
+    return FALSE;
+}
+
+BOOL WINAPI IMPSetIMEA( HWND hwnd, void *ime )
+{
+    return FALSE;
+}
+
+BOOL WINAPI IMPSetIMEW( HWND hwnd, void *ime )
+{
+    return FALSE;
 }

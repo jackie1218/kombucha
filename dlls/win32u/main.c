@@ -864,8 +864,8 @@ INT SYSCALL_API NtGdiOffsetRgn( HRGN hrgn, INT x, INT y )
 }
 
 HDC SYSCALL_API NtGdiOpenDCW( UNICODE_STRING *device, const DEVMODEW *devmode, UNICODE_STRING *output,
-                              ULONG type, BOOL is_display, HANDLE hspool, DRIVER_INFO_2W *driver_info,
-                              void *pdev )
+                              ULONG type, BOOL is_display, ULONG flags, HANDLE hspool,
+                              DRIVER_INFO_2W *driver_info, void *pdev )
 {
     SYSCALL_FUNC( NtGdiOpenDCW );
 }
@@ -1257,7 +1257,7 @@ BOOL SYSCALL_API NtUserChangeClipboardChain( HWND hwnd, HWND next )
     SYSCALL_FUNC( NtUserChangeClipboardChain );
 }
 
-LONG SYSCALL_API NtUserChangeDisplaySettings( UNICODE_STRING *devname, DEVMODEW *devmode, HWND hwnd,
+LONG SYSCALL_API NtUserChangeDisplaySettings( UNICODE_STRING *devname, DEVMODEW *devmode,
                                               DWORD flags, void *lparam )
 {
     SYSCALL_FUNC( NtUserChangeDisplaySettings );
@@ -1344,8 +1344,9 @@ HWND SYSCALL_API NtUserCreateWindowEx( DWORD ex_style, UNICODE_STRING *class_nam
     SYSCALL_FUNC( NtUserCreateWindowEx );
 }
 
-HWINSTA SYSCALL_API NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, ULONG arg3,
-                                               ULONG arg4, ULONG arg5, ULONG arg6, ULONG arg7 )
+HWINSTA SYSCALL_API NtUserCreateWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, HANDLE arg3,
+                                               ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                               ULONG arg8 )
 {
     SYSCALL_FUNC( NtUserCreateWindowStation );
 }
@@ -1424,7 +1425,8 @@ BOOL SYSCALL_API NtUserDrawCaptionTemp( HWND hwnd, HDC hdc, const RECT *rect, HF
 }
 
 BOOL SYSCALL_API NtUserDrawIconEx( HDC hdc, INT x0, INT y0, HICON icon, INT width,
-                                   INT height, UINT step, HBRUSH brush, UINT flags )
+                                   INT height, UINT step, HBRUSH brush, UINT flags,
+                                   BOOL meta, void *data )
 {
     SYSCALL_FUNC( NtUserDrawIconEx );
 }
@@ -1613,7 +1615,7 @@ BOOL SYSCALL_API NtUserGetCursorInfo( CURSORINFO *info )
     SYSCALL_FUNC( NtUserGetCursorInfo );
 }
 
-BOOL SYSCALL_API NtUserGetCursorPos( POINT *pt )
+BOOL SYSCALL_API NtUserGetCursorPos( POINT *pt, DWORD type )
 {
     SYSCALL_FUNC( NtUserGetCursorPos );
 }
@@ -1628,8 +1630,7 @@ HDC SYSCALL_API NtUserGetDCEx( HWND hwnd, HRGN clip_rgn, DWORD flags )
     SYSCALL_FUNC( NtUserGetDCEx );
 }
 
-LONG SYSCALL_API NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info,
-                                                    UINT32 *num_mode_info )
+NTSTATUS SYSCALL_API NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info )
 {
     SYSCALL_FUNC( NtUserGetDisplayConfigBufferSizes );
 }
@@ -1960,7 +1961,7 @@ BOOL SYSCALL_API NtUserLogicalToPerMonitorDPIPhysicalPoint( HWND hwnd, POINT *pt
     SYSCALL_FUNC( NtUserLogicalToPerMonitorDPIPhysicalPoint );
 }
 
-UINT SYSCALL_API NtUserMapVirtualKeyEx( UINT code, UINT type, HKL layout )
+UINT SYSCALL_API NtUserMapVirtualKeyEx( UINT code, UINT type, HKL layout, BOOL use_layout )
 {
     SYSCALL_FUNC( NtUserMapVirtualKeyEx );
 }
@@ -1997,7 +1998,7 @@ DWORD SYSCALL_API NtUserMsgWaitForMultipleObjectsEx( DWORD count, const HANDLE *
     SYSCALL_FUNC( NtUserMsgWaitForMultipleObjectsEx );
 }
 
-void SYSCALL_API NtUserNotifyIMEStatus( HWND hwnd, UINT status )
+void SYSCALL_API NtUserNotifyIMEStatus( HWND hwnd, UINT status, UINT conversion )
 {
     SYSCALL_FUNC( NtUserNotifyIMEStatus );
 }
@@ -2027,7 +2028,7 @@ HWINSTA SYSCALL_API NtUserOpenWindowStation( OBJECT_ATTRIBUTES *attr, ACCESS_MAS
     SYSCALL_FUNC( NtUserOpenWindowStation );
 }
 
-BOOL SYSCALL_API NtUserPeekMessage( MSG *msg_out, HWND hwnd, UINT first, UINT last, UINT flags )
+BOOL SYSCALL_API NtUserPeekMessage( MSG *msg_out, HWND hwnd, UINT first, UINT last, UINT flags, BOOL ansi )
 {
     SYSCALL_FUNC( NtUserPeekMessage );
 }
@@ -2057,9 +2058,9 @@ BOOL SYSCALL_API NtUserPrintWindow( HWND hwnd, HDC hdc, UINT flags )
     SYSCALL_FUNC( NtUserPrintWindow );
 }
 
-LONG SYSCALL_API NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count, DISPLAYCONFIG_PATH_INFO *paths,
-                                           UINT32 *modes_count, DISPLAYCONFIG_MODE_INFO *modes,
-                                           DISPLAYCONFIG_TOPOLOGY_ID *topology_id )
+NTSTATUS SYSCALL_API NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count,
+                                               struct ntuser_displayconfig_path *paths,
+                                               DISPLAYCONFIG_TOPOLOGY_ID *topology_id, void *reserved )
 {
     SYSCALL_FUNC( NtUserQueryDisplayConfig );
 }
@@ -2120,7 +2121,7 @@ BOOL SYSCALL_API NtUserReleaseCapture(void)
     SYSCALL_FUNC( NtUserReleaseCapture );
 }
 
-INT SYSCALL_API NtUserReleaseDC( HWND hwnd, HDC hdc )
+INT SYSCALL_API NtUserReleaseDC( HDC hdc )
 {
     SYSCALL_FUNC( NtUserReleaseDC );
 }
@@ -2264,7 +2265,7 @@ BOOL SYSCALL_API NtUserSetLayeredWindowAttributes( HWND hwnd, COLORREF key, BYTE
     SYSCALL_FUNC( NtUserSetLayeredWindowAttributes );
 }
 
-BOOL SYSCALL_API NtUserSetMenu( HWND hwnd, HMENU menu )
+BOOL SYSCALL_API NtUserSetMenu( HWND hwnd, HMENU menu, BOOL redraw )
 {
     SYSCALL_FUNC( NtUserSetMenu );
 }
@@ -2329,7 +2330,7 @@ BOOL SYSCALL_API NtUserSetShellWindowEx( HWND shell, HWND list_view )
     SYSCALL_FUNC( NtUserSetShellWindowEx );
 }
 
-BOOL SYSCALL_API NtUserSetSysColors( INT count, const INT *colors, const COLORREF *values )
+BOOL SYSCALL_API NtUserSetSysColors( INT count, const INT *colors, const COLORREF *values, UINT flags )
 {
     SYSCALL_FUNC( NtUserSetSysColors );
 }
@@ -2442,7 +2443,7 @@ BOOL SYSCALL_API NtUserShowWindowAsync( HWND hwnd, INT cmd )
     SYSCALL_FUNC( NtUserShowWindowAsync );
 }
 
-BOOL SYSCALL_API NtUserSwitchDesktop( HDESK handle )
+BOOL SYSCALL_API NtUserSwitchDesktop( HDESK handle, DWORD fade_time, DWORD flags )
 {
     SYSCALL_FUNC( NtUserSwitchDesktop );
 }
@@ -2542,7 +2543,7 @@ BOOL SYSCALL_API NtUserValidateRgn( HWND hwnd, HRGN hrgn )
     SYSCALL_FUNC( NtUserValidateRgn );
 }
 
-WORD SYSCALL_API NtUserVkKeyScanEx( WCHAR chr, HKL layout )
+WORD SYSCALL_API NtUserVkKeyScanEx( WCHAR chr, HKL layout, BOOL use_layout )
 {
     SYSCALL_FUNC( NtUserVkKeyScanEx );
 }
@@ -2565,6 +2566,250 @@ HWND SYSCALL_API NtUserWindowFromDC( HDC hdc )
 HWND SYSCALL_API NtUserWindowFromPoint( LONG x, LONG y )
 {
     SYSCALL_FUNC( NtUserWindowFromPoint );
+}
+
+BOOL SYSCALL_API NtGdiAnyLinkedFonts(void)
+{
+    SYSCALL_FUNC( NtGdiAnyLinkedFonts );
+}
+
+HBITMAP SYSCALL_API NtGdiClearBitmapAttributes( HBITMAP bitmap, DWORD flags )
+{
+    SYSCALL_FUNC( NtGdiClearBitmapAttributes );
+}
+
+HBRUSH SYSCALL_API NtGdiClearBrushAttributes( HBRUSH brush, DWORD flags )
+{
+    SYSCALL_FUNC( NtGdiClearBrushAttributes );
+}
+
+HBITMAP SYSCALL_API NtGdiSetBitmapAttributes( HBITMAP bitmap, DWORD flags )
+{
+    SYSCALL_FUNC( NtGdiSetBitmapAttributes );
+}
+
+HBRUSH SYSCALL_API NtGdiSetBrushAttributes( HBRUSH brush, DWORD flags )
+{
+    SYSCALL_FUNC( NtGdiSetBrushAttributes );
+}
+
+BOOL SYSCALL_API NtUserCalculatePopupWindowPosition( const POINT *anchor, const SIZE *window_size,
+                                                     UINT flags, RECT *exclude_rect, RECT *popup_rect )
+{
+    SYSCALL_FUNC( NtUserCalculatePopupWindowPosition );
+}
+
+BOOL SYSCALL_API NtUserCanCurrentThreadChangeForeground(void)
+{
+    SYSCALL_FUNC( NtUserCanCurrentThreadChangeForeground );
+}
+
+BOOL SYSCALL_API NtUserCheckProcessForClipboardAccess( DWORD pid, BOOL *allowed )
+{
+    SYSCALL_FUNC( NtUserCheckProcessForClipboardAccess );
+}
+
+BOOL SYSCALL_API NtUserCheckWindowThreadDesktop( HWND hwnd, DWORD tid )
+{
+    SYSCALL_FUNC( NtUserCheckWindowThreadDesktop );
+}
+
+HWINSTA SYSCALL_API NtUserCreateWindowStationEx( OBJECT_ATTRIBUTES *attr, ACCESS_MASK mask, HANDLE arg3,
+                                                 ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                                 ULONG arg8, DWORD flags )
+{
+    SYSCALL_FUNC( NtUserCreateWindowStationEx );
+}
+
+NTSTATUS SYSCALL_API NtUserDisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet )
+{
+    SYSCALL_FUNC( NtUserDisplayConfigSetDeviceInfo );
+}
+
+BOOL SYSCALL_API NtUserEnableSessionForMMCSS( BOOL enable )
+{
+    SYSCALL_FUNC( NtUserEnableSessionForMMCSS );
+}
+
+BOOL SYSCALL_API NtUserGetCIMSSM( INPUT_MESSAGE_SOURCE *source )
+{
+    SYSCALL_FUNC( NtUserGetCIMSSM );
+}
+
+BOOL SYSCALL_API NtUserGetDesktopID( HDESK desktop, ULONG_PTR *id )
+{
+    SYSCALL_FUNC( NtUserGetDesktopID );
+}
+
+HDESK SYSCALL_API NtUserGetInputDesktop(void)
+{
+    SYSCALL_FUNC( NtUserGetInputDesktop );
+}
+
+DWORD SYSCALL_API NtUserGetKeyboardInputThreadId(void)
+{
+    SYSCALL_FUNC( NtUserGetKeyboardInputThreadId );
+}
+
+BOOL SYSCALL_API NtUserGetPointerCursorId( UINT32 pointer_id, UINT32 *cursor_id )
+{
+    SYSCALL_FUNC( NtUserGetPointerCursorId );
+}
+
+BOOL SYSCALL_API NtUserGetProcessUIContextInformation( HANDLE process,
+                                                       struct ntuser_process_uicontext_info *info )
+{
+    SYSCALL_FUNC( NtUserGetProcessUIContextInformation );
+}
+
+HWND SYSCALL_API NtUserGetSendMessageReceiver( DWORD tid )
+{
+    SYSCALL_FUNC( NtUserGetSendMessageReceiver );
+}
+
+HWND SYSCALL_API NtUserGetTopLevelWindow( HWND hwnd )
+{
+    SYSCALL_FUNC( NtUserGetTopLevelWindow );
+}
+
+DWORD SYSCALL_API NtUserGetUnpredictedMessagePos(void)
+{
+    SYSCALL_FUNC( NtUserGetUnpredictedMessagePos );
+}
+
+BOOL SYSCALL_API NtUserGetWindowBand( HWND hwnd, DWORD *band )
+{
+    SYSCALL_FUNC( NtUserGetWindowBand );
+}
+
+BOOL SYSCALL_API NtUserGetWindowCompositionAttribute( HWND hwnd,
+                                                      struct ntuser_window_composition_attrib_data *data )
+{
+    SYSCALL_FUNC( NtUserGetWindowCompositionAttribute );
+}
+
+BOOL SYSCALL_API NtUserGetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                                 UINT32 *size, void *config )
+{
+    SYSCALL_FUNC( NtUserGetWindowFeedbackSetting );
+}
+
+BOOL SYSCALL_API NtUserGetWindowMinimizeRect( HWND hwnd, RECT *rect )
+{
+    SYSCALL_FUNC( NtUserGetWindowMinimizeRect );
+}
+
+HANDLE SYSCALL_API NtUserGetWindowProcessHandle( HWND hwnd, ACCESS_MASK access )
+{
+    SYSCALL_FUNC( NtUserGetWindowProcessHandle );
+}
+
+HWND SYSCALL_API NtUserGhostWindowFromHungWindow( HWND hwnd )
+{
+    SYSCALL_FUNC( NtUserGhostWindowFromHungWindow );
+}
+
+HWND SYSCALL_API NtUserHungWindowFromGhostWindow( HWND hwnd )
+{
+    SYSCALL_FUNC( NtUserHungWindowFromGhostWindow );
+}
+
+BOOL SYSCALL_API NtUserInheritWindowMonitor( HWND hwnd, HWND inherit )
+{
+    SYSCALL_FUNC( NtUserInheritWindowMonitor );
+}
+
+BOOL SYSCALL_API NtUserIsTopLevelWindow( HWND hwnd )
+{
+    SYSCALL_FUNC( NtUserIsTopLevelWindow );
+}
+
+BOOL SYSCALL_API NtUserIsUtilitySession(void)
+{
+    SYSCALL_FUNC( NtUserIsUtilitySession );
+}
+
+BOOL SYSCALL_API NtUserIsWindowDisplayChangeSuppressed( HWND hwnd )
+{
+    SYSCALL_FUNC( NtUserIsWindowDisplayChangeSuppressed );
+}
+
+BOOL SYSCALL_API NtUserLockWindowStation( HWINSTA winsta )
+{
+    SYSCALL_FUNC( NtUserLockWindowStation );
+}
+
+HDESK SYSCALL_API NtUserOpenThreadDesktop( DWORD tid, DWORD flags, BOOL inherit, ACCESS_MASK access )
+{
+    SYSCALL_FUNC( NtUserOpenThreadDesktop );
+}
+
+NTSTATUS SYSCALL_API NtUserSetDisplayConfig( UINT32 path_count, void *paths, UINT32 mode_count,
+                                             void *modes, UINT32 flags )
+{
+    SYSCALL_FUNC( NtUserSetDisplayConfig );
+}
+
+BOOL SYSCALL_API NtUserSetMirrorRendering( HWND hwnd, BOOL enable )
+{
+    SYSCALL_FUNC( NtUserSetMirrorRendering );
+}
+
+BOOL SYSCALL_API NtUserSetThreadInputBlocked( DWORD tid, BOOL blocked )
+{
+    SYSCALL_FUNC( NtUserSetThreadInputBlocked );
+}
+
+BOOL SYSCALL_API NtUserSetWindowBand( HWND hwnd, HWND after, DWORD band )
+{
+    SYSCALL_FUNC( NtUserSetWindowBand );
+}
+
+BOOL SYSCALL_API NtUserSetWindowCompositionAttribute( HWND hwnd,
+                                                      const struct ntuser_window_composition_attrib_data *data )
+{
+    SYSCALL_FUNC( NtUserSetWindowCompositionAttribute );
+}
+
+BOOL SYSCALL_API NtUserSetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                                 UINT32 size, const void *config )
+{
+    SYSCALL_FUNC( NtUserSetWindowFeedbackSetting );
+}
+
+int SYSCALL_API NtUserSetWindowRgnEx( HWND hwnd, HRGN hrgn, BOOL redraw )
+{
+    SYSCALL_FUNC( NtUserSetWindowRgnEx );
+}
+
+INT SYSCALL_API NtUserShowSystemCursor( BOOL show )
+{
+    SYSCALL_FUNC( NtUserShowSystemCursor );
+}
+
+BOOL SYSCALL_API NtUserShutdownBlockReasonQuery( HWND hwnd, WCHAR *buf, DWORD *count )
+{
+    SYSCALL_FUNC( NtUserShutdownBlockReasonQuery );
+}
+
+BOOL SYSCALL_API NtUserSoundSentry(void)
+{
+    SYSCALL_FUNC( NtUserSoundSentry );
+}
+
+BOOL SYSCALL_API NtUserSuppressWindowDisplayChange( HWND hwnd, BOOL suppress )
+{
+    SYSCALL_FUNC( NtUserSuppressWindowDisplayChange );
+}
+
+BOOL SYSCALL_API NtUserUnlockWindowStation( HWINSTA winsta )
+{
+    SYSCALL_FUNC( NtUserUnlockWindowStation );
+}
+
+BOOL SYSCALL_API NtUserUpdateWindow( HWND hwnd )
+{
+    SYSCALL_FUNC( NtUserUpdateWindow );
 }
 
 #define SYSCALL_STUB(name) NTSTATUS SYSCALL_API name(void) { SYSCALL_FUNC( name ); }

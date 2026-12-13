@@ -697,7 +697,7 @@ LRESULT ime_driver_call( HWND hwnd, enum wine_ime_call call, WPARAM wparam, LPAR
 /*****************************************************************************
  *           NtUserNotifyIMEStatus (win32u.@)
  */
-void WINAPI NtUserNotifyIMEStatus( HWND hwnd, UINT status )
+void WINAPI NtUserNotifyIMEStatus( HWND hwnd, UINT status, UINT conversion )
 {
     user_driver->pNotifyIMEStatus( hwnd, status );
 }

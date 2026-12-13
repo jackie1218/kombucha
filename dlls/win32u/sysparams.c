@@ -3072,7 +3072,7 @@ static HDC get_display_dc(void)
         HDC dc;
 
         pthread_mutex_unlock( &display_dc_lock );
-        dc = NtGdiOpenDCW( NULL, NULL, NULL, 0, TRUE, NULL, NULL, NULL );
+        dc = NtGdiOpenDCW( NULL, NULL, NULL, 0, TRUE, 0, NULL, NULL, NULL );
         pthread_mutex_lock( &display_dc_lock );
         if (display_dc)
             NtGdiDeleteObjectApp( dc );
@@ -3546,16 +3546,15 @@ RECT get_primary_monitor_rect( UINT dpi )
 /**********************************************************************
  *           NtUserGetDisplayConfigBufferSizes    (win32u.@)
  */
-LONG WINAPI NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info,
-                                               UINT32 *num_mode_info )
+NTSTATUS WINAPI NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_info )
 {
     struct monitor *monitor;
     UINT32 count = 0;
 
-    TRACE( "(0x%x %p %p)\n", flags, num_path_info, num_mode_info );
+    TRACE( "(0x%x %p)\n", flags, num_path_info );
 
-    if (!num_path_info || !num_mode_info)
-        return ERROR_INVALID_PARAMETER;
+    if (!num_path_info)
+        return STATUS_INVALID_PARAMETER;
 
     *num_path_info = 0;
 
@@ -3566,13 +3565,13 @@ LONG WINAPI NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_in
     case QDC_DATABASE_CURRENT:
         break;
     default:
-        return ERROR_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER;
     }
 
     if ((flags & ~(qdc_retrieve_flags_mask | QDC_VIRTUAL_MODE_AWARE)))
     {
         FIXME( "unsupported flags %#x.\n", flags );
-        return ERROR_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER;
     }
 
     /* FIXME: semi-stub */
@@ -3590,11 +3589,8 @@ LONG WINAPI NtUserGetDisplayConfigBufferSizes( UINT32 flags, UINT32 *num_path_in
     }
 
     *num_path_info = count;
-    *num_mode_info = count * 2;
-    if (flags & QDC_VIRTUAL_MODE_AWARE)
-        *num_mode_info += count;
-    TRACE( "returning %u paths %u modes\n", *num_path_info, *num_mode_info );
-    return ERROR_SUCCESS;
+    TRACE( "returning %u paths\n", *num_path_info );
+    return STATUS_SUCCESS;
 }
 
 static DISPLAYCONFIG_ROTATION get_dc_rotation( const DEVMODEW *devmode )
@@ -3731,60 +3727,40 @@ static void set_path_source_info( DISPLAYCONFIG_PATH_SOURCE_INFO *info, const LU
     info->statusFlags = DISPLAYCONFIG_SOURCE_IN_USE;
 }
 
-static BOOL source_mode_exists( const DISPLAYCONFIG_MODE_INFO *modes, UINT32 modes_count,
-                                UINT32 source_id, UINT32 *found_mode_index )
-{
-    UINT32 i;
-
-    for (i = 0; i < modes_count; i++)
-    {
-        if (modes[i].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE &&
-            modes[i].id == source_id)
-        {
-            *found_mode_index = i;
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
-
 /***********************************************************************
  *              NtUserQueryDisplayConfig (win32u.@)
  */
-LONG WINAPI NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count, DISPLAYCONFIG_PATH_INFO *paths,
-                                      UINT32 *modes_count, DISPLAYCONFIG_MODE_INFO *modes,
-                                      DISPLAYCONFIG_TOPOLOGY_ID *topology_id )
+NTSTATUS WINAPI NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count,
+                                          struct ntuser_displayconfig_path *paths,
+                                          DISPLAYCONFIG_TOPOLOGY_ID *topology_id, void *reserved )
 {
     ULONG source_index;
-    LONG ret;
-    UINT32 output_id, source_mode_index, path_index = 0, mode_index = 0;
+    NTSTATUS ret;
+    UINT32 output_id, path_index = 0;
     const LUID *gpu_luid;
     DEVMODEW devmode;
     struct monitor *monitor;
     DWORD retrieve_flags = flags & qdc_retrieve_flags_mask;
 
-    TRACE( "flags %#x, paths_count %p, paths %p, modes_count %p, modes %p, topology_id %p.\n",
-           flags, paths_count, paths, modes_count, modes, topology_id );
+    TRACE( "flags %#x, paths_count %p, paths %p, topology_id %p, reserved %p.\n",
+           flags, paths_count, paths, topology_id, reserved );
 
-    if (!paths_count || !modes_count)
-        return ERROR_INVALID_PARAMETER;
-
-    if (!*paths_count || !*modes_count)
-        return ERROR_INVALID_PARAMETER;
+    if (!paths_count || !*paths_count || !paths)
+        return STATUS_INVALID_PARAMETER;
 
     if (retrieve_flags != QDC_ALL_PATHS &&
         retrieve_flags != QDC_ONLY_ACTIVE_PATHS &&
         retrieve_flags != QDC_DATABASE_CURRENT)
-        return ERROR_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER;
 
     if (((retrieve_flags == QDC_DATABASE_CURRENT) && !topology_id) ||
         ((retrieve_flags != QDC_DATABASE_CURRENT) && topology_id))
-        return ERROR_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER;
 
     if ((flags & ~(qdc_retrieve_flags_mask | QDC_VIRTUAL_MODE_AWARE)))
     {
         FIXME( "unsupported flags %#x.\n", flags );
-        return ERROR_INVALID_PARAMETER;
+        return STATUS_INVALID_PARAMETER;
     }
 
     if (retrieve_flags != QDC_ONLY_ACTIVE_PATHS)
@@ -3797,9 +3773,9 @@ LONG WINAPI NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count, DISPLAY
     }
 
     if (!lock_display_devices( FALSE ))
-        return ERROR_GEN_FAILURE;
+        return STATUS_UNSUCCESSFUL;
 
-    ret = ERROR_GEN_FAILURE;
+    ret = STATUS_UNSUCCESSFUL;
 
     LIST_FOR_EACH_ENTRY( monitor, &monitors, struct monitor, entry )
     {
@@ -3813,54 +3789,40 @@ LONG WINAPI NtUserQueryDisplayConfig( UINT32 flags, UINT32 *paths_count, DISPLAY
         memset( &devmode, 0, sizeof(devmode) );
         devmode.dmSize = sizeof(devmode);
         if (!source_get_current_settings( monitor->source, &devmode ))
+            goto done;
+
+        if (path_index == *paths_count)
         {
+            ret = STATUS_BUFFER_TOO_SMALL;
             goto done;
         }
 
-        if (path_index == *paths_count || mode_index == *modes_count)
-        {
-            ret = ERROR_INSUFFICIENT_BUFFER;
-            goto done;
-        }
+        memset( &paths[path_index], 0, sizeof(paths[path_index]) );
+        set_mode_source_info( &paths[path_index].source_mode, gpu_luid, source_index, &devmode );
+        set_mode_target_info( &paths[path_index].target_mode, gpu_luid, output_id, flags, &devmode );
 
-        /* Multiple targets can be driven by the same source, ensure a mode
-         * hasn't already been added for this source.
-         */
-        if (!source_mode_exists( modes, mode_index, source_index, &source_mode_index ))
-        {
-            set_mode_source_info( &modes[mode_index], gpu_luid, source_index, &devmode );
-            source_mode_index = mode_index;
-            if (++mode_index == *modes_count)
-            {
-                ret = ERROR_INSUFFICIENT_BUFFER;
-                goto done;
-            }
-        }
-
-        paths[path_index].flags = DISPLAYCONFIG_PATH_ACTIVE;
-        set_mode_target_info( &modes[mode_index], gpu_luid, output_id, flags, &devmode );
+        paths[path_index].path.flags = DISPLAYCONFIG_PATH_ACTIVE;
         if (flags & QDC_VIRTUAL_MODE_AWARE)
         {
-            paths[path_index].flags |= DISPLAYCONFIG_PATH_SUPPORT_VIRTUAL_MODE;
-            if (++mode_index == *modes_count)
-            {
-                ret = ERROR_INSUFFICIENT_BUFFER;
-                goto done;
-            }
-            set_mode_desktop_info( &modes[mode_index], gpu_luid, output_id, &modes[source_mode_index].sourceMode );
-            set_path_target_info( &paths[path_index].targetInfo, gpu_luid, output_id, mode_index - 1, mode_index,
+            paths[path_index].path.flags |= DISPLAYCONFIG_PATH_SUPPORT_VIRTUAL_MODE;
+            paths[path_index].has_desktop_mode = 1;
+            set_mode_desktop_info( &paths[path_index].desktop_mode, gpu_luid, output_id,
+                                   &paths[path_index].source_mode.sourceMode );
+            set_path_target_info( &paths[path_index].path.targetInfo, gpu_luid, output_id, 0, 0,
                                   flags, &devmode );
         }
-        else set_path_target_info( &paths[path_index].targetInfo, gpu_luid, output_id, mode_index, ~0u, flags, &devmode );
-        ++mode_index;
+        else
+        {
+            set_path_target_info( &paths[path_index].path.targetInfo, gpu_luid, output_id, 0, ~0u,
+                                  flags, &devmode );
+        }
 
-        set_path_source_info( &paths[path_index].sourceInfo, gpu_luid, source_index, source_mode_index, flags );
+        set_path_source_info( &paths[path_index].path.sourceInfo, gpu_luid, source_index, 0, flags );
         path_index++;
     }
 
     *paths_count = path_index;
-    *modes_count = mode_index;
-    ret = ERROR_SUCCESS;
+    ret = STATUS_SUCCESS;
 
 done:
     unlock_display_devices();
@@ -4577,24 +4539,24 @@ static LONG apply_display_settings( struct source *target, const DEVMODEW *devmo
 /***********************************************************************
  *	     NtUserChangeDisplaySettings    (win32u.@)
  */
-LONG WINAPI NtUserChangeDisplaySettings( UNICODE_STRING *devname, DEVMODEW *devmode, HWND hwnd,
+LONG WINAPI NtUserChangeDisplaySettings( UNICODE_STRING *devname, DEVMODEW *devmode,
                                          DWORD flags, void *lparam )
 {
     DEVMODEW full_mode = {.dmSize = sizeof(DEVMODEW)};
     int ret = DISP_CHANGE_SUCCESSFUL;
     struct source *source;
 
-    TRACE( "%s %p %p %#x %p\n", debugstr_us(devname), devmode, hwnd, flags, lparam );
+    TRACE( "%s %p %#x %p\n", debugstr_us(devname), devmode, flags, lparam );
     TRACE( "flags=%s\n", _CDS_flags(flags) );
 
-    if ((!devname || !devname->Length) && !devmode) return apply_display_settings( NULL, NULL, hwnd, flags, lparam );
+    if ((!devname || !devname->Length) && !devmode) return apply_display_settings( NULL, NULL, 0, flags, lparam );
 
     if (!(source = find_source( devname ))) return DISP_CHANGE_BADPARAM;
 
     if (!source_get_full_mode( source, devmode, &full_mode )) ret = DISP_CHANGE_BADMODE;
     else if ((flags & CDS_UPDATEREGISTRY) && !source_set_registry_settings( source, &full_mode )) ret = DISP_CHANGE_NOTUPDATED;
     else if (flags & (CDS_TEST | CDS_NORESET)) ret = DISP_CHANGE_SUCCESSFUL;
-    else ret = apply_display_settings( source, &full_mode, hwnd, flags, lparam );
+    else ret = apply_display_settings( source, &full_mode, 0, flags, lparam );
     source_release( source );
 
     if (ret) ERR( "Changing %s display settings returned %d.\n", debugstr_us(devname), ret );
@@ -5556,7 +5518,7 @@ DWORD get_dialog_base_units(void)
         if ((hdc = NtUserGetDC( 0 )))
         {
             cx = get_char_dimensions( hdc, NULL, &cy );
-            NtUserReleaseDC( 0, hdc );
+            NtUserReleaseDC( hdc );
         }
         TRACE( "base units = %d,%d\n", cx, cy );
     }
@@ -7501,7 +7463,7 @@ UINT WINAPI NtUserGetDoubleClickTime(void)
 /*************************************************************************
  *	     NtUserSetSysColors    (win32u.@)
  */
-BOOL WINAPI NtUserSetSysColors( INT count, const INT *colors, const COLORREF *values )
+BOOL WINAPI NtUserSetSysColors( INT count, const INT *colors, const COLORREF *values, UINT flags )
 {
     int i;
 
@@ -7511,11 +7473,14 @@ BOOL WINAPI NtUserSetSysColors( INT count, const INT *colors, const COLORREF *va
         if (colors[i] >= 0 && colors[i] < ARRAY_SIZE( system_colors ))
             set_entry( &system_colors[colors[i]], values[i], 0, 0 );
 
-    /* Send WM_SYSCOLORCHANGE message to all windows */
-    send_message_timeout( HWND_BROADCAST, WM_SYSCOLORCHANGE, 0, 0,
-                          SMTO_ABORTIFHUNG, 2000, FALSE );
-    /* Repaint affected portions of all visible windows */
-    NtUserRedrawWindow( 0, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN );
+    if (flags)
+    {
+        /* Send WM_SYSCOLORCHANGE message to all windows */
+        send_message_timeout( HWND_BROADCAST, WM_SYSCOLORCHANGE, 0, 0,
+                              SMTO_ABORTIFHUNG, 2000, FALSE );
+        /* Repaint affected portions of all visible windows */
+        NtUserRedrawWindow( 0, NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW | RDW_ALLCHILDREN );
+    }
     return TRUE;
 }
 

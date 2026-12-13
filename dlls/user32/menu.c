@@ -921,3 +921,11 @@ INT WINAPI TranslateAcceleratorA( HWND hWnd, HACCEL hAccel, LPMSG msg )
         return 0;
     }
 }
+
+/**********************************************************************
+ *           SetMenu    (USER32.@)
+ */
+BOOL WINAPI SetMenu( HWND hwnd, HMENU menu )
+{
+    return NtUserSetMenu( hwnd, menu, TRUE );
+}
