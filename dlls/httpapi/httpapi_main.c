@@ -891,3 +891,340 @@ ULONG WINAPI HttpSetServerSessionProperty(HTTP_SERVER_SESSION_ID id,
             return ERROR_CALL_NOT_IMPLEMENTED;
     }
 }
+
+/***********************************************************************
+ *        HttpAddFragmentToCache     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpAddFragmentToCache(HANDLE queue, const WCHAR *url_prefix, PHTTP_DATA_CHUNK chunk,
+        PHTTP_CACHE_POLICY policy, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, url_prefix %s, chunk %p, policy %p, ovl %p.\n",
+            queue, debugstr_w(url_prefix), chunk, policy, ovl);
+    if (!queue || !url_prefix || !chunk)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *        HttpCancelHttpRequest     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpCancelHttpRequest(HANDLE queue, HTTP_REQUEST_ID req_id, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, req_id %s, ovl %p.\n", queue, wine_dbgstr_longlong(req_id), ovl);
+    if (!queue || !req_id)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_CONNECTION_INVALID;
+}
+
+/***********************************************************************
+ *        HttpControlService     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpControlService(HANDLE queue, ULONG control_code, void *in_buf, ULONG in_len, void *reserved)
+{
+    TRACE("queue %p, control_code %lu, in_buf %p, in_len %lu, reserved %p.\n",
+            queue, control_code, in_buf, in_len, reserved);
+    if (!queue)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *        HttpFlushResponseCache     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpFlushResponseCache(HANDLE queue, const WCHAR *url_prefix, ULONG flags, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, url_prefix %s, flags %#lx, ovl %p.\n", queue, debugstr_w(url_prefix), flags, ovl);
+    if (!queue || !url_prefix)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *        HttpGetCounters     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpGetCounters(HANDLE handle, ULONG group, void *buf, ULONG buf_len, ULONG *ret_len, OVERLAPPED *ovl)
+{
+    TRACE("handle %p, group %lu, buf %p, buf_len %lu, ret_len %p, ovl %p.\n",
+            handle, group, buf, buf_len, ret_len, ovl);
+    if (!buf && buf_len)
+        return ERROR_INVALID_PARAMETER;
+    if (ret_len)
+        *ret_len = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *        HttpQueryRequestQueueProperty     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpQueryRequestQueueProperty(HANDLE queue, HTTP_SERVER_PROPERTY property,
+        void *info, ULONG info_len, ULONG reserved1, ULONG *ret_len, void *reserved2)
+{
+    TRACE("queue %p, property %u, info %p, info_len %lu, ret_len %p.\n",
+            queue, property, info, info_len, ret_len);
+    if (!queue || reserved1 || reserved2)
+        return ERROR_INVALID_PARAMETER;
+    if (ret_len)
+        *ret_len = 0;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *        HttpQueryServerSessionProperty     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpQueryServerSessionProperty(HTTP_SERVER_SESSION_ID id, HTTP_SERVER_PROPERTY property,
+        void *info, ULONG info_len, ULONG *ret_len)
+{
+    TRACE("id %s, property %u, info %p, info_len %lu, ret_len %p.\n",
+            wine_dbgstr_longlong(id), property, info, info_len, ret_len);
+    if (!id)
+        return ERROR_INVALID_PARAMETER;
+    if (ret_len)
+        *ret_len = 0;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *        HttpQueryUrlGroupProperty     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpQueryUrlGroupProperty(HTTP_URL_GROUP_ID id, HTTP_SERVER_PROPERTY property,
+        void *info, ULONG info_len, ULONG *ret_len)
+{
+    TRACE("id %s, property %u, info %p, info_len %lu, ret_len %p.\n",
+            wine_dbgstr_longlong(id), property, info, info_len, ret_len);
+    if (!id)
+        return ERROR_INVALID_PARAMETER;
+    if (ret_len)
+        *ret_len = 0;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *        HttpReadFragmentFromCache     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpReadFragmentFromCache(HANDLE queue, const WCHAR *url_prefix, PHTTP_BYTE_RANGE range,
+        void *buf, ULONG buf_len, ULONG *bytes_read, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, url_prefix %s, range %p, buf %p, buf_len %lu, bytes_read %p, ovl %p.\n",
+            queue, debugstr_w(url_prefix), range, buf, buf_len, bytes_read, ovl);
+    if (!queue || !url_prefix || !buf)
+        return ERROR_INVALID_PARAMETER;
+    if (bytes_read)
+        *bytes_read = 0;
+    return ERROR_FILE_NOT_FOUND;
+}
+
+/***********************************************************************
+ *        HttpReceiveClientCertificate     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpReceiveClientCertificate(HANDLE queue, HTTP_CONNECTION_ID conn_id, ULONG flags,
+        PHTTP_SSL_CLIENT_CERT_INFO info, ULONG info_len, ULONG *bytes_rcvd, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, conn_id %s, flags %#lx, info %p, info_len %lu, bytes_rcvd %p, ovl %p.\n",
+            queue, wine_dbgstr_longlong(conn_id), flags, info, info_len, bytes_rcvd, ovl);
+    if (!queue || !conn_id || !info)
+        return ERROR_INVALID_PARAMETER;
+    if (bytes_rcvd)
+        *bytes_rcvd = 0;
+    return ERROR_CONNECTION_INVALID;
+}
+
+/***********************************************************************
+ *        HttpShutdownRequestQueue     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpShutdownRequestQueue(HANDLE queue)
+{
+    TRACE("queue %p.\n", queue);
+    if (!queue)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *        HttpWaitForDemandStart     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpWaitForDemandStart(HANDLE queue, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, ovl %p.\n", queue, ovl);
+    if (!queue)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+/***********************************************************************
+ *        HttpWaitForDisconnect     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpWaitForDisconnect(HANDLE queue, HTTP_CONNECTION_ID conn_id, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, conn_id %s, ovl %p.\n", queue, wine_dbgstr_longlong(conn_id), ovl);
+    if (!queue || !conn_id)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_CONNECTION_INVALID;
+}
+
+/***********************************************************************
+ *        HttpWaitForDisconnectEx     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpWaitForDisconnectEx(HANDLE queue, HTTP_CONNECTION_ID conn_id, ULONG reserved, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, conn_id %s, reserved %#lx, ovl %p.\n", queue, wine_dbgstr_longlong(conn_id), reserved, ovl);
+    if (!queue || !conn_id || reserved)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_CONNECTION_INVALID;
+}
+
+/***********************************************************************
+ *        HttpCreateRequestQueueEx     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpCreateRequestQueueEx(HTTPAPI_VERSION version, const WCHAR *name, SECURITY_ATTRIBUTES *sa,
+        ULONG flags, void *props, ULONG prop_count, HANDLE *handle)
+{
+    TRACE("version %u.%u, name %s, sa %p, flags %#lx, props %p, prop_count %lu, handle %p.\n",
+            version.HttpApiMajorVersion, version.HttpApiMinorVersion,
+            debugstr_w(name), sa, flags, props, prop_count, handle);
+    return HttpCreateRequestQueue(version, name, sa, flags, handle);
+}
+
+/***********************************************************************
+ *        HttpDeclarePush     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpDeclarePush(HANDLE queue, HTTP_REQUEST_ID req_id, HTTP_VERB verb,
+        const WCHAR *path, const char *query, PHTTP_REQUEST_HEADERS headers)
+{
+    TRACE("queue %p, req_id %s, verb %u, path %s, query %s, headers %p.\n",
+            queue, wine_dbgstr_longlong(req_id), verb, debugstr_w(path), debugstr_a(query), headers);
+    if (!queue || !req_id || !path)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpDelegateRequest     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpDelegateRequest(HANDLE queue, HTTP_REQUEST_ID req_id, HANDLE delegate_queue,
+        ULONG flags, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, req_id %s, delegate_queue %p, flags %#lx, ovl %p.\n",
+            queue, wine_dbgstr_longlong(req_id), delegate_queue, flags, ovl);
+    if (!queue || !req_id || !delegate_queue)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpDelegateRequestEx     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpDelegateRequestEx(HANDLE queue, HANDLE delegate_queue, HTTP_REQUEST_ID req_id,
+        HTTP_URL_GROUP_ID url_group, ULONG prop_count, void *props)
+{
+    TRACE("queue %p, delegate_queue %p, req_id %s, url_group %s, prop_count %lu, props %p.\n",
+            queue, delegate_queue, wine_dbgstr_longlong(req_id), wine_dbgstr_longlong(url_group), prop_count, props);
+    if (!queue || !delegate_queue || !req_id)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpEvaluateRequest     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpEvaluateRequest(HANDLE queue, HTTP_REQUEST_ID req_id, ULONG flags)
+{
+    TRACE("queue %p, req_id %s, flags %#lx.\n", queue, wine_dbgstr_longlong(req_id), flags);
+    if (!queue || !req_id)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpFindUrlGroupId     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpFindUrlGroupId(const WCHAR *url, HANDLE queue, HTTP_URL_GROUP_ID *id_out)
+{
+    TRACE("url %s, queue %p, id_out %p.\n", debugstr_w(url), queue, id_out);
+    if (!url || !queue || !id_out)
+        return ERROR_INVALID_PARAMETER;
+    *id_out = 0;
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *        HttpGetExtension     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpGetExtension(HTTPAPI_VERSION version, ULONG extension, void *buf, ULONG buf_len)
+{
+    TRACE("version %u.%u, extension %lu, buf %p, buf_len %lu.\n",
+            version.HttpApiMajorVersion, version.HttpApiMinorVersion, extension, buf, buf_len);
+    if (!buf || !buf_len)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpIsFeatureSupported     (HTTPAPI.@)
+ */
+BOOL WINAPI HttpIsFeatureSupported(ULONG feature_id)
+{
+    TRACE("feature_id %lu.\n", feature_id);
+    return FALSE;
+}
+
+/***********************************************************************
+ *        HttpPrepareUrl     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpPrepareUrl(void *reserved, ULONG flags, const WCHAR *url, WCHAR **prepared_url)
+{
+    size_t len;
+    WCHAR *copy;
+
+    TRACE("reserved %p, flags %#lx, url %s, prepared_url %p.\n", reserved, flags, debugstr_w(url), prepared_url);
+    if (reserved || flags || !url || !prepared_url)
+        return ERROR_INVALID_PARAMETER;
+
+    len = (lstrlenW(url) + 1) * sizeof(WCHAR);
+    copy = HeapAlloc(GetProcessHeap(), 0, len);
+    if (!copy)
+        return ERROR_NOT_ENOUGH_MEMORY;
+    memcpy(copy, url, len);
+    *prepared_url = copy;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *        HttpQueryRequestProperty     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpQueryRequestProperty(HANDLE queue, HTTP_OPAQUE_ID id, ULONG property,
+        void *qualifier, ULONG qualifier_len, void *out_buf, ULONG out_len, ULONG *bytes_ret, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, id %s, property %lu, out_buf %p, out_len %lu, bytes_ret %p.\n",
+            queue, wine_dbgstr_longlong(id), property, out_buf, out_len, bytes_ret);
+    if (!queue || !id)
+        return ERROR_INVALID_PARAMETER;
+    if (bytes_ret)
+        *bytes_ret = 0;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpSetRequestProperty     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpSetRequestProperty(HANDLE queue, HTTP_OPAQUE_ID id, ULONG property,
+        void *info, ULONG info_len, OVERLAPPED *ovl)
+{
+    TRACE("queue %p, id %s, property %lu, info %p, info_len %lu, ovl %p.\n",
+            queue, wine_dbgstr_longlong(id), property, info, info_len, ovl);
+    if (!queue || !id)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *        HttpUpdateServiceConfiguration     (HTTPAPI.@)
+ */
+ULONG WINAPI HttpUpdateServiceConfiguration(HANDLE handle, HTTP_SERVICE_CONFIG_ID config_id,
+        void *param, ULONG param_len, OVERLAPPED *ovl)
+{
+    TRACE("handle %p, config_id %u, param %p, param_len %lu, ovl %p.\n",
+            handle, config_id, param, param_len, ovl);
+    if (!param || !param_len)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}

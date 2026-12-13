@@ -1,45 +1,75 @@
-@ stub DhcpAcquireParameters
-@ stub DhcpAcquireParametersByBroadcast
+@ stdcall DhcpAcquireParameters(wstr)
+@ stdcall DhcpAcquireParametersByBroadcast(wstr)
 @ stdcall DhcpCApiCleanup()
 @ stdcall DhcpCApiInitialize(ptr)
-@ stub DhcpDeRegisterConnectionStateNotification
-@ stub DhcpDeRegisterOptions
-@ stub DhcpDeRegisterParamChange
-@ stub DhcpDelPersistentRequestParams
-@ stub DhcpEnumClasses
-@ stub DhcpFallbackRefreshParams
-@ stub DhcpFreeMem
-@ stub DhcpGetDhcpServicedConnctions
-@ stub DhcpGetNotificationStatus
-@ stub DhcpHandlePnPEvent
-@ stub DhcpLeaseIpAddress
-@ stub DhcpLeaseIpAddressEx
-@ stub DhcpNotifyConfigChange
-@ stub DhcpNotifyConfigChangeEx
-@ stub DhcpNotifyMediaReconnected
-@ stub DhcpOpenGlobalEvent
-@ stub DhcpPersistentRequestParams
-@ stub DhcpQueryHWInfo
-@ stub DhcpRegisterConnectionStateNotification
-@ stub DhcpRegisterOptions
-@ stub DhcpRegisterParamChange
-@ stub DhcpReleaseIpAddressLease
-@ stub DhcpReleaseIpAddressLeaseEx
-@ stub DhcpReleaseParameters
-@ stub DhcpRemoveDNSRegistration
-@ stub DhcpRenewIpAddressLease
-@ stub DhcpRenewIpAddressLeaseEx
-@ stub DhcpRequestCachedParams
-@ stub DhcpRequestOptions
+@ stdcall DhcpClient_Generalize()
+@ stdcall DhcpDeRegisterConnectionStateNotification(wstr ptr)
+@ stdcall DhcpDeRegisterOptions(ptr)
+@ stdcall DhcpDeRegisterParamChange(long ptr ptr)
+@ stdcall DhcpDelPersistentRequestParams(wstr wstr)
+@ stdcall DhcpEnableDhcp(wstr long)
+@ stdcall DhcpEnableDhcpAdvanced(wstr long long long ptr ptr)
+@ stdcall DhcpEnableTracing(long)
+@ stdcall DhcpEnumClasses(long wstr ptr ptr)
+@ stdcall DhcpEnumInterfaces(ptr)
+@ stdcall DhcpFallbackRefreshParams(wstr)
+@ stdcall DhcpFreeCachedParamsData(long ptr)
+@ stdcall DhcpFreeEnumeratedInterfaces(ptr)
+@ stdcall DhcpFreeLeaseInfo(ptr)
+@ stdcall DhcpFreeLeaseInfoArray(long ptr)
+@ stdcall DhcpFreeMem(ptr)
+@ stdcall DhcpGetClassId(wstr ptr)
+@ stdcall DhcpGetClientId(wstr ptr)
+@ stdcall DhcpGetDhcpServicedConnections(ptr ptr long)
+@ stdcall DhcpGetDhcpServicedConnctions(ptr ptr long)
+@ stdcall DhcpGetFallbackParams(wstr ptr)
+@ stdcall DhcpGetNotificationStatus(wstr ptr)
+@ stdcall DhcpGetOriginalSubnetMask(wstr ptr)
+@ stdcall DhcpGetTraceArray(ptr)
+@ extern DhcpGlobalIsShuttingDown
+@ extern DhcpGlobalServiceSyncEvent
+@ extern DhcpGlobalTerminateEvent
+@ stdcall DhcpHandlePnPEvent(long long wstr ptr ptr)
+@ stdcall DhcpIsEnabled(wstr ptr)
+@ stdcall DhcpIsMeteredDetected(wstr ptr)
+@ stdcall DhcpLeaseIpAddress(long ptr long ptr ptr ptr)
+@ stdcall DhcpLeaseIpAddressEx(long ptr long ptr ptr ptr long long)
+@ stdcall DhcpNotifyConfigChange(wstr wstr long long long long long)
+@ stdcall DhcpNotifyConfigChangeEx(wstr wstr long long long long long long)
+@ stdcall DhcpNotifyMediaReconnected(wstr)
+@ stdcall DhcpOpenGlobalEvent()
+@ stdcall DhcpPersistentRequestParams(long ptr wstr ptr int64 ptr)
+@ stdcall DhcpQueryHWInfo(long ptr ptr ptr)
+@ stdcall DhcpQueryLeaseInfo(wstr ptr)
+@ stdcall DhcpQueryLeaseInfoArray(long ptr ptr)
+@ stdcall DhcpQueryLeaseInfoEx(wstr long ptr)
+@ stdcall DhcpRegisterConnectionStateNotification(wstr long ptr)
+@ stdcall DhcpRegisterOptions(wstr ptr long ptr)
+@ stdcall DhcpRegisterParamChange(long ptr wstr ptr int64 ptr)
+@ stdcall DhcpReleaseIpAddressLease(long ptr)
+@ stdcall DhcpReleaseIpAddressLeaseEx(long ptr long long)
+@ stdcall DhcpReleaseParameters(wstr)
+@ stdcall DhcpRemoveDNSRegistration()
+@ stdcall DhcpRemoveDNSRegistrations()
+@ stdcall DhcpRenewIpAddressLease(long ptr ptr ptr)
+@ stdcall DhcpRenewIpAddressLeaseEx(long ptr ptr ptr long long)
+@ stdcall DhcpRequestCachedParams(wstr long ptr ptr ptr)
+@ stdcall DhcpRequestOptions(wstr ptr long ptr ptr ptr ptr)
 @ stdcall DhcpRequestParams(long ptr wstr ptr int64 int64 ptr ptr wstr)
-@ stub DhcpSetMSFTVendorSpecificOptions
-@ stub DhcpStaticRefreshParams
-@ stub DhcpUndoRequestParams
-@ stub McastApiCleanup
-@ stub McastApiStartup
-@ stub McastEnumerateScopes
-@ stub McastGenUID
-@ stub McastReleaseAddress
-@ stub McastRenewAddress
-@ stub McastRequestAddress
-@ stub ServiceMain
+@ stdcall DhcpRetrieveOptionsViaInform(wstr long ptr ptr ptr)
+@ stdcall DhcpSetClassId(wstr ptr)
+@ stdcall DhcpSetClientId(wstr ptr)
+@ stdcall DhcpSetFallbackParams(wstr ptr)
+@ stdcall DhcpSetMSFTVendorSpecificOptions(wstr ptr long ptr long long)
+@ stdcall DhcpStaticRefreshParams(wstr)
+@ stdcall DhcpUndoRequestParams(long ptr wstr wstr)
+@ stdcall Dhcpv4CheckServerAvailability(wstr ptr)
+@ stdcall Dhcpv4EnableDhcpEx(wstr)
+@ stdcall McastApiCleanup()
+@ stdcall McastApiStartup(ptr)
+@ stdcall McastEnumerateScopes(long long ptr ptr ptr)
+@ stdcall McastGenUID(ptr)
+@ stdcall McastReleaseAddress(long ptr ptr)
+@ stdcall McastRenewAddress(long ptr ptr ptr)
+@ stdcall McastRequestAddress(long ptr ptr ptr ptr)
+@ stdcall ServiceMain(long ptr)
