@@ -1,14 +1,14 @@
-@ stub QDLHPathDiagnostics
-@ stub QDLHStartDiagnosingPath
+@ stdcall QDLHPathDiagnostics(ptr long ptr ptr ptr)
+@ stdcall QDLHStartDiagnosingPath(ptr ptr ptr)
 @ stdcall QOSAddSocketToFlow(ptr long ptr long long ptr)
-@ stub QOSCancel
+@ stdcall QOSCancel(ptr ptr)
 @ stdcall QOSCloseHandle(ptr)
 @ stdcall QOSCreateHandle(ptr ptr)
-@ stub QOSEnumerateFlows
-@ stub QOSNotifyFlow
-@ stub QOSQueryFlow
-@ stub QOSRemoveSocketFromFlow
-@ stub QOSSetFlow
-@ stub QOSStartTrackingClient
-@ stub QOSStopTrackingClient
-@ stub ServiceMain
+@ stdcall QOSEnumerateFlows(ptr ptr ptr)
+@ stdcall QOSNotifyFlow(ptr long long ptr ptr long ptr)
+@ stdcall QOSQueryFlow(ptr long long ptr ptr long ptr)
+@ stdcall QOSRemoveSocketFromFlow(ptr long long long)
+@ stdcall QOSSetFlow(ptr long long long ptr long ptr)
+@ stdcall QOSStartTrackingClient(ptr ptr long)
+@ stdcall QOSStopTrackingClient(ptr ptr long)
+@ stdcall ServiceMain(long ptr)
