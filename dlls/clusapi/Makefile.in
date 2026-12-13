@@ -4,4 +4,6 @@ IMPORTLIB = clusapi
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
-	clusapi.c
+	clusapi.c \
+	extended.c \
+	registry.c
