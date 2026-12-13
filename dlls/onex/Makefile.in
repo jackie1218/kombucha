@@ -1,0 +1,5 @@
+MODULE    = onex.dll
+IMPORTLIB = onex
+
+SOURCES = \
+	main.c

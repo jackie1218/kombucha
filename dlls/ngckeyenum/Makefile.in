@@ -1,0 +1,6 @@
+MODULE    = ngckeyenum.dll
+IMPORTLIB = ngckeyenum
+IMPORTS   = ole32
+
+SOURCES = \
+	main.c

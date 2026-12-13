@@ -1,0 +1,6 @@
+MODULE    = dsprop.dll
+IMPORTLIB = dsprop
+IMPORTS   = activeds ole32 user32
+
+SOURCES = \
+	dsprop_main.c

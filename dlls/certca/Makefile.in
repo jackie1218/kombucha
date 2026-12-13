@@ -1,0 +1,8 @@
+MODULE    = certca.dll
+IMPORTLIB = certca
+IMPORTS   = advapi32 crypt32 ole32
+
+SOURCES = \
+	certca_main.c \
+	certtype.c \
+	ordinals.c

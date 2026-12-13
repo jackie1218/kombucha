@@ -1,0 +1,6 @@
+MODULE    = dsclient.dll
+IMPORTLIB = dsclient
+IMPORTS   = ole32 rpcrt4
+
+SOURCES = \
+	dsclient_main.c

@@ -1,0 +1,6 @@
+MODULE    = certenroll.dll
+IMPORTLIB = certenroll
+IMPORTS   = crypt32 ole32
+
+SOURCES = \
+	certenroll_main.c

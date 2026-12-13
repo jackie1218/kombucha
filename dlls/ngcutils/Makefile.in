@@ -1,0 +1,6 @@
+MODULE    = ngcutils.dll
+IMPORTLIB = ngcutils
+IMPORTS   = ole32
+
+SOURCES = \
+	main.c

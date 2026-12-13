@@ -1,0 +1,5 @@
+MODULE    = keyiso.dll
+IMPORTLIB = keyiso
+
+SOURCES = \
+	main.c
