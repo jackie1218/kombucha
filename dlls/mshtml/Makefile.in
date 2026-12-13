@@ -11,6 +11,7 @@ SOURCES = \
 	conpoint.c \
 	dispex.c \
 	editor.c \
+	exports.c \
 	htmlanchor.c \
 	htmlarea.c \
 	htmlattr.c \
