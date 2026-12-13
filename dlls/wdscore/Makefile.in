@@ -1,3 +1,9 @@
 MODULE    = wdscore.dll
 
 EXTRADLLFLAGS = -Wb,--prefer-native
+
+SOURCES = \
+	blackboard.c \
+	logging.c \
+	main.c \
+	workqueue.c
