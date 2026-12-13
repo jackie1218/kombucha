@@ -1,0 +1,5 @@
+MODULE    = cscapi.dll
+IMPORTLIB = cscapi
+
+SOURCES = \
+	main.c

@@ -1,0 +1,6 @@
+MODULE    = winrnr.dll
+IMPORTLIB = winrnr
+IMPORTS   = ws2_32
+
+SOURCES = \
+	main.c
