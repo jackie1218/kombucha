@@ -1026,3 +1026,53 @@ BOOL WINAPI UmsThreadYield(void *param)
     SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
     return FALSE;
 }
+
+static void *wow_base_handlers;
+
+BOOL WINAPI ExitVDM(BOOL is_wow, ULONG i_wow_task)
+{
+    TRACE("(%d, %lu)\n", is_wow, i_wow_task);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI GetNextVDMCommand(void *vdm_info)
+{
+    TRACE("(%p)\n", vdm_info);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+DWORD WINAPI GetVDMCurrentDirectories(ULONG len, LPSTR buf)
+{
+    TRACE("(%lu, %p)\n", len, buf);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+BOOL WINAPI SetVDMCurrentDirectories(ULONG len, LPSTR buf)
+{
+    TRACE("(%lu, %p)\n", len, buf);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+void WINAPI RegisterWowBaseHandlers(void *handlers)
+{
+    TRACE("(%p)\n", handlers);
+    wow_base_handlers = handlers;
+}
+
+BOOL WINAPI RegisterWowExec(HANDLE hwnd)
+{
+    TRACE("(%p)\n", hwnd);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI VDMOperationStarted(BOOL is_wow)
+{
+    TRACE("(%d)\n", is_wow);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}

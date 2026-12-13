@@ -869,6 +869,23 @@ MMRESULT WINAPI timeEndPeriod(UINT period)
 }
 
 
+/***********************************************************************
+ *           SetTimerQueueTimer   (KERNEL32.@)
+ */
+HANDLE WINAPI SetTimerQueueTimer(HANDLE queue, WAITORTIMERCALLBACK callback, PVOID param,
+                                 DWORD due_time, DWORD period, BOOL prefer_io)
+{
+    HANDLE timer = NULL;
+
+    TRACE("(%p, %p, %p, %lu, %lu, %d)\n", queue, callback, param, due_time, period, prefer_io);
+
+    if (!CreateTimerQueueTimer(&timer, queue, callback, param, due_time, period,
+                               prefer_io ? WT_EXECUTEINIOTHREAD : WT_EXECUTEDEFAULT))
+        return NULL;
+    return timer;
+}
+
+
 #ifdef __i386__
 
 /***********************************************************************

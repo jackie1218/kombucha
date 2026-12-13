@@ -167,3 +167,152 @@ BOOL WINAPI GetConsoleFontInfo(HANDLE hConsole, BOOL maximize, DWORD numfonts, C
     SetLastError(LOWORD(E_NOTIMPL) /* win10 1709+ */);
     return FALSE;
 }
+
+HMENU WINAPI ConsoleMenuControl(HANDLE console, DWORD cmd_low, DWORD cmd_high)
+{
+    TRACE("(%p, %lu, %lu)\n", console, cmd_low, cmd_high);
+    return NULL;
+}
+
+BOOL WINAPI GetConsoleCharType(HANDLE console, COORD coord, LPDWORD type)
+{
+    TRACE("(%p, (%d,%d), %p)\n", console, coord.X, coord.Y, type);
+    if (!VerifyConsoleIoHandle(console))
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    if (type) *type = 0;
+    return TRUE;
+}
+
+BOOL WINAPI GetConsoleCursorMode(HANDLE console, PBOOL blink, PBOOL db_enable)
+{
+    TRACE("(%p, %p, %p)\n", console, blink, db_enable);
+    if (blink) *blink = TRUE;
+    if (db_enable) *db_enable = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI SetConsoleCursorMode(HANDLE console, BOOL blink, BOOL db_enable)
+{
+    TRACE("(%p, %d, %d)\n", console, blink, db_enable);
+    return TRUE;
+}
+
+BOOL WINAPI GetConsoleHardwareState(HANDLE console, LPDWORD flags, LPDWORD state)
+{
+    TRACE("(%p, %p, %p)\n", console, flags, state);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SetConsoleHardwareState(HANDLE console, DWORD flags, DWORD state)
+{
+    TRACE("(%p, %lu, %lu)\n", console, flags, state);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI GetConsoleNlsMode(HANDLE console, LPDWORD mode)
+{
+    TRACE("(%p, %p)\n", console, mode);
+    if (mode) *mode = 0;
+    return TRUE;
+}
+
+BOOL WINAPI SetConsoleNlsMode(HANDLE console, DWORD mode)
+{
+    TRACE("(%p, 0x%08lx)\n", console, mode);
+    return TRUE;
+}
+
+BOOL WINAPI InvalidateConsoleDIBits(HANDLE console, SMALL_RECT *rect)
+{
+    TRACE("(%p, %p)\n", console, rect);
+    return TRUE;
+}
+
+BOOL WINAPI RegisterConsoleIME(HWND hwnd, LPDWORD thread_id)
+{
+    TRACE("(%p, %p)\n", hwnd, thread_id);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI RegisterConsoleOS2(BOOL in_os2)
+{
+    TRACE("(%d)\n", in_os2);
+    return TRUE;
+}
+
+BOOL WINAPI RegisterConsoleVDM(DWORD flags, HANDLE start, HANDLE end, HANDLE err, DWORD reserved,
+                               LPDWORD state_len, PVOID *state_buf, PVOID vdmbuf, DWORD vdmbuf_len)
+{
+    TRACE("(0x%08lx, %p, %p, %p, %lu, %p, %p, %p, %lu)\n",
+          flags, start, end, err, reserved, state_len, state_buf, vdmbuf, vdmbuf_len);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SetConsoleCursor(HANDLE console, HCURSOR cursor)
+{
+    TRACE("(%p, %p)\n", console, cursor);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SetConsoleLocalEUDC(HANDLE console, WORD codepoint, COORD font_size, PCHAR font_bits)
+{
+    TRACE("(%p, 0x%04x, (%d,%d), %p)\n", console, codepoint, font_size.X, font_size.Y, font_bits);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SetConsoleMaximumWindowSize(HANDLE console, COORD max_size)
+{
+    TRACE("(%p, (%d,%d))\n", console, max_size.X, max_size.Y);
+    return TRUE;
+}
+
+BOOL WINAPI SetConsoleMenuClose(BOOL enable)
+{
+    TRACE("(%d)\n", enable);
+    return TRUE;
+}
+
+BOOL WINAPI SetConsoleOS2OemFormat(BOOL in_os2)
+{
+    TRACE("(%d)\n", in_os2);
+    return TRUE;
+}
+
+BOOL WINAPI SetConsolePalette(HANDLE console, HPALETTE palette, UINT usage)
+{
+    TRACE("(%p, %p, %u)\n", console, palette, usage);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+INT WINAPI ShowConsoleCursor(HANDLE console, BOOL show)
+{
+    TRACE("(%p, %d)\n", console, show);
+    return 0;
+}
+
+BOOL WINAPI VDMConsoleOperation(DWORD func, LPVOID data)
+{
+    TRACE("(%lu, %p)\n", func, data);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI WriteConsoleInputVDMA(HANDLE console, const INPUT_RECORD *buf, DWORD len, LPDWORD written)
+{
+    return WriteConsoleInputA(console, buf, len, written);
+}
+
+BOOL WINAPI WriteConsoleInputVDMW(HANDLE console, const INPUT_RECORD *buf, DWORD len, LPDWORD written)
+{
+    return WriteConsoleInputW(console, buf, len, written);
+}

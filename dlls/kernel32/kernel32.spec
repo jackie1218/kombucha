@@ -173,26 +173,26 @@
 @ stdcall BackupSeek(ptr long long ptr ptr ptr)
 @ stdcall BackupWrite(ptr ptr long ptr long long ptr)
 @ stub BaseAttachCompleteThunk
-@ stub BaseCheckAppcompatCache
+@ stdcall -import BaseCheckAppcompatCache(wstr long wstr ptr)
 # @ stub BaseCheckAppcompatCacheEx
 # @ stub BaseCheckRunApp
 @ stub BaseCleanupAppcompatCache
-@ stub BaseCleanupAppcompatCacheSupport
+@ stdcall -import BaseCleanupAppcompatCacheSupport(ptr)
 # @ stub BaseDllReadWriteIniFile
-@ stub BaseDumpAppcompatCache
+@ stdcall -import BaseDumpAppcompatCache()
 @ stdcall -import BaseFlushAppcompatCache()
 # @ stub BaseFormatObjectAttributes
 # @ stub BaseFormatTimeOut
 # @ stub BaseGenerateAppCompatData
 @ stdcall -import BaseGetNamedObjectDirectory(ptr)
 @ stub BaseInitAppcompatCache
-@ stub BaseInitAppcompatCacheSupport
+@ stdcall -import BaseInitAppcompatCacheSupport()
 # @ stub BaseIsAppcompatInfrastructureDisabled
 @ stub BaseProcessInitPostImport
 # @ stub BaseQueryModuleData
 # @ stub BaseSetLastNTError
 @ stdcall -fastcall BaseThreadInitThunk(long ptr ptr)
-@ stub BaseUpdateAppcompatCache
+@ stdcall -import BaseUpdateAppcompatCache(wstr long long)
 # @ stub BaseVerifyUnicodeString
 # @ stub Basep8BitStringToDynamicUnicodeString
 # @ stub BasepAllocateActivationContextActivationBlock
@@ -214,7 +214,7 @@
 @ stdcall -import CallbackMayRunLong(ptr)
 @ stdcall CallNamedPipeA(str ptr long ptr long ptr long)
 @ stdcall -import CallNamedPipeW(wstr ptr long ptr long ptr long)
-@ stub CancelDeviceWakeupRequest
+@ stdcall CancelDeviceWakeupRequest(long)
 @ stdcall -import CancelIo(long)
 @ stdcall -import CancelIoEx(long ptr)
 @ stdcall -import CancelSynchronousIo(long)
@@ -254,7 +254,7 @@
 @ stdcall -import CompareStringOrdinal(wstr long wstr long long)
 @ stdcall -import CompareStringW(long long wstr long wstr long)
 @ stdcall -import ConnectNamedPipe(long ptr)
-@ stub ConsoleMenuControl
+@ stdcall ConsoleMenuControl(long long long)
 @ stub ConsoleSubst
 @ stdcall -import ContinueDebugEvent(long long long)
 # @ stub ConvertCalDateTimeToSystemTime
@@ -456,7 +456,7 @@
 @ stdcall -arch=win64 ExecuteUmsThread(ptr)
 @ stdcall ExitProcess(long)
 @ stdcall ExitThread(long) NTDLL.RtlExitUserThread
-@ stub ExitVDM
+@ stdcall ExitVDM(long long)
 @ stdcall -import ExpandEnvironmentStringsA(str ptr long)
 @ stdcall -import ExpandEnvironmentStringsW(wstr ptr long)
 @ stdcall -import ExpungeConsoleCommandHistoryA(str)
@@ -517,8 +517,8 @@
 @ stdcall -import FindNextFileW(long ptr)
 @ stdcall -import FindNextStreamW(long ptr)
 @ stdcall FindNextVolumeA(long ptr long)
-@ stub FindNextVolumeMountPointA
-@ stub FindNextVolumeMountPointW
+@ stdcall FindNextVolumeMountPointA(long ptr long)
+@ stdcall FindNextVolumeMountPointW(long ptr long)
 @ stdcall -import FindNextVolumeW(long ptr long)
 @ stdcall -import FindNLSString(long long wstr long wstr long ptr)
 @ stdcall -import FindNLSStringEx(wstr long wstr long wstr long ptr ptr ptr long)
@@ -599,27 +599,27 @@
 @ stdcall -import GetComputerNameExW(long ptr ptr)
 @ stdcall GetComputerNameW(ptr ptr)
 @ stdcall -import GetConsoleAliasA(str ptr long str)
-@ stub GetConsoleAliasExesA
+@ stdcall -import GetConsoleAliasExesA(ptr long)
 @ stdcall -import GetConsoleAliasExesLengthA()
 @ stdcall -import GetConsoleAliasExesLengthW()
-@ stub GetConsoleAliasExesW
+@ stdcall -import GetConsoleAliasExesW(ptr long)
 @ stdcall -import GetConsoleAliasW(wstr ptr long wstr)
-@ stub GetConsoleAliasesA
+@ stdcall -import GetConsoleAliasesA(ptr long str)
 @ stdcall -import GetConsoleAliasesLengthA(str)
 @ stdcall -import GetConsoleAliasesLengthW(wstr)
-@ stub GetConsoleAliasesW
+@ stdcall -import GetConsoleAliasesW(ptr long wstr)
 @ stdcall -import GetConsoleCP()
-@ stub GetConsoleCharType
+@ stdcall GetConsoleCharType(long long ptr)
 @ stdcall -import GetConsoleCommandHistoryA(ptr long str)
 @ stdcall -import GetConsoleCommandHistoryLengthA(str)
 @ stdcall -import GetConsoleCommandHistoryLengthW(wstr)
 @ stdcall -import GetConsoleCommandHistoryW(ptr long wstr)
 @ stdcall -import GetConsoleCursorInfo(long ptr)
-@ stub GetConsoleCursorMode
+@ stdcall GetConsoleCursorMode(long ptr ptr)
 @ stdcall -import GetConsoleDisplayMode(ptr)
 @ stdcall GetConsoleFontInfo(ptr long long ptr)
 @ stdcall -import GetConsoleFontSize(long long)
-@ stub GetConsoleHardwareState
+@ stdcall GetConsoleHardwareState(long ptr ptr)
 # @ stub GetConsoleHistoryInfo
 @ stdcall -import GetConsoleInputExeNameA(long ptr)
 @ stdcall -import GetConsoleInputExeNameW(long ptr)
@@ -627,7 +627,7 @@
 @ stdcall GetConsoleKeyboardLayoutNameA(ptr)
 @ stdcall GetConsoleKeyboardLayoutNameW(ptr)
 @ stdcall -import GetConsoleMode(long ptr)
-@ stub GetConsoleNlsMode
+@ stdcall GetConsoleNlsMode(long ptr)
 @ stdcall -import GetConsoleOriginalTitleA(ptr long)
 @ stdcall -import GetConsoleOriginalTitleW(ptr long)
 @ stdcall -import GetConsoleOutputCP()
@@ -767,7 +767,7 @@
 @ stdcall GetNamedPipeServerSessionId(long ptr)
 @ stdcall -import GetNativeSystemInfo(ptr)
 @ stdcall -arch=win64 GetNextUmsListItem(ptr)
-@ stub GetNextVDMCommand
+@ stdcall GetNextVDMCommand(ptr)
 @ stub GetNlsSectionName
 # @ stub GetNumaAvailableMemory
 @ stdcall GetNumaAvailableMemoryNode(long ptr)
@@ -916,7 +916,7 @@
 @ stdcall -import GetUserDefaultLocaleName(ptr long)
 @ stdcall -import GetUserDefaultUILanguage()
 @ stdcall -import GetUserGeoID(long)
-@ stub GetVDMCurrentDirectories
+@ stdcall GetVDMCurrentDirectories(long ptr)
 @ stdcall -import GetVersion()
 @ stdcall -import GetVersionExA(ptr)
 @ stdcall -import GetVersionExW(ptr)
@@ -956,10 +956,10 @@
 @ stdcall GlobalUnfix(long)
 @ stdcall GlobalUnlock(long)
 @ stdcall GlobalWire(long)
-@ stub Heap32First
+@ stdcall Heap32First(ptr long long)
 @ stdcall Heap32ListFirst(long ptr)
-@ stub Heap32ListNext
-@ stub Heap32Next
+@ stdcall Heap32ListNext(long ptr)
+@ stdcall Heap32Next(ptr)
 @ stdcall HeapAlloc(long long long) NTDLL.RtlAllocateHeap
 @ stdcall -import HeapCompact(long long)
 @ stdcall HeapCreate(long long long)
@@ -1008,7 +1008,7 @@
 @ stdcall InterlockedPushEntrySList(ptr ptr) NTDLL.RtlInterlockedPushEntrySList
 @ stdcall -fastcall InterlockedPushListSList(ptr ptr ptr long) NTDLL.RtlInterlockedPushListSList
 @ stdcall InterlockedPushListSListEx(ptr ptr ptr long) NTDLL.RtlInterlockedPushListSListEx
-@ stub InvalidateConsoleDIBits
+@ stdcall InvalidateConsoleDIBits(long ptr)
 @ stdcall InvalidateNLSCache()
 @ stdcall IsBadCodePtr(ptr)
 @ stdcall IsBadHugeReadPtr(ptr long)
@@ -1202,8 +1202,8 @@
 @ stdcall PowerSetRequest(long long)
 @ stdcall -import PrefetchVirtualMemory(ptr ptr ptr long)
 @ stdcall PrepareTape(ptr long long)
-@ stub PrivCopyFileExW
-@ stub PrivMoveFileIdentityW
+@ stdcall -import PrivCopyFileExW(wstr wstr ptr ptr ptr long)
+@ stdcall PrivMoveFileIdentityW(wstr wstr long)
 @ stdcall -i386 -private PrivateFreeLibrary(long) krnl386.exe16.PrivateFreeLibrary
 @ stdcall -i386 -private PrivateLoadLibrary(str) krnl386.exe16.PrivateLoadLibrary
 @ stdcall Process32First (ptr ptr)
@@ -1306,16 +1306,16 @@
 @ stdcall -private -import RegUnLoadKeyW(long wstr)
 @ stdcall RegisterApplicationRecoveryCallback(ptr ptr long long)
 @ stdcall RegisterApplicationRestart(wstr long)
-@ stub RegisterConsoleIME
-@ stub RegisterConsoleOS2
-@ stub RegisterConsoleVDM
+@ stdcall RegisterConsoleIME(long ptr)
+@ stdcall RegisterConsoleOS2(long)
+@ stdcall RegisterConsoleVDM(long long long long long ptr ptr ptr long)
 @ stdcall RegisterServiceProcess(long long)
 @ stub RegisterSysMsgHandler
 @ stdcall RegisterWaitForInputIdle(ptr)
 @ stdcall RegisterWaitForSingleObject(ptr long ptr ptr long long)
 @ stdcall -import RegisterWaitForSingleObjectEx(long ptr ptr long long)
-@ stub RegisterWowBaseHandlers
-@ stub RegisterWowExec
+@ stdcall RegisterWowBaseHandlers(ptr)
+@ stdcall RegisterWowExec(long)
 @ stdcall ReinitializeCriticalSection(ptr)
 @ stdcall -import ReleaseActCtx(ptr)
 @ stdcall -import ReleaseMutex(long)
@@ -1410,27 +1410,27 @@
 # @ stub SetConsoleHistoryInfo
 @ stub SetConsoleCommandHistoryMode
 @ stdcall -import SetConsoleCtrlHandler(ptr long)
-@ stub SetConsoleCursor
+@ stdcall SetConsoleCursor(long long)
 @ stdcall -import SetConsoleCursorInfo(long ptr)
-@ stub SetConsoleCursorMode
+@ stdcall SetConsoleCursorMode(long long long)
 @ stdcall -import SetConsoleCursorPosition(long long)
 @ stdcall -import SetConsoleDisplayMode(long long ptr)
 @ stdcall SetConsoleFont(long long)
-@ stub SetConsoleHardwareState
+@ stdcall SetConsoleHardwareState(long long long)
 @ stdcall SetConsoleIcon(ptr)
 @ stdcall -import SetConsoleInputExeNameA(str)
 @ stdcall -import SetConsoleInputExeNameW(wstr)
 @ stdcall SetConsoleKeyShortcuts(long long ptr long)
-@ stub SetConsoleLocalEUDC
-@ stub SetConsoleMaximumWindowSize
-@ stub SetConsoleMenuClose
+@ stdcall SetConsoleLocalEUDC(long long long ptr)
+@ stdcall SetConsoleMaximumWindowSize(long long)
+@ stdcall SetConsoleMenuClose(long)
 @ stdcall -import SetConsoleMode(long long)
-@ stub SetConsoleNlsMode
-@ stub SetConsoleNumberOfCommandsA
-@ stub SetConsoleNumberOfCommandsW
-@ stub SetConsoleOS2OemFormat
+@ stdcall SetConsoleNlsMode(long long)
+@ stdcall -import SetConsoleNumberOfCommandsA(long str)
+@ stdcall -import SetConsoleNumberOfCommandsW(long wstr)
+@ stdcall SetConsoleOS2OemFormat(long)
 @ stdcall -import SetConsoleOutputCP(long)
-@ stub SetConsolePalette
+@ stdcall SetConsolePalette(long long long)
 @ stdcall -import SetConsoleScreenBufferInfoEx(long ptr)
 @ stdcall -import SetConsoleScreenBufferSize(long long)
 @ stdcall -import SetConsoleTextAttribute(long long)
@@ -1478,7 +1478,7 @@
 @ stdcall SetHandleCount(long)
 @ stdcall -import SetHandleInformation(long long long)
 @ stdcall SetInformationJobObject(long long ptr long)
-@ stub SetLastConsoleEventActive
+@ stdcall SetLastConsoleEventActive() kernelbase.SetLastConsoleEventActive
 @ stdcall SetLastError(long) RtlSetLastWin32Error
 # @ stub SetLocalPrimaryComputerNameA
 # @ stub SetLocalPrimaryComputerNameW
@@ -1486,7 +1486,7 @@
 @ stdcall SetLocaleInfoA(long long str)
 @ stdcall -import SetLocaleInfoW(long long wstr)
 @ stdcall SetMailslotInfo(long long)
-@ stub SetMessageWaitingIndicator
+@ stdcall SetMessageWaitingIndicator(long long)
 # @ stub SetNamedPipeAttribute
 @ stdcall -import SetNamedPipeHandleState(long ptr ptr ptr)
 @ stdcall -import SetPriorityClass(long long)
@@ -1536,12 +1536,12 @@
 @ stdcall SetThreadpoolTimerEx(ptr ptr long long) NTDLL.TpSetTimerEx
 @ stdcall SetThreadpoolWait(ptr long ptr) NTDLL.TpSetWait
 @ stdcall -import SetTimeZoneInformation(ptr)
-@ stub SetTimerQueueTimer
+@ stdcall SetTimerQueueTimer(long ptr ptr long long long)
 @ stdcall -arch=win64 SetUmsThreadInformation(ptr long ptr long)
 @ stdcall -import SetUnhandledExceptionFilter(ptr)
 @ stdcall -import SetUserGeoID(long)
 @ stdcall -import SetUserGeoName(wstr)
-@ stub SetVDMCurrentDirectories
+@ stdcall SetVDMCurrentDirectories(long str)
 @ stdcall SetVolumeLabelA(str str)
 @ stdcall SetVolumeLabelW(wstr wstr)
 @ stdcall SetVolumeMountPointA(str str)
@@ -1550,7 +1550,7 @@
 @ stdcall -import SetWaitableTimerEx(long ptr long ptr ptr ptr long)
 # @ stub SetXStateFeaturesMask
 @ stdcall -import SetupComm(long long long)
-@ stub ShowConsoleCursor
+@ stdcall ShowConsoleCursor(long long)
 @ stdcall -import SignalObjectAndWait(long long long long)
 @ stdcall -import SizeofResource(long long)
 @ stdcall -import Sleep(long)
@@ -1619,8 +1619,8 @@
 @ stdcall -import UpdateProcThreadAttribute(ptr long long ptr long ptr ptr)
 @ stdcall UpdateResourceA(long str str long ptr long)
 @ stdcall UpdateResourceW(long wstr wstr long ptr long)
-@ stub VDMConsoleOperation
-@ stub VDMOperationStarted
+@ stdcall VDMConsoleOperation(long ptr)
+@ stdcall VDMOperationStarted(long)
 @ stub ValidateLCType
 @ stub ValidateLocale
 @ stdcall -import VerLanguageNameA(long str long)
@@ -1685,8 +1685,8 @@
 # @ stub Wow64SuspendThread
 @ stdcall -import WriteConsoleA(long ptr long ptr ptr)
 @ stdcall -import WriteConsoleInputA(long ptr long ptr)
-@ stub WriteConsoleInputVDMA
-@ stub WriteConsoleInputVDMW
+@ stdcall WriteConsoleInputVDMA(long ptr long ptr)
+@ stdcall WriteConsoleInputVDMW(long ptr long ptr)
 @ stdcall -import WriteConsoleInputW(long ptr long ptr)
 @ stdcall -import WriteConsoleOutputA(long ptr long long ptr)
 @ stdcall -import WriteConsoleOutputAttribute(long ptr long long ptr)

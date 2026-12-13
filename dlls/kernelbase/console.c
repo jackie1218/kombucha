@@ -2420,6 +2420,84 @@ void WINAPI SetLastConsoleEventActive( void )
     TRACE( "()\n" );
 }
 
+/******************************************************************************
+ *	GetConsoleAliasExesA   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasExesA( LPSTR buffer, DWORD len )
+{
+    TRACE( "(%p, %lu)\n", buffer, len );
+    if (buffer && len) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	GetConsoleAliasExesW   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasExesW( LPWSTR buffer, DWORD len )
+{
+    TRACE( "(%p, %lu)\n", buffer, len );
+    if (buffer && len >= sizeof(WCHAR)) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	GetConsoleAliasesA   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasesA( LPSTR buffer, DWORD len, LPSTR exename )
+{
+    TRACE( "(%p, %lu, %s)\n", buffer, len, debugstr_a(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (buffer && len) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	GetConsoleAliasesW   (kernelbase.@)
+ */
+DWORD WINAPI GetConsoleAliasesW( LPWSTR buffer, DWORD len, LPWSTR exename )
+{
+    TRACE( "(%p, %lu, %s)\n", buffer, len, debugstr_w(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (buffer && len >= sizeof(WCHAR)) buffer[0] = 0;
+    return 0;
+}
+
+/******************************************************************************
+ *	SetConsoleNumberOfCommandsA   (kernelbase.@)
+ */
+BOOL WINAPI SetConsoleNumberOfCommandsA( DWORD count, LPCSTR exename )
+{
+    TRACE( "(%lu, %s)\n", count, debugstr_a(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ *	SetConsoleNumberOfCommandsW   (kernelbase.@)
+ */
+BOOL WINAPI SetConsoleNumberOfCommandsW( DWORD count, LPCWSTR exename )
+{
+    TRACE( "(%lu, %s)\n", count, debugstr_w(exename) );
+    if (!exename)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
 static BOOL is_tty_handle( HANDLE handle )
 {
     return ((UINT_PTR)handle & 3) == 1;

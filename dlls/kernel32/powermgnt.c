@@ -167,3 +167,21 @@ BOOL WINAPI PowerClearRequest(HANDLE request, POWER_REQUEST_TYPE type)
 
     return TRUE;
 }
+
+/***********************************************************************
+ *           CancelDeviceWakeupRequest   (KERNEL32.@)
+ */
+BOOL WINAPI CancelDeviceWakeupRequest(HANDLE device)
+{
+    TRACE("(%p)\n", device);
+    return set_ntstatus(STATUS_NOT_IMPLEMENTED);
+}
+
+/***********************************************************************
+ *           SetMessageWaitingIndicator   (KERNEL32.@)
+ */
+BOOL WINAPI SetMessageWaitingIndicator(HANDLE indicator, ULONG msg_count)
+{
+    TRACE("(%p, %lu)\n", indicator, msg_count);
+    return set_ntstatus(STATUS_NOT_IMPLEMENTED);
+}

@@ -457,15 +457,15 @@
 @ stdcall GetComputerNameExA(long ptr ptr)
 @ stdcall GetComputerNameExW(long ptr ptr)
 @ stdcall GetConsoleAliasA(str ptr long str)
-#@ stub GetConsoleAliasExesA
+@ stdcall GetConsoleAliasExesA(ptr long)
 @ stdcall GetConsoleAliasExesLengthA()
 @ stdcall GetConsoleAliasExesLengthW()
-#@ stub GetConsoleAliasExesW
+@ stdcall GetConsoleAliasExesW(ptr long)
 @ stdcall GetConsoleAliasW(wstr ptr long wstr)
-#@ stub GetConsoleAliasesA
+@ stdcall GetConsoleAliasesA(ptr long str)
 @ stdcall GetConsoleAliasesLengthA(str)
 @ stdcall GetConsoleAliasesLengthW(wstr)
-#@ stub GetConsoleAliasesW
+@ stdcall GetConsoleAliasesW(ptr long wstr)
 @ stdcall GetConsoleCP()
 @ stdcall GetConsoleCommandHistoryA(ptr long str)
 @ stdcall GetConsoleCommandHistoryLengthA(str)
@@ -1475,6 +1475,8 @@
 @ stdcall SetConsoleInputExeNameA(str)
 @ stdcall SetConsoleInputExeNameW(wstr)
 @ stdcall SetConsoleMode(long long)
+@ stdcall SetConsoleNumberOfCommandsA(long str)
+@ stdcall SetConsoleNumberOfCommandsW(long wstr)
 @ stdcall SetConsoleOutputCP(long)
 @ stdcall SetConsoleScreenBufferInfoEx(long ptr)
 @ stdcall SetConsoleScreenBufferSize(long long)

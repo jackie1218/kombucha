@@ -548,3 +548,41 @@ error:  /* We get here if there was an error opening the file */
     WARN("(%s): return = HFILE_ERROR error= %d\n", name,ofs->nErrCode );
     return HFILE_ERROR;
 }
+
+/***********************************************************************
+ *           PrivMoveFileIdentityW   (KERNEL32.@)
+ */
+BOOL WINAPI PrivMoveFileIdentityW(LPCWSTR old_file, LPCWSTR new_file, DWORD flags)
+{
+    HANDLE h_old, h_new;
+    FILETIME creation_time;
+    BOOL ret = FALSE;
+
+    TRACE("(%s, %s, 0x%08lx)\n", debugstr_w(old_file), debugstr_w(new_file), flags);
+
+    if (!old_file || !new_file)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    h_old = CreateFileW(old_file, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h_old == INVALID_HANDLE_VALUE)
+        return FALSE;
+
+    if (GetFileTime(h_old, &creation_time, NULL, NULL))
+    {
+        h_new = CreateFileW(new_file, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+        if (h_new != INVALID_HANDLE_VALUE)
+        {
+            ret = SetFileTime(h_new, &creation_time, NULL, NULL);
+            CloseHandle(h_new);
+        }
+    }
+    CloseHandle(h_old);
+    if (ret && (flags & 1))
+        DeleteFileW(old_file);
+    return ret;
+}
