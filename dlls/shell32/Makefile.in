@@ -80,6 +80,7 @@ SOURCES = \
 	resources/window.svg \
 	shell32.rc \
 	shell32_classes.idl \
+	shell32_ext.c \
 	shell32_main.c \
 	shell32_tlb.idl \
 	shelldispatch.c \
