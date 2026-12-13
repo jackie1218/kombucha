@@ -2615,7 +2615,6 @@ static void test_knownFolders(void)
 
                                 /* set it to new value */
                                 hr = pSHSetKnownFolderPath(&newFolderId, 0, NULL, sExample2Path);
-                                todo_wine
                                 ok(hr==S_OK, "cannot set known folder path: hr=0x%0lx\n", hr);
 
                                 /* check if it changed */
@@ -2627,7 +2626,6 @@ static void test_knownFolders(void)
 
                                 /* set it back */
                                 hr = pSHSetKnownFolderPath(&newFolderId, 0, NULL, sExamplePath);
-                                todo_wine
                                 ok(hr==S_OK, "cannot set known folder path: hr=0x%0lx\n", hr);
                             }
 

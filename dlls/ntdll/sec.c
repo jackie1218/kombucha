@@ -556,8 +556,13 @@ BOOLEAN WINAPI RtlValidSecurityDescriptor(PSECURITY_DESCRIPTOR descriptor)
 BOOLEAN WINAPI RtlValidRelativeSecurityDescriptor(PSECURITY_DESCRIPTOR descriptor,
     ULONG length, SECURITY_INFORMATION info)
 {
-    FIXME("%p,%lu,%ld: semi-stub\n", descriptor, length, info);
-    return RtlValidSecurityDescriptor(descriptor) == STATUS_SUCCESS;
+    const SECURITY_DESCRIPTOR_RELATIVE *sd = descriptor;
+
+    TRACE("%p,%lu,%#lx\n", descriptor, length, info);
+    if (!sd || length < sizeof(*sd)) return FALSE;
+    if (sd->Revision != SECURITY_DESCRIPTOR_REVISION) return FALSE;
+    if (!(sd->Control & SE_SELF_RELATIVE)) return FALSE;
+    return RtlValidSecurityDescriptor(descriptor);
 }
 
 /**************************************************************************

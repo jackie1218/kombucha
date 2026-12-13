@@ -123,7 +123,7 @@ static void test_new_kernel32_apis(void)
     {
         SetLastError(0xdeadbeef);
         ok(!pCancelDeviceWakeupRequest(NULL), "expected FALSE\n");
-        ok(GetLastError() == ERROR_CALL_NOT_IMPLEMENTED, "got %lu\n", GetLastError());
+        ok(GetLastError() == ERROR_INVALID_FUNCTION, "got %lu\n", GetLastError());
     }
     if (pIsCalendarLeapYear && pIsCalendarLeapDay && pGetCalendarDaysInMonth)
     {
