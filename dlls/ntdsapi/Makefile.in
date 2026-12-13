@@ -5,4 +5,5 @@ IMPORTS   = user32
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
-	ntdsapi.c
+	ntdsapi.c \
+	parse.c
