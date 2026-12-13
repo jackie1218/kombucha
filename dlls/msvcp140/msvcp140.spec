@@ -3782,7 +3782,7 @@
 @ cdecl __set_stl_sync_api_mode(long) MSVCP___set_stl_sync_api_mode
 @ cdecl xtime_get(ptr long) xtime_get
 @ extern ??_7?$time_get@GV?$istreambuf_iterator@GU?$char_traits@G@std@@@std@@@std@@6B@ time_get_short_vtable
-@ extern ??_7time_base@std@@6B@ time_base_vtable
+@ extern ??_7time_base@std@@6B@ extra_time_base_vtable
 @ extern ?_Init_cnt@_UShinit@std@@0HA _UShinit__Init_cnt
 @ extern ?id@?$messages@D@std@@2V0locale@2@A messages_char_id
 @ extern ?id@?$messages@G@std@@2V0locale@2@A messages_short_id

@@ -1415,16 +1415,16 @@ typedef struct {
     locale_facet facet;
 } time_base;
 
-extern const vtable_ptr time_base_vtable;
+extern const vtable_ptr extra_time_base_vtable;
 extern const vtable_ptr time_get_short_vtable;
 
 DEFINE_RTTI_DATA(extra__Facet_base, 0, ".?AV_Facet_base@std@@")
 DEFINE_RTTI_DATA(extra_locale_facet, 0, ".?AVfacet@locale@std@@", extra__Facet_base_rtti_base_descriptor)
-DEFINE_RTTI_DATA(time_base, 0, ".?AVtime_base@std@@",
+DEFINE_RTTI_DATA(extra_time_base, 0, ".?AUtime_base@std@@",
         extra_locale_facet_rtti_base_descriptor, extra__Facet_base_rtti_base_descriptor)
 DEFINE_RTTI_DATA(time_get_short, 0,
         ".?AV?$time_get@GV?$istreambuf_iterator@GU?$char_traits@G@std@@@std@@@std@@",
-        time_base_rtti_base_descriptor, extra_locale_facet_rtti_base_descriptor,
+        extra_time_base_rtti_base_descriptor, extra_locale_facet_rtti_base_descriptor,
         extra__Facet_base_rtti_base_descriptor)
 
 DEFINE_THISCALL_WRAPPER(time_base_ctor_refs, 8)
@@ -1432,7 +1432,7 @@ time_base* __thiscall time_base_ctor_refs(time_base *this, size_t refs)
 {
     TRACE("(%p %Iu)\n", this, refs);
     locale_facet_ctor_refs(&this->facet, refs);
-    this->facet.vtable = &time_base_vtable;
+    this->facet.vtable = &extra_time_base_vtable;
     return this;
 }
 
@@ -1723,7 +1723,7 @@ __ASM_BLOCK_BEGIN(msvcp140_extra_vtables)
     __ASM_VTABLE(overflow_error,
             VTABLE_ADD_FUNC(MSVCP_runtime_error_vector_dtor)
             VTABLE_ADD_FUNC(MSVCP_exception_what));
-    __ASM_VTABLE(time_base,
+    __ASM_VTABLE(extra_time_base,
             VTABLE_ADD_FUNC(locale_facet_vector_dtor)
             VTABLE_ADD_FUNC(locale_facet__Incref)
             VTABLE_ADD_FUNC(locale_facet__Decref));
