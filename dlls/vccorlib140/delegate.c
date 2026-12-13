@@ -38,8 +38,26 @@ WINE_DEFAULT_DEBUG_CHANNEL(vccorlib);
 
 void *__cdecl Delegate_ctor(void *this)
 {
-    FIXME("(%p): stub!\n", this);
-    return NULL;
+    TRACE("(%p)\n", this);
+    return this;
+}
+
+bool __cdecl Delegate_Equals(IUnknown *this, IUnknown *other)
+{
+    TRACE("(%p, %p)\n", this, other);
+    return platform_object_Equals(this, other);
+}
+
+int __cdecl Delegate_GetHashCode(IUnknown *this)
+{
+    TRACE("(%p)\n", this);
+    return platform_object_GetHashCode(this);
+}
+
+HSTRING __cdecl Delegate_ToString(IUnknown *this)
+{
+    TRACE("(%p)\n", this);
+    return __abi_ObjectToString(this, false);
 }
 
 void WINAPI EventSourceInitialize(IInspectable **source)

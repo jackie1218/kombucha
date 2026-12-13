@@ -19,6 +19,9 @@
 
 #define COBJMACROS
 
+#include <math.h>
+#include <malloc.h>
+
 #include "initguid.h"
 #include "roapi.h"
 #include "winstring.h"
@@ -236,7 +239,7 @@ void *__cdecl AllocateWithWeakRef(ptrdiff_t offset, size_t size)
     weakref->IWeakReference_iface.lpVtbl = &control_block_vtbl;
     weakref->object = object;
     weakref->ref_strong = weakref->ref_weak = 1;
-    weakref->unknown = 0;
+    weakref->is_aligned = FALSE;
     weakref->is_exception = FALSE;
 
     return weakref->object;
@@ -261,10 +264,122 @@ void *__cdecl AllocateExceptionWithWeakRef(ptrdiff_t offset, size_t size)
     weakref->object = excp;
     weakref->ref_strong = weakref->ref_weak = 1;
     weakref->is_inline = FALSE;
-    weakref->unknown = 0;
+    weakref->is_aligned = FALSE;
     weakref->is_exception = TRUE;
 
     return excp;
+}
+
+void *__cdecl AlignedAllocate(size_t size, size_t align)
+{
+    void *addr;
+
+    TRACE("(%Iu, %Iu)\n", size, align);
+
+    if (!align) align = 1;
+    if (!(addr = _aligned_malloc(size ? size : 1, align)))
+        __abi_WinRTraiseOutOfMemoryException();
+    return addr;
+}
+
+void *__cdecl AlignedAllocateWithWeakRef(ptrdiff_t offset, size_t size, size_t align)
+{
+    struct control_block *weakref;
+    void *object;
+
+    TRACE("(%Iu, %Iu, %Iu)\n", offset, size, align);
+
+    if (!align) align = 1;
+    weakref = Allocate(sizeof(*weakref));
+    if (!(object = _aligned_malloc(size ? size : 1, align)))
+    {
+        Free(weakref);
+        __abi_WinRTraiseOutOfMemoryException();
+    }
+
+    *(struct control_block **)((char *)object + offset) = weakref;
+    weakref->IWeakReference_iface.lpVtbl = &control_block_vtbl;
+    weakref->object = object;
+    weakref->ref_strong = weakref->ref_weak = 1;
+    weakref->is_inline = FALSE;
+    weakref->is_aligned = TRUE;
+    weakref->is_exception = FALSE;
+
+    return object;
+}
+
+void *__cdecl AlignedAllocateException(size_t size, size_t align)
+{
+    struct exception_alloc *base;
+
+    TRACE("(%Iu, %Iu)\n", size, align);
+
+    if (!align) align = 1;
+    if (!(base = _aligned_offset_malloc(offsetof(struct exception_alloc, data[size]),
+                                        align, offsetof(struct exception_alloc, data))))
+        __abi_WinRTraiseOutOfMemoryException();
+    return &base->data;
+}
+
+void *__cdecl AlignedAllocateExceptionWithWeakRef(ptrdiff_t offset, size_t size, size_t align)
+{
+    struct control_block *weakref;
+    struct exception_alloc *base;
+    void *excp;
+
+    TRACE("(%Iu, %Iu, %Iu)\n", offset, size, align);
+
+    if (!align) align = 1;
+    weakref = Allocate(sizeof(*weakref));
+    if (!(base = _aligned_offset_malloc(offsetof(struct exception_alloc, data[size]),
+                                        align, offsetof(struct exception_alloc, data))))
+    {
+        Free(weakref);
+        __abi_WinRTraiseOutOfMemoryException();
+    }
+    excp = &base->data;
+    *(struct control_block **)((char *)excp + offset) = weakref;
+    weakref->IWeakReference_iface.lpVtbl = &control_block_vtbl;
+    weakref->object = excp;
+    weakref->ref_strong = weakref->ref_weak = 1;
+    weakref->is_inline = FALSE;
+    weakref->is_aligned = TRUE;
+    weakref->is_exception = TRUE;
+
+    return excp;
+}
+
+void __cdecl AlignedFree(void *addr)
+{
+    TRACE("(%p)\n", addr);
+    _aligned_free(addr);
+}
+
+void __cdecl AlignedFreeException(void *addr)
+{
+    TRACE("(%p)\n", addr);
+    if (!addr) return;
+    _aligned_free(CONTAINING_RECORD(addr, struct exception_alloc, data));
+}
+
+DEFINE_THISCALL_WRAPPER(control_block_InitControlBlock, 20)
+void __thiscall control_block_InitControlBlock(struct control_block *weakref, void *object,
+                                               bool is_inline, bool is_aligned, bool is_exception)
+{
+    TRACE("(%p, %p, %d, %d, %d)\n", weakref, object, is_inline, is_aligned, is_exception);
+
+    weakref->IWeakReference_iface.lpVtbl = &control_block_vtbl;
+    weakref->ref_weak = 1;
+    weakref->ref_strong = 1;
+    weakref->object = object;
+    weakref->is_inline = is_inline;
+    weakref->is_aligned = is_aligned;
+    weakref->is_exception = is_exception;
+}
+
+HRESULT WINAPI control_block___abi_Resolve(IWeakReference *iface, const GUID *iid, IInspectable **out)
+{
+    return control_block_Resolve(iface, iid, out);
 }
 
 DEFINE_THISCALL_WRAPPER(control_block_ReleaseTarget, 4)
@@ -278,7 +393,14 @@ void __thiscall control_block_ReleaseTarget(struct control_block *weakref)
     if ((object = InterlockedCompareExchangePointer((void *)&weakref->object, NULL, weakref->object)))
     {
         if (weakref->is_exception)
-            FreeException(object);
+        {
+            if (weakref->is_aligned)
+                AlignedFreeException(object);
+            else
+                FreeException(object);
+        }
+        else if (weakref->is_aligned)
+            AlignedFree(object);
         else
             Free(object);
     }
@@ -332,6 +454,9 @@ struct platform_type
     IUnknown *marshal;
     const struct __abi_type_descriptor *desc;
     LONG ref;
+    bool owns_desc;
+    struct __abi_type_descriptor owned_desc;
+    WCHAR *owned_name;
 };
 
 static inline struct platform_type *impl_from_IInspectable(IInspectable *iface)
@@ -386,6 +511,11 @@ static ULONG WINAPI platform_type_Release(IInspectable *iface)
 
     if (!ref)
     {
+        if (impl->owns_desc)
+        {
+            free(impl->owned_name);
+            impl->owned_name = NULL;
+        }
         IUnknown_Release(impl->marshal);
         Free(impl);
     }
@@ -543,6 +673,10 @@ void *WINAPI __abi_make_type_id(const struct __abi_type_descriptor *desc)
     obj->IClosable_iface.lpVtbl = &platform_type_closable_vtable.vtable;
     obj->desc = desc;
     obj->ref = 1;
+    obj->owns_desc = FALSE;
+    obj->owned_desc.name = NULL;
+    obj->owned_desc.type_id = 0;
+    obj->owned_name = NULL;
     hr = CoCreateFreeThreadedMarshaler((IUnknown *)&obj->IInspectable_iface, &obj->marshal);
     if (FAILED(hr))
     {
@@ -556,7 +690,15 @@ bool __cdecl platform_type_Equals_Object(struct platform_type *this, struct plat
 {
     TRACE("(%p, %p)\n", this, object);
 
-    return this == object || (this && object && this->desc == object->desc);
+    if (this == object)
+        return TRUE;
+    if (!this || !object || !this->desc || !object->desc)
+        return FALSE;
+    if (this->desc == object->desc)
+        return TRUE;
+    if (this->desc->name && object->desc->name)
+        return !wcscmp(this->desc->name, object->desc->name);
+    return FALSE;
 }
 
 int __cdecl platform_type_GetTypeCode(struct platform_type *this)
@@ -965,6 +1107,1205 @@ IInspectable *__cdecl platform_object_ctor(IInspectable *this)
     TRACE("(%p)\n", this);
     this->lpVtbl = &platform_object_vtable.vtable;
     return this;
+}
+
+/* Heap tracking state */
+static LONG heap_break_on_alloc_id;
+static LONG heap_break_on_free_id;
+static LONG heap_current_alloc_id;
+static LONG heap_object_count;
+static LONG heap_tracking_level;
+
+int __cdecl Heap_get_BreakOnAllocationId(void)
+{
+    return heap_break_on_alloc_id;
+}
+
+void __cdecl Heap_set_BreakOnAllocationId(int id)
+{
+    InterlockedExchange(&heap_break_on_alloc_id, id);
+}
+
+int __cdecl Heap_get_BreakOnFreeId(void)
+{
+    return heap_break_on_free_id;
+}
+
+void __cdecl Heap_set_BreakOnFreeId(int id)
+{
+    InterlockedExchange(&heap_break_on_free_id, id);
+}
+
+int __cdecl Heap_get_CurrentAllocationId(void)
+{
+    return heap_current_alloc_id;
+}
+
+int __cdecl Heap_get_ObjectCount(void)
+{
+    return heap_object_count;
+}
+
+int __cdecl Heap_get_TrackingLevel(void)
+{
+    return heap_tracking_level;
+}
+
+void __cdecl Heap_set_TrackingLevel(int level)
+{
+    InterlockedExchange(&heap_tracking_level, level);
+}
+
+void __cdecl Heap_EnumerateAllocatedObjects(IUnknown *handler)
+{
+    TRACE("(%p)\n", handler);
+}
+
+/* Factory cache, activation, module & context helpers */
+static BOOL factory_cache_enabled;
+
+void __cdecl EnableFactoryCache(void)
+{
+    TRACE("()\n");
+    factory_cache_enabled = TRUE;
+}
+
+void WINAPI FlushFactoryCache(void)
+{
+    TRACE("(enabled=%d)\n", factory_cache_enabled);
+}
+
+HRESULT WINAPI __getActivationFactoryByHSTRING(HSTRING class_id, const GUID *iid, void **out)
+{
+    TRACE("(%s, %s, %p)\n", debugstr_hstring(class_id), debugstr_guid(iid), out);
+    return RoGetActivationFactory(class_id, iid, out);
+}
+
+HRESULT WINAPI GetActivationFactory(void *module, HSTRING class_id, IActivationFactory **factory)
+{
+    FIXME("(%p, %s, %p): stub\n", module, debugstr_hstring(class_id), factory);
+    if (factory)
+        *factory = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+IUnknown *WINAPI RegisterFactories(void **module, void **abi_module, void (WINAPI *callback)(void))
+{
+    FIXME("(%p, %p, %p): stub\n", module, abi_module, callback);
+    return NULL;
+}
+
+void WINAPI RunApplicationServer(void **module, void **abi_module, const WCHAR *server_name)
+{
+    FIXME("(%p, %p, %s): stub\n", module, abi_module, debugstr_w(server_name));
+}
+
+void WINAPI RunServer(void **module, void **abi_module, const WCHAR *server_name)
+{
+    FIXME("(%p, %p, %s): stub\n", module, abi_module, debugstr_w(server_name));
+}
+
+bool WINAPI TerminateModule(void *module)
+{
+    TRACE("(%p)\n", module);
+    return TRUE;
+}
+
+WCHAR **__cdecl GetCmdArguments(int *argc_out)
+{
+    static WCHAR **cached_argv;
+    static int cached_argc;
+    const WCHAR *cmdline;
+    int count = 0;
+    WCHAR **argv, *buf, *dst;
+    const WCHAR *p;
+
+    TRACE("(%p)\n", argc_out);
+
+    if (!cached_argv)
+    {
+        cmdline = GetCommandLineW();
+        if (!cmdline) cmdline = L"";
+
+        /* Count arguments */
+        p = cmdline;
+        while (*p)
+        {
+            while (*p == ' ' || *p == '\t') p++;
+            if (!*p) break;
+            count++;
+            if (*p == '"')
+            {
+                p++;
+                while (*p && *p != '"') p++;
+                if (*p == '"') p++;
+            }
+            else
+            {
+                while (*p && *p != ' ' && *p != '\t') p++;
+            }
+        }
+
+        argv = calloc(count + 1, sizeof(WCHAR *));
+        buf = calloc(wcslen(cmdline) + count + 1, sizeof(WCHAR));
+        if (argv && buf)
+        {
+            int idx = 0;
+            p = cmdline;
+            dst = buf;
+            while (*p && idx < count)
+            {
+                while (*p == ' ' || *p == '\t') p++;
+                if (!*p) break;
+                argv[idx++] = dst;
+                if (*p == '"')
+                {
+                    p++;
+                    while (*p && *p != '"') *dst++ = *p++;
+                    if (*p == '"') p++;
+                }
+                else
+                {
+                    while (*p && *p != ' ' && *p != '\t') *dst++ = *p++;
+                }
+                *dst++ = 0;
+            }
+            cached_argv = argv;
+            cached_argc = idx;
+        }
+        else
+        {
+            free(argv);
+            free(buf);
+        }
+    }
+
+    if (argc_out)
+        *argc_out = cached_argc;
+    return cached_argv;
+}
+
+IUnknown *WINAPI GetObjectContext(void)
+{
+    IUnknown *ctx = NULL;
+    TRACE("()\n");
+    if (FAILED(CoGetObjectContext(&IID_IUnknown, (void **)&ctx)))
+        return NULL;
+    return ctx;
+}
+
+HRESULT WINAPI GetProxyImpl(IUnknown *obj, const GUID *iid, IUnknown *context, IUnknown **proxy)
+{
+    TRACE("(%p, %s, %p, %p)\n", obj, debugstr_guid(iid), context, proxy);
+    if (!proxy)
+        return E_POINTER;
+    *proxy = NULL;
+    if (!obj)
+        return E_INVALIDARG;
+    return IUnknown_QueryInterface(obj, iid, (void **)proxy);
+}
+
+HRESULT WINAPI ReleaseInContextImpl(IUnknown *obj, IUnknown *context)
+{
+    TRACE("(%p, %p)\n", obj, context);
+    if (obj)
+        IUnknown_Release(obj);
+    return S_OK;
+}
+
+static HRESULT WINAPI ibox_QueryInterface(IInspectable *iface, const GUID *iid, void **out)
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI ibox_AddRef(IInspectable *iface) { return 1; }
+static ULONG WINAPI ibox_Release(IInspectable *iface) { return 0; }
+static HRESULT WINAPI ibox_GetIids(IInspectable *iface, ULONG *count, IID **iids)
+{
+    *count = 0;
+    *iids = NULL;
+    return S_OK;
+}
+static HRESULT WINAPI ibox_GetRuntimeClassName(IInspectable *iface, HSTRING *name)
+{
+    *name = NULL;
+    return S_OK;
+}
+static HRESULT WINAPI ibox_GetTrustLevel(IInspectable *iface, TrustLevel *level)
+{
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static const IInspectableVtbl ibox_vtable =
+{
+    ibox_QueryInterface,
+    ibox_AddRef,
+    ibox_Release,
+    ibox_GetIids,
+    ibox_GetRuntimeClassName,
+    ibox_GetTrustLevel,
+};
+
+static const IInspectableVtbl ibox_array_vtable =
+{
+    ibox_QueryInterface,
+    ibox_AddRef,
+    ibox_Release,
+    ibox_GetIids,
+    ibox_GetRuntimeClassName,
+    ibox_GetTrustLevel,
+};
+
+void *WINAPI GetIBoxVtable(void *dummy)
+{
+    TRACE("(%p)\n", dummy);
+    return (void *)&ibox_vtable;
+}
+
+void *WINAPI GetIBoxArrayVtable(void *dummy)
+{
+    TRACE("(%p)\n", dummy);
+    return (void *)&ibox_array_vtable;
+}
+
+void WINAPI DECLSPEC_NORETURN __abi_FailFast(void)
+{
+    TerminateProcess(GetCurrentProcess(), 0xc0000602);
+    for (;;) {}
+}
+
+HSTRING WINAPI __abi_cast_Object_to_String(bool is_dynamic_cast, IUnknown *obj)
+{
+    IPropertyValue *propval;
+    PropertyType type;
+    HSTRING str = NULL;
+    HRESULT hr;
+
+    TRACE("(%d, %p)\n", is_dynamic_cast, obj);
+
+    if (!obj)
+        return NULL;
+
+    hr = IUnknown_QueryInterface(obj, &IID_IPropertyValue, (void **)&propval);
+    if (SUCCEEDED(hr))
+    {
+        hr = IPropertyValue_get_Type(propval, &type);
+        if (SUCCEEDED(hr) && type == PropertyType_String)
+            hr = IPropertyValue_GetString(propval, &str);
+        else
+            hr = E_NOINTERFACE;
+        IPropertyValue_Release(propval);
+    }
+
+    if (FAILED(hr))
+    {
+        if (is_dynamic_cast)
+            return NULL;
+        __abi_WinRTraiseInvalidCastException();
+    }
+
+    return str;
+}
+
+void *WINAPI __abi_cast_String_to_Object(HSTRING str)
+{
+    TRACE("(%s)\n", debugstr_hstring(str));
+    if (!str)
+        return NULL;
+    return CreateValue(TYPECODE_STRING, &str);
+}
+
+/* Console::WriteLine */
+static void write_console_line(const WCHAR *text, UINT32 len)
+{
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD written;
+
+    if (out == INVALID_HANDLE_VALUE || !out)
+        return;
+
+    if (len)
+    {
+        if (!WriteConsoleW(out, text, len, &written, NULL))
+        {
+            int mb_len = WideCharToMultiByte(CP_ACP, 0, text, len, NULL, 0, NULL, NULL);
+            if (mb_len > 0)
+            {
+                char *mb = malloc(mb_len);
+                if (mb)
+                {
+                    WideCharToMultiByte(CP_ACP, 0, text, len, mb, mb_len, NULL, NULL);
+                    WriteFile(out, mb, mb_len, &written, NULL);
+                    free(mb);
+                }
+            }
+        }
+    }
+
+    if (!WriteConsoleW(out, L"\r\n", 2, &written, NULL))
+        WriteFile(out, "\r\n", 2, &written, NULL);
+}
+
+void __cdecl Console_WriteLine_void(void)
+{
+    TRACE("()\n");
+    write_console_line(L"", 0);
+}
+
+void __cdecl Console_WriteLine_String(HSTRING str)
+{
+    UINT32 len = 0;
+    const WCHAR *buf = WindowsGetStringRawBuffer(str, &len);
+    TRACE("(%s)\n", debugstr_hstring(str));
+    write_console_line(buf, len);
+}
+
+void __cdecl Console_WriteLine_Object(IUnknown *obj)
+{
+    HSTRING str;
+    TRACE("(%p)\n", obj);
+    str = __abi_ObjectToString(obj, TRUE);
+    Console_WriteLine_String(str);
+    WindowsDeleteString(str);
+}
+
+/* String::<Dispose> */
+void __cdecl String_Dispose(HSTRING str)
+{
+    TRACE("(%s)\n", debugstr_hstring(str));
+    WindowsDeleteString(str);
+}
+
+/* Platform::Object helpers */
+static IUnknown *get_canonical_unknown(IUnknown *obj)
+{
+    IUnknown *unk = NULL;
+    if (!obj) return NULL;
+    if (SUCCEEDED(IUnknown_QueryInterface(obj, &IID_IUnknown, (void **)&unk)))
+    {
+        IUnknown_Release(unk);
+        return unk;
+    }
+    return obj;
+}
+
+bool __cdecl platform_object_Equals(IUnknown *this, IUnknown *other)
+{
+    TRACE("(%p, %p)\n", this, other);
+    if (this == other)
+        return TRUE;
+    if (!this || !other)
+        return FALSE;
+    return get_canonical_unknown(this) == get_canonical_unknown(other);
+}
+
+int __cdecl platform_object_GetHashCode(IUnknown *this)
+{
+    ULONG_PTR val;
+    TRACE("(%p)\n", this);
+    if (!this)
+        return 0;
+    val = (ULONG_PTR)get_canonical_unknown(this);
+#ifdef _WIN64
+    return (int)(val ^ (val >> 32));
+#else
+    return (int)val;
+#endif
+}
+
+bool __cdecl platform_object_ReferenceEquals_Object(IUnknown *a, IUnknown *b)
+{
+    TRACE("(%p, %p)\n", a, b);
+    return a == b;
+}
+
+bool __cdecl platform_object_ReferenceEquals_String(HSTRING a, HSTRING b)
+{
+    INT32 cmp = 0;
+    TRACE("(%s, %s)\n", debugstr_hstring(a), debugstr_hstring(b));
+    WindowsCompareStringOrdinal(a, b, &cmp);
+    return cmp == 0;
+}
+
+/* Platform::Type additional methods */
+struct platform_intptr
+{
+    void *value;
+};
+
+struct xaml_type_name
+{
+    HSTRING name;
+    int kind;
+};
+
+static struct platform_type *create_platform_type_from_name(const WCHAR *name, int type_id)
+{
+    struct platform_type *obj;
+    WCHAR *copy = NULL;
+    HRESULT hr;
+
+    if (name)
+    {
+        size_t len = wcslen(name) + 1;
+        copy = malloc(len * sizeof(WCHAR));
+        if (!copy)
+            __abi_WinRTraiseOutOfMemoryException();
+        memcpy(copy, name, len * sizeof(WCHAR));
+    }
+
+    obj = Allocate(sizeof(*obj));
+    obj->IInspectable_iface.lpVtbl = &platform_type_vtable.vtable;
+    obj->IPrintable_iface.lpVtbl = &platform_type_printable_vtable.vtable;
+    obj->IClosable_iface.lpVtbl = &platform_type_closable_vtable.vtable;
+    obj->owns_desc = TRUE;
+    obj->owned_name = copy;
+    obj->owned_desc.name = copy;
+    obj->owned_desc.type_id = type_id;
+    obj->desc = &obj->owned_desc;
+    obj->ref = 1;
+
+    hr = CoCreateFreeThreadedMarshaler((IUnknown *)&obj->IInspectable_iface, &obj->marshal);
+    if (FAILED(hr))
+    {
+        free(copy);
+        Free(obj);
+        __abi_WinRTraiseCOMException(hr);
+    }
+    return obj;
+}
+
+static void init_platform_type_inplace(struct platform_type *this, const WCHAR *name, int type_id)
+{
+    WCHAR *copy = NULL;
+    HRESULT hr;
+
+    if (name)
+    {
+        size_t len = wcslen(name) + 1;
+        copy = malloc(len * sizeof(WCHAR));
+        if (!copy)
+            __abi_WinRTraiseOutOfMemoryException();
+        memcpy(copy, name, len * sizeof(WCHAR));
+    }
+
+    this->IInspectable_iface.lpVtbl = &platform_type_vtable.vtable;
+    this->IPrintable_iface.lpVtbl = &platform_type_printable_vtable.vtable;
+    this->IClosable_iface.lpVtbl = &platform_type_closable_vtable.vtable;
+    this->owns_desc = TRUE;
+    this->owned_name = copy;
+    this->owned_desc.name = copy;
+    this->owned_desc.type_id = type_id;
+    this->desc = &this->owned_desc;
+    this->ref = 1;
+    hr = CoCreateFreeThreadedMarshaler((IUnknown *)&this->IInspectable_iface, &this->marshal);
+    if (FAILED(hr))
+    {
+        free(copy);
+        __abi_WinRTraiseCOMException(hr);
+    }
+}
+
+void *__cdecl platform_object_GetType(IUnknown *this)
+{
+    IInspectable *insp;
+    HSTRING name = NULL;
+    struct platform_type *type;
+    HRESULT hr;
+
+    TRACE("(%p)\n", this);
+
+    if (!this)
+        __abi_WinRTraiseInvalidArgumentException();
+
+    hr = IUnknown_QueryInterface(this, &IID_IInspectable, (void **)&insp);
+    if (FAILED(hr))
+        __abi_WinRTraiseCOMException(hr);
+
+    hr = IInspectable_GetRuntimeClassName(insp, &name);
+    IInspectable_Release(insp);
+    if (FAILED(hr))
+        __abi_WinRTraiseCOMException(hr);
+
+    type = create_platform_type_from_name(WindowsGetStringRawBuffer(name, NULL), 1);
+    WindowsDeleteString(name);
+    return &type->IInspectable_iface;
+}
+
+void __cdecl platform_type_Dispose(struct platform_type *this)
+{
+    TRACE("(%p)\n", this);
+    if (this && this->owns_desc)
+    {
+        free(this->owned_name);
+        this->owned_name = NULL;
+        this->owned_desc.name = NULL;
+        this->owns_desc = FALSE;
+    }
+}
+
+int __cdecl platform_type_GetHashCode(struct platform_type *this)
+{
+    const WCHAR *s;
+    unsigned int hash = 2166136261u;
+
+    TRACE("(%p)\n", this);
+    if (!this || !this->desc || !this->desc->name)
+        return 0;
+
+    for (s = this->desc->name; *s; s++)
+    {
+        hash ^= (unsigned int)*s;
+        hash *= 16777619u;
+    }
+    return (int)hash;
+}
+
+struct platform_type *__cdecl platform_type_ctor_Object(struct platform_type *this, IUnknown *obj)
+{
+    IInspectable *insp;
+    HSTRING name = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", this, obj);
+
+    if (!obj)
+        __abi_WinRTraiseInvalidArgumentException();
+
+    hr = IUnknown_QueryInterface(obj, &IID_IInspectable, (void **)&insp);
+    if (FAILED(hr))
+        __abi_WinRTraiseCOMException(hr);
+
+    hr = IInspectable_GetRuntimeClassName(insp, &name);
+    IInspectable_Release(insp);
+    if (FAILED(hr))
+        __abi_WinRTraiseCOMException(hr);
+
+    init_platform_type_inplace(this, WindowsGetStringRawBuffer(name, NULL), 1);
+    WindowsDeleteString(name);
+    return this;
+}
+
+struct platform_type *__cdecl platform_type_ctor_IntPtr(struct platform_type *this, struct platform_intptr ptr)
+{
+    const struct __abi_type_descriptor *desc = ptr.value;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", this, ptr.value);
+
+    this->IInspectable_iface.lpVtbl = &platform_type_vtable.vtable;
+    this->IPrintable_iface.lpVtbl = &platform_type_printable_vtable.vtable;
+    this->IClosable_iface.lpVtbl = &platform_type_closable_vtable.vtable;
+    this->desc = desc;
+    this->ref = 1;
+    this->owns_desc = FALSE;
+    this->owned_desc.name = NULL;
+    this->owned_desc.type_id = 0;
+    this->owned_name = NULL;
+    hr = CoCreateFreeThreadedMarshaler((IUnknown *)&this->IInspectable_iface, &this->marshal);
+    if (FAILED(hr))
+        __abi_WinRTraiseCOMException(hr);
+    return this;
+}
+
+struct platform_type *__cdecl platform_type_ctor_TypeName(struct platform_type *this, struct xaml_type_name tn)
+{
+    TRACE("(%p, {%s, %d})\n", this, debugstr_hstring(tn.name), tn.kind);
+    init_platform_type_inplace(this, WindowsGetStringRawBuffer(tn.name, NULL), tn.kind == 0 ? 1 : 0);
+    return this;
+}
+
+struct xaml_type_name *__cdecl platform_type_to_TypeName(struct xaml_type_name *ret, struct platform_type *type)
+{
+    TRACE("(%p, %p)\n", ret, type);
+    ret->name = NULL;
+    ret->kind = 0;
+    if (type && type->desc)
+    {
+        if (type->desc->name)
+            WindowsCreateString(type->desc->name, wcslen(type->desc->name), &ret->name);
+        ret->kind = (type->desc->type_id >= 3 && type->desc->type_id <= 18) ? 0 : 1;
+    }
+    return ret;
+}
+
+void *__cdecl platform_type_from_TypeName(struct xaml_type_name tn)
+{
+    struct platform_type *type;
+    TRACE("({%s, %d})\n", debugstr_hstring(tn.name), tn.kind);
+    type = create_platform_type_from_name(WindowsGetStringRawBuffer(tn.name, NULL), tn.kind == 0 ? 1 : 0);
+    return &type->IInspectable_iface;
+}
+
+/* ValueType, Enum, Attribute and thread-model attributes */
+#define DEFINE_SIMPLE_REF_CLASS(prefix, class_name)                                \
+    void *__cdecl prefix##_ctor(void *this)                                        \
+    {                                                                              \
+        TRACE("(%p)\n", this);                                                     \
+        return this;                                                               \
+    }                                                                              \
+    bool __cdecl prefix##_Equals(IUnknown *this, IUnknown *other)                  \
+    {                                                                              \
+        TRACE("(%p, %p)\n", this, other);                                          \
+        return platform_object_Equals(this, other);                                \
+    }                                                                              \
+    int __cdecl prefix##_GetHashCode(IUnknown *this)                               \
+    {                                                                              \
+        TRACE("(%p)\n", this);                                                     \
+        return platform_object_GetHashCode(this);                                  \
+    }                                                                              \
+    HSTRING __cdecl prefix##_ToString(IUnknown *this)                              \
+    {                                                                              \
+        HSTRING str = NULL;                                                        \
+        HRESULT hr;                                                                \
+        TRACE("(%p)\n", this);                                                     \
+        if (this)                                                                  \
+            return __abi_ObjectToString(this, FALSE);                              \
+        if (FAILED(hr = WindowsCreateString(class_name, wcslen(class_name), &str))) \
+            __abi_WinRTraiseCOMException(hr);                                      \
+        return str;                                                                \
+    }
+
+DEFINE_SIMPLE_REF_CLASS(ValueType, L"Platform.ValueType")
+DEFINE_SIMPLE_REF_CLASS(Enum, L"Platform.Enum")
+DEFINE_SIMPLE_REF_CLASS(Attribute, L"Platform.Metadata.Attribute")
+DEFINE_SIMPLE_REF_CLASS(MTAThreadAttribute, L"Platform.MTAThreadAttribute")
+DEFINE_SIMPLE_REF_CLASS(STAThreadAttribute, L"Platform.STAThreadAttribute")
+DEFINE_SIMPLE_REF_CLASS(OnePhaseConstructedAttribute, L"Platform.Runtime.CompilerServices.OnePhaseConstructedAttribute")
+#undef DEFINE_SIMPLE_REF_CLASS
+
+/* Primitive value types: ctors, Equals, GetHashCode, GetType */
+static const struct __abi_type_descriptor desc_Boolean = { L"Platform.Boolean", TYPECODE_BOOLEAN };
+static const struct __abi_type_descriptor desc_Guid    = { L"Platform.Guid",    TYPECODE_GUID };
+static const struct __abi_type_descriptor desc_char16  = { L"default.char16",   TYPECODE_CHAR16 };
+static const struct __abi_type_descriptor desc_int8    = { L"default.int8",     5 };
+static const struct __abi_type_descriptor desc_uint8   = { L"default.uint8",    TYPECODE_UINT8 };
+static const struct __abi_type_descriptor desc_int16   = { L"default.int16",    TYPECODE_INT16 };
+static const struct __abi_type_descriptor desc_uint16  = { L"default.uint16",   TYPECODE_UINT16 };
+static const struct __abi_type_descriptor desc_int32   = { L"default.int32",    TYPECODE_INT32 };
+static const struct __abi_type_descriptor desc_uint32  = { L"default.uint32",   TYPECODE_UINT32 };
+static const struct __abi_type_descriptor desc_int64   = { L"default.int64",    TYPECODE_INT64 };
+static const struct __abi_type_descriptor desc_uint64  = { L"default.uint64",   TYPECODE_UINT64 };
+static const struct __abi_type_descriptor desc_float32 = { L"default.float32",  TYPECODE_SINGLE };
+static const struct __abi_type_descriptor desc_float64 = { L"default.float64",  TYPECODE_DOUBLE };
+
+#define DEFINE_PRIMITIVE_CTOR(pfx, ctype)           \
+    ctype *__cdecl pfx##_ctor(ctype *this, ctype v) \
+    {                                               \
+        *this = v;                                  \
+        return this;                                \
+    }
+
+#define DEFINE_PRIMITIVE_GETTYPE(pfx, ctype)           \
+    void *__cdecl pfx##_GetType(const ctype *this)     \
+    {                                                  \
+        return __abi_make_type_id(&desc_##pfx);        \
+    }
+
+#define DEFINE_PRIMITIVE_EQUALS(pfx, ctype, prop_name)                                   \
+    bool __cdecl pfx##_Equals(const ctype *this, IUnknown *other)                        \
+    {                                                                                    \
+        IPropertyValue *pv;                                                              \
+        PropertyType type;                                                               \
+        ctype val;                                                                       \
+        bool eq = FALSE;                                                                 \
+        if (!this || !other) return FALSE;                                               \
+        if (SUCCEEDED(IUnknown_QueryInterface(other, &IID_IPropertyValue, (void **)&pv))) \
+        {                                                                                \
+            if (SUCCEEDED(IPropertyValue_get_Type(pv, &type)) &&                         \
+                type == PropertyType_##prop_name &&                                      \
+                SUCCEEDED(IPropertyValue_Get##prop_name(pv, &val)))                      \
+                eq = (*this == val);                                                     \
+            IPropertyValue_Release(pv);                                                  \
+        }                                                                                \
+        return eq;                                                                       \
+    }
+
+DEFINE_PRIMITIVE_CTOR(Boolean, boolean)
+DEFINE_PRIMITIVE_CTOR(char16, WCHAR)
+DEFINE_PRIMITIVE_CTOR(int8, INT8)
+DEFINE_PRIMITIVE_CTOR(uint8, UINT8)
+DEFINE_PRIMITIVE_CTOR(int16, INT16)
+DEFINE_PRIMITIVE_CTOR(uint16, UINT16)
+DEFINE_PRIMITIVE_CTOR(int32, INT32)
+DEFINE_PRIMITIVE_CTOR(uint32, UINT32)
+DEFINE_PRIMITIVE_CTOR(int64, INT64)
+DEFINE_PRIMITIVE_CTOR(uint64, UINT64)
+DEFINE_PRIMITIVE_CTOR(float32, FLOAT)
+DEFINE_PRIMITIVE_CTOR(float64, DOUBLE)
+
+DEFINE_PRIMITIVE_GETTYPE(Boolean, boolean)
+DEFINE_PRIMITIVE_GETTYPE(Guid, GUID)
+DEFINE_PRIMITIVE_GETTYPE(char16, WCHAR)
+DEFINE_PRIMITIVE_GETTYPE(int8, INT8)
+DEFINE_PRIMITIVE_GETTYPE(uint8, UINT8)
+DEFINE_PRIMITIVE_GETTYPE(int16, INT16)
+DEFINE_PRIMITIVE_GETTYPE(uint16, UINT16)
+DEFINE_PRIMITIVE_GETTYPE(int32, INT32)
+DEFINE_PRIMITIVE_GETTYPE(uint32, UINT32)
+DEFINE_PRIMITIVE_GETTYPE(int64, INT64)
+DEFINE_PRIMITIVE_GETTYPE(uint64, UINT64)
+DEFINE_PRIMITIVE_GETTYPE(float32, FLOAT)
+DEFINE_PRIMITIVE_GETTYPE(float64, DOUBLE)
+
+DEFINE_PRIMITIVE_EQUALS(Boolean, boolean, Boolean)
+DEFINE_PRIMITIVE_EQUALS(char16, WCHAR, Char16)
+DEFINE_PRIMITIVE_EQUALS(uint8, UINT8, UInt8)
+DEFINE_PRIMITIVE_EQUALS(int16, INT16, Int16)
+DEFINE_PRIMITIVE_EQUALS(uint16, UINT16, UInt16)
+DEFINE_PRIMITIVE_EQUALS(int32, INT32, Int32)
+DEFINE_PRIMITIVE_EQUALS(uint32, UINT32, UInt32)
+DEFINE_PRIMITIVE_EQUALS(int64, INT64, Int64)
+DEFINE_PRIMITIVE_EQUALS(uint64, UINT64, UInt64)
+DEFINE_PRIMITIVE_EQUALS(float32, FLOAT, Single)
+DEFINE_PRIMITIVE_EQUALS(float64, DOUBLE, Double)
+
+bool __cdecl int8_Equals(const INT8 *this, IUnknown *other)
+{
+    IPropertyValue *pv;
+    PropertyType type;
+    UINT8 val;
+    bool eq = FALSE;
+
+    if (!this || !other) return FALSE;
+    if (SUCCEEDED(IUnknown_QueryInterface(other, &IID_IPropertyValue, (void **)&pv)))
+    {
+        if (SUCCEEDED(IPropertyValue_get_Type(pv, &type)) &&
+            type == PropertyType_UInt8 &&
+            SUCCEEDED(IPropertyValue_GetUInt8(pv, &val)))
+            eq = (*this == (INT8)val);
+        IPropertyValue_Release(pv);
+    }
+    return eq;
+}
+
+int __cdecl Boolean_GetHashCode(const boolean *this) { return *this ? 1 : 0; }
+int __cdecl char16_GetHashCode(const WCHAR *this) { return (int)*this | ((int)*this << 16); }
+int __cdecl int8_GetHashCode(const INT8 *this) { return (int)*this; }
+int __cdecl uint8_GetHashCode(const UINT8 *this) { return (int)*this; }
+int __cdecl int16_GetHashCode(const INT16 *this) { return (int)(UINT16)*this | ((int)*this << 16); }
+int __cdecl uint16_GetHashCode(const UINT16 *this) { return (int)*this; }
+int __cdecl int32_GetHashCode(const INT32 *this) { return (int)*this; }
+int __cdecl uint32_GetHashCode(const UINT32 *this) { return (int)*this; }
+int __cdecl int64_GetHashCode(const INT64 *this) { return (int)((UINT64)*this ^ ((UINT64)*this >> 32)); }
+int __cdecl uint64_GetHashCode(const UINT64 *this) { return (int)(*this ^ (*this >> 32)); }
+
+int __cdecl float32_GetHashCode(const FLOAT *this)
+{
+    UINT32 bits;
+    if (*this == 0.0f) return 0;
+    memcpy(&bits, this, sizeof(bits));
+    return (int)bits;
+}
+
+int __cdecl float64_GetHashCode(const DOUBLE *this)
+{
+    UINT64 bits;
+    if (*this == 0.0) return 0;
+    memcpy(&bits, this, sizeof(bits));
+    return (int)(bits ^ (bits >> 32));
+}
+
+int __cdecl Guid_GetHashCode(const GUID *this)
+{
+    return (int)(this->Data1 ^ (((UINT32)this->Data2 << 16) | this->Data3) ^
+                 (((UINT32)this->Data4[2] << 24) | this->Data4[7]));
+}
+
+#undef DEFINE_PRIMITIVE_CTOR
+#undef DEFINE_PRIMITIVE_GETTYPE
+#undef DEFINE_PRIMITIVE_EQUALS
+
+/* IntPtr & SizeT */
+struct platform_intptr *__cdecl IntPtr_ctor_int(struct platform_intptr *this, int val)
+{
+    this->value = (void *)(INT_PTR)val;
+    return this;
+}
+
+struct platform_intptr *__cdecl IntPtr_ctor_ptr(struct platform_intptr *this, void *val)
+{
+    this->value = val;
+    return this;
+}
+
+int __cdecl IntPtr_ToInt32(const struct platform_intptr *this)
+{
+    return (int)(INT_PTR)this->value;
+}
+
+struct platform_intptr *__cdecl IntPtr_from_int(struct platform_intptr *ret, int val)
+{
+    ret->value = (void *)(INT_PTR)val;
+    return ret;
+}
+
+struct platform_intptr *__cdecl IntPtr_from_ptr(struct platform_intptr *ret, void *val)
+{
+    ret->value = val;
+    return ret;
+}
+
+void *__cdecl IntPtr_to_ptr(struct platform_intptr val)
+{
+    return val.value;
+}
+
+size_t *__cdecl SizeT_ctor_int(size_t *this, int val)
+{
+    *this = (size_t)(INT_PTR)val;
+    return this;
+}
+
+size_t *__cdecl SizeT_ctor_ptr(size_t *this, void *val)
+{
+    *this = (size_t)val;
+    return this;
+}
+
+/* Windows::Foundation::Size & Rect */
+Size *__cdecl Size_get_Empty(Size *ret)
+{
+    ret->Width = -INFINITY;
+    ret->Height = -INFINITY;
+    return ret;
+}
+
+Rect *__cdecl Rect_get_Empty(Rect *ret)
+{
+    ret->X = INFINITY;
+    ret->Y = INFINITY;
+    ret->Width = -INFINITY;
+    ret->Height = -INFINITY;
+    return ret;
+}
+
+Rect *__cdecl Rect_ctor_points(Rect *this, Point p1, Point p2)
+{
+    float min_x = p1.X < p2.X ? p1.X : p2.X;
+    float max_x = p1.X > p2.X ? p1.X : p2.X;
+    float min_y = p1.Y < p2.Y ? p1.Y : p2.Y;
+    float max_y = p1.Y > p2.Y ? p1.Y : p2.Y;
+
+    this->X = min_x;
+    this->Y = min_y;
+    this->Width = (max_x - min_x) > 0.0f ? (max_x - min_x) : 0.0f;
+    this->Height = (max_y - min_y) > 0.0f ? (max_y - min_y) : 0.0f;
+    return this;
+}
+
+Rect *__cdecl Rect_ctor_point_size(Rect *this, Point location, Size size)
+{
+    if (size.Width < 0.0f || size.Height < 0.0f)
+        return Rect_get_Empty(this);
+
+    this->X = location.X;
+    this->Y = location.Y;
+    this->Width = size.Width;
+    this->Height = size.Height;
+    return this;
+}
+
+float __cdecl Rect_get_Right(const Rect *this)
+{
+    if (this->Width < 0.0f)
+        return -INFINITY;
+    return this->X + this->Width;
+}
+
+float __cdecl Rect_get_Bottom(const Rect *this)
+{
+    if (this->Height < 0.0f)
+        return -INFINITY;
+    return this->Y + this->Height;
+}
+
+bool __cdecl Rect_Contains(const Rect *this, Point p)
+{
+    if (this->Width < 0.0f || this->Height < 0.0f)
+        return FALSE;
+    return p.X >= this->X && p.X <= this->X + this->Width &&
+           p.Y >= this->Y && p.Y <= this->Y + this->Height;
+}
+
+bool __cdecl Rect_IntersectsWith(const Rect *this, Rect r)
+{
+    if (this->Width < 0.0f || this->Height < 0.0f || r.Width < 0.0f || r.Height < 0.0f)
+        return FALSE;
+    return (r.X <= this->X + this->Width) && (r.X + r.Width >= this->X) &&
+           (r.Y <= this->Y + this->Height) && (r.Y + r.Height >= this->Y);
+}
+
+void __cdecl Rect_Intersect(Rect *this, Rect r)
+{
+    float left, top, right, bottom;
+
+    if (!Rect_IntersectsWith(this, r))
+    {
+        Rect_get_Empty(this);
+        return;
+    }
+
+    left = this->X > r.X ? this->X : r.X;
+    top = this->Y > r.Y ? this->Y : r.Y;
+    right = (this->X + this->Width) < (r.X + r.Width) ? (this->X + this->Width) : (r.X + r.Width);
+    bottom = (this->Y + this->Height) < (r.Y + r.Height) ? (this->Y + this->Height) : (r.Y + r.Height);
+
+    this->X = left;
+    this->Y = top;
+    this->Width = (right - left) > 0.0f ? (right - left) : 0.0f;
+    this->Height = (bottom - top) > 0.0f ? (bottom - top) : 0.0f;
+}
+
+void __cdecl Rect_Union_Rect(Rect *this, Rect r)
+{
+    float left, top, right, bottom;
+
+    if (this->Width < 0.0f || this->Height < 0.0f)
+    {
+        *this = r;
+        return;
+    }
+    if (r.Width < 0.0f || r.Height < 0.0f)
+        return;
+
+    left = this->X < r.X ? this->X : r.X;
+    top = this->Y < r.Y ? this->Y : r.Y;
+    right = (this->X + this->Width) > (r.X + r.Width) ? (this->X + this->Width) : (r.X + r.Width);
+    bottom = (this->Y + this->Height) > (r.Y + r.Height) ? (this->Y + this->Height) : (r.Y + r.Height);
+
+    this->X = left;
+    this->Y = top;
+    this->Width = (right - left) > 0.0f ? (right - left) : 0.0f;
+    this->Height = (bottom - top) > 0.0f ? (bottom - top) : 0.0f;
+}
+
+void __cdecl Rect_Union_Point(Rect *this, Point p)
+{
+    Rect r;
+    Rect_ctor_points(&r, p, p);
+    Rect_Union_Rect(this, r);
+}
+
+/* Windows::UI::Xaml::Duration */
+enum duration_type
+{
+    DURATION_AUTOMATIC = 0,
+    DURATION_TIMESPAN  = 1,
+    DURATION_FOREVER   = 2,
+};
+
+struct xaml_duration
+{
+    INT64 time_span;
+    int type;
+};
+
+struct xaml_duration *__cdecl Duration_add(struct xaml_duration *ret, struct xaml_duration a, struct xaml_duration b)
+{
+    if (a.type == DURATION_TIMESPAN && b.type == DURATION_TIMESPAN)
+    {
+        ret->time_span = a.time_span + b.time_span;
+        ret->type = DURATION_TIMESPAN;
+    }
+    else if (a.type == DURATION_AUTOMATIC || b.type == DURATION_AUTOMATIC)
+    {
+        ret->time_span = 0;
+        ret->type = DURATION_AUTOMATIC;
+    }
+    else
+    {
+        ret->time_span = 0;
+        ret->type = DURATION_FOREVER;
+    }
+    return ret;
+}
+
+struct xaml_duration *__cdecl Duration_sub(struct xaml_duration *ret, struct xaml_duration a, struct xaml_duration b)
+{
+    if (a.type == DURATION_TIMESPAN && b.type == DURATION_TIMESPAN)
+    {
+        ret->time_span = a.time_span - b.time_span;
+        ret->type = DURATION_TIMESPAN;
+    }
+    else if (a.type == DURATION_FOREVER && b.type == DURATION_TIMESPAN)
+    {
+        ret->time_span = 0;
+        ret->type = DURATION_FOREVER;
+    }
+    else
+    {
+        ret->time_span = 0;
+        ret->type = DURATION_AUTOMATIC;
+    }
+    return ret;
+}
+
+int __cdecl Duration_Compare(struct xaml_duration a, struct xaml_duration b)
+{
+    if (a.type != b.type)
+        return a.type < b.type ? -1 : 1;
+    if (a.type == DURATION_TIMESPAN)
+    {
+        if (a.time_span < b.time_span) return -1;
+        if (a.time_span > b.time_span) return 1;
+    }
+    return 0;
+}
+
+bool __cdecl Duration_lt(struct xaml_duration a, struct xaml_duration b)
+{
+    if (a.type == DURATION_AUTOMATIC || b.type == DURATION_AUTOMATIC)
+        return FALSE;
+    if (a.type == DURATION_TIMESPAN)
+    {
+        if (b.type == DURATION_TIMESPAN)
+            return a.time_span < b.time_span;
+        return b.type == DURATION_FOREVER;
+    }
+    return FALSE;
+}
+
+bool __cdecl Duration_le(struct xaml_duration a, struct xaml_duration b)
+{
+    if (a.type == DURATION_AUTOMATIC || b.type == DURATION_AUTOMATIC)
+        return FALSE;
+    if (a.type == DURATION_TIMESPAN && b.type == DURATION_TIMESPAN)
+        return a.time_span <= b.time_span;
+    return b.type == DURATION_FOREVER;
+}
+
+bool __cdecl Duration_gt(struct xaml_duration a, struct xaml_duration b)
+{
+    return Duration_lt(b, a);
+}
+
+bool __cdecl Duration_ge(struct xaml_duration a, struct xaml_duration b)
+{
+    return Duration_le(b, a);
+}
+
+/* Windows::UI::Xaml::GridLength */
+struct xaml_grid_length
+{
+    double value;
+    int unit_type;
+};
+
+struct xaml_grid_length *__cdecl GridLength_ctor(struct xaml_grid_length *this, double value, int unit_type)
+{
+    if (isnan(value) || isinf(value) || value < 0.0 || unit_type < 0 || unit_type > 2)
+        __abi_WinRTraiseInvalidArgumentException();
+
+    this->value = (unit_type == 0) ? 1.0 : value;
+    this->unit_type = unit_type;
+    return this;
+}
+
+/* Windows::UI::Xaml::Media::Animation::RepeatBehavior */
+struct xaml_repeat_behavior
+{
+    double count;
+    INT64 duration;
+    int type;
+};
+
+struct xaml_repeat_behavior *__cdecl RepeatBehavior_ctor(struct xaml_repeat_behavior *this, double count)
+{
+    if (isnan(count) || isinf(count) || count < 0.0)
+        __abi_WinRTraiseInvalidArgumentException();
+
+    this->count = count;
+    this->duration = 0;
+    this->type = 0;
+    return this;
+}
+
+/* Windows::UI::Xaml::Media::Media3D::Matrix3D */
+struct xaml_matrix3d
+{
+    double m[16];
+};
+
+struct xaml_matrix3d *__cdecl Matrix3D_mul(struct xaml_matrix3d *ret, struct xaml_matrix3d a, struct xaml_matrix3d b)
+{
+    int r, c, k;
+    for (r = 0; r < 4; r++)
+    {
+        for (c = 0; c < 4; c++)
+        {
+            double sum = 0.0;
+            for (k = 0; k < 4; k++)
+                sum += a.m[r * 4 + k] * b.m[k * 4 + c];
+            ret->m[r * 4 + c] = sum;
+        }
+    }
+    return ret;
+}
+
+static double matrix3d_compute_adjugate(const double m[16], double adj[16])
+{
+    double s0 = m[0] * m[5]  - m[4] * m[1];
+    double s1 = m[0] * m[6]  - m[4] * m[2];
+    double s2 = m[0] * m[7]  - m[4] * m[3];
+    double s3 = m[1] * m[6]  - m[5] * m[2];
+    double s4 = m[1] * m[7]  - m[5] * m[3];
+    double s5 = m[2] * m[7]  - m[6] * m[3];
+
+    double c5 = m[10] * m[15] - m[14] * m[11];
+    double c4 = m[9]  * m[15] - m[13] * m[11];
+    double c3 = m[9]  * m[14] - m[13] * m[10];
+    double c2 = m[8]  * m[15] - m[12] * m[11];
+    double c1 = m[8]  * m[14] - m[12] * m[10];
+    double c0 = m[8]  * m[13] - m[12] * m[9];
+
+    if (adj)
+    {
+        adj[0]  =  m[5] * c5 - m[6] * c4 + m[7] * c3;
+        adj[1]  = -m[1] * c5 + m[2] * c4 - m[3] * c3;
+        adj[2]  =  m[13] * s5 - m[14] * s4 + m[15] * s3;
+        adj[3]  = -m[9]  * s5 + m[10] * s4 - m[11] * s3;
+
+        adj[4]  = -m[4] * c5 + m[6] * c2 - m[7] * c1;
+        adj[5]  =  m[0] * c5 - m[2] * c2 + m[3] * c1;
+        adj[6]  = -m[12] * s5 + m[14] * s2 - m[15] * s1;
+        adj[7]  =  m[8]  * s5 - m[10] * s2 + m[11] * s1;
+
+        adj[8]  =  m[4] * c4 - m[5] * c2 + m[7] * c0;
+        adj[9]  = -m[0] * c4 + m[1] * c2 - m[3] * c0;
+        adj[10] =  m[12] * s4 - m[13] * s2 + m[15] * s0;
+        adj[11] = -m[8]  * s4 + m[9]  * s2 - m[11] * s0;
+
+        adj[12] = -m[4] * c3 + m[5] * c1 - m[6] * c0;
+        adj[13] =  m[0] * c3 - m[1] * c1 + m[2] * c0;
+        adj[14] = -m[12] * s3 + m[13] * s1 - m[14] * s0;
+        adj[15] =  m[8]  * s3 - m[9]  * s1 + m[10] * s0;
+    }
+
+    return s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
+}
+
+bool __cdecl Matrix3D_get_HasInverse(const struct xaml_matrix3d *this)
+{
+    double det = matrix3d_compute_adjugate(this->m, NULL);
+    return det != 0.0 && !isnan(det);
+}
+
+void __cdecl Matrix3D_Invert(struct xaml_matrix3d *this)
+{
+    double adj[16], det, inv_det;
+    int i;
+
+    det = matrix3d_compute_adjugate(this->m, adj);
+    if (det == 0.0 || isnan(det))
+        __abi_WinRTraiseInvalidArgumentException();
+
+    inv_det = 1.0 / det;
+    for (i = 0; i < 16; i++)
+        this->m[i] = adj[i] * inv_det;
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
