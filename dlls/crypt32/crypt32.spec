@@ -210,7 +210,7 @@
 @ stdcall I_CertUpdateStore(ptr ptr long long)
 @ stdcall I_CryptAllocTls()
 @ stdcall I_CryptCreateLruCache(ptr ptr)
-@ stdcall I_CryptCreateLruEntry(ptr long long)
+@ stdcall I_CryptCreateLruEntry(ptr ptr ptr ptr)
 @ stdcall I_CryptDetachTls(long)
 @ stdcall I_CryptFindLruEntry(long long)
 @ stdcall I_CryptFindLruEntryData(long long long)

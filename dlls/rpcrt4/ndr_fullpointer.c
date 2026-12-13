@@ -30,13 +30,28 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(rpc);
 
+struct full_ptr_xlat_tables_internal
+{
+    FULL_PTR_XLAT_TABLES pub;
+    unsigned char **DescriptionTable;
+};
+
 PFULL_PTR_XLAT_TABLES WINAPI NdrFullPointerXlatInit(ULONG NumberOfPointers,
                                                     XLAT_SIDE XlatSide)
 {
     ULONG NumberOfBuckets;
-    FULL_PTR_XLAT_TABLES *pXlatTables = malloc(sizeof(*pXlatTables));
+    struct full_ptr_xlat_tables_internal *internal = malloc(sizeof(*internal));
+    FULL_PTR_XLAT_TABLES *pXlatTables;
 
     TRACE("(%ld, %d)\n", NumberOfPointers, XlatSide);
+
+    if (!internal)
+    {
+        RpcRaiseException(ERROR_OUTOFMEMORY);
+        return NULL;
+    }
+
+    pXlatTables = &internal->pub;
 
     if (!NumberOfPointers) NumberOfPointers = 512;
     NumberOfBuckets = ((NumberOfPointers + 3) & ~3) - 1;
@@ -44,6 +59,7 @@ PFULL_PTR_XLAT_TABLES WINAPI NdrFullPointerXlatInit(ULONG NumberOfPointers,
     pXlatTables->RefIdToPointer.XlatTable = calloc(NumberOfPointers, sizeof(void *));
     pXlatTables->RefIdToPointer.StateTable = calloc(NumberOfPointers, sizeof(unsigned char));
     pXlatTables->RefIdToPointer.NumberOfEntries = NumberOfPointers;
+    internal->DescriptionTable = calloc(NumberOfPointers, sizeof(unsigned char *));
 
     TRACE("NumberOfBuckets = %ld\n", NumberOfBuckets);
     pXlatTables->PointerToRefId.XlatTable = calloc(NumberOfBuckets, sizeof(FULL_PTR_TO_REFID_ELEMENT *));
@@ -58,9 +74,13 @@ PFULL_PTR_XLAT_TABLES WINAPI NdrFullPointerXlatInit(ULONG NumberOfPointers,
 
 void WINAPI NdrFullPointerXlatFree(PFULL_PTR_XLAT_TABLES pXlatTables)
 {
+    struct full_ptr_xlat_tables_internal *internal = (struct full_ptr_xlat_tables_internal *)pXlatTables;
     ULONG i;
 
     TRACE("(%p)\n", pXlatTables);
+
+    if (!pXlatTables)
+        return;
 
     /* free the entries in the table */
     for (i = 0; i < pXlatTables->PointerToRefId.NumberOfBuckets; i++)
@@ -77,46 +97,64 @@ void WINAPI NdrFullPointerXlatFree(PFULL_PTR_XLAT_TABLES pXlatTables)
 
     free(pXlatTables->RefIdToPointer.XlatTable);
     free(pXlatTables->RefIdToPointer.StateTable);
+    free(internal->DescriptionTable);
     free(pXlatTables->PointerToRefId.XlatTable);
 
-    free(pXlatTables);
+    free(internal);
 }
 
 static void expand_pointer_table_if_necessary(PFULL_PTR_XLAT_TABLES pXlatTables, ULONG RefId)
 {
+    struct full_ptr_xlat_tables_internal *internal = (struct full_ptr_xlat_tables_internal *)pXlatTables;
+
     if (RefId >= pXlatTables->RefIdToPointer.NumberOfEntries)
     {
+        ULONG old_count = pXlatTables->RefIdToPointer.NumberOfEntries;
+        ULONG new_count = RefId * 2;
+
         pXlatTables->RefIdToPointer.XlatTable =
-            realloc(pXlatTables->RefIdToPointer.XlatTable, sizeof(void *) * RefId * 2);
+            realloc(pXlatTables->RefIdToPointer.XlatTable, sizeof(void *) * new_count);
         pXlatTables->RefIdToPointer.StateTable =
-            realloc(pXlatTables->RefIdToPointer.StateTable, RefId * 2);
-        if (!pXlatTables->RefIdToPointer.XlatTable || !pXlatTables->RefIdToPointer.StateTable)
+            realloc(pXlatTables->RefIdToPointer.StateTable, new_count);
+        internal->DescriptionTable =
+            realloc(internal->DescriptionTable, sizeof(unsigned char *) * new_count);
+        if (!pXlatTables->RefIdToPointer.XlatTable || !pXlatTables->RefIdToPointer.StateTable ||
+            !internal->DescriptionTable)
         {
             pXlatTables->RefIdToPointer.NumberOfEntries = 0;
             return;
         }
-        memset(pXlatTables->RefIdToPointer.XlatTable + pXlatTables->RefIdToPointer.NumberOfEntries, 0,
-            (RefId * 2 - pXlatTables->RefIdToPointer.NumberOfEntries) * sizeof(void *));
-        memset(pXlatTables->RefIdToPointer.StateTable + pXlatTables->RefIdToPointer.NumberOfEntries, 0,
-            RefId * 2 - pXlatTables->RefIdToPointer.NumberOfEntries);
-        pXlatTables->RefIdToPointer.NumberOfEntries = RefId * 2;
+        memset(pXlatTables->RefIdToPointer.XlatTable + old_count, 0,
+            (new_count - old_count) * sizeof(void *));
+        memset(pXlatTables->RefIdToPointer.StateTable + old_count, 0,
+            new_count - old_count);
+        memset(internal->DescriptionTable + old_count, 0,
+            (new_count - old_count) * sizeof(unsigned char *));
+        pXlatTables->RefIdToPointer.NumberOfEntries = new_count;
     }
 }
 
 int WINAPI NdrFullPointerQueryPointer(PFULL_PTR_XLAT_TABLES pXlatTables,
-                                      void *pPointer, unsigned char QueryType,
-                                      ULONG *pRefId )
+                                      void *pPointer, unsigned char *pDescription,
+                                      unsigned char QueryType, ULONG *pRefId)
 {
+    struct full_ptr_xlat_tables_internal *internal = (struct full_ptr_xlat_tables_internal *)pXlatTables;
     ULONG Hash = 0;
     unsigned int i;
     PFULL_PTR_TO_REFID_ELEMENT XlatTableEntry;
 
-    TRACE("(%p, %p, %d, %p)\n", pXlatTables, pPointer, QueryType, pRefId);
+    TRACE("(%p, %p, %p, %d, %p)\n", pXlatTables, pPointer, pDescription, QueryType, pRefId);
 
     if (!pPointer)
     {
-        *pRefId = 0;
+        if (pRefId) *pRefId = 0;
         return 1;
+    }
+
+    if (!pXlatTables)
+    {
+        RpcRaiseException(ERROR_OUTOFMEMORY);
+        return 0;
     }
 
     /* simple hashing algorithm, don't know whether it matches native */
@@ -127,7 +165,7 @@ int WINAPI NdrFullPointerQueryPointer(PFULL_PTR_XLAT_TABLES pXlatTables,
     for (; XlatTableEntry; XlatTableEntry = XlatTableEntry->Next)
         if (pPointer == XlatTableEntry->Pointer)
         {
-            *pRefId = XlatTableEntry->RefId;
+            if (pRefId) *pRefId = XlatTableEntry->RefId;
             if (XlatTableEntry->State & QueryType)
                 return 1;
             XlatTableEntry->State |= QueryType;
@@ -137,7 +175,8 @@ int WINAPI NdrFullPointerQueryPointer(PFULL_PTR_XLAT_TABLES pXlatTables,
     XlatTableEntry = malloc(sizeof(*XlatTableEntry));
     XlatTableEntry->Next = pXlatTables->PointerToRefId.XlatTable[Hash & pXlatTables->PointerToRefId.HashMask];
     XlatTableEntry->Pointer = pPointer;
-    XlatTableEntry->RefId = *pRefId = pXlatTables->NextRefId++;
+    XlatTableEntry->RefId = pXlatTables->NextRefId++;
+    if (pRefId) *pRefId = XlatTableEntry->RefId;
     XlatTableEntry->State = QueryType;
     pXlatTables->PointerToRefId.XlatTable[Hash & pXlatTables->PointerToRefId.HashMask] = XlatTableEntry;
 
@@ -147,6 +186,7 @@ int WINAPI NdrFullPointerQueryPointer(PFULL_PTR_XLAT_TABLES pXlatTables,
     {
         pXlatTables->RefIdToPointer.XlatTable[XlatTableEntry->RefId] = pPointer;
         pXlatTables->RefIdToPointer.StateTable[XlatTableEntry->RefId] = QueryType;
+        internal->DescriptionTable[XlatTableEntry->RefId] = pDescription;
     }
 
     return 0;
@@ -154,12 +194,20 @@ int WINAPI NdrFullPointerQueryPointer(PFULL_PTR_XLAT_TABLES pXlatTables,
 
 int WINAPI NdrFullPointerQueryRefId(PFULL_PTR_XLAT_TABLES pXlatTables,
                                     ULONG RefId, unsigned char QueryType,
-                                    void **ppPointer)
+                                    void **ppPointer, unsigned char **ppDescription)
 {
-    TRACE("(%p, 0x%lx, %d, %p)\n", pXlatTables, RefId, QueryType, ppPointer);
+    struct full_ptr_xlat_tables_internal *internal = (struct full_ptr_xlat_tables_internal *)pXlatTables;
+
+    TRACE("(%p, 0x%lx, %d, %p, %p)\n", pXlatTables, RefId, QueryType, ppPointer, ppDescription);
 
     if (!RefId)
         return 1;
+
+    if (!pXlatTables)
+    {
+        RpcRaiseException(ERROR_OUTOFMEMORY);
+        return 0;
+    }
 
     expand_pointer_table_if_necessary(pXlatTables, RefId);
 
@@ -167,7 +215,8 @@ int WINAPI NdrFullPointerQueryRefId(PFULL_PTR_XLAT_TABLES pXlatTables,
 
     if (pXlatTables->RefIdToPointer.NumberOfEntries > RefId)
     {
-        *ppPointer = pXlatTables->RefIdToPointer.XlatTable[RefId];
+        if (ppPointer) *ppPointer = pXlatTables->RefIdToPointer.XlatTable[RefId];
+        if (ppDescription) *ppDescription = internal->DescriptionTable[RefId];
         if (QueryType)
         {
             if (pXlatTables->RefIdToPointer.StateTable[RefId] & QueryType)
@@ -178,18 +227,26 @@ int WINAPI NdrFullPointerQueryRefId(PFULL_PTR_XLAT_TABLES pXlatTables,
         else
             return 0;
     }
-    *ppPointer = NULL;
+    if (ppPointer) *ppPointer = NULL;
+    if (ppDescription) *ppDescription = NULL;
     return 0;
 }
 
 void WINAPI NdrFullPointerInsertRefId(PFULL_PTR_XLAT_TABLES pXlatTables,
-                                      ULONG RefId, void *pPointer)
+                                      ULONG RefId, unsigned char *pDescription, void *pPointer)
 {
+    struct full_ptr_xlat_tables_internal *internal = (struct full_ptr_xlat_tables_internal *)pXlatTables;
     ULONG Hash = 0;
     unsigned int i;
     PFULL_PTR_TO_REFID_ELEMENT XlatTableEntry;
 
-    TRACE("(%p, 0x%lx, %p)\n", pXlatTables, RefId, pPointer);
+    TRACE("(%p, 0x%lx, %p, %p)\n", pXlatTables, RefId, pDescription, pPointer);
+
+    if (!pXlatTables)
+    {
+        RpcRaiseException(ERROR_OUTOFMEMORY);
+        return;
+    }
 
     /* simple hashing algorithm, don't know whether it matches native */
     for (i = 0; i < sizeof(pPointer); i++)
@@ -205,7 +262,10 @@ void WINAPI NdrFullPointerInsertRefId(PFULL_PTR_XLAT_TABLES pXlatTables,
     /* insert pointer into mapping table */
     expand_pointer_table_if_necessary(pXlatTables, RefId);
     if (pXlatTables->RefIdToPointer.NumberOfEntries > RefId)
+    {
         pXlatTables->RefIdToPointer.XlatTable[XlatTableEntry->RefId] = pPointer;
+        internal->DescriptionTable[XlatTableEntry->RefId] = pDescription;
+    }
 }
 
 int WINAPI NdrFullPointerFree(PFULL_PTR_XLAT_TABLES pXlatTables, void *Pointer)

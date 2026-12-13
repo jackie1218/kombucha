@@ -25,8 +25,8 @@
 
 @ stdcall MultinetGetConnectionPerformanceA(ptr ptr)
 @ stdcall MultinetGetConnectionPerformanceW(ptr ptr)
-@ stdcall MultinetGetErrorTextA(long long long)
-@ stdcall MultinetGetErrorTextW(long long long)
+@ stdcall MultinetGetErrorTextA(ptr ptr ptr ptr)
+@ stdcall MultinetGetErrorTextW(ptr ptr ptr ptr)
 @ stdcall NPSAuthenticationDialogA(ptr)
 @ stdcall NPSCopyStringA(str ptr ptr)
 @ stdcall NPSDeviceGetNumberA(str ptr ptr)

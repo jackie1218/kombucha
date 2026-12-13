@@ -13,8 +13,8 @@
 @ stub NewsProtocolHandlerA
 @ stdcall OpenURL(long long str long) OpenURLA
 @ stdcall OpenURLA(long long str long)
-@ stdcall TelnetProtocolHandler(long str) TelnetProtocolHandlerA
-@ stdcall TelnetProtocolHandlerA(long str)
+@ stdcall TelnetProtocolHandler(long ptr str long) TelnetProtocolHandlerA
+@ stdcall TelnetProtocolHandlerA(long ptr str long)
 @ stub TranslateURLA
 @ stub TranslateURLW
 @ stub URLAssociationDialogA

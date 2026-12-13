@@ -62,7 +62,7 @@
 @ stub I_RpcPauseExecution
 @ stub I_RpcProxyNewConnection
 @ stub I_RpcReallocPipeBuffer
-@ stdcall I_RpcReceive(ptr)
+@ stdcall I_RpcReceive(ptr long)
 @ stub I_RpcRequestMutex
 @ stdcall I_RpcSend(ptr)
 @ stdcall I_RpcSendReceive(ptr)
@@ -192,9 +192,9 @@
 @ stdcall NdrFixedArrayUnmarshall(ptr ptr ptr long)
 @ stdcall NdrFreeBuffer(ptr)
 @ stdcall NdrFullPointerFree(ptr ptr)
-@ stdcall NdrFullPointerInsertRefId(ptr long ptr)
-@ stdcall NdrFullPointerQueryPointer(ptr ptr long ptr)
-@ stdcall NdrFullPointerQueryRefId(ptr long long ptr)
+@ stdcall NdrFullPointerInsertRefId(ptr long ptr ptr)
+@ stdcall NdrFullPointerQueryPointer(ptr ptr ptr long ptr)
+@ stdcall NdrFullPointerQueryRefId(ptr long long ptr ptr)
 @ stdcall NdrFullPointerXlatFree(ptr)
 @ stdcall NdrFullPointerXlatInit(long long) 
 @ stdcall NdrGetBuffer(ptr long ptr)

@@ -1,7 +1,7 @@
 @ stub AllowPermLayer
 @ stub ApphelpCheckExe
 @ stdcall ApphelpCheckInstallShieldPackage(ptr wstr)
-@ stdcall ApphelpCheckMsiPackage(ptr wstr)
+@ stdcall ApphelpCheckMsiPackage(ptr ptr long long)
 @ stub ApphelpCheckRunApp
 @ stub ApphelpCheckRunAppEx
 @ stdcall ApphelpCheckShellObject(ptr long ptr)

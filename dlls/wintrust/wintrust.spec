@@ -83,7 +83,7 @@
 @ stub TrustDecode
 @ stub TrustFindIssuerCertificate
 @ stub TrustFreeDecode
-@ stdcall TrustIsCertificateSelfSigned(ptr)
+@ stdcall TrustIsCertificateSelfSigned(ptr long long)
 @ stub TrustOpenStores
 #@ stub WTGetBioSignatureInfo
 #@ stub WTGetPluginSignatureInfo

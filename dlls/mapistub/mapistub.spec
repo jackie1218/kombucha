@@ -47,7 +47,7 @@
  62 stdcall MNLS_lstrlenW@4(wstr) mapi32.MNLS_lstrlenW
  63 stdcall MNLS_lstrcmpW@8(wstr wstr) mapi32.MNLS_lstrcmpW
  64 stdcall MNLS_lstrcpyW@8(ptr wstr) mapi32.MNLS_lstrcpyW
- 65 stdcall MNLS_CompareStringW@24(long wstr wstr) mapi32.MNLS_CompareStringW
+ 65 stdcall MNLS_CompareStringW@24(long long wstr long wstr long) mapi32.MNLS_CompareStringW@24
  66 stdcall MNLS_MultiByteToWideChar@24(long long str long ptr long) kernel32.MultiByteToWideChar
  67 stdcall MNLS_WideCharToMultiByte@32(long long wstr long ptr long ptr ptr) kernel32.WideCharToMultiByte
  68 stdcall MNLS_IsBadStringPtrW@8(ptr long) kernel32.IsBadStringPtrW
@@ -72,7 +72,7 @@
 128 stdcall UlAddRef@4(ptr) mapi32.UlAddRef
 129 stdcall UlRelease@4(ptr) mapi32.UlRelease
 130 stdcall SzFindCh@8(str long) shlwapi.StrChrA
-131 stdcall SzFindLastCh@8(str str long) shlwapi.StrRChrA
+131 stdcall SzFindLastCh@8(str long) mapi32.SzFindLastCh@8
 132 stdcall SzFindSz@8(str str) shlwapi.StrStrA
 133 stdcall UFromSz@4(str) mapi32.UFromSz
 135 stdcall HrGetOneProp@12(ptr long ptr) mapi32.HrGetOneProp

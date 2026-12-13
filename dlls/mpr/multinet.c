@@ -64,17 +64,27 @@ DWORD WINAPI MultinetGetConnectionPerformanceW(
 /*****************************************************************
  *  MultinetGetErrorTextA [MPR.@]
  */
-DWORD WINAPI MultinetGetErrorTextA( DWORD x, DWORD y, DWORD z )
+DWORD WINAPI MultinetGetErrorTextA( LPSTR lpErrorBuf, LPDWORD lpnErrorBufSize,
+                                    LPSTR lpNameBuf, LPDWORD lpnNameBufSize )
 {
-    FIXME( "(%lx, %lx, %lx): stub\n", x, y, z );
-    return 0;
+    FIXME( "(%p, %p, %p, %p): stub\n", lpErrorBuf, lpnErrorBufSize, lpNameBuf, lpnNameBufSize );
+    if (lpErrorBuf && lpnErrorBufSize && *lpnErrorBufSize)
+        lpErrorBuf[0] = '\0';
+    if (lpNameBuf && lpnNameBufSize && *lpnNameBufSize)
+        lpNameBuf[0] = '\0';
+    return WN_SUCCESS;
 }
 
 /*****************************************************************
  *  MultinetGetErrorTextW [MPR.@]
  */
-DWORD WINAPI MultinetGetErrorTextW( DWORD x, DWORD y, DWORD z )
+DWORD WINAPI MultinetGetErrorTextW( LPWSTR lpErrorBuf, LPDWORD lpnErrorBufSize,
+                                    LPWSTR lpNameBuf, LPDWORD lpnNameBufSize )
 {
-    FIXME( "(%lx, %lx, %lx ): stub\n", x, y, z );
-    return 0;
+    FIXME( "(%p, %p, %p, %p): stub\n", lpErrorBuf, lpnErrorBufSize, lpNameBuf, lpnNameBufSize );
+    if (lpErrorBuf && lpnErrorBufSize && *lpnErrorBufSize)
+        lpErrorBuf[0] = 0;
+    if (lpNameBuf && lpnNameBufSize && *lpnNameBufSize)
+        lpNameBuf[0] = 0;
+    return WN_SUCCESS;
 }

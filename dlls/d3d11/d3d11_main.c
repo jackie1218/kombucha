@@ -104,20 +104,45 @@ HRESULT WINAPI D3D11CoreRegisterLayers(void)
     return S_OK;
 }
 
-HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory *factory, IDXGIAdapter *adapter, UINT flags,
-        const D3D_FEATURE_LEVEL *feature_levels, UINT levels, ID3D11Device **device)
+HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory *factory, IDXGIAdapter *adapter,
+        D3D_DRIVER_TYPE driver_type, HMODULE swrast, UINT flags,
+        const D3D_FEATURE_LEVEL *feature_levels, UINT levels, UINT sdk_version,
+        ID3D11Device **device, D3D_FEATURE_LEVEL *obtained_feature_level)
 {
     struct d3d_device *d3d_device;
     IUnknown *dxgi_device;
     HMODULE d3d11;
     HRESULT hr;
 
-    TRACE("factory %p, adapter %p, flags %#x, feature_levels %p, levels %u, device %p.\n",
-            factory, adapter, flags, feature_levels, levels, device);
+    TRACE("factory %p, adapter %p, driver_type %#x, swrast %p, flags %#x, feature_levels %p, "
+            "levels %u, sdk_version %u, device %p, obtained_feature_level %p.\n",
+            factory, adapter, driver_type, swrast, flags, feature_levels, levels, sdk_version,
+            device, obtained_feature_level);
+
+    if (device)
+        *device = NULL;
+    if (obtained_feature_level)
+        *obtained_feature_level = 0;
+
+    if (!factory && adapter)
+    {
+        hr = IDXGIAdapter_GetParent(adapter, &IID_IDXGIFactory, (void **)&factory);
+        if (FAILED(hr))
+        {
+            WARN("Failed to get dxgi factory, returning %#lx.\n", hr);
+            return hr;
+        }
+    }
+    else if (factory)
+    {
+        IDXGIFactory_AddRef(factory);
+    }
 
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
             | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (const WCHAR *)D3D11CoreCreateDevice, &d3d11);
     hr = DXGID3D10CreateDevice(d3d11, factory, adapter, flags, feature_levels, levels, (void **)&dxgi_device);
+    if (factory)
+        IDXGIFactory_Release(factory);
     if (FAILED(hr))
     {
         WARN("Failed to create device, returning %#lx.\n", hr);
@@ -138,6 +163,9 @@ HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory *factory, IDXGIAdapter *adapte
         return E_FAIL;
     }
     d3d_device->d3d11_only = TRUE;
+
+    if (obtained_feature_level)
+        *obtained_feature_level = ID3D11Device_GetFeatureLevel(*device);
 
     return S_OK;
 }
@@ -264,7 +292,8 @@ static HRESULT d3d11_create_device(IDXGIAdapter *adapter, D3D_DRIVER_TYPE driver
         feature_levels = default_feature_levels;
         levels = ARRAY_SIZE(default_feature_levels);
     }
-    hr = D3D11CoreCreateDevice(factory, adapter, flags, feature_levels, levels, &device);
+    hr = D3D11CoreCreateDevice(factory, adapter, driver_type, swrast, flags, feature_levels, levels,
+            sdk_version, &device, obtained_feature_level);
     IDXGIAdapter_Release(adapter);
     IDXGIFactory_Release(factory);
     if (FAILED(hr))

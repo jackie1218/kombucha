@@ -406,7 +406,7 @@ HRESULT WINAPI DismGetImageInfo(PCWSTR ImageFilePath, DismImageInfo **ImageInfo,
 HRESULT WINAPI DismGetMountedImageInfo(DismMountedImageInfo **MountedImageInfo, UINT *Count);
 HRESULT WINAPI DismGetReservedStorageState(DismSession Session, DWORD *State);
 HRESULT WINAPI DismSetReservedStorageState(DismSession Session, DWORD State);
-HRESULT WINAPI DismAddProvisionedAppxPackage(DismSession Session, PCWSTR AppPath, PCWSTR *DependencyPackages, UINT DependencyPackageCount, PCWSTR OptionalPackagePath, PCWSTR LicensePath, BOOL SkipLicense, PCWSTR CustomDataPath, PCWSTR Regions, PCWSTR StubPackageOption, BOOL Reserved);
+HRESULT WINAPI DismAddProvisionedAppxPackage(DismSession Session, PCWSTR AppPath, PCWSTR *DependencyPackages, UINT DependencyPackageCount, PCWSTR *OptionalPackagePaths, UINT OptionalPackageCount, PCWSTR *LicensePaths, UINT LicensePathCount, BOOL SkipLicense, PCWSTR CustomDataPath, PCWSTR Regions, UINT StubPackageOption);
 HRESULT WINAPI DismGetProvisionedAppxPackages(DismSession Session, DismAppxPackage **Package, UINT *Count);
 HRESULT WINAPI DismRemoveProvisionedAppxPackage(DismSession Session, PCWSTR PackageName);
 

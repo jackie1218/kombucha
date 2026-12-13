@@ -775,12 +775,13 @@ RPCRTAPI void RPC_ENTRY
   NdrFullPointerXlatFree( PFULL_PTR_XLAT_TABLES pXlatTables );
 RPCRTAPI int RPC_ENTRY
   NdrFullPointerQueryPointer( PFULL_PTR_XLAT_TABLES pXlatTables, void *pPointer,
-                              unsigned char QueryType, ULONG *pRefId );
+                              unsigned char *pDescription, unsigned char QueryType, ULONG *pRefId );
 RPCRTAPI int RPC_ENTRY
   NdrFullPointerQueryRefId( PFULL_PTR_XLAT_TABLES pXlatTables, ULONG RefId,
-                            unsigned char QueryType, void **ppPointer );
+                            unsigned char QueryType, void **ppPointer, unsigned char **ppDescription );
 RPCRTAPI void RPC_ENTRY
-  NdrFullPointerInsertRefId( PFULL_PTR_XLAT_TABLES pXlatTables, ULONG RefId, void *pPointer );
+  NdrFullPointerInsertRefId( PFULL_PTR_XLAT_TABLES pXlatTables, ULONG RefId,
+                             unsigned char *pDescription, void *pPointer );
 RPCRTAPI int RPC_ENTRY
   NdrFullPointerFree( PFULL_PTR_XLAT_TABLES pXlatTables, void *Pointer );
 
