@@ -1407,3 +1407,55 @@ NTSTATUS WINAPI ResolveDelayLoadsFromDll( PVOID parent_base, LPCSTR target_dll_n
     if (!parent_base || !target_dll_name) return STATUS_INVALID_PARAMETER;
     return STATUS_SUCCESS;
 }
+
+/***********************************************************************
+ *          DelayLoadFailureHookLookup    (kernelbase.@)
+ */
+FARPROC WINAPI DelayLoadFailureHookLookup( LPCSTR dll_name, LPCSTR proc_name, void *reserved )
+{
+    TRACE( "(%s, %s, %p)\n", debugstr_a(dll_name), debugstr_a(proc_name), reserved );
+    return NULL;
+}
+
+/***********************************************************************
+ *          GetApiSetModuleBaseName    (kernelbase.@)
+ */
+HRESULT WINAPI GetApiSetModuleBaseName( const WCHAR *api_set, WCHAR *buf, UINT32 len, UINT32 *out_len )
+{
+    TRACE( "(%s, %p, %u, %p)\n", debugstr_w(api_set), buf, len, out_len );
+    if (out_len) *out_len = 0;
+    if (!api_set) return E_POINTER;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *          SHCoCreateInstance    (kernelbase.@)
+ */
+HRESULT WINAPI SHCoCreateInstance( LPCWSTR clsid_str, const CLSID *clsid, void *outer,
+                                   REFIID riid, void **ppv )
+{
+    typedef HRESULT (WINAPI *pCoCreateInstance)( REFCLSID, void *, DWORD, REFIID, void ** );
+    HMODULE combase;
+    pCoCreateInstance fn;
+    CLSID parsed_clsid;
+
+    TRACE( "(%s, %s, %p, %s, %p)\n", debugstr_w(clsid_str), debugstr_guid(clsid),
+           outer, debugstr_guid(riid), ppv );
+    if (ppv) *ppv = NULL;
+    if (!riid || !ppv) return E_INVALIDARG;
+
+    if (!clsid)
+    {
+        UNICODE_STRING ustr;
+        if (!clsid_str) return E_INVALIDARG;
+        RtlInitUnicodeString( &ustr, clsid_str );
+        if (RtlGUIDFromString( &ustr, &parsed_clsid )) return E_INVALIDARG;
+        clsid = &parsed_clsid;
+    }
+
+    combase = LoadLibraryExW( L"combase.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32 );
+    if (!combase) return HRESULT_FROM_WIN32( ERROR_PROC_NOT_FOUND );
+    fn = (pCoCreateInstance)GetProcAddress( combase, "CoCreateInstance" );
+    if (!fn) return HRESULT_FROM_WIN32( ERROR_PROC_NOT_FOUND );
+    return fn( clsid, outer, 0x5 /* CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER */, riid, ppv );
+}

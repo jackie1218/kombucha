@@ -4022,3 +4022,1357 @@ LONG WINAPI GetSystemAppDataKey( HANDLE state, HKEY *key, void *reserved1, void 
     if (key) *key = NULL;
     return ERROR_INVALID_HANDLE;
 }
+
+/***********************************************************************
+ *         Process State Manager (PSM) key helpers
+ */
+static BOOL parse_psm_key( const WCHAR *key, const WCHAR **pkg, size_t *pkg_len,
+                           const WCHAR **app, size_t *app_len,
+                           const WCHAR **dyn, size_t *dyn_len )
+{
+    const WCHAR *p1, *p2, *end;
+
+    if (!key || !*key) return FALSE;
+    p1 = wcschr( key, '+' );
+    if (!p1 || p1 == key) return FALSE;
+    end = p1 + 1;
+    if (!*end) return FALSE;
+    p2 = wcschr( end, '+' );
+    if (p2)
+    {
+        if (p2 == end || !p2[1]) return FALSE;
+        if (wcschr( p2 + 1, '+' )) return FALSE;
+        *pkg = key;
+        *pkg_len = p1 - key;
+        *app = end;
+        *app_len = p2 - end;
+        *dyn = p2 + 1;
+        *dyn_len = wcslen( p2 + 1 );
+    }
+    else
+    {
+        *pkg = key;
+        *pkg_len = p1 - key;
+        *app = end;
+        *app_len = wcslen( end );
+        *dyn = NULL;
+        *dyn_len = 0;
+    }
+    return TRUE;
+}
+
+static NTSTATUS copy_wstr_slice_nt( const WCHAR *src, size_t len, WCHAR *dst, ULONG *dst_len )
+{
+    ULONG needed = (ULONG)(len + 1);
+    if (!dst_len) return STATUS_INVALID_PARAMETER;
+    if (!dst || *dst_len < needed)
+    {
+        *dst_len = needed;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    memcpy( dst, src, len * sizeof(WCHAR) );
+    dst[len] = 0;
+    *dst_len = needed;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *         PsmIsValidKey   (kernelbase.@)
+ */
+BOOLEAN WINAPI PsmIsValidKey( const WCHAR *key )
+{
+    const WCHAR *pkg, *app, *dyn;
+    size_t pkg_len, app_len, dyn_len;
+
+    TRACE( "(%s)\n", debugstr_w(key) );
+    return parse_psm_key( key, &pkg, &pkg_len, &app, &app_len, &dyn, &dyn_len );
+}
+
+/***********************************************************************
+ *         PsmIsDynamicKey   (kernelbase.@)
+ */
+BOOLEAN WINAPI PsmIsDynamicKey( const WCHAR *key )
+{
+    const WCHAR *pkg, *app, *dyn;
+    size_t pkg_len, app_len, dyn_len;
+
+    TRACE( "(%s)\n", debugstr_w(key) );
+    if (!parse_psm_key( key, &pkg, &pkg_len, &app, &app_len, &dyn, &dyn_len )) return FALSE;
+    return dyn != NULL;
+}
+
+/***********************************************************************
+ *         PsmEqualPackage   (kernelbase.@)
+ */
+BOOLEAN WINAPI PsmEqualPackage( const WCHAR *key1, const WCHAR *key2 )
+{
+    const WCHAR *p1, *a1, *d1, *p2, *a2, *d2;
+    size_t pl1, al1, dl1, pl2, al2, dl2;
+
+    TRACE( "(%s, %s)\n", debugstr_w(key1), debugstr_w(key2) );
+    if (!parse_psm_key( key1, &p1, &pl1, &a1, &al1, &d1, &dl1 )) return FALSE;
+    if (!parse_psm_key( key2, &p2, &pl2, &a2, &al2, &d2, &dl2 )) return FALSE;
+    if (pl1 != pl2) return FALSE;
+    return CompareStringOrdinal( p1, (int)pl1, p2, (int)pl2, TRUE ) == CSTR_EQUAL;
+}
+
+/***********************************************************************
+ *         PsmEqualApplication   (kernelbase.@)
+ */
+BOOLEAN WINAPI PsmEqualApplication( const WCHAR *key1, const WCHAR *key2 )
+{
+    const WCHAR *p1, *a1, *d1, *p2, *a2, *d2;
+    size_t pl1, al1, dl1, pl2, al2, dl2;
+
+    TRACE( "(%s, %s)\n", debugstr_w(key1), debugstr_w(key2) );
+    if (!parse_psm_key( key1, &p1, &pl1, &a1, &al1, &d1, &dl1 )) return FALSE;
+    if (!parse_psm_key( key2, &p2, &pl2, &a2, &al2, &d2, &dl2 )) return FALSE;
+    if (pl1 != pl2 || al1 != al2) return FALSE;
+    return CompareStringOrdinal( p1, (int)pl1, p2, (int)pl2, TRUE ) == CSTR_EQUAL &&
+           CompareStringOrdinal( a1, (int)al1, a2, (int)al2, TRUE ) == CSTR_EQUAL;
+}
+
+/***********************************************************************
+ *         PsmIsChildKey   (kernelbase.@)
+ */
+BOOLEAN WINAPI PsmIsChildKey( const WCHAR *parent_key, const WCHAR *child_key )
+{
+    TRACE( "(%s, %s)\n", debugstr_w(parent_key), debugstr_w(child_key) );
+    if (!PsmIsValidKey( parent_key ) || PsmIsDynamicKey( parent_key )) return FALSE;
+    if (!PsmIsDynamicKey( child_key )) return FALSE;
+    return PsmEqualApplication( parent_key, child_key );
+}
+
+/***********************************************************************
+ *         PsmCreateKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmCreateKey( const WCHAR *full_name, const WCHAR *app_id, WCHAR *key_buf, ULONG *key_len )
+{
+    size_t flen, alen;
+    ULONG needed;
+
+    TRACE( "(%s, %s, %p, %p)\n", debugstr_w(full_name), debugstr_w(app_id), key_buf, key_len );
+    if (!full_name || !*full_name || !app_id || !*app_id || !key_len)
+        return STATUS_INVALID_PARAMETER;
+
+    flen = wcslen( full_name );
+    alen = wcslen( app_id );
+    needed = (ULONG)(flen + 1 + alen + 1);
+    if (!key_buf || *key_len < needed)
+    {
+        *key_len = needed;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    memcpy( key_buf, full_name, flen * sizeof(WCHAR) );
+    key_buf[flen] = '+';
+    memcpy( key_buf + flen + 1, app_id, (alen + 1) * sizeof(WCHAR) );
+    *key_len = needed;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *         PsmCreateKeyWithDynamicId   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmCreateKeyWithDynamicId( const WCHAR *full_name, const WCHAR *app_id,
+                                           const GUID *dynamic_id, WCHAR *key_buf, ULONG *key_len )
+{
+    UNICODE_STRING guid_str;
+    size_t flen, alen, glen;
+    ULONG needed;
+    NTSTATUS status;
+
+    TRACE( "(%s, %s, %s, %p, %p)\n", debugstr_w(full_name), debugstr_w(app_id),
+           debugstr_guid(dynamic_id), key_buf, key_len );
+    if (!dynamic_id)
+        return PsmCreateKey( full_name, app_id, key_buf, key_len );
+    if (!full_name || !*full_name || !app_id || !*app_id || !key_len)
+        return STATUS_INVALID_PARAMETER;
+
+    status = RtlStringFromGUID( dynamic_id, &guid_str );
+    if (status) return status;
+
+    flen = wcslen( full_name );
+    alen = wcslen( app_id );
+    glen = guid_str.Length / sizeof(WCHAR);
+    needed = (ULONG)(flen + 1 + alen + 1 + glen + 1);
+    if (!key_buf || *key_len < needed)
+    {
+        *key_len = needed;
+        RtlFreeUnicodeString( &guid_str );
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    memcpy( key_buf, full_name, flen * sizeof(WCHAR) );
+    key_buf[flen] = '+';
+    memcpy( key_buf + flen + 1, app_id, alen * sizeof(WCHAR) );
+    key_buf[flen + 1 + alen] = '+';
+    memcpy( key_buf + flen + 1 + alen + 1, guid_str.Buffer, glen * sizeof(WCHAR) );
+    key_buf[needed - 1] = 0;
+    *key_len = needed;
+    RtlFreeUnicodeString( &guid_str );
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *         PsmGetPackageFullNameFromKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmGetPackageFullNameFromKey( const WCHAR *key, WCHAR *buf, ULONG *len )
+{
+    const WCHAR *pkg, *app, *dyn;
+    size_t pkg_len, app_len, dyn_len;
+
+    TRACE( "(%s, %p, %p)\n", debugstr_w(key), buf, len );
+    if (!parse_psm_key( key, &pkg, &pkg_len, &app, &app_len, &dyn, &dyn_len ))
+        return STATUS_INVALID_PARAMETER;
+    return copy_wstr_slice_nt( pkg, pkg_len, buf, len );
+}
+
+/***********************************************************************
+ *         PsmGetApplicationNameFromKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmGetApplicationNameFromKey( const WCHAR *key, WCHAR *buf, ULONG *len )
+{
+    const WCHAR *pkg, *app, *dyn;
+    size_t pkg_len, app_len, dyn_len;
+
+    TRACE( "(%s, %p, %p)\n", debugstr_w(key), buf, len );
+    if (!parse_psm_key( key, &pkg, &pkg_len, &app, &app_len, &dyn, &dyn_len ))
+        return STATUS_INVALID_PARAMETER;
+    return copy_wstr_slice_nt( app, app_len, buf, len );
+}
+
+/***********************************************************************
+ *         PsmGetAumidFromKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmGetAumidFromKey( const WCHAR *key, WCHAR *buf, ULONG *len )
+{
+    const WCHAR *pkg, *app, *dyn;
+    size_t pkg_len, app_len, dyn_len;
+    WCHAR full_name[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
+    WCHAR family_name[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    UINT32 fam_len = ARRAY_SIZE(family_name);
+    ULONG needed;
+    LONG err;
+
+    TRACE( "(%s, %p, %p)\n", debugstr_w(key), buf, len );
+    if (!len || !parse_psm_key( key, &pkg, &pkg_len, &app, &app_len, &dyn, &dyn_len ))
+        return STATUS_INVALID_PARAMETER;
+    if (pkg_len >= ARRAY_SIZE(full_name))
+        return STATUS_INVALID_PARAMETER;
+
+    memcpy( full_name, pkg, pkg_len * sizeof(WCHAR) );
+    full_name[pkg_len] = 0;
+    err = PackageFamilyNameFromFullName( full_name, &fam_len, family_name );
+    if (err != ERROR_SUCCESS) return STATUS_INVALID_PARAMETER;
+
+    needed = (fam_len - 1) + 1 + (ULONG)app_len + 1;
+    if (!buf || *len < needed)
+    {
+        *len = needed;
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    memcpy( buf, family_name, (fam_len - 1) * sizeof(WCHAR) );
+    buf[fam_len - 1] = '!';
+    memcpy( buf + fam_len, app, app_len * sizeof(WCHAR) );
+    buf[needed - 1] = 0;
+    *len = needed;
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *         PsmGetDynamicIdFromKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmGetDynamicIdFromKey( const WCHAR *key, GUID *dynamic_id )
+{
+    const WCHAR *pkg, *app, *dyn;
+    size_t pkg_len, app_len, dyn_len;
+    UNICODE_STRING str;
+
+    TRACE( "(%s, %p)\n", debugstr_w(key), dynamic_id );
+    if (!dynamic_id || !parse_psm_key( key, &pkg, &pkg_len, &app, &app_len, &dyn, &dyn_len ))
+        return STATUS_INVALID_PARAMETER;
+    if (!dyn) return STATUS_NOT_FOUND;
+
+    RtlInitUnicodeString( &str, dyn );
+    return RtlGUIDFromString( &str, dynamic_id );
+}
+
+/***********************************************************************
+ *         PsmGetKeyFromToken   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmGetKeyFromToken( HANDLE token, WCHAR *buf, ULONG *len, ULONG *flags )
+{
+    TRACE( "(%p, %p, %p, %p)\n", token, buf, len, flags );
+    if (!token || !len) return STATUS_INVALID_PARAMETER;
+    if (flags) *flags = 0;
+    return STATUS_NOT_FOUND;
+}
+
+/***********************************************************************
+ *         PsmGetKeyFromProcess   (kernelbase.@)
+ */
+NTSTATUS WINAPI PsmGetKeyFromProcess( HANDLE process, WCHAR *buf, ULONG *len, ULONG *flags )
+{
+    TRACE( "(%p, %p, %p, %p)\n", process, buf, len, flags );
+    if (!process || !len) return STATUS_INVALID_PARAMETER;
+    if (flags) *flags = 0;
+    return STATUS_NOT_FOUND;
+}
+
+/***********************************************************************
+ *         State Repository APIs
+ */
+BOOL WINAPI AcquireStateLock( HANDLE lock, DWORD flags, DWORD timeout )
+{
+    TRACE( "(%p, %#lx, %lu)\n", lock, flags, timeout );
+    SetLastError( lock ? ERROR_CALL_NOT_IMPLEMENTED : ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI CheckIfStateChangeNotificationExists( HANDLE state, BOOL *exists )
+{
+    TRACE( "(%p, %p)\n", state, exists );
+    if (exists) *exists = FALSE;
+    SetLastError( state ? ERROR_NOT_FOUND : ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI CloseStateAtom( HANDLE atom )
+{
+    TRACE( "(%p)\n", atom );
+    if (!atom) { SetLastError( ERROR_INVALID_HANDLE ); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI CloseStateChangeNotification( HANDLE notification )
+{
+    TRACE( "(%p)\n", notification );
+    if (!notification) { SetLastError( ERROR_INVALID_HANDLE ); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI CloseStateContainer( HANDLE container )
+{
+    TRACE( "(%p)\n", container );
+    if (!container) { SetLastError( ERROR_INVALID_HANDLE ); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI CloseStateLock( HANDLE lock )
+{
+    TRACE( "(%p)\n", lock );
+    if (!lock) { SetLastError( ERROR_INVALID_HANDLE ); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI CommitStateAtom( HANDLE atom, HANDLE container, DWORD flags )
+{
+    TRACE( "(%p, %p, %#lx)\n", atom, container, flags );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+HANDLE WINAPI CreateStateAtom( void )
+{
+    TRACE( "()\n" );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return NULL;
+}
+
+HANDLE WINAPI CreateStateChangeNotification( HANDLE state )
+{
+    TRACE( "(%p)\n", state );
+    SetLastError( state ? ERROR_CALL_NOT_IMPLEMENTED : ERROR_INVALID_HANDLE );
+    return NULL;
+}
+
+HANDLE WINAPI CreateStateContainer( HANDLE state, DWORD scope, const WCHAR *name, DWORD disposition )
+{
+    TRACE( "(%p, %lu, %s, %#lx)\n", state, scope, debugstr_w(name), disposition );
+    SetLastError( state ? ERROR_CALL_NOT_IMPLEMENTED : ERROR_INVALID_HANDLE );
+    return NULL;
+}
+
+HANDLE WINAPI CreateStateLock( HANDLE state )
+{
+    TRACE( "(%p)\n", state );
+    SetLastError( state ? ERROR_CALL_NOT_IMPLEMENTED : ERROR_INVALID_HANDLE );
+    return NULL;
+}
+
+HANDLE WINAPI CreateStateSubcontainer( HANDLE container, const WCHAR *name, DWORD disposition )
+{
+    TRACE( "(%p, %s, %#lx)\n", container, debugstr_w(name), disposition );
+    SetLastError( container ? ERROR_CALL_NOT_IMPLEMENTED : ERROR_INVALID_HANDLE );
+    return NULL;
+}
+
+BOOL WINAPI DeleteStateAtomValue( HANDLE atom, const WCHAR *name )
+{
+    TRACE( "(%p, %s)\n", atom, debugstr_w(name) );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI DeleteStateContainer( HANDLE container, const WCHAR *name )
+{
+    TRACE( "(%p, %s)\n", container, debugstr_w(name) );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI DeleteStateContainerValue( HANDLE container, const WCHAR *name )
+{
+    TRACE( "(%p, %s)\n", container, debugstr_w(name) );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+HANDLE WINAPI DuplicateStateContainerHandle( HANDLE container )
+{
+    TRACE( "(%p)\n", container );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return NULL;
+}
+
+BOOL WINAPI EnumerateStateAtomValues( HANDLE atom, void *buffer, UINT32 *size )
+{
+    TRACE( "(%p, %p, %p)\n", atom, buffer, size );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI EnumerateStateContainerItems( HANDLE container, DWORD flags, void *buffer, UINT32 *size )
+{
+    TRACE( "(%p, %#lx, %p, %p)\n", container, flags, buffer, size );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetAppDataFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetHivePath( HANDLE state, DWORD hive_id, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %lu, %p, %p)\n", state, hive_id, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetPublisherCacheFolder( HANDLE state, const WCHAR *folder_name, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %s, %p, %p)\n", state, debugstr_w(folder_name), path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetPublisherRootFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetRoamingLastObservedChangeTime( HANDLE state, FILETIME *time )
+{
+    TRACE( "(%p, %p)\n", state, time );
+    if (time) memset( time, 0, sizeof(*time) );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetSecureSystemAppDataFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetSerializedAtomBytes( HANDLE atom, BYTE *buffer, UINT32 *size )
+{
+    TRACE( "(%p, %p, %p)\n", atom, buffer, size );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetSharedLocalFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetStateContainerDepth( HANDLE container, UINT32 *depth )
+{
+    TRACE( "(%p, %p)\n", container, depth );
+    if (depth) *depth = 0;
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetStateRootFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetStateRootFolderBase( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetStateSettingsFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI GetStateVersion( HANDLE state, UINT32 *version, BOOL *has_version )
+{
+    TRACE( "(%p, %p, %p)\n", state, version, has_version );
+    if (version) *version = 0;
+    if (has_version) *has_version = FALSE;
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+LONG WINAPI GetSystemMetadataPath( UINT32 *len, WCHAR *path )
+{
+    TRACE( "(%p, %p)\n", len, path );
+    if (!len) return ERROR_INVALID_PARAMETER;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+LONG WINAPI GetSystemMetadataPathForPackage( const WCHAR *full_name, UINT32 *len, WCHAR *path )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(full_name), len, path );
+    if (!full_name || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI GetSystemMetadataPathForPackageFamily( const WCHAR *family_name, UINT32 *len, WCHAR *path )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(family_name), len, path );
+    if (!family_name || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+BOOL WINAPI GetSystemStateRootFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+HANDLE WINAPI OpenStateAtom( const BYTE *data, UINT32 size )
+{
+    TRACE( "(%p, %u)\n", data, size );
+    SetLastError( ERROR_INVALID_PARAMETER );
+    return NULL;
+}
+
+HANDLE WINAPI OpenStateExplicitForUserSid( PSID user_sid, const WCHAR *full_name )
+{
+    TRACE( "(%p, %s)\n", user_sid, debugstr_w(full_name) );
+    SetLastError( ERROR_NOT_FOUND );
+    return NULL;
+}
+
+HANDLE WINAPI OpenStateExplicitForUserSidString( const WCHAR *sid_str, const WCHAR *full_name )
+{
+    TRACE( "(%s, %s)\n", debugstr_w(sid_str), debugstr_w(full_name) );
+    SetLastError( ERROR_NOT_FOUND );
+    return NULL;
+}
+
+BOOL WINAPI OverrideRoamingDataModificationTimesInRange( HANDLE state, const FILETIME *start_time,
+                                                         const FILETIME *end_time, const FILETIME *override_time )
+{
+    TRACE( "(%p, %p, %p, %p)\n", state, start_time, end_time, override_time );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI PublishStateChangeNotification( HANDLE notification )
+{
+    TRACE( "(%p)\n", notification );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI QueryStateAtomValueInfo( HANDLE atom, const WCHAR *name, void *info )
+{
+    TRACE( "(%p, %s, %p)\n", atom, debugstr_w(name), info );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI QueryStateContainerCreatedNew( HANDLE container, BOOL *created_new )
+{
+    TRACE( "(%p, %p)\n", container, created_new );
+    if (created_new) *created_new = FALSE;
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI QueryStateContainerItemInfo( HANDLE container, const WCHAR *name, void *info )
+{
+    TRACE( "(%p, %s, %p)\n", container, debugstr_w(name), info );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI ReadStateAtomValue( HANDLE atom, const WCHAR *name, DWORD *type, void *data, UINT32 *size )
+{
+    TRACE( "(%p, %s, %p, %p, %p)\n", atom, debugstr_w(name), type, data, size );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI ReadStateContainerValue( HANDLE container, const WCHAR *name, DWORD *type, void *data, UINT32 *size )
+{
+    TRACE( "(%p, %s, %p, %p, %p)\n", container, debugstr_w(name), type, data, size );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI RegisterStateChangeNotification( HANDLE notification, const WCHAR *name )
+{
+    TRACE( "(%p, %s)\n", notification, debugstr_w(name) );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI RegisterStateLock( HANDLE state )
+{
+    TRACE( "(%p)\n", state );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI ReleaseStateLock( HANDLE lock )
+{
+    TRACE( "(%p)\n", lock );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI ResetState( HANDLE state )
+{
+    TRACE( "(%p)\n", state );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI SaveStateRootFolderPath( HANDLE state, const WCHAR *path )
+{
+    TRACE( "(%p, %s)\n", state, debugstr_w(path) );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI SetRoamingLastObservedChangeTime( HANDLE state, const FILETIME *time )
+{
+    TRACE( "(%p, %p)\n", state, time );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI SetStateVersion( HANDLE state, UINT32 version )
+{
+    TRACE( "(%p, %u)\n", state, version );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+LONG WINAPI SharedLocalIsEnabled( BOOL *enabled )
+{
+    TRACE( "(%p)\n", enabled );
+    if (!enabled) return ERROR_INVALID_PARAMETER;
+    *enabled = FALSE;
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI SubscribeStateChangeNotification( HANDLE notification, void *callback, void *context )
+{
+    TRACE( "(%p, %p, %p)\n", notification, callback, context );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI UnregisterStateChangeNotification( HANDLE notification )
+{
+    TRACE( "(%p)\n", notification );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI UnregisterStateLock( HANDLE state, DWORD flags )
+{
+    TRACE( "(%p, %#lx)\n", state, flags );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI UnsubscribeStateChangeNotification( HANDLE notification )
+{
+    TRACE( "(%p)\n", notification );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI WriteStateAtomValue( HANDLE atom, const WCHAR *name, DWORD type, const void *data, UINT32 size )
+{
+    TRACE( "(%p, %s, %lu, %p, %u)\n", atom, debugstr_w(name), type, data, size );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+BOOL WINAPI WriteStateContainerValue( HANDLE container, const WCHAR *name, DWORD type,
+                                      const void *data, UINT32 size, DWORD flags )
+{
+    TRACE( "(%p, %s, %lu, %p, %u, %#lx)\n", container, debugstr_w(name), type, data, size, flags );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/***********************************************************************
+ *         Package / AppX / Extension / Protocol / MSIX APIs
+ */
+HRESULT WINAPI AddDependencyToProcessPackageGraph( const WCHAR *dep_id, INT32 rank, DWORD options, void **context )
+{
+    TRACE( "(%s, %d, %#lx, %p)\n", debugstr_w(dep_id), rank, options, context );
+    if (context) *context = NULL;
+    if (!dep_id || !context) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI AddExtensionProgId( const WCHAR *aumid, const WCHAR *prog_id, const WCHAR *category, void *reserved )
+{
+    TRACE( "(%s, %s, %s, %p)\n", debugstr_w(aumid), debugstr_w(prog_id), debugstr_w(category), reserved );
+    if (!aumid || !prog_id) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI AddPackageNameAliasesByPackageDependency( const WCHAR *dep_id, UINT32 count, const void *aliases )
+{
+    TRACE( "(%s, %u, %p)\n", debugstr_w(dep_id), count, aliases );
+    if (!dep_id) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI AddPackageNameAliasesByPackageFullName( const WCHAR *full_name, UINT32 count, const void *aliases )
+{
+    TRACE( "(%s, %u, %p)\n", debugstr_w(full_name), count, aliases );
+    if (!full_name) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI AppXGetApplicationData( const WCHAR *full_name, const WCHAR *app_id, void *p3, void *p4,
+                                       void *p5, void *p6, void *p7, void *p8 )
+{
+    TRACE( "(%s, %s, %p, %p, %p, %p, %p, %p)\n", debugstr_w(full_name), debugstr_w(app_id), p3, p4, p5, p6, p7, p8 );
+    if (!full_name) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI AppXGetDevelopmentMode( const WCHAR *full_name, BOOL *dev_mode )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), dev_mode );
+    if (!full_name || !dev_mode) return E_INVALIDARG;
+    *dev_mode = FALSE;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI AppXGetPackageCapabilities( const WCHAR *full_name, void *p2, void *p3, void *p4 )
+{
+    TRACE( "(%s, %p, %p, %p)\n", debugstr_w(full_name), p2, p3, p4 );
+    if (!full_name) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI AppXGetPackageSid( const WCHAR *moniker, PSID *sid )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(moniker), sid );
+    if (sid) *sid = NULL;
+    if (!moniker || !sid) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
+}
+
+HRESULT WINAPI AppXLookupDisplayName( const WCHAR *moniker, WCHAR **display_name )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(moniker), display_name );
+    if (display_name) *display_name = NULL;
+    if (!moniker || !display_name) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
+}
+
+HRESULT WINAPI AppXLookupMoniker( const WCHAR *full_name, WCHAR **moniker )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), moniker );
+    if (moniker) *moniker = NULL;
+    if (!full_name || !moniker) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_FILE_NOT_FOUND );
+}
+
+NTSTATUS WINAPI AppXPostSuccessExtension( void *context, HANDLE process )
+{
+    TRACE( "(%p, %p)\n", context, process );
+    return STATUS_SUCCESS;
+}
+
+HRESULT WINAPI AppXPreCreationExtension( void *p1, void *p2, void *p3, void *p4, void *p5, void *p6, void *p7 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6, p7 );
+    return E_NOTIMPL;
+}
+
+void WINAPI AppXReleaseAppXContext( void *context )
+{
+    TRACE( "(%p)\n", context );
+}
+
+HRESULT WINAPI AppXUpdatePackageCapabilities( void *p1, void *p2, void *p3, void *p4 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", p1, p2, p3, p4 );
+    return E_NOTIMPL;
+}
+
+LONG WINAPI ApplicationUserModelIdFromProductId( const GUID *product_id, UINT32 *len, WCHAR *aumid )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_guid(product_id), len, aumid );
+    if (!product_id || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+HRESULT WINAPI CouldMultiUserAppsBehaviorBePossibleForPackage( const WCHAR *full_name, BOOL *possible )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), possible );
+    if (!full_name || !possible) return E_INVALIDARG;
+    *possible = FALSE;
+    return S_OK;
+}
+
+HRESULT WINAPI EnumerateExtensionNames( const WCHAR *category, const WCHAR *filter, DWORD index,
+                                        WCHAR *buf, UINT32 *len, void *reserved )
+{
+    TRACE( "(%s, %s, %lu, %p, %p, %p)\n", debugstr_w(category), debugstr_w(filter), index, buf, len, reserved );
+    if (!category || !len) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NO_MORE_ITEMS );
+}
+
+HRESULT WINAPI ExtensionProgIdExists( const WCHAR *prog_id, const WCHAR *category, BOOL *exists )
+{
+    TRACE( "(%s, %s, %p)\n", debugstr_w(prog_id), debugstr_w(category), exists );
+    if (exists) *exists = FALSE;
+    if (!prog_id || !exists) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI FindPackageDependency( const WCHAR *dep_id, void *p2, void *p3 )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(dep_id), p2, p3 );
+    if (!dep_id) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI GetAlternatePackageRoots( UINT32 *len, WCHAR *buffer )
+{
+    TRACE( "(%p, %p)\n", len, buffer );
+    if (!len) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+LONG WINAPI GetCurrentPackageApplicationResourcesContext( UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%u, %#lx, %p)\n", index, flags, context );
+    if (context) *context = NULL;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+LONG WINAPI GetCurrentPackageContext( UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%u, %#lx, %p)\n", index, flags, context );
+    if (context) *context = NULL;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+LONG WINAPI GetCurrentPackageGlobalizationContext( UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%u, %#lx, %p)\n", index, flags, context );
+    if (context) *context = NULL;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+HRESULT WINAPI GetCurrentPackageInfo_PackageNameAliases( DWORD flags, UINT32 *len, BYTE *buffer, UINT32 *count )
+{
+    TRACE( "(%#lx, %p, %p, %p)\n", flags, len, buffer, count );
+    if (count) *count = 0;
+    if (!len) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( APPMODEL_ERROR_NO_PACKAGE );
+}
+
+LONG WINAPI GetCurrentPackageResourcesContext( UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%u, %#lx, %p)\n", index, flags, context );
+    if (context) *context = NULL;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+LONG WINAPI GetCurrentPackageSecurityContext( DWORD flags, void **context )
+{
+    TRACE( "(%#lx, %p)\n", flags, context );
+    if (context) *context = NULL;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+LONG WINAPI GetCurrentTargetPlatformContext( DWORD flags, void **context )
+{
+    TRACE( "(%#lx, %p)\n", flags, context );
+    if (context) *context = NULL;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+LONG WINAPI GetEffectivePackageStatusForUser( PSID user_sid, const WCHAR *full_name, UINT32 *status )
+{
+    TRACE( "(%p, %s, %p)\n", user_sid, debugstr_w(full_name), status );
+    if (!full_name || !status) return ERROR_INVALID_PARAMETER;
+    *status = 0;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI GetEffectivePackageStatusForUserSid( PSID user_sid, const WCHAR *full_name, UINT32 *status )
+{
+    TRACE( "(%p, %s, %p)\n", user_sid, debugstr_w(full_name), status );
+    if (!full_name || !status) return ERROR_INVALID_PARAMETER;
+    *status = 0;
+    return ERROR_NOT_FOUND;
+}
+
+HRESULT WINAPI GetExtensionApplicationUserModelId( const WCHAR *category, const WCHAR *name, DWORD flags,
+                                                   WCHAR *buf, UINT32 *len )
+{
+    TRACE( "(%s, %s, %#lx, %p, %p)\n", debugstr_w(category), debugstr_w(name), flags, buf, len );
+    if (!category || !name || !len) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI GetExtensionProgIds( const WCHAR *aumid, const WCHAR *category, void *p3, void *p4, void *p5 )
+{
+    TRACE( "(%s, %s, %p, %p, %p)\n", debugstr_w(aumid), debugstr_w(category), p3, p4, p5 );
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetExtensionProperty( const WCHAR *aumid, const WCHAR *category, const WCHAR *ext_id,
+                                     const WCHAR *prop_name, DWORD *type, void *buf, UINT32 *size )
+{
+    TRACE( "(%s, %s, %s, %s, %p, %p, %p)\n", debugstr_w(aumid), debugstr_w(category),
+           debugstr_w(ext_id), debugstr_w(prop_name), type, buf, size );
+    if (!category || !prop_name || !size) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI GetExtensionProperty2( const WCHAR *aumid, const WCHAR *category, const WCHAR *ext_id,
+                                      const WCHAR *prop_name, DWORD flags, DWORD *type, void *buf, UINT32 *size )
+{
+    TRACE( "(%s, %s, %s, %s, %#lx, %p, %p, %p)\n", debugstr_w(aumid), debugstr_w(category),
+           debugstr_w(ext_id), debugstr_w(prop_name), flags, type, buf, size );
+    if (!category || !prop_name || !size) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+LONG WINAPI GetPackageApplicationContext( void *pkg_ref, UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%p, %u, %#lx, %p)\n", pkg_ref, index, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageApplicationProperty( void *context, UINT32 prop_id, UINT32 *size, void *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, size, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageApplicationPropertyString( void *context, UINT32 prop_id, UINT32 *len, WCHAR *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, len, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageApplicationResourcesContext( void *pkg_ref, UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%p, %u, %#lx, %p)\n", pkg_ref, index, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageContext( void *pkg_ref, UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%p, %u, %#lx, %p)\n", pkg_ref, index, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+HRESULT WINAPI GetPackageDependencyInformation( const WCHAR *dep_id, void *p2, void *p3, void *p4,
+                                                void *p5, void *p6, void *p7, void *p8, void *p9 )
+{
+    TRACE( "(%s, %p, %p, %p, %p, %p, %p, %p, %p)\n", debugstr_w(dep_id), p2, p3, p4, p5, p6, p7, p8, p9 );
+    if (!dep_id) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+LONG WINAPI GetPackageFamilyNameFromFilePath( const WCHAR *path, UINT32 *len, WCHAR *family_name )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(path), len, family_name );
+    if (!path || !len) return ERROR_INVALID_PARAMETER;
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+HRESULT WINAPI GetPackageFamilyNameFromProgId( const WCHAR *prog_id, UINT32 *len, WCHAR *family_name )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(prog_id), len, family_name );
+    if (!prog_id || !len) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+LONG WINAPI GetPackageGlobalizationContext( void *pkg_ref, UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%p, %u, %#lx, %p)\n", pkg_ref, index, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageGlobalizationProperty( void *context, UINT32 prop_id, UINT32 *size, void *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, size, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+HRESULT WINAPI GetPackageNameAliasesByPackageFullName( const WCHAR *full_name, UINT32 *count, void **aliases )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(full_name), count, aliases );
+    if (count) *count = 0;
+    if (aliases) *aliases = NULL;
+    if (!full_name || !count || !aliases) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+LONG WINAPI GetPackagePathOnVolume( const WCHAR *full_name, const WCHAR *volume, UINT32 *len, WCHAR *path )
+{
+    TRACE( "(%s, %s, %p, %p)\n", debugstr_w(full_name), debugstr_w(volume), len, path );
+    if (!full_name || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI GetPackageProperty( void *context, UINT32 prop_id, UINT32 *size, void *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, size, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackagePropertyString( void *context, UINT32 prop_id, UINT32 *len, WCHAR *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, len, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageResourcesContext( void *pkg_ref, UINT32 index, DWORD flags, void **context )
+{
+    TRACE( "(%p, %u, %#lx, %p)\n", pkg_ref, index, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageResourcesProperty( void *context, UINT32 prop_id, UINT32 *size, void *value, UINT32 *flags )
+{
+    TRACE( "(%p, %u, %p, %p, %p)\n", context, prop_id, size, value, flags );
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageSecurityContext( void *pkg_ref, DWORD flags, void **context )
+{
+    TRACE( "(%p, %#lx, %p)\n", pkg_ref, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageSecurityProperty( void *context, UINT32 prop_id, UINT32 *size, void *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, size, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI GetPackageStatusForUserSid( PSID user_sid, const WCHAR *full_name, UINT32 *status )
+{
+    TRACE( "(%p, %s, %p)\n", user_sid, debugstr_w(full_name), status );
+    if (!full_name || !status) return ERROR_INVALID_PARAMETER;
+    *status = 0;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI GetPackageTargetPlatformProperty( void *context, UINT32 prop_id, UINT32 *size, void *value )
+{
+    TRACE( "(%p, %u, %p, %p)\n", context, prop_id, size, value );
+    return ERROR_INVALID_PARAMETER;
+}
+
+HRESULT WINAPI GetPackageVolumeSisPath( const WCHAR *volume, UINT32 *len, WCHAR *path )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(volume), len, path );
+    if (!volume || !len) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI GetPackagedDataForFile( const WCHAR *path, DWORD flags, void **data, UINT32 *size )
+{
+    TRACE( "(%s, %#lx, %p, %p)\n", debugstr_w(path), flags, data, size );
+    if (data) *data = NULL;
+    if (size) *size = 0;
+    if (!path) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( APPMODEL_ERROR_NO_PACKAGE );
+}
+
+HRESULT WINAPI GetProcessesUsingPackageDependency( const WCHAR *dep_id, DWORD flags, UINT32 *count,
+                                                   DWORD *pids, void *reserved )
+{
+    TRACE( "(%s, %#lx, %p, %p, %p)\n", debugstr_w(dep_id), flags, count, pids, reserved );
+    if (count) *count = 0;
+    if (!dep_id || !count) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+LONG WINAPI GetProtocolAumid( const WCHAR *protocol, DWORD flags, UINT32 *len, WCHAR *aumid )
+{
+    TRACE( "(%s, %#lx, %p, %p)\n", debugstr_w(protocol), flags, len, aumid );
+    if (!protocol || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI GetProtocolProperty( const WCHAR *protocol, const WCHAR *prop_name, DWORD flags,
+                                 DWORD *type, void *buf, UINT32 *size )
+{
+    TRACE( "(%s, %s, %#lx, %p, %p, %p)\n", debugstr_w(protocol), debugstr_w(prop_name), flags, type, buf, size );
+    if (!protocol || !prop_name || !size) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI GetTargetPlatformContext( void *pkg_ref, DWORD flags, void **context )
+{
+    TRACE( "(%p, %#lx, %p)\n", pkg_ref, flags, context );
+    if (context) *context = NULL;
+    return ERROR_INVALID_PARAMETER;
+}
+
+LONG WINAPI IncrementPackageStatusVersion( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI InvalidateAppModelVersionCache( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+HRESULT WINAPI IsOnDemandRegistrationSupportedForExtensionCategory( const WCHAR *category, BOOL *supported )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(category), supported );
+    if (!category || !supported) return E_INVALIDARG;
+    *supported = FALSE;
+    return S_OK;
+}
+
+BOOL WINAPI IsPackageFeatureSupported( UINT32 feature_id )
+{
+    TRACE( "(%u)\n", feature_id );
+    return FALSE;
+}
+
+HRESULT WINAPI MsixIsSystemPackageByAppUserModelId( const WCHAR *aumid, BOOL *is_system, void *reserved )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(aumid), is_system, reserved );
+    if (is_system) *is_system = FALSE;
+    if (!aumid || !is_system) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI MsixIsSystemPackageByPackageFullName( const WCHAR *full_name, BOOL *is_system )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), is_system );
+    if (is_system) *is_system = FALSE;
+    if (!full_name || !is_system) return E_INVALIDARG;
+    return S_OK;
+}
+
+LONG WINAPI PackageFamilyNameFromProductId( const GUID *product_id, UINT32 *len, WCHAR *family_name )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_guid(product_id), len, family_name );
+    if (!product_id || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI PackageFullNameFromProductId( const GUID *product_id, UINT32 *len, WCHAR *full_name,
+                                          void *p4, void *p5 )
+{
+    TRACE( "(%s, %p, %p, %p, %p)\n", debugstr_guid(product_id), len, full_name, p4, p5 );
+    if (!product_id || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI PackageIdFromProductId( const GUID *product_id, DWORD flags, UINT32 *size, BYTE *buf,
+                                    void *p5, void *p6 )
+{
+    TRACE( "(%s, %#lx, %p, %p, %p, %p)\n", debugstr_guid(product_id), flags, size, buf, p5, p6 );
+    if (!product_id || !size) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+HRESULT WINAPI PackageIsEffectiveSupportedUsersMultiple( const WCHAR *full_name, BOOL *multiple )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), multiple );
+    if (!full_name || !multiple) return E_INVALIDARG;
+    *multiple = FALSE;
+    return S_OK;
+}
+
+LONG WINAPI PackagePublisherAddUserIfNecessary( const WCHAR *full_name, PSID user_sid, DWORD flags )
+{
+    TRACE( "(%s, %p, %#lx)\n", debugstr_w(full_name), user_sid, flags );
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI PackageRelativeApplicationIdFromProductId( const GUID *product_id, UINT32 *len, WCHAR *app_id )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_guid(product_id), len, app_id );
+    if (!product_id || !len) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI PackageSidFromFamilyName( const WCHAR *family_name, PSID *sid )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(family_name), sid );
+    if (sid) *sid = NULL;
+    if (!family_name || !sid) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI PackageSidFromProductId( const GUID *product_id, PSID *sid )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(product_id), sid );
+    if (sid) *sid = NULL;
+    if (!product_id || !sid) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+HRESULT WINAPI ProductIdFromPackageFamilyName( const WCHAR *family_name, GUID *product_id )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(family_name), product_id );
+    if (!family_name || !product_id) return E_INVALIDARG;
+    memset( product_id, 0, sizeof(*product_id) );
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI PublisherFromPackageFullName( const WCHAR *full_name, UINT32 *len, WCHAR *publisher )
+{
+    TRACE( "(%s, %p, %p)\n", debugstr_w(full_name), len, publisher );
+    if (!full_name || !len) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+LONG WINAPI RefreshPackageInfo( DWORD flags )
+{
+    TRACE( "(%#lx)\n", flags );
+    return APPMODEL_ERROR_NO_PACKAGE;
+}
+
+void WINAPI ReleasePackagedDataForFile( void *data )
+{
+    TRACE( "(%p)\n", data );
+}
+
+HRESULT WINAPI RemoveExtensionProgIds( const WCHAR *aumid )
+{
+    TRACE( "(%s)\n", debugstr_w(aumid) );
+    if (!aumid) return E_INVALIDARG;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+LONG WINAPI RemovePackageStatus( const WCHAR *full_name )
+{
+    TRACE( "(%s)\n", debugstr_w(full_name) );
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI RemovePackageStatusForUser( PSID user_sid, const WCHAR *full_name )
+{
+    TRACE( "(%p, %s)\n", user_sid, debugstr_w(full_name) );
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+HRESULT WINAPI SaveAlternatePackageRootPath( const WCHAR *path )
+{
+    TRACE( "(%s)\n", debugstr_w(path) );
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SetExtensionProperty( const WCHAR *aumid, const WCHAR *category, const WCHAR *ext_id,
+                                     const WCHAR *prop_name, DWORD type, const void *value )
+{
+    TRACE( "(%s, %s, %s, %s, %lu, %p)\n", debugstr_w(aumid), debugstr_w(category),
+           debugstr_w(ext_id), debugstr_w(prop_name), type, value );
+    if (!category || !prop_name) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+LONG WINAPI SetIsDeveloperModeEnabled( BOOL enabled )
+{
+    TRACE( "(%u)\n", enabled );
+    return ERROR_ACCESS_DENIED;
+}
+
+LONG WINAPI SetIsSideloadingEnabled( BOOL enabled )
+{
+    TRACE( "(%u)\n", enabled );
+    return ERROR_ACCESS_DENIED;
+}
+
+LONG WINAPI SetProtocolProperty( const WCHAR *protocol, const WCHAR *prop_name, DWORD type,
+                                 const void *data, UINT32 size )
+{
+    TRACE( "(%s, %s, %lu, %p, %u)\n", debugstr_w(protocol), debugstr_w(prop_name), type, data, size );
+    if (!protocol || !prop_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+LONG WINAPI UpdatePackageStatus( const WCHAR *full_name, UINT32 status, UINT32 mask )
+{
+    TRACE( "(%s, %#x, %#x)\n", debugstr_w(full_name), status, mask );
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI UpdatePackageStatusForUser( PSID user_sid, const WCHAR *full_name, UINT32 status, UINT32 mask )
+{
+    TRACE( "(%p, %s, %#x, %#x)\n", user_sid, debugstr_w(full_name), status, mask );
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+LONG WINAPI UpdatePackageStatusForUserSid( PSID user_sid, const WCHAR *full_name, UINT32 status, UINT32 mask )
+{
+    TRACE( "(%p, %s, %#x, %#x)\n", user_sid, debugstr_w(full_name), status, mask );
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}

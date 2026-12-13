@@ -2640,3 +2640,11 @@ void init_console( void )
         }
     }
 }
+
+/***********************************************************************
+ *	BaseGetConsoleReference   (kernelbase.@)
+ */
+HANDLE WINAPI BaseGetConsoleReference( void )
+{
+    return NtCurrentTeb()->Peb->ProcessParameters->ConsoleHandle;
+}

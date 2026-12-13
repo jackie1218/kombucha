@@ -2245,3 +2245,305 @@ BOOL WINAPI SetProtectedPolicy( const GUID *policy_guid, ULONG_PTR policy_value,
     if (old_value) *old_value = 0;
     return TRUE;
 }
+
+/***********************************************************************
+ *           AppSilo / EDP / WDAG / ELAM / Attestation APIs
+ */
+BOOL WINAPI CreateAppSiloToken( HANDLE base_token, const void *silo_info, HANDLE *new_token )
+{
+    TRACE( "(%p, %p, %p)\n", base_token, silo_info, new_token );
+    if (new_token) *new_token = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI GetIsEdpEnabled( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+BOOL WINAPI GetIsWdagEnabled( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+NTSTATUS WINAPI SubscribeEdpEnabledStateChange( void *callback, void *context, void **subscription )
+{
+    TRACE( "(%p, %p, %p)\n", callback, context, subscription );
+    if (subscription) *subscription = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI UnsubscribeEdpEnabledStateChange( void *subscription )
+{
+    TRACE( "(%p)\n", subscription );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI SubscribeWdagEnabledStateChange( void *callback, void *context, void **subscription )
+{
+    TRACE( "(%p, %p, %p)\n", callback, context, subscription );
+    if (subscription) *subscription = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI UnsubscribeWdagEnabledStateChange( void *subscription )
+{
+    TRACE( "(%p)\n", subscription );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI GetRuntimeAttestationReport( void *p1, void *p2, void *p3, void *p4, void *p5, void *p6 )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p)\n", p1, p2, p3, p4, p5, p6 );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+BOOL WINAPI InstallELAMCertificateInfo( HANDLE elam_file )
+{
+    TRACE( "(%p)\n", elam_file );
+    if (!elam_file || elam_file == INVALID_HANDLE_VALUE)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           Directory Services (Ds*) Extension Stubs
+ */
+DWORD WINAPI DsBindWithSpnExW( LPCWSTR dc_name, LPCWSTR dns_domain, HANDLE auth_ident,
+                               LPCWSTR spn, DWORD flags, HANDLE *ds_handle )
+{
+    TRACE( "(%s, %s, %p, %s, %#lx, %p)\n", debugstr_w(dc_name), debugstr_w(dns_domain),
+           auth_ident, debugstr_w(spn), flags, ds_handle );
+    if (ds_handle) *ds_handle = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ERROR_PROC_NOT_FOUND;
+}
+
+DWORD WINAPI DsCrackNamesW( HANDLE ds_handle, DWORD flags, DWORD offered, DWORD desired,
+                            DWORD count, const WCHAR **names, void **result )
+{
+    TRACE( "(%p, %#lx, %lu, %lu, %lu, %p, %p)\n", ds_handle, flags, offered, desired, count, names, result );
+    if (result) *result = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ERROR_PROC_NOT_FOUND;
+}
+
+void WINAPI DsFreeDomainControllerInfoW( DWORD info_level, DWORD count, void *info )
+{
+    TRACE( "(%lu, %lu, %p)\n", info_level, count, info );
+}
+
+void WINAPI DsFreeNameResultW( void *result )
+{
+    TRACE( "(%p)\n", result );
+}
+
+void WINAPI DsFreeNgcKey( void *key )
+{
+    TRACE( "(%p)\n", key );
+}
+
+void WINAPI DsFreePasswordCredentials( HANDLE auth_ident )
+{
+    TRACE( "(%p)\n", auth_ident );
+}
+
+DWORD WINAPI DsGetDomainControllerInfoW( HANDLE ds_handle, LPCWSTR domain_name, DWORD info_level,
+                                         DWORD *count, void **info )
+{
+    TRACE( "(%p, %s, %lu, %p, %p)\n", ds_handle, debugstr_w(domain_name), info_level, count, info );
+    if (count) *count = 0;
+    if (info) *info = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ERROR_PROC_NOT_FOUND;
+}
+
+DWORD WINAPI DsMakePasswordCredentialsW( LPCWSTR user, LPCWSTR domain, LPCWSTR password, HANDLE *auth_ident )
+{
+    TRACE( "(%s, %s, %p, %p)\n", debugstr_w(user), debugstr_w(domain), password, auth_ident );
+    if (auth_ident) *auth_ident = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ERROR_PROC_NOT_FOUND;
+}
+
+DWORD WINAPI DsReadNgcKeyW( HANDLE ds_handle, LPCWSTR target, void **key, DWORD *key_len )
+{
+    TRACE( "(%p, %s, %p, %p)\n", ds_handle, debugstr_w(target), key, key_len );
+    if (key) *key = NULL;
+    if (key_len) *key_len = 0;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ERROR_PROC_NOT_FOUND;
+}
+
+DWORD WINAPI DsUnBindW( HANDLE *ds_handle )
+{
+    TRACE( "(%p)\n", ds_handle );
+    if (ds_handle) *ds_handle = NULL;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI DsWriteNgcKeyW( HANDLE ds_handle, LPCWSTR target, const void *key, DWORD key_len )
+{
+    TRACE( "(%p, %s, %p, %lu)\n", ds_handle, debugstr_w(target), key, key_len );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ERROR_PROC_NOT_FOUND;
+}
+
+/***********************************************************************
+ *           Group Policy (*Internal) Extension Stubs
+ */
+BOOL WINAPI AreThereVisibleLogoffScriptsInternal( BOOL *visible )
+{
+    TRACE( "(%p)\n", visible );
+    if (visible) *visible = FALSE;
+    return FALSE;
+}
+
+BOOL WINAPI AreThereVisibleShutdownScriptsInternal( BOOL *visible )
+{
+    TRACE( "(%p)\n", visible );
+    if (visible) *visible = FALSE;
+    return FALSE;
+}
+
+HANDLE WINAPI EnterCriticalPolicySectionInternal( BOOL machine )
+{
+    TRACE( "(%u)\n", machine );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return NULL;
+}
+
+DWORD WINAPI ForceSyncFgPolicyInternal( LPCWSTR user_sid )
+{
+    TRACE( "(%s)\n", debugstr_w(user_sid) );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+BOOL WINAPI FreeGPOListInternalA( void *gpo_list )
+{
+    TRACE( "(%p)\n", gpo_list );
+    return TRUE;
+}
+
+BOOL WINAPI FreeGPOListInternalW( void *gpo_list )
+{
+    TRACE( "(%p)\n", gpo_list );
+    return TRUE;
+}
+
+DWORD WINAPI GenerateGPNotificationInternal( BOOL machine, LPCWSTR domain, DWORD flags )
+{
+    TRACE( "(%u, %s, %#lx)\n", machine, debugstr_w(domain), flags );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetAppliedGPOListInternalA( DWORD flags, LPCSTR machine, PSID sid, GUID *ext_guid, void **gpo_list )
+{
+    TRACE( "(%#lx, %s, %p, %s, %p)\n", flags, debugstr_a(machine), sid, debugstr_guid(ext_guid), gpo_list );
+    if (gpo_list) *gpo_list = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetAppliedGPOListInternalW( DWORD flags, LPCWSTR machine, PSID sid, GUID *ext_guid, void **gpo_list )
+{
+    TRACE( "(%#lx, %s, %p, %s, %p)\n", flags, debugstr_w(machine), sid, debugstr_guid(ext_guid), gpo_list );
+    if (gpo_list) *gpo_list = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+BOOL WINAPI GetGPOListInternalA( HANDLE token, LPCSTR name, LPCSTR host, LPCSTR dc, DWORD flags, void **gpo_list )
+{
+    TRACE( "(%p, %s, %s, %s, %#lx, %p)\n", token, debugstr_a(name), debugstr_a(host), debugstr_a(dc), flags, gpo_list );
+    if (gpo_list) *gpo_list = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI GetGPOListInternalW( HANDLE token, LPCWSTR name, LPCWSTR host, LPCWSTR dc, DWORD flags, void **gpo_list )
+{
+    TRACE( "(%p, %s, %s, %s, %#lx, %p)\n", token, debugstr_w(name), debugstr_w(host), debugstr_w(dc), flags, gpo_list );
+    if (gpo_list) *gpo_list = NULL;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+DWORD WINAPI GetNextFgPolicyRefreshInfoInternal( LPCWSTR user_sid, void *info )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(user_sid), info );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetPreviousFgPolicyRefreshInfoInternal( LPCWSTR user_sid, void *info )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(user_sid), info );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI HasPolicyForegroundProcessingCompletedInternal( BOOL machine, HANDLE token, DWORD flags,
+                                                            BOOL *completed, void *reason )
+{
+    TRACE( "(%u, %p, %#lx, %p, %p)\n", machine, token, flags, completed, reason );
+    if (completed) *completed = TRUE;
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI IsSyncForegroundPolicyRefresh( BOOL machine, HANDLE token, DWORD flags )
+{
+    TRACE( "(%u, %p, %#lx)\n", machine, token, flags );
+    return FALSE;
+}
+
+BOOL WINAPI LeaveCriticalPolicySectionInternal( HANDLE section )
+{
+    TRACE( "(%p)\n", section );
+    return TRUE;
+}
+
+BOOL WINAPI RefreshPolicyExInternal( BOOL machine, DWORD options )
+{
+    TRACE( "(%u, %#lx)\n", machine, options );
+    return TRUE;
+}
+
+BOOL WINAPI RefreshPolicyInternal( BOOL machine )
+{
+    TRACE( "(%u)\n", machine );
+    return TRUE;
+}
+
+BOOL WINAPI RegisterGPNotificationInternal( HANDLE event, BOOL machine )
+{
+    TRACE( "(%p, %u)\n", event, machine );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI RsopLoggingEnabledInternal( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+BOOL WINAPI UnregisterGPNotificationInternal( HANDLE event )
+{
+    TRACE( "(%p)\n", event );
+    return TRUE;
+}
+
+DWORD WINAPI WaitForMachinePolicyForegroundProcessingInternal( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI WaitForUserPolicyForegroundProcessingInternal( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}

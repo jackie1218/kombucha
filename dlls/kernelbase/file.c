@@ -5853,3 +5853,103 @@ HRESULT WINAPI PopIoRingCompletion( HIORING ring, IORING_CQE *cqe )
     ring->cq_count--;
     return S_OK;
 }
+
+/***********************************************************************
+ *           BasepCopyFileCallback   (kernelbase.@)
+ */
+DWORD WINAPI BasepCopyFileCallback( void *p1, void *p2 )
+{
+    TRACE( "(%p, %p)\n", p1, p2 );
+    return PROGRESS_CONTINUE;
+}
+
+/***********************************************************************
+ *           BasepCopyFileExW   (kernelbase.@)
+ */
+BOOL WINAPI BasepCopyFileExW( LPCWSTR src, LPCWSTR dst, LPPROGRESS_ROUTINE progress, LPVOID data,
+                              LPBOOL cancel, DWORD copy_flags, DWORD priv_flags, HANDLE *src_handle,
+                              HANDLE *dst_handle, void *p10, void *p11, void *p12,
+                              void *p13, void *p14, void *p15, void *p16 )
+{
+    TRACE( "(%s, %s, %p, %p, %p, %#lx, %#lx)\n", debugstr_w(src), debugstr_w(dst),
+           progress, data, cancel, copy_flags, priv_flags );
+    return CopyFileExW( src, dst, progress, data, cancel, copy_flags );
+}
+
+/***********************************************************************
+ *           BasepNotifyTrackingService   (kernelbase.@)
+ */
+NTSTATUS WINAPI BasepNotifyTrackingService( HANDLE *src_handle, OBJECT_ATTRIBUTES *obj_attr,
+                                            HANDLE dst_handle, UNICODE_STRING *dst_name )
+{
+    TRACE( "(%p, %p, %p, %p)\n", src_handle, obj_attr, dst_handle, dst_name );
+    return STATUS_SUCCESS;
+}
+
+/***********************************************************************
+ *           CheckAllowDecryptedRemoteDestinationPolicy   (kernelbase.@)
+ */
+BOOL WINAPI CheckAllowDecryptedRemoteDestinationPolicy( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           GetDeveloperDriveEnablementState   (kernelbase.@)
+ */
+DWORD WINAPI GetDeveloperDriveEnablementState( void )
+{
+    TRACE( "()\n" );
+    return 0;
+}
+
+/***********************************************************************
+ *           GetPersistedFileLocationW   (kernelbase.@)
+ */
+DWORD WINAPI GetPersistedFileLocationW( LPCWSTR state_id, LPCWSTR default_location,
+                                        LPWSTR out_buf, DWORD buf_size, LPDWORD required_size )
+{
+    DWORD needed;
+
+    TRACE( "(%s, %s, %p, %lu, %p)\n", debugstr_w(state_id), debugstr_w(default_location),
+           out_buf, buf_size, required_size );
+    if (!state_id || !default_location) return ERROR_INVALID_PARAMETER;
+    needed = (lstrlenW( default_location ) + 1) * sizeof(WCHAR);
+    if (required_size) *required_size = needed;
+    if (!out_buf || buf_size < needed) return ERROR_MORE_DATA;
+    memcpy( out_buf, default_location, needed );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           NamedPipeEventEnum   (kernelbase.@)
+ */
+BOOL WINAPI NamedPipeEventEnum( HANDLE pipe, HANDLE event, DWORD *events )
+{
+    TRACE( "(%p, %p, %p)\n", pipe, event, events );
+    if (events) *events = 0;
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           NamedPipeEventSelect   (kernelbase.@)
+ */
+BOOL WINAPI NamedPipeEventSelect( HANDLE pipe, HANDLE event, DWORD events )
+{
+    TRACE( "(%p, %p, %#lx)\n", pipe, event, events );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           ReplaceFileExInternal   (kernelbase.@)
+ */
+BOOL WINAPI ReplaceFileExInternal( LPCWSTR replaced, LPCWSTR replacement, LPCWSTR backup,
+                                   DWORD flags, LPVOID exclude, LPVOID reserved, void *p7, void *p8 )
+{
+    TRACE( "(%s, %s, %s, %#lx, %p, %p, %p, %p)\n", debugstr_w(replaced), debugstr_w(replacement),
+           debugstr_w(backup), flags, exclude, reserved, p7, p8 );
+    return ReplaceFileW( replaced, replacement, backup, flags, exclude, reserved );
+}
