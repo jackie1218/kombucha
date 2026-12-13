@@ -1947,3 +1947,276 @@ DWORD WINAPI PssCaptureSnapshot( HANDLE hprocess, PSS_CAPTURE_FLAGS flags, DWORD
     FIXME( "(%p %u %lu %p)\n", hprocess , flags, ctx_flags, handle );
     return ERROR_NOT_FOUND;
 }
+
+typedef HANDLE HPSSWALK;
+typedef DWORD PSS_WALK_INFORMATION_CLASS;
+typedef struct _PSS_ALLOCATOR_LOCAL
+{
+    void *Context;
+    void *(WINAPI *AllocRoutine)(void *Context, DWORD Size);
+    void (WINAPI *FreeRoutine)(void *Context, void *Address);
+} PSS_ALLOCATOR_LOCAL;
+
+struct pss_walk_marker
+{
+    DWORD magic;
+    ULONG_PTR position;
+    void *allocator_ctx;
+    void *(WINAPI *alloc_fn)(void *, DWORD);
+    void (WINAPI *free_fn)(void *, void *);
+};
+
+#define PSS_WALK_MARKER_MAGIC 0x4d575350 /* 'PSWM' */
+
+static void *WINAPI pss_default_alloc( void *ctx, DWORD size )
+{
+    return RtlAllocateHeap( GetProcessHeap(), 0, size );
+}
+
+static void WINAPI pss_default_free( void *ctx, void *ptr )
+{
+    RtlFreeHeap( GetProcessHeap(), 0, ptr );
+}
+
+/***********************************************************************
+ *           PssDuplicateSnapshot   (kernelbase.@)
+ */
+DWORD WINAPI PssDuplicateSnapshot( HANDLE src_process, HPSS snapshot, HANDLE dst_process,
+                                   HPSS *dst_snapshot, DWORD flags )
+{
+    TRACE( "(%p, %p, %p, %p, 0x%08lx)\n", src_process, snapshot, dst_process, dst_snapshot, flags );
+    if (!dst_snapshot) return ERROR_INVALID_PARAMETER;
+    *dst_snapshot = NULL;
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *           PssWalkMarkerCreate   (kernelbase.@)
+ */
+DWORD WINAPI PssWalkMarkerCreate( const PSS_ALLOCATOR_LOCAL *allocator, HPSSWALK *walk_marker )
+{
+    struct pss_walk_marker *m;
+    void *(WINAPI *alloc_fn)(void *, DWORD) = pss_default_alloc;
+    void (WINAPI *free_fn)(void *, void *) = pss_default_free;
+    void *ctx = NULL;
+
+    TRACE( "(%p, %p)\n", allocator, walk_marker );
+
+    if (!walk_marker) return ERROR_INVALID_PARAMETER;
+    *walk_marker = NULL;
+    if (allocator)
+    {
+        if (!allocator->AllocRoutine || !allocator->FreeRoutine)
+            return ERROR_INVALID_PARAMETER;
+        ctx = allocator->Context;
+        alloc_fn = allocator->AllocRoutine;
+        free_fn = allocator->FreeRoutine;
+    }
+
+    if (!(m = alloc_fn( ctx, sizeof(*m) )))
+        return ERROR_NOT_ENOUGH_MEMORY;
+
+    m->magic = PSS_WALK_MARKER_MAGIC;
+    m->position = 0;
+    m->allocator_ctx = ctx;
+    m->alloc_fn = alloc_fn;
+    m->free_fn = free_fn;
+    *walk_marker = (HPSSWALK)m;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PssWalkMarkerFree   (kernelbase.@)
+ */
+DWORD WINAPI PssWalkMarkerFree( HPSSWALK walk_marker )
+{
+    struct pss_walk_marker *m = (struct pss_walk_marker *)walk_marker;
+
+    TRACE( "(%p)\n", walk_marker );
+
+    if (!m || m->magic != PSS_WALK_MARKER_MAGIC) return ERROR_INVALID_HANDLE;
+    m->magic = 0;
+    m->free_fn( m->allocator_ctx, m );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PssWalkMarkerGetPosition   (kernelbase.@)
+ */
+DWORD WINAPI PssWalkMarkerGetPosition( HPSSWALK walk_marker, ULONG_PTR *position )
+{
+    struct pss_walk_marker *m = (struct pss_walk_marker *)walk_marker;
+
+    TRACE( "(%p, %p)\n", walk_marker, position );
+
+    if (!m || m->magic != PSS_WALK_MARKER_MAGIC) return ERROR_INVALID_HANDLE;
+    if (!position) return ERROR_INVALID_PARAMETER;
+    *position = m->position;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PssWalkMarkerSetPosition   (kernelbase.@)
+ */
+DWORD WINAPI PssWalkMarkerSetPosition( HPSSWALK walk_marker, ULONG_PTR position )
+{
+    struct pss_walk_marker *m = (struct pss_walk_marker *)walk_marker;
+
+    TRACE( "(%p, %Ix)\n", walk_marker, position );
+
+    if (!m || m->magic != PSS_WALK_MARKER_MAGIC) return ERROR_INVALID_HANDLE;
+    m->position = position;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PssWalkMarkerSeekToBeginning   (kernelbase.@)
+ */
+DWORD WINAPI PssWalkMarkerSeekToBeginning( HPSSWALK walk_marker )
+{
+    struct pss_walk_marker *m = (struct pss_walk_marker *)walk_marker;
+
+    TRACE( "(%p)\n", walk_marker );
+
+    if (!m || m->magic != PSS_WALK_MARKER_MAGIC) return ERROR_INVALID_HANDLE;
+    m->position = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *           PssWalkSnapshot   (kernelbase.@)
+ */
+DWORD WINAPI PssWalkSnapshot( HPSS snapshot, PSS_WALK_INFORMATION_CLASS info_class,
+                              HPSSWALK walk_marker, void *buffer, DWORD buffer_len )
+{
+    TRACE( "(%p, %u, %p, %p, %lu)\n", snapshot, info_class, walk_marker, buffer, buffer_len );
+    if (!snapshot || !walk_marker) return ERROR_INVALID_HANDLE;
+    return ERROR_NO_MORE_ITEMS;
+}
+
+/***********************************************************************
+ *           IsProcessCritical   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH IsProcessCritical( HANDLE process, PBOOL critical )
+{
+    ULONG val = 0;
+    NTSTATUS status;
+
+    TRACE( "(%p, %p)\n", process, critical );
+
+    if (!critical)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    status = NtQueryInformationProcess( process, ProcessBreakOnTermination, &val, sizeof(val), NULL );
+    if (!set_ntstatus( status )) return FALSE;
+    *critical = (val != 0);
+    return TRUE;
+}
+
+/***********************************************************************
+ *           IsWow64GuestMachineSupported   (kernelbase.@)
+ */
+HRESULT WINAPI DECLSPEC_HOTPATCH IsWow64GuestMachineSupported( USHORT machine, BOOL *supported )
+{
+    TRACE( "(0x%04x, %p)\n", machine, supported );
+
+    if (!supported) return E_INVALIDARG;
+    *supported = (machine == IMAGE_FILE_MACHINE_I386) && (is_win64 || is_wow64);
+    return S_OK;
+}
+
+/***********************************************************************
+ *           GetProcessWorkingSetSize   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH GetProcessWorkingSetSize( HANDLE process, PSIZE_T min_size, PSIZE_T max_size )
+{
+    DWORD flags;
+    return GetProcessWorkingSetSizeEx( process, min_size, max_size, &flags );
+}
+
+/***********************************************************************
+ *           SetProcessWorkingSetSize   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH SetProcessWorkingSetSize( HANDLE process, SIZE_T min_size, SIZE_T max_size )
+{
+    return SetProcessWorkingSetSizeEx( process, min_size, max_size, 0 );
+}
+
+/***********************************************************************
+ *           TerminateProcessOnMemoryExhaustion   (kernelbase.@)
+ */
+void WINAPI TerminateProcessOnMemoryExhaustion( SIZE_T failed_alloc_size )
+{
+    TRACE( "(%Iu)\n", failed_alloc_size );
+    NtTerminateProcess( GetCurrentProcess(), STATUS_COMMITMENT_LIMIT );
+}
+
+/***********************************************************************
+ *           IsUserCetAvailableInEnvironment   (kernelbase.@)
+ */
+BOOL WINAPI IsUserCetAvailableInEnvironment( DWORD env )
+{
+    TRACE( "(%lu)\n", env );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           SetProcessValidCallTargets   (kernelbase.@)
+ */
+BOOL WINAPI SetProcessValidCallTargets( HANDLE process, PVOID base, SIZE_T size,
+                                        ULONG count, void *offsets )
+{
+    TRACE( "(%p, %p, %Iu, %lu, %p)\n", process, base, size, count, offsets );
+    if (!process || !base || !size || (count && !offsets))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetProcessValidCallTargetsForMappedView   (kernelbase.@)
+ */
+BOOL WINAPI SetProcessValidCallTargetsForMappedView( HANDLE process, PVOID base, SIZE_T size,
+                                                     ULONG count, void *offsets,
+                                                     HANDLE section, ULONGLONG file_offset )
+{
+    TRACE( "(%p, %p, %Iu, %lu, %p, %p, %I64u)\n", process, base, size, count, offsets, section, file_offset );
+    if (!process || !base || !size || (count && !offsets))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetProcessDynamicEHContinuationTargets   (kernelbase.@)
+ */
+BOOL WINAPI SetProcessDynamicEHContinuationTargets( HANDLE process, USHORT count, void *targets )
+{
+    TRACE( "(%p, %u, %p)\n", process, count, targets );
+    if (!process || (count && !targets))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetProcessDynamicEnforcedCetCompatibleRanges   (kernelbase.@)
+ */
+BOOL WINAPI SetProcessDynamicEnforcedCetCompatibleRanges( HANDLE process, USHORT count, void *ranges )
+{
+    TRACE( "(%p, %u, %p)\n", process, count, ranges );
+    if (!process || (count && !ranges))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}

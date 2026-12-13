@@ -186,7 +186,7 @@
 @ stdcall CreateDirectoryExW(wstr wstr ptr)
 @ stdcall CreateDirectoryFromAppW(wstr ptr)
 @ stdcall CreateDirectoryW(wstr ptr)
-# @ stub CreateEnclave
+@ stdcall CreateEnclave(long ptr long long long ptr long ptr)
 @ stdcall CreateEventA(ptr long long str)
 @ stdcall CreateEventExA(ptr str long long)
 @ stdcall CreateEventExW(ptr wstr long long)
@@ -601,7 +601,7 @@
 @ stdcall GetMachineTypeAttributes(long ptr)
 @ stdcall GetMappedFileNameA(long ptr ptr long)
 @ stdcall GetMappedFileNameW(long ptr ptr long)
-# @ stub GetMemoryErrorHandlingCapabilities
+@ stdcall GetMemoryErrorHandlingCapabilities(ptr)
 @ stdcall GetModuleBaseNameA(long long ptr long)
 @ stdcall GetModuleBaseNameW(long long ptr long)
 @ stdcall GetModuleFileNameA(long ptr long)
@@ -671,7 +671,7 @@
 @ stdcall GetPrivateObjectSecurity(ptr long ptr long ptr)
 @ stdcall GetProcAddress(long str)
 # @ stub GetProcAddressForCaller
-# @ stub GetProcessDefaultCpuSets
+@ stdcall GetProcessDefaultCpuSets(long ptr long ptr)
 @ stdcall GetProcessGroupAffinity(long ptr ptr)
 @ stdcall GetProcessHandleCount(long ptr)
 @ stdcall -norelay GetProcessHeap() kernelbase_GetProcessHeap
@@ -689,7 +689,7 @@
 @ stdcall GetProcessTimes(long ptr ptr ptr ptr)
 @ stdcall GetProcessVersion(long)
 @ stdcall GetProcessWorkingSetSizeEx(long ptr ptr ptr)
-# @ stub GetProcessorSystemCycleTime
+@ stdcall GetProcessorSystemCycleTime(long ptr ptr)
 @ stdcall GetProductInfo(long long long long ptr)
 @ stdcall GetPtrCalData(long ptr ptr long)
 @ stdcall GetPtrCalDataArray(long ptr long)
@@ -770,12 +770,12 @@
 @ stdcall GetThreadIOPendingFlag(long ptr)
 @ stdcall GetThreadId(ptr)
 @ stdcall GetThreadIdealProcessorEx(long ptr)
-# @ stub GetThreadInformation
+@ stdcall GetThreadInformation(long long ptr long)
 @ stdcall GetThreadLocale()
 @ stdcall GetThreadPreferredUILanguages(long ptr ptr ptr)
 @ stdcall GetThreadPriority(long)
 @ stdcall GetThreadPriorityBoost(long ptr)
-# @ stub GetThreadSelectedCpuSets
+@ stdcall GetThreadSelectedCpuSets(long ptr long ptr)
 @ stdcall GetThreadTimes(long ptr ptr ptr ptr)
 @ stdcall GetThreadUILanguage()
 @ stdcall GetTickCount()
@@ -858,7 +858,7 @@
 @ stdcall InitializeCriticalSection(ptr) ntdll.RtlInitializeCriticalSection
 @ stdcall InitializeCriticalSectionAndSpinCount(ptr long)
 @ stdcall InitializeCriticalSectionEx(ptr long long)
-# @ stub InitializeEnclave
+@ stdcall InitializeEnclave(long ptr ptr long ptr)
 @ stdcall InitializeProcThreadAttributeList(ptr long long ptr)
 @ stdcall InitializeProcessForWsWatch(long)
 @ stdcall InitializeSListHead(ptr) ntdll.RtlInitializeSListHead
@@ -919,7 +919,7 @@
 @ stdcall IsInternetESCEnabled()
 @ stdcall IsNLSDefinedString(long long ptr wstr long)
 @ stdcall IsNormalizedString(long wstr long)
-# @ stub IsProcessCritical
+@ stdcall IsProcessCritical(long ptr)
 @ stdcall IsProcessInJob(long long ptr)
 @ stdcall IsProcessorFeaturePresent(long)
 # @ stub IsSideloadingEnabled
@@ -977,7 +977,7 @@
 @ stdcall LeaveCriticalSection(ptr) ntdll.RtlLeaveCriticalSection
 @ stdcall LeaveCriticalSectionWhenCallbackReturns(ptr ptr) ntdll.TpCallbackLeaveCriticalSectionOnCompletion
 @ stdcall LoadAppInitDlls()
-# @ stub LoadEnclaveData
+@ stdcall LoadEnclaveData(long ptr ptr long long ptr long ptr ptr)
 @ stdcall LoadLibraryA(str)
 @ stdcall LoadLibraryExA( str long long)
 @ stdcall LoadLibraryExW(wstr long long)
@@ -1237,15 +1237,15 @@
 # @ stub PsmIsDynamicKey
 # @ stub PsmIsValidKey
 @ stdcall PssCaptureSnapshot(ptr long long ptr)
-# @ stub PssDuplicateSnapshot
+@ stdcall PssDuplicateSnapshot(long ptr long ptr long)
 @ stdcall PssFreeSnapshot(ptr ptr)
 @ stdcall PssQuerySnapshot(ptr long ptr long)
-# @ stub PssWalkMarkerCreate
-# @ stub PssWalkMarkerFree
-# @ stub PssWalkMarkerGetPosition
-# @ stub PssWalkMarkerSeekToBeginning
-# @ stub PssWalkMarkerSetPosition
-# @ stub PssWalkSnapshot
+@ stdcall PssWalkMarkerCreate(ptr ptr)
+@ stdcall PssWalkMarkerFree(ptr)
+@ stdcall PssWalkMarkerGetPosition(ptr ptr)
+@ stdcall PssWalkMarkerSeekToBeginning(ptr)
+@ stdcall PssWalkMarkerSetPosition(ptr long)
+@ stdcall PssWalkSnapshot(ptr long ptr ptr long)
 # @ stub PublishStateChangeNotification
 @ stdcall PulseEvent(long)
 @ stdcall PurgeComm(long long)
@@ -1377,7 +1377,7 @@
 @ stdcall RegSetValueExW(long wstr long long ptr long)
 @ stdcall RegUnLoadKeyA(long str)
 @ stdcall RegUnLoadKeyW(long wstr)
-# @ stub RegisterBadMemoryNotification
+@ stdcall RegisterBadMemoryNotification(ptr)
 # @ stub RegisterGPNotificationInternal
 # @ stub RegisterStateChangeNotification
 # @ stub RegisterStateLock
@@ -1531,7 +1531,7 @@
 @ stdcall SetProcessPreferredUILanguages(long ptr ptr)
 @ stdcall SetProcessPriorityBoost(long long)
 @ stdcall SetProcessShutdownParameters(long long)
-# @ stub SetProcessValidCallTargets
+@ stdcall SetProcessValidCallTargets(long ptr long long ptr)
 @ stdcall SetProcessWorkingSetSizeEx(long long long long)
 # @ stub SetProtectedPolicy
 # @ stub SetRoamingLastObservedChangeTime
@@ -1666,7 +1666,7 @@
 @ stdcall SystemTimeToTzSpecificLocalTime(ptr ptr ptr)
 @ stdcall SystemTimeToTzSpecificLocalTimeEx(ptr ptr ptr)
 @ stdcall TerminateProcess(long long)
-# @ stub TerminateProcessOnMemoryExhaustion
+@ stdcall TerminateProcessOnMemoryExhaustion(long)
 @ stdcall TerminateThread(long long)
 @ stdcall TlsAlloc()
 @ stdcall TlsFree(long)
@@ -1689,7 +1689,7 @@
 @ stdcall UnmapViewOfFile(ptr)
 @ stdcall UnmapViewOfFile2(long ptr long)
 @ stdcall UnmapViewOfFileEx(ptr long)
-# @ stub UnregisterBadMemoryNotification
+@ stdcall UnregisterBadMemoryNotification(ptr)
 # @ stub UnregisterGPNotificationInternal
 # @ stub UnregisterStateChangeNotification
 # @ stub UnregisterStateLock
@@ -1794,8 +1794,8 @@
 @ stdcall Wow64GetThreadContext(long ptr)
 @ stdcall Wow64RevertWow64FsRedirection(ptr)
 @ stdcall Wow64SetThreadContext(long ptr)
-# @ stub Wow64SetThreadDefaultGuestMachine
-# @ stub Wow64SuspendThread
+@ stdcall Wow64SetThreadDefaultGuestMachine(long)
+@ stdcall Wow64SuspendThread(long)
 # @ stub -arch=i386 Wow64Transition
 @ stdcall WriteConsoleA(long ptr long ptr ptr)
 @ stdcall WriteConsoleInputA(long ptr long ptr)
@@ -1850,3 +1850,40 @@
 @ stdcall lstrlenW(wstr) KERNELBASE_lstrlenW
 # @ stub time
 # @ stub wprintf
+@ stdcall AllocateUserPhysicalPages2(long ptr ptr ptr long)
+@ stdcall CallEnclave(ptr ptr long ptr)
+@ stdcall DeleteEnclave(ptr)
+@ stdcall EnableProcessOptionalXStateFeatures(int64)
+@ stdcall FlsGetValue2(long)
+@ stdcall GetMemoryNumaClosestInitiatorNode(long ptr)
+@ stdcall GetMemoryNumaPerformanceInformation(long long ptr)
+@ stdcall GetNumaNodeProcessorMask2(long ptr long ptr)
+@ stdcall GetProcessDefaultCpuSetMasks(long ptr long ptr)
+@ stdcall GetProcessWorkingSetSize(long ptr ptr)
+@ stdcall -ret64 GetThreadEnabledXStateFeatures()
+@ stdcall GetThreadSelectedCpuSetMasks(long ptr long ptr)
+@ stdcall GlobalFlags(long)
+@ stdcall GlobalHandle(ptr)
+@ stdcall GlobalLock(long)
+@ stdcall GlobalReAlloc(long long long)
+@ stdcall GlobalSize(long)
+@ stdcall GlobalUnlock(long)
+@ stdcall IsUserCetAvailableInEnvironment(long)
+@ stdcall IsWow64GuestMachineSupported(long ptr)
+@ stdcall LoadEnclaveImageA(ptr str)
+@ stdcall LoadEnclaveImageW(ptr wstr)
+@ stdcall LocalFlags(long)
+@ stdcall LocalSize(long)
+@ stdcall MapViewOfFile3FromApp(long long ptr int64 long long long ptr long)
+@ stdcall MapViewOfFileNuma2(long long int64 ptr long long long long)
+@ stdcall OpenDedicatedMemoryPartition(long int64 long long)
+@ stdcall QueryPartitionInformation(long long ptr long)
+@ stdcall SetProcessDefaultCpuSetMasks(long ptr long)
+@ stdcall SetProcessDynamicEHContinuationTargets(long long ptr)
+@ stdcall SetProcessDynamicEnforcedCetCompatibleRanges(long long ptr)
+@ stdcall SetProcessValidCallTargetsForMappedView(long ptr long long ptr long int64)
+@ stdcall SetProcessWorkingSetSize(long long long)
+@ stdcall SetThreadSelectedCpuSetMasks(long ptr long)
+@ stdcall TerminateEnclave(ptr long)
+@ stdcall TlsGetValue2(long)
+@ stdcall VirtualUnlockEx(long ptr long)
