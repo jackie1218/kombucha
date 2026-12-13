@@ -1,266 +1,283 @@
-@ stub ASN1BERDecBitString2
-@ stub ASN1BERDecBitString
-@ stub ASN1BERDecBool
-@ stub ASN1BERDecChar16String
-@ stub ASN1BERDecChar32String
-@ stub ASN1BERDecCharString
-@ stub ASN1BERDecCheck
-@ stub ASN1BERDecDouble
-@ stub ASN1BERDecEndOfContents
-@ stub ASN1BERDecEoid
-@ stub ASN1BERDecExplicitTag
-@ stub ASN1BERDecFlush
-@ stub ASN1BERDecGeneralizedTime
-@ stub ASN1BERDecLength
-@ stub ASN1BERDecMultibyteString
-@ stub ASN1BERDecNotEndOfContents
-@ stub ASN1BERDecNull
-@ stub ASN1BERDecObjectIdentifier2
-@ stub ASN1BERDecObjectIdentifier
-@ stub ASN1BERDecOctetString2
-@ stub ASN1BERDecOctetString
-@ stub ASN1BERDecOpenType2
-@ stub ASN1BERDecOpenType
-@ stub ASN1BERDecPeekTag
-@ stub ASN1BERDecS16Val
-@ stub ASN1BERDecS32Val
-@ stub ASN1BERDecS8Val
-@ stub ASN1BERDecSXVal
-@ stub ASN1BERDecSkip
-@ stub ASN1BERDecTag
-@ stub ASN1BERDecU16Val
-@ stub ASN1BERDecU32Val
-@ stub ASN1BERDecU8Val
-@ stub ASN1BERDecUTCTime
-@ stub ASN1BERDecUTF8String
-@ stub ASN1BERDecZeroChar16String
-@ stub ASN1BERDecZeroChar32String
-@ stub ASN1BERDecZeroCharString
-@ stub ASN1BERDecZeroMultibyteString
-@ stub ASN1BERDotVal2Eoid
-@ stub ASN1BEREncBitString
-@ stub ASN1BEREncBool
-@ stub ASN1BEREncChar16String
-@ stub ASN1BEREncChar32String
-@ stub ASN1BEREncCharString
-@ stub ASN1BEREncCheck
-@ stub ASN1BEREncDouble
-@ stub ASN1BEREncEndOfContents
-@ stub ASN1BEREncEoid
-@ stub ASN1BEREncExplicitTag
-@ stub ASN1BEREncFlush
-@ stub ASN1BEREncGeneralizedTime
-@ stub ASN1BEREncLength
-@ stub ASN1BEREncMultibyteString
-@ stub ASN1BEREncNull
-@ stub ASN1BEREncObjectIdentifier2
-@ stub ASN1BEREncObjectIdentifier
-@ stub ASN1BEREncOctetString
-@ stub ASN1BEREncOpenType
-@ stub ASN1BEREncRemoveZeroBits
-@ stub ASN1BEREncS32
-@ stub ASN1BEREncSX
-@ stub ASN1BEREncTag
-@ stub ASN1BEREncU32
-@ stub ASN1BEREncUTCTime
-@ stub ASN1BEREncUTF8String
-@ stub ASN1BEREncZeroMultibyteString
-@ stub ASN1BEREoid2DotVal
-@ stub ASN1BEREoid_free
-@ stub ASN1CEREncBeginBlk
-@ stub ASN1CEREncBitString
-@ stub ASN1CEREncChar16String
-@ stub ASN1CEREncChar32String
-@ stub ASN1CEREncCharString
-@ stub ASN1CEREncEndBlk
-@ stub ASN1CEREncFlushBlkElement
-@ stub ASN1CEREncGeneralizedTime
-@ stub ASN1CEREncMultibyteString
-@ stub ASN1CEREncNewBlkElement
-@ stub ASN1CEREncOctetString
-@ stub ASN1CEREncUTCTime
-@ stub ASN1CEREncZeroMultibyteString
-@ stub ASN1DecAbort
-@ stub ASN1DecAlloc
-@ stub ASN1DecDone
-@ stub ASN1DecRealloc
-@ stub ASN1DecSetError
-@ stub ASN1EncAbort
-@ stub ASN1EncDone
-@ stub ASN1EncSetError
-@ stub ASN1Free
-@ stub ASN1PERDecAlignment
-@ stub ASN1PERDecBit
-@ stub ASN1PERDecBits
-@ stub ASN1PERDecBoolean
-@ stub ASN1PERDecChar16String
-@ stub ASN1PERDecChar32String
-@ stub ASN1PERDecCharString
-@ stub ASN1PERDecCharStringNoAlloc
-@ stub ASN1PERDecComplexChoice
-@ stub ASN1PERDecDouble
-@ stub ASN1PERDecExtension
-@ stub ASN1PERDecFlush
-@ stub ASN1PERDecFragmented
-@ stub ASN1PERDecFragmentedChar16String
-@ stub ASN1PERDecFragmentedChar32String
-@ stub ASN1PERDecFragmentedCharString
-@ stub ASN1PERDecFragmentedExtension
-@ stub ASN1PERDecFragmentedIntx
-@ stub ASN1PERDecFragmentedLength
-@ stub ASN1PERDecFragmentedTableChar16String
-@ stub ASN1PERDecFragmentedTableChar32String
-@ stub ASN1PERDecFragmentedTableCharString
-@ stub ASN1PERDecFragmentedUIntx
-@ stub ASN1PERDecFragmentedZeroChar16String
-@ stub ASN1PERDecFragmentedZeroChar32String
-@ stub ASN1PERDecFragmentedZeroCharString
-@ stub ASN1PERDecFragmentedZeroTableChar16String
-@ stub ASN1PERDecFragmentedZeroTableChar32String
-@ stub ASN1PERDecFragmentedZeroTableCharString
-@ stub ASN1PERDecGeneralizedTime
-@ stub ASN1PERDecInteger
-@ stub ASN1PERDecMultibyteString
-@ stub ASN1PERDecN16Val
-@ stub ASN1PERDecN32Val
-@ stub ASN1PERDecN8Val
-@ stub ASN1PERDecNormallySmallExtension
-@ stub ASN1PERDecObjectIdentifier2
-@ stub ASN1PERDecObjectIdentifier
-@ stub ASN1PERDecOctetString_FixedSize
-@ stub ASN1PERDecOctetString_FixedSizeEx
-@ stub ASN1PERDecOctetString_NoSize
-@ stub ASN1PERDecOctetString_VarSize
-@ stub ASN1PERDecOctetString_VarSizeEx
-@ stub ASN1PERDecS16Val
-@ stub ASN1PERDecS32Val
-@ stub ASN1PERDecS8Val
-@ stub ASN1PERDecSXVal
-@ stub ASN1PERDecSeqOf_NoSize
-@ stub ASN1PERDecSeqOf_VarSize
-@ stub ASN1PERDecSimpleChoice
-@ stub ASN1PERDecSimpleChoiceEx
-@ stub ASN1PERDecSkipBits
-@ stub ASN1PERDecSkipFragmented
-@ stub ASN1PERDecSkipNormallySmall
-@ stub ASN1PERDecSkipNormallySmallExtension
-@ stub ASN1PERDecSkipNormallySmallExtensionFragmented
-@ stub ASN1PERDecTableChar16String
-@ stub ASN1PERDecTableChar32String
-@ stub ASN1PERDecTableCharString
-@ stub ASN1PERDecTableCharStringNoAlloc
-@ stub ASN1PERDecU16Val
-@ stub ASN1PERDecU32Val
-@ stub ASN1PERDecU8Val
-@ stub ASN1PERDecUTCTime
-@ stub ASN1PERDecUXVal
-@ stub ASN1PERDecUnsignedInteger
-@ stub ASN1PERDecUnsignedShort
-@ stub ASN1PERDecZeroChar16String
-@ stub ASN1PERDecZeroChar32String
-@ stub ASN1PERDecZeroCharString
-@ stub ASN1PERDecZeroCharStringNoAlloc
-@ stub ASN1PERDecZeroTableChar16String
-@ stub ASN1PERDecZeroTableChar32String
-@ stub ASN1PERDecZeroTableCharString
-@ stub ASN1PERDecZeroTableCharStringNoAlloc
-@ stub ASN1PEREncAlignment
-@ stub ASN1PEREncBit
-@ stub ASN1PEREncBitIntx
-@ stub ASN1PEREncBitVal
-@ stub ASN1PEREncBits
-@ stub ASN1PEREncBoolean
-@ stub ASN1PEREncChar16String
-@ stub ASN1PEREncChar32String
-@ stub ASN1PEREncCharString
-@ stub ASN1PEREncCheckExtensions
-@ stub ASN1PEREncComplexChoice
-@ stub ASN1PEREncDouble
-@ stub ASN1PEREncExtensionBitClear
-@ stub ASN1PEREncExtensionBitSet
-@ stub ASN1PEREncFlush
-@ stub ASN1PEREncFlushFragmentedToParent
-@ stub ASN1PEREncFragmented
-@ stub ASN1PEREncFragmentedChar16String
-@ stub ASN1PEREncFragmentedChar32String
-@ stub ASN1PEREncFragmentedCharString
-@ stub ASN1PEREncFragmentedIntx
-@ stub ASN1PEREncFragmentedLength
-@ stub ASN1PEREncFragmentedTableChar16String
-@ stub ASN1PEREncFragmentedTableChar32String
-@ stub ASN1PEREncFragmentedTableCharString
-@ stub ASN1PEREncFragmentedUIntx
-@ stub ASN1PEREncGeneralizedTime
-@ stub ASN1PEREncInteger
-@ stub ASN1PEREncMultibyteString
-@ stub ASN1PEREncNormallySmall
-@ stub ASN1PEREncNormallySmallBits
-@ stub ASN1PEREncObjectIdentifier2
-@ stub ASN1PEREncObjectIdentifier
-@ stub ASN1PEREncOctetString_FixedSize
-@ stub ASN1PEREncOctetString_FixedSizeEx
-@ stub ASN1PEREncOctetString_NoSize
-@ stub ASN1PEREncOctetString_VarSize
-@ stub ASN1PEREncOctetString_VarSizeEx
-@ stub ASN1PEREncOctets
-@ stub ASN1PEREncRemoveZeroBits
-@ stub ASN1PEREncSeqOf_NoSize
-@ stub ASN1PEREncSeqOf_VarSize
-@ stub ASN1PEREncSimpleChoice
-@ stub ASN1PEREncSimpleChoiceEx
-@ stub ASN1PEREncTableChar16String
-@ stub ASN1PEREncTableChar32String
-@ stub ASN1PEREncTableCharString
-@ stub ASN1PEREncUTCTime
-@ stub ASN1PEREncUnsignedInteger
-@ stub ASN1PEREncUnsignedShort
-@ stub ASN1PEREncZero
-@ stub ASN1PERFreeSeqOf
+@ stdcall ASN1BERDecBitString(ptr long ptr)
+@ stdcall ASN1BERDecBitString2(ptr long ptr)
+@ stdcall ASN1BERDecBool(ptr long ptr)
+@ stdcall ASN1BERDecChar16String(ptr long ptr)
+@ stdcall ASN1BERDecChar32String(ptr long ptr)
+@ stdcall ASN1BERDecCharString(ptr long ptr)
+@ stdcall ASN1BERDecCheck(ptr long)
+@ stdcall ASN1BERDecDouble(ptr long ptr)
+@ stdcall ASN1BERDecEndOfContents(ptr ptr ptr)
+@ stdcall ASN1BERDecEoid(ptr long ptr)
+@ stdcall ASN1BERDecExplicitTag(ptr long ptr ptr)
+@ stdcall ASN1BERDecFlush(ptr)
+@ stdcall ASN1BERDecGeneralizedTime(ptr long ptr)
+@ stdcall ASN1BERDecLength(ptr ptr ptr)
+@ stdcall ASN1BERDecMultibyteString(ptr long ptr)
+@ stdcall ASN1BERDecNotEndOfContents(ptr ptr)
+@ stdcall ASN1BERDecNull(ptr long)
+@ stdcall ASN1BERDecObjectIdentifier(ptr long ptr)
+@ stdcall ASN1BERDecObjectIdentifier2(ptr long ptr)
+@ stdcall ASN1BERDecOctetString(ptr long ptr)
+@ stdcall ASN1BERDecOctetString2(ptr long ptr)
+@ stdcall ASN1BERDecOpenType(ptr ptr)
+@ stdcall ASN1BERDecOpenType2(ptr ptr)
+@ stdcall ASN1BERDecPeekTag(ptr ptr)
+@ stdcall ASN1BERDecS16Val(ptr long ptr)
+@ stdcall ASN1BERDecS32Val(ptr long ptr)
+@ stdcall ASN1BERDecS8Val(ptr long ptr)
+@ stdcall ASN1BERDecSXVal(ptr long ptr)
+@ stdcall ASN1BERDecSkip(ptr)
+@ stdcall ASN1BERDecTag(ptr long ptr)
+@ stdcall ASN1BERDecU16Val(ptr long ptr)
+@ stdcall ASN1BERDecU32Val(ptr long ptr)
+@ stdcall ASN1BERDecU8Val(ptr long ptr)
+@ stdcall ASN1BERDecUTCTime(ptr long ptr)
+@ stdcall ASN1BERDecUTF8String(ptr long ptr)
+@ stdcall ASN1BERDecZeroChar16String(ptr long ptr)
+@ stdcall ASN1BERDecZeroChar32String(ptr long ptr)
+@ stdcall ASN1BERDecZeroCharString(ptr long ptr)
+@ stdcall ASN1BERDecZeroMultibyteString(ptr long ptr)
+@ stdcall ASN1BERDotVal2Eoid(ptr str ptr)
+@ stdcall ASN1BEREncBitString(ptr long long ptr)
+@ stdcall ASN1BEREncBool(ptr long long)
+@ stdcall ASN1BEREncChar16String(ptr long long ptr)
+@ stdcall ASN1BEREncChar32String(ptr long long ptr)
+@ stdcall ASN1BEREncCharString(ptr long long ptr)
+@ stdcall ASN1BEREncCheck(ptr long)
+@ stdcall ASN1BEREncDouble(ptr long double)
+@ stdcall ASN1BEREncEndOfContents(ptr long)
+@ stdcall ASN1BEREncEoid(ptr long ptr)
+@ stdcall ASN1BEREncExplicitTag(ptr long ptr)
+@ stdcall ASN1BEREncFlush(ptr)
+@ stdcall ASN1BEREncGeneralizedTime(ptr long ptr)
+@ stdcall ASN1BEREncLength(ptr long)
+@ stdcall ASN1BEREncMultibyteString(ptr long ptr)
+@ stdcall ASN1BEREncNull(ptr long)
+@ stdcall ASN1BEREncObjectIdentifier(ptr long ptr)
+@ stdcall ASN1BEREncObjectIdentifier2(ptr long ptr)
+@ stdcall ASN1BEREncOctetString(ptr long long ptr)
+@ stdcall ASN1BEREncOpenType(ptr ptr)
+@ stdcall ASN1BEREncRemoveZeroBits(ptr ptr)
+@ stdcall ASN1BEREncRemoveZeroBits2(ptr ptr long)
+@ stdcall ASN1BEREncS32(ptr long long)
+@ stdcall ASN1BEREncSX(ptr long ptr)
+@ stdcall ASN1BEREncTag(ptr long)
+@ stdcall ASN1BEREncU32(ptr long long)
+@ stdcall ASN1BEREncUTCTime(ptr long ptr)
+@ stdcall ASN1BEREncUTF8String(ptr long long ptr)
+@ stdcall ASN1BEREncZeroMultibyteString(ptr long str)
+@ stdcall ASN1BEREoid2DotVal(ptr ptr ptr)
+@ stdcall ASN1BEREoid_free(ptr)
+@ stdcall ASN1CEREncBeginBlk(ptr long ptr)
+@ stdcall ASN1CEREncBitString(ptr long long ptr)
+@ stdcall ASN1CEREncChar16String(ptr long long ptr)
+@ stdcall ASN1CEREncChar32String(ptr long long ptr)
+@ stdcall ASN1CEREncCharString(ptr long long ptr)
+@ stdcall ASN1CEREncEndBlk(ptr)
+@ stdcall ASN1CEREncFlushBlkElement(ptr)
+@ stdcall ASN1CEREncGeneralizedTime(ptr long ptr)
+@ stdcall ASN1CEREncMultibyteString(ptr long ptr)
+@ stdcall ASN1CEREncNewBlkElement(ptr ptr)
+@ stdcall ASN1CEREncOctetString(ptr long long ptr)
+@ stdcall ASN1CEREncUTCTime(ptr long ptr)
+@ stdcall ASN1CEREncZeroMultibyteString(ptr long str)
+@ stdcall ASN1DEREncBeginBlk(ptr long ptr)
+@ stdcall ASN1DEREncBitString(ptr long long ptr)
+@ stdcall ASN1DEREncChar16String(ptr long long ptr)
+@ stdcall ASN1DEREncChar32String(ptr long long ptr)
+@ stdcall ASN1DEREncCharString(ptr long long ptr)
+@ stdcall ASN1DEREncEndBlk(ptr)
+@ stdcall ASN1DEREncFlushBlkElement(ptr)
+@ stdcall ASN1DEREncGeneralizedTime(ptr long ptr)
+@ stdcall ASN1DEREncMultibyteString(ptr long ptr)
+@ stdcall ASN1DEREncNewBlkElement(ptr ptr)
+@ stdcall ASN1DEREncOctetString(ptr long long ptr)
+@ stdcall ASN1DEREncUTCTime(ptr long ptr)
+@ stdcall ASN1DEREncUTF8String(ptr long long ptr)
+@ stdcall ASN1DEREncZeroMultibyteString(ptr long str)
+@ stdcall ASN1DecAbort(ptr)
+@ stdcall ASN1DecAlloc(ptr long)
+@ stdcall ASN1DecDone(ptr)
+@ stdcall ASN1DecRealloc(ptr ptr long)
+@ stdcall ASN1DecSetError(ptr long)
+@ stdcall ASN1EncAbort(ptr)
+@ stdcall ASN1EncDone(ptr)
+@ stdcall ASN1EncSetError(ptr long)
+@ stdcall ASN1Free(ptr)
+@ stdcall ASN1PERDecAlignment(ptr)
+@ stdcall ASN1PERDecBit(ptr ptr)
+@ stdcall ASN1PERDecBits(ptr long ptr)
+@ stdcall ASN1PERDecBoolean(ptr ptr)
+@ stdcall ASN1PERDecChar16String(ptr ptr)
+@ stdcall ASN1PERDecChar32String(ptr ptr)
+@ stdcall ASN1PERDecCharString(ptr ptr)
+@ stdcall ASN1PERDecCharStringNoAlloc(ptr ptr ptr)
+@ stdcall ASN1PERDecComplexChoice(ptr ptr ptr)
+@ stdcall ASN1PERDecDouble(ptr ptr)
+@ stdcall ASN1PERDecExtension(ptr ptr)
+@ stdcall ASN1PERDecFlush(ptr)
+@ stdcall ASN1PERDecFragmented(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedChar16String(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedChar32String(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedCharString(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedExtension(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedIntx(ptr ptr)
+@ stdcall ASN1PERDecFragmentedLength(ptr ptr)
+@ stdcall ASN1PERDecFragmentedTableChar16String(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedTableChar32String(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedTableCharString(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedUIntx(ptr ptr)
+@ stdcall ASN1PERDecFragmentedZeroChar16String(ptr ptr)
+@ stdcall ASN1PERDecFragmentedZeroChar32String(ptr ptr)
+@ stdcall ASN1PERDecFragmentedZeroCharString(ptr ptr)
+@ stdcall ASN1PERDecFragmentedZeroTableChar16String(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedZeroTableChar32String(ptr ptr ptr)
+@ stdcall ASN1PERDecFragmentedZeroTableCharString(ptr ptr ptr)
+@ stdcall ASN1PERDecGeneralizedTime(ptr ptr)
+@ stdcall ASN1PERDecInteger(ptr ptr)
+@ stdcall ASN1PERDecMultibyteString(ptr ptr)
+@ stdcall ASN1PERDecN16Val(ptr ptr)
+@ stdcall ASN1PERDecN32Val(ptr ptr)
+@ stdcall ASN1PERDecN8Val(ptr ptr)
+@ stdcall ASN1PERDecNormallySmallExtension(ptr ptr)
+@ stdcall ASN1PERDecObjectIdentifier(ptr ptr)
+@ stdcall ASN1PERDecObjectIdentifier2(ptr ptr)
+@ stdcall ASN1PERDecOctetString_FixedSize(ptr ptr ptr)
+@ stdcall ASN1PERDecOctetString_FixedSizeEx(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecOctetString_NoSize(ptr ptr)
+@ stdcall ASN1PERDecOctetString_VarSize(ptr ptr ptr)
+@ stdcall ASN1PERDecOctetString_VarSizeEx(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecS16Val(ptr ptr)
+@ stdcall ASN1PERDecS32Val(ptr ptr)
+@ stdcall ASN1PERDecS8Val(ptr ptr)
+@ stdcall ASN1PERDecSXVal(ptr ptr)
+@ stdcall ASN1PERDecSeqOf_NoSize(ptr ptr ptr)
+@ stdcall ASN1PERDecSeqOf_VarSize(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecSimpleChoice(ptr ptr ptr)
+@ stdcall ASN1PERDecSimpleChoiceEx(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecSkipBits(ptr long)
+@ stdcall ASN1PERDecSkipFragmented(ptr ptr)
+@ stdcall ASN1PERDecSkipNormallySmall(ptr)
+@ stdcall ASN1PERDecSkipNormallySmallExtension(ptr)
+@ stdcall ASN1PERDecSkipNormallySmallExtensionFragmented(ptr)
+@ stdcall ASN1PERDecTableChar16String(ptr ptr ptr)
+@ stdcall ASN1PERDecTableChar32String(ptr ptr ptr)
+@ stdcall ASN1PERDecTableCharString(ptr ptr ptr)
+@ stdcall ASN1PERDecTableCharStringNoAlloc(ptr ptr ptr ptr)
+@ stdcall ASN1PERDecU16Val(ptr ptr)
+@ stdcall ASN1PERDecU32Val(ptr ptr)
+@ stdcall ASN1PERDecU8Val(ptr ptr)
+@ stdcall ASN1PERDecUTCTime(ptr ptr)
+@ stdcall ASN1PERDecUXVal(ptr ptr)
+@ stdcall ASN1PERDecUnsignedInteger(ptr ptr)
+@ stdcall ASN1PERDecUnsignedShort(ptr ptr)
+@ stdcall ASN1PERDecZeroChar16String(ptr ptr)
+@ stdcall ASN1PERDecZeroChar32String(ptr ptr)
+@ stdcall ASN1PERDecZeroCharString(ptr ptr)
+@ stdcall ASN1PERDecZeroCharStringNoAlloc(ptr ptr ptr)
+@ stdcall ASN1PERDecZeroTableChar16String(ptr ptr ptr)
+@ stdcall ASN1PERDecZeroTableChar32String(ptr ptr ptr)
+@ stdcall ASN1PERDecZeroTableCharString(ptr ptr ptr)
+@ stdcall ASN1PERDecZeroTableCharStringNoAlloc(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncAlignment(ptr)
+@ stdcall ASN1PEREncBit(ptr long)
+@ stdcall ASN1PEREncBitIntx(ptr ptr)
+@ stdcall ASN1PEREncBitVal(ptr ptr ptr)
+@ stdcall ASN1PEREncBits(ptr long long)
+@ stdcall ASN1PEREncBoolean(ptr long)
+@ stdcall ASN1PEREncChar16String(ptr ptr ptr)
+@ stdcall ASN1PEREncChar32String(ptr ptr ptr)
+@ stdcall ASN1PEREncCharString(ptr ptr ptr)
+@ stdcall ASN1PEREncCheckExtensions(ptr ptr)
+@ stdcall ASN1PEREncComplexChoice(ptr ptr ptr)
+@ stdcall ASN1PEREncDouble(ptr ptr)
+@ stdcall ASN1PEREncExtensionBitClear(ptr)
+@ stdcall ASN1PEREncExtensionBitSet(ptr)
+@ stdcall ASN1PEREncFlush(ptr)
+@ stdcall ASN1PEREncFlushFragmentedToParent(ptr ptr)
+@ stdcall ASN1PEREncFragmented(ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedChar16String(ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedChar32String(ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedCharString(ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedIntx(ptr ptr)
+@ stdcall ASN1PEREncFragmentedLength(ptr ptr)
+@ stdcall ASN1PEREncFragmentedTableChar16String(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedTableChar32String(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedTableCharString(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncFragmentedUIntx(ptr ptr)
+@ stdcall ASN1PEREncGeneralizedTime(ptr ptr)
+@ stdcall ASN1PEREncInteger(ptr ptr)
+@ stdcall ASN1PEREncMultibyteString(ptr ptr)
+@ stdcall ASN1PEREncNormallySmall(ptr ptr)
+@ stdcall ASN1PEREncNormallySmallBits(ptr ptr ptr)
+@ stdcall ASN1PEREncObjectIdentifier(ptr ptr)
+@ stdcall ASN1PEREncObjectIdentifier2(ptr ptr)
+@ stdcall ASN1PEREncOctetString_FixedSize(ptr ptr ptr)
+@ stdcall ASN1PEREncOctetString_FixedSizeEx(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncOctetString_NoSize(ptr ptr)
+@ stdcall ASN1PEREncOctetString_VarSize(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncOctetString_VarSizeEx(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncOctets(ptr long ptr)
+@ stdcall ASN1PEREncRemoveZeroBits(ptr ptr)
+@ stdcall ASN1PEREncSeqOf_NoSize(ptr ptr ptr)
+@ stdcall ASN1PEREncSeqOf_VarSize(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncSimpleChoice(ptr ptr ptr)
+@ stdcall ASN1PEREncSimpleChoiceEx(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncTableChar16String(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncTableChar32String(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncTableCharString(ptr ptr ptr ptr)
+@ stdcall ASN1PEREncUTCTime(ptr ptr)
+@ stdcall ASN1PEREncUnsignedInteger(ptr ptr)
+@ stdcall ASN1PEREncUnsignedShort(ptr ptr)
+@ stdcall ASN1PEREncZero(ptr long)
+@ stdcall ASN1PERFreeSeqOf(ptr ptr)
 @ stdcall ASN1_CloseDecoder(ptr)
-@ stub ASN1_CloseEncoder2
 @ stdcall ASN1_CloseEncoder(ptr)
+@ stdcall ASN1_CloseEncoder2(ptr)
 @ stdcall ASN1_CloseModule(ptr)
 @ stdcall ASN1_CreateDecoder(ptr ptr ptr long ptr)
-@ stub ASN1_CreateDecoderEx
+@ stdcall ASN1_CreateDecoderEx(ptr ptr ptr long ptr long)
 @ stdcall ASN1_CreateEncoder(ptr ptr ptr long ptr)
 @ stdcall ASN1_CreateModule(long long long long ptr ptr ptr ptr long)
 @ stdcall ASN1_Decode(ptr ptr long long ptr long)
-@ stub ASN1_Encode
-@ stub ASN1_FreeDecoded
-@ stub ASN1_FreeEncoded
-@ stub ASN1_GetDecoderOption
-@ stub ASN1_GetEncoderOption
-@ stub ASN1_SetDecoderOption
-@ stub ASN1_SetEncoderOption
-@ stub ASN1bitstring_cmp
-@ stub ASN1bitstring_free
-@ stub ASN1char16string_cmp
-@ stub ASN1char16string_free
-@ stub ASN1char32string_cmp
-@ stub ASN1char32string_free
-@ stub ASN1charstring_cmp
-@ stub ASN1charstring_free
-@ stub ASN1generalizedtime_cmp
-@ stub ASN1intx2int32
-@ stub ASN1intx2uint32
-@ stub ASN1intx_add
-@ stub ASN1intx_free
-@ stub ASN1intx_setuint32
-@ stub ASN1intx_sub
-@ stub ASN1intx_uoctets
-@ stub ASN1intxisuint32
-@ stub ASN1objectidentifier2_cmp
-@ stub ASN1objectidentifier_cmp
-@ stub ASN1objectidentifier_free
-@ stub ASN1octetstring_cmp
-@ stub ASN1octetstring_free
-@ stub ASN1open_cmp
-@ stub ASN1open_free
-@ stub ASN1uint32_uoctets
-@ stub ASN1utctime_cmp
-@ stub ASN1utf8string_free
-@ stub ASN1ztchar16string_cmp
-@ stub ASN1ztchar16string_free
-@ stub ASN1ztchar32string_free
-@ stub ASN1ztcharstring_cmp
-@ stub ASN1ztcharstring_free
+@ stdcall ASN1_Encode(ptr ptr long long ptr long)
+@ stdcall ASN1_FreeDecoded(ptr ptr long)
+@ stdcall ASN1_FreeEncoded(ptr ptr)
+@ stdcall ASN1_GetDecoderOption(ptr ptr)
+@ stdcall ASN1_GetEncoderOption(ptr ptr)
+@ stdcall ASN1_SetDecoderOption(ptr ptr)
+@ stdcall ASN1_SetEncoderOption(ptr ptr)
+@ stdcall ASN1bitstring_cmp(ptr ptr long) msasn1_bitstring_cmp
+@ stdcall ASN1bitstring_free(ptr)
+@ stdcall ASN1char16string_cmp(ptr ptr)
+@ stdcall ASN1char16string_free(ptr)
+@ stdcall ASN1char32string_cmp(ptr ptr)
+@ stdcall ASN1char32string_free(ptr)
+@ stdcall ASN1charstring_cmp(ptr ptr)
+@ stdcall ASN1charstring_free(ptr)
+@ stdcall ASN1generalizedtime_cmp(ptr ptr)
+@ stdcall ASN1intx2int32(ptr)
+@ stdcall ASN1intx2uint32(ptr)
+@ stdcall ASN1intx_add(ptr ptr ptr)
+@ stdcall ASN1intx_cmp(ptr ptr)
+@ stdcall ASN1intx_free(ptr)
+@ stdcall ASN1intx_setuint32(ptr long)
+@ stdcall ASN1intx_sub(ptr ptr ptr)
+@ stdcall ASN1intx_uoctets(ptr)
+@ stdcall ASN1intxisuint32(ptr)
+@ stdcall ASN1objectidentifier2_cmp(ptr ptr)
+@ stdcall ASN1objectidentifier_cmp(ptr ptr)
+@ stdcall ASN1objectidentifier_free(ptr)
+@ stdcall ASN1octetstring_cmp(ptr ptr)
+@ stdcall ASN1octetstring_free(ptr)
+@ stdcall ASN1open_cmp(ptr ptr)
+@ stdcall ASN1open_free(ptr)
+@ stdcall ASN1uint32_uoctets(long)
+@ stdcall ASN1utctime_cmp(ptr ptr)
+@ stdcall ASN1utf8string_free(ptr)
+@ stdcall ASN1ztchar16string_cmp(wstr wstr) msasn1_ztchar16string_cmp
+@ stdcall ASN1ztchar16string_free(ptr) msasn1_ztchar16string_free
+@ stdcall ASN1ztchar32string_cmp(ptr ptr) msasn1_ztchar32string_cmp
+@ stdcall ASN1ztchar32string_free(ptr) msasn1_ztchar32string_free
+@ stdcall ASN1ztcharstring_cmp(str str) msasn1_ztcharstring_cmp
+@ stdcall ASN1ztcharstring_free(ptr) msasn1_ztcharstring_free

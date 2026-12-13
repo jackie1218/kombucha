@@ -4,4 +4,7 @@ IMPORTLIB = msasn1
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
-	main.c
+	ber.c \
+	main.c \
+	per.c \
+	types.c
