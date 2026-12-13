@@ -1,23 +1,29 @@
-@ stub NetAddAlternateComputerName
-@ stub NetEnumerateComputerNames
-@ stdcall NetGetJoinInformation( wstr ptr ptr )
-@ stub NetGetJoinableOUs
-@ stub NetJoinDomain
-@ stub NetRemoveAlternateComputerName
-@ stub NetRenameMachineInDomain
-@ stub NetSetPrimaryComputerName
-@ stub NetUnjoinDomain
-@ stdcall NetUseAdd( str long ptr ptr )
-@ stdcall NetUseDel( str str long )
-@ stdcall NetUseEnum( str long ptr long ptr ptr ptr )
-@ stdcall NetUseGetInfo( str str long ptr )
-@ stub NetValidateName
-@ stub NetWkstaGetInfo( str long ptr )
-@ stub NetWkstaSetInfo
-@ stub NetWkstaStatisticsGet
-@ stub NetWkstaTransportAdd
-@ stub NetWkstaTransportDel
-@ stdcall NetWkstaTransportEnum( str long ptr long ptr ptr ptr )
-@ stub NetWkstaUserEnum( str long ptr long ptr ptr ptr )
-@ stub NetWkstaUserGetInfo( str long ptr )
-@ stub NetWkstaUserSetInfo
+@ stdcall NetAddAlternateComputerName(wstr wstr wstr wstr long)
+@ stdcall NetEnumerateComputerNames(wstr long long ptr ptr)
+@ stdcall NetGetJoinInformation(wstr ptr ptr)
+@ stdcall NetGetJoinableOUs(wstr wstr wstr wstr ptr ptr)
+@ stdcall NetJoinDomain(wstr wstr wstr wstr wstr long)
+@ stdcall NetRemoveAlternateComputerName(wstr wstr wstr wstr long)
+@ stdcall NetRenameMachineInDomain(wstr wstr wstr wstr long)
+@ stdcall NetSetPrimaryComputerName(wstr wstr wstr wstr long)
+@ stdcall NetUnjoinDomain(wstr wstr wstr long)
+@ stdcall NetUseAdd(str long ptr ptr)
+@ stdcall NetUseDel(str str long)
+@ stdcall NetUseEnum(str long ptr long ptr ptr ptr)
+@ stdcall NetUseGetInfo(str str long ptr)
+@ stdcall NetValidateName(wstr wstr wstr wstr long)
+@ stdcall NetWkstaGetInfo(wstr long ptr)
+@ stdcall NetWkstaSetInfo(wstr long ptr ptr)
+@ stdcall NetWkstaStatisticsGet(wstr long long ptr)
+@ stdcall NetWkstaTransportAdd(wstr long ptr ptr)
+@ stdcall NetWkstaTransportDel(wstr wstr long)
+@ stdcall NetWkstaTransportEnum(str long ptr long ptr ptr ptr)
+@ stdcall NetWkstaUserEnum(wstr long ptr long ptr ptr ptr)
+@ stdcall NetWkstaUserGetInfo(wstr long ptr)
+@ stdcall NetWkstaUserSetInfo(wstr long ptr ptr)
+@ stdcall NetpWkstaClientCertificateMappingAdd(wstr long ptr)
+@ stdcall NetpWkstaClientCertificateMappingEnum(wstr long ptr long ptr ptr)
+@ stdcall NetpWkstaClientCertificateMappingGet(wstr wstr long ptr ptr ptr ptr)
+@ stdcall NetpWkstaClientCertificateMappingModify(wstr long ptr)
+@ stdcall NetpWkstaClientCertificateMappingRemove(wstr wstr long)
+@ stdcall NetpWkstaClientSmbDirectModuleControl(long ptr)

@@ -268,3 +268,164 @@ HRESULT WINAPI NINPUT_2502(HINTERACTIONCONTEXT *context, void *p1, void *p2)
 
     return S_OK;
 }
+
+LRESULT WINAPI DefaultInputHandler(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    FIXME("(%p, %#x, %Ix, %Ix): stub\n", hwnd, msg, wparam, lparam);
+    return 0;
+}
+
+HRESULT WINAPI AddPointerInteractionContext(HINTERACTIONCONTEXT handle, UINT32 pointer_id)
+{
+    FIXME("(%p, %u): stub\n", handle, pointer_id);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI RemovePointerInteractionContext(HINTERACTIONCONTEXT handle, UINT32 pointer_id)
+{
+    FIXME("(%p, %u): stub\n", handle, pointer_id);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI ResetInteractionContext(HINTERACTIONCONTEXT handle)
+{
+    FIXME("(%p): stub\n", handle);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI StopInteractionContext(HINTERACTIONCONTEXT handle)
+{
+    FIXME("(%p): stub\n", handle);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI GetCrossSlideParameterInteractionContext(HINTERACTIONCONTEXT handle,
+        DWORD threshold, float *distance)
+{
+    FIXME("(%p, %lu, %p): stub\n", handle, threshold, distance);
+    if (!handle) return E_HANDLE;
+    if (!distance) return E_POINTER;
+    *distance = 0.0f;
+    return S_OK;
+}
+
+HRESULT WINAPI SetCrossSlideParametersInteractionContext(HINTERACTIONCONTEXT handle,
+        UINT32 count, void *params)
+{
+    FIXME("(%p, %u, %p): stub\n", handle, count, params);
+    if (!handle) return E_HANDLE;
+    if (!count || !params) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI GetHoldParameterInteractionContext(HINTERACTIONCONTEXT handle, UINT32 param, float *value)
+{
+    FIXME("(%p, %u, %p): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    if (!value) return E_POINTER;
+    *value = 0.0f;
+    return S_OK;
+}
+
+HRESULT WINAPI SetHoldParameterInteractionContext(HINTERACTIONCONTEXT handle, UINT32 param, float value)
+{
+    FIXME("(%p, %u, %f): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI GetInertiaParameterInteractionContext(HINTERACTIONCONTEXT handle,
+        DWORD param, float *value)
+{
+    FIXME("(%p, %lu, %p): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    if (!value) return E_POINTER;
+    *value = 0.0f;
+    return S_OK;
+}
+
+HRESULT WINAPI SetInertiaParameterInteractionContext(HINTERACTIONCONTEXT handle,
+        DWORD param, float value)
+{
+    FIXME("(%p, %lu, %f): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI GetMouseWheelParameterInteractionContext(HINTERACTIONCONTEXT handle,
+        DWORD param, float *value)
+{
+    FIXME("(%p, %lu, %p): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    if (!value) return E_POINTER;
+    *value = 0.0f;
+    return S_OK;
+}
+
+HRESULT WINAPI SetMouseWheelParameterInteractionContext(HINTERACTIONCONTEXT handle,
+        DWORD param, float value)
+{
+    FIXME("(%p, %lu, %f): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI GetTapParameterInteractionContext(HINTERACTIONCONTEXT handle, UINT32 param, float *value)
+{
+    FIXME("(%p, %u, %p): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    if (!value) return E_POINTER;
+    *value = 0.0f;
+    return S_OK;
+}
+
+HRESULT WINAPI SetTapParameterInteractionContext(HINTERACTIONCONTEXT handle, UINT32 param, float value)
+{
+    FIXME("(%p, %u, %f): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI GetTranslationParameterInteractionContext(HINTERACTIONCONTEXT handle, UINT32 param, float *value)
+{
+    FIXME("(%p, %u, %p): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    if (!value) return E_POINTER;
+    *value = 0.0f;
+    return S_OK;
+}
+
+HRESULT WINAPI SetTranslationParameterInteractionContext(HINTERACTIONCONTEXT handle, UINT32 param, float value)
+{
+    FIXME("(%p, %u, %f): stub\n", handle, param, value);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI ProcessPointerFramesInteractionContext(HINTERACTIONCONTEXT handle, UINT32 entries_count,
+        UINT32 pointer_count, const POINTER_INFO *pointer_info)
+{
+    FIXME("(%p, %u, %u, %p): stub\n", handle, entries_count, pointer_count, pointer_info);
+    if (!handle) return E_HANDLE;
+    if (!entries_count || !pointer_count) return E_INVALIDARG;
+    if (!pointer_info) return E_POINTER;
+    return S_OK;
+}
+
+HRESULT WINAPI RegisterOutputCallbackInteractionContext2(HINTERACTIONCONTEXT handle, void *callback, void *data)
+{
+    FIXME("(%p, %p, %p): stub\n", handle, callback, data);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}
+
+HRESULT WINAPI SetPivotInteractionContext(HINTERACTIONCONTEXT handle, float x, float y, float radius)
+{
+    FIXME("(%p, %f, %f, %f): stub\n", handle, x, y, radius);
+    if (!handle) return E_HANDLE;
+    return S_OK;
+}

@@ -1,30 +1,35 @@
-@ stub CryptExtAddCER
-@ stub CryptExtAddCERW
-@ stub CryptExtAddCRL
-@ stub CryptExtAddCRLW
-@ stub CryptExtAddCTL
-@ stub CryptExtAddCTLW
-@ stub CryptExtAddP7R
-@ stub CryptExtAddP7RW
+@ stdcall CryptExtAddCER(long ptr str long)
+@ stdcall CryptExtAddCERMachineOnlyAndHwndW(long ptr wstr long)
+@ stdcall CryptExtAddCERW(long ptr wstr long)
+@ stdcall CryptExtAddCRL(long ptr str long)
+@ stdcall CryptExtAddCRLW(long ptr wstr long)
+@ stdcall CryptExtAddCTL(long ptr str long)
+@ stdcall CryptExtAddCTLW(long ptr wstr long)
+@ stdcall CryptExtAddP7R(long ptr str long)
+@ stdcall CryptExtAddP7RW(long ptr wstr long)
 @ stdcall CryptExtAddPFX(long ptr str long)
+@ stdcall CryptExtAddPFXMachineOnlyAndHwndW(long ptr wstr long)
 @ stdcall CryptExtAddPFXW(long ptr wstr long)
-@ stub CryptExtAddSPC
-@ stub CryptExtAddSPCW
-@ stub CryptExtOpenCAT
-@ stub CryptExtOpenCATW
+@ stdcall CryptExtAddSPC(long ptr str long)
+@ stdcall CryptExtAddSPCW(long ptr wstr long)
+@ stdcall CryptExtOpenCAT(long ptr str long)
+@ stdcall CryptExtOpenCATW(long ptr wstr long)
 @ stdcall CryptExtOpenCER(long ptr str long)
 @ stdcall CryptExtOpenCERW(long ptr wstr long)
-@ stub CryptExtOpenCRL
-@ stub CryptExtOpenCRLW
-@ stub CryptExtOpenCTL
-@ stub CryptExtOpenCTLW
-@ stub CryptExtOpenP7R
-@ stub CryptExtOpenP7RW
-@ stub CryptExtOpenPKCS7
-@ stub CryptExtOpenPKCS7W
-@ stub CryptExtOpenSTR
-@ stub CryptExtOpenSTRW
+@ stdcall CryptExtOpenCRL(long ptr str long)
+@ stdcall CryptExtOpenCRLW(long ptr wstr long)
+@ stdcall CryptExtOpenCTL(long ptr str long)
+@ stdcall CryptExtOpenCTLW(long ptr wstr long)
+@ stdcall CryptExtOpenP7R(long ptr str long)
+@ stdcall CryptExtOpenP7RW(long ptr wstr long)
+@ stdcall CryptExtOpenPFX(long ptr str long)
+@ stdcall CryptExtOpenPFXW(long ptr wstr long)
+@ stdcall CryptExtOpenPKCS7(long ptr str long)
+@ stdcall CryptExtOpenPKCS7W(long ptr wstr long)
+@ stdcall CryptExtOpenSTR(long ptr str long)
+@ stdcall CryptExtOpenSTRW(long ptr wstr long)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
+@ stdcall I_InvokeCommand(ptr ptr long)
