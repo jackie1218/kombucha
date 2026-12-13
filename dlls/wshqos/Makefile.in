@@ -1,0 +1,6 @@
+MODULE    = wshqos.dll
+IMPORTLIB = wshqos
+IMPORTS   = ws2_32
+
+SOURCES = \
+	main.c

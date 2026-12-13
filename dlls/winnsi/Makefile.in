@@ -1,0 +1,6 @@
+MODULE    = winnsi.dll
+IMPORTLIB = winnsi
+IMPORTS   = nsi
+
+SOURCES = \
+	main.c
