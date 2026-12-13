@@ -1681,12 +1681,13 @@ HANDLE WINAPI RtlCreateHeap( ULONG flags, void *addr, SIZE_T total_size, SIZE_T 
             heap->cs.RecursionCount = 0;
             heap->cs.OwningThread   = 0;
             heap->cs.LockSemaphore  = 0;
-            heap->cs.SpinCount      = 0;
+            heap->cs.SpinCount      = (NtCurrentTeb()->Peb->NumberOfProcessors > 1) ? 4000 : 0;
             process_heap_cs_debug.CriticalSection = &heap->cs;
         }
         else
         {
-            RtlInitializeCriticalSectionEx( &heap->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
+            ULONG spin = (NtCurrentTeb()->Peb->NumberOfProcessors > 1) ? 4000 : 0;
+            RtlInitializeCriticalSectionEx( &heap->cs, spin, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
             heap->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": heap.cs");
         }
     }
@@ -2149,7 +2150,7 @@ static void bin_try_enable( struct heap *heap, struct bin *bin )
     BOOL enable = FALSE;
 
     if (bin == heap->bins && alloc > 0x10) enable = TRUE;
-    else if (bin - heap->bins < 0x30 && alloc > 0x800) enable = TRUE;
+    else if (bin - heap->bins < 0x30 && alloc > 0x20) enable = TRUE;
     else if (bin - heap->bins < 0x30 && alloc - freed > 0x10) enable = TRUE;
     else if (alloc - freed > 0x400000 / block_size) enable = TRUE;
     if (!enable) return;

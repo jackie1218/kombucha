@@ -489,10 +489,18 @@ DWORD WINAPI RtlRunOnceExecuteOnce( RTL_RUN_ONCE *once, PRTL_RUN_ONCE_INIT_FN fu
     return RtlRunOnceComplete( once, 0, context ? *context : NULL );
 }
 
+#define SRW_EXCLUSIVE_LOCKED        0x0001u
+#define SRW_SHARED_WAITERS          0x0002u
+#define SRW_EXCLUSIVE_WAIT_INC      0x0004u
+#define SRW_EXCLUSIVE_MASK          ((unsigned short)~SRW_SHARED_WAITERS)
+#define SRW_EXCLUSIVE_WAITERS_MASK  ((unsigned short)~(SRW_EXCLUSIVE_LOCKED | SRW_SHARED_WAITERS))
+
 struct srw_lock
 {
-    /* bit 0 - if the lock is held exclusive. bit 1.. - number of exclusive waiters. */
-    short exclusive_waiters;
+    /* bit 0 - if the lock is held exclusive.
+     * bit 1 - if any shared waiters are waiting on the lock.
+     * bit 2.. - number of exclusive waiters (incremented by SRW_EXCLUSIVE_WAIT_INC). */
+    unsigned short exclusive_waiters;
 
     /* Number of owners.
      *
@@ -517,7 +525,7 @@ C_ASSERT( sizeof(struct srw_lock) == 4 );
  *  It doesn't make any difference which thread for example unlocks an
  *  SRWLock (see corresponding tests). This implementation uses two
  *  keyed events (one for the exclusive waiters and one for the shared
- *  waiters) and is limited to 2^15-1 waiting threads.
+ *  waiters) and is limited to 2^14-1 waiting threads.
  */
 void WINAPI RtlInitializeSRWLock( RTL_SRWLOCK *lock )
 {
@@ -535,8 +543,13 @@ void WINAPI RtlInitializeSRWLock( RTL_SRWLOCK *lock )
 void WINAPI RtlAcquireSRWLockExclusive( RTL_SRWLOCK *lock )
 {
     union { RTL_SRWLOCK *rtl; struct srw_lock *s; LONG *l; } u = { lock };
+    union { struct srw_lock s; LONG l; } fast_new;
 
-    InterlockedExchangeAdd16( &u.s->exclusive_waiters, 2 );
+    fast_new.s.exclusive_waiters = SRW_EXCLUSIVE_LOCKED;
+    fast_new.s.owners = 1;
+    if (!InterlockedCompareExchange( u.l, fast_new.l, 0 )) return;
+
+    InterlockedExchangeAdd16( (short *)&u.s->exclusive_waiters, SRW_EXCLUSIVE_WAIT_INC );
 
     for (;;)
     {
@@ -552,8 +565,8 @@ void WINAPI RtlAcquireSRWLockExclusive( RTL_SRWLOCK *lock )
             {
                 /* Not locked exclusive or shared. We can try to grab it. */
                 new.s.owners = 1;
-                new.s.exclusive_waiters -= 2;
-                new.s.exclusive_waiters |= 1;
+                new.s.exclusive_waiters -= SRW_EXCLUSIVE_WAIT_INC;
+                new.s.exclusive_waiters |= SRW_EXCLUSIVE_LOCKED;
                 wait = FALSE;
             }
             else
@@ -563,7 +576,7 @@ void WINAPI RtlAcquireSRWLockExclusive( RTL_SRWLOCK *lock )
         } while (InterlockedCompareExchange( u.l, new.l, old.l ) != old.l);
 
         if (!wait) return;
-        RtlWaitOnAddress( &u.s->owners, &new.s.owners, sizeof(short), NULL );
+        RtlWaitOnAddress( &u.s->owners, &new.s.owners, sizeof(unsigned short), NULL );
     }
 }
 
@@ -588,7 +601,7 @@ void WINAPI RtlAcquireSRWLockShared( RTL_SRWLOCK *lock )
             old.s = *u.s;
             new = old;
 
-            if (!old.s.exclusive_waiters)
+            if (!(old.s.exclusive_waiters & SRW_EXCLUSIVE_MASK))
             {
                 /* Not locked exclusive, and no exclusive waiters.
                  * We can try to grab it. */
@@ -597,6 +610,7 @@ void WINAPI RtlAcquireSRWLockShared( RTL_SRWLOCK *lock )
             }
             else
             {
+                new.s.exclusive_waiters |= SRW_SHARED_WAITERS;
                 wait = TRUE;
             }
         } while (InterlockedCompareExchange( u.l, new.l, old.l ) != old.l);
@@ -613,21 +627,31 @@ void WINAPI RtlReleaseSRWLockExclusive( RTL_SRWLOCK *lock )
 {
     union { RTL_SRWLOCK *rtl; struct srw_lock *s; LONG *l; } u = { lock };
     union { struct srw_lock s; LONG l; } old, new;
+    BOOL wake_shared;
 
     do
     {
         old.s = *u.s;
         new = old;
 
-        if (!(old.s.exclusive_waiters & 1)) ERR("Lock %p is not owned exclusive!\n", lock);
+        if (!(old.s.exclusive_waiters & SRW_EXCLUSIVE_LOCKED)) ERR("Lock %p is not owned exclusive!\n", lock);
 
         new.s.owners = 0;
-        new.s.exclusive_waiters &= ~1;
+        new.s.exclusive_waiters &= ~SRW_EXCLUSIVE_LOCKED;
+        if (!(new.s.exclusive_waiters & SRW_EXCLUSIVE_WAITERS_MASK))
+        {
+            wake_shared = (new.s.exclusive_waiters & SRW_SHARED_WAITERS) != 0;
+            new.s.exclusive_waiters &= ~SRW_SHARED_WAITERS;
+        }
+        else
+        {
+            wake_shared = FALSE;
+        }
     } while (InterlockedCompareExchange( u.l, new.l, old.l ) != old.l);
 
-    if (new.s.exclusive_waiters)
+    if (new.s.exclusive_waiters & SRW_EXCLUSIVE_WAITERS_MASK)
         RtlWakeAddressSingle( &u.s->owners );
-    else
+    else if (wake_shared)
         RtlWakeAddressAll( u.s );
 }
 
@@ -644,13 +668,13 @@ void WINAPI RtlReleaseSRWLockShared( RTL_SRWLOCK *lock )
         old.s = *u.s;
         new = old;
 
-        if (old.s.exclusive_waiters & 1) ERR("Lock %p is owned exclusive!\n", lock);
+        if (old.s.exclusive_waiters & SRW_EXCLUSIVE_LOCKED) ERR("Lock %p is owned exclusive!\n", lock);
         else if (!old.s.owners) ERR("Lock %p is not owned shared!\n", lock);
 
         --new.s.owners;
     } while (InterlockedCompareExchange( u.l, new.l, old.l ) != old.l);
 
-    if (!new.s.owners)
+    if (!new.s.owners && (new.s.exclusive_waiters & SRW_EXCLUSIVE_WAITERS_MASK))
         RtlWakeAddressSingle( &u.s->owners );
 }
 
@@ -676,7 +700,7 @@ BOOLEAN WINAPI RtlTryAcquireSRWLockExclusive( RTL_SRWLOCK *lock )
         {
             /* Not locked exclusive or shared. We can try to grab it. */
             new.s.owners = 1;
-            new.s.exclusive_waiters |= 1;
+            new.s.exclusive_waiters |= SRW_EXCLUSIVE_LOCKED;
             ret = TRUE;
         }
         else
@@ -702,7 +726,7 @@ BOOLEAN WINAPI RtlTryAcquireSRWLockShared( RTL_SRWLOCK *lock )
         old.s = *u.s;
         new.s = old.s;
 
-        if (!old.s.exclusive_waiters)
+        if (!(old.s.exclusive_waiters & SRW_EXCLUSIVE_MASK))
         {
             /* Not locked exclusive, and no exclusive waiters.
              * We can try to grab it. */

@@ -1861,9 +1861,11 @@ static DWORD WINAPI service_control_dispatcher( void *arg )
 /* wait for services which accept this type of message to become STOPPED */
 static void handle_shutdown_msg(DWORD msg, DWORD accept)
 {
+    static const DWORD delays[] = { 10, 20, 50, 100 };
     SERVICE_STATUS st;
     SERVICE_PRESHUTDOWN_INFO spi;
     DWORD i, n = 0, sz, timeout = 2000;
+    unsigned int attempt = 0;
     ULONGLONG stop_time;
     BOOL res, done = TRUE;
     SC_HANDLE *wait_handles = calloc( nb_services, sizeof(SC_HANDLE) );
@@ -1897,8 +1899,14 @@ static void handle_shutdown_msg(DWORD msg, DWORD accept)
     timeout = min( timeout, 3000 );
     stop_time = GetTickCount64() + timeout;
 
-    while (!done && GetTickCount64() < stop_time)
+    while (!done)
     {
+        ULONGLONG now = GetTickCount64();
+        DWORD delay;
+
+        if (now >= stop_time)
+            break;
+
         done = TRUE;
         for (i = 0; i < n; i++)
         {
@@ -1907,7 +1915,10 @@ static void handle_shutdown_msg(DWORD msg, DWORD accept)
                 continue;
 
             done = FALSE;
-            Sleep( 100 );
+            delay = delays[attempt < ARRAY_SIZE(delays) ? attempt : ARRAY_SIZE(delays) - 1];
+            if (delay > stop_time - now) delay = stop_time - now;
+            attempt++;
+            Sleep( delay );
             break;
         }
     }

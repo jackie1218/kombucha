@@ -205,10 +205,13 @@ static BOOL start_rpcss(void)
 
     if (StartServiceW(service, 0, NULL) || GetLastError() == ERROR_SERVICE_ALREADY_RUNNING)
     {
+        static const DWORD delays[] = { 10, 20, 50, 100 };
         ULONGLONG start_time = GetTickCount64();
+        unsigned int attempt = 0;
+
         do
         {
-            DWORD dummy;
+            DWORD dummy, delay;
 
             if (!QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO, (BYTE *)&status, sizeof(status), &dummy))
                 break;
@@ -218,7 +221,9 @@ static BOOL start_rpcss(void)
                 break;
             }
             if (GetTickCount64() - start_time > 30000) break;
-            Sleep( 100 );
+            delay = delays[attempt < ARRAY_SIZE(delays) ? attempt : ARRAY_SIZE(delays) - 1];
+            attempt++;
+            Sleep( delay );
 
         } while (status.dwCurrentState == SERVICE_START_PENDING);
 
@@ -624,49 +629,77 @@ static HRESULT create_surrogate_server(REFCLSID rclsid, HANDLE *process)
 
 HRESULT rpc_get_local_class_object(REFCLSID rclsid, REFIID riid, void **obj)
 {
+    static const DWORD MAX_WAIT_MS = 30000; /* 30 seconds */
+    static const DWORD delays[] = { 10, 25, 50, 100 };
     PMInterfacePointer objref = NULL;
     IServiceProvider *local_server;
     IStream *stream = NULL;
     ULARGE_INTEGER newpos;
     LARGE_INTEGER seekto;
-    int tries = 0;
+    HANDLE process = NULL;
+    HANDLE wait_event = NULL;
+    ULONGLONG start_time = 0;
+    unsigned int attempt = 0;
     ULONG length;
     HRESULT hr;
-    static const int MAXTRIES = 30; /* 30 seconds */
 
     TRACE("clsid %s, riid %s\n", debugstr_guid(rclsid), debugstr_guid(riid));
 
-    while (tries++ < MAXTRIES)
+    for (;;)
     {
-        DWORD index, start_ticks;
-        HANDLE process = 0;
+        DWORD index, delay;
+        ULONGLONG elapsed;
 
         if (SUCCEEDED(hr = rpcss_get_class_object(rclsid, &objref)))
             break;
 
-        if (tries == 1)
+        if (attempt == 0)
         {
             if ((hr = create_local_service(rclsid)) && (hr = create_server(rclsid, &process)) &&
-                (hr = create_surrogate_server(rclsid, &process)) )
+                (hr = create_surrogate_server(rclsid, &process)))
                 return hr;
+            start_time = GetTickCount64();
         }
 
-        /* Wait for one second, even if messages arrive. */
-        start_ticks = GetTickCount();
-        do
+        elapsed = GetTickCount64() - start_time;
+        if (elapsed >= MAX_WAIT_MS)
+            break;
+
+        delay = delays[attempt < ARRAY_SIZE(delays) ? attempt : ARRAY_SIZE(delays) - 1];
+        if (delay > MAX_WAIT_MS - elapsed)
+            delay = MAX_WAIT_MS - elapsed;
+        attempt++;
+
+        if (process)
         {
-            if (SUCCEEDED(CoWaitForMultipleHandles(0, 1000, (process != 0), &process, &index)) && process && !index)
+            if (SUCCEEDED(CoWaitForMultipleHandles(0, delay, 1, &process, &index)) && !index)
             {
                 WARN("Server for %s failed to start.\n", debugstr_guid(rclsid));
                 CloseHandle(process);
                 return E_NOINTERFACE;
             }
-        } while (GetTickCount() - start_ticks < 1000);
-
-        if (process) CloseHandle(process);
+        }
+        else
+        {
+            struct apartment *apt = com_get_current_apt();
+            if (apt && !apt->multi_threaded)
+            {
+                if (!wait_event)
+                    wait_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+                if (wait_event)
+                    CoWaitForMultipleHandles(0, delay, 1, &wait_event, &index);
+                else
+                    Sleep(delay);
+            }
+            else
+                Sleep(delay);
+        }
     }
 
-    if (!objref || tries >= MAXTRIES)
+    if (process) CloseHandle(process);
+    if (wait_event) CloseHandle(wait_event);
+
+    if (!objref)
         return E_NOINTERFACE;
 
     if (SUCCEEDED(hr = CreateStreamOnHGlobal(0, TRUE, &stream)))
@@ -1367,6 +1400,7 @@ static HRESULT WINAPI ClientRpcChannelBuffer_SendReceive(LPRPCCHANNELBUFFER ifac
     HRESULT hrFault = S_OK;
     struct apartment *apt = apartment_get_current_or_mta();
     struct tlsdata *tlsdata;
+    BOOL need_wait = TRUE;
 
     TRACE("%p, iMethod %ld\n", olemsg, olemsg->iMethod);
 
@@ -1427,6 +1461,17 @@ static HRESULT WINAPI ClientRpcChannelBuffer_SendReceive(LPRPCCHANNELBUFFER ifac
             hr = HRESULT_FROM_WIN32(GetLastError());
         }
     }
+    else if (apt && apt->multi_threaded)
+    {
+        /* MTA threads do not pump a window message loop, so invoke
+         * I_RpcSendReceive directly on the calling thread. */
+        tlsdata->pending_call_count_client++;
+        message_state->params.status = I_RpcSendReceive(msg);
+        tlsdata->pending_call_count_client--;
+        TRACE("completed with status %#lx\n", message_state->params.status);
+        need_wait = FALSE;
+        hr = S_OK;
+    }
     else
     {
         /* we use a separate thread here because we need to be able to
@@ -1444,7 +1489,7 @@ static HRESULT WINAPI ClientRpcChannelBuffer_SendReceive(LPRPCCHANNELBUFFER ifac
             hr = S_OK;
     }
 
-    if (hr == S_OK)
+    if (hr == S_OK && need_wait)
     {
         if (WaitForSingleObject(message_state->params.handle, 0))
         {

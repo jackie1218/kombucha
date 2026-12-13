@@ -306,23 +306,51 @@ static LSTATUS open_classes_key(HKEY hkey, const WCHAR *name, REGSAM access, HKE
 HRESULT open_key_for_clsid(REFCLSID clsid, const WCHAR *keyname, REGSAM access, HKEY *subkey)
 {
     static const WCHAR clsidW[] = L"CLSID\\";
-    WCHAR path[CHARS_IN_GUID + ARRAY_SIZE(clsidW) - 1];
+    WCHAR path[ARRAY_SIZE(clsidW) - 1 + CHARS_IN_GUID + 64];
+    SIZE_T clsid_len;
     LONG res;
     HKEY key;
 
-    lstrcpyW(path, clsidW);
-    StringFromGUID2(clsid, path + lstrlenW(clsidW), CHARS_IN_GUID);
+    memcpy(path, clsidW, sizeof(clsidW) - sizeof(WCHAR));
+    StringFromGUID2(clsid, path + ARRAY_SIZE(clsidW) - 1, CHARS_IN_GUID);
+    clsid_len = ARRAY_SIZE(clsidW) - 1 + CHARS_IN_GUID - 1;
+
+    if (!keyname)
+    {
+        res = open_classes_key(HKEY_CLASSES_ROOT, path, access, subkey);
+        if (res == ERROR_FILE_NOT_FOUND)
+            return REGDB_E_CLASSNOTREG;
+        else if (res != ERROR_SUCCESS)
+            return REGDB_E_READREGDB;
+        return S_OK;
+    }
+
+    if (wcslen(keyname) + 1 < 64)
+    {
+        path[clsid_len] = '\\';
+        wcscpy(path + clsid_len + 1, keyname);
+        res = open_classes_key(HKEY_CLASSES_ROOT, path, access, subkey);
+        if (res == ERROR_SUCCESS)
+            return S_OK;
+        if (res != ERROR_FILE_NOT_FOUND)
+            return REGDB_E_READREGDB;
+
+        /* Distinguish missing CLSID key vs missing subkey */
+        path[clsid_len] = 0;
+        res = open_classes_key(HKEY_CLASSES_ROOT, path, access, &key);
+        if (res == ERROR_FILE_NOT_FOUND)
+            return REGDB_E_CLASSNOTREG;
+        else if (res != ERROR_SUCCESS)
+            return REGDB_E_READREGDB;
+        RegCloseKey(key);
+        return REGDB_E_KEYMISSING;
+    }
+
     res = open_classes_key(HKEY_CLASSES_ROOT, path, access, &key);
     if (res == ERROR_FILE_NOT_FOUND)
         return REGDB_E_CLASSNOTREG;
     else if (res != ERROR_SUCCESS)
         return REGDB_E_READREGDB;
-
-    if (!keyname)
-    {
-        *subkey = key;
-        return S_OK;
-    }
 
     res = open_classes_key(key, keyname, access, subkey);
     RegCloseKey(key);
@@ -1175,6 +1203,9 @@ HRESULT WINAPI CoGetActivationState(GUID guid, DWORD arg2, DWORD *arg3)
  */
 HRESULT WINAPI CoGetTreatAsClass(REFCLSID clsidOld, CLSID *clsidNew)
 {
+    static const WCHAR clsidW[] = L"CLSID\\";
+    static const WCHAR treatasW[] = L"\\TreatAs";
+    WCHAR path[ARRAY_SIZE(clsidW) - 1 + CHARS_IN_GUID - 1 + ARRAY_SIZE(treatasW)];
     WCHAR buffW[CHARS_IN_GUID];
     LONG len = sizeof(buffW);
     HRESULT hr = S_OK;
@@ -1187,8 +1218,11 @@ HRESULT WINAPI CoGetTreatAsClass(REFCLSID clsidOld, CLSID *clsidNew)
 
     *clsidNew = *clsidOld;
 
-    hr = open_key_for_clsid(clsidOld, L"TreatAs", KEY_READ, &hkey);
-    if (FAILED(hr))
+    memcpy(path, clsidW, sizeof(clsidW) - sizeof(WCHAR));
+    StringFromGUID2(clsidOld, path + ARRAY_SIZE(clsidW) - 1, CHARS_IN_GUID);
+    memcpy(path + ARRAY_SIZE(clsidW) - 1 + CHARS_IN_GUID - 1, treatasW, sizeof(treatasW));
+
+    if (open_classes_key(HKEY_CLASSES_ROOT, path, KEY_READ, &hkey))
     {
         hr = S_FALSE;
         goto done;

@@ -303,9 +303,29 @@ static void rpcrt4_conn_np_handoff(RpcConnection_np *old_npc, RpcConnection_np *
     assert(!old_npc->listen_event);
 }
 
+static char cached_computer_name[MAX_COMPUTERNAME_LENGTH + 1];
+static INIT_ONCE computer_name_once = INIT_ONCE_STATIC_INIT;
+
+static BOOL CALLBACK init_computer_name(INIT_ONCE *once, void *param, void **context)
+{
+  DWORD len = ARRAY_SIZE(cached_computer_name);
+  if (!GetComputerNameA(cached_computer_name, &len))
+  {
+    ERR("Failed to retrieve the computer name, error %lu\n", GetLastError());
+    return FALSE;
+  }
+  return TRUE;
+}
+
+static char *dup_local_computer_name(void)
+{
+  if (!InitOnceExecuteOnce(&computer_name_once, init_computer_name, NULL, NULL))
+    return NULL;
+  return strdup(cached_computer_name);
+}
+
 static RPC_STATUS rpcrt4_ncacn_np_handoff(RpcConnection *old_conn, RpcConnection *new_conn)
 {
-  DWORD len = MAX_COMPUTERNAME_LENGTH + 1;
   RPC_STATUS status;
 
   rpcrt4_conn_np_handoff((RpcConnection_np *)old_conn, (RpcConnection_np *)new_conn);
@@ -313,12 +333,9 @@ static RPC_STATUS rpcrt4_ncacn_np_handoff(RpcConnection *old_conn, RpcConnection
 
   /* Store the local computer name as the NetworkAddr for ncacn_np as long as
    * we don't support named pipes over the network. */
-  new_conn->NetworkAddr = malloc(len);
-  if (!GetComputerNameA(new_conn->NetworkAddr, &len))
-  {
-    ERR("Failed to retrieve the computer name, error %lu\n", GetLastError());
+  new_conn->NetworkAddr = dup_local_computer_name();
+  if (!new_conn->NetworkAddr)
     return RPC_S_OUT_OF_RESOURCES;
-  }
 
   return status;
 }
@@ -352,7 +369,6 @@ static RPC_STATUS rpcrt4_ncalrpc_np_is_server_listening(const char *endpoint)
 
 static RPC_STATUS rpcrt4_ncalrpc_handoff(RpcConnection *old_conn, RpcConnection *new_conn)
 {
-  DWORD len = MAX_COMPUTERNAME_LENGTH + 1;
   RPC_STATUS status;
 
   TRACE("%s\n", old_conn->Endpoint);
@@ -361,25 +377,22 @@ static RPC_STATUS rpcrt4_ncalrpc_handoff(RpcConnection *old_conn, RpcConnection 
   status = rpcrt4_conn_create_pipe(old_conn);
 
   /* Store the local computer name as the NetworkAddr for ncalrpc. */
-  new_conn->NetworkAddr = malloc(len);
-  if (!GetComputerNameA(new_conn->NetworkAddr, &len))
-  {
-    ERR("Failed to retrieve the computer name, error %lu\n", GetLastError());
+  new_conn->NetworkAddr = dup_local_computer_name();
+  if (!new_conn->NetworkAddr)
     return RPC_S_OUT_OF_RESOURCES;
-  }
 
   return status;
 }
 
-static int rpcrt4_conn_np_read(RpcConnection *conn, void *buffer, unsigned int count)
+static NTSTATUS rpcrt4_conn_np_read_msg(RpcConnection_np *connection, void *buffer, unsigned int count, ULONG *bytes_read)
 {
-    RpcConnection_np *connection = (RpcConnection_np *) conn;
     HANDLE event;
     NTSTATUS status;
 
+    *bytes_read = 0;
     event = get_np_event(connection);
     if (!event)
-        return -1;
+        return STATUS_NO_MEMORY;
 
     if (connection->read_closed)
         status = STATUS_CANCELLED;
@@ -396,8 +409,159 @@ static int rpcrt4_conn_np_read(RpcConnection *conn, void *buffer, unsigned int c
         WaitForSingleObject(event, INFINITE);
         status = connection->io_status.Status;
     }
+    if (status == STATUS_SUCCESS || status == STATUS_BUFFER_OVERFLOW)
+        *bytes_read = connection->io_status.Information;
     release_np_event(connection, event);
-    return status && status != STATUS_BUFFER_OVERFLOW ? -1 : connection->io_status.Information;
+    return status;
+}
+
+static int rpcrt4_conn_np_read(RpcConnection *conn, void *buffer, unsigned int count)
+{
+    ULONG bytes_read;
+    NTSTATUS status = rpcrt4_conn_np_read_msg((RpcConnection_np *)conn, buffer, count, &bytes_read);
+    return status && status != STATUS_BUFFER_OVERFLOW ? -1 : bytes_read;
+}
+
+static RPC_STATUS rpcrt4_conn_np_receive_fragment(RpcConnection *Connection, RpcPktHdr **Header, void **Payload)
+{
+    RpcConnection_np *npc = (RpcConnection_np *)Connection;
+    unsigned char stack_buf[RPC_MAX_PACKET_SIZE];
+    unsigned char *buf = stack_buf;
+    unsigned char *heap_buf = NULL;
+    unsigned int buf_size = sizeof(stack_buf);
+    unsigned int total_read = 0;
+    ULONG bytes_read;
+    NTSTATUS ntstatus;
+    RPC_STATUS status;
+    DWORD hdr_length;
+    unsigned short frag_len;
+
+    *Header = NULL;
+    *Payload = NULL;
+
+    TRACE("(%p, %p, %p)\n", Connection, Header, Payload);
+
+    if (Connection->MaxTransmissionSize > buf_size)
+    {
+        heap_buf = malloc(Connection->MaxTransmissionSize);
+        if (!heap_buf)
+            return RPC_S_OUT_OF_RESOURCES;
+        buf = heap_buf;
+        buf_size = Connection->MaxTransmissionSize;
+    }
+
+    ntstatus = rpcrt4_conn_np_read_msg(npc, buf, buf_size, &bytes_read);
+    if ((ntstatus != STATUS_SUCCESS && ntstatus != STATUS_BUFFER_OVERFLOW) || !bytes_read)
+    {
+        WARN("Short read of header, status %#lx, %lu bytes\n", ntstatus, bytes_read);
+        status = RPC_S_CALL_FAILED;
+        goto fail;
+    }
+    total_read = bytes_read;
+
+    /* Handle short read before common header is complete */
+    while (total_read < sizeof(RpcPktCommonHdr))
+    {
+        ntstatus = rpcrt4_conn_np_read_msg(npc, buf + total_read, sizeof(RpcPktCommonHdr) - total_read, &bytes_read);
+        if ((ntstatus != STATUS_SUCCESS && ntstatus != STATUS_BUFFER_OVERFLOW) || !bytes_read)
+        {
+            WARN("Short read of header, %u bytes\n", total_read);
+            status = RPC_S_CALL_FAILED;
+            goto fail;
+        }
+        total_read += bytes_read;
+    }
+
+    status = RPCRT4_ValidateCommonHeader((const RpcPktCommonHdr *)buf);
+    if (status != RPC_S_OK)
+        goto fail;
+
+    hdr_length = RPCRT4_GetHeaderSize((const RpcPktHdr *)buf);
+    if (hdr_length == 0)
+    {
+        WARN("header length == 0\n");
+        status = RPC_S_PROTOCOL_ERROR;
+        goto fail;
+    }
+
+    frag_len = ((const RpcPktCommonHdr *)buf)->frag_len;
+    if (frag_len < hdr_length)
+    {
+        WARN("frag_len %u < hdr_length %lu\n", frag_len, hdr_length);
+        status = RPC_S_PROTOCOL_ERROR;
+        goto fail;
+    }
+
+    if (frag_len > buf_size)
+    {
+        unsigned char *new_buf;
+
+        if (heap_buf)
+            new_buf = realloc(heap_buf, frag_len);
+        else
+        {
+            new_buf = malloc(frag_len);
+            if (new_buf)
+                memcpy(new_buf, stack_buf, total_read);
+        }
+        if (!new_buf)
+        {
+            status = RPC_S_OUT_OF_RESOURCES;
+            goto fail;
+        }
+        heap_buf = buf = new_buf;
+        buf_size = frag_len;
+    }
+
+    /* Read remaining bytes if message overflowed initial buffer or was split across writes */
+    while (total_read < frag_len)
+    {
+        ntstatus = rpcrt4_conn_np_read_msg(npc, buf + total_read, frag_len - total_read, &bytes_read);
+        if ((ntstatus != STATUS_SUCCESS && ntstatus != STATUS_BUFFER_OVERFLOW) || !bytes_read)
+        {
+            WARN("bad data length, %u/%u\n", total_read, frag_len);
+            status = RPC_S_CALL_FAILED;
+            goto fail;
+        }
+        total_read += bytes_read;
+    }
+
+    if (total_read != frag_len || ntstatus == STATUS_BUFFER_OVERFLOW)
+    {
+        WARN("Unexpected fragment size %u (expected %u, status %#lx)\n", total_read, frag_len, ntstatus);
+        status = RPC_S_PROTOCOL_ERROR;
+        goto fail;
+    }
+
+    *Header = malloc(hdr_length);
+    if (!*Header)
+    {
+        status = RPC_S_OUT_OF_RESOURCES;
+        goto fail;
+    }
+    memcpy(*Header, buf, hdr_length);
+
+    if (frag_len > hdr_length)
+    {
+        *Payload = malloc(frag_len - hdr_length);
+        if (!*Payload)
+        {
+            status = RPC_S_OUT_OF_RESOURCES;
+            goto fail;
+        }
+        memcpy(*Payload, buf + hdr_length, frag_len - hdr_length);
+    }
+
+    free(heap_buf);
+    return RPC_S_OK;
+
+fail:
+    free(heap_buf);
+    free(*Header);
+    *Header = NULL;
+    free(*Payload);
+    *Payload = NULL;
+    return status;
 }
 
 static int rpcrt4_conn_np_write(RpcConnection *conn, const void *buffer, unsigned int count)
@@ -3130,7 +3294,7 @@ static const struct connection_ops conn_protseq_list[] = {
     rpcrt4_conn_np_wait_for_incoming_data,
     rpcrt4_ncacn_np_get_top_of_tower,
     rpcrt4_ncacn_np_parse_top_of_tower,
-    NULL,
+    rpcrt4_conn_np_receive_fragment,
     RPCRT4_default_is_authorized,
     RPCRT4_default_authorize,
     RPCRT4_default_secure_packet,
@@ -3153,7 +3317,7 @@ static const struct connection_ops conn_protseq_list[] = {
     rpcrt4_conn_np_wait_for_incoming_data,
     rpcrt4_ncalrpc_get_top_of_tower,
     rpcrt4_ncalrpc_parse_top_of_tower,
-    NULL,
+    rpcrt4_conn_np_receive_fragment,
     rpcrt4_ncalrpc_is_authorized,
     rpcrt4_ncalrpc_authorize,
     rpcrt4_ncalrpc_secure_packet,

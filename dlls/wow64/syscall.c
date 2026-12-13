@@ -61,6 +61,8 @@ static SYSTEM_SERVICE_TABLE syscall_tables[4] =
     { (ULONG_PTR *)syscall_thunks, NULL, ARRAY_SIZE(syscall_thunks), syscall_args }
 };
 
+#define WOW64_TEMP_BUF_SIZE 4096
+
 /* header for Wow64AllocTemp blocks; probably not the right layout */
 struct mem_header
 {
@@ -69,11 +71,20 @@ struct mem_header
     BYTE               data[1];
 };
 
+/* per-thread bump buffer for Wow64AllocateTemp, stored on the Wow64LdrpInitialize stack */
+struct DECLSPEC_ALIGN(16) temp_buffer
+{
+    struct mem_header *overflow;
+    SIZE_T             used;
+    BYTE               data[WOW64_TEMP_BUF_SIZE];
+};
+
 /* stack frame for user callbacks */
 struct user_callback_frame
 {
     struct user_callback_frame *prev_frame;
     struct mem_header          *temp_list;
+    SIZE_T                      temp_used;
     void                      **ret_ptr;
     ULONG                      *ret_len;
     NTSTATUS                    status;
@@ -1181,19 +1192,41 @@ static void thread_init(void)
 }
 
 
+static inline struct temp_buffer *get_temp_buffer(void)
+{
+    ULONG_PTR slot = (ULONG_PTR)NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST];
+
+    if (slot & 1) return (struct temp_buffer *)(slot & ~(ULONG_PTR)1);
+    return NULL;
+}
+
+
 /**********************************************************************
  *           free_temp_data
  */
-static void free_temp_data(void)
+static void free_temp_data( struct mem_header *stop, SIZE_T saved_used )
 {
+    struct temp_buffer *buf = get_temp_buffer();
     struct mem_header *next, *mem;
 
-    for (mem = NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST]; mem; mem = next)
+    if (buf)
+    {
+        for (mem = buf->overflow; mem && mem != stop; mem = next)
+        {
+            next = mem->next;
+            RtlFreeHeap( GetProcessHeap(), 0, mem );
+        }
+        buf->overflow = mem;
+        buf->used = saved_used;
+        return;
+    }
+
+    for (mem = NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST]; mem && mem != stop; mem = next)
     {
         next = mem->next;
         RtlFreeHeap( GetProcessHeap(), 0, mem );
     }
-    NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = NULL;
+    NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = mem;
 }
 
 
@@ -1274,16 +1307,29 @@ NTSTATUS WINAPI Wow64SystemServiceEx( UINT num, UINT *args )
     const SYSTEM_SERVICE_TABLE *table = &syscall_tables[(num >> 12) & 3];
     TEB *teb = NtCurrentTeb();
     TEB32 *teb32 = teb->WowTebOffset ? NtCurrentTeb32() : NULL;
+    struct temp_buffer *temp_buf;
+    struct mem_header *saved_overflow;
+    SIZE_T saved_used;
 
     if (id >= table->ServiceLimit)
     {
         ERR( "unsupported syscall %04x\n", num );
         return STATUS_INVALID_SYSTEM_SERVICE;
     }
+    if ((temp_buf = get_temp_buffer()))
+    {
+        saved_overflow = temp_buf->overflow;
+        saved_used = temp_buf->used;
+    }
+    else
+    {
+        saved_overflow = teb->TlsSlots[WOW64_TLS_TEMPLIST];
+        saved_used = 0;
+    }
     if (teb32) teb->LastErrorValue = teb32->LastErrorValue;
     status = wow64_syscall( args, table->ServiceTable[id] );
     if (teb32) teb32->LastErrorValue = teb->LastErrorValue;
-    free_temp_data();
+    free_temp_data( saved_overflow, saved_used );
     return status;
 }
 
@@ -1360,7 +1406,28 @@ __ASM_GLOBAL_FUNC( cpu_simulate_handler,
  */
 void * WINAPI Wow64AllocateTemp( SIZE_T size )
 {
+    struct temp_buffer *buf = get_temp_buffer();
     struct mem_header *mem;
+
+    if (buf)
+    {
+        if (size <= WOW64_TEMP_BUF_SIZE)
+        {
+            SIZE_T aligned = size ? ((size + 15) & ~(SIZE_T)15) : 16;
+
+            if (aligned <= WOW64_TEMP_BUF_SIZE - buf->used)
+            {
+                void *ret = buf->data + buf->used;
+                buf->used += aligned;
+                return ret;
+            }
+        }
+        if (!(mem = RtlAllocateHeap( GetProcessHeap(), 0, offsetof( struct mem_header, data[size] ))))
+            return NULL;
+        mem->next = buf->overflow;
+        buf->overflow = mem;
+        return mem->data;
+    }
 
     if (!(mem = RtlAllocateHeap( GetProcessHeap(), 0, offsetof( struct mem_header, data[size] ))))
         return NULL;
@@ -1469,12 +1536,25 @@ NTSTATUS WINAPI Wow64KiUserCallbackDispatcher( ULONG id, void *args, ULONG len,
     USHORT flags = cpu->Flags;
 
     frame.prev_frame = NtCurrentTeb()->TlsSlots[WOW64_TLS_USERCALLBACKDATA];
-    frame.temp_list  = NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST];
     frame.ret_ptr    = ret_ptr;
     frame.ret_len    = ret_len;
 
     NtCurrentTeb()->TlsSlots[WOW64_TLS_USERCALLBACKDATA] = &frame;
-    NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = NULL;
+    {
+        struct temp_buffer *temp_buf = get_temp_buffer();
+
+        if (temp_buf)
+        {
+            frame.temp_list = temp_buf->overflow;
+            frame.temp_used = temp_buf->used;
+        }
+        else
+        {
+            frame.temp_list = NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST];
+            frame.temp_used = 0;
+            NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = NULL;
+        }
+    }
 
     /* cf. 32-bit KeUserModeCallback */
     switch (current_machine)
@@ -1546,7 +1626,15 @@ NTSTATUS WINAPI Wow64KiUserCallbackDispatcher( ULONG id, void *args, ULONG len,
 
     teb32->Tib.ExceptionList = teb_frame;
     NtCurrentTeb()->TlsSlots[WOW64_TLS_USERCALLBACKDATA] = frame.prev_frame;
-    NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = frame.temp_list;
+    if (get_temp_buffer())
+    {
+        free_temp_data( frame.temp_list, frame.temp_used );
+    }
+    else
+    {
+        free_temp_data( NULL, 0 );
+        NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = frame.temp_list;
+    }
     cpu->Flags = flags;
     return frame.status;
 }
@@ -1558,6 +1646,11 @@ NTSTATUS WINAPI Wow64KiUserCallbackDispatcher( ULONG id, void *args, ULONG len,
 void WINAPI Wow64LdrpInitialize( CONTEXT *context )
 {
     static RTL_RUN_ONCE init_done;
+    struct temp_buffer temp_buf;
+
+    temp_buf.overflow = NULL;
+    temp_buf.used = 0;
+    NtCurrentTeb()->TlsSlots[WOW64_TLS_TEMPLIST] = (void *)((ULONG_PTR)&temp_buf | 1);
 
     RtlRunOnceExecuteOnce( &init_done, process_init, NULL, NULL );
     thread_init();

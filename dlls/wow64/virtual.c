@@ -491,7 +491,8 @@ NTSTATUS WINAPI wow64_NtGetWriteWatch( UINT *args )
     ULONG *count_ptr = get_ptr( &args );
     ULONG *granularity = get_ptr( &args );
 
-    ULONG_PTR i, count;
+    ULONG_PTR i, count, max_pages;
+    void *stack_addrs[512];
     void **addresses;
     NTSTATUS status;
 
@@ -504,24 +505,24 @@ NTSTATUS WINAPI wow64_NtGetWriteWatch( UINT *args )
         (ULONG64)(ULONG_PTR)addr_ptr + (ULONG64)count * sizeof(ULONG) > 0x100000000ULL)
         return STATUS_ACCESS_VIOLATION;
     {
-        volatile char *p = (volatile char *)addr_ptr;
+        char *p = (char *)addr_ptr;
         SIZE_T rem = count * sizeof(ULONG);
-        ULONG_PTR max_pages = ((((ULONG64)(ULONG_PTR)base & 0xfff) + (ULONG64)size + 0xfff) >> 12);
 
         while (rem > 0x1000)
         {
-            *p |= 0;
+            __atomic_fetch_or( p, 0, __ATOMIC_RELAXED );
             p += 0x1000;
             rem -= 0x1000;
         }
-        p[0] |= 0;
-        p[rem - 1] |= 0;
-
-        if (!max_pages) max_pages = 1;
-        if (count > max_pages) count = max_pages;
+        __atomic_fetch_or( &p[0], 0, __ATOMIC_RELAXED );
+        __atomic_fetch_or( &p[rem - 1], 0, __ATOMIC_RELAXED );
     }
 
-    addresses = Wow64AllocateTemp( count * sizeof(*addresses) );
+    max_pages = ((((ULONG64)(ULONG_PTR)base & 0xfff) + (ULONG64)size + 0xfff) >> 12);
+    if (!max_pages) max_pages = 1;
+    if (count > max_pages) count = max_pages;
+
+    addresses = (count <= ARRAY_SIZE(stack_addrs)) ? stack_addrs : Wow64AllocateTemp( count * sizeof(*addresses) );
     if (!addresses) return STATUS_NO_MEMORY;
     if (!(status = NtGetWriteWatch( handle, flags, base, size, addresses, &count, granularity )))
     {

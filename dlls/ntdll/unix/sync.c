@@ -423,7 +423,14 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
     }
     else
     {
-        args.timeout = (timeout->QuadPart * 100) - (SECS_1601_TO_1970 * NSECPERSEC);
+        ULONGLONG abs_ticks = (ULONGLONG)timeout->QuadPart;
+        const ULONGLONG epoch_ticks = (ULONGLONG)SECS_1601_TO_1970 * TICKSPERSEC;
+        if (abs_ticks <= epoch_ticks)
+            args.timeout = 0;
+        else if (abs_ticks - epoch_ticks > (~(__u64)0) / 100)
+            args.timeout = ~(__u64)0;
+        else
+            args.timeout = (abs_ticks - epoch_ticks) * 100;
         args.flags |= NTSYNC_WAIT_REALTIME;
     }
 
@@ -569,11 +576,84 @@ static BOOL is_pseudo_handle( HANDLE handle )
     return ((LONG_PTR)handle >= -6 && (LONG_PTR)handle <= -1);
 }
 
-static LONG wcp_active_hint = 0;
+static pthread_mutex_t wcp_track_mutex = PTHREAD_MUTEX_INITIALIZER;
+static LONG wcp_active_count = 0;
+static HANDLE wcp_packets_static[256];
+static HANDLE *wcp_packets = wcp_packets_static;
+static unsigned int wcp_packet_count = 0;
+static unsigned int wcp_packet_cap = ARRAY_SIZE(wcp_packets_static);
+static BOOL wcp_oom_fallback = FALSE;
+
+static void wcp_track_register( HANDLE packet )
+{
+    unsigned int i;
+
+    pthread_mutex_lock( &wcp_track_mutex );
+    for (i = 0; i < wcp_packet_count; i++)
+    {
+        if (wcp_packets[i] == packet)
+        {
+            /* Re-association of an already tracked packet */
+            pthread_mutex_unlock( &wcp_track_mutex );
+            return;
+        }
+    }
+    if (wcp_packet_count == wcp_packet_cap)
+    {
+        unsigned int new_cap = wcp_packet_cap * 2;
+        HANDLE *new_arr;
+
+        if (wcp_packets == wcp_packets_static)
+            new_arr = malloc( new_cap * sizeof(HANDLE) );
+        else
+            new_arr = realloc( wcp_packets, new_cap * sizeof(HANDLE) );
+
+        if (!new_arr)
+        {
+            if (!wcp_oom_fallback)
+            {
+                wcp_oom_fallback = TRUE;
+                InterlockedIncrement( &wcp_active_count );
+            }
+            pthread_mutex_unlock( &wcp_track_mutex );
+            return;
+        }
+        if (wcp_packets == wcp_packets_static)
+            memcpy( new_arr, wcp_packets_static, wcp_packet_count * sizeof(HANDLE) );
+        wcp_packets = new_arr;
+        wcp_packet_cap = new_cap;
+    }
+    wcp_packets[wcp_packet_count++] = packet;
+    InterlockedIncrement( &wcp_active_count );
+    pthread_mutex_unlock( &wcp_track_mutex );
+}
+
+static void wcp_track_unregister_packet( HANDLE packet )
+{
+    unsigned int i;
+
+    if (!__atomic_load_n( &wcp_active_count, __ATOMIC_ACQUIRE )) return;
+    pthread_mutex_lock( &wcp_track_mutex );
+    for (i = 0; i < wcp_packet_count; i++)
+    {
+        if (wcp_packets[i] == packet)
+        {
+            wcp_packets[i] = wcp_packets[--wcp_packet_count];
+            InterlockedDecrement( &wcp_active_count );
+            break;
+        }
+    }
+    pthread_mutex_unlock( &wcp_track_mutex );
+}
+
+static void wcp_track_close_handle( HANDLE handle )
+{
+    wcp_track_unregister_packet( handle );
+}
 
 static void notify_server_wait_packets( HANDLE handle, int pulse )
 {
-    if (!InterlockedCompareExchange( &wcp_active_hint, 0, 0 )) return;
+    if (!__atomic_load_n( &wcp_active_count, __ATOMIC_ACQUIRE )) return;
     SERVER_START_REQ( poll_wait_completion_packets )
     {
         req->handle = wine_server_obj_handle( handle );
@@ -785,6 +865,7 @@ void close_inproc_sync( HANDLE handle )
 {
     struct inproc_sync *cache;
 
+    wcp_track_close_handle( handle );
     if (inproc_device_fd < 0) return;
     if ((cache = get_cached_inproc_sync( handle )))
     {
@@ -2864,15 +2945,28 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
     if (!virtual_check_buffer_for_read( timeout, sizeof(*timeout) )) return STATUS_ACCESS_VIOLATION;
     val = timeout->QuadPart;
 
-    /* if alertable, we need to query the server */
+    /* if alertable, use inproc ntsync alert_fd when available, otherwise query the server */
     if (alertable)
     {
         LARGE_INTEGER t;
+        const LARGE_INTEGER *pt;
+
         t.QuadPart = val;
-        if (val == (LONGLONG)0x8000000000000000 || val == TIMEOUT_INFINITE)
-            status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, NULL );
-        else
-            status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, &t );
+        pt = (val == (LONGLONG)0x8000000000000000 || val == TIMEOUT_INFINITE) ? NULL : &t;
+        if (inproc_device_fd >= 0)
+        {
+            int alert_fd = get_inproc_alert_fd();
+            if (alert_fd >= 0)
+            {
+                status = linux_wait_objs( inproc_device_fd, 0, NULL, WaitAny, alert_fd, pt );
+                if (status != STATUS_NOT_IMPLEMENTED && status != STATUS_INVALID_PARAMETER)
+                {
+                    if (status == STATUS_TIMEOUT) status = STATUS_SUCCESS;
+                    return status;
+                }
+            }
+        }
+        status = server_wait( NULL, 0, SELECT_INTERRUPTIBLE | SELECT_ALERTABLE, pt );
         if (status == STATUS_TIMEOUT) status = STATUS_SUCCESS;
         return status;
     }
@@ -2883,7 +2977,11 @@ NTSTATUS WINAPI NtDelayExecution( BOOLEAN alertable, const LARGE_INTEGER *timeou
     }
     else if (!val)
     {
-        NtYieldExecution();
+#if defined(__APPLE__)
+        swtch();
+#elif defined(HAVE_SCHED_YIELD)
+        sched_yield();
+#endif
         return STATUS_SUCCESS;
     }
     else if (val < 0)
@@ -3469,7 +3567,8 @@ NTSTATUS WINAPI NtAssociateWaitCompletionPacket( HANDLE packet, HANDLE completio
         status = wine_server_call( req );
         if (!status)
         {
-            if (!reply->already_signaled) InterlockedExchange( &wcp_active_hint, 1 );
+            if (!reply->already_signaled) wcp_track_register( packet );
+            else wcp_track_unregister_packet( packet );
             if (already_signaled) *already_signaled = !!reply->already_signaled;
         }
     }
@@ -3494,6 +3593,7 @@ NTSTATUS WINAPI NtCancelWaitCompletionPacket( HANDLE packet, BOOLEAN remove_sign
         status = wine_server_call( req );
     }
     SERVER_END_REQ;
+    if (!status) wcp_track_unregister_packet( packet );
     return status;
 }
 
@@ -4028,6 +4128,8 @@ struct tid_alert_entry
 };
 
 #define TID_ALERT_BLOCK_SIZE (65536 / sizeof(struct tid_alert_entry))
+C_ASSERT( (65536 % sizeof(struct tid_alert_entry)) == 0 );
+C_ASSERT( ((TID_ALERT_BLOCK_SIZE * sizeof(struct tid_alert_entry)) & 0xfff) == 0 );
 static struct tid_alert_entry *tid_alert_blocks[4096];
 
 static unsigned int handle_to_index( HANDLE handle, unsigned int *block_idx )

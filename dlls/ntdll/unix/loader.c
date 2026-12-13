@@ -114,6 +114,7 @@ static const char *bin_dir;
 static const char *dll_dir;
 static const char *ntdll_dir;
 static const char *alt_build_dir;
+static const char *alt_wineloader;
 static SIZE_T dll_path_maxlen;
 
 const char *home_dir = NULL;
@@ -383,6 +384,8 @@ static void set_config_dir(void)
 static void init_paths(void)
 {
     Dl_info info;
+    char *alt = NULL;
+    WORD alt_machine = get_alt_machine( current_machine );
 
     if (!dladdr( init_paths, &info ) || !(ntdll_dir = realpath_dirname( info.dli_fname )))
         fatal_error( "cannot get path to ntdll.so\n" );
@@ -408,6 +411,21 @@ static void init_paths(void)
 #endif
     }
 
+    if (!build_dir)
+    {
+        if (asprintf( &alt, "%s%s/wine", dll_dir, get_so_dir( alt_machine )) < 0) alt = NULL;
+    }
+    else if (alt_build_dir)
+    {
+        if (asprintf( &alt, "%s/loader/wine", alt_build_dir ) < 0) alt = NULL;
+    }
+
+    if (alt)
+    {
+        if (!access( alt, X_OK )) alt_wineloader = alt;
+        else free( alt );
+    }
+
     set_dll_path();
     set_system_dll_path();
     set_home_dir();
@@ -422,7 +440,8 @@ char *get_alternate_wineloader( WORD machine )
 {
     const char *arch;
     BOOL force_wow64 = (arch = getenv( "WINEARCH" )) && !strcmp( arch, "wow64" );
-    char *ret = NULL;
+
+    if (!alt_wineloader) return NULL;
 
     if (is_win64)
     {
@@ -432,15 +451,9 @@ char *get_alternate_wineloader( WORD machine )
     else
     {
         if (!force_wow64 && machine == current_machine) return NULL;
-        machine = get_alt_machine( current_machine );
     }
 
-    if (!build_dir)
-        asprintf( &ret, "%s%s/wine", dll_dir, get_so_dir( machine ));
-    else if (alt_build_dir)
-        asprintf( &ret, "%s/loader/wine", alt_build_dir );
-
-    return ret;
+    return strdup( alt_wineloader );
 }
 
 

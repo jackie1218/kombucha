@@ -1138,7 +1138,8 @@ void * WINAPI RtlFindExportedRoutineByName( HMODULE module, const char *name )
  * Import the dll specified by the given import descriptor.
  * The loader_section must be locked while calling this function.
  */
-static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, LPCWSTR load_path, WINE_MODREF **pwm )
+static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, LPCWSTR load_path,
+                        WINE_MODREF **pwm, const BYTE *iat_start, const BYTE *iat_end )
 {
     HMODULE module = wm->ldr.DllBase;
     BOOL system = wm->system || (wm->ldr.Flags & LDR_WINE_INTERNAL);
@@ -1151,7 +1152,8 @@ static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, L
     DWORD len = strlen(name);
     PVOID protect_base;
     SIZE_T protect_size = 0;
-    DWORD protect_old;
+    DWORD protect_old = 0;
+    BOOL need_protect = FALSE;
     struct import_context context = { .load_path = load_path, .importer = wm };
 
     thunk_list = get_rva( module, (DWORD)descr->FirstThunk );
@@ -1186,8 +1188,13 @@ static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, L
     while (import_list[protect_size].u1.Ordinal) protect_size++;
     protect_base = thunk_list;
     protect_size *= sizeof(*thunk_list);
-    NtProtectVirtualMemory( NtCurrentProcess(), &protect_base,
-                            &protect_size, PAGE_READWRITE, &protect_old );
+    if (!iat_start || (const BYTE *)protect_base < iat_start || (const BYTE *)protect_base > iat_end ||
+        protect_size > (SIZE_T)(iat_end - (const BYTE *)protect_base))
+    {
+        need_protect = TRUE;
+        NtProtectVirtualMemory( NtCurrentProcess(), &protect_base,
+                                &protect_size, PAGE_READWRITE, &protect_old );
+    }
 
     context.module = wmImp->ldr.DllBase;
     if (!(context.exports = RtlImageDirectoryEntryToData( context.module, TRUE,
@@ -1253,7 +1260,8 @@ static BOOL import_dll( WINE_MODREF *wm, const IMAGE_IMPORT_DESCRIPTOR *descr, L
 
 done:
     /* restore old protection of the import address table */
-    NtProtectVirtualMemory( NtCurrentProcess(), &protect_base, &protect_size, protect_old, &protect_old );
+    if (need_protect)
+        NtProtectVirtualMemory( NtCurrentProcess(), &protect_base, &protect_size, protect_old, &protect_old );
     *pwm = wmImp;
     return TRUE;
 }
@@ -1477,9 +1485,14 @@ static NTSTATUS fixup_imports( WINE_MODREF *wm, LPCWSTR load_path )
     SINGLE_LIST_ENTRY *dep_after;
     WINE_MODREF *imp;
     int i, nb_imports;
-    DWORD size;
+    DWORD size, iat_dir_size;
     NTSTATUS status;
     ULONG_PTR cookie;
+    void *iat_base;
+    const BYTE *iat_start = NULL, *iat_end = NULL;
+    PVOID iat_protect_base = NULL;
+    SIZE_T iat_protect_size = 0;
+    DWORD iat_protect_old = 0;
 
     if (!(wm->ldr.Flags & LDR_DONT_RESOLVE_REFS)) return STATUS_SUCCESS;  /* already done */
     wm->ldr.Flags &= ~LDR_DONT_RESOLVE_REFS;
@@ -1498,6 +1511,126 @@ static NTSTATUS fixup_imports( WINE_MODREF *wm, LPCWSTR load_path )
     if (!create_module_activation_context( &wm->ldr ))
         RtlActivateActivationContext( 0, wm->ldr.ActivationContext, &cookie );
 
+    if ((iat_base = RtlImageDirectoryEntryToData( wm->ldr.DllBase, TRUE,
+                                                  IMAGE_DIRECTORY_ENTRY_IAT, &iat_dir_size )) && iat_dir_size)
+    {
+        const IMAGE_NT_HEADERS *nt = RtlImageNtHeader( wm->ldr.DllBase );
+
+        if (nt)
+        {
+            SIZE_T iat_rva = (const BYTE *)iat_base - (const BYTE *)wm->ldr.DllBase;
+            BOOL uniform_prot = FALSE;
+
+            if (iat_rva < nt->OptionalHeader.SizeOfImage &&
+                iat_dir_size <= nt->OptionalHeader.SizeOfImage - iat_rva)
+            {
+                if (nt->OptionalHeader.SectionAlignment < page_size)
+                {
+                    uniform_prot = TRUE;
+                }
+                else
+                {
+                    const IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION( nt );
+                    ULONGLONG page_mask = page_size - 1;
+                    ULONGLONG iat_page_start = iat_rva & ~page_mask;
+                    ULONGLONG iat_page_end = ((ULONGLONG)iat_rva + iat_dir_size + page_mask) & ~page_mask;
+                    int s, match = -1;
+
+                    for (s = 0; s < nt->FileHeader.NumberOfSections; s++)
+                    {
+                        ULONGLONG sec_vsize = sec[s].Misc.VirtualSize ? sec[s].Misc.VirtualSize : sec[s].SizeOfRawData;
+                        ULONGLONG sec_start = sec[s].VirtualAddress;
+                        ULONGLONG sec_end = (sec_start + sec_vsize + page_mask) & ~page_mask;
+
+                        if (sec_vsize && !(sec_start & page_mask) &&
+                            sec_start >= nt->OptionalHeader.SizeOfHeaders &&
+                            sec_start <= iat_page_start && iat_page_end <= sec_end)
+                        {
+                            match = s;
+                            break;
+                        }
+                    }
+                    if (match >= 0)
+                    {
+                        uniform_prot = TRUE;
+                        for (s = 0; s < nt->FileHeader.NumberOfSections; s++)
+                        {
+                            ULONGLONG sec_vsize = sec[s].Misc.VirtualSize ? sec[s].Misc.VirtualSize : sec[s].SizeOfRawData;
+                            ULONGLONG sec_start = sec[s].VirtualAddress;
+                            ULONGLONG sec_end = (sec_start + sec_vsize + page_mask) & ~page_mask;
+
+                            if (s == match || !sec_vsize) continue;
+                            if (sec_start < iat_page_end && iat_page_start < sec_end)
+                            {
+                                uniform_prot = FALSE;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uniform_prot)
+            {
+                const BYTE *mod_base = (const BYTE *)wm->ldr.DllBase;
+                const BYTE *mod_end = mod_base + nt->OptionalHeader.SizeOfImage;
+                const BYTE *iat_pstart = (const BYTE *)((ULONG_PTR)iat_base & ~((ULONG_PTR)page_size - 1));
+                const BYTE *iat_pend = (const BYTE *)(((ULONG_PTR)iat_base + iat_dir_size + page_size - 1) & ~((ULONG_PTR)page_size - 1));
+                int j;
+
+                for (j = 0; j < nb_imports; j++)
+                {
+                    const IMAGE_THUNK_DATA *tlist = get_rva( wm->ldr.DllBase, (DWORD)imports[j].FirstThunk );
+                    const IMAGE_THUNK_DATA *ilist = imports[j].OriginalFirstThunk ?
+                        get_rva( wm->ldr.DllBase, (DWORD)imports[j].OriginalFirstThunk ) : tlist;
+                    SIZE_T tcount = 0, tbytes;
+                    const BYTE *t_pstart, *t_pend;
+
+                    if ((const BYTE *)ilist < mod_base || (const BYTE *)ilist + sizeof(*ilist) > mod_end)
+                    {
+                        uniform_prot = FALSE;
+                        break;
+                    }
+                    if (!ilist->u1.Ordinal) continue;
+                    while ((const BYTE *)&ilist[tcount] + sizeof(*ilist) <= mod_end && ilist[tcount].u1.Ordinal)
+                        tcount++;
+                    tbytes = tcount * sizeof(*tlist);
+                    if ((const BYTE *)tlist < mod_base || (const BYTE *)tlist >= mod_end ||
+                        tbytes > (SIZE_T)(mod_end - (const BYTE *)tlist))
+                    {
+                        uniform_prot = FALSE;
+                        break;
+                    }
+                    t_pstart = (const BYTE *)((ULONG_PTR)tlist & ~((ULONG_PTR)page_size - 1));
+                    t_pend = (const BYTE *)(((ULONG_PTR)tlist + tbytes + page_size - 1) & ~((ULONG_PTR)page_size - 1));
+                    if (t_pstart < iat_pend && t_pend > iat_pstart &&
+                        (t_pstart < iat_pstart || t_pend > iat_pend))
+                    {
+                        uniform_prot = FALSE;
+                        break;
+                    }
+                }
+            }
+
+            if (uniform_prot)
+            {
+                iat_protect_base = iat_base;
+                iat_protect_size = iat_dir_size;
+                if (!NtProtectVirtualMemory( NtCurrentProcess(), &iat_protect_base,
+                                             &iat_protect_size, PAGE_READWRITE, &iat_protect_old ))
+                {
+                    iat_start = iat_protect_base;
+                    iat_end = iat_start + iat_protect_size;
+                }
+                else
+                {
+                    iat_protect_base = NULL;
+                    iat_protect_size = 0;
+                }
+            }
+        }
+    }
+
     /* load the imported modules. They are automatically
      * added to the modref list of the process.
      */
@@ -1505,11 +1638,14 @@ static NTSTATUS fixup_imports( WINE_MODREF *wm, LPCWSTR load_path )
     for (i = 0; i < nb_imports; i++)
     {
         dep_after = wm->ldr.DdagNode->Dependencies.Tail;
-        if (!import_dll( wm, &imports[i], load_path, &imp ))
+        if (!import_dll( wm, &imports[i], load_path, &imp, iat_start, iat_end ))
             status = STATUS_DLL_NOT_FOUND;
         else if (imp && imp->ldr.DdagNode != node_ntdll && imp->ldr.DdagNode != node_kernel32)
             add_module_dependency_after( wm->ldr.DdagNode, imp->ldr.DdagNode, dep_after );
     }
+    if (iat_protect_base && iat_protect_old != PAGE_READWRITE)
+        NtProtectVirtualMemory( NtCurrentProcess(), &iat_protect_base,
+                                &iat_protect_size, iat_protect_old, &iat_protect_old );
     if (wm->ldr.ActivationContext) RtlDeactivateActivationContext( 0, cookie );
     return status;
 }
@@ -4463,6 +4599,7 @@ void loader_init( CONTEXT *context, void **entry )
         peb->TlsBitmap          = &tls_bitmap;
         peb->TlsExpansionBitmap = &tls_expansion_bitmap;
         peb->LoaderLock         = &loader_section;
+        if (peb->NumberOfProcessors > 1) loader_section.SpinCount = 4000;
         peb->ProcessHeap        = RtlCreateHeap( HEAP_GROWABLE, NULL, 0, 0, NULL, NULL );
 
         RtlInitializeBitMap( &tls_bitmap, peb->TlsBitmapBits, sizeof(peb->TlsBitmapBits) * 8 );

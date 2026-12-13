@@ -48,6 +48,7 @@ static DWORD autostart_delay = 120000;
 static void *environment = NULL;
 static HKEY service_current_key = NULL;
 static HANDLE job_object, job_completion_port;
+static HANDLE service_start_lock_event;
 
 static const BOOL is_win64 = (sizeof(void *) > sizeof(int));
 
@@ -647,6 +648,13 @@ static DWORD scmdatabase_create(struct scmdatabase **db)
     if (!*db)
         return ERROR_NOT_ENOUGH_SERVER_MEMORY;
 
+    if (!(service_start_lock_event = CreateEventW(NULL, FALSE, TRUE, NULL)))
+    {
+        err = GetLastError();
+        free(*db);
+        return err;
+    }
+
     (*db)->service_start_lock = FALSE;
     list_init(&(*db)->processes);
     list_init(&(*db)->services);
@@ -658,7 +666,13 @@ static DWORD scmdatabase_create(struct scmdatabase **db)
                           REG_OPTION_NON_VOLATILE, MAXIMUM_ALLOWED, NULL,
                           &(*db)->root_key, NULL);
     if (err != ERROR_SUCCESS)
+    {
+        (*db)->cs.DebugInfo->Spare[0] = 0;
+        DeleteCriticalSection(&(*db)->cs);
+        CloseHandle(service_start_lock_event);
+        service_start_lock_event = NULL;
         free(*db);
+    }
 
     return err;
 }
@@ -668,6 +682,11 @@ static void scmdatabase_destroy(struct scmdatabase *db)
     RegCloseKey(db->root_key);
     db->cs.DebugInfo->Spare[0] = 0;
     DeleteCriticalSection(&db->cs);
+    if (service_start_lock_event)
+    {
+        CloseHandle(service_start_lock_event);
+        service_start_lock_event = NULL;
+    }
     free(db);
 }
 
@@ -737,21 +756,18 @@ static DWORD scmdatabase_load_services(struct scmdatabase *db)
 
 BOOL scmdatabase_lock_startup(struct scmdatabase *db, int timeout)
 {
-    while (InterlockedCompareExchange(&db->service_start_lock, TRUE, FALSE))
-    {
-        if (timeout != INFINITE)
-        {
-            timeout -= 10;
-            if (timeout <= 0) return FALSE;
-        }
-        Sleep(10);
-    }
+    DWORD wait_timeout = ((DWORD)timeout == INFINITE) ? INFINITE : (timeout > 0 ? (DWORD)timeout : 0);
+
+    if (WaitForSingleObject(service_start_lock_event, wait_timeout) != WAIT_OBJECT_0)
+        return FALSE;
+    InterlockedExchange(&db->service_start_lock, TRUE);
     return TRUE;
 }
 
 void scmdatabase_unlock_startup(struct scmdatabase *db)
 {
-    InterlockedCompareExchange(&db->service_start_lock, FALSE, TRUE);
+    if (InterlockedCompareExchange(&db->service_start_lock, FALSE, TRUE))
+        SetEvent(service_start_lock_event);
 }
 
 void scmdatabase_lock(struct scmdatabase *db)
