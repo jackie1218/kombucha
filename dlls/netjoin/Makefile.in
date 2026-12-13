@@ -1,0 +1,6 @@
+MODULE    = netjoin.dll
+IMPORTLIB = netjoin
+IMPORTS   = netutils
+
+SOURCES = \
+	main.c
