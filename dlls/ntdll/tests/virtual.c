@@ -2679,7 +2679,11 @@ static void test_syscall_numbers(void)
             if (!strcmp( name, "NtGetTickCount" ) ||
                 !strcmp( name, "NtCurrentTeb" ) ||
                 !strncmp( name, "NtdllDialogWndProc", 18 ) ||
-                !strncmp( name, "NtdllDefWindowProc", 18 ))
+                !strncmp( name, "NtdllDefWindowProc", 18 ) ||
+                !strncmp( name + 2, "Wow64Csr", 8 ) ||
+                !strcmp( name + 2, "Wow64CallFunction64" ) ||
+                !strcmp( name + 2, "Wow64DebuggerCall" ) ||
+                !strncmp( name + 2, "Wow64GetCurrentProcessorNumber", 30 ))
                 continue;  /* these are special */
             syscalls[pos].rva  = functions[ordinals[i]];
 #ifdef __arm__
