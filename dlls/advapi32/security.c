@@ -3499,3 +3499,710 @@ BOOL WINAPI AddConditionalAce(PACL acl, DWORD ace_revision, DWORD ace_flags, UCH
            access_mask, sid, debugstr_w(condition), length);
     return FALSE;
 }
+
+DWORD WINAPI GetSecurityDescriptorRMControl(PSECURITY_DESCRIPTOR sd, PUCHAR rm_control)
+{
+    SECURITY_DESCRIPTOR *psd = sd;
+
+    TRACE("(%p, %p)\n", sd, rm_control);
+    if (!psd || !rm_control) return ERROR_INVALID_PARAMETER;
+    if (!(psd->Control & SE_RM_CONTROL_VALID)) return ERROR_INVALID_DATA;
+    *rm_control = psd->Sbz1;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI SetSecurityDescriptorRMControl(PSECURITY_DESCRIPTOR sd, PUCHAR rm_control)
+{
+    SECURITY_DESCRIPTOR *psd = sd;
+
+    TRACE("(%p, %p)\n", sd, rm_control);
+    if (!psd) return ERROR_INVALID_PARAMETER;
+    if (rm_control)
+    {
+        psd->Control |= SE_RM_CONTROL_VALID;
+        psd->Sbz1 = *rm_control;
+    }
+    else
+    {
+        psd->Control &= ~SE_RM_CONTROL_VALID;
+        psd->Sbz1 = 0;
+    }
+    return ERROR_SUCCESS;
+}
+
+#ifndef ATTRIBUTE_SECURITY_INFORMATION
+#define ATTRIBUTE_SECURITY_INFORMATION 0x00000020
+#endif
+#ifndef SCOPE_SECURITY_INFORMATION
+#define SCOPE_SECURITY_INFORMATION 0x00000040
+#endif
+#ifndef BACKUP_SECURITY_INFORMATION
+#define BACKUP_SECURITY_INFORMATION 0x00010000
+#endif
+
+void WINAPI QuerySecurityAccessMask(SECURITY_INFORMATION sec_info, LPDWORD desired_access)
+{
+    DWORD mask = 0;
+
+    TRACE("(%#lx, %p)\n", sec_info, desired_access);
+    if (!desired_access) return;
+    if (sec_info & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                    DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION |
+                    ATTRIBUTE_SECURITY_INFORMATION | SCOPE_SECURITY_INFORMATION))
+        mask |= READ_CONTROL;
+    if (sec_info & SACL_SECURITY_INFORMATION)
+        mask |= ACCESS_SYSTEM_SECURITY;
+    if (sec_info & BACKUP_SECURITY_INFORMATION)
+        mask |= READ_CONTROL | ACCESS_SYSTEM_SECURITY;
+    *desired_access = mask;
+}
+
+void WINAPI SetSecurityAccessMask(SECURITY_INFORMATION sec_info, LPDWORD desired_access)
+{
+    DWORD mask = 0;
+
+    TRACE("(%#lx, %p)\n", sec_info, desired_access);
+    if (!desired_access) return;
+    if (sec_info & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION))
+        mask |= WRITE_OWNER;
+    if (sec_info & (DACL_SECURITY_INFORMATION | ATTRIBUTE_SECURITY_INFORMATION))
+        mask |= WRITE_DAC;
+    if (sec_info & (SACL_SECURITY_INFORMATION | SCOPE_SECURITY_INFORMATION))
+        mask |= ACCESS_SYSTEM_SECURITY;
+    if (sec_info & BACKUP_SECURITY_INFORMATION)
+        mask |= WRITE_OWNER | WRITE_DAC | ACCESS_SYSTEM_SECURITY;
+    *desired_access = mask;
+}
+
+BOOL WINAPI IsValidRelativeSecurityDescriptor(PSECURITY_DESCRIPTOR sd, ULONG sd_len, SECURITY_INFORMATION required_info)
+{
+    SECURITY_DESCRIPTOR_RELATIVE *rsd = sd;
+
+    TRACE("(%p, %lu, %#lx)\n", sd, sd_len, required_info);
+    if (!rsd || sd_len < sizeof(*rsd))
+    {
+        SetLastError(ERROR_INVALID_SECURITY_DESCR);
+        return FALSE;
+    }
+    if (rsd->Revision != SECURITY_DESCRIPTOR_REVISION || !(rsd->Control & SE_SELF_RELATIVE))
+    {
+        SetLastError(ERROR_INVALID_SECURITY_DESCR);
+        return FALSE;
+    }
+    if ((required_info & OWNER_SECURITY_INFORMATION) && !rsd->Owner)
+    {
+        SetLastError(ERROR_INVALID_SECURITY_DESCR);
+        return FALSE;
+    }
+    if ((required_info & GROUP_SECURITY_INFORMATION) && !rsd->Group)
+    {
+        SetLastError(ERROR_INVALID_SECURITY_DESCR);
+        return FALSE;
+    }
+    if ((rsd->Owner && rsd->Owner >= sd_len) || (rsd->Group && rsd->Group >= sd_len) ||
+        (rsd->Dacl && rsd->Dacl >= sd_len) || (rsd->Sacl && rsd->Sacl >= sd_len))
+    {
+        SetLastError(ERROR_INVALID_SECURITY_DESCR);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI MakeAbsoluteSD2(PSECURITY_DESCRIPTOR sd, LPDWORD buf_size)
+{
+    FIXME("(%p, %p): stub\n", sd, buf_size);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI IsTokenUntrusted(HANDLE token)
+{
+    TRACE("(%p)\n", token);
+    return FALSE;
+}
+
+BOOL WINAPI IsProcessRestricted(void)
+{
+    TRACE("()\n");
+    return FALSE;
+}
+
+BOOL WINAPI LogonUserExA(LPCSTR user, LPCSTR domain, LPCSTR password, DWORD logon_type,
+                         DWORD logon_provider, PHANDLE token, PSID *logon_sid,
+                         PVOID *profile_buf, LPDWORD profile_len, PQUOTA_LIMITS quota)
+{
+    TRACE("(%s, %s, %lu, %lu)\n", debugstr_a(user), debugstr_a(domain), logon_type, logon_provider);
+    if (logon_sid) *logon_sid = NULL;
+    if (profile_buf) *profile_buf = NULL;
+    if (profile_len) *profile_len = 0;
+    return LogonUserA(user, domain, password, logon_type, logon_provider, token);
+}
+
+BOOL WINAPI LogonUserExW(LPCWSTR user, LPCWSTR domain, LPCWSTR password, DWORD logon_type,
+                         DWORD logon_provider, PHANDLE token, PSID *logon_sid,
+                         PVOID *profile_buf, LPDWORD profile_len, PQUOTA_LIMITS quota)
+{
+    TRACE("(%s, %s, %lu, %lu)\n", debugstr_w(user), debugstr_w(domain), logon_type, logon_provider);
+    if (logon_sid) *logon_sid = NULL;
+    if (profile_buf) *profile_buf = NULL;
+    if (profile_len) *profile_len = 0;
+    return LogonUserW(user, domain, password, logon_type, logon_provider, token);
+}
+
+/* SAFER missing APIs */
+BOOL WINAPI SaferGetLevelInformation(SAFER_LEVEL_HANDLE level, SAFER_OBJECT_INFO_CLASS info_type,
+                                     LPVOID query_buf, DWORD in_size, LPDWORD out_size)
+{
+    FIXME("(%p, %u, %p, %lu, %p): stub\n", level, info_type, query_buf, in_size, out_size);
+    if (out_size) *out_size = 0;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI SaferSetPolicyInformation(DWORD scope, SAFER_POLICY_INFO_CLASS info_class,
+                                      DWORD info_size, PVOID info_buf, LPVOID reserved)
+{
+    FIXME("(%lu, %u, %lu, %p, %p): stub\n", scope, info_class, info_size, info_buf, reserved);
+    return TRUE;
+}
+
+BOOL WINAPI SaferRecordEventLogEntry(SAFER_LEVEL_HANDLE level, LPCWSTR target_path, LPVOID reserved)
+{
+    FIXME("(%p, %s, %p): stub\n", level, debugstr_w(target_path), reserved);
+    return TRUE;
+}
+
+BOOL WINAPI SaferiCompareTokenLevels(HANDLE token1, HANDLE token2, PDWORD result)
+{
+    FIXME("(%p, %p, %p): stub\n", token1, token2, result);
+    if (result) *result = 0;
+    return TRUE;
+}
+
+BOOL WINAPI SaferiIsDllAllowed(HANDLE file_handle, PUNICODE_STRING file_name)
+{
+    TRACE("(%p, %p)\n", file_handle, file_name);
+    return TRUE;
+}
+
+BOOL WINAPI SaferiChangeRegistryScope(HKEY root, DWORD flags)
+{
+    FIXME("(%p, %#lx): stub\n", root, flags);
+    return TRUE;
+}
+
+BOOL WINAPI SaferiPopulateDefaultsInRegistry(HKEY key, DWORD flags)
+{
+    FIXME("(%p, %#lx): stub\n", key, flags);
+    return TRUE;
+}
+
+BOOL WINAPI SaferiSearchMatchingHashRules(ALG_ID hash_alg, PBYTE hash, DWORD hash_size,
+                                          DWORD orig_size, PDWORD level_id, PDWORD ui_flags)
+{
+    FIXME("(%#x, %p, %lu, %lu, %p, %p): stub\n", hash_alg, hash, hash_size, orig_size, level_id, ui_flags);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/* Multiple trustee / ACL / Inheritance helpers */
+void WINAPI BuildImpersonateTrusteeA(PTRUSTEE_A trustee, PTRUSTEE_A impersonate)
+{
+    if (!trustee) return;
+    trustee->pMultipleTrustee = impersonate;
+    trustee->MultipleTrusteeOperation = TRUSTEE_IS_IMPERSONATE;
+}
+
+void WINAPI BuildImpersonateTrusteeW(PTRUSTEE_W trustee, PTRUSTEE_W impersonate)
+{
+    if (!trustee) return;
+    trustee->pMultipleTrustee = impersonate;
+    trustee->MultipleTrusteeOperation = TRUSTEE_IS_IMPERSONATE;
+}
+
+void WINAPI BuildImpersonateExplicitAccessWithNameA(PEXPLICIT_ACCESS_A ea, LPSTR trustee_name,
+                                                    PTRUSTEE_A impersonate, DWORD permissions,
+                                                    ACCESS_MODE mode, DWORD inheritance)
+{
+    BuildExplicitAccessWithNameA(ea, trustee_name, permissions, mode, inheritance);
+    if (ea) BuildImpersonateTrusteeA(&ea->Trustee, impersonate);
+}
+
+void WINAPI BuildImpersonateExplicitAccessWithNameW(PEXPLICIT_ACCESS_W ea, LPWSTR trustee_name,
+                                                    PTRUSTEE_W impersonate, DWORD permissions,
+                                                    ACCESS_MODE mode, DWORD inheritance)
+{
+    BuildExplicitAccessWithNameW(ea, trustee_name, permissions, mode, inheritance);
+    if (ea) BuildImpersonateTrusteeW(&ea->Trustee, impersonate);
+}
+
+PTRUSTEE_A WINAPI GetMultipleTrusteeA(PTRUSTEE_A trustee)
+{
+    return trustee ? trustee->pMultipleTrustee : NULL;
+}
+
+PTRUSTEE_W WINAPI GetMultipleTrusteeW(PTRUSTEE_W trustee)
+{
+    return trustee ? trustee->pMultipleTrustee : NULL;
+}
+
+MULTIPLE_TRUSTEE_OPERATION WINAPI GetMultipleTrusteeOperationA(PTRUSTEE_A trustee)
+{
+    return trustee ? trustee->MultipleTrusteeOperation : NO_MULTIPLE_TRUSTEE;
+}
+
+MULTIPLE_TRUSTEE_OPERATION WINAPI GetMultipleTrusteeOperationW(PTRUSTEE_W trustee)
+{
+    return trustee ? trustee->MultipleTrusteeOperation : NO_MULTIPLE_TRUSTEE;
+}
+
+DWORD WINAPI FreeInheritedFromArray(PINHERITED_FROMW inherit_array, USHORT ace_cnt, void *fn_array)
+{
+    USHORT i;
+    if (inherit_array)
+    {
+        for (i = 0; i < ace_cnt; i++)
+            LocalFree(inherit_array[i].AncestorName);
+    }
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI GetInheritanceSourceW(LPWSTR obj_name, SE_OBJECT_TYPE obj_type, SECURITY_INFORMATION sec_info,
+                                   BOOL container, GUID **obj_types, DWORD guid_count, PACL acl,
+                                   void *fn_array, PGENERIC_MAPPING generic_map, PINHERITED_FROMW inherit_array)
+{
+    FIXME("(%s, %d, %#lx): stub\n", debugstr_w(obj_name), obj_type, sec_info);
+    if (acl && inherit_array) memset(inherit_array, 0, acl->AceCount * sizeof(*inherit_array));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI GetInheritanceSourceA(LPSTR obj_name, SE_OBJECT_TYPE obj_type, SECURITY_INFORMATION sec_info,
+                                   BOOL container, GUID **obj_types, DWORD guid_count, PACL acl,
+                                   void *fn_array, PGENERIC_MAPPING generic_map, PINHERITED_FROMA inherit_array)
+{
+    FIXME("(%s, %d, %#lx): stub\n", debugstr_a(obj_name), obj_type, sec_info);
+    if (acl && inherit_array) memset(inherit_array, 0, acl->AceCount * sizeof(*inherit_array));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI TreeResetNamedSecurityInfoA(LPSTR obj_name, SE_OBJECT_TYPE obj_type, SECURITY_INFORMATION sec_info,
+                                         PSID owner, PSID group, PACL dacl, PACL sacl, BOOL keep_explicit,
+                                         FN_PROGRESS fn_progress, PROG_INVOKE_SETTING invoke_setting, PVOID args)
+{
+    FIXME("(%s, %d, %#lx): stub\n", debugstr_a(obj_name), obj_type, sec_info);
+    return SetNamedSecurityInfoA(obj_name, obj_type, sec_info, owner, group, dacl, sacl);
+}
+
+DWORD WINAPI TreeSetNamedSecurityInfoA(LPSTR obj_name, SE_OBJECT_TYPE obj_type, SECURITY_INFORMATION sec_info,
+                                       PSID owner, PSID group, PACL dacl, PACL sacl, DWORD action,
+                                       FN_PROGRESS fn_progress, PROG_INVOKE_SETTING invoke_setting, PVOID args)
+{
+    FIXME("(%s, %d, %#lx, %#lx): stub\n", debugstr_a(obj_name), obj_type, sec_info, action);
+    return SetNamedSecurityInfoA(obj_name, obj_type, sec_info, owner, group, dacl, sacl);
+}
+
+/* EFS APIs */
+BOOL WINAPI EncryptionDisable(LPCWSTR dir_path, BOOL disable)
+{
+    FIXME("(%s, %d): stub\n", debugstr_w(dir_path), disable);
+    return TRUE;
+}
+
+DWORD WINAPI AddUsersToEncryptedFile(LPCWSTR file_name, void *users)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(file_name), users);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI AddUsersToEncryptedFileEx(LPCWSTR file_name, void *users, DWORD flags, void *reserved)
+{
+    FIXME("(%s, %p, %#lx, %p): stub\n", debugstr_w(file_name), users, flags, reserved);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI RemoveUsersFromEncryptedFile(LPCWSTR file_name, void *hashes)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(file_name), hashes);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI QueryUsersOnEncryptedFile(LPCWSTR file_name, void **users)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(file_name), users);
+    if (users) *users = NULL;
+    return ERROR_FILE_READ_ONLY;
+}
+
+DWORD WINAPI QueryRecoveryAgentsOnEncryptedFile(LPCWSTR file_name, void **agents)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(file_name), agents);
+    if (agents) *agents = NULL;
+    return ERROR_FILE_READ_ONLY;
+}
+
+void WINAPI FreeEncryptionCertificateHashList(void *users)
+{
+    LocalFree(users);
+}
+
+DWORD WINAPI SetUserFileEncryptionKey(void *cert)
+{
+    FIXME("(%p): stub\n", cert);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI SetUserFileEncryptionKeyEx(void *cert, DWORD cap_id, DWORD flags, void *reserved)
+{
+    FIXME("(%p, %lu, %#lx, %p): stub\n", cert, cap_id, flags, reserved);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI DuplicateEncryptionInfoFile(LPCWSTR src, LPCWSTR dst, DWORD creation_disp, DWORD attrs, const SECURITY_ATTRIBUTES *sa)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(src), debugstr_w(dst));
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI EncryptedFileKeyInfo(LPCWSTR file_name, DWORD info_class, void **key_info)
+{
+    FIXME("(%s, %lu, %p): stub\n", debugstr_w(file_name), info_class, key_info);
+    if (key_info) *key_info = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+void WINAPI FreeEncryptedFileKeyInfo(void *key_info)
+{
+    LocalFree(key_info);
+}
+
+DWORD WINAPI GetEncryptedFileMetadata(LPCWSTR file_name, PDWORD len, PBYTE *metadata)
+{
+    FIXME("(%s, %p, %p): stub\n", debugstr_w(file_name), len, metadata);
+    if (len) *len = 0;
+    if (metadata) *metadata = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI SetEncryptedFileMetadata(LPCWSTR file_name, PBYTE old_meta, PBYTE new_meta, void *owner_hash, DWORD op, void *certs)
+{
+    FIXME("(%s): stub\n", debugstr_w(file_name));
+    return ERROR_NOT_SUPPORTED;
+}
+
+void WINAPI FreeEncryptedFileMetadata(PBYTE metadata)
+{
+    LocalFree(metadata);
+}
+
+DWORD WINAPI FlushEfsCache(LPCWSTR volume)
+{
+    FIXME("(%s): stub\n", debugstr_w(volume));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI UsePinForEncryptedFilesA(HANDLE a1, DWORD a2, void *a3)
+{
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI UsePinForEncryptedFilesW(HANDLE a1, DWORD a2, void *a3)
+{
+    return ERROR_NOT_SUPPORTED;
+}
+
+/* Audit A-variant & additional helpers */
+BOOL WINAPI AuditLookupCategoryNameA(const GUID *cat, LPSTR *name)
+{
+    FIXME("(%s, %p): stub\n", debugstr_guid(cat), name);
+    if (name) *name = NULL;
+    SetLastError(ERROR_FILE_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI AuditLookupSubCategoryNameA(const GUID *subcat, LPSTR *name)
+{
+    FIXME("(%s, %p): stub\n", debugstr_guid(subcat), name);
+    if (name) *name = NULL;
+    SetLastError(ERROR_FILE_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI AuditQueryGlobalSaclA(LPCSTR obj_type, PACL *acl)
+{
+    if (!obj_type || !acl) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    *acl = NULL;
+    return TRUE;
+}
+
+BOOL WINAPI AuditSetGlobalSaclA(LPCSTR obj_type, PACL acl)
+{
+    if (!obj_type) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    return TRUE;
+}
+
+BOOL WINAPI AuditComputeEffectivePolicyByToken(HANDLE token, const GUID *subcats, ULONG count, void **policy)
+{
+    if (policy) *policy = NULL;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI AuditLookupCategoryGuidFromCategoryId(DWORD id, GUID *guid)
+{
+    if (!guid) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    SetLastError(ERROR_FILE_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI AuditLookupCategoryIdFromCategoryGuid(const GUID *guid, DWORD *id)
+{
+    if (!guid || !id) { SetLastError(ERROR_INVALID_PARAMETER); return FALSE; }
+    SetLastError(ERROR_FILE_NOT_FOUND);
+    return FALSE;
+}
+
+/* Remaining AccessCheck / AuditAlarm / SDDL / SiteSid / Misc security APIs */
+BOOL WINAPI AccessCheckByTypeAndAuditAlarmA(
+    LPCSTR subsys, LPVOID handle_id, LPCSTR obj_type, LPCSTR obj_name, PSECURITY_DESCRIPTOR sd,
+    PSID principal_sid, DWORD desired_access, AUDIT_EVENT_TYPE audit_type, DWORD flags,
+    POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, BOOL creation,
+    LPDWORD granted_access, LPBOOL access_status, LPBOOL generate_on_close)
+{
+    if (granted_access) *granted_access = desired_access;
+    if (access_status) *access_status = TRUE;
+    if (generate_on_close) *generate_on_close = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI AccessCheckByTypeAndAuditAlarmW(
+    LPCWSTR subsys, LPVOID handle_id, LPCWSTR obj_type, LPCWSTR obj_name, PSECURITY_DESCRIPTOR sd,
+    PSID principal_sid, DWORD desired_access, AUDIT_EVENT_TYPE audit_type, DWORD flags,
+    POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, BOOL creation,
+    LPDWORD granted_access, LPBOOL access_status, LPBOOL generate_on_close)
+{
+    if (granted_access) *granted_access = desired_access;
+    if (access_status) *access_status = TRUE;
+    if (generate_on_close) *generate_on_close = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI AccessCheckByTypeResultList(
+    PSECURITY_DESCRIPTOR sd, PSID principal_sid, HANDLE token, DWORD desired_access,
+    POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, PPRIVILEGE_SET priv_set,
+    LPDWORD priv_len, LPDWORD granted_access_list, LPDWORD access_status_list)
+{
+    DWORD i;
+    for (i = 0; i < list_len; i++)
+    {
+        if (granted_access_list) granted_access_list[i] = desired_access;
+        if (access_status_list) access_status_list[i] = ERROR_SUCCESS;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI AccessCheckByTypeResultListAndAuditAlarmA(
+    LPCSTR subsys, LPVOID handle_id, LPCSTR obj_type, LPCSTR obj_name, PSECURITY_DESCRIPTOR sd,
+    PSID principal_sid, DWORD desired_access, AUDIT_EVENT_TYPE audit_type, DWORD flags,
+    POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, BOOL creation,
+    LPDWORD granted_access_list, LPDWORD access_status_list, LPBOOL generate_on_close)
+{
+    DWORD i;
+    for (i = 0; i < list_len; i++)
+    {
+        if (granted_access_list) granted_access_list[i] = desired_access;
+        if (access_status_list) access_status_list[i] = ERROR_SUCCESS;
+    }
+    if (generate_on_close) *generate_on_close = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI AccessCheckByTypeResultListAndAuditAlarmW(
+    LPCWSTR subsys, LPVOID handle_id, LPCWSTR obj_type, LPCWSTR obj_name, PSECURITY_DESCRIPTOR sd,
+    PSID principal_sid, DWORD desired_access, AUDIT_EVENT_TYPE audit_type, DWORD flags,
+    POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, BOOL creation,
+    LPDWORD granted_access_list, LPDWORD access_status_list, LPBOOL generate_on_close)
+{
+    DWORD i;
+    for (i = 0; i < list_len; i++)
+    {
+        if (granted_access_list) granted_access_list[i] = desired_access;
+        if (access_status_list) access_status_list[i] = ERROR_SUCCESS;
+    }
+    if (generate_on_close) *generate_on_close = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI AccessCheckByTypeResultListAndAuditAlarmByHandleA(
+    LPCSTR subsys, LPVOID handle_id, HANDLE client_token, LPCSTR obj_type, LPCSTR obj_name,
+    PSECURITY_DESCRIPTOR sd, PSID principal_sid, DWORD desired_access, AUDIT_EVENT_TYPE audit_type,
+    DWORD flags, POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, BOOL creation,
+    LPDWORD granted_access_list, LPDWORD access_status_list, LPBOOL generate_on_close)
+{
+    DWORD i;
+    for (i = 0; i < list_len; i++)
+    {
+        if (granted_access_list) granted_access_list[i] = desired_access;
+        if (access_status_list) access_status_list[i] = ERROR_SUCCESS;
+    }
+    if (generate_on_close) *generate_on_close = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI AccessCheckByTypeResultListAndAuditAlarmByHandleW(
+    LPCWSTR subsys, LPVOID handle_id, HANDLE client_token, LPCWSTR obj_type, LPCWSTR obj_name,
+    PSECURITY_DESCRIPTOR sd, PSID principal_sid, DWORD desired_access, AUDIT_EVENT_TYPE audit_type,
+    DWORD flags, POBJECT_TYPE_LIST obj_list, DWORD list_len, PGENERIC_MAPPING map, BOOL creation,
+    LPDWORD granted_access_list, LPDWORD access_status_list, LPBOOL generate_on_close)
+{
+    DWORD i;
+    for (i = 0; i < list_len; i++)
+    {
+        if (granted_access_list) granted_access_list[i] = desired_access;
+        if (access_status_list) access_status_list[i] = ERROR_SUCCESS;
+    }
+    if (generate_on_close) *generate_on_close = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI ObjectDeleteAuditAlarmA(LPCSTR subsys, LPVOID handle_id, BOOL generate_on_close)
+{
+    return TRUE;
+}
+
+BOOL WINAPI ConvertSDToStringSDDomainW(PSID domain_sid, PSID root_sid, PSECURITY_DESCRIPTOR sd,
+                                       DWORD rev, SECURITY_INFORMATION info, LPWSTR *str_sd, PULONG len)
+{
+    return ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, rev, info, str_sd, len);
+}
+
+BOOL WINAPI ConvertSDToStringSDRootDomainA(PSID root_sid, PSECURITY_DESCRIPTOR sd, DWORD rev,
+                                           SECURITY_INFORMATION info, LPSTR *str_sd, PULONG len)
+{
+    return ConvertSecurityDescriptorToStringSecurityDescriptorA(sd, rev, info, str_sd, len);
+}
+
+BOOL WINAPI ConvertStringSDToSDRootDomainA(PSID root_sid, LPCSTR str_sd, DWORD rev,
+                                           PSECURITY_DESCRIPTOR *sd, PULONG len)
+{
+    return ConvertStringSecurityDescriptorToSecurityDescriptorA(str_sd, rev, sd, len);
+}
+
+DWORD WINAPI ConvertAccessToSecurityDescriptorA(void *a1, void *a2, LPSTR a3, LPSTR a4, PSECURITY_DESCRIPTOR *sd)
+{
+    if (sd) *sd = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI ConvertAccessToSecurityDescriptorW(void *a1, void *a2, LPWSTR a3, LPWSTR a4, PSECURITY_DESCRIPTOR *sd)
+{
+    if (sd) *sd = NULL;
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI ConvertSecurityDescriptorToAccessA(HANDLE a1, SE_OBJECT_TYPE a2, PSECURITY_DESCRIPTOR a3, void *a4, void *a5, LPSTR *a6, LPSTR *a7)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI ConvertSecurityDescriptorToAccessW(HANDLE a1, SE_OBJECT_TYPE a2, PSECURITY_DESCRIPTOR a3, void *a4, void *a5, LPWSTR *a6, LPWSTR *a7)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI ConvertSecurityDescriptorToAccessNamedA(LPSTR a1, SE_OBJECT_TYPE a2, PSECURITY_DESCRIPTOR a3, void *a4, void *a5, LPSTR *a6, LPSTR *a7)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI ConvertSecurityDescriptorToAccessNamedW(LPWSTR a1, SE_OBJECT_TYPE a2, PSECURITY_DESCRIPTOR a3, void *a4, void *a5, LPWSTR *a6, LPWSTR *a7)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetAccessPermissionsForObjectA(LPSTR a1, SE_OBJECT_TYPE a2, LPSTR a3, LPSTR a4, PULONG a5, void **a6, PULONG a7, void **a8, void **a9)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetAccessPermissionsForObjectW(LPWSTR a1, SE_OBJECT_TYPE a2, LPWSTR a3, LPWSTR a4, PULONG a5, void **a6, PULONG a7, void **a8, void **a9)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetEntriesInAccessListA(ULONG a1, void *a2, ACCESS_MODE a3, LPSTR a4, void *a5, void **a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetEntriesInAccessListW(ULONG a1, void *a2, ACCESS_MODE a3, LPWSTR a4, void *a5, void **a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetEntriesInAuditListA(ULONG a1, void *a2, ACCESS_MODE a3, LPSTR a4, void *a5, void **a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetEntriesInAuditListW(ULONG a1, void *a2, ACCESS_MODE a3, LPWSTR a4, void *a5, void **a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetNamedSecurityInfoExA(LPSTR a1, SE_OBJECT_TYPE a2, SECURITY_INFORMATION a3, LPSTR a4, void *a5, void *a6, LPSTR a7, LPSTR a8, void *a9)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetNamedSecurityInfoExW(LPWSTR a1, SE_OBJECT_TYPE a2, SECURITY_INFORMATION a3, LPWSTR a4, void *a5, void *a6, LPWSTR a7, LPWSTR a8, void *a9)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetSecurityInfoExA(HANDLE a1, SE_OBJECT_TYPE a2, SECURITY_INFORMATION a3, LPSTR a4, void *a5, void *a6, LPSTR a7, LPSTR a8, void *a9)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SetSecurityInfoExW(HANDLE a1, SE_OBJECT_TYPE a2, SECURITY_INFORMATION a3, LPWSTR a4, void *a5, void *a6, LPWSTR a7, LPWSTR a8, void *a9)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI TrusteeAccessToObjectA(LPSTR a1, SE_OBJECT_TYPE a2, LPSTR a3, ULONG a4, void *a5, void *a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI TrusteeAccessToObjectW(LPWSTR a1, SE_OBJECT_TYPE a2, LPWSTR a3, ULONG a4, void *a5, void *a6)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetOverlappedAccessResults(void *a1, BOOL a2, DWORD *a3, DWORD *a4)
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI CancelOverlappedAccess(void *a1)
+{
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI GetStringConditionFromBinary(PBYTE a1, DWORD a2, DWORD a3, LPWSTR *a4)
+{
+    if (a4) *a4 = NULL;
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+NTSTATUS WINAPI GetSiteSidFromToken(HANDLE token, PSID *sid)
+{
+    if (sid) *sid = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI GetMangledSiteSid(PSID sid, ULONG count, GUID *out)
+{
+    return STATUS_NOT_SUPPORTED;
+}

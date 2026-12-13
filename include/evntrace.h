@@ -148,6 +148,57 @@ typedef struct _EVENT_TRACE_HEADER
     } DUMMYUNIONNAME3;
 } EVENT_TRACE_HEADER, *PEVENT_TRACE_HEADER;
 
+typedef struct _EVENT_INSTANCE_HEADER
+{
+    USHORT Size;
+    union
+    {
+        USHORT FieldTypeFlags;
+        struct
+        {
+            UCHAR HeaderType;
+            UCHAR MarkerFlags;
+        } DUMMYSTRUCTNAME;
+    } DUMMYUNIONNAME;
+    union
+    {
+        ULONG Version;
+        struct
+        {
+            UCHAR Type;
+            UCHAR Level;
+            USHORT Version;
+        } Class;
+    } DUMMYUNIONNAME2;
+    ULONG ThreadId;
+    ULONG ProcessId;
+    LARGE_INTEGER TimeStamp;
+    ULONGLONG RegHandle;
+    ULONG InstanceId;
+    ULONG ParentInstanceId;
+    union
+    {
+        struct
+        {
+            ULONG KernelTime;
+            ULONG UserTime;
+        } DUMMYSTRUCTNAME;
+        ULONG64 ProcessorTime;
+        struct
+        {
+            ULONG EventId;
+            ULONG Flags;
+        } DUMMYSTRUCTNAME2;
+    } DUMMYUNIONNAME3;
+    ULONGLONG ParentRegHandle;
+} EVENT_INSTANCE_HEADER, *PEVENT_INSTANCE_HEADER;
+
+typedef struct _EVENT_INSTANCE_INFO
+{
+    HANDLE RegHandle;
+    ULONG InstanceId;
+} EVENT_INSTANCE_INFO, *PEVENT_INSTANCE_INFO;
+
 typedef struct _EVENT_TRACE
 {
     EVENT_TRACE_HEADER Header;

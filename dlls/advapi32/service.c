@@ -588,3 +588,43 @@ void __RPC_USER MIDL_user_free( void __RPC_FAR *ptr )
 {
     free(ptr);
 }
+
+void WINAPI MIDL_user_free_Ext( void *ptr )
+{
+    free(ptr);
+}
+
+BOOL WINAPI EnumServiceGroupW( SC_HANDLE manager, DWORD service_type, DWORD service_state,
+                               LPENUM_SERVICE_STATUSW services, DWORD buf_size,
+                               LPDWORD bytes_needed, LPDWORD services_returned,
+                               LPDWORD resume_handle, LPCWSTR group_name )
+{
+    TRACE("%p, %#lx, %#lx, %p, %lu, %p, %p, %p, %s\n", manager, service_type, service_state,
+          services, buf_size, bytes_needed, services_returned, resume_handle, debugstr_w(group_name));
+    return EnumServicesStatusW( manager, service_type, service_state, services, buf_size,
+                                bytes_needed, services_returned, resume_handle );
+}
+
+BOOL WINAPI EnumServiceGroupA( SC_HANDLE manager, DWORD service_type, DWORD service_state,
+                               LPENUM_SERVICE_STATUSA services, DWORD buf_size,
+                               LPDWORD bytes_needed, LPDWORD services_returned,
+                               LPDWORD resume_handle, LPCSTR group_name )
+{
+    TRACE("%p, %#lx, %#lx, %p, %lu, %p, %p, %p, %s\n", manager, service_type, service_state,
+          services, buf_size, bytes_needed, services_returned, resume_handle, debugstr_a(group_name));
+    return EnumServicesStatusA( manager, service_type, service_state, services, buf_size,
+                                bytes_needed, services_returned, resume_handle );
+}
+
+BOOL WINAPI I_ScSetServiceBit( SERVICE_STATUS_HANDLE status_handle, DWORD service_bits,
+                               BOOL set_bits_on, BOOL update_immediately, LPWSTR reserved )
+{
+    return TRUE;
+}
+
+DWORD WINAPI I_ScGetCurrentGroupStateW( SC_HANDLE manager, LPCWSTR group_name, DWORD *state )
+{
+    FIXME("%p, %s, %p: stub\n", manager, debugstr_w(group_name), state);
+    if (state) *state = 0;
+    return ERROR_SUCCESS;
+}

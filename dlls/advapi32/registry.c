@@ -686,3 +686,63 @@ LONG WINAPI RegDisableReflectionKey(HKEY base)
     FIXME("%p: stub\n", base);
     return ERROR_SUCCESS;
 }
+
+LONG WINAPI RegDisablePredefinedCacheEx(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI RegRemapPreDefKey(HKEY key, HKEY new_root)
+{
+    FIXME("%p, %p: stub\n", key, new_root);
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI RegConnectRegistryExA(LPCSTR machine, HKEY hkey, ULONG flags, PHKEY result)
+{
+    TRACE("%s, %p, %#lx, %p\n", debugstr_a(machine), hkey, flags, result);
+    return RegConnectRegistryA(machine, hkey, result);
+}
+
+LONG WINAPI RegConnectRegistryExW(LPCWSTR machine, HKEY hkey, ULONG flags, PHKEY result)
+{
+    TRACE("%s, %p, %#lx, %p\n", debugstr_w(machine), hkey, flags, result);
+    return RegConnectRegistryW(machine, hkey, result);
+}
+
+LONG WINAPI RegOpenKeyTransactedA(HKEY hkey, LPCSTR subkey, DWORD options, REGSAM sam,
+                                  PHKEY result, HANDLE transaction, PVOID extended)
+{
+    TRACE("%p, %s, %#lx, %#lx, %p, %p, %p\n", hkey, debugstr_a(subkey), options, sam, result, transaction, extended);
+    if (!transaction || transaction == INVALID_HANDLE_VALUE || extended)
+        return ERROR_INVALID_PARAMETER;
+    return RegOpenKeyExA(hkey, subkey, options, sam, result);
+}
+
+LONG WINAPI RegOpenKeyTransactedW(HKEY hkey, LPCWSTR subkey, DWORD options, REGSAM sam,
+                                  PHKEY result, HANDLE transaction, PVOID extended)
+{
+    TRACE("%p, %s, %#lx, %#lx, %p, %p, %p\n", hkey, debugstr_w(subkey), options, sam, result, transaction, extended);
+    if (!transaction || transaction == INVALID_HANDLE_VALUE || extended)
+        return ERROR_INVALID_PARAMETER;
+    return RegOpenKeyExW(hkey, subkey, options, sam, result);
+}
+
+LONG WINAPI RegDeleteKeyTransactedA(HKEY hkey, LPCSTR subkey, REGSAM sam, DWORD reserved,
+                                    HANDLE transaction, PVOID extended)
+{
+    TRACE("%p, %s, %#lx, %#lx, %p, %p\n", hkey, debugstr_a(subkey), sam, reserved, transaction, extended);
+    if (!transaction || transaction == INVALID_HANDLE_VALUE || reserved || extended)
+        return ERROR_INVALID_PARAMETER;
+    return RegDeleteKeyExA(hkey, subkey, sam, 0);
+}
+
+LONG WINAPI RegDeleteKeyTransactedW(HKEY hkey, LPCWSTR subkey, REGSAM sam, DWORD reserved,
+                                    HANDLE transaction, PVOID extended)
+{
+    TRACE("%p, %s, %#lx, %#lx, %p, %p\n", hkey, debugstr_w(subkey), sam, reserved, transaction, extended);
+    if (!transaction || transaction == INVALID_HANDLE_VALUE || reserved || extended)
+        return ERROR_INVALID_PARAMETER;
+    return RegDeleteKeyExW(hkey, subkey, sam, 0);
+}

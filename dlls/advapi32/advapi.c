@@ -23,6 +23,8 @@
 #include <string.h>
 #include <stdarg.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winnls.h"
@@ -576,4 +578,204 @@ ULONG WINAPI PerfQueryCounterData( HANDLE query, PERF_DATA_HEADER *data, DWORD d
     FileTimeToSystemTime( (FILETIME *)&data->PerfTime100NSec, &data->SystemTime );
 
     return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfIncrementULongCounterValue( HANDLE provider, PPERF_COUNTERSET_INSTANCE instance,
+                                             ULONG counter_id, ULONG value )
+{
+    TRACE( "(%p, %p, %lu, %lu)\n", provider, instance, counter_id, value );
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfDecrementULongCounterValue( HANDLE provider, PPERF_COUNTERSET_INSTANCE instance,
+                                             ULONG counter_id, ULONG value )
+{
+    TRACE( "(%p, %p, %lu, %lu)\n", provider, instance, counter_id, value );
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfIncrementULongLongCounterValue( HANDLE provider, PPERF_COUNTERSET_INSTANCE instance,
+                                                 ULONG counter_id, ULONGLONG value )
+{
+    TRACE( "(%p, %p, %lu, %s)\n", provider, instance, counter_id, wine_dbgstr_longlong(value) );
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfDecrementULongLongCounterValue( HANDLE provider, PPERF_COUNTERSET_INSTANCE instance,
+                                                 ULONG counter_id, ULONGLONG value )
+{
+    TRACE( "(%p, %p, %lu, %s)\n", provider, instance, counter_id, wine_dbgstr_longlong(value) );
+    return ERROR_SUCCESS;
+}
+
+PPERF_COUNTERSET_INSTANCE WINAPI PerfQueryInstance( HANDLE provider, LPCGUID guid, LPCWSTR name, ULONG id )
+{
+    FIXME( "(%p, %s, %s, %lu): stub\n", provider, debugstr_guid(guid), debugstr_w(name), id );
+    SetLastError( ERROR_NOT_FOUND );
+    return NULL;
+}
+
+ULONG WINAPI PerfDeleteCounters( HANDLE query, void *specs, DWORD size )
+{
+    FIXME( "(%p, %p, %lu): stub\n", query, specs, size );
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfEnumerateCounterSet( LPCWSTR machine, LPGUID guids, DWORD count, LPDWORD actual )
+{
+    FIXME( "(%s, %p, %lu, %p): stub\n", debugstr_w(machine), guids, count, actual );
+    if (actual) *actual = 0;
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfEnumerateCounterSetInstances( LPCWSTR machine, LPCGUID guid, void *header, DWORD size, LPDWORD actual )
+{
+    FIXME( "(%s, %s, %p, %lu, %p): stub\n", debugstr_w(machine), debugstr_guid(guid), header, size, actual );
+    if (actual) *actual = 0;
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfQueryCounterInfo( HANDLE query, void *info, DWORD size, LPDWORD actual )
+{
+    FIXME( "(%p, %p, %lu, %p): stub\n", query, info, size, actual );
+    if (actual) *actual = 0;
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI PerfQueryCounterSetRegistrationInfo( LPCWSTR machine, LPCGUID guid, ULONG info_code,
+                                                  DWORD req_id, LPBYTE buf, DWORD size, LPDWORD actual )
+{
+    FIXME( "(%s, %s, %lu): stub\n", debugstr_w(machine), debugstr_guid(guid), info_code );
+    if (actual) *actual = 0;
+    return ERROR_NOT_FOUND;
+}
+
+BOOL WINAPI OperationStart( void *params )
+{
+    TRACE( "(%p)\n", params );
+    return TRUE;
+}
+
+BOOL WINAPI OperationEnd( void *params )
+{
+    TRACE( "(%p)\n", params );
+    return TRUE;
+}
+
+void WINAPI CloseThreadWaitChainSession( HANDLE handle )
+{
+    TRACE( "(%p)\n", handle );
+}
+
+BOOL WINAPI CheckForHiberboot( BOOLEAN *hiberboot, BOOLEAN clear )
+{
+    if (hiberboot) *hiberboot = FALSE;
+    return TRUE;
+}
+
+DWORD WINAPI ProcessIdleTasks( void )
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI ProcessIdleTasksW( HWND a1, HINSTANCE a2, LPWSTR a3, int a4 )
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI RegisterIdleTask( DWORD id, HANDLE *handle, HANDLE *start_evt, HANDLE *stop_evt )
+{
+    if (handle) *handle = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+void WINAPI UnregisterIdleTask( HANDLE handle, HANDLE start_evt, HANDLE stop_evt )
+{
+}
+
+DWORD WINAPI InstallApplication( void *install_info )
+{
+    FIXME( "(%p): stub\n", install_info );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI UninstallApplication( WCHAR *product_code, DWORD status )
+{
+    FIXME( "(%s, %lu): stub\n", debugstr_w(product_code), status );
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI GetManagedApplications( GUID *category, DWORD query_flags, DWORD info_level, DWORD *count, void **apps )
+{
+    if (count) *count = 0;
+    if (apps) *apps = NULL;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI GetLocalManagedApplications( BOOL all_users, DWORD *count, void **apps )
+{
+    if (count) *count = 0;
+    if (apps) *apps = NULL;
+    return ERROR_SUCCESS;
+}
+
+void WINAPI GetLocalManagedApplicationData( WCHAR *product_code, LPWSTR *display_name, LPWSTR *support_url )
+{
+    if (display_name) *display_name = NULL;
+    if (support_url) *support_url = NULL;
+}
+
+DWORD WINAPI GetManagedApplicationCategories( DWORD reserved, void *categories )
+{
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI NpGetUserName( HANDLE pipe, LPWSTR user_name, DWORD len )
+{
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI MSChapSrvChangePassword( LPWSTR server, LPWSTR user, BOOLEAN lm_present, void *lm_old,
+                                      void *lm_new, void *nt_old, void *nt_new )
+{
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI MSChapSrvChangePassword2( LPWSTR server, LPWSTR user, void *nt_new, void *nt_old,
+                                       BOOLEAN lm_present, void *lm_new, void *lm_old )
+{
+    return ERROR_NOT_SUPPORTED;
+}
+
+BOOL WINAPI LogonSecondaryUserIntoSessionW( LPCWSTR user, LPCWSTR domain, LPCWSTR pwd, DWORD flags, HANDLE *token )
+{
+    if (token) *token = NULL;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+BOOL WINAPI LogoffSecondaryUserFromSessionW( HANDLE token )
+{
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+NTSTATUS WINAPI SystemFunction028( void *ctx, void *key )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI SystemFunction029( void *ctx, void *key )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI SystemFunction033( void *ctx, void *key )
+{
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI SystemFunction034( void *ctx, void *key )
+{
+    return STATUS_NOT_IMPLEMENTED;
 }

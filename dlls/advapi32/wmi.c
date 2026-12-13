@@ -187,3 +187,88 @@ ULONG WINAPI WmiCloseBlock(WMIHANDLE handle)
     FIXME("%p: stub\n", handle);
     return ERROR_SUCCESS;
 }
+
+ULONG WINAPI WmiQuerySingleInstanceW(WMIHANDLE handle, LPCWSTR instance_name, ULONG *buf_size, void *buf)
+{
+    FIXME("%p, %s, %p, %p: stub\n", handle, debugstr_w(instance_name), buf_size, buf);
+    return ERROR_WMI_INSTANCE_NOT_FOUND;
+}
+
+ULONG WINAPI WmiQuerySingleInstanceA(WMIHANDLE handle, LPCSTR instance_name, ULONG *buf_size, void *buf)
+{
+    FIXME("%p, %s, %p, %p: stub\n", handle, debugstr_a(instance_name), buf_size, buf);
+    return ERROR_WMI_INSTANCE_NOT_FOUND;
+}
+
+ULONG WINAPI WmiQuerySingleInstanceMultipleW(WMIHANDLE *handles, LPCWSTR *names, ULONG count, ULONG *buf_size, void *buf)
+{
+    FIXME("%p, %p, %lu, %p, %p: stub\n", handles, names, count, buf_size, buf);
+    return ERROR_WMI_INSTANCE_NOT_FOUND;
+}
+
+ULONG WINAPI WmiQuerySingleInstanceMultipleA(WMIHANDLE *handles, LPCSTR *names, ULONG count, ULONG *buf_size, void *buf)
+{
+    FIXME("%p, %p, %lu, %p, %p: stub\n", handles, names, count, buf_size, buf);
+    return ERROR_WMI_INSTANCE_NOT_FOUND;
+}
+
+ULONG WINAPI WmiQueryAllDataMultipleW(WMIHANDLE *handles, ULONG count, ULONG *buf_size, void *buf)
+{
+    FIXME("%p, %lu, %p, %p: stub\n", handles, count, buf_size, buf);
+    return ERROR_WMI_GUID_NOT_FOUND;
+}
+
+ULONG WINAPI WmiQueryAllDataMultipleA(WMIHANDLE *handles, ULONG count, ULONG *buf_size, void *buf)
+{
+    FIXME("%p, %lu, %p, %p: stub\n", handles, count, buf_size, buf);
+    return ERROR_WMI_GUID_NOT_FOUND;
+}
+
+ULONG WINAPI WmiEnumerateGuids(GUID *guid_list, ULONG *guid_count)
+{
+    FIXME("%p, %p: stub\n", guid_list, guid_count);
+    if (!guid_count) return ERROR_INVALID_PARAMETER;
+    *guid_count = 0;
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI WmiDevInstToInstanceNameW(LPWSTR buf, ULONG buf_len, LPWSTR dev_inst, ULONG inst_idx)
+{
+    FIXME("%p, %lu, %s, %lu: stub\n", buf, buf_len, debugstr_w(dev_inst), inst_idx);
+    return 0;
+}
+
+ULONG WINAPI WmiDevInstToInstanceNameA(LPSTR buf, ULONG buf_len, LPSTR dev_inst, ULONG inst_idx)
+{
+    FIXME("%p, %lu, %s, %lu: stub\n", buf, buf_len, debugstr_a(dev_inst), inst_idx);
+    return 0;
+}
+
+ULONG WINAPI WmiFileHandleToInstanceNameW(WMIHANDLE handle, HANDLE file_handle, ULONG *chars, LPWSTR name)
+{
+    FIXME("%p, %p, %p, %p: stub\n", handle, file_handle, chars, name);
+    return ERROR_WMI_INSTANCE_NOT_FOUND;
+}
+
+ULONG WINAPI WmiFileHandleToInstanceNameA(WMIHANDLE handle, HANDLE file_handle, ULONG *chars, LPSTR name)
+{
+    FIXME("%p, %p, %p, %p: stub\n", handle, file_handle, chars, name);
+    return ERROR_WMI_INSTANCE_NOT_FOUND;
+}
+
+ULONG WINAPI WmiReceiveNotificationsW(ULONG count, ULONG *handles, void *callback, ULONG_PTR context)
+{
+    FIXME("%lu, %p, %p, %#Ix: stub\n", count, handles, callback, context);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+ULONG WINAPI WmiReceiveNotificationsA(ULONG count, ULONG *handles, void *callback, ULONG_PTR context)
+{
+    FIXME("%lu, %p, %p, %#Ix: stub\n", count, handles, callback, context);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+void WINAPI WdmWmiServiceMain(DWORD argc, LPWSTR *argv)
+{
+    FIXME("%lu, %p: stub\n", argc, argv);
+}
