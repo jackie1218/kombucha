@@ -1,146 +1,291 @@
-@ stub FwpmCalloutAdd0
-@ stub FwpmCalloutCreateEnumHandle0
-@ stub FwpmCalloutDeleteById0
-@ stub FwpmCalloutDeleteByKey0
-@ stub FwpmCalloutDestroyEnumHandle0
-@ stub FwpmCalloutEnum0
-@ stub FwpmCalloutGetById0
-@ stub FwpmCalloutGetByKey0
-@ stub FwpmCalloutGetSecurityInfoByKey0
-@ stub FwpmCalloutSetSecurityInfoByKey0
-@ stub FwpmCalloutSubscribeChanges0
-@ stub FwpmCalloutSubscriptionsGet0
-@ stub FwpmCalloutUnsubscribeChanges0
-@ stub FwpmDiagnoseNetFailure0
+@ stdcall FwpiExpandCriteria0(ptr ptr ptr ptr ptr)
+@ stdcall FwpiFreeCriteria0(ptr ptr)
+@ stdcall FwpiVpnTriggerAddAppSids(ptr ptr ptr)
+@ stdcall FwpiVpnTriggerAddFilePaths(ptr ptr ptr)
+@ stdcall FwpiVpnTriggerAddSecurityDescriptor(ptr ptr)
+@ stdcall FwpiVpnTriggerConfigureParameters(ptr ptr)
+@ stdcall FwpiVpnTriggerEventSubscribe0(ptr ptr ptr ptr ptr)
+@ stdcall FwpiVpnTriggerEventUnsubscribe0(ptr ptr)
+@ stdcall FwpiVpnTriggerInitializeNrptTriggering(ptr ptr)
+@ stdcall FwpiVpnTriggerRemoveAppSids(ptr)
+@ stdcall FwpiVpnTriggerRemoveFilePaths(ptr)
+@ stdcall FwpiVpnTriggerRemoveSecurityDescriptor(ptr)
+@ stdcall FwpiVpnTriggerResetNrptTriggering(ptr)
+@ stdcall FwpiVpnTriggerSetStateDisconnected(ptr ptr)
+@ stdcall FwpiVpnTriggerUninitializeNrptTriggering(ptr)
+@ stdcall FwpmCalloutAdd0(ptr ptr ptr ptr)
+@ stdcall FwpmCalloutCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmCalloutDeleteById0(ptr ptr)
+@ stdcall FwpmCalloutDeleteByKey0(ptr ptr)
+@ stdcall FwpmCalloutDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmCalloutEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmCalloutGetById0(ptr ptr ptr)
+@ stdcall FwpmCalloutGetByKey0(ptr ptr ptr)
+@ stdcall FwpmCalloutGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmCalloutSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmCalloutSubscribeChanges0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmCalloutSubscriptionsGet0(ptr ptr ptr)
+@ stdcall FwpmCalloutUnsubscribeChanges0(ptr ptr)
+@ stdcall FwpmConnectionCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmConnectionDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmConnectionEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmConnectionGetById0(ptr int64 ptr)
+@ stdcall FwpmConnectionGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmConnectionPolicyAdd0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmConnectionPolicyDeleteByKey0(ptr ptr)
+@ stdcall FwpmConnectionSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmConnectionSubscribe0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmConnectionUnsubscribe0(ptr ptr)
+@ stdcall FwpmDiagnoseNetFailure0(ptr ptr ptr)
+@ stdcall FwpmDynamicKeywordSubscribe0(ptr ptr ptr ptr)
+@ stdcall FwpmDynamicKeywordUnsubscribe0(ptr)
 @ stdcall FwpmEngineClose0(ptr)
-@ stub FwpmEngineGetOption0
-@ stub FwpmEngineGetSecurityInfo0
+@ stdcall FwpmEngineGetOption0(ptr ptr ptr)
+@ stdcall FwpmEngineGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall FwpmEngineOpen0(wstr long ptr ptr ptr)
-@ stub FwpmEngineSetOption0
-@ stub FwpmEngineSetSecurityInfo0
-@ stub FwpmEventProviderCreate0
-@ stub FwpmEventProviderDestroy0
-@ stub FwpmEventProviderFireNetEvent0
-@ stub FwpmEventProviderIsNetEventTypeEnabled0
+@ stdcall FwpmEngineSetOption0(ptr ptr ptr)
+@ stdcall FwpmEngineSetOption1(ptr ptr ptr)
+@ stdcall FwpmEngineSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmEventProviderCreate0(ptr ptr)
+@ stdcall FwpmEventProviderDestroy0(ptr)
+@ stdcall FwpmEventProviderFireNetEvent0(ptr ptr ptr ptr)
+@ stdcall FwpmEventProviderFireNetEventEx0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmEventProviderIsNetEventTypeEnabled0(ptr ptr ptr)
 @ stdcall FwpmFilterAdd0(ptr ptr ptr ptr)
 @ stdcall FwpmFilterCreateEnumHandle0(ptr ptr ptr)
-@ stub FwpmFilterDeleteById0
-@ stub FwpmFilterDeleteByKey0
+@ stdcall FwpmFilterCreatePreciseEnumHandle(ptr ptr ptr)
+@ stdcall FwpmFilterDeleteById0(ptr int64)
+@ stdcall FwpmFilterDeleteByKey0(ptr ptr)
 @ stdcall FwpmFilterDestroyEnumHandle0(ptr ptr)
 @ stdcall FwpmFilterEnum0(ptr ptr long ptr ptr)
-@ stub FwpmFilterGetById0
-@ stub FwpmFilterGetByKey0
-@ stub FwpmFilterGetSecurityInfoByKey0
-@ stub FwpmFilterSetSecurityInfoByKey0
-@ stub FwpmFilterSubscribeChanges0
-@ stub FwpmFilterSubscriptionsGet0
-@ stub FwpmFilterUnsubscribeChanges0
+@ stdcall FwpmFilterGetById0(ptr int64 ptr)
+@ stdcall FwpmFilterGetByKey0(ptr ptr ptr)
+@ stdcall FwpmFilterGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmFilterSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmFilterSubscribeChanges0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmFilterSubscriptionsGet0(ptr ptr ptr)
+@ stdcall FwpmFilterUnsubscribeChanges0(ptr ptr)
 @ stdcall FwpmFreeMemory0(ptr)
-@ stub FwpmGetAppIdFromFileName0
-@ stub FwpmIPsecTunnelAdd0
-@ stub FwpmIPsecTunnelDeleteByKey0
-@ stub FwpmLayerCreateEnumHandle0
-@ stub FwpmLayerDestroyEnumHandle0
-@ stub FwpmLayerEnum0
-@ stub FwpmLayerGetById0
-@ stub FwpmLayerGetByKey0
-@ stub FwpmLayerGetSecurityInfoByKey0
-@ stub FwpmLayerSetSecurityInfoByKey0
-@ stub FwpmNetEventCreateEnumHandle0
-@ stub FwpmNetEventDestroyEnumHandle0
-@ stub FwpmNetEventEnum0
-@ stub FwpmNetEventsGetSecurityInfo0
-@ stub FwpmNetEventsSetSecurityInfo0
-@ stub FwpmProviderAdd0
-@ stub FwpmProviderContextAdd0
-@ stub FwpmProviderContextCreateEnumHandle0
-@ stub FwpmProviderContextDeleteById0
-@ stub FwpmProviderContextDeleteByKey0
-@ stub FwpmProviderContextDestroyEnumHandle0
-@ stub FwpmProviderContextEnum0
-@ stub FwpmProviderContextGetById0
-@ stub FwpmProviderContextGetByKey0
-@ stub FwpmProviderContextGetSecurityInfoByKey0
-@ stub FwpmProviderContextSetSecurityInfoByKey0
-@ stub FwpmProviderContextSubscribeChanges0
-@ stub FwpmProviderContextSubscriptionsGet0
-@ stub FwpmProviderContextUnsubscribeChanges0
-@ stub FwpmProviderCreateEnumHandle0
-@ stub FwpmProviderDeleteByKey0
-@ stub FwpmProviderDestroyEnumHandle0
-@ stub FwpmProviderEnum0
-@ stub FwpmProviderGetByKey0
-@ stub FwpmProviderGetSecurityInfoByKey0
-@ stub FwpmProviderSetSecurityInfoByKey0
-@ stub FwpmProviderSubscribeChanges0
-@ stub FwpmProviderSubscriptionsGet0
-@ stub FwpmProviderUnsubscribeChanges0
-@ stub FwpmSessionCreateEnumHandle0
-@ stub FwpmSessionDestroyEnumHandle0
-@ stub FwpmSessionEnum0
+@ stdcall FwpmGetAppIdFromFileName0(wstr ptr)
+@ stdcall FwpmGetSidFromOnlineId0(wstr ptr)
+@ stdcall FwpmIPsecS2STunnelAddConditions0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecS2STunnelAddInterfaceToCompartment0(ptr ptr ptr)
+@ stdcall FwpmIPsecS2STunnelGetInterfaceForCompartment0(ptr ptr ptr)
+@ stdcall FwpmIPsecS2STunnelRemoveConditions0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecS2STunnelRemoveInterfaceFromCompartment0(ptr ptr)
+@ stdcall FwpmIPsecTunnelAdd0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecTunnelAdd1(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecTunnelAdd2(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecTunnelAdd3(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecTunnelAddConditions0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmIPsecTunnelDeleteByKey0(ptr ptr)
+@ stdcall FwpmLayerCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmLayerDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmLayerEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmLayerGetById0(ptr ptr ptr)
+@ stdcall FwpmLayerGetByKey0(ptr ptr ptr)
+@ stdcall FwpmLayerGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmLayerSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmNetEventCreateEnumHandleEx(ptr ptr ptr ptr)
+@ stdcall FwpmNetEventDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmNetEventEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventEnum1(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventEnum2(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventEnum3(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventEnum4(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventEnum5(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventSubscribe0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventSubscribe1(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventSubscribe2(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventSubscribe3(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventSubscribe4(ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventSubscriptionsGet0(ptr ptr ptr)
+@ stdcall FwpmNetEventUnsubscribe0(ptr ptr)
+@ stdcall FwpmNetEventsGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmNetEventsLost0(ptr ptr)
+@ stdcall FwpmNetEventsSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmProcessNameResolutionEvent0(ptr ptr ptr ptr)
+@ stdcall FwpmProviderAdd0(ptr ptr ptr)
+@ stdcall FwpmProviderContextAdd0(ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextAdd1(ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextAdd2(ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextAdd3(ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmProviderContextDeleteById0(ptr int64)
+@ stdcall FwpmProviderContextDeleteByKey0(ptr ptr)
+@ stdcall FwpmProviderContextDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmProviderContextEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextEnum1(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextEnum2(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextEnum3(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextGetById0(ptr int64 ptr)
+@ stdcall FwpmProviderContextGetById1(ptr int64 ptr)
+@ stdcall FwpmProviderContextGetById2(ptr int64 ptr)
+@ stdcall FwpmProviderContextGetById3(ptr int64 ptr)
+@ stdcall FwpmProviderContextGetByKey0(ptr ptr ptr)
+@ stdcall FwpmProviderContextGetByKey1(ptr ptr ptr)
+@ stdcall FwpmProviderContextGetByKey2(ptr ptr ptr)
+@ stdcall FwpmProviderContextGetByKey3(ptr ptr ptr)
+@ stdcall FwpmProviderContextGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextSubscribeChanges0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderContextSubscriptionsGet0(ptr ptr ptr)
+@ stdcall FwpmProviderContextUnsubscribeChanges0(ptr ptr)
+@ stdcall FwpmProviderCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmProviderDeleteByKey0(ptr ptr)
+@ stdcall FwpmProviderDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmProviderEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderGetByKey0(ptr ptr ptr)
+@ stdcall FwpmProviderGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderSubscribeChanges0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmProviderSubscriptionsGet0(ptr ptr ptr)
+@ stdcall FwpmProviderUnsubscribeChanges0(ptr ptr)
+@ stdcall FwpmSessionCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmSessionDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmSessionEnum0(ptr ptr ptr ptr ptr)
 @ stdcall FwpmSubLayerAdd0(ptr ptr ptr)
-@ stub FwpmSubLayerCreateEnumHandle0
-@ stub FwpmSubLayerDeleteByKey0
-@ stub FwpmSubLayerDestroyEnumHandle0
-@ stub FwpmSubLayerEnum0
+@ stdcall FwpmSubLayerCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpmSubLayerDeleteByKey0(ptr ptr)
+@ stdcall FwpmSubLayerDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpmSubLayerEnum0(ptr ptr ptr ptr ptr)
 @ stdcall FwpmSubLayerGetByKey0(ptr ptr ptr)
-@ stub FwpmSubLayerGetSecurityInfoByKey0
-@ stub FwpmSubLayerSetSecurityInfoByKey0
-@ stub FwpmSubLayerSubscribeChanges0
-@ stub FwpmSubLayerSubscriptionsGet0
-@ stub FwpmSubLayerUnsubscribeChanges0
-@ stub FwpmTraceRestoreDefaults0
-@ stub FwpmTransactionAbort0
-@ stub FwpmTransactionBegin0
-@ stub FwpmTransactionCommit0
-@ stub FwpsAleExplicitCredentialsQuery0
-@ stub FwpsClassifyUser0
-@ stub FwpsFreeMemory0
-@ stub FwpsGetInProcReplicaOffset0
-@ stub FwpsLayerCreateInProcReplica0
-@ stub FwpsLayerReleaseInProcReplica0
-@ stub FwpsOpenToken0
-@ stub IPsecGetStatistics0
-@ stub IPsecKeyModuleAdd0
-@ stub IPsecKeyModuleCompleteAcquire0
-@ stub IPsecKeyModuleDelete0
-@ stub IPsecSaContextAddInbound0
-@ stub IPsecSaContextAddOutbound0
-@ stub IPsecSaContextCreate0
-@ stub IPsecSaContextCreateEnumHandle0
-@ stub IPsecSaContextDeleteById0
-@ stub IPsecSaContextDestroyEnumHandle0
-@ stub IPsecSaContextEnum0
-@ stub IPsecSaContextExpire0
-@ stub IPsecSaContextGetById0
-@ stub IPsecSaContextGetSpi0
-@ stub IPsecSaCreateEnumHandle0
-@ stub IPsecSaDbGetSecurityInfo0
-@ stub IPsecSaDbSetSecurityInfo0
-@ stub IPsecSaDestroyEnumHandle0
-@ stub IPsecSaEnum0
-@ stub IPsecSaInitiateAsync0
-@ stub IkeextGetConfigParameters0
-@ stub IkeextGetStatistics0
-@ stub IkeextSaCreateEnumHandle0
-@ stub IkeextSaDbGetSecurityInfo0
-@ stub IkeextSaDbSetSecurityInfo0
-@ stub IkeextSaDeleteById0
-@ stub IkeextSaDestroyEnumHandle0
-@ stub IkeextSaEnum0
-@ stub IkeextSaGetById0
-@ stub IkeextSetConfigParameters0
-@ stub WSADeleteSocketPeerTargetName
-@ stub WSAImpersonateSocketPeer
-@ stub WSAQuerySocketSecurity
-@ stub WSARevertImpersonation
-@ stub WSASetSocketPeerTargetName
+@ stdcall FwpmSubLayerGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmSubLayerSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmSubLayerSubscribeChanges0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmSubLayerSubscriptionsGet0(ptr ptr ptr)
+@ stdcall FwpmSubLayerUnsubscribeChanges0(ptr ptr)
+@ stdcall FwpmSystemPortsGet0(ptr ptr)
+@ stdcall FwpmSystemPortsSubscribe0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmSystemPortsUnsubscribe0(ptr ptr)
+@ stdcall FwpmTraceRestoreDefaults0()
+@ stdcall FwpmTransactionAbort0(ptr)
+@ stdcall FwpmTransactionBegin0(ptr long)
+@ stdcall FwpmTransactionCommit0(ptr)
+@ stdcall FwpmvSwitchEventSubscribe0(ptr ptr ptr ptr ptr)
+@ stdcall FwpmvSwitchEventUnsubscribe0(ptr ptr)
+@ stdcall FwpmvSwitchEventsGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpmvSwitchEventsSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall FwppConnectionGetByIPsecInfo(ptr ptr ptr ptr ptr)
+@ stdcall FwppConnectionGetByS2STunnelId(ptr int64 ptr)
+@ stdcall FwppConnectionGetS2STunnelId(ptr int64 ptr)
+@ stdcall FwppGetMD5HashBytes(ptr ptr ptr ptr)
+@ stdcall FwppIPsecSaContextCreate(ptr int64 ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpsAleEndpointCreateEnumHandle0(ptr ptr ptr)
+@ stdcall FwpsAleEndpointDestroyEnumHandle0(ptr ptr)
+@ stdcall FwpsAleEndpointEnum0(ptr ptr ptr ptr ptr)
+@ stdcall FwpsAleEndpointGetById0(ptr int64 ptr)
+@ stdcall FwpsAleEndpointGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpsAleEndpointSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpsAleExplicitCredentialsQuery0(ptr ptr ptr ptr)
+@ stdcall FwpsAleGetPortStatus0(ptr ptr ptr)
+@ stdcall FwpsClassifyUser0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall FwpsFreeMemory0(ptr)
+@ stdcall FwpsGetInProcReplicaOffset0(ptr)
+@ stdcall FwpsLayerCreateInProcReplica0(ptr ptr)
+@ stdcall FwpsLayerReleaseInProcReplica0(ptr ptr)
+@ stdcall FwpsOpenToken0(ptr int64 long ptr)
+@ stdcall FwpsQueryIPsecDosFWUsed0(ptr ptr)
+@ stdcall FwpsQueryIPsecOffloadDone0(ptr ptr)
+@ stdcall GetUnifiedTraceHandle(ptr)
+@ stdcall IPsecDospGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IPsecDospGetStatistics0(ptr ptr)
+@ stdcall IPsecDospSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall IPsecDospStateCreateEnumHandle0(ptr ptr ptr)
+@ stdcall IPsecDospStateDestroyEnumHandle0(ptr ptr)
+@ stdcall IPsecDospStateEnum0(ptr ptr ptr ptr ptr)
+@ stdcall IPsecGetKeyFromDictator0(ptr ptr ptr ptr)
+@ stdcall IPsecGetStatistics0(ptr ptr)
+@ stdcall IPsecGetStatistics1(ptr ptr)
+@ stdcall IPsecKeyDictationCheck0(ptr ptr ptr ptr)
+@ stdcall IPsecKeyManagerAddAndRegister0(ptr ptr ptr ptr)
+@ stdcall IPsecKeyManagerGetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IPsecKeyManagerSetSecurityInfoByKey0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IPsecKeyManagerUnregisterAndDelete0(ptr ptr)
+@ stdcall IPsecKeyManagersGet0(ptr ptr ptr)
+@ stdcall IPsecKeyModuleAdd0(ptr ptr ptr)
+@ stdcall IPsecKeyModuleCompleteAcquire0(ptr ptr ptr)
+@ stdcall IPsecKeyModuleDelete0(ptr ptr)
+@ stdcall IPsecKeyModuleUpdateAcquire0(ptr ptr ptr ptr ptr)
+@ stdcall IPsecKeyNotification0(ptr ptr ptr)
+@ stdcall IPsecSaContextAddInbound0(ptr int64 ptr)
+@ stdcall IPsecSaContextAddInbound1(ptr int64 ptr)
+@ stdcall IPsecSaContextAddInboundAndTrackConnection(ptr int64 ptr ptr ptr ptr)
+@ stdcall IPsecSaContextAddOutbound0(ptr int64 ptr)
+@ stdcall IPsecSaContextAddOutbound1(ptr int64 ptr)
+@ stdcall IPsecSaContextAddOutboundAndTrackConnection(ptr int64 ptr ptr ptr ptr)
+@ stdcall IPsecSaContextCreate0(ptr ptr ptr ptr)
+@ stdcall IPsecSaContextCreate1(ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaContextCreateEnumHandle0(ptr ptr ptr)
+@ stdcall IPsecSaContextDeleteById0(ptr int64)
+@ stdcall IPsecSaContextDestroyEnumHandle0(ptr ptr)
+@ stdcall IPsecSaContextEnum0(ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaContextEnum1(ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaContextExpire0(ptr int64)
+@ stdcall IPsecSaContextGetById0(ptr int64 ptr)
+@ stdcall IPsecSaContextGetById1(ptr int64 ptr)
+@ stdcall IPsecSaContextGetSpi0(ptr int64 ptr ptr)
+@ stdcall IPsecSaContextGetSpi1(ptr int64 ptr ptr)
+@ stdcall IPsecSaContextSetSpi0(ptr int64 ptr long)
+@ stdcall IPsecSaContextSubscribe0(ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaContextSubscriptionsGet0(ptr ptr ptr)
+@ stdcall IPsecSaContextUnsubscribe0(ptr ptr)
+@ stdcall IPsecSaContextUpdate0(ptr int64 ptr)
+@ stdcall IPsecSaCreateEnumHandle0(ptr ptr ptr)
+@ stdcall IPsecSaDbGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaDbSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaDestroyEnumHandle0(ptr ptr)
+@ stdcall IPsecSaEnum0(ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaEnum1(ptr ptr ptr ptr ptr)
+@ stdcall IPsecSaInitiateAsync0(ptr ptr ptr ptr)
+@ stdcall IkeextGetConfigParameters0(ptr)
+@ stdcall IkeextGetStatistics0(ptr ptr)
+@ stdcall IkeextGetStatistics1(ptr ptr)
+@ stdcall IkeextSaCreateEnumHandle0(ptr ptr ptr)
+@ stdcall IkeextSaDbGetSecurityInfo0(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IkeextSaDbSetSecurityInfo0(ptr ptr ptr ptr ptr ptr)
+@ stdcall IkeextSaDeleteById0(ptr int64)
+@ stdcall IkeextSaDestroyEnumHandle0(ptr ptr)
+@ stdcall IkeextSaEnum0(ptr ptr ptr ptr ptr)
+@ stdcall IkeextSaEnum1(ptr ptr ptr ptr ptr)
+@ stdcall IkeextSaEnum2(ptr ptr ptr ptr ptr)
+@ stdcall IkeextSaGetById0(ptr int64 ptr)
+@ stdcall IkeextSaGetById1(ptr int64 ptr ptr)
+@ stdcall IkeextSaGetById2(ptr int64 ptr ptr)
+@ stdcall IkeextSaUpdateAdditionalAddressesByTunnelId0(ptr int64 ptr ptr ptr)
+@ stdcall IkeextSaUpdatePreferredAddressesByTunnelId0(ptr int64 ptr ptr ptr)
+@ stdcall IkeextSetConfigParameters0(ptr)
+@ stdcall NamespaceCallout(ptr ptr ptr)
+@ stdcall WFPRIODequeueCompletion(ptr ptr ptr)
+@ stdcall WSADeleteSocketPeerTargetName(ptr ptr long ptr ptr)
+@ stdcall WSAImpersonateSocketPeer(ptr ptr long)
+@ stdcall WSAQuerySocketSecurity(ptr ptr long ptr ptr ptr ptr)
+@ stdcall WSARevertImpersonation()
+@ stdcall WSASetSocketPeerTargetName(ptr ptr long ptr ptr)
 @ stdcall WSASetSocketSecurity(ptr ptr long ptr ptr)
-@ stub WfpClearIpsecProposal
-@ stub WfpFillIkeProposal
-@ stub WfpFillIpsecProposal
-@ stub WfpFilterListDestroy
-@ stub WfpFilterListIpsecTransportV4Create
-@ stub WfpFilterListIpsecTransportV6Create
-@ stub WfpGetV4TransportSaSelectors
-@ stub wfpdiagW
+@ stdcall WfpClearIpsecProposal(ptr)
+@ stdcall WfpCloseDPConfigureHandle(ptr)
+@ stdcall WfpConfigureDPSecurityDescriptor(ptr ptr ptr)
+@ stdcall WfpCreateDPConfigureHandle(ptr)
+@ stdcall WfpFillIkeProposal(ptr ptr)
+@ stdcall WfpFillIpsecProposal(ptr ptr)
+@ stdcall WfpFilterListDestroy(ptr)
+@ stdcall WfpFilterListIpsecTransportV4Create(ptr ptr)
+@ stdcall WfpFilterListIpsecTransportV6Create(ptr ptr)
+@ stdcall WfpGetV4TransportSaSelectors(ptr ptr)
+@ stdcall WfpRIOChannelClose(ptr)
+@ stdcall WfpRIOCleanupRequestQueue(ptr ptr)
+@ stdcall WfpRIOCloseCompletionQueue(ptr ptr)
+@ stdcall WfpRIOCreateChannel(ptr ptr ptr)
+@ stdcall WfpRIOCreateCompletionQueue(ptr ptr ptr ptr)
+@ stdcall WfpRIOCreateRequestQueue(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall WfpRIODeregisterBuffer(ptr ptr ptr)
+@ stdcall WfpRIOIndicateActivityThreshold(ptr ptr)
+@ stdcall WfpRIONotify(ptr ptr)
+@ stdcall WfpRIOReceive(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall WfpRIORegisterBuffer(ptr ptr ptr ptr)
+@ stdcall WfpRIOResume(ptr)
+@ stdcall WfpRIOSend(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall WfpRIOSuspend(ptr)
+@ stdcall wfpdiagW(ptr ptr wstr long)
