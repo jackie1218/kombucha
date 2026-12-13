@@ -357,3 +357,67 @@ DWORD WINAPI phoneShutdown(HPHONEAPP hPhoneApp)
     FIXME("(%p): stub.\n", hPhoneApp);
     return 0;
 }
+
+/***********************************************************************
+ *		phoneConfigDialogW (TAPI32.@)
+ */
+DWORD WINAPI phoneConfigDialogW(DWORD dwDeviceID, HWND hwndOwner, LPCWSTR lpszDeviceClass)
+{
+    FIXME("(%08lx, %p, %s): stub.\n", dwDeviceID, hwndOwner, debugstr_w(lpszDeviceClass));
+    return 0;
+}
+
+/***********************************************************************
+ *		phoneGetButtonInfoW (TAPI32.@)
+ */
+DWORD WINAPI phoneGetButtonInfoW(HPHONE hPhone, DWORD dwButtonLampID, LPPHONEBUTTONINFO lpButtonInfo)
+{
+    FIXME("(%p, %08lx, %p): stub.\n", hPhone, dwButtonLampID, lpButtonInfo);
+    return 0;
+}
+
+/***********************************************************************
+ *		phoneGetDevCapsW (TAPI32.@)
+ */
+DWORD WINAPI phoneGetDevCapsW(HPHONEAPP hPhoneApp, DWORD dwDeviceID, DWORD dwAPIVersion,
+                              DWORD dwExtVersion, LPPHONECAPS lpPhoneCaps)
+{
+    FIXME("(%p, %08lx, %08lx, %08lx, %p): stub.\n", hPhoneApp, dwDeviceID, dwAPIVersion, dwExtVersion, lpPhoneCaps);
+    return 0;
+}
+
+/***********************************************************************
+ *		phoneGetIDW (TAPI32.@)
+ */
+DWORD WINAPI phoneGetIDW(HPHONE hPhone, LPVARSTRING lpDeviceID, LPCWSTR lpszDeviceClass)
+{
+    FIXME("(%p, %p, %s): stub.\n", hPhone, lpDeviceID, debugstr_w(lpszDeviceClass));
+    return 0;
+}
+
+/***********************************************************************
+ *		phoneGetIconW (TAPI32.@)
+ */
+DWORD WINAPI phoneGetIconW(DWORD dwDeviceID, LPCWSTR lpszDeviceClass, HICON *lphIcon)
+{
+    FIXME("(%08lx, %s, %p): stub.\n", dwDeviceID, debugstr_w(lpszDeviceClass), lphIcon);
+    return 0;
+}
+
+/***********************************************************************
+ *		phoneGetStatusW (TAPI32.@)
+ */
+DWORD WINAPI phoneGetStatusW(HPHONE hPhone, LPPHONESTATUS lpPhoneStatus)
+{
+    FIXME("(%p, %p): stub.\n", hPhone, lpPhoneStatus);
+    return 0;
+}
+
+/***********************************************************************
+ *		phoneSetButtonInfoW (TAPI32.@)
+ */
+DWORD WINAPI phoneSetButtonInfoW(HPHONE hPhone, DWORD dwButtonLampID, LPPHONEBUTTONINFO lpButtonInfo)
+{
+    FIXME("(%p, %08lx, %p): stub.\n", hPhone, dwButtonLampID, lpButtonInfo);
+    return 1;
+}
