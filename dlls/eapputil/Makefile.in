@@ -1,0 +1,6 @@
+MODULE    = eapputil.dll
+IMPORTLIB = eapputil
+IMPORTS   = advapi32
+
+SOURCES = \
+	main.c
