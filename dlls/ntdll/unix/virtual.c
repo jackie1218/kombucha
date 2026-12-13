@@ -2068,12 +2068,10 @@ static BOOL break_cow_page( struct file_view *view, char *page )
 {
     BYTE vprot = get_host_page_vprot( page );
     BYTE new_vprot;
-    BOOL hw_cow;
 
     if (!(vprot & VPROT_WRITECOPY)) return TRUE;
 
     new_vprot = (vprot & ~VPROT_WRITECOPY) | VPROT_WRITE | VPROT_COW_BROKEN;
-    hw_cow = view_uses_hw_cow( view );
 
     if (view && (view->protect & VPROT_MAP_SHARED))
     {
@@ -2104,8 +2102,7 @@ static BOOL break_cow_page( struct file_view *view, char *page )
 
     if (view) view->has_cow_broken = TRUE;
     set_page_vprot( page, host_page_size, new_vprot );
-    if (!hw_cow || get_unix_prot_ex( vprot, TRUE ) != get_unix_prot_ex( new_vprot, TRUE ))
-        mprotect_range_view( view, page, host_page_size, 0, 0 );
+    mprotect_range_view( view, page, host_page_size, 0, 0 );
     return TRUE;
 }
 
@@ -2552,7 +2549,8 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
 {
     int top_down = alloc_type & MEM_TOP_DOWN;
     void *ptr;
-    int unix_prot = get_unix_prot( vprot );
+    BOOL hw_cow = !(vprot & (VPROT_MAP_SHARED | VPROT_SOFT_COW)) && get_pagemap_fd() >= 0;
+    int unix_prot = get_unix_prot_ex( vprot, hw_cow );
     NTSTATUS status;
 
     if (!align_mask) align_mask = granularity_mask;
@@ -2586,7 +2584,7 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
     if (limit_high && limit_low >= limit_high) return STATUS_INVALID_PARAMETER;
 
     if (use_kernel_writewatch && vprot & VPROT_WRITEWATCH)
-        unix_prot = get_unix_prot( vprot & ~VPROT_WRITEWATCH );
+        unix_prot = get_unix_prot_ex( vprot & ~VPROT_WRITEWATCH, hw_cow );
 
     unix_prot &= ~PROT_EXEC;
 
@@ -2710,6 +2708,7 @@ static NTSTATUS map_file_into_view( struct file_view *view, int fd, size_t start
         return STATUS_INVALID_PARAMETER;
     }
 
+    view->protect |= VPROT_SOFT_COW;
     mprotect( map_addr, map_size, PROT_READ | PROT_WRITE );
     pread( fd, map_addr, size, offset );
     return STATUS_SUCCESS;
@@ -5316,24 +5315,30 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec, 
                 mprotect_range( page, host_page_size, 0, 0 );
             }
         }
-        else if ((vprot & VPROT_COMMITTED) && (vprot & VPROT_WRITECOPY))
+        if (ret != STATUS_IN_PAGE_ERROR && (vprot & VPROT_COMMITTED) && (vprot & VPROT_WRITECOPY) &&
+            !(get_host_page_vprot( page ) & VPROT_WRITEWATCH))
         {
             struct file_view *view = find_view( page, 0 );
             if (break_cow_page( view, page )) ret = STATUS_SUCCESS;
         }
-        else if (is_write_exec_fault( page, vprot ))
+        else if (ret != STATUS_IN_PAGE_ERROR && is_write_exec_fault( page, vprot ))
         {
             mprotect_range( page, host_page_size, 0, VPROT_EXEC );
             ret = STATUS_SUCCESS;
         }
         /* ignore fault if page is writable now */
+        if (ret != STATUS_SUCCESS)
         {
             struct file_view *view = find_view( page, 1 );
             if (get_unix_prot_ex( get_host_page_vprot( page ), view_uses_hw_cow( view )) & PROT_WRITE)
             {
                 if ((vprot & (VPROT_WRITEWATCH | VPROT_COW_BROKEN)) ||
                     (view && (view->protect & (VPROT_WRITEWATCH | VPROT_WRITECOPY))))
+                {
+                    if (!(vprot & VPROT_WRITEWATCH))
+                        mprotect_range_view( view, page, host_page_size, 0, 0 );
                     ret = STATUS_SUCCESS;
+                }
             }
         }
     }
