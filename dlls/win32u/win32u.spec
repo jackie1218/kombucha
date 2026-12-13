@@ -1,4 +1,15 @@
 @ extern -arch=win32 Wow64Transition __wine_syscall_dispatcher
+@ cdecl ABI_Get_DpiMetricsArray(ptr)
+@ stdcall -arch=win64 ABI_Get_ForegroundWindow(ptr)
+@ stdcall -arch=win32 -ret64 _ABI_Get_ForegroundWindow@4(ptr) ABI_Get_ForegroundWindow
+@ cdecl ABI_Get_OemBitmapSetArray(ptr)
+@ stdcall -arch=win64 ABI_Get_apfnClientWorkerNtDll(ptr)
+@ stdcall -arch=win32 _ABI_Get_apfnClientWorkerNtDll@4(ptr) ABI_Get_apfnClientWorkerNtDll
+@ cdecl ABI_Get_cbwndExtraInternal(ptr)
+@ stdcall -arch=win64 ABI_Get_currentMonitorTopologyId(ptr)
+@ stdcall -arch=win32 _ABI_Get_currentMonitorTopologyId@4(ptr) ABI_Get_currentMonitorTopologyId
+@ stdcall -arch=win64 ABI_Get_tooltipStrings(ptr)
+@ stdcall -arch=win32 _ABI_Get_tooltipStrings@4(ptr) ABI_Get_tooltipStrings
 @ stub -syscall=0x110a NtBindCompositionSurface(long long long long long long)
 @ stub -syscall=0x110b NtCloseCompositionInputSink(long)
 @ stub -syscall NtCompositionInputThread
@@ -1578,4 +1589,7 @@
 @ stub -syscall=0x15d8 NtUserZapActiveAndFocus()
 @ stub -syscall=0x15d9 NtValidateCompositionSurfaceHandle(long long)
 @ stub -syscall=0x15da NtVisualCaptureBits(long long long long long long long long long)
-# extern gDispatchTableValues
+@ stdcall NtUserForceMaxTouchpadSensitivityForCurrentProcess(long)
+@ stdcall NtUserGrantJobUIRestrictionException(long long long)
+@ stdcall NtUserPromotePrimaryPointerToDrag()
+@ extern gDispatchTableValues
