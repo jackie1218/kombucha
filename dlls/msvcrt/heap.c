@@ -899,6 +899,20 @@ void CDECL _freea(void *ptr)
         free(marker);
 }
 
+static long crt_max_wait = 60000;
+
+void * CDECL _recalloc_crt(void *ptr, size_t count, size_t size)
+{
+    return _recalloc(ptr, count, size);
+}
+
+long CDECL _set_malloc_crt_max_wait(long new_wait)
+{
+    long old = crt_max_wait;
+    crt_max_wait = new_wait;
+    return old;
+}
+
 #if _MSVCR_VER == 0 && !defined(_DEBUG) && !defined(_CRTDLL)
 long MSVCRT__crtAssertBusy = -1;
 long MSVCRT__crtBreakAlloc = -1;

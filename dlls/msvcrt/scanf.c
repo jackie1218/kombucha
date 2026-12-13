@@ -847,4 +847,56 @@ int CDECL vswscanf(const wchar_t *buffer, const wchar_t *format, va_list valist)
     return vswscanf_l(buffer, format, NULL, valist);
 }
 
+int CDECL MSVCRT_vfscanf(FILE *file, const char *format, va_list valist)
+{
+    return vfscanf_l(file, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vfscanf_s(FILE *file, const char *format, va_list valist)
+{
+    return vfscanf_s_l(file, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vfwscanf(FILE *file, const wchar_t *format, va_list valist)
+{
+    return vfwscanf_l(file, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vfwscanf_s(FILE *file, const wchar_t *format, va_list valist)
+{
+    return vfwscanf_s_l(file, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vscanf(const char *format, va_list valist)
+{
+    return vfscanf_l(stdin, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vscanf_s(const char *format, va_list valist)
+{
+    return vfscanf_s_l(stdin, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vwscanf(const wchar_t *format, va_list valist)
+{
+    return vfwscanf_l(stdin, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vwscanf_s(const wchar_t *format, va_list valist)
+{
+    return vfwscanf_s_l(stdin, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vsscanf_s(const char *buffer, const char *format, va_list valist)
+{
+    if (!MSVCRT_CHECK_PMT(buffer != NULL && format != NULL)) return -1;
+    return vsscanf_s_l(buffer, format, NULL, valist);
+}
+
+int CDECL MSVCRT_vswscanf_s(const wchar_t *buffer, const wchar_t *format, va_list valist)
+{
+    if (!MSVCRT_CHECK_PMT(buffer != NULL && format != NULL)) return -1;
+    return vswscanf_s_l(buffer, format, NULL, valist);
+}
+
 #endif /* _MSVCR_VER>=120 */

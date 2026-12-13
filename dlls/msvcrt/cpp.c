@@ -995,6 +995,52 @@ void* __cdecl __AdjustPointer(void *obj, const this_ptr_offsets *off)
     return get_this_pointer(off, obj);
 }
 
+void CDECL operator_delete_dbg(void *ptr, int block_type, const char *file, int line)
+{
+    free(ptr);
+}
+
+int CDECL MSVCRT_ValidateRead(const void *ptr, unsigned int size)
+{
+    return ptr != NULL;
+}
+
+int CDECL MSVCRT_ValidateWrite(void *ptr, unsigned int size)
+{
+    return ptr != NULL;
+}
+
+int CDECL MSVCRT_ValidateExecute(const void *ptr)
+{
+    return ptr != NULL;
+}
+
+terminate_function CDECL set_terminate_int(int f)
+{
+    return f ? NULL : set_terminate(NULL);
+}
+
+unexpected_function CDECL set_unexpected_int(int f)
+{
+    return f ? NULL : set_unexpected(NULL);
+}
+
+DEFINE_THISCALL_WRAPPER(type_info_dtor_internal_method, 4)
+void __thiscall type_info_dtor_internal_method(type_info *_this)
+{
+    type_info_dtor(_this);
+}
+
+void CDECL type_info_dtor_static(type_info *ti)
+{
+    if (ti) type_info_dtor(ti);
+}
+
+const char * CDECL type_info_name_base(const type_info *ti, struct __type_info_node *node)
+{
+    return ti ? type_info_name((type_info *)ti) : NULL;
+}
+
 #if _MSVCR_VER >= 140
 
 typedef struct

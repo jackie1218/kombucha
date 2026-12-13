@@ -338,8 +338,8 @@
 @ cdecl -arch=win64 ??2@YAPEAX_KHPEBDH@Z(long long str long) operator_new_dbg
 @ cdecl -arch=win32 ??3@YAXPAX@Z(ptr) operator_delete
 @ cdecl -arch=win64 ??3@YAXPEAX@Z(ptr) operator_delete
-@ stub -arch=win32 ??3@YAXPAXHPBDH@Z
-@ stub -arch=win64 ??3@YAXPEAXHPEBDH@Z
+@ cdecl -arch=win32 ??3@YAXPAXHPBDH@Z(ptr long str long) operator_delete_dbg
+@ cdecl -arch=win64 ??3@YAXPEAXHPEBDH@Z(ptr long str long) operator_delete_dbg
 @ stub -arch=arm ??4?$_SpinWait@$00@details@Concurrency@@QAAAAV012@ABV012@@Z
 @ stub -arch=i386 ??4?$_SpinWait@$00@details@Concurrency@@QAEAAV012@ABV012@@Z
 @ stub -arch=win64 ??4?$_SpinWait@$00@details@Concurrency@@QEAAAEAV012@AEBV012@@Z
@@ -395,8 +395,8 @@
 @ cdecl -arch=win64 ??_U@YAPEAX_KHPEBDH@Z(long long str long) operator_new_dbg
 @ cdecl -arch=win32 ??_V@YAXPAX@Z(ptr) operator_delete
 @ cdecl -arch=win64 ??_V@YAXPEAX@Z(ptr) operator_delete
-@ stub -arch=win32 ??_V@YAXPAXHPBDH@Z
-@ stub -arch=win64 ??_V@YAXPEAXHPEBDH@Z
+@ cdecl -arch=win32 ??_V@YAXPAXHPBDH@Z(ptr long str long) operator_delete_dbg
+@ cdecl -arch=win64 ??_V@YAXPEAXHPEBDH@Z(ptr long str long) operator_delete_dbg
 @ cdecl -arch=win32 ?Alloc@Concurrency@@YAPAXI@Z(long) Concurrency_Alloc
 @ cdecl -arch=win64 ?Alloc@Concurrency@@YAPEAX_K@Z(long) Concurrency_Alloc
 @ cdecl ?Block@Context@Concurrency@@SAXXZ() Context_Block
@@ -544,10 +544,10 @@
 @ cdecl -arch=arm ?_IsSynchronouslyBlocked@_Context@details@Concurrency@@QBA_NXZ(ptr) _Context_IsSynchronouslyBlocked
 @ thiscall -arch=i386 ?_IsSynchronouslyBlocked@_Context@details@Concurrency@@QBE_NXZ(ptr) _Context_IsSynchronouslyBlocked
 @ cdecl -arch=win64 ?_IsSynchronouslyBlocked@_Context@details@Concurrency@@QEBA_NXZ(ptr) _Context_IsSynchronouslyBlocked
-@ stub -arch=win32 ?_Name_base@type_info@@CAPBDPBV1@PAU__type_info_node@@@Z
-@ stub -arch=win64 ?_Name_base@type_info@@CAPEBDPEBV1@PEAU__type_info_node@@@Z
-@ stub -arch=win32 ?_Name_base_internal@type_info@@CAPBDPBV1@PAU__type_info_node@@@Z
-@ stub -arch=win64 ?_Name_base_internal@type_info@@CAPEBDPEBV1@PEAU__type_info_node@@@Z
+@ cdecl -arch=win32 ?_Name_base@type_info@@CAPBDPBV1@PAU__type_info_node@@@Z(ptr ptr) type_info_name_base
+@ cdecl -arch=win64 ?_Name_base@type_info@@CAPEBDPEBV1@PEAU__type_info_node@@@Z(ptr ptr) type_info_name_base
+@ cdecl -arch=win32 ?_Name_base_internal@type_info@@CAPBDPBV1@PAU__type_info_node@@@Z(ptr ptr) type_info_name_base
+@ cdecl -arch=win64 ?_Name_base_internal@type_info@@CAPEBDPEBV1@PEAU__type_info_node@@@Z(ptr ptr) type_info_name_base
 @ stub -arch=win32 ?_NewCollection@_AsyncTaskCollection@details@Concurrency@@SAPAV123@PAV_CancellationTokenState@23@@Z
 @ stub -arch=win64 ?_NewCollection@_AsyncTaskCollection@details@Concurrency@@SAPEAV123@PEAV_CancellationTokenState@23@@Z
 @ cdecl -arch=arm ?_NumberOfSpins@?$_SpinWait@$00@details@Concurrency@@IAAKXZ(ptr) SpinWait__NumberOfSpins
@@ -655,18 +655,18 @@
 @ stub -arch=arm ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QAA_NXZ
 @ stub -arch=i386 ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QAE_NXZ
 @ stub -arch=win64 ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QEAA_NXZ
-@ stub -arch=win32 ?_Type_info_dtor@type_info@@CAXPAV1@@Z
-@ stub -arch=win64 ?_Type_info_dtor@type_info@@CAXPEAV1@@Z
-@ stub -arch=win32 ?_Type_info_dtor_internal@type_info@@CAXPAV1@@Z
-@ stub -arch=win64 ?_Type_info_dtor_internal@type_info@@CAXPEAV1@@Z
+@ cdecl -arch=win32 ?_Type_info_dtor@type_info@@CAXPAV1@@Z(ptr) type_info_dtor_static
+@ cdecl -arch=win64 ?_Type_info_dtor@type_info@@CAXPEAV1@@Z(ptr) type_info_dtor_static
+@ cdecl -arch=win32 ?_Type_info_dtor_internal@type_info@@CAXPAV1@@Z(ptr) type_info_dtor_static
+@ cdecl -arch=win64 ?_Type_info_dtor_internal@type_info@@CAXPEAV1@@Z(ptr) type_info_dtor_static
 @ cdecl ?_UnderlyingYield@details@Concurrency@@YAXXZ() msvcrt_UnderlyingYield
-@ stub -arch=arm ?_ValidateExecute@@YAHP6AHXZ@Z
-@ stub -arch=i386 ?_ValidateExecute@@YAHP6GHXZ@Z
-@ stub -arch=win64 ?_ValidateExecute@@YAHP6A_JXZ@Z
-@ stub -arch=win32 ?_ValidateRead@@YAHPBXI@Z
-@ stub -arch=win64 ?_ValidateRead@@YAHPEBXI@Z
-@ stub -arch=win32 ?_ValidateWrite@@YAHPAXI@Z
-@ stub -arch=win64 ?_ValidateWrite@@YAHPEAXI@Z
+@ cdecl -arch=arm ?_ValidateExecute@@YAHP6AHXZ@Z(ptr) MSVCRT_ValidateExecute
+@ cdecl -arch=i386 ?_ValidateExecute@@YAHP6GHXZ@Z(ptr) MSVCRT_ValidateExecute
+@ cdecl -arch=win64 ?_ValidateExecute@@YAHP6A_JXZ@Z(ptr) MSVCRT_ValidateExecute
+@ cdecl -arch=win32 ?_ValidateRead@@YAHPBXI@Z(ptr long) MSVCRT_ValidateRead
+@ cdecl -arch=win64 ?_ValidateRead@@YAHPEBXI@Z(ptr long) MSVCRT_ValidateRead
+@ cdecl -arch=win32 ?_ValidateWrite@@YAHPAXI@Z(ptr long) MSVCRT_ValidateWrite
+@ cdecl -arch=win64 ?_ValidateWrite@@YAHPEAXI@Z(ptr long) MSVCRT_ValidateWrite
 @ cdecl ?_Value@_SpinCount@details@Concurrency@@SAIXZ() SpinCount__Value
 @ cdecl ?_Yield@_Context@details@Concurrency@@SAXXZ() Context_Yield
 @ cdecl -arch=win32 ?__ExceptionPtrAssign@@YAXPAXPBX@Z(ptr ptr) __ExceptionPtrAssign
@@ -690,7 +690,7 @@
 @ cdecl -arch=win32 ?__ExceptionPtrToBool@@YA_NPBX@Z(ptr) __ExceptionPtrToBool
 @ cdecl -arch=win64 ?__ExceptionPtrToBool@@YA_NPEBX@Z(ptr) __ExceptionPtrToBool
 @ cdecl __uncaught_exception()
-@ stub ?_inconsistency@@YAXXZ
+@ cdecl ?_inconsistency@@YAXXZ() terminate
 @ cdecl -arch=win32 ?_invalid_parameter@@YAXPBG00II@Z(wstr wstr wstr long long) _invalid_parameter
 @ cdecl -arch=win64 ?_invalid_parameter@@YAXPEBG00I_K@Z(wstr wstr wstr long long) _invalid_parameter
 @ cdecl -arch=win32 ?_is_exception_typeof@@YAHABVtype_info@@PAU_EXCEPTION_POINTERS@@@Z(ptr ptr) _is_exception_typeof
@@ -714,9 +714,9 @@
 @ cdecl -arch=win64 ?_set_se_translator@@YAP6AXIPEAU_EXCEPTION_POINTERS@@@ZP6AXI0@Z@Z(ptr) _set_se_translator
 @ cdecl -arch=win32 ?_sopen@@YAHPBDHHH@Z(str long long long) _sopen
 @ cdecl -arch=win64 ?_sopen@@YAHPEBDHHH@Z(str long long long) _sopen
-@ stub -arch=arm ?_type_info_dtor_internal_method@type_info@@QAAXXZ
-@ stub -arch=i386 ?_type_info_dtor_internal_method@type_info@@QAEXXZ  # public: void __thiscall type_info::_type_info_dtor_internal_method(void)
-@ stub -arch=win64 ?_type_info_dtor_internal_method@type_info@@QEAAXXZ  # public: void __cdecl type_info::_type_info_dtor_internal_method(void) __ptr64
+@ cdecl -arch=arm ?_type_info_dtor_internal_method@type_info@@QAAXXZ(ptr) type_info_dtor_internal_method
+@ thiscall -arch=i386 ?_type_info_dtor_internal_method@type_info@@QAEXXZ(ptr) type_info_dtor_internal_method
+@ cdecl -arch=win64 ?_type_info_dtor_internal_method@type_info@@QEAAXXZ(ptr) type_info_dtor_internal_method
 @ cdecl -arch=win32 ?_wopen@@YAHPB_WHH@Z(wstr long long) _wopen
 @ cdecl -arch=win64 ?_wopen@@YAHPEB_WHH@Z(wstr long long) _wopen
 @ cdecl -arch=win32 ?_wsopen@@YAHPB_WHHH@Z(wstr long long long) _wsopen
@@ -764,9 +764,9 @@
 @ stub -arch=win64 ?set_task_execution_resources@Concurrency@@YAXGPEAU_GROUP_AFFINITY@@@Z
 @ stub -arch=win32 ?set_task_execution_resources@Concurrency@@YAXK@Z
 @ stub -arch=win64 ?set_task_execution_resources@Concurrency@@YAX_K@Z
-@ stub ?set_terminate@@YAP6AXXZH@Z
+@ cdecl ?set_terminate@@YAP6AXXZH@Z(long) set_terminate_int
 @ cdecl ?set_terminate@@YAP6AXXZP6AXXZ@Z(ptr) set_terminate
-@ stub ?set_unexpected@@YAP6AXXZH@Z
+@ cdecl ?set_unexpected@@YAP6AXXZH@Z(long) set_unexpected_int
 @ cdecl ?set_unexpected@@YAP6AXXZP6AXXZ@Z(ptr) set_unexpected
 @ varargs ?swprintf@@YAHPAGIPBGZZ(ptr long wstr) _snwprintf
 @ varargs ?swprintf@@YAHPA_WIPB_WZZ(ptr long wstr) _snwprintf
@@ -832,22 +832,22 @@
 @ stub -arch=arm _FPE_Raise
 @ cdecl -norelay _FCbuild(float float)
 @ cdecl _FindAndUnlinkFrame(ptr)
-@ stub -arch=win64 _GetImageBase
-@ stub -arch=win64 _GetThrowImageBase
+@ cdecl -arch=!i386 -ret64 _GetImageBase()
+@ cdecl -arch=!i386 -ret64 _GetThrowImageBase()
 @ cdecl _Getdays()
 @ cdecl _Getmonths()
 @ cdecl _Gettnames()
 @ extern _HUGE MSVCRT__HUGE
 @ cdecl _IsExceptionObjectToBeDestroyed(ptr)
 @ cdecl -norelay _LCbuild(double double) _Cbuild
-@ stub -arch=i386 _NLG_Dispatch2
-@ stub -arch=arm,win64 __NLG_Dispatch2
-@ stub -arch=i386 _NLG_Return
-@ stub -arch=i386 _NLG_Return2
-@ stub -arch=arm,win64 __NLG_Return2
+@ cdecl -arch=i386 -norelay _NLG_Dispatch2()
+@ cdecl -arch=!i386 -norelay __NLG_Dispatch2()
+@ cdecl -arch=i386 -norelay _NLG_Return()
+@ cdecl -arch=i386 -norelay _NLG_Return2()
+@ cdecl -arch=!i386 -norelay __NLG_Return2()
 @ cdecl _SetWinRTOutOfMemoryExceptionCallback(ptr)
-@ stub -arch=win64 _SetImageBase
-@ stub -arch=win64 _SetThrowImageBase
+@ cdecl -arch=!i386 _SetImageBase(ptr)
+@ cdecl -arch=!i386 _SetThrowImageBase(ptr)
 @ cdecl _Strftime(ptr long str ptr ptr)
 @ cdecl _W_Getdays()
 @ cdecl _W_Getmonths()
@@ -1111,7 +1111,7 @@
 @ cdecl _dclass(double)
 @ cdecl _difftime32(long long)
 @ cdecl _difftime64(int64 int64)
-@ stub _dosmaperr
+@ cdecl _dosmaperr(long)
 @ cdecl _dpcomp(double double)
 @ cdecl _dsign(double)
 @ extern _dstbias MSVCRT__dstbias
@@ -1189,7 +1189,7 @@
 @ cdecl _free_locale(ptr)
 @ cdecl _freea(ptr)
 @ cdecl _freea_s(ptr) _freea
-@ stub _freefls
+@ stdcall _freefls(ptr) msvcrt_freefls
 @ varargs _fscanf_l(ptr str ptr)
 @ varargs _fscanf_s_l(ptr str ptr)
 @ cdecl _fseek_nolock(ptr long long)
@@ -1282,9 +1282,9 @@
 @ stub _initptd
 @ cdecl _initterm(ptr ptr)
 @ cdecl _initterm_e(ptr ptr)
-@ stub -arch=i386 _inp(long)
-@ stub -arch=i386 _inpd(long)
-@ stub -arch=i386 _inpw(long)
+@ cdecl -arch=i386 _inp(long)
+@ cdecl -arch=i386 _inpd(long)
+@ cdecl -arch=i386 _inpw(long)
 @ cdecl _invalid_parameter(wstr wstr wstr long long)
 @ cdecl _invalid_parameter_noinfo()
 @ cdecl _invalid_parameter_noinfo_noreturn()
@@ -1589,9 +1589,9 @@
 @ cdecl _onexit(ptr)
 @ varargs _open(str long)
 @ cdecl _open_osfhandle(long long)
-@ stub -arch=i386 _outp(long long)
-@ stub -arch=i386 _outpd(long long)
-@ stub -arch=i386 _outpw(long long)
+@ cdecl -arch=i386 _outp(long long)
+@ cdecl -arch=i386 _outpd(long long)
+@ cdecl -arch=i386 _outpw(long long)
 @ cdecl _pclose(ptr)
 @ extern _pctype MSVCRT__pctype
 @ extern _pgmptr MSVCRT__pgmptr
@@ -1616,7 +1616,7 @@
 @ cdecl _read(long ptr long)
 @ cdecl _realloc_crt(ptr long) realloc
 @ cdecl _recalloc(ptr long long)
-@ stub _recalloc_crt
+@ cdecl _recalloc_crt(ptr long long)
 @ cdecl _resetstkoflw()
 @ cdecl _rmdir(str)
 @ cdecl _rmtmp()
@@ -1649,7 +1649,7 @@
 @ cdecl _set_error_mode(long)
 @ cdecl _set_fmode(long)
 @ cdecl _set_invalid_parameter_handler(ptr)
-@ stub _set_malloc_crt_max_wait
+@ cdecl _set_malloc_crt_max_wait(long)
 @ cdecl _set_output_format(long)
 @ cdecl _set_printf_count_output(long)
 @ cdecl _set_purecall_handler(ptr)
@@ -2429,27 +2429,27 @@
 @ cdecl ungetwc(long ptr)
 @ cdecl vfprintf(ptr str ptr)
 @ cdecl vfprintf_s(ptr str ptr)
-@ stub vfscanf
-@ stub vfscanf_s
+@ cdecl vfscanf(ptr str ptr) MSVCRT_vfscanf
+@ cdecl vfscanf_s(ptr str ptr) MSVCRT_vfscanf_s
 @ cdecl vfwprintf(ptr wstr ptr)
 @ cdecl vfwprintf_s(ptr wstr ptr)
-@ stub vfwscanf
-@ stub vfwscanf_s
+@ cdecl vfwscanf(ptr wstr ptr) MSVCRT_vfwscanf
+@ cdecl vfwscanf_s(ptr wstr ptr) MSVCRT_vfwscanf_s
 @ cdecl vprintf(str ptr)
 @ cdecl vprintf_s(str ptr)
-@ stub vscanf
-@ stub vscanf_s
+@ cdecl vscanf(str ptr) MSVCRT_vscanf
+@ cdecl vscanf_s(str ptr) MSVCRT_vscanf_s
 @ cdecl vsprintf(ptr str ptr)
 @ cdecl vsprintf_s(ptr long str ptr)
 @ cdecl vsscanf(ptr str ptr) MSVCRT_vsscanf
-@ stub vsscanf_s
+@ cdecl vsscanf_s(str str ptr) MSVCRT_vsscanf_s
 @ cdecl vswprintf_s(ptr long wstr ptr)
 @ cdecl vswscanf(ptr wstr ptr)
-@ stub vswscanf_s
+@ cdecl vswscanf_s(wstr wstr ptr) MSVCRT_vswscanf_s
 @ cdecl vwprintf(wstr ptr)
 @ cdecl vwprintf_s(wstr ptr)
-@ stub vwscanf
-@ stub vwscanf_s
+@ cdecl vwscanf(wstr ptr) MSVCRT_vwscanf
+@ cdecl vwscanf_s(wstr ptr) MSVCRT_vwscanf_s
 @ cdecl wcrtomb(ptr long ptr)
 @ cdecl wcrtomb_s(ptr ptr long long ptr)
 @ cdecl wcscat(wstr wstr)

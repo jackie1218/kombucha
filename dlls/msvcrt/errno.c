@@ -371,6 +371,14 @@ errno_t CDECL _strerror_s(char *buf, size_t size, const char *str)
     return 0;
 }
 
+/**********************************************************************
+ *		_dosmaperr (MSVCRT.@)
+ */
+void CDECL _dosmaperr(unsigned long oserrno)
+{
+    msvcrt_set_errno((int)oserrno);
+}
+
 /*********************************************************************
  *		perror (MSVCRT.@)
  */
