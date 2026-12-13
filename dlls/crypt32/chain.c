@@ -3004,6 +3004,28 @@ VOID WINAPI CertFreeCertificateChain(PCCERT_CHAIN_CONTEXT pChainContext)
     }
 }
 
+VOID WINAPI CertFreeCertificateChainList(PCCERT_CHAIN_CONTEXT *prgpSelection)
+{
+    TRACE("(%p)\n", prgpSelection);
+    LocalFree(prgpSelection);
+}
+
+BOOL WINAPI CertIsWeakHash(DWORD hash_use_type, LPCWSTR cng_hash_algid, DWORD chain_flags,
+        PCCERT_CHAIN_CONTEXT signer_chain_context, LPFILETIME timestamp, LPCWSTR filename)
+{
+    TRACE("(%#lx, %s, %#lx, %p, %p, %s)\n", hash_use_type, debugstr_w(cng_hash_algid),
+            chain_flags, signer_chain_context, timestamp, debugstr_w(filename));
+
+    if (!cng_hash_algid)
+        return FALSE;
+
+    if (!wcsicmp(cng_hash_algid, L"MD2") || !wcsicmp(cng_hash_algid, L"MD4") ||
+            !wcsicmp(cng_hash_algid, L"MD5"))
+        return TRUE;
+
+    return FALSE;
+}
+
 PCCERT_CHAIN_CONTEXT WINAPI CertFindChainInStore(HCERTSTORE store,
  DWORD certEncodingType, DWORD findFlags, DWORD findType,
  const void *findPara, PCCERT_CHAIN_CONTEXT prevChainContext)

@@ -884,3 +884,32 @@ BOOL WINAPI CryptSIPRetrieveSubjectGuidForCatalogFile(LPCWSTR filename, HANDLE h
     SetLastError(ERROR_INVALID_PARAMETER);
     return FALSE;
 }
+
+struct sip_cap_set_v2
+{
+    DWORD cbSize;
+    DWORD dwVersion;
+    BOOL  isMultiSign;
+    DWORD dwReserved;
+};
+
+/***********************************************************************
+ *             CryptSIPGetCaps (CRYPT32.@)
+ */
+BOOL WINAPI CryptSIPGetCaps(SIP_SUBJECTINFO *subj_info, void *caps_ptr)
+{
+    struct sip_cap_set_v2 *caps = caps_ptr;
+
+    TRACE("(%p, %p)\n", subj_info, caps);
+
+    if (!subj_info || !caps || caps->cbSize < sizeof(*caps) || caps->dwReserved ||
+            subj_info->cbSize < sizeof(SIP_SUBJECTINFO))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    caps->dwVersion = 2;
+    caps->isMultiSign = FALSE;
+    return TRUE;
+}

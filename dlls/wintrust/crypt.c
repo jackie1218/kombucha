@@ -2224,3 +2224,93 @@ BOOL WINAPI CryptSIPVerifyIndirectData(SIP_SUBJECTINFO* pSubjectInfo,
  
     return FALSE;
 }
+
+struct sip_cap_set_v2
+{
+    DWORD cbSize;
+    DWORD dwVersion;
+    BOOL  isMultiSign;
+    DWORD dwReserved;
+};
+
+/***********************************************************************
+ *      CryptSIPGetCaps  (WINTRUST.@)
+ */
+BOOL WINAPI CryptSIPGetCaps(SIP_SUBJECTINFO *subj_info, void *caps_ptr)
+{
+    struct sip_cap_set_v2 *caps = caps_ptr;
+
+    TRACE("(%p, %p)\n", subj_info, caps);
+
+    if (!subj_info || !caps || caps->cbSize < sizeof(*caps) || caps->dwReserved ||
+            subj_info->cbSize < sizeof(SIP_SUBJECTINFO))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    caps->dwVersion = 2;
+    caps->isMultiSign = FALSE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      CryptCATHandleFromStore  (WINTRUST.@)
+ */
+HANDLE WINAPI CryptCATHandleFromStore(void *store)
+{
+    TRACE("(%p)\n", store);
+    return (HANDLE)store;
+}
+
+/***********************************************************************
+ *      CryptCATStoreFromHandle  (WINTRUST.@)
+ */
+void * WINAPI CryptCATStoreFromHandle(HANDLE store)
+{
+    TRACE("(%p)\n", store);
+    return store;
+}
+
+/***********************************************************************
+ *      MsCatConstructHashTag  (WINTRUST.@)
+ */
+BOOL WINAPI MsCatConstructHashTag(DWORD hash_len, BYTE *hash, LPWSTR *tag)
+{
+    static const WCHAR hex_digits[] = L"0123456789ABCDEF";
+    WCHAR *buf;
+    DWORD i;
+
+    TRACE("(%lu, %p, %p)\n", hash_len, hash, tag);
+
+    if (!tag || (hash_len && !hash))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!(buf = LocalAlloc(LPTR, (hash_len * 2 + 1) * sizeof(WCHAR))))
+    {
+        SetLastError(E_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    for (i = 0; i < hash_len; i++)
+    {
+        buf[i * 2]     = hex_digits[hash[i] >> 4];
+        buf[i * 2 + 1] = hex_digits[hash[i] & 0xf];
+    }
+    buf[hash_len * 2] = 0;
+
+    *tag = buf;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      MsCatFreeHashTag  (WINTRUST.@)
+ */
+void WINAPI MsCatFreeHashTag(LPWSTR tag)
+{
+    TRACE("(%s)\n", debugstr_w(tag));
+    LocalFree(tag);
+}

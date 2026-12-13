@@ -159,6 +159,12 @@ DWORD WINAPI I_CryptAllocTls(void)
     return TlsAlloc();
 }
 
+DWORD WINAPI I_CryptAllocTlsEx(DWORD flags)
+{
+    TRACE("(%#lx)\n", flags);
+    return TlsAlloc();
+}
+
 LPVOID WINAPI I_CryptDetachTls(DWORD dwTlsIndex)
 {
     LPVOID ret;

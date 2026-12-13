@@ -1197,3 +1197,27 @@ HRESULT WINAPI FindCertsByIssuer(PCERT_CHAIN pCertChains, DWORD *pcbCertChains,
      debugstr_w(pwszPurpose), dwKeySpec);
     return E_FAIL;
 }
+
+static BOOL default_include_pe_page_hashes;
+
+/***********************************************************************
+ *              WintrustSetDefaultIncludePEPageHashes (WINTRUST.@)
+ */
+void WINAPI WintrustSetDefaultIncludePEPageHashes(BOOL include)
+{
+    TRACE("(%d)\n", include);
+    default_include_pe_page_hashes = include;
+}
+
+/***********************************************************************
+ *              WTHelperCertIsSelfSigned (WINTRUST.@)
+ */
+BOOL WINAPI WTHelperCertIsSelfSigned(DWORD encoding, CERT_INFO *cert)
+{
+    TRACE("(%#lx, %p)\n", encoding, cert);
+
+    if (!cert)
+        return FALSE;
+
+    return CertCompareCertificateName(encoding, &cert->Issuer, &cert->Subject);
+}
