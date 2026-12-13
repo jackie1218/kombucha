@@ -1,0 +1,5 @@
+MODULE    = dmiso8601utils.dll
+IMPORTLIB = dmiso8601utils
+
+SOURCES = \
+	main.c
