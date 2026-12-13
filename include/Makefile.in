@@ -337,6 +337,7 @@ SOURCES = \
 	errorrep.h \
 	errors.h \
 	errrec.idl \
+	esent.h \
 	evcode.h \
 	eventtoken.idl \
 	evntprov.h \
@@ -359,6 +360,7 @@ SOURCES = \
 	fltuserstructures.h \
 	fontsub.h \
 	fusion.idl \
+	fwpmu.h \
 	gameinput.idl \
 	gameux.idl \
 	gamingtcui.h \
@@ -1022,6 +1024,7 @@ SOURCES = \
 	winapifamily.h \
 	winbase.h \
 	winber.h \
+	winbio.h \
 	wincodec.idl \
 	wincodecsdk.idl \
 	wincon.h \
