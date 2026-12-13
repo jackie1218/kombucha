@@ -1,4 +1,4 @@
-  3 stub GetProxyDllInfo
+  3 stdcall GetProxyDllInfo(ptr ptr)
   4 stdcall SHGetPropertyStoreForWindow(ptr ptr ptr)
  59 stdcall PSGetImageReferenceForValue(ptr ptr ptr)
  72 stdcall PSPropertyBag_Delete(ptr wstr)

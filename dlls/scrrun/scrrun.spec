@@ -1,4 +1,4 @@
-@ stub DLLGetDocumentation
+@ stdcall DLLGetDocumentation(ptr ptr long long ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()

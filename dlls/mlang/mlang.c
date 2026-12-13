@@ -3908,6 +3908,12 @@ static HRESULT MLangConvertCharset_create(IUnknown *outer, void **obj)
 
 /******************************************************************************/
 
+HRESULT WINAPI ConvertINetReset(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
 HRESULT WINAPI DllCanUnloadNow(void)
 {
     return dll_count == 0 ? S_OK : S_FALSE;

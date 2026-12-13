@@ -22,6 +22,25 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(mfplat);
 
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    return S_FALSE;
+}
+
+HRESULT WINAPI MFCreateAVIMediaSink(IMFByteStream *stream, IMFMediaType *video_type,
+        IMFMediaType *audio_type, IMFMediaSink **sink)
+{
+    FIXME("(%p, %p, %p, %p) stub\n", stream, video_type, audio_type, sink);
+
+    if (sink)
+        *sink = NULL;
+
+    if (!stream || !video_type || !sink)
+        return E_POINTER;
+
+    return E_NOTIMPL;
+}
+
 /***********************************************************************
  *              DllGetClassObject (mfsrcsnk.@)
  */

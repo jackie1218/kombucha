@@ -5,6 +5,6 @@
 5 stdcall XInputEnable(long)
 7 stdcall XInputGetBatteryInformation(long long ptr)
 8 stdcall XInputGetKeystroke(long long ptr)
-10 stub XInputGetAudioDeviceIds(long ptr ptr ptr ptr)
+10 stdcall XInputGetAudioDeviceIds(long ptr ptr ptr ptr)
 100 stdcall XInputGetStateEx(long ptr)
 108 stdcall XInputGetCapabilitiesEx(long long long ptr)
