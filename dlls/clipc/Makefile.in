@@ -1,0 +1,5 @@
+MODULE    = clipc.dll
+IMPORTLIB = clipc
+
+SOURCES = \
+	main.c
