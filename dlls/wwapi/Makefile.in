@@ -1,0 +1,5 @@
+MODULE    = wwapi.dll
+IMPORTLIB = wwapi
+
+SOURCES = \
+	main.c

@@ -1,0 +1,5 @@
+MODULE    = wcmapi.dll
+IMPORTLIB = wcmapi
+
+SOURCES = \
+	main.c
