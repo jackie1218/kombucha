@@ -208,6 +208,17 @@ HRESULT WINAPI MFCreateVideoMixerAndPresenter(IUnknown *mixer_outer, IUnknown *p
     return hr;
 }
 
+HRESULT WINAPI MFCreateVideoOTA(IUnknown *outer, void **ota)
+{
+    FIXME("%p, %p: stub.\n", outer, ota);
+
+    if (!ota)
+        return E_POINTER;
+
+    *ota = NULL;
+    return E_NOTIMPL;
+}
+
 /***********************************************************************
  *      MFIsFormatYUV (evr.@)
  */
