@@ -1,95 +1,99 @@
-@ stub WdsGetPointer
-#@ extern g_Kernel32
-#@ extern g_bEnableDiagnosticMode
-@ stub ConstructPartialMsgIfA
-@ stub ConstructPartialMsgIfW
-@ stub ConstructPartialMsgVA
-@ stub ConstructPartialMsgVW
-@ stub CurrentIP
-@ stub EndMajorTask
-@ stub EndMinorTask
-@ stub GetMajorTask
-@ stub GetMajorTaskA
-@ stub GetMinorTask
-@ stub GetMinorTaskA
-@ stub StartMajorTask
-@ stub StartMinorTask
-@ stub WdsAbortBlackboardItemEnum
-@ stub WdsAddModule
-@ stub WdsAddUsmtLogStack
-@ stub WdsAllocCollection
-@ stub WdsCollectionAddValue
-@ stub WdsCollectionGetValue
-@ stub WdsCopyBlackboardItems
-@ stub WdsCopyBlackboardItemsEx
-@ stub WdsCreateBlackboard
-@ stub WdsDeleteBlackboardValue
-@ stub WdsDeleteEvent
-@ stub WdsDestroyBlackboard
-@ stub WdsDuplicateData
-@ stub WdsEnableDiagnosticMode
-@ stub WdsEnableExit
-@ stub WdsEnableExitEx
-@ stub WdsEnumFirstBlackboardItem
-@ stub WdsEnumFirstCollectionValue
-@ stub WdsEnumNextBlackboardItem
-@ stub WdsEnumNextCollectionValue
-@ stub WdsExecuteWorkQueue
-@ stub WdsExecuteWorkQueue2
-@ stub WdsExecuteWorkQueueEx
-@ stub WdsExitImmediately
-@ stub WdsExitImmediatelyEx
-@ stub WdsFreeCollection
-@ stub WdsFreeData
-@ stub WdsGenericSetupLogInit
-@ stub WdsGetAssertFlags
-@ stub WdsGetBlackboardBinaryData
-@ stub WdsGetBlackboardStringA
-@ stub WdsGetBlackboardStringW
-@ stub WdsGetBlackboardUintPtr
-@ stub WdsGetBlackboardValue
-@ stub WdsGetCurrentExecutionGroup
-@ stub WdsGetSetupLog
-@ stub WdsTempDir
-@ stub WdsInitialize
-@ stub WdsInitializeCallbackArray
-@ stub WdsInitializeDataBinary
-@ stub WdsInitializeDataStringA
-@ stub WdsInitializeDataStringW
-@ stub WdsInitializeDataUInt32
-@ stub WdsInitializeDataUInt64
-@ stub WdsIsDiagnosticModeEnabled
-@ stub WdsIterateOfflineQueue
-@ stub WdsIterateQueue
-@ stub WdsLockBlackboardValue
-@ stub WdsLockExecutionGroup
-@ stub WdsLogCreate
-@ stub WdsLogDestroy
-@ stub WdsLogRegStockProviders
-@ stub WdsLogRegisterProvider
-@ stub WdsLogStructuredException
-@ stub WdsLogUnRegStockProviders
-@ stub WdsLogUnRegisterProvider
-@ stub WdsPackCollection
-@ stub WdsPublish
-@ stub WdsPublishEx
-@ stub WdsPublishImmediateAsynch
-@ stub WdsPublishImmediateEx
-@ stub WdsPublishOffline
-@ stub WdsSeqAlloc
-@ stub WdsSeqFree
-@ stub WdsSetAssertFlags
-@ stub WdsSetBlackboardValue
-@ stub WdsSetNextExecutionGroup
-@ stub WdsSetUILanguage
-@ stub WdsSetupLogDestroy
-@ stub WdsSetupLogInit
-@ stub WdsSetLogMessageA
-@ stub WdsSetLogMessageW
-@ stub WdsSubscribeEx
-@ stub WdsTerminate
-@ stub WdsUnlockExecutionGroup
-@ stub WdsUnpackCollection
-@ stub WdsUnsubscribe
-@ stub WdsUnsubscribeEx
-@ stub WdsValidBlackboard
+@ varargs ConstructPartialMsgIfA(long long str)
+@ varargs ConstructPartialMsgIfW(long long wstr)
+@ stdcall ConstructPartialMsgVA(long str ptr)
+@ stdcall ConstructPartialMsgVW(long wstr ptr)
+@ stdcall CurrentIP()
+@ stdcall DecrementPartialMsgIndent(long)
+@ stdcall DestructPartialMsg()
+@ stdcall EndMajorTask()
+@ stdcall EndMinorTask()
+@ stdcall GetMajorTask()
+@ stdcall GetMajorTaskA()
+@ stdcall GetMinorTask()
+@ stdcall GetMinorTaskA()
+@ stdcall GetPartialMsgIndent()
+@ stdcall IncrementPartialMsgIndent(long)
+@ stdcall StartMajorTask(wstr)
+@ stdcall StartMinorTask(wstr)
+@ stdcall WdsAbortBlackboardItemEnum(ptr)
+@ stdcall WdsAddModule(wstr wstr ptr ptr)
+@ stdcall WdsAddUsmtLogStack(wstr long long)
+@ stdcall WdsAllocCollection()
+@ stdcall WdsCollectionAddValue(ptr wstr ptr)
+@ stdcall WdsCollectionGetValue(ptr wstr ptr)
+@ stdcall WdsCopyBlackboardItems(ptr ptr wstr wstr)
+@ stdcall WdsCopyBlackboardItemsEx(ptr ptr wstr wstr long ptr)
+@ stdcall WdsCreateBlackboard(long wstr ptr)
+@ stdcall WdsDeleteBlackboardValue(ptr wstr wstr)
+@ stdcall WdsDeleteEvent(ptr)
+@ stdcall WdsDestroyBlackboard(ptr)
+@ stdcall WdsDuplicateData(ptr ptr)
+@ stdcall WdsEnableDiagnosticMode(long)
+@ stdcall WdsEnableExit(long)
+@ stdcall WdsEnableExitEx(long ptr)
+@ stdcall WdsEnumFirstBlackboardItem(ptr wstr wstr ptr ptr)
+@ stdcall WdsEnumFirstCollectionValue(ptr ptr)
+@ stdcall WdsEnumNextBlackboardItem(ptr)
+@ stdcall WdsEnumNextCollectionValue(ptr)
+@ stdcall WdsExecuteWorkQueue(long long ptr long ptr ptr)
+@ stdcall WdsExecuteWorkQueue2(long long ptr long ptr ptr)
+@ stdcall WdsExecuteWorkQueueEx(long long ptr long ptr ptr ptr)
+@ stdcall WdsExitImmediately(long)
+@ stdcall WdsExitImmediatelyEx(long ptr)
+@ stdcall WdsFreeCollection(ptr)
+@ stdcall WdsFreeData(ptr)
+@ stdcall WdsGenericSetupLogInit(wstr long)
+@ stdcall WdsGetAssertFlags()
+@ stdcall WdsGetBlackboardBinaryData(ptr wstr wstr ptr ptr ptr)
+@ stdcall WdsGetBlackboardStringA(ptr wstr wstr ptr long)
+@ stdcall WdsGetBlackboardStringW(ptr wstr wstr ptr long)
+@ stdcall WdsGetBlackboardUintPtr(ptr wstr wstr ptr)
+@ stdcall WdsGetBlackboardValue(ptr wstr wstr ptr)
+@ stdcall WdsGetCurrentExecutionGroup(ptr ptr)
+@ stdcall WdsGetPointer(ptr)
+@ stdcall WdsGetSetupLog()
+@ stdcall WdsGetTempDir(ptr long long)
+@ stdcall WdsInitialize(wstr long wstr wstr long wstr ptr)
+@ stdcall WdsInitializeCallbackArray(ptr ptr long)
+@ stdcall WdsInitializeDataBinary(ptr ptr long)
+@ stdcall WdsInitializeDataStringA(ptr str)
+@ stdcall WdsInitializeDataStringW(ptr wstr)
+@ stdcall WdsInitializeDataUInt32(ptr long)
+@ stdcall WdsInitializeDataUInt64(ptr int64)
+@ stdcall WdsIsDiagnosticModeEnabled()
+@ stdcall WdsIterateOfflineQueue(long long ptr long ptr ptr ptr)
+@ stdcall WdsIterateQueue(long long ptr long ptr ptr ptr)
+@ stdcall WdsLockBlackboardValue(ptr wstr wstr long)
+@ stdcall WdsLockExecutionGroup()
+@ stdcall WdsLogCreate(wstr wstr long)
+@ stdcall WdsLogDestroy(ptr)
+@ stdcall WdsLogRegStockProviders()
+@ stdcall WdsLogRegisterProvider(ptr ptr)
+@ stdcall WdsLogStructuredException(ptr)
+@ stdcall WdsLogUnRegStockProviders()
+@ stdcall WdsLogUnRegisterProvider(ptr)
+@ stdcall WdsPackCollection(ptr ptr)
+@ stdcall WdsPublish(long long ptr long ptr ptr)
+@ stdcall WdsPublishEx(long long ptr long long ptr ptr)
+@ stdcall WdsPublishImmediateAsync(long long ptr long ptr ptr)
+@ stdcall WdsPublishImmediateEx(long long ptr long ptr)
+@ stdcall WdsPublishOffline(long long ptr long ptr ptr)
+@ stdcall WdsSeqAlloc(ptr long)
+@ stdcall WdsSeqFree(ptr)
+@ stdcall WdsSetAssertFlags(long)
+@ stdcall WdsSetBlackboardValue(ptr wstr wstr ptr)
+@ stdcall WdsSetNextExecutionGroup(long)
+@ stdcall WdsSetUILanguage(long)
+@ stdcall WdsSetupLogDestroy()
+@ stdcall WdsSetupLogInit(ptr long wstr)
+@ stdcall WdsSetupLogMessageA(ptr long str str long str str ptr long ptr long)
+@ stdcall WdsSetupLogMessageW(ptr long wstr wstr long wstr wstr ptr long ptr long)
+@ stdcall WdsSubscribeEx(long long ptr ptr long)
+@ stdcall WdsTerminate()
+@ stdcall WdsUnlockExecutionGroup()
+@ stdcall WdsUnpackCollection(ptr)
+@ stdcall WdsUnsubscribe(ptr)
+@ stdcall WdsUnsubscribeEx(long long ptr ptr)
+@ stdcall WdsValidBlackboard(ptr)
+@ extern g_Kernel32
+@ extern g_bEnableDiagnosticMode

@@ -1,69 +1,101 @@
-@ stub RegBuildNumberQuery
-@ stub RegCdCreateA
-@ stub RegCdCreateW
-@ stub RegCdDeleteA
-@ stub RegCdDeleteW
-@ stub RegCdEnumerateA
-@ stub RegCdEnumerateW
-@ stub RegCdQueryA
-@ stub RegCdQueryW
-@ stub RegCloseServer
-@ stub RegConsoleShadowQueryA
-@ stub RegConsoleShadowQueryW
-@ stub RegDefaultUserConfigQueryA
-@ stub RegDefaultUserConfigQueryW
-@ stub RegDenyTSConnectionsPolicy
-@ stub RegFreeUtilityCommandList
-@ stub RegGetMachinePolicy
-@ stub RegGetMachinePolicyEx
-@ stub RegGetTServerVersion
-@ stub RegGetUserConfigFromUserParameters
-@ stub RegGetUserPolicy
-@ stub RegIsMachineInHelpMode
-@ stub RegIsMachinePolicyAllowHelp
-@ stub RegIsTServer
-@ stub RegMergeUserConfigWithUserParameters
-@ stub RegOpenServerA
-@ stub RegOpenServerW
-@ stub RegPdCreateA
-@ stub RegPdCreateW
-@ stub RegPdDeleteA
-@ stub RegPdDeleteW
-@ stub RegPdEnumerateA
-@ stub RegPdEnumerateW
-@ stub RegPdQueryA
-@ stub RegPdQueryW
-@ stub RegQueryOEMId
-@ stub RegQueryUtilityCommandList
-@ stub RegSAMUserConfig
-@ stub RegUserConfigDelete
-@ stub RegUserConfigQuery
-@ stub RegUserConfigRename
-@ stub RegUserConfigSet
-@ stub RegWdCreateA
-@ stub RegWdCreateW
-@ stub RegWdDeleteA
-@ stub RegWdDeleteW
-@ stub RegWdEnumerateA
-@ stub RegWdEnumerateW
-@ stub RegWdQueryA
-@ stub RegWdQueryW
-@ stub RegWinStationAccessCheck
-@ stub RegWinStationCreateA
-@ stub RegWinStationCreateW
-@ stub RegWinStationDeleteA
-@ stub RegWinStationDeleteW
-@ stub RegWinStationEnumerateA
-@ stub RegWinStationEnumerateW
-@ stub RegWinStationQueryA
-@ stub RegWinStationQueryDefaultSecurity
-@ stub RegWinStationQueryEx
-@ stub RegWinStationQueryNumValueW
-@ stub RegWinStationQuerySecurityA
-@ stub RegWinStationQuerySecurityW
-@ stub RegWinStationQueryValueW
-@ stub RegWinStationQueryW
-@ stub RegWinStationSetNumValueW
-@ stub RegWinStationSetSecurityA
-@ stub RegWinStationSetSecurityW
-@ stub WaitForTSConnectionsPolicyChanges
+@ stdcall CheckStringForAsciiConversion(wstr long ptr)
+@ stdcall GetDomainName(wstr ptr)
+@ stdcall QueryUserConfig(ptr ptr ptr)
+@ stdcall QueryUserProperty(wstr wstr ptr ptr)
+@ stdcall RegBuildNumberQuery(ptr)
+@ stdcall RegCdCreateA(ptr str long str ptr long)
+@ stdcall RegCdCreateW(ptr wstr long wstr ptr long)
+@ stdcall RegCdDeleteA(ptr str str)
+@ stdcall RegCdDeleteW(ptr wstr wstr)
+@ stdcall RegCdEnumerateA(ptr str ptr ptr ptr ptr)
+@ stdcall RegCdEnumerateW(ptr wstr ptr ptr ptr ptr)
+@ stdcall RegCdQueryA(ptr str str ptr long ptr)
+@ stdcall RegCdQueryW(ptr wstr wstr ptr long ptr)
+@ stdcall RegCloseServer(ptr)
+@ stdcall RegConsoleShadowQueryA(ptr str str ptr long ptr)
+@ stdcall RegConsoleShadowQueryW(ptr wstr wstr ptr long ptr)
+@ stdcall RegCreateMonitorConfigW(ptr wstr ptr)
+@ stdcall RegCreateUserConfigW(ptr wstr ptr)
+@ stdcall RegDefaultUserConfigQueryA(str ptr long ptr)
+@ stdcall RegDefaultUserConfigQueryW(wstr ptr long ptr)
+@ stdcall RegDenyTSConnectionsPolicy()
+@ stdcall RegFreeUtilityCommandList(ptr)
+@ stdcall RegGetLicensePolicyID(ptr ptr)
+@ stdcall RegGetLicensingModePolicy()
+@ stdcall RegGetMachinePolicy(ptr)
+@ stdcall RegGetMachinePolicyEx(long ptr ptr)
+@ stdcall RegGetMachinePolicyNew(ptr)
+@ stdcall RegGetTServerVersion(wstr ptr)
+@ stdcall RegGetUserConfigFromUserParameters(wstr ptr)
+@ stdcall RegGetUserPolicy(wstr ptr ptr)
+@ stdcall RegIsMachineInHelpMode()
+@ stdcall RegIsMachinePolicyAllowHelp()
+@ stdcall RegIsSrcAcceptingConnections(wstr ptr ptr)
+@ stdcall RegIsTServer(wstr)
+@ stdcall RegIsTimeZoneRedirectionEnabled(wstr)
+@ stdcall RegMergeMachineAndProtocolPolicy(ptr ptr ptr)
+@ stdcall RegMergeOnlyMachinePolicy(ptr ptr ptr)
+@ stdcall RegMergeUserConfigWithUserParameters(ptr ptr ptr)
+@ stdcall RegOpenServerA(str)
+@ stdcall RegOpenServerW(wstr)
+@ stdcall RegPdCreateA(ptr str long str long ptr long)
+@ stdcall RegPdCreateW(ptr wstr long wstr long ptr long)
+@ stdcall RegPdDeleteA(ptr str long str)
+@ stdcall RegPdDeleteW(ptr wstr long wstr)
+@ stdcall RegPdEnumerateA(ptr str long ptr ptr ptr ptr)
+@ stdcall RegPdEnumerateW(ptr wstr long ptr ptr ptr ptr)
+@ stdcall RegPdQueryA(ptr str long str ptr long ptr)
+@ stdcall RegPdQueryW(ptr wstr long wstr ptr long ptr)
+@ stdcall RegQueryConnectionSettings(ptr wstr ptr long ptr)
+@ stdcall RegQueryListenerStart(wstr ptr)
+@ stdcall RegQueryMonitorSettings(wstr ptr)
+@ stdcall RegQueryOEMId(ptr long)
+@ stdcall RegQuerySessionSettings(ptr wstr ptr long)
+@ stdcall RegQueryUtilityCommandList(wstr ptr)
+@ stdcall RegSAMUserConfig(long wstr wstr ptr)
+@ stdcall RegSetLicensePolicyID(long)
+@ stdcall RegSetSrcAcceptConnections(wstr long)
+@ stdcall RegUserConfigDelete(wstr wstr)
+@ stdcall RegUserConfigQuery(wstr wstr ptr long ptr)
+@ stdcall RegUserConfigRename(wstr wstr wstr)
+@ stdcall RegUserConfigSet(wstr wstr ptr long)
+@ stdcall RegWdCreateA(ptr str long ptr long)
+@ stdcall RegWdCreateW(ptr wstr long ptr long)
+@ stdcall RegWdDeleteA(ptr str)
+@ stdcall RegWdDeleteW(ptr wstr)
+@ stdcall RegWdEnumerateA(ptr ptr ptr ptr ptr)
+@ stdcall RegWdEnumerateW(ptr ptr ptr ptr ptr)
+@ stdcall RegWdQueryA(ptr str ptr long ptr)
+@ stdcall RegWdQueryW(ptr wstr ptr long ptr)
+@ stdcall RegWinStationAccessCheck(ptr long)
+@ stdcall RegWinStationCreateA(ptr str long ptr long)
+@ stdcall RegWinStationCreateW(ptr wstr long ptr long)
+@ stdcall RegWinStationDeleteA(ptr str)
+@ stdcall RegWinStationDeleteW(ptr wstr)
+@ stdcall RegWinStationEnumerateA(ptr ptr ptr ptr ptr)
+@ stdcall RegWinStationEnumerateW(ptr ptr ptr ptr ptr)
+@ stdcall RegWinStationQueryA(ptr str ptr long ptr)
+@ stdcall RegWinStationQueryDefaultSecurity(ptr ptr long ptr)
+@ stdcall RegWinStationQueryEx(ptr ptr wstr ptr long ptr long)
+@ stdcall RegWinStationQueryExNew(ptr ptr wstr ptr long ptr long)
+@ stdcall RegWinStationQueryExW(wstr ptr long)
+@ stdcall RegWinStationQueryExtendedSettingsW(ptr wstr ptr long)
+@ stdcall RegWinStationQueryNumValueW(ptr wstr wstr ptr)
+@ stdcall RegWinStationQuerySecurityA(ptr str ptr long ptr)
+@ stdcall RegWinStationQuerySecurityW(ptr wstr ptr long ptr)
+@ stdcall RegWinStationQueryValueW(ptr wstr wstr ptr long ptr)
+@ stdcall RegWinStationQueryW(ptr wstr ptr long ptr)
+@ stdcall RegWinStationSetDefaultSecurity(ptr ptr)
+@ stdcall RegWinStationSetExtendedSettingsW(ptr wstr ptr long)
+@ stdcall RegWinStationSetNumValueW(ptr wstr wstr long)
+@ stdcall RegWinStationSetSecurityA(ptr str ptr long)
+@ stdcall RegWinStationSetSecurityW(ptr wstr ptr long)
+@ stdcall RegWinstationQuerySecurityConfig_Machine(wstr ptr)
+@ stdcall RegWinstationQuerySecurityConfig_Merged(wstr ptr)
+@ stdcall RegWinstationSetSecurityConfig(wstr ptr)
+@ stdcall SetUserProperty(wstr wstr int64 long long ptr ptr)
+@ stdcall UsrPropGetString(wstr wstr long wstr)
+@ stdcall UsrPropGetValue(wstr ptr long wstr)
+@ stdcall UsrPropSetString(wstr wstr long wstr ptr)
+@ stdcall UsrPropSetValue(wstr ptr long long wstr ptr)
+@ stdcall WaitForTSConnectionsPolicyChanges(ptr long)

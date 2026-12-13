@@ -151,3 +151,106 @@ ServiceMain(DWORD dwArgc, LPWSTR *lpszArgv)
 
     CoUninitialize();
 }
+
+VOID WINAPI
+BITSServiceMain(DWORD dwArgc, LPWSTR *lpszArgv)
+{
+    TRACE("(%lu, %p)\n", dwArgc, lpszArgv);
+    ServiceMain(dwArgc, lpszArgv);
+}
+
+#ifdef _WIN64
+
+struct perf_item
+{
+    BYTE reserved1[0x38];
+    SIZE_T instance_count;
+    BYTE reserved2[0x28];
+};
+
+struct perf_mon
+{
+    BYTE reserved1[0x20];
+    struct perf_item *items;
+    SIZE_T item_count;
+    SIZE_T object_count;
+    BYTE reserved2[0x28];
+};
+
+C_ASSERT(sizeof(struct perf_item) == 0x68);
+C_ASSERT(sizeof(struct perf_mon) == 0x60);
+
+struct perf_mon * CDECL CPerfMon_assign(struct perf_mon *this, const struct perf_mon *rhs)
+{
+    TRACE("(%p, %p)\n", this, rhs);
+    if (!this || !rhs) return this;
+    memcpy(this, rhs, sizeof(*this));
+    return this;
+}
+
+BOOL CDECL CPerfMon_IsValidObjOrd(const struct perf_mon *this, const void *obj_ord)
+{
+    SIZE_T ord = (SIZE_T)obj_ord;
+    TRACE("(%p, %p)\n", this, obj_ord);
+    if (!this) return FALSE;
+    return this->object_count > 0 && ord < this->object_count;
+}
+
+BOOL CDECL CPerfMon_IsValidInstId(const struct perf_mon *this, const void *obj_ord, const void *inst_id)
+{
+    SIZE_T ord = (SIZE_T)obj_ord;
+    SIZE_T inst = (SIZE_T)inst_id;
+    SIZE_T max_inst;
+
+    TRACE("(%p, %p, %p)\n", this, obj_ord, inst_id);
+    if (!this || !this->items || !CPerfMon_IsValidObjOrd(this, obj_ord))
+        return FALSE;
+
+    if (this->items[ord].instance_count == (SIZE_T)-1)
+        max_inst = 0;
+    else if (this->items[ord].instance_count == 0)
+        return FALSE;
+    else
+        max_inst = this->items[ord].instance_count - 1;
+
+    return inst <= max_inst;
+}
+
+int CDECL CPerfMon_ObjectIdToPerfItemIndex(const struct perf_mon *this, const void *obj_id)
+{
+    FIXME("(%p, %p): stub\n", this, obj_id);
+    if (!this || !this->items || !this->object_count)
+        return -1;
+    return -1;
+}
+
+struct perf_item * CDECL CPerfMon_ObjectIdToPerfItem(const struct perf_mon *this, const void *obj_id)
+{
+    int idx;
+    TRACE("(%p, %p)\n", this, obj_id);
+    if (!this || !this->items) return NULL;
+    idx = CPerfMon_ObjectIdToPerfItemIndex(this, obj_id);
+    if (idx < 0) return NULL;
+    return &this->items[idx];
+}
+
+struct perf_item * CDECL CPerfMon_CounterIdToPerfItem(const struct perf_mon *this, const void *counter_id)
+{
+    FIXME("(%p, %p): stub\n", this, counter_id);
+    if (!this || !this->items) return NULL;
+    return NULL;
+}
+
+LONG * CDECL CPerfMon_GetCounter32(struct perf_mon *this, const void *counter_id, const void *inst_id)
+{
+    FIXME("(%p, %p, %p): stub\n", this, counter_id, inst_id);
+    return NULL;
+}
+
+LONGLONG * CDECL CPerfMon_GetCounter64(struct perf_mon *this, const void *counter_id, const void *inst_id)
+{
+    FIXME("(%p, %p, %p): stub\n", this, counter_id, inst_id);
+    return NULL;
+}
+
+#endif

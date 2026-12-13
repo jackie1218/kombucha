@@ -2981,3 +2981,656 @@ DWORD WINAPI WNetGetProviderNameW( DWORD dwNetType,
     TRACE("Returning %ld\n", ret);
     return ret;
 }
+
+/*****************************************************************
+ *  WNetGetProviderTypeW [MPR.@]
+ */
+DWORD WINAPI WNetGetProviderTypeW( LPCWSTR provider, LPDWORD net_type )
+{
+    DWORD ret;
+
+    TRACE("(%s, %p)\n", debugstr_w(provider), net_type);
+
+    if (!provider || !net_type)
+        ret = WN_BAD_POINTER;
+    else if (providerTable && providerTable->numProviders)
+    {
+        DWORD idx = _findProviderIndexW(provider);
+        if (idx != BAD_PROVIDER_INDEX)
+        {
+            *net_type = providerTable->table[idx].dwNetType;
+            ret = WN_SUCCESS;
+        }
+        else
+            ret = WN_NO_NETWORK;
+    }
+    else
+        ret = WN_NO_NETWORK;
+
+    if (ret) SetLastError(ret);
+    return ret;
+}
+
+/*****************************************************************
+ *  WNetGetProviderTypeA [MPR.@]
+ */
+DWORD WINAPI WNetGetProviderTypeA( LPCSTR provider, LPDWORD net_type )
+{
+    WCHAR *wide_provider;
+    DWORD ret;
+    int len;
+
+    TRACE("(%s, %p)\n", debugstr_a(provider), net_type);
+
+    if (!provider || !net_type)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    len = MultiByteToWideChar(CP_ACP, 0, provider, -1, NULL, 0);
+    if (!len) return GetLastError();
+    wide_provider = malloc(len * sizeof(WCHAR));
+    if (!wide_provider)
+    {
+        SetLastError(WN_OUT_OF_MEMORY);
+        return WN_OUT_OF_MEMORY;
+    }
+    MultiByteToWideChar(CP_ACP, 0, provider, -1, wide_provider, len);
+    ret = WNetGetProviderTypeW(wide_provider, net_type);
+    free(wide_provider);
+    return ret;
+}
+
+/*****************************************************************
+ *  WNetUseConnection4W [MPR.@]
+ */
+DWORD WINAPI WNetUseConnection4W( HWND hwnd, LPNETRESOURCEW resource, PVOID auth_buf,
+                                  DWORD auth_buf_size, DWORD flags, PBYTE options,
+                                  DWORD options_size, LPWSTR access_name,
+                                  LPDWORD buf_size, LPDWORD result )
+{
+    LPCWSTR password = NULL;
+
+    TRACE("(%p, %p, %p, %lu, %#lx, %p, %lu, %p, %p, %p)\n", hwnd, resource,
+          auth_buf, auth_buf_size, flags, options, options_size, access_name, buf_size, result);
+
+    if (auth_buf && auth_buf_size == 0)
+        password = (LPCWSTR)auth_buf;
+
+    return WNetUseConnectionW(hwnd, resource, password, NULL, flags, access_name, buf_size, result);
+}
+
+/*****************************************************************
+ *  WNetUseConnection4A [MPR.@]
+ */
+DWORD WINAPI WNetUseConnection4A( HWND hwnd, LPNETRESOURCEA resource, PVOID auth_buf,
+                                  DWORD auth_buf_size, DWORD flags, PBYTE options,
+                                  DWORD options_size, LPSTR access_name,
+                                  LPDWORD buf_size, LPDWORD result )
+{
+    LPCSTR password = NULL;
+
+    TRACE("(%p, %p, %p, %lu, %#lx, %p, %lu, %p, %p, %p)\n", hwnd, resource,
+          auth_buf, auth_buf_size, flags, options, options_size, access_name, buf_size, result);
+
+    if (auth_buf && auth_buf_size == 0)
+        password = (LPCSTR)auth_buf;
+
+    return WNetUseConnectionA(hwnd, resource, password, NULL, flags, access_name, buf_size, result);
+}
+
+/*****************************************************************
+ *  WNetAddConnection4W [MPR.@]
+ */
+DWORD WINAPI WNetAddConnection4W( HWND hwnd, LPNETRESOURCEW resource, PVOID auth_buf,
+                                  DWORD auth_buf_size, DWORD flags, PBYTE options,
+                                  DWORD options_size )
+{
+    return WNetUseConnection4W(hwnd, resource, auth_buf, auth_buf_size, flags,
+                               options, options_size, NULL, NULL, NULL);
+}
+
+/*****************************************************************
+ *  WNetAddConnection4A [MPR.@]
+ */
+DWORD WINAPI WNetAddConnection4A( HWND hwnd, LPNETRESOURCEA resource, PVOID auth_buf,
+                                  DWORD auth_buf_size, DWORD flags, PBYTE options,
+                                  DWORD options_size )
+{
+    return WNetUseConnection4A(hwnd, resource, auth_buf, auth_buf_size, flags,
+                               options, options_size, NULL, NULL, NULL);
+}
+
+/*****************************************************************
+ *  WNetGetConnection2W [MPR.@]
+ */
+DWORD WINAPI WNetGetConnection2W( LPCWSTR local_name, LPVOID buffer, LPDWORD buf_size )
+{
+    typedef struct
+    {
+        LPWSTR lpRemoteName;
+        LPWSTR lpProvider;
+    } WNET_CONNINFO_W;
+    WNET_CONNINFO_W *info = buffer;
+    WCHAR remote[MAX_PATH];
+    DWORD remote_len = ARRAY_SIZE(remote);
+    DWORD ret, needed;
+
+    TRACE("(%s, %p, %p)\n", debugstr_w(local_name), buffer, buf_size);
+
+    if (!local_name || !buf_size)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    ret = WNetGetConnectionW(local_name, remote, &remote_len);
+    if (ret != WN_SUCCESS) return ret;
+
+    needed = sizeof(WNET_CONNINFO_W) + (lstrlenW(remote) + 1) * sizeof(WCHAR) + sizeof(WCHAR);
+    if (!buffer || *buf_size < needed)
+    {
+        *buf_size = needed;
+        SetLastError(WN_MORE_DATA);
+        return WN_MORE_DATA;
+    }
+
+    info->lpRemoteName = (WCHAR *)(info + 1);
+    lstrcpyW(info->lpRemoteName, remote);
+    info->lpProvider = info->lpRemoteName + lstrlenW(remote) + 1;
+    info->lpProvider[0] = 0;
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  WNetGetConnection2A [MPR.@]
+ */
+DWORD WINAPI WNetGetConnection2A( LPCSTR local_name, LPVOID buffer, LPDWORD buf_size )
+{
+    typedef struct
+    {
+        LPSTR lpRemoteName;
+        LPSTR lpProvider;
+    } WNET_CONNINFO_A;
+    WNET_CONNINFO_A *info = buffer;
+    char remote[MAX_PATH];
+    DWORD remote_len = ARRAY_SIZE(remote);
+    DWORD ret, needed;
+
+    TRACE("(%s, %p, %p)\n", debugstr_a(local_name), buffer, buf_size);
+
+    if (!local_name || !buf_size)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    ret = WNetGetConnectionA(local_name, remote, &remote_len);
+    if (ret != WN_SUCCESS) return ret;
+
+    needed = sizeof(WNET_CONNINFO_A) + strlen(remote) + 2;
+    if (!buffer || *buf_size < needed)
+    {
+        *buf_size = needed;
+        SetLastError(WN_MORE_DATA);
+        return WN_MORE_DATA;
+    }
+
+    info->lpRemoteName = (char *)(info + 1);
+    strcpy(info->lpRemoteName, remote);
+    info->lpProvider = info->lpRemoteName + strlen(remote) + 1;
+    info->lpProvider[0] = 0;
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  WNetGetConnection3W [MPR.@]
+ */
+DWORD WINAPI WNetGetConnection3W( LPCWSTR local_name, LPCWSTR provider_name,
+                                  DWORD info_level, LPVOID buffer, LPDWORD buf_size )
+{
+    WCHAR remote[MAX_PATH];
+    DWORD remote_len = ARRAY_SIZE(remote);
+    DWORD ret;
+
+    TRACE("(%s, %s, %lu, %p, %p)\n", debugstr_w(local_name), debugstr_w(provider_name),
+          info_level, buffer, buf_size);
+
+    if (!local_name || !buf_size)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+    if (info_level != 1) /* WNGC_INFOLEVEL_DISCONNECTED */
+    {
+        SetLastError(WN_BAD_VALUE);
+        return WN_BAD_VALUE;
+    }
+    if (!buffer || *buf_size < sizeof(DWORD))
+    {
+        *buf_size = sizeof(DWORD);
+        SetLastError(WN_MORE_DATA);
+        return WN_MORE_DATA;
+    }
+
+    ret = WNetGetConnectionW(local_name, remote, &remote_len);
+    if (ret == WN_SUCCESS)
+        *(DWORD *)buffer = 1; /* WNGC_CONNECTED */
+    return ret;
+}
+
+/*****************************************************************
+ *  WNetGetConnection3A [MPR.@]
+ */
+DWORD WINAPI WNetGetConnection3A( LPCSTR local_name, LPCSTR provider_name,
+                                  DWORD info_level, LPVOID buffer, LPDWORD buf_size )
+{
+    WCHAR *wide_local = NULL, *wide_prov = NULL;
+    DWORD ret;
+    int len;
+
+    TRACE("(%s, %s, %lu, %p, %p)\n", debugstr_a(local_name), debugstr_a(provider_name),
+          info_level, buffer, buf_size);
+
+    if (!local_name || !buf_size)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    len = MultiByteToWideChar(CP_ACP, 0, local_name, -1, NULL, 0);
+    wide_local = malloc(len * sizeof(WCHAR));
+    if (!wide_local)
+    {
+        SetLastError(WN_OUT_OF_MEMORY);
+        return WN_OUT_OF_MEMORY;
+    }
+    MultiByteToWideChar(CP_ACP, 0, local_name, -1, wide_local, len);
+
+    if (provider_name)
+    {
+        len = MultiByteToWideChar(CP_ACP, 0, provider_name, -1, NULL, 0);
+        wide_prov = malloc(len * sizeof(WCHAR));
+        if (!wide_prov)
+        {
+            free(wide_local);
+            SetLastError(WN_OUT_OF_MEMORY);
+            return WN_OUT_OF_MEMORY;
+        }
+        MultiByteToWideChar(CP_ACP, 0, provider_name, -1, wide_prov, len);
+    }
+
+    ret = WNetGetConnection3W(wide_local, wide_prov, info_level, buffer, buf_size);
+    free(wide_prov);
+    free(wide_local);
+    return ret;
+}
+
+/*****************************************************************
+ *  WNetFormatNetworkNameW [MPR.@]
+ */
+DWORD WINAPI WNetFormatNetworkNameW( LPCWSTR provider, LPCWSTR remote_name,
+                                     LPWSTR formatted_name, LPDWORD length,
+                                     DWORD flags, DWORD ave_char_per_line )
+{
+    DWORD needed;
+
+    TRACE("(%s, %s, %p, %p, %#lx, %lu)\n", debugstr_w(provider), debugstr_w(remote_name),
+          formatted_name, length, flags, ave_char_per_line);
+
+    if (!remote_name || !formatted_name || !length)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    needed = lstrlenW(remote_name) + 1;
+    if (*length < needed)
+    {
+        *length = needed;
+        SetLastError(WN_MORE_DATA);
+        return WN_MORE_DATA;
+    }
+    lstrcpyW(formatted_name, remote_name);
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  WNetFormatNetworkNameA [MPR.@]
+ */
+DWORD WINAPI WNetFormatNetworkNameA( LPCSTR provider, LPCSTR remote_name,
+                                     LPSTR formatted_name, LPDWORD length,
+                                     DWORD flags, DWORD ave_char_per_line )
+{
+    DWORD needed;
+
+    TRACE("(%s, %s, %p, %p, %#lx, %lu)\n", debugstr_a(provider), debugstr_a(remote_name),
+          formatted_name, length, flags, ave_char_per_line);
+
+    if (!remote_name || !formatted_name || !length)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    needed = strlen(remote_name) + 1;
+    if (*length < needed)
+    {
+        *length = needed;
+        SetLastError(WN_MORE_DATA);
+        return WN_MORE_DATA;
+    }
+    strcpy(formatted_name, remote_name);
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  WNetGetHomeDirectoryW [MPR.@]
+ */
+DWORD WINAPI WNetGetHomeDirectoryW( LPCWSTR provider, LPWSTR directory, LPDWORD buf_size )
+{
+    WCHAR path[MAX_PATH];
+    DWORD len;
+
+    TRACE("(%s, %p, %p)\n", debugstr_w(provider), directory, buf_size);
+
+    if (!buf_size)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+
+    len = ExpandEnvironmentStringsW(L"%HOMESHARE%", path, ARRAY_SIZE(path));
+    if (!len || !wcscmp(path, L"%HOMESHARE%"))
+        len = ExpandEnvironmentStringsW(L"%HOMEDRIVE%%HOMEPATH%", path, ARRAY_SIZE(path));
+    if (!len || !wcscmp(path, L"%HOMEDRIVE%%HOMEPATH%"))
+        len = ExpandEnvironmentStringsW(L"%USERPROFILE%", path, ARRAY_SIZE(path));
+    if (!len)
+        return GetLastError();
+
+    if (!directory || *buf_size < len)
+    {
+        *buf_size = len;
+        return ERROR_MORE_DATA;
+    }
+    lstrcpyW(directory, path);
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  WNetSetLastErrorW [MPR.@]
+ */
+void WINAPI WNetSetLastErrorW( DWORD err, LPWSTR error_str, LPWSTR providers )
+{
+    FIXME("(%lu, %s, %s): stub\n", err, debugstr_w(error_str), debugstr_w(providers));
+    SetLastError(err);
+}
+
+/*****************************************************************
+ *  WNetSetLastErrorA [MPR.@]
+ */
+void WINAPI WNetSetLastErrorA( DWORD err, LPSTR error_str, LPSTR providers )
+{
+    FIXME("(%lu, %s, %s): stub\n", err, debugstr_a(error_str), debugstr_a(providers));
+    SetLastError(err);
+}
+
+/*****************************************************************
+ *  WNetConnectionDialog2 [MPR.@]
+ */
+DWORD WINAPI WNetConnectionDialog2( HWND hwnd, DWORD type, LPWSTR help_file, DWORD help_ctx )
+{
+    TRACE("(%p, %#lx, %s, %lu)\n", hwnd, type, debugstr_w(help_file), help_ctx);
+    return WNetConnectionDialog(hwnd, type);
+}
+
+/*****************************************************************
+ *  WNetDisconnectDialog2 [MPR.@]
+ */
+DWORD WINAPI WNetDisconnectDialog2( HWND hwnd, DWORD type, LPWSTR help_file, DWORD help_ctx )
+{
+    TRACE("(%p, %#lx, %s, %lu)\n", hwnd, type, debugstr_w(help_file), help_ctx);
+    return WNetDisconnectDialog(hwnd, type);
+}
+
+/*****************************************************************
+ *  WNetDirectoryNotifyW [MPR.@]
+ */
+DWORD WINAPI WNetDirectoryNotifyW( HWND hwnd, LPWSTR dir, DWORD oper )
+{
+    FIXME("(%p, %s, %lu): stub\n", hwnd, debugstr_w(dir), oper);
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetDirectoryNotifyA [MPR.@]
+ */
+DWORD WINAPI WNetDirectoryNotifyA( HWND hwnd, LPSTR dir, DWORD oper )
+{
+    FIXME("(%p, %s, %lu): stub\n", hwnd, debugstr_a(dir), oper);
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetGetDirectoryTypeW [MPR.@]
+ */
+DWORD WINAPI WNetGetDirectoryTypeW( LPWSTR name, LPDWORD type, BOOL flush_cache )
+{
+    FIXME("(%s, %p, %d): stub\n", debugstr_w(name), type, flush_cache);
+    if (!name || !type)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+    *type = 0;
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetGetDirectoryTypeA [MPR.@]
+ */
+DWORD WINAPI WNetGetDirectoryTypeA( LPSTR name, LPDWORD type, BOOL flush_cache )
+{
+    FIXME("(%s, %p, %d): stub\n", debugstr_a(name), type, flush_cache);
+    if (!name || !type)
+    {
+        SetLastError(WN_BAD_POINTER);
+        return WN_BAD_POINTER;
+    }
+    *type = 0;
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetGetPropertyTextW [MPR.@]
+ */
+DWORD WINAPI WNetGetPropertyTextW( DWORD button, DWORD prop_sel, LPWSTR name,
+                                   LPWSTR button_name, DWORD button_name_len, DWORD type )
+{
+    FIXME("(%lu, %lu, %s, %p, %lu, %lu): stub\n", button, prop_sel, debugstr_w(name),
+          button_name, button_name_len, type);
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetGetPropertyTextA [MPR.@]
+ */
+DWORD WINAPI WNetGetPropertyTextA( DWORD button, DWORD prop_sel, LPSTR name,
+                                   LPSTR button_name, DWORD button_name_len, DWORD type )
+{
+    FIXME("(%lu, %lu, %s, %p, %lu, %lu): stub\n", button, prop_sel, debugstr_a(name),
+          button_name, button_name_len, type);
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetPropertyDialogW [MPR.@]
+ */
+DWORD WINAPI WNetPropertyDialogW( HWND hwnd, DWORD button, DWORD prop_sel, LPWSTR name, DWORD type )
+{
+    FIXME("(%p, %lu, %lu, %s, %lu): stub\n", hwnd, button, prop_sel, debugstr_w(name), type);
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetPropertyDialogA [MPR.@]
+ */
+DWORD WINAPI WNetPropertyDialogA( HWND hwnd, DWORD button, DWORD prop_sel, LPSTR name, DWORD type )
+{
+    FIXME("(%p, %lu, %lu, %s, %lu): stub\n", hwnd, button, prop_sel, debugstr_a(name), type);
+    SetLastError(WN_NOT_SUPPORTED);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  WNetRestoreAllConnectionsW [MPR.@]
+ */
+DWORD WINAPI WNetRestoreAllConnectionsW( HWND hwnd, LPCWSTR device, BOOL use_ui )
+{
+    TRACE("(%p, %s, %d)\n", hwnd, debugstr_w(device), use_ui);
+    return WNetRestoreConnectionW(hwnd, device);
+}
+
+/*****************************************************************
+ *  WNetRestoreSingleConnectionW [MPR.@]
+ */
+DWORD WINAPI WNetRestoreSingleConnectionW( HWND hwnd, LPCWSTR device, BOOL use_ui )
+{
+    TRACE("(%p, %s, %d)\n", hwnd, debugstr_w(device), use_ui);
+    return WNetRestoreConnectionW(hwnd, device);
+}
+
+/*****************************************************************
+ *  WNetSupportGlobalEnum [MPR.@]
+ */
+BOOL WINAPI WNetSupportGlobalEnum( LPCWSTR provider )
+{
+    FIXME("(%s): stub\n", debugstr_w(provider));
+    return FALSE;
+}
+
+/*****************************************************************
+ *  WNetGetSearchDialog [MPR.@]
+ */
+FARPROC WINAPI WNetGetSearchDialog( LPCWSTR provider )
+{
+    FIXME("(%s): stub\n", debugstr_w(provider));
+    return NULL;
+}
+
+/*****************************************************************
+ *  WNetLogonNotify [MPR.@]
+ */
+DWORD WINAPI WNetLogonNotify( LPCWSTR primary_auth, PLUID logon_id, LPCWSTR auth_type,
+                              LPVOID auth_info, LPCWSTR prev_auth_type, LPVOID prev_auth_info,
+                              LPWSTR station_name, LPVOID station_handle, LPWSTR *logon_scripts )
+{
+    FIXME("(%s, %p, %s, %p, %s, %p, %s, %p, %p): stub\n", debugstr_w(primary_auth), logon_id,
+          debugstr_w(auth_type), auth_info, debugstr_w(prev_auth_type), prev_auth_info,
+          debugstr_w(station_name), station_handle, logon_scripts);
+    if (logon_scripts) *logon_scripts = NULL;
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  WNetPasswordChangeNotify [MPR.@]
+ */
+DWORD WINAPI WNetPasswordChangeNotify( LPCWSTR primary_auth, LPCWSTR auth_type, LPVOID auth_info,
+                                       LPCWSTR prev_auth_type, LPVOID prev_auth_info,
+                                       LPWSTR station_name, LPVOID station_handle, DWORD change_info )
+{
+    FIXME("(%s, %s, %p, %s, %p, %s, %p, %#lx): stub\n", debugstr_w(primary_auth),
+          debugstr_w(auth_type), auth_info, debugstr_w(prev_auth_type), prev_auth_info,
+          debugstr_w(station_name), station_handle, change_info);
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  I_MprSaveConn [MPR.@]
+ */
+DWORD WINAPI I_MprSaveConn( HKEY hkey, LPCWSTR provider, DWORD provider_type, LPCWSTR user_name,
+                            LPCWSTR local_name, LPCWSTR remote_name, DWORD type,
+                            DWORD provider_flags, DWORD defer_flags )
+{
+    FIXME("(%p, %s, %#lx, %s, %s, %s, %#lx, %#lx, %#lx): stub\n", hkey, debugstr_w(provider),
+          provider_type, debugstr_w(user_name), debugstr_w(local_name), debugstr_w(remote_name),
+          type, provider_flags, defer_flags);
+    return WN_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *  DoBroadcastSystemMessage [MPR.@]
+ */
+DWORD WINAPI DoBroadcastSystemMessage( LPCWSTR local_name, BOOL connect, DWORD type, BOOL force )
+{
+    FIXME("(%s, %d, %#lx, %d): stub\n", debugstr_w(local_name), connect, type, force);
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  DoCommandLinePrompt [MPR.@]
+ */
+DWORD WINAPI DoCommandLinePrompt( LPWSTR remote_name, LPWSTR user_name, DWORD user_len,
+                                  LPWSTR password, DWORD pass_len, BOOL get_user, BOOL get_pass )
+{
+    FIXME("(%s, %p, %lu, %p, %lu, %d, %d): stub\n", debugstr_w(remote_name), user_name,
+          user_len, password, pass_len, get_user, get_pass);
+    return WN_CANCEL;
+}
+
+/*****************************************************************
+ *  DoPasswordDialog [MPR.@]
+ */
+DWORD WINAPI DoPasswordDialog( HWND hwnd, LPWSTR resource, LPWSTR user_name, LPWSTR password,
+                               DWORD pass_len, BOOL *did_cancel, DWORD flags )
+{
+    FIXME("(%p, %s, %p, %p, %lu, %p, %#lx): stub\n", hwnd, debugstr_w(resource), user_name,
+          password, pass_len, did_cancel, flags);
+    if (did_cancel) *did_cancel = TRUE;
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  DoProfileErrorDialog [MPR.@]
+ */
+DWORD WINAPI DoProfileErrorDialog( HWND hwnd, LPCWSTR device, LPCWSTR provider,
+                                   BOOL allow_cancel, BOOL *did_cancel )
+{
+    FIXME("(%p, %s, %s, %d, %p): stub\n", hwnd, debugstr_w(device), debugstr_w(provider),
+          allow_cancel, did_cancel);
+    if (did_cancel) *did_cancel = TRUE;
+    return WN_SUCCESS;
+}
+
+/*****************************************************************
+ *  ShowReconnectDialog [MPR.@]
+ */
+DWORD WINAPI ShowReconnectDialog( HWND hwnd, void *params )
+{
+    FIXME("(%p, %p): stub\n", hwnd, params);
+    return WN_CANCEL;
+}
+
+/*****************************************************************
+ *  ShowReconnectDialogEnd [MPR.@]
+ */
+void WINAPI ShowReconnectDialogEnd( void *params )
+{
+    FIXME("(%p): stub\n", params);
+}
+
+/*****************************************************************
+ *  ShowReconnectDialogUI [MPR.@]
+ */
+void WINAPI ShowReconnectDialogUI( void *params, LPCWSTR resource )
+{
+    FIXME("(%p, %s): stub\n", params, debugstr_w(resource));
+}

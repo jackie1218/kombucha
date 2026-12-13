@@ -166,3 +166,108 @@ HRESULT WINAPI DllGetClassObject( REFCLSID rclsid, REFIID iid, LPVOID *ppv )
     if (!cf) return CLASS_E_CLASSNOTAVAILABLE;
     return IClassFactory_QueryInterface( cf, iid, ppv );
 }
+
+static DWORD registered_cookies[6];
+
+HRESULT WINAPI RegisterClassObjects( DWORD clsctx, DWORD flags )
+{
+    static const struct
+    {
+        const CLSID *clsid;
+        hnetcfg_cf *cf;
+    } classes[6] =
+    {
+        { &CLSID_NetFwMgr, &fw_manager_cf },
+        { &CLSID_NetFwAuthorizedApplication, &fw_app_cf },
+        { &CLSID_NetFwOpenPort, &fw_openport_cf },
+        { &CLSID_NetFwPolicy2, &fw_policy2_cf },
+        { &CLSID_NetFwRule, &fw_rule_cf },
+        { &CLSID_UPnPNAT, &upnpnat_cf },
+    };
+    unsigned int i;
+    HRESULT hr = S_OK;
+
+    TRACE("(%#lx, %#lx)\n", clsctx, flags);
+
+    for (i = 0; i < ARRAY_SIZE(classes); i++)
+    {
+        if (registered_cookies[i]) continue;
+        hr = CoRegisterClassObject( classes[i].clsid, (IUnknown *)&classes[i].cf->IClassFactory_iface,
+                                    clsctx, flags, &registered_cookies[i] );
+        if (FAILED(hr)) break;
+    }
+    return hr;
+}
+
+HRESULT WINAPI RevokeClassObjects( void *arg1, void *arg2 )
+{
+    unsigned int i;
+    HRESULT hr = S_OK;
+
+    TRACE("(%p, %p)\n", arg1, arg2);
+
+    for (i = 0; i < ARRAY_SIZE(registered_cookies); i++)
+    {
+        if (registered_cookies[i])
+        {
+            HRESULT r = CoRevokeClassObject( registered_cookies[i] );
+            registered_cookies[i] = 0;
+            if (SUCCEEDED(hr) && FAILED(r)) hr = r;
+        }
+    }
+    return hr;
+}
+
+HRESULT WINAPI ReleaseSingletons( void *arg1, void *arg2 )
+{
+    TRACE("(%p, %p)\n", arg1, arg2);
+    release_typelib();
+    return S_OK;
+}
+
+void WINAPI HNetDeleteRasConnection( const GUID *guid )
+{
+    FIXME("(%s): stub\n", debugstr_guid(guid));
+}
+
+HRESULT WINAPI HNetFreeSharingServicesPage( void *page )
+{
+    FIXME("(%p): stub\n", page);
+    if (!page) return E_POINTER;
+    return S_OK;
+}
+
+HRESULT WINAPI HNetGetFirewallSettingsPage( IUnknown *unk, void **page )
+{
+    FIXME("(%p, %p): stub\n", unk, page);
+    if (!page) return E_POINTER;
+    *page = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HNetGetSharingServicesPage( IUnknown *unk, void **page )
+{
+    FIXME("(%p, %p): stub\n", unk, page);
+    if (!page) return E_POINTER;
+    *page = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HNetSharedAccessSettingsDlg( HWND parent, const WCHAR *connection )
+{
+    FIXME("(%p, %s): stub\n", parent, debugstr_w(connection));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HNetSharingAndFirewallSettingsDlg( HWND parent, const WCHAR *connection, DWORD flags, DWORD page )
+{
+    FIXME("(%p, %s, %#lx, %lu): stub\n", parent, debugstr_w(connection), flags, page);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WinBomConfigureWindowsFirewall( const WCHAR *file, const WCHAR *section )
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(file), debugstr_w(section));
+    if (!file || !section) return E_INVALIDARG;
+    return S_OK;
+}

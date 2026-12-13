@@ -1634,3 +1634,438 @@ DWORD WINAPI lineUnparkA(HLINE hLine, DWORD dwAddressID, LPHCALL lphCall, LPCSTR
     FIXME("(%p, %08lx, %p, %s): stub.\n", hLine, dwAddressID, lphCall, lpszDestAddress);
     return 1;
 }
+
+/***********************************************************************
+ *		lineUnparkW (TAPI32.@)
+ */
+DWORD WINAPI lineUnparkW(HLINE hLine, DWORD dwAddressID, LPHCALL lphCall, LPCWSTR lpszDestAddress)
+{
+    FIXME("(%p, %08lx, %p, %s): stub.\n", hLine, dwAddressID, lphCall, debugstr_w(lpszDestAddress));
+    return 1;
+}
+
+/***********************************************************************
+ *		lineBlindTransferW (TAPI32.@)
+ */
+DWORD WINAPI lineBlindTransferW(HCALL hCall, LPCWSTR lpszDestAddress, DWORD dwCountryCode)
+{
+    FIXME("(%p, %s, %08lx): stub.\n", hCall, debugstr_w(lpszDestAddress), dwCountryCode);
+    return 1;
+}
+
+/***********************************************************************
+ *		lineConfigDialogEditW (TAPI32.@)
+ */
+DWORD WINAPI lineConfigDialogEditW(DWORD dwDeviceID, HWND hwndOwner, LPCWSTR lpszDeviceClass,
+                                   const void *lpDeviceConfigIn, DWORD dwSize, LPVARSTRING lpDeviceConfigOut)
+{
+    FIXME("(%08lx, %p, %s, %p, %08lx, %p): stub.\n", dwDeviceID, hwndOwner,
+          debugstr_w(lpszDeviceClass), lpDeviceConfigIn, dwSize, lpDeviceConfigOut);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineForwardW (TAPI32.@)
+ */
+DWORD WINAPI lineForwardW(HLINE hLine, DWORD bAllAddresses, DWORD dwAddressID,
+                          LPLINEFORWARDLIST lpForwardList, DWORD dwNumRingsNoAnswer,
+                          LPHCALL lphConsultCall, LPLINECALLPARAMS lpCallParams)
+{
+    FIXME("(%p, %08lx, %08lx, %p, %08lx, %p, %p): stub.\n", hLine, bAllAddresses,
+          dwAddressID, lpForwardList, dwNumRingsNoAnswer, lphConsultCall, lpCallParams);
+    return 1;
+}
+
+/***********************************************************************
+ *		lineGatherDigitsW (TAPI32.@)
+ */
+DWORD WINAPI lineGatherDigitsW(HCALL hCall, DWORD dwDigitModes, LPWSTR lpsDigits, DWORD dwNumDigits,
+                               LPCWSTR lpszTerminationDigits, DWORD dwFirstDigitTimeout,
+                               DWORD dwInterDigitTimeout)
+{
+    FIXME("(%p, %08lx, %p, %08lx, %s, %08lx, %08lx): stub.\n", hCall, dwDigitModes, lpsDigits,
+          dwNumDigits, debugstr_w(lpszTerminationDigits), dwFirstDigitTimeout, dwInterDigitTimeout);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGenerateDigitsW (TAPI32.@)
+ */
+DWORD WINAPI lineGenerateDigitsW(HCALL hCall, DWORD dwDigitMode, LPCWSTR lpszDigits, DWORD dwDuration)
+{
+    FIXME("(%p, %08lx, %s, %08lx): stub.\n", hCall, dwDigitMode, debugstr_w(lpszDigits), dwDuration);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGetAddressCapsW (TAPI32.@)
+ */
+DWORD WINAPI lineGetAddressCapsW(HLINEAPP hLineApp, DWORD dwDeviceID, DWORD dwAddressID,
+                                 DWORD dwAPIVersion, DWORD dwExtVersion, LPLINEADDRESSCAPS lpAddressCaps)
+{
+    FIXME("(%p, %08lx, %08lx, %08lx, %08lx, %p): stub.\n", hLineApp, dwDeviceID,
+          dwAddressID, dwAPIVersion, dwExtVersion, lpAddressCaps);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGetAddressIDW (TAPI32.@)
+ */
+DWORD WINAPI lineGetAddressIDW(HLINE hLine, LPDWORD lpdwAddressID, DWORD dwAddressMode,
+                               LPCWSTR lpsAddress, DWORD dwSize)
+{
+    FIXME("(%p, %p, %08lx, %s, %08lx): stub.\n", hLine, lpdwAddressID, dwAddressMode,
+          debugstr_w(lpsAddress), dwSize);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGetAddressStatusW (TAPI32.@)
+ */
+DWORD WINAPI lineGetAddressStatusW(HLINE hLine, DWORD dwAddressID, LPLINEADDRESSSTATUS lpAddressStatus)
+{
+    FIXME("(%p, %08lx, %p): stub.\n", hLine, dwAddressID, lpAddressStatus);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGetAppPriorityW (TAPI32.@)
+ */
+DWORD WINAPI lineGetAppPriorityW(LPCWSTR lpszAppFilename, DWORD dwMediaMode,
+                                 LPLINEEXTENSIONID lpExtensionID, DWORD dwRequestMode,
+                                 LPVARSTRING lpExtensionName, LPDWORD lpdwPriority)
+{
+    FIXME("(%s, %08lx, %p, %08lx, %p, %p): stub.\n", debugstr_w(lpszAppFilename), dwMediaMode,
+          lpExtensionID, dwRequestMode, lpExtensionName, lpdwPriority);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGetLineDevStatusW (TAPI32.@)
+ */
+DWORD WINAPI lineGetLineDevStatusW(HLINE hLine, LPLINEDEVSTATUS lpLineDevStatus)
+{
+    FIXME("(%p, %p): stub.\n", hLine, lpLineDevStatus);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineGetRequestW (TAPI32.@)
+ */
+DWORD WINAPI lineGetRequestW(HLINEAPP hLineApp, DWORD dwRequestMode, LPVOID lpRequestBuffer)
+{
+    FIXME("(%p, %08lx, %p): stub.\n", hLineApp, dwRequestMode, lpRequestBuffer);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineHandoffW (TAPI32.@)
+ */
+DWORD WINAPI lineHandoffW(HCALL hCall, LPCWSTR lpszFileName, DWORD dwMediaMode)
+{
+    FIXME("(%p, %s, %08lx): stub.\n", hCall, debugstr_w(lpszFileName), dwMediaMode);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineParkW (TAPI32.@)
+ */
+DWORD WINAPI lineParkW(HCALL hCall, DWORD dwParkMode, LPCWSTR lpszDirAddress, LPVARSTRING lpNonDirAddress)
+{
+    FIXME("(%p, %08lx, %s, %p): stub.\n", hCall, dwParkMode, debugstr_w(lpszDirAddress), lpNonDirAddress);
+    return 1;
+}
+
+/***********************************************************************
+ *		linePickupW (TAPI32.@)
+ */
+DWORD WINAPI linePickupW(HLINE hLine, DWORD dwAddressID, LPHCALL lphCall,
+                         LPCWSTR lpszDestAddress, LPCWSTR lpszGroupID)
+{
+    FIXME("(%p, %08lx, %p, %s, %s): stub.\n", hLine, dwAddressID, lphCall,
+          debugstr_w(lpszDestAddress), debugstr_w(lpszGroupID));
+    return 1;
+}
+
+/***********************************************************************
+ *		linePrepareAddToConferenceW (TAPI32.@)
+ */
+DWORD WINAPI linePrepareAddToConferenceW(HCALL hConfCall, LPHCALL lphConsultCall, LPLINECALLPARAMS lpCallParams)
+{
+    FIXME("(%p, %p, %p): stub.\n", hConfCall, lphConsultCall, lpCallParams);
+    return 1;
+}
+
+/***********************************************************************
+ *		lineRedirectW (TAPI32.@)
+ */
+DWORD WINAPI lineRedirectW(HCALL hCall, LPCWSTR lpszDestAddress, DWORD dwCountryCode)
+{
+    FIXME("(%p, %s, %08lx): stub.\n", hCall, debugstr_w(lpszDestAddress), dwCountryCode);
+    return 1;
+}
+
+/***********************************************************************
+ *		lineSetAppPriorityW (TAPI32.@)
+ */
+DWORD WINAPI lineSetAppPriorityW(LPCWSTR lpszAppFilename, DWORD dwMediaMode,
+                                 LPLINEEXTENSIONID lpExtensionID, DWORD dwRequestMode,
+                                 LPCWSTR lpszExtensionName, DWORD dwPriority)
+{
+    FIXME("(%s, %08lx, %p, %08lx, %s, %08lx): stub.\n", debugstr_w(lpszAppFilename), dwMediaMode,
+          lpExtensionID, dwRequestMode, debugstr_w(lpszExtensionName), dwPriority);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineSetTollListW (TAPI32.@)
+ */
+DWORD WINAPI lineSetTollListW(HLINEAPP hLineApp, DWORD dwDeviceID, LPCWSTR lpszAddressIn, DWORD dwTollListOption)
+{
+    FIXME("(%p, %08lx, %s, %08lx): stub.\n", hLineApp, dwDeviceID, debugstr_w(lpszAddressIn), dwTollListOption);
+    return 0;
+}
+
+/***********************************************************************
+ *		lineSetupConferenceW (TAPI32.@)
+ */
+DWORD WINAPI lineSetupConferenceW(HCALL hCall, HLINE hLine, LPHCALL lphConfCall, LPHCALL lphConsultCall,
+                                  DWORD dwNumParties, LPLINECALLPARAMS lpCallParams)
+{
+    FIXME("(%p, %p, %p, %p, %08lx, %p): stub.\n", hCall, hLine, lphConfCall, lphConsultCall,
+          dwNumParties, lpCallParams);
+    return 1;
+}
+
+/***********************************************************************
+ *		lineSetupTransferW (TAPI32.@)
+ */
+DWORD WINAPI lineSetupTransferW(HCALL hCall, LPHCALL lphConsultCall, LPLINECALLPARAMS lpCallParams)
+{
+    FIXME("(%p, %p, %p): stub.\n", hCall, lphConsultCall, lpCallParams);
+    return 1;
+}
+
+/***********************************************************************
+ *		TAPI 2.x/3.x Agent, ACD, Proxy, and Call functions
+ */
+LONG WINAPI lineAgentSpecific(HLINE hLine, DWORD dwAddressID, DWORD dwAgentExtensionIDIndex,
+                              void *lpParams, DWORD dwSize)
+{
+    FIXME("(%p, %lu, %lu, %p, %lu): stub.\n", hLine, dwAddressID, dwAgentExtensionIDIndex, lpParams, dwSize);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineCreateAgentA(HLINE hLine, LPCSTR lpszAgentID, LPCSTR lpszAgentPIN, void *lphAgent)
+{
+    FIXME("(%p, %s, %s, %p): stub.\n", hLine, debugstr_a(lpszAgentID), debugstr_a(lpszAgentPIN), lphAgent);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineCreateAgentW(HLINE hLine, LPCWSTR lpszAgentID, LPCWSTR lpszAgentPIN, void *lphAgent)
+{
+    FIXME("(%p, %s, %s, %p): stub.\n", hLine, debugstr_w(lpszAgentID), debugstr_w(lpszAgentPIN), lphAgent);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineCreateAgentSessionA(HLINE hLine, void *hAgent, LPCSTR lpszAgentPIN,
+                                    const GUID *pGroupID, DWORD dwWorkingAddressID, void *lphAgentSession)
+{
+    FIXME("(%p, %p, %s, %p, %lu, %p): stub.\n", hLine, hAgent, debugstr_a(lpszAgentPIN),
+          pGroupID, dwWorkingAddressID, lphAgentSession);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineCreateAgentSessionW(HLINE hLine, void *hAgent, LPCWSTR lpszAgentPIN,
+                                    const GUID *pGroupID, DWORD dwWorkingAddressID, void *lphAgentSession)
+{
+    FIXME("(%p, %p, %s, %p, %lu, %p): stub.\n", hLine, hAgent, debugstr_w(lpszAgentPIN),
+          pGroupID, dwWorkingAddressID, lphAgentSession);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentActivityListA(HLINE hLine, DWORD dwAddressID, void *lpAgentActivityList)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentActivityList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentActivityListW(HLINE hLine, DWORD dwAddressID, void *lpAgentActivityList)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentActivityList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentCapsA(HLINEAPP hLineApp, DWORD dwDeviceID, DWORD dwAddressID,
+                              DWORD dwAppAPIVersion, void *lpAgentCaps)
+{
+    FIXME("(%p, %lu, %lu, %#lx, %p): stub.\n", hLineApp, dwDeviceID, dwAddressID, dwAppAPIVersion, lpAgentCaps);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentCapsW(HLINEAPP hLineApp, DWORD dwDeviceID, DWORD dwAddressID,
+                              DWORD dwAppAPIVersion, void *lpAgentCaps)
+{
+    FIXME("(%p, %lu, %lu, %#lx, %p): stub.\n", hLineApp, dwDeviceID, dwAddressID, dwAppAPIVersion, lpAgentCaps);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentGroupListA(HLINE hLine, DWORD dwAddressID, void *lpAgentGroupList)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentGroupList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentGroupListW(HLINE hLine, DWORD dwAddressID, void *lpAgentGroupList)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentGroupList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentInfo(HLINE hLine, void *hAgent, void *lpAgentInfo)
+{
+    FIXME("(%p, %p, %p): stub.\n", hLine, hAgent, lpAgentInfo);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentSessionInfo(HLINE hLine, void *hAgentSession, void *lpAgentSessionInfo)
+{
+    FIXME("(%p, %p, %p): stub.\n", hLine, hAgentSession, lpAgentSessionInfo);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentSessionList(HLINE hLine, void *hAgent, void *lpAgentSessionList)
+{
+    FIXME("(%p, %p, %p): stub.\n", hLine, hAgent, lpAgentSessionList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentStatusA(HLINE hLine, DWORD dwAddressID, void *lpAgentStatus)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentStatus);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetAgentStatusW(HLINE hLine, DWORD dwAddressID, void *lpAgentStatus)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentStatus);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetGroupListA(HLINE hLine, void *lpGroupList)
+{
+    FIXME("(%p, %p): stub.\n", hLine, lpGroupList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetGroupListW(HLINE hLine, void *lpGroupList)
+{
+    FIXME("(%p, %p): stub.\n", hLine, lpGroupList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetProxyStatus(HLINEAPP hLineApp, DWORD dwDeviceID, DWORD dwAppAPIVersion, void *lpLineProxyReqList)
+{
+    FIXME("(%p, %lu, %#lx, %p): stub.\n", hLineApp, dwDeviceID, dwAppAPIVersion, lpLineProxyReqList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetQueueInfo(HLINE hLine, DWORD dwQueueID, void *lpQueueInfo)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwQueueID, lpQueueInfo);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetQueueListA(HLINE hLine, const GUID *pGroupID, void *lpQueueList)
+{
+    FIXME("(%p, %p, %p): stub.\n", hLine, pGroupID, lpQueueList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineGetQueueListW(HLINE hLine, const GUID *pGroupID, void *lpQueueList)
+{
+    FIXME("(%p, %p, %p): stub.\n", hLine, pGroupID, lpQueueList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineProxyMessage(HLINE hLine, HCALL hCall, DWORD dwMsg, DWORD_PTR dwParam1,
+                             DWORD_PTR dwParam2, DWORD_PTR dwParam3)
+{
+    FIXME("(%p, %p, %lu, %Ix, %Ix, %Ix): stub.\n", hLine, hCall, dwMsg, dwParam1, dwParam2, dwParam3);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineProxyResponse(HLINE hLine, void *lpRequestBuffer, DWORD dwResult)
+{
+    FIXME("(%p, %p, %lu): stub.\n", hLine, lpRequestBuffer, dwResult);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetAgentActivity(HLINE hLine, DWORD dwAddressID, DWORD dwActivityID)
+{
+    FIXME("(%p, %lu, %lu): stub.\n", hLine, dwAddressID, dwActivityID);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetAgentGroup(HLINE hLine, DWORD dwAddressID, void *lpAgentGroupList)
+{
+    FIXME("(%p, %lu, %p): stub.\n", hLine, dwAddressID, lpAgentGroupList);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetAgentMeasurementPeriod(HLINE hLine, void *hAgent, DWORD dwMeasurementPeriod)
+{
+    FIXME("(%p, %p, %lu): stub.\n", hLine, hAgent, dwMeasurementPeriod);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetAgentSessionState(HLINE hLine, void *hAgentSession, DWORD dwAgentSessionState,
+                                     DWORD dwNextAgentSessionState)
+{
+    FIXME("(%p, %p, %#lx, %#lx): stub.\n", hLine, hAgentSession, dwAgentSessionState, dwNextAgentSessionState);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetAgentState(HLINE hLine, DWORD dwAddressID, DWORD dwAgentState, DWORD dwNextAgentState)
+{
+    FIXME("(%p, %lu, %#lx, %#lx): stub.\n", hLine, dwAddressID, dwAgentState, dwNextAgentState);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetAgentStateEx(HLINE hLine, void *hAgent, DWORD dwAgentState, DWORD dwNextAgentState)
+{
+    FIXME("(%p, %p, %#lx, %#lx): stub.\n", hLine, hAgent, dwAgentState, dwNextAgentState);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetCallData(HCALL hCall, void *lpCallData, DWORD dwSize)
+{
+    FIXME("(%p, %p, %lu): stub.\n", hCall, lpCallData, dwSize);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetCallQualityOfService(HCALL hCall, void *lpSendingFlowspec, DWORD dwSendingFlowspecSize,
+                                        void *lpReceivingFlowspec, DWORD dwReceivingFlowspecSize)
+{
+    FIXME("(%p, %p, %lu, %p, %lu): stub.\n", hCall, lpSendingFlowspec, dwSendingFlowspecSize,
+          lpReceivingFlowspec, dwReceivingFlowspecSize);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetCallTreatment(HCALL hCall, DWORD dwTreatment)
+{
+    FIXME("(%p, %lu): stub.\n", hCall, dwTreatment);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetLineDevStatus(HLINE hLine, DWORD dwStatusToChange, DWORD fStatus)
+{
+    FIXME("(%p, %#lx, %lu): stub.\n", hLine, dwStatusToChange, fStatus);
+    return LINEERR_OPERATIONUNAVAIL;
+}
+
+LONG WINAPI lineSetQueueMeasurementPeriod(HLINE hLine, DWORD dwQueueID, DWORD dwMeasurementPeriod)
+{
+    FIXME("(%p, %lu, %lu): stub.\n", hLine, dwQueueID, dwMeasurementPeriod);
+    return LINEERR_OPERATIONUNAVAIL;
+}

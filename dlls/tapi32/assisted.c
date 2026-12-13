@@ -110,3 +110,53 @@ DWORD WINAPI tapiRequestMakeCallA(LPCSTR lpszDestAddress, LPCSTR lpszAppName,
     FIXME("(%s, %s, %s, %s): stub.\n", lpszDestAddress, lpszAppName, lpszCalledParty, lpszComment);
     return 0;
 }
+
+/***********************************************************************
+ *		tapiRequestMakeCallW (TAPI32.@)
+ */
+DWORD WINAPI tapiRequestMakeCallW(LPCWSTR lpszDestAddress, LPCWSTR lpszAppName,
+                                  LPCWSTR lpszCalledParty, LPCWSTR lpszComment)
+{
+    FIXME("(%s, %s, %s, %s): stub.\n", debugstr_w(lpszDestAddress), debugstr_w(lpszAppName),
+          debugstr_w(lpszCalledParty), debugstr_w(lpszComment));
+    return 0;
+}
+
+/***********************************************************************
+ *		tapiRequestDrop (TAPI32.@)
+ */
+LONG WINAPI tapiRequestDrop(HWND hwnd, WPARAM wRequestID)
+{
+    FIXME("(%p, %Ix): stub.\n", hwnd, wRequestID);
+    return TAPIERR_REQUESTFAILED;
+}
+
+/***********************************************************************
+ *		tapiRequestMediaCallA (TAPI32.@)
+ */
+LONG WINAPI tapiRequestMediaCallA(HWND hwnd, WPARAM wRequestID, LPCSTR lpszDeviceClass,
+                                  LPCSTR lpDeviceID, DWORD dwSize, DWORD dwSecure,
+                                  LPCSTR lpszDestAddress, LPCSTR lpszAppName,
+                                  LPCSTR lpszCalledParty, LPCSTR lpszComment)
+{
+    FIXME("(%p, %Ix, %s, %p, %lu, %lu, %s, %s, %s, %s): stub.\n", hwnd, wRequestID,
+          debugstr_a(lpszDeviceClass), lpDeviceID, dwSize, dwSecure,
+          debugstr_a(lpszDestAddress), debugstr_a(lpszAppName),
+          debugstr_a(lpszCalledParty), debugstr_a(lpszComment));
+    return TAPIERR_REQUESTFAILED;
+}
+
+/***********************************************************************
+ *		tapiRequestMediaCallW (TAPI32.@)
+ */
+LONG WINAPI tapiRequestMediaCallW(HWND hwnd, WPARAM wRequestID, LPCWSTR lpszDeviceClass,
+                                  LPCWSTR lpDeviceID, DWORD dwSize, DWORD dwSecure,
+                                  LPCWSTR lpszDestAddress, LPCWSTR lpszAppName,
+                                  LPCWSTR lpszCalledParty, LPCWSTR lpszComment)
+{
+    FIXME("(%p, %Ix, %s, %p, %lu, %lu, %s, %s, %s, %s): stub.\n", hwnd, wRequestID,
+          debugstr_w(lpszDeviceClass), lpDeviceID, dwSize, dwSecure,
+          debugstr_w(lpszDestAddress), debugstr_w(lpszAppName),
+          debugstr_w(lpszCalledParty), debugstr_w(lpszComment));
+    return TAPIERR_REQUESTFAILED;
+}

@@ -4,6 +4,7 @@ IMPORTS   = advapi32
 
 SOURCES = \
 	assisted.c \
+	internal.c \
 	line.c \
 	phone.c \
 	tapi.rc
