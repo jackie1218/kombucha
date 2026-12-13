@@ -426,3 +426,82 @@ HRESULT WINAPI D3D11On12CreateDevice(IUnknown *device, UINT flags,
 
     return E_NOTIMPL;
 }
+
+INT WINAPI D3DPerformance_BeginEvent(IUnknown *context, const WCHAR *name)
+{
+    ID3DUserDefinedAnnotation *annotation;
+    INT ret = 0;
+
+    TRACE("context %p, name %s.\n", context, debugstr_w(name));
+
+    if (!context)
+        return 0;
+
+    if (SUCCEEDED(IUnknown_QueryInterface(context, &IID_ID3DUserDefinedAnnotation, (void **)&annotation)))
+    {
+        ret = ID3DUserDefinedAnnotation_BeginEvent(annotation, name);
+        ID3DUserDefinedAnnotation_Release(annotation);
+    }
+
+    return ret;
+}
+
+INT WINAPI D3DPerformance_EndEvent(IUnknown *context)
+{
+    ID3DUserDefinedAnnotation *annotation;
+    INT ret = 0;
+
+    TRACE("context %p.\n", context);
+
+    if (!context)
+        return 0;
+
+    if (SUCCEEDED(IUnknown_QueryInterface(context, &IID_ID3DUserDefinedAnnotation, (void **)&annotation)))
+    {
+        ret = ID3DUserDefinedAnnotation_EndEvent(annotation);
+        ID3DUserDefinedAnnotation_Release(annotation);
+    }
+
+    return ret;
+}
+
+BOOL WINAPI D3DPerformance_GetStatus(IUnknown *context)
+{
+    ID3DUserDefinedAnnotation *annotation;
+    BOOL ret = FALSE;
+
+    TRACE("context %p.\n", context);
+
+    if (!context)
+        return FALSE;
+
+    if (SUCCEEDED(IUnknown_QueryInterface(context, &IID_ID3DUserDefinedAnnotation, (void **)&annotation)))
+    {
+        ret = ID3DUserDefinedAnnotation_GetStatus(annotation);
+        ID3DUserDefinedAnnotation_Release(annotation);
+    }
+
+    return ret;
+}
+
+void WINAPI D3DPerformance_SetMarker(IUnknown *context, const WCHAR *name)
+{
+    ID3DUserDefinedAnnotation *annotation;
+
+    TRACE("context %p, name %s.\n", context, debugstr_w(name));
+
+    if (!context)
+        return;
+
+    if (SUCCEEDED(IUnknown_QueryInterface(context, &IID_ID3DUserDefinedAnnotation, (void **)&annotation)))
+    {
+        ID3DUserDefinedAnnotation_SetMarker(annotation, name);
+        ID3DUserDefinedAnnotation_Release(annotation);
+    }
+}
+
+BOOL WINAPI EnableFeatureLevelUpgrade(void)
+{
+    TRACE(".\n");
+    return TRUE;
+}

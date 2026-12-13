@@ -250,3 +250,44 @@ HRESULT WINAPI DXGIGetDebugInterface1(UINT flags, REFIID iid, void **debug)
     WARN("Returning DXGI_ERROR_SDK_COMPONENT_MISSING.\n");
     return DXGI_ERROR_SDK_COMPONENT_MISSING;
 }
+
+HRESULT WINAPI DXGIDeclareAdapterRemovalSupport(void)
+{
+    TRACE(".\n");
+    return S_OK;
+}
+
+HRESULT WINAPI DXGIDisableVBlankVirtualization(void)
+{
+    TRACE(".\n");
+    return S_OK;
+}
+
+HRESULT WINAPI PIXBeginCapture(DWORD flags, void *params)
+{
+    TRACE("flags %#lx, params %p.\n", flags, params);
+    return S_OK;
+}
+
+HRESULT WINAPI PIXEndCapture(BOOL discard)
+{
+    TRACE("discard %d.\n", discard);
+    return S_OK;
+}
+
+DWORD WINAPI PIXGetCaptureState(void)
+{
+    TRACE(".\n");
+    return 0;
+}
+
+void WINAPI SetAppCompatStringPointer(SIZE_T length, const char *compat_string)
+{
+    TRACE("length %Iu, compat_string %s.\n", length, debugstr_an(compat_string, length));
+}
+
+HRESULT WINAPI UpdateHMDEmulationStatus(BOOL enabled)
+{
+    TRACE("enabled %d.\n", enabled);
+    return S_OK;
+}
