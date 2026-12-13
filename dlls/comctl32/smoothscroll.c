@@ -127,3 +127,114 @@ BOOL WINAPI SmoothScrollWindow( const SMOOTHSCROLLSTRUCT *smooth ) {
 	   flags & 0xffff
        );
 }
+
+#define RMF_ZEROCURSOR     0x00000001
+#define RMF_VERTICALONLY   0x00000002
+#define RMF_HORIZONTALONLY 0x00000004
+
+struct tagREADERMODEINFO;
+typedef BOOL (CALLBACK *PFNREADERSCROLL)(struct tagREADERMODEINFO *, int, int);
+typedef BOOL (CALLBACK *PFNTRANSLATEDISPATCH)(LPMSG);
+
+typedef struct tagREADERMODEINFO
+{
+    UINT cbSize;
+    HWND hwnd;
+    DWORD fFlags;
+    LPRECT prc;
+    PFNREADERSCROLL pfnScroll;
+    PFNTRANSLATEDISPATCH fFlags2;
+    LPARAM lParam;
+} READERMODEINFO, *PREADERMODEINFO;
+
+/**************************************************************************
+ * DoReaderMode [COMCTL32.383]
+ */
+void WINAPI DoReaderMode(PREADERMODEINFO prmi)
+{
+    RECT rc;
+    POINT pt;
+    MSG msg;
+    BOOL done = FALSE;
+
+    TRACE("(%p)\n", prmi);
+
+    if (!prmi || prmi->cbSize != sizeof(READERMODEINFO) || !prmi->hwnd)
+        return;
+
+    SetCapture(prmi->hwnd);
+    if (GetCapture() != prmi->hwnd)
+        return;
+
+    if (prmi->prc)
+    {
+        rc = *prmi->prc;
+        MapWindowPoints(prmi->hwnd, NULL, (POINT *)&rc, 2);
+    }
+    else
+    {
+        GetWindowRect(prmi->hwnd, &rc);
+    }
+
+    if (prmi->fFlags & RMF_ZEROCURSOR)
+        SetCursorPos((rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2);
+
+    while (!done && GetCapture() == prmi->hwnd)
+    {
+        if (!PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE))
+        {
+            if (prmi->pfnScroll && GetCursorPos(&pt))
+            {
+                int dx = 0, dy = 0;
+
+                if (!(prmi->fFlags & RMF_VERTICALONLY))
+                {
+                    if (pt.x < rc.left) dx = pt.x - rc.left;
+                    else if (pt.x > rc.right) dx = pt.x - rc.right;
+                }
+                if (!(prmi->fFlags & RMF_HORIZONTALONLY))
+                {
+                    if (pt.y < rc.top) dy = pt.y - rc.top;
+                    else if (pt.y > rc.bottom) dy = pt.y - rc.bottom;
+                }
+                if ((dx || dy) && !prmi->pfnScroll(prmi, dx, dy))
+                    break;
+            }
+            WaitMessage();
+            continue;
+        }
+
+        if (msg.message == WM_QUIT)
+        {
+            PostQuitMessage(msg.wParam);
+            break;
+        }
+
+        if (prmi->fFlags2 && prmi->fFlags2(&msg))
+            continue;
+
+        switch (msg.message)
+        {
+        case WM_LBUTTONDOWN:
+        case WM_RBUTTONDOWN:
+        case WM_MBUTTONDOWN:
+        case WM_XBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONUP:
+        case WM_KEYDOWN:
+        case WM_SYSKEYDOWN:
+        case WM_CANCELMODE:
+        case WM_CAPTURECHANGED:
+            done = TRUE;
+            break;
+        default:
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            break;
+        }
+    }
+
+    if (GetCapture() == prmi->hwnd)
+        ReleaseCapture();
+}

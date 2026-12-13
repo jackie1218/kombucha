@@ -100,6 +100,22 @@ BOOL WINAPI
 FlatSB_GetScrollProp(HWND hwnd, INT propIndex, LPINT prop)
 {
     TRACE("[%p] propIndex=%d\n", hwnd, propIndex);
+    if (!prop) return FALSE;
+    *prop = 0;
+    return FALSE;
+}
+
+/***********************************************************************
+ *		FlatSB_GetScrollPropPtr (COMCTL32.@)
+ *
+ * Retrieves pointer-sized flat-scroll-bar-specific properties for the specified window.
+ */
+BOOL WINAPI
+FlatSB_GetScrollPropPtr(HWND hwnd, INT propIndex, PINT_PTR prop)
+{
+    TRACE("[%p] propIndex=%d prop=%p\n", hwnd, propIndex, prop);
+    if (!prop) return FALSE;
+    *prop = 0;
     return FALSE;
 }
 
