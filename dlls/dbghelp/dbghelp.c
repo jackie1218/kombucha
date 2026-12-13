@@ -648,15 +648,52 @@ BOOL WINAPI SymGetExtendedOption(IMAGEHLP_EXTENDED_OPTIONS option)
     return FALSE;
 }
 
+static HWND dbghelp_parent_window;
+static DWORD dbghelp_sym_load_error;
+
 /******************************************************************
  *		SymSetParentWindow (DBGHELP.@)
  *
  */
 BOOL WINAPI SymSetParentWindow(HWND hwnd)
 {
-    /* Save hwnd so it can be used as parent window */
-    FIXME("(%p): stub\n", hwnd);
+    TRACE("(%p)\n", hwnd);
+    dbghelp_parent_window = hwnd;
     return TRUE;
+}
+
+/******************************************************************
+ *		SymGetParentWindow (DBGHELP.@)
+ *
+ */
+BOOL WINAPI SymGetParentWindow(HWND *hwnd)
+{
+    TRACE("(%p)\n", hwnd);
+    if (!hwnd)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *hwnd = dbghelp_parent_window;
+    return TRUE;
+}
+
+/******************************************************************
+ *		GetSymLoadError (DBGHELP.@)
+ *
+ */
+DWORD WINAPI GetSymLoadError(void)
+{
+    return dbghelp_sym_load_error;
+}
+
+/******************************************************************
+ *		SetSymLoadError (DBGHELP.@)
+ *
+ */
+void WINAPI SetSymLoadError(DWORD error)
+{
+    dbghelp_sym_load_error = error;
 }
 
 /******************************************************************
@@ -969,4 +1006,25 @@ DWORD calc_crc32(HANDLE handle)
     while (ReadFile(handle, buffer, sizeof(buffer), &len, NULL) && len)
         crc = RtlComputeCrc32(crc, buffer, len);
     return crc;
+}
+
+/******************************************************************
+ *		SymEnumProcesses (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumProcesses(PSYM_ENUMPROCESSES_CALLBACK cb, PVOID user)
+{
+    struct process *pcs;
+
+    TRACE("(%p, %p)\n", cb, user);
+    if (!cb)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    for (pcs = process_find_by_handle(GetCurrentProcess()); pcs; pcs = NULL)
+    {
+        if (!cb(pcs->handle, user))
+            break;
+    }
+    return TRUE;
 }

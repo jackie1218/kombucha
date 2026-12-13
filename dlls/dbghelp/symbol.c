@@ -2900,15 +2900,29 @@ BOOL WINAPI SymFromIndexW(HANDLE hProcess, ULONG64 BaseOfDll, DWORD index, PSYMB
     return ret;
 }
 
+static WCHAR dbghelp_home_dir[MAX_PATH];
+
 /******************************************************************
  *		SymSetHomeDirectory (DBGHELP.@)
  *
  */
 PCHAR WINAPI SymSetHomeDirectory(HANDLE hProcess, PCSTR dir)
 {
-    FIXME("(%p, %s): stub\n", hProcess, debugstr_a(dir));
+    static char home_dir_a[MAX_PATH];
 
-    return NULL;
+    TRACE("(%p, %s)\n", hProcess, debugstr_a(dir));
+
+    if (dir && *dir)
+    {
+        MultiByteToWideChar(CP_ACP, 0, dir, -1, dbghelp_home_dir, ARRAY_SIZE(dbghelp_home_dir));
+        lstrcpynA(home_dir_a, dir, sizeof(home_dir_a));
+    }
+    else
+    {
+        dbghelp_home_dir[0] = 0;
+        home_dir_a[0] = 0;
+    }
+    return home_dir_a;
 }
 
 /******************************************************************
@@ -2917,9 +2931,88 @@ PCHAR WINAPI SymSetHomeDirectory(HANDLE hProcess, PCSTR dir)
  */
 PWSTR WINAPI SymSetHomeDirectoryW(HANDLE hProcess, PCWSTR dir)
 {
-    FIXME("(%p, %s): stub\n", hProcess, debugstr_w(dir));
+    TRACE("(%p, %s)\n", hProcess, debugstr_w(dir));
 
-    return NULL;
+    if (dir && *dir)
+        lstrcpynW(dbghelp_home_dir, dir, ARRAY_SIZE(dbghelp_home_dir));
+    else
+        dbghelp_home_dir[0] = 0;
+    return dbghelp_home_dir;
+}
+
+/******************************************************************
+ *		SymGetHomeDirectoryW (DBGHELP.@)
+ *
+ */
+PWSTR WINAPI SymGetHomeDirectoryW(DWORD type, PWSTR dir, size_t size)
+{
+    WCHAR base[MAX_PATH], out[MAX_PATH * 2];
+
+    TRACE("(%lu, %p, %Iu)\n", type, dir, size);
+
+    if (!dir || !size)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    if (dbghelp_home_dir[0])
+        lstrcpynW(base, dbghelp_home_dir, ARRAY_SIZE(base));
+    else if (!GetCurrentDirectoryW(ARRAY_SIZE(base), base))
+        lstrcpyW(base, L".");
+
+    switch (type)
+    {
+    case hdBase:
+        lstrcpynW(out, base, ARRAY_SIZE(out));
+        break;
+    case hdSym:
+        swprintf(out, ARRAY_SIZE(out), L"%s\\sym", base);
+        break;
+    case hdSrc:
+        swprintf(out, ARRAY_SIZE(out), L"%s\\src", base);
+        break;
+    default:
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    if (wcslen(out) + 1 > size)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return NULL;
+    }
+    lstrcpyW(dir, out);
+    return dir;
+}
+
+/******************************************************************
+ *		SymGetHomeDirectory (DBGHELP.@)
+ *
+ */
+PCHAR WINAPI SymGetHomeDirectory(DWORD type, PSTR dir, size_t size)
+{
+    WCHAR dirW[MAX_PATH * 2];
+    int len;
+
+    TRACE("(%lu, %p, %Iu)\n", type, dir, size);
+
+    if (!dir || !size)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    if (!SymGetHomeDirectoryW(type, dirW, ARRAY_SIZE(dirW)))
+        return NULL;
+
+    len = WideCharToMultiByte(CP_ACP, 0, dirW, -1, dir, (int)size, NULL, NULL);
+    if (!len)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return NULL;
+    }
+    return dir;
 }
 
 /******************************************************************
@@ -3134,5 +3227,344 @@ BOOL WINAPI SymQueryInlineTrace(HANDLE hProcess, DWORD64 StartAddress, DWORD Sta
         *CurContext = IFC_MODE_REGULAR;
         *CurFrameIndex = 0;
     }
+    return TRUE;
+}
+
+/******************************************************************
+ *		SymCompareInlineTrace (DBGHELP.@)
+ */
+DWORD WINAPI SymCompareInlineTrace(HANDLE hProcess, DWORD64 Address1, DWORD InlineContext1,
+                                   DWORD64 RetAddress1, DWORD64 Address2, DWORD64 RetAddress2)
+{
+    TRACE("(%p, %#I64x, %#lx, %#I64x, %#I64x, %#I64x)\n",
+          hProcess, Address1, InlineContext1, RetAddress1, Address2, RetAddress2);
+    if (Address1 == Address2 && RetAddress1 == RetAddress2)
+        return SYM_INLINE_COMP_IDENTICAL;
+    return SYM_INLINE_COMP_DIFFERENT;
+}
+
+/******************************************************************
+ *		SymEnumSym (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumSym(HANDLE hProcess, ULONG64 BaseOfDll,
+                       PSYM_ENUMERATESYMBOLS_CALLBACK EnumSymbolsCallback, PVOID UserContext)
+{
+    return SymEnumSymbols(hProcess, BaseOfDll, NULL, EnumSymbolsCallback, UserContext);
+}
+
+/******************************************************************
+ *		SymEnumSymbolsEx (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumSymbolsEx(HANDLE hProcess, ULONG64 BaseOfDll, PCSTR Mask,
+                             PSYM_ENUMERATESYMBOLS_CALLBACK EnumSymbolsCallback,
+                             PVOID UserContext, DWORD Options)
+{
+    TRACE("(%p, %#I64x, %s, %p, %p, %#lx)\n", hProcess, BaseOfDll, debugstr_a(Mask),
+          EnumSymbolsCallback, UserContext, Options);
+    return SymEnumSymbols(hProcess, BaseOfDll, Mask, EnumSymbolsCallback, UserContext);
+}
+
+/******************************************************************
+ *		SymEnumSymbolsExW (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumSymbolsExW(HANDLE hProcess, ULONG64 BaseOfDll, PCWSTR Mask,
+                              PSYM_ENUMERATESYMBOLS_CALLBACKW EnumSymbolsCallback,
+                              PVOID UserContext, DWORD Options)
+{
+    TRACE("(%p, %#I64x, %s, %p, %p, %#lx)\n", hProcess, BaseOfDll, debugstr_w(Mask),
+          EnumSymbolsCallback, UserContext, Options);
+    return SymEnumSymbolsW(hProcess, BaseOfDll, Mask, EnumSymbolsCallback, UserContext);
+}
+
+/******************************************************************
+ *		SymEnumSymbolsForAddr (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumSymbolsForAddr(HANDLE hProcess, DWORD64 Address,
+                                  PSYM_ENUMERATESYMBOLS_CALLBACK EnumSymbolsCallback, PVOID UserContext)
+{
+    char buf[sizeof(SYMBOL_INFO) + MAX_SYM_NAME];
+    SYMBOL_INFO *si = (SYMBOL_INFO *)buf;
+    DWORD64 disp = 0;
+
+    TRACE("(%p, %#I64x, %p, %p)\n", hProcess, Address, EnumSymbolsCallback, UserContext);
+    if (!EnumSymbolsCallback)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    memset(si, 0, sizeof(*si));
+    si->SizeOfStruct = sizeof(*si);
+    si->MaxNameLen = MAX_SYM_NAME;
+    if (!SymFromAddr(hProcess, Address, &disp, si))
+        return FALSE;
+    EnumSymbolsCallback(si, si->Size, UserContext);
+    return TRUE;
+}
+
+/******************************************************************
+ *		SymEnumSymbolsForAddrW (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumSymbolsForAddrW(HANDLE hProcess, DWORD64 Address,
+                                   PSYM_ENUMERATESYMBOLS_CALLBACKW EnumSymbolsCallback, PVOID UserContext)
+{
+    char buf[sizeof(SYMBOL_INFOW) + MAX_SYM_NAME * sizeof(WCHAR)];
+    SYMBOL_INFOW *si = (SYMBOL_INFOW *)buf;
+    DWORD64 disp = 0;
+
+    TRACE("(%p, %#I64x, %p, %p)\n", hProcess, Address, EnumSymbolsCallback, UserContext);
+    if (!EnumSymbolsCallback)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    memset(si, 0, sizeof(*si));
+    si->SizeOfStruct = sizeof(*si);
+    si->MaxNameLen = MAX_SYM_NAME;
+    if (!SymFromAddrW(hProcess, Address, &disp, si))
+        return FALSE;
+    EnumSymbolsCallback(si, si->Size, UserContext);
+    return TRUE;
+}
+
+struct sym_enumerate_w64
+{
+    PSYM_ENUMSYMBOLS_CALLBACK64W cb;
+    PVOID ctx;
+};
+
+static BOOL CALLBACK sym_enumerate_cbW64(PSYMBOL_INFOW si, ULONG size, PVOID ctx)
+{
+    struct sym_enumerate_w64 *se = ctx;
+    return se->cb(si->Name, si->Address, size, se->ctx);
+}
+
+/******************************************************************
+ *		SymEnumerateSymbolsW64 (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumerateSymbolsW64(HANDLE hProcess, ULONG64 BaseOfDll,
+                                   PSYM_ENUMSYMBOLS_CALLBACK64W EnumSymbolsCallback, PVOID UserContext)
+{
+    struct sym_enumerate_w64 se;
+    se.cb = EnumSymbolsCallback;
+    se.ctx = UserContext;
+    return SymEnumSymbolsW(hProcess, BaseOfDll, NULL, sym_enumerate_cbW64, &se);
+}
+
+#ifndef _WIN64
+struct sym_enumerate_w32
+{
+    PSYM_ENUMSYMBOLS_CALLBACKW cb;
+    PVOID ctx;
+};
+
+static BOOL CALLBACK sym_enumerate_cbW32(PSYMBOL_INFOW si, ULONG size, PVOID ctx)
+{
+    struct sym_enumerate_w32 *se = ctx;
+    return se->cb(si->Name, (ULONG)si->Address, size, se->ctx);
+}
+
+/******************************************************************
+ *		SymEnumerateSymbolsW (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumerateSymbolsW(HANDLE hProcess, ULONG BaseOfDll,
+                                 PSYM_ENUMSYMBOLS_CALLBACKW EnumSymbolsCallback, PVOID UserContext)
+{
+    struct sym_enumerate_w32 se;
+    se.cb = EnumSymbolsCallback;
+    se.ctx = UserContext;
+    return SymEnumSymbolsW(hProcess, BaseOfDll, NULL, sym_enumerate_cbW32, &se);
+}
+
+/******************************************************************
+ *		SymGetLineFromAddrW (DBGHELP.@)
+ */
+BOOL WINAPI SymGetLineFromAddrW(HANDLE hProcess, DWORD dwAddr, PDWORD pdwDisplacement, PIMAGEHLP_LINEW Line)
+{
+    IMAGEHLP_LINEW64 line64;
+
+    if (!Line || Line->SizeOfStruct < sizeof(*Line))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    memset(&line64, 0, sizeof(line64));
+    line64.SizeOfStruct = sizeof(line64);
+    if (!SymGetLineFromAddrW64(hProcess, dwAddr, pdwDisplacement, &line64))
+        return FALSE;
+    Line->Key = line64.Key;
+    Line->LineNumber = line64.LineNumber;
+    Line->FileName = line64.FileName;
+    Line->Address = (DWORD)line64.Address;
+    return TRUE;
+}
+#endif
+
+struct sym_enum_lines_w
+{
+    PSYM_ENUMLINES_CALLBACKW cb;
+    PVOID ctx;
+};
+
+static BOOL CALLBACK sym_enum_lines_cbW(PSRCCODEINFO sci, PVOID ctx)
+{
+    struct sym_enum_lines_w *sel = ctx;
+    SRCCODEINFOW sciw;
+
+    memset(&sciw, 0, sizeof(sciw));
+    sciw.SizeOfStruct = sizeof(sciw);
+    sciw.Key = sci->Key;
+    sciw.ModBase = sci->ModBase;
+    MultiByteToWideChar(CP_ACP, 0, sci->Obj, -1, sciw.Obj, ARRAY_SIZE(sciw.Obj));
+    MultiByteToWideChar(CP_ACP, 0, sci->FileName, -1, sciw.FileName, ARRAY_SIZE(sciw.FileName));
+    sciw.LineNumber = sci->LineNumber;
+    sciw.Address = sci->Address;
+    return sel->cb(&sciw, sel->ctx);
+}
+
+/******************************************************************
+ *		SymEnumLinesW (DBGHELP.@)
+ */
+BOOL WINAPI SymEnumLinesW(HANDLE hProcess, ULONG64 base, PCWSTR obj, PCWSTR file,
+                          PSYM_ENUMLINES_CALLBACKW cb, PVOID user)
+{
+    char objA[MAX_PATH], fileA[MAX_PATH];
+    struct sym_enum_lines_w sel;
+
+    TRACE("(%p, %#I64x, %s, %s, %p, %p)\n", hProcess, base, debugstr_w(obj), debugstr_w(file), cb, user);
+    if (!cb)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (obj) WideCharToMultiByte(CP_ACP, 0, obj, -1, objA, sizeof(objA), NULL, NULL);
+    if (file) WideCharToMultiByte(CP_ACP, 0, file, -1, fileA, sizeof(fileA), NULL, NULL);
+
+    sel.cb = cb;
+    sel.ctx = user;
+    return SymEnumLines(hProcess, base, obj ? objA : NULL, file ? fileA : NULL, sym_enum_lines_cbW, &sel);
+}
+
+/******************************************************************
+ *		SymDeleteSymbol (DBGHELP.@)
+ */
+BOOL WINAPI SymDeleteSymbol(HANDLE hProcess, ULONG64 BaseOfDll, PCSTR Name, DWORD64 Address, DWORD Flags)
+{
+    FIXME("(%p, %#I64x, %s, %#I64x, %#lx) stub\n", hProcess, BaseOfDll, debugstr_a(Name), Address, Flags);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymDeleteSymbolW (DBGHELP.@)
+ */
+BOOL WINAPI SymDeleteSymbolW(HANDLE hProcess, ULONG64 BaseOfDll, PCWSTR Name, DWORD64 Address, DWORD Flags)
+{
+    FIXME("(%p, %#I64x, %s, %#I64x, %#lx) stub\n", hProcess, BaseOfDll, debugstr_w(Name), Address, Flags);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymFromToken (DBGHELP.@)
+ */
+BOOL WINAPI SymFromToken(HANDLE hProcess, DWORD64 Base, DWORD Token, PSYMBOL_INFO Symbol)
+{
+    FIXME("(%p, %#I64x, %#lx, %p) stub\n", hProcess, Base, Token, Symbol);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymFromTokenW (DBGHELP.@)
+ */
+BOOL WINAPI SymFromTokenW(HANDLE hProcess, DWORD64 Base, DWORD Token, PSYMBOL_INFOW Symbol)
+{
+    FIXME("(%p, %#I64x, %#lx, %p) stub\n", hProcess, Base, Token, Symbol);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymGetScope (DBGHELP.@)
+ */
+BOOL WINAPI SymGetScope(HANDLE hProcess, ULONG64 BaseOfDll, DWORD Index, PSYMBOL_INFO Symbol)
+{
+    FIXME("(%p, %#I64x, %lu, %p) stub\n", hProcess, BaseOfDll, Index, Symbol);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymGetScopeW (DBGHELP.@)
+ */
+BOOL WINAPI SymGetScopeW(HANDLE hProcess, ULONG64 BaseOfDll, DWORD Index, PSYMBOL_INFOW Symbol)
+{
+    FIXME("(%p, %#I64x, %lu, %p) stub\n", hProcess, BaseOfDll, Index, Symbol);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymNext (DBGHELP.@)
+ */
+BOOL WINAPI SymNext(HANDLE hProcess, PSYMBOL_INFO si)
+{
+    FIXME("(%p, %p) stub\n", hProcess, si);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymNextW (DBGHELP.@)
+ */
+BOOL WINAPI SymNextW(HANDLE hProcess, PSYMBOL_INFOW si)
+{
+    FIXME("(%p, %p) stub\n", hProcess, si);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymPrev (DBGHELP.@)
+ */
+BOOL WINAPI SymPrev(HANDLE hProcess, PSYMBOL_INFO si)
+{
+    FIXME("(%p, %p) stub\n", hProcess, si);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymPrevW (DBGHELP.@)
+ */
+BOOL WINAPI SymPrevW(HANDLE hProcess, PSYMBOL_INFOW si)
+{
+    FIXME("(%p, %p) stub\n", hProcess, si);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+/******************************************************************
+ *		SymGetFileLineOffsets64 (DBGHELP.@)
+ */
+ULONG WINAPI SymGetFileLineOffsets64(HANDLE hProcess, PCSTR ModuleName, PCSTR FileName,
+                                     PDWORD64 Buffer, ULONG BufferLines)
+{
+    FIXME("(%p, %s, %s, %p, %lu) stub\n", hProcess, debugstr_a(ModuleName), debugstr_a(FileName), Buffer, BufferLines);
+    return LINE_SELECTION_OFFSETS_NONE;
+}
+
+/******************************************************************
+ *		SymGetOmapBlockBase (DBGHELP.@)
+ */
+BOOL WINAPI SymGetOmapBlockBase(HANDLE hProcess, DWORD64 Base, DWORD64 Address, PDWORD64 OmapBlockBase)
+{
+    TRACE("(%p, %#I64x, %#I64x, %p)\n", hProcess, Base, Address, OmapBlockBase);
+    if (!OmapBlockBase)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *OmapBlockBase = Address;
     return TRUE;
 }

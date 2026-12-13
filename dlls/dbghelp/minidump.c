@@ -1113,3 +1113,49 @@ BOOL WINAPI MiniDumpReadDumpStream(PVOID base, ULONG str_idx,
     SetLastError(ERROR_INVALID_PARAMETER);
     return FALSE;
 }
+
+/******************************************************************
+ *		DbgHelpCreateUserDumpW (DBGHELP.@)
+ */
+BOOL WINAPI DbgHelpCreateUserDumpW(LPCWSTR FileName, PDBGHELP_CREATE_USER_DUMP_CALLBACK Callback, PVOID UserData)
+{
+    HANDLE hFile;
+    BOOL ret;
+
+    TRACE("(%s, %p, %p)\n", debugstr_w(FileName), Callback, UserData);
+
+    if (!FileName || !*FileName)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    hFile = CreateFileW(FileName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (hFile == INVALID_HANDLE_VALUE)
+        return FALSE;
+
+    ret = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hFile, MiniDumpNormal, NULL, NULL, NULL);
+    CloseHandle(hFile);
+    return ret;
+}
+
+/******************************************************************
+ *		DbgHelpCreateUserDump (DBGHELP.@)
+ */
+BOOL WINAPI DbgHelpCreateUserDump(LPCSTR FileName, PDBGHELP_CREATE_USER_DUMP_CALLBACK Callback, PVOID UserData)
+{
+    WCHAR fileW[MAX_PATH];
+
+    TRACE("(%s, %p, %p)\n", debugstr_a(FileName), Callback, UserData);
+
+    if (!FileName || !*FileName)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!MultiByteToWideChar(CP_ACP, 0, FileName, -1, fileW, ARRAY_SIZE(fileW)))
+        return FALSE;
+
+    return DbgHelpCreateUserDumpW(fileW, Callback, UserData);
+}

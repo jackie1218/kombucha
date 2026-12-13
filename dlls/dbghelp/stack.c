@@ -374,3 +374,44 @@ BOOL WINAPI SymRegisterFunctionEntryCallback64(HANDLE hProc,
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
 }
+
+/******************************************************************
+ *		StackWalk2 (DBGHELP.@)
+ */
+BOOL WINAPI StackWalk2(DWORD MachineType, HANDLE hProcess, HANDLE hThread,
+                       LPSTACKFRAME_EX frame, PVOID ctx,
+                       PREAD_PROCESS_MEMORY_ROUTINE64 f_read_mem,
+                       PFUNCTION_TABLE_ACCESS_ROUTINE64 FunctionTableAccessRoutine,
+                       PGET_MODULE_BASE_ROUTINE64 GetModuleBaseRoutine,
+                       PTRANSLATE_ADDRESS_ROUTINE64 f_xlat_adr,
+                       PVOID GetTargetAttributeValue, DWORD flags)
+{
+    TRACE("(%lu, %p, %p, %p, %p, %p, %p, %p, %p, %p, %#lx)\n",
+          MachineType, hProcess, hThread, frame, ctx, f_read_mem,
+          FunctionTableAccessRoutine, GetModuleBaseRoutine, f_xlat_adr,
+          GetTargetAttributeValue, flags);
+    return StackWalkEx(MachineType, hProcess, hThread, frame, ctx, f_read_mem,
+                       FunctionTableAccessRoutine, GetModuleBaseRoutine, f_xlat_adr, flags);
+}
+
+/******************************************************************
+ *		SymFunctionTableAccess64AccessRoutines (DBGHELP.@)
+ */
+PVOID WINAPI SymFunctionTableAccess64AccessRoutines(HANDLE hProcess, DWORD64 AddrBase,
+                                                    PREAD_PROCESS_MEMORY_ROUTINE64 ReadMemoryRoutine,
+                                                    PGET_MODULE_BASE_ROUTINE64 GetModuleBaseRoutine)
+{
+    TRACE("(%p, %#I64x, %p, %p)\n", hProcess, AddrBase, ReadMemoryRoutine, GetModuleBaseRoutine);
+    return SymFunctionTableAccess64(hProcess, AddrBase);
+}
+
+/******************************************************************
+ *		SymGetUnwindInfo (DBGHELP.@)
+ */
+BOOL WINAPI SymGetUnwindInfo(HANDLE hProcess, DWORD64 Address, PVOID Buffer, PULONG Size)
+{
+    FIXME("(%p, %#I64x, %p, %p) stub\n", hProcess, Address, Buffer, Size);
+    if (Size) *Size = 0;
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
