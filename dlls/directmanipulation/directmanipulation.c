@@ -1147,3 +1147,16 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
     FIXME("%s %s %p\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI InitializeDManipHook(void *a1, void *a2)
+{
+    FIXME("(%p, %p): stub\n", a1, a2);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI DllGetActivationFactory(void *classid, void **factory)
+{
+    FIXME("(%p, %p): stub\n", classid, factory);
+    if (factory) *factory = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}

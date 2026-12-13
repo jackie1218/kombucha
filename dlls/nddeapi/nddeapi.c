@@ -344,3 +344,19 @@ UINT WINAPI NDdeTrustedShareEnumW(LPWSTR lpszServer, UINT nLevel, LPBYTE lpBuffe
 
     return NDDE_NOT_IMPLEMENTED;
 }
+
+UINT WINAPI NDdeSpecialCommandA(LPSTR server, UINT command, LPBYTE data_in, DWORD size_in,
+                                LPBYTE data_out, LPDWORD size_out)
+{
+    FIXME("(%s, %u, %p, %lu, %p, %p): stub\n", debugstr_a(server), command, data_in, size_in, data_out, size_out);
+    if (size_out) *size_out = 0;
+    return NDDE_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI NDdeSpecialCommandW(LPWSTR server, UINT command, LPBYTE data_in, DWORD size_in,
+                                LPBYTE data_out, LPDWORD size_out)
+{
+    FIXME("(%s, %u, %p, %lu, %p, %p): stub\n", debugstr_w(server), command, data_in, size_in, data_out, size_out);
+    if (size_out) *size_out = 0;
+    return NDDE_NOT_IMPLEMENTED;
+}

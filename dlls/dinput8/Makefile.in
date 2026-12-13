@@ -15,6 +15,7 @@ SOURCES = \
 	dinput.c \
 	dinput.rc \
 	dinput8.idl \
+	dinput8_ext.c \
 	dinput_main.c \
 	joystick_hid.c \
 	keyboard.c \

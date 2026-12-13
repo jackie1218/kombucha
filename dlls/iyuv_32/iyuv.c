@@ -396,3 +396,25 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved)
     }
     return TRUE;
 }
+
+INT_PTR WINAPI AboutDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    TRACE("(%p, %#x, %Ix, %Ix)\n", hwnd, msg, wparam, lparam);
+    if (msg == WM_COMMAND && (LOWORD(wparam) == IDOK || LOWORD(wparam) == IDCANCEL))
+    {
+        EndDialog(hwnd, LOWORD(wparam));
+        return TRUE;
+    }
+    return FALSE;
+}
+
+INT_PTR WINAPI DriverDialogProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    TRACE("(%p, %#x, %Ix, %Ix)\n", hwnd, msg, wparam, lparam);
+    if (msg == WM_COMMAND && (LOWORD(wparam) == IDOK || LOWORD(wparam) == IDCANCEL))
+    {
+        EndDialog(hwnd, LOWORD(wparam));
+        return TRUE;
+    }
+    return FALSE;
+}

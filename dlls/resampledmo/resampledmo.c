@@ -100,3 +100,18 @@ HRESULT WINAPI DllUnregisterServer(void)
 
     return S_OK;
 }
+
+HRESULT WINAPI CreateInstance(REFCLSID clsid, IUnknown *outer, REFIID riid, void **out)
+{
+    IClassFactory *cf;
+    HRESULT hr;
+
+    TRACE("(%s, %p, %s, %p)\n", debugstr_guid(clsid), outer, debugstr_guid(riid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    hr = DllGetClassObject(clsid, &IID_IClassFactory, (void **)&cf);
+    if (FAILED(hr)) return hr;
+    hr = IClassFactory_CreateInstance(cf, outer, riid, out);
+    IClassFactory_Release(cf);
+    return hr;
+}

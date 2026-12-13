@@ -218,3 +218,40 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI RadioDeviceCreate(void *a1, void *a2, void *a3, void *a4, void *a5, void **out)
+{
+    FIXME("(%p, %p, %p, %p, %p, %p): stub\n", a1, a2, a3, a4, a5, out);
+    if (out) *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI RadioDeviceDelete(void *device, void *reserved)
+{
+    FIXME("(%p, %p): stub\n", device, reserved);
+    return S_OK;
+}
+
+HRESULT WINAPI RadioDeviceStart(void)
+{
+    FIXME("(): stub\n");
+    return S_OK;
+}
+
+HRESULT WINAPI RadioDeviceStop(void)
+{
+    FIXME("(): stub\n");
+    return S_OK;
+}
+
+HRESULT WINAPI StartRadioMonitor(void)
+{
+    FIXME("(): stub\n");
+    return S_OK;
+}
+
+HRESULT WINAPI StopRadioMonitor(void)
+{
+    FIXME("(): stub\n");
+    return S_OK;
+}

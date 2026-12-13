@@ -1,6 +1,6 @@
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
 @ stdcall MFPCreateMediaPlayer(wstr long long ptr long ptr)
-@ stub MFPCreateMediaPlayerEx
+@ stdcall MFPCreateMediaPlayerEx(wstr long long ptr long ptr ptr)

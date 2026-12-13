@@ -37,3 +37,10 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, void **factory)
 
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+    if (ppv) *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}

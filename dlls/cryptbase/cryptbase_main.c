@@ -137,3 +137,21 @@ NTSTATUS WINAPI SystemFunction041( void *memory, ULONG length, ULONG flags )
     FIXME( "(%p, %lu, %#lx): stub [RtlDecryptMemory]\n", memory, length, flags );
     return STATUS_SUCCESS;
 }
+
+NTSTATUS WINAPI SystemFunction028( void *ctx, void *key )
+{
+    FIXME( "(%p, %p): stub\n", ctx, key );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI SystemFunction029( void *ctx, void *key )
+{
+    FIXME( "(%p, %p): stub\n", ctx, key );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI SystemFunction034( void *ctx, void *arg2, void *key )
+{
+    FIXME( "(%p, %p, %p): stub\n", ctx, arg2, key );
+    return STATUS_NOT_IMPLEMENTED;
+}

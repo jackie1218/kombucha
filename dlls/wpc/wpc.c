@@ -169,3 +169,16 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
     FIXME("Unknown object %s (iface %s)\n", debugstr_guid(rclsid), debugstr_guid(riid));
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllGetActivationFactory(void *classid, void **factory)
+{
+    FIXME("(%p, %p): stub\n", classid, factory);
+    if (factory) *factory = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+HRESULT WINAPI WpcTimeRestrictionsCreateLocalOverride(void *a1, void *a2)
+{
+    FIXME("(%p, %p): stub\n", a1, a2);
+    return E_NOTIMPL;
+}

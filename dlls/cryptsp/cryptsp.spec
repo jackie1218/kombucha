@@ -61,5 +61,5 @@
 @ stdcall SystemFunction030(ptr ptr)
 @ stdcall SystemFunction031(ptr ptr) SystemFunction030
 @ stdcall SystemFunction032(ptr ptr)
-@ stub SystemFunction033
+@ stdcall SystemFunction033(ptr ptr) SystemFunction032
 @ stdcall SystemFunction035(str) CheckSignatureInFile

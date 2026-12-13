@@ -755,3 +755,59 @@ HRESULT WINAPI DMOGetTypes(REFCLSID clsid, ULONG input_count, ULONG *ret_input_c
     RegCloseKey(root);
     return S_OK;
 }
+
+HRESULT WINAPI DMOGuidToStrW(WCHAR *str, REFGUID guid)
+{
+    TRACE("(%p, %s)\n", str, debugstr_guid(guid));
+    if (!str || !guid) return E_POINTER;
+    swprintf(str, 37, L"%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+             guid->Data1, guid->Data2, guid->Data3,
+             guid->Data4[0], guid->Data4[1], guid->Data4[2], guid->Data4[3],
+             guid->Data4[4], guid->Data4[5], guid->Data4[6], guid->Data4[7]);
+    return S_OK;
+}
+
+HRESULT WINAPI DMOGuidToStrA(char *str, REFGUID guid)
+{
+    WCHAR wstr[37];
+    int i;
+    HRESULT hr;
+
+    TRACE("(%p, %s)\n", str, debugstr_guid(guid));
+    if (!str || !guid) return E_POINTER;
+    hr = DMOGuidToStrW(wstr, guid);
+    if (FAILED(hr)) return hr;
+    for (i = 0; i < 37; i++) str[i] = (char)wstr[i];
+    return S_OK;
+}
+
+HRESULT WINAPI DMOStrToGuidW(const WCHAR *str, GUID *guid)
+{
+    WCHAR braced[39];
+    size_t len;
+
+    TRACE("(%s, %p)\n", debugstr_w(str), guid);
+    if (!str || !guid) return E_POINTER;
+    len = wcslen(str);
+    if (len == 36)
+    {
+        braced[0] = '{';
+        memcpy(braced + 1, str, 36 * sizeof(WCHAR));
+        braced[37] = '}';
+        braced[38] = 0;
+        return CLSIDFromString(braced, guid);
+    }
+    return CLSIDFromString(str, guid);
+}
+
+HRESULT WINAPI DMOStrToGuidA(const char *str, GUID *guid)
+{
+    WCHAR wstr[64];
+    int len;
+
+    TRACE("(%s, %p)\n", debugstr_a(str), guid);
+    if (!str || !guid) return E_POINTER;
+    len = MultiByteToWideChar(CP_ACP, 0, str, -1, wstr, ARRAY_SIZE(wstr));
+    if (!len) return E_INVALIDARG;
+    return DMOStrToGuidW(wstr, guid);
+}

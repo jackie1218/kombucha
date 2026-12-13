@@ -26,9 +26,9 @@
 27 stdcall SQLGetConfigMode(ptr)
 28 stdcall SQLSetConfigMode(long)
 29 stdcall SQLInstallTranslatorEx(str str ptr long ptr long ptr)
-30 stub SQLCreateDataSourceEx
+30 stdcall SQLCreateDataSourceEx(ptr)
 101 stdcall ODBCCPlApplet( long long ptr ptr)
-112 stub SelectTransDlg
+112 stdcall SelectTransDlg(ptr ptr ptr ptr)
 202 stdcall SQLInstallDriverW(wstr wstr wstr long ptr)
 203 stdcall SQLInstallDriverManagerW(ptr long ptr)
 204 stdcall SQLGetInstalledDriversW(ptr long ptr)
@@ -52,6 +52,6 @@
 225 stdcall SQLWriteFileDSNW(wstr wstr wstr wstr)
 226 stdcall SQLInstallDriverExW(wstr wstr wstr long ptr long ptr)
 229 stdcall SQLInstallTranslatorExW(wstr wstr ptr long ptr long ptr)
-230 stub SQLCreateDataSourceExW
-231 stub SQLLoadDriverListBox
-232 stub SQLLoadDataSourcesListBox
+230 stdcall SQLCreateDataSourceExW(ptr)
+231 stdcall SQLLoadDriverListBox(ptr)
+232 stdcall SQLLoadDataSourcesListBox(ptr)

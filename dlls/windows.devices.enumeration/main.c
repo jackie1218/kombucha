@@ -978,3 +978,17 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+void WINAPI AqsFreeDevQueryFilter(ULONG count, void *filter)
+{
+    FIXME("(%lu, %p): stub\n", count, filter);
+    free(filter);
+}
+
+HRESULT WINAPI AqsToDevQueryFilter(const WCHAR *aqs, ULONG *count, void **filter)
+{
+    FIXME("(%s, %p, %p): stub\n", debugstr_w(aqs), count, filter);
+    if (count) *count = 0;
+    if (filter) *filter = NULL;
+    return E_NOTIMPL;
+}

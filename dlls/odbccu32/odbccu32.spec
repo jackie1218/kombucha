@@ -1,6 +1,6 @@
   4 stdcall SQLBindCol(long long long ptr long ptr) odbc32.SQLBindCol
   5 stdcall SQLCancel(long) odbc32.SQLCancel
-  6 stub ReleaseCLStmtResources
+  6 stdcall ReleaseCLStmtResources(ptr long)
  11 stdcall SQLExecDirect(long str long) odbc32.SQLExecDirect
  12 stdcall SQLExecute(long) odbc32.SQLExecute
  13 stdcall SQLFetch(long) odbc32.SQLFetch

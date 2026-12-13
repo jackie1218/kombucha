@@ -48,3 +48,16 @@ ULONG __cdecl CreateFontPackage(const unsigned char *src, const ULONG src_len, u
 
     return NO_ERROR;
 }
+
+unsigned long __cdecl MergeFontPackage(const unsigned char *font_pkg, const unsigned long font_pkg_len,
+                                       const unsigned char *merge_pkg, const unsigned long merge_pkg_len,
+                                       unsigned char **dest, unsigned long *dest_len, unsigned long *written,
+                                       const unsigned short mode, CFP_ALLOCPROC allocproc,
+                                       CFP_REALLOCPROC reallocproc, CFP_FREEPROC freeproc,
+                                       const unsigned short reserved, void *data)
+{
+    FIXME("(%p, %lu, %p, %lu, %p, %p, %p, %u, %p, %p, %p, %u, %p): stub\n",
+          font_pkg, font_pkg_len, merge_pkg, merge_pkg_len, dest, dest_len, written,
+          mode, allocproc, reallocproc, freeproc, reserved, data);
+    return ERR_GENERIC;
+}
