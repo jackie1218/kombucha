@@ -1,21 +1,29 @@
-@ stub AddVirtualDiskParent
-@ stub AttachVirtualDisk
-@ stub BreakMirrorVirtualDisk
-@ stub CompactVirtualDisk
-@ stub CreateVirtualDisk
-@ stub DeleteVirtualDiskMetadata
+@ stdcall AddVirtualDiskParent(ptr wstr)
+@ stdcall ApplySnapshotVhdSet(ptr ptr long)
+@ stdcall AttachVirtualDisk(ptr ptr long long ptr ptr)
+@ stdcall BreakMirrorVirtualDisk(ptr)
+@ stdcall CompactVirtualDisk(ptr long ptr ptr)
+@ stdcall CompleteForkVirtualDisk(ptr)
+@ stdcall CreateVirtualDisk(ptr wstr long ptr long long ptr ptr ptr)
+@ stdcall DeleteSnapshotVhdSet(ptr ptr long)
+@ stdcall DeleteVirtualDiskMetadata(ptr ptr)
 @ stdcall DetachVirtualDisk(ptr long long)
-@ stub EnumerateVirtualDiskMetadata
-@ stub ExpandVirtualDisk
-@ stub GetAllAttachedVirtualDiskPhysicalPaths
-@ stdcall GetStorageDependencyInformation(long long long ptr ptr)
-@ stub GetVirtualDiskInformation
-@ stub GetVirtualDiskMetadata
-@ stub GetVirtualDiskOperationProgress
-@ stub GetVirtualDiskPhysicalPath
-@ stub MergeVirtualDisk
-@ stub MirrorVirtualDisk
+@ stdcall EnumerateVirtualDiskMetadata(ptr ptr ptr)
+@ stdcall ExpandVirtualDisk(ptr long ptr ptr)
+@ stdcall ForkVirtualDisk(ptr long ptr ptr)
+@ stdcall GetAllAttachedVirtualDiskPhysicalPaths(ptr ptr)
+@ stdcall GetStorageDependencyInformation(ptr long long ptr ptr)
+@ stdcall GetVirtualDiskInformation(ptr ptr ptr ptr)
+@ stdcall GetVirtualDiskMetadata(ptr ptr ptr ptr)
+@ stdcall GetVirtualDiskOperationProgress(ptr ptr ptr)
+@ stdcall GetVirtualDiskPhysicalPath(ptr ptr ptr)
+@ stdcall MergeVirtualDisk(ptr long ptr ptr)
+@ stdcall MirrorVirtualDisk(ptr long ptr ptr)
+@ stdcall ModifyVhdSet(ptr ptr long)
 @ stdcall OpenVirtualDisk(ptr wstr long long ptr ptr)
-@ stub ResizeVirtualDisk
-@ stub SetVirtualDiskInformation
-@ stub SetVirtualDiskMetadata
+@ stdcall QueryChangesVirtualDisk(ptr wstr int64 int64 long ptr ptr ptr)
+@ stdcall RawSCSIVirtualDisk(ptr ptr long ptr)
+@ stdcall ResizeVirtualDisk(ptr long ptr ptr)
+@ stdcall SetVirtualDiskInformation(ptr ptr)
+@ stdcall SetVirtualDiskMetadata(ptr ptr long ptr)
+@ stdcall TakeSnapshotVhdSet(ptr ptr long)
