@@ -1,6 +1,6 @@
 MODULE    = mf.dll
 IMPORTLIB = mf
-IMPORTS   = advapi32 bcrypt mfplat ole32 uuid mfuuid strmiids kernelbase wininet
+IMPORTS   = advapi32 bcrypt mfplat ole32 oleaut32 uuid mfuuid strmiids kernelbase wininet
 DELAYIMPORTS = evr urlmon user32
 
 EXTRADLLFLAGS = -Wb,--prefer-native
@@ -10,6 +10,7 @@ SOURCES = \
 	copier.c \
 	evr.c \
 	main.c \
+	mf_ext.c \
 	mf.idl \
 	mf.rc \
 	network.c \

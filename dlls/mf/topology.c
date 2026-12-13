@@ -2322,3 +2322,24 @@ HRESULT WINAPI MFCreateSequencerSegmentOffset(MFSequencerElementId id, MFTIME ti
 
     return S_OK;
 }
+
+/***********************************************************************
+ *      MFReadSequencerSegmentOffset (mf.@)
+ */
+HRESULT WINAPI MFReadSequencerSegmentOffset(const PROPVARIANT *var, MFSequencerElementId *id, MFTIME *timeoffset)
+{
+    struct segment_offset *offset;
+
+    TRACE("%p, %p, %p.\n", var, id, timeoffset);
+
+    if (!var || !id || !timeoffset)
+        return E_INVALIDARG;
+
+    if (V_VT(var) != VT_UNKNOWN || !V_UNKNOWN(var) || V_UNKNOWN(var)->lpVtbl != &segment_offset_vtbl)
+        return E_INVALIDARG;
+
+    offset = CONTAINING_RECORD(V_UNKNOWN(var), struct segment_offset, IUnknown_iface);
+    *id = offset->id;
+    *timeoffset = offset->timeoffset;
+    return S_OK;
+}
