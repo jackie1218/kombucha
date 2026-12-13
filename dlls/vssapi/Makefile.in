@@ -1,4 +1,5 @@
 MODULE    = vssapi.dll
+IMPORTS   = ole32
 
 SOURCES = \
 	main.c
