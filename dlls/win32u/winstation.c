@@ -1049,3 +1049,81 @@ void winstation_init(void)
     NtClose( dir );
     free( buffer );
 }
+
+/***********************************************************************
+ *           NtUserCreateWindowStationEx  (win32u.@)
+ */
+HWINSTA WINAPI NtUserCreateWindowStationEx( OBJECT_ATTRIBUTES *attr, ACCESS_MASK access, HANDLE arg3,
+                                            ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                            ULONG arg8, DWORD flags )
+{
+    TRACE( "attr %p, access %#x, flags %#x\n", attr, access, flags );
+    return NtUserCreateWindowStation( attr, access, arg3, arg4, arg5, arg6, arg7, arg8 );
+}
+
+/***********************************************************************
+ *           NtUserLockWindowStation  (win32u.@)
+ */
+BOOL WINAPI NtUserLockWindowStation( HWINSTA winsta )
+{
+    TRACE( "winsta %p\n", winsta );
+    if (!winsta)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NtUserUnlockWindowStation  (win32u.@)
+ */
+BOOL WINAPI NtUserUnlockWindowStation( HWINSTA winsta )
+{
+    TRACE( "winsta %p\n", winsta );
+    if (!winsta)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NtUserGetInputDesktop  (win32u.@)
+ */
+HDESK WINAPI NtUserGetInputDesktop(void)
+{
+    return NtUserOpenInputDesktop( 0, FALSE, DESKTOP_READOBJECTS );
+}
+
+/***********************************************************************
+ *           NtUserOpenThreadDesktop  (win32u.@)
+ */
+HDESK WINAPI NtUserOpenThreadDesktop( DWORD tid, DWORD flags, BOOL inherit, ACCESS_MASK access )
+{
+    TRACE( "tid %u, flags %#x, inherit %u, access %#x\n", tid, flags, inherit, access );
+    return NtUserGetThreadDesktop( tid );
+}
+
+/***********************************************************************
+ *           NtUserGetDesktopID  (win32u.@)
+ */
+BOOL WINAPI NtUserGetDesktopID( HDESK desktop, ULONG_PTR *id )
+{
+    if (!desktop || !id)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *id = (ULONG_PTR)desktop;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           NtUserIsUtilitySession  (win32u.@)
+ */
+BOOL WINAPI NtUserIsUtilitySession(void)
+{
+    return FALSE;
+}

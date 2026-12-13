@@ -368,3 +368,25 @@ static INT BRUSH_GetObject( HGDIOBJ handle, INT count, LPVOID buffer )
     GDI_ReleaseObj( handle );
     return count;
 }
+
+/***********************************************************************
+ *           NtGdiSetBrushAttributes   (win32u.@)
+ */
+HBRUSH WINAPI NtGdiSetBrushAttributes( HBRUSH handle, DWORD flags )
+{
+    BRUSHOBJ *brush = GDI_GetObjPtr( handle, NTGDI_OBJ_BRUSH );
+    if (!brush) return 0;
+    GDI_ReleaseObj( handle );
+    return handle;
+}
+
+/***********************************************************************
+ *           NtGdiClearBrushAttributes   (win32u.@)
+ */
+HBRUSH WINAPI NtGdiClearBrushAttributes( HBRUSH handle, DWORD flags )
+{
+    BRUSHOBJ *brush = GDI_GetObjPtr( handle, NTGDI_OBJ_BRUSH );
+    if (!brush) return 0;
+    GDI_ReleaseObj( handle );
+    return handle;
+}

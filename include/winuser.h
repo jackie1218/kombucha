@@ -1653,6 +1653,7 @@ typedef struct tagACCEL
 #define TPM_VERNEGANIMATION 0x2000
 #define TPM_NOANIMATION     0x4000
 #define TPM_LAYOUTRTL       0x8000
+#define TPM_WORKAREA        0x10000
 
 typedef struct tagTPMPARAMS
 {

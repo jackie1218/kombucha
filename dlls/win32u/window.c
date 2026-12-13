@@ -6787,3 +6787,576 @@ BOOL WINAPI NtUserModifyUserStartupInfoFlags( DWORD mask, DWORD flags )
     set_startup_info_flags( mask, flags );
     return TRUE;
 }
+
+/*****************************************************************
+ *           NtUserIsTopLevelWindow (win32u.@)
+ */
+BOOL WINAPI NtUserIsTopLevelWindow( HWND hwnd )
+{
+    HWND desktop, parent;
+
+    if (!hwnd) return FALSE;
+    hwnd = get_full_window_handle( hwnd );
+    desktop = get_desktop_window();
+    if (hwnd == desktop || !is_window( hwnd )) return FALSE;
+    parent = get_parent( hwnd );
+    return !parent || parent == desktop;
+}
+
+/*****************************************************************
+ *           NtUserGetTopLevelWindow (win32u.@)
+ */
+HWND WINAPI NtUserGetTopLevelWindow( HWND hwnd )
+{
+    HWND desktop, cur, parent;
+
+    if (!hwnd) return 0;
+    cur = get_full_window_handle( hwnd );
+    desktop = get_desktop_window();
+    if (!is_window( cur ) || cur == desktop) return 0;
+
+    while ((parent = get_parent( cur )) && parent != desktop)
+        cur = parent;
+    return cur;
+}
+
+/*****************************************************************
+ *           NtUserGetWindowProcessHandle (win32u.@)
+ */
+HANDLE WINAPI NtUserGetWindowProcessHandle( HWND hwnd, ACCESS_MASK access )
+{
+    OBJECT_ATTRIBUTES attr = { sizeof(attr) };
+    CLIENT_ID cid = { 0 };
+    HANDLE handle = 0;
+    DWORD pid = 0;
+    NTSTATUS status;
+
+    if (!NtUserGetWindowThread( hwnd, &pid ) || !pid)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return 0;
+    }
+
+    cid.UniqueProcess = UlongToHandle( pid );
+    if ((status = NtOpenProcess( &handle, access, &attr, &cid )))
+    {
+        RtlSetLastWin32Error( RtlNtStatusToDosError( status ));
+        return 0;
+    }
+    return handle;
+}
+
+/*****************************************************************
+ *           NtUserCanCurrentThreadChangeForeground (win32u.@)
+ */
+BOOL WINAPI NtUserCanCurrentThreadChangeForeground(void)
+{
+    HWND fg = NtUserGetForegroundWindow();
+    DWORD pid = 0;
+
+    if (!fg) return TRUE;
+    if (NtUserGetWindowThread( fg, &pid ) == GetCurrentThreadId()) return TRUE;
+    return pid == GetCurrentProcessId();
+}
+
+/*****************************************************************
+ *           NtUserGetKeyboardInputThreadId (win32u.@)
+ */
+DWORD WINAPI NtUserGetKeyboardInputThreadId(void)
+{
+    HWND fg = NtUserGetForegroundWindow();
+    DWORD tid = fg ? NtUserGetWindowThread( fg, NULL ) : 0;
+    return tid ? tid : GetCurrentThreadId();
+}
+
+/*****************************************************************
+ *           NtUserGetWindowBand (win32u.@)
+ */
+BOOL WINAPI NtUserGetWindowBand( HWND hwnd, DWORD *band )
+{
+    if (!band)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    *band = 1; /* ZBID_DESKTOP */
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserSetWindowBand (win32u.@)
+ */
+BOOL WINAPI NtUserSetWindowBand( HWND hwnd, HWND after, DWORD band )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (band == 1) return TRUE; /* ZBID_DESKTOP */
+    RtlSetLastWin32Error( ERROR_ACCESS_DENIED );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserGetWindowCompositionAttribute (win32u.@)
+ */
+BOOL WINAPI NtUserGetWindowCompositionAttribute( HWND hwnd,
+                                                 struct ntuser_window_composition_attrib_data *data )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (!data || !data->data)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    switch (data->attrib)
+    {
+    case 1: /* WCA_NCRENDERING_ENABLED */
+        if (data->size < sizeof(BOOL))
+        {
+            RtlSetLastWin32Error( ERROR_INSUFFICIENT_BUFFER );
+            return FALSE;
+        }
+        *(BOOL *)data->data = TRUE;
+        return TRUE;
+    case 11: /* WCA_EXTENDED_FRAME_BOUNDS */
+        if (data->size < sizeof(RECT))
+        {
+            RtlSetLastWin32Error( ERROR_INSUFFICIENT_BUFFER );
+            return FALSE;
+        }
+        return get_window_rect( hwnd, (RECT *)data->data, get_thread_dpi() );
+    case 18: /* WCA_CLOAKED */
+    case 26: /* WCA_USEDARKMODECOLORS */
+        if (data->size < sizeof(DWORD))
+        {
+            RtlSetLastWin32Error( ERROR_INSUFFICIENT_BUFFER );
+            return FALSE;
+        }
+        *(DWORD *)data->data = 0;
+        return TRUE;
+    default:
+        memset( data->data, 0, data->size );
+        return TRUE;
+    }
+}
+
+/*****************************************************************
+ *           NtUserSetWindowCompositionAttribute (win32u.@)
+ */
+BOOL WINAPI NtUserSetWindowCompositionAttribute( HWND hwnd,
+                                                 const struct ntuser_window_composition_attrib_data *data )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (!data || !data->data)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    TRACE( "hwnd %p, attrib %u, size %zu\n", hwnd, data->attrib, data->size );
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetWindowFeedbackSetting (win32u.@)
+ */
+BOOL WINAPI NtUserGetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                            UINT32 *size, void *config )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (!size)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!config)
+    {
+        *size = sizeof(BOOL);
+        return TRUE;
+    }
+    if (*size < sizeof(BOOL))
+    {
+        *size = sizeof(BOOL);
+        RtlSetLastWin32Error( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    *(BOOL *)config = TRUE;
+    *size = sizeof(BOOL);
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserSetWindowFeedbackSetting (win32u.@)
+ */
+BOOL WINAPI NtUserSetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                            UINT32 size, const void *config )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    TRACE( "hwnd %p, feedback %u, flags %#x, size %u\n", hwnd, feedback, flags, size );
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetWindowMinimizeRect (win32u.@)
+ */
+BOOL WINAPI NtUserGetWindowMinimizeRect( HWND hwnd, RECT *rect )
+{
+    if (!rect)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    SetRectEmpty( rect );
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserCalculatePopupWindowPosition (win32u.@)
+ */
+BOOL WINAPI NtUserCalculatePopupWindowPosition( const POINT *anchor, const SIZE *window_size,
+                                                UINT flags, RECT *exclude_rect, RECT *popup_rect )
+{
+    RECT bounds, rc, excl;
+    INT x, y;
+
+    if (!anchor || !window_size || !popup_rect || window_size->cx < 0 || window_size->cy < 0)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    bounds = get_primary_monitor_rect( get_thread_dpi() );
+    if (flags & TPM_WORKAREA)
+        NtUserSystemParametersInfo( SPI_GETWORKAREA, 0, &bounds, 0 );
+
+    if (flags & TPM_RIGHTALIGN)
+        x = anchor->x - window_size->cx;
+    else if (flags & TPM_CENTERALIGN)
+        x = anchor->x - window_size->cx / 2;
+    else
+        x = anchor->x;
+
+    if (flags & TPM_BOTTOMALIGN)
+        y = anchor->y - window_size->cy;
+    else if (flags & TPM_VCENTERALIGN)
+        y = anchor->y - window_size->cy / 2;
+    else
+        y = anchor->y;
+
+    SetRect( &rc, x, y, x + window_size->cx, y + window_size->cy );
+
+    if (rc.right > bounds.right)
+    {
+        if (exclude_rect)
+            OffsetRect( &rc, exclude_rect->left - rc.right, 0 );
+        else
+            OffsetRect( &rc, bounds.right - rc.right, 0 );
+    }
+    if (rc.left < bounds.left)
+        OffsetRect( &rc, bounds.left - rc.left, 0 );
+
+    if (rc.bottom > bounds.bottom)
+    {
+        if (exclude_rect)
+            OffsetRect( &rc, 0, exclude_rect->top - rc.bottom );
+        else
+            OffsetRect( &rc, 0, bounds.bottom - rc.bottom );
+    }
+    if (rc.top < bounds.top)
+        OffsetRect( &rc, 0, bounds.top - rc.top );
+
+    if (exclude_rect && intersect_rect( &excl, &rc, exclude_rect ))
+    {
+        if (flags & TPM_VERTICAL)
+        {
+            if (exclude_rect->bottom + window_size->cy <= bounds.bottom)
+                SetRect( &rc, rc.left, exclude_rect->bottom, rc.right, exclude_rect->bottom + window_size->cy );
+            else if (exclude_rect->top - window_size->cy >= bounds.top)
+                SetRect( &rc, rc.left, exclude_rect->top - window_size->cy, rc.right, exclude_rect->top );
+        }
+        else
+        {
+            if (exclude_rect->right + window_size->cx <= bounds.right)
+                SetRect( &rc, exclude_rect->right, rc.top, exclude_rect->right + window_size->cx, rc.bottom );
+            else if (exclude_rect->left - window_size->cx >= bounds.left)
+                SetRect( &rc, exclude_rect->left - window_size->cx, rc.top, exclude_rect->left, rc.bottom );
+        }
+    }
+
+    *popup_rect = rc;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserSetWindowRgnEx (win32u.@)
+ */
+int WINAPI NtUserSetWindowRgnEx( HWND hwnd, HRGN hrgn, BOOL redraw )
+{
+    return NtUserSetWindowRgn( hwnd, hrgn, redraw );
+}
+
+/*****************************************************************
+ *           NtUserUpdateWindow (win32u.@)
+ */
+BOOL WINAPI NtUserUpdateWindow( HWND hwnd )
+{
+    if (!hwnd)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return NtUserRedrawWindow( hwnd, NULL, 0, RDW_UPDATENOW | RDW_ALLCHILDREN );
+}
+
+/*****************************************************************
+ *           NtUserGhostWindowFromHungWindow (win32u.@)
+ */
+HWND WINAPI NtUserGhostWindowFromHungWindow( HWND hwnd )
+{
+    if (!is_window( hwnd )) RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+    return 0;
+}
+
+/*****************************************************************
+ *           NtUserHungWindowFromGhostWindow (win32u.@)
+ */
+HWND WINAPI NtUserHungWindowFromGhostWindow( HWND hwnd )
+{
+    if (!is_window( hwnd )) RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+    return 0;
+}
+
+/*****************************************************************
+ *           NtUserInheritWindowMonitor (win32u.@)
+ */
+BOOL WINAPI NtUserInheritWindowMonitor( HWND hwnd, HWND inherit )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserCheckWindowThreadDesktop (win32u.@)
+ */
+BOOL WINAPI NtUserCheckWindowThreadDesktop( HWND hwnd, DWORD tid )
+{
+    DWORD win_tid;
+
+    if (!(win_tid = NtUserGetWindowThread( hwnd, NULL )))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (win_tid == tid) return TRUE;
+    return NtUserGetThreadDesktop( win_tid ) == NtUserGetThreadDesktop( tid );
+}
+
+/*****************************************************************
+ *           NtUserGetProcessUIContextInformation (win32u.@)
+ */
+BOOL WINAPI NtUserGetProcessUIContextInformation( HANDLE process,
+                                                  struct ntuser_process_uicontext_info *info )
+{
+    if (!info)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    info->context = 0; /* PROCESS_UICONTEXT_DESKTOP */
+    info->flags = 0;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserSoundSentry (win32u.@)
+ */
+BOOL WINAPI NtUserSoundSentry(void)
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserShowSystemCursor (win32u.@)
+ */
+INT WINAPI NtUserShowSystemCursor( BOOL show )
+{
+    return NtUserShowCursor( show );
+}
+
+/*****************************************************************
+ *           NtUserShutdownBlockReasonQuery (win32u.@)
+ */
+BOOL WINAPI NtUserShutdownBlockReasonQuery( HWND hwnd, WCHAR *buf, DWORD *count )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (!count)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserCheckProcessForClipboardAccess (win32u.@)
+ */
+BOOL WINAPI NtUserCheckProcessForClipboardAccess( DWORD pid, BOOL *allowed )
+{
+    if (!allowed)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *allowed = TRUE;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetUnpredictedMessagePos (win32u.@)
+ */
+DWORD WINAPI NtUserGetUnpredictedMessagePos(void)
+{
+    return NtUserGetMessagePos();
+}
+
+/*****************************************************************
+ *           NtUserDisplayConfigSetDeviceInfo (win32u.@)
+ */
+NTSTATUS WINAPI NtUserDisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet )
+{
+    if (!packet || packet->size < sizeof(*packet)) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_SUPPORTED;
+}
+
+/*****************************************************************
+ *           NtUserSetDisplayConfig (win32u.@)
+ */
+NTSTATUS WINAPI NtUserSetDisplayConfig( UINT32 path_count, void *paths, UINT32 mode_count,
+                                        void *modes, UINT32 flags )
+{
+    TRACE( "path_count %u, paths %p, mode_count %u, modes %p, flags %#x\n",
+           path_count, paths, mode_count, modes, flags );
+    return STATUS_SUCCESS;
+}
+
+/*****************************************************************
+ *           NtUserEnableSessionForMMCSS (win32u.@)
+ */
+BOOL WINAPI NtUserEnableSessionForMMCSS( BOOL enable )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetPointerCursorId (win32u.@)
+ */
+BOOL WINAPI NtUserGetPointerCursorId( UINT32 pointer_id, UINT32 *cursor_id )
+{
+    if (!cursor_id)
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *cursor_id = 0;
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserGetSendMessageReceiver (win32u.@)
+ */
+HWND WINAPI NtUserGetSendMessageReceiver( DWORD tid )
+{
+    return 0;
+}
+
+/*****************************************************************
+ *           NtUserGetCIMSSM (win32u.@)
+ */
+BOOL WINAPI NtUserGetCIMSSM( INPUT_MESSAGE_SOURCE *source )
+{
+    return NtUserGetCurrentInputMessageSource( source );
+}
+
+/*****************************************************************
+ *           NtUserSetMirrorRendering (win32u.@)
+ */
+BOOL WINAPI NtUserSetMirrorRendering( HWND hwnd, BOOL enable )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserSetThreadInputBlocked (win32u.@)
+ */
+BOOL WINAPI NtUserSetThreadInputBlocked( DWORD tid, BOOL blocked )
+{
+    return TRUE;
+}
+
+/*****************************************************************
+ *           NtUserIsWindowDisplayChangeSuppressed (win32u.@)
+ */
+BOOL WINAPI NtUserIsWindowDisplayChangeSuppressed( HWND hwnd )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return FALSE;
+}
+
+/*****************************************************************
+ *           NtUserSuppressWindowDisplayChange (win32u.@)
+ */
+BOOL WINAPI NtUserSuppressWindowDisplayChange( HWND hwnd, BOOL suppress )
+{
+    if (!is_window( hwnd ))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}

@@ -3312,7 +3312,6 @@
     SYSCALL_STUB( NtGdiAddInitialFonts ) \
     SYSCALL_STUB( NtGdiAddRemoteFontToDC ) \
     SYSCALL_STUB( NtGdiAddRemoteMMInstanceToDC ) \
-    SYSCALL_STUB( NtGdiAnyLinkedFonts ) \
     SYSCALL_STUB( NtGdiBRUSHOBJ_DeleteRbrush ) \
     SYSCALL_STUB( NtGdiBRUSHOBJ_hGetColorTransform ) \
     SYSCALL_STUB( NtGdiBRUSHOBJ_pvAllocRbrush ) \
@@ -3324,8 +3323,6 @@
     SYSCALL_STUB( NtGdiCLIPOBJ_ppoGetPath ) \
     SYSCALL_STUB( NtGdiChangeGhostFont ) \
     SYSCALL_STUB( NtGdiCheckBitmapBits ) \
-    SYSCALL_STUB( NtGdiClearBitmapAttributes ) \
-    SYSCALL_STUB( NtGdiClearBrushAttributes ) \
     SYSCALL_STUB( NtGdiColorCorrectPalette ) \
     SYSCALL_STUB( NtGdiCombineTransform ) \
     SYSCALL_STUB( NtGdiConfigureOPMProtectedOutput ) \
@@ -3619,8 +3616,6 @@
     SYSCALL_STUB( NtGdiSTROBJ_vEnumStart ) \
     SYSCALL_STUB( NtGdiScaleRgn ) \
     SYSCALL_STUB( NtGdiScaleValues ) \
-    SYSCALL_STUB( NtGdiSetBitmapAttributes ) \
-    SYSCALL_STUB( NtGdiSetBrushAttributes ) \
     SYSCALL_STUB( NtGdiSetColorSpace ) \
     SYSCALL_STUB( NtGdiSetFontEnumeration ) \
     SYSCALL_STUB( NtGdiSetFontXform ) \
@@ -3772,7 +3767,6 @@
     SYSCALL_STUB( NtUserBroadcastImeShowStatusChange ) \
     SYSCALL_STUB( NtUserBroadcastThemeChangeEvent ) \
     SYSCALL_STUB( NtUserCalcMenuBar ) \
-    SYSCALL_STUB( NtUserCalculatePopupWindowPosition ) \
     SYSCALL_STUB( NtUserCallHwndLock ) \
     SYSCALL_STUB( NtUserCallHwndLockSafe ) \
     SYSCALL_STUB( NtUserCallHwndOpt ) \
@@ -3780,15 +3774,12 @@
     SYSCALL_STUB( NtUserCallHwndParamLockSafe ) \
     SYSCALL_STUB( NtUserCallHwndSafe ) \
     SYSCALL_STUB( NtUserCanBrokerForceForeground ) \
-    SYSCALL_STUB( NtUserCanCurrentThreadChangeForeground ) \
     SYSCALL_STUB( NtUserCancelQueueEventCompletionPacket ) \
     SYSCALL_STUB( NtUserChangeWindowMessageFilter ) \
     SYSCALL_STUB( NtUserChangeWindowMessageFilterEx ) \
     SYSCALL_STUB( NtUserCheckAccessForIntegrityLevel ) \
     SYSCALL_STUB( NtUserCheckImeShowStatusInThread ) \
-    SYSCALL_STUB( NtUserCheckProcessForClipboardAccess ) \
     SYSCALL_STUB( NtUserCheckProcessSession ) \
-    SYSCALL_STUB( NtUserCheckWindowThreadDesktop ) \
     SYSCALL_STUB( NtUserCitSetInfo ) \
     SYSCALL_STUB( NtUserClearForeground ) \
     SYSCALL_STUB( NtUserClearWakeMask ) \
@@ -3812,7 +3803,6 @@
     SYSCALL_STUB( NtUserCreateSyntheticPointerDevice2 ) \
     SYSCALL_STUB( NtUserCreateSystemThreads ) \
     SYSCALL_STUB( NtUserCreateWindowGroup ) \
-    SYSCALL_STUB( NtUserCreateWindowStationEx ) \
     SYSCALL_STUB( NtUserCsDdeUninitialize ) \
     SYSCALL_STUB( NtUserCtxDisplayIOCtl ) \
     SYSCALL_STUB( NtUserDWP_GetEnabledPopupOffset ) \
@@ -3833,7 +3823,6 @@
     SYSCALL_STUB( NtUserDisableProcessWindowFiltering ) \
     SYSCALL_STUB( NtUserDisableProcessWindowsGhosting ) \
     SYSCALL_STUB( NtUserDiscardPointerFrameMessages ) \
-    SYSCALL_STUB( NtUserDisplayConfigSetDeviceInfo ) \
     SYSCALL_STUB( NtUserDoInitMessagePumpHook ) \
     SYSCALL_STUB( NtUserDoMenuOperation ) \
     SYSCALL_STUB( NtUserDoSoundConnect ) \
@@ -3860,7 +3849,6 @@
     SYSCALL_STUB( NtUserEnableNonClientDpiScaling ) \
     SYSCALL_STUB( NtUserEnablePerMonitorMenuScaling ) \
     SYSCALL_STUB( NtUserEnableResizeLayoutSynchronization ) \
-    SYSCALL_STUB( NtUserEnableSessionForMMCSS ) \
     SYSCALL_STUB( NtUserEnableShellWindowManagementBehavior ) \
     SYSCALL_STUB( NtUserEnableSoftwareCursorForScreenCapture ) \
     SYSCALL_STUB( NtUserEnableSynchronizedLayout ) \
@@ -3884,7 +3872,6 @@
     SYSCALL_STUB( NtUserGetAltTabInfo ) \
     SYSCALL_STUB( NtUserGetAppImeLevel ) \
     SYSCALL_STUB( NtUserGetAutoRotationState ) \
-    SYSCALL_STUB( NtUserGetCIMSSM ) \
     SYSCALL_STUB( NtUserGetCPD ) \
     SYSCALL_STUB( NtUserGetClassIcoCur ) \
     SYSCALL_STUB( NtUserGetClipboardAccessToken ) \
@@ -3895,7 +3882,6 @@
     SYSCALL_STUB( NtUserGetCurrentDpiInfoForWindow ) \
     SYSCALL_STUB( NtUserGetDCompositionHwndBitmap ) \
     SYSCALL_STUB( NtUserGetDManipHookInitFunction ) \
-    SYSCALL_STUB( NtUserGetDesktopID ) \
     SYSCALL_STUB( NtUserGetDesktopVisualTransform ) \
     SYSCALL_STUB( NtUserGetDeviceChangeInfo ) \
     SYSCALL_STUB( NtUserGetDisplayAutoRotationPreferences ) \
@@ -3913,13 +3899,11 @@
     SYSCALL_STUB( NtUserGetImeHotKey ) \
     SYSCALL_STUB( NtUserGetImeInfoEx ) \
     SYSCALL_STUB( NtUserGetInputContainerId ) \
-    SYSCALL_STUB( NtUserGetInputDesktop ) \
     SYSCALL_STUB( NtUserGetInputEvent ) \
     SYSCALL_STUB( NtUserGetInputLocaleInfo ) \
     SYSCALL_STUB( NtUserGetInteractiveControlDeviceInfo ) \
     SYSCALL_STUB( NtUserGetInteractiveControlInfo ) \
     SYSCALL_STUB( NtUserGetInteractiveCtrlSupportedWaveforms ) \
-    SYSCALL_STUB( NtUserGetKeyboardInputThreadId ) \
     SYSCALL_STUB( NtUserGetKeyboardType ) \
     SYSCALL_STUB( NtUserGetLatestInputMessageData ) \
     SYSCALL_STUB( NtUserGetListBoxInfo ) \
@@ -3929,7 +3913,6 @@
     SYSCALL_STUB( NtUserGetOemBitmapSize ) \
     SYSCALL_STUB( NtUserGetOwnerTransformedMonitorRect ) \
     SYSCALL_STUB( NtUserGetPhysicalDeviceRect ) \
-    SYSCALL_STUB( NtUserGetPointerCursorId ) \
     SYSCALL_STUB( NtUserGetPointerDevice ) \
     SYSCALL_STUB( NtUserGetPointerDeviceCursors ) \
     SYSCALL_STUB( NtUserGetPointerDeviceInputSpace ) \
@@ -3941,45 +3924,33 @@
     SYSCALL_STUB( NtUserGetPointerInputTransform ) \
     SYSCALL_STUB( NtUserGetPointerProprietaryId ) \
     SYSCALL_STUB( NtUserGetPrecisionTouchPadConfiguration ) \
-    SYSCALL_STUB( NtUserGetProcessUIContextInformation ) \
     SYSCALL_STUB( NtUserGetProp2 ) \
     SYSCALL_STUB( NtUserGetQueueIocp ) \
     SYSCALL_STUB( NtUserGetQueueStatusReadonly ) \
     SYSCALL_STUB( NtUserGetRawPointerDeviceData ) \
     SYSCALL_STUB( NtUserGetRequiredCursorSizes ) \
     SYSCALL_STUB( NtUserGetResizeDCompositionSynchronizationObject ) \
-    SYSCALL_STUB( NtUserGetSendMessageReceiver ) \
     SYSCALL_STUB( NtUserGetSharedWindowData ) \
     SYSCALL_STUB( NtUserGetSuppressedWindowActions ) \
     SYSCALL_STUB( NtUserGetSysMenuOffset ) \
     SYSCALL_STUB( NtUserGetSystemContentRects ) \
-    SYSCALL_STUB( NtUserGetTopLevelWindow ) \
     SYSCALL_STUB( NtUserGetTouchInputInfo ) \
     SYSCALL_STUB( NtUserGetTouchValidationStatus ) \
     SYSCALL_STUB( NtUserGetUniformSpaceMapping ) \
-    SYSCALL_STUB( NtUserGetUnpredictedMessagePos ) \
     SYSCALL_STUB( NtUserGetWOWClass ) \
     SYSCALL_STUB( NtUserGetWinStationInfo ) \
-    SYSCALL_STUB( NtUserGetWindowBand ) \
-    SYSCALL_STUB( NtUserGetWindowCompositionAttribute ) \
     SYSCALL_STUB( NtUserGetWindowCompositionInfo ) \
-    SYSCALL_STUB( NtUserGetWindowFeedbackSetting ) \
     SYSCALL_STUB( NtUserGetWindowGroupId ) \
-    SYSCALL_STUB( NtUserGetWindowMinimizeRect ) \
-    SYSCALL_STUB( NtUserGetWindowProcessHandle ) \
     SYSCALL_STUB( NtUserGetWindowThreadProcessId ) \
     SYSCALL_STUB( NtUserGetWindowTrackInfoAsync ) \
-    SYSCALL_STUB( NtUserGhostWindowFromHungWindow ) \
     SYSCALL_STUB( NtUserHandleDelegatedInput ) \
     SYSCALL_STUB( NtUserHandleSystemThreadCreationFailure ) \
     SYSCALL_STUB( NtUserHardErrorControl ) \
     SYSCALL_STUB( NtUserHideCursorNoCapture ) \
     SYSCALL_STUB( NtUserHidePointerContactVisualization ) \
-    SYSCALL_STUB( NtUserHungWindowFromGhostWindow ) \
     SYSCALL_STUB( NtUserHwndQueryRedirectionInfo ) \
     SYSCALL_STUB( NtUserHwndSetRedirectionInfo ) \
     SYSCALL_STUB( NtUserImpersonateDdeClientWindow ) \
-    SYSCALL_STUB( NtUserInheritWindowMonitor ) \
     SYSCALL_STUB( NtUserInitAnsiOem ) \
     SYSCALL_STUB( NtUserInitTask ) \
     SYSCALL_STUB( NtUserInitThreadCoreMessagingIocp ) \
@@ -4006,11 +3977,8 @@
     SYSCALL_STUB( NtUserIsNonClientDpiScalingEnabled ) \
     SYSCALL_STUB( NtUserIsQueueAttached ) \
     SYSCALL_STUB( NtUserIsResizeLayoutSynchronizationEnabled ) \
-    SYSCALL_STUB( NtUserIsTopLevelWindow ) \
     SYSCALL_STUB( NtUserIsTouchWindow ) \
-    SYSCALL_STUB( NtUserIsUtilitySession ) \
     SYSCALL_STUB( NtUserIsWindowBroadcastingDpiToChildren ) \
-    SYSCALL_STUB( NtUserIsWindowDisplayChangeSuppressed ) \
     SYSCALL_STUB( NtUserIsWindowGDIScaledDpiMessageEnabled ) \
     SYSCALL_STUB( NtUserLW_LoadFonts ) \
     SYSCALL_STUB( NtUserLayoutCompleted ) \
@@ -4020,7 +3988,6 @@
     SYSCALL_STUB( NtUserLoadUserApiHook ) \
     SYSCALL_STUB( NtUserLockCursor ) \
     SYSCALL_STUB( NtUserLockSetForegroundWindow ) \
-    SYSCALL_STUB( NtUserLockWindowStation ) \
     SYSCALL_STUB( NtUserLockWorkStation ) \
     SYSCALL_STUB( NtUserLogicalToPhysicalDpiPointForWindow ) \
     SYSCALL_STUB( NtUserLogicalToPhysicalPoint ) \
@@ -4039,7 +4006,6 @@
     SYSCALL_STUB( NtUserNlsKbdSendIMENotification ) \
     SYSCALL_STUB( NtUserNotifyOverlayWindow ) \
     SYSCALL_STUB( NtUserNotifyProcessCreate ) \
-    SYSCALL_STUB( NtUserOpenThreadDesktop ) \
     SYSCALL_STUB( NtUserPaintDesktop ) \
     SYSCALL_STUB( NtUserPaintMenuBar ) \
     SYSCALL_STUB( NtUserPaintMonitor ) \
@@ -4141,7 +4107,6 @@
     SYSCALL_STUB( NtUserSetDialogPointer ) \
     SYSCALL_STUB( NtUserSetDialogSystemMenu ) \
     SYSCALL_STUB( NtUserSetDisplayAutoRotationPreferences ) \
-    SYSCALL_STUB( NtUserSetDisplayConfig ) \
     SYSCALL_STUB( NtUserSetDisplayMapping ) \
     SYSCALL_STUB( NtUserSetDoubleClickTime ) \
     SYSCALL_STUB( NtUserSetDpiForWindow ) \
@@ -4164,7 +4129,6 @@
     SYSCALL_STUB( NtUserSetManipulationInputTarget ) \
     SYSCALL_STUB( NtUserSetMaxTouchpadSensitivity ) \
     SYSCALL_STUB( NtUserSetMenuFlagRtoL ) \
-    SYSCALL_STUB( NtUserSetMirrorRendering ) \
     SYSCALL_STUB( NtUserSetModernAppWindow ) \
     SYSCALL_STUB( NtUserSetMonitorWorkArea ) \
     SYSCALL_STUB( NtUserSetMouseInputRateLimitingTimer ) \
@@ -4185,7 +4149,6 @@
     SYSCALL_STUB( NtUserSetSystemCursor ) \
     SYSCALL_STUB( NtUserSetTSFEventState ) \
     SYSCALL_STUB( NtUserSetTargetForResourceBrokering ) \
-    SYSCALL_STUB( NtUserSetThreadInputBlocked ) \
     SYSCALL_STUB( NtUserSetThreadLayoutHandles ) \
     SYSCALL_STUB( NtUserSetThreadQueueMergeSetting ) \
     SYSCALL_STUB( NtUserSetThreadState ) \
@@ -4194,14 +4157,10 @@
     SYSCALL_STUB( NtUserSetWaitForQueueAttach ) \
     SYSCALL_STUB( NtUserSetWatermarkStrings ) \
     SYSCALL_STUB( NtUserSetWindowArrangement ) \
-    SYSCALL_STUB( NtUserSetWindowBand ) \
-    SYSCALL_STUB( NtUserSetWindowCompositionAttribute ) \
     SYSCALL_STUB( NtUserSetWindowCompositionTransition ) \
     SYSCALL_STUB( NtUserSetWindowDisplayAffinity ) \
-    SYSCALL_STUB( NtUserSetWindowFeedbackSetting ) \
     SYSCALL_STUB( NtUserSetWindowGroup ) \
     SYSCALL_STUB( NtUserSetWindowMessageCapability ) \
-    SYSCALL_STUB( NtUserSetWindowRgnEx ) \
     SYSCALL_STUB( NtUserSetWindowShowState ) \
     SYSCALL_STUB( NtUserSetWindowState ) \
     SYSCALL_STUB( NtUserSetWindowStationUser ) \
@@ -4214,16 +4173,12 @@
     SYSCALL_STUB( NtUserShellRegisterHotKey ) \
     SYSCALL_STUB( NtUserShellSetWindowPos ) \
     SYSCALL_STUB( NtUserShowStartGlass ) \
-    SYSCALL_STUB( NtUserShowSystemCursor ) \
     SYSCALL_STUB( NtUserShutdownBlockReasonCreate ) \
-    SYSCALL_STUB( NtUserShutdownBlockReasonQuery ) \
     SYSCALL_STUB( NtUserShutdownReasonDestroy ) \
     SYSCALL_STUB( NtUserSignalRedirectionStartComplete ) \
     SYSCALL_STUB( NtUserSlicerControl ) \
-    SYSCALL_STUB( NtUserSoundSentry ) \
     SYSCALL_STUB( NtUserStopAndEndInertia ) \
     SYSCALL_STUB( NtUserSuppressWindowActions ) \
-    SYSCALL_STUB( NtUserSuppressWindowDisplayChange ) \
     SYSCALL_STUB( NtUserSwapMouseButton ) \
     SYSCALL_STUB( NtUserSwitchToThisWindow ) \
     SYSCALL_STUB( NtUserTestForInteractiveUser ) \
@@ -4233,7 +4188,6 @@
     SYSCALL_STUB( NtUserTransformRect ) \
     SYSCALL_STUB( NtUserUndelegateInput ) \
     SYSCALL_STUB( NtUserUnloadKeyboardLayout ) \
-    SYSCALL_STUB( NtUserUnlockWindowStation ) \
     SYSCALL_STUB( NtUserUnregisterSessionPort ) \
     SYSCALL_STUB( NtUserUnregisterUserApiHook ) \
     SYSCALL_STUB( NtUserUpdateClientRect ) \
@@ -4241,7 +4195,6 @@
     SYSCALL_STUB( NtUserUpdateInstance ) \
     SYSCALL_STUB( NtUserUpdatePerUserImmEnabling ) \
     SYSCALL_STUB( NtUserUpdatePerUserSystemParameters ) \
-    SYSCALL_STUB( NtUserUpdateWindow ) \
     SYSCALL_STUB( NtUserUpdateWindowInputSinkHints ) \
     SYSCALL_STUB( NtUserUpdateWindowTrackingInfo ) \
     SYSCALL_STUB( NtUserUpdateWindows ) \

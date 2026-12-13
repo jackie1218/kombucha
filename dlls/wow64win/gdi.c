@@ -3058,3 +3058,40 @@ NTSTATUS WINAPI wow64_NtGdiWidenPath( UINT *args )
 
     return NtGdiWidenPath( hdc );
 }
+
+NTSTATUS WINAPI wow64_NtGdiAnyLinkedFonts( UINT *args )
+{
+    return NtGdiAnyLinkedFonts();
+}
+
+NTSTATUS WINAPI wow64_NtGdiClearBitmapAttributes( UINT *args )
+{
+    HBITMAP bitmap = get_handle( &args );
+    DWORD flags = get_ulong( &args );
+
+    return HandleToUlong( NtGdiClearBitmapAttributes( bitmap, flags ));
+}
+
+NTSTATUS WINAPI wow64_NtGdiClearBrushAttributes( UINT *args )
+{
+    HBRUSH brush = get_handle( &args );
+    DWORD flags = get_ulong( &args );
+
+    return HandleToUlong( NtGdiClearBrushAttributes( brush, flags ));
+}
+
+NTSTATUS WINAPI wow64_NtGdiSetBitmapAttributes( UINT *args )
+{
+    HBITMAP bitmap = get_handle( &args );
+    DWORD flags = get_ulong( &args );
+
+    return HandleToUlong( NtGdiSetBitmapAttributes( bitmap, flags ));
+}
+
+NTSTATUS WINAPI wow64_NtGdiSetBrushAttributes( UINT *args )
+{
+    HBRUSH brush = get_handle( &args );
+    DWORD flags = get_ulong( &args );
+
+    return HandleToUlong( NtGdiSetBrushAttributes( brush, flags ));
+}

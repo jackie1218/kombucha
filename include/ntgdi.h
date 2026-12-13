@@ -567,6 +567,12 @@ W32KAPI NTSTATUS WINAPI NtGdiDdDDIShareObjects( UINT count, const D3DKMT_HANDLE 
 W32KAPI NTSTATUS WINAPI NtGdiDdDDISignalSynchronizationObjectFromCpu( const D3DKMT_SIGNALSYNCHRONIZATIONOBJECTFROMCPU *params );
 W32KAPI NTSTATUS WINAPI NtGdiDdDDIWaitForSynchronizationObjectFromCpu( const D3DKMT_WAITFORSYNCHRONIZATIONOBJECTFROMCPU *params );
 
+W32KAPI BOOL     WINAPI NtGdiAnyLinkedFonts(void);
+W32KAPI HBITMAP  WINAPI NtGdiClearBitmapAttributes( HBITMAP bitmap, DWORD flags );
+W32KAPI HBRUSH   WINAPI NtGdiClearBrushAttributes( HBRUSH brush, DWORD flags );
+W32KAPI HBITMAP  WINAPI NtGdiSetBitmapAttributes( HBITMAP bitmap, DWORD flags );
+W32KAPI HBRUSH   WINAPI NtGdiSetBrushAttributes( HBRUSH brush, DWORD flags );
+
 /* Wine extensions */
 W32KAPI const struct vulkan_funcs *__wine_get_vulkan_driver( UINT version );
 W32KAPI const struct opengl_funcs *__wine_get_opengl_driver( UINT version );

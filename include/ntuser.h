@@ -1073,6 +1073,71 @@ W32KAPI BOOL    WINAPI NtUserWaitMessage(void);
 W32KAPI HWND    WINAPI NtUserWindowFromDC( HDC hdc );
 W32KAPI HWND    WINAPI NtUserWindowFromPoint( LONG x, LONG y );
 
+struct ntuser_window_composition_attrib_data
+{
+    DWORD attrib;
+    void *data;
+    SIZE_T size;
+};
+
+struct ntuser_process_uicontext_info
+{
+    DWORD context;
+    DWORD flags;
+};
+
+W32KAPI BOOL     WINAPI NtUserCalculatePopupWindowPosition( const POINT *anchor, const SIZE *window_size,
+                                                            UINT flags, RECT *exclude_rect, RECT *popup_rect );
+W32KAPI BOOL     WINAPI NtUserCanCurrentThreadChangeForeground(void);
+W32KAPI BOOL     WINAPI NtUserCheckProcessForClipboardAccess( DWORD pid, BOOL *allowed );
+W32KAPI BOOL     WINAPI NtUserCheckWindowThreadDesktop( HWND hwnd, DWORD tid );
+W32KAPI HWINSTA  WINAPI NtUserCreateWindowStationEx( OBJECT_ATTRIBUTES *attr, ACCESS_MASK mask, HANDLE arg3,
+                                                     ULONG arg4, ULONG arg5, void *arg6, UNICODE_STRING *arg7,
+                                                     ULONG arg8, DWORD flags );
+W32KAPI NTSTATUS WINAPI NtUserDisplayConfigSetDeviceInfo( DISPLAYCONFIG_DEVICE_INFO_HEADER *packet );
+W32KAPI BOOL     WINAPI NtUserEnableSessionForMMCSS( BOOL enable );
+W32KAPI BOOL     WINAPI NtUserGetCIMSSM( INPUT_MESSAGE_SOURCE *source );
+W32KAPI BOOL     WINAPI NtUserGetDesktopID( HDESK desktop, ULONG_PTR *id );
+W32KAPI HDESK    WINAPI NtUserGetInputDesktop(void);
+W32KAPI DWORD    WINAPI NtUserGetKeyboardInputThreadId(void);
+W32KAPI BOOL     WINAPI NtUserGetPointerCursorId( UINT32 pointer_id, UINT32 *cursor_id );
+W32KAPI BOOL     WINAPI NtUserGetProcessUIContextInformation( HANDLE process,
+                                                              struct ntuser_process_uicontext_info *info );
+W32KAPI HWND     WINAPI NtUserGetSendMessageReceiver( DWORD tid );
+W32KAPI HWND     WINAPI NtUserGetTopLevelWindow( HWND hwnd );
+W32KAPI DWORD    WINAPI NtUserGetUnpredictedMessagePos(void);
+W32KAPI BOOL     WINAPI NtUserGetWindowBand( HWND hwnd, DWORD *band );
+W32KAPI BOOL     WINAPI NtUserGetWindowCompositionAttribute( HWND hwnd,
+                                                             struct ntuser_window_composition_attrib_data *data );
+W32KAPI BOOL     WINAPI NtUserGetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                                        UINT32 *size, void *config );
+W32KAPI BOOL     WINAPI NtUserGetWindowMinimizeRect( HWND hwnd, RECT *rect );
+W32KAPI HANDLE   WINAPI NtUserGetWindowProcessHandle( HWND hwnd, ACCESS_MASK access );
+W32KAPI HWND     WINAPI NtUserGhostWindowFromHungWindow( HWND hwnd );
+W32KAPI HWND     WINAPI NtUserHungWindowFromGhostWindow( HWND hwnd );
+W32KAPI BOOL     WINAPI NtUserInheritWindowMonitor( HWND hwnd, HWND inherit );
+W32KAPI BOOL     WINAPI NtUserIsTopLevelWindow( HWND hwnd );
+W32KAPI BOOL     WINAPI NtUserIsUtilitySession(void);
+W32KAPI BOOL     WINAPI NtUserIsWindowDisplayChangeSuppressed( HWND hwnd );
+W32KAPI BOOL     WINAPI NtUserLockWindowStation( HWINSTA winsta );
+W32KAPI HDESK    WINAPI NtUserOpenThreadDesktop( DWORD tid, DWORD flags, BOOL inherit, ACCESS_MASK access );
+W32KAPI NTSTATUS WINAPI NtUserSetDisplayConfig( UINT32 path_count, void *paths, UINT32 mode_count,
+                                                void *modes, UINT32 flags );
+W32KAPI BOOL     WINAPI NtUserSetMirrorRendering( HWND hwnd, BOOL enable );
+W32KAPI BOOL     WINAPI NtUserSetThreadInputBlocked( DWORD tid, BOOL blocked );
+W32KAPI BOOL     WINAPI NtUserSetWindowBand( HWND hwnd, HWND after, DWORD band );
+W32KAPI BOOL     WINAPI NtUserSetWindowCompositionAttribute( HWND hwnd,
+                                                             const struct ntuser_window_composition_attrib_data *data );
+W32KAPI BOOL     WINAPI NtUserSetWindowFeedbackSetting( HWND hwnd, DWORD feedback, DWORD flags,
+                                                        UINT32 size, const void *config );
+W32KAPI int      WINAPI NtUserSetWindowRgnEx( HWND hwnd, HRGN hrgn, BOOL redraw );
+W32KAPI INT      WINAPI NtUserShowSystemCursor( BOOL show );
+W32KAPI BOOL     WINAPI NtUserShutdownBlockReasonQuery( HWND hwnd, WCHAR *buf, DWORD *count );
+W32KAPI BOOL     WINAPI NtUserSoundSentry(void);
+W32KAPI BOOL     WINAPI NtUserSuppressWindowDisplayChange( HWND hwnd, BOOL suppress );
+W32KAPI BOOL     WINAPI NtUserUnlockWindowStation( HWINSTA winsta );
+W32KAPI BOOL     WINAPI NtUserUpdateWindow( HWND hwnd );
+
 /* NtUserCallNoParam codes, not compatible with Windows */
 enum
 {
