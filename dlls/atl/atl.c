@@ -968,6 +968,128 @@ DWORD WINAPI AtlGetVersion(void *pReserved)
     return _ATL_VER;
 }
 
+HRESULT WINAPI AtlSetErrorInfo2(REFCLSID clsid, LPCOLESTR desc, DWORD help_id,
+        LPCOLESTR help_file, REFIID iid, HRESULT hres, HINSTANCE inst, LCID lcid)
+{
+    ICreateErrorInfo *cei = NULL;
+    IErrorInfo *ei = NULL;
+    WCHAR progid_buf[256];
+    LPOLESTR progid = NULL;
+    HRESULT hr;
+
+    TRACE("(%s, %s, %#lx, %s, %s, %#lx, %p, %#lx)\n", debugstr_guid(clsid),
+            IS_INTRESOURCE(desc) ? wine_dbg_sprintf("#%Iu", (ULONG_PTR)desc) : debugstr_w(desc),
+            help_id, debugstr_w(help_file), debugstr_guid(iid), hres, inst, lcid);
+
+    hr = CreateErrorInfo(&cei);
+    if (SUCCEEDED(hr) && cei)
+    {
+        if (clsid && SUCCEEDED(ProgIDFromCLSID(clsid, &progid)))
+        {
+            ICreateErrorInfo_SetSource(cei, progid);
+            CoTaskMemFree(progid);
+        }
+        if (iid)
+            ICreateErrorInfo_SetGUID(cei, iid);
+        if (desc)
+        {
+            if (IS_INTRESOURCE(desc) && inst)
+            {
+                if (LoadStringW(inst, LOWORD(desc), progid_buf, ARRAY_SIZE(progid_buf)))
+                    ICreateErrorInfo_SetDescription(cei, progid_buf);
+            }
+            else if (!IS_INTRESOURCE(desc))
+                ICreateErrorInfo_SetDescription(cei, (LPOLESTR)desc);
+        }
+        if (help_file)
+        {
+            ICreateErrorInfo_SetHelpFile(cei, (LPOLESTR)help_file);
+            ICreateErrorInfo_SetHelpContext(cei, help_id);
+        }
+        if (SUCCEEDED(ICreateErrorInfo_QueryInterface(cei, &IID_IErrorInfo, (void **)&ei)))
+        {
+            SetErrorInfo(0, ei);
+            IErrorInfo_Release(ei);
+        }
+        ICreateErrorInfo_Release(cei);
+    }
+
+    return FAILED(hres) ? hres : DISP_E_EXCEPTION;
+}
+
+HRESULT WINAPI AtlSetErrorInfo(REFCLSID clsid, LPCOLESTR desc, DWORD help_id,
+        LPCOLESTR help_file, REFIID iid, HRESULT hres, HINSTANCE inst)
+{
+    return AtlSetErrorInfo2(clsid, desc, help_id, help_file, iid, hres, inst, 0);
+}
+
+LPDEVMODEA WINAPI AtlDevModeW2A(LPDEVMODEA dst, const DEVMODEW *src)
+{
+    TRACE("(%p, %p)\n", dst, src);
+    if (!dst || !src) return NULL;
+    WideCharToMultiByte(CP_ACP, 0, src->dmDeviceName, CCHDEVICENAME,
+            (char *)dst->dmDeviceName, CCHDEVICENAME, NULL, NULL);
+    dst->dmDeviceName[CCHDEVICENAME - 1] = 0;
+    memcpy(&dst->dmSpecVersion, &src->dmSpecVersion,
+            FIELD_OFFSET(DEVMODEA, dmFormName) - FIELD_OFFSET(DEVMODEA, dmSpecVersion));
+    WideCharToMultiByte(CP_ACP, 0, src->dmFormName, CCHFORMNAME,
+            (char *)dst->dmFormName, CCHFORMNAME, NULL, NULL);
+    dst->dmFormName[CCHFORMNAME - 1] = 0;
+    memcpy(&dst->dmLogPixels, &src->dmLogPixels,
+            sizeof(DEVMODEA) - FIELD_OFFSET(DEVMODEA, dmLogPixels));
+    dst->dmSize = sizeof(DEVMODEA);
+    if (src->dmDriverExtra)
+        memcpy((BYTE *)dst + dst->dmSize, (const BYTE *)src + src->dmSize, src->dmDriverExtra);
+    return dst;
+}
+
+HRESULT WINAPI AtlModuleUnRegisterTypeLib(void *mod, LPCOLESTR index)
+{
+    FIXME("(%p, %s): stub\n", mod, debugstr_w(index));
+    if (!mod) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI AtlIPersistStreamInit_GetSizeMax(void *prop_map, void *obj,
+        IUnknown *unk, ULARGE_INTEGER *size)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", prop_map, obj, unk, size);
+    if (!size) return E_POINTER;
+    size->QuadPart = 0;
+    return E_NOTIMPL;
+}
+
+ATOM WINAPI AtlWinModuleRegisterClassExW(void *win_mod, const WNDCLASSEXW *wc)
+{
+    TRACE("(%p, %p)\n", win_mod, wc);
+    if (!wc) return 0;
+    return RegisterClassExW(wc);
+}
+
+ATOM WINAPI AtlWinModuleRegisterClassExA(void *win_mod, const WNDCLASSEXA *wc)
+{
+    TRACE("(%p, %p)\n", win_mod, wc);
+    if (!wc) return 0;
+    return RegisterClassExA(wc);
+}
+
+ATOM WINAPI AtlWinModuleRegisterWndClassInfoW(void *win_mod, void *base_mod, void *wc_info, WNDPROC *proc)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", win_mod, base_mod, wc_info, proc);
+    return 0;
+}
+
+ATOM WINAPI AtlWinModuleRegisterWndClassInfoA(void *win_mod, void *base_mod, void *wc_info, WNDPROC *proc)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", win_mod, base_mod, wc_info, proc);
+    return 0;
+}
+
+void WINAPI AtlWinModuleTerm(void *win_mod, HINSTANCE inst)
+{
+    FIXME("(%p, %p): stub\n", win_mod, inst);
+}
+
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 {
     TRACE("(0x%p, %ld, %p)\n", hinstDLL, fdwReason, lpvReserved);

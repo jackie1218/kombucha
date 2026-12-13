@@ -1,3 +1,11 @@
+@ stdcall AclUiGetAceSid(ptr)
+@ stdcall AclUiLookupSid(ptr ptr ptr ptr)
+@ stdcall AclUiLookupSidsAsync(ptr ptr long ptr ptr ptr)
 @ stdcall CreateSecurityPage(ptr)
+@ stdcall EditConditionalAceClaims(ptr ptr ptr long ptr ptr)
+@ stdcall EditResourceCondition(ptr ptr ptr wstr ptr)
 @ stdcall EditSecurity(long ptr)
+@ stdcall EditSecurityAdvanced(ptr ptr long)
+@ stdcall GetLocalizedStringForCondition(ptr ptr ptr ptr)
+@ stdcall GetTlsIndexForClaimDictionary()
 @ extern  IID_ISecurityInformation

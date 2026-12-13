@@ -4384,3 +4384,193 @@ UINT WINAPI MsiRemovePatchesW(LPCWSTR patchlist, LPCWSTR product, INSTALLTYPE ty
     FIXME("(%s %s %d %s\n", debugstr_w(patchlist), debugstr_w(product), type, debugstr_w(propertylist));
     return ERROR_SUCCESS;
 }
+
+UINT WINAPI MsiConfigureFeatureFromDescriptorA(LPCSTR descriptor, INSTALLSTATE state)
+{
+    FIXME("(%s, %d): stub\n", debugstr_a(descriptor), state);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiConfigureFeatureFromDescriptorW(LPCWSTR descriptor, INSTALLSTATE state)
+{
+    FIXME("(%s, %d): stub\n", debugstr_w(descriptor), state);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiGetProductInfoFromScriptA(LPCSTR script_file, LPSTR product_buf,
+        LANGID *lang, DWORD *version, LPSTR name_buf, DWORD *name_len,
+        LPSTR package_buf, DWORD *package_len)
+{
+    FIXME("(%s, %p, %p, %p, %p, %p, %p, %p): stub\n", debugstr_a(script_file),
+            product_buf, lang, version, name_buf, name_len, package_buf, package_len);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiGetProductInfoFromScriptW(LPCWSTR script_file, LPWSTR product_buf,
+        LANGID *lang, DWORD *version, LPWSTR name_buf, DWORD *name_len,
+        LPWSTR package_buf, DWORD *package_len)
+{
+    FIXME("(%s, %p, %p, %p, %p, %p, %p, %p): stub\n", debugstr_w(script_file),
+            product_buf, lang, version, name_buf, name_len, package_buf, package_len);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiInstallMissingFileA(LPCSTR product, LPCSTR file)
+{
+    FIXME("(%s, %s): stub\n", debugstr_a(product), debugstr_a(file));
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiInstallMissingFileW(LPCWSTR product, LPCWSTR file)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(product), debugstr_w(file));
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiProcessAdvertiseScriptA(LPCSTR script_file, LPCSTR icon_folder,
+        HKEY reg_data, BOOL shortcuts, BOOL remove_items)
+{
+    FIXME("(%s, %s, %p, %d, %d): stub\n", debugstr_a(script_file), debugstr_a(icon_folder),
+            reg_data, shortcuts, remove_items);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiProcessAdvertiseScriptW(LPCWSTR script_file, LPCWSTR icon_folder,
+        HKEY reg_data, BOOL shortcuts, BOOL remove_items)
+{
+    FIXME("(%s, %s, %p, %d, %d): stub\n", debugstr_w(script_file), debugstr_w(icon_folder),
+            reg_data, shortcuts, remove_items);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiReinstallFeatureFromDescriptorA(LPCSTR descriptor, DWORD mode)
+{
+    FIXME("(%s, %#lx): stub\n", debugstr_a(descriptor), mode);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiReinstallFeatureFromDescriptorW(LPCWSTR descriptor, DWORD mode)
+{
+    FIXME("(%s, %#lx): stub\n", debugstr_w(descriptor), mode);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiVerifyDiskSpace(MSIHANDLE install)
+{
+    FIXME("(%lu): stub\n", install);
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiGetProductCodeFromPackageCodeA(LPCSTR package_code, LPSTR product_buf)
+{
+    FIXME("(%s, %p): stub\n", debugstr_a(package_code), product_buf);
+    return ERROR_UNKNOWN_PRODUCT;
+}
+
+UINT WINAPI MsiGetProductCodeFromPackageCodeW(LPCWSTR package_code, LPWSTR product_buf)
+{
+    FIXME("(%s, %p): stub\n", debugstr_w(package_code), product_buf);
+    return ERROR_UNKNOWN_PRODUCT;
+}
+
+INSTALLSTATE WINAPI MsiQueryFeatureStateFromDescriptorA(LPCSTR descriptor)
+{
+    FIXME("(%s): stub\n", debugstr_a(descriptor));
+    return INSTALLSTATE_UNKNOWN;
+}
+
+INSTALLSTATE WINAPI MsiQueryFeatureStateFromDescriptorW(LPCWSTR descriptor)
+{
+    FIXME("(%s): stub\n", debugstr_w(descriptor));
+    return INSTALLSTATE_UNKNOWN;
+}
+
+UINT WINAPI MsiInvalidateFeatureCache(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiNotifySidChangeA(LPCSTR old_sid, LPCSTR new_sid)
+{
+    FIXME("(%s, %s): stub\n", debugstr_a(old_sid), debugstr_a(new_sid));
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiNotifySidChangeW(LPCWSTR old_sid, LPCWSTR new_sid)
+{
+    FIXME("(%s, %s): stub\n", debugstr_w(old_sid), debugstr_w(new_sid));
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiDeleteUserDataA(LPCSTR product, LPCSTR user_sid, DWORD reserved)
+{
+    FIXME("(%s, %s, %#lx): stub\n", debugstr_a(product), debugstr_a(user_sid), reserved);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiDeleteUserDataW(LPCWSTR product, LPCWSTR user_sid, DWORD reserved)
+{
+    FIXME("(%s, %s, %#lx): stub\n", debugstr_w(product), debugstr_w(user_sid), reserved);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI Migrate10CachedPackagesA(void *a, void *b, void *c, DWORD d)
+{
+    FIXME("(%p, %p, %p, %#lx): stub\n", a, b, c, d);
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiExtractPatchXMLDataA(LPCSTR patch_path, DWORD reserved, LPSTR xml_data, DWORD *xml_len)
+{
+    FIXME("(%s, %#lx, %p, %p): stub\n", debugstr_a(patch_path), reserved, xml_data, xml_len);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiExtractPatchXMLDataW(LPCWSTR patch_path, DWORD reserved, LPWSTR xml_data, DWORD *xml_len)
+{
+    FIXME("(%s, %#lx, %p, %p): stub\n", debugstr_w(patch_path), reserved, xml_data, xml_len);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+UINT WINAPI MsiSourceListForceResolutionExA(LPCSTR product, LPCSTR user_sid,
+        MSIINSTALLCONTEXT context, DWORD options)
+{
+    FIXME("(%s, %s, %u, %#lx): stub\n", debugstr_a(product), debugstr_a(user_sid), context, options);
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiSourceListForceResolutionExW(LPCWSTR product, LPCWSTR user_sid,
+        MSIINSTALLCONTEXT context, DWORD options)
+{
+    FIXME("(%s, %s, %u, %#lx): stub\n", debugstr_w(product), debugstr_w(user_sid), context, options);
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiSourceListClearMediaDiskA(LPCSTR product, LPCSTR user_sid,
+        MSIINSTALLCONTEXT context, DWORD options, DWORD disk_id)
+{
+    FIXME("(%s, %s, %u, %#lx, %lu): stub\n", debugstr_a(product), debugstr_a(user_sid),
+            context, options, disk_id);
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiSourceListClearMediaDiskW(LPCWSTR product, LPCWSTR user_sid,
+        MSIINSTALLCONTEXT context, DWORD options, DWORD disk_id)
+{
+    FIXME("(%s, %s, %u, %#lx, %lu): stub\n", debugstr_w(product), debugstr_w(user_sid),
+            context, options, disk_id);
+    return ERROR_SUCCESS;
+}
+
+UINT WINAPI MsiSetOfflineContextW(LPCWSTR context_path, DWORD flags)
+{
+    FIXME("(%s, %#lx): stub\n", debugstr_w(context_path), flags);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI QueryInstanceCount(void)
+{
+    TRACE("()\n");
+    return 0;
+}

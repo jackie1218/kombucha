@@ -1,21 +1,21 @@
-@ stub    DCIBeginAccess
+@ stdcall DCIBeginAccess(ptr long long long long)
 @ stdcall DCICloseProvider(long)
-@ stub    DCICreateOffscreen
-@ stub    DCICreateOverlay
+@ stdcall DCICreateOffscreen(ptr long long long long long long long long ptr)
+@ stdcall DCICreateOverlay(ptr ptr ptr)
 @ stdcall DCICreatePrimary(long ptr)
-@ stub    DCIDestroy
-@ stub    DCIDraw
-@ stub    DCIEndAccess
-@ stub    DCIEnum
+@ stdcall DCIDestroy(ptr)
+@ stdcall DCIDraw(ptr)
+@ stdcall DCIEndAccess(ptr)
+@ stdcall DCIEnum(ptr ptr ptr ptr ptr)
 @ stdcall DCIOpenProvider()
-@ stub    DCISetClipList
-@ stub    DCISetDestination
-@ stub    DCISetSrcDestClip
+@ stdcall DCISetClipList(ptr ptr)
+@ stdcall DCISetDestination(ptr ptr ptr)
+@ stdcall DCISetSrcDestClip(ptr ptr ptr ptr)
 @ stdcall -private DllEntryPoint(long long ptr) DllMain
-@ stub    GetDCRegionData
-@ stub    GetWindowRegionData
-@ stub    WinWatchClose
-@ stub    WinWatchDidStatusChange
-@ stub    WinWatchGetClipList
-@ stub    WinWatchNotify
-@ stub    WinWatchOpen
+@ stdcall GetDCRegionData(ptr long ptr)
+@ stdcall GetWindowRegionData(ptr long ptr)
+@ stdcall WinWatchClose(ptr)
+@ stdcall WinWatchDidStatusChange(ptr)
+@ stdcall WinWatchGetClipList(ptr ptr long ptr)
+@ stdcall WinWatchNotify(ptr ptr long)
+@ stdcall WinWatchOpen(ptr)

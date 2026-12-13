@@ -17,11 +17,11 @@
 22 stdcall AtlModuleUnregisterServer(ptr ptr)
 23 stdcall AtlModuleUpdateRegistryFromResourceD(ptr wstr long ptr ptr)
 24 stdcall AtlWaitWithMessageLoop(long)
-25 stub AtlSetErrorInfo
+25 stdcall AtlSetErrorInfo(ptr wstr long wstr ptr long ptr)
 26 stdcall AtlCreateTargetDC(long ptr)
 27 stdcall AtlHiMetricToPixel(ptr ptr)
 28 stdcall AtlPixelToHiMetric(ptr ptr)
-29 stub AtlDevModeW2A
+29 stdcall AtlDevModeW2A(ptr ptr)
 30 stdcall AtlComPtrAssign(ptr ptr)
 31 stdcall AtlComQIPtrAssign(ptr ptr ptr)
 32 stdcall AtlInternalQueryInterface(ptr ptr ptr ptr)
@@ -46,7 +46,9 @@
 52 stdcall AtlIPersistPropertyBag_Load(ptr ptr ptr ptr ptr)
 53 stdcall AtlIPersistPropertyBag_Save(ptr long long ptr ptr ptr)
 54 stdcall AtlGetObjectSourceInterface(ptr ptr ptr ptr ptr)
-55 stub AtlModuleUnRegisterTypeLib
+55 stdcall AtlModuleUnRegisterTypeLib(ptr wstr)
+59 stdcall AtlSetErrorInfo2(ptr wstr long wstr ptr long ptr long)
+60 stdcall AtlIPersistStreamInit_GetSizeMax(ptr ptr ptr ptr)
 56 stdcall AtlModuleLoadTypeLib(ptr wstr ptr ptr)
 57 stdcall AtlModuleUnregisterServerEx(ptr long ptr)
 58 stdcall AtlModuleAddTermFunc(ptr ptr long)

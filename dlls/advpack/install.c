@@ -502,7 +502,7 @@ typedef struct
 } SETUPCOMMAND_PARAMSW;
 
 /* internal: see DoInfInstall */
-static HRESULT DoInfInstallW(const SETUPCOMMAND_PARAMSW *setup)
+HRESULT WINAPI DoInfInstallW(const SETUPCOMMAND_PARAMSW *setup)
 {
     ADVInfo info;
     HRESULT hr;

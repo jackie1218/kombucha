@@ -1,23 +1,24 @@
-@ stub DavCancelConnectionsToServer
-@ stub DavFreeUsedDiskSpace
-@ stub DavGetDiskSpaceUsage
-@ stub DavGetTheLockOwnerOfTheFile
-@ stub DavInvalidateCache
+@ stdcall DavCancelConnectionsToServer(wstr long)
+@ stdcall DavFreeUsedDiskSpace(long)
+@ stdcall DavGetDiskSpaceUsage(ptr ptr ptr ptr)
+@ stdcall DavGetTheLockOwnerOfTheFile(wstr wstr ptr)
+@ stdcall DavInvalidateCache(wstr)
 @ stdcall DavRegisterAuthCallback(ptr long)
+@ stdcall DavSetCookieW(wstr wstr wstr)
 @ stdcall DavUnregisterAuthCallback(long)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllMain(long long ptr)
-@ stub NPAddConnection3
-@ stub NPAddConnection
-@ stub NPCancelConnection
-@ stub NPCloseEnum
-@ stub NPEnumResource
-@ stub NPFormatNetworkName
-@ stub NPGetCaps
-@ stub NPGetConnection
-@ stub NPGetResourceInformation
-@ stub NPGetResourceParent
-@ stub NPGetUniversalName
-@ stub NPGetUser
-@ stub NPOpenEnum
+@ stdcall NPAddConnection3(ptr ptr wstr wstr long)
+@ stdcall NPAddConnection(ptr wstr wstr)
+@ stdcall NPCancelConnection(wstr long)
+@ stdcall NPCloseEnum(ptr)
+@ stdcall NPEnumResource(ptr ptr ptr ptr)
+@ stdcall NPFormatNetworkName(wstr wstr ptr long long)
+@ stdcall NPGetCaps(long)
+@ stdcall NPGetConnection(wstr wstr ptr)
+@ stdcall NPGetResourceInformation(ptr ptr ptr ptr)
+@ stdcall NPGetResourceParent(ptr ptr ptr)
+@ stdcall NPGetUniversalName(wstr long ptr ptr)
+@ stdcall NPGetUser(wstr wstr ptr)
+@ stdcall NPOpenEnum(long long long ptr ptr)

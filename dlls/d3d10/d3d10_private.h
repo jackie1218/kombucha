@@ -323,4 +323,8 @@ HRESULT WINAPI D3DCompileFromMemory(const void *data, SIZE_T data_size, const ch
 HRESULT WINAPI D3DDisassembleCode(const void *data, SIZE_T data_size,
         UINT flags, const char *comments, ID3DBlob **disassembly);
 
+HRESULT WINAPI D3DPreprocessFromMemory(const void *data, SIZE_T data_size, const char *filename,
+        const D3D_SHADER_MACRO *defines, ID3DInclude *include, ID3DBlob **shader_text,
+        ID3DBlob **error_messages);
+
 #endif /* __WINE_D3D10_PRIVATE_H */

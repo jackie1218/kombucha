@@ -97,3 +97,136 @@ HRESULT WINAPI PTOpenProviderEx(const WCHAR *printer, DWORD max_version, DWORD p
 
     return S_OK;
 }
+
+HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void **out)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_guid(clsid), debugstr_guid(iid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+HRESULT WINAPI PTGetPrintDeviceCapabilities(HPTPROVIDER provider, IStream *ticket,
+        IStream *capabilities, BSTR *error_msg)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", provider, ticket, capabilities, error_msg);
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI PTGetPrintDeviceResources(HPTPROVIDER provider, LPCWSTR locale_name,
+        IStream *ticket, IStream *resources, BSTR *error_msg)
+{
+    FIXME("(%p, %s, %p, %p, %p): stub\n", provider, debugstr_w(locale_name), ticket, resources, error_msg);
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ConvertDevModeToPrintTicketThunk(HPTPROVIDER provider, BYTE *devmode, ULONG size,
+        void *scope, IStream *ticket)
+{
+    FIXME("(%p, %p, %lu, %p, %p): stub\n", provider, devmode, size, scope, ticket);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ConvertPrintTicketToDevModeThunk(HPTPROVIDER provider, IStream *ticket,
+        DWORD base_type, DWORD scope, ULONG *devmode_size, BYTE **devmode, BSTR *error_msg)
+{
+    FIXME("(%p, %p, %lu, %lu, %p, %p, %p): stub\n", provider, ticket, base_type, scope,
+            devmode_size, devmode, error_msg);
+    if (devmode_size) *devmode_size = 0;
+    if (devmode) *devmode = NULL;
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetDeviceDefaultPrintTicketThunk(HPTPROVIDER provider, ULONG *size, BYTE **ticket)
+{
+    FIXME("(%p, %p, %p): stub\n", provider, size, ticket);
+    if (size) *size = 0;
+    if (ticket) *ticket = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetDeviceNamespacesThunk(HPTPROVIDER provider, ULONG *size, BSTR *namespaces)
+{
+    FIXME("(%p, %p, %p): stub\n", provider, size, namespaces);
+    if (size) *size = 0;
+    if (namespaces) *namespaces = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetPrintCapabilitiesThunk(HPTPROVIDER provider, IStream *ticket,
+        IStream *capabilities, BSTR *error_msg, void *reserved)
+{
+    FIXME("(%p, %p, %p, %p, %p): stub\n", provider, ticket, capabilities, error_msg, reserved);
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetPrintDeviceCapabilitiesThunk(HPTPROVIDER provider, IStream *ticket,
+        IStream *capabilities, BSTR *error_msg, void *reserved)
+{
+    FIXME("(%p, %p, %p, %p, %p): stub\n", provider, ticket, capabilities, error_msg, reserved);
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetPrintDeviceCapabilitiesThunk2(HPTPROVIDER provider, BYTE *ticket, ULONG ticket_size,
+        BYTE **caps, ULONG *caps_size, BSTR *error_msg)
+{
+    FIXME("(%p, %p, %lu, %p, %p, %p): stub\n", provider, ticket, ticket_size, caps, caps_size, error_msg);
+    if (caps) *caps = NULL;
+    if (caps_size) *caps_size = 0;
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetPrintDeviceResourcesThunk(HPTPROVIDER provider, LPCWSTR locale_name,
+        IStream *ticket, IStream *resources, BSTR *error_msg, void *reserved)
+{
+    FIXME("(%p, %s, %p, %p, %p, %p): stub\n", provider, debugstr_w(locale_name),
+            ticket, resources, error_msg, reserved);
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetPrintDeviceResourcesThunk2(HPTPROVIDER provider, LPCWSTR locale_name,
+        BYTE *ticket, ULONG ticket_size, BYTE **resources, ULONG *resources_size, BSTR *error_msg)
+{
+    FIXME("(%p, %s, %p, %lu, %p, %p, %p): stub\n", provider, debugstr_w(locale_name),
+            ticket, ticket_size, resources, resources_size, error_msg);
+    if (resources) *resources = NULL;
+    if (resources_size) *resources_size = 0;
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+DWORD WINAPI GetSchemaVersionThunk(LPCWSTR printer_name)
+{
+    DWORD version = 1;
+    TRACE("(%s)\n", debugstr_w(printer_name));
+    PTQuerySchemaVersionSupport(printer_name, &version);
+    return version;
+}
+
+HRESULT WINAPI MergeAndValidatePrintTicketThunk(HPTPROVIDER provider, IStream *base_ticket,
+        IStream *delta_ticket, DWORD scope, IStream *result_ticket, BSTR *error_msg, void *reserved)
+{
+    FIXME("(%p, %p, %p, %lu, %p, %p, %p): stub\n", provider, base_ticket, delta_ticket,
+            scope, result_ticket, error_msg, reserved);
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI MergeAndValidatePrintTicketThunk2(HPTPROVIDER provider, BYTE *base_ticket,
+        ULONG base_size, BYTE *delta_ticket, ULONG delta_size, DWORD scope,
+        BYTE **result_ticket, ULONG *result_size, BSTR *error_msg)
+{
+    FIXME("(%p, %p, %lu, %p, %lu, %lu, %p, %p, %p): stub\n", provider, base_ticket, base_size,
+            delta_ticket, delta_size, scope, result_ticket, result_size, error_msg);
+    if (result_ticket) *result_ticket = NULL;
+    if (result_size) *result_size = 0;
+    if (error_msg) *error_msg = NULL;
+    return E_NOTIMPL;
+}

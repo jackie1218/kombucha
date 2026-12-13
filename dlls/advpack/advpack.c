@@ -462,19 +462,19 @@ HRESULT do_ocx_reg(HMODULE hocx, BOOL do_reg, const WCHAR *flags, const WCHAR *p
  *    'N' Only call DllInstall.
  *   param - Command line passed to DllInstall.
  */
-HRESULT WINAPI RegisterOCX(HWND hWnd, HINSTANCE hInst, LPCSTR cmdline, INT show)
+HRESULT WINAPI RegisterOCXW(HWND hWnd, HINSTANCE hInst, LPCWSTR cmdline, INT show)
 {
     LPWSTR ocx_filename, str_flags, param;
     LPWSTR cmdline_copy, cmdline_ptr;
-    UNICODE_STRING cmdlineW;
     HRESULT hr = E_FAIL;
     HMODULE hm = NULL;
 
-    TRACE("(%s)\n", debugstr_a(cmdline));
+    TRACE("(%s)\n", debugstr_w(cmdline));
 
-    RtlCreateUnicodeStringFromAsciiz(&cmdlineW, cmdline);
+    if (!cmdline) return E_INVALIDARG;
 
-    cmdline_copy = wcsdup(cmdlineW.Buffer);
+    cmdline_copy = wcsdup(cmdline);
+    if (!cmdline_copy) return E_OUTOFMEMORY;
     cmdline_ptr = cmdline_copy;
 
     ocx_filename = get_parameter(&cmdline_ptr, ',', TRUE);
@@ -493,8 +493,20 @@ HRESULT WINAPI RegisterOCX(HWND hWnd, HINSTANCE hInst, LPCSTR cmdline, INT show)
 done:
     FreeLibrary(hm);
     free(cmdline_copy);
-    RtlFreeUnicodeString(&cmdlineW);
 
+    return hr;
+}
+
+HRESULT WINAPI RegisterOCX(HWND hWnd, HINSTANCE hInst, LPCSTR cmdline, INT show)
+{
+    UNICODE_STRING cmdlineW;
+    HRESULT hr;
+
+    TRACE("(%s)\n", debugstr_a(cmdline));
+
+    RtlCreateUnicodeStringFromAsciiz(&cmdlineW, cmdline);
+    hr = RegisterOCXW(hWnd, hInst, cmdlineW.Buffer, show);
+    RtlFreeUnicodeString(&cmdlineW);
     return hr;
 }
 

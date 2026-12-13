@@ -194,11 +194,11 @@
 # NotifyCallbackData
 # WOW32DriverCallback
 # WOW32ResolveMultiMediaHandle
-# WOWAppExit
+@ stdcall WOWAppExit(long)
 # WinmmLogoff
 # WinmmLogon
 # mid32Message
-# mmDrvInstall
+@ stdcall mmDrvInstall(ptr wstr ptr long)
 # aux32Message
 # joy32Message
 # mci32Message

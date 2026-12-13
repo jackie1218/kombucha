@@ -1751,3 +1751,20 @@ DWORD    WINAPI mmGetCurrentTask(VOID)
 {
     return GetCurrentThreadId();
 }
+
+/******************************************************************
+ *		WOWAppExit (WINMM.@)
+ */
+void WINAPI WOWAppExit(HANDLE task)
+{
+    FIXME("(%p): stub\n", task);
+}
+
+/******************************************************************
+ *		mmDrvInstall (WINMM.@)
+ */
+UINT WINAPI mmDrvInstall(HDRVR hdrvr, LPCWSTR drv_name, void *msg_proc, UINT flags)
+{
+    FIXME("(%p, %s, %p, %#x): stub\n", hdrvr, debugstr_w(drv_name), msg_proc, flags);
+    return MMSYSERR_NOTSUPPORTED;
+}
