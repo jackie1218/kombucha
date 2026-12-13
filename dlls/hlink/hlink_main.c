@@ -562,3 +562,100 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID iid, LPVOID *ppv)
 
     return IClassFactory_QueryInterface(pcf, iid, ppv);
 }
+
+HRESULT WINAPI HlinkOnRenameDocument(DWORD reserved, IHlinkBrowseContext *hlbc,
+        IMoniker *mk_old, IMoniker *mk_new)
+{
+    FIXME("(%#lx, %p, %p, %p): stub\n", reserved, hlbc, mk_old, mk_new);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkResolveStringForData(LPCWSTR reference, DWORD reserved, LPBC pbc,
+        ULONG fmtetc_count, FORMATETC *fmtetc, IBindStatusCallback *bsc, IMoniker *mk_base)
+{
+    FIXME("(%s, %#lx, %p, %lu, %p, %p, %p): stub\n", debugstr_w(reference),
+            reserved, pbc, fmtetc_count, fmtetc, bsc, mk_base);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI OleSaveToStreamEx(IUnknown *unk, IStream *stm, BOOL clear_dirty)
+{
+    FIXME("(%p, %p, %d): stub\n", unk, stm, clear_dirty);
+    if (!unk || !stm) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkSetSpecialReference(ULONG reference, LPCWSTR value)
+{
+    FIXME("(%lu, %s): stub\n", reference, debugstr_w(value));
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkCreateShortcut(DWORD flags, IHlink *hlink, LPCWSTR dir,
+        LPCWSTR fname, LPWSTR *out_fname, DWORD reserved)
+{
+    FIXME("(%#lx, %p, %s, %s, %p, %#lx): stub\n", flags, hlink, debugstr_w(dir),
+            debugstr_w(fname), out_fname, reserved);
+    if (out_fname) *out_fname = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkResolveShortcut(LPCWSTR shortcut_name, IHlinkSite *site,
+        DWORD site_data, IUnknown *outer, REFIID iid, void **out)
+{
+    FIXME("(%s, %p, %#lx, %p, %s, %p): stub\n", debugstr_w(shortcut_name),
+            site, site_data, outer, debugstr_guid(iid), out);
+    if (!out) return E_INVALIDARG;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkResolveShortcutToString(LPCWSTR shortcut_name, LPWSTR *target, LPWSTR *location)
+{
+    FIXME("(%s, %p, %p): stub\n", debugstr_w(shortcut_name), target, location);
+    if (target) *target = NULL;
+    if (location) *location = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkCreateShortcutFromString(DWORD flags, LPCWSTR target, LPCWSTR location,
+        LPCWSTR dir, LPCWSTR fname, LPWSTR *out_fname, DWORD reserved)
+{
+    FIXME("(%#lx, %s, %s, %s, %s, %p, %#lx): stub\n", flags, debugstr_w(target),
+            debugstr_w(location), debugstr_w(dir), debugstr_w(fname), out_fname, reserved);
+    if (out_fname) *out_fname = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkGetValueFromParams(LPCWSTR params, LPCWSTR name, LPWSTR *value)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_w(params), debugstr_w(name), value);
+    if (!value) return E_INVALIDARG;
+    *value = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkCreateShortcutFromMoniker(DWORD flags, IMoniker *target, LPCWSTR location,
+        LPCWSTR dir, LPCWSTR fname, LPWSTR *out_fname, DWORD reserved)
+{
+    FIXME("(%#lx, %p, %s, %s, %s, %p, %#lx): stub\n", flags, target, debugstr_w(location),
+            debugstr_w(dir), debugstr_w(fname), out_fname, reserved);
+    if (out_fname) *out_fname = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkResolveShortcutToMoniker(LPCWSTR shortcut_name, IMoniker **target, LPWSTR *location)
+{
+    FIXME("(%s, %p, %p): stub\n", debugstr_w(shortcut_name), target, location);
+    if (target) *target = NULL;
+    if (location) *location = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI HlinkPreprocessMoniker(LPBC pbc, IMoniker *mk_in, IMoniker **mk_out)
+{
+    FIXME("(%p, %p, %p): stub\n", pbc, mk_in, mk_out);
+    if (!mk_out) return E_INVALIDARG;
+    *mk_out = NULL;
+    return E_NOTIMPL;
+}

@@ -1384,3 +1384,55 @@ BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
     }
     return TRUE;
 }
+
+NTSTATUS NTAPI SpInitialize(ULONG_PTR package_id, SECPKG_PARAMETERS *params,
+        LSA_SECPKG_FUNCTION_TABLE *function_table)
+{
+    return kerberos_SpInitialize(package_id, params, function_table);
+}
+
+NTSTATUS NTAPI SpInstanceInit(ULONG version, SECPKG_DLL_FUNCTIONS *dll_function_table,
+        void **user_functions)
+{
+    return kerberos_SpInstanceInit(version, dll_function_table, user_functions);
+}
+
+NTSTATUS NTAPI KerbDomainChangeCallback(void *param)
+{
+    FIXME("(%p): stub\n", param);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS NTAPI KerbCreateTokenFromTicketForKdc(void *p1, void *p2, void *p3, void *p4,
+        void *p5, void *p6, void *p7, void *p8, void *p9, void *p10, void *p11, void *p12,
+        void *p13, void *p14, void *p15, void *p16)
+{
+    FIXME("(%p, %p, %p, %p): stub\n", p1, p2, p3, p4);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+BOOLEAN NTAPI KerbIsInitialized(void)
+{
+    TRACE("()\n");
+    return TRUE;
+}
+
+NTSTATUS NTAPI KerbKdcCallBack(void *param)
+{
+    FIXME("(%p): stub\n", param);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS NTAPI KerbMakeKdcCall(void *realm, void *account, void *p3, void *p4, void *req,
+        ULONG flags, ULONG timeout, void *reply, void *p9)
+{
+    FIXME("(%p, %p, %p, %p, %p, %#lx, %lu, %p, %p): stub\n",
+            realm, account, p3, p4, req, flags, timeout, reply, p9);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS NTAPI Kerberos(void)
+{
+    FIXME("(): stub\n");
+    return STATUS_NOT_IMPLEMENTED;
+}

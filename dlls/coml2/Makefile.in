@@ -4,6 +4,7 @@ IMPORTLIB = coml2
 IMPORTS   = uuid
 
 SOURCES = \
+	coml2_extra.c \
 	memlockbytes.c \
 	stg_prop.c \
 	storage32.c

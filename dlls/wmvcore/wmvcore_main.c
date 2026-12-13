@@ -236,3 +236,58 @@ HRESULT WINAPI WMCreateProfileManager(IWMProfileManager **ret)
     *ret = (IWMProfileManager *)&profile_mgr->IWMProfileManager2_iface;
     return S_OK;
 }
+
+HRESULT WINAPI WMCreateLicenseRevocationAgentPrivate(void **agent)
+{
+    FIXME("(%p): stub\n", agent);
+    if (!agent) return E_POINTER;
+    *agent = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WMIsAvailableOffline(LPCWSTR url, LPCWSTR language, BOOL *is_available)
+{
+    FIXME("(%s, %s, %p): stub\n", debugstr_w(url), debugstr_w(language), is_available);
+    if (!is_available) return E_INVALIDARG;
+    *is_available = FALSE;
+    return S_OK;
+}
+
+HRESULT WINAPI WMValidateData(BYTE *data, DWORD *data_size)
+{
+    FIXME("(%p, %p): stub\n", data, data_size);
+    if (!data_size) return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WMCreateIndexer(void **indexer)
+{
+    FIXME("(%p): stub\n", indexer);
+    if (!indexer) return E_POINTER;
+    *indexer = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WMCreateWriterFileSink(void **sink)
+{
+    FIXME("(%p): stub\n", sink);
+    if (!sink) return E_POINTER;
+    *sink = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WMCreateWriterNetworkSink(void **sink)
+{
+    FIXME("(%p): stub\n", sink);
+    if (!sink) return E_POINTER;
+    *sink = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI WMCreateWriterPushSink(void **sink)
+{
+    FIXME("(%p): stub\n", sink);
+    if (!sink) return E_POINTER;
+    *sink = NULL;
+    return E_NOTIMPL;
+}
