@@ -32,6 +32,7 @@ SOURCES = \
 	math.c \
 	memutils.c \
 	misc.c \
+	mui_ext.c \
 	path.c \
 	printf.c \
 	process.c \
@@ -41,6 +42,7 @@ SOURCES = \
 	resource.c \
 	rtl.c \
 	rtlbitmap.c \
+	rtlext.c \
 	rtlstr.c \
 	rxact.c \
 	sec.c \
@@ -52,6 +54,7 @@ SOURCES = \
 	sqm.c \
 	string.c \
 	sync.c \
+	sync_ext.c \
 	thread.c \
 	threadpool.c \
 	time.c \
