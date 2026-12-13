@@ -1,0 +1,5 @@
+MODULE    = resourcepolicyclient.dll
+IMPORTLIB = resourcepolicyclient
+
+SOURCES = \
+	resourcepolicyclient.c
