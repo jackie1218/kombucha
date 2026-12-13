@@ -551,6 +551,85 @@ DWORD WINAPI RasSetAutodialEnableA(DWORD dwDialingLocation, BOOL fEnabled);
 DWORD WINAPI RasSetAutodialEnableW(DWORD dwDialingLocation, BOOL fEnabled);
 #define RasSetAutodialEnable WINELIB_NAME_AW(RasSetAutodialEnable)
 
+#ifndef RASADP_DisableConnectionQuery
+#define RASADP_DisableConnectionQuery   0
+#define RASADP_LoginSessionDisable      1
+#define RASADP_SavedAddressesLimit      2
+#define RASADP_FailedConnectionTimeout  3
+#define RASADP_ConnectionQueryTimeout   4
+#endif
+
+typedef struct tagRASCTRYINFOA {
+    DWORD dwSize;
+    DWORD dwCountryID;
+    DWORD dwNextCountryID;
+    DWORD dwCountryCode;
+    DWORD dwCountryNameOffset;
+} RASCTRYINFOA, *LPRASCTRYINFOA;
+
+typedef struct tagRASCTRYINFOW {
+    DWORD dwSize;
+    DWORD dwCountryID;
+    DWORD dwNextCountryID;
+    DWORD dwCountryCode;
+    DWORD dwCountryNameOffset;
+} RASCTRYINFOW, *LPRASCTRYINFOW;
+
+DECL_WINELIB_TYPE_AW(RASCTRYINFO)
+DECL_WINELIB_TYPE_AW(LPRASCTRYINFO)
+
+typedef struct tagRASEAPUSERIDENTITYA {
+    CHAR  szUserName[UNLEN + 1];
+    DWORD dwSizeofEapInfo;
+    BYTE  pbEapInfo[1];
+} RASEAPUSERIDENTITYA, *LPRASEAPUSERIDENTITYA;
+
+typedef struct tagRASEAPUSERIDENTITYW {
+    WCHAR szUserName[UNLEN + 1];
+    DWORD dwSizeofEapInfo;
+    BYTE  pbEapInfo[1];
+} RASEAPUSERIDENTITYW, *LPRASEAPUSERIDENTITYW;
+
+DECL_WINELIB_TYPE_AW(RASEAPUSERIDENTITY)
+DECL_WINELIB_TYPE_AW(LPRASEAPUSERIDENTITY)
+
+DWORD WINAPI RasClearConnectionStatistics(HRASCONN);
+DWORD WINAPI RasClearLinkStatistics(HRASCONN, DWORD);
+DWORD WINAPI RasGetConnectionStatistics(HRASCONN, RAS_STATS *);
+DWORD WINAPI RasGetLinkStatistics(HRASCONN, DWORD, RAS_STATS *);
+DWORD WINAPI RasGetCountryInfoA(LPRASCTRYINFOA, LPDWORD);
+DWORD WINAPI RasGetCountryInfoW(LPRASCTRYINFOW, LPDWORD);
+#define      RasGetCountryInfo WINELIB_NAME_AW(RasGetCountryInfo)
+DWORD WINAPI RasGetCredentialsA(LPCSTR, LPCSTR, LPRASCREDENTIALSA);
+DWORD WINAPI RasGetCredentialsW(LPCWSTR, LPCWSTR, LPRASCREDENTIALSW);
+#define      RasGetCredentials WINELIB_NAME_AW(RasGetCredentials)
+DWORD WINAPI RasSetCredentialsA(LPCSTR, LPCSTR, LPRASCREDENTIALSA, BOOL);
+DWORD WINAPI RasSetCredentialsW(LPCWSTR, LPCWSTR, LPRASCREDENTIALSW, BOOL);
+#define      RasSetCredentials WINELIB_NAME_AW(RasSetCredentials)
+DWORD WINAPI RasGetCustomAuthDataA(LPCSTR, LPCSTR, BYTE *, DWORD *);
+DWORD WINAPI RasGetCustomAuthDataW(LPCWSTR, LPCWSTR, BYTE *, DWORD *);
+#define      RasGetCustomAuthData WINELIB_NAME_AW(RasGetCustomAuthData)
+DWORD WINAPI RasGetEapUserDataA(HANDLE, LPCSTR, LPCSTR, BYTE *, DWORD *);
+DWORD WINAPI RasGetEapUserDataW(HANDLE, LPCWSTR, LPCWSTR, BYTE *, DWORD *);
+#define      RasGetEapUserData WINELIB_NAME_AW(RasGetEapUserData)
+DWORD WINAPI RasSetEapUserDataA(HANDLE, LPCSTR, LPCSTR, BYTE *, DWORD);
+DWORD WINAPI RasSetEapUserDataW(HANDLE, LPCWSTR, LPCWSTR, BYTE *, DWORD);
+#define      RasSetEapUserData WINELIB_NAME_AW(RasSetEapUserData)
+DWORD WINAPI RasGetEapUserIdentityA(LPCSTR, LPCSTR, DWORD, HWND, LPRASEAPUSERIDENTITYA *);
+DWORD WINAPI RasGetEapUserIdentityW(LPCWSTR, LPCWSTR, DWORD, HWND, LPRASEAPUSERIDENTITYW *);
+#define      RasGetEapUserIdentity WINELIB_NAME_AW(RasGetEapUserIdentity)
+void  WINAPI RasFreeEapUserIdentityA(LPRASEAPUSERIDENTITYA);
+void  WINAPI RasFreeEapUserIdentityW(LPRASEAPUSERIDENTITYW);
+#define      RasFreeEapUserIdentity WINELIB_NAME_AW(RasFreeEapUserIdentity)
+DWORD WINAPI RasGetSubEntryHandleA(HRASCONN, DWORD, LPHRASCONN);
+DWORD WINAPI RasGetSubEntryHandleW(HRASCONN, DWORD, LPHRASCONN);
+#define      RasGetSubEntryHandle WINELIB_NAME_AW(RasGetSubEntryHandle)
+DWORD WINAPI RasGetSubEntryPropertiesA(LPCSTR, LPCSTR, DWORD, LPRASSUBENTRYA, LPDWORD, LPBYTE, LPDWORD);
+DWORD WINAPI RasGetSubEntryPropertiesW(LPCWSTR, LPCWSTR, DWORD, LPRASSUBENTRYW, LPDWORD, LPBYTE, LPDWORD);
+#define      RasGetSubEntryProperties WINELIB_NAME_AW(RasGetSubEntryProperties)
+DWORD WINAPI RasGetProjectionInfoEx(HRASCONN, void *, LPDWORD);
+DWORD WINAPI RasUpdateConnection(HRASCONN, void *);
+
 #pragma pack(pop)
 #ifdef __cplusplus
 }

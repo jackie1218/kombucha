@@ -1,132 +1,183 @@
-@ stub CompressPhoneNumber
-@ stub MprAdminBufferFree
-@ stub MprAdminConnectionClearStats
-@ stub MprAdminConnectionEnum
-@ stub MprAdminConnectionGetInfo
-@ stub MprAdminDeregisterConnectionNotification
-@ stub MprAdminDeviceEnum
-@ stub MprAdminEstablishDomainRasServer
+@ stdcall CompressPhoneNumber(wstr ptr)
+@ stdcall MprAdminAddRoutingDomain(ptr ptr)
+@ stdcall MprAdminBufferFree(ptr)
+@ stdcall MprAdminConnectionClearStats(ptr ptr)
+@ stdcall MprAdminConnectionEnum(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminConnectionEnumEx(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminConnectionGetInfo(ptr ptr ptr ptr)
+@ stdcall MprAdminConnectionGetInfoEx(ptr ptr ptr)
+@ stdcall MprAdminConnectionRemoveQuarantine(ptr ptr ptr)
+@ stdcall MprAdminDeleteRoutingDomain(ptr ptr)
+@ stdcall MprAdminDeregisterConnectionNotification(ptr ptr)
+@ stdcall MprAdminDeviceEnum(ptr ptr ptr ptr)
+@ stdcall MprAdminEstablishDomainRasServer(ptr ptr ptr)
+@ stdcall MprAdminFreeRoutingDomainConfigEx(ptr)
 @ stdcall MprAdminGetErrorString(long ptr)
-@ stub MprAdminGetPDCServer
-@ stub MprAdminInterfaceConnect
-@ stub MprAdminInterfaceCreate
-@ stub MprAdminInterfaceDelete
-@ stub MprAdminInterfaceDeviceGetInfo
-@ stub MprAdminInterfaceDeviceSetInfo
-@ stub MprAdminInterfaceDisconnect
-@ stub MprAdminInterfaceEnum
-@ stub MprAdminInterfaceGetCredentials
-@ stub MprAdminInterfaceGetCredentialsEx
-@ stub MprAdminInterfaceGetHandle
-@ stub MprAdminInterfaceGetInfo
-@ stub MprAdminInterfaceQueryUpdateResult
-@ stub MprAdminInterfaceSetCredentials
-@ stub MprAdminInterfaceSetCredentialsEx
-@ stub MprAdminInterfaceSetInfo
-@ stub MprAdminInterfaceTransportAdd
-@ stub MprAdminInterfaceTransportGetInfo
-@ stub MprAdminInterfaceTransportRemove
-@ stub MprAdminInterfaceTransportSetInfo
-@ stub MprAdminInterfaceUpdatePhonebookInfo
-@ stub MprAdminInterfaceUpdateRoutes
-@ stub MprAdminIsDomainRasServer
+@ stdcall MprAdminGetPDCServer(ptr ptr ptr)
+@ stdcall MprAdminGetProtocolStatistics(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminGetRoutingDomainId(ptr ptr ptr)
+@ stdcall MprAdminInterfaceAddIkev2Policy(ptr ptr)
+@ stdcall MprAdminInterfaceClearStatisticsEx(ptr ptr)
+@ stdcall MprAdminInterfaceConnect(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceCreate(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceCreateEx(ptr ptr ptr)
+@ stdcall MprAdminInterfaceDelete(ptr ptr)
+@ stdcall MprAdminInterfaceDeviceGetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceDeviceSetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceDisconnect(ptr ptr)
+@ stdcall MprAdminInterfaceEnum(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceEnumEx(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetCredentials(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetCredentialsEx(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetCustomInfoEx(ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetHandle(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetInfo(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetInfoEx(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceGetStatisticsEx(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceQueryUpdateResult(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceSetCredentials(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceSetCredentialsEx(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceSetCustomInfoEx(ptr ptr ptr)
+@ stdcall MprAdminInterfaceSetInfo(ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceSetInfoEx(ptr ptr ptr)
+@ stdcall MprAdminInterfaceTransportAdd(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceTransportGetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceTransportRemove(ptr ptr ptr)
+@ stdcall MprAdminInterfaceTransportSetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminInterfaceUpdatePhonebookInfo(ptr ptr)
+@ stdcall MprAdminInterfaceUpdateRoutes(ptr ptr ptr ptr)
+@ stdcall MprAdminIsDomainRasServer(ptr ptr ptr)
+@ stdcall MprAdminIsModernStackEnabled(ptr ptr)
+@ stdcall MprAdminIsMultiTenancyEnabled(ptr ptr)
+@ stdcall MprAdminIsServiceInitialized(ptr ptr)
 @ stdcall MprAdminIsServiceRunning(wstr)
-@ stub MprAdminMIBBufferFree
-@ stub MprAdminMIBEntryCreate
-@ stub MprAdminMIBEntryDelete
-@ stub MprAdminMIBEntryGet
-@ stub MprAdminMIBEntryGetFirst
-@ stub MprAdminMIBEntryGetNext
-@ stub MprAdminMIBEntrySet
-@ stub MprAdminMIBServerConnect
-@ stub MprAdminMIBServerDisconnect
-@ stub MprAdminPortClearStats
-@ stub MprAdminPortDisconnect
-@ stub MprAdminPortEnum
-@ stub MprAdminPortGetInfo
-@ stub MprAdminPortReset
-@ stub MprAdminRegisterConnectionNotification
-@ stub MprAdminSendUserMessage
-@ stub MprAdminServerConnect
-@ stub MprAdminServerDisconnect
-@ stub MprAdminServerGetCredentials
-@ stub MprAdminServerGetInfo
-@ stub MprAdminServerSetCredentials
-@ stub MprAdminTransportCreate
-@ stub MprAdminTransportGetInfo
-@ stub MprAdminTransportSetInfo
-@ stub MprAdminUpgradeUsers
-@ stub MprAdminUserClose
-@ stub MprAdminUserGetInfo
-@ stub MprAdminUserOpen
-@ stub MprAdminUserRead
-@ stub MprAdminUserReadProfFlags
-@ stub MprAdminUserServerConnect
-@ stub MprAdminUserServerDisconnect
-@ stub MprAdminUserSetInfo
-@ stub MprAdminUserWrite
-@ stub MprAdminUserWriteProfFlags
-@ stub MprConfigBufferFree
-@ stub MprConfigGetFriendlyName
-@ stub MprConfigGetGuidName
-@ stub MprConfigInterfaceCreate
-@ stub MprConfigInterfaceDelete
-@ stub MprConfigInterfaceEnum
-@ stub MprConfigInterfaceGetHandle
-@ stub MprConfigInterfaceGetInfo
-@ stub MprConfigInterfaceSetInfo
-@ stub MprConfigInterfaceTransportAdd
-@ stub MprConfigInterfaceTransportEnum
-@ stub MprConfigInterfaceTransportGetHandle
-@ stub MprConfigInterfaceTransportGetInfo
-@ stub MprConfigInterfaceTransportRemove
-@ stub MprConfigInterfaceTransportSetInfo
-@ stub MprConfigServerBackup
+@ stdcall MprAdminMIBBufferFree(ptr)
+@ stdcall MprAdminMIBEntryCreate(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminMIBEntryDelete(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminMIBEntryGet(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminMIBEntryGetFirst(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminMIBEntryGetNext(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminMIBEntrySet(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminMIBServerConnect(wstr ptr)
+@ stdcall MprAdminMIBServerDisconnect(ptr)
+@ stdcall MprAdminMarkServerOffline(ptr ptr)
+@ stdcall MprAdminPortClearStats(ptr ptr)
+@ stdcall MprAdminPortDisconnect(ptr ptr)
+@ stdcall MprAdminPortEnum(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminPortGetInfo(ptr ptr ptr ptr)
+@ stdcall MprAdminPortReset(ptr ptr)
+@ stdcall MprAdminProtocolAction(ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminRegisterConnectionNotification(ptr ptr)
+@ stdcall MprAdminRoutingDomainConnectionEnumEx(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminRoutingDomainGetConfigEx(ptr ptr ptr ptr ptr)
+@ stdcall MprAdminRoutingDomainSetConfigEx(ptr ptr)
+@ stdcall MprAdminRoutingDomainsEnumEx(ptr ptr ptr ptr)
+@ stdcall MprAdminSendUserMessage(ptr ptr ptr)
+@ stdcall MprAdminServerConnect(wstr ptr)
+@ stdcall MprAdminServerDisconnect(ptr)
+@ stdcall MprAdminServerGetCredentials(ptr ptr ptr)
+@ stdcall MprAdminServerGetInfo(ptr long ptr)
+@ stdcall MprAdminServerGetInfoEx(ptr ptr)
+@ stdcall MprAdminServerSetCredentials(ptr ptr ptr)
+@ stdcall MprAdminServerSetInfo(ptr ptr ptr)
+@ stdcall MprAdminServerSetInfoEx(ptr ptr)
+@ stdcall MprAdminTransportCreate(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminTransportGetInfo(ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminTransportSetInfo(ptr ptr ptr ptr ptr ptr)
+@ stdcall MprAdminUpdateConnection(ptr ptr ptr)
+@ stdcall MprAdminUpgradeUsers(ptr ptr)
+@ stdcall MprAdminUserClose(ptr)
+@ stdcall MprAdminUserGetInfo(ptr ptr ptr ptr)
+@ stdcall MprAdminUserOpen(wstr wstr ptr)
+@ stdcall MprAdminUserRead(ptr ptr ptr)
+@ stdcall MprAdminUserReadProfFlags(ptr ptr)
+@ stdcall MprAdminUserServerConnect(wstr long ptr)
+@ stdcall MprAdminUserServerDisconnect(ptr)
+@ stdcall MprAdminUserSetInfo(ptr ptr ptr ptr)
+@ stdcall MprAdminUserWrite(ptr ptr ptr)
+@ stdcall MprAdminUserWriteProfFlags(ptr ptr)
+@ stdcall MprConfigAddRoutingDomain(ptr ptr)
+@ stdcall MprConfigBufferFree(ptr)
+@ stdcall MprConfigDeleteRoutingDomain(ptr ptr)
+@ stdcall MprConfigFilterGetInfo(ptr ptr ptr ptr)
+@ stdcall MprConfigFilterSetInfo(ptr ptr ptr ptr)
+@ stdcall MprConfigFreeRoutingDomainConfigEx(ptr)
+@ stdcall MprConfigGetFriendlyName(ptr wstr ptr long)
+@ stdcall MprConfigGetGuidName(ptr wstr ptr long)
+@ stdcall MprConfigGetRoutingDomainId(ptr ptr ptr)
+@ stdcall MprConfigInterfaceCreate(ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceCreateEx(ptr ptr ptr)
+@ stdcall MprConfigInterfaceDelete(ptr ptr)
+@ stdcall MprConfigInterfaceEnum(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceEnumEx(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceGetCustomInfoEx(ptr ptr ptr)
+@ stdcall MprConfigInterfaceGetHandle(ptr ptr ptr)
+@ stdcall MprConfigInterfaceGetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceGetInfoEx(ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceSetCustomInfoEx(ptr ptr ptr)
+@ stdcall MprConfigInterfaceSetInfo(ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceSetInfoEx(ptr ptr ptr)
+@ stdcall MprConfigInterfaceTransportAdd(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceTransportEnum(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceTransportGetHandle(ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceTransportGetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprConfigInterfaceTransportRemove(ptr ptr ptr)
+@ stdcall MprConfigInterfaceTransportSetInfo(ptr ptr ptr ptr ptr)
+@ stdcall MprConfigIsMultiTenancyEnabled(ptr ptr)
+@ stdcall MprConfigRoutingDomainEnumEx(ptr ptr ptr ptr)
+@ stdcall MprConfigRoutingDomainGetConfigEx(ptr ptr ptr ptr ptr)
+@ stdcall MprConfigRoutingDomainSetConfigEx(ptr ptr)
+@ stdcall MprConfigServerBackup(ptr ptr)
 @ stdcall MprConfigServerConnect(wstr ptr)
-@ stub MprConfigServerDisconnect
-@ stub MprConfigServerGetInfo
-@ stub MprConfigServerInstall
-@ stub MprConfigServerRefresh
-@ stub MprConfigServerRestore
-@ stub MprConfigTransportCreate
-@ stub MprConfigTransportDelete
-@ stub MprConfigTransportEnum
-@ stub MprConfigTransportGetHandle
-@ stub MprConfigTransportGetInfo
-@ stub MprConfigTransportSetInfo
-@ stub MprDomainQueryAccess
-@ stub MprDomainQueryRasServer
-@ stub MprDomainRegisterRasServer
-@ stub MprDomainSetAccess
-@ stub MprGetUsrParams
-@ stub MprInfoBlockAdd
-@ stub MprInfoBlockFind
-@ stub MprInfoBlockQuerySize
-@ stub MprInfoBlockRemove
-@ stub MprInfoBlockSet
-@ stub MprInfoCreate
-@ stub MprInfoDelete
-@ stub MprInfoDuplicate
-@ stub MprInfoRemoveAll
-@ stub MprPortSetUsage
-@ stub MprSetupIpInIpInterfaceFriendlyNameCreate
-@ stub MprSetupIpInIpInterfaceFriendlyNameDelete
-@ stub MprSetupIpInIpInterfaceFriendlyNameEnum
-@ stub MprSetupIpInIpInterfaceFriendlyNameFree
-@ stub RasAdminBufferFree
-@ stub RasAdminConnectionClearStats
-@ stub RasAdminConnectionEnum
-@ stub RasAdminConnectionGetInfo
-@ stub RasAdminGetErrorString
-@ stub RasAdminGetPDCServer
-@ stub RasAdminIsServiceRunning
-@ stub RasAdminPortClearStats
-@ stub RasAdminPortDisconnect
-@ stub RasAdminPortEnum
-@ stub RasAdminPortGetInfo
-@ stub RasAdminPortReset
-@ stub RasAdminServerConnect
-@ stub RasAdminServerDisconnect
-@ stub RasAdminUserGetInfo
-@ stub RasAdminUserSetInfo
-@ stub RasPrivilegeAndCallBackNumber
+@ stdcall MprConfigServerDisconnect(ptr)
+@ stdcall MprConfigServerGetInfo(ptr long ptr)
+@ stdcall MprConfigServerGetInfoEx(ptr ptr)
+@ stdcall MprConfigServerInstall(ptr ptr)
+@ stdcall MprConfigServerRefresh(ptr)
+@ stdcall MprConfigServerRestore(ptr ptr)
+@ stdcall MprConfigServerSetInfo(ptr ptr ptr)
+@ stdcall MprConfigServerSetInfoEx(ptr ptr)
+@ stdcall MprConfigTransportCreate(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigTransportDelete(ptr ptr)
+@ stdcall MprConfigTransportEnum(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigTransportGetHandle(ptr ptr ptr)
+@ stdcall MprConfigTransportGetInfo(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprConfigTransportSetInfo(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MprDomainQueryAccess(ptr ptr)
+@ stdcall MprDomainQueryRasServer(ptr ptr ptr)
+@ stdcall MprDomainRegisterRasServer(ptr ptr ptr)
+@ stdcall MprDomainSetAccess(ptr ptr)
+@ stdcall MprFreeInterfaceInfoEx(ptr ptr)
+@ stdcall MprGetUsrParams(ptr ptr ptr)
+@ stdcall MprInfoBlockAdd(ptr long long long ptr ptr)
+@ stdcall MprInfoBlockFind(ptr long ptr ptr ptr)
+@ stdcall MprInfoBlockQuerySize(ptr)
+@ stdcall MprInfoBlockRemove(ptr long ptr)
+@ stdcall MprInfoBlockSet(ptr long long long ptr ptr)
+@ stdcall MprInfoCreate(long ptr)
+@ stdcall MprInfoDelete(ptr)
+@ stdcall MprInfoDuplicate(ptr ptr)
+@ stdcall MprInfoRemoveAll(ptr ptr)
+@ stdcall MprPortSetUsage(ptr)
+@ stdcall MprSetupIpInIpInterfaceFriendlyNameCreate(ptr ptr ptr)
+@ stdcall MprSetupIpInIpInterfaceFriendlyNameDelete(ptr ptr)
+@ stdcall MprSetupIpInIpInterfaceFriendlyNameEnum(ptr ptr ptr)
+@ stdcall MprSetupIpInIpInterfaceFriendlyNameFree(ptr)
+@ stdcall MprUpgradeRouterConfigHelper(ptr)
+@ stdcall RasAdminBufferFree(ptr)
+@ stdcall RasAdminConnectionClearStats(ptr ptr)
+@ stdcall RasAdminConnectionEnum(ptr long ptr long ptr ptr ptr)
+@ stdcall RasAdminConnectionGetInfo(ptr ptr long ptr)
+@ stdcall RasAdminGetErrorString(long ptr)
+@ stdcall RasAdminGetPDCServer(wstr wstr ptr)
+@ stdcall RasAdminIsServiceRunning(wstr)
+@ stdcall RasAdminPortClearStats(ptr ptr)
+@ stdcall RasAdminPortDisconnect(ptr ptr)
+@ stdcall RasAdminPortEnum(ptr long ptr ptr long ptr ptr ptr)
+@ stdcall RasAdminPortGetInfo(ptr ptr long ptr)
+@ stdcall RasAdminPortReset(ptr ptr)
+@ stdcall RasAdminServerConnect(wstr ptr)
+@ stdcall RasAdminServerDisconnect(ptr)
+@ stdcall RasAdminUserGetInfo(wstr wstr long ptr)
+@ stdcall RasAdminUserSetInfo(wstr wstr long ptr)
+@ stdcall RasPrivilegeAndCallBackNumber(ptr ptr)
