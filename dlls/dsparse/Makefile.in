@@ -1,0 +1,6 @@
+MODULE    = dsparse.dll
+IMPORTLIB = dsparse
+IMPORTS   = ntdsapi
+
+SOURCES = \
+	main.c
