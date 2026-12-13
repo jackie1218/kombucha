@@ -1917,3 +1917,331 @@ void WINAPI DECLSPEC_HOTPATCH SetSecurityAccessMask( SECURITY_INFORMATION info, 
 
     *desired_access = mask;
 }
+
+/******************************************************************************
+ * CheckTokenCapability    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH CheckTokenCapability( HANDLE token, PSID capability_sid, PBOOL has_capability )
+{
+    TRACE( "(%p, %p, %p)\n", token, capability_sid, has_capability );
+
+    if (!capability_sid || !has_capability || !IsValidSid( capability_sid ))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return CheckTokenMembership( token, capability_sid, has_capability );
+}
+
+/******************************************************************************
+ * CheckTokenMembershipEx    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH CheckTokenMembershipEx( HANDLE token, PSID sid, DWORD flags, PBOOL is_member )
+{
+    TRACE( "(%p, %p, 0x%08lx, %p)\n", token, sid, flags, is_member );
+
+    if (!sid || !is_member || (flags & ~1)) /* CTMF_INCLUDE_APPCONTAINER */
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return CheckTokenMembership( token, sid, is_member );
+}
+
+/******************************************************************************
+ * AddResourceAttributeAce    (kernelbase.@)
+ */
+BOOL WINAPI AddResourceAttributeAce( PACL acl, DWORD ace_revision, DWORD ace_flags, DWORD access_mask,
+                                     PSID sid, void *attribute_info, PDWORD return_length )
+{
+    TRACE( "(%p, %lu, 0x%08lx, 0x%08lx, %p, %p, %p)\n",
+           acl, ace_revision, ace_flags, access_mask, sid, attribute_info, return_length );
+
+    if (!acl || !sid || !IsValidSid( sid ))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (return_length) *return_length = 0;
+    return TRUE;
+}
+
+/******************************************************************************
+ * AddScopedPolicyIDAce    (kernelbase.@)
+ */
+BOOL WINAPI AddScopedPolicyIDAce( PACL acl, DWORD ace_revision, DWORD ace_flags, DWORD access_mask, PSID sid )
+{
+    TRACE( "(%p, %lu, 0x%08lx, 0x%08lx, %p)\n", acl, ace_revision, ace_flags, access_mask, sid );
+
+    if (!acl || !sid || !IsValidSid( sid ))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return AddAccessAllowedAceEx( acl, ace_revision, ace_flags, access_mask, sid );
+}
+
+/******************************************************************************
+ * GetAppContainerAce    (kernelbase.@)
+ */
+BOOL WINAPI GetAppContainerAce( PACL acl, DWORD start_index, PVOID *app_container_ace, DWORD *ace_index )
+{
+    TRACE( "(%p, %lu, %p, %p)\n", acl, start_index, app_container_ace, ace_index );
+
+    if (!acl || !app_container_ace)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *app_container_ace = NULL;
+    if (ace_index) *ace_index = 0;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+/******************************************************************************
+ * GetAppContainerNamedObjectPath    (kernelbase.@)
+ */
+BOOL WINAPI GetAppContainerNamedObjectPath( HANDLE token, PSID app_container_sid, ULONG path_len,
+                                            LPWSTR path, PULONG ret_len )
+{
+    TRACE( "(%p, %p, %lu, %p, %p)\n", token, app_container_sid, path_len, path, ret_len );
+
+    if (!ret_len)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *ret_len = 0;
+    if (path && path_len) path[0] = 0;
+    return TRUE;
+}
+
+/******************************************************************************
+ * GetCachedSigningLevel    (kernelbase.@)
+ */
+BOOL WINAPI GetCachedSigningLevel( HANDLE file, PULONG flags, PULONG signing_level, PUCHAR thumbprint,
+                                   PULONG thumbprint_size, PULONG thumbprint_algo )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p)\n",
+           file, flags, signing_level, thumbprint, thumbprint_size, thumbprint_algo );
+
+    if (!file || file == INVALID_HANDLE_VALUE)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    if (flags) *flags = 0;
+    if (signing_level) *signing_level = 0;
+    if (thumbprint_size) *thumbprint_size = 0;
+    if (thumbprint_algo) *thumbprint_algo = 0;
+    return TRUE;
+}
+
+/******************************************************************************
+ * CreatePrivateNamespaceW    (kernelbase.@)
+ */
+HANDLE WINAPI CreatePrivateNamespaceW( LPSECURITY_ATTRIBUTES sa, LPVOID boundary, LPCWSTR alias_prefix )
+{
+    TRACE( "(%p, %p, %s)\n", sa, boundary, debugstr_w(alias_prefix) );
+
+    if (!boundary || !alias_prefix || !*alias_prefix)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+    return CreateEventW( sa, TRUE, FALSE, NULL );
+}
+
+/******************************************************************************
+ * OpenPrivateNamespaceW    (kernelbase.@)
+ */
+HANDLE WINAPI OpenPrivateNamespaceW( LPVOID boundary, LPCWSTR alias_prefix )
+{
+    TRACE( "(%p, %s)\n", boundary, debugstr_w(alias_prefix) );
+
+    if (!boundary || !alias_prefix || !*alias_prefix)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+    SetLastError( ERROR_PATH_NOT_FOUND );
+    return NULL;
+}
+
+/******************************************************************************
+ * ClosePrivateNamespace    (kernelbase.@)
+ */
+BOOLEAN WINAPI ClosePrivateNamespace( HANDLE handle, ULONG flags )
+{
+    TRACE( "(%p, 0x%08lx)\n", handle, flags );
+    if (!handle)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return CloseHandle( handle ) ? TRUE : FALSE;
+}
+
+/******************************************************************************
+ * AddSIDToBoundaryDescriptor    (kernelbase.@)
+ */
+BOOL WINAPI AddSIDToBoundaryDescriptor( HANDLE *descriptor, PSID required_sid )
+{
+    TRACE( "(%p, %p)\n", descriptor, required_sid );
+
+    if (!descriptor || !*descriptor || !required_sid || !IsValidSid( required_sid ))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ * DeleteBoundaryDescriptor    (kernelbase.@)
+ */
+void WINAPI DeleteBoundaryDescriptor( HANDLE descriptor )
+{
+    TRACE( "(%p)\n", descriptor );
+    if (descriptor) RtlFreeHeap( GetProcessHeap(), 0, descriptor );
+}
+
+/******************************************************************************
+ * AppContainerFreeMemory    (kernelbase.@)
+ */
+void WINAPI AppContainerFreeMemory( void *ptr )
+{
+    if (ptr) RtlFreeHeap( GetProcessHeap(), 0, ptr );
+}
+
+/******************************************************************************
+ * AppContainerDeriveSidFromMoniker    (kernelbase.@)
+ */
+HRESULT WINAPI AppContainerDeriveSidFromMoniker( LPCWSTR moniker, PSID *sid_out )
+{
+    SID_IDENTIFIER_AUTHORITY auth = { SECURITY_APP_PACKAGE_AUTHORITY };
+    DWORD hash[7] = { 0 };
+    const WCHAR *p;
+    DWORD h = 0x811c9dc5;
+    int i;
+    PSID sid;
+
+    TRACE( "(%s, %p)\n", debugstr_w(moniker), sid_out );
+
+    if (!moniker || !*moniker || !sid_out) return E_INVALIDARG;
+    *sid_out = NULL;
+
+    for (p = moniker; *p; p++)
+    {
+        WCHAR ch = RtlDowncaseUnicodeChar( *p );
+        h ^= ch;
+        h *= 0x01000193;
+    }
+    for (i = 0; i < 7; i++)
+    {
+        h ^= (DWORD)(i + 1) * 0x9e3779b9;
+        h = (h << 13) | (h >> 19);
+        hash[i] = h;
+    }
+
+    sid = RtlAllocateHeap( GetProcessHeap(), 0, RtlLengthRequiredSid( 8 ) );
+    if (!sid) return E_OUTOFMEMORY;
+    RtlInitializeSid( sid, &auth, 8 );
+    *RtlSubAuthoritySid( sid, 0 ) = SECURITY_APP_PACKAGE_BASE_RID;
+    for (i = 0; i < 7; i++)
+        *RtlSubAuthoritySid( sid, i + 1 ) = hash[i];
+    *sid_out = sid;
+    return S_OK;
+}
+
+/******************************************************************************
+ * AppContainerLookupMoniker    (kernelbase.@)
+ */
+HRESULT WINAPI AppContainerLookupMoniker( PSID sid, LPWSTR *moniker_out )
+{
+    TRACE( "(%p, %p)\n", sid, moniker_out );
+    if (!sid || !moniker_out) return E_INVALIDARG;
+    *moniker_out = NULL;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+/******************************************************************************
+ * AppContainerLookupDisplayNameMrtReference    (kernelbase.@)
+ */
+HRESULT WINAPI AppContainerLookupDisplayNameMrtReference( PSID sid, LPWSTR *display_name )
+{
+    TRACE( "(%p, %p)\n", sid, display_name );
+    if (!sid || !display_name) return E_INVALIDARG;
+    *display_name = NULL;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+/******************************************************************************
+ * AppContainerRegisterSid    (kernelbase.@)
+ */
+HRESULT WINAPI AppContainerRegisterSid( PSID sid, LPCWSTR moniker, LPCWSTR display_name )
+{
+    TRACE( "(%p, %s, %s)\n", sid, debugstr_w(moniker), debugstr_w(display_name) );
+    if (!sid || !moniker) return E_INVALIDARG;
+    return S_OK;
+}
+
+/******************************************************************************
+ * AppContainerUnregisterSid    (kernelbase.@)
+ */
+HRESULT WINAPI AppContainerUnregisterSid( PSID sid )
+{
+    TRACE( "(%p)\n", sid );
+    if (!sid) return E_INVALIDARG;
+    return S_OK;
+}
+
+/******************************************************************************
+ * CreateAppContainerToken    (kernelbase.@)
+ */
+BOOL WINAPI CreateAppContainerToken( HANDLE token, void *caps, PHANDLE new_token )
+{
+    TRACE( "(%p, %p, %p)\n", token, caps, new_token );
+
+    if (!new_token)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return DuplicateTokenEx( token ? token : GetCurrentProcessToken(), MAXIMUM_ALLOWED,
+                             NULL, SecurityImpersonation, TokenPrimary, new_token );
+}
+
+/******************************************************************************
+ * QueryProtectedPolicy    (kernelbase.@)
+ */
+BOOL WINAPI QueryProtectedPolicy( const GUID *policy_guid, PULONG_PTR policy_value )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(policy_guid), policy_value );
+
+    if (!policy_guid || !policy_value)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *policy_value = 0;
+    SetLastError( ERROR_NOT_FOUND );
+    return FALSE;
+}
+
+/******************************************************************************
+ * SetProtectedPolicy    (kernelbase.@)
+ */
+BOOL WINAPI SetProtectedPolicy( const GUID *policy_guid, ULONG_PTR policy_value, PULONG_PTR old_value )
+{
+    TRACE( "(%s, %Ix, %p)\n", debugstr_guid(policy_guid), policy_value, old_value );
+
+    if (!policy_guid)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (old_value) *old_value = 0;
+    return TRUE;
+}

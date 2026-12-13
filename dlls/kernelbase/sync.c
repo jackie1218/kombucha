@@ -1894,3 +1894,260 @@ BOOL WINAPI EnterSynchronizationBarrier( SYNCHRONIZATION_BARRIER *barrier, DWORD
 
     return RtlBarrier( barrier, flags & SYNCHRONIZATION_BARRIER_FLAGS_NO_DELETE ? 0 : 0x10000 );
 }
+
+/***********************************************************************
+ *           DeleteTimerQueue  (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH DeleteTimerQueue( HANDLE queue )
+{
+    return DeleteTimerQueueEx( queue, NULL );
+}
+
+/***********************************************************************
+ *           LocalFileTimeToLocalSystemTime  (kernelbase.@)
+ */
+BOOL WINAPI LocalFileTimeToLocalSystemTime( const TIME_ZONE_INFORMATION *tz, const FILETIME *ft,
+                                            SYSTEMTIME *st )
+{
+    TRACE( "(%p, %p, %p)\n", tz, ft, st );
+    if (!ft || !st)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return FileTimeToSystemTime( ft, st );
+}
+
+/***********************************************************************
+ *           LocalSystemTimeToLocalFileTime  (kernelbase.@)
+ */
+BOOL WINAPI LocalSystemTimeToLocalFileTime( const TIME_ZONE_INFORMATION *tz, const SYSTEMTIME *st,
+                                            FILETIME *ft )
+{
+    TRACE( "(%p, %p, %p)\n", tz, st, ft );
+    if (!st || !ft)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return SystemTimeToFileTime( st, ft );
+}
+
+/***********************************************************************
+ *           SetDynamicTimeZoneInformation  (kernelbase.@)
+ */
+BOOL WINAPI SetDynamicTimeZoneInformation( const DYNAMIC_TIME_ZONE_INFORMATION *tz )
+{
+    TIME_ZONE_INFORMATION tzi;
+
+    TRACE( "(%p)\n", tz );
+
+    if (!tz)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    memset( &tzi, 0, sizeof(tzi) );
+    tzi.Bias = tz->Bias;
+    memcpy( tzi.StandardName, tz->StandardName, sizeof(tzi.StandardName) );
+    tzi.StandardDate = tz->StandardDate;
+    tzi.StandardBias = tz->StandardBias;
+    memcpy( tzi.DaylightName, tz->DaylightName, sizeof(tzi.DaylightName) );
+    tzi.DaylightDate = tz->DaylightDate;
+    tzi.DaylightBias = tz->DaylightBias;
+    return SetTimeZoneInformation( &tzi );
+}
+
+/***********************************************************************
+ *           SetClientTimeZoneInformation  (kernelbase.@)
+ */
+BOOL WINAPI SetClientTimeZoneInformation( const TIME_ZONE_INFORMATION *tz )
+{
+    return SetTimeZoneInformation( tz );
+}
+
+/***********************************************************************
+ *           SetClientDynamicTimeZoneInformation  (kernelbase.@)
+ */
+BOOL WINAPI SetClientDynamicTimeZoneInformation( const DYNAMIC_TIME_ZONE_INFORMATION *tz )
+{
+    return SetDynamicTimeZoneInformation( tz );
+}
+
+/***********************************************************************
+ *           GetSystemTimeAdjustmentPrecise  (kernelbase.@)
+ */
+BOOL WINAPI GetSystemTimeAdjustmentPrecise( PDWORD64 time_adj, PDWORD64 time_inc, PBOOL disabled )
+{
+    DWORD adj = 0, inc = 0;
+
+    TRACE( "(%p, %p, %p)\n", time_adj, time_inc, disabled );
+
+    if (!time_adj || !time_inc || !disabled)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!GetSystemTimeAdjustment( &adj, &inc, disabled )) return FALSE;
+    *time_adj = adj;
+    *time_inc = inc;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           SetSystemTimeAdjustmentPrecise  (kernelbase.@)
+ */
+BOOL WINAPI SetSystemTimeAdjustmentPrecise( DWORD64 time_adj, BOOL disabled )
+{
+    TRACE( "(%I64u, %d)\n", time_adj, disabled );
+    return SetSystemTimeAdjustment( (DWORD)time_adj, disabled );
+}
+
+/***********************************************************************
+ *           GetSystemLeapSecondInformation  (kernelbase.@)
+ */
+BOOL WINAPI GetSystemLeapSecondInformation( PBOOL enabled, PDWORD flags )
+{
+    TRACE( "(%p, %p)\n", enabled, flags );
+    if (!enabled || !flags)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *enabled = FALSE;
+    *flags = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           QueryAuxiliaryCounterFrequency  (kernelbase.@)
+ */
+HRESULT WINAPI QueryAuxiliaryCounterFrequency( PULONGLONG freq )
+{
+    TRACE( "(%p)\n", freq );
+    if (!freq) return E_INVALIDARG;
+    *freq = 0;
+    return HRESULT_FROM_WIN32( ERROR_NOT_SUPPORTED );
+}
+
+static const char *const rfc_days[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+static const char *const rfc_months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+/***********************************************************************
+ *           InternetTimeFromSystemTimeA  (kernelbase.@)
+ */
+BOOL WINAPI InternetTimeFromSystemTimeA( const SYSTEMTIME *st, DWORD format, LPSTR str, DWORD size )
+{
+    char buf[64];
+    int len;
+
+    TRACE( "(%p, %lu, %p, %lu)\n", st, format, str, size );
+
+    if (!st || !str || format != 0 /* INTERNET_RFC1123_FORMAT */ ||
+        st->wDayOfWeek > 6 || st->wMonth < 1 || st->wMonth > 12)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    len = sprintf( buf, "%s, %02u %s %04u %02u:%02u:%02u GMT",
+                   rfc_days[st->wDayOfWeek], st->wDay, rfc_months[st->wMonth - 1],
+                   st->wYear, st->wHour, st->wMinute, st->wSecond );
+    if ((DWORD)(len + 1) > size)
+    {
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    memcpy( str, buf, len + 1 );
+    return TRUE;
+}
+
+/***********************************************************************
+ *           InternetTimeFromSystemTimeW  (kernelbase.@)
+ */
+BOOL WINAPI InternetTimeFromSystemTimeW( const SYSTEMTIME *st, DWORD format, LPWSTR str, DWORD size )
+{
+    char buf[64];
+    int i;
+
+    TRACE( "(%p, %lu, %p, %lu)\n", st, format, str, size );
+
+    if (!str || size < 30 * sizeof(WCHAR))
+    {
+        SetLastError( !str ? ERROR_INVALID_PARAMETER : ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+    if (!InternetTimeFromSystemTimeA( st, format, buf, sizeof(buf) ))
+        return FALSE;
+    for (i = 0; buf[i]; i++) str[i] = (WCHAR)(unsigned char)buf[i];
+    str[i] = 0;
+    return TRUE;
+}
+
+/***********************************************************************
+ *           InternetTimeToSystemTimeA  (kernelbase.@)
+ */
+BOOL WINAPI InternetTimeToSystemTimeA( LPCSTR str, SYSTEMTIME *st, DWORD reserved )
+{
+    char dow[8], mon[8];
+    unsigned int day, year, hour, min, sec;
+    int i, month = 0;
+    FILETIME ft;
+
+    TRACE( "(%s, %p, %lu)\n", debugstr_a(str), st, reserved );
+
+    if (!str || !st || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (sscanf( str, "%3s, %u %3s %u %u:%u:%u", dow, &day, mon, &year, &hour, &min, &sec ) != 7)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    for (i = 0; i < 12; i++)
+    {
+        if (!stricmp( mon, rfc_months[i] )) { month = i + 1; break; }
+    }
+    if (!month)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    memset( st, 0, sizeof(*st) );
+    st->wYear = (WORD)year;
+    st->wMonth = (WORD)month;
+    st->wDay = (WORD)day;
+    st->wHour = (WORD)hour;
+    st->wMinute = (WORD)min;
+    st->wSecond = (WORD)sec;
+    if (!SystemTimeToFileTime( st, &ft ) || !FileTimeToSystemTime( &ft, st ))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *           InternetTimeToSystemTimeW  (kernelbase.@)
+ */
+BOOL WINAPI InternetTimeToSystemTimeW( LPCWSTR str, SYSTEMTIME *st, DWORD reserved )
+{
+    char buf[128];
+
+    TRACE( "(%s, %p, %lu)\n", debugstr_w(str), st, reserved );
+
+    if (!str || !st)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!WideCharToMultiByte( CP_ACP, 0, str, -1, buf, sizeof(buf), NULL, NULL ))
+        return FALSE;
+    return InternetTimeToSystemTimeA( buf, st, reserved );
+}

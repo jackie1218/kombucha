@@ -1544,3 +1544,45 @@ BOOL WINAPI GetVersionExW( OSVERSIONINFOW *info )
     }
     return TRUE;
 }
+
+/***********************************************************************
+ *          GetFileVersionInfoByHandle    (kernelbase.@)
+ */
+BOOL WINAPI GetFileVersionInfoByHandle( DWORD flags, HANDLE file, void **data, DWORD *size )
+{
+    WCHAR path[MAX_PATH * 2];
+    DWORD len, ver_size;
+    void *buf;
+
+    TRACE( "(0x%08lx, %p, %p, %p)\n", flags, file, data, size );
+
+    if (!file || file == INVALID_HANDLE_VALUE || !data || !size)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *data = NULL;
+    *size = 0;
+
+    len = GetFinalPathNameByHandleW( file, path, ARRAY_SIZE(path), FILE_NAME_NORMALIZED );
+    if (!len || len >= ARRAY_SIZE(path))
+        return FALSE;
+
+    ver_size = GetFileVersionInfoSizeExW( flags, path, NULL );
+    if (!ver_size) return FALSE;
+
+    buf = RtlAllocateHeap( GetProcessHeap(), 0, ver_size );
+    if (!buf)
+    {
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return FALSE;
+    }
+    if (!GetFileVersionInfoExW( flags, path, 0, ver_size, buf ))
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, buf );
+        return FALSE;
+    }
+    *data = buf;
+    *size = ver_size;
+    return TRUE;
+}

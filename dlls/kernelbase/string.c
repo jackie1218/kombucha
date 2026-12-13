@@ -1603,3 +1603,165 @@ DWORD WINAPI NotifyRedirectedStringChange( DWORD flags )
         return ERROR_INVALID_PARAMETER;
     return ERROR_SUCCESS;
 }
+
+/***********************************************************************
+ *          CommandLineToArgvW    (kernelbase.@)
+ */
+LPWSTR * WINAPI DECLSPEC_HOTPATCH CommandLineToArgvW( LPCWSTR cmdline, int *numargs )
+{
+    DWORD qcount, bcount;
+    const WCHAR *s;
+    WCHAR **argv;
+    WCHAR *d;
+    int argc;
+    WCHAR exe_name[MAX_PATH];
+
+    TRACE( "(%s, %p)\n", debugstr_w(cmdline), numargs );
+
+    if (!numargs)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+
+    if (!cmdline || !*cmdline)
+    {
+        DWORD len = GetModuleFileNameW( NULL, exe_name, ARRAY_SIZE(exe_name) );
+        argv = LocalAlloc( LMEM_FIXED, sizeof(WCHAR *) * 2 + (len + 1) * sizeof(WCHAR) );
+        if (!argv) return NULL;
+        argv[0] = (WCHAR *)(argv + 2);
+        memcpy( argv[0], exe_name, (len + 1) * sizeof(WCHAR) );
+        argv[1] = NULL;
+        *numargs = 1;
+        return argv;
+    }
+
+    /* First pass: count arguments */
+    argc = 1;
+    s = cmdline;
+    if (*s == '"')
+    {
+        s++;
+        while (*s && *s != '"') s++;
+        if (*s == '"') s++;
+    }
+    else
+    {
+        while (*s && *s != ' ' && *s != '\t') s++;
+    }
+
+    while (*s)
+    {
+        while (*s == ' ' || *s == '\t') s++;
+        if (!*s) break;
+        argc++;
+        qcount = 0;
+        bcount = 0;
+        while (*s)
+        {
+            if ((*s == ' ' || *s == '\t') && !qcount) break;
+            if (*s == '\\')
+                bcount++;
+            else if (*s == '"')
+            {
+                if (!(bcount & 1)) qcount = !qcount;
+                bcount = 0;
+            }
+            else
+                bcount = 0;
+            s++;
+        }
+    }
+
+    argv = LocalAlloc( LMEM_FIXED, (argc + 1) * sizeof(WCHAR *) + (wcslen( cmdline ) + 1) * sizeof(WCHAR) );
+    if (!argv) return NULL;
+
+    /* Second pass: populate arguments */
+    d = (WCHAR *)(argv + argc + 1);
+    argc = 0;
+    s = cmdline;
+    argv[argc++] = d;
+    if (*s == '"')
+    {
+        s++;
+        while (*s && *s != '"') *d++ = *s++;
+        if (*s == '"') s++;
+    }
+    else
+    {
+        while (*s && *s != ' ' && *s != '\t') *d++ = *s++;
+    }
+    *d++ = 0;
+
+    while (*s)
+    {
+        while (*s == ' ' || *s == '\t') s++;
+        if (!*s) break;
+        argv[argc++] = d;
+        qcount = 0;
+        bcount = 0;
+        while (*s)
+        {
+            if ((*s == ' ' || *s == '\t') && !qcount) break;
+            if (*s == '\\')
+            {
+                *d++ = *s++;
+                bcount++;
+            }
+            else if (*s == '"')
+            {
+                if (bcount & 1)
+                {
+                    d -= bcount / 2 + 1;
+                    *d++ = '"';
+                }
+                else
+                {
+                    d -= bcount / 2;
+                    if (qcount && s[1] == '"')
+                    {
+                        *d++ = '"';
+                        s++;
+                    }
+                    else qcount = !qcount;
+                }
+                bcount = 0;
+                s++;
+            }
+            else
+            {
+                bcount = 0;
+                *d++ = *s++;
+            }
+        }
+        *d++ = 0;
+    }
+    argv[argc] = NULL;
+    *numargs = argc;
+    return argv;
+}
+
+/***********************************************************************
+ *          StrChrA_MB    (kernelbase.@)
+ */
+LPSTR WINAPI StrChrA_MB( LPCSTR str, WORD match, BOOL dbcs )
+{
+    return StrChrA( str, match );
+}
+
+/***********************************************************************
+ *          StrChrNIW    (kernelbase.@)
+ */
+LPWSTR WINAPI StrChrNIW( LPCWSTR str, WCHAR match, UINT max_chars )
+{
+    WCHAR lower_match = RtlDowncaseUnicodeChar( match );
+    UINT i;
+
+    if (!str) return NULL;
+    for (i = 0; i < max_chars && str[i]; i++)
+    {
+        if (RtlDowncaseUnicodeChar( str[i] ) == lower_match)
+            return (LPWSTR)(str + i);
+    }
+    return NULL;
+}

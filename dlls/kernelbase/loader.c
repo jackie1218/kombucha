@@ -1348,3 +1348,62 @@ void WINAPI BaseDllFreeResourceId( ULONG_PTR id )
     if (!IS_INTRESOURCE( id ) && id != (ULONG_PTR)-1)
         RtlFreeHeap( GetProcessHeap(), 0, (void *)id );
 }
+
+
+/***********************************************************************
+ *          EnumResourceNamesA    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH EnumResourceNamesA( HMODULE module, LPCSTR type, ENUMRESNAMEPROCA func, LONG_PTR lparam )
+{
+    return EnumResourceNamesExA( module, type, func, lparam, 0, 0 );
+}
+
+
+/***********************************************************************
+ *          GetProcAddressForCaller    (kernelbase.@)
+ */
+FARPROC WINAPI GetProcAddressForCaller( HMODULE module, LPCSTR proc_name, PVOID caller )
+{
+    TRACE( "(%p, %s, %p)\n", module, debugstr_a(proc_name), caller );
+    return GetProcAddress( module, proc_name );
+}
+
+
+/***********************************************************************
+ *          QueryOptionalDelayLoadedAPI    (kernelbase.@)
+ */
+BOOL WINAPI QueryOptionalDelayLoadedAPI( HMODULE parent_module, LPCSTR dll_name, LPCSTR proc_name, DWORD reserved )
+{
+    HMODULE mod;
+    FARPROC proc;
+
+    TRACE( "(%p, %s, %s, 0x%08lx)\n", parent_module, debugstr_a(dll_name), debugstr_a(proc_name), reserved );
+
+    if (!dll_name || !proc_name || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    mod = GetModuleHandleA( dll_name );
+    if (!mod)
+    {
+        mod = LoadLibraryExA( dll_name, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS );
+        if (!mod) return FALSE;
+        proc = GetProcAddress( mod, proc_name );
+        FreeLibrary( mod );
+        return proc != NULL;
+    }
+    return GetProcAddress( mod, proc_name ) != NULL;
+}
+
+
+/***********************************************************************
+ *          ResolveDelayLoadsFromDll    (kernelbase.@)
+ */
+NTSTATUS WINAPI ResolveDelayLoadsFromDll( PVOID parent_base, LPCSTR target_dll_name, ULONG flags )
+{
+    TRACE( "(%p, %s, 0x%08lx)\n", parent_base, debugstr_a(target_dll_name), flags );
+    if (!parent_base || !target_dll_name) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}

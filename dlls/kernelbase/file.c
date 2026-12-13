@@ -5095,3 +5095,761 @@ BOOL WINAPI GetNamedPipeAttribute( HANDLE pipe, DWORD type, PSTR attr_name,
         *attr_val_len = io.Information;
     return set_ntstatus( status );
 }
+
+
+typedef struct _CREATEFILE3_EXTENDED_PARAMETERS_LOCAL
+{
+    DWORD dwSize;
+    DWORD dwFileAttributes;
+    DWORD dwFileFlags;
+    DWORD dwSecurityQosFlags;
+    LPSECURITY_ATTRIBUTES lpSecurityAttributes;
+    HANDLE hTemplateFile;
+} CREATEFILE3_EXTENDED_PARAMETERS_LOCAL;
+
+/***********************************************************************
+ *	CreateFile3   (kernelbase.@)
+ */
+HANDLE WINAPI DECLSPEC_HOTPATCH CreateFile3( LPCWSTR filename, DWORD access, DWORD sharing,
+                                             DWORD creation, CREATEFILE3_EXTENDED_PARAMETERS_LOCAL *params )
+{
+    CREATEFILE2_EXTENDED_PARAMETERS ex;
+
+    TRACE( "(%s, 0x%08lx, 0x%08lx, %lu, %p)\n", debugstr_w(filename), access, sharing, creation, params );
+
+    if (!params)
+        return CreateFile2( filename, access, sharing, creation, NULL );
+
+    if (params->dwSize < sizeof(*params))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return INVALID_HANDLE_VALUE;
+    }
+
+    ex.dwSize = sizeof(ex);
+    ex.dwFileAttributes = params->dwFileAttributes;
+    ex.dwFileFlags = params->dwFileFlags;
+    ex.dwSecurityQosFlags = params->dwSecurityQosFlags;
+    ex.lpSecurityAttributes = params->lpSecurityAttributes;
+    ex.hTemplateFile = params->hTemplateFile;
+    return CreateFile2( filename, access, sharing, creation, &ex );
+}
+
+/***********************************************************************
+ *	CreateDirectory2W   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH CreateDirectory2W( LPCWSTR path, DWORD access, DWORD sharing,
+                                                 DWORD flags, LPSECURITY_ATTRIBUTES sa )
+{
+    TRACE( "(%s, 0x%08lx, 0x%08lx, 0x%08lx, %p)\n", debugstr_w(path), access, sharing, flags, sa );
+    return CreateDirectoryW( path, sa );
+}
+
+/***********************************************************************
+ *	CreateDirectory2A   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH CreateDirectory2A( LPCSTR path, DWORD access, DWORD sharing,
+                                                 DWORD flags, LPSECURITY_ATTRIBUTES sa )
+{
+    WCHAR *pathW;
+
+    if (!(pathW = file_name_AtoW( path, FALSE ))) return FALSE;
+    return CreateDirectory2W( pathW, access, sharing, flags, sa );
+}
+
+/***********************************************************************
+ *	DeleteFile2W   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH DeleteFile2W( LPCWSTR path, DWORD flags )
+{
+    TRACE( "(%s, 0x%08lx)\n", debugstr_w(path), flags );
+    return DeleteFileW( path );
+}
+
+/***********************************************************************
+ *	DeleteFile2A   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH DeleteFile2A( LPCSTR path, DWORD flags )
+{
+    WCHAR *pathW;
+
+    if (!(pathW = file_name_AtoW( path, FALSE ))) return FALSE;
+    return DeleteFile2W( pathW, flags );
+}
+
+/***********************************************************************
+ *	RemoveDirectory2W   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH RemoveDirectory2W( LPCWSTR path, DWORD flags )
+{
+    TRACE( "(%s, 0x%08lx)\n", debugstr_w(path), flags );
+    return RemoveDirectoryW( path );
+}
+
+/***********************************************************************
+ *	RemoveDirectory2A   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH RemoveDirectory2A( LPCSTR path, DWORD flags )
+{
+    WCHAR *pathW;
+
+    if (!(pathW = file_name_AtoW( path, FALSE ))) return FALSE;
+    return RemoveDirectory2W( pathW, flags );
+}
+
+/***********************************************************************
+ *	ReadDirectoryChangesExW   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH ReadDirectoryChangesExW( HANDLE handle, LPVOID buffer, DWORD len,
+                                                       BOOL subtree, DWORD filter, LPDWORD returned,
+                                                       LPOVERLAPPED overlapped,
+                                                       LPOVERLAPPED_COMPLETION_ROUTINE completion,
+                                                       DWORD info_class )
+{
+    TRACE( "(%p, %p, %lu, %d, 0x%08lx, %p, %p, %p, %lu)\n",
+           handle, buffer, len, subtree, filter, returned, overlapped, completion, info_class );
+
+    if (info_class == 1 /* ReadDirectoryNotifyInformation */)
+        return ReadDirectoryChangesW( handle, buffer, len, subtree, filter, returned, overlapped, completion );
+
+    if (info_class != 2 /* ReadDirectoryNotifyExtendedInformation */ &&
+        info_class != 3 /* ReadDirectoryNotifyFullInformation */)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    return ReadDirectoryChangesW( handle, buffer, len, subtree, filter, returned, overlapped, completion );
+}
+
+/***********************************************************************
+ *	SetFileIoOverlappedRange   (kernelbase.@)
+ */
+BOOL WINAPI SetFileIoOverlappedRange( HANDLE file, PUCHAR addr, ULONG length )
+{
+    TRACE( "(%p, %p, %lu)\n", file, addr, length );
+    if (!file || file == INVALID_HANDLE_VALUE || !addr || !length)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *	AreShortNamesEnabled   (kernelbase.@)
+ */
+BOOL WINAPI AreShortNamesEnabled( HANDLE handle, BOOL *enabled )
+{
+    TRACE( "(%p, %p)\n", handle, enabled );
+    if (!enabled)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    *enabled = TRUE;
+    return TRUE;
+}
+
+/***********************************************************************
+ *	OpenCommPort   (kernelbase.@)
+ */
+HANDLE WINAPI OpenCommPort( ULONG port_num, DWORD access, DWORD flags )
+{
+    WCHAR name[32];
+
+    TRACE( "(%lu, 0x%08lx, 0x%08lx)\n", port_num, access, flags );
+
+    if (!port_num)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return INVALID_HANDLE_VALUE;
+    }
+    swprintf( name, ARRAY_SIZE(name), L"\\\\.\\COM%lu", port_num );
+    return CreateFileW( name, access, 0, NULL, OPEN_EXISTING, flags, NULL );
+}
+
+/***********************************************************************
+ *	GetCommPorts   (kernelbase.@)
+ */
+ULONG WINAPI GetCommPorts( PULONG port_numbers, ULONG count, PULONG found )
+{
+    TRACE( "(%p, %lu, %p)\n", port_numbers, count, found );
+
+    if (!found || (count && !port_numbers))
+        return ERROR_INVALID_PARAMETER;
+    *found = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *	MoveFileWithProgressTransactedW   (kernelbase.@)
+ */
+BOOL WINAPI MoveFileWithProgressTransactedW( LPCWSTR existing, LPCWSTR new_name,
+                                             LPPROGRESS_ROUTINE progress, LPVOID data,
+                                             DWORD flags, HANDLE txn )
+{
+    TRACE( "(%s, %s, %p, %p, 0x%08lx, %p)\n",
+           debugstr_w(existing), debugstr_w(new_name), progress, data, flags, txn );
+    return MoveFileWithProgressW( existing, new_name, progress, data, flags );
+}
+
+/***********************************************************************
+ *	BaseMarkFileForDelete   (kernelbase.@)
+ */
+NTSTATUS WINAPI BaseMarkFileForDelete( HANDLE file, DWORD attrs )
+{
+    FILE_DISPOSITION_INFORMATION disp;
+    IO_STATUS_BLOCK io;
+
+    TRACE( "(%p, 0x%08lx)\n", file, attrs );
+
+    disp.DoDeleteFile = TRUE;
+    return NtSetInformationFile( file, &io, &disp, sizeof(disp), FileDispositionInformation );
+}
+
+/* Windows 11 IoRing clean-room user-mode implementation */
+typedef struct _IORING_OBJECT *HIORING;
+
+typedef enum _IORING_CREATE_REQUIRED_FLAGS
+{
+    IORING_CREATE_REQUIRED_FLAGS_NONE = 0,
+} IORING_CREATE_REQUIRED_FLAGS;
+
+typedef enum _IORING_CREATE_ADVISORY_FLAGS
+{
+    IORING_CREATE_ADVISORY_FLAGS_NONE = 0,
+} IORING_CREATE_ADVISORY_FLAGS;
+
+typedef struct _IORING_CREATE_FLAGS
+{
+    IORING_CREATE_REQUIRED_FLAGS Required;
+    IORING_CREATE_ADVISORY_FLAGS Advisory;
+} IORING_CREATE_FLAGS;
+
+typedef struct _IORING_INFO
+{
+    IORING_VERSION IoRingVersion;
+    IORING_CREATE_FLAGS Flags;
+    UINT32 SubmissionQueueSize;
+    UINT32 CompletionQueueSize;
+} IORING_INFO;
+
+typedef enum _IORING_OP_CODE
+{
+    IORING_OP_NOP = 0,
+    IORING_OP_READ = 1,
+    IORING_OP_REGISTER_FILES = 2,
+    IORING_OP_REGISTER_BUFFERS = 3,
+    IORING_OP_CANCEL = 4,
+    IORING_OP_WRITE = 5,
+    IORING_OP_FLUSH = 6,
+    IORING_OP_READ_SCATTER = 7,
+    IORING_OP_WRITE_GATHER = 8,
+} IORING_OP_CODE;
+
+typedef enum _IORING_REF_KIND
+{
+    IORING_REF_RAW = 0,
+    IORING_REF_REGISTERED = 1,
+} IORING_REF_KIND;
+
+typedef struct _IORING_HANDLE_REF
+{
+    IORING_REF_KIND Kind;
+    union
+    {
+        HANDLE Handle;
+        UINT32 Index;
+    } Handle;
+} IORING_HANDLE_REF;
+
+typedef struct _IORING_REGISTERED_BUFFER
+{
+    UINT32 BufferIndex;
+    UINT32 Offset;
+} IORING_REGISTERED_BUFFER;
+
+typedef struct _IORING_BUFFER_REF
+{
+    IORING_REF_KIND Kind;
+    union
+    {
+        void *Address;
+        IORING_REGISTERED_BUFFER IndexAndOffset;
+    } Buffer;
+} IORING_BUFFER_REF;
+
+typedef struct _IORING_BUFFER_INFO
+{
+    void *Address;
+    UINT32 Length;
+} IORING_BUFFER_INFO;
+
+typedef struct _IORING_CQE
+{
+    UINT_PTR UserData;
+    HRESULT ResultCode;
+    ULONG_PTR Information;
+} IORING_CQE;
+
+C_ASSERT( sizeof(IORING_CREATE_FLAGS) == 8 );
+#ifdef __i386__
+C_ASSERT( sizeof(IORING_HANDLE_REF) == 8 );
+C_ASSERT( sizeof(IORING_BUFFER_REF) == 12 );
+#else
+C_ASSERT( sizeof(IORING_HANDLE_REF) == 16 );
+C_ASSERT( sizeof(IORING_BUFFER_REF) == 16 );
+#endif
+
+struct ioring_sqe
+{
+    IORING_OP_CODE op;
+    IORING_HANDLE_REF file;
+    IORING_BUFFER_REF buffer;
+    UINT32 length;
+    UINT64 file_offset;
+    UINT_PTR user_data;
+    UINT32 flags;
+    UINT32 count;
+    const void *array_ptr;
+    UINT_PTR cancel_id;
+};
+
+#define IORING_MAGIC 0x474e5249 /* 'IRNG' */
+
+struct _IORING_OBJECT
+{
+    DWORD magic;
+    IORING_VERSION version;
+    IORING_CREATE_FLAGS flags;
+    UINT32 sq_size;
+    UINT32 cq_size;
+    UINT32 sq_count;
+    UINT32 cq_head;
+    UINT32 cq_count;
+    HANDLE completion_event;
+    HANDLE *reg_handles;
+    UINT32 reg_handle_count;
+    IORING_BUFFER_INFO *reg_buffers;
+    UINT32 reg_buffer_count;
+    struct ioring_sqe *sq;
+    IORING_CQE *cq;
+};
+
+static BOOL ioring_valid( HIORING h )
+{
+    return h && h->magic == IORING_MAGIC;
+}
+
+static HRESULT ioring_push_sqe( HIORING h, const struct ioring_sqe *sqe )
+{
+    if (!ioring_valid( h )) return E_HANDLE;
+    if (h->sq_count >= h->sq_size) return HRESULT_FROM_WIN32( ERROR_NOT_ENOUGH_MEMORY );
+    h->sq[h->sq_count++] = *sqe;
+    return S_OK;
+}
+
+static void ioring_push_cqe( HIORING h, UINT_PTR user_data, HRESULT hr, ULONG_PTR info )
+{
+    UINT32 slot;
+    if (h->cq_count >= h->cq_size) return;
+    slot = (h->cq_head + h->cq_count) % h->cq_size;
+    h->cq[slot].UserData = user_data;
+    h->cq[slot].ResultCode = hr;
+    h->cq[slot].Information = info;
+    h->cq_count++;
+}
+
+static HANDLE ioring_resolve_handle( HIORING h, IORING_HANDLE_REF ref )
+{
+    if (ref.Kind == IORING_REF_RAW) return ref.Handle.Handle;
+    if (ref.Kind == IORING_REF_REGISTERED && ref.Handle.Index < h->reg_handle_count)
+        return h->reg_handles[ref.Handle.Index];
+    return INVALID_HANDLE_VALUE;
+}
+
+static void *ioring_resolve_buffer( HIORING h, IORING_BUFFER_REF ref, UINT32 req_len )
+{
+    if (ref.Kind == IORING_REF_RAW) return ref.Buffer.Address;
+    if (ref.Kind == IORING_REF_REGISTERED && ref.Buffer.IndexAndOffset.BufferIndex < h->reg_buffer_count)
+    {
+        IORING_BUFFER_INFO *bi = &h->reg_buffers[ref.Buffer.IndexAndOffset.BufferIndex];
+        if (ref.Buffer.IndexAndOffset.Offset <= bi->Length &&
+            req_len <= bi->Length - ref.Buffer.IndexAndOffset.Offset)
+            return (BYTE *)bi->Address + ref.Buffer.IndexAndOffset.Offset;
+    }
+    return NULL;
+}
+
+/***********************************************************************
+ *	CreateIoRing   (kernelbase.@)
+ */
+HRESULT WINAPI CreateIoRing( IORING_VERSION version, IORING_CREATE_FLAGS flags,
+                             UINT32 sq_size, UINT32 cq_size, HIORING *out )
+{
+    struct _IORING_OBJECT *ring;
+
+    TRACE( "(%u, {%u,%u}, %u, %u, %p)\n", version, flags.Required, flags.Advisory, sq_size, cq_size, out );
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (version != IORING_VERSION_1 && version != IORING_VERSION_2 && version != IORING_VERSION_3)
+        return E_INVALIDARG;
+    if (flags.Required) return E_INVALIDARG;
+    if (!sq_size) sq_size = 64;
+    if (!cq_size) cq_size = sq_size * 2;
+    if (sq_size > 0x10000 || cq_size > 0x20000) return E_INVALIDARG;
+
+    ring = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*ring) );
+    if (!ring) return E_OUTOFMEMORY;
+    ring->sq = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sq_size * sizeof(*ring->sq) );
+    ring->cq = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, cq_size * sizeof(*ring->cq) );
+    if (!ring->sq || !ring->cq)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, ring->sq );
+        RtlFreeHeap( GetProcessHeap(), 0, ring->cq );
+        RtlFreeHeap( GetProcessHeap(), 0, ring );
+        return E_OUTOFMEMORY;
+    }
+    ring->magic = IORING_MAGIC;
+    ring->version = version;
+    ring->flags = flags;
+    ring->sq_size = sq_size;
+    ring->cq_size = cq_size;
+    *out = ring;
+    return S_OK;
+}
+
+/***********************************************************************
+ *	CloseIoRing   (kernelbase.@)
+ */
+HRESULT WINAPI CloseIoRing( HIORING ring )
+{
+    TRACE( "(%p)\n", ring );
+
+    if (!ioring_valid( ring )) return E_HANDLE;
+    ring->magic = 0;
+    RtlFreeHeap( GetProcessHeap(), 0, ring->reg_handles );
+    RtlFreeHeap( GetProcessHeap(), 0, ring->reg_buffers );
+    RtlFreeHeap( GetProcessHeap(), 0, ring->sq );
+    RtlFreeHeap( GetProcessHeap(), 0, ring->cq );
+    RtlFreeHeap( GetProcessHeap(), 0, ring );
+    return S_OK;
+}
+
+/***********************************************************************
+ *	GetIoRingInfo   (kernelbase.@)
+ */
+HRESULT WINAPI GetIoRingInfo( HIORING ring, IORING_INFO *info )
+{
+    TRACE( "(%p, %p)\n", ring, info );
+
+    if (!ioring_valid( ring )) return E_HANDLE;
+    if (!info) return E_POINTER;
+    info->IoRingVersion = ring->version;
+    info->Flags = ring->flags;
+    info->SubmissionQueueSize = ring->sq_size;
+    info->CompletionQueueSize = ring->cq_size;
+    return S_OK;
+}
+
+/***********************************************************************
+ *	IsIoRingOpSupported   (kernelbase.@)
+ */
+BOOL WINAPI IsIoRingOpSupported( HIORING ring, IORING_OP_CODE op )
+{
+    TRACE( "(%p, %u)\n", ring, op );
+    if (!ioring_valid( ring )) return FALSE;
+    return op <= IORING_OP_WRITE_GATHER;
+}
+
+/***********************************************************************
+ *	SetIoRingCompletionEvent   (kernelbase.@)
+ */
+HRESULT WINAPI SetIoRingCompletionEvent( HIORING ring, HANDLE event )
+{
+    TRACE( "(%p, %p)\n", ring, event );
+    if (!ioring_valid( ring )) return E_HANDLE;
+    ring->completion_event = event;
+    return S_OK;
+}
+
+/***********************************************************************
+ *	BuildIoRingReadFile   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingReadFile( HIORING ring, IORING_HANDLE_REF file, IORING_BUFFER_REF buffer,
+                                    UINT32 len, UINT64 offset, UINT_PTR user_data, UINT32 flags )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_READ;
+    sqe.file = file;
+    sqe.buffer = buffer;
+    sqe.length = len;
+    sqe.file_offset = offset;
+    sqe.user_data = user_data;
+    sqe.flags = flags;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingWriteFile   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingWriteFile( HIORING ring, IORING_HANDLE_REF file, IORING_BUFFER_REF buffer,
+                                     UINT32 len, UINT64 offset, UINT32 write_flags,
+                                     UINT_PTR user_data, UINT32 sqe_flags )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_WRITE;
+    sqe.file = file;
+    sqe.buffer = buffer;
+    sqe.length = len;
+    sqe.file_offset = offset;
+    sqe.user_data = user_data;
+    sqe.flags = write_flags | sqe_flags;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingReadFileScatter   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingReadFileScatter( HIORING ring, IORING_HANDLE_REF file, UINT32 seg_count,
+                                           const FILE_SEGMENT_ELEMENT *segs, UINT32 len,
+                                           UINT64 offset, UINT_PTR user_data, UINT32 flags )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_READ_SCATTER;
+    sqe.file = file;
+    sqe.count = seg_count;
+    sqe.array_ptr = segs;
+    sqe.length = len;
+    sqe.file_offset = offset;
+    sqe.user_data = user_data;
+    sqe.flags = flags;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingWriteFileGather   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingWriteFileGather( HIORING ring, IORING_HANDLE_REF file, UINT32 seg_count,
+                                           const FILE_SEGMENT_ELEMENT *segs, UINT32 len,
+                                           UINT64 offset, UINT32 write_flags,
+                                           UINT_PTR user_data, UINT32 sqe_flags )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_WRITE_GATHER;
+    sqe.file = file;
+    sqe.count = seg_count;
+    sqe.array_ptr = segs;
+    sqe.length = len;
+    sqe.file_offset = offset;
+    sqe.user_data = user_data;
+    sqe.flags = write_flags | sqe_flags;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingFlushFile   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingFlushFile( HIORING ring, IORING_HANDLE_REF file, UINT32 flush_mode,
+                                     UINT_PTR user_data, UINT32 sqe_flags )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_FLUSH;
+    sqe.file = file;
+    sqe.user_data = user_data;
+    sqe.flags = flush_mode | sqe_flags;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingCancelRequest   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingCancelRequest( HIORING ring, IORING_HANDLE_REF file, UINT_PTR op_to_cancel,
+                                         UINT_PTR user_data )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_CANCEL;
+    sqe.file = file;
+    sqe.cancel_id = op_to_cancel;
+    sqe.user_data = user_data;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingRegisterFileHandles   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingRegisterFileHandles( HIORING ring, UINT32 count, const HANDLE *handles,
+                                               UINT_PTR user_data )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_REGISTER_FILES;
+    sqe.count = count;
+    sqe.array_ptr = handles;
+    sqe.user_data = user_data;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	BuildIoRingRegisterBuffers   (kernelbase.@)
+ */
+HRESULT WINAPI BuildIoRingRegisterBuffers( HIORING ring, UINT32 count, const IORING_BUFFER_INFO *buffers,
+                                           UINT_PTR user_data )
+{
+    struct ioring_sqe sqe;
+
+    memset( &sqe, 0, sizeof(sqe) );
+    sqe.op = IORING_OP_REGISTER_BUFFERS;
+    sqe.count = count;
+    sqe.array_ptr = buffers;
+    sqe.user_data = user_data;
+    return ioring_push_sqe( ring, &sqe );
+}
+
+/***********************************************************************
+ *	SubmitIoRing   (kernelbase.@)
+ */
+HRESULT WINAPI SubmitIoRing( HIORING ring, UINT32 wait_ops, UINT32 timeout_ms, UINT32 *submitted )
+{
+    UINT32 i, count;
+
+    TRACE( "(%p, %u, %u, %p)\n", ring, wait_ops, timeout_ms, submitted );
+
+    if (!ioring_valid( ring )) return E_HANDLE;
+    count = ring->sq_count;
+    for (i = 0; i < count; i++)
+    {
+        struct ioring_sqe *sqe = &ring->sq[i];
+        HRESULT hr = S_OK;
+        ULONG_PTR info = 0;
+
+        switch (sqe->op)
+        {
+        case IORING_OP_READ:
+        {
+            HANDLE h = ioring_resolve_handle( ring, sqe->file );
+            void *buf = ioring_resolve_buffer( ring, sqe->buffer, sqe->length );
+            OVERLAPPED ov;
+            DWORD bytes = 0;
+
+            if (h == INVALID_HANDLE_VALUE || !buf)
+            {
+                hr = E_INVALIDARG;
+                break;
+            }
+            memset( &ov, 0, sizeof(ov) );
+            ov.Offset = (DWORD)sqe->file_offset;
+            ov.OffsetHigh = (DWORD)(sqe->file_offset >> 32);
+            if (ReadFile( h, buf, sqe->length, &bytes, &ov ))
+                info = bytes;
+            else
+                hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+        case IORING_OP_WRITE:
+        {
+            HANDLE h = ioring_resolve_handle( ring, sqe->file );
+            void *buf = ioring_resolve_buffer( ring, sqe->buffer, sqe->length );
+            OVERLAPPED ov;
+            DWORD bytes = 0;
+
+            if (h == INVALID_HANDLE_VALUE || !buf)
+            {
+                hr = E_INVALIDARG;
+                break;
+            }
+            memset( &ov, 0, sizeof(ov) );
+            ov.Offset = (DWORD)sqe->file_offset;
+            ov.OffsetHigh = (DWORD)(sqe->file_offset >> 32);
+            if (WriteFile( h, buf, sqe->length, &bytes, &ov ))
+                info = bytes;
+            else
+                hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+        case IORING_OP_FLUSH:
+        {
+            HANDLE h = ioring_resolve_handle( ring, sqe->file );
+            if (h == INVALID_HANDLE_VALUE)
+                hr = E_HANDLE;
+            else if (!FlushFileBuffers( h ))
+                hr = HRESULT_FROM_WIN32( GetLastError() );
+            break;
+        }
+        case IORING_OP_REGISTER_FILES:
+            RtlFreeHeap( GetProcessHeap(), 0, ring->reg_handles );
+            ring->reg_handles = NULL;
+            ring->reg_handle_count = 0;
+            if (sqe->count && sqe->array_ptr)
+            {
+                ring->reg_handles = RtlAllocateHeap( GetProcessHeap(), 0, sqe->count * sizeof(HANDLE) );
+                if (ring->reg_handles)
+                {
+                    memcpy( ring->reg_handles, sqe->array_ptr, sqe->count * sizeof(HANDLE) );
+                    ring->reg_handle_count = sqe->count;
+                }
+                else hr = E_OUTOFMEMORY;
+            }
+            break;
+        case IORING_OP_REGISTER_BUFFERS:
+            RtlFreeHeap( GetProcessHeap(), 0, ring->reg_buffers );
+            ring->reg_buffers = NULL;
+            ring->reg_buffer_count = 0;
+            if (sqe->count && sqe->array_ptr)
+            {
+                ring->reg_buffers = RtlAllocateHeap( GetProcessHeap(), 0, sqe->count * sizeof(IORING_BUFFER_INFO) );
+                if (ring->reg_buffers)
+                {
+                    memcpy( ring->reg_buffers, sqe->array_ptr, sqe->count * sizeof(IORING_BUFFER_INFO) );
+                    ring->reg_buffer_count = sqe->count;
+                }
+                else hr = E_OUTOFMEMORY;
+            }
+            break;
+        case IORING_OP_CANCEL:
+            hr = HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+            break;
+        default:
+            hr = E_NOTIMPL;
+            break;
+        }
+        ioring_push_cqe( ring, sqe->user_data, hr, info );
+    }
+    ring->sq_count = 0;
+    if (ring->completion_event && ring->cq_count)
+        SetEvent( ring->completion_event );
+    if (submitted) *submitted = count;
+    return S_OK;
+}
+
+/***********************************************************************
+ *	PopIoRingCompletion   (kernelbase.@)
+ */
+HRESULT WINAPI PopIoRingCompletion( HIORING ring, IORING_CQE *cqe )
+{
+    TRACE( "(%p, %p)\n", ring, cqe );
+
+    if (!ioring_valid( ring )) return E_HANDLE;
+    if (!cqe) return E_POINTER;
+    if (!ring->cq_count) return S_FALSE;
+
+    *cqe = ring->cq[ring->cq_head];
+    ring->cq_head = (ring->cq_head + 1) % ring->cq_size;
+    ring->cq_count--;
+    return S_OK;
+}

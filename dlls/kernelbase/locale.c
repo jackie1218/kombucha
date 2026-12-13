@@ -9043,3 +9043,139 @@ BOOL WINAPI NlsDispatchAnsiEnumProc( LCID lcid, void *proc, DWORD flags, LPCWSTR
 
     return ((BOOL (CALLBACK *)(LPSTR))proc)( buf1 );
 }
+
+
+/***********************************************************************
+ *	GetDurationFormatEx   (kernelbase.@)
+ */
+INT WINAPI GetDurationFormatEx( LPCWSTR locale_name, DWORD flags, const SYSTEMTIME *duration,
+                                ULONGLONG ull_duration, LPCWSTR format, LPWSTR out, INT out_len )
+{
+    ULONGLONG total_sec, hours, mins, secs;
+    WCHAR buf[64];
+    INT needed;
+
+    TRACE( "(%s, 0x%08lx, %p, %I64u, %s, %p, %d)\n",
+           debugstr_w(locale_name), flags, duration, ull_duration, debugstr_w(format), out, out_len );
+
+    if ((duration && ull_duration) || out_len < 0 || (out_len && !out))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+
+    if (duration)
+    {
+        hours = duration->wHour;
+        mins = duration->wMinute;
+        secs = duration->wSecond;
+    }
+    else
+    {
+        total_sec = ull_duration / 10000000ULL;
+        hours = total_sec / 3600;
+        mins = (total_sec % 3600) / 60;
+        secs = total_sec % 60;
+    }
+
+    swprintf( buf, ARRAY_SIZE(buf), L"%I64u:%02I64u:%02I64u", hours, mins, secs );
+    needed = wcslen( buf ) + 1;
+    if (!out_len) return needed;
+    if (out_len < needed)
+    {
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return 0;
+    }
+    memcpy( out, buf, needed * sizeof(WCHAR) );
+    return needed;
+}
+
+
+typedef BOOL (CALLBACK *GEO_ENUMNAMEPROC_LOCAL)(PWSTR, LPARAM);
+
+/***********************************************************************
+ *	EnumSystemGeoNames   (kernelbase.@)
+ */
+BOOL WINAPI EnumSystemGeoNames( GEOCLASS geo_class, GEO_ENUMNAMEPROC_LOCAL proc, LPARAM data )
+{
+    static const WCHAR *const common_geos[] = { L"US", L"GB", L"DE", L"FR", L"JP", L"CN", L"CA", L"AU" };
+    unsigned int i;
+
+    TRACE( "(%lu, %p, %Ix)\n", geo_class, proc, data );
+
+    if (!proc || (geo_class != GEOCLASS_NATION && geo_class != GEOCLASS_ALL))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    for (i = 0; i < ARRAY_SIZE(common_geos); i++)
+    {
+        if (!proc( (PWSTR)common_geos[i], data )) break;
+    }
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *	GetStringScripts   (kernelbase.@)
+ */
+INT WINAPI GetStringScripts( DWORD flags, LPCWSTR str, INT len, LPWSTR scripts, INT scripts_len )
+{
+    static const WCHAR latn[] = L"Latn;";
+    INT needed = ARRAY_SIZE(latn);
+
+    TRACE( "(0x%08lx, %s, %d, %p, %d)\n", flags, debugstr_w(str), len, scripts, scripts_len );
+
+    if (!str || scripts_len < 0 || (scripts_len && !scripts))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    if (!scripts_len) return needed;
+    if (scripts_len < needed)
+    {
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return 0;
+    }
+    memcpy( scripts, latn, needed * sizeof(WCHAR) );
+    return needed;
+}
+
+
+/***********************************************************************
+ *	VerifyScripts   (kernelbase.@)
+ */
+BOOL WINAPI VerifyScripts( DWORD flags, LPCWSTR locale_scripts, INT locale_len,
+                           LPCWSTR test_scripts, INT test_len )
+{
+    TRACE( "(0x%08lx, %s, %d, %s, %d)\n",
+           flags, debugstr_w(locale_scripts), locale_len, debugstr_w(test_scripts), test_len );
+
+    if (!locale_scripts || !test_scripts)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *	RestoreThreadPreferredUILanguages   (kernelbase.@)
+ */
+void WINAPI RestoreThreadPreferredUILanguages( HANDLE prev )
+{
+    TRACE( "(%p)\n", prev );
+}
+
+
+/***********************************************************************
+ *	SetThreadPreferredUILanguages2   (kernelbase.@)
+ */
+BOOL WINAPI SetThreadPreferredUILanguages2( ULONG flags, PCZZWSTR languages, PULONG num_langs,
+                                            HANDLE *prev_snapshot )
+{
+    TRACE( "(0x%08lx, %p, %p, %p)\n", flags, languages, num_langs, prev_snapshot );
+    if (prev_snapshot) *prev_snapshot = NULL;
+    return SetThreadPreferredUILanguages( flags, languages, num_langs );
+}
