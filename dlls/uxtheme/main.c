@@ -22,6 +22,9 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "objbase.h"
+#include "hstring.h"
+#include "activation.h"
 #include "uxthemedll.h"
 
 #include "wine/debug.h"
@@ -29,6 +32,31 @@
 WINE_DEFAULT_DEBUG_CHANNEL(uxtheme);
 
 /***********************************************************************/
+
+HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **factory)
+{
+    FIXME("(%p, %p)\n", classid, factory);
+
+    if (!factory)
+        return E_POINTER;
+    *factory = NULL;
+
+    if (!classid)
+        return E_INVALIDARG;
+
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
 
 /* For the moment, do nothing here. */
 BOOL WINAPI DllMain(HINSTANCE hInstDLL, DWORD fdwReason, void *reserved)

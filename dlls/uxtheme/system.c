@@ -1257,9 +1257,32 @@ BOOL WINAPI ThemeHooksRemove(void)
  *      RefreshImmersiveColorPolicyState                  (UXTHEME.104)
  *
  */
+typedef struct _IMMERSIVE_COLOR_PREFERENCE
+{
+    COLORREF crStartColor;
+    COLORREF crAccentColor;
+} IMMERSIVE_COLOR_PREFERENCE;
+
+static LONG uxtheme_preferred_app_mode;
+static LONG uxtheme_dark_mode_nesting;
+static const WCHAR uxtheme_dark_mode_propW[] = L"UseDarkModeColors";
+static const WCHAR uxtheme_dark_override_propW[] = L"__wine_uxtheme_dark_override__";
+static const WCHAR uxtheme_panning_propW[] = L"__wine_uxtheme_panning__";
+
+static BOOLEAN read_personalize_dark_flag(const WCHAR *value_name)
+{
+    DWORD light_theme = TRUE, light_theme_size = sizeof(light_theme);
+
+    RegGetValueW(HKEY_CURRENT_USER,
+                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 value_name, RRF_RT_REG_DWORD, NULL, &light_theme, &light_theme_size);
+
+    return !light_theme;
+}
+
 void WINAPI RefreshImmersiveColorPolicyState(void)
 {
-    FIXME("stub\n");
+    TRACE("()\n");
 }
 
 /**********************************************************************
@@ -1270,13 +1293,7 @@ void WINAPI RefreshImmersiveColorPolicyState(void)
  */
 BOOLEAN WINAPI ShouldSystemUseDarkMode(void)
 {
-    DWORD light_theme = TRUE, light_theme_size = sizeof(light_theme);
-
-    RegGetValueW(HKEY_CURRENT_USER,
-                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                 L"SystemUsesLightTheme", RRF_RT_REG_DWORD, NULL, &light_theme, &light_theme_size);
-
-    return !light_theme;
+    return read_personalize_dark_flag(L"SystemUsesLightTheme");
 }
 
 /**********************************************************************
@@ -1287,13 +1304,44 @@ BOOLEAN WINAPI ShouldSystemUseDarkMode(void)
  */
 BOOLEAN WINAPI ShouldAppsUseDarkMode(void)
 {
-    DWORD light_theme = TRUE, light_theme_size = sizeof(light_theme);
+    LONG mode = InterlockedCompareExchange(&uxtheme_preferred_app_mode, 0, 0);
 
-    RegGetValueW(HKEY_CURRENT_USER,
-                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light_theme, &light_theme_size);
+    if (mode == 3) /* ForceLight */
+        return FALSE;
+    if (mode == 2) /* ForceDark */
+        return TRUE;
 
-    return !light_theme;
+    return read_personalize_dark_flag(L"AppsUseLightTheme");
+}
+
+/**********************************************************************
+ *      IsDarkModeAllowedForApp                         (UXTHEME.139)
+ */
+BOOLEAN WINAPI IsDarkModeAllowedForApp(void)
+{
+    LONG mode = InterlockedCompareExchange(&uxtheme_preferred_app_mode, 0, 0);
+    return mode == 1 || mode == 2;
+}
+
+/**********************************************************************
+ *      uxtheme_ordinal_140                             (UXTHEME.140)
+ */
+BOOLEAN WINAPI uxtheme_ordinal_140(HWND hwnd, BOOLEAN allow, DWORD flags)
+{
+    BOOLEAN prev;
+
+    TRACE("(%p, %d, %#lx)\n", hwnd, allow, flags);
+
+    if (!hwnd)
+        return FALSE;
+
+    prev = GetPropW(hwnd, uxtheme_dark_mode_propW) != NULL;
+    if (allow)
+        SetPropW(hwnd, uxtheme_dark_mode_propW, (HANDLE)1);
+    else
+        RemovePropW(hwnd, uxtheme_dark_mode_propW);
+
+    return prev;
 }
 
 /**********************************************************************
@@ -1302,8 +1350,8 @@ BOOLEAN WINAPI ShouldAppsUseDarkMode(void)
  */
 BOOLEAN WINAPI AllowDarkModeForWindow(HWND hwnd, BOOLEAN allow)
 {
-    FIXME("%p %d: stub\n", hwnd, allow);
-    return FALSE;
+    TRACE("(%p, %d)\n", hwnd, allow);
+    return uxtheme_ordinal_140(hwnd, allow, 0);
 }
 
 /**********************************************************************
@@ -1312,8 +1360,8 @@ BOOLEAN WINAPI AllowDarkModeForWindow(HWND hwnd, BOOLEAN allow)
  */
 int WINAPI SetPreferredAppMode(int app_mode)
 {
-    FIXME("%d: stub\n", app_mode);
-    return 0;
+    TRACE("(%d)\n", app_mode);
+    return (int)InterlockedExchange(&uxtheme_preferred_app_mode, app_mode);
 }
 
 /**********************************************************************
@@ -1322,7 +1370,7 @@ int WINAPI SetPreferredAppMode(int app_mode)
  */
 void WINAPI FlushMenuThemes(void)
 {
-    FIXME("stub\n");
+    TRACE("()\n");
 }
 
 /**********************************************************************
@@ -1331,8 +1379,49 @@ void WINAPI FlushMenuThemes(void)
  */
 BOOLEAN WINAPI IsDarkModeAllowedForWindow(HWND hwnd)
 {
-    FIXME("%p: stub\n", hwnd);
-    return FALSE;
+    TRACE("(%p)\n", hwnd);
+
+    if (!IsDarkModeAllowedForApp() || !hwnd)
+        return FALSE;
+
+    return GetPropW(hwnd, uxtheme_dark_mode_propW) != NULL;
+}
+
+/**********************************************************************
+ *      uxtheme_ordinal_141                             (UXTHEME.141)
+ */
+void WINAPI uxtheme_ordinal_141(void)
+{
+    InterlockedIncrement(&uxtheme_dark_mode_nesting);
+}
+
+/**********************************************************************
+ *      uxtheme_ordinal_142                             (UXTHEME.142)
+ */
+void WINAPI uxtheme_ordinal_142(HWND hwnd)
+{
+    TRACE("(%p)\n", hwnd);
+    if (hwnd)
+        SetPropW(hwnd, uxtheme_dark_override_propW, (HANDLE)1);
+}
+
+/**********************************************************************
+ *      uxtheme_ordinal_143                             (UXTHEME.143)
+ */
+void WINAPI uxtheme_ordinal_143(void)
+{
+    InterlockedDecrement(&uxtheme_dark_mode_nesting);
+}
+
+/**********************************************************************
+ *      uxtheme_ordinal_145                             (UXTHEME.145)
+ */
+BOOLEAN WINAPI uxtheme_ordinal_145(HWND hwnd, BOOLEAN allow)
+{
+    TRACE("(%p, %d)\n", hwnd, allow);
+    if (!IsDarkModeAllowedForApp())
+        return FALSE;
+    return AllowDarkModeForWindow(hwnd, allow);
 }
 
 /**********************************************************************
@@ -1380,4 +1469,201 @@ const WCHAR ** WINAPI GetImmersiveColorNamedTypeByIndex(UINT index)
 {
     FIXME("%u: stub\n", index);
     return NULL;
+}
+
+/**********************************************************************
+ *      GetUserColorPreference                             (UXTHEME.120)
+ */
+HRESULT WINAPI GetUserColorPreference(IMMERSIVE_COLOR_PREFERENCE *preference, BOOL force_reload)
+{
+    DWORD accent = 0xffd77800, size = sizeof(accent);
+
+    TRACE("(%p, %d)\n", preference, force_reload);
+
+    if (!preference)
+        return E_INVALIDARG;
+
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM",
+                     L"AccentColor", RRF_RT_REG_DWORD, NULL, &accent, &size) != ERROR_SUCCESS)
+    {
+        size = sizeof(accent);
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM",
+                     L"ColorizationColor", RRF_RT_REG_DWORD, NULL, &accent, &size);
+    }
+
+    preference->crStartColor = accent;
+    preference->crAccentColor = accent;
+    return S_OK;
+}
+
+/**********************************************************************
+ *      GetColorFromPreference                             (UXTHEME.121)
+ */
+COLORREF WINAPI GetColorFromPreference(const IMMERSIVE_COLOR_PREFERENCE *preference,
+        DWORD color_type, BOOL ignore_high_contrast, DWORD high_contrast_cache_mode)
+{
+    TRACE("(%p, %lu, %d, %lu)\n", preference, color_type, ignore_high_contrast,
+          high_contrast_cache_mode);
+
+    if (preference)
+    {
+        if (color_type == 0)
+            return preference->crStartColor;
+        if (color_type == 1)
+            return preference->crAccentColor;
+    }
+
+    return GetImmersiveColorFromColorSetEx(0, color_type, ignore_high_contrast,
+                                           high_contrast_cache_mode);
+}
+
+/**********************************************************************
+ *      BeginPanningFeedback                               (UXTHEME.12)
+ */
+BOOL WINAPI BeginPanningFeedback(HWND hwnd)
+{
+    TRACE("(%p)\n", hwnd);
+
+    if (!IsWindow(hwnd))
+    {
+        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
+        return FALSE;
+    }
+
+    SetPropW(hwnd, uxtheme_panning_propW, (HANDLE)1);
+    return TRUE;
+}
+
+/**********************************************************************
+ *      UpdatePanningFeedback                              (UXTHEME.@)
+ */
+BOOL WINAPI UpdatePanningFeedback(HWND hwnd, LONG total_overpan_x, LONG total_overpan_y,
+        BOOL in_inertia)
+{
+    TRACE("(%p, %ld, %ld, %d)\n", hwnd, total_overpan_x, total_overpan_y, in_inertia);
+
+    if (!IsWindow(hwnd))
+    {
+        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
+        return FALSE;
+    }
+
+    return GetPropW(hwnd, uxtheme_panning_propW) != NULL;
+}
+
+/**********************************************************************
+ *      EndPanningFeedback                                 (UXTHEME.134)
+ */
+BOOL WINAPI EndPanningFeedback(HWND hwnd, BOOL animate_back)
+{
+    TRACE("(%p, %d)\n", hwnd, animate_back);
+
+    if (!IsWindow(hwnd))
+    {
+        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
+        return FALSE;
+    }
+
+    RemovePropW(hwnd, uxtheme_panning_propW);
+    return TRUE;
+}
+
+/**********************************************************************
+ *      GetThemeAnimationProperty                          (UXTHEME.@)
+ */
+HRESULT WINAPI GetThemeAnimationProperty(HTHEME htheme, int storyboard_id, int target_id,
+        TA_PROPERTY prop, void *out_buf, DWORD cb_size, DWORD *cb_size_out)
+{
+    FIXME("(%p, %d, %d, %d, %p, %lu, %p) stub\n", htheme, storyboard_id, target_id,
+          prop, out_buf, cb_size, cb_size_out);
+
+    if (!htheme)
+        return E_HANDLE;
+    if (!cb_size_out || (!out_buf && cb_size))
+        return E_INVALIDARG;
+
+    *cb_size_out = 0;
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+}
+
+/**********************************************************************
+ *      GetThemeAnimationTransform                         (UXTHEME.@)
+ */
+HRESULT WINAPI GetThemeAnimationTransform(HTHEME htheme, int storyboard_id, int target_id,
+        DWORD transform_index, TA_TRANSFORM *transform, DWORD cb_size, DWORD *cb_size_out)
+{
+    FIXME("(%p, %d, %d, %lu, %p, %lu, %p) stub\n", htheme, storyboard_id, target_id,
+          transform_index, transform, cb_size, cb_size_out);
+
+    if (!htheme)
+        return E_HANDLE;
+    if (!cb_size_out || (!transform && cb_size))
+        return E_INVALIDARG;
+
+    *cb_size_out = 0;
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+}
+
+/**********************************************************************
+ *      GetThemeTimingFunction                             (UXTHEME.@)
+ */
+HRESULT WINAPI GetThemeTimingFunction(HTHEME htheme, int timing_func_id,
+        TA_TIMINGFUNCTION *timing_func, DWORD cb_size, DWORD *cb_size_out)
+{
+    FIXME("(%p, %d, %p, %lu, %p) stub\n", htheme, timing_func_id, timing_func, cb_size,
+          cb_size_out);
+
+    if (!htheme)
+        return E_HANDLE;
+    if (!cb_size_out || (!timing_func && cb_size))
+        return E_INVALIDARG;
+
+    *cb_size_out = 0;
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+}
+
+/**********************************************************************
+ *      ThemeInitApiHook                                   (UXTHEME.@)
+ */
+BOOL WINAPI ThemeInitApiHook(DWORD flags, void *api_hook)
+{
+    FIXME("(%lu, %p) stub\n", flags, api_hook);
+
+    if (flags == 0)
+        return api_hook != NULL;
+    if (flags == 1 || flags == 2)
+        return TRUE;
+    return FALSE;
+}
+
+/**********************************************************************
+ *      ClassicGetSystemMetrics                            (UXTHEME.43)
+ */
+int WINAPI ClassicGetSystemMetrics(int index)
+{
+    return GetSystemMetrics(index);
+}
+
+/**********************************************************************
+ *      ClassicSystemParametersInfoA                       (UXTHEME.44)
+ */
+BOOL WINAPI ClassicSystemParametersInfoA(UINT action, UINT param, void *pv_param, UINT win_ini)
+{
+    return SystemParametersInfoA(action, param, pv_param, win_ini);
+}
+
+/**********************************************************************
+ *      ClassicSystemParametersInfoW                       (UXTHEME.45)
+ */
+BOOL WINAPI ClassicSystemParametersInfoW(UINT action, UINT param, void *pv_param, UINT win_ini)
+{
+    return SystemParametersInfoW(action, param, pv_param, win_ini);
+}
+
+/**********************************************************************
+ *      ClassicAdjustWindowRectEx                          (UXTHEME.46)
+ */
+BOOL WINAPI ClassicAdjustWindowRectEx(RECT *rect, DWORD style, BOOL menu, DWORD ex_style)
+{
+    return AdjustWindowRectEx(rect, style, menu, ex_style);
 }
