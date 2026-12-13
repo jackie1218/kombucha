@@ -1,15 +1,15 @@
-@ stub AddConnectionOptionListEntries
-@ stub CreateVPNConnection
+@ stdcall AddConnectionOptionListEntries(ptr ptr ptr)
+@ stdcall CreateVPNConnection(long long long long long long)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
-@ stub GetInternetConnected
-@ stub GetNetworkConnected
-@ stub GetVPNConnected
-@ stub HrIsInternetConnected
-@ stub HrIsInternetConnectedGUID
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall GetInternetConnected(long long long long long long)
+@ stdcall GetNetworkConnected(long long long long long long)
+@ stdcall GetVPNConnected(long long long long long long)
+@ stdcall HrIsInternetConnected()
+@ stdcall HrIsInternetConnectedGUID(ptr ptr)
 @ stdcall IsInternetConnected()
-@ stub IsInternetConnectedGUID
-@ stub IsUniqueConnectionName
-@ stub RegisterPageWithPage
-@ stub UnregisterPage
-@ stub UnregisterPagesLink
+@ stdcall IsInternetConnectedGUID(ptr long)
+@ stdcall IsUniqueConnectionName(wstr)
+@ stdcall RegisterPageWithPage(ptr ptr wstr wstr long long ptr)
+@ stdcall UnregisterPage(ptr long)
+@ stdcall UnregisterPagesLink(ptr ptr)

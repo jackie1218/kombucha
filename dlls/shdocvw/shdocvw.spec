@@ -4,9 +4,9 @@
 103 stub -noname CreateShortcutInDirW
 104 stdcall -noname WhichPlatform() shlwapi.WhichPlatform
 105 stub -noname CreateShortcutInDirEx
-106 stub HlinkFindFrame
-107 stub SetShellOfflineState
-108 stub AddUrlToFavorites
+106 stdcall HlinkFindFrame(wstr ptr)
+107 stdcall SetShellOfflineState(long)
+108 stdcall AddUrlToFavorites(long wstr wstr long)
 110 stdcall -noname WinList_Init()
 111 stub -noname WinList_Terminate
 115 stub -noname CreateFromDesktop
@@ -45,7 +45,7 @@
 160 stub -noname SHIsRestricted2W
 161 stub @ # CSearchAssistantOC::OnDraw
 162 stub -noname CDDEAuto_Navigate
-163 stub SHAddSubscribeFavorite
+163 stdcall SHAddSubscribeFavorite(long wstr wstr long long ptr)
 164 stdcall -noname ResetProfileSharing(long)
 165 stub -noname URLSubstitution
 167 stub -noname IsIEDefaultBrowser
@@ -99,7 +99,7 @@
 225 stub -noname PrepareURLForDisplayUTF8W
 226 stub -noname IEIsLinkSafe
 227 stub -noname SHUseClassicToolbarGlyphs
-228 stub -noname SafeOpenPromptForShellExec
+228 stdcall SafeOpenPromptForShellExec(long wstr wstr wstr long)
 229 stub -noname SafeOpenPromptForPackager
 
 @ stdcall -private DllCanUnloadNow()
@@ -107,24 +107,25 @@
 @ stdcall -private DllGetVersion(ptr)
 @ stdcall -private DllInstall(long wstr)
 @ stdcall -private DllRegisterServer()
-@ stub DllRegisterWindowClasses
+@ stdcall DllRegisterWindowClasses(ptr)
 @ stdcall -private DllUnregisterServer()
-@ stub DoAddToFavDlg
-@ stub DoAddToFavDlgW
+@ stdcall DoAddToFavDlg(long ptr long ptr long ptr)
+@ stdcall DoAddToFavDlgW(long ptr long ptr long ptr)
 @ stdcall DoFileDownload(wstr)
-@ stub DoFileDownloadEx
+@ stdcall DoFileDownloadEx(wstr long long long)
 @ stdcall DoOrganizeFavDlg(long str)
 @ stdcall DoOrganizeFavDlgW(long wstr)
-@ stub DoPrivacyDlg
-@ stub HlinkFrameNavigate
-@ stub HlinkFrameNavigateNHL
+@ stdcall DoPrivacyDlg(long wstr ptr long)
+@ stdcall HlinkFrameNavigate(long ptr ptr ptr ptr)
+@ stdcall HlinkFrameNavigateNHL(long ptr ptr wstr wstr wstr)
 @ stub IEAboutBox
 @ stub IEWriteErrorLog
 @ stdcall ImportPrivacySettings(wstr ptr ptr)
 @ stdcall InstallReg_RunDLL(long long str long)
 @ stdcall OpenURL(long long str long) ieframe.OpenURL
-@ stub SHGetIDispatchForFolder
+@ stdcall SHGetIDispatchForFolder(ptr ptr)
 @ stdcall SetQueryNetSessionCount(long)
-@ stub SoftwareUpdateMessageBox
-@ stub URLQualifyA
-@ stub URLQualifyW
+@ stdcall ShowStoreAppRecommendation(long wstr wstr long long ptr ptr)
+@ stdcall SoftwareUpdateMessageBox(long wstr long ptr)
+@ stdcall URLQualifyA(str long ptr)
+@ stdcall URLQualifyW(wstr long ptr)

@@ -1,5 +1,5 @@
-@ stub SnmpSvcAddrIsIpx
-@ stub SnmpSvcAddrToSocket
+@ stdcall SnmpSvcAddrIsIpx(str ptr ptr)
+@ stdcall SnmpSvcAddrToSocket(str ptr)
 @ stub SnmpSvcBufRevAndCpy
 @ stub SnmpSvcBufRevInPlace
 @ stub SnmpSvcDecodeMessage
@@ -10,14 +10,18 @@
 @ stub SnmpSvcGenerateLinkUpTrap
 @ stub SnmpSvcGenerateTrap
 @ stub SnmpSvcGenerateWarmStartTrap
-@ stub SnmpSvcGetEnterpriseOID
+@ stdcall SnmpSvcGetEnterpriseOID()
 @ stdcall SnmpSvcGetUptime()
-@ stub SnmpSvcInitUptime
+@ stdcall SnmpSvcGetUptimeFromTime(long)
+@ stdcall SnmpSvcInitUptime()
 @ stub SnmpSvcReleaseMessage
 @ stub SnmpSvcReportEvent
-@ stub SnmpSvcSetLogLevel
-@ stub SnmpSvcSetLogType
-@ stub SnmpUtilAnsiToUnicode
+@ stdcall SnmpSvcSetLogLevel(long)
+@ stdcall SnmpSvcSetLogType(long)
+@ stdcall SnmpTfxClose(ptr)
+@ stdcall SnmpTfxOpen(long ptr)
+@ stdcall SnmpTfxQuery(ptr long ptr ptr ptr)
+@ stdcall SnmpUtilAnsiToUnicode(ptr long str long)
 @ stdcall SnmpUtilAsnAnyCpy(ptr ptr)
 @ stdcall SnmpUtilAsnAnyFree(ptr)
 @ varargs SnmpUtilDbgPrint(long str)
@@ -38,7 +42,9 @@
 @ stdcall SnmpUtilPrintAsnAny(ptr)
 @ stdcall SnmpUtilPrintOid(ptr)
 @ stub SnmpUtilStrlenW
-@ stub SnmpUtilUnicodeToAnsi
+@ stdcall SnmpUtilUTF8ToUnicode(ptr long str long)
+@ stdcall SnmpUtilUnicodeToAnsi(ptr long wstr long)
+@ stdcall SnmpUtilUnicodeToUTF8(ptr long wstr long)
 @ stdcall SnmpUtilVarBindCpy(ptr ptr)
 @ stdcall SnmpUtilVarBindFree(ptr)
 @ stdcall SnmpUtilVarBindListCpy(ptr ptr)

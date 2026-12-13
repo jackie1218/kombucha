@@ -316,3 +316,142 @@ HRESULT WINAPI ADsEncodeBinaryData(PBYTE pbSrcData, DWORD dwSrcLen, LPWSTR *ppsz
     FIXME("(%p,%ld,%p)!stub\n", pbSrcData, dwSrcLen, *ppszDestData);
     return E_NOTIMPL;
 }
+
+static int hex_digit_val(WCHAR ch)
+{
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+
+HRESULT WINAPI ADsDecodeBinaryData(LPCWSTR src_data, PBYTE *dest_data, ULONG *dest_len)
+{
+    const WCHAR *p;
+    ULONG count = 0;
+    BYTE *buf, *dst;
+
+    TRACE("(%s, %p, %p)\n", debugstr_w(src_data), dest_data, dest_len);
+
+    if (dest_data) *dest_data = NULL;
+    if (dest_len) *dest_len = 0;
+    if (!src_data || !dest_data || !dest_len)
+        return E_FAIL;
+
+    for (p = src_data; *p; p++)
+    {
+        if (*p == '\\')
+        {
+            if (hex_digit_val(p[1]) < 0 || hex_digit_val(p[2]) < 0)
+                return E_FAIL;
+            p += 2;
+        }
+        count++;
+    }
+
+    if (!(buf = AllocADsMem(count ? count : 1)))
+        return E_OUTOFMEMORY;
+
+    dst = buf;
+    for (p = src_data; *p; p++)
+    {
+        if (*p == '\\')
+        {
+            *dst++ = (BYTE)((hex_digit_val(p[1]) << 4) | hex_digit_val(p[2]));
+            p += 2;
+        }
+        else
+            *dst++ = (BYTE)*p;
+    }
+
+    *dest_data = buf;
+    *dest_len = count;
+    return S_OK;
+}
+
+HRESULT WINAPI PropVariantToAdsType(VARIANT *variant, DWORD num_variant,
+        PADSVALUE *ads_values, DWORD *num_values)
+{
+    FIXME("(%p, %lu, %p, %p) stub\n", variant, num_variant, ads_values, num_values);
+    if (ads_values) *ads_values = NULL;
+    if (num_values) *num_values = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI AdsTypeToPropVariant(PADSVALUE ads_values, DWORD num_values, VARIANT *variant)
+{
+    FIXME("(%p, %lu, %p) stub\n", ads_values, num_values, variant);
+    return E_NOTIMPL;
+}
+
+void WINAPI AdsFreeAdsValues(PADSVALUE ads_values, DWORD num_values)
+{
+    TRACE("(%p, %lu)\n", ads_values, num_values);
+    FreeADsMem(ads_values);
+}
+
+HRESULT WINAPI AdsTypeToPropVariant2(PADSVALUE ads_values, DWORD num_values, VARIANT *variant,
+        LPCWSTR server_name, void *creds, BOOL nt_ds, BOOL force_nt_ds)
+{
+    FIXME("(%p, %lu, %p, %s, %p, %d, %d) stub\n",
+            ads_values, num_values, variant, debugstr_w(server_name), creds, nt_ds, force_nt_ds);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI PropVariantToAdsType2(VARIANT *variant, DWORD num_variant, PADSVALUE *ads_values,
+        DWORD *num_values, LPCWSTR server_name, void *creds, BOOL nt_ds, BOOL force_nt_ds)
+{
+    FIXME("(%p, %lu, %p, %p, %s, %p, %d, %d) stub\n",
+            variant, num_variant, ads_values, num_values, debugstr_w(server_name),
+            creds, nt_ds, force_nt_ds);
+    if (ads_values) *ads_values = NULL;
+    if (num_values) *num_values = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ConvertSecDescriptorToVariant(LPCWSTR server_name, void *creds,
+        PSECURITY_DESCRIPTOR sd, VARIANT *var_sd, BOOL nt_ds, BOOL force_nt_ds)
+{
+    FIXME("(%s, %p, %p, %p, %d, %d) stub\n",
+            debugstr_w(server_name), creds, sd, var_sd, nt_ds, force_nt_ds);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ConvertSecurityDescriptorToSecDes(LPCWSTR server_name, void *creds,
+        void *sec_des, PSECURITY_DESCRIPTOR *sd, DWORD *sd_len,
+        BOOL nt_ds, BOOL force_nt_ds)
+{
+    FIXME("(%s, %p, %p, %p, %p, %d, %d) stub\n",
+            debugstr_w(server_name), creds, sec_des, sd, sd_len, nt_ds, force_nt_ds);
+    if (sd) *sd = NULL;
+    if (sd_len) *sd_len = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BinarySDToSecurityDescriptor(PSECURITY_DESCRIPTOR sd, VARIANT *var_sd,
+        LPCWSTR server_name, LPCWSTR user_name, LPCWSTR password, DWORD flags)
+{
+    FIXME("(%p, %p, %s, %s, %p, %#lx) stub\n",
+            sd, var_sd, debugstr_w(server_name), debugstr_w(user_name), password, flags);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI SecurityDescriptorToBinarySD(VARIANT var_sd, PSECURITY_DESCRIPTOR *sd,
+        DWORD *sd_len, LPCWSTR server_name, LPCWSTR user_name, LPCWSTR password, DWORD flags)
+{
+    FIXME("(%p, %p, %s, %s, %p, %#lx) stub\n",
+            sd, sd_len, debugstr_w(server_name), debugstr_w(user_name), password, flags);
+    if (sd) *sd = NULL;
+    if (sd_len) *sd_len = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI ConvertTrusteeToSid(LPCWSTR server_name, void *creds, LPCWSTR trustee,
+        PSID *sid, DWORD *sid_size, BOOL nt_ds, BOOL force_nt_ds)
+{
+    FIXME("(%s, %p, %s, %p, %p, %d, %d) stub\n",
+            debugstr_w(server_name), creds, debugstr_w(trustee), sid, sid_size, nt_ds, force_nt_ds);
+    if (sid) *sid = NULL;
+    if (sid_size) *sid_size = 0;
+    return E_NOTIMPL;
+}
