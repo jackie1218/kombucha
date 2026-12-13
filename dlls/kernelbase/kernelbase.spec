@@ -1999,7 +1999,7 @@
 @ stdcall GetExtensionProgIds(ptr ptr ptr ptr ptr)
 @ stdcall GetExtensionProperty(ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall GetExtensionProperty2(ptr ptr ptr ptr long ptr ptr ptr)
-@ stdcall GetFeatureToggleConfiguration(ptr ptr ptr ptr) ntdll.RtlGetFeatureToggleConfiguration
+@ stdcall GetFeatureToggleConfiguration(long int64 ptr) ntdll.RtlGetFeatureToggleConfiguration
 @ stdcall GetFeatureTogglesChangeToken() ntdll.RtlGetFeatureTogglesChangeToken
 @ stdcall GetIsWdagEnabled()
 @ stdcall GetPackageDependencyInformation(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
@@ -2027,7 +2027,7 @@
 @ stdcall LogStagedFeatureUsage(long long long)
 @ stdcall MsixIsSystemPackageByAppUserModelId(ptr ptr ptr)
 @ stdcall MsixIsSystemPackageByPackageFullName(ptr ptr)
-@ stdcall NotifyFeatureToggleUsage(long long long long) ntdll.RtlNotifyFeatureToggleUsage
+@ stdcall NotifyFeatureToggleUsage(long int64 long) ntdll.RtlNotifyFeatureToggleUsage
 @ stdcall PackageIsEffectiveSupportedUsersMultiple(ptr ptr)
 @ stdcall PackagePublisherAddUserIfNecessary(ptr ptr long)
 @ stdcall PsmGetAumidFromKey(ptr ptr ptr)
