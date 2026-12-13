@@ -5,7 +5,8 @@
 @ stdcall BTCpuResetToConsistentState(ptr)
 @ stdcall BTCpuSetContext(long long ptr ptr)
 @ stdcall -norelay BTCpuSimulate()
+@ stdcall BTCpuThreadInit()
 @ stdcall BTCpuTurboThunkControl(long)
-#@ stub TurboDispatchJumpAddressEnd
-#@ stub TurboDispatchJumpAddressStart
+@ extern TurboDispatchJumpAddressEnd
+@ extern TurboDispatchJumpAddressStart
 @ stdcall __wine_get_unix_opcode()

@@ -1,9 +1,9 @@
-@ stub CreateEndpointPairFromSockAddrs
-@ stub CreateHostNameFromSockAddr
-@ stub CreateHostNameFromString
-@ stub CreateNetworkAdapterFromGuid
-@ stub GetAllHostNames
-@ stub GetSortedEndpointPairs
+@ stdcall CreateEndpointPairFromSockAddrs(ptr long ptr long ptr)
+@ stdcall CreateHostNameFromSockAddr(ptr long ptr)
+@ stdcall CreateHostNameFromString(wstr ptr)
+@ stdcall CreateNetworkAdapterFromGuid(ptr ptr)
+@ stdcall GetAllHostNames(ptr)
+@ stdcall GetSortedEndpointPairs(ptr long ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)

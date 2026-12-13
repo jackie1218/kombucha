@@ -225,3 +225,29 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **out)
     *out = NULL;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllInstall(BOOL install, LPCWSTR cmdline)
+{
+    TRACE("(%d, %s)\n", install, debugstr_w(cmdline));
+    return S_OK;
+}
+
+HRESULT WINAPI OpenSavedDsQuery(LPCSTR path, HWND parent, DWORD flags, void **out)
+{
+    FIXME("(%s, %p, %#lx, %p) stub\n", debugstr_a(path), parent, flags, out);
+    if (out) *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI OpenSavedDsQueryW(LPCWSTR path, HWND parent, DWORD flags, void **out)
+{
+    FIXME("(%s, %p, %#lx, %p) stub\n", debugstr_w(path), parent, flags, out);
+    if (out) *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI OpenQueryWindow(HWND parent, void *query_params, void *data_object, void *reserved)
+{
+    FIXME("(%p, %p, %p, %p) stub\n", parent, query_params, data_object, reserved);
+    return E_NOTIMPL;
+}

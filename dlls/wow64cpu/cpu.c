@@ -505,3 +505,11 @@ NTSTATUS WINAPI BTCpuTurboThunkControl( ULONG enable )
     /* we don't have turbo thunks yet */
     return STATUS_SUCCESS;
 }
+
+NTSTATUS WINAPI BTCpuThreadInit( void )
+{
+    return STATUS_SUCCESS;
+}
+
+__ASM_GLOBAL_FUNC( TurboDispatchJumpAddressStart, "nop\n\t" )
+__ASM_GLOBAL_FUNC( TurboDispatchJumpAddressEnd, "nop\n\t" )

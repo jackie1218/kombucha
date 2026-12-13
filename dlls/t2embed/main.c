@@ -166,3 +166,76 @@ LONG WINAPI TTDeleteEmbeddedFont(HANDLE hFontReference, ULONG flags, ULONG *stat
     FIXME("%p, %#lx, %p stub\n", hFontReference, flags, status);
     return E_API_NOTIMPL;
 }
+
+LONG WINAPI TTCharToUnicode(HDC hdc, UCHAR *char_codes, ULONG char_code_size,
+        USHORT *short_codes, ULONG short_code_size, ULONG flags)
+{
+    FIXME("(%p, %p, %lu, %p, %lu, %#lx) stub\n",
+            hdc, char_codes, char_code_size, short_codes, short_code_size, flags);
+    if (!hdc) return E_HDCINVALID;
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTEmbedFontEx(HDC hdc, ULONG flags, ULONG charset, ULONG *priv_status,
+        ULONG *status, WRITEEMBEDPROC write_stream, LPVOID stream,
+        ULONG *char_code_set, USHORT char_code_count, USHORT language,
+        TTEMBEDINFO *embed_info)
+{
+    FIXME("(%p, %#lx, %#lx, %p, %p, %p, %p, %p, %u, %u, %p) stub\n",
+            hdc, flags, charset, priv_status, status, write_stream, stream,
+            char_code_set, char_code_count, language, embed_info);
+    if (!hdc) return E_HDCINVALID;
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTEmbedFontFromFileA(HDC hdc, LPCSTR font_file_name, USHORT ttc_index,
+        ULONG flags, ULONG charset, ULONG *priv_status, ULONG *status,
+        WRITEEMBEDPROC write_stream, LPVOID stream, USHORT *char_code_set,
+        USHORT char_code_count, USHORT language, TTEMBEDINFO *embed_info)
+{
+    FIXME("(%p, %s, %u, %#lx, %#lx, %p, %p, %p, %p, %p, %u, %u, %p) stub\n",
+            hdc, debugstr_a(font_file_name), ttc_index, flags, charset,
+            priv_status, status, write_stream, stream, char_code_set,
+            char_code_count, language, embed_info);
+    if (!hdc) return E_HDCINVALID;
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTEnableEmbeddingForFacename(LPCSTR facename, BOOL enable)
+{
+    FIXME("(%s, %d) stub\n", debugstr_a(facename), enable);
+    if (!facename) return E_FACENAMEINVALID;
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTGetEmbeddedFontInfo(ULONG flags, ULONG *priv_status, ULONG privs,
+        ULONG *status, READEMBEDPROC read_stream, LPVOID stream,
+        TTLOADINFO *load_info)
+{
+    FIXME("(%#lx, %p, %#lx, %p, %p, %p, %p) stub\n",
+            flags, priv_status, privs, status, read_stream, stream, load_info);
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTGetNewFontName(HANDLE *font_ref, LPWSTR family_name, LONG max_family_chars,
+        LPSTR family_name_a, LONG max_family_bytes)
+{
+    FIXME("(%p, %p, %ld, %p, %ld) stub\n",
+            font_ref, family_name, max_family_chars, family_name_a, max_family_bytes);
+    if (!font_ref) return E_NOTATRUETYPEFONT;
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTRunValidationTests(HDC hdc, void *params)
+{
+    FIXME("(%p, %p) stub\n", hdc, params);
+    if (!hdc) return E_HDCINVALID;
+    return E_API_NOTIMPL;
+}
+
+LONG WINAPI TTRunValidationTestsEx(HDC hdc, void *params)
+{
+    FIXME("(%p, %p) stub\n", hdc, params);
+    if (!hdc) return E_HDCINVALID;
+    return E_API_NOTIMPL;
+}
