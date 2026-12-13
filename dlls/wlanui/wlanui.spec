@@ -1,6 +1,6 @@
-@ stub DllGetClassObject
-@ stub WLFreeProfile
-@ stub WLFreeProfileXml
-@ stub WLInvokeProfileUI
-@ stub WLInvokeProfileUIFromXMLFile
-@ stub WlanUIEditProfile
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall WLFreeProfile(ptr)
+@ stdcall WLFreeProfileXml(ptr)
+@ stdcall WLInvokeProfileUI(ptr ptr wstr long long ptr ptr ptr ptr)
+@ stdcall WLInvokeProfileUIFromXMLFile(ptr wstr long long ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall WlanUIEditProfile(long wstr ptr ptr long ptr ptr)

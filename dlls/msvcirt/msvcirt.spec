@@ -106,6 +106,7 @@
 @ cdecl -arch=arm ??0logic_error@@QAA@ABV0@@Z(ptr ptr) logic_error_copy_ctor
 @ thiscall -arch=i386 ??0logic_error@@QAE@ABV0@@Z(ptr ptr) logic_error_copy_ctor
 @ cdecl -arch=win64 ??0logic_error@@QEAA@AEBV0@@Z(ptr ptr) logic_error_copy_ctor
+@ cdecl -arch=win64 ??0logic_error@@QEAA@$$QEAV0@@Z(ptr ptr) logic_error_copy_ctor
 @ cdecl -arch=arm ??0ofstream@@QAA@ABV0@@Z(ptr ptr long) ofstream_copy_ctor
 @ thiscall -arch=i386 ??0ofstream@@QAE@ABV0@@Z(ptr ptr long) ofstream_copy_ctor
 @ cdecl -arch=win64 ??0ofstream@@QEAA@AEBV0@@Z(ptr ptr long) ofstream_copy_ctor
@@ -301,6 +302,7 @@
 @ cdecl -arch=arm ??4logic_error@@QAAAAV0@ABV0@@Z(ptr ptr) MSVCP_logic_error_assign
 @ thiscall -arch=i386 ??4logic_error@@QAEAAV0@ABV0@@Z(ptr ptr) MSVCP_logic_error_assign
 @ cdecl -arch=win64 ??4logic_error@@QEAAAEAV0@AEBV0@@Z(ptr ptr) MSVCP_logic_error_assign
+@ cdecl -arch=win64 ??4logic_error@@QEAAAEAV0@$$QEAV0@@Z(ptr ptr) MSVCP_logic_error_assign
 @ cdecl -arch=arm ??4ofstream@@QAAAAV0@ABV0@@Z(ptr ptr) ostream_assign
 @ thiscall -arch=i386 ??4ofstream@@QAEAAV0@ABV0@@Z(ptr ptr) ostream_assign
 @ cdecl -arch=win64 ??4ofstream@@QEAAAEAV0@AEBV0@@Z(ptr ptr) ostream_assign
@@ -1117,6 +1119,8 @@
 @ cdecl -arch=arm ?xsputn@streambuf@@UAAHPBDH@Z(ptr ptr long) streambuf_xsputn
 @ thiscall -arch=i386 ?xsputn@streambuf@@UAEHPBDH@Z(ptr ptr long) streambuf_xsputn
 @ cdecl -arch=win64 ?xsputn@streambuf@@UEAAHPEBDH@Z(ptr ptr long) streambuf_xsputn
-@ stub __dummy_export
+@ cdecl -arch=win64 ?_init@strstreambuf@@AEAAXPEADH0@Z(ptr ptr long ptr) strstreambuf_init
+@ cdecl -arch=win64 ?assign_default@ios@@IEAAXXZ(ptr) ios_assign_default
+@ extern __dummy_export
 @ cdecl _mtlock(ptr)
 @ cdecl _mtunlock(ptr)

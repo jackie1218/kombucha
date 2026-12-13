@@ -51,8 +51,8 @@
 @ cdecl _vcomp_atomic_xor_i4(ptr long)
 @ cdecl _vcomp_atomic_xor_i8(ptr int64)
 @ cdecl _vcomp_barrier()
-@ stub _vcomp_copyprivate_broadcast
-@ stub _vcomp_copyprivate_receive
+@ varargs _vcomp_copyprivate_broadcast(ptr long)
+@ varargs _vcomp_copyprivate_receive(ptr long)
 @ cdecl _vcomp_enter_critsect(ptr)
 @ cdecl _vcomp_flush()
 @ cdecl _vcomp_for_dynamic_init(long long long long long)
@@ -67,12 +67,12 @@
 @ varargs _vcomp_fork(long long ptr)
 @ cdecl _vcomp_get_thread_num()
 @ cdecl _vcomp_leave_critsect(ptr)
-@ stub _vcomp_master_barrier
+@ cdecl _vcomp_master_barrier()
 @ cdecl _vcomp_master_begin()
 @ cdecl _vcomp_master_end()
-@ stub _vcomp_ordered_begin
-@ stub _vcomp_ordered_end
-@ stub _vcomp_ordered_loop_end
+@ cdecl _vcomp_ordered_begin()
+@ cdecl _vcomp_ordered_end()
+@ cdecl _vcomp_ordered_loop_end()
 @ cdecl _vcomp_reduction_i1(long ptr long)
 @ cdecl _vcomp_reduction_i2(long ptr long)
 @ cdecl _vcomp_reduction_i4(long ptr long)

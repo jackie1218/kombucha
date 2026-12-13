@@ -2,5 +2,6 @@ MODULE = vcomp100.dll
 PARENTSRC = ../vcomp
 
 SOURCES = \
+	extra.c \
 	fork.c \
 	main.c

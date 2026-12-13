@@ -27,3 +27,31 @@ HRESULT WINAPI CreateHrtfApo(const HrtfApoInit *init, IXAPO **xapo)
     FIXME("(%p, %p): stub!\n", init, xapo);
     return E_NOTIMPL;
 }
+
+HRESULT WINAPI CreateHrtfApoWithDatasetType(const HrtfApoInit *init, DWORD dataset_type, IXAPO **xapo)
+{
+    FIXME("(%p, %lu, %p): stub!\n", init, dataset_type, xapo);
+    if (!xapo) return E_POINTER;
+    *xapo = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateHrtfEngineFactory(void **factory)
+{
+    FIXME("(%p): stub!\n", factory);
+    if (!factory) return E_POINTER;
+    *factory = NULL;
+    return E_NOTIMPL;
+}
+
+BOOL WINAPI IsHrtfApoAvailable(void)
+{
+    FIXME("(): stub!\n");
+    return FALSE;
+}
+
+UINT32 WINAPI GetHrtfEngineMinFrameCount(void)
+{
+    TRACE("()\n");
+    return 1024;
+}

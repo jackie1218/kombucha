@@ -42,3 +42,35 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI SetHostNameMediaStreamingMode(LPCWSTR hostname, BOOL enabled)
+{
+    FIXME("(%s, %d): stub\n", debugstr_w(hostname), enabled);
+    return E_NOTIMPL;
+}
+
+DWORD WINAPI FixDisabledComponentsForTeredo(void)
+{
+    FIXME("(): stub\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI RefreshTeredoClientState(void)
+{
+    FIXME("(): stub\n");
+    return ERROR_SUCCESS;
+}
+
+HRESULT WINAPI TeredoExtAcquireTeredoConsumerHandle(DWORD flags, HANDLE *handle)
+{
+    FIXME("(%#lx, %p): stub\n", flags, handle);
+    if (!handle) return E_INVALIDARG;
+    *handle = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI TeredoExtReleaseTeredoConsumerHandle(HANDLE handle)
+{
+    FIXME("(%p): stub\n", handle);
+    return S_OK;
+}

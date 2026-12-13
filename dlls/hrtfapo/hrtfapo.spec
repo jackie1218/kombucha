@@ -1,5 +1,5 @@
 @ stdcall CreateHrtfApo(ptr ptr)
-@ stub CreateHrtfApoWithDatasetType
-@ stub CreateHrtfEngineFactory
-@ stub IsHrtfApoAvailable
-@ stub GetHrtfEngineMinFrameCount
+@ stdcall CreateHrtfApoWithDatasetType(ptr long ptr)
+@ stdcall CreateHrtfEngineFactory(ptr)
+@ stdcall IsHrtfApoAvailable()
+@ stdcall GetHrtfEngineMinFrameCount()

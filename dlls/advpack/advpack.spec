@@ -12,6 +12,8 @@
 @ stdcall DelNodeRunDLL32W(ptr ptr wstr long)
 @ stdcall DelNodeW(wstr long)
 @ stdcall DoInfInstall(ptr)
+@ stdcall DoInfInstallA(ptr) DoInfInstall
+@ stdcall DoInfInstallW(ptr)
 @ stdcall ExecuteCab(ptr ptr ptr) ExecuteCabA
 @ stdcall ExecuteCabA(ptr ptr ptr)
 @ stdcall ExecuteCabW(ptr ptr ptr)
@@ -61,6 +63,7 @@
 @ stdcall RegSaveRestoreOnINFW(ptr wstr wstr wstr long long long)
 @ stdcall RegSaveRestoreW(ptr wstr long wstr wstr wstr long)
 @ stdcall RegisterOCX(ptr ptr str long)
+@ stdcall RegisterOCXW(ptr ptr wstr long)
 @ stdcall RunSetupCommand(long str str str str ptr long ptr) RunSetupCommandA
 @ stdcall RunSetupCommandA(long str str str str ptr long ptr)
 @ stdcall RunSetupCommandW(long wstr wstr wstr wstr ptr long ptr)

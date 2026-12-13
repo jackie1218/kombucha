@@ -3,6 +3,7 @@
 @ stdcall ChooseFontA(ptr)
 @ stdcall ChooseFontW(ptr)
 @ stdcall CommDlgExtendedError()
+@ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
@@ -14,7 +15,7 @@
 @ stdcall GetOpenFileNameW(ptr)
 @ stdcall GetSaveFileNameA(ptr)
 @ stdcall GetSaveFileNameW(ptr)
-@ stub LoadAlterBitmap
+@ stdcall LoadAlterBitmap(long long long)
 @ stdcall PageSetupDlgA(ptr)
 @ stdcall PageSetupDlgW(ptr)
 @ stdcall PrintDlgA(ptr)
@@ -23,6 +24,7 @@
 @ stdcall PrintDlgW(ptr)
 @ stdcall ReplaceTextA(ptr)
 @ stdcall ReplaceTextW(ptr)
-@ stub WantArrows
-@ stub dwLBSubclass
-@ stub dwOKSubclass
+@ stdcall Ssync_ANSI_UNICODE_Struct_For_WOW(ptr long long)
+@ stdcall WantArrows(ptr long long long)
+@ stdcall dwLBSubclass(ptr long long long)
+@ stdcall dwOKSubclass(ptr long long long)
