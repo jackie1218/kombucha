@@ -756,3 +756,58 @@ NTSTATUS WINAPI RtlQueueApcWow64Thread( HANDLE thread, PNTAPCFUNC apc, ULONG_PTR
 #endif
     return NtQueueApcThread( thread, apc, arg1, arg2, arg3 );
 }
+
+
+/***********************************************************************
+ *           RtlInitializeContext   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlInitializeContext( HANDLE process, PCONTEXT context, PVOID param,
+                                      PVOID initial_pc, PVOID initial_sp )
+{
+    TRACE( "(%p, %p, %p, %p, %p)\n", process, context, param, initial_pc, initial_sp );
+
+    if (!context) return STATUS_INVALID_PARAMETER;
+    memset( context, 0, sizeof(*context) );
+
+#ifdef __x86_64__
+    context->ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+    context->SegCs = 0x33;
+    context->SegDs = 0x2b;
+    context->SegEs = 0x2b;
+    context->SegFs = 0x53;
+    context->SegGs = 0x2b;
+    context->SegSs = 0x2b;
+    context->EFlags = 0x200;
+    context->Rip = (ULONG64)initial_pc;
+    context->Rsp = (ULONG64)initial_sp;
+    context->Rcx = (ULONG64)param;
+#elif defined(__i386__)
+    context->ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_SEGMENTS;
+    context->SegCs = 0x23;
+    context->SegDs = 0x2b;
+    context->SegEs = 0x2b;
+    context->SegFs = 0x53;
+    context->SegGs = 0x2b;
+    context->SegSs = 0x2b;
+    context->EFlags = 0x200;
+    context->Eip = (ULONG)initial_pc;
+    context->Esp = (ULONG)initial_sp;
+    context->Eax = (ULONG)param;
+#else
+    context->ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+#endif
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           RtlRemoteCall   (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlRemoteCall( HANDLE process, HANDLE thread, PVOID call_site,
+                               ULONG arg_count, PULONG_PTR args,
+                               BOOLEAN pass_context, BOOLEAN already_suspended )
+{
+    FIXME( "(%p, %p, %p, %lu, %p, %u, %u): stub\n", process, thread, call_site,
+           arg_count, args, pass_context, already_suspended );
+    return STATUS_NOT_IMPLEMENTED;
+}

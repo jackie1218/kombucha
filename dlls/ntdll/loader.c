@@ -5250,6 +5250,140 @@ BOOLEAN WINAPI LdrUnloadAlternateResourceModule( HMODULE module )
 
 
 /******************************************************************
+ *      LdrLoadAlternateResourceModule   (NTDLL.@)
+ */
+HMODULE WINAPI LdrLoadAlternateResourceModule( HMODULE module, LPWSTR path_to_alt,
+                                               ULONG_PTR *size, ULONG flags )
+{
+    TRACE( "(%p, %p, %p, %#lx)\n", module, path_to_alt, size, flags );
+    if (size) *size = 0;
+    return NULL;
+}
+
+
+/******************************************************************
+ *      LdrInitShimEngineDynamic   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrInitShimEngineDynamic( void *base_address, void *reserved )
+{
+    TRACE( "(%p, %p)\n", base_address, reserved );
+    return STATUS_SUCCESS;
+}
+
+
+typedef struct _LDR_ENUM_RESOURCE_INFO_LOCAL
+{
+    ULONG_PTR Type;
+    ULONG_PTR Name;
+    ULONG_PTR Language;
+    PVOID Data;
+    SIZE_T Size;
+    ULONG_PTR Reserved;
+} LDR_ENUM_RESOURCE_INFO_LOCAL;
+
+static BOOL ldr_res_entry_matches( const IMAGE_RESOURCE_DIRECTORY_ENTRY *entry,
+                                   const char *root, ULONG_PTR target )
+{
+    if (!entry->NameIsString)
+        return entry->Id == target;
+
+    if ((target >> 16) == 0)
+        return FALSE;
+
+    {
+        const IMAGE_RESOURCE_DIR_STRING_U *str = (const IMAGE_RESOURCE_DIR_STRING_U *)(root + entry->NameOffset);
+        const WCHAR *wtarget = (const WCHAR *)target;
+        USHORT i;
+
+        for (i = 0; i < str->Length; i++)
+        {
+            if (!wtarget[i] || RtlUpcaseUnicodeChar( str->NameString[i] ) != RtlUpcaseUnicodeChar( wtarget[i] ))
+                return FALSE;
+        }
+        return wtarget[str->Length] == 0;
+    }
+}
+
+/******************************************************************
+ *      LdrEnumResources   (NTDLL.@)
+ */
+NTSTATUS WINAPI LdrEnumResources( HMODULE module, const LDR_RESOURCE_INFO *info, ULONG level,
+                                  ULONG *count, void *resources )
+{
+    LDR_ENUM_RESOURCE_INFO_LOCAL *out = resources;
+    const IMAGE_RESOURCE_DIRECTORY *type_dir, *name_dir, *lang_dir;
+    const IMAGE_RESOURCE_DIRECTORY_ENTRY *type_ent, *name_ent, *lang_ent;
+    const char *root, *base;
+    ULONG res_size, max_count, found = 0;
+    ULONG ti, ni, li, type_count, name_count, lang_count;
+
+    TRACE( "(%p, %p, %lu, %p, %p)\n", module, info, level, count, resources );
+
+    if (!module || !count || level > 3)
+        return STATUS_INVALID_PARAMETER;
+    if (level > 0 && !info)
+        return STATUS_INVALID_PARAMETER;
+
+    root = RtlImageDirectoryEntryToData( module, TRUE, IMAGE_DIRECTORY_ENTRY_RESOURCE, &res_size );
+    if (!root || !res_size)
+        return STATUS_RESOURCE_DATA_NOT_FOUND;
+
+    base = (const char *)((ULONG_PTR)module & ~(ULONG_PTR)3);
+    max_count = *count;
+
+    type_dir = (const IMAGE_RESOURCE_DIRECTORY *)root;
+    type_ent = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(type_dir + 1);
+    type_count = type_dir->NumberOfNamedEntries + type_dir->NumberOfIdEntries;
+
+    for (ti = 0; ti < type_count; ti++)
+    {
+        if (!type_ent[ti].DataIsDirectory) continue;
+        if (level >= 1 && !ldr_res_entry_matches( &type_ent[ti], root, info->Type )) continue;
+
+        name_dir = (const IMAGE_RESOURCE_DIRECTORY *)(root + type_ent[ti].OffsetToDirectory);
+        name_ent = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(name_dir + 1);
+        name_count = name_dir->NumberOfNamedEntries + name_dir->NumberOfIdEntries;
+
+        for (ni = 0; ni < name_count; ni++)
+        {
+            if (!name_ent[ni].DataIsDirectory) continue;
+            if (level >= 2 && !ldr_res_entry_matches( &name_ent[ni], root, info->Name )) continue;
+
+            lang_dir = (const IMAGE_RESOURCE_DIRECTORY *)(root + name_ent[ni].OffsetToDirectory);
+            lang_ent = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(lang_dir + 1);
+            lang_count = lang_dir->NumberOfNamedEntries + lang_dir->NumberOfIdEntries;
+
+            for (li = 0; li < lang_count; li++)
+            {
+                const IMAGE_RESOURCE_DATA_ENTRY *data;
+
+                if (lang_ent[li].DataIsDirectory) continue;
+                if (level >= 3 && !ldr_res_entry_matches( &lang_ent[li], root, info->Language )) continue;
+
+                data = (const IMAGE_RESOURCE_DATA_ENTRY *)(root + lang_ent[li].OffsetToData);
+                if (out && found < max_count)
+                {
+                    out[found].Type = type_ent[ti].NameIsString
+                        ? (ULONG_PTR)(root + type_ent[ti].NameOffset) : type_ent[ti].Id;
+                    out[found].Name = name_ent[ni].NameIsString
+                        ? (ULONG_PTR)(root + name_ent[ni].NameOffset) : name_ent[ni].Id;
+                    out[found].Language = lang_ent[li].Id;
+                    out[found].Data = (PVOID)(base + data->OffsetToData);
+                    out[found].Size = data->Size;
+                    out[found].Reserved = 0;
+                }
+                found++;
+            }
+        }
+    }
+
+    *count = found;
+    if (out && found > max_count) return STATUS_INFO_LENGTH_MISMATCH;
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************
  *      LdrIsModuleSxsRedirected   (NTDLL.@)
  */
 BOOLEAN WINAPI LdrIsModuleSxsRedirected( HMODULE module )

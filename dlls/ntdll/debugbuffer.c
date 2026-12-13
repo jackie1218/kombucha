@@ -149,3 +149,22 @@ NTSTATUS WINAPI RtlQueryProcessDebugInformation(IN ULONG iProcessId, IN ULONG iD
    dump_DEBUG_BUFFER(iBuf);
    return status;
 }
+
+NTSTATUS WINAPI RtlQueryProcessBackTraceInformation( PDEBUG_BUFFER buf )
+{
+    TRACE( "(%p)\n", buf );
+    if (!buf) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI RtlQueryProcessLockInformation( PDEBUG_BUFFER buf )
+{
+    TRACE( "(%p)\n", buf );
+    if (!buf) return STATUS_INVALID_PARAMETER;
+    if (!buf->LockInformation)
+    {
+        buf->LockInformation = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(DEBUG_LOCK_INFORMATION) );
+        if (!buf->LockInformation) return STATUS_NO_MEMORY;
+    }
+    return STATUS_SUCCESS;
+}

@@ -17,6 +17,7 @@ SOURCES = \
 	appmodel.c \
 	atom.c \
 	crypt.c \
+	csr.c \
 	debugbuffer.c \
 	env.c \
 	error.c \
@@ -37,6 +38,7 @@ SOURCES = \
 	rtl.c \
 	rtlbitmap.c \
 	rtlstr.c \
+	rxact.c \
 	sec.c \
 	signal_arm.c \
 	signal_arm64.c \

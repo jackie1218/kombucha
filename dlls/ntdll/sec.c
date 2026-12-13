@@ -1187,6 +1187,272 @@ NTSTATUS WINAPI RtlDeleteSecurityObject( PSECURITY_DESCRIPTOR *descr )
     return STATUS_SUCCESS;
 }
 
+/******************************************************************************
+ *  RtlCreateAndSetSD   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlCreateAndSetSD( void *ace_data, ULONG ace_count, PSID owner_sid,
+                                   PSID group_sid, PSECURITY_DESCRIPTOR *new_sd )
+{
+    SECURITY_DESCRIPTOR abs_sd;
+    ACL *dacl = NULL;
+    ULONG dacl_size = sizeof(ACL);
+    ULONG rel_size = 0;
+    PSECURITY_DESCRIPTOR rel_sd;
+    NTSTATUS status;
+
+    TRACE( "(%p, %lu, %p, %p, %p)\n", ace_data, ace_count, owner_sid, group_sid, new_sd );
+
+    if (!new_sd) return STATUS_INVALID_PARAMETER;
+    *new_sd = NULL;
+
+    if ((status = RtlCreateSecurityDescriptor( &abs_sd, SECURITY_DESCRIPTOR_REVISION )))
+        return status;
+
+    if (owner_sid && (status = RtlSetOwnerSecurityDescriptor( &abs_sd, owner_sid, FALSE )))
+        return status;
+    if (group_sid && (status = RtlSetGroupSecurityDescriptor( &abs_sd, group_sid, FALSE )))
+        return status;
+
+    if (ace_count)
+    {
+        typedef struct { UCHAR AceType; UCHAR InheritFlags; UCHAR AceFlags; ACCESS_MASK Mask; PSID *Sid; } ACE_DATA_LOCAL;
+        const ACE_DATA_LOCAL *aces = ace_data;
+        ULONG i;
+
+        if (!aces) return STATUS_INVALID_PARAMETER;
+        for (i = 0; i < ace_count; i++)
+        {
+            if (!aces[i].Sid || !*aces[i].Sid || !RtlValidSid( *aces[i].Sid ))
+                return STATUS_INVALID_SID;
+            dacl_size += FIELD_OFFSET( ACCESS_ALLOWED_ACE, SidStart ) + RtlLengthSid( *aces[i].Sid );
+        }
+        dacl = RtlAllocateHeap( GetProcessHeap(), 0, dacl_size );
+        if (!dacl) return STATUS_NO_MEMORY;
+        if ((status = RtlCreateAcl( dacl, dacl_size, ACL_REVISION )))
+        {
+            RtlFreeHeap( GetProcessHeap(), 0, dacl );
+            return status;
+        }
+        for (i = 0; i < ace_count; i++)
+        {
+            if (aces[i].AceType == ACCESS_DENIED_ACE_TYPE)
+                status = RtlAddAccessDeniedAceEx( dacl, ACL_REVISION, aces[i].InheritFlags, aces[i].Mask, *aces[i].Sid );
+            else
+                status = RtlAddAccessAllowedAceEx( dacl, ACL_REVISION, aces[i].InheritFlags, aces[i].Mask, *aces[i].Sid );
+            if (status)
+            {
+                RtlFreeHeap( GetProcessHeap(), 0, dacl );
+                return status;
+            }
+        }
+        if ((status = RtlSetDaclSecurityDescriptor( &abs_sd, TRUE, dacl, FALSE )))
+        {
+            RtlFreeHeap( GetProcessHeap(), 0, dacl );
+            return status;
+        }
+    }
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, NULL, &rel_size );
+    if (status != STATUS_BUFFER_TOO_SMALL)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, dacl );
+        return status ? status : STATUS_INTERNAL_ERROR;
+    }
+
+    rel_sd = RtlAllocateHeap( GetProcessHeap(), 0, rel_size );
+    if (!rel_sd)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, dacl );
+        return STATUS_NO_MEMORY;
+    }
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, rel_sd, &rel_size );
+    RtlFreeHeap( GetProcessHeap(), 0, dacl );
+    if (status)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, rel_sd );
+        return status;
+    }
+
+    *new_sd = rel_sd;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************************
+ *  RtlCreateUserSecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlCreateUserSecurityObject( void *ace_data, ULONG ace_count, PSID owner_sid,
+                                             PSID group_sid, BOOLEAN is_directory,
+                                             PGENERIC_MAPPING generic_mapping,
+                                             PSECURITY_DESCRIPTOR *new_sd )
+{
+    PSECURITY_DESCRIPTOR creator_sd = NULL;
+    NTSTATUS status;
+
+    TRACE( "(%p, %lu, %p, %p, %u, %p, %p)\n", ace_data, ace_count, owner_sid, group_sid,
+           is_directory, generic_mapping, new_sd );
+
+    status = RtlCreateAndSetSD( ace_data, ace_count, owner_sid, group_sid, &creator_sd );
+    if (status) return status;
+
+    status = RtlNewSecurityObject( NULL, creator_sd, new_sd, is_directory, NULL, generic_mapping );
+    RtlFreeHeap( GetProcessHeap(), 0, creator_sd );
+    return status;
+}
+
+/******************************************************************************
+ *  RtlNewInstanceSecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlNewInstanceSecurityObject( BOOLEAN parent_sd_changed, BOOLEAN creator_sd_changed,
+                                              PLUID old_client_token_mod_id, PLUID new_client_token_mod_id,
+                                              PSECURITY_DESCRIPTOR parent_sd, PSECURITY_DESCRIPTOR creator_sd,
+                                              PSECURITY_DESCRIPTOR *new_sd, BOOLEAN is_directory,
+                                              HANDLE token, PGENERIC_MAPPING generic_mapping )
+{
+    TRACE( "(%u, %u, %p, %p, %p, %p, %p, %u, %p, %p)\n", parent_sd_changed, creator_sd_changed,
+           old_client_token_mod_id, new_client_token_mod_id, parent_sd, creator_sd, new_sd,
+           is_directory, token, generic_mapping );
+
+    return RtlNewSecurityObject( parent_sd, creator_sd, new_sd, is_directory, token, generic_mapping );
+}
+
+/******************************************************************************
+ *  RtlNewSecurityGrantedAccess   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlNewSecurityGrantedAccess( ACCESS_MASK desired_access, PPRIVILEGE_SET privileges,
+                                             PULONG length, HANDLE token, PGENERIC_MAPPING generic_mapping,
+                                             PACCESS_MASK remaining_desired_access )
+{
+    ACCESS_MASK access = desired_access;
+
+    TRACE( "(%#lx, %p, %p, %p, %p, %p)\n", desired_access, privileges, length, token,
+           generic_mapping, remaining_desired_access );
+
+    if (!privileges || !length || !generic_mapping || !remaining_desired_access)
+        return STATUS_INVALID_PARAMETER;
+
+    RtlMapGenericMask( &access, generic_mapping );
+    if (*length < sizeof(PRIVILEGE_SET))
+    {
+        *length = sizeof(PRIVILEGE_SET);
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    privileges->PrivilegeCount = 0;
+    privileges->Control = 0;
+    *length = sizeof(PRIVILEGE_SET);
+    *remaining_desired_access = access;
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************************
+ *  RtlQuerySecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlQuerySecurityObject( PSECURITY_DESCRIPTOR obj_sd, SECURITY_INFORMATION sec_info,
+                                        PSECURITY_DESCRIPTOR result_sd, ULONG length,
+                                        PULONG length_needed )
+{
+    SECURITY_DESCRIPTOR abs_sd;
+    PSID sid = NULL;
+    PACL acl = NULL;
+    BOOLEAN defaulted = FALSE, present = FALSE;
+    ULONG needed = 0;
+    NTSTATUS status;
+
+    TRACE( "(%p, %#lx, %p, %lu, %p)\n", obj_sd, sec_info, result_sd, length, length_needed );
+
+    if (!obj_sd || !length_needed) return STATUS_INVALID_PARAMETER;
+    if (!RtlValidSecurityDescriptor( obj_sd )) return STATUS_INVALID_SECURITY_DESCR;
+
+    if ((status = RtlCreateSecurityDescriptor( &abs_sd, SECURITY_DESCRIPTOR_REVISION )))
+        return status;
+
+    if (sec_info & OWNER_SECURITY_INFORMATION)
+    {
+        if ((status = RtlGetOwnerSecurityDescriptor( obj_sd, &sid, &defaulted ))) return status;
+        if ((status = RtlSetOwnerSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+    }
+    if (sec_info & GROUP_SECURITY_INFORMATION)
+    {
+        if ((status = RtlGetGroupSecurityDescriptor( obj_sd, &sid, &defaulted ))) return status;
+        if ((status = RtlSetGroupSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+    }
+    if (sec_info & DACL_SECURITY_INFORMATION)
+    {
+        if ((status = RtlGetDaclSecurityDescriptor( obj_sd, &present, &acl, &defaulted ))) return status;
+        if ((status = RtlSetDaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+    }
+    if (sec_info & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION | 0x000000E0))
+    {
+        if ((status = RtlGetSaclSecurityDescriptor( obj_sd, &present, &acl, &defaulted ))) return status;
+        if ((status = RtlSetSaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+    }
+
+    needed = length;
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, result_sd, &needed );
+    *length_needed = needed;
+    return status;
+}
+
+/******************************************************************************
+ *  RtlSetSecurityObject   [NTDLL.@]
+ */
+NTSTATUS WINAPI RtlSetSecurityObject( SECURITY_INFORMATION sec_info, PSECURITY_DESCRIPTOR mod_sd,
+                                      PSECURITY_DESCRIPTOR *obj_sd, PGENERIC_MAPPING generic_mapping,
+                                      HANDLE token )
+{
+    SECURITY_DESCRIPTOR abs_sd;
+    PSID sid = NULL;
+    PACL acl = NULL;
+    BOOLEAN defaulted = FALSE, present = FALSE;
+    ULONG rel_size = 0;
+    PSECURITY_DESCRIPTOR new_sd;
+    NTSTATUS status;
+
+    TRACE( "(%#lx, %p, %p, %p, %p)\n", sec_info, mod_sd, obj_sd, generic_mapping, token );
+
+    if (!mod_sd || !obj_sd || !*obj_sd) return STATUS_INVALID_PARAMETER;
+    if (!RtlValidSecurityDescriptor( mod_sd ) || !RtlValidSecurityDescriptor( *obj_sd ))
+        return STATUS_INVALID_SECURITY_DESCR;
+
+    if ((status = RtlCreateSecurityDescriptor( &abs_sd, SECURITY_DESCRIPTOR_REVISION )))
+        return status;
+
+    if ((status = RtlGetOwnerSecurityDescriptor( (sec_info & OWNER_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                 &sid, &defaulted ))) return status;
+    if ((status = RtlSetOwnerSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+
+    if ((status = RtlGetGroupSecurityDescriptor( (sec_info & GROUP_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                 &sid, &defaulted ))) return status;
+    if ((status = RtlSetGroupSecurityDescriptor( &abs_sd, sid, defaulted ))) return status;
+
+    if ((status = RtlGetDaclSecurityDescriptor( (sec_info & DACL_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                &present, &acl, &defaulted ))) return status;
+    if ((status = RtlSetDaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+
+    if ((status = RtlGetSaclSecurityDescriptor( (sec_info & SACL_SECURITY_INFORMATION) ? mod_sd : *obj_sd,
+                                                &present, &acl, &defaulted ))) return status;
+    if ((status = RtlSetSaclSecurityDescriptor( &abs_sd, present, acl, defaulted ))) return status;
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, NULL, &rel_size );
+    if (status != STATUS_BUFFER_TOO_SMALL)
+        return status ? status : STATUS_INTERNAL_ERROR;
+
+    new_sd = RtlAllocateHeap( GetProcessHeap(), 0, rel_size );
+    if (!new_sd) return STATUS_NO_MEMORY;
+
+    status = RtlAbsoluteToSelfRelativeSD( &abs_sd, new_sd, &rel_size );
+    if (status)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, new_sd );
+        return status;
+    }
+
+    RtlFreeHeap( GetProcessHeap(), 0, *obj_sd );
+    *obj_sd = new_sd;
+    return STATUS_SUCCESS;
+}
+
 /*
  *	access control list's
  */

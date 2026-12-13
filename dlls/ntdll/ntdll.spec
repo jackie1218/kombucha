@@ -11,31 +11,31 @@
 @ stdcall AlpcGetMessageAttribute(ptr long)
 @ stdcall ApiSetQueryApiSetPresence(ptr ptr)
 @ stdcall ApiSetQueryApiSetPresenceEx(ptr ptr ptr)
-@ stub CsrAllocateCaptureBuffer
+@ stdcall CsrAllocateCaptureBuffer(long long)
 @ stub CsrAllocateCapturePointer
-@ stub CsrAllocateMessagePointer
-@ stub CsrCaptureMessageBuffer
+@ stdcall CsrAllocateMessagePointer(ptr long ptr)
+@ stdcall CsrCaptureMessageBuffer(ptr ptr long ptr)
 # @ stub CsrCaptureMessageMultiUnicodeStringsInPlace
-@ stub CsrCaptureMessageString
-@ stub CsrCaptureTimeout
-@ stub CsrClientCallServer
-@ stub CsrClientConnectToServer
+@ stdcall CsrCaptureMessageString(ptr str long long ptr)
+@ stdcall CsrCaptureTimeout(long ptr)
+@ stdcall CsrClientCallServer(ptr ptr long long)
+@ stdcall CsrClientConnectToServer(wstr long ptr ptr ptr)
 @ stub CsrClientMaxMessage
 @ stub CsrClientSendMessage
 @ stub CsrClientThreadConnect
-@ stub CsrFreeCaptureBuffer
+@ stdcall CsrFreeCaptureBuffer(ptr)
 # @ stub CsrGetProcessId
-@ stub CsrIdentifyAlertableThread
+@ stdcall CsrIdentifyAlertableThread()
 @ stub CsrNewThread
 @ stub CsrProbeForRead
 @ stub CsrProbeForWrite
-@ stub CsrSetPriorityClass
+@ stdcall CsrSetPriorityClass(long ptr)
 @ stub CsrpProcessCallbackRequest
 @ stdcall DbgBreakPoint()
 @ varargs DbgPrint(str)
 @ varargs DbgPrintEx(long long str)
 # @ stub DbgPrintReturnControlC
-@ stub DbgPrompt
+@ stdcall DbgPrompt(str ptr long)
 @ stdcall DbgQueryDebugFilterState(long long)
 @ stdcall DbgSetDebugFilterState(long long long)
 @ stdcall DbgUiConnectToDbg()
@@ -92,7 +92,7 @@
 # @ stub LdrCreateOutOfProcessImage
 # @ stub LdrDestroyOutOfProcessImage
 @ stdcall LdrDisableThreadCalloutsForDll(long)
-@ stub LdrEnumResources
+@ stdcall LdrEnumResources(ptr ptr long ptr ptr)
 @ stdcall LdrEnumerateLoadedModules(ptr ptr ptr)
 # @ stub LdrFindCreateProcessManifest
 @ stdcall LdrFindEntryForAddress(ptr ptr)
@@ -112,10 +112,10 @@
 @ stdcall LdrGetProcedureAddressEx(ptr ptr long ptr long)
 @ stdcall LdrGetProcedureAddressForCaller(ptr ptr long ptr long ptr)
 # @ stub LdrHotPatchRoutine
-@ stub LdrInitShimEngineDynamic
+@ stdcall LdrInitShimEngineDynamic(ptr ptr)
 @ stdcall LdrInitializeThunk(ptr long long long)
 @ stdcall LdrIsModuleSxsRedirected(ptr)
-@ stub LdrLoadAlternateResourceModule
+@ stdcall LdrLoadAlternateResourceModule(ptr ptr ptr long)
 @ stdcall LdrLoadDll(wstr ptr ptr ptr)
 @ stdcall LdrLockLoaderLock(long ptr ptr)
 @ stdcall -arch=win64 LdrProcessInitializationComplete()
@@ -656,7 +656,7 @@
 @ stdcall PfxRemovePrefix(ptr ptr)
 @ stdcall -arch=arm64ec ProcessPendingCrossProcessEmulatorWork()
 # @ stub PropertyLengthAsVariant
-@ stub RtlAbortRXact
+@ stdcall RtlAbortRXact(ptr)
 @ stdcall RtlAbsoluteToSelfRelativeSD(ptr ptr ptr)
 @ stdcall RtlAcquirePebLock()
 @ stdcall RtlAcquireReleaseSRWLockExclusive(ptr)
@@ -674,9 +674,9 @@
 @ stdcall RtlAddAccessDeniedAceEx(ptr long long long ptr)
 @ stdcall RtlAddAccessDeniedObjectAce(ptr long long long ptr ptr ptr)
 @ stdcall RtlAddAce(ptr long long ptr long)
-@ stub RtlAddActionToRXact
+@ stdcall RtlAddActionToRXact(ptr long ptr long ptr long)
 @ stdcall RtlAddAtomToAtomTable(ptr wstr ptr)
-@ stub RtlAddAttributeActionToRXact
+@ stdcall RtlAddAttributeActionToRXact(ptr long ptr long ptr long ptr long)
 @ stdcall RtlAddAuditAccessAce(ptr long long ptr long long)
 @ stdcall RtlAddAuditAccessAceEx(ptr long long long ptr long long)
 @ stdcall RtlAddAuditAccessObjectAce(ptr long long long ptr ptr ptr long long)
@@ -704,8 +704,8 @@
 @ stdcall RtlAppendUnicodeStringToString(ptr ptr)
 @ stdcall RtlAppendUnicodeToString(ptr wstr)
 # @ stub RtlApplicationVerifierStop
-@ stub RtlApplyRXact
-@ stub RtlApplyRXactNoFlush
+@ stdcall RtlApplyRXact(ptr)
+@ stdcall RtlApplyRXactNoFlush(ptr)
 @ stdcall RtlAreAllAccessesGranted(long long)
 @ stdcall RtlAreAnyAccessesGranted(long long)
 @ stdcall RtlAreBitsClear(ptr long long)
@@ -771,7 +771,7 @@
 @ stdcall -ret64 RtlCrc64(ptr long int64)
 @ stdcall RtlCreateAcl(ptr long long)
 @ stdcall RtlCreateActivationContext(long ptr long ptr ptr ptr)
-@ stub RtlCreateAndSetSD
+@ stdcall RtlCreateAndSetSD(ptr long ptr ptr ptr)
 @ stdcall RtlCreateAtomTable(long ptr)
 # @ stub RtlCreateBootStatusDataFile
 @ stdcall RtlCreateEnvironment(long ptr)
@@ -790,15 +790,15 @@
 @ stdcall RtlCreateUnicodeString(ptr wstr)
 @ stdcall RtlCreateUnicodeStringFromAsciiz(ptr str)
 @ stdcall RtlCreateUserProcess(ptr long ptr ptr ptr long long long long ptr)
-@ stub RtlCreateUserSecurityObject
+@ stdcall RtlCreateUserSecurityObject(ptr long ptr ptr long ptr ptr)
 @ stdcall RtlCreateUserStack(long long long long long ptr)
 @ stdcall RtlCreateUserThread(long ptr long long long long ptr ptr ptr ptr)
 @ stdcall RtlCustomCPToUnicodeN(ptr ptr long ptr str long)
-@ stub RtlCutoverTimeToSystemTime
+@ stdcall RtlCutoverTimeToSystemTime(ptr ptr ptr long)
 @ stdcall RtlDeNormalizeProcessParams(ptr)
 @ stdcall RtlDeactivateActivationContext(long long)
 @ stdcall -fastcall RtlDeactivateActivationContextUnsafeFast(ptr)
-@ stub RtlDebugPrintTimes
+@ stdcall RtlDebugPrintTimes()
 @ stdcall RtlDecodePointer(ptr)
 @ stdcall RtlDecodeSystemPointer(ptr) RtlDecodePointer
 @ stdcall RtlDecompressBuffer(long ptr long ptr long ptr)
@@ -811,7 +811,7 @@
 @ stdcall RtlDeleteCriticalSection(ptr)
 @ stdcall -arch=!i386 RtlDeleteGrowableFunctionTable(ptr)
 @ stdcall RtlDeleteElementGenericTable(ptr ptr)
-@ stub RtlDeleteElementGenericTableAvl
+@ stdcall RtlDeleteElementGenericTableAvl(ptr ptr)
 @ cdecl -arch=!i386 RtlDeleteFunctionTable(ptr)
 @ stdcall RtlDeleteNoSplay(ptr ptr)
 @ stub RtlDeleteOwnersRanges
@@ -886,7 +886,7 @@
 @ stdcall RtlFillMemory(ptr long long)
 @ stdcall -arch=win64 RtlFillMemoryNonTemporal(ptr long long)
 @ stdcall RtlFillMemoryUlong(ptr long long)
-@ stub RtlFinalReleaseOutOfProcessMemoryStream
+@ stdcall RtlFinalReleaseOutOfProcessMemoryStream(ptr)
 @ stdcall RtlFindActivationContextSectionGuid(long ptr long ptr ptr)
 @ stdcall RtlFindActivationContextSectionString(long ptr long ptr ptr)
 @ stdcall RtlFindCharInUnicodeString(long ptr ptr ptr)
@@ -937,7 +937,7 @@
 @ stdcall RtlGetCurrentServiceSessionId()
 @ stdcall RtlGetDeviceFamilyInfoEnum(ptr ptr ptr)
 @ stdcall RtlGUIDFromString(ptr ptr)
-@ stub RtlGenerate8dot3Name
+@ stdcall RtlGenerate8dot3Name(ptr long ptr ptr)
 @ stdcall RtlGetAce(ptr long ptr)
 @ stdcall RtlGetActiveActivationContext(ptr)
 @ stdcall RtlGetCallersAddress(ptr ptr)
@@ -1018,7 +1018,7 @@
 # @ stub RtlInitializeAtomPackage
 @ stdcall RtlInitializeBitMap(ptr ptr long)
 @ stdcall RtlInitializeConditionVariable(ptr)
-@ stub RtlInitializeContext
+@ stdcall RtlInitializeContext(long ptr ptr ptr ptr)
 @ stdcall RtlInitializeCriticalSection(ptr)
 @ stdcall RtlInitializeCriticalSectionAndSpinCount(ptr long)
 @ stdcall RtlInitializeCriticalSectionEx(ptr long long)
@@ -1028,7 +1028,7 @@
 @ stdcall RtlInitializeGenericTableAvl(ptr ptr ptr ptr ptr)
 @ stdcall RtlInitializeHandleTable(long long ptr)
 @ stdcall RtlInitializeNtUserPfn(ptr long ptr long ptr long)
-@ stub RtlInitializeRXact
+@ stdcall RtlInitializeRXact(long long ptr)
 # @ stub RtlInitializeRangeList
 @ stdcall RtlInitializeResource(ptr)
 @ stdcall RtlInitializeSListHead(ptr)
@@ -1117,8 +1117,8 @@
 # @ stub RtlMultiAppendUnicodeStringBuffer
 @ stdcall RtlMultiByteToUnicodeN(ptr long ptr ptr long)
 @ stdcall RtlMultiByteToUnicodeSize(ptr str long)
-@ stub RtlNewInstanceSecurityObject
-@ stub RtlNewSecurityGrantedAccess
+@ stdcall RtlNewInstanceSecurityObject(long long ptr ptr ptr ptr ptr long long ptr)
+@ stdcall RtlNewSecurityGrantedAccess(long ptr ptr long ptr ptr)
 @ stdcall RtlNewSecurityObject(ptr ptr ptr long ptr ptr)
 @ stdcall RtlNewSecurityObjectEx(ptr ptr ptr ptr long long long ptr)
 @ stdcall RtlNewSecurityObjectWithMultipleInheritance(ptr ptr ptr ptr long long long long ptr)
@@ -1155,22 +1155,22 @@
 @ stdcall RtlQueryInformationAcl(ptr ptr long long)
 @ stdcall RtlQueryInformationActivationContext(long long ptr long ptr long ptr)
 @ stdcall RtlQueryInformationActiveActivationContext(long ptr long ptr)
-@ stub RtlQueryInterfaceMemoryStream
+@ stdcall RtlQueryInterfaceMemoryStream(ptr ptr ptr)
 @ stdcall RtlQueryPackageIdentity(ptr ptr ptr ptr ptr ptr)
 @ stdcall RtlQueryPackageIdentityEx(ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall RtlQueryPerformanceCounter(ptr)
 @ stdcall RtlQueryPerformanceFrequency(ptr)
-@ stub RtlQueryProcessBackTraceInformation
+@ stdcall RtlQueryProcessBackTraceInformation(ptr)
 @ stdcall RtlQueryProcessDebugInformation(long long ptr)
 @ stdcall RtlQueryProcessHeapInformation(ptr)
-@ stub RtlQueryProcessLockInformation
+@ stdcall RtlQueryProcessLockInformation(ptr)
 @ stdcall RtlQueryProcessPlaceholderCompatibilityMode()
 @ stub RtlQueryProperties
 @ stub RtlQueryPropertyNames
 @ stub RtlQueryPropertySet
 @ stdcall RtlQueryRegistryValues(long ptr ptr ptr ptr)
 @ stdcall RtlQueryRegistryValuesEx(long ptr ptr ptr ptr) RtlQueryRegistryValues
-@ stub RtlQuerySecurityObject
+@ stdcall RtlQuerySecurityObject(ptr long ptr long ptr)
 @ stdcall RtlQueryTagHeap(ptr long long long ptr)
 @ stdcall RtlQueryTimeZoneInformation(ptr)
 @ stdcall RtlQueryUnbiasedInterruptTime(ptr)
@@ -1183,21 +1183,21 @@
 @ stdcall RtlRbInsertNodeEx(ptr ptr long ptr)
 @ stdcall RtlRbRemoveNode(ptr ptr)
 @ stdcall RtlReAllocateHeap(long long ptr long)
-@ stub RtlReadMemoryStream
-@ stub RtlReadOutOfProcessMemoryStream
+@ stdcall RtlReadMemoryStream(ptr ptr long ptr)
+@ stdcall RtlReadOutOfProcessMemoryStream(ptr ptr long ptr)
 @ stdcall RtlRealPredecessor(ptr)
 @ stdcall RtlRealSuccessor(ptr)
 @ stdcall RtlRegisterSecureMemoryCacheCallback(ptr)
 @ stdcall RtlRegisterWait(ptr ptr ptr ptr long long)
 @ stdcall RtlReleaseActivationContext(ptr)
-@ stub RtlReleaseMemoryStream
+@ stdcall RtlReleaseMemoryStream(ptr)
 @ stdcall RtlReleasePath(ptr)
 @ stdcall RtlReleasePebLock()
 @ stdcall RtlReleaseRelativeName(ptr)
 @ stdcall RtlReleaseResource(ptr)
 @ stdcall RtlReleaseSRWLockExclusive(ptr)
 @ stdcall RtlReleaseSRWLockShared(ptr)
-@ stub RtlRemoteCall
+@ stdcall RtlRemoteCall(long long ptr long ptr long long)
 @ stdcall RtlRemoveVectoredContinueHandler(ptr)
 @ stdcall RtlRemoveVectoredExceptionHandler(ptr)
 @ stdcall RtlResetNtUserPfn()
@@ -1205,7 +1205,7 @@
 @ cdecl RtlRestoreContext(ptr ptr)
 @ stdcall RtlRestoreLastWin32Error(long) RtlSetLastWin32Error
 @ stdcall RtlRetrieveNtUserPfn(ptr ptr ptr)
-@ stub RtlRevertMemoryStream
+@ stdcall RtlRevertMemoryStream(ptr)
 @ stdcall RtlRunDecodeUnicodeString(long ptr)
 @ stdcall RtlRunEncodeUnicodeString(ptr ptr)
 @ stdcall RtlRunOnceBeginInitialize(ptr long ptr)
@@ -1245,7 +1245,7 @@
 @ stdcall RtlSetSaclSecurityDescriptor(ptr long ptr long)
 @ stdcall RtlSetSearchPathMode(long)
 # @ stub RtlSetSecurityDescriptorRMControl
-@ stub RtlSetSecurityObject
+@ stdcall RtlSetSecurityObject(long ptr ptr ptr long)
 # @ stub RtlSetSecurityObjectEx
 @ stdcall RtlSetThreadErrorMode(long ptr)
 # @ stub RtlSetThreadIsCritical
@@ -1261,7 +1261,7 @@
 @ stdcall RtlSleepConditionVariableCS(ptr ptr ptr)
 @ stdcall RtlSleepConditionVariableSRW(ptr ptr ptr long)
 @ stdcall RtlSplay(ptr)
-@ stub RtlStartRXact
+@ stdcall RtlStartRXact(ptr)
 # @ stub RtlStatMemoryStream
 @ stdcall RtlStringFromGUID(ptr ptr)
 @ stdcall RtlSubAuthorityCountSid(ptr)
@@ -1355,7 +1355,7 @@
 @ stdcall -arch=win64 RtlWow64RequestCrossProcessHeavyFlush(ptr)
 @ stdcall -arch=win64 RtlWow64SetThreadContext(long ptr)
 @ stdcall -arch=win64 RtlWow64SuspendThread(long ptr)
-@ stub RtlWriteMemoryStream
+@ stdcall RtlWriteMemoryStream(ptr ptr long ptr)
 @ stdcall RtlWriteRegistryValue(long ptr wstr long ptr long)
 @ stdcall RtlZeroHeap(ptr long)
 @ stdcall RtlZeroMemory(ptr long)
@@ -1954,7 +1954,7 @@
 @ cdecl -norelay -arch=i386 -ret64 _aullshr(int64 long)
 @ cdecl -arch=i386 -norelay _chkstk()
 @ cdecl _errno()
-@ stub _fltused
+@ extern _fltused
 @ cdecl -arch=i386 -ret64 _ftol()
 @ cdecl -arch=i386 -ret64 _ftol2() _ftol
 @ cdecl -arch=i386 -ret64 _ftol2_sse() _ftol # FIXME
