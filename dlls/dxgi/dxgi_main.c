@@ -133,6 +133,15 @@ static HRESULT register_d3d10core_layers(HMODULE d3d10core)
 }
 
 HRESULT WINAPI DXGID3D10CreateDevice(HMODULE d3d10core, IDXGIFactory *factory, IDXGIAdapter *adapter,
+        unsigned int flags, const void *reserved, void **device)
+{
+    TRACE("d3d10core %p, factory %p, adapter %p, flags %#x, reserved %p, device %p.\n",
+            d3d10core, factory, adapter, flags, reserved, device);
+
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI __wine_dxgi_d3d10_create_device(HMODULE d3d10core, IDXGIFactory *factory, IDXGIAdapter *adapter,
         unsigned int flags, const D3D_FEATURE_LEVEL *feature_levels, unsigned int level_count, void **device)
 {
     struct layer_get_size_args get_size_args;

@@ -1,82 +1,113 @@
 1 stub @
-@ stub GetApplicability
-@ stub AppxCreateSharedLocalFolder
-@ stub AppxPackageRepositoryRecoverStagedPackages
-@ stub AppxPackageRepositoryRecoverUserInstalls
-@ stub AppxRecoverUserInstallsForUpgrade
-@ stub AppxDeletePackageFiles
-@ stub AppxRequestRemovePackageForUser
-@ stub IsPackageInstalled
-@ stub RDSRecoverRequests
-@ stub AppxPreStageCleanupRunTask
-@ stub AppxPreRegisterPackage
-@ stub ReArmAppxPreStageCleanupTask
-@ stub AppxAddPackageToAllUserStoreForPbr
+@ stdcall GetApplicability(ptr ptr ptr)
+@ stdcall AppxCreateSharedLocalFolder(ptr)
+@ stdcall AppxPackageRepositoryRecoverStagedPackages()
+@ stdcall AppxPackageRepositoryRecoverUserInstalls(ptr ptr ptr)
+@ stdcall AppxRecoverUserInstallsForUpgrade()
+@ stdcall AppxDeletePackageFiles(ptr)
+@ stdcall AppxRequestRemovePackageForUser(ptr ptr)
+@ stdcall IsPackageInstalled(ptr ptr)
+@ stdcall RDSRecoverRequests()
+@ stdcall AppxPreStageCleanupRunTask(ptr ptr ptr ptr)
+@ stdcall AppxPreRegisterPackage(ptr ptr)
+@ stdcall ReArmAppxPreStageCleanupTask()
+@ stdcall AppxAddPackageToAllUserStoreForPbr(ptr ptr ptr ptr)
 @ stub GetPackageApplicabilityForUserLogon
 16 stub @
-@ stub AppxStagePackage
-@ stub AppxGetPackageInstalledLocation
-@ stub AppxDestagePackage
-@ stub GetApplicability2
-@ stub AppxGetStagedPackageFullNameFromFamilyName
-@ stub AppxIsStagedPackageStoreSigned
-@ stub RegisterNotification
-@ stub UnregisterNotification
-@ stub GetNotificationPayload
-@ stub NotifyPackageStatusChanged
-@ stub VerifyPackage
-@ stub AppxPreRegisterAllInboxPackages
-@ stub AppxValidatePackagesWithOptions
-@ stub AppxRemovePackageForAllUsers
-@ stub RequestContentGroups
-@ stub GetApplicability4
-@ stub RequestContentGroupsForFullTrust
-@ stub GeneratePreInstalledPriFiles
-@ stub PopulateProtocolAndFTA
-@ stub FixJunctionsForAppsIfNecessary
-@ stub AppxRemovePackageForUserSid
-@ stub CreateCanonicalPriFile
-@ stub RegisterNotificationForUser
-@ stub UnregisterNotificationForUser
-@ stub GetNotificationPayloadForUser
-@ stub AppxCleanupWCIReparsePoints
-@ stub RepairPackageFileAcls
-@ stub EnsurePackageFamilyIsRegisteredBeforeActivation
-@ stub AppxCleanupSystemAppsMigratedToFOD
-@ stub AppxCleanupOrphanPackages
-@ stub CheckComCallerHasCapabilities
-@ stub GetBundleApplicablePackages
-@ stub GetApplicability5
-@ stub DeleteApplicabilityInfoArray
-@ stub UpdateAgentCreateDownload
-@ stub UpdateAgentGetDownloadRanges
-@ stub UpdateAgentCancelAllDownloads
-@ stub UpdateDataSourceRegister
-@ stub UpdateDataSourceAddRange
-@ stub UpdateDataSourceRun
-@ stub UpdateDataSourceCancelRun
-@ stub GetPackageRegistrationStatusForUser
-@ stub IsSharedAppsEnabled
-@ stub AppInstallerUpdateAllTask
-@ stub CheckAppInstallerUpdateAvailability
-@ stub UpdateAgentFreeDownloadRanges
-@ stub AppxRegisterPackage
-@ stub IsPackageMetadataUnderSystemMetadata
-@ stub GetMetadataRootForPackage
-@ stub ClientGetAllPackagesToBeInstalledForUser
-@ stub ClientDeleteAllPackagesFromMainPackageArray
-@ stub GetPackageRegistrationStatusForUserAndDefaultAccount
-@ stub UpdateAgentGetDownloadingPackageCount
+@ stdcall AppxStagePackage(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall AppxGetPackageInstalledLocation(ptr ptr)
+@ stdcall AppxDestagePackage(ptr)
+@ stdcall GetApplicability2(ptr ptr ptr)
+@ stdcall AppxGetStagedPackageFullNameFromFamilyName(ptr ptr ptr ptr)
+@ stdcall AppxIsStagedPackageStoreSigned(ptr ptr)
+@ stdcall RegisterNotification(ptr ptr ptr)
+@ stdcall UnregisterNotification(ptr ptr ptr)
+@ stdcall GetNotificationPayload(ptr ptr ptr ptr ptr ptr)
+@ stdcall NotifyPackageStatusChanged(ptr ptr)
+@ stdcall VerifyPackage(ptr ptr)
+@ stdcall AppxPreRegisterAllInboxPackages(ptr)
+@ stdcall AppxValidatePackagesWithOptions(ptr ptr ptr ptr ptr)
+@ stdcall AppxRemovePackageForAllUsers(ptr ptr)
+@ stdcall RequestContentGroups(ptr ptr ptr ptr ptr)
+@ stdcall GetApplicability4(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall RequestContentGroupsForFullTrust(ptr ptr ptr ptr ptr)
+@ stdcall GeneratePreInstalledPriFiles(ptr ptr)
+@ stdcall PopulateProtocolAndFTA(ptr ptr ptr)
+@ stdcall FixJunctionsForAppsIfNecessary()
+@ stdcall AppxRemovePackageForUserSid(ptr ptr)
+@ stdcall CreateCanonicalPriFile(ptr ptr ptr ptr)
+@ stdcall RegisterNotificationForUser(ptr ptr ptr ptr ptr)
+@ stdcall UnregisterNotificationForUser(ptr ptr ptr ptr ptr)
+@ stdcall GetNotificationPayloadForUser(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall AppxCleanupWCIReparsePoints()
+@ stdcall RepairPackageFileAcls(ptr ptr)
+@ stdcall EnsurePackageFamilyIsRegisteredBeforeActivation(ptr ptr)
+@ stdcall AppxCleanupSystemAppsMigratedToFOD()
+@ stdcall AppxCleanupOrphanPackages(ptr)
+@ stdcall CheckComCallerHasCapabilities(ptr ptr ptr ptr)
+@ stdcall GetBundleApplicablePackages(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetApplicability5(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DeleteApplicabilityInfoArray(ptr ptr)
+@ stdcall UpdateAgentCreateDownload(ptr ptr ptr ptr ptr)
+@ stdcall UpdateAgentGetDownloadRanges(ptr)
+@ stdcall UpdateAgentCancelAllDownloads()
+@ stdcall UpdateDataSourceRegister(ptr ptr)
+@ stdcall UpdateDataSourceAddRange(ptr ptr ptr ptr ptr)
+@ stdcall UpdateDataSourceRun(ptr)
+@ stdcall UpdateDataSourceCancelRun(ptr)
+@ stdcall GetPackageRegistrationStatusForUser(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IsSharedAppsEnabled(ptr)
+@ stdcall AppInstallerUpdateAllTask(ptr ptr ptr ptr)
+@ stdcall CheckAppInstallerUpdateAvailability(ptr ptr)
+@ stdcall UpdateAgentFreeDownloadRanges(ptr)
+@ stdcall AppxRegisterPackage(ptr)
+@ stdcall IsPackageMetadataUnderSystemMetadata(ptr ptr ptr)
+@ stdcall GetMetadataRootForPackage(ptr ptr ptr ptr)
+@ stdcall ClientGetAllPackagesToBeInstalledForUser(ptr ptr ptr ptr)
+@ stdcall ClientDeleteAllPackagesFromMainPackageArray(ptr ptr)
+@ stdcall GetPackageRegistrationStatusForUserAndDefaultAccount(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall UpdateAgentGetDownloadingPackageCount(ptr)
 @ stub PreRegisterPackagesInContainer
 @ stub EnsurePackageFamiliesAreRegisteredInContainer
 @ stub RemovePackageFromContainer
-@ stub HasPackageFamilyBeenRegisteredForUser
-@ stub CleanupProfileForUser
-@ stub AppxRemoveAllPackagesForUserSid
-@ stub AppxCreateSharedLocalFolderForFamilyName
-@ stub AppxDoesSharedLocalFolderExistForFamilyName
-@ stub AppxValidatePackages
-@ stub CheckForUpdatesAndWaitForInstallerIfNeeded
+@ stdcall HasPackageFamilyBeenRegisteredForUser(ptr ptr ptr ptr)
+@ stdcall CleanupProfileForUser(ptr ptr)
+@ stdcall AppxRemoveAllPackagesForUserSid(ptr)
+@ stdcall AppxCreateSharedLocalFolderForFamilyName(ptr)
+@ stdcall AppxDoesSharedLocalFolderExistForFamilyName(ptr ptr)
+@ stdcall AppxValidatePackages(ptr ptr ptr ptr)
+@ stdcall CheckForUpdatesAndWaitForInstallerIfNeeded(ptr ptr ptr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall AppxResetPackage(ptr)
+@ stdcall AppxStagePackage2(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall AppxSvcPrepareForSysprepGeneralize()
+@ stdcall ClientExistsAnyPackageToBeInstalledForUser(ptr ptr ptr)
+@ stdcall DeleteAutoUpdateSettings(ptr ptr)
+@ stdcall ExistPackagesPendingDeferredRemovalForUser(ptr ptr)
+@ stdcall FreeApplicationSecret(ptr)
+@ stdcall GetApplicationSecret(ptr ptr ptr)
+@ stdcall MSIXForceReRegisterPackage(ptr)
+@ stdcall MsixAppxAllUserStoreIsInboxPackage(ptr ptr)
+@ stdcall MsixEnsurePackageIsRegistered(ptr)
+@ stdcall MsixGetOutdatedPackagesForUser(ptr ptr)
+@ stdcall MsixIsPackageFeatureSupported(ptr)
+@ stdcall MsixIsPackageRegisteredOrNewerAvailable(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall MsixIsPackageRegistrationPending(ptr ptr ptr)
+@ stdcall MsixIsPayloadFileStaged(ptr ptr ptr)
+@ stdcall MsixPackageVolumeIsRepairNeeded(ptr ptr)
+@ stdcall MsixPackageVolumeRepair(ptr)
+@ stdcall MsixPreRegisterPackagesIfNeeded()
+@ stdcall MsixPreRegisterUupProducts()
+@ stdcall MsixRemovePackageByUriAsync(ptr ptr ptr)
+@ stdcall MsixRepairPackageAsync(ptr ptr)
+@ stdcall MsixResetPackageAsync(ptr ptr)
+@ stdcall PauseAutoUpdateSettings(ptr ptr ptr ptr)
+@ stdcall RemoveDeferredPackages()
+@ stdcall ResetApplicationSecrets()
+@ stdcall ScheduleAppInstallerBackgroundUpdate(ptr ptr ptr ptr)
+@ stdcall SetApplicationSecret(ptr ptr ptr)
+@ stdcall UpdateAgentCancelDownload(ptr)
+@ stdcall UpdateAgentGetDownloadPackageReturnValue(ptr ptr ptr)
+@ stdcall UpdateAppInstallerSettings(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)

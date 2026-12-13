@@ -64,7 +64,7 @@
 @ stdcall CoQueryAuthenticationServices(ptr ptr) combase.CoQueryAuthenticationServices
 @ stdcall CoQueryClientBlanket(ptr ptr ptr ptr ptr ptr ptr) combase.CoQueryClientBlanket
 @ stdcall CoQueryProxyBlanket(ptr ptr ptr ptr ptr ptr ptr ptr) combase.CoQueryProxyBlanket
-@ stub CoQueryReleaseObject
+@ stdcall CoQueryReleaseObject(ptr)
 @ stdcall CoRegisterActivationFilter(ptr) combase.CoRegisterActivationFilter
 @ stdcall CoRegisterChannelHook(ptr ptr) combase.CoRegisterChannelHook
 @ stdcall CoRegisterClassObject(ptr ptr long long ptr) combase.CoRegisterClassObject
@@ -90,7 +90,7 @@
 @ stdcall CoTaskMemRealloc(ptr long) combase.CoTaskMemRealloc
 @ stdcall CoTreatAsClass(ptr ptr) combase.CoTreatAsClass
 @ stdcall CoUninitialize() combase.CoUninitialize
-@ stub CoUnloadingWOW
+@ stdcall CoUnloadingWOW(long) combase.CoUnloadingWOW
 @ stdcall CoUnmarshalHresult(ptr ptr) combase.CoUnmarshalHresult
 @ stdcall CoUnmarshalInterface(ptr ptr ptr) combase.CoUnmarshalInterface
 @ stdcall CoWaitForMultipleHandles(long long long ptr ptr) combase.CoWaitForMultipleHandles
@@ -111,11 +111,11 @@
 @ stdcall DestroyRunningObjectTable()
 @ stdcall DllDebugObjectRPCHook(long ptr) combase.DllDebugObjectRPCHook
 @ stdcall -private DllGetClassObject (ptr ptr ptr)
-@ stub DllGetClassObjectWOW
+@ stdcall DllGetClassObjectWOW(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
 @ stdcall DoDragDrop(ptr ptr long ptr)
-@ stub EnableHookObject
+@ stdcall EnableHookObject(long ptr) combase.EnableHookObject
 @ stdcall FmtIdToPropStgName(ptr wstr)
 @ stdcall FreePropVariantArray(long ptr) combase.FreePropVariantArray
 @ stdcall GetClassFile(wstr ptr)
@@ -124,7 +124,7 @@
 @ stdcall GetErrorInfo(long ptr) combase.GetErrorInfo
 @ stdcall GetHGlobalFromILockBytes(ptr ptr)
 @ stdcall GetHGlobalFromStream(ptr ptr) combase.GetHGlobalFromStream
-@ stub GetHookInterface
+@ stdcall GetHookInterface(ptr) combase.GetHookInterface
 @ stdcall GetRunningObjectTable(long ptr)
 @ stdcall HACCEL_UserFree(ptr ptr) combase.HACCEL_UserFree
 @ stdcall HACCEL_UserMarshal(ptr ptr ptr) combase.HACCEL_UserMarshal
@@ -190,7 +190,7 @@
 @ stdcall OleConvertIStorageToOLESTREAM(ptr ptr)
 @ stdcall OleConvertIStorageToOLESTREAMEx(ptr long long long long ptr ptr)
 @ stdcall OleConvertOLESTREAMToIStorage(ptr ptr ptr)
-@ stub OleConvertOLESTREAMToIStorageEx
+@ stdcall OleConvertOLESTREAMToIStorageEx(ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreate(ptr ptr long ptr ptr ptr ptr)
 @ stdcall OleCreateDefaultHandler(ptr ptr ptr ptr)
 @ stdcall OleCreateEmbeddingHelper(ptr ptr long ptr ptr ptr)
@@ -274,11 +274,11 @@
 @ stdcall StgCreatePropSetStg(ptr long ptr)
 @ stdcall StgCreatePropStg(ptr ptr ptr long long ptr)
 @ stdcall StgCreateStorageEx(wstr long long long ptr ptr ptr ptr)
-@ stub StgGetIFillLockBytesOnFile
-@ stub StgGetIFillLockBytesOnILockBytes
+@ stdcall StgGetIFillLockBytesOnFile(wstr ptr)
+@ stdcall StgGetIFillLockBytesOnILockBytes(ptr ptr)
 @ stdcall StgIsStorageFile(wstr)
 @ stdcall StgIsStorageILockBytes(ptr)
-@ stub StgOpenAsyncDocfileOnIFillLockBytes
+@ stdcall StgOpenAsyncDocfileOnIFillLockBytes(ptr long long ptr)
 @ stdcall StgOpenPropStg(ptr ptr long long ptr)
 @ stdcall StgOpenStorage(wstr ptr long ptr long ptr)
 @ stdcall StgOpenStorageEx(wstr long long long ptr ptr ptr ptr)
@@ -287,11 +287,11 @@
 @ stdcall StringFromCLSID(ptr ptr) combase.StringFromCLSID
 @ stdcall StringFromGUID2(ptr ptr long) combase.StringFromGUID2
 @ stdcall StringFromIID(ptr ptr) combase.StringFromIID
-@ stub UpdateDCOMSettings
-@ stub UtConvertDvtd16toDvtd32
-@ stub UtConvertDvtd32toDvtd16
-@ stub UtGetDvtd16Info
-@ stub UtGetDvtd32Info
+@ stdcall UpdateDCOMSettings() combase.UpdateDCOMSettings
+@ stdcall UtConvertDvtd16toDvtd32(ptr ptr ptr)
+@ stdcall UtConvertDvtd32toDvtd16(ptr ptr ptr)
+@ stdcall UtGetDvtd16Info(ptr ptr)
+@ stdcall UtGetDvtd32Info(ptr ptr)
 @ stdcall WdtpInterfacePointer_UserFree(ptr) combase.WdtpInterfacePointer_UserFree
 @ stdcall WdtpInterfacePointer_UserMarshal(ptr long ptr ptr ptr) combase.WdtpInterfacePointer_UserMarshal
 @ stdcall WdtpInterfacePointer_UserSize(ptr long long ptr ptr) combase.WdtpInterfacePointer_UserSize
@@ -393,3 +393,161 @@
 @ stdcall -arch=win64 WdtpInterfacePointer_UserMarshal64(ptr long ptr ptr ptr) combase.WdtpInterfacePointer_UserMarshal64
 @ stdcall -arch=win64 WdtpInterfacePointer_UserSize64(ptr long long ptr ptr) combase.WdtpInterfacePointer_UserSize64
 @ stdcall -arch=win64 WdtpInterfacePointer_UserUnmarshal64(ptr ptr ptr ptr) combase.WdtpInterfacePointer_UserUnmarshal64
+@ stdcall CLIPFORMAT_UserFreeExt(ptr ptr) combase.CLIPFORMAT_UserFree
+@ stdcall CLIPFORMAT_UserMarshalExt(ptr ptr ptr) combase.CLIPFORMAT_UserMarshal
+@ stdcall CLIPFORMAT_UserSizeExt(ptr long ptr) combase.CLIPFORMAT_UserSize
+@ stdcall CLIPFORMAT_UserUnmarshalExt(ptr ptr ptr) combase.CLIPFORMAT_UserUnmarshal
+@ stdcall CLSIDFromOle1Class(wstr ptr long) combase.CLSIDFromOle1Class
+@ stdcall CStdAsyncStubBuffer2_Connect(ptr ptr) combase.CStdAsyncStubBuffer2_Connect
+@ stdcall CStdAsyncStubBuffer2_Disconnect(ptr) combase.CStdAsyncStubBuffer2_Disconnect
+@ stdcall CStdAsyncStubBuffer2_Release(ptr) combase.CStdAsyncStubBuffer2_Release
+@ stdcall CStdAsyncStubBuffer_AddRef(ptr) combase.CStdAsyncStubBuffer_AddRef
+@ stdcall CStdAsyncStubBuffer_Connect(ptr ptr) combase.CStdAsyncStubBuffer_Connect
+@ stdcall CStdAsyncStubBuffer_Disconnect(ptr) combase.CStdAsyncStubBuffer_Disconnect
+@ stdcall CStdAsyncStubBuffer_Invoke(ptr ptr ptr) combase.CStdAsyncStubBuffer_Invoke
+@ stdcall CStdAsyncStubBuffer_QueryInterface(ptr ptr ptr) combase.CStdAsyncStubBuffer_QueryInterface
+@ stdcall CStdAsyncStubBuffer_Release(ptr) combase.CStdAsyncStubBuffer_Release
+@ stdcall CStdStubBuffer2_Connect(ptr ptr) combase.CStdStubBuffer2_Connect
+@ stdcall CStdStubBuffer2_CountRefs(ptr) combase.CStdStubBuffer2_CountRefs
+@ stdcall CStdStubBuffer2_Disconnect(ptr) combase.CStdStubBuffer2_Disconnect
+@ stdcall CStdStubBuffer2_QueryInterface(ptr ptr ptr) combase.CStdStubBuffer2_QueryInterface
+@ stdcall CheckInitDde(long)
+@ stdcall CleanROTForApartment()
+@ stdcall ClipboardProcessUninitialize()
+@ stdcall CoAicGetTokenForCOM(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall CoCreateObjectInContext(ptr ptr ptr ptr) combase.CoCreateObjectInContext
+@ stdcall CoDeactivateObject(ptr ptr) combase.CoDeactivateObject
+@ stdcall CoGetApartmentID(long ptr) combase.CoGetApartmentID
+@ stdcall CoGetClassVersion(ptr ptr ptr) combase.CoGetClassVersion
+@ stdcall CoGetComCatalog(ptr ptr) combase.GetCatalogHelper
+@ stdcall CoGetInterceptor(ptr ptr ptr ptr)
+@ stdcall CoGetInterceptorForOle32(ptr ptr ptr ptr)
+@ stdcall CoGetInterceptorFromTypeInfo(ptr ptr ptr ptr ptr)
+@ stdcall CoGetModuleType(wstr ptr) combase.CoGetModuleType
+@ stdcall CoGetProcessIdentifier(ptr) combase.CoGetProcessIdentifier
+@ stdcall CoGetSystemSecurityPermissions(long ptr) combase.CoGetSystemSecurityPermissions
+@ stdcall CoHandlePriorityEventsFromMessagePump()
+@ stdcall CoInstall(ptr long ptr ptr wstr)
+@ stdcall CoPopServiceDomain(ptr) combase.CoPopServiceDomain
+@ stdcall CoPushServiceDomain(ptr) combase.CoPushServiceDomain
+@ stdcall CoReactivateObject(ptr ptr) combase.CoReactivateObject
+@ stdcall CoRetireServer(ptr) combase.CoRetireServer
+@ stdcall CoSetMessageDispatcher(ptr)
+@ stdcall CoTryGetInterceptorForAppModelVirtualization(ptr ptr ptr ptr)
+@ stdcall CoVrfCheckThreadState(ptr) combase.CoVrfCheckThreadState
+@ stdcall CoVrfGetThreadState(ptr) combase.CoVrfGetThreadState
+@ stdcall CoVrfReleaseThreadState(ptr) combase.CoVrfReleaseThreadState
+@ stdcall ComPs_NdrDllCanUnloadNow(ptr) rpcrt4.NdrDllCanUnloadNow
+@ stdcall ComPs_NdrDllGetClassObject(ptr ptr ptr ptr ptr ptr) rpcrt4.NdrDllGetClassObject
+@ stdcall ComPs_NdrDllRegisterProxy(ptr ptr ptr ptr ptr)
+@ stdcall ComPs_NdrDllUnregisterProxy(ptr ptr ptr ptr ptr)
+@ stdcall CreateStdProgressIndicator(ptr wstr ptr ptr)
+@ stdcall DcomChannelSetHResult(ptr ptr long) combase.DcomChannelSetHResult
+@ stdcall DdeBindToObject(wstr ptr long ptr ptr)
+@ stdcall DeletePatternAndExtensionTables()
+@ stdcall DragDropSetFDT(ptr)
+@ stdcall FindExt(wstr)
+@ stdcall GetActiveObjectExt(ptr ptr ptr) oleaut32.GetActiveObject
+@ stdcall GetObjectFromRotByPath(wstr ptr)
+@ stdcall HPALETTE_UserFreeExt(ptr ptr) combase.HPALETTE_UserFree
+@ stdcall HPALETTE_UserMarshalExt(ptr ptr ptr) combase.HPALETTE_UserMarshal
+@ stdcall HPALETTE_UserSizeExt(ptr long ptr) combase.HPALETTE_UserSize
+@ stdcall HPALETTE_UserUnmarshalExt(ptr ptr ptr) combase.HPALETTE_UserUnmarshal
+@ stdcall -arch=win64 HWND_UserFree64Ext(ptr ptr) combase.HWND_UserFree64
+@ stdcall HWND_UserFreeExt(ptr ptr) combase.HWND_UserFree
+@ stdcall -arch=win64 HWND_UserMarshal64Ext(ptr ptr ptr) combase.HWND_UserMarshal64
+@ stdcall HWND_UserMarshalExt(ptr ptr ptr) combase.HWND_UserMarshal
+@ stdcall -arch=win64 HWND_UserSize64Ext(ptr long ptr) combase.HWND_UserSize64
+@ stdcall HWND_UserSizeExt(ptr long ptr) combase.HWND_UserSize
+@ stdcall -arch=win64 HWND_UserUnmarshal64Ext(ptr ptr ptr) combase.HWND_UserUnmarshal64
+@ stdcall HWND_UserUnmarshalExt(ptr ptr ptr) combase.HWND_UserUnmarshal
+@ stdcall HkOleRegisterObject(ptr ptr ptr long) combase.HkOleRegisterObject
+@ stdcall MonikerLoadTypeLib(wstr ptr)
+@ stdcall NdrOleInitializeExtension(str ptr) combase.NdrOleInitializeExtension
+@ cdecl NdrProxyForwardingFunction3() combase.NdrProxyForwardingFunction3
+@ cdecl NdrProxyForwardingFunction4() combase.NdrProxyForwardingFunction4
+@ cdecl NdrProxyForwardingFunction5() combase.NdrProxyForwardingFunction5
+@ cdecl NdrProxyForwardingFunction6() combase.NdrProxyForwardingFunction6
+@ cdecl NdrProxyForwardingFunction7() combase.NdrProxyForwardingFunction7
+@ cdecl NdrProxyForwardingFunction8() combase.NdrProxyForwardingFunction8
+@ cdecl NdrProxyForwardingFunction9() combase.NdrProxyForwardingFunction9
+@ cdecl NdrProxyForwardingFunction10() combase.NdrProxyForwardingFunction10
+@ cdecl NdrProxyForwardingFunction11() combase.NdrProxyForwardingFunction11
+@ cdecl NdrProxyForwardingFunction12() combase.NdrProxyForwardingFunction12
+@ cdecl NdrProxyForwardingFunction13() combase.NdrProxyForwardingFunction13
+@ cdecl NdrProxyForwardingFunction14() combase.NdrProxyForwardingFunction14
+@ cdecl NdrProxyForwardingFunction15() combase.NdrProxyForwardingFunction15
+@ cdecl NdrProxyForwardingFunction16() combase.NdrProxyForwardingFunction16
+@ cdecl NdrProxyForwardingFunction17() combase.NdrProxyForwardingFunction17
+@ cdecl NdrProxyForwardingFunction18() combase.NdrProxyForwardingFunction18
+@ cdecl NdrProxyForwardingFunction19() combase.NdrProxyForwardingFunction19
+@ cdecl NdrProxyForwardingFunction20() combase.NdrProxyForwardingFunction20
+@ cdecl NdrProxyForwardingFunction21() combase.NdrProxyForwardingFunction21
+@ cdecl NdrProxyForwardingFunction22() combase.NdrProxyForwardingFunction22
+@ cdecl NdrProxyForwardingFunction23() combase.NdrProxyForwardingFunction23
+@ cdecl NdrProxyForwardingFunction24() combase.NdrProxyForwardingFunction24
+@ cdecl NdrProxyForwardingFunction25() combase.NdrProxyForwardingFunction25
+@ cdecl NdrProxyForwardingFunction26() combase.NdrProxyForwardingFunction26
+@ cdecl NdrProxyForwardingFunction27() combase.NdrProxyForwardingFunction27
+@ cdecl NdrProxyForwardingFunction28() combase.NdrProxyForwardingFunction28
+@ cdecl NdrProxyForwardingFunction29() combase.NdrProxyForwardingFunction29
+@ cdecl NdrProxyForwardingFunction30() combase.NdrProxyForwardingFunction30
+@ cdecl NdrProxyForwardingFunction31() combase.NdrProxyForwardingFunction31
+@ cdecl NdrProxyForwardingFunction32() combase.NdrProxyForwardingFunction32
+@ cdecl ObjectStublessClient3() combase.ObjectStublessClient3
+@ cdecl ObjectStublessClient4() combase.ObjectStublessClient4
+@ cdecl ObjectStublessClient5() combase.ObjectStublessClient5
+@ cdecl ObjectStublessClient6() combase.ObjectStublessClient6
+@ cdecl ObjectStublessClient7() combase.ObjectStublessClient7
+@ cdecl ObjectStublessClient8() combase.ObjectStublessClient8
+@ cdecl ObjectStublessClient9() combase.ObjectStublessClient9
+@ cdecl ObjectStublessClient10() combase.ObjectStublessClient10
+@ cdecl ObjectStublessClient11() combase.ObjectStublessClient11
+@ cdecl ObjectStublessClient12() combase.ObjectStublessClient12
+@ cdecl ObjectStublessClient13() combase.ObjectStublessClient13
+@ cdecl ObjectStublessClient14() combase.ObjectStublessClient14
+@ cdecl ObjectStublessClient15() combase.ObjectStublessClient15
+@ cdecl ObjectStublessClient16() combase.ObjectStublessClient16
+@ cdecl ObjectStublessClient17() combase.ObjectStublessClient17
+@ cdecl ObjectStublessClient18() combase.ObjectStublessClient18
+@ cdecl ObjectStublessClient19() combase.ObjectStublessClient19
+@ cdecl ObjectStublessClient20() combase.ObjectStublessClient20
+@ cdecl ObjectStublessClient21() combase.ObjectStublessClient21
+@ cdecl ObjectStublessClient22() combase.ObjectStublessClient22
+@ cdecl ObjectStublessClient23() combase.ObjectStublessClient23
+@ cdecl ObjectStublessClient24() combase.ObjectStublessClient24
+@ cdecl ObjectStublessClient25() combase.ObjectStublessClient25
+@ cdecl ObjectStublessClient26() combase.ObjectStublessClient26
+@ cdecl ObjectStublessClient27() combase.ObjectStublessClient27
+@ cdecl ObjectStublessClient28() combase.ObjectStublessClient28
+@ cdecl ObjectStublessClient29() combase.ObjectStublessClient29
+@ cdecl ObjectStublessClient30() combase.ObjectStublessClient30
+@ cdecl ObjectStublessClient31() combase.ObjectStublessClient31
+@ cdecl ObjectStublessClient32() combase.ObjectStublessClient32
+@ stdcall OleConvertOLESTREAMToIStorage2(ptr ptr ptr long ptr ptr)
+@ stdcall OleConvertOLESTREAMToIStorageEx2(ptr ptr ptr ptr ptr ptr ptr long ptr ptr)
+@ stdcall OleCreateFontIndirectExt(ptr ptr ptr) oleaut32.OleCreateFontIndirect
+@ stdcall OleCreatePictureIndirectExt(ptr ptr long ptr) oleaut32.OleCreatePictureIndirect
+@ stdcall OleCreatePropertyFrameIndirectExt(ptr) oleaut32.OleCreatePropertyFrameIndirect
+@ stdcall OleGetClipboardWithEnterpriseInfo(ptr ptr ptr ptr ptr)
+@ stdcall OleGetPackageClipboardOwner(ptr)
+@ stdcall OleIconToCursorExt(long long) oleaut32.OleIconToCursor
+@ stdcall OleLoadPictureExt(ptr long long ptr long long long ptr) oleaut32.OleLoadPictureEx
+@ stdcall OleLoadPictureFileExt(int128 long long long ptr) oleaut32.OleLoadPictureFileEx
+@ stdcall OleLoadPicturePathExt(wstr ptr long long ptr ptr) oleaut32.OleLoadPicturePath
+@ stdcall OleSavePictureFileExt(ptr wstr) oleaut32.OleSavePictureFile
+@ stdcall OleTranslateColorExt(long long ptr) oleaut32.OleTranslateColor
+@ stdcall ReadStorageProperties(ptr ptr long ptr)
+@ stdcall RegisterActiveObjectExt(ptr ptr long ptr) oleaut32.RegisterActiveObject
+@ stdcall RevokeActiveObjectExt(long ptr) oleaut32.RevokeActiveObject
+@ stdcall STGMEDIUM_UserFreeExt(ptr ptr) STGMEDIUM_UserFree
+@ stdcall STGMEDIUM_UserMarshalExt(ptr ptr ptr) STGMEDIUM_UserMarshal
+@ stdcall STGMEDIUM_UserSizeExt(ptr long ptr) STGMEDIUM_UserSize
+@ stdcall STGMEDIUM_UserUnmarshalExt(ptr ptr ptr) STGMEDIUM_UserUnmarshal
+@ stdcall SetOleautModule(ptr)
+@ stdcall SetWOWThunkGlobalPtr(ptr)
+@ stdcall StdTypesGetClassObject(ptr ptr ptr)
+@ stdcall StdTypesRegisterServer()
+@ stdcall StgPropertyLengthAsVariant(ptr long long long)
+@ stdcall UpdateProcessTracing(ptr long) combase.UpdateProcessTracing
+@ stdcall WriteStorageProperties(ptr ptr long ptr)

@@ -2249,9 +2249,30 @@ static HRESULT StdMarshalImpl_Construct(REFIID riid, DWORD dest_context, void *d
     return hr;
 }
 
-HRESULT WINAPI InternalCoStdMarshalObject(REFIID riid, DWORD dest_context, void *dest_context_data, void **ppvObject)
+HRESULT WINAPI __wine_co_std_marshal_object(REFIID riid, DWORD dest_context, void *dest_context_data, void **ppvObject)
 {
     return StdMarshalImpl_Construct(riid, dest_context, dest_context_data, ppvObject);
+}
+
+HRESULT WINAPI InternalCoStdMarshalObject(IStream *stream, REFIID riid, IUnknown *punk,
+        DWORD dest_context, void *dest_context_data, DWORD mshlflags, void *reserved)
+{
+    IMarshal *marshal;
+    HRESULT hr;
+
+    TRACE("(%p, %s, %p, %lx, %p, %lx, %p)\n", stream, debugstr_guid(riid), punk,
+            dest_context, dest_context_data, mshlflags, reserved);
+
+    if (!stream || !riid || !punk)
+        return E_INVALIDARG;
+
+    hr = StdMarshalImpl_Construct(&IID_IMarshal, dest_context, dest_context_data, (void **)&marshal);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IMarshal_MarshalInterface(marshal, stream, riid, punk, dest_context, dest_context_data, mshlflags);
+    IMarshal_Release(marshal);
+    return hr;
 }
 
 /***********************************************************************

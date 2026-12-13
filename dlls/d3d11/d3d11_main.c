@@ -140,7 +140,7 @@ HRESULT WINAPI D3D11CoreCreateDevice(IDXGIFactory *factory, IDXGIAdapter *adapte
 
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
             | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (const WCHAR *)D3D11CoreCreateDevice, &d3d11);
-    hr = DXGID3D10CreateDevice(d3d11, factory, adapter, flags, feature_levels, levels, (void **)&dxgi_device);
+    hr = __wine_dxgi_d3d10_create_device(d3d11, factory, adapter, flags, feature_levels, levels, (void **)&dxgi_device);
     if (factory)
         IDXGIFactory_Release(factory);
     if (FAILED(hr))

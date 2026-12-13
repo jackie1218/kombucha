@@ -24,7 +24,8 @@
 
 extern HRESULT WINAPI PrivateCoInternetCombineIUri(IUri *pBaseUri, IUri *pRelativeUri,
                                                    DWORD dwCombineFlags, IUri **ppCombinedUri,
-                                                   DWORD_PTR dwReserved);
+                                                   DWORD_PTR dwReserved, IUnknown *protocol_info,
+                                                   DWORD extra_flags, DWORD_PTR reserved2);
 
 WINE_DEFAULT_DEBUG_CHANNEL(iertutil);
 
@@ -1295,7 +1296,7 @@ static HRESULT STDMETHODCALLTYPE uri_CombineUri(IUriRuntimeClass *iface, HSTRING
     if (FAILED(hr))
         return E_INVALIDARG;
 
-    hr = PrivateCoInternetCombineIUri(impl->uri, rel_iuri, 0, &combined_iuri, 0);
+    hr = PrivateCoInternetCombineIUri(impl->uri, rel_iuri, 0, &combined_iuri, 0, NULL, 0, 0);
     IUri_Release(rel_iuri);
     if (FAILED(hr))
         return E_INVALIDARG;

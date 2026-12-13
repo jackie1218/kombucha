@@ -2,6 +2,7 @@ MODULE  = appxdeploymentclient.dll
 IMPORTS = combase
 
 SOURCES = \
+	appx_ext.c \
 	classes.idl \
 	main.c \
 	package.c

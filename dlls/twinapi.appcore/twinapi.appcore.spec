@@ -1,127 +1,129 @@
-@ stub ValidateSystemShutdown
-@ stub BiActivateWorkItemForUser
-@ stub BiChangeApplicationStateForPackageName
-@ stub BiChangeApplicationStateForPackageNameForUser
-@ stub BiChangeApplicationStateForPsmKey
-@ stub BiChangeApplicationStateForPsmKeyForUser
-@ stub BiChangeSessionState
-@ stub BiChangeUserState
-@ stub BiEnumerateWorkItemsForPackageNameAndUser
-@ stub BiGetActiveBackgroundTasksEvent
-@ stub BiGetActiveBackgroundTasksEventForUser
-@ stub BiGetCancellationTimeoutInMs
-@ stub BiIsApplicationTerminateSensitive
-@ stub BiIsApplicationTerminateSensitiveForUser
-@ stub BiNotifyNewSession
-@ stub BiNotifyNewSessionComplete
-@ stub BiNotifyNewUser
-@ stub BiPlmFreeMemory
-@ stub BiPtActivateDeferredWorkItem
-@ stub BiPtActivateInBackground
-@ stub BiPtActivateInBackgroundEx
-@ stub BiPtActivateWorkItem
-@ stub BiPtAssociateActivationProxy
-@ stub BiPtAssociateApplicationEntryPoint
-@ stub BiPtAssociateApplicationExtensionClass
-@ stub BiPtCancelWorkItem
-@ stub BiPtCancelWorkItemEx
-@ stub BiPtCreateEvent
-@ stub BiPtCreateEventForApp
-@ stub BiPtCreateEventForPackageName
-@ stub BiPtDeleteEvent
-@ stub BiPtDisableWorkItem
-@ stub BiPtDisassociateWorkItem
-@ stub BiPtDisassociateWorkItemEx
-@ stub BiPtEnableWorkItem
-@ stub BiPtEnumerateBrokeredEvents
-@ stub BiPtEnumerateBrokeredEventsEx
-@ stub BiPtEnumerateWorkItemsForPackageName
-@ stub BiPtEnumerateWorkItemsForPackageNameEx
-@ stub BiPtFreeMemory
-@ stub BiPtGetStatusStateNameFromBrokerEventId
-@ stub BiPtQueryBrokerEventId
-@ stub BiPtQueryBrokeredEvent
-@ stub BiPtQuerySystemStateBroadcastChannels
-@ stub BiPtQueryWorkItem
-@ stub BiPtQueryWorkItemEx
-@ stub BiPtQueryWorkItemStatusStateName
-@ stub BiPtSignalEvent
-@ stub BiPtSignalEventEx
-@ stub BiPtSignalMultipleEvents
-@ stub BiPtSignalTriggerEvent
-@ stub BiPtSignalTriggerEventEx
-@ stub BiQueryWorkItemForUser
-@ stub BiResetActiveSessionForPackage
-@ stub BiResetActiveUserForPackage
-@ stub BiSetActiveSessionForPackage
-@ stub BiSetActiveUserForPackage
-@ stub BiTerminateApplicationHost
-@ stub BiTerminateApplicationHost2
-@ stub BiTerminateApplicationHostForUser
-@ stub BiUpdateBackgroundAccessApplicationsForUser
-@ stub BiUpdateLockScreenApplications
+@ stdcall ValidateSystemShutdown(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiActivateWorkItemForUser(ptr ptr)
+@ stdcall BiChangeApplicationStateForPackageName(ptr ptr ptr)
+@ stdcall BiChangeApplicationStateForPackageNameForUser(ptr ptr ptr ptr)
+@ stdcall BiChangeApplicationStateForPsmKey(ptr ptr ptr)
+@ stdcall BiChangeApplicationStateForPsmKeyForUser(ptr ptr ptr ptr)
+@ stdcall BiChangeSessionState(ptr)
+@ stdcall BiChangeUserState(ptr ptr)
+@ stdcall BiEnumerateWorkItemsForPackageNameAndUser(ptr ptr ptr ptr ptr)
+@ stdcall BiGetActiveBackgroundTasksEvent(ptr ptr)
+@ stdcall BiGetActiveBackgroundTasksEventForUser(ptr ptr ptr)
+@ stdcall BiGetCancellationTimeoutInMs(ptr)
+@ stdcall BiIsApplicationTerminateSensitive(ptr ptr)
+@ stdcall BiIsApplicationTerminateSensitiveForUser(ptr ptr ptr)
+@ stdcall BiNotifyNewSession()
+@ stdcall BiNotifyNewSessionComplete()
+@ stdcall BiNotifyNewUser(ptr ptr ptr)
+@ stdcall BiPlmFreeMemory(ptr)
+@ stdcall BiPtActivateDeferredWorkItem(ptr)
+@ stdcall BiPtActivateInBackground(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtActivateInBackgroundEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtActivateWorkItem(ptr)
+@ stdcall BiPtAssociateActivationProxy(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtAssociateApplicationEntryPoint(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtAssociateApplicationExtensionClass(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtCancelWorkItem(ptr)
+@ stdcall BiPtCancelWorkItemEx(ptr ptr)
+@ stdcall BiPtCreateEvent(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtCreateEventForApp(ptr ptr ptr ptr ptr)
+@ stdcall BiPtCreateEventForPackageName(ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtDeleteEvent(ptr)
+@ stdcall BiPtDisableWorkItem(ptr ptr)
+@ stdcall BiPtDisassociateWorkItem(ptr ptr)
+@ stdcall BiPtDisassociateWorkItemEx(ptr ptr ptr)
+@ stdcall BiPtEnableWorkItem(ptr)
+@ stdcall BiPtEnumerateBrokeredEvents(ptr ptr ptr)
+@ stdcall BiPtEnumerateBrokeredEventsEx(ptr ptr ptr ptr ptr)
+@ stdcall BiPtEnumerateWorkItemsForPackageName(ptr ptr ptr ptr)
+@ stdcall BiPtEnumerateWorkItemsForPackageNameEx(ptr ptr ptr ptr ptr)
+@ stdcall BiPtFreeMemory(ptr)
+@ stdcall BiPtGetStatusStateNameFromBrokerEventId(ptr ptr)
+@ stdcall BiPtQueryBrokerEventId(ptr ptr)
+@ stdcall BiPtQueryBrokeredEvent(ptr ptr ptr)
+@ stdcall BiPtQuerySystemStateBroadcastChannels(ptr)
+@ stdcall BiPtQueryWorkItem(ptr ptr ptr)
+@ stdcall BiPtQueryWorkItemEx(ptr ptr ptr ptr)
+@ stdcall BiPtQueryWorkItemStatusStateName(ptr ptr)
+@ stdcall BiPtSignalEvent(ptr ptr ptr ptr ptr)
+@ stdcall BiPtSignalEventEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtSignalMultipleEvents(ptr ptr ptr ptr ptr ptr)
+@ stdcall BiPtSignalTriggerEvent(ptr ptr ptr ptr ptr)
+@ stdcall BiPtSignalTriggerEventEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall BiQueryWorkItemForUser(ptr ptr ptr ptr)
+@ stdcall BiResetActiveSessionForPackage(ptr)
+@ stdcall BiResetActiveUserForPackage(ptr)
+@ stdcall BiSetActiveSessionForPackage(ptr ptr)
+@ stdcall BiSetActiveUserForPackage(ptr ptr)
+@ stdcall BiTerminateApplicationHost(ptr ptr ptr ptr)
+@ stdcall BiTerminateApplicationHost2(ptr ptr ptr ptr ptr ptr)
+@ stdcall BiTerminateApplicationHostForUser(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BiUpdateBackgroundAccessApplicationsForUser(ptr ptr ptr ptr ptr)
+@ stdcall BiUpdateLockScreenApplications(ptr ptr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
-@ stub PsmApplyTaskCompletion
-@ stub PsmBlockAppStateChangeCompletion
-@ stub PsmDisconnect
-@ stub PsmGetSessionInfo
-@ stub PsmInitializeExtension
-@ stub PsmIsProcessInApplication
-@ stub PsmIsProcessInApplication2
-@ stub PsmQueryApplicationInformation
-@ stub PsmQueryApplicationInformation2
-@ stub PsmQueryApplicationInterferenceCount
-@ stub PsmQueryApplicationInterferenceCount2
-@ stub PsmQueryApplicationList
-@ stub PsmQueryApplicationList2
-@ stub PsmQueryApplicationProperties
-@ stub PsmQueryApplicationProperties2
-@ stub PsmQueryApplicationProperties3
-@ stub PsmQueryApplicationPropertiesByUser
-@ stub PsmQueryApplicationResourceUsage
-@ stub PsmQueryApplicationResourceUsage2
-@ stub PsmQueryApplicationResourceUsageForTimer
-@ stub PsmQueryCurrentAppState
-@ stub PsmQueryMaxMemoryUsage
-@ stub PsmQueryMaxMemoryUsage2
-@ stub PsmQueryMemoryUsage
-@ stub PsmQueryMemoryUsage2
-@ stub PsmQueryMemoryUsageByUser
-@ stub PsmQueryProcessList
-@ stub PsmQueryProcessList2
-@ stub PsmQuerySharedCommitByUser
-@ stub PsmQueryTaskCompletionInformation
-@ stub PsmQueryTaskCompletionInformation2
-@ stub PsmRegisterAppPriorityNotification
-@ stub PsmRegisterAppStateChangeNotification
-@ stub PsmRegisterApplicationNotification
-@ stub PsmRegisterApplicationNotification2
-@ stub PsmRegisterDynamicProcess
-@ stub PsmRegisterKeyNotification
-@ stub PsmRegisterManagerType
-@ stub PsmResetMaxMemoryUsage
-@ stub PsmResetMaxMemoryUsage2
-@ stub PsmResetMaxMemoryUsageByUser
-@ stub PsmSetApplicationPriority
-@ stub PsmSetApplicationPriority2
-@ stub PsmSetApplicationProperties
-@ stub PsmSetApplicationProperties2
-@ stub PsmSetApplicationProperties3
-@ stub PsmSetApplicationPropertiesByUser
-@ stub PsmSetApplicationState
-@ stub PsmSetApplicationState2
-@ stub PsmShutdownApplication
-@ stub PsmTimerCleanup
-@ stub PsmTimerElapsedResourceTimeGet
-@ stub PsmTimerInitialize
-@ stub PsmTimerRemainingResourceTimeGet
-@ stub PsmTimerStart
-@ stub PsmUnblockAppStateChangeCompletion
-@ stub PsmUnregisterAppStateChangeNotification
-@ stub PsmWaitForAppResume
+@ stdcall PsmApplyTaskCompletion(ptr ptr ptr)
+@ stdcall PsmBlockAppStateChangeCompletion(ptr)
+@ stdcall PsmDisconnect(ptr)
+@ stdcall PsmGetSessionInfo(ptr ptr)
+@ stdcall PsmInitializeExtension()
+@ stdcall PsmIsProcessInApplication(ptr ptr)
+@ stdcall PsmIsProcessInApplication2(ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationInformation(ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationInformation2(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationInterferenceCount(ptr ptr)
+@ stdcall PsmQueryApplicationInterferenceCount2(ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationList(ptr ptr ptr)
+@ stdcall PsmQueryApplicationList2(ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationProperties(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationProperties2(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationProperties3(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationPropertiesByUser(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationResourceUsage(ptr ptr)
+@ stdcall PsmQueryApplicationResourceUsage2(ptr ptr ptr ptr)
+@ stdcall PsmQueryApplicationResourceUsageForTimer(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryCurrentAppState()
+@ stdcall PsmQueryMaxMemoryUsage(ptr ptr ptr)
+@ stdcall PsmQueryMaxMemoryUsage2(ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryMemoryUsage(ptr ptr ptr ptr)
+@ stdcall PsmQueryMemoryUsage2(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryMemoryUsageByUser(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryProcessList(ptr ptr ptr ptr)
+@ stdcall PsmQueryProcessList2(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmQuerySharedCommitByUser(ptr ptr ptr ptr ptr)
+@ stdcall PsmQueryTaskCompletionInformation(ptr ptr)
+@ stdcall PsmQueryTaskCompletionInformation2(ptr ptr ptr ptr)
+@ stdcall PsmRegisterAppPriorityNotification(ptr ptr ptr ptr ptr)
+@ stdcall PsmRegisterAppStateChangeNotification(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmRegisterApplicationNotification(ptr ptr ptr ptr)
+@ stdcall PsmRegisterApplicationNotification2(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmRegisterDynamicProcess(ptr ptr)
+@ stdcall PsmRegisterKeyNotification(ptr ptr ptr)
+@ stdcall PsmRegisterManagerType(ptr)
+@ stdcall PsmResetMaxMemoryUsage(ptr ptr)
+@ stdcall PsmResetMaxMemoryUsage2(ptr ptr ptr ptr)
+@ stdcall PsmResetMaxMemoryUsageByUser(ptr ptr ptr ptr)
+@ stdcall PsmSetApplicationPriority(ptr ptr)
+@ stdcall PsmSetApplicationPriority2(ptr ptr ptr ptr)
+@ stdcall PsmSetApplicationProperties(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmSetApplicationProperties2(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmSetApplicationProperties3(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmSetApplicationPropertiesByUser(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmSetApplicationState(ptr ptr ptr)
+@ stdcall PsmSetApplicationState2(ptr ptr ptr ptr ptr)
+@ stdcall PsmShutdownApplication()
+@ stdcall PsmTimerCleanup(ptr)
+@ stdcall PsmTimerElapsedResourceTimeGet(ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmTimerInitialize(ptr)
+@ stdcall PsmTimerRemainingResourceTimeGet(ptr ptr)
+@ stdcall PsmTimerStart(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PsmUnblockAppStateChangeCompletion(ptr)
+@ stdcall PsmUnregisterAppStateChangeNotification(ptr)
+@ stdcall PsmWaitForAppResume(ptr)
 @ stdcall RegisterAppConstrainedChangeNotification(ptr ptr ptr)
 @ stdcall RegisterAppStateChangeNotification(ptr ptr ptr)
 @ stdcall UnregisterAppConstrainedChangeNotification(ptr)
 @ stdcall UnregisterAppStateChangeNotification(ptr)
+@ stdcall BiSessionSinkCleanup()
+@ stdcall BiSessionSinkCreate()

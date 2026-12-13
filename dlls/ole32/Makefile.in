@@ -32,6 +32,7 @@ SOURCES = \
 	nodrop.svg \
 	ole2.c \
 	ole2stubs.c \
+	ole32_ext.c \
 	ole32_main.c \
 	ole32_objidl.idl \
 	ole32_oleidl.idl \

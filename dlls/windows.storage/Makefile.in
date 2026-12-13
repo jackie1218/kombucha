@@ -8,5 +8,6 @@ SOURCES = \
 	fileio.c \
 	knownfolders.c \
 	main.c \
+	storage_ext.c \
 	storageitem.c \
 	streams.c

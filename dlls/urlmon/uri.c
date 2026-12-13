@@ -29,10 +29,11 @@ WINE_DEFAULT_DEBUG_CHANNEL(urlmon);
 
 const WCHAR * WINAPI wine_get_canonicalized_uri(IUri *uri);
 HRESULT WINAPI PrivateCoInternetCombineIUri(IUri *pBaseUri, IUri *pRelativeUri, DWORD dwCombineFlags,
-                                            IUri **ppCombinedUri, DWORD_PTR dwReserved);
+                                            IUri **ppCombinedUri, DWORD_PTR dwReserved, IUnknown *protocol_info,
+                                            DWORD extra_flags, DWORD_PTR reserved2);
 HRESULT WINAPI PrivateCoInternetParseIUri(IUri *pIUri, PARSEACTION ParseAction, DWORD dwFlags,
                                           LPWSTR pwzResult, DWORD cchResult, DWORD *pcchResult,
-                                          DWORD_PTR dwReserved);
+                                          DWORD_PTR dwReserved, IUnknown *protocol_info, DWORD extra_flags);
 
 /* List of 3-character top level domain names Windows seems to recognize.
  * There might be more, but, these are the only ones I've found so far.
@@ -221,7 +222,7 @@ HRESULT WINAPI CoInternetCombineIUri(IUri *pBaseUri, IUri *pRelativeUri, DWORD d
         }
     }
 
-    return PrivateCoInternetCombineIUri(pBaseUri, pRelativeUri, dwCombineFlags, ppCombinedUri, 0);
+    return PrivateCoInternetCombineIUri(pBaseUri, pRelativeUri, dwCombineFlags, ppCombinedUri, 0, NULL, 0, 0);
 }
 
 /***********************************************************************
@@ -280,7 +281,8 @@ HRESULT WINAPI CoInternetCombineUrlEx(IUri *pBaseUri, LPCWSTR pwzRelativeUrl, DW
         return hr;
     }
 
-    hr = PrivateCoInternetCombineIUri(pBaseUri, relative, dwCombineFlags, ppCombinedUri, COMBINE_URI_FORCE_FLAG_USE);
+    hr = PrivateCoInternetCombineIUri(pBaseUri, relative, dwCombineFlags, ppCombinedUri,
+                                      COMBINE_URI_FORCE_FLAG_USE, NULL, 0, 0);
 
     IUri_Release(relative);
     return hr;
@@ -323,5 +325,6 @@ HRESULT WINAPI CoInternetParseIUri(IUri *pIUri, PARSEACTION ParseAction, DWORD d
         if(SUCCEEDED(hr)) return hr;
     }
 
-    return PrivateCoInternetParseIUri(pIUri, ParseAction, dwFlags, pwzResult, cchResult, pcchResult, dwReserved);
+    return PrivateCoInternetParseIUri(pIUri, ParseAction, dwFlags, pwzResult, cchResult, pcchResult,
+                                      dwReserved, NULL, 0);
 }

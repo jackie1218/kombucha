@@ -42,7 +42,7 @@ HRESULT WINAPI InternalIrotRegister(const MonikerComparisonData *moniker_data,
         const InterfaceData *object, const InterfaceData *moniker,
         const FILETIME *time, DWORD flags, IrotCookie *cookie, IrotContextHandle *ctxt_handle);
 HRESULT WINAPI InternalIrotIsRunning(const MonikerComparisonData *moniker_data);
-HRESULT WINAPI InternalIrotGetObject(const MonikerComparisonData *moniker_data, PInterfaceData *obj,
+HRESULT WINAPI __wine_irot_get_object(const MonikerComparisonData *moniker_data, PInterfaceData *obj,
         IrotCookie *cookie);
 HRESULT WINAPI InternalIrotNoteChangeTime(IrotCookie cookie, const FILETIME *time);
 HRESULT WINAPI InternalIrotGetTimeOfLastChange(const MonikerComparisonData *moniker_data, FILETIME *time);
@@ -558,7 +558,7 @@ RunningObjectTableImpl_GetObject( IRunningObjectTable* iface,
 
     TRACE("moniker unavailable locally, calling SCM\n");
 
-    hr = InternalIrotGetObject(moniker_data, &object, &cookie);
+    hr = __wine_irot_get_object(moniker_data, &object, &cookie);
     if (SUCCEEDED(hr))
     {
         IStream *pStream;

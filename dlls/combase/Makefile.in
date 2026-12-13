@@ -7,6 +7,7 @@ DELAYIMPORTS = oleaut32
 SOURCES = \
 	apartment.c \
 	combase.c \
+	combase_ext.c \
 	dcom.idl \
 	errorinfo.c \
 	hglobalstream.c \
