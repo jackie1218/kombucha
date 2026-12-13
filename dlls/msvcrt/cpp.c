@@ -920,7 +920,7 @@ void WINAPI _CxxThrowException( void *object, const cxx_exception_type *type )
     for (;;) RaiseException( CXX_EXCEPTION, EXCEPTION_NONCONTINUABLE, CXX_EXCEPTION_PARAMS, args );
 }
 
-#if _MSVCR_VER >= 80
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 80
 
 /*********************************************************************
  * ?_is_exception_typeof@@YAHABVtype_info@@PAU_EXCEPTION_POINTERS@@@Z
@@ -967,6 +967,9 @@ int __cdecl _is_exception_typeof(const type_info *ti, EXCEPTION_POINTERS *ep)
         terminate();
     return ret;
 }
+#endif /* _MSVCR_VER == 0 || _MSVCR_VER >= 80 */
+
+#if _MSVCR_VER >= 80
 
 /*********************************************************************
  * __clean_type_info_names_internal (MSVCR80.@)

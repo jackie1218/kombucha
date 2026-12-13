@@ -3089,6 +3089,11 @@ fcomplex_ret_t CDECL conjf(_Fcomplex z)
     return make_fcomplex_ret(z._Val[0], -z._Val[1]);
 }
 
+#undef copysign
+#undef copysignf
+#define copysign(x, y) __builtin_copysign(x, y)
+#define copysignf(x, y) __builtin_copysignf(x, y)
+
 _Dcomplex CDECL cproj(_Dcomplex z)
 {
     if (isinf(z._Val[0]) || isinf(z._Val[1]))
