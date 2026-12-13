@@ -1339,3 +1339,14 @@ HRESULT WINAPI ShellImageDataFactory_Constructor(IUnknown *outer, REFIID riid, v
 
     return IShellImageDataFactory_QueryInterface(&ShellImageDataFactory, riid, obj);
 }
+
+/*************************************************************************
+ * DragQueryFileAorW        [SHELL32.@]
+ */
+UINT WINAPI DragQueryFileAorW(HDROP hDrop, UINT iFile, void *lpszFile, UINT cch, BOOL fUnicode, BOOL fShorten)
+{
+    TRACE("(%p, %u, %p, %u, %d, %d)\n", hDrop, iFile, lpszFile, cch, fUnicode, fShorten);
+    if (fUnicode)
+        return DragQueryFileW(hDrop, iFile, (LPWSTR)lpszFile, cch);
+    return DragQueryFileA(hDrop, iFile, (LPSTR)lpszFile, cch);
+}

@@ -4783,3 +4783,152 @@ HRESULT SHELL_RegisterShellFolders(void)
         register_system_knownfolders();
     return hr;
 }
+
+/*************************************************************************
+ * SHSetKnownFolderPath        [SHELL32.@]
+ */
+HRESULT WINAPI SHSetKnownFolderPath(REFKNOWNFOLDERID rfid, DWORD dwFlags, HANDLE hToken, PCWSTR pszPath)
+{
+    IKnownFolderManager *mgr = NULL;
+    IKnownFolder *folder = NULL;
+    HRESULT hr;
+
+    TRACE("(%s, %#lx, %p, %s)\n", debugstr_guid(rfid), dwFlags, hToken, debugstr_w(pszPath));
+
+    if (!rfid || !pszPath)
+        return E_INVALIDARG;
+
+    hr = CoCreateInstance(&CLSID_KnownFolderManager, NULL, CLSCTX_INPROC_SERVER,
+                          &IID_IKnownFolderManager, (void **)&mgr);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IKnownFolderManager_GetFolder(mgr, rfid, &folder);
+    if (SUCCEEDED(hr))
+    {
+        hr = IKnownFolder_SetPath(folder, dwFlags, pszPath);
+        IKnownFolder_Release(folder);
+    }
+    IKnownFolderManager_Release(mgr);
+    return hr;
+}
+
+/*************************************************************************
+ * SHSetFolderPathW        [SHELL32.@]
+ */
+HRESULT WINAPI SHSetFolderPathW(int csidl, HANDLE hToken, DWORD dwFlags, LPCWSTR pszPath)
+{
+    IKnownFolderManager *mgr = NULL;
+    KNOWNFOLDERID rfid;
+    HRESULT hr;
+
+    TRACE("(%#x, %p, %#lx, %s)\n", csidl, hToken, dwFlags, debugstr_w(pszPath));
+
+    if (!pszPath)
+        return E_INVALIDARG;
+
+    hr = CoCreateInstance(&CLSID_KnownFolderManager, NULL, CLSCTX_INPROC_SERVER,
+                          &IID_IKnownFolderManager, (void **)&mgr);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IKnownFolderManager_FolderIdFromCsidl(mgr, csidl & ~CSIDL_FLAG_MASK, &rfid);
+    IKnownFolderManager_Release(mgr);
+    if (FAILED(hr))
+        return hr;
+
+    return SHSetKnownFolderPath(&rfid, dwFlags, hToken, pszPath);
+}
+
+/*************************************************************************
+ * SHSetFolderPathA        [SHELL32.@]
+ */
+HRESULT WINAPI SHSetFolderPathA(int csidl, HANDLE hToken, DWORD dwFlags, LPCSTR pszPath)
+{
+    WCHAR pathW[MAX_PATH];
+
+    TRACE("(%#x, %p, %#lx, %s)\n", csidl, hToken, dwFlags, debugstr_a(pszPath));
+
+    if (!pszPath)
+        return E_INVALIDARG;
+
+    if (!MultiByteToWideChar(CP_ACP, 0, pszPath, -1, pathW, ARRAY_SIZE(pathW)))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    return SHSetFolderPathW(csidl, hToken, dwFlags, pathW);
+}
+
+/*************************************************************************
+ * PathIsSlowW        [SHELL32.@]
+ */
+BOOL WINAPI PathIsSlowW(LPCWSTR pszFile, DWORD dwAttr)
+{
+    WCHAR root[4];
+
+    TRACE("(%s, %#lx)\n", debugstr_w(pszFile), dwAttr);
+
+    if (!pszFile || !*pszFile)
+        return FALSE;
+
+    if (PathIsNetworkPathW(pszFile))
+        return TRUE;
+
+    if (pszFile[1] == ':')
+    {
+        root[0] = pszFile[0];
+        root[1] = ':';
+        root[2] = '\\';
+        root[3] = 0;
+        if (GetDriveTypeW(root) == DRIVE_REMOTE)
+            return TRUE;
+    }
+
+    return FALSE;
+}
+
+/*************************************************************************
+ * PathIsSlowA        [SHELL32.@]
+ */
+BOOL WINAPI PathIsSlowA(LPCSTR pszFile, DWORD dwAttr)
+{
+    WCHAR pathW[MAX_PATH];
+
+    TRACE("(%s, %#lx)\n", debugstr_a(pszFile), dwAttr);
+
+    if (!pszFile)
+        return FALSE;
+
+    if (!MultiByteToWideChar(CP_ACP, 0, pszFile, -1, pathW, ARRAY_SIZE(pathW)))
+        return FALSE;
+
+    return PathIsSlowW(pathW, dwAttr);
+}
+
+/*************************************************************************
+ * SheChangeDirExW        [SHELL32.@]
+ */
+DWORD WINAPI SheChangeDirExW(LPWSTR path)
+{
+    TRACE("(%s)\n", debugstr_w(path));
+    if (!path)
+        return ERROR_INVALID_PARAMETER;
+    return SetCurrentDirectoryW(path) ? ERROR_SUCCESS : GetLastError();
+}
+
+/*************************************************************************
+ * SheSetCurDrive        [SHELL32.@]
+ */
+DWORD WINAPI SheSetCurDrive(INT drive)
+{
+    WCHAR root[4];
+
+    TRACE("(%d)\n", drive);
+    if (drive < 0 || drive > 25)
+        return ERROR_INVALID_DRIVE;
+
+    root[0] = 'A' + drive;
+    root[1] = ':';
+    root[2] = '\\';
+    root[3] = 0;
+    return SetCurrentDirectoryW(root) ? ERROR_SUCCESS : GetLastError();
+}

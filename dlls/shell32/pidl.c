@@ -2582,3 +2582,25 @@ LPITEMIDLIST* _ILCopyCidaToaPidl(LPITEMIDLIST* pidl, const CIDA * cida)
 
     return dst;
 }
+
+/*************************************************************************
+ * ILLoadFromStreamEx        [SHELL32.@]
+ */
+HRESULT WINAPI ILLoadFromStreamEx(IStream *pstm, LPITEMIDLIST *pidl)
+{
+    TRACE("(%p, %p)\n", pstm, pidl);
+    if (!pstm || !pidl)
+        return E_INVALIDARG;
+    *pidl = NULL;
+    return ILLoadFromStream(pstm, pidl);
+}
+
+/*************************************************************************
+ * SHBindToFolderIDListParentEx        [SHELL32.@]
+ */
+HRESULT WINAPI SHBindToFolderIDListParentEx(IShellFolder *psfRoot, LPCITEMIDLIST pidl, IBindCtx *ppbc,
+                                            REFIID riid, void **ppv, LPCITEMIDLIST *ppidlLast)
+{
+    TRACE("(%p, %p, %p, %s, %p, %p)\n", psfRoot, pidl, ppbc, debugstr_guid(riid), ppv, ppidlLast);
+    return SHBindToFolderIDListParent(psfRoot, pidl, riid, ppv, ppidlLast);
+}
