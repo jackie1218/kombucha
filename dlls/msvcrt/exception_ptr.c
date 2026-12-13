@@ -50,7 +50,7 @@ __ASM_GLOBAL_FUNC( call_dtor,
                    "ret" )
 #endif
 
-#if _MSVCR_VER >= 100
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 100
 
 WINE_DEFAULT_DEBUG_CHANNEL(msvcrt);
 
@@ -186,7 +186,7 @@ void __cdecl __ExceptionPtrCurrentException(exception_ptr *ep)
     exception_ptr_from_record(ep, msvcrt_get_thread_data()->exc_record);
 }
 
-#if _MSVCR_VER >= 110
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 110
 /*********************************************************************
  * ?__ExceptionPtrToBool@@YA_NPBX@Z
  * ?__ExceptionPtrToBool@@YA_NPEBX@Z

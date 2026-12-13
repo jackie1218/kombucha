@@ -719,6 +719,36 @@ int CDECL __stdio_common_vfscanf(unsigned __int64 options,
 }
 
 /*********************************************************************
+ *              __conio_common_vcscanf (UCRTBASE.@)
+ */
+int CDECL __conio_common_vcscanf(unsigned __int64 options,
+                                 const char *format,
+                                 _locale_t locale,
+                                 va_list valist)
+{
+    if (options & ~(_CRT_INTERNAL_SCANF_SECURECRT | _CRT_INTERNAL_SCANF_LEGACY_WIDE_SPECIFIERS))
+        FIXME("options %#I64x not handled\n", options);
+    if (options & _CRT_INTERNAL_SCANF_SECURECRT)
+        return vcscanf_s_l(format, locale, valist);
+    return vcscanf_l(format, locale, valist);
+}
+
+/*********************************************************************
+ *              __conio_common_vcwscanf (UCRTBASE.@)
+ */
+int CDECL __conio_common_vcwscanf(unsigned __int64 options,
+                                  const wchar_t *format,
+                                  _locale_t locale,
+                                  va_list valist)
+{
+    if (options & ~(_CRT_INTERNAL_SCANF_SECURECRT | _CRT_INTERNAL_SCANF_LEGACY_WIDE_SPECIFIERS))
+        FIXME("options %#I64x not handled\n", options);
+    if (options & _CRT_INTERNAL_SCANF_SECURECRT)
+        return vcwscanf_s_l(format, locale, valist);
+    return vcwscanf_l(format, locale, valist);
+}
+
+/*********************************************************************
  *              __stdio_common_vfwscanf (UCRTBASE.@)
  */
 int CDECL __stdio_common_vfwscanf(unsigned __int64 options,

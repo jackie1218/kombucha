@@ -868,3 +868,307 @@ void msvcrt_destroy_heap(void)
     if(sb_heap)
         HeapDestroy(sb_heap);
 }
+
+/*********************************************************************
+ *		_heapused (MSVCRT.@)
+ */
+size_t CDECL _heapused(size_t *pused, size_t *pcommit)
+{
+    if (pused) *pused = 0;
+    if (pcommit) *pcommit = 0;
+    return 0;
+}
+
+#ifdef _WIN64
+#define MSVCRT_ALLOCA_S_MARKER_SIZE 16
+#else
+#define MSVCRT_ALLOCA_S_MARKER_SIZE 8
+#endif
+#define MSVCRT_ALLOCA_S_HEAP_MARKER 0xdddd
+
+#undef _freea
+/*********************************************************************
+ *		_freea (MSVCRT.@)
+ */
+void CDECL _freea(void *ptr)
+{
+    unsigned int *marker;
+    if (!ptr) return;
+    marker = (unsigned int *)((char *)ptr - MSVCRT_ALLOCA_S_MARKER_SIZE);
+    if (*marker == MSVCRT_ALLOCA_S_HEAP_MARKER)
+        free(marker);
+}
+
+#if _MSVCR_VER == 0
+long MSVCRT__crtAssertBusy = -1;
+long MSVCRT__crtBreakAlloc = -1;
+int MSVCRT__crtDbgFlag = 1;
+
+static int crt_report_mode[3] = { 0, 0, 0 };
+static void *crt_report_file[3] = { NULL, NULL, NULL };
+static void *crt_alloc_hook = NULL;
+static void *crt_report_hook = NULL;
+static void *crt_dump_client = NULL;
+
+void * CDECL _malloc_dbg(size_t size, int block_type, const char *file, int line)
+{
+    return malloc(size);
+}
+
+void * CDECL _calloc_dbg(size_t num, size_t size, int block_type, const char *file, int line)
+{
+    return calloc(num, size);
+}
+
+void * CDECL _realloc_dbg(void *ptr, size_t size, int block_type, const char *file, int line)
+{
+    return realloc(ptr, size);
+}
+
+void CDECL _free_dbg(void *ptr, int block_type)
+{
+    free(ptr);
+}
+
+void * CDECL _expand_dbg(void *ptr, size_t size, int block_type, const char *file, int line)
+{
+    return _expand(ptr, size);
+}
+
+size_t CDECL _msize_dbg(void *ptr, int block_type)
+{
+    return _msize(ptr);
+}
+
+char * CDECL _strdup_dbg(const char *str, int block_type, const char *file, int line)
+{
+    return _strdup(str);
+}
+
+wchar_t * CDECL _wcsdup_dbg(const wchar_t *str, int block_type, const char *file, int line)
+{
+    return _wcsdup(str);
+}
+
+char * CDECL _fullpath_dbg(char *abs, const char *rel, size_t len, int block_type, const char *file, int line)
+{
+    return _fullpath(abs, rel, len);
+}
+
+wchar_t * CDECL _wfullpath_dbg(wchar_t *abs, const wchar_t *rel, size_t len, int block_type, const char *file, int line)
+{
+    return _wfullpath(abs, rel, len);
+}
+
+char * CDECL _tempnam_dbg(const char *dir, const char *prefix, int block_type, const char *file, int line)
+{
+    return _tempnam(dir, prefix);
+}
+
+wchar_t * CDECL _wtempnam_dbg(const wchar_t *dir, const wchar_t *prefix, int block_type, const char *file, int line)
+{
+    return _wtempnam(dir, prefix);
+}
+
+void * CDECL _aligned_malloc_dbg(size_t size, size_t align, const char *file, int line)
+{
+    return _aligned_malloc(size, align);
+}
+
+void * CDECL _aligned_realloc_dbg(void *ptr, size_t size, size_t align, const char *file, int line)
+{
+    return _aligned_realloc(ptr, size, align);
+}
+
+void * CDECL _aligned_offset_malloc_dbg(size_t size, size_t align, size_t offset, const char *file, int line)
+{
+    return _aligned_offset_malloc(size, align, offset);
+}
+
+void * CDECL _aligned_offset_realloc_dbg(void *ptr, size_t size, size_t align, size_t offset, const char *file, int line)
+{
+    return _aligned_offset_realloc(ptr, size, align, offset);
+}
+
+void CDECL _aligned_free_dbg(void *ptr)
+{
+    _aligned_free(ptr);
+}
+
+int CDECL _CrtCheckMemory(void)
+{
+    return _heapchk() == _HEAPOK;
+}
+
+void CDECL _CrtDbgBreak(void)
+{
+    DebugBreak();
+}
+
+int CDECL _CrtDumpMemoryLeaks(void)
+{
+    return 0;
+}
+
+int CDECL _CrtIsValidHeapPointer(const void *ptr)
+{
+    if (!ptr) return 0;
+    return HeapValidate(heap, 0, ptr) || (sb_heap && HeapValidate(sb_heap, 0, ptr));
+}
+
+int CDECL _CrtIsValidPointer(const void *ptr, unsigned int bytes, int rw)
+{
+    return ptr != NULL;
+}
+
+int CDECL _CrtIsMemoryBlock(const void *ptr, unsigned int bytes, long *req_num, char **file, int *line)
+{
+    if (req_num) *req_num = 0;
+    if (file) *file = NULL;
+    if (line) *line = 0;
+    return _CrtIsValidHeapPointer(ptr);
+}
+
+int CDECL _CrtReportBlockType(const void *ptr)
+{
+    return ptr ? 1 : -1;
+}
+
+int CDECL _CrtSetDbgFlag(int new_flag)
+{
+    int old = MSVCRT__crtDbgFlag;
+    if (new_flag != -1)
+        MSVCRT__crtDbgFlag = new_flag;
+    return old;
+}
+
+long CDECL _CrtSetBreakAlloc(long new_alloc)
+{
+    long old = MSVCRT__crtBreakAlloc;
+    MSVCRT__crtBreakAlloc = new_alloc;
+    return old;
+}
+
+int CDECL _CrtSetReportMode(int report_type, int report_mode)
+{
+    int old;
+    if (report_type < 0 || report_type >= 3)
+    {
+        *_errno() = EINVAL;
+        return -1;
+    }
+    old = crt_report_mode[report_type];
+    if (report_mode != -2)
+        crt_report_mode[report_type] = report_mode;
+    return old;
+}
+
+void * CDECL _CrtSetReportFile(int report_type, void *report_file)
+{
+    void *old;
+    if (report_type < 0 || report_type >= 3)
+    {
+        *_errno() = EINVAL;
+        return (void *)(INT_PTR)-1;
+    }
+    old = crt_report_file[report_type];
+    if (report_file != (void *)(INT_PTR)-2)
+        crt_report_file[report_type] = report_file;
+    return old;
+}
+
+void * CDECL _CrtSetReportHook(void *hook)
+{
+    void *old = crt_report_hook;
+    crt_report_hook = hook;
+    return old;
+}
+
+int CDECL _CrtSetReportHook2(int mode, void *hook)
+{
+    if (mode == 0)
+        crt_report_hook = hook;
+    else if (mode == 1 && crt_report_hook == hook)
+        crt_report_hook = NULL;
+    return crt_report_hook ? 1 : 0;
+}
+
+void * CDECL _CrtSetAllocHook(void *hook)
+{
+    void *old = crt_alloc_hook;
+    crt_alloc_hook = hook;
+    return old;
+}
+
+void * CDECL _CrtSetDumpClient(void *func)
+{
+    void *old = crt_dump_client;
+    crt_dump_client = func;
+    return old;
+}
+
+void CDECL _CrtSetDbgBlockType(void *ptr, int type)
+{
+}
+
+void CDECL _CrtDoForAllClientObjects(void (CDECL *func)(void *, void *), void *ctx)
+{
+}
+
+void CDECL _CrtMemCheckpoint(void *state)
+{
+    if (state)
+        memset(state, 0, 12 * sizeof(size_t));
+}
+
+int CDECL _CrtMemDifference(void *diff, const void *old_state, const void *new_state)
+{
+    if (diff)
+        memset(diff, 0, 12 * sizeof(size_t));
+    return 0;
+}
+
+void CDECL _CrtMemDumpStatistics(const void *state)
+{
+}
+
+void CDECL _CrtMemDumpAllObjectsSince(const void *state)
+{
+}
+
+int CDECL _CrtDbgReportV(int report_type, const char *file, int line, const char *module,
+                         const char *format, va_list args)
+{
+    WARN("type=%d file=%s line=%d module=%s\n", report_type, debugstr_a(file), line, debugstr_a(module));
+    return 0;
+}
+
+int WINAPIV _CrtDbgReport(int report_type, const char *file, int line, const char *module,
+                          const char *format, ...)
+{
+    va_list args;
+    int ret;
+    va_start(args, format);
+    ret = _CrtDbgReportV(report_type, file, line, module, format, args);
+    va_end(args);
+    return ret;
+}
+
+int CDECL _CrtDbgReportWV(int report_type, const wchar_t *file, int line, const wchar_t *module,
+                          const wchar_t *format, va_list args)
+{
+    WARN("type=%d file=%s line=%d module=%s\n", report_type, debugstr_w(file), line, debugstr_w(module));
+    return 0;
+}
+
+int WINAPIV _CrtDbgReportW(int report_type, const wchar_t *file, int line, const wchar_t *module,
+                           const wchar_t *format, ...)
+{
+    va_list args;
+    int ret;
+    va_start(args, format);
+    ret = _CrtDbgReportWV(report_type, file, line, module, format, args);
+    va_end(args);
+    return ret;
+}
+#endif /* _MSVCR_VER == 0 */

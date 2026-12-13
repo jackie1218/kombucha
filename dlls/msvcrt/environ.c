@@ -569,3 +569,26 @@ void CDECL _get_wenviron(wchar_t ***ptr)
 {
     *ptr = MSVCRT__wenviron;
 }
+
+/*********************************************************************
+ *		__dcrt_get_wide_environment_from_os (UCRTBASE.@)
+ */
+wchar_t * CDECL __dcrt_get_wide_environment_from_os(void)
+{
+    wchar_t *env = GetEnvironmentStringsW();
+    const wchar_t *p;
+    size_t len;
+    wchar_t *copy;
+
+    if (!env)
+        return NULL;
+
+    for (p = env; *p; p += wcslen(p) + 1)
+        ;
+    len = (size_t)(p - env) + 1;
+    copy = malloc(len * sizeof(wchar_t));
+    if (copy)
+        memcpy(copy, env, len * sizeof(wchar_t));
+    FreeEnvironmentStringsW(env);
+    return copy;
+}

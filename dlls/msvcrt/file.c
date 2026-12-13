@@ -3373,6 +3373,41 @@ int CDECL _umask(int umask)
 }
 
 /*********************************************************************
+ *		_umask_s (MSVCRT.@)
+ */
+errno_t CDECL _umask_s(int mode, int *old_mode)
+{
+    if (!MSVCRT_CHECK_PMT(old_mode != NULL))
+        return EINVAL;
+    *old_mode = MSVCRT_umask;
+    if (!MSVCRT_CHECK_PMT((mode & ~(_S_IREAD | _S_IWRITE)) == 0))
+        return EINVAL;
+    MSVCRT_umask = mode;
+    return 0;
+}
+
+int MSVCRT__fileinfo = 0;
+
+int * CDECL __p__fileinfo(void)
+{
+    return &MSVCRT__fileinfo;
+}
+
+errno_t CDECL _get_fileinfo(int *val)
+{
+    if (!MSVCRT_CHECK_PMT(val != NULL))
+        return EINVAL;
+    *val = MSVCRT__fileinfo;
+    return 0;
+}
+
+errno_t CDECL _set_fileinfo(int val)
+{
+    MSVCRT__fileinfo = val;
+    return 0;
+}
+
+/*********************************************************************
  *		_utime64 (MSVCRT.@)
  */
 int CDECL _utime64(const char* path, struct __utimbuf64 *t)
@@ -5857,6 +5892,153 @@ int CDECL _setmaxstdio(int newmax)
 
     MSVCRT_max_streams = newmax;
     return MSVCRT_max_streams;
+}
+
+/*********************************************************************
+ *		_getws_s (MSVCRT.@)
+ */
+wchar_t * CDECL _getws_s(wchar_t *buf, size_t size)
+{
+    size_t i = 0;
+    wint_t c;
+
+    if (!MSVCRT_CHECK_PMT(buf != NULL && size > 0))
+        return NULL;
+
+    _lock_file(stdin);
+    while (1)
+    {
+        c = _fgetwc_nolock(stdin);
+        if (c == WEOF)
+        {
+            if (i == 0)
+            {
+                buf[0] = 0;
+                _unlock_file(stdin);
+                return NULL;
+            }
+            break;
+        }
+        if (c == '\n')
+            break;
+        if (i + 1 >= size)
+        {
+            buf[0] = 0;
+            _unlock_file(stdin);
+            *_errno() = ERANGE;
+            _invalid_parameter(NULL, NULL, NULL, 0, 0);
+            return NULL;
+        }
+        buf[i++] = (wchar_t)c;
+    }
+    buf[i] = 0;
+    _unlock_file(stdin);
+    return buf;
+}
+
+int CDECL _vprintf_l(const char *format, _locale_t locale, va_list valist)
+{
+    return _vfprintf_l(stdout, format, locale, valist);
+}
+
+int CDECL _vprintf_p_l(const char *format, _locale_t locale, va_list valist)
+{
+    return _vfprintf_p_l(stdout, format, locale, valist);
+}
+
+int CDECL _vprintf_p(const char *format, va_list valist)
+{
+    return _vfprintf_p_l(stdout, format, NULL, valist);
+}
+
+int CDECL _vprintf_s_l(const char *format, _locale_t locale, va_list valist)
+{
+    return _vfprintf_s_l(stdout, format, locale, valist);
+}
+
+int CDECL _vwprintf_p_l(const wchar_t *format, _locale_t locale, va_list valist)
+{
+    return _vfwprintf_p_l(stdout, format, locale, valist);
+}
+
+int CDECL _vwprintf_p(const wchar_t *format, va_list valist)
+{
+    return _vfwprintf_p_l(stdout, format, NULL, valist);
+}
+
+int CDECL _vwprintf_s_l(const wchar_t *format, _locale_t locale, va_list valist)
+{
+    return _vfwprintf_s_l(stdout, format, locale, valist);
+}
+
+int WINAPIV _printf_l(const char *format, _locale_t locale, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, locale);
+    res = _vfprintf_l(stdout, format, locale, valist);
+    va_end(valist);
+    return res;
+}
+
+int WINAPIV _printf_p(const char *format, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, format);
+    res = _vfprintf_p_l(stdout, format, NULL, valist);
+    va_end(valist);
+    return res;
+}
+
+int WINAPIV _printf_p_l(const char *format, _locale_t locale, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, locale);
+    res = _vfprintf_p_l(stdout, format, locale, valist);
+    va_end(valist);
+    return res;
+}
+
+int WINAPIV _printf_s_l(const char *format, _locale_t locale, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, locale);
+    res = _vfprintf_s_l(stdout, format, locale, valist);
+    va_end(valist);
+    return res;
+}
+
+int WINAPIV _wprintf_p(const wchar_t *format, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, format);
+    res = _vfwprintf_p_l(stdout, format, NULL, valist);
+    va_end(valist);
+    return res;
+}
+
+int WINAPIV _wprintf_p_l(const wchar_t *format, _locale_t locale, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, locale);
+    res = _vfwprintf_p_l(stdout, format, locale, valist);
+    va_end(valist);
+    return res;
+}
+
+int WINAPIV _wprintf_s_l(const wchar_t *format, _locale_t locale, ...)
+{
+    va_list valist;
+    int res;
+    va_start(valist, locale);
+    res = _vfwprintf_s_l(stdout, format, locale, valist);
+    va_end(valist);
+    return res;
 }
 
 #if _MSVCR_VER >= 140

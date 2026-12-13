@@ -151,6 +151,43 @@ void* CDECL _lsearch(const void* match, void* start,
 }
 
 /*********************************************************************
+ *		_lsearch_s (MSVCRT.@)
+ */
+void* CDECL _lsearch_s(const void *key, void *base, unsigned int *num, size_t size,
+                       int (CDECL *compare)(void *, const void *, const void *), void *ctx)
+{
+    unsigned int count;
+    char *cur;
+
+    if (!MSVCRT_CHECK_PMT(key != NULL && base != NULL && num != NULL && size > 0 && compare != NULL))
+        return NULL;
+
+    count = *num;
+    cur = base;
+    while (count--)
+    {
+        if (compare(ctx, key, cur) == 0)
+            return cur;
+        cur += size;
+    }
+
+    memcpy(cur, key, size);
+    (*num)++;
+    return cur;
+}
+
+/*********************************************************************
+ *		_invoke_watson (MSVCRT.@)
+ */
+void CDECL _invoke_watson(const wchar_t *expr, const wchar_t *func, const wchar_t *file,
+                          unsigned int line, uintptr_t reserved)
+{
+    ERR("(%s %s %s %u)\n", debugstr_w(expr), debugstr_w(func), debugstr_w(file), line);
+    RaiseException(STATUS_INVALID_CRUNTIME_PARAMETER, EXCEPTION_NONCONTINUABLE, 0, NULL);
+    TerminateProcess(GetCurrentProcess(), STATUS_INVALID_CRUNTIME_PARAMETER);
+}
+
+/*********************************************************************
  *                  bsearch_s (msvcrt.@)
  */
 void* CDECL bsearch_s(const void *key, const void *base, size_t nmemb, size_t size,

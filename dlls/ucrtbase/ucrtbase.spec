@@ -76,19 +76,19 @@
 @ cdecl ___mb_cur_max_l_func(ptr)
 @ cdecl __acrt_iob_func(long)
 @ cdecl __conio_common_vcprintf(int64 str ptr ptr)
-@ stub __conio_common_vcprintf_p
-@ stub __conio_common_vcprintf_s
-@ stub __conio_common_vcscanf
+@ cdecl __conio_common_vcprintf_p(int64 str ptr ptr)
+@ cdecl __conio_common_vcprintf_s(int64 str ptr ptr)
+@ cdecl __conio_common_vcscanf(int64 str ptr ptr)
 @ cdecl __conio_common_vcwprintf(int64 wstr ptr ptr) __conio_common_vcwprintf
-@ stub __conio_common_vcwprintf_p
-@ stub __conio_common_vcwprintf_s
-@ stub __conio_common_vcwscanf
+@ cdecl __conio_common_vcwprintf_p(int64 wstr ptr ptr)
+@ cdecl __conio_common_vcwprintf_s(int64 wstr ptr ptr)
+@ cdecl __conio_common_vcwscanf(int64 wstr ptr ptr)
 @ cdecl -arch=i386 __control87_2(long long ptr ptr)
 @ cdecl __current_exception()
 @ cdecl __current_exception_context()
 @ cdecl __daylight() __p__daylight
-@ stub __dcrt_get_wide_environment_from_os
-@ stub __dcrt_initial_narrow_environment
+@ cdecl __dcrt_get_wide_environment_from_os()
+@ extern __dcrt_initial_narrow_environment MSVCRT___initenv
 @ cdecl __doserrno()
 @ cdecl __dstbias() __p__dstbias
 @ cdecl __fpe_flt_rounds()
@@ -181,7 +181,7 @@
 @ cdecl __uncaught_exception()
 @ cdecl __wcserror(wstr)
 @ cdecl __wcserror_s(ptr long wstr)
-@ stub __wcsncnt
+@ cdecl __wcsncnt(wstr long)
 @ cdecl -ret64 _abs64(int64)
 @ cdecl _access(str long)
 @ cdecl _access_s(str long)
@@ -218,9 +218,9 @@
 @ cdecl _calloc_base(long long)
 @ cdecl _cexit()
 @ cdecl _cgets(ptr)
-@ stub _cgets_s
-@ stub _cgetws
-@ stub _cgetws_s
+@ cdecl _cgets_s(ptr long ptr)
+@ cdecl _cgetws(ptr)
+@ cdecl _cgetws_s(ptr long ptr)
 @ cdecl _chdir(str)
 @ cdecl _chdrive(long)
 @ cdecl _chgsign(double)
@@ -317,11 +317,11 @@
 @ cdecl _fileno(ptr)
 @ cdecl _findclose(long)
 @ cdecl _findfirst32(str ptr)
-@ stub _findfirst32i64
+@ cdecl _findfirst32i64(str ptr)
 @ cdecl _findfirst64(str ptr)
 @ cdecl _findfirst64i32(str ptr)
 @ cdecl _findnext32(long ptr)
-@ stub _findnext32i64
+@ cdecl _findnext32i64(long ptr)
 @ cdecl _findnext64(long ptr)
 @ cdecl _findnext64i32(long ptr)
 @ cdecl _finite(double)
@@ -399,7 +399,7 @@
 @ cdecl _getmaxstdio()
 @ cdecl _getmbcp()
 @ cdecl _getpid()
-@ stub _getsystime(ptr)
+@ cdecl _getsystime(ptr)
 @ cdecl _getw(ptr)
 @ cdecl _getwc_nolock(ptr) _fgetwc_nolock
 @ cdecl _getwch()
@@ -407,7 +407,7 @@
 @ cdecl _getwche()
 @ cdecl _getwche_nolock()
 @ cdecl _getws(ptr)
-@ stub _getws_s
+@ cdecl _getws_s(ptr long)
 @ cdecl -arch=i386 _global_unwind2(ptr)
 @ cdecl _gmtime32(ptr)
 @ cdecl _gmtime32_s(ptr ptr)
@@ -429,7 +429,7 @@
 @ cdecl _initterm_e(ptr ptr)
 @ cdecl _invalid_parameter_noinfo()
 @ cdecl _invalid_parameter_noinfo_noreturn()
-@ stub _invoke_watson
+@ cdecl _invoke_watson(wstr wstr wstr long long)
 @ stub _is_exception_typeof
 @ cdecl _isalnum_l(long ptr)
 @ cdecl _isalpha_l(long ptr)
@@ -575,7 +575,7 @@
 @ cdecl _lrotl(long long) MSVCRT__lrotl
 @ cdecl _lrotr(long long) MSVCRT__lrotr
 @ cdecl _lsearch(ptr ptr ptr long ptr)
-@ stub _lsearch_s
+@ cdecl _lsearch_s(ptr ptr ptr long ptr ptr)
 @ cdecl _lseek(long long long)
 @ cdecl -ret64 _lseeki64(long int64 long)
 @ cdecl _ltoa(long ptr long)
@@ -764,13 +764,13 @@
 @ cdecl _o____mb_cur_max_func() ___mb_cur_max_func
 @ cdecl _o___acrt_iob_func(long) __acrt_iob_func
 @ cdecl _o___conio_common_vcprintf(int64 str ptr ptr) __conio_common_vcprintf
-@ stub _o___conio_common_vcprintf_p
-@ stub _o___conio_common_vcprintf_s
-@ stub _o___conio_common_vcscanf
+@ cdecl _o___conio_common_vcprintf_p(int64 str ptr ptr) __conio_common_vcprintf_p
+@ cdecl _o___conio_common_vcprintf_s(int64 str ptr ptr) __conio_common_vcprintf_s
+@ cdecl _o___conio_common_vcscanf(int64 str ptr ptr) __conio_common_vcscanf
 @ cdecl _o___conio_common_vcwprintf(int64 wstr ptr ptr) __conio_common_vcwprintf
-@ stub _o___conio_common_vcwprintf_p
-@ stub _o___conio_common_vcwprintf_s
-@ stub _o___conio_common_vcwscanf
+@ cdecl _o___conio_common_vcwprintf_p(int64 wstr ptr ptr) __conio_common_vcwprintf_p
+@ cdecl _o___conio_common_vcwprintf_s(int64 wstr ptr ptr) __conio_common_vcwprintf_s
+@ cdecl _o___conio_common_vcwscanf(int64 wstr ptr ptr) __conio_common_vcwscanf
 @ cdecl _o___daylight() __p__daylight
 @ cdecl _o___dstbias() __p__dstbias
 @ cdecl _o___fpe_flt_rounds() __fpe_flt_rounds
@@ -865,9 +865,9 @@
 @ cdecl _o__calloc_base(long long) _calloc_base
 @ cdecl _o__cexit() _cexit
 @ cdecl _o__cgets(ptr) _cgets
-@ stub _o__cgets_s
-@ stub _o__cgetws
-@ stub _o__cgetws_s
+@ cdecl _o__cgets_s(ptr long ptr) _cgets_s
+@ cdecl _o__cgetws(ptr) _cgetws
+@ cdecl _o__cgetws_s(ptr long ptr) _cgetws_s
 @ cdecl _o__chdir(str) _chdir
 @ cdecl _o__chdrive(long) _chdrive
 @ cdecl _o__chmod(str long) _chmod
@@ -941,11 +941,11 @@
 @ cdecl _o__fileno(ptr) _fileno
 @ cdecl _o__findclose(long) _findclose
 @ cdecl _o__findfirst32(str ptr) _findfirst32
-@ stub _o__findfirst32i64
+@ cdecl _o__findfirst32i64(str ptr) _findfirst32i64
 @ cdecl _o__findfirst64(str ptr) _findfirst64
 @ cdecl _o__findfirst64i32(str ptr) _findfirst64i32
 @ cdecl _o__findnext32(long ptr) _findnext32
-@ stub _o__findnext32i64
+@ cdecl _o__findnext32i64(long ptr) _findnext32i64
 @ cdecl _o__findnext64(long ptr) _findnext64
 @ cdecl _o__findnext64i32(long ptr) _findnext64i32
 @ cdecl _o__flushall() _flushall
@@ -1011,7 +1011,7 @@
 @ cdecl _o__getdrive() _getdrive
 @ cdecl _o__getdrives() kernel32.GetLogicalDrives
 @ cdecl _o__getmbcp() _getmbcp
-@ stub _o__getsystime
+@ cdecl _o__getsystime(ptr) _getsystime
 @ cdecl _o__getw(ptr) _getw
 @ cdecl _o__getwc_nolock(ptr) _fgetwc_nolock
 @ cdecl _o__getwch() _getwch
@@ -1019,7 +1019,7 @@
 @ cdecl _o__getwche() _getwche
 @ cdecl _o__getwche_nolock() _getwche_nolock
 @ cdecl _o__getws(ptr) _getws
-@ stub _o__getws_s
+@ cdecl _o__getws_s(ptr long) _getws_s
 @ cdecl _o__gmtime32(ptr) _gmtime32
 @ cdecl _o__gmtime32_s(ptr ptr) _gmtime32_s
 @ cdecl _o__gmtime64(ptr) _gmtime64
@@ -1146,7 +1146,7 @@
 @ cdecl _o__logb(double) logb
 @ cdecl -arch=!i386 _o__logbf(float) logbf
 @ cdecl _o__lsearch(ptr ptr ptr long ptr) _lsearch
-@ stub _o__lsearch_s
+@ cdecl _o__lsearch_s(ptr ptr ptr long ptr ptr) _lsearch_s
 @ cdecl _o__lseek(long long long) _lseek
 @ cdecl -ret64 _o__lseeki64(long int64 long) _lseeki64
 @ cdecl _o__ltoa(long ptr long) _ltoa
@@ -1342,7 +1342,7 @@
 @ cdecl _o__seterrormode(long) _seterrormode
 @ cdecl _o__setmbcp(long) _setmbcp
 @ cdecl _o__setmode(long long) _setmode
-@ stub _o__setsystime
+@ cdecl _o__setsystime(ptr long) _setsystime
 @ cdecl _o__sleep(long) _sleep
 @ varargs _o__sopen(str long long) _sopen
 @ cdecl _o__sopen_dispatch(str long long long ptr long) _sopen_dispatch
@@ -1362,7 +1362,7 @@
 @ cdecl _o__strdate_s(ptr long) _strdate_s
 @ cdecl _o__strdup(str) _strdup
 @ cdecl _o__strerror(long) _strerror
-@ stub _o__strerror_s
+@ cdecl _o__strerror_s(ptr long str) _strerror_s
 @ cdecl _o__strftime_l(ptr long str ptr ptr) _strftime_l
 @ cdecl _o__stricmp(str str) _stricmp
 @ cdecl _o__stricmp_l(str str ptr) _stricmp_l
@@ -1379,7 +1379,7 @@
 @ cdecl _o__strnicoll(str str long) _strnicoll
 @ cdecl _o__strnicoll_l(str str long ptr) _strnicoll_l
 @ cdecl _o__strnset_s(str long long long) _strnset_s
-@ stub _o__strset_s
+@ cdecl _o__strset_s(ptr long long) _strset_s
 @ cdecl _o__strtime(ptr) _strtime
 @ cdecl _o__strtime_s(ptr long) _strtime_s
 @ cdecl _o__strtod_l(str ptr ptr) _strtod_l
@@ -1419,7 +1419,7 @@
 @ cdecl _o__ultow(long ptr long) _ultow
 @ cdecl _o__ultow_s(long ptr long long) _ultow_s
 @ cdecl _o__umask(long) _umask
-@ stub _o__umask_s
+@ cdecl _o__umask_s(long ptr) _umask_s
 @ cdecl _o__ungetc_nolock(long ptr) _ungetc_nolock
 @ cdecl _o__ungetch(long) _ungetch
 @ cdecl _o__ungetch_nolock(long) _ungetch_nolock
@@ -1493,11 +1493,11 @@
 @ cdecl _o__wexecvpe(wstr ptr ptr) _wexecvpe
 @ cdecl _o__wfdopen(long wstr) _wfdopen
 @ cdecl _o__wfindfirst32(wstr ptr) _wfindfirst32
-@ stub _o__wfindfirst32i64
+@ cdecl _o__wfindfirst32i64(wstr ptr) _wfindfirst32i64
 @ cdecl _o__wfindfirst64(wstr ptr) _wfindfirst64
 @ cdecl _o__wfindfirst64i32(wstr ptr) _wfindfirst64i32
 @ cdecl _o__wfindnext32(long ptr) _wfindnext32
-@ stub _o__wfindnext32i64
+@ cdecl _o__wfindnext32i64(long ptr) _wfindnext32i64
 @ cdecl _o__wfindnext64(long ptr) _wfindnext64
 @ cdecl _o__wfindnext64i32(long ptr) _wfindnext64i32
 @ cdecl _o__wfopen(wstr wstr) _wfopen
@@ -1859,7 +1859,7 @@
 @ cdecl _putwch(long)
 @ cdecl _putwch_nolock(long)
 @ cdecl _putws(wstr)
-@ stub _query_app_type
+@ cdecl _query_app_type()
 @ cdecl _query_new_handler()
 @ cdecl _query_new_mode()
 @ cdecl _read(long ptr long)
@@ -1903,7 +1903,7 @@
 @ cdecl _setmaxstdio(long)
 @ cdecl _setmbcp(long)
 @ cdecl _setmode(long long)
-@ stub _setsystime(ptr long)
+@ cdecl _setsystime(ptr long)
 @ cdecl _sleep(long)
 @ varargs _sopen(str long long)
 @ cdecl _sopen_dispatch(str long long long ptr long)
@@ -1929,7 +1929,7 @@
 @ cdecl _strdate_s(ptr long)
 @ cdecl _strdup(str)
 @ cdecl _strerror(long)
-@ stub _strerror_s
+@ cdecl _strerror_s(ptr long str)
 @ cdecl _strftime_l(ptr long str ptr ptr)
 @ cdecl _stricmp(str str)
 @ cdecl _stricmp_l(str str ptr)
@@ -1949,7 +1949,7 @@
 @ cdecl _strnset_s(str long long long)
 @ cdecl _strrev(str)
 @ cdecl _strset(str long)
-@ stub _strset_s
+@ cdecl _strset_s(ptr long long)
 @ cdecl _strtime(ptr)
 @ cdecl _strtime_s(ptr long)
 @ cdecl _strtod_l(str ptr ptr)
@@ -1994,7 +1994,7 @@
 @ cdecl _ultow(long ptr long)
 @ cdecl _ultow_s(long ptr long long)
 @ cdecl _umask(long)
-@ stub _umask_s
+@ cdecl _umask_s(long ptr)
 @ cdecl _ungetc_nolock(long ptr)
 @ cdecl _ungetch(long)
 @ cdecl _ungetch_nolock(long)
@@ -2078,11 +2078,11 @@
 @ cdecl _wexecvpe(wstr ptr ptr)
 @ cdecl _wfdopen(long wstr)
 @ cdecl _wfindfirst32(wstr ptr)
-@ stub _wfindfirst32i64
+@ cdecl _wfindfirst32i64(wstr ptr)
 @ cdecl _wfindfirst64(wstr ptr)
 @ cdecl _wfindfirst64i32(wstr ptr)
 @ cdecl _wfindnext32(long ptr)
-@ stub _wfindnext32i64
+@ cdecl _wfindnext32i64(long ptr)
 @ cdecl _wfindnext64(long ptr)
 @ cdecl _wfindnext64i32(long ptr)
 @ cdecl _wfopen(wstr wstr)

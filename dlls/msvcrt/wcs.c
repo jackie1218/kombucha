@@ -88,6 +88,14 @@ wchar_t* CDECL _wcsdup( const wchar_t* str )
 }
 
 /*********************************************************************
+ *		__wcsncnt (MSVCRT.@)
+ */
+size_t CDECL __wcsncnt(const wchar_t *str, size_t max)
+{
+    return wcsnlen(str, max);
+}
+
+/*********************************************************************
  *              _towlower_l (MSVCRT.@)
  */
 wint_t CDECL _towlower_l(wint_t c, _locale_t locale)

@@ -1013,7 +1013,7 @@
 @ extern __wargv MSVCRT___wargv
 @ cdecl __wcserror(wstr)
 @ cdecl __wcserror_s(ptr long wstr)
-@ stub __wcsncnt
+@ cdecl __wcsncnt(wstr long)
 @ cdecl __wgetmainargs(ptr ptr ptr long ptr)
 @ extern __winitenv MSVCRT___winitenv
 @ cdecl _abnormal_termination() __intrinsic_abnormal_termination
@@ -1055,9 +1055,9 @@
 @ cdecl _calloc_crt(long long) calloc
 @ cdecl _cexit()
 @ cdecl _cgets(ptr)
-@ stub _cgets_s
-@ stub _cgetws
-@ stub _cgetws_s
+@ cdecl _cgets_s(ptr long ptr)
+@ cdecl _cgetws(ptr)
+@ cdecl _cgetws_s(ptr long ptr)
 @ cdecl _chdir(str)
 @ cdecl _chdrive(long)
 @ cdecl _chgsign(double)
@@ -1078,10 +1078,10 @@
 @ cdecl _copysignf(float float) copysignf
 @ varargs _cprintf(str)
 @ varargs _cprintf_l(str ptr)
-@ stub _cprintf_p
-@ stub _cprintf_p_l
-@ stub _cprintf_s
-@ stub _cprintf_s_l
+@ varargs _cprintf_p(str)
+@ varargs _cprintf_p_l(str ptr)
+@ varargs _cprintf_s(str)
+@ varargs _cprintf_s_l(str ptr)
 @ cdecl _cputs(str)
 @ cdecl _cputws(wstr)
 @ cdecl _creat(str long)
@@ -1099,10 +1099,10 @@
 @ cdecl _cwait(ptr long long)
 @ varargs _cwprintf(wstr)
 @ varargs _cwprintf_l(wstr ptr)
-@ stub _cwprintf_p
-@ stub _cwprintf_p_l
-@ stub _cwprintf_s
-@ stub _cwprintf_s_l
+@ varargs _cwprintf_p(wstr)
+@ varargs _cwprintf_p_l(wstr ptr)
+@ varargs _cwprintf_s(wstr)
+@ varargs _cwprintf_s_l(wstr ptr)
 @ varargs _cwscanf(wstr)
 @ varargs _cwscanf_l(wstr ptr)
 @ varargs _cwscanf_s(wstr)
@@ -1160,11 +1160,11 @@
 @ cdecl _fileno(ptr)
 @ cdecl _findclose(long)
 @ cdecl _findfirst32(str ptr)
-@ stub _findfirst32i64
+@ cdecl _findfirst32i64(str ptr)
 @ cdecl _findfirst64(str ptr)
 @ cdecl _findfirst64i32(str ptr)
 @ cdecl _findnext32(long ptr)
-@ stub _findnext32i64
+@ cdecl _findnext32i64(long ptr)
 @ cdecl _findnext64(long ptr)
 @ cdecl _findnext64i32(long ptr)
 @ cdecl _finite(double)
@@ -1187,8 +1187,8 @@
 @ cdecl _fread_nolock(ptr long long ptr)
 @ cdecl _fread_nolock_s(ptr long long long ptr)
 @ cdecl _free_locale(ptr)
-@ stub _freea
-@ stub _freea_s
+@ cdecl _freea(ptr)
+@ cdecl _freea_s(ptr) _freea
 @ stub _freefls
 @ varargs _fscanf_l(ptr str ptr)
 @ varargs _fscanf_s_l(ptr str ptr)
@@ -1253,7 +1253,7 @@
 @ cdecl _getmbcp()
 @ cdecl _getpid()
 @ cdecl _getptd()
-@ stub _getsystime(ptr)
+@ cdecl _getsystime(ptr)
 @ cdecl _getw(ptr)
 @ cdecl _getwc_nolock(ptr) _fgetwc_nolock
 @ cdecl _getwch()
@@ -1261,7 +1261,7 @@
 @ cdecl _getwche()
 @ cdecl _getwche_nolock()
 @ cdecl _getws(ptr)
-@ stub _getws_s
+@ cdecl _getws_s(ptr long)
 @ cdecl -arch=i386 _global_unwind2(ptr)
 @ cdecl _gmtime32(ptr)
 @ cdecl _gmtime32_s(ptr ptr)
@@ -1271,7 +1271,7 @@
 @ cdecl _heapchk()
 @ cdecl _heapmin()
 @ cdecl _heapset(long)
-@ stub _heapused(ptr ptr)
+@ cdecl _heapused(ptr ptr)
 @ cdecl _heapwalk(ptr)
 @ cdecl _hypot(double double)
 @ cdecl _hypotf(float float)
@@ -1288,7 +1288,7 @@
 @ cdecl _invalid_parameter(wstr wstr wstr long long)
 @ cdecl _invalid_parameter_noinfo()
 @ cdecl _invalid_parameter_noinfo_noreturn()
-@ stub _invoke_watson
+@ cdecl _invoke_watson(wstr wstr wstr long long)
 @ extern _iob MSVCRT__iob
 @ cdecl _isalnum_l(long ptr)
 @ cdecl _isalpha_l(long ptr)
@@ -1427,7 +1427,7 @@
 @ cdecl _lrotl(long long) MSVCRT__lrotl
 @ cdecl _lrotr(long long) MSVCRT__lrotr
 @ cdecl _lsearch(ptr ptr ptr long ptr)
-@ stub _lsearch_s
+@ cdecl _lsearch_s(ptr ptr ptr long ptr ptr)
 @ cdecl _lseek(long long long)
 @ cdecl -ret64 _lseeki64(long int64 long)
 @ cdecl _ltoa(long ptr long)
@@ -1597,10 +1597,10 @@
 @ extern _pgmptr MSVCRT__pgmptr
 @ cdecl _pipe(ptr long long)
 @ cdecl _popen(str str)
-@ stub _printf_l
-@ stub _printf_p
-@ stub _printf_p_l
-@ stub _printf_s_l
+@ varargs _printf_l(str ptr)
+@ varargs _printf_p(str)
+@ varargs _printf_p_l(str ptr)
+@ varargs _printf_s_l(str ptr)
 @ cdecl _purecall()
 @ cdecl _putc_nolock(long ptr) _fputc_nolock
 @ cdecl _putch(long)
@@ -1660,7 +1660,7 @@
 @ cdecl _setmaxstdio(long)
 @ cdecl _setmbcp(long)
 @ cdecl _setmode(long long)
-@ stub _setsystime(ptr long)
+@ cdecl _setsystime(ptr long)
 @ cdecl _sleep(long)
 @ varargs _snprintf(ptr long str)
 @ varargs _snprintf_c(ptr long str)
@@ -1709,7 +1709,7 @@
 @ cdecl _strdate_s(ptr long)
 @ cdecl _strdup(str)
 @ cdecl _strerror(long)
-@ stub _strerror_s
+@ cdecl _strerror_s(ptr long str)
 @ cdecl _strftime_l(ptr long str ptr ptr)
 @ cdecl _stricmp(str str)
 @ cdecl _stricmp_l(str str ptr)
@@ -1729,7 +1729,7 @@
 @ cdecl _strnset_s(str long long long)
 @ cdecl _strrev(str)
 @ cdecl _strset(str long)
-@ stub _strset_s
+@ cdecl _strset_s(ptr long long)
 @ cdecl _strtime(ptr)
 @ cdecl _strtime_s(ptr long)
 @ cdecl _strtod_l(str ptr ptr)
@@ -1784,7 +1784,7 @@
 @ cdecl _ultow(long ptr long)
 @ cdecl _ultow_s(long ptr long long)
 @ cdecl _umask(long)
-@ stub _umask_s
+@ cdecl _umask_s(long ptr)
 @ cdecl _ungetc_nolock(long ptr)
 @ cdecl _ungetch(long)
 @ cdecl _ungetch_nolock(long)
@@ -1800,16 +1800,16 @@
 @ cdecl _vacopy(ptr ptr)
 @ cdecl _vcprintf(str ptr)
 @ cdecl _vcprintf_l(str ptr ptr)
-@ stub _vcprintf_p
-@ stub _vcprintf_p_l
-@ stub _vcprintf_s
-@ stub _vcprintf_s_l
+@ cdecl _vcprintf_p(str ptr)
+@ cdecl _vcprintf_p_l(str ptr ptr)
+@ cdecl _vcprintf_s(str ptr)
+@ cdecl _vcprintf_s_l(str ptr ptr)
 @ cdecl _vcwprintf(wstr ptr)
 @ cdecl _vcwprintf_l(wstr ptr ptr)
-@ stub _vcwprintf_p
-@ stub _vcwprintf_p_l
-@ stub _vcwprintf_s
-@ stub _vcwprintf_s_l
+@ cdecl _vcwprintf_p(wstr ptr)
+@ cdecl _vcwprintf_p_l(wstr ptr ptr)
+@ cdecl _vcwprintf_s(wstr ptr)
+@ cdecl _vcwprintf_s_l(wstr ptr ptr)
 @ cdecl _vfprintf_l(ptr str ptr ptr)
 @ cdecl _vfprintf_p(ptr str ptr)
 @ cdecl _vfprintf_p_l(ptr str ptr ptr)
@@ -1818,10 +1818,10 @@
 @ cdecl _vfwprintf_p(ptr wstr ptr)
 @ cdecl _vfwprintf_p_l(ptr wstr ptr ptr)
 @ cdecl _vfwprintf_s_l(ptr wstr ptr ptr)
-@ stub _vprintf_l
-@ stub _vprintf_p
-@ stub _vprintf_p_l
-@ stub _vprintf_s_l
+@ cdecl _vprintf_l(str ptr ptr)
+@ cdecl _vprintf_p(str ptr)
+@ cdecl _vprintf_p_l(str ptr ptr)
+@ cdecl _vprintf_s_l(str ptr ptr)
 @ cdecl _vscprintf(str ptr)
 @ cdecl _vscprintf_l(str ptr ptr)
 @ cdecl _vscprintf_p(str ptr)
@@ -1852,9 +1852,9 @@
 @ cdecl _vswprintf_p_l(ptr long wstr ptr ptr)
 @ cdecl _vswprintf_s_l(ptr long wstr ptr ptr)
 @ cdecl _vwprintf_l(wstr ptr ptr)
-@ stub _vwprintf_p
-@ stub _vwprintf_p_l
-@ stub _vwprintf_s_l
+@ cdecl _vwprintf_p(wstr ptr)
+@ cdecl _vwprintf_p_l(wstr ptr ptr)
+@ cdecl _vwprintf_s_l(wstr ptr ptr)
 @ cdecl _waccess(wstr long)
 @ cdecl _waccess_s(wstr long)
 @ cdecl _wasctime(ptr)
@@ -1928,11 +1928,11 @@
 @ cdecl _wexecvpe(wstr ptr ptr)
 @ cdecl _wfdopen(long wstr)
 @ cdecl _wfindfirst32(wstr ptr)
-@ stub _wfindfirst32i64
+@ cdecl _wfindfirst32i64(wstr ptr)
 @ cdecl _wfindfirst64(wstr ptr)
 @ cdecl _wfindfirst64i32(wstr ptr)
 @ cdecl _wfindnext32(long ptr)
-@ stub _wfindnext32i64
+@ cdecl _wfindnext32i64(long ptr)
 @ cdecl _wfindnext64(long ptr)
 @ cdecl _wfindnext64i32(long ptr)
 @ cdecl _wfopen(wstr wstr)
@@ -1955,9 +1955,9 @@
 @ extern _wpgmptr MSVCRT__wpgmptr
 @ cdecl _wpopen(wstr wstr)
 @ varargs _wprintf_l(wstr ptr)
-@ stub _wprintf_p
-@ stub _wprintf_p_l
-@ stub _wprintf_s_l
+@ varargs _wprintf_p(wstr)
+@ varargs _wprintf_p_l(wstr ptr)
+@ varargs _wprintf_s_l(wstr ptr)
 @ cdecl _wputenv(wstr)
 @ cdecl _wputenv_s(wstr wstr)
 @ cdecl _wremove(wstr)
@@ -2500,3 +2500,4 @@
 @ varargs wscanf(wstr)
 @ varargs wscanf_s(wstr)
 @ extern _mbcasemap MSVCRT_mbcasemap
+@ extern __lconv MSVCRT___lconv

@@ -330,6 +330,47 @@ char* CDECL _strerror(const char* str)
     return data->strerror_buffer;
 }
 
+/**********************************************************************
+ *		_strerror_s (MSVCRT.@)
+ */
+errno_t CDECL _strerror_s(char *buf, size_t size, const char *str)
+{
+    int err;
+    const char *msg;
+    size_t pos = 0;
+
+    if (!MSVCRT_CHECK_PMT(buf != NULL && size > 0))
+        return EINVAL;
+
+    err = *_errno();
+    if (err < 0 || err > MSVCRT__sys_nerr) err = MSVCRT__sys_nerr;
+    msg = MSVCRT__sys_errlist[err];
+
+    if (str && *str)
+    {
+        size_t slen = strlen(str);
+        size_t copy = slen < size - 1 ? slen : size - 1;
+        memcpy(buf, str, copy);
+        pos += copy;
+        if (pos + 2 < size)
+        {
+            buf[pos++] = ':';
+            buf[pos++] = ' ';
+        }
+        else if (pos + 1 < size)
+            buf[pos++] = ':';
+    }
+    if (pos < size - 1)
+    {
+        size_t mlen = strlen(msg);
+        size_t copy = mlen < size - 1 - pos ? mlen : size - 1 - pos;
+        memcpy(buf + pos, msg, copy);
+        pos += copy;
+    }
+    buf[pos] = '\0';
+    return 0;
+}
+
 /*********************************************************************
  *		perror (MSVCRT.@)
  */
