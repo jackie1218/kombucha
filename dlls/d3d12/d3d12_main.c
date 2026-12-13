@@ -415,3 +415,63 @@ HRESULT WINAPI D3D12SerializeVersionedRootSignature(const D3D12_VERSIONED_ROOT_S
 
     return vkd3d_serialize_versioned_root_signature(desc, blob, error_blob);
 }
+
+UINT64 D3D12DeviceRemovedExtendedData = 0;
+
+HRESULT WINAPI GetBehaviorValue(const char *name, UINT64 *value)
+{
+    FIXME("name %s, value %p stub!\n", debugstr_a(name), value);
+    if (!name || !value)
+        return E_INVALIDARG;
+    *value = 0;
+    return E_FAIL;
+}
+
+HRESULT WINAPI D3D12CoreCreateLayeredDevice(const void *unknown0, DWORD unknown1, const void *unknown2,
+        REFIID riid, void **device)
+{
+    FIXME("unknown0 %p, unknown1 %#lx, unknown2 %p, riid %s, device %p stub!\n",
+            unknown0, unknown1, unknown2, debugstr_guid(riid), device);
+    if (!device)
+        return E_INVALIDARG;
+    *device = NULL;
+    return E_NOTIMPL;
+}
+
+SIZE_T WINAPI D3D12CoreGetLayeredDeviceSize(const void *unknown0, DWORD unknown1)
+{
+    FIXME("unknown0 %p, unknown1 %#lx stub!\n", unknown0, unknown1);
+    return 0;
+}
+
+HRESULT WINAPI D3D12CoreRegisterLayers(const void *layers, DWORD count)
+{
+    FIXME("layers %p, count %lu stub!\n", layers, count);
+    return S_OK;
+}
+
+void WINAPI D3D12PIXEventsReplaceBlock(BOOL get_earliest)
+{
+    TRACE("get_earliest %d.\n", get_earliest);
+}
+
+UINT64 WINAPI D3D12PIXGetThreadInfo(void)
+{
+    TRACE(".\n");
+    return 0;
+}
+
+void WINAPI D3D12PIXNotifyWakeFromFenceSignal(HANDLE event)
+{
+    TRACE("event %p.\n", event);
+}
+
+void WINAPI D3D12PIXReportCounter(HANDLE swapchain, FLOAT value)
+{
+    TRACE("swapchain %p, value %f.\n", swapchain, value);
+}
+
+void WINAPI SetAppCompatStringPointer(SIZE_T len, const char *str)
+{
+    TRACE("len %Iu, str %s.\n", len, debugstr_a(str));
+}

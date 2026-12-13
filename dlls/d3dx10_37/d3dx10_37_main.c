@@ -29,6 +29,9 @@
 #include "objbase.h"
 
 #include "d3d10.h"
+#include "wine/debug.h"
+
+WINE_DEFAULT_DEBUG_CHANNEL(d3dx);
 
 /***********************************************************************
  * D3DX10CheckVersion
@@ -41,4 +44,19 @@ BOOL WINAPI D3DX10CheckVersion(UINT d3dsdkvers, UINT d3dxsdkvers)
         return TRUE;
 
     return FALSE;
+}
+
+HRESULT WINAPI D3DX10CreateReduction(ID3D10Device *device, UINT type, void **reduction)
+{
+    FIXME("device %p, type %#x, reduction %p stub!\n", device, type, reduction);
+    if (!reduction)
+        return E_INVALIDARG;
+    *reduction = NULL;
+    return E_NOTIMPL;
+}
+
+D3D10_DRIVER_TYPE WINAPI D3DX10GetDriverLevel(ID3D10Device *device)
+{
+    FIXME("device %p stub!\n", device);
+    return D3D10_DRIVER_TYPE_HARDWARE;
 }

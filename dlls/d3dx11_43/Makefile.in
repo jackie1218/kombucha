@@ -12,4 +12,5 @@ SOURCES = \
 	async.c \
 	d3dx11_43_main.c \
 	d3dx_helpers.c \
+	extra.c \
 	texture.c

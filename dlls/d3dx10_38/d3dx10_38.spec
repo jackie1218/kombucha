@@ -1,4 +1,4 @@
-@ stub D3DX10CreateReduction
+@ stdcall D3DX10CreateReduction(ptr long ptr)
 @ stdcall D3DX10CreateThreadPump(long long ptr) d3dx10_43.D3DX10CreateThreadPump
 @ stdcall D3DX10CheckVersion(long long)
 @ stdcall D3DX10CompileFromFileA(str ptr ptr str str long long ptr ptr ptr ptr) d3dx10_43.D3DX10CompileFromFileA
