@@ -317,7 +317,7 @@ static void create_session( unsigned int id )
 
     if (!id)
     {
-        dir_bno_global = create_directory( &root_directory->obj, dir_bno_str, OBJ_PERMANENT, HASH_SIZE, NULL );
+        dir_bno_global = create_directory( &root_directory->obj, dir_bno_str, OBJ_PERMANENT, 64, NULL );
         dir_sessions   = create_directory( &root_directory->obj, dir_sessions_str, OBJ_PERMANENT, HASH_SIZE, NULL );
         dir_bnolinks   = create_directory( &dir_sessions->obj, dir_bnolinks_str, OBJ_PERMANENT, HASH_SIZE, NULL );
         release_object( dir_bno_global );
@@ -328,7 +328,7 @@ static void create_session( unsigned int id )
     snprintf( id_strA, sizeof(id_strA), "%u", id );
     id_strW = ascii_to_unicode_str( id_strA, &id_str );
     dir_id = create_directory( &dir_sessions->obj, id_str, 0, HASH_SIZE, NULL );
-    dir_dosdevices = create_directory( &dir_id->obj, dir_dosdevices_str, OBJ_PERMANENT, HASH_SIZE, NULL );
+    dir_dosdevices = create_directory( &dir_id->obj, dir_dosdevices_str, OBJ_PERMANENT, 64, NULL );
 
     /* for session 0, directories are created under the root */
     if (!id)
@@ -343,7 +343,7 @@ static void create_session( unsigned int id )
     else
     {
         /* use a larger hash table for this one since it can contain a lot of objects */
-        dir_bno     = create_directory( &dir_id->obj, dir_bno_str, 0, 37, NULL );
+        dir_bno     = create_directory( &dir_id->obj, dir_bno_str, 0, 64, NULL );
         dir_windows = create_directory( &dir_id->obj, dir_windows_str, 0, HASH_SIZE, NULL );
     }
     dir_winstation = create_directory( &dir_windows->obj, dir_winstations_str, OBJ_PERMANENT, HASH_SIZE, NULL );
@@ -465,7 +465,7 @@ void init_directories( struct fd *intl_fd )
     dir_device     = create_directory( &root_directory->obj, dir_device_str, OBJ_PERMANENT, HASH_SIZE, NULL );
     dir_objtype    = create_directory( &root_directory->obj, dir_objtype_str, OBJ_PERMANENT, HASH_SIZE, NULL );
     dir_kernel     = create_directory( &root_directory->obj, dir_kernel_str, OBJ_PERMANENT, HASH_SIZE, NULL );
-    dir_global     = create_directory( &root_directory->obj, dir_global_str, OBJ_PERMANENT, HASH_SIZE, NULL );
+    dir_global     = create_directory( &root_directory->obj, dir_global_str, OBJ_PERMANENT, 64, NULL );
     dir_nls        = create_directory( &root_directory->obj, dir_nls_str, OBJ_PERMANENT, HASH_SIZE, NULL );
 
     /* devices */

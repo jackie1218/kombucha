@@ -535,7 +535,7 @@ static enum server_fd_type dir_get_fd_type( struct fd *fd )
 
 #ifdef HAVE_SYS_INOTIFY_H
 
-#define HASH_SIZE 31
+#define HASH_SIZE 512
 
 struct inode {
     struct list ch_entry;    /* entry in the children list */

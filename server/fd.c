@@ -180,7 +180,15 @@ static const struct object_ops fd_ops =
 /* device object */
 
 #define DEVICE_HASH_SIZE 7
-#define INODE_HASH_SIZE 17
+#define INODE_HASH_SIZE 1024
+
+static inline unsigned int inode_hash( ino_t ino )
+{
+    return ((unsigned int)ino * 2654435761u) % INODE_HASH_SIZE;
+}
+
+static unsigned int active_file_locks;
+static unsigned int active_delete_pending;
 
 struct device
 {
@@ -188,6 +196,7 @@ struct device
     struct list         entry;      /* entry in device hash list */
     dev_t               dev;        /* device number */
     int                 removable;  /* removable device? (or -1 if unknown) */
+    unsigned int        fs_flags;   /* cached filesystem compatibility flags */
     struct list         inode_hash[INODE_HASH_SIZE];  /* inodes hash table */
 };
 
@@ -215,6 +224,17 @@ struct inode
     struct list         locks;      /* list of file locks */
     struct list         closed;     /* list of file descriptors to close at destroy time */
 };
+
+static void set_inode_delete_pending( struct inode *inode, int pending )
+{
+    pending = !!pending;
+    if (inode->delete_pending == pending) return;
+    inode->delete_pending = pending;
+    if (pending) active_delete_pending++;
+    else active_delete_pending--;
+    if (shared_session)
+        __atomic_store_n( &shared_session->active_delete_pending, active_delete_pending, __ATOMIC_RELEASE );
+}
 
 static void inode_dump( struct object *obj, int verbose );
 static void inode_destroy( struct object *obj );
@@ -1016,6 +1036,7 @@ static struct device *get_device( dev_t dev, int unix_fd )
     {
         device->dev = dev;
         device->removable = is_device_removable( dev, unix_fd );
+        device->fs_flags = wine_get_fs_flags_fd( unix_fd );
         for (i = 0; i < INODE_HASH_SIZE; i++) list_init( &device->inode_hash[i] );
         list_add_head( &device_hash[hash], &device->entry );
     }
@@ -1098,6 +1119,7 @@ static void inode_destroy( struct object *obj )
     assert( list_empty(&inode->open) );
     assert( list_empty(&inode->locks) );
 
+    set_inode_delete_pending( inode, 0 );
     list_remove( &inode->entry );
 
     while ((ptr = list_head( &inode->closed )))
@@ -1119,7 +1141,7 @@ static struct inode *find_inode( dev_t dev, ino_t ino )
     struct device *device;
     struct inode *inode;
     unsigned int dhash = dev % DEVICE_HASH_SIZE;
-    unsigned int hash = ino % INODE_HASH_SIZE;
+    unsigned int hash = inode_hash( ino );
 
     if (!device_hash[dhash].next) return NULL;
     LIST_FOR_EACH_ENTRY( device, &device_hash[dhash], struct device, entry )
@@ -1137,7 +1159,7 @@ static struct inode *get_inode( dev_t dev, ino_t ino, int unix_fd )
 {
     struct device *device;
     struct inode *inode;
-    unsigned int hash = ino % INODE_HASH_SIZE;
+    unsigned int hash = inode_hash( ino );
 
     if (!(device = get_device( dev, unix_fd ))) return NULL;
 
@@ -1182,7 +1204,7 @@ static void inode_add_closed_fd( struct inode *inode, struct closed_fd *fd )
         !(fd->disp_flags & FILE_DISPOSITION_POSIX_SEMANTICS) &&
         !list_empty( &inode->open ))
     {
-        inode->delete_pending = 1;
+        set_inode_delete_pending( inode, 1 );
     }
 
     if (!list_empty( &inode->locks ))
@@ -1433,6 +1455,9 @@ static struct file_lock *add_lock( struct fd *fd, int shared, unsigned int key, 
     list_add_tail( &fd->locks, &lock->fd_entry );
     list_add_tail( &fd->inode->locks, &lock->inode_entry );
     list_add_tail( &lock->process->locks, &lock->proc_entry );
+    active_file_locks++;
+    if (shared_session)
+        __atomic_store_n( &shared_session->active_file_locks, active_file_locks, __ATOMIC_RELEASE );
     return lock;
 
 error:
@@ -1448,6 +1473,9 @@ static void remove_lock( struct file_lock *lock, int remove_unix )
     list_remove( &lock->fd_entry );
     list_remove( &lock->inode_entry );
     list_remove( &lock->proc_entry );
+    active_file_locks--;
+    if (shared_session)
+        __atomic_store_n( &shared_session->active_file_locks, active_file_locks, __ATOMIC_RELEASE );
     if (remove_unix) remove_unix_locks( lock->fd, lock->start, lock->end );
     if (list_empty( &inode->locks )) inode_close_pending( inode, 1 );
     lock->process = NULL;
@@ -2068,6 +2096,43 @@ static int find_ntfs_case_collision( const char *path, char *out, size_t out_siz
     return 0;
 }
 
+static char *resolve_fd_path( int unix_fd, struct fd *root, const char *name )
+{
+    char *path, *ret = NULL;
+#ifdef __linux__
+    if (unix_fd != -1)
+    {
+        char proc_path[32];
+        char buf[PATH_MAX];
+        ssize_t len;
+
+        snprintf( proc_path, sizeof(proc_path), "/proc/self/fd/%d", unix_fd );
+        len = readlink( proc_path, buf, sizeof(buf) - 1 );
+        if (len > 0 && len < (ssize_t)sizeof(buf) - 1 && buf[0] == '/')
+        {
+            static const char deleted_suffix[] = " (deleted)";
+            const size_t suffix_len = sizeof(deleted_suffix) - 1;
+            if ((size_t)len < suffix_len ||
+                memcmp( buf + len - suffix_len, deleted_suffix, suffix_len ))
+            {
+                buf[len] = 0;
+                if ((ret = malloc( (size_t)len + 1 )))
+                {
+                    memcpy( ret, buf, (size_t)len + 1 );
+                    return ret;
+                }
+            }
+        }
+    }
+#endif
+    if ((path = dup_fd_name( root, name )))
+    {
+        ret = realpath( path, NULL );
+        free( path );
+    }
+    return ret;
+}
+
 /* open() wrapper that returns a struct fd with no fd user set */
 struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_name,
                     mode_t *mode, unsigned int access, unsigned int sharing,
@@ -2077,7 +2142,6 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
     struct closed_fd *closed_fd;
     struct fd *fd;
     int root_fd = -1;
-    char *path;
     const char *open_name = name;
     char collision_buf[PATH_MAX];
     unsigned int fs_flags;
@@ -2114,36 +2178,42 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
         }
     }
 
-    fs_flags = (root_fd != -1) ? wine_get_fs_flags_fd( root_fd )
-                               : wine_get_fs_flags_path( open_name );
     if (options & FILE_DIRECTORY_FILE)
         is_creating = (disposition == FILE_CREATE || disposition == FILE_OPEN_IF);
     else
         is_creating = (disposition == FILE_CREATE || disposition == FILE_OVERWRITE_IF ||
                        disposition == FILE_OPEN_IF || disposition == FILE_SUPERSEDE);
 
-    if (is_creating && (fs_flags & WINE_FS_WIN_NAMES))
+    if (is_creating)
     {
-        if (!validate_ntfs_create_name( open_name, root_fd != -1 ))
+        if (root && root->inode && root->inode->device)
+            fs_flags = root->inode->device->fs_flags;
+        else
+            fs_flags = (root_fd != -1) ? wine_get_fs_flags_fd( root_fd )
+                                       : wine_get_fs_flags_path( open_name );
+        if (fs_flags & WINE_FS_WIN_NAMES)
         {
-            set_error( STATUS_OBJECT_NAME_INVALID );
-            goto error;
-        }
-        if (!(fs_flags & WINE_FS_NOCASE) && lstat( open_name, &st ) == -1 && errno == ENOENT)
-        {
-            if (find_ntfs_case_collision( open_name, collision_buf, sizeof(collision_buf) ))
+            if (!validate_ntfs_create_name( open_name, root_fd != -1 ))
             {
-                if (disposition == FILE_CREATE)
+                set_error( STATUS_OBJECT_NAME_INVALID );
+                goto error;
+            }
+            if (!(fs_flags & WINE_FS_NOCASE) && lstat( open_name, &st ) == -1 && errno == ENOENT)
+            {
+                if (find_ntfs_case_collision( open_name, collision_buf, sizeof(collision_buf) ))
                 {
-                    set_error( STATUS_OBJECT_NAME_COLLISION );
-                    goto error;
+                    if (disposition == FILE_CREATE)
+                    {
+                        set_error( STATUS_OBJECT_NAME_COLLISION );
+                        goto error;
+                    }
+                    open_name = collision_buf;
                 }
-                open_name = collision_buf;
             }
         }
     }
 
-    if (!stat( open_name, &st ))
+    if (active_delete_pending && !stat( open_name, &st ))
     {
         struct inode *existing = find_inode( st.st_dev, st.st_ino );
         if (existing && existing->delete_pending)
@@ -2225,11 +2295,7 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
             goto error;
         }
 
-        if ((path = dup_fd_name( root, open_name )))
-        {
-            fd->unix_name = realpath( path, NULL );
-            free( path );
-        }
+        fd->unix_name = resolve_fd_path( fd->unix_fd, root, open_name );
 
         closed_fd->unix_fd = fd->unix_fd;
         closed_fd->unix_name = fd->unix_name;
@@ -3219,7 +3285,7 @@ static void set_fd_disposition( struct fd *fd, unsigned int flags )
 
     if (flags & FILE_DISPOSITION_DELETE)
     {
-        fd->inode->delete_pending = 1;
+        set_inode_delete_pending( fd->inode, 1 );
         fd->closed->disp_flags =
             (flags & (FILE_DISPOSITION_DELETE | FILE_DISPOSITION_POSIX_SEMANTICS)) |
             ((fd->options & FILE_DELETE_ON_CLOSE) ? FILE_DISPOSITION_DELETE : 0);
@@ -3229,7 +3295,7 @@ static void set_fd_disposition( struct fd *fd, unsigned int flags )
         struct fd *fd_ptr;
         struct closed_fd *closed_ptr;
 
-        fd->inode->delete_pending = 0;
+        set_inode_delete_pending( fd->inode, 0 );
         LIST_FOR_EACH_ENTRY( fd_ptr, &fd->inode->open, struct fd, inode_entry )
         {
             if (!(fd_ptr->options & FILE_DELETE_ON_CLOSE))
@@ -3281,6 +3347,7 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
     const char *existing_target = NULL;
     int have_st2 = !fstat( fd->unix_fd, &st2 );
     const unsigned int replace = flags & FILE_RENAME_REPLACE_IF_EXISTS;
+    const data_size_t orig_len = len;
 
     if (!fd->inode || !fd->unix_name)
     {
@@ -3301,7 +3368,8 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
     if (!(name = mem_alloc( len + 2 ))) return;
     memcpy( name, nameptr, len );
     if (fd->unix_name[strlen( fd->unix_name ) - 1] == '?' && name[len - 1] != '?' &&
-        !wine_needs_win_names_fd( fd->unix_fd ))
+        !(fd->inode->device ? (fd->inode->device->fs_flags & WINE_FS_WIN_NAMES)
+                            : wine_needs_win_names_fd( fd->unix_fd )))
         name[len++] = '?';
     name[len] = 0;
 
@@ -3317,7 +3385,10 @@ static void set_fd_name( struct fd *fd, struct fd *root, const char *nameptr, da
         name = combined_name;
     }
 
-    dst_fs_flags = wine_get_fs_flags_path( name );
+    if (root && root->inode && root->inode->device && !memchr( nameptr, '/', orig_len ))
+        dst_fs_flags = root->inode->device->fs_flags;
+    else
+        dst_fs_flags = wine_get_fs_flags_path( name );
     if ((dst_fs_flags & WINE_FS_WIN_NAMES) && !validate_ntfs_create_name( name, 0 ))
     {
         set_error( STATUS_OBJECT_NAME_INVALID );

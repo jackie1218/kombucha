@@ -68,6 +68,7 @@ static inline char to_hex( char ch )
 
 static inline WCHAR to_lower( WCHAR ch )
 {
+    if (ch < 128) return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
     return ch + casemap[casemap[casemap[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
 }
 
@@ -76,7 +77,17 @@ int memicmp_strW( const WCHAR *str1, const WCHAR *str2, data_size_t len )
     int ret = 0;
 
     for (len /= sizeof(WCHAR); len; str1++, str2++, len--)
-        if ((ret = to_lower(*str1) - to_lower(*str2))) break;
+    {
+        WCHAR c1 = *str1, c2 = *str2;
+        if (c1 == c2) continue;
+        if ((c1 | c2) < 128)
+        {
+            if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+            if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+            if ((ret = c1 - c2)) break;
+        }
+        else if ((ret = to_lower(c1) - to_lower(c2))) break;
+    }
     return ret;
 }
 

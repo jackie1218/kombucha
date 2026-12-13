@@ -297,6 +297,9 @@ int grow_file( int unix_fd, file_pos_t new_size )
         set_error( STATUS_INVALID_PARAMETER );
         return 0;
     }
+#ifdef __linux__
+    if (ftruncate( unix_fd, size ) != -1) return 1;
+#endif
     /* extend the file one byte beyond the requested size and then truncate it */
     /* this should work around ftruncate implementations that can't extend files */
     if (pwrite( unix_fd, &zero, 1, size ) != -1)

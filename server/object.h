@@ -24,6 +24,7 @@
 #include <poll.h>
 #include <stdbool.h>
 #include <sys/time.h>
+#include <sys/types.h>
 
 #ifdef __APPLE__
 # include <mach/mach_init.h>
@@ -310,6 +311,7 @@ extern unsigned short supported_machines[8];
 extern unsigned short native_machine;
 extern void init_registry(void);
 extern void flush_registry(void);
+extern int registry_reap_child( pid_t pid, int status );
 
 static inline int is_machine_32bit( unsigned short machine )
 {

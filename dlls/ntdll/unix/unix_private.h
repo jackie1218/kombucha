@@ -264,6 +264,10 @@ extern unsigned int server_queue_process_apc( HANDLE process, const union apc_ca
                                               union apc_result *result );
 extern int server_get_unix_fd( HANDLE handle, unsigned int wanted_access, int *unix_fd,
                                int *needs_close, enum server_fd_type *type, unsigned int *options );
+extern NTSTATUS server_get_cached_fd_info( HANDLE handle, unsigned int *access,
+                                           enum server_fd_type *type, unsigned int *options );
+extern void server_update_cached_fd_options( HANDLE handle, unsigned int mask, unsigned int options );
+extern const session_shm_t *server_session_shm;
 extern int wine_server_receive_fd( obj_handle_t *handle );
 extern void process_exit_wrapper( int status ) DECLSPEC_NORETURN;
 extern void server_init_process( struct thread_data *data );

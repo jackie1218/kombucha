@@ -742,29 +742,10 @@ LSTATUS WINAPI RegOpenCurrentUser( REGSAM access, PHKEY retkey )
 {
     void *data[20];
     TOKEN_USER *info = (TOKEN_USER *)data;
-    HANDLE token;
-    DWORD len = 0;
+    DWORD len = sizeof(data);
 
     /* get current user SID */
-    if (OpenThreadToken( GetCurrentThread(), TOKEN_QUERY, FALSE, &token ))
-    {
-        len = sizeof(data);
-        if (!GetTokenInformation( token, TokenUser, info, len, &len )) len = 0;
-        CloseHandle( token );
-    }
-    if (!len)
-    {
-        ImpersonateSelf(SecurityIdentification);
-        if (OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, FALSE, &token))
-        {
-            len = sizeof(data);
-            if (!GetTokenInformation( token, TokenUser, info, len, &len )) len = 0;
-            CloseHandle( token );
-        }
-        RevertToSelf();
-    }
-
-    if (len)
+    if (GetTokenInformation( GetCurrentThreadEffectiveToken(), TokenUser, info, len, &len ))
     {
         WCHAR buffer[200];
         UNICODE_STRING string = { 0, sizeof(buffer), buffer };
@@ -802,8 +783,8 @@ LSTATUS WINAPI RegEnumKeyExW( HKEY hkey, DWORD index, LPWSTR name, LPDWORD name_
                            LPDWORD reserved, LPWSTR class, LPDWORD class_len, FILETIME *ft )
 {
     NTSTATUS status;
-    char buffer[256], *buf_ptr = buffer;
-    KEY_NODE_INFORMATION *info = (KEY_NODE_INFORMATION *)buffer;
+    char buffer[1024], *buf_ptr = buffer;
+    KEY_INFORMATION_CLASS info_class = (!class && !class_len) ? KeyBasicInformation : KeyNodeInformation;
     DWORD total_size;
 
     TRACE( "(%p,%ld,%p,%p(%lu),%p,%p,%p,%p)\n", hkey, index, name, name_len,
@@ -812,7 +793,7 @@ LSTATUS WINAPI RegEnumKeyExW( HKEY hkey, DWORD index, LPWSTR name, LPDWORD name_
     if (reserved) return ERROR_INVALID_PARAMETER;
     if (!(hkey = get_special_root_hkey( hkey ))) return ERROR_INVALID_HANDLE;
 
-    status = NtEnumerateKey( hkey, index, KeyNodeInformation,
+    status = NtEnumerateKey( hkey, index, info_class,
                              buffer, sizeof(buffer), &total_size );
 
     while (status == STATUS_BUFFER_OVERFLOW)
@@ -821,32 +802,51 @@ LSTATUS WINAPI RegEnumKeyExW( HKEY hkey, DWORD index, LPWSTR name, LPDWORD name_
         if (buf_ptr != buffer) HeapFree( GetProcessHeap(), 0, buf_ptr );
         if (!(buf_ptr = HeapAlloc( GetProcessHeap(), 0, total_size )))
             return ERROR_NOT_ENOUGH_MEMORY;
-        info = (KEY_NODE_INFORMATION *)buf_ptr;
-        status = NtEnumerateKey( hkey, index, KeyNodeInformation,
+        status = NtEnumerateKey( hkey, index, info_class,
                                  buf_ptr, total_size, &total_size );
     }
 
     if (!status)
     {
-        DWORD len = info->NameLength / sizeof(WCHAR);
-        DWORD cls_len = info->ClassLength / sizeof(WCHAR);
+        if (info_class == KeyBasicInformation)
+        {
+            KEY_BASIC_INFORMATION *info = (KEY_BASIC_INFORMATION *)buf_ptr;
+            DWORD len = info->NameLength / sizeof(WCHAR);
 
-        if (ft) *ft = *(FILETIME *)&info->LastWriteTime;
+            if (ft) *ft = *(FILETIME *)&info->LastWriteTime;
 
-        if (len >= *name_len || (class && class_len && (cls_len >= *class_len)))
-            status = STATUS_BUFFER_OVERFLOW;
+            if (len >= *name_len)
+                status = STATUS_BUFFER_OVERFLOW;
+            else
+            {
+                *name_len = len;
+                memcpy( name, info->Name, info->NameLength );
+                name[len] = 0;
+            }
+        }
         else
         {
-            *name_len = len;
-            memcpy( name, info->Name, info->NameLength );
-            name[len] = 0;
-            if (class_len)
+            KEY_NODE_INFORMATION *info = (KEY_NODE_INFORMATION *)buf_ptr;
+            DWORD len = info->NameLength / sizeof(WCHAR);
+            DWORD cls_len = info->ClassLength / sizeof(WCHAR);
+
+            if (ft) *ft = *(FILETIME *)&info->LastWriteTime;
+
+            if (len >= *name_len || (class && class_len && (cls_len >= *class_len)))
+                status = STATUS_BUFFER_OVERFLOW;
+            else
             {
-                *class_len = cls_len;
-                if (class)
+                *name_len = len;
+                memcpy( name, info->Name, info->NameLength );
+                name[len] = 0;
+                if (class_len)
                 {
-                    memcpy( class, buf_ptr + info->ClassOffset, info->ClassLength );
-                    class[cls_len] = 0;
+                    *class_len = cls_len;
+                    if (class)
+                    {
+                        memcpy( class, buf_ptr + info->ClassOffset, info->ClassLength );
+                        class[cls_len] = 0;
+                    }
                 }
             }
         }
@@ -866,8 +866,8 @@ LSTATUS WINAPI RegEnumKeyExA( HKEY hkey, DWORD index, LPSTR name, LPDWORD name_l
                            LPDWORD reserved, LPSTR class, LPDWORD class_len, FILETIME *ft )
 {
     NTSTATUS status;
-    char buffer[256], *buf_ptr = buffer;
-    KEY_NODE_INFORMATION *info = (KEY_NODE_INFORMATION *)buffer;
+    char buffer[1024], *buf_ptr = buffer;
+    KEY_INFORMATION_CLASS info_class = (!class && !class_len) ? KeyBasicInformation : KeyNodeInformation;
     DWORD total_size;
 
     TRACE( "(%p,%ld,%p,%p(%lu),%p,%p,%p,%p)\n", hkey, index, name, name_len,
@@ -876,7 +876,7 @@ LSTATUS WINAPI RegEnumKeyExA( HKEY hkey, DWORD index, LPSTR name, LPDWORD name_l
     if (reserved) return ERROR_INVALID_PARAMETER;
     if (!(hkey = get_special_root_hkey( hkey ))) return ERROR_INVALID_HANDLE;
 
-    status = NtEnumerateKey( hkey, index, KeyNodeInformation,
+    status = NtEnumerateKey( hkey, index, info_class,
                              buffer, sizeof(buffer), &total_size );
 
     while (status == STATUS_BUFFER_OVERFLOW)
@@ -885,36 +885,56 @@ LSTATUS WINAPI RegEnumKeyExA( HKEY hkey, DWORD index, LPSTR name, LPDWORD name_l
         if (buf_ptr != buffer) HeapFree( GetProcessHeap(), 0, buf_ptr );
         if (!(buf_ptr = HeapAlloc( GetProcessHeap(), 0, total_size )))
             return ERROR_NOT_ENOUGH_MEMORY;
-        info = (KEY_NODE_INFORMATION *)buf_ptr;
-        status = NtEnumerateKey( hkey, index, KeyNodeInformation,
+        status = NtEnumerateKey( hkey, index, info_class,
                                  buf_ptr, total_size, &total_size );
     }
 
     if (!status)
     {
-        DWORD len, cls_len;
+        if (info_class == KeyBasicInformation)
+        {
+            KEY_BASIC_INFORMATION *info = (KEY_BASIC_INFORMATION *)buf_ptr;
+            DWORD len;
 
-        RtlUnicodeToMultiByteSize( &len, info->Name, info->NameLength );
-        RtlUnicodeToMultiByteSize( &cls_len, (WCHAR *)(buf_ptr + info->ClassOffset),
-                                   info->ClassLength );
-        if (ft) *ft = *(FILETIME *)&info->LastWriteTime;
+            RtlUnicodeToMultiByteSize( &len, info->Name, info->NameLength );
+            if (ft) *ft = *(FILETIME *)&info->LastWriteTime;
 
-        if (len >= *name_len || (class && class_len && (cls_len >= *class_len)))
-            status = STATUS_BUFFER_OVERFLOW;
+            if (len >= *name_len)
+                status = STATUS_BUFFER_OVERFLOW;
+            else
+            {
+                *name_len = len;
+                RtlUnicodeToMultiByteN( name, len, NULL, info->Name, info->NameLength );
+                name[len] = 0;
+            }
+        }
         else
         {
-            *name_len = len;
-            RtlUnicodeToMultiByteN( name, len, NULL, info->Name, info->NameLength );
-            name[len] = 0;
-            if (class_len)
+            KEY_NODE_INFORMATION *info = (KEY_NODE_INFORMATION *)buf_ptr;
+            DWORD len, cls_len;
+
+            RtlUnicodeToMultiByteSize( &len, info->Name, info->NameLength );
+            RtlUnicodeToMultiByteSize( &cls_len, (WCHAR *)(buf_ptr + info->ClassOffset),
+                                       info->ClassLength );
+            if (ft) *ft = *(FILETIME *)&info->LastWriteTime;
+
+            if (len >= *name_len || (class && class_len && (cls_len >= *class_len)))
+                status = STATUS_BUFFER_OVERFLOW;
+            else
             {
-                *class_len = cls_len;
-                if (class)
+                *name_len = len;
+                RtlUnicodeToMultiByteN( name, len, NULL, info->Name, info->NameLength );
+                name[len] = 0;
+                if (class_len)
                 {
-                    RtlUnicodeToMultiByteN( class, cls_len, NULL,
-                                            (WCHAR *)(buf_ptr + info->ClassOffset),
-                                            info->ClassLength );
-                    class[cls_len] = 0;
+                    *class_len = cls_len;
+                    if (class)
+                    {
+                        RtlUnicodeToMultiByteN( class, cls_len, NULL,
+                                                (WCHAR *)(buf_ptr + info->ClassOffset),
+                                                info->ClassLength );
+                        class[cls_len] = 0;
+                    }
                 }
             }
         }
@@ -1639,7 +1659,7 @@ LSTATUS WINAPI DECLSPEC_HOTPATCH RegQueryValueExW( HKEY hkey, LPCWSTR name, LPDW
     NTSTATUS status;
     UNICODE_STRING name_str;
     DWORD total_size;
-    char buffer[256], *buf_ptr = buffer;
+    char buffer[1024], *buf_ptr = buffer;
     KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)buffer;
     static const int info_size = offsetof( KEY_VALUE_PARTIAL_INFORMATION, Data );
 
@@ -1734,7 +1754,7 @@ LSTATUS WINAPI DECLSPEC_HOTPATCH RegQueryValueExA( HKEY hkey, LPCSTR name, LPDWO
     ANSI_STRING nameA;
     UNICODE_STRING nameW;
     DWORD total_size, datalen = 0;
-    char buffer[256], *buf_ptr = buffer;
+    char buffer[1024], *buf_ptr = buffer;
     KEY_VALUE_PARTIAL_INFORMATION *info = (KEY_VALUE_PARTIAL_INFORMATION *)buffer;
     static const int info_size = offsetof( KEY_VALUE_PARTIAL_INFORMATION, Data );
 
@@ -2146,8 +2166,8 @@ LSTATUS WINAPI RegEnumValueW( HKEY hkey, DWORD index, LPWSTR value, LPDWORD val_
 {
     NTSTATUS status;
     DWORD total_size;
-    char buffer[256], *buf_ptr = buffer;
-    KEY_VALUE_FULL_INFORMATION *info = (KEY_VALUE_FULL_INFORMATION *)buffer;
+    char buffer[1024], *buf_ptr = buffer;
+    KEY_VALUE_INFORMATION_CLASS info_class = (!data && !count) ? KeyValueBasicInformation : KeyValueFullInformation;
     static const int info_size = offsetof( KEY_VALUE_FULL_INFORMATION, Name );
 
     TRACE("(%p,%ld,%p,%p,%p,%p,%p,%p)\n",
@@ -2157,11 +2177,16 @@ LSTATUS WINAPI RegEnumValueW( HKEY hkey, DWORD index, LPWSTR value, LPDWORD val_
         return ERROR_INVALID_PARAMETER;
     if (!(hkey = get_special_root_hkey( hkey ))) return ERROR_INVALID_HANDLE;
 
-    total_size = info_size + (MAX_PATH + 1) * sizeof(WCHAR);
-    if (data) total_size += *count;
-    total_size = min( sizeof(buffer), total_size );
+    if (info_class == KeyValueBasicInformation)
+        total_size = sizeof(buffer);
+    else
+    {
+        total_size = info_size + (MAX_PATH + 1) * sizeof(WCHAR);
+        if (data) total_size += *count;
+        total_size = min( sizeof(buffer), total_size );
+    }
 
-    status = NtEnumerateValueKey( hkey, index, KeyValueFullInformation,
+    status = NtEnumerateValueKey( hkey, index, info_class,
                                   buffer, total_size, &total_size );
 
     /* retry with a dynamically allocated buffer */
@@ -2170,42 +2195,60 @@ LSTATUS WINAPI RegEnumValueW( HKEY hkey, DWORD index, LPWSTR value, LPDWORD val_
         if (buf_ptr != buffer) HeapFree( GetProcessHeap(), 0, buf_ptr );
         if (!(buf_ptr = HeapAlloc( GetProcessHeap(), 0, total_size )))
             return ERROR_NOT_ENOUGH_MEMORY;
-        info = (KEY_VALUE_FULL_INFORMATION *)buf_ptr;
-        status = NtEnumerateValueKey( hkey, index, KeyValueFullInformation,
+        status = NtEnumerateValueKey( hkey, index, info_class,
                                       buf_ptr, total_size, &total_size );
     }
 
     if (status) goto done;
 
-    if (info->NameLength/sizeof(WCHAR) >= *val_count)
+    if (info_class == KeyValueBasicInformation)
     {
-        status = STATUS_BUFFER_OVERFLOW;
-        goto overflow;
-    }
-    memcpy( value, info->Name, info->NameLength );
-    *val_count = info->NameLength / sizeof(WCHAR);
-    value[*val_count] = 0;
+        KEY_VALUE_BASIC_INFORMATION *info = (KEY_VALUE_BASIC_INFORMATION *)buf_ptr;
 
-    if (data)
+        if (info->NameLength / sizeof(WCHAR) >= *val_count)
+            status = STATUS_BUFFER_OVERFLOW;
+        else
+        {
+            memcpy( value, info->Name, info->NameLength );
+            *val_count = info->NameLength / sizeof(WCHAR);
+            value[*val_count] = 0;
+        }
+        if (type) *type = info->Type;
+    }
+    else
     {
-        if (total_size - info->DataOffset > *count)
+        KEY_VALUE_FULL_INFORMATION *info = (KEY_VALUE_FULL_INFORMATION *)buf_ptr;
+
+        if (info->NameLength/sizeof(WCHAR) >= *val_count)
         {
             status = STATUS_BUFFER_OVERFLOW;
             goto overflow;
         }
-        memcpy( data, buf_ptr + info->DataOffset, total_size - info->DataOffset );
-        if (total_size - info->DataOffset <= *count-sizeof(WCHAR) && is_string(info->Type))
-        {
-            /* if the type is REG_SZ and data is not 0-terminated
-             * and there is enough space in the buffer NT appends a \0 */
-            WCHAR *ptr = (WCHAR *)(data + total_size - info->DataOffset);
-            if (ptr > (WCHAR *)data && ptr[-1]) *ptr = 0;
-        }
-    }
+        memcpy( value, info->Name, info->NameLength );
+        *val_count = info->NameLength / sizeof(WCHAR);
+        value[*val_count] = 0;
 
- overflow:
-    if (type) *type = info->Type;
-    if (count) *count = info->DataLength;
+        if (data)
+        {
+            if (total_size - info->DataOffset > *count)
+            {
+                status = STATUS_BUFFER_OVERFLOW;
+                goto overflow;
+            }
+            memcpy( data, buf_ptr + info->DataOffset, total_size - info->DataOffset );
+            if (total_size - info->DataOffset <= *count-sizeof(WCHAR) && is_string(info->Type))
+            {
+                /* if the type is REG_SZ and data is not 0-terminated
+                 * and there is enough space in the buffer NT appends a \0 */
+                WCHAR *ptr = (WCHAR *)(data + total_size - info->DataOffset);
+                if (ptr > (WCHAR *)data && ptr[-1]) *ptr = 0;
+            }
+        }
+
+     overflow:
+        if (type) *type = info->Type;
+        if (count) *count = info->DataLength;
+    }
 
  done:
     if (buf_ptr != buffer) HeapFree( GetProcessHeap(), 0, buf_ptr );
@@ -2223,8 +2266,8 @@ LSTATUS WINAPI RegEnumValueA( HKEY hkey, DWORD index, LPSTR value, LPDWORD val_c
 {
     NTSTATUS status;
     DWORD total_size;
-    char buffer[256], *buf_ptr = buffer;
-    KEY_VALUE_FULL_INFORMATION *info = (KEY_VALUE_FULL_INFORMATION *)buffer;
+    char buffer[1024], *buf_ptr = buffer;
+    KEY_VALUE_INFORMATION_CLASS info_class = (!data && !count) ? KeyValueBasicInformation : KeyValueFullInformation;
     static const int info_size = offsetof( KEY_VALUE_FULL_INFORMATION, Name );
 
     TRACE("(%p,%ld,%p,%p,%p,%p,%p,%p)\n",
@@ -2234,11 +2277,16 @@ LSTATUS WINAPI RegEnumValueA( HKEY hkey, DWORD index, LPSTR value, LPDWORD val_c
         return ERROR_INVALID_PARAMETER;
     if (!(hkey = get_special_root_hkey( hkey ))) return ERROR_INVALID_HANDLE;
 
-    total_size = info_size + (MAX_PATH + 1) * sizeof(WCHAR);
-    if (data) total_size += *count;
-    total_size = min( sizeof(buffer), total_size );
+    if (info_class == KeyValueBasicInformation)
+        total_size = sizeof(buffer);
+    else
+    {
+        total_size = info_size + (MAX_PATH + 1) * sizeof(WCHAR);
+        if (data) total_size += *count;
+        total_size = min( sizeof(buffer), total_size );
+    }
 
-    status = NtEnumerateValueKey( hkey, index, KeyValueFullInformation,
+    status = NtEnumerateValueKey( hkey, index, info_class,
                                   buffer, total_size, &total_size );
 
     /* we need to fetch the contents for a string type even if not requested,
@@ -2250,40 +2298,15 @@ LSTATUS WINAPI RegEnumValueA( HKEY hkey, DWORD index, LPSTR value, LPDWORD val_c
         if (buf_ptr != buffer) HeapFree( GetProcessHeap(), 0, buf_ptr );
         if (!(buf_ptr = HeapAlloc( GetProcessHeap(), 0, total_size )))
             return ERROR_NOT_ENOUGH_MEMORY;
-        info = (KEY_VALUE_FULL_INFORMATION *)buf_ptr;
-        status = NtEnumerateValueKey( hkey, index, KeyValueFullInformation,
+        status = NtEnumerateValueKey( hkey, index, info_class,
                                       buf_ptr, total_size, &total_size );
     }
 
     if (status) goto done;
 
-    if (is_string(info->Type))
+    if (info_class == KeyValueBasicInformation)
     {
-        DWORD len;
-        RtlUnicodeToMultiByteSize( &len, (WCHAR *)(buf_ptr + info->DataOffset),
-                                   total_size - info->DataOffset );
-        if (data && len)
-        {
-            if (len > *count) status = STATUS_BUFFER_OVERFLOW;
-            else
-            {
-                RtlUnicodeToMultiByteN( (char*)data, len, NULL, (WCHAR *)(buf_ptr + info->DataOffset),
-                                        total_size - info->DataOffset );
-                /* if the type is REG_SZ and data is not 0-terminated
-                 * and there is enough space in the buffer NT appends a \0 */
-                if (len < *count && data[len-1]) data[len] = 0;
-            }
-        }
-        info->DataLength = len;
-    }
-    else if (data)
-    {
-        if (total_size - info->DataOffset > *count) status = STATUS_BUFFER_OVERFLOW;
-        else memcpy( data, buf_ptr + info->DataOffset, total_size - info->DataOffset );
-    }
-
-    if (!status)
-    {
+        KEY_VALUE_BASIC_INFORMATION *info = (KEY_VALUE_BASIC_INFORMATION *)buf_ptr;
         DWORD len;
 
         RtlUnicodeToMultiByteSize( &len, info->Name, info->NameLength );
@@ -2303,10 +2326,63 @@ LSTATUS WINAPI RegEnumValueA( HKEY hkey, DWORD index, LPSTR value, LPDWORD val_c
             value[len] = 0;
             *val_count = len;
         }
+        if (type) *type = info->Type;
     }
+    else
+    {
+        KEY_VALUE_FULL_INFORMATION *info = (KEY_VALUE_FULL_INFORMATION *)buf_ptr;
 
-    if (type) *type = info->Type;
-    if (count) *count = info->DataLength;
+        if (is_string(info->Type))
+        {
+            DWORD len;
+            RtlUnicodeToMultiByteSize( &len, (WCHAR *)(buf_ptr + info->DataOffset),
+                                       total_size - info->DataOffset );
+            if (data && len)
+            {
+                if (len > *count) status = STATUS_BUFFER_OVERFLOW;
+                else
+                {
+                    RtlUnicodeToMultiByteN( (char*)data, len, NULL, (WCHAR *)(buf_ptr + info->DataOffset),
+                                            total_size - info->DataOffset );
+                    /* if the type is REG_SZ and data is not 0-terminated
+                     * and there is enough space in the buffer NT appends a \0 */
+                    if (len < *count && data[len-1]) data[len] = 0;
+                }
+            }
+            info->DataLength = len;
+        }
+        else if (data)
+        {
+            if (total_size - info->DataOffset > *count) status = STATUS_BUFFER_OVERFLOW;
+            else memcpy( data, buf_ptr + info->DataOffset, total_size - info->DataOffset );
+        }
+
+        if (!status)
+        {
+            DWORD len;
+
+            RtlUnicodeToMultiByteSize( &len, info->Name, info->NameLength );
+            if (len >= *val_count)
+            {
+                status = STATUS_BUFFER_OVERFLOW;
+                if (*val_count)
+                {
+                    len = *val_count - 1;
+                    RtlUnicodeToMultiByteN( value, len, NULL, info->Name, info->NameLength );
+                    value[len] = 0;
+                }
+            }
+            else
+            {
+                RtlUnicodeToMultiByteN( value, len, NULL, info->Name, info->NameLength );
+                value[len] = 0;
+                *val_count = len;
+            }
+        }
+
+        if (type) *type = info->Type;
+        if (count) *count = info->DataLength;
+    }
 
  done:
     if (buf_ptr != buffer) HeapFree( GetProcessHeap(), 0, buf_ptr );
@@ -3050,7 +3126,7 @@ LSTATUS WINAPI RegLoadMUIStringA(HKEY hKey, LPCSTR pszValue, LPSTR pszBuffer, DW
  */
 LSTATUS WINAPI RegDeleteTreeW( HKEY hkey, const WCHAR *subkey )
 {
-    DWORD name_size, max_name, max_subkey;
+    DWORD name_size, max_name, max_subkey, subkey_count = 0, value_count = 0;
     WCHAR *name_buf = NULL;
     LONG ret;
 
@@ -3062,8 +3138,8 @@ LSTATUS WINAPI RegDeleteTreeW( HKEY hkey, const WCHAR *subkey )
         if (ret) return ret;
     }
 
-    ret = RegQueryInfoKeyW( hkey, NULL, NULL, NULL, NULL, &max_subkey,
-                            NULL, NULL, &max_name, NULL, NULL, NULL );
+    ret = RegQueryInfoKeyW( hkey, NULL, NULL, NULL, &subkey_count, &max_subkey,
+                            NULL, &value_count, &max_name, NULL, NULL, NULL );
     if (ret)
         goto cleanup;
 
@@ -3074,7 +3150,16 @@ LSTATUS WINAPI RegDeleteTreeW( HKEY hkey, const WCHAR *subkey )
         goto cleanup;
     }
 
-    /* Recursively delete subkeys */
+    /* Recursively delete subkeys from highest index downwards to avoid index-0 array shifts */
+    while (subkey_count--)
+    {
+        name_size = max_name;
+        ret = RegEnumKeyExW( hkey, subkey_count, name_buf, &name_size, NULL, NULL, NULL, NULL );
+        if (ret == ERROR_NO_MORE_ITEMS) continue;
+        if (ret) goto cleanup;
+        ret = RegDeleteTreeW( hkey, name_buf );
+        if (ret) goto cleanup;
+    }
     for (;;)
     {
         name_size = max_name;
@@ -3092,7 +3177,16 @@ LSTATUS WINAPI RegDeleteTreeW( HKEY hkey, const WCHAR *subkey )
         goto cleanup;
     }
 
-    /* Delete values */
+    /* Delete values from highest index downwards to avoid index-0 array shifts */
+    while (value_count--)
+    {
+        name_size = max_name;
+        ret = RegEnumValueW( hkey, value_count, name_buf, &name_size, NULL, NULL, NULL, NULL );
+        if (ret == ERROR_NO_MORE_ITEMS) continue;
+        if (ret) goto cleanup;
+        ret = RegDeleteValueW( hkey, name_buf );
+        if (ret) goto cleanup;
+    }
     for (;;)
     {
         name_size = max_name;

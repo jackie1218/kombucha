@@ -406,6 +406,62 @@ NTSTATUS errno_to_status( int err )
 }
 
 
+/* Quick check whether a file has any extended attributes at all.
+ * Returns 0 if definitely no xattrs (or unsupported), 1 if xattrs exist or unknown. */
+static int xattr_has_any_path( const char *path )
+{
+#ifdef HAVE_SYS_XATTR_H
+    ssize_t ret;
+# ifdef XATTR_ADDITIONAL_OPTIONS
+    ret = listxattr( path, NULL, 0, 0 );
+# else
+    ret = listxattr( path, NULL, 0 );
+# endif
+    if (ret == 0) return 0;
+    if (ret < 0 && (errno == ENOTSUP || errno == ENOSYS || errno == EPERM)) return 0;
+#endif
+    return 1;
+}
+
+
+static int xattr_has_any_fd( int filedes )
+{
+#ifdef HAVE_SYS_XATTR_H
+    ssize_t ret;
+# ifdef XATTR_ADDITIONAL_OPTIONS
+    ret = flistxattr( filedes, NULL, 0, 0 );
+# else
+    ret = flistxattr( filedes, NULL, 0 );
+# endif
+    if (ret == 0) return 0;
+    if (ret < 0 && (errno == ENOTSUP || errno == ENOSYS || errno == EPERM)) return 0;
+#endif
+    return 1;
+}
+
+
+static int xattr_fremove_dev( int filedes, dev_t dev, const char *name )
+{
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_dev( dev ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
+#ifdef HAVE_SYS_XATTR_H
+# ifdef XATTR_ADDITIONAL_OPTIONS
+    return fremovexattr( filedes, name, 0 );
+# else
+    return fremovexattr( filedes, name );
+# endif
+#elif defined(HAVE_SYS_EXTATTR_H)
+    return extattr_delete_fd( filedes, EXTATTR_NAMESPACE_USER, &name[XATTR_USER_PREFIX_LEN] );
+#else
+    errno = ENOSYS;
+    return -1;
+#endif
+}
+
+
 static int xattr_fremove( int filedes, const char *name )
 {
     if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_fd( filedes ))
@@ -421,6 +477,29 @@ static int xattr_fremove( int filedes, const char *name )
 # endif
 #elif defined(HAVE_SYS_EXTATTR_H)
     return extattr_delete_fd( filedes, EXTATTR_NAMESPACE_USER, &name[XATTR_USER_PREFIX_LEN] );
+#else
+    errno = ENOSYS;
+    return -1;
+#endif
+}
+
+
+static int xattr_fset_dev( int filedes, dev_t dev, const char *name, const void *value, size_t size )
+{
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_dev( dev ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
+#ifdef HAVE_SYS_XATTR_H
+# ifdef XATTR_ADDITIONAL_OPTIONS
+    return fsetxattr( filedes, name, value, size, 0, 0 );
+# else
+    return fsetxattr( filedes, name, value, size, 0 );
+# endif
+#elif defined(HAVE_SYS_EXTATTR_H)
+    return extattr_set_fd( filedes, EXTATTR_NAMESPACE_USER, &name[XATTR_USER_PREFIX_LEN],
+                           value, size );
 #else
     errno = ENOSYS;
     return -1;
@@ -480,9 +559,9 @@ static BOOL xattr_exists( const char **path, int *filedes, const char *name )
 #endif
 
 
-static int xattr_get( const char *path, const char *name, void *value, size_t size )
+static int xattr_get_dev( const char *path, dev_t dev, const char *name, void *value, size_t size )
 {
-    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_path( path ))
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_dev( dev ))
     {
         errno = ENOTSUP;
         return -1;
@@ -501,6 +580,34 @@ static int xattr_get( const char *path, const char *name, void *value, size_t si
 #elif defined(HAVE_SYS_EXTATTR_H)
     return extattr_get_file( path, EXTATTR_NAMESPACE_USER, &name[XATTR_USER_PREFIX_LEN],
                              value, size );
+#else
+    errno = ENOSYS;
+    return -1;
+#endif
+}
+
+
+static int xattr_fget_dev( int filedes, dev_t dev, const char *name, void *value, size_t size )
+{
+    if (!strncmp( name, XATTR_USER_PREFIX, XATTR_USER_PREFIX_LEN ) && wine_is_ntfs_dev( dev ))
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
+#ifdef __APPLE__
+    if (!xattr_exists( NULL, &filedes, name ))
+        return -1;
+#endif
+
+#ifdef HAVE_SYS_XATTR_H
+# ifdef XATTR_ADDITIONAL_OPTIONS
+    return fgetxattr( filedes, name, value, size, 0, 0 );
+# else
+    return fgetxattr( filedes, name, value, size );
+# endif
+#elif defined(HAVE_SYS_EXTATTR_H)
+    return extattr_get_fd( filedes, EXTATTR_NAMESPACE_USER, &name[XATTR_USER_PREFIX_LEN],
+                           value, size );
 #else
     errno = ENOSYS;
     return -1;
@@ -996,18 +1103,44 @@ done:
 }
 #endif
 
+static inline void stat_get_mtim( const struct stat *st, time_t *sec, long *nsec )
+{
+    *sec = st->st_mtime;
+#ifdef HAVE_STRUCT_STAT_ST_MTIM
+    *nsec = st->st_mtim.tv_nsec;
+#elif defined(HAVE_STRUCT_STAT_ST_MTIMESPEC)
+    *nsec = st->st_mtimespec.tv_nsec;
+#else
+    *nsec = 0;
+#endif
+}
+
+static inline void stat_get_ctim( const struct stat *st, time_t *sec, long *nsec )
+{
+    *sec = st->st_ctime;
+#ifdef HAVE_STRUCT_STAT_ST_CTIM
+    *nsec = st->st_ctim.tv_nsec;
+#elif defined(HAVE_STRUCT_STAT_ST_CTIMESPEC)
+    *nsec = st->st_ctimespec.tv_nsec;
+#else
+    *nsec = 0;
+#endif
+}
+
 /***********************************************************************
  *           get_dir_case_sensitivity_stat
  *
  * Checks if the volume containing the specified directory is case
  * sensitive or not. Uses (f)statfs(2), statvfs(2), fstatat(2), or ioctl(2).
  */
-static BOOLEAN get_dir_case_sensitivity_stat( int root_fd, const char *dir )
+static BOOLEAN get_dir_case_sensitivity_stat( int root_fd, const char *dir,
+                                              const struct stat *dir_st, BOOLEAN *is_vfat_ret )
 {
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
     struct statfs stfs;
     int fd;
 
+    if (is_vfat_ret) *is_vfat_ret = FALSE;
     if ((fd = openat( root_fd, dir, O_RDONLY )) == -1) return TRUE;
     if (fstatfs( fd, &stfs ) == -1)
     {
@@ -1043,33 +1176,139 @@ static BOOLEAN get_dir_case_sensitivity_stat( int root_fd, const char *dir )
 
 #elif defined(__linux__)
     BOOLEAN sens = TRUE;
+    BOOLEAN is_vfat = FALSE;
     struct statfs stfs;
     struct stat st;
     int fd, flags;
 
     if ((fd = openat( root_fd, dir, O_RDONLY | O_NONBLOCK )) == -1)
+    {
+        if (is_vfat_ret) *is_vfat_ret = FALSE;
         return TRUE;
+    }
 
-    if (wine_is_nocase_fs_fd( fd ))
+    if ((dir_st && wine_is_nocase_fs_dev( dir_st->st_dev )) || (!dir_st && wine_is_nocase_fs_fd( fd )))
     {
         sens = FALSE;
+        if (fstatfs( fd, &stfs ) == 0 && (unsigned long)stfs.f_type == WINE_MSDOS_SUPER_MAGIC)
+            is_vfat = TRUE;
     }
     else if (ioctl( fd, EXT2_IOC_GETFLAGS, &flags ) != -1 && (flags & EXT4_CASEFOLD_FL))
     {
         sens = FALSE;
     }
-    else if (fstatfs( fd, &stfs ) == 0 &&                          /* CIOPFS is case insensitive.  Instead of */
-             stfs.f_type == 0x65735546 /* FUSE_SUPER_MAGIC */ &&   /* parsing mtab to discover if the FUSE FS */
-             fstatat( fd, ".ciopfs", &st, AT_NO_AUTOMOUNT ) == 0)  /* is CIOPFS, look for .ciopfs in the dir. */
+    else if (fstatfs( fd, &stfs ) == 0)
     {
-        sens = FALSE;
+        if ((unsigned long)stfs.f_type == WINE_MSDOS_SUPER_MAGIC)
+            is_vfat = TRUE;
+        else if (stfs.f_type == 0x65735546 /* FUSE_SUPER_MAGIC */ &&   /* CIOPFS is case insensitive.  Instead of */
+                 fstatat( fd, ".ciopfs", &st, AT_NO_AUTOMOUNT ) == 0)  /* parsing mtab to discover if the FUSE FS is CIOPFS, look for .ciopfs in the dir. */
+            sens = FALSE;
     }
 
     close( fd );
+    if (is_vfat_ret) *is_vfat_ret = is_vfat;
     return sens;
 #else
+    if (is_vfat_ret) *is_vfat_ret = FALSE;
     return TRUE;
 #endif
+}
+
+
+struct dir_case_sens_cache_entry
+{
+    unsigned int seq;
+    unsigned char flags; /* bit 0 = sens, bit 1 = is_vfat */
+    dev_t dev;
+    ino_t ino;
+    time_t ctime_sec;
+    long ctime_nsec;
+};
+
+#define DIR_CASE_SENS_CACHE_SIZE 256
+static struct dir_case_sens_cache_entry dir_case_sens_cache[DIR_CASE_SENS_CACHE_SIZE];
+
+/***********************************************************************
+ *           get_dir_case_sensitivity_cached
+ *
+ * Cached lookup of directory case sensitivity (and VFAT flag) keyed by (st_dev, st_ino).
+ */
+static BOOLEAN get_dir_case_sensitivity_cached( int root_fd, const char *dir,
+                                                const struct stat *dir_st, BOOLEAN *is_vfat_ret )
+{
+    BOOLEAN sens, is_vfat = FALSE;
+    struct stat local_st;
+    const struct stat *st = dir_st;
+    time_t csec = 0;
+    long cnsec = 0;
+    unsigned int idx, seq1, seq;
+    struct dir_case_sens_cache_entry *slot = NULL;
+
+    if (!st)
+    {
+        if (fstatat( root_fd, dir, &local_st, 0 ) == 0) st = &local_st;
+    }
+
+    if (st)
+    {
+        unsigned long long h = ((unsigned long long)st->st_dev * 0x9e3779b97f4a7c15ULL) ^
+                               ((unsigned long long)st->st_ino * 0xbf58476d1ce4e5b9ULL);
+        idx = (unsigned int)((h ^ (h >> 32) ^ (h >> 16)) & (DIR_CASE_SENS_CACHE_SIZE - 1));
+        slot = &dir_case_sens_cache[idx];
+        stat_get_ctim( st, &csec, &cnsec );
+
+        seq1 = __atomic_load_n( &slot->seq, __ATOMIC_ACQUIRE );
+        if (seq1 && !(seq1 & 1u))
+        {
+            dev_t d = __atomic_load_n( &slot->dev, __ATOMIC_RELAXED );
+            ino_t i = __atomic_load_n( &slot->ino, __ATOMIC_RELAXED );
+            time_t cs = __atomic_load_n( &slot->ctime_sec, __ATOMIC_RELAXED );
+            long cns = __atomic_load_n( &slot->ctime_nsec, __ATOMIC_RELAXED );
+            unsigned char fl = __atomic_load_n( &slot->flags, __ATOMIC_RELAXED );
+            __atomic_thread_fence( __ATOMIC_ACQUIRE );
+            if (__atomic_load_n( &slot->seq, __ATOMIC_RELAXED ) == seq1 &&
+                d == st->st_dev && i == st->st_ino && cs == csec && cns == cnsec)
+            {
+                if (is_vfat_ret) *is_vfat_ret = (fl & 2) != 0;
+                return (fl & 1) != 0;
+            }
+        }
+    }
+
+#if defined(HAVE_GETATTRLIST) && defined(ATTR_VOL_CAPABILITIES) && \
+    defined(VOL_CAPABILITIES_FORMAT) && defined(VOL_CAP_FMT_CASE_SENSITIVE)
+    {
+        int case_sensitive = get_dir_case_sensitivity_attr( root_fd, dir );
+        if (case_sensitive != -1)
+            sens = case_sensitive;
+        else
+            sens = get_dir_case_sensitivity_stat( root_fd, dir, st, &is_vfat );
+    }
+#else
+    sens = get_dir_case_sensitivity_stat( root_fd, dir, st, &is_vfat );
+#endif
+
+    if (st)
+    {
+        unsigned char fl = (sens ? 1 : 0) | (is_vfat ? 2 : 0);
+        seq = __atomic_load_n( &slot->seq, __ATOMIC_RELAXED );
+        if (!(seq & 1u) &&
+            __atomic_compare_exchange_n( &slot->seq, &seq, seq + 1u, 0,
+                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED ))
+        {
+            unsigned int next_seq = (seq + 2u) ? (seq + 2u) : 2u;
+            __atomic_store_n( &slot->dev, st->st_dev, __ATOMIC_RELAXED );
+            __atomic_store_n( &slot->ino, st->st_ino, __ATOMIC_RELAXED );
+            __atomic_store_n( &slot->ctime_sec, csec, __ATOMIC_RELAXED );
+            __atomic_store_n( &slot->ctime_nsec, cnsec, __ATOMIC_RELAXED );
+            __atomic_store_n( &slot->flags, fl, __ATOMIC_RELAXED );
+            __atomic_store_n( &slot->seq, next_seq, __ATOMIC_RELEASE );
+        }
+    }
+
+    if (is_vfat_ret) *is_vfat_ret = is_vfat;
+    return sens;
 }
 
 
@@ -1081,12 +1320,7 @@ static BOOLEAN get_dir_case_sensitivity_stat( int root_fd, const char *dir )
  */
 static BOOLEAN get_dir_case_sensitivity( int root_fd, const char *dir )
 {
-#if defined(HAVE_GETATTRLIST) && defined(ATTR_VOL_CAPABILITIES) && \
-    defined(VOL_CAPABILITIES_FORMAT) && defined(VOL_CAP_FMT_CASE_SENSITIVE)
-    int case_sensitive = get_dir_case_sensitivity_attr( root_fd, dir );
-    if (case_sensitive != -1) return case_sensitive;
-#endif
-    return get_dir_case_sensitivity_stat( root_fd, dir );
+    return get_dir_case_sensitivity_cached( root_fd, dir, NULL, NULL );
 }
 
 
@@ -1436,14 +1670,17 @@ static int fd_get_file_info( HANDLE handle, int fd, unsigned int options,
         }
     }
 
-    attr_len = xattr_fget( fd, XATTR_REPARSE, buffer, sizeof(buffer) );
+    if (wine_is_ntfs_dev( st->st_dev ) || !xattr_has_any_fd( fd ))
+        return ret;
+
+    attr_len = xattr_fget_dev( fd, st->st_dev, XATTR_REPARSE, buffer, sizeof(buffer) );
     if (attr_len >= 0 && attr_len >= sizeof(ULONG))
     {
         *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
         if (reparse_tag) memcpy( reparse_tag, buffer, sizeof(ULONG) );
     }
 
-    attr_len = xattr_fget( fd, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data)-1 );
+    attr_len = xattr_fget_dev( fd, st->st_dev, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data)-1 );
     if (attr_len != -1)
     {
         int xattr_bits = parse_samba_dos_attrib_data( attr_data, attr_len );
@@ -1466,6 +1703,22 @@ static int fd_get_file_info( HANDLE handle, int fd, unsigned int options,
               errno, strerror( errno ) );
     }
     return ret;
+}
+
+
+static int fd_set_dos_attrib_dev( int fd, dev_t dev, UINT attr, BOOL force_set )
+{
+    attr &= XATTR_ATTRIBS_MASK;
+    if (force_set || attr != 0)
+    {
+        /* encode the attributes in Samba 3 ASCII format. Samba 4 has extended
+         * this format with more features, but retains compatibility with the
+         * earlier format. */
+        char data[11];
+        int len = snprintf( data, sizeof(data), "0x%x", attr );
+        return xattr_fset_dev( fd, dev, SAMBA_XATTR_DOS_ATTRIB, data, len );
+    }
+    else return xattr_fremove_dev( fd, dev, SAMBA_XATTR_DOS_ATTRIB );
 }
 
 
@@ -1509,7 +1762,7 @@ static NTSTATUS fd_set_file_info( int fd, UINT attr, BOOL force_set_xattr )
     if (fchmod( fd, st.st_mode ) == -1)
     {
         if ((errno == EPERM || errno == EOPNOTSUPP || errno == ENOSYS || errno == EINVAL) &&
-            wine_needs_win_names_fd( fd ))
+            wine_needs_win_names_dev( st.st_dev ))
             WARN( "ignoring fchmod error %d (%s) on Windows filesystem\n", errno, strerror( errno ) );
         else
             return errno_to_status( errno );
@@ -1517,16 +1770,19 @@ static NTSTATUS fd_set_file_info( int fd, UINT attr, BOOL force_set_xattr )
 
     /* Preserve FILE_ATTRIBUTE_SPARSE_FILE (only FSCTL_SET_SPARSE may modify it) */
     attr &= ~FILE_ATTRIBUTE_SPARSE_FILE;
-    attr_len = xattr_fget( fd, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data) - 1 );
-    if (attr_len != -1)
+    if (!wine_is_ntfs_dev( st.st_dev ) && xattr_has_any_fd( fd ))
     {
-        int cur = parse_samba_dos_attrib_data( attr_data, attr_len );
-        if (cur != -1 && (cur & FILE_ATTRIBUTE_SPARSE_FILE))
-            attr |= FILE_ATTRIBUTE_SPARSE_FILE;
+        attr_len = xattr_fget_dev( fd, st.st_dev, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data) - 1 );
+        if (attr_len != -1)
+        {
+            int cur = parse_samba_dos_attrib_data( attr_data, attr_len );
+            if (cur != -1 && (cur & FILE_ATTRIBUTE_SPARSE_FILE))
+                attr |= FILE_ATTRIBUTE_SPARSE_FILE;
+        }
     }
 
     /* Always write xattr so explicit clearing of FILE_ATTRIBUTE_ARCHIVE is preserved */
-    if (fd_set_dos_attrib( fd, attr, TRUE ) == -1 && errno != ENOTSUP)
+    if (fd_set_dos_attrib_dev( fd, st.st_dev, attr, TRUE ) == -1 && errno != ENOTSUP)
         WARN( "Failed to set extended attribute " SAMBA_XATTR_DOS_ATTRIB ". errno %d (%s)\n",
               errno, strerror( errno ) );
 
@@ -1535,15 +1791,18 @@ static NTSTATUS fd_set_file_info( int fd, UINT attr, BOOL force_set_xattr )
 
 
 /* get the stat info and file attributes for a file (by name) */
-static int get_file_info( const char *path, struct stat *st, ULONG *attr, ULONG *reparse_tag )
+static int get_file_info_ex( const char *path, BOOL has_parent, dev_t parent_dev, ino_t parent_ino,
+                             struct stat *st, ULONG *attr, ULONG *reparse_tag, BOOL *has_xattrs )
 {
     char buffer[MAXIMUM_REPARSE_DATA_BUFFER_SIZE];
     size_t len = strlen( path );
     char *parent_path;
     char attr_data[65];
     int attr_len, ret;
+    BOOL is_dot_entry = (path[0] == '.' && (!path[1] || (path[1] == '.' && !path[2])));
 
     *attr = 0;
+    if (has_xattrs) *has_xattrs = FALSE;
     ret = lstat( path, st );
     if (ret == -1) return ret;
     if (reparse_tag) *reparse_tag = 0;
@@ -1558,32 +1817,56 @@ static int get_file_info( const char *path, struct stat *st, ULONG *attr, ULONG 
             if (reparse_tag) *reparse_tag = IO_REPARSE_TAG_LX_SYMLINK;
         }
     }
-    else if (S_ISDIR( st->st_mode ) && (parent_path = malloc( len + 4 )))
+    else if (S_ISDIR( st->st_mode ))
     {
-        struct stat parent_st;
-
-        /* consider mount points to be reparse points (IO_REPARSE_TAG_MOUNT_POINT) */
-        strcpy( parent_path, path );
-        strcat( parent_path, "/.." );
-        if (!stat( parent_path, &parent_st )
-                && (st->st_dev != parent_st.st_dev || st->st_ino == parent_st.st_ino))
+        if (has_parent && !is_dot_entry)
         {
-            *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
-            if (reparse_tag) *reparse_tag = IO_REPARSE_TAG_MOUNT_POINT;
+            /* consider mount points to be reparse points (IO_REPARSE_TAG_MOUNT_POINT) */
+            if (st->st_dev != parent_dev || st->st_ino == parent_ino)
+            {
+                *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
+                if (reparse_tag) *reparse_tag = IO_REPARSE_TAG_MOUNT_POINT;
+            }
         }
+        else if ((parent_path = malloc( len + 4 )))
+        {
+            struct stat parent_st;
 
-        free( parent_path );
+            /* consider mount points to be reparse points (IO_REPARSE_TAG_MOUNT_POINT) */
+            strcpy( parent_path, path );
+            strcat( parent_path, "/.." );
+            if (!stat( parent_path, &parent_st )
+                    && (st->st_dev != parent_st.st_dev || st->st_ino == parent_st.st_ino))
+            {
+                *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
+                if (reparse_tag) *reparse_tag = IO_REPARSE_TAG_MOUNT_POINT;
+            }
+
+            free( parent_path );
+        }
     }
     *attr |= get_file_attributes( st );
 
-    attr_len = xattr_get( path, XATTR_REPARSE, buffer, sizeof(buffer) );
-    if (attr_len >= 0 && attr_len >= sizeof(ULONG))
+    if (wine_is_ntfs_dev( st->st_dev ) || !xattr_has_any_path( path ))
     {
-        *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
-        if (reparse_tag) memcpy( reparse_tag, buffer, sizeof(ULONG) );
+        if (is_hidden_file( path ))
+            *attr |= FILE_ATTRIBUTE_HIDDEN;
+        return ret;
     }
 
-    attr_len = xattr_get( path, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data)-1 );
+    if (has_xattrs) *has_xattrs = TRUE;
+
+    if (len > 0 && path[len - 1] == '?')
+    {
+        attr_len = xattr_get_dev( path, st->st_dev, XATTR_REPARSE, buffer, sizeof(buffer) );
+        if (attr_len >= 0 && attr_len >= sizeof(ULONG))
+        {
+            *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
+            if (reparse_tag) memcpy( reparse_tag, buffer, sizeof(ULONG) );
+        }
+    }
+
+    attr_len = xattr_get_dev( path, st->st_dev, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data)-1 );
     if (attr_len != -1)
     {
         int xattr_bits = parse_samba_dos_attrib_data( attr_data, attr_len );
@@ -1608,6 +1891,13 @@ static int get_file_info( const char *path, struct stat *st, ULONG *attr, ULONG 
               debugstr_a(path), errno, strerror( errno ) );
     }
     return ret;
+}
+
+
+/* get the stat info and file attributes for a file (by name) */
+static int get_file_info( const char *path, struct stat *st, ULONG *attr, ULONG *reparse_tag )
+{
+    return get_file_info_ex( path, FALSE, 0, 0, st, attr, reparse_tag, NULL );
 }
 
 
@@ -2129,6 +2419,10 @@ static NTSTATUS server_get_fd_info( HANDLE handle, ACCESS_MASK *access, ULONG *o
 {
     unsigned int status;
 
+    if (!options && !delete_pending &&
+        !server_get_cached_fd_info( handle, access, NULL, NULL ))
+        return STATUS_SUCCESS;
+
     SERVER_START_REQ( get_fd_info )
     {
         req->handle = wine_server_obj_handle( handle );
@@ -2205,21 +2499,34 @@ static int find_dos_device( const char *path )
 {
     int len = strlen(path);
     int drive;
+    char stack_buf[PATH_MAX];
     char *buffer;
     struct stat st;
     struct file_identity info[MAX_DOS_DRIVES];
     dev_t dev_id;
+    BOOL dev_found = FALSE;
 
     if (!get_drives_info( info )) return -1;
 
     if (stat( path, &st ) < 0) return -1;
     dev_id = st.st_dev;
 
+    for (drive = 0; drive < MAX_DOS_DRIVES; drive++)
+    {
+        if (info[drive].dev == dev_id)
+        {
+            dev_found = TRUE;
+            break;
+        }
+    }
+    if (!dev_found) return -1;
+
     /* strip off trailing slashes */
     while (len > 1 && path[len - 1] == '/') len--;
 
     /* make a copy of the path */
-    if (!(buffer = malloc( len + 1 ))) return -1;
+    if ((size_t)len < sizeof(stack_buf)) buffer = stack_buf;
+    else if (!(buffer = malloc( len + 1 ))) return -1;
     memcpy( buffer, path, len );
     buffer[len] = 0;
 
@@ -2235,7 +2542,7 @@ static int find_dos_device( const char *path )
                 {
                     TRACE( "%s -> drive %c:, root=%s, name=%s\n",
                            debugstr_a(path), 'A' + drive, debugstr_a(buffer), debugstr_a(path + len));
-                    free( buffer );
+                    if (buffer != stack_buf) free( buffer );
                     return drive;
                 }
             }
@@ -2245,8 +2552,121 @@ static int find_dos_device( const char *path )
         while (len > 1 && path[len - 1] == '/') len--;
         buffer[len] = 0;
     }
-    free( buffer );
+    if (buffer != stack_buf) free( buffer );
     return -1;
+}
+
+
+#define MOUNTMGR_CACHE_BUF_SIZE 1024
+#define MOUNTMGR_DEV_CACHE_SLOTS 8
+
+struct mountmgr_cache_entry
+{
+    BOOL valid;
+    time_t timestamp;
+    dev_t unix_dev;
+    char data[MOUNTMGR_CACHE_BUF_SIZE];
+};
+
+static pthread_mutex_t mountmgr_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
+static struct mountmgr_cache_entry mountmgr_letter_cache[MAX_DOS_DRIVES];
+static struct mountmgr_cache_entry mountmgr_dev_cache[MOUNTMGR_DEV_CACHE_SLOTS];
+static unsigned int mountmgr_dev_cache_next;
+static dev_t mountmgr_dosdev_dev;
+static ino_t mountmgr_dosdev_ino;
+static time_t mountmgr_dosdev_msec;
+static long mountmgr_dosdev_mnsec;
+static time_t mountmgr_dosdev_csec;
+static long mountmgr_dosdev_cnsec;
+static BOOL mountmgr_dosdev_valid;
+
+static void copy_mountmgr_drive_info( struct mountmgr_unix_drive *dst, ULONG dst_size, const char *src )
+{
+    memcpy( dst, src, dst_size );
+    if (dst_size < sizeof(*dst)) return;
+
+    if (dst->label_offset)
+    {
+        ULONG off = dst->label_offset;
+        BOOL ok = FALSE;
+        if (off >= sizeof(*dst) && off + sizeof(WCHAR) <= dst_size && !(off & (sizeof(WCHAR) - 1)))
+        {
+            const WCHAR *p = (const WCHAR *)((const char *)dst + off);
+            ULONG max_chars = (dst_size - off) / sizeof(WCHAR);
+            ULONG i;
+            for (i = 0; i < max_chars; i++)
+            {
+                if (!p[i]) { ok = TRUE; break; }
+            }
+        }
+        if (!ok) dst->label_offset = 0;
+    }
+    if (dst->mount_point_offset)
+    {
+        ULONG off = dst->mount_point_offset;
+        if (off < sizeof(*dst) || off >= dst_size ||
+            !memchr( (const char *)dst + off, 0, dst_size - off ))
+            dst->mount_point_offset = 0;
+    }
+    if (dst->device_offset)
+    {
+        ULONG off = dst->device_offset;
+        if (off < sizeof(*dst) || off >= dst_size ||
+            !memchr( (const char *)dst + off, 0, dst_size - off ))
+            dst->device_offset = 0;
+    }
+}
+
+static void mountmgr_fs_cache_clear_locked(void)
+{
+    unsigned int i;
+    for (i = 0; i < MAX_DOS_DRIVES; i++) mountmgr_letter_cache[i].valid = FALSE;
+    for (i = 0; i < MOUNTMGR_DEV_CACHE_SLOTS; i++) mountmgr_dev_cache[i].valid = FALSE;
+    mountmgr_dev_cache_next = 0;
+}
+
+static void fs_caches_ensure_fork_safe(void);
+
+static void mountmgr_fs_cache_invalidate(void)
+{
+    fs_caches_ensure_fork_safe();
+    mutex_lock( &mountmgr_cache_mutex );
+    mountmgr_fs_cache_clear_locked();
+    mountmgr_dosdev_valid = FALSE;
+    mutex_unlock( &mountmgr_cache_mutex );
+}
+
+static void mountmgr_fs_cache_validate_dosdev_locked(void)
+{
+    char dosdev_dir[PATH_MAX];
+    struct stat st;
+    time_t msec, csec;
+    long mnsec, cnsec;
+
+    if (snprintf( dosdev_dir, sizeof(dosdev_dir), "%s/dosdevices", config_dir ) >= (int)sizeof(dosdev_dir) ||
+        stat( dosdev_dir, &st ) != 0)
+    {
+        mountmgr_fs_cache_clear_locked();
+        mountmgr_dosdev_valid = FALSE;
+        return;
+    }
+
+    stat_get_mtim( &st, &msec, &mnsec );
+    stat_get_ctim( &st, &csec, &cnsec );
+    if (!mountmgr_dosdev_valid ||
+        st.st_dev != mountmgr_dosdev_dev || st.st_ino != mountmgr_dosdev_ino ||
+        msec != mountmgr_dosdev_msec || mnsec != mountmgr_dosdev_mnsec ||
+        csec != mountmgr_dosdev_csec || cnsec != mountmgr_dosdev_cnsec)
+    {
+        mountmgr_fs_cache_clear_locked();
+        mountmgr_dosdev_dev = st.st_dev;
+        mountmgr_dosdev_ino = st.st_ino;
+        mountmgr_dosdev_msec = msec;
+        mountmgr_dosdev_mnsec = mnsec;
+        mountmgr_dosdev_csec = csec;
+        mountmgr_dosdev_cnsec = cnsec;
+        mountmgr_dosdev_valid = TRUE;
+    }
 }
 
 static NTSTATUS get_mountmgr_fs_info( HANDLE handle, int fd, struct mountmgr_unix_drive *drive, ULONG size )
@@ -2257,22 +2677,76 @@ static NTSTATUS get_mountmgr_fs_info( HANDLE handle, int fd, struct mountmgr_uni
     HANDLE mountmgr;
     unsigned int status;
     int letter = -1;
+    dev_t unix_dev = 0;
+    char full_buf[MOUNTMGR_CACHE_BUF_SIZE];
+    struct mountmgr_unix_drive *req_drive;
+    ULONG req_size;
+    time_t now;
 
     if (!server_get_unix_name( handle, &unix_name ))
     {
         letter = find_dos_device( unix_name );
         free( unix_name );
     }
-    memset( drive, 0, sizeof(*drive) );
     if (letter == -1)
     {
         struct stat st;
 
-        fstat( fd, &st );
-        drive->unix_dev = st.st_rdev ? st.st_rdev : st.st_dev;
+        if (!fstat( fd, &st ))
+            unix_dev = st.st_rdev ? st.st_rdev : st.st_dev;
+    }
+
+    if (size <= MOUNTMGR_CACHE_BUF_SIZE)
+    {
+        BOOL hit = FALSE;
+        unsigned int i;
+
+        now = time( NULL );
+        fs_caches_ensure_fork_safe();
+        mutex_lock( &mountmgr_cache_mutex );
+        mountmgr_fs_cache_validate_dosdev_locked();
+        if (letter >= 0 && letter < MAX_DOS_DRIVES)
+        {
+            if (mountmgr_letter_cache[letter].valid && mountmgr_letter_cache[letter].timestamp == now)
+            {
+                copy_mountmgr_drive_info( drive, size, mountmgr_letter_cache[letter].data );
+                hit = TRUE;
+            }
+        }
+        else if (unix_dev)
+        {
+            for (i = 0; i < MOUNTMGR_DEV_CACHE_SLOTS; i++)
+            {
+                if (mountmgr_dev_cache[i].valid && mountmgr_dev_cache[i].timestamp == now &&
+                    mountmgr_dev_cache[i].unix_dev == unix_dev)
+                {
+                    copy_mountmgr_drive_info( drive, size, mountmgr_dev_cache[i].data );
+                    hit = TRUE;
+                    break;
+                }
+            }
+        }
+        mutex_unlock( &mountmgr_cache_mutex );
+        if (hit) return STATUS_SUCCESS;
+    }
+
+    if (size <= MOUNTMGR_CACHE_BUF_SIZE)
+    {
+        memset( full_buf, 0, sizeof(full_buf) );
+        req_drive = (struct mountmgr_unix_drive *)full_buf;
+        req_size = sizeof(full_buf);
     }
     else
-        drive->letter = 'a' + letter;
+    {
+        memset( drive, 0, sizeof(*drive) );
+        req_drive = drive;
+        req_size = size;
+    }
+
+    if (letter == -1)
+        req_drive->unix_dev = unix_dev;
+    else
+        req_drive->letter = 'a' + letter;
 
     init_unicode_string( &string, MOUNTMGR_DEVICE_NAME );
     InitializeObjectAttributes( &attr, &string, 0, NULL, NULL );
@@ -2280,10 +2754,44 @@ static NTSTATUS get_mountmgr_fs_info( HANDLE handle, int fd, struct mountmgr_uni
                                       FILE_SHARE_READ | FILE_SHARE_WRITE, FILE_SYNCHRONOUS_IO_NONALERT );
     if (status) return status;
 
-    status = sync_ioctl( mountmgr, IOCTL_MOUNTMGR_QUERY_UNIX_DRIVE, drive, sizeof(*drive), drive, size );
+    status = sync_ioctl( mountmgr, IOCTL_MOUNTMGR_QUERY_UNIX_DRIVE, req_drive, sizeof(*req_drive), req_drive, req_size );
     NtClose( mountmgr );
     if (status == STATUS_BUFFER_OVERFLOW) status = STATUS_SUCCESS;
     else if (status) WARN("failed to retrieve filesystem type from mountmgr, status %#x\n", status);
+
+    if (!status && size <= MOUNTMGR_CACHE_BUF_SIZE)
+    {
+        unsigned int i;
+
+        copy_mountmgr_drive_info( drive, size, full_buf );
+        now = time( NULL );
+        mutex_lock( &mountmgr_cache_mutex );
+        if (letter >= 0 && letter < MAX_DOS_DRIVES)
+        {
+            memcpy( mountmgr_letter_cache[letter].data, full_buf, sizeof(full_buf) );
+            mountmgr_letter_cache[letter].timestamp = now;
+            mountmgr_letter_cache[letter].valid = TRUE;
+        }
+        else if (unix_dev)
+        {
+            unsigned int slot = mountmgr_dev_cache_next % MOUNTMGR_DEV_CACHE_SLOTS;
+            for (i = 0; i < MOUNTMGR_DEV_CACHE_SLOTS; i++)
+            {
+                if (mountmgr_dev_cache[i].valid && mountmgr_dev_cache[i].unix_dev == unix_dev)
+                {
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot == (mountmgr_dev_cache_next % MOUNTMGR_DEV_CACHE_SLOTS))
+                mountmgr_dev_cache_next++;
+            mountmgr_dev_cache[slot].unix_dev = unix_dev;
+            memcpy( mountmgr_dev_cache[slot].data, full_buf, sizeof(full_buf) );
+            mountmgr_dev_cache[slot].timestamp = now;
+            mountmgr_dev_cache[slot].valid = TRUE;
+        }
+        mutex_unlock( &mountmgr_cache_mutex );
+    }
     return status;
 }
 
@@ -2367,10 +2875,10 @@ static ULONG compute_ea_size_from_buf( const char *buf, int len )
     return total;
 }
 
-static ULONG get_ea_size_path( const char *path )
+static ULONG get_ea_size_path_dev( const char *path, dev_t dev )
 {
     char buf[4096];
-    int len = xattr_get( path, XATTR_EA, buf, sizeof(buf) );
+    int len = xattr_get_dev( path, dev, XATTR_EA, buf, sizeof(buf) );
     if (len <= 0) return 0;
     return compute_ea_size_from_buf( buf, len );
 }
@@ -2378,7 +2886,9 @@ static ULONG get_ea_size_path( const char *path )
 static ULONG get_ea_size_fd( int fd )
 {
     char buf[4096];
-    int len = xattr_fget( fd, XATTR_EA, buf, sizeof(buf) );
+    int len;
+    if (!xattr_has_any_fd( fd )) return 0;
+    len = xattr_fget( fd, XATTR_EA, buf, sizeof(buf) );
     if (len <= 0) return 0;
     return compute_ea_size_from_buf( buf, len );
 }
@@ -2395,9 +2905,20 @@ static NTSTATUS get_dir_data_entry( struct dir_data *dir_data, void *info_ptr, I
     const struct dir_data_names *names = &dir_data->names[dir_data->pos];
     union file_directory_info *info;
     struct stat st;
-    ULONG name_len, start, dir_size, attributes, reparse_tag;
+    ULONG name_len, start, dir_size, attributes = 0, reparse_tag = 0;
+    BOOL has_xattrs = FALSE;
 
-    if (get_file_info( names->unix_name, &st, &attributes, &reparse_tag ) == -1)
+    if (class == FileNamesInformation)
+    {
+        if (lstat( names->unix_name, &st ) == -1 ||
+            (S_ISLNK( st.st_mode ) && stat( names->unix_name, &st ) == -1))
+        {
+            TRACE( "file no longer exists %s\n", debugstr_a(names->unix_name) );
+            return STATUS_SUCCESS;
+        }
+    }
+    else if (get_file_info_ex( names->unix_name, TRUE, dir_data->id.dev, dir_data->id.ino,
+                               &st, &attributes, &reparse_tag, &has_xattrs ) == -1)
     {
         TRACE( "file no longer exists %s\n", debugstr_a(names->unix_name) );
         return STATUS_SUCCESS;
@@ -2435,38 +2956,38 @@ static NTSTATUS get_dir_data_entry( struct dir_data *dir_data, void *info_ptr, I
 
     case FileFullDirectoryInformation:
         /* non-Extd classes return the reparse tag in EaSize if there is one */
-        info->full.EaSize = reparse_tag ? reparse_tag : get_ea_size_path( names->unix_name );
+        info->full.EaSize = reparse_tag ? reparse_tag : (has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0);
         info->full.FileNameLength = name_len;
         break;
 
     case FileIdFullDirectoryInformation:
-        info->id_full.EaSize = reparse_tag ? reparse_tag : get_ea_size_path( names->unix_name );
+        info->id_full.EaSize = reparse_tag ? reparse_tag : (has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0);
         info->id_full.FileNameLength = name_len;
         break;
 
     case FileBothDirectoryInformation:
-        info->both.EaSize = reparse_tag ? reparse_tag : get_ea_size_path( names->unix_name );
+        info->both.EaSize = reparse_tag ? reparse_tag : (has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0);
         info->both.ShortNameLength = wcslen( names->short_name ) * sizeof(WCHAR);
         memcpy( info->both.ShortName, names->short_name, info->both.ShortNameLength );
         info->both.FileNameLength = name_len;
         break;
 
     case FileIdBothDirectoryInformation:
-        info->id_both.EaSize = reparse_tag ? reparse_tag : get_ea_size_path( names->unix_name );
+        info->id_both.EaSize = reparse_tag ? reparse_tag : (has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0);
         info->id_both.ShortNameLength = wcslen( names->short_name ) * sizeof(WCHAR);
         memcpy( info->id_both.ShortName, names->short_name, info->id_both.ShortNameLength );
         info->id_both.FileNameLength = name_len;
         break;
 
     case FileIdExtdDirectoryInformation:
-        info->extd_dir.EaSize = get_ea_size_path( names->unix_name );
+        info->extd_dir.EaSize = has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0;
         info->extd_dir.ReparsePointTag = reparse_tag;
         info->extd_dir.FileNameLength = name_len;
         break;
 
     case FileIdExtdBothDirectoryInformation:
         /* Extd classes do *not* return the reparse tag in EaSize */
-        info->extd_both.EaSize = get_ea_size_path( names->unix_name );
+        info->extd_both.EaSize = has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0;
         info->extd_both.ReparsePointTag = reparse_tag;
         info->extd_both.ShortNameLength = wcslen( names->short_name ) * sizeof(WCHAR);
         memcpy( info->extd_both.ShortName, names->short_name, info->extd_both.ShortNameLength );
@@ -2474,13 +2995,13 @@ static NTSTATUS get_dir_data_entry( struct dir_data *dir_data, void *info_ptr, I
         break;
 
     case FileId64ExtdDirectoryInformation:
-        info->id64_extd.EaSize = get_ea_size_path( names->unix_name );
+        info->id64_extd.EaSize = has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0;
         info->id64_extd.ReparsePointTag = reparse_tag;
         info->id64_extd.FileNameLength = name_len;
         break;
 
     case FileId64ExtdBothDirectoryInformation:
-        info->id64_extd_both.EaSize = get_ea_size_path( names->unix_name );
+        info->id64_extd_both.EaSize = has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0;
         info->id64_extd_both.ReparsePointTag = reparse_tag;
         info->id64_extd_both.ShortNameLength = wcslen( names->short_name ) * sizeof(WCHAR);
         memcpy( info->id64_extd_both.ShortName, names->short_name, info->id64_extd_both.ShortNameLength );
@@ -2488,13 +3009,13 @@ static NTSTATUS get_dir_data_entry( struct dir_data *dir_data, void *info_ptr, I
         break;
 
     case FileIdAllExtdDirectoryInformation:
-        info->idall_extd.EaSize = get_ea_size_path( names->unix_name );
+        info->idall_extd.EaSize = has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0;
         info->idall_extd.ReparsePointTag = reparse_tag;
         info->idall_extd.FileNameLength = name_len;
         break;
 
     case FileIdAllExtdBothDirectoryInformation:
-        info->idall_extd_both.EaSize = get_ea_size_path( names->unix_name );
+        info->idall_extd_both.EaSize = has_xattrs ? get_ea_size_path_dev( names->unix_name, st.st_dev ) : 0;
         info->idall_extd_both.ReparsePointTag = reparse_tag;
         info->idall_extd_both.ShortNameLength = wcslen( names->short_name ) * sizeof(WCHAR);
         memcpy( info->idall_extd_both.ShortName, names->short_name, info->idall_extd_both.ShortNameLength );
@@ -2856,9 +3377,78 @@ static unsigned int get_cached_dir_data( HANDLE handle, struct dir_data **data_r
 }
 
 
+static inline void probe_read_unchecked( const void *ptr, SIZE_T size )
+{
+    volatile const char *p = ptr;
+    char dummy __attribute__((unused));
+    SIZE_T count = size;
+
+    if (!count) return;
+    while (count > page_size)
+    {
+        dummy = *p;
+        p += page_size;
+        count -= page_size;
+    }
+    dummy = p[0];
+    dummy = p[count - 1];
+}
+
+
+static inline void probe_write_unchecked( void *ptr, SIZE_T size )
+{
+    char *p = ptr;
+    SIZE_T count = size;
+
+    if (!count) return;
+    while (count > page_size)
+    {
+        __atomic_fetch_or( p, 0, __ATOMIC_RELAXED );
+        p += page_size;
+        count -= page_size;
+    }
+    __atomic_fetch_or( &p[0], 0, __ATOMIC_RELAXED );
+    __atomic_fetch_or( &p[count - 1], 0, __ATOMIC_RELAXED );
+}
+
+
 static BOOL probe_iosb_for_write( IO_STATUS_BLOCK *io )
 {
     return io && virtual_check_buffer_for_write( io, sizeof(*io) );
+}
+
+
+static BOOL probe_iosb_and_buf_write( IO_STATUS_BLOCK *io, void *buf, SIZE_T len )
+{
+    if (!io || (len && !buf)) return FALSE;
+    __TRY
+    {
+        probe_write_unchecked( io, sizeof(*io) );
+        if (len) probe_write_unchecked( buf, len );
+    }
+    __EXCEPT
+    {
+        return FALSE;
+    }
+    __ENDTRY
+    return TRUE;
+}
+
+
+static BOOL probe_iosb_and_buf_read( IO_STATUS_BLOCK *io, const void *buf, SIZE_T len )
+{
+    if (!io || (len && !buf)) return FALSE;
+    __TRY
+    {
+        probe_write_unchecked( io, sizeof(*io) );
+        if (len) probe_read_unchecked( buf, len );
+    }
+    __EXCEPT
+    {
+        return FALSE;
+    }
+    __ENDTRY
+    return TRUE;
 }
 
 
@@ -2915,14 +3505,31 @@ NTSTATUS WINAPI NtQueryDirectoryFileEx( HANDLE handle, HANDLE event, PIO_APC_ROU
         return STATUS_INVALID_INFO_CLASS;
     }
 
-    if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
-    if (!buffer || !virtual_check_buffer_for_write( buffer, length )) return STATUS_ACCESS_VIOLATION;
-    if (mask)
     {
-        if (!virtual_check_buffer_for_read( mask, sizeof(*mask) )) return STATUS_ACCESS_VIOLATION;
-        if (mask->Length & 1) return STATUS_INVALID_PARAMETER;
-        if (mask->Length && !virtual_check_buffer_for_read( mask->Buffer, mask->Length ))
-            return STATUS_ACCESS_VIOLATION;
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!io || !buffer) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_write_unchecked( io, sizeof(*io) );
+            probe_write_unchecked( buffer, length );
+            if (mask)
+            {
+                probe_read_unchecked( mask, sizeof(*mask) );
+                if (mask->Length & 1)
+                    probe_status = STATUS_INVALID_PARAMETER;
+                else if (mask->Length)
+                {
+                    if (!mask->Buffer) probe_status = STATUS_ACCESS_VIOLATION;
+                    else probe_read_unchecked( mask->Buffer, mask->Length );
+                }
+            }
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
     }
 
     if ((status = server_get_unix_fd( handle, FILE_LIST_DIRECTORY, &fd, &needs_close, &type, NULL )))
@@ -3007,22 +3614,472 @@ NTSTATUS WINAPI NtQueryDirectoryFile( HANDLE handle, HANDLE event, PIO_APC_ROUTI
 }
 
 
+#define DIR_CASE_CACHE_DIRS        64
+#define DIR_CASE_CACHE_MAX_ENTRIES 4096
+
+#define DIR_CACHE_KIND_LONG    0
+#define DIR_CACHE_KIND_SHORT   1
+#define DIR_CACHE_KIND_REPARSE 2
+#define DIR_CACHE_KIND_NONE    3
+
+struct dir_case_entry
+{
+    unsigned int hash;
+    unsigned int next;       /* index + 1 in entries[], 0 = end */
+    unsigned int key_off;    /* offset into key_buf (in WCHAR units) */
+    unsigned short key_len;  /* length in WCHARs */
+    unsigned short kind;     /* DIR_CACHE_KIND_* */
+    unsigned int val_off;    /* offset into val_buf (NUL-terminated exact d_name) */
+};
+
+struct dir_case_dir
+{
+    dev_t dev;
+    ino_t ino;
+    time_t mtime_sec;
+    long mtime_nsec;
+    time_t ctime_sec;
+    long ctime_nsec;
+    unsigned long long lru;
+    unsigned int bucket_mask;
+    unsigned int *buckets;
+    struct dir_case_entry *entries;
+    unsigned int entry_count;
+    WCHAR *key_buf;
+    char *val_buf;
+    BOOL valid;
+    BOOL can_negative_cache;
+};
+
+struct dir_case_builder
+{
+    struct dir_case_entry *entries;
+    unsigned int entry_count;
+    unsigned int entry_cap;
+    WCHAR *key_buf;
+    unsigned int key_used;
+    unsigned int key_cap;
+    char *val_buf;
+    unsigned int val_used;
+    unsigned int val_cap;
+    BOOL overflow;
+};
+
+static pthread_mutex_t dir_case_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
+static struct dir_case_dir dir_case_cache[DIR_CASE_CACHE_DIRS];
+static unsigned long long dir_case_cache_lru;
+static unsigned int dir_case_cache_count;
+
+struct dosdev_drive_cache_entry
+{
+    int len; /* > 0 resolved length, 0 = uncached, -1 = missing */
+    BOOL can_negative;
+    char resolved[PATH_MAX];
+};
+
+static pthread_mutex_t dosdev_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
+static dev_t dosdev_cache_dev;
+static ino_t dosdev_cache_ino;
+static time_t dosdev_cache_msec;
+static long dosdev_cache_mnsec;
+static time_t dosdev_cache_csec;
+static long dosdev_cache_cnsec;
+static int dosdev_cache_win_names;
+static BOOL dosdev_cache_valid;
+static struct dosdev_drive_cache_entry dosdev_drive_cache[MAX_DOS_DRIVES];
+
+static pthread_once_t fs_caches_fork_once = PTHREAD_ONCE_INIT;
+
+static void fs_caches_atfork_child(void)
+{
+    pthread_mutex_init( &dir_case_cache_mutex, NULL );
+    memset( dir_case_cache, 0, sizeof(dir_case_cache) );
+    dir_case_cache_lru = 0;
+    __atomic_store_n( &dir_case_cache_count, 0, __ATOMIC_RELAXED );
+
+    pthread_mutex_init( &dosdev_cache_mutex, NULL );
+    dosdev_cache_valid = FALSE;
+    memset( dosdev_drive_cache, 0, sizeof(dosdev_drive_cache) );
+
+    pthread_mutex_init( &mountmgr_cache_mutex, NULL );
+    mountmgr_fs_cache_clear_locked();
+    mountmgr_dosdev_valid = FALSE;
+}
+
+static void fs_caches_register_atfork(void)
+{
+    pthread_atfork( NULL, NULL, fs_caches_atfork_child );
+}
+
+static void fs_caches_ensure_fork_safe(void)
+{
+    pthread_once( &fs_caches_fork_once, fs_caches_register_atfork );
+}
+
+static unsigned int dir_case_hash_fold( const WCHAR *src, int len, WCHAR *dst )
+{
+    unsigned int h = 2166136261u;
+    int i;
+
+    for (i = 0; i < len; i++)
+    {
+        WCHAR c = src[i];
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        else if (c >= 0x80) c = towlower( c );
+        dst[i] = c;
+        h ^= c;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static BOOL dir_is_mtime_old( const struct stat *dir_st )
+{
+    struct timespec now;
+    time_t msec;
+    long mnsec;
+
+#ifdef CLOCK_REALTIME_COARSE
+    if (clock_gettime( CLOCK_REALTIME_COARSE, &now ) != 0)
+#endif
+    if (clock_gettime( CLOCK_REALTIME, &now ) != 0)
+        return FALSE;
+
+    stat_get_mtim( dir_st, &msec, &mnsec );
+    if (now.tv_sec > msec + 1) return TRUE;
+    if (now.tv_sec == msec + 1 && now.tv_nsec > mnsec) return TRUE;
+    return FALSE;
+}
+
+static void dir_case_dir_free_locked( struct dir_case_dir *slot )
+{
+    if (slot->valid)
+    {
+        free( slot->buckets );
+        free( slot->entries );
+        free( slot->key_buf );
+        free( slot->val_buf );
+        memset( slot, 0, sizeof(*slot) );
+        __atomic_sub_fetch( &dir_case_cache_count, 1, __ATOMIC_RELAXED );
+    }
+}
+
+static void dir_case_cache_invalidate_dev_ino( dev_t dev, ino_t ino )
+{
+    unsigned int i;
+
+    if (!__atomic_load_n( &dir_case_cache_count, __ATOMIC_RELAXED )) return;
+    fs_caches_ensure_fork_safe();
+    mutex_lock( &dir_case_cache_mutex );
+    for (i = 0; i < DIR_CASE_CACHE_DIRS; i++)
+    {
+        if (dir_case_cache[i].valid &&
+            dir_case_cache[i].dev == dev && dir_case_cache[i].ino == ino)
+        {
+            dir_case_dir_free_locked( &dir_case_cache[i] );
+            break;
+        }
+    }
+    mutex_unlock( &dir_case_cache_mutex );
+}
+
+static void dir_case_cache_invalidate_parent_path( HANDLE root_dir, const char *unix_path )
+{
+    char parent[PATH_MAX];
+    size_t len;
+    const char *slash;
+    struct stat st;
+    int root_fd = AT_FDCWD;
+    int needs_close = 0;
+
+    if (!unix_path || !__atomic_load_n( &dir_case_cache_count, __ATOMIC_RELAXED )) return;
+
+    len = strlen( unix_path );
+    while (len > 1 && unix_path[len - 1] == '/') len--;
+    if (len >= sizeof(parent)) return;
+    memcpy( parent, unix_path, len );
+    parent[len] = 0;
+
+    slash = strrchr( parent, '/' );
+    if (slash)
+    {
+        if (slash == parent) parent[1] = 0;
+        else parent[slash - parent] = 0;
+    }
+    else
+    {
+        parent[0] = '.';
+        parent[1] = 0;
+    }
+
+    if (root_dir)
+    {
+        if (server_get_unix_fd( root_dir, 0, &root_fd, &needs_close, NULL, NULL ))
+            return;
+    }
+
+    if (fstatat( root_fd, parent, &st, 0 ) == 0)
+        dir_case_cache_invalidate_dev_ino( st.st_dev, st.st_ino );
+
+    if (needs_close) close( root_fd );
+}
+
+static void dir_case_builder_free( struct dir_case_builder *b )
+{
+    free( b->entries );
+    free( b->key_buf );
+    free( b->val_buf );
+    memset( b, 0, sizeof(*b) );
+}
+
+static void dir_case_builder_add( struct dir_case_builder *b, unsigned int hash,
+                                  const WCHAR *folded_key, unsigned short key_len,
+                                  unsigned short kind, const char *val, size_t val_len )
+{
+    struct dir_case_entry *e;
+
+    if (b->overflow) return;
+    if (b->entry_count >= DIR_CASE_CACHE_MAX_ENTRIES)
+    {
+        dir_case_builder_free( b );
+        b->overflow = TRUE;
+        return;
+    }
+
+    if (b->entry_count >= b->entry_cap)
+    {
+        unsigned int new_cap = b->entry_cap ? b->entry_cap * 2 : 64;
+        struct dir_case_entry *tmp;
+        if (new_cap > DIR_CASE_CACHE_MAX_ENTRIES) new_cap = DIR_CASE_CACHE_MAX_ENTRIES;
+        tmp = realloc( b->entries, new_cap * sizeof(*tmp) );
+        if (!tmp) { dir_case_builder_free( b ); b->overflow = TRUE; return; }
+        b->entries = tmp;
+        b->entry_cap = new_cap;
+    }
+
+    if (b->key_used + key_len > b->key_cap)
+    {
+        unsigned int new_cap = b->key_cap ? b->key_cap * 2 : 1024;
+        WCHAR *tmp;
+        while (new_cap < b->key_used + key_len) new_cap *= 2;
+        tmp = realloc( b->key_buf, new_cap * sizeof(WCHAR) );
+        if (!tmp) { dir_case_builder_free( b ); b->overflow = TRUE; return; }
+        b->key_buf = tmp;
+        b->key_cap = new_cap;
+    }
+
+    if (b->val_used + val_len + 1 > b->val_cap)
+    {
+        unsigned int new_cap = b->val_cap ? b->val_cap * 2 : 1024;
+        char *tmp;
+        while (new_cap < b->val_used + val_len + 1) new_cap *= 2;
+        tmp = realloc( b->val_buf, new_cap );
+        if (!tmp) { dir_case_builder_free( b ); b->overflow = TRUE; return; }
+        b->val_buf = tmp;
+        b->val_cap = new_cap;
+    }
+
+    e = &b->entries[b->entry_count++];
+    e->hash = hash;
+    e->next = 0;
+    e->key_off = b->key_used;
+    e->key_len = key_len;
+    e->kind = kind;
+    e->val_off = b->val_used;
+
+    memcpy( b->key_buf + b->key_used, folded_key, key_len * sizeof(WCHAR) );
+    b->key_used += key_len;
+    memcpy( b->val_buf + b->val_used, val, val_len + 1 );
+    b->val_used += (unsigned int)val_len + 1;
+}
+
+static void dir_case_cache_commit( const struct stat *dir_st, struct dir_case_builder *b, BOOL can_negative_cache )
+{
+    unsigned int bucket_count = 16, bucket_mask, i;
+    unsigned int *buckets;
+    struct dir_case_dir *slot = NULL;
+    time_t msec, csec;
+    long mnsec, cnsec;
+
+    if (b->overflow)
+    {
+        dir_case_builder_free( b );
+        return;
+    }
+
+    while (bucket_count < b->entry_count * 2 && bucket_count < 16384)
+        bucket_count *= 2;
+    bucket_mask = bucket_count - 1;
+    if (!(buckets = calloc( bucket_count, sizeof(*buckets) )))
+    {
+        dir_case_builder_free( b );
+        return;
+    }
+
+    for (i = 0; i < b->entry_count; i++)
+    {
+        unsigned int bi = b->entries[i].hash & bucket_mask;
+        b->entries[i].next = buckets[bi];
+        buckets[bi] = i + 1;
+    }
+
+    stat_get_mtim( dir_st, &msec, &mnsec );
+    stat_get_ctim( dir_st, &csec, &cnsec );
+
+    fs_caches_ensure_fork_safe();
+    mutex_lock( &dir_case_cache_mutex );
+
+    for (i = 0; i < DIR_CASE_CACHE_DIRS; i++)
+    {
+        if (dir_case_cache[i].valid &&
+            dir_case_cache[i].dev == dir_st->st_dev &&
+            dir_case_cache[i].ino == dir_st->st_ino)
+        {
+            slot = &dir_case_cache[i];
+            break;
+        }
+        if (!dir_case_cache[i].valid && !slot)
+            slot = &dir_case_cache[i];
+    }
+    if (!slot)
+    {
+        slot = &dir_case_cache[0];
+        for (i = 1; i < DIR_CASE_CACHE_DIRS; i++)
+        {
+            if (dir_case_cache[i].lru < slot->lru)
+                slot = &dir_case_cache[i];
+        }
+    }
+
+    dir_case_dir_free_locked( slot );
+    slot->dev = dir_st->st_dev;
+    slot->ino = dir_st->st_ino;
+    slot->mtime_sec = msec;
+    slot->mtime_nsec = mnsec;
+    slot->ctime_sec = csec;
+    slot->ctime_nsec = cnsec;
+    slot->lru = ++dir_case_cache_lru;
+    slot->bucket_mask = bucket_mask;
+    slot->buckets = buckets;
+    slot->entries = b->entries;
+    slot->entry_count = b->entry_count;
+    slot->key_buf = b->key_buf;
+    slot->val_buf = b->val_buf;
+    slot->can_negative_cache = can_negative_cache;
+    slot->valid = TRUE;
+    __atomic_add_fetch( &dir_case_cache_count, 1, __ATOMIC_RELAXED );
+
+    mutex_unlock( &dir_case_cache_mutex );
+    memset( b, 0, sizeof(*b) );
+}
+
+static BOOL dir_case_cache_lookup( const struct stat *dir_st, const WCHAR *folded, int len,
+                                   unsigned int hash, BOOL want_short, BOOL want_reparse,
+                                   char *out_name, BOOLEAN *out_reparse, BOOL *dir_cached )
+{
+    unsigned int i, idx;
+    time_t msec, csec;
+    long mnsec, cnsec;
+    struct dir_case_dir *slot = NULL;
+    const struct dir_case_entry *best = NULL;
+    unsigned short best_kind = DIR_CACHE_KIND_NONE;
+    BOOL found = FALSE;
+
+    *dir_cached = FALSE;
+    if (!__atomic_load_n( &dir_case_cache_count, __ATOMIC_RELAXED )) return FALSE;
+
+    stat_get_mtim( dir_st, &msec, &mnsec );
+    stat_get_ctim( dir_st, &csec, &cnsec );
+
+    fs_caches_ensure_fork_safe();
+    mutex_lock( &dir_case_cache_mutex );
+
+    for (i = 0; i < DIR_CASE_CACHE_DIRS; i++)
+    {
+        if (dir_case_cache[i].valid &&
+            dir_case_cache[i].dev == dir_st->st_dev &&
+            dir_case_cache[i].ino == dir_st->st_ino)
+        {
+            slot = &dir_case_cache[i];
+            break;
+        }
+    }
+
+    if (slot)
+    {
+        if (slot->mtime_sec != msec || slot->mtime_nsec != mnsec ||
+            slot->ctime_sec != csec || slot->ctime_nsec != cnsec)
+        {
+            dir_case_dir_free_locked( slot );
+        }
+        else
+        {
+            slot->lru = ++dir_case_cache_lru;
+            *dir_cached = slot->can_negative_cache;
+            idx = slot->buckets[hash & slot->bucket_mask];
+            while (idx)
+            {
+                const struct dir_case_entry *e = &slot->entries[idx - 1];
+                if (e->hash == hash && e->key_len == (unsigned short)len && e->kind < best_kind)
+                {
+                    if ((e->kind == DIR_CACHE_KIND_LONG) ||
+                        (e->kind == DIR_CACHE_KIND_SHORT && want_short) ||
+                        (e->kind == DIR_CACHE_KIND_REPARSE && want_reparse))
+                    {
+                        if (!memcmp( slot->key_buf + e->key_off, folded, (size_t)len * sizeof(WCHAR) ))
+                        {
+                            best = e;
+                            best_kind = e->kind;
+                            if (best_kind == DIR_CACHE_KIND_LONG) break;
+                        }
+                    }
+                }
+                idx = e->next;
+            }
+
+            if (best)
+            {
+                strcpy( out_name, slot->val_buf + best->val_off );
+                if (out_reparse) *out_reparse = (best_kind == DIR_CACHE_KIND_REPARSE);
+                found = TRUE;
+            }
+        }
+    }
+
+    mutex_unlock( &dir_case_cache_mutex );
+    return found;
+}
+
 /***********************************************************************
  *           find_file_in_dir
  *
  * Find a file in a directory the hard way, by doing a case-insensitive search.
  * The file found is appended to unix_name at pos.
  * There must be at least MAX_DIR_ENTRY_LEN+2 chars available at pos.
+ * If check_reparse is TRUE, also matches <name>? reparse points in the same pass,
+ * giving priority to non-reparse matches and setting *found_reparse accordingly.
  */
 static NTSTATUS find_file_in_dir( int root_fd, char *unix_name, int pos, const WCHAR *name, int length,
-                                  BOOLEAN check_case )
+                                  BOOLEAN check_case, BOOLEAN check_reparse, BOOLEAN *found_reparse,
+                                  struct stat *found_st )
 {
     WCHAR buffer[MAX_DIR_ENTRY_LEN];
-    BOOLEAN is_name_8_dot_3;
+    WCHAR query_folded[MAX_DIR_ENTRY_LEN + 1];
+    WCHAR entry_folded[MAX_DIR_ENTRY_LEN + 1];
+    BOOLEAN is_name_8_dot_3, is_hashed_short, is_vfat = FALSE, dir_sens;
     DIR *dir;
     struct dirent *de;
-    struct stat st;
-    int fd, ret;
+    struct stat st, dir_st, dir_st_after;
+    int fd, ret, utf8_len = -1;
+    unsigned int query_hash;
+    BOOL dir_cached = FALSE, mtime_was_old = FALSE;
+    struct dir_case_builder builder;
+    char best_match[MAX_DIR_ENTRY_LEN + 1];
+    char saved_char = 0;
+    unsigned short best_kind = DIR_CACHE_KIND_NONE;
+    BOOL have_dir_st = FALSE;
+
+    if (found_reparse) *found_reparse = FALSE;
 
     /* try a shortcut for this directory */
 
@@ -3030,34 +4087,97 @@ static NTSTATUS find_file_in_dir( int root_fd, char *unix_name, int pos, const W
     ret = ntdll_wcstoumbs( name, length, unix_name + pos, MAX_DIR_ENTRY_LEN + 1, TRUE );
     if (ret >= 0 && ret <= MAX_DIR_ENTRY_LEN)
     {
+        utf8_len = ret;
         unix_name[pos + ret] = 0;
-        if (!fstatat( root_fd, unix_name, &st, 0 )) return STATUS_SUCCESS;
+        if (!fstatat( root_fd, unix_name, &st, 0 ))
+        {
+            if (found_st) *found_st = st;
+            return STATUS_SUCCESS;
+        }
     }
-    if (check_case) goto not_found;  /* we want an exact match */
+    if (check_case)
+    {
+        if (check_reparse && utf8_len > 0 && utf8_len + 1 <= MAX_DIR_ENTRY_LEN)
+        {
+            unix_name[pos + utf8_len] = '?';
+            unix_name[pos + utf8_len + 1] = 0;
+            if (!fstatat( root_fd, unix_name, &st, 0 ))
+            {
+                if (found_st) *found_st = st;
+                if (found_reparse) *found_reparse = TRUE;
+                return STATUS_SUCCESS;
+            }
+        }
+        goto not_found;  /* we want an exact match */
+    }
+
+    /* 1-syscall ASCII-lowercase probe before falling back to directory scan */
+    if (utf8_len > 0)
+    {
+        int i;
+        BOOL had_upper = FALSE;
+        for (i = 0; i < utf8_len; i++)
+        {
+            unsigned char c = (unsigned char)unix_name[pos + i];
+            if (c >= 'A' && c <= 'Z')
+            {
+                unix_name[pos + i] = (char)(c + 'a' - 'A');
+                had_upper = TRUE;
+            }
+        }
+        if (had_upper && !fstatat( root_fd, unix_name, &st, 0 ))
+        {
+            if (found_st) *found_st = st;
+            return STATUS_SUCCESS;
+        }
+    }
 
     if (pos > 1) unix_name[pos - 1] = 0;
-    else unix_name[1] = 0;  /* keep the initial slash */
+    else
+    {
+        saved_char = unix_name[1];
+        unix_name[1] = 0;  /* keep the initial slash */
+    }
 
     /* check if it fits in 8.3 so that we don't look for short names if we won't need them */
 
     is_name_8_dot_3 = is_legal_8dot3_name( name, length );
-#ifndef VFAT_IOCTL_READDIR_BOTH
-    is_name_8_dot_3 = is_name_8_dot_3 && length >= 8 && name[4] == '~';
-#endif
+    is_hashed_short = is_name_8_dot_3 && length >= 8 && name[4] == '~';
 
-    if (!is_name_8_dot_3 && !get_dir_case_sensitivity( root_fd, unix_name )) goto not_found;
+    if (fstatat( root_fd, unix_name, &dir_st, 0 ) == 0)
+        have_dir_st = TRUE;
+
+    dir_sens = get_dir_case_sensitivity_cached( root_fd, unix_name, have_dir_st ? &dir_st : NULL, &is_vfat );
+
+    if (!is_hashed_short && (!is_vfat || !is_name_8_dot_3) && !dir_sens)
+    {
+        if (check_reparse && utf8_len > 0 && utf8_len + 1 <= MAX_DIR_ENTRY_LEN)
+        {
+            unix_name[pos - 1] = '/';
+            if (pos == 1) unix_name[1] = saved_char;
+            unix_name[pos + utf8_len] = '?';
+            unix_name[pos + utf8_len + 1] = 0;
+            if (!fstatat( root_fd, unix_name, &st, 0 ))
+            {
+                if (found_st) *found_st = st;
+                if (found_reparse) *found_reparse = TRUE;
+                return STATUS_SUCCESS;
+            }
+        }
+        goto not_found;
+    }
 
     /* now look for it through the directory */
 
 #ifdef VFAT_IOCTL_READDIR_BOTH
-    if (is_name_8_dot_3)
+    if (is_vfat && is_name_8_dot_3)
     {
-        int fd = openat( root_fd, unix_name, O_RDONLY | O_DIRECTORY );
-        if (fd != -1)
+        int vfd = openat( root_fd, unix_name, O_RDONLY | O_DIRECTORY );
+        if (vfd != -1)
         {
             KERNEL_DIRENT kde[2];
 
-            if (ioctl( fd, VFAT_IOCTL_READDIR_BOTH, (long)kde ) != -1)
+            if (ioctl( vfd, VFAT_IOCTL_READDIR_BOTH, (long)kde ) != -1)
             {
                 unix_name[pos - 1] = '/';
                 while (kde[0].d_reclen)
@@ -3069,7 +4189,8 @@ static NTSTATUS find_file_in_dir( int root_fd, char *unix_name, int pos, const W
                         if (ret == length && !wcsnicmp( buffer, name, ret ))
                         {
                             strcpy( unix_name + pos, kde[1].d_name );
-                            close( fd );
+                            close( vfd );
+                            if (found_st) fstatat( root_fd, unix_name, found_st, 0 );
                             return STATUS_SUCCESS;
                         }
                     }
@@ -3079,57 +4200,153 @@ static NTSTATUS find_file_in_dir( int root_fd, char *unix_name, int pos, const W
                     {
                         strcpy( unix_name + pos,
                                 kde[1].d_name[0] ? kde[1].d_name : kde[0].d_name );
-                        close( fd );
+                        close( vfd );
+                        if (found_st) fstatat( root_fd, unix_name, found_st, 0 );
                         return STATUS_SUCCESS;
                     }
-                    if (ioctl( fd, VFAT_IOCTL_READDIR_BOTH, (long)kde ) == -1)
+                    if (ioctl( vfd, VFAT_IOCTL_READDIR_BOTH, (long)kde ) == -1)
                     {
-                        close( fd );
+                        close( vfd );
                         goto not_found;
                     }
                 }
                 /* if that did not work, restore previous state of unix_name */
                 unix_name[pos - 1] = 0;
             }
-            close( fd );
+            close( vfd );
         }
         /* fall through to normal handling */
     }
 #endif /* VFAT_IOCTL_READDIR_BOTH */
 
+    if (length > MAX_DIR_ENTRY_LEN) goto not_found;
+    query_hash = dir_case_hash_fold( name, length, query_folded );
+
+    if (have_dir_st)
+    {
+        BOOLEAN cached_reparse = FALSE;
+        if (dir_case_cache_lookup( &dir_st, query_folded, length, query_hash,
+                                   is_hashed_short, check_reparse,
+                                   best_match, &cached_reparse, &dir_cached ))
+        {
+            unix_name[pos - 1] = '/';
+            strcpy( unix_name + pos, best_match );
+            if (!fstatat( root_fd, unix_name, &st, 0 ))
+            {
+                if (found_st) *found_st = st;
+                if (found_reparse) *found_reparse = cached_reparse;
+                return STATUS_SUCCESS;
+            }
+            /* External unlink/rename within the same timestamp tick: invalidate and rescan */
+            dir_case_cache_invalidate_dev_ino( dir_st.st_dev, dir_st.st_ino );
+            if (pos > 1) unix_name[pos - 1] = 0;
+            else unix_name[1] = 0;
+        }
+        else if (dir_cached && dir_is_mtime_old( &dir_st ))
+        {
+            goto not_found;
+        }
+    }
+
     if ((fd = openat( root_fd, unix_name, O_RDONLY )) == -1) return errno_to_status( errno );
+    if (fstat( fd, &dir_st ) == 0) have_dir_st = TRUE;
+    mtime_was_old = have_dir_st && dir_is_mtime_old( &dir_st );
     if (!(dir = fdopendir( fd )))
     {
         close( fd );
         return errno_to_status( errno );
     }
 
+    memset( &builder, 0, sizeof(builder) );
+    if (!have_dir_st) builder.overflow = TRUE;
+
     unix_name[pos - 1] = '/';
     while ((de = readdir( dir )))
     {
-        ret = ntdll_umbstowcs( de->d_name, strlen(de->d_name), buffer, MAX_DIR_ENTRY_LEN );
-        if (ret == length && !wcsnicmp( buffer, name, ret ))
-        {
-            strcpy( unix_name + pos, de->d_name );
-            closedir( dir );
-            return STATUS_SUCCESS;
-        }
+        size_t dlen = strlen( de->d_name );
+        BOOL is_dot = (de->d_name[0] == '.' && (dlen == 1 || (dlen == 2 && de->d_name[1] == '.')));
 
-        if (!is_name_8_dot_3) continue;
+        if (is_dot) continue;
+        if (dlen > MAX_DIR_ENTRY_LEN) continue;
 
-        if (!is_legal_8dot3_name( buffer, ret ))
+        ret = ntdll_umbstowcs( de->d_name, dlen, buffer, MAX_DIR_ENTRY_LEN );
+        if (ret <= 0) continue;
+
+        if (ret > 1 && buffer[ret - 1] == '?')
         {
-            WCHAR short_nameW[12];
-            ret = hash_short_file_name( buffer, ret, short_nameW );
-            if (ret == length && !wcsnicmp( short_nameW, name, length ))
+            unsigned int rlen = ret - 1;
+            unsigned int rhash = dir_case_hash_fold( buffer, rlen, entry_folded );
+            dir_case_builder_add( &builder, rhash, entry_folded, (unsigned short)rlen,
+                                  DIR_CACHE_KIND_REPARSE, de->d_name, dlen );
+            if (check_reparse && best_kind > DIR_CACHE_KIND_REPARSE &&
+                (int)rlen == length && rhash == query_hash &&
+                !memcmp( entry_folded, query_folded, (size_t)length * sizeof(WCHAR) ))
             {
-                strcpy( unix_name + pos, de->d_name );
-                closedir( dir );
-                return STATUS_SUCCESS;
+                memcpy( best_match, de->d_name, dlen + 1 );
+                best_kind = DIR_CACHE_KIND_REPARSE;
             }
         }
+        else
+        {
+            unsigned int ehash = dir_case_hash_fold( buffer, ret, entry_folded );
+            dir_case_builder_add( &builder, ehash, entry_folded, (unsigned short)ret,
+                                  DIR_CACHE_KIND_LONG, de->d_name, dlen );
+            if (best_kind > DIR_CACHE_KIND_LONG &&
+                ret == length && ehash == query_hash &&
+                !memcmp( entry_folded, query_folded, (size_t)length * sizeof(WCHAR) ))
+            {
+                memcpy( best_match, de->d_name, dlen + 1 );
+                best_kind = DIR_CACHE_KIND_LONG;
+            }
+
+            if (!is_legal_8dot3_name( buffer, ret ))
+            {
+                WCHAR short_nameW[12];
+                WCHAR short_folded[12];
+                int slen = hash_short_file_name( buffer, ret, short_nameW );
+                unsigned int shash = dir_case_hash_fold( short_nameW, slen, short_folded );
+                dir_case_builder_add( &builder, shash, short_folded, (unsigned short)slen,
+                                      DIR_CACHE_KIND_SHORT, de->d_name, dlen );
+                if (is_hashed_short && best_kind > DIR_CACHE_KIND_SHORT &&
+                    slen == length && shash == query_hash &&
+                    !memcmp( short_folded, query_folded, (size_t)length * sizeof(WCHAR) ))
+                {
+                    memcpy( best_match, de->d_name, dlen + 1 );
+                    best_kind = DIR_CACHE_KIND_SHORT;
+                }
+            }
+        }
+
+        if (builder.overflow && best_kind == DIR_CACHE_KIND_LONG)
+            break;
+    }
+
+    if (!builder.overflow && have_dir_st && fstat( dirfd( dir ), &dir_st_after ) == 0)
+    {
+        time_t m1s, c1s, m2s, c2s;
+        long m1n, c1n, m2n, c2n;
+        stat_get_mtim( &dir_st, &m1s, &m1n );
+        stat_get_ctim( &dir_st, &c1s, &c1n );
+        stat_get_mtim( &dir_st_after, &m2s, &m2n );
+        stat_get_ctim( &dir_st_after, &c2s, &c2n );
+        if (m1s == m2s && m1n == m2n && c1s == c2s && c1n == c2n)
+            dir_case_cache_commit( &dir_st, &builder, mtime_was_old );
+        else
+            dir_case_builder_free( &builder );
+    }
+    else
+    {
+        dir_case_builder_free( &builder );
     }
     closedir( dir );
+
+    if (best_kind != DIR_CACHE_KIND_NONE)
+    {
+        strcpy( unix_name + pos, best_match );
+        if (found_reparse) *found_reparse = (best_kind == DIR_CACHE_KIND_REPARSE);
+        if (found_st) fstatat( root_fd, unix_name, found_st, 0 );
+        return STATUS_SUCCESS;
+    }
 
 not_found:
     unix_name[pos - 1] = 0;
@@ -3630,22 +4847,126 @@ static NTSTATUS resolve_reparse_point( int fd, int root_fd, OBJECT_ATTRIBUTES *a
 
 static BOOL dir_needs_win_names( int root_fd, const char *unix_name, int pos )
 {
+    struct stat st;
+
     if (root_fd != AT_FDCWD)
     {
         if (pos > 1)
         {
-            int fd = openat( root_fd, unix_name, O_RDONLY | O_DIRECTORY | O_NONBLOCK );
-            if (fd != -1)
-            {
-                BOOL ret = wine_needs_win_names_fd( fd );
-                close( fd );
-                return ret;
-            }
+            if (fstatat( root_fd, unix_name, &st, 0 ) == 0)
+                return wine_needs_win_names_dev( st.st_dev );
         }
         return wine_needs_win_names_fd( root_fd );
     }
     if (pos > 0) return wine_needs_win_names_path( unix_name );
     return wine_needs_win_names_path( "/" );
+}
+
+
+static int cached_resolve_dosdev_path( const char *dosdevices_dir, const char *dev,
+                                       char *resolved, size_t resolved_size, int *is_win_dosdev_ret )
+{
+    struct stat dos_st;
+    time_t msec, csec;
+    long mnsec, cnsec;
+    int drive_idx = -1;
+    int res_len;
+    BOOL mtime_was_old;
+
+    if (dev[0] >= 'a' && dev[0] <= 'z' && dev[1] == ':' && !dev[2])
+        drive_idx = dev[0] - 'a';
+
+    if (stat( dosdevices_dir, &dos_st ) != 0)
+    {
+        if (is_win_dosdev_ret) *is_win_dosdev_ret = wine_needs_win_names_path( dosdevices_dir );
+        return wine_resolve_dosdev_path( dosdevices_dir, dev, resolved, resolved_size );
+    }
+
+    stat_get_mtim( &dos_st, &msec, &mnsec );
+    stat_get_ctim( &dos_st, &csec, &cnsec );
+    mtime_was_old = dir_is_mtime_old( &dos_st );
+
+    fs_caches_ensure_fork_safe();
+    mutex_lock( &dosdev_cache_mutex );
+
+    if (!dosdev_cache_valid ||
+        dos_st.st_dev != dosdev_cache_dev || dos_st.st_ino != dosdev_cache_ino ||
+        msec != dosdev_cache_msec || mnsec != dosdev_cache_mnsec ||
+        csec != dosdev_cache_csec || cnsec != dosdev_cache_cnsec)
+    {
+        memset( dosdev_drive_cache, 0, sizeof(dosdev_drive_cache) );
+        dosdev_cache_dev = dos_st.st_dev;
+        dosdev_cache_ino = dos_st.st_ino;
+        dosdev_cache_msec = msec;
+        dosdev_cache_mnsec = mnsec;
+        dosdev_cache_csec = csec;
+        dosdev_cache_cnsec = cnsec;
+        dosdev_cache_win_names = wine_needs_win_names_dev( dos_st.st_dev );
+        dosdev_cache_valid = TRUE;
+    }
+
+    if (is_win_dosdev_ret) *is_win_dosdev_ret = dosdev_cache_win_names;
+
+    if (drive_idx >= 0)
+    {
+        int cached_len = dosdev_drive_cache[drive_idx].len;
+        if (cached_len > 0)
+        {
+            if ((size_t)cached_len < resolved_size)
+            {
+                memcpy( resolved, dosdev_drive_cache[drive_idx].resolved, cached_len + 1 );
+                mutex_unlock( &dosdev_cache_mutex );
+                return cached_len;
+            }
+            mutex_unlock( &dosdev_cache_mutex );
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        if (cached_len < 0 && dosdev_drive_cache[drive_idx].can_negative && mtime_was_old)
+        {
+            mutex_unlock( &dosdev_cache_mutex );
+            errno = ENOENT;
+            return -1;
+        }
+    }
+    mutex_unlock( &dosdev_cache_mutex );
+
+    res_len = wine_resolve_dosdev_path( dosdevices_dir, dev, resolved, resolved_size );
+
+    if (drive_idx >= 0)
+    {
+        mutex_lock( &dosdev_cache_mutex );
+        if (dosdev_cache_valid &&
+            dos_st.st_dev == dosdev_cache_dev && dos_st.st_ino == dosdev_cache_ino &&
+            msec == dosdev_cache_msec && mnsec == dosdev_cache_mnsec &&
+            csec == dosdev_cache_csec && cnsec == dosdev_cache_cnsec)
+        {
+            if (res_len > 0 && (size_t)res_len < sizeof(dosdev_drive_cache[drive_idx].resolved))
+            {
+                memcpy( dosdev_drive_cache[drive_idx].resolved, resolved, res_len + 1 );
+                dosdev_drive_cache[drive_idx].len = res_len;
+                dosdev_drive_cache[drive_idx].can_negative = FALSE;
+            }
+            else if (res_len < 0 && mtime_was_old)
+            {
+                dosdev_drive_cache[drive_idx].len = -1;
+                dosdev_drive_cache[drive_idx].can_negative = TRUE;
+            }
+        }
+        mutex_unlock( &dosdev_cache_mutex );
+    }
+    return res_len;
+}
+
+
+static void dosdev_drive_cache_invalidate( int drive_idx )
+{
+    if (drive_idx < 0 || drive_idx >= MAX_DOS_DRIVES) return;
+    fs_caches_ensure_fork_safe();
+    mutex_lock( &dosdev_cache_mutex );
+    dosdev_drive_cache[drive_idx].len = 0;
+    dosdev_drive_cache[drive_idx].can_negative = FALSE;
+    mutex_unlock( &dosdev_cache_mutex );
 }
 
 
@@ -3667,6 +4988,8 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
     char *unix_name = *buffer;
     const WCHAR *ptr, *end;
     BOOL win_names;
+    BOOL have_cur_dev = FALSE;
+    dev_t cur_dev = 0;
 
     /* strip default data stream suffix ::$DATA on final component */
 
@@ -3698,7 +5021,27 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
     }
 
     if (pos > 0) unix_name[pos] = 0;
-    win_names = dir_needs_win_names( root_fd, unix_name, pos );
+    if (root_fd != AT_FDCWD && pos == 0)
+    {
+        if (fstat( root_fd, &st ) == 0)
+        {
+            cur_dev = st.st_dev;
+            have_cur_dev = TRUE;
+            win_names = wine_needs_win_names_dev( cur_dev );
+        }
+        else win_names = wine_needs_win_names_fd( root_fd );
+    }
+    else
+    {
+        const char *start_dir = (pos > 0) ? unix_name : "/";
+        if (fstatat( root_fd, start_dir, &st, 0 ) == 0)
+        {
+            cur_dev = st.st_dev;
+            have_cur_dev = TRUE;
+            win_names = wine_needs_win_names_dev( cur_dev );
+        }
+        else win_names = dir_needs_win_names( root_fd, unix_name, pos );
+    }
 
     /* check syntax of individual components */
 
@@ -3758,9 +5101,9 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
     while (name_len)
     {
         const WCHAR *end, *next;
-        WCHAR *reparse_name;
         BOOL comp_win_names;
-        BOOLEAN check_case;
+        BOOLEAN check_case, found_reparse = FALSE;
+        struct stat comp_st;
 
         end = name;
         while (end < name + name_len && *end != '\\') end++;
@@ -3768,7 +5111,7 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
         if (next < name + name_len) next++;
         name_len -= next - name;
 
-        comp_win_names = win_names || dir_needs_win_names( root_fd, unix_name, pos );
+        comp_win_names = win_names;
         if (comp_win_names && !wine_is_valid_ntfs_component_u16( name, end - name ))
             return STATUS_OBJECT_NAME_INVALID;
 
@@ -3783,34 +5126,31 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
         }
 
         check_case = is_unix && !(comp_win_names && disposition != FILE_OPEN && disposition != FILE_OVERWRITE);
-        status = find_file_in_dir( root_fd, unix_name, pos, name, end - name, check_case );
+        comp_st.st_dev = 0;
+        status = find_file_in_dir( root_fd, unix_name, pos, name, end - name,
+                                   check_case, !comp_win_names, &found_reparse,
+                                   (!comp_win_names && name_len) ? &comp_st : NULL );
 
         /* try to resolve it as a reparse point */
-        if (!comp_win_names && status == STATUS_OBJECT_NAME_NOT_FOUND &&
-            (reparse_name = malloc( (end - name + 1) * sizeof(WCHAR) )))
+        if (status == STATUS_SUCCESS && found_reparse)
         {
-            int reparse_fd;
-
-            memcpy( reparse_name, name, (end - name) * sizeof(WCHAR) );
-            reparse_name[end - name] = '?';
-
             if (!name_len && open_reparse)
             {
-                status = find_file_in_dir( root_fd, unix_name, pos, reparse_name, end - name + 1, is_unix );
+                /* keep matched reparse point entry */
             }
             else
             {
-                if (!find_file_in_dir( root_fd, unix_name, pos, reparse_name, end - name + 1, is_unix )
-                    && (reparse_fd = openat( root_fd, unix_name, O_RDONLY )) >= 0)
+                int reparse_fd = openat( root_fd, unix_name, O_RDONLY );
+                if (reparse_fd >= 0)
                 {
                     status = resolve_reparse_point( reparse_fd, root_fd, attr, nt_name, nt_pos, next - name, buffer,
                                                     unix_len, pos, disposition, open_reparse, is_unix, reparse_count );
                     close( reparse_fd );
-                    free( reparse_name );
                     return status;
                 }
+                unix_name[pos] = 0;
+                status = STATUS_OBJECT_NAME_NOT_FOUND;
             }
-            free( reparse_name );
         }
 
         /* if this is the last element, not finding it is not necessarily fatal */
@@ -3842,6 +5182,13 @@ static NTSTATUS lookup_unix_name( int root_fd, OBJECT_ATTRIBUTES *attr, UNICODE_
 
         if (status != STATUS_SUCCESS) break;
 
+        if (!win_names && name_len && comp_st.st_dev && (!have_cur_dev || comp_st.st_dev != cur_dev))
+        {
+            cur_dev = comp_st.st_dev;
+            have_cur_dev = TRUE;
+            win_names = wine_needs_win_names_dev( cur_dev );
+        }
+
         pos += strlen( unix_name + pos );
         nt_pos += next - name;
         name = next;
@@ -3871,6 +5218,7 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
     WCHAR prefix[MAX_DIR_ENTRY_LEN + 1];
     BOOLEAN is_unix = FALSE;
     int is_win_dosdev;
+    int drive_idx = -1;
 
     name     = attr->ObjectName->Buffer;
     name_len = attr->ObjectName->Length / sizeof(WCHAR);
@@ -3981,9 +5329,11 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
         return STATUS_OBJECT_PATH_NOT_FOUND;
     }
 
+    if (prefix_len == 2 && prefix[1] == ':' && prefix[0] >= 'a' && prefix[0] <= 'z')
+        drive_idx = prefix[0] - 'a';
+
     unix_name[dev_start - 1] = 0;
-    res_len = wine_resolve_dosdev_path( unix_name, unix_name + dev_start, resolved, sizeof(resolved) );
-    is_win_dosdev = wine_needs_win_names_path( unix_name );
+    res_len = cached_resolve_dosdev_path( unix_name, unix_name + dev_start, resolved, sizeof(resolved), &is_win_dosdev );
     unix_name[dev_start - 1] = '/';
 
     if (res_len > 0)
@@ -4036,6 +5386,11 @@ static NTSTATUS nt_to_unix_file_name_no_root( OBJECT_ATTRIBUTES *attr, UNICODE_S
 
     status = lookup_unix_name( AT_FDCWD, attr, nt_name, nt_pos, &unix_name, unix_len,
                                pos, disposition, open_reparse, is_unix, reparse_count );
+    if (status == STATUS_OBJECT_PATH_NOT_FOUND && drive_idx >= 0 && res_len > 0 &&
+        !(res_len == 1 && resolved[0] == '/') && stat( resolved, &st ) != 0 && errno == ENOENT)
+    {
+        dosdev_drive_cache_invalidate( drive_idx );
+    }
     if (status == STATUS_SUCCESS || status == STATUS_NO_SUCH_FILE)
     {
         *unix_name_ret = unix_name;
@@ -5236,36 +6591,61 @@ NTSTATUS WINAPI NtCreateFile( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBU
     if ((options & FILE_NO_INTERMEDIATE_BUFFERING) && (access & FILE_APPEND_DATA))
         return STATUS_INVALID_PARAMETER;
 
-    if (!handle || !virtual_check_buffer_for_write( handle, sizeof(*handle) ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!probe_iosb_for_write( io ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!attr || !virtual_check_buffer_for_read( attr, sizeof(*attr) ))
-        return STATUS_ACCESS_VIOLATION;
-    if (attr->Length != sizeof(*attr))
-        return STATUS_INVALID_PARAMETER;
-    if (!attr->ObjectName)
-        return STATUS_OBJECT_NAME_INVALID;
-    if (!virtual_check_buffer_for_read( attr->ObjectName, sizeof(*attr->ObjectName) ))
-        return STATUS_ACCESS_VIOLATION;
-    if (attr->ObjectName->Length & 1)
-        return STATUS_OBJECT_NAME_INVALID;
-    if (attr->ObjectName->Length &&
-        !virtual_check_buffer_for_read( attr->ObjectName->Buffer, attr->ObjectName->Length ))
-        return STATUS_ACCESS_VIOLATION;
-    if (alloc_size)
     {
-        if ((ULONG_PTR)alloc_size & 3) return STATUS_DATATYPE_MISALIGNMENT;
-        if (!virtual_check_buffer_for_read( alloc_size, sizeof(*alloc_size) ))
-            return STATUS_ACCESS_VIOLATION;
-        if (alloc_size->QuadPart < 0) return STATUS_INVALID_PARAMETER;
-        FIXME( "alloc_size not supported\n" );
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!handle || !io || !attr) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_write_unchecked( handle, sizeof(*handle) );
+            probe_write_unchecked( io, sizeof(*io) );
+            probe_read_unchecked( attr, sizeof(*attr) );
+            if (attr->Length != sizeof(*attr))
+                probe_status = STATUS_INVALID_PARAMETER;
+            else if (!attr->ObjectName)
+                probe_status = STATUS_OBJECT_NAME_INVALID;
+            else
+            {
+                probe_read_unchecked( attr->ObjectName, sizeof(*attr->ObjectName) );
+                if (attr->ObjectName->Length & 1)
+                    probe_status = STATUS_OBJECT_NAME_INVALID;
+                else if (attr->ObjectName->Length)
+                {
+                    if (!attr->ObjectName->Buffer)
+                        probe_status = STATUS_ACCESS_VIOLATION;
+                    else
+                        probe_read_unchecked( attr->ObjectName->Buffer, attr->ObjectName->Length );
+                }
+            }
+            if (!probe_status && alloc_size)
+            {
+                if ((ULONG_PTR)alloc_size & 3)
+                    probe_status = STATUS_DATATYPE_MISALIGNMENT;
+                else
+                {
+                    probe_read_unchecked( alloc_size, sizeof(*alloc_size) );
+                    if (alloc_size->QuadPart < 0)
+                        probe_status = STATUS_INVALID_PARAMETER;
+                }
+            }
+            if (!probe_status && ea_length)
+            {
+                if (!ea_buffer)
+                    probe_status = STATUS_ACCESS_VIOLATION;
+                else
+                    probe_read_unchecked( ea_buffer, ea_length );
+            }
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
     }
+    if (alloc_size) FIXME( "alloc_size not supported\n" );
     if (ea_length)
     {
         ULONG ea_err = 0;
-        if (!ea_buffer || !virtual_check_buffer_for_read( ea_buffer, ea_length ))
-            return STATUS_ACCESS_VIOLATION;
         if (validate_ea_buffer( ea_buffer, ea_length, &ea_err ))
         {
             io->Status = STATUS_EA_LIST_INCONSISTENT;
@@ -5347,38 +6727,50 @@ NTSTATUS WINAPI NtCreateFile( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBU
             break;
         }
 
+        if (io->Information == FILE_CREATED)
+            dir_case_cache_invalidate_parent_path( new_attr.RootDirectory, unix_name );
+
         if (io->Information == FILE_CREATED ||
             io->Information == FILE_OVERWRITTEN ||
             io->Information == FILE_SUPERSEDED)
         {
-            int fd, needs_close;
+            ULONG eff_attr = attributes & ~FILE_ATTRIBUTE_NORMAL;
+            BOOL need_post_create = (io->Information == FILE_OVERWRITTEN ||
+                                     io->Information == FILE_SUPERSEDED ||
+                                     name_hidden ||
+                                     (eff_attr & (XATTR_ATTRIBS_MASK & ~FILE_ATTRIBUTE_ARCHIVE)) ||
+                                     ((options & FILE_DIRECTORY_FILE) && (eff_attr & FILE_ATTRIBUTE_ARCHIVE)));
 
-            if (!server_get_unix_fd( *handle, 0, &fd, &needs_close, NULL, NULL ))
+            if (need_post_create)
             {
-                struct stat created_st;
-                if (!fstat( fd, &created_st ))
+                int fd, needs_close;
+
+                if (!server_get_unix_fd( *handle, 0, &fd, &needs_close, NULL, NULL ))
                 {
-                    ULONG eff_attr = attributes & ~FILE_ATTRIBUTE_NORMAL;
-                    if (!S_ISDIR(created_st.st_mode))
+                    struct stat created_st;
+                    if (!fstat( fd, &created_st ))
                     {
-                        eff_attr |= FILE_ATTRIBUTE_ARCHIVE;
-                        if (io->Information == FILE_OVERWRITTEN || io->Information == FILE_SUPERSEDED)
-                            fd_set_file_info( fd, eff_attr, TRUE );
-                        else if ((eff_attr & (XATTR_ATTRIBS_MASK & ~FILE_ATTRIBUTE_ARCHIVE)) || name_hidden)
+                        if (!S_ISDIR(created_st.st_mode))
                         {
-                            if (fd_set_dos_attrib( fd, eff_attr, TRUE ) == -1 && errno != ENOTSUP)
+                            eff_attr |= FILE_ATTRIBUTE_ARCHIVE;
+                            if (io->Information == FILE_OVERWRITTEN || io->Information == FILE_SUPERSEDED)
+                                fd_set_file_info( fd, eff_attr, TRUE );
+                            else if ((eff_attr & (XATTR_ATTRIBS_MASK & ~FILE_ATTRIBUTE_ARCHIVE)) || name_hidden)
+                            {
+                                if (fd_set_dos_attrib_dev( fd, created_st.st_dev, eff_attr, TRUE ) == -1 && errno != ENOTSUP)
+                                    WARN( "Failed to set extended attribute " SAMBA_XATTR_DOS_ATTRIB ". errno %d (%s)",
+                                          errno, strerror( errno ) );
+                            }
+                        }
+                        else if ((eff_attr & XATTR_ATTRIBS_MASK) || name_hidden)
+                        {
+                            if (fd_set_dos_attrib_dev( fd, created_st.st_dev, eff_attr, TRUE ) == -1 && errno != ENOTSUP)
                                 WARN( "Failed to set extended attribute " SAMBA_XATTR_DOS_ATTRIB ". errno %d (%s)",
                                       errno, strerror( errno ) );
                         }
                     }
-                    else if ((eff_attr & XATTR_ATTRIBS_MASK) || name_hidden)
-                    {
-                        if (fd_set_dos_attrib( fd, eff_attr, TRUE ) == -1 && errno != ENOTSUP)
-                            WARN( "Failed to set extended attribute " SAMBA_XATTR_DOS_ATTRIB ". errno %d (%s)",
-                                  errno, strerror( errno ) );
-                    }
+                    if (needs_close) close( fd );
                 }
-                if (needs_close) close( fd );
             }
         }
         io->Status = STATUS_SUCCESS;
@@ -5553,11 +6945,28 @@ NTSTATUS WINAPI NtDeleteFile( OBJECT_ATTRIBUTES *attr )
         if (!(status = open_unix_file( &handle, unix_name, GENERIC_READ | GENERIC_WRITE | DELETE, &new_attr,
                                        0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN,
                                        FILE_DELETE_ON_CLOSE, NULL, 0 )))
+        {
             NtClose( handle );
+            dir_case_cache_invalidate_parent_path( new_attr.RootDirectory, unix_name );
+        }
     }
     free( unix_name );
     free( nt_name.Buffer );
     return status;
+}
+
+
+static inline BOOL server_has_active_file_locks(void)
+{
+    const session_shm_t *shm = __atomic_load_n( &server_session_shm, __ATOMIC_ACQUIRE );
+    return !shm || __atomic_load_n( &shm->active_file_locks, __ATOMIC_ACQUIRE ) != 0;
+}
+
+
+static inline BOOL server_has_active_delete_pending(void)
+{
+    const session_shm_t *shm = __atomic_load_n( &server_session_shm, __ATOMIC_ACQUIRE );
+    return !shm || __atomic_load_n( &shm->active_delete_pending, __ATOMIC_ACQUIRE ) != 0;
 }
 
 
@@ -5573,14 +6982,29 @@ NTSTATUS WINAPI NtQueryFullAttributesFile( const OBJECT_ATTRIBUTES *attr,
     OBJECT_ATTRIBUTES new_attr;
     HANDLE file = 0;
 
-    if (!attr || !virtual_check_buffer_for_read( attr, sizeof(*attr) ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!info || !virtual_check_buffer_for_write( info, sizeof(*info) ))
-        return STATUS_ACCESS_VIOLATION;
-    if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
-    if (attr->Length != sizeof(*attr)) return STATUS_INVALID_PARAMETER;
-    if (!attr->ObjectName || !virtual_check_buffer_for_read( attr->ObjectName, sizeof(*attr->ObjectName) ))
-        return attr->ObjectName ? STATUS_ACCESS_VIOLATION : STATUS_OBJECT_NAME_INVALID;
+    {
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!attr || !info) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_read_unchecked( attr, sizeof(*attr) );
+            probe_write_unchecked( info, sizeof(*info) );
+            if ((ULONG_PTR)info & 3)
+                probe_status = STATUS_DATATYPE_MISALIGNMENT;
+            else if (attr->Length != sizeof(*attr))
+                probe_status = STATUS_INVALID_PARAMETER;
+            else if (!attr->ObjectName)
+                probe_status = STATUS_OBJECT_NAME_INVALID;
+            else
+                probe_read_unchecked( attr->ObjectName, sizeof(*attr->ObjectName) );
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
+    }
 
     new_attr = *attr;
     status = get_nt_and_unix_names( &new_attr, &nt_name, &unix_name, FILE_OPEN, TRUE );
@@ -5592,29 +7016,7 @@ NTSTATUS WINAPI NtQueryFullAttributesFile( const OBJECT_ATTRIBUTES *attr,
     }
     else if (!status)
     {
-        status = open_unix_file( &file, unix_name, FILE_READ_ATTRIBUTES, &new_attr, 0,
-                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                 FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT,
-                                 NULL, 0 );
-        if (!status)
-        {
-            int fd, needs_close;
-            unsigned int options;
-            if (!(status = server_get_unix_fd( file, 0, &fd, &needs_close, NULL, &options )))
-            {
-                ULONG attributes;
-                struct stat st;
-                if (fd_get_file_info( file, fd, options, &st, &attributes, NULL ) == -1)
-                    status = errno_to_status( errno );
-                else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
-                    status = STATUS_INVALID_INFO_CLASS;
-                else
-                    fill_file_info( &st, attributes, info, FileNetworkOpenInformation );
-                if (needs_close) close( fd );
-            }
-            NtClose( file );
-        }
-        else if (status == STATUS_ACCESS_DENIED && !new_attr.RootDirectory)
+        if (!new_attr.RootDirectory && !server_has_active_delete_pending())
         {
             ULONG attributes;
             struct stat st;
@@ -5623,9 +7025,45 @@ NTSTATUS WINAPI NtQueryFullAttributesFile( const OBJECT_ATTRIBUTES *attr,
             else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
                 status = STATUS_INVALID_INFO_CLASS;
             else
-            {
                 fill_file_info( &st, attributes, info, FileNetworkOpenInformation );
-                status = STATUS_SUCCESS;
+        }
+        else
+        {
+            status = open_unix_file( &file, unix_name, FILE_READ_ATTRIBUTES, &new_attr, 0,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                     FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT,
+                                     NULL, 0 );
+            if (!status)
+            {
+                int fd, needs_close;
+                unsigned int options;
+                if (!(status = server_get_unix_fd( file, 0, &fd, &needs_close, NULL, &options )))
+                {
+                    ULONG attributes;
+                    struct stat st;
+                    if (fd_get_file_info( file, fd, options, &st, &attributes, NULL ) == -1)
+                        status = errno_to_status( errno );
+                    else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+                        status = STATUS_INVALID_INFO_CLASS;
+                    else
+                        fill_file_info( &st, attributes, info, FileNetworkOpenInformation );
+                    if (needs_close) close( fd );
+                }
+                NtClose( file );
+            }
+            else if (status == STATUS_ACCESS_DENIED && !new_attr.RootDirectory)
+            {
+                ULONG attributes;
+                struct stat st;
+                if (get_file_info( unix_name, &st, &attributes, NULL ) == -1)
+                    status = errno_to_status( errno );
+                else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+                    status = STATUS_INVALID_INFO_CLASS;
+                else
+                {
+                    fill_file_info( &st, attributes, info, FileNetworkOpenInformation );
+                    status = STATUS_SUCCESS;
+                }
             }
         }
     }
@@ -5647,41 +7085,34 @@ NTSTATUS WINAPI NtQueryAttributesFile( const OBJECT_ATTRIBUTES *attr, FILE_BASIC
     OBJECT_ATTRIBUTES new_attr;
     HANDLE file = 0;
 
-    if (!attr || !virtual_check_buffer_for_read( attr, sizeof(*attr) ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!info || !virtual_check_buffer_for_write( info, sizeof(*info) ))
-        return STATUS_ACCESS_VIOLATION;
-    if ((ULONG_PTR)info & 3) return STATUS_DATATYPE_MISALIGNMENT;
-    if (attr->Length != sizeof(*attr)) return STATUS_INVALID_PARAMETER;
-    if (!attr->ObjectName || !virtual_check_buffer_for_read( attr->ObjectName, sizeof(*attr->ObjectName) ))
-        return attr->ObjectName ? STATUS_ACCESS_VIOLATION : STATUS_OBJECT_NAME_INVALID;
+    {
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!attr || !info) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_read_unchecked( attr, sizeof(*attr) );
+            probe_write_unchecked( info, sizeof(*info) );
+            if ((ULONG_PTR)info & 3)
+                probe_status = STATUS_DATATYPE_MISALIGNMENT;
+            else if (attr->Length != sizeof(*attr))
+                probe_status = STATUS_INVALID_PARAMETER;
+            else if (!attr->ObjectName)
+                probe_status = STATUS_OBJECT_NAME_INVALID;
+            else
+                probe_read_unchecked( attr->ObjectName, sizeof(*attr->ObjectName) );
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
+    }
 
     new_attr = *attr;
     if (!(status = get_nt_and_unix_names( &new_attr, &nt_name, &unix_name, FILE_OPEN, TRUE )))
     {
-        status = open_unix_file( &file, unix_name, FILE_READ_ATTRIBUTES, &new_attr, 0,
-                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                 FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT,
-                                 NULL, 0 );
-        if (!status)
-        {
-            int fd, needs_close;
-            unsigned int options;
-            if (!(status = server_get_unix_fd( file, 0, &fd, &needs_close, NULL, &options )))
-            {
-                ULONG attributes;
-                struct stat st;
-                if (fd_get_file_info( file, fd, options, &st, &attributes, NULL ) == -1)
-                    status = errno_to_status( errno );
-                else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
-                    status = STATUS_INVALID_INFO_CLASS;
-                else
-                    status = fill_file_info( &st, attributes, info, FileBasicInformation );
-                if (needs_close) close( fd );
-            }
-            NtClose( file );
-        }
-        else if (status == STATUS_ACCESS_DENIED && !new_attr.RootDirectory)
+        if (!new_attr.RootDirectory && !server_has_active_delete_pending())
         {
             ULONG attributes;
             struct stat st;
@@ -5691,6 +7122,42 @@ NTSTATUS WINAPI NtQueryAttributesFile( const OBJECT_ATTRIBUTES *attr, FILE_BASIC
                 status = STATUS_INVALID_INFO_CLASS;
             else
                 status = fill_file_info( &st, attributes, info, FileBasicInformation );
+        }
+        else
+        {
+            status = open_unix_file( &file, unix_name, FILE_READ_ATTRIBUTES, &new_attr, 0,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                     FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT,
+                                     NULL, 0 );
+            if (!status)
+            {
+                int fd, needs_close;
+                unsigned int options;
+                if (!(status = server_get_unix_fd( file, 0, &fd, &needs_close, NULL, &options )))
+                {
+                    ULONG attributes;
+                    struct stat st;
+                    if (fd_get_file_info( file, fd, options, &st, &attributes, NULL ) == -1)
+                        status = errno_to_status( errno );
+                    else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+                        status = STATUS_INVALID_INFO_CLASS;
+                    else
+                        status = fill_file_info( &st, attributes, info, FileBasicInformation );
+                    if (needs_close) close( fd );
+                }
+                NtClose( file );
+            }
+            else if (status == STATUS_ACCESS_DENIED && !new_attr.RootDirectory)
+            {
+                ULONG attributes;
+                struct stat st;
+                if (get_file_info( unix_name, &st, &attributes, NULL ) == -1)
+                    status = errno_to_status( errno );
+                else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
+                    status = STATUS_INVALID_INFO_CLASS;
+                else
+                    status = fill_file_info( &st, attributes, info, FileBasicInformation );
+            }
         }
     }
     else WARN( "%s not found (%x)\n", debugstr_us(attr->ObjectName), status );
@@ -5776,9 +7243,7 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         return STATUS_INFO_LENGTH_MISMATCH;
 
     /* Step 3: Probe IoStatusBlock & output buffer (IoStatusBlock untouched) */
-    if (!probe_iosb_for_write( io ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!ptr || !virtual_check_buffer_for_write( ptr, len ))
+    if (!ptr || !probe_iosb_and_buf_write( io, ptr, len ))
         return STATUS_ACCESS_VIOLATION;
 
     /* Step 4: Handle & access validation (IoStatusBlock untouched) */
@@ -5833,12 +7298,20 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         {
             FILE_STANDARD_INFORMATION *info = ptr;
 
-            if (fd_get_file_info( handle, fd, options, &st, &attr, NULL ) == -1)
+            if (fstat( fd, &st ) == -1)
                 status = errno_to_status( errno );
             else
             {
+                attr = 0;
+                if (!S_ISDIR(st.st_mode) && !st.st_size && st.st_blocks &&
+                    !wine_is_ntfs_dev( st.st_dev ) && xattr_has_any_fd( fd ) &&
+                    xattr_fget_dev( fd, st.st_dev, XATTR_REPARSE, NULL, 0 ) >= (int)sizeof(ULONG))
+                    attr = FILE_ATTRIBUTE_REPARSE_POINT;
                 fill_file_info( &st, attr, info, class );
-                server_get_fd_info( handle, NULL, NULL, &delete_pending );
+                if (server_has_active_delete_pending())
+                    server_get_fd_info( handle, NULL, NULL, &delete_pending );
+                else
+                    delete_pending = FALSE;
                 info->DeletePending = delete_pending;
             }
         }
@@ -5852,10 +7325,10 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         }
         break;
     case FileInternalInformation:
-        if (fd_get_file_info( handle, fd, options, &st, &attr, NULL ) == -1)
+        if (fstat( fd, &st ) == -1)
             status = errno_to_status( errno );
         else
-            fill_file_info( &st, attr, ptr, class );
+            fill_file_info( &st, 0, ptr, class );
         break;
     case FileEaInformation:
         {
@@ -5913,7 +7386,7 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
             fill_file_info( &st, attr, ptr, FileNetworkOpenInformation );
         break;
     case FileIdInformation:
-        if (fd_get_file_info( handle, fd, options, &st, &attr, NULL ) == -1)
+        if (fstat( fd, &st ) == -1)
             status = errno_to_status( errno );
         else
         {
@@ -5950,7 +7423,6 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
 
             fill_file_info( &st, attr, &basic, FileBasicInformation );
             fill_file_info( &st, attr, &std, FileStandardInformation );
-            server_get_fd_info( handle, &granted_access, NULL, NULL );
 
             info->FileId.QuadPart = st.st_ino;
             info->CreationTime   = basic.CreationTime;
@@ -6001,7 +7473,7 @@ NTSTATUS WINAPI NtQueryInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         }
         break;
     case FileCaseSensitiveInformation:
-        if (fd_get_file_info( handle, fd, options, &st, &attr, NULL ) == -1)
+        if (fstat( fd, &st ) == -1)
             status = errno_to_status( errno );
         else if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
             status = STATUS_INVALID_INFO_CLASS;
@@ -6346,9 +7818,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         return STATUS_INFO_LENGTH_MISMATCH;
 
     /* Step 3: Probe IoStatusBlock & input buffer (IoStatusBlock untouched) */
-    if (!probe_iosb_for_write( io ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!ptr || !virtual_check_buffer_for_read( ptr, len ))
+    if (!ptr || !probe_iosb_and_buf_read( io, ptr, len ))
         return STATUS_ACCESS_VIOLATION;
 
     /* Step 4: Handle & access validation (IoStatusBlock untouched) */
@@ -6388,6 +7858,10 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         SERVER_END_REQ;
         if (status == STATUS_SUCCESS)
         {
+            server_update_cached_fd_options( handle,
+                FILE_WRITE_THROUGH | FILE_SEQUENTIAL_ONLY |
+                FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT,
+                info->Mode );
             io->Status = STATUS_SUCCESS;
             io->Information = 0;
         }
@@ -6423,9 +7897,6 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
         {
             const FILE_BASIC_INFORMATION *info = ptr;
             LARGE_INTEGER mtime, atime;
-            char *unix_name;
-
-            if (server_get_unix_name( handle, &unix_name )) unix_name = NULL;
 
             mtime.QuadPart = info->LastWriteTime.QuadPart == -1 ? 0 : info->LastWriteTime.QuadPart;
             atime.QuadPart = info->LastAccessTime.QuadPart == -1 ? 0 : info->LastAccessTime.QuadPart;
@@ -6434,10 +7905,7 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                 status = set_file_times( fd, &mtime, &atime );
 
             if (status == STATUS_SUCCESS && info->FileAttributes)
-                status = fd_set_file_info( fd, info->FileAttributes,
-                                           unix_name && is_hidden_file( unix_name ));
-
-            free( unix_name );
+                status = fd_set_file_info( fd, info->FileAttributes, TRUE );
         }
         break;
 
@@ -6788,6 +8256,8 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                 free( tmp_target );
                 free( case_target );
             }
+            if (status == STATUS_SUCCESS)
+                dir_case_cache_invalidate_parent_path( attr.RootDirectory, unix_name );
             free( unix_name );
             free( nt_name.Buffer );
         }
@@ -6856,6 +8326,8 @@ NTSTATUS WINAPI NtSetInformationFile( HANDLE handle, IO_STATUS_BLOCK *io,
                     status  = wine_server_call( req );
                 }
                 SERVER_END_REQ;
+                if (status == STATUS_SUCCESS)
+                    dir_case_cache_invalidate_parent_path( attr.RootDirectory, unix_name );
             }
             free( unix_name );
             free( nt_name.Buffer );
@@ -7645,7 +9117,7 @@ static NTSTATUS check_file_lock_range( HANDLE handle, int unix_fd, ULONGLONG off
 {
     unsigned int status;
 
-    if (!length) return STATUS_SUCCESS;
+    if (!length || !server_has_active_file_locks()) return STATUS_SUCCESS;
 
     if (!key && !__atomic_load_n( &process_locks_used, __ATOMIC_RELAXED ))
     {
@@ -7691,16 +9163,29 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
     TRACE( "(%p,%p,%p,%p,%p,%p,0x%08x,%p,%p)\n",
            handle, event, apc, apc_user, io, buffer, length, offset, key );
 
-    if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
-    if (key)
     {
-        if ((ULONG_PTR)key & 3) return STATUS_DATATYPE_MISALIGNMENT;
-        if (!virtual_check_buffer_for_read( key, sizeof(*key) )) return STATUS_ACCESS_VIOLATION;
-    }
-    if (offset)
-    {
-        if ((ULONG_PTR)offset & 3) return STATUS_DATATYPE_MISALIGNMENT;
-        if (!virtual_check_buffer_for_read( offset, sizeof(*offset) )) return STATUS_ACCESS_VIOLATION;
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!io) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_write_unchecked( io, sizeof(*io) );
+            if (key)
+            {
+                if ((ULONG_PTR)key & 3) probe_status = STATUS_DATATYPE_MISALIGNMENT;
+                else probe_read_unchecked( key, sizeof(*key) );
+            }
+            if (!probe_status && offset)
+            {
+                if ((ULONG_PTR)offset & 3) probe_status = STATUS_DATATYPE_MISALIGNMENT;
+                else probe_read_unchecked( offset, sizeof(*offset) );
+            }
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
     }
 
     status = server_get_unix_fd( handle, FILE_READ_DATA, &unix_handle, &needs_close, &type, &options );
@@ -7763,7 +9248,7 @@ NTSTATUS WINAPI NtReadFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, vo
             status = (total || !length) ? STATUS_SUCCESS : STATUS_END_OF_FILE;
             goto done;
         }
-        else if (length)
+        else if (length && server_has_active_file_locks())
         {
             off_t cur = lseek( unix_handle, 0, SEEK_CUR );
             if (cur != (off_t)-1 &&
@@ -8050,16 +9535,29 @@ NTSTATUS WINAPI NtWriteFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, v
     TRACE( "(%p,%p,%p,%p,%p,%p,0x%08x,%p,%p)\n",
            handle, event, apc, apc_user, io, buffer, length, offset, key );
 
-    if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
-    if (key)
     {
-        if ((ULONG_PTR)key & 3) return STATUS_DATATYPE_MISALIGNMENT;
-        if (!virtual_check_buffer_for_read( key, sizeof(*key) )) return STATUS_ACCESS_VIOLATION;
-    }
-    if (offset)
-    {
-        if ((ULONG_PTR)offset & 3) return STATUS_DATATYPE_MISALIGNMENT;
-        if (!virtual_check_buffer_for_read( offset, sizeof(*offset) )) return STATUS_ACCESS_VIOLATION;
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!io) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_write_unchecked( io, sizeof(*io) );
+            if (key)
+            {
+                if ((ULONG_PTR)key & 3) probe_status = STATUS_DATATYPE_MISALIGNMENT;
+                else probe_read_unchecked( key, sizeof(*key) );
+            }
+            if (!probe_status && offset)
+            {
+                if ((ULONG_PTR)offset & 3) probe_status = STATUS_DATATYPE_MISALIGNMENT;
+                else probe_read_unchecked( offset, sizeof(*offset) );
+            }
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
     }
 
     status = server_get_unix_fd( handle, FILE_WRITE_DATA, &unix_handle, &needs_close, &type, &options );
@@ -8158,7 +9656,7 @@ NTSTATUS WINAPI NtWriteFile( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, v
             status = STATUS_SUCCESS;
             goto done;
         }
-        else if (length)
+        else if (length && server_has_active_file_locks())
         {
             off_t cur = lseek( unix_handle, 0, SEEK_CUR );
             if (cur != (off_t)-1 &&
@@ -9102,10 +10600,21 @@ NTSTATUS WINAPI NtLockFile( HANDLE file, HANDLE event, PIO_APC_ROUTINE apc, void
 
     if (!io_status || !offset || !count) return STATUS_ACCESS_VIOLATION;
     if (((ULONG_PTR)offset & 3) || ((ULONG_PTR)count & 3)) return STATUS_DATATYPE_MISALIGNMENT;
-    if (!probe_iosb_for_write( io_status )) return STATUS_ACCESS_VIOLATION;
-    if (!virtual_check_buffer_for_read( offset, sizeof(*offset) ) ||
-        !virtual_check_buffer_for_read( count, sizeof(*count) ))
-        return STATUS_ACCESS_VIOLATION;
+    {
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        __TRY
+        {
+            probe_write_unchecked( io_status, sizeof(*io_status) );
+            probe_read_unchecked( offset, sizeof(*offset) );
+            probe_read_unchecked( count, sizeof(*count) );
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
+    }
 
     if (apc_user && !apc && !warn++) FIXME( "I/O completion on lock not implemented yet\n" );
 
@@ -9583,9 +11092,7 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
         return STATUS_INFO_LENGTH_MISMATCH;
 
     /* Step 3: Probe IoStatusBlock & buffer (IoStatusBlock untouched) */
-    if (!probe_iosb_for_write( io ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!buffer || !virtual_check_buffer_for_write( buffer, length ))
+    if (!buffer || !probe_iosb_and_buf_write( io, buffer, length ))
         return STATUS_ACCESS_VIOLATION;
 
     /* Step 4: Handle & access validation (IoStatusBlock untouched) */
@@ -9826,12 +11333,12 @@ NTSTATUS WINAPI NtQueryVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io
         }
         else
         {
-            const WCHAR *label = (WCHAR *)((char *)drive + drive->label_offset);
-            full_len = wcslen( label ) * sizeof(WCHAR);
+            const WCHAR *label = drive->label_offset ? (WCHAR *)((char *)drive + drive->label_offset) : NULL;
+            full_len = label ? wcslen( label ) * sizeof(WCHAR) : 0;
             info->VolumeSerialNumber = drive->serial;
             info->VolumeLabelLength = full_len;
             info->SupportsObjects = (drive->fs_type == MOUNTMGR_FS_TYPE_NTFS);
-            memcpy( info->VolumeLabel, label, min( full_len, avail ) );
+            if (full_len) memcpy( info->VolumeLabel, label, min( full_len, avail ) );
         }
         written = offsetof( FILE_FS_VOLUME_INFORMATION, VolumeLabel ) + min( full_len, avail );
         status = (avail < full_len) ? STATUS_BUFFER_OVERFLOW : STATUS_SUCCESS;
@@ -9934,7 +11441,7 @@ static NTSTATUS set_volume_label( HANDLE handle, const FILE_FS_LABEL_INFORMATION
         if (needs_close) close( fd );
         return status;
     }
-    mount_point = (const char *)data + drive->mount_point_offset;
+    mount_point = drive->mount_point_offset ? ((const char *)data + drive->mount_point_offset) : "";
 
     if (needs_close) close( fd );
 
@@ -9949,7 +11456,7 @@ static NTSTATUS set_volume_label( HANDLE handle, const FILE_FS_LABEL_INFORMATION
         char resolved[PATH_MAX];
         if (asprintf( &dosdev_dir, "%s/dosdevices", config_dir ) == -1)
             return STATUS_NO_MEMORY;
-        if (wine_resolve_dosdev_path( dosdev_dir, mount_point, resolved, sizeof(resolved) ) > 0)
+        if (mount_point[0] && wine_resolve_dosdev_path( dosdev_dir, mount_point, resolved, sizeof(resolved) ) > 0)
             path_ret = asprintf( &path, "%s/.windows-label", resolved );
         else if (drive->letter)
         {
@@ -9989,6 +11496,7 @@ static NTSTATUS set_volume_label( HANDLE handle, const FILE_FS_LABEL_INFORMATION
     }
     free( labelA );
     close( fd );
+    mountmgr_fs_cache_invalidate();
     return STATUS_SUCCESS;
 }
 
@@ -10020,9 +11528,7 @@ NTSTATUS WINAPI NtSetVolumeInformationFile( HANDLE handle, IO_STATUS_BLOCK *io, 
         return STATUS_INFO_LENGTH_MISMATCH;
 
     /* Step 3: Probe IoStatusBlock & input buffer (IoStatusBlock untouched) */
-    if (!probe_iosb_for_write( io ))
-        return STATUS_ACCESS_VIOLATION;
-    if (!info || !virtual_check_buffer_for_read( info, length ))
+    if (!info || !probe_iosb_and_buf_read( io, info, length ))
         return STATUS_ACCESS_VIOLATION;
 
     /* Step 4: Handle & access validation (IoStatusBlock untouched) */
@@ -10066,13 +11572,24 @@ NTSTATUS WINAPI NtQueryEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer,
     TRACE( "(%p,%p,%p,%u,%d,%p,%u,%p,%d)\n",
            handle, io, buffer, length, single_entry, list, list_len, index, restart );
 
-    if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
-    if (length && (!buffer || !virtual_check_buffer_for_write( buffer, length )))
-        return STATUS_ACCESS_VIOLATION;
-    if (list_len && (!list || !virtual_check_buffer_for_read( list, list_len )))
-        return STATUS_ACCESS_VIOLATION;
-    if (index && !virtual_check_buffer_for_read( index, sizeof(*index) ))
-        return STATUS_ACCESS_VIOLATION;
+    {
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!io || (length && !buffer) || (list_len && !list))
+            return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_write_unchecked( io, sizeof(*io) );
+            if (length) probe_write_unchecked( buffer, length );
+            if (list_len) probe_read_unchecked( list, list_len );
+            if (index) probe_read_unchecked( index, sizeof(*index) );
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
+    }
     if ((status = server_get_unix_fd( handle, 0, &fd, &needs_close, NULL, NULL )))
         return status;
     {
@@ -10085,7 +11602,7 @@ NTSTATUS WINAPI NtQueryEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer,
         }
     }
 
-    ea_len = xattr_fget( fd, XATTR_EA, ea_buf, sizeof(ea_buf) );
+    ea_len = xattr_has_any_fd( fd ) ? xattr_fget( fd, XATTR_EA, ea_buf, sizeof(ea_buf) ) : -1;
     if (needs_close) close( fd );
 
     if (ea_len <= 0)
@@ -10113,11 +11630,24 @@ NTSTATUS WINAPI NtSetEaFile( HANDLE handle, IO_STATUS_BLOCK *io, void *buffer, U
 
     TRACE( "(%p,%p,%p,%u)\n", handle, io, buffer, length );
 
-    if (!probe_iosb_for_write( io )) return STATUS_ACCESS_VIOLATION;
-    if (!buffer || length < offsetof( FILE_FULL_EA_INFORMATION, EaName[1] ))
-        return STATUS_INVALID_PARAMETER;
-    if (!virtual_check_buffer_for_read( buffer, length ))
-        return STATUS_ACCESS_VIOLATION;
+    {
+        NTSTATUS probe_status = STATUS_SUCCESS;
+        if (!io) return STATUS_ACCESS_VIOLATION;
+        __TRY
+        {
+            probe_write_unchecked( io, sizeof(*io) );
+            if (!buffer || length < offsetof( FILE_FULL_EA_INFORMATION, EaName[1] ))
+                probe_status = STATUS_INVALID_PARAMETER;
+            else
+                probe_read_unchecked( buffer, length );
+        }
+        __EXCEPT
+        {
+            probe_status = STATUS_ACCESS_VIOLATION;
+        }
+        __ENDTRY
+        if (probe_status) return probe_status;
+    }
 
     if ((status = server_get_unix_fd( handle, FILE_WRITE_EA, &fd, &needs_close, NULL, NULL )))
         return status;

@@ -1133,6 +1133,8 @@ typedef volatile struct
 typedef volatile struct
 {
     struct user_entry user_entries[MAX_USER_HANDLES];
+    unsigned int active_file_locks;
+    unsigned int active_delete_pending;
 } session_shm_t;
 
 /****************************************************************/
@@ -2148,6 +2150,7 @@ struct process_info
     VARARG(class,unicode_str);         /* class name */
 @REPLY
     obj_handle_t hkey;         /* handle to the created key */
+    unsigned char apc_queued;  /* non-zero if a notify APC was queued to caller process */
 @END
 
 /* Open a registry key */
@@ -2164,6 +2167,8 @@ struct process_info
 /* Delete a registry key */
 @REQ(delete_key)
     obj_handle_t hkey;         /* handle to the key */
+@REPLY
+    unsigned char apc_queued;  /* non-zero if a notify APC was queued to caller process */
 @END
 
 
@@ -2210,6 +2215,8 @@ struct process_info
     data_size_t  namelen;      /* length of value name in bytes */
     VARARG(name,unicode_str,namelen);  /* value name */
     VARARG(data,bytes);                /* value data */
+@REPLY
+    unsigned char apc_queued;  /* non-zero if a notify APC was queued to caller process */
 @END
 
 
@@ -2242,6 +2249,8 @@ struct process_info
 @REQ(delete_key_value)
     obj_handle_t hkey;         /* handle to registry key */
     VARARG(name,unicode_str);  /* value name */
+@REPLY
+    unsigned char apc_queued;  /* non-zero if a notify APC was queued to caller process */
 @END
 
 
@@ -2296,6 +2305,8 @@ struct process_info
 @REQ(rename_key)
     obj_handle_t hkey;         /* handle to the key to be renamed */
     VARARG(name,unicode_str);  /* new name */
+@REPLY
+    unsigned char apc_queued;  /* non-zero if a notify APC was queued to caller process */
 @END
 
 

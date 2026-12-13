@@ -1138,6 +1138,7 @@ static void dump_create_key_request( const struct create_key_request *req )
 static void dump_create_key_reply( const struct create_key_reply *req )
 {
     fprintf( stderr, " hkey=%04x", req->hkey );
+    fprintf( stderr, ", apc_queued=%02x", req->apc_queued );
 }
 
 static void dump_open_key_request( const struct open_key_request *req )
@@ -1156,6 +1157,11 @@ static void dump_open_key_reply( const struct open_key_reply *req )
 static void dump_delete_key_request( const struct delete_key_request *req )
 {
     fprintf( stderr, " hkey=%04x", req->hkey );
+}
+
+static void dump_delete_key_reply( const struct delete_key_reply *req )
+{
+    fprintf( stderr, " apc_queued=%02x", req->apc_queued );
 }
 
 static void dump_flush_key_request( const struct flush_key_request *req )
@@ -1203,6 +1209,11 @@ static void dump_set_key_value_request( const struct set_key_value_request *req 
     dump_varargs_bytes( ", data=", cur_size );
 }
 
+static void dump_set_key_value_reply( const struct set_key_value_reply *req )
+{
+    fprintf( stderr, " apc_queued=%02x", req->apc_queued );
+}
+
 static void dump_get_key_value_request( const struct get_key_value_request *req )
 {
     fprintf( stderr, " hkey=%04x", req->hkey );
@@ -1236,6 +1247,11 @@ static void dump_delete_key_value_request( const struct delete_key_value_request
 {
     fprintf( stderr, " hkey=%04x", req->hkey );
     dump_varargs_unicode_str( ", name=", cur_size );
+}
+
+static void dump_delete_key_value_reply( const struct delete_key_value_reply *req )
+{
+    fprintf( stderr, " apc_queued=%02x", req->apc_queued );
 }
 
 static void dump_load_registry_request( const struct load_registry_request *req )
@@ -1287,6 +1303,11 @@ static void dump_rename_key_request( const struct rename_key_request *req )
 {
     fprintf( stderr, " hkey=%04x", req->hkey );
     dump_varargs_unicode_str( ", name=", cur_size );
+}
+
+static void dump_rename_key_reply( const struct rename_key_reply *req )
+{
+    fprintf( stderr, " apc_queued=%02x", req->apc_queued );
 }
 
 static void dump_create_timer_request( const struct create_timer_request *req )
@@ -4258,20 +4279,20 @@ static const dump_func reply_dumpers[REQ_NB_REQUESTS] =
     (dump_func)dump_write_process_memory_reply,
     (dump_func)dump_create_key_reply,
     (dump_func)dump_open_key_reply,
-    NULL,
+    (dump_func)dump_delete_key_reply,
     NULL,
     (dump_func)dump_enum_key_reply,
     NULL,
-    NULL,
+    (dump_func)dump_set_key_value_reply,
     (dump_func)dump_get_key_value_reply,
     (dump_func)dump_enum_key_value_reply,
-    NULL,
+    (dump_func)dump_delete_key_value_reply,
     (dump_func)dump_load_registry_reply,
     NULL,
     NULL,
     NULL,
     NULL,
-    NULL,
+    (dump_func)dump_rename_key_reply,
     (dump_func)dump_create_timer_reply,
     (dump_func)dump_open_timer_reply,
     (dump_func)dump_set_timer_reply,

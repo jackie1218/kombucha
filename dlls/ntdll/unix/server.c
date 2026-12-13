@@ -1102,8 +1102,16 @@ C_ASSERT( sizeof(union fd_cache_entry) == sizeof(LONG64) );
 #define FD_CACHE_BLOCK_SIZE  (65536 / sizeof(union fd_cache_entry))
 #define FD_CACHE_ENTRIES     128
 
-static union fd_cache_entry *fd_cache[FD_CACHE_ENTRIES];
-static union fd_cache_entry fd_cache_initial_block[FD_CACHE_BLOCK_SIZE];
+struct fd_cache_block
+{
+    union fd_cache_entry entries[FD_CACHE_BLOCK_SIZE];
+    unsigned int         access[FD_CACHE_BLOCK_SIZE];
+};
+
+C_ASSERT( (sizeof(struct fd_cache_block) & 0xfff) == 0 );
+
+static struct fd_cache_block *fd_cache[FD_CACHE_ENTRIES];
+static struct fd_cache_block fd_cache_initial_block;
 
 static inline unsigned int handle_to_index( HANDLE handle, unsigned int *entry )
 {
@@ -1132,13 +1140,13 @@ static BOOL add_fd_to_cache( HANDLE handle, int fd, enum server_fd_type type,
 
     if (!fd_cache[entry])  /* do we need to allocate a new block of entries? */
     {
-        if (!entry) fd_cache[0] = fd_cache_initial_block;
+        if (!entry) __atomic_store_n( &fd_cache[0], &fd_cache_initial_block, __ATOMIC_RELEASE );
         else
         {
-            void *ptr = anon_mmap_alloc( FD_CACHE_BLOCK_SIZE * sizeof(union fd_cache_entry),
+            void *ptr = anon_mmap_alloc( sizeof(struct fd_cache_block),
                                          PROT_READ | PROT_WRITE );
             if (ptr == MAP_FAILED) return FALSE;
-            fd_cache[entry] = ptr;
+            __atomic_store_n( &fd_cache[entry], (struct fd_cache_block *)ptr, __ATOMIC_RELEASE );
         }
     }
 
@@ -1147,7 +1155,8 @@ static BOOL add_fd_to_cache( HANDLE handle, int fd, enum server_fd_type type,
     cache.s.type = type;
     cache.s.access = access;
     cache.s.options = options;
-    cache.data = interlocked_xchg64( &fd_cache[entry][idx].data, cache.data );
+    __atomic_store_n( &fd_cache[entry]->access[idx], access, __ATOMIC_RELAXED );
+    cache.data = interlocked_xchg64( &fd_cache[entry]->entries[idx].data, cache.data );
     assert( !cache.s.fd );
     return TRUE;
 }
@@ -1160,11 +1169,14 @@ static inline NTSTATUS get_cached_fd( HANDLE handle, int *fd, enum server_fd_typ
                                       unsigned int *access, unsigned int *options )
 {
     unsigned int entry, idx = handle_to_index( handle, &entry );
+    struct fd_cache_block *block;
     union fd_cache_entry cache;
 
-    if (entry >= FD_CACHE_ENTRIES || !fd_cache[entry]) return STATUS_INVALID_HANDLE;
+    if (entry >= FD_CACHE_ENTRIES) return STATUS_INVALID_HANDLE;
+    block = __atomic_load_n( &fd_cache[entry], __ATOMIC_ACQUIRE );
+    if (!block) return STATUS_INVALID_HANDLE;
 
-    cache.data = InterlockedCompareExchange64( &fd_cache[entry][idx].data, 0, 0 );
+    cache.data = InterlockedCompareExchange64( &block->entries[idx].data, 0, 0 );
     if (!cache.data) return STATUS_INVALID_HANDLE;
 
     /* if fd type is invalid, fd stores an error value */
@@ -1179,6 +1191,68 @@ static inline NTSTATUS get_cached_fd( HANDLE handle, int *fd, enum server_fd_typ
 
 
 /***********************************************************************
+ *           server_get_cached_fd_info
+ *
+ * Fast lockless lookup of full 32-bit granted access (and type/options)
+ * for a handle already present in fd_cache.
+ */
+NTSTATUS server_get_cached_fd_info( HANDLE handle, unsigned int *access,
+                                    enum server_fd_type *type, unsigned int *options )
+{
+    unsigned int entry, idx = handle_to_index( handle, &entry );
+    struct fd_cache_block *block;
+    union fd_cache_entry cache, cache2;
+    unsigned int full_access;
+
+    if (entry >= FD_CACHE_ENTRIES) return STATUS_INVALID_HANDLE;
+    block = __atomic_load_n( &fd_cache[entry], __ATOMIC_ACQUIRE );
+    if (!block) return STATUS_INVALID_HANDLE;
+
+    cache.data = InterlockedCompareExchange64( &block->entries[idx].data, 0, 0 );
+    if (!cache.data || cache.s.type == FD_TYPE_INVALID) return STATUS_INVALID_HANDLE;
+
+    full_access = __atomic_load_n( &block->access[idx], __ATOMIC_RELAXED );
+    cache2.data = InterlockedCompareExchange64( &block->entries[idx].data, 0, 0 );
+    if (cache2.data != cache.data) return STATUS_INVALID_HANDLE;
+
+    if (access) *access = full_access;
+    if (type) *type = cache.s.type;
+    if (options) *options = cache.s.options;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           server_update_cached_fd_options
+ *
+ * Update cached fd options (e.g. after FileModeInformation).
+ */
+void server_update_cached_fd_options( HANDLE handle, unsigned int mask, unsigned int options )
+{
+    unsigned int entry, idx = handle_to_index( handle, &entry );
+    struct fd_cache_block *block;
+    sigset_t sigset;
+
+    if (entry >= FD_CACHE_ENTRIES) return;
+    block = __atomic_load_n( &fd_cache[entry], __ATOMIC_ACQUIRE );
+    if (!block) return;
+
+    server_enter_uninterrupted_section( &fd_cache_mutex, &sigset );
+    {
+        union fd_cache_entry old_cache, new_cache;
+        old_cache.data = InterlockedCompareExchange64( &block->entries[idx].data, 0, 0 );
+        if (old_cache.data && old_cache.s.type != FD_TYPE_INVALID)
+        {
+            new_cache = old_cache;
+            new_cache.s.options = (old_cache.s.options & ~mask) | (options & mask);
+            InterlockedCompareExchange64( &block->entries[idx].data, new_cache.data, old_cache.data );
+        }
+    }
+    server_leave_uninterrupted_section( &fd_cache_mutex, &sigset );
+}
+
+
+/***********************************************************************
  *           remove_fd_from_cache
  */
 static int remove_fd_from_cache( HANDLE handle )
@@ -1189,7 +1263,7 @@ static int remove_fd_from_cache( HANDLE handle )
     if (entry < FD_CACHE_ENTRIES && fd_cache[entry])
     {
         union fd_cache_entry cache;
-        cache.data = interlocked_xchg64( &fd_cache[entry][idx].data, 0 );
+        cache.data = interlocked_xchg64( &fd_cache[entry]->entries[idx].data, 0 );
         if (cache.s.type != FD_TYPE_INVALID) fd = cache.s.fd - 1;
     }
 
@@ -1895,6 +1969,34 @@ void server_init_process( struct thread_data *data )
 }
 
 
+const session_shm_t *server_session_shm;
+
+static void map_server_session_shm(void)
+{
+    static const WCHAR session_nameW[] =
+    {
+        '\\','K','e','r','n','e','l','O','b','j','e','c','t','s','\\',
+        '_','_','w','i','n','e','_','s','e','s','s','i','o','n',0
+    };
+    UNICODE_STRING name_str = RTL_CONSTANT_STRING( session_nameW );
+    OBJECT_ATTRIBUTES attr = { sizeof(attr), 0, &name_str };
+    HANDLE section;
+    int fd, needs_close;
+
+    if (!NtOpenSection( &section, SECTION_MAP_READ, &attr ))
+    {
+        if (!server_get_unix_fd( section, 0, &fd, &needs_close, NULL, NULL ))
+        {
+            void *ptr = mmap( NULL, sizeof(*server_session_shm), PROT_READ, MAP_SHARED, fd, 0 );
+            if (ptr != MAP_FAILED)
+                __atomic_store_n( &server_session_shm, (const session_shm_t *)ptr, __ATOMIC_RELEASE );
+            if (needs_close) close( fd );
+        }
+        NtClose( section );
+    }
+}
+
+
 /***********************************************************************
  *           server_init_process_done
  */
@@ -1920,6 +2022,7 @@ void server_init_process_done(void)
      * is sent by init_process_done */
     signal_init_process( data->teb );
     init_teb_data( data );
+    map_server_session_shm();
 
     /* Signal the parent process to continue */
     SERVER_START_REQ( init_process_done )

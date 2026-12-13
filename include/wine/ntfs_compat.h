@@ -141,40 +141,121 @@ static inline unsigned int wine_parse_mountinfo_flags( FILE *fp, dev_t dev )
     return 0;
 }
 
+#define WINE_FS_CACHE_VALID 0x80000000u
+
+struct wine_fs_dev_cache_entry
+{
+    unsigned int seq;
+    unsigned int flags;
+    unsigned long long dev;
+};
+
+static inline struct wine_fs_dev_cache_entry *wine_fs_dev_cache_slot( dev_t dev )
+{
+    enum { WINE_FS_DEV_CACHE_SIZE = 64 };
+    static struct wine_fs_dev_cache_entry cache[WINE_FS_DEV_CACHE_SIZE];
+    unsigned long long k = (unsigned long long)dev;
+    unsigned int idx = (unsigned int)((k ^ (k >> 8) ^ (k >> 16) ^ ((k * 2654435761ULL) >> 26)) &
+                                      (WINE_FS_DEV_CACHE_SIZE - 1));
+    return &cache[idx];
+}
+
+static inline unsigned int wine_fs_dev_cache_lookup( dev_t dev )
+{
+    struct wine_fs_dev_cache_entry *slot = wine_fs_dev_cache_slot( dev );
+    unsigned int seq1 = __atomic_load_n( &slot->seq, __ATOMIC_ACQUIRE );
+
+    if (seq1 && !(seq1 & 1u))
+    {
+        unsigned long long d = __atomic_load_n( &slot->dev, __ATOMIC_RELAXED );
+        unsigned int f = __atomic_load_n( &slot->flags, __ATOMIC_RELAXED );
+        __atomic_thread_fence( __ATOMIC_ACQUIRE );
+        if (__atomic_load_n( &slot->seq, __ATOMIC_RELAXED ) == seq1 && d == (unsigned long long)dev)
+            return f;
+    }
+    return 0;
+}
+
+static inline void wine_fs_dev_cache_store( dev_t dev, unsigned int flags )
+{
+    struct wine_fs_dev_cache_entry *slot = wine_fs_dev_cache_slot( dev );
+    unsigned int seq = __atomic_load_n( &slot->seq, __ATOMIC_RELAXED );
+
+    if (!(seq & 1u) &&
+        __atomic_compare_exchange_n( &slot->seq, &seq, seq + 1u, 0,
+                                     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED ))
+    {
+        unsigned int next_seq = (seq + 2u) ? (seq + 2u) : 2u;
+        __atomic_store_n( &slot->dev, (unsigned long long)dev, __ATOMIC_RELAXED );
+        __atomic_store_n( &slot->flags, flags | WINE_FS_CACHE_VALID, __ATOMIC_RELAXED );
+        __atomic_store_n( &slot->seq, next_seq, __ATOMIC_RELEASE );
+    }
+}
+
+static inline unsigned int wine_read_dev_mountinfo_flags( dev_t dev )
+{
+    FILE *fp = fopen( "/proc/self/mountinfo", "r" );
+    unsigned int flags = 0;
+
+    if (fp)
+    {
+        flags = wine_parse_mountinfo_flags( fp, dev );
+        fclose( fp );
+    }
+    return flags;
+}
+
 static inline unsigned int wine_lookup_dev_mountinfo_flags( dev_t dev )
 {
-    /* Lock-free small direct-mapped cache keyed by (dev + 1) */
-    enum { CACHE_SIZE = 32 };
-    static unsigned long long cached_dev[CACHE_SIZE];
-    static unsigned int cached_flags[CACHE_SIZE];
-    unsigned long long key = (unsigned long long)dev + 1;
-    unsigned int idx = (unsigned int)((key ^ (key >> 8) ^ (key >> 16)) & (CACHE_SIZE - 1));
+    unsigned int cached = wine_fs_dev_cache_lookup( dev );
     FILE *fp;
     unsigned int flags = 0;
 
-    if (__atomic_load_n( &cached_dev[idx], __ATOMIC_ACQUIRE ) == key)
-        return __atomic_load_n( &cached_flags[idx], __ATOMIC_RELAXED );
+    if (cached & WINE_FS_CACHE_VALID)
+        return cached & ~WINE_FS_CACHE_VALID;
 
     fp = fopen( "/proc/self/mountinfo", "r" );
     if (fp)
     {
         flags = wine_parse_mountinfo_flags( fp, dev );
         fclose( fp );
+        wine_fs_dev_cache_store( dev, flags );
     }
-
-    __atomic_store_n( &cached_flags[idx], flags, __ATOMIC_RELAXED );
-    __atomic_store_n( &cached_dev[idx], key, __ATOMIC_RELEASE );
     return flags;
 }
 #endif
 
 static inline unsigned int wine_get_env_ntfs_flags(void)
 {
-    const char *env = getenv( "WINE_NTFS_COMPAT" );
-    if (!env || !env[0] || !strcmp( env, "0" )) return 0;
-    if (strstr( env, "nocase" ))
-        return WINE_FS_NTFS | WINE_FS_WIN_NAMES | WINE_FS_NOCASE;
-    return WINE_FS_NTFS | WINE_FS_WIN_NAMES;
+    static unsigned int cached_env_flags;
+    unsigned int val = __atomic_load_n( &cached_env_flags, __ATOMIC_ACQUIRE );
+
+    if (!(val & 0x80000000u))
+    {
+        const char *env = getenv( "WINE_NTFS_COMPAT" );
+        unsigned int flags = 0;
+        if (env && env[0] && strcmp( env, "0" ))
+        {
+            flags = WINE_FS_NTFS | WINE_FS_WIN_NAMES;
+            if (strstr( env, "nocase" ))
+                flags |= WINE_FS_NOCASE;
+        }
+        val = flags | 0x80000000u;
+        __atomic_store_n( &cached_env_flags, val, __ATOMIC_RELEASE );
+    }
+    return val & ~0x80000000u;
+}
+
+static inline unsigned int wine_get_fs_flags_dev( dev_t dev )
+{
+    unsigned int env_flags = wine_get_env_ntfs_flags();
+    if (env_flags) return env_flags;
+#ifdef __linux__
+    return wine_lookup_dev_mountinfo_flags( dev );
+#else
+    (void)dev;
+    return 0;
+#endif
 }
 
 static inline unsigned int wine_get_fs_flags_fd( int fd )
@@ -184,29 +265,40 @@ static inline unsigned int wine_get_fs_flags_fd( int fd )
     struct statfs sfs;
     struct stat st;
     unsigned long magic;
+    unsigned int flags = 0;
+    int have_st = 0;
 #endif
 
     if (env_flags) return env_flags;
     if (fd < 0) return 0;
 
 #ifdef __linux__
+    if (fstat( fd, &st ) == 0)
+    {
+        unsigned int cached = wine_fs_dev_cache_lookup( st.st_dev );
+        if (cached & WINE_FS_CACHE_VALID) return cached & ~WINE_FS_CACHE_VALID;
+        have_st = 1;
+    }
     if (fstatfs( fd, &sfs ) != 0) return 0;
     magic = (unsigned long)sfs.f_type;
     if (magic == WINE_NTFS3_SUPER_MAGIC || magic == WINE_NTFS_SB_MAGIC)
     {
-        unsigned int flags = WINE_FS_NTFS | WINE_FS_WIN_NAMES;
-        if (!fstat( fd, &st )) flags |= wine_lookup_dev_mountinfo_flags( st.st_dev );
-        return flags;
+        flags = WINE_FS_NTFS | WINE_FS_WIN_NAMES;
+        if (have_st) flags |= wine_read_dev_mountinfo_flags( st.st_dev );
     }
-    if (magic == WINE_FUSE_SUPER_MAGIC)
+    else if (magic == WINE_FUSE_SUPER_MAGIC)
     {
-        if (!fstat( fd, &st )) return wine_lookup_dev_mountinfo_flags( st.st_dev );
-        return 0;
+        if (have_st) flags = wine_read_dev_mountinfo_flags( st.st_dev );
     }
-    if (magic == WINE_MSDOS_SUPER_MAGIC || magic == WINE_EXFAT_SUPER_MAGIC)
-        return WINE_FS_WIN_NAMES | WINE_FS_NOCASE;
-#endif
+    else if (magic == WINE_MSDOS_SUPER_MAGIC || magic == WINE_EXFAT_SUPER_MAGIC)
+    {
+        flags = WINE_FS_WIN_NAMES | WINE_FS_NOCASE;
+    }
+    if (have_st) wine_fs_dev_cache_store( st.st_dev, flags );
+    return flags;
+#else
     return 0;
+#endif
 }
 
 static inline unsigned int wine_get_fs_flags_path( const char *path )
@@ -218,13 +310,21 @@ static inline unsigned int wine_get_fs_flags_path( const char *path )
     char parent[PATH_MAX];
     const char *probe = path;
     unsigned long magic;
+    unsigned int flags = 0;
+    int have_st = 0;
 #endif
 
     if (env_flags) return env_flags;
     if (!path || !path[0]) return 0;
 
 #ifdef __linux__
-    if (statfs( probe, &sfs ) != 0)
+    if (stat( probe, &st ) == 0)
+    {
+        unsigned int cached = wine_fs_dev_cache_lookup( st.st_dev );
+        if (cached & WINE_FS_CACHE_VALID) return cached & ~WINE_FS_CACHE_VALID;
+        have_st = 1;
+    }
+    else
     {
         size_t len;
         char *slash;
@@ -240,33 +340,62 @@ static inline unsigned int wine_get_fs_flags_path( const char *path )
                 break;
             }
             *slash = 0;
-            if (statfs( parent, &sfs ) == 0)
+            if (stat( parent, &st ) == 0)
             {
+                unsigned int cached = wine_fs_dev_cache_lookup( st.st_dev );
+                if (cached & WINE_FS_CACHE_VALID) return cached & ~WINE_FS_CACHE_VALID;
+                have_st = 1;
                 probe = parent;
-                goto got_sfs;
+                goto got_probe;
             }
             if (errno != ENOENT) return 0;
         }
-        if (statfs( parent, &sfs ) != 0) return 0;
-        probe = parent;
+        if (stat( parent, &st ) == 0)
+        {
+            unsigned int cached = wine_fs_dev_cache_lookup( st.st_dev );
+            if (cached & WINE_FS_CACHE_VALID) return cached & ~WINE_FS_CACHE_VALID;
+            have_st = 1;
+            probe = parent;
+        }
+        else
+            return 0;
     }
-got_sfs:
+got_probe:
+    if (statfs( probe, &sfs ) != 0) return 0;
     magic = (unsigned long)sfs.f_type;
     if (magic == WINE_NTFS3_SUPER_MAGIC || magic == WINE_NTFS_SB_MAGIC)
     {
-        unsigned int flags = WINE_FS_NTFS | WINE_FS_WIN_NAMES;
-        if (!stat( probe, &st )) flags |= wine_lookup_dev_mountinfo_flags( st.st_dev );
-        return flags;
+        flags = WINE_FS_NTFS | WINE_FS_WIN_NAMES;
+        if (have_st) flags |= wine_read_dev_mountinfo_flags( st.st_dev );
     }
-    if (magic == WINE_FUSE_SUPER_MAGIC)
+    else if (magic == WINE_FUSE_SUPER_MAGIC)
     {
-        if (!stat( probe, &st )) return wine_lookup_dev_mountinfo_flags( st.st_dev );
-        return 0;
+        if (have_st) flags = wine_read_dev_mountinfo_flags( st.st_dev );
     }
-    if (magic == WINE_MSDOS_SUPER_MAGIC || magic == WINE_EXFAT_SUPER_MAGIC)
-        return WINE_FS_WIN_NAMES | WINE_FS_NOCASE;
-#endif
+    else if (magic == WINE_MSDOS_SUPER_MAGIC || magic == WINE_EXFAT_SUPER_MAGIC)
+    {
+        flags = WINE_FS_WIN_NAMES | WINE_FS_NOCASE;
+    }
+    if (have_st) wine_fs_dev_cache_store( st.st_dev, flags );
+    return flags;
+#else
     return 0;
+#endif
+}
+
+static inline int wine_is_ntfs_dev( dev_t dev )
+{
+    return (wine_get_fs_flags_dev( dev ) & WINE_FS_NTFS) != 0;
+}
+
+static inline int wine_needs_win_names_dev( dev_t dev )
+{
+    return (wine_get_fs_flags_dev( dev ) & WINE_FS_WIN_NAMES) != 0;
+}
+
+static inline int wine_is_nocase_fs_dev( dev_t dev )
+{
+    return (wine_get_fs_flags_dev( dev ) & WINE_FS_NOCASE) != 0;
 }
 
 static inline int wine_is_ntfs_fd( int fd )

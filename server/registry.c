@@ -26,16 +26,25 @@
 
 #include <assert.h>
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdbool.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
+#ifdef HAVE_SYS_RESOURCE_H
+#include <sys/resource.h>
+#endif
 #include <sys/stat.h>
+#ifdef HAVE_SYS_SYSCALL_H
+#include <sys/syscall.h>
+#endif
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #ifdef HAVE_SYS_PERSONALITY_H
 #include <sys/personality.h>
@@ -108,24 +117,30 @@ struct key
     int               last_value;  /* last in use value */
     int               nb_values;   /* count of allocated values in array */
     struct key_value *values;      /* values array */
+    data_size_t       max_subkey_len; /* cached max subkey name length */
+    data_size_t       max_class_len;  /* cached max subkey class length */
+    data_size_t       max_value_len;  /* cached max value name length */
+    data_size_t       max_data_len;   /* cached max value data length */
     unsigned int      flags;       /* flags */
     unsigned int      wow64_flags; /* KeyWow64FlagsInformation */
     unsigned int      control_flags; /* KeyControlFlagsInformation */
     unsigned int      virt_flags;  /* KeyVirtualizationInformation */
     unsigned int      debug_flags; /* KeySetDebugInformation */
     timeout_t         modif;       /* last modification time */
+    unsigned long long dirty_gen;  /* generation when last dirtied */
     struct list       notify_list; /* list of notifications */
     struct list       handle_tags; /* per-handle tags (KeyHandleTagsInformation) */
 };
 
 /* key flags */
-#define KEY_VOLATILE 0x0001  /* key is volatile (not saved to disk) */
-#define KEY_DELETED  0x0002  /* key has been deleted */
-#define KEY_DIRTY    0x0004  /* key has been modified */
-#define KEY_SYMLINK  0x0008  /* key is a symbolic link */
-#define KEY_WOWSHARE 0x0010  /* key is a Wow64 shared key (used for Software\Classes) */
-#define KEY_PREDEF   0x0020  /* key is marked as predefined */
-#define KEY_APP_HIVE 0x0040  /* key is an application hive root */
+#define KEY_VOLATILE     0x0001  /* key is volatile (not saved to disk) */
+#define KEY_DELETED      0x0002  /* key has been deleted */
+#define KEY_DIRTY        0x0004  /* key has been modified */
+#define KEY_SYMLINK      0x0008  /* key is a symbolic link */
+#define KEY_WOWSHARE     0x0010  /* key is a Wow64 shared key (used for Software\Classes) */
+#define KEY_PREDEF       0x0020  /* key is marked as predefined */
+#define KEY_APP_HIVE     0x0040  /* key is an application hive root */
+#define KEY_MAXLEN_DIRTY 0x0080  /* cached max lengths need recomputation */
 
 #define MAX_REG_KEY_DEPTH 512
 #define MAX_REG_LINE_LEN  (16 * 1024 * 1024)
@@ -151,6 +166,14 @@ struct key_value
 
 /* the root of the registry tree */
 static struct key *root_key;
+
+static unsigned int app_hive_count;
+static unsigned int subtree_notify_count;
+static unsigned long long reg_dirty_gen;
+static pid_t save_child_pid;
+static int save_status_fd = -1;
+static unsigned long long save_snapshot_gen;
+static unsigned int save_dirty_mask;
 
 static const timeout_t ticks_1601_to_1970 = (timeout_t)86400 * (369 * 365 + 89) * TICKS_PER_SEC;
 static const timeout_t save_period = 30 * -TICKS_PER_SEC;  /* delay between periodic saves */
@@ -189,6 +212,11 @@ struct file_load_info
     int         line;     /* current input line */
     WCHAR      *tmp;      /* temp buffer to use while parsing input */
     size_t      tmplen;   /* length of temp buffer */
+    struct key *last_key; /* cached last loaded key for prefix fast path */
+    WCHAR      *last_path;/* cached path of last_key relative to base */
+    data_size_t last_path_len;   /* byte length of last_path */
+    data_size_t last_parent_len; /* byte length of parent prefix in last_path */
+    size_t      last_path_cap;   /* capacity of last_path in bytes */
 };
 
 
@@ -265,9 +293,98 @@ static void dump_path( const struct key *key, const struct key *base, FILE *f )
     dump_strW( key->obj.name->name, key->obj.name->len, f, "[]" );
 }
 
+struct reg_path_buf
+{
+    char  *data;
+    size_t len;
+    size_t cap;
+    int    oom;
+};
+
+static void reg_path_reserve( struct reg_path_buf *buf, size_t extra )
+{
+    size_t need;
+
+    if (buf->oom) return;
+    need = buf->len + extra;
+    if (need > buf->cap)
+    {
+        size_t new_cap = buf->cap ? buf->cap * 2 : 512;
+        char *new_data;
+        while (new_cap < need) new_cap *= 2;
+        if ((new_data = realloc( buf->data, new_cap )))
+        {
+            buf->data = new_data;
+            buf->cap = new_cap;
+        }
+        else
+        {
+            free( buf->data );
+            buf->data = NULL;
+            buf->len = 0;
+            buf->cap = 0;
+            buf->oom = 1;
+        }
+    }
+}
+
+static void reg_path_append_escaped( struct reg_path_buf *buf, const WCHAR *str, data_size_t len )
+{
+    static const char escapes[32] = ".......abtnvfr.............e....";
+    data_size_t chars = len / sizeof(WCHAR);
+    char *pos;
+
+    reg_path_reserve( buf, chars * 6 + 4 );
+    if (!buf->data) return;
+    pos = buf->data + buf->len;
+
+    for (; chars; str++, chars--)
+    {
+        if (*str > 127)
+        {
+            if (chars > 1 && str[1] < 128 && isxdigit( (char)str[1] ))
+                pos += sprintf( pos, "\\x%04x", *str );
+            else
+                pos += sprintf( pos, "\\x%x", *str );
+            continue;
+        }
+        if (*str < 32)
+        {
+            if (escapes[*str] != '.')
+                pos += sprintf( pos, "\\%c", escapes[*str] );
+            else if (chars > 1 && str[1] >= '0' && str[1] <= '7')
+                pos += sprintf( pos, "\\%03o", *str );
+            else
+                pos += sprintf( pos, "\\%o", *str );
+            continue;
+        }
+        if (*str == '\\' || *str == '[' || *str == ']') *pos++ = '\\';
+        *pos++ = *str;
+    }
+    buf->len = pos - buf->data;
+}
+
 /* dump a value to a text file */
 static void dump_value( const struct key_value *value, FILE *f )
 {
+    static const char hex_lut[513] =
+        "000102030405060708090a0b0c0d0e0f"
+        "101112131415161718191a1b1c1d1e1f"
+        "202122232425262728292a2b2c2d2e2f"
+        "303132333435363738393a3b3c3d3e3f"
+        "404142434445464748494a4b4c4d4e4f"
+        "505152535455565758595a5b5c5d5e5f"
+        "606162636465666768696a6b6c6d6e6f"
+        "707172737475767778797a7b7c7d7e7f"
+        "808182838485868788898a8b8c8d8e8f"
+        "909192939495969798999a9b9c9d9e9f"
+        "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+        "b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
+        "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+        "d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
+        "e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
+        "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
+    static char hex_buf[65536];
     unsigned int i, dw;
     int count;
 
@@ -291,7 +408,7 @@ static void dump_value( const struct key_value *value, FILE *f )
         if (value->type != REG_SZ) fprintf( f, "str(%x):", value->type );
         fputc( '\"', f );
         dump_strW( (WCHAR *)value->data, value->len - sizeof(WCHAR), f, "\"\"" );
-        fprintf( f, "\"\n" );
+        fputs( "\"\n", f );
         return;
 
     case REG_DWORD:
@@ -303,20 +420,41 @@ static void dump_value( const struct key_value *value, FILE *f )
 
     if (value->type == REG_BINARY) count += fprintf( f, "hex:" );
     else count += fprintf( f, "hex(%x):", value->type );
-    for (i = 0; i < value->len; i++)
+
+    if (value->len)
     {
-        count += fprintf( f, "%02x", *((unsigned char *)value->data + i) );
-        if (i < value->len-1)
+        const unsigned char *bytes = (const unsigned char *)value->data;
+        char *p = hex_buf;
+        char *end = hex_buf + sizeof(hex_buf) - 8;
+
+        for (i = 0; i < value->len; i++)
         {
-            fputc( ',', f );
-            if (++count > 76)
+            unsigned int b = bytes[i];
+            *p++ = hex_lut[b * 2];
+            *p++ = hex_lut[b * 2 + 1];
+            count += 2;
+            if (i < value->len - 1)
             {
-                fprintf( f, "\\\n  " );
-                count = 2;
+                *p++ = ',';
+                if (++count > 76)
+                {
+                    *p++ = '\\';
+                    *p++ = '\n';
+                    *p++ = ' ';
+                    *p++ = ' ';
+                    count = 2;
+                }
+            }
+            if (p >= end)
+            {
+                fwrite( hex_buf, 1, p - hex_buf, f );
+                p = hex_buf;
             }
         }
+        *p++ = '\n';
+        fwrite( hex_buf, 1, p - hex_buf, f );
     }
-    fputc( '\n', f );
+    else fputc( '\n', f );
 }
 
 /* find the named child of a given key and return its index */
@@ -371,29 +509,52 @@ static int grow_subkeys( struct key *key )
 }
 
 /* save a registry and all its subkeys to a text file */
-static void save_subkeys( const struct key *key, const struct key *base, FILE *f )
+static void save_subkeys( const struct key *key, const struct key *base, FILE *f,
+                          struct reg_path_buf *path_buf )
 {
+    size_t saved_len = path_buf->len;
     int i;
 
     if (key->flags & KEY_VOLATILE) return;
+
+    if (key != base)
+    {
+        if (saved_len)
+        {
+            reg_path_reserve( path_buf, 2 );
+            if (path_buf->data)
+            {
+                path_buf->data[path_buf->len++] = '\\';
+                path_buf->data[path_buf->len++] = '\\';
+            }
+        }
+        reg_path_append_escaped( path_buf, key->obj.name->name, key->obj.name->len );
+    }
+
     /* save key if it has either some values or no subkeys, or needs special options */
     /* keys with no values but subkeys are saved implicitly by saving the subkeys */
     if ((key->last_value >= 0) || (key->last_subkey == -1) || key->class || (key->flags & KEY_SYMLINK))
     {
-        fprintf( f, "\n[" );
-        if (key != base) dump_path( key, base, f );
-        fprintf( f, "] %u\n", (unsigned int)((key->modif - ticks_1601_to_1970) / TICKS_PER_SEC) );
-        fprintf( f, "#time=%x%08x\n", (unsigned int)(key->modif >> 32), (unsigned int)key->modif );
+        fputs( "\n[", f );
+        if (key != base)
+        {
+            if (path_buf->data) fwrite( path_buf->data, 1, path_buf->len, f );
+            else dump_path( key, base, f );
+        }
+        fprintf( f, "] %u\n#time=%x%08x\n",
+                 (unsigned int)((key->modif - ticks_1601_to_1970) / TICKS_PER_SEC),
+                 (unsigned int)(key->modif >> 32), (unsigned int)key->modif );
         if (key->class)
         {
-            fprintf( f, "#class=\"" );
+            fputs( "#class=\"", f );
             dump_strW( key->class, key->classlen, f, "\"\"" );
-            fprintf( f, "\"\n" );
+            fputs( "\"\n", f );
         }
         if (key->flags & KEY_SYMLINK) fputs( "#link\n", f );
         for (i = 0; i <= key->last_value; i++) dump_value( &key->values[i], f );
     }
-    for (i = 0; i <= key->last_subkey; i++) save_subkeys( key->subkeys[i], base, f );
+    for (i = 0; i <= key->last_subkey; i++) save_subkeys( key->subkeys[i], base, f, path_buf );
+    if (path_buf->data) path_buf->len = saved_len;
 }
 
 static void dump_operation( const struct key *key, const struct key_value *value, const char *op )
@@ -424,20 +585,25 @@ static bool key_init( struct object *obj, const void *init_data )
     struct key *parent = get_parent( key );
     const struct key_init_data *data = init_data;
 
-    key->class       = NULL;
-    key->flags       = 0;
-    key->wow64_flags = 0;
-    key->control_flags = 0;
-    key->virt_flags  = 0;
-    key->debug_flags = 0;
-    key->last_subkey = -1;
-    key->nb_subkeys  = 0;
-    key->subkeys     = NULL;
-    key->wow6432node = NULL;
-    key->nb_values   = 0;
-    key->last_value  = -1;
-    key->values      = NULL;
-    key->modif       = data->modif;
+    key->class          = NULL;
+    key->flags          = 0;
+    key->wow64_flags    = 0;
+    key->control_flags  = 0;
+    key->virt_flags     = 0;
+    key->debug_flags    = 0;
+    key->last_subkey    = -1;
+    key->nb_subkeys     = 0;
+    key->subkeys        = NULL;
+    key->wow6432node    = NULL;
+    key->nb_values      = 0;
+    key->last_value     = -1;
+    key->values         = NULL;
+    key->max_subkey_len = 0;
+    key->max_class_len  = 0;
+    key->max_value_len  = 0;
+    key->max_data_len   = 0;
+    key->modif          = data->modif;
+    key->dirty_gen      = 0;
     list_init( &key->notify_list );
     list_init( &key->handle_tags );
 
@@ -451,15 +617,25 @@ static bool key_init( struct object *obj, const void *init_data )
         set_error( STATUS_CHILD_MUST_BE_VOLATILE );
         return false;
     }
-    else key->flags |= KEY_DIRTY;
+    else
+    {
+        key->flags |= KEY_DIRTY;
+        key->dirty_gen = ++reg_dirty_gen;
+    }
+
+    if (parent && key->classlen > parent->max_class_len)
+        parent->max_class_len = key->classlen;
 
     return true;
 }
 
 /* notify waiter and maybe delete the notification */
-static void do_notification( struct key *key, struct notify *notify, int del, unsigned int status )
+static int do_notification( struct key *key, struct notify *notify, int del, unsigned int status )
 {
     unsigned int i;
+    int apc_queued = 0;
+
+    if (notify->subtree && notify->waiter_count) subtree_notify_count--;
 
     for (i = 0; i < notify->waiter_count; ++i)
     {
@@ -474,6 +650,7 @@ static void do_notification( struct key *key, struct notify *notify, int del, un
             data.async_io.status = status;
             data.async_io.result = 0;
             thread_queue_apc( notify->process, NULL, NULL, &data );
+            if (current && notify->process == current->process) apc_queued = 1;
         }
         if (w->apc && w->thread)
         {
@@ -486,6 +663,7 @@ static void do_notification( struct key *key, struct notify *notify, int del, un
             data.user.args[1] = w->iosb;
             data.user.args[2] = 0;
             thread_queue_apc( NULL, w->thread, NULL, &data );
+            if (current && w->thread->process == current->process) apc_queued = 1;
         }
         if (w->event)
         {
@@ -503,6 +681,7 @@ static void do_notification( struct key *key, struct notify *notify, int del, un
         list_remove( &notify->entry );
         free( notify );
     }
+    return apc_queued;
 }
 
 static inline struct notify *find_notify( struct key *key, struct process *process, obj_handle_t hkey )
@@ -682,7 +861,7 @@ static int key_link_name( struct object *obj, struct object_name *name, struct o
     struct key *key = (struct key *)obj;
     struct key *parent_key = (struct key *)parent;
     struct unicode_str tmp;
-    int i, index;
+    int index;
 
     if (parent->ops != &key_ops)
     {
@@ -701,9 +880,12 @@ static int key_link_name( struct object *obj, struct object_name *name, struct o
     tmp.len = name->len;
     find_subkey( parent_key, tmp, &index );
 
-    for (i = ++parent_key->last_subkey; i > index; i--)
-        parent_key->subkeys[i] = parent_key->subkeys[i - 1];
+    parent_key->last_subkey++;
+    if (index < parent_key->last_subkey)
+        memmove( &parent_key->subkeys[index + 1], &parent_key->subkeys[index],
+                 (parent_key->last_subkey - index) * sizeof(*parent_key->subkeys) );
     parent_key->subkeys[index] = (struct key *)grab_object( key );
+    if (name->len > parent_key->max_subkey_len) parent_key->max_subkey_len = name->len;
     if (is_wow6432node( name->name, name->len ) &&
         (!parent_key->obj.name || !is_wow6432node( parent_key->obj.name->name, parent_key->obj.name->len )))
         parent_key->wow6432node = key;
@@ -725,10 +907,56 @@ static void key_unlink_name( struct object *obj, struct object_name *name )
         return;
     }
 
-    for (i = 0; i <= parent->last_subkey; i++) if (parent->subkeys[i] == key) break;
+    if (parent->last_subkey >= 0 && parent->subkeys[parent->last_subkey] == key)
+    {
+        i = parent->last_subkey;
+    }
+    else
+    {
+        /* unlink_named_object() has already cleared key->obj.name, so do not
+         * call find_subkey() which dereferences subkeys[mid]->obj.name. */
+        int min = 0, max = parent->last_subkey;
+        i = -1;
+        while (min <= max)
+        {
+            int mid = (min + max) / 2;
+            struct key *sub = parent->subkeys[mid];
+            const struct object_name *sub_name;
+            data_size_t len;
+            int res;
+
+            if (sub == key)
+            {
+                i = mid;
+                break;
+            }
+            sub_name = sub->obj.name;
+            if (!sub_name) break;
+            len = min( sub_name->len, name->len );
+            res = memicmp_strW( sub_name->name, name->name, len );
+            if (!res) res = (sub_name->len > name->len) - (sub_name->len < name->len);
+            if (res > 0) max = mid - 1;
+            else if (res < 0) min = mid + 1;
+            else
+            {
+                i = mid;
+                break;
+            }
+        }
+        if (i < 0 || parent->subkeys[i] != key)
+        {
+            for (i = 0; i <= parent->last_subkey; i++)
+                if (parent->subkeys[i] == key) break;
+        }
+    }
     assert( i <= parent->last_subkey );
-    for ( ; i < parent->last_subkey; i++) parent->subkeys[i] = parent->subkeys[i + 1];
+    if (i < parent->last_subkey)
+        memmove( &parent->subkeys[i], &parent->subkeys[i + 1],
+                 (parent->last_subkey - i) * sizeof(*parent->subkeys) );
     parent->last_subkey--;
+    if ((name->len && name->len == parent->max_subkey_len) ||
+        (key->classlen && key->classlen == parent->max_class_len))
+        parent->flags |= KEY_MAXLEN_DIRTY;
     name->parent = NULL;
     if (parent->wow6432node == key) parent->wow6432node = NULL;
     release_object( key );
@@ -779,7 +1007,7 @@ static void set_key_handle_tag( struct key *key, struct process *process, obj_ha
     }
 }
 
-static int delete_key( struct key *key, int recurse );
+static int delete_key( struct key *key, int recurse, int *apc_queued );
 
 static int key_tree_has_other_handles( const struct key *key, const struct key *closing )
 {
@@ -810,17 +1038,20 @@ static int key_close_handle( struct object *obj, struct process *process, obj_ha
             break;
         }
     }
-    for (cur = key; cur; cur = get_parent( cur ))
+    if (app_hive_count)
     {
-        if (cur->flags & KEY_APP_HIVE)
+        for (cur = key; cur; cur = get_parent( cur ))
         {
-            if (!(cur->flags & KEY_DELETED) && !key_tree_has_other_handles( cur, key ))
+            if (cur->flags & KEY_APP_HIVE)
             {
-                unsigned int saved_err = get_error();
-                delete_key( cur, 1 );
-                set_error( saved_err );
+                if (!(cur->flags & KEY_DELETED) && !key_tree_has_other_handles( cur, key ))
+                {
+                    unsigned int saved_err = get_error();
+                    delete_key( cur, 1, NULL );
+                    set_error( saved_err );
+                }
+                break;
             }
-            break;
         }
     }
     return 1;  /* ok to close */
@@ -832,6 +1063,8 @@ static void key_destroy( struct object *obj )
     struct list *ptr;
     struct key *key = (struct key *)obj;
     assert( obj->ops == &key_ops );
+
+    if (key->flags & KEY_APP_HIVE) app_hive_count--;
 
     free( key->class );
     for (i = 0; i <= key->last_value; i++)
@@ -863,47 +1096,58 @@ static void key_destroy( struct object *obj )
 /* mark a key and all its parents as dirty (modified) */
 static void make_dirty( struct key *key )
 {
+    ++reg_dirty_gen;
     while (key)
     {
-        if (key->flags & (KEY_DIRTY|KEY_VOLATILE)) return;  /* nothing to do */
+        if (key->flags & KEY_VOLATILE) return;
         key->flags |= KEY_DIRTY;
+        key->dirty_gen = reg_dirty_gen;
         key = get_parent( key );
     }
 }
 
-/* mark a key and all its subkeys as clean (not modified) */
-static void make_clean( struct key *key )
+/* mark a key and all its subkeys as clean (not modified) up to snapshot_gen */
+static void make_clean_gen( struct key *key, unsigned long long snapshot_gen )
 {
     int i;
 
     if (key->flags & KEY_VOLATILE) return;
     if (!(key->flags & KEY_DIRTY)) return;
-    key->flags &= ~KEY_DIRTY;
-    for (i = 0; i <= key->last_subkey; i++) make_clean( key->subkeys[i] );
+    if (key->dirty_gen <= snapshot_gen) key->flags &= ~KEY_DIRTY;
+    for (i = 0; i <= key->last_subkey; i++) make_clean_gen( key->subkeys[i], snapshot_gen );
 }
 
 /* go through all the notifications and send them if necessary */
-static void check_notify( struct key *key, unsigned int change, int not_subtree )
+static int check_notify( struct key *key, unsigned int change, int not_subtree )
 {
     struct list *ptr, *next;
+    int apc_queued = 0;
 
     LIST_FOR_EACH_SAFE( ptr, next, &key->notify_list )
     {
         struct notify *n = LIST_ENTRY( ptr, struct notify, entry );
-        if ( ( not_subtree || n->subtree ) && ( change & n->filter ) )
-            do_notification( key, n, 0, STATUS_SUCCESS );
+        if ( n->waiter_count && ( not_subtree || n->subtree ) && ( change & n->filter ) )
+            apc_queued |= do_notification( key, n, 0, STATUS_SUCCESS );
     }
+    return apc_queued;
 }
 
 /* update key modification time */
-static void touch_key( struct key *key, unsigned int change )
+static int touch_key( struct key *key, unsigned int change )
 {
+    int apc_queued = 0;
+
     key->modif = current_time;
     make_dirty( key );
 
     /* do notifications */
-    check_notify( key, change, 1 );
-    for (key = get_parent( key ); key; key = get_parent( key )) check_notify( key, change, 0 );
+    if (!list_empty( &key->notify_list )) apc_queued |= check_notify( key, change, 1 );
+    if (subtree_notify_count)
+    {
+        for (key = get_parent( key ); key; key = get_parent( key ))
+            if (!list_empty( &key->notify_list )) apc_queued |= check_notify( key, change, 0 );
+    }
+    return apc_queued;
 }
 
 /* get the wow6432node key if any, grabbing it and releasing the original key */
@@ -955,7 +1199,8 @@ static struct object *get_wow6432_parent( struct key *parent, unsigned int acces
 }
 
 /* recursively create a subkey (for internal use only) */
-static struct key *create_key_recursive( struct key *root, struct unicode_str name, timeout_t modif )
+static struct key *create_key_recursive( struct key *root, struct unicode_str name, timeout_t modif,
+                                         int *followed_symlink )
 {
     struct key *key, *parent = (struct key *)grab_object( root );
     struct key_init_data data = { .modif = modif };
@@ -963,6 +1208,8 @@ static struct key *create_key_recursive( struct key *root, struct unicode_str na
     data_size_t len = name.len;
     unsigned int depth = 0;
     struct key *cur;
+
+    if (followed_symlink) *followed_symlink = 0;
 
     for (cur = root; cur; cur = get_parent( cur ))
     {
@@ -986,6 +1233,14 @@ static struct key *create_key_recursive( struct key *root, struct unicode_str na
         params.name.len = get_path_element( params.name.str, len );
         params.root = &parent->obj;
         key = create_named_object( &params );
+        if (key && followed_symlink)
+        {
+            if ((parent->flags & KEY_SYMLINK) || (key->flags & KEY_SYMLINK) ||
+                get_parent( key ) != parent || !key->obj.name ||
+                key->obj.name->len != params.name.len ||
+                memicmp_strW( key->obj.name->name, params.name.str, params.name.len ))
+                *followed_symlink = 1;
+        }
         release_object( parent );
         if (!key) return NULL;
         parent = key;
@@ -1008,8 +1263,6 @@ static void enum_key( struct key *key, obj_handle_t hkey, int query, int index, 
 {
     int i;
     data_size_t len, namelen, classlen;
-    data_size_t max_subkey = 0, max_class = 0;
-    data_size_t max_value = 0, max_data = 0;
     WCHAR *fullname = NULL;
     char *data;
 
@@ -1050,20 +1303,30 @@ static void enum_key( struct key *key, obj_handle_t hkey, int query, int index, 
         break;
     case KeyFullInformation:
     case KeyCachedInformation:
-        for (i = 0; i <= key->last_subkey; i++)
+        if (key->flags & KEY_MAXLEN_DIRTY)
         {
-            if (key->subkeys[i]->obj.name->len > max_subkey) max_subkey = key->subkeys[i]->obj.name->len;
-            if (key->subkeys[i]->classlen > max_class) max_class = key->subkeys[i]->classlen;
+            data_size_t max_subkey = 0, max_class = 0;
+            data_size_t max_value = 0, max_data = 0;
+            for (i = 0; i <= key->last_subkey; i++)
+            {
+                if (key->subkeys[i]->obj.name->len > max_subkey) max_subkey = key->subkeys[i]->obj.name->len;
+                if (key->subkeys[i]->classlen > max_class) max_class = key->subkeys[i]->classlen;
+            }
+            for (i = 0; i <= key->last_value; i++)
+            {
+                if (key->values[i].namelen > max_value) max_value = key->values[i].namelen;
+                if (key->values[i].len > max_data) max_data = key->values[i].len;
+            }
+            key->max_subkey_len = max_subkey;
+            key->max_class_len  = max_class;
+            key->max_value_len  = max_value;
+            key->max_data_len   = max_data;
+            key->flags &= ~KEY_MAXLEN_DIRTY;
         }
-        for (i = 0; i <= key->last_value; i++)
-        {
-            if (key->values[i].namelen > max_value) max_value = key->values[i].namelen;
-            if (key->values[i].len > max_data) max_data = key->values[i].len;
-        }
-        reply->max_subkey = max_subkey;
-        reply->max_class  = max_class;
-        reply->max_value  = max_value;
-        reply->max_data   = max_data;
+        reply->max_subkey = key->max_subkey_len;
+        reply->max_class  = key->max_class_len;
+        reply->max_value  = key->max_value_len;
+        reply->max_data   = key->max_data_len;
         reply->namelen    = namelen;
         if (info_class == KeyCachedInformation)
             classlen = 0; /* don't return any data, only its size */
@@ -1122,67 +1385,82 @@ static void enum_key( struct key *key, obj_handle_t hkey, int query, int index, 
 }
 
 /* rename a key and its values */
-static void rename_key( struct key *key, struct unicode_str new_name )
+static int rename_key( struct key *key, struct unicode_str new_name )
 {
     struct object_name *new_name_ptr;
     struct key *parent = get_parent( key );
-    data_size_t len;
-    int i, index, cur_index;
+    struct unicode_str cur_name;
+    data_size_t len, old_len;
+    int index, cur_index;
 
     /* changing to a path is not allowed */
     len = get_path_element( new_name.str, new_name.len );
     if (!len || len != new_name.len || len > MAX_NAME_LEN * sizeof(WCHAR))
     {
         set_error( STATUS_INVALID_PARAMETER );
-        return;
+        return 0;
     }
 
     /* check for existing subkey with the same name */
     if (!parent || find_subkey( parent, new_name, &index ))
     {
         set_error( STATUS_CANNOT_DELETE );
-        return;
+        return 0;
     }
 
     if (key == parent->wow6432node || is_wow6432node( new_name.str, new_name.len ))
     {
         set_error( STATUS_INVALID_PARAMETER );
-        return;
+        return 0;
     }
 
     if (!(new_name_ptr = mem_alloc( offsetof( struct object_name, name[new_name.len / sizeof(WCHAR)] ))))
-        return;
+        return 0;
 
     new_name_ptr->obj = &key->obj;
     new_name_ptr->len = new_name.len;
     new_name_ptr->parent = &parent->obj;
     memcpy( new_name_ptr->name, new_name.str, new_name.len );
 
-    for (cur_index = 0; cur_index <= parent->last_subkey; cur_index++)
-        if (parent->subkeys[cur_index] == key) break;
+    cur_name.str = key->obj.name->name;
+    cur_name.len = old_len = key->obj.name->len;
+    if (find_subkey( parent, cur_name, &cur_index ) != key)
+    {
+        for (cur_index = 0; cur_index <= parent->last_subkey; cur_index++)
+            if (parent->subkeys[cur_index] == key) break;
+    }
+    assert( cur_index <= parent->last_subkey );
 
     if (cur_index < index)
     {
         --index;
-        for (i = cur_index; i < index; ++i) parent->subkeys[i] = parent->subkeys[i+1];
+        if (cur_index < index)
+            memmove( &parent->subkeys[cur_index], &parent->subkeys[cur_index + 1],
+                     (index - cur_index) * sizeof(*parent->subkeys) );
     }
     else if (cur_index > index)
     {
-        for (i = cur_index; i > index; --i) parent->subkeys[i] = parent->subkeys[i-1];
+        memmove( &parent->subkeys[index + 1], &parent->subkeys[index],
+                 (cur_index - index) * sizeof(*parent->subkeys) );
     }
     parent->subkeys[index] = key;
 
     free( key->obj.name );
     key->obj.name = new_name_ptr;
 
+    if (new_name.len > parent->max_subkey_len) parent->max_subkey_len = new_name.len;
+    else if (old_len == parent->max_subkey_len && new_name.len < old_len)
+        parent->flags |= KEY_MAXLEN_DIRTY;
+
     if (debug_level > 1) dump_operation( key, NULL, "Rename" );
-    touch_key( key, REG_NOTIFY_CHANGE_NAME );
+    return touch_key( key, REG_NOTIFY_CHANGE_NAME );
 }
 
 /* delete a key and its values */
-static int delete_key( struct key *key, int recurse )
+static int delete_key( struct key *key, int recurse, int *apc_queued )
 {
     struct key *parent;
+    int queued;
 
     if (key->flags & KEY_DELETED) return 1;
 
@@ -1200,7 +1478,7 @@ static int delete_key( struct key *key, int recurse )
     if (recurse)
     {
         while (key->last_subkey >= 0)
-            if (!delete_key( key->subkeys[key->last_subkey], 1 )) return 0;
+            if (!delete_key( key->subkeys[key->last_subkey], 1, apc_queued )) return 0;
     }
     else if (key->last_subkey >= 0)  /* we can only delete a key that has no subkeys */
     {
@@ -1211,7 +1489,8 @@ static int delete_key( struct key *key, int recurse )
     if (debug_level > 1) dump_operation( key, NULL, "Delete" );
     key->flags |= KEY_DELETED;
     unlink_named_object( &key->obj );
-    touch_key( parent, REG_NOTIFY_CHANGE_NAME );
+    queued = touch_key( parent, REG_NOTIFY_CHANGE_NAME );
+    if (apc_queued) *apc_queued |= queued;
     return 1;
 }
 
@@ -1271,7 +1550,6 @@ static struct key_value *insert_value( struct key *key, struct unicode_str name,
 {
     struct key_value *value;
     WCHAR *new_name = NULL;
-    int i;
 
     if (name.len > MAX_VALUE_LEN * sizeof(WCHAR))
     {
@@ -1283,27 +1561,32 @@ static struct key_value *insert_value( struct key *key, struct unicode_str name,
         if (!grow_values( key )) return NULL;
     }
     if (name.len && !(new_name = memdup( name.str, name.len ))) return NULL;
-    for (i = ++key->last_value; i > index; i--) key->values[i] = key->values[i - 1];
+    key->last_value++;
+    if (index < key->last_value)
+        memmove( &key->values[index + 1], &key->values[index],
+                 (key->last_value - index) * sizeof(*key->values) );
     value = &key->values[index];
     value->name    = new_name;
     value->namelen = name.len;
     value->len     = 0;
     value->data    = NULL;
+    if (name.len > key->max_value_len) key->max_value_len = name.len;
     return value;
 }
 
 /* set a key value */
-static void set_value( struct key *key, struct unicode_str name,
-                       int type, const void *data, data_size_t len )
+static int set_value( struct key *key, struct unicode_str name,
+                      int type, const void *data, data_size_t len )
 {
     struct key_value *value;
     void *ptr = NULL;
+    data_size_t old_len;
     int index;
 
     if (key->flags & KEY_PREDEF)
     {
         set_error( STATUS_INVALID_HANDLE );
-        return;
+        return 0;
     }
 
     if ((value = find_value( key, name, &index )))
@@ -1313,7 +1596,7 @@ static void set_value( struct key *key, struct unicode_str name,
             value->data && !memcmp( value->data, data, len ))
         {
             if (debug_level > 1) dump_operation( key, value, "Skip setting" );
-            return;
+            return 0;
         }
     }
 
@@ -1323,18 +1606,19 @@ static void set_value( struct key *key, struct unicode_str name,
             memicmp_strW( name.str, symlink_str.str, name.len ))
         {
             set_error( STATUS_ACCESS_DENIED );
-            return;
+            return 0;
         }
     }
 
-    if (len && !(ptr = memdup( data, len ))) return;
+    if (len && !(ptr = memdup( data, len ))) return 0;
 
+    old_len = value ? value->len : 0;
     if (!value)
     {
         if (!(value = insert_value( key, name, index )))
         {
             free( ptr );
-            return;
+            return 0;
         }
     }
     else free( value->data ); /* already existing, free previous data */
@@ -1342,8 +1626,11 @@ static void set_value( struct key *key, struct unicode_str name,
     value->type  = type;
     value->len   = len;
     value->data  = ptr;
-    touch_key( key, REG_NOTIFY_CHANGE_LAST_SET );
+    if (len > key->max_data_len) key->max_data_len = len;
+    else if (old_len && old_len == key->max_data_len && len < old_len)
+        key->flags |= KEY_MAXLEN_DIRTY;
     if (debug_level > 1) dump_operation( key, value, "Set" );
+    return touch_key( key, REG_NOTIFY_CHANGE_LAST_SET );
 }
 
 /* get a key value */
@@ -1429,28 +1716,33 @@ static void enum_value( struct key *key, int i, int info_class, struct enum_key_
 }
 
 /* delete a value */
-static void delete_value( struct key *key, struct unicode_str name )
+static int delete_value( struct key *key, struct unicode_str name )
 {
     struct key_value *value;
-    int i, index, nb_values;
+    int index, nb_values, apc_queued;
 
     if (key->flags & KEY_PREDEF)
     {
         set_error( STATUS_INVALID_HANDLE );
-        return;
+        return 0;
     }
 
     if (!(value = find_value( key, name, &index )))
     {
         set_error( STATUS_OBJECT_NAME_NOT_FOUND );
-        return;
+        return 0;
     }
     if (debug_level > 1) dump_operation( key, value, "Delete" );
+    if ((value->namelen && value->namelen == key->max_value_len) ||
+        (value->len && value->len == key->max_data_len))
+        key->flags |= KEY_MAXLEN_DIRTY;
     free( value->name );
     free( value->data );
-    for (i = index; i < key->last_value; i++) key->values[i] = key->values[i + 1];
+    if (index < key->last_value)
+        memmove( &key->values[index], &key->values[index + 1],
+                 (key->last_value - index) * sizeof(*key->values) );
     key->last_value--;
-    touch_key( key, REG_NOTIFY_CHANGE_LAST_SET );
+    apc_queued = touch_key( key, REG_NOTIFY_CHANGE_LAST_SET );
 
     /* try to shrink the array */
     nb_values = key->nb_values;
@@ -1459,10 +1751,11 @@ static void delete_value( struct key *key, struct unicode_str name )
         struct key_value *new_val;
         nb_values -= nb_values / 3;  /* shrink by 33% */
         if (nb_values < MIN_VALUES) nb_values = MIN_VALUES;
-        if (!(new_val = realloc( key->values, nb_values * sizeof(*new_val) ))) return;
+        if (!(new_val = realloc( key->values, nb_values * sizeof(*new_val) ))) return apc_queued;
         key->values = new_val;
         key->nb_values = nb_values;
     }
+    return apc_queued;
 }
 
 /* get the registry key corresponding to an hkey handle */
@@ -1582,10 +1875,11 @@ static struct key *load_key( struct key *base, const char *buffer, int prefix_le
                              struct file_load_info *info, timeout_t *modif )
 {
     WCHAR *p;
-    struct unicode_str name;
-    int res;
+    struct unicode_str name, rel_name;
+    struct key *start_key = base, *res_key;
+    int res, clean = 1, followed_symlink = 0;
     unsigned int mod;
-    data_size_t len;
+    data_size_t len, nchars, k, sep_idx = 0, parent_len = 0;
 
     if (!get_file_tmp_space( info, strlen(buffer) * sizeof(WCHAR) )) return NULL;
 
@@ -1615,7 +1909,78 @@ static struct key *load_key( struct key *base, const char *buffer, int prefix_le
     }
     name.str = p;
     name.len = len - (p - info->tmp + 1) * sizeof(WCHAR);
-    return create_key_recursive( base, name, 0 );
+    nchars = name.len / sizeof(WCHAR);
+
+    for (k = 0; k < nchars; k++)
+    {
+        if (name.str[k] == '\\')
+        {
+            if (k == 0 || k == nchars - 1 || name.str[k - 1] == '\\') clean = 0;
+            sep_idx = k;
+        }
+    }
+
+    rel_name = name;
+    if (clean && sep_idx > 0)
+    {
+        parent_len = sep_idx * sizeof(WCHAR);
+        if (info->last_key)
+        {
+            if (parent_len == info->last_path_len &&
+                !memcmp( name.str, info->last_path, parent_len ))
+            {
+                start_key = info->last_key;
+                rel_name.str = name.str + sep_idx + 1;
+                rel_name.len = name.len - parent_len - sizeof(WCHAR);
+            }
+            else if (info->last_parent_len && parent_len == info->last_parent_len &&
+                     !memcmp( name.str, info->last_path, parent_len ))
+            {
+                struct key *lp = get_parent( info->last_key );
+                if (lp)
+                {
+                    start_key = lp;
+                    rel_name.str = name.str + sep_idx + 1;
+                    rel_name.len = name.len - parent_len - sizeof(WCHAR);
+                }
+            }
+        }
+    }
+
+    res_key = create_key_recursive( start_key, rel_name, 0, &followed_symlink );
+    if (res_key && clean && !followed_symlink && !(res_key->flags & KEY_SYMLINK))
+    {
+        if (name.len > info->last_path_cap)
+        {
+            size_t new_cap = info->last_path_cap ? info->last_path_cap * 2 : 512;
+            WCHAR *new_path;
+            while (new_cap < name.len) new_cap *= 2;
+            if ((new_path = realloc( info->last_path, new_cap )))
+            {
+                info->last_path = new_path;
+                info->last_path_cap = new_cap;
+            }
+        }
+        if (info->last_path && name.len <= info->last_path_cap)
+        {
+            if (info->last_key) release_object( info->last_key );
+            info->last_key = (struct key *)grab_object( res_key );
+            memcpy( info->last_path, name.str, name.len );
+            info->last_path_len = name.len;
+            info->last_parent_len = parent_len;
+        }
+    }
+    else if (followed_symlink || (res_key && (res_key->flags & KEY_SYMLINK)))
+    {
+        if (info->last_key)
+        {
+            release_object( info->last_key );
+            info->last_key = NULL;
+            info->last_path_len = 0;
+            info->last_parent_len = 0;
+        }
+    }
+    return res_key;
 }
 
 /* update the modification time of a key (and its parents) after it has been loaded from a file */
@@ -1677,6 +2042,8 @@ static int load_key_option( struct key *key, const char *buffer, struct file_loa
     }
     if (!strncmp( buffer, "#class=", 7 ))
     {
+        data_size_t old_classlen = key->classlen;
+        struct key *parent = get_parent( key );
         p = buffer + 7;
         if (*p++ != '"') return 0;
         if (!get_file_tmp_space( info, strlen(p) * sizeof(WCHAR) )) return 0;
@@ -1685,8 +2052,24 @@ static int load_key_option( struct key *key, const char *buffer, struct file_loa
         free( key->class );
         if (!(key->class = memdup( info->tmp, len ))) len = 0;
         key->classlen = len;
+        if (parent)
+        {
+            if (len > parent->max_class_len) parent->max_class_len = len;
+            else if (old_classlen && old_classlen == parent->max_class_len && len < old_classlen)
+                parent->flags |= KEY_MAXLEN_DIRTY;
+        }
     }
-    if (!strncmp( buffer, "#link", 5 )) key->flags |= KEY_SYMLINK;
+    if (!strncmp( buffer, "#link", 5 ))
+    {
+        key->flags |= KEY_SYMLINK;
+        if (info->last_key == key)
+        {
+            release_object( info->last_key );
+            info->last_key = NULL;
+            info->last_path_len = 0;
+            info->last_parent_len = 0;
+        }
+    }
     /* ignore unknown options */
     return 1;
 }
@@ -1694,20 +2077,49 @@ static int load_key_option( struct key *key, const char *buffer, struct file_loa
 /* parse a comma-separated list of hex digits */
 static int parse_hex( unsigned char *dest, data_size_t *len, const char *buffer )
 {
-    const char *p = buffer;
-    data_size_t count = 0;
-    char *end;
-
-    while (isxdigit(*p))
+    static const signed char hex_val[256] =
     {
-        unsigned int val = strtoul( p, &end, 16 );
-        if (end == p || val > 0xff) return -1;
-        if (count++ >= *len) return -1;  /* dest buffer overflow */
-        *dest++ = val;
-        p = end;
-        while (isspace(*p)) p++;
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+         0, 1, 2, 3, 4, 5, 6, 7, 8, 9,-1,-1,-1,-1,-1,-1,
+        -1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,10,11,12,13,14,15,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+    };
+    const char *p = buffer;
+    data_size_t count = 0, max_len = *len;
+    signed char d;
+
+    while ((d = hex_val[(unsigned char)*p]) >= 0)
+    {
+        unsigned int val = (unsigned int)d;
+        p++;
+        if ((d = hex_val[(unsigned char)*p]) >= 0)
+        {
+            val = (val << 4) | (unsigned int)d;
+            p++;
+            while ((d = hex_val[(unsigned char)*p]) >= 0)
+            {
+                val = (val << 4) | (unsigned int)d;
+                if (val > 0xff) return -1;
+                p++;
+            }
+        }
+        if (count++ >= max_len) return -1;  /* dest buffer overflow */
+        *dest++ = (unsigned char)val;
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == '\v' || *p == '\f') p++;
         if (*p == ',') p++;
-        while (isspace(*p)) p++;
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == '\v' || *p == '\f') p++;
     }
     *len = count;
     return p - buffer;
@@ -1754,7 +2166,7 @@ static int load_value( struct key *key, const char *buffer, struct file_load_inf
     DWORD dw;
     void *ptr, *newptr;
     int res, type, parse_type;
-    data_size_t maxlen, len;
+    data_size_t maxlen, len, old_len;
     struct key_value *value;
 
     if (!(value = parse_value_name( key, buffer, &len, info ))) return 0;
@@ -1810,14 +2222,19 @@ static int load_value( struct key *key, const char *buffer, struct file_load_inf
     if (!len) newptr = NULL;
     else if (!(newptr = memdup( ptr, len ))) return 0;
 
+    old_len = value->len;
     free( value->data );
     value->data = newptr;
     value->len  = len;
     value->type = type;
+    if (len > key->max_data_len) key->max_data_len = len;
+    else if (old_len && old_len == key->max_data_len && len < old_len)
+        key->flags |= KEY_MAXLEN_DIRTY;
     return 1;
 
  error:
     file_read_error( "Malformed value", info );
+    if (value->len && value->len == key->max_data_len) key->flags |= KEY_MAXLEN_DIRTY;
     free( value->data );
     value->data = NULL;
     value->len  = 0;
@@ -1864,9 +2281,14 @@ static void load_keys( struct key *key, struct key *prefix_key, const char *file
 
     info.filename = filename;
     info.file   = f;
-    info.len    = 4;
-    info.tmplen = 4;
+    info.len    = 256;
+    info.tmplen = 256;
     info.line   = 0;
+    info.last_key = NULL;
+    info.last_path = NULL;
+    info.last_path_len = 0;
+    info.last_parent_len = 0;
+    info.last_path_cap = 0;
     if (!(info.buffer = mem_alloc( info.len ))) return;
     if (!(info.tmp = mem_alloc( info.tmplen )))
     {
@@ -1928,6 +2350,8 @@ static void load_keys( struct key *key, struct key *prefix_key, const char *file
         update_key_time( subkey, modif );
         release_object( subkey );
     }
+    if (info.last_key) release_object( info.last_key );
+    free( info.last_path );
     free( info.buffer );
     free( info.tmp );
 }
@@ -1957,6 +2381,7 @@ static void load_registry( struct key *key, struct key *prefix_key, obj_handle_t
         FILE *f = fdopen( fd, "r" );
         if (f)
         {
+            setvbuf( f, NULL, _IOFBF, 65536 );
             load_keys( key, prefix_key, NULL, f, -1 );
             fclose( f );
         }
@@ -1975,6 +2400,7 @@ static int load_init_registry_from_file( const char *filename, struct key *key )
 
     if ((f = fopen( filename, "r" )))
     {
+        setvbuf( f, NULL, _IOFBF, 65536 );
         load_keys( key, key, filename, f, 0 );
         fclose( f );
         if (get_error() == STATUS_NOT_REGISTRY_FILE)
@@ -2112,7 +2538,7 @@ void init_registry(void)
 
     /* load system.reg into Registry\Machine */
 
-    if (!(hklm = create_key_recursive( root_key, HKLM_name, current_time )))
+    if (!(hklm = create_key_recursive( root_key, HKLM_name, current_time, NULL )))
         fatal_error( "could not create Machine registry key\n" );
 
     if (!load_init_registry_from_file( "system.reg", hklm ))
@@ -2122,15 +2548,15 @@ void init_registry(void)
         else
             prefix_type = sizeof(void *) > sizeof(int) ? PREFIX_64BIT : PREFIX_32BIT;
 
-        if ((key = create_key_recursive( hklm, controlset_name, current_time )))
+        if ((key = create_key_recursive( hklm, controlset_name, current_time, NULL )))
         {
             key->flags |= KEY_SYMLINK;
             set_value( key, symlink_str, REG_LINK, controlset001_path, sizeof(controlset001_path) );
             release_object( key );
         }
-        if ((key = create_key_recursive( hklm, hwprof_0001_name, current_time )))
+        if ((key = create_key_recursive( hklm, hwprof_0001_name, current_time, NULL )))
             release_object( key );
-        if ((key = create_key_recursive( hklm, hwprof_current_name, current_time )))
+        if ((key = create_key_recursive( hklm, hwprof_current_name, current_time, NULL )))
         {
             key->flags |= KEY_SYMLINK;
             set_value( key, symlink_str, REG_LINK, hwprof_0001_path, sizeof(hwprof_0001_path) );
@@ -2144,7 +2570,7 @@ void init_registry(void)
 
     /* load userdef.reg into Registry\User\.Default */
 
-    if (!(key = create_key_recursive( root_key, HKU_name, current_time )))
+    if (!(key = create_key_recursive( root_key, HKU_name, current_time, NULL )))
         fatal_error( "could not create User\\.Default registry key\n" );
 
     load_init_registry_from_file( "userdef.reg", key );
@@ -2155,7 +2581,7 @@ void init_registry(void)
     /* FIXME: match default user in token.c. should get from process token instead */
     current_user_path = format_user_registry_path( &local_user_sid, &current_user_str );
     if (!current_user_path ||
-        !(hkcu = create_key_recursive( root_key, current_user_str, current_time )))
+        !(hkcu = create_key_recursive( root_key, current_user_str, current_time, NULL )))
         fatal_error( "could not create HKEY_CURRENT_USER registry key\n" );
     free( current_user_path );
     load_init_registry_from_file( "user.reg", hkcu );
@@ -2171,7 +2597,7 @@ void init_registry(void)
         case IMAGE_FILE_MACHINE_ARMNT: name.str = classes_arm;   name.len = sizeof(classes_arm);   break;
         default: continue;
         }
-        if ((key = create_key_recursive( hklm, name, current_time )))
+        if ((key = create_key_recursive( hklm, name, current_time, NULL )))
         {
             key->flags |= KEY_WOWSHARE;
             release_object( key );
@@ -2179,7 +2605,7 @@ void init_registry(void)
         /* FIXME: handle HKCU too */
     }
 
-    if ((key = create_key_recursive( hklm, perflib_name, current_time )))
+    if ((key = create_key_recursive( hklm, perflib_name, current_time, NULL )))
     {
         key->flags |= KEY_PREDEF;
         release_object( key );
@@ -2213,22 +2639,24 @@ void init_registry(void)
 /* save a registry branch to a file */
 static void save_all_subkeys( struct key *key, FILE *f )
 {
-    fprintf( f, "WINE REGISTRY Version 2\n" );
-    fprintf( f, ";; All keys relative to " );
+    struct reg_path_buf path_buf = { NULL, 0, 0, 0 };
+
+    fputs( "WINE REGISTRY Version 2\n;; All keys relative to ", f );
     dump_path( key, NULL, f );
-    fprintf( f, "\n" );
+    fputc( '\n', f );
     switch (prefix_type)
     {
     case PREFIX_32BIT:
-        fprintf( f, "\n#arch=win32\n" );
+        fputs( "\n#arch=win32\n", f );
         break;
     case PREFIX_64BIT:
-        fprintf( f, "\n#arch=win64\n" );
+        fputs( "\n#arch=win64\n", f );
         break;
     default:
         break;
     }
-    save_subkeys( key, key, f );
+    save_subkeys( key, key, f, &path_buf );
+    free( path_buf.data );
 }
 
 /* save a registry branch to a file handle */
@@ -2245,6 +2673,7 @@ static void save_registry( struct key *key, obj_handle_t handle )
         FILE *f = fdopen( fd, "w" );
         if (f)
         {
+            setvbuf( f, NULL, _IOFBF, 65536 );
             save_all_subkeys( key, f );
             if (fclose( f )) file_set_error();
         }
@@ -2256,8 +2685,8 @@ static void save_registry( struct key *key, obj_handle_t handle )
     }
 }
 
-/* save a registry branch to a file */
-static int save_branch( struct key *key, const char *filename )
+/* write a registry branch to disk without modifying in-memory dirty flags */
+static int save_branch_raw( struct key *key, const char *filename )
 {
     struct stat st;
     char tmp[32];
@@ -2304,6 +2733,7 @@ static int save_branch( struct key *key, const char *filename )
         close( fd );
         goto done;
     }
+    setvbuf( f, NULL, _IOFBF, 65536 );
 
     if (debug_level > 1)
     {
@@ -2322,17 +2752,253 @@ static int save_branch( struct key *key, const char *filename )
     }
 
 done:
-    if (ret) make_clean( key );
     return ret;
+}
+
+/* save a registry branch to a file */
+static int save_branch( struct key *key, const char *filename )
+{
+    unsigned long long snapshot_gen = reg_dirty_gen;
+    int ret = save_branch_raw( key, filename );
+    if (ret) make_clean_gen( key, snapshot_gen );
+    return ret;
+}
+
+/* read status byte from COW save child pipe; returns 1 if finished (or already read), 0 if still running */
+static int read_save_status( int block )
+{
+    unsigned char ok_mask = 0;
+    ssize_t n;
+
+    if (save_status_fd < 0) return 1;
+
+    if (block)
+    {
+        int flags = fcntl( save_status_fd, F_GETFL );
+        if (flags != -1) fcntl( save_status_fd, F_SETFL, flags & ~O_NONBLOCK );
+    }
+    do
+    {
+        n = read( save_status_fd, &ok_mask, 1 );
+    }
+    while (n == -1 && errno == EINTR);
+
+    if (n == -1 && errno == EAGAIN)
+        return 0;  /* child still running */
+
+    close( save_status_fd );
+    save_status_fd = -1;
+
+    if (n == 1 && (ok_mask & save_dirty_mask))
+    {
+        int i;
+        for (i = 0; i < save_branch_count; i++)
+            if ((ok_mask & save_dirty_mask) & (1u << i))
+                make_clean_gen( save_branch_info[i].key, save_snapshot_gen );
+    }
+    return 1;
+}
+
+/* handle a COW save child already reaped by sigchld_callback() */
+int registry_reap_child( pid_t pid, int status )
+{
+    if (save_child_pid <= 0 || pid != save_child_pid) return 0;
+    if (!WIFEXITED(status) && !WIFSIGNALED(status)) return 1;
+
+    read_save_status( 0 );
+    if (save_status_fd >= 0)
+    {
+        close( save_status_fd );
+        save_status_fd = -1;
+    }
+    save_child_pid = 0;
+    save_dirty_mask = 0;
+    return 1;
+}
+
+/* reap any in-flight COW snapshot child and clean branches saved up to save_snapshot_gen */
+static void reap_save_child( int block )
+{
+    int status;
+    pid_t ret;
+
+    if (save_child_pid <= 0) return;
+
+    if (!read_save_status( block )) return;
+
+    do
+    {
+        ret = waitpid( save_child_pid, &status, block ? 0 : WNOHANG );
+    }
+    while (ret == -1 && errno == EINTR);
+
+    if (ret == save_child_pid || (ret == -1 && errno == ECHILD))
+    {
+        save_child_pid = 0;
+        save_dirty_mask = 0;
+    }
+}
+
+/* close all file descriptors >= min_fd in the forked save child */
+static void close_fds_from( int min_fd )
+{
+    DIR *dir;
+    int fd, max_fd;
+#ifdef HAVE_SYS_RESOURCE_H
+    struct rlimit rl;
+#endif
+
+#if defined(__linux__) && defined(SYS_close_range)
+    if (syscall( SYS_close_range, (unsigned int)min_fd, ~0U, 0U ) == 0) return;
+#endif
+
+    if ((dir = opendir( "/proc/self/fd" )))
+    {
+        int dir_fd = dirfd( dir );
+        struct dirent *de;
+
+        while ((de = readdir( dir )))
+        {
+            char *end;
+            long val;
+
+            if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
+            val = strtol( de->d_name, &end, 10 );
+            if (*end || val < min_fd || val == dir_fd) continue;
+            close( (int)val );
+        }
+        closedir( dir );
+        return;
+    }
+
+    max_fd = 1024;
+#ifdef HAVE_SYS_RESOURCE_H
+    if (getrlimit( RLIMIT_NOFILE, &rl ) == 0 && rl.rlim_cur != RLIM_INFINITY)
+        max_fd = (rl.rlim_cur > 65536) ? 65536 : (int)rl.rlim_cur;
+#endif
+    for (fd = min_fd; fd < max_fd; fd++) close( fd );
 }
 
 /* periodic saving of the registry */
 static void periodic_save( void *arg )
 {
-    int i;
+    unsigned int dirty_mask = 0;
+    int i, pfd[2];
+    pid_t pid;
 
-    if (fchdir( config_dir_fd ) == -1) return;
     save_timeout_user = NULL;
+    reap_save_child( 0 );
+    if (save_child_pid > 0)
+    {
+        set_periodic_save_timer();
+        return;
+    }
+
+    for (i = 0; i < save_branch_count; i++)
+        if (save_branch_info[i].key->flags & KEY_DIRTY)
+            dirty_mask |= (1u << i);
+
+    if (!dirty_mask)
+    {
+        set_periodic_save_timer();
+        return;
+    }
+
+    if (pipe( pfd ) == 0)
+    {
+        sigset_t full_set, old_set;
+
+        fcntl( pfd[0], F_SETFD, FD_CLOEXEC );
+        fcntl( pfd[1], F_SETFD, FD_CLOEXEC );
+        fcntl( pfd[0], F_SETFL, O_NONBLOCK );
+        if (debug_level > 1) fflush( stderr );
+
+        sigfillset( &full_set );
+        sigprocmask( SIG_BLOCK, &full_set, &old_set );
+        pid = fork();
+        if (pid == 0)
+        {
+            struct sigaction sa;
+            sigset_t empty_set;
+            unsigned char ok_mask = 0;
+            ssize_t wr __attribute__((unused));
+            int dir_fd = config_dir_fd;
+            int status_fd = pfd[1];
+            int sig;
+#ifdef NSIG
+            int max_sig = NSIG;
+#else
+            int max_sig = 64;
+#endif
+
+            alarm( 0 );
+            memset( &sa, 0, sizeof(sa) );
+            sa.sa_handler = SIG_DFL;
+            sigemptyset( &sa.sa_mask );
+            for (sig = 1; sig < max_sig; sig++)
+            {
+                if (sig == SIGKILL || sig == SIGSTOP) continue;
+                sigaction( sig, &sa, NULL );
+            }
+
+            close( pfd[0] );
+            if (dir_fd < 0) _exit( 1 );
+            if (status_fd == 3)
+            {
+                int tmp = fcntl( status_fd, F_DUPFD, 5 );
+                if (tmp == -1) _exit( 1 );
+                status_fd = tmp;
+            }
+            if (dir_fd != 3)
+            {
+                if (dup2( dir_fd, 3 ) == -1) _exit( 1 );
+                dir_fd = 3;
+            }
+            if (status_fd != 4)
+            {
+                if (dup2( status_fd, 4 ) == -1) _exit( 1 );
+                status_fd = 4;
+            }
+            close_fds_from( 5 );
+
+            sigemptyset( &empty_set );
+            sigprocmask( SIG_SETMASK, &empty_set, NULL );
+
+            if (fchdir( dir_fd ) != -1)
+            {
+                for (i = 0; i < save_branch_count; i++)
+                {
+                    if ((dirty_mask & (1u << i)) &&
+                        save_branch_raw( save_branch_info[i].key, save_branch_info[i].filename ))
+                        ok_mask |= (unsigned char)(1u << i);
+                }
+            }
+            wr = write( status_fd, &ok_mask, 1 );
+            close( status_fd );
+            _exit( 0 );
+        }
+        if (pid > 0)
+        {
+            close( pfd[1] );
+            save_child_pid = pid;
+            save_status_fd = pfd[0];
+            save_snapshot_gen = reg_dirty_gen;
+            save_dirty_mask = dirty_mask;
+            sigprocmask( SIG_SETMASK, &old_set, NULL );
+            set_periodic_save_timer();
+            return;
+        }
+        sigprocmask( SIG_SETMASK, &old_set, NULL );
+        close( pfd[0] );
+        close( pfd[1] );
+    }
+
+    /* fallback to synchronous save if pipe()/fork() failed */
+    if (fchdir( config_dir_fd ) == -1)
+    {
+        set_periodic_save_timer();
+        return;
+    }
     for (i = 0; i < save_branch_count; i++)
         save_branch( save_branch_info[i].key, save_branch_info[i].filename );
     if (fchdir( server_dir_fd ) == -1) fatal_error( "chdir to server dir: %s\n", strerror( errno ));
@@ -2351,6 +3017,7 @@ void flush_registry(void)
 {
     int i;
 
+    reap_save_child( 1 );
     if (fchdir( config_dir_fd ) == -1) return;
     for (i = 0; i < save_branch_count; i++)
     {
@@ -2373,15 +3040,32 @@ DECL_HANDLER(create_key)
     struct key_init_data data = { .options = req->options, .modif = current_time };
     struct object_params params = { .ops = &key_ops, .init_data = &data };
 
+    reply->apc_queued = 0;
     if (!get_req_object_attributes( &params )) return;
-    if (params.root) release_object( params.root );
     data.class = get_req_data_after_objattr( &params, &data.classlen );
 
     if (!is_wow64_process( current->process )) access = (access & ~KEY_WOW64_32KEY) | KEY_WOW64_64KEY;
     if (!(access & KEY_WOW64_64KEY)) params.attr |= OBJ_KEY_WOW64;
     if (req->options & REG_OPTION_CREATE_LINK) params.attr = (params.attr & ~OBJ_OPENIF) | OBJ_OPENLINK;
 
-    if (params.objattr->rootdir)
+    if (params.root)
+    {
+        if (params.root->ops != &key_ops)
+        {
+            release_object( params.root );
+            set_error( STATUS_OBJECT_TYPE_MISMATCH );
+            return;
+        }
+        parent = (struct key *)params.root;
+        if (parent->flags & KEY_DELETED)
+        {
+            release_object( parent );
+            set_error( STATUS_KEY_DELETED );
+            return;
+        }
+        params.root = get_wow6432_parent( parent, access, params.name );
+    }
+    else if (params.objattr->rootdir)
     {
         if (!(parent = get_hkey_obj( params.objattr->rootdir, 0 ))) return;
         params.root = get_wow6432_parent( parent, access, params.name );
@@ -2399,7 +3083,7 @@ DECL_HANDLER(create_key)
         {
             reply->hkey = alloc_handle_no_access_check( current->process, key,
                                                         access, params.attr );
-            if (parent) touch_key( get_parent( key ), REG_NOTIFY_CHANGE_NAME );
+            if (parent) reply->apc_queued = touch_key( get_parent( key ), REG_NOTIFY_CHANGE_NAME );
             if (debug_level > 1) dump_operation( key, NULL, "Create" );
         }
         release_object( key );
@@ -2440,10 +3124,13 @@ DECL_HANDLER(open_key)
 DECL_HANDLER(delete_key)
 {
     struct key *key = (struct key *)get_handle_obj( current->process, req->hkey, DELETE, &key_ops );
+    int apc_queued = 0;
 
+    reply->apc_queued = 0;
     if (key)
     {
-        delete_key( key, 0 );
+        delete_key( key, 0, &apc_queued );
+        reply->apc_queued = apc_queued;
         release_object( key );
     }
 }
@@ -2575,6 +3262,7 @@ DECL_HANDLER(set_key_value)
     struct key *key;
     struct unicode_str name;
 
+    reply->apc_queued = 0;
     if (req->namelen > get_req_data_size())
     {
         set_error( STATUS_INVALID_PARAMETER );
@@ -2588,7 +3276,7 @@ DECL_HANDLER(set_key_value)
         data_size_t datalen = get_req_data_size() - req->namelen;
         const char *data = (const char *)get_req_data() + req->namelen;
 
-        set_value( key, name, req->type, data, datalen );
+        reply->apc_queued = set_value( key, name, req->type, data, datalen );
         release_object( key );
     }
 }
@@ -2625,9 +3313,10 @@ DECL_HANDLER(delete_key_value)
     struct key *key;
     struct unicode_str name = get_req_unicode_str();
 
+    reply->apc_queued = 0;
     if ((key = get_hkey_obj( req->hkey, KEY_SET_VALUE )))
     {
-        delete_value( key, name );
+        reply->apc_queued = delete_value( key, name );
         release_object( key );
     }
 }
@@ -2738,7 +3427,11 @@ DECL_HANDLER(load_registry)
     {
         int existed = (get_error() == STATUS_OBJECT_NAME_EXISTS);
         clear_error();
-        if (req->flags & REG_APP_HIVE) key->flags |= KEY_APP_HIVE;
+        if ((req->flags & REG_APP_HIVE) && !(key->flags & KEY_APP_HIVE))
+        {
+            key->flags |= KEY_APP_HIVE;
+            app_hive_count++;
+        }
         load_registry( key, key, req->file );
         if (!get_error() && (req->flags & REG_APP_HIVE))
             reply->hkey = alloc_handle( current->process, key, req->access, params.attr );
@@ -2747,7 +3440,7 @@ DECL_HANDLER(load_registry)
             if (!existed)
             {
                 unsigned int saved_err = get_error();
-                delete_key( key, 1 );
+                delete_key( key, 1, NULL );
                 set_error( saved_err );
             }
         }
@@ -2810,7 +3503,7 @@ DECL_HANDLER(restore_registry)
     /* clear existing values and subkeys only after staged load succeeded */
     while (key->last_subkey >= 0)
     {
-        if (!delete_key( key->subkeys[key->last_subkey], 1 ))
+        if (!delete_key( key->subkeys[key->last_subkey], 1, NULL ))
         {
             release_object( staging );
             release_object( key );
@@ -2825,13 +3518,19 @@ DECL_HANDLER(restore_registry)
     free( key->values );
     free( key->subkeys );
 
-    key->values      = staging->values;
-    key->last_value  = staging->last_value;
-    key->nb_values   = staging->nb_values;
-    key->subkeys     = staging->subkeys;
-    key->last_subkey = staging->last_subkey;
-    key->nb_subkeys  = staging->nb_subkeys;
-    key->wow6432node = staging->wow6432node;
+    key->values         = staging->values;
+    key->last_value     = staging->last_value;
+    key->nb_values      = staging->nb_values;
+    key->subkeys        = staging->subkeys;
+    key->last_subkey    = staging->last_subkey;
+    key->nb_subkeys     = staging->nb_subkeys;
+    key->wow6432node    = staging->wow6432node;
+    key->max_subkey_len = staging->max_subkey_len;
+    key->max_class_len  = staging->max_class_len;
+    key->max_value_len  = staging->max_value_len;
+    key->max_data_len   = staging->max_data_len;
+    if (staging->flags & KEY_MAXLEN_DIRTY) key->flags |= KEY_MAXLEN_DIRTY;
+    else key->flags &= ~KEY_MAXLEN_DIRTY;
     for (i = 0; i <= key->last_subkey; i++)
     {
         if (key->subkeys[i]->obj.name)
@@ -2876,7 +3575,7 @@ DECL_HANDLER(unload_registry)
         else if (key->obj.is_permanent)
             set_error( STATUS_ACCESS_DENIED );
         else
-            delete_key( key, 1 );     /* FIXME */
+            delete_key( key, 1, NULL );     /* FIXME */
         release_object( key );
     }
     if (parent) release_object( parent );
@@ -2948,6 +3647,7 @@ DECL_HANDLER(set_registry_notification)
                 w->iosb        = req->iosb;
                 w->apc         = req->apc;
                 w->apc_context = req->apc_context;
+                if (notify->subtree && notify->waiter_count == 1) subtree_notify_count++;
                 if (event) reset_event( event );
                 set_error( STATUS_PENDING );
             }
@@ -2964,10 +3664,11 @@ DECL_HANDLER(rename_key)
     struct unicode_str name = get_req_unicode_str();
     struct key *key;
 
+    reply->apc_queued = 0;
     key = get_hkey_obj( req->hkey, KEY_WRITE );
     if (key)
     {
-        rename_key( key, name );
+        reply->apc_queued = rename_key( key, name );
         release_object( key );
     }
 }

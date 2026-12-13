@@ -30,6 +30,7 @@
 
 #include "file.h"
 #include "handle.h"
+#include "process.h"
 #include "request.h"
 #include "thread.h"
 #include "user.h"
@@ -52,20 +53,40 @@ int get_inproc_device_fd(void)
     return fd;
 }
 
+#define INPROC_MUTEX_HASH_SIZE 64
+
 struct inproc_sync
 {
     struct object          obj;  /* object header */
     enum inproc_sync_type  type;
     int                    fd;
+    process_id_t           owner_pid;    /* creator process id if private, 0 if shared */
+    int                    may_be_owned; /* non-zero if mutex was created owned or exported */
     struct list            entry;
 };
 
-static struct list inproc_mutexes = LIST_INIT( inproc_mutexes );
+static struct list process_inproc_mutexes[INPROC_MUTEX_HASH_SIZE];
+static int process_inproc_mutexes_inited;
+static struct list shared_inproc_mutexes = LIST_INIT( shared_inproc_mutexes );
+
+static inline unsigned int inproc_mutex_hash( process_id_t pid )
+{
+    return ((unsigned int)pid * 2654435761u) % INPROC_MUTEX_HASH_SIZE;
+}
+
+static void init_inproc_mutex_buckets(void)
+{
+    unsigned int i;
+    if (process_inproc_mutexes_inited) return;
+    for (i = 0; i < INPROC_MUTEX_HASH_SIZE; i++) list_init( &process_inproc_mutexes[i] );
+    process_inproc_mutexes_inited = 1;
+}
 
 struct orphaned_inproc_mutex
 {
     struct list          entry;
     int                  fd;
+    process_id_t         owner_pid;
     struct timeout_user *gc_timeout;
 };
 
@@ -126,8 +147,10 @@ struct inproc_sync *create_inproc_internal_sync( int manual, int signaled )
     struct inproc_sync *event;
 
     if (!(event = alloc_object( &inproc_sync_ops ))) return NULL;
-    event->type = INPROC_SYNC_INTERNAL;
-    event->fd   = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_EVENT, &args );
+    event->type         = INPROC_SYNC_INTERNAL;
+    event->fd           = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_EVENT, &args );
+    event->owner_pid    = 0;
+    event->may_be_owned = 0;
     list_init( &event->entry );
 
     if (event->fd == -1)
@@ -145,8 +168,10 @@ struct inproc_sync *create_inproc_event_sync( int manual, int signaled )
     struct inproc_sync *event;
 
     if (!(event = alloc_object( &inproc_sync_ops ))) return NULL;
-    event->type = INPROC_SYNC_EVENT;
-    event->fd   = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_EVENT, &args );
+    event->type         = INPROC_SYNC_EVENT;
+    event->fd           = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_EVENT, &args );
+    event->owner_pid    = 0;
+    event->may_be_owned = 0;
     list_init( &event->entry );
 
     if (event->fd == -1)
@@ -164,9 +189,20 @@ struct inproc_sync *create_inproc_mutex_sync( thread_id_t owner, unsigned int co
     struct inproc_sync *mutex;
 
     if (!(mutex = alloc_object( &inproc_sync_ops ))) return NULL;
-    mutex->type = INPROC_SYNC_MUTEX;
-    mutex->fd   = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_MUTEX, &args );
-    list_add_tail( &inproc_mutexes, &mutex->entry );
+    mutex->type         = INPROC_SYNC_MUTEX;
+    mutex->fd           = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_MUTEX, &args );
+    mutex->may_be_owned = (count != 0);
+    init_inproc_mutex_buckets();
+    if (current && current->process)
+    {
+        mutex->owner_pid = current->process->id;
+        list_add_tail( &process_inproc_mutexes[inproc_mutex_hash( mutex->owner_pid )], &mutex->entry );
+    }
+    else
+    {
+        mutex->owner_pid = 0;
+        list_add_tail( &shared_inproc_mutexes, &mutex->entry );
+    }
 
     if (mutex->fd == -1)
     {
@@ -183,8 +219,10 @@ struct inproc_sync *create_inproc_semaphore_sync( unsigned int initial, unsigned
     struct inproc_sync *sem;
 
     if (!(sem = alloc_object( &inproc_sync_ops ))) return NULL;
-    sem->type = INPROC_SYNC_SEMAPHORE;
-    sem->fd   = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_SEM, &args );
+    sem->type         = INPROC_SYNC_SEMAPHORE;
+    sem->fd           = ioctl( get_inproc_device_fd(), NTSYNC_IOC_CREATE_SEM, &args );
+    sem->owner_pid    = 0;
+    sem->may_be_owned = 0;
     list_init( &sem->entry );
 
     if (sem->fd == -1)
@@ -236,7 +274,7 @@ static void inproc_sync_destroy( struct object *obj )
     struct inproc_sync *sync = (struct inproc_sync *)obj;
     assert( obj->ops == &inproc_sync_ops );
     list_remove( &sync->entry );
-    if (sync->fd != -1 && sync->type == INPROC_SYNC_MUTEX)
+    if (sync->fd != -1 && sync->type == INPROC_SYNC_MUTEX && sync->may_be_owned)
     {
         struct ntsync_mutex_args args;
         if (!ioctl( sync->fd, NTSYNC_IOC_MUTEX_READ, &args ) && args.count)
@@ -247,6 +285,7 @@ static void inproc_sync_destroy( struct object *obj )
                 if (!is_inproc_mutex_owner_alive( args.owner ))
                     ioctl( sync->fd, NTSYNC_IOC_MUTEX_KILL, &args.owner );
                 orph->fd = sync->fd;
+                orph->owner_pid = sync->owner_pid;
                 orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
                 list_add_tail( &orphaned_inproc_mutexes, &orph->entry );
                 return;
@@ -260,12 +299,39 @@ void abandon_inproc_mutexes( thread_id_t tid )
 {
     struct inproc_sync *mutex;
     struct orphaned_inproc_mutex *orph, *next;
+    unsigned int saved_err = get_error();
+    struct thread *thread = get_thread_from_id( tid );
+    process_id_t pid = (thread && thread->process) ? thread->process->id : 0;
 
-    LIST_FOR_EACH_ENTRY( mutex, &inproc_mutexes, struct inproc_sync, entry )
-        ioctl( mutex->fd, NTSYNC_IOC_MUTEX_KILL, &tid );
+    if (thread) release_object( thread );
+    else set_error( saved_err );
+
+    if (process_inproc_mutexes_inited)
+    {
+        if (pid)
+        {
+            struct list *bucket = &process_inproc_mutexes[inproc_mutex_hash( pid )];
+            LIST_FOR_EACH_ENTRY( mutex, bucket, struct inproc_sync, entry )
+                if (mutex->owner_pid == pid && mutex->may_be_owned)
+                    ioctl( mutex->fd, NTSYNC_IOC_MUTEX_KILL, &tid );
+        }
+        else
+        {
+            unsigned int i;
+            for (i = 0; i < INPROC_MUTEX_HASH_SIZE; i++)
+                LIST_FOR_EACH_ENTRY( mutex, &process_inproc_mutexes[i], struct inproc_sync, entry )
+                    if (mutex->may_be_owned)
+                        ioctl( mutex->fd, NTSYNC_IOC_MUTEX_KILL, &tid );
+        }
+    }
+
+    LIST_FOR_EACH_ENTRY( mutex, &shared_inproc_mutexes, struct inproc_sync, entry )
+        if (mutex->may_be_owned)
+            ioctl( mutex->fd, NTSYNC_IOC_MUTEX_KILL, &tid );
 
     LIST_FOR_EACH_ENTRY_SAFE( orph, next, &orphaned_inproc_mutexes, struct orphaned_inproc_mutex, entry )
     {
+        if (pid && orph->owner_pid && orph->owner_pid != pid) continue;
         if (!ioctl( orph->fd, NTSYNC_IOC_MUTEX_KILL, &tid ) && !orph->gc_timeout)
             orph->gc_timeout = add_timeout_user( -TICKS_PER_SEC / 4, orphan_mutex_gc_timeout, orph );
     }
@@ -332,6 +398,17 @@ static int get_obj_inproc_sync( struct object *obj, int *type )
         struct inproc_sync *inproc = (struct inproc_sync *)sync;
         *type = inproc->type;
         fd = inproc->fd;
+        if (inproc->type == INPROC_SYNC_MUTEX)
+        {
+            inproc->may_be_owned = 1;
+            if (inproc->owner_pid &&
+                (!current || !current->process || current->process->id != inproc->owner_pid))
+            {
+                list_remove( &inproc->entry );
+                inproc->owner_pid = 0;
+                list_add_tail( &shared_inproc_mutexes, &inproc->entry );
+            }
+        }
     }
 
     release_object( sync );
