@@ -2628,6 +2628,34 @@ HRESULT WINAPI OleLoadPictureFile(VARIANT filename, IDispatch **picture)
 }
 
 /***********************************************************************
+ * OleLoadPictureFileEx (OLEAUT32.402)
+ */
+HRESULT WINAPI OleLoadPictureFileEx(VARIANT filename, DWORD x_size, DWORD y_size,
+                                    DWORD flags, IDispatch **picture)
+{
+    IStream *stream;
+    HRESULT hr;
+
+    TRACE("(%s, %lu, %lu, %#lx, %p)\n", wine_dbgstr_variant(&filename), x_size, y_size, flags, picture);
+
+    if (V_VT(&filename) != VT_BSTR)
+        return CTL_E_FILENOTFOUND;
+
+    hr = create_stream(V_BSTR(&filename), &stream);
+    if (hr != S_OK)
+    {
+        if (hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND))
+            return CTL_E_FILENOTFOUND;
+
+        return CTL_E_PATHFILEACCESSERROR;
+    }
+
+    hr = OleLoadPictureEx(stream, 0, FALSE, &IID_IDispatch, x_size, y_size, flags, (void **)picture);
+    IStream_Release(stream);
+    return hr;
+}
+
+/***********************************************************************
  * OleSavePictureFile (OLEAUT32.423)
  */
 HRESULT WINAPI OleSavePictureFile(IDispatch *picture, BSTR filename)

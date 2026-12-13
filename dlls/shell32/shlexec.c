@@ -2225,3 +2225,137 @@ BOOL WINAPI RegenerateUserEnvironment(WCHAR *wunknown, BOOL bunknown)
     FIXME("stub: %p, %d\n", wunknown, bunknown);
     return FALSE;
 }
+
+/*************************************************************************
+ * RealShellExecuteExA        [SHELL32.@]
+ */
+HINSTANCE WINAPI RealShellExecuteExA(HWND hwnd, LPCSTR op, LPCSTR file, LPCSTR params,
+                                     LPCSTR dir, LPSTR result, LPCSTR title, void *reserved,
+                                     WORD show_cmd, HANDLE *hprocess, DWORD flags)
+{
+    SHELLEXECUTEINFOA sei;
+
+    TRACE("(%p, %s, %s, %s, %s, %p, %s, %p, %u, %p, %#lx)\n",
+          hwnd, debugstr_a(op), debugstr_a(file), debugstr_a(params), debugstr_a(dir),
+          result, debugstr_a(title), reserved, show_cmd, hprocess, flags);
+
+    memset(&sei, 0, sizeof(sei));
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_FLAG_NO_UI | (hprocess ? SEE_MASK_NOCLOSEPROCESS : 0);
+    sei.hwnd = hwnd;
+    sei.lpVerb = op;
+    sei.lpFile = file;
+    sei.lpParameters = params;
+    sei.lpDirectory = dir;
+    sei.nShow = show_cmd;
+    if (ShellExecuteExA(&sei))
+    {
+        if (hprocess) *hprocess = sei.hProcess;
+        return sei.hInstApp;
+    }
+    if (hprocess) *hprocess = NULL;
+    return sei.hInstApp;
+}
+
+/*************************************************************************
+ * RealShellExecuteA        [SHELL32.@]
+ */
+HINSTANCE WINAPI RealShellExecuteA(HWND hwnd, LPCSTR op, LPCSTR file, LPCSTR params,
+                                   LPCSTR dir, LPSTR result, LPCSTR title, void *reserved,
+                                   WORD show_cmd, HANDLE *hprocess)
+{
+    return RealShellExecuteExA(hwnd, op, file, params, dir, result, title, reserved, show_cmd, hprocess, 0);
+}
+
+/*************************************************************************
+ * RealShellExecuteExW        [SHELL32.@]
+ */
+HINSTANCE WINAPI RealShellExecuteExW(HWND hwnd, LPCWSTR op, LPCWSTR file, LPCWSTR params,
+                                     LPCWSTR dir, LPWSTR result, LPCWSTR title, void *reserved,
+                                     WORD show_cmd, HANDLE *hprocess, DWORD flags)
+{
+    SHELLEXECUTEINFOW sei;
+
+    TRACE("(%p, %s, %s, %s, %s, %p, %s, %p, %u, %p, %#lx)\n",
+          hwnd, debugstr_w(op), debugstr_w(file), debugstr_w(params), debugstr_w(dir),
+          result, debugstr_w(title), reserved, show_cmd, hprocess, flags);
+
+    memset(&sei, 0, sizeof(sei));
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_FLAG_NO_UI | (hprocess ? SEE_MASK_NOCLOSEPROCESS : 0);
+    sei.hwnd = hwnd;
+    sei.lpVerb = op;
+    sei.lpFile = file;
+    sei.lpParameters = params;
+    sei.lpDirectory = dir;
+    sei.nShow = show_cmd;
+    if (ShellExecuteExW(&sei))
+    {
+        if (hprocess) *hprocess = sei.hProcess;
+        return sei.hInstApp;
+    }
+    if (hprocess) *hprocess = NULL;
+    return sei.hInstApp;
+}
+
+/*************************************************************************
+ * RealShellExecuteW        [SHELL32.@]
+ */
+HINSTANCE WINAPI RealShellExecuteW(HWND hwnd, LPCWSTR op, LPCWSTR file, LPCWSTR params,
+                                   LPCWSTR dir, LPWSTR result, LPCWSTR title, void *reserved,
+                                   WORD show_cmd, HANDLE *hprocess)
+{
+    return RealShellExecuteExW(hwnd, op, file, params, dir, result, title, reserved, show_cmd, hprocess, 0);
+}
+
+/*************************************************************************
+ * SHCreateProcessAsUserW        [SHELL32.@]
+ */
+BOOL WINAPI SHCreateProcessAsUserW(PSHCREATEPROCESSINFOW pscpi)
+{
+    WCHAR *cmdline = NULL;
+    BOOL ret;
+
+    TRACE("(%p)\n", pscpi);
+
+    if (!pscpi || pscpi->cbSize != sizeof(*pscpi))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (pscpi->pszParameters && *pscpi->pszParameters)
+    {
+        SIZE_T len = (pscpi->pszFile ? lstrlenW(pscpi->pszFile) : 0) + lstrlenW(pscpi->pszParameters) + 4;
+        cmdline = malloc(len * sizeof(WCHAR));
+        if (!cmdline)
+        {
+            SetLastError(ERROR_OUTOFMEMORY);
+            return FALSE;
+        }
+        if (pscpi->pszFile && *pscpi->pszFile)
+            swprintf(cmdline, len, L"\"%s\" %s", pscpi->pszFile, pscpi->pszParameters);
+        else
+            lstrcpyW(cmdline, pscpi->pszParameters);
+    }
+
+    if (pscpi->hUserToken)
+    {
+        ret = CreateProcessAsUserW(pscpi->hUserToken, pscpi->pszFile, cmdline,
+                                   pscpi->lpProcessAttributes, pscpi->lpThreadAttributes,
+                                   pscpi->bInheritHandles, pscpi->dwCreationFlags,
+                                   NULL, pscpi->pszCurrentDirectory,
+                                   pscpi->lpStartupInfo, pscpi->lpProcessInformation);
+    }
+    else
+    {
+        ret = CreateProcessW(pscpi->pszFile, cmdline,
+                             pscpi->lpProcessAttributes, pscpi->lpThreadAttributes,
+                             pscpi->bInheritHandles, pscpi->dwCreationFlags,
+                             NULL, pscpi->pszCurrentDirectory,
+                             pscpi->lpStartupInfo, pscpi->lpProcessInformation);
+    }
+
+    free(cmdline);
+    return ret;
+}

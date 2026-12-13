@@ -61,7 +61,7 @@
 @ stdcall CoMarshalHresult(ptr long) combase.CoMarshalHresult
 @ stdcall CoMarshalInterThreadInterfaceInStream(ptr ptr ptr) combase.CoMarshalInterThreadInterfaceInStream
 @ stdcall CoMarshalInterface(ptr ptr ptr long ptr long) combase.CoMarshalInterface
-@ stub CoQueryAuthenticationServices
+@ stdcall CoQueryAuthenticationServices(ptr ptr) combase.CoQueryAuthenticationServices
 @ stdcall CoQueryClientBlanket(ptr ptr ptr ptr ptr ptr ptr) combase.CoQueryClientBlanket
 @ stdcall CoQueryProxyBlanket(ptr ptr ptr ptr ptr ptr ptr ptr) combase.CoQueryProxyBlanket
 @ stub CoQueryReleaseObject
@@ -120,7 +120,7 @@
 @ stdcall FreePropVariantArray(long ptr) combase.FreePropVariantArray
 @ stdcall GetClassFile(wstr ptr)
 @ stdcall GetConvertStg(ptr)
-@ stub GetDocumentBitStg
+@ stdcall GetDocumentBitStg(ptr)
 @ stdcall GetErrorInfo(long ptr) combase.GetErrorInfo
 @ stdcall GetHGlobalFromILockBytes(ptr ptr)
 @ stdcall GetHGlobalFromStream(ptr ptr) combase.GetHGlobalFromStream
@@ -178,13 +178,13 @@
 @ stub I_RemoteMain
 @ stdcall IsAccelerator(long long ptr ptr)
 @ stdcall IsEqualGUID(ptr ptr)
-@ stub IsValidIid
+@ stdcall IsValidIid(ptr)
 @ stdcall IsValidInterface(ptr)
-@ stub IsValidPtrIn
-@ stub IsValidPtrOut
+@ stdcall IsValidPtrIn(ptr long)
+@ stdcall IsValidPtrOut(ptr long)
 @ stdcall MkParseDisplayName(ptr wstr ptr ptr)
 @ stdcall MonikerCommonPrefixWith(ptr ptr ptr)
-@ stub MonikerRelativePathTo
+@ stdcall MonikerRelativePathTo(ptr ptr ptr long)
 @ stdcall Ole32DllGetClassObject(ptr ptr ptr)
 @ stdcall OleBuildVersion()
 @ stdcall OleConvertIStorageToOLESTREAM(ptr ptr)
@@ -194,17 +194,17 @@
 @ stdcall OleCreate(ptr ptr long ptr ptr ptr ptr)
 @ stdcall OleCreateDefaultHandler(ptr ptr ptr ptr)
 @ stdcall OleCreateEmbeddingHelper(ptr ptr long ptr ptr ptr)
-@ stub OleCreateEx
+@ stdcall OleCreateEx(ptr ptr long long long ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreateFromData(ptr ptr long ptr ptr ptr ptr)
 @ stdcall OleCreateFromDataEx(ptr ptr long long long ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreateFromFile(ptr wstr ptr long ptr ptr ptr ptr)
 @ stdcall OleCreateFromFileEx(ptr wstr ptr long long long ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreateLink(ptr ptr long ptr ptr ptr ptr)
-@ stub OleCreateLinkEx
+@ stdcall OleCreateLinkEx(ptr ptr long long long ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreateLinkFromData(ptr ptr long ptr ptr ptr ptr)
-@ stub OleCreateLinkFromDataEx
+@ stdcall OleCreateLinkFromDataEx(ptr ptr long long long ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreateLinkToFile(ptr ptr long ptr ptr ptr ptr)
-@ stub OleCreateLinkToFileEx
+@ stdcall OleCreateLinkToFileEx(wstr ptr long long long ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall OleCreateMenuDescriptor(long ptr)
 @ stdcall OleCreateStaticFromData(ptr ptr long ptr ptr ptr ptr)
 @ stdcall OleDestroyMenuDescriptor(long)
@@ -240,7 +240,7 @@
 @ stdcall OleSetMenuDescriptor(long long long ptr ptr)
 @ stdcall OleTranslateAccelerator(ptr ptr ptr)
 @ stdcall OleUninitialize()
-@ stub OpenOrCreateStream
+@ stdcall OpenOrCreateStream(ptr wstr ptr)
 @ stdcall ProgIDFromCLSID(ptr ptr) combase.ProgIDFromCLSID
 @ stdcall PropStgNameToFmtId(wstr ptr)
 @ stdcall PropSysAllocString(wstr)
@@ -250,8 +250,8 @@
 @ stdcall ReadClassStg(ptr ptr)
 @ stdcall ReadClassStm(ptr ptr)
 @ stdcall ReadFmtUserTypeStg(ptr ptr ptr)
-@ stub ReadOleStg
-@ stub ReadStringStream
+@ stdcall ReadOleStg(ptr ptr ptr ptr ptr ptr)
+@ stdcall ReadStringStream(ptr ptr)
 @ stdcall RegisterDragDrop(long ptr)
 @ stdcall ReleaseStgMedium(ptr)
 @ stdcall RevokeDragDrop(long)
@@ -265,7 +265,7 @@
 @ stdcall STGMEDIUM_UserSize(ptr long ptr)
 @ stdcall STGMEDIUM_UserUnmarshal(ptr ptr ptr)
 @ stdcall SetConvertStg(ptr long)
-@ stub SetDocumentBitStg
+@ stdcall SetDocumentBitStg(ptr long)
 @ stdcall SetErrorInfo(long ptr) combase.SetErrorInfo
 @ stdcall StgConvertPropertyToVariant(ptr long ptr ptr)
 @ stdcall StgConvertVariantToProperty(ptr long ptr ptr long long ptr)
@@ -299,5 +299,97 @@
 @ stdcall WriteClassStg(ptr ptr)
 @ stdcall WriteClassStm(ptr ptr)
 @ stdcall WriteFmtUserTypeStg(ptr long ptr)
-@ stub WriteOleStg
-@ stub WriteStringStream
+@ stdcall WriteOleStg(ptr ptr long ptr)
+@ stdcall WriteStringStream(ptr wstr)
+@ stdcall CoAllowUnmarshalerCLSID(ptr) combase.CoAllowUnmarshalerCLSID
+@ stdcall CoCancelCall(long long) combase.CoCancelCall
+@ stdcall CoCheckElevationEnabled(ptr)
+@ stdcall CoDecodeProxy(long int64 ptr) combase.CoDecodeProxy
+@ stdcall CoDisconnectContext(long) combase.CoDisconnectContext
+@ stdcall CoGetCancelObject(long ptr ptr) combase.CoGetCancelObject
+@ stdcall CoGetStdMarshalEx(ptr long ptr) combase.CoGetStdMarshalEx
+@ stdcall CoGetSystemWow64DirectoryW(wstr long) kernel32.GetSystemWow64DirectoryW
+@ stdcall CoInvalidateRemoteMachineBindings(wstr) combase.CoInvalidateRemoteMachineBindings
+@ stdcall CoSetCancelObject(ptr) combase.CoSetCancelObject
+@ stdcall CoTestCancel() combase.CoTestCancel
+@ stdcall CoWaitForMultipleObjects(long long long ptr ptr) combase.CoWaitForMultipleObjects
+@ stdcall HMONITOR_UserFree(ptr ptr)
+@ stdcall HMONITOR_UserMarshal(ptr ptr ptr)
+@ stdcall HMONITOR_UserSize(ptr long ptr)
+@ stdcall HMONITOR_UserUnmarshal(ptr ptr ptr)
+@ stdcall HRGN_UserFree(ptr ptr)
+@ stdcall HRGN_UserMarshal(ptr ptr ptr)
+@ stdcall HRGN_UserSize(ptr long ptr)
+@ stdcall HRGN_UserUnmarshal(ptr ptr ptr)
+@ stdcall IsRoInitializeASTAAllowedInDesktop()
+@ stdcall OleReleaseEnumVerbCache()
+@ stdcall PropVariantChangeType(ptr ptr long long) propsys.PropVariantChangeType
+@ stdcall StgOpenStorageOnHandle(ptr long ptr ptr ptr ptr)
+@ stdcall -arch=win64 CLIPFORMAT_UserFree64(ptr ptr)
+@ stdcall -arch=win64 CLIPFORMAT_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 CLIPFORMAT_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 CLIPFORMAT_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HACCEL_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HACCEL_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HACCEL_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HACCEL_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HBITMAP_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HBITMAP_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HBITMAP_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HBITMAP_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HBRUSH_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HBRUSH_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HBRUSH_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HBRUSH_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HDC_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HDC_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HDC_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HDC_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HENHMETAFILE_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HENHMETAFILE_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HENHMETAFILE_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HENHMETAFILE_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HGLOBAL_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HGLOBAL_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HGLOBAL_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HGLOBAL_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HICON_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HICON_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HICON_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HICON_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMENU_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HMENU_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMENU_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HMENU_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMETAFILE_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HMETAFILE_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMETAFILE_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HMETAFILE_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMETAFILEPICT_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HMETAFILEPICT_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMETAFILEPICT_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HMETAFILEPICT_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMONITOR_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HMONITOR_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HMONITOR_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HMONITOR_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HPALETTE_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HPALETTE_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HPALETTE_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HPALETTE_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HWND_UserFree64(ptr ptr)
+@ stdcall -arch=win64 HWND_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 HWND_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 HWND_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 SNB_UserFree64(ptr ptr)
+@ stdcall -arch=win64 SNB_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 SNB_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 SNB_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 STGMEDIUM_UserFree64(ptr ptr)
+@ stdcall -arch=win64 STGMEDIUM_UserMarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 STGMEDIUM_UserSize64(ptr long ptr)
+@ stdcall -arch=win64 STGMEDIUM_UserUnmarshal64(ptr ptr ptr)
+@ stdcall -arch=win64 WdtpInterfacePointer_UserFree64(ptr) combase.WdtpInterfacePointer_UserFree64
+@ stdcall -arch=win64 WdtpInterfacePointer_UserMarshal64(ptr long ptr ptr ptr) combase.WdtpInterfacePointer_UserMarshal64
+@ stdcall -arch=win64 WdtpInterfacePointer_UserSize64(ptr long long ptr ptr) combase.WdtpInterfacePointer_UserSize64
+@ stdcall -arch=win64 WdtpInterfacePointer_UserUnmarshal64(ptr ptr ptr ptr) combase.WdtpInterfacePointer_UserUnmarshal64

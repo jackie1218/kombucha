@@ -1263,3 +1263,74 @@ BOOL WINAPI SymGetTypeFromName(HANDLE hProcess, ULONG64 BaseOfDll,
 
     return TRUE;
 }
+
+/******************************************************************
+ *		SymGetTypeFromNameW (DBGHELP.@)
+ */
+BOOL WINAPI SymGetTypeFromNameW(HANDLE hProcess, ULONG64 BaseOfDll, PCWSTR Name, PSYMBOL_INFOW Symbol)
+{
+    char buf[sizeof(SYMBOL_INFO) + MAX_SYM_NAME];
+    SYMBOL_INFO *si = (SYMBOL_INFO *)buf;
+    char *nameA;
+    int len;
+    BOOL ret;
+
+    TRACE("(%p, %#I64x, %s, %p)\n", hProcess, BaseOfDll, debugstr_w(Name), Symbol);
+
+    if (!Name || !Symbol || Symbol->SizeOfStruct < sizeof(*Symbol))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    len = WideCharToMultiByte(CP_ACP, 0, Name, -1, NULL, 0, NULL, NULL);
+    nameA = malloc(len);
+    if (!nameA)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+    WideCharToMultiByte(CP_ACP, 0, Name, -1, nameA, len, NULL, NULL);
+
+    memset(si, 0, sizeof(*si));
+    si->SizeOfStruct = sizeof(*si);
+    si->MaxNameLen = MAX_SYM_NAME;
+    ret = SymGetTypeFromName(hProcess, BaseOfDll, nameA, si);
+    free(nameA);
+    if (!ret) return FALSE;
+
+    Symbol->TypeIndex = si->TypeIndex;
+    Symbol->Index = si->Index;
+    Symbol->Size = si->Size;
+    Symbol->ModBase = si->ModBase;
+    Symbol->Flags = si->Flags;
+    Symbol->Value = si->Value;
+    Symbol->Address = si->Address;
+    Symbol->Register = si->Register;
+    Symbol->Scope = si->Scope;
+    Symbol->Tag = si->Tag;
+    if (Symbol->MaxNameLen)
+    {
+        int wlen = MultiByteToWideChar(CP_ACP, 0, si->Name, -1, Symbol->Name, Symbol->MaxNameLen);
+        Symbol->NameLen = wlen ? wlen - 1 : 0;
+        Symbol->Name[Symbol->MaxNameLen - 1] = 0;
+    }
+    else
+        Symbol->NameLen = 0;
+    return TRUE;
+}
+
+/******************************************************************
+ *		SymGetTypeInfoEx (DBGHELP.@)
+ */
+BOOL WINAPI SymGetTypeInfoEx(HANDLE hProcess, DWORD64 ModBase, PIMAGEHLP_GET_TYPE_INFO_PARAMS Params)
+{
+    TRACE("(%p, %#I64x, %p)\n", hProcess, ModBase, Params);
+    if (!Params || Params->SizeOfStruct < sizeof(*Params))
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}

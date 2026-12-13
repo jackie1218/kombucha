@@ -862,3 +862,181 @@ BOOL WINAPI SymSrvGetFileIndexesW(PCWSTR file, GUID* guid, PDWORD pdw1, PDWORD p
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
 }
+
+/******************************************************************
+ *      FindDebugInfoFileExW (DBGHELP.@)
+ */
+HANDLE WINAPI FindDebugInfoFileExW(PCWSTR FileName, PCWSTR SymbolPath, PWSTR DebugFilePath,
+                                   PFIND_DEBUG_FILE_CALLBACKW Callback, PVOID CallerData)
+{
+    char fileA[MAX_PATH], pathA[4096], outA[MAX_PATH];
+    HANDLE h;
+
+    TRACE("(%s, %s, %p, %p, %p)\n", debugstr_w(FileName), debugstr_w(SymbolPath), DebugFilePath, Callback, CallerData);
+
+    if (!FileName || !DebugFilePath)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+    WideCharToMultiByte(CP_ACP, 0, FileName, -1, fileA, sizeof(fileA), NULL, NULL);
+    if (SymbolPath)
+        WideCharToMultiByte(CP_ACP, 0, SymbolPath, -1, pathA, sizeof(pathA), NULL, NULL);
+
+    h = FindDebugInfoFileEx(fileA, SymbolPath ? pathA : NULL, outA, NULL, NULL);
+    if (h)
+    {
+        MultiByteToWideChar(CP_ACP, 0, outA, -1, DebugFilePath, MAX_PATH);
+        if (Callback && !Callback(h, DebugFilePath, CallerData))
+        {
+            CloseHandle(h);
+            return NULL;
+        }
+    }
+    return h;
+}
+
+/******************************************************************
+ *      SymFindDebugInfoFile (DBGHELP.@)
+ */
+HANDLE WINAPI SymFindDebugInfoFile(HANDLE hProcess, PCSTR FileName, PSTR DebugFilePath,
+                                   PFIND_DEBUG_FILE_CALLBACK Callback, PVOID CallerData)
+{
+    char search_path[4096];
+
+    TRACE("(%p, %s, %p, %p, %p)\n", hProcess, debugstr_a(FileName), DebugFilePath, Callback, CallerData);
+    if (!SymGetSearchPath(hProcess, search_path, sizeof(search_path)))
+        search_path[0] = 0;
+    return FindDebugInfoFileEx(FileName, search_path, DebugFilePath, Callback, CallerData);
+}
+
+/******************************************************************
+ *      SymFindDebugInfoFileW (DBGHELP.@)
+ */
+HANDLE WINAPI SymFindDebugInfoFileW(HANDLE hProcess, PCWSTR FileName, PWSTR DebugFilePath,
+                                    PFIND_DEBUG_FILE_CALLBACKW Callback, PVOID CallerData)
+{
+    WCHAR search_path[4096];
+
+    TRACE("(%p, %s, %p, %p, %p)\n", hProcess, debugstr_w(FileName), DebugFilePath, Callback, CallerData);
+    if (!SymGetSearchPathW(hProcess, search_path, ARRAY_SIZE(search_path)))
+        search_path[0] = 0;
+    return FindDebugInfoFileExW(FileName, search_path, DebugFilePath, Callback, CallerData);
+}
+
+/******************************************************************
+ *      SymFindExecutableImage (DBGHELP.@)
+ */
+HANDLE WINAPI SymFindExecutableImage(HANDLE hProcess, PCSTR FileName, PSTR ImageFilePath,
+                                     PFIND_EXE_FILE_CALLBACK Callback, PVOID CallerData)
+{
+    char search_path[4096];
+
+    TRACE("(%p, %s, %p, %p, %p)\n", hProcess, debugstr_a(FileName), ImageFilePath, Callback, CallerData);
+    if (!SymGetSearchPath(hProcess, search_path, sizeof(search_path)))
+        search_path[0] = 0;
+    return FindExecutableImageEx(FileName, search_path, ImageFilePath, Callback, CallerData);
+}
+
+/******************************************************************
+ *      SymFindExecutableImageW (DBGHELP.@)
+ */
+HANDLE WINAPI SymFindExecutableImageW(HANDLE hProcess, PCWSTR FileName, PWSTR ImageFilePath,
+                                      PFIND_EXE_FILE_CALLBACKW Callback, PVOID CallerData)
+{
+    WCHAR search_path[4096];
+
+    TRACE("(%p, %s, %p, %p, %p)\n", hProcess, debugstr_w(FileName), ImageFilePath, Callback, CallerData);
+    if (!SymGetSearchPathW(hProcess, search_path, ARRAY_SIZE(search_path)))
+        search_path[0] = 0;
+    return FindExecutableImageExW(FileName, search_path, ImageFilePath, Callback, CallerData);
+}
+
+/******************************************************************
+ *      FindFileInSearchPath (DBGHELP.@)
+ */
+BOOL WINAPI FindFileInSearchPath(HANDLE hProcess, PCSTR search_path, PCSTR FileName,
+                                 DWORD one, DWORD two, DWORD three, PSTR FilePath)
+{
+    TRACE("(%p, %s, %s, %#lx, %#lx, %#lx, %p)\n", hProcess, debugstr_a(search_path),
+          debugstr_a(FileName), one, two, three, FilePath);
+    return SymFindFileInPath(hProcess, search_path, FileName, &one, two, three, SSRVOPT_DWORD, FilePath, NULL, NULL);
+}
+
+/******************************************************************
+ *      SymSrvIsStoreW (DBGHELP.@)
+ */
+BOOL WINAPI SymSrvIsStoreW(HANDLE hProcess, PCWSTR path)
+{
+    TRACE("(%p, %s)\n", hProcess, debugstr_w(path));
+    if (!path) return FALSE;
+    return !wcsnicmp(path, L"srv*", 4) || !wcsnicmp(path, L"symsrv*", 7);
+}
+
+/******************************************************************
+ *      SymSrvIsStore (DBGHELP.@)
+ */
+BOOL WINAPI SymSrvIsStore(HANDLE hProcess, PCSTR path)
+{
+    TRACE("(%p, %s)\n", hProcess, debugstr_a(path));
+    if (!path) return FALSE;
+    return !strnicmp(path, "srv*", 4) || !strnicmp(path, "symsrv*", 7);
+}
+
+/******************************************************************
+ *      SymGetSymbolFileW (DBGHELP.@)
+ */
+BOOL WINAPI SymGetSymbolFileW(HANDLE hProcess, PCWSTR SymPath, PCWSTR ImageFile, DWORD Type,
+                              PWSTR SymbolFile, size_t cSymbolFile, PWSTR DbgFile, size_t cDbgFile)
+{
+    WCHAR path[MAX_PATH];
+    HANDLE h;
+
+    TRACE("(%p, %s, %s, %lu, %p, %Iu, %p, %Iu)\n", hProcess, debugstr_w(SymPath),
+          debugstr_w(ImageFile), Type, SymbolFile, cSymbolFile, DbgFile, cDbgFile);
+
+    if (!ImageFile || !SymbolFile || !cSymbolFile)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    h = FindDebugInfoFileExW(ImageFile, SymPath, path, NULL, NULL);
+    if (!h)
+        return FALSE;
+
+    CloseHandle(h);
+    lstrcpynW(SymbolFile, path, cSymbolFile);
+    if (DbgFile && cDbgFile)
+        lstrcpynW(DbgFile, path, cDbgFile);
+    return TRUE;
+}
+
+/******************************************************************
+ *      SymGetSymbolFile (DBGHELP.@)
+ */
+BOOL WINAPI SymGetSymbolFile(HANDLE hProcess, PCSTR SymPath, PCSTR ImageFile, DWORD Type,
+                             PSTR SymbolFile, size_t cSymbolFile, PSTR DbgFile, size_t cDbgFile)
+{
+    char path[MAX_PATH];
+    HANDLE h;
+
+    TRACE("(%p, %s, %s, %lu, %p, %Iu, %p, %Iu)\n", hProcess, debugstr_a(SymPath),
+          debugstr_a(ImageFile), Type, SymbolFile, cSymbolFile, DbgFile, cDbgFile);
+
+    if (!ImageFile || !SymbolFile || !cSymbolFile)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    h = FindDebugInfoFileEx(ImageFile, SymPath, path, NULL, NULL);
+    if (!h)
+        return FALSE;
+
+    CloseHandle(h);
+    lstrcpynA(SymbolFile, path, cSymbolFile);
+    if (DbgFile && cDbgFile)
+        lstrcpynA(DbgFile, path, cDbgFile);
+    return TRUE;
+}

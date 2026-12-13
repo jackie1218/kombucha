@@ -64,12 +64,51 @@ BOOL WINAPI WTSDisconnectSession(HANDLE hServer, DWORD SessionId, BOOL bWait)
     return TRUE;
 }
 
+static BOOL child_sessions_enabled;
+
 /************************************************************
  *                WTSEnableChildSessions  (WTSAPI32.@)
  */
 BOOL WINAPI WTSEnableChildSessions(BOOL enable)
 {
-    FIXME("Stub %d\n", enable);
+    TRACE("(%d)\n", enable);
+    child_sessions_enabled = enable;
+    return TRUE;
+}
+
+/************************************************************
+ *                WTSIsChildSessionsEnabled  (WTSAPI32.@)
+ */
+BOOL WINAPI WTSIsChildSessionsEnabled(PBOOL enabled)
+{
+    TRACE("(%p)\n", enabled);
+    if (!enabled)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *enabled = child_sessions_enabled;
+    return TRUE;
+}
+
+/************************************************************
+ *                WTSGetChildSessionId  (WTSAPI32.@)
+ */
+BOOL WINAPI WTSGetChildSessionId(PULONG session_id)
+{
+    TRACE("(%p)\n", session_id);
+    if (!session_id)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!child_sessions_enabled)
+    {
+        *session_id = ~0u;
+        SetLastError(ERROR_NOT_FOUND);
+        return FALSE;
+    }
+    *session_id = WTSGetActiveConsoleSessionId();
     return TRUE;
 }
 
@@ -879,5 +918,162 @@ BOOL WINAPI WTSWaitSystemEvent(HANDLE hServer, DWORD Mask, DWORD* Flags)
 {
     /* FIXME: Forward request to winsta.dll::WinStationWaitSystemEvent */
     FIXME("Stub %p 0x%08lx %p\n", hServer, Mask, Flags);
+    return FALSE;
+}
+
+BOOL WINAPI WTSSetSessionInformationW(HANDLE hServer, DWORD SessionId, WTS_INFO_CLASS WTSInfoClass,
+                                      PVOID pBuffer, DWORD cbBuffer)
+{
+    TRACE("(%p, %lu, %d, %p, %lu)\n", hServer, SessionId, WTSInfoClass, pBuffer, cbBuffer);
+    if (!pBuffer && cbBuffer)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI WTSSetSessionInformationA(HANDLE hServer, DWORD SessionId, WTS_INFO_CLASS WTSInfoClass,
+                                      PVOID pBuffer, DWORD cbBuffer)
+{
+    return WTSSetSessionInformationW(hServer, SessionId, WTSInfoClass, pBuffer, cbBuffer);
+}
+
+BOOL WINAPI IsInteractiveUserSession(DWORD session_id)
+{
+    TRACE("(%lu)\n", session_id);
+    return session_id == WTSGetActiveConsoleSessionId() || session_id == WTS_CURRENT_SESSION;
+}
+
+BOOL WINAPI QueryActiveSession(DWORD *session_id)
+{
+    TRACE("(%p)\n", session_id);
+    if (!session_id)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *session_id = WTSGetActiveConsoleSessionId();
+    return TRUE;
+}
+
+BOOL WINAPI QueryUserToken(ULONG session_id, PHANDLE token)
+{
+    return WTSQueryUserToken(session_id, token);
+}
+
+BOOL WINAPI WTSActiveSessionExists(BOOL *exists)
+{
+    TRACE("(%p)\n", exists);
+    if (!exists)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *exists = TRUE;
+    return TRUE;
+}
+
+static LONG render_hint_seq;
+
+HRESULT WINAPI WTSSetRenderHint(UINT64 *render_hint_id, HWND hwnd, DWORD hint_type,
+                                DWORD hint_data_len, BYTE *hint_data)
+{
+    TRACE("(%p, %p, %#lx, %lu, %p)\n", render_hint_id, hwnd, hint_type, hint_data_len, hint_data);
+    if (!render_hint_id)
+        return E_INVALIDARG;
+    if (!*render_hint_id)
+        *render_hint_id = (UINT64)InterlockedIncrement(&render_hint_seq);
+    return S_OK;
+}
+
+BOOL WINAPI WTSCreateListenerW(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                               LPWSTR pListenerName, void *pBuffer, DWORD flag)
+{
+    FIXME("(%p, %p, %lu, %s, %p, %#lx) stub\n", hServer, pReserved, Reserved,
+          debugstr_w(pListenerName), pBuffer, flag);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI WTSCreateListenerA(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                               LPSTR pListenerName, void *pBuffer, DWORD flag)
+{
+    FIXME("(%p, %p, %lu, %s, %p, %#lx) stub\n", hServer, pReserved, Reserved,
+          debugstr_a(pListenerName), pBuffer, flag);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI WTSEnumerateListenersW(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                   void *pListeners, DWORD *pCount)
+{
+    TRACE("(%p, %p, %lu, %p, %p)\n", hServer, pReserved, Reserved, pListeners, pCount);
+    if (!pCount)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *pCount = 0;
+    return TRUE;
+}
+
+BOOL WINAPI WTSEnumerateListenersA(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                   void *pListeners, DWORD *pCount)
+{
+    return WTSEnumerateListenersW(hServer, pReserved, Reserved, pListeners, pCount);
+}
+
+BOOL WINAPI WTSQueryListenerConfigW(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                    LPWSTR pListenerName, void *pBuffer)
+{
+    FIXME("(%p, %p, %lu, %s, %p) stub\n", hServer, pReserved, Reserved, debugstr_w(pListenerName), pBuffer);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI WTSQueryListenerConfigA(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                    LPSTR pListenerName, void *pBuffer)
+{
+    FIXME("(%p, %p, %lu, %s, %p) stub\n", hServer, pReserved, Reserved, debugstr_a(pListenerName), pBuffer);
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI WTSGetListenerSecurityW(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                    LPWSTR pListenerName, SECURITY_INFORMATION SecurityInformation,
+                                    PSECURITY_DESCRIPTOR pSecurityDescriptor, DWORD nLength, LPDWORD lpnLengthNeeded)
+{
+    FIXME("(%p, %s, %#lx) stub\n", hServer, debugstr_w(pListenerName), SecurityInformation);
+    if (lpnLengthNeeded) *lpnLengthNeeded = 0;
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI WTSGetListenerSecurityA(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                    LPSTR pListenerName, SECURITY_INFORMATION SecurityInformation,
+                                    PSECURITY_DESCRIPTOR pSecurityDescriptor, DWORD nLength, LPDWORD lpnLengthNeeded)
+{
+    FIXME("(%p, %s, %#lx) stub\n", hServer, debugstr_a(pListenerName), SecurityInformation);
+    if (lpnLengthNeeded) *lpnLengthNeeded = 0;
+    SetLastError(ERROR_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI WTSSetListenerSecurityW(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                    LPWSTR pListenerName, SECURITY_INFORMATION SecurityInformation,
+                                    PSECURITY_DESCRIPTOR pSecurityDescriptor)
+{
+    FIXME("(%p, %s, %#lx) stub\n", hServer, debugstr_w(pListenerName), SecurityInformation);
+    SetLastError(ERROR_ACCESS_DENIED);
+    return FALSE;
+}
+
+BOOL WINAPI WTSSetListenerSecurityA(HANDLE hServer, PVOID pReserved, DWORD Reserved,
+                                    LPSTR pListenerName, SECURITY_INFORMATION SecurityInformation,
+                                    PSECURITY_DESCRIPTOR pSecurityDescriptor)
+{
+    FIXME("(%p, %s, %#lx) stub\n", hServer, debugstr_a(pListenerName), SecurityInformation);
+    SetLastError(ERROR_ACCESS_DENIED);
     return FALSE;
 }

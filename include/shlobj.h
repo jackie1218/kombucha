@@ -1948,6 +1948,32 @@ WINSHELLAPI HRESULT WINAPI CDefFolderMenu_Create2(LPCITEMIDLIST pidlFolder, HWND
 WINSHELLAPI int WINAPI PickIconDlg(HWND owner, WCHAR *path, UINT path_len, int *index);
 WINSHELLAPI HRESULT WINAPI SHLimitInputEdit(HWND hwnd, IShellFolder *folder);
 
+typedef enum
+{
+    ASSOCCLASS_SHELL_KEY = 0,
+    ASSOCCLASS_PROGID_KEY,
+    ASSOCCLASS_PROGID_STR,
+    ASSOCCLASS_CLSID_KEY,
+    ASSOCCLASS_CLSID_STR,
+    ASSOCCLASS_APP_KEY,
+    ASSOCCLASS_APP_STR,
+    ASSOCCLASS_SYSTEM_STR,
+    ASSOCCLASS_FOLDER,
+    ASSOCCLASS_STAR,
+    ASSOCCLASS_FIXED_PROGID_STR,
+    ASSOCCLASS_PROTOCOL_STR
+} ASSOCCLASS;
+
+typedef struct
+{
+    ASSOCCLASS ac;
+    HKEY hkClass;
+    PCWSTR pszClass;
+} ASSOCIATIONELEMENT;
+
+WINSHELLAPI HRESULT WINAPI AssocCreateForClasses(const ASSOCIATIONELEMENT *rgClasses, ULONG cClasses,
+                                                 REFIID riid, void **ppv);
+
 #pragma pack(pop)
 
 #ifdef __cplusplus

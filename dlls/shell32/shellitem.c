@@ -1665,3 +1665,93 @@ HRESULT WINAPI SHSetTemporaryPropertyForItem(IShellItem *psi, REFPROPERTYKEY pro
 
     return E_NOTIMPL;
 }
+
+/*************************************************************************
+ * SHGetTemporaryPropertyForItem        [SHELL32.@]
+ */
+HRESULT WINAPI SHGetTemporaryPropertyForItem(IShellItem *psi, REFPROPERTYKEY propkey, PROPVARIANT *ppropvar)
+{
+    TRACE("(%p, %p, %p)\n", psi, propkey, ppropvar);
+
+    if (!ppropvar)
+        return E_POINTER;
+    PropVariantInit(ppropvar);
+    if (!psi || !propkey)
+        return E_INVALIDARG;
+    return TYPE_E_ELEMENTNOTFOUND;
+}
+
+/*************************************************************************
+ * SHGetPropertyStoreFromIDList        [SHELL32.@]
+ */
+HRESULT WINAPI SHGetPropertyStoreFromIDList(LPCITEMIDLIST pidl, GETPROPERTYSTOREFLAGS flags,
+                                            REFIID riid, void **ppv)
+{
+    IShellItem2 *item = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %#x, %s, %p)\n", pidl, flags, debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+    if (!pidl)
+        return E_INVALIDARG;
+
+    hr = SHCreateItemFromIDList(pidl, &IID_IShellItem2, (void **)&item);
+    if (SUCCEEDED(hr))
+    {
+        hr = IShellItem2_GetPropertyStore(item, flags, riid, ppv);
+        IShellItem2_Release(item);
+    }
+    if (FAILED(hr))
+        hr = PSCreateMemoryPropertyStore(riid, ppv);
+    return hr;
+}
+
+/*************************************************************************
+ * SHSetDefaultProperties        [SHELL32.@]
+ */
+HRESULT WINAPI SHSetDefaultProperties(HWND hwnd, IShellItem *psi, DWORD dwFileOpFlags,
+                                      IFileOperationProgressSink *pfops)
+{
+    TRACE("(%p, %p, %#lx, %p)\n", hwnd, psi, dwFileOpFlags, pfops);
+    if (!psi)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+/*************************************************************************
+ * SHAddDefaultPropertiesByExt        [SHELL32.@]
+ */
+HRESULT WINAPI SHAddDefaultPropertiesByExt(PCWSTR pszExt, IPropertyStore *pPropStore)
+{
+    TRACE("(%s, %p)\n", debugstr_w(pszExt), pPropStore);
+    if (!pszExt || !pPropStore)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+/*************************************************************************
+ * SHResolveLibrary        [SHELL32.@]
+ */
+HRESULT WINAPI SHResolveLibrary(IShellItem *psiLibrary)
+{
+    TRACE("(%p)\n", psiLibrary);
+    if (!psiLibrary)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+/*************************************************************************
+ * SHShowManageLibraryUI        [SHELL32.@]
+ */
+HRESULT WINAPI SHShowManageLibraryUI(IShellItem *psiLibrary, HWND hwndOwner, LPCWSTR pszTitle,
+                                     LPCWSTR pszInstruction, DWORD lmdOptions)
+{
+    FIXME("(%p, %p, %s, %s, %#lx) stub\n", psiLibrary, hwndOwner, debugstr_w(pszTitle),
+          debugstr_w(pszInstruction), lmdOptions);
+    if (!psiLibrary)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}

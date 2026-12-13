@@ -3,70 +3,70 @@
 @ stub AddTagToGroupOrderListEntry
 @ stub AppendStringToMultiSz
 @ stdcall AssertFail(str long str)
-@ stub CMP_Init_Detection
+@ stdcall CMP_Init_Detection(long) cfgmgr32.CMP_Init_Detection
 @ stub CMP_RegisterNotification
-@ stub CMP_Report_LogOn
+@ stdcall CMP_Report_LogOn(long long) cfgmgr32.CMP_Report_LogOn
 @ stub CMP_UnregisterNotification
 @ stdcall CMP_WaitNoPendingInstallEvents(long) cfgmgr32.CMP_WaitNoPendingInstallEvents
 @ stub CMP_WaitServices
-@ stub CM_Add_Empty_Log_Conf
-@ stub CM_Add_Empty_Log_Conf_Ex
-@ stub CM_Add_IDA
-@ stub CM_Add_IDW
-@ stub CM_Add_ID_ExA
-@ stub CM_Add_ID_ExW
-@ stub CM_Add_Range
-@ stub CM_Add_Res_Des
-@ stub CM_Add_Res_Des_Ex
+@ stdcall CM_Add_Empty_Log_Conf(ptr long long long) cfgmgr32.CM_Add_Empty_Log_Conf
+@ stdcall CM_Add_Empty_Log_Conf_Ex(ptr long long long ptr) cfgmgr32.CM_Add_Empty_Log_Conf_Ex
+@ stdcall CM_Add_IDA(long str long) cfgmgr32.CM_Add_IDA
+@ stdcall CM_Add_IDW(long wstr long) cfgmgr32.CM_Add_IDW
+@ stdcall CM_Add_ID_ExA(long str long ptr) cfgmgr32.CM_Add_ID_ExA
+@ stdcall CM_Add_ID_ExW(long wstr long ptr) cfgmgr32.CM_Add_ID_ExW
+@ stdcall CM_Add_Range(int64 int64 ptr long) cfgmgr32.CM_Add_Range
+@ stdcall CM_Add_Res_Des(ptr ptr long ptr long long) cfgmgr32.CM_Add_Res_Des
+@ stdcall CM_Add_Res_Des_Ex(ptr ptr long ptr long long ptr) cfgmgr32.CM_Add_Res_Des_Ex
 @ stdcall CM_Connect_MachineA(str ptr) cfgmgr32.CM_Connect_MachineA
 @ stdcall CM_Connect_MachineW(wstr ptr) cfgmgr32.CM_Connect_MachineW
 @ stdcall CM_Create_DevNodeA(ptr str long long) cfgmgr32.CM_Create_DevNodeA
 @ stdcall CM_Create_DevNodeW(ptr wstr long long) cfgmgr32.CM_Create_DevNodeW
-@ stub CM_Create_DevNode_ExA
-@ stub CM_Create_DevNode_ExW
-@ stub CM_Create_Range_List
-@ stub CM_Delete_Class_Key
-@ stub CM_Delete_Class_Key_Ex
-@ stub CM_Delete_DevNode_Key
-@ stub CM_Delete_DevNode_Key_Ex
-@ stub CM_Delete_Range
-@ stub CM_Detect_Resource_Conflict
-@ stub CM_Detect_Resource_Conflict_Ex
-@ stub CM_Disable_DevNode
-@ stub CM_Disable_DevNode_Ex
+@ stdcall CM_Create_DevNode_ExA(ptr str long long ptr) cfgmgr32.CM_Create_DevNode_ExA
+@ stdcall CM_Create_DevNode_ExW(ptr wstr long long ptr) cfgmgr32.CM_Create_DevNode_ExW
+@ stdcall CM_Create_Range_List(ptr long) cfgmgr32.CM_Create_Range_List
+@ stdcall CM_Delete_Class_Key(ptr long) cfgmgr32.CM_Delete_Class_Key
+@ stdcall CM_Delete_Class_Key_Ex(ptr long ptr) cfgmgr32.CM_Delete_Class_Key_Ex
+@ stdcall CM_Delete_DevNode_Key(long long long) cfgmgr32.CM_Delete_DevNode_Key
+@ stdcall CM_Delete_DevNode_Key_Ex(long long long ptr) cfgmgr32.CM_Delete_DevNode_Key_Ex
+@ stdcall CM_Delete_Range(int64 int64 ptr long) cfgmgr32.CM_Delete_Range
+@ stdcall CM_Detect_Resource_Conflict(long long ptr long ptr long) cfgmgr32.CM_Detect_Resource_Conflict
+@ stdcall CM_Detect_Resource_Conflict_Ex(long long ptr long ptr long ptr) cfgmgr32.CM_Detect_Resource_Conflict_Ex
+@ stdcall CM_Disable_DevNode(long long) cfgmgr32.CM_Disable_DevNode
+@ stdcall CM_Disable_DevNode_Ex(long long ptr) cfgmgr32.CM_Disable_DevNode_Ex
 @ stdcall CM_Disconnect_Machine(long) cfgmgr32.CM_Disconnect_Machine
-@ stub CM_Dup_Range_List
-@ stub CM_Enable_DevNode
-@ stub CM_Enable_DevNode_Ex
+@ stdcall CM_Dup_Range_List(ptr ptr long) cfgmgr32.CM_Dup_Range_List
+@ stdcall CM_Enable_DevNode(long long) cfgmgr32.CM_Enable_DevNode
+@ stdcall CM_Enable_DevNode_Ex(long long ptr) cfgmgr32.CM_Enable_DevNode_Ex
 @ stdcall CM_Enumerate_Classes(long ptr long) cfgmgr32.CM_Enumerate_Classes
 @ stdcall CM_Enumerate_Classes_Ex(long ptr long ptr) cfgmgr32.CM_Enumerate_Classes_Ex
 @ stdcall CM_Enumerate_EnumeratorsA(long ptr ptr long) cfgmgr32.CM_Enumerate_EnumeratorsA
 @ stdcall CM_Enumerate_EnumeratorsW(long ptr ptr long) cfgmgr32.CM_Enumerate_EnumeratorsW
 @ stdcall CM_Enumerate_Enumerators_ExA(long ptr ptr long ptr) cfgmgr32.CM_Enumerate_Enumerators_ExA
 @ stdcall CM_Enumerate_Enumerators_ExW(long ptr ptr long ptr) cfgmgr32.CM_Enumerate_Enumerators_ExW
-@ stub CM_Find_Range
-@ stub CM_First_Range
-@ stub CM_Free_Log_Conf
-@ stub CM_Free_Log_Conf_Ex
-@ stub CM_Free_Log_Conf_Handle
-@ stub CM_Free_Range_List
-@ stub CM_Free_Res_Des
-@ stub CM_Free_Res_Des_Ex
-@ stub CM_Free_Res_Des_Handle
+@ stdcall CM_Find_Range(ptr int64 long int64 int64 ptr long) cfgmgr32.CM_Find_Range
+@ stdcall CM_First_Range(ptr ptr ptr ptr long) cfgmgr32.CM_First_Range
+@ stdcall CM_Free_Log_Conf(ptr long) cfgmgr32.CM_Free_Log_Conf
+@ stdcall CM_Free_Log_Conf_Ex(ptr long ptr) cfgmgr32.CM_Free_Log_Conf_Ex
+@ stdcall CM_Free_Log_Conf_Handle(ptr) cfgmgr32.CM_Free_Log_Conf_Handle
+@ stdcall CM_Free_Range_List(ptr long) cfgmgr32.CM_Free_Range_List
+@ stdcall CM_Free_Res_Des(ptr ptr long) cfgmgr32.CM_Free_Res_Des
+@ stdcall CM_Free_Res_Des_Ex(ptr ptr long ptr) cfgmgr32.CM_Free_Res_Des_Ex
+@ stdcall CM_Free_Res_Des_Handle(ptr) cfgmgr32.CM_Free_Res_Des_Handle
 @ stdcall CM_Get_Child(ptr long long) cfgmgr32.CM_Get_Child
 @ stdcall CM_Get_Child_Ex(ptr long long ptr) cfgmgr32.CM_Get_Child_Ex
 @ stdcall CM_Get_Class_Key_NameA(ptr ptr ptr long) cfgmgr32.CM_Get_Class_Key_NameA
 @ stdcall CM_Get_Class_Key_NameW(ptr ptr ptr long) cfgmgr32.CM_Get_Class_Key_NameW
 @ stdcall CM_Get_Class_Key_Name_ExA(ptr ptr ptr long ptr) cfgmgr32.CM_Get_Class_Key_Name_ExA
 @ stdcall CM_Get_Class_Key_Name_ExW(ptr ptr ptr long ptr) cfgmgr32.CM_Get_Class_Key_Name_ExW
-@ stub CM_Get_Class_NameA
-@ stub CM_Get_Class_NameW
-@ stub CM_Get_Class_Name_ExA
-@ stub CM_Get_Class_Name_ExW
+@ stdcall CM_Get_Class_NameA(ptr ptr ptr long) cfgmgr32.CM_Get_Class_NameA
+@ stdcall CM_Get_Class_NameW(ptr ptr ptr long) cfgmgr32.CM_Get_Class_NameW
+@ stdcall CM_Get_Class_Name_ExA(ptr ptr ptr long ptr) cfgmgr32.CM_Get_Class_Name_ExA
+@ stdcall CM_Get_Class_Name_ExW(ptr ptr ptr long ptr) cfgmgr32.CM_Get_Class_Name_ExW
 @ stdcall CM_Get_Class_Registry_PropertyA(ptr long ptr ptr long long ptr) cfgmgr32.CM_Get_Class_Registry_PropertyA
 @ stdcall CM_Get_Class_Registry_PropertyW(ptr long ptr ptr long long ptr) cfgmgr32.CM_Get_Class_Registry_PropertyW
-@ stub CM_Get_Depth
-@ stub CM_Get_Depth_Ex
+@ stdcall CM_Get_Depth(ptr long long) cfgmgr32.CM_Get_Depth
+@ stdcall CM_Get_Depth_Ex(ptr long long ptr) cfgmgr32.CM_Get_Depth_Ex
 @ stdcall CM_Get_DevNode_PropertyW(long ptr ptr ptr ptr long) cfgmgr32.CM_Get_DevNode_PropertyW
 @ stdcall CM_Get_DevNode_Property_ExW(long ptr ptr ptr ptr long ptr) cfgmgr32.CM_Get_DevNode_Property_ExW
 @ stdcall CM_Get_DevNode_Registry_PropertyA(long long ptr ptr ptr long) cfgmgr32.CM_Get_DevNode_Registry_PropertyA
@@ -91,8 +91,8 @@
 @ stdcall CM_Get_Device_ID_Size_Ex(ptr ptr long ptr) cfgmgr32.CM_Get_Device_ID_Size_Ex
 @ stdcall CM_Get_Device_Interface_AliasA(str ptr ptr ptr long) cfgmgr32.CM_Get_Device_Interface_AliasA
 @ stdcall CM_Get_Device_Interface_AliasW(wstr ptr ptr ptr long) cfgmgr32.CM_Get_Device_Interface_AliasW
-@ stub CM_Get_Device_Interface_Alias_ExA
-@ stub CM_Get_Device_Interface_Alias_ExW
+@ stdcall CM_Get_Device_Interface_Alias_ExA(str ptr ptr ptr long ptr) cfgmgr32.CM_Get_Device_Interface_Alias_ExA
+@ stdcall CM_Get_Device_Interface_Alias_ExW(wstr ptr ptr ptr long ptr) cfgmgr32.CM_Get_Device_Interface_Alias_ExW
 @ stdcall CM_Get_Device_Interface_ListA(ptr ptr ptr long long) cfgmgr32.CM_Get_Device_Interface_ListA
 @ stdcall CM_Get_Device_Interface_ListW(ptr ptr ptr long long) cfgmgr32.CM_Get_Device_Interface_ListW
 @ stdcall CM_Get_Device_Interface_List_ExA(ptr ptr ptr long long ptr) cfgmgr32.CM_Get_Device_Interface_List_ExA
@@ -101,105 +101,105 @@
 @ stdcall CM_Get_Device_Interface_List_SizeW(ptr ptr wstr long) cfgmgr32.CM_Get_Device_Interface_List_SizeW
 @ stdcall CM_Get_Device_Interface_List_Size_ExA(ptr ptr str long ptr) cfgmgr32.CM_Get_Device_Interface_List_Size_ExA
 @ stdcall CM_Get_Device_Interface_List_Size_ExW(ptr ptr wstr long ptr) cfgmgr32.CM_Get_Device_Interface_List_Size_ExW
-@ stub CM_Get_First_Log_Conf
-@ stub CM_Get_First_Log_Conf_Ex
-@ stub CM_Get_Global_State
-@ stub CM_Get_Global_State_Ex
-@ stub CM_Get_HW_Prof_FlagsA
-@ stub CM_Get_HW_Prof_FlagsW
-@ stub CM_Get_HW_Prof_Flags_ExA
-@ stub CM_Get_HW_Prof_Flags_ExW
-@ stub CM_Get_Hardware_Profile_InfoA
-@ stub CM_Get_Hardware_Profile_InfoW
-@ stub CM_Get_Hardware_Profile_Info_ExA
-@ stub CM_Get_Hardware_Profile_Info_ExW
-@ stub CM_Get_Log_Conf_Priority
-@ stub CM_Get_Log_Conf_Priority_Ex
-@ stub CM_Get_Next_Log_Conf
-@ stub CM_Get_Next_Log_Conf_Ex
-@ stub CM_Get_Next_Res_Des
-@ stub CM_Get_Next_Res_Des_Ex
+@ stdcall CM_Get_First_Log_Conf(ptr long long) cfgmgr32.CM_Get_First_Log_Conf
+@ stdcall CM_Get_First_Log_Conf_Ex(ptr long long ptr) cfgmgr32.CM_Get_First_Log_Conf_Ex
+@ stdcall CM_Get_Global_State(ptr long) cfgmgr32.CM_Get_Global_State
+@ stdcall CM_Get_Global_State_Ex(ptr long ptr) cfgmgr32.CM_Get_Global_State_Ex
+@ stdcall CM_Get_HW_Prof_FlagsA(str long ptr long) cfgmgr32.CM_Get_HW_Prof_FlagsA
+@ stdcall CM_Get_HW_Prof_FlagsW(wstr long ptr long) cfgmgr32.CM_Get_HW_Prof_FlagsW
+@ stdcall CM_Get_HW_Prof_Flags_ExA(str long ptr long ptr) cfgmgr32.CM_Get_HW_Prof_Flags_ExA
+@ stdcall CM_Get_HW_Prof_Flags_ExW(wstr long ptr long ptr) cfgmgr32.CM_Get_HW_Prof_Flags_ExW
+@ stdcall CM_Get_Hardware_Profile_InfoA(long ptr long) cfgmgr32.CM_Get_Hardware_Profile_InfoA
+@ stdcall CM_Get_Hardware_Profile_InfoW(long ptr long) cfgmgr32.CM_Get_Hardware_Profile_InfoW
+@ stdcall CM_Get_Hardware_Profile_Info_ExA(long ptr long ptr) cfgmgr32.CM_Get_Hardware_Profile_Info_ExA
+@ stdcall CM_Get_Hardware_Profile_Info_ExW(long ptr long ptr) cfgmgr32.CM_Get_Hardware_Profile_Info_ExW
+@ stdcall CM_Get_Log_Conf_Priority(ptr ptr long) cfgmgr32.CM_Get_Log_Conf_Priority
+@ stdcall CM_Get_Log_Conf_Priority_Ex(ptr ptr long ptr) cfgmgr32.CM_Get_Log_Conf_Priority_Ex
+@ stdcall CM_Get_Next_Log_Conf(ptr ptr long) cfgmgr32.CM_Get_Next_Log_Conf
+@ stdcall CM_Get_Next_Log_Conf_Ex(ptr ptr long ptr) cfgmgr32.CM_Get_Next_Log_Conf_Ex
+@ stdcall CM_Get_Next_Res_Des(ptr ptr long ptr long) cfgmgr32.CM_Get_Next_Res_Des
+@ stdcall CM_Get_Next_Res_Des_Ex(ptr ptr long ptr long ptr) cfgmgr32.CM_Get_Next_Res_Des_Ex
 @ stdcall CM_Get_Parent(ptr long long) cfgmgr32.CM_Get_Parent
 @ stdcall CM_Get_Parent_Ex(ptr long long ptr) cfgmgr32.CM_Get_Parent_Ex
-@ stub CM_Get_Res_Des_Data
-@ stub CM_Get_Res_Des_Data_Ex
-@ stub CM_Get_Res_Des_Data_Size
-@ stub CM_Get_Res_Des_Data_Size_Ex
+@ stdcall CM_Get_Res_Des_Data(ptr ptr long long) cfgmgr32.CM_Get_Res_Des_Data
+@ stdcall CM_Get_Res_Des_Data_Ex(ptr ptr long long ptr) cfgmgr32.CM_Get_Res_Des_Data_Ex
+@ stdcall CM_Get_Res_Des_Data_Size(ptr ptr long) cfgmgr32.CM_Get_Res_Des_Data_Size
+@ stdcall CM_Get_Res_Des_Data_Size_Ex(ptr ptr long ptr) cfgmgr32.CM_Get_Res_Des_Data_Size_Ex
 @ stdcall CM_Get_Sibling(ptr long long) cfgmgr32.CM_Get_Sibling
 @ stdcall CM_Get_Sibling_Ex(ptr long long ptr) cfgmgr32.CM_Get_Sibling_Ex
 @ stdcall CM_Get_Version() cfgmgr32.CM_Get_Version
-@ stub CM_Get_Version_Ex
-@ stub CM_Intersect_Range_List
-@ stub CM_Invert_Range_List
-@ stub CM_Is_Dock_Station_Present
+@ stdcall CM_Get_Version_Ex(ptr) cfgmgr32.CM_Get_Version_Ex
+@ stdcall CM_Intersect_Range_List(ptr ptr ptr long) cfgmgr32.CM_Intersect_Range_List
+@ stdcall CM_Invert_Range_List(ptr ptr int64 long) cfgmgr32.CM_Invert_Range_List
+@ stdcall CM_Is_Dock_Station_Present(ptr) cfgmgr32.CM_Is_Dock_Station_Present
 @ stdcall CM_Locate_DevNodeA(ptr str long) cfgmgr32.CM_Locate_DevNodeA
 @ stdcall CM_Locate_DevNodeW(ptr wstr long) cfgmgr32.CM_Locate_DevNodeW
 @ stdcall CM_Locate_DevNode_ExA(ptr str long long) cfgmgr32.CM_Locate_DevNode_ExA
 @ stdcall CM_Locate_DevNode_ExW(ptr wstr long long) cfgmgr32.CM_Locate_DevNode_ExW
-@ stub CM_Merge_Range_List
-@ stub CM_Modify_Res_Des
-@ stub CM_Modify_Res_Des_Ex
-@ stub CM_Move_DevNode
-@ stub CM_Move_DevNode_Ex
-@ stub CM_Next_Range
+@ stdcall CM_Merge_Range_List(ptr ptr ptr long) cfgmgr32.CM_Merge_Range_List
+@ stdcall CM_Modify_Res_Des(ptr ptr long ptr long long) cfgmgr32.CM_Modify_Res_Des
+@ stdcall CM_Modify_Res_Des_Ex(ptr ptr long ptr long long ptr) cfgmgr32.CM_Modify_Res_Des_Ex
+@ stdcall CM_Move_DevNode(long long long) cfgmgr32.CM_Move_DevNode
+@ stdcall CM_Move_DevNode_Ex(long long long ptr) cfgmgr32.CM_Move_DevNode_Ex
+@ stdcall CM_Next_Range(ptr ptr ptr long) cfgmgr32.CM_Next_Range
 @ stdcall CM_Open_Class_KeyA(ptr str long long ptr long) cfgmgr32.CM_Open_Class_KeyA
 @ stdcall CM_Open_Class_KeyW(ptr wstr long long ptr long) cfgmgr32.CM_Open_Class_KeyW
 @ stdcall CM_Open_Class_Key_ExA(ptr str long long ptr long ptr) cfgmgr32.CM_Open_Class_Key_ExA
 @ stdcall CM_Open_Class_Key_ExW(ptr wstr long long ptr long ptr) cfgmgr32.CM_Open_Class_Key_ExW
 @ stdcall CM_Open_DevNode_Key(long long long long ptr long) cfgmgr32.CM_Open_DevNode_Key
 @ stdcall CM_Open_DevNode_Key_Ex(long long long long ptr long ptr) cfgmgr32.CM_Open_DevNode_Key_Ex
-@ stub CM_Query_And_Remove_SubTreeA
-@ stub CM_Query_And_Remove_SubTreeW
-@ stub CM_Query_And_Remove_SubTree_ExA
-@ stub CM_Query_And_Remove_SubTree_ExW
+@ stdcall CM_Query_And_Remove_SubTreeA(long ptr ptr long long) cfgmgr32.CM_Query_And_Remove_SubTreeA
+@ stdcall CM_Query_And_Remove_SubTreeW(long ptr ptr long long) cfgmgr32.CM_Query_And_Remove_SubTreeW
+@ stdcall CM_Query_And_Remove_SubTree_ExA(long ptr ptr long long ptr) cfgmgr32.CM_Query_And_Remove_SubTree_ExA
+@ stdcall CM_Query_And_Remove_SubTree_ExW(long ptr ptr long long ptr) cfgmgr32.CM_Query_And_Remove_SubTree_ExW
 @ stub CM_Query_Arbitrator_Free_Data
 @ stub CM_Query_Arbitrator_Free_Data_Ex
 @ stub CM_Query_Arbitrator_Free_Size
 @ stub CM_Query_Arbitrator_Free_Size_Ex
-@ stub CM_Query_Remove_SubTree
-@ stub CM_Query_Remove_SubTree_Ex
+@ stdcall CM_Query_Remove_SubTree(long long) cfgmgr32.CM_Query_Remove_SubTree
+@ stdcall CM_Query_Remove_SubTree_Ex(long long ptr) cfgmgr32.CM_Query_Remove_SubTree_Ex
 @ stdcall CM_Reenumerate_DevNode(ptr long) cfgmgr32.CM_Reenumerate_DevNode
 @ stdcall CM_Reenumerate_DevNode_Ex(ptr long ptr) cfgmgr32.CM_Reenumerate_DevNode_Ex
-@ stub CM_Register_Device_Driver
-@ stub CM_Register_Device_Driver_Ex
-@ stub CM_Register_Device_InterfaceA
-@ stub CM_Register_Device_InterfaceW
-@ stub CM_Register_Device_Interface_ExA
-@ stub CM_Register_Device_Interface_ExW
-@ stub CM_Remove_SubTree
-@ stub CM_Remove_SubTree_Ex
+@ stdcall CM_Register_Device_Driver(long long) cfgmgr32.CM_Register_Device_Driver
+@ stdcall CM_Register_Device_Driver_Ex(long long ptr) cfgmgr32.CM_Register_Device_Driver_Ex
+@ stdcall CM_Register_Device_InterfaceA(long ptr str ptr ptr long) cfgmgr32.CM_Register_Device_InterfaceA
+@ stdcall CM_Register_Device_InterfaceW(long ptr wstr ptr ptr long) cfgmgr32.CM_Register_Device_InterfaceW
+@ stdcall CM_Register_Device_Interface_ExA(long ptr str ptr ptr long ptr) cfgmgr32.CM_Register_Device_Interface_ExA
+@ stdcall CM_Register_Device_Interface_ExW(long ptr wstr ptr ptr long ptr) cfgmgr32.CM_Register_Device_Interface_ExW
+@ stdcall CM_Remove_SubTree(long long) cfgmgr32.CM_Remove_SubTree
+@ stdcall CM_Remove_SubTree_Ex(long long ptr) cfgmgr32.CM_Remove_SubTree_Ex
 @ stub CM_Remove_Unmarked_Children
 @ stub CM_Remove_Unmarked_Children_Ex
 @ stdcall CM_Request_Device_EjectA(ptr ptr ptr long long) cfgmgr32.CM_Request_Device_EjectA
 @ stdcall CM_Request_Device_EjectW(ptr ptr ptr long long) cfgmgr32.CM_Request_Device_EjectW
-@ stub CM_Request_Eject_PC
+@ stdcall CM_Request_Eject_PC() cfgmgr32.CM_Request_Eject_PC
 @ stub CM_Reset_Children_Marks
 @ stub CM_Reset_Children_Marks_Ex
-@ stub CM_Run_Detection
-@ stub CM_Run_Detection_Ex
+@ stdcall CM_Run_Detection(long) cfgmgr32.CM_Run_Detection
+@ stdcall CM_Run_Detection_Ex(long ptr) cfgmgr32.CM_Run_Detection_Ex
 @ stdcall CM_Set_Class_Registry_PropertyA(ptr long ptr long long ptr) cfgmgr32.CM_Set_Class_Registry_PropertyA
 @ stdcall CM_Set_Class_Registry_PropertyW(ptr long ptr long long ptr) cfgmgr32.CM_Set_Class_Registry_PropertyW
-@ stub CM_Set_DevNode_Problem
-@ stub CM_Set_DevNode_Problem_Ex
-@ stub CM_Set_DevNode_Registry_PropertyA
-@ stub CM_Set_DevNode_Registry_PropertyW
-@ stub CM_Set_DevNode_Registry_Property_ExA
-@ stub CM_Set_DevNode_Registry_Property_ExW
-@ stub CM_Set_HW_Prof
-@ stub CM_Set_HW_Prof_Ex
-@ stub CM_Set_HW_Prof_FlagsA
-@ stub CM_Set_HW_Prof_FlagsW
-@ stub CM_Set_HW_Prof_Flags_ExA
-@ stub CM_Set_HW_Prof_Flags_ExW
-@ stub CM_Setup_DevNode
-@ stub CM_Setup_DevNode_Ex
-@ stub CM_Test_Range_Available
-@ stub CM_Uninstall_DevNode
-@ stub CM_Uninstall_DevNode_Ex
-@ stub CM_Unregister_Device_InterfaceA
-@ stub CM_Unregister_Device_InterfaceW
-@ stub CM_Unregister_Device_Interface_ExA
-@ stub CM_Unregister_Device_Interface_ExW
+@ stdcall CM_Set_DevNode_Problem(long long long) cfgmgr32.CM_Set_DevNode_Problem
+@ stdcall CM_Set_DevNode_Problem_Ex(long long long ptr) cfgmgr32.CM_Set_DevNode_Problem_Ex
+@ stdcall CM_Set_DevNode_Registry_PropertyA(long long ptr long long) cfgmgr32.CM_Set_DevNode_Registry_PropertyA
+@ stdcall CM_Set_DevNode_Registry_PropertyW(long long ptr long long) cfgmgr32.CM_Set_DevNode_Registry_PropertyW
+@ stdcall CM_Set_DevNode_Registry_Property_ExA(long long ptr long long ptr) cfgmgr32.CM_Set_DevNode_Registry_Property_ExA
+@ stdcall CM_Set_DevNode_Registry_Property_ExW(long long ptr long long ptr) cfgmgr32.CM_Set_DevNode_Registry_Property_ExW
+@ stdcall CM_Set_HW_Prof(long long) cfgmgr32.CM_Set_HW_Prof
+@ stdcall CM_Set_HW_Prof_Ex(long long ptr) cfgmgr32.CM_Set_HW_Prof_Ex
+@ stdcall CM_Set_HW_Prof_FlagsA(str long long long) cfgmgr32.CM_Set_HW_Prof_FlagsA
+@ stdcall CM_Set_HW_Prof_FlagsW(wstr long long long) cfgmgr32.CM_Set_HW_Prof_FlagsW
+@ stdcall CM_Set_HW_Prof_Flags_ExA(str long long long ptr) cfgmgr32.CM_Set_HW_Prof_Flags_ExA
+@ stdcall CM_Set_HW_Prof_Flags_ExW(wstr long long long ptr) cfgmgr32.CM_Set_HW_Prof_Flags_ExW
+@ stdcall CM_Setup_DevNode(long long) cfgmgr32.CM_Setup_DevNode
+@ stdcall CM_Setup_DevNode_Ex(long long ptr) cfgmgr32.CM_Setup_DevNode_Ex
+@ stdcall CM_Test_Range_Available(int64 int64 ptr long) cfgmgr32.CM_Test_Range_Available
+@ stdcall CM_Uninstall_DevNode(long long) cfgmgr32.CM_Uninstall_DevNode
+@ stdcall CM_Uninstall_DevNode_Ex(long long ptr) cfgmgr32.CM_Uninstall_DevNode_Ex
+@ stdcall CM_Unregister_Device_InterfaceA(str long) cfgmgr32.CM_Unregister_Device_InterfaceA
+@ stdcall CM_Unregister_Device_InterfaceW(wstr long) cfgmgr32.CM_Unregister_Device_InterfaceW
+@ stdcall CM_Unregister_Device_Interface_ExA(str long ptr) cfgmgr32.CM_Unregister_Device_Interface_ExA
+@ stdcall CM_Unregister_Device_Interface_ExW(wstr long ptr) cfgmgr32.CM_Unregister_Device_Interface_ExW
 @ stdcall CaptureAndConvertAnsiArg(str ptr)
 @ stdcall CaptureStringArg(wstr ptr)
 @ stub CenterWindowRelativeToParent
@@ -342,19 +342,19 @@
 @ stdcall SetupDiGetClassImageList(ptr)
 @ stub SetupDiGetClassImageListExA
 @ stub SetupDiGetClassImageListExW
-@ stub SetupDiGetClassInstallParamsA
-@ stub SetupDiGetClassInstallParamsW
+@ stdcall SetupDiGetClassInstallParamsA(ptr ptr ptr long ptr)
+@ stdcall SetupDiGetClassInstallParamsW(ptr ptr ptr long ptr)
 @ stdcall SetupDiGetClassRegistryPropertyW(ptr long ptr ptr long ptr wstr ptr)
 @ stdcall SetupDiGetCustomDevicePropertyA(ptr ptr str long ptr ptr long ptr)
 @ stdcall SetupDiGetCustomDevicePropertyW(ptr ptr wstr long ptr ptr long ptr)
-@ stub SetupDiGetDeviceInfoListClass
+@ stdcall SetupDiGetDeviceInfoListClass(ptr ptr)
 @ stdcall SetupDiGetDeviceInfoListDetailA(ptr ptr)
 @ stdcall SetupDiGetDeviceInfoListDetailW(ptr ptr)
 @ stdcall SetupDiGetDeviceInstallParamsA(ptr ptr ptr)
 @ stdcall SetupDiGetDeviceInstallParamsW(ptr ptr ptr)
 @ stdcall SetupDiGetDeviceInstanceIdA(ptr ptr ptr long ptr)
 @ stdcall SetupDiGetDeviceInstanceIdW(ptr ptr ptr long ptr)
-@ stub SetupDiGetDeviceInterfaceAlias
+@ stdcall SetupDiGetDeviceInterfaceAlias(ptr ptr ptr ptr)
 @ stdcall SetupDiGetDeviceInterfaceDetailA(long ptr ptr long ptr ptr)
 @ stdcall SetupDiGetDeviceInterfaceDetailW(long ptr ptr long ptr ptr)
 @ stdcall SetupDiGetDeviceInterfacePropertyKeys(ptr ptr ptr long ptr long)
@@ -365,18 +365,18 @@
 @ stdcall SetupDiGetDeviceRegistryPropertyW(long ptr long ptr ptr long ptr)
 @ stdcall SetupDiGetDriverInfoDetailA(ptr ptr ptr ptr long ptr)
 @ stdcall SetupDiGetDriverInfoDetailW(ptr ptr ptr ptr long ptr)
-@ stub SetupDiGetDriverInstallParamsA
-@ stub SetupDiGetDriverInstallParamsW
-@ stub SetupDiGetHwProfileFriendlyNameA
-@ stub SetupDiGetHwProfileFriendlyNameExA
-@ stub SetupDiGetHwProfileFriendlyNameExW
-@ stub SetupDiGetHwProfileFriendlyNameW
-@ stub SetupDiGetHwProfileList
-@ stub SetupDiGetHwProfileListExA
-@ stub SetupDiGetHwProfileListExW
+@ stdcall SetupDiGetDriverInstallParamsA(ptr ptr ptr ptr)
+@ stdcall SetupDiGetDriverInstallParamsW(ptr ptr ptr ptr)
+@ stdcall SetupDiGetHwProfileFriendlyNameA(long ptr long ptr)
+@ stdcall SetupDiGetHwProfileFriendlyNameExA(long ptr long ptr str ptr)
+@ stdcall SetupDiGetHwProfileFriendlyNameExW(long ptr long ptr wstr ptr)
+@ stdcall SetupDiGetHwProfileFriendlyNameW(long ptr long ptr)
+@ stdcall SetupDiGetHwProfileList(ptr long ptr ptr)
+@ stdcall SetupDiGetHwProfileListExA(ptr long ptr ptr str ptr)
+@ stdcall SetupDiGetHwProfileListExW(ptr long ptr ptr wstr ptr)
 @ stdcall SetupDiGetINFClassA(str ptr ptr long ptr)
 @ stdcall SetupDiGetINFClassW(wstr ptr ptr long ptr)
-@ stub SetupDiGetSelectedDevice
+@ stdcall SetupDiGetSelectedDevice(ptr ptr)
 @ stdcall SetupDiGetSelectedDriverA(ptr ptr ptr)
 @ stdcall SetupDiGetSelectedDriverW(ptr ptr ptr)
 @ stub SetupDiGetWizardPage
@@ -403,7 +403,7 @@
 @ stdcall SetupDiRemoveDevice(ptr ptr)
 @ stdcall SetupDiRemoveDeviceInterface(ptr ptr)
 @ stdcall SetupDiSelectBestCompatDrv(ptr ptr)
-@ stub SetupDiSelectDevice
+@ stdcall SetupDiSelectDevice(ptr ptr)
 @ stub SetupDiSelectOEMDrv
 @ stdcall SetupDiSetClassInstallParamsA(ptr ptr ptr long)
 @ stdcall SetupDiSetClassInstallParamsW(ptr ptr ptr long)
@@ -413,8 +413,8 @@
 @ stdcall SetupDiSetDevicePropertyW(ptr ptr ptr long ptr long long)
 @ stdcall SetupDiSetDeviceRegistryPropertyA(ptr ptr long ptr long)
 @ stdcall SetupDiSetDeviceRegistryPropertyW(ptr ptr long ptr long)
-@ stub SetupDiSetDriverInstallParamsA
-@ stub SetupDiSetDriverInstallParamsW
+@ stdcall SetupDiSetDriverInstallParamsA(ptr ptr ptr ptr)
+@ stdcall SetupDiSetDriverInstallParamsW(ptr ptr ptr ptr)
 @ stdcall SetupDiSetSelectedDevice(ptr ptr)
 @ stub SetupDiSetSelectedDriverA
 @ stub SetupDiSetSelectedDriverW
@@ -592,17 +592,17 @@
 @ stub pSetupGetOsLoaderDriveAndPath
 @ stdcall pSetupGetQueueFlags(ptr)
 @ stub pSetupGetVersionDatum
-@ stub pSetupGuidFromString
-@ stub pSetupIsGuidNull
+@ stdcall pSetupGuidFromString(wstr ptr)
+@ stdcall pSetupIsGuidNull(ptr)
 @ stdcall pSetupInstallCatalog(wstr wstr ptr)
 @ stdcall pSetupIsUserAdmin() IsUserAdmin
-@ stub pSetupMakeSurePathExists
+@ stdcall pSetupMakeSurePathExists(wstr)
 @ stdcall pSetupMalloc(long) MyMalloc
 @ stdcall pSetupRealloc(ptr long) MyRealloc
 @ stdcall pSetupSetGlobalFlags(long)
 @ stdcall pSetupSetQueueFlags(ptr long)
 @ stub pSetupSetSystemSourceFlags
-@ stub pSetupStringFromGuid
+@ stdcall pSetupStringFromGuid(ptr ptr long)
 @ stdcall pSetupStringTableAddString(ptr wstr long) StringTableAddString
 @ stdcall pSetupStringTableAddStringEx(ptr wstr long ptr long) StringTableAddStringEx
 @ stdcall pSetupStringTableDestroy(ptr) StringTableDestroy
@@ -616,3 +616,45 @@
 @ stdcall pSetupStringTableSetExtraData(ptr long ptr long) StringTableSetExtraData
 @ stub pSetupVerifyCatalogFile
 @ stub pSetupVerifyQueuedCatalogs
+@ stdcall CMP_GetBlockedDriverInfo(ptr ptr long ptr) cfgmgr32.CMP_GetBlockedDriverInfo
+@ stdcall CMP_GetServerSideDeviceInstallFlags(ptr long ptr) cfgmgr32.CMP_GetServerSideDeviceInstallFlags
+@ stdcall CMP_WaitServicesAvailable(ptr) cfgmgr32.CMP_WaitServicesAvailable
+@ stdcall CM_Delete_Device_Interface_KeyA(str long) cfgmgr32.CM_Delete_Device_Interface_KeyA
+@ stdcall CM_Delete_Device_Interface_KeyW(wstr long) cfgmgr32.CM_Delete_Device_Interface_KeyW
+@ stdcall CM_Delete_Device_Interface_Key_ExA(str long ptr) cfgmgr32.CM_Delete_Device_Interface_Key_ExA
+@ stdcall CM_Delete_Device_Interface_Key_ExW(wstr long ptr) cfgmgr32.CM_Delete_Device_Interface_Key_ExW
+@ stdcall CM_Free_Resource_Conflict_Handle(ptr) cfgmgr32.CM_Free_Resource_Conflict_Handle
+@ stdcall CM_Get_DevNode_Custom_PropertyA(long str ptr ptr ptr long) cfgmgr32.CM_Get_DevNode_Custom_PropertyA
+@ stdcall CM_Get_DevNode_Custom_PropertyW(long wstr ptr ptr ptr long) cfgmgr32.CM_Get_DevNode_Custom_PropertyW
+@ stdcall CM_Get_DevNode_Custom_Property_ExA(long str ptr ptr ptr long ptr) cfgmgr32.CM_Get_DevNode_Custom_Property_ExA
+@ stdcall CM_Get_DevNode_Custom_Property_ExW(long wstr ptr ptr ptr long ptr) cfgmgr32.CM_Get_DevNode_Custom_Property_ExW
+@ stdcall CM_Get_Resource_Conflict_Count(ptr ptr) cfgmgr32.CM_Get_Resource_Conflict_Count
+@ stdcall CM_Get_Resource_Conflict_DetailsA(ptr long ptr) cfgmgr32.CM_Get_Resource_Conflict_DetailsA
+@ stdcall CM_Get_Resource_Conflict_DetailsW(ptr long ptr) cfgmgr32.CM_Get_Resource_Conflict_DetailsW
+@ stdcall CM_Install_DevNodeW(long wstr long) cfgmgr32.CM_Install_DevNodeW
+@ stdcall CM_Install_DevNode_ExW(long wstr long ptr) cfgmgr32.CM_Install_DevNode_ExW
+@ stdcall CM_Is_Dock_Station_Present_Ex(ptr ptr) cfgmgr32.CM_Is_Dock_Station_Present_Ex
+@ stdcall CM_Is_Version_Available(long) cfgmgr32.CM_Is_Version_Available
+@ stdcall CM_Is_Version_Available_Ex(long ptr) cfgmgr32.CM_Is_Version_Available_Ex
+@ stdcall CM_Open_Device_Interface_KeyA(str long long ptr long) cfgmgr32.CM_Open_Device_Interface_KeyA
+@ stdcall CM_Open_Device_Interface_KeyW(wstr long long ptr long) cfgmgr32.CM_Open_Device_Interface_KeyW
+@ stdcall CM_Open_Device_Interface_Key_ExA(str long long ptr long ptr) cfgmgr32.CM_Open_Device_Interface_Key_ExA
+@ stdcall CM_Open_Device_Interface_Key_ExW(wstr long long ptr long ptr) cfgmgr32.CM_Open_Device_Interface_Key_ExW
+@ stdcall CM_Query_Resource_Conflict_List(ptr long long ptr long long ptr) cfgmgr32.CM_Query_Resource_Conflict_List
+@ stdcall CM_Request_Device_Eject_ExA(long ptr ptr long long ptr) cfgmgr32.CM_Request_Device_Eject_ExA
+@ stdcall CM_Request_Device_Eject_ExW(long ptr ptr long long ptr) cfgmgr32.CM_Request_Device_Eject_ExW
+@ stdcall CM_Request_Eject_PC_Ex(ptr) cfgmgr32.CM_Request_Eject_PC_Ex
+@ stdcall SetupDiGetClassPropertyExW(ptr ptr ptr ptr long ptr long wstr ptr)
+@ stdcall SetupDiGetClassPropertyKeys(ptr ptr long ptr long)
+@ stdcall SetupDiGetClassPropertyKeysExW(ptr ptr long ptr long wstr ptr)
+@ stdcall SetupDiGetClassPropertyW(ptr ptr ptr ptr long ptr long)
+@ stdcall SetupDiGetClassRegistryPropertyA(ptr long ptr ptr long ptr str ptr)
+@ stdcall SetupDiSetClassPropertyExW(ptr ptr long ptr long long wstr ptr)
+@ stdcall SetupDiSetClassPropertyW(ptr ptr long ptr long long)
+@ stdcall SetupDiSetClassRegistryPropertyA(ptr long ptr long str ptr)
+@ stdcall SetupDiSetClassRegistryPropertyW(ptr long ptr long wstr ptr)
+@ stdcall pSetupConcatenatePaths(ptr wstr long ptr)
+@ stdcall pSetupDuplicateString(wstr)
+@ stdcall pSetupGetFileTitle(wstr)
+@ stdcall pSetupMultiByteToUnicode(str long)
+@ stdcall pSetupUnicodeToMultiByte(wstr long)

@@ -2020,3 +2020,243 @@ BOOL WINAPI LinkWindow_UnregisterClass(void)
 void WINAPI SHFlushSFCache(void)
 {
 }
+
+/*************************************************************************
+ * StrRStrA        [SHELL32.@]
+ */
+LPSTR WINAPI StrRStrA(LPCSTR lpSource, LPCSTR lpLast, LPCSTR lpSrch)
+{
+    size_t srch_len;
+    const char *p, *end;
+
+    if (!lpSource || !lpSrch || !*lpSrch)
+        return NULL;
+
+    srch_len = strlen(lpSrch);
+    end = lpLast ? lpLast : lpSource + strlen(lpSource);
+    if (end <= lpSource)
+        return NULL;
+
+    for (p = end - 1; p >= lpSource; p--)
+    {
+        if (!strncmp(p, lpSrch, srch_len))
+            return (LPSTR)p;
+    }
+    return NULL;
+}
+
+/*************************************************************************
+ * StrRStrW        [SHELL32.@]
+ */
+LPWSTR WINAPI StrRStrW(LPCWSTR lpSource, LPCWSTR lpLast, LPCWSTR lpSrch)
+{
+    size_t srch_len;
+    const WCHAR *p, *end;
+
+    if (!lpSource || !lpSrch || !*lpSrch)
+        return NULL;
+
+    srch_len = wcslen(lpSrch);
+    end = lpLast ? lpLast : lpSource + wcslen(lpSource);
+    if (end <= lpSource)
+        return NULL;
+
+    for (p = end - 1; p >= lpSource; p--)
+    {
+        if (!wcsncmp(p, lpSrch, srch_len))
+            return (LPWSTR)p;
+    }
+    return NULL;
+}
+
+/*************************************************************************
+ * SHTestTokenMembership        [SHELL32.@]
+ */
+BOOL WINAPI SHTestTokenMembership(HANDLE hToken, ULONG ulRID)
+{
+    SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
+    PSID sid = NULL;
+    BOOL is_member = FALSE;
+
+    TRACE("(%p, %#lx)\n", hToken, ulRID);
+
+    if (!AllocateAndInitializeSid(&nt_auth, 2, SECURITY_BUILTIN_DOMAIN_RID, ulRID,
+                                  0, 0, 0, 0, 0, 0, &sid))
+        return FALSE;
+
+    CheckTokenMembership(hToken, sid, &is_member);
+    FreeSid(sid);
+    return is_member;
+}
+
+/*************************************************************************
+ * SHGetDriveMedia        [SHELL32.@]
+ */
+HRESULT WINAPI SHGetDriveMedia(PCWSTR pszDrive, DWORD *pdwMediaContent)
+{
+    UINT type;
+
+    TRACE("(%s, %p)\n", debugstr_w(pszDrive), pdwMediaContent);
+
+    if (!pszDrive || !pdwMediaContent)
+        return E_INVALIDARG;
+
+    *pdwMediaContent = 0;
+    type = GetDriveTypeW(pszDrive);
+    if (type == DRIVE_UNKNOWN || type == DRIVE_NO_ROOT_DIR)
+        return HRESULT_FROM_WIN32(ERROR_INVALID_DRIVE);
+
+    return S_OK;
+}
+
+/*************************************************************************
+ * SHGetUnreadMailCountW        [SHELL32.@]
+ */
+HRESULT WINAPI SHGetUnreadMailCountW(HKEY hKeyUser, LPCWSTR pszMailAddress, DWORD *pdwCount,
+                                     FILETIME *pFileTime, LPWSTR pszShellExecuteCommand,
+                                     int cchShellExecuteCommand)
+{
+    TRACE("(%p, %s, %p, %p, %p, %d)\n", hKeyUser, debugstr_w(pszMailAddress),
+          pdwCount, pFileTime, pszShellExecuteCommand, cchShellExecuteCommand);
+
+    if (pdwCount) *pdwCount = 0;
+    if (pFileTime) memset(pFileTime, 0, sizeof(*pFileTime));
+    if (pszShellExecuteCommand && cchShellExecuteCommand > 0)
+        pszShellExecuteCommand[0] = 0;
+    return S_OK;
+}
+
+/*************************************************************************
+ * IsProcessAnExplorer        [SHELL32.@]
+ */
+BOOL WINAPI IsProcessAnExplorer(void)
+{
+    return FALSE;
+}
+
+/*************************************************************************
+ * IsDesktopExplorerProcess        [SHELL32.@]
+ */
+BOOL WINAPI IsDesktopExplorerProcess(void)
+{
+    return FALSE;
+}
+
+/*************************************************************************
+ * WaitForExplorerRestartW        [SHELL32.@]
+ */
+HRESULT WINAPI WaitForExplorerRestartW(void)
+{
+    return S_OK;
+}
+
+/*************************************************************************
+ * StgMakeUniqueName        [SHELL32.@]
+ */
+HRESULT WINAPI StgMakeUniqueName(IStorage *pstgParent, PCWSTR pszFileSpec, DWORD grfMode,
+                                 REFIID riid, void **ppv)
+{
+    WCHAR name[MAX_PATH];
+    HRESULT hr;
+    UINT i;
+
+    TRACE("(%p, %s, %#lx, %s, %p)\n", pstgParent, debugstr_w(pszFileSpec), grfMode, debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+    if (!pstgParent || !pszFileSpec || !riid)
+        return E_INVALIDARG;
+
+    for (i = 0; i < 1000; i++)
+    {
+        if (i == 0)
+            lstrcpynW(name, pszFileSpec, ARRAY_SIZE(name));
+        else
+            swprintf(name, ARRAY_SIZE(name), L"%s (%u)", pszFileSpec, i);
+
+        if (IsEqualIID(riid, &IID_IStream))
+            hr = IStorage_CreateStream(pstgParent, name, grfMode | STGM_FAILIFTHERE, 0, 0, (IStream **)ppv);
+        else if (IsEqualIID(riid, &IID_IStorage))
+            hr = IStorage_CreateStorage(pstgParent, name, grfMode | STGM_FAILIFTHERE, 0, 0, (IStorage **)ppv);
+        else
+            return E_NOINTERFACE;
+
+        if (hr != STG_E_FILEALREADYEXISTS)
+            return hr;
+    }
+
+    return STG_E_FILEALREADYEXISTS;
+}
+
+/*************************************************************************
+ * SHGetAttributesFromDataObject        [SHELL32.@]
+ */
+HRESULT WINAPI SHGetAttributesFromDataObject(IDataObject *pdo, DWORD dwAttributeMask,
+                                             DWORD *pdwAttributes, UINT *pcItems)
+{
+    FORMATETC fmt = { CF_HDROP, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM stg;
+
+    TRACE("(%p, %#lx, %p, %p)\n", pdo, dwAttributeMask, pdwAttributes, pcItems);
+
+    if (pdwAttributes) *pdwAttributes = 0;
+    if (pcItems) *pcItems = 0;
+    if (!pdo)
+        return E_INVALIDARG;
+
+    if (SUCCEEDED(IDataObject_GetData(pdo, &fmt, &stg)))
+    {
+        if (pcItems)
+            *pcItems = DragQueryFileW((HDROP)stg.hGlobal, ~0u, NULL, 0);
+        ReleaseStgMedium(&stg);
+    }
+    return S_OK;
+}
+
+/*************************************************************************
+ * SHCreateDefaultExtractIcon        [SHELL32.@]
+ */
+HRESULT WINAPI SHCreateDefaultExtractIcon(REFIID riid, void **ppv)
+{
+    FIXME("(%s, %p) stub\n", debugstr_guid(riid), ppv);
+    if (!ppv) return E_POINTER;
+    *ppv = NULL;
+    return E_NOTIMPL;
+}
+
+/*************************************************************************
+ * PifMgr_OpenProperties        [SHELL32.9]
+ */
+HANDLE WINAPI PifMgr_OpenProperties(LPCWSTR app, LPCWSTR pif, UINT hInf, UINT opt)
+{
+    FIXME("(%s, %s, %u, %u) stub\n", debugstr_w(app), debugstr_w(pif), hInf, opt);
+    return NULL;
+}
+
+/*************************************************************************
+ * PifMgr_GetProperties        [SHELL32.10]
+ */
+int WINAPI PifMgr_GetProperties(HANDLE hProps, LPCSTR group, void *props, int cbProps, UINT flags)
+{
+    FIXME("(%p, %s, %p, %d, %u) stub\n", hProps, debugstr_a(group), props, cbProps, flags);
+    return 0;
+}
+
+/*************************************************************************
+ * PifMgr_SetProperties        [SHELL32.11]
+ */
+int WINAPI PifMgr_SetProperties(HANDLE hProps, LPCSTR group, const void *props, int cbProps, UINT flags)
+{
+    FIXME("(%p, %s, %p, %d, %u) stub\n", hProps, debugstr_a(group), props, cbProps, flags);
+    return 0;
+}
+
+/*************************************************************************
+ * PifMgr_CloseProperties        [SHELL32.13]
+ */
+HANDLE WINAPI PifMgr_CloseProperties(HANDLE hProps, UINT flags)
+{
+    FIXME("(%p, %u) stub\n", hProps, flags);
+    return NULL;
+}

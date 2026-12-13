@@ -1,22 +1,22 @@
-@ stub CMP_GetBlockedDriverInfo
-@ stub CMP_GetServerSideDeviceInstallFlags
-@ stub CMP_Init_Detection
+@ stdcall CMP_GetBlockedDriverInfo(ptr ptr long ptr)
+@ stdcall CMP_GetServerSideDeviceInstallFlags(ptr long ptr)
+@ stdcall CMP_Init_Detection(long)
 @ stub CMP_RegisterServiceNotification
 @ stdcall CMP_Register_Notification(ptr ptr ptr wstr ptr)
-@ stub CMP_Report_LogOn
+@ stdcall CMP_Report_LogOn(long long)
 @ stdcall CMP_WaitNoPendingInstallEvents(long)
-@ stub CMP_WaitServicesAvailable
+@ stdcall CMP_WaitServicesAvailable(ptr)
 @ stub CM_Add_Driver_PackageW
 @ stub CM_Add_Driver_Package_ExW
-@ stub CM_Add_Empty_Log_Conf
-@ stub CM_Add_Empty_Log_Conf_Ex
+@ stdcall CM_Add_Empty_Log_Conf(ptr long long long)
+@ stdcall CM_Add_Empty_Log_Conf_Ex(ptr long long long ptr)
 @ stdcall CM_Add_IDA(long str long)
 @ stdcall CM_Add_IDW(long wstr long)
 @ stdcall CM_Add_ID_ExA(long str long ptr)
 @ stdcall CM_Add_ID_ExW(long wstr long ptr)
-@ stub CM_Add_Range
-@ stub CM_Add_Res_Des
-@ stub CM_Add_Res_Des_Ex
+@ stdcall CM_Add_Range(int64 int64 ptr long)
+@ stdcall CM_Add_Res_Des(ptr ptr long ptr long long)
+@ stdcall CM_Add_Res_Des_Ex(ptr ptr long ptr long long ptr)
 @ stub CM_Apply_PowerScheme
 @ stdcall CM_Connect_MachineA(str ptr)
 @ stdcall CM_Connect_MachineW(wstr ptr)
@@ -24,7 +24,7 @@
 @ stdcall CM_Create_DevNodeW(ptr wstr long long)
 @ stdcall CM_Create_DevNode_ExA(ptr str long long ptr)
 @ stdcall CM_Create_DevNode_ExW(ptr wstr long long ptr)
-@ stub CM_Create_Range_List
+@ stdcall CM_Create_Range_List(ptr long)
 @ stdcall CM_Delete_Class_Key(ptr long)
 @ stdcall CM_Delete_Class_Key_Ex(ptr long ptr)
 @ stdcall CM_Delete_DevNode_Key(long long long)
@@ -36,13 +36,13 @@
 @ stub CM_Delete_Driver_PackageW
 @ stub CM_Delete_Driver_Package_ExW
 @ stub CM_Delete_PowerScheme
-@ stub CM_Delete_Range
-@ stub CM_Detect_Resource_Conflict
-@ stub CM_Detect_Resource_Conflict_Ex
+@ stdcall CM_Delete_Range(int64 int64 ptr long)
+@ stdcall CM_Detect_Resource_Conflict(long long ptr long ptr long)
+@ stdcall CM_Detect_Resource_Conflict_Ex(long long ptr long ptr long ptr)
 @ stdcall CM_Disable_DevNode(long long)
 @ stdcall CM_Disable_DevNode_Ex(long long ptr)
 @ stdcall CM_Disconnect_Machine(ptr)
-@ stub CM_Dup_Range_List
+@ stdcall CM_Dup_Range_List(ptr ptr long)
 @ stub CM_Duplicate_PowerScheme
 @ stdcall CM_Enable_DevNode(long long)
 @ stdcall CM_Enable_DevNode_Ex(long long ptr)
@@ -52,16 +52,16 @@
 @ stdcall CM_Enumerate_EnumeratorsW(long ptr ptr long)
 @ stdcall CM_Enumerate_Enumerators_ExA(long ptr ptr long ptr)
 @ stdcall CM_Enumerate_Enumerators_ExW(long ptr ptr long ptr)
-@ stub CM_Find_Range
-@ stub CM_First_Range
-@ stub CM_Free_Log_Conf
-@ stub CM_Free_Log_Conf_Ex
-@ stub CM_Free_Log_Conf_Handle
-@ stub CM_Free_Range_List
-@ stub CM_Free_Res_Des
-@ stub CM_Free_Res_Des_Ex
-@ stub CM_Free_Res_Des_Handle
-@ stub CM_Free_Resource_Conflict_Handle
+@ stdcall CM_Find_Range(ptr int64 long int64 int64 ptr long)
+@ stdcall CM_First_Range(ptr ptr ptr ptr long)
+@ stdcall CM_Free_Log_Conf(ptr long)
+@ stdcall CM_Free_Log_Conf_Ex(ptr long ptr)
+@ stdcall CM_Free_Log_Conf_Handle(ptr)
+@ stdcall CM_Free_Range_List(ptr long)
+@ stdcall CM_Free_Res_Des(ptr ptr long)
+@ stdcall CM_Free_Res_Des_Ex(ptr ptr long ptr)
+@ stdcall CM_Free_Res_Des_Handle(ptr)
+@ stdcall CM_Free_Resource_Conflict_Handle(ptr)
 @ stdcall CM_Get_Child(ptr long long)
 @ stdcall CM_Get_Child_Ex(ptr long long ptr)
 @ stdcall CM_Get_Class_Key_NameA(ptr ptr ptr long)
@@ -124,44 +124,44 @@
 @ stdcall CM_Get_Device_Interface_Property_ExW(wstr ptr ptr ptr ptr long ptr)
 @ stdcall CM_Get_Device_Interface_Property_KeysW(wstr ptr ptr long)
 @ stdcall CM_Get_Device_Interface_Property_Keys_ExW(wstr ptr ptr long ptr)
-@ stub CM_Get_First_Log_Conf
-@ stub CM_Get_First_Log_Conf_Ex
-@ stub CM_Get_Global_State
-@ stub CM_Get_Global_State_Ex
+@ stdcall CM_Get_First_Log_Conf(ptr long long)
+@ stdcall CM_Get_First_Log_Conf_Ex(ptr long long ptr)
+@ stdcall CM_Get_Global_State(ptr long)
+@ stdcall CM_Get_Global_State_Ex(ptr long ptr)
 @ stdcall CM_Get_HW_Prof_FlagsA(str long ptr long)
 @ stdcall CM_Get_HW_Prof_FlagsW(wstr long ptr long)
 @ stdcall CM_Get_HW_Prof_Flags_ExA(str long ptr long ptr)
 @ stdcall CM_Get_HW_Prof_Flags_ExW(wstr long ptr long ptr)
-@ stub CM_Get_Hardware_Profile_InfoA
-@ stub CM_Get_Hardware_Profile_InfoW
-@ stub CM_Get_Hardware_Profile_Info_ExA
-@ stub CM_Get_Hardware_Profile_Info_ExW
-@ stub CM_Get_Log_Conf_Priority
-@ stub CM_Get_Log_Conf_Priority_Ex
-@ stub CM_Get_Next_Log_Conf
-@ stub CM_Get_Next_Log_Conf_Ex
-@ stub CM_Get_Next_Res_Des
-@ stub CM_Get_Next_Res_Des_Ex
+@ stdcall CM_Get_Hardware_Profile_InfoA(long ptr long)
+@ stdcall CM_Get_Hardware_Profile_InfoW(long ptr long)
+@ stdcall CM_Get_Hardware_Profile_Info_ExA(long ptr long ptr)
+@ stdcall CM_Get_Hardware_Profile_Info_ExW(long ptr long ptr)
+@ stdcall CM_Get_Log_Conf_Priority(ptr ptr long)
+@ stdcall CM_Get_Log_Conf_Priority_Ex(ptr ptr long ptr)
+@ stdcall CM_Get_Next_Log_Conf(ptr ptr long)
+@ stdcall CM_Get_Next_Log_Conf_Ex(ptr ptr long ptr)
+@ stdcall CM_Get_Next_Res_Des(ptr ptr long ptr long)
+@ stdcall CM_Get_Next_Res_Des_Ex(ptr ptr long ptr long ptr)
 @ stdcall CM_Get_Parent(ptr long long)
 @ stdcall CM_Get_Parent_Ex(ptr long long ptr)
-@ stub CM_Get_Res_Des_Data
-@ stub CM_Get_Res_Des_Data_Ex
-@ stub CM_Get_Res_Des_Data_Size
-@ stub CM_Get_Res_Des_Data_Size_Ex
-@ stub CM_Get_Resource_Conflict_Count
-@ stub CM_Get_Resource_Conflict_DetailsA
-@ stub CM_Get_Resource_Conflict_DetailsW
+@ stdcall CM_Get_Res_Des_Data(ptr ptr long long)
+@ stdcall CM_Get_Res_Des_Data_Ex(ptr ptr long long ptr)
+@ stdcall CM_Get_Res_Des_Data_Size(ptr ptr long)
+@ stdcall CM_Get_Res_Des_Data_Size_Ex(ptr ptr long ptr)
+@ stdcall CM_Get_Resource_Conflict_Count(ptr ptr)
+@ stdcall CM_Get_Resource_Conflict_DetailsA(ptr long ptr)
+@ stdcall CM_Get_Resource_Conflict_DetailsW(ptr long ptr)
 @ stdcall CM_Get_Sibling(ptr long long)
 @ stdcall CM_Get_Sibling_Ex(ptr long long ptr)
 @ stdcall CM_Get_Version()
 @ stdcall CM_Get_Version_Ex(ptr)
 @ stub CM_Import_PowerScheme
-@ stub CM_Install_DevNodeW
-@ stub CM_Install_DevNode_ExW
-@ stub CM_Intersect_Range_List
-@ stub CM_Invert_Range_List
-@ stub CM_Is_Dock_Station_Present
-@ stub CM_Is_Dock_Station_Present_Ex
+@ stdcall CM_Install_DevNodeW(long wstr long)
+@ stdcall CM_Install_DevNode_ExW(long wstr long ptr)
+@ stdcall CM_Intersect_Range_List(ptr ptr ptr long)
+@ stdcall CM_Invert_Range_List(ptr ptr int64 long)
+@ stdcall CM_Is_Dock_Station_Present(ptr)
+@ stdcall CM_Is_Dock_Station_Present_Ex(ptr ptr)
 @ stdcall CM_Is_Version_Available(long)
 @ stdcall CM_Is_Version_Available_Ex(long ptr)
 @ stdcall CM_Locate_DevNodeA(ptr str long)
@@ -170,12 +170,12 @@
 @ stdcall CM_Locate_DevNode_ExW(ptr wstr long ptr)
 @ stdcall CM_MapCrToSpErr(long long)
 @ stdcall CM_MapCrToWin32Err(long long)
-@ stub CM_Merge_Range_List
-@ stub CM_Modify_Res_Des
-@ stub CM_Modify_Res_Des_Ex
-@ stub CM_Move_DevNode
-@ stub CM_Move_DevNode_Ex
-@ stub CM_Next_Range
+@ stdcall CM_Merge_Range_List(ptr ptr ptr long)
+@ stdcall CM_Modify_Res_Des(ptr ptr long ptr long long)
+@ stdcall CM_Modify_Res_Des_Ex(ptr ptr long ptr long long ptr)
+@ stdcall CM_Move_DevNode(long long long)
+@ stdcall CM_Move_DevNode_Ex(long long long ptr)
+@ stdcall CM_Next_Range(ptr ptr ptr long)
 @ stdcall CM_Open_Class_KeyA(ptr str long long ptr long)
 @ stdcall CM_Open_Class_KeyW(ptr wstr long long ptr long)
 @ stdcall CM_Open_Class_Key_ExA(ptr str long long ptr long ptr)
@@ -194,30 +194,30 @@
 @ stub CM_Query_Arbitrator_Free_Data_Ex
 @ stub CM_Query_Arbitrator_Free_Size
 @ stub CM_Query_Arbitrator_Free_Size_Ex
-@ stub CM_Query_Remove_SubTree
-@ stub CM_Query_Remove_SubTree_Ex
-@ stub CM_Query_Resource_Conflict_List
+@ stdcall CM_Query_Remove_SubTree(long long)
+@ stdcall CM_Query_Remove_SubTree_Ex(long long ptr)
+@ stdcall CM_Query_Resource_Conflict_List(ptr long long ptr long long ptr)
 @ stdcall CM_Reenumerate_DevNode(long long)
 @ stdcall CM_Reenumerate_DevNode_Ex(long long ptr)
-@ stub CM_Register_Device_Driver
-@ stub CM_Register_Device_Driver_Ex
+@ stdcall CM_Register_Device_Driver(long long)
+@ stdcall CM_Register_Device_Driver_Ex(long long ptr)
 @ stdcall CM_Register_Device_InterfaceA(long ptr str ptr ptr long)
 @ stdcall CM_Register_Device_InterfaceW(long ptr wstr ptr ptr long)
 @ stdcall CM_Register_Device_Interface_ExA(long ptr str ptr ptr long ptr)
 @ stdcall CM_Register_Device_Interface_ExW(long ptr wstr ptr ptr long ptr)
 @ stdcall CM_Register_Notification(ptr ptr ptr ptr)
-@ stub CM_Remove_SubTree
-@ stub CM_Remove_SubTree_Ex
-@ stub CM_Request_Device_EjectA
-@ stub CM_Request_Device_EjectW
-@ stub CM_Request_Device_Eject_ExA
-@ stub CM_Request_Device_Eject_ExW
-@ stub CM_Request_Eject_PC
-@ stub CM_Request_Eject_PC_Ex
+@ stdcall CM_Remove_SubTree(long long)
+@ stdcall CM_Remove_SubTree_Ex(long long ptr)
+@ stdcall CM_Request_Device_EjectA(long ptr ptr long long)
+@ stdcall CM_Request_Device_EjectW(long ptr ptr long long)
+@ stdcall CM_Request_Device_Eject_ExA(long ptr ptr long long ptr)
+@ stdcall CM_Request_Device_Eject_ExW(long ptr ptr long long ptr)
+@ stdcall CM_Request_Eject_PC()
+@ stdcall CM_Request_Eject_PC_Ex(ptr)
 @ stub CM_RestoreAll_DefaultPowerSchemes
 @ stub CM_Restore_DefaultPowerScheme
-@ stub CM_Run_Detection
-@ stub CM_Run_Detection_Ex
+@ stdcall CM_Run_Detection(long)
+@ stdcall CM_Run_Detection_Ex(long ptr)
 @ stub CM_Set_ActiveScheme
 @ stdcall CM_Set_Class_PropertyW(ptr ptr long ptr long long)
 @ stdcall CM_Set_Class_Property_ExW(ptr ptr long ptr long long ptr)
@@ -233,15 +233,15 @@
 @ stdcall CM_Set_DevNode_Registry_Property_ExW(long long ptr long long ptr)
 @ stdcall CM_Set_Device_Interface_PropertyW(wstr ptr long ptr long long)
 @ stdcall CM_Set_Device_Interface_Property_ExW(wstr ptr long ptr long long ptr)
-@ stub CM_Set_HW_Prof
-@ stub CM_Set_HW_Prof_Ex
+@ stdcall CM_Set_HW_Prof(long long)
+@ stdcall CM_Set_HW_Prof_Ex(long long ptr)
 @ stdcall CM_Set_HW_Prof_FlagsA(str long long long)
 @ stdcall CM_Set_HW_Prof_FlagsW(wstr long long long)
 @ stdcall CM_Set_HW_Prof_Flags_ExA(str long long long ptr)
 @ stdcall CM_Set_HW_Prof_Flags_ExW(wstr long long long ptr)
 @ stdcall CM_Setup_DevNode(long long)
 @ stdcall CM_Setup_DevNode_Ex(long long ptr)
-@ stub CM_Test_Range_Available
+@ stdcall CM_Test_Range_Available(int64 int64 ptr long)
 @ stdcall CM_Uninstall_DevNode(long long)
 @ stdcall CM_Uninstall_DevNode_Ex(long long ptr)
 @ stdcall CM_Unregister_Device_InterfaceA(str long)
@@ -265,12 +265,19 @@
 @ stdcall DevGetObjects(long long long ptr long ptr ptr ptr)
 @ stdcall DevGetObjectsEx(long long long ptr long ptr long ptr ptr ptr)
 @ stub DevSetObjectProperties
-@ stub SwDeviceClose
-@ stub SwDeviceCreate
-@ stub SwDeviceGetLifetime
-@ stub SwDeviceInterfacePropertySet
-@ stub SwDeviceInterfaceRegister
-@ stub SwDeviceInterfaceSetState
-@ stub SwDevicePropertySet
-@ stub SwDeviceSetLifetime
-@ stub SwMemFree
+@ stdcall SwDeviceClose(ptr)
+@ stdcall SwDeviceCreate(wstr wstr ptr long ptr ptr ptr ptr)
+@ stdcall SwDeviceGetLifetime(ptr ptr)
+@ stdcall SwDeviceInterfacePropertySet(ptr wstr long ptr)
+@ stdcall SwDeviceInterfaceRegister(ptr ptr wstr long ptr long ptr)
+@ stdcall SwDeviceInterfaceSetState(ptr wstr long)
+@ stdcall SwDevicePropertySet(ptr long ptr)
+@ stdcall SwDeviceSetLifetime(ptr long)
+@ stdcall SwMemFree(ptr)
+@ stdcall CMP_Get_Device_ID_List(wstr ptr long long)
+@ stdcall CMP_Get_Device_ID_List_Size(ptr wstr long)
+@ stdcall CM_Export_Pnp_StateW(wstr long)
+@ stdcall CM_Install_DriverW(wstr long)
+@ stdcall CM_Uninstall_DriverW(wstr long)
+@ stdcall SwDeviceGetAttributes(ptr ptr)
+@ stdcall SwDeviceSetAttributes(ptr long)

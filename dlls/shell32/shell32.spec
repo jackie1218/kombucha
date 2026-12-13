@@ -8,10 +8,10 @@
    4 stdcall -ordinal SHChangeNotifyDeregister(long)
    5 stdcall -noname SHChangeNotifyUpdateEntryList(long long long long)
    6 stdcall SHDefExtractIconW(wstr long long ptr ptr long)
-   9 stub -ordinal PifMgr_OpenProperties
-  10 stub -ordinal PifMgr_GetProperties
-  11 stub -ordinal PifMgr_SetProperties
-  13 stub -ordinal PifMgr_CloseProperties
+   9 stdcall -ordinal PifMgr_OpenProperties(wstr wstr long long)
+  10 stdcall -ordinal PifMgr_GetProperties(ptr str ptr long long)
+  11 stdcall -ordinal PifMgr_SetProperties(ptr str ptr long long)
+  13 stdcall -ordinal PifMgr_CloseProperties(ptr long)
   15 stdcall -noname ILGetDisplayName(ptr ptr)
   16 stdcall -ordinal ILFindLastID(ptr)
   17 stdcall -ordinal ILRemoveLastID(ptr)
@@ -292,7 +292,7 @@
 @ stdcall DragFinish(long)
 @ stdcall DragQueryFile(long long ptr long) DragQueryFileA
 @ stdcall DragQueryFileA(long long ptr long)
-@ stub DragQueryFileAorW
+@ stdcall DragQueryFileAorW(long long ptr long long long)
 @ stdcall DragQueryFileW(long long ptr long)
 @ stdcall DragQueryPoint(long ptr)
 @ stdcall DuplicateIcon(long long)
@@ -324,10 +324,10 @@
 @ stub PrintersGetCommand_RunDLL
 @ stub PrintersGetCommand_RunDLLA
 @ stub PrintersGetCommand_RunDLLW
-@ stub RealShellExecuteA
-@ stub RealShellExecuteExA
-@ stub RealShellExecuteExW
-@ stub RealShellExecuteW
+@ stdcall RealShellExecuteA(long str str str str ptr str ptr long ptr)
+@ stdcall RealShellExecuteExA(long str str str str ptr str ptr long ptr long)
+@ stdcall RealShellExecuteExW(long wstr wstr wstr wstr ptr wstr ptr long ptr long)
+@ stdcall RealShellExecuteW(long wstr wstr wstr wstr ptr wstr ptr long ptr)
 @ stdcall RegenerateUserEnvironment(ptr long)
 @ stdcall SetCurrentProcessExplicitAppUserModelID(wstr) shcore.SetCurrentProcessExplicitAppUserModelID
 @ stdcall SHAddToRecentDocs (long ptr)
@@ -341,7 +341,7 @@
 @ stdcall SHBrowseForFolderA(ptr)
 @ stdcall SHBrowseForFolderW(ptr)
 @ stdcall SHChangeNotify (long long ptr ptr)
-@ stub SHChangeNotifySuspendResume
+@ stdcall SHChangeNotifySuspendResume(long ptr long long)
 @ stdcall SHCreateAssociationRegistration(ptr ptr)
 @ stdcall SHCreateDataObject(ptr long ptr ptr ptr ptr)
 @ stdcall SHCreateDefaultContextMenu(ptr ptr ptr)
@@ -352,7 +352,7 @@
 @ stdcall SHCreateItemInKnownFolder(ptr long wstr ptr ptr)
 @ stdcall SHCreateItemFromRelativeName(ptr wstr ptr ptr ptr)
 @ stdcall SHCreateItemWithParent(ptr ptr ptr ptr ptr)
-@ stub SHCreateProcessAsUserW
+@ stdcall SHCreateProcessAsUserW(ptr)
 @ stdcall SHCreateQueryCancelAutoPlayMoniker(ptr)
 @ stdcall SHCreateShellItem(ptr ptr ptr ptr)
 @ stdcall SHCreateShellItemArray(ptr ptr long ptr ptr)
@@ -432,7 +432,7 @@
 @ stdcall SHUpdateRecycleBinIcon()
 @ stdcall SheChangeDirA(str)
 @ stub SheChangeDirExA
-@ stub SheChangeDirExW
+@ stdcall SheChangeDirExW(wstr)
 @ stdcall SheChangeDirW(wstr)
 @ stub SheConvertPathW
 @ stub SheFullPathA
@@ -444,7 +444,7 @@
 @ stub SheGetPathOffsetW
 @ stub SheRemoveQuotesA
 @ stub SheRemoveQuotesW
-@ stub SheSetCurDrive
+@ stdcall SheSetCurDrive(long)
 @ stub SheShortenPathA
 @ stub SheShortenPathW
 @ stdcall ShellAboutA(long str str long)
@@ -484,10 +484,35 @@
 @ stdcall -private StrRChrIA(str str long) shlwapi.StrRChrIA
 @ stdcall -private StrRChrIW(wstr wstr long) shlwapi.StrRChrIW
 @ stdcall -private StrRChrW(wstr wstr long) shlwapi.StrRChrW
-@ stub -private StrRStrA
+@ stdcall -private StrRStrA(str str str)
 @ stdcall -private StrRStrIA(str str str) shlwapi.StrRStrIA
 @ stdcall -private StrRStrIW(wstr wstr wstr) shlwapi.StrRStrIW
-@ stub -private StrRStrW
+@ stdcall -private StrRStrW(wstr wstr wstr)
+@ stdcall AssocCreateForClasses(ptr long ptr ptr)
+@ stdcall AssocGetDetailsOfPropKey(ptr ptr ptr ptr ptr)
+@ stdcall ILLoadFromStreamEx(ptr ptr)
+@ stdcall IsDesktopExplorerProcess()
+@ stdcall IsProcessAnExplorer()
+@ stdcall PathIsSlowA(str long)
+@ stdcall PathIsSlowW(wstr long)
+@ stdcall SHAddDefaultPropertiesByExt(wstr ptr)
+@ stdcall SHBindToFolderIDListParentEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall SHChangeNotifyRegisterThread(long)
+@ stdcall SHCreateDefaultExtractIcon(ptr ptr)
+@ stdcall SHGetAttributesFromDataObject(ptr long ptr ptr)
+@ stdcall SHGetDriveMedia(wstr ptr)
+@ stdcall SHGetPropertyStoreFromIDList(ptr long ptr ptr)
+@ stdcall SHGetTemporaryPropertyForItem(ptr ptr ptr)
+@ stdcall SHGetUnreadMailCountW(long wstr ptr ptr wstr long)
+@ stdcall SHResolveLibrary(ptr)
+@ stdcall SHSetDefaultProperties(long ptr long ptr)
+@ stdcall SHSetFolderPathA(long long long str)
+@ stdcall SHSetFolderPathW(long long long wstr)
+@ stdcall SHSetKnownFolderPath(ptr long long wstr)
+@ stdcall SHShowManageLibraryUI(ptr long wstr wstr long)
+@ stdcall SHTestTokenMembership(long long)
+@ stdcall StgMakeUniqueName(ptr wstr long ptr ptr)
+@ stdcall WaitForExplorerRestartW()
 @ stdcall -private StrStrA(str str) shlwapi.StrStrA
 @ stdcall -private StrStrIA(str str) shlwapi.StrStrIA
 @ stdcall -private StrStrIW(wstr wstr) shlwapi.StrStrIW

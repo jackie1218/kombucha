@@ -2191,3 +2191,96 @@ HRESULT __RPC_STUB IViewObject_GetAdvise_Stub(
     FIXME(":stub\n");
     return E_NOTIMPL;
 }
+
+#define DECLARE_USER_MARSHAL(type) \
+ULONG __RPC_USER type##_UserSize(ULONG *, ULONG, type *); \
+unsigned char * __RPC_USER type##_UserMarshal(ULONG *, unsigned char *, type *); \
+unsigned char * __RPC_USER type##_UserUnmarshal(ULONG *, unsigned char *, type *); \
+void __RPC_USER type##_UserFree(ULONG *, type *);
+
+DECLARE_USER_MARSHAL(CLIPFORMAT)
+DECLARE_USER_MARSHAL(HACCEL)
+DECLARE_USER_MARSHAL(HBRUSH)
+DECLARE_USER_MARSHAL(HDC)
+DECLARE_USER_MARSHAL(HICON)
+DECLARE_USER_MARSHAL(HMENU)
+DECLARE_USER_MARSHAL(HPALETTE)
+#undef DECLARE_USER_MARSHAL
+
+ULONG __RPC_USER HMONITOR_UserSize(ULONG *pFlags, ULONG StartingSize, HMONITOR *phmon)
+{
+    return HWND_UserSize(pFlags, StartingSize, (HWND *)phmon);
+}
+
+unsigned char * __RPC_USER HMONITOR_UserMarshal(ULONG *pFlags, unsigned char *pBuffer, HMONITOR *phmon)
+{
+    return HWND_UserMarshal(pFlags, pBuffer, (HWND *)phmon);
+}
+
+unsigned char * __RPC_USER HMONITOR_UserUnmarshal(ULONG *pFlags, unsigned char *pBuffer, HMONITOR *phmon)
+{
+    return HWND_UserUnmarshal(pFlags, pBuffer, (HWND *)phmon);
+}
+
+void __RPC_USER HMONITOR_UserFree(ULONG *pFlags, HMONITOR *phmon)
+{
+    HWND_UserFree(pFlags, (HWND *)phmon);
+}
+
+ULONG __RPC_USER HRGN_UserSize(ULONG *pFlags, ULONG StartingSize, HRGN *phrgn)
+{
+    return HBRUSH_UserSize(pFlags, StartingSize, (HBRUSH *)phrgn);
+}
+
+unsigned char * __RPC_USER HRGN_UserMarshal(ULONG *pFlags, unsigned char *pBuffer, HRGN *phrgn)
+{
+    return HBRUSH_UserMarshal(pFlags, pBuffer, (HBRUSH *)phrgn);
+}
+
+unsigned char * __RPC_USER HRGN_UserUnmarshal(ULONG *pFlags, unsigned char *pBuffer, HRGN *phrgn)
+{
+    return HBRUSH_UserUnmarshal(pFlags, pBuffer, (HBRUSH *)phrgn);
+}
+
+void __RPC_USER HRGN_UserFree(ULONG *pFlags, HRGN *phrgn)
+{
+    HBRUSH_UserFree(pFlags, (HBRUSH *)phrgn);
+}
+
+#ifdef _WIN64
+#define DEFINE_USER_MARSHAL64(type) \
+ULONG __RPC_USER type##_UserSize64(ULONG *pFlags, ULONG StartingSize, type *pObj) \
+{ \
+    return type##_UserSize(pFlags, StartingSize, pObj); \
+} \
+unsigned char * __RPC_USER type##_UserMarshal64(ULONG *pFlags, unsigned char *pBuffer, type *pObj) \
+{ \
+    return type##_UserMarshal(pFlags, pBuffer, pObj); \
+} \
+unsigned char * __RPC_USER type##_UserUnmarshal64(ULONG *pFlags, unsigned char *pBuffer, type *pObj) \
+{ \
+    return type##_UserUnmarshal(pFlags, pBuffer, pObj); \
+} \
+void __RPC_USER type##_UserFree64(ULONG *pFlags, type *pObj) \
+{ \
+    type##_UserFree(pFlags, pObj); \
+}
+
+DEFINE_USER_MARSHAL64(CLIPFORMAT)
+DEFINE_USER_MARSHAL64(HACCEL)
+DEFINE_USER_MARSHAL64(HBITMAP)
+DEFINE_USER_MARSHAL64(HBRUSH)
+DEFINE_USER_MARSHAL64(HDC)
+DEFINE_USER_MARSHAL64(HENHMETAFILE)
+DEFINE_USER_MARSHAL64(HGLOBAL)
+DEFINE_USER_MARSHAL64(HICON)
+DEFINE_USER_MARSHAL64(HMENU)
+DEFINE_USER_MARSHAL64(HMETAFILE)
+DEFINE_USER_MARSHAL64(HMETAFILEPICT)
+DEFINE_USER_MARSHAL64(HMONITOR)
+DEFINE_USER_MARSHAL64(HPALETTE)
+DEFINE_USER_MARSHAL64(HWND)
+DEFINE_USER_MARSHAL64(SNB)
+DEFINE_USER_MARSHAL64(STGMEDIUM)
+#undef DEFINE_USER_MARSHAL64
+#endif

@@ -1451,3 +1451,148 @@ BOOL WINAPI SetupLogErrorW(LPCWSTR message, LogSeverity severity)
     free(msg);
     return ret;
 }
+
+DWORD WINAPI pSetupGuidFromString(PCWSTR str, GUID *guid)
+{
+    RPC_STATUS st;
+    WCHAR buf[40];
+    size_t len;
+
+    if (!str || !guid)
+        return ERROR_INVALID_PARAMETER;
+
+    len = wcslen(str);
+    if (len == 38 && str[0] == '{' && str[37] == '}')
+    {
+        memcpy(buf, str + 1, 36 * sizeof(WCHAR));
+        buf[36] = 0;
+        st = UuidFromStringW(buf, guid);
+    }
+    else
+        st = UuidFromStringW((RPC_WSTR)str, guid);
+
+    return st == RPC_S_OK ? ERROR_SUCCESS : ERROR_INVALID_DATA;
+}
+
+DWORD WINAPI pSetupStringFromGuid(const GUID *guid, PWSTR str, DWORD str_len)
+{
+    RPC_WSTR rpc_str = NULL;
+
+    if (!guid || !str || str_len < 39)
+        return ERROR_INVALID_PARAMETER;
+
+    if (UuidToStringW((UUID *)guid, &rpc_str) != RPC_S_OK)
+        return ERROR_OUTOFMEMORY;
+
+    swprintf(str, str_len, L"{%s}", rpc_str);
+    RpcStringFreeW(&rpc_str);
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI pSetupIsGuidNull(const GUID *guid)
+{
+    return !guid || IsEqualGUID(guid, &GUID_NULL);
+}
+
+DWORD WINAPI pSetupMakeSurePathExists(PCWSTR path)
+{
+    WCHAR buf[MAX_PATH], *p;
+
+    if (!path || !*path)
+        return ERROR_INVALID_PARAMETER;
+
+    lstrcpynW(buf, path, ARRAY_SIZE(buf));
+    for (p = buf + 1; *p; p++)
+    {
+        if (*p == '\\' || *p == '/')
+        {
+            WCHAR saved = *p;
+            *p = 0;
+            if (p > buf + 2)
+                CreateDirectoryW(buf, NULL);
+            *p = saved;
+        }
+    }
+    return ERROR_SUCCESS;
+}
+
+PWSTR WINAPI pSetupDuplicateString(PCWSTR str)
+{
+    size_t size;
+    PWSTR dup;
+
+    if (!str) return NULL;
+    size = (wcslen(str) + 1) * sizeof(WCHAR);
+    dup = HeapAlloc(GetProcessHeap(), 0, size);
+    if (dup) memcpy(dup, str, size);
+    return dup;
+}
+
+PSTR WINAPI pSetupUnicodeToMultiByte(PCWSTR str, UINT codepage)
+{
+    int len;
+    PSTR out;
+
+    if (!str) return NULL;
+    len = WideCharToMultiByte(codepage, 0, str, -1, NULL, 0, NULL, NULL);
+    if (!len) return NULL;
+    out = HeapAlloc(GetProcessHeap(), 0, len);
+    if (out) WideCharToMultiByte(codepage, 0, str, -1, out, len, NULL, NULL);
+    return out;
+}
+
+PWSTR WINAPI pSetupMultiByteToUnicode(PCSTR str, UINT codepage)
+{
+    int len;
+    PWSTR out;
+
+    if (!str) return NULL;
+    len = MultiByteToWideChar(codepage, 0, str, -1, NULL, 0);
+    if (!len) return NULL;
+    out = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
+    if (out) MultiByteToWideChar(codepage, 0, str, -1, out, len);
+    return out;
+}
+
+BOOL WINAPI pSetupConcatenatePaths(PWSTR target, PCWSTR path, DWORD target_size, PDWORD req_size)
+{
+    size_t tlen, plen, need_sep, total;
+
+    if (!target || !path)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    tlen = wcslen(target);
+    plen = wcslen(path);
+    need_sep = (tlen && target[tlen - 1] != '\\' && path[0] != '\\') ? 1 : 0;
+    if (tlen && target[tlen - 1] == '\\' && path[0] == '\\')
+    {
+        path++;
+        plen--;
+    }
+    total = tlen + need_sep + plen + 1;
+    if (req_size) *req_size = (DWORD)total;
+    if (total > target_size)
+    {
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+        return FALSE;
+    }
+    if (need_sep) target[tlen++] = '\\';
+    memcpy(target + tlen, path, (plen + 1) * sizeof(WCHAR));
+    return TRUE;
+}
+
+PCWSTR WINAPI pSetupGetFileTitle(PCWSTR file_path)
+{
+    const WCHAR *p, *title = file_path;
+
+    if (!file_path) return NULL;
+    for (p = file_path; *p; p++)
+    {
+        if (*p == '\\' || *p == '/' || *p == ':')
+            title = p + 1;
+    }
+    return title;
+}

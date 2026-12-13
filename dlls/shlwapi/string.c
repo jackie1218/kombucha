@@ -1257,3 +1257,25 @@ BOOL WINAPI DoesStringRoundTripW(LPCWSTR lpSrcStr, LPSTR lpDst, INT iLen)
     SHAnsiToUnicode(lpDst, szBuff, MAX_PATH);
     return !wcscmp(lpSrcStr, szBuff);
 }
+
+/*************************************************************************
+ *      StrChrNIW   [SHLWAPI.@]
+ */
+PWSTR WINAPI StrChrNIW(PCWSTR start, WCHAR match, UINT max_len)
+{
+    WCHAR upper_match;
+    UINT i;
+
+    TRACE("(%s, %#x, %u)\n", debugstr_wn(start, max_len), match, max_len);
+
+    if (!start)
+        return NULL;
+
+    upper_match = towupper(match);
+    for (i = 0; i < max_len && start[i]; i++)
+    {
+        if (towupper(start[i]) == upper_match)
+            return (PWSTR)(start + i);
+    }
+    return NULL;
+}

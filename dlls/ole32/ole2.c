@@ -2908,6 +2908,63 @@ HRESULT WINAPI OleCreateLinkFromData(IDataObject *data, REFIID iid, DWORD render
 }
 
 /******************************************************************************
+ *              OleCreateEx        [OLE32.@]
+ */
+HRESULT WINAPI OleCreateEx(REFCLSID rclsid, REFIID riid, DWORD dwFlags, DWORD renderopt,
+                           ULONG cFormats, DWORD *rgAdvf, LPFORMATETC rgFormatEtc,
+                           IAdviseSink *lpAdviseSink, DWORD *rgdwConnection,
+                           LPOLECLIENTSITE pClientSite, LPSTORAGE pStg, LPVOID *ppvObj)
+{
+    TRACE("(%s, %s, %#lx, %#lx, %lu, %p, %p, %p, %p, %p, %p, %p)\n",
+          debugstr_guid(rclsid), debugstr_guid(riid), dwFlags, renderopt, cFormats,
+          rgAdvf, rgFormatEtc, lpAdviseSink, rgdwConnection, pClientSite, pStg, ppvObj);
+    return OleCreate(rclsid, riid, renderopt, cFormats ? rgFormatEtc : NULL, pClientSite, pStg, ppvObj);
+}
+
+/******************************************************************************
+ *              OleCreateLinkEx        [OLE32.@]
+ */
+HRESULT WINAPI OleCreateLinkEx(LPMONIKER pmkLinkSrc, REFIID riid, DWORD dwFlags, DWORD renderopt,
+                               ULONG cFormats, DWORD *rgAdvf, LPFORMATETC rgFormatEtc,
+                               IAdviseSink *lpAdviseSink, DWORD *rgdwConnection,
+                               LPOLECLIENTSITE pClientSite, LPSTORAGE pStg, LPVOID *ppvObj)
+{
+    TRACE("(%p, %s, %#lx, %#lx, %lu, %p, %p, %p, %p, %p, %p, %p)\n",
+          pmkLinkSrc, debugstr_guid(riid), dwFlags, renderopt, cFormats,
+          rgAdvf, rgFormatEtc, lpAdviseSink, rgdwConnection, pClientSite, pStg, ppvObj);
+    return OleCreateLink(pmkLinkSrc, riid, renderopt, cFormats ? rgFormatEtc : NULL, pClientSite, pStg, ppvObj);
+}
+
+/******************************************************************************
+ *              OleCreateLinkFromDataEx        [OLE32.@]
+ */
+HRESULT WINAPI OleCreateLinkFromDataEx(IDataObject *pSrcDataObj, REFIID riid, DWORD dwFlags, DWORD renderopt,
+                                       ULONG cFormats, DWORD *rgAdvf, LPFORMATETC rgFormatEtc,
+                                       IAdviseSink *lpAdviseSink, DWORD *rgdwConnection,
+                                       LPOLECLIENTSITE pClientSite, LPSTORAGE pStg, LPVOID *ppvObj)
+{
+    TRACE("(%p, %s, %#lx, %#lx, %lu, %p, %p, %p, %p, %p, %p, %p)\n",
+          pSrcDataObj, debugstr_guid(riid), dwFlags, renderopt, cFormats,
+          rgAdvf, rgFormatEtc, lpAdviseSink, rgdwConnection, pClientSite, pStg, ppvObj);
+    return OleCreateFromDataEx(pSrcDataObj, riid, dwFlags, renderopt, cFormats, rgAdvf,
+                               rgFormatEtc, lpAdviseSink, rgdwConnection, pClientSite, pStg, ppvObj);
+}
+
+/******************************************************************************
+ *              OleCreateLinkToFileEx        [OLE32.@]
+ */
+HRESULT WINAPI OleCreateLinkToFileEx(LPCOLESTR lpszFileName, REFIID riid, DWORD dwFlags, DWORD renderopt,
+                                     ULONG cFormats, DWORD *rgAdvf, LPFORMATETC rgFormatEtc,
+                                     IAdviseSink *lpAdviseSink, DWORD *rgdwConnection,
+                                     LPOLECLIENTSITE pClientSite, LPSTORAGE pStg, LPVOID *ppvObj)
+{
+    TRACE("(%s, %s, %#lx, %#lx, %lu, %p, %p, %p, %p, %p, %p, %p)\n",
+          debugstr_w(lpszFileName), debugstr_guid(riid), dwFlags, renderopt, cFormats,
+          rgAdvf, rgFormatEtc, lpAdviseSink, rgdwConnection, pClientSite, pStg, ppvObj);
+    return OleCreateLinkToFile(lpszFileName, riid, renderopt, cFormats ? rgFormatEtc : NULL, pClientSite, pStg, ppvObj);
+}
+
+/******************************************************************************
  *              OleCreateStaticFromData        [OLE32.@]
  */
 HRESULT WINAPI OleCreateStaticFromData(IDataObject *data, REFIID iid, DWORD renderopt, FORMATETC *fmt,

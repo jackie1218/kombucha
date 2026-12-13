@@ -6011,3 +6011,33 @@ VarImp_Exit:
 
     return hres;
 }
+
+static LONG var_conversion_locale_setting;
+
+/******************************************************************************
+ *		SetVarConversionLocaleSetting	[OLEAUT32.325]
+ */
+HRESULT WINAPI SetVarConversionLocaleSetting(ULONG dwFlags)
+{
+    TRACE("(%lu)\n", dwFlags);
+
+    if (dwFlags > 2)
+        return E_INVALIDARG;
+
+    InterlockedExchange(&var_conversion_locale_setting, (LONG)dwFlags);
+    return S_OK;
+}
+
+/******************************************************************************
+ *		GetVarConversionLocaleSetting	[OLEAUT32.326]
+ */
+HRESULT WINAPI GetVarConversionLocaleSetting(ULONG *dwFlags)
+{
+    TRACE("(%p)\n", dwFlags);
+
+    if (!dwFlags)
+        return E_INVALIDARG;
+
+    *dwFlags = (ULONG)InterlockedCompareExchange(&var_conversion_locale_setting, 0, 0);
+    return S_OK;
+}

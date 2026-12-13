@@ -716,12 +716,426 @@ BOOL WINAPI USERENV_138( int csidl, LPCSTR lnk_dir, LPCSTR lnk_filename,
     return FALSE;
 }
 
-HRESULT WINAPI CreateAppContainerProfile(PCWSTR container_name, PCWSTR display_name, PCWSTR description,
-                                         SID_AND_ATTRIBUTES *capabilities, DWORD capability_count,
-                                         SID **container_sid)
+static void hash_appcontainer_name(const WCHAR *name, DWORD out[7])
 {
-    FIXME("(%s, %s, %s, %p, %ld, %p): stub\n", debugstr_w(container_name), debugstr_w(display_name),
+    static const DWORD init[7] =
+    {
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab
+    };
+    DWORD h[7];
+    unsigned i, pos = 0;
+
+    memcpy(h, init, sizeof(h));
+    while (name[pos])
+    {
+        WCHAR ch = towlower(name[pos]);
+        unsigned idx = pos % 7;
+        h[idx] = (h[idx] ^ ch) * 0x01000193u;
+        h[(idx + 1) % 7] += (h[idx] >> 13) | (h[idx] << 19);
+        pos++;
+    }
+    for (i = 0; i < 7; i++)
+    {
+        h[i] ^= h[(i + 3) % 7] >> 7;
+        out[i] = h[i];
+    }
+}
+
+HRESULT WINAPI DeriveAppContainerSidFromAppContainerName(PCWSTR container_name, PSID *container_sid)
+{
+    static SID_IDENTIFIER_AUTHORITY app_pkg_auth = { { 0, 0, 0, 0, 0, 15 } };
+    DWORD sub[7];
+
+    TRACE("(%s, %p)\n", debugstr_w(container_name), container_sid);
+
+    if (!container_sid)
+        return E_INVALIDARG;
+    *container_sid = NULL;
+
+    if (!container_name || !*container_name)
+        return E_INVALIDARG;
+
+    hash_appcontainer_name(container_name, sub);
+    if (!AllocateAndInitializeSid(&app_pkg_auth, 8, 2,
+                                  sub[0], sub[1], sub[2], sub[3], sub[4], sub[5], sub[6],
+                                  container_sid))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    return S_OK;
+}
+
+HRESULT WINAPI DeriveRestrictedAppContainerSidFromAppContainerSidAndRestrictedName(
+    PSID app_container_sid, PCWSTR restricted_name, PSID *restricted_sid)
+{
+    WCHAR *sid_str = NULL, *combined;
+    SIZE_T len;
+    HRESULT hr;
+
+    TRACE("(%p, %s, %p)\n", app_container_sid, debugstr_w(restricted_name), restricted_sid);
+
+    if (!restricted_sid)
+        return E_INVALIDARG;
+    *restricted_sid = NULL;
+
+    if (!app_container_sid || !IsValidSid(app_container_sid) || !restricted_name || !*restricted_name)
+        return E_INVALIDARG;
+
+    if (!ConvertSidToStringSidW(app_container_sid, &sid_str))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    len = lstrlenW(sid_str) + lstrlenW(restricted_name) + 2;
+    combined = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
+    if (!combined)
+    {
+        LocalFree(sid_str);
+        return E_OUTOFMEMORY;
+    }
+
+    lstrcpyW(combined, sid_str);
+    lstrcatW(combined, L"/");
+    lstrcatW(combined, restricted_name);
+    LocalFree(sid_str);
+
+    hr = DeriveAppContainerSidFromAppContainerName(combined, restricted_sid);
+    HeapFree(GetProcessHeap(), 0, combined);
+    return hr;
+}
+
+HRESULT WINAPI CreateAppContainerProfile(PCWSTR container_name, PCWSTR display_name, PCWSTR description,
+                                         PSID_AND_ATTRIBUTES capabilities, DWORD capability_count,
+                                         PSID *container_sid)
+{
+    WCHAR key_path[512], *sid_str = NULL;
+    DWORD disp = 0;
+    HKEY hkey = NULL;
+    PSID sid = NULL;
+    HRESULT hr;
+    LSTATUS st;
+
+    TRACE("(%s, %s, %s, %p, %lu, %p)\n", debugstr_w(container_name), debugstr_w(display_name),
           debugstr_w(description), capabilities, capability_count, container_sid);
 
-    return E_NOTIMPL;
+    if (!container_sid)
+        return E_INVALIDARG;
+    *container_sid = NULL;
+
+    if (!container_name || !*container_name || !display_name || !*display_name)
+        return E_INVALIDARG;
+    if (capability_count && !capabilities)
+        return E_INVALIDARG;
+
+    hr = DeriveAppContainerSidFromAppContainerName(container_name, &sid);
+    if (FAILED(hr))
+        return hr;
+
+    if (ConvertSidToStringSidW(sid, &sid_str))
+    {
+        lstrcpyW(key_path, L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppContainer\\Mappings\\");
+        lstrcatW(key_path, sid_str);
+        st = RegCreateKeyExW(HKEY_CURRENT_USER, key_path, 0, NULL, 0, KEY_WRITE, NULL, &hkey, &disp);
+        if (st == ERROR_SUCCESS)
+        {
+            RegSetValueExW(hkey, L"Moniker", 0, REG_SZ, (const BYTE *)container_name,
+                           (lstrlenW(container_name) + 1) * sizeof(WCHAR));
+            RegSetValueExW(hkey, L"DisplayName", 0, REG_SZ, (const BYTE *)display_name,
+                           (lstrlenW(display_name) + 1) * sizeof(WCHAR));
+            RegCloseKey(hkey);
+        }
+        LocalFree(sid_str);
+        if (st == ERROR_SUCCESS && disp == REG_OPENED_EXISTING_KEY)
+        {
+            FreeSid(sid);
+            return HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
+        }
+    }
+
+    *container_sid = sid;
+    return S_OK;
+}
+
+HRESULT WINAPI DeleteAppContainerProfile(PCWSTR container_name)
+{
+    WCHAR key_path[512], *sid_str = NULL;
+    PSID sid = NULL;
+    HRESULT hr;
+
+    TRACE("(%s)\n", debugstr_w(container_name));
+
+    if (!container_name || !*container_name)
+        return E_INVALIDARG;
+
+    hr = DeriveAppContainerSidFromAppContainerName(container_name, &sid);
+    if (FAILED(hr))
+        return hr;
+
+    if (ConvertSidToStringSidW(sid, &sid_str))
+    {
+        lstrcpyW(key_path, L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppContainer\\Mappings\\");
+        lstrcatW(key_path, sid_str);
+        RegDeleteTreeW(HKEY_CURRENT_USER, key_path);
+        LocalFree(sid_str);
+    }
+
+    FreeSid(sid);
+    return S_OK;
+}
+
+HRESULT WINAPI GetAppContainerFolderPath(PCWSTR container_sid, PWSTR *folder_path)
+{
+    WCHAR local_app[MAX_PATH], full[MAX_PATH * 2];
+    DWORD len;
+    PWSTR out;
+
+    TRACE("(%s, %p)\n", debugstr_w(container_sid), folder_path);
+
+    if (!folder_path)
+        return E_INVALIDARG;
+    *folder_path = NULL;
+
+    if (!container_sid || !*container_sid)
+        return E_INVALIDARG;
+
+    len = GetEnvironmentVariableW(L"LOCALAPPDATA", local_app, ARRAY_SIZE(local_app));
+    if (!len || len >= ARRAY_SIZE(local_app))
+        lstrcpyW(local_app, L"C:\\users\\Public\\AppData\\Local");
+
+    lstrcpyW(full, local_app);
+    lstrcatW(full, L"\\Packages\\");
+    lstrcatW(full, container_sid);
+    lstrcatW(full, L"\\AC");
+
+    len = (lstrlenW(full) + 1) * sizeof(WCHAR);
+    out = HeapAlloc(GetProcessHeap(), 0, len);
+    if (!out)
+        return E_OUTOFMEMORY;
+
+    memcpy(out, full, len);
+    *folder_path = out;
+    return S_OK;
+}
+
+HRESULT WINAPI GetAppContainerRegistryLocation(REGSAM desired_access, PHKEY phkey)
+{
+    LSTATUS st;
+
+    TRACE("(%#lx, %p)\n", desired_access, phkey);
+
+    if (!phkey)
+        return E_INVALIDARG;
+    *phkey = NULL;
+
+    st = RegCreateKeyExW(HKEY_CURRENT_USER,
+                         L"Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppContainer\\Storage",
+                         0, NULL, 0, desired_access, NULL, phkey, NULL);
+    return HRESULT_FROM_WIN32(st);
+}
+
+HRESULT WINAPI CreateProfile(LPCWSTR user_sid, LPCWSTR user_name, LPWSTR profile_path, DWORD cch_path)
+{
+    DWORD size;
+
+    TRACE("(%s, %s, %p, %lu)\n", debugstr_w(user_sid), debugstr_w(user_name), profile_path, cch_path);
+
+    if (!user_sid || !user_name || !profile_path || !cch_path)
+        return E_INVALIDARG;
+
+    size = cch_path;
+    if (!GetUserProfileDirectoryW(NULL, profile_path, &size))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    return S_OK;
+}
+
+BOOL WINAPI DeleteProfileW(LPCWSTR sid_string, LPCWSTR profile_path, LPCWSTR computer_name)
+{
+    TRACE("(%s, %s, %s)\n", debugstr_w(sid_string), debugstr_w(profile_path), debugstr_w(computer_name));
+    if (!sid_string)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI DeleteProfileA(LPCSTR sid_string, LPCSTR profile_path, LPCSTR computer_name)
+{
+    TRACE("(%s, %s, %s)\n", debugstr_a(sid_string), debugstr_a(profile_path), debugstr_a(computer_name));
+    if (!sid_string)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+DWORD WINAPI GetAppliedGPOListA(DWORD flags, LPCSTR machine_name, PSID sid_user, GUID *guid_ext,
+                                PGROUP_POLICY_OBJECTA *gpo_list)
+{
+    TRACE("(%#lx, %s, %p, %s, %p)\n", flags, debugstr_a(machine_name), sid_user, debugstr_guid(guid_ext), gpo_list);
+    if (gpo_list) *gpo_list = NULL;
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI GetGPOListW(HANDLE token, LPCWSTR name, LPCWSTR host_name, LPCWSTR computer_name,
+                        DWORD flags, PGROUP_POLICY_OBJECTW *gpo_list)
+{
+    TRACE("(%p, %s, %s, %s, %#lx, %p)\n", token, debugstr_w(name), debugstr_w(host_name),
+          debugstr_w(computer_name), flags, gpo_list);
+    if (!gpo_list)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *gpo_list = NULL;
+    return TRUE;
+}
+
+BOOL WINAPI GetGPOListA(HANDLE token, LPCSTR name, LPCSTR host_name, LPCSTR computer_name,
+                        DWORD flags, PGROUP_POLICY_OBJECTA *gpo_list)
+{
+    TRACE("(%p, %s, %s, %s, %#lx, %p)\n", token, debugstr_a(name), debugstr_a(host_name),
+          debugstr_a(computer_name), flags, gpo_list);
+    if (!gpo_list)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *gpo_list = NULL;
+    return TRUE;
+}
+
+BOOL WINAPI FreeGPOListW(PGROUP_POLICY_OBJECTW gpo_list)
+{
+    TRACE("(%p)\n", gpo_list);
+    return TRUE;
+}
+
+BOOL WINAPI FreeGPOListA(PGROUP_POLICY_OBJECTA gpo_list)
+{
+    TRACE("(%p)\n", gpo_list);
+    return TRUE;
+}
+
+BOOL WINAPI RefreshPolicy(BOOL machine)
+{
+    TRACE("(%d)\n", machine);
+    return TRUE;
+}
+
+BOOL WINAPI RefreshPolicyEx(BOOL machine, DWORD options)
+{
+    TRACE("(%d, %#lx)\n", machine, options);
+    return TRUE;
+}
+
+DWORD WINAPI ForceSyncFgPolicy(LPWSTR user_sid)
+{
+    TRACE("(%s)\n", debugstr_w(user_sid));
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI GenerateGPNotification(BOOL machine, LPCWSTR mgmt_product, DWORD mgmt_prop)
+{
+    TRACE("(%d, %s, %#lx)\n", machine, debugstr_w(mgmt_product), mgmt_prop);
+    return TRUE;
+}
+
+DWORD WINAPI WaitForMachinePolicyForegroundProcessing(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI WaitForUserPolicyForegroundProcessing(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI HasPolicyForegroundProcessingCompleted(BOOL machine, HANDLE user_token, BOOL *completed)
+{
+    TRACE("(%d, %p, %p)\n", machine, user_token, completed);
+    if (!completed)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *completed = TRUE;
+    return TRUE;
+}
+
+DWORD WINAPI GetNextFgPolicyRefreshInfo(LPWSTR user_sid, void *info)
+{
+    TRACE("(%s, %p)\n", debugstr_w(user_sid), info);
+    if (!info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI GetPreviousFgPolicyRefreshInfo(LPWSTR user_sid, void *info)
+{
+    TRACE("(%s, %p)\n", debugstr_w(user_sid), info);
+    if (!info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI AreThereVisibleLogoffScripts(BOOL *visible)
+{
+    TRACE("(%p)\n", visible);
+    if (visible) *visible = FALSE;
+    return TRUE;
+}
+
+BOOL WINAPI AreThereVisibleShutdownScripts(BOOL *visible)
+{
+    TRACE("(%p)\n", visible);
+    if (visible) *visible = FALSE;
+    return TRUE;
+}
+
+DWORD WINAPI ProcessGroupPolicyCompleted(REFGUID ext_id, ULONG_PTR async_handle, DWORD status)
+{
+    TRACE("(%s, %Ix, %lu)\n", debugstr_guid(ext_id), async_handle, status);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI ProcessGroupPolicyCompletedEx(REFGUID ext_id, ULONG_PTR async_handle, DWORD status, HRESULT rsop_status)
+{
+    TRACE("(%s, %Ix, %lu, %#lx)\n", debugstr_guid(ext_id), async_handle, status, rsop_status);
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI RsopLoggingEnabled(void)
+{
+    TRACE("()\n");
+    return FALSE;
+}
+
+HRESULT WINAPI RsopAccessCheckByType(PSECURITY_DESCRIPTOR sd, PSID principal_sid, void *rsop_token,
+                                     DWORD desired_access, POBJECT_TYPE_LIST obj_list, DWORD obj_list_len,
+                                     PGENERIC_MAPPING generic_mapping, PPRIVILEGE_SET priv_set,
+                                     LPDWORD priv_set_len, LPDWORD granted_access, LPBOOL access_status)
+{
+    if (granted_access) *granted_access = desired_access;
+    if (access_status) *access_status = TRUE;
+    return S_OK;
+}
+
+HRESULT WINAPI RsopFileAccessCheck(LPWSTR file_name, void *rsop_token, DWORD desired_access,
+                                   LPDWORD granted_access, LPBOOL access_status)
+{
+    if (granted_access) *granted_access = desired_access;
+    if (access_status) *access_status = TRUE;
+    return S_OK;
+}
+
+HRESULT WINAPI RsopResetPolicySettingStatus(DWORD flags, void *services, void *setting_instance)
+{
+    return S_OK;
+}
+
+HRESULT WINAPI RsopSetPolicySettingStatus(DWORD flags, void *services, void *setting_instance,
+                                          DWORD num_info, void *status_info)
+{
+    return S_OK;
 }

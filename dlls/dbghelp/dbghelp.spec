@@ -1,5 +1,5 @@
-@ stub DbgHelpCreateUserDump
-@ stub DbgHelpCreateUserDumpW
+@ stdcall DbgHelpCreateUserDump(str ptr ptr)
+@ stdcall DbgHelpCreateUserDumpW(wstr ptr ptr)
 @ stdcall EnumDirTree(long str str ptr ptr ptr)
 @ stdcall EnumDirTreeW(long wstr wstr ptr ptr ptr)
 @ stdcall -arch=win32 EnumerateLoadedModules(long ptr ptr)
@@ -11,12 +11,13 @@
 @ stdcall ExtensionApiVersion()
 @ stdcall FindDebugInfoFile(str str ptr)
 @ stdcall FindDebugInfoFileEx(str str ptr ptr ptr)
-@ stub FindDebugInfoFileExW
+@ stdcall FindDebugInfoFileExW(wstr wstr ptr ptr ptr)
 @ stdcall FindExecutableImage(str str str)
 @ stdcall FindExecutableImageEx(str str ptr ptr ptr)
 @ stdcall FindExecutableImageExW(wstr wstr ptr ptr ptr)
-@ stub FindFileInPath
-@ stub FindFileInSearchPath
+@ stdcall FindFileInPath(long str str ptr long long long ptr ptr ptr) SymFindFileInPath
+@ stdcall FindFileInSearchPath(long str str long long long ptr)
+@ stdcall GetSymLoadError()
 @ stdcall GetTimestampForLoadedLibrary(long)
 @ stdcall ImageDirectoryEntryToData(ptr long long ptr)
 @ stdcall ImageDirectoryEntryToDataEx(ptr long long ptr ptr)
@@ -35,6 +36,8 @@
 @ stdcall -arch=win64 StackWalk(long long long ptr ptr ptr ptr ptr ptr) StackWalk64
 @ stdcall StackWalk64(long long long ptr ptr ptr ptr ptr ptr)
 @ stdcall StackWalkEx(long long long ptr ptr ptr ptr ptr ptr long)
+@ stdcall StackWalk2(long long long ptr ptr ptr ptr ptr ptr ptr long)
+@ stdcall SetSymLoadError(long)
 @ stub SymAddSourceStream
 @ stub SymAddSourceStreamA
 @ stub SymAddSourceStreamW
@@ -42,21 +45,23 @@
 @ stdcall SymAddSymbolW(ptr int64 wstr int64 long long)
 @ stdcall SymAddrIncludeInlineTrace(long int64)
 @ stdcall SymCleanup(long)
-@ stub SymCompareInlineTrace
-@ stub SymDeleteSymbol
-@ stub SymDeleteSymbolW
+@ stdcall SymCompareInlineTrace(ptr int64 long int64 int64 int64)
+@ stdcall SymDeleteSymbol(ptr int64 str int64 long)
+@ stdcall SymDeleteSymbolW(ptr int64 wstr int64 long)
 @ stdcall SymEnumLines(ptr int64 str str ptr ptr)
-@ stub SymEnumLinesW
-@ stub SymEnumProcesses
+@ stdcall SymEnumLinesW(ptr int64 wstr wstr ptr ptr)
+@ stdcall SymEnumProcesses(ptr ptr)
 @ stub SymEnumSourceFileTokens
 @ stdcall SymEnumSourceFiles(ptr int64 str ptr ptr)
 @ stdcall SymEnumSourceFilesW(ptr int64 wstr ptr ptr)
 @ stdcall SymEnumSourceLines(ptr int64 str str long long ptr ptr)
 @ stdcall SymEnumSourceLinesW(ptr int64 wstr wstr long long ptr ptr)
-@ stub SymEnumSym
+@ stdcall SymEnumSym(ptr int64 ptr ptr)
 @ stdcall SymEnumSymbols(ptr int64 str ptr ptr)
-@ stub SymEnumSymbolsForAddr
-@ stub SymEnumSymbolsForAddrW
+@ stdcall SymEnumSymbolsEx(ptr int64 str ptr ptr long)
+@ stdcall SymEnumSymbolsExW(ptr int64 wstr ptr ptr long)
+@ stdcall SymEnumSymbolsForAddr(ptr int64 ptr ptr)
+@ stdcall SymEnumSymbolsForAddrW(ptr int64 ptr ptr)
 @ stdcall SymEnumSymbolsW(ptr int64 wstr ptr ptr)
 @ stdcall SymEnumTypes(ptr int64 ptr ptr)
 @ stdcall SymEnumTypesByName(ptr int64 str ptr ptr)
@@ -69,12 +74,13 @@
 @ stdcall -arch=win32 SymEnumerateSymbols(long long ptr ptr)
 @ stdcall -arch=win64 SymEnumerateSymbols(long int64 ptr ptr) SymEnumerateSymbols64
 @ stdcall SymEnumerateSymbols64(long int64 ptr ptr)
-@ stub SymEnumerateSymbolsW
-@ stub SymEnumerateSymbolsW64
-@ stub SymFindDebugInfoFile
-@ stub SymFindDebugInfoFileW
-@ stub SymFindExecutableImage
-@ stub SymFindExecutableImageW
+@ stdcall -arch=win32 SymEnumerateSymbolsW(long long ptr ptr)
+@ stdcall -arch=win64 SymEnumerateSymbolsW(long int64 ptr ptr) SymEnumerateSymbolsW64
+@ stdcall SymEnumerateSymbolsW64(long int64 ptr ptr)
+@ stdcall SymFindDebugInfoFile(long str ptr ptr ptr)
+@ stdcall SymFindDebugInfoFileW(long wstr ptr ptr ptr)
+@ stdcall SymFindExecutableImage(long str ptr ptr ptr)
+@ stdcall SymFindExecutableImageW(long wstr ptr ptr ptr)
 @ stdcall SymFindFileInPath(long str str ptr long long long ptr ptr ptr)
 @ stdcall SymFindFileInPathW(long wstr wstr ptr long long long ptr ptr ptr)
 @ stdcall SymFromAddr(ptr int64 ptr ptr)
@@ -85,19 +91,21 @@
 @ stdcall SymFromInlineContextW(long int64 long ptr ptr)
 @ stdcall SymFromName(long str ptr)
 @ stdcall SymFromNameW(long wstr ptr)
-@ stub SymFromToken
-@ stub SymFromTokenW
+@ stdcall SymFromToken(ptr int64 long ptr)
+@ stdcall SymFromTokenW(ptr int64 long ptr)
+@ stdcall SymFunctionTableAccess64AccessRoutines(ptr int64 ptr ptr)
 @ stdcall -arch=win32 SymFunctionTableAccess(long long)
 @ stdcall -arch=win64 SymFunctionTableAccess(long int64) SymFunctionTableAccess64
 @ stdcall SymFunctionTableAccess64(long int64)
-@ stub SymGetFileLineOffsets64
-@ stub SymGetHomeDirectory
-@ stub SymGetHomeDirectoryW
+@ stdcall SymGetFileLineOffsets64(ptr str str ptr long)
+@ stdcall SymGetHomeDirectory(long ptr long)
+@ stdcall SymGetHomeDirectoryW(long ptr long)
 @ stdcall SymGetExtendedOption(long)
 @ stdcall -arch=win32 SymGetLineFromAddr(long long ptr ptr)
 @ stdcall -arch=win64 SymGetLineFromAddr(long int64 ptr ptr) SymGetLineFromAddr64
 @ stdcall SymGetLineFromAddr64(long int64 ptr ptr)
-@ stub SymGetLineFromAddrW
+@ stdcall -arch=win32 SymGetLineFromAddrW(long long ptr ptr)
+@ stdcall -arch=win64 SymGetLineFromAddrW(long int64 ptr ptr) SymGetLineFromAddrW64
 @ stdcall SymGetLineFromAddrW64(long int64 ptr ptr)
 @ stdcall SymGetLineFromInlineContext(long int64 long int64 ptr ptr)
 @ stdcall SymGetLineFromInlineContextW(long int64 long int64 ptr ptr)
@@ -122,10 +130,11 @@
 @ stdcall -arch=win32 SymGetModuleInfoW(long long ptr)
 @ stdcall -arch=win64 SymGetModuleInfoW(long int64 ptr) SymGetModuleInfoW64
 @ stdcall SymGetModuleInfoW64(long int64 ptr)
-@ stub SymGetOmapBlockBase
+@ stdcall SymGetOmapBlockBase(ptr int64 int64 ptr)
+@ stdcall SymGetParentWindow(ptr)
 @ stdcall SymGetOptions()
-@ stub SymGetScope
-@ stub SymGetScopeW
+@ stdcall SymGetScope(ptr int64 long ptr)
+@ stdcall SymGetScopeW(ptr int64 long ptr)
 @ stdcall SymGetSearchPath(long ptr long)
 @ stdcall SymGetSearchPathW(long ptr long)
 @ stub SymGetSourceFile
@@ -148,13 +157,13 @@
 @ stdcall -arch=win32 SymGetSymPrev(long ptr)
 @ stdcall -arch=win64 SymGetSymPrev(long ptr) SymGetSymPrev64
 @ stdcall SymGetSymPrev64(long ptr)
-@ stub SymGetSymbolFile
-@ stub SymGetSymbolFileW
+@ stdcall SymGetSymbolFile(ptr str str long ptr long ptr long)
+@ stdcall SymGetSymbolFileW(ptr wstr wstr long ptr long ptr long)
 @ stdcall SymGetTypeFromName(ptr int64 str ptr)
-@ stub SymGetTypeFromNameW
+@ stdcall SymGetTypeFromNameW(ptr int64 wstr ptr)
 @ stdcall SymGetTypeInfo(ptr int64 long long ptr)
-@ stub SymGetTypeInfoEx
-@ stub SymGetUnwindInfo
+@ stdcall SymGetTypeInfoEx(ptr int64 ptr)
+@ stdcall SymGetUnwindInfo(ptr int64 ptr ptr)
 @ stdcall SymInitialize(long str long)
 @ stdcall SymInitializeW(long wstr long)
 @ stdcall -arch=win32 SymLoadModule(long long str str long long)
@@ -167,10 +176,10 @@
 @ stdcall SymMatchString(str str long) SymMatchStringA
 @ stdcall SymMatchStringA(str str long)
 @ stdcall SymMatchStringW(wstr wstr long)
-@ stub SymNext
-@ stub SymNextW
-@ stub SymPrev
-@ stub SymPrevW
+@ stdcall SymNext(ptr ptr)
+@ stdcall SymNextW(ptr ptr)
+@ stdcall SymPrev(ptr ptr)
+@ stdcall SymPrevW(ptr ptr)
 @ stdcall SymQueryInlineTrace(long int64 long int64 int64 ptr ptr)
 @ stdcall SymRefreshModuleList(long)
 @ stdcall -arch=win32 SymRegisterCallback(long ptr ptr)
@@ -203,8 +212,8 @@
 @ stdcall SymSrvGetFileIndexesW(wstr ptr ptr ptr long)
 @ stub SymSrvGetSupplement
 @ stub SymSrvGetSupplementW
-@ stub SymSrvIsStore
-@ stub SymSrvIsStoreW
+@ stdcall SymSrvIsStore(ptr str)
+@ stdcall SymSrvIsStoreW(ptr wstr)
 @ stub SymSrvStoreFile
 @ stub SymSrvStoreFileW
 @ stub SymSrvStoreSupplement

@@ -1142,3 +1142,59 @@ HRESULT WINAPI SHAssocEnumHandlersForProtocolByApplication(const WCHAR *protocol
     FIXME("(%s %s %p): stub\n", debugstr_w(protocol), debugstr_guid(riid), handlers);
     return E_NOTIMPL;
 }
+
+/**************************************************************************
+ * AssocCreateForClasses            [SHELL32.@]
+ */
+HRESULT WINAPI AssocCreateForClasses(const ASSOCIATIONELEMENT *rgClasses, ULONG cClasses,
+                                     REFIID riid, void **ppv)
+{
+    IQueryAssociations *qa = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %lu, %s, %p)\n", rgClasses, cClasses, debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+    if (!rgClasses || !cClasses)
+        return E_INVALIDARG;
+
+    hr = AssocCreate(CLSID_QueryAssociations, &IID_IQueryAssociations, (void **)&qa);
+    if (FAILED(hr))
+        return hr;
+
+    if (rgClasses[0].pszClass)
+        IQueryAssociations_Init(qa, 0, rgClasses[0].pszClass, rgClasses[0].hkClass, NULL);
+
+    hr = IQueryAssociations_QueryInterface(qa, riid, ppv);
+    IQueryAssociations_Release(qa);
+    return hr;
+}
+
+/**************************************************************************
+ * AssocGetDetailsOfPropKey            [SHELL32.@]
+ */
+HRESULT WINAPI AssocGetDetailsOfPropKey(IShellFolder *psf, PCUITEMID_CHILD pidl,
+                                        const PROPERTYKEY *pkey, VARIANT *pv, BOOL *pfFoundPropKey)
+{
+    IShellFolder2 *psf2 = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %p, %p, %p, %p)\n", psf, pidl, pkey, pv, pfFoundPropKey);
+
+    if (pfFoundPropKey) *pfFoundPropKey = FALSE;
+    if (pv) VariantInit(pv);
+    if (!psf || !pidl || !pkey || !pv)
+        return E_INVALIDARG;
+
+    hr = IShellFolder_QueryInterface(psf, &IID_IShellFolder2, (void **)&psf2);
+    if (FAILED(hr))
+        return hr;
+
+    hr = IShellFolder2_GetDetailsEx(psf2, pidl, (const SHCOLUMNID *)pkey, pv);
+    IShellFolder2_Release(psf2);
+    if (SUCCEEDED(hr) && pfFoundPropKey)
+        *pfFoundPropKey = TRUE;
+    return hr;
+}

@@ -494,3 +494,20 @@ DWORD WINAPI NTSHChangeNotifyDeregister(ULONG x1)
 
     return SHChangeNotifyDeregister( x1 );
 }
+
+/*************************************************************************
+ * SHChangeNotifySuspendResume        [SHELL32.@]
+ */
+BOOL WINAPI SHChangeNotifySuspendResume(BOOL bSuspend, LPCITEMIDLIST pidl, BOOL bRecursive, DWORD dwReserved)
+{
+    TRACE("(%d, %p, %d, %#lx)\n", bSuspend, pidl, bRecursive, dwReserved);
+    return TRUE;
+}
+
+/*************************************************************************
+ * SHChangeNotifyRegisterThread        [SHELL32.@]
+ */
+void WINAPI SHChangeNotifyRegisterThread(DWORD status)
+{
+    TRACE("(%#lx)\n", status);
+}

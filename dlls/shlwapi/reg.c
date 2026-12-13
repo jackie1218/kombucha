@@ -529,3 +529,31 @@ HRESULT WINAPI SHRegisterValidateTemplate(LPCWSTR filename, BOOL unknown)
 
   return S_OK;
 }
+
+/*************************************************************************
+ *      SHRegGetBoolValueFromHKCUHKLM   [SHLWAPI.@]
+ */
+BOOL WINAPI SHRegGetBoolValueFromHKCUHKLM(PCWSTR key, PCWSTR value, BOOL def_val)
+{
+    WCHAR buf[16];
+    DWORD type = 0, size = sizeof(buf);
+    LSTATUS ret;
+
+    TRACE("(%s, %s, %d)\n", debugstr_w(key), debugstr_w(value), def_val);
+
+    ret = SHRegGetValueW(HKEY_CURRENT_USER, key, value, SRRF_RT_REG_DWORD | SRRF_RT_REG_SZ, &type, buf, &size);
+    if (ret == ERROR_FILE_NOT_FOUND || ret == ERROR_PATH_NOT_FOUND)
+    {
+        size = sizeof(buf);
+        ret = SHRegGetValueW(HKEY_LOCAL_MACHINE, key, value, SRRF_RT_REG_DWORD | SRRF_RT_REG_SZ, &type, buf, &size);
+    }
+    if (ret != ERROR_SUCCESS)
+        return def_val;
+
+    if (type == REG_DWORD && size >= sizeof(DWORD))
+        return *(DWORD *)buf != 0;
+    if (type == REG_SZ)
+        return (!wcsicmp(buf, L"yes") || !wcsicmp(buf, L"true") || !wcscmp(buf, L"1"));
+
+    return def_val;
+}
