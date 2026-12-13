@@ -40,6 +40,7 @@ SOURCES = \
 	mathf.c \
 	mbcs.c \
 	misc.c \
+	msvcr100_120_extra.c \
 	onexit.c \
 	process.c \
 	scanf.c \

@@ -26,9 +26,9 @@
 @ cdecl -arch=arm ??0_ReentrantBlockingLock@details@Concurrency@@QAA@XZ(ptr) _ReentrantBlockingLock_ctor
 @ thiscall -arch=i386 ??0_ReentrantBlockingLock@details@Concurrency@@QAE@XZ(ptr) _ReentrantBlockingLock_ctor
 @ cdecl -arch=win64 ??0_ReentrantBlockingLock@details@Concurrency@@QEAA@XZ(ptr) _ReentrantBlockingLock_ctor
-@ stub -arch=arm ??0_ReentrantLock@details@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0_ReentrantLock@details@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0_ReentrantLock@details@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0_ReentrantLock@details@Concurrency@@QAA@XZ(ptr) _ReentrantLock_ctor
+@ thiscall -arch=i386 ??0_ReentrantLock@details@Concurrency@@QAE@XZ(ptr) _ReentrantLock_ctor
+@ cdecl -arch=win64 ??0_ReentrantLock@details@Concurrency@@QEAA@XZ(ptr) _ReentrantLock_ctor
 @ cdecl -arch=arm ??0_ReentrantPPLLock@details@Concurrency@@QAA@XZ(ptr) _ReentrantPPLLock_ctor
 @ thiscall -arch=i386 ??0_ReentrantPPLLock@details@Concurrency@@QAE@XZ(ptr) _ReentrantPPLLock_ctor
 @ cdecl -arch=win64 ??0_ReentrantPPLLock@details@Concurrency@@QEAA@XZ(ptr) _ReentrantPPLLock_ctor
@@ -38,12 +38,12 @@
 @ cdecl -arch=arm ??0_Scoped_lock@_ReentrantPPLLock@details@Concurrency@@QAA@AAV123@@Z(ptr ptr) _ReentrantPPLLock__Scoped_lock_ctor
 @ thiscall -arch=i386 ??0_Scoped_lock@_ReentrantPPLLock@details@Concurrency@@QAE@AAV123@@Z(ptr ptr) _ReentrantPPLLock__Scoped_lock_ctor
 @ cdecl -arch=win64 ??0_Scoped_lock@_ReentrantPPLLock@details@Concurrency@@QEAA@AEAV123@@Z(ptr ptr) _ReentrantPPLLock__Scoped_lock_ctor
-@ stub -arch=arm ??0_SpinLock@details@Concurrency@@QAA@ACJ@Z
-@ stub -arch=i386 ??0_SpinLock@details@Concurrency@@QAE@ACJ@Z
-@ stub -arch=win64 ??0_SpinLock@details@Concurrency@@QEAA@AECJ@Z
-@ stub -arch=arm ??0_TaskCollection@details@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0_TaskCollection@details@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0_TaskCollection@details@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0_SpinLock@details@Concurrency@@QAA@ACJ@Z(ptr ptr) _SpinLock_ctor
+@ thiscall -arch=i386 ??0_SpinLock@details@Concurrency@@QAE@ACJ@Z(ptr ptr) _SpinLock_ctor
+@ cdecl -arch=win64 ??0_SpinLock@details@Concurrency@@QEAA@AECJ@Z(ptr ptr) _SpinLock_ctor
+@ cdecl -arch=arm ??0_TaskCollection@details@Concurrency@@QAA@XZ(ptr) _TaskCollection_ctor
+@ thiscall -arch=i386 ??0_TaskCollection@details@Concurrency@@QAE@XZ(ptr) _TaskCollection_ctor
+@ cdecl -arch=win64 ??0_TaskCollection@details@Concurrency@@QEAA@XZ(ptr) _TaskCollection_ctor
 @ cdecl -arch=arm ??0_Timer@details@Concurrency@@IAA@I_N@Z(ptr long long) _Timer_ctor
 @ thiscall -arch=i386 ??0_Timer@details@Concurrency@@IAE@I_N@Z(ptr long long) _Timer_ctor
 @ cdecl -arch=win64 ??0_Timer@details@Concurrency@@IEAA@I_N@Z(ptr long long) _Timer_ctor
@@ -62,39 +62,39 @@
 @ cdecl -arch=arm ??0bad_cast@std@@QAA@PBD@Z(ptr str) bad_cast_ctor_charptr
 @ thiscall -arch=i386 ??0bad_cast@std@@QAE@PBD@Z(ptr str) bad_cast_ctor_charptr
 @ cdecl -arch=win64 ??0bad_cast@std@@QEAA@PEBD@Z(ptr str) bad_cast_ctor_charptr
-@ stub -arch=arm ??0bad_target@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0bad_target@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0bad_target@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0bad_target@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0bad_target@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0bad_target@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0bad_target@Concurrency@@QAA@PBD@Z(ptr str) bad_target_ctor_str
+@ thiscall -arch=i386 ??0bad_target@Concurrency@@QAE@PBD@Z(ptr str) bad_target_ctor_str
+@ cdecl -arch=win64 ??0bad_target@Concurrency@@QEAA@PEBD@Z(ptr str) bad_target_ctor_str
+@ cdecl -arch=arm ??0bad_target@Concurrency@@QAA@XZ(ptr) bad_target_ctor
+@ thiscall -arch=i386 ??0bad_target@Concurrency@@QAE@XZ(ptr) bad_target_ctor
+@ cdecl -arch=win64 ??0bad_target@Concurrency@@QEAA@XZ(ptr) bad_target_ctor
 @ cdecl -arch=arm ??0bad_typeid@std@@QAA@ABV01@@Z(ptr ptr) bad_typeid_copy_ctor
 @ thiscall -arch=i386 ??0bad_typeid@std@@QAE@ABV01@@Z(ptr ptr) bad_typeid_copy_ctor
 @ cdecl -arch=win64 ??0bad_typeid@std@@QEAA@AEBV01@@Z(ptr ptr) bad_typeid_copy_ctor
 @ cdecl -arch=arm ??0bad_typeid@std@@QAA@PBD@Z(ptr str) bad_typeid_ctor
 @ thiscall -arch=i386 ??0bad_typeid@std@@QAE@PBD@Z(ptr str) bad_typeid_ctor
 @ cdecl -arch=win64 ??0bad_typeid@std@@QEAA@PEBD@Z(ptr str) bad_typeid_ctor
-@ stub -arch=arm ??0context_self_unblock@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0context_self_unblock@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0context_self_unblock@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0context_self_unblock@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0context_self_unblock@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0context_self_unblock@Concurrency@@QEAA@XZ
-@ stub -arch=arm ??0context_unblock_unbalanced@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0context_unblock_unbalanced@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0context_unblock_unbalanced@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0context_unblock_unbalanced@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0context_unblock_unbalanced@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0context_unblock_unbalanced@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0context_self_unblock@Concurrency@@QAA@PBD@Z(ptr str) context_self_unblock_ctor_str
+@ thiscall -arch=i386 ??0context_self_unblock@Concurrency@@QAE@PBD@Z(ptr str) context_self_unblock_ctor_str
+@ cdecl -arch=win64 ??0context_self_unblock@Concurrency@@QEAA@PEBD@Z(ptr str) context_self_unblock_ctor_str
+@ cdecl -arch=arm ??0context_self_unblock@Concurrency@@QAA@XZ(ptr) context_self_unblock_ctor
+@ thiscall -arch=i386 ??0context_self_unblock@Concurrency@@QAE@XZ(ptr) context_self_unblock_ctor
+@ cdecl -arch=win64 ??0context_self_unblock@Concurrency@@QEAA@XZ(ptr) context_self_unblock_ctor
+@ cdecl -arch=arm ??0context_unblock_unbalanced@Concurrency@@QAA@PBD@Z(ptr str) context_unblock_unbalanced_ctor_str
+@ thiscall -arch=i386 ??0context_unblock_unbalanced@Concurrency@@QAE@PBD@Z(ptr str) context_unblock_unbalanced_ctor_str
+@ cdecl -arch=win64 ??0context_unblock_unbalanced@Concurrency@@QEAA@PEBD@Z(ptr str) context_unblock_unbalanced_ctor_str
+@ cdecl -arch=arm ??0context_unblock_unbalanced@Concurrency@@QAA@XZ(ptr) context_unblock_unbalanced_ctor
+@ thiscall -arch=i386 ??0context_unblock_unbalanced@Concurrency@@QAE@XZ(ptr) context_unblock_unbalanced_ctor
+@ cdecl -arch=win64 ??0context_unblock_unbalanced@Concurrency@@QEAA@XZ(ptr) context_unblock_unbalanced_ctor
 @ cdecl -arch=arm ??0critical_section@Concurrency@@QAA@XZ(ptr) critical_section_ctor
 @ thiscall -arch=i386 ??0critical_section@Concurrency@@QAE@XZ(ptr) critical_section_ctor
 @ cdecl -arch=win64 ??0critical_section@Concurrency@@QEAA@XZ(ptr) critical_section_ctor
-@ stub -arch=arm ??0default_scheduler_exists@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0default_scheduler_exists@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0default_scheduler_exists@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0default_scheduler_exists@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0default_scheduler_exists@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0default_scheduler_exists@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0default_scheduler_exists@Concurrency@@QAA@PBD@Z(ptr str) default_scheduler_exists_ctor_str
+@ thiscall -arch=i386 ??0default_scheduler_exists@Concurrency@@QAE@PBD@Z(ptr str) default_scheduler_exists_ctor_str
+@ cdecl -arch=win64 ??0default_scheduler_exists@Concurrency@@QEAA@PEBD@Z(ptr str) default_scheduler_exists_ctor_str
+@ cdecl -arch=arm ??0default_scheduler_exists@Concurrency@@QAA@XZ(ptr) default_scheduler_exists_ctor
+@ thiscall -arch=i386 ??0default_scheduler_exists@Concurrency@@QAE@XZ(ptr) default_scheduler_exists_ctor
+@ cdecl -arch=win64 ??0default_scheduler_exists@Concurrency@@QEAA@XZ(ptr) default_scheduler_exists_ctor
 @ cdecl -arch=arm ??0event@Concurrency@@QAA@XZ(ptr) event_ctor
 @ thiscall -arch=i386 ??0event@Concurrency@@QAE@XZ(ptr) event_ctor
 @ cdecl -arch=win64 ??0event@Concurrency@@QEAA@XZ(ptr) event_ctor
@@ -128,36 +128,36 @@
 @ cdecl -arch=arm ??0improper_scheduler_detach@Concurrency@@QAA@XZ(ptr) improper_scheduler_detach_ctor
 @ thiscall -arch=i386 ??0improper_scheduler_detach@Concurrency@@QAE@XZ(ptr) improper_scheduler_detach_ctor
 @ cdecl -arch=win64 ??0improper_scheduler_detach@Concurrency@@QEAA@XZ(ptr) improper_scheduler_detach_ctor
-@ stub -arch=arm ??0improper_scheduler_reference@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0improper_scheduler_reference@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0improper_scheduler_reference@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0improper_scheduler_reference@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0improper_scheduler_reference@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0improper_scheduler_reference@Concurrency@@QEAA@XZ
-@ stub -arch=arm ??0invalid_link_target@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0invalid_link_target@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0invalid_link_target@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0invalid_link_target@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0invalid_link_target@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0invalid_link_target@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0improper_scheduler_reference@Concurrency@@QAA@PBD@Z(ptr str) improper_scheduler_reference_ctor_str
+@ thiscall -arch=i386 ??0improper_scheduler_reference@Concurrency@@QAE@PBD@Z(ptr str) improper_scheduler_reference_ctor_str
+@ cdecl -arch=win64 ??0improper_scheduler_reference@Concurrency@@QEAA@PEBD@Z(ptr str) improper_scheduler_reference_ctor_str
+@ cdecl -arch=arm ??0improper_scheduler_reference@Concurrency@@QAA@XZ(ptr) improper_scheduler_reference_ctor
+@ thiscall -arch=i386 ??0improper_scheduler_reference@Concurrency@@QAE@XZ(ptr) improper_scheduler_reference_ctor
+@ cdecl -arch=win64 ??0improper_scheduler_reference@Concurrency@@QEAA@XZ(ptr) improper_scheduler_reference_ctor
+@ cdecl -arch=arm ??0invalid_link_target@Concurrency@@QAA@PBD@Z(ptr str) invalid_link_target_ctor_str
+@ thiscall -arch=i386 ??0invalid_link_target@Concurrency@@QAE@PBD@Z(ptr str) invalid_link_target_ctor_str
+@ cdecl -arch=win64 ??0invalid_link_target@Concurrency@@QEAA@PEBD@Z(ptr str) invalid_link_target_ctor_str
+@ cdecl -arch=arm ??0invalid_link_target@Concurrency@@QAA@XZ(ptr) invalid_link_target_ctor
+@ thiscall -arch=i386 ??0invalid_link_target@Concurrency@@QAE@XZ(ptr) invalid_link_target_ctor
+@ cdecl -arch=win64 ??0invalid_link_target@Concurrency@@QEAA@XZ(ptr) invalid_link_target_ctor
 @ cdecl -arch=arm ??0invalid_multiple_scheduling@Concurrency@@QAA@PBD@Z(ptr ptr) invalid_multiple_scheduling_ctor_str
 @ thiscall -arch=i386 ??0invalid_multiple_scheduling@Concurrency@@QAE@PBD@Z(ptr ptr) invalid_multiple_scheduling_ctor_str
 @ cdecl -arch=win64 ??0invalid_multiple_scheduling@Concurrency@@QEAA@PEBD@Z(ptr ptr) invalid_multiple_scheduling_ctor_str
 @ cdecl -arch=arm ??0invalid_multiple_scheduling@Concurrency@@QAA@XZ(ptr) invalid_multiple_scheduling_ctor
 @ thiscall -arch=i386 ??0invalid_multiple_scheduling@Concurrency@@QAE@XZ(ptr) invalid_multiple_scheduling_ctor
 @ cdecl -arch=win64 ??0invalid_multiple_scheduling@Concurrency@@QEAA@XZ(ptr) invalid_multiple_scheduling_ctor
-@ stub -arch=arm ??0invalid_operation@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0invalid_operation@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0invalid_operation@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0invalid_operation@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0invalid_operation@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0invalid_operation@Concurrency@@QEAA@XZ
-@ stub -arch=arm ??0invalid_oversubscribe_operation@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0invalid_oversubscribe_operation@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0invalid_oversubscribe_operation@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0invalid_oversubscribe_operation@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0invalid_oversubscribe_operation@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0invalid_oversubscribe_operation@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0invalid_operation@Concurrency@@QAA@PBD@Z(ptr str) invalid_operation_ctor_str
+@ thiscall -arch=i386 ??0invalid_operation@Concurrency@@QAE@PBD@Z(ptr str) invalid_operation_ctor_str
+@ cdecl -arch=win64 ??0invalid_operation@Concurrency@@QEAA@PEBD@Z(ptr str) invalid_operation_ctor_str
+@ cdecl -arch=arm ??0invalid_operation@Concurrency@@QAA@XZ(ptr) invalid_operation_ctor
+@ thiscall -arch=i386 ??0invalid_operation@Concurrency@@QAE@XZ(ptr) invalid_operation_ctor
+@ cdecl -arch=win64 ??0invalid_operation@Concurrency@@QEAA@XZ(ptr) invalid_operation_ctor
+@ cdecl -arch=arm ??0invalid_oversubscribe_operation@Concurrency@@QAA@PBD@Z(ptr str) invalid_oversubscribe_operation_ctor_str
+@ thiscall -arch=i386 ??0invalid_oversubscribe_operation@Concurrency@@QAE@PBD@Z(ptr str) invalid_oversubscribe_operation_ctor_str
+@ cdecl -arch=win64 ??0invalid_oversubscribe_operation@Concurrency@@QEAA@PEBD@Z(ptr str) invalid_oversubscribe_operation_ctor_str
+@ cdecl -arch=arm ??0invalid_oversubscribe_operation@Concurrency@@QAA@XZ(ptr) invalid_oversubscribe_operation_ctor
+@ thiscall -arch=i386 ??0invalid_oversubscribe_operation@Concurrency@@QAE@XZ(ptr) invalid_oversubscribe_operation_ctor
+@ cdecl -arch=win64 ??0invalid_oversubscribe_operation@Concurrency@@QEAA@XZ(ptr) invalid_oversubscribe_operation_ctor
 @ cdecl -arch=arm ??0invalid_scheduler_policy_key@Concurrency@@QAA@PBD@Z(ptr str) invalid_scheduler_policy_key_ctor_str
 @ thiscall -arch=i386 ??0invalid_scheduler_policy_key@Concurrency@@QAE@PBD@Z(ptr str) invalid_scheduler_policy_key_ctor_str
 @ cdecl -arch=win64 ??0invalid_scheduler_policy_key@Concurrency@@QEAA@PEBD@Z(ptr str) invalid_scheduler_policy_key_ctor_str
@@ -176,39 +176,39 @@
 @ cdecl -arch=arm ??0invalid_scheduler_policy_value@Concurrency@@QAA@XZ(ptr) invalid_scheduler_policy_value_ctor
 @ thiscall -arch=i386 ??0invalid_scheduler_policy_value@Concurrency@@QAE@XZ(ptr) invalid_scheduler_policy_value_ctor
 @ cdecl -arch=win64 ??0invalid_scheduler_policy_value@Concurrency@@QEAA@XZ(ptr) invalid_scheduler_policy_value_ctor
-@ stub -arch=arm ??0message_not_found@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0message_not_found@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0message_not_found@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0message_not_found@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0message_not_found@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0message_not_found@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0message_not_found@Concurrency@@QAA@PBD@Z(ptr str) message_not_found_ctor_str
+@ thiscall -arch=i386 ??0message_not_found@Concurrency@@QAE@PBD@Z(ptr str) message_not_found_ctor_str
+@ cdecl -arch=win64 ??0message_not_found@Concurrency@@QEAA@PEBD@Z(ptr str) message_not_found_ctor_str
+@ cdecl -arch=arm ??0message_not_found@Concurrency@@QAA@XZ(ptr) message_not_found_ctor
+@ thiscall -arch=i386 ??0message_not_found@Concurrency@@QAE@XZ(ptr) message_not_found_ctor
+@ cdecl -arch=win64 ??0message_not_found@Concurrency@@QEAA@XZ(ptr) message_not_found_ctor
 @ cdecl -arch=arm ??0missing_wait@Concurrency@@QAA@PBD@Z(ptr str) missing_wait_ctor_str
 @ thiscall -arch=i386 ??0missing_wait@Concurrency@@QAE@PBD@Z(ptr str) missing_wait_ctor_str
 @ cdecl -arch=win64 ??0missing_wait@Concurrency@@QEAA@PEBD@Z(ptr str) missing_wait_ctor_str
 @ cdecl -arch=arm ??0missing_wait@Concurrency@@QAA@XZ(ptr) missing_wait_ctor
 @ thiscall -arch=i386 ??0missing_wait@Concurrency@@QAE@XZ(ptr) missing_wait_ctor
 @ cdecl -arch=win64 ??0missing_wait@Concurrency@@QEAA@XZ(ptr) missing_wait_ctor
-@ stub -arch=arm ??0nested_scheduler_missing_detach@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0nested_scheduler_missing_detach@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0nested_scheduler_missing_detach@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0nested_scheduler_missing_detach@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0nested_scheduler_missing_detach@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0nested_scheduler_missing_detach@Concurrency@@QEAA@XZ
-@ stub -arch=arm ??0operation_timed_out@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0operation_timed_out@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0operation_timed_out@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0operation_timed_out@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0operation_timed_out@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0operation_timed_out@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0nested_scheduler_missing_detach@Concurrency@@QAA@PBD@Z(ptr str) nested_scheduler_missing_detach_ctor_str
+@ thiscall -arch=i386 ??0nested_scheduler_missing_detach@Concurrency@@QAE@PBD@Z(ptr str) nested_scheduler_missing_detach_ctor_str
+@ cdecl -arch=win64 ??0nested_scheduler_missing_detach@Concurrency@@QEAA@PEBD@Z(ptr str) nested_scheduler_missing_detach_ctor_str
+@ cdecl -arch=arm ??0nested_scheduler_missing_detach@Concurrency@@QAA@XZ(ptr) nested_scheduler_missing_detach_ctor
+@ thiscall -arch=i386 ??0nested_scheduler_missing_detach@Concurrency@@QAE@XZ(ptr) nested_scheduler_missing_detach_ctor
+@ cdecl -arch=win64 ??0nested_scheduler_missing_detach@Concurrency@@QEAA@XZ(ptr) nested_scheduler_missing_detach_ctor
+@ cdecl -arch=arm ??0operation_timed_out@Concurrency@@QAA@PBD@Z(ptr str) operation_timed_out_ctor_str
+@ thiscall -arch=i386 ??0operation_timed_out@Concurrency@@QAE@PBD@Z(ptr str) operation_timed_out_ctor_str
+@ cdecl -arch=win64 ??0operation_timed_out@Concurrency@@QEAA@PEBD@Z(ptr str) operation_timed_out_ctor_str
+@ cdecl -arch=arm ??0operation_timed_out@Concurrency@@QAA@XZ(ptr) operation_timed_out_ctor
+@ thiscall -arch=i386 ??0operation_timed_out@Concurrency@@QAE@XZ(ptr) operation_timed_out_ctor
+@ cdecl -arch=win64 ??0operation_timed_out@Concurrency@@QEAA@XZ(ptr) operation_timed_out_ctor
 @ cdecl -arch=arm ??0reader_writer_lock@Concurrency@@QAA@XZ(ptr) reader_writer_lock_ctor
 @ thiscall -arch=i386 ??0reader_writer_lock@Concurrency@@QAE@XZ(ptr) reader_writer_lock_ctor
 @ cdecl -arch=win64 ??0reader_writer_lock@Concurrency@@QEAA@XZ(ptr) reader_writer_lock_ctor
-@ stub -arch=arm ??0scheduler_not_attached@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0scheduler_not_attached@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0scheduler_not_attached@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0scheduler_not_attached@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0scheduler_not_attached@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0scheduler_not_attached@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0scheduler_not_attached@Concurrency@@QAA@PBD@Z(ptr str) scheduler_not_attached_ctor_str
+@ thiscall -arch=i386 ??0scheduler_not_attached@Concurrency@@QAE@PBD@Z(ptr str) scheduler_not_attached_ctor_str
+@ cdecl -arch=win64 ??0scheduler_not_attached@Concurrency@@QEAA@PEBD@Z(ptr str) scheduler_not_attached_ctor_str
+@ cdecl -arch=arm ??0scheduler_not_attached@Concurrency@@QAA@XZ(ptr) scheduler_not_attached_ctor
+@ thiscall -arch=i386 ??0scheduler_not_attached@Concurrency@@QAE@XZ(ptr) scheduler_not_attached_ctor
+@ cdecl -arch=win64 ??0scheduler_not_attached@Concurrency@@QEAA@XZ(ptr) scheduler_not_attached_ctor
 @ cdecl -arch=arm ??0scheduler_resource_allocation_error@Concurrency@@QAA@J@Z(ptr long) scheduler_resource_allocation_error_ctor
 @ thiscall -arch=i386 ??0scheduler_resource_allocation_error@Concurrency@@QAE@J@Z(ptr long) scheduler_resource_allocation_error_ctor
 @ cdecl -arch=win64 ??0scheduler_resource_allocation_error@Concurrency@@QEAA@J@Z(ptr long) scheduler_resource_allocation_error_ctor
@@ -224,18 +224,18 @@
 @ cdecl -arch=arm ??0scoped_lock_read@reader_writer_lock@Concurrency@@QAA@AAV12@@Z(ptr ptr) reader_writer_lock_scoped_lock_read_ctor
 @ thiscall -arch=i386 ??0scoped_lock_read@reader_writer_lock@Concurrency@@QAE@AAV12@@Z(ptr ptr) reader_writer_lock_scoped_lock_read_ctor
 @ cdecl -arch=win64 ??0scoped_lock_read@reader_writer_lock@Concurrency@@QEAA@AEAV12@@Z(ptr ptr) reader_writer_lock_scoped_lock_read_ctor
-@ stub -arch=arm ??0task_canceled@details@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0task_canceled@details@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0task_canceled@details@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0task_canceled@details@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0task_canceled@details@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0task_canceled@details@Concurrency@@QEAA@XZ
-@ stub -arch=arm ??0unsupported_os@Concurrency@@QAA@PBD@Z
-@ stub -arch=i386 ??0unsupported_os@Concurrency@@QAE@PBD@Z
-@ stub -arch=win64 ??0unsupported_os@Concurrency@@QEAA@PEBD@Z
-@ stub -arch=arm ??0unsupported_os@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??0unsupported_os@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??0unsupported_os@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??0task_canceled@details@Concurrency@@QAA@PBD@Z(ptr str) details_task_canceled_ctor_str
+@ thiscall -arch=i386 ??0task_canceled@details@Concurrency@@QAE@PBD@Z(ptr str) details_task_canceled_ctor_str
+@ cdecl -arch=win64 ??0task_canceled@details@Concurrency@@QEAA@PEBD@Z(ptr str) details_task_canceled_ctor_str
+@ cdecl -arch=arm ??0task_canceled@details@Concurrency@@QAA@XZ(ptr) details_task_canceled_ctor
+@ thiscall -arch=i386 ??0task_canceled@details@Concurrency@@QAE@XZ(ptr) details_task_canceled_ctor
+@ cdecl -arch=win64 ??0task_canceled@details@Concurrency@@QEAA@XZ(ptr) details_task_canceled_ctor
+@ cdecl -arch=arm ??0unsupported_os@Concurrency@@QAA@PBD@Z(ptr str) unsupported_os_ctor_str
+@ thiscall -arch=i386 ??0unsupported_os@Concurrency@@QAE@PBD@Z(ptr str) unsupported_os_ctor_str
+@ cdecl -arch=win64 ??0unsupported_os@Concurrency@@QEAA@PEBD@Z(ptr str) unsupported_os_ctor_str
+@ cdecl -arch=arm ??0unsupported_os@Concurrency@@QAA@XZ(ptr) unsupported_os_ctor
+@ thiscall -arch=i386 ??0unsupported_os@Concurrency@@QAE@XZ(ptr) unsupported_os_ctor
+@ cdecl -arch=win64 ??0unsupported_os@Concurrency@@QEAA@XZ(ptr) unsupported_os_ctor
 @ cdecl -arch=arm ??1SchedulerPolicy@Concurrency@@QAA@XZ(ptr) SchedulerPolicy_dtor
 @ thiscall -arch=i386 ??1SchedulerPolicy@Concurrency@@QAE@XZ(ptr) SchedulerPolicy_dtor
 @ cdecl -arch=win64 ??1SchedulerPolicy@Concurrency@@QEAA@XZ(ptr) SchedulerPolicy_dtor
@@ -251,12 +251,12 @@
 @ cdecl -arch=arm ??1_Scoped_lock@_ReentrantPPLLock@details@Concurrency@@QAA@XZ(ptr) _ReentrantPPLLock__Scoped_lock_dtor
 @ thiscall -arch=i386 ??1_Scoped_lock@_ReentrantPPLLock@details@Concurrency@@QAE@XZ(ptr) _ReentrantPPLLock__Scoped_lock_dtor
 @ cdecl -arch=win64 ??1_Scoped_lock@_ReentrantPPLLock@details@Concurrency@@QEAA@XZ(ptr) _ReentrantPPLLock__Scoped_lock_dtor
-@ stub -arch=arm ??1_SpinLock@details@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??1_SpinLock@details@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??1_SpinLock@details@Concurrency@@QEAA@XZ
-@ stub -arch=arm ??1_TaskCollection@details@Concurrency@@QAA@XZ
-@ stub -arch=i386 ??1_TaskCollection@details@Concurrency@@QAE@XZ
-@ stub -arch=win64 ??1_TaskCollection@details@Concurrency@@QEAA@XZ
+@ cdecl -arch=arm ??1_SpinLock@details@Concurrency@@QAA@XZ(ptr) _SpinLock_dtor
+@ thiscall -arch=i386 ??1_SpinLock@details@Concurrency@@QAE@XZ(ptr) _SpinLock_dtor
+@ cdecl -arch=win64 ??1_SpinLock@details@Concurrency@@QEAA@XZ(ptr) _SpinLock_dtor
+@ cdecl -arch=arm ??1_TaskCollection@details@Concurrency@@QAA@XZ(ptr) _TaskCollection_dtor
+@ thiscall -arch=i386 ??1_TaskCollection@details@Concurrency@@QAE@XZ(ptr) _TaskCollection_dtor
+@ cdecl -arch=win64 ??1_TaskCollection@details@Concurrency@@QEAA@XZ(ptr) _TaskCollection_dtor
 @ cdecl -arch=arm ??1_Timer@details@Concurrency@@IAA@XZ(ptr) _Timer_dtor
 @ thiscall -arch=i386 ??1_Timer@details@Concurrency@@IAE@XZ(ptr) _Timer_dtor
 @ cdecl -arch=win64 ??1_Timer@details@Concurrency@@IEAA@XZ(ptr) _Timer_dtor
@@ -299,12 +299,12 @@
 @ cdecl -arch=win64 ??2@YAPEAX_KHPEBDH@Z(long long str long) operator_new_dbg
 @ cdecl -arch=win32 ??3@YAXPAX@Z(ptr) operator_delete
 @ cdecl -arch=win64 ??3@YAXPEAX@Z(ptr) operator_delete
-@ stub -arch=arm ??4?$_SpinWait@$00@details@Concurrency@@QAAAAV012@ABV012@@Z
-@ stub -arch=i386 ??4?$_SpinWait@$00@details@Concurrency@@QAEAAV012@ABV012@@Z
-@ stub -arch=win64 ??4?$_SpinWait@$00@details@Concurrency@@QEAAAEAV012@AEBV012@@Z
-@ stub -arch=arm ??4?$_SpinWait@$0A@@details@Concurrency@@QAAAAV012@ABV012@@Z
-@ stub -arch=i386 ??4?$_SpinWait@$0A@@details@Concurrency@@QAEAAV012@ABV012@@Z
-@ stub -arch=win64 ??4?$_SpinWait@$0A@@details@Concurrency@@QEAAAEAV012@AEBV012@@Z
+@ cdecl -arch=arm ??4?$_SpinWait@$00@details@Concurrency@@QAAAAV012@ABV012@@Z(ptr ptr) SpinWait_op_assign
+@ thiscall -arch=i386 ??4?$_SpinWait@$00@details@Concurrency@@QAEAAV012@ABV012@@Z(ptr ptr) SpinWait_op_assign
+@ cdecl -arch=win64 ??4?$_SpinWait@$00@details@Concurrency@@QEAAAEAV012@AEBV012@@Z(ptr ptr) SpinWait_op_assign
+@ cdecl -arch=arm ??4?$_SpinWait@$0A@@details@Concurrency@@QAAAAV012@ABV012@@Z(ptr ptr) SpinWait_op_assign
+@ thiscall -arch=i386 ??4?$_SpinWait@$0A@@details@Concurrency@@QAEAAV012@ABV012@@Z(ptr ptr) SpinWait_op_assign
+@ cdecl -arch=win64 ??4?$_SpinWait@$0A@@details@Concurrency@@QEAAAEAV012@AEBV012@@Z(ptr ptr) SpinWait_op_assign
 @ cdecl -arch=arm ??4SchedulerPolicy@Concurrency@@QAAAAV01@ABV01@@Z(ptr ptr) SchedulerPolicy_op_assign
 @ thiscall -arch=i386 ??4SchedulerPolicy@Concurrency@@QAEAAV01@ABV01@@Z(ptr ptr) SchedulerPolicy_op_assign
 @ cdecl -arch=win64 ??4SchedulerPolicy@Concurrency@@QEAAAEAV01@AEBV01@@Z(ptr ptr) SchedulerPolicy_op_assign
@@ -356,36 +356,36 @@
 @ cdecl -arch=win64 ?Create@CurrentScheduler@Concurrency@@SAXAEBVSchedulerPolicy@2@@Z(ptr) CurrentScheduler_Create
 @ cdecl -arch=win32 ?Create@Scheduler@Concurrency@@SAPAV12@ABVSchedulerPolicy@2@@Z(ptr) Scheduler_Create
 @ cdecl -arch=win64 ?Create@Scheduler@Concurrency@@SAPEAV12@AEBVSchedulerPolicy@2@@Z(ptr) Scheduler_Create
-@ stub -arch=win32 ?CreateResourceManager@Concurrency@@YAPAUIResourceManager@1@XZ
-@ stub -arch=win64 ?CreateResourceManager@Concurrency@@YAPEAUIResourceManager@1@XZ
+@ cdecl -arch=win32 ?CreateResourceManager@Concurrency@@YAPAUIResourceManager@1@XZ() Concurrency_CreateResourceManager
+@ cdecl -arch=win64 ?CreateResourceManager@Concurrency@@YAPEAUIResourceManager@1@XZ() Concurrency_CreateResourceManager
 @ cdecl -arch=win32 ?CreateScheduleGroup@CurrentScheduler@Concurrency@@SAPAVScheduleGroup@2@XZ() CurrentScheduler_CreateScheduleGroup
 @ cdecl -arch=win64 ?CreateScheduleGroup@CurrentScheduler@Concurrency@@SAPEAVScheduleGroup@2@XZ() CurrentScheduler_CreateScheduleGroup
 @ cdecl -arch=win32 ?CurrentContext@Context@Concurrency@@SAPAV12@XZ() Context_CurrentContext
 @ cdecl -arch=win64 ?CurrentContext@Context@Concurrency@@SAPEAV12@XZ() Context_CurrentContext
 @ cdecl ?Detach@CurrentScheduler@Concurrency@@SAXXZ() CurrentScheduler_Detach
-@ stub ?DisableTracing@Concurrency@@YAJXZ
-@ stub ?EnableTracing@Concurrency@@YAJXZ
+@ cdecl ?DisableTracing@Concurrency@@YAJXZ() Concurrency_DisableTracing
+@ cdecl ?EnableTracing@Concurrency@@YAJXZ() Concurrency_EnableTracing
 @ cdecl -arch=win32 ?Free@Concurrency@@YAXPAX@Z(ptr) Concurrency_Free
 @ cdecl -arch=win64 ?Free@Concurrency@@YAXPEAX@Z(ptr) Concurrency_Free
 @ cdecl -arch=win32 ?Get@CurrentScheduler@Concurrency@@SAPAVScheduler@2@XZ() CurrentScheduler_Get
 @ cdecl -arch=win64 ?Get@CurrentScheduler@Concurrency@@SAPEAVScheduler@2@XZ() CurrentScheduler_Get
-@ stub ?GetExecutionContextId@Concurrency@@YAIXZ
+@ cdecl ?GetExecutionContextId@Concurrency@@YAIXZ() Concurrency_GetExecutionContextId
 @ cdecl ?GetNumberOfVirtualProcessors@CurrentScheduler@Concurrency@@SAIXZ() CurrentScheduler_GetNumberOfVirtualProcessors
-@ stub ?GetOSVersion@Concurrency@@YA?AW4OSVersion@IResourceManager@1@XZ
+@ cdecl ?GetOSVersion@Concurrency@@YA?AW4OSVersion@IResourceManager@1@XZ() Concurrency_GetOSVersion
 @ cdecl ?GetPolicy@CurrentScheduler@Concurrency@@SA?AVSchedulerPolicy@2@XZ(ptr) CurrentScheduler_GetPolicy
 @ cdecl -arch=arm ?GetPolicyValue@SchedulerPolicy@Concurrency@@QBAIW4PolicyElementKey@2@@Z(ptr long) SchedulerPolicy_GetPolicyValue
 @ thiscall -arch=i386 ?GetPolicyValue@SchedulerPolicy@Concurrency@@QBEIW4PolicyElementKey@2@@Z(ptr long) SchedulerPolicy_GetPolicyValue
 @ cdecl -arch=win64 ?GetPolicyValue@SchedulerPolicy@Concurrency@@QEBAIW4PolicyElementKey@2@@Z(ptr long) SchedulerPolicy_GetPolicyValue
-@ stub ?GetProcessorCount@Concurrency@@YAIXZ
-@ stub ?GetProcessorNodeCount@Concurrency@@YAIXZ
-@ stub ?GetSchedulerId@Concurrency@@YAIXZ
-@ stub -arch=win32 ?GetSharedTimerQueue@details@Concurrency@@YAPAXXZ
-@ stub -arch=win64 ?GetSharedTimerQueue@details@Concurrency@@YAPEAXXZ
+@ cdecl ?GetProcessorCount@Concurrency@@YAIXZ() Concurrency_GetProcessorCount
+@ cdecl ?GetProcessorNodeCount@Concurrency@@YAIXZ() Concurrency_GetProcessorNodeCount
+@ cdecl ?GetSchedulerId@Concurrency@@YAIXZ() Concurrency_GetSchedulerId
+@ cdecl -arch=win32 ?GetSharedTimerQueue@details@Concurrency@@YAPAXXZ() Concurrency_details_GetSharedTimerQueue
+@ cdecl -arch=win64 ?GetSharedTimerQueue@details@Concurrency@@YAPEAXXZ() Concurrency_details_GetSharedTimerQueue
 @ cdecl ?Id@Context@Concurrency@@SAIXZ() Context_Id
 @ cdecl ?Id@CurrentScheduler@Concurrency@@SAIXZ() CurrentScheduler_Id
 @ cdecl ?IsCurrentTaskCollectionCanceling@Context@Concurrency@@SA_NXZ() Context_IsCurrentTaskCollectionCanceling
-@ stub -arch=win32 ?Log2@details@Concurrency@@YAKI@Z
-@ stub -arch=win64 ?Log2@details@Concurrency@@YAK_K@Z
+@ cdecl -arch=win32 ?Log2@details@Concurrency@@YAKI@Z(long) Concurrency_details_Log2
+@ cdecl -arch=win64 ?Log2@details@Concurrency@@YAK_K@Z(long) Concurrency_details_Log2
 @ cdecl ?Oversubscribe@Context@Concurrency@@SAX_N@Z(long) Context_Oversubscribe
 @ cdecl -arch=win32 ?RegisterShutdownEvent@CurrentScheduler@Concurrency@@SAXPAX@Z(long) CurrentScheduler_RegisterShutdownEvent
 @ cdecl -arch=win64 ?RegisterShutdownEvent@CurrentScheduler@Concurrency@@SAXPEAX@Z(long) CurrentScheduler_RegisterShutdownEvent
@@ -403,9 +403,9 @@
 @ cdecl -arch=win64 ?SetPolicyValue@SchedulerPolicy@Concurrency@@QEAAIW4PolicyElementKey@2@I@Z(ptr long long) SchedulerPolicy_SetPolicyValue
 @ cdecl ?VirtualProcessorId@Context@Concurrency@@SAIXZ() Context_VirtualProcessorId
 @ cdecl ?Yield@Context@Concurrency@@SAXXZ() Context_Yield
-@ stub -arch=arm ?_Abort@_StructuredTaskCollection@details@Concurrency@@AAAXXZ
-@ stub -arch=i386 ?_Abort@_StructuredTaskCollection@details@Concurrency@@AAEXXZ
-@ stub -arch=win64 ?_Abort@_StructuredTaskCollection@details@Concurrency@@AEAAXXZ
+@ cdecl -arch=arm ?_Abort@_StructuredTaskCollection@details@Concurrency@@AAAXXZ(ptr) _StructuredTaskCollection__Abort
+@ thiscall -arch=i386 ?_Abort@_StructuredTaskCollection@details@Concurrency@@AAEXXZ(ptr) _StructuredTaskCollection__Abort
+@ cdecl -arch=win64 ?_Abort@_StructuredTaskCollection@details@Concurrency@@AEAAXXZ(ptr) _StructuredTaskCollection__Abort
 @ cdecl -arch=arm ?_Acquire@_NonReentrantBlockingLock@details@Concurrency@@QAAXXZ(ptr) _ReentrantBlockingLock__Acquire
 @ thiscall -arch=i386 ?_Acquire@_NonReentrantBlockingLock@details@Concurrency@@QAEXXZ(ptr) _ReentrantBlockingLock__Acquire
 @ cdecl -arch=win64 ?_Acquire@_NonReentrantBlockingLock@details@Concurrency@@QEAAXXZ(ptr) _ReentrantBlockingLock__Acquire
@@ -415,38 +415,38 @@
 @ cdecl -arch=arm ?_Acquire@_ReentrantBlockingLock@details@Concurrency@@QAAXXZ(ptr) _ReentrantBlockingLock__Acquire
 @ thiscall -arch=i386 ?_Acquire@_ReentrantBlockingLock@details@Concurrency@@QAEXXZ(ptr) _ReentrantBlockingLock__Acquire
 @ cdecl -arch=win64 ?_Acquire@_ReentrantBlockingLock@details@Concurrency@@QEAAXXZ(ptr) _ReentrantBlockingLock__Acquire
-@ stub -arch=arm ?_Acquire@_ReentrantLock@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_Acquire@_ReentrantLock@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_Acquire@_ReentrantLock@details@Concurrency@@QEAAXXZ
+@ cdecl -arch=arm ?_Acquire@_ReentrantLock@details@Concurrency@@QAAXXZ(ptr) _ReentrantLock__Acquire
+@ thiscall -arch=i386 ?_Acquire@_ReentrantLock@details@Concurrency@@QAEXXZ(ptr) _ReentrantLock__Acquire
+@ cdecl -arch=win64 ?_Acquire@_ReentrantLock@details@Concurrency@@QEAAXXZ(ptr) _ReentrantLock__Acquire
 @ cdecl -arch=arm ?_Acquire@_ReentrantPPLLock@details@Concurrency@@QAAXPAX@Z(ptr ptr) _ReentrantPPLLock__Acquire
 @ thiscall -arch=i386 ?_Acquire@_ReentrantPPLLock@details@Concurrency@@QAEXPAX@Z(ptr ptr) _ReentrantPPLLock__Acquire
 @ cdecl -arch=win64 ?_Acquire@_ReentrantPPLLock@details@Concurrency@@QEAAXPEAX@Z(ptr ptr) _ReentrantPPLLock__Acquire
-@ stub -arch=arm ?_AcquireRead@_ReaderWriterLock@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_AcquireRead@_ReaderWriterLock@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_AcquireRead@_ReaderWriterLock@details@Concurrency@@QEAAXXZ
-@ stub -arch=arm ?_AcquireWrite@_ReaderWriterLock@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_AcquireWrite@_ReaderWriterLock@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_AcquireWrite@_ReaderWriterLock@details@Concurrency@@QEAAXXZ
+@ cdecl -arch=arm ?_AcquireRead@_ReaderWriterLock@details@Concurrency@@QAAXXZ(ptr) _ReaderWriterLock__AcquireRead
+@ thiscall -arch=i386 ?_AcquireRead@_ReaderWriterLock@details@Concurrency@@QAEXXZ(ptr) _ReaderWriterLock__AcquireRead
+@ cdecl -arch=win64 ?_AcquireRead@_ReaderWriterLock@details@Concurrency@@QEAAXXZ(ptr) _ReaderWriterLock__AcquireRead
+@ cdecl -arch=arm ?_AcquireWrite@_ReaderWriterLock@details@Concurrency@@QAAXXZ(ptr) _ReaderWriterLock__AcquireWrite
+@ thiscall -arch=i386 ?_AcquireWrite@_ReaderWriterLock@details@Concurrency@@QAEXXZ(ptr) _ReaderWriterLock__AcquireWrite
+@ cdecl -arch=win64 ?_AcquireWrite@_ReaderWriterLock@details@Concurrency@@QEAAXXZ(ptr) _ReaderWriterLock__AcquireWrite
 @ cdecl -arch=arm ?_Cancel@_StructuredTaskCollection@details@Concurrency@@QAAXXZ(ptr) _StructuredTaskCollection__Cancel
 @ thiscall -arch=i386 ?_Cancel@_StructuredTaskCollection@details@Concurrency@@QAEXXZ(ptr) _StructuredTaskCollection__Cancel
 @ cdecl -arch=win64 ?_Cancel@_StructuredTaskCollection@details@Concurrency@@QEAAXXZ(ptr) _StructuredTaskCollection__Cancel
-@ stub -arch=arm ?_Cancel@_TaskCollection@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_Cancel@_TaskCollection@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_Cancel@_TaskCollection@details@Concurrency@@QEAAXXZ
+@ cdecl -arch=arm ?_Cancel@_TaskCollection@details@Concurrency@@QAAXXZ(ptr) _TaskCollection__Cancel
+@ thiscall -arch=i386 ?_Cancel@_TaskCollection@details@Concurrency@@QAEXXZ(ptr) _TaskCollection__Cancel
+@ cdecl -arch=win64 ?_Cancel@_TaskCollection@details@Concurrency@@QEAAXXZ(ptr) _TaskCollection__Cancel
 @ cdecl -arch=arm ?_CheckTaskCollection@_UnrealizedChore@details@Concurrency@@IAAXXZ(ptr) _UnrealizedChore__CheckTaskCollection
 @ thiscall -arch=i386 ?_CheckTaskCollection@_UnrealizedChore@details@Concurrency@@IAEXXZ(ptr) _UnrealizedChore__CheckTaskCollection
 @ cdecl -arch=win64 ?_CheckTaskCollection@_UnrealizedChore@details@Concurrency@@IEAAXXZ(ptr) _UnrealizedChore__CheckTaskCollection
-@ stub -arch=win32 ?_ConcRT_Assert@details@Concurrency@@YAXPBD0H@Z
-@ stub -arch=win64 ?_ConcRT_Assert@details@Concurrency@@YAXPEBD0H@Z
-@ stub -arch=win32 ?_ConcRT_CoreAssert@details@Concurrency@@YAXPBD0H@Z
-@ stub -arch=win64 ?_ConcRT_CoreAssert@details@Concurrency@@YAXPEBD0H@Z
-@ stub -arch=win32 ?_ConcRT_DumpMessage@details@Concurrency@@YAXPB_WZZ
-@ stub -arch=win64 ?_ConcRT_DumpMessage@details@Concurrency@@YAXPEB_WZZ
-@ stub -arch=win32 ?_ConcRT_Trace@details@Concurrency@@YAXHPB_WZZ
-@ stub -arch=win64 ?_ConcRT_Trace@details@Concurrency@@YAXHPEB_WZZ
-@ stub -arch=arm ?_Copy_str@exception@std@@AAAXPBD@Z
-@ stub -arch=i386 ?_Copy_str@exception@std@@AAEXPBD@Z
-@ stub -arch=win64 ?_Copy_str@exception@std@@AEAAXPEBD@Z
+@ cdecl -arch=win32 ?_ConcRT_Assert@details@Concurrency@@YAXPBD0H@Z(str str long) Concurrency_details__ConcRT_Assert
+@ cdecl -arch=win64 ?_ConcRT_Assert@details@Concurrency@@YAXPEBD0H@Z(str str long) Concurrency_details__ConcRT_Assert
+@ cdecl -arch=win32 ?_ConcRT_CoreAssert@details@Concurrency@@YAXPBD0H@Z(str str long) Concurrency_details__ConcRT_CoreAssert
+@ cdecl -arch=win64 ?_ConcRT_CoreAssert@details@Concurrency@@YAXPEBD0H@Z(str str long) Concurrency_details__ConcRT_CoreAssert
+@ varargs -arch=win32 ?_ConcRT_DumpMessage@details@Concurrency@@YAXPB_WZZ(wstr) Concurrency_details__ConcRT_DumpMessage
+@ varargs -arch=win64 ?_ConcRT_DumpMessage@details@Concurrency@@YAXPEB_WZZ(wstr) Concurrency_details__ConcRT_DumpMessage
+@ varargs -arch=win32 ?_ConcRT_Trace@details@Concurrency@@YAXHPB_WZZ(long wstr) Concurrency_details__ConcRT_Trace
+@ varargs -arch=win64 ?_ConcRT_Trace@details@Concurrency@@YAXHPEB_WZZ(long wstr) Concurrency_details__ConcRT_Trace
+@ cdecl -arch=arm ?_Copy_str@exception@std@@AAAXPBD@Z(ptr str) exception__Copy_str
+@ thiscall -arch=i386 ?_Copy_str@exception@std@@AAEXPBD@Z(ptr str) exception__Copy_str
+@ cdecl -arch=win64 ?_Copy_str@exception@std@@AEAAXPEBD@Z(ptr str) exception__Copy_str
 @ cdecl -arch=arm ?_DoYield@?$_SpinWait@$00@details@Concurrency@@IAAXXZ(ptr) SpinWait__DoYield
 @ thiscall -arch=i386 ?_DoYield@?$_SpinWait@$00@details@Concurrency@@IAEXXZ(ptr) SpinWait__DoYield
 @ cdecl -arch=win64 ?_DoYield@?$_SpinWait@$00@details@Concurrency@@IEAAXXZ(ptr) SpinWait__DoYield
@@ -456,9 +456,9 @@
 @ cdecl -arch=arm ?_IsCanceling@_StructuredTaskCollection@details@Concurrency@@QAA_NXZ(ptr) _StructuredTaskCollection__IsCanceling
 @ thiscall -arch=i386 ?_IsCanceling@_StructuredTaskCollection@details@Concurrency@@QAE_NXZ(ptr) _StructuredTaskCollection__IsCanceling
 @ cdecl -arch=win64 ?_IsCanceling@_StructuredTaskCollection@details@Concurrency@@QEAA_NXZ(ptr) _StructuredTaskCollection__IsCanceling
-@ stub -arch=arm ?_IsCanceling@_TaskCollection@details@Concurrency@@QAA_NXZ
-@ stub -arch=i386 ?_IsCanceling@_TaskCollection@details@Concurrency@@QAE_NXZ
-@ stub -arch=win64 ?_IsCanceling@_TaskCollection@details@Concurrency@@QEAA_NXZ
+@ cdecl -arch=arm ?_IsCanceling@_TaskCollection@details@Concurrency@@QAA_NXZ(ptr) _TaskCollection__IsCanceling
+@ thiscall -arch=i386 ?_IsCanceling@_TaskCollection@details@Concurrency@@QAE_NXZ(ptr) _TaskCollection__IsCanceling
+@ cdecl -arch=win64 ?_IsCanceling@_TaskCollection@details@Concurrency@@QEAA_NXZ(ptr) _TaskCollection__IsCanceling
 @ cdecl -arch=win32 ?_Name_base@type_info@@CAPBDPBV1@PAU__type_info_node@@@Z(ptr ptr) type_info_name_base
 @ cdecl -arch=win64 ?_Name_base@type_info@@CAPEBDPEBV1@PEAU__type_info_node@@@Z(ptr ptr) type_info_name_base
 @ cdecl -arch=win32 ?_Name_base_internal@type_info@@CAPBDPBV1@PAU__type_info_node@@@Z(ptr ptr) type_info_name_base
@@ -478,18 +478,18 @@
 @ cdecl -arch=arm ?_Release@_ReentrantBlockingLock@details@Concurrency@@QAAXXZ(ptr) _ReentrantBlockingLock__Release
 @ thiscall -arch=i386 ?_Release@_ReentrantBlockingLock@details@Concurrency@@QAEXXZ(ptr) _ReentrantBlockingLock__Release
 @ cdecl -arch=win64 ?_Release@_ReentrantBlockingLock@details@Concurrency@@QEAAXXZ(ptr) _ReentrantBlockingLock__Release
-@ stub -arch=arm ?_Release@_ReentrantLock@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_Release@_ReentrantLock@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_Release@_ReentrantLock@details@Concurrency@@QEAAXXZ
+@ cdecl -arch=arm ?_Release@_ReentrantLock@details@Concurrency@@QAAXXZ(ptr) _ReentrantLock__Release
+@ thiscall -arch=i386 ?_Release@_ReentrantLock@details@Concurrency@@QAEXXZ(ptr) _ReentrantLock__Release
+@ cdecl -arch=win64 ?_Release@_ReentrantLock@details@Concurrency@@QEAAXXZ(ptr) _ReentrantLock__Release
 @ cdecl -arch=arm ?_Release@_ReentrantPPLLock@details@Concurrency@@QAAXXZ(ptr) _ReentrantPPLLock__Release
 @ thiscall -arch=i386 ?_Release@_ReentrantPPLLock@details@Concurrency@@QAEXXZ(ptr) _ReentrantPPLLock__Release
 @ cdecl -arch=win64 ?_Release@_ReentrantPPLLock@details@Concurrency@@QEAAXXZ(ptr) _ReentrantPPLLock__Release
-@ stub -arch=arm ?_ReleaseRead@_ReaderWriterLock@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_ReleaseRead@_ReaderWriterLock@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_ReleaseRead@_ReaderWriterLock@details@Concurrency@@QEAAXXZ
-@ stub -arch=arm ?_ReleaseWrite@_ReaderWriterLock@details@Concurrency@@QAAXXZ
-@ stub -arch=i386 ?_ReleaseWrite@_ReaderWriterLock@details@Concurrency@@QAEXXZ
-@ stub -arch=win64 ?_ReleaseWrite@_ReaderWriterLock@details@Concurrency@@QEAAXXZ
+@ cdecl -arch=arm ?_ReleaseRead@_ReaderWriterLock@details@Concurrency@@QAAXXZ(ptr) _ReaderWriterLock__ReleaseRead
+@ thiscall -arch=i386 ?_ReleaseRead@_ReaderWriterLock@details@Concurrency@@QAEXXZ(ptr) _ReaderWriterLock__ReleaseRead
+@ cdecl -arch=win64 ?_ReleaseRead@_ReaderWriterLock@details@Concurrency@@QEAAXXZ(ptr) _ReaderWriterLock__ReleaseRead
+@ cdecl -arch=arm ?_ReleaseWrite@_ReaderWriterLock@details@Concurrency@@QAAXXZ(ptr) _ReaderWriterLock__ReleaseWrite
+@ thiscall -arch=i386 ?_ReleaseWrite@_ReaderWriterLock@details@Concurrency@@QAEXXZ(ptr) _ReaderWriterLock__ReleaseWrite
+@ cdecl -arch=win64 ?_ReleaseWrite@_ReaderWriterLock@details@Concurrency@@QEAAXXZ(ptr) _ReaderWriterLock__ReleaseWrite
 @ cdecl -arch=arm ?_Reset@?$_SpinWait@$00@details@Concurrency@@IAAXXZ(ptr) SpinWait__Reset
 @ thiscall -arch=i386 ?_Reset@?$_SpinWait@$00@details@Concurrency@@IAEXXZ(ptr) SpinWait__Reset
 @ cdecl -arch=win64 ?_Reset@?$_SpinWait@$00@details@Concurrency@@IEAAXXZ(ptr) SpinWait__Reset
@@ -499,15 +499,15 @@
 @ stdcall -arch=arm ?_RunAndWait@_StructuredTaskCollection@details@Concurrency@@QAA?AW4_TaskCollectionStatus@23@PAV_UnrealizedChore@23@@Z(ptr ptr) _StructuredTaskCollection__RunAndWait
 @ stdcall -arch=i386 ?_RunAndWait@_StructuredTaskCollection@details@Concurrency@@QAG?AW4_TaskCollectionStatus@23@PAV_UnrealizedChore@23@@Z(ptr ptr) _StructuredTaskCollection__RunAndWait
 @ stdcall -arch=win64 ?_RunAndWait@_StructuredTaskCollection@details@Concurrency@@QEAA?AW4_TaskCollectionStatus@23@PEAV_UnrealizedChore@23@@Z(ptr ptr) _StructuredTaskCollection__RunAndWait
-@ stub -arch=arm ?_RunAndWait@_TaskCollection@details@Concurrency@@QAA?AW4_TaskCollectionStatus@23@PAV_UnrealizedChore@23@@Z
-@ stub -arch=i386 ?_RunAndWait@_TaskCollection@details@Concurrency@@QAG?AW4_TaskCollectionStatus@23@PAV_UnrealizedChore@23@@Z
-@ stub -arch=win64 ?_RunAndWait@_TaskCollection@details@Concurrency@@QEAA?AW4_TaskCollectionStatus@23@PEAV_UnrealizedChore@23@@Z
+@ stdcall -arch=arm ?_RunAndWait@_TaskCollection@details@Concurrency@@QAA?AW4_TaskCollectionStatus@23@PAV_UnrealizedChore@23@@Z(ptr ptr) _TaskCollection__RunAndWait
+@ stdcall -arch=i386 ?_RunAndWait@_TaskCollection@details@Concurrency@@QAG?AW4_TaskCollectionStatus@23@PAV_UnrealizedChore@23@@Z(ptr ptr) _TaskCollection__RunAndWait
+@ stdcall -arch=win64 ?_RunAndWait@_TaskCollection@details@Concurrency@@QEAA?AW4_TaskCollectionStatus@23@PEAV_UnrealizedChore@23@@Z(ptr ptr) _TaskCollection__RunAndWait
 @ cdecl -arch=arm ?_Schedule@_StructuredTaskCollection@details@Concurrency@@QAAXPAV_UnrealizedChore@23@@Z(ptr ptr) _StructuredTaskCollection__Schedule
 @ thiscall -arch=i386 ?_Schedule@_StructuredTaskCollection@details@Concurrency@@QAEXPAV_UnrealizedChore@23@@Z(ptr ptr) _StructuredTaskCollection__Schedule
 @ cdecl -arch=win64 ?_Schedule@_StructuredTaskCollection@details@Concurrency@@QEAAXPEAV_UnrealizedChore@23@@Z(ptr ptr) _StructuredTaskCollection__Schedule
-@ stub -arch=arm ?_Schedule@_TaskCollection@details@Concurrency@@QAAXPAV_UnrealizedChore@23@@Z
-@ stub -arch=i386 ?_Schedule@_TaskCollection@details@Concurrency@@QAEXPAV_UnrealizedChore@23@@Z
-@ stub -arch=win64 ?_Schedule@_TaskCollection@details@Concurrency@@QEAAXPEAV_UnrealizedChore@23@@Z
+@ cdecl -arch=arm ?_Schedule@_TaskCollection@details@Concurrency@@QAAXPAV_UnrealizedChore@23@@Z(ptr ptr) _TaskCollection__Schedule
+@ thiscall -arch=i386 ?_Schedule@_TaskCollection@details@Concurrency@@QAEXPAV_UnrealizedChore@23@@Z(ptr ptr) _TaskCollection__Schedule
+@ cdecl -arch=win64 ?_Schedule@_TaskCollection@details@Concurrency@@QEAAXPEAV_UnrealizedChore@23@@Z(ptr ptr) _TaskCollection__Schedule
 @ cdecl -arch=arm ?_SetSpinCount@?$_SpinWait@$00@details@Concurrency@@QAAXI@Z(ptr long) SpinWait__SetSpinCount
 @ thiscall -arch=i386 ?_SetSpinCount@?$_SpinWait@$00@details@Concurrency@@QAEXI@Z(ptr long) SpinWait__SetSpinCount
 @ cdecl -arch=win64 ?_SetSpinCount@?$_SpinWait@$00@details@Concurrency@@QEAAXI@Z(ptr long) SpinWait__SetSpinCount
@@ -533,9 +533,9 @@
 @ cdecl -arch=arm ?_Stop@_Timer@details@Concurrency@@IAAXXZ(ptr) _Timer__Stop
 @ thiscall -arch=i386 ?_Stop@_Timer@details@Concurrency@@IAEXXZ(ptr) _Timer__Stop
 @ cdecl -arch=win64 ?_Stop@_Timer@details@Concurrency@@IEAAXXZ(ptr) _Timer__Stop
-@ stub -arch=arm ?_Tidy@exception@std@@AAAXXZ
-@ stub -arch=i386 ?_Tidy@exception@std@@AAEXXZ
-@ stub -arch=win64 ?_Tidy@exception@std@@AEAAXXZ
+@ cdecl -arch=arm ?_Tidy@exception@std@@AAAXXZ(ptr) exception__Tidy
+@ thiscall -arch=i386 ?_Tidy@exception@std@@AAEXXZ(ptr) exception__Tidy
+@ cdecl -arch=win64 ?_Tidy@exception@std@@AEAAXXZ(ptr) exception__Tidy
 @ cdecl -arch=win32 ?_Trace_ppl_function@Concurrency@@YAXABU_GUID@@EW4ConcRT_EventType@1@@Z(ptr long long) _Trace_ppl_function
 @ cdecl -arch=win64 ?_Trace_ppl_function@Concurrency@@YAXAEBU_GUID@@EW4ConcRT_EventType@1@@Z(ptr long long) _Trace_ppl_function
 @ cdecl -arch=arm ?_TryAcquire@_NonReentrantBlockingLock@details@Concurrency@@QAA_NXZ(ptr) _ReentrantBlockingLock__TryAcquire
@@ -544,12 +544,12 @@
 @ cdecl -arch=arm ?_TryAcquire@_ReentrantBlockingLock@details@Concurrency@@QAA_NXZ(ptr) _ReentrantBlockingLock__TryAcquire
 @ thiscall -arch=i386 ?_TryAcquire@_ReentrantBlockingLock@details@Concurrency@@QAE_NXZ(ptr) _ReentrantBlockingLock__TryAcquire
 @ cdecl -arch=win64 ?_TryAcquire@_ReentrantBlockingLock@details@Concurrency@@QEAA_NXZ(ptr) _ReentrantBlockingLock__TryAcquire
-@ stub -arch=arm ?_TryAcquire@_ReentrantLock@details@Concurrency@@QAA_NXZ
-@ stub -arch=i386 ?_TryAcquire@_ReentrantLock@details@Concurrency@@QAE_NXZ
-@ stub -arch=win64 ?_TryAcquire@_ReentrantLock@details@Concurrency@@QEAA_NXZ
-@ stub -arch=arm ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QAA_NXZ
-@ stub -arch=i386 ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QAE_NXZ
-@ stub -arch=win64 ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QEAA_NXZ
+@ cdecl -arch=arm ?_TryAcquire@_ReentrantLock@details@Concurrency@@QAA_NXZ(ptr) _ReentrantLock__TryAcquire
+@ thiscall -arch=i386 ?_TryAcquire@_ReentrantLock@details@Concurrency@@QAE_NXZ(ptr) _ReentrantLock__TryAcquire
+@ cdecl -arch=win64 ?_TryAcquire@_ReentrantLock@details@Concurrency@@QEAA_NXZ(ptr) _ReentrantLock__TryAcquire
+@ cdecl -arch=arm ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QAA_NXZ(ptr) _ReaderWriterLock__TryAcquireWrite
+@ thiscall -arch=i386 ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QAE_NXZ(ptr) _ReaderWriterLock__TryAcquireWrite
+@ cdecl -arch=win64 ?_TryAcquireWrite@_ReaderWriterLock@details@Concurrency@@QEAA_NXZ(ptr) _ReaderWriterLock__TryAcquireWrite
 @ cdecl -arch=win32 ?_Type_info_dtor@type_info@@CAXPAV1@@Z(ptr) type_info_dtor_static
 @ cdecl -arch=win64 ?_Type_info_dtor@type_info@@CAXPEAV1@@Z(ptr) type_info_dtor_static
 @ cdecl -arch=win32 ?_Type_info_dtor_internal@type_info@@CAXPAV1@@Z(ptr) type_info_dtor_static
@@ -592,13 +592,13 @@
 @ cdecl -arch=win32 ?_query_new_handler@@YAP6AHI@ZXZ() _query_new_handler
 @ cdecl -arch=win64 ?_query_new_handler@@YAP6AH_K@ZXZ() _query_new_handler
 @ cdecl ?_query_new_mode@@YAHXZ() _query_new_mode
-@ stub -arch=win32 ?_set_new_handler@@YAP6AHI@ZH@Z  # int (__cdecl*__cdecl _set_new_handler(int))(unsigned int)
-@ stub -arch=win64 ?_set_new_handler@@YAP6AH_K@ZH@Z  # int (__cdecl*__cdecl _set_new_handler(int))(unsigned __int64)
+@ cdecl -arch=win32 ?_set_new_handler@@YAP6AHI@ZH@Z(long) _set_new_handler_int
+@ cdecl -arch=win64 ?_set_new_handler@@YAP6AH_K@ZH@Z(long) _set_new_handler_int
 @ cdecl -arch=win32 ?_set_new_handler@@YAP6AHI@ZP6AHI@Z@Z(ptr) _set_new_handler
 @ cdecl -arch=win64 ?_set_new_handler@@YAP6AH_K@ZP6AH0@Z@Z(ptr) _set_new_handler
 @ cdecl ?_set_new_mode@@YAHH@Z(long) _set_new_mode
-@ stub -arch=win32 ?_set_se_translator@@YAP6AXIPAU_EXCEPTION_POINTERS@@@ZH@Z  # void (__cdecl*__cdecl _set_se_translator(int))(unsigned int,struct _EXCEPTION_POINTERS *)
-@ stub -arch=win64 ?_set_se_translator@@YAP6AXIPEAU_EXCEPTION_POINTERS@@@ZH@Z  # void (__cdecl*__cdecl _set_se_translator(int))(unsigned int,struct _EXCEPTION_POINTERS * __ptr64)
+@ cdecl -arch=win32 ?_set_se_translator@@YAP6AXIPAU_EXCEPTION_POINTERS@@@ZH@Z(long) _set_se_translator_int
+@ cdecl -arch=win64 ?_set_se_translator@@YAP6AXIPEAU_EXCEPTION_POINTERS@@@ZH@Z(long) _set_se_translator_int
 @ cdecl -arch=win32 ?_set_se_translator@@YAP6AXIPAU_EXCEPTION_POINTERS@@@ZP6AXI0@Z@Z(ptr) _set_se_translator
 @ cdecl -arch=win64 ?_set_se_translator@@YAP6AXIPEAU_EXCEPTION_POINTERS@@@ZP6AXI0@Z@Z(ptr) _set_se_translator
 @ cdecl -arch=win32 ?_sopen@@YAHPBDHHH@Z(str long long long) _sopen
@@ -715,10 +715,10 @@
 @ stdcall -arch=!i386,!arm64ec __C_specific_handler(ptr long ptr ptr)
 @ stdcall -arch=arm64ec -norelay __C_specific_handler(ptr long ptr ptr)
 @ cdecl __CppXcptFilter(long ptr)
-@ stub __CxxCallUnwindDelDtor
-@ stub __CxxCallUnwindDtor
-@ stub __CxxCallUnwindStdDelDtor
-@ stub __CxxCallUnwindVecDtor
+@ cdecl __CxxCallUnwindDelDtor(ptr ptr)
+@ cdecl __CxxCallUnwindDtor(ptr ptr)
+@ cdecl __CxxCallUnwindStdDelDtor(ptr ptr)
+@ cdecl __CxxCallUnwindVecDtor(ptr ptr long long ptr)
 @ cdecl __CxxDetectRethrow(ptr)
 @ cdecl __CxxExceptionFilter(ptr ptr long ptr)
 @ cdecl -norelay __CxxFrameHandler(ptr ptr ptr ptr)
@@ -762,8 +762,8 @@
 @ cdecl __fpecode()
 @ cdecl __free_locale(ptr) _free_locale
 @ cdecl __get_current_locale() _get_current_locale
-@ stub __get_flsindex
-@ stub __get_tlsindex
+@ cdecl __get_flsindex()
+@ cdecl __get_tlsindex()
 @ cdecl __getmainargs(ptr ptr ptr long ptr)
 @ extern __initenv MSVCRT___initenv
 @ cdecl __iob_func()
@@ -825,7 +825,7 @@
 @ cdecl __pxcptinfoptrs()
 @ cdecl __report_gsfailure(ptr)
 @ cdecl __set_app_type(long)
-@ stub __set_flsgetvalue
+@ cdecl __set_flsgetvalue()
 @ extern __setlc_active MSVCRT___setlc_active
 @ cdecl __setusermatherr(ptr)
 @ cdecl __strncnt(str long)
@@ -839,7 +839,7 @@
 @ cdecl __tzname() __p__tzname
 @ cdecl __unDName(ptr str long ptr ptr long)
 @ cdecl __unDNameEx(ptr str long ptr ptr ptr long)
-@ stub __unDNameHelper
+@ cdecl __unDNameHelper(ptr str long long)
 @ extern __unguarded_readlc_active MSVCRT___unguarded_readlc_active
 @ cdecl __vswprintf_l(ptr wstr ptr ptr) _vswprintf_l
 @ extern __wargv MSVCRT___wargv
@@ -1068,7 +1068,7 @@
 @ cdecl _getche_nolock()
 @ cdecl _getcwd(str long)
 @ cdecl _getdcwd(long str long)
-@ stub _getdcwd_nolock
+@ cdecl _getdcwd_nolock(long str long)
 @ cdecl _getdiskfree(long ptr)
 @ cdecl _getdllprocaddr(long str long)
 @ cdecl _getdrive()
@@ -1103,7 +1103,7 @@
 @ cdecl _i64toa_s(int64 ptr long long)
 @ cdecl _i64tow(int64 ptr long)
 @ cdecl _i64tow_s(int64 ptr long long)
-@ stub _initptd
+@ cdecl _initptd(ptr ptr)
 @ cdecl _initterm(ptr ptr)
 @ cdecl _initterm_e(ptr ptr)
 @ cdecl -arch=i386 _inp(long)
@@ -1731,7 +1731,7 @@
 @ cdecl _wfullpath(ptr wstr long)
 @ cdecl _wgetcwd(wstr long)
 @ cdecl _wgetdcwd(long wstr long)
-@ stub _wgetdcwd_nolock
+@ cdecl _wgetdcwd_nolock(long wstr long)
 @ cdecl _wgetenv(wstr)
 @ cdecl _wgetenv_s(ptr ptr long wstr)
 @ cdecl _wmakepath(ptr wstr wstr wstr wstr)
