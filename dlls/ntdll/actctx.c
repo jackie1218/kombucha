@@ -5276,7 +5276,7 @@ void actctx_init(void)
     ctx.hModule  = NtCurrentTeb()->Peb->ImageBaseAddress;
     ctx.lpResourceName = (LPCWSTR)CREATEPROCESS_MANIFEST_RESOURCE_ID;
 
-    if (!RtlCreateActivationContext( &actctx, &ctx )) process_actctx = check_actctx( actctx );
+    if (!__wine_create_activation_context( &actctx, &ctx )) process_actctx = check_actctx( actctx );
 
     NtCurrentTeb()->Peb->ActivationContextData = process_actctx;
 }
@@ -5285,11 +5285,61 @@ void actctx_init(void)
 /***********************************************************************
  * RtlCreateActivationContext (NTDLL.@)
  *
- * Create an activation context.
- *
- * FIXME: function signature/prototype is wrong
+ * Create an activation context from raw activation context data.
  */
-NTSTATUS WINAPI RtlCreateActivationContext( ACTIVATION_CONTEXT **new_actctx, const void *ptr )
+NTSTATUS WINAPI RtlCreateActivationContext( ULONG flags, const void *actctx_data, ULONG extra_bytes,
+                                            PVOID notify_routine, PVOID notify_context,
+                                            ACTIVATION_CONTEXT **new_actctx )
+{
+    const struct
+    {
+        ULONG magic;
+        ULONG header_size;
+        ULONG format_version;
+        ULONG total_size;
+        ULONG default_toc_offset;
+        ULONG extended_toc_offset;
+        ULONG assembly_roster_offset;
+        ULONG flags;
+    } *hdr = actctx_data;
+    ACTIVATION_CONTEXT *actctx;
+
+    TRACE( "(%08lx, %p, %lu, %p, %p, %p)\n", flags, actctx_data, extra_bytes,
+           notify_routine, notify_context, new_actctx );
+
+    if (new_actctx) *new_actctx = NULL;
+    if (flags || !actctx_data || extra_bytes > 0x10000 || !new_actctx)
+        return STATUS_INVALID_PARAMETER;
+
+    if (hdr->magic != 0x78746341 /* 'Actx' */ || hdr->format_version != 1)
+        return STATUS_SXS_INVALID_ACTCTXDATA_FORMAT;
+
+    if (!hdr->default_toc_offset || (hdr->default_toc_offset & 3) ||
+        hdr->default_toc_offset >= hdr->total_size ||
+        hdr->default_toc_offset + 16 > hdr->total_size)
+        return STATUS_SXS_INVALID_ACTCTXDATA_FORMAT;
+
+    if (!hdr->assembly_roster_offset || (hdr->assembly_roster_offset & 3) ||
+        hdr->assembly_roster_offset >= hdr->total_size ||
+        hdr->assembly_roster_offset + 20 > hdr->total_size)
+        return STATUS_SXS_INVALID_ACTCTXDATA_FORMAT;
+
+    if (!(actctx = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*actctx) + extra_bytes )))
+        return STATUS_NO_MEMORY;
+
+    actctx->magic = ACTCTX_MAGIC;
+    actctx->ref_count = 1;
+    *new_actctx = actctx;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ * __wine_create_activation_context (NTDLL.@)
+ *
+ * Create an activation context from an ACTCTXW descriptor.
+ */
+NTSTATUS WINAPI __wine_create_activation_context( ACTIVATION_CONTEXT **new_actctx, const void *ptr )
 {
     const ACTCTXW *pActCtx = ptr;  /* FIXME: not the right structure */
     const WCHAR *directory = NULL;
