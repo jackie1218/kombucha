@@ -1,3 +1,7 @@
 MODULE    = adsldpc.dll
 
 EXTRADLLFLAGS = -Wb,--prefer-native
+
+SOURCES = \
+	ldap.c \
+	main.c

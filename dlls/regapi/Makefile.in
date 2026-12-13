@@ -1,3 +1,9 @@
 MODULE    = regapi.dll
+IMPORTS   = advapi32
 
 EXTRADLLFLAGS = -Wb,--prefer-native
+
+SOURCES = \
+	main.c \
+	userconfig.c \
+	winstation.c

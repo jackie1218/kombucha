@@ -6,6 +6,7 @@ IMPORTS   = uuid urlmon propsys oleaut32 ole32 ws2_32 user32 advapi32
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
+	exports.c \
 	imaptransport.c \
 	inetcomm.idl \
 	inetcomm.rc \

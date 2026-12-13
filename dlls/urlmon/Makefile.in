@@ -11,6 +11,7 @@ SOURCES = \
 	binding.c \
 	bindprot.c \
 	download.c \
+	exports.c \
 	file.c \
 	format.c \
 	ftp.c \

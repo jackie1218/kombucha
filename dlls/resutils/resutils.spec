@@ -1,71 +1,146 @@
-@ stub ClusWorkerCheckTerminate
-@ stub ClusWorkerCreate
-@ stub ClusWorkerStart
-@ stub ClusWorkerTerminate
-@ stub ResUtilAddUnknownProperties
-@ stub ResUtilCreateDirectoryTree
-@ stub ResUtilDupParameterBlock
-@ stub ResUtilDupString
-@ stub ResUtilEnumPrivateProperties
-@ stub ResUtilEnumProperties
-@ stub ResUtilEnumResources
-@ stub ResUtilEnumResourcesEx
-@ stub ResUtilExpandEnvironmentStrings
-@ stub ResUtilFindBinaryProperty
-@ stub ResUtilFindDependentDiskResourceDriveLetter
-@ stub ResUtilFindDwordProperty
-@ stub ResUtilFindExpandSzProperty
-@ stub ResUtilFindExpandedSzProperty
-@ stub ResUtilFindLongProperty
-@ stub ResUtilFindMultiSzProperty
-@ stub ResUtilFindSzProperty
-@ stub ResUtilFreeEnvironment
-@ stub ResUtilFreeParameterBlock
-@ stub ResUtilGetAllProperties
-@ stub ResUtilGetBinaryProperty
-@ stub ResUtilGetBinaryValue
-@ stub ResUtilGetCoreClusterResources
-@ stub ResUtilGetDwordProperty
-@ stub ResUtilGetDwordValue
-@ stub ResUtilGetEnvironmentWithNetName
-@ stub ResUtilGetMultiSzProperty
-@ stub ResUtilGetPrivateProperties
-@ stub ResUtilGetProperties
-@ stub ResUtilGetPropertiesToParameterBlock
-@ stub ResUtilGetProperty
-@ stub ResUtilGetPropertyFormats
-@ stub ResUtilGetPropertySize
-@ stub ResUtilGetResourceDependency
-@ stub ResUtilGetResourceDependencyByClass
-@ stub ResUtilGetResourceDependencyByName
-@ stub ResUtilGetResourceDependentIPAddressProps
-@ stub ResUtilGetResourceName
-@ stub ResUtilGetResourceNameDependency
-@ stub ResUtilGetSzProperty
-@ stub ResUtilGetSzValue
-@ stub ResUtilIsPathValid
-@ stub ResUtilIsResourceClassEqual
-@ stub ResUtilPropertyListFromParameterBlock
-@ stub ResUtilResourceTypesEqual
-@ stub ResUtilResourcesEqual
-@ stub ResUtilSetBinaryValue
-@ stub ResUtilSetDwordValue
-@ stub ResUtilSetExpandSzValue
-@ stub ResUtilSetMultiSzValue
-@ stub ResUtilSetPrivatePropertyList
-@ stub ResUtilSetPropertyParameterBlock
-@ stub ResUtilSetPropertyParameterBlockEx
-@ stub ResUtilSetPropertyTable
-@ stub ResUtilSetPropertyTableEx
-@ stub ResUtilSetResourceServiceEnvironment
-@ stub ResUtilSetResourceServiceStartParameters
-@ stub ResUtilSetSzValue
-@ stub ResUtilSetUnknownProperties
-@ stub ResUtilStartResourceService
-@ stub ResUtilStopResourceService
-@ stub ResUtilStopService
-@ stub ResUtilTerminateServiceProcessFromResDll
-@ stub ResUtilVerifyPrivatePropertyList
-@ stub ResUtilVerifyPropertyTable
-@ stub ResUtilVerifyResourceService
-@ stub ResUtilVerifyService
+@ stdcall CloseClusterCryptProvider(ptr)
+@ stdcall ClusAddClusterHealthFault(ptr ptr long)
+@ stdcall ClusGetClusterHealthFaults(ptr ptr long)
+@ stdcall ClusRemoveClusterHealthFault(ptr wstr long)
+@ stdcall ClusWorkerCheckTerminate(ptr)
+@ stdcall ClusWorkerCreate(ptr ptr ptr)
+@ stdcall ClusWorkerStart(ptr)
+@ stdcall ClusWorkerTerminate(ptr)
+@ stdcall ClusWorkerTerminateEx(ptr long long)
+@ stdcall ClusWorkersTerminate(ptr ptr long long)
+@ stdcall ClusterClearBackupStateForSharedVolume(wstr)
+@ stdcall ClusterDecrypt(ptr ptr long ptr ptr)
+@ stdcall ClusterEncrypt(ptr ptr long ptr ptr)
+@ stdcall ClusterEnumTasks(wstr ptr)
+@ stdcall ClusterFileShareCreate(long wstr wstr wstr wstr wstr wstr ptr long long long long long)
+@ stdcall ClusterFileShareDelete(long wstr wstr)
+@ stdcall ClusterFileShareUpdate(long wstr wstr wstr wstr ptr long long long long long)
+@ stdcall ClusterFreeTaskInfo(ptr)
+@ stdcall ClusterFreeTaskList(ptr)
+@ stdcall ClusterGetTaskNode(wstr wstr ptr ptr)
+@ stdcall ClusterGetVolumeNameForVolumeMountPoint(wstr ptr long)
+@ stdcall ClusterGetVolumePathName(wstr ptr long)
+@ stdcall ClusterIsClusterDisk(wstr ptr ptr)
+@ stdcall ClusterIsPathOnSharedVolume(wstr)
+@ stdcall ClusterPrepareSharedVolumeForBackup(wstr ptr ptr ptr ptr)
+@ stdcall ClusterSharedVolumeCheckSnapshotPresence(wstr)
+@ stdcall ClusterSharedVolumeCreateSnapshot(wstr ptr)
+@ stdcall ClusterSharedVolumeReleaseSnapshot(ptr)
+@ stdcall ClusterTaskChangeFromXML(wstr wstr wstr)
+@ stdcall ClusterTaskChangeFromXMLFile(wstr wstr wstr)
+@ stdcall ClusterTaskChange_TS_V1(wstr wstr long ptr long)
+@ stdcall ClusterTaskCreateFromXML(wstr wstr long wstr wstr)
+@ stdcall ClusterTaskCreateFromXMLFile(wstr wstr long wstr wstr)
+@ stdcall ClusterTaskCreate_TS_V1(wstr wstr long wstr wstr wstr long ptr long wstr)
+@ stdcall ClusterTaskDelete(wstr wstr)
+@ stdcall ClusterTaskDelete_TS_V1(wstr wstr)
+@ stdcall ClusterTaskExists_TS_V1(wstr wstr ptr ptr)
+@ stdcall ClusterTaskQuery(wstr wstr ptr)
+@ stdcall CreateClusterStorageSpacesClustering(ptr ptr)
+@ stdcall CreateClusterStorageSpacesResourceLocator(ptr)
+@ stdcall CreateClusterStorageSpacesSubProvider(ptr ptr)
+@ stdcall FreeClusterCrypt(ptr)
+@ stdcall FreeClusterHealthFault(ptr)
+@ stdcall FreeClusterHealthFaultArray(ptr)
+@ stdcall InitializeClusterHealthFault(ptr)
+@ stdcall InitializeClusterHealthFaultArray(ptr)
+@ stdcall OpenClusterCryptProvider(wstr wstr long long)
+@ stdcall OpenClusterCryptProviderEx(wstr wstr long long long)
+@ stdcall ResUtilAddUnknownProperties(ptr ptr ptr long ptr ptr)
+@ stdcall ResUtilCreateDirectoryTree(wstr)
+@ stdcall ResUtilDupGroup(ptr ptr)
+@ stdcall ResUtilDupParameterBlock(ptr ptr ptr)
+@ stdcall ResUtilDupResource(ptr ptr)
+@ stdcall ResUtilDupString(wstr)
+@ stdcall ResUtilEnumGroups(ptr ptr ptr ptr)
+@ stdcall ResUtilEnumGroupsEx(ptr ptr long ptr ptr)
+@ stdcall ResUtilEnumPrivateProperties(ptr ptr long ptr ptr)
+@ stdcall ResUtilEnumProperties(ptr ptr long ptr ptr)
+@ stdcall ResUtilEnumResources(ptr wstr ptr ptr)
+@ stdcall ResUtilEnumResourcesEx(ptr ptr wstr ptr ptr)
+@ stdcall ResUtilEnumResourcesEx2(ptr ptr wstr ptr ptr long)
+@ stdcall ResUtilExpandEnvironmentStrings(wstr)
+@ stdcall ResUtilFindBinaryProperty(ptr long wstr ptr ptr)
+@ stdcall ResUtilFindDependentDiskResourceDriveLetter(ptr ptr ptr ptr)
+@ stdcall ResUtilFindDwordProperty(ptr long wstr ptr)
+@ stdcall ResUtilFindExpandSzProperty(ptr long wstr ptr)
+@ stdcall ResUtilFindExpandedSzProperty(ptr long wstr ptr)
+@ stdcall ResUtilFindFileTimeProperty(ptr long wstr ptr)
+@ stdcall ResUtilFindLongProperty(ptr long wstr ptr)
+@ stdcall ResUtilFindMultiSzProperty(ptr long wstr ptr ptr)
+@ stdcall ResUtilFindSzProperty(ptr long wstr ptr)
+@ stdcall ResUtilFindULargeIntegerProperty(ptr long wstr ptr)
+@ stdcall ResUtilFreeEnvironment(ptr)
+@ stdcall ResUtilFreeParameterBlock(ptr ptr ptr)
+@ stdcall ResUtilGetAllProperties(ptr ptr ptr long ptr ptr)
+@ stdcall ResUtilGetBinaryProperty(ptr ptr ptr ptr long ptr ptr)
+@ stdcall ResUtilGetBinaryValue(ptr wstr ptr ptr)
+@ stdcall ResUtilGetClusterGroupType(ptr ptr)
+@ stdcall ResUtilGetClusterId(ptr ptr)
+@ stdcall ResUtilGetClusterRoleState(ptr long)
+@ stdcall ResUtilGetCoreClusterResources(ptr ptr ptr ptr)
+@ stdcall ResUtilGetCoreClusterResourcesEx(ptr ptr ptr long)
+@ stdcall ResUtilGetCoreGroup(ptr)
+@ stdcall ResUtilGetDwordProperty(ptr ptr long long long ptr ptr)
+@ stdcall ResUtilGetDwordValue(ptr wstr ptr long)
+@ stdcall ResUtilGetEnvironmentWithNetName(ptr)
+@ stdcall ResUtilGetFileTimeProperty(ptr ptr int64 int64 int64 ptr ptr)
+@ stdcall ResUtilGetLongProperty(ptr ptr long long long ptr ptr)
+@ stdcall ResUtilGetMultiSzProperty(ptr ptr ptr ptr long ptr ptr)
+@ stdcall ResUtilGetPrivateProperties(ptr ptr long ptr ptr)
+@ stdcall ResUtilGetProperties(ptr ptr ptr long ptr ptr)
+@ stdcall ResUtilGetPropertiesToParameterBlock(ptr ptr ptr long ptr)
+@ stdcall ResUtilGetProperty(ptr ptr ptr ptr)
+@ stdcall ResUtilGetPropertyFormats(ptr ptr long ptr ptr)
+@ stdcall ResUtilGetPropertySize(ptr ptr ptr ptr)
+@ stdcall ResUtilGetQwordValue(ptr wstr ptr int64)
+@ stdcall ResUtilGetResourceDependency(ptr wstr)
+@ stdcall ResUtilGetResourceDependencyByClass(ptr ptr ptr long)
+@ stdcall ResUtilGetResourceDependencyByClassEx(ptr ptr ptr long long)
+@ stdcall ResUtilGetResourceDependencyByName(ptr ptr wstr long)
+@ stdcall ResUtilGetResourceDependencyByNameAndClass(ptr ptr wstr ptr long long)
+@ stdcall ResUtilGetResourceDependencyByNameEx(ptr ptr wstr long long)
+@ stdcall ResUtilGetResourceDependencyEx(ptr wstr long)
+@ stdcall ResUtilGetResourceDependentIPAddressProps(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ResUtilGetResourceName(ptr ptr ptr)
+@ stdcall ResUtilGetResourceNameDependency(wstr wstr)
+@ stdcall ResUtilGetResourceNameDependencyEx(wstr wstr long)
+@ stdcall ResUtilGetSzProperty(ptr ptr wstr ptr ptr)
+@ stdcall ResUtilGetSzValue(ptr wstr)
+@ stdcall ResUtilGroupsEqual(ptr ptr ptr)
+@ stdcall ResUtilIsPathValid(wstr)
+@ stdcall ResUtilIsResourceClassEqual(ptr ptr)
+@ stdcall ResUtilLeftPaxosIsLessThanRight(ptr ptr)
+@ stdcall ResUtilNodeEnum(ptr ptr ptr)
+@ stdcall ResUtilPaxosComparer(ptr ptr)
+@ stdcall ResUtilPropertyListFromParameterBlock(ptr ptr ptr ptr ptr ptr)
+@ stdcall ResUtilRemoveResourceServiceEnvironment(wstr ptr ptr)
+@ stdcall ResUtilResourceDepEnum(ptr long ptr ptr)
+@ stdcall ResUtilResourceTypesEqual(wstr ptr)
+@ stdcall ResUtilResourcesEqual(ptr ptr)
+@ stdcall ResUtilSetBinaryValue(ptr wstr ptr long ptr ptr)
+@ stdcall ResUtilSetDwordValue(ptr wstr long ptr)
+@ stdcall ResUtilSetExpandSzValue(ptr wstr wstr ptr)
+@ stdcall ResUtilSetMultiSzValue(ptr wstr ptr long ptr ptr)
+@ stdcall ResUtilSetPrivatePropertyList(ptr ptr long)
+@ stdcall ResUtilSetPropertyParameterBlock(ptr ptr ptr ptr ptr long ptr)
+@ stdcall ResUtilSetPropertyParameterBlockEx(ptr ptr ptr ptr ptr long ptr ptr)
+@ stdcall ResUtilSetPropertyTable(ptr ptr ptr long ptr long ptr)
+@ stdcall ResUtilSetPropertyTableEx(ptr ptr ptr long ptr long ptr ptr)
+@ stdcall ResUtilSetQwordValue(ptr wstr int64 ptr)
+@ stdcall ResUtilSetResourceServiceEnvironment(wstr ptr ptr ptr)
+@ stdcall ResUtilSetResourceServiceStartParameters(wstr ptr ptr ptr ptr)
+@ stdcall ResUtilSetResourceServiceStartParametersEx(wstr ptr ptr long ptr ptr)
+@ stdcall ResUtilSetSzValue(ptr wstr wstr ptr)
+@ stdcall ResUtilSetUnknownProperties(ptr ptr ptr long)
+@ stdcall ResUtilSetValueEx(ptr wstr long ptr long long)
+@ stdcall ResUtilStartResourceService(wstr ptr)
+@ stdcall ResUtilStopResourceService(wstr)
+@ stdcall ResUtilStopService(ptr)
+@ stdcall ResUtilTerminateServiceProcessFromResDll(long ptr ptr ptr ptr)
+@ stdcall ResUtilVerifyPrivatePropertyList(ptr long)
+@ stdcall ResUtilVerifyPropertyTable(ptr ptr long ptr long ptr)
+@ stdcall ResUtilVerifyResourceService(wstr)
+@ stdcall ResUtilVerifyService(ptr)
+@ stdcall ResUtilVerifyShutdownSafe(long long ptr)
+@ stdcall ResUtilsDeleteKeyTree(ptr wstr long)

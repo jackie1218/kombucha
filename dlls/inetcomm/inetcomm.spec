@@ -1,106 +1,110 @@
-@ stub CreateIMAPTransport2
+@ stdcall CreateCommunityTransport(ptr)
+@ stdcall CreateIMAPTransport2(ptr)
 @ stdcall CreateIMAPTransport(ptr)
-@ stub CreateNNTPTransport
+@ stdcall CreateNNTPTransport(ptr)
 @ stdcall CreatePOP3Transport(ptr)
-@ stub CreateRASTransport
-@ stub CreateRangeList
+@ stdcall CreateRASTransport(ptr)
+@ stdcall CreateRangeList(ptr)
 @ stdcall CreateSMTPTransport(ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub EssContentHintDecodeEx
-@ stub EssContentHintEncodeEx
-@ stub EssKeyExchPreferenceDecodeEx
-@ stub EssKeyExchPreferenceEncodeEx
-@ stub EssMLHistoryDecodeEx
-@ stub EssMLHistoryEncodeEx
-@ stub EssReceiptDecodeEx
-@ stub EssReceiptEncodeEx
-@ stub EssReceiptRequestDecodeEx
-@ stub EssReceiptRequestEncodeEx
-@ stub EssSecurityLabelDecodeEx
-@ stub EssSecurityLabelEncodeEx
-@ stub EssSignCertificateDecodeEx
-@ stub EssSignCertificateEncodeEx
-@ stub GetDllMajorVersion
-@ stub HrAthGetFileName
-@ stub HrAthGetFileNameW
-@ stub HrAttachDataFromBodyPart
-@ stub HrAttachDataFromFile
-@ stub HrDoAttachmentVerb
-@ stub HrFreeAttachData
-@ stub HrGetAttachIcon
-@ stub HrGetAttachIconByFile
-@ stub HrGetDisplayNameWithSizeForFile
-@ stub HrGetLastOpenFileDirectory
-@ stub HrGetLastOpenFileDirectoryW
-@ stub HrSaveAttachToFile
-@ stub HrSaveAttachmentAs
-@ stub MimeEditCreateMimeDocument
-@ stub MimeEditDocumentFromStream
-@ stub MimeEditGetBackgroundImageUrl
-@ stub MimeEditIsSafeToRun
-@ stub MimeEditViewSource
+@ stdcall EssContentHintDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssContentHintEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall EssKeyExchPreferenceDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssKeyExchPreferenceEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall EssMLHistoryDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssMLHistoryEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall EssReceiptDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssReceiptEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall EssReceiptRequestDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssReceiptRequestEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall EssSecurityLabelDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssSecurityLabelEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall EssSignCertificateDecodeEx(long ptr ptr long long ptr ptr ptr)
+@ stdcall EssSignCertificateEncodeEx(long ptr ptr long ptr ptr ptr)
+@ stdcall GetDllMajorVersion()
+@ stdcall HrAthGetFileName(ptr long)
+@ stdcall HrAthGetFileNameW(ptr long)
+@ stdcall HrAttachDataFromBodyPart(ptr ptr ptr long)
+@ stdcall HrAttachDataFromFile(ptr wstr ptr)
+@ stdcall HrCreateDisplayNameWithSizeForFile(wstr long long ptr long)
+@ stdcall HrDoAttachmentVerb(long long ptr ptr wstr long)
+@ stdcall HrFreeAttachData(ptr)
+@ stdcall HrGetAttachIcon(ptr ptr long ptr)
+@ stdcall HrGetAttachIconByFile(wstr long ptr)
+@ stdcall HrGetDisplayNameWithSizeForFile(wstr ptr long)
+@ stdcall HrGetLastOpenFileDirectory(long ptr)
+@ stdcall HrGetLastOpenFileDirectoryW(long ptr)
+@ stdcall HrSaveAttachToFile(ptr ptr ptr)
+@ stdcall HrSaveAttachmentAs(long ptr ptr long)
+@ stdcall MimeEditCreateMimeDocument(ptr ptr long ptr)
+@ stdcall MimeEditDocumentFromStream(ptr ptr ptr)
+@ stdcall MimeEditGetBackgroundImageUrl(ptr ptr)
+@ stdcall MimeEditIsSafeToRun(long str long) inetcomm_MimeEditIsSafeToRun
+@ stdcall MimeEditViewSource(long ptr)
 @ stdcall MimeGetAddressFormatW(ptr ptr long long ptr)
-@ stub MimeOleAlgNameFromSMimeCap
-@ stub MimeOleAlgStrengthFromSMimeCap
-@ stub MimeOleClearDirtyTree
-@ stub MimeOleConvertEnrichedToHTML
-@ stub MimeOleCreateBody
-@ stub MimeOleCreateByteStream
-@ stub MimeOleCreateHashTable
-@ stub MimeOleCreateHeaderTable
+@ stdcall MimeOleAlgNameFromSMimeCap(ptr long ptr)
+@ stdcall MimeOleAlgStrengthFromSMimeCap(ptr long long ptr)
+@ stdcall MimeOleClearDirtyTree(ptr)
+@ stdcall MimeOleConvertEnrichedToHTML(long ptr ptr)
+@ stdcall MimeOleCreateBody(ptr)
+@ stdcall MimeOleCreateByteStream(ptr)
+@ stdcall MimeOleCreateHashTable(long long ptr)
+@ stdcall MimeOleCreateHeaderTable(ptr)
 @ stdcall MimeOleCreateMessage(ptr ptr)
-@ stub MimeOleCreateMessageParts
-@ stub MimeOleCreatePropertySet
+@ stdcall MimeOleCreateMessageParts(ptr)
+@ stdcall MimeOleCreatePropertySet(ptr ptr)
 @ stdcall MimeOleCreateSecurity(ptr)
 @ stdcall MimeOleCreateVirtualStream(ptr)
-@ stub MimeOleDecodeHeader
-@ stub MimeOleEncodeHeader
-@ stub MimeOleFileTimeToInetDate
+@ stdcall MimeOleDecodeHeader(ptr str ptr ptr)
+@ stdcall MimeOleEncodeHeader(ptr ptr ptr ptr)
+@ stdcall MimeOleFileTimeToInetDate(ptr ptr long)
 @ stdcall MimeOleFindCharset(str ptr)
-@ stub MimeOleGenerateCID
-@ stub MimeOleGenerateFileName
-@ stub MimeOleGenerateMID
+@ stdcall MimeOleGenerateCID(ptr long long)
+@ stdcall MimeOleGenerateFileName(str str str ptr)
+@ stdcall MimeOleGenerateMID(ptr long long)
 @ stdcall MimeOleGetAllocator(ptr)
-@ stub MimeOleGetBodyPropA
-@ stub MimeOleGetBodyPropW
-@ stub MimeOleGetCertsFromThumbprints
+@ stdcall MimeOleGetBodyPropA(ptr ptr str long ptr)
+@ stdcall MimeOleGetBodyPropW(ptr ptr str long ptr)
+@ stdcall MimeOleGetCertsFromThumbprints(ptr ptr ptr long)
 @ stdcall MimeOleGetCharsetInfo(ptr ptr)
-@ stub MimeOleGetCodePageCharset
-@ stub MimeOleGetCodePageInfo
-@ stub MimeOleGetContentTypeExt
+@ stdcall MimeOleGetCodePageCharset(long long ptr)
+@ stdcall MimeOleGetCodePageInfo(ptr ptr)
+@ stdcall MimeOleGetContentTypeExt(str ptr)
 @ stdcall MimeOleGetDefaultCharset(ptr)
-@ stub MimeOleGetExtContentType
-@ stub MimeOleGetFileExtension
-@ stub MimeOleGetFileInfo
-@ stub MimeOleGetFileInfoW
+@ stdcall MimeOleGetExtContentType(str ptr)
+@ stdcall MimeOleGetFileExtension(str ptr long)
+@ stdcall MimeOleGetFileInfo(str ptr ptr ptr ptr ptr)
+@ stdcall MimeOleGetFileInfoW(wstr ptr ptr ptr ptr ptr)
 @ stdcall MimeOleGetInternat(ptr)
-@ stub MimeOleGetPropA
-@ stub MimeOleGetPropW
+@ stdcall MimeOleGetPropA(ptr str long ptr)
+@ stdcall MimeOleGetPropW(ptr str long ptr)
 @ stdcall MimeOleGetPropertySchema(ptr)
-@ stub MimeOleGetRelatedSection
-@ stub MimeOleInetDateToFileTime
+@ stdcall MimeOleGetRelatedSection(ptr long ptr ptr)
+@ stdcall MimeOleInetDateToFileTime(str ptr)
 @ stdcall MimeOleObjectFromMoniker(long ptr ptr ptr ptr ptr)
-@ stub MimeOleOpenFileStream
-@ stub MimeOleParseMhtmlUrl
-@ stub MimeOleParseRfc822Address
-@ stub MimeOleParseRfc822AddressW
-@ stub MimeOleSMimeCapAddCert
-@ stub MimeOleSMimeCapAddSMimeCap
-@ stub MimeOleSMimeCapGetEncAlg
-@ stub MimeOleSMimeCapGetHashAlg
-@ stub MimeOleSMimeCapInit
-@ stub MimeOleSMimeCapRelease
-@ stub MimeOleSMimeCapsFromDlg
-@ stub MimeOleSMimeCapsFull
-@ stub MimeOleSMimeCapsToDlg
-@ stub MimeOleSetBodyPropA
-@ stub MimeOleSetBodyPropW
+@ stdcall MimeOleOpenFileStream(str long long ptr)
+@ stdcall MimeOleParseMhtmlUrl(str ptr ptr)
+@ stdcall MimeOleParseRfc822Address(long long str ptr)
+@ stdcall MimeOleParseRfc822AddressW(long wstr ptr)
+@ stdcall MimeOleSMimeCapAddCert(ptr long long ptr)
+@ stdcall MimeOleSMimeCapAddSMimeCap(ptr long ptr)
+@ stdcall MimeOleSMimeCapGetEncAlg(ptr ptr ptr ptr)
+@ stdcall MimeOleSMimeCapGetHashAlg(ptr ptr ptr ptr)
+@ stdcall MimeOleSMimeCapInit(ptr long ptr)
+@ stdcall MimeOleSMimeCapRelease(ptr)
+@ stdcall MimeOleSMimeCapsFromDlg(long long long long ptr ptr)
+@ stdcall MimeOleSMimeCapsFull(ptr long long ptr ptr)
+@ stdcall MimeOleSMimeCapsToDlg(ptr long long ptr long long long long)
+@ stdcall MimeOleSetBodyPropA(ptr ptr str long str)
+@ stdcall MimeOleSetBodyPropW(ptr ptr str long wstr)
 @ stdcall MimeOleSetCompatMode(long)
-@ stub MimeOleSetDefaultCharset
-@ stub MimeOleSetPropA
-@ stub MimeOleSetPropW
-@ stub MimeOleStripHeaders
-@ stub MimeOleUnEscapeStringInPlace
+@ stdcall MimeOleSetDefaultCharset(ptr)
+@ stdcall MimeOleSetPropA(ptr str long str)
+@ stdcall MimeOleSetPropW(ptr str long wstr)
+@ stdcall MimeOleStripHeaders(ptr ptr str str ptr)
+@ stdcall MimeOleUnEscapeStringInPlace(str)
+@ stdcall MimeOleUnEscapeStringInPlaceW(wstr)
+@ stdcall RichMimeEdit_CreateInstance(ptr ptr)

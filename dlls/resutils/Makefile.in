@@ -1,4 +1,14 @@
 MODULE    = resutils.dll
 IMPORTLIB = resutils
+IMPORTS   = advapi32 clusapi ntdll
 
 EXTRADLLFLAGS = -Wb,--prefer-native
+
+SOURCES = \
+	cluster_ext.c \
+	properties.c \
+	registry.c \
+	resource.c \
+	service.c \
+	utils.c \
+	worker.c

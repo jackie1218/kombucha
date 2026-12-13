@@ -1,4 +1,7 @@
-MODULE = chakra.dll
+MODULE    = chakra.dll
+IMPORTS   = oleaut32
 
 SOURCES = \
-	chakra.c
+	chakra.c \
+	heap.c \
+	jsrt_values.c

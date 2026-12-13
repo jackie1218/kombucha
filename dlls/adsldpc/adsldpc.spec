@@ -1,189 +1,190 @@
-@ stub -arch=arm ??0CLexer@@QAA@XZ
-@ stub -arch=i386 ??0CLexer@@QAE@XZ
-@ stub -arch=win64 ??0CLexer@@QEAA@XZ
-@ stub -arch=arm ??1CLexer@@QAA@XZ
-@ stub -arch=i386 ??1CLexer@@QAE@XZ
-@ stub -arch=win64 ??1CLexer@@QEAA@XZ
-@ stub ADSIPrint
-@ stub ADsAbandonSearch
-@ stub ADsCloseSearchHandle
-@ stub ADsCreateAttributeDefinition
-@ stub ADsCreateClassDefinition
-@ stub ADsCreateDSObject
-@ stub ADsCreateDSObjectExt
-@ stub ADsDeleteAttributeDefinition
-@ stub ADsDeleteClassDefinition
-@ stub ADsDeleteDSObject
-@ stub ADsEnumAttributes
-@ stub ADsEnumClasses
-@ stub ADsExecuteSearch
-@ stub ADsFreeColumn
-@ stub ADsGetColumn
-@ stub ADsGetFirstRow
-@ stub ADsGetNextColumnName
-@ stub ADsGetNextRow
-@ stub ADsGetObjectAttributes
-@ stub ADsGetPreviousRow
-@ stub ADsHelperGetCurrentRowMessage
-@ stub ADsObject
-@ stub ADsSetObjectAttributes
-@ stub ADsSetSearchPreference
-@ stub ADsWriteAttributeDefinition
-@ stub ADsWriteClassDefinition
-@ stub AdsTypeToLdapTypeCopyConstruct
-@ stub AdsTypeToLdapTypeCopyDNWithBinary
-@ stub AdsTypeToLdapTypeCopyDNWithString
-@ stub AdsTypeToLdapTypeCopyGeneralizedTime
-@ stub AdsTypeToLdapTypeCopyTime
-@ stub BerBvFree
-@ stub BerEncodingQuotaControl
-@ stub BuildADsParentPath
-@ stub BuildADsParentPathFromObjectInfo2
-@ stub BuildADsParentPathFromObjectInfo
-@ stub BuildADsPathFromLDAPPath2
-@ stub BuildADsPathFromLDAPPath
-@ stub BuildADsPathFromParent
-@ stub BuildLDAPPathFromADsPath2
-@ stub BuildLDAPPathFromADsPath
-@ stub ChangeSeparator
-@ stub Component
-@ stub ConvertSidToString
-@ stub ConvertSidToU2Trustee
-@ stub ConvertU2TrusteeToSid
-@ stub FindEntryInSearchTable
-@ stub FindSearchTableIndex
-@ stub FreeObjectInfo
-@ stub GetDefaultServer
-@ stub GetDisplayName
-@ stub GetDomainDNSNameForDomain
-@ stub GetLDAPTypeName
-@ stub -arch=arm ?GetNextToken@CLexer@@QAAJPAGPAK@Z
-@ stub -arch=i386 ?GetNextToken@CLexer@@QAEJPAGPAK@Z
-@ stub -arch=win64 ?GetNextToken@CLexer@@QEAAJPEAGPEAK@Z
-@ stub GetServerAndPort
-@ stub GetSyntaxOfAttribute
-@ stub InitObjectInfo
-@ stub -arch=arm ?InitializePath@CLexer@@QAAJPAG@Z
-@ stub -arch=i386 ?InitializePath@CLexer@@QAEJPAG@Z
-@ stub -arch=win64 ?InitializePath@CLexer@@QEAAJPEAG@Z
-@ stub IsGCNamespace
-@ stub LdapAddExtS
-@ stub LdapAddS
-@ stub LdapAttributeFree
-@ stub LdapCacheAddRef
-@ stub LdapCloseObject
-@ stub LdapCompareExt
-@ stub LdapControlFree
-@ stub LdapControlsFree
-@ stub LdapCountEntries
-@ stub LdapCrackUserDNtoNTLMUser2
-@ stub LdapCreatePageControl
-@ stub LdapDeleteExtS
-@ stub LdapDeleteS
-@ stub LdapFirstAttribute
-@ stub LdapFirstEntry
-@ stub LdapGetDn
-@ stub LdapGetNextPageS
-@ stub LdapGetSchemaObjectCount
-@ stub LdapGetSubSchemaSubEntryPath
-@ stub LdapGetSyntaxIdOfAttribute
-@ stub LdapGetSyntaxOfAttributeOnServer
-@ stub LdapGetValues
-@ stub LdapGetValuesLen
-@ stub LdapInitializeSearchPreferences
-@ stub LdapIsClassNameValidOnServer
-@ stub LdapMakeSchemaCacheObsolete
-@ stub LdapMemFree
-@ stub LdapModDnS
-@ stub LdapModifyExtS
-@ stub LdapModifyS
-@ stub LdapMsgFree
-@ stub LdapNextAttribute
-@ stub LdapNextEntry
-@ stub LdapOpenObject2
-@ stub LdapOpenObject
-@ stub LdapParsePageControl
-@ stub LdapParseResult
-@ stub LdapReadAttribute2
-@ stub LdapReadAttribute
-@ stub LdapReadAttributeFast
-@ stub LdapRenameExtS
-@ stub LdapResult
-@ stub LdapSearch
-@ stub LdapSearchAbandonPage
-@ stub LdapSearchExtS
-@ stub LdapSearchInitPage
-@ stub LdapSearchS
-@ stub LdapSearchST
-@ stub LdapTypeBinaryToString
-@ stub LdapTypeCopyConstruct
-@ stub LdapTypeFreeLdapModList
-@ stub LdapTypeFreeLdapModObject
-@ stub LdapTypeFreeLdapObjects
-@ stub LdapTypeToAdsTypeDNWithBinary
-@ stub LdapTypeToAdsTypeDNWithString
-@ stub LdapTypeToAdsTypeGeneralizedTime
-@ stub LdapTypeToAdsTypeUTCTime
-@ stub LdapValueFree
-@ stub LdapValueFreeLen
-@ stub LdapcKeepHandleAround
-@ stub LdapcSetStickyServer
-@ stub PathName
-@ stub ReadPagingSupportedAttr
-@ stub ReadSecurityDescriptorControlType
-@ stub ReadServerSupportsIsADAMControl
-@ stub ReadServerSupportsIsADControl
-@ stub SchemaAddRef
-@ stub SchemaClose
-@ stub SchemaGetClassInfo
-@ stub SchemaGetClassInfoByIndex
-@ stub SchemaGetObjectCount
-@ stub SchemaGetPropertyInfo
-@ stub SchemaGetPropertyInfoByIndex
-@ stub SchemaGetStringsFromStringTable
-@ stub SchemaGetSyntaxOfAttribute
-@ stub SchemaIsClassAContainer
-@ stub SchemaOpen
-@ stub -arch=arm ?SetAtDisabler@CLexer@@QAAXH@Z
-@ stub -arch=i386 ?SetAtDisabler@CLexer@@QAEXH@Z
-@ stub -arch=win64 ?SetAtDisabler@CLexer@@QEAAXH@Z
-@ stub -arch=arm ?SetExclaimnationDisabler@CLexer@@QAAXH@Z
-@ stub -arch=i386 ?SetExclaimnationDisabler@CLexer@@QAEXH@Z
-@ stub -arch=win64 ?SetExclaimnationDisabler@CLexer@@QEAAXH@Z
-@ stub -arch=arm ?SetFSlashDisabler@CLexer@@QAAXH@Z
-@ stub -arch=i386 ?SetFSlashDisabler@CLexer@@QAEXH@Z
-@ stub -arch=win64 ?SetFSlashDisabler@CLexer@@QEAAXH@Z
-@ stub SortAndRemoveDuplicateOIDs
-@ stub UnMarshallLDAPToLDAPSynID
-@ stub intcmp
-@ stub ADSIAbandonSearch
-@ stub ADSICloseDSObject
-@ stub ADSICloseSearchHandle
-@ stub ADSICreateDSObject
-@ stub ADSIDeleteDSObject
-@ stub ADSIExecuteSearch
-@ stub ADSIFreeColumn
-@ stub ADSIGetColumn
-@ stub ADSIGetFirstRow
-@ stub ADSIGetNextColumnName
-@ stub ADSIGetNextRow
-@ stub ADSIGetObjectAttributes
-@ stub ADSIGetPreviousRow
-@ stub ADSIModifyRdn
-@ stub ADSIOpenDSObject
-@ stub ADSISetObjectAttributes
-@ stub ADSISetSearchPreference
-@ stub ADsDecodeBinaryData
-@ stub ADsEncodeBinaryData
-@ stub ADsGetLastError
-@ stub ADsSetLastError
-@ stub AdsTypeFreeAdsObjects
-@ stub AllocADsMem
-@ stub AllocADsStr
-@ stub FreeADsMem
-@ stub FreeADsStr
-@ stub LdapTypeToAdsTypeCopyConstruct
-@ stub MapADSTypeToLDAPType
-@ stub MapLDAPTypeToADSType
-@ stub ReallocADsMem
-@ stub ReallocADsStr
+@ cdecl -arch=arm ??0CLexer@@QAA@XZ(ptr) ADSLDPC_CLexer_ctor
+@ thiscall -arch=i386 ??0CLexer@@QAE@XZ(ptr) ADSLDPC_CLexer_ctor
+@ cdecl -arch=win64 ??0CLexer@@QEAA@XZ(ptr) ADSLDPC_CLexer_ctor
+@ cdecl -arch=arm ??1CLexer@@QAA@XZ(ptr) ADSLDPC_CLexer_dtor
+@ thiscall -arch=i386 ??1CLexer@@QAE@XZ(ptr) ADSLDPC_CLexer_dtor
+@ cdecl -arch=win64 ??1CLexer@@QEAA@XZ(ptr) ADSLDPC_CLexer_dtor
+@ varargs ADSIPrint(long long str)
+@ stdcall ADsAbandonSearch(ptr)
+@ stdcall ADsCloseSearchHandle(ptr)
+@ stdcall ADsCreateAttributeDefinition(wstr ptr)
+@ stdcall ADsCreateClassDefinition(wstr ptr)
+@ stdcall ADsCreateDSObject(ptr wstr ptr long ptr)
+@ stdcall ADsCreateDSObjectExt(ptr wstr ptr long ptr long ptr)
+@ stdcall ADsDeleteAttributeDefinition(wstr)
+@ stdcall ADsDeleteClassDefinition(wstr)
+@ stdcall ADsDeleteDSObject(ptr wstr ptr)
+@ stdcall ADsEnumAttributes(wstr wstr int128 ptr long ptr ptr ptr)
+@ stdcall ADsEnumClasses(ptr long ptr ptr)
+@ stdcall -arch=win32 ADsExecuteSearch(ptr int128 int128 int128 int128 int128 long long long wstr wstr ptr long ptr ptr ptr)
+@ stdcall -arch=win64 ADsExecuteSearch(ptr ptr wstr wstr ptr long ptr ptr ptr)
+@ stdcall ADsFreeColumn(ptr)
+@ stdcall ADsGetColumn(ptr wstr ptr long ptr)
+@ stdcall ADsGetFirstRow(ptr ptr)
+@ stdcall ADsGetNextColumnName(ptr ptr)
+@ stdcall ADsGetNextRow(ptr ptr)
+@ stdcall ADsGetObjectAttributes(ptr wstr wstr int128 long long ptr long ptr ptr)
+@ stdcall ADsGetPreviousRow(ptr ptr)
+@ stdcall ADsHelperGetCurrentRowMessage(ptr ptr ptr)
+@ stdcall ADsObject(ptr ptr)
+@ stdcall ADsSetObjectAttributes(ptr wstr wstr int128 long long ptr long ptr)
+@ stdcall ADsSetSearchPreference(ptr long ptr wstr wstr ptr long)
+@ stdcall ADsWriteAttributeDefinition(wstr ptr)
+@ stdcall ADsWriteClassDefinition(wstr ptr)
+@ stdcall AdsTypeToLdapTypeCopyConstruct(ptr long ptr ptr ptr)
+@ stdcall AdsTypeToLdapTypeCopyDNWithBinary(ptr ptr ptr)
+@ stdcall AdsTypeToLdapTypeCopyDNWithString(ptr ptr ptr)
+@ stdcall AdsTypeToLdapTypeCopyGeneralizedTime(ptr ptr ptr)
+@ stdcall AdsTypeToLdapTypeCopyTime(ptr ptr ptr)
+@ stdcall BerBvFree(ptr)
+@ stdcall BerEncodingQuotaControl(ptr long ptr)
+@ stdcall BuildADsParentPath(wstr wstr wstr)
+@ stdcall BuildADsParentPathFromObjectInfo2(ptr ptr ptr)
+@ stdcall BuildADsParentPathFromObjectInfo(ptr ptr ptr ptr long)
+@ stdcall BuildADsPathFromLDAPPath2(long wstr long wstr long ptr)
+@ stdcall BuildADsPathFromLDAPPath(wstr wstr ptr)
+@ stdcall BuildADsPathFromParent(wstr wstr ptr)
+@ stdcall BuildLDAPPathFromADsPath2(wstr ptr ptr ptr)
+@ stdcall BuildLDAPPathFromADsPath(wstr ptr)
+@ stdcall ChangeSeparator(wstr)
+@ stdcall Component(ptr ptr)
+@ stdcall ConvertSidToString(ptr wstr ptr)
+@ stdcall ConvertSidToU2Trustee(wstr ptr ptr ptr long)
+@ stdcall ConvertU2TrusteeToSid(wstr ptr ptr ptr long)
+@ stdcall FindEntryInSearchTable(wstr ptr long)
+@ stdcall FindSearchTableIndex(wstr ptr long)
+@ stdcall FreeObjectInfo(ptr)
+@ stdcall GetDefaultServer(long long wstr wstr ptr long ptr)
+@ stdcall GetDisplayName(wstr ptr)
+@ stdcall GetDomainDNSNameForDomain(wstr long wstr wstr ptr long ptr)
+@ stdcall GetLDAPTypeName(long ptr)
+@ cdecl -arch=arm ?GetNextToken@CLexer@@QAAJPAGPAK@Z(ptr ptr ptr) ADSLDPC_CLexer_GetNextToken
+@ thiscall -arch=i386 ?GetNextToken@CLexer@@QAEJPAGPAK@Z(ptr ptr ptr) ADSLDPC_CLexer_GetNextToken
+@ cdecl -arch=win64 ?GetNextToken@CLexer@@QEAAJPEAGPEAK@Z(ptr ptr ptr) ADSLDPC_CLexer_GetNextToken
+@ stdcall GetServerAndPort(wstr ptr ptr)
+@ stdcall GetSyntaxOfAttribute(wstr ptr)
+@ stdcall InitObjectInfo(wstr ptr)
+@ cdecl -arch=arm ?InitializePath@CLexer@@QAAJPAG@Z(ptr wstr) ADSLDPC_CLexer_InitializePath
+@ thiscall -arch=i386 ?InitializePath@CLexer@@QAEJPAG@Z(ptr wstr) ADSLDPC_CLexer_InitializePath
+@ cdecl -arch=win64 ?InitializePath@CLexer@@QEAAJPEAG@Z(ptr wstr) ADSLDPC_CLexer_InitializePath
+@ stdcall IsGCNamespace(wstr)
+@ stdcall LdapAddExtS(ptr wstr ptr ptr ptr)
+@ stdcall LdapAddS(ptr wstr ptr)
+@ stdcall LdapAttributeFree(ptr)
+@ stdcall LdapCacheAddRef(ptr)
+@ stdcall LdapCloseObject(ptr)
+@ stdcall LdapCompareExt(ptr wstr wstr wstr ptr ptr ptr)
+@ stdcall LdapControlFree(ptr)
+@ stdcall LdapControlsFree(ptr)
+@ stdcall LdapCountEntries(ptr ptr)
+@ stdcall LdapCrackUserDNtoNTLMUser2(wstr ptr ptr)
+@ stdcall LdapCreatePageControl(ptr long ptr long ptr)
+@ stdcall LdapDeleteExtS(ptr wstr ptr ptr)
+@ stdcall LdapDeleteS(ptr wstr)
+@ stdcall LdapFirstAttribute(ptr ptr ptr ptr)
+@ stdcall LdapFirstEntry(ptr ptr ptr)
+@ stdcall LdapGetDn(ptr ptr ptr)
+@ stdcall LdapGetNextPageS(ptr ptr ptr long ptr ptr)
+@ stdcall LdapGetSchemaObjectCount(wstr wstr ptr long ptr)
+@ stdcall LdapGetSubSchemaSubEntryPath(wstr ptr ptr long)
+@ stdcall LdapGetSyntaxIdOfAttribute(wstr)
+@ stdcall LdapGetSyntaxOfAttributeOnServer(wstr wstr ptr ptr long ptr)
+@ stdcall LdapGetValues(ptr ptr wstr ptr ptr)
+@ stdcall LdapGetValuesLen(ptr ptr wstr ptr ptr)
+@ stdcall LdapInitializeSearchPreferences(ptr long)
+@ stdcall LdapIsClassNameValidOnServer(wstr wstr ptr long ptr)
+@ stdcall LdapMakeSchemaCacheObsolete(wstr ptr long)
+@ stdcall LdapMemFree(ptr)
+@ stdcall LdapModDnS(ptr wstr wstr long)
+@ stdcall LdapModifyExtS(ptr wstr ptr ptr ptr)
+@ stdcall LdapModifyS(ptr wstr ptr)
+@ stdcall LdapMsgFree(ptr)
+@ stdcall LdapNextAttribute(ptr ptr ptr ptr)
+@ stdcall LdapNextEntry(ptr ptr ptr)
+@ stdcall LdapOpenObject2(wstr wstr wstr ptr ptr long)
+@ stdcall LdapOpenObject(wstr wstr ptr ptr long)
+@ stdcall LdapParsePageControl(ptr ptr ptr ptr)
+@ stdcall LdapParseResult(ptr ptr ptr ptr ptr ptr ptr long)
+@ stdcall LdapReadAttribute2(wstr wstr wstr ptr ptr long ptr long ptr)
+@ stdcall LdapReadAttribute(wstr wstr wstr ptr ptr long ptr)
+@ stdcall LdapReadAttributeFast(ptr wstr wstr ptr ptr)
+@ stdcall LdapRenameExtS(ptr wstr wstr wstr long ptr ptr)
+@ stdcall LdapResult(ptr long long ptr ptr ptr)
+@ stdcall LdapSearch(ptr wstr long wstr ptr long ptr)
+@ stdcall LdapSearchAbandonPage(ptr ptr)
+@ stdcall LdapSearchExtS(ptr wstr long wstr ptr long ptr ptr ptr long ptr)
+@ stdcall LdapSearchInitPage(ptr wstr long wstr ptr long ptr ptr long long ptr ptr)
+@ stdcall LdapSearchS(ptr wstr long wstr ptr long ptr)
+@ stdcall LdapSearchST(ptr wstr long wstr ptr long ptr ptr)
+@ stdcall LdapTypeBinaryToString(ptr long ptr)
+@ stdcall LdapTypeCopyConstruct(ptr long ptr ptr)
+@ stdcall LdapTypeFreeLdapModList(ptr)
+@ stdcall LdapTypeFreeLdapModObject(ptr)
+@ stdcall LdapTypeFreeLdapObjects(ptr)
+@ stdcall LdapTypeToAdsTypeDNWithBinary(ptr ptr)
+@ stdcall LdapTypeToAdsTypeDNWithString(ptr ptr)
+@ stdcall LdapTypeToAdsTypeGeneralizedTime(ptr ptr)
+@ stdcall LdapTypeToAdsTypeUTCTime(ptr ptr)
+@ stdcall LdapValueFree(ptr)
+@ stdcall LdapValueFreeLen(ptr)
+@ stdcall LdapcKeepHandleAround(ptr)
+@ stdcall LdapcSetStickyServer(wstr ptr)
+@ stdcall PathName(ptr ptr)
+@ stdcall ReadPagingSupportedAttr(wstr ptr ptr long)
+@ stdcall ReadSecurityDescriptorControlType(wstr ptr ptr long)
+@ stdcall ReadServerSupportsIsADAMControl(wstr ptr ptr long)
+@ stdcall ReadServerSupportsIsADControl(wstr ptr ptr long)
+@ stdcall SchemaAddRef(ptr)
+@ stdcall SchemaClose(ptr)
+@ stdcall SchemaGetClassInfo(ptr wstr ptr)
+@ stdcall SchemaGetClassInfoByIndex(ptr long ptr)
+@ stdcall SchemaGetObjectCount(ptr ptr ptr)
+@ stdcall SchemaGetPropertyInfo(ptr wstr ptr)
+@ stdcall SchemaGetPropertyInfoByIndex(ptr long ptr)
+@ stdcall SchemaGetStringsFromStringTable(ptr ptr ptr long)
+@ stdcall SchemaGetSyntaxOfAttribute(ptr wstr ptr)
+@ stdcall SchemaIsClassAContainer(ptr wstr ptr)
+@ stdcall SchemaOpen(wstr ptr ptr long)
+@ cdecl -arch=arm ?SetAtDisabler@CLexer@@QAAXH@Z(ptr long) ADSLDPC_CLexer_SetAtDisabler
+@ thiscall -arch=i386 ?SetAtDisabler@CLexer@@QAEXH@Z(ptr long) ADSLDPC_CLexer_SetAtDisabler
+@ cdecl -arch=win64 ?SetAtDisabler@CLexer@@QEAAXH@Z(ptr long) ADSLDPC_CLexer_SetAtDisabler
+@ cdecl -arch=arm ?SetExclaimnationDisabler@CLexer@@QAAXH@Z(ptr long) ADSLDPC_CLexer_SetExclaimnationDisabler
+@ thiscall -arch=i386 ?SetExclaimnationDisabler@CLexer@@QAEXH@Z(ptr long) ADSLDPC_CLexer_SetExclaimnationDisabler
+@ cdecl -arch=win64 ?SetExclaimnationDisabler@CLexer@@QEAAXH@Z(ptr long) ADSLDPC_CLexer_SetExclaimnationDisabler
+@ cdecl -arch=arm ?SetFSlashDisabler@CLexer@@QAAXH@Z(ptr long) ADSLDPC_CLexer_SetFSlashDisabler
+@ thiscall -arch=i386 ?SetFSlashDisabler@CLexer@@QAEXH@Z(ptr long) ADSLDPC_CLexer_SetFSlashDisabler
+@ cdecl -arch=win64 ?SetFSlashDisabler@CLexer@@QEAAXH@Z(ptr long) ADSLDPC_CLexer_SetFSlashDisabler
+@ stdcall SortAndRemoveDuplicateOIDs(ptr ptr)
+@ stdcall UnMarshallLDAPToLDAPSynID(wstr long ptr ptr ptr)
+@ cdecl intcmp(ptr ptr)
+@ stdcall ADSIAbandonSearch(ptr ptr)
+@ stdcall ADSICloseDSObject(ptr)
+@ stdcall ADSICloseSearchHandle(ptr ptr)
+@ stdcall ADSICreateDSObject(ptr wstr ptr long)
+@ stdcall ADSIDeleteDSObject(ptr wstr)
+@ stdcall ADSIExecuteSearch(ptr wstr ptr long ptr)
+@ stdcall ADSIFreeColumn(ptr ptr)
+@ stdcall ADSIGetColumn(ptr ptr wstr ptr)
+@ stdcall ADSIGetFirstRow(ptr ptr)
+@ stdcall ADSIGetNextColumnName(ptr ptr ptr)
+@ stdcall ADSIGetNextRow(ptr ptr)
+@ stdcall ADSIGetObjectAttributes(ptr ptr long ptr ptr)
+@ stdcall ADSIGetPreviousRow(ptr ptr)
+@ stdcall ADSIModifyRdn(ptr wstr wstr)
+@ stdcall ADSIOpenDSObject(wstr wstr wstr long ptr)
+@ stdcall ADSISetObjectAttributes(ptr ptr long ptr)
+@ stdcall ADSISetSearchPreference(ptr ptr long)
+@ stdcall ADsDecodeBinaryData(wstr ptr ptr)
+@ stdcall ADsEncodeBinaryData(ptr long ptr)
+@ stdcall ADsGetLastError(ptr ptr long ptr long)
+@ stdcall ADsSetLastError(long wstr wstr)
+@ stdcall AdsTypeFreeAdsObjects(ptr long)
+@ stdcall AllocADsMem(long)
+@ stdcall AllocADsStr(wstr)
+@ stdcall FreeADsMem(ptr)
+@ stdcall FreeADsStr(ptr)
+@ stdcall LdapTypeToAdsTypeCopyConstruct(ptr long ptr ptr ptr long ptr)
+@ stdcall MapADSTypeToLDAPType(long)
+@ stdcall MapLDAPTypeToADSType(long)
+@ stdcall ReallocADsMem(ptr long long)
+@ stdcall ReallocADsStr(ptr wstr)

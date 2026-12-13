@@ -1,11 +1,42 @@
+@ stdcall GetTapi16CallbackMsg(ptr ptr)
+@ stdcall LAddrParamsInited(ptr)
+@ stdcall LOpenDialAsst(ptr wstr wstr long)
+@ stdcall LocWizardDlgProc(ptr long ptr ptr)
+@ stdcall MMCAddProvider(ptr ptr wstr ptr)
+@ stdcall MMCConfigProvider(ptr ptr long)
+@ stdcall MMCGetAvailableProviders(ptr ptr)
+@ stdcall MMCGetDeviceFlags(ptr long long long ptr ptr)
+@ stdcall MMCGetLineInfo(ptr ptr)
+@ stdcall MMCGetLineStatus(ptr ptr long long long ptr)
+@ stdcall MMCGetPhoneInfo(ptr ptr)
+@ stdcall MMCGetPhoneStatus(ptr ptr long long long ptr)
+@ stdcall MMCGetProviderList(ptr ptr)
+@ stdcall MMCGetServerConfig(ptr ptr)
+@ stdcall MMCInitialize(wstr ptr ptr ptr)
+@ stdcall MMCRemoveProvider(ptr ptr long)
+@ stdcall MMCSetLineInfo(ptr ptr)
+@ stdcall MMCSetPhoneInfo(ptr ptr)
+@ stdcall MMCSetServerConfig(ptr ptr)
+@ stdcall MMCShutdown(ptr)
+@ stdcall NonAsyncEventThread()
+@ stdcall TAPIWndProc(ptr long ptr ptr)
+@ stdcall TUISPIDLLCallback(ptr long ptr long)
+@ stdcall internalConfig(ptr wstr long long)
+@ stdcall internalCreateDefLocation(long)
+@ stdcall internalNewLocationW(wstr)
+@ stdcall internalPerformance(ptr)
+@ stdcall internalRemoveLocation(long)
+@ stdcall internalRenameLocationW(wstr wstr)
 @ stdcall lineAccept(long str long)
 @ stdcall lineAddProvider(str long ptr) lineAddProviderA
 @ stdcall lineAddProviderA(str long ptr)
 @ stdcall lineAddProviderW(wstr long ptr)
 @ stdcall lineAddToConference(long long)
+@ stdcall lineAgentSpecific(ptr long long ptr long)
 @ stdcall lineAnswer(long str long)
 @ stdcall lineBlindTransfer(long str long) lineBlindTransferA
 @ stdcall lineBlindTransferA(long str long)
+@ stdcall lineBlindTransferW(ptr wstr long)
 @ stdcall lineClose(long)
 @ stdcall lineCompleteCall(long ptr long long)
 @ stdcall lineCompleteTransfer(long long ptr long)
@@ -14,7 +45,12 @@
 @ stdcall lineConfigDialogW(long long wstr)
 @ stdcall lineConfigDialogEdit(long long str ptr long ptr) lineConfigDialogEditA
 @ stdcall lineConfigDialogEditA(long long str ptr long ptr)
+@ stdcall lineConfigDialogEditW(long ptr wstr ptr long ptr)
 @ stdcall lineConfigProvider(long long)
+@ stdcall lineCreateAgentA(ptr str str ptr)
+@ stdcall lineCreateAgentSessionA(ptr ptr str ptr long ptr)
+@ stdcall lineCreateAgentSessionW(ptr ptr wstr ptr long ptr)
+@ stdcall lineCreateAgentW(ptr wstr wstr ptr)
 @ stdcall lineDeallocateCall(long)
 @ stdcall lineDevSpecific(long long long ptr long)
 @ stdcall lineDevSpecificFeature(long long ptr long)
@@ -24,19 +60,37 @@
 @ stdcall lineDrop(long str long)
 @ stdcall lineForward(long long long ptr long ptr ptr) lineForwardA
 @ stdcall lineForwardA(long long long ptr long ptr ptr)
+@ stdcall lineForwardW(ptr long long ptr long ptr ptr)
 @ stdcall lineGatherDigits(long long str long str long long) lineGatherDigitsA
 @ stdcall lineGatherDigitsA(long long str long str long long)
+@ stdcall lineGatherDigitsW(ptr long ptr long wstr long long)
 @ stdcall lineGenerateDigits(long long str long) lineGenerateDigitsA
 @ stdcall lineGenerateDigitsA(long long str long)
+@ stdcall lineGenerateDigitsW(ptr long wstr long)
 @ stdcall lineGenerateTone(long long long long ptr)
 @ stdcall lineGetAddressCaps(long long long long long ptr) lineGetAddressCapsA
 @ stdcall lineGetAddressCapsA(long long long long long ptr)
+@ stdcall lineGetAddressCapsW(ptr long long long long ptr)
 @ stdcall lineGetAddressID(long ptr long str long) lineGetAddressIDA
 @ stdcall lineGetAddressIDA(long ptr long str long)
+@ stdcall lineGetAddressIDW(ptr ptr long wstr long)
 @ stdcall lineGetAddressStatus(long long ptr) lineGetAddressStatusA
 @ stdcall lineGetAddressStatusA(long long ptr)
+@ stdcall lineGetAddressStatusW(ptr long ptr)
+@ stdcall lineGetAgentActivityListA(ptr long ptr)
+@ stdcall lineGetAgentActivityListW(ptr long ptr)
+@ stdcall lineGetAgentCapsA(ptr long long long ptr)
+@ stdcall lineGetAgentCapsW(ptr long long long ptr)
+@ stdcall lineGetAgentGroupListA(ptr long ptr)
+@ stdcall lineGetAgentGroupListW(ptr long ptr)
+@ stdcall lineGetAgentInfo(ptr ptr ptr)
+@ stdcall lineGetAgentSessionInfo(ptr ptr ptr)
+@ stdcall lineGetAgentSessionList(ptr ptr ptr)
+@ stdcall lineGetAgentStatusA(ptr long ptr)
+@ stdcall lineGetAgentStatusW(ptr long ptr)
 @ stdcall lineGetAppPriority(str long ptr long ptr ptr) lineGetAppPriorityA
 @ stdcall lineGetAppPriorityA(str long ptr long ptr ptr)
+@ stdcall lineGetAppPriorityW(wstr long ptr long ptr ptr)
 @ stdcall lineGetCallInfo(long ptr) lineGetCallInfoA
 @ stdcall lineGetCallInfoA(long ptr)
 @ stdcall lineGetCallInfoW(long ptr)
@@ -51,6 +105,8 @@
 @ stdcall lineGetDevConfig(long ptr str) lineGetDevConfigA
 @ stdcall lineGetDevConfigA(long ptr str)
 @ stdcall lineGetDevConfigW(long ptr wstr)
+@ stdcall lineGetGroupListA(ptr ptr)
+@ stdcall lineGetGroupListW(ptr ptr)
 @ stdcall lineGetID(long long long long ptr str) lineGetIDA
 @ stdcall lineGetIDA(long long long long ptr str)
 @ stdcall lineGetIDW(long long long long ptr wstr)
@@ -59,20 +115,27 @@
 @ stdcall lineGetIconW(long wstr ptr)
 @ stdcall lineGetLineDevStatus(long ptr) lineGetLineDevStatusA
 @ stdcall lineGetLineDevStatusA(long ptr)
+@ stdcall lineGetLineDevStatusW(ptr ptr)
 @ stdcall lineGetMessage(long ptr long)
 @ stdcall lineGetNewCalls(long long long ptr)
 @ stdcall lineGetNumRings(long long ptr)
 @ stdcall lineGetProviderList(long ptr) lineGetProviderListA
 @ stdcall lineGetProviderListA(long ptr)
 @ stdcall lineGetProviderListW(long ptr)
+@ stdcall lineGetProxyStatus(ptr long long ptr)
+@ stdcall lineGetQueueInfo(ptr long ptr)
+@ stdcall lineGetQueueListA(ptr ptr ptr)
+@ stdcall lineGetQueueListW(ptr ptr ptr)
 @ stdcall lineGetRequest(long long ptr) lineGetRequestA
 @ stdcall lineGetRequestA(long long ptr)
+@ stdcall lineGetRequestW(ptr long ptr)
 @ stdcall lineGetStatusMessages(long ptr ptr)
 @ stdcall lineGetTranslateCaps(long long ptr) lineGetTranslateCapsA
 @ stdcall lineGetTranslateCapsA(long long ptr)
 @ stdcall lineGetTranslateCapsW(ptr long ptr)
 @ stdcall lineHandoff(long str long) lineHandoffA
 @ stdcall lineHandoffA(long str long)
+@ stdcall lineHandoffW(ptr wstr long)
 @ stdcall lineHold(long)
 @ stdcall lineInitialize(ptr long ptr str ptr)
 @ stdcall lineInitializeExA(ptr long ptr str ptr ptr ptr)
@@ -90,38 +153,59 @@
 @ stdcall lineOpenW(long long ptr long long long long long ptr)
 @ stdcall linePark(long long str ptr) lineParkA
 @ stdcall lineParkA(long long str ptr)
+@ stdcall lineParkW(ptr long wstr ptr)
 @ stdcall linePickup(long long ptr str str) linePickupA
 @ stdcall linePickupA(long long ptr str str)
+@ stdcall linePickupW(ptr long ptr wstr wstr)
 @ stdcall linePrepareAddToConference(long ptr ptr) linePrepareAddToConferenceA
 @ stdcall linePrepareAddToConferenceA(long ptr ptr)
+@ stdcall linePrepareAddToConferenceW(ptr ptr ptr)
+@ stdcall lineProxyMessage(ptr ptr long ptr ptr ptr)
+@ stdcall lineProxyResponse(ptr ptr long)
 @ stdcall lineRedirect(long str long) lineRedirectA
 @ stdcall lineRedirectA(long str long)
+@ stdcall lineRedirectW(ptr wstr long)
 @ stdcall lineRegisterRequestRecipient(long long long long)
 @ stdcall lineReleaseUserUserInfo(long)
 @ stdcall lineRemoveFromConference(long)
 @ stdcall lineRemoveProvider(long long)
 @ stdcall lineSecureCall(long)
 @ stdcall lineSendUserUserInfo(long str long)
+@ stdcall lineSetAgentActivity(ptr long long)
+@ stdcall lineSetAgentGroup(ptr long ptr)
+@ stdcall lineSetAgentMeasurementPeriod(ptr ptr long)
+@ stdcall lineSetAgentSessionState(ptr ptr long long)
+@ stdcall lineSetAgentState(ptr long long long)
+@ stdcall lineSetAgentStateEx(ptr ptr long long)
 @ stdcall lineSetAppPriority(str long ptr long str long) lineSetAppPriorityA
 @ stdcall lineSetAppPriorityA(str long ptr long str long)
+@ stdcall lineSetAppPriorityW(wstr long ptr long wstr long)
 @ stdcall lineSetAppSpecific(long long)
+@ stdcall lineSetCallData(ptr ptr long)
 @ stdcall lineSetCallParams(long long long long ptr)
 @ stdcall lineSetCallPrivilege(long long)
+@ stdcall lineSetCallQualityOfService(ptr ptr long ptr long)
+@ stdcall lineSetCallTreatment(ptr long)
 @ stdcall lineSetCurrentLocation(long long)
 @ stdcall lineSetDevConfig(long ptr long str) lineSetDevConfigA
 @ stdcall lineSetDevConfigA(long ptr long str)
 @ stdcall lineSetDevConfigW(long ptr long wstr)
+@ stdcall lineSetLineDevStatus(ptr long long)
 @ stdcall lineSetMediaControl(long long long long ptr long ptr long ptr long ptr long)
 @ stdcall lineSetMediaMode(long long)
 @ stdcall lineSetNumRings(long long long)
+@ stdcall lineSetQueueMeasurementPeriod(ptr long long)
 @ stdcall lineSetStatusMessages(long long long)
 @ stdcall lineSetTerminal(long long long long long long long)
 @ stdcall lineSetTollList(long long str long) lineSetTollListA
 @ stdcall lineSetTollListA(long long str long)
+@ stdcall lineSetTollListW(ptr long wstr long)
 @ stdcall lineSetupConference(long long ptr ptr long ptr) lineSetupConferenceA
 @ stdcall lineSetupConferenceA(long long ptr ptr long ptr)
+@ stdcall lineSetupConferenceW(ptr ptr ptr ptr long ptr)
 @ stdcall lineSetupTransfer(long ptr ptr) lineSetupTransferA
 @ stdcall lineSetupTransferA(long ptr ptr)
+@ stdcall lineSetupTransferW(ptr ptr ptr)
 @ stdcall lineShutdown(long)
 @ stdcall lineSwapHold(long long)
 @ stdcall lineTranslateAddress(long long long str long long ptr) lineTranslateAddressA
@@ -134,27 +218,34 @@
 @ stdcall lineUnhold(long)
 @ stdcall lineUnpark(long long ptr str) lineUnparkA
 @ stdcall lineUnparkA(long long ptr str)
+@ stdcall lineUnparkW(ptr long ptr wstr)
 @ stdcall phoneClose(long)
 @ stdcall phoneConfigDialog(long long str) phoneConfigDialogA
 @ stdcall phoneConfigDialogA(long long str)
+@ stdcall phoneConfigDialogW(long ptr wstr)
 @ stdcall phoneDevSpecific(long ptr long)
 @ stdcall phoneGetButtonInfo(long long ptr) phoneGetButtonInfoA
 @ stdcall phoneGetButtonInfoA(long long ptr)
+@ stdcall phoneGetButtonInfoW(ptr long ptr)
 @ stdcall phoneGetData(long long ptr long)
 @ stdcall phoneGetDevCaps(long long long long ptr) phoneGetDevCapsA
 @ stdcall phoneGetDevCapsA(long long long long ptr)
+@ stdcall phoneGetDevCapsW(ptr long long long ptr)
 @ stdcall phoneGetDisplay(long ptr)
 @ stdcall phoneGetGain(long long ptr)
 @ stdcall phoneGetHookSwitch(long ptr)
 @ stdcall phoneGetID(long ptr str) phoneGetIDA
 @ stdcall phoneGetIDA(long ptr str)
+@ stdcall phoneGetIDW(ptr ptr wstr)
 @ stdcall phoneGetIcon(long str ptr) phoneGetIconA
 @ stdcall phoneGetIconA(long str ptr)
+@ stdcall phoneGetIconW(long wstr ptr)
 @ stdcall phoneGetLamp(long long ptr)
 @ stdcall phoneGetMessage(long ptr long)
 @ stdcall phoneGetRing(long ptr ptr)
 @ stdcall phoneGetStatus(long ptr) phoneGetStatusA
 @ stdcall phoneGetStatusA(long ptr)
+@ stdcall phoneGetStatusW(ptr ptr)
 @ stdcall phoneGetStatusMessages(long ptr ptr ptr)
 @ stdcall phoneGetVolume(long long ptr)
 @ stdcall phoneInitialize(ptr long ptr str ptr)
@@ -165,6 +256,7 @@
 @ stdcall phoneOpen(long long ptr long long long long)
 @ stdcall phoneSetButtonInfo(long long ptr) phoneSetButtonInfoA
 @ stdcall phoneSetButtonInfoA(long long ptr)
+@ stdcall phoneSetButtonInfoW(ptr long ptr)
 @ stdcall phoneSetData(long long ptr long)
 @ stdcall phoneSetDisplay(long long long str long)
 @ stdcall phoneSetGain(long long long)
@@ -177,7 +269,10 @@
 @ stdcall tapiGetLocationInfo(str str) tapiGetLocationInfoA
 @ stdcall tapiGetLocationInfoA(str str)
 @ stdcall tapiGetLocationInfoW(wstr wstr)
-@ stub    tapiRequestDrop
+@ stdcall tapiRequestDrop(ptr ptr)
 @ stdcall tapiRequestMakeCall(str str str str) tapiRequestMakeCallA
 @ stdcall tapiRequestMakeCallA(str str str str)
-@ stub    tapiRequestMediaCall
+@ stdcall tapiRequestMakeCallW(wstr wstr wstr wstr)
+@ stdcall tapiRequestMediaCall(ptr ptr str str long long str str str str) tapiRequestMediaCallA
+@ stdcall tapiRequestMediaCallA(ptr ptr str str long long str str str str)
+@ stdcall tapiRequestMediaCallW(ptr ptr wstr wstr long long wstr wstr wstr wstr)

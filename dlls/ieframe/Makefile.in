@@ -11,6 +11,7 @@ SOURCES = \
 	client.c \
 	dochost.c \
 	events.c \
+	exports.c \
 	frame.c \
 	ie.c \
 	ieframe.rc \

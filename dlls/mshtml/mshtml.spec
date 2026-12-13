@@ -1,17 +1,29 @@
-@ stub CreateHTMLPropertyPage
+@ stdcall ClearPhishingFilterData(long long str long)
+@ stdcall ConvertAndEscapePostData(str long ptr)
+@ stdcall CreateCoreWebView(ptr ptr)
+@ stdcall CreateHTMLPropertyPage(ptr ptr)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllEnumClassObjects
+@ stdcall DllEnumClassObjects(long ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllInstall(long wstr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub MatchExactGetIDsOfNames
+@ stdcall GetColorValueFromString(wstr long long ptr)
+@ stdcall GetWebPlatformObject(long long ptr ptr)
+@ stdcall IEIsXMLNSRegistered(wstr ptr)
+@ stdcall IERegisterXMLNS(wstr wstr wstr long long long)
+@ stdcall InitializeLocalHtmlEngine()
+@ stdcall MatchExactGetIDsOfNames(ptr ptr ptr long long ptr long)
 @ stdcall PrintHTML(ptr ptr str long)
 @ stdcall RNIGetCompatibleVersion()
 @ stdcall RunHTMLApplication(long long str long)
 @ stdcall ShowHTMLDialog(ptr ptr ptr wstr ptr)
-@ stub ShowModalDialog
-@ stub ShowModelessHTMLDialog
+@ stdcall ShowHTMLDialogEx(ptr ptr long ptr wstr ptr)
+@ stdcall ShowModalDialog(ptr ptr ptr wstr ptr)
+@ stdcall ShowModelessHTMLDialog(ptr ptr ptr ptr ptr)
+@ stdcall TravelLogCreateInstance(ptr ptr ptr long long)
+@ stdcall TravelLogStgCreateInstance(long ptr ptr)
+@ stdcall UninitializeLocalHtmlEngine()
 
 #Wine extension for Mozilla plugin support
 @ stdcall NP_GetEntryPoints(ptr)
