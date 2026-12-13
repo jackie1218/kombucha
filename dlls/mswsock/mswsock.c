@@ -199,16 +199,525 @@ BOOL WINAPI TransmitFile(SOCKET s, HANDLE file, DWORD total_len,
 /***********************************************************************
  *		WSARecvEx (MSWSOCK.@)
  */
-INT WINAPI WSARecvEx(
-	SOCKET s,   /* [in] Descriptor identifying a connected socket */
-	char *buf,  /* [out] Buffer for the incoming data */
-	INT len,    /* [in] Length of buf, in bytes */
-        INT *flags) /* [in/out] Indicator specifying whether the message is
-	               fully or partially received for datagram sockets */
+INT WINAPI WSARecvEx( SOCKET s, char *buf, INT len, INT *flags )
 {
-    FIXME("not implemented\n");
-    
+    WSABUF wsabuf;
+    DWORD received = 0, wsa_flags;
+    INT ret;
+
+    TRACE( "(%Id, %p, %d, %p)\n", s, buf, len, flags );
+
+    if (!flags || (len > 0 && !buf))
+    {
+        WSASetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    if (len < 0)
+    {
+        WSASetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+
+    wsabuf.len = len;
+    wsabuf.buf = buf;
+    wsa_flags = *flags & ~MSG_PARTIAL;
+
+    ret = WSARecv( s, &wsabuf, 1, &received, &wsa_flags, NULL, NULL );
+    if (ret == SOCKET_ERROR)
+    {
+        if (WSAGetLastError() == WSAEMSGSIZE)
+        {
+            *flags = wsa_flags | MSG_PARTIAL;
+            return received ? (INT)received : len;
+        }
+        return SOCKET_ERROR;
+    }
+
+    *flags = wsa_flags & ~MSG_PARTIAL;
+    return (INT)received;
+}
+
+/***********************************************************************
+ *		dn_expand (MSWSOCK.@)
+ */
+INT WINAPI dn_expand( const unsigned char *msg, const unsigned char *eomorig,
+                      const unsigned char *comp_dn, char *exp_dn, INT length )
+{
+    const unsigned char *src = comp_dn;
+    char *dst = exp_dn;
+    char *dst_end;
+    INT consumed = -1;
+    INT hops = 0;
+
+    TRACE( "(%p, %p, %p, %p, %d)\n", msg, eomorig, comp_dn, exp_dn, length );
+
+    if (!msg || !eomorig || !comp_dn || !exp_dn || length <= 0 || comp_dn < msg || comp_dn >= eomorig)
+        return -1;
+
+    dst_end = exp_dn + length;
+
+    while (src < eomorig)
+    {
+        unsigned char c = *src++;
+
+        if (c == 0)
+        {
+            if (consumed < 0)
+                consumed = (INT)(src - comp_dn);
+            if (dst == exp_dn)
+            {
+                if (dst + 1 >= dst_end) return -1;
+                *dst++ = '.';
+            }
+            *dst = '\0';
+            return consumed;
+        }
+
+        if ((c & 0xc0) == 0xc0)
+        {
+            unsigned int offset;
+
+            if (src >= eomorig) return -1;
+            if (consumed < 0)
+                consumed = (INT)((src + 1) - comp_dn);
+
+            offset = ((c & 0x3f) << 8) | *src;
+            if (msg + offset >= eomorig || ++hops > 128)
+                return -1;
+            src = msg + offset;
+            continue;
+        }
+
+        if (c & 0xc0)
+            return -1;
+
+        if (src + c > eomorig)
+            return -1;
+
+        if (dst != exp_dn)
+        {
+            if (dst + 1 >= dst_end) return -1;
+            *dst++ = '.';
+        }
+
+        if (dst + c >= dst_end)
+            return -1;
+
+        memcpy( dst, src, c );
+        dst += c;
+        src += c;
+    }
+
+    return -1;
+}
+
+/***********************************************************************
+ *		inet_network (MSWSOCK.@)
+ */
+ULONG WINAPI inet_network( const char *cp )
+{
+    ULONG parts[4], val = 0;
+    int nparts = 0, i;
+
+    TRACE( "(%s)\n", debugstr_a(cp) );
+
+    if (!cp || !*cp)
+        return INADDR_NONE;
+
+    for (;;)
+    {
+        ULONG part = 0;
+        int base = 10;
+        const char *start;
+
+        if (nparts >= 4) return INADDR_NONE;
+
+        if (*cp == '0')
+        {
+            cp++;
+            if (*cp == 'x' || *cp == 'X')
+            {
+                base = 16;
+                cp++;
+            }
+            else
+            {
+                base = 8;
+            }
+        }
+
+        start = cp;
+        while (*cp)
+        {
+            int digit;
+            if (*cp >= '0' && *cp <= '9')
+                digit = *cp - '0';
+            else if (base == 16 && *cp >= 'a' && *cp <= 'f')
+                digit = *cp - 'a' + 10;
+            else if (base == 16 && *cp >= 'A' && *cp <= 'F')
+                digit = *cp - 'A' + 10;
+            else
+                break;
+
+            if (digit >= base)
+                return INADDR_NONE;
+            part = part * base + digit;
+            cp++;
+        }
+
+        if (cp == start && base != 8)
+            return INADDR_NONE;
+        if (part > 0xff)
+            return INADDR_NONE;
+
+        parts[nparts++] = part;
+        if (*cp == '.')
+        {
+            cp++;
+            if (!*cp) return INADDR_NONE;
+        }
+        else if (*cp == '\0' || *cp == ' ' || *cp == '\t')
+            break;
+        else
+            return INADDR_NONE;
+    }
+
+    for (i = 0; i < nparts; i++)
+        val = (val << 8) | parts[i];
+
+    return val;
+}
+
+/***********************************************************************
+ *		getnetbyname (MSWSOCK.@)
+ */
+void * WINAPI getnetbyname( const char *name )
+{
+    TRACE( "(%s)\n", debugstr_a(name) );
+
+    if (!name)
+    {
+        WSASetLastError( WSAEFAULT );
+        return NULL;
+    }
+
+    WSASetLastError( WSANO_DATA );
+    return NULL;
+}
+
+/***********************************************************************
+ *		sethostname (MSWSOCK.@)
+ */
+INT WINAPI sethostname( const char *name, INT namelen )
+{
+    FIXME( "(%s, %d): stub\n", debugstr_an(name, namelen), namelen );
+
+    if (!name || namelen < 0)
+    {
+        WSASetLastError( WSAEFAULT );
+        return SOCKET_ERROR;
+    }
+
+    WSASetLastError( WSAEACCES );
     return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		s_perror (MSWSOCK.@)
+ */
+void WINAPI s_perror( const char *msg, INT err )
+{
+    WARN( "%s: error %d\n", debugstr_a(msg), err );
+}
+
+/***********************************************************************
+ *		rresvport (MSWSOCK.@)
+ */
+SOCKET WINAPI rresvport( INT *alport )
+{
+    struct sockaddr_in sin;
+    SOCKET s;
+    INT port;
+
+    TRACE( "(%p)\n", alport );
+
+    if (!alport)
+    {
+        WSASetLastError( WSAEFAULT );
+        return INVALID_SOCKET;
+    }
+
+    s = socket( AF_INET, SOCK_STREAM, 0 );
+    if (s == INVALID_SOCKET)
+        return INVALID_SOCKET;
+
+    memset( &sin, 0, sizeof(sin) );
+    sin.sin_family = AF_INET;
+    sin.sin_addr.s_addr = INADDR_ANY;
+
+    port = *alport;
+    if (port < 512 || port >= 1024)
+        port = 1023;
+
+    for (; port >= 512; port--)
+    {
+        sin.sin_port = htons( (USHORT)port );
+        if (!bind( s, (struct sockaddr *)&sin, sizeof(sin) ))
+        {
+            *alport = port;
+            return s;
+        }
+        if (WSAGetLastError() != WSAEADDRINUSE)
+            break;
+    }
+
+    {
+        int err = WSAGetLastError();
+        closesocket( s );
+        WSASetLastError( err ? err : WSAEADDRINUSE );
+        return INVALID_SOCKET;
+    }
+}
+
+/***********************************************************************
+ *		rcmd (MSWSOCK.@)
+ */
+SOCKET WINAPI rcmd( char **ahost, USHORT inport, const char *locuser,
+                    const char *remuser, const char *cmd, SOCKET *fd2p )
+{
+    FIXME( "(%p, %u, %s, %s, %s, %p): stub\n", ahost, inport,
+           debugstr_a(locuser), debugstr_a(remuser), debugstr_a(cmd), fd2p );
+    WSASetLastError( WSAEOPNOTSUPP );
+    return INVALID_SOCKET;
+}
+
+/***********************************************************************
+ *		rexec (MSWSOCK.@)
+ */
+SOCKET WINAPI rexec( char **ahost, USHORT inport, const char *user,
+                     const char *passwd, const char *cmd, SOCKET *fd2p )
+{
+    FIXME( "(%p, %u, %s, %p, %s, %p): stub\n", ahost, inport,
+           debugstr_a(user), passwd, debugstr_a(cmd), fd2p );
+    WSASetLastError( WSAEOPNOTSUPP );
+    return INVALID_SOCKET;
+}
+
+/***********************************************************************
+ *		GetSocketErrorMessageW (MSWSOCK.@)
+ */
+WCHAR * WINAPI GetSocketErrorMessageW( DWORD error )
+{
+    WCHAR *msg = NULL;
+
+    TRACE( "(%lu)\n", error );
+
+    if (!FormatMessageW( FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+                         FORMAT_MESSAGE_IGNORE_INSERTS,
+                         NULL, error, 0, (WCHAR *)&msg, 0, NULL ))
+        return NULL;
+
+    return msg;
+}
+
+/***********************************************************************
+ *		GetAddressByNameW (MSWSOCK.@)
+ */
+INT WINAPI GetAddressByNameW( DWORD namespace, GUID *service_type, WCHAR *service_name,
+                              INT *protocols, DWORD resolution, void *service_async_info,
+                              void *csaddr_buffer, DWORD *buffer_length, WCHAR *alias_buffer,
+                              DWORD *alias_buffer_length )
+{
+    FIXME( "(%lu, %s, %s, %p, %#lx, %p, %p, %p, %p, %p): stub\n", namespace,
+           debugstr_guid(service_type), debugstr_w(service_name), protocols, resolution,
+           service_async_info, csaddr_buffer, buffer_length, alias_buffer, alias_buffer_length );
+
+    if (!buffer_length || !service_type)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return 0;
+}
+
+/***********************************************************************
+ *		GetAddressByNameA (MSWSOCK.@)
+ */
+INT WINAPI GetAddressByNameA( DWORD namespace, GUID *service_type, char *service_name,
+                              INT *protocols, DWORD resolution, void *service_async_info,
+                              void *csaddr_buffer, DWORD *buffer_length, char *alias_buffer,
+                              DWORD *alias_buffer_length )
+{
+    FIXME( "(%lu, %s, %s, %p, %#lx, %p, %p, %p, %p, %p): stub\n", namespace,
+           debugstr_guid(service_type), debugstr_a(service_name), protocols, resolution,
+           service_async_info, csaddr_buffer, buffer_length, alias_buffer, alias_buffer_length );
+
+    if (!buffer_length || !service_type)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return 0;
+}
+
+/***********************************************************************
+ *		GetTypeByNameW (MSWSOCK.@)
+ */
+INT WINAPI GetTypeByNameW( WCHAR *service_name, GUID *service_type )
+{
+    FIXME( "(%s, %p): stub\n", debugstr_w(service_name), service_type );
+
+    if (!service_name || !service_type)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_SERVICE_NOT_FOUND );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		GetTypeByNameA (MSWSOCK.@)
+ */
+INT WINAPI GetTypeByNameA( char *service_name, GUID *service_type )
+{
+    FIXME( "(%s, %p): stub\n", debugstr_a(service_name), service_type );
+
+    if (!service_name || !service_type)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_SERVICE_NOT_FOUND );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		GetNameByTypeW (MSWSOCK.@)
+ */
+INT WINAPI GetNameByTypeW( GUID *service_type, WCHAR *service_name, DWORD name_length )
+{
+    FIXME( "(%s, %p, %lu): stub\n", debugstr_guid(service_type), service_name, name_length );
+
+    if (!service_type || !service_name || !name_length)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_SERVICE_NOT_FOUND );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		GetNameByTypeA (MSWSOCK.@)
+ */
+INT WINAPI GetNameByTypeA( GUID *service_type, char *service_name, DWORD name_length )
+{
+    FIXME( "(%s, %p, %lu): stub\n", debugstr_guid(service_type), service_name, name_length );
+
+    if (!service_type || !service_name || !name_length)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_SERVICE_NOT_FOUND );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		GetServiceW (MSWSOCK.@)
+ */
+INT WINAPI GetServiceW( DWORD namespace, GUID *guid, WCHAR *service_name, DWORD properties,
+                        void *buffer, DWORD *buffer_size, void *async_info )
+{
+    FIXME( "(%lu, %s, %s, %#lx, %p, %p, %p): stub\n", namespace, debugstr_guid(guid),
+           debugstr_w(service_name), properties, buffer, buffer_size, async_info );
+
+    if (!guid || !service_name || !buffer_size)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_SERVICE_NOT_FOUND );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		GetServiceA (MSWSOCK.@)
+ */
+INT WINAPI GetServiceA( DWORD namespace, GUID *guid, char *service_name, DWORD properties,
+                        void *buffer, DWORD *buffer_size, void *async_info )
+{
+    FIXME( "(%lu, %s, %s, %#lx, %p, %p, %p): stub\n", namespace, debugstr_guid(guid),
+           debugstr_a(service_name), properties, buffer, buffer_size, async_info );
+
+    if (!guid || !service_name || !buffer_size)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    SetLastError( ERROR_SERVICE_NOT_FOUND );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		SetServiceW (MSWSOCK.@)
+ */
+INT WINAPI SetServiceW( DWORD namespace, DWORD operation, DWORD flags, void *service_info,
+                        void *async_info, DWORD *status_flags )
+{
+    FIXME( "(%lu, %lu, %#lx, %p, %p, %p): stub\n", namespace, operation, flags,
+           service_info, async_info, status_flags );
+
+    if (!service_info)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    if (status_flags) *status_flags = 0;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		SetServiceA (MSWSOCK.@)
+ */
+INT WINAPI SetServiceA( DWORD namespace, DWORD operation, DWORD flags, void *service_info,
+                        void *async_info, DWORD *status_flags )
+{
+    FIXME( "(%lu, %lu, %#lx, %p, %p, %p): stub\n", namespace, operation, flags,
+           service_info, async_info, status_flags );
+
+    if (!service_info)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return SOCKET_ERROR;
+    }
+
+    if (status_flags) *status_flags = 0;
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return SOCKET_ERROR;
+}
+
+/***********************************************************************
+ *		MigrateWinsockConfiguration (MSWSOCK.@)
+ */
+DWORD WINAPI MigrateWinsockConfiguration( void *context, DWORD flags, DWORD reserved )
+{
+    FIXME( "(%p, %#lx, %#lx): stub\n", context, flags, reserved );
+    return ERROR_SUCCESS;
 }
 
 /***********************************************************************
