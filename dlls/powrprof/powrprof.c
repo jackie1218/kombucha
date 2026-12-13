@@ -1157,3 +1157,294 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
     }
     return TRUE;
 }
+
+DWORD WINAPI GUIDFormatToGlobalPowerPolicy(const void *src, GLOBAL_POWER_POLICY *dst)
+{
+    FIXME("(%p, %p) stub\n", src, dst);
+    if (!src || !dst) return ERROR_INVALID_PARAMETER;
+    return ReadGlobalPwrPolicy(dst) ? ERROR_SUCCESS : GetLastError();
+}
+
+DWORD WINAPI GUIDFormatToPowerPolicy(const void *src, POWER_POLICY *dst)
+{
+    FIXME("(%p, %p) stub\n", src, dst);
+    if (!src || !dst) return ERROR_INVALID_PARAMETER;
+    memset(dst, 0, sizeof(*dst));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerPolicyToGUIDFormat(const POWER_POLICY *src, void *dst)
+{
+    FIXME("(%p, %p) stub\n", src, dst);
+    if (!src || !dst) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI MergeLegacyPwrScheme(UINT index, const void *src, const void *policy, void *out)
+{
+    FIXME("(%u, %p, %p, %p) stub\n", index, src, policy, out);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerApplyPowerRequestOverride(void)
+{
+    FIXME("() stub\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerCleanupOverrides(void)
+{
+    FIXME("() stub\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerClearUserAwayPrediction(BOOLEAN clear_all)
+{
+    FIXME("(%u) stub\n", clear_all);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerCloseEnvironmentalMonitor(HANDLE handle)
+{
+    FIXME("(%p) stub\n", handle);
+    if (!handle) return ERROR_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerCloseLimitsMitigation(HANDLE handle)
+{
+    FIXME("(%p) stub\n", handle);
+    if (!handle) return ERROR_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerCloseLimitsPolicy(HANDLE handle)
+{
+    FIXME("(%p) stub\n", handle);
+    if (!handle) return ERROR_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+void WINAPI PowerDebugDifPowerPolicies(const void *p1, const void *p2, const void *p3, const void *p4)
+{
+    TRACE("(%p, %p, %p, %p)\n", p1, p2, p3, p4);
+}
+
+void WINAPI PowerDebugDifSystemPowerPolicies(const void *p1, const void *p2, const void *p3, const void *p4)
+{
+    TRACE("(%p, %p, %p, %p)\n", p1, p2, p3, p4);
+}
+
+void WINAPI PowerDebugDumpPowerPolicy(const void *p1, const void *p2, const void *p3)
+{
+    TRACE("(%p, %p, %p)\n", p1, p2, p3);
+}
+
+void WINAPI PowerDebugDumpPowerScheme(const void *p1, const void *p2, const void *p3)
+{
+    TRACE("(%p, %p, %p)\n", p1, p2, p3);
+}
+
+void WINAPI PowerDebugDumpSystemPowerCapabilities(const void *p1, const void *p2, const void *p3)
+{
+    TRACE("(%p, %p, %p)\n", p1, p2, p3);
+}
+
+void WINAPI PowerDebugDumpSystemPowerPolicy(const void *p1, const void *p2, const void *p3)
+{
+    TRACE("(%p, %p, %p)\n", p1, p2, p3);
+}
+
+DWORD WINAPI PowerEnumerateSettings(const GUID *subgroup, void *context)
+{
+    FIXME("(%s, %p) stub\n", debugstr_guid(subgroup), context);
+    return ERROR_NO_MORE_ITEMS;
+}
+
+DWORD WINAPI PowerGetAdaptiveStandbyDiagnostics(DWORD flags, DWORD type, void *buffer)
+{
+    FIXME("(%#lx, %lu, %p) stub\n", flags, type, buffer);
+    if (!buffer) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI PowerGetOverlaySchemes(GUID *schemes, DWORD *count, BOOLEAN include_inactive)
+{
+    FIXME("(%p, %p, %u) stub\n", schemes, count, include_inactive);
+    if (!schemes || !count) return ERROR_INVALID_PARAMETER;
+    *count = 0;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerGetProfiles(GUID *profiles, DWORD *count)
+{
+    FIXME("(%p, %p) stub\n", profiles, count);
+    if (!count) return ERROR_INVALID_PARAMETER;
+    *count = 0;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerGetUserAwayMinPredictionConfidence(DWORD *confidence)
+{
+    FIXME("(%p) stub\n", confidence);
+    if (!confidence) return ERROR_INVALID_PARAMETER;
+    *confidence = 0;
+    return ERROR_SUCCESS;
+}
+
+static GUID g_ac_power_mode = { 0x381b4222, 0xf694, 0x41f0, { 0x96, 0x85, 0xff, 0x5b, 0xb2, 0x60, 0xdf, 0x2e } };
+static GUID g_dc_power_mode = { 0x381b4222, 0xf694, 0x41f0, { 0x96, 0x85, 0xff, 0x5b, 0xb2, 0x60, 0xdf, 0x2e } };
+
+DWORD WINAPI PowerGetUserConfiguredACPowerMode(GUID *mode)
+{
+    TRACE("(%p)\n", mode);
+    if (!mode) return ERROR_INVALID_PARAMETER;
+    *mode = g_ac_power_mode;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerGetUserConfiguredDCPowerMode(GUID *mode)
+{
+    TRACE("(%p)\n", mode);
+    if (!mode) return ERROR_INVALID_PARAMETER;
+    *mode = g_dc_power_mode;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSetUserConfiguredACPowerMode(const GUID *mode)
+{
+    TRACE("(%s)\n", debugstr_guid(mode));
+    if (!mode) return ERROR_INVALID_PARAMETER;
+    g_ac_power_mode = *mode;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSetUserConfiguredDCPowerMode(const GUID *mode)
+{
+    TRACE("(%s)\n", debugstr_guid(mode));
+    if (!mode) return ERROR_INVALID_PARAMETER;
+    g_dc_power_mode = *mode;
+    return ERROR_SUCCESS;
+}
+
+NTSTATUS WINAPI PowerInformationWithPrivileges(POWER_INFORMATION_LEVEL level, void *in_buf,
+        ULONG in_len, void *out_buf, ULONG out_len)
+{
+    return CallNtPowerInformation(level, in_buf, in_len, out_buf, out_len);
+}
+
+DWORD WINAPI PowerReadProfileAlias(HKEY root, const GUID *profile, void *buffer, DWORD *buffer_size)
+{
+    FIXME("(%p, %s, %p, %p) stub\n", root, debugstr_guid(profile), buffer, buffer_size);
+    if (!buffer_size) return ERROR_INVALID_PARAMETER;
+    return ERROR_FILE_NOT_FOUND;
+}
+
+DWORD WINAPI PowerRefreshProfileSettings(void)
+{
+    FIXME("() stub\n");
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerRegisterEnvironmentalMonitor(const void *info, HANDLE *handle)
+{
+    FIXME("(%p, %p) stub\n", info, handle);
+    if (!info || !handle) return ERROR_INVALID_PARAMETER;
+    *handle = (HANDLE)(ULONG_PTR)0x454d0001;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerRegisterLimitsMitigation(const void *info, HANDLE *handle)
+{
+    FIXME("(%p, %p) stub\n", info, handle);
+    if (!info || !handle) return ERROR_INVALID_PARAMETER;
+    *handle = (HANDLE)(ULONG_PTR)0x4c4d0001;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerRegisterLimitsPolicy(const void *info, HANDLE *handle)
+{
+    FIXME("(%p, %p) stub\n", info, handle);
+    if (!info || !handle) return ERROR_INVALID_PARAMETER;
+    *handle = (HANDLE)(ULONG_PTR)0x4c500001;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReportLimitsEvent(const void *event)
+{
+    FIXME("(%p) stub\n", event);
+    if (!event) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerReportThermalEvent(const void *event)
+{
+    FIXME("(%p) stub\n", event);
+    if (!event) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerRestoreACProfileIndex(HKEY root, const GUID *profile, const GUID *setting)
+{
+    FIXME("(%p, %s, %s) stub\n", root, debugstr_guid(profile), debugstr_guid(setting));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerRestoreDCProfileIndex(HKEY root, const GUID *profile, const GUID *setting)
+{
+    FIXME("(%p, %s, %s) stub\n", root, debugstr_guid(profile), debugstr_guid(setting));
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSetAlsBrightnessOffset(DWORD offset)
+{
+    FIXME("(%lu) stub\n", offset);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSetBrightnessAndTransitionTimes(const void *info)
+{
+    FIXME("(%p) stub\n", info);
+    if (!info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerSetUserAwayPrediction(ULONG count, const void *predictions, BOOLEAN flag1, BOOLEAN flag2)
+{
+    FIXME("(%lu, %p, %u, %u) stub\n", count, predictions, flag1, flag2);
+    if (count && !predictions) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerUpdateEnvironmentalMonitorState(HANDLE handle, DWORD state, DWORD flags)
+{
+    FIXME("(%p, %lu, %#lx) stub\n", handle, state, flags);
+    if (!handle) return ERROR_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerUpdateEnvironmentalMonitorThresholds(HANDLE handle, const void *thresholds, DWORD count)
+{
+    FIXME("(%p, %p, %lu) stub\n", handle, thresholds, count);
+    if (!handle) return ERROR_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerUpdateLimitsMitigation(HANDLE handle, const void *info)
+{
+    FIXME("(%p, %p) stub\n", handle, info);
+    if (!handle || !info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteACProfileIndex(HKEY root, const GUID *profile, const GUID *setting, DWORD index)
+{
+    FIXME("(%p, %s, %s, %lu) stub\n", root, debugstr_guid(profile), debugstr_guid(setting), index);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI PowerWriteDCProfileIndex(HKEY root, const GUID *profile, const GUID *setting, DWORD index)
+{
+    FIXME("(%p, %s, %s, %lu) stub\n", root, debugstr_guid(profile), debugstr_guid(setting), index);
+    return ERROR_SUCCESS;
+}

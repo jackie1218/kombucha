@@ -1077,3 +1077,101 @@ BOOL WINAPI WTSSetListenerSecurityA(HANDLE hServer, PVOID pReserved, DWORD Reser
     SetLastError(ERROR_ACCESS_DENIED);
     return FALSE;
 }
+
+BOOL WINAPI EXPERIMENTAL_WTSCreateHeadlessSession(const void *config, DWORD *session_id)
+{
+    FIXME("(%p, %p) stub\n", config, session_id);
+    if (!config || !session_id)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI EXPERIMENTAL_WTSStopHeadlessSession(DWORD session_id)
+{
+    FIXME("(%lu) stub\n", session_id);
+    if ((LONG)session_id <= 0)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI RegisterUsertokenForNoWinlogon(void)
+{
+    TRACE("()\n");
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+HANDLE WINAPI WTSCloudAuthOpen(const GUID *activity_id)
+{
+    FIXME("(%s) stub\n", debugstr_guid(activity_id));
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return NULL;
+}
+
+void WINAPI WTSCloudAuthClose(HANDLE cloud_auth_handle)
+{
+    FIXME("(%p) stub\n", cloud_auth_handle);
+}
+
+BOOL WINAPI WTSCloudAuthGetServerNonce(HANDLE cloud_auth_handle, LPWSTR *server_nonce)
+{
+    FIXME("(%p, %p) stub\n", cloud_auth_handle, server_nonce);
+    if (server_nonce) *server_nonce = NULL;
+    if (!cloud_auth_handle || !server_nonce)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI WTSCloudAuthConvertAssertionToSerializedUserCredential(HANDLE cloud_auth_handle,
+        const char *assertion, ULONG assertion_length, const WCHAR *resource_id, void **user_credential)
+{
+    FIXME("(%p, %p, %lu, %s, %p) stub\n", cloud_auth_handle, assertion, assertion_length,
+          debugstr_w(resource_id), user_credential);
+    if (user_credential) *user_credential = NULL;
+    if (!cloud_auth_handle || !assertion || !assertion_length || !user_credential)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI WTSCloudAuthDuplicateSerializedUserCredential(const void *src_credential, void **dst_credential)
+{
+    FIXME("(%p, %p) stub\n", src_credential, dst_credential);
+    if (dst_credential) *dst_credential = NULL;
+    if (!src_credential || !dst_credential)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI WTSCloudAuthNetworkLogonWithSerializedCredential(HANDLE cloud_auth_handle,
+        const void *user_credential, HANDLE *token)
+{
+    FIXME("(%p, %p, %p) stub\n", cloud_auth_handle, user_credential, token);
+    if (token) *token = NULL;
+    if (!cloud_auth_handle || !user_credential || !token)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}

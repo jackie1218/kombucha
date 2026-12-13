@@ -1139,3 +1139,42 @@ HRESULT WINAPI RsopSetPolicySettingStatus(DWORD flags, void *services, void *set
 {
     return S_OK;
 }
+
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p) stub\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+    if (ppv) *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+HRESULT WINAPI DllRegisterServer(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+HRESULT WINAPI DllUnregisterServer(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+HRESULT WINAPI LoadProfileExtender(const WCHAR *name)
+{
+    FIXME("(%s) stub\n", debugstr_w(name));
+    if (!name) return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI UnloadProfileExtender(const WCHAR *name)
+{
+    FIXME("(%s) stub\n", debugstr_w(name));
+    if (!name) return E_INVALIDARG;
+    return S_OK;
+}
