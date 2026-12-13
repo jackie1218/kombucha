@@ -13,4 +13,5 @@ SOURCES = \
 	math.c \
 	memory.c \
 	misc.c \
+	msvcp60_extra.c \
 	string.c

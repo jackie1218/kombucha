@@ -166,6 +166,8 @@ static ULONG WINAPI Exception_Release(IInspectable *iface)
     {
         SysFreeString(impl->inner.description);
         SysFreeString(impl->inner.restricted_desc);
+        if (impl->inner.error_info)
+            IRestrictedErrorInfo_Release(impl->inner.error_info);
         if ((ULONG_PTR)impl->marshal != UINTPTR_MAX)
             IUnknown_Release((IUnknown *)impl->marshal);
         /* Because Exception objects are never allocated inline, we don't need to use ReleaseTarget. */
@@ -633,8 +635,44 @@ HSTRING __cdecl Exception_get_Message(struct Exception *this)
 
 HSTRING __cdecl Exception_ToString(struct Exception *this)
 {
-    FIXME("(%p): stub!\n", this);
-    return NULL;
+    TRACE("(%p)\n", this);
+    return Exception_get_Message(this);
+}
+
+void __cdecl Exception_Dispose(struct Exception *this)
+{
+    TRACE("(%p)\n", this);
+
+    if (!this)
+        return;
+
+    SysFreeString(this->inner.description);
+    this->inner.description = NULL;
+    SysFreeString(this->inner.restricted_desc);
+    this->inner.restricted_desc = NULL;
+    if (this->inner.error_info)
+    {
+        IRestrictedErrorInfo_Release(this->inner.error_info);
+        this->inner.error_info = NULL;
+    }
+}
+
+bool __cdecl Exception_Equals(struct Exception *this, IUnknown *other)
+{
+    TRACE("(%p, %p)\n", this, other);
+    return platform_object_Equals(this ? (IUnknown *)&this->IInspectable_iface : NULL, other);
+}
+
+int __cdecl Exception_GetHashCode(struct Exception *this)
+{
+    TRACE("(%p)\n", this);
+    return platform_object_GetHashCode(this ? (IUnknown *)&this->IInspectable_iface : NULL);
+}
+
+struct Exception *__cdecl ReCreateException(HRESULT hr)
+{
+    TRACE("(%#lx)\n", hr);
+    return CreateException(hr);
 }
 
 void init_exception(void *base)

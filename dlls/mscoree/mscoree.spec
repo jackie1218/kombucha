@@ -1,33 +1,35 @@
-17 stub InitErrors
-18 stub PostError
-19 stub InitSSAutoEnterThread
-20 stub UpdateError
+17 stdcall InitErrors(long)
+18 varargs PostError(long)
+19 stdcall InitSSAutoEnterThread()
+20 stdcall UpdateError()
 22 stdcall LoadStringRC(long ptr long long)
-23 stub ReOpenMetaDataWithMemory
+23 stdcall ReOpenMetaDataWithMemory(ptr ptr long)
+24 stdcall -noname mscoree_ord24(ptr ptr)
+142 stdcall -noname mscoree_ord142(ptr) kernel32.GetVersionExW
 
-@ stub CallFunctionShim
-@ stub CloseCtrs
+@ stdcall CallFunctionShim(wstr str ptr ptr wstr ptr)
+@ stdcall CloseCtrs()
 @ stdcall CLRCreateInstance(ptr ptr ptr)
 @ stdcall ClrCreateManagedInstance(wstr ptr ptr)
 @ stdcall CoEEShutDownCOM()
 @ stdcall CoInitializeCor(long)
-@ stub CoInitializeEE
-@ stub CoUninitializeCor
-@ stub CoUninitializeEE
-@ stub CollectCtrs
+@ stdcall CoInitializeEE(long)
+@ stdcall CoUninitializeCor()
+@ stdcall CoUninitializeEE(long)
+@ stdcall CollectCtrs(wstr ptr ptr ptr)
 @ stdcall CorBindToCurrentRuntime(wstr ptr ptr ptr)
-@ stub CorBindToRuntime
-@ stub CorBindToRuntimeByCfg
-@ stub CorBindToRuntimeByPath
-@ stub CorBindToRuntimeByPathEx
+@ stdcall CorBindToRuntime(wstr wstr ptr ptr ptr)
+@ stdcall CorBindToRuntimeByCfg(ptr long long ptr ptr ptr)
+@ stdcall CorBindToRuntimeByPath(wstr ptr)
+@ stdcall CorBindToRuntimeByPathEx(wstr wstr long)
 @ stdcall CorBindToRuntimeEx(wstr wstr long ptr ptr ptr)
 @ stdcall CorBindToRuntimeHost(wstr wstr wstr ptr long ptr ptr ptr)
-@ stub CorDllMainWorker
+@ stdcall CorDllMainWorker(ptr long ptr)
 @ stdcall CorExitProcess(long)
 @ stdcall CorGetSvc(ptr)
 @ stdcall CorIsLatestSvc(ptr ptr)
-@ stub CorMarkThreadInThreadPool
-@ stub CorTickleSvc
+@ stdcall CorMarkThreadInThreadPool()
+@ stdcall CorTickleSvc()
 @ stdcall CreateConfigStream(wstr ptr)
 @ stdcall CreateDebuggingInterfaceFromVersion(long wstr ptr)
 @ stdcall CreateInterface(ptr ptr ptr)
@@ -35,45 +37,50 @@
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub EEDllGetClassObjectFromClass
-@ stub EEDllRegisterServer
-@ stub EEDllUnregisterServer
+@ stdcall EEDllGetClassObjectFromClass(ptr ptr ptr ptr)
+@ stdcall EEDllRegisterServer(wstr)
+@ stdcall EEDllUnregisterServer(wstr)
 @ stdcall GetAssemblyMDImport(wstr ptr ptr)
-@ stub GetCORRequiredVersion
-@ stub GetCORRootDirectory
+@ stdcall GetCLRMetaHost(ptr ptr)
+@ stdcall GetCORRequiredVersion(ptr long ptr)
+@ stdcall GetCORRootDirectory(ptr long ptr)
 @ stdcall GetCORSystemDirectory(ptr long ptr)
 @ stdcall GetCORVersion(ptr long ptr)
-@ stub GetCompileInfo
+@ stdcall GetCompileInfo()
 @ stdcall GetFileVersion(wstr ptr long ptr)
-@ stub GetHashFromAssemblyFile
-@ stub GetHashFromAssemblyFileW
-@ stub GetHashFromBlob
-@ stub GetHashFromFile
-@ stub GetHashFromFileW
-@ stub GetHashFromHandle
-@ stub GetHostConfigurationFile
-@ stub GetMetaDataInternalInterface
-@ stub GetMetaDataInternalInterfaceFromPublic
-@ stub GetMetaDataPublicInterfaceFromInternal
-@ stub GetPermissionRequests
-@ stub GetPrivateContextsPerfCounters
-@ stub GetProcessExecutableHeap
+@ stdcall GetHashFromAssemblyFile(str ptr ptr long ptr)
+@ stdcall GetHashFromAssemblyFileW(wstr ptr ptr long ptr)
+@ stdcall GetHashFromBlob(ptr long ptr ptr long ptr)
+@ stdcall GetHashFromFile(str ptr ptr long ptr)
+@ stdcall GetHashFromFileW(wstr ptr ptr long ptr)
+@ stdcall GetHashFromHandle(ptr ptr ptr long ptr)
+@ stdcall GetHostConfigurationFile(ptr ptr)
+@ stdcall GetMetaDataInternalInterface(ptr long long ptr ptr)
+@ stdcall GetMetaDataInternalInterfaceFromPublic(ptr ptr ptr)
+@ stdcall GetMetaDataPublicInterfaceFromInternal(ptr ptr ptr)
+@ stdcall GetPermissionRequests(wstr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrivateContextsPerfCounters()
+@ stdcall GetProcessExecutableHeap()
 @ stdcall GetRealProcAddress(str ptr)
 @ stdcall GetRequestedRuntimeInfo(wstr wstr wstr long long ptr long ptr ptr long ptr)
 @ stdcall GetRequestedRuntimeVersion(wstr ptr long ptr)
-@ stub GetRequestedRuntimeVersionForCLSID
-@ stub GetStartupFlags
-@ stub GetTargetForVTableEntry
+@ stdcall GetRequestedRuntimeVersionForCLSID(ptr ptr long ptr long)
+@ stdcall GetStartupFlags()
+@ stdcall GetTargetForVTableEntry(ptr ptr)
 @ stdcall GetTokenForVTableEntry(ptr ptr)
 @ stdcall GetVersionFromProcess(ptr ptr long ptr)
-@ stub GetXMLElement
-@ stub GetXMLElementAttribute
-@ stub GetXMLObject
+@ stdcall GetXMLElement(ptr ptr)
+@ stdcall GetXMLElementAttribute(ptr wstr ptr long)
+@ stdcall GetXMLObject(ptr)
+@ stdcall IEE()
 @ stdcall LoadLibraryShim(wstr wstr ptr ptr)
-@ stub LoadLibraryWithPolicyShim
+@ stdcall LoadLibraryWithPolicyShim(wstr wstr long ptr)
 @ stdcall LoadStringRCEx(long long ptr long long ptr)
 @ stdcall LockClrVersion(ptr ptr ptr)
-@ stub MetaDataGetDispenser
+@ stdcall LogHelp_LogAssert(str long str)
+@ stdcall LogHelp_NoGuiOnAssert()
+@ stdcall LogHelp_TerminateOnAssert()
+@ stdcall MetaDataGetDispenser(ptr ptr ptr)
 @ stdcall ND_CopyObjDst(ptr ptr long long)
 @ stdcall ND_CopyObjSrc(ptr long ptr long)
 @ stdcall ND_RI2(ptr long)
@@ -84,34 +91,34 @@
 @ stdcall ND_WI4(ptr long long)
 @ stdcall ND_WI8(ptr long int64)
 @ stdcall ND_WU1(ptr long long)
-@ stub OpenCtrs
-@ stub ReOpenMetaDataWithMemoryEx
-@ stub RunDll@ShimW
-@ stub RuntimeOSHandle
-@ stub RuntimeOpenImage
-@ stub RuntimeReleaseHandle
-@ stub SetTargetForVTableEntry
-@ stub StrongNameCompareAssemblies
-@ stub StrongNameErrorInfo
-@ stub StrongNameFreeBuffer
-@ stub StrongNameGetBlob
-@ stub StrongNameGetBlobFromImage
-@ stub StrongNameGetPublicKey
-@ stub StrongNameHashSize
-@ stub StrongNameKeyDelete
-@ stub StrongNameKeyGen
-@ stub StrongNameKeyGenEx
-@ stub StrongNameKeyInstall
-@ stub StrongNameSignatureGeneration
-@ stub StrongNameSignatureGenerationEx
-@ stub StrongNameSignatureSize
+@ stdcall OpenCtrs(wstr)
+@ stdcall ReOpenMetaDataWithMemoryEx(ptr ptr long long)
+@ stdcall RunDll32ShimW(ptr ptr wstr long)
+@ stdcall RuntimeOSHandle(ptr ptr)
+@ stdcall RuntimeOpenImage(wstr ptr)
+@ stdcall RuntimeReleaseHandle(ptr)
+@ stdcall SetTargetForVTableEntry(ptr ptr ptr)
+@ stdcall StrongNameCompareAssemblies(wstr wstr ptr)
+@ stdcall StrongNameErrorInfo()
+@ stdcall StrongNameFreeBuffer(ptr)
+@ stdcall StrongNameGetBlob(wstr ptr ptr)
+@ stdcall StrongNameGetBlobFromImage(ptr long ptr ptr)
+@ stdcall StrongNameGetPublicKey(wstr ptr long ptr ptr)
+@ stdcall StrongNameHashSize(long ptr)
+@ stdcall StrongNameKeyDelete(wstr)
+@ stdcall StrongNameKeyGen(wstr long ptr ptr)
+@ stdcall StrongNameKeyGenEx(wstr long long ptr ptr)
+@ stdcall StrongNameKeyInstall(wstr ptr long)
+@ stdcall StrongNameSignatureGeneration(wstr wstr ptr long ptr ptr)
+@ stdcall StrongNameSignatureGenerationEx(wstr wstr ptr long ptr ptr long)
+@ stdcall StrongNameSignatureSize(ptr long ptr)
 @ stdcall StrongNameSignatureVerification(wstr long ptr)
 @ stdcall StrongNameSignatureVerificationEx(wstr long ptr)
-@ stub StrongNameSignatureVerificationFromImage
+@ stdcall StrongNameSignatureVerificationFromImage(ptr long long ptr)
 @ stdcall StrongNameTokenFromAssembly(wstr ptr ptr)
-@ stub StrongNameTokenFromAssemblyEx
-@ stub StrongNameTokenFromPublicKey
-@ stub TranslateSecurityAttributes
+@ stdcall StrongNameTokenFromAssemblyEx(wstr ptr ptr ptr ptr)
+@ stdcall StrongNameTokenFromPublicKey(ptr long ptr ptr)
+@ stdcall TranslateSecurityAttributes(ptr ptr long ptr ptr ptr)
 @ stdcall _CorDllMain(long long ptr)
 @ stdcall _CorExeMain2(ptr long ptr ptr ptr)
 @ stdcall _CorExeMain()

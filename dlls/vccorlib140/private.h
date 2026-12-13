@@ -34,7 +34,7 @@ struct control_block
     LONG ref_strong;
     IUnknown *object;
     bool is_inline;
-    bool unknown;
+    bool is_aligned;
     bool is_exception;
 #ifdef _WIN32
     char _padding[5];
@@ -44,13 +44,26 @@ struct control_block
 void *__cdecl AllocateExceptionWithWeakRef(ptrdiff_t, size_t);
 void __cdecl FreeException(void *);
 void *__cdecl AllocateWithWeakRef(ptrdiff_t, size_t);
+void *__cdecl AlignedAllocate(size_t, size_t);
+void *__cdecl AlignedAllocateWithWeakRef(ptrdiff_t, size_t, size_t);
+void *__cdecl AlignedAllocateException(size_t, size_t);
+void *__cdecl AlignedAllocateExceptionWithWeakRef(ptrdiff_t, size_t, size_t);
+void __cdecl AlignedFree(void *);
+void __cdecl AlignedFreeException(void *);
 
+void __thiscall control_block_InitControlBlock(struct control_block *, void *, bool, bool, bool);
 void __thiscall control_block_ReleaseTarget(struct control_block *);
+HRESULT WINAPI control_block___abi_Resolve(IWeakReference *, const GUID *, IInspectable **);
 
 void init_exception(void *);
 void WINAPI DECLSPEC_NORETURN __abi_WinRTraiseCOMException(HRESULT);
 void WINAPI DECLSPEC_NORETURN __abi_WinRTraiseInvalidArgumentException(void);
+void WINAPI DECLSPEC_NORETURN __abi_WinRTraiseInvalidCastException(void);
 void WINAPI DECLSPEC_NORETURN __abi_WinRTraiseOutOfMemoryException(void);
+
+bool __cdecl platform_object_Equals(IUnknown *, IUnknown *);
+int __cdecl platform_object_GetHashCode(IUnknown *);
+HSTRING WINAPI __abi_ObjectToString(IUnknown *, bool);
 
 void init_delegate(void *base);
 
