@@ -1,10 +1,10 @@
 @ stdcall AccessCheck(ptr long long ptr ptr ptr ptr ptr)
 @ stdcall AccessCheckAndAuditAlarmW(wstr ptr wstr wstr ptr long ptr long ptr ptr ptr)
 @ stdcall AccessCheckByType(ptr ptr long long ptr long ptr ptr ptr ptr ptr)
-@ stub AccessCheckByTypeAndAuditAlarmW
-@ stub AccessCheckByTypeResultList
-@ stub AccessCheckByTypeResultListAndAuditAlarmByHandleW
-@ stub AccessCheckByTypeResultListAndAuditAlarmW
+@ stdcall AccessCheckByTypeAndAuditAlarmW(wstr ptr wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultList(ptr ptr long long ptr long ptr ptr ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultListAndAuditAlarmByHandleW(wstr ptr long wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultListAndAuditAlarmW(wstr ptr wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
 @ stdcall AcquireSRWLockExclusive(ptr) ntdll.RtlAcquireSRWLockExclusive
 @ stdcall AcquireSRWLockShared(ptr) ntdll.RtlAcquireSRWLockShared
 # @ stub AcquireStateLock
@@ -71,19 +71,19 @@
 # @ stub AreThereVisibleLogoffScriptsInternal
 # @ stub AreThereVisibleShutdownScriptsInternal
 @ stdcall AttachConsole(long)
-@ stub BaseCheckAppcompatCache
+@ stdcall BaseCheckAppcompatCache(wstr long wstr ptr)
 # @ stub BaseCheckAppcompatCacheEx
-@ stub BaseCleanupAppcompatCacheSupport
-@ stub BaseDllFreeResourceId
-@ stub BaseDllMapResourceIdW
-@ stub BaseDumpAppcompatCache
+@ stdcall BaseCleanupAppcompatCacheSupport(ptr)
+@ stdcall BaseDllFreeResourceId(ptr)
+@ stdcall BaseDllMapResourceIdW(wstr)
+@ stdcall BaseDumpAppcompatCache()
 @ stdcall BaseFlushAppcompatCache()
 # @ stub BaseFormatObjectAttributes
 # @ stub BaseFreeAppCompatDataForProcess
 @ stdcall BaseGetNamedObjectDirectory(ptr)
 @ stub BaseGetProcessDllPath
 @ stub BaseGetProcessExePath
-@ stub BaseInitAppcompatCacheSupport
+@ stdcall BaseInitAppcompatCacheSupport()
 @ stub BaseInvalidateDllSearchPathCache
 @ stub BaseInvalidateProcessSearchPathCache
 # @ stub BaseIsAppcompatInfrastructureDisabled
@@ -91,7 +91,7 @@
 # @ stub BaseReadAppCompatDataForProcess
 @ stub BaseReleaseProcessDllPath
 @ stub BaseReleaseProcessExePath
-@ stub BaseUpdateAppcompatCache
+@ stdcall BaseUpdateAppcompatCache(wstr long long)
 # @ stub BasepAdjustObjectAttributesForPrivateNamespace
 # @ stub BasepCopyFileCallback
 # @ stub BasepCopyFileExW
@@ -127,7 +127,7 @@
 @ stdcall CharUpperBuffW(wstr long)
 @ stdcall CharUpperW(wstr)
 # @ stub CheckAllowDecryptedRemoteDestinationPolicy
-@ stub CheckGroupPolicyEnabled
+@ stdcall CheckGroupPolicyEnabled(wstr long)
 # @ stub CheckIfStateChangeNotificationExists
 @ stdcall CheckRemoteDebuggerPresent(long ptr)
 # @ stub CheckTokenCapability
@@ -436,12 +436,12 @@
 # @ stub GetApplicationUserModelIdFromToken
 # @ stub GetAppliedGPOListInternalA
 # @ stub GetAppliedGPOListInternalW
-@ stub GetCPFileNameFromRegistry
-@ stub GetCPHashNode
+@ stdcall GetCPFileNameFromRegistry(long ptr long)
+@ stdcall -fastcall GetCPHashNode(long ptr)
 @ stdcall GetCPInfo(long ptr)
 @ stdcall GetCPInfoExW(long long ptr)
 # @ stub GetCachedSigningLevel
-@ stub GetCalendar
+@ stdcall GetCalendar(long ptr)
 @ stdcall GetCalendarInfoEx(wstr long ptr long ptr long ptr)
 @ stdcall GetCalendarInfoW(long long long ptr long ptr)
 @ stdcall GetCommConfig(long ptr ptr)
@@ -541,11 +541,11 @@
 @ stdcall GetEnvironmentStringsW()
 @ stdcall GetEnvironmentVariableA(str ptr long)
 @ stdcall GetEnvironmentVariableW(wstr ptr long)
-@ stub GetEraNameCountedString
+@ stdcall GetEraNameCountedString(long long long ptr)
 @ stdcall GetErrorMode()
 @ stdcall GetExitCodeProcess(long ptr)
 @ stdcall GetExitCodeThread(long ptr)
-@ stub GetFallbackDisplayName
+@ stdcall GetFallbackDisplayName(ptr)
 @ stdcall GetFileAttributesA(str)
 @ stdcall GetFileAttributesExA(str long ptr)
 @ stdcall GetFileAttributesExFromAppW(wstr long ptr)
@@ -590,7 +590,7 @@
 @ stdcall GetLocalTime(ptr)
 @ stdcall GetLocaleInfoA(long long ptr long)
 @ stdcall GetLocaleInfoEx(wstr long ptr long)
-@ stub GetLocaleInfoHelper
+@ stdcall GetLocaleInfoHelper(ptr long ptr long)
 @ stdcall GetLocaleInfoW(long long ptr long)
 @ stdcall GetLogicalDriveStringsW(long ptr)
 @ stdcall GetLogicalDrives()
@@ -615,8 +615,8 @@
 @ stdcall GetModuleInformation(long long ptr long)
 @ stdcall GetNLSVersion(long long ptr)
 @ stdcall GetNLSVersionEx(long wstr ptr)
-@ stub GetNamedLocaleHashNode
-@ stub GetNamedPipeAttribute
+@ stdcall -fastcall GetNamedLocaleHashNode(wstr long)
+@ stdcall GetNamedPipeAttribute(long long str ptr ptr)
 @ stdcall GetNamedPipeClientComputerNameW(long wstr long)
 @ stdcall GetNamedPipeHandleStateW(long ptr ptr ptr ptr ptr long)
 @ stdcall GetNamedPipeInfo(long ptr ptr ptr ptr)
@@ -691,8 +691,8 @@
 @ stdcall GetProcessWorkingSetSizeEx(long ptr ptr ptr)
 # @ stub GetProcessorSystemCycleTime
 @ stdcall GetProductInfo(long long long long ptr)
-@ stub GetPtrCalData
-@ stub GetPtrCalDataArray
+@ stdcall GetPtrCalData(long ptr ptr long)
+@ stdcall GetPtrCalDataArray(long ptr long)
 # @ stub GetPublisherCacheFolder
 # @ stub GetPublisherRootFolder
 @ stdcall GetQueuedCompletionStatus(long ptr ptr ptr long)
@@ -704,7 +704,7 @@
 @ stdcall GetSecurityDescriptorGroup(ptr ptr ptr)
 @ stdcall GetSecurityDescriptorLength(ptr)
 @ stdcall GetSecurityDescriptorOwner(ptr ptr ptr)
-@ stub GetSecurityDescriptorRMControl
+@ stdcall GetSecurityDescriptorRMControl(ptr ptr)
 @ stdcall GetSecurityDescriptorSacl(ptr ptr ptr ptr)
 # @ stub GetSerializedAtomBytes
 # @ stub GetSharedLocalFolder
@@ -724,7 +724,7 @@
 # @ stub GetStateVersion
 @ stdcall GetStdHandle(long)
 # @ stub GetStringScripts
-@ stub GetStringTableEntry
+@ stdcall GetStringTableEntry(long ptr long long)
 @ stdcall GetStringTypeA(long long str long ptr)
 @ stdcall GetStringTypeExW(long long wstr long ptr)
 @ stdcall GetStringTypeW(long wstr long ptr)
@@ -789,7 +789,7 @@
 @ stdcall GetTraceEnableFlags(int64) ntdll.EtwGetTraceEnableFlags
 @ stdcall GetTraceEnableLevel(int64) ntdll.EtwGetTraceEnableLevel
 @ stdcall -ret64 GetTraceLoggerHandle(ptr) ntdll.EtwGetTraceLoggerHandle
-@ stub GetUILanguageInfo
+@ stdcall GetUILanguageInfo(long wstr ptr ptr ptr)
 # @ stub GetUnicodeStringToEightBitSizeRoutine
 # @ stub GetUnicodeStringToEightBitStringRoutine
 @ stdcall GetUserDefaultGeoName(ptr long)
@@ -798,8 +798,8 @@
 @ stdcall GetUserDefaultLocaleName(ptr long)
 @ stdcall GetUserDefaultUILanguage()
 @ stdcall GetUserGeoID(long)
-@ stub GetUserInfo
-@ stub GetUserInfoWord
+@ stdcall GetUserInfo(ptr wstr ptr long long)
+@ stdcall GetUserInfoWord(ptr wstr ptr)
 # @ stub GetUserOverrideString
 # @ stub GetUserOverrideWord
 @ stdcall GetUserPreferredUILanguages(long ptr ptr ptr)
@@ -878,13 +878,13 @@
 @ stdcall InterlockedPushEntrySList(ptr ptr) ntdll.RtlInterlockedPushEntrySList
 @ stdcall -fastcall InterlockedPushListSList(ptr ptr ptr long) ntdll.RtlInterlockedPushListSList
 @ stdcall InterlockedPushListSListEx(ptr ptr ptr long) ntdll.RtlInterlockedPushListSListEx
-@ stub InternalLcidToName
+@ stdcall -fastcall InternalLcidToName(long long)
 @ stdcall Internal_EnumCalendarInfo(ptr long long long long long long long)
 @ stdcall Internal_EnumDateFormats(ptr long long long long long long)
 @ stdcall Internal_EnumLanguageGroupLocales(ptr long long ptr long)
 @ stdcall Internal_EnumSystemCodePages(ptr long long)
 @ stdcall Internal_EnumSystemLanguageGroups(ptr long ptr long)
-@ stub Internal_EnumSystemLocales
+@ stdcall Internal_EnumSystemLocales(ptr long ptr long long long)
 @ stdcall Internal_EnumTimeFormats(ptr long long long long long)
 @ stdcall Internal_EnumUILanguages(ptr long long long)
 # @ stub InternetTimeFromSystemTimeA
@@ -935,7 +935,7 @@
 @ stdcall IsValidLocale(long long)
 @ stdcall IsValidLocaleName(wstr)
 @ stdcall IsValidNLSVersion(long wstr ptr)
-@ stub IsValidRelativeSecurityDescriptor
+@ stdcall IsValidRelativeSecurityDescriptor(ptr long long)
 @ stdcall IsValidSecurityDescriptor(ptr)
 @ stdcall IsValidSid(ptr)
 @ stdcall IsWellKnownSid(ptr long)
@@ -985,8 +985,8 @@
 @ stdcall LoadPackagedLibrary(wstr long)
 @ stdcall LoadResource(long long)
 @ stdcall LoadStringA(long long ptr long)
-@ stub LoadStringBaseExW
-@ stub LoadStringByReference
+@ stdcall LoadStringBaseExW(long long ptr long long)
+@ stdcall LoadStringByReference(long wstr wstr ptr long wstr ptr)
 @ stdcall LoadStringW(long long ptr long)
 @ stdcall LocalAlloc(long long)
 @ stdcall LocalFileTimeToFileTime(ptr ptr)
@@ -1000,7 +1000,7 @@
 @ stdcall LockFileEx(long long long long long ptr)
 @ stdcall LockResource(long)
 @ stdcall MakeAbsoluteSD(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
-@ stub MakeAbsoluteSD2
+@ stdcall MakeAbsoluteSD2(ptr ptr)
 @ stdcall MakeSelfRelativeSD(ptr ptr ptr)
 @ stdcall MapGenericMask(ptr ptr)
 # @ stub MapPredefinedHandleInternal
@@ -1020,19 +1020,19 @@
 # @ stub NamedPipeEventSelect
 @ stdcall NeedCurrentDirectoryForExePathA(str)
 @ stdcall NeedCurrentDirectoryForExePathW(wstr)
-@ stub NlsCheckPolicy
-@ stub NlsDispatchAnsiEnumProc
+@ stdcall NlsCheckPolicy(wstr long)
+@ stdcall NlsDispatchAnsiEnumProc(long ptr long wstr wstr long long ptr long)
 @ stub NlsEventDataDescCreate
-@ stub NlsGetACPFromLocale
-@ stub NlsGetCacheUpdateCount
-@ stub NlsIsUserDefaultLocale
-@ stub NlsUpdateLocale
-@ stub NlsUpdateSystemLocale
+@ stdcall NlsGetACPFromLocale(long long)
+@ stdcall NlsGetCacheUpdateCount()
+@ stdcall NlsIsUserDefaultLocale(long)
+@ stdcall NlsUpdateLocale(long long)
+@ stdcall NlsUpdateSystemLocale(long long)
 @ stdcall NlsValidateLocale(ptr long)
 @ stub NlsWriteEtwEvent
 @ stdcall NormalizeString(long wstr long ptr long)
-@ stub NotifyMountMgr
-@ stub NotifyRedirectedStringChange
+@ stdcall NotifyMountMgr(wstr wstr long)
+@ stdcall NotifyRedirectedStringChange(long)
 @ stdcall ObjectCloseAuditAlarmW(wstr ptr long)
 @ stdcall ObjectDeleteAuditAlarmW(wstr ptr long)
 @ stdcall ObjectOpenAuditAlarmW(wstr ptr wstr wstr ptr long long long ptr long long ptr)
@@ -1050,7 +1050,7 @@
 # @ stub OpenPrivateNamespaceW
 @ stdcall OpenProcess(long long long)
 @ stdcall OpenProcessToken(long long ptr)
-@ stub OpenRegKey
+@ stdcall OpenRegKey(ptr long wstr long long)
 @ stdcall OpenSemaphoreW(long long wstr)
 # @ stub OpenState
 # @ stub OpenStateAtom
@@ -1220,7 +1220,7 @@
 # @ stub PoolPerAppKeyStateInternal
 @ stdcall PostQueuedCompletionStatus(long long ptr ptr)
 @ stdcall PrefetchVirtualMemory(ptr ptr ptr long)
-@ stub PrivCopyFileExW
+@ stdcall PrivCopyFileExW(wstr wstr ptr ptr ptr long)
 @ stdcall PrivilegeCheck(ptr ptr ptr)
 @ stdcall PrivilegedServiceAuditAlarmW(wstr wstr long ptr long)
 @ stdcall ProcessIdToSessionId(long ptr)
@@ -1265,10 +1265,10 @@
 # @ stub QueryOptionalDelayLoadedAPI
 @ stdcall QueryPerformanceCounter(ptr) ntdll.RtlQueryPerformanceCounter
 @ stdcall QueryPerformanceFrequency(ptr) ntdll.RtlQueryPerformanceFrequency
-@ stub QueryProcessAffinityUpdateMode
+@ stdcall QueryProcessAffinityUpdateMode(long ptr)
 @ stdcall QueryProcessCycleTime(long ptr)
 # @ stub QueryProtectedPolicy
-@ stub QuerySecurityAccessMask
+@ stdcall QuerySecurityAccessMask(long ptr)
 # @ stub QueryStateAtomValueInfo
 # @ stub QueryStateContainerCreatedNew
 # @ stub QueryStateContainerItemInfo
@@ -1513,7 +1513,7 @@
 # @ stub SetIsDeveloperModeEnabled
 # @ stub SetIsSideloadingEnabled
 @ stdcall SetKernelObjectSecurity(long long ptr)
-@ stub SetLastConsoleEventActive
+@ stdcall SetLastConsoleEventActive()
 @ stdcall SetLastError(long) ntdll.RtlSetLastWin32Error
 @ stdcall SetLocalTime(ptr)
 @ stdcall SetLocaleInfoW(long long wstr)
@@ -1533,12 +1533,12 @@
 @ stdcall SetProcessWorkingSetSizeEx(long long long long)
 # @ stub SetProtectedPolicy
 # @ stub SetRoamingLastObservedChangeTime
-@ stub SetSecurityAccessMask
+@ stdcall SetSecurityAccessMask(long ptr)
 @ stdcall SetSecurityDescriptorControl(ptr long long)
 @ stdcall SetSecurityDescriptorDacl(ptr long ptr long)
 @ stdcall SetSecurityDescriptorGroup(ptr ptr long)
 @ stdcall SetSecurityDescriptorOwner(ptr ptr long)
-@ stub SetSecurityDescriptorRMControl
+@ stdcall SetSecurityDescriptorRMControl(ptr ptr)
 @ stdcall SetSecurityDescriptorSacl(ptr long ptr long)
 # @ stub SetStateVersion
 @ stdcall SetStdHandle(long long)
@@ -1584,7 +1584,7 @@
 @ stdcall SleepConditionVariableCS(ptr ptr long)
 @ stdcall SleepConditionVariableSRW(ptr ptr long long)
 @ stdcall SleepEx(long long)
-@ stub SpecialMBToWC
+@ stdcall SpecialMBToWC(long long str long ptr long)
 @ stdcall StartThreadpoolIo(ptr) ntdll.TpStartAsyncIoOperation
 # @ stub StmAlignSize
 # @ stub StmAllocateFlat
@@ -1817,7 +1817,7 @@
 @ stdcall -arch=!i386 -private __C_specific_handler(ptr long ptr ptr) ntdll.__C_specific_handler
 @ cdecl -arch=!i386 -norelay __chkstk() ntdll.__chkstk
 # @ stub __dllonexit3
-@ stub __misaligned_access
+@ cdecl -arch=!i386 __misaligned_access()
 # @ stub __wgetmainargs
 # @ stub _amsg_exit
 # @ stub _c_exit

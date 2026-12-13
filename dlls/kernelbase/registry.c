@@ -4239,3 +4239,20 @@ BOOL WINAPI SHRegGetBoolUSValueW(const WCHAR *subkey, const WCHAR *value, BOOL i
 
     return ret;
 }
+
+
+/***********************************************************************
+ *           OpenRegKey   (kernelbase.@)
+ */
+NTSTATUS WINAPI OpenRegKey( PHANDLE key_out, HANDLE root_key, LPCWSTR subkey, ACCESS_MASK access, ULONG options )
+{
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING name_us;
+
+    TRACE( "(%p, %p, %s, 0x%08lx, 0x%08lx)\n", key_out, root_key, debugstr_w(subkey), access, options );
+
+    if (!key_out || !subkey) return STATUS_INVALID_PARAMETER;
+    RtlInitUnicodeString( &name_us, subkey );
+    InitializeObjectAttributes( &attr, &name_us, OBJ_CASE_INSENSITIVE, root_key, NULL );
+    return NtOpenKeyEx( key_out, access, &attr, options );
+}

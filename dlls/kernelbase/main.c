@@ -765,3 +765,82 @@ HRESULT WINAPI GetIntegratedDisplaySize( double *sz_inches )
     FIXME( "%p stub.\n", sz_inches );
     return E_NOTIMPL;
 }
+
+/***********************************************************************
+ *           BaseCheckAppcompatCache   (kernelbase.@)
+ */
+BOOL WINAPI BaseCheckAppcompatCache( LPCWSTR path, HANDLE file, LPCWSTR env, DWORD *reason )
+{
+    TRACE( "(%s, %p, %p, %p)\n", debugstr_w(path), file, env, reason );
+    if (reason) *reason = 0;
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseCleanupAppcompatCacheSupport   (kernelbase.@)
+ */
+BOOL WINAPI BaseCleanupAppcompatCacheSupport( void *param )
+{
+    TRACE( "(%p)\n", param );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseDumpAppcompatCache   (kernelbase.@)
+ */
+BOOL WINAPI BaseDumpAppcompatCache( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseInitAppcompatCacheSupport   (kernelbase.@)
+ */
+BOOL WINAPI BaseInitAppcompatCacheSupport( void )
+{
+    TRACE( "()\n" );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           BaseUpdateAppcompatCache   (kernelbase.@)
+ */
+BOOL WINAPI BaseUpdateAppcompatCache( LPCWSTR path, HANDLE file, BOOL remove )
+{
+    TRACE( "(%s, %p, %d)\n", debugstr_w(path), file, remove );
+    return FALSE;
+}
+
+/***********************************************************************
+ *           CheckGroupPolicyEnabled   (kernelbase.@)
+ */
+BOOL WINAPI CheckGroupPolicyEnabled( LPCWSTR name, BOOL is_machine )
+{
+    HKEY root = is_machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
+    HKEY key;
+    DWORD value = 0, type = 0, size = sizeof(value);
+    BOOL enabled = FALSE;
+
+    TRACE( "(%s, %d)\n", debugstr_w(name), is_machine );
+
+    if (!name) return FALSE;
+    if (!RegOpenKeyExW( root, L"Software\\Policies\\Microsoft\\Control Panel\\International",
+                        0, KEY_QUERY_VALUE, &key ))
+    {
+        if (!RegQueryValueExW( key, name, NULL, &type, (BYTE *)&value, &size ) &&
+            type == REG_DWORD && value)
+            enabled = TRUE;
+        RegCloseKey( key );
+    }
+    return enabled;
+}
+
+#ifndef __i386__
+/***********************************************************************
+ *           __misaligned_access   (kernelbase.@)
+ */
+void __cdecl __misaligned_access( void )
+{
+}
+#endif

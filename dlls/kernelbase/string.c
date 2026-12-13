@@ -1503,3 +1503,103 @@ end:
     LocalFree(dllname);
     return hr;
 }
+
+/***********************************************************************
+ *          LoadStringBaseExW    (kernelbase.@)
+ */
+INT WINAPI LoadStringBaseExW( HINSTANCE instance, UINT resource_id, LPWSTR buffer, INT buflen, WORD lang )
+{
+    int string_num, i;
+    HGLOBAL hmem;
+    HRSRC hrsrc;
+    WCHAR *p;
+
+    TRACE( "(%p, %04x, %p, %d, 0x%04x)\n", instance, resource_id, buffer, buflen, lang );
+
+    if (!buffer)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+
+    hrsrc = lang ? FindResourceExW( instance, (LPWSTR)RT_STRING,
+                                    MAKEINTRESOURCEW((LOWORD(resource_id) >> 4) + 1), lang )
+                 : FindResourceW( instance, MAKEINTRESOURCEW((LOWORD(resource_id) >> 4) + 1),
+                                  (LPWSTR)RT_STRING );
+    if (!hrsrc || !(hmem = LoadResource( instance, hrsrc )))
+    {
+        if (buflen > 0) buffer[0] = 0;
+        return 0;
+    }
+
+    p = LockResource( hmem );
+    string_num = resource_id & 0x000f;
+    for (i = 0; i < string_num; i++)
+        p += *p + 1;
+
+    if (buflen == 0)
+    {
+        *((LPWSTR *)buffer) = p + 1;
+        return *p;
+    }
+
+    i = min( buflen - 1, (int)*p );
+    memcpy( buffer, p + 1, i * sizeof(WCHAR) );
+    buffer[i] = 0;
+    return i;
+}
+
+/***********************************************************************
+ *          LoadStringByReference    (kernelbase.@)
+ */
+BOOL WINAPI LoadStringByReference( DWORD flags, PCWSTR language, PCWSTR string_ref,
+                                   PWSTR buffer, ULONG buffer_len, PCWSTR dir_path,
+                                   PULONG copied_chars )
+{
+    HRESULT hr;
+
+    TRACE( "(0x%08lx, %s, %s, %p, %lu, %s, %p)\n",
+           flags, debugstr_w(language), debugstr_w(string_ref), buffer, buffer_len,
+           debugstr_w(dir_path), copied_chars );
+
+    if (!string_ref || (!buffer && buffer_len))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (!buffer_len)
+    {
+        WCHAR tmp[1024];
+        hr = SHLoadIndirectString( string_ref, tmp, ARRAY_SIZE(tmp), NULL );
+        if (FAILED(hr))
+        {
+            SetLastError( ERROR_RESOURCE_DATA_NOT_FOUND );
+            return FALSE;
+        }
+        if (copied_chars) *copied_chars = wcslen( tmp ) + 1;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+
+    hr = SHLoadIndirectString( string_ref, buffer, buffer_len, NULL );
+    if (FAILED(hr))
+    {
+        SetLastError( ERROR_RESOURCE_DATA_NOT_FOUND );
+        return FALSE;
+    }
+    if (copied_chars) *copied_chars = wcslen( buffer ) + 1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *          NotifyRedirectedStringChange    (kernelbase.@)
+ */
+DWORD WINAPI NotifyRedirectedStringChange( DWORD flags )
+{
+    TRACE( "(0x%08lx)\n", flags );
+
+    if ((flags & ~7) || (flags & 3) == 3)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}

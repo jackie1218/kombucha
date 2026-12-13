@@ -1252,6 +1252,23 @@ BOOL WINAPI DECLSPEC_HOTPATCH SetProcessAffinityUpdateMode( HANDLE process, DWOR
 
 
 /***********************************************************************
+ *           QueryProcessAffinityUpdateMode   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH QueryProcessAffinityUpdateMode( HANDLE process, LPDWORD flags )
+{
+    DWORD mode = 0;
+    NTSTATUS status;
+
+    TRACE( "(%p, %p)\n", process, flags );
+
+    status = NtQueryInformationProcess( process, ProcessAffinityUpdateMode, &mode, sizeof(mode), NULL );
+    if (!set_ntstatus( status )) return FALSE;
+    if (flags) *flags = mode & 1; /* PROCESS_AFFINITY_ENABLE_AUTO_UPDATE */
+    return TRUE;
+}
+
+
+/***********************************************************************
  *           SetProcessGroupAffinity   (kernelbase.@)
  */
 BOOL WINAPI DECLSPEC_HOTPATCH SetProcessGroupAffinity( HANDLE process, const GROUP_AFFINITY *new,

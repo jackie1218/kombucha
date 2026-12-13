@@ -1196,6 +1196,8 @@ void WINAPI DECLSPEC_HOTPATCH AddRefActCtx( HANDLE context )
 }
 
 
+NTSYSAPI NTSTATUS WINAPI __wine_create_activation_context( struct _ACTIVATION_CONTEXT **, const void * );
+
 /***********************************************************************
  *          CreateActCtxW    (kernelbase.@)
  */
@@ -1205,7 +1207,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateActCtxW( PCACTCTXW ctx )
 
     TRACE( "%p %08lx\n", ctx, ctx ? ctx->dwFlags : 0 );
 
-    if (!set_ntstatus( RtlCreateActivationContext( &context, ctx ))) return INVALID_HANDLE_VALUE;
+    if (!set_ntstatus( __wine_create_activation_context( &context, ctx ))) return INVALID_HANDLE_VALUE;
     return context;
 }
 
@@ -1295,4 +1297,54 @@ void WINAPI DECLSPEC_HOTPATCH ReleaseActCtx( HANDLE context )
 BOOL WINAPI DECLSPEC_HOTPATCH ZombifyActCtx( HANDLE context )
 {
     return set_ntstatus( RtlZombifyActivationContext( context ));
+}
+
+
+/***********************************************************************
+ *          BaseDllMapResourceIdW    (kernelbase.@)
+ */
+ULONG_PTR WINAPI BaseDllMapResourceIdW( LPCWSTR name )
+{
+    ULONG id;
+    WCHAR *copy;
+    UNICODE_STRING us;
+    SIZE_T len;
+
+    TRACE( "(%s)\n", debugstr_w(name) );
+
+    if (IS_INTRESOURCE( name )) return (ULONG_PTR)name;
+
+    if (name[0] == '#')
+    {
+        RtlInitUnicodeString( &us, name + 1 );
+        if (RtlUnicodeStringToInteger( &us, 10, &id ) || (id & ~0xffff))
+        {
+            SetLastError( ERROR_INVALID_PARAMETER );
+            return (ULONG_PTR)-1;
+        }
+        return id;
+    }
+
+    len = (wcslen( name ) + 1) * sizeof(WCHAR);
+    if (!(copy = RtlAllocateHeap( GetProcessHeap(), 0, len )))
+    {
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return (ULONG_PTR)-1;
+    }
+    memcpy( copy, name, len );
+    for (id = 0; copy[id]; id++)
+        copy[id] = RtlUpcaseUnicodeChar( copy[id] );
+    return (ULONG_PTR)copy;
+}
+
+
+/***********************************************************************
+ *          BaseDllFreeResourceId    (kernelbase.@)
+ */
+void WINAPI BaseDllFreeResourceId( ULONG_PTR id )
+{
+    TRACE( "(%Ix)\n", id );
+
+    if (!IS_INTRESOURCE( id ) && id != (ULONG_PTR)-1)
+        RtlFreeHeap( GetProcessHeap(), 0, (void *)id );
 }

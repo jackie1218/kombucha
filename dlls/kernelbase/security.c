@@ -1562,3 +1562,358 @@ done:
     }
     return set_ntstatus( status );
 }
+
+/******************************************************************************
+ * AccessCheckByTypeAndAuditAlarmW    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH AccessCheckByTypeAndAuditAlarmW( LPCWSTR subsystem, LPVOID handle_id,
+                                                               LPCWSTR obj_type, LPCWSTR obj_name,
+                                                               PSECURITY_DESCRIPTOR sd, PSID principal_sid,
+                                                               DWORD desired, AUDIT_EVENT_TYPE audit_type,
+                                                               DWORD flags, POBJECT_TYPE_LIST obj_type_list,
+                                                               DWORD obj_type_list_len, PGENERIC_MAPPING mapping,
+                                                               BOOL obj_creation, LPDWORD granted_access,
+                                                               LPBOOL access_status, LPBOOL generate_on_close )
+{
+    UNICODE_STRING subsys_us, type_us, name_us;
+    NTSTATUS status, acc_status = STATUS_SUCCESS;
+    BOOLEAN gen_on_close = FALSE;
+
+    TRACE( "(%s, %p, %s, %s, %p, %p, 0x%08lx, %u, 0x%08lx, %p, %lu, %p, %d, %p, %p, %p)\n",
+           debugstr_w(subsystem), handle_id, debugstr_w(obj_type), debugstr_w(obj_name),
+           sd, principal_sid, desired, audit_type, flags, obj_type_list, obj_type_list_len,
+           mapping, obj_creation, granted_access, access_status, generate_on_close );
+
+    RtlInitUnicodeString( &subsys_us, subsystem );
+    RtlInitUnicodeString( &type_us, obj_type );
+    RtlInitUnicodeString( &name_us, obj_name );
+
+    status = NtAccessCheckByTypeAndAuditAlarm( &subsys_us, handle_id, &type_us, &name_us, sd,
+                                               principal_sid, desired, audit_type, flags,
+                                               obj_type_list, obj_type_list_len, mapping,
+                                               obj_creation, granted_access, &acc_status,
+                                               &gen_on_close );
+    if (generate_on_close) *generate_on_close = gen_on_close;
+    if (!set_ntstatus( status )) return FALSE;
+
+    if (acc_status)
+    {
+        if (access_status) *access_status = FALSE;
+        set_ntstatus( acc_status );
+    }
+    else
+    {
+        if (access_status) *access_status = TRUE;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ * AccessCheckByTypeResultList    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH AccessCheckByTypeResultList( PSECURITY_DESCRIPTOR sd, PSID principal_sid,
+                                                           HANDLE token, DWORD desired,
+                                                           POBJECT_TYPE_LIST obj_type_list,
+                                                           DWORD obj_type_list_len,
+                                                           PGENERIC_MAPPING mapping,
+                                                           PPRIVILEGE_SET privs, LPDWORD privs_len,
+                                                           LPDWORD granted_access_list,
+                                                           LPDWORD access_status_list )
+{
+    DWORD i, granted = 0;
+    BOOL allowed = FALSE;
+
+    TRACE( "(%p, %p, %p, 0x%08lx, %p, %lu, %p, %p, %p, %p, %p)\n",
+           sd, principal_sid, token, desired, obj_type_list, obj_type_list_len,
+           mapping, privs, privs_len, granted_access_list, access_status_list );
+
+    if (!sd || !token || !mapping || !privs || !privs_len || !granted_access_list || !access_status_list ||
+        !obj_type_list || !obj_type_list_len)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (!AccessCheck( sd, token, desired, mapping, privs, privs_len, &granted, &allowed ))
+        return FALSE;
+
+    for (i = 0; i < obj_type_list_len; i++)
+    {
+        granted_access_list[i] = allowed ? granted : 0;
+        access_status_list[i] = allowed ? ERROR_SUCCESS : ERROR_ACCESS_DENIED;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ * AccessCheckByTypeResultListAndAuditAlarmByHandleW    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH AccessCheckByTypeResultListAndAuditAlarmByHandleW(
+    LPCWSTR subsystem, LPVOID handle_id, HANDLE token, LPCWSTR obj_type, LPCWSTR obj_name,
+    PSECURITY_DESCRIPTOR sd, PSID principal_sid, DWORD desired, AUDIT_EVENT_TYPE audit_type,
+    DWORD flags, POBJECT_TYPE_LIST obj_type_list, DWORD obj_type_list_len,
+    PGENERIC_MAPPING mapping, BOOL obj_creation, LPDWORD granted_access_list,
+    LPDWORD access_status_list, LPBOOL generate_on_close )
+{
+    PRIVILEGE_SET privs;
+    DWORD privs_len = sizeof(privs);
+
+    TRACE( "(%s, %p, %p, %s, %s, %p, %p, 0x%08lx, %u, 0x%08lx, %p, %lu, %p, %d, %p, %p, %p)\n",
+           debugstr_w(subsystem), handle_id, token, debugstr_w(obj_type), debugstr_w(obj_name),
+           sd, principal_sid, desired, audit_type, flags, obj_type_list, obj_type_list_len,
+           mapping, obj_creation, granted_access_list, access_status_list, generate_on_close );
+
+    if (generate_on_close) *generate_on_close = FALSE;
+    return AccessCheckByTypeResultList( sd, principal_sid, token, desired, obj_type_list,
+                                        obj_type_list_len, mapping, &privs, &privs_len,
+                                        granted_access_list, access_status_list );
+}
+
+/******************************************************************************
+ * AccessCheckByTypeResultListAndAuditAlarmW    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH AccessCheckByTypeResultListAndAuditAlarmW(
+    LPCWSTR subsystem, LPVOID handle_id, LPCWSTR obj_type, LPCWSTR obj_name,
+    PSECURITY_DESCRIPTOR sd, PSID principal_sid, DWORD desired, AUDIT_EVENT_TYPE audit_type,
+    DWORD flags, POBJECT_TYPE_LIST obj_type_list, DWORD obj_type_list_len,
+    PGENERIC_MAPPING mapping, BOOL obj_creation, LPDWORD granted_access_list,
+    LPDWORD access_status_list, LPBOOL generate_on_close )
+{
+    HANDLE token;
+    BOOL ret;
+
+    TRACE( "(%s, %p, %s, %s, %p, %p, 0x%08lx, %u, 0x%08lx, %p, %lu, %p, %d, %p, %p, %p)\n",
+           debugstr_w(subsystem), handle_id, debugstr_w(obj_type), debugstr_w(obj_name),
+           sd, principal_sid, desired, audit_type, flags, obj_type_list, obj_type_list_len,
+           mapping, obj_creation, granted_access_list, access_status_list, generate_on_close );
+
+    if (!OpenThreadToken( GetCurrentThread(), TOKEN_QUERY, TRUE, &token ))
+    {
+        if (GetLastError() != ERROR_NO_TOKEN ||
+            !OpenProcessToken( GetCurrentProcess(), TOKEN_QUERY, &token ))
+            return FALSE;
+    }
+    ret = AccessCheckByTypeResultListAndAuditAlarmByHandleW(
+        subsystem, handle_id, token, obj_type, obj_name, sd, principal_sid, desired,
+        audit_type, flags, obj_type_list, obj_type_list_len, mapping, obj_creation,
+        granted_access_list, access_status_list, generate_on_close );
+    CloseHandle( token );
+    return ret;
+}
+
+/******************************************************************************
+ * GetSecurityDescriptorRMControl    (kernelbase.@)
+ */
+DWORD WINAPI DECLSPEC_HOTPATCH GetSecurityDescriptorRMControl( PSECURITY_DESCRIPTOR sd, PUCHAR rm_control )
+{
+    PISECURITY_DESCRIPTOR isd = sd;
+
+    TRACE( "(%p, %p)\n", sd, rm_control );
+
+    if (!isd || isd->Revision != SECURITY_DESCRIPTOR_REVISION || !(isd->Control & SE_RM_CONTROL_VALID))
+    {
+        if (rm_control) *rm_control = 0;
+        return ERROR_INVALID_DATA;
+    }
+    if (rm_control) *rm_control = isd->Sbz1;
+    return ERROR_SUCCESS;
+}
+
+/******************************************************************************
+ * SetSecurityDescriptorRMControl    (kernelbase.@)
+ */
+DWORD WINAPI DECLSPEC_HOTPATCH SetSecurityDescriptorRMControl( PSECURITY_DESCRIPTOR sd, PUCHAR rm_control )
+{
+    PISECURITY_DESCRIPTOR isd = sd;
+
+    TRACE( "(%p, %p)\n", sd, rm_control );
+
+    if (isd)
+    {
+        if (rm_control)
+        {
+            isd->Control |= SE_RM_CONTROL_VALID;
+            isd->Sbz1 = *rm_control;
+        }
+        else
+        {
+            isd->Control &= ~SE_RM_CONTROL_VALID;
+            isd->Sbz1 = 0;
+        }
+    }
+    return ERROR_SUCCESS;
+}
+
+/******************************************************************************
+ * IsValidRelativeSecurityDescriptor    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH IsValidRelativeSecurityDescriptor( PSECURITY_DESCRIPTOR sd, ULONG len,
+                                                                 SECURITY_INFORMATION req_info )
+{
+    TRACE( "(%p, %lu, 0x%08lx)\n", sd, len, req_info );
+
+    if (!RtlValidRelativeSecurityDescriptor( sd, len, req_info ))
+    {
+        set_ntstatus( STATUS_INVALID_SECURITY_DESCR );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/******************************************************************************
+ * MakeAbsoluteSD2    (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH MakeAbsoluteSD2( PSECURITY_DESCRIPTOR sd, LPDWORD buffer_size )
+{
+    SECURITY_DESCRIPTOR_RELATIVE *rel = sd;
+    SECURITY_DESCRIPTOR *abs = sd;
+    DWORD needed = sizeof(SECURITY_DESCRIPTOR);
+    DWORD owner_off, group_off, sacl_off, dacl_off;
+    DWORD tail_end = sizeof(SECURITY_DESCRIPTOR_RELATIVE);
+    SIZE_T delta;
+    BYTE *base;
+
+    TRACE( "(%p, %p)\n", sd, buffer_size );
+
+    if (!sd || !buffer_size)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (rel->Revision != SECURITY_DESCRIPTOR_REVISION)
+    {
+        set_ntstatus( STATUS_UNKNOWN_REVISION );
+        return FALSE;
+    }
+    if (!(rel->Control & SE_SELF_RELATIVE))
+    {
+        set_ntstatus( STATUS_BAD_DESCRIPTOR_FORMAT );
+        return FALSE;
+    }
+
+    owner_off = rel->Owner;
+    group_off = rel->Group;
+    sacl_off = rel->Sacl;
+    dacl_off = rel->Dacl;
+    base = (BYTE *)sd;
+
+    if (owner_off)
+    {
+        DWORD end = owner_off + RtlLengthSid( (PSID)(base + owner_off) );
+        if (end > tail_end) tail_end = end;
+    }
+    if (group_off)
+    {
+        DWORD end = group_off + RtlLengthSid( (PSID)(base + group_off) );
+        if (end > tail_end) tail_end = end;
+    }
+    if (sacl_off)
+    {
+        DWORD end = sacl_off + ((ACL *)(base + sacl_off))->AclSize;
+        if (end > tail_end) tail_end = end;
+    }
+    if (dacl_off)
+    {
+        DWORD end = dacl_off + ((ACL *)(base + dacl_off))->AclSize;
+        if (end > tail_end) tail_end = end;
+    }
+
+    delta = sizeof(SECURITY_DESCRIPTOR) - sizeof(SECURITY_DESCRIPTOR_RELATIVE);
+    needed = tail_end + (DWORD)delta;
+
+    if (*buffer_size < needed)
+    {
+        *buffer_size = needed;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+
+    if (delta && tail_end > sizeof(SECURITY_DESCRIPTOR_RELATIVE))
+    {
+        memmove( base + sizeof(SECURITY_DESCRIPTOR),
+                 base + sizeof(SECURITY_DESCRIPTOR_RELATIVE),
+                 tail_end - sizeof(SECURITY_DESCRIPTOR_RELATIVE) );
+    }
+
+    abs->Control &= ~SE_SELF_RELATIVE;
+    abs->Owner = owner_off ? (PSID)(base + owner_off + delta) : NULL;
+    abs->Group = group_off ? (PSID)(base + group_off + delta) : NULL;
+    abs->Sacl = sacl_off ? (PACL)(base + sacl_off + delta) : NULL;
+    abs->Dacl = dacl_off ? (PACL)(base + dacl_off + delta) : NULL;
+    *buffer_size = needed;
+    return TRUE;
+}
+
+#ifndef ATTRIBUTE_SECURITY_INFORMATION
+#define ATTRIBUTE_SECURITY_INFORMATION 0x00000020
+#endif
+#ifndef SCOPE_SECURITY_INFORMATION
+#define SCOPE_SECURITY_INFORMATION 0x00000040
+#endif
+#ifndef PROCESS_TRUST_LABEL_SECURITY_INFORMATION
+#define PROCESS_TRUST_LABEL_SECURITY_INFORMATION 0x00000080
+#endif
+#ifndef ACCESS_FILTER_SECURITY_INFORMATION
+#define ACCESS_FILTER_SECURITY_INFORMATION 0x00000100
+#endif
+#ifndef BACKUP_SECURITY_INFORMATION
+#define BACKUP_SECURITY_INFORMATION 0x00010000
+#endif
+#ifndef UNPROTECTED_SACL_SECURITY_INFORMATION
+#define UNPROTECTED_SACL_SECURITY_INFORMATION 0x10000000
+#endif
+#ifndef PROTECTED_SACL_SECURITY_INFORMATION
+#define PROTECTED_SACL_SECURITY_INFORMATION 0x40000000
+#endif
+
+/******************************************************************************
+ * QuerySecurityAccessMask    (kernelbase.@)
+ */
+void WINAPI DECLSPEC_HOTPATCH QuerySecurityAccessMask( SECURITY_INFORMATION info, LPDWORD desired_access )
+{
+    DWORD mask = 0;
+
+    TRACE( "(0x%08lx, %p)\n", info, desired_access );
+
+    if (!desired_access) return;
+
+    if (info & BACKUP_SECURITY_INFORMATION)
+        mask |= ACCESS_SYSTEM_SECURITY | READ_CONTROL;
+    if (info & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION |
+                LABEL_SECURITY_INFORMATION | ATTRIBUTE_SECURITY_INFORMATION | SCOPE_SECURITY_INFORMATION |
+                PROCESS_TRUST_LABEL_SECURITY_INFORMATION | ACCESS_FILTER_SECURITY_INFORMATION))
+        mask |= READ_CONTROL;
+    if (info & SACL_SECURITY_INFORMATION)
+        mask |= ACCESS_SYSTEM_SECURITY;
+
+    *desired_access = mask;
+}
+
+/******************************************************************************
+ * SetSecurityAccessMask    (kernelbase.@)
+ */
+void WINAPI DECLSPEC_HOTPATCH SetSecurityAccessMask( SECURITY_INFORMATION info, LPDWORD desired_access )
+{
+    DWORD mask = 0;
+
+    TRACE( "(0x%08lx, %p)\n", info, desired_access );
+
+    if (!desired_access) return;
+
+    if (info & BACKUP_SECURITY_INFORMATION)
+        mask |= ACCESS_SYSTEM_SECURITY | WRITE_OWNER | WRITE_DAC;
+    if (info & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION))
+        mask |= WRITE_OWNER;
+    if (info & (DACL_SECURITY_INFORMATION | ATTRIBUTE_SECURITY_INFORMATION |
+                PROCESS_TRUST_LABEL_SECURITY_INFORMATION | ACCESS_FILTER_SECURITY_INFORMATION))
+        mask |= WRITE_DAC;
+    if (info & (SACL_SECURITY_INFORMATION | SCOPE_SECURITY_INFORMATION))
+        mask |= ACCESS_SYSTEM_SECURITY;
+    if ((info & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION | ATTRIBUTE_SECURITY_INFORMATION |
+                 SCOPE_SECURITY_INFORMATION | PROCESS_TRUST_LABEL_SECURITY_INFORMATION |
+                 ACCESS_FILTER_SECURITY_INFORMATION)) &&
+        (info & (PROTECTED_SACL_SECURITY_INFORMATION | UNPROTECTED_SACL_SECURITY_INFORMATION)))
+        mask |= ACCESS_SYSTEM_SECURITY;
+
+    *desired_access = mask;
+}

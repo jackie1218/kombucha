@@ -722,6 +722,18 @@ BOOL WINAPI CopyFileExW( const WCHAR *source, const WCHAR *dest, LPPROGRESS_ROUT
 }
 
 
+/***********************************************************************
+ *	PrivCopyFileExW   (kernelbase.@)
+ */
+BOOL WINAPI PrivCopyFileExW( const WCHAR *source, const WCHAR *dest, LPPROGRESS_ROUTINE progress,
+                             void *param, BOOL *cancel_ptr, DWORD flags )
+{
+    TRACE( "(%s, %s, %p, %p, %p, 0x%08lx)\n",
+           debugstr_w(source), debugstr_w(dest), progress, param, cancel_ptr, flags );
+    return copy_file( source, dest, flags, cancel_ptr, progress, param, NULL, NULL );
+}
+
+
 /**************************************************************************
  *	CopyFileW   (kernelbase.@)
  */
@@ -5035,4 +5047,51 @@ BOOL WINAPI DECLSPEC_HOTPATCH ReplaceFileFromAppW( LPCWSTR replaced, LPCWSTR rep
     BOOL ret = ReplaceFileW( replaced, replacement, backup, flags, exclude, reserved );
     if (ret) SetLastError( ERROR_SUCCESS );
     return ret;
+}
+
+
+/***********************************************************************
+ *	GetNamedPipeAttribute   (kernelbase.@)
+ */
+BOOL WINAPI GetNamedPipeAttribute( HANDLE pipe, DWORD type, PSTR attr_name,
+                                   PVOID attr_val, PSIZE_T attr_val_len )
+{
+    IO_STATUS_BLOCK io;
+    ULONG fsctl, name_len;
+    NTSTATUS status;
+
+    TRACE( "(%p, %lu, %s, %p, %p)\n", pipe, type, debugstr_a(attr_name), attr_val, attr_val_len );
+
+    if (!attr_name || !attr_val_len)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    switch (type)
+    {
+    case 0: /* PipeAttribute */           fsctl = 0x110028; break;
+    case 1: /* PipeConnectionAttribute */ fsctl = 0x110030; break;
+    case 2: /* PipeHandleAttribute */     fsctl = 0x110038; break;
+    default:
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    name_len = strlen( attr_name ) + 1;
+    status = NtFsControlFile( pipe, NULL, NULL, NULL, &io, fsctl,
+                              attr_name, name_len, attr_val, (ULONG)*attr_val_len );
+    if (status == STATUS_PENDING)
+    {
+        NtWaitForSingleObject( pipe, FALSE, NULL );
+        status = io.Status;
+    }
+    if (NT_SUCCESS(status))
+    {
+        *attr_val_len = io.Information;
+        return TRUE;
+    }
+    if (status == STATUS_BUFFER_OVERFLOW || status == STATUS_BUFFER_TOO_SMALL)
+        *attr_val_len = io.Information;
+    return set_ntstatus( status );
 }

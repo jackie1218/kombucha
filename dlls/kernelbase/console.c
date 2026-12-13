@@ -2412,6 +2412,14 @@ HRESULT WINAPI ResizePseudoConsole( HPCON handle, COORD size )
     return S_OK;
 }
 
+/******************************************************************************
+ *	SetLastConsoleEventActive   (kernelbase.@)
+ */
+void WINAPI SetLastConsoleEventActive( void )
+{
+    TRACE( "()\n" );
+}
+
 static BOOL is_tty_handle( HANDLE handle )
 {
     return ((UINT_PTR)handle & 3) == 1;
