@@ -27,12 +27,14 @@
 #include "wine/debug.h"
 #include "wine/unixlib.h"
 #include "unixlib.h"
+#include "winscard_private.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(winscard);
 
 #define UNIX_CALL( func, params ) WINE_UNIX_CALL( unix_ ## func, params )
 
 static HANDLE g_startedEvent;
+static HANDLE g_newReaderEvent;
 
 const SCARD_IO_REQUEST g_rgSCardT0Pci = { SCARD_PROTOCOL_T0, 8 };
 const SCARD_IO_REQUEST g_rgSCardT1Pci = { SCARD_PROTOCOL_T1, 8 };
@@ -111,33 +113,51 @@ static inline int utf8_to_ansi( const char *src, char **dst )
 
 HANDLE WINAPI SCardAccessStartedEvent(void)
 {
-    FIXME( "stub\n" );
+    TRACE( "()\n" );
     return g_startedEvent;
 }
 
-LONG WINAPI SCardAddReaderToGroupA( SCARDCONTEXT context, const char *reader, const char *group )
+HANDLE WINAPI SCardAccessNewReaderEvent(void)
 {
-    WCHAR *readerW = NULL, *groupW = NULL;
-    LONG ret;
-
-    TRACE( "%Ix, %s, %s\n", context, debugstr_a(reader), debugstr_a(group) );
-
-    if (reader && ansi_to_utf16( reader, &readerW ) < 0) return SCARD_E_NO_MEMORY;
-    if (group && ansi_to_utf16( group, &groupW ) < 0)
+    TRACE( "()\n" );
+    if (!g_newReaderEvent)
     {
-        free( readerW );
-        return SCARD_E_NO_MEMORY;
+        HANDLE ev = CreateEventW( NULL, TRUE, FALSE, NULL );
+        if (InterlockedCompareExchangePointer( &g_newReaderEvent, ev, NULL ))
+            CloseHandle( ev );
     }
-    ret = SCardAddReaderToGroupW( context, readerW, groupW );
-    free( readerW );
-    free( groupW );
-    return ret;
+    return g_newReaderEvent;
 }
 
-LONG WINAPI SCardAddReaderToGroupW( SCARDCONTEXT context, const WCHAR *reader, const WCHAR *group )
+void WINAPI SCardReleaseNewReaderEvent(void)
 {
-    FIXME( "%Ix, %s, %s\n", context, debugstr_w(reader), debugstr_w(group) );
-    return SCARD_S_SUCCESS;
+    TRACE( "()\n" );
+}
+
+void WINAPI SCardReleaseAllEvents(void)
+{
+    TRACE( "()\n" );
+}
+
+LPCSCARD_IO_REQUEST WINAPI SCardPciRaw(void)
+{
+    return &g_rgSCardRawPci;
+}
+
+LPCSCARD_IO_REQUEST WINAPI SCardPciT0(void)
+{
+    return &g_rgSCardT0Pci;
+}
+
+LPCSCARD_IO_REQUEST WINAPI SCardPciT1(void)
+{
+    return &g_rgSCardT1Pci;
+}
+
+DWORD WINAPI ClassInstall32( DWORD install_function, void *dev_info_set, void *dev_info_data )
+{
+    TRACE( "%#lx, %p, %p\n", install_function, dev_info_set, dev_info_data );
+    return 0xe000020e; /* ERROR_DI_DO_DEFAULT */
 }
 
 #define CONTEXT_MAGIC (('C' << 24) | ('T' << 16) | ('X' << 8) | '0')
@@ -147,7 +167,14 @@ struct handle
     DWORD  magic;
     UINT64 unix_handle;
     DWORD  protocol;
+    DWORD  transmit_count;
 };
+
+BOOL scard_is_context_valid( SCARDCONTEXT context )
+{
+    struct handle *handle = (struct handle *)context;
+    return handle && handle->magic == CONTEXT_MAGIC;
+}
 
 LONG WINAPI SCardEstablishContext( DWORD scope, const void *reserved1, const void *reserved2, SCARDCONTEXT *context )
 {
@@ -186,12 +213,16 @@ LONG WINAPI SCardIsValidContext( SCARDCONTEXT context )
     return ret;
 }
 
-LONG WINAPI SCardListCardsA( SCARDCONTEXT context, const BYTE *atr, const GUID *interfaces, DWORD interface_count,
-                             char *cards, DWORD *cards_len )
+LONG WINAPI SCardAudit( SCARDCONTEXT context, DWORD event )
 {
-    FIXME( "%Ix, %p, %p, %lu, %p, %p stub\n", context, atr, interfaces, interface_count, cards, cards_len );
-    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
-    return SCARD_F_INTERNAL_ERROR;
+    struct handle *handle = (struct handle *)context;
+
+    TRACE( "%Ix, %#lx\n", context, event );
+
+    if (!handle || handle->magic != CONTEXT_MAGIC) return ERROR_INVALID_HANDLE;
+    if (event != SCARD_AUDIT_CHV_FAILURE && event != SCARD_AUDIT_CHV_SUCCESS)
+        return SCARD_E_INVALID_VALUE;
+    return SCARD_S_SUCCESS;
 }
 
 LONG WINAPI SCardReleaseContext( SCARDCONTEXT context )
@@ -422,7 +453,47 @@ LONG WINAPI SCardStatusW( SCARDHANDLE connect, WCHAR *names, DWORD *names_len, D
 
 void WINAPI SCardReleaseStartedEvent(void)
 {
-    FIXME( "stub\n" );
+    TRACE( "()\n" );
+}
+
+LONG WINAPI SCardState( SCARDHANDLE connect, DWORD *state, DWORD *protocol, BYTE *atr, DWORD *atr_len )
+{
+    struct handle *handle = (struct handle *)connect;
+    BYTE tmp_atr[36];
+    DWORD tmp_len = sizeof(tmp_atr);
+    LONG ret;
+
+    TRACE( "%Ix, %p, %p, %p, %p\n", connect, state, protocol, atr, atr_len );
+
+    if (!handle || handle->magic != CONNECT_MAGIC) return ERROR_INVALID_HANDLE;
+
+    if (atr_len && *atr_len == SCARD_AUTOALLOCATE)
+    {
+        BYTE *buf;
+        if (!atr) return SCARD_E_INVALID_PARAMETER;
+        ret = SCardStatusW( connect, NULL, NULL, state, protocol, tmp_atr, &tmp_len );
+        if (ret != SCARD_S_SUCCESS) return ret;
+        if (!(buf = malloc( tmp_len ? tmp_len : 1 ))) return SCARD_E_NO_MEMORY;
+        if (tmp_len) memcpy( buf, tmp_atr, tmp_len );
+        *(BYTE **)atr = buf;
+        *atr_len = tmp_len;
+        return SCARD_S_SUCCESS;
+    }
+
+    return SCardStatusW( connect, NULL, NULL, state, protocol, atr, atr_len );
+}
+
+LONG WINAPI SCardGetTransmitCount( SCARDHANDLE connect, DWORD *transmit_count )
+{
+    struct handle *handle = (struct handle *)connect;
+
+    TRACE( "%Ix, %p\n", connect, transmit_count );
+
+    if (!handle || handle->magic != CONNECT_MAGIC) return ERROR_INVALID_HANDLE;
+    if (!transmit_count) return SCARD_E_INVALID_PARAMETER;
+
+    *transmit_count = handle->transmit_count;
+    return SCARD_S_SUCCESS;
 }
 
 LONG WINAPI SCardListReadersA( SCARDCONTEXT context, const char *groups, char *readers, DWORD *readers_len )
@@ -693,7 +764,7 @@ LONG WINAPI SCardConnectA( SCARDCONTEXT context, const char *reader, DWORD share
     if (!context_handle || context_handle->magic != CONTEXT_MAGIC) return ERROR_INVALID_HANDLE;
     if (!connect) return SCARD_E_INVALID_PARAMETER;
 
-    if (!(connect_handle = malloc( sizeof(*connect_handle) ))) return SCARD_E_NO_MEMORY;
+    if (!(connect_handle = calloc( 1, sizeof(*connect_handle) ))) return SCARD_E_NO_MEMORY;
     connect_handle->magic = CONNECT_MAGIC;
 
     if (ansi_to_utf8( reader, &reader_utf8 ) < 0)
@@ -736,7 +807,7 @@ LONG WINAPI SCardConnectW( SCARDCONTEXT context, const WCHAR *reader, DWORD shar
     if (!context_handle || context_handle->magic != CONTEXT_MAGIC) return ERROR_INVALID_HANDLE;
     if (!connect) return SCARD_E_INVALID_PARAMETER;
 
-    if (!(connect_handle = malloc( sizeof(*connect_handle) ))) return SCARD_E_NO_MEMORY;
+    if (!(connect_handle = calloc( 1, sizeof(*connect_handle) ))) return SCARD_E_NO_MEMORY;
     connect_handle->magic = CONNECT_MAGIC;
 
     if (utf16_to_utf8( reader, &reader_utf8 ) < 0)
@@ -784,6 +855,7 @@ LONG WINAPI SCardReconnect( SCARDHANDLE connect, DWORD share_mode, DWORD preferr
     if (!(ret = UNIX_CALL( scard_reconnect, &params )))
     {
         handle->protocol = protocol64;
+        handle->transmit_count = 0;
         if (protocol) *protocol = protocol64;
     }
     TRACE( "returning %#lx\n", ret );
@@ -880,6 +952,7 @@ LONG WINAPI SCardTransmit( SCARDHANDLE connect, const SCARD_IO_REQUEST *send, co
     params.recv_buflen = &recv_buflen64;
     if (!(ret = UNIX_CALL( scard_transmit, &params )))
     {
+        handle->transmit_count++;
         if (recv)
         {
             recv->dwProtocol = recv64.protocol;
@@ -980,6 +1053,12 @@ BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, void *reserved )
 
     case DLL_PROCESS_DETACH:
         if (reserved) break;
+        scard_db_cleanup();
+        if (g_newReaderEvent)
+        {
+            CloseHandle( g_newReaderEvent );
+            g_newReaderEvent = NULL;
+        }
         CloseHandle( g_startedEvent );
         g_startedEvent = NULL;
         break;
