@@ -1,57 +1,57 @@
 @ stdcall -private ServiceMain(long ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub wiasCreateChildAppItem
-@ stub wiasCreateDrvItem
-@ stub wiasCreateLogInstance
-@ stub wiasCreatePropContext
-@ stub wiasDebugError
-@ stub wiasDebugTrace
-@ stub wiasDownSampleBuffer
-@ stub wiasFormatArgs
-@ stub wiasFreePropContext
-@ stub wiasGetChangedValueFloat
-@ stub wiasGetChangedValueGuid
-@ stub wiasGetChangedValueLong
-@ stub wiasGetChangedValueStr
-@ stub wiasGetChildrenContexts
-@ stub wiasGetContextFromName
-@ stub wiasGetDrvItem
-@ stub wiasGetImageInformation
-@ stub wiasGetItemType
-@ stub wiasGetPropertyAttributes
-@ stub wiasGetRootItem
-@ stub wiasIsPropChanged
-@ stub wiasParseEndorserString
-@ stub wiasPrintDebugHResult
-@ stub wiasQueueEvent
-@ stub wiasReadMultiple
-@ stub wiasReadPropBin
-@ stub wiasReadPropFloat
-@ stub wiasReadPropGuid
-@ stub wiasReadPropLong
-@ stub wiasReadPropStr
-@ stub wiasSendEndOfPage
-@ stub wiasSetItemPropAttribs
-@ stub wiasSetItemPropNames
-@ stub wiasSetPropChanged
-@ stub wiasSetPropertyAttributes
-@ stub wiasSetValidFlag
-@ stub wiasSetValidListFloat
-@ stub wiasSetValidListGuid
-@ stub wiasSetValidListLong
-@ stub wiasSetValidListStr
-@ stub wiasSetValidRangeFloat
-@ stub wiasSetValidRangeLong
-@ stub wiasUpdateScanRect
-@ stub wiasUpdateValidFormat
-@ stub wiasValidateItemProperties
-@ stub wiasWriteBufToFile
-@ stub wiasWriteMultiple
-@ stub wiasWritePageBufToFile
-@ stub wiasWritePageBufToStream
-@ stub wiasWritePropBin
-@ stub wiasWritePropFloat
-@ stub wiasWritePropGuid
-@ stub wiasWritePropLong
-@ stub wiasWritePropStr
+@ stdcall wiasCreateChildAppItem(ptr long wstr wstr ptr)
+@ stdcall wiasCreateDrvItem(long wstr wstr ptr long ptr ptr)
+@ stdcall wiasCreateLogInstance(ptr ptr)
+@ stdcall wiasCreatePropContext(long ptr long ptr ptr)
+@ varargs wiasDebugError(long str)
+@ varargs wiasDebugTrace(long str)
+@ stdcall wiasDownSampleBuffer(long ptr)
+@ varargs wiasFormatArgs(str)
+@ stdcall wiasFreePropContext(ptr)
+@ stdcall wiasGetChangedValueFloat(ptr ptr long long ptr)
+@ stdcall wiasGetChangedValueGuid(ptr ptr long long ptr)
+@ stdcall wiasGetChangedValueLong(ptr ptr long long ptr)
+@ stdcall wiasGetChangedValueStr(ptr ptr long long ptr)
+@ stdcall wiasGetChildrenContexts(ptr ptr ptr)
+@ stdcall wiasGetContextFromName(ptr long wstr ptr)
+@ stdcall wiasGetDrvItem(ptr ptr)
+@ stdcall wiasGetImageInformation(ptr long ptr)
+@ stdcall wiasGetItemType(ptr ptr)
+@ stdcall wiasGetPropertyAttributes(ptr long ptr ptr ptr)
+@ stdcall wiasGetRootItem(ptr ptr)
+@ stdcall wiasIsPropChanged(long ptr ptr)
+@ stdcall wiasParseEndorserString(ptr long ptr ptr)
+@ stdcall wiasPrintDebugHResult(long long)
+@ stdcall wiasQueueEvent(wstr ptr wstr)
+@ stdcall wiasReadMultiple(ptr long ptr ptr ptr)
+@ stdcall wiasReadPropBin(ptr long ptr ptr long)
+@ stdcall wiasReadPropFloat(ptr long ptr ptr long)
+@ stdcall wiasReadPropGuid(ptr long ptr ptr long)
+@ stdcall wiasReadPropLong(ptr long ptr ptr long)
+@ stdcall wiasReadPropStr(ptr long ptr ptr long)
+@ stdcall wiasSendEndOfPage(ptr long ptr)
+@ stdcall wiasSetItemPropAttribs(ptr long ptr ptr)
+@ stdcall wiasSetItemPropNames(ptr long ptr ptr)
+@ stdcall wiasSetPropChanged(long ptr long)
+@ stdcall wiasSetPropertyAttributes(ptr long ptr ptr ptr)
+@ stdcall wiasSetValidFlag(ptr long long long)
+@ stdcall wiasSetValidListFloat(ptr long long float ptr)
+@ stdcall wiasSetValidListGuid(ptr long long int128 ptr)
+@ stdcall wiasSetValidListLong(ptr long long long ptr)
+@ stdcall wiasSetValidListStr(ptr long long wstr ptr)
+@ stdcall wiasSetValidRangeFloat(ptr long float float float float)
+@ stdcall wiasSetValidRangeLong(ptr long long long long long)
+@ stdcall wiasUpdateScanRect(ptr ptr long long)
+@ stdcall wiasUpdateValidFormat(ptr ptr ptr)
+@ stdcall wiasValidateItemProperties(ptr long ptr)
+@ stdcall wiasWriteBufToFile(long ptr)
+@ stdcall wiasWriteMultiple(ptr long ptr ptr)
+@ stdcall wiasWritePageBufToFile(ptr)
+@ stdcall wiasWritePageBufToStream(ptr ptr)
+@ stdcall wiasWritePropBin(ptr long long ptr)
+@ stdcall wiasWritePropFloat(ptr long float)
+@ stdcall wiasWritePropGuid(ptr long int128)
+@ stdcall wiasWritePropLong(ptr long long)
+@ stdcall wiasWritePropStr(ptr long wstr)

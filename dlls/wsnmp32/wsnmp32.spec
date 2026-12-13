@@ -1,48 +1,51 @@
-100 stub SnmpGetTranslateMode
+100 stdcall SnmpGetTranslateMode(ptr)
 101 stdcall SnmpSetTranslateMode(long)
-102 stub SnmpGetRetransmitMode
+102 stdcall SnmpGetRetransmitMode(ptr)
 103 stdcall SnmpSetRetransmitMode(long)
-104 stub SnmpGetTimeout
-105 stub SnmpSetTimeout
-106 stub SnmpSetRetry
-107 stub SnmpGetRetry
-108 stub _SnmpConveyAgentAddress@4
-109 stub _SnmpSetAgentAddress@4
-120 stub SnmpGetVendorInfo
+104 stdcall SnmpGetTimeout(long ptr ptr)
+105 stdcall SnmpSetTimeout(long long)
+106 stdcall SnmpGetRetry(long ptr ptr)
+107 stdcall SnmpSetRetry(long long)
+108 stdcall SnmpConveyAgentAddress(long)
+109 stdcall SnmpSetAgentAddress(str)
+120 stdcall SnmpGetVendorInfo(ptr)
 200 stdcall SnmpStartup(ptr ptr ptr ptr ptr)
 201 stdcall SnmpCleanup()
 202 stdcall SnmpOpen(ptr long)
-203 stub SnmpClose
-204 stub SnmpSendMsg
-205 stub SnmpRecvMsg
-206 stub SnmpRegister
-220 stub SnmpCreateSession
-221 stub SnmpListen
-222 stub SnmpCancelMsg
-300 stub SnmpStrToEntity
-301 stub SnmpEntityToStr
-302 stub SnmpFreeEntity
-320 stub SnmpSetPort
-400 stub SnmpStrToContext
-401 stub SnmpContextToStr
-402 stub SnmpFreeContext
-500 stub SnmpCreatePdu
-501 stub SnmpGetPduData
-502 stub SnmpSetPduData
-503 stub SnmpDuplicatePdu
-504 stub SnmpFreePdu
-600 stub SnmpCreateVbl
-601 stub SnmpDuplicateVbl
-602 stub SnmpFreeVbl
-603 stub SnmpCountVbl
-604 stub SnmpGetVb
-605 stub SnmpSetVb
-606 stub SnmpDeleteVb
-900 stub SnmpFreeDescriptor
-901 stub SnmpEncodeMsg
-902 stub SnmpDecodeMsg
-903 stub SnmpStrToOid
-904 stub SnmpOidToStr
-905 stub SnmpOidCopy
-906 stub SnmpOidCompare
-999 stub SnmpGetLastError
+203 stdcall SnmpClose(long)
+204 stdcall SnmpSendMsg(long long long long long)
+205 stdcall SnmpRecvMsg(long ptr ptr ptr ptr)
+206 stdcall SnmpRegister(long long long long ptr long)
+220 stdcall SnmpCreateSession(long long ptr ptr)
+221 stdcall SnmpListen(long long)
+222 stdcall SnmpCancelMsg(long long)
+291 stdcall SnmpStartupEx(ptr ptr ptr ptr ptr)
+292 stdcall SnmpCleanupEx()
+293 stdcall SnmpListenEx(long long long)
+300 stdcall SnmpStrToEntity(long str)
+301 stdcall SnmpEntityToStr(long long ptr)
+302 stdcall SnmpFreeEntity(long)
+320 stdcall SnmpSetPort(long long)
+400 stdcall SnmpStrToContext(long ptr)
+401 stdcall SnmpContextToStr(long ptr)
+402 stdcall SnmpFreeContext(long)
+500 stdcall SnmpCreatePdu(long long long long long long)
+501 stdcall SnmpGetPduData(long ptr ptr ptr ptr ptr)
+502 stdcall SnmpSetPduData(long ptr ptr ptr ptr ptr)
+503 stdcall SnmpDuplicatePdu(long long)
+504 stdcall SnmpFreePdu(long)
+600 stdcall SnmpCreateVbl(long ptr ptr)
+601 stdcall SnmpDuplicateVbl(long long)
+602 stdcall SnmpFreeVbl(long)
+603 stdcall SnmpCountVbl(long)
+604 stdcall SnmpGetVb(long long ptr ptr)
+605 stdcall SnmpSetVb(long long ptr ptr)
+606 stdcall SnmpDeleteVb(long long)
+900 stdcall SnmpFreeDescriptor(long ptr)
+901 stdcall SnmpEncodeMsg(long long long long long ptr)
+902 stdcall SnmpDecodeMsg(long ptr ptr ptr ptr ptr)
+903 stdcall SnmpStrToOid(str ptr)
+904 stdcall SnmpOidToStr(ptr long ptr)
+905 stdcall SnmpOidCopy(ptr ptr)
+906 stdcall SnmpOidCompare(ptr ptr long ptr)
+999 stdcall SnmpGetLastError(long)
