@@ -1,1 +1,4 @@
 MODULE    = feclient.dll
+
+SOURCES = \
+	main.c

@@ -1195,6 +1195,454 @@ DWORD WINAPI BluetoothRemoveDevice( BLUETOOTH_ADDRESS *addr )
     return success ? ERROR_SUCCESS : ERROR_NOT_FOUND;
 }
 
+DWORD WINAPI BluetoothAddressToString( const BLUETOOTH_ADDRESS *addr, WCHAR *buf, DWORD len )
+{
+    TRACE( "(%p, %p, %lu)\n", addr, buf, len );
+
+    if (!addr || !buf)
+        return ERROR_INVALID_PARAMETER;
+    if (len < 18)
+    {
+        if (len) buf[0] = 0;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+    swprintf( buf, len, L"%02X:%02X:%02X:%02X:%02X:%02X",
+              addr->rgBytes[5], addr->rgBytes[4], addr->rgBytes[3],
+              addr->rgBytes[2], addr->rgBytes[1], addr->rgBytes[0] );
+    return ERROR_SUCCESS;
+}
+
+BOOL WINAPI BluetoothIsVersionAvailable( UCHAR major, UCHAR minor )
+{
+    TRACE( "(%u, %u)\n", major, minor );
+    return (major < 2) || (major == 2 && minor <= 1);
+}
+
+DWORD WINAPI BluetoothMapStatusToError( NTSTATUS status )
+{
+    TRACE( "(%#lx)\n", status );
+    return RtlNtStatusToDosError( status );
+}
+
+BOOL WINAPI BluetoothCheckForUnsupportedGuid( const GUID *guid )
+{
+    FIXME( "(%s) stub\n", debugstr_guid( guid ) );
+    return FALSE;
+}
+
+DWORD WINAPI BluetoothDisconnectDevice( HANDLE radio, const BLUETOOTH_ADDRESS *addr )
+{
+    FIXME( "(%p, %p) stub\n", radio, addr );
+    if (!addr)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+BOOL WINAPI BluetoothEnableConnectableAndDiscoverable( HANDLE radio, BOOL connectable, BOOL discoverable )
+{
+    FIXME( "(%p, %d, %d) stub\n", radio, connectable, discoverable );
+    BluetoothEnableIncomingConnections( radio, connectable );
+    return BluetoothEnableDiscovery( radio, discoverable );
+}
+
+DWORD WINAPI BluetoothEnumerateInstalledServices( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev_info,
+        DWORD *count, GUID *guids )
+{
+    FIXME( "(%p, %p, %p, %p) stub\n", radio, dev_info, count, guids );
+    if (!dev_info || !count)
+        return ERROR_INVALID_PARAMETER;
+    *count = 0;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI BluetoothEnumerateInstalledServicesEx( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev_info,
+        DWORD *count, GUID *guids )
+{
+    FIXME( "(%p, %p, %p, %p) stub\n", radio, dev_info, count, guids );
+    if (!dev_info || !count)
+        return ERROR_INVALID_PARAMETER;
+    *count = 0;
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI BluetoothEnumerateLocalServices( HANDLE radio, DWORD *count, void *services )
+{
+    FIXME( "(%p, %p, %p) stub\n", radio, count, services );
+    if (!count)
+        return ERROR_INVALID_PARAMETER;
+    *count = 0;
+    return ERROR_SUCCESS;
+}
+
+HANDLE WINAPI BluetoothFindFirstBrowseGroup( void *params, void *result )
+{
+    FIXME( "(%p, %p) stub\n", params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+BOOL WINAPI BluetoothFindNextBrowseGroup( HANDLE find, void *result )
+{
+    FIXME( "(%p, %p) stub\n", find, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothFindBrowseGroupClose( HANDLE find )
+{
+    FIXME( "(%p) stub\n", find );
+    if (!find)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HANDLE WINAPI BluetoothFindFirstClassId( void *params, void *result )
+{
+    FIXME( "(%p, %p) stub\n", params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+BOOL WINAPI BluetoothFindNextClassId( HANDLE find, void *result )
+{
+    FIXME( "(%p, %p) stub\n", find, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothFindClassIdClose( HANDLE find )
+{
+    FIXME( "(%p) stub\n", find );
+    if (!find)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HANDLE WINAPI BluetoothFindFirstProfileDescriptor( void *params, void *result )
+{
+    FIXME( "(%p, %p) stub\n", params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+BOOL WINAPI BluetoothFindNextProfileDescriptor( HANDLE find, void *result )
+{
+    FIXME( "(%p, %p) stub\n", find, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothFindProfileDescriptorClose( HANDLE find )
+{
+    FIXME( "(%p) stub\n", find );
+    if (!find)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HANDLE WINAPI BluetoothFindFirstProtocolDescriptorStack( void *params, void *result )
+{
+    FIXME( "(%p, %p) stub\n", params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+BOOL WINAPI BluetoothFindNextProtocolDescriptorStack( HANDLE find, void *result )
+{
+    FIXME( "(%p, %p) stub\n", find, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothFindProtocolDescriptorStackClose( HANDLE find )
+{
+    FIXME( "(%p) stub\n", find );
+    if (!find)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HANDLE WINAPI BluetoothFindFirstProtocolEntry( void *params, void *result )
+{
+    FIXME( "(%p, %p) stub\n", params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+BOOL WINAPI BluetoothFindNextProtocolEntry( HANDLE find, void *result )
+{
+    FIXME( "(%p, %p) stub\n", find, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothFindProtocolEntryClose( HANDLE find )
+{
+    FIXME( "(%p) stub\n", find );
+    if (!find)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HANDLE WINAPI BluetoothFindFirstService( void *params, void *result )
+{
+    FIXME( "(%p, %p) stub\n", params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+HANDLE WINAPI BluetoothFindFirstServiceEx( HANDLE radio, void *params, void *result )
+{
+    FIXME( "(%p, %p, %p) stub\n", radio, params, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return NULL;
+}
+
+BOOL WINAPI BluetoothFindNextService( HANDLE find, void *result )
+{
+    FIXME( "(%p, %p) stub\n", find, result );
+    SetLastError( ERROR_NO_MORE_ITEMS );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothFindServiceClose( HANDLE find )
+{
+    FIXME( "(%p) stub\n", find );
+    if (!find)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+DWORD WINAPI BluetoothGetLocalServiceInfo( HANDLE radio, const GUID *class_guid, ULONG instance_id, void *info )
+{
+    FIXME( "(%p, %s, %lu, %p) stub\n", radio, debugstr_guid( class_guid ), instance_id, info );
+    if (!class_guid || !info)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+DWORD WINAPI BluetoothSetLocalServiceInfo( HANDLE radio, const GUID *class_guid, ULONG instance_id, const void *info )
+{
+    FIXME( "(%p, %s, %lu, %p) stub\n", radio, debugstr_guid( class_guid ), instance_id, info );
+    if (!class_guid || !info)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothGetServicePnpInstance( HANDLE radio, const BLUETOOTH_DEVICE_INFO *dev,
+        const GUID *service_guid, DWORD flags, WCHAR *instance_buf, DWORD *buf_len )
+{
+    FIXME( "(%p, %p, %s, %#lx, %p, %p) stub\n",
+            radio, dev, debugstr_guid( service_guid ), flags, instance_buf, buf_len );
+    if (!dev || !service_guid)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+BOOL WINAPI BluetoothIsBluetoothServiceRunning( void )
+{
+    FIXME( "() stub\n" );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothIsConnectableByDefault( void )
+{
+    FIXME( "() stub\n" );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothIsDiscoverableByDefault( void )
+{
+    FIXME( "() stub\n" );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothIsSwiftPairEnabledByDefault( void )
+{
+    FIXME( "() stub\n" );
+    return FALSE;
+}
+
+BOOL WINAPI BluetoothIsTopOfServiceGroup( HANDLE radio, const BLUETOOTH_DEVICE_INFO *dev, GUID service_guid )
+{
+    FIXME( "(%p, %p, %s) stub\n", radio, dev, debugstr_guid( &service_guid ) );
+    return FALSE;
+}
+
+DWORD WINAPI BluetoothRegisterForAuthentication( const BLUETOOTH_DEVICE_INFO *dev,
+        HBLUETOOTH_AUTHENTICATION_REGISTRATION *reg, PFN_AUTHENTICATION_CALLBACK callback, void *param )
+{
+    FIXME( "(%p, %p, %p, %p) stub\n", dev, reg, callback, param );
+    if (!reg || !callback)
+        return ERROR_INVALID_PARAMETER;
+    *reg = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothRegisterForAuthenticationInternal( const BLUETOOTH_DEVICE_INFO *dev,
+        HBLUETOOTH_AUTHENTICATION_REGISTRATION *reg, void *callback, void *param, void *arg5 )
+{
+    FIXME( "(%p, %p, %p, %p, %p) stub\n", dev, reg, callback, param, arg5 );
+    if (!reg)
+        return ERROR_INVALID_PARAMETER;
+    *reg = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothSendAuthenticationResponse( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev, WCHAR *passkey )
+{
+    FIXME( "(%p, %p, %p) stub\n", radio, dev, passkey );
+    if (!dev)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothSetServiceState( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev, GUID *guid, DWORD flags )
+{
+    FIXME( "(%p, %p, %s, %#lx) stub\n", radio, dev, debugstr_guid( guid ), flags );
+    if (!dev || !guid)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothSetServiceStateEx( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev, GUID *guid,
+        DWORD flags, void *arg5 )
+{
+    FIXME( "(%p, %p, %s, %#lx, %p) stub\n", radio, dev, debugstr_guid( guid ), flags, arg5 );
+    if (!dev || !guid)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothSppEnableIncomingComPort( HANDLE radio, BOOL enable )
+{
+    FIXME( "(%p, %d) stub\n", radio, enable );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BluetoothSppFindNextOpenComPort( DWORD *port )
+{
+    FIXME( "(%p) stub\n", port );
+    if (!port)
+        return ERROR_INVALID_PARAMETER;
+    *port = 0;
+    return ERROR_NOT_FOUND;
+}
+
+DWORD WINAPI BluetoothUpdateDeviceRecord( BLUETOOTH_DEVICE_INFO *dev )
+{
+    FIXME( "(%p) stub\n", dev );
+    if (!dev || dev->dwSize != sizeof(*dev))
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BthpCleanupBRDeviceNode( BTH_ADDR addr )
+{
+    FIXME( "(%#I64x) stub\n", addr );
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI BthpCleanupDeviceLocalServices( const BLUETOOTH_ADDRESS *addr )
+{
+    FIXME( "(%p) stub\n", addr );
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI BthpCleanupDeviceRemoteServices( const BLUETOOTH_ADDRESS *addr )
+{
+    FIXME( "(%p) stub\n", addr );
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI BthpCleanupLEDeviceNodes( BTH_ADDR local_addr, BTH_ADDR remote_addr )
+{
+    FIXME( "(%#I64x, %#I64x) stub\n", local_addr, remote_addr );
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI BthpEnableA2DPIfPresent( HANDLE radio, const BLUETOOTH_DEVICE_INFO *dev )
+{
+    FIXME( "(%p, %p) stub\n", radio, dev );
+    return ERROR_NOT_FOUND;
+}
+
+DWORD WINAPI BthpEnableAllServices( HANDLE radio, const BLUETOOTH_DEVICE_INFO *dev )
+{
+    FIXME( "(%p, %p) stub\n", radio, dev );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BthpEnableRadioSoftware( BOOL enable )
+{
+    FIXME( "(%d) stub\n", enable );
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BthpFindPnpInfo( void *arg1, void *arg2, void *arg3, void *arg4 )
+{
+    FIXME( "(%p, %p, %p, %p) stub\n", arg1, arg2, arg3, arg4 );
+    return ERROR_NOT_FOUND;
+}
+
+BOOL WINAPI BthpIsRadioSoftwareEnabled( BOOL *enabled )
+{
+    FIXME( "(%p) stub\n", enabled );
+    if (enabled) *enabled = FALSE;
+    return FALSE;
+}
+
+DWORD WINAPI BthpRegisterForAuthentication( const BLUETOOTH_DEVICE_INFO *dev,
+        HBLUETOOTH_AUTHENTICATION_REGISTRATION *reg, void *arg3, void *arg4,
+        void *arg5, void *arg6, void *arg7 )
+{
+    FIXME( "(%p, %p, %p, %p, %p, %p, %p) stub\n", dev, reg, arg3, arg4, arg5, arg6, arg7 );
+    if (!reg)
+        return ERROR_INVALID_PARAMETER;
+    *reg = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BthpSetServiceStateEx( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev, const GUID *guid,
+        void *arg4, DWORD flags, void *arg6, DWORD arg7, DWORD arg8, DWORD arg9, DWORD arg10 )
+{
+    FIXME( "(%p, %p, %s, %p, %#lx, %p, %#lx, %#lx, %#lx, %#lx) stub\n",
+            radio, dev, debugstr_guid( guid ), arg4, flags, arg6, arg7, arg8, arg9, arg10 );
+    if (!dev || !guid)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI BthpSetServiceState( HANDLE radio, BLUETOOTH_DEVICE_INFO *dev, const GUID *guid,
+        void *arg4, DWORD flags, void *arg6, DWORD arg7, DWORD arg8, DWORD arg9 )
+{
+    return BthpSetServiceStateEx( radio, dev, guid, arg4, flags, arg6, arg7, arg8, arg9, 0 );
+}
+
+BOOL WINAPI BthpShouldForceAuthentication( const BLUETOOTH_DEVICE_INFO *dev )
+{
+    FIXME( "(%p) stub\n", dev );
+    return FALSE;
+}
+
 BOOL WINAPI DllMain( HINSTANCE inst, DWORD reason, void *reserved )
 {
     TRACE( "(%p, %lu, %p)\n", inst, reason, reserved );

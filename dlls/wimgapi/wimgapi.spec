@@ -1,42 +1,79 @@
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllMain(long long ptr)
-@ stub WIMApplyImage
-@ stub WIMCaptureImage
-@ stub WIMCloseHandle
-@ stub WIMCommitImageHandle
-@ stub WIMCopyFile
+@ stdcall WIMAddImagePath(ptr wstr wstr long)
+@ stdcall WIMAddImagePaths(ptr ptr long wstr long)
+@ stdcall WIMAddWimbootEntry(wstr wstr long long)
+@ stdcall WIMApplyImage(ptr wstr long)
+@ stdcall WIMApplyInstance(ptr wstr long)
+@ stdcall WIMCaptureImage(ptr wstr long)
+@ stdcall WIMCaptureInstance(ptr wstr long)
+@ stdcall WIMCloseHandle(ptr)
+@ stdcall WIMCommitImageHandle(ptr long ptr)
+@ stdcall WIMCopyFile(wstr wstr ptr ptr ptr long)
 @ stdcall WIMCreateFile(wstr long long long long ptr)
-@ stub WIMCreateImageFile
-@ stub WIMDeleteImage
-@ stub WIMDeleteImageMounts
-@ stub WIMEnumImageFiles
-@ stub WIMExportImage
-@ stub WIMExtractImagePath
-@ stub WIMFindFirstImageFile
-@ stub WIMFindNextImageFile
-@ stub WIMGetAttributes
-@ stub WIMGetImageCount
-@ stub WIMGetImageInformation
-@ stub WIMGetMessageCallbackCount
-@ stub WIMGetMountedImageHandle
-@ stub WIMGetMountedImageInfo
+@ stdcall WIMCreateFileEx(wstr long long long long ptr ptr)
+@ stdcall WIMCreateImageFile(ptr wstr long long long)
+@ stdcall WIMCreateWofCompressedFile(wstr wstr long)
+@ stdcall WIMDeleteImage(ptr long)
+@ stdcall WIMDeleteImageMounts(long)
+@ stdcall WIMEnumImageFiles(ptr ptr ptr ptr)
+@ stdcall WIMExportImage(ptr ptr long)
+@ stdcall WIMExtractImageDirectory(ptr wstr wstr long)
+@ stdcall WIMExtractImagePath(ptr wstr wstr long)
+@ stdcall WIMExtractImagePathByWimHandle(ptr long wstr wstr long)
+@ stdcall WIMExtractInstancePath(ptr wstr wstr long)
+@ stdcall WIMFindFirstImageFile(ptr wstr ptr)
+@ stdcall WIMFindFirstInstanceFile(ptr wstr ptr)
+@ stdcall WIMFindNextImageFile(ptr ptr)
+@ stdcall WIMFindNextInstanceFile(ptr ptr)
+@ stdcall WIMGetAttributes(ptr ptr long)
+@ stdcall WIMGetImageCount(ptr)
+@ stdcall WIMGetImageInformation(ptr ptr ptr)
+@ stdcall WIMGetInstanceCount(ptr)
+@ stdcall WIMGetInstanceInformation(ptr ptr ptr)
+@ stdcall WIMGetMessageCallbackCount(ptr)
+@ stdcall WIMGetMountedImageHandle(wstr long ptr ptr)
+@ stdcall WIMGetMountedImageInfo(long ptr ptr long ptr)
+@ stdcall WIMGetMountedImageInfoFromHandle(ptr long ptr long ptr)
 @ stub WIMGetMountedImageInfoFromFile
 @ stdcall WIMGetMountedImages(ptr ptr)
-@ stub WIMInitFileIOCallbacks
-@ stub WIMLoadImage
-@ stub WIMMountImage
-@ stub WIMMountImageHandle
-@ stub WIMReadImageFile
-@ stub WIMRegisterLogFile
+@ stdcall WIMGetWIMBootEntries(wstr ptr ptr)
+@ stdcall WIMGetWIMBootWIMPath(wstr ptr)
+@ stdcall WIMGetWimFileSize(ptr ptr)
+@ stdcall WIMInitFileIOCallbacks(ptr)
+@ stdcall WIMInitializeWofDriver(wstr long)
+@ stdcall WIMIsCurrentSystemWimboot()
+@ stdcall WIMIsReferenceWim(wstr wstr ptr ptr long)
+@ stdcall WIMLoadImage(ptr long)
+@ stdcall WIMLoadInstance(ptr long)
+@ stdcall WIMLoadOSInformation(ptr wstr ptr long)
+@ stdcall WIMMountImage(wstr wstr long wstr)
+@ stdcall WIMMountImageHandle(ptr wstr long)
+@ stdcall WIMProcessCustomImage(ptr wstr long)
+@ stdcall WIMReadFileEx(ptr ptr long ptr ptr)
+@ stdcall WIMReadImageFile(ptr ptr long ptr ptr)
+@ stdcall WIMReadInstanceFile(ptr ptr long ptr ptr)
+@ stdcall WIMRedirectFolderBeforeApply(ptr wstr wstr)
+@ stdcall WIMRegisterLogFile(wstr long)
 @ stdcall WIMRegisterMessageCallback(long ptr ptr)
-@ stub WIMRemountImage
-@ stub WIMSetBootImage
-@ stub WIMSetFileIOCallbackTemporaryPath
-@ stub WIMSetImageInformation
-@ stub WIMSetReferenceFile
+@ stdcall WIMRemountImage(wstr long)
+@ stdcall WIMSetBootImage(ptr long)
+@ stdcall WIMSetCachedSigningLevel(ptr wstr long long)
+@ stdcall WIMSetFileIOCallbackTemporaryPath(wstr)
+@ stdcall WIMSetImageInformation(ptr ptr long)
+@ stdcall WIMSetImageUserSpecifiedCreationTime(ptr ptr)
+@ stdcall WIMSetInstanceInformation(ptr ptr long)
+@ stdcall WIMSetReferenceFile(ptr wstr long)
 @ stub WIMSetTemporaryFile
-@ stub WIMSplitFile
+@ stdcall WIMSetTemporaryPath(ptr wstr)
+@ stdcall WIMSetWimGuid(ptr ptr)
+@ stdcall WIMSingleInstanceFile(ptr wstr wstr long)
+@ stdcall WIMSplitFile(ptr wstr ptr long)
 @ stub WIMUmountImage
 @ stub WIMUmountImageHandle
-@ stub WIMUnregisterLogFile
-@ stub WIMUnregisterMessageCallback
+@ stdcall WIMUnmountImage(wstr wstr long wstr)
+@ stdcall WIMUnmountImageHandle(ptr long)
+@ stdcall WIMUnregisterLogFile(wstr)
+@ stdcall WIMUnregisterMessageCallback(ptr ptr)
+@ stdcall WIMUpdateWIMBootEntry(wstr wstr long long)
+@ stdcall WIMWriteFileWithIntegrity(ptr ptr long ptr)

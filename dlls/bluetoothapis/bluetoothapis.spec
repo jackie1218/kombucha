@@ -1,96 +1,111 @@
-@ stub BluetoothAddressToString
+@ stdcall BluetoothAddressToString(ptr wstr long)
 @ stdcall BluetoothAuthenticateDeviceEx(ptr ptr ptr ptr long)
-@ stub BluetoothDisconnectDevice
+@ stdcall BluetoothCheckForUnsupportedGuid(ptr)
+@ stdcall BluetoothDisconnectDevice(ptr ptr)
+@ stdcall BluetoothEnableConnectableAndDiscoverable(ptr long long)
 @ stdcall BluetoothEnableDiscovery(ptr long)
 @ stdcall BluetoothEnableIncomingConnections(ptr long)
-@ stub BluetoothEnumerateInstalledServices
-@ stub BluetoothEnumerateInstalledServicesEx
-@ stub BluetoothEnumerateLocalServices
-@ stub BluetoothFindBrowseGroupClose
-@ stub BluetoothFindClassIdClose
+@ stdcall BluetoothEnumerateInstalledServices(ptr ptr ptr ptr)
+@ stdcall BluetoothEnumerateInstalledServicesEx(ptr ptr ptr ptr)
+@ stdcall BluetoothEnumerateLocalServices(ptr ptr ptr)
+@ stdcall BluetoothFindBrowseGroupClose(ptr)
+@ stdcall BluetoothFindClassIdClose(ptr)
 @ stdcall BluetoothFindDeviceClose(ptr)
-@ stub BluetoothFindFirstBrowseGroup
-@ stub BluetoothFindFirstClassId
+@ stdcall BluetoothFindFirstBrowseGroup(ptr ptr)
+@ stdcall BluetoothFindFirstClassId(ptr ptr)
 @ stdcall BluetoothFindFirstDevice(ptr ptr)
-@ stub BluetoothFindFirstProfileDescriptor
-@ stub BluetoothFindFirstProtocolDescriptorStack
-@ stub BluetoothFindFirstProtocolEntry
+@ stdcall BluetoothFindFirstProfileDescriptor(ptr ptr)
+@ stdcall BluetoothFindFirstProtocolDescriptorStack(ptr ptr)
+@ stdcall BluetoothFindFirstProtocolEntry(ptr ptr)
 @ stdcall BluetoothFindFirstRadio(ptr ptr)
-@ stub BluetoothFindFirstService
-@ stub BluetoothFindFirstServiceEx
-@ stub BluetoothFindNextBrowseGroup
-@ stub BluetoothFindNextClassId
+@ stdcall BluetoothFindFirstService(ptr ptr)
+@ stdcall BluetoothFindFirstServiceEx(ptr ptr ptr)
+@ stdcall BluetoothFindNextBrowseGroup(ptr ptr)
+@ stdcall BluetoothFindNextClassId(ptr ptr)
 @ stdcall BluetoothFindNextDevice(ptr ptr)
-@ stub BluetoothFindNextProfileDescriptor
-@ stub BluetoothFindNextProtocolDescriptorStack
-@ stub BluetoothFindNextProtocolEntry
+@ stdcall BluetoothFindNextProfileDescriptor(ptr ptr)
+@ stdcall BluetoothFindNextProtocolDescriptorStack(ptr ptr)
+@ stdcall BluetoothFindNextProtocolEntry(ptr ptr)
 @ stdcall BluetoothFindNextRadio(ptr ptr)
-@ stub BluetoothFindNextService
-@ stub BluetoothFindProfileDescriptorClose
-@ stub BluetoothFindProtocolDescriptorStackClose
-@ stub BluetoothFindProtocolEntryClose
+@ stdcall BluetoothFindNextService(ptr ptr)
+@ stdcall BluetoothFindProfileDescriptorClose(ptr)
+@ stdcall BluetoothFindProtocolDescriptorStackClose(ptr)
+@ stdcall BluetoothFindProtocolEntryClose(ptr)
 @ stdcall BluetoothFindRadioClose(ptr)
-@ stub BluetoothFindServiceClose
-@ stub BluetoothGATTAbortReliableWrite
-@ stub BluetoothGATTBeginReliableWrite
-@ stub BluetoothGATTEndReliableWrite
+@ stdcall BluetoothFindServiceClose(ptr)
+@ stdcall BluetoothGATTAbortReliableWrite(ptr int64 long)
+@ stdcall BluetoothGATTBeginReliableWrite(ptr ptr long)
+@ stdcall BluetoothGATTEndReliableWrite(ptr int64 long)
 @ stdcall BluetoothGATTGetCharacteristicValue(ptr ptr long ptr ptr long)
 @ stdcall BluetoothGATTGetCharacteristics(ptr ptr long ptr ptr long)
-@ stub BluetoothGATTGetDescriptorValue
-@ stub BluetoothGATTGetDescriptors
-@ stub BluetoothGATTGetIncludedServices
+@ stdcall BluetoothGATTGetDescriptorValue(ptr ptr long ptr ptr long)
+@ stdcall BluetoothGATTGetDescriptors(ptr ptr long ptr ptr long)
+@ stdcall BluetoothGATTGetIncludedServices(ptr ptr long ptr ptr long)
 @ stdcall BluetoothGATTGetServices(ptr long ptr ptr long)
-@ stub BluetoothGATTRegisterEvent
-@ stub BluetoothGATTSetCharacteristicValue
-@ stub BluetoothGATTSetDescriptorValue
-@ stub BluetoothGATTUnregisterEvent
+@ stdcall BluetoothGATTRegisterEvent(ptr long ptr ptr ptr ptr long)
+@ stdcall BluetoothGATTSetCharacteristicValue(ptr ptr ptr int64 long)
+@ stdcall BluetoothGATTSetDescriptorValue(ptr ptr ptr long)
+@ stdcall BluetoothGATTUnregisterEvent(ptr long)
 @ stdcall BluetoothGetDeviceInfo(ptr long)
-@ stub BluetoothGetLocalServiceInfo
+@ stdcall BluetoothGetLocalServiceInfo(ptr ptr long ptr)
 @ stdcall BluetoothGetRadioInfo(ptr ptr)
-@ stub BluetoothGetServicePnpInstance
+@ stdcall BluetoothGetServicePnpInstance(ptr ptr ptr long ptr ptr)
+@ stdcall BluetoothIsBluetoothServiceRunning()
 @ stdcall BluetoothIsConnectable(ptr)
+@ stdcall BluetoothIsConnectableByDefault()
 @ stdcall BluetoothIsDiscoverable(ptr)
-@ stub BluetoothIsVersionAvailable
-@ stub BluetoothRegisterForAuthentication
+@ stdcall BluetoothIsDiscoverableByDefault()
+@ stdcall BluetoothIsSwiftPairEnabledByDefault()
+@ stdcall BluetoothIsTopOfServiceGroup(ptr ptr int128)
+@ stdcall BluetoothIsVersionAvailable(long long)
+@ stdcall BluetoothMapStatusToError(long)
+@ stdcall BluetoothRegisterForAuthentication(ptr ptr ptr ptr)
 @ stdcall BluetoothRegisterForAuthenticationEx(ptr ptr ptr ptr)
+@ stdcall BluetoothRegisterForAuthenticationInternal(ptr ptr ptr ptr ptr)
 @ stdcall BluetoothRemoveDevice(ptr)
 @ stdcall BluetoothSdpEnumAttributes(ptr long ptr ptr)
 @ stdcall BluetoothSdpGetAttributeValue(ptr long long ptr)
 @ stdcall BluetoothSdpGetContainerElementData(ptr long ptr ptr)
 @ stdcall BluetoothSdpGetElementData(ptr long ptr)
-@ stub BluetoothSdpGetString
-@ stub BluetoothSendAuthenticationResponse
+@ stdcall BluetoothSdpGetInnerRecord(ptr long ptr)
+@ stdcall BluetoothSdpGetNextRecord(ptr long)
+@ stdcall BluetoothSdpGetString(ptr long ptr long ptr ptr)
+@ stdcall BluetoothSendAuthenticationResponse(ptr ptr wstr)
 @ stdcall BluetoothSendAuthenticationResponseEx(ptr ptr)
-@ stub BluetoothSetLocalServiceInfo
-@ stub BluetoothSetServiceState
-@ stub BluetoothSetServiceStateEx
+@ stdcall BluetoothSetLocalServiceInfo(ptr ptr long ptr)
+@ stdcall BluetoothSetServiceState(ptr ptr ptr long)
+@ stdcall BluetoothSetServiceStateEx(ptr ptr ptr long ptr)
+@ stdcall BluetoothSppEnableIncomingComPort(ptr long)
+@ stdcall BluetoothSppFindNextOpenComPort(ptr)
 @ stdcall BluetoothUnregisterAuthentication(long)
-@ stub BluetoothUpdateDeviceRecord
+@ stdcall BluetoothUpdateDeviceRecord(ptr)
 @ stub BthpCheckForUnsupportedGuid
-@ stub BthpCleanupBRDeviceNode
-@ stub BthpCleanupDeviceLocalServices
-@ stub BthpCleanupDeviceRemoteServices
-@ stub BthpCleanupLEDeviceNodes
-@ stub BthpEnableAllServices
+@ stdcall BthpCleanupBRDeviceNode(int64)
+@ stdcall BthpCleanupDeviceLocalServices(ptr)
+@ stdcall BthpCleanupDeviceRemoteServices(ptr)
+@ stdcall BthpCleanupLEDeviceNodes(int64 int64)
+@ stdcall BthpEnableA2DPIfPresent(ptr ptr)
+@ stdcall BthpEnableAllServices(ptr ptr)
 @ stub BthpEnableConnectableAndDiscoverable
-@ stub BthpEnableRadioSoftware
-@ stub BthpFindPnpInfo
-@ stub BthpGATTCloseSession
-@ stub BthpInnerRecord
+@ stdcall BthpEnableRadioSoftware(long)
+@ stdcall BthpFindPnpInfo(ptr ptr ptr ptr)
+@ stdcall BthpGATTCloseSession(ptr long)
+@ stdcall BthpInnerRecord(ptr ptr ptr)
 @ stub BthpIsBluetoothServiceRunning
 @ stub BthpIsConnectableByDefault
 @ stub BthpIsDiscoverable
 @ stub BthpIsDiscoverableByDefault
-@ stub BthpIsRadioSoftwareEnabled
+@ stdcall BthpIsRadioSoftwareEnabled(ptr)
 @ stub BthpIsTopOfServiceGroup
 @ stub BthpMapStatusToErr
-@ stub BthpNextRecord
-@ stub BthpRegisterForAuthentication
-@ stub BthpSetServiceState
-@ stub BthpSetServiceStateEx
+@ stdcall BthpNextRecord(ptr ptr)
+@ stdcall BthpRegisterForAuthentication(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall BthpSetServiceState(ptr ptr ptr ptr long ptr long long long)
+@ stdcall BthpSetServiceStateEx(ptr ptr ptr ptr long ptr long long long long)
+@ stdcall BthpShouldForceAuthentication(ptr)
 @ stub BthpTranspose16Bits
 @ stub BthpTranspose32Bits
-@ stub BthpTransposeAndExtendBytes
+@ stdcall BthpTransposeAndExtendBytes(ptr ptr ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stub FindNextOpenVCOMPort
 @ stub InstallIncomingComPort
