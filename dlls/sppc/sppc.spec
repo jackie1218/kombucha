@@ -1,67 +1,67 @@
-@ stub SLCallServer
-@ stub SLpAuthenticateGenuineTicketResponse
-@ stub SLpBeginGenuineTicketTransaction
-@ stub SLpClearActivationInProgress
-@ stub SLpDepositDownlevelGenuineTicket
-@ stub SLpDepositTokenActivationResponse
-@ stub SLpGenerateTokenActivationChallenge
-@ stub SLpGetGenuineBlob
-@ stub SLpGetGenuineLocal
-@ stub SLpGetLicenseAcquisitionInfo
-@ stub SLpGetMSPidInformation
-@ stub SLpGetMachineUGUID
-@ stub SLpGetTokenActivationGrantInfo
-@ stub SLpIAActivateProduct
-@ stub SLpIsCurrentInstalledProductKeyDefaultKey
-@ stub SLpProcessVMPipeMessage
-@ stub SLpSetActivationInProgress
-@ stub SLpTriggerServiceWorker
-@ stub SLpVLActivateProduct
+@ stdcall SLCallServer(ptr ptr long ptr ptr)
+@ stdcall SLpAuthenticateGenuineTicketResponse(ptr long ptr long ptr ptr ptr ptr)
+@ stdcall SLpBeginGenuineTicketTransaction(ptr ptr ptr ptr)
+@ stdcall SLpClearActivationInProgress(ptr ptr)
+@ stdcall SLpDepositDownlevelGenuineTicket(ptr ptr long ptr)
+@ stdcall SLpDepositTokenActivationResponse(ptr ptr wstr wstr wstr wstr)
+@ stdcall SLpGenerateTokenActivationChallenge(ptr ptr long ptr)
+@ stdcall SLpGetGenuineBlob(ptr long ptr ptr ptr)
+@ stdcall SLpGetGenuineLocal(ptr ptr ptr)
+@ stdcall SLpGetLicenseAcquisitionInfo(ptr ptr long ptr ptr ptr ptr)
+@ stdcall SLpGetMSPidInformation(ptr ptr long ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SLpGetMachineUGUID(ptr ptr)
+@ stdcall SLpGetTokenActivationGrantInfo(ptr ptr ptr ptr ptr ptr)
+@ stdcall SLpIAActivateProduct(ptr ptr)
+@ stdcall SLpIsCurrentInstalledProductKeyDefaultKey(ptr ptr)
+@ stdcall SLpProcessVMPipeMessage(ptr ptr long ptr ptr)
+@ stdcall SLpSetActivationInProgress(ptr ptr)
+@ stdcall SLpTriggerServiceWorker(ptr long ptr ptr)
+@ stdcall SLpVLActivateProduct(ptr ptr)
 @ stdcall SLClose(ptr)
-@ stub SLConsumeRight
-@ stub SLDepositMigrationBlob
-@ stub SLDepositOfflineConfirmationId
-@ stub SLDepositOfflineConfirmationIdEx
-@ stub SLDepositStoreToken
-@ stub SLFireEvent
-@ stub SLGatherMigrationBlob
-@ stub SLGatherMigrationBlobEx
-@ stub SLGenerateOfflineInstallationId
-@ stub SLGenerateOfflineInstallationIdEx
-@ stub SLGetActiveLicenseInfo
-@ stub SLGetApplicationInformation
-@ stub SLGetApplicationPolicy
-@ stub SLGetAuthenticationResult
-@ stub SLGetEncryptedPIDEx
-@ stub SLGetGenuineInformation
-@ stub SLGetInstalledProductKeyIds
-@ stub SLGetLicense
-@ stub SLGetLicenseFileId
-@ stub SLGetLicenseInformation
+@ stdcall SLConsumeRight(ptr ptr ptr wstr ptr)
+@ stdcall SLDepositMigrationBlob(ptr)
+@ stdcall SLDepositOfflineConfirmationId(ptr ptr wstr wstr)
+@ stdcall SLDepositOfflineConfirmationIdEx(ptr ptr long wstr wstr)
+@ stdcall SLDepositStoreToken(ptr long ptr)
+@ stdcall SLFireEvent(ptr wstr ptr)
+@ stdcall SLGatherMigrationBlob(long wstr ptr)
+@ stdcall SLGatherMigrationBlobEx(long wstr ptr)
+@ stdcall SLGenerateOfflineInstallationId(ptr ptr ptr)
+@ stdcall SLGenerateOfflineInstallationIdEx(ptr ptr ptr ptr)
+@ stdcall SLGetActiveLicenseInfo(ptr ptr ptr ptr)
+@ stdcall SLGetApplicationInformation(ptr ptr wstr ptr ptr ptr)
+@ stdcall SLGetApplicationPolicy(ptr wstr ptr ptr ptr)
+@ stdcall SLGetAuthenticationResult(ptr ptr ptr)
+@ stdcall SLGetEncryptedPIDEx(ptr ptr ptr ptr)
+@ stdcall SLGetGenuineInformation(ptr wstr ptr ptr ptr)
+@ stdcall SLGetInstalledProductKeyIds(ptr ptr ptr ptr)
+@ stdcall SLGetLicense(ptr ptr ptr ptr)
+@ stdcall SLGetLicenseFileId(ptr long ptr ptr)
+@ stdcall SLGetLicenseInformation(ptr ptr wstr ptr ptr ptr)
 @ stdcall SLGetLicensingStatusInformation(ptr ptr ptr wstr ptr ptr)
-@ stub SLGetPKeyId
-@ stub SLGetPKeyInformation
-@ stub SLGetPolicyInformation
-@ stub SLGetPolicyInformationDWORD
-@ stub SLGetProductSkuInformation
-@ stub SLGetSLIDList
-@ stub SLGetServiceInformation
-@ stub SLInstallLicense
-@ stub SLInstallProofOfPurchase
-@ stub SLInstallProofOfPurchaseEx
-@ stub SLIsGenuineLocalEx
-@ stub SLLoadApplicationPolicies
+@ stdcall SLGetPKeyId(ptr wstr wstr long ptr ptr)
+@ stdcall SLGetPKeyInformation(ptr ptr wstr ptr ptr ptr)
+@ stdcall SLGetPolicyInformation(ptr wstr ptr ptr ptr)
+@ stdcall SLGetPolicyInformationDWORD(ptr wstr ptr)
+@ stdcall SLGetProductSkuInformation(ptr ptr wstr ptr ptr ptr)
+@ stdcall SLGetSLIDList(ptr long ptr long ptr ptr)
+@ stdcall SLGetServiceInformation(ptr wstr ptr ptr ptr)
+@ stdcall SLInstallLicense(ptr long ptr ptr)
+@ stdcall SLInstallProofOfPurchase(ptr wstr wstr long ptr ptr)
+@ stdcall SLInstallProofOfPurchaseEx(ptr ptr ptr wstr wstr long ptr ptr)
+@ stdcall SLIsGenuineLocalEx(ptr ptr ptr)
+@ stdcall SLLoadApplicationPolicies(ptr ptr long ptr)
 @ stdcall SLOpen(ptr)
 @ stdcall SLPersistApplicationPolicies(ptr ptr long)
-@ stub SLPersistRTSPayloadOverride
-@ stub SLReArm
-@ stub SLRegisterEvent
-@ stub SLRegisterPlugin
-@ stub SLSetAuthenticationData
-@ stub SLSetCurrentProductKey
-@ stub SLSetGenuineInformation
-@ stub SLUninstallLicense
-@ stub SLUninstallProofOfPurchase
-@ stub SLUnloadApplicationPolicies
-@ stub SLUnregisterEvent
-@ stub SLUnregisterPlugin
+@ stdcall SLPersistRTSPayloadOverride(ptr ptr ptr long ptr)
+@ stdcall SLReArm(ptr ptr ptr long)
+@ stdcall SLRegisterEvent(ptr wstr ptr ptr)
+@ stdcall SLRegisterPlugin(ptr wstr ptr)
+@ stdcall SLSetAuthenticationData(ptr long ptr)
+@ stdcall SLSetCurrentProductKey(ptr ptr ptr)
+@ stdcall SLSetGenuineInformation(ptr wstr long long ptr)
+@ stdcall SLUninstallLicense(ptr ptr)
+@ stdcall SLUninstallProofOfPurchase(ptr ptr)
+@ stdcall SLUnloadApplicationPolicies(ptr long)
+@ stdcall SLUnregisterEvent(ptr wstr ptr ptr)
+@ stdcall SLUnregisterPlugin(ptr wstr)
