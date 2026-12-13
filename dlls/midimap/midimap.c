@@ -664,3 +664,19 @@ LRESULT CALLBACK MIDIMAP_DriverProc(DWORD_PTR dwDevID, HDRVR hDriv, UINT wMsg,
 	return DefDriverProc(dwDevID, hDriv, wMsg, dwParam1, dwParam2);
     }
 }
+
+/**************************************************************************
+ * 				modmCallback (MIDIMAP.@)
+ */
+void CALLBACK modmCallback(HMIDIOUT hmo, UINT wMsg, DWORD_PTR dwInstance,
+                           DWORD_PTR dwParam1, DWORD_PTR dwParam2)
+{
+    MIDIMAPDATA *mom = (MIDIMAPDATA *)dwInstance;
+
+    TRACE("(%p, %#x, %#Ix, %#Ix, %#Ix)\n", hmo, wMsg, dwInstance, dwParam1, dwParam2);
+
+    if (!mom || MIDIMAP_IsBadData(mom))
+        return;
+
+    MIDIMAP_NotifyClient(mom, wMsg, dwParam1, dwParam2);
+}

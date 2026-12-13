@@ -1,1 +1,4 @@
 MODULE    = sas.dll
+
+SOURCES = \
+	sas.c

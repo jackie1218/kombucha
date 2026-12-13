@@ -136,3 +136,45 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID* ppv)
 
     return IClassFactory_QueryInterface(cf, riid, ppv);
 }
+
+HRESULT WINAPI LanaCfgFromCommandArgs(void *args)
+{
+    FIXME("(%p) stub\n", args);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI NetCfgDiagFromCommandArgs(void *args)
+{
+    FIXME("(%p) stub\n", args);
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI NetCfgDiagRepairRegistryBindings(void *args)
+{
+    FIXME("(%p) stub\n", args);
+    return E_NOTIMPL;
+}
+
+DWORD WINAPI NetClassInstaller(UINT func, void *dev_info, void *dev_info_data)
+{
+    FIXME("(%#x, %p, %p) stub\n", func, dev_info, dev_info_data);
+    return 0xe000020e; /* ERROR_DI_DO_DEFAULT */
+}
+
+BOOL WINAPI NetPropPageProvider(void *prop_req, void *add_prop_sheet_page, LPARAM lparam)
+{
+    FIXME("(%p, %p, %#Ix) stub\n", prop_req, add_prop_sheet_page, lparam);
+    return FALSE;
+}
+
+HRESULT WINAPI OnMachineUILanguageInit(const WCHAR *lang, const WCHAR *fallback)
+{
+    FIXME("(%s, %s) stub\n", debugstr_w(lang), debugstr_w(fallback));
+    return S_OK;
+}
+
+HRESULT WINAPI OnMachineUILanguageSwitch(const WCHAR *old_lang, const WCHAR *new_lang, void *reserved)
+{
+    FIXME("(%s, %s, %p) stub\n", debugstr_w(old_lang), debugstr_w(new_lang), reserved);
+    return S_OK;
+}

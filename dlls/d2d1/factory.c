@@ -1694,6 +1694,45 @@ static void d2d_settings_init(void)
         RegCloseKey(default_key);
 }
 
+void WINAPI D2D1GetGradientMeshInteriorPointsFromCoonsPatch(
+        const D2D1_POINT_2F *p0, const D2D1_POINT_2F *p1, const D2D1_POINT_2F *p2, const D2D1_POINT_2F *p3,
+        const D2D1_POINT_2F *p4, const D2D1_POINT_2F *p5, const D2D1_POINT_2F *p6, const D2D1_POINT_2F *p7,
+        const D2D1_POINT_2F *p8, const D2D1_POINT_2F *p9, const D2D1_POINT_2F *p10, const D2D1_POINT_2F *p11,
+        D2D1_POINT_2F *tensor11, D2D1_POINT_2F *tensor12, D2D1_POINT_2F *tensor21, D2D1_POINT_2F *tensor22)
+{
+    if (!p0 || !p1 || !p2 || !p3 || !p4 || !p5 || !p6 || !p7 || !p8 || !p9 || !p10 || !p11)
+        return;
+
+    if (tensor11)
+    {
+        tensor11->x = (-4.0f * p0->x + 6.0f * (p11->x + p1->x) - 2.0f * (p9->x + p3->x)
+                + 3.0f * (p4->x + p8->x) - p6->x) / 9.0f;
+        tensor11->y = (-4.0f * p0->y + 6.0f * (p11->y + p1->y) - 2.0f * (p9->y + p3->y)
+                + 3.0f * (p4->y + p8->y) - p6->y) / 9.0f;
+    }
+    if (tensor12)
+    {
+        tensor12->x = (-4.0f * p3->x + 6.0f * (p2->x + p4->x) - 2.0f * (p0->x + p6->x)
+                + 3.0f * (p11->x + p7->x) - p9->x) / 9.0f;
+        tensor12->y = (-4.0f * p3->y + 6.0f * (p2->y + p4->y) - 2.0f * (p0->y + p6->y)
+                + 3.0f * (p11->y + p7->y) - p9->y) / 9.0f;
+    }
+    if (tensor21)
+    {
+        tensor21->x = (-4.0f * p9->x + 6.0f * (p8->x + p10->x) - 2.0f * (p6->x + p0->x)
+                + 3.0f * (p1->x + p5->x) - p3->x) / 9.0f;
+        tensor21->y = (-4.0f * p9->y + 6.0f * (p8->y + p10->y) - 2.0f * (p6->y + p0->y)
+                + 3.0f * (p1->y + p5->y) - p3->y) / 9.0f;
+    }
+    if (tensor22)
+    {
+        tensor22->x = (-4.0f * p6->x + 6.0f * (p5->x + p7->x) - 2.0f * (p3->x + p9->x)
+                + 3.0f * (p2->x + p10->x) - p0->x) / 9.0f;
+        tensor22->y = (-4.0f * p6->y + 6.0f * (p5->y + p7->y) - 2.0f * (p3->y + p9->y)
+                + 3.0f * (p2->y + p10->y) - p0->y) / 9.0f;
+    }
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
 {
     if (reason == DLL_PROCESS_ATTACH)

@@ -1,7 +1,7 @@
 @ stub _AbortMerges@16
 @ stub BeginCacheTransaction
-@ stub BindIFilterFromStorage
-@ stub BindIFilterFromStream
+@ stdcall BindIFilterFromStorage(ptr ptr ptr)
+@ stdcall BindIFilterFromStream(ptr ptr ptr)
 @ stub CIBuildQueryNode
 @ stub CIBuildQueryTree
 @ stub CICreateCommand
@@ -32,9 +32,10 @@
 @ stub InitializeCIPerformanceData
 @ stub InitializeFILTERPerformanceData
 @ stub _LoadBHIFilter@16
-@ stub LoadBinaryFilter
+@ stdcall LoadBinaryFilter(wstr ptr)
 @ stdcall LoadIFilter(wstr ptr ptr)
-@ stub LoadTextFilter
+@ stdcall LoadIFilterEx(wstr long ptr ptr)
+@ stdcall LoadTextFilter(wstr ptr)
 @ stub LocateCatalogs
 @ stdcall LocateCatalogsA(str long ptr ptr ptr ptr)
 @ stdcall LocateCatalogsW(wstr long ptr ptr ptr ptr)

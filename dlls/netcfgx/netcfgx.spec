@@ -3,12 +3,14 @@
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
 @ stub HrDiAddComponentToINetCfg
-@ stub LanaCfgFromCommandArgs
+@ stdcall LanaCfgFromCommandArgs(ptr)
 @ stub ModemClassCoInstaller
-@ stub NetCfgDiagFromCommandArgs
-@ stub NetCfgDiagRepairRegistryBindings
-@ stub NetClassInstaller
-@ stub NetPropPageProvider
+@ stdcall NetCfgDiagFromCommandArgs(ptr)
+@ stdcall NetCfgDiagRepairRegistryBindings(ptr)
+@ stdcall NetClassInstaller(long ptr ptr)
+@ stdcall NetPropPageProvider(ptr ptr ptr)
+@ stdcall OnMachineUILanguageInit(wstr wstr)
+@ stdcall OnMachineUILanguageSwitch(wstr wstr ptr)
 @ stub RasAddBindings
 @ stub RasCountBindings
 @ stub RasRemoveBindings

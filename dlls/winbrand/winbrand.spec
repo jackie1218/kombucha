@@ -1,15 +1,16 @@
 @ stdcall BrandingFormatString(wstr)
-@ stub BrandingFormatStringForEdition
-@ stub BrandingLoadBitmap
-@ stub BrandingLoadCursor
-@ stub BrandingLoadIcon
-@ stub BrandingLoadImage
-@ stub BrandingLoadNeutralStringForEdition
-@ stub BrandingLoadString
-@ stub BrandingLoadStringForEdition
-@ stub GetEULAFile
-@ stub GetEULAFileEx
-@ stub GetEULAInCurrentUILanguage
-@ stub GetHinstanceByNamespace
-@ stub GetInstalledEULAPath
-@ stub InstallEULA
+@ stdcall BrandingFormatStringForEdition(wstr wstr ptr)
+@ stdcall BrandingLoadBitmap(wstr long)
+@ stdcall BrandingLoadCursor(wstr long)
+@ stdcall BrandingLoadIcon(wstr long)
+@ stdcall BrandingLoadImage(wstr long long long long long)
+@ stdcall BrandingLoadNeutralStringForEdition(wstr long wstr ptr long)
+@ stdcall BrandingLoadString(wstr long ptr long)
+@ stdcall BrandingLoadStringForEdition(wstr long wstr ptr long)
+@ stdcall EulaFreeBuffer(ptr)
+@ stdcall GetEULAFile(wstr wstr wstr ptr ptr)
+@ stdcall GetEULAFileEx(wstr wstr wstr long ptr ptr)
+@ stdcall GetEULAInCurrentUILanguage(ptr)
+@ stdcall GetHinstanceByNameSpace(wstr)
+@ stdcall GetInstalledEULAPath(ptr)
+@ stdcall InstallEULA(wstr wstr wstr long)

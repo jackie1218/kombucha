@@ -27,6 +27,8 @@
 #include "mfapi.h"
 #include "mfidl.h"
 #include "rpcproxy.h"
+#include "activation.h"
+#include "winstring.h"
 
 #include "wine/debug.h"
 
@@ -38,6 +40,22 @@ DEFINE_MEDIATYPE_GUID(MFVideoFormat_ABGR32, D3DFMT_A8B8G8R8);
 DEFINE_MEDIATYPE_GUID(MFVideoFormat_P208,MAKEFOURCC('P','2','0','8'));
 
 extern IClassFactory video_processor_factory;
+
+/***********************************************************************
+ *              DllGetActivationFactory (msvproc.@)
+ */
+HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **factory)
+{
+    TRACE("classid %s, factory %p.\n", debugstr_hstring(classid), factory);
+
+    if (!factory)
+        return E_INVALIDARG;
+    *factory = NULL;
+    if (!classid)
+        return E_INVALIDARG;
+
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
 
 /***********************************************************************
  *              DllGetClassObject (msvproc.@)

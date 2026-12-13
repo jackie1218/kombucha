@@ -1,26 +1,26 @@
 @ stdcall CPAcquireContext(ptr str long ptr)
 @ stdcall CPCreateHash(ptr long ptr long ptr)
-@ stub CPDecrypt
+@ stdcall CPDecrypt(ptr ptr ptr long long ptr ptr)
 @ stdcall CPDeriveKey(ptr long ptr long ptr)
 @ stdcall CPDestroyHash(ptr ptr)
 @ stdcall CPDestroyKey(ptr ptr)
 @ stdcall CPDuplicateHash(ptr ptr ptr long ptr)
 @ stdcall CPDuplicateKey(ptr ptr ptr long ptr)
-@ stub CPEncrypt
+@ stdcall CPEncrypt(ptr ptr ptr long long ptr ptr long)
 @ stdcall CPExportKey(ptr ptr ptr long long ptr ptr)
 @ stdcall CPGenKey(ptr long long ptr)
 @ stdcall CPGenRandom(ptr long ptr)
 @ stdcall CPGetHashParam(ptr ptr long ptr ptr long)
-@ stub CPGetKeyParam
+@ stdcall CPGetKeyParam(ptr ptr long ptr ptr long)
 @ stdcall CPGetProvParam(ptr long ptr ptr long)
 @ stdcall CPGetUserKey(ptr long ptr)
 @ stdcall CPHashData(ptr ptr ptr long long)
-@ stub CPHashSessionKey
+@ stdcall CPHashSessionKey(ptr ptr ptr long)
 @ stdcall CPImportKey(ptr ptr long ptr long ptr)
 @ stdcall CPReleaseContext(ptr long)
 @ stdcall CPSetHashParam(ptr ptr long ptr long)
 @ stdcall CPSetKeyParam(ptr ptr long ptr long)
-@ stub CPSetProvParam
+@ stdcall CPSetProvParam(ptr long ptr long)
 @ stdcall CPSignHash(ptr ptr long wstr long ptr ptr)
 @ stdcall CPVerifySignature(ptr ptr ptr long ptr wstr long)
 @ stdcall -private DllRegisterServer()

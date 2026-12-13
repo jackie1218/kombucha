@@ -8,6 +8,7 @@ VER_PRODUCTVERSION      = 10,0,14393,0
 SOURCES = \
 	channel.c \
 	error.c \
+	extra.c \
 	heap.c \
 	listener.c \
 	msg.c \

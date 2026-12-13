@@ -371,3 +371,50 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
     IUnknown_AddRef(*factory);
     return S_OK;
 }
+
+HRESULT WINAPI Create_SpatialAudioConfigureDevice(const WCHAR *device_id, REFIID riid, void **out)
+{
+    FIXME("device_id %s, riid %s, out %p stub!\n", debugstr_w(device_id), debugstr_guid(riid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI Create_SpatialAudioDevicePropertyReader(const WCHAR *device_id, REFIID riid, void **out)
+{
+    FIXME("device_id %s, riid %s, out %p stub!\n", debugstr_w(device_id), debugstr_guid(riid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI Create_SpatialAudioDeviceStateReader(const WCHAR *device_id, REFIID riid, void **out)
+{
+    FIXME("device_id %s, riid %s, out %p stub!\n", debugstr_w(device_id), debugstr_guid(riid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI Create_SpatialAudioEncoderProperties(const WCHAR *device_id, REFIID riid, void **out)
+{
+    FIXME("device_id %s, riid %s, out %p stub!\n", debugstr_w(device_id), debugstr_guid(riid), out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI Create_SpatialAudioPositionCalc(void **out)
+{
+    FIXME("out %p stub!\n", out);
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetSpatialSettingsMonitoringPKey(void *pkey)
+{
+    FIXME("pkey %p stub!\n", pkey);
+    if (!pkey) return E_POINTER;
+    return E_NOTIMPL;
+}

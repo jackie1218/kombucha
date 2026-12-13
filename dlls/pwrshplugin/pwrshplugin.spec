@@ -1,12 +1,12 @@
-@ stub GetCLRVersionForPSVersion
-@ stub PerformWSManPluginReportCompletion
-@ stub WSManPluginCommand
-@ stub WSManPluginConnect
-@ stub WSManPluginReceive
-@ stub WSManPluginReleaseCommandContext
-@ stub WSManPluginReleaseShellContext
-@ stub WSManPluginSend
-@ stub WSManPluginShell
-@ stub WSManPluginShutdown
-@ stub WSManPluginSignal
-@ stub WSManPluginStartup
+@ stdcall GetCLRVersionForPSVersion(wstr ptr ptr ptr ptr)
+@ stdcall PerformWSManPluginReportCompletion()
+@ stdcall WSManPluginCommand(ptr ptr long ptr wstr)
+@ stdcall WSManPluginConnect(ptr ptr long ptr ptr)
+@ stdcall WSManPluginReceive(ptr ptr long ptr ptr)
+@ stdcall WSManPluginReleaseCommandContext(ptr ptr)
+@ stdcall WSManPluginReleaseShellContext(ptr)
+@ stdcall WSManPluginSend(ptr ptr long ptr ptr wstr)
+@ stdcall WSManPluginShell(ptr ptr long ptr ptr)
+@ stdcall WSManPluginShutdown(ptr long long)
+@ stdcall WSManPluginSignal(ptr ptr long ptr ptr)
+@ stdcall WSManPluginStartup(long wstr wstr ptr)

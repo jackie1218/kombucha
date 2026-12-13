@@ -86,3 +86,14 @@ void WINAPI CalaisMain(DWORD argc, WCHAR **argv)
     SetServiceStatus(service_handle, &status);
     TRACE("Service stopped.\n");
 }
+
+DWORD WINAPI InitSmartCardService(void)
+{
+    TRACE("()\n");
+    return ERROR_SUCCESS;
+}
+
+void WINAPI SvchostPushServiceGlobals(void *globals)
+{
+    TRACE("(%p)\n", globals);
+}

@@ -505,3 +505,68 @@ BOOL WINAPI EnableFeatureLevelUpgrade(void)
     TRACE(".\n");
     return TRUE;
 }
+
+HRESULT WINAPI D3D11CoreCreateLayeredDevice(const void *unknown0, DWORD unknown1, const void *unknown2,
+        REFIID riid, void **device)
+{
+    FIXME("unknown0 %p, unknown1 %#lx, unknown2 %p, riid %s, device %p stub!\n",
+            unknown0, unknown1, unknown2, debugstr_guid(riid), device);
+    if (!device)
+        return E_INVALIDARG;
+    *device = NULL;
+    return E_NOTIMPL;
+}
+
+SIZE_T WINAPI D3D11CoreGetLayeredDeviceSize(const void *unknown0, DWORD unknown1)
+{
+    FIXME("unknown0 %p, unknown1 %#lx stub!\n", unknown0, unknown1);
+    return 0;
+}
+
+HRESULT WINAPI D3D11CreateDeviceForD3D12(IUnknown *d3d12_device, UINT flags,
+        const D3D_FEATURE_LEVEL *feature_levels, UINT feature_level_count, UINT num_queues,
+        UINT node_mask, ID3D11Device **device, ID3D11DeviceContext **immediate_context,
+        D3D_FEATURE_LEVEL *chosen_feature_level)
+{
+    FIXME("d3d12_device %p, flags %#x, feature_levels %p, feature_level_count %u, num_queues %u, "
+            "node_mask %#x, device %p, immediate_context %p, chosen_feature_level %p stub!\n",
+            d3d12_device, flags, feature_levels, feature_level_count, num_queues,
+            node_mask, device, immediate_context, chosen_feature_level);
+    if (device) *device = NULL;
+    if (immediate_context) *immediate_context = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateDirect3D11DeviceFromDXGIDevice(IDXGIDevice *dxgi_device, IUnknown **graphics_device)
+{
+    FIXME("dxgi_device %p, graphics_device %p stub!\n", dxgi_device, graphics_device);
+    if (!dxgi_device || !graphics_device)
+        return E_INVALIDARG;
+    *graphics_device = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI CreateDirect3D11SurfaceFromDXGISurface(IDXGISurface *dxgi_surface, IUnknown **graphics_surface)
+{
+    FIXME("dxgi_surface %p, graphics_surface %p stub!\n", dxgi_surface, graphics_surface);
+    if (!dxgi_surface || !graphics_surface)
+        return E_INVALIDARG;
+    *graphics_surface = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI OpenAdapter10(void *open_data)
+{
+    FIXME("open_data %p stub!\n", open_data);
+    if (!open_data)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI OpenAdapter10_2(void *open_data)
+{
+    FIXME("open_data %p stub!\n", open_data);
+    if (!open_data)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}

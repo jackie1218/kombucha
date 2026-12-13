@@ -179,3 +179,13 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
     *ppv = &(factory->IClassFactory_iface);
     return S_OK;
 }
+
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
+{
+    TRACE("(%p, %lu, %p)\n", inst, reason, reserved);
+
+    if (reason == DLL_PROCESS_ATTACH)
+        DisableThreadLibraryCalls(inst);
+
+    return TRUE;
+}

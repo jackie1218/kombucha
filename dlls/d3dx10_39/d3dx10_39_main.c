@@ -29,6 +29,10 @@
 #include "objbase.h"
 
 #include "d3d10.h"
+#include "d3dcompiler.h"
+#include "wine/debug.h"
+
+WINE_DEFAULT_DEBUG_CHANNEL(d3dx);
 
 /***********************************************************************
  * D3DX10CheckVersion
@@ -41,4 +45,40 @@ BOOL WINAPI D3DX10CheckVersion(UINT d3dsdkvers, UINT d3dxsdkvers)
         return TRUE;
 
     return FALSE;
+}
+
+HRESULT WINAPI D3DX10CreateReduction(ID3D10Device *device, UINT type, void **reduction)
+{
+    FIXME("device %p, type %#x, reduction %p stub!\n", device, type, reduction);
+    if (!reduction)
+        return E_INVALIDARG;
+    *reduction = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DX10DisassembleEffect(void *effect, BOOL enable_color_code, ID3D10Blob **disassembly)
+{
+    FIXME("effect %p, enable_color_code %d, disassembly %p stub!\n", effect, enable_color_code, disassembly);
+    if (!disassembly)
+        return E_INVALIDARG;
+    *disassembly = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI D3DX10DisassembleShader(const void *data, SIZE_T size, BOOL enable_color_code,
+        const char *comments, ID3D10Blob **disassembly)
+{
+    TRACE("data %p, size %Iu, enable_color_code %d, comments %s, disassembly %p.\n",
+            data, size, enable_color_code, debugstr_a(comments), disassembly);
+
+    return D3DDisassemble(data, size, enable_color_code ? D3D_DISASM_ENABLE_COLOR_CODE : 0, comments, disassembly);
+}
+
+HRESULT WINAPI D3DX10ReflectShader(const void *data, SIZE_T size, ID3D10ShaderReflection **reflector)
+{
+    FIXME("data %p, size %Iu, reflector %p stub!\n", data, size, reflector);
+    if (!data || !reflector)
+        return E_INVALIDARG;
+    *reflector = NULL;
+    return E_NOTIMPL;
 }

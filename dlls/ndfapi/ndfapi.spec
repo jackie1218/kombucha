@@ -1,28 +1,28 @@
 @ stdcall -private DllCanUnloadNow()
-@ stub -private DllGetClassObject(ptr ptr ptr)
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub NdfRunDllDiagnoseIncident
-@ stub NdfRunDllDiagnoseNetConnectionIncident
-@ stub NdfRunDllDiagnoseWithAnswerFile
-@ stub NdfRunDllDuplicateIPDefendingSystem
-@ stub NdfRunDllDuplicateIPOffendingSystem
-@ stub NdfRunDllHelpTopic
-@ stub NdfCancelIncident
+@ stdcall NdfRunDllDiagnoseIncident(long ptr str long)
+@ stdcall NdfRunDllDiagnoseNetConnectionIncident(long ptr str long)
+@ stdcall NdfRunDllDiagnoseWithAnswerFile(long ptr str long)
+@ stdcall NdfRunDllDuplicateIPDefendingSystem(long ptr str long)
+@ stdcall NdfRunDllDuplicateIPOffendingSystem(long ptr str long)
+@ stdcall NdfRunDllHelpTopic(long ptr str long)
+@ stdcall NdfCancelIncident(ptr)
 @ stdcall NdfCloseIncident(ptr)
 @ stdcall NdfCreateConnectivityIncident(ptr)
-@ stub NdfCreateDNSIncident
-@ stub NdfCreateGroupingIncident
-@ stub NdfCreateInboundIncident
-@ stub NdfCreateIncident
-@ stub NdfCreateNetConnectionIncident
-@ stub NdfCreatePnrpIncident
-@ stub NdfCreateSharingIncident
+@ stdcall NdfCreateDNSIncident(wstr long ptr)
+@ stdcall NdfCreateGroupingIncident(wstr wstr wstr wstr ptr wstr ptr)
+@ stdcall NdfCreateInboundIncident(wstr wstr wstr ptr long long ptr)
+@ stdcall NdfCreateIncident(wstr long ptr ptr)
+@ stdcall NdfCreateNetConnectionIncident(ptr long long long long)
+@ stdcall NdfCreatePnrpIncident(wstr wstr long wstr ptr)
+@ stdcall NdfCreateSharingIncident(wstr ptr)
 @ stdcall NdfCreateWebIncident(str ptr)
-@ stub NdfCreateWebIncidentEx
+@ stdcall NdfCreateWebIncidentEx(wstr long wstr ptr)
 @ stdcall NdfCreateWinSockIncident(ptr str long str ptr ptr)
 @ stdcall NdfDiagnoseIncident(ptr ptr ptr long long)
 @ stdcall NdfExecuteDiagnosis(ptr ptr)
-@ stub NdfGetTraceFile
-@ stub NdfRepairIncident
-@ stub NdfRepairIncidentEx
+@ stdcall NdfGetTraceFile(ptr ptr)
+@ stdcall NdfRepairIncident(ptr ptr long)
+@ stdcall NdfRepairIncidentEx(ptr ptr long long)

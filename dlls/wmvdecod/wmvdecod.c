@@ -37,6 +37,36 @@ DEFINE_GUID(DMOVideoFormat_RGB555,D3DFMT_X1R5G5B5,0x524f,0x11ce,0x9f,0x53,0x00,0
 DEFINE_GUID(DMOVideoFormat_RGB8,D3DFMT_P8,0x524f,0x11ce,0x9f,0x53,0x00,0x20,0xaf,0x0b,0xa7,0x70);
 
 /***********************************************************************
+ *              GetVC1DecoderFunctionTable (wmvdecod.@)
+ */
+HRESULT WINAPI GetVC1DecoderFunctionTable(void *table)
+{
+    FIXME("table %p stub.\n", table);
+    if (!table)
+        return E_POINTER;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *              CreateInstance (wmvdecod.@)
+ */
+HRESULT WINAPI CreateInstance(REFCLSID clsid, IUnknown *outer, REFIID riid, void **out)
+{
+    TRACE("clsid %s, outer %p, riid %s, out %p.\n", debugstr_guid(clsid), outer, debugstr_guid(riid), out);
+
+    if (!out)
+        return E_POINTER;
+    *out = NULL;
+    if (!clsid || !riid)
+        return E_INVALIDARG;
+    if (IsEqualGUID(clsid, &CLSID_WMVDecoderMFT))
+        return IClassFactory_CreateInstance(&wmv_decoder_factory, outer, riid, out);
+
+    FIXME("Unknown clsid %s.\n", debugstr_guid(clsid));
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+/***********************************************************************
  *              DllGetClassObject (wmvdecod.@)
  */
 HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **out)

@@ -13,6 +13,7 @@ SOURCES = \
 	d3dx10_43_main.c \
 	d3dx10_compiler.c \
 	d3dx_helpers.c \
+	extra.c \
 	font.c \
 	math.c \
 	mesh.c \

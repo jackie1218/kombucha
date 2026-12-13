@@ -49,3 +49,82 @@ BOOL WINAPI QOSCloseHandle(HANDLE handle)
     FIXME("%p stub!\n", handle);
     return FALSE;
 }
+
+BOOL WINAPI QOSCancel(HANDLE handle, LPOVERLAPPED overlapped)
+{
+    FIXME("%p, %p stub!\n", handle, overlapped);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSEnumerateFlows(HANDLE handle, PULONG size, PVOID buffer)
+{
+    FIXME("%p, %p, %p stub!\n", handle, size, buffer);
+    if (!handle || !size)
+        SetLastError(ERROR_INVALID_PARAMETER);
+    else
+        SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSNotifyFlow(HANDLE handle, QOS_FLOWID flow_id, QOS_NOTIFY_FLOW operation,
+                          PULONG size, PVOID buffer, DWORD flags, LPOVERLAPPED overlapped)
+{
+    FIXME("%p, %#lx, %d, %p, %p, %#lx, %p stub!\n", handle, flow_id, operation, size, buffer, flags, overlapped);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSQueryFlow(HANDLE handle, QOS_FLOWID flow_id, QOS_QUERY_FLOW operation,
+                         PULONG size, PVOID buffer, DWORD flags, LPOVERLAPPED overlapped)
+{
+    FIXME("%p, %#lx, %d, %p, %p, %#lx, %p stub!\n", handle, flow_id, operation, size, buffer, flags, overlapped);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSRemoveSocketFromFlow(HANDLE handle, SOCKET socket, QOS_FLOWID flow_id, DWORD flags)
+{
+    FIXME("%p, %Ix, %#lx, %#lx stub!\n", handle, socket, flow_id, flags);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSSetFlow(HANDLE handle, QOS_FLOWID flow_id, QOS_SET_FLOW operation,
+                       ULONG size, PVOID buffer, DWORD flags, LPOVERLAPPED overlapped)
+{
+    FIXME("%p, %#lx, %d, %lu, %p, %#lx, %p stub!\n", handle, flow_id, operation, size, buffer, flags, overlapped);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSStartTrackingClient(HANDLE handle, PSOCKADDR dest_addr, DWORD flags)
+{
+    FIXME("%p, %p, %#lx stub!\n", handle, dest_addr, flags);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+BOOL WINAPI QOSStopTrackingClient(HANDLE handle, PSOCKADDR dest_addr, DWORD flags)
+{
+    FIXME("%p, %p, %#lx stub!\n", handle, dest_addr, flags);
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}
+
+DWORD WINAPI QDLHPathDiagnostics(void *a1, DWORD a2, void *a3, void *a4, void *a5)
+{
+    FIXME("%p, %#lx, %p, %p, %p stub!\n", a1, a2, a3, a4, a5);
+    return ERROR_NOT_SUPPORTED;
+}
+
+DWORD WINAPI QDLHStartDiagnosingPath(void *a1, void *a2, void *a3)
+{
+    FIXME("%p, %p, %p stub!\n", a1, a2, a3);
+    return ERROR_NOT_SUPPORTED;
+}
+
+void WINAPI ServiceMain(DWORD argc, WCHAR **argv)
+{
+    FIXME("%lu, %p stub!\n", argc, argv);
+}

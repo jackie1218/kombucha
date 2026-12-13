@@ -383,3 +383,47 @@ HRESULT WINAPI DllInstall(BOOL bInstall, LPCWSTR cmdline)
     FIXME("(%s, %s): stub\n", bInstall ? "TRUE" : "FALSE", debugstr_w(cmdline));
     return S_OK;
 }
+
+HRESULT WINAPI CheckForVersionConflict(void)
+{
+    FIXME("(): stub\n");
+    return S_OK;
+}
+
+HRESULT WINAPI CheckTrust(const char *filename, HWND hwnd, BOOL show_bad_ui)
+{
+    FIXME("(%s, %p, %d): stub\n", debugstr_a(filename), hwnd, show_bad_ui);
+    return S_OK;
+}
+
+HRESULT WINAPI DownloadFile(const char *url, const char *filename, HWND hwnd, BOOL allow_ui, DWORD flags)
+{
+    FIXME("(%s, %s, %p, %d, %#lx): stub\n", debugstr_a(url), debugstr_a(filename), hwnd, allow_ui, flags);
+    if (!url || !filename)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetICifFileFromFile(void **out, const char *path)
+{
+    FIXME("(%p, %s): stub\n", out, debugstr_a(path));
+    if (!out)
+        return E_INVALIDARG;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI GetICifRWFileFromFile(void **out, const char *path)
+{
+    FIXME("(%p, %s): stub\n", out, debugstr_a(path));
+    if (!out)
+        return E_INVALIDARG;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI PurgeDownloadDirectory(const char *dir)
+{
+    FIXME("(%s): stub\n", debugstr_a(dir));
+    return S_OK;
+}

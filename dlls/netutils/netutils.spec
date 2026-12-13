@@ -2,21 +2,21 @@
 @ stdcall NetApiBufferFree(ptr)
 @ stdcall NetApiBufferReallocate(ptr long ptr)
 @ stdcall NetApiBufferSize(ptr ptr)
-@ stub NetRemoteComputerSupports
+@ stdcall NetRemoteComputerSupports(wstr long ptr)
 @ stdcall NetapipBufferAllocate(long ptr) NetApiBufferAllocate
-@ stub NetpIsComputerNameValid
-@ stub NetpIsDomainNameValid
-@ stub NetpIsGroupNameValid
-@ stub NetpIsRemote
-@ stub NetpIsRemoteNameValid
-@ stub NetpIsShareNameValid
-@ stub NetpIsUncComputerNameValid
-@ stub NetpIsUserNameValid
-@ stub NetpwListCanonicalize
-@ stub NetpwListTraverse
-@ stub NetpwNameCanonicalize
-@ stub NetpwNameCompare
-@ stub NetpwNameValidate
-@ stub NetpwPathCanonicalize
-@ stub NetpwPathCompare
-@ stub NetpwPathType
+@ stdcall NetpIsComputerNameValid(wstr)
+@ stdcall NetpIsDomainNameValid(wstr)
+@ stdcall NetpIsGroupNameValid(wstr)
+@ stdcall NetpIsRemote(wstr ptr ptr long long)
+@ stdcall NetpIsRemoteNameValid(wstr)
+@ stdcall NetpIsShareNameValid(wstr)
+@ stdcall NetpIsUncComputerNameValid(wstr)
+@ stdcall NetpIsUserNameValid(wstr)
+@ stdcall NetpwListCanonicalize(wstr wstr ptr long ptr ptr ptr long)
+@ stdcall NetpwListTraverse(wstr ptr long)
+@ stdcall NetpwNameCanonicalize(wstr ptr long long long)
+@ stdcall NetpwNameCompare(wstr wstr long long)
+@ stdcall NetpwNameValidate(wstr long long)
+@ stdcall NetpwPathCanonicalize(wstr ptr long wstr ptr long)
+@ stdcall NetpwPathCompare(wstr wstr long long)
+@ stdcall NetpwPathType(wstr ptr long)

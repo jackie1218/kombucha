@@ -1440,6 +1440,27 @@ BOOL WINAPI SnmpExtensionQuery(BYTE bPduType, SnmpVarBindList *pVarBindList,
 }
 
 /*****************************************************************************
+ * SnmpExtensionInitEx [INETMIB1.@]
+ */
+BOOL WINAPI SnmpExtensionInitEx(AsnObjectIdentifier *pNextSupportedRegion)
+{
+    TRACE("(%p)\n", pNextSupportedRegion);
+    return FALSE;
+}
+
+/*****************************************************************************
+ * SnmpExtensionTrap [INETMIB1.@]
+ */
+BOOL WINAPI SnmpExtensionTrap(AsnObjectIdentifier *pEnterpriseOid,
+    AsnInteger32 *pGenericTrapId, AsnInteger32 *pSpecificTrapId,
+    AsnTimeticks *pTimeStamp, SnmpVarBindList *pVarBindList)
+{
+    TRACE("(%p, %p, %p, %p, %p)\n", pEnterpriseOid, pGenericTrapId,
+        pSpecificTrapId, pTimeStamp, pVarBindList);
+    return FALSE;
+}
+
+/*****************************************************************************
  * DllMain [INETMIB1.@]
  */
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)

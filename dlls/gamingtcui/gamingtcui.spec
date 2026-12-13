@@ -1,26 +1,29 @@
-@ stub CheckGamingPrivilegeSilently
-@ stub CheckGamingPrivilegeSilentlyForUser
-@ stub CheckGamingPrivilegeWithUI
-@ stub CheckGamingPrivilegeWithUIForUser
+@ stdcall CheckGamingPrivilegeSilently(long ptr ptr ptr)
+@ stdcall CheckGamingPrivilegeSilentlyForUser(ptr long ptr ptr ptr)
+@ stdcall CheckGamingPrivilegeWithUI(long ptr ptr ptr ptr ptr)
+@ stdcall CheckGamingPrivilegeWithUIForUser(ptr long ptr ptr ptr ptr ptr)
+@ stdcall -private DllCanUnloadNow()
+@ stdcall -private DllGetActivationFactory(ptr ptr)
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall ProcessPendingGameUI(long)
-@ stub ShowChangeFriendRelationshipUI
-@ stub ShowChangeFriendRelationshipUIForUser
-@ stub ShowCustomizeUserProfileUI
-@ stub ShowCustomizeUserProfileUIForUser
-@ stub ShowFindFriendsUI
-@ stub ShowFindFriendsUIForUser
-@ stub ShowGameInfoUI
-@ stub ShowGameInfoUIForUser
-@ stub ShowGameInviteUI
-@ stub ShowGameInviteUIForUser
-@ stub ShowGameInviteUIWithContext
-@ stub ShowGameInviteUIWithContextForUser
+@ stdcall ShowChangeFriendRelationshipUI(ptr ptr ptr)
+@ stdcall ShowChangeFriendRelationshipUIForUser(ptr ptr ptr ptr)
+@ stdcall ShowCustomizeUserProfileUI(ptr ptr)
+@ stdcall ShowCustomizeUserProfileUIForUser(ptr ptr ptr)
+@ stdcall ShowFindFriendsUI(ptr ptr)
+@ stdcall ShowFindFriendsUIForUser(ptr ptr ptr)
+@ stdcall ShowGameInfoUI(ptr ptr ptr)
+@ stdcall ShowGameInfoUIForUser(ptr ptr ptr ptr)
+@ stdcall ShowGameInviteUI(ptr ptr ptr ptr ptr ptr)
+@ stdcall ShowGameInviteUIForUser(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ShowGameInviteUIWithContext(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ShowGameInviteUIWithContextForUser(ptr ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall ShowPlayerPickerUI(ptr ptr long ptr long long long ptr ptr)
-@ stub ShowPlayerPickerUIForUser
+@ stdcall ShowPlayerPickerUIForUser(ptr ptr ptr long ptr long long long ptr ptr)
 @ stdcall ShowProfileCardUI(ptr ptr ptr)
-@ stub ShowProfileCardUIForUser
-@ stub ShowTitleAchievementsUI
-@ stub ShowTitleAchievementsUIForUser
-@ stub ShowUserSettingsUI
-@ stub ShowUserSettingsUIForUser
-@ stub TryCancelPendingGameUI
+@ stdcall ShowProfileCardUIForUser(ptr ptr ptr ptr)
+@ stdcall ShowTitleAchievementsUI(long ptr ptr)
+@ stdcall ShowTitleAchievementsUIForUser(ptr long ptr ptr)
+@ stdcall ShowUserSettingsUI(ptr ptr)
+@ stdcall ShowUserSettingsUIForUser(ptr ptr ptr)
+@ stdcall TryCancelPendingGameUI()

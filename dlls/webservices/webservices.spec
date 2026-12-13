@@ -1,8 +1,8 @@
-@ stub WsAbandonCall
-@ stub WsAbandonMessage
+@ stdcall WsAbandonCall(ptr long ptr)
+@ stdcall WsAbandonMessage(ptr ptr ptr)
 @ stdcall WsAbortChannel(ptr ptr)
-@ stub WsAbortListener
-@ stub WsAbortServiceHost
+@ stdcall WsAbortListener(ptr ptr)
+@ stdcall WsAbortServiceHost(ptr ptr)
 @ stdcall WsAbortServiceProxy(ptr ptr)
 @ stdcall WsAcceptChannel(ptr ptr ptr ptr)
 @ stdcall WsAddCustomHeader(ptr ptr long ptr long long ptr)
@@ -10,38 +10,38 @@
 @ stdcall WsAddMappedHeader(ptr ptr long long ptr long ptr)
 @ stdcall WsAddressMessage(ptr ptr ptr)
 @ stdcall WsAlloc(ptr long ptr ptr)
-@ stub WsAsyncExecute
+@ stdcall WsAsyncExecute(ptr ptr long ptr ptr ptr)
 @ stdcall WsCall(ptr ptr ptr ptr ptr long ptr ptr)
-@ stub WsCheckMustUnderstandHeaders
+@ stdcall WsCheckMustUnderstandHeaders(ptr ptr)
 @ stdcall WsCloseChannel(ptr ptr ptr)
 @ stdcall WsCloseListener(ptr ptr ptr)
-@ stub WsCloseServiceHost
+@ stdcall WsCloseServiceHost(ptr ptr ptr)
 @ stdcall WsCloseServiceProxy(ptr ptr ptr)
-@ stub WsCombineUrl
-@ stub WsCopyError
+@ stdcall WsCombineUrl(ptr ptr long ptr ptr ptr)
+@ stdcall WsCopyError(ptr ptr)
 @ stdcall WsCopyNode(ptr ptr ptr)
 @ stdcall WsCreateChannel(long long ptr long ptr ptr ptr)
 @ stdcall WsCreateChannelForListener(ptr ptr long ptr ptr)
 @ stdcall WsCreateError(ptr long ptr)
-@ stub WsCreateFaultFromError
+@ stdcall WsCreateFaultFromError(ptr long long ptr ptr)
 @ stdcall WsCreateHeap(long long ptr long ptr ptr)
 @ stdcall WsCreateListener(long long ptr long ptr ptr ptr)
 @ stdcall WsCreateMessage(long long ptr long ptr ptr)
 @ stdcall WsCreateMessageForChannel(ptr ptr long ptr ptr)
-@ stub WsCreateMetadata
+@ stdcall WsCreateMetadata(ptr long ptr ptr)
 @ stdcall WsCreateReader(ptr long ptr ptr)
-@ stub WsCreateServiceEndpointFromTemplate
-@ stub WsCreateServiceHost
+@ stdcall WsCreateServiceEndpointFromTemplate(long ptr long ptr ptr ptr ptr ptr long ptr long ptr ptr ptr)
+@ stdcall WsCreateServiceHost(ptr long ptr long ptr ptr)
 @ stdcall WsCreateServiceProxy(long long ptr ptr long ptr long ptr ptr)
 @ stdcall WsCreateServiceProxyFromTemplate(long ptr long long ptr long ptr long ptr ptr)
 @ stdcall WsCreateWriter(ptr long ptr ptr)
 @ stdcall WsCreateXmlBuffer(ptr ptr long ptr ptr)
-@ stub WsCreateXmlSecurityToken
+@ stdcall WsCreateXmlSecurityToken(ptr ptr ptr long ptr ptr)
 @ stdcall WsDateTimeToFileTime(ptr ptr ptr)
 @ stdcall WsDecodeUrl(ptr long ptr ptr ptr)
 @ stdcall WsEncodeUrl(ptr long ptr ptr ptr)
-@ stub WsEndReaderCanonicalization
-@ stub WsEndWriterCanonicalization
+@ stdcall WsEndReaderCanonicalization(ptr ptr)
+@ stdcall WsEndWriterCanonicalization(ptr ptr)
 @ stdcall WsFileTimeToDateTime(ptr ptr ptr)
 @ stdcall WsFillBody(ptr long ptr ptr)
 @ stdcall WsFillReader(ptr long ptr ptr)
@@ -53,10 +53,10 @@
 @ stdcall WsFreeHeap(ptr)
 @ stdcall WsFreeListener(ptr)
 @ stdcall WsFreeMessage(ptr)
-@ stub WsFreeMetadata
+@ stdcall WsFreeMetadata(ptr)
 @ stdcall WsFreeReader(ptr)
-@ stub WsFreeSecurityToken
-@ stub WsFreeServiceHost
+@ stdcall WsFreeSecurityToken(ptr)
+@ stdcall WsFreeServiceHost(ptr)
 @ stdcall WsFreeServiceProxy(ptr)
 @ stdcall WsFreeWriter(ptr)
 @ stdcall WsGetChannelProperty(ptr long ptr long ptr)
@@ -67,41 +67,41 @@
 @ stdcall WsGetFaultErrorDetail(ptr ptr ptr ptr ptr long)
 @ stdcall WsGetFaultErrorProperty(ptr long ptr long)
 @ stdcall WsGetHeader(ptr long long long ptr ptr long ptr)
-@ stub WsGetHeaderAttributes
+@ stdcall WsGetHeaderAttributes(ptr ptr ptr ptr)
 @ stdcall WsGetHeapProperty(ptr long ptr long ptr)
 @ stdcall WsGetListenerProperty(ptr long ptr long ptr)
 @ stdcall WsGetMappedHeader(ptr ptr long long long long ptr ptr long ptr)
 @ stdcall WsGetMessageProperty(ptr long ptr long ptr)
-@ stub WsGetMetadataEndpoints
-@ stub WsGetMetadataProperty
-@ stub WsGetMissingMetadataDocumentAddress
+@ stdcall WsGetMetadataEndpoints(ptr ptr ptr)
+@ stdcall WsGetMetadataProperty(ptr long ptr long ptr)
+@ stdcall WsGetMissingMetadataDocumentAddress(ptr ptr ptr)
 @ stdcall WsGetNamespaceFromPrefix(ptr ptr long ptr ptr)
-@ stub WsGetOperationContextProperty
-@ stub WsGetPolicyAlternativeCount
-@ stub WsGetPolicyProperty
+@ stdcall WsGetOperationContextProperty(ptr long ptr long ptr)
+@ stdcall WsGetPolicyAlternativeCount(ptr ptr ptr)
+@ stdcall WsGetPolicyProperty(ptr long ptr long ptr)
 @ stdcall WsGetPrefixFromNamespace(ptr ptr long ptr ptr)
 @ stdcall WsGetReaderNode(ptr ptr ptr)
 @ stdcall WsGetReaderPosition(ptr ptr ptr)
 @ stdcall WsGetReaderProperty(ptr long ptr long ptr)
-@ stub WsGetSecurityContextProperty
-@ stub WsGetSecurityTokenProperty
-@ stub WsGetServiceHostProperty
+@ stdcall WsGetSecurityContextProperty(ptr long ptr long ptr)
+@ stdcall WsGetSecurityTokenProperty(ptr long ptr long ptr ptr)
+@ stdcall WsGetServiceHostProperty(ptr long ptr long ptr)
 @ stdcall WsGetServiceProxyProperty(ptr long ptr long ptr)
 @ stdcall WsGetWriterPosition(ptr ptr ptr)
 @ stdcall WsGetWriterProperty(ptr long ptr long ptr)
 @ stdcall WsGetXmlAttribute(ptr ptr ptr ptr ptr ptr)
 @ stdcall WsInitializeMessage(ptr long ptr ptr)
-@ stub WsMarkHeaderAsUnderstood
-@ stub WsMatchPolicyAlternative
+@ stdcall WsMarkHeaderAsUnderstood(ptr ptr ptr)
+@ stdcall WsMatchPolicyAlternative(ptr long ptr long ptr ptr)
 @ stdcall WsMoveReader(ptr long ptr ptr)
 @ stdcall WsMoveWriter(ptr long ptr ptr)
 @ stdcall WsOpenChannel(ptr ptr ptr ptr)
 @ stdcall WsOpenListener(ptr ptr ptr ptr)
-@ stub WsOpenServiceHost
+@ stdcall WsOpenServiceHost(ptr ptr ptr)
 @ stdcall WsOpenServiceProxy(ptr ptr ptr ptr)
-@ stub WsPullBytes
-@ stub WsPushBytes
-@ stub WsReadArray
+@ stdcall WsPullBytes(ptr ptr ptr ptr)
+@ stdcall WsPushBytes(ptr ptr ptr ptr)
+@ stdcall WsReadArray(ptr ptr ptr long ptr long long long ptr ptr)
 @ stdcall WsReadAttribute(ptr ptr long ptr ptr long ptr)
 @ stdcall WsReadBody(ptr ptr long ptr ptr long ptr)
 @ stdcall WsReadBytes(ptr ptr long ptr ptr)
@@ -110,12 +110,12 @@
 @ stdcall WsReadElement(ptr ptr long ptr ptr long ptr)
 @ stdcall WsReadEndAttribute(ptr ptr)
 @ stdcall WsReadEndElement(ptr ptr)
-@ stub WsReadEndpointAddressExtension
+@ stdcall WsReadEndpointAddressExtension(ptr ptr long long ptr ptr long ptr)
 @ stdcall WsReadEnvelopeEnd(ptr ptr)
 @ stdcall WsReadEnvelopeStart(ptr ptr ptr ptr ptr)
 @ stdcall WsReadMessageEnd(ptr ptr ptr ptr)
 @ stdcall WsReadMessageStart(ptr ptr ptr ptr)
-@ stub WsReadMetadata
+@ stdcall WsReadMetadata(ptr ptr ptr ptr)
 @ stdcall WsReadNode(ptr ptr)
 @ stdcall WsReadQualifiedName(ptr ptr ptr ptr ptr ptr)
 @ stdcall WsReadStartAttribute(ptr long ptr)
@@ -124,30 +124,30 @@
 @ stdcall WsReadType(ptr long long ptr long ptr ptr long ptr)
 @ stdcall WsReadValue(ptr long ptr long ptr)
 @ stdcall WsReadXmlBuffer(ptr ptr ptr ptr)
-@ stub WsReadXmlBufferFromBytes
+@ stdcall WsReadXmlBufferFromBytes(ptr ptr ptr long ptr long ptr ptr ptr)
 @ stdcall WsReceiveMessage(ptr ptr ptr long long long ptr ptr long ptr ptr ptr)
-@ stub WsRegisterOperationForCancel
+@ stdcall WsRegisterOperationForCancel(ptr ptr ptr ptr ptr)
 @ stdcall WsRemoveCustomHeader(ptr ptr ptr ptr)
 @ stdcall WsRemoveHeader(ptr long ptr)
 @ stdcall WsRemoveMappedHeader(ptr ptr ptr)
-@ stub WsRemoveNode
+@ stdcall WsRemoveNode(ptr ptr)
 @ stdcall WsRequestReply(ptr ptr ptr long ptr long ptr ptr long ptr ptr long ptr ptr)
-@ stub WsRequestSecurityToken
+@ stdcall WsRequestSecurityToken(ptr ptr long ptr ptr ptr)
 @ stdcall WsResetChannel(ptr ptr)
 @ stdcall WsResetError(ptr)
 @ stdcall WsResetHeap(ptr ptr)
 @ stdcall WsResetListener(ptr ptr)
 @ stdcall WsResetMessage(ptr ptr)
-@ stub WsResetMetadata
-@ stub WsResetServiceHost
+@ stdcall WsResetMetadata(ptr ptr)
+@ stdcall WsResetServiceHost(ptr ptr)
 @ stdcall WsResetServiceProxy(ptr ptr)
-@ stub WsRevokeSecurityContext
-@ stub WsSendFaultMessageForError
+@ stdcall WsRevokeSecurityContext(ptr ptr)
+@ stdcall WsSendFaultMessageForError(ptr ptr ptr long long ptr ptr ptr)
 @ stdcall WsSendMessage(ptr ptr ptr long ptr long ptr ptr)
 @ stdcall WsSendReplyMessage(ptr ptr ptr long ptr long ptr ptr ptr)
 @ stdcall WsSetChannelProperty(ptr long ptr long ptr)
 @ stdcall WsSetErrorProperty(ptr long ptr long)
-@ stub WsSetFaultErrorDetail
+@ stdcall WsSetFaultErrorDetail(ptr ptr long ptr long)
 @ stdcall WsSetFaultErrorProperty(ptr long ptr long)
 @ stdcall WsSetHeader(ptr long long long ptr long ptr)
 @ stdcall WsSetInput(ptr ptr ptr ptr long ptr)
@@ -160,10 +160,10 @@
 @ stdcall WsSetWriterPosition(ptr ptr ptr)
 @ stdcall WsShutdownSessionChannel(ptr ptr ptr)
 @ stdcall WsSkipNode(ptr ptr)
-@ stub WsStartReaderCanonicalization
-@ stub WsStartWriterCanonicalization
-@ stub WsTrimXmlWhitespace
-@ stub WsVerifyXmlNCName
+@ stdcall WsStartReaderCanonicalization(ptr ptr ptr ptr long ptr)
+@ stdcall WsStartWriterCanonicalization(ptr ptr ptr ptr long ptr)
+@ stdcall WsTrimXmlWhitespace(ptr long ptr ptr ptr)
+@ stdcall WsVerifyXmlNCName(ptr long ptr)
 @ stdcall WsWriteArray(ptr ptr ptr long ptr long long long ptr)
 @ stdcall WsWriteAttribute(ptr ptr long ptr long ptr)
 @ stdcall WsWriteBody(ptr ptr long ptr long ptr)

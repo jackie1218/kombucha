@@ -126,3 +126,18 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
     FIXME("(%s %s %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+BOOL WINAPI MsimtfIsGuidMapEnable(HIMC himc, BOOL *enabled)
+{
+    TRACE("(%p, %p)\n", himc, enabled);
+
+    if (enabled)
+        *enabled = FALSE;
+    return FALSE;
+}
+
+BOOL WINAPI MsimtfIsWindowFiltered(HWND hwnd)
+{
+    TRACE("(%p)\n", hwnd);
+    return FALSE;
+}
