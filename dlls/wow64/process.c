@@ -1525,3 +1525,281 @@ NTSTATUS WINAPI wow64_NtWow64QueryInformationProcess64( UINT *args )
         return STATUS_NOT_IMPLEMENTED;
     }
 }
+
+
+/**********************************************************************
+ *           wow64_NtCreateProcess
+ */
+NTSTATUS WINAPI wow64_NtCreateProcess( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE parent = get_handle( &args );
+    BOOLEAN inherit = get_ulong( &args );
+    HANDLE section = get_handle( &args );
+    HANDLE debug_port = get_handle( &args );
+    HANDLE exception_port = get_handle( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateProcess( &handle, access, objattr_32to64( &attr, attr32 ), parent, inherit,
+                              section, debug_port, exception_port );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtAcquireProcessActivityReference
+ */
+NTSTATUS WINAPI wow64_NtAcquireProcessActivityReference( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    HANDLE process = get_handle( &args );
+    ULONG type = get_ulong( &args );
+
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtAcquireProcessActivityReference( &handle, process, type );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateProcessStateChange
+ */
+NTSTATUS WINAPI wow64_NtCreateProcessStateChange( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE process = get_handle( &args );
+    ULONG reserved = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateProcessStateChange( &handle, access, objattr_32to64( &attr, attr32 ), process, reserved );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtChangeProcessState
+ */
+NTSTATUS WINAPI wow64_NtChangeProcessState( UINT *args )
+{
+    HANDLE state_change = get_handle( &args );
+    HANDLE process = get_handle( &args );
+    ULONG change_type = get_ulong( &args );
+    void *ext_info = get_ptr( &args );
+    SIZE_T ext_len = get_ulong( &args );
+    ULONG reserved = get_ulong( &args );
+
+    return NtChangeProcessState( state_change, process, change_type, ext_info, ext_len, reserved );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateThreadStateChange
+ */
+NTSTATUS WINAPI wow64_NtCreateThreadStateChange( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE thread = get_handle( &args );
+    ULONG reserved = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateThreadStateChange( &handle, access, objattr_32to64( &attr, attr32 ), thread, reserved );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtChangeThreadState
+ */
+NTSTATUS WINAPI wow64_NtChangeThreadState( UINT *args )
+{
+    HANDLE state_change = get_handle( &args );
+    HANDLE thread = get_handle( &args );
+    ULONG change_type = get_ulong( &args );
+    void *ext_info = get_ptr( &args );
+    SIZE_T ext_len = get_ulong( &args );
+    ULONG reserved = get_ulong( &args );
+
+    return NtChangeThreadState( state_change, thread, change_type, ext_info, ext_len, reserved );
+}
+
+
+/**********************************************************************
+ *           wow64_NtGetCurrentProcessorNumberEx
+ */
+NTSTATUS WINAPI wow64_NtGetCurrentProcessorNumberEx( UINT *args )
+{
+    PROCESSOR_NUMBER *proc_num = get_ptr( &args );
+    return NtGetCurrentProcessorNumberEx( proc_num );
+}
+
+
+/**********************************************************************
+ *           wow64_NtUmsThreadYield
+ */
+NTSTATUS WINAPI wow64_NtUmsThreadYield( UINT *args )
+{
+    void *param = get_ptr( &args );
+    return NtUmsThreadYield( param );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreatePartition
+ */
+NTSTATUS WINAPI wow64_NtCreatePartition( UINT *args )
+{
+    HANDLE parent = get_handle( &args );
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreatePartition( parent, &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtOpenPartition
+ */
+NTSTATUS WINAPI wow64_NtOpenPartition( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenPartition( &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtManagePartition
+ */
+NTSTATUS WINAPI wow64_NtManagePartition( UINT *args )
+{
+    HANDLE target = get_handle( &args );
+    HANDLE source = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG info_len = get_ulong( &args );
+
+    return NtManagePartition( target, source, info_class, info, info_len );
+}
+
+
+/**********************************************************************
+ *           wow64_NtReplacePartitionUnit
+ */
+NTSTATUS WINAPI wow64_NtReplacePartitionUnit( UINT *args )
+{
+    UNICODE_STRING32 *target32 = get_ptr( &args );
+    UNICODE_STRING32 *spare32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    UNICODE_STRING target, spare;
+    return NtReplacePartitionUnit( unicode_str_32to64( &target, target32 ),
+                                   unicode_str_32to64( &spare, spare32 ), flags );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateCpuPartition
+ */
+NTSTATUS WINAPI wow64_NtCreateCpuPartition( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+    ULONG reserved = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateCpuPartition( &handle, access, objattr_32to64( &attr, attr32 ), flags, reserved );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtOpenCpuPartition
+ */
+NTSTATUS WINAPI wow64_NtOpenCpuPartition( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenCpuPartition( &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryInformationCpuPartition
+ */
+NTSTATUS WINAPI wow64_NtQueryInformationCpuPartition( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+
+    return NtQueryInformationCpuPartition( handle, info_class, info, length, ret_len );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetInformationCpuPartition
+ */
+NTSTATUS WINAPI wow64_NtSetInformationCpuPartition( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    void *r1 = get_ptr( &args );
+    ULONG r2 = get_ulong( &args );
+    ULONG r3 = get_ulong( &args );
+
+    return NtSetInformationCpuPartition( handle, info_class, info, length, r1, r2, r3 );
+}

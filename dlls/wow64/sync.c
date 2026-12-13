@@ -2126,3 +2126,377 @@ NTSTATUS WINAPI wow64_NtConvertBetweenAuxiliaryCounterAndPerformanceCounter( UIN
 
     return NtConvertBetweenAuxiliaryCounterAndPerformanceCounter( flags, from, to, error );
 }
+
+
+/**********************************************************************
+ *           wow64_NtAddAtomEx
+ */
+NTSTATUS WINAPI wow64_NtAddAtomEx( UINT *args )
+{
+    const WCHAR *name = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    RTL_ATOM *atom = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    return NtAddAtomEx( name, length, atom, flags );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAlertThreadByThreadIdEx
+ */
+NTSTATUS WINAPI wow64_NtAlertThreadByThreadIdEx( UINT *args )
+{
+    HANDLE tid = get_handle( &args );
+    void *lock = get_ptr( &args );
+
+    return NtAlertThreadByThreadIdEx( tid, lock );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateIRTimer
+ */
+NTSTATUS WINAPI wow64_NtCreateIRTimer( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    void *reserved = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateIRTimer( &handle, reserved, access );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetIRTimer
+ */
+NTSTATUS WINAPI wow64_NtSetIRTimer( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *due_time = get_ptr( &args );
+
+    return NtSetIRTimer( handle, due_time );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetEventEx
+ */
+NTSTATUS WINAPI wow64_NtSetEventEx( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LONG *prev_state = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    return NtSetEventEx( handle, prev_state, flags );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateEventPair
+ */
+NTSTATUS WINAPI wow64_NtCreateEventPair( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateEventPair( &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtOpenEventPair
+ */
+NTSTATUS WINAPI wow64_NtOpenEventPair( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenEventPair( &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetHighEventPair
+ */
+NTSTATUS WINAPI wow64_NtSetHighEventPair( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtSetHighEventPair( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetLowEventPair
+ */
+NTSTATUS WINAPI wow64_NtSetLowEventPair( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtSetLowEventPair( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtWaitHighEventPair
+ */
+NTSTATUS WINAPI wow64_NtWaitHighEventPair( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtWaitHighEventPair( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtWaitLowEventPair
+ */
+NTSTATUS WINAPI wow64_NtWaitLowEventPair( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtWaitLowEventPair( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetHighWaitLowEventPair
+ */
+NTSTATUS WINAPI wow64_NtSetHighWaitLowEventPair( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtSetHighWaitLowEventPair( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetLowWaitHighEventPair
+ */
+NTSTATUS WINAPI wow64_NtSetLowWaitHighEventPair( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtSetLowWaitHighEventPair( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreatePrivateNamespace
+ */
+NTSTATUS WINAPI wow64_NtCreatePrivateNamespace( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    void *boundary = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreatePrivateNamespace( &handle, access, objattr_32to64( &attr, attr32 ), boundary );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtDeletePrivateNamespace
+ */
+NTSTATUS WINAPI wow64_NtDeletePrivateNamespace( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtDeletePrivateNamespace( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateWorkerFactory
+ */
+NTSTATUS WINAPI wow64_NtCreateWorkerFactory( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE completion_port = get_handle( &args );
+    HANDLE worker_process = get_handle( &args );
+    void *start_routine = get_ptr( &args );
+    void *start_param = get_ptr( &args );
+    ULONG max_threads = get_ulong( &args );
+    SIZE_T stack_reserve = get_ulong( &args );
+    SIZE_T stack_commit = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateWorkerFactory( &handle, access, objattr_32to64( &attr, attr32 ), completion_port,
+                                    worker_process, start_routine, start_param, max_threads,
+                                    stack_reserve, stack_commit );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryInformationWorkerFactory
+ */
+NTSTATUS WINAPI wow64_NtQueryInformationWorkerFactory( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+
+    return NtQueryInformationWorkerFactory( handle, info_class, info, length, ret_len );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetInformationWorkerFactory
+ */
+NTSTATUS WINAPI wow64_NtSetInformationWorkerFactory( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+
+    return NtSetInformationWorkerFactory( handle, info_class, info, length );
+}
+
+
+/**********************************************************************
+ *           wow64_NtReleaseWorkerFactoryWorker
+ */
+NTSTATUS WINAPI wow64_NtReleaseWorkerFactoryWorker( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtReleaseWorkerFactoryWorker( handle );
+}
+
+
+/**********************************************************************
+ *           wow64_NtShutdownWorkerFactory
+ */
+NTSTATUS WINAPI wow64_NtShutdownWorkerFactory( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LONG *pending_count = get_ptr( &args );
+
+    return NtShutdownWorkerFactory( handle, pending_count );
+}
+
+
+/**********************************************************************
+ *           wow64_NtWaitForWorkViaWorkerFactory
+ */
+NTSTATUS WINAPI wow64_NtWaitForWorkViaWorkerFactory( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    void *mini_packets = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+    ULONG *packets_returned = get_ptr( &args );
+    void *deferred_work = get_ptr( &args );
+
+    return NtWaitForWorkViaWorkerFactory( handle, mini_packets, count, packets_returned, deferred_work );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAcquireCrossVmMutant
+ */
+NTSTATUS WINAPI wow64_NtAcquireCrossVmMutant( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *timeout = get_ptr( &args );
+
+    return NtAcquireCrossVmMutant( handle, timeout );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateCrossVmEvent
+ */
+NTSTATUS WINAPI wow64_NtCreateCrossVmEvent( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+    const GUID *vm_id = get_ptr( &args );
+    const GUID *service_id = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateCrossVmEvent( &handle, access, objattr_32to64( &attr, attr32 ), flags, vm_id, service_id );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateCrossVmMutant
+ */
+NTSTATUS WINAPI wow64_NtCreateCrossVmMutant( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+    const GUID *vm_id = get_ptr( &args );
+    const GUID *service_id = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateCrossVmMutant( &handle, access, objattr_32to64( &attr, attr32 ), flags, vm_id, service_id );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetInformationSymbolicLink
+ */
+NTSTATUS WINAPI wow64_NtSetInformationSymbolicLink( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+
+    return NtSetInformationSymbolicLink( handle, info_class, info, length );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateJobSet
+ */
+NTSTATUS WINAPI wow64_NtCreateJobSet( UINT *args )
+{
+    ULONG count = get_ulong( &args );
+    void *job_set = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    return NtCreateJobSet( count, job_set, flags );
+}

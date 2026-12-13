@@ -2305,3 +2305,319 @@ NTSTATUS WINAPI NtAllocateUuids( ULARGE_INTEGER *time, ULONG *delta, ULONG *sequ
     FIXME( "(%p,%p,%p,%p), stub.\n", time, delta, sequence, seed );
     return STATUS_SUCCESS;
 }
+
+
+/***********************************************************************
+ *           NtCompareSigningLevels (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCompareSigningLevels( UCHAR current_level, UCHAR required_level )
+{
+    TRACE( "(%u, %u)\n", current_level, required_level );
+
+    if (current_level > 15 || required_level > 15) return STATUS_INVALID_PARAMETER;
+    if (required_level == 0 /* SE_SIGNING_LEVEL_UNCHECKED */) return STATUS_SUCCESS;
+    if (current_level >= required_level) return STATUS_SUCCESS;
+    return STATUS_INVALID_IMAGE_HASH;
+}
+
+
+/***********************************************************************
+ *           NtQuerySecurityAttributesToken (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQuerySecurityAttributesToken( HANDLE token, UNICODE_STRING *attributes, ULONG count,
+                                                PVOID buffer, ULONG length, ULONG *ret_len )
+{
+    struct
+    {
+        USHORT Version;
+        USHORT Reserved;
+        ULONG  AttributeCount;
+        PVOID  pAttributeV1;
+    } *info = buffer;
+
+    TRACE( "(%p, %p, %u, %p, %u, %p)\n", token, attributes, (unsigned int)count, buffer,
+           (unsigned int)length, ret_len );
+
+    if (!ret_len) return STATUS_INVALID_PARAMETER;
+    if (count && !attributes) return STATUS_INVALID_PARAMETER;
+    if (!token) return STATUS_INVALID_HANDLE;
+
+    *ret_len = sizeof(*info);
+    if (count > 0) return STATUS_NOT_FOUND;
+    if (!buffer || length < sizeof(*info)) return STATUS_BUFFER_TOO_SMALL;
+
+    info->Version = 1;
+    info->Reserved = 0;
+    info->AttributeCount = 0;
+    info->pAttributeV1 = NULL;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtGetCachedSigningLevel (NTDLL.@)
+ */
+NTSTATUS WINAPI NtGetCachedSigningLevel( HANDLE file, ULONG *flags, UCHAR *signing_level,
+                                         UCHAR *thumbprint, ULONG *thumbprint_size, ULONG *thumbprint_alg )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p)\n", file, flags, signing_level, thumbprint, thumbprint_size, thumbprint_alg );
+
+    if (!file) return STATUS_INVALID_HANDLE;
+    if (!flags || !signing_level) return STATUS_INVALID_PARAMETER;
+    *flags = 0;
+    *signing_level = 0; /* SE_SIGNING_LEVEL_UNCHECKED */
+    if (thumbprint_size) *thumbprint_size = 0;
+    if (thumbprint_alg) *thumbprint_alg = 0;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtSetCachedSigningLevel (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetCachedSigningLevel( ULONG flags, UCHAR signing_level, HANDLE *source_files,
+                                         ULONG source_count, HANDLE target_file )
+{
+    TRACE( "(%#x, %u, %p, %u, %p)\n", (unsigned int)flags, signing_level, source_files,
+           (unsigned int)source_count, target_file );
+    if (source_count && !source_files) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtSetCachedSigningLevel2 (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetCachedSigningLevel2( ULONG flags, UCHAR signing_level, HANDLE *source_files,
+                                          ULONG source_count, HANDLE target_file, PVOID info )
+{
+    TRACE( "(%#x, %u, %p, %u, %p, %p)\n", (unsigned int)flags, signing_level, source_files,
+           (unsigned int)source_count, target_file, info );
+    return NtSetCachedSigningLevel( flags, signing_level, source_files, source_count, target_file );
+}
+
+
+/***********************************************************************
+ *           NtAccessCheckByType (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAccessCheckByType( PSECURITY_DESCRIPTOR descr, PSID principal_sid, HANDLE token,
+                                     ACCESS_MASK desired_access, OBJECT_TYPE_LIST *obj_list, ULONG list_len,
+                                     GENERIC_MAPPING *mapping, PRIVILEGE_SET *privs, ULONG *priv_len,
+                                     ACCESS_MASK *granted_access, NTSTATUS *access_status )
+{
+    TRACE( "(%p, %p, %p, %#x, %p, %u, %p, %p, %p, %p, %p)\n", descr, principal_sid, token,
+           (unsigned int)desired_access, obj_list, (unsigned int)list_len, mapping, privs, priv_len,
+           granted_access, access_status );
+    return NtAccessCheck( descr, token, desired_access, mapping, privs, priv_len, granted_access, access_status );
+}
+
+
+/***********************************************************************
+ *           NtAccessCheckByTypeResultList (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAccessCheckByTypeResultList( PSECURITY_DESCRIPTOR descr, PSID principal_sid, HANDLE token,
+                                               ACCESS_MASK desired_access, OBJECT_TYPE_LIST *obj_list, ULONG list_len,
+                                               GENERIC_MAPPING *mapping, PRIVILEGE_SET *privs, ULONG *priv_len,
+                                               ACCESS_MASK *granted_list, NTSTATUS *status_list )
+{
+    ACCESS_MASK granted = 0;
+    NTSTATUS access_status = STATUS_SUCCESS, status;
+    ULONG i;
+
+    TRACE( "(%p, %p, %p, %#x, %p, %u, %p, %p, %p, %p, %p)\n", descr, principal_sid, token,
+           (unsigned int)desired_access, obj_list, (unsigned int)list_len, mapping, privs, priv_len,
+           granted_list, status_list );
+
+    if (!list_len || !granted_list || !status_list) return STATUS_INVALID_PARAMETER;
+    status = NtAccessCheck( descr, token, desired_access, mapping, privs, priv_len, &granted, &access_status );
+    if (!status)
+    {
+        for (i = 0; i < list_len; i++)
+        {
+            granted_list[i] = granted;
+            status_list[i] = access_status;
+        }
+    }
+    return status;
+}
+
+
+/***********************************************************************
+ *           NtAccessCheckByTypeResultListAndAuditAlarm (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAccessCheckByTypeResultListAndAuditAlarm( UNICODE_STRING *subsystem, PVOID handle_id,
+                                                            UNICODE_STRING *type_name, UNICODE_STRING *obj_name,
+                                                            PSECURITY_DESCRIPTOR descr, PSID principal_sid,
+                                                            ACCESS_MASK desired_access, AUDIT_EVENT_TYPE audit_type,
+                                                            ULONG flags, OBJECT_TYPE_LIST *obj_list, ULONG list_len,
+                                                            GENERIC_MAPPING *mapping, BOOLEAN creation,
+                                                            ACCESS_MASK *granted_list, NTSTATUS *status_list,
+                                                            BOOLEAN *on_close )
+{
+    FIXME( "(%s, %p, %s, %s, %p, %p, %#x, %u, %#x, %p, %u, %p, %u, %p, %p, %p) stub\n",
+           debugstr_us(subsystem), handle_id, debugstr_us(type_name), debugstr_us(obj_name),
+           descr, principal_sid, (unsigned int)desired_access, audit_type, (unsigned int)flags,
+           obj_list, (unsigned int)list_len, mapping, creation, granted_list, status_list, on_close );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtAccessCheckByTypeResultListAndAuditAlarmByHandle (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAccessCheckByTypeResultListAndAuditAlarmByHandle( UNICODE_STRING *subsystem, PVOID handle_id,
+                                                                    HANDLE client_token, UNICODE_STRING *type_name,
+                                                                    UNICODE_STRING *obj_name, PSECURITY_DESCRIPTOR descr,
+                                                                    PSID principal_sid, ACCESS_MASK desired_access,
+                                                                    AUDIT_EVENT_TYPE audit_type, ULONG flags,
+                                                                    OBJECT_TYPE_LIST *obj_list, ULONG list_len,
+                                                                    GENERIC_MAPPING *mapping, BOOLEAN creation,
+                                                                    ACCESS_MASK *granted_list, NTSTATUS *status_list,
+                                                                    BOOLEAN *on_close )
+{
+    FIXME( "(%s, %p, %p, %s, %s, %p, %p, %#x, %u, %#x, %p, %u, %p, %u, %p, %p, %p) stub\n",
+           debugstr_us(subsystem), handle_id, client_token, debugstr_us(type_name), debugstr_us(obj_name),
+           descr, principal_sid, (unsigned int)desired_access, audit_type, (unsigned int)flags,
+           obj_list, (unsigned int)list_len, mapping, creation, granted_list, status_list, on_close );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtRevertContainerImpersonation (NTDLL.@)
+ */
+NTSTATUS WINAPI NtRevertContainerImpersonation( void )
+{
+    TRACE( "()\n" );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtImpersonateThread (NTDLL.@)
+ */
+NTSTATUS WINAPI NtImpersonateThread( HANDLE thread, HANDLE thread_to_impersonate,
+                                     SECURITY_QUALITY_OF_SERVICE *qos )
+{
+    FIXME( "(%p, %p, %p) stub\n", thread, thread_to_impersonate, qos );
+    if (!thread || !thread_to_impersonate) return STATUS_INVALID_HANDLE;
+    if (!qos) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtAdjustTokenClaimsAndDeviceGroups (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAdjustTokenClaimsAndDeviceGroups( HANDLE token, BOOLEAN user_reset, BOOLEAN device_reset,
+                                                    BOOLEAN device_groups_reset, PVOID new_user_claims,
+                                                    PVOID new_device_claims, PVOID new_device_groups,
+                                                    PVOID user_claim_ops, PVOID device_claim_ops,
+                                                    PVOID device_group_ops, PVOID prev_user_claims,
+                                                    PVOID prev_device_claims, ULONG prev_len,
+                                                    PVOID prev_device_groups, PVOID ret_user_len,
+                                                    ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %u, %u, ...) stub\n", token, user_reset, device_reset, device_groups_reset );
+    return token ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtCreateTokenEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateTokenEx( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                 TOKEN_TYPE type, LUID *auth_id, LARGE_INTEGER *expiration,
+                                 TOKEN_USER *user, TOKEN_GROUPS *groups, TOKEN_PRIVILEGES *privs,
+                                 PVOID user_attrs, PVOID device_attrs, TOKEN_OWNER *owner,
+                                 TOKEN_PRIMARY_GROUP *primary_group, TOKEN_DEFAULT_DACL *dacl,
+                                 TOKEN_SOURCE *source, PVOID device_groups, PVOID auth_policy )
+{
+    FIXME( "(%p, %#x, %p, %u, ...) stub\n", handle, (unsigned int)access, attr, type );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtFilterTokenEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtFilterTokenEx( HANDLE token, ULONG flags, TOKEN_GROUPS *sids_to_disable,
+                                 TOKEN_PRIVILEGES *privs_to_delete, TOKEN_GROUPS *restricted_sids,
+                                 ULONG disable_user_claims_count, UNICODE_STRING *disable_user_claims,
+                                 ULONG disable_device_claims_count, UNICODE_STRING *disable_device_claims,
+                                 ULONG disable_device_groups_count, TOKEN_GROUPS *disable_device_groups,
+                                 ULONG restricted_user_claims_count, PVOID restricted_user_claims,
+                                 HANDLE *new_token )
+{
+    FIXME( "(%p, %#x, ..., %p) stub\n", token, (unsigned int)flags, new_token );
+    if (!new_token) return STATUS_ACCESS_VIOLATION;
+    *new_token = NULL;
+    return NtFilterToken( token, flags, sids_to_disable, privs_to_delete, restricted_sids, new_token );
+}
+
+
+/***********************************************************************
+ *           NtDeleteObjectAuditAlarm (NTDLL.@)
+ */
+NTSTATUS WINAPI NtDeleteObjectAuditAlarm( UNICODE_STRING *subsystem, PVOID handle_id, BOOLEAN on_close )
+{
+    FIXME( "(%s, %p, %u) stub\n", debugstr_us(subsystem), handle_id, on_close );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtOpenObjectAuditAlarm (NTDLL.@)
+ */
+NTSTATUS WINAPI NtOpenObjectAuditAlarm( UNICODE_STRING *subsystem, HANDLE *handle_id,
+                                        UNICODE_STRING *type_name, UNICODE_STRING *obj_name,
+                                        PSECURITY_DESCRIPTOR descr, HANDLE client_token,
+                                        ACCESS_MASK desired_access, ACCESS_MASK granted_access,
+                                        PRIVILEGE_SET *privs, BOOLEAN creation, BOOLEAN access_granted,
+                                        BOOLEAN *on_close )
+{
+    FIXME( "(%s, %p, %s, %s, %p, %p, %#x, %#x, %p, %u, %u, %p) stub\n", debugstr_us(subsystem), handle_id,
+           debugstr_us(type_name), debugstr_us(obj_name), descr, client_token, (unsigned int)desired_access,
+           (unsigned int)granted_access, privs, creation, access_granted, on_close );
+    if (on_close) *on_close = FALSE;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtPrivilegeObjectAuditAlarm (NTDLL.@)
+ */
+NTSTATUS WINAPI NtPrivilegeObjectAuditAlarm( UNICODE_STRING *subsystem, HANDLE handle_id, HANDLE token,
+                                             ULONG desired_access, PRIVILEGE_SET *privs, BOOLEAN access_granted )
+{
+    FIXME( "(%s, %p, %p, %#x, %p, %u) stub\n", debugstr_us(subsystem), handle_id, token,
+           (unsigned int)desired_access, privs, access_granted );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtPrivilegedServiceAuditAlarm (NTDLL.@)
+ */
+NTSTATUS WINAPI NtPrivilegedServiceAuditAlarm( UNICODE_STRING *subsystem, UNICODE_STRING *service_name,
+                                               HANDLE token, PRIVILEGE_SET *privs, BOOLEAN access_granted )
+{
+    FIXME( "(%s, %s, %p, %p, %u) stub\n", debugstr_us(subsystem), debugstr_us(service_name), token,
+           privs, access_granted );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtQuerySecurityPolicy (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQuerySecurityPolicy( UNICODE_STRING *policy, UNICODE_STRING *key_name,
+                                       UNICODE_STRING *value_name, ULONG value_type,
+                                       PVOID value, ULONG *value_size )
+{
+    FIXME( "(%s, %s, %s, %u, %p, %p) stub\n", debugstr_us(policy), debugstr_us(key_name),
+           debugstr_us(value_name), (unsigned int)value_type, value, value_size );
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}

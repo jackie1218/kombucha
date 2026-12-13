@@ -3296,3 +3296,55 @@ NTSTATUS WINAPI NtWorkerFactoryWorkerReady( HANDLE handle )
 
     return STATUS_NOT_IMPLEMENTED;
 }
+
+
+/******************************************************************************
+ *              NtGetCurrentProcessorNumberEx  (NTDLL.@)
+ */
+ULONG WINAPI NtGetCurrentProcessorNumberEx( PROCESSOR_NUMBER *proc_number )
+{
+    ULONG cpu = NtGetCurrentProcessorNumber();
+
+    if (proc_number)
+    {
+        proc_number->Group = 0;
+        proc_number->Number = (BYTE)cpu;
+        proc_number->Reserved = 0;
+    }
+    return cpu;
+}
+
+
+/******************************************************************************
+ *              NtCreateThreadStateChange  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateThreadStateChange( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                           HANDLE thread_handle, ULONG reserved )
+{
+    FIXME( "(%p, %#x, %p, %p, %#x) stub\n", handle, (unsigned int)access, attr, thread_handle, (unsigned int)reserved );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/******************************************************************************
+ *              NtChangeThreadState  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtChangeThreadState( HANDLE state_change, HANDLE thread_handle, ULONG change_type,
+                                     PVOID extended_info, SIZE_T extended_info_len, ULONG reserved )
+{
+    FIXME( "(%p, %p, %u, %p, %zu, %#x) stub\n", state_change, thread_handle, (unsigned int)change_type,
+           extended_info, extended_info_len, (unsigned int)reserved );
+    return state_change ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/******************************************************************************
+ *              NtUmsThreadYield  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtUmsThreadYield( PVOID scheduler_param )
+{
+    FIXME( "(%p) stub\n", scheduler_param );
+    return STATUS_NOT_IMPLEMENTED;
+}

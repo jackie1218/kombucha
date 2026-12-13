@@ -1122,3 +1122,851 @@ NTSTATUS WINAPI wow64_NtWow64GetNativeSystemInformation( UINT *args )
         return STATUS_INVALID_INFO_CLASS;
     }
 }
+
+
+/**********************************************************************
+ *           wow64_NtFlushWriteBuffer
+ */
+NTSTATUS WINAPI wow64_NtFlushWriteBuffer( UINT *args )
+{
+    return NtFlushWriteBuffer();
+}
+
+NTSTATUS WINAPI wow64_NtIsSystemResumeAutomatic( UINT *args )
+{
+    return NtIsSystemResumeAutomatic();
+}
+
+NTSTATUS WINAPI wow64_NtIsUILanguageComitted( UINT *args )
+{
+    return NtIsUILanguageComitted();
+}
+
+NTSTATUS WINAPI wow64_NtQueryAuxiliaryCounterFrequency( UINT *args )
+{
+    LARGE_INTEGER *freq = get_ptr( &args );
+    return NtQueryAuxiliaryCounterFrequency( freq );
+}
+
+NTSTATUS WINAPI wow64_NtQueryDebugFilterState( UINT *args )
+{
+    ULONG component_id = get_ulong( &args );
+    ULONG level = get_ulong( &args );
+    return NtQueryDebugFilterState( component_id, level );
+}
+
+/* WNF thunks */
+
+NTSTATUS WINAPI wow64_NtCreateWnfStateName( UINT *args )
+{
+    void *state_name = get_ptr( &args );
+    ULONG lifetime = get_ulong( &args );
+    ULONG scope = get_ulong( &args );
+    BOOLEAN persist = get_ulong( &args );
+    void *type_id = get_ptr( &args );
+    ULONG max_size = get_ulong( &args );
+    SECURITY_DESCRIPTOR *sd32 = get_ptr( &args );
+    SECURITY_DESCRIPTOR sd;
+
+    return NtCreateWnfStateName( state_name, lifetime, scope, persist, type_id, max_size, secdesc_32to64( &sd, sd32 ) );
+}
+
+NTSTATUS WINAPI wow64_NtDeleteWnfStateName( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    return NtDeleteWnfStateName( state_name );
+}
+
+NTSTATUS WINAPI wow64_NtQueryWnfStateData( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    const void *type_id = get_ptr( &args );
+    const void *scope = get_ptr( &args );
+    ULONG *change_stamp = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    ULONG *buffer_size = get_ptr( &args );
+
+    return NtQueryWnfStateData( state_name, type_id, scope, change_stamp, buffer, buffer_size );
+}
+
+NTSTATUS WINAPI wow64_NtUpdateWnfStateData( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    const void *buffer = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    const void *type_id = get_ptr( &args );
+    const void *scope = get_ptr( &args );
+    ULONG matching_stamp = get_ulong( &args );
+    BOOLEAN check_stamp = get_ulong( &args );
+
+    return NtUpdateWnfStateData( state_name, buffer, length, type_id, scope, matching_stamp, check_stamp );
+}
+
+NTSTATUS WINAPI wow64_NtDeleteWnfStateData( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    const void *scope = get_ptr( &args );
+
+    return NtDeleteWnfStateData( state_name, scope );
+}
+
+NTSTATUS WINAPI wow64_NtQueryWnfStateNameInformation( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    ULONG info_class = get_ulong( &args );
+    const void *scope = get_ptr( &args );
+    void *info_buf = get_ptr( &args );
+    ULONG info_size = get_ulong( &args );
+
+    return NtQueryWnfStateNameInformation( state_name, info_class, scope, info_buf, info_size );
+}
+
+NTSTATUS WINAPI wow64_NtSubscribeWnfStateChange( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    ULONG *change_stamp = get_ptr( &args );
+    ULONG event_mask = get_ulong( &args );
+    void *sub_id = get_ptr( &args );
+
+    return NtSubscribeWnfStateChange( state_name, change_stamp, event_mask, sub_id );
+}
+
+NTSTATUS WINAPI wow64_NtUnsubscribeWnfStateChange( UINT *args )
+{
+    const void *state_name = get_ptr( &args );
+    return NtUnsubscribeWnfStateChange( state_name );
+}
+
+NTSTATUS WINAPI wow64_NtGetCompleteWnfStateSubscription( UINT *args )
+{
+    const void *old_name = get_ptr( &args );
+    ULONG64 *old_pid = get_ptr( &args );
+    ULONG old_opts = get_ulong( &args );
+    ULONG old_mask = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG size = get_ulong( &args );
+
+    return NtGetCompleteWnfStateSubscription( old_name, old_pid, old_opts, old_mask, buffer, size );
+}
+
+NTSTATUS WINAPI wow64_NtSetWnfProcessNotificationEvent( UINT *args )
+{
+    HANDLE event = get_handle( &args );
+    return NtSetWnfProcessNotificationEvent( event );
+}
+
+/* Boot, Driver, System Environment, MUI, Power, Profile, KTM, Session, Misc thunks */
+
+NTSTATUS WINAPI wow64_NtAddBootEntry( UINT *args )
+{
+    void *entry = get_ptr( &args );
+    ULONG *id = get_ptr( &args );
+    return NtAddBootEntry( entry, id );
+}
+
+NTSTATUS WINAPI wow64_NtDeleteBootEntry( UINT *args )
+{
+    ULONG id = get_ulong( &args );
+    return NtDeleteBootEntry( id );
+}
+
+NTSTATUS WINAPI wow64_NtModifyBootEntry( UINT *args )
+{
+    void *entry = get_ptr( &args );
+    return NtModifyBootEntry( entry );
+}
+
+NTSTATUS WINAPI wow64_NtEnumerateBootEntries( UINT *args )
+{
+    void *buffer = get_ptr( &args );
+    ULONG *length = get_ptr( &args );
+    return NtEnumerateBootEntries( buffer, length );
+}
+
+NTSTATUS WINAPI wow64_NtQueryBootEntryOrder( UINT *args )
+{
+    ULONG *ids = get_ptr( &args );
+    ULONG *count = get_ptr( &args );
+    return NtQueryBootEntryOrder( ids, count );
+}
+
+NTSTATUS WINAPI wow64_NtSetBootEntryOrder( UINT *args )
+{
+    ULONG *ids = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+    return NtSetBootEntryOrder( ids, count );
+}
+
+NTSTATUS WINAPI wow64_NtQueryBootOptions( UINT *args )
+{
+    void *options = get_ptr( &args );
+    ULONG *length = get_ptr( &args );
+    return NtQueryBootOptions( options, length );
+}
+
+NTSTATUS WINAPI wow64_NtSetBootOptions( UINT *args )
+{
+    void *options = get_ptr( &args );
+    ULONG fields = get_ulong( &args );
+    return NtSetBootOptions( options, fields );
+}
+
+NTSTATUS WINAPI wow64_NtFilterBootOption( UINT *args )
+{
+    ULONG op = get_ulong( &args );
+    ULONG obj_type = get_ulong( &args );
+    ULONG elem_type = get_ulong( &args );
+    void *data = get_ptr( &args );
+    ULONG data_size = get_ulong( &args );
+    return NtFilterBootOption( op, obj_type, elem_type, data, data_size );
+}
+
+NTSTATUS WINAPI wow64_NtSerializeBoot( UINT *args )
+{
+    return NtSerializeBoot();
+}
+
+NTSTATUS WINAPI wow64_NtDisableLastKnownGood( UINT *args )
+{
+    return NtDisableLastKnownGood();
+}
+
+NTSTATUS WINAPI wow64_NtEnableLastKnownGood( UINT *args )
+{
+    return NtEnableLastKnownGood();
+}
+
+NTSTATUS WINAPI wow64_NtAddDriverEntry( UINT *args )
+{
+    void *entry = get_ptr( &args );
+    ULONG *id = get_ptr( &args );
+    return NtAddDriverEntry( entry, id );
+}
+
+NTSTATUS WINAPI wow64_NtDeleteDriverEntry( UINT *args )
+{
+    ULONG id = get_ulong( &args );
+    return NtDeleteDriverEntry( id );
+}
+
+NTSTATUS WINAPI wow64_NtModifyDriverEntry( UINT *args )
+{
+    void *entry = get_ptr( &args );
+    return NtModifyDriverEntry( entry );
+}
+
+NTSTATUS WINAPI wow64_NtEnumerateDriverEntries( UINT *args )
+{
+    void *buffer = get_ptr( &args );
+    ULONG *length = get_ptr( &args );
+    return NtEnumerateDriverEntries( buffer, length );
+}
+
+NTSTATUS WINAPI wow64_NtQueryDriverEntryOrder( UINT *args )
+{
+    ULONG *ids = get_ptr( &args );
+    ULONG *count = get_ptr( &args );
+    return NtQueryDriverEntryOrder( ids, count );
+}
+
+NTSTATUS WINAPI wow64_NtSetDriverEntryOrder( UINT *args )
+{
+    ULONG *ids = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+    return NtSetDriverEntryOrder( ids, count );
+}
+
+NTSTATUS WINAPI wow64_NtEnumerateSystemEnvironmentValuesEx( UINT *args )
+{
+    ULONG info_class = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG *length = get_ptr( &args );
+    return NtEnumerateSystemEnvironmentValuesEx( info_class, buffer, length );
+}
+
+NTSTATUS WINAPI wow64_NtSetSystemEnvironmentValue( UINT *args )
+{
+    UNICODE_STRING32 *name32 = get_ptr( &args );
+    UNICODE_STRING32 *val32 = get_ptr( &args );
+    UNICODE_STRING name, val;
+    return NtSetSystemEnvironmentValue( unicode_str_32to64( &name, name32 ), unicode_str_32to64( &val, val32 ) );
+}
+
+NTSTATUS WINAPI wow64_NtSetSystemEnvironmentValueEx( UINT *args )
+{
+    UNICODE_STRING32 *name32 = get_ptr( &args );
+    GUID *vendor = get_ptr( &args );
+    void *val = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG attrs = get_ulong( &args );
+    UNICODE_STRING name;
+    return NtSetSystemEnvironmentValueEx( unicode_str_32to64( &name, name32 ), vendor, val, length, attrs );
+}
+
+NTSTATUS WINAPI wow64_NtFlushInstallUILanguage( UINT *args )
+{
+    LANGID lang = (LANGID)get_ulong( &args );
+    ULONG flags = get_ulong( &args );
+    return NtFlushInstallUILanguage( lang, flags );
+}
+
+NTSTATUS WINAPI wow64_NtGetMUIRegistryInfo( UINT *args )
+{
+    ULONG flags = get_ulong( &args );
+    ULONG *size = get_ptr( &args );
+    void *data = get_ptr( &args );
+    return NtGetMUIRegistryInfo( flags, size, data );
+}
+
+NTSTATUS WINAPI wow64_NtGetDevicePowerState( UINT *args )
+{
+    HANDLE device = get_handle( &args );
+    DEVICE_POWER_STATE *state = get_ptr( &args );
+    return NtGetDevicePowerState( device, state );
+}
+
+NTSTATUS WINAPI wow64_NtSetSystemPowerState( UINT *args )
+{
+    POWER_ACTION action = get_ulong( &args );
+    SYSTEM_POWER_STATE min_state = get_ulong( &args );
+    ULONG flags = get_ulong( &args );
+    return NtSetSystemPowerState( action, min_state, flags );
+}
+
+NTSTATUS WINAPI wow64_NtCreateProfile( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    HANDLE process = get_handle( &args );
+    void *base = get_ptr( &args );
+    ULONG size = get_ulong( &args );
+    ULONG bucket = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG buf_size = get_ulong( &args );
+    KPROFILE_SOURCE source = get_ulong( &args );
+    KAFFINITY affinity = get_ulong( &args );
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateProfile( &handle, process, base, size, bucket, buffer, buf_size, source, affinity );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtCreateProfileEx( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    HANDLE process = get_handle( &args );
+    void *base = get_ptr( &args );
+    SIZE_T size = get_ulong( &args );
+    ULONG bucket = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG buf_size = get_ulong( &args );
+    KPROFILE_SOURCE source = get_ulong( &args );
+    USHORT group_count = (USHORT)get_ulong( &args );
+    USHORT *group_affinity = get_ptr( &args );
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateProfileEx( &handle, process, base, size, bucket, buffer, buf_size, source, group_count, group_affinity );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtStartProfile( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtStartProfile( handle );
+}
+
+NTSTATUS WINAPI wow64_NtStopProfile( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtStopProfile( handle );
+}
+
+NTSTATUS WINAPI wow64_NtQueryIntervalProfile( UINT *args )
+{
+    KPROFILE_SOURCE source = get_ulong( &args );
+    ULONG *interval = get_ptr( &args );
+    return NtQueryIntervalProfile( source, interval );
+}
+
+NTSTATUS WINAPI wow64_NtDrawText( UINT *args )
+{
+    UNICODE_STRING32 *str32 = get_ptr( &args );
+    UNICODE_STRING str;
+    return NtDrawText( unicode_str_32to64( &str, str32 ) );
+}
+
+NTSTATUS WINAPI wow64_NtDirectGraphicsCall( UINT *args )
+{
+    ULONG func = get_ulong( &args );
+    ULONG in_size = get_ulong( &args );
+    void *in_buf = get_ptr( &args );
+    ULONG out_size = get_ulong( &args );
+    void *out_buf = get_ptr( &args );
+    return NtDirectGraphicsCall( func, in_size, in_buf, out_size, out_buf );
+}
+
+NTSTATUS WINAPI wow64_NtLockProductActivationKeys( UINT *args )
+{
+    ULONG *pver = get_ptr( &args );
+    ULONG *psafe = get_ptr( &args );
+    return NtLockProductActivationKeys( pver, psafe );
+}
+
+NTSTATUS WINAPI wow64_NtManageHotPatch( UINT *args )
+{
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG info_len = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+    return NtManageHotPatch( info_class, info, info_len, ret_len );
+}
+
+NTSTATUS WINAPI wow64_NtManageWobTicket( UINT *args )
+{
+    ULONG op = get_ulong( &args );
+    void *in_buf = get_ptr( &args );
+    ULONG in_len = get_ulong( &args );
+    void *out_buf = get_ptr( &args );
+    return NtManageWobTicket( op, in_buf, in_len, out_buf );
+}
+
+NTSTATUS WINAPI wow64_NtMapCMFModule( UINT *args )
+{
+    ULONG what = get_ulong( &args );
+    ULONG index = get_ulong( &args );
+    ULONG *cache_idx = get_ptr( &args );
+    ULONG *cache_flags = get_ptr( &args );
+    ULONG *view_size = get_ptr( &args );
+    ULONG *base32 = get_ptr( &args );
+    void *base = NULL;
+    NTSTATUS status;
+
+    status = NtMapCMFModule( what, index, cache_idx, cache_flags, view_size, base32 ? &base : NULL );
+    put_addr( base32, base );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtPlugPlayControl( UINT *args )
+{
+    ULONG control_class = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    return NtPlugPlayControl( control_class, buffer, length );
+}
+
+NTSTATUS WINAPI wow64_NtSetDefaultHardErrorPort( UINT *args )
+{
+    HANDLE port = get_handle( &args );
+    return NtSetDefaultHardErrorPort( port );
+}
+
+NTSTATUS WINAPI wow64_NtSetUuidSeed( UINT *args )
+{
+    UCHAR *seed = get_ptr( &args );
+    return NtSetUuidSeed( seed );
+}
+
+NTSTATUS WINAPI wow64_NtVdmControl( UINT *args )
+{
+    ULONG service = get_ulong( &args );
+    void *data = get_ptr( &args );
+    return NtVdmControl( service, data );
+}
+
+NTSTATUS WINAPI wow64_NtOpenSession( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenSession( &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtNotifyChangeSession( UINT *args )
+{
+    HANDLE session = get_handle( &args );
+    ULONG seq = get_ulong( &args );
+    LARGE_INTEGER *time = get_ptr( &args );
+    ULONG action = get_ulong( &args );
+    ULONG state = get_ulong( &args );
+    void *data = get_ptr( &args );
+    ULONG data_len = get_ulong( &args );
+    ULONG flags = get_ulong( &args );
+    return NtNotifyChangeSession( session, seq, time, action, state, data, data_len, flags );
+}
+
+/* KTM thunks */
+
+NTSTATUS WINAPI wow64_NtCreateTransactionManager( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    UNICODE_STRING32 *log32 = get_ptr( &args );
+    ULONG opts = get_ulong( &args );
+    ULONG strength = get_ulong( &args );
+    struct object_attr64 attr;
+    UNICODE_STRING log;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateTransactionManager( &handle, access, objattr_32to64( &attr, attr32 ),
+                                         unicode_str_32to64( &log, log32 ), opts, strength );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtOpenTransactionManager( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    UNICODE_STRING32 *log32 = get_ptr( &args );
+    GUID *guid = get_ptr( &args );
+    ULONG opts = get_ulong( &args );
+    struct object_attr64 attr;
+    UNICODE_STRING log;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenTransactionManager( &handle, access, objattr_32to64( &attr, attr32 ),
+                                       unicode_str_32to64( &log, log32 ), guid, opts );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtQueryInformationTransactionManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+    return NtQueryInformationTransactionManager( handle, info_class, info, length, ret_len );
+}
+
+NTSTATUS WINAPI wow64_NtSetInformationTransactionManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    return NtSetInformationTransactionManager( handle, info_class, info, length );
+}
+
+NTSTATUS WINAPI wow64_NtRecoverTransactionManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtRecoverTransactionManager( handle );
+}
+
+NTSTATUS WINAPI wow64_NtRenameTransactionManager( UINT *args )
+{
+    UNICODE_STRING32 *log32 = get_ptr( &args );
+    GUID *guid = get_ptr( &args );
+    UNICODE_STRING log;
+    return NtRenameTransactionManager( unicode_str_32to64( &log, log32 ), guid );
+}
+
+NTSTATUS WINAPI wow64_NtRollforwardTransactionManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtRollforwardTransactionManager( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtCreateResourceManager( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    HANDLE tm = get_handle( &args );
+    GUID *guid = get_ptr( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG opts = get_ulong( &args );
+    UNICODE_STRING32 *desc32 = get_ptr( &args );
+    struct object_attr64 attr;
+    UNICODE_STRING desc;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateResourceManager( &handle, access, tm, guid, objattr_32to64( &attr, attr32 ),
+                                      opts, unicode_str_32to64( &desc, desc32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtOpenResourceManager( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    HANDLE tm = get_handle( &args );
+    GUID *guid = get_ptr( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenResourceManager( &handle, access, tm, guid, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtQueryInformationResourceManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+    return NtQueryInformationResourceManager( handle, info_class, info, length, ret_len );
+}
+
+NTSTATUS WINAPI wow64_NtSetInformationResourceManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    return NtSetInformationResourceManager( handle, info_class, info, length );
+}
+
+NTSTATUS WINAPI wow64_NtRecoverResourceManager( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    return NtRecoverResourceManager( handle );
+}
+
+NTSTATUS WINAPI wow64_NtGetNotificationResourceManager( UINT *args )
+{
+    HANDLE rm = get_handle( &args );
+    void *notif = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    LARGE_INTEGER *timeout = get_ptr( &args );
+    ULONG *ret_len = get_ptr( &args );
+    ULONG async_flag = get_ulong( &args );
+    ULONG_PTR async_ctx = get_ulong( &args );
+    return NtGetNotificationResourceManager( rm, notif, length, timeout, ret_len, async_flag, async_ctx );
+}
+
+NTSTATUS WINAPI wow64_NtRegisterProtocolAddressInformation( UINT *args )
+{
+    HANDLE rm = get_handle( &args );
+    GUID *proto = get_ptr( &args );
+    ULONG size = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG opts = get_ulong( &args );
+    return NtRegisterProtocolAddressInformation( rm, proto, size, info, opts );
+}
+
+NTSTATUS WINAPI wow64_NtOpenTransaction( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    GUID *uow = get_ptr( &args );
+    HANDLE tm = get_handle( &args );
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenTransaction( &handle, access, objattr_32to64( &attr, attr32 ), uow, tm );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtQueryInformationTransaction( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+    return NtQueryInformationTransaction( handle, info_class, info, length, ret_len );
+}
+
+NTSTATUS WINAPI wow64_NtSetInformationTransaction( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    return NtSetInformationTransaction( handle, info_class, info, length );
+}
+
+NTSTATUS WINAPI wow64_NtEnumerateTransactionObject( UINT *args )
+{
+    HANDLE root = get_handle( &args );
+    ULONG query_type = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+    return NtEnumerateTransactionObject( root, query_type, buffer, length, ret_len );
+}
+
+NTSTATUS WINAPI wow64_NtFreezeTransactions( UINT *args )
+{
+    LARGE_INTEGER *freeze = get_ptr( &args );
+    LARGE_INTEGER *thaw = get_ptr( &args );
+    return NtFreezeTransactions( freeze, thaw );
+}
+
+NTSTATUS WINAPI wow64_NtThawTransactions( UINT *args )
+{
+    return NtThawTransactions();
+}
+
+NTSTATUS WINAPI wow64_NtCreateEnlistment( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    HANDLE rm = get_handle( &args );
+    HANDLE tx = get_handle( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG opts = get_ulong( &args );
+    ULONG mask = get_ulong( &args );
+    void *key = get_ptr( &args );
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateEnlistment( &handle, access, rm, tx, objattr_32to64( &attr, attr32 ), opts, mask, key );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtOpenEnlistment( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    HANDLE rm = get_handle( &args );
+    GUID *guid = get_ptr( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenEnlistment( &handle, access, rm, guid, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+NTSTATUS WINAPI wow64_NtQueryInformationEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+    return NtQueryInformationEnlistment( handle, info_class, info, length, ret_len );
+}
+
+NTSTATUS WINAPI wow64_NtSetInformationEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    void *info = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    return NtSetInformationEnlistment( handle, info_class, info, length );
+}
+
+NTSTATUS WINAPI wow64_NtRecoverEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    void *key = get_ptr( &args );
+    return NtRecoverEnlistment( handle, key );
+}
+
+NTSTATUS WINAPI wow64_NtReadOnlyEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtReadOnlyEnlistment( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtPrePrepareEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtPrePrepareEnlistment( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtPrePrepareComplete( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtPrePrepareComplete( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtPrepareEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtPrepareEnlistment( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtPrepareComplete( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtPrepareComplete( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtCommitEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtCommitEnlistment( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtCommitComplete( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtCommitComplete( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtRollbackEnlistment( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtRollbackEnlistment( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtRollbackComplete( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtRollbackComplete( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtSinglePhaseReject( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    LARGE_INTEGER *clock = get_ptr( &args );
+    return NtSinglePhaseReject( handle, clock );
+}
+
+NTSTATUS WINAPI wow64_NtPropagationComplete( UINT *args )
+{
+    HANDLE rm = get_handle( &args );
+    ULONG cookie = get_ulong( &args );
+    ULONG len = get_ulong( &args );
+    void *buf = get_ptr( &args );
+    return NtPropagationComplete( rm, cookie, len, buf );
+}
+
+NTSTATUS WINAPI wow64_NtPropagationFailed( UINT *args )
+{
+    HANDLE rm = get_handle( &args );
+    ULONG cookie = get_ulong( &args );
+    NTSTATUS status = get_ulong( &args );
+    return NtPropagationFailed( rm, cookie, status );
+}

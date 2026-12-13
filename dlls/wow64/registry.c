@@ -562,3 +562,241 @@ NTSTATUS WINAPI wow64_NtUnloadKey( UINT *args )
 
     return NtUnloadKey( objattr_32to64( &attr, attr32 ));
 }
+
+
+/**********************************************************************
+ *           wow64_NtSaveKeyEx
+ */
+NTSTATUS WINAPI wow64_NtSaveKeyEx( UINT *args )
+{
+    HANDLE key = get_handle( &args );
+    HANDLE file = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+
+    return NtSaveKeyEx( key, file, flags );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSaveMergedKeys
+ */
+NTSTATUS WINAPI wow64_NtSaveMergedKeys( UINT *args )
+{
+    HANDLE high_key = get_handle( &args );
+    HANDLE low_key = get_handle( &args );
+    HANDLE file = get_handle( &args );
+
+    return NtSaveMergedKeys( high_key, low_key, file );
+}
+
+
+/**********************************************************************
+ *           wow64_NtUnloadKey2
+ */
+NTSTATUS WINAPI wow64_NtUnloadKey2( UINT *args )
+{
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    struct object_attr64 attr;
+    return NtUnloadKey2( objattr_32to64( &attr, attr32 ), flags );
+}
+
+
+/**********************************************************************
+ *           wow64_NtUnloadKeyEx
+ */
+NTSTATUS WINAPI wow64_NtUnloadKeyEx( UINT *args )
+{
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    HANDLE event = get_handle( &args );
+
+    struct object_attr64 attr;
+    return NtUnloadKeyEx( objattr_32to64( &attr, attr32 ), event );
+}
+
+
+/**********************************************************************
+ *           wow64_NtLoadKey3
+ */
+NTSTATUS WINAPI wow64_NtLoadKey3( UINT *args )
+{
+    OBJECT_ATTRIBUTES32 *target32 = get_ptr( &args );
+    OBJECT_ATTRIBUTES32 *source32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+    void *params = get_ptr( &args );
+    ULONG param_count = get_ulong( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    ULONG *root_ptr = get_ptr( &args );
+    void *reserved = get_ptr( &args );
+
+    struct object_attr64 target, source;
+    HANDLE root = 0;
+    NTSTATUS status;
+
+    status = NtLoadKey3( objattr_32to64( &target, target32 ), objattr_32to64( &source, source32 ),
+                         flags, params, param_count, access, root_ptr ? &root : NULL, reserved );
+    if (root_ptr) put_handle( root_ptr, root );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCompactKeys
+ */
+NTSTATUS WINAPI wow64_NtCompactKeys( UINT *args )
+{
+    ULONG count = get_ulong( &args );
+    ULONG *keys32 = get_ptr( &args );
+
+    HANDLE *keys = NULL;
+    ULONG i;
+
+    if (count)
+    {
+        if (!keys32) return STATUS_INVALID_PARAMETER;
+        keys = Wow64AllocateTemp( count * sizeof(*keys) );
+        for (i = 0; i < count; i++) keys[i] = LongToHandle( keys32[i] );
+    }
+    return NtCompactKeys( count, keys );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCompressKey
+ */
+NTSTATUS WINAPI wow64_NtCompressKey( UINT *args )
+{
+    HANDLE key = get_handle( &args );
+    return NtCompressKey( key );
+}
+
+
+/**********************************************************************
+ *           wow64_NtLockRegistryKey
+ */
+NTSTATUS WINAPI wow64_NtLockRegistryKey( UINT *args )
+{
+    HANDLE key = get_handle( &args );
+    return NtLockRegistryKey( key );
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryOpenSubKeys
+ */
+NTSTATUS WINAPI wow64_NtQueryOpenSubKeys( UINT *args )
+{
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG *count = get_ptr( &args );
+
+    struct object_attr64 attr;
+    return NtQueryOpenSubKeys( objattr_32to64( &attr, attr32 ), count );
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryOpenSubKeysEx
+ */
+NTSTATUS WINAPI wow64_NtQueryOpenSubKeysEx( UINT *args )
+{
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG *req_size = get_ptr( &args );
+
+    struct object_attr64 attr;
+    return NtQueryOpenSubKeysEx( objattr_32to64( &attr, attr32 ), length, buffer, req_size );
+}
+
+
+/**********************************************************************
+ *           wow64_NtFreezeRegistry
+ */
+NTSTATUS WINAPI wow64_NtFreezeRegistry( UINT *args )
+{
+    ULONG timeout = get_ulong( &args );
+    return NtFreezeRegistry( timeout );
+}
+
+
+/**********************************************************************
+ *           wow64_NtThawRegistry
+ */
+NTSTATUS WINAPI wow64_NtThawRegistry( UINT *args )
+{
+    return NtThawRegistry();
+}
+
+
+/**********************************************************************
+ *           wow64_NtInitializeRegistry
+ */
+NTSTATUS WINAPI wow64_NtInitializeRegistry( UINT *args )
+{
+    BOOLEAN setup_boot = get_ulong( &args );
+    return NtInitializeRegistry( setup_boot );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateRegistryTransaction
+ */
+NTSTATUS WINAPI wow64_NtCreateRegistryTransaction( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateRegistryTransaction( &handle, access, objattr_32to64( &attr, attr32 ), flags );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtOpenRegistryTransaction
+ */
+NTSTATUS WINAPI wow64_NtOpenRegistryTransaction( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtOpenRegistryTransaction( &handle, access, objattr_32to64( &attr, attr32 ) );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCommitRegistryTransaction
+ */
+NTSTATUS WINAPI wow64_NtCommitRegistryTransaction( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+
+    return NtCommitRegistryTransaction( handle, flags );
+}
+
+
+/**********************************************************************
+ *           wow64_NtRollbackRegistryTransaction
+ */
+NTSTATUS WINAPI wow64_NtRollbackRegistryTransaction( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+
+    return NtRollbackRegistryTransaction( handle, flags );
+}

@@ -1056,3 +1056,174 @@ NTSTATUS WINAPI wow64_NtWriteFileGather( UINT *args )
     put_iosb( io32, &io );
     return status;
 }
+
+
+/**********************************************************************
+ *           wow64_NtCopyFileChunk
+ */
+NTSTATUS WINAPI wow64_NtCopyFileChunk( UINT *args )
+{
+    HANDLE source = get_handle( &args );
+    HANDLE dest = get_handle( &args );
+    HANDLE event = get_handle( &args );
+    IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    LARGE_INTEGER *src_off = get_ptr( &args );
+    LARGE_INTEGER *dst_off = get_ptr( &args );
+    ULONG *src_key = get_ptr( &args );
+    ULONG *dst_key = get_ptr( &args );
+    ULONG flags = get_ulong( &args );
+
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    status = NtCopyFileChunk( source, dest, event, iosb_32to64( &io, io32 ), length,
+                              src_off, dst_off, src_key, dst_key, flags );
+    put_iosb( io32, &io );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtNotifyChangeDirectoryFileEx
+ */
+NTSTATUS WINAPI wow64_NtNotifyChangeDirectoryFileEx( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    HANDLE event = get_handle( &args );
+    ULONG apc = get_ulong( &args );
+    ULONG apc_param = get_ulong( &args );
+    IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    ULONG len = get_ulong( &args );
+    ULONG filter = get_ulong( &args );
+    BOOLEAN subtree = get_ulong( &args );
+    ULONG info_class = get_ulong( &args );
+
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    status = NtNotifyChangeDirectoryFileEx( handle, event, apc_32to64( apc ),
+                                            apc_param_32to64( apc, apc_param ), iosb_32to64_probe( &io, io32 ),
+                                            buffer, len, filter, subtree, info_class );
+    put_iosb( io32, &io );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateIoRing
+ */
+NTSTATUS WINAPI wow64_NtCreateIoRing( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ULONG create_size = get_ulong( &args );
+    void *create_params = get_ptr( &args );
+    ULONG info_size = get_ulong( &args );
+    void *info = get_ptr( &args );
+
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateIoRing( &handle, create_size, create_params, info_size, info );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryIoRingCapabilities
+ */
+NTSTATUS WINAPI wow64_NtQueryIoRingCapabilities( UINT *args )
+{
+    SIZE_T length = get_ulong( &args );
+    void *caps = get_ptr( &args );
+
+    return NtQueryIoRingCapabilities( length, caps );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetInformationIoRing
+ */
+NTSTATUS WINAPI wow64_NtSetInformationIoRing( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG info_class = get_ulong( &args );
+    ULONG length = get_ulong( &args );
+    void *info = get_ptr( &args );
+
+    return NtSetInformationIoRing( handle, info_class, length, info );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSubmitIoRing
+ */
+NTSTATUS WINAPI wow64_NtSubmitIoRing( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+    ULONG wait_ops = get_ulong( &args );
+    LARGE_INTEGER *timeout = get_ptr( &args );
+
+    return NtSubmitIoRing( handle, flags, wait_ops, timeout );
+}
+
+
+/**********************************************************************
+ *           wow64_NtQueryQuotaInformationFile
+ */
+NTSTATUS WINAPI wow64_NtQueryQuotaInformationFile( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    BOOLEAN return_single = get_ulong( &args );
+    void *sid_list = get_ptr( &args );
+    ULONG sid_list_len = get_ulong( &args );
+    PSID start_sid = get_ptr( &args );
+    BOOLEAN restart_scan = get_ulong( &args );
+
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    status = NtQueryQuotaInformationFile( handle, iosb_32to64( &io, io32 ), buffer, length,
+                                          return_single, sid_list, sid_list_len, start_sid, restart_scan );
+    put_iosb( io32, &io );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetQuotaInformationFile
+ */
+NTSTATUS WINAPI wow64_NtSetQuotaInformationFile( UINT *args )
+{
+    HANDLE handle = get_handle( &args );
+    IO_STATUS_BLOCK32 *io32 = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+
+    IO_STATUS_BLOCK io;
+    NTSTATUS status;
+
+    status = NtSetQuotaInformationFile( handle, iosb_32to64( &io, io32 ), buffer, length );
+    put_iosb( io32, &io );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtTranslateFilePath
+ */
+NTSTATUS WINAPI wow64_NtTranslateFilePath( UINT *args )
+{
+    void *input_path = get_ptr( &args );
+    ULONG output_type = get_ulong( &args );
+    void *output_path = get_ptr( &args );
+    ULONG *output_len = get_ptr( &args );
+
+    return NtTranslateFilePath( input_path, output_type, output_path, output_len );
+}

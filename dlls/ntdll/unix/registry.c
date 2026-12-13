@@ -1335,3 +1335,194 @@ NTSTATUS WINAPI NtQueryLicenseValue( const UNICODE_STRING *name, ULONG *type,
     free( info );
     return status;
 }
+
+
+/***********************************************************************
+ *           NtSaveKeyEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSaveKeyEx( HANDLE key, HANDLE file, ULONG flags )
+{
+    TRACE( "(%p, %p, %#x)\n", key, file, (unsigned int)flags );
+    return NtSaveKey( key, file );
+}
+
+
+/***********************************************************************
+ *           NtSaveMergedKeys (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSaveMergedKeys( HANDLE high_key, HANDLE low_key, HANDLE file )
+{
+    FIXME( "(%p, %p, %p) stub\n", high_key, low_key, file );
+    if (!high_key || !low_key || !file) return STATUS_INVALID_HANDLE;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtUnloadKey2 (NTDLL.@)
+ */
+NTSTATUS WINAPI NtUnloadKey2( OBJECT_ATTRIBUTES *attr, ULONG flags )
+{
+    TRACE( "(%p, %#x)\n", attr, (unsigned int)flags );
+    return NtUnloadKey( attr );
+}
+
+
+/***********************************************************************
+ *           NtUnloadKeyEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtUnloadKeyEx( OBJECT_ATTRIBUTES *attr, HANDLE event )
+{
+    NTSTATUS status;
+    TRACE( "(%p, %p)\n", attr, event );
+    status = NtUnloadKey( attr );
+    if (!status && event) NtSetEvent( event, NULL );
+    return status;
+}
+
+
+/***********************************************************************
+ *           NtLoadKey3 (NTDLL.@)
+ */
+NTSTATUS WINAPI NtLoadKey3( OBJECT_ATTRIBUTES *target_key, OBJECT_ATTRIBUTES *source_file, ULONG flags,
+                            PVOID load_params, ULONG param_count, ACCESS_MASK desired_access,
+                            HANDLE *root_handle, PVOID reserved )
+{
+    FIXME( "(%p, %p, %#x, %p, %u, %#x, %p, %p) stub\n", target_key, source_file, (unsigned int)flags,
+           load_params, (unsigned int)param_count, (unsigned int)desired_access, root_handle, reserved );
+    if (root_handle) *root_handle = NULL;
+    return NtLoadKey2( target_key, source_file, flags );
+}
+
+
+/***********************************************************************
+ *           NtCompactKeys (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCompactKeys( ULONG count, HANDLE *keys )
+{
+    TRACE( "(%u, %p)\n", (unsigned int)count, keys );
+    if (count && !keys) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtCompressKey (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCompressKey( HANDLE key )
+{
+    TRACE( "(%p)\n", key );
+    return key ? STATUS_SUCCESS : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtLockRegistryKey (NTDLL.@)
+ */
+NTSTATUS WINAPI NtLockRegistryKey( HANDLE key )
+{
+    TRACE( "(%p)\n", key );
+    return key ? STATUS_SUCCESS : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtQueryOpenSubKeys (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryOpenSubKeys( OBJECT_ATTRIBUTES *target_key, ULONG *handle_count )
+{
+    TRACE( "(%p, %p)\n", target_key, handle_count );
+    if (!target_key || !handle_count) return STATUS_INVALID_PARAMETER;
+    *handle_count = 0;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtQueryOpenSubKeysEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryOpenSubKeysEx( OBJECT_ATTRIBUTES *target_key, ULONG buffer_length,
+                                      PVOID buffer, ULONG *required_size )
+{
+    TRACE( "(%p, %u, %p, %p)\n", target_key, (unsigned int)buffer_length, buffer, required_size );
+    if (!target_key || !required_size) return STATUS_INVALID_PARAMETER;
+    *required_size = sizeof(ULONG);
+    if (!buffer || buffer_length < sizeof(ULONG)) return STATUS_BUFFER_OVERFLOW;
+    *(ULONG *)buffer = 0;
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtFreezeRegistry (NTDLL.@)
+ */
+NTSTATUS WINAPI NtFreezeRegistry( ULONG timeout )
+{
+    FIXME( "(%u) stub\n", (unsigned int)timeout );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtThawRegistry (NTDLL.@)
+ */
+NTSTATUS WINAPI NtThawRegistry( void )
+{
+    FIXME( "() stub\n" );
+    return STATUS_SUCCESS;
+}
+
+
+/***********************************************************************
+ *           NtInitializeRegistry (NTDLL.@)
+ */
+NTSTATUS WINAPI NtInitializeRegistry( BOOLEAN setup_boot )
+{
+    FIXME( "(%u) stub\n", setup_boot );
+    return STATUS_ACCESS_DENIED;
+}
+
+
+/***********************************************************************
+ *           NtCreateRegistryTransaction (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateRegistryTransaction( HANDLE *handle, ACCESS_MASK access,
+                                             OBJECT_ATTRIBUTES *attr, ULONG flags )
+{
+    FIXME( "(%p, %#x, %p, %#x) stub\n", handle, (unsigned int)access, attr, (unsigned int)flags );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtOpenRegistryTransaction (NTDLL.@)
+ */
+NTSTATUS WINAPI NtOpenRegistryTransaction( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p) stub\n", handle, (unsigned int)access, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtCommitRegistryTransaction (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCommitRegistryTransaction( HANDLE handle, ULONG flags )
+{
+    FIXME( "(%p, %#x) stub\n", handle, (unsigned int)flags );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtRollbackRegistryTransaction (NTDLL.@)
+ */
+NTSTATUS WINAPI NtRollbackRegistryTransaction( HANDLE handle, ULONG flags )
+{
+    FIXME( "(%p, %#x) stub\n", handle, (unsigned int)flags );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}

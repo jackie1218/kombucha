@@ -1064,3 +1064,429 @@ NTSTATUS WINAPI wow64_NtSetSecurityObject( UINT *args )
 
     return NtSetSecurityObject( handle, info, secdesc_32to64( &sd, sd32 ));
 }
+
+
+/**********************************************************************
+ *           wow64_NtCompareSigningLevels
+ */
+NTSTATUS WINAPI wow64_NtCompareSigningLevels( UINT *args )
+{
+    UCHAR current_level = (UCHAR)get_ulong( &args );
+    UCHAR required_level = (UCHAR)get_ulong( &args );
+
+    return NtCompareSigningLevels( current_level, required_level );
+}
+
+
+/**********************************************************************
+ *           wow64_NtQuerySecurityAttributesToken
+ */
+NTSTATUS WINAPI wow64_NtQuerySecurityAttributesToken( UINT *args )
+{
+    HANDLE token = get_handle( &args );
+    UNICODE_STRING32 *attrs32 = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+    void *buffer = get_ptr( &args );
+    ULONG length = get_ulong( &args );
+    ULONG *ret_len = get_ptr( &args );
+
+    UNICODE_STRING attr;
+    if (count && !attrs32) return STATUS_INVALID_PARAMETER;
+    return NtQuerySecurityAttributesToken( token, attrs32 ? unicode_str_32to64( &attr, attrs32 ) : NULL,
+                                           count, buffer, length, ret_len );
+}
+
+
+/**********************************************************************
+ *           wow64_NtGetCachedSigningLevel
+ */
+NTSTATUS WINAPI wow64_NtGetCachedSigningLevel( UINT *args )
+{
+    HANDLE file = get_handle( &args );
+    ULONG *flags = get_ptr( &args );
+    UCHAR *level = get_ptr( &args );
+    UCHAR *thumbprint = get_ptr( &args );
+    ULONG *thumbprint_size = get_ptr( &args );
+    ULONG *thumbprint_alg = get_ptr( &args );
+
+    return NtGetCachedSigningLevel( file, flags, level, thumbprint, thumbprint_size, thumbprint_alg );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetCachedSigningLevel
+ */
+NTSTATUS WINAPI wow64_NtSetCachedSigningLevel( UINT *args )
+{
+    ULONG flags = get_ulong( &args );
+    UCHAR level = (UCHAR)get_ulong( &args );
+    ULONG *source32 = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+    HANDLE target = get_handle( &args );
+
+    HANDLE *sources = NULL;
+    ULONG i;
+
+    if (count)
+    {
+        if (!source32) return STATUS_INVALID_PARAMETER;
+        sources = Wow64AllocateTemp( count * sizeof(*sources) );
+        for (i = 0; i < count; i++) sources[i] = LongToHandle( source32[i] );
+    }
+    return NtSetCachedSigningLevel( flags, level, sources, count, target );
+}
+
+
+/**********************************************************************
+ *           wow64_NtSetCachedSigningLevel2
+ */
+NTSTATUS WINAPI wow64_NtSetCachedSigningLevel2( UINT *args )
+{
+    ULONG flags = get_ulong( &args );
+    UCHAR level = (UCHAR)get_ulong( &args );
+    ULONG *source32 = get_ptr( &args );
+    ULONG count = get_ulong( &args );
+    HANDLE target = get_handle( &args );
+    void *info = get_ptr( &args );
+
+    HANDLE *sources = NULL;
+    ULONG i;
+
+    if (count)
+    {
+        if (!source32) return STATUS_INVALID_PARAMETER;
+        sources = Wow64AllocateTemp( count * sizeof(*sources) );
+        for (i = 0; i < count; i++) sources[i] = LongToHandle( source32[i] );
+    }
+    return NtSetCachedSigningLevel2( flags, level, sources, count, target, info );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAccessCheckByType
+ */
+NTSTATUS WINAPI wow64_NtAccessCheckByType( UINT *args )
+{
+    SECURITY_DESCRIPTOR *sd32 = get_ptr( &args );
+    PSID principal_sid = get_ptr( &args );
+    HANDLE token = get_handle( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    void *obj_list = get_ptr( &args );
+    ULONG list_len = get_ulong( &args );
+    GENERIC_MAPPING *mapping = get_ptr( &args );
+    PRIVILEGE_SET *privs = get_ptr( &args );
+    ULONG *priv_len = get_ptr( &args );
+    ACCESS_MASK *granted = get_ptr( &args );
+    NTSTATUS *status = get_ptr( &args );
+
+    SECURITY_DESCRIPTOR sd;
+
+    return NtAccessCheckByType( secdesc_32to64( &sd, sd32 ), principal_sid, token, access,
+                                obj_list, list_len, mapping, privs, priv_len, granted, status );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAccessCheckByTypeResultList
+ */
+NTSTATUS WINAPI wow64_NtAccessCheckByTypeResultList( UINT *args )
+{
+    SECURITY_DESCRIPTOR *sd32 = get_ptr( &args );
+    PSID principal_sid = get_ptr( &args );
+    HANDLE token = get_handle( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    void *obj_list = get_ptr( &args );
+    ULONG list_len = get_ulong( &args );
+    GENERIC_MAPPING *mapping = get_ptr( &args );
+    PRIVILEGE_SET *privs = get_ptr( &args );
+    ULONG *priv_len = get_ptr( &args );
+    ACCESS_MASK *granted = get_ptr( &args );
+    NTSTATUS *status = get_ptr( &args );
+
+    SECURITY_DESCRIPTOR sd;
+
+    return NtAccessCheckByTypeResultList( secdesc_32to64( &sd, sd32 ), principal_sid, token, access,
+                                          obj_list, list_len, mapping, privs, priv_len, granted, status );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAccessCheckByTypeResultListAndAuditAlarm
+ */
+NTSTATUS WINAPI wow64_NtAccessCheckByTypeResultListAndAuditAlarm( UINT *args )
+{
+    UNICODE_STRING32 *sub32 = get_ptr( &args );
+    void *handle_id = get_ptr( &args );
+    UNICODE_STRING32 *type32 = get_ptr( &args );
+    UNICODE_STRING32 *obj32 = get_ptr( &args );
+    SECURITY_DESCRIPTOR *sd32 = get_ptr( &args );
+    PSID principal_sid = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    AUDIT_EVENT_TYPE audit_type = get_ulong( &args );
+    ULONG flags = get_ulong( &args );
+    void *obj_list = get_ptr( &args );
+    ULONG list_len = get_ulong( &args );
+    GENERIC_MAPPING *mapping = get_ptr( &args );
+    BOOLEAN creation = get_ulong( &args );
+    ACCESS_MASK *granted = get_ptr( &args );
+    NTSTATUS *status = get_ptr( &args );
+    BOOLEAN *on_close = get_ptr( &args );
+
+    UNICODE_STRING sub, type, obj;
+    SECURITY_DESCRIPTOR sd;
+
+    return NtAccessCheckByTypeResultListAndAuditAlarm( unicode_str_32to64( &sub, sub32 ), handle_id,
+                                                       unicode_str_32to64( &type, type32 ),
+                                                       unicode_str_32to64( &obj, obj32 ),
+                                                       secdesc_32to64( &sd, sd32 ), principal_sid,
+                                                       access, audit_type, flags, obj_list, list_len,
+                                                       mapping, creation, granted, status, on_close );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAccessCheckByTypeResultListAndAuditAlarmByHandle
+ */
+NTSTATUS WINAPI wow64_NtAccessCheckByTypeResultListAndAuditAlarmByHandle( UINT *args )
+{
+    UNICODE_STRING32 *sub32 = get_ptr( &args );
+    void *handle_id = get_ptr( &args );
+    HANDLE client_token = get_handle( &args );
+    UNICODE_STRING32 *type32 = get_ptr( &args );
+    UNICODE_STRING32 *obj32 = get_ptr( &args );
+    SECURITY_DESCRIPTOR *sd32 = get_ptr( &args );
+    PSID principal_sid = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    AUDIT_EVENT_TYPE audit_type = get_ulong( &args );
+    ULONG flags = get_ulong( &args );
+    void *obj_list = get_ptr( &args );
+    ULONG list_len = get_ulong( &args );
+    GENERIC_MAPPING *mapping = get_ptr( &args );
+    BOOLEAN creation = get_ulong( &args );
+    ACCESS_MASK *granted = get_ptr( &args );
+    NTSTATUS *status = get_ptr( &args );
+    BOOLEAN *on_close = get_ptr( &args );
+
+    UNICODE_STRING sub, type, obj;
+    SECURITY_DESCRIPTOR sd;
+
+    return NtAccessCheckByTypeResultListAndAuditAlarmByHandle( unicode_str_32to64( &sub, sub32 ), handle_id,
+                                                               client_token, unicode_str_32to64( &type, type32 ),
+                                                               unicode_str_32to64( &obj, obj32 ),
+                                                               secdesc_32to64( &sd, sd32 ), principal_sid,
+                                                               access, audit_type, flags, obj_list, list_len,
+                                                               mapping, creation, granted, status, on_close );
+}
+
+
+/**********************************************************************
+ *           wow64_NtRevertContainerImpersonation
+ */
+NTSTATUS WINAPI wow64_NtRevertContainerImpersonation( UINT *args )
+{
+    return NtRevertContainerImpersonation();
+}
+
+
+/**********************************************************************
+ *           wow64_NtImpersonateThread
+ */
+NTSTATUS WINAPI wow64_NtImpersonateThread( UINT *args )
+{
+    HANDLE thread = get_handle( &args );
+    HANDLE target = get_handle( &args );
+    SECURITY_QUALITY_OF_SERVICE *qos = get_ptr( &args );
+
+    return NtImpersonateThread( thread, target, qos );
+}
+
+
+/**********************************************************************
+ *           wow64_NtAdjustTokenClaimsAndDeviceGroups
+ */
+NTSTATUS WINAPI wow64_NtAdjustTokenClaimsAndDeviceGroups( UINT *args )
+{
+    HANDLE token = get_handle( &args );
+    BOOLEAN user_reset = get_ulong( &args );
+    BOOLEAN device_reset = get_ulong( &args );
+    BOOLEAN groups_reset = get_ulong( &args );
+    void *a5 = get_ptr( &args );
+    void *a6 = get_ptr( &args );
+    void *a7 = get_ptr( &args );
+    void *a8 = get_ptr( &args );
+    void *a9 = get_ptr( &args );
+    void *a10 = get_ptr( &args );
+    void *a11 = get_ptr( &args );
+    void *a12 = get_ptr( &args );
+    ULONG a13 = get_ulong( &args );
+    void *a14 = get_ptr( &args );
+    void *a15 = get_ptr( &args );
+    ULONG *a16 = get_ptr( &args );
+
+    return NtAdjustTokenClaimsAndDeviceGroups( token, user_reset, device_reset, groups_reset,
+                                               a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16 );
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateTokenEx
+ */
+NTSTATUS WINAPI wow64_NtCreateTokenEx( UINT *args )
+{
+    ULONG *handle_ptr = get_ptr( &args );
+    ACCESS_MASK access = get_ulong( &args );
+    OBJECT_ATTRIBUTES32 *attr32 = get_ptr( &args );
+    TOKEN_TYPE type = get_ulong( &args );
+    LUID *auth_id = get_ptr( &args );
+    LARGE_INTEGER *expiration = get_ptr( &args );
+    void *user = get_ptr( &args );
+    void *groups = get_ptr( &args );
+    void *privs = get_ptr( &args );
+    void *user_attrs = get_ptr( &args );
+    void *device_attrs = get_ptr( &args );
+    void *owner = get_ptr( &args );
+    void *primary_group = get_ptr( &args );
+    void *dacl = get_ptr( &args );
+    void *source = get_ptr( &args );
+    void *device_groups = get_ptr( &args );
+    void *auth_policy = get_ptr( &args );
+
+    struct object_attr64 attr;
+    HANDLE handle = 0;
+    NTSTATUS status;
+
+    status = NtCreateTokenEx( &handle, access, objattr_32to64( &attr, attr32 ), type, auth_id, expiration,
+                              user, groups, privs, user_attrs, device_attrs, owner, primary_group,
+                              dacl, source, device_groups, auth_policy );
+    put_handle( handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtFilterTokenEx
+ */
+NTSTATUS WINAPI wow64_NtFilterTokenEx( UINT *args )
+{
+    HANDLE token = get_handle( &args );
+    ULONG flags = get_ulong( &args );
+    TOKEN_GROUPS32 *sids32 = get_ptr( &args );
+    TOKEN_PRIVILEGES *privs = get_ptr( &args );
+    TOKEN_GROUPS32 *restricted32 = get_ptr( &args );
+    ULONG c1 = get_ulong( &args );
+    void *p1 = get_ptr( &args );
+    ULONG c2 = get_ulong( &args );
+    void *p2 = get_ptr( &args );
+    ULONG c3 = get_ulong( &args );
+    void *p3 = get_ptr( &args );
+    ULONG c4 = get_ulong( &args );
+    void *p4 = get_ptr( &args );
+    ULONG *new_handle_ptr = get_ptr( &args );
+
+    TOKEN_GROUPS *sids, *restricted;
+    HANDLE handle = 0;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    sids = token_groups_32to64( sids32, &status );
+    if (status) return status;
+    restricted = token_groups_32to64( restricted32, &status );
+    if (status) return status;
+    status = NtFilterTokenEx( token, flags, sids, privs, restricted, c1, p1, c2, p2, c3, p3, c4, p4, &handle );
+    put_handle( new_handle_ptr, handle );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtDeleteObjectAuditAlarm
+ */
+NTSTATUS WINAPI wow64_NtDeleteObjectAuditAlarm( UINT *args )
+{
+    UNICODE_STRING32 *sub32 = get_ptr( &args );
+    void *handle_id = get_ptr( &args );
+    BOOLEAN on_close = get_ulong( &args );
+
+    UNICODE_STRING sub;
+    return NtDeleteObjectAuditAlarm( unicode_str_32to64( &sub, sub32 ), handle_id, on_close );
+}
+
+
+/**********************************************************************
+ *           wow64_NtOpenObjectAuditAlarm
+ */
+NTSTATUS WINAPI wow64_NtOpenObjectAuditAlarm( UINT *args )
+{
+    UNICODE_STRING32 *sub32 = get_ptr( &args );
+    ULONG *handle_id = get_ptr( &args );
+    UNICODE_STRING32 *type32 = get_ptr( &args );
+    UNICODE_STRING32 *obj32 = get_ptr( &args );
+    SECURITY_DESCRIPTOR *sd32 = get_ptr( &args );
+    HANDLE client_token = get_handle( &args );
+    ACCESS_MASK desired = get_ulong( &args );
+    ACCESS_MASK granted = get_ulong( &args );
+    PRIVILEGE_SET *privs = get_ptr( &args );
+    BOOLEAN creation = get_ulong( &args );
+    BOOLEAN access_granted = get_ulong( &args );
+    BOOLEAN *on_close = get_ptr( &args );
+
+    UNICODE_STRING sub, type, obj;
+    SECURITY_DESCRIPTOR sd;
+    HANDLE id = handle_id ? LongToHandle( *handle_id ) : NULL;
+
+    return NtOpenObjectAuditAlarm( unicode_str_32to64( &sub, sub32 ), handle_id ? &id : NULL,
+                                   unicode_str_32to64( &type, type32 ), unicode_str_32to64( &obj, obj32 ),
+                                   secdesc_32to64( &sd, sd32 ), client_token, desired, granted,
+                                   privs, creation, access_granted, on_close );
+}
+
+
+/**********************************************************************
+ *           wow64_NtPrivilegeObjectAuditAlarm
+ */
+NTSTATUS WINAPI wow64_NtPrivilegeObjectAuditAlarm( UINT *args )
+{
+    UNICODE_STRING32 *sub32 = get_ptr( &args );
+    HANDLE handle_id = get_handle( &args );
+    HANDLE token = get_handle( &args );
+    ULONG desired = get_ulong( &args );
+    PRIVILEGE_SET *privs = get_ptr( &args );
+    BOOLEAN granted = get_ulong( &args );
+
+    UNICODE_STRING sub;
+    return NtPrivilegeObjectAuditAlarm( unicode_str_32to64( &sub, sub32 ), handle_id, token, desired, privs, granted );
+}
+
+
+/**********************************************************************
+ *           wow64_NtPrivilegedServiceAuditAlarm
+ */
+NTSTATUS WINAPI wow64_NtPrivilegedServiceAuditAlarm( UINT *args )
+{
+    UNICODE_STRING32 *sub32 = get_ptr( &args );
+    UNICODE_STRING32 *svc32 = get_ptr( &args );
+    HANDLE token = get_handle( &args );
+    PRIVILEGE_SET *privs = get_ptr( &args );
+    BOOLEAN granted = get_ulong( &args );
+
+    UNICODE_STRING sub, svc;
+    return NtPrivilegedServiceAuditAlarm( unicode_str_32to64( &sub, sub32 ), unicode_str_32to64( &svc, svc32 ),
+                                          token, privs, granted );
+}
+
+
+/**********************************************************************
+ *           wow64_NtQuerySecurityPolicy
+ */
+NTSTATUS WINAPI wow64_NtQuerySecurityPolicy( UINT *args )
+{
+    UNICODE_STRING32 *policy32 = get_ptr( &args );
+    UNICODE_STRING32 *key32 = get_ptr( &args );
+    UNICODE_STRING32 *val32 = get_ptr( &args );
+    ULONG val_type = get_ulong( &args );
+    void *value = get_ptr( &args );
+    ULONG *val_size = get_ptr( &args );
+
+    UNICODE_STRING policy, key, val;
+    return NtQuerySecurityPolicy( unicode_str_32to64( &policy, policy32 ), unicode_str_32to64( &key, key32 ),
+                                  unicode_str_32to64( &val, val32 ), val_type, value, val_size );
+}

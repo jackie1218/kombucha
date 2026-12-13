@@ -2671,3 +2671,150 @@ NTSTATUS WINAPI NtDebugContinue( HANDLE handle, CLIENT_ID *client, NTSTATUS stat
     SERVER_END_REQ;
     return ret;
 }
+
+
+/***********************************************************************
+ *           NtCreateProcess (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateProcess( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                 HANDLE parent_process, BOOLEAN inherit_table, HANDLE section,
+                                 HANDLE debug_port, HANDLE exception_port )
+{
+    TRACE( "(%p, %#x, %p, %p, %u, %p, %p, %p)\n", handle, (unsigned int)access, attr, parent_process,
+           inherit_table, section, debug_port, exception_port );
+    return NtCreateProcessEx( handle, access, attr, parent_process,
+                              inherit_table ? 0x00000004 /* PROCESS_CREATE_FLAGS_INHERIT_HANDLES */ : 0,
+                              section, debug_port, exception_port, 0 );
+}
+
+
+/***********************************************************************
+ *           NtAcquireProcessActivityReference (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAcquireProcessActivityReference( HANDLE *activity_handle, HANDLE process_handle, ULONG type )
+{
+    FIXME( "(%p, %p, %u) stub\n", activity_handle, process_handle, (unsigned int)type );
+    if (!activity_handle) return STATUS_ACCESS_VIOLATION;
+    *activity_handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtCreateProcessStateChange (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateProcessStateChange( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                            HANDLE process_handle, ULONG reserved )
+{
+    FIXME( "(%p, %#x, %p, %p, %#x) stub\n", handle, (unsigned int)access, attr, process_handle, (unsigned int)reserved );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtChangeProcessState (NTDLL.@)
+ */
+NTSTATUS WINAPI NtChangeProcessState( HANDLE state_change, HANDLE process_handle, ULONG change_type,
+                                      PVOID extended_info, SIZE_T extended_info_len, ULONG reserved )
+{
+    FIXME( "(%p, %p, %u, %p, %zu, %#x) stub\n", state_change, process_handle, (unsigned int)change_type,
+           extended_info, extended_info_len, (unsigned int)reserved );
+    return state_change ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtCreatePartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreatePartition( HANDLE parent_partition, HANDLE *partition_handle,
+                                   ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %p, %#x, %p) stub\n", parent_partition, partition_handle, (unsigned int)access, attr );
+    if (!partition_handle) return STATUS_ACCESS_VIOLATION;
+    *partition_handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtOpenPartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtOpenPartition( HANDLE *partition_handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p) stub\n", partition_handle, (unsigned int)access, attr );
+    if (!partition_handle) return STATUS_ACCESS_VIOLATION;
+    *partition_handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtManagePartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtManagePartition( HANDLE target_handle, HANDLE source_handle, ULONG info_class,
+                                   PVOID info, ULONG info_len )
+{
+    FIXME( "(%p, %p, %u, %p, %u) stub\n", target_handle, source_handle, (unsigned int)info_class,
+           info, (unsigned int)info_len );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtReplacePartitionUnit (NTDLL.@)
+ */
+NTSTATUS WINAPI NtReplacePartitionUnit( UNICODE_STRING *target_path, UNICODE_STRING *spare_path, ULONG flags )
+{
+    FIXME( "(%s, %s, %#x) stub\n", debugstr_us(target_path), debugstr_us(spare_path), (unsigned int)flags );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtCreateCpuPartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateCpuPartition( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                      ULONG flags, ULONG reserved )
+{
+    FIXME( "(%p, %#x, %p, %#x, %#x) stub\n", handle, (unsigned int)access, attr, (unsigned int)flags, (unsigned int)reserved );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtOpenCpuPartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtOpenCpuPartition( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p) stub\n", handle, (unsigned int)access, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtQueryInformationCpuPartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryInformationCpuPartition( HANDLE handle, ULONG info_class, PVOID info,
+                                                ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length, ret_len );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSetInformationCpuPartition (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetInformationCpuPartition( HANDLE handle, ULONG info_class, PVOID info, ULONG length,
+                                              PVOID reserved1, ULONG reserved2, ULONG reserved3 )
+{
+    FIXME( "(%p, %u, %p, %u, %p, %u, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length,
+           reserved1, (unsigned int)reserved2, (unsigned int)reserved3 );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}

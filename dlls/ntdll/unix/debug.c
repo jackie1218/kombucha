@@ -404,3 +404,13 @@ NTSTATUS WINAPI NtSetDebugFilterState( ULONG component_id, ULONG level, BOOLEAN 
     if (!has_priv) return STATUS_PRIVILEGE_NOT_HELD;
     return STATUS_SUCCESS;
 }
+
+
+/***********************************************************************
+ *           NtQueryDebugFilterState (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryDebugFilterState( ULONG component_id, ULONG level )
+{
+    TRACE( "(%u, %u)\n", (unsigned int)component_id, (unsigned int)level );
+    return FALSE;
+}

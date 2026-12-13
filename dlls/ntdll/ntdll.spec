@@ -136,341 +136,490 @@
 @ stdcall -syscall=0x0002 NtAcceptConnectPort(ptr long ptr long ptr ptr)
 @ stdcall -syscall=0x0000 NtAccessCheck(ptr long long ptr ptr ptr ptr ptr)
 @ stdcall -syscall=0x0029 NtAccessCheckAndAuditAlarm(ptr long ptr ptr ptr long ptr long ptr ptr ptr)
-# @ stub NtAccessCheckByType
+@ stdcall -syscall=0x0063 NtAccessCheckByType(ptr ptr ptr long ptr long ptr ptr ptr ptr ptr)
 @ stdcall -syscall=0x0059 NtAccessCheckByTypeAndAuditAlarm(ptr long ptr ptr ptr ptr long long long ptr long ptr long ptr ptr ptr)
-# @ stub NtAccessCheckByTypeResultList
-# @ stub NtAccessCheckByTypeResultListAndAuditAlarm
-# @ stub NtAccessCheckByTypeResultListAndAuditAlarmByHandle
+@ stdcall -syscall=0x0064 NtAccessCheckByTypeResultList(ptr ptr ptr long ptr long ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x0065 NtAccessCheckByTypeResultListAndAuditAlarm(ptr ptr ptr ptr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall -syscall=0x0066 NtAccessCheckByTypeResultListAndAuditAlarmByHandle(ptr ptr ptr ptr ptr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall -syscall=0x0067 NtAcquireCrossVmMutant(ptr ptr)
+@ stdcall -syscall=0x0068 NtAcquireProcessActivityReference(ptr ptr long)
 @ stdcall -syscall=0x0047 NtAddAtom(ptr long ptr)
-# @ stub NtAddBootEntry
-@ stdcall -syscall NtAdjustGroupsToken(long long ptr long ptr ptr)
+@ stdcall -syscall=0x0069 NtAddAtomEx(ptr long ptr long)
+@ stdcall -syscall=0x006a NtAddBootEntry(ptr ptr)
+@ stdcall -syscall=0x006b NtAddDriverEntry(ptr ptr)
+@ stdcall -syscall=0x006c NtAdjustGroupsToken(long long ptr long ptr ptr)
 @ stdcall -syscall=0x0041 NtAdjustPrivilegesToken(long long ptr long ptr ptr)
-@ stdcall -syscall NtAlertMultipleThreadByThreadId(ptr long ptr ptr)
-@ stdcall -syscall NtAlertResumeThread(long ptr)
-@ stdcall -syscall NtAlertThread(long)
-@ stdcall -syscall NtAlertThreadByThreadId(ptr)
-@ stdcall -syscall NtAllocateLocallyUniqueId(ptr)
-@ stdcall -syscall NtAllocateReserveObject(ptr ptr long)
-@ stdcall -syscall NtAllocateUserPhysicalPages(long ptr ptr)
-@ stdcall -syscall NtAllocateUserPhysicalPagesEx(long ptr ptr ptr long)
-@ stdcall -syscall NtAllocateUuids(ptr ptr ptr ptr)
+@ stdcall -syscall=0x006d NtAdjustTokenClaimsAndDeviceGroups(ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr long ptr ptr ptr)
+@ stdcall -syscall=0x006e NtAlertMultipleThreadByThreadId(ptr long ptr ptr)
+@ stdcall -syscall=0x006f NtAlertResumeThread(long ptr)
+@ stdcall -syscall=0x0070 NtAlertThread(long)
+@ stdcall -syscall=0x0071 NtAlertThreadByThreadId(ptr)
+@ stdcall -syscall=0x0072 NtAlertThreadByThreadIdEx(ptr ptr)
+@ stdcall -syscall=0x0073 NtAllocateLocallyUniqueId(ptr)
+@ stdcall -syscall=0x0074 NtAllocateReserveObject(ptr ptr long)
+@ stdcall -syscall=0x0075 NtAllocateUserPhysicalPages(long ptr ptr)
+@ stdcall -syscall=0x0076 NtAllocateUserPhysicalPagesEx(long ptr ptr ptr long)
+@ stdcall -syscall=0x0077 NtAllocateUuids(ptr ptr ptr ptr)
 @ stdcall -syscall=0x0018 NtAllocateVirtualMemory(long ptr long ptr long long)
-@ stdcall -syscall NtAllocateVirtualMemoryEx(long ptr ptr long long ptr long)
-@ stdcall -syscall NtAlpcAcceptConnectPort(ptr ptr long ptr ptr ptr ptr ptr long)
-@ stdcall -syscall NtAlpcConnectPort(ptr ptr ptr ptr long ptr ptr ptr ptr ptr ptr)
-@ stdcall -syscall NtAlpcCreatePort(ptr ptr ptr)
-@ stdcall -syscall NtAlpcDisconnectPort(ptr long)
-@ stdcall -syscall NtAlpcImpersonateClientOfPort(ptr ptr ptr)
-@ stdcall -syscall NtAlpcSendWaitReceivePort(ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x0078 NtAllocateVirtualMemoryEx(long ptr ptr long long ptr long)
+@ stdcall -syscall=0x0079 NtAlpcAcceptConnectPort(ptr ptr long ptr ptr ptr ptr ptr long)
+@ stdcall -syscall=0x007a NtAlpcCancelMessage(ptr long ptr)
+@ stdcall -syscall=0x007b NtAlpcConnectPort(ptr ptr ptr ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x007c NtAlpcConnectPortEx(ptr ptr ptr ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x007d NtAlpcCreatePort(ptr ptr ptr)
+@ stdcall -syscall=0x007e NtAlpcCreatePortSection(ptr long ptr long ptr ptr)
+@ stdcall -syscall=0x007f NtAlpcCreateResourceReserve(ptr long long ptr)
+@ stdcall -syscall=0x0080 NtAlpcCreateSectionView(ptr long ptr)
+@ stdcall -syscall=0x0081 NtAlpcCreateSecurityContext(ptr long ptr)
+@ stdcall -syscall=0x0082 NtAlpcDeletePortSection(ptr long ptr)
+@ stdcall -syscall=0x0083 NtAlpcDeleteResourceReserve(ptr long ptr)
+@ stdcall -syscall=0x0084 NtAlpcDeleteSectionView(ptr long ptr)
+@ stdcall -syscall=0x0085 NtAlpcDeleteSecurityContext(ptr long ptr)
+@ stdcall -syscall=0x0086 NtAlpcDisconnectPort(ptr long)
+@ stdcall -syscall=0x0087 NtAlpcImpersonateClientContainerOfPort(ptr ptr long)
+@ stdcall -syscall=0x0088 NtAlpcImpersonateClientOfPort(ptr ptr ptr)
+@ stdcall -syscall=0x0089 NtAlpcOpenSenderProcess(ptr ptr ptr long long ptr)
+@ stdcall -syscall=0x008a NtAlpcOpenSenderThread(ptr ptr ptr long long ptr)
+@ stdcall -syscall=0x008b NtAlpcQueryInformation(ptr long ptr long ptr)
+@ stdcall -syscall=0x008c NtAlpcQueryInformationMessage(ptr ptr long ptr long ptr)
+@ stdcall -syscall=0x008d NtAlpcRevokeSecurityContext(ptr long ptr)
+@ stdcall -syscall=0x008e NtAlpcSendWaitReceivePort(ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x008f NtAlpcSetInformation(ptr long ptr long)
 @ stdcall -syscall=0x004c NtApphelpCacheControl(long ptr)
-@ stdcall -syscall NtAreMappedFilesTheSame(ptr ptr)
-@ stdcall -syscall NtAssignProcessToJobObject(long long)
-@ stdcall -syscall NtAssociateWaitCompletionPacket(long long long ptr ptr long long ptr)
+@ stdcall -syscall=0x0090 NtAreMappedFilesTheSame(ptr ptr)
+@ stdcall -syscall=0x0091 NtAssignProcessToJobObject(long long)
+@ stdcall -syscall=0x0092 NtAssociateWaitCompletionPacket(long long long ptr ptr long long ptr)
+@ stdcall -syscall=0x0093 NtCallEnclave(ptr ptr long ptr)
 @ stdcall -syscall=0x0005 NtCallbackReturn(ptr long long)
 @ stdcall -syscall=0x005d NtCancelIoFile(long ptr)
-@ stdcall -syscall NtCancelIoFileEx(long ptr ptr)
-@ stdcall -syscall NtCancelSynchronousIoFile(long ptr ptr)
+@ stdcall -syscall=0x0094 NtCancelIoFileEx(long ptr ptr)
+@ stdcall -syscall=0x0095 NtCancelSynchronousIoFile(long ptr ptr)
 @ stdcall -syscall=0x0061 NtCancelTimer(long ptr)
-@ stdcall -syscall NtCancelTimer2(long ptr)
-@ stdcall -syscall NtCancelWaitCompletionPacket(long long)
+@ stdcall -syscall=0x0096 NtCancelTimer2(long ptr)
+@ stdcall -syscall=0x0097 NtCancelWaitCompletionPacket(long long)
+@ stdcall -syscall=0x0098 NtChangeProcessState(ptr ptr long ptr long long)
+@ stdcall -syscall=0x0099 NtChangeThreadState(ptr ptr long ptr long long)
 @ stdcall -syscall=0x003e NtClearEvent(long)
 @ stdcall -syscall=0x000f NtClose(long)
 @ stdcall -syscall=0x003b NtCloseObjectAuditAlarm(ptr long long)
-@ stdcall -syscall NtCommitTransaction(long long)
-# @ stub NtCompactKeys
-@ stdcall -syscall NtCompareObjects(ptr ptr)
-@ stdcall -syscall NtCompareTokens(ptr ptr ptr)
-@ stdcall -syscall NtCompleteConnectPort(ptr)
-# @ stub NtCompressKey
-@ stdcall -syscall NtConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x009a NtCommitComplete(ptr ptr)
+@ stdcall -syscall=0x009b NtCommitEnlistment(ptr ptr)
+@ stdcall -syscall=0x009c NtCommitRegistryTransaction(ptr long)
+@ stdcall -syscall=0x009d NtCommitTransaction(long long)
+@ stdcall -syscall=0x009e NtCompactKeys(long ptr)
+@ stdcall -syscall=0x009f NtCompareObjects(ptr ptr)
+@ stdcall -syscall=0x00a0 NtCompareSigningLevels(long long)
+@ stdcall -syscall=0x00a1 NtCompareTokens(ptr ptr ptr)
+@ stdcall -syscall=0x00a2 NtCompleteConnectPort(ptr)
+@ stdcall -syscall=0x00a3 NtCompressKey(ptr)
+@ stdcall -syscall=0x00a4 NtConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall -syscall=0x0043 NtContinue(ptr long)
-@ stdcall -syscall NtContinueEx(ptr ptr)
-@ stdcall -syscall NtConvertBetweenAuxiliaryCounterAndPerformanceCounter(long ptr ptr ptr)
+@ stdcall -syscall=0x00a5 NtContinueEx(ptr ptr)
+@ stdcall -syscall=0x00a6 NtConvertBetweenAuxiliaryCounterAndPerformanceCounter(long ptr ptr ptr)
+@ stdcall -syscall=0x00a7 NtCopyFileChunk(ptr ptr ptr ptr long ptr ptr ptr ptr long)
+@ stdcall -syscall=0x00a8 NtCreateCpuPartition(ptr long ptr long long)
+@ stdcall -syscall=0x00a9 NtCreateCrossVmEvent(ptr long ptr long ptr ptr)
+@ stdcall -syscall=0x00aa NtCreateCrossVmMutant(ptr long ptr long ptr ptr)
 @ stdcall -syscall=0x00ab NtCreateDebugObject(ptr long ptr long)
-@ stdcall -syscall NtCreateDirectoryObject(ptr long ptr)
-@ stdcall -syscall NtCreateDirectoryObjectEx(ptr long ptr long long)
+@ stdcall -syscall=0x00ac NtCreateDirectoryObject(ptr long ptr)
+@ stdcall -syscall=0x00ad NtCreateDirectoryObjectEx(ptr long ptr long long)
+@ stdcall -syscall=0x00ae NtCreateEnclave(ptr ptr long long long long ptr long ptr)
+@ stdcall -syscall=0x00af NtCreateEnlistment(ptr long ptr ptr ptr long long ptr)
 @ stdcall -syscall=0x0048 NtCreateEvent(ptr long ptr long long)
-# @ stub NtCreateEventPair
+@ stdcall -syscall=0x00b0 NtCreateEventPair(ptr long ptr)
 @ stdcall -syscall=0x0055 NtCreateFile(ptr long ptr ptr ptr long long long long ptr long)
-@ stdcall -syscall NtCreateIoCompletion(ptr long ptr long)
-@ stdcall -syscall NtCreateJobObject(ptr long ptr)
-# @ stub NtCreateJobSet
+@ stdcall -syscall=0x00b1 NtCreateIRTimer(ptr ptr long)
+@ stdcall -syscall=0x00b2 NtCreateIoCompletion(ptr long ptr long)
+@ stdcall -syscall=0x00b3 NtCreateIoRing(ptr long ptr long ptr)
+@ stdcall -syscall=0x00b4 NtCreateJobObject(ptr long ptr)
+@ stdcall -syscall=0x00b5 NtCreateJobSet(long ptr long)
 @ stdcall -syscall=0x001d NtCreateKey(ptr long ptr long ptr long ptr)
-@ stdcall -syscall NtCreateKeyTransacted(ptr long ptr long ptr long long ptr)
-@ stdcall -syscall NtCreateKeyedEvent(ptr long ptr long)
-@ stdcall -syscall NtCreateLowBoxToken(ptr long long ptr ptr long ptr long ptr)
-@ stdcall -syscall NtCreateMailslotFile(ptr long ptr ptr long long long ptr)
-@ stdcall -syscall NtCreateMutant(ptr long ptr long)
-@ stdcall -syscall NtCreateNamedPipeFile(ptr long ptr ptr long long long long long long long long long ptr)
-@ stdcall -syscall NtCreatePagingFile(ptr ptr ptr ptr)
-@ stdcall -syscall NtCreatePort(ptr ptr long long ptr)
-# @ stub NtCreateProcess
+@ stdcall -syscall=0x00b6 NtCreateKeyTransacted(ptr long ptr long ptr long long ptr)
+@ stdcall -syscall=0x00b7 NtCreateKeyedEvent(ptr long ptr long)
+@ stdcall -syscall=0x00b8 NtCreateLowBoxToken(ptr long long ptr ptr long ptr long ptr)
+@ stdcall -syscall=0x00b9 NtCreateMailslotFile(ptr long ptr ptr long long long ptr)
+@ stdcall -syscall=0x00ba NtCreateMutant(ptr long ptr long)
+@ stdcall -syscall=0x00bb NtCreateNamedPipeFile(ptr long ptr ptr long long long long long long long long long ptr)
+@ stdcall -syscall=0x00bc NtCreatePagingFile(ptr ptr ptr ptr)
+@ stdcall -syscall=0x00bd NtCreatePartition(ptr ptr long ptr)
+@ stdcall -syscall=0x00be NtCreatePort(ptr ptr long long ptr)
+@ stdcall -syscall=0x00bf NtCreatePrivateNamespace(ptr long ptr ptr)
+@ stdcall -syscall=0x00c0 NtCreateProcess(ptr long ptr ptr long ptr ptr ptr)
 @ stdcall -syscall=0x004d NtCreateProcessEx(ptr long ptr long long long long long long)
-# @ stub NtCreateProfile
+@ stdcall -syscall=0x00c1 NtCreateProcessStateChange(ptr long ptr ptr long)
+@ stdcall -syscall=0x00c2 NtCreateProfile(ptr ptr ptr long long ptr long long long)
+@ stdcall -syscall=0x00c3 NtCreateProfileEx(ptr ptr ptr long long ptr long long long ptr)
+@ stdcall -syscall=0x00c4 NtCreateRegistryTransaction(ptr long ptr long)
+@ stdcall -syscall=0x00c5 NtCreateResourceManager(ptr long ptr ptr ptr long ptr)
 @ stdcall -syscall=0x004a NtCreateSection(ptr long ptr ptr long long long)
-@ stdcall -syscall NtCreateSectionEx(ptr long ptr ptr long long long ptr long)
-@ stdcall -syscall NtCreateSemaphore(ptr long ptr long long)
-@ stdcall -syscall NtCreateSymbolicLinkObject(ptr long ptr ptr)
+@ stdcall -syscall=0x00c6 NtCreateSectionEx(ptr long ptr ptr long long long ptr long)
+@ stdcall -syscall=0x00c7 NtCreateSemaphore(ptr long ptr long long)
+@ stdcall -syscall=0x00c8 NtCreateSymbolicLinkObject(ptr long ptr ptr)
 @ stdcall -syscall=0x004e NtCreateThread(ptr long ptr long ptr ptr ptr long)
-@ stdcall -syscall NtCreateThreadEx(ptr long ptr long ptr ptr long long long long ptr)
-@ stdcall -syscall NtCreateTimer(ptr long ptr long)
-@ stdcall -syscall NtCreateTimer2(ptr ptr ptr long long)
-@ stdcall -syscall NtCreateToken(ptr long ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr)
-@ stdcall -syscall NtCreateTransaction(ptr long ptr ptr long long long long ptr ptr)
-@ stdcall -syscall NtCreateUserProcess(ptr ptr long long ptr ptr long long ptr ptr ptr)
-@ stdcall -syscall NtCreateWaitCompletionPacket(ptr long ptr)
-# @ stub NtCreateWaitablePort
+@ stdcall -syscall=0x00c9 NtCreateThreadEx(ptr long ptr long ptr ptr long long long long ptr)
+@ stdcall -syscall=0x00ca NtCreateThreadStateChange(ptr long ptr ptr long)
+@ stdcall -syscall=0x00cb NtCreateTimer(ptr long ptr long)
+@ stdcall -syscall=0x00cc NtCreateTimer2(ptr ptr ptr long long)
+@ stdcall -syscall=0x00cd NtCreateToken(ptr long ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x00ce NtCreateTokenEx(ptr long ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x00cf NtCreateTransaction(ptr long ptr ptr long long long long ptr ptr)
+@ stdcall -syscall=0x00d0 NtCreateTransactionManager(ptr long ptr ptr long long)
+@ stdcall -syscall=0x00d1 NtCreateUserProcess(ptr ptr long long ptr ptr long long ptr ptr ptr)
+@ stdcall -syscall=0x00d2 NtCreateWaitCompletionPacket(ptr long ptr)
+@ stdcall -syscall=0x00d3 NtCreateWaitablePort(ptr ptr long long long)
+@ stdcall -syscall=0x00d4 NtCreateWnfStateName(ptr long long long ptr long ptr)
+@ stdcall -syscall=0x00d5 NtCreateWorkerFactory(ptr long ptr ptr ptr ptr ptr long long long)
 @ stdcall -arch=i386 NtCurrentTeb()
-@ stdcall -syscall NtDebugActiveProcess(long long)
-@ stdcall -syscall NtDebugContinue(long ptr long)
+@ stdcall -syscall=0x00d6 NtDebugActiveProcess(long long)
+@ stdcall -syscall=0x00d7 NtDebugContinue(long ptr long)
 @ stdcall -syscall=0x0034 NtDelayExecution(long ptr)
-@ stdcall -syscall NtDeleteAtom(long)
-# @ stub NtDeleteBootEntry
-@ stdcall -syscall NtDeleteFile(ptr)
-@ stdcall -syscall NtDeleteKey(long)
-# @ stub NtDeleteObjectAuditAlarm
-@ stdcall -syscall NtDeleteValueKey(long ptr)
+@ stdcall -syscall=0x00d8 NtDeleteAtom(long)
+@ stdcall -syscall=0x00d9 NtDeleteBootEntry(long)
+@ stdcall -syscall=0x00da NtDeleteDriverEntry(long)
+@ stdcall -syscall=0x00db NtDeleteFile(ptr)
+@ stdcall -syscall=0x00dc NtDeleteKey(long)
+@ stdcall -syscall=0x00dd NtDeleteObjectAuditAlarm(ptr ptr long)
+@ stdcall -syscall=0x00de NtDeletePrivateNamespace(ptr)
+@ stdcall -syscall=0x00df NtDeleteValueKey(long ptr)
+@ stdcall -syscall=0x00e0 NtDeleteWnfStateData(ptr ptr)
+@ stdcall -syscall=0x00e1 NtDeleteWnfStateName(ptr)
 @ stdcall -syscall=0x0007 NtDeviceIoControlFile(long long ptr ptr ptr long ptr long ptr long)
-@ stdcall -syscall NtDisplayString(ptr)
+@ stdcall -syscall=0x00e2 NtDirectGraphicsCall(long long ptr long ptr)
+@ stdcall -syscall=0x00e3 NtDisableLastKnownGood()
+@ stdcall -syscall=0x00e4 NtDisplayString(ptr)
+@ stdcall -syscall=0x00e5 NtDrawText(ptr)
 @ stdcall -syscall=0x003c NtDuplicateObject(long long long ptr long long long)
 @ stdcall -syscall=0x0042 NtDuplicateToken(long long ptr long long ptr)
-# @ stub NtEnumerateBootEntries
+@ stdcall -syscall=0x00e6 NtEnableLastKnownGood()
+@ stdcall -syscall=0x00e7 NtEnumerateBootEntries(ptr ptr)
+@ stdcall -syscall=0x00e8 NtEnumerateDriverEntries(ptr ptr)
 @ stdcall -syscall=0x0032 NtEnumerateKey(long long long ptr long ptr)
-# @ stub NtEnumerateSystemEnvironmentValuesEx
+@ stdcall -syscall=0x00e9 NtEnumerateSystemEnvironmentValuesEx(long ptr ptr)
+@ stdcall -syscall=0x00ea NtEnumerateTransactionObject(ptr long ptr long ptr)
 @ stdcall -syscall=0x0013 NtEnumerateValueKey(long long long ptr long ptr)
-@ stdcall -syscall NtExtendSection(long ptr)
-@ stdcall -syscall NtFilterToken(long long ptr ptr ptr ptr)
+@ stdcall -syscall=0x00eb NtExtendSection(long ptr)
+@ stdcall -syscall=0x00ec NtFilterBootOption(long long long ptr long)
+@ stdcall -syscall=0x00ed NtFilterToken(long long ptr ptr ptr ptr)
+@ stdcall -syscall=0x00ee NtFilterTokenEx(ptr long ptr ptr ptr long ptr long ptr long ptr long ptr ptr)
 @ stdcall -syscall=0x0014 NtFindAtom(ptr long ptr)
 @ stdcall -syscall=0x004b NtFlushBuffersFile(long ptr)
-@ stdcall -syscall NtFlushBuffersFileEx(long long ptr long ptr)
-@ stdcall -syscall NtFlushInstructionCache(long ptr long)
-@ stdcall -syscall NtFlushKey(long)
-@ stdcall -syscall NtFlushProcessWriteBuffers()
-@ stdcall -syscall NtFlushVirtualMemory(long ptr ptr ptr)
-# @ stub NtFlushWriteBuffer
-@ stdcall -syscall NtFreeUserPhysicalPages(long ptr ptr)
+@ stdcall -syscall=0x00ef NtFlushBuffersFileEx(long long ptr long ptr)
+@ stdcall -syscall=0x00f0 NtFlushInstallUILanguage(long long)
+@ stdcall -syscall=0x00f1 NtFlushInstructionCache(long ptr long)
+@ stdcall -syscall=0x00f2 NtFlushKey(long)
+@ stdcall -syscall=0x00f3 NtFlushProcessWriteBuffers()
+@ stdcall -syscall=0x00f4 NtFlushVirtualMemory(long ptr ptr ptr)
+@ stdcall -syscall=0x00f5 NtFlushWriteBuffer()
+@ stdcall -syscall=0x00f6 NtFreeUserPhysicalPages(long ptr ptr)
 @ stdcall -syscall=0x001e NtFreeVirtualMemory(long ptr ptr long)
+@ stdcall -syscall=0x00f7 NtFreezeRegistry(long)
+@ stdcall -syscall=0x00f8 NtFreezeTransactions(ptr ptr)
 @ stdcall -syscall=0x0039 NtFsControlFile(long long ptr ptr ptr long ptr long ptr long)
+@ stdcall -syscall=0x00f9 NtGetCachedSigningLevel(ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x00fa NtGetCompleteWnfStateSubscription(ptr ptr long long ptr long)
 @ stdcall -norelay -syscall NtGetContextThread(long ptr)
-@ stdcall -syscall NtGetCurrentProcessorNumber()
-# @ stub NtGetDevicePowerState
-@ stdcall -syscall NtGetNextProcess(ptr long long long ptr)
-@ stdcall -syscall NtGetNextThread(ptr ptr long long long ptr)
-@ stdcall -syscall NtGetNlsSectionPtr(long long long ptr ptr)
+@ stdcall -syscall=0x00fc NtGetCurrentProcessorNumber()
+@ stdcall -syscall=0x00fd NtGetCurrentProcessorNumberEx(ptr)
+@ stdcall -syscall=0x00fe NtGetDevicePowerState(ptr ptr)
+@ stdcall -syscall=0x00ff NtGetMUIRegistryInfo(long ptr ptr)
+@ stdcall -syscall=0x0100 NtGetNextProcess(ptr long long long ptr)
+@ stdcall -syscall=0x0101 NtGetNextThread(ptr ptr long long long ptr)
+@ stdcall -syscall=0x0102 NtGetNlsSectionPtr(long long long ptr ptr)
+@ stdcall -syscall=0x0103 NtGetNotificationResourceManager(ptr ptr long ptr ptr long ptr)
 # @ stub NtGetPlugPlayEvent
 @ stdcall NtGetTickCount()
-@ stdcall -syscall NtGetWriteWatch(long long ptr long ptr ptr ptr)
-@ stdcall -syscall NtImpersonateAnonymousToken(long)
+@ stdcall -syscall=0x0104 NtGetWriteWatch(long long ptr long ptr ptr ptr)
+@ stdcall -syscall=0x0105 NtImpersonateAnonymousToken(long)
 @ stdcall -syscall=0x001f NtImpersonateClientOfPort(long ptr)
-# @ stub NtImpersonateThread
-@ stdcall -syscall NtInitializeNlsFiles(ptr ptr ptr)
-# @ stub NtInitializeRegistry
+@ stdcall -syscall=0x0106 NtImpersonateThread(ptr ptr ptr)
+@ stdcall -syscall=0x0107 NtInitializeEnclave(ptr ptr ptr long ptr)
+@ stdcall -syscall=0x0108 NtInitializeNlsFiles(ptr ptr ptr)
+@ stdcall -syscall=0x0109 NtInitializeRegistry(long)
 @ stdcall -syscall NtInitiatePowerAction (long long long long)
 @ stdcall -syscall=0x004f NtIsProcessInJob(long long)
-# @ stub NtIsSystemResumeAutomatic
-@ stdcall -syscall NtListenPort(ptr ptr)
-@ stdcall -syscall NtLoadDriver(ptr)
-@ stdcall -syscall NtLoadKey2(ptr ptr long)
-@ stdcall -syscall NtLoadKey(ptr ptr)
-@ stdcall -syscall NtLoadKeyEx(ptr ptr long long long long ptr ptr)
-@ stdcall -syscall NtLockFile(long long ptr ptr ptr ptr ptr long long long)
-# @ stub NtLockProductActivationKeys
-# @ stub NtLockRegistryKey
-@ stdcall -syscall NtLockVirtualMemory(long ptr ptr long)
-@ stdcall -syscall NtMakePermanentObject(long)
-@ stdcall -syscall NtMakeTemporaryObject(long)
-@ stdcall -syscall NtMapUserPhysicalPages(ptr long ptr)
+@ stdcall -syscall=0x010b NtIsSystemResumeAutomatic()
+@ stdcall -syscall=0x010c NtIsUILanguageComitted()
+@ stdcall -syscall=0x010d NtListenPort(ptr ptr)
+@ stdcall -syscall=0x010e NtLoadDriver(ptr)
+@ stdcall -syscall=0x010f NtLoadEnclaveData(ptr ptr ptr long long ptr long ptr ptr)
+@ stdcall -syscall=0x0111 NtLoadKey2(ptr ptr long)
+@ stdcall -syscall=0x0110 NtLoadKey(ptr ptr)
+@ stdcall -syscall=0x0112 NtLoadKey3(ptr ptr long ptr long long ptr ptr)
+@ stdcall -syscall=0x0113 NtLoadKeyEx(ptr ptr long long long long ptr ptr)
+@ stdcall -syscall=0x0114 NtLockFile(long long ptr ptr ptr ptr ptr long long long)
+@ stdcall -syscall=0x0115 NtLockProductActivationKeys(ptr ptr)
+@ stdcall -syscall=0x0116 NtLockRegistryKey(ptr)
+@ stdcall -syscall=0x0117 NtLockVirtualMemory(long ptr ptr long)
+@ stdcall -syscall=0x0118 NtMakePermanentObject(long)
+@ stdcall -syscall=0x0119 NtMakeTemporaryObject(long)
+@ stdcall -syscall=0x011a NtManageHotPatch(long ptr long ptr)
+@ stdcall -syscall=0x011b NtManagePartition(ptr ptr long ptr long)
+@ stdcall -syscall=0x011c NtManageWobTicket(long ptr long ptr)
+@ stdcall -syscall=0x011d NtMapCMFModule(long long ptr ptr ptr ptr)
+@ stdcall -syscall=0x011e NtMapUserPhysicalPages(ptr long ptr)
 @ stdcall -syscall=0x0003 NtMapUserPhysicalPagesScatter(ptr long ptr)
 @ stdcall -syscall=0x0028 NtMapViewOfSection(long long ptr long long ptr ptr long long long)
-@ stdcall -syscall NtMapViewOfSectionEx(long long ptr ptr ptr long long ptr long)
-# @ stub NtModifyBootEntry
-@ stdcall -syscall NtNotifyChangeDirectoryFile(long long ptr ptr ptr ptr long long long)
-@ stdcall -syscall NtNotifyChangeKey(long long ptr ptr ptr long long ptr long long)
-@ stdcall -syscall NtNotifyChangeMultipleKeys(long long ptr long ptr ptr ptr long long ptr long long)
+@ stdcall -syscall=0x011f NtMapViewOfSectionEx(long long ptr ptr ptr long long ptr long)
+@ stdcall -syscall=0x0120 NtModifyBootEntry(ptr)
+@ stdcall -syscall=0x0121 NtModifyDriverEntry(ptr)
+@ stdcall -syscall=0x0122 NtNotifyChangeDirectoryFile(long long ptr ptr ptr ptr long long long)
+@ stdcall -syscall=0x0123 NtNotifyChangeDirectoryFileEx(ptr ptr ptr ptr ptr ptr long long long long)
+@ stdcall -syscall=0x0124 NtNotifyChangeKey(long long ptr ptr ptr long long ptr long long)
+@ stdcall -syscall=0x0125 NtNotifyChangeMultipleKeys(long long ptr long ptr ptr ptr long long ptr long long)
+@ stdcall -syscall=0x0126 NtNotifyChangeSession(ptr long ptr long long ptr long long)
+@ stdcall -syscall=0x0127 NtOpenCpuPartition(ptr long ptr)
 @ stdcall -syscall=0x0058 NtOpenDirectoryObject(ptr long ptr)
+@ stdcall -syscall=0x0128 NtOpenEnlistment(ptr long ptr ptr ptr)
 @ stdcall -syscall=0x0040 NtOpenEvent(ptr long ptr)
-# @ stub NtOpenEventPair
+@ stdcall -syscall=0x0129 NtOpenEventPair(ptr long ptr)
 @ stdcall -syscall=0x0033 NtOpenFile(ptr long ptr ptr long long)
-@ stdcall -syscall NtOpenIoCompletion(ptr long ptr)
-@ stdcall -syscall NtOpenJobObject(ptr long ptr)
+@ stdcall -syscall=0x012a NtOpenIoCompletion(ptr long ptr)
+@ stdcall -syscall=0x012b NtOpenJobObject(ptr long ptr)
 @ stdcall -syscall=0x0012 NtOpenKey(ptr long ptr)
-@ stdcall -syscall NtOpenKeyEx(ptr long ptr long)
-@ stdcall -syscall NtOpenKeyTransacted(ptr long ptr long)
-@ stdcall -syscall NtOpenKeyTransactedEx(ptr long ptr long long)
-@ stdcall -syscall NtOpenKeyedEvent(ptr long ptr)
-@ stdcall -syscall NtOpenMutant(ptr long ptr)
-# @ stub NtOpenObjectAuditAlarm
-@ stdcall -syscall NtOpenPrivateNamespace(ptr long ptr ptr)
+@ stdcall -syscall=0x012c NtOpenKeyEx(ptr long ptr long)
+@ stdcall -syscall=0x012d NtOpenKeyTransacted(ptr long ptr long)
+@ stdcall -syscall=0x012e NtOpenKeyTransactedEx(ptr long ptr long long)
+@ stdcall -syscall=0x012f NtOpenKeyedEvent(ptr long ptr)
+@ stdcall -syscall=0x0130 NtOpenMutant(ptr long ptr)
+@ stdcall -syscall=0x0131 NtOpenObjectAuditAlarm(ptr ptr ptr ptr ptr ptr long long ptr long long ptr)
+@ stdcall -syscall=0x0132 NtOpenPartition(ptr long ptr)
+@ stdcall -syscall=0x0133 NtOpenPrivateNamespace(ptr long ptr ptr)
 @ stdcall -syscall=0x0026 NtOpenProcess(ptr long ptr ptr)
-@ stdcall -syscall NtOpenProcessToken(long long ptr)
+@ stdcall -syscall=0x0134 NtOpenProcessToken(long long ptr)
 @ stdcall -syscall=0x0030 NtOpenProcessTokenEx(long long long ptr)
+@ stdcall -syscall=0x0135 NtOpenRegistryTransaction(ptr long ptr)
+@ stdcall -syscall=0x0136 NtOpenResourceManager(ptr long ptr ptr ptr)
 @ stdcall -syscall=0x0037 NtOpenSection(ptr long ptr)
-@ stdcall -syscall NtOpenSemaphore(ptr long ptr)
+@ stdcall -syscall=0x0137 NtOpenSemaphore(ptr long ptr)
+@ stdcall -syscall=0x0138 NtOpenSession(ptr long ptr)
 @ stdcall -syscall NtOpenSymbolicLinkObject (ptr long ptr)
-@ stdcall -syscall NtOpenThread(ptr long ptr ptr)
+@ stdcall -syscall=0x013a NtOpenThread(ptr long ptr ptr)
 @ stdcall -syscall=0x0024 NtOpenThreadToken(long long long ptr)
 @ stdcall -syscall=0x002f NtOpenThreadTokenEx(long long long long ptr)
-@ stdcall -syscall NtOpenTimer(ptr long ptr)
-# @ stub NtPlugPlayControl
+@ stdcall -syscall=0x013b NtOpenTimer(ptr long ptr)
+@ stdcall -syscall=0x013c NtOpenTransaction(ptr long ptr ptr ptr)
+@ stdcall -syscall=0x013d NtOpenTransactionManager(ptr long ptr ptr ptr long)
+@ stdcall -syscall=0x013e NtPlugPlayControl(long ptr long)
 @ stdcall -syscall=0x005f NtPowerInformation(long ptr long ptr long)
-@ stdcall -syscall NtPrivilegeCheck(ptr ptr ptr)
-# @ stub NtPrivilegeObjectAuditAlarm
-# @ stub NtPrivilegedServiceAuditAlarm
+@ stdcall -syscall=0x013f NtPrePrepareComplete(ptr ptr)
+@ stdcall -syscall=0x0140 NtPrePrepareEnlistment(ptr ptr)
+@ stdcall -syscall=0x0141 NtPrepareComplete(ptr ptr)
+@ stdcall -syscall=0x0142 NtPrepareEnlistment(ptr ptr)
+@ stdcall -syscall=0x0143 NtPrivilegeCheck(ptr ptr ptr)
+@ stdcall -syscall=0x0144 NtPrivilegeObjectAuditAlarm(ptr ptr ptr long ptr long)
+@ stdcall -syscall=0x0145 NtPrivilegedServiceAuditAlarm(ptr ptr ptr ptr long)
+@ stdcall -syscall=0x0146 NtPropagationComplete(ptr long long ptr)
+@ stdcall -syscall=0x0147 NtPropagationFailed(ptr long long)
 @ stdcall -syscall=0x0050 NtProtectVirtualMemory(long ptr ptr long ptr)
-@ stdcall -syscall NtPulseEvent(long ptr)
+@ stdcall -syscall=0x0148 NtPssCaptureVaSpaceBulk(ptr ptr ptr long ptr)
+@ stdcall -syscall=0x0149 NtPulseEvent(long ptr)
 @ stdcall -syscall=0x003d NtQueryAttributesFile(ptr ptr)
-# @ stub NtQueryBootEntryOrder
-# @ stub NtQueryBootOptions
-# @ stub NtQueryDebugFilterState
+@ stdcall -syscall=0x014a NtQueryAuxiliaryCounterFrequency(ptr)
+@ stdcall -syscall=0x014b NtQueryBootEntryOrder(ptr ptr)
+@ stdcall -syscall=0x014c NtQueryBootOptions(ptr ptr)
+@ stdcall -syscall=0x014d NtQueryDebugFilterState(long long)
 @ stdcall -syscall=0x0015 NtQueryDefaultLocale(long ptr)
 @ stdcall -syscall=0x0044 NtQueryDefaultUILanguage(ptr)
 @ stdcall -syscall=0x0035 NtQueryDirectoryFile(long long ptr ptr ptr ptr long long long ptr long)
-@ stdcall -syscall NtQueryDirectoryFileEx(long long ptr ptr ptr ptr long long long ptr)
-@ stdcall -syscall NtQueryDirectoryObject(long ptr long long long ptr ptr)
-@ stdcall -syscall NtQueryEaFile(long ptr ptr long long ptr long ptr long)
+@ stdcall -syscall=0x014e NtQueryDirectoryFileEx(long long ptr ptr ptr ptr long long long ptr)
+@ stdcall -syscall=0x014f NtQueryDirectoryObject(long ptr long long long ptr ptr)
+@ stdcall -syscall=0x0150 NtQueryDriverEntryOrder(ptr ptr)
+@ stdcall -syscall=0x0151 NtQueryEaFile(long ptr ptr long long ptr long ptr long)
 @ stdcall -syscall=0x0056 NtQueryEvent(long long ptr long ptr)
-@ stdcall -syscall NtQueryFullAttributesFile(ptr ptr)
-@ stdcall -syscall NtQueryInformationAtom(long long ptr long ptr)
-@ stdcall -syscall NtQueryInformationByName(ptr ptr ptr long long)
+@ stdcall -syscall=0x0152 NtQueryFullAttributesFile(ptr ptr)
+@ stdcall -syscall=0x0153 NtQueryInformationAtom(long long ptr long ptr)
+@ stdcall -syscall=0x0154 NtQueryInformationByName(ptr ptr ptr long long)
+@ stdcall -syscall=0x0155 NtQueryInformationCpuPartition(ptr long ptr long ptr)
+@ stdcall -syscall=0x0156 NtQueryInformationEnlistment(ptr long ptr long ptr)
 @ stdcall -syscall=0x0011 NtQueryInformationFile(long ptr ptr long long)
-@ stdcall -syscall NtQueryInformationJobObject(long long ptr long ptr)
-# @ stub NtQueryInformationPort
+@ stdcall -syscall=0x0157 NtQueryInformationJobObject(long long ptr long ptr)
+@ stdcall -syscall=0x0158 NtQueryInformationPort(ptr long ptr long ptr)
 @ stdcall -syscall=0x0019 NtQueryInformationProcess(long long ptr long ptr)
+@ stdcall -syscall=0x0159 NtQueryInformationResourceManager(ptr long ptr long ptr)
 @ stdcall -syscall=0x0025 NtQueryInformationThread(long long ptr long ptr)
 @ stdcall -syscall=0x0021 NtQueryInformationToken(long long ptr long ptr)
-@ stdcall -syscall NtQueryInstallUILanguage(ptr)
-# @ stub NtQueryIntervalProfile
-@ stdcall -syscall NtQueryIoCompletion(long long ptr long ptr)
+@ stdcall -syscall=0x015a NtQueryInformationTransaction(ptr long ptr long ptr)
+@ stdcall -syscall=0x015b NtQueryInformationTransactionManager(ptr long ptr long ptr)
+@ stdcall -syscall=0x015c NtQueryInformationWorkerFactory(ptr long ptr long ptr)
+@ stdcall -syscall=0x015d NtQueryInstallUILanguage(ptr)
+@ stdcall -syscall=0x015e NtQueryIntervalProfile(long ptr)
+@ stdcall -syscall=0x015f NtQueryIoCompletion(long long ptr long ptr)
+@ stdcall -syscall=0x0160 NtQueryIoRingCapabilities(long ptr)
 @ stdcall -syscall=0x0016 NtQueryKey(long long ptr long ptr)
-@ stdcall -syscall NtQueryLicenseValue(ptr ptr ptr long ptr)
-@ stdcall -syscall NtQueryMultipleValueKey(long ptr long ptr ptr ptr)
-@ stdcall -syscall NtQueryMutant(long long ptr long ptr)
+@ stdcall -syscall=0x0161 NtQueryLicenseValue(ptr ptr ptr long ptr)
+@ stdcall -syscall=0x0162 NtQueryMultipleValueKey(long ptr long ptr ptr ptr)
+@ stdcall -syscall=0x0163 NtQueryMutant(long long ptr long ptr)
 @ stdcall -syscall=0x0010 NtQueryObject(long long ptr long ptr)
-# @ stub NtQueryOpenSubKeys
+@ stdcall -syscall=0x0164 NtQueryOpenSubKeys(ptr ptr)
+@ stdcall -syscall=0x0165 NtQueryOpenSubKeysEx(ptr long ptr ptr)
 @ stdcall -syscall=0x0031 NtQueryPerformanceCounter(ptr ptr)
-# @ stub NtQueryPortInformationProcess
-# @ stub NtQueryQuotaInformationFile
+@ stdcall -syscall=0x0166 NtQueryPortInformationProcess()
+@ stdcall -syscall=0x0167 NtQueryQuotaInformationFile(ptr ptr ptr long long ptr long ptr long)
 @ stdcall -syscall=0x0051 NtQuerySection(long long ptr long ptr)
-@ stdcall -syscall NtQuerySecurityObject(long long ptr long ptr)
+@ stdcall -syscall=0x0168 NtQuerySecurityAttributesToken(ptr ptr long ptr long ptr)
+@ stdcall -syscall=0x0169 NtQuerySecurityObject(long long ptr long ptr)
+@ stdcall -syscall=0x016a NtQuerySecurityPolicy(ptr ptr ptr long ptr ptr)
 @ stdcall -syscall NtQuerySemaphore (long long ptr long ptr)
-@ stdcall -syscall NtQuerySymbolicLinkObject(long ptr ptr)
-@ stdcall -syscall NtQuerySystemEnvironmentValue(ptr ptr long ptr)
-@ stdcall -syscall NtQuerySystemEnvironmentValueEx(ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x016c NtQuerySymbolicLinkObject(long ptr ptr)
+@ stdcall -syscall=0x016d NtQuerySystemEnvironmentValue(ptr ptr long ptr)
+@ stdcall -syscall=0x016e NtQuerySystemEnvironmentValueEx(ptr ptr ptr ptr ptr)
 @ stdcall -syscall=0x0036 NtQuerySystemInformation(long ptr long ptr)
-@ stdcall -syscall NtQuerySystemInformationEx(long ptr long ptr long ptr)
+@ stdcall -syscall=0x016f NtQuerySystemInformationEx(long ptr long ptr long ptr)
 @ stdcall -syscall=0x005a NtQuerySystemTime(ptr)
 @ stdcall -syscall=0x0038 NtQueryTimer(ptr long ptr long ptr)
-@ stdcall -syscall NtQueryTimerResolution(ptr ptr ptr)
+@ stdcall -syscall=0x0170 NtQueryTimerResolution(ptr ptr ptr)
 @ stdcall -syscall=0x0017 NtQueryValueKey(long ptr long ptr long ptr)
 @ stdcall -syscall=0x0023 NtQueryVirtualMemory(long ptr long ptr long ptr)
 @ stdcall -syscall=0x0049 NtQueryVolumeInformationFile(long ptr ptr long long)
+@ stdcall -syscall=0x0171 NtQueryWnfStateData(ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x0172 NtQueryWnfStateNameInformation(ptr long ptr ptr long)
 @ stdcall -syscall=0x0045 NtQueueApcThread(long ptr long long long)
-@ stdcall -syscall NtQueueApcThreadEx(long long ptr long long long)
-@ stdcall -syscall NtQueueApcThreadEx2(long long long ptr long long long)
-@ stdcall -syscall NtRaiseException(ptr ptr long)
-@ stdcall -syscall NtRaiseHardError(long long long ptr long ptr)
+@ stdcall -syscall=0x0173 NtQueueApcThreadEx(long long ptr long long long)
+@ stdcall -syscall=0x0174 NtQueueApcThreadEx2(long long long ptr long long long)
+@ stdcall -syscall=0x0175 NtRaiseException(ptr ptr long)
+@ stdcall -syscall=0x0176 NtRaiseHardError(long long long ptr long ptr)
 @ stdcall -syscall=0x0006 NtReadFile(long long ptr ptr ptr ptr long ptr ptr)
 @ stdcall -syscall=0x002e NtReadFileScatter(long long ptr ptr ptr ptr long ptr ptr)
+@ stdcall -syscall=0x0177 NtReadOnlyEnlistment(ptr ptr)
 @ stdcall -syscall=0x0054 NtReadRequestData(long ptr long ptr long ptr)
 @ stdcall -syscall=0x003f NtReadVirtualMemory(long ptr ptr long ptr)
-@ stdcall -syscall NtReadVirtualMemoryEx(long ptr ptr long ptr long)
-@ stdcall -syscall NtRegisterThreadTerminatePort(ptr)
-@ stdcall -syscall NtReleaseKeyedEvent(long ptr long ptr)
+@ stdcall -syscall=0x0178 NtReadVirtualMemoryEx(long ptr ptr long ptr long)
+@ stdcall -syscall=0x0179 NtRecoverEnlistment(ptr ptr)
+@ stdcall -syscall=0x017a NtRecoverResourceManager(ptr)
+@ stdcall -syscall=0x017b NtRecoverTransactionManager(ptr)
+@ stdcall -syscall=0x017c NtRegisterProtocolAddressInformation(ptr ptr long ptr long)
+@ stdcall -syscall=0x017d NtRegisterThreadTerminatePort(ptr)
+@ stdcall -syscall=0x017e NtReleaseKeyedEvent(long ptr long ptr)
 @ stdcall -syscall=0x0020 NtReleaseMutant(long ptr)
 @ stdcall -syscall=0x000a NtReleaseSemaphore(long long ptr)
+@ stdcall -syscall=0x017f NtReleaseWorkerFactoryWorker(ptr)
 @ stdcall -syscall=0x0009 NtRemoveIoCompletion(ptr ptr ptr ptr ptr)
-@ stdcall -syscall NtRemoveIoCompletionEx(ptr ptr long ptr ptr long)
-@ stdcall -syscall NtRemoveProcessDebug(long long)
-@ stdcall -syscall NtRenameKey(long ptr)
-@ stdcall -syscall NtReplaceKey(ptr long ptr)
+@ stdcall -syscall=0x0180 NtRemoveIoCompletionEx(ptr ptr long ptr ptr long)
+@ stdcall -syscall=0x0181 NtRemoveProcessDebug(long long)
+@ stdcall -syscall=0x0182 NtRenameKey(long ptr)
+@ stdcall -syscall=0x0183 NtRenameTransactionManager(ptr ptr)
+@ stdcall -syscall=0x0184 NtReplaceKey(ptr long ptr)
+@ stdcall -syscall=0x0185 NtReplacePartitionUnit(ptr ptr long)
 @ stdcall -syscall=0x000c NtReplyPort(long ptr)
 @ stdcall -syscall=0x000b NtReplyWaitReceivePort(ptr ptr ptr ptr)
 @ stdcall -syscall=0x002b NtReplyWaitReceivePortEx(long ptr ptr ptr ptr)
-# @ stub NtReplyWaitReplyPort
-# @ stub NtRequestPort
+@ stdcall -syscall=0x0186 NtReplyWaitReplyPort(ptr ptr)
+@ stdcall -syscall=0x0187 NtRequestPort(ptr ptr)
 @ stdcall -syscall=0x0022 NtRequestWaitReplyPort(ptr ptr ptr)
-@ stdcall -syscall NtResetEvent(long ptr)
-@ stdcall -syscall NtResetWriteWatch(long ptr long)
-@ stdcall -syscall NtRestoreKey(long long long)
-@ stdcall -syscall NtResumeProcess(long)
+@ stdcall -syscall=0x0188 NtResetEvent(long ptr)
+@ stdcall -syscall=0x0189 NtResetWriteWatch(long ptr long)
+@ stdcall -syscall=0x018a NtRestoreKey(long long long)
+@ stdcall -syscall=0x018b NtResumeProcess(long)
 @ stdcall -syscall=0x0052 NtResumeThread(long ptr)
-@ stdcall -syscall NtRollbackTransaction(long long)
-@ stdcall -syscall NtSaveKey(long long)
-# @ stub NtSaveKeyEx
-# @ stub NtSaveMergedKeys
-@ stdcall -syscall NtSecureConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
-# @ stub NtSetBootEntryOrder
-# @ stub NtSetBootOptions
-@ stdcall -syscall NtSetContextThread(long ptr)
-@ stdcall -syscall NtSetDebugFilterState(long long long)
-# @ stub NtSetDefaultHardErrorPort
-@ stdcall -syscall NtSetDefaultLocale(long long)
-@ stdcall -syscall NtSetDefaultUILanguage(long)
-@ stdcall -syscall NtSetEaFile(long ptr ptr long)
+@ stdcall -syscall=0x018c NtRevertContainerImpersonation()
+@ stdcall -syscall=0x018d NtRollbackComplete(ptr ptr)
+@ stdcall -syscall=0x018e NtRollbackEnlistment(ptr ptr)
+@ stdcall -syscall=0x018f NtRollbackRegistryTransaction(ptr long)
+@ stdcall -syscall=0x0190 NtRollbackTransaction(long long)
+@ stdcall -syscall=0x0191 NtRollforwardTransactionManager(ptr ptr)
+@ stdcall -syscall=0x0192 NtSaveKey(long long)
+@ stdcall -syscall=0x0193 NtSaveKeyEx(ptr ptr long)
+@ stdcall -syscall=0x0194 NtSaveMergedKeys(ptr ptr ptr)
+@ stdcall -syscall=0x0195 NtSecureConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall -syscall=0x0196 NtSerializeBoot()
+@ stdcall -syscall=0x0197 NtSetBootEntryOrder(ptr long)
+@ stdcall -syscall=0x0198 NtSetBootOptions(ptr long)
+@ stdcall -syscall=0x0199 NtSetCachedSigningLevel(long long ptr long ptr)
+@ stdcall -syscall=0x019a NtSetCachedSigningLevel2(long long ptr long ptr ptr)
+@ stdcall -syscall=0x019b NtSetContextThread(long ptr)
+@ stdcall -syscall=0x019c NtSetDebugFilterState(long long long)
+@ stdcall -syscall=0x019d NtSetDefaultHardErrorPort(ptr)
+@ stdcall -syscall=0x019e NtSetDefaultLocale(long long)
+@ stdcall -syscall=0x019f NtSetDefaultUILanguage(long)
+@ stdcall -syscall=0x01a0 NtSetDriverEntryOrder(ptr long)
+@ stdcall -syscall=0x01a1 NtSetEaFile(long ptr ptr long)
 @ stdcall -syscall=0x000e NtSetEvent(long ptr)
 @ stdcall -syscall=0x002d NtSetEventBoostPriority(long)
-# @ stub NtSetHighEventPair
-# @ stub NtSetHighWaitLowEventPair
-@ stdcall -syscall NtSetInformationDebugObject(long long ptr long ptr)
+@ stdcall -syscall=0x01a2 NtSetEventEx(ptr ptr long)
+@ stdcall -syscall=0x01a3 NtSetHighEventPair(ptr)
+@ stdcall -syscall=0x01a4 NtSetHighWaitLowEventPair(ptr)
+@ stdcall -syscall=0x01a5 NtSetIRTimer(ptr ptr)
+@ stdcall -syscall=0x01a6 NtSetInformationCpuPartition(ptr long ptr long ptr long long)
+@ stdcall -syscall=0x01a7 NtSetInformationDebugObject(long long ptr long ptr)
+@ stdcall -syscall=0x01a8 NtSetInformationEnlistment(ptr long ptr long)
 @ stdcall -syscall=0x0027 NtSetInformationFile(long ptr ptr long long)
-@ stdcall -syscall NtSetInformationJobObject(long long ptr long)
-@ stdcall -syscall NtSetInformationKey(long long ptr long)
+@ stdcall -syscall=0x01a9 NtSetInformationIoRing(ptr long long ptr)
+@ stdcall -syscall=0x01aa NtSetInformationJobObject(long long ptr long)
+@ stdcall -syscall=0x01ab NtSetInformationKey(long long ptr long)
 @ stdcall -syscall=0x005c NtSetInformationObject(long long ptr long)
 @ stdcall -syscall=0x001c NtSetInformationProcess(long long ptr long)
+@ stdcall -syscall=0x01ac NtSetInformationResourceManager(ptr long ptr long)
+@ stdcall -syscall=0x01ad NtSetInformationSymbolicLink(ptr long ptr long)
 @ stdcall -syscall=0x000d NtSetInformationThread(long long ptr long)
-@ stdcall -syscall NtSetInformationToken(long long ptr long)
-@ stdcall -syscall NtSetInformationVirtualMemory(long long ptr ptr ptr long)
-@ stdcall -syscall NtSetIntervalProfile(long long)
-@ stdcall -syscall NtSetIoCompletion(ptr long long long long)
-@ stdcall -syscall NtSetIoCompletionEx(ptr ptr long long long long)
-@ stdcall -syscall NtSetLdtEntries(long long long long long long)
-# @ stub NtSetLowEventPair
-# @ stub NtSetLowWaitHighEventPair
-# @ stub NtSetQuotaInformationFile
-@ stdcall -syscall NtSetSecurityObject(long long ptr)
-# @ stub NtSetSystemEnvironmentValue
-# @ stub NtSetSystemEnvironmentValueEx
-@ stdcall -syscall NtSetSystemInformation(long ptr long)
-# @ stub NtSetSystemPowerState
-@ stdcall -syscall NtSetSystemTime(ptr ptr)
-@ stdcall -syscall NtSetThreadExecutionState(long ptr)
+@ stdcall -syscall=0x01ae NtSetInformationToken(long long ptr long)
+@ stdcall -syscall=0x01af NtSetInformationTransaction(ptr long ptr long)
+@ stdcall -syscall=0x01b0 NtSetInformationTransactionManager(ptr long ptr long)
+@ stdcall -syscall=0x01b1 NtSetInformationVirtualMemory(long long ptr ptr ptr long)
+@ stdcall -syscall=0x01b2 NtSetInformationWorkerFactory(ptr long ptr long)
+@ stdcall -syscall=0x01b3 NtSetIntervalProfile(long long)
+@ stdcall -syscall=0x01b4 NtSetIoCompletion(ptr long long long long)
+@ stdcall -syscall=0x01b5 NtSetIoCompletionEx(ptr ptr long long long long)
+@ stdcall -syscall=0x01b6 NtSetLdtEntries(long long long long long long)
+@ stdcall -syscall=0x01b7 NtSetLowEventPair(ptr)
+@ stdcall -syscall=0x01b8 NtSetLowWaitHighEventPair(ptr)
+@ stdcall -syscall=0x01b9 NtSetQuotaInformationFile(ptr ptr ptr long)
+@ stdcall -syscall=0x01ba NtSetSecurityObject(long long ptr)
+@ stdcall -syscall=0x01bb NtSetSystemEnvironmentValue(ptr ptr)
+@ stdcall -syscall=0x01bc NtSetSystemEnvironmentValueEx(ptr ptr ptr long long)
+@ stdcall -syscall=0x01bd NtSetSystemInformation(long ptr long)
+@ stdcall -syscall=0x01be NtSetSystemPowerState(long long long)
+@ stdcall -syscall=0x01bf NtSetSystemTime(ptr ptr)
+@ stdcall -syscall=0x01c0 NtSetThreadExecutionState(long ptr)
 @ stdcall -syscall=0x0062 NtSetTimer(long ptr ptr ptr long long ptr)
-@ stdcall -syscall NtSetTimer2(long ptr ptr ptr)
-@ stdcall -syscall NtSetTimerEx(long long ptr long)
-@ stdcall -syscall NtSetTimerResolution(long long ptr)
-# @ stub NtSetUuidSeed
+@ stdcall -syscall=0x01c1 NtSetTimer2(long ptr ptr ptr)
+@ stdcall -syscall=0x01c2 NtSetTimerEx(long long ptr long)
+@ stdcall -syscall=0x01c3 NtSetTimerResolution(long long ptr)
+@ stdcall -syscall=0x01c4 NtSetUuidSeed(ptr)
 @ stdcall -syscall=0x0060 NtSetValueKey(long ptr long long ptr long)
-@ stdcall -syscall NtSetVolumeInformationFile(long ptr ptr long long)
-@ stdcall -syscall NtShutdownSystem(long)
-@ stdcall -syscall NtSignalAndWaitForSingleObject(long long long ptr)
-# @ stub NtStartProfile
-# @ stub NtStopProfile
-@ stdcall -syscall NtSuspendProcess(long)
-@ stdcall -syscall NtSuspendThread(long ptr)
-@ stdcall -syscall NtSystemDebugControl(long ptr long ptr long ptr)
-@ stdcall -syscall NtTerminateJobObject(long long)
+@ stdcall -syscall=0x01c5 NtSetVolumeInformationFile(long ptr ptr long long)
+@ stdcall -syscall=0x01c6 NtSetWnfProcessNotificationEvent(ptr)
+@ stdcall -syscall=0x01c7 NtShutdownSystem(long)
+@ stdcall -syscall=0x01c8 NtShutdownWorkerFactory(ptr ptr)
+@ stdcall -syscall=0x01c9 NtSignalAndWaitForSingleObject(long long long ptr)
+@ stdcall -syscall=0x01ca NtSinglePhaseReject(ptr ptr)
+@ stdcall -syscall=0x01cb NtStartProfile(ptr)
+@ stdcall -syscall=0x01cc NtStopProfile(ptr)
+@ stdcall -syscall=0x01cd NtSubmitIoRing(ptr long long ptr)
+@ stdcall -syscall=0x01ce NtSubscribeWnfStateChange(ptr ptr long ptr)
+@ stdcall -syscall=0x01cf NtSuspendProcess(long)
+@ stdcall -syscall=0x01d0 NtSuspendThread(long ptr)
+@ stdcall -syscall=0x01d1 NtSystemDebugControl(long ptr long ptr long ptr)
+@ stdcall -syscall=0x01d2 NtTerminateEnclave(ptr long)
+@ stdcall -syscall=0x01d3 NtTerminateJobObject(long long)
 @ stdcall -syscall=0x002c NtTerminateProcess(long long)
 @ stdcall -syscall=0x0053 NtTerminateThread(long long)
-@ stdcall -syscall NtTestAlert()
-@ stdcall -syscall NtTraceControl(long ptr long ptr long long)
+@ stdcall -syscall=0x01d4 NtTestAlert()
+@ stdcall -syscall=0x01d5 NtThawRegistry()
+@ stdcall -syscall=0x01d6 NtThawTransactions()
+@ stdcall -syscall=0x01d7 NtTraceControl(long ptr long ptr long long)
 @ stdcall -syscall=0x005e NtTraceEvent(long long long ptr)
-# @ stub NtTranslateFilePath
-@ stdcall -syscall NtUnloadDriver(ptr)
-@ stdcall -syscall NtUnloadKey(ptr)
-# @ stub NtUnloadKeyEx
-@ stdcall -syscall NtUnlockFile(long ptr ptr ptr long)
-@ stdcall -syscall NtUnlockVirtualMemory(long ptr ptr long)
+@ stdcall -syscall=0x01d8 NtTranslateFilePath(ptr long ptr ptr)
+@ stdcall -syscall=0x01d9 NtUmsThreadYield(ptr)
+@ stdcall -syscall=0x01da NtUnloadDriver(ptr)
+@ stdcall -syscall=0x01db NtUnloadKey(ptr)
+@ stdcall -syscall=0x01dc NtUnloadKey2(ptr long)
+@ stdcall -syscall=0x01dd NtUnloadKeyEx(ptr ptr)
+@ stdcall -syscall=0x01de NtUnlockFile(long ptr ptr ptr long)
+@ stdcall -syscall=0x01df NtUnlockVirtualMemory(long ptr ptr long)
 @ stdcall -syscall=0x002a NtUnmapViewOfSection(long ptr)
-@ stdcall -syscall NtUnmapViewOfSectionEx(long ptr long)
-# @ stub NtVdmControl
-@ stdcall -syscall NtWaitForAlertByThreadId(ptr ptr)
-@ stdcall -syscall NtWaitForDebugEvent(long long ptr ptr)
-@ stdcall -syscall NtWaitForKeyedEvent(long ptr long ptr)
+@ stdcall -syscall=0x01e0 NtUnmapViewOfSectionEx(long ptr long)
+@ stdcall -syscall=0x01e1 NtUnsubscribeWnfStateChange(ptr)
+@ stdcall -syscall=0x01e2 NtUpdateWnfStateData(ptr ptr long ptr ptr long long)
+@ stdcall -syscall=0x01e3 NtVdmControl(long ptr)
+@ stdcall -syscall=0x01e4 NtWaitForAlertByThreadId(ptr ptr)
+@ stdcall -syscall=0x01e5 NtWaitForDebugEvent(long long ptr ptr)
+@ stdcall -syscall=0x01e6 NtWaitForKeyedEvent(long ptr long ptr)
 @ stdcall -syscall=0x005b NtWaitForMultipleObjects(long ptr long long ptr)
 @ stdcall -syscall=0x001a NtWaitForMultipleObjects32(long ptr long long ptr)
 @ stdcall -syscall=0x0004 NtWaitForSingleObject(long long ptr)
-# @ stub NtWaitHighEventPair
-# @ stub NtWaitLowEventPair
+@ stdcall -syscall=0x01e7 NtWaitForWorkViaWorkerFactory(ptr ptr long ptr ptr)
+@ stdcall -syscall=0x01e8 NtWaitHighEventPair(ptr)
+@ stdcall -syscall=0x01e9 NtWaitLowEventPair(ptr)
 @ stdcall -syscall=0x0001 NtWorkerFactoryWorkerReady(ptr)
 @ stdcall -syscall -arch=win32 NtWow64AllocateVirtualMemory64(long ptr long long ptr long long)
 @ stdcall -syscall -arch=win32 NtWow64GetNativeSystemInformation(long ptr long ptr)
@@ -1233,19 +1382,25 @@
 @ stdcall -private ZwAcceptConnectPort(ptr long ptr long ptr ptr) NtAcceptConnectPort
 @ stdcall -private ZwAccessCheck(ptr long long ptr ptr ptr ptr ptr) NtAccessCheck
 @ stdcall -private ZwAccessCheckAndAuditAlarm(ptr long ptr ptr ptr long ptr long ptr ptr ptr) NtAccessCheckAndAuditAlarm
-# @ stub ZwAccessCheckByType
+@ stdcall -private ZwAccessCheckByType(ptr ptr ptr long ptr long ptr ptr ptr ptr ptr) NtAccessCheckByType
 @ stdcall -private ZwAccessCheckByTypeAndAuditAlarm(ptr long ptr ptr ptr ptr long long long ptr long ptr long ptr ptr ptr) NtAccessCheckByTypeAndAuditAlarm
-# @ stub ZwAccessCheckByTypeResultList
-# @ stub ZwAccessCheckByTypeResultListAndAuditAlarm
-# @ stub ZwAccessCheckByTypeResultListAndAuditAlarmByHandle
+@ stdcall -private ZwAccessCheckByTypeResultList(ptr ptr ptr long ptr long ptr ptr ptr ptr ptr) NtAccessCheckByTypeResultList
+@ stdcall -private ZwAccessCheckByTypeResultListAndAuditAlarm(ptr ptr ptr ptr ptr ptr long long long ptr long ptr long ptr ptr ptr) NtAccessCheckByTypeResultListAndAuditAlarm
+@ stdcall -private ZwAccessCheckByTypeResultListAndAuditAlarmByHandle(ptr ptr ptr ptr ptr ptr ptr long long long ptr long ptr long ptr ptr ptr) NtAccessCheckByTypeResultListAndAuditAlarmByHandle
+@ stdcall -private ZwAcquireCrossVmMutant(ptr ptr) NtAcquireCrossVmMutant
+@ stdcall -private ZwAcquireProcessActivityReference(ptr ptr long) NtAcquireProcessActivityReference
 @ stdcall -private ZwAddAtom(ptr long ptr) NtAddAtom
-# @ stub ZwAddBootEntry
+@ stdcall -private ZwAddAtomEx(ptr long ptr long) NtAddAtomEx
+@ stdcall -private ZwAddBootEntry(ptr ptr) NtAddBootEntry
+@ stdcall -private ZwAddDriverEntry(ptr ptr) NtAddDriverEntry
 @ stdcall -private ZwAdjustGroupsToken(long long ptr long ptr ptr) NtAdjustGroupsToken
 @ stdcall -private ZwAdjustPrivilegesToken(long long ptr long ptr ptr) NtAdjustPrivilegesToken
+@ stdcall -private ZwAdjustTokenClaimsAndDeviceGroups(ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr long ptr ptr ptr) NtAdjustTokenClaimsAndDeviceGroups
 @ stdcall -private ZwAlertMultipleThreadByThreadId(ptr long ptr ptr) NtAlertMultipleThreadByThreadId
 @ stdcall -private ZwAlertResumeThread(long ptr) NtAlertResumeThread
 @ stdcall -private ZwAlertThread(long) NtAlertThread
 @ stdcall -private ZwAlertThreadByThreadId(ptr) NtAlertThreadByThreadId
+@ stdcall -private ZwAlertThreadByThreadIdEx(ptr ptr) NtAlertThreadByThreadIdEx
 @ stdcall -private ZwAllocateLocallyUniqueId(ptr) NtAllocateLocallyUniqueId
 @ stdcall -private ZwAllocateReserveObject(ptr ptr long) NtAllocateReserveObject
 @ stdcall -private ZwAllocateUserPhysicalPages(long ptr ptr) NtAllocateUserPhysicalPages
@@ -1254,15 +1409,33 @@
 @ stdcall -private ZwAllocateVirtualMemory(long ptr long ptr long long) NtAllocateVirtualMemory
 @ stdcall -private ZwAllocateVirtualMemoryEx(long ptr ptr long long ptr long) NtAllocateVirtualMemoryEx
 @ stdcall -private ZwAlpcAcceptConnectPort(ptr ptr long ptr ptr ptr ptr ptr long) NtAlpcAcceptConnectPort
+@ stdcall -private ZwAlpcCancelMessage(ptr long ptr) NtAlpcCancelMessage
 @ stdcall -private ZwAlpcConnectPort(ptr ptr ptr ptr long ptr ptr ptr ptr ptr ptr) NtAlpcConnectPort
+@ stdcall -private ZwAlpcConnectPortEx(ptr ptr ptr ptr long ptr ptr ptr ptr ptr ptr) NtAlpcConnectPortEx
 @ stdcall -private ZwAlpcCreatePort(ptr ptr ptr) NtAlpcCreatePort
+@ stdcall -private ZwAlpcCreatePortSection(ptr long ptr long ptr ptr) NtAlpcCreatePortSection
+@ stdcall -private ZwAlpcCreateResourceReserve(ptr long long ptr) NtAlpcCreateResourceReserve
+@ stdcall -private ZwAlpcCreateSectionView(ptr long ptr) NtAlpcCreateSectionView
+@ stdcall -private ZwAlpcCreateSecurityContext(ptr long ptr) NtAlpcCreateSecurityContext
+@ stdcall -private ZwAlpcDeletePortSection(ptr long ptr) NtAlpcDeletePortSection
+@ stdcall -private ZwAlpcDeleteResourceReserve(ptr long ptr) NtAlpcDeleteResourceReserve
+@ stdcall -private ZwAlpcDeleteSectionView(ptr long ptr) NtAlpcDeleteSectionView
+@ stdcall -private ZwAlpcDeleteSecurityContext(ptr long ptr) NtAlpcDeleteSecurityContext
 @ stdcall -private ZwAlpcDisconnectPort(ptr long) NtAlpcDisconnectPort
+@ stdcall -private ZwAlpcImpersonateClientContainerOfPort(ptr ptr long) NtAlpcImpersonateClientContainerOfPort
 @ stdcall -private ZwAlpcImpersonateClientOfPort(ptr ptr ptr) NtAlpcImpersonateClientOfPort
+@ stdcall -private ZwAlpcOpenSenderProcess(ptr ptr ptr long long ptr) NtAlpcOpenSenderProcess
+@ stdcall -private ZwAlpcOpenSenderThread(ptr ptr ptr long long ptr) NtAlpcOpenSenderThread
+@ stdcall -private ZwAlpcQueryInformation(ptr long ptr long ptr) NtAlpcQueryInformation
+@ stdcall -private ZwAlpcQueryInformationMessage(ptr ptr long ptr long ptr) NtAlpcQueryInformationMessage
+@ stdcall -private ZwAlpcRevokeSecurityContext(ptr long ptr) NtAlpcRevokeSecurityContext
 @ stdcall -private ZwAlpcSendWaitReceivePort(ptr long ptr ptr ptr ptr ptr ptr) NtAlpcSendWaitReceivePort
+@ stdcall -private ZwAlpcSetInformation(ptr long ptr long) NtAlpcSetInformation
 @ stdcall -private ZwApphelpCacheControl(long ptr) NtApphelpCacheControl
 @ stdcall -private ZwAreMappedFilesTheSame(ptr ptr) NtAreMappedFilesTheSame
 @ stdcall -private ZwAssignProcessToJobObject(long long) NtAssignProcessToJobObject
 @ stdcall -private ZwAssociateWaitCompletionPacket(long long long ptr ptr long long ptr) NtAssociateWaitCompletionPacket
+@ stdcall -private ZwCallEnclave(ptr ptr long ptr) NtCallEnclave
 @ stdcall -private ZwCallbackReturn(ptr long long) NtCallbackReturn
 @ stdcall -private ZwCancelIoFile(long ptr) NtCancelIoFile
 @ stdcall -private ZwCancelIoFileEx(long ptr ptr) NtCancelIoFileEx
@@ -1270,28 +1443,42 @@
 @ stdcall -private ZwCancelTimer(long ptr) NtCancelTimer
 @ stdcall -private ZwCancelTimer2(long ptr) NtCancelTimer2
 @ stdcall -private ZwCancelWaitCompletionPacket(long long) NtCancelWaitCompletionPacket
+@ stdcall -private ZwChangeProcessState(ptr ptr long ptr long long) NtChangeProcessState
+@ stdcall -private ZwChangeThreadState(ptr ptr long ptr long long) NtChangeThreadState
 @ stdcall -private ZwClearEvent(long) NtClearEvent
 @ stdcall -private ZwClose(long) NtClose
 @ stdcall -private ZwCloseObjectAuditAlarm(ptr long long) NtCloseObjectAuditAlarm
+@ stdcall -private ZwCommitComplete(ptr ptr) NtCommitComplete
+@ stdcall -private ZwCommitEnlistment(ptr ptr) NtCommitEnlistment
+@ stdcall -private ZwCommitRegistryTransaction(ptr long) NtCommitRegistryTransaction
 @ stdcall -private ZwCommitTransaction(long long) NtCommitTransaction
-# @ stub ZwCompactKeys
+@ stdcall -private ZwCompactKeys(long ptr) NtCompactKeys
 @ stdcall -private ZwCompareObjects(ptr ptr) NtCompareObjects
+@ stdcall -private ZwCompareSigningLevels(long long) NtCompareSigningLevels
 @ stdcall -private ZwCompareTokens(ptr ptr ptr) NtCompareTokens
 @ stdcall -private ZwCompleteConnectPort(ptr) NtCompleteConnectPort
-# @ stub ZwCompressKey
+@ stdcall -private ZwCompressKey(ptr) NtCompressKey
 @ stdcall -private ZwConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr) NtConnectPort
 @ stdcall -private ZwContinue(ptr long) NtContinue
 @ stdcall -private ZwContinueEx(ptr ptr) NtContinueEx
 @ stdcall -private ZwConvertBetweenAuxiliaryCounterAndPerformanceCounter(long ptr ptr ptr) NtConvertBetweenAuxiliaryCounterAndPerformanceCounter
+@ stdcall -private ZwCopyFileChunk(ptr ptr ptr ptr long ptr ptr ptr ptr long) NtCopyFileChunk
+@ stdcall -private ZwCreateCpuPartition(ptr long ptr long long) NtCreateCpuPartition
+@ stdcall -private ZwCreateCrossVmEvent(ptr long ptr long ptr ptr) NtCreateCrossVmEvent
+@ stdcall -private ZwCreateCrossVmMutant(ptr long ptr long ptr ptr) NtCreateCrossVmMutant
 @ stdcall -private ZwCreateDebugObject(ptr long ptr long) NtCreateDebugObject
 @ stdcall -private ZwCreateDirectoryObject(ptr long ptr) NtCreateDirectoryObject
 @ stdcall -private ZwCreateDirectoryObjectEx(ptr long ptr long long) NtCreateDirectoryObjectEx
+@ stdcall -private ZwCreateEnclave(ptr ptr long long long long ptr long ptr) NtCreateEnclave
+@ stdcall -private ZwCreateEnlistment(ptr long ptr ptr ptr long long ptr) NtCreateEnlistment
 @ stdcall -private ZwCreateEvent(ptr long ptr long long) NtCreateEvent
-# @ stub ZwCreateEventPair
+@ stdcall -private ZwCreateEventPair(ptr long ptr) NtCreateEventPair
 @ stdcall -private ZwCreateFile(ptr long ptr ptr ptr long long long long ptr long) NtCreateFile
+@ stdcall -private ZwCreateIRTimer(ptr ptr long) NtCreateIRTimer
 @ stdcall -private ZwCreateIoCompletion(ptr long ptr long) NtCreateIoCompletion
+@ stdcall -private ZwCreateIoRing(ptr long ptr long ptr) NtCreateIoRing
 @ stdcall -private ZwCreateJobObject(ptr long ptr) NtCreateJobObject
-# @ stub ZwCreateJobSet
+@ stdcall -private ZwCreateJobSet(long ptr long) NtCreateJobSet
 @ stdcall -private ZwCreateKey(ptr long ptr long ptr long ptr) NtCreateKey
 @ stdcall -private ZwCreateKeyTransacted(ptr long ptr long ptr long long ptr) NtCreateKeyTransacted
 @ stdcall -private ZwCreateKeyedEvent(ptr long ptr long) NtCreateKeyedEvent
@@ -1300,91 +1487,135 @@
 @ stdcall -private ZwCreateMutant(ptr long ptr long) NtCreateMutant
 @ stdcall -private ZwCreateNamedPipeFile(ptr long ptr ptr long long long long long long long long long ptr) NtCreateNamedPipeFile
 @ stdcall -private ZwCreatePagingFile(ptr ptr ptr ptr) NtCreatePagingFile
+@ stdcall -private ZwCreatePartition(ptr ptr long ptr) NtCreatePartition
 @ stdcall -private ZwCreatePort(ptr ptr long long ptr) NtCreatePort
-# @ stub ZwCreateProcess
+@ stdcall -private ZwCreatePrivateNamespace(ptr long ptr ptr) NtCreatePrivateNamespace
+@ stdcall -private ZwCreateProcess(ptr long ptr ptr long ptr ptr ptr) NtCreateProcess
 @ stdcall -private ZwCreateProcessEx(ptr long ptr long long long long long long) NtCreateProcessEx
-# @ stub ZwCreateProfile
+@ stdcall -private ZwCreateProcessStateChange(ptr long ptr ptr long) NtCreateProcessStateChange
+@ stdcall -private ZwCreateProfile(ptr ptr ptr long long ptr long long long) NtCreateProfile
+@ stdcall -private ZwCreateProfileEx(ptr ptr ptr long long ptr long long long ptr) NtCreateProfileEx
+@ stdcall -private ZwCreateRegistryTransaction(ptr long ptr long) NtCreateRegistryTransaction
+@ stdcall -private ZwCreateResourceManager(ptr long ptr ptr ptr long ptr) NtCreateResourceManager
 @ stdcall -private ZwCreateSection(ptr long ptr ptr long long long) NtCreateSection
 @ stdcall -private ZwCreateSectionEx(ptr long ptr ptr long long long ptr long) NtCreateSectionEx
 @ stdcall -private ZwCreateSemaphore(ptr long ptr long long) NtCreateSemaphore
 @ stdcall -private ZwCreateSymbolicLinkObject(ptr long ptr ptr) NtCreateSymbolicLinkObject
 @ stdcall -private ZwCreateThread(ptr long ptr long ptr ptr ptr long) NtCreateThread
 @ stdcall -private ZwCreateThreadEx(ptr long ptr long ptr ptr long long long long ptr) NtCreateThreadEx
+@ stdcall -private ZwCreateThreadStateChange(ptr long ptr ptr long) NtCreateThreadStateChange
 @ stdcall -private ZwCreateTimer(ptr long ptr long) NtCreateTimer
 @ stdcall -private ZwCreateTimer2(ptr ptr ptr long long) NtCreateTimer2
 @ stdcall -private ZwCreateToken(ptr long ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr) NtCreateToken
+@ stdcall -private ZwCreateTokenEx(ptr long ptr long ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr) NtCreateTokenEx
 @ stdcall -private ZwCreateTransaction(ptr long ptr ptr long long long long ptr ptr) NtCreateTransaction
+@ stdcall -private ZwCreateTransactionManager(ptr long ptr ptr long long) NtCreateTransactionManager
 @ stdcall -private ZwCreateUserProcess(ptr ptr long long ptr ptr long long ptr ptr ptr) NtCreateUserProcess
 @ stdcall -private ZwCreateWaitCompletionPacket(ptr long ptr) NtCreateWaitCompletionPacket
-# @ stub ZwCreateWaitablePort
+@ stdcall -private ZwCreateWaitablePort(ptr ptr long long long) NtCreateWaitablePort
+@ stdcall -private ZwCreateWnfStateName(ptr long long long ptr long ptr) NtCreateWnfStateName
+@ stdcall -private ZwCreateWorkerFactory(ptr long ptr ptr ptr ptr ptr long long long) NtCreateWorkerFactory
 @ stdcall -private ZwDebugActiveProcess(long long) NtDebugActiveProcess
 @ stdcall -private ZwDebugContinue(long ptr long) NtDebugContinue
 @ stdcall -private ZwDelayExecution(long ptr) NtDelayExecution
 @ stdcall -private ZwDeleteAtom(long) NtDeleteAtom
-# @ stub ZwDeleteBootEntry
+@ stdcall -private ZwDeleteBootEntry(long) NtDeleteBootEntry
+@ stdcall -private ZwDeleteDriverEntry(long) NtDeleteDriverEntry
 @ stdcall -private ZwDeleteFile(ptr) NtDeleteFile
 @ stdcall -private ZwDeleteKey(long) NtDeleteKey
-# @ stub ZwDeleteObjectAuditAlarm
+@ stdcall -private ZwDeleteObjectAuditAlarm(ptr ptr long) NtDeleteObjectAuditAlarm
+@ stdcall -private ZwDeletePrivateNamespace(ptr) NtDeletePrivateNamespace
 @ stdcall -private ZwDeleteValueKey(long ptr) NtDeleteValueKey
+@ stdcall -private ZwDeleteWnfStateData(ptr ptr) NtDeleteWnfStateData
+@ stdcall -private ZwDeleteWnfStateName(ptr) NtDeleteWnfStateName
 @ stdcall -private ZwDeviceIoControlFile(long long ptr ptr ptr long ptr long ptr long) NtDeviceIoControlFile
+@ stdcall -private ZwDirectGraphicsCall(long long ptr long ptr) NtDirectGraphicsCall
+@ stdcall -private ZwDisableLastKnownGood() NtDisableLastKnownGood
 @ stdcall -private ZwDisplayString(ptr) NtDisplayString
+@ stdcall -private ZwDrawText(ptr) NtDrawText
 @ stdcall -private ZwDuplicateObject(long long long ptr long long long) NtDuplicateObject
 @ stdcall -private ZwDuplicateToken(long long ptr long long ptr) NtDuplicateToken
-# @ stub ZwEnumerateBootEntries
+@ stdcall -private ZwEnableLastKnownGood() NtEnableLastKnownGood
+@ stdcall -private ZwEnumerateBootEntries(ptr ptr) NtEnumerateBootEntries
+@ stdcall -private ZwEnumerateDriverEntries(ptr ptr) NtEnumerateDriverEntries
 @ stdcall -private ZwEnumerateKey(long long long ptr long ptr) NtEnumerateKey
-# @ stub ZwEnumerateSystemEnvironmentValuesEx
+@ stdcall -private ZwEnumerateSystemEnvironmentValuesEx(long ptr ptr) NtEnumerateSystemEnvironmentValuesEx
+@ stdcall -private ZwEnumerateTransactionObject(ptr long ptr long ptr) NtEnumerateTransactionObject
 @ stdcall -private ZwEnumerateValueKey(long long long ptr long ptr) NtEnumerateValueKey
 @ stdcall -private ZwExtendSection(long ptr) NtExtendSection
+@ stdcall -private ZwFilterBootOption(long long long ptr long) NtFilterBootOption
 @ stdcall -private ZwFilterToken(long long ptr ptr ptr ptr) NtFilterToken
+@ stdcall -private ZwFilterTokenEx(ptr long ptr ptr ptr long ptr long ptr long ptr long ptr ptr) NtFilterTokenEx
 @ stdcall -private ZwFindAtom(ptr long ptr) NtFindAtom
 @ stdcall -private ZwFlushBuffersFile(long ptr) NtFlushBuffersFile
 @ stdcall -private ZwFlushBuffersFileEx(long long ptr long ptr) NtFlushBuffersFileEx
+@ stdcall -private ZwFlushInstallUILanguage(long long) NtFlushInstallUILanguage
 @ stdcall -private ZwFlushInstructionCache(long ptr long) NtFlushInstructionCache
 @ stdcall -private ZwFlushKey(long) NtFlushKey
 @ stdcall -private ZwFlushProcessWriteBuffers() NtFlushProcessWriteBuffers
 @ stdcall -private ZwFlushVirtualMemory(long ptr ptr ptr) NtFlushVirtualMemory
-# @ stub ZwFlushWriteBuffer
+@ stdcall -private ZwFlushWriteBuffer() NtFlushWriteBuffer
 @ stdcall -private ZwFreeUserPhysicalPages(long ptr ptr) NtFreeUserPhysicalPages
 @ stdcall -private ZwFreeVirtualMemory(long ptr ptr long) NtFreeVirtualMemory
+@ stdcall -private ZwFreezeRegistry(long) NtFreezeRegistry
+@ stdcall -private ZwFreezeTransactions(ptr ptr) NtFreezeTransactions
 @ stdcall -private ZwFsControlFile(long long ptr ptr ptr long ptr long ptr long) NtFsControlFile
+@ stdcall -private ZwGetCachedSigningLevel(ptr ptr ptr ptr ptr ptr) NtGetCachedSigningLevel
+@ stdcall -private ZwGetCompleteWnfStateSubscription(ptr ptr long long ptr long) NtGetCompleteWnfStateSubscription
 @ stdcall -private -norelay ZwGetContextThread(long ptr) NtGetContextThread
 @ stdcall -private ZwGetCurrentProcessorNumber() NtGetCurrentProcessorNumber
-# @ stub ZwGetDevicePowerState
+@ stdcall -private ZwGetCurrentProcessorNumberEx(ptr) NtGetCurrentProcessorNumberEx
+@ stdcall -private ZwGetDevicePowerState(ptr ptr) NtGetDevicePowerState
+@ stdcall -private ZwGetMUIRegistryInfo(long ptr ptr) NtGetMUIRegistryInfo
 @ stdcall -private ZwGetNextProcess(ptr long long long ptr) NtGetNextProcess
 @ stdcall -private ZwGetNextThread(ptr ptr long long long ptr) NtGetNextThread
 @ stdcall -private ZwGetNlsSectionPtr(long long long ptr ptr) NtGetNlsSectionPtr
+@ stdcall -private ZwGetNotificationResourceManager(ptr ptr long ptr ptr long ptr) NtGetNotificationResourceManager
 # @ stub ZwGetPlugPlayEvent
 @ stdcall -private ZwGetWriteWatch(long long ptr long ptr ptr ptr) NtGetWriteWatch
 @ stdcall -private ZwImpersonateAnonymousToken(long) NtImpersonateAnonymousToken
 @ stdcall -private ZwImpersonateClientOfPort(long ptr) NtImpersonateClientOfPort
-# @ stub ZwImpersonateThread
+@ stdcall -private ZwImpersonateThread(ptr ptr ptr) NtImpersonateThread
+@ stdcall -private ZwInitializeEnclave(ptr ptr ptr long ptr) NtInitializeEnclave
 @ stdcall -private ZwInitializeNlsFiles(ptr ptr ptr) NtInitializeNlsFiles
-# @ stub ZwInitializeRegistry
+@ stdcall -private ZwInitializeRegistry(long) NtInitializeRegistry
 @ stdcall -private ZwInitiatePowerAction(long long long long) NtInitiatePowerAction
 @ stdcall -private ZwIsProcessInJob(long long) NtIsProcessInJob
-# @ stub ZwIsSystemResumeAutomatic
+@ stdcall -private ZwIsSystemResumeAutomatic() NtIsSystemResumeAutomatic
+@ stdcall -private ZwIsUILanguageComitted() NtIsUILanguageComitted
 @ stdcall -private ZwListenPort(ptr ptr) NtListenPort
 @ stdcall -private ZwLoadDriver(ptr) NtLoadDriver
+@ stdcall -private ZwLoadEnclaveData(ptr ptr ptr long long ptr long ptr ptr) NtLoadEnclaveData
 @ stdcall -private ZwLoadKey2(ptr ptr long) NtLoadKey2
 @ stdcall -private ZwLoadKey(ptr ptr) NtLoadKey
+@ stdcall -private ZwLoadKey3(ptr ptr long ptr long long ptr ptr) NtLoadKey3
 @ stdcall -private ZwLoadKeyEx(ptr ptr long long long long ptr ptr) NtLoadKeyEx
 @ stdcall -private ZwLockFile(long long ptr ptr ptr ptr ptr long long long) NtLockFile
-# @ stub ZwLockProductActivationKeys
-# @ stub ZwLockRegistryKey
+@ stdcall -private ZwLockProductActivationKeys(ptr ptr) NtLockProductActivationKeys
+@ stdcall -private ZwLockRegistryKey(ptr) NtLockRegistryKey
 @ stdcall -private ZwLockVirtualMemory(long ptr ptr long) NtLockVirtualMemory
 @ stdcall -private ZwMakePermanentObject(long) NtMakePermanentObject
 @ stdcall -private ZwMakeTemporaryObject(long) NtMakeTemporaryObject
+@ stdcall -private ZwManageHotPatch(long ptr long ptr) NtManageHotPatch
+@ stdcall -private ZwManagePartition(ptr ptr long ptr long) NtManagePartition
+@ stdcall -private ZwManageWobTicket(long ptr long ptr) NtManageWobTicket
+@ stdcall -private ZwMapCMFModule(long long ptr ptr ptr ptr) NtMapCMFModule
 @ stdcall -private ZwMapUserPhysicalPages(ptr long ptr) NtMapUserPhysicalPages
 @ stdcall -private ZwMapUserPhysicalPagesScatter(ptr long ptr) NtMapUserPhysicalPagesScatter
 @ stdcall -private ZwMapViewOfSection(long long ptr long long ptr ptr long long long) NtMapViewOfSection
 @ stdcall -private ZwMapViewOfSectionEx(long long ptr ptr ptr long long ptr long) NtMapViewOfSectionEx
-# @ stub ZwModifyBootEntry
+@ stdcall -private ZwModifyBootEntry(ptr) NtModifyBootEntry
+@ stdcall -private ZwModifyDriverEntry(ptr) NtModifyDriverEntry
 @ stdcall -private ZwNotifyChangeDirectoryFile(long long ptr ptr ptr ptr long long long) NtNotifyChangeDirectoryFile
+@ stdcall -private ZwNotifyChangeDirectoryFileEx(ptr ptr ptr ptr ptr ptr long long long long) NtNotifyChangeDirectoryFileEx
 @ stdcall -private ZwNotifyChangeKey(long long ptr ptr ptr long long ptr long long) NtNotifyChangeKey
 @ stdcall -private ZwNotifyChangeMultipleKeys(long long ptr long ptr ptr ptr long long ptr long long) NtNotifyChangeMultipleKeys
+@ stdcall -private ZwNotifyChangeSession(ptr long ptr long long ptr long long) NtNotifyChangeSession
+@ stdcall -private ZwOpenCpuPartition(ptr long ptr) NtOpenCpuPartition
 @ stdcall -private ZwOpenDirectoryObject(ptr long ptr) NtOpenDirectoryObject
+@ stdcall -private ZwOpenEnlistment(ptr long ptr ptr ptr) NtOpenEnlistment
 @ stdcall -private ZwOpenEvent(ptr long ptr) NtOpenEvent
-# @ stub ZwOpenEventPair
+@ stdcall -private ZwOpenEventPair(ptr long ptr) NtOpenEventPair
 @ stdcall -private ZwOpenFile(ptr long ptr ptr long long) NtOpenFile
 @ stdcall -private ZwOpenIoCompletion(ptr long ptr) NtOpenIoCompletion
 @ stdcall -private ZwOpenJobObject(ptr long ptr) NtOpenJobObject
@@ -1394,59 +1625,84 @@
 @ stdcall -private ZwOpenKeyTransactedEx(ptr long ptr long long) NtOpenKeyTransactedEx
 @ stdcall -private ZwOpenKeyedEvent(ptr long ptr) NtOpenKeyedEvent
 @ stdcall -private ZwOpenMutant(ptr long ptr) NtOpenMutant
-# @ stub ZwOpenObjectAuditAlarm
+@ stdcall -private ZwOpenObjectAuditAlarm(ptr ptr ptr ptr ptr ptr long long ptr long long ptr) NtOpenObjectAuditAlarm
+@ stdcall -private ZwOpenPartition(ptr long ptr) NtOpenPartition
 @ stdcall -private ZwOpenPrivateNamespace(ptr long ptr ptr) NtOpenPrivateNamespace
 @ stdcall -private ZwOpenProcess(ptr long ptr ptr) NtOpenProcess
 @ stdcall -private ZwOpenProcessToken(long long ptr) NtOpenProcessToken
 @ stdcall -private ZwOpenProcessTokenEx(long long long ptr) NtOpenProcessTokenEx
+@ stdcall -private ZwOpenRegistryTransaction(ptr long ptr) NtOpenRegistryTransaction
+@ stdcall -private ZwOpenResourceManager(ptr long ptr ptr ptr) NtOpenResourceManager
 @ stdcall -private ZwOpenSection(ptr long ptr) NtOpenSection
 @ stdcall -private ZwOpenSemaphore(ptr long ptr) NtOpenSemaphore
+@ stdcall -private ZwOpenSession(ptr long ptr) NtOpenSession
 @ stdcall -private ZwOpenSymbolicLinkObject (ptr long ptr) NtOpenSymbolicLinkObject
 @ stdcall -private ZwOpenThread(ptr long ptr ptr) NtOpenThread
 @ stdcall -private ZwOpenThreadToken(long long long ptr) NtOpenThreadToken
 @ stdcall -private ZwOpenThreadTokenEx(long long long long ptr) NtOpenThreadTokenEx
 @ stdcall -private ZwOpenTimer(ptr long ptr) NtOpenTimer
-# @ stub ZwPlugPlayControl
+@ stdcall -private ZwOpenTransaction(ptr long ptr ptr ptr) NtOpenTransaction
+@ stdcall -private ZwOpenTransactionManager(ptr long ptr ptr ptr long) NtOpenTransactionManager
+@ stdcall -private ZwPlugPlayControl(long ptr long) NtPlugPlayControl
 @ stdcall -private ZwPowerInformation(long ptr long ptr long) NtPowerInformation
+@ stdcall -private ZwPrePrepareComplete(ptr ptr) NtPrePrepareComplete
+@ stdcall -private ZwPrePrepareEnlistment(ptr ptr) NtPrePrepareEnlistment
+@ stdcall -private ZwPrepareComplete(ptr ptr) NtPrepareComplete
+@ stdcall -private ZwPrepareEnlistment(ptr ptr) NtPrepareEnlistment
 @ stdcall -private ZwPrivilegeCheck(ptr ptr ptr) NtPrivilegeCheck
-# @ stub ZwPrivilegeObjectAuditAlarm
-# @ stub ZwPrivilegedServiceAuditAlarm
+@ stdcall -private ZwPrivilegeObjectAuditAlarm(ptr ptr ptr long ptr long) NtPrivilegeObjectAuditAlarm
+@ stdcall -private ZwPrivilegedServiceAuditAlarm(ptr ptr ptr ptr long) NtPrivilegedServiceAuditAlarm
+@ stdcall -private ZwPropagationComplete(ptr long long ptr) NtPropagationComplete
+@ stdcall -private ZwPropagationFailed(ptr long long) NtPropagationFailed
 @ stdcall -private ZwProtectVirtualMemory(long ptr ptr long ptr) NtProtectVirtualMemory
+@ stdcall -private ZwPssCaptureVaSpaceBulk(ptr ptr ptr long ptr) NtPssCaptureVaSpaceBulk
 @ stdcall -private ZwPulseEvent(long ptr) NtPulseEvent
 @ stdcall -private ZwQueryAttributesFile(ptr ptr) NtQueryAttributesFile
-# @ stub ZwQueryBootEntryOrder
-# @ stub ZwQueryBootOptions
-# @ stub ZwQueryDebugFilterState
+@ stdcall -private ZwQueryAuxiliaryCounterFrequency(ptr) NtQueryAuxiliaryCounterFrequency
+@ stdcall -private ZwQueryBootEntryOrder(ptr ptr) NtQueryBootEntryOrder
+@ stdcall -private ZwQueryBootOptions(ptr ptr) NtQueryBootOptions
+@ stdcall -private ZwQueryDebugFilterState(long long) NtQueryDebugFilterState
 @ stdcall -private ZwQueryDefaultLocale(long ptr) NtQueryDefaultLocale
 @ stdcall -private ZwQueryDefaultUILanguage(ptr) NtQueryDefaultUILanguage
 @ stdcall -private ZwQueryDirectoryFile(long long ptr ptr ptr ptr long long long ptr long) NtQueryDirectoryFile
 @ stdcall -private ZwQueryDirectoryFileEx(long long ptr ptr ptr ptr long long long ptr) NtQueryDirectoryFileEx
 @ stdcall -private ZwQueryDirectoryObject(long ptr long long long ptr ptr) NtQueryDirectoryObject
+@ stdcall -private ZwQueryDriverEntryOrder(ptr ptr) NtQueryDriverEntryOrder
 @ stdcall -private ZwQueryEaFile(long ptr ptr long long ptr long ptr long) NtQueryEaFile
 @ stdcall -private ZwQueryEvent(long long ptr long ptr) NtQueryEvent
 @ stdcall -private ZwQueryFullAttributesFile(ptr ptr) NtQueryFullAttributesFile
 @ stdcall -private ZwQueryInformationAtom(long long ptr long ptr) NtQueryInformationAtom
 @ stdcall -private ZwQueryInformationByName(ptr ptr ptr long long) NtQueryInformationByName
+@ stdcall -private ZwQueryInformationCpuPartition(ptr long ptr long ptr) NtQueryInformationCpuPartition
+@ stdcall -private ZwQueryInformationEnlistment(ptr long ptr long ptr) NtQueryInformationEnlistment
 @ stdcall -private ZwQueryInformationFile(long ptr ptr long long) NtQueryInformationFile
 @ stdcall -private ZwQueryInformationJobObject(long long ptr long ptr) NtQueryInformationJobObject
-# @ stub ZwQueryInformationPort
+@ stdcall -private ZwQueryInformationPort(ptr long ptr long ptr) NtQueryInformationPort
 @ stdcall -private ZwQueryInformationProcess(long long ptr long ptr) NtQueryInformationProcess
+@ stdcall -private ZwQueryInformationResourceManager(ptr long ptr long ptr) NtQueryInformationResourceManager
 @ stdcall -private ZwQueryInformationThread(long long ptr long ptr) NtQueryInformationThread
 @ stdcall -private ZwQueryInformationToken(long long ptr long ptr) NtQueryInformationToken
+@ stdcall -private ZwQueryInformationTransaction(ptr long ptr long ptr) NtQueryInformationTransaction
+@ stdcall -private ZwQueryInformationTransactionManager(ptr long ptr long ptr) NtQueryInformationTransactionManager
+@ stdcall -private ZwQueryInformationWorkerFactory(ptr long ptr long ptr) NtQueryInformationWorkerFactory
 @ stdcall -private ZwQueryInstallUILanguage(ptr) NtQueryInstallUILanguage
-# @ stub ZwQueryIntervalProfile
+@ stdcall -private ZwQueryIntervalProfile(long ptr) NtQueryIntervalProfile
 @ stdcall -private ZwQueryIoCompletion(long long ptr long ptr) NtQueryIoCompletion
+@ stdcall -private ZwQueryIoRingCapabilities(long ptr) NtQueryIoRingCapabilities
 @ stdcall -private ZwQueryKey(long long ptr long ptr) NtQueryKey
 @ stdcall -private ZwQueryLicenseValue(ptr ptr ptr long ptr) NtQueryLicenseValue
 @ stdcall -private ZwQueryMultipleValueKey(long ptr long ptr ptr ptr) NtQueryMultipleValueKey
 @ stdcall -private ZwQueryMutant(long long ptr long ptr) NtQueryMutant
 @ stdcall -private ZwQueryObject(long long ptr long ptr) NtQueryObject
-# @ stub ZwQueryOpenSubKeys
+@ stdcall -private ZwQueryOpenSubKeys(ptr ptr) NtQueryOpenSubKeys
+@ stdcall -private ZwQueryOpenSubKeysEx(ptr long ptr ptr) NtQueryOpenSubKeysEx
 @ stdcall -private ZwQueryPerformanceCounter(ptr ptr) NtQueryPerformanceCounter
-# @ stub ZwQueryPortInformationProcess
-# @ stub ZwQueryQuotaInformationFile
+@ stdcall -private ZwQueryPortInformationProcess() NtQueryPortInformationProcess
+@ stdcall -private ZwQueryQuotaInformationFile(ptr ptr ptr long long ptr long ptr long) NtQueryQuotaInformationFile
 @ stdcall -private ZwQuerySection(long long ptr long ptr) NtQuerySection
+@ stdcall -private ZwQuerySecurityAttributesToken(ptr ptr long ptr long ptr) NtQuerySecurityAttributesToken
 @ stdcall -private ZwQuerySecurityObject(long long ptr long ptr) NtQuerySecurityObject
+@ stdcall -private ZwQuerySecurityPolicy(ptr ptr ptr long ptr ptr) NtQuerySecurityPolicy
 @ stdcall -private ZwQuerySemaphore(long long ptr long ptr) NtQuerySemaphore
 @ stdcall -private ZwQuerySymbolicLinkObject(long ptr ptr) NtQuerySymbolicLinkObject
 @ stdcall -private ZwQuerySystemEnvironmentValue(ptr ptr long ptr) NtQuerySystemEnvironmentValue
@@ -1459,6 +1715,8 @@
 @ stdcall -private ZwQueryValueKey(long ptr long ptr long ptr) NtQueryValueKey
 @ stdcall -private ZwQueryVirtualMemory(long ptr long ptr long ptr) NtQueryVirtualMemory
 @ stdcall -private ZwQueryVolumeInformationFile(long ptr ptr long long) NtQueryVolumeInformationFile
+@ stdcall -private ZwQueryWnfStateData(ptr ptr ptr ptr ptr ptr) NtQueryWnfStateData
+@ stdcall -private ZwQueryWnfStateNameInformation(ptr long ptr ptr long) NtQueryWnfStateNameInformation
 @ stdcall -private ZwQueueApcThread(long ptr long long long) NtQueueApcThread
 @ stdcall -private ZwQueueApcThreadEx(long long ptr long long long) NtQueueApcThreadEx
 @ stdcall -private ZwQueueApcThreadEx2(long long long ptr long long long) NtQueueApcThreadEx2
@@ -1466,106 +1724,146 @@
 @ stdcall -private ZwRaiseHardError(long long long ptr long ptr) NtRaiseHardError
 @ stdcall -private ZwReadFile(long long ptr ptr ptr ptr long ptr ptr) NtReadFile
 @ stdcall -private ZwReadFileScatter(long long ptr ptr ptr ptr long ptr ptr) NtReadFileScatter
+@ stdcall -private ZwReadOnlyEnlistment(ptr ptr) NtReadOnlyEnlistment
 @ stdcall -private ZwReadRequestData(long ptr long ptr long ptr) NtReadRequestData
 @ stdcall -private ZwReadVirtualMemory(long ptr ptr long ptr) NtReadVirtualMemory
 @ stdcall -private ZwReadVirtualMemoryEx(long ptr ptr long ptr long) NtReadVirtualMemoryEx
+@ stdcall -private ZwRecoverEnlistment(ptr ptr) NtRecoverEnlistment
+@ stdcall -private ZwRecoverResourceManager(ptr) NtRecoverResourceManager
+@ stdcall -private ZwRecoverTransactionManager(ptr) NtRecoverTransactionManager
+@ stdcall -private ZwRegisterProtocolAddressInformation(ptr ptr long ptr long) NtRegisterProtocolAddressInformation
 @ stdcall -private ZwRegisterThreadTerminatePort(ptr) NtRegisterThreadTerminatePort
 @ stdcall -private ZwReleaseKeyedEvent(long ptr long ptr) NtReleaseKeyedEvent
 @ stdcall -private ZwReleaseMutant(long ptr) NtReleaseMutant
 @ stdcall -private ZwReleaseSemaphore(long long ptr) NtReleaseSemaphore
+@ stdcall -private ZwReleaseWorkerFactoryWorker(ptr) NtReleaseWorkerFactoryWorker
 @ stdcall -private ZwRemoveIoCompletion(ptr ptr ptr ptr ptr) NtRemoveIoCompletion
 @ stdcall -private ZwRemoveIoCompletionEx(ptr ptr long ptr ptr long) NtRemoveIoCompletionEx
 @ stdcall -private ZwRemoveProcessDebug(long long) NtRemoveProcessDebug
 @ stdcall -private ZwRenameKey(long ptr) NtRenameKey
+@ stdcall -private ZwRenameTransactionManager(ptr ptr) NtRenameTransactionManager
 @ stdcall -private ZwReplaceKey(ptr long ptr) NtReplaceKey
+@ stdcall -private ZwReplacePartitionUnit(ptr ptr long) NtReplacePartitionUnit
 @ stdcall -private ZwReplyPort(long ptr) NtReplyPort
 @ stdcall -private ZwReplyWaitReceivePort(ptr ptr ptr ptr) NtReplyWaitReceivePort
 @ stdcall -private ZwReplyWaitReceivePortEx(long ptr ptr ptr ptr) NtReplyWaitReceivePortEx
-# @ stub ZwReplyWaitReplyPort
-# @ stub ZwRequestPort
+@ stdcall -private ZwReplyWaitReplyPort(ptr ptr) NtReplyWaitReplyPort
+@ stdcall -private ZwRequestPort(ptr ptr) NtRequestPort
 @ stdcall -private ZwRequestWaitReplyPort(ptr ptr ptr) NtRequestWaitReplyPort
 @ stdcall -private ZwResetEvent(long ptr) NtResetEvent
 @ stdcall -private ZwResetWriteWatch(long ptr long) NtResetWriteWatch
 @ stdcall -private ZwRestoreKey(long long long) NtRestoreKey
 @ stdcall -private ZwResumeProcess(long) NtResumeProcess
 @ stdcall -private ZwResumeThread(long ptr) NtResumeThread
+@ stdcall -private ZwRevertContainerImpersonation() NtRevertContainerImpersonation
+@ stdcall -private ZwRollbackComplete(ptr ptr) NtRollbackComplete
+@ stdcall -private ZwRollbackEnlistment(ptr ptr) NtRollbackEnlistment
+@ stdcall -private ZwRollbackRegistryTransaction(ptr long) NtRollbackRegistryTransaction
 @ stdcall -private ZwRollbackTransaction(long long) NtRollbackTransaction
+@ stdcall -private ZwRollforwardTransactionManager(ptr ptr) NtRollforwardTransactionManager
 @ stdcall -private ZwSaveKey(long long) NtSaveKey
-# @ stub ZwSaveKeyEx
-# @ stub ZwSaveMergedKeys
+@ stdcall -private ZwSaveKeyEx(ptr ptr long) NtSaveKeyEx
+@ stdcall -private ZwSaveMergedKeys(ptr ptr ptr) NtSaveMergedKeys
 @ stdcall -private ZwSecureConnectPort(ptr ptr ptr ptr ptr ptr ptr ptr ptr) NtSecureConnectPort
-# @ stub ZwSetBootEntryOrder
-# @ stub ZwSetBootOptions
+@ stdcall -private ZwSerializeBoot() NtSerializeBoot
+@ stdcall -private ZwSetBootEntryOrder(ptr long) NtSetBootEntryOrder
+@ stdcall -private ZwSetBootOptions(ptr long) NtSetBootOptions
+@ stdcall -private ZwSetCachedSigningLevel(long long ptr long ptr) NtSetCachedSigningLevel
+@ stdcall -private ZwSetCachedSigningLevel2(long long ptr long ptr ptr) NtSetCachedSigningLevel2
 @ stdcall -private ZwSetContextThread(long ptr) NtSetContextThread
 @ stdcall -private ZwSetDebugFilterState(long long long) NtSetDebugFilterState
-# @ stub ZwSetDefaultHardErrorPort
+@ stdcall -private ZwSetDefaultHardErrorPort(ptr) NtSetDefaultHardErrorPort
 @ stdcall -private ZwSetDefaultLocale(long long) NtSetDefaultLocale
 @ stdcall -private ZwSetDefaultUILanguage(long) NtSetDefaultUILanguage
+@ stdcall -private ZwSetDriverEntryOrder(ptr long) NtSetDriverEntryOrder
 @ stdcall -private ZwSetEaFile(long ptr ptr long) NtSetEaFile
 @ stdcall -private ZwSetEvent(long ptr) NtSetEvent
 @ stdcall -private ZwSetEventBoostPriority(long) NtSetEventBoostPriority
-# @ stub ZwSetHighEventPair
-# @ stub ZwSetHighWaitLowEventPair
+@ stdcall -private ZwSetEventEx(ptr ptr long) NtSetEventEx
+@ stdcall -private ZwSetHighEventPair(ptr) NtSetHighEventPair
+@ stdcall -private ZwSetHighWaitLowEventPair(ptr) NtSetHighWaitLowEventPair
+@ stdcall -private ZwSetIRTimer(ptr ptr) NtSetIRTimer
+@ stdcall -private ZwSetInformationCpuPartition(ptr long ptr long ptr long long) NtSetInformationCpuPartition
 @ stdcall -private ZwSetInformationDebugObject(long long ptr long ptr) NtSetInformationDebugObject
+@ stdcall -private ZwSetInformationEnlistment(ptr long ptr long) NtSetInformationEnlistment
 @ stdcall -private ZwSetInformationFile(long ptr ptr long long) NtSetInformationFile
+@ stdcall -private ZwSetInformationIoRing(ptr long long ptr) NtSetInformationIoRing
 @ stdcall -private ZwSetInformationJobObject(long long ptr long) NtSetInformationJobObject
 @ stdcall -private ZwSetInformationKey(long long ptr long) NtSetInformationKey
 @ stdcall -private ZwSetInformationObject(long long ptr long) NtSetInformationObject
 @ stdcall -private ZwSetInformationProcess(long long ptr long) NtSetInformationProcess
+@ stdcall -private ZwSetInformationResourceManager(ptr long ptr long) NtSetInformationResourceManager
+@ stdcall -private ZwSetInformationSymbolicLink(ptr long ptr long) NtSetInformationSymbolicLink
 @ stdcall -private ZwSetInformationThread(long long ptr long) NtSetInformationThread
 @ stdcall -private ZwSetInformationToken(long long ptr long) NtSetInformationToken
+@ stdcall -private ZwSetInformationTransaction(ptr long ptr long) NtSetInformationTransaction
+@ stdcall -private ZwSetInformationTransactionManager(ptr long ptr long) NtSetInformationTransactionManager
 @ stdcall -private ZwSetInformationVirtualMemory(long long ptr ptr ptr long) NtSetInformationVirtualMemory
+@ stdcall -private ZwSetInformationWorkerFactory(ptr long ptr long) NtSetInformationWorkerFactory
 @ stdcall -private ZwSetIntervalProfile(long long) NtSetIntervalProfile
 @ stdcall -private ZwSetIoCompletion(ptr long long long long) NtSetIoCompletion
 @ stdcall -private ZwSetIoCompletionEx(ptr ptr long long long long) NtSetIoCompletionEx
 @ stdcall -private ZwSetLdtEntries(long long long long long long) NtSetLdtEntries
-# @ stub ZwSetLowEventPair
-# @ stub ZwSetLowWaitHighEventPair
-# @ stub ZwSetQuotaInformationFile
+@ stdcall -private ZwSetLowEventPair(ptr) NtSetLowEventPair
+@ stdcall -private ZwSetLowWaitHighEventPair(ptr) NtSetLowWaitHighEventPair
+@ stdcall -private ZwSetQuotaInformationFile(ptr ptr ptr long) NtSetQuotaInformationFile
 @ stdcall -private ZwSetSecurityObject(long long ptr) NtSetSecurityObject
-# @ stub ZwSetSystemEnvironmentValue
-# @ stub ZwSetSystemEnvironmentValueEx
+@ stdcall -private ZwSetSystemEnvironmentValue(ptr ptr) NtSetSystemEnvironmentValue
+@ stdcall -private ZwSetSystemEnvironmentValueEx(ptr ptr ptr long long) NtSetSystemEnvironmentValueEx
 @ stdcall -private ZwSetSystemInformation(long ptr long) NtSetSystemInformation
-# @ stub ZwSetSystemPowerState
+@ stdcall -private ZwSetSystemPowerState(long long long) NtSetSystemPowerState
 @ stdcall -private ZwSetSystemTime(ptr ptr) NtSetSystemTime
 @ stdcall -private ZwSetThreadExecutionState(long ptr) NtSetThreadExecutionState
 @ stdcall -private ZwSetTimer(long ptr ptr ptr long long ptr) NtSetTimer
 @ stdcall -private ZwSetTimer2(long ptr ptr ptr) NtSetTimer2
 @ stdcall -private ZwSetTimerEx(long long ptr long) NtSetTimerEx
 @ stdcall -private ZwSetTimerResolution(long long ptr) NtSetTimerResolution
-# @ stub ZwSetUuidSeed
+@ stdcall -private ZwSetUuidSeed(ptr) NtSetUuidSeed
 @ stdcall -private ZwSetValueKey(long ptr long long ptr long) NtSetValueKey
 @ stdcall -private ZwSetVolumeInformationFile(long ptr ptr long long) NtSetVolumeInformationFile
+@ stdcall -private ZwSetWnfProcessNotificationEvent(ptr) NtSetWnfProcessNotificationEvent
 @ stdcall -private ZwShutdownSystem(long) NtShutdownSystem
+@ stdcall -private ZwShutdownWorkerFactory(ptr ptr) NtShutdownWorkerFactory
 @ stdcall -private ZwSignalAndWaitForSingleObject(long long long ptr) NtSignalAndWaitForSingleObject
-# @ stub ZwStartProfile
-# @ stub ZwStopProfile
+@ stdcall -private ZwSinglePhaseReject(ptr ptr) NtSinglePhaseReject
+@ stdcall -private ZwStartProfile(ptr) NtStartProfile
+@ stdcall -private ZwStopProfile(ptr) NtStopProfile
+@ stdcall -private ZwSubmitIoRing(ptr long long ptr) NtSubmitIoRing
+@ stdcall -private ZwSubscribeWnfStateChange(ptr ptr long ptr) NtSubscribeWnfStateChange
 @ stdcall -private ZwSuspendProcess(long) NtSuspendProcess
 @ stdcall -private ZwSuspendThread(long ptr) NtSuspendThread
 @ stdcall -private ZwSystemDebugControl(long ptr long ptr long ptr) NtSystemDebugControl
+@ stdcall -private ZwTerminateEnclave(ptr long) NtTerminateEnclave
 @ stdcall -private ZwTerminateJobObject(long long) NtTerminateJobObject
 @ stdcall -private ZwTerminateProcess(long long) NtTerminateProcess
 @ stdcall -private ZwTerminateThread(long long) NtTerminateThread
 @ stdcall -private ZwTestAlert() NtTestAlert
+@ stdcall -private ZwThawRegistry() NtThawRegistry
+@ stdcall -private ZwThawTransactions() NtThawTransactions
 @ stdcall -private ZwTraceControl(long ptr long ptr long long) NtTraceControl
 @ stdcall -private ZwTraceEvent(long long long ptr) NtTraceEvent
-# @ stub ZwTranslateFilePath
+@ stdcall -private ZwTranslateFilePath(ptr long ptr ptr) NtTranslateFilePath
+@ stdcall -private ZwUmsThreadYield(ptr) NtUmsThreadYield
 @ stdcall -private ZwUnloadDriver(ptr) NtUnloadDriver
 @ stdcall -private ZwUnloadKey(ptr) NtUnloadKey
-# @ stub ZwUnloadKeyEx
+@ stdcall -private ZwUnloadKey2(ptr long) NtUnloadKey2
+@ stdcall -private ZwUnloadKeyEx(ptr ptr) NtUnloadKeyEx
 @ stdcall -private ZwUnlockFile(long ptr ptr ptr long) NtUnlockFile
 @ stdcall -private ZwUnlockVirtualMemory(long ptr ptr long) NtUnlockVirtualMemory
 @ stdcall -private ZwUnmapViewOfSection(long ptr) NtUnmapViewOfSection
 @ stdcall -private ZwUnmapViewOfSectionEx(long ptr long) NtUnmapViewOfSectionEx
-# @ stub ZwVdmControl
+@ stdcall -private ZwUnsubscribeWnfStateChange(ptr) NtUnsubscribeWnfStateChange
+@ stdcall -private ZwUpdateWnfStateData(ptr ptr long ptr ptr long long) NtUpdateWnfStateData
+@ stdcall -private ZwVdmControl(long ptr) NtVdmControl
 @ stdcall -private ZwWaitForAlertByThreadId(ptr ptr) NtWaitForAlertByThreadId
 @ stdcall -private ZwWaitForDebugEvent(long long ptr ptr) NtWaitForDebugEvent
 @ stdcall -private ZwWaitForKeyedEvent(long ptr long ptr) NtWaitForKeyedEvent
 @ stdcall -private ZwWaitForMultipleObjects(long ptr long long ptr) NtWaitForMultipleObjects
 @ stdcall -private ZwWaitForMultipleObjects32(long ptr long long ptr) NtWaitForMultipleObjects32
 @ stdcall -private ZwWaitForSingleObject(long long ptr) NtWaitForSingleObject
-# @ stub ZwWaitHighEventPair
-# @ stub ZwWaitLowEventPair
+@ stdcall -private ZwWaitForWorkViaWorkerFactory(ptr ptr long ptr ptr) NtWaitForWorkViaWorkerFactory
+@ stdcall -private ZwWaitHighEventPair(ptr) NtWaitHighEventPair
+@ stdcall -private ZwWaitLowEventPair(ptr) NtWaitLowEventPair
 @ stdcall -private ZwWorkerFactoryWorkerReady(ptr) NtWorkerFactoryWorkerReady
 @ stdcall -private -arch=win32 ZwWow64AllocateVirtualMemory64(long ptr long long ptr long long) NtWow64AllocateVirtualMemory64
 @ stdcall -private -arch=win32 ZwWow64GetNativeSystemInformation(long ptr long ptr) NtWow64GetNativeSystemInformation

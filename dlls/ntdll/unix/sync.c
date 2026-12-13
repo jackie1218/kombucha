@@ -4501,3 +4501,287 @@ NTSTATUS WINAPI NtOpenPrivateNamespace( HANDLE *handle, ACCESS_MASK access, cons
 
     return STATUS_NOT_IMPLEMENTED;
 }
+
+
+/***********************************************************************
+ *           NtAddAtomEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAddAtomEx( const WCHAR *name, ULONG length, RTL_ATOM *atom, ULONG flags )
+{
+    TRACE( "(%s, %u, %p, %#x)\n", debugstr_wn(name, length / sizeof(WCHAR)), (unsigned int)length, atom, (unsigned int)flags );
+    if (flags & ~0x3) return STATUS_INVALID_PARAMETER;
+    return NtAddAtom( name, length, atom );
+}
+
+
+/***********************************************************************
+ *           NtAlertThreadByThreadIdEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAlertThreadByThreadIdEx( HANDLE tid, PRTL_SRWLOCK lock )
+{
+    TRACE( "(%p, %p)\n", tid, lock );
+    return NtAlertThreadByThreadId( tid );
+}
+
+
+/***********************************************************************
+ *           NtCreateIRTimer (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateIRTimer( HANDLE *handle, PVOID reserved, ACCESS_MASK access )
+{
+    TRACE( "(%p, %p, %#x)\n", handle, reserved, (unsigned int)access );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    return NtCreateTimer( handle, access, NULL, NotificationTimer );
+}
+
+
+/***********************************************************************
+ *           NtSetIRTimer (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetIRTimer( HANDLE handle, LARGE_INTEGER *due_time )
+{
+    TRACE( "(%p, %p)\n", handle, due_time );
+    if (!due_time) return NtCancelTimer( handle, NULL );
+    return NtSetTimer( handle, due_time, NULL, NULL, FALSE, 0, NULL );
+}
+
+
+/***********************************************************************
+ *           NtSetEventEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetEventEx( HANDLE handle, LONG *prev_state, ULONG flags )
+{
+    TRACE( "(%p, %p, %#x)\n", handle, prev_state, (unsigned int)flags );
+    return NtSetEvent( handle, prev_state );
+}
+
+
+/***********************************************************************
+ *           NtCreateEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateEventPair( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p) stub\n", handle, (unsigned int)access, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtOpenEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtOpenEventPair( HANDLE *handle, ACCESS_MASK access, const OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p) stub\n", handle, (unsigned int)access, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtSetHighEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetHighEventPair( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSetLowEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetLowEventPair( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtWaitHighEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtWaitHighEventPair( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtWaitLowEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtWaitLowEventPair( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSetHighWaitLowEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetHighWaitLowEventPair( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSetLowWaitHighEventPair (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetLowWaitHighEventPair( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtCreatePrivateNamespace (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreatePrivateNamespace( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr, PVOID boundary )
+{
+    FIXME( "(%p, %#x, %p, %p) stub\n", handle, (unsigned int)access, attr, boundary );
+    if (!handle || !boundary) return STATUS_INVALID_PARAMETER;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtDeletePrivateNamespace (NTDLL.@)
+ */
+NTSTATUS WINAPI NtDeletePrivateNamespace( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtCreateWorkerFactory (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateWorkerFactory( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                       HANDLE completion_port, HANDLE worker_process, PVOID start_routine,
+                                       PVOID start_param, ULONG max_threads, SIZE_T stack_reserve, SIZE_T stack_commit )
+{
+    FIXME( "(%p, %#x, %p, %p, %p, %p, %p, %u, %zu, %zu) stub\n", handle, (unsigned int)access, attr,
+           completion_port, worker_process, start_routine, start_param, (unsigned int)max_threads,
+           stack_reserve, stack_commit );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtQueryInformationWorkerFactory (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryInformationWorkerFactory( HANDLE handle, ULONG info_class, PVOID info,
+                                                 ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length, ret_len );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSetInformationWorkerFactory (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetInformationWorkerFactory( HANDLE handle, ULONG info_class, PVOID info, ULONG length )
+{
+    FIXME( "(%p, %u, %p, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtReleaseWorkerFactoryWorker (NTDLL.@)
+ */
+NTSTATUS WINAPI NtReleaseWorkerFactoryWorker( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtShutdownWorkerFactory (NTDLL.@)
+ */
+NTSTATUS WINAPI NtShutdownWorkerFactory( HANDLE handle, LONG *pending_count )
+{
+    FIXME( "(%p, %p) stub\n", handle, pending_count );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtWaitForWorkViaWorkerFactory (NTDLL.@)
+ */
+NTSTATUS WINAPI NtWaitForWorkViaWorkerFactory( HANDLE handle, PVOID mini_packets, ULONG count,
+                                               ULONG *packets_returned, PVOID deferred_work )
+{
+    FIXME( "(%p, %p, %u, %p, %p) stub\n", handle, mini_packets, (unsigned int)count, packets_returned, deferred_work );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtAcquireCrossVmMutant (NTDLL.@)
+ */
+NTSTATUS WINAPI NtAcquireCrossVmMutant( HANDLE handle, LARGE_INTEGER *timeout )
+{
+    FIXME( "(%p, %p) stub\n", handle, timeout );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtCreateCrossVmEvent (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateCrossVmEvent( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                      ULONG flags, LPCGUID vm_id, LPCGUID service_id )
+{
+    FIXME( "(%p, %#x, %p, %#x, %p, %p) stub\n", handle, (unsigned int)access, attr, (unsigned int)flags, vm_id, service_id );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtCreateCrossVmMutant (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateCrossVmMutant( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                       ULONG flags, LPCGUID vm_id, LPCGUID service_id )
+{
+    FIXME( "(%p, %#x, %p, %#x, %p, %p) stub\n", handle, (unsigned int)access, attr, (unsigned int)flags, vm_id, service_id );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtSetInformationSymbolicLink (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetInformationSymbolicLink( HANDLE handle, ULONG info_class, PVOID info, ULONG length )
+{
+    FIXME( "(%p, %u, %p, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtCreateJobSet (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateJobSet( ULONG count, PVOID job_set, ULONG flags )
+{
+    FIXME( "(%u, %p, %#x) stub\n", (unsigned int)count, job_set, (unsigned int)flags );
+    if (flags) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}

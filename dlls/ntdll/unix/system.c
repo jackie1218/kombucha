@@ -5188,3 +5188,889 @@ NTSTATUS WINAPI NtSetThreadExecutionState( EXECUTION_STATE new_state, EXECUTION_
     if (!(current & ES_CONTINUOUS) || (new_state & ES_CONTINUOUS)) current = new_state;
     return STATUS_SUCCESS;
 }
+
+
+/******************************************************************************
+ *              NtFlushWriteBuffer  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtFlushWriteBuffer( void )
+{
+    __sync_synchronize();
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
+ *              NtIsSystemResumeAutomatic  (NTDLL.@)
+ */
+BOOLEAN WINAPI NtIsSystemResumeAutomatic( void )
+{
+    return FALSE;
+}
+
+
+/******************************************************************************
+ *              NtIsUILanguageComitted  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtIsUILanguageComitted( void )
+{
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
+ *              NtQueryAuxiliaryCounterFrequency  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryAuxiliaryCounterFrequency( LARGE_INTEGER *frequency )
+{
+    TRACE( "(%p)\n", frequency );
+    if (!frequency) return STATUS_ACCESS_VIOLATION;
+    return STATUS_NOT_SUPPORTED;
+}
+
+
+/* Clean-room in-process WNF (Windows Notification Facility) state store */
+struct wnf_entry
+{
+    ULONGLONG state_name;
+    ULONG     change_stamp;
+    ULONG     data_size;
+    ULONG     max_size;
+    void     *data;
+};
+
+static pthread_mutex_t wnf_mutex = PTHREAD_MUTEX_INITIALIZER;
+static struct wnf_entry *wnf_entries;
+static size_t wnf_entry_count;
+static size_t wnf_entry_cap;
+static ULONG wnf_next_id = 1;
+
+static struct wnf_entry *find_wnf_entry( ULONGLONG name )
+{
+    size_t i;
+    for (i = 0; i < wnf_entry_count; i++)
+        if (wnf_entries[i].state_name == name) return &wnf_entries[i];
+    return NULL;
+}
+
+
+/******************************************************************************
+ *              NtCreateWnfStateName  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateWnfStateName( PVOID state_name, ULONG name_lifetime, ULONG data_scope,
+                                      BOOLEAN persist_data, PVOID type_id, ULONG max_state_size,
+                                      PSECURITY_DESCRIPTOR sd )
+{
+    ULONGLONG generated;
+    struct wnf_entry *entry;
+
+    TRACE( "(%p, %u, %u, %u, %p, %u, %p)\n", state_name, (unsigned int)name_lifetime,
+           (unsigned int)data_scope, persist_data, type_id, (unsigned int)max_state_size, sd );
+
+    if (!state_name) return STATUS_ACCESS_VIOLATION;
+
+    pthread_mutex_lock( &wnf_mutex );
+    if (wnf_entry_count == wnf_entry_cap)
+    {
+        size_t new_cap = wnf_entry_cap ? wnf_entry_cap * 2 : 16;
+        struct wnf_entry *new_arr = realloc( wnf_entries, new_cap * sizeof(*new_arr) );
+        if (!new_arr)
+        {
+            pthread_mutex_unlock( &wnf_mutex );
+            return STATUS_NO_MEMORY;
+        }
+        wnf_entries = new_arr;
+        wnf_entry_cap = new_cap;
+    }
+    generated = (0x41c64e6d00000000ULL ^ ((ULONGLONG)wnf_next_id++ << 12)) | ((name_lifetime & 3) << 4) | ((data_scope & 0xf) << 6);
+    entry = &wnf_entries[wnf_entry_count++];
+    entry->state_name = generated;
+    entry->change_stamp = 0;
+    entry->data_size = 0;
+    entry->max_size = max_state_size ? max_state_size : 4096;
+    entry->data = NULL;
+    *(ULONGLONG *)state_name = generated;
+    pthread_mutex_unlock( &wnf_mutex );
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
+ *              NtDeleteWnfStateName  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtDeleteWnfStateName( const void *state_name )
+{
+    ULONGLONG name;
+    size_t i;
+
+    TRACE( "(%p)\n", state_name );
+    if (!state_name) return STATUS_ACCESS_VIOLATION;
+    name = *(const ULONGLONG *)state_name;
+
+    pthread_mutex_lock( &wnf_mutex );
+    for (i = 0; i < wnf_entry_count; i++)
+    {
+        if (wnf_entries[i].state_name == name)
+        {
+            free( wnf_entries[i].data );
+            wnf_entries[i] = wnf_entries[--wnf_entry_count];
+            pthread_mutex_unlock( &wnf_mutex );
+            return STATUS_SUCCESS;
+        }
+    }
+    pthread_mutex_unlock( &wnf_mutex );
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+
+/******************************************************************************
+ *              NtQueryWnfStateData  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryWnfStateData( const void *state_name, const void *type_id,
+                                     const void *explicit_scope, ULONG *change_stamp,
+                                     PVOID buffer, ULONG *buffer_size )
+{
+    ULONGLONG name;
+    struct wnf_entry *entry;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    TRACE( "(%p, %p, %p, %p, %p, %p)\n", state_name, type_id, explicit_scope, change_stamp, buffer, buffer_size );
+
+    if (!state_name || !change_stamp || !buffer_size) return STATUS_INVALID_PARAMETER;
+    name = *(const ULONGLONG *)state_name;
+
+    pthread_mutex_lock( &wnf_mutex );
+    entry = find_wnf_entry( name );
+    if (!entry)
+    {
+        *change_stamp = 0;
+        *buffer_size = 0;
+        pthread_mutex_unlock( &wnf_mutex );
+        return STATUS_SUCCESS;
+    }
+
+    *change_stamp = entry->change_stamp;
+    if (*buffer_size < entry->data_size)
+    {
+        *buffer_size = entry->data_size;
+        status = STATUS_BUFFER_TOO_SMALL;
+    }
+    else
+    {
+        if (entry->data_size && buffer) memcpy( buffer, entry->data, entry->data_size );
+        *buffer_size = entry->data_size;
+    }
+    pthread_mutex_unlock( &wnf_mutex );
+    return status;
+}
+
+
+/******************************************************************************
+ *              NtUpdateWnfStateData  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtUpdateWnfStateData( const void *state_name, const void *buffer, ULONG length,
+                                      const void *type_id, const void *explicit_scope,
+                                      ULONG matching_stamp, BOOLEAN check_stamp )
+{
+    ULONGLONG name;
+    struct wnf_entry *entry;
+    void *copy = NULL;
+
+    TRACE( "(%p, %p, %u, %p, %p, %u, %u)\n", state_name, buffer, (unsigned int)length, type_id,
+           explicit_scope, (unsigned int)matching_stamp, check_stamp );
+
+    if (!state_name) return STATUS_ACCESS_VIOLATION;
+    if (length && !buffer) return STATUS_INVALID_PARAMETER;
+    name = *(const ULONGLONG *)state_name;
+
+    pthread_mutex_lock( &wnf_mutex );
+    entry = find_wnf_entry( name );
+    if (!entry)
+    {
+        if (wnf_entry_count == wnf_entry_cap)
+        {
+            size_t new_cap = wnf_entry_cap ? wnf_entry_cap * 2 : 16;
+            struct wnf_entry *new_arr = realloc( wnf_entries, new_cap * sizeof(*new_arr) );
+            if (!new_arr)
+            {
+                pthread_mutex_unlock( &wnf_mutex );
+                return STATUS_NO_MEMORY;
+            }
+            wnf_entries = new_arr;
+            wnf_entry_cap = new_cap;
+        }
+        entry = &wnf_entries[wnf_entry_count++];
+        entry->state_name = name;
+        entry->change_stamp = 0;
+        entry->data_size = 0;
+        entry->max_size = 65536;
+        entry->data = NULL;
+    }
+    if (check_stamp && entry->change_stamp != matching_stamp)
+    {
+        pthread_mutex_unlock( &wnf_mutex );
+        return STATUS_UNSUCCESSFUL;
+    }
+    if (length)
+    {
+        if (!(copy = malloc( length )))
+        {
+            pthread_mutex_unlock( &wnf_mutex );
+            return STATUS_NO_MEMORY;
+        }
+        memcpy( copy, buffer, length );
+    }
+    free( entry->data );
+    entry->data = copy;
+    entry->data_size = length;
+    entry->change_stamp++;
+    pthread_mutex_unlock( &wnf_mutex );
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
+ *              NtDeleteWnfStateData  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtDeleteWnfStateData( const void *state_name, const void *explicit_scope )
+{
+    ULONGLONG name;
+    struct wnf_entry *entry;
+
+    TRACE( "(%p, %p)\n", state_name, explicit_scope );
+    if (!state_name) return STATUS_ACCESS_VIOLATION;
+    name = *(const ULONGLONG *)state_name;
+
+    pthread_mutex_lock( &wnf_mutex );
+    if ((entry = find_wnf_entry( name )))
+    {
+        free( entry->data );
+        entry->data = NULL;
+        entry->data_size = 0;
+        entry->change_stamp++;
+    }
+    pthread_mutex_unlock( &wnf_mutex );
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
+ *              NtQueryWnfStateNameInformation  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryWnfStateNameInformation( const void *state_name, ULONG info_class,
+                                                const void *explicit_scope, PVOID info_buffer,
+                                                ULONG info_size )
+{
+    ULONGLONG name;
+    struct wnf_entry *entry;
+
+    TRACE( "(%p, %u, %p, %p, %u)\n", state_name, (unsigned int)info_class, explicit_scope,
+           info_buffer, (unsigned int)info_size );
+
+    if (!state_name || !info_buffer || info_size < sizeof(ULONG)) return STATUS_INVALID_PARAMETER;
+    name = *(const ULONGLONG *)state_name;
+
+    pthread_mutex_lock( &wnf_mutex );
+    entry = find_wnf_entry( name );
+    switch (info_class)
+    {
+    case 1: /* WnfInfoStateNameExist */
+        *(ULONG *)info_buffer = entry ? 1 : 0;
+        pthread_mutex_unlock( &wnf_mutex );
+        return STATUS_SUCCESS;
+    case 2: /* WnfInfoSubscribersPresent */
+        *(ULONG *)info_buffer = 0;
+        pthread_mutex_unlock( &wnf_mutex );
+        return STATUS_SUCCESS;
+    case 3: /* WnfInfoIsQuiescent */
+        *(ULONG *)info_buffer = 1;
+        pthread_mutex_unlock( &wnf_mutex );
+        return STATUS_SUCCESS;
+    default:
+        pthread_mutex_unlock( &wnf_mutex );
+        return STATUS_INVALID_INFO_CLASS;
+    }
+}
+
+
+/******************************************************************************
+ *              NtSubscribeWnfStateChange  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSubscribeWnfStateChange( const void *state_name, ULONG *change_stamp,
+                                           ULONG event_mask, PVOID subscription_id )
+{
+    FIXME( "(%p, %p, %#x, %p) stub\n", state_name, change_stamp, (unsigned int)event_mask, subscription_id );
+    if (!state_name) return STATUS_ACCESS_VIOLATION;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/******************************************************************************
+ *              NtUnsubscribeWnfStateChange  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtUnsubscribeWnfStateChange( const void *state_name )
+{
+    FIXME( "(%p) stub\n", state_name );
+    if (!state_name) return STATUS_ACCESS_VIOLATION;
+    return STATUS_SUCCESS;
+}
+
+
+/******************************************************************************
+ *              NtGetCompleteWnfStateSubscription  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtGetCompleteWnfStateSubscription( const void *old_state_name, ULONG64 *old_process_id,
+                                                   ULONG old_delivery_options, ULONG old_event_mask,
+                                                   PVOID buffer, ULONG buffer_size )
+{
+    FIXME( "(%p, %p, %#x, %#x, %p, %u) stub\n", old_state_name, old_process_id,
+           (unsigned int)old_delivery_options, (unsigned int)old_event_mask, buffer, (unsigned int)buffer_size );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/******************************************************************************
+ *              NtSetWnfProcessNotificationEvent  (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetWnfProcessNotificationEvent( HANDLE event )
+{
+    FIXME( "(%p) stub\n", event );
+    return STATUS_SUCCESS;
+}
+
+
+/* Boot, Driver, System Environment, MUI, Power, Profile, KTM, Session, Misc syscalls */
+
+NTSTATUS WINAPI NtAddBootEntry( PVOID entry, ULONG *id )
+{
+    FIXME( "(%p, %p) stub\n", entry, id );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtDeleteBootEntry( ULONG id )
+{
+    FIXME( "(%u) stub\n", (unsigned int)id );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtModifyBootEntry( PVOID entry )
+{
+    FIXME( "(%p) stub\n", entry );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtEnumerateBootEntries( PVOID buffer, ULONG *length )
+{
+    FIXME( "(%p, %p) stub\n", buffer, length );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryBootEntryOrder( ULONG *ids, ULONG *count )
+{
+    FIXME( "(%p, %p) stub\n", ids, count );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSetBootEntryOrder( ULONG *ids, ULONG count )
+{
+    FIXME( "(%p, %u) stub\n", ids, (unsigned int)count );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryBootOptions( PVOID options, ULONG *length )
+{
+    FIXME( "(%p, %p) stub\n", options, length );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSetBootOptions( PVOID options, ULONG fields )
+{
+    FIXME( "(%p, %#x) stub\n", options, (unsigned int)fields );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtFilterBootOption( ULONG filter_op, ULONG obj_type, ULONG elem_type, PVOID data, ULONG data_size )
+{
+    FIXME( "(%u, %u, %u, %p, %u) stub\n", (unsigned int)filter_op, (unsigned int)obj_type,
+           (unsigned int)elem_type, data, (unsigned int)data_size );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSerializeBoot( void )
+{
+    FIXME( "() stub\n" );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtDisableLastKnownGood( void )
+{
+    FIXME( "() stub\n" );
+    return STATUS_PRIVILEGE_NOT_HELD;
+}
+
+NTSTATUS WINAPI NtEnableLastKnownGood( void )
+{
+    FIXME( "() stub\n" );
+    return STATUS_PRIVILEGE_NOT_HELD;
+}
+
+NTSTATUS WINAPI NtAddDriverEntry( PVOID entry, ULONG *id )
+{
+    FIXME( "(%p, %p) stub\n", entry, id );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtDeleteDriverEntry( ULONG id )
+{
+    FIXME( "(%u) stub\n", (unsigned int)id );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtModifyDriverEntry( PVOID entry )
+{
+    FIXME( "(%p) stub\n", entry );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtEnumerateDriverEntries( PVOID buffer, ULONG *length )
+{
+    FIXME( "(%p, %p) stub\n", buffer, length );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryDriverEntryOrder( ULONG *ids, ULONG *count )
+{
+    FIXME( "(%p, %p) stub\n", ids, count );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSetDriverEntryOrder( ULONG *ids, ULONG count )
+{
+    FIXME( "(%p, %u) stub\n", ids, (unsigned int)count );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtEnumerateSystemEnvironmentValuesEx( ULONG info_class, PVOID buffer, ULONG *length )
+{
+    FIXME( "(%u, %p, %p) stub\n", (unsigned int)info_class, buffer, length );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSetSystemEnvironmentValue( UNICODE_STRING *name, UNICODE_STRING *value )
+{
+    FIXME( "(%s, %s) stub\n", debugstr_us(name), debugstr_us(value) );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSetSystemEnvironmentValueEx( UNICODE_STRING *name, LPGUID vendor_guid, PVOID value,
+                                               ULONG length, ULONG attrs )
+{
+    FIXME( "(%s, %p, %p, %u, %#x) stub\n", debugstr_us(name), vendor_guid, value, (unsigned int)length, (unsigned int)attrs );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtFlushInstallUILanguage( LANGID install_lang, ULONG flags )
+{
+    FIXME( "(%#x, %#x) stub\n", install_lang, (unsigned int)flags );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI NtGetMUIRegistryInfo( ULONG flags, ULONG *size, PVOID data )
+{
+    FIXME( "(%#x, %p, %p) stub\n", (unsigned int)flags, size, data );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtGetDevicePowerState( HANDLE device, DEVICE_POWER_STATE *state )
+{
+    FIXME( "(%p, %p) stub\n", device, state );
+    if (!state) return STATUS_INVALID_PARAMETER;
+    *state = PowerDeviceD0;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI NtSetSystemPowerState( POWER_ACTION action, SYSTEM_POWER_STATE min_state, ULONG flags )
+{
+    FIXME( "(%u, %u, %#x) stub\n", action, min_state, (unsigned int)flags );
+    return STATUS_PRIVILEGE_NOT_HELD;
+}
+
+NTSTATUS WINAPI NtCreateProfile( HANDLE *handle, HANDLE process, PVOID base, ULONG size, ULONG bucket_size,
+                                 PVOID buffer, ULONG buffer_size, KPROFILE_SOURCE source, KAFFINITY affinity )
+{
+    FIXME( "(%p, %p, %p, %u, %u, %p, %u, %u, %#lx) stub\n", handle, process, base, (unsigned int)size,
+           (unsigned int)bucket_size, buffer, (unsigned int)buffer_size, source, (unsigned long)affinity );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtCreateProfileEx( HANDLE *handle, HANDLE process, PVOID base, SIZE_T size, ULONG bucket_size,
+                                   PVOID buffer, ULONG buffer_size, KPROFILE_SOURCE source,
+                                   USHORT group_count, USHORT *group_affinity )
+{
+    FIXME( "(%p, %p, %p, %zu, %u, %p, %u, %u, %u, %p) stub\n", handle, process, base, size,
+           (unsigned int)bucket_size, buffer, (unsigned int)buffer_size, source, group_count, group_affinity );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtStartProfile( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtStopProfile( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtQueryIntervalProfile( KPROFILE_SOURCE source, ULONG *interval )
+{
+    FIXME( "(%u, %p) stub\n", source, interval );
+    if (!interval) return STATUS_ACCESS_VIOLATION;
+    *interval = 10000;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI NtDrawText( UNICODE_STRING *string )
+{
+    FIXME( "(%s) stub\n", debugstr_us(string) );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtDirectGraphicsCall( ULONG func, ULONG in_size, PVOID in_buf, ULONG out_size, PVOID out_buf )
+{
+    FIXME( "(%u, %u, %p, %u, %p) stub\n", (unsigned int)func, (unsigned int)in_size, in_buf,
+           (unsigned int)out_size, out_buf );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtLockProductActivationKeys( ULONG *pver, ULONG *psafe )
+{
+    FIXME( "(%p, %p) stub\n", pver, psafe );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtManageHotPatch( ULONG info_class, PVOID info, ULONG info_len, ULONG *ret_len )
+{
+    FIXME( "(%u, %p, %u, %p) stub\n", (unsigned int)info_class, info, (unsigned int)info_len, ret_len );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtManageWobTicket( ULONG op, PVOID in_buf, ULONG in_len, PVOID out_buf )
+{
+    FIXME( "(%u, %p, %u, %p) stub\n", (unsigned int)op, in_buf, (unsigned int)in_len, out_buf );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtMapCMFModule( ULONG what, ULONG index, ULONG *cache_index_out, ULONG *cache_flags_out,
+                                ULONG *view_size_out, PVOID *base_address )
+{
+    FIXME( "(%u, %u, %p, %p, %p, %p) stub\n", (unsigned int)what, (unsigned int)index, cache_index_out,
+           cache_flags_out, view_size_out, base_address );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtPlugPlayControl( ULONG control_class, PVOID buffer, ULONG length )
+{
+    FIXME( "(%u, %p, %u) stub\n", (unsigned int)control_class, buffer, (unsigned int)length );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtSetDefaultHardErrorPort( HANDLE port )
+{
+    FIXME( "(%p) stub\n", port );
+    return STATUS_PRIVILEGE_NOT_HELD;
+}
+
+NTSTATUS WINAPI NtSetUuidSeed( UCHAR *seed )
+{
+    FIXME( "(%p) stub\n", seed );
+    return seed ? STATUS_SUCCESS : STATUS_ACCESS_VIOLATION;
+}
+
+NTSTATUS WINAPI NtVdmControl( ULONG service, PVOID service_data )
+{
+    FIXME( "(%u, %p) stub\n", (unsigned int)service, service_data );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtOpenSession( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p) stub\n", handle, (unsigned int)access, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtNotifyChangeSession( HANDLE session, ULONG change_sequence, LARGE_INTEGER *change_time,
+                                       ULONG action, ULONG state, PVOID state_data, ULONG state_data_len,
+                                       ULONG flags )
+{
+    FIXME( "(%p, %u, %p, %u, %u, %p, %u, %#x) stub\n", session, (unsigned int)change_sequence, change_time,
+           (unsigned int)action, (unsigned int)state, state_data, (unsigned int)state_data_len, (unsigned int)flags );
+    return session ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+/* Kernel Transaction Manager (KTM) syscalls */
+
+NTSTATUS WINAPI NtCreateTransactionManager( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                            UNICODE_STRING *log_name, ULONG create_options, ULONG commit_strength )
+{
+    FIXME( "(%p, %#x, %p, %s, %#x, %u) stub\n", handle, (unsigned int)access, attr, debugstr_us(log_name),
+           (unsigned int)create_options, (unsigned int)commit_strength );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtOpenTransactionManager( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                          UNICODE_STRING *log_name, LPGUID tm_identity, ULONG open_options )
+{
+    FIXME( "(%p, %#x, %p, %s, %p, %#x) stub\n", handle, (unsigned int)access, attr, debugstr_us(log_name),
+           tm_identity, (unsigned int)open_options );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryInformationTransactionManager( HANDLE handle, ULONG info_class, PVOID info,
+                                                      ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length, ret_len );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtSetInformationTransactionManager( HANDLE handle, ULONG info_class, PVOID info, ULONG length )
+{
+    FIXME( "(%p, %u, %p, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRecoverTransactionManager( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRenameTransactionManager( UNICODE_STRING *log_name, LPGUID existing_guid )
+{
+    FIXME( "(%s, %p) stub\n", debugstr_us(log_name), existing_guid );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtRollforwardTransactionManager( HANDLE handle, LARGE_INTEGER *virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtCreateResourceManager( HANDLE *handle, ACCESS_MASK access, HANDLE tm_handle, LPGUID rm_guid,
+                                         OBJECT_ATTRIBUTES *attr, ULONG create_options, UNICODE_STRING *description )
+{
+    FIXME( "(%p, %#x, %p, %p, %p, %#x, %s) stub\n", handle, (unsigned int)access, tm_handle, rm_guid, attr,
+           (unsigned int)create_options, debugstr_us(description) );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtOpenResourceManager( HANDLE *handle, ACCESS_MASK access, HANDLE tm_handle,
+                                       LPGUID rm_guid, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p, %p, %p) stub\n", handle, (unsigned int)access, tm_handle, rm_guid, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryInformationResourceManager( HANDLE handle, ULONG info_class, PVOID info,
+                                                   ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length, ret_len );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtSetInformationResourceManager( HANDLE handle, ULONG info_class, PVOID info, ULONG length )
+{
+    FIXME( "(%p, %u, %p, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRecoverResourceManager( HANDLE handle )
+{
+    FIXME( "(%p) stub\n", handle );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtGetNotificationResourceManager( HANDLE rm_handle, PVOID notification, ULONG length,
+                                                  LARGE_INTEGER *timeout, ULONG *ret_len, ULONG async_flag,
+                                                  ULONG_PTR async_ctx )
+{
+    FIXME( "(%p, %p, %u, %p, %p, %#x, %#lx) stub\n", rm_handle, notification, (unsigned int)length, timeout,
+           ret_len, (unsigned int)async_flag, (unsigned long)async_ctx );
+    return rm_handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRegisterProtocolAddressInformation( HANDLE rm_handle, LPGUID protocol_id, ULONG info_size,
+                                                      PVOID info, ULONG create_options )
+{
+    FIXME( "(%p, %p, %u, %p, %#x) stub\n", rm_handle, protocol_id, (unsigned int)info_size, info,
+           (unsigned int)create_options );
+    return rm_handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtOpenTransaction( HANDLE *handle, ACCESS_MASK access, OBJECT_ATTRIBUTES *attr,
+                                   LPGUID uow, HANDLE tm_handle )
+{
+    FIXME( "(%p, %#x, %p, %p, %p) stub\n", handle, (unsigned int)access, attr, uow, tm_handle );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryInformationTransaction( HANDLE handle, ULONG info_class, PVOID info,
+                                               ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length, ret_len );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtSetInformationTransaction( HANDLE handle, ULONG info_class, PVOID info, ULONG length )
+{
+    FIXME( "(%p, %u, %p, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtEnumerateTransactionObject( HANDLE root_handle, ULONG query_type, PVOID buffer,
+                                              ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", root_handle, (unsigned int)query_type, buffer, (unsigned int)length, ret_len );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtFreezeTransactions( LARGE_INTEGER *freeze_timeout, LARGE_INTEGER *thaw_timeout )
+{
+    FIXME( "(%p, %p) stub\n", freeze_timeout, thaw_timeout );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtThawTransactions( void )
+{
+    FIXME( "() stub\n" );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtCreateEnlistment( HANDLE *handle, ACCESS_MASK access, HANDLE rm_handle, HANDLE tx_handle,
+                                    OBJECT_ATTRIBUTES *attr, ULONG create_options, ULONG mask, PVOID key )
+{
+    FIXME( "(%p, %#x, %p, %p, %p, %#x, %#x, %p) stub\n", handle, (unsigned int)access, rm_handle, tx_handle,
+           attr, (unsigned int)create_options, (unsigned int)mask, key );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtOpenEnlistment( HANDLE *handle, ACCESS_MASK access, HANDLE rm_handle,
+                                  LPGUID enlistment_guid, OBJECT_ATTRIBUTES *attr )
+{
+    FIXME( "(%p, %#x, %p, %p, %p) stub\n", handle, (unsigned int)access, rm_handle, enlistment_guid, attr );
+    if (!handle) return STATUS_ACCESS_VIOLATION;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI NtQueryInformationEnlistment( HANDLE handle, ULONG info_class, PVOID info,
+                                              ULONG length, ULONG *ret_len )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length, ret_len );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtSetInformationEnlistment( HANDLE handle, ULONG info_class, PVOID info, ULONG length )
+{
+    FIXME( "(%p, %u, %p, %u) stub\n", handle, (unsigned int)info_class, info, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRecoverEnlistment( HANDLE handle, PVOID key )
+{
+    FIXME( "(%p, %p) stub\n", handle, key );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtReadOnlyEnlistment( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtPrePrepareEnlistment( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtPrePrepareComplete( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtPrepareEnlistment( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtPrepareComplete( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtCommitEnlistment( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtCommitComplete( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRollbackEnlistment( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtRollbackComplete( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtSinglePhaseReject( HANDLE handle, LARGE_INTEGER *tm_virtual_clock )
+{
+    FIXME( "(%p, %p) stub\n", handle, tm_virtual_clock );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtPropagationComplete( HANDLE rm_handle, ULONG request_cookie, ULONG buffer_len, PVOID buffer )
+{
+    FIXME( "(%p, %u, %u, %p) stub\n", rm_handle, (unsigned int)request_cookie, (unsigned int)buffer_len, buffer );
+    return rm_handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI NtPropagationFailed( HANDLE rm_handle, ULONG request_cookie, NTSTATUS status )
+{
+    FIXME( "(%p, %u, %#x) stub\n", rm_handle, (unsigned int)request_cookie, (unsigned int)status );
+    return rm_handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}

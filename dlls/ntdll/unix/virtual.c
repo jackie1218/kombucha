@@ -10270,3 +10270,94 @@ NTSTATUS WINAPI NtMapUserPhysicalPagesScatter( PVOID *addresses, ULONG_PTR num_p
     server_leave_uninterrupted_section( &virtual_mutex, &sigset );
     return status;
 }
+
+
+/***********************************************************************
+ *           NtPssCaptureVaSpaceBulk (NTDLL.@)
+ */
+NTSTATUS WINAPI NtPssCaptureVaSpaceBulk( HANDLE process, PVOID base_address, PVOID bulk_info,
+                                         SIZE_T bulk_size, SIZE_T *ret_size )
+{
+    MEMORY_BASIC_INFORMATION mbi;
+    SIZE_T out_len = 0;
+    NTSTATUS status;
+
+    TRACE( "(%p, %p, %p, %zu, %p)\n", process, base_address, bulk_info, bulk_size, ret_size );
+
+    if (!bulk_info || bulk_size < sizeof(mbi))
+    {
+        if (ret_size) *ret_size = sizeof(mbi);
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    status = NtQueryVirtualMemory( process, base_address, MemoryBasicInformation, &mbi, sizeof(mbi), &out_len );
+    if (!status)
+    {
+        memcpy( bulk_info, &mbi, sizeof(mbi) );
+        if (ret_size) *ret_size = sizeof(mbi);
+    }
+    return status;
+}
+
+
+/***********************************************************************
+ *           NtCreateEnclave (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateEnclave( HANDLE process, PVOID *base_address, ULONG_PTR zero_bits, SIZE_T size,
+                                 SIZE_T initial_commit, ULONG enclave_type, PVOID enclave_info,
+                                 ULONG info_len, ULONG *enclave_error )
+{
+    FIXME( "(%p, %p, %#lx, %zu, %zu, %u, %p, %u, %p) stub\n", process, base_address,
+           (unsigned long)zero_bits, size, initial_commit, (unsigned int)enclave_type,
+           enclave_info, (unsigned int)info_len, enclave_error );
+    if (enclave_error) *enclave_error = 0;
+    return STATUS_NOT_SUPPORTED;
+}
+
+
+/***********************************************************************
+ *           NtInitializeEnclave (NTDLL.@)
+ */
+NTSTATUS WINAPI NtInitializeEnclave( HANDLE process, PVOID base_address, PVOID enclave_info,
+                                     ULONG info_len, ULONG *enclave_error )
+{
+    FIXME( "(%p, %p, %p, %u, %p) stub\n", process, base_address, enclave_info, (unsigned int)info_len, enclave_error );
+    if (enclave_error) *enclave_error = 0;
+    return STATUS_NOT_SUPPORTED;
+}
+
+
+/***********************************************************************
+ *           NtLoadEnclaveData (NTDLL.@)
+ */
+NTSTATUS WINAPI NtLoadEnclaveData( HANDLE process, PVOID base_address, PVOID buffer, SIZE_T buffer_size,
+                                   ULONG protect, PVOID page_info, ULONG info_len,
+                                   SIZE_T *num_written, ULONG *enclave_error )
+{
+    FIXME( "(%p, %p, %p, %zu, %#x, %p, %u, %p, %p) stub\n", process, base_address, buffer, buffer_size,
+           (unsigned int)protect, page_info, (unsigned int)info_len, num_written, enclave_error );
+    if (num_written) *num_written = 0;
+    if (enclave_error) *enclave_error = 0;
+    return STATUS_NOT_SUPPORTED;
+}
+
+
+/***********************************************************************
+ *           NtCallEnclave (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCallEnclave( PVOID routine, PVOID param, BOOLEAN wait_for_thread, PVOID *ret_val )
+{
+    FIXME( "(%p, %p, %u, %p) stub\n", routine, param, wait_for_thread, ret_val );
+    if (ret_val) *ret_val = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+
+/***********************************************************************
+ *           NtTerminateEnclave (NTDLL.@)
+ */
+NTSTATUS WINAPI NtTerminateEnclave( PVOID base_address, BOOLEAN wait_for_threads )
+{
+    FIXME( "(%p, %u) stub\n", base_address, wait_for_threads );
+    return STATUS_NOT_SUPPORTED;
+}

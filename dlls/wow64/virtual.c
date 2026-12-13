@@ -1455,3 +1455,137 @@ NTSTATUS WINAPI wow64_NtMapUserPhysicalPagesScatter( UINT *args )
     }
     return NtMapUserPhysicalPagesScatter( addrs64, num_pages, pfn_array64 );
 }
+
+
+/**********************************************************************
+ *           wow64_NtPssCaptureVaSpaceBulk
+ */
+NTSTATUS WINAPI wow64_NtPssCaptureVaSpaceBulk( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    void *base_address = get_ptr( &args );
+    void *bulk_info = get_ptr( &args );
+    SIZE_T bulk_size = get_ulong( &args );
+    ULONG *ret_size32 = get_ptr( &args );
+
+    MEMORY_BASIC_INFORMATION mbi;
+    SIZE_T ret_size = 0;
+    NTSTATUS status;
+
+    if (!bulk_info || bulk_size < sizeof(MEMORY_BASIC_INFORMATION32))
+    {
+        put_size( ret_size32, sizeof(MEMORY_BASIC_INFORMATION32) );
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+
+    status = NtPssCaptureVaSpaceBulk( process, base_address, &mbi, sizeof(mbi), &ret_size );
+    if (!status)
+    {
+        MEMORY_BASIC_INFORMATION32 *mbi32 = bulk_info;
+        mbi32->BaseAddress = PtrToUlong( mbi.BaseAddress );
+        mbi32->AllocationBase = PtrToUlong( mbi.AllocationBase );
+        mbi32->AllocationProtect = mbi.AllocationProtect;
+        mbi32->RegionSize = min( mbi.RegionSize, ~(ULONG)0 );
+        mbi32->State = mbi.State;
+        mbi32->Protect = mbi.Protect;
+        mbi32->Type = mbi.Type;
+        put_size( ret_size32, sizeof(*mbi32) );
+    }
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCreateEnclave
+ */
+NTSTATUS WINAPI wow64_NtCreateEnclave( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    ULONG *base32 = get_ptr( &args );
+    ULONG_PTR zero_bits = get_ulong( &args );
+    SIZE_T size = get_ulong( &args );
+    SIZE_T initial_commit = get_ulong( &args );
+    ULONG enclave_type = get_ulong( &args );
+    void *enclave_info = get_ptr( &args );
+    ULONG info_len = get_ulong( &args );
+    ULONG *enclave_error = get_ptr( &args );
+
+    void *base = NULL;
+    NTSTATUS status;
+
+    status = NtCreateEnclave( process, addr_32to64( &base, base32 ), zero_bits, size,
+                              initial_commit, enclave_type, enclave_info, info_len, enclave_error );
+    if (!status) put_addr( base32, base );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtInitializeEnclave
+ */
+NTSTATUS WINAPI wow64_NtInitializeEnclave( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    void *base_address = get_ptr( &args );
+    void *enclave_info = get_ptr( &args );
+    ULONG info_len = get_ulong( &args );
+    ULONG *enclave_error = get_ptr( &args );
+
+    return NtInitializeEnclave( process, base_address, enclave_info, info_len, enclave_error );
+}
+
+
+/**********************************************************************
+ *           wow64_NtLoadEnclaveData
+ */
+NTSTATUS WINAPI wow64_NtLoadEnclaveData( UINT *args )
+{
+    HANDLE process = get_handle( &args );
+    void *base_address = get_ptr( &args );
+    void *buffer = get_ptr( &args );
+    SIZE_T buffer_size = get_ulong( &args );
+    ULONG protect = get_ulong( &args );
+    void *page_info = get_ptr( &args );
+    ULONG info_len = get_ulong( &args );
+    ULONG *written32 = get_ptr( &args );
+    ULONG *enclave_error = get_ptr( &args );
+
+    SIZE_T written = 0;
+    NTSTATUS status;
+
+    status = NtLoadEnclaveData( process, base_address, buffer, buffer_size, protect, page_info,
+                                info_len, written32 ? &written : NULL, enclave_error );
+    put_size( written32, written );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtCallEnclave
+ */
+NTSTATUS WINAPI wow64_NtCallEnclave( UINT *args )
+{
+    void *routine = get_ptr( &args );
+    void *param = get_ptr( &args );
+    BOOLEAN wait = get_ulong( &args );
+    ULONG *ret_val32 = get_ptr( &args );
+
+    void *ret_val = NULL;
+    NTSTATUS status;
+
+    status = NtCallEnclave( routine, param, wait, ret_val32 ? &ret_val : NULL );
+    put_addr( ret_val32, ret_val );
+    return status;
+}
+
+
+/**********************************************************************
+ *           wow64_NtTerminateEnclave
+ */
+NTSTATUS WINAPI wow64_NtTerminateEnclave( UINT *args )
+{
+    void *base_address = get_ptr( &args );
+    BOOLEAN wait = get_ulong( &args );
+
+    return NtTerminateEnclave( base_address, wait );
+}

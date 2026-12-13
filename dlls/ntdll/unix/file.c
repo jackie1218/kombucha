@@ -11992,3 +11992,168 @@ NTSTATUS WINAPI NtSetInformationObject( HANDLE handle, OBJECT_INFORMATION_CLASS 
     }
     return status;
 }
+
+
+/***********************************************************************
+ *           NtCopyFileChunk (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCopyFileChunk( HANDLE source_handle, HANDLE dest_handle, HANDLE event,
+                                 IO_STATUS_BLOCK *io, ULONG length, LARGE_INTEGER *source_offset,
+                                 LARGE_INTEGER *dest_offset, ULONG *source_key, ULONG *dest_key, ULONG flags )
+{
+    BYTE stack_buf[4096];
+    BYTE *buf = stack_buf;
+    ULONG chunk_size = length > sizeof(stack_buf) ? 65536 : sizeof(stack_buf);
+    ULONG remaining = length, total_copied = 0;
+    LARGE_INTEGER src_pos, dst_pos;
+    IO_STATUS_BLOCK rw_io;
+    NTSTATUS status = STATUS_SUCCESS;
+
+    TRACE( "(%p, %p, %p, %p, %u, %p, %p, %p, %p, %#x)\n", source_handle, dest_handle, event, io,
+           (unsigned int)length, source_offset, dest_offset, source_key, dest_key, (unsigned int)flags );
+
+    if (!io) return STATUS_INVALID_PARAMETER;
+    if (flags) return STATUS_INVALID_PARAMETER;
+    if (!source_handle || !dest_handle) return STATUS_INVALID_HANDLE;
+
+    if (source_offset) src_pos = *source_offset;
+    if (dest_offset) dst_pos = *dest_offset;
+
+    if (length > sizeof(stack_buf))
+    {
+        if (!(buf = malloc( chunk_size )))
+        {
+            buf = stack_buf;
+            chunk_size = sizeof(stack_buf);
+        }
+    }
+
+    while (remaining > 0)
+    {
+        ULONG to_copy = remaining < chunk_size ? remaining : chunk_size;
+        status = NtReadFile( source_handle, NULL, NULL, NULL, &rw_io, buf, to_copy,
+                             source_offset ? &src_pos : NULL, source_key );
+        if (status == STATUS_END_OF_FILE)
+        {
+            status = STATUS_SUCCESS;
+            break;
+        }
+        if (status) break;
+        if (!rw_io.Information) break;
+
+        status = NtWriteFile( dest_handle, NULL, NULL, NULL, &rw_io, buf, (ULONG)rw_io.Information,
+                              dest_offset ? &dst_pos : NULL, dest_key );
+        if (status) break;
+
+        total_copied += (ULONG)rw_io.Information;
+        remaining -= (ULONG)rw_io.Information;
+        if (source_offset) src_pos.QuadPart += rw_io.Information;
+        if (dest_offset) dst_pos.QuadPart += rw_io.Information;
+    }
+
+    if (buf != stack_buf) free( buf );
+
+    io->Status = status;
+    io->Information = total_copied;
+    if (!status && event) NtSetEvent( event, NULL );
+    return status;
+}
+
+
+/***********************************************************************
+ *           NtNotifyChangeDirectoryFileEx (NTDLL.@)
+ */
+NTSTATUS WINAPI NtNotifyChangeDirectoryFileEx( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc,
+                                               PVOID apc_context, IO_STATUS_BLOCK *io, PVOID buffer,
+                                               ULONG buffer_size, ULONG filter, BOOLEAN subtree,
+                                               ULONG info_class )
+{
+    TRACE( "(%p, %p, %p, %p, %p, %p, %u, %#x, %u, %u)\n", handle, event, apc, apc_context, io,
+           buffer, (unsigned int)buffer_size, (unsigned int)filter, subtree, (unsigned int)info_class );
+
+    if (info_class == 1 /* DirectoryNotifyInformation */)
+        return NtNotifyChangeDirectoryFile( handle, event, apc, apc_context, io, buffer,
+                                            buffer_size, filter, subtree );
+    if (info_class < 1 || info_class > 3) return STATUS_INVALID_INFO_CLASS;
+    FIXME( "DirectoryNotifyInformationClass %u not yet implemented\n", (unsigned int)info_class );
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtCreateIoRing (NTDLL.@)
+ */
+NTSTATUS WINAPI NtCreateIoRing( HANDLE *handle, ULONG create_params_size, PVOID create_params,
+                                ULONG info_size, PVOID info )
+{
+    FIXME( "(%p, %u, %p, %u, %p) stub\n", handle, (unsigned int)create_params_size, create_params,
+           (unsigned int)info_size, info );
+    if (!handle || !create_params || !info) return STATUS_INVALID_PARAMETER;
+    *handle = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtQueryIoRingCapabilities (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryIoRingCapabilities( SIZE_T length, PVOID capabilities )
+{
+    FIXME( "(%zu, %p) stub\n", length, capabilities );
+    if (!capabilities || !length) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+
+/***********************************************************************
+ *           NtSetInformationIoRing (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetInformationIoRing( HANDLE handle, ULONG info_class, ULONG length, PVOID info )
+{
+    FIXME( "(%p, %u, %u, %p) stub\n", handle, (unsigned int)info_class, (unsigned int)length, info );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSubmitIoRing (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSubmitIoRing( HANDLE handle, ULONG flags, ULONG wait_ops, LARGE_INTEGER *timeout )
+{
+    FIXME( "(%p, %#x, %u, %p) stub\n", handle, (unsigned int)flags, (unsigned int)wait_ops, timeout );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtQueryQuotaInformationFile (NTDLL.@)
+ */
+NTSTATUS WINAPI NtQueryQuotaInformationFile( HANDLE handle, IO_STATUS_BLOCK *io, PVOID buffer,
+                                             ULONG length, BOOLEAN return_single, PVOID sid_list,
+                                             ULONG sid_list_len, PSID start_sid, BOOLEAN restart_scan )
+{
+    FIXME( "(%p, %p, %p, %u, %u, %p, %u, %p, %u) stub\n", handle, io, buffer, (unsigned int)length,
+           return_single, sid_list, (unsigned int)sid_list_len, start_sid, restart_scan );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtSetQuotaInformationFile (NTDLL.@)
+ */
+NTSTATUS WINAPI NtSetQuotaInformationFile( HANDLE handle, IO_STATUS_BLOCK *io, PVOID buffer, ULONG length )
+{
+    FIXME( "(%p, %p, %p, %u) stub\n", handle, io, buffer, (unsigned int)length );
+    return handle ? STATUS_NOT_IMPLEMENTED : STATUS_INVALID_HANDLE;
+}
+
+
+/***********************************************************************
+ *           NtTranslateFilePath (NTDLL.@)
+ */
+NTSTATUS WINAPI NtTranslateFilePath( PVOID input_path, ULONG output_type, PVOID output_path, ULONG *output_len )
+{
+    FIXME( "(%p, %u, %p, %p) stub\n", input_path, (unsigned int)output_type, output_path, output_len );
+    if (!input_path || !output_len) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_IMPLEMENTED;
+}
