@@ -427,6 +427,282 @@ typedef struct tagCRYPTUI_VIEWSIGNERINFO_STRUCTW
 
 BOOL WINAPI CryptUIDlgViewSignerInfoA(CRYPTUI_VIEWSIGNERINFO_STRUCTA *pcvsi);
 BOOL WINAPI CryptUIDlgViewSignerInfoW(CRYPTUI_VIEWSIGNERINFO_STRUCTW *pcvsi);
+#define CryptUIDlgViewSignerInfo WINELIB_NAME_AW(CryptUIDlgViewSignerInfo)
+
+typedef struct tagCRYPTUI_VIEWSIGNERINFO_EX_STRUCTW
+{
+    DWORD                            cViewSignerInfo;
+    CRYPTUI_VIEWSIGNERINFO_STRUCTW **rgpViewSignerInfo;
+} CRYPTUI_VIEWSIGNERINFO_EX_STRUCTW, *PCRYPTUI_VIEWSIGNERINFO_EX_STRUCTW;
+typedef const CRYPTUI_VIEWSIGNERINFO_EX_STRUCTW *PCCRYPTUI_VIEWSIGNERINFO_EX_STRUCTW;
+
+BOOL WINAPI CryptUIDlgViewSignerInfoExW(PCCRYPTUI_VIEWSIGNERINFO_EX_STRUCTW pcvsiEx);
+
+typedef struct tagCRYPTUI_VIEWCRL_STRUCTA
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCSTR            szTitle;
+    PCCRL_CONTEXT     pCRLContext;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEA rgPropSheetPages;
+} CRYPTUI_VIEWCRL_STRUCTA, *PCRYPTUI_VIEWCRL_STRUCTA;
+typedef const CRYPTUI_VIEWCRL_STRUCTA *PCCRYPTUI_VIEWCRL_STRUCTA;
+
+typedef struct tagCRYPTUI_VIEWCRL_STRUCTW
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCWSTR           szTitle;
+    PCCRL_CONTEXT     pCRLContext;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEW rgPropSheetPages;
+} CRYPTUI_VIEWCRL_STRUCTW, *PCRYPTUI_VIEWCRL_STRUCTW;
+typedef const CRYPTUI_VIEWCRL_STRUCTW *PCCRYPTUI_VIEWCRL_STRUCTW;
+
+#define CRYPTUI_VIEWCRL_STRUCT   WINELIB_NAME_AW(CRYPTUI_VIEWCRL_STRUCT)
+#define PCCRYPTUI_VIEWCRL_STRUCT WINELIB_NAME_AW(PCCRYPTUI_VIEWCRL_STRUCT)
+
+BOOL WINAPI CryptUIDlgViewCRLA(PCCRYPTUI_VIEWCRL_STRUCTA pcvcrl);
+BOOL WINAPI CryptUIDlgViewCRLW(PCCRYPTUI_VIEWCRL_STRUCTW pcvcrl);
+#define CryptUIDlgViewCRL WINELIB_NAME_AW(CryptUIDlgViewCRL)
+
+typedef struct tagCRYPTUI_VIEWCTL_STRUCTA
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCSTR            szTitle;
+    PCCTL_CONTEXT     pCTLContext;
+    DWORD             cCertSearchStores;
+    HCERTSTORE       *rghCertSearchStores;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEA rgPropSheetPages;
+} CRYPTUI_VIEWCTL_STRUCTA, *PCRYPTUI_VIEWCTL_STRUCTA;
+typedef const CRYPTUI_VIEWCTL_STRUCTA *PCCRYPTUI_VIEWCTL_STRUCTA;
+
+typedef struct tagCRYPTUI_VIEWCTL_STRUCTW
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCWSTR           szTitle;
+    PCCTL_CONTEXT     pCTLContext;
+    DWORD             cCertSearchStores;
+    HCERTSTORE       *rghCertSearchStores;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEW rgPropSheetPages;
+} CRYPTUI_VIEWCTL_STRUCTW, *PCRYPTUI_VIEWCTL_STRUCTW;
+typedef const CRYPTUI_VIEWCTL_STRUCTW *PCCRYPTUI_VIEWCTL_STRUCTW;
+
+#define CRYPTUI_VIEWCTL_STRUCT   WINELIB_NAME_AW(CRYPTUI_VIEWCTL_STRUCT)
+#define PCCRYPTUI_VIEWCTL_STRUCT WINELIB_NAME_AW(PCCRYPTUI_VIEWCTL_STRUCT)
+
+BOOL WINAPI CryptUIDlgViewCTLA(PCCRYPTUI_VIEWCTL_STRUCTA pcvctl);
+BOOL WINAPI CryptUIDlgViewCTLW(PCCRYPTUI_VIEWCTL_STRUCTW pcvctl);
+#define CryptUIDlgViewCTL WINELIB_NAME_AW(CryptUIDlgViewCTL)
+
+typedef BOOL (WINAPI *PFNCMFILTERPROC)(PCCERT_CONTEXT pCertContext, LPARAM lCustData,
+ DWORD dwFlags, DWORD dwDisplayWellKnown);
+
+typedef struct tagCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCSTR            szTitle;
+    PCCERT_CONTEXT    pCertContext;
+    void             *pPropPageCallback;
+    void             *pvCallbackData;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEA rgPropSheetPages;
+} CRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA, *PCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA;
+typedef const CRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA *PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA;
+
+typedef struct tagCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCWSTR           szTitle;
+    PCCERT_CONTEXT    pCertContext;
+    void             *pPropPageCallback;
+    void             *pvCallbackData;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEW rgPropSheetPages;
+} CRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW, *PCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW;
+typedef const CRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW *PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW;
+
+#define CRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCT   WINELIB_NAME_AW(CRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCT)
+#define PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCT WINELIB_NAME_AW(PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCT)
+
+BOOL WINAPI CryptUIDlgViewCertificatePropertiesA(
+ PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA pcvcp, BOOL *pfPropertiesChanged);
+BOOL WINAPI CryptUIDlgViewCertificatePropertiesW(
+ PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW pcvcp, BOOL *pfPropertiesChanged);
+#define CryptUIDlgViewCertificateProperties WINELIB_NAME_AW(CryptUIDlgViewCertificateProperties)
+
+BOOL WINAPI CryptUIGetCertificatePropertiesPagesA(
+ PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTA pcvcp, BOOL *pfPropertiesChanged,
+ LPPROPSHEETPAGEA *prgpPropSheetPages, DWORD *pcPropSheetPages);
+BOOL WINAPI CryptUIGetCertificatePropertiesPagesW(
+ PCCRYPTUI_VIEWCERTIFICATEPROPERTIES_STRUCTW pcvcp, BOOL *pfPropertiesChanged,
+ LPPROPSHEETPAGEW *prgpPropSheetPages, DWORD *pcPropSheetPages);
+#define CryptUIGetCertificatePropertiesPages WINELIB_NAME_AW(CryptUIGetCertificatePropertiesPages)
+
+BOOL WINAPI CryptUIFreeCertificatePropertiesPagesA(
+ LPPROPSHEETPAGEA pPropSheetPages, DWORD cPropSheetPages);
+BOOL WINAPI CryptUIFreeCertificatePropertiesPagesW(
+ LPPROPSHEETPAGEW pPropSheetPages, DWORD cPropSheetPages);
+#define CryptUIFreeCertificatePropertiesPages WINELIB_NAME_AW(CryptUIFreeCertificatePropertiesPages)
+
+#define CRYPTUI_VIEWSIGNATURES_BLOB 1
+#define CRYPTUI_VIEWSIGNATURES_MSG  2
+
+typedef struct tagCRYPTUI_VIEWSIGNATURES_STRUCTA
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCSTR            szTitle;
+    WORD              choice;
+    union {
+        CRYPT_DATA_BLOB blob;
+        HCRYPTMSG       hMsg;
+    } u;
+    LPCSTR            szFileName;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEA rgPropSheetPages;
+    DWORD             dwReserved;
+    void             *pvReserved;
+    DWORD_PTR         dwReserved2;
+} CRYPTUI_VIEWSIGNATURES_STRUCTA, *PCRYPTUI_VIEWSIGNATURES_STRUCTA;
+typedef const CRYPTUI_VIEWSIGNATURES_STRUCTA *PCCRYPTUI_VIEWSIGNATURES_STRUCTA;
+
+typedef struct tagCRYPTUI_VIEWSIGNATURES_STRUCTW
+{
+    DWORD             dwSize;
+    HWND              hwndParent;
+    DWORD             dwFlags;
+    LPCWSTR           szTitle;
+    WORD              choice;
+    union {
+        CRYPT_DATA_BLOB blob;
+        HCRYPTMSG       hMsg;
+    } u;
+    LPCWSTR           szFileName;
+    DWORD             cStores;
+    HCERTSTORE       *rghStores;
+    DWORD             cPropSheetPages;
+    LPCPROPSHEETPAGEW rgPropSheetPages;
+    DWORD             dwReserved;
+    void             *pvReserved;
+    DWORD_PTR         dwReserved2;
+} CRYPTUI_VIEWSIGNATURES_STRUCTW, *PCRYPTUI_VIEWSIGNATURES_STRUCTW;
+typedef const CRYPTUI_VIEWSIGNATURES_STRUCTW *PCCRYPTUI_VIEWSIGNATURES_STRUCTW;
+
+#define CRYPTUI_VIEWSIGNATURES_STRUCT   WINELIB_NAME_AW(CRYPTUI_VIEWSIGNATURES_STRUCT)
+#define PCCRYPTUI_VIEWSIGNATURES_STRUCT WINELIB_NAME_AW(PCCRYPTUI_VIEWSIGNATURES_STRUCT)
+
+BOOL WINAPI CryptUIGetViewSignaturesPagesA(
+ PCCRYPTUI_VIEWSIGNATURES_STRUCTA pcvsa,
+ LPPROPSHEETPAGEA *prgpPropSheetPages, DWORD *pcPropSheetPages);
+BOOL WINAPI CryptUIGetViewSignaturesPagesW(
+ PCCRYPTUI_VIEWSIGNATURES_STRUCTW pcvsw,
+ LPPROPSHEETPAGEW *prgpPropSheetPages, DWORD *pcPropSheetPages);
+#define CryptUIGetViewSignaturesPages WINELIB_NAME_AW(CryptUIGetViewSignaturesPages)
+
+BOOL WINAPI CryptUIFreeViewSignaturesPagesA(
+ LPPROPSHEETPAGEA pPropSheetPages, DWORD cPropSheetPages);
+BOOL WINAPI CryptUIFreeViewSignaturesPagesW(
+ LPPROPSHEETPAGEW pPropSheetPages, DWORD cPropSheetPages);
+#define CryptUIFreeViewSignaturesPages WINELIB_NAME_AW(CryptUIFreeViewSignaturesPages)
+
+typedef struct _CRYPTUI_CA_CONTEXT
+{
+    DWORD   dwSize;
+    LPCWSTR pwszCAName;
+    LPCWSTR pwszCAMachineName;
+} CRYPTUI_CA_CONTEXT, *PCRYPTUI_CA_CONTEXT;
+typedef const CRYPTUI_CA_CONTEXT *PCCRYPTUI_CA_CONTEXT;
+
+typedef BOOL (WINAPI *PFNCCACALLBACK)(PCCRYPTUI_CA_CONTEXT pCAContext,
+ BOOL *pfInitialSelected, void *pvCallbackData);
+
+typedef struct _CRYPTUI_SELECT_CA_STRUCT
+{
+    DWORD          dwSize;
+    HWND           hwndParent;
+    DWORD          dwFlags;
+    LPCWSTR        wszTitle;
+    LPCWSTR        wszDisplayString;
+    DWORD          cCAContext;
+    PCCRYPTUI_CA_CONTEXT *rgpCAContext;
+    PFNCCACALLBACK pfnCallback;
+    void          *pvCallbackData;
+} CRYPTUI_SELECT_CA_STRUCT, *PCRYPTUI_SELECT_CA_STRUCT;
+typedef const CRYPTUI_SELECT_CA_STRUCT *PCCRYPTUI_SELECT_CA_STRUCT;
+
+PCCRYPTUI_CA_CONTEXT WINAPI CryptUIDlgSelectCA(
+ PCCRYPTUI_SELECT_CA_STRUCT pCryptUISelectCA);
+BOOL WINAPI CryptUIDlgFreeCAContext(PCCRYPTUI_CA_CONTEXT pCAContext);
+
+#define CRYPTUI_WIZ_BUILDCTL_SRC_NEW_CTL_INFO          1
+#define CRYPTUI_WIZ_BUILDCTL_SRC_EXISTING_CTL_CONTEXT  2
+
+typedef struct _CRYPTUI_WIZ_BUILDCTL_NEW_CTL_INFO
+{
+    DWORD          dwSize;
+    PCTL_USAGE     pSubjectUsage;
+    LPWSTR         pwszListIdentifier;
+    LPCSTR         pszSubjectAlgorithm;
+    FILETIME       NextUpdate;
+    LPWSTR         pwszFriendlyName;
+    LPWSTR         pwszDescription;
+    HCERTSTORE     hCertStore;
+} CRYPTUI_WIZ_BUILDCTL_NEW_CTL_INFO, *PCRYPTUI_WIZ_BUILDCTL_NEW_CTL_INFO;
+typedef const CRYPTUI_WIZ_BUILDCTL_NEW_CTL_INFO *PCCRYPTUI_WIZ_BUILDCTL_NEW_CTL_INFO;
+
+typedef struct _CRYPTUI_WIZ_BUILDCTL_SRC_INFO
+{
+    DWORD dwSize;
+    DWORD dwSourceChoice;
+    union {
+        PCCRYPTUI_WIZ_BUILDCTL_NEW_CTL_INFO pNewCTLInfo;
+        PCCTL_CONTEXT                       pCTLContext;
+    } DUMMYUNIONNAME;
+} CRYPTUI_WIZ_BUILDCTL_SRC_INFO, *PCRYPTUI_WIZ_BUILDCTL_SRC_INFO;
+typedef const CRYPTUI_WIZ_BUILDCTL_SRC_INFO *PCCRYPTUI_WIZ_BUILDCTL_SRC_INFO;
+
+BOOL WINAPI CryptUIWizBuildCTL(DWORD dwFlags, HWND hwndParent,
+ LPCWSTR pwszWizardTitle, PCCRYPTUI_WIZ_BUILDCTL_SRC_INFO pBuildCTLSrc,
+ HCERTSTORE hCertStore, PCCTL_CONTEXT *ppCTLContext);
+
+typedef struct _CERT_SELECTUI_INPUT
+{
+    HCERTSTORE             hStore;
+    PCCERT_CHAIN_CONTEXT  *prgpChain;
+    DWORD                  cChain;
+} CERT_SELECTUI_INPUT, *PCERT_SELECTUI_INPUT;
+
+HRESULT WINAPI CertSelectionGetSerializedBlob(PCERT_SELECTUI_INPUT pcsi,
+ void **ppOutBuffer, ULONG *pulOutBufferSize);
 
 #pragma pack(pop)
 
