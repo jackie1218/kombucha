@@ -4,6 +4,7 @@ PARENTSRC = ../msvcrt
 
 SOURCES = \
 	concrt140.c \
+	concrt140_extra.c \
 	concurrency.c \
 	details.c \
 	exception_ptr.c
