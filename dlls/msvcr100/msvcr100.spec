@@ -809,7 +809,7 @@
 @ cdecl __p__environ()
 @ cdecl __p__fmode()
 @ cdecl __p__iob() __iob_func
-@ stub __p__mbcasemap()
+@ cdecl __p__mbcasemap()
 @ cdecl __p__mbctype()
 @ cdecl __p__pctype()
 @ cdecl __p__pgmptr()
@@ -1124,26 +1124,26 @@
 @ cdecl _isgraph_l(long ptr)
 @ cdecl _isleadbyte_l(long ptr)
 @ cdecl _islower_l(long ptr)
-@ stub _ismbbalnum(long)
-@ stub _ismbbalnum_l
-@ stub _ismbbalpha(long)
-@ stub _ismbbalpha_l
-@ stub _ismbbgraph(long)
-@ stub _ismbbgraph_l
-@ stub _ismbbkalnum(long)
-@ stub _ismbbkalnum_l
+@ cdecl _ismbbalnum(long)
+@ cdecl _ismbbalnum_l(long ptr)
+@ cdecl _ismbbalpha(long)
+@ cdecl _ismbbalpha_l(long ptr)
+@ cdecl _ismbbgraph(long)
+@ cdecl _ismbbgraph_l(long ptr)
+@ cdecl _ismbbkalnum(long)
+@ cdecl _ismbbkalnum_l(long ptr)
 @ cdecl _ismbbkana(long)
 @ cdecl _ismbbkana_l(long ptr)
-@ stub _ismbbkprint(long)
-@ stub _ismbbkprint_l
-@ stub _ismbbkpunct(long)
-@ stub _ismbbkpunct_l
+@ cdecl _ismbbkprint(long)
+@ cdecl _ismbbkprint_l(long ptr)
+@ cdecl _ismbbkpunct(long)
+@ cdecl _ismbbkpunct_l(long ptr)
 @ cdecl _ismbblead(long)
 @ cdecl _ismbblead_l(long ptr)
-@ stub _ismbbprint(long)
-@ stub _ismbbprint_l
-@ stub _ismbbpunct(long)
-@ stub _ismbbpunct_l
+@ cdecl _ismbbprint(long)
+@ cdecl _ismbbprint_l(long ptr)
+@ cdecl _ismbbpunct(long)
+@ cdecl _ismbbpunct_l(long ptr)
 @ cdecl _ismbbtrail(long)
 @ cdecl _ismbbtrail_l(long ptr)
 @ cdecl _ismbcalnum(long)
@@ -1191,8 +1191,8 @@
 @ cdecl _iswalnum_l(long ptr)
 @ cdecl _iswalpha_l(long ptr)
 @ cdecl _iswcntrl_l(long ptr)
-@ stub _iswcsym_l
-@ stub _iswcsymf_l
+@ cdecl _iswcsym_l(long ptr)
+@ cdecl _iswcsymf_l(long ptr)
 @ cdecl _iswctype_l(long long ptr)
 @ cdecl _iswdigit_l(long ptr)
 @ cdecl _iswgraph_l(long ptr)
@@ -1315,18 +1315,18 @@
 @ cdecl _mbsnbicoll_l(str str long ptr)
 @ cdecl _mbsnbset(ptr long long)
 @ cdecl _mbsnbset_l(str long long ptr)
-@ stub _mbsnbset_s
-@ stub _mbsnbset_s_l
+@ cdecl _mbsnbset_s(ptr long long long)
+@ cdecl _mbsnbset_s_l(ptr long long long ptr)
 @ cdecl _mbsncat(str str long)
 @ cdecl _mbsncat_l(str str long ptr)
-@ stub _mbsncat_s
-@ stub _mbsncat_s_l
+@ cdecl _mbsncat_s(ptr long str long)
+@ cdecl _mbsncat_s_l(ptr long str long ptr)
 @ cdecl _mbsnccnt(str long)
 @ cdecl _mbsnccnt_l(str long ptr)
 @ cdecl _mbsncmp(str str long)
 @ cdecl _mbsncmp_l(str str long ptr)
-@ stub _mbsncoll(str str long)
-@ stub _mbsncoll_l
+@ cdecl _mbsncoll(str str long)
+@ cdecl _mbsncoll_l(str str long ptr)
 @ cdecl _mbsncpy(ptr str long)
 @ cdecl _mbsncpy_l(ptr str long ptr)
 @ cdecl _mbsncpy_s(ptr long str long)
@@ -1335,16 +1335,16 @@
 @ cdecl _mbsnextc_l(str ptr)
 @ cdecl _mbsnicmp(str str long)
 @ cdecl _mbsnicmp_l(str str long ptr)
-@ stub _mbsnicoll(str str long)
-@ stub _mbsnicoll_l
+@ cdecl _mbsnicoll(str str long)
+@ cdecl _mbsnicoll_l(str str long ptr)
 @ cdecl _mbsninc(str long)
-@ stub _mbsninc_l
+@ cdecl _mbsninc_l(str long ptr)
 @ cdecl _mbsnlen(str long)
 @ cdecl _mbsnlen_l(str long ptr)
 @ cdecl _mbsnset(ptr long long)
 @ cdecl _mbsnset_l(ptr long long ptr)
-@ stub _mbsnset_s
-@ stub _mbsnset_s_l
+@ cdecl _mbsnset_s(ptr long long long)
+@ cdecl _mbsnset_s_l(ptr long long long ptr)
 @ cdecl _mbspbrk(str str)
 @ cdecl _mbspbrk_l(str str ptr)
 @ cdecl _mbsrchr(str long)
@@ -1353,14 +1353,14 @@
 @ cdecl _mbsrev_l(str ptr)
 @ cdecl _mbsset(ptr long)
 @ cdecl _mbsset_l(ptr long ptr)
-@ stub _mbsset_s
-@ stub _mbsset_s_l
+@ cdecl _mbsset_s(ptr long long)
+@ cdecl _mbsset_s_l(ptr long long ptr)
 @ cdecl _mbsspn(str str)
 @ cdecl _mbsspn_l(str str ptr)
 @ cdecl _mbsspnp(str str)
 @ cdecl _mbsspnp_l(str str ptr)
 @ cdecl _mbsstr(str str)
-@ stub _mbsstr_l
+@ cdecl _mbsstr_l(str str ptr)
 @ cdecl _mbstok(str str)
 @ cdecl _mbstok_l(str str ptr)
 @ cdecl _mbstok_s(str str ptr)
@@ -1369,8 +1369,8 @@
 @ cdecl _mbstowcs_s_l(ptr ptr long str long ptr)
 @ cdecl _mbstrlen(str)
 @ cdecl _mbstrlen_l(str ptr)
-@ stub _mbstrnlen
-@ stub _mbstrnlen_l
+@ cdecl _mbstrnlen(str long)
+@ cdecl _mbstrnlen_l(str long ptr)
 @ cdecl _mbsupr(str)
 @ cdecl _mbsupr_l(str ptr)
 @ cdecl _mbsupr_s(str long)
@@ -2068,3 +2068,4 @@
 @ varargs wprintf_s(wstr)
 @ varargs wscanf(wstr)
 @ varargs wscanf_s(wstr)
+@ extern _mbcasemap MSVCRT_mbcasemap

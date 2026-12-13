@@ -461,11 +461,43 @@ int CDECL __iswcsym(wint_t c)
 }
 
 /*********************************************************************
+ *		_iswcsym_l (UCRTBASE.@)
+ */
+int CDECL _iswcsym_l(wint_t c, _locale_t locale)
+{
+  return (_iswalnum_l(c, locale) || c == '_');
+}
+
+/*********************************************************************
  *		__iswcsymf (MSVCRT.@)
  */
 int CDECL __iswcsymf(wint_t c)
 {
   return (iswalpha(c) || c == '_');
+}
+
+/*********************************************************************
+ *		_iswcsymf_l (UCRTBASE.@)
+ */
+int CDECL _iswcsymf_l(wint_t c, _locale_t locale)
+{
+  return (_iswalpha_l(c, locale) || c == '_');
+}
+
+/*********************************************************************
+ *		_chvalidator_l (MSVCRT.@)
+ */
+int CDECL _chvalidator_l(_locale_t locale, int c, int mask)
+{
+  return _isctype_l(c, mask, locale);
+}
+
+/*********************************************************************
+ *		_chvalidator (MSVCRT.@)
+ */
+int CDECL _chvalidator(int c, int mask)
+{
+  return _chvalidator_l(NULL, c, mask);
 }
 
 /*********************************************************************
