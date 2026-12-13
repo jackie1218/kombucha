@@ -61,25 +61,35 @@ struct line
 
 struct section
 {
-    const WCHAR *name;         /* section name */
-    unsigned int nb_lines;     /* number of used lines */
-    unsigned int alloc_lines;  /* total number of allocated lines in array below */
-    struct line  lines[16];    /* lines information (grown dynamically, 16 is initial size) */
+    const WCHAR *name;             /* section name */
+    unsigned int name_hash;        /* case-folded hash of section name */
+    int          hash_next;        /* next section index in section hash bucket, or -1 */
+    int         *key_buckets;      /* hash table buckets for line key lookup (line index or -1) */
+    int         *key_next;         /* next line index in bucket chain for each line */
+    unsigned int key_bucket_count; /* number of buckets in key_buckets (power of 2) */
+    unsigned int nb_lines;         /* number of used lines */
+    unsigned int alloc_lines;      /* total number of allocated lines in array below */
+    struct line  lines[16];        /* lines information (grown dynamically, 16 is initial size) */
 };
 
 struct inf_file
 {
-    struct inf_file *next;            /* next appended file */
-    WCHAR           *strings;         /* buffer for string data (section names and field values) */
-    WCHAR           *string_pos;      /* position of next available string in buffer */
-    unsigned int     nb_sections;     /* number of used sections */
-    unsigned int     alloc_sections;  /* total number of allocated section pointers */
-    struct section **sections;        /* section pointers array */
+    struct inf_file *next;                 /* next appended file */
+    WCHAR           *strings;              /* buffer for string data (section names and field values) */
+    WCHAR           *string_pos;           /* position of next available string in buffer */
+    unsigned int     nb_sections;          /* number of used sections */
+    unsigned int     alloc_sections;       /* total number of allocated section pointers */
+    struct section **sections;             /* section pointers array */
+    int             *section_buckets;      /* hash table buckets for section lookup (section index or -1) */
+    unsigned int     section_bucket_count; /* number of buckets in section_buckets (power of 2) */
     unsigned int     nb_fields;
     unsigned int     alloc_fields;
     struct field    *fields;
-    int              strings_section; /* index of [Strings] section or -1 if none */
-    WCHAR           *filename;        /* filename of the INF */
+    int              strings_section;      /* index of [Strings] section or -1 if none */
+    int             *strings_buckets;      /* hash table buckets for [Strings] lookup (line index or -1) */
+    int             *strings_next;         /* next line index in bucket chain for each line in [Strings] */
+    unsigned int     strings_bucket_count; /* number of buckets in strings_buckets (power of 2) */
+    WCHAR           *filename;             /* filename of the INF */
 };
 
 /* parser definitions */
@@ -169,10 +179,84 @@ static const WCHAR *get_inf_dir( const struct inf_file *file, unsigned int *len 
 }
 
 
+/* case-insensitive string hash matching Wine's wcsicmp/wcsnicmp (towlower folding) */
+static unsigned int hash_inf_str( const WCHAR *str )
+{
+    unsigned int hash = 5381;
+
+    while (*str)
+    {
+        WCHAR c = *str++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        else if (c >= 0x80) c = towlower( c );
+        hash = ((hash << 5) + hash) ^ c;
+    }
+    return hash;
+}
+
+static unsigned int hash_inf_strn( const WCHAR *str, unsigned int len )
+{
+    unsigned int hash = 5381;
+
+    while (len--)
+    {
+        WCHAR c = *str++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        else if (c >= 0x80) c = towlower( c );
+        hash = ((hash << 5) + hash) ^ c;
+    }
+    return hash;
+}
+
+static BOOL rehash_sections( struct inf_file *file )
+{
+    unsigned int new_count = file->section_bucket_count ? file->section_bucket_count * 2 : 32;
+    int *new_buckets;
+    unsigned int i;
+
+    while (new_count < file->nb_sections * 2 && new_count < (1U << 30))
+        new_count <<= 1;
+
+    if (!(new_buckets = malloc( new_count * sizeof(*new_buckets) )))
+        return FALSE;
+
+    for (i = 0; i < new_count; i++)
+        new_buckets[i] = -1;
+
+    for (i = 0; i < file->nb_sections; i++)
+    {
+        struct section *section = file->sections[i];
+        unsigned int bucket = section->name_hash & (new_count - 1);
+        section->hash_next = new_buckets[bucket];
+        new_buckets[bucket] = i;
+    }
+
+    free( file->section_buckets );
+    file->section_buckets = new_buckets;
+    file->section_bucket_count = new_count;
+    return TRUE;
+}
+
+
 /* find a section by name */
 static int find_section( const struct inf_file *file, const WCHAR *name )
 {
     unsigned int i;
+
+    if (file->section_buckets)
+    {
+        unsigned int hash = hash_inf_str( name );
+        int idx = file->section_buckets[hash & (file->section_bucket_count - 1)];
+
+        while (idx != -1)
+        {
+            const struct section *section = file->sections[idx];
+            if (section->name_hash == hash && !wcsicmp( name, section->name ))
+                return idx;
+            idx = section->hash_next;
+        }
+        return -1;
+    }
 
     for (i = 0; i < file->nb_sections; i++)
         if (!wcsicmp( name, file->sections[i]->name )) return i;
@@ -189,6 +273,19 @@ static struct line *find_line( struct inf_file *file, int section_index, const W
 
     if (section_index < 0 || section_index >= file->nb_sections) return NULL;
     section = file->sections[section_index];
+    if (section->key_buckets)
+    {
+        unsigned int bucket = hash_inf_str( name ) & (section->key_bucket_count - 1);
+        int idx = section->key_buckets[bucket];
+
+        while (idx != -1)
+        {
+            if (!wcsicmp( name, file->fields[section->lines[idx].key_field].text ))
+                return &section->lines[idx];
+            idx = section->key_next[idx];
+        }
+        return NULL;
+    }
     for (i = 0, line = section->lines; i < section->nb_lines; i++, line++)
     {
         if (line->key_field == -1) continue;
@@ -202,6 +299,7 @@ static struct line *find_line( struct inf_file *file, int section_index, const W
 static int add_section( struct inf_file *file, const WCHAR *name )
 {
     struct section *section;
+    unsigned int idx;
 
     if (file->nb_sections >= file->alloc_sections)
     {
@@ -209,11 +307,34 @@ static int add_section( struct inf_file *file, const WCHAR *name )
                                            sizeof(file->sections[0]) ))) return -1;
     }
     if (!(section = malloc( sizeof(*section) ))) return -1;
-    section->name        = name;
-    section->nb_lines    = 0;
-    section->alloc_lines = ARRAY_SIZE( section->lines );
-    file->sections[file->nb_sections] = section;
-    return file->nb_sections++;
+    section->name             = name;
+    section->name_hash        = hash_inf_str( name );
+    section->hash_next        = -1;
+    section->key_buckets      = NULL;
+    section->key_next         = NULL;
+    section->key_bucket_count = 0;
+    section->nb_lines         = 0;
+    section->alloc_lines      = ARRAY_SIZE( section->lines );
+    idx = file->nb_sections++;
+    file->sections[idx] = section;
+
+    if (!file->section_buckets || file->nb_sections * 4 > file->section_bucket_count * 3)
+    {
+        if (!rehash_sections( file ) && file->section_buckets)
+        {
+            unsigned int bucket = section->name_hash & (file->section_bucket_count - 1);
+            section->hash_next = file->section_buckets[bucket];
+            file->section_buckets[bucket] = idx;
+        }
+    }
+    else
+    {
+        unsigned int bucket = section->name_hash & (file->section_bucket_count - 1);
+        section->hash_next = file->section_buckets[bucket];
+        file->section_buckets[bucket] = idx;
+    }
+
+    return idx;
 }
 
 
@@ -312,6 +433,7 @@ static const WCHAR *get_string_subst( const struct inf_file *file, const WCHAR *
     struct field *field;
     unsigned int i;
     int dirid;
+    WCHAR local_dirid[32];
     WCHAR *dirid_str, *end;
     const WCHAR *ret = NULL;
 
@@ -322,26 +444,50 @@ static const WCHAR *get_string_subst( const struct inf_file *file, const WCHAR *
     }
     if (file->strings_section == -1) goto not_found;
     strings_section = file->sections[file->strings_section];
-    for (i = 0, line = strings_section->lines; i < strings_section->nb_lines; i++, line++)
+    if (file->strings_buckets)
     {
-        if (line->key_field == -1) continue;
-        if (wcsnicmp( str, file->fields[line->key_field].text, *len )) continue;
-        if (!file->fields[line->key_field].text[*len]) break;
+        unsigned int bucket = hash_inf_strn( str, *len ) & (file->strings_bucket_count - 1);
+        int idx = file->strings_buckets[bucket];
+
+        line = NULL;
+        while (idx != -1)
+        {
+            const struct line *cand = &strings_section->lines[idx];
+            const WCHAR *key_text = file->fields[cand->key_field].text;
+
+            if (!wcsnicmp( str, key_text, *len ) && !key_text[*len])
+            {
+                line = &strings_section->lines[idx];
+                break;
+            }
+            idx = file->strings_next[idx];
+        }
+        if (!line || !line->nb_fields) goto not_found;
     }
-    if (i == strings_section->nb_lines || !line->nb_fields) goto not_found;
+    else
+    {
+        for (i = 0, line = strings_section->lines; i < strings_section->nb_lines; i++, line++)
+        {
+            if (line->key_field == -1) continue;
+            if (wcsnicmp( str, file->fields[line->key_field].text, *len )) continue;
+            if (!file->fields[line->key_field].text[*len]) break;
+        }
+        if (i == strings_section->nb_lines || !line->nb_fields) goto not_found;
+    }
     field = &file->fields[line->first_field];
     *len = lstrlenW( field->text );
     return field->text;
 
  not_found:  /* check for integer id */
-    if ((dirid_str = malloc( (*len + 1) * sizeof(WCHAR) )))
+    dirid_str = (*len < ARRAY_SIZE( local_dirid )) ? local_dirid : malloc( (*len + 1) * sizeof(WCHAR) );
+    if (dirid_str)
     {
         memcpy( dirid_str, str, *len * sizeof(WCHAR) );
         dirid_str[*len] = 0;
         dirid = wcstol( dirid_str, &end, 10 );
         if (!*end) ret = get_dirid_subst( file, dirid, len );
         if (no_trailing_slash && ret && *len && ret[*len - 1] == '\\') *len -= 1;
-        free( dirid_str );
+        if (dirid_str != local_dirid) free( dirid_str );
         return ret;
     }
     return NULL;
@@ -849,12 +995,129 @@ static void free_inf_file( struct inf_file *file )
 {
     unsigned int i;
 
-    for (i = 0; i < file->nb_sections; i++) free( file->sections[i] );
+    if (file->sections)
+    {
+        for (i = 0; i < file->nb_sections; i++)
+        {
+            free( file->sections[i]->key_buckets );
+            free( file->sections[i]->key_next );
+            free( file->sections[i] );
+        }
+    }
     free( file->filename );
     free( file->sections );
+    free( file->section_buckets );
     free( file->fields );
+    free( file->strings_buckets );
+    free( file->strings_next );
     HeapFree( GetProcessHeap(), 0, file->strings );
     free( file );
+}
+
+
+/* build hash table for [Strings] lookups (preserving first-definition-wins order) */
+static void build_strings_hash( struct inf_file *file )
+{
+    struct section *strings_section;
+    unsigned int count, bucket_count, i;
+    int *buckets, *next;
+
+    if (file->strings_section == -1) return;
+    strings_section = file->sections[file->strings_section];
+    count = strings_section->nb_lines;
+    if (!count) return;
+
+    bucket_count = 16;
+    while (bucket_count < count * 2 && bucket_count < (1U << 30))
+        bucket_count <<= 1;
+
+    buckets = malloc( bucket_count * sizeof(*buckets) );
+    next = malloc( count * sizeof(*next) );
+    if (!buckets || !next)
+    {
+        free( buckets );
+        free( next );
+        return;
+    }
+
+    for (i = 0; i < bucket_count; i++)
+        buckets[i] = -1;
+
+    /* Insert in reverse order so bucket chains iterate in ascending line order. */
+    for (i = count; i > 0; i--)
+    {
+        unsigned int idx = i - 1;
+        const struct line *line = &strings_section->lines[idx];
+        unsigned int bucket;
+
+        if (line->key_field == -1)
+        {
+            next[idx] = -1;
+            continue;
+        }
+        bucket = hash_inf_str( file->fields[line->key_field].text ) & (bucket_count - 1);
+        next[idx] = buckets[bucket];
+        buckets[bucket] = idx;
+    }
+
+    file->strings_buckets = buckets;
+    file->strings_next = next;
+    file->strings_bucket_count = bucket_count;
+}
+
+
+/* build per-section key hash table for large sections without '%' key substitutions */
+static void build_section_key_hash( const struct inf_file *file, struct section *section )
+{
+    unsigned int count = section->nb_lines;
+    unsigned int bucket_count, i;
+    int *buckets, *next;
+
+    if (count < 32) return;
+
+    for (i = 0; i < count; i++)
+    {
+        if (section->lines[i].key_field == -1) continue;
+        if (wcschr( file->fields[section->lines[i].key_field].text, '%' ))
+            return;
+    }
+
+    bucket_count = 64;
+    while (bucket_count < count * 2 && bucket_count < (1U << 30))
+        bucket_count <<= 1;
+
+    buckets = malloc( bucket_count * sizeof(*buckets) );
+    next = malloc( count * sizeof(*next) );
+    if (!buckets || !next)
+    {
+        free( buckets );
+        free( next );
+        return;
+    }
+
+    for (i = 0; i < bucket_count; i++)
+        buckets[i] = -1;
+
+    /* Insert in reverse order so bucket chains iterate in ascending line order. */
+    for (i = count; i > 0; i--)
+    {
+        unsigned int idx = i - 1;
+        const struct line *line = &section->lines[idx];
+        unsigned int bucket;
+
+        if (line->key_field == -1)
+        {
+            next[idx] = -1;
+            continue;
+        }
+        bucket = hash_inf_str( file->fields[line->key_field].text ) & (bucket_count - 1);
+        next[idx] = buckets[bucket];
+        buckets[bucket] = idx;
+    }
+
+    section->key_buckets = buckets;
+    section->key_next = next;
+    section->key_bucket_count = bucket_count;
 }
 
 
@@ -864,6 +1127,7 @@ static DWORD parse_buffer( struct inf_file *file, const WCHAR *buffer, const WCH
 {
     struct parser parser;
     const WCHAR *pos = buffer;
+    unsigned int i;
 
     parser.start       = buffer;
     parser.end         = end;
@@ -908,6 +1172,10 @@ static DWORD parse_buffer( struct inf_file *file, const WCHAR *buffer, const WCH
         if (error_line) *error_line = parser.broken_line;
         return ERROR_EXPECTED_SECTION_NAME;
     }
+
+    build_strings_hash( file );
+    for (i = 0; i < file->nb_sections; i++)
+        build_section_key_hash( file, file->sections[i] );
 
     return 0;
 }
@@ -1215,7 +1483,12 @@ void WINAPI SetupCloseInfFile( HINF hinf )
 
     if (!hinf || (hinf == INVALID_HANDLE_VALUE)) return;
 
-    free_inf_file( file );
+    while (file)
+    {
+        struct inf_file *next = file->next;
+        free_inf_file( file );
+        file = next;
+    }
 }
 
 
@@ -1517,20 +1790,51 @@ BOOL WINAPI SetupFindNextMatchLineW( PINFCONTEXT context_in, PCWSTR key,
     WCHAR buffer[MAX_STRING_LEN + 1];
     struct section *section;
     struct line *line;
-    unsigned int i;
+    unsigned int i, start_line;
 
     if (!key) return SetupFindNextLine( context_in, context_out );
 
     if (context_in->Section >= file->nb_sections) goto error;
 
     section = file->sections[context_in->Section];
+    start_line = context_in->Line + 1;
 
-    for (i = context_in->Line+1, line = &section->lines[i]; i < section->nb_lines; i++, line++)
+    if (section->key_buckets)
     {
-        if (line->key_field == -1) continue;
-        PARSER_string_substW( file, file->fields[line->key_field].text, buffer, ARRAY_SIZE(buffer) );
-        if (!wcsicmp( key, buffer ))
+        unsigned int bucket = hash_inf_str( key ) & (section->key_bucket_count - 1);
+        int idx = section->key_buckets[bucket];
+
+        while (idx != -1)
         {
+            if ((unsigned int)idx >= start_line &&
+                !wcsicmp( key, file->fields[section->lines[idx].key_field].text ))
+            {
+                if (context_out != context_in) *context_out = *context_in;
+                context_out->Line = idx;
+                SetLastError( 0 );
+                TRACE( "(%p,%s,%s): returning %d\n",
+                       file, debugstr_w(section->name), debugstr_w(key), idx );
+                return TRUE;
+            }
+            idx = section->key_next[idx];
+        }
+    }
+    else
+    {
+        for (i = start_line, line = &section->lines[i]; i < section->nb_lines; i++, line++)
+        {
+            const WCHAR *key_text;
+            if (line->key_field == -1) continue;
+            key_text = file->fields[line->key_field].text;
+            if (!wcschr( key_text, '%' ))
+            {
+                if (wcsicmp( key, key_text )) continue;
+            }
+            else
+            {
+                PARSER_string_substW( file, key_text, buffer, ARRAY_SIZE(buffer) );
+                if (wcsicmp( key, buffer )) continue;
+            }
             if (context_out != context_in) *context_out = *context_in;
             context_out->Line = i;
             SetLastError( 0 );
@@ -1547,19 +1851,43 @@ BOOL WINAPI SetupFindNextMatchLineW( PINFCONTEXT context_in, PCWSTR key,
         int section_index = find_section( file, section->name );
         if (section_index == -1) continue;
         section = file->sections[section_index];
-        for (i = 0, line = section->lines; i < section->nb_lines; i++, line++)
+        if (section->key_buckets)
         {
-            if (line->key_field == -1) continue;
-            if (!wcsicmp( key, file->fields[line->key_field].text ))
+            unsigned int bucket = hash_inf_str( key ) & (section->key_bucket_count - 1);
+            int idx = section->key_buckets[bucket];
+
+            while (idx != -1)
             {
-                context_out->Inf        = context_in->Inf;
-                context_out->CurrentInf = file;
-                context_out->Section    = section_index;
-                context_out->Line       = i;
-                SetLastError( 0 );
-                TRACE( "(%p,%s,%s): returning %d/%d\n",
-                       file, debugstr_w(section->name), debugstr_w(key), section_index, i );
-                return TRUE;
+                if (!wcsicmp( key, file->fields[section->lines[idx].key_field].text ))
+                {
+                    context_out->Inf        = context_in->Inf;
+                    context_out->CurrentInf = file;
+                    context_out->Section    = section_index;
+                    context_out->Line       = idx;
+                    SetLastError( 0 );
+                    TRACE( "(%p,%s,%s): returning %d/%d\n",
+                           file, debugstr_w(section->name), debugstr_w(key), section_index, idx );
+                    return TRUE;
+                }
+                idx = section->key_next[idx];
+            }
+        }
+        else
+        {
+            for (i = 0, line = section->lines; i < section->nb_lines; i++, line++)
+            {
+                if (line->key_field == -1) continue;
+                if (!wcsicmp( key, file->fields[line->key_field].text ))
+                {
+                    context_out->Inf        = context_in->Inf;
+                    context_out->CurrentInf = file;
+                    context_out->Section    = section_index;
+                    context_out->Line       = i;
+                    SetLastError( 0 );
+                    TRACE( "(%p,%s,%s): returning %d/%d\n",
+                           file, debugstr_w(section->name), debugstr_w(key), section_index, i );
+                    return TRUE;
+                }
             }
         }
     }

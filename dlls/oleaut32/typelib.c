@@ -548,14 +548,26 @@ HRESULT WINAPI LoadRegTypeLib(
     return res;
 }
 
-static void TLB_register_interface(TLIBATTR *libattr, LPOLESTR name, TYPEATTR *tattr, DWORD flag)
+static void TLB_register_interface(HKEY parent_key, TLIBATTR *libattr, LPOLESTR name, TYPEATTR *tattr, DWORD flag)
 {
     WCHAR keyName[60];
     HKEY key, subKey;
+    LSTATUS ret;
 
-    get_interface_key( &tattr->guid, keyName );
-    if (RegCreateKeyExW(HKEY_CLASSES_ROOT, keyName, 0, NULL, 0,
-                        KEY_WRITE | flag, NULL, &key, NULL) == ERROR_SUCCESS)
+    if (parent_key)
+    {
+        StringFromGUID2(&tattr->guid, keyName, ARRAY_SIZE(keyName));
+        ret = RegCreateKeyExW(parent_key, keyName, 0, NULL, 0,
+                              KEY_WRITE | flag, NULL, &key, NULL);
+    }
+    else
+    {
+        get_interface_key(&tattr->guid, keyName);
+        ret = RegCreateKeyExW(HKEY_CLASSES_ROOT, keyName, 0, NULL, 0,
+                              KEY_WRITE | flag, NULL, &key, NULL);
+    }
+
+    if (ret == ERROR_SUCCESS)
     {
         const WCHAR *proxy_clsid;
 
@@ -619,6 +631,9 @@ HRESULT WINAPI RegisterTypeLib(ITypeLib *ptlib, const WCHAR *szFullPath, const W
     UINT types, tidx;
     TYPEKIND kind;
     DWORD disposition;
+    DWORD opposite = (sizeof(void*) == 8 ? KEY_WOW64_32KEY : KEY_WOW64_64KEY);
+    BOOL register_opposite = FALSE;
+    HKEY iface_key = NULL, iface_key_opposite = NULL;
 
     if (ptlib == NULL || szFullPath == NULL)
         return E_INVALIDARG;
@@ -732,6 +747,19 @@ HRESULT WINAPI RegisterTypeLib(ITypeLib *ptlib, const WCHAR *szFullPath, const W
 
     /* register OLE Automation-compatible interfaces for this typelib */
     types = ITypeLib_GetTypeInfoCount(ptlib);
+    if (types)
+    {
+        BOOL is_wow64;
+        register_opposite = (opposite == KEY_WOW64_32KEY ||
+                             (IsWow64Process(GetCurrentProcess(), &is_wow64) && is_wow64));
+        if (RegCreateKeyExW(HKEY_CLASSES_ROOT, L"Interface", 0, NULL, 0,
+                            KEY_WRITE, NULL, &iface_key, NULL) != ERROR_SUCCESS)
+            iface_key = NULL;
+        if (register_opposite &&
+            RegCreateKeyExW(HKEY_CLASSES_ROOT, L"Interface", 0, NULL, 0,
+                            KEY_WRITE | opposite, NULL, &iface_key_opposite, NULL) != ERROR_SUCCESS)
+            iface_key_opposite = NULL;
+    }
     for (tidx=0; tidx<types; tidx++) {
 	if (SUCCEEDED(ITypeLib_GetTypeInfoType(ptlib, tidx, &kind))) {
 	    LPOLESTR name = NULL;
@@ -790,16 +818,12 @@ HRESULT WINAPI RegisterTypeLib(ITypeLib *ptlib, const WCHAR *szFullPath, const W
 		    if ((kind == TKIND_INTERFACE && (tattr->wTypeFlags & TYPEFLAG_FOLEAUTOMATION)) ||
                         kind == TKIND_DISPATCH)
 		    {
-                        BOOL is_wow64;
-                        DWORD opposite = (sizeof(void*) == 8 ? KEY_WOW64_32KEY : KEY_WOW64_64KEY);
-
                         /* register interface<->typelib coupling */
-                        TLB_register_interface(attr, name, tattr, 0);
+                        TLB_register_interface(iface_key, attr, name, tattr, 0);
 
                         /* register TLBs into the opposite registry view, too */
-                        if(opposite == KEY_WOW64_32KEY ||
-                                 (IsWow64Process(GetCurrentProcess(), &is_wow64) && is_wow64))
-                            TLB_register_interface(attr, name, tattr, opposite);
+                        if (register_opposite)
+                            TLB_register_interface(iface_key_opposite, attr, name, tattr, opposite);
 		    }
 
 		    ITypeInfo_ReleaseTypeAttr(tinfo, tattr);
@@ -811,6 +835,11 @@ HRESULT WINAPI RegisterTypeLib(ITypeLib *ptlib, const WCHAR *szFullPath, const W
 	    SysFreeString(name);
 	}
     }
+
+    if (iface_key)
+        RegCloseKey(iface_key);
+    if (iface_key_opposite)
+        RegCloseKey(iface_key_opposite);
 
     ITypeLib_ReleaseTLibAttr(ptlib, attr);
 
@@ -1026,8 +1055,16 @@ typedef struct tagTLBGuid {
     GUID guid;
     INT hreftype;
     UINT offset;
+    UINT hash;
     struct list entry;
+    struct tagTLBGuid *hash_next;
 } TLBGuid;
+
+typedef struct tagTLBGuidHash {
+    TLBGuid **buckets;
+    unsigned int bucket_count;
+    unsigned int count;
+} TLBGuidHash;
 
 typedef struct tagTLBCustData
 {
@@ -1059,8 +1096,16 @@ typedef struct tagTLBImpLib
 typedef struct tagTLBString {
     BSTR str;
     UINT offset;
+    UINT hash;
     struct list entry;
+    struct tagTLBString *hash_next;
 } TLBString;
+
+typedef struct tagTLBStringHash {
+    TLBString **buckets;
+    unsigned int bucket_count;
+    unsigned int count;
+} TLBStringHash;
 
 /* internal ITypeLib data */
 typedef struct tagITypeLibImpl
@@ -1084,6 +1129,9 @@ typedef struct tagITypeLibImpl
     struct list string_list;
     struct list name_list;
     struct list guid_list;
+    TLBStringHash string_hash;
+    TLBStringHash name_hash;
+    TLBGuidHash guid_hash;
 
     const TLBString *Name;
     const TLBString *DocString;
@@ -1269,6 +1317,18 @@ static const ICreateTypeInfo2Vtbl CreateTypeInfo2Vtbl;
 static ITypeInfoImpl* ITypeInfoImpl_Constructor(void);
 static void ITypeInfoImpl_Destroy(ITypeInfoImpl *This);
 
+typedef struct tagMSFT_StringLookup
+{
+    UINT offset;
+    TLBString *str;
+} MSFT_StringLookup;
+
+typedef struct tagMSFT_GuidLookup
+{
+    UINT offset;
+    TLBGuid *guid;
+} MSFT_GuidLookup;
+
 typedef struct tagTLBContext
 {
 	unsigned int oStart;  /* start of TLB in file */
@@ -1277,6 +1337,12 @@ typedef struct tagTLBContext
 	void *mapping;        /* memory mapping */
 	MSFT_SegDir * pTblDir;
 	ITypeLibImpl* pLibInfo;
+	MSFT_StringLookup *names;
+	unsigned int name_count;
+	MSFT_StringLookup *strings;
+	unsigned int string_count;
+	MSFT_GuidLookup *guids;
+	unsigned int guid_count;
 } TLBContext;
 
 
@@ -1806,14 +1872,80 @@ static TLBImplType *TLBImplType_Alloc(UINT n)
     return ret;
 }
 
-static TLBGuid *TLB_append_guid(struct list *guid_list,
+static unsigned int hash_guid_full(const GUID *guid)
+{
+    unsigned int words[4];
+    unsigned int h = 2166136261u;
+    int i;
+
+    memcpy(words, guid, sizeof(words));
+    for (i = 0; i < 4; i++)
+    {
+        h ^= words[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static BOOL TLB_guid_hash_rehash(struct list *guid_list, TLBGuidHash *hash, unsigned int new_bucket_count)
+{
+    TLBGuid **new_buckets;
+    TLBGuid *guid;
+    unsigned int mask = new_bucket_count - 1;
+    unsigned int count = 0;
+
+    new_buckets = calloc(new_bucket_count, sizeof(*new_buckets));
+    if (!new_buckets)
+        return FALSE;
+
+    LIST_FOR_EACH_ENTRY_REV(guid, guid_list, TLBGuid, entry)
+    {
+        unsigned int idx;
+        if (!hash->buckets)
+            guid->hash = hash_guid_full(&guid->guid);
+        idx = guid->hash & mask;
+        guid->hash_next = new_buckets[idx];
+        new_buckets[idx] = guid;
+        count++;
+    }
+
+    free(hash->buckets);
+    hash->buckets = new_buckets;
+    hash->bucket_count = new_bucket_count;
+    hash->count = count;
+    return TRUE;
+}
+
+static TLBGuid *TLB_append_guid(struct list *guid_list, TLBGuidHash *hash,
         const GUID *new_guid, HREFTYPE hreftype)
 {
     TLBGuid *guid;
+    unsigned int h;
 
-    LIST_FOR_EACH_ENTRY(guid, guid_list, TLBGuid, entry) {
-        if (IsEqualGUID(&guid->guid, new_guid))
-            return guid;
+    if (!hash->buckets)
+    {
+        unsigned int existing = list_count(guid_list);
+        unsigned int init_buckets = 64;
+        while (init_buckets < (1u << 28) && init_buckets - init_buckets / 4 <= existing)
+            init_buckets *= 2;
+        TLB_guid_hash_rehash(guid_list, hash, init_buckets);
+    }
+
+    h = hash_guid_full(new_guid);
+    if (hash->buckets)
+    {
+        for (guid = hash->buckets[h & (hash->bucket_count - 1)]; guid; guid = guid->hash_next)
+        {
+            if (guid->hash == h && IsEqualGUID(&guid->guid, new_guid))
+                return guid;
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(guid, guid_list, TLBGuid, entry) {
+            if (IsEqualGUID(&guid->guid, new_guid))
+                return guid;
+        }
     }
 
     guid = malloc(sizeof(TLBGuid));
@@ -1822,8 +1954,24 @@ static TLBGuid *TLB_append_guid(struct list *guid_list,
 
     memcpy(&guid->guid, new_guid, sizeof(GUID));
     guid->hreftype = hreftype;
+    guid->hash = h;
+    guid->hash_next = NULL;
 
     list_add_tail(guid_list, &guid->entry);
+
+    if (hash->buckets)
+    {
+        unsigned int idx;
+        if (hash->count >= hash->bucket_count - hash->bucket_count / 4 &&
+            hash->bucket_count < (1u << 28) &&
+            TLB_guid_hash_rehash(guid_list, hash, hash->bucket_count * 2))
+            return guid;
+
+        idx = h & (hash->bucket_count - 1);
+        guid->hash_next = hash->buckets[idx];
+        hash->buckets[idx] = guid;
+        hash->count++;
+    }
 
     return guid;
 }
@@ -1874,16 +2022,82 @@ static void TLB_relink_custdata(struct list *custdata_list)
     }
 }
 
-static TLBString *TLB_append_str(struct list *string_list, BSTR new_str)
+static unsigned int hash_wstr(const WCHAR *s)
+{
+    unsigned int h = 2166136261u;
+
+    if (!s)
+        return 0;
+
+    while (*s)
+    {
+        h ^= (unsigned int)*s++;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static BOOL TLB_str_hash_rehash(struct list *string_list, TLBStringHash *hash, unsigned int new_bucket_count)
+{
+    TLBString **new_buckets;
+    TLBString *str;
+    unsigned int mask = new_bucket_count - 1;
+    unsigned int count = 0;
+
+    new_buckets = calloc(new_bucket_count, sizeof(*new_buckets));
+    if (!new_buckets)
+        return FALSE;
+
+    LIST_FOR_EACH_ENTRY_REV(str, string_list, TLBString, entry)
+    {
+        unsigned int idx;
+        if (!hash->buckets)
+            str->hash = hash_wstr(str->str);
+        idx = str->hash & mask;
+        str->hash_next = new_buckets[idx];
+        new_buckets[idx] = str;
+        count++;
+    }
+
+    free(hash->buckets);
+    hash->buckets = new_buckets;
+    hash->bucket_count = new_bucket_count;
+    hash->count = count;
+    return TRUE;
+}
+
+static TLBString *TLB_append_str(struct list *string_list, TLBStringHash *hash, BSTR new_str)
 {
     TLBString *str;
+    unsigned int h;
 
     if(!new_str)
         return NULL;
 
-    LIST_FOR_EACH_ENTRY(str, string_list, TLBString, entry) {
-        if (wcscmp(str->str, new_str) == 0)
-            return str;
+    if (!hash->buckets)
+    {
+        unsigned int existing = list_count(string_list);
+        unsigned int init_buckets = 64;
+        while (init_buckets < (1u << 28) && init_buckets - init_buckets / 4 <= existing)
+            init_buckets *= 2;
+        TLB_str_hash_rehash(string_list, hash, init_buckets);
+    }
+
+    h = hash_wstr(new_str);
+    if (hash->buckets)
+    {
+        for (str = hash->buckets[h & (hash->bucket_count - 1)]; str; str = str->hash_next)
+        {
+            if (str->hash == h && wcscmp(str->str, new_str) == 0)
+                return str;
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(str, string_list, TLBString, entry) {
+            if (wcscmp(str->str, new_str) == 0)
+                return str;
+        }
     }
 
     str = malloc(sizeof(TLBString));
@@ -1895,8 +2109,24 @@ static TLBString *TLB_append_str(struct list *string_list, BSTR new_str)
         free(str);
         return NULL;
     }
+    str->hash = h;
+    str->hash_next = NULL;
 
     list_add_tail(string_list, &str->entry);
+
+    if (hash->buckets)
+    {
+        unsigned int idx;
+        if (hash->count >= hash->bucket_count - hash->bucket_count / 4 &&
+            hash->bucket_count < (1u << 28) &&
+            TLB_str_hash_rehash(string_list, hash, hash->bucket_count * 2))
+            return str;
+
+        idx = h & (hash->bucket_count - 1);
+        str->hash_next = hash->buckets[idx];
+        hash->buckets[idx] = str;
+        hash->count++;
+    }
 
     return str;
 }
@@ -2073,21 +2303,38 @@ static HRESULT MSFT_ReadAllGuids(TLBContext *pcx)
     TLBGuid *guid;
     MSFT_GuidEntry entry;
     int offs = 0;
+    unsigned int capacity = 0;
 
     MSFT_Seek(pcx, pcx->pTblDir->pGuidTab.offset);
     while (1) {
         if (offs >= pcx->pTblDir->pGuidTab.length)
             return S_OK;
 
+        if (pcx->guid_count == capacity) {
+            unsigned int new_cap = capacity ? capacity * 2 : 64;
+            MSFT_GuidLookup *new_arr = realloc(pcx->guids, new_cap * sizeof(*new_arr));
+            if (!new_arr)
+                return E_OUTOFMEMORY;
+            pcx->guids = new_arr;
+            capacity = new_cap;
+        }
+
         MSFT_ReadLEWords(&entry, sizeof(MSFT_GuidEntry), pcx, DO_NOT_SEEK);
 
         guid = malloc(sizeof(TLBGuid));
+        if (!guid)
+            return E_OUTOFMEMORY;
 
         guid->offset = offs;
         guid->guid = entry.guid;
         guid->hreftype = entry.hreftype;
+        guid->hash = 0;
+        guid->hash_next = NULL;
 
         list_add_tail(&pcx->pLibInfo->guid_list, &guid->entry);
+        pcx->guids[pcx->guid_count].offset = offs;
+        pcx->guids[pcx->guid_count].guid = guid;
+        pcx->guid_count++;
 
         offs += sizeof(MSFT_GuidEntry);
     }
@@ -2095,10 +2342,20 @@ static HRESULT MSFT_ReadAllGuids(TLBContext *pcx)
 
 static TLBGuid *MSFT_ReadGuid( int offset, TLBContext *pcx)
 {
-    TLBGuid *ret;
+    unsigned int lo = 0, hi = pcx->guid_count;
+    UINT target = (UINT)offset;
 
-    LIST_FOR_EACH_ENTRY(ret, &pcx->pLibInfo->guid_list, TLBGuid, entry){
-        if(ret->offset == offset){
+    if (offset < 0)
+        return NULL;
+
+    while (lo < hi) {
+        unsigned int mid = lo + (hi - lo) / 2;
+        if (pcx->guids[mid].offset < target)
+            lo = mid + 1;
+        else if (pcx->guids[mid].offset > target)
+            hi = mid;
+        else {
+            TLBGuid *ret = pcx->guids[mid].guid;
             TRACE_(typelib)("%s\n", debugstr_guid(&ret->guid));
             return ret;
         }
@@ -2129,6 +2386,7 @@ static HRESULT MSFT_ReadAllNames(TLBContext *pcx)
     MSFT_NameIntro intro;
     INT16 len_piece;
     int offs = 0, lengthInChars;
+    unsigned int capacity = 0;
 
     MSFT_Seek(pcx, pcx->pTblDir->pNametab.offset);
     while (1) {
@@ -2136,6 +2394,15 @@ static HRESULT MSFT_ReadAllNames(TLBContext *pcx)
 
         if (offs >= pcx->pTblDir->pNametab.length)
             return S_OK;
+
+        if (pcx->name_count == capacity) {
+            unsigned int new_cap = capacity ? capacity * 2 : 64;
+            MSFT_StringLookup *new_arr = realloc(pcx->names, new_cap * sizeof(*new_arr));
+            if (!new_arr)
+                return E_OUTOFMEMORY;
+            pcx->names = new_arr;
+            capacity = new_cap;
+        }
 
         MSFT_ReadLEWords(&intro, sizeof(MSFT_NameIntro), pcx, DO_NOT_SEEK);
         intro.namelen &= 0xFF;
@@ -2157,45 +2424,67 @@ static HRESULT MSFT_ReadAllNames(TLBContext *pcx)
         }
 
         tlbstr = malloc(sizeof(TLBString));
+        if (!tlbstr) {
+            free(string);
+            return E_OUTOFMEMORY;
+        }
 
         tlbstr->offset = offs;
         tlbstr->str = SysAllocStringByteLen(NULL, lengthInChars * sizeof(WCHAR));
+        tlbstr->hash = 0;
+        tlbstr->hash_next = NULL;
         MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, string, -1, tlbstr->str, lengthInChars);
 
         free(string);
 
         list_add_tail(&pcx->pLibInfo->name_list, &tlbstr->entry);
+        pcx->names[pcx->name_count].offset = offs;
+        pcx->names[pcx->name_count].str = tlbstr;
+        pcx->name_count++;
 
         offs += len_piece;
     }
 }
 
-static TLBString *MSFT_ReadName( TLBContext *pcx, int offset)
+static TLBString *MSFT_FindString(const MSFT_StringLookup *entries, unsigned int count, int offset)
 {
-    TLBString *tlbstr;
+    unsigned int lo = 0, hi = count;
+    UINT target = (UINT)offset;
 
-    LIST_FOR_EACH_ENTRY(tlbstr, &pcx->pLibInfo->name_list, TLBString, entry) {
-        if (tlbstr->offset == offset) {
-            TRACE_(typelib)("%s\n", debugstr_w(tlbstr->str));
-            return tlbstr;
-        }
+    if (offset < 0)
+        return NULL;
+
+    while (lo < hi) {
+        unsigned int mid = lo + (hi - lo) / 2;
+        if (entries[mid].offset < target)
+            lo = mid + 1;
+        else if (entries[mid].offset > target)
+            hi = mid;
+        else
+            return entries[mid].str;
     }
 
     return NULL;
 }
 
+static TLBString *MSFT_ReadName( TLBContext *pcx, int offset)
+{
+    TLBString *tlbstr = MSFT_FindString(pcx->names, pcx->name_count, offset);
+
+    if (tlbstr)
+        TRACE_(typelib)("%s\n", debugstr_w(tlbstr->str));
+
+    return tlbstr;
+}
+
 static TLBString *MSFT_ReadString( TLBContext *pcx, int offset)
 {
-    TLBString *tlbstr;
+    TLBString *tlbstr = MSFT_FindString(pcx->strings, pcx->string_count, offset);
 
-    LIST_FOR_EACH_ENTRY(tlbstr, &pcx->pLibInfo->string_list, TLBString, entry) {
-        if (tlbstr->offset == offset) {
-            TRACE_(typelib)("%s\n", debugstr_w(tlbstr->str));
-            return tlbstr;
-        }
-    }
+    if (tlbstr)
+        TRACE_(typelib)("%s\n", debugstr_w(tlbstr->str));
 
-    return NULL;
+    return tlbstr;
 }
 
 /*
@@ -2761,6 +3050,7 @@ static HRESULT MSFT_ReadAllStrings(TLBContext *pcx)
     char *string;
     INT16 len_str, len_piece;
     int offs = 0, lengthInChars;
+    unsigned int capacity = 0;
 
     MSFT_Seek(pcx, pcx->pTblDir->pStringtab.offset);
     while (1) {
@@ -2768,6 +3058,15 @@ static HRESULT MSFT_ReadAllStrings(TLBContext *pcx)
 
         if (offs >= pcx->pTblDir->pStringtab.length)
             return S_OK;
+
+        if (pcx->string_count == capacity) {
+            unsigned int new_cap = capacity ? capacity * 2 : 64;
+            MSFT_StringLookup *new_arr = realloc(pcx->strings, new_cap * sizeof(*new_arr));
+            if (!new_arr)
+                return E_OUTOFMEMORY;
+            pcx->strings = new_arr;
+            capacity = new_cap;
+        }
 
         MSFT_ReadLEWords(&len_str, sizeof(INT16), pcx, DO_NOT_SEEK);
         len_piece = len_str + sizeof(INT16);
@@ -2788,14 +3087,23 @@ static HRESULT MSFT_ReadAllStrings(TLBContext *pcx)
         }
 
         tlbstr = malloc(sizeof(TLBString));
+        if (!tlbstr) {
+            free(string);
+            return E_OUTOFMEMORY;
+        }
 
         tlbstr->offset = offs;
         tlbstr->str = SysAllocStringByteLen(NULL, lengthInChars * sizeof(WCHAR));
+        tlbstr->hash = 0;
+        tlbstr->hash_next = NULL;
         MultiByteToWideChar(CP_ACP, MB_PRECOMPOSED, string, -1, tlbstr->str, lengthInChars);
 
         free(string);
 
         list_add_tail(&pcx->pLibInfo->string_list, &tlbstr->entry);
+        pcx->strings[pcx->string_count].offset = offs;
+        pcx->strings[pcx->string_count].str = tlbstr;
+        pcx->string_count++;
 
         offs += len_piece;
     }
@@ -3444,8 +3752,7 @@ static ITypeLib2* ITypeLib2_Constructor_MSFT(LPVOID pLib, DWORD dwTLBLength)
     if (!pTypeLibImpl) return NULL;
 
     /* get pointer to beginning of typelib data */
-    cx.pos = 0;
-    cx.oStart=0;
+    memset(&cx, 0, sizeof(cx));
     cx.mapping = pLib;
     cx.pLibInfo = pTypeLibImpl;
     cx.length = dwTLBLength;
@@ -3640,6 +3947,10 @@ static ITypeLib2* ITypeLib2_Constructor_MSFT(LPVOID pLib, DWORD dwTLBLength)
             TLB_fix_typeinfo_ptr_size(pTypeLibImpl->typeinfos[i]);
     }
 
+    free(cx.names);
+    free(cx.strings);
+    free(cx.guids);
+
     TRACE("(%p)\n", pTypeLibImpl);
     return &pTypeLibImpl->ITypeLib2_iface;
 }
@@ -3743,7 +4054,7 @@ static const TLBString *decode_string(const BYTE *table, const char *stream, DWO
         MultiByteToWideChar(CP_ACP, 0, p, -1, buf + len, buf_size - len);
     }
 
-    tlbstr = TLB_append_str(&lib->string_list, buf);
+    tlbstr = TLB_append_str(&lib->string_list, &lib->string_hash, buf);
     SysFreeString(buf);
 
     return tlbstr;
@@ -3763,7 +4074,7 @@ static WORD SLTG_ReadString(const char *ptr, const TLBString **pStr, ITypeLibImp
     tmp_str = SysAllocStringLen(NULL, len);
     if (tmp_str) {
         MultiByteToWideChar(CP_ACP, 0, ptr + 2, bytelen, tmp_str, len);
-        *pStr = TLB_append_str(&lib->string_list, tmp_str);
+        *pStr = TLB_append_str(&lib->string_list, &lib->string_hash, tmp_str);
         SysFreeString(tmp_str);
     }
     return bytelen + 2;
@@ -3793,7 +4104,7 @@ static TLBString *SLTG_ReadName(const char *pNameTable, int offset, ITypeLibImpl
     }
 
     tmp_str = TLB_MultiByteToBSTR(pNameTable + offset);
-    tlbstr = TLB_append_str(&lib->name_list, tmp_str);
+    tlbstr = TLB_append_str(&lib->name_list, &lib->name_hash, tmp_str);
     SysFreeString(tmp_str);
 
     return tlbstr;
@@ -3844,7 +4155,7 @@ static DWORD SLTG_ReadLibBlk(LPVOID pLibBlk, ITypeLibImpl *pTypeLibImpl)
     pTypeLibImpl->ver_minor = *(WORD*)ptr;
     ptr += 2;
 
-    pTypeLibImpl->guid = TLB_append_guid(&pTypeLibImpl->guid_list, (GUID*)ptr, -2);
+    pTypeLibImpl->guid = TLB_append_guid(&pTypeLibImpl->guid_list, &pTypeLibImpl->guid_hash, (GUID*)ptr, -2);
     ptr += sizeof(GUID);
 
     return ptr - (char*)pLibBlk;
@@ -4010,7 +4321,7 @@ static sltg_ref_lookup_t *SLTG_DoRefs(SLTG_RefInfo *pRef, ITypeLibImpl *pTL,
 		import = calloc(1, sizeof(*import));
 		import->offset = lib_offs;
 		TLB_GUIDFromString( pNameTable + lib_offs + 4, &tmpguid);
-                import->guid = TLB_append_guid(&pTL->guid_list, &tmpguid, 2);
+                import->guid = TLB_append_guid(&pTL->guid_list, &pTL->guid_hash, &tmpguid, 2);
 		if(sscanf(pNameTable + lib_offs + 40, "}#%hd.%hd#%lx#%s",
 			  &import->wVersionMajor,
 			  &import->wVersionMinor,
@@ -4676,7 +4987,7 @@ static ITypeLib2* ITypeLib2_Constructor_SLTG(LPVOID pLib, DWORD dwTLBLength)
       (*ppTypeInfoImpl)->Name = SLTG_ReadName(pNameTable, pOtherTypeInfoBlks[i].name_offs, pTypeLibImpl);
       (*ppTypeInfoImpl)->dwHelpContext = pOtherTypeInfoBlks[i].helpcontext;
       (*ppTypeInfoImpl)->DocString = decode_string(hlp_strings, pOtherTypeInfoBlks[i].extra, pOtherTypeInfoBlks[i].hlpstr_len, pTypeLibImpl);
-      (*ppTypeInfoImpl)->guid = TLB_append_guid(&pTypeLibImpl->guid_list, &pOtherTypeInfoBlks[i].uuid, 2);
+      (*ppTypeInfoImpl)->guid = TLB_append_guid(&pTypeLibImpl->guid_list, &pTypeLibImpl->guid_hash, &pOtherTypeInfoBlks[i].uuid, 2);
       (*ppTypeInfoImpl)->typeattr.typekind = pTIHeader->typekind;
       (*ppTypeInfoImpl)->typeattr.wMajorVerNum = pTIHeader->major_version;
       (*ppTypeInfoImpl)->typeattr.wMinorVerNum = pTIHeader->minor_version;
@@ -4865,6 +5176,10 @@ static ULONG WINAPI ITypeLib2_fnRelease( ITypeLib2 *iface)
           list_remove(&tlbguid->entry);
           free(tlbguid);
       }
+
+      free(This->string_hash.buckets);
+      free(This->name_hash.buckets);
+      free(This->guid_hash.buckets);
 
       TLB_FreeCustData(&This->custdata_list);
 
@@ -8707,7 +9022,7 @@ HRESULT WINAPI CreateDispTypeInfo(
     pFuncDesc = pTIIface->funcdescs;
     for(func = 0; func < pidata->cMembers; func++) {
         METHODDATA *md = pidata->pmethdata + func;
-        pFuncDesc->Name = TLB_append_str(&pTypeLibImpl->name_list, md->szName);
+        pFuncDesc->Name = TLB_append_str(&pTypeLibImpl->name_list, &pTypeLibImpl->name_hash, md->szName);
         pFuncDesc->funcdesc.memid = md->dispid;
         pFuncDesc->funcdesc.lprgscode = NULL;
         pFuncDesc->funcdesc.funckind = FUNC_VIRTUAL;
@@ -8725,7 +9040,7 @@ HRESULT WINAPI CreateDispTypeInfo(
         pFuncDesc->pParamDesc = TLBParDesc_Constructor(md->cArgs);
         for(param = 0; param < md->cArgs; param++) {
             pFuncDesc->funcdesc.lprgelemdescParam[param].tdesc.vt = md->ppdata[param].vt;
-            pFuncDesc->pParamDesc[param].Name = TLB_append_str(&pTypeLibImpl->name_list, md->ppdata[param].szName);
+            pFuncDesc->pParamDesc[param].Name = TLB_append_str(&pTypeLibImpl->name_list, &pTypeLibImpl->name_hash, md->ppdata[param].szName);
         }
         pFuncDesc->helpcontext = 0;
         pFuncDesc->HelpStringContext = 0;
@@ -8988,7 +9303,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnCreateTypeInfo(ICreateTypeLib2 *iface,
     info = This->typeinfos[This->TypeInfoCount] = ITypeInfoImpl_Constructor();
 
     info->pTypeLib = This;
-    info->Name = TLB_append_str(&This->name_list, name);
+    info->Name = TLB_append_str(&This->name_list, &This->name_hash, name);
     info->index = This->TypeInfoCount;
     info->typeattr.typekind = kind;
     info->typeattr.cbAlignment = 4;
@@ -9040,7 +9355,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnSetName(ICreateTypeLib2 *iface,
     if (!name)
         return E_INVALIDARG;
 
-    This->Name = TLB_append_str(&This->name_list, name);
+    This->Name = TLB_append_str(&This->name_list, &This->name_hash, name);
 
     return S_OK;
 }
@@ -9065,7 +9380,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnSetGuid(ICreateTypeLib2 *iface,
 
     TRACE("%p %s\n", This, debugstr_guid(guid));
 
-    This->guid = TLB_append_guid(&This->guid_list, guid, -2);
+    This->guid = TLB_append_guid(&This->guid_list, &This->guid_hash, guid, -2);
 
     return S_OK;
 }
@@ -9080,7 +9395,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnSetDocString(ICreateTypeLib2 *iface,
     if (!doc)
         return E_INVALIDARG;
 
-    This->DocString = TLB_append_str(&This->string_list, doc);
+    This->DocString = TLB_append_str(&This->string_list, &This->string_hash, doc);
 
     return S_OK;
 }
@@ -9095,7 +9410,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnSetHelpFileName(ICreateTypeLib2 *iface,
     if (!helpFileName)
         return E_INVALIDARG;
 
-    This->HelpFile = TLB_append_str(&This->string_list, helpFileName);
+    This->HelpFile = TLB_append_str(&This->string_list, &This->string_hash, helpFileName);
 
     return S_OK;
 }
@@ -10387,7 +10702,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnSetCustData(ICreateTypeLib2 *iface,
     if (!guid || !varVal)
         return E_INVALIDARG;
 
-    tlbguid = TLB_append_guid(&This->guid_list, guid, -1);
+    tlbguid = TLB_append_guid(&This->guid_list, &This->guid_hash, guid, -1);
 
     return TLB_set_custdata(&This->custdata_list, tlbguid, varVal);
 }
@@ -10408,7 +10723,7 @@ static HRESULT WINAPI ICreateTypeLib2_fnSetHelpStringDll(ICreateTypeLib2 *iface,
     if (!filename)
         return E_INVALIDARG;
 
-    This->HelpStringDll = TLB_append_str(&This->string_list, filename);
+    This->HelpStringDll = TLB_append_str(&This->string_list, &This->string_hash, filename);
 
     return S_OK;
 }
@@ -10462,7 +10777,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetGuid(ICreateTypeInfo2 *iface,
 
     TRACE("%p %s\n", This, debugstr_guid(guid));
 
-    This->guid = TLB_append_guid(&This->pTypeLib->guid_list, guid, This->hreftype);
+    This->guid = TLB_append_guid(&This->pTypeLib->guid_list, &This->pTypeLib->guid_hash, guid, This->hreftype);
 
     return S_OK;
 }
@@ -10519,7 +10834,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetDocString(ICreateTypeInfo2 *iface,
     if (!doc)
         return E_INVALIDARG;
 
-    This->DocString = TLB_append_str(&This->pTypeLib->string_list, doc);
+    This->DocString = TLB_append_str(&This->pTypeLib->string_list, &This->pTypeLib->string_hash, doc);
 
     return S_OK;
 }
@@ -10609,7 +10924,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnAddRefTypeInfo(ICreateTypeInfo2 *iface,
             }
         }
 
-        implib->guid = TLB_append_guid(&This->pTypeLib->guid_list, &libattr->guid, 2);
+        implib->guid = TLB_append_guid(&This->pTypeLib->guid_list, &This->pTypeLib->guid_hash, &libattr->guid, 2);
         implib->lcid = libattr->lcid;
         implib->wVersionMajor = libattr->wMajorVerNum;
         implib->wVersionMinor = libattr->wMinorVerNum;
@@ -10642,7 +10957,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnAddRefTypeInfo(ICreateTypeInfo2 *iface,
 
         ref_type->index = TLB_REF_USE_GUID;
 
-        ref_type->guid = TLB_append_guid(&This->pTypeLib->guid_list, &typeattr->guid, ref_type->reference+1);
+        ref_type->guid = TLB_append_guid(&This->pTypeLib->guid_list, &This->pTypeLib->guid_hash, &typeattr->guid, ref_type->reference+1);
 
         list_add_tail(&This->pTypeLib->ref_list, &ref_type->entry);
     }
@@ -10885,7 +11200,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetSchema(ICreateTypeInfo2 *iface,
     if (!schema)
         return E_INVALIDARG;
 
-    This->Schema = TLB_append_str(&This->pTypeLib->string_list, schema);
+    This->Schema = TLB_append_str(&This->pTypeLib->string_list, &This->pTypeLib->string_hash, schema);
 
     This->typeattr.lpstrSchema = This->Schema->str;
 
@@ -10969,11 +11284,11 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetFuncAndParamNames(ICreateTypeInfo2 *
         }
     }
 
-    func_desc->Name = TLB_append_str(&This->pTypeLib->name_list, *names);
+    func_desc->Name = TLB_append_str(&This->pTypeLib->name_list, &This->pTypeLib->name_hash, *names);
 
     for (i = 1; i < numNames; ++i) {
         TLBParDesc *par_desc = func_desc->pParamDesc + i - 1;
-        par_desc->Name = TLB_append_str(&This->pTypeLib->name_list, *(names + i));
+        par_desc->Name = TLB_append_str(&This->pTypeLib->name_list, &This->pTypeLib->name_hash, *(names + i));
     }
 
     return S_OK;
@@ -10992,7 +11307,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetVarName(ICreateTypeInfo2 *iface,
     if(index >= This->typeattr.cVars)
         return TYPE_E_ELEMENTNOTFOUND;
 
-    This->vardescs[index].Name = TLB_append_str(&This->pTypeLib->name_list, name);
+    This->vardescs[index].Name = TLB_append_str(&This->pTypeLib->name_list, &This->pTypeLib->name_hash, name);
     return S_OK;
 }
 
@@ -11043,7 +11358,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetFuncDocString(ICreateTypeInfo2 *ifac
     if(index >= This->typeattr.cFuncs)
         return TYPE_E_ELEMENTNOTFOUND;
 
-    func_desc->HelpString = TLB_append_str(&This->pTypeLib->string_list, docString);
+    func_desc->HelpString = TLB_append_str(&This->pTypeLib->string_list, &This->pTypeLib->string_hash, docString);
 
     return S_OK;
 }
@@ -11062,7 +11377,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetVarDocString(ICreateTypeInfo2 *iface
     if(index >= This->typeattr.cVars)
         return TYPE_E_ELEMENTNOTFOUND;
 
-    var_desc->HelpString = TLB_append_str(&This->pTypeLib->string_list, docString);
+    var_desc->HelpString = TLB_append_str(&This->pTypeLib->string_list, &This->pTypeLib->string_hash, docString);
 
     return S_OK;
 }
@@ -11341,7 +11656,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetCustData(ICreateTypeInfo2 *iface,
     if (!guid || !varVal)
         return E_INVALIDARG;
 
-    tlbguid = TLB_append_guid(&This->pTypeLib->guid_list, guid, -1);
+    tlbguid = TLB_append_guid(&This->pTypeLib->guid_list, &This->pTypeLib->guid_hash, guid, -1);
 
     return TLB_set_custdata(This->pcustdata_list, tlbguid, varVal);
 }
@@ -11420,7 +11735,7 @@ static HRESULT WINAPI ICreateTypeInfo2_fnSetName(ICreateTypeInfo2 *iface,
     if (!name)
         return E_INVALIDARG;
 
-    This->Name = TLB_append_str(&This->pTypeLib->name_list, name);
+    This->Name = TLB_append_str(&This->pTypeLib->name_list, &This->pTypeLib->name_hash, name);
 
     return S_OK;
 }

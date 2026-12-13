@@ -401,12 +401,386 @@ static BOOL extract_cabinet_file( const WCHAR *cabinet, const WCHAR *root,
 
     /* make sure the cabinet file has a .cab extension */
     if (len <= 4 || wcsicmp( cabinet + len - 4, L".cab" )) return FALSE;
+    if (lstrlenW( root ) + 1 + len >= MAX_PATH) return FALSE;
 
     lstrcpyW(path, root);
     lstrcatW(path, L"\\" );
     lstrcatW(path, cabinet);
 
     return SetupIterateCabinetW( path, 0, extract_cab_cb, &ctx );
+}
+
+#define CAB_RESULT_ERROR    (-1)
+#define CAB_RESULT_FALLBACK   0
+#define CAB_RESULT_OK         1
+
+struct cab_batch_entry
+{
+    const WCHAR *src_file;
+    WCHAR staged_path[MAX_PATH];
+    unsigned int remaining_uses;
+    BOOL extracted;
+    struct cab_batch_entry *hash_next;
+};
+
+struct cab_batch
+{
+    struct cab_batch *next;
+    WCHAR cab_path[MAX_PATH];
+    WCHAR temp_dir[MAX_PATH];
+    struct cab_batch_entry *entries;
+    unsigned int entry_count;
+    struct cab_batch_entry **buckets;
+    unsigned int bucket_count;
+};
+
+struct cab_cache
+{
+    struct cab_batch *head;
+};
+
+struct batch_extract_ctx
+{
+    struct cab_batch *batch;
+    struct cab_batch_entry *current;
+    unsigned int extracted_count;
+};
+
+static unsigned int hash_cab_filename( const WCHAR *str )
+{
+    unsigned int hash = 5381;
+
+    while (*str)
+    {
+        WCHAR c = *str++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        else if (c >= 0x80) c = towlower( c );
+        hash = ((hash << 5) + hash) ^ c;
+    }
+    return hash;
+}
+
+static struct cab_batch_entry *cab_batch_find( const struct cab_batch *batch, const WCHAR *filename )
+{
+    unsigned int idx = hash_cab_filename( filename ) & (batch->bucket_count - 1);
+    struct cab_batch_entry *entry;
+
+    for (entry = batch->buckets[idx]; entry; entry = entry->hash_next)
+    {
+        if (!lstrcmpiW( filename, entry->src_file ))
+            return entry;
+    }
+    return NULL;
+}
+
+static struct cab_batch_entry *cab_cache_find_entry( const struct cab_cache *cache,
+                                                     const WCHAR *cab_path, const WCHAR *src_file )
+{
+    const struct cab_batch *batch;
+    struct cab_batch_entry *entry;
+
+    for (batch = cache->head; batch; batch = batch->next)
+    {
+        if (!wcsicmp( batch->cab_path, cab_path ) && (entry = cab_batch_find( batch, src_file )))
+            return entry;
+    }
+    return NULL;
+}
+
+static UINT WINAPI batch_extract_cab_cb( void *arg, UINT message, UINT_PTR param1, UINT_PTR param2 )
+{
+    struct batch_extract_ctx *ctx = arg;
+
+    switch (message)
+    {
+    case SPFILENOTIFY_FILEINCABINET:
+    {
+        FILE_IN_CABINET_INFO_W *info = (FILE_IN_CABINET_INFO_W *)param1;
+        struct cab_batch_entry *entry;
+        const WCHAR *filename;
+
+        if ((filename = wcsrchr( info->NameInCabinet, '\\' )))
+            filename++;
+        else
+            filename = info->NameInCabinet;
+
+        if (!(entry = cab_batch_find( ctx->batch, filename )))
+            return FILEOP_SKIP;
+
+        ctx->current = entry;
+        lstrcpyW( info->FullTargetName, entry->staged_path );
+        return FILEOP_DOIT;
+    }
+    case SPFILENOTIFY_FILEEXTRACTED:
+    {
+        const FILEPATHS_W *paths = (const FILEPATHS_W *)param1;
+        if (ctx->current && !paths->Win32Error)
+        {
+            if (!ctx->current->extracted)
+            {
+                ctx->current->extracted = TRUE;
+                ctx->extracted_count++;
+            }
+        }
+        ctx->current = NULL;
+        return paths->Win32Error;
+    }
+    case SPFILENOTIFY_NEEDNEWCABINET:
+    {
+        const CABINET_INFO_W *info = (const CABINET_INFO_W *)param1;
+        lstrcpyW( (WCHAR *)param2, info->CabinetPath );
+        return ERROR_SUCCESS;
+    }
+    case SPFILENOTIFY_CABINETINFO:
+        return 0;
+    default:
+        FIXME("Unexpected message %#x.\n", message);
+        return 0;
+    }
+}
+
+static BOOL create_cab_temp_dir( WCHAR *dir )
+{
+    WCHAR temp[MAX_PATH], candidate[MAX_PATH], roundtrip[MAX_PATH];
+    char acp_buf[MAX_PATH];
+    DWORD len, pid, tick;
+    unsigned int attempt;
+    BOOL used_default;
+    int acp_len, wide_len;
+
+    dir[0] = 0;
+
+    len = GetTempPathW( MAX_PATH, temp );
+    if (!len || len + 40 >= MAX_PATH)
+        return FALSE;
+
+    if (temp[len - 1] != '\\')
+    {
+        temp[len++] = '\\';
+        temp[len] = 0;
+    }
+
+    pid = GetCurrentProcessId();
+    tick = GetTickCount();
+    for (attempt = 0; attempt < 100; attempt++)
+    {
+        wsprintfW( candidate, L"%ssc%lx_%lx_%u", temp, pid, tick, attempt );
+        used_default = FALSE;
+        acp_len = WideCharToMultiByte( CP_ACP, WC_NO_BEST_FIT_CHARS, candidate, -1,
+                                       acp_buf, sizeof(acp_buf), NULL, &used_default );
+        if (!acp_len || used_default || acp_len + 16 >= MAX_PATH)
+            return FALSE;
+        wide_len = MultiByteToWideChar( CP_ACP, 0, acp_buf, acp_len,
+                                        roundtrip, ARRAY_SIZE(roundtrip) );
+        if (!wide_len || wcscmp( candidate, roundtrip ))
+            return FALSE;
+        if (CreateDirectoryW( candidate, NULL ))
+        {
+            lstrcpyW( dir, candidate );
+            return TRUE;
+        }
+        if (GetLastError() != ERROR_ALREADY_EXISTS)
+            return FALSE;
+    }
+    return FALSE;
+}
+
+static void free_cab_batch( struct cab_batch *batch )
+{
+    unsigned int i;
+
+    if (!batch) return;
+    for (i = 0; i < batch->entry_count; i++)
+    {
+        if (batch->entries[i].staged_path[0])
+            DeleteFileW( batch->entries[i].staged_path );
+    }
+    if (batch->temp_dir[0])
+        RemoveDirectoryW( batch->temp_dir );
+    free( batch->buckets );
+    free( batch->entries );
+    free( batch );
+}
+
+static void free_cab_cache( struct cab_cache *cache )
+{
+    DWORD err;
+    struct cab_batch *batch, *next;
+
+    if (!cache->head) return;
+    err = GetLastError();
+    for (batch = cache->head; batch; batch = next)
+    {
+        next = batch->next;
+        free_cab_batch( batch );
+    }
+    cache->head = NULL;
+    SetLastError( err );
+}
+
+static BOOL op_matches_cab( const struct file_op *cur, const struct file_op *cand )
+{
+    if (!cand->src_file || !cand->src_file[0] || cand->src_file[0] == '@')
+        return FALSE;
+    if (!cand->media || !cand->media->tag)
+        return FALSE;
+    if (cand->media == cur->media)
+        return TRUE;
+    return !wcsicmp( cand->media->tag, cur->media->tag ) &&
+           !wcsicmp( cand->media->root, cur->media->root );
+}
+
+static BOOL place_staged_file( struct cab_batch_entry *entry, const WCHAR *dest )
+{
+    BOOL rc;
+
+    if (entry->remaining_uses > 1)
+    {
+        rc = CopyFileW( entry->staged_path, dest, FALSE );
+        if (rc)
+            entry->remaining_uses--;
+        return rc;
+    }
+
+    rc = MoveFileExW( entry->staged_path, dest, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED );
+    if (!rc)
+    {
+        rc = CopyFileW( entry->staged_path, dest, FALSE );
+        if (rc)
+            DeleteFileW( entry->staged_path );
+    }
+    if (rc)
+        entry->remaining_uses = 0;
+    return rc;
+}
+
+static int extract_cabinet_file_batched( struct cab_cache *cache, const struct file_op *op, const WCHAR *dest )
+{
+    const WCHAR *cabinet, *root;
+    WCHAR cab_path[MAX_PATH];
+    struct cab_batch_entry *entry;
+    struct cab_batch *batch;
+    const struct file_op *iter;
+    struct batch_extract_ctx ctx;
+    unsigned int matching_ops = 0, bucket_count;
+    BOOL iter_ret;
+    int len;
+
+    if (!op->src_file || !op->src_file[0] || op->src_file[0] == '@')
+        return CAB_RESULT_FALLBACK;
+    if (!op->media || !op->media->tag)
+        return CAB_RESULT_FALLBACK;
+
+    cabinet = op->media->tag;
+    root = op->media->root;
+    len = lstrlenW( cabinet );
+    if (len <= 4 || wcsicmp( cabinet + len - 4, L".cab" ))
+        return CAB_RESULT_FALLBACK;
+    if (lstrlenW( root ) + 1 + len >= MAX_PATH)
+        return CAB_RESULT_FALLBACK;
+
+    lstrcpyW( cab_path, root );
+    lstrcatW( cab_path, L"\\" );
+    lstrcatW( cab_path, cabinet );
+
+    if ((entry = cab_cache_find_entry( cache, cab_path, op->src_file )))
+    {
+        if (entry->extracted && entry->remaining_uses > 0)
+            return place_staged_file( entry, dest ) ? CAB_RESULT_OK : CAB_RESULT_ERROR;
+        if (!entry->extracted)
+            return CAB_RESULT_FALLBACK;
+    }
+
+    if (GetFileAttributesW( cab_path ) == INVALID_FILE_ATTRIBUTES)
+        return CAB_RESULT_ERROR;
+
+    for (iter = op; iter; iter = iter->next)
+    {
+        struct cab_batch_entry *existing;
+
+        if (!op_matches_cab( op, iter ))
+            continue;
+        existing = cab_cache_find_entry( cache, cab_path, iter->src_file );
+        if (existing && existing->extracted && existing->remaining_uses > 0)
+            continue;
+        matching_ops++;
+    }
+
+    if (matching_ops < 2)
+        return CAB_RESULT_FALLBACK;
+
+    if (!(batch = calloc( 1, sizeof(*batch) )))
+        return CAB_RESULT_FALLBACK;
+    lstrcpyW( batch->cab_path, cab_path );
+
+    if (!create_cab_temp_dir( batch->temp_dir ))
+    {
+        free_cab_batch( batch );
+        return CAB_RESULT_FALLBACK;
+    }
+
+    bucket_count = 16;
+    while (bucket_count < matching_ops * 2 && bucket_count < (1U << 30))
+        bucket_count <<= 1;
+
+    batch->entries = calloc( matching_ops, sizeof(*batch->entries) );
+    batch->buckets = calloc( bucket_count, sizeof(*batch->buckets) );
+    if (!batch->entries || !batch->buckets)
+    {
+        free_cab_batch( batch );
+        return CAB_RESULT_FALLBACK;
+    }
+    batch->bucket_count = bucket_count;
+
+    for (iter = op; iter; iter = iter->next)
+    {
+        struct cab_batch_entry *existing;
+        unsigned int bucket;
+
+        if (!op_matches_cab( op, iter ))
+            continue;
+        existing = cab_cache_find_entry( cache, cab_path, iter->src_file );
+        if (existing && existing->extracted && existing->remaining_uses > 0)
+            continue;
+
+        if ((entry = cab_batch_find( batch, iter->src_file )))
+        {
+            entry->remaining_uses++;
+            continue;
+        }
+
+        entry = &batch->entries[batch->entry_count];
+        entry->src_file = iter->src_file;
+        wsprintfW( entry->staged_path, L"%s\\f%u", batch->temp_dir, batch->entry_count );
+        entry->remaining_uses = 1;
+        entry->extracted = FALSE;
+
+        bucket = hash_cab_filename( entry->src_file ) & (batch->bucket_count - 1);
+        entry->hash_next = batch->buckets[bucket];
+        batch->buckets[bucket] = entry;
+        batch->entry_count++;
+    }
+
+    ctx.batch = batch;
+    ctx.current = NULL;
+    ctx.extracted_count = 0;
+
+    iter_ret = SetupIterateCabinetW( cab_path, 0, batch_extract_cab_cb, &ctx );
+
+    if (!iter_ret || !ctx.extracted_count)
+    {
+        free_cab_batch( batch );
+        return CAB_RESULT_FALLBACK;
+    }
+
+    batch->next = cache->head;
+    cache->head = batch;
+
+    entry = cab_batch_find( batch, op->src_file );
+    if (entry && entry->extracted && entry->remaining_uses > 0)
+        return place_staged_file( entry, dest ) ? CAB_RESULT_OK : CAB_RESULT_ERROR;
+
+    return CAB_RESULT_FALLBACK;
 }
 
 /***********************************************************************
@@ -1344,7 +1718,8 @@ BOOL WINAPI SetupInstallFileW( HINF hinf, PINFCONTEXT inf_context, PCWSTR source
 }
 
 static BOOL queue_copy_file( const WCHAR *source, const WCHAR *dest,
-        const struct file_op *op, PSP_FILE_CALLBACK_W handler, void *context )
+        const struct file_op *op, PSP_FILE_CALLBACK_W handler, void *context,
+        struct cab_cache *cab_cache )
 {
     TRACE("copying file %s -> %s\n", debugstr_w(source), debugstr_w(dest));
 
@@ -1355,10 +1730,25 @@ static BOOL queue_copy_file( const WCHAR *source, const WCHAR *dest,
         return TRUE;
 
     /* try to extract it from the cabinet file */
-    if (op->media->tag && extract_cabinet_file(op->media->tag, op->media->root, op->src_file, dest))
+    if (op->media->tag)
     {
-        op->media->cabinet = TRUE;
-        return TRUE;
+        DWORD orig_err = GetLastError();
+        int cab_res = cab_cache ? extract_cabinet_file_batched( cab_cache, op, dest ) : CAB_RESULT_FALLBACK;
+
+        if (cab_res == CAB_RESULT_OK)
+        {
+            op->media->cabinet = TRUE;
+            return TRUE;
+        }
+        if (cab_res == CAB_RESULT_ERROR)
+            return FALSE;
+
+        SetLastError( orig_err );
+        if (extract_cabinet_file(op->media->tag, op->media->root, op->src_file, dest))
+        {
+            op->media->cabinet = TRUE;
+            return TRUE;
+        }
     }
 
     return FALSE;
@@ -1372,11 +1762,13 @@ BOOL WINAPI SetupCommitFileQueueW( HWND owner, HSPFILEQ handle, PSP_FILE_CALLBAC
 {
     struct file_queue *queue = handle;
     struct file_op *op;
+    struct cab_cache cab_cache;
     BOOL result = FALSE;
     FILEPATHS_W paths;
     UINT op_result;
 
     paths.Source = paths.Target = NULL;
+    cab_cache.head = NULL;
 
     if (!queue->copy_queue.count && !queue->delete_queue.count && !queue->rename_queue.count)
         return TRUE;  /* nothing to do */
@@ -1498,7 +1890,7 @@ BOOL WINAPI SetupCommitFileQueueW( HWND owner, HSPFILEQ handle, PSP_FILE_CALLBAC
                     else if (op_result != FILEOP_DOIT)
                         FIXME("Unhandled return value %#x.\n", op_result);
 
-                    if (queue_copy_file( paths.Source, paths.Target, op, handler, context ))
+                    if (queue_copy_file( paths.Source, paths.Target, op, handler, context, &cab_cache ))
                     {
                         if (path_len > 0 && !op->media->cabinet)
                         {
@@ -1543,7 +1935,7 @@ BOOL WINAPI SetupCommitFileQueueW( HWND owner, HSPFILEQ handle, PSP_FILE_CALLBAC
 
                 while (op_result == FILEOP_DOIT || op_result == FILEOP_NEWPATH)
                 {
-                    if (queue_copy_file( paths.Source, paths.Target, op, handler, context ))
+                    if (queue_copy_file( paths.Source, paths.Target, op, handler, context, &cab_cache ))
                         break;
 
                     paths.Win32Error = GetLastError();
@@ -1569,6 +1961,7 @@ BOOL WINAPI SetupCommitFileQueueW( HWND owner, HSPFILEQ handle, PSP_FILE_CALLBAC
     result = TRUE;
 
  done:
+    free_cab_cache( &cab_cache );
     handler( context, SPFILENOTIFY_ENDQUEUE, result, 0 );
     HeapFree( GetProcessHeap(), 0, (void *)paths.Source );
     HeapFree( GetProcessHeap(), 0, (void *)paths.Target );

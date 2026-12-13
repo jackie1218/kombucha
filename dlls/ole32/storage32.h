@@ -360,7 +360,7 @@ void StorageBaseImpl_AddStream(StorageBaseImpl * stg, StgStreamImpl * strm);
 void StorageBaseImpl_RemoveStream(StorageBaseImpl * stg, StgStreamImpl * strm);
 
 /* Number of BlockChainStream objects to cache in a StorageImpl */
-#define BLOCKCHAIN_CACHE_SIZE 4
+#define BLOCKCHAIN_CACHE_SIZE 64
 
 /****************************************************************************
  * StorageImpl definitions.
@@ -400,6 +400,9 @@ struct StorageImpl
   /* All small blocks before this one are known to be in use. */
   ULONG firstFreeSmallBlock;
 
+  /* All directory entries before this one are known to be in use. */
+  ULONG firstFreeDirEntry;
+
   /*
    * Abstraction of the big block chains for the chains of the header.
    */
@@ -409,7 +412,8 @@ struct StorageImpl
 
   /* Cache of block chain streams objects for directory entries */
   BlockChainStream* blockChainCache[BLOCKCHAIN_CACHE_SIZE];
-  UINT blockChainToEvict;
+  ULONGLONG blockChainCacheTick[BLOCKCHAIN_CACHE_SIZE];
+  ULONGLONG blockChainCacheCounter;
 
   ULONG locks_supported;
 

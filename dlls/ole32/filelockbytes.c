@@ -48,6 +48,11 @@ typedef struct FileLockBytesImpl
     HANDLE hfile;
     DWORD flProtect;
     LPWSTR pwcsName;
+    LARGE_INTEGER filePos;
+    BOOL filePosValid;
+    ULARGE_INTEGER fileSize;
+    BOOL fileSizeValid;
+    BOOL canCacheSize;
 } FileLockBytesImpl;
 
 static const ILockBytesVtbl FileLockBytesImpl_Vtbl;
@@ -100,6 +105,12 @@ HRESULT FileLockBytesImpl_Construct(HANDLE hFile, DWORD openFlags, LPCWSTR pwcsN
   This->ref = 1;
   This->hfile = hFile;
   This->flProtect = GetProtectMode(openFlags);
+  This->filePos.QuadPart = 0;
+  This->filePosValid = FALSE;
+  This->fileSize.QuadPart = 0;
+  This->fileSizeValid = FALSE;
+  This->canCacheSize = (STGM_SHARE_MODE(openFlags) == STGM_SHARE_EXCLUSIVE ||
+                        STGM_SHARE_MODE(openFlags) == STGM_SHARE_DENY_WRITE);
 
   if(pwcsName) {
     if (!GetFullPathNameW(pwcsName, MAX_PATH, fullpath, NULL))
@@ -196,17 +207,32 @@ static HRESULT WINAPI FileLockBytesImpl_ReadAt(
 
     offset.QuadPart = ulOffset.QuadPart;
 
-    ret = SetFilePointerEx(This->hfile, offset, NULL, FILE_BEGIN);
+    if (!This->filePosValid || This->filePos.QuadPart != offset.QuadPart)
+    {
+        ret = SetFilePointerEx(This->hfile, offset, NULL, FILE_BEGIN);
 
-    if (!ret)
-        return STG_E_READFAULT;
+        if (!ret)
+        {
+            This->filePosValid = FALSE;
+            return STG_E_READFAULT;
+        }
+        This->filePos = offset;
+        This->filePosValid = TRUE;
+    }
 
     while (bytes_left)
     {
         ret = ReadFile(This->hfile, readPtr, bytes_left, &cbRead, NULL);
 
-        if (!ret || cbRead == 0)
+        if (!ret)
+        {
+            This->filePosValid = FALSE;
             return STG_E_READFAULT;
+        }
+        if (cbRead == 0)
+            return STG_E_READFAULT;
+
+        This->filePos.QuadPart += cbRead;
 
         if (pcbRead)
             *pcbRead += cbRead;
@@ -254,17 +280,33 @@ static HRESULT WINAPI FileLockBytesImpl_WriteAt(
 
     offset.QuadPart = ulOffset.QuadPart;
 
-    ret = SetFilePointerEx(This->hfile, offset, NULL, FILE_BEGIN);
+    if (!This->filePosValid || This->filePos.QuadPart != offset.QuadPart)
+    {
+        ret = SetFilePointerEx(This->hfile, offset, NULL, FILE_BEGIN);
 
-    if (!ret)
-        return STG_E_WRITEFAULT;
+        if (!ret)
+        {
+            This->filePosValid = FALSE;
+            return STG_E_WRITEFAULT;
+        }
+        This->filePos = offset;
+        This->filePosValid = TRUE;
+    }
 
     while (bytes_left)
     {
         ret = WriteFile(This->hfile, writePtr, bytes_left, &cbWritten, NULL);
 
         if (!ret)
+        {
+            This->filePosValid = FALSE;
+            This->fileSizeValid = FALSE;
             return STG_E_WRITEFAULT;
+        }
+
+        This->filePos.QuadPart += cbWritten;
+        if (This->fileSizeValid && (ULONGLONG)This->filePos.QuadPart > This->fileSize.QuadPart)
+            This->fileSize.QuadPart = (ULONGLONG)This->filePos.QuadPart;
 
         if (pcbWritten)
             *pcbWritten += cbWritten;
@@ -279,6 +321,8 @@ static HRESULT WINAPI FileLockBytesImpl_WriteAt(
 
 static HRESULT WINAPI FileLockBytesImpl_Flush(ILockBytes* iface)
 {
+    FileLockBytesImpl* This = impl_from_ILockBytes(iface);
+    This->fileSizeValid = FALSE;
     return S_OK;
 }
 
@@ -293,13 +337,37 @@ static HRESULT WINAPI FileLockBytesImpl_SetSize(ILockBytes* iface, ULARGE_INTEGE
     FileLockBytesImpl* This = impl_from_ILockBytes(iface);
     HRESULT hr = S_OK;
     LARGE_INTEGER newpos;
+    BOOL positioned;
 
     TRACE("new size %lu\n", newSize.LowPart);
 
     newpos.QuadPart = newSize.QuadPart;
-    if (SetFilePointerEx(This->hfile, newpos, NULL, FILE_BEGIN))
+    if (This->filePosValid && This->filePos.QuadPart == newpos.QuadPart)
+        positioned = TRUE;
+    else
+        positioned = SetFilePointerEx(This->hfile, newpos, NULL, FILE_BEGIN);
+
+    if (positioned)
     {
-        SetEndOfFile(This->hfile);
+        This->filePos = newpos;
+        This->filePosValid = TRUE;
+        if (SetEndOfFile(This->hfile))
+        {
+            if (This->canCacheSize)
+            {
+                This->fileSize = newSize;
+                This->fileSizeValid = TRUE;
+            }
+        }
+        else
+        {
+            This->fileSizeValid = FALSE;
+        }
+    }
+    else
+    {
+        This->filePosValid = FALSE;
+        This->fileSizeValid = FALSE;
     }
 
     return hr;
@@ -379,7 +447,20 @@ static HRESULT WINAPI FileLockBytesImpl_Stat(ILockBytes* iface,
 
     pstatstg->type = STGTY_LOCKBYTES;
 
-    pstatstg->cbSize.LowPart = GetFileSize(This->hfile, &pstatstg->cbSize.HighPart);
+    if (This->canCacheSize && This->fileSizeValid)
+    {
+        pstatstg->cbSize = This->fileSize;
+    }
+    else
+    {
+        pstatstg->cbSize.LowPart = GetFileSize(This->hfile, &pstatstg->cbSize.HighPart);
+        if (This->canCacheSize &&
+            (pstatstg->cbSize.LowPart != INVALID_FILE_SIZE || GetLastError() == NO_ERROR))
+        {
+            This->fileSize = pstatstg->cbSize;
+            This->fileSizeValid = TRUE;
+        }
+    }
     /* FIXME: If the implementation is exported, we'll need to set other fields. */
 
     pstatstg->grfLocksSupported = LOCK_EXCLUSIVE|LOCK_ONLYONCE|WINE_LOCK_READ;

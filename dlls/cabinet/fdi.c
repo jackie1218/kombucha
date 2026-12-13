@@ -60,6 +60,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <fcntl.h>
 
@@ -87,7 +88,6 @@ struct fdi_file {
 };
 
 struct fdi_folder {
-  struct fdi_folder *next;
   cab_off_t offset;                    /* offset to data blocks (32 bit) */
   cab_UWORD comp_type;                 /* compression format/window size */
   cab_ULONG comp_size;                 /* compressed size of folder      */
@@ -124,6 +124,7 @@ typedef struct
 } FDI_Int;
 
 #define FDI_INT_MAGIC 0xfdfdfd05
+#define FDI_READBUF_SIZE (128 * 1024)
 
 /*
  * ugh, well, this ended up being pretty damn silly...
@@ -144,6 +145,14 @@ typedef struct fdi_cds_fwd {
   int (*decompress)(int, int, struct fdi_cds_fwd *); /* chosen compress fn  */
   cab_UBYTE inbuf[CAB_INPUTMAX+2]; /* +2 for lzx bitbuffer overflows!       */
   cab_UBYTE outbuf[CAB_BLOCKMAX];
+  cab_UBYTE *decomp_window;        /* persistent LZX/QTM decoding window    */
+  cab_ULONG  decomp_window_size;   /* allocated size of decomp_window       */
+  cab_UBYTE *rbuf;                 /* buffered read cache for cabhf         */
+  UINT       rbuf_size;            /* allocated size of rbuf                */
+  UINT       rbuf_pos;             /* current read cursor inside rbuf       */
+  UINT       rbuf_len;             /* valid bytes currently in rbuf         */
+  LONG       rbuf_file_pos;        /* file offset corresponding to rbuf[0]  */
+  BOOL       rbuf_pos_valid;       /* whether rbuf_file_pos is known        */
   union {
     struct ZIPstate zip;
     struct QTMstate qtm;
@@ -158,7 +167,8 @@ typedef struct fdi_cds_fwd {
   USHORT  iCabinet;                /* Cabinet number in set (0 based) */
   struct fdi_cds_fwd *decomp_cab;
   MORE_ISCAB_INFO mii;
-  struct fdi_folder *firstfol; 
+  struct fdi_folder *folders;
+  unsigned int       num_folders;
   struct fdi_file   *firstfile;
   struct fdi_cds_fwd *next;
 } fdi_decomp_state;
@@ -523,6 +533,319 @@ static char *FDI_read_string(FDI_Int *fdi, INT_PTR hf, long cabsize)
   return (char *) buf;
 }
 
+/**********************************************************************
+ * fdi_readbuf_init (internal)
+ *
+ * Initialize buffered reading for an opened cabinet handle.
+ */
+static void fdi_readbuf_init(FDI_Int *fdi, fdi_decomp_state *cab)
+{
+  cab->rbuf_pos = 0;
+  cab->rbuf_len = 0;
+  cab->rbuf_pos_valid = FALSE;
+
+  if (!cab->rbuf) {
+    cab->rbuf = fdi->alloc(FDI_READBUF_SIZE);
+    cab->rbuf_size = cab->rbuf ? FDI_READBUF_SIZE : 0;
+  }
+  if (cab->rbuf) {
+    LONG pos = fdi->seek(cab->cabhf, 0, SEEK_CUR);
+    if (pos >= 0) {
+      cab->rbuf_file_pos = pos;
+      cab->rbuf_pos_valid = TRUE;
+    }
+  }
+}
+
+/**********************************************************************
+ * fdi_readbuf_refill (internal)
+ *
+ * Refill cab->rbuf from cab->cabhf. Caller must ensure rbuf_pos == rbuf_len.
+ */
+static UINT fdi_readbuf_refill(FDI_Int *fdi, fdi_decomp_state *cab)
+{
+  UINT got;
+
+  if (cab->rbuf_pos_valid) {
+    if ((ULONG)cab->rbuf_file_pos + cab->rbuf_len <= (ULONG)MAXLONG)
+      cab->rbuf_file_pos += (LONG)cab->rbuf_len;
+    else
+      cab->rbuf_pos_valid = FALSE;
+  }
+  cab->rbuf_pos = 0;
+  cab->rbuf_len = 0;
+
+  got = fdi->read(cab->cabhf, cab->rbuf, cab->rbuf_size);
+  if (got == 0)
+    return 0;
+  if (got > cab->rbuf_size) {
+    cab->rbuf_pos_valid = FALSE;
+    return 0;
+  }
+  cab->rbuf_len = got;
+  return got;
+}
+
+/**********************************************************************
+ * fdi_cab_read (internal)
+ *
+ * Buffered read from cab->cabhf; falls back to direct fdi->read if unbuffered.
+ */
+static UINT fdi_cab_read(FDI_Int *fdi, fdi_decomp_state *cab, void *dst, UINT len)
+{
+  cab_UBYTE *out = dst;
+  UINT total = 0;
+
+  if (len == 0) return 0;
+  if (!cab->rbuf) return fdi->read(cab->cabhf, dst, len);
+
+  while (len > 0) {
+    UINT avail = cab->rbuf_len - cab->rbuf_pos;
+    if (avail == 0) {
+      if (len >= cab->rbuf_size) {
+        UINT got;
+        if (cab->rbuf_pos_valid) {
+          if ((ULONG)cab->rbuf_file_pos + cab->rbuf_len <= (ULONG)MAXLONG)
+            cab->rbuf_file_pos += (LONG)cab->rbuf_len;
+          else
+            cab->rbuf_pos_valid = FALSE;
+        }
+        cab->rbuf_pos = 0;
+        cab->rbuf_len = 0;
+        got = fdi->read(cab->cabhf, out, len);
+        if (got == 0 || got > len) {
+          if (got > len) cab->rbuf_pos_valid = FALSE;
+          break;
+        }
+        if (cab->rbuf_pos_valid) {
+          if ((ULONG)cab->rbuf_file_pos + got <= (ULONG)MAXLONG)
+            cab->rbuf_file_pos += (LONG)got;
+          else
+            cab->rbuf_pos_valid = FALSE;
+        }
+        total += got;
+        out += got;
+        len -= got;
+        continue;
+      }
+      avail = fdi_readbuf_refill(fdi, cab);
+      if (avail == 0) break;
+    }
+    if (avail > len) avail = len;
+    memcpy(out, cab->rbuf + cab->rbuf_pos, avail);
+    cab->rbuf_pos += avail;
+    out += avail;
+    total += avail;
+    len -= avail;
+  }
+
+  return total;
+}
+
+/**********************************************************************
+ * fdi_cab_seek (internal)
+ *
+ * Buffered seek on cab->cabhf; satisfies in-buffer seeks without syscalls.
+ */
+static LONG fdi_cab_seek(FDI_Int *fdi, fdi_decomp_state *cab, LONG dist, int seektype)
+{
+  LONG res;
+
+  if (!cab->rbuf) return fdi->seek(cab->cabhf, dist, seektype);
+
+  if (seektype == SEEK_SET) {
+    if (cab->rbuf_pos_valid && dist >= cab->rbuf_file_pos &&
+        (ULONG)(dist - cab->rbuf_file_pos) <= cab->rbuf_len) {
+      cab->rbuf_pos = (UINT)(dist - cab->rbuf_file_pos);
+      return dist;
+    }
+    cab->rbuf_pos = 0;
+    cab->rbuf_len = 0;
+    cab->rbuf_pos_valid = FALSE;
+    res = fdi->seek(cab->cabhf, dist, SEEK_SET);
+    if (res >= 0) {
+      cab->rbuf_file_pos = res;
+      cab->rbuf_pos_valid = TRUE;
+    }
+    return res;
+  }
+
+  if (seektype == SEEK_CUR) {
+    UINT unread = cab->rbuf_len - cab->rbuf_pos;
+    if (dist == 0) {
+      if (cab->rbuf_pos_valid)
+        return cab->rbuf_file_pos + (LONG)cab->rbuf_pos;
+      res = fdi->seek(cab->cabhf, 0, SEEK_CUR);
+      return (res == -1) ? -1 : (res - (LONG)unread);
+    }
+    if (dist > 0 && (UINT)dist <= unread) {
+      cab->rbuf_pos += (UINT)dist;
+      return cab->rbuf_pos_valid ? (cab->rbuf_file_pos + (LONG)cab->rbuf_pos) : 0;
+    }
+    if (dist < 0) {
+      ULONG back = (ULONG)(-(dist + 1)) + 1;
+      if (back <= cab->rbuf_pos) {
+        cab->rbuf_pos -= (UINT)back;
+        return cab->rbuf_pos_valid ? (cab->rbuf_file_pos + (LONG)cab->rbuf_pos) : 0;
+      }
+    }
+    if (cab->rbuf_pos_valid) {
+      LONGLONG target = (LONGLONG)cab->rbuf_file_pos + (LONGLONG)cab->rbuf_pos + (LONGLONG)dist;
+      cab->rbuf_pos = 0;
+      cab->rbuf_len = 0;
+      cab->rbuf_pos_valid = FALSE;
+      if (target >= 0 && target <= MAXLONG) {
+        res = fdi->seek(cab->cabhf, (LONG)target, SEEK_SET);
+        if (res >= 0) {
+          cab->rbuf_file_pos = res;
+          cab->rbuf_pos_valid = TRUE;
+        }
+        return res;
+      }
+      return -1;
+    }
+    cab->rbuf_pos = 0;
+    cab->rbuf_len = 0;
+    res = fdi->seek(cab->cabhf, dist - (LONG)unread, SEEK_CUR);
+    if (res >= 0) {
+      cab->rbuf_file_pos = res;
+      cab->rbuf_pos_valid = TRUE;
+    }
+    return res;
+  }
+
+  cab->rbuf_pos = 0;
+  cab->rbuf_len = 0;
+  cab->rbuf_pos_valid = FALSE;
+  res = fdi->seek(cab->cabhf, dist, seektype);
+  if (res >= 0) {
+    cab->rbuf_file_pos = res;
+    cab->rbuf_pos_valid = TRUE;
+  }
+  return res;
+}
+
+/**********************************************************************
+ * fdi_cab_read_string (internal)
+ *
+ * Buffered version of FDI_read_string for scanning CFFILE names.
+ */
+static char *fdi_cab_read_string(FDI_Int *fdi, fdi_decomp_state *cab, long cabsize)
+{
+  UINT avail, search_len;
+  LONG cur_pos;
+  size_t maxlen, cap, used;
+  const cab_UBYTE *nul;
+  char *res;
+
+  if (!cab->rbuf || !cab->rbuf_pos_valid) {
+    if (cab->rbuf && cab->rbuf_pos < cab->rbuf_len) {
+      fdi->seek(cab->cabhf, -(LONG)(cab->rbuf_len - cab->rbuf_pos), SEEK_CUR);
+      cab->rbuf_pos = cab->rbuf_len = 0;
+    }
+    return FDI_read_string(fdi, cab->cabhf, cabsize);
+  }
+
+  cur_pos = cab->rbuf_file_pos + (LONG)cab->rbuf_pos;
+  if (cur_pos < 0 || cur_pos >= cabsize) {
+    ERR("cabinet is truncated\n");
+    return NULL;
+  }
+  maxlen = (size_t)(cabsize - cur_pos);
+
+  avail = cab->rbuf_len - cab->rbuf_pos;
+  if (avail == 0) {
+    avail = fdi_readbuf_refill(fdi, cab);
+    if (avail == 0) {
+      ERR("cabinet is truncated\n");
+      return NULL;
+    }
+  }
+
+  search_len = avail;
+  if ((size_t)search_len > maxlen) search_len = (UINT)maxlen;
+
+  /* Fast path: complete NUL-terminated string lies within rbuf */
+  nul = memchr(cab->rbuf + cab->rbuf_pos, '\0', search_len);
+  if (nul) {
+    size_t slen = (size_t)(nul - (cab->rbuf + cab->rbuf_pos)) + 1;
+    res = fdi->alloc(slen);
+    if (!res) {
+      ERR("out of memory!\n");
+      return NULL;
+    }
+    memcpy(res, cab->rbuf + cab->rbuf_pos, slen);
+    cab->rbuf_pos += (UINT)slen;
+    return res;
+  }
+
+  /* Slow path: string spans buffer boundary or cabinet is truncated */
+  cap = 256;
+  if (cap < (size_t)search_len + 1) cap = (size_t)search_len * 2;
+  if (cap > maxlen) cap = maxlen;
+  if (!(res = fdi->alloc(cap))) {
+    ERR("out of memory!\n");
+    return NULL;
+  }
+  used = 0;
+
+  for (;;) {
+    if (used + search_len > cap) {
+      size_t new_cap = cap * 2;
+      char *new_res;
+      if (new_cap < used + search_len) new_cap = used + search_len;
+      if (new_cap > maxlen) new_cap = maxlen;
+      if (!(new_res = fdi->alloc(new_cap))) {
+        fdi->free(res);
+        ERR("out of memory!\n");
+        return NULL;
+      }
+      memcpy(new_res, res, used);
+      fdi->free(res);
+      res = new_res;
+      cap = new_cap;
+    }
+    memcpy(res + used, cab->rbuf + cab->rbuf_pos, search_len);
+    used += search_len;
+    cab->rbuf_pos += search_len;
+
+    if (used >= maxlen) {
+      ERR("cabinet is truncated\n");
+      fdi->free(res);
+      return NULL;
+    }
+
+    avail = fdi_readbuf_refill(fdi, cab);
+    if (avail == 0) {
+      ERR("cabinet is truncated\n");
+      fdi->free(res);
+      return NULL;
+    }
+
+    search_len = avail;
+    if ((size_t)search_len > maxlen - used) search_len = (UINT)(maxlen - used);
+
+    nul = memchr(cab->rbuf + cab->rbuf_pos, '\0', search_len);
+    if (nul) {
+      size_t tail = (size_t)(nul - (cab->rbuf + cab->rbuf_pos)) + 1;
+      if (used + tail > cap) {
+        char *new_res = fdi->alloc(used + tail);
+        if (!new_res) {
+          fdi->free(res);
+          ERR("out of memory!\n");
+          return NULL;
+        }
+        memcpy(new_res, res, used);
+        fdi->free(res);
+        res = new_res;
+      }
+      memcpy(res + used, cab->rbuf + cab->rbuf_pos, tail);
+      cab->rbuf_pos += (UINT)tail;
+      return res;
+    }
+  }
+}
+
 /******************************************************************
  * FDI_read_entries (internal)
  *
@@ -744,14 +1067,19 @@ static int QTMfdi_init(int window, int level, fdi_decomp_state *decomp_state) {
   /* QTM supports window sizes of 2^10 (1Kb) through 2^21 (2Mb) */
   /* if a previously allocated window is big enough, keep it    */
   if (window < 10 || window > 21) return DECR_DATAFORMAT;
-  if (QTM(actual_size) < wndsize) {
-    if (QTM(window)) CAB(fdi)->free(QTM(window));
-    QTM(window) = NULL;
+  if (CAB(decomp_window_size) < wndsize) {
+    if (CAB(decomp_window)) {
+      CAB(fdi)->free(CAB(decomp_window));
+      CAB(decomp_window) = NULL;
+      CAB(decomp_window_size) = 0;
+    }
   }
-  if (!QTM(window)) {
-    if (!(QTM(window) = CAB(fdi)->alloc(wndsize))) return DECR_NOMEMORY;
-    QTM(actual_size) = wndsize;
+  if (!CAB(decomp_window)) {
+    if (!(CAB(decomp_window) = CAB(fdi)->alloc(wndsize))) return DECR_NOMEMORY;
+    CAB(decomp_window_size) = wndsize;
   }
+  QTM(window) = CAB(decomp_window);
+  QTM(actual_size) = CAB(decomp_window_size);
   QTM(window_size) = wndsize;
   QTM(window_posn) = 0;
 
@@ -808,14 +1136,19 @@ static int LZXfdi_init(int window, fdi_decomp_state *decomp_state) {
   /* LZX supports window sizes of 2^15 (32Kb) through 2^21 (2Mb) */
   /* if a previously allocated window is big enough, keep it     */
   if (window < 15 || window > 21) return DECR_DATAFORMAT;
-  if (LZX(actual_size) < wndsize) {
-    if (LZX(window)) CAB(fdi)->free(LZX(window));
-    LZX(window) = NULL;
+  if (CAB(decomp_window_size) < wndsize) {
+    if (CAB(decomp_window)) {
+      CAB(fdi)->free(CAB(decomp_window));
+      CAB(decomp_window) = NULL;
+      CAB(decomp_window_size) = 0;
+    }
   }
-  if (!LZX(window)) {
-    if (!(LZX(window) = CAB(fdi)->alloc(wndsize))) return DECR_NOMEMORY;
-    LZX(actual_size) = wndsize;
+  if (!CAB(decomp_window)) {
+    if (!(CAB(decomp_window) = CAB(fdi)->alloc(wndsize))) return DECR_NOMEMORY;
+    CAB(decomp_window_size) = wndsize;
   }
+  LZX(window) = CAB(decomp_window);
+  LZX(actual_size) = CAB(decomp_window_size);
   LZX(window_size) = wndsize;
 
   /* initialize static tables */
@@ -833,8 +1166,10 @@ static int LZXfdi_init(int window, fdi_decomp_state *decomp_state) {
   LZX(main_elements)   = LZX_NUM_CHARS + (posn_slots << 3);
   LZX(header_read)     = 0;
   LZX(frames_read)     = 0;
+  LZX(block_length)    = 0;
   LZX(block_remaining) = 0;
   LZX(block_type)      = LZX_BLOCKTYPE_INVALID;
+  LZX(intel_filesize)  = 0;
   LZX(intel_curpos)    = 0;
   LZX(intel_started)   = 0;
   LZX(window_posn)     = 0;
@@ -1607,7 +1942,7 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
   cab_UBYTE *inpos  = CAB(inbuf);
   const cab_UBYTE *endinp = inpos + inlen;
   cab_UBYTE *window = LZX(window);
-  cab_UBYTE *runsrc, *rundest;
+  cab_UBYTE *runsrc, *rundest, *frame;
   cab_UWORD *hufftbl; /* used in READ_HUFFSYM macro as chosen decoding table */
 
   cab_ULONG window_posn = LZX(window_posn);
@@ -1625,6 +1960,8 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
   int match_length, copy_length, length_footer, extra, verbatim_bits;
 
   TRACE("(inlen == %d, outlen == %d)\n", inlen, outlen);
+
+  if (outlen > CAB_BLOCKMAX) return DECR_DATAFORMAT;
 
   INIT_BITSTREAM;
 
@@ -1758,10 +2095,21 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
             rundest = window + window_posn;
             this_run -= match_length;
 
+            if ((cab_ULONG)match_length > window_size - window_posn)
+              return DECR_ILLEGALDATA;
+
             /* copy any wrapped around source data */
             if (window_posn >= match_offset) {
               /* no wrap */
               runsrc = rundest - match_offset;
+              window_posn += match_length;
+              if (match_offset >= (cab_ULONG)match_length) {
+                memcpy(rundest, runsrc, (size_t)match_length);
+              } else if (match_offset == 1) {
+                memset(rundest, *runsrc, (size_t)match_length);
+              } else {
+                while (match_length-- > 0) *rundest++ = *runsrc++;
+              }
             } else {
               runsrc = rundest + (window_size - match_offset);
               copy_length = match_offset - window_posn;
@@ -1771,11 +2119,11 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
                 while (copy_length-- > 0) *rundest++ = *runsrc++;
                 runsrc = window;
               }
-            }
-            window_posn += match_length;
+              window_posn += match_length;
 
-            /* copy match data - no worries about destination wraps */
-            while (match_length-- > 0) *rundest++ = *runsrc++;
+              /* copy match data - no worries about destination wraps */
+              while (match_length-- > 0) *rundest++ = *runsrc++;
+            }
           }
         }
         break;
@@ -1847,10 +2195,21 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
             rundest = window + window_posn;
             this_run -= match_length;
 
+            if ((cab_ULONG)match_length > window_size - window_posn)
+              return DECR_ILLEGALDATA;
+
             /* copy any wrapped around source data */
             if (window_posn >= match_offset) {
               /* no wrap */
               runsrc = rundest - match_offset;
+              window_posn += match_length;
+              if (match_offset >= (cab_ULONG)match_length) {
+                memcpy(rundest, runsrc, (size_t)match_length);
+              } else if (match_offset == 1) {
+                memset(rundest, *runsrc, (size_t)match_length);
+              } else {
+                while (match_length-- > 0) *rundest++ = *runsrc++;
+              }
             } else {
               runsrc = rundest + (window_size - match_offset);
               copy_length = match_offset - window_posn;
@@ -1860,11 +2219,11 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
                 while (copy_length-- > 0) *rundest++ = *runsrc++;
                 runsrc = window;
               }
-            }
-            window_posn += match_length;
+              window_posn += match_length;
 
-            /* copy match data - no worries about destination wraps */
-            while (match_length-- > 0) *rundest++ = *runsrc++;
+              /* copy match data - no worries about destination wraps */
+              while (match_length-- > 0) *rundest++ = *runsrc++;
+            }
           }
         }
         break;
@@ -1883,8 +2242,7 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
   }
 
   if (togo != 0) return DECR_ILLEGALDATA;
-  memcpy(CAB(outbuf), window + ((!window_posn) ? window_size : window_posn) -
-    outlen, (size_t) outlen);
+  frame = window + ((!window_posn) ? window_size : window_posn) - outlen;
 
   LZX(window_posn) = window_posn;
   LZX(R0) = R0;
@@ -1893,32 +2251,55 @@ static int LZXfdi_decomp(int inlen, int outlen, fdi_decomp_state *decomp_state) 
 
   /* intel E8 decoding */
   if ((LZX(frames_read)++ < 32768) && LZX(intel_filesize) != 0) {
-    if (outlen <= 6 || !LZX(intel_started)) {
+    if (outlen <= 10 || !LZX(intel_started)) {
       LZX(intel_curpos) += outlen;
+      CAB(outpos) = frame;
     }
     else {
-      cab_UBYTE *data    = CAB(outbuf);
-      cab_UBYTE *dataend = data + outlen - 10;
-      cab_LONG curpos    = LZX(intel_curpos);
-      cab_LONG filesize  = LZX(intel_filesize);
-      cab_LONG abs_off, rel_off;
+      cab_UBYTE *first_e8 = memchr(frame, 0xE8, (size_t)(outlen - 10));
+      cab_LONG curpos     = LZX(intel_curpos);
+      cab_LONG filesize   = LZX(intel_filesize);
 
       LZX(intel_curpos) = curpos + outlen;
 
-      while (data < dataend) {
-        if (*data++ != 0xE8) { curpos++; continue; }
-        abs_off = data[0] | (data[1]<<8) | (data[2]<<16) | (data[3]<<24);
-        if ((abs_off >= -curpos) && (abs_off < filesize)) {
-          rel_off = (abs_off >= 0) ? abs_off - curpos : abs_off + filesize;
-          data[0] = (cab_UBYTE) rel_off;
-          data[1] = (cab_UBYTE) (rel_off >> 8);
-          data[2] = (cab_UBYTE) (rel_off >> 16);
-          data[3] = (cab_UBYTE) (rel_off >> 24);
+      if (!first_e8) {
+        CAB(outpos) = frame;
+      }
+      else {
+        cab_UBYTE *data, *dataend, *p;
+        cab_LONG abs_off, rel_off;
+
+        memcpy(CAB(outbuf), frame, (size_t) outlen);
+        CAB(outpos) = CAB(outbuf);
+        data    = CAB(outbuf) + (first_e8 - frame);
+        dataend = CAB(outbuf) + outlen - 10;
+        curpos += (cab_LONG)(first_e8 - frame);
+
+        for (;;) {
+          data++;
+          abs_off = (cab_LONG)((cab_ULONG)data[0] | ((cab_ULONG)data[1] << 8) |
+                               ((cab_ULONG)data[2] << 16) | ((cab_ULONG)data[3] << 24));
+          if ((abs_off >= -curpos) && (abs_off < filesize)) {
+            rel_off = (abs_off >= 0) ? abs_off - curpos : abs_off + filesize;
+            data[0] = (cab_UBYTE) rel_off;
+            data[1] = (cab_UBYTE) (rel_off >> 8);
+            data[2] = (cab_UBYTE) (rel_off >> 16);
+            data[3] = (cab_UBYTE) (rel_off >> 24);
+          }
+          data += 4;
+          curpos += 5;
+
+          if (data >= dataend) break;
+          p = memchr(data, 0xE8, (size_t)(dataend - data));
+          if (!p) break;
+          curpos += (cab_LONG)(p - data);
+          data = p;
         }
-        data += 4;
-        curpos += 5;
       }
     }
+  }
+  else {
+    CAB(outpos) = frame;
   }
   return DECR_OK;
 }
@@ -1966,10 +2347,11 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
     inlen = outlen = 0;
     while (outlen == 0) {
       /* read the block header, skip the reserved part */
-      if (CAB(fdi)->read(cab->cabhf, buf, cfdata_SIZEOF) != cfdata_SIZEOF)
+      if (fdi_cab_read(CAB(fdi), cab, buf, cfdata_SIZEOF) != cfdata_SIZEOF)
         return DECR_INPUT;
 
-      if (CAB(fdi)->seek(cab->cabhf, cab->mii.block_resv, SEEK_CUR) == -1)
+      if (cab->mii.block_resv &&
+          fdi_cab_seek(CAB(fdi), cab, cab->mii.block_resv, SEEK_CUR) == -1)
         return DECR_INPUT;
 
       /* we shouldn't get blocks over CAB_INPUTMAX in size */
@@ -1977,7 +2359,7 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
       len = EndGetI16(buf+cfdata_CompressedSize);
       inlen += len;
       if (inlen > CAB_INPUTMAX) return DECR_INPUT;
-      if (CAB(fdi)->read(cab->cabhf, data, len) != len)
+      if (fdi_cab_read(CAB(fdi), cab, data, len) != len)
         return DECR_INPUT;
 
       /* clear two bytes after read-in data */
@@ -2001,7 +2383,7 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
         char emptystring = '\0';
         cab_UBYTE buf2[64];
         BOOL success = FALSE;
-        struct fdi_folder *fol = NULL, *linkfol = NULL; 
+        struct fdi_folder *fol = NULL;
         struct fdi_file   *file = NULL, *linkfile = NULL;
 
         tryanothercab:
@@ -2116,35 +2498,34 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
           cab->next->decompress = CAB(decompress); /* crude, but unused anyhow */
 
           cab = cab->next; /* advance to the next cabinet */
+          fdi_readbuf_init(CAB(fdi), cab);
 
           /* read folders */
-          for (i = 0; i < fdici.cFolders; i++) {
-            if (CAB(fdi)->read(cab->cabhf, buf2, cffold_SIZEOF) != cffold_SIZEOF)
-              return DECR_INPUT;
-
-            if (cab->mii.folder_resv > 0)
-              CAB(fdi)->seek(cab->cabhf, cab->mii.folder_resv, SEEK_CUR);
-
-            fol = CAB(fdi)->alloc(sizeof(struct fdi_folder));
-            if (!fol) {
+          if (fdici.cFolders) {
+            cab->folders = CAB(fdi)->alloc(fdici.cFolders * sizeof(struct fdi_folder));
+            if (!cab->folders) {
               ERR("out of memory!\n");
               return DECR_NOMEMORY;
             }
-            ZeroMemory(fol, sizeof(struct fdi_folder));
-            if (!(cab->firstfol)) cab->firstfol = fol;
-        
+            ZeroMemory(cab->folders, fdici.cFolders * sizeof(struct fdi_folder));
+            cab->num_folders = fdici.cFolders;
+          }
+          for (i = 0; i < fdici.cFolders; i++) {
+            if (fdi_cab_read(CAB(fdi), cab, buf2, cffold_SIZEOF) != cffold_SIZEOF)
+              return DECR_INPUT;
+
+            if (cab->mii.folder_resv > 0)
+              fdi_cab_seek(CAB(fdi), cab, cab->mii.folder_resv, SEEK_CUR);
+
+            fol = &cab->folders[i];
             fol->offset = (cab_off_t) EndGetI32(buf2+cffold_DataOffset);
             fol->num_blocks = EndGetI16(buf2+cffold_NumBlocks);
             fol->comp_type  = EndGetI16(buf2+cffold_CompType);
-        
-            if (linkfol)
-              linkfol->next = fol; 
-            linkfol = fol;
           }
         
           /* read files */
           for (i = 0; i < fdici.cFiles; i++) {
-            if (CAB(fdi)->read(cab->cabhf, buf2, cffile_SIZEOF) != cffile_SIZEOF)
+            if (fdi_cab_read(CAB(fdi), cab, buf2, cffile_SIZEOF) != cffile_SIZEOF)
               return DECR_INPUT;
 
             file = CAB(fdi)->alloc(sizeof(struct fdi_file));
@@ -2161,7 +2542,7 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
             file->time     = EndGetI16(buf2+cffile_Time);
             file->date     = EndGetI16(buf2+cffile_Date);
             file->attribs  = EndGetI16(buf2+cffile_Attribs);
-            file->filename = FDI_read_string(CAB(fdi), cab->cabhf, fdici.cbCabinet);
+            file->filename = fdi_cab_read_string(CAB(fdi), cab, fdici.cbCabinet);
         
             if (!file->filename) return DECR_INPUT;
         
@@ -2181,7 +2562,8 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
             /* check to ensure a real match */
             if (lstrcmpiA(fi->filename, file->filename) == 0) {
               success = TRUE;
-              if (CAB(fdi)->seek(cab->cabhf, cab->firstfol->offset, SEEK_SET) == -1)
+              if (!cab->num_folders ||
+                  fdi_cab_seek(CAB(fdi), cab, cab->folders[0].offset, SEEK_SET) == -1)
                 return DECR_INPUT;
               break;
             }
@@ -2193,42 +2575,25 @@ static int fdi_decomp(const struct fdi_file *fi, int savemode, fdi_decomp_state 
     }
 
     /* decompress block */
+    CAB(outpos) = CAB(outbuf);
     if ((err = CAB(decompress)(inlen, outlen, decomp_state)))
       return err;
     CAB(outlen) = outlen;
-    CAB(outpos) = CAB(outbuf);
   }
   
   CAB(decomp_cab) = cab;
   return DECR_OK;
 }
 
-static void free_decompression_temps(FDI_Int *fdi, const struct fdi_folder *fol,
-  fdi_decomp_state *decomp_state)
-{
-  switch (fol->comp_type & cffoldCOMPTYPE_MASK) {
-  case cffoldCOMPTYPE_LZX:
-    if (LZX(window)) {
-      fdi->free(LZX(window));
-      LZX(window) = NULL;
-    }
-    break;
-  case cffoldCOMPTYPE_QUANTUM:
-    if (QTM(window)) {
-      fdi->free(QTM(window));
-      QTM(window) = NULL;
-    }
-    break;
-  }
-}
-
 static void free_decompression_mem(FDI_Int *fdi, fdi_decomp_state *decomp_state)
 {
-  struct fdi_folder *fol;
   while (decomp_state) {
     fdi_decomp_state *prev_fds;
 
     fdi->close(CAB(cabhf));
+
+    if (CAB(decomp_window)) fdi->free(CAB(decomp_window));
+    if (CAB(rbuf)) fdi->free(CAB(rbuf));
 
     /* free the storage remembered by mii */
     if (CAB(mii).nextname) fdi->free(CAB(mii).nextname);
@@ -2236,11 +2601,7 @@ static void free_decompression_mem(FDI_Int *fdi, fdi_decomp_state *decomp_state)
     if (CAB(mii).prevname) fdi->free(CAB(mii).prevname);
     if (CAB(mii).previnfo) fdi->free(CAB(mii).previnfo);
 
-    while (CAB(firstfol)) {
-      fol = CAB(firstfol);
-      CAB(firstfol) = CAB(firstfol)->next;
-      fdi->free(fol);
-    }
+    if (CAB(folders)) fdi->free(CAB(folders));
     while (CAB(firstfile)) {
       struct fdi_file *file = CAB(firstfile);
       if (file->filename) fdi->free(file->filename);
@@ -2434,7 +2795,7 @@ BOOL __cdecl FDICopy(
   size_t            pathlen, filenamelen;
   char              emptystring = '\0';
   cab_UBYTE         buf[64];
-  struct fdi_folder *fol = NULL, *linkfol = NULL; 
+  struct fdi_folder *fol = NULL;
   struct fdi_file   *file = NULL, *linkfile = NULL;
   fdi_decomp_state *decomp_state;
   FDI_Int *fdi = get_fdi_ptr( hfdi );
@@ -2506,38 +2867,37 @@ BOOL __cdecl FDICopy(
   CAB(setID) = fdici.setID;
   CAB(iCabinet) = fdici.iCabinet;
   CAB(cabhf) = cabhf;
+  fdi_readbuf_init(fdi, decomp_state);
 
   /* read folders */
+  if (fdici.cFolders) {
+    CAB(folders) = fdi->alloc(fdici.cFolders * sizeof(struct fdi_folder));
+    if (!CAB(folders)) {
+      ERR("out of memory!\n");
+      set_error( fdi, FDIERROR_ALLOC_FAIL, ERROR_NOT_ENOUGH_MEMORY );
+      goto bail_and_fail;
+    }
+    ZeroMemory(CAB(folders), fdici.cFolders * sizeof(struct fdi_folder));
+    CAB(num_folders) = fdici.cFolders;
+  }
   for (i = 0; i < fdici.cFolders; i++) {
-    if (fdi->read(cabhf, buf, cffold_SIZEOF) != cffold_SIZEOF) {
+    if (fdi_cab_read(fdi, decomp_state, buf, cffold_SIZEOF) != cffold_SIZEOF) {
       set_error( fdi, FDIERROR_CORRUPT_CABINET, 0 );
       goto bail_and_fail;
     }
 
     if (CAB(mii).folder_resv > 0)
-      fdi->seek(cabhf, CAB(mii).folder_resv, SEEK_CUR);
+      fdi_cab_seek(fdi, decomp_state, CAB(mii).folder_resv, SEEK_CUR);
 
-    fol = fdi->alloc(sizeof(struct fdi_folder));
-    if (!fol) {
-      ERR("out of memory!\n");
-      set_error( fdi, FDIERROR_ALLOC_FAIL, ERROR_NOT_ENOUGH_MEMORY );
-      goto bail_and_fail;
-    }
-    ZeroMemory(fol, sizeof(struct fdi_folder));
-    if (!CAB(firstfol)) CAB(firstfol) = fol;
-
+    fol = &CAB(folders)[i];
     fol->offset = (cab_off_t) EndGetI32(buf+cffold_DataOffset);
     fol->num_blocks = EndGetI16(buf+cffold_NumBlocks);
     fol->comp_type  = EndGetI16(buf+cffold_CompType);
-
-    if (linkfol)
-      linkfol->next = fol; 
-    linkfol = fol;
   }
 
   /* read files */
   for (i = 0; i < fdici.cFiles; i++) {
-    if (fdi->read(cabhf, buf, cffile_SIZEOF) != cffile_SIZEOF) {
+    if (fdi_cab_read(fdi, decomp_state, buf, cffile_SIZEOF) != cffile_SIZEOF) {
       set_error( fdi, FDIERROR_CORRUPT_CABINET, 0 );
       goto bail_and_fail;
     }
@@ -2557,7 +2917,7 @@ BOOL __cdecl FDICopy(
     file->time     = EndGetI16(buf+cffile_Time);
     file->date     = EndGetI16(buf+cffile_Date);
     file->attribs  = EndGetI16(buf+cffile_Attribs);
-    file->filename = FDI_read_string(fdi, cabhf, fdici.cbCabinet);
+    file->filename = fdi_cab_read_string(fdi, decomp_state, fdici.cbCabinet);
 
     if (!file->filename) {
       set_error( fdi, FDIERROR_CORRUPT_CABINET, 0 );
@@ -2652,16 +3012,16 @@ BOOL __cdecl FDICopy(
 
     /* find the folder for this file if necc. */
     if (filehf) {
-      fol = CAB(firstfol);
-      if ((file->index & cffileCONTINUED_TO_NEXT) == cffileCONTINUED_TO_NEXT) {
+      if (!CAB(num_folders)) {
+        set_error( fdi, FDIERROR_CORRUPT_CABINET, 0 );
+        goto bail_and_fail;
+      }
+      if ((file->index & cffileCONTINUED_TO_NEXT) == cffileCONTINUED_TO_NEXT ||
+          file->index >= CAB(num_folders)) {
         /* pick the last folder */
-        while (fol->next) fol = fol->next;
+        fol = &CAB(folders)[CAB(num_folders) - 1];
       } else {
-        unsigned int i2;
-
-        for (i2 = 0; (i2 < file->index); i2++)
-          if (fol->next) /* bug resistance, should always be true */
-            fol = fol->next;
+        fol = &CAB(folders)[file->index];
       }
     }
 
@@ -2682,24 +3042,8 @@ BOOL __cdecl FDICopy(
 
         TRACE("Resetting folder for file %s.\n", debugstr_a(file->filename));
 
-        /* free stuff for the old decompressor */
-        switch (ct2) {
-        case cffoldCOMPTYPE_LZX:
-          if (LZX(window)) {
-            fdi->free(LZX(window));
-            LZX(window) = NULL;
-          }
-          break;
-        case cffoldCOMPTYPE_QUANTUM:
-          if (QTM(window)) {
-            fdi->free(QTM(window));
-            QTM(window) = NULL;
-          }
-          break;
-        }
-
         CAB(decomp_cab) = NULL;
-        CAB(fdi)->seek(CAB(cabhf), fol->offset, SEEK_SET);
+        fdi_cab_seek(CAB(fdi), decomp_state, fol->offset, SEEK_SET);
         CAB(offset) = 0;
         CAB(outlen) = 0;
 
@@ -2791,14 +3135,11 @@ BOOL __cdecl FDICopy(
     }
   }
 
-  if (fol) free_decompression_temps(fdi, fol, decomp_state);
   free_decompression_mem(fdi, decomp_state);
  
   return TRUE;
 
   bail_and_fail: /* here we free ram before error returns */
-
-  if (fol) free_decompression_temps(fdi, fol, decomp_state);
 
   if (filehf) fdi->close(filehf);
 

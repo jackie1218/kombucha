@@ -390,7 +390,9 @@ static HRESULT WINAPI StgStreamImpl_CopyTo(
 {
   StgStreamImpl* This = impl_from_IStream(iface);
   HRESULT        hr = S_OK;
-  BYTE           tmpBuffer[128];
+  BYTE           stackBuffer[256];
+  BYTE          *tmpBuffer = stackBuffer;
+  ULONG          bufSize = sizeof(stackBuffer);
   ULONG          bytesRead, bytesWritten, copySize;
   ULARGE_INTEGER totalBytesRead;
   ULARGE_INTEGER totalBytesWritten;
@@ -410,13 +412,24 @@ static HRESULT WINAPI StgStreamImpl_CopyTo(
   if ( pstm == 0 )
     return STG_E_INVALIDPOINTER;
 
+  if (cb.QuadPart > sizeof(stackBuffer))
+  {
+    ULONG allocSize = (cb.QuadPart < 65536) ? cb.LowPart : 65536;
+    BYTE *heapBuffer = HeapAlloc(GetProcessHeap(), 0, allocSize);
+    if (heapBuffer)
+    {
+      tmpBuffer = heapBuffer;
+      bufSize = allocSize;
+    }
+  }
+
   totalBytesRead.QuadPart = 0;
   totalBytesWritten.QuadPart = 0;
 
   while ( cb.QuadPart > 0 )
   {
-    if ( cb.QuadPart >= sizeof(tmpBuffer) )
-      copySize = sizeof(tmpBuffer);
+    if ( cb.QuadPart >= bufSize )
+      copySize = bufSize;
     else
       copySize = cb.LowPart;
 
@@ -447,6 +460,9 @@ static HRESULT WINAPI StgStreamImpl_CopyTo(
     else
       cb.QuadPart -= bytesRead;
   }
+
+  if (tmpBuffer != stackBuffer)
+    HeapFree(GetProcessHeap(), 0, tmpBuffer);
 
   if (pcbRead) pcbRead->QuadPart = totalBytesRead.QuadPart;
   if (pcbWritten) pcbWritten->QuadPart = totalBytesWritten.QuadPart;
