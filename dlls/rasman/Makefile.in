@@ -1,0 +1,6 @@
+MODULE    = rasman.dll
+IMPORTLIB = rasman
+
+SOURCES = \
+	main.c \
+	rpc.c

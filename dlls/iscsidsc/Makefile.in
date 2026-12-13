@@ -1,0 +1,5 @@
+MODULE    = iscsidsc.dll
+IMPORTLIB = iscsidsc
+
+SOURCES = \
+	main.c
