@@ -1,32 +1,32 @@
-@ stub CoreUICallComputeMaximumMessageSize
-@ stub CoreUICallCreateConversationHost
-@ stub CoreUICallCreateEndpointHost
-@ stub CoreUICallCreateEndpointHostWithSendPriority
-@ stub CoreUICallGetAddressOfParameterInBuffer
-@ stub CoreUICallReceive
-@ stub CoreUICallSend
-@ stub CoreUICallSendVaList
-@ stub CoreUIConfigureTestHost
-@ stub CoreUIConfigureUserIntegration
-@ stub CoreUICreate
-@ stub CoreUICreateAnonymousStream
-@ stub CoreUICreateEx
-@ stub CoreUIInitializeTestService
-@ stub CoreUIOpenExisting
-@ stub CoreUIRouteToTestRegistrar
-@ stub CoreUIUninitializeTestService
+@ cdecl CoreUICallComputeMaximumMessageSize(ptr ptr long ptr ptr ptr ptr)
+@ cdecl CoreUICallCreateConversationHost(ptr ptr ptr ptr)
+@ cdecl CoreUICallCreateEndpointHost(ptr ptr ptr)
+@ cdecl CoreUICallCreateEndpointHostWithSendPriority(ptr long ptr ptr)
+@ cdecl CoreUICallGetAddressOfParameterInBuffer(ptr long long ptr)
+@ cdecl CoreUICallReceive(ptr ptr long long ptr ptr ptr)
+@ varargs CoreUICallSend(ptr ptr long long long ptr)
+@ cdecl CoreUICallSendVaList(ptr ptr long long long ptr ptr)
+@ stdcall CoreUIConfigureTestHost()
+@ stdcall CoreUIConfigureUserIntegration(long)
+@ stdcall CoreUICreate(ptr)
+@ stdcall CoreUICreateAnonymousStream(ptr)
+@ stdcall CoreUICreateEx(long ptr)
+@ stdcall CoreUIInitializeTestService(long ptr ptr)
+@ stdcall CoreUIOpenExisting(ptr)
+@ stdcall CoreUIRouteToTestRegistrar(ptr ptr)
+@ stdcall CoreUIUninitializeTestService()
 @ stdcall -arch=i386 CreateDispatcherQueueController(long long long ptr)
 @ stdcall -arch=win64 CreateDispatcherQueueController(ptr ptr)
 @ stdcall CreateDispatcherQueueForCurrentThread(ptr)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetActivationFactory(ptr ptr)
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall GetDispatcherQueueForCurrentThread(ptr)
-@ stub MsgBlobCreateShared
-@ stub MsgBlobCreateStack
-@ stub MsgBufferShare
-@ stub MsgRelease
-@ stub MsgStringCreateShared
-@ stub MsgStringCreateStack
-@ stub ServiceMain
-@ stub SvchostPushServiceGlobals
+@ stdcall MsgBlobCreateShared(ptr long ptr)
+@ stdcall MsgBlobCreateStack(ptr long ptr ptr)
+@ stdcall MsgBufferShare(ptr ptr)
+@ stdcall MsgRelease(ptr)
+@ stdcall MsgStringCreateShared(wstr long ptr)
+@ stdcall MsgStringCreateStack(wstr long ptr ptr)
+@ stdcall ServiceMain(long ptr)
+@ stdcall SvchostPushServiceGlobals(ptr)

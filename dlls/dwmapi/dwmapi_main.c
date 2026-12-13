@@ -1322,3 +1322,300 @@ HRESULT WINAPI DwmTetherContact(DWORD dwPointerID, BOOL fEnable, POINT ptTether)
     TRACE("(%lu, %d, (%ld, %ld))\n", dwPointerID, fEnable, ptTether.x, ptTether.y);
     return S_OK;
 }
+
+/**********************************************************************
+ *           DwmTetherTextContact   (DWMAPI.156)
+ */
+HRESULT WINAPI DwmTetherTextContact(DWORD pointer_id, BOOL enable, POINT pt, BOOL unknown)
+{
+    TRACE("(%lu, %d, (%ld, %ld), %d)\n", pointer_id, enable, pt.x, pt.y, unknown);
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmModifyPreviousDxFrameDuration  (DWMAPI.@)
+ */
+HRESULT WINAPI DwmModifyPreviousDxFrameDuration(HWND hwnd, INT refreshes, BOOL relative)
+{
+    TRACE("(%p, %d, %d)\n", hwnd, refreshes, relative);
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmSetDxFrameDuration  (DWMAPI.@)
+ */
+HRESULT WINAPI DwmSetDxFrameDuration(HWND hwnd, INT refreshes)
+{
+    TRACE("(%p, %d)\n", hwnd, refreshes);
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmpDxGetWindowSharedSurface  (DWMAPI.100)
+ */
+HRESULT WINAPI DwmpDxGetWindowSharedSurface(HWND hwnd, LUID adapter_luid, HMONITOR hmonitor,
+        DWORD flags, DWORD *format, HANDLE *surface_handle, UINT64 *update_id)
+{
+    FIXME("(%p, %#lx:%#lx, %p, %#lx, %p, %p, %p) stub\n", hwnd, adapter_luid.HighPart,
+          adapter_luid.LowPart, hmonitor, flags, format, surface_handle, update_id);
+
+    if (!format || !surface_handle)
+        return E_INVALIDARG;
+
+    *surface_handle = NULL;
+    if (update_id)
+        *update_id = 0;
+
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmpDxUpdateWindowSharedSurface  (DWMAPI.101)
+ */
+HRESULT WINAPI DwmpDxUpdateWindowSharedSurface(HWND hwnd, UINT64 update_id, DWORD flags,
+        HMONITOR hmonitor, const RECT *dirty_rect)
+{
+    TRACE("(%p, %I64u, %#lx, %p, %s)\n", hwnd, update_id, flags, hmonitor,
+          wine_dbgstr_rect(dirty_rect));
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpDxBindSwapChain    (DWMAPI.125)
+ */
+HRESULT WINAPI DwmpDxBindSwapChain(HWND hwnd, HANDLE swapchain, DWORD flags)
+{
+    FIXME("(%p, %p, %#lx) stub\n", hwnd, swapchain, flags);
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmpDxUnbindSwapChain  (DWMAPI.126)
+ */
+HRESULT WINAPI DwmpDxUnbindSwapChain(HWND hwnd, HANDLE swapchain)
+{
+    FIXME("(%p, %p) stub\n", hwnd, swapchain);
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmpRenderFlick        (DWMAPI.135)
+ */
+HRESULT WINAPI DwmpRenderFlick(DWORD action, POINT pt)
+{
+    TRACE("(%#lx, (%ld, %ld))\n", action, pt.x, pt.y);
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpAllocateSecurityDescriptor  (DWMAPI.136)
+ */
+HRESULT WINAPI DwmpAllocateSecurityDescriptor(PSECURITY_DESCRIPTOR *out_sd, ACCESS_MASK access_mask)
+{
+    SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
+    PSID sid = NULL;
+    DWORD acl_size, total_size;
+    SECURITY_DESCRIPTOR *sd;
+    ACL *acl;
+    HRESULT hr = S_OK;
+
+    TRACE("(%p, %#lx)\n", out_sd, access_mask);
+
+    if (!out_sd)
+        return E_INVALIDARG;
+    *out_sd = NULL;
+
+    if (!AllocateAndInitializeSid(&nt_auth, 1, SECURITY_AUTHENTICATED_USER_RID,
+            0, 0, 0, 0, 0, 0, 0, &sid))
+        return HRESULT_FROM_WIN32(GetLastError());
+
+    acl_size = sizeof(ACL) + sizeof(ACCESS_ALLOWED_ACE) - sizeof(DWORD) + GetLengthSid(sid);
+    total_size = sizeof(SECURITY_DESCRIPTOR) + acl_size;
+
+    sd = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, total_size);
+    if (!sd)
+    {
+        FreeSid(sid);
+        return E_OUTOFMEMORY;
+    }
+
+    acl = (ACL *)(sd + 1);
+    if (!InitializeSecurityDescriptor(sd, SECURITY_DESCRIPTOR_REVISION) ||
+        !InitializeAcl(acl, acl_size, ACL_REVISION) ||
+        !AddAccessAllowedAce(acl, ACL_REVISION, access_mask, sid) ||
+        !SetSecurityDescriptorDacl(sd, TRUE, acl, FALSE))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        HeapFree(GetProcessHeap(), 0, sd);
+    }
+    else
+    {
+        *out_sd = sd;
+    }
+
+    FreeSid(sid);
+    return hr;
+}
+
+/**********************************************************************
+ *           DwmpFreeSecurityDescriptor  (DWMAPI.137)
+ */
+BOOL WINAPI DwmpFreeSecurityDescriptor(PSECURITY_DESCRIPTOR sd)
+{
+    TRACE("(%p)\n", sd);
+    if (!sd)
+        return TRUE;
+    return HeapFree(GetProcessHeap(), 0, sd);
+}
+
+/**********************************************************************
+ *           DwmpEnableDDASupport   (DWMAPI.143)
+ */
+HRESULT WINAPI DwmpEnableDDASupport(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpUpdateProxyWindowForCapture  (DWMAPI.183)
+ */
+HRESULT WINAPI DwmpUpdateProxyWindowForCapture(HWND proxy_hwnd, HWND target_hwnd)
+{
+    FIXME("(%p, %p) stub\n", proxy_hwnd, target_hwnd);
+
+    if (!proxy_hwnd)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpRestartComposition (DWMAPI.103)
+ */
+HRESULT WINAPI DwmpRestartComposition(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpSetColorizationColor (DWMAPI.104)
+ */
+HRESULT WINAPI DwmpSetColorizationColor(DWORD color, BOOL opaque, BOOL unknown)
+{
+    TRACE("(%#lx, %d, %d)\n", color, opaque, unknown);
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmpStartOrStopFlip3D  (DWMAPI.105)
+ */
+HRESULT WINAPI DwmpStartOrStopFlip3D(void)
+{
+    TRACE("()\n");
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpIsCompositionCapable (DWMAPI.106)
+ */
+HRESULT WINAPI DwmpIsCompositionCapable(DWORD flags, BOOL *capable)
+{
+    TRACE("(%#lx, %p)\n", flags, capable);
+
+    if (!capable)
+        return E_INVALIDARG;
+    *capable = TRUE;
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpGetGlobalState     (DWMAPI.107)
+ */
+HRESULT WINAPI DwmpGetGlobalState(DWORD *state)
+{
+    FIXME("(%p) stub\n", state);
+
+    if (!state)
+        return E_INVALIDARG;
+    memset(state, 0, 4 * sizeof(DWORD));
+    return S_OK;
+}
+
+/**********************************************************************
+ *           DwmpEnableRedirection  (DWMAPI.108)
+ */
+HRESULT WINAPI DwmpEnableRedirection(BOOL enable)
+{
+    TRACE("(%d)\n", enable);
+    return E_NOTIMPL;
+}
+
+/**********************************************************************
+ *           DwmpOpenGraphicsStream (DWMAPI.109)
+ */
+HRESULT WINAPI DwmpOpenGraphicsStream(void *arg1, void *arg2)
+{
+    TRACE("(%p, %p)\n", arg1, arg2);
+    return DWM_E_COMPOSITIONDISABLED;
+}
+
+/**********************************************************************
+ *           DwmpCloseGraphicsStream (DWMAPI.110)
+ */
+HRESULT WINAPI DwmpCloseGraphicsStream(void)
+{
+    TRACE("()\n");
+    return DWM_E_COMPOSITIONDISABLED;
+}
+
+/**********************************************************************
+ *           DwmpSetGraphicsStreamTransformHint (DWMAPI.112)
+ */
+HRESULT WINAPI DwmpSetGraphicsStreamTransformHint(const MilMatrix3x2D *transform)
+{
+    TRACE("(%p)\n", transform);
+    return DWM_E_COMPOSITIONDISABLED;
+}
+
+/**********************************************************************
+ *           DwmpGetCompositionTimingInfoEx (DWMAPI.132)
+ */
+HRESULT WINAPI DwmpGetCompositionTimingInfoEx(HWND hwnd, DWM_TIMING_INFO *info)
+{
+    UINT32 orig_size;
+    HRESULT hr;
+
+    TRACE("(%p, %p)\n", hwnd, info);
+
+    if (!info)
+        return E_INVALIDARG;
+
+    orig_size = info->cbSize;
+    if (orig_size != sizeof(DWM_TIMING_INFO) && orig_size != sizeof(DWM_TIMING_INFO) + 24)
+        return MILERR_MISMATCHED_SIZE;
+
+    if (hwnd != NULL)
+        return E_INVALIDARG;
+
+    if (orig_size == sizeof(DWM_TIMING_INFO) + 24)
+        memset((BYTE *)info + sizeof(DWM_TIMING_INFO), 0, 24);
+
+    info->cbSize = sizeof(DWM_TIMING_INFO);
+    hr = DwmGetCompositionTimingInfo(hwnd, info);
+    info->cbSize = orig_size;
+    return hr;
+}
+
+/**********************************************************************
+ *           DllGetClassObject      (DWMAPI.@)
+ */
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p)\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_POINTER;
+    *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}

@@ -8,6 +8,7 @@
 9  stdcall -noname EnumThemeColors(wstr wstr long ptr)
 10 stdcall -noname EnumThemeSizes(wstr wstr long ptr)
 11 stdcall -noname ParseThemeIniFile(wstr wstr ptr ptr)
+12 stdcall BeginPanningFeedback(ptr)
 13 stub -noname DrawNCPreview
 14 stub -noname RegisterDefaultTheme
 15 stub -noname DumpLoadedThemeToTextFile
@@ -32,13 +33,17 @@
 34 stdcall -noname ThemeHooksInstall()
 35 stdcall -noname ThemeHooksRemove()
 36 stub -noname RefreshThemeForTS
-43 stub -noname ClassicGetSystemMetrics
-44 stub -noname ClassicSystemParametersInfoA
-45 stub -noname ClassicSystemParametersInfoW
-46 stub -noname ClassicAdjustWindowRectEx
+43 stdcall -noname ClassicGetSystemMetrics(long)
+44 stdcall -noname ClassicSystemParametersInfoA(long long ptr long)
+45 stdcall -noname ClassicSystemParametersInfoW(long long ptr long)
+46 stdcall -noname ClassicAdjustWindowRectEx(ptr long long long)
 47 stdcall DrawThemeBackgroundEx(ptr ptr long long ptr ptr)
 48 stub -noname GetThemeParseErrorInfo
 49 stub @
+52 stdcall -private DllCanUnloadNow()
+53 stdcall -private DllGetActivationFactory(ptr ptr)
+54 stdcall -private DllGetClassObject(ptr ptr ptr)
+59 stdcall DrawThemeParentBackgroundEx(ptr ptr long ptr)
 60 stub -noname CreateThemeDataFromObjects
 61 stdcall OpenThemeDataEx(ptr wstr long)
 62 stub -noname ServerClearStockObjects
@@ -48,12 +53,21 @@
 98 stdcall GetImmersiveUserColorSetPreference(long long)
 100 stdcall -noname GetImmersiveColorNamedTypeByIndex(long)
 104 stdcall -noname RefreshImmersiveColorPolicyState()
+120 stdcall GetUserColorPreference(ptr long)
+121 stdcall GetColorFromPreference(ptr long long long)
 132 stdcall -noname ShouldAppsUseDarkMode()
 133 stdcall -noname AllowDarkModeForWindow(ptr long)
+134 stdcall EndPanningFeedback(ptr long)
 135 stdcall -noname SetPreferredAppMode(long)
 136 stdcall -noname FlushMenuThemes()
 137 stdcall -noname IsDarkModeAllowedForWindow(ptr)
 138 stdcall -noname ShouldSystemUseDarkMode()
+139 stdcall -noname IsDarkModeAllowedForApp()
+140 stdcall -noname uxtheme_ordinal_140(ptr long long)
+141 stdcall -noname uxtheme_ordinal_141()
+142 stdcall -noname uxtheme_ordinal_142(ptr)
+143 stdcall -noname uxtheme_ordinal_143()
+145 stdcall -noname uxtheme_ordinal_145(ptr long)
 
 # Standard functions
 @ stdcall BeginBufferedAnimation(ptr ptr ptr long ptr ptr ptr ptr)
@@ -80,6 +94,8 @@
 @ stdcall GetBufferedPaintTargetDC(ptr)
 @ stdcall GetBufferedPaintTargetRect(ptr ptr)
 @ stdcall GetCurrentThemeName(ptr long ptr long ptr long)
+@ stdcall GetThemeAnimationProperty(ptr long long long ptr long ptr)
+@ stdcall GetThemeAnimationTransform(ptr long long long ptr long ptr)
 @ stdcall GetThemeAppProperties()
 @ stdcall GetThemeBackgroundContentRect(ptr ptr long long ptr ptr)
 @ stdcall GetThemeBackgroundExtent(ptr ptr long long ptr ptr)
@@ -110,6 +126,7 @@
 @ stdcall GetThemeSysString(ptr long wstr long)
 @ stdcall GetThemeTextExtent(ptr ptr long long wstr long long ptr ptr)
 @ stdcall GetThemeTextMetrics(ptr ptr long long ptr)
+@ stdcall GetThemeTimingFunction(ptr long ptr long ptr)
 @ stdcall GetThemeTransitionDuration(ptr long long long long ptr)
 @ stdcall GetWindowTheme(ptr)
 @ stdcall HitTestThemeBackground(ptr long long long long ptr long int64 ptr)
@@ -124,3 +141,5 @@
 @ stdcall SetThemeAppProperties(long)
 @ stdcall SetWindowTheme(ptr wstr wstr)
 @ stdcall SetWindowThemeAttribute(ptr long ptr long)
+@ stdcall ThemeInitApiHook(long ptr)
+@ stdcall UpdatePanningFeedback(ptr long long long)
