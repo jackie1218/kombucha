@@ -5301,6 +5301,7 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec, 
     }
     else if (err == EXCEPTION_WRITE_FAULT)
     {
+        BOOL mprotected = FALSE;
         if (vprot & VPROT_WRITEWATCH)
         {
             if (enable_write_exceptions && is_vprot_exec_write( vprot ) && !data->allow_writes)
@@ -5312,22 +5313,39 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec, 
             else
             {
                 set_page_vprot_bits( page, host_page_size, 0, VPROT_WRITEWATCH );
-                mprotect_range( page, host_page_size, 0, 0 );
+                if ((vprot & VPROT_COMMITTED) && (vprot & VPROT_WRITECOPY))
+                {
+                    struct file_view *view = find_view( page, 0 );
+                    if (break_cow_page( view, page ))
+                    {
+                        mprotected = TRUE;
+                        ret = STATUS_SUCCESS;
+                    }
+                }
+                else
+                {
+                    mprotect_range( page, host_page_size, 0, 0 );
+                    mprotected = TRUE;
+                }
             }
         }
-        if (ret != STATUS_IN_PAGE_ERROR && (vprot & VPROT_COMMITTED) && (vprot & VPROT_WRITECOPY) &&
-            !(get_host_page_vprot( page ) & VPROT_WRITEWATCH))
+        else if ((vprot & VPROT_COMMITTED) && (vprot & VPROT_WRITECOPY))
         {
             struct file_view *view = find_view( page, 0 );
-            if (break_cow_page( view, page )) ret = STATUS_SUCCESS;
+            if (break_cow_page( view, page ))
+            {
+                mprotected = TRUE;
+                ret = STATUS_SUCCESS;
+            }
         }
-        else if (ret != STATUS_IN_PAGE_ERROR && is_write_exec_fault( page, vprot ))
+        else if (is_write_exec_fault( page, vprot ))
         {
             mprotect_range( page, host_page_size, 0, VPROT_EXEC );
+            mprotected = TRUE;
             ret = STATUS_SUCCESS;
         }
         /* ignore fault if page is writable now */
-        if (ret != STATUS_SUCCESS)
+        if (ret != STATUS_IN_PAGE_ERROR)
         {
             struct file_view *view = find_view( page, 1 );
             if (get_unix_prot_ex( get_host_page_vprot( page ), view_uses_hw_cow( view )) & PROT_WRITE)
@@ -5335,8 +5353,7 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec, 
                 if ((vprot & (VPROT_WRITEWATCH | VPROT_COW_BROKEN)) ||
                     (view && (view->protect & (VPROT_WRITEWATCH | VPROT_WRITECOPY))))
                 {
-                    if (!(vprot & VPROT_WRITEWATCH))
-                        mprotect_range_view( view, page, host_page_size, 0, 0 );
+                    if (!mprotected) mprotect_range_view( view, page, host_page_size, 0, 0 );
                     ret = STATUS_SUCCESS;
                 }
             }
@@ -10269,95 +10286,4 @@ NTSTATUS WINAPI NtMapUserPhysicalPagesScatter( PVOID *addresses, ULONG_PTR num_p
 
     server_leave_uninterrupted_section( &virtual_mutex, &sigset );
     return status;
-}
-
-
-/***********************************************************************
- *           NtPssCaptureVaSpaceBulk (NTDLL.@)
- */
-NTSTATUS WINAPI NtPssCaptureVaSpaceBulk( HANDLE process, PVOID base_address, PVOID bulk_info,
-                                         SIZE_T bulk_size, SIZE_T *ret_size )
-{
-    MEMORY_BASIC_INFORMATION mbi;
-    SIZE_T out_len = 0;
-    NTSTATUS status;
-
-    TRACE( "(%p, %p, %p, %zu, %p)\n", process, base_address, bulk_info, bulk_size, ret_size );
-
-    if (!bulk_info || bulk_size < sizeof(mbi))
-    {
-        if (ret_size) *ret_size = sizeof(mbi);
-        return STATUS_BUFFER_TOO_SMALL;
-    }
-
-    status = NtQueryVirtualMemory( process, base_address, MemoryBasicInformation, &mbi, sizeof(mbi), &out_len );
-    if (!status)
-    {
-        memcpy( bulk_info, &mbi, sizeof(mbi) );
-        if (ret_size) *ret_size = sizeof(mbi);
-    }
-    return status;
-}
-
-
-/***********************************************************************
- *           NtCreateEnclave (NTDLL.@)
- */
-NTSTATUS WINAPI NtCreateEnclave( HANDLE process, PVOID *base_address, ULONG_PTR zero_bits, SIZE_T size,
-                                 SIZE_T initial_commit, ULONG enclave_type, PVOID enclave_info,
-                                 ULONG info_len, ULONG *enclave_error )
-{
-    FIXME( "(%p, %p, %#lx, %zu, %zu, %u, %p, %u, %p) stub\n", process, base_address,
-           (unsigned long)zero_bits, size, initial_commit, (unsigned int)enclave_type,
-           enclave_info, (unsigned int)info_len, enclave_error );
-    if (enclave_error) *enclave_error = 0;
-    return STATUS_NOT_SUPPORTED;
-}
-
-
-/***********************************************************************
- *           NtInitializeEnclave (NTDLL.@)
- */
-NTSTATUS WINAPI NtInitializeEnclave( HANDLE process, PVOID base_address, PVOID enclave_info,
-                                     ULONG info_len, ULONG *enclave_error )
-{
-    FIXME( "(%p, %p, %p, %u, %p) stub\n", process, base_address, enclave_info, (unsigned int)info_len, enclave_error );
-    if (enclave_error) *enclave_error = 0;
-    return STATUS_NOT_SUPPORTED;
-}
-
-
-/***********************************************************************
- *           NtLoadEnclaveData (NTDLL.@)
- */
-NTSTATUS WINAPI NtLoadEnclaveData( HANDLE process, PVOID base_address, PVOID buffer, SIZE_T buffer_size,
-                                   ULONG protect, PVOID page_info, ULONG info_len,
-                                   SIZE_T *num_written, ULONG *enclave_error )
-{
-    FIXME( "(%p, %p, %p, %zu, %#x, %p, %u, %p, %p) stub\n", process, base_address, buffer, buffer_size,
-           (unsigned int)protect, page_info, (unsigned int)info_len, num_written, enclave_error );
-    if (num_written) *num_written = 0;
-    if (enclave_error) *enclave_error = 0;
-    return STATUS_NOT_SUPPORTED;
-}
-
-
-/***********************************************************************
- *           NtCallEnclave (NTDLL.@)
- */
-NTSTATUS WINAPI NtCallEnclave( PVOID routine, PVOID param, BOOLEAN wait_for_thread, PVOID *ret_val )
-{
-    FIXME( "(%p, %p, %u, %p) stub\n", routine, param, wait_for_thread, ret_val );
-    if (ret_val) *ret_val = NULL;
-    return STATUS_NOT_SUPPORTED;
-}
-
-
-/***********************************************************************
- *           NtTerminateEnclave (NTDLL.@)
- */
-NTSTATUS WINAPI NtTerminateEnclave( PVOID base_address, BOOLEAN wait_for_threads )
-{
-    FIXME( "(%p, %u) stub\n", base_address, wait_for_threads );
-    return STATUS_NOT_SUPPORTED;
 }
