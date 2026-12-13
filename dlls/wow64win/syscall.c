@@ -28,6 +28,7 @@
 #include "rtlsupportapi.h"
 #include "wow64win_private.h"
 
+#ifdef ALL_SYSCALL_STUBS
 static void DECLSPEC_NORETURN stub_syscall( const char *name )
 {
     EXCEPTION_RECORD record;
@@ -44,6 +45,8 @@ static void DECLSPEC_NORETURN stub_syscall( const char *name )
 
 #define SYSCALL_STUB(name) NTSTATUS WINAPI wow64_ ## name( UINT *args ) { stub_syscall( #name ); }
 ALL_SYSCALL_STUBS
+#undef SYSCALL_STUB
+#endif
 
 static void * const win32_syscalls[] =
 {

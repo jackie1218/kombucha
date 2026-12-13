@@ -25,6 +25,7 @@
 #include "winbase.h"
 #include "ntgdi.h"
 #include "ntuser.h"
+#include "win32u_syscalls.h"
 #include "rtlsupportapi.h"
 #include "wine/unixlib.h"
 #include "wine/asm.h"
@@ -3212,8 +3213,13 @@ DWORD SYSCALL_API NtGdiSetFontEnumeration( DWORD flags )
     SYSCALL_FUNC( NtGdiSetFontEnumeration );
 }
 
+#include "win32u_arm64ec.h"
+
+#ifdef ALL_SYSCALL_STUBS
 #define SYSCALL_STUB(name) NTSTATUS SYSCALL_API name(void) { SYSCALL_FUNC( name ); }
 ALL_SYSCALL_STUBS
+#undef SYSCALL_STUB
+#endif
 
 #else /*  __arm64ec__ */
 
@@ -3228,6 +3234,64 @@ ALL_SYSCALLS
 
 #endif /*  __arm64ec__ */
 
+#ifdef _WIN64
+const WORD gDispatchTableValues[2] = { 0x05dd, 0x0e46 };
+#else
+const WORD gDispatchTableValues[2] = { 0x05db, 0x0e3e };
+#endif
+
+void * CDECL ABI_Get_DpiMetricsArray( const char *base )
+{
+    return base ? (void *)(base + 0x1de8) : NULL;
+}
+
+void * CDECL ABI_Get_OemBitmapSetArray( const char *base )
+{
+    return base ? (void *)(base + 0x2388) : NULL;
+}
+
+DWORD CDECL ABI_Get_cbwndExtraInternal( const char *base )
+{
+    return base ? *(const DWORD *)(base + 0x150) : 0;
+}
+
+UINT64 WINAPI ABI_Get_ForegroundWindow( const char *base )
+{
+    return base ? *(const UINT64 *)(base + 0x1de0) : 0;
+}
+
+void * WINAPI ABI_Get_apfnClientWorkerNtDll( const char *base )
+{
+    return base ? (void *)(base + 0x1d50) : NULL;
+}
+
+DWORD WINAPI ABI_Get_currentMonitorTopologyId( const char *base )
+{
+    return base ? *(const DWORD *)(base + 0x1d4c) : 0;
+}
+
+void * WINAPI ABI_Get_tooltipStrings( const char *base )
+{
+    return base ? (void *)(base + 0x1bb0) : NULL;
+}
+
+BOOL WINAPI NtUserForceMaxTouchpadSensitivityForCurrentProcess( BOOL enable )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI NtUserGrantJobUIRestrictionException( HANDLE job, HWND hwnd, ULONG flags )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
+
+BOOL WINAPI NtUserPromotePrimaryPointerToDrag( void )
+{
+    RtlSetLastWin32Error( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
 
 void *dummy = NtQueryVirtualMemory;  /* forced import to avoid link error with winecrt0 */
 
