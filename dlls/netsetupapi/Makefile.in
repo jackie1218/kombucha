@@ -1,0 +1,5 @@
+MODULE    = netsetupapi.dll
+IMPORTLIB = netsetupapi
+
+SOURCES = \
+	main.c

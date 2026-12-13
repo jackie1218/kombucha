@@ -1,0 +1,5 @@
+MODULE    = wmidcom.dll
+IMPORTLIB = wmidcom
+
+SOURCES = \
+	main.c
