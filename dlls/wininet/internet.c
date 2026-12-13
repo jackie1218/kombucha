@@ -5386,3 +5386,736 @@ DWORD WINAPI ShowClientAuthCerts(HWND parent)
     FIXME("%p: stub\n", parent);
     return 0;
 }
+
+static WCHAR *heap_strndupW( const WCHAR *src, SIZE_T len )
+{
+    WCHAR *dst = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) );
+    if (dst)
+    {
+        memcpy( dst, src, len * sizeof(WCHAR) );
+        dst[len] = 0;
+    }
+    return dst;
+}
+
+/***********************************************************************
+ *      InternetFreeCookies (WININET.@)
+ */
+VOID WINAPI InternetFreeCookies( INTERNET_COOKIE2 *cookies, DWORD count )
+{
+    DWORD i;
+
+    TRACE( "(%p, %lu)\n", cookies, count );
+
+    if (!cookies) return;
+    for (i = 0; i < count; i++)
+    {
+        HeapFree( GetProcessHeap(), 0, cookies[i].pwszName );
+        HeapFree( GetProcessHeap(), 0, cookies[i].pwszValue );
+        HeapFree( GetProcessHeap(), 0, cookies[i].pwszDomain );
+        HeapFree( GetProcessHeap(), 0, cookies[i].pwszPath );
+    }
+    HeapFree( GetProcessHeap(), 0, cookies );
+}
+
+/***********************************************************************
+ *      InternetGetCookieEx2 (WININET.@)
+ */
+DWORD WINAPI InternetGetCookieEx2( PCWSTR url, PCWSTR cookie_name, DWORD flags,
+                                   INTERNET_COOKIE2 **cookies, DWORD *cookie_count )
+{
+    DWORD size = 0, count = 0, cap = 0;
+    WCHAR *buf, *p;
+    INTERNET_COOKIE2 *arr = NULL;
+
+    TRACE( "(%s, %s, %#lx, %p, %p)\n", debugstr_w(url), debugstr_w(cookie_name),
+           flags, cookies, cookie_count );
+
+    if (!url || !cookies || !cookie_count)
+        return ERROR_INVALID_PARAMETER;
+
+    *cookies = NULL;
+    *cookie_count = 0;
+
+    if (!InternetGetCookieExW( url, cookie_name, NULL, &size, flags, NULL ))
+    {
+        DWORD err = GetLastError();
+        if (err != ERROR_INSUFFICIENT_BUFFER)
+            return err;
+    }
+
+    if (!size) return ERROR_NO_MORE_ITEMS;
+
+    buf = HeapAlloc( GetProcessHeap(), 0, (size + 1) * sizeof(WCHAR) );
+    if (!buf) return ERROR_NOT_ENOUGH_MEMORY;
+
+    if (!InternetGetCookieExW( url, cookie_name, buf, &size, flags, NULL ))
+    {
+        DWORD err = GetLastError();
+        HeapFree( GetProcessHeap(), 0, buf );
+        return err;
+    }
+
+    p = buf;
+    while (*p)
+    {
+        WCHAR *sep, *eq, *name_start, *val_start;
+        SIZE_T name_len, val_len;
+
+        while (*p == ' ' || *p == '\t' || *p == ';') p++;
+        if (!*p) break;
+
+        sep = wcschr( p, ';' );
+        if (!sep) sep = p + wcslen( p );
+
+        eq = wcschr( p, '=' );
+        if (eq && eq < sep)
+        {
+            name_start = p;
+            name_len = eq - p;
+            val_start = eq + 1;
+            val_len = sep - val_start;
+        }
+        else
+        {
+            name_start = L"";
+            name_len = 0;
+            val_start = p;
+            val_len = sep - p;
+        }
+
+        if (count == cap)
+        {
+            DWORD new_cap = cap ? cap * 2 : 4;
+            INTERNET_COOKIE2 *new_arr = arr
+                ? HeapReAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, arr, new_cap * sizeof(*arr) )
+                : HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, new_cap * sizeof(*arr) );
+            if (!new_arr)
+            {
+                InternetFreeCookies( arr, count );
+                HeapFree( GetProcessHeap(), 0, buf );
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            arr = new_arr;
+            cap = new_cap;
+        }
+
+        arr[count].pwszName = heap_strndupW( name_start, name_len );
+        arr[count].pwszValue = heap_strndupW( val_start, val_len );
+        if (!arr[count].pwszName || !arr[count].pwszValue)
+        {
+            InternetFreeCookies( arr, count + 1 );
+            HeapFree( GetProcessHeap(), 0, buf );
+            return ERROR_NOT_ENOUGH_MEMORY;
+        }
+        count++;
+        p = *sep ? sep + 1 : sep;
+    }
+
+    HeapFree( GetProcessHeap(), 0, buf );
+    *cookies = arr;
+    *cookie_count = count;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      InternetSetCookieEx2 (WININET.@)
+ */
+DWORD WINAPI InternetSetCookieEx2( PCWSTR url, const INTERNET_COOKIE2 *cookie, PCWSTR p3p_policy,
+                                   DWORD flags, DWORD *cookie_state )
+{
+    WCHAR *data;
+    SIZE_T len;
+    DWORD state;
+
+    TRACE( "(%s, %p, %s, %#lx, %p)\n", debugstr_w(url), cookie, debugstr_w(p3p_policy),
+           flags, cookie_state );
+
+    if (!url || !cookie || !cookie_state)
+        return ERROR_INVALID_PARAMETER;
+
+    len = (cookie->pwszName ? wcslen( cookie->pwszName ) : 0) + 1 +
+          (cookie->pwszValue ? wcslen( cookie->pwszValue ) : 0) +
+          (cookie->pwszDomain ? wcslen( cookie->pwszDomain ) + 10 : 0) +
+          (cookie->pwszPath ? wcslen( cookie->pwszPath ) + 8 : 0) + 32;
+
+    data = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) );
+    if (!data) return ERROR_NOT_ENOUGH_MEMORY;
+
+    data[0] = 0;
+    if (cookie->pwszName && *cookie->pwszName)
+    {
+        wcscat( data, cookie->pwszName );
+        wcscat( data, L"=" );
+    }
+    if (cookie->pwszValue) wcscat( data, cookie->pwszValue );
+    if (cookie->pwszDomain && *cookie->pwszDomain)
+    {
+        wcscat( data, L"; domain=" );
+        wcscat( data, cookie->pwszDomain );
+    }
+    if (cookie->pwszPath && *cookie->pwszPath)
+    {
+        wcscat( data, L"; path=" );
+        wcscat( data, cookie->pwszPath );
+    }
+    if (cookie->dwFlags & INTERNET_COOKIE_IS_SECURE) wcscat( data, L"; secure" );
+    if (cookie->dwFlags & INTERNET_COOKIE_HTTPONLY) wcscat( data, L"; httponly" );
+
+    state = InternetSetCookieExW( url, NULL, data, flags, (DWORD_PTR)p3p_policy );
+    HeapFree( GetProcessHeap(), 0, data );
+    *cookie_state = state;
+    if (!state) return GetLastError();
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      InternetConvertUrlFromWireToWideChar (WININET.@)
+ */
+DWORD WINAPI InternetConvertUrlFromWireToWideChar( PCSTR url, DWORD url_len, PCWSTR base_url,
+                                                   DWORD cp_host, DWORD cp_path, BOOL encode_extra,
+                                                   DWORD cp_extra, PWSTR *converted_url )
+{
+    int len;
+    WCHAR *out;
+    UINT cp = cp_path ? cp_path : CP_UTF8;
+
+    TRACE( "(%s, %lu, %s, %lu, %lu, %d, %lu, %p)\n", debugstr_an(url, url_len), url_len,
+           debugstr_w(base_url), cp_host, cp_path, encode_extra, cp_extra, converted_url );
+
+    if (!url || !converted_url)
+        return ERROR_INVALID_PARAMETER;
+
+    *converted_url = NULL;
+    len = MultiByteToWideChar( cp, 0, url, url_len ? (int)url_len : -1, NULL, 0 );
+    if (len <= 0)
+    {
+        cp = CP_ACP;
+        len = MultiByteToWideChar( cp, 0, url, url_len ? (int)url_len : -1, NULL, 0 );
+        if (len <= 0) return ERROR_INVALID_PARAMETER;
+    }
+
+    out = HeapAlloc( GetProcessHeap(), 0, (len + 1) * sizeof(WCHAR) );
+    if (!out) return ERROR_NOT_ENOUGH_MEMORY;
+
+    MultiByteToWideChar( cp, 0, url, url_len ? (int)url_len : -1, out, len );
+    out[len] = 0;
+    *converted_url = out;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      HttpPushEnable (WININET.@)
+ */
+DWORD WINAPI HttpPushEnable( HINTERNET hrequest, HTTP_PUSH_TRANSPORT_SETTING *setting,
+                             HTTP_PUSH_WAIT_HANDLE *wait_handle )
+{
+    FIXME( "(%p, %p, %p): stub\n", hrequest, setting, wait_handle );
+    if (!hrequest || !wait_handle) return ERROR_INVALID_PARAMETER;
+    *wait_handle = NULL;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *      HttpPushWait (WININET.@)
+ */
+DWORD WINAPI HttpPushWait( HTTP_PUSH_WAIT_HANDLE wait_handle, HTTP_PUSH_WAIT_TYPE type,
+                           HTTP_PUSH_NOTIFICATION_STATUS *status )
+{
+    FIXME( "(%p, %d, %p): stub\n", wait_handle, type, status );
+    if (!wait_handle) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *      HttpPushClose (WININET.@)
+ */
+VOID WINAPI HttpPushClose( HTTP_PUSH_WAIT_HANDLE wait_handle )
+{
+    TRACE( "(%p)\n", wait_handle );
+}
+
+/***********************************************************************
+ *      HttpIsHostHstsEnabled (WININET.@)
+ */
+DWORD WINAPI HttpIsHostHstsEnabled( PCWSTR url, BOOL *is_hsts )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(url), is_hsts );
+
+    if (!url || !is_hsts)
+        return ERROR_INVALID_PARAMETER;
+
+    *is_hsts = FALSE;
+    return ERROR_SUCCESS;
+}
+
+struct dep_handle
+{
+    LONG ref;
+};
+
+/***********************************************************************
+ *      HttpOpenDependencyHandle (WININET.@)
+ */
+DWORD WINAPI HttpOpenDependencyHandle( HINTERNET hrequest, BOOL background, HINTERNET *dep_handle )
+{
+    struct dep_handle *dep;
+
+    TRACE( "(%p, %d, %p)\n", hrequest, background, dep_handle );
+
+    if (!hrequest || !dep_handle)
+        return ERROR_INVALID_PARAMETER;
+
+    dep = HeapAlloc( GetProcessHeap(), 0, sizeof(*dep) );
+    if (!dep) return ERROR_NOT_ENOUGH_MEMORY;
+    dep->ref = 1;
+    *dep_handle = dep;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      HttpDuplicateDependencyHandle (WININET.@)
+ */
+DWORD WINAPI HttpDuplicateDependencyHandle( HINTERNET dep_handle, HINTERNET *dup_handle )
+{
+    struct dep_handle *dep = dep_handle;
+
+    TRACE( "(%p, %p)\n", dep_handle, dup_handle );
+
+    if (!dep || !dup_handle)
+        return ERROR_INVALID_PARAMETER;
+
+    InterlockedIncrement( &dep->ref );
+    *dup_handle = dep;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      HttpCloseDependencyHandle (WININET.@)
+ */
+VOID WINAPI HttpCloseDependencyHandle( HINTERNET dep_handle )
+{
+    struct dep_handle *dep = dep_handle;
+
+    TRACE( "(%p)\n", dep_handle );
+
+    if (!dep) return;
+    if (!InterlockedDecrement( &dep->ref ))
+        HeapFree( GetProcessHeap(), 0, dep );
+}
+
+/***********************************************************************
+ *      HttpIndicatePageLoadComplete (WININET.@)
+ */
+DWORD WINAPI HttpIndicatePageLoadComplete( HINTERNET dep_handle )
+{
+    TRACE( "(%p)\n", dep_handle );
+    if (!dep_handle) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      InternetGetProxyForUrl (WININET.@)
+ */
+DWORD WINAPI InternetGetProxyForUrl( HINTERNET hinternet, PCWSTR url, void *proxy_list )
+{
+    TRACE( "(%p, %s, %p)\n", hinternet, debugstr_w(url), proxy_list );
+
+    if (!url || !proxy_list)
+        return ERROR_INVALID_PARAMETER;
+
+    memset( proxy_list, 0, sizeof(DWORD) + sizeof(void *) );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      InternetFreeProxyInfoList (WININET.@)
+ */
+void WINAPI InternetFreeProxyInfoList( void *proxy_list )
+{
+    TRACE( "(%p)\n", proxy_list );
+}
+
+/***********************************************************************
+ *      InternetSetSecureLegacyServersAppCompat (WININET.@)
+ */
+DWORD WINAPI InternetSetSecureLegacyServersAppCompat( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      HttpWebSocketCompleteUpgrade (WININET.@)
+ */
+HINTERNET WINAPI HttpWebSocketCompleteUpgrade( HINTERNET hrequest, DWORD_PTR context )
+{
+    FIXME( "(%p, %Ix): stub\n", hrequest, context );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return NULL;
+}
+
+/***********************************************************************
+ *      HttpWebSocketSend (WININET.@)
+ */
+DWORD WINAPI HttpWebSocketSend( HINTERNET hws, DWORD type, void *buf, DWORD len )
+{
+    FIXME( "(%p, %lu, %p, %lu): stub\n", hws, type, buf, len );
+    if (!hws) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *      HttpWebSocketReceive (WININET.@)
+ */
+DWORD WINAPI HttpWebSocketReceive( HINTERNET hws, void *buf, DWORD len, DWORD *bytes_read, DWORD *type )
+{
+    FIXME( "(%p, %p, %lu, %p, %p): stub\n", hws, buf, len, bytes_read, type );
+    if (!hws) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *      HttpWebSocketShutdown (WININET.@)
+ */
+DWORD WINAPI HttpWebSocketShutdown( HINTERNET hws, USHORT status, void *reason, DWORD reason_len )
+{
+    FIXME( "(%p, %u, %p, %lu): stub\n", hws, status, reason, reason_len );
+    if (!hws) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *      HttpWebSocketClose (WININET.@)
+ */
+DWORD WINAPI HttpWebSocketClose( HINTERNET hws, USHORT status, void *reason, DWORD reason_len )
+{
+    FIXME( "(%p, %u, %p, %lu): stub\n", hws, status, reason, reason_len );
+    if (!hws) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *      HttpWebSocketQueryCloseStatus (WININET.@)
+ */
+DWORD WINAPI HttpWebSocketQueryCloseStatus( HINTERNET hws, USHORT *status, void *reason,
+                                            DWORD reason_len, DWORD *consumed )
+{
+    FIXME( "(%p, %p, %p, %lu, %p): stub\n", hws, status, reason, reason_len, consumed );
+    if (!hws) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+static const WCHAR *alg_id_to_str( DWORD algid )
+{
+    switch (algid)
+    {
+    case 0x660e: return L"AES-128";
+    case 0x660f: return L"AES-192";
+    case 0x6610: return L"AES-256";
+    case 0x6611: return L"AES";
+    case 0x6603: return L"3DES";
+    case 0x6601: return L"DES";
+    case 0x6801: return L"RC4";
+    case 0x6602: return L"RC2";
+    case 0x8003: return L"MD5";
+    case 0x8004: return L"SHA1";
+    case 0x800c: return L"SHA256";
+    case 0x800d: return L"SHA384";
+    case 0x800e: return L"SHA512";
+    case 0xa400: return L"RSA";
+    case 0x2400: return L"RSA";
+    case 0xaa02: return L"DH";
+    case 0xae06: return L"ECDH_EPHEM";
+    default:     return NULL;
+    }
+}
+
+/***********************************************************************
+ *      InternetAlgIdToStringW (WININET.@)
+ */
+BOOL WINAPI InternetAlgIdToStringW( DWORD algid, LPWSTR buf, LPDWORD len, DWORD reserved )
+{
+    const WCHAR *name;
+    DWORD needed;
+
+    TRACE( "(%#lx, %p, %p, %#lx)\n", algid, buf, len, reserved );
+
+    if (!len || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    name = alg_id_to_str( algid );
+    if (!name)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    needed = wcslen( name ) + 1;
+    if (!buf || *len < needed)
+    {
+        *len = needed;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+
+    memcpy( buf, name, needed * sizeof(WCHAR) );
+    *len = needed - 1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      InternetAlgIdToStringA (WININET.@)
+ */
+BOOL WINAPI InternetAlgIdToStringA( DWORD algid, LPSTR buf, LPDWORD len, DWORD reserved )
+{
+    WCHAR name[32];
+    DWORD wlen = ARRAY_SIZE(name);
+    int needed;
+
+    TRACE( "(%#lx, %p, %p, %#lx)\n", algid, buf, len, reserved );
+
+    if (!len || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (!InternetAlgIdToStringW( algid, name, &wlen, 0 ))
+        return FALSE;
+
+    needed = WideCharToMultiByte( CP_ACP, 0, name, -1, NULL, 0, NULL, NULL );
+    if (!buf || *len < (DWORD)needed)
+    {
+        *len = needed;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+
+    WideCharToMultiByte( CP_ACP, 0, name, -1, buf, *len, NULL, NULL );
+    *len = needed - 1;
+    return TRUE;
+}
+
+static const WCHAR *sec_proto_to_str( DWORD proto )
+{
+    if (proto & 0x3000) return L"TLS 1.3";
+    if (proto & 0x0c00) return L"TLS 1.2";
+    if (proto & 0x0300) return L"TLS 1.1";
+    if (proto & 0x00c0) return L"TLS 1.0";
+    if (proto & 0x0030) return L"SSL 3.0";
+    if (proto & 0x000c) return L"SSL 2.0";
+    return NULL;
+}
+
+/***********************************************************************
+ *      InternetSecurityProtocolToStringW (WININET.@)
+ */
+BOOL WINAPI InternetSecurityProtocolToStringW( DWORD proto, LPWSTR buf, LPDWORD len, DWORD reserved )
+{
+    const WCHAR *name;
+    DWORD needed;
+
+    TRACE( "(%#lx, %p, %p, %#lx)\n", proto, buf, len, reserved );
+
+    if (!len || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    name = sec_proto_to_str( proto );
+    if (!name)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    needed = wcslen( name ) + 1;
+    if (!buf || *len < needed)
+    {
+        *len = needed;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+
+    memcpy( buf, name, needed * sizeof(WCHAR) );
+    *len = needed - 1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      InternetSecurityProtocolToStringA (WININET.@)
+ */
+BOOL WINAPI InternetSecurityProtocolToStringA( DWORD proto, LPSTR buf, LPDWORD len, DWORD reserved )
+{
+    WCHAR name[32];
+    DWORD wlen = ARRAY_SIZE(name);
+    int needed;
+
+    TRACE( "(%#lx, %p, %p, %#lx)\n", proto, buf, len, reserved );
+
+    if (!len || reserved)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    if (!InternetSecurityProtocolToStringW( proto, name, &wlen, 0 ))
+        return FALSE;
+
+    needed = WideCharToMultiByte( CP_ACP, 0, name, -1, NULL, 0, NULL, NULL );
+    if (!buf || *len < (DWORD)needed)
+    {
+        *len = needed;
+        SetLastError( ERROR_INSUFFICIENT_BUFFER );
+        return FALSE;
+    }
+
+    WideCharToMultiByte( CP_ACP, 0, name, -1, buf, *len, NULL, NULL );
+    *len = needed - 1;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      InternetWriteFileExA (WININET.@)
+ */
+BOOL WINAPI InternetWriteFileExA( HINTERNET hfile, LPINTERNET_BUFFERSA buffers, DWORD flags, DWORD_PTR context )
+{
+    DWORD written = 0;
+
+    TRACE( "(%p, %p, %#lx, %Ix)\n", hfile, buffers, flags, context );
+
+    if (!buffers || buffers->dwStructSize != sizeof(*buffers))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    return InternetWriteFile( hfile, buffers->lpvBuffer, buffers->dwBufferLength, &written );
+}
+
+/***********************************************************************
+ *      InternetWriteFileExW (WININET.@)
+ */
+BOOL WINAPI InternetWriteFileExW( HINTERNET hfile, LPINTERNET_BUFFERSW buffers, DWORD flags, DWORD_PTR context )
+{
+    DWORD written = 0;
+
+    TRACE( "(%p, %p, %#lx, %Ix)\n", hfile, buffers, flags, context );
+
+    if (!buffers || buffers->dwStructSize != sizeof(*buffers))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+
+    return InternetWriteFile( hfile, buffers->lpvBuffer, buffers->dwBufferLength, &written );
+}
+
+/***********************************************************************
+ *      InternetSetDialStateA (WININET.@)
+ */
+BOOL WINAPI InternetSetDialStateA( LPCSTR connectoid, DWORD state, DWORD reserved )
+{
+    FIXME( "(%s, %lu, %#lx): stub\n", debugstr_a(connectoid), state, reserved );
+    return TRUE;
+}
+
+/***********************************************************************
+ *      InternetSetDialStateW (WININET.@)
+ */
+BOOL WINAPI InternetSetDialStateW( LPCWSTR connectoid, DWORD state, DWORD reserved )
+{
+    FIXME( "(%s, %lu, %#lx): stub\n", debugstr_w(connectoid), state, reserved );
+    return TRUE;
+}
+
+/***********************************************************************
+ *      UrlCacheCloseEntryHandle (WININET.@)
+ */
+VOID WINAPI UrlCacheCloseEntryHandle( HANDLE handle )
+{
+    TRACE( "(%p)\n", handle );
+    if (handle) FindCloseUrlCache( handle );
+}
+
+/***********************************************************************
+ *      UrlCacheFreeEntryInfo (WININET.@)
+ */
+VOID WINAPI UrlCacheFreeEntryInfo( void *info )
+{
+    TRACE( "(%p)\n", info );
+    HeapFree( GetProcessHeap(), 0, info );
+}
+
+/***********************************************************************
+ *      UrlCacheCheckEntriesExist (WININET.@)
+ */
+DWORD WINAPI UrlCacheCheckEntriesExist( const WCHAR **urls, DWORD count, BOOL *exist )
+{
+    DWORD i;
+
+    TRACE( "(%p, %lu, %p)\n", urls, count, exist );
+
+    if (!urls || !exist || !count)
+        return ERROR_INVALID_PARAMETER;
+
+    for (i = 0; i < count; i++)
+    {
+        DWORD size = 0;
+        exist[i] = urls[i] &&
+                   (GetUrlCacheEntryInfoW( urls[i], NULL, &size ) ||
+                    GetLastError() == ERROR_INSUFFICIENT_BUFFER);
+    }
+    return ERROR_SUCCESS;
+}
+
+static ULONGLONG urlcache_global_limit = 250ULL * 1024 * 1024;
+
+/***********************************************************************
+ *      UrlCacheGetGlobalCacheSize (WININET.@)
+ */
+DWORD WINAPI UrlCacheGetGlobalCacheSize( DWORD filter, ULONGLONG *size, ULONGLONG *limit )
+{
+    TRACE( "(%#lx, %p, %p)\n", filter, size, limit );
+
+    if (!size || !limit) return ERROR_INVALID_PARAMETER;
+    *size = 0;
+    *limit = urlcache_global_limit;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      UrlCacheGetGlobalLimit (WININET.@)
+ */
+DWORD WINAPI UrlCacheGetGlobalLimit( DWORD type, ULONGLONG *limit )
+{
+    TRACE( "(%lu, %p)\n", type, limit );
+
+    if (!limit) return ERROR_INVALID_PARAMETER;
+    *limit = urlcache_global_limit;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      UrlCacheSetGlobalLimit (WININET.@)
+ */
+DWORD WINAPI UrlCacheSetGlobalLimit( DWORD type, ULONGLONG limit )
+{
+    TRACE( "(%lu, %I64u)\n", type, limit );
+    urlcache_global_limit = limit;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      UrlCacheReloadSettings (WININET.@)
+ */
+DWORD WINAPI UrlCacheReloadSettings( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
