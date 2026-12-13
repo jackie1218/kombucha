@@ -1,58 +1,63 @@
 @ stdcall -private DllCanUnloadNow()
+@ stdcall -private DllGetActivationFactory(ptr ptr)
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub DockPattern_SetDockPosition
-@ stub ExpandCollapsePattern_Collapse
-@ stub ExpandCollapsePattern_Expand
-@ stub GridPattern_GetItem
-#@ stub IgnoreLeaksInCurrentlyTrackedMemory
-@ stub InvokePattern_Invoke
-@ stub ItemContainerPattern_FindItemByProperty
-@ stub LegacyIAccessiblePattern_DoDefaultAction
-@ stub LegacyIAccessiblePattern_GetIAccessible
-@ stub LegacyIAccessiblePattern_Select
-@ stub LegacyIAccessiblePattern_SetValue
-@ stub MultipleViewPattern_GetViewName
-@ stub MultipleViewPattern_SetCurrentView
-#@ stub PostTestCheckForLeaks
-@ stub RangeValuePattern_SetValue
-@ stub ScrollItemPattern_ScrollIntoView
-@ stub ScrollPattern_Scroll
-@ stub ScrollPattern_SetScrollPercent
-@ stub SelectionItemPattern_AddToSelection
-@ stub SelectionItemPattern_RemoveFromSelection
-@ stub SelectionItemPattern_Select
-@ stub SynchronizedInputPattern_Cancel
-@ stub SynchronizedInputPattern_StartListening
-@ stub TextPattern_GetSelection
-@ stub TextPattern_GetVisibleRanges
-@ stub TextPattern_RangeFromChild
-@ stub TextPattern_RangeFromPoint
-@ stub TextPattern_get_DocumentRange
-@ stub TextPattern_get_SupportedTextSelection
-@ stub TextRange_AddToSelection
-@ stub TextRange_Clone
-@ stub TextRange_Compare
-@ stub TextRange_CompareEndpoints
-@ stub TextRange_ExpandToEnclosingUnit
-@ stub TextRange_FindAttribute
-@ stub TextRange_FindText
-@ stub TextRange_GetAttributeValue
-@ stub TextRange_GetBoundingRectangles
-@ stub TextRange_GetChildren
-@ stub TextRange_GetEnclosingElement
-@ stub TextRange_GetText
-@ stub TextRange_Move
-@ stub TextRange_MoveEndpointByRange
-@ stub TextRange_MoveEndpointByUnit
-@ stub TextRange_RemoveFromSelection
-@ stub TextRange_ScrollIntoView
-@ stub TextRange_Select
-@ stub TogglePattern_Toggle
-@ stub TransformPattern_Move
-@ stub TransformPattern_Resize
-@ stub TransformPattern_Rotate
+@ stdcall DockPattern_SetDockPosition(ptr long)
+@ stdcall ExpandCollapsePattern_Collapse(ptr)
+@ stdcall ExpandCollapsePattern_Expand(ptr)
+@ stdcall GridPattern_GetItem(ptr long long ptr)
+@ stdcall IgnoreLeaksInCurrentlyTrackedMemory()
+@ stdcall InitializeChannelBasedConnectionForProviderProxy(ptr ptr ptr)
+@ stdcall InvokePattern_Invoke(ptr)
+@ stdcall IsIgnoringLeaks()
+@ stdcall ItemContainerPattern_FindItemByProperty(ptr ptr long int128 ptr)
+@ stdcall LegacyIAccessiblePattern_DoDefaultAction(ptr)
+@ stdcall LegacyIAccessiblePattern_GetIAccessible(ptr ptr)
+@ stdcall LegacyIAccessiblePattern_Select(ptr long)
+@ stdcall LegacyIAccessiblePattern_SetValue(ptr wstr)
+@ stdcall MultipleViewPattern_GetViewName(ptr long ptr)
+@ stdcall MultipleViewPattern_SetCurrentView(ptr long)
+@ stdcall PostTestCheckForLeaks(ptr ptr)
+@ stdcall RangeValuePattern_SetValue(ptr double)
+@ stdcall ScrollItemPattern_ScrollIntoView(ptr)
+@ stdcall ScrollPattern_Scroll(ptr long long)
+@ stdcall ScrollPattern_SetScrollPercent(ptr double double)
+@ stdcall SelectionItemPattern_AddToSelection(ptr)
+@ stdcall SelectionItemPattern_RemoveFromSelection(ptr)
+@ stdcall SelectionItemPattern_Select(ptr)
+@ stdcall StartIgnoringLeaks(ptr)
+@ stdcall StopIgnoringLeaks()
+@ stdcall SynchronizedInputPattern_Cancel(ptr)
+@ stdcall SynchronizedInputPattern_StartListening(ptr long)
+@ stdcall TextPattern_GetSelection(ptr ptr)
+@ stdcall TextPattern_GetVisibleRanges(ptr ptr)
+@ stdcall TextPattern_RangeFromChild(ptr ptr ptr)
+@ stdcall TextPattern_RangeFromPoint(ptr int128 ptr)
+@ stdcall TextPattern_get_DocumentRange(ptr ptr)
+@ stdcall TextPattern_get_SupportedTextSelection(ptr ptr)
+@ stdcall TextRange_AddToSelection(ptr)
+@ stdcall TextRange_Clone(ptr ptr)
+@ stdcall TextRange_Compare(ptr ptr ptr)
+@ stdcall TextRange_CompareEndpoints(ptr long ptr long ptr)
+@ stdcall TextRange_ExpandToEnclosingUnit(ptr long)
+@ stdcall TextRange_FindAttribute(ptr long int128 long ptr)
+@ stdcall TextRange_FindText(ptr wstr long long ptr)
+@ stdcall TextRange_GetAttributeValue(ptr long ptr)
+@ stdcall TextRange_GetBoundingRectangles(ptr ptr)
+@ stdcall TextRange_GetChildren(ptr ptr)
+@ stdcall TextRange_GetEnclosingElement(ptr ptr)
+@ stdcall TextRange_GetText(ptr long ptr)
+@ stdcall TextRange_Move(ptr long long ptr)
+@ stdcall TextRange_MoveEndpointByRange(ptr long ptr long)
+@ stdcall TextRange_MoveEndpointByUnit(ptr long long long ptr)
+@ stdcall TextRange_RemoveFromSelection(ptr)
+@ stdcall TextRange_ScrollIntoView(ptr long)
+@ stdcall TextRange_Select(ptr)
+@ stdcall TogglePattern_Toggle(ptr)
+@ stdcall TransformPattern_Move(ptr double double)
+@ stdcall TransformPattern_Resize(ptr double double)
+@ stdcall TransformPattern_Rotate(ptr double)
 @ stdcall UiaAddEvent(ptr long ptr long ptr long ptr ptr)
 @ stdcall UiaClientsAreListening()
 @ stdcall UiaDisconnectAllProviders()
@@ -60,30 +65,31 @@
 @ stdcall UiaEventAddWindow(ptr long)
 @ stdcall UiaEventRemoveWindow(ptr long)
 @ stdcall UiaFind(ptr ptr ptr ptr ptr ptr)
-@ stub UiaGetErrorDescription
-@ stub UiaGetPatternProvider
+@ stdcall UiaGetErrorDescription(ptr)
+@ stdcall UiaGetPatternProvider(ptr long ptr)
 @ stdcall UiaGetPropertyValue(ptr long ptr)
 @ stdcall UiaGetReservedMixedAttributeValue(ptr)
 @ stdcall UiaGetReservedNotSupportedValue(ptr)
 @ stdcall UiaGetRootNode(ptr)
 @ stdcall UiaGetRuntimeId(ptr ptr)
 @ stdcall UiaGetUpdatedCache(ptr ptr long ptr ptr ptr)
-@ stub UiaHPatternObjectFromVariant
-@ stub UiaHTextRangeFromVariant
+@ stdcall UiaHPatternObjectFromVariant(ptr ptr)
+@ stdcall UiaHTextRangeFromVariant(ptr ptr)
 @ stdcall UiaHUiaNodeFromVariant(ptr ptr)
 @ stdcall UiaHasServerSideProvider(long)
 @ stdcall UiaHostProviderFromHwnd(long ptr)
-#@ stub UiaIAccessibleFromProvider
+@ stdcall UiaIAccessibleFromProvider(ptr long ptr ptr)
 @ stdcall UiaLookupId(long ptr)
 @ stdcall UiaNavigate(ptr long ptr ptr ptr ptr)
 @ stdcall UiaNodeFromFocus(ptr ptr ptr)
 @ stdcall UiaNodeFromHandle(long ptr)
-@ stub UiaNodeFromPoint
+@ stdcall UiaNodeFromPoint(double double ptr ptr ptr)
 @ stdcall UiaNodeFromProvider(ptr ptr)
 @ stdcall UiaNodeRelease(ptr)
-@ stub UiaPatternRelease
-#@ stub UiaProviderForNonClient
+@ stdcall UiaPatternRelease(ptr)
+@ stdcall UiaProviderForNonClient(long long long ptr)
 @ stdcall UiaProviderFromIAccessible(ptr long long ptr)
+@ stdcall UiaRaiseActiveTextPositionChangedEvent(ptr ptr)
 @ stdcall UiaRaiseAsyncContentLoadedEvent(ptr long double)
 @ stdcall UiaRaiseAutomationEvent(ptr long)
 @ stdcall UiaRaiseAutomationPropertyChangedEvent(ptr long int128 int128)
@@ -94,11 +100,11 @@
 @ stdcall UiaRegisterProviderCallback(ptr)
 @ stdcall UiaRemoveEvent(ptr)
 @ stdcall UiaReturnRawElementProvider(long long long ptr)
-@ stub UiaSetFocus
-@ stub UiaTextRangeRelease
-#@ stub UpdateErrorLoggingCallback
-@ stub ValuePattern_SetValue
-@ stub VirtualizedItemPattern_Realize
-@ stub WindowPattern_Close
-@ stub WindowPattern_SetWindowVisualState
-@ stub WindowPattern_WaitForInputIdle
+@ stdcall UiaSetFocus(ptr)
+@ stdcall UiaTextRangeRelease(ptr)
+@ stdcall UpdateErrorLoggingCallback(ptr)
+@ stdcall ValuePattern_SetValue(ptr wstr)
+@ stdcall VirtualizedItemPattern_Realize(ptr)
+@ stdcall WindowPattern_Close(ptr)
+@ stdcall WindowPattern_SetWindowVisualState(ptr long)
+@ stdcall WindowPattern_WaitForInputIdle(ptr long ptr)

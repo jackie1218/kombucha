@@ -525,3 +525,184 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **ppv)
 
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+/***********************************************************************
+ *          DllGetActivationFactory (uiautomationcore.@)
+ */
+HRESULT WINAPI DllGetActivationFactory(void *classid, void **factory)
+{
+    TRACE("(%p, %p)\n", classid, factory);
+
+    if (!factory)
+        return E_POINTER;
+    *factory = NULL;
+    if (!classid)
+        return E_INVALIDARG;
+
+    return CLASS_E_CLASSNOTAVAILABLE;
+}
+
+/***********************************************************************
+ *          IgnoreLeaksInCurrentlyTrackedMemory (uiautomationcore.@)
+ */
+void WINAPI IgnoreLeaksInCurrentlyTrackedMemory(void)
+{
+    TRACE("()\n");
+}
+
+/***********************************************************************
+ *          StartIgnoringLeaks (uiautomationcore.@)
+ */
+BOOL WINAPI StartIgnoringLeaks(void *unused)
+{
+    TRACE("(%p)\n", unused);
+    return FALSE;
+}
+
+/***********************************************************************
+ *          StopIgnoringLeaks (uiautomationcore.@)
+ */
+void WINAPI StopIgnoringLeaks(void)
+{
+    TRACE("()\n");
+}
+
+/***********************************************************************
+ *          IsIgnoringLeaks (uiautomationcore.@)
+ */
+BOOL WINAPI IsIgnoringLeaks(void)
+{
+    TRACE("()\n");
+    return FALSE;
+}
+
+/***********************************************************************
+ *          PostTestCheckForLeaks (uiautomationcore.@)
+ */
+BOOL WINAPI PostTestCheckForLeaks(void *arg1, void *arg2)
+{
+    TRACE("(%p, %p)\n", arg1, arg2);
+    return FALSE;
+}
+
+/***********************************************************************
+ *          UpdateErrorLoggingCallback (uiautomationcore.@)
+ */
+HRESULT WINAPI UpdateErrorLoggingCallback(void *callback)
+{
+    TRACE("(%p)\n", callback);
+    return S_OK;
+}
+
+/***********************************************************************
+ *          InitializeChannelBasedConnectionForProviderProxy (uiautomationcore.@)
+ */
+HRESULT WINAPI InitializeChannelBasedConnectionForProviderProxy(void *arg1, void *arg2, void *arg3)
+{
+    TRACE("(%p, %p, %p)\n", arg1, arg2, arg3);
+    if (!arg1)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+/***********************************************************************
+ *          UiaRaiseActiveTextPositionChangedEvent (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaRaiseActiveTextPositionChangedEvent(IRawElementProviderSimple *provider,
+        ITextRangeProvider *text_range)
+{
+    TRACE("(%p, %p)\n", provider, text_range);
+    if (!provider)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+/***********************************************************************
+ *          UiaIAccessibleFromProvider (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaIAccessibleFromProvider(IRawElementProviderSimple *elprov, DWORD flags,
+        IAccessible **acc, VARIANT *child_id)
+{
+    ILegacyIAccessibleProvider *legacy = NULL;
+    IUnknown *unk = NULL;
+    VARIANT hwnd_var;
+    HRESULT hr;
+
+    TRACE("(%p, %#lx, %p, %p)\n", elprov, flags, acc, child_id);
+
+    if (!elprov || !acc || !child_id)
+        return E_INVALIDARG;
+
+    *acc = NULL;
+    VariantInit(child_id);
+
+    hr = IRawElementProviderSimple_GetPatternProvider(elprov, UIA_LegacyIAccessiblePatternId, &unk);
+    if (SUCCEEDED(hr) && unk)
+    {
+        hr = IUnknown_QueryInterface(unk, &IID_ILegacyIAccessibleProvider, (void **)&legacy);
+        IUnknown_Release(unk);
+        if (SUCCEEDED(hr) && legacy)
+        {
+            int cid = CHILDID_SELF;
+            hr = ILegacyIAccessibleProvider_GetIAccessible(legacy, acc);
+            if (SUCCEEDED(hr) && *acc)
+            {
+                ILegacyIAccessibleProvider_get_ChildId(legacy, &cid);
+                variant_init_i4(child_id, cid);
+                ILegacyIAccessibleProvider_Release(legacy);
+                return S_OK;
+            }
+            ILegacyIAccessibleProvider_Release(legacy);
+        }
+    }
+
+    VariantInit(&hwnd_var);
+    hr = IRawElementProviderSimple_GetPropertyValue(elprov, UIA_NativeWindowHandlePropertyId, &hwnd_var);
+    if (SUCCEEDED(hr) && V_VT(&hwnd_var) == VT_I4 && V_I4(&hwnd_var))
+    {
+        HWND hwnd = LongToHandle(V_I4(&hwnd_var));
+        VariantClear(&hwnd_var);
+        hr = AccessibleObjectFromWindow(hwnd, OBJID_CLIENT, &IID_IAccessible, (void **)acc);
+        if (SUCCEEDED(hr) && *acc)
+        {
+            variant_init_i4(child_id, CHILDID_SELF);
+            return S_OK;
+        }
+        return hr;
+    }
+    VariantClear(&hwnd_var);
+
+    return E_NOINTERFACE;
+}
+
+/***********************************************************************
+ *          UiaProviderForNonClient (uiautomationcore.@)
+ */
+HRESULT WINAPI UiaProviderForNonClient(HWND hwnd, LONG id_object, LONG id_child,
+        IRawElementProviderSimple **elprov)
+{
+    IAccessible *acc = NULL;
+    HRESULT hr;
+
+    TRACE("(%p, %ld, %ld, %p)\n", hwnd, id_object, id_child, elprov);
+
+    if (!elprov)
+        return E_INVALIDARG;
+    *elprov = NULL;
+
+    if (!hwnd)
+        return E_INVALIDARG;
+    if (!IsWindow(hwnd))
+        return UIA_E_ELEMENTNOTAVAILABLE;
+
+    hr = AccessibleObjectFromWindow(hwnd, id_object, &IID_IAccessible, (void **)&acc);
+    if (SUCCEEDED(hr) && acc)
+    {
+        hr = create_msaa_provider(acc, id_child, hwnd, TRUE, id_child == CHILDID_SELF, elprov);
+        if (FAILED(hr))
+            IAccessible_Release(acc);
+        return hr;
+    }
+
+    return create_base_hwnd_provider(hwnd, elprov);
+}

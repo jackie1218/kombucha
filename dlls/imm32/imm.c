@@ -793,6 +793,8 @@ static void IMM_FreeAllImmHkl(void)
     }
 }
 
+static void free_thread_ctf_state( BOOL process_detach );
+
 BOOL WINAPI DllMain( HINSTANCE instance, DWORD reason, void *reserved )
 {
     TRACE( "instance %p, reason %lx, reserved %p\n", instance, reason, reserved );
@@ -807,10 +809,12 @@ BOOL WINAPI DllMain( HINSTANCE instance, DWORD reason, void *reserved )
         break;
     case DLL_THREAD_DETACH:
         IMM_FreeThreadData();
+        free_thread_ctf_state( FALSE );
         break;
     case DLL_PROCESS_DETACH:
         if (reserved) break;
         IMM_FreeThreadData();
+        free_thread_ctf_state( TRUE );
         IMM_FreeAllImmHkl();
         break;
     }
@@ -3347,6 +3351,52 @@ LRESULT WINAPI __wine_ime_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lp
         return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
+static DWORD ctf_appcompat_flags;
+static DWORD imm_tls_index = TLS_OUT_OF_INDEXES;
+
+struct imm_thread_ctf_state
+{
+    BOOL cicero_started;
+    BOOL com_started;
+    BOOL protected_code_ime;
+    LONG coinit_skip_count;
+};
+
+static struct imm_thread_ctf_state *get_thread_ctf_state(BOOL create)
+{
+    struct imm_thread_ctf_state *state;
+
+    if (imm_tls_index == TLS_OUT_OF_INDEXES)
+    {
+        DWORD idx = TlsAlloc();
+        if (idx == TLS_OUT_OF_INDEXES) return NULL;
+        if (InterlockedCompareExchange((LONG *)&imm_tls_index, idx, TLS_OUT_OF_INDEXES) != (LONG)TLS_OUT_OF_INDEXES)
+            TlsFree(idx);
+    }
+
+    state = TlsGetValue(imm_tls_index);
+    if (!state && create)
+    {
+        state = calloc(1, sizeof(*state));
+        if (state) TlsSetValue(imm_tls_index, state);
+    }
+    return state;
+}
+
+static void free_thread_ctf_state(BOOL process_detach)
+{
+    if (imm_tls_index != TLS_OUT_OF_INDEXES)
+    {
+        free(TlsGetValue(imm_tls_index));
+        TlsSetValue(imm_tls_index, NULL);
+        if (process_detach)
+        {
+            TlsFree(imm_tls_index);
+            imm_tls_index = TLS_OUT_OF_INDEXES;
+        }
+    }
+}
+
 /***********************************************************************
  *      CtfImmIsCiceroEnabled (IMM32.@)
  */
@@ -3374,5 +3424,598 @@ DWORD WINAPI CtfImmRestoreToolbarWnd(DWORD unknown)
 {
     FIXME("%lx: stub\n", unknown);
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+/***********************************************************************
+ *      CtfImmAppCompatEnableIMEonProtectedCode (IMM32.@)
+ */
+void WINAPI CtfImmAppCompatEnableIMEonProtectedCode(void)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(TRUE);
+    TRACE("()\n");
+    if (state) state->protected_code_ime = TRUE;
+}
+
+/***********************************************************************
+ *      CtfImmCoUninitialize (IMM32.@)
+ */
+void WINAPI CtfImmCoUninitialize(void)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(FALSE);
+    TRACE("()\n");
+    if (state && state->com_started)
+    {
+        state->com_started = FALSE;
+        imm_couninit_thread(FALSE);
+    }
+}
+
+/***********************************************************************
+ *      CtfImmDispatchDefImeMessage (IMM32.@)
+ */
+LRESULT WINAPI CtfImmDispatchDefImeMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    TRACE("(%p, %#x, %#Ix, %#Ix)\n", hwnd, msg, wparam, lparam);
+    return 0;
+}
+
+/***********************************************************************
+ *      CtfImmEnterCoInitCountSkipMode (IMM32.@)
+ */
+BOOL WINAPI CtfImmEnterCoInitCountSkipMode(void)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(TRUE);
+    TRACE("()\n");
+    if (!state) return FALSE;
+    state->coinit_skip_count++;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      CtfImmLeaveCoInitCountSkipMode (IMM32.@)
+ */
+BOOL WINAPI CtfImmLeaveCoInitCountSkipMode(void)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(FALSE);
+    TRACE("()\n");
+    if (!state || state->coinit_skip_count <= 0) return FALSE;
+    state->coinit_skip_count--;
+    return TRUE;
+}
+
+/***********************************************************************
+ *      CtfImmGenerateMessage (IMM32.@)
+ */
+BOOL WINAPI CtfImmGenerateMessage(HIMC himc, BOOL ansi)
+{
+    TRACE("(%p, %u)\n", himc, ansi);
+    return ImmGenerateMessage(himc);
+}
+
+/***********************************************************************
+ *      CtfImmGetCompatibleKeyboardLayout (IMM32.@)
+ */
+HKL WINAPI CtfImmGetCompatibleKeyboardLayout(HKL hkl)
+{
+    TRACE("(%p)\n", hkl);
+    return hkl;
+}
+
+/***********************************************************************
+ *      CtfImmGetGlobalIMEStatus (IMM32.@)
+ */
+HRESULT WINAPI CtfImmGetGlobalIMEStatus(DWORD *status, DWORD *conversion)
+{
+    TRACE("(%p, %p)\n", status, conversion);
+    if (status) *status = 0;
+    if (conversion) *conversion = 0;
+    return S_OK;
+}
+
+/***********************************************************************
+ *      CtfImmGetGuidAtom (IMM32.@)
+ */
+HRESULT WINAPI CtfImmGetGuidAtom(HIMC himc, BYTE attr, DWORD *atom)
+{
+    TRACE("(%p, %u, %p)\n", himc, attr, atom);
+    if (atom) *atom = 0;
+    return E_FAIL;
+}
+
+/***********************************************************************
+ *      CtfImmGetIMEFileName (IMM32.@)
+ */
+UINT WINAPI CtfImmGetIMEFileName(WCHAR *filename, UINT count)
+{
+    TRACE("(%p, %u)\n", filename, count);
+    return ImmGetIMEFileNameW(GetKeyboardLayout(0), filename, count);
+}
+
+/***********************************************************************
+ *      CtfImmGetTMAEFlags (IMM32.@)
+ */
+DWORD WINAPI CtfImmGetTMAEFlags(void)
+{
+    TRACE("()\n");
+    return 0;
+}
+
+/***********************************************************************
+ *      CtfImmIsCiceroStartedInThread (IMM32.@)
+ */
+BOOL WINAPI CtfImmIsCiceroStartedInThread(void)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(FALSE);
+    TRACE("()\n");
+    return state ? state->cicero_started : FALSE;
+}
+
+/***********************************************************************
+ *      CtfImmIsComStartedInThread (IMM32.@)
+ */
+BOOL WINAPI CtfImmIsComStartedInThread(void)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(FALSE);
+    TRACE("()\n");
+    return state ? state->com_started : FALSE;
+}
+
+/***********************************************************************
+ *      CtfImmIsGuidMapEnable (IMM32.@)
+ */
+BOOL WINAPI CtfImmIsGuidMapEnable(HIMC himc)
+{
+    TRACE("(%p)\n", himc);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      CtfImmIsTextFrameServiceDisabled (IMM32.@)
+ */
+BOOL WINAPI CtfImmIsTextFrameServiceDisabled(void)
+{
+    TRACE("()\n");
+    return FALSE;
+}
+
+/***********************************************************************
+ *      CtfImmLastEnabledWndDestroy (IMM32.@)
+ */
+HRESULT WINAPI CtfImmLastEnabledWndDestroy(LPARAM lparam)
+{
+    TRACE("(%#Ix)\n", lparam);
+    return S_OK;
+}
+
+/***********************************************************************
+ *      CtfImmNotify (IMM32.@)
+ */
+LRESULT WINAPI CtfImmNotify(UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    TRACE("(%#x, %#Ix, %#Ix)\n", msg, wparam, lparam);
+    return 0;
+}
+
+/***********************************************************************
+ *      CtfImmSetAppCompatFlags (IMM32.@)
+ */
+void WINAPI CtfImmSetAppCompatFlags(DWORD flags)
+{
+    TRACE("(%#lx)\n", flags);
+    if (!(flags & 0xf0ffffff))
+        ctf_appcompat_flags = flags;
+}
+
+/***********************************************************************
+ *      CtfImmSetCiceroStartInThread (IMM32.@)
+ */
+void WINAPI CtfImmSetCiceroStartInThread(BOOL started)
+{
+    struct imm_thread_ctf_state *state = get_thread_ctf_state(TRUE);
+    TRACE("(%u)\n", started);
+    if (state) state->cicero_started = !!started;
+}
+
+/***********************************************************************
+ *      CtfImmSetDefaultRemoteKeyboardLayout (IMM32.@)
+ */
+BOOL WINAPI CtfImmSetDefaultRemoteKeyboardLayout(WCHAR *layout, DWORD flags)
+{
+    TRACE("(%s, %#lx)\n", debugstr_w(layout), flags);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      CtfImmTIMActivate (IMM32.@)
+ */
+HRESULT WINAPI CtfImmTIMActivate(HKL hkl, DWORD flags)
+{
+    TRACE("(%p, %#lx)\n", hkl, flags);
+    return S_OK;
+}
+
+/***********************************************************************
+ *      GetKeyboardLayoutCP (IMM32.@)
+ */
+UINT WINAPI GetKeyboardLayoutCP(HKL hkl)
+{
+    DWORD cp = 0;
+
+    TRACE("(%p)\n", hkl);
+
+    if (!GetLocaleInfoW(MAKELCID(LOWORD(hkl), SORT_DEFAULT),
+                        LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                        (WCHAR *)&cp, sizeof(cp) / sizeof(WCHAR)))
+        return CP_ACP;
+
+    return cp;
+}
+
+/***********************************************************************
+ *      ImmGetAppCompatFlags (IMM32.@)
+ */
+DWORD WINAPI ImmGetAppCompatFlags(HIMC himc)
+{
+    TRACE("(%p)\n", himc);
+    return ctf_appcompat_flags;
+}
+
+/***********************************************************************
+ *      ImmCallImeConsoleIME (IMM32.@)
+ */
+BOOL WINAPI ImmCallImeConsoleIME(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT *vkey)
+{
+    HIMC himc;
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %#x, %#Ix, %#Ix, %p)\n", hwnd, msg, wparam, lparam, vkey);
+
+    if (msg != WM_KEYDOWN && msg != WM_SYSKEYDOWN && msg != WM_KEYUP && msg != WM_SYSKEYUP)
+        return FALSE;
+
+    if (vkey) *vkey = (UINT)wparam;
+
+    himc = ImmGetContext(hwnd);
+    if (!himc) return FALSE;
+
+    if (ImmGetOpenStatus(himc))
+    {
+        UINT vk = ImmGetVirtualKey(hwnd);
+        if (vkey && vk != VK_PROCESSKEY) *vkey = vk;
+        ret = (vk == VK_PROCESSKEY);
+    }
+
+    ImmReleaseContext(hwnd, himc);
+    return ret;
+}
+
+/***********************************************************************
+ *      ImmSetActiveContextConsoleIME (IMM32.@)
+ */
+BOOL WINAPI ImmSetActiveContextConsoleIME(HWND hwnd, BOOL active)
+{
+    HIMC himc;
+    BOOL ret;
+
+    TRACE("(%p, %u)\n", hwnd, active);
+
+    himc = ImmGetContext(hwnd);
+    if (!himc) return FALSE;
+
+    ret = ImmSetActiveContext(hwnd, himc, active);
+    ImmReleaseContext(hwnd, himc);
+    return ret;
+}
+
+typedef struct tagIMEINFOEX_INTERNAL
+{
+    HKL hkl;
+    IMEINFO ImeInfo;
+    WCHAR wszUIClass[16];
+    ULONG fdwInitConvMode;
+    INT fInitOpen;
+    INT fLoadFlag;
+    DWORD dwProdVersion;
+    DWORD dwImeWinVersion;
+    WCHAR wszImeDescription[50];
+    WCHAR wszImeFile[80];
+    DWORD fSysWow64Only;
+    DWORD fCUASLayer;
+} IMEINFOEX_INTERNAL;
+
+/***********************************************************************
+ *      ImmGetImeInfoEx (IMM32.@)
+ */
+BOOL WINAPI ImmGetImeInfoEx(void *info_ex, DWORD search_type, const void *search_key)
+{
+    IMEINFOEX_INTERNAL *ex = info_ex;
+    HKL hkl;
+
+    TRACE("(%p, %lu, %p)\n", info_ex, search_type, search_key);
+
+    if (!ex || !search_key)
+        return FALSE;
+
+    if (search_type != 0 && search_type != 1 && search_type != 2)
+        return FALSE;
+
+    if (search_type == 0)
+    {
+        hkl = *(const HKL *)search_key;
+        if (!ImmIsIME(hkl))
+            return FALSE;
+        memset(ex, 0, sizeof(*ex));
+        ex->hkl = hkl;
+        ImmGetDescriptionW(hkl, ex->wszImeDescription, ARRAY_SIZE(ex->wszImeDescription));
+        ImmGetIMEFileNameW(hkl, ex->wszImeFile, ARRAY_SIZE(ex->wszImeFile));
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmLoadLayout (IMM32.@)
+ */
+BOOL WINAPI ImmLoadLayout(HKL hkl, void *info_ex)
+{
+    TRACE("(%p, %p)\n", hkl, info_ex);
+
+    if (!info_ex)
+        return FALSE;
+
+    memset(info_ex, 0, sizeof(IMEINFOEX_INTERNAL));
+    if (!ImmIsIME(hkl))
+        return FALSE;
+
+    if (!ImmLoadIME(hkl))
+        return FALSE;
+
+    return ImmGetImeInfoEx(info_ex, 0, &hkl);
+}
+
+/***********************************************************************
+ *      ImmLockClientImc (IMM32.@)
+ */
+void * WINAPI ImmLockClientImc(HIMC himc)
+{
+    struct imc *imc;
+
+    TRACE("(%p)\n", himc);
+
+    if (!(imc = get_imc_data(himc)))
+        return NULL;
+
+    InterlockedIncrement((LONG *)&imc->dwLock);
+    return imc;
+}
+
+/***********************************************************************
+ *      ImmUnlockClientImc (IMM32.@)
+ */
+void WINAPI ImmUnlockClientImc(void *client_imc)
+{
+    struct imc *imc = client_imc;
+
+    TRACE("(%p)\n", client_imc);
+
+    if (!imc) return;
+    InterlockedDecrement((LONG *)&imc->dwLock);
+}
+
+/***********************************************************************
+ *      ImmLockImeDpi (IMM32.@)
+ */
+void * WINAPI ImmLockImeDpi(HKL hkl)
+{
+    struct ime *ime;
+
+    TRACE("(%p)\n", hkl);
+
+    EnterCriticalSection(&ime_cs);
+    ime = find_ime_from_hkl(hkl);
+    if (ime) ime->refcount++;
+    LeaveCriticalSection(&ime_cs);
+    return ime;
+}
+
+/***********************************************************************
+ *      ImmUnlockImeDpi (IMM32.@)
+ */
+void WINAPI ImmUnlockImeDpi(void *ime_dpi)
+{
+    struct ime *ime = ime_dpi;
+
+    TRACE("(%p)\n", ime_dpi);
+
+    if (!ime) return;
+    EnterCriticalSection(&ime_cs);
+    if (ime->refcount > 0) ime->refcount--;
+    LeaveCriticalSection(&ime_cs);
+}
+
+/***********************************************************************
+ *      ImmPenAuxInput (IMM32.@)
+ */
+BOOL WINAPI ImmPenAuxInput(HWND hwnd, LPARAM lparam)
+{
+    TRACE("(%p, %#Ix)\n", hwnd, lparam);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmPutImeMenuItemsIntoMappedFile (IMM32.@)
+ */
+BOOL WINAPI ImmPutImeMenuItemsIntoMappedFile(HIMC himc)
+{
+    TRACE("(%p)\n", himc);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmRegisterClient (IMM32.@)
+ */
+BOOL WINAPI ImmRegisterClient(void *shared_info, HINSTANCE hinst)
+{
+    TRACE("(%p, %p)\n", shared_info, hinst);
+    return shared_info != NULL;
+}
+
+/***********************************************************************
+ *      ImmSendMessageToActiveDefImeWndW (IMM32.@)
+ */
+LRESULT WINAPI ImmSendMessageToActiveDefImeWndW(UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    HWND hwnd;
+
+    TRACE("(%#x, %#Ix, %#Ix)\n", msg, wparam, lparam);
+
+    hwnd = ImmGetDefaultIMEWnd(GetActiveWindow());
+    if (!hwnd) return 0;
+    return SendMessageW(hwnd, msg, wparam, lparam);
+}
+
+/***********************************************************************
+ *      ImmSystemHandler (IMM32.@)
+ */
+LRESULT WINAPI ImmSystemHandler(HIMC himc, WPARAM wparam, LPARAM lparam)
+{
+    TRACE("(%p, %#Ix, %#Ix)\n", himc, wparam, lparam);
+
+    switch (wparam)
+    {
+    case 0x1f: /* IMS_SETOPENSTATUS */
+        return ImmSetOpenStatus(himc, !!lparam);
+    default:
+        return 0;
+    }
+}
+
+/***********************************************************************
+ *      ImmIMPGetIMEA (IMM32.@)
+ */
+BOOL WINAPI ImmIMPGetIMEA(HWND hwnd, void *imepro)
+{
+    TRACE("(%p, %p)\n", hwnd, imepro);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmIMPGetIMEW (IMM32.@)
+ */
+BOOL WINAPI ImmIMPGetIMEW(HWND hwnd, void *imepro)
+{
+    TRACE("(%p, %p)\n", hwnd, imepro);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmIMPQueryIMEA (IMM32.@)
+ */
+BOOL WINAPI ImmIMPQueryIMEA(void *imepro)
+{
+    TRACE("(%p)\n", imepro);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmIMPQueryIMEW (IMM32.@)
+ */
+BOOL WINAPI ImmIMPQueryIMEW(void *imepro)
+{
+    TRACE("(%p)\n", imepro);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmIMPSetIMEA (IMM32.@)
+ */
+BOOL WINAPI ImmIMPSetIMEA(HWND hwnd, void *imepro)
+{
+    TRACE("(%p, %p)\n", hwnd, imepro);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmIMPSetIMEW (IMM32.@)
+ */
+BOOL WINAPI ImmIMPSetIMEW(HWND hwnd, void *imepro)
+{
+    TRACE("(%p, %p)\n", hwnd, imepro);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+/***********************************************************************
+ *      ImmSendIMEMessageExA (IMM32.@)
+ */
+LRESULT WINAPI ImmSendIMEMessageExA(HWND hwnd, LPARAM lparam)
+{
+    TRACE("(%p, %#Ix)\n", hwnd, lparam);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+/***********************************************************************
+ *      ImmSendIMEMessageExW (IMM32.@)
+ */
+LRESULT WINAPI ImmSendIMEMessageExW(HWND hwnd, LPARAM lparam)
+{
+    TRACE("(%p, %#Ix)\n", hwnd, lparam);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return 0;
+}
+
+/***********************************************************************
+ *      ImmWINNLSEnableIME (IMM32.@)
+ */
+BOOL WINAPI ImmWINNLSEnableIME(HWND hwnd, BOOL enable)
+{
+    HIMC himc;
+    BOOL prev = FALSE;
+
+    TRACE("(%p, %u)\n", hwnd, enable);
+
+    himc = ImmGetContext(hwnd);
+    if (himc)
+    {
+        prev = ImmGetOpenStatus(himc);
+        ImmSetOpenStatus(himc, enable);
+        ImmReleaseContext(hwnd, himc);
+    }
+    return prev;
+}
+
+/***********************************************************************
+ *      ImmWINNLSGetEnableStatus (IMM32.@)
+ */
+BOOL WINAPI ImmWINNLSGetEnableStatus(HWND hwnd)
+{
+    HIMC himc;
+    BOOL ret = FALSE;
+
+    TRACE("(%p)\n", hwnd);
+
+    himc = ImmGetContext(hwnd);
+    if (himc)
+    {
+        ret = ImmGetOpenStatus(himc);
+        ImmReleaseContext(hwnd, himc);
+    }
+    return ret;
+}
+
+/***********************************************************************
+ *      ImmWINNLSGetIMEHotkey (IMM32.@)
+ */
+UINT WINAPI ImmWINNLSGetIMEHotkey(HWND hwnd)
+{
+    TRACE("(%p)\n", hwnd);
     return 0;
 }

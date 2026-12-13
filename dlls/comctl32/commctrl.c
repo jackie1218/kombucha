@@ -3219,3 +3219,12 @@ HRGN set_control_clipping( HDC hdc, const RECT *rect )
     IntersectClipRect( hdc, rc.left, rc.top, rc.right, rc.bottom );
     return hrgn;
 }
+
+/***********************************************************************
+ *		SHGetProcessDword [COMCTL32.389]
+ */
+DWORD WINAPI SHGetProcessDword(DWORD idProcess, LONG iIndex)
+{
+    TRACE("(%lu, %ld)\n", idProcess, iIndex);
+    return 0;
+}

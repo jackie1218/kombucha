@@ -33,12 +33,14 @@ static const WCHAR lresult_atom_prefix[] = {'w','i','n','e','_','o','l','e','a',
 #define NAVDIR_INTERNAL_HWND 10
 DEFINE_GUID(SID_AccFromDAWrapper, 0x33f139ee, 0xe509, 0x47f7, 0xbf,0x39, 0x83,0x76,0x44,0xf7,0x45,0x76);
 
+extern HRESULT WINAPI OLEACC_DllCanUnloadNow(void);
 extern HRESULT WINAPI OLEACC_DllGetClassObject(REFCLSID, REFIID, void**);
 extern BOOL WINAPI OLEACC_DllMain(HINSTANCE, DWORD, void*);
 extern HRESULT WINAPI OLEACC_DllRegisterServer(void);
 extern HRESULT WINAPI OLEACC_DllUnregisterServer(void);
 
 static HINSTANCE oleacc_handle = 0;
+static LONG running_utility_state = 0;
 
 int convert_child_id(VARIANT *v)
 {
@@ -84,6 +86,24 @@ const struct win_class_data* find_class_data(HWND hwnd, const struct win_class_d
     return NULL;
 }
 
+const struct win_class_data* find_class_data_by_name(HWND hwnd, const WCHAR *class_name, const struct win_class_data *classes)
+{
+    int i;
+
+    if(!class_name)
+        return find_class_data(hwnd, classes);
+
+    for(i=0; classes[i].name; i++) {
+        if(!wcsicmp(class_name, classes[i].name)) {
+            if(classes[i].stub)
+                FIXME("unhandled window class: %s\n", debugstr_w(class_name));
+            return &classes[i];
+        }
+    }
+
+    return find_class_data(hwnd, classes);
+}
+
 HRESULT WINAPI CreateStdAccessibleObject( HWND hwnd, LONG idObject,
         REFIID riidInterface, void** ppvObject )
 {
@@ -99,6 +119,51 @@ HRESULT WINAPI CreateStdAccessibleObject( HWND hwnd, LONG idObject,
         FIXME("unhandled object id: %ld\n", idObject);
         return E_NOTIMPL;
     }
+}
+
+HRESULT WINAPI CreateStdAccessibleProxyW( HWND hwnd, LPCWSTR szClassName,
+        LONG idObject, REFIID riid, void **ppvObject )
+{
+    TRACE("%p %s %ld %s %p\n", hwnd, debugstr_w(szClassName), idObject,
+          debugstr_guid(riid), ppvObject);
+
+    if(!ppvObject)
+        return E_INVALIDARG;
+    *ppvObject = NULL;
+
+    switch(idObject) {
+    case OBJID_CLIENT:
+        return create_client_object_ex(hwnd, szClassName, riid, ppvObject);
+    case OBJID_WINDOW:
+        return create_window_object(hwnd, riid, ppvObject);
+    default:
+        FIXME("unhandled object id: %ld\n", idObject);
+        return E_NOTIMPL;
+    }
+}
+
+HRESULT WINAPI CreateStdAccessibleProxyA( HWND hwnd, LPCSTR szClassName,
+        LONG idObject, REFIID riid, void **ppvObject )
+{
+    WCHAR *class_nameW = NULL;
+    HRESULT hr;
+
+    TRACE("%p %s %ld %s %p\n", hwnd, debugstr_a(szClassName), idObject,
+          debugstr_guid(riid), ppvObject);
+
+    if(szClassName) {
+        int len = MultiByteToWideChar(CP_ACP, 0, szClassName, -1, NULL, 0);
+        if(!len)
+            return E_INVALIDARG;
+        class_nameW = malloc(len * sizeof(WCHAR));
+        if(!class_nameW)
+            return E_OUTOFMEMORY;
+        MultiByteToWideChar(CP_ACP, 0, szClassName, -1, class_nameW, len);
+    }
+
+    hr = CreateStdAccessibleProxyW(hwnd, class_nameW, idObject, riid, ppvObject);
+    free(class_nameW);
+    return hr;
 }
 
 HRESULT WINAPI ObjectFromLresult( LRESULT result, REFIID riid, WPARAM wParam, void **ppObject )
@@ -401,6 +466,90 @@ HRESULT WINAPI AccessibleObjectFromWindow( HWND hwnd, DWORD dwObjectID,
     return CreateStdAccessibleObject(hwnd, dwObjectID, riid, ppvObject);
 }
 
+HRESULT WINAPI AccessibleObjectFromWindowTimeout( DWORD dwVersion, DWORD dwTimeout,
+        HWND hwnd, DWORD dwObjectID, REFIID riid, void **ppvObject )
+{
+    TRACE("%#lx %lu %p %ld %s %p\n", dwVersion, dwTimeout, hwnd, dwObjectID,
+          debugstr_guid(riid), ppvObject);
+
+    if(dwVersion >= 0x80000 || !ppvObject)
+        return E_INVALIDARG;
+    *ppvObject = NULL;
+
+    if(IsWindow(hwnd)) {
+        DWORD timeout = dwVersion > 0x70000 ? dwTimeout : 10000;
+        DWORD_PTR lres = 0;
+
+        if(SendMessageTimeoutW(hwnd, WM_GETOBJECT, 0xffffffff, dwObjectID,
+                               SMTO_ABORTIFHUNG, timeout, &lres)) {
+            if(FAILED((HRESULT)lres))
+                return (HRESULT)lres;
+            if(lres)
+                return ObjectFromLresult(lres, riid, 0, ppvObject);
+        } else if(GetLastError() == ERROR_TIMEOUT) {
+            return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+        }
+    }
+
+    return CreateStdAccessibleObject(hwnd, dwObjectID, riid, ppvObject);
+}
+
+HRESULT WINAPI AccGetRunningUtilityState( DWORD dwUtilityStateMask, DWORD dwUnused, DWORD *pdwState )
+{
+    TRACE("%#lx %#lx %p\n", dwUtilityStateMask, dwUnused, pdwState);
+
+    if(!pdwState)
+        return E_POINTER;
+    if(!dwUtilityStateMask || (dwUtilityStateMask & ~0x1f))
+        return E_INVALIDARG;
+
+    *pdwState = InterlockedCompareExchange(&running_utility_state, 0, 0) & dwUtilityStateMask;
+    return S_OK;
+}
+
+HRESULT WINAPI AccSetRunningUtilityState( HWND hwndApp, DWORD dwUtilityStateMask, DWORD dwUtilityState )
+{
+    LONG old_val, new_val;
+
+    TRACE("%p %#lx %#lx\n", hwndApp, dwUtilityStateMask, dwUtilityState);
+
+    if(!hwndApp || !IsWindow(hwndApp))
+        return E_INVALIDARG;
+    if(!dwUtilityStateMask || (dwUtilityStateMask & ~0x1f) || (dwUtilityState & ~dwUtilityStateMask))
+        return E_INVALIDARG;
+
+    do {
+        old_val = running_utility_state;
+        new_val = (old_val & ~(LONG)dwUtilityStateMask) | (LONG)(dwUtilityState & dwUtilityStateMask);
+    } while(InterlockedCompareExchange(&running_utility_state, new_val, old_val) != old_val);
+
+    return S_OK;
+}
+
+HRESULT WINAPI AccNotifyTouchInteraction( HWND hwndApp, HWND hwndTarget, POINT ptTarget )
+{
+    TRACE("%p %p {%ld,%ld}\n", hwndApp, hwndTarget, ptTarget.x, ptTarget.y);
+
+    if(!hwndApp || !hwndTarget)
+        return E_INVALIDARG;
+
+    return S_OK;
+}
+
+HRESULT WINAPI PropMgrClient_LookupProp( const BYTE *pIDString, DWORD dwIDStringLen,
+        MSAAPROPID idProp, VARIANT *pvar )
+{
+    TRACE("%p %lu %s %p\n", pIDString, dwIDStringLen, debugstr_guid(&idProp), pvar);
+
+    if(!pvar)
+        return E_INVALIDARG;
+    VariantInit(pvar);
+    if(!pIDString || !dwIDStringLen)
+        return E_INVALIDARG;
+
+    return S_FALSE;
+}
+
 HRESULT WINAPI WindowFromAccessibleObject(IAccessible *acc, HWND *phwnd)
 {
     IServiceProvider *sp;
@@ -485,6 +634,11 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason,
     }
 
     return OLEACC_DllMain(hinstDLL, fdwReason, lpvReserved);
+}
+
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    return OLEACC_DllCanUnloadNow();
 }
 
 HRESULT WINAPI DllRegisterServer(void)

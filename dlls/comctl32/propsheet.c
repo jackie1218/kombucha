@@ -3980,3 +3980,58 @@ PROPSHEET_DialogProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
       return FALSE;
   }
 }
+
+/******************************************************************************
+ *            CreatePage [COMCTL32.163]
+ */
+HWND WINAPI CreatePage(HPROPSHEETPAGE hpsp, HWND hwndParent)
+{
+    const DLGTEMPLATE *pTemplate;
+    DLGTEMPLATE *pTemplateCopy;
+    DWORD resSize = 0;
+    HWND hwndPage;
+
+    TRACE("(%p, %p)\n", hpsp, hwndParent);
+
+    if (!hpsp)
+        return NULL;
+
+    pTemplate = HPSP_load_template(hpsp, &resSize);
+    if (!pTemplate || !resSize)
+        return NULL;
+
+    pTemplateCopy = Alloc(resSize);
+    if (!pTemplateCopy)
+        return NULL;
+
+    memcpy(pTemplateCopy, pTemplate, resSize);
+
+    if (((MyDLGTEMPLATEEX *)pTemplateCopy)->signature == 0xFFFF)
+    {
+        ((MyDLGTEMPLATEEX *)pTemplateCopy)->style |= WS_CHILD | WS_TABSTOP | DS_CONTROL;
+        ((MyDLGTEMPLATEEX *)pTemplateCopy)->style &= ~(DS_MODALFRAME | WS_CAPTION | WS_SYSMENU |
+                                                       WS_POPUP | WS_DISABLED | WS_VISIBLE | WS_THICKFRAME);
+        ((MyDLGTEMPLATEEX *)pTemplateCopy)->exStyle |= WS_EX_CONTROLPARENT;
+    }
+    else
+    {
+        pTemplateCopy->style |= WS_CHILD | WS_TABSTOP | DS_CONTROL;
+        pTemplateCopy->style &= ~(DS_MODALFRAME | WS_CAPTION | WS_SYSMENU |
+                                  WS_POPUP | WS_DISABLED | WS_VISIBLE | WS_THICKFRAME);
+        pTemplateCopy->dwExtendedStyle |= WS_EX_CONTROLPARENT;
+    }
+
+    hwndPage = HPSP_create_page(hpsp, pTemplateCopy, hwndParent);
+    Free(pTemplateCopy);
+    return hwndPage;
+}
+
+/******************************************************************************
+ *            CreateProxyPage [COMCTL32.164]
+ */
+HPROPSHEETPAGE WINAPI CreateProxyPage(HPROPSHEETPAGE hpage16, HINSTANCE hinst16)
+{
+    TRACE("(%p, %p)\n", hpage16, hinst16);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return NULL;
+}
