@@ -1,6 +1,6 @@
 3 stub @
 5 stub @
 
-@ stub DllMain
-@ stub StartXpsPrintJob1
-@ stub StartXpsPrintJob
+@ stdcall -private DllMain(long long ptr)
+@ stdcall StartXpsPrintJob1(wstr wstr wstr long long ptr ptr)
+@ stdcall StartXpsPrintJob(wstr wstr wstr long long ptr long ptr ptr ptr)

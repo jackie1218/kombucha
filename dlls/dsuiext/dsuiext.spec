@@ -1,9 +1,9 @@
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
-@ stub DllInstall
+@ stdcall -private DllInstall(long wstr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub DsBrowseForContainerA
-@ stub DsBrowseForContainerW
-@ stub DsGetFriendlyClassName
-@ stub DsGetIcon
+@ stdcall DsBrowseForContainerA(ptr)
+@ stdcall DsBrowseForContainerW(ptr)
+@ stdcall DsGetFriendlyClassName(wstr ptr long)
+@ stdcall DsGetIcon(long wstr long long)

@@ -1,36 +1,36 @@
-@ stub AsyncDeviceEnumerate
-@ stub CachedGetUserFromSid
-@ stub CalculateDiffTime
-@ stub CalculateElapsedTime
-@ stub CompareElapsedTime
-@ stub ConfigureModem
+@ stdcall AsyncDeviceEnumerate(ptr ptr ptr ptr ptr)
+@ stdcall CachedGetUserFromSid(ptr ptr ptr)
+@ stdcall CalculateDiffTime(int64 int64)
+@ stdcall CalculateElapsedTime(ptr ptr)
+@ stdcall CompareElapsedTime(ptr ptr long)
+@ stdcall ConfigureModem(long ptr)
 @ stub CtxGetAnyDCName
-@ stub CurrentDateTimeString
-@ stub DateTimeString
-@ stub ElapsedTimeString
-@ stub EnumerateMultiUserServers
-@ stub FormDecoratedAsyncDeviceName
-@ stub GetAssociatedPortName
-@ stub GetSystemMessageA
-@ stub GetSystemMessageW
-@ stub GetUnknownString
-@ stub GetUserFromSid
-@ stub HaveAnonymousUsersChanged
-@ stub InitializeAnonymousUserCompareList
-@ stub InstallModem
-@ stub IsPartOfDomain
-@ stub NetBIOSDeviceEnumerate
-@ stub NetworkDeviceEnumerate
-@ stub ParseDecoratedAsyncDeviceName
-@ stub QueryCurrentWinStation
-@ stub RegGetNetworkDeviceName
-@ stub RegGetNetworkServiceName
+@ stdcall CurrentDateTimeString(ptr)
+@ stdcall DateTimeString(ptr ptr long)
+@ stdcall ElapsedTimeString(ptr long ptr long)
+@ stdcall EnumerateMultiUserServers(ptr)
+@ stdcall FormDecoratedAsyncDeviceName(ptr wstr wstr)
+@ stdcall GetAssociatedPortName(wstr ptr long)
+@ stdcall GetSystemMessageA(long ptr)
+@ stdcall GetSystemMessageW(long ptr)
+@ stdcall GetUnknownString()
+@ stdcall GetUserFromSid(ptr ptr ptr)
+@ stdcall HaveAnonymousUsersChanged()
+@ stdcall InitializeAnonymousUserCompareList(ptr)
+@ stdcall InstallModem(long)
+@ stdcall IsPartOfDomain()
+@ stdcall NetBIOSDeviceEnumerate(ptr ptr ptr ptr ptr)
+@ stdcall NetworkDeviceEnumerate(ptr ptr ptr ptr ptr)
+@ stdcall ParseDecoratedAsyncDeviceName(wstr ptr)
+@ stdcall QueryCurrentWinStation(ptr ptr ptr ptr)
+@ stdcall RegGetNetworkDeviceName(ptr ptr ptr ptr ptr)
+@ stdcall RegGetNetworkServiceName(ptr ptr ptr ptr)
 @ stub SetupAsyncCdConfig
-@ stub StandardErrorMessage
-@ stub StrAsyncConnectState
-@ stub StrConnectState
-@ stub StrProcessState
-@ stub StrSdClass
-@ stub StrSystemWaitReason
-@ stub TestUserForAdmin
-@ stub WinEnumerateDevices
+@ varargs StandardErrorMessage(wstr long long long long wstr)
+@ stdcall StrAsyncConnectState(long)
+@ stdcall StrConnectState(long long)
+@ stdcall StrProcessState(long)
+@ stdcall StrSdClass(long)
+@ stdcall StrSystemWaitReason(long)
+@ stdcall TestUserForAdmin(long)
+@ stdcall WinEnumerateDevices(ptr ptr ptr ptr)

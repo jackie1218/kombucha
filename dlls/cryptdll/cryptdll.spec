@@ -1,14 +1,20 @@
-@ stub CDBuildIntegrityVect
-@ stub CDBuildVect
-@ stub CDFindCommonCSystem
-@ stub CDFindCommonCSystemWithKey
-@ stub CDGenerateRandomBits
-@ stub CDLocateCSystem
-@ stub CDLocateCheckSum
-@ stub CDLocateRng
-@ stub CDRegisterCSystem
-@ stub CDRegisterCheckSum
-@ stub CDRegisterRng
+@ stdcall CDBuildIntegrityVect(ptr ptr)
+@ stdcall CDBuildVect(ptr ptr)
+@ stdcall CDFindCommonCSystem(long ptr ptr)
+@ stdcall CDFindCommonCSystemWithKey(long ptr long ptr ptr)
+@ stdcall CDGenerateRandomBits(ptr long)
+@ stdcall CDGetIntegrityVect(ptr)
+@ stdcall CDLocateCSystem(long ptr)
+@ stdcall CDLocateCheckSum(long ptr)
+@ stdcall CDLocateRng(long ptr)
+@ stdcall CDRegisterCSystem(ptr)
+@ stdcall CDRegisterCheckSum(ptr)
+@ stdcall CDRegisterRng(ptr)
+@ stdcall HMACwithSHA(ptr long ptr long ptr long)
+@ stdcall KRBFXCF2(long ptr long ptr long ptr long ptr long ptr long)
 @ stdcall MD5Final(ptr) advapi32.MD5Final
 @ stdcall MD5Init(ptr) advapi32.MD5Init
 @ stdcall MD5Update(ptr ptr long) advapi32.MD5Update
+@ stdcall PBKDF2(ptr long ptr long long ptr long)
+@ stdcall aesCTSDecryptMsg(ptr ptr long ptr ptr)
+@ stdcall aesCTSEncryptMsg(ptr ptr long ptr ptr)

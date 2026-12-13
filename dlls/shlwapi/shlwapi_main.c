@@ -238,3 +238,17 @@ BOOL WINAPI SHIsLowMemoryMachine(DWORD type)
 
     return FALSE;
 }
+
+/*************************************************************************
+ *      DllGetClassObject    [SHLWAPI.@]
+ */
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, void **ppv)
+{
+    FIXME("(%s, %s, %p) stub\n", debugstr_guid(rclsid), debugstr_guid(riid), ppv);
+
+    if (!ppv)
+        return E_INVALIDARG;
+
+    *ppv = NULL;
+    return CLASS_E_CLASSNOTAVAILABLE;
+}

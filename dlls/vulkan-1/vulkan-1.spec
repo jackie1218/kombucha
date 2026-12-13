@@ -123,8 +123,9 @@
 @ stdcall vkCreateDescriptorSetLayout(ptr ptr ptr ptr) winevulkan.vkCreateDescriptorSetLayout
 @ stdcall vkCreateDescriptorUpdateTemplate(ptr ptr ptr ptr) winevulkan.vkCreateDescriptorUpdateTemplate
 @ stdcall vkCreateDevice(ptr ptr ptr ptr) winevulkan.vkCreateDevice
-@ stub vkCreateDisplayModeKHR
-@ stub vkCreateDisplayPlaneSurfaceKHR
+@ stdcall vkCreateDisplayModeKHR(ptr int64 ptr ptr ptr)
+@ stdcall vkCreateDisplayPlaneSurfaceKHR(ptr ptr ptr ptr)
+@ stdcall vkCreateHeadlessSurfaceEXT(ptr ptr ptr ptr)
 @ stdcall vkCreateEvent(ptr ptr ptr ptr) winevulkan.vkCreateEvent
 @ stdcall vkCreateFence(ptr ptr ptr ptr) winevulkan.vkCreateFence
 @ stdcall vkCreateFramebuffer(ptr ptr ptr ptr) winevulkan.vkCreateFramebuffer
@@ -142,7 +143,7 @@
 @ stdcall vkCreateSamplerYcbcrConversion(ptr ptr ptr ptr) winevulkan.vkCreateSamplerYcbcrConversion
 @ stdcall vkCreateSemaphore(ptr ptr ptr ptr) winevulkan.vkCreateSemaphore
 @ stdcall vkCreateShaderModule(ptr ptr ptr ptr) winevulkan.vkCreateShaderModule
-@ stub vkCreateSharedSwapchainsKHR
+@ stdcall vkCreateSharedSwapchainsKHR(ptr long ptr ptr ptr)
 @ stdcall vkCreateSwapchainKHR(ptr ptr ptr ptr) winevulkan.vkCreateSwapchainKHR
 @ stdcall vkCreateWin32SurfaceKHR(ptr ptr ptr ptr) winevulkan.vkCreateWin32SurfaceKHR
 @ stdcall vkDestroyBuffer(ptr int64 ptr) winevulkan.vkDestroyBuffer
@@ -201,9 +202,11 @@
 @ stdcall vkGetDeviceProcAddr(ptr str) winevulkan.vkGetDeviceProcAddr
 @ stdcall vkGetDeviceQueue(ptr long long ptr) winevulkan.vkGetDeviceQueue
 @ stdcall vkGetDeviceQueue2(ptr ptr ptr) winevulkan.vkGetDeviceQueue2
-@ stub vkGetDisplayModePropertiesKHR
-@ stub vkGetDisplayPlaneCapabilitiesKHR
-@ stub vkGetDisplayPlaneSupportedDisplaysKHR
+@ stdcall vkGetDisplayModeProperties2KHR(ptr int64 ptr ptr)
+@ stdcall vkGetDisplayModePropertiesKHR(ptr int64 ptr ptr)
+@ stdcall vkGetDisplayPlaneCapabilities2KHR(ptr ptr ptr)
+@ stdcall vkGetDisplayPlaneCapabilitiesKHR(ptr int64 long ptr)
+@ stdcall vkGetDisplayPlaneSupportedDisplaysKHR(ptr long ptr ptr)
 @ stdcall vkGetEventStatus(ptr int64) winevulkan.vkGetEventStatus
 @ stub vkGetFaultData
 @ stdcall vkGetFenceStatus(ptr int64) winevulkan.vkGetFenceStatus
@@ -214,8 +217,10 @@
 @ stdcall vkGetImageSubresourceLayout(ptr int64 ptr ptr) winevulkan.vkGetImageSubresourceLayout
 @ stdcall vkGetImageSubresourceLayout2(ptr int64 ptr ptr) winevulkan.vkGetImageSubresourceLayout2
 @ stdcall vkGetInstanceProcAddr(ptr str) winevulkan.vkGetInstanceProcAddr
-@ stub vkGetPhysicalDeviceDisplayPlanePropertiesKHR
-@ stub vkGetPhysicalDeviceDisplayPropertiesKHR
+@ stdcall vkGetPhysicalDeviceDisplayPlaneProperties2KHR(ptr ptr ptr)
+@ stdcall vkGetPhysicalDeviceDisplayPlanePropertiesKHR(ptr ptr ptr)
+@ stdcall vkGetPhysicalDeviceDisplayProperties2KHR(ptr ptr ptr)
+@ stdcall vkGetPhysicalDeviceDisplayPropertiesKHR(ptr ptr ptr)
 @ stdcall vkGetPhysicalDeviceExternalBufferProperties(ptr ptr ptr) winevulkan.vkGetPhysicalDeviceExternalBufferProperties
 @ stdcall vkGetPhysicalDeviceExternalFenceProperties(ptr ptr ptr) winevulkan.vkGetPhysicalDeviceExternalFenceProperties
 @ stdcall vkGetPhysicalDeviceExternalSemaphoreProperties(ptr ptr ptr) winevulkan.vkGetPhysicalDeviceExternalSemaphoreProperties

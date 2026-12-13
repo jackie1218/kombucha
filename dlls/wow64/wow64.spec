@@ -1,28 +1,33 @@
-@ stub Wow64AllocThreadHeap
-@ stub Wow64AllocateHeap
+@ stdcall RedirectDosPath(wstr ptr long long)
+@ stdcall RedirectDosPathUnicode(ptr ptr long)
+@ stdcall RedirectObjectName(ptr ptr)
+@ stdcall Wow64AllocThreadHeap(long)
+@ stdcall Wow64AllocateHeap(long)
 @ stdcall Wow64AllocateTemp(long)
 @ stdcall Wow64ApcRoutine(long long long ptr)
-@ stub Wow64CheckIfNXEnabled
-@ stub Wow64EmulateAtlThunk
-@ stub Wow64FreeHeap
-@ stub Wow64FreeThreadHeap
+@ stdcall Wow64CheckIfNXEnabled()
+@ stdcall Wow64DispatchExceptionCHPE(ptr ptr)
+@ stdcall Wow64EmulateAtlThunk(ptr ptr)
+@ stdcall Wow64FreeHeap(ptr)
+@ stdcall Wow64FreeThreadHeap(ptr)
 @ stub Wow64GetWow64ImageOption
-@ stub Wow64IsControlFlowGuardEnforced
-@ stub Wow64IsStackExtentsCheckEnforced
+@ stdcall Wow64IsControlFlowGuardEnforced() ntdll.LdrControlFlowGuardEnforced
+@ stdcall Wow64IsStackExtentsCheckEnforced()
 @ stdcall Wow64KiUserCallbackDispatcher(long ptr long ptr ptr)
 @ stdcall Wow64LdrpInitialize(ptr)
-@ stub Wow64LogPrint
-@ stub Wow64NotifyUnsimulateComplete
+@ varargs Wow64LogPrint(long str)
+@ stdcall Wow64NotifyUnsimulateComplete()
 @ stdcall Wow64PassExceptionToGuest(ptr)
-@ stub Wow64PrepareForDebuggerAttach
+@ stdcall Wow64PrepareForDebuggerAttach()
 @ stdcall -norelay Wow64PrepareForException(ptr ptr)
 @ stdcall Wow64ProcessPendingCrossProcessItems()
 @ stdcall Wow64RaiseException(long ptr)
-@ stub Wow64ShallowThunkAllocObjectAttributes32TO64_FNC
-@ stub Wow64ShallowThunkAllocSecurityQualityOfService32TO64_FNC
-@ stub Wow64ShallowThunkSIZE_T32TO64
-@ stub Wow64ShallowThunkSIZE_T64TO32
-@ stub Wow64SuspendLocalThread
+@ stdcall Wow64ShallowThunkAllocObjectAttributes32TO64_FNC(ptr)
+@ stdcall Wow64ShallowThunkAllocSecurityQualityOfService32TO64_FNC(ptr)
+@ stdcall Wow64ShallowThunkSIZE_T32TO64(ptr ptr)
+@ stdcall Wow64ShallowThunkSIZE_T64TO32(ptr ptr)
+@ stdcall Wow64SuspendLocalProcess(long)
+@ stdcall Wow64SuspendLocalThread(long ptr)
 @ stdcall -norelay Wow64SystemServiceEx(long ptr)
-@ stub Wow64ValidateUserCallTarget
-@ stub Wow64ValidateUserCallTargetFilter
+@ stdcall Wow64ValidateUserCallTarget(long long long)
+@ stdcall Wow64ValidateUserCallTargetFilter(ptr long long long ptr)

@@ -143,3 +143,77 @@ BOOL WINAPI SRSetRestorePointW(RESTOREPOINTINFOW *restorepoint, STATEMGRSTATUS *
     status->nStatus = ERROR_SUCCESS;
     return FALSE;
 }
+
+BOOL WINAPI BeginFileMapEnumeration(DWORD flags, LPCWSTR path, HANDLE *enum_handle)
+{
+    FIXME("(%#lx, %s, %p) stub\n", flags, debugstr_w(path), enum_handle);
+    if (enum_handle) *enum_handle = NULL;
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI CloseFileMapEnumeration(HANDLE enum_handle)
+{
+    FIXME("(%p) stub\n", enum_handle);
+    return TRUE;
+}
+
+BOOL WINAPI GetNextFileMapContent(HANDLE enum_handle, DWORD flags, void *buf, DWORD *size, DWORD *out_flags)
+{
+    FIXME("(%p, %#lx, %p, %p, %p) stub\n", enum_handle, flags, buf, size, out_flags);
+    SetLastError(ERROR_NO_MORE_FILES);
+    return FALSE;
+}
+
+void WINAPI SfcClose(HANDLE rpc_handle)
+{
+    FIXME("(%p) stub\n", rpc_handle);
+}
+
+DWORD WINAPI SfcFileException(HANDLE rpc_handle, LPCWSTR file_name, DWORD expected_change_type)
+{
+    FIXME("(%p, %s, %#lx) stub\n", rpc_handle, debugstr_w(file_name), expected_change_type);
+    return ERROR_SUCCESS;
+}
+
+DWORD WINAPI SfcInitProt(DWORD flags, DWORD disable, DWORD scan, DWORD quota, HWND progress_hwnd,
+        LPCWSTR source_path, LPCWSTR ignore_files)
+{
+    FIXME("(%#lx, %lu, %lu, %lu, %p, %s, %s) stub\n",
+            flags, disable, scan, quota, progress_hwnd, debugstr_w(source_path), debugstr_w(ignore_files));
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+BOOL WINAPI SfcInitiateScan(HANDLE rpc_handle, DWORD scan_when)
+{
+    FIXME("(%p, %lu) stub\n", rpc_handle, scan_when);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SfcInstallProtectedFiles(HANDLE rpc_handle, LPCWSTR file_names, BOOL allow_ui,
+        LPCWSTR class_name, LPCWSTR inf_name, LPCWSTR source_media, void *callback)
+{
+    FIXME("(%p, %s, %d, %s, %s, %s, %p) stub\n",
+            rpc_handle, debugstr_w(file_names), allow_ui, debugstr_w(class_name),
+            debugstr_w(inf_name), debugstr_w(source_media), callback);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+void WINAPI SfcTerminateWatcherThread(void)
+{
+    FIXME("() stub\n");
+}
+
+DWORD WINAPI SfpDeleteCatalog(LPCWSTR catalog_name, DWORD reserved)
+{
+    FIXME("(%s, %#lx) stub\n", debugstr_w(catalog_name), reserved);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}
+
+DWORD WINAPI SfpInstallCatalog(LPCWSTR catalog_path, LPCWSTR catalog_name, void *reserved)
+{
+    FIXME("(%s, %s, %p) stub\n", debugstr_w(catalog_path), debugstr_w(catalog_name), reserved);
+    return ERROR_CALL_NOT_IMPLEMENTED;
+}

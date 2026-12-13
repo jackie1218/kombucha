@@ -1,7 +1,7 @@
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub DoMsCtfMonitor
+@ stdcall DoMsCtfMonitor(long long)
 @ stdcall InitLocalMsCtfMonitor(long)
-@ stub UnInitLocalMsCtfMonitor
+@ stdcall UninitLocalMsCtfMonitor()

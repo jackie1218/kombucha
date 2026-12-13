@@ -320,3 +320,38 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, LPVOID *obj)
     FIXME("class %s/%s is not implemented\n", debugstr_guid(clsid), debugstr_guid(iid));
     return CLASS_E_CLASSNOTAVAILABLE;
 }
+
+HRESULT WINAPI DllInstall(BOOL install, LPCWSTR cmdline)
+{
+    TRACE("(%d, %s)\n", install, debugstr_w(cmdline));
+    return S_OK;
+}
+
+int WINAPI DsBrowseForContainerA(void *info)
+{
+    FIXME("(%p) stub\n", info);
+    return -1;
+}
+
+int WINAPI DsBrowseForContainerW(void *info)
+{
+    FIXME("(%p) stub\n", info);
+    return -1;
+}
+
+HRESULT WINAPI DsGetFriendlyClassName(LPCWSTR object_class, LPWSTR buffer, UINT cch)
+{
+    FIXME("(%s, %p, %u) stub\n", debugstr_w(object_class), buffer, cch);
+
+    if (!object_class || !buffer || !cch)
+        return E_INVALIDARG;
+
+    lstrcpynW(buffer, object_class, cch);
+    return S_OK;
+}
+
+HICON WINAPI DsGetIcon(DWORD flags, LPCWSTR object_class, INT cx, INT cy)
+{
+    FIXME("(%#lx, %s, %d, %d) stub\n", flags, debugstr_w(object_class), cx, cy);
+    return NULL;
+}

@@ -8,4 +8,5 @@ SOURCES = \
 	rsrc.rc \
 	service.c \
 	wiadevmgr.c \
+	wias.c \
 	wiaservc.idl

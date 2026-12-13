@@ -1,18 +1,25 @@
-@ stub CertDllVerifyCTLUsage
+@ stdcall CertDllVerifyCTLUsage(long long ptr ptr long ptr ptr)
 @ stdcall CertDllVerifyRevocation(long long long ptr long ptr ptr)
 @ stub CryptnetWlxLogoffEvent
-@ stub LdapProvOpenStore
-@ stub CryptCancelAsyncRetrieval
-@ stub CryptFlushTimeValidObject
+@ stdcall I_CryptConvertIriToAsciiOrUnicode(long wstr ptr ptr)
+@ stdcall I_CryptConvertIriToAsciiOrUnicodeWithFlags(long wstr ptr ptr)
+@ stdcall LdapProvOpenStore(str long long long ptr ptr ptr)
+@ stdcall CryptCancelAsyncRetrieval(ptr)
+@ stdcall CryptFlushTimeValidObject(str ptr ptr long ptr)
 @ stdcall CryptGetObjectUrl(str ptr long ptr ptr ptr ptr ptr)
-@ stub CryptGetTimeValidObject
-@ stub CryptInstallCancelRetrieval
+@ stdcall CryptGetTimeValidObject(str ptr ptr ptr long long ptr ptr ptr)
+@ stdcall CryptInstallCancelRetrieval(ptr ptr long ptr)
 @ stdcall CryptRetrieveObjectByUrlA(str str long long ptr ptr ptr ptr ptr)
 @ stdcall CryptRetrieveObjectByUrlW(wstr str long long ptr ptr ptr ptr ptr)
-@ stub CryptUninstallCancelRetrieval
+@ stdcall CryptUninstallCancelRetrieval(long ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
-@ stub I_CryptNetEnumUrlCacheEntry
-@ stub I_CryptNetGetHostNameFromUrl
-@ stub I_CryptNetGetUserDsStoreUrl
+@ stdcall I_CryptNetAutoFlush(long ptr)
+@ stdcall I_CryptNetEnumUrlCacheEntry(long ptr ptr ptr)
+@ stdcall I_CryptNetFlushOfflineUrl(wstr)
+@ stdcall I_CryptNetGetConnectivity()
+@ stdcall I_CryptNetGetHostNameFromUrl(wstr ptr ptr)
+@ stdcall I_CryptNetGetUserDsStoreUrl(wstr ptr)
 @ stub I_CryptNetIsConnected
+@ stdcall I_CryptNetSetUrlCacheFlushInfo(ptr long ptr ptr ptr)
+@ stdcall I_CryptNetSetUrlCachePreFetchInfo(ptr long ptr ptr ptr)

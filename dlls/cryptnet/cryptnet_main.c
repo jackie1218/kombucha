@@ -2632,3 +2632,129 @@ BOOL WINAPI CertDllVerifyRevocation(DWORD dwEncodingType, DWORD dwRevType,
     TRACE("returning %d (%08lx)\n", !error, error);
     return !error;
 }
+
+BOOL WINAPI CertDllVerifyCTLUsage(DWORD encoding_type, DWORD subject_type, void *subject,
+        PCTL_USAGE subject_usage, DWORD flags, PCTL_VERIFY_USAGE_PARA verify_para,
+        PCTL_VERIFY_USAGE_STATUS verify_status)
+{
+    FIXME("(%#lx, %#lx, %p, %p, %#lx, %p, %p) stub\n",
+            encoding_type, subject_type, subject, subject_usage, flags, verify_para, verify_status);
+    SetLastError(CRYPT_E_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI LdapProvOpenStore(LPCSTR store_provider, DWORD encoding_type, HCRYPTPROV_LEGACY crypt_prov,
+        DWORD flags, const void *para, HCERTSTORE cert_store, PCERT_STORE_PROV_INFO store_info)
+{
+    FIXME("(%s, %#lx, %Ix, %#lx, %p, %p, %p) stub\n",
+            debugstr_a(store_provider), encoding_type, crypt_prov, flags, para, cert_store, store_info);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI CryptCancelAsyncRetrieval(HCRYPTASYNC async_handle)
+{
+    FIXME("(%p) stub\n", async_handle);
+    return TRUE;
+}
+
+BOOL WINAPI CryptFlushTimeValidObject(LPCSTR flush_time_valid_oid, void *context,
+        PCCERT_CONTEXT issuer, DWORD flags, void *reserved)
+{
+    FIXME("(%s, %p, %p, %#lx, %p) stub\n",
+            debugstr_a(flush_time_valid_oid), context, issuer, flags, reserved);
+    return TRUE;
+}
+
+BOOL WINAPI CryptGetTimeValidObject(LPCSTR time_valid_oid, void *para, PCCERT_CONTEXT issuer,
+        LPFILETIME valid_for_time, DWORD flags, DWORD timeout, void **object,
+        PCRYPT_CREDENTIALS credentials, void *extra_info)
+{
+    FIXME("(%s, %p, %p, %p, %#lx, %lu, %p, %p, %p) stub\n",
+            debugstr_a(time_valid_oid), para, issuer, valid_for_time, flags, timeout,
+            object, credentials, extra_info);
+    if (object) *object = NULL;
+    SetLastError(CRYPT_E_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI CryptInstallCancelRetrieval(PFN_CRYPT_CANCEL_RETRIEVAL cancel_func,
+        const void *arg, DWORD flags, void *reserved)
+{
+    FIXME("(%p, %p, %#lx, %p) stub\n", cancel_func, arg, flags, reserved);
+    return TRUE;
+}
+
+BOOL WINAPI CryptUninstallCancelRetrieval(DWORD flags, void *reserved)
+{
+    FIXME("(%#lx, %p) stub\n", flags, reserved);
+    return TRUE;
+}
+
+BOOL WINAPI I_CryptConvertIriToAsciiOrUnicodeWithFlags(DWORD flags, LPCWSTR iri,
+        LPWSTR *converted, DWORD *converted_len)
+{
+    FIXME("(%#lx, %s, %p, %p) stub\n", flags, debugstr_w(iri), converted, converted_len);
+    if (converted) *converted = NULL;
+    if (converted_len) *converted_len = 0;
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI I_CryptConvertIriToAsciiOrUnicode(BOOL to_ascii, LPCWSTR iri,
+        LPWSTR *converted, DWORD *converted_len)
+{
+    DWORD flags = to_ascii ? 0x20000 : 0x2000000;
+    return I_CryptConvertIriToAsciiOrUnicodeWithFlags(flags, iri, converted, converted_len);
+}
+
+BOOL WINAPI I_CryptNetAutoFlush(DWORD flags, void *reserved)
+{
+    FIXME("(%#lx, %p) stub\n", flags, reserved);
+    return TRUE;
+}
+
+BOOL WINAPI I_CryptNetEnumUrlCacheEntry(DWORD flags, void *reserved, void *param, void *callback)
+{
+    FIXME("(%#lx, %p, %p, %p) stub\n", flags, reserved, param, callback);
+    return TRUE;
+}
+
+BOOL WINAPI I_CryptNetFlushOfflineUrl(LPCWSTR url)
+{
+    FIXME("(%s) stub\n", debugstr_w(url));
+    return TRUE;
+}
+
+DWORD WINAPI I_CryptNetGetConnectivity(void)
+{
+    TRACE("()\n");
+    return 1;
+}
+
+BOOL WINAPI I_CryptNetGetHostNameFromUrl(LPCWSTR url, DWORD *host_len, LPWSTR host)
+{
+    FIXME("(%s, %p, %p) stub\n", debugstr_w(url), host_len, host);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI I_CryptNetGetUserDsStoreUrl(LPWSTR store_name, LPWSTR *url)
+{
+    FIXME("(%s, %p) stub\n", debugstr_w(store_name), url);
+    if (url) *url = NULL;
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI I_CryptNetSetUrlCacheFlushInfo(void *info, DWORD flags, void *arg3, void *arg4, void *arg5)
+{
+    FIXME("(%p, %#lx, %p, %p, %p) stub\n", info, flags, arg3, arg4, arg5);
+    return TRUE;
+}
+
+BOOL WINAPI I_CryptNetSetUrlCachePreFetchInfo(void *info, DWORD flags, void *arg3, void *arg4, void *arg5)
+{
+    FIXME("(%p, %#lx, %p, %p, %p) stub\n", info, flags, arg3, arg4, arg5);
+    return TRUE;
+}

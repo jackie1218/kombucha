@@ -1118,3 +1118,97 @@ NTSTATUS WINAPI HidP_SetData( HIDP_REPORT_TYPE report_type, HIDP_DATA *data, ULO
     if (!params.found) return HIDP_STATUS_REPORT_DOES_NOT_EXIST;
     return status;
 }
+
+NTSTATUS WINAPI HidP_GetVersionInternal( ULONG *version )
+{
+    TRACE( "version %p.\n", version );
+
+    if (!version) return HIDP_STATUS_INVALID_REPORT_TYPE;
+    *version = 2;
+    return HIDP_STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI HidP_GetExtendedAttributes( HIDP_REPORT_TYPE report_type, USHORT data_index,
+                                            PHIDP_PREPARSED_DATA preparsed_data,
+                                            void *attributes, ULONG *length )
+{
+    FIXME( "report_type %d, data_index %u, preparsed_data %p, attributes %p, length %p stub.\n",
+           report_type, data_index, preparsed_data, attributes, length );
+
+    if (!length) return HIDP_STATUS_INVALID_REPORT_LENGTH;
+    *length = 0;
+    return HIDP_STATUS_DATA_INDEX_NOT_FOUND;
+}
+
+NTSTATUS WINAPI HidP_GetButtonArray( HIDP_REPORT_TYPE report_type, USAGE usage_page,
+                                     USHORT link_collection, USAGE usage,
+                                     void *button_data, USHORT *button_data_length,
+                                     PHIDP_PREPARSED_DATA preparsed_data,
+                                     char *report_buf, ULONG report_len )
+{
+    FIXME( "report_type %d, usage_page %#x, link_collection %u, usage %#x, button_data %p, len %p, preparsed %p, report %p, report_len %lu stub.\n",
+           report_type, usage_page, link_collection, usage, button_data, button_data_length,
+           preparsed_data, report_buf, report_len );
+
+    if (!preparsed_data) return HIDP_STATUS_INVALID_PREPARSED_DATA;
+    return HIDP_STATUS_USAGE_NOT_FOUND;
+}
+
+NTSTATUS WINAPI HidP_SetButtonArray( HIDP_REPORT_TYPE report_type, USAGE usage_page,
+                                     USHORT link_collection, USAGE usage,
+                                     void *button_data, USHORT button_data_length,
+                                     PHIDP_PREPARSED_DATA preparsed_data,
+                                     char *report_buf, ULONG report_len )
+{
+    FIXME( "report_type %d, usage_page %#x, link_collection %u, usage %#x, button_data %p, len %u, preparsed %p, report %p, report_len %lu stub.\n",
+           report_type, usage_page, link_collection, usage, button_data, button_data_length,
+           preparsed_data, report_buf, report_len );
+
+    if (!preparsed_data) return HIDP_STATUS_INVALID_PREPARSED_DATA;
+    return HIDP_STATUS_USAGE_NOT_FOUND;
+}
+
+NTSTATUS WINAPI HidP_UsageListDifference( USAGE *prev_list, USAGE *curr_list,
+                                          USAGE *break_list, USAGE *make_list, ULONG list_len )
+{
+    ULONG i, j, break_idx = 0, make_idx = 0;
+
+    TRACE( "prev_list %p, curr_list %p, break_list %p, make_list %p, list_len %lu.\n",
+           prev_list, curr_list, break_list, make_list, list_len );
+
+    if (break_list) memset( break_list, 0, list_len * sizeof(USAGE) );
+    if (make_list) memset( make_list, 0, list_len * sizeof(USAGE) );
+
+    if (!prev_list || !curr_list || !break_list || !make_list)
+        return HIDP_STATUS_SUCCESS;
+
+    for (i = 0; i < list_len && prev_list[i]; i++)
+    {
+        BOOL found = FALSE;
+        for (j = 0; j < list_len && curr_list[j]; j++)
+        {
+            if (prev_list[i] == curr_list[j])
+            {
+                found = TRUE;
+                break;
+            }
+        }
+        if (!found) break_list[break_idx++] = prev_list[i];
+    }
+
+    for (i = 0; i < list_len && curr_list[i]; i++)
+    {
+        BOOL found = FALSE;
+        for (j = 0; j < list_len && prev_list[j]; j++)
+        {
+            if (curr_list[i] == prev_list[j])
+            {
+                found = TRUE;
+                break;
+            }
+        }
+        if (!found) make_list[make_idx++] = curr_list[i];
+    }
+
+    return HIDP_STATUS_SUCCESS;
+}

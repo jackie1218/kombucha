@@ -22,6 +22,11 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(mfplat);
 
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    return S_FALSE;
+}
+
 /***********************************************************************
  *              DllGetClassObject (mfsrcsnk.@)
  */

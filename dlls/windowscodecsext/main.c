@@ -30,6 +30,11 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(wincodecs);
 
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    return S_OK;
+}
+
 /******************************************************************
  * DllGetClassObject
  */

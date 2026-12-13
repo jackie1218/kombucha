@@ -1,21 +1,23 @@
 @ stub TcAddClassMap
-@ stub TcAddFilter
-@ stub TcAddFlow
-@ stub TcCloseInterface
-@ stub TcDeleteFilter
-@ stub TcDeleteFlow
+@ stdcall TcAddFilter(long ptr ptr)
+@ stdcall TcAddFlow(long long long ptr ptr)
+@ stdcall TcCloseInterface(long)
+@ stdcall TcDeleteFilter(long)
+@ stdcall TcDeleteFlow(long)
 @ stdcall TcDeregisterClient(ptr)
-@ stub TcEnumerateFlows
-@ stub TcEnumerateInterfaces
-@ stub TcGetFlowNameA
-@ stub TcGetFlowNameW
-@ stub TcModifyFlow
-@ stub TcOpenInterfaceA
-@ stub TcOpenInterfaceW
-@ stub TcQueryFlowA
-@ stub TcQueryFlowW
-@ stub TcQueryInterface
+@ stdcall TcEnumerateFlows(long ptr ptr ptr ptr)
+@ stdcall TcEnumerateInterfaces(long ptr ptr)
+@ stdcall TcGetFlowNameA(long long ptr)
+@ stdcall TcGetFlowNameW(long long ptr)
+@ stdcall TcGetInterfaceList(long ptr ptr)
+@ stdcall TcModifyFlow(long ptr)
+@ stdcall TcOpenInterfaceA(str long long ptr)
+@ stdcall TcOpenInterfaceW(wstr long long ptr)
+@ stdcall TcQueryFlowA(str ptr ptr ptr)
+@ stdcall TcQueryFlowW(wstr ptr ptr ptr)
+@ stdcall TcQueryInterface(long ptr long ptr ptr)
 @ stdcall TcRegisterClient(long ptr ptr ptr)
-@ stub TcSetFlowA
-@ stub TcSetFlowW
-@ stub TcSetInterface
+@ stdcall TcSetFlowA(str ptr long ptr)
+@ stdcall TcSetFlowW(wstr ptr long ptr)
+@ stdcall TcSetInterface(long ptr long ptr)
+@ stdcall TcSetSocketFlow(long long)

@@ -26,6 +26,24 @@ WINE_DEFAULT_DEBUG_CHANNEL(ui);
 
 HINSTANCE windows_ui_hinst;
 
+HRESULT CDECL CreateControlInput( REFIID riid, void **out )
+{
+    FIXME( "riid %s, out %p stub!\n", debugstr_guid(riid), out );
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT CDECL CreateControlInputEx( IUnknown *parent, REFIID riid, void **out )
+{
+    FIXME( "parent %p, riid %s, out %p stub!\n", parent, debugstr_guid(riid), out );
+
+    if (!parent || !out) return E_POINTER;
+    *out = NULL;
+    return E_NOTIMPL;
+}
+
 HRESULT WINAPI GetWindowFromWindowId( WindowId window_id, HWND *hwnd )
 {
     TRACE( "window_id %I64x, hwnd %p.\n", window_id.Value, hwnd );
