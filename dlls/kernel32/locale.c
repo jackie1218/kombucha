@@ -949,3 +949,21 @@ BOOL WINAPI NotifyUILanguageChange(DWORD flags, PCWSTR new_lang, PCWSTR prev_lan
     if (status) *status = ERROR_SUCCESS;
     return TRUE;
 }
+
+INT WINAPI GetDateFormatAWorker(const void *locale_data, DWORD flags, const SYSTEMTIME *date,
+                                LPCSTR format, LPSTR out, int count, const void *extra)
+{
+    return GetDateFormatA(LOCALE_USER_DEFAULT, flags, date, format, out, count);
+}
+
+INT WINAPI GetDateFormatWWorker(const void *locale_data, DWORD flags, const SYSTEMTIME *date,
+                                LPCWSTR format, LPWSTR out, int count, const void *extra)
+{
+    return GetDateFormatW(LOCALE_USER_DEFAULT, flags, date, format, out, count);
+}
+
+INT WINAPI GetTimeFormatAWorker(const void *locale_data, DWORD flags, const SYSTEMTIME *time,
+                                LPCSTR format, LPSTR out, int count, const void *extra)
+{
+    return GetTimeFormatA(LOCALE_USER_DEFAULT, flags, time, format, out, count);
+}

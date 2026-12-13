@@ -15,7 +15,7 @@
 @ stdcall FindExecutableImage(str str str)
 @ stdcall FindExecutableImageEx(str str ptr ptr ptr)
 @ stdcall FindExecutableImageExW(wstr wstr ptr ptr ptr)
-@ stdcall FindFileInPath(long str str ptr long long long ptr ptr ptr) SymFindFileInPath
+@ stdcall FindFileInPath(long str str ptr long long long ptr)
 @ stdcall FindFileInSearchPath(long str str long long long ptr)
 @ stdcall GetSymLoadError()
 @ stdcall GetTimestampForLoadedLibrary(long)
@@ -130,7 +130,7 @@
 @ stdcall -arch=win32 SymGetModuleInfoW(long long ptr)
 @ stdcall -arch=win64 SymGetModuleInfoW(long int64 ptr) SymGetModuleInfoW64
 @ stdcall SymGetModuleInfoW64(long int64 ptr)
-@ stdcall SymGetOmapBlockBase(ptr int64 int64 ptr)
+@ stdcall SymGetOmapBlockBase(ptr int64 ptr)
 @ stdcall SymGetParentWindow(ptr)
 @ stdcall SymGetOptions()
 @ stdcall SymGetScope(ptr int64 long ptr)

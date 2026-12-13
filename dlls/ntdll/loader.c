@@ -5224,9 +5224,9 @@ void WINAPI LdrSetDllManifestProber( void *prober, void *create_cb, void *releas
 /******************************************************************
  *      LdrSetAppCompatDllRedirectionCallback   (NTDLL.@)
  */
-NTSTATUS WINAPI LdrSetAppCompatDllRedirectionCallback( ULONG flags, void *callback )
+NTSTATUS WINAPI LdrSetAppCompatDllRedirectionCallback( ULONG flags, void *callback, void *data )
 {
-    TRACE( "(%#lx, %p)\n", flags, callback );
+    TRACE( "(%#lx, %p, %p)\n", flags, callback, data );
     return STATUS_SUCCESS;
 }
 

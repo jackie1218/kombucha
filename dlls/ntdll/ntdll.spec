@@ -125,7 +125,7 @@
 @ stdcall LdrRegisterDllNotification(long ptr ptr ptr)
 @ stdcall LdrRemoveDllDirectory(ptr)
 @ stdcall LdrResolveDelayLoadedAPI(ptr ptr ptr ptr ptr long)
-@ stdcall LdrSetAppCompatDllRedirectionCallback(long ptr)
+@ stdcall LdrSetAppCompatDllRedirectionCallback(long ptr ptr)
 @ stdcall LdrSetDefaultDllDirectories(long)
 @ stdcall LdrSetDllDirectory(ptr)
 @ stdcall LdrSetDllManifestProber(ptr ptr ptr)
@@ -331,7 +331,7 @@
 @ stdcall -syscall=0x0039 NtFsControlFile(long long ptr ptr ptr long ptr long ptr long)
 @ stdcall -syscall=0x00f9 NtGetCachedSigningLevel(ptr ptr ptr ptr ptr ptr)
 @ stdcall -syscall=0x00fa NtGetCompleteWnfStateSubscription(ptr ptr long long ptr long)
-@ stdcall -norelay -syscall NtGetContextThread(long ptr)
+@ stdcall -norelay -syscall=0x00fb NtGetContextThread(long ptr)
 @ stdcall -syscall=0x00fc NtGetCurrentProcessorNumber()
 @ stdcall -syscall=0x00fd NtGetCurrentProcessorNumberEx(ptr)
 @ stdcall -syscall=0x00fe NtGetDevicePowerState(ptr ptr)
@@ -349,7 +349,7 @@
 @ stdcall -syscall=0x0107 NtInitializeEnclave(ptr ptr ptr long ptr)
 @ stdcall -syscall=0x0108 NtInitializeNlsFiles(ptr ptr ptr)
 @ stdcall -syscall=0x0109 NtInitializeRegistry(long)
-@ stdcall -syscall NtInitiatePowerAction (long long long long)
+@ stdcall -syscall=0x010a NtInitiatePowerAction (long long long long)
 @ stdcall -syscall=0x004f NtIsProcessInJob(long long)
 @ stdcall -syscall=0x010b NtIsSystemResumeAutomatic()
 @ stdcall -syscall=0x010c NtIsUILanguageComitted()
@@ -406,7 +406,7 @@
 @ stdcall -syscall=0x0037 NtOpenSection(ptr long ptr)
 @ stdcall -syscall=0x0137 NtOpenSemaphore(ptr long ptr)
 @ stdcall -syscall=0x0138 NtOpenSession(ptr long ptr)
-@ stdcall -syscall NtOpenSymbolicLinkObject (ptr long ptr)
+@ stdcall -syscall=0x0139 NtOpenSymbolicLinkObject (ptr long ptr)
 @ stdcall -syscall=0x013a NtOpenThread(ptr long ptr ptr)
 @ stdcall -syscall=0x0024 NtOpenThreadToken(long long long ptr)
 @ stdcall -syscall=0x002f NtOpenThreadTokenEx(long long long long ptr)
@@ -473,7 +473,7 @@
 @ stdcall -syscall=0x0168 NtQuerySecurityAttributesToken(ptr ptr long ptr long ptr)
 @ stdcall -syscall=0x0169 NtQuerySecurityObject(long long ptr long ptr)
 @ stdcall -syscall=0x016a NtQuerySecurityPolicy(ptr ptr ptr long ptr ptr)
-@ stdcall -syscall NtQuerySemaphore (long long ptr long ptr)
+@ stdcall -syscall=0x016b NtQuerySemaphore (long long ptr long ptr)
 @ stdcall -syscall=0x016c NtQuerySymbolicLinkObject(long ptr ptr)
 @ stdcall -syscall=0x016d NtQuerySystemEnvironmentValue(ptr ptr long ptr)
 @ stdcall -syscall=0x016e NtQuerySystemEnvironmentValueEx(ptr ptr ptr ptr ptr)
@@ -2146,7 +2146,7 @@
 # Unix interface
 @ stdcall __wine_unix_spawnvp(long ptr)
 @ stdcall __wine_ctrl_routine(ptr)
-@ stdcall -private __wine_create_activation_context(ptr ptr)
+@ stdcall __wine_create_activation_context(ptr ptr)
 @ extern -private __wine_syscall_dispatcher
 @ extern -private __wine_unix_call_dispatcher
 @ extern -private -arch=arm64ec __wine_unix_call_dispatcher_arm64ec

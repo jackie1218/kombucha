@@ -723,16 +723,18 @@ DWORD WINAPI PowerWriteDCDefaultIndex(HKEY key, const GUID *scheme, const GUID *
 }
 
 DWORD WINAPI PowerReadACValueIndexEx(HKEY key, const GUID *scheme, const GUID *subgroup,
-                                     const GUID *setting, DWORD *index, DWORD *flags)
+                                     const GUID *setting, DWORD *index, DWORD *flags, DWORD *extra)
 {
     if (flags) *flags = 0;
+    if (extra) *extra = 0;
     return PowerReadACValueIndex(key, scheme, subgroup, setting, index);
 }
 
 DWORD WINAPI PowerReadDCValueIndexEx(HKEY key, const GUID *scheme, const GUID *subgroup,
-                                     const GUID *setting, DWORD *index, DWORD *flags)
+                                     const GUID *setting, DWORD *index, DWORD *flags, DWORD *extra)
 {
     if (flags) *flags = 0;
+    if (extra) *extra = 0;
     return PowerReadDCValueIndex(key, scheme, subgroup, setting, index);
 }
 

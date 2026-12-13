@@ -2097,7 +2097,7 @@ SIZE_T WINAPI DECLSPEC_HOTPATCH LocalSize( HLOCAL handle )
     }
     if ((ptr = unsafe_ptr_from_HLOCAL( handle )))
     {
-        ret = HeapSize( heap, 0, ptr );
+        ret = RtlSizeHeap( heap, 0, ptr );
         if (ret == (SIZE_T)-1)
         {
             SetLastError( ERROR_INVALID_HANDLE );
@@ -2108,7 +2108,7 @@ SIZE_T WINAPI DECLSPEC_HOTPATCH LocalSize( HLOCAL handle )
     RtlLockHeap( heap );
     if ((mem = unsafe_mem_from_HLOCAL( handle )))
     {
-        if (mem->ptr) ret = HeapSize( heap, HEAP_NO_SERIALIZE, mem->ptr );
+        if (mem->ptr) ret = RtlSizeHeap( heap, HEAP_NO_SERIALIZE, mem->ptr );
         if (ret == (SIZE_T)-1) ret = 0;
     }
     else SetLastError( ERROR_INVALID_HANDLE );

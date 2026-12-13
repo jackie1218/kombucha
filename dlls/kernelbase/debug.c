@@ -1924,7 +1924,7 @@ HRESULT WINAPI EncodeRemotePointer( HANDLE process, PVOID ptr, PVOID *encoded )
     if (!encoded) return E_INVALIDARG;
     if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
     {
-        *encoded = EncodePointer( ptr );
+        *encoded = RtlEncodePointer( ptr );
         return S_OK;
     }
     *encoded = ptr;
@@ -1940,7 +1940,7 @@ HRESULT WINAPI DecodeRemotePointer( HANDLE process, PVOID ptr, PVOID *decoded )
     if (!decoded) return E_INVALIDARG;
     if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
     {
-        *decoded = DecodePointer( ptr );
+        *decoded = RtlDecodePointer( ptr );
         return S_OK;
     }
     *decoded = ptr;

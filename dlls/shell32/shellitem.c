@@ -1705,7 +1705,7 @@ HRESULT WINAPI SHGetPropertyStoreFromIDList(LPCITEMIDLIST pidl, GETPROPERTYSTORE
         IShellItem2_Release(item);
     }
     if (FAILED(hr))
-        hr = PSCreateMemoryPropertyStore(riid, ppv);
+        hr = CoCreateInstance(&CLSID_InMemoryPropertyStore, NULL, CLSCTX_INPROC_SERVER, riid, ppv);
     return hr;
 }
 

@@ -2285,7 +2285,7 @@ HRESULT WINAPI PSLookupPropertyHandlerCLSID(PCWSTR file_path, CLSID *clsid)
 
     swprintf(key_path, ARRAY_SIZE(key_path),
              L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\%s", ext);
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, key_path, NULL, RRF_RT_REG_SZ, NULL, clsid_str, &size) != ERROR_SUCCESS)
+    if (SHGetValueW(HKEY_LOCAL_MACHINE, key_path, NULL, NULL, clsid_str, &size) != ERROR_SUCCESS)
         return REGDB_E_CLASSNOTREG;
 
     return CLSIDFromString(clsid_str, clsid);

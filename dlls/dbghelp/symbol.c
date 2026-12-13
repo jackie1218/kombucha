@@ -3557,14 +3557,14 @@ ULONG WINAPI SymGetFileLineOffsets64(HANDLE hProcess, PCSTR ModuleName, PCSTR Fi
 /******************************************************************
  *		SymGetOmapBlockBase (DBGHELP.@)
  */
-BOOL WINAPI SymGetOmapBlockBase(HANDLE hProcess, DWORD64 Base, DWORD64 Address, PDWORD64 OmapBlockBase)
+BOOL WINAPI SymGetOmapBlockBase(HANDLE hProcess, DWORD64 Base, PDWORD64 OmapBlockBase)
 {
-    TRACE("(%p, %#I64x, %#I64x, %p)\n", hProcess, Base, Address, OmapBlockBase);
+    TRACE("(%p, %#I64x, %p)\n", hProcess, Base, OmapBlockBase);
     if (!OmapBlockBase)
     {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
-    *OmapBlockBase = Address;
+    *OmapBlockBase = Base;
     return TRUE;
 }

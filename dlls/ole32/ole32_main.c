@@ -219,10 +219,12 @@ HRESULT WINAPI CoCheckElevationEnabled(BOOL *enabled)
 /******************************************************************************
  *		IsRoInitializeASTAAllowedInDesktop	[OLE32.@]
  */
-BOOL WINAPI IsRoInitializeASTAAllowedInDesktop(void)
+HRESULT WINAPI IsRoInitializeASTAAllowedInDesktop(BOOL *allowed)
 {
-    TRACE("()\n");
-    return TRUE;
+    TRACE("(%p)\n", allowed);
+    if (!allowed) return E_INVALIDARG;
+    *allowed = TRUE;
+    return S_OK;
 }
 
 /******************************************************************************

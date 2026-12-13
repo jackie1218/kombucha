@@ -95,6 +95,9 @@ static void test_security_stubs_and_helpers(HMODULE hmod)
     BOOL (WINAPI *pMakeAbsoluteSD2)(PSECURITY_DESCRIPTOR, LPDWORD);
     HRESULT (WINAPI *pAppContainerDeriveSidFromMoniker)(LPCWSTR, PSID *);
     void (WINAPI *pAppContainerFreeMemory)(void *);
+    BOOL (WINAPI *pInitializeSecurityDescriptor)(PSECURITY_DESCRIPTOR, DWORD);
+    BOOL (WINAPI *pMakeSelfRelativeSD)(PSECURITY_DESCRIPTOR, PSECURITY_DESCRIPTOR, LPDWORD);
+    BOOL (WINAPI *pIsValidSid)(PSID);
     SECURITY_DESCRIPTOR sd;
     BYTE rel_buf[256];
     DWORD mask = 0, rel_size, ret;
@@ -111,6 +114,9 @@ static void test_security_stubs_and_helpers(HMODULE hmod)
     pMakeAbsoluteSD2 = (void *)GetProcAddress(hmod, "MakeAbsoluteSD2");
     pAppContainerDeriveSidFromMoniker = (void *)GetProcAddress(hmod, "AppContainerDeriveSidFromMoniker");
     pAppContainerFreeMemory = (void *)GetProcAddress(hmod, "AppContainerFreeMemory");
+    pInitializeSecurityDescriptor = (void *)GetProcAddress(hmod, "InitializeSecurityDescriptor");
+    pMakeSelfRelativeSD = (void *)GetProcAddress(hmod, "MakeSelfRelativeSD");
+    pIsValidSid = (void *)GetProcAddress(hmod, "IsValidSid");
 
     if (pQuerySecurityAccessMask && pSetSecurityAccessMask)
     {
@@ -129,9 +135,9 @@ static void test_security_stubs_and_helpers(HMODULE hmod)
         ok(mask == ACCESS_SYSTEM_SECURITY, "got mask %#lx\n", mask);
     }
 
-    if (pGetSecurityDescriptorRMControl && pSetSecurityDescriptorRMControl)
+    if (pGetSecurityDescriptorRMControl && pSetSecurityDescriptorRMControl && pInitializeSecurityDescriptor)
     {
-        ok(InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION), "init sd failed\n");
+        ok(pInitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION), "init sd failed\n");
         ret = pGetSecurityDescriptorRMControl(&sd, &out_rm);
         ok(ret == ERROR_INVALID_DATA, "got %lu\n", ret);
         ret = pSetSecurityDescriptorRMControl(&sd, &rm);
@@ -144,11 +150,11 @@ static void test_security_stubs_and_helpers(HMODULE hmod)
         ok(ret == ERROR_INVALID_DATA, "got %lu\n", ret);
     }
 
-    if (pIsValidRelativeSecurityDescriptor && pMakeAbsoluteSD2)
+    if (pIsValidRelativeSecurityDescriptor && pMakeAbsoluteSD2 && pInitializeSecurityDescriptor && pMakeSelfRelativeSD)
     {
-        ok(InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION), "init sd failed\n");
+        ok(pInitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION), "init sd failed\n");
         rel_size = sizeof(rel_buf);
-        ok(MakeSelfRelativeSD(&sd, rel_buf, &rel_size), "MakeSelfRelativeSD failed: %lu\n", GetLastError());
+        ok(pMakeSelfRelativeSD(&sd, rel_buf, &rel_size), "MakeSelfRelativeSD failed: %lu\n", GetLastError());
         bret = pIsValidRelativeSecurityDescriptor(rel_buf, rel_size, 0);
         ok(bret, "IsValidRelativeSecurityDescriptor failed: %lu\n", GetLastError());
         rel_size = sizeof(rel_buf);
@@ -156,13 +162,13 @@ static void test_security_stubs_and_helpers(HMODULE hmod)
         ok(bret, "MakeAbsoluteSD2 failed: %lu\n", GetLastError());
     }
 
-    if (pAppContainerDeriveSidFromMoniker && pAppContainerFreeMemory)
+    if (pAppContainerDeriveSidFromMoniker && pAppContainerFreeMemory && pIsValidSid)
     {
         hr = pAppContainerDeriveSidFromMoniker(L"Test.AppContainer.Moniker", &sid);
         ok(hr == S_OK && sid != NULL, "got hr %#lx, sid %p\n", hr, sid);
         if (sid)
         {
-            ok(IsValidSid(sid), "derived SID invalid\n");
+            ok(pIsValidSid(sid), "derived SID invalid\n");
             pAppContainerFreeMemory(sid);
         }
     }

@@ -1040,3 +1040,12 @@ BOOL WINAPI SymGetSymbolFile(HANDLE hProcess, PCSTR SymPath, PCSTR ImageFile, DW
         lstrcpynA(DbgFile, path, cDbgFile);
     return TRUE;
 }
+
+/******************************************************************
+ *		FindFileInPath (DBGHELP.@)
+ */
+BOOL WINAPI FindFileInPath(HANDLE hProcess, PCSTR searchPath, PCSTR FileName,
+                           PVOID id, DWORD two, DWORD three, DWORD flags, PSTR FilePath)
+{
+    return SymFindFileInPath(hProcess, searchPath, FileName, id, two, three, flags, FilePath, NULL, NULL);
+}

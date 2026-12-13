@@ -2145,9 +2145,9 @@ BOOL WINAPI IsDesktopExplorerProcess(void)
 /*************************************************************************
  * WaitForExplorerRestartW        [SHELL32.@]
  */
-HRESULT WINAPI WaitForExplorerRestartW(void)
+void WINAPI WaitForExplorerRestartW(HWND hwnd, HINSTANCE hinst, LPWSTR cmdline, int show)
 {
-    return S_OK;
+    TRACE("(%p, %p, %s, %d)\n", hwnd, hinst, debugstr_w(cmdline), show);
 }
 
 /*************************************************************************

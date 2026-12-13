@@ -1016,7 +1016,7 @@
 @ stdcall GetSecurityDescriptorRMControl(ptr ptr)
 @ stdcall GetStringConditionFromBinary(ptr long long ptr)
 @ stdcall I_ScGetCurrentGroupStateW(ptr wstr ptr)
-@ stdcall IdentifyCodeAuthzLevelW(long ptr ptr ptr ptr) SaferIdentifyLevel
+@ stdcall IdentifyCodeAuthzLevelW(long ptr ptr ptr ptr)
 @ stdcall IsTokenUntrusted(ptr)
 @ stdcall IsValidRelativeSecurityDescriptor(ptr long long)
 @ stdcall LogoffSecondaryUserFromSessionW(ptr)

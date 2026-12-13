@@ -21,7 +21,7 @@
 172 stub @
 243 stub @
 244 stub @
-245 stub SHTestTokenMembership
+245 stdcall SHTestTokenMembership(long long) shell32.SHTestTokenMembership
 264 stub @
 644 stdcall SHChangeNotification_Lock(long long ptr ptr)
 645 stdcall SHChangeNotification_Unlock(long)
@@ -48,7 +48,7 @@
 830 stub @
 844 stub @
 845 stub @
-846 stub ILLoadFromStreamEx
+846 stdcall ILLoadFromStreamEx(ptr ptr) shell32.ILLoadFromStreamEx
 847 stub @
 849 stub @
 850 stub @
@@ -73,7 +73,7 @@
 942 stub CreateStorageItemFromShellItem
 943 stub CreateExtrinsicPropertyStore
 945 stub GetInfoForFileInUse
-946 stub SHChangeNotifySuspendResume
+946 stdcall SHChangeNotifySuspendResume(long ptr long long) shell32.SHChangeNotifySuspendResume
 947 stub CreateStorageProviderPropertyStore
 1001 stub @
 1002 stub @
@@ -90,8 +90,8 @@
 2009 stub @
 
 @ stub ApplyProviderSettings
-@ stub AssocCreateForClasses
-@ stub AssocGetDetailsOfPropKey
+@ stdcall AssocCreateForClasses(ptr long ptr ptr) shell32.AssocCreateForClasses
+@ stdcall AssocGetDetailsOfPropKey(ptr ptr ptr ptr ptr) shell32.AssocGetDetailsOfPropKey
 @ stub AssocShouldProcessUseAppToAppLaunching
 @ stub BrokerAppSiloShellItemsForApplicationUserModelId
 @ stub BrokerAppSiloShellItemsForPackageFamilyName
@@ -204,16 +204,16 @@
 @ stdcall SHAssocEnumHandlers(wstr long ptr)
 @ stdcall SHAssocEnumHandlersForProtocolByApplication(wstr ptr ptr)
 @ stdcall SHBindToFolderIDListParent(ptr ptr ptr ptr ptr)
-@ stub SHBindToFolderIDListParentEx
+@ stdcall SHBindToFolderIDListParentEx(ptr ptr ptr ptr ptr ptr) shell32.SHBindToFolderIDListParentEx
 @ stdcall SHBindToObject(ptr ptr ptr ptr ptr)
 @ stdcall SHBindToParent(ptr ptr ptr ptr)
 @ stdcall SHChangeNotify(long long ptr ptr)
-@ stub SHChangeNotifyRegisterThread
+@ stdcall SHChangeNotifyRegisterThread(long) shell32.SHChangeNotifyRegisterThread
 @ stub SHCoCreateInstanceWorker
 @ stub SHCreateAssocHandler
 @ stdcall SHCreateAssociationRegistration(ptr ptr)
 @ stdcall SHCreateDataObject(ptr long ptr ptr ptr ptr)
-@ stub SHCreateDefaultExtractIcon
+@ stdcall SHCreateDefaultExtractIcon(ptr ptr) shell32.SHCreateDefaultExtractIcon
 @ stdcall SHCreateDirectory(long ptr)
 @ stdcall SHCreateDirectoryExA(long str ptr)
 @ stdcall SHCreateDirectoryExW(long wstr ptr)
@@ -252,7 +252,7 @@
 @ stdcall SHGetSpecialFolderPathA(long ptr long long)
 @ stdcall SHGetSpecialFolderPathW(long ptr long long)
 @ stdcall SHGetStockIconInfo(long long ptr)
-@ stub SHGetTemporaryPropertyForItem
+@ stdcall SHGetTemporaryPropertyForItem(ptr ptr ptr) shell32.SHGetTemporaryPropertyForItem
 @ stdcall SHHandleUpdateImage(ptr)
 @ stub SHKnownFolderFromCSIDL
 @ stub SHKnownFolderToCSIDL
@@ -260,10 +260,10 @@
 @ stdcall SHParseDisplayName(wstr ptr ptr long ptr)
 @ stub SHPrepareKnownFoldersCommon
 @ stub SHPrepareKnownFoldersUser
-@ stub SHResolveLibrary
-@ stub SHSetFolderPathA
-@ stub SHSetFolderPathW
-@ stub SHSetKnownFolderPath
+@ stdcall SHResolveLibrary(ptr) shell32.SHResolveLibrary
+@ stdcall SHSetFolderPathA(long long long str) shell32.SHSetFolderPathA
+@ stdcall SHSetFolderPathW(long long long wstr) shell32.SHSetFolderPathW
+@ stdcall SHSetKnownFolderPath(ptr long long wstr) shell32.SHSetKnownFolderPath
 @ stdcall SHSetLocalizedName(wstr wstr long)
 @ stdcall SHSetTemporaryPropertyForItem(ptr ptr ptr)
 @ stub SHSysErrorMessageBox

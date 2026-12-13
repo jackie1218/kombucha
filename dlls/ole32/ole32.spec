@@ -321,7 +321,7 @@
 @ stdcall HRGN_UserMarshal(ptr ptr ptr)
 @ stdcall HRGN_UserSize(ptr long ptr)
 @ stdcall HRGN_UserUnmarshal(ptr ptr ptr)
-@ stdcall IsRoInitializeASTAAllowedInDesktop()
+@ stdcall IsRoInitializeASTAAllowedInDesktop(ptr)
 @ stdcall OleReleaseEnumVerbCache()
 @ stdcall PropVariantChangeType(ptr ptr long long) propsys.PropVariantChangeType
 @ stdcall StgOpenStorageOnHandle(ptr long ptr ptr ptr ptr)

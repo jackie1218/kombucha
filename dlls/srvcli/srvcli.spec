@@ -23,36 +23,36 @@
 @ stub LocalShareGetInfo
 @ stub LocalShareGetInfoEx
 @ stub LocalShareSetInfo
-@ stub NetConnectionEnum
-@ stub NetFileClose
+@ stdcall NetConnectionEnum(wstr wstr long ptr long ptr ptr ptr) netapi32.NetConnectionEnum
+@ stdcall NetFileClose(wstr long) netapi32.NetFileClose
 @ stdcall NetFileEnum(wstr wstr wstr long ptr long ptr ptr ptr) netapi32.NetFileEnum
-@ stub NetFileGetInfo
+@ stdcall NetFileGetInfo(wstr long long ptr) netapi32.NetFileGetInfo
 @ stdcall NetRemoteTOD(wstr ptr) netapi32.NetRemoteTOD
-@ stub NetServerAliasAdd
-@ stub NetServerAliasDel
-@ stub NetServerAliasEnum
-@ stub NetServerComputerNameAdd
-@ stub NetServerComputerNameDel
+@ stdcall NetServerAliasAdd(wstr long ptr) netapi32.NetServerAliasAdd
+@ stdcall NetServerAliasDel(wstr long ptr) netapi32.NetServerAliasDel
+@ stdcall NetServerAliasEnum(wstr long ptr long ptr ptr ptr) netapi32.NetServerAliasEnum
+@ stdcall NetServerComputerNameAdd(wstr wstr wstr) netapi32.NetServerComputerNameAdd
+@ stdcall NetServerComputerNameDel(wstr wstr) netapi32.NetServerComputerNameDel
 @ stdcall NetServerDiskEnum(wstr long ptr long ptr ptr ptr) netapi32.NetServerDiskEnum
 @ stdcall NetServerGetInfo(wstr long ptr) netapi32.NetServerGetInfo
-@ stub NetServerSetInfo
+@ stdcall NetServerSetInfo(wstr long ptr ptr) netapi32.NetServerSetInfo
 @ stub NetServerStatisticsGet
-@ stub NetServerTransportAdd
-@ stub NetServerTransportAddEx
-@ stub NetServerTransportDel
-@ stub NetServerTransportEnum
-@ stub NetSessionDel
+@ stdcall NetServerTransportAdd(wstr long ptr) netapi32.NetServerTransportAdd
+@ stdcall NetServerTransportAddEx(wstr long ptr) netapi32.NetServerTransportAddEx
+@ stdcall NetServerTransportDel(wstr long ptr) netapi32.NetServerTransportDel
+@ stdcall NetServerTransportEnum(wstr long ptr long ptr ptr ptr) netapi32.NetServerTransportEnum
+@ stdcall NetSessionDel(wstr wstr wstr) netapi32.NetSessionDel
 @ stdcall NetSessionEnum(wstr wstr wstr long ptr long ptr ptr ptr) netapi32.NetSessionEnum
-@ stub NetSessionGetInfo
+@ stdcall NetSessionGetInfo(wstr wstr wstr long ptr) netapi32.NetSessionGetInfo
 @ stdcall NetShareAdd(wstr long ptr ptr) netapi32.NetShareAdd
-@ stub NetShareCheck
+@ stdcall NetShareCheck(wstr wstr ptr) netapi32.NetShareCheck
 @ stdcall NetShareDel(wstr wstr long) netapi32.NetShareDel
-@ stub NetShareDelEx
-@ stub NetShareDelSticky
+@ stdcall NetShareDelEx(wstr long ptr) netapi32.NetShareDelEx
+@ stdcall NetShareDelSticky(wstr wstr long) netapi32.NetShareDelSticky
 @ stdcall NetShareEnum(wstr long ptr long ptr ptr ptr) netapi32.NetShareEnum
-@ stub NetShareEnumSticky
+@ stdcall NetShareEnumSticky(wstr long ptr long ptr ptr ptr) netapi32.NetShareEnumSticky
 @ stdcall NetShareGetInfo(wstr wstr long ptr) netapi32.NetShareGetInfo
-@ stub NetShareSetInfo
+@ stdcall NetShareSetInfo(wstr wstr long ptr ptr) netapi32.NetShareSetInfo
 @ stub NetpsNameCanonicalize
 @ stub NetpsNameCompare
 @ stub NetpsNameValidate

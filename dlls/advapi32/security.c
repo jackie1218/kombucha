@@ -3447,6 +3447,15 @@ BOOL WINAPI SaferIdentifyLevel(DWORD count, SAFER_CODE_PROPERTIES *properties, S
 }
 
 /******************************************************************************
+ * IdentifyCodeAuthzLevelW   [ADVAPI32.@]
+ */
+BOOL WINAPI IdentifyCodeAuthzLevelW(DWORD count, SAFER_CODE_PROPERTIES *properties, SAFER_LEVEL_HANDLE *handle,
+                                    void *reserved, void *extra)
+{
+    return SaferIdentifyLevel(count, properties, handle, reserved);
+}
+
+/******************************************************************************
  * SaferSetLevelInformation   [ADVAPI32.@]
  */
 BOOL WINAPI SaferSetLevelInformation(SAFER_LEVEL_HANDLE handle, SAFER_OBJECT_INFO_CLASS infotype,

@@ -1808,8 +1808,8 @@
 @ stdcall GetApplicationRestartSettingsWorker(long ptr ptr ptr) kernelbase.GetApplicationRestartSettings
 @ stdcall GetCachedSigningLevel(long ptr ptr ptr ptr ptr) kernelbase.GetCachedSigningLevel
 @ stdcall GetCurrentActCtxWorker(ptr) kernelbase.GetCurrentActCtx
-@ stdcall GetDateFormatAWorker(long long ptr str ptr long) kernelbase.GetDateFormatA
-@ stdcall GetDateFormatWWorker(long long ptr wstr ptr long) kernelbase.GetDateFormatW
+@ stdcall GetDateFormatAWorker(ptr long ptr str ptr long ptr)
+@ stdcall GetDateFormatWWorker(ptr long ptr wstr ptr long ptr)
 @ stdcall GetIoRingInfo(ptr ptr) kernelbase.GetIoRingInfo
 @ stdcall GetMemoryErrorHandlingCapabilities(ptr) kernelbase.GetMemoryErrorHandlingCapabilities
 @ stdcall GetNumaNodeProcessorMask2(long ptr long ptr) kernelbase.GetNumaNodeProcessorMask2
@@ -1823,7 +1823,7 @@
 @ stdcall GetThreadInformation(long long ptr long) kernelbase.GetThreadInformation
 @ stdcall GetThreadSelectedCpuSetMasks(long ptr long ptr) kernelbase.GetThreadSelectedCpuSetMasks
 @ stdcall GetThreadSelectedCpuSets(long ptr long ptr) kernelbase.GetThreadSelectedCpuSets
-@ stdcall GetTimeFormatAWorker(long long ptr str ptr long) kernelbase.GetTimeFormatA
+@ stdcall GetTimeFormatAWorker(ptr long ptr str ptr long ptr)
 @ stdcall GetTimeFormatWWorker(long long ptr wstr ptr long) kernelbase.GetTimeFormatW
 @ stdcall InitializeEnclave(long ptr ptr long ptr) kernelbase.InitializeEnclave
 @ stdcall IsIoRingOpSupported(ptr long) kernelbase.IsIoRingOpSupported

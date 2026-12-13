@@ -1469,6 +1469,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetThreadInformation( HANDLE thread, THREAD_INFORM
  */
 DWORD WINAPI DECLSPEC_HOTPATCH Wow64SuspendThread( HANDLE thread )
 {
+#ifdef _WIN64
     ULONG prev_count = 0;
     NTSTATUS status;
 
@@ -1477,6 +1478,11 @@ DWORD WINAPI DECLSPEC_HOTPATCH Wow64SuspendThread( HANDLE thread )
     status = RtlWow64SuspendThread( thread, &prev_count );
     if (!set_ntstatus( status )) return ~0U;
     return prev_count;
+#else
+    TRACE( "(%p)\n", thread );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return ~0U;
+#endif
 }
 
 static USHORT thread_default_guest_machine = IMAGE_FILE_MACHINE_UNKNOWN;

@@ -512,7 +512,7 @@
 @ stdcall SHShowManageLibraryUI(ptr long wstr wstr long)
 @ stdcall SHTestTokenMembership(long long)
 @ stdcall StgMakeUniqueName(ptr wstr long ptr ptr)
-@ stdcall WaitForExplorerRestartW()
+@ stdcall WaitForExplorerRestartW(long long wstr long)
 @ stdcall -private StrStrA(str str) shlwapi.StrStrA
 @ stdcall -private StrStrIA(str str) shlwapi.StrStrIA
 @ stdcall -private StrStrIW(wstr wstr) shlwapi.StrStrIW

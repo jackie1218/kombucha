@@ -157,7 +157,7 @@
 @ stdcall CM_Get_Version_Ex(ptr)
 @ stub CM_Import_PowerScheme
 @ stdcall CM_Install_DevNodeW(long wstr long)
-@ stdcall CM_Install_DevNode_ExW(long wstr long ptr)
+@ stdcall CM_Install_DevNode_ExW(long wstr long long long long long long ptr)
 @ stdcall CM_Intersect_Range_List(ptr ptr ptr long)
 @ stdcall CM_Invert_Range_List(ptr ptr int64 long)
 @ stdcall CM_Is_Dock_Station_Present(ptr)

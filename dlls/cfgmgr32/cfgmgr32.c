@@ -6146,7 +6146,9 @@ CONFIGRET WINAPI CMP_Get_Device_ID_List_Size( ULONG *len, const WCHAR *filter, U
     return CM_Get_Device_ID_List_SizeW( len, filter, flags );
 }
 
-CONFIGRET WINAPI CM_Install_DevNode_ExW( DEVINST node, const WCHAR *inf, ULONG flags, HMACHINE machine )
+CONFIGRET WINAPI CM_Install_DevNode_ExW( DEVINST node, const WCHAR *inf, ULONG flags,
+                                         ULONG reserved1, ULONG reserved2, ULONG reserved3,
+                                         ULONG reserved4, ULONG reserved5, HMACHINE machine )
 {
     if (!is_valid_local_machine( machine )) return CR_MACHINE_UNAVAILABLE;
     if (!node) return CR_INVALID_DEVNODE;
@@ -6155,7 +6157,7 @@ CONFIGRET WINAPI CM_Install_DevNode_ExW( DEVINST node, const WCHAR *inf, ULONG f
 
 CONFIGRET WINAPI CM_Install_DevNodeW( DEVINST node, const WCHAR *inf, ULONG flags )
 {
-    return CM_Install_DevNode_ExW( node, inf, flags, NULL );
+    return CM_Install_DevNode_ExW( node, inf, flags, 0, 0, 0, 0, 0, NULL );
 }
 
 CONFIGRET WINAPI CM_Export_Pnp_StateW( const WCHAR *file_path, ULONG flags )
