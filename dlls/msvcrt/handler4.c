@@ -20,7 +20,7 @@
 
 #include <corecrt.h>
 
-#if defined(__x86_64__) && _MSVCR_VER>=140
+#if defined(__x86_64__) && (_MSVCR_VER == 0 || _MSVCR_VER >= 140)
 
 #include <stdarg.h>
 #include <stdlib.h>

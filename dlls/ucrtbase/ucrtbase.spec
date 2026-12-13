@@ -15,30 +15,30 @@
 @ cdecl -arch=i386 _CItan()
 @ cdecl -arch=i386 _CItanh()
 @ cdecl -norelay _Cbuild(double double)
-@ stub _Cmulcc
-@ stub _Cmulcr
+@ cdecl -norelay _Cmulcc(int128 int128)
+@ cdecl -norelay _Cmulcr(int128 double)
 @ cdecl _CreateFrameInfo(ptr ptr)
 @ stdcall _CxxThrowException(ptr ptr)
 @ cdecl -arch=i386 -norelay _EH_prolog()
 @ cdecl _Exit(long) _exit
 @ cdecl -norelay _FCbuild(float float)
-@ stub _FCmulcc
-@ stub _FCmulcr
+@ cdecl -norelay _FCmulcc(int64 int64)
+@ cdecl -norelay _FCmulcr(int64 float)
 @ cdecl _FindAndUnlinkFrame(ptr)
-@ stub _GetImageBase
-@ stub _GetThrowImageBase
+@ cdecl -arch=!i386 -ret64 _GetImageBase()
+@ cdecl -arch=!i386 -ret64 _GetThrowImageBase()
 @ cdecl _Getdays()
 @ cdecl _Getmonths()
 @ cdecl _Gettnames()
 @ cdecl _IsExceptionObjectToBeDestroyed(ptr)
-@ stub _LCbuild
-@ stub _LCmulcc
-@ stub _LCmulcr
-@ stub _SetImageBase
-@ stub _SetThrowImageBase
-@ stub _NLG_Dispatch2
-@ stub _NLG_Return
-@ stub _NLG_Return2
+@ cdecl -norelay _LCbuild(double double) _Cbuild
+@ cdecl -norelay _LCmulcc(int128 int128) _Cmulcc
+@ cdecl -norelay _LCmulcr(int128 double) _Cmulcr
+@ cdecl -arch=!i386 _SetImageBase(ptr)
+@ cdecl -arch=!i386 _SetThrowImageBase(ptr)
+@ cdecl -arch=i386 -norelay _NLG_Dispatch2()
+@ cdecl -arch=i386 -norelay _NLG_Return()
+@ cdecl -arch=i386 -norelay _NLG_Return2()
 @ cdecl _SetWinRTOutOfMemoryExceptionCallback(ptr)
 @ cdecl _Strftime(ptr long str ptr ptr)
 @ cdecl _W_Getdays()
@@ -46,8 +46,8 @@
 @ cdecl _W_Gettnames()
 @ cdecl _Wcsftime(ptr long wstr ptr ptr)
 @ cdecl __AdjustPointer(ptr ptr)
-@ stub __BuildCatchObject
-@ stub __BuildCatchObjectHelper
+@ cdecl __BuildCatchObject(ptr ptr ptr ptr)
+@ cdecl __BuildCatchObjectHelper(ptr ptr ptr ptr)
 @ stdcall -arch=!i386,!arm64ec __C_specific_handler(ptr long ptr ptr)
 @ stdcall -arch=arm64ec -norelay __C_specific_handler(ptr long ptr ptr)
 @ cdecl __CxxDetectRethrow(ptr)
@@ -61,14 +61,14 @@
 @ cdecl __CxxRegisterExceptionObject(ptr ptr)
 @ cdecl __CxxUnregisterExceptionObject(ptr long)
 @ cdecl __DestructExceptionObject(ptr)
-@ stub __FrameUnwindFilter
-@ stub __GetPlatformExceptionInfo
-@ stub __NLG_Dispatch2
-@ stub __NLG_Return2
+@ cdecl __FrameUnwindFilter(ptr)
+@ cdecl __GetPlatformExceptionInfo(ptr)
+@ cdecl -arch=!i386 -norelay __NLG_Dispatch2()
+@ cdecl -arch=!i386 -norelay __NLG_Return2()
 @ cdecl __RTCastToVoid(ptr)
 @ cdecl __RTDynamicCast(ptr long ptr ptr long)
 @ cdecl __RTtypeid(ptr)
-@ stub __TypeMatch
+@ cdecl __TypeMatch(ptr ptr ptr)
 @ cdecl ___lc_codepage_func()
 @ cdecl ___lc_collate_cp_func()
 @ cdecl ___lc_locale_name_func()
@@ -76,19 +76,19 @@
 @ cdecl ___mb_cur_max_l_func(ptr)
 @ cdecl __acrt_iob_func(long)
 @ cdecl __conio_common_vcprintf(int64 str ptr ptr)
-@ stub __conio_common_vcprintf_p
-@ stub __conio_common_vcprintf_s
-@ stub __conio_common_vcscanf
+@ cdecl __conio_common_vcprintf_p(int64 str ptr ptr)
+@ cdecl __conio_common_vcprintf_s(int64 str ptr ptr)
+@ cdecl __conio_common_vcscanf(int64 str ptr ptr)
 @ cdecl __conio_common_vcwprintf(int64 wstr ptr ptr) __conio_common_vcwprintf
-@ stub __conio_common_vcwprintf_p
-@ stub __conio_common_vcwprintf_s
-@ stub __conio_common_vcwscanf
+@ cdecl __conio_common_vcwprintf_p(int64 wstr ptr ptr)
+@ cdecl __conio_common_vcwprintf_s(int64 wstr ptr ptr)
+@ cdecl __conio_common_vcwscanf(int64 wstr ptr ptr)
 @ cdecl -arch=i386 __control87_2(long long ptr ptr)
 @ cdecl __current_exception()
 @ cdecl __current_exception_context()
 @ cdecl __daylight() __p__daylight
-@ stub __dcrt_get_wide_environment_from_os
-@ stub __dcrt_initial_narrow_environment
+@ cdecl __dcrt_get_wide_environment_from_os()
+@ extern __dcrt_initial_narrow_environment MSVCRT___initenv
 @ cdecl __doserrno()
 @ cdecl __dstbias() __p__dstbias
 @ cdecl __fpe_flt_rounds()
@@ -131,7 +131,7 @@
 @ cdecl __p__commode()
 @ cdecl __p__environ()
 @ cdecl __p__fmode()
-@ stub __p__mbcasemap()
+@ cdecl __p__mbcasemap()
 @ cdecl __p__mbctype()
 @ cdecl __p__pgmptr()
 @ cdecl __p__wcmdln()
@@ -141,7 +141,7 @@
 @ cdecl __processing_throw()
 @ cdecl __pwctype_func()
 @ cdecl __pxcptinfoptrs()
-@ stub __report_gsfailure
+@ cdecl __report_gsfailure(ptr)
 @ cdecl __setusermatherr(ptr)
 @ cdecl __std_exception_copy(ptr ptr)
 @ cdecl __std_exception_destroy(ptr)
@@ -181,7 +181,7 @@
 @ cdecl __uncaught_exception()
 @ cdecl __wcserror(wstr)
 @ cdecl __wcserror_s(ptr long wstr)
-@ stub __wcsncnt
+@ cdecl __wcsncnt(wstr long)
 @ cdecl -ret64 _abs64(int64)
 @ cdecl _access(str long)
 @ cdecl _access_s(str long)
@@ -218,9 +218,9 @@
 @ cdecl _calloc_base(long long)
 @ cdecl _cexit()
 @ cdecl _cgets(ptr)
-@ stub _cgets_s
-@ stub _cgetws
-@ stub _cgetws_s
+@ cdecl _cgets_s(ptr long ptr)
+@ cdecl _cgetws(ptr)
+@ cdecl _cgetws_s(ptr long ptr)
 @ cdecl _chdir(str)
 @ cdecl _chdrive(long)
 @ cdecl _chgsign(double)
@@ -252,20 +252,20 @@
 @ cdecl _ctime64(ptr)
 @ cdecl _ctime64_s(str long ptr)
 @ cdecl _cwait(ptr long long)
-@ stub _d_int
+@ cdecl _d_int(ptr long)
 @ cdecl _dclass(double)
-@ stub _dexp
+@ cdecl _dexp(ptr double long)
 @ cdecl _difftime32(long long)
 @ cdecl _difftime64(int64 int64)
-@ stub _dlog
-@ stub _dnorm
+@ cdecl _dlog(double long)
+@ cdecl _dnorm(ptr)
 @ cdecl _dpcomp(double double)
-@ stub _dpoly
-@ stub _dscale
+@ cdecl _dpoly(double ptr long)
+@ cdecl _dscale(ptr long)
 @ cdecl _dsign(double)
-@ stub _dsin
+@ cdecl _dsin(double long)
 @ cdecl _dtest(ptr)
-@ stub _dunscale
+@ cdecl _dunscale(ptr ptr)
 @ cdecl _dup(long)
 @ cdecl _dup2(long long)
 @ cdecl _dupenv_s(ptr ptr str)
@@ -294,19 +294,19 @@
 @ cdecl _fcloseall()
 @ cdecl _fcvt(double long ptr ptr)
 @ cdecl _fcvt_s(ptr long double long ptr ptr)
-@ stub _fd_int
+@ cdecl _fd_int(ptr long)
 @ cdecl _fdclass(float)
-@ stub _fdexp
-@ stub _fdlog
-@ stub _fdnorm
+@ cdecl _fdexp(ptr float long)
+@ cdecl _fdlog(float long)
+@ cdecl _fdnorm(ptr)
 @ cdecl _fdopen(long str)
 @ cdecl _fdpcomp(float float)
-@ stub _fdpoly
-@ stub _fdscale
+@ cdecl _fdpoly(float ptr long)
+@ cdecl _fdscale(ptr long)
 @ cdecl _fdsign(float)
-@ stub _fdsin
+@ cdecl _fdsin(float long)
 @ cdecl _fdtest(ptr)
-@ stub _fdunscale
+@ cdecl _fdunscale(ptr ptr)
 @ cdecl _fflush_nolock(ptr)
 @ cdecl _fgetc_nolock(ptr)
 @ cdecl _fgetchar()
@@ -317,11 +317,11 @@
 @ cdecl _fileno(ptr)
 @ cdecl _findclose(long)
 @ cdecl _findfirst32(str ptr)
-@ stub _findfirst32i64
+@ cdecl _findfirst32i64(str ptr)
 @ cdecl _findfirst64(str ptr)
 @ cdecl _findfirst64i32(str ptr)
 @ cdecl _findnext32(long ptr)
-@ stub _findnext32i64
+@ cdecl _findnext32i64(long ptr)
 @ cdecl _findnext64(long ptr)
 @ cdecl _findnext64i32(long ptr)
 @ cdecl _finite(double)
@@ -399,7 +399,7 @@
 @ cdecl _getmaxstdio()
 @ cdecl _getmbcp()
 @ cdecl _getpid()
-@ stub _getsystime(ptr)
+@ cdecl _getsystime(ptr)
 @ cdecl _getw(ptr)
 @ cdecl _getwc_nolock(ptr) _fgetwc_nolock
 @ cdecl _getwch()
@@ -407,7 +407,7 @@
 @ cdecl _getwche()
 @ cdecl _getwche_nolock()
 @ cdecl _getws(ptr)
-@ stub _getws_s
+@ cdecl _getws_s(ptr long)
 @ cdecl -arch=i386 _global_unwind2(ptr)
 @ cdecl _gmtime32(ptr)
 @ cdecl _gmtime32_s(ptr ptr)
@@ -429,8 +429,8 @@
 @ cdecl _initterm_e(ptr ptr)
 @ cdecl _invalid_parameter_noinfo()
 @ cdecl _invalid_parameter_noinfo_noreturn()
-@ stub _invoke_watson
-@ stub _is_exception_typeof
+@ cdecl _invoke_watson(wstr wstr wstr long long)
+@ cdecl _is_exception_typeof(ptr ptr)
 @ cdecl _isalnum_l(long ptr)
 @ cdecl _isalpha_l(long ptr)
 @ cdecl _isatty(long)
@@ -442,36 +442,36 @@
 @ cdecl _isgraph_l(long ptr)
 @ cdecl _isleadbyte_l(long ptr)
 @ cdecl _islower_l(long ptr)
-@ stub _ismbbalnum(long)
-@ stub _ismbbalnum_l
-@ stub _ismbbalpha(long)
-@ stub _ismbbalpha_l
-@ stub _ismbbblank
-@ stub _ismbbblank_l
-@ stub _ismbbgraph(long)
-@ stub _ismbbgraph_l
-@ stub _ismbbkalnum(long)
-@ stub _ismbbkalnum_l
+@ cdecl _ismbbalnum(long)
+@ cdecl _ismbbalnum_l(long ptr)
+@ cdecl _ismbbalpha(long)
+@ cdecl _ismbbalpha_l(long ptr)
+@ cdecl _ismbbblank(long)
+@ cdecl _ismbbblank_l(long ptr)
+@ cdecl _ismbbgraph(long)
+@ cdecl _ismbbgraph_l(long ptr)
+@ cdecl _ismbbkalnum(long)
+@ cdecl _ismbbkalnum_l(long ptr)
 @ cdecl _ismbbkana(long)
 @ cdecl _ismbbkana_l(long ptr)
-@ stub _ismbbkprint(long)
-@ stub _ismbbkprint_l
-@ stub _ismbbkpunct(long)
-@ stub _ismbbkpunct_l
+@ cdecl _ismbbkprint(long)
+@ cdecl _ismbbkprint_l(long ptr)
+@ cdecl _ismbbkpunct(long)
+@ cdecl _ismbbkpunct_l(long ptr)
 @ cdecl _ismbblead(long)
 @ cdecl _ismbblead_l(long ptr)
-@ stub _ismbbprint(long)
-@ stub _ismbbprint_l
-@ stub _ismbbpunct(long)
-@ stub _ismbbpunct_l
+@ cdecl _ismbbprint(long)
+@ cdecl _ismbbprint_l(long ptr)
+@ cdecl _ismbbpunct(long)
+@ cdecl _ismbbpunct_l(long ptr)
 @ cdecl _ismbbtrail(long)
 @ cdecl _ismbbtrail_l(long ptr)
 @ cdecl _ismbcalnum(long)
 @ cdecl _ismbcalnum_l(long ptr)
 @ cdecl _ismbcalpha(long)
 @ cdecl _ismbcalpha_l(long ptr)
-@ stub _ismbcblank
-@ stub _ismbcblank_l
+@ cdecl _ismbcblank(long)
+@ cdecl _ismbcblank_l(long ptr)
 @ cdecl _ismbcdigit(long)
 @ cdecl _ismbcdigit_l(long ptr)
 @ cdecl _ismbcgraph(long)
@@ -514,8 +514,8 @@
 @ cdecl _iswalpha_l(long ptr)
 @ cdecl _iswblank_l(long ptr)
 @ cdecl _iswcntrl_l(long ptr)
-@ stub _iswcsym_l
-@ stub _iswcsymf_l
+@ cdecl _iswcsym_l(long ptr)
+@ cdecl _iswcsymf_l(long ptr)
 @ cdecl _iswctype_l(long long ptr)
 @ cdecl _iswdigit_l(long ptr)
 @ cdecl _iswgraph_l(long ptr)
@@ -534,17 +534,17 @@
 @ cdecl _j1(double)
 @ cdecl _jn(long double)
 @ cdecl _kbhit()
-@ stub _ld_int
+@ cdecl _ld_int(ptr long) _d_int
 @ cdecl _ldclass(double) _dclass
-@ stub _ldexp
-@ stub _ldlog
+@ cdecl _ldexp(ptr double long) _dexp
+@ cdecl _ldlog(double long) _dlog
 @ cdecl _ldpcomp(double double) _dpcomp
-@ stub _ldpoly
-@ stub _ldscale
+@ cdecl _ldpoly(double ptr long) _dpoly
+@ cdecl _ldscale(ptr long) _dscale
 @ cdecl _ldsign(double) _dsign
-@ stub _ldsin
+@ cdecl _ldsin(double long) _dsin
 @ cdecl _ldtest(ptr) _dtest
-@ stub _ldunscale
+@ cdecl _ldunscale(ptr ptr) _dunscale
 @ cdecl _lfind(ptr ptr ptr long ptr)
 @ cdecl _lfind_s(ptr ptr ptr long ptr ptr)
 @ cdecl -arch=i386 -norelay _libm_sse2_acos_precise() __libm_sse2_acos
@@ -575,7 +575,7 @@
 @ cdecl _lrotl(long long) MSVCRT__lrotl
 @ cdecl _lrotr(long long) MSVCRT__lrotr
 @ cdecl _lsearch(ptr ptr ptr long ptr)
-@ stub _lsearch_s
+@ cdecl _lsearch_s(ptr ptr ptr long ptr ptr)
 @ cdecl _lseek(long long long)
 @ cdecl -ret64 _lseeki64(long int64 long)
 @ cdecl _ltoa(long ptr long)
@@ -589,7 +589,7 @@
 @ cdecl _mbbtombc_l(long ptr)
 @ cdecl _mbbtype(long long)
 @ cdecl _mbbtype_l(long long ptr)
-@ stub _mbcasemap
+@ extern _mbcasemap MSVCRT_mbcasemap
 @ cdecl _mbccpy(ptr ptr)
 @ cdecl _mbccpy_l(ptr ptr ptr)
 @ cdecl _mbccpy_s(ptr long ptr ptr)
@@ -660,18 +660,18 @@
 @ cdecl _mbsnbicoll_l(str str long ptr)
 @ cdecl _mbsnbset(ptr long long)
 @ cdecl _mbsnbset_l(str long long ptr)
-@ stub _mbsnbset_s
-@ stub _mbsnbset_s_l
+@ cdecl _mbsnbset_s(ptr long long long)
+@ cdecl _mbsnbset_s_l(ptr long long long ptr)
 @ cdecl _mbsncat(str str long)
 @ cdecl _mbsncat_l(str str long ptr)
-@ stub _mbsncat_s
-@ stub _mbsncat_s_l
+@ cdecl _mbsncat_s(ptr long str long)
+@ cdecl _mbsncat_s_l(ptr long str long ptr)
 @ cdecl _mbsnccnt(str long)
 @ cdecl _mbsnccnt_l(str long ptr)
 @ cdecl _mbsncmp(str str long)
 @ cdecl _mbsncmp_l(str str long ptr)
-@ stub _mbsncoll(str str long)
-@ stub _mbsncoll_l
+@ cdecl _mbsncoll(str str long)
+@ cdecl _mbsncoll_l(str str long ptr)
 @ cdecl _mbsncpy(ptr str long)
 @ cdecl _mbsncpy_l(ptr str long ptr)
 @ cdecl _mbsncpy_s(ptr long str long)
@@ -680,16 +680,16 @@
 @ cdecl _mbsnextc_l(str ptr)
 @ cdecl _mbsnicmp(str str long)
 @ cdecl _mbsnicmp_l(str str long ptr)
-@ stub _mbsnicoll(str str long)
-@ stub _mbsnicoll_l
+@ cdecl _mbsnicoll(str str long)
+@ cdecl _mbsnicoll_l(str str long ptr)
 @ cdecl _mbsninc(str long)
-@ stub _mbsninc_l
+@ cdecl _mbsninc_l(str long ptr)
 @ cdecl _mbsnlen(str long)
 @ cdecl _mbsnlen_l(str long ptr)
 @ cdecl _mbsnset(ptr long long)
 @ cdecl _mbsnset_l(ptr long long ptr)
-@ stub _mbsnset_s
-@ stub _mbsnset_s_l
+@ cdecl _mbsnset_s(ptr long long long)
+@ cdecl _mbsnset_s_l(ptr long long long ptr)
 @ cdecl _mbspbrk(str str)
 @ cdecl _mbspbrk_l(str str ptr)
 @ cdecl _mbsrchr(str long)
@@ -698,14 +698,14 @@
 @ cdecl _mbsrev_l(str ptr)
 @ cdecl _mbsset(ptr long)
 @ cdecl _mbsset_l(ptr long ptr)
-@ stub _mbsset_s
-@ stub _mbsset_s_l
+@ cdecl _mbsset_s(ptr long long)
+@ cdecl _mbsset_s_l(ptr long long ptr)
 @ cdecl _mbsspn(str str)
 @ cdecl _mbsspn_l(str str ptr)
 @ cdecl _mbsspnp(str str)
 @ cdecl _mbsspnp_l(str str ptr)
 @ cdecl _mbsstr(str str)
-@ stub _mbsstr_l
+@ cdecl _mbsstr_l(str str ptr)
 @ cdecl _mbstok(str str)
 @ cdecl _mbstok_l(str str ptr)
 @ cdecl _mbstok_s(str str ptr)
@@ -714,8 +714,8 @@
 @ cdecl _mbstowcs_s_l(ptr ptr long str long ptr)
 @ cdecl _mbstrlen(str)
 @ cdecl _mbstrlen_l(str ptr)
-@ stub _mbstrnlen
-@ stub _mbstrnlen_l
+@ cdecl _mbstrnlen(str long)
+@ cdecl _mbstrnlen_l(str long ptr)
 @ cdecl _mbsupr(str)
 @ cdecl _mbsupr_l(str ptr)
 @ cdecl _mbsupr_s(str long)
@@ -764,13 +764,13 @@
 @ cdecl _o____mb_cur_max_func() ___mb_cur_max_func
 @ cdecl _o___acrt_iob_func(long) __acrt_iob_func
 @ cdecl _o___conio_common_vcprintf(int64 str ptr ptr) __conio_common_vcprintf
-@ stub _o___conio_common_vcprintf_p
-@ stub _o___conio_common_vcprintf_s
-@ stub _o___conio_common_vcscanf
+@ cdecl _o___conio_common_vcprintf_p(int64 str ptr ptr) __conio_common_vcprintf_p
+@ cdecl _o___conio_common_vcprintf_s(int64 str ptr ptr) __conio_common_vcprintf_s
+@ cdecl _o___conio_common_vcscanf(int64 str ptr ptr) __conio_common_vcscanf
 @ cdecl _o___conio_common_vcwprintf(int64 wstr ptr ptr) __conio_common_vcwprintf
-@ stub _o___conio_common_vcwprintf_p
-@ stub _o___conio_common_vcwprintf_s
-@ stub _o___conio_common_vcwscanf
+@ cdecl _o___conio_common_vcwprintf_p(int64 wstr ptr ptr) __conio_common_vcwprintf_p
+@ cdecl _o___conio_common_vcwprintf_s(int64 wstr ptr ptr) __conio_common_vcwprintf_s
+@ cdecl _o___conio_common_vcwscanf(int64 wstr ptr ptr) __conio_common_vcwscanf
 @ cdecl _o___daylight() __p__daylight
 @ cdecl _o___dstbias() __p__dstbias
 @ cdecl _o___fpe_flt_rounds() __fpe_flt_rounds
@@ -802,14 +802,14 @@
 @ cdecl _o___p__commode() __p__commode
 @ cdecl _o___p__environ() __p__environ
 @ cdecl _o___p__fmode() __p__fmode
-@ stub _o___p__mbcasemap
+@ cdecl _o___p__mbcasemap() __p__mbcasemap
 @ cdecl _o___p__mbctype() __p__mbctype
 @ cdecl _o___p__pgmptr() __p__pgmptr
 @ cdecl _o___p__wcmdln() __p__wcmdln
 @ cdecl _o___p__wenviron() __p__wenviron
 @ cdecl _o___p__wpgmptr() __p__wpgmptr
 @ cdecl _o___pctype_func() __pctype_func
-@ stub _o___pwctype_func
+@ cdecl _o___pwctype_func() __pwctype_func
 @ cdecl _o___std_exception_copy(ptr ptr) __std_exception_copy
 @ cdecl _o___std_exception_destroy(ptr) __std_exception_destroy
 @ cdecl _o___std_type_info_destroy_list(ptr) __std_type_info_destroy_list
@@ -865,9 +865,9 @@
 @ cdecl _o__calloc_base(long long) _calloc_base
 @ cdecl _o__cexit() _cexit
 @ cdecl _o__cgets(ptr) _cgets
-@ stub _o__cgets_s
-@ stub _o__cgetws
-@ stub _o__cgetws_s
+@ cdecl _o__cgets_s(ptr long ptr) _cgets_s
+@ cdecl _o__cgetws(ptr) _cgetws
+@ cdecl _o__cgetws_s(ptr long ptr) _cgetws_s
 @ cdecl _o__chdir(str) _chdir
 @ cdecl _o__chdrive(long) _chdrive
 @ cdecl _o__chmod(str long) _chmod
@@ -887,19 +887,19 @@
 @ cdecl _o__ctime32_s(str long ptr) _ctime32_s
 @ cdecl _o__ctime64_s(str long ptr) _ctime64_s
 @ cdecl _o__cwait(ptr long long) _cwait
-@ stub _o__d_int
+@ cdecl _o__d_int(ptr long) _d_int
 @ cdecl _o__dclass(double) _dclass
 @ cdecl _o__difftime32(long long) _difftime32
 @ cdecl _o__difftime64(int64 int64) _difftime64
-@ stub _o__dlog
-@ stub _o__dnorm
+@ cdecl _o__dlog(double long) _dlog
+@ cdecl _o__dnorm(ptr) _dnorm
 @ cdecl _o__dpcomp(double double) _dpcomp
-@ stub _o__dpoly
-@ stub _o__dscale
+@ cdecl _o__dpoly(double ptr long) _dpoly
+@ cdecl _o__dscale(ptr long) _dscale
 @ cdecl _o__dsign(double) _dsign
-@ stub _o__dsin
+@ cdecl _o__dsin(double long) _dsin
 @ cdecl _o__dtest(ptr) _dtest
-@ stub _o__dunscale
+@ cdecl _o__dunscale(ptr ptr) _dunscale
 @ cdecl _o__dup(long) _dup
 @ cdecl _o__dup2(long long) _dup2
 @ cdecl _o__dupenv_s(ptr ptr str) _dupenv_s
@@ -921,16 +921,16 @@
 @ cdecl _o__fcloseall() _fcloseall
 @ cdecl _o__fcvt(double long ptr ptr) _fcvt
 @ cdecl _o__fcvt_s(ptr long double long ptr ptr) _fcvt_s
-@ stub _o__fd_int
+@ cdecl _o__fd_int(ptr long) _fd_int
 @ cdecl _o__fdclass(float) _fdclass
-@ stub _o__fdexp
-@ stub _o__fdlog
+@ cdecl _o__fdexp(ptr float long) _fdexp
+@ cdecl _o__fdlog(float long) _fdlog
 @ cdecl _o__fdopen(long str) _fdopen
 @ cdecl _o__fdpcomp(float float) _fdpcomp
-@ stub _o__fdpoly
-@ stub _o__fdscale
+@ cdecl _o__fdpoly(float ptr long) _fdpoly
+@ cdecl _o__fdscale(ptr long) _fdscale
 @ cdecl _o__fdsign(float) _fdsign
-@ stub _o__fdsin
+@ cdecl _o__fdsin(float long) _fdsin
 @ cdecl _o__fflush_nolock(ptr) _fflush_nolock
 @ cdecl _o__fgetc_nolock(ptr) _fgetc_nolock
 @ cdecl _o__fgetchar() _fgetchar
@@ -941,11 +941,11 @@
 @ cdecl _o__fileno(ptr) _fileno
 @ cdecl _o__findclose(long) _findclose
 @ cdecl _o__findfirst32(str ptr) _findfirst32
-@ stub _o__findfirst32i64
+@ cdecl _o__findfirst32i64(str ptr) _findfirst32i64
 @ cdecl _o__findfirst64(str ptr) _findfirst64
 @ cdecl _o__findfirst64i32(str ptr) _findfirst64i32
 @ cdecl _o__findnext32(long ptr) _findnext32
-@ stub _o__findnext32i64
+@ cdecl _o__findnext32i64(long ptr) _findnext32i64
 @ cdecl _o__findnext64(long ptr) _findnext64
 @ cdecl _o__findnext64i32(long ptr) _findnext64i32
 @ cdecl _o__flushall() _flushall
@@ -1011,7 +1011,7 @@
 @ cdecl _o__getdrive() _getdrive
 @ cdecl _o__getdrives() kernel32.GetLogicalDrives
 @ cdecl _o__getmbcp() _getmbcp
-@ stub _o__getsystime
+@ cdecl _o__getsystime(ptr) _getsystime
 @ cdecl _o__getw(ptr) _getw
 @ cdecl _o__getwc_nolock(ptr) _fgetwc_nolock
 @ cdecl _o__getwch() _getwch
@@ -1019,7 +1019,7 @@
 @ cdecl _o__getwche() _getwche
 @ cdecl _o__getwche_nolock() _getwche_nolock
 @ cdecl _o__getws(ptr) _getws
-@ stub _o__getws_s
+@ cdecl _o__getws_s(ptr long) _getws_s
 @ cdecl _o__gmtime32(ptr) _gmtime32
 @ cdecl _o__gmtime32_s(ptr ptr) _gmtime32_s
 @ cdecl _o__gmtime64(ptr) _gmtime64
@@ -1041,36 +1041,36 @@
 @ cdecl _o__isctype(long long) _isctype
 @ cdecl _o__isctype_l(long long ptr) _isctype_l
 @ cdecl _o__isleadbyte_l(long ptr) _isleadbyte_l
-@ stub _o__ismbbalnum
-@ stub _o__ismbbalnum_l
-@ stub _o__ismbbalpha
-@ stub _o__ismbbalpha_l
-@ stub _o__ismbbblank
-@ stub _o__ismbbblank_l
-@ stub _o__ismbbgraph
-@ stub _o__ismbbgraph_l
-@ stub _o__ismbbkalnum
-@ stub _o__ismbbkalnum_l
+@ cdecl _o__ismbbalnum(long) _ismbbalnum
+@ cdecl _o__ismbbalnum_l(long ptr) _ismbbalnum_l
+@ cdecl _o__ismbbalpha(long) _ismbbalpha
+@ cdecl _o__ismbbalpha_l(long ptr) _ismbbalpha_l
+@ cdecl _o__ismbbblank(long) _ismbbblank
+@ cdecl _o__ismbbblank_l(long ptr) _ismbbblank_l
+@ cdecl _o__ismbbgraph(long) _ismbbgraph
+@ cdecl _o__ismbbgraph_l(long ptr) _ismbbgraph_l
+@ cdecl _o__ismbbkalnum(long) _ismbbkalnum
+@ cdecl _o__ismbbkalnum_l(long ptr) _ismbbkalnum_l
 @ cdecl _o__ismbbkana(long) _ismbbkana
 @ cdecl _o__ismbbkana_l(long ptr) _ismbbkana_l
-@ stub _o__ismbbkprint
-@ stub _o__ismbbkprint_l
-@ stub _o__ismbbkpunct
-@ stub _o__ismbbkpunct_l
+@ cdecl _o__ismbbkprint(long) _ismbbkprint
+@ cdecl _o__ismbbkprint_l(long ptr) _ismbbkprint_l
+@ cdecl _o__ismbbkpunct(long) _ismbbkpunct
+@ cdecl _o__ismbbkpunct_l(long ptr) _ismbbkpunct_l
 @ cdecl _o__ismbblead(long) _ismbblead
 @ cdecl _o__ismbblead_l(long ptr) _ismbblead_l
-@ stub _o__ismbbprint
-@ stub _o__ismbbprint_l
-@ stub _o__ismbbpunct
-@ stub _o__ismbbpunct_l
+@ cdecl _o__ismbbprint(long) _ismbbprint
+@ cdecl _o__ismbbprint_l(long ptr) _ismbbprint_l
+@ cdecl _o__ismbbpunct(long) _ismbbpunct
+@ cdecl _o__ismbbpunct_l(long ptr) _ismbbpunct_l
 @ cdecl _o__ismbbtrail(long) _ismbbtrail
 @ cdecl _o__ismbbtrail_l(long ptr) _ismbbtrail_l
 @ cdecl _o__ismbcalnum(long) _ismbcalnum
 @ cdecl _o__ismbcalnum_l(long ptr) _ismbcalnum_l
 @ cdecl _o__ismbcalpha(long) _ismbcalpha
 @ cdecl _o__ismbcalpha_l(long ptr) _ismbcalpha_l
-@ stub _o__ismbcblank
-@ stub _o__ismbcblank_l
+@ cdecl _o__ismbcblank(long) _ismbcblank
+@ cdecl _o__ismbcblank_l(long ptr) _ismbcblank_l
 @ cdecl _o__ismbcdigit(long) _ismbcdigit
 @ cdecl _o__ismbcdigit_l(long ptr) _ismbcdigit_l
 @ cdecl _o__ismbcgraph(long) _ismbcgraph
@@ -1087,7 +1087,7 @@
 @ cdecl _o__ismbcl2_l(long ptr) _ismbcl2_l
 @ cdecl _o__ismbclegal(long) _ismbclegal
 @ cdecl _o__ismbclegal_l(long ptr) _ismbclegal_l
-@ stub _o__ismbclower
+@ cdecl _o__ismbclower(long) _ismbclower
 @ cdecl _o__ismbclower_l(long ptr) _ismbclower_l
 @ cdecl _o__ismbcprint(long) _ismbcprint
 @ cdecl _o__ismbcprint_l(long ptr) _ismbcprint_l
@@ -1112,17 +1112,17 @@
 @ cdecl _o__j1(double) _j1
 @ cdecl _o__jn(long double) _jn
 @ cdecl _o__kbhit() _kbhit
-@ stub _o__ld_int
+@ cdecl _o__ld_int(ptr long) _d_int
 @ cdecl _o__ldclass(double) _dclass
-@ stub _o__ldexp
-@ stub _o__ldlog
+@ cdecl _o__ldexp(ptr double long) _dexp
+@ cdecl _o__ldlog(double long) _dlog
 @ cdecl _o__ldpcomp(double double) _dpcomp
-@ stub _o__ldpoly
-@ stub _o__ldscale
+@ cdecl _o__ldpoly(double ptr long) _dpoly
+@ cdecl _o__ldscale(ptr long) _dscale
 @ cdecl _o__ldsign(double) _dsign
-@ stub _o__ldsin
+@ cdecl _o__ldsin(double long) _dsin
 @ cdecl _o__ldtest(ptr) _dtest
-@ stub _o__ldunscale
+@ cdecl _o__ldunscale(ptr ptr) _dunscale
 @ cdecl _o__lfind(ptr ptr ptr long ptr) _lfind
 @ cdecl _o__lfind_s(ptr ptr ptr long ptr ptr) _lfind_s
 @ cdecl -arch=i386 -norelay _o__libm_sse2_acos_precise() __libm_sse2_acos
@@ -1146,7 +1146,7 @@
 @ cdecl _o__logb(double) logb
 @ cdecl -arch=!i386 _o__logbf(float) logbf
 @ cdecl _o__lsearch(ptr ptr ptr long ptr) _lsearch
-@ stub _o__lsearch_s
+@ cdecl _o__lsearch_s(ptr ptr ptr long ptr ptr) _lsearch_s
 @ cdecl _o__lseek(long long long) _lseek
 @ cdecl -ret64 _o__lseeki64(long int64 long) _lseeki64
 @ cdecl _o__ltoa(long ptr long) _ltoa
@@ -1229,18 +1229,18 @@
 @ cdecl _o__mbsnbicoll_l(str str long ptr) _mbsnbicoll_l
 @ cdecl _o__mbsnbset(ptr long long) _mbsnbset
 @ cdecl _o__mbsnbset_l(str long long ptr) _mbsnbset_l
-@ stub _o__mbsnbset_s
-@ stub _o__mbsnbset_s_l
+@ cdecl _o__mbsnbset_s(ptr long long long) _mbsnbset_s
+@ cdecl _o__mbsnbset_s_l(ptr long long long ptr) _mbsnbset_s_l
 @ cdecl _o__mbsncat(str str long) _mbsncat
 @ cdecl _o__mbsncat_l(str str long ptr) _mbsncat_l
-@ stub _o__mbsncat_s
-@ stub _o__mbsncat_s_l
+@ cdecl _o__mbsncat_s(ptr long str long) _mbsncat_s
+@ cdecl _o__mbsncat_s_l(ptr long str long ptr) _mbsncat_s_l
 @ cdecl _o__mbsnccnt(str long) _mbsnccnt
 @ cdecl _o__mbsnccnt_l(str long ptr) _mbsnccnt_l
 @ cdecl _o__mbsncmp(str str long) _mbsncmp
 @ cdecl _o__mbsncmp_l(str str long ptr) _mbsncmp_l
-@ stub _o__mbsncoll
-@ stub _o__mbsncoll_l
+@ cdecl _o__mbsncoll(str str long) _mbsncoll
+@ cdecl _o__mbsncoll_l(str str long ptr) _mbsncoll_l
 @ cdecl _o__mbsncpy(ptr str long) _mbsncpy
 @ cdecl _o__mbsncpy_l(ptr str long ptr) _mbsncpy_l
 @ cdecl _o__mbsncpy_s(ptr long str long) _mbsncpy_s
@@ -1249,16 +1249,16 @@
 @ cdecl _o__mbsnextc_l(str ptr) _mbsnextc_l
 @ cdecl _o__mbsnicmp(str str long) _mbsnicmp
 @ cdecl _o__mbsnicmp_l(str str long ptr) _mbsnicmp_l
-@ stub _o__mbsnicoll
-@ stub _o__mbsnicoll_l
+@ cdecl _o__mbsnicoll(str str long) _mbsnicoll
+@ cdecl _o__mbsnicoll_l(str str long ptr) _mbsnicoll_l
 @ cdecl _o__mbsninc(str long) _mbsninc
-@ stub _o__mbsninc_l
+@ cdecl _o__mbsninc_l(str long ptr) _mbsninc_l
 @ cdecl _o__mbsnlen(str long) _mbsnlen
 @ cdecl _o__mbsnlen_l(str long ptr) _mbsnlen_l
 @ cdecl _o__mbsnset(ptr long long) _mbsnset
 @ cdecl _o__mbsnset_l(ptr long long ptr) _mbsnset_l
-@ stub _o__mbsnset_s
-@ stub _o__mbsnset_s_l
+@ cdecl _o__mbsnset_s(ptr long long long) _mbsnset_s
+@ cdecl _o__mbsnset_s_l(ptr long long long ptr) _mbsnset_s_l
 @ cdecl _o__mbspbrk(str str) _mbspbrk
 @ cdecl _o__mbspbrk_l(str str ptr) _mbspbrk_l
 @ cdecl _o__mbsrchr(str long) _mbsrchr
@@ -1267,14 +1267,14 @@
 @ cdecl _o__mbsrev_l(str ptr) _mbsrev_l
 @ cdecl _o__mbsset(ptr long) _mbsset
 @ cdecl _o__mbsset_l(ptr long ptr) _mbsset_l
-@ stub _o__mbsset_s
-@ stub _o__mbsset_s_l
+@ cdecl _o__mbsset_s(ptr long long) _mbsset_s
+@ cdecl _o__mbsset_s_l(ptr long long ptr) _mbsset_s_l
 @ cdecl _o__mbsspn(str str) _mbsspn
 @ cdecl _o__mbsspn_l(str str ptr) _mbsspn_l
 @ cdecl _o__mbsspnp(str str) _mbsspnp
 @ cdecl _o__mbsspnp_l(str str ptr) _mbsspnp_l
 @ cdecl _o__mbsstr(str str) _mbsstr
-@ stub _o__mbsstr_l
+@ cdecl _o__mbsstr_l(str str ptr) _mbsstr_l
 @ cdecl _o__mbstok(str str) _mbstok
 @ cdecl _o__mbstok_l(str str ptr) _mbstok_l
 @ cdecl _o__mbstok_s(str str ptr) _mbstok_s
@@ -1283,8 +1283,8 @@
 @ cdecl _o__mbstowcs_s_l(ptr ptr long str long ptr) _mbstowcs_s_l
 @ cdecl _o__mbstrlen(str) _mbstrlen
 @ cdecl _o__mbstrlen_l(str ptr) _mbstrlen_l
-@ stub _o__mbstrnlen
-@ stub _o__mbstrnlen_l
+@ cdecl _o__mbstrnlen(str long) _mbstrnlen
+@ cdecl _o__mbstrnlen_l(str long ptr) _mbstrnlen_l
 @ cdecl _o__mbsupr(str) _mbsupr
 @ cdecl _o__mbsupr_l(str ptr) _mbsupr_l
 @ cdecl _o__mbsupr_s(str long) _mbsupr_s
@@ -1342,7 +1342,7 @@
 @ cdecl _o__seterrormode(long) _seterrormode
 @ cdecl _o__setmbcp(long) _setmbcp
 @ cdecl _o__setmode(long long) _setmode
-@ stub _o__setsystime
+@ cdecl _o__setsystime(ptr long) _setsystime
 @ cdecl _o__sleep(long) _sleep
 @ varargs _o__sopen(str long long) _sopen
 @ cdecl _o__sopen_dispatch(str long long long ptr long) _sopen_dispatch
@@ -1362,7 +1362,7 @@
 @ cdecl _o__strdate_s(ptr long) _strdate_s
 @ cdecl _o__strdup(str) _strdup
 @ cdecl _o__strerror(long) _strerror
-@ stub _o__strerror_s
+@ cdecl _o__strerror_s(ptr long str) _strerror_s
 @ cdecl _o__strftime_l(ptr long str ptr ptr) _strftime_l
 @ cdecl _o__stricmp(str str) _stricmp
 @ cdecl _o__stricmp_l(str str ptr) _stricmp_l
@@ -1379,7 +1379,7 @@
 @ cdecl _o__strnicoll(str str long) _strnicoll
 @ cdecl _o__strnicoll_l(str str long ptr) _strnicoll_l
 @ cdecl _o__strnset_s(str long long long) _strnset_s
-@ stub _o__strset_s
+@ cdecl _o__strset_s(ptr long long) _strset_s
 @ cdecl _o__strtime(ptr) _strtime
 @ cdecl _o__strtime_s(ptr long) _strtime_s
 @ cdecl _o__strtod_l(str ptr ptr) _strtod_l
@@ -1419,7 +1419,7 @@
 @ cdecl _o__ultow(long ptr long) _ultow
 @ cdecl _o__ultow_s(long ptr long long) _ultow_s
 @ cdecl _o__umask(long) _umask
-@ stub _o__umask_s
+@ cdecl _o__umask_s(long ptr) _umask_s
 @ cdecl _o__ungetc_nolock(long ptr) _ungetc_nolock
 @ cdecl _o__ungetch(long) _ungetch
 @ cdecl _o__ungetch_nolock(long) _ungetch_nolock
@@ -1493,11 +1493,11 @@
 @ cdecl _o__wexecvpe(wstr ptr ptr) _wexecvpe
 @ cdecl _o__wfdopen(long wstr) _wfdopen
 @ cdecl _o__wfindfirst32(wstr ptr) _wfindfirst32
-@ stub _o__wfindfirst32i64
+@ cdecl _o__wfindfirst32i64(wstr ptr) _wfindfirst32i64
 @ cdecl _o__wfindfirst64(wstr ptr) _wfindfirst64
 @ cdecl _o__wfindfirst64i32(wstr ptr) _wfindfirst64i32
 @ cdecl _o__wfindnext32(long ptr) _wfindnext32
-@ stub _o__wfindnext32i64
+@ cdecl _o__wfindnext32i64(long ptr) _wfindnext32i64
 @ cdecl _o__wfindnext64(long ptr) _wfindnext64
 @ cdecl _o__wfindnext64i32(long ptr) _wfindnext64i32
 @ cdecl _o__wfopen(wstr wstr) _wfopen
@@ -1713,8 +1713,8 @@
 @ cdecl _o_malloc(long) malloc
 @ cdecl _o_mblen(ptr long) mblen
 @ cdecl _o_mbrlen(ptr long ptr) mbrlen
-@ stub _o_mbrtoc16
-@ stub _o_mbrtoc32
+@ cdecl _o_mbrtoc16(ptr str long ptr) mbrtoc16
+@ cdecl _o_mbrtoc32(ptr str long ptr) mbrtoc32
 @ cdecl _o_mbrtowc(ptr str long ptr) mbrtowc
 @ cdecl _o_mbsrtowcs(ptr ptr long ptr) mbsrtowcs
 @ cdecl _o_mbsrtowcs_s(ptr ptr long ptr long ptr) mbsrtowcs_s
@@ -1859,7 +1859,7 @@
 @ cdecl _putwch(long)
 @ cdecl _putwch_nolock(long)
 @ cdecl _putws(wstr)
-@ stub _query_app_type
+@ cdecl _query_app_type()
 @ cdecl _query_new_handler()
 @ cdecl _query_new_mode()
 @ cdecl _read(long ptr long)
@@ -1903,7 +1903,7 @@
 @ cdecl _setmaxstdio(long)
 @ cdecl _setmbcp(long)
 @ cdecl _setmode(long long)
-@ stub _setsystime(ptr long)
+@ cdecl _setsystime(ptr long)
 @ cdecl _sleep(long)
 @ varargs _sopen(str long long)
 @ cdecl _sopen_dispatch(str long long long ptr long)
@@ -1929,7 +1929,7 @@
 @ cdecl _strdate_s(ptr long)
 @ cdecl _strdup(str)
 @ cdecl _strerror(long)
-@ stub _strerror_s
+@ cdecl _strerror_s(ptr long str)
 @ cdecl _strftime_l(ptr long str ptr ptr)
 @ cdecl _stricmp(str str)
 @ cdecl _stricmp_l(str str ptr)
@@ -1949,7 +1949,7 @@
 @ cdecl _strnset_s(str long long long)
 @ cdecl _strrev(str)
 @ cdecl _strset(str long)
-@ stub _strset_s
+@ cdecl _strset_s(ptr long long)
 @ cdecl _strtime(ptr)
 @ cdecl _strtime_s(ptr long)
 @ cdecl _strtod_l(str ptr ptr)
@@ -1994,7 +1994,7 @@
 @ cdecl _ultow(long ptr long)
 @ cdecl _ultow_s(long ptr long long)
 @ cdecl _umask(long)
-@ stub _umask_s
+@ cdecl _umask_s(long ptr)
 @ cdecl _ungetc_nolock(long ptr)
 @ cdecl _ungetch(long)
 @ cdecl _ungetch_nolock(long)
@@ -2078,11 +2078,11 @@
 @ cdecl _wexecvpe(wstr ptr ptr)
 @ cdecl _wfdopen(long wstr)
 @ cdecl _wfindfirst32(wstr ptr)
-@ stub _wfindfirst32i64
+@ cdecl _wfindfirst32i64(wstr ptr)
 @ cdecl _wfindfirst64(wstr ptr)
 @ cdecl _wfindfirst64i32(wstr ptr)
 @ cdecl _wfindnext32(long ptr)
-@ stub _wfindnext32i64
+@ cdecl _wfindnext32i64(long ptr)
 @ cdecl _wfindnext64(long ptr)
 @ cdecl _wfindnext64i32(long ptr)
 @ cdecl _wfopen(wstr wstr)
@@ -2181,62 +2181,62 @@
 @ cdecl bsearch(ptr ptr long long ptr)
 @ cdecl bsearch_s(ptr ptr long long ptr ptr)
 @ cdecl btowc(long)
-@ stub c16rtomb
-@ stub c32rtomb
-@ stub cabs
-@ stub cabsf
-@ stub cabsl
-@ stub cacos
-@ stub cacosf
-@ stub cacosh
-@ stub cacoshf
-@ stub cacoshl
-@ stub cacosl
+@ cdecl c16rtomb(ptr long ptr)
+@ cdecl c32rtomb(ptr long ptr)
+@ cdecl cabs(int128)
+@ cdecl cabsf(int64)
+@ cdecl cabsl(int128) cabs
+@ cdecl -norelay cacos(int128)
+@ cdecl -norelay cacosf(int64)
+@ cdecl -norelay cacosh(int128)
+@ cdecl -norelay cacoshf(int64)
+@ cdecl -norelay cacoshl(int128) cacosh
+@ cdecl -norelay cacosl(int128) cacos
 @ cdecl calloc(long long)
 @ cdecl carg(int128)
 @ cdecl cargf(int64)
-@ stub cargl
-@ stub casin
-@ stub casinf
-@ stub casinh
-@ stub casinhf
-@ stub casinhl
-@ stub casinl
-@ stub catan
-@ stub catanf
-@ stub catanh
-@ stub catanhf
-@ stub catanhl
-@ stub catanl
+@ cdecl cargl(int128) carg
+@ cdecl -norelay casin(int128)
+@ cdecl -norelay casinf(int64)
+@ cdecl -norelay casinh(int128)
+@ cdecl -norelay casinhf(int64)
+@ cdecl -norelay casinhl(int128) casinh
+@ cdecl -norelay casinl(int128) casin
+@ cdecl -norelay catan(int128)
+@ cdecl -norelay catanf(int64)
+@ cdecl -norelay catanh(int128)
+@ cdecl -norelay catanhf(int64)
+@ cdecl -norelay catanhl(int128) catanh
+@ cdecl -norelay catanl(int128) catan
 @ cdecl cbrt(double)
 @ cdecl cbrtf(float)
 @ cdecl cbrtl(double) cbrt
-@ stub ccos
-@ stub ccosf
-@ stub ccosh
-@ stub ccoshf
-@ stub ccoshl
-@ stub ccosl
+@ cdecl -norelay ccos(int128)
+@ cdecl -norelay ccosf(int64)
+@ cdecl -norelay ccosh(int128)
+@ cdecl -norelay ccoshf(int64)
+@ cdecl -norelay ccoshl(int128) ccosh
+@ cdecl -norelay ccosl(int128) ccos
 @ cdecl ceil(double)
 @ cdecl -arch=!i386 ceilf(float)
 @ cdecl -norelay cexp(int128)
-@ stub cexpf
-@ stub cexpl
+@ cdecl -norelay cexpf(int64)
+@ cdecl -norelay cexpl(int128) cexp
 @ cdecl cimag(int128)
 @ cdecl cimagf(int64)
-@ stub cimagl
+@ cdecl cimagl(int128) cimag
 @ cdecl clearerr(ptr)
 @ cdecl clearerr_s(ptr)
 @ cdecl clock()
-@ stub clog
-@ stub clog10
-@ stub clog10f
-@ stub clog10l
-@ stub clogf
-@ stub clogl
-@ stub conj
-@ stub conjf
-@ stub conjl
+@ cdecl -norelay clog(int128)
+@ cdecl -norelay clog10(int128)
+@ cdecl -norelay clog10f(int64)
+@ cdecl -norelay clog10l(int128) clog10
+@ cdecl -norelay clogf(int64)
+@ cdecl -norelay clogl(int128) clog
+@ cdecl -norelay conj(int128)
+@ cdecl -norelay conjf(int64)
+@ cdecl -norelay conjl(int128) conj
 @ cdecl copysign(double double)
 @ cdecl copysignf(float float)
 @ cdecl copysignl(double double) copysign
@@ -2244,30 +2244,30 @@
 @ cdecl -arch=!i386 cosf(float)
 @ cdecl cosh(double)
 @ cdecl -arch=!i386 coshf(float)
-@ stub cpow
-@ stub cpowf
-@ stub cpowl
-@ stub cproj
-@ stub cprojf
-@ stub cprojl
+@ cdecl -norelay cpow(int128 int128)
+@ cdecl -norelay cpowf(int64 int64)
+@ cdecl -norelay cpowl(int128 int128) cpow
+@ cdecl -norelay cproj(int128)
+@ cdecl -norelay cprojf(int64)
+@ cdecl -norelay cprojl(int128) cproj
 @ cdecl creal(int128)
 @ cdecl crealf(int64)
-@ stub creall
-@ stub csin
-@ stub csinf
-@ stub csinh
-@ stub csinhf
-@ stub csinhl
-@ stub csinl
-@ stub csqrt
-@ stub csqrtf
-@ stub csqrtl
-@ stub ctan
-@ stub ctanf
-@ stub ctanh
-@ stub ctanhf
-@ stub ctanhl
-@ stub ctanl
+@ cdecl creall(int128) creal
+@ cdecl -norelay csin(int128)
+@ cdecl -norelay csinf(int64)
+@ cdecl -norelay csinh(int128)
+@ cdecl -norelay csinhf(int64)
+@ cdecl -norelay csinhl(int128) csinh
+@ cdecl -norelay csinl(int128) csin
+@ cdecl -norelay csqrt(int128)
+@ cdecl -norelay csqrtf(int64)
+@ cdecl -norelay csqrtl(int128) csqrt
+@ cdecl -norelay ctan(int128)
+@ cdecl -norelay ctanf(int64)
+@ cdecl -norelay ctanh(int128)
+@ cdecl -norelay ctanhf(int64)
+@ cdecl -norelay ctanhl(int128) ctanh
+@ cdecl -norelay ctanl(int128) ctan
 @ cdecl -ret64 div(long long)
 @ cdecl erf(double)
 @ cdecl erfc(double)
@@ -2416,8 +2416,8 @@
 @ cdecl malloc(long)
 @ cdecl mblen(ptr long)
 @ cdecl mbrlen(ptr long ptr)
-@ stub mbrtoc16
-@ stub mbrtoc32
+@ cdecl mbrtoc16(ptr str long ptr)
+@ cdecl mbrtoc32(ptr str long ptr)
 @ cdecl mbrtowc(ptr str long ptr)
 @ cdecl mbsrtowcs(ptr ptr long ptr)
 @ cdecl mbsrtowcs_s(ptr ptr long ptr long ptr)
@@ -2448,9 +2448,9 @@
 @ cdecl nexttoward(double double) __nexttoward
 @ cdecl nexttowardf(float double) __nexttowardf
 @ cdecl nexttowardl(double double) __nexttoward
-@ stub norm
-@ stub normf
-@ stub norml
+@ cdecl norm(int128)
+@ cdecl normf(int64)
+@ cdecl norml(int128) norm
 @ cdecl perror(str)
 @ cdecl pow(double double)
 @ cdecl powf(float float)
@@ -2557,7 +2557,7 @@
 @ cdecl trunc(double)
 @ cdecl truncf(float)
 @ cdecl truncl(double) trunc
-@ stub unexpected
+@ cdecl unexpected()
 @ cdecl ungetc(long ptr)
 @ cdecl ungetwc(long ptr)
 @ cdecl wcrtomb(ptr long ptr)
@@ -2605,3 +2605,6 @@
 @ cdecl wctype(str)
 @ cdecl wmemcpy_s(ptr long ptr long)
 @ cdecl wmemmove_s(ptr long ptr long)
+@ cdecl _o__mbsnbcmp_l(str str long ptr) _mbsnbcmp_l
+@ stdcall -arch=!i386 __C_specific_handler_noexcept(ptr long ptr ptr)
+@ cdecl __uncaught_exceptions()

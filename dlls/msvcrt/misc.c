@@ -151,6 +151,118 @@ void* CDECL _lsearch(const void* match, void* start,
 }
 
 /*********************************************************************
+ *		_lsearch_s (MSVCRT.@)
+ */
+void* CDECL _lsearch_s(const void *key, void *base, unsigned int *num, size_t size,
+                       int (CDECL *compare)(void *, const void *, const void *), void *ctx)
+{
+    unsigned int count;
+    char *cur;
+
+    if (!MSVCRT_CHECK_PMT(key != NULL && base != NULL && num != NULL && size > 0 && compare != NULL))
+        return NULL;
+
+    count = *num;
+    cur = base;
+    while (count--)
+    {
+        if (compare(ctx, key, cur) == 0)
+            return cur;
+        cur += size;
+    }
+
+    memcpy(cur, key, size);
+    (*num)++;
+    return cur;
+}
+
+/*********************************************************************
+ *		_invoke_watson (MSVCRT.@)
+ */
+void CDECL _invoke_watson(const wchar_t *expr, const wchar_t *func, const wchar_t *file,
+                          unsigned int line, uintptr_t reserved)
+{
+    ERR("(%s %s %s %u)\n", debugstr_w(expr), debugstr_w(func), debugstr_w(file), line);
+    RaiseException(STATUS_INVALID_CRUNTIME_PARAMETER, EXCEPTION_NONCONTINUABLE, 0, NULL);
+    TerminateProcess(GetCurrentProcess(), STATUS_INVALID_CRUNTIME_PARAMETER);
+}
+
+void * WINAPI msvcrt_fls_getvalue(DWORD index)
+{
+    return FlsGetValue(index);
+}
+
+BOOL WINAPI msvcrt_fls_setvalue(DWORD index, void *value)
+{
+    return FlsSetValue(index, value);
+}
+
+void WINAPI msvcrt_freefls(void *data)
+{
+    free(data);
+}
+
+HANDLE WINAPI msvcrt_crtCreateSemaphoreExW_stdcall(SECURITY_ATTRIBUTES *sa, LONG init, LONG max,
+                                                   const WCHAR *name, DWORD flags, DWORD access)
+{
+    return CreateSemaphoreExW(sa, init, max, name, flags, access);
+}
+
+HANDLE CDECL msvcrt_crtCreateSemaphoreExW_cdecl(SECURITY_ATTRIBUTES *sa, LONG init, LONG max,
+                                                const WCHAR *name, DWORD flags, DWORD access)
+{
+    return CreateSemaphoreExW(sa, init, max, name, flags, access);
+}
+
+BOOLEAN CDECL msvcrt_crtCreateSymbolicLinkW(const WCHAR *dst, const WCHAR *src, DWORD flags)
+{
+    return CreateSymbolicLinkW(dst, src, flags);
+}
+
+void CDECL msvcrt_UnderlyingYield(void)
+{
+    SwitchToThread();
+}
+
+#ifdef __i386__
+int CDECL _inp(unsigned short port)
+{
+    FIXME("(%#x) stub\n", port);
+    return 0;
+}
+
+unsigned short CDECL _inpw(unsigned short port)
+{
+    FIXME("(%#x) stub\n", port);
+    return 0;
+}
+
+unsigned long CDECL _inpd(unsigned short port)
+{
+    FIXME("(%#x) stub\n", port);
+    return 0;
+}
+
+int CDECL _outp(unsigned short port, int val)
+{
+    FIXME("(%#x, %#x) stub\n", port, val);
+    return val;
+}
+
+unsigned short CDECL _outpw(unsigned short port, unsigned short val)
+{
+    FIXME("(%#x, %#x) stub\n", port, val);
+    return val;
+}
+
+unsigned long CDECL _outpd(unsigned short port, unsigned long val)
+{
+    FIXME("(%#x, %#lx) stub\n", port, val);
+    return val;
+}
+#endif
+
+/*********************************************************************
  *                  bsearch_s (msvcrt.@)
  */
 void* CDECL bsearch_s(const void *key, const void *base, size_t nmemb, size_t size,

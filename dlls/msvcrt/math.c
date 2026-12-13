@@ -3003,4 +3003,842 @@ float CDECL cimagf(_Fcomplex z)
     return z._Val[1];
 }
 
+#if !defined(__i386__) || defined(__MINGW32__) || defined(_MSC_VER)
+typedef _Fcomplex fcomplex_ret_t;
+static inline fcomplex_ret_t make_fcomplex_ret(float r, float i)
+{
+    _Fcomplex ret;
+    ret._Val[0] = r;
+    ret._Val[1] = i;
+    return ret;
+}
+#else
+typedef ULONGLONG fcomplex_ret_t;
+static inline fcomplex_ret_t make_fcomplex_ret(float r, float i)
+{
+    union
+    {
+        _Fcomplex c;
+        ULONGLONG ull;
+    } ret;
+    ret.c._Val[0] = r;
+    ret.c._Val[1] = i;
+    return ret.ull;
+}
+#endif
+
+static inline _Dcomplex dcomplex_from_f(_Fcomplex z)
+{
+    return _Cbuild((double)z._Val[0], (double)z._Val[1]);
+}
+
+static inline fcomplex_ret_t fcomplex_from_d(_Dcomplex z)
+{
+    return make_fcomplex_ret((float)z._Val[0], (float)z._Val[1]);
+}
+
+_Dcomplex CDECL _Cmulcc(_Dcomplex x, _Dcomplex y)
+{
+    return _Cbuild(x._Val[0] * y._Val[0] - x._Val[1] * y._Val[1],
+                   x._Val[0] * y._Val[1] + x._Val[1] * y._Val[0]);
+}
+
+_Dcomplex CDECL _Cmulcr(_Dcomplex x, double y)
+{
+    return _Cbuild(x._Val[0] * y, x._Val[1] * y);
+}
+
+fcomplex_ret_t CDECL _FCmulcc(_Fcomplex x, _Fcomplex y)
+{
+    return make_fcomplex_ret(x._Val[0] * y._Val[0] - x._Val[1] * y._Val[1],
+                             x._Val[0] * y._Val[1] + x._Val[1] * y._Val[0]);
+}
+
+fcomplex_ret_t CDECL _FCmulcr(_Fcomplex x, float y)
+{
+    return make_fcomplex_ret(x._Val[0] * y, x._Val[1] * y);
+}
+
+double CDECL cabs(_Dcomplex z)
+{
+    return _hypot(z._Val[0], z._Val[1]);
+}
+
+float CDECL cabsf(_Fcomplex z)
+{
+    return _hypotf(z._Val[0], z._Val[1]);
+}
+
+double CDECL norm(_Dcomplex z)
+{
+    return z._Val[0] * z._Val[0] + z._Val[1] * z._Val[1];
+}
+
+float CDECL normf(_Fcomplex z)
+{
+    return z._Val[0] * z._Val[0] + z._Val[1] * z._Val[1];
+}
+
+_Dcomplex CDECL conj(_Dcomplex z)
+{
+    return _Cbuild(z._Val[0], -z._Val[1]);
+}
+
+fcomplex_ret_t CDECL conjf(_Fcomplex z)
+{
+    return make_fcomplex_ret(z._Val[0], -z._Val[1]);
+}
+
+_Dcomplex CDECL cproj(_Dcomplex z)
+{
+    if (isinf(z._Val[0]) || isinf(z._Val[1]))
+        return _Cbuild(INFINITY, copysign(0.0, z._Val[1]));
+    return z;
+}
+
+fcomplex_ret_t CDECL cprojf(_Fcomplex z)
+{
+    if (isinf(z._Val[0]) || isinf(z._Val[1]))
+        return make_fcomplex_ret(INFINITY, copysignf(0.0f, z._Val[1]));
+    return make_fcomplex_ret(z._Val[0], z._Val[1]);
+}
+
+fcomplex_ret_t CDECL cexpf(_Fcomplex z)
+{
+    return fcomplex_from_d(cexp(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL csqrt(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double ax, ay, r, t, re, im;
+    int scale = 0;
+
+    if (isinf(y))
+        return _Cbuild(INFINITY, y);
+    if (isnan(x))
+        return _Cbuild(x, x);
+    if (isinf(x))
+    {
+        if (x < 0.0)
+            return _Cbuild(isnan(y) ? y : 0.0, copysign(INFINITY, y));
+        return _Cbuild(INFINITY, isnan(y) ? y : copysign(0.0, y));
+    }
+    if (isnan(y))
+        return _Cbuild(y, y);
+    if (x == 0.0 && y == 0.0)
+        return _Cbuild(0.0, y);
+
+    ax = fabs(x);
+    ay = fabs(y);
+    if (ax > 1e150 || ay > 1e150)
+    {
+        x = ldexp(x, -256);
+        y = ldexp(y, -256);
+        scale = 128;
+    }
+    else if (ax < 1e-150 && ay < 1e-150)
+    {
+        x = ldexp(x, 256);
+        y = ldexp(y, 256);
+        scale = -128;
+    }
+
+    r = _hypot(x, y);
+    t = sqrt(0.5 * (r + fabs(x)));
+    if (x >= 0.0)
+    {
+        re = t;
+        im = t != 0.0 ? y / (2.0 * t) : y;
+    }
+    else
+    {
+        re = t != 0.0 ? fabs(y) / (2.0 * t) : 0.0;
+        im = copysign(t, y);
+    }
+    if (scale)
+    {
+        re = ldexp(re, scale);
+        im = ldexp(im, scale);
+    }
+    return _Cbuild(re, im);
+}
+
+fcomplex_ret_t CDECL csqrtf(_Fcomplex z)
+{
+    return fcomplex_from_d(csqrt(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL clog(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double ax, ay, re, im;
+
+    im = atan2(y, x);
+    ax = fabs(x);
+    ay = fabs(y);
+    if (isinf(x) || isinf(y))
+        re = INFINITY;
+    else if (isnan(x) || isnan(y))
+        re = x + y;
+    else if (ax == 0.0 && ay == 0.0)
+        re = -INFINITY;
+    else
+        re = log(_hypot(ax, ay));
+    return _Cbuild(re, im);
+}
+
+fcomplex_ret_t CDECL clogf(_Fcomplex z)
+{
+    return fcomplex_from_d(clog(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL clog10(_Dcomplex z)
+{
+    static const double inv_ln10 = 0.434294481903251827651128918916605082;
+    _Dcomplex w = clog(z);
+    return _Cbuild(w._Val[0] * inv_ln10, w._Val[1] * inv_ln10);
+}
+
+fcomplex_ret_t CDECL clog10f(_Fcomplex z)
+{
+    return fcomplex_from_d(clog10(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL cpow(_Dcomplex x, _Dcomplex y)
+{
+    return cexp(_Cmulcc(y, clog(x)));
+}
+
+fcomplex_ret_t CDECL cpowf(_Fcomplex x, _Fcomplex y)
+{
+    return fcomplex_from_d(cpow(dcomplex_from_f(x), dcomplex_from_f(y)));
+}
+
+_Dcomplex CDECL csinh(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+
+    if (isinf(x))
+    {
+        if (y == 0.0)
+            return _Cbuild(x, y);
+        if (!isfinite(y))
+            return _Cbuild(INFINITY, NAN);
+        return _Cbuild(x * cos(y), INFINITY * sin(y));
+    }
+    if (isnan(x))
+    {
+        if (y == 0.0)
+            return _Cbuild(x, y);
+        return _Cbuild(x, x);
+    }
+    if (!isfinite(y))
+    {
+        if (x == 0.0)
+            return _Cbuild(x, NAN);
+        return _Cbuild(NAN, NAN);
+    }
+    return _Cbuild(sinh(x) * cos(y), cosh(x) * sin(y));
+}
+
+fcomplex_ret_t CDECL csinhf(_Fcomplex z)
+{
+    return fcomplex_from_d(csinh(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL ccosh(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+
+    if (isinf(x))
+    {
+        if (y == 0.0)
+            return _Cbuild(INFINITY, copysign(0.0, x) * y);
+        if (!isfinite(y))
+            return _Cbuild(INFINITY, NAN);
+        return _Cbuild(INFINITY * cos(y), x * sin(y));
+    }
+    if (isnan(x))
+    {
+        if (y == 0.0)
+            return _Cbuild(x, y);
+        return _Cbuild(x, x);
+    }
+    if (!isfinite(y))
+    {
+        if (x == 0.0)
+            return _Cbuild(NAN, x);
+        return _Cbuild(NAN, NAN);
+    }
+    return _Cbuild(cosh(x) * cos(y), sinh(x) * sin(y));
+}
+
+fcomplex_ret_t CDECL ccoshf(_Fcomplex z)
+{
+    return fcomplex_from_d(ccosh(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL ctanh(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double t, beta, s, rho, denom;
+
+    if (isnan(x))
+    {
+        if (y == 0.0)
+            return _Cbuild(x, y);
+        return _Cbuild(x, x);
+    }
+    if (isinf(x))
+    {
+        if (!isfinite(y))
+            return _Cbuild(copysign(1.0, x), copysign(0.0, y));
+        return _Cbuild(copysign(1.0, x), copysign(0.0, sin(2.0 * y)));
+    }
+    if (!isfinite(y))
+        return _Cbuild(NAN, NAN);
+    if (fabs(x) > 22.0)
+        return _Cbuild(copysign(1.0, x), copysign(0.0, sin(2.0 * y)));
+
+    t = tan(y);
+    if (fabs(t) > 1e8)
+    {
+        double c2x = cosh(2.0 * x), s2x = sinh(2.0 * x);
+        double d = c2x + cos(2.0 * y);
+        return _Cbuild(s2x / d, sin(2.0 * y) / d);
+    }
+    beta = 1.0 + t * t;
+    s = sinh(x);
+    rho = sqrt(1.0 + s * s);
+    denom = 1.0 + beta * s * s;
+    return _Cbuild((beta * rho * s) / denom, t / denom);
+}
+
+fcomplex_ret_t CDECL ctanhf(_Fcomplex z)
+{
+    return fcomplex_from_d(ctanh(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL csin(_Dcomplex z)
+{
+    _Dcomplex w = csinh(_Cbuild(-z._Val[1], z._Val[0]));
+    return _Cbuild(w._Val[1], -w._Val[0]);
+}
+
+fcomplex_ret_t CDECL csinf(_Fcomplex z)
+{
+    return fcomplex_from_d(csin(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL ccos(_Dcomplex z)
+{
+    return ccosh(_Cbuild(-z._Val[1], z._Val[0]));
+}
+
+fcomplex_ret_t CDECL ccosf(_Fcomplex z)
+{
+    return fcomplex_from_d(ccos(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL ctan(_Dcomplex z)
+{
+    _Dcomplex w = ctanh(_Cbuild(-z._Val[1], z._Val[0]));
+    return _Cbuild(w._Val[1], -w._Val[0]);
+}
+
+fcomplex_ret_t CDECL ctanf(_Fcomplex z)
+{
+    return fcomplex_from_d(ctan(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL cacosh(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double ax, ay;
+    _Dcomplex t, u;
+
+    if (isnan(x))
+    {
+        if (isinf(y))
+            return _Cbuild(INFINITY, NAN);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isnan(y))
+    {
+        if (isinf(x))
+            return _Cbuild(INFINITY, NAN);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isinf(x))
+    {
+        if (isinf(y))
+            return _Cbuild(INFINITY, copysign(x < 0.0 ? 3.0 * M_PI_4 : M_PI_4, y));
+        return _Cbuild(INFINITY, copysign(x < 0.0 ? M_PI : 0.0, y));
+    }
+    if (isinf(y))
+        return _Cbuild(INFINITY, copysign(M_PI_2, y));
+
+    ax = fabs(x);
+    ay = fabs(y);
+    if (ax > 1e8 || ay > 1e8)
+        return _Cbuild(log(_hypot(ax, ay)) + M_LN2, atan2(y, x));
+
+    t = csqrt(_Cbuild(x - 1.0, y));
+    u = csqrt(_Cbuild(x + 1.0, y));
+    return _Cbuild(asinh(t._Val[0] * u._Val[0] + t._Val[1] * u._Val[1]),
+                   2.0 * atan2(t._Val[1], u._Val[0]));
+}
+
+fcomplex_ret_t CDECL cacoshf(_Fcomplex z)
+{
+    return fcomplex_from_d(cacosh(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL cacos(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double ax, ay;
+    _Dcomplex t, u;
+
+    if (isnan(x))
+    {
+        if (isinf(y))
+            return _Cbuild(NAN, -y);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isnan(y))
+    {
+        if (x == 0.0)
+            return _Cbuild(M_PI_2, NAN);
+        if (isinf(x))
+            return _Cbuild(NAN, INFINITY);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isinf(x))
+    {
+        if (isinf(y))
+            return _Cbuild(x < 0.0 ? 3.0 * M_PI_4 : M_PI_4, -y);
+        return _Cbuild(x < 0.0 ? M_PI : 0.0, copysign(INFINITY, -y));
+    }
+    if (isinf(y))
+        return _Cbuild(M_PI_2, -y);
+
+    ax = fabs(x);
+    ay = fabs(y);
+    if (ax > 1e8 || ay > 1e8)
+        return _Cbuild(atan2(ay, x), copysign(log(_hypot(ax, ay)) + M_LN2, -y));
+
+    t = csqrt(_Cbuild(1.0 - x, -y));
+    u = csqrt(_Cbuild(1.0 + x, y));
+    return _Cbuild(2.0 * atan2(t._Val[0], u._Val[0]),
+                   asinh(u._Val[0] * t._Val[1] - t._Val[0] * u._Val[1]));
+}
+
+fcomplex_ret_t CDECL cacosf(_Fcomplex z)
+{
+    return fcomplex_from_d(cacos(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL casin(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double ax, ay;
+    _Dcomplex t, u;
+
+    if (isnan(x))
+    {
+        if (isinf(y))
+            return _Cbuild(NAN, y);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isnan(y))
+    {
+        if (x == 0.0)
+            return _Cbuild(x, NAN);
+        if (isinf(x))
+            return _Cbuild(NAN, INFINITY);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isinf(x))
+    {
+        if (isinf(y))
+            return _Cbuild(copysign(M_PI_4, x), y);
+        return _Cbuild(copysign(M_PI_2, x), copysign(INFINITY, y));
+    }
+    if (isinf(y))
+        return _Cbuild(copysign(0.0, x), y);
+
+    ax = fabs(x);
+    ay = fabs(y);
+    if (ax > 1e8 || ay > 1e8)
+        return _Cbuild(atan2(x, ay), copysign(log(_hypot(ax, ay)) + M_LN2, y));
+
+    t = csqrt(_Cbuild(1.0 - x, -y));
+    u = csqrt(_Cbuild(1.0 + x, y));
+    return _Cbuild(atan2(x, t._Val[0] * u._Val[0] - t._Val[1] * u._Val[1]),
+                   asinh(t._Val[0] * u._Val[1] - u._Val[0] * t._Val[1]));
+}
+
+fcomplex_ret_t CDECL casinf(_Fcomplex z)
+{
+    return fcomplex_from_d(casin(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL casinh(_Dcomplex z)
+{
+    _Dcomplex w = casin(_Cbuild(z._Val[1], z._Val[0]));
+    return _Cbuild(w._Val[1], w._Val[0]);
+}
+
+fcomplex_ret_t CDECL casinhf(_Fcomplex z)
+{
+    return fcomplex_from_d(casinh(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL catanh(_Dcomplex z)
+{
+    double x = z._Val[0], y = z._Val[1];
+    double ax, ay, re, im, denom;
+
+    if (isnan(x))
+    {
+        if (isinf(y))
+            return _Cbuild(copysign(0.0, x), copysign(M_PI_2, y));
+        return _Cbuild(NAN, NAN);
+    }
+    if (isnan(y))
+    {
+        if (x == 0.0)
+            return _Cbuild(x, NAN);
+        if (isinf(x))
+            return _Cbuild(copysign(0.0, x), NAN);
+        return _Cbuild(NAN, NAN);
+    }
+    if (isinf(x) || isinf(y))
+        return _Cbuild(copysign(0.0, x), copysign(M_PI_2, y));
+
+    ax = fabs(x);
+    ay = fabs(y);
+    if (ax == 1.0 && ay == 0.0)
+        return _Cbuild(copysign(INFINITY, x), y);
+    if (ax > 1e8 || ay > 1e8)
+    {
+        double r = _hypot(ax, ay);
+        return _Cbuild((x / r) / r, copysign(M_PI_2, y));
+    }
+
+    denom = (1.0 - ax) * (1.0 - ax) + ay * ay;
+    re = 0.25 * log1p(4.0 * ax / denom);
+    re = copysign(re, x);
+    im = 0.5 * atan2(2.0 * y, (1.0 - ax) * (1.0 + ax) - ay * ay);
+    return _Cbuild(re, im);
+}
+
+fcomplex_ret_t CDECL catanhf(_Fcomplex z)
+{
+    return fcomplex_from_d(catanh(dcomplex_from_f(z)));
+}
+
+_Dcomplex CDECL catan(_Dcomplex z)
+{
+    _Dcomplex w = catanh(_Cbuild(z._Val[1], z._Val[0]));
+    return _Cbuild(w._Val[1], w._Val[0]);
+}
+
+fcomplex_ret_t CDECL catanf(_Fcomplex z)
+{
+    return fcomplex_from_d(catan(dcomplex_from_f(z)));
+}
+
+short CDECL _dnorm(unsigned short *ps)
+{
+    uint64_t bits, sign, mant;
+    int msb = 51;
+    int shift;
+
+    memcpy(&bits, ps, sizeof(bits));
+    sign = bits & (1ULL << 63);
+    mant = bits & 0x000fffffffffffffULL;
+    if (!mant)
+    {
+        memcpy(ps, &sign, sizeof(bits));
+        return 1;
+    }
+    while (!(mant & (1ULL << msb)))
+        msb--;
+    shift = 52 - msb;
+    bits = sign | ((mant << shift) & 0x000fffffffffffffULL);
+    memcpy(ps, &bits, sizeof(bits));
+    return (short)(msb - 51);
+}
+
+short CDECL _fdnorm(unsigned short *ps)
+{
+    uint32_t bits, sign, mant;
+    int msb = 22;
+    int shift;
+
+    memcpy(&bits, ps, sizeof(bits));
+    sign = bits & 0x80000000U;
+    mant = bits & 0x007fffffU;
+    if (!mant)
+    {
+        memcpy(ps, &sign, sizeof(bits));
+        return 1;
+    }
+    while (!(mant & (1U << msb)))
+        msb--;
+    shift = 23 - msb;
+    bits = sign | ((mant << shift) & 0x007fffffU);
+    memcpy(ps, &bits, sizeof(bits));
+    return (short)(msb - 22);
+}
+
+short CDECL _d_int(double *px, short xexp)
+{
+    uint64_t bits, mask, had_frac;
+    int exp, frac_bits;
+
+    memcpy(&bits, px, sizeof(bits));
+    exp = (int)((bits >> 52) & 0x7ff);
+    if (exp == 0x7ff)
+        return (bits & 0x000fffffffffffffULL) ? FP_NAN : FP_INFINITE;
+    if (exp == 0 && !(bits & 0x7fffffffffffffffULL))
+        return FP_ZERO;
+
+    frac_bits = 1075 - (int)xexp - exp;
+    if (frac_bits <= 0)
+        return FP_ZERO;
+    if (frac_bits > 52)
+    {
+        bits &= (1ULL << 63);
+        memcpy(px, &bits, sizeof(bits));
+        return FP_NORMAL;
+    }
+    mask = (1ULL << frac_bits) - 1;
+    had_frac = bits & mask;
+    bits &= ~mask;
+    memcpy(px, &bits, sizeof(bits));
+    return had_frac ? FP_NORMAL : FP_ZERO;
+}
+
+short CDECL _fd_int(float *px, short xexp)
+{
+    uint32_t bits, mask, had_frac;
+    int exp, frac_bits;
+
+    memcpy(&bits, px, sizeof(bits));
+    exp = (int)((bits >> 23) & 0xff);
+    if (exp == 0xff)
+        return (bits & 0x007fffffU) ? FP_NAN : FP_INFINITE;
+    if (exp == 0 && !(bits & 0x7fffffffU))
+        return FP_ZERO;
+
+    frac_bits = 150 - (int)xexp - exp;
+    if (frac_bits <= 0)
+        return FP_ZERO;
+    if (frac_bits > 23)
+    {
+        bits &= 0x80000000U;
+        memcpy(px, &bits, sizeof(bits));
+        return FP_NORMAL;
+    }
+    mask = (1U << frac_bits) - 1;
+    had_frac = bits & mask;
+    bits &= ~mask;
+    memcpy(px, &bits, sizeof(bits));
+    return had_frac ? FP_NORMAL : FP_ZERO;
+}
+
+short CDECL _dscale(double *px, long lexp)
+{
+    double v = *px;
+    int clamped;
+
+    if (isnan(v)) return FP_NAN;
+    if (isinf(v)) return FP_INFINITE;
+    if (v == 0.0) return FP_ZERO;
+
+    if (lexp > 4096) clamped = 4096;
+    else if (lexp < -4096) clamped = -4096;
+    else clamped = (int)lexp;
+
+    v = ldexp(v, clamped);
+    *px = v;
+    if (isinf(v)) return FP_INFINITE;
+    if (v == 0.0) return FP_ZERO;
+    return FP_NORMAL;
+}
+
+short CDECL _fdscale(float *px, long lexp)
+{
+    float v = *px;
+    int clamped;
+
+    if (isnan(v)) return FP_NAN;
+    if (isinf(v)) return FP_INFINITE;
+    if (v == 0.0f) return FP_ZERO;
+
+    if (lexp > 512) clamped = 512;
+    else if (lexp < -512) clamped = -512;
+    else clamped = (int)lexp;
+
+    v = (float)ldexp((double)v, clamped);
+    *px = v;
+    if (isinf(v)) return FP_INFINITE;
+    if (v == 0.0f) return FP_ZERO;
+    return FP_NORMAL;
+}
+
+short CDECL _dunscale(short *pex, double *px)
+{
+    double v = *px;
+    int exp;
+
+    if (isnan(v)) return FP_NAN;
+    if (isinf(v)) return FP_INFINITE;
+    if (v == 0.0)
+    {
+        *pex = 0;
+        return FP_ZERO;
+    }
+    *px = frexp(v, &exp);
+    *pex = (short)exp;
+    return FP_NORMAL;
+}
+
+short CDECL _fdunscale(short *pex, float *px)
+{
+    float v = *px;
+    int exp;
+
+    if (isnan(v)) return FP_NAN;
+    if (isinf(v)) return FP_INFINITE;
+    if (v == 0.0f)
+    {
+        *pex = 0;
+        return FP_ZERO;
+    }
+    *px = frexpf(v, &exp);
+    *pex = (short)exp;
+    return FP_NORMAL;
+}
+
+short CDECL _dexp(double *px, double y, long eoff)
+{
+    double x = *px;
+    double res;
+
+    if (isnan(x) || isnan(y))
+    {
+        *px = isnan(x) ? x : y;
+        return FP_NAN;
+    }
+    if (y == 0.0)
+    {
+        *px = y;
+        return FP_ZERO;
+    }
+    if (isinf(y))
+    {
+        *px = y;
+        return FP_INFINITE;
+    }
+    if (isinf(x))
+    {
+        if (x < 0.0)
+        {
+            *px = copysign(0.0, y);
+            return FP_ZERO;
+        }
+        *px = copysign(INFINITY, y);
+        return FP_INFINITE;
+    }
+    if (x > 500.0 && eoff < 0)
+    {
+        long shift = -eoff;
+        if (shift > 1000) shift = 1000;
+        x -= (double)shift * M_LN2;
+        eoff += shift;
+    }
+    else if (x < -500.0 && eoff > 0)
+    {
+        long shift = eoff;
+        if (shift > 1000) shift = 1000;
+        x += (double)shift * M_LN2;
+        eoff -= shift;
+    }
+    res = y * exp(x);
+    if (eoff != 0)
+        return _dscale((*px = res, px), eoff);
+    *px = res;
+    if (isinf(res)) return FP_INFINITE;
+    if (res == 0.0) return FP_ZERO;
+    return FP_NORMAL;
+}
+
+short CDECL _fdexp(float *px, float y, long eoff)
+{
+    double x = (double)*px;
+    short ret = _dexp(&x, (double)y, eoff);
+    *px = (float)x;
+    if (ret == FP_NORMAL)
+    {
+        if (isinf(*px)) return FP_INFINITE;
+        if (*px == 0.0f) return FP_ZERO;
+    }
+    return ret;
+}
+
+double CDECL _dlog(double x, int baseflag)
+{
+    return baseflag ? log10(x) : log(x);
+}
+
+float CDECL _fdlog(float x, int baseflag)
+{
+    return baseflag ? log10f(x) : logf(x);
+}
+
+double CDECL _dpoly(double x, const double *tab, int n)
+{
+    double y = tab[0];
+    int i;
+    for (i = 1; i <= n; i++)
+        y = y * x + tab[i];
+    return y;
+}
+
+float CDECL _fdpoly(float x, const float *tab, int n)
+{
+    float y = tab[0];
+    int i;
+    for (i = 1; i <= n; i++)
+        y = y * x + tab[i];
+    return y;
+}
+
+double CDECL _dsin(double x, unsigned int qoff)
+{
+    switch (qoff & 3)
+    {
+    case 0: return sin(x);
+    case 1: return cos(x);
+    case 2: return -sin(x);
+    default: return -cos(x);
+    }
+}
+
+float CDECL _fdsin(float x, unsigned int qoff)
+{
+    switch (qoff & 3)
+    {
+    case 0: return sinf(x);
+    case 1: return cosf(x);
+    case 2: return -sinf(x);
+    default: return -cosf(x);
+    }
+}
+
 #endif /* _MSVCR_VER>=120 */

@@ -152,7 +152,7 @@ void CDECL __DestructExceptionObject(EXCEPTION_RECORD*);
 void** __cdecl __current_exception(void);
 int* __cdecl __processing_throw(void);
 
-#if defined(__x86_64__) && _MSVCR_VER>=140
+#if defined(__x86_64__) && (_MSVCR_VER == 0 || _MSVCR_VER >= 140)
 BOOL msvcrt_init_handler4(void);
 void msvcrt_attach_handler4(void);
 void msvcrt_free_handler4(void);
@@ -211,6 +211,8 @@ struct __thread_data {
     _invalid_parameter_handler      invalid_parameter_handler;
     HMODULE                         module;
 #endif
+    uintptr_t                       image_base;
+    uintptr_t                       throw_image_base;
 };
 
 typedef struct __thread_data thread_data_t;

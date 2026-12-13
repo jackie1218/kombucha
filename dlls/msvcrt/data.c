@@ -590,6 +590,25 @@ void CDECL __set_app_type(int app_type)
   MSVCRT_app_type = app_type;
 }
 
+/*********************************************************************
+ *		_query_app_type (UCRTBASE.@)
+ */
+int CDECL _query_app_type(void)
+{
+    return MSVCRT_app_type;
+}
+
+/*********************************************************************
+ *		_get_winver (MSVCRT.@)
+ */
+errno_t CDECL _get_winver(unsigned int *val)
+{
+    if (!MSVCRT_CHECK_PMT(val != NULL))
+        return EINVAL;
+    *val = MSVCRT__winver;
+    return 0;
+}
+
 #if _MSVCR_VER>=140
 
 /*********************************************************************

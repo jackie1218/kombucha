@@ -282,6 +282,27 @@ char* CDECL _strset(char* str, int value)
 }
 
 /*********************************************************************
+ *		_strset_s (MSVCRT.@)
+ */
+errno_t CDECL _strset_s(char *str, size_t size, int value)
+{
+    size_t len;
+
+    if (!MSVCRT_CHECK_PMT(str != NULL && size > 0))
+        return EINVAL;
+
+    len = strnlen(str, size);
+    if (len == size)
+    {
+        str[0] = '\0';
+        *_errno() = EINVAL;
+        return EINVAL;
+    }
+    memset(str, value, len);
+    return 0;
+}
+
+/*********************************************************************
  *		strtok  (MSVCRT.@)
  */
 char * CDECL strtok( char *str, const char *delim )

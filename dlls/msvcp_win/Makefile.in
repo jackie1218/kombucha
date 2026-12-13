@@ -1,1 +1,5 @@
 MODULE    = msvcp_win.dll
+IMPORTS   = kernel32
+
+SOURCES = \
+	atomic_wait.c

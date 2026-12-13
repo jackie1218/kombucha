@@ -1335,3 +1335,208 @@ EXCEPTION_DISPOSITION WINAPI __C_specific_handler( EXCEPTION_RECORD *rec, void *
 }
 
 #endif /* __x86_64__ */
+
+#ifndef __i386__
+/*********************************************************************
+ *		__C_specific_handler_noexcept (UCRTBASE.@)
+ */
+EXCEPTION_DISPOSITION WINAPI __C_specific_handler_noexcept( EXCEPTION_RECORD *rec, void *frame,
+                                                            CONTEXT *context,
+                                                            DISPATCHER_CONTEXT *dispatch )
+{
+    EXCEPTION_DISPOSITION disp = __C_specific_handler( rec, frame, context, dispatch );
+    if (!(rec->ExceptionFlags & (EXCEPTION_UNWINDING | EXCEPTION_EXIT_UNWIND |
+                                 EXCEPTION_TARGET_UNWIND | EXCEPTION_COLLIDED_UNWIND)) &&
+        rec->ExceptionCode == CXX_EXCEPTION)
+    {
+        terminate();
+    }
+    return disp;
+}
+
+uintptr_t CDECL _GetImageBase(void)
+{
+    return msvcrt_get_thread_data()->image_base;
+}
+
+void CDECL _SetImageBase(uintptr_t base)
+{
+    msvcrt_get_thread_data()->image_base = base;
+}
+
+uintptr_t CDECL _GetThrowImageBase(void)
+{
+    return msvcrt_get_thread_data()->throw_image_base;
+}
+
+void CDECL _SetThrowImageBase(uintptr_t base)
+{
+    msvcrt_get_thread_data()->throw_image_base = base;
+}
+
+void CDECL __NLG_Dispatch2(void)
+{
+}
+
+void CDECL __NLG_Return2(void)
+{
+}
+#else
+void CDECL _NLG_Dispatch2(void)
+{
+}
+
+void CDECL _NLG_Return(void)
+{
+}
+
+void CDECL _NLG_Return2(void)
+{
+}
+#endif
+
+/*********************************************************************
+ *		__uncaught_exceptions (UCRTBASE.@)
+ */
+int CDECL __uncaught_exceptions(void)
+{
+    return msvcrt_get_thread_data()->processing_throw;
+}
+
+/*********************************************************************
+ *		__FrameUnwindFilter (UCRTBASE.@)
+ */
+int CDECL __FrameUnwindFilter(EXCEPTION_POINTERS *eptrs)
+{
+    if (eptrs && eptrs->ExceptionRecord)
+    {
+        DWORD code = eptrs->ExceptionRecord->ExceptionCode;
+        if (code == CXX_EXCEPTION || code == 0xe0000001)
+        {
+            thread_data_t *data = msvcrt_get_thread_data();
+            if (data->processing_throw > 0)
+                data->processing_throw--;
+            terminate();
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/*********************************************************************
+ *		__GetPlatformExceptionInfo (UCRTBASE.@)
+ */
+void * CDECL __GetPlatformExceptionInfo(int *is_std_exception)
+{
+    if (is_std_exception)
+        *is_std_exception = 0;
+    return NULL;
+}
+
+/*********************************************************************
+ *		_is_exception_typeof (UCRTBASE.@)
+ */
+int CDECL _is_exception_typeof(const type_info *ti, EXCEPTION_POINTERS *eptrs)
+{
+    EXCEPTION_RECORD *rec;
+    cxx_exception_type *exc_type;
+    uintptr_t base = 0;
+
+    if (!ti || !eptrs || !eptrs->ExceptionRecord)
+        return 0;
+
+    rec = eptrs->ExceptionRecord;
+    if (!is_cxx_exception(rec))
+        return 0;
+
+    exc_type = (cxx_exception_type *)rec->ExceptionInformation[2];
+    if (!exc_type)
+        return 0;
+#ifdef CXX_USE_RVA
+    if (rec->NumberParameters >= 4)
+        base = rec->ExceptionInformation[3];
+#endif
+    return find_caught_type(exc_type, base, ti, 0) != NULL;
+}
+
+/*********************************************************************
+ *		__TypeMatch (UCRTBASE.@)
+ */
+int CDECL __TypeMatch(const catchblock_info *catchblock, const cxx_type_info *type,
+                      const cxx_exception_type *exc_type)
+{
+    const type_info *catch_ti;
+    const type_info *throw_ti;
+    uintptr_t image_base = 0;
+    uintptr_t throw_base = 0;
+
+    if (!catchblock || !type || !exc_type)
+        return 0;
+
+#ifdef CXX_USE_RVA
+    image_base = msvcrt_get_thread_data()->image_base;
+    throw_base = msvcrt_get_thread_data()->throw_image_base;
+#endif
+    catch_ti = catchblock->type_info ? cxx_rva(catchblock->type_info, image_base) : NULL;
+    if (!catch_ti || !catch_ti->mangled[0])
+        return 1;
+
+    throw_ti = type->type_info ? cxx_rva(type->type_info, throw_base) : NULL;
+    if (!throw_ti)
+        return 0;
+
+    if (catch_ti != throw_ti && strcmp(catch_ti->mangled, throw_ti->mangled))
+        return 0;
+    if ((exc_type->flags & TYPE_FLAG_CONST) && !(catchblock->flags & TYPE_FLAG_CONST))
+        return 0;
+    if ((exc_type->flags & TYPE_FLAG_VOLATILE) && !(catchblock->flags & TYPE_FLAG_VOLATILE))
+        return 0;
+    return 1;
+}
+
+/*********************************************************************
+ *		__BuildCatchObjectHelper (UCRTBASE.@)
+ */
+int CDECL __BuildCatchObjectHelper(EXCEPTION_RECORD *rec, void *frame,
+                                   const catchblock_info *catchblock, const cxx_type_info *type)
+{
+    const type_info *catch_ti;
+    void *object;
+    void **dest;
+    uintptr_t image_base = 0;
+    uintptr_t throw_base = 0;
+
+    if (!rec || !frame || !catchblock || !type)
+        return 0;
+
+#ifdef CXX_USE_RVA
+    image_base = msvcrt_get_thread_data()->image_base;
+    throw_base = rec->NumberParameters >= 4 ? rec->ExceptionInformation[3] : msvcrt_get_thread_data()->throw_image_base;
+#endif
+    catch_ti = catchblock->type_info ? cxx_rva(catchblock->type_info, image_base) : NULL;
+    if (!catch_ti || !catch_ti->mangled[0] || !catchblock->offset)
+        return 0;
+
+    object = (void *)rec->ExceptionInformation[1];
+    dest = (void **)((char *)frame + catchblock->offset);
+    copy_exception(object, dest, catchblock->flags, type, throw_base);
+    return (catchblock->flags & TYPE_FLAG_REFERENCE) ? 0 : 1;
+}
+
+/*********************************************************************
+ *		__BuildCatchObject (UCRTBASE.@)
+ */
+void CDECL __BuildCatchObject(EXCEPTION_RECORD *rec, void *frame,
+                              const catchblock_info *catchblock, const cxx_type_info *type)
+{
+    __BuildCatchObjectHelper(rec, frame, catchblock, type);
+}
+
+/*********************************************************************
+ *		__report_gsfailure (UCRTBASE.@)
+ */
+void CDECL __report_gsfailure(uintptr_t stack_cookie)
+{
+    ERR("stack buffer overrun detected (cookie %Ix)\n", stack_cookie);
+    RaiseException(STATUS_STACK_BUFFER_OVERRUN, EXCEPTION_NONCONTINUABLE, 0, NULL);
+    TerminateProcess(GetCurrentProcess(), STATUS_STACK_BUFFER_OVERRUN);
+}

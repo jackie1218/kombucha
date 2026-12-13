@@ -1595,7 +1595,7 @@ size_t CDECL wcsftime( wchar_t *str, size_t max,
     return wcsftime_helper(str, max, format, mstm, NULL, NULL);
 }
 
-#if _MSVCR_VER >= 110
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 110
 /*********************************************************************
  *		_Wcsftime (MSVCR110.@)
  */
@@ -1921,3 +1921,51 @@ int CDECL _timespec32_get(struct _timespec32 *ts, int base)
     return base;
 }
 #endif /* _MSVCR_VER >= 140 */
+
+/*********************************************************************
+ *		_getsystime (MSVCRT.@)
+ */
+unsigned int CDECL _getsystime(struct tm *ptm)
+{
+    SYSTEMTIME st;
+
+    if (!MSVCRT_CHECK_PMT(ptm != NULL)) return 0;
+
+    GetLocalTime(&st);
+    ptm->tm_sec = st.wSecond;
+    ptm->tm_min = st.wMinute;
+    ptm->tm_hour = st.wHour;
+    ptm->tm_mday = st.wDay;
+    ptm->tm_mon = st.wMonth - 1;
+    ptm->tm_year = st.wYear - 1900;
+    ptm->tm_wday = st.wDayOfWeek;
+    ptm->tm_isdst = -1;
+    _mktime64(ptm);
+    return st.wMilliseconds;
+}
+
+/*********************************************************************
+ *		_setsystime (MSVCRT.@)
+ */
+unsigned int CDECL _setsystime(struct tm *ptm, unsigned int ms)
+{
+    SYSTEMTIME st;
+
+    if (!MSVCRT_CHECK_PMT(ptm != NULL)) return ERROR_INVALID_PARAMETER;
+
+    ptm->tm_isdst = -1;
+    _mktime64(ptm);
+
+    st.wYear = (WORD)(ptm->tm_year + 1900);
+    st.wMonth = (WORD)(ptm->tm_mon + 1);
+    st.wDayOfWeek = (WORD)ptm->tm_wday;
+    st.wDay = (WORD)ptm->tm_mday;
+    st.wHour = (WORD)ptm->tm_hour;
+    st.wMinute = (WORD)ptm->tm_min;
+    st.wSecond = (WORD)ptm->tm_sec;
+    st.wMilliseconds = (WORD)ms;
+
+    if (!SetLocalTime(&st))
+        return GetLastError();
+    return 0;
+}

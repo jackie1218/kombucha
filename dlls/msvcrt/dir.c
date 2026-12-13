@@ -41,6 +41,8 @@ WINE_DEFAULT_DEBUG_CHANNEL(msvcrt);
 #undef _wfindnexti64
 #undef _wfindfirst32
 #undef _wfindnext32
+#undef _wfindfirst32i64
+#undef _wfindnext32i64
 #undef _wfindfirst64i32
 #undef _wfindfirst64
 #undef _wfindnext64i32
@@ -52,6 +54,8 @@ WINE_DEFAULT_DEBUG_CHANNEL(msvcrt);
 #undef _findnexti64
 #undef _findfirst32
 #undef _findnext32
+#undef _findfirst32i64
+#undef _findnext32i64
 #undef _findfirst64i32
 #undef _findfirst64
 #undef _findnext64i32
@@ -195,6 +199,21 @@ static void msvcrt_wfttofd64i32( const WIN32_FIND_DATAW *fd, struct _wfinddata64
   ft->time_write = dw;
   ft->size = fd->nFileSizeLow;
   wcscpy(ft->name, fd->cFileName);
+}
+
+static void msvcrt_wfttofd32i64( const WIN32_FIND_DATAW *fd, struct _wfinddata32i64_t *ft )
+{
+    DWORD dw;
+
+    ft->attrib = fd->dwFileAttributes == FILE_ATTRIBUTE_NORMAL ? 0 : fd->dwFileAttributes;
+    RtlTimeToSecondsSince1970( (const LARGE_INTEGER *)&fd->ftCreationTime, &dw );
+    ft->time_create = dw;
+    RtlTimeToSecondsSince1970( (const LARGE_INTEGER *)&fd->ftLastAccessTime, &dw );
+    ft->time_access = dw;
+    RtlTimeToSecondsSince1970( (const LARGE_INTEGER *)&fd->ftLastWriteTime, &dw );
+    ft->time_write = dw;
+    ft->size = ((__int64)fd->nFileSizeHigh << 32) | fd->nFileSizeLow;
+    wcscpy( ft->name, fd->cFileName );
 }
 
 /*********************************************************************
@@ -604,6 +623,75 @@ int CDECL _findnext32(intptr_t hand, struct _finddata32_t *ft)
 
     ret = _wfindnext32(hand, &wft);
     if (!ret && !finddata32_wtoa(&wft, ft)) ret = -1;
+    return ret;
+}
+
+static int finddata32i64_wtoa(const struct _wfinddata32i64_t *wfd, struct _finddata32i64_t *fd)
+{
+    fd->attrib = wfd->attrib;
+    fd->time_create = wfd->time_create;
+    fd->time_access = wfd->time_access;
+    fd->time_write = wfd->time_write;
+    fd->size = wfd->size;
+    return convert_wcs_to_acp_utf8(wfd->name, fd->name, ARRAY_SIZE(fd->name));
+}
+
+intptr_t CDECL _wfindfirst32i64(const wchar_t *fspec, struct _wfinddata32i64_t *ft)
+{
+    WIN32_FIND_DATAW find_data;
+    HANDLE hfind;
+
+    if (!MSVCRT_CHECK_PMT(fspec && ft)) return -1;
+    hfind = FindFirstFileW(fspec, &find_data);
+    if (hfind == INVALID_HANDLE_VALUE)
+    {
+        msvcrt_set_errno(GetLastError());
+        return -1;
+    }
+    msvcrt_wfttofd32i64(&find_data, ft);
+    return (intptr_t)hfind;
+}
+
+intptr_t CDECL _findfirst32i64(const char *fspec, struct _finddata32i64_t *ft)
+{
+    struct _wfinddata32i64_t wft;
+    wchar_t *fspecW = NULL;
+    intptr_t ret;
+
+    if (!MSVCRT_CHECK_PMT(fspec && ft)) return -1;
+    if (!(fspecW = wstrdupa_utf8(fspec))) return -1;
+    ret = _wfindfirst32i64(fspecW, &wft);
+    free(fspecW);
+    if (ret != -1 && !finddata32i64_wtoa(&wft, ft))
+    {
+        _findclose(ret);
+        return -1;
+    }
+    return ret;
+}
+
+int CDECL _wfindnext32i64(intptr_t hand, struct _wfinddata32i64_t *ft)
+{
+    WIN32_FIND_DATAW find_data;
+
+    if (!MSVCRT_CHECK_PMT(ft != NULL)) return -1;
+    if (!FindNextFileW((HANDLE)hand, &find_data))
+    {
+        *_errno() = ENOENT;
+        return -1;
+    }
+    msvcrt_wfttofd32i64(&find_data, ft);
+    return 0;
+}
+
+int CDECL _findnext32i64(intptr_t hand, struct _finddata32i64_t *ft)
+{
+    struct _wfinddata32i64_t wft;
+    int ret;
+
+    if (!MSVCRT_CHECK_PMT(ft != NULL)) return -1;
+    ret = _wfindnext32i64(hand, &wft);
+    if (!ret && !finddata32i64_wtoa(&wft, ft)) ret = -1;
     return ret;
 }
 

@@ -54,3 +54,18 @@ int __cdecl __uncaught_exceptions(void)
 {
     return *__processing_throw();
 }
+
+DWORD CDECL __vcrt_GetModuleFileNameW(HMODULE hmod, LPWSTR buf, DWORD size)
+{
+    return GetModuleFileNameW(hmod, buf, size);
+}
+
+HMODULE CDECL __vcrt_GetModuleHandleW(LPCWSTR name)
+{
+    return GetModuleHandleW(name);
+}
+
+HMODULE CDECL __vcrt_LoadLibraryExW(LPCWSTR name, HANDLE file, DWORD flags)
+{
+    return LoadLibraryExW(name, file, flags);
+}
