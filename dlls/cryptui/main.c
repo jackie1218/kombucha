@@ -33,6 +33,7 @@
 #include "commctrl.h"
 #include "cryptuiapi.h"
 #include "cryptuires.h"
+#include "cryptui_private.h"
 #include "urlmon.h"
 #include "hlink.h"
 #include "winreg.h"
@@ -40,6 +41,7 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(cryptui);
 
+HINSTANCE cryptui_hinstance;
 static HINSTANCE hInstance;
 
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
@@ -50,18 +52,24 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
     {
         case DLL_PROCESS_ATTACH:
             hInstance = hinstDLL;
+            cryptui_hinstance = hinstDLL;
             DisableThreadLibraryCalls(hinstDLL);
             break;
     }
     return TRUE;
 }
 
-static WCHAR *strdupAtoW( const char *str )
+WCHAR *cryptui_strdupAtoW( const char *str )
 {
     DWORD len = MultiByteToWideChar( CP_ACP, 0, str, -1, NULL, 0 );
     WCHAR *ret = malloc( len * sizeof(WCHAR) );
     if (ret) MultiByteToWideChar( CP_ACP, 0, str, -1, ret, len );
     return ret;
+}
+
+static WCHAR *strdupAtoW( const char *str )
+{
+    return cryptui_strdupAtoW( str );
 }
 
 #define MAX_STRING_LEN 512
@@ -3706,6 +3714,57 @@ static void show_edit_cert_properties_dialog(HWND parent,
     PropertySheetW(&hdr);
 }
 
+struct standalone_cert_props_data
+{
+    struct detail_data detail;
+    CRYPTUI_VIEWCERTIFICATE_STRUCTW view_info;
+};
+
+static UINT CALLBACK standalone_cert_properties_callback(HWND hwnd, UINT msg,
+ PROPSHEETPAGEW *page)
+{
+    UINT ret = cert_properties_general_callback(hwnd, msg, page);
+
+    if (msg == PSPCB_RELEASE && page && page->lParam)
+    {
+        struct standalone_cert_props_data *s = (struct standalone_cert_props_data *)page->lParam;
+
+        if (s->view_info.pCertContext)
+            CertFreeCertificateContext(s->view_info.pCertContext);
+        LocalFree(s);
+        page->lParam = 0;
+    }
+    return ret;
+}
+
+BOOL cryptui_init_cert_properties_page(PROPSHEETPAGEW *page, PCCERT_CONTEXT cert,
+ BOOL *pfPropertiesChanged)
+{
+    struct standalone_cert_props_data *s;
+
+    s = LocalAlloc(LPTR, sizeof(*s));
+    if (!s)
+    {
+        SetLastError(ERROR_OUTOFMEMORY);
+        return FALSE;
+    }
+
+    s->view_info.dwSize = sizeof(s->view_info);
+    s->view_info.pCertContext = CertDuplicateCertificateContext(cert);
+    s->detail.pCertViewInfo = &s->view_info;
+    s->detail.pfPropertiesChanged = pfPropertiesChanged;
+
+    memset(page, 0, sizeof(*page));
+    page->dwSize = sizeof(*page);
+    page->dwFlags = PSP_USECALLBACK;
+    page->pfnCallback = standalone_cert_properties_callback;
+    page->hInstance = hInstance;
+    page->pszTemplate = MAKEINTRESOURCEW(IDD_CERT_PROPERTIES_GENERAL);
+    page->pfnDlgProc = cert_properties_general_dlg_proc;
+    page->lParam = (LPARAM)s;
+    return TRUE;
+}
+
 static void free_detail_fields(struct detail_data *data)
 {
     int i;
@@ -4434,6 +4493,30 @@ BOOL WINAPI CryptUIDlgViewContext(DWORD dwContextType, LPVOID pvContext,
         viewInfo.szTitle = pwszTitle;
         viewInfo.pCertContext = pvContext;
         ret = CryptUIDlgViewCertificateW(&viewInfo, NULL);
+        break;
+    }
+    case CERT_STORE_CRL_CONTEXT:
+    {
+        CRYPTUI_VIEWCRL_STRUCTW viewInfo;
+
+        memset(&viewInfo, 0, sizeof(viewInfo));
+        viewInfo.dwSize = sizeof(viewInfo);
+        viewInfo.hwndParent = hwnd;
+        viewInfo.szTitle = pwszTitle;
+        viewInfo.pCRLContext = pvContext;
+        ret = CryptUIDlgViewCRLW(&viewInfo);
+        break;
+    }
+    case CERT_STORE_CTL_CONTEXT:
+    {
+        CRYPTUI_VIEWCTL_STRUCTW viewInfo;
+
+        memset(&viewInfo, 0, sizeof(viewInfo));
+        viewInfo.dwSize = sizeof(viewInfo);
+        viewInfo.hwndParent = hwnd;
+        viewInfo.szTitle = pwszTitle;
+        viewInfo.pCTLContext = pvContext;
+        ret = CryptUIDlgViewCTLW(&viewInfo);
         break;
     }
     default:
@@ -6896,8 +6979,44 @@ BOOL WINAPI CryptUIWizExport(DWORD dwFlags, HWND hwndParent,
 
 BOOL WINAPI CryptUIDlgViewSignerInfoA(CRYPTUI_VIEWSIGNERINFO_STRUCTA *pcvsi)
 {
-    FIXME("%p: stub\n", pcvsi);
-    return FALSE;
+    CRYPTUI_VIEWSIGNERINFO_STRUCTW infoW;
+    WCHAR *title = NULL;
+    PROPSHEETPAGEW *pages = NULL;
+    BOOL ret = FALSE;
+
+    TRACE("(%p)\n", pcvsi);
+
+    if (!pcvsi || pcvsi->dwSize != sizeof(*pcvsi))
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    memcpy(&infoW, pcvsi, sizeof(infoW));
+    if (pcvsi->szTitle)
+    {
+        title = cryptui_strdupAtoW(pcvsi->szTitle);
+        if (!title)
+            return FALSE;
+        infoW.szTitle = title;
+    }
+    if (pcvsi->cPropSheetPages && pcvsi->rgPropSheetPages)
+    {
+        pages = cryptui_prop_sheet_pages_AtoW(pcvsi->rgPropSheetPages, pcvsi->cPropSheetPages);
+        if (!pages)
+        {
+            free(title);
+            return FALSE;
+        }
+        infoW.rgPropSheetPages = pages;
+    }
+
+    ret = CryptUIDlgViewSignerInfoW(&infoW);
+
+    free(title);
+    if (pages)
+        cryptui_free_prop_sheet_pages(pages, pcvsi->cPropSheetPages);
+    return ret;
 }
 
 static void init_columns(HWND lv, DWORD flags)
@@ -7326,7 +7445,7 @@ PCCERT_CONTEXT WINAPI CryptUIDlgSelectCertificateW(PCCRYPTUI_SELECTCERTIFICATE_S
     return param.cert;
 }
 
-static void free_prop_sheet_pages(PROPSHEETPAGEW *pages, DWORD num)
+void cryptui_free_prop_sheet_pages(PROPSHEETPAGEW *pages, DWORD num)
 {
     DWORD i;
 
@@ -7347,7 +7466,12 @@ static void free_prop_sheet_pages(PROPSHEETPAGEW *pages, DWORD num)
     free(pages);
 }
 
-static PROPSHEETPAGEW *prop_sheet_pages_AtoW(LPCPROPSHEETPAGEA pages, DWORD num)
+static void free_prop_sheet_pages(PROPSHEETPAGEW *pages, DWORD num)
+{
+    cryptui_free_prop_sheet_pages(pages, num);
+}
+
+PROPSHEETPAGEW *cryptui_prop_sheet_pages_AtoW(LPCPROPSHEETPAGEA pages, DWORD num)
 {
     PROPSHEETPAGEW *psp;
     DWORD i, size = sizeof(*psp) * num;
@@ -7432,7 +7556,7 @@ PCCERT_CONTEXT WINAPI CryptUIDlgSelectCertificateA(PCCRYPTUI_SELECTCERTIFICATE_S
     }
     if (pcsc->cPropSheetPages)
     {
-        pages = prop_sheet_pages_AtoW(pcsc->rgPropSheetPages, pcsc->cPropSheetPages);
+        pages = cryptui_prop_sheet_pages_AtoW(pcsc->rgPropSheetPages, pcsc->cPropSheetPages);
         if (!pages)
             goto error;
         selCertInfo.rgPropSheetPages = pages;

@@ -1,39 +1,39 @@
-1 stub ACUIProviderInvokeUI
+1 stdcall ACUIProviderInvokeUI(ptr)
 2 stdcall CryptUIDlgCertMgr(ptr)
-3 stub CryptUIDlgFreeCAContext
-4 stub CryptUIDlgSelectCA
+3 stdcall CryptUIDlgFreeCAContext(ptr)
+4 stdcall CryptUIDlgSelectCA(ptr)
 5 stdcall CryptUIDlgSelectCertificateA(ptr)
 6 stdcall CryptUIDlgSelectCertificateFromStore(ptr ptr wstr wstr long long ptr)
 7 stdcall CryptUIDlgSelectCertificateW(ptr)
 8 stdcall CryptUIDlgSelectStoreA(ptr)
 9 stdcall CryptUIDlgSelectStoreW(ptr)
-10 stub CryptUIDlgViewCRLA
-11 stub CryptUIDlgViewCRLW
-12 stub CryptUIDlgViewCTLA
-13 stub CryptUIDlgViewCTLW
+10 stdcall CryptUIDlgViewCRLA(ptr)
+11 stdcall CryptUIDlgViewCRLW(ptr)
+12 stdcall CryptUIDlgViewCTLA(ptr)
+13 stdcall CryptUIDlgViewCTLW(ptr)
 14 stdcall CryptUIDlgViewCertificateA(ptr ptr)
-15 stub CryptUIDlgViewCertificatePropertiesA
-16 stub CryptUIDlgViewCertificatePropertiesW
+15 stdcall CryptUIDlgViewCertificatePropertiesA(ptr ptr)
+16 stdcall CryptUIDlgViewCertificatePropertiesW(ptr ptr)
 17 stdcall CryptUIDlgViewCertificateW(ptr ptr)
 18 stdcall CryptUIDlgViewContext(long ptr ptr wstr long ptr)
 19 stdcall CryptUIDlgViewSignerInfoA(ptr)
-20 stub CryptUIDlgViewSignerInfoW
-21 stub CryptUIFreeCertificatePropertiesPagesA
-22 stub CryptUIFreeCertificatePropertiesPagesW
-23 stub CryptUIFreeViewSignaturesPagesA
-24 stub CryptUIFreeViewSignaturesPagesW
-25 stub CryptUIGetCertificatePropertiesPagesA
-26 stub CryptUIGetCertificatePropertiesPagesW
-27 stub CryptUIGetViewSignaturesPagesA
-28 stub CryptUIGetViewSignaturesPagesW
-29 stub CryptUIStartCertMgr
-30 stub CryptUIWizBuildCTL
+20 stdcall CryptUIDlgViewSignerInfoW(ptr)
+21 stdcall CryptUIFreeCertificatePropertiesPagesA(ptr long)
+22 stdcall CryptUIFreeCertificatePropertiesPagesW(ptr long)
+23 stdcall CryptUIFreeViewSignaturesPagesA(ptr long)
+24 stdcall CryptUIFreeViewSignaturesPagesW(ptr long)
+25 stdcall CryptUIGetCertificatePropertiesPagesA(ptr ptr ptr ptr)
+26 stdcall CryptUIGetCertificatePropertiesPagesW(ptr ptr ptr ptr)
+27 stdcall CryptUIGetViewSignaturesPagesA(ptr ptr ptr)
+28 stdcall CryptUIGetViewSignaturesPagesW(ptr ptr ptr)
+29 stdcall CryptUIStartCertMgr(ptr ptr str long)
+30 stdcall CryptUIWizBuildCTL(long ptr wstr ptr ptr ptr)
 31 stub CryptUIWizCertRequest
 32 stub CryptUIWizCreateCertRequestNoDS
 33 stdcall CryptUIWizDigitalSign(long long wstr ptr ptr)
 34 stdcall CryptUIWizExport(long ptr wstr ptr ptr)
 35 stub CryptUIWizFreeCertRequestNoDS
-36 stub CryptUIWizFreeDigitalSignContext
+36 stdcall CryptUIWizFreeDigitalSignContext(ptr)
 37 stdcall CryptUIWizImport(long ptr wstr ptr ptr)
 38 stub CryptUIWizQueryCertRequestNoDS
 39 stub CryptUIWizSubmitCertRequestNoDS
@@ -46,3 +46,24 @@
 46 stub LocalEnrollNoDS
 47 stub RetrievePKCS7FromCA
 48 stub WizardFree
+@ stdcall AddChainToStore(ptr ptr long ptr long ptr)
+@ stdcall CertDllLogMismatchPinRules(wstr wstr ptr long long ptr ptr)
+@ stdcall CertDllProtectedRootMessageBox(ptr ptr long long)
+@ stdcall CertSelectionGetSerializedBlob(ptr ptr ptr)
+@ stdcall CommonInit()
+@ stdcall CompareCertificate(ptr ptr ptr)
+@ stdcall CryptDllProtectPrompt(ptr long long ptr)
+@ stdcall CryptUIDlgAddPolicyServer(ptr long long ptr wstr long ptr ptr ptr ptr ptr)
+@ stdcall CryptUIDlgAddPolicyServerWithPriority(ptr long long ptr wstr long ptr ptr ptr ptr ptr ptr)
+@ stdcall CryptUIDlgFreePolicyServerContext(ptr)
+@ stdcall CryptUIDlgPropertyPolicy(ptr long long wstr ptr long ptr long ptr ptr ptr)
+@ stdcall CryptUIDlgSelectPolicyServer(ptr)
+@ stdcall CryptUIDlgViewSignerInfoExW(ptr)
+@ stdcall CryptUIViewExpiringCerts(ptr ptr ptr ptr ptr long)
+@ stdcall CryptUIWizImportInternal(long ptr wstr ptr ptr)
+@ stdcall DisplayHtmlHelp(ptr wstr)
+@ stdcall FormatDateStringAutoLayout(ptr int64 long)
+@ stdcall GetUnknownErrorString(ptr long)
+@ stdcall InvokeHelpLink(ptr)
+@ stdcall IsWizardExtensionAvailable()
+@ stdcall MyFormatEnhancedKeyUsageString(ptr ptr long long)
