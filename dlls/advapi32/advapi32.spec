@@ -165,7 +165,7 @@
 # @ stub CredIsProtectedW
 @ stdcall CredMarshalCredentialA(long ptr ptr)
 @ stdcall CredMarshalCredentialW(long ptr ptr)
-@ stub CredProfileLoaded
+@ stdcall CredProfileLoaded() sechost.CredProfileLoaded
 # @ stub CredProfileLoadedEx
 # @ stub CredProfileUnloaded
 # @ stub CredProtectA
@@ -247,8 +247,8 @@
 # @ stub ElfClearEventLogFileA
 # @ stub ElfClearEventLogFileW
 # @ stub ElfCloseEventLog
-@ stub ElfDeregisterEventSource
-@ stub ElfDeregisterEventSourceW
+@ stdcall ElfDeregisterEventSource(ptr)
+@ stdcall ElfDeregisterEventSourceW(ptr)
 # @ stub ElfFlushEventLog
 # @ stub ElfNumberOfRecords
 # @ stub ElfOldestRecord
@@ -259,10 +259,10 @@
 # @ stub ElfReadEventLogA
 # @ stub ElfReadEventLogW
 # @ stub ElfRegisterEventSourceA
-@ stub ElfRegisterEventSourceW
+@ stdcall ElfRegisterEventSourceW(ptr ptr ptr)
 # @ stub ElfReportEventA
 # @ stub ElfReportEventAndSourceW
-@ stub ElfReportEventW
+@ stdcall ElfReportEventW(ptr long long long ptr long long ptr ptr long ptr ptr)
 @ stdcall EnableTrace(long long long ptr int64)
 @ stdcall EnableTraceEx(ptr ptr int64 long long int64 int64 long ptr)
 @ stdcall -import EnableTraceEx2(int64 ptr long long int64 int64 long ptr)
@@ -273,8 +273,8 @@
 @ stdcall EnumDependentServicesA(long long ptr long ptr ptr)
 @ stdcall -import EnumDependentServicesW(long long ptr long ptr ptr)
 @ stdcall -import EnumDynamicTimeZoneInformation(long ptr)
-@ stub EnumServiceGroupA
-@ stub EnumServiceGroupW
+@ stdcall EnumServiceGroupA(long long long ptr long ptr ptr ptr str)
+@ stdcall EnumServiceGroupW(long long long ptr long ptr ptr ptr wstr)
 @ stdcall EnumServicesStatusA (long long long ptr long ptr ptr ptr)
 @ stdcall EnumServicesStatusExA(long long long long ptr long ptr ptr ptr str)
 @ stdcall -import EnumServicesStatusExW(long long long long ptr long ptr ptr ptr wstr)
@@ -337,7 +337,7 @@
 # @ stub GetLocalManagedApplications
 # @ stub GetManagedApplicationCategories
 # @ stub GetManagedApplications
-@ stub GetMangledSiteSid
+@ stdcall GetMangledSiteSid(ptr long ptr)
 # @ stub GetMultipleTrusteeA
 # @ stub GetMultipleTrusteeOperationA
 # @ stub GetMultipleTrusteeOperationW
@@ -368,7 +368,7 @@
 @ stdcall -import GetSidLengthRequired(long)
 @ stdcall -import GetSidSubAuthority(ptr long)
 @ stdcall -import GetSidSubAuthorityCount(ptr)
-@ stub GetSiteSidFromToken
+@ stdcall GetSiteSidFromToken(ptr ptr)
 # @ stub GetStringConditionFromBinary
 @ stdcall GetThreadWaitChain(ptr ptr long long ptr ptr ptr)
 @ stdcall -import GetTokenInformation(long long ptr long ptr)
@@ -393,8 +393,8 @@
 # @ stub I_ScReparseServiceDatabase
 # @ stub I_ScSendPnPMessage
 # @ stub I_ScSendTSMessage
-@ stub I_ScSetServiceBit
-@ stub I_ScSetServiceBitsA
+@ stdcall I_ScSetServiceBit(ptr long long long wstr)
+@ stdcall I_ScSetServiceBitsA(ptr long long long str) sechost.I_ScSetServiceBitsA
 # @ stub I_ScSetServiceBitsW
 # @ stub I_ScValidatePnPService
 # @ stub IdentifyCodeAuthzLevelW
@@ -411,8 +411,8 @@
 @ stdcall InitiateSystemShutdownExA(str str long long long long)
 @ stdcall InitiateSystemShutdownExW(wstr wstr long long long long)
 @ stdcall InitiateSystemShutdownW(wstr wstr long long long)
-@ stub InstallApplication
-@ stub IsProcessRestricted
+@ stdcall InstallApplication(ptr)
+@ stdcall IsProcessRestricted()
 @ stdcall IsTextUnicode(ptr long ptr)
 @ stdcall -import IsTokenRestricted(long)
 # @ stub IsTokenUntrusted
@@ -442,31 +442,31 @@
 @ stdcall LookupSecurityDescriptorPartsA(ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall LookupSecurityDescriptorPartsW(ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall LsaAddAccountRights(ptr ptr ptr long)
-@ stub LsaAddPrivilegesToAccount
+@ stdcall LsaAddPrivilegesToAccount(ptr ptr)
 # @ stub LsaClearAuditLog
 @ stdcall LsaClose(ptr)
-@ stub LsaCreateAccount
-@ stub LsaCreateSecret
-@ stub LsaCreateTrustedDomain
+@ stdcall LsaCreateAccount(ptr ptr long ptr)
+@ stdcall LsaCreateSecret(ptr ptr long ptr) sechost.LsaCreateSecret
+@ stdcall LsaCreateTrustedDomain(ptr ptr long ptr)
 @ stdcall LsaCreateTrustedDomainEx(ptr ptr ptr long ptr)
-@ stub LsaDelete
+@ stdcall LsaDelete(ptr) sechost.LsaDelete
 @ stdcall LsaDeleteTrustedDomain(ptr ptr)
 @ stdcall LsaEnumerateAccountRights(ptr ptr ptr ptr)
 @ stdcall LsaEnumerateAccounts(ptr ptr ptr long ptr)
 @ stdcall LsaEnumerateAccountsWithUserRight(ptr ptr ptr ptr)
-@ stub LsaEnumeratePrivileges
-@ stub LsaEnumeratePrivilegesOfAccount
+@ stdcall LsaEnumeratePrivileges(ptr ptr ptr long ptr)
+@ stdcall LsaEnumeratePrivilegesOfAccount(ptr ptr)
 @ stdcall LsaEnumerateTrustedDomains(ptr ptr ptr long ptr)
 @ stdcall LsaEnumerateTrustedDomainsEx(ptr ptr ptr long ptr)
 @ stdcall LsaFreeMemory(ptr)
 # @ stub LsaGetAppliedCAPIDs
 # @ stub LsaGetQuotasForAccount
 # @ stub LsaGetRemoteUserName
-@ stub LsaGetSystemAccessAccount
+@ stdcall LsaGetSystemAccessAccount(ptr ptr)
 @ stdcall LsaGetUserName(ptr ptr)
-@ stub LsaICLookupNames
+@ stdcall LsaICLookupNames(ptr long long ptr ptr ptr long ptr long long) sechost.LsaICLookupNames
 # @ stub LsaICLookupNamesWithCreds
-@ stub LsaICLookupSids
+@ stdcall LsaICLookupSids(ptr long ptr ptr ptr long ptr long long) sechost.LsaICLookupSids
 # @ stub LsaICLookupSidsWithCreds
 @ stdcall LsaLookupNames(long long ptr ptr ptr)
 @ stdcall LsaLookupNames2(ptr long long ptr ptr ptr)
@@ -477,34 +477,34 @@
 # @ stub LsaLookupSids2
 # @ stub LsaManageSidNameMapping
 @ stdcall LsaNtStatusToWinError(long)
-@ stub LsaOpenAccount
+@ stdcall LsaOpenAccount(ptr ptr long ptr)
 @ stdcall LsaOpenPolicy(long ptr long long)
 # @ stub LsaOpenPolicySce
-@ stub LsaOpenSecret
-@ stub LsaOpenTrustedDomain
+@ stdcall LsaOpenSecret(ptr ptr long ptr) sechost.LsaOpenSecret
+@ stdcall LsaOpenTrustedDomain(ptr ptr long ptr)
 @ stdcall LsaOpenTrustedDomainByName(ptr ptr long ptr)
 # @ stub LsaQueryCAPs
 # @ stub LsaQueryDomainInformationPolicy
 # @ stub LsaQueryForestTrustInformation
-@ stub LsaQueryInfoTrustedDomain
+@ stdcall LsaQueryInfoTrustedDomain(ptr long ptr)
 @ stdcall LsaQueryInformationPolicy(ptr long ptr)
-@ stub LsaQuerySecret
+@ stdcall LsaQuerySecret(ptr ptr ptr ptr ptr) sechost.LsaQuerySecret
 # @ stub LsaQuerySecurityObject
 @ stdcall LsaQueryTrustedDomainInfo(ptr ptr long ptr)
 @ stdcall LsaQueryTrustedDomainInfoByName(ptr ptr long ptr)
 @ stdcall LsaRegisterPolicyChangeNotification(long long)
 @ stdcall LsaRemoveAccountRights(ptr ptr long ptr long)
-@ stub LsaRemovePrivilegesFromAccount
+@ stdcall LsaRemovePrivilegesFromAccount(ptr long ptr)
 @ stdcall LsaRetrievePrivateData(ptr ptr ptr)
 # @ stub LsaSetCAPs
 # @ stub LsaSetDomainInformationPolicy
 # @ stub LsaSetForestTrustInformation
 @ stdcall LsaSetInformationPolicy(long long ptr)
-@ stub LsaSetInformationTrustedDomain
+@ stdcall LsaSetInformationTrustedDomain(ptr long ptr)
 # @ stub LsaSetQuotasForAccount
 @ stdcall LsaSetSecret(ptr ptr ptr)
 # @ stub LsaSetSecurityObject
-@ stub LsaSetSystemAccessAccount
+@ stdcall LsaSetSystemAccessAccount(ptr long)
 @ stdcall LsaSetTrustedDomainInfoByName(ptr ptr long ptr)
 @ stdcall LsaSetTrustedDomainInformation(ptr ptr long ptr)
 @ stdcall LsaStorePrivateData(ptr ptr ptr)
@@ -675,7 +675,7 @@
 @ stdcall -import RegQueryValueExA(long str ptr ptr ptr ptr)
 @ stdcall -import RegQueryValueExW(long wstr ptr ptr ptr ptr)
 @ stdcall RegQueryValueW(long wstr ptr ptr)
-@ stub RegRemapPreDefKey
+@ stdcall RegRemapPreDefKey(long long)
 @ stdcall RegRenameKey(long wstr wstr)
 @ stdcall RegReplaceKeyA(long str str str)
 @ stdcall RegReplaceKeyW(long wstr wstr wstr)
@@ -804,19 +804,19 @@
 @ stdcall SystemFunction025(ptr ptr ptr) cryptsp.SystemFunction025
 @ stdcall SystemFunction026(ptr ptr ptr) cryptsp.SystemFunction026
 @ stdcall SystemFunction027(ptr ptr ptr) cryptsp.SystemFunction027
-@ stub SystemFunction028
-@ stub SystemFunction029
+@ stdcall SystemFunction028(ptr ptr)
+@ stdcall SystemFunction029(ptr ptr)
 @ stdcall SystemFunction030(ptr ptr) cryptsp.SystemFunction030
 @ stdcall SystemFunction031(ptr ptr) cryptsp.SystemFunction031
 @ stdcall SystemFunction032(ptr ptr) cryptsp.SystemFunction032
-@ stub SystemFunction033
-@ stub SystemFunction034
+@ stdcall SystemFunction033(ptr ptr)
+@ stdcall SystemFunction034(ptr ptr)
 @ stdcall SystemFunction035(str) cryptsp.SystemFunction035
 @ stdcall SystemFunction036(ptr long) cryptbase.SystemFunction036
 @ stdcall SystemFunction040(ptr long long) cryptbase.SystemFunction040
 @ stdcall SystemFunction041(ptr long long) cryptbase.SystemFunction041
 @ stdcall TraceEvent(int64 ptr) ntdll.EtwLogTraceEvent
-@ stub TraceEventInstance
+@ stdcall TraceEventInstance(int64 ptr ptr ptr)
 @ varargs TraceMessage(int64 long ptr long) ntdll.EtwTraceMessage
 @ stdcall TraceMessageVa(int64 long ptr long ptr) ntdll.EtwTraceMessageVa
 # @ stub TraceQueryInformation
@@ -831,12 +831,12 @@
 @ stdcall UnlockServiceDatabase (ptr)
 # @ stub UnregisterIdleTask
 @ stdcall UnregisterTraceGuids(int64) ntdll.EtwUnregisterTraceGuids
-@ stub UpdateTraceA
-@ stub UpdateTraceW
+@ stdcall UpdateTraceA(int64 str ptr)
+@ stdcall UpdateTraceW(int64 wstr ptr)
 # @ stub UsePinForEncryptedFilesA
 # @ stub UsePinForEncryptedFilesW
 # @ stub WaitServiceState
-@ stub WdmWmiServiceMain
+@ stdcall WdmWmiServiceMain(long ptr)
 @ stdcall WmiCloseBlock(long)
 # @ stub WmiCloseTraceWithCursor
 # @ stub WmiConvertTimestamp
@@ -866,7 +866,7 @@
 # @ stub WmiQuerySingleInstanceA
 # @ stub WmiQuerySingleInstanceMultipleA
 # @ stub WmiQuerySingleInstanceMultipleW
-@ stub WmiQuerySingleInstanceW
+@ stdcall WmiQuerySingleInstanceW(ptr wstr ptr ptr)
 # @ stub WmiReceiveNotificationsA
 # @ stub WmiReceiveNotificationsW
 @ stdcall WmiSetSingleInstanceA(long str long long ptr)
@@ -875,3 +875,284 @@
 @ stdcall WmiSetSingleItemW(long wstr long long long ptr)
 # @ stub Wow64Win32ApiEntry
 @ stdcall WriteEncryptedFileRaw(ptr ptr ptr)
+@ stdcall AuditComputeEffectivePolicyBySid(ptr ptr long ptr) sechost.AuditComputeEffectivePolicyBySid
+@ stdcall AuditEnumerateCategories(ptr ptr) sechost.AuditEnumerateCategories
+@ stdcall AuditEnumeratePerUserPolicy(ptr) sechost.AuditEnumeratePerUserPolicy
+@ stdcall AuditEnumerateSubCategories(ptr long ptr ptr) sechost.AuditEnumerateSubCategories
+@ stdcall AuditFree(ptr) sechost.AuditFree
+@ stdcall AuditLookupCategoryNameW(ptr ptr) sechost.AuditLookupCategoryNameW
+@ stdcall AuditLookupSubCategoryNameW(ptr ptr) sechost.AuditLookupSubCategoryNameW
+@ stdcall AuditQueryGlobalSaclW(wstr ptr) sechost.AuditQueryGlobalSaclW
+@ stdcall AuditQueryPerUserPolicy(ptr ptr long ptr) sechost.AuditQueryPerUserPolicy
+@ stdcall AuditQuerySecurity(long ptr) sechost.AuditQuerySecurity
+@ stdcall AuditSetGlobalSaclW(wstr ptr) sechost.AuditSetGlobalSaclW
+@ stdcall AuditSetPerUserPolicy(ptr ptr long) sechost.AuditSetPerUserPolicy
+@ stdcall AuditSetSecurity(long ptr) sechost.AuditSetSecurity
+@ stdcall AuditSetSystemPolicy(ptr long) sechost.AuditSetSystemPolicy
+@ stdcall ControlServiceExA(long long long ptr) sechost.ControlServiceExA
+@ stdcall ControlServiceExW(long long long ptr) sechost.ControlServiceExW
+@ stdcall ConvertSDToStringSDRootDomainW(ptr ptr long long ptr ptr) sechost.ConvertSDToStringSDRootDomainW
+@ stdcall ConvertStringSDToSDDomainA(ptr ptr str long ptr ptr) sechost.ConvertStringSDToSDDomainA
+@ stdcall ConvertStringSDToSDDomainW(ptr ptr wstr long ptr ptr) sechost.ConvertStringSDToSDDomainW
+@ stdcall ConvertStringSDToSDRootDomainW(ptr wstr long ptr ptr) sechost.ConvertStringSDToSDRootDomainW
+@ stdcall CreateServiceEx(long wstr wstr long long long long wstr wstr ptr wstr wstr wstr ptr) sechost.CreateServiceEx
+@ stdcall CredBackupCredentials(ptr wstr ptr long long) sechost.CredBackupCredentials
+@ stdcall CredEncryptAndMarshalBinaryBlob(ptr ptr ptr) sechost.CredEncryptAndMarshalBinaryBlob
+@ stdcall CredFindBestCredentialA(str long long ptr) sechost.CredFindBestCredentialA
+@ stdcall CredFindBestCredentialW(wstr long long ptr) sechost.CredFindBestCredentialW
+@ stdcall CredGetTargetInfoA(str long ptr) sechost.CredGetTargetInfoA
+@ stdcall CredGetTargetInfoW(wstr long ptr) sechost.CredGetTargetInfoW
+@ stdcall CredIsProtectedA(str ptr) sechost.CredIsProtectedA
+@ stdcall CredIsProtectedW(wstr ptr) sechost.CredIsProtectedW
+@ stdcall CredProfileLoadedEx(long) sechost.CredProfileLoadedEx
+@ stdcall CredProfileUnloaded() sechost.CredProfileUnloaded
+@ stdcall CredProtectA(long str long str ptr ptr) sechost.CredProtectA
+@ stdcall CredProtectW(long wstr long wstr ptr ptr) sechost.CredProtectW
+@ stdcall CredReadByTokenHandle(ptr wstr long long ptr) sechost.CredReadByTokenHandle
+@ stdcall CredRestoreCredentials(wstr ptr long long) sechost.CredRestoreCredentials
+@ stdcall CredUnprotectA(long str long str ptr) sechost.CredUnprotectA
+@ stdcall CredUnprotectW(long wstr long wstr ptr) sechost.CredUnprotectW
+@ stdcall CredWriteDomainCredentialsA(ptr ptr long) sechost.CredWriteDomainCredentialsA
+@ stdcall CredWriteDomainCredentialsW(ptr ptr long) sechost.CredWriteDomainCredentialsW
+@ stdcall CredpConvertCredential(long long ptr ptr) sechost.CredpConvertCredential
+@ stdcall CredpConvertOneCredentialSize(ptr long) sechost.CredpConvertOneCredentialSize
+@ stdcall CredpConvertTargetInfo(long ptr ptr ptr) sechost.CredpConvertTargetInfo
+@ stdcall CredpDecodeCredential(ptr) sechost.CredpDecodeCredential
+@ stdcall CredpEncodeCredential(ptr) sechost.CredpEncodeCredential
+@ stdcall CredpEncodeSecret(ptr ptr long ptr ptr) sechost.CredpEncodeSecret
+@ stdcall EventAccessControl(ptr long ptr long long) sechost.EventAccessControl
+@ stdcall EventAccessQuery(ptr ptr ptr) sechost.EventAccessQuery
+@ stdcall EventAccessRemove(ptr) sechost.EventAccessRemove
+@ stdcall I_QueryTagInformation(wstr long ptr) sechost.I_QueryTagInformation
+@ stdcall I_ScIsSecurityProcess() sechost.I_ScIsSecurityProcess
+@ stdcall I_ScPnPGetServiceName(ptr ptr long) sechost.I_ScPnPGetServiceName
+@ stdcall I_ScQueryServiceConfig(wstr long ptr) sechost.I_ScQueryServiceConfig
+@ stdcall I_ScRegisterPreshutdownRestart(ptr long) sechost.I_ScRegisterPreshutdownRestart
+@ stdcall I_ScReparseServiceDatabase(ptr) sechost.I_ScReparseServiceDatabase
+@ stdcall I_ScSendPnPMessage(ptr long long ptr long ptr ptr) sechost.I_ScSendPnPMessage
+@ stdcall I_ScSendTSMessage(long long long ptr) sechost.I_ScSendTSMessage
+@ stdcall I_ScSetServiceBitsW(ptr long long long wstr) sechost.I_ScSetServiceBitsW
+@ stdcall I_ScValidatePnPService(wstr wstr long ptr) sechost.I_ScValidatePnPService
+@ stdcall LogonUserExExW(wstr wstr wstr long long ptr ptr ptr ptr ptr ptr) sspicli.LogonUserExExW
+@ stdcall LsaICLookupNamesWithCreds(wstr wstr long ptr long long ptr ptr ptr long ptr long) sechost.LsaICLookupNamesWithCreds
+@ stdcall LsaICLookupSidsWithCreds(wstr wstr long ptr long ptr ptr ptr long ptr long long) sechost.LsaICLookupSidsWithCreds
+@ stdcall LsaLookupSids2(ptr long long ptr ptr ptr) sechost.LsaLookupSids2
+@ stdcall NotifyServiceStatusChange(ptr long ptr) sechost.NotifyServiceStatusChange
+@ stdcall NotifyServiceStatusChangeA(ptr long ptr) sechost.NotifyServiceStatusChangeA
+@ stdcall QueryLocalUserServiceName(wstr ptr ptr) sechost.QueryLocalUserServiceName
+@ stdcall QueryServiceDynamicInformation(ptr long ptr) sechost.QueryServiceDynamicInformation
+@ stdcall QueryTraceProcessingHandle(int64 long ptr long ptr long ptr) sechost.QueryTraceProcessingHandle
+@ stdcall QueryUserServiceName(wstr ptr ptr ptr long) sechost.QueryUserServiceName
+@ stdcall QueryUserServiceNameForContext(wstr ptr ptr ptr long) sechost.QueryUserServiceNameForContext
+@ stdcall RemoveTraceCallback(ptr) sechost.RemoveTraceCallback
+@ stdcall SetTraceCallback(ptr ptr) sechost.SetTraceCallback
+@ stdcall TraceQueryInformation(int64 long ptr long ptr) sechost.TraceQueryInformation
+@ stdcall WaitServiceState(ptr long long ptr) sechost.WaitServiceState
+@ stdcall AccessCheckByTypeAndAuditAlarmA(str ptr str str ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeAndAuditAlarmW(wstr ptr wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultList(ptr ptr ptr long ptr long ptr ptr ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultListAndAuditAlarmA(str ptr str str ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultListAndAuditAlarmByHandleA(str ptr ptr str str ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultListAndAuditAlarmByHandleW(wstr ptr ptr wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AccessCheckByTypeResultListAndAuditAlarmW(wstr ptr wstr wstr ptr ptr long long long ptr long ptr long ptr ptr ptr)
+@ stdcall AddUsersToEncryptedFile(wstr ptr)
+@ stdcall AddUsersToEncryptedFileEx(wstr ptr long ptr)
+@ stdcall AuditComputeEffectivePolicyByToken(ptr ptr long ptr)
+@ stdcall AuditLookupCategoryGuidFromCategoryId(long ptr)
+@ stdcall AuditLookupCategoryIdFromCategoryGuid(ptr ptr)
+@ stdcall AuditLookupCategoryNameA(ptr ptr)
+@ stdcall AuditLookupSubCategoryNameA(ptr ptr)
+@ stdcall AuditQueryGlobalSaclA(str ptr)
+@ stdcall AuditSetGlobalSaclA(str ptr)
+@ stdcall BuildImpersonateExplicitAccessWithNameA(ptr str ptr long long long)
+@ stdcall BuildImpersonateExplicitAccessWithNameW(ptr wstr ptr long long long)
+@ stdcall BuildImpersonateTrusteeA(ptr ptr)
+@ stdcall BuildImpersonateTrusteeW(ptr ptr)
+@ stdcall CancelOverlappedAccess(ptr)
+@ stdcall CheckForHiberboot(ptr long)
+@ stdcall CloseCodeAuthzLevel(ptr) SaferCloseLevel
+@ stdcall CloseThreadWaitChainSession(ptr)
+@ stdcall ComputeAccessTokenFromCodeAuthzLevel(ptr ptr ptr long ptr) SaferComputeTokenFromLevel
+@ stdcall ConvertAccessToSecurityDescriptorA(ptr ptr str str ptr)
+@ stdcall ConvertAccessToSecurityDescriptorW(ptr ptr wstr wstr ptr)
+@ stdcall ConvertSDToStringSDDomainW(ptr ptr ptr long long ptr ptr)
+@ stdcall ConvertSDToStringSDRootDomainA(ptr ptr long long ptr ptr)
+@ stdcall ConvertSecurityDescriptorToAccessA(ptr long ptr ptr ptr ptr ptr)
+@ stdcall ConvertSecurityDescriptorToAccessNamedA(str long ptr ptr ptr ptr ptr)
+@ stdcall ConvertSecurityDescriptorToAccessNamedW(wstr long ptr ptr ptr ptr ptr)
+@ stdcall ConvertSecurityDescriptorToAccessW(ptr long ptr ptr ptr ptr ptr)
+@ stdcall ConvertStringSDToSDRootDomainA(ptr str long ptr ptr)
+@ stdcall CreateCodeAuthzLevel(long long long ptr ptr) SaferCreateLevel
+@ stdcall CreateTraceInstanceId(ptr ptr)
+@ stdcall CredRenameA(str str long long)
+@ stdcall CredRenameW(wstr wstr long long)
+@ stdcall CveEventWrite(wstr wstr)
+@ stdcall DuplicateEncryptionInfoFile(wstr wstr long long ptr)
+@ stdcall EncryptedFileKeyInfo(wstr long ptr)
+@ stdcall EncryptionDisable(wstr long)
+@ stdcall EventWriteEndScenario(int64 ptr long ptr)
+@ stdcall EventWriteStartScenario(int64 ptr long ptr)
+@ stdcall FlushEfsCache(wstr)
+@ stdcall FreeEncryptedFileKeyInfo(ptr)
+@ stdcall FreeEncryptedFileMetadata(ptr)
+@ stdcall FreeEncryptionCertificateHashList(ptr)
+@ stdcall FreeInheritedFromArray(ptr long ptr)
+@ stdcall GetAccessPermissionsForObjectA(str long str str ptr ptr ptr ptr ptr)
+@ stdcall GetAccessPermissionsForObjectW(wstr long wstr wstr ptr ptr ptr ptr ptr)
+@ stdcall GetEncryptedFileMetadata(wstr ptr ptr)
+@ stdcall GetInformationCodeAuthzLevelW(ptr long ptr long ptr) SaferGetLevelInformation
+@ stdcall GetInformationCodeAuthzPolicyW(long long long ptr ptr ptr) SaferGetPolicyInformation
+@ stdcall GetInheritanceSourceA(str long long long ptr long ptr ptr ptr ptr)
+@ stdcall GetInheritanceSourceW(wstr long long long ptr long ptr ptr ptr ptr)
+@ stdcall GetLocalManagedApplicationData(wstr ptr ptr)
+@ stdcall GetLocalManagedApplications(long ptr ptr)
+@ stdcall GetManagedApplicationCategories(long ptr)
+@ stdcall GetManagedApplications(ptr long long ptr ptr)
+@ stdcall GetMultipleTrusteeA(ptr)
+@ stdcall GetMultipleTrusteeOperationA(ptr)
+@ stdcall GetMultipleTrusteeOperationW(ptr)
+@ stdcall GetMultipleTrusteeW(ptr)
+@ stdcall GetOverlappedAccessResults(ptr long ptr ptr)
+@ stdcall GetSecurityDescriptorRMControl(ptr ptr)
+@ stdcall GetStringConditionFromBinary(ptr long long ptr)
+@ stdcall I_ScGetCurrentGroupStateW(ptr wstr ptr)
+@ stdcall IdentifyCodeAuthzLevelW(long ptr ptr ptr ptr) SaferIdentifyLevel
+@ stdcall IsTokenUntrusted(ptr)
+@ stdcall IsValidRelativeSecurityDescriptor(ptr long long)
+@ stdcall LogoffSecondaryUserFromSessionW(ptr)
+@ stdcall LogonSecondaryUserIntoSessionW(wstr wstr wstr long ptr)
+@ stdcall LogonUserExA(str str str long long ptr ptr ptr ptr ptr)
+@ stdcall LogonUserExW(wstr wstr wstr long long ptr ptr ptr ptr ptr)
+@ stdcall LsaClearAuditLog(ptr)
+@ stdcall LsaConfigureAutoLogonCredentials()
+@ stdcall LsaDisableUserArso(ptr)
+@ stdcall LsaEnableUserArso(ptr)
+@ stdcall LsaGetAppliedCAPIDs(ptr ptr ptr)
+@ stdcall LsaGetDeviceRegistrationInfo(ptr)
+@ stdcall LsaGetQuotasForAccount(ptr ptr)
+@ stdcall LsaGetRemoteUserName(ptr ptr ptr)
+@ stdcall LsaInvokeTrustScanner(ptr ptr ptr ptr)
+@ stdcall LsaIsUserArsoAllowed(ptr)
+@ stdcall LsaIsUserArsoEnabled(ptr ptr)
+@ stdcall LsaLookupPrivilegeValue(ptr ptr ptr)
+@ stdcall LsaManageSidNameMapping(long ptr ptr)
+@ stdcall LsaOpenPolicySce(ptr ptr long ptr)
+@ stdcall LsaProfileDeleted(ptr)
+@ stdcall LsaPurgeLocalSystemAccessTable()
+@ stdcall LsaQueryCAPs(ptr long ptr ptr)
+@ stdcall LsaQueryDomainInformationPolicy(ptr long ptr)
+@ stdcall LsaQueryForestTrustInformation(ptr ptr ptr)
+@ stdcall LsaQueryForestTrustInformation2(ptr ptr long ptr)
+@ stdcall LsaQueryLocalSystemAccess(ptr ptr)
+@ stdcall LsaQueryLocalSystemAccessAll(ptr)
+@ stdcall LsaQuerySecurityObject(ptr long ptr)
+@ stdcall LsaSetCAPs(ptr long long)
+@ stdcall LsaSetDomainInformationPolicy(ptr long ptr)
+@ stdcall LsaSetForestTrustInformation(ptr ptr ptr long ptr)
+@ stdcall LsaSetForestTrustInformation2(ptr ptr long ptr long ptr)
+@ stdcall LsaSetLocalSystemAccess(ptr)
+@ stdcall LsaSetQuotasForAccount(ptr ptr)
+@ stdcall LsaSetSecurityObject(ptr long ptr)
+@ stdcall LsaValidateProcUniqueLuid(ptr)
+@ stdcall MIDL_user_free_Ext(ptr)
+@ stdcall MSChapSrvChangePassword(wstr wstr long ptr ptr ptr ptr)
+@ stdcall MSChapSrvChangePassword2(wstr wstr ptr ptr long ptr ptr)
+@ stdcall MakeAbsoluteSD2(ptr ptr)
+@ stdcall NpGetUserName(ptr wstr long)
+@ stdcall ObjectDeleteAuditAlarmA(str ptr long)
+@ stdcall OperationEnd(ptr)
+@ stdcall OperationStart(ptr)
+@ stdcall PerfDecrementULongCounterValue(ptr ptr long long)
+@ stdcall PerfDecrementULongLongCounterValue(ptr ptr long int64)
+@ stdcall PerfDeleteCounters(ptr ptr long)
+@ stdcall PerfEnumerateCounterSet(wstr ptr long ptr)
+@ stdcall PerfEnumerateCounterSetInstances(wstr ptr ptr long ptr)
+@ stdcall PerfIncrementULongCounterValue(ptr ptr long long)
+@ stdcall PerfIncrementULongLongCounterValue(ptr ptr long int64)
+@ stdcall PerfQueryCounterInfo(ptr ptr long ptr)
+@ stdcall PerfQueryCounterSetRegistrationInfo(wstr ptr long long ptr long ptr)
+@ stdcall PerfQueryInstance(ptr ptr wstr long)
+@ stdcall ProcessIdleTasks()
+@ stdcall ProcessIdleTasksW(ptr ptr wstr long)
+@ stdcall QueryRecoveryAgentsOnEncryptedFile(wstr ptr)
+@ stdcall QuerySecurityAccessMask(long ptr)
+@ stdcall QueryUsersOnEncryptedFile(wstr ptr)
+@ stdcall RegConnectRegistryExA(str long long ptr)
+@ stdcall RegConnectRegistryExW(wstr long long ptr)
+@ stdcall RegDeleteKeyTransactedA(long str long long ptr ptr)
+@ stdcall RegDeleteKeyTransactedW(long wstr long long ptr ptr)
+@ stdcall RegDisablePredefinedCacheEx()
+@ stdcall RegOpenKeyTransactedA(long str long long ptr ptr ptr)
+@ stdcall RegOpenKeyTransactedW(long wstr long long ptr ptr ptr)
+@ stdcall RegisterIdleTask(long ptr ptr ptr)
+@ stdcall RemoveUsersFromEncryptedFile(wstr ptr)
+@ stdcall SaferGetLevelInformation(ptr long ptr long ptr)
+@ stdcall SaferRecordEventLogEntry(ptr wstr ptr)
+@ stdcall SaferSetPolicyInformation(long long long ptr ptr)
+@ stdcall SaferiChangeRegistryScope(ptr long)
+@ stdcall SaferiCompareTokenLevels(ptr ptr ptr)
+@ stdcall SaferiIsDllAllowed(ptr ptr)
+@ stdcall SaferiPopulateDefaultsInRegistry(ptr long)
+@ stdcall SaferiRecordEventLogEntry(ptr wstr ptr) SaferRecordEventLogEntry
+@ stdcall SaferiSearchMatchingHashRules(long ptr long long ptr ptr)
+@ stdcall SetEncryptedFileMetadata(wstr ptr ptr ptr long ptr)
+@ stdcall SetEntriesInAccessListA(long ptr long str ptr ptr)
+@ stdcall SetEntriesInAccessListW(long ptr long wstr ptr ptr)
+@ stdcall SetEntriesInAuditListA(long ptr long str ptr ptr)
+@ stdcall SetEntriesInAuditListW(long ptr long wstr ptr ptr)
+@ stdcall SetInformationCodeAuthzLevelW(ptr long ptr long) SaferSetLevelInformation
+@ stdcall SetInformationCodeAuthzPolicyW(long long long ptr ptr) SaferSetPolicyInformation
+@ stdcall SetNamedSecurityInfoExA(str long long str ptr ptr str str ptr)
+@ stdcall SetNamedSecurityInfoExW(wstr long long wstr ptr ptr wstr wstr ptr)
+@ stdcall SetSecurityAccessMask(long ptr)
+@ stdcall SetSecurityDescriptorRMControl(ptr ptr)
+@ stdcall SetSecurityInfoExA(ptr long long str ptr ptr str str ptr)
+@ stdcall SetSecurityInfoExW(ptr long long wstr ptr ptr wstr wstr ptr)
+@ stdcall SetUserFileEncryptionKey(ptr)
+@ stdcall SetUserFileEncryptionKeyEx(ptr long long ptr)
+@ stdcall TreeResetNamedSecurityInfoA(str long long ptr ptr ptr ptr long ptr long ptr)
+@ stdcall TreeSetNamedSecurityInfoA(str long long ptr ptr ptr ptr long ptr long ptr)
+@ stdcall TrusteeAccessToObjectA(str long str long ptr ptr)
+@ stdcall TrusteeAccessToObjectW(wstr long wstr long ptr ptr)
+@ stdcall UninstallApplication(wstr long)
+@ stdcall UnregisterIdleTask(ptr ptr ptr)
+@ stdcall UsePinForEncryptedFilesA(ptr long ptr)
+@ stdcall UsePinForEncryptedFilesW(ptr long ptr)
+@ stdcall WmiDevInstToInstanceNameA(str long str long)
+@ stdcall WmiDevInstToInstanceNameW(wstr long wstr long)
+@ stdcall WmiEnumerateGuids(ptr ptr)
+@ stdcall WmiFileHandleToInstanceNameA(ptr ptr ptr str)
+@ stdcall WmiFileHandleToInstanceNameW(ptr ptr ptr wstr)
+@ stdcall WmiQueryAllDataMultipleA(ptr long ptr ptr)
+@ stdcall WmiQueryAllDataMultipleW(ptr long ptr ptr)
+@ stdcall WmiQuerySingleInstanceA(ptr str ptr ptr)
+@ stdcall WmiQuerySingleInstanceMultipleA(ptr ptr long ptr ptr)
+@ stdcall WmiQuerySingleInstanceMultipleW(ptr ptr long ptr ptr)
+@ stdcall WmiReceiveNotificationsA(long ptr ptr ptr)
+@ stdcall WmiReceiveNotificationsW(long ptr ptr ptr)
+@ stdcall BaseRegCloseKey(ptr)
+@ stdcall BaseRegCreateKey(ptr ptr ptr long long ptr ptr ptr)
+@ stdcall BaseRegDeleteKeyEx(ptr ptr long long)
+@ stdcall BaseRegDeleteValue(ptr ptr)
+@ stdcall BaseRegFlushKey(ptr)
+@ stdcall BaseRegGetVersion(ptr ptr)
+@ stdcall BaseRegLoadKey(ptr ptr ptr)
+@ stdcall BaseRegOpenKey(ptr ptr long long ptr)
+@ stdcall BaseRegRestoreKey(ptr ptr long)
+@ stdcall BaseRegSaveKeyEx(ptr ptr ptr long)
+@ stdcall BaseRegSetKeySecurity(ptr long ptr)
+@ stdcall BaseRegSetValue(ptr ptr long ptr long)
+@ stdcall BaseRegUnLoadKey(ptr ptr)
+@ stdcall PerfRegCloseKey(ptr)
+@ stdcall PerfRegEnumKey(ptr long ptr ptr ptr ptr)
+@ stdcall PerfRegEnumValue(ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall PerfRegQueryInfoKey(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PerfRegQueryValue(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall PerfRegSetValue(ptr wstr long long ptr long)
+@ stdcall RemoteRegEnumKeyWrapper(ptr long ptr ptr ptr)
+@ stdcall RemoteRegEnumValueWrapper(ptr long ptr ptr ptr ptr ptr)
+@ stdcall RemoteRegQueryInfoKeyWrapper(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall RemoteRegQueryMultipleValues2Wrapper(ptr ptr long ptr ptr ptr)
+@ stdcall RemoteRegQueryMultipleValuesWrapper(ptr ptr long ptr ptr)
+@ stdcall RemoteRegQueryValueWrapper(ptr ptr ptr ptr ptr ptr)
+@ stdcall SafeBaseRegGetKeySecurity(ptr long ptr ptr)

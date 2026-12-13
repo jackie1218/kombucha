@@ -1981,3 +1981,52 @@ BOOL WINAPI CredIsMarshaledCredentialA(LPCSTR name)
     free(nameW);
     return res;
 }
+
+BOOL WINAPI CredRenameW(LPCWSTR old_target, LPCWSTR new_target, DWORD type, DWORD flags)
+{
+    CREDENTIALW *cred = NULL;
+    BOOL ret;
+
+    TRACE("%s, %s, %lu, %#lx\n", debugstr_w(old_target), debugstr_w(new_target), type, flags);
+
+    if (!old_target || !new_target || flags)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    if (!CredReadW(old_target, type, 0, &cred)) return FALSE;
+    cred->TargetName = (LPWSTR)new_target;
+    ret = CredWriteW(cred, 0);
+    if (ret) CredDeleteW(old_target, type, 0);
+    CredFree(cred);
+    return ret;
+}
+
+BOOL WINAPI CredRenameA(LPCSTR old_target, LPCSTR new_target, DWORD type, DWORD flags)
+{
+    WCHAR *oldW = NULL, *newW = NULL;
+    DWORD len;
+    BOOL ret = FALSE;
+
+    TRACE("%s, %s, %lu, %#lx\n", debugstr_a(old_target), debugstr_a(new_target), type, flags);
+
+    if (!old_target || !new_target)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+
+    len = MultiByteToWideChar(CP_ACP, 0, old_target, -1, NULL, 0);
+    if (!(oldW = malloc(len * sizeof(WCHAR)))) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return FALSE; }
+    MultiByteToWideChar(CP_ACP, 0, old_target, -1, oldW, len);
+
+    len = MultiByteToWideChar(CP_ACP, 0, new_target, -1, NULL, 0);
+    if (!(newW = malloc(len * sizeof(WCHAR)))) { free(oldW); SetLastError(ERROR_NOT_ENOUGH_MEMORY); return FALSE; }
+    MultiByteToWideChar(CP_ACP, 0, new_target, -1, newW, len);
+
+    ret = CredRenameW(oldW, newW, type, flags);
+    free(oldW);
+    free(newW);
+    return ret;
+}

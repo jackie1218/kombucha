@@ -68,6 +68,42 @@ IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetIcmpStatistics(PMIB_ICMP pStats);
 IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetIcmpStatisticsEx(PMIB_ICMP_EX pStats, DWORD dwFamily);
 IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromTcp6Entry(PMIB_TCP6ROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS infoclass, void *info, DWORD *size);
 IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromTcpEntry(PMIB_TCPROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS infoclass, void *info, DWORD *size);
+IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromUdp6Entry(PMIB_UDP6ROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS infoclass, void *info, DWORD *size);
+IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromUdpEntry(PMIB_UDPROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS infoclass, void *info, DWORD *size);
+IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetOwnerModuleFromPidAndInfo(ULONG pid, ULONGLONG *info, TCPIP_OWNER_MODULE_INFO_CLASS infoclass, void *buffer, DWORD *size);
+IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetIpErrorString(IP_STATUS error_code, PWSTR buffer, PDWORD size);
+IPHLPAPI_DLL_LINKAGE DWORD WINAPI SetIpStatisticsEx(PMIB_IPSTATS stats, ULONG family);
+
+typedef struct _MIB_TCPSTATS2
+{
+    DWORD   dwRtoAlgorithm;
+    DWORD   dwRtoMin;
+    DWORD   dwRtoMax;
+    DWORD   dwMaxConn;
+    DWORD   dwActiveOpens;
+    DWORD   dwPassiveOpens;
+    DWORD   dwAttemptFails;
+    DWORD   dwEstabResets;
+    DWORD   dwCurrEstab;
+    DWORD64 dw64InSegs;
+    DWORD64 dw64OutSegs;
+    DWORD   dwRetransSegs;
+    DWORD   dwInErrs;
+    DWORD   dwOutRsts;
+    DWORD   dwNumConns;
+} MIB_TCPSTATS2, *PMIB_TCPSTATS2;
+
+typedef struct _MIB_UDPSTATS2
+{
+    DWORD64 dw64InDatagrams;
+    DWORD   dwNoPorts;
+    DWORD   dwInErrors;
+    DWORD64 dw64OutDatagrams;
+    DWORD   dwNumAddrs;
+} MIB_UDPSTATS2, *PMIB_UDPSTATS2;
+
+IPHLPAPI_DLL_LINKAGE ULONG WINAPI GetTcpStatisticsEx2(PMIB_TCPSTATS2 stats, ULONG family);
+IPHLPAPI_DLL_LINKAGE ULONG WINAPI GetUdpStatisticsEx2(PMIB_UDPSTATS2 stats, ULONG family);
 IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetTcpStatistics(PMIB_TCPSTATS pStats);
 IPHLPAPI_DLL_LINKAGE DWORD WINAPI GetTcpStatisticsEx(PMIB_TCPSTATS pStats, DWORD dwFamily);
 IPHLPAPI_DLL_LINKAGE ULONG WINAPI GetPerTcpConnectionEStats(MIB_TCPROW *row, TCP_ESTATS_TYPE stats, UCHAR *rw, ULONG rw_version,

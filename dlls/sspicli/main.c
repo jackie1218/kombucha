@@ -19,11 +19,15 @@
 #include <stdarg.h>
 #include <stdlib.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
+#define _ADVAPI32_
 #include "windef.h"
 #include "winbase.h"
 #include "rpc.h"
 #include "sspi.h"
 #include "wincred.h"
+#include "ntsecapi.h"
 
 #include "wine/debug.h"
 
@@ -493,4 +497,608 @@ SECURITY_STATUS SEC_ENTRY SspiUnmarshalAuthIdentity(
     }
 
     return SEC_E_INVALID_TOKEN;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiUnmarshalAuthIdentityInternal(
+    ULONG flags, ULONG len, char *byte_array, PSEC_WINNT_AUTH_IDENTITY_OPAQUE *opaque_id )
+{
+    TRACE( "%#lx, %lu, %p, %p\n", flags, len, byte_array, opaque_id );
+    return SspiUnmarshalAuthIdentity( len, byte_array, opaque_id );
+}
+
+SECURITY_STATUS SEC_ENTRY SspiValidateAuthIdentity( PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data )
+{
+    SEC_WINNT_AUTH_IDENTITY_EXW *idex = (SEC_WINNT_AUTH_IDENTITY_EXW *)auth_data;
+
+    TRACE( "%p\n", auth_data );
+
+    if (!idex) return SEC_E_INVALID_TOKEN;
+
+    if (idex->Version >= 0x10000)
+    {
+        SEC_WINNT_AUTH_IDENTITY_W *id = (SEC_WINNT_AUTH_IDENTITY_W *)auth_data;
+        if ((id->UserLength && !id->User) || (id->DomainLength && !id->Domain) ||
+            (id->PasswordLength && !id->Password))
+            return SEC_E_INVALID_TOKEN;
+        return SEC_E_OK;
+    }
+    if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION)
+    {
+        if (idex->Length < sizeof(*idex)) return SEC_E_INVALID_TOKEN;
+        if ((idex->UserLength && !idex->User) || (idex->DomainLength && !idex->Domain) ||
+            (idex->PasswordLength && !idex->Password) ||
+            (idex->PackageListLength && !idex->PackageList))
+            return SEC_E_INVALID_TOKEN;
+        return SEC_E_OK;
+    }
+    if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION_2)
+    {
+        SEC_WINNT_AUTH_IDENTITY_EX2 *id2 = (SEC_WINNT_AUTH_IDENTITY_EX2 *)auth_data;
+        if (id2->cbHeaderLength < sizeof(*id2) || id2->cbStructureLength < id2->cbHeaderLength)
+            return SEC_E_INVALID_TOKEN;
+        return SEC_E_OK;
+    }
+    return SEC_E_INVALID_TOKEN;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiCopyAuthIdentity(
+    PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data, PSEC_WINNT_AUTH_IDENTITY_OPAQUE *copy )
+{
+    SECURITY_STATUS status;
+    ULONG len = 0;
+    char *marshalled = NULL;
+
+    TRACE( "%p, %p\n", auth_data, copy );
+
+    if (!copy) return SEC_E_INVALID_PARAMETER;
+    *copy = NULL;
+    if (!auth_data) return SEC_E_INVALID_TOKEN;
+
+    status = SspiMarshalAuthIdentity( auth_data, &len, &marshalled );
+    if (status != SEC_E_OK) return status;
+
+    status = SspiUnmarshalAuthIdentity( len, marshalled, copy );
+    if (marshalled)
+    {
+        SecureZeroMemory( marshalled, len );
+        SspiLocalFree( marshalled );
+    }
+    return status;
+}
+
+static BOOL opt_wcsicmp( const WCHAR *a, const WCHAR *b )
+{
+    if (!a && !b) return TRUE;
+    if (!a || !b) return FALSE;
+    return !wcsicmp( a, b );
+}
+
+static BOOL opt_wcscmp( const WCHAR *a, const WCHAR *b )
+{
+    if (!a && !b) return TRUE;
+    if (!a || !b) return FALSE;
+    return !wcscmp( a, b );
+}
+
+SECURITY_STATUS SEC_ENTRY SspiCompareAuthIdentities(
+    PSEC_WINNT_AUTH_IDENTITY_OPAQUE id1, PSEC_WINNT_AUTH_IDENTITY_OPAQUE id2,
+    PBOOLEAN same_user, PBOOLEAN same_client )
+{
+    const WCHAR *u1 = NULL, *d1 = NULL, *p1 = NULL;
+    const WCHAR *u2 = NULL, *d2 = NULL, *p2 = NULL;
+    SECURITY_STATUS s1, s2;
+    BOOL su, sc;
+
+    TRACE( "%p, %p, %p, %p\n", id1, id2, same_user, same_client );
+
+    if (!id1 || !id2) return SEC_E_INVALID_TOKEN;
+
+    s1 = SspiEncodeAuthIdentityAsStrings( id1, &u1, &d1, &p1 );
+    if (s1 != SEC_E_OK) return s1;
+    s2 = SspiEncodeAuthIdentityAsStrings( id2, &u2, &d2, &p2 );
+    if (s2 != SEC_E_OK)
+    {
+        SspiLocalFree( (void *)u1 );
+        SspiLocalFree( (void *)d1 );
+        SspiLocalFree( (void *)p1 );
+        return s2;
+    }
+
+    su = opt_wcsicmp( u1, u2 ) && opt_wcsicmp( d1, d2 );
+    sc = su && opt_wcscmp( p1, p2 );
+    if (same_user) *same_user = su;
+    if (same_client) *same_client = sc;
+
+    SspiLocalFree( (void *)u1 );
+    SspiLocalFree( (void *)d1 );
+    SspiLocalFree( (void *)p1 );
+    SspiLocalFree( (void *)u2 );
+    SspiLocalFree( (void *)d2 );
+    SspiLocalFree( (void *)p2 );
+    return SEC_E_OK;
+}
+
+BOOLEAN SEC_ENTRY SspiIsAuthIdentityEncrypted( PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data )
+{
+    SEC_WINNT_AUTH_IDENTITY_EXW *idex = (SEC_WINNT_AUTH_IDENTITY_EXW *)auth_data;
+
+    TRACE( "%p\n", auth_data );
+
+    if (!idex) return FALSE;
+    if (idex->Version >= 0x10000)
+        return (((SEC_WINNT_AUTH_IDENTITY_W *)auth_data)->Flags & SEC_WINNT_AUTH_IDENTITY_ENCRYPTED) != 0;
+    if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION)
+        return (idex->Flags & SEC_WINNT_AUTH_IDENTITY_ENCRYPTED) != 0;
+    if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION_2)
+        return (((SEC_WINNT_AUTH_IDENTITY_EX2 *)auth_data)->Flags & SEC_WINNT_AUTH_IDENTITY_ENCRYPTED) != 0;
+    return FALSE;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiEncryptAuthIdentityEx( ULONG options, PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data )
+{
+    SEC_WINNT_AUTH_IDENTITY_EXW *idex = (SEC_WINNT_AUTH_IDENTITY_EXW *)auth_data;
+
+    TRACE( "%#lx, %p\n", options, auth_data );
+
+    if (!idex) return SEC_E_INVALID_TOKEN;
+    if (idex->Version >= 0x10000)
+        ((SEC_WINNT_AUTH_IDENTITY_W *)auth_data)->Flags |= SEC_WINNT_AUTH_IDENTITY_ENCRYPTED;
+    else if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION)
+        idex->Flags |= SEC_WINNT_AUTH_IDENTITY_ENCRYPTED;
+    else if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION_2)
+        ((SEC_WINNT_AUTH_IDENTITY_EX2 *)auth_data)->Flags |= SEC_WINNT_AUTH_IDENTITY_ENCRYPTED;
+    else
+        return SEC_E_INVALID_TOKEN;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiEncryptAuthIdentity( PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data )
+{
+    return SspiEncryptAuthIdentityEx( 0, auth_data );
+}
+
+SECURITY_STATUS SEC_ENTRY SspiDecryptAuthIdentityEx( ULONG options, PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data )
+{
+    SEC_WINNT_AUTH_IDENTITY_EXW *idex = (SEC_WINNT_AUTH_IDENTITY_EXW *)auth_data;
+
+    TRACE( "%#lx, %p\n", options, auth_data );
+
+    if (!idex) return SEC_E_INVALID_TOKEN;
+    if (idex->Version >= 0x10000)
+        ((SEC_WINNT_AUTH_IDENTITY_W *)auth_data)->Flags &= ~SEC_WINNT_AUTH_IDENTITY_ENCRYPTED;
+    else if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION)
+        idex->Flags &= ~SEC_WINNT_AUTH_IDENTITY_ENCRYPTED;
+    else if (idex->Version == SEC_WINNT_AUTH_IDENTITY_VERSION_2)
+        ((SEC_WINNT_AUTH_IDENTITY_EX2 *)auth_data)->Flags &= ~SEC_WINNT_AUTH_IDENTITY_ENCRYPTED;
+    else
+        return SEC_E_INVALID_TOKEN;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiDecryptAuthIdentity( PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data )
+{
+    return SspiDecryptAuthIdentityEx( 0, auth_data );
+}
+
+SECURITY_STATUS SEC_ENTRY SspiExcludePackage(
+    PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_data, PCWSTR package_name,
+    PSEC_WINNT_AUTH_IDENTITY_OPAQUE *new_auth_data )
+{
+    const WCHAR *user = NULL, *domain = NULL, *password = NULL;
+    SEC_WINNT_AUTH_IDENTITY_EXW *ret;
+    ULONG ulen = 0, dlen = 0, plen = 0, pkglen, size;
+    WCHAR *ptr;
+    SECURITY_STATUS status;
+
+    TRACE( "%p, %s, %p\n", auth_data, debugstr_w(package_name), new_auth_data );
+
+    if (!package_name || !new_auth_data) return SEC_E_INVALID_PARAMETER;
+    *new_auth_data = NULL;
+
+    if (auth_data)
+    {
+        status = SspiEncodeAuthIdentityAsStrings( auth_data, &user, &domain, &password );
+        if (status != SEC_E_OK) return status;
+    }
+
+    if (user) ulen = lstrlenW( user );
+    if (domain) dlen = lstrlenW( domain );
+    if (password) plen = lstrlenW( password );
+    pkglen = lstrlenW( package_name ) + 1; /* '!' + package_name */
+
+    size = sizeof(*ret) + (ulen + dlen + plen + pkglen + 1) * sizeof(WCHAR);
+    if (!(ret = LocalAlloc( LMEM_FIXED | LMEM_ZEROINIT, size )))
+    {
+        SspiLocalFree( (void *)user );
+        SspiLocalFree( (void *)domain );
+        SspiLocalFree( (void *)password );
+        return SEC_E_INSUFFICIENT_MEMORY;
+    }
+
+    ptr = (WCHAR *)(ret + 1);
+    ret->Version = SEC_WINNT_AUTH_IDENTITY_VERSION;
+    ret->Length = sizeof(*ret);
+    ret->Flags = SEC_WINNT_AUTH_IDENTITY_UNICODE | SEC_WINNT_AUTH_IDENTITY_MARSHALLED;
+
+    if (user)
+    {
+        memcpy( ptr, user, ulen * sizeof(WCHAR) );
+        ret->User = ptr;
+        ret->UserLength = ulen;
+        ptr += ulen;
+    }
+    if (domain)
+    {
+        memcpy( ptr, domain, dlen * sizeof(WCHAR) );
+        ret->Domain = ptr;
+        ret->DomainLength = dlen;
+        ptr += dlen;
+    }
+    if (password)
+    {
+        memcpy( ptr, password, plen * sizeof(WCHAR) );
+        ret->Password = ptr;
+        ret->PasswordLength = plen;
+        ptr += plen;
+    }
+
+    ret->PackageList = ptr;
+    ret->PackageListLength = pkglen;
+    *ptr++ = '!';
+    memcpy( ptr, package_name, (pkglen - 1) * sizeof(WCHAR) );
+    ptr[pkglen - 1] = 0;
+
+    SspiLocalFree( (void *)user );
+    SspiLocalFree( (void *)domain );
+    SspiLocalFree( (void *)password );
+
+    *new_auth_data = ret;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiGetTargetHostName( PCWSTR target_name, PWSTR *host_name )
+{
+    const WCHAR *start, *end;
+    SIZE_T len;
+    WCHAR *out;
+
+    TRACE( "%s, %p\n", debugstr_w(target_name), host_name );
+
+    if (!target_name || !host_name) return SEC_E_INVALID_PARAMETER;
+    *host_name = NULL;
+
+    start = wcschr( target_name, '/' );
+    if (start) start++;
+    else start = target_name;
+
+    end = start;
+    while (*end && *end != '/' && *end != ':' && *end != '@') end++;
+    len = end - start;
+    if (!len) return SEC_E_TARGET_UNKNOWN;
+
+    if (!(out = LocalAlloc( LMEM_FIXED, (len + 1) * sizeof(WCHAR) )))
+        return SEC_E_INSUFFICIENT_MEMORY;
+    memcpy( out, start, len * sizeof(WCHAR) );
+    out[len] = 0;
+    *host_name = out;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiGetComputerNameForSPN( PCWSTR spn, PWSTR *computer_name )
+{
+    TRACE( "%s, %p\n", debugstr_w(spn), computer_name );
+    return SspiGetTargetHostName( spn, computer_name );
+}
+
+SECURITY_STATUS SEC_ENTRY SspiPrepareForCredRead(
+    PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_id, PCWSTR target_name,
+    PULONG credman_type, PCWSTR *credman_target )
+{
+    SIZE_T len;
+    WCHAR *out;
+
+    TRACE( "%p, %s, %p, %p\n", auth_id, debugstr_w(target_name), credman_type, credman_target );
+
+    if (!target_name || !credman_type || !credman_target) return SEC_E_INVALID_PARAMETER;
+
+    len = (lstrlenW( target_name ) + 1) * sizeof(WCHAR);
+    if (!(out = LocalAlloc( LMEM_FIXED, len ))) return SEC_E_INSUFFICIENT_MEMORY;
+    memcpy( out, target_name, len );
+
+    *credman_type = CRED_TYPE_DOMAIN_PASSWORD;
+    *credman_target = out;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SspiSetChannelBindingFlags( PSEC_WINNT_AUTH_IDENTITY_OPAQUE auth_id, ULONG flags )
+{
+    TRACE( "%p, %#lx\n", auth_id, flags );
+    if (flags & ~1u) return STATUS_NOT_SUPPORTED;
+    if (!auth_id) return SEC_E_INVALID_TOKEN;
+    return SEC_E_OK;
+}
+
+static HMODULE get_secur32_module( void )
+{
+    static HMODULE mod;
+    if (!mod) mod = LoadLibraryW( L"secur32.dll" );
+    return mod;
+}
+
+SECURITY_STATUS SEC_ENTRY QueryContextAttributesExA( PCtxtHandle ctx, ULONG attr, void *buf, ULONG buf_len )
+{
+    typedef SECURITY_STATUS (WINAPI *fn_t)(PCtxtHandle, ULONG, void *);
+    HMODULE mod = get_secur32_module();
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "QueryContextAttributesA" ) : NULL;
+
+    TRACE( "%p, %#lx, %p, %lu\n", ctx, attr, buf, buf_len );
+    if (!buf) return SEC_E_INVALID_PARAMETER;
+    if (!fn) return SEC_E_UNSUPPORTED_FUNCTION;
+    return fn( ctx, attr, buf );
+}
+
+SECURITY_STATUS SEC_ENTRY QueryContextAttributesExW( PCtxtHandle ctx, ULONG attr, void *buf, ULONG buf_len )
+{
+    typedef SECURITY_STATUS (WINAPI *fn_t)(PCtxtHandle, ULONG, void *);
+    HMODULE mod = get_secur32_module();
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "QueryContextAttributesW" ) : NULL;
+
+    TRACE( "%p, %#lx, %p, %lu\n", ctx, attr, buf, buf_len );
+    if (!buf) return SEC_E_INVALID_PARAMETER;
+    if (!fn) return SEC_E_UNSUPPORTED_FUNCTION;
+    return fn( ctx, attr, buf );
+}
+
+SECURITY_STATUS SEC_ENTRY QueryCredentialsAttributesExA( PCredHandle cred, ULONG attr, void *buf, ULONG buf_len )
+{
+    typedef SECURITY_STATUS (WINAPI *fn_t)(PCredHandle, ULONG, void *);
+    HMODULE mod = get_secur32_module();
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "QueryCredentialsAttributesA" ) : NULL;
+
+    TRACE( "%p, %#lx, %p, %lu\n", cred, attr, buf, buf_len );
+    if (!buf) return SEC_E_INVALID_PARAMETER;
+    if (!fn) return SEC_E_UNSUPPORTED_FUNCTION;
+    return fn( cred, attr, buf );
+}
+
+SECURITY_STATUS SEC_ENTRY QueryCredentialsAttributesExW( PCredHandle cred, ULONG attr, void *buf, ULONG buf_len )
+{
+    typedef SECURITY_STATUS (WINAPI *fn_t)(PCredHandle, ULONG, void *);
+    HMODULE mod = get_secur32_module();
+    fn_t fn = mod ? (fn_t)GetProcAddress( mod, "QueryCredentialsAttributesW" ) : NULL;
+
+    TRACE( "%p, %#lx, %p, %lu\n", cred, attr, buf, buf_len );
+    if (!buf) return SEC_E_INVALID_PARAMETER;
+    if (!fn) return SEC_E_UNSUPPORTED_FUNCTION;
+    return fn( cred, attr, buf );
+}
+
+SECURITY_STATUS SEC_ENTRY SetCredentialsAttributesA( PCredHandle cred, ULONG attr, void *buf, ULONG buf_len )
+{
+    FIXME( "%p, %#lx, %p, %lu: stub\n", cred, attr, buf, buf_len );
+    if (!cred) return SEC_E_INVALID_HANDLE;
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY SetCredentialsAttributesW( PCredHandle cred, ULONG attr, void *buf, ULONG buf_len )
+{
+    FIXME( "%p, %#lx, %p, %lu: stub\n", cred, attr, buf, buf_len );
+    if (!cred) return SEC_E_INVALID_HANDLE;
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY ChangeAccountPasswordA(
+    SEC_CHAR *pkg, SEC_CHAR *domain, SEC_CHAR *account, SEC_CHAR *old_pwd,
+    SEC_CHAR *new_pwd, BOOLEAN impersonating, ULONG reserved, PSecBufferDesc output )
+{
+    FIXME( "%s, %s, %s: stub\n", debugstr_a(pkg), debugstr_a(domain), debugstr_a(account) );
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY ChangeAccountPasswordW(
+    SEC_WCHAR *pkg, SEC_WCHAR *domain, SEC_WCHAR *account, SEC_WCHAR *old_pwd,
+    SEC_WCHAR *new_pwd, BOOLEAN impersonating, ULONG reserved, PSecBufferDesc output )
+{
+    FIXME( "%s, %s, %s: stub\n", debugstr_w(pkg), debugstr_w(domain), debugstr_w(account) );
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+NTSTATUS WINAPI CredMarshalTargetInfo( void *in_target, BYTE **out_buf, ULONG *out_len )
+{
+    FIXME( "%p, %p, %p: stub\n", in_target, out_buf, out_len );
+    if (!in_target || !out_buf || !out_len) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI CredUnmarshalTargetInfo( BYTE *in_buf, ULONG in_len, void **out_target, ULONG *out_len )
+{
+    FIXME( "%p, %lu, %p, %p: stub\n", in_buf, in_len, out_target, out_len );
+    if (!in_buf || !in_len) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI GetSecurityUserInfo( PLUID logon_id, ULONG flags, void **user_info )
+{
+    FIXME( "%p, %#lx, %p: stub\n", logon_id, flags, user_info );
+    if (!user_info) return STATUS_INVALID_PARAMETER;
+    *user_info = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+BOOL WINAPI LogonUserExExW(
+    LPCWSTR user, LPCWSTR domain, LPCWSTR password, DWORD logon_type, DWORD logon_provider,
+    PTOKEN_GROUPS token_groups, HANDLE *token, PSID *logon_sid, PVOID *profile_buf,
+    LPDWORD profile_len, PQUOTA_LIMITS quota )
+{
+    FIXME( "%s, %s, %lu, %lu: stub\n", debugstr_w(user), debugstr_w(domain), logon_type, logon_provider );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return FALSE;
+}
+
+NTSTATUS WINAPI LsaRegisterPolicyChangeNotification( POLICY_NOTIFICATION_INFORMATION_CLASS cls, HANDLE ev )
+{
+    FIXME( "%u, %p: stub\n", cls, ev );
+    if (!ev) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaUnregisterPolicyChangeNotification( POLICY_NOTIFICATION_INFORMATION_CLASS cls, HANDLE ev )
+{
+    FIXME( "%u, %p: stub\n", cls, ev );
+    if (!ev) return STATUS_INVALID_PARAMETER;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaConnectLocalUser( void *a1, void *a2, void *a3, void *a4, void **a5, void **a6 )
+{
+    FIXME( "%p, %p, %p, %p, %p, %p: stub\n", a1, a2, a3, a4, a5, a6 );
+    if (a5) *a5 = NULL;
+    if (a6) *a6 = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaSetMachineCertificate( void *a1, ULONG a2, void *a3, ULONG a4 )
+{
+    TRACE( "%p, %lu, %p, %lu\n", a1, a2, a3, a4 );
+    return STATUS_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslAcceptSecurityContext(
+    PCredHandle cred, PCtxtHandle ctx, PSecBufferDesc in_buf, ULONG ctx_req, ULONG data_rep,
+    PCtxtHandle new_ctx, PSecBufferDesc out_buf, ULONG *ctx_attr, PTimeStamp expiry )
+{
+    FIXME( "%p, %p: stub\n", cred, ctx );
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslInitializeSecurityContextA(
+    PCredHandle cred, PCtxtHandle ctx, LPSTR target, ULONG ctx_req, ULONG res1, ULONG data_rep,
+    PSecBufferDesc in_buf, ULONG res2, PCtxtHandle new_ctx, PSecBufferDesc out_buf,
+    ULONG *ctx_attr, PTimeStamp expiry )
+{
+    FIXME( "%p, %p, %s: stub\n", cred, ctx, debugstr_a(target) );
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslInitializeSecurityContextW(
+    PCredHandle cred, PCtxtHandle ctx, LPWSTR target, ULONG ctx_req, ULONG res1, ULONG data_rep,
+    PSecBufferDesc in_buf, ULONG res2, PCtxtHandle new_ctx, PSecBufferDesc out_buf,
+    ULONG *ctx_attr, PTimeStamp expiry )
+{
+    FIXME( "%p, %p, %s: stub\n", cred, ctx, debugstr_w(target) );
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslEnumerateProfilesA( LPSTR *profiles, ULONG *count )
+{
+    FIXME( "%p, %p: stub\n", profiles, count );
+    if (!profiles || !count) return SEC_E_INVALID_PARAMETER;
+    *profiles = NULL;
+    *count = 0;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslEnumerateProfilesW( LPWSTR *profiles, ULONG *count )
+{
+    FIXME( "%p, %p: stub\n", profiles, count );
+    if (!profiles || !count) return SEC_E_INVALID_PARAMETER;
+    *profiles = NULL;
+    *count = 0;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslGetContextOption(
+    PCtxtHandle ctx, ULONG option, void *value, ULONG size, ULONG *needed )
+{
+    FIXME( "%p, %lu, %p, %lu, %p: stub\n", ctx, option, value, size, needed );
+    if (!ctx) return SEC_E_INVALID_HANDLE;
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslSetContextOption( PCtxtHandle ctx, ULONG option, void *value, ULONG size )
+{
+    FIXME( "%p, %lu, %p, %lu: stub\n", ctx, option, value, size );
+    if (!ctx) return SEC_E_INVALID_HANDLE;
+    return SEC_E_UNSUPPORTED_FUNCTION;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslGetProfilePackageA( LPSTR profile, PSecPkgInfoA *pkg_info )
+{
+    FIXME( "%s, %p: stub\n", debugstr_a(profile), pkg_info );
+    if (!profile || !pkg_info) return SEC_E_INVALID_PARAMETER;
+    return SEC_E_SECPKG_NOT_FOUND;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslGetProfilePackageW( LPWSTR profile, PSecPkgInfoW *pkg_info )
+{
+    FIXME( "%s, %p: stub\n", debugstr_w(profile), pkg_info );
+    if (!profile || !pkg_info) return SEC_E_INVALID_PARAMETER;
+    return SEC_E_SECPKG_NOT_FOUND;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslIdentifyPackageA( PSecBufferDesc input, PSecPkgInfoA *pkg_info )
+{
+    FIXME( "%p, %p: stub\n", input, pkg_info );
+    if (!input || !pkg_info) return SEC_E_INVALID_PARAMETER;
+    return SEC_E_SECPKG_NOT_FOUND;
+}
+
+SECURITY_STATUS SEC_ENTRY SaslIdentifyPackageW( PSecBufferDesc input, PSecPkgInfoW *pkg_info )
+{
+    FIXME( "%p, %p: stub\n", input, pkg_info );
+    if (!input || !pkg_info) return SEC_E_INVALID_PARAMETER;
+    return SEC_E_SECPKG_NOT_FOUND;
+}
+
+SECURITY_STATUS SEC_ENTRY SecCacheSspiPackages( void )
+{
+    TRACE( "()\n" );
+    return SEC_E_OK;
+}
+
+NTSTATUS WINAPI SecInitUserModeContext( void *ctx_handle, void *packed_ctx )
+{
+    FIXME( "%p, %p: stub\n", ctx_handle, packed_ctx );
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI SecDeleteUserModeContext( void *ctx_handle )
+{
+    FIXME( "%p: stub\n", ctx_handle );
+    return STATUS_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS SEC_ENTRY SeciAllocateAndSetCallFlags( ULONG flags, BOOLEAN *free_call_ctx )
+{
+    TRACE( "%#lx, %p\n", flags, free_call_ctx );
+    if (!free_call_ctx) return SEC_E_INVALID_PARAMETER;
+    *free_call_ctx = FALSE;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SeciAllocateAndSetCallTarget(
+    BYTE *ip_addr, ULONG ip_len, LPCWSTR target, BOOLEAN *free_call_ctx )
+{
+    TRACE( "%p, %lu, %s, %p\n", ip_addr, ip_len, debugstr_w(target), free_call_ctx );
+    if (!free_call_ctx) return SEC_E_INVALID_PARAMETER;
+    *free_call_ctx = FALSE;
+    return SEC_E_OK;
+}
+
+SECURITY_STATUS SEC_ENTRY SeciAllocateAndSetIPAddress( BYTE *ip_addr, ULONG ip_len, BOOLEAN *free_call_ctx )
+{
+    return SeciAllocateAndSetCallTarget( ip_addr, ip_len, NULL, free_call_ctx );
+}
+
+void SEC_ENTRY SeciFreeCallContext( void )
+{
+    TRACE( "()\n" );
+}
+
+SECURITY_STATUS SEC_ENTRY SeciIsProtectedUser( BOOLEAN *is_protected )
+{
+    TRACE( "%p\n", is_protected );
+    if (!is_protected) return SEC_E_INVALID_PARAMETER;
+    *is_protected = FALSE;
+    return SEC_E_OK;
 }

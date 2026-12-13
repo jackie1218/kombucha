@@ -2900,3 +2900,484 @@ BOOL WINAPI WinHttpTimeToSystemTime( LPCWSTR string, SYSTEMTIME *time )
     time->wMilliseconds = 0;
     return TRUE;
 }
+
+/***********************************************************************
+ *          WinHttpAddRequestHeadersEx (winhttp.@)
+ */
+DWORD WINAPI WinHttpAddRequestHeadersEx( HINTERNET hrequest, DWORD modifiers, ULONGLONG flags,
+                                         ULONGLONG extra, DWORD count, WINHTTP_EXTENDED_HEADER *headers )
+{
+    BOOL is_unicode = (flags & WINHTTP_EXTENDED_HEADER_FLAG_UNICODE) != 0;
+    DWORD i;
+
+    TRACE( "(%p, %#lx, %#I64x, %#I64x, %lu, %p)\n", hrequest, modifiers, flags, extra, count, headers );
+
+    if (!hrequest || (count && !headers))
+        return ERROR_INVALID_PARAMETER;
+
+    for (i = 0; i < count; i++)
+    {
+        WCHAR *line = NULL, *name_w = NULL, *val_w = NULL;
+        DWORD name_len, val_len, total_len;
+        BOOL ok;
+
+        if (is_unicode)
+        {
+            if (!headers[i].pwszName) return ERROR_INVALID_PARAMETER;
+            name_len = wcslen( headers[i].pwszName );
+            val_len = headers[i].pwszValue ? wcslen( headers[i].pwszValue ) : 0;
+            total_len = name_len + 2 + val_len + 2;
+            line = malloc( (total_len + 1) * sizeof(WCHAR) );
+            if (!line) return ERROR_NOT_ENOUGH_MEMORY;
+            memcpy( line, headers[i].pwszName, name_len * sizeof(WCHAR) );
+            line[name_len] = ':';
+            line[name_len + 1] = ' ';
+            if (val_len) memcpy( line + name_len + 2, headers[i].pwszValue, val_len * sizeof(WCHAR) );
+            line[name_len + 2 + val_len] = '\r';
+            line[name_len + 2 + val_len + 1] = '\n';
+            line[total_len] = 0;
+        }
+        else
+        {
+            int nlen, vlen;
+            if (!headers[i].pszName) return ERROR_INVALID_PARAMETER;
+            nlen = MultiByteToWideChar( CP_ACP, 0, headers[i].pszName, -1, NULL, 0 );
+            vlen = headers[i].pszValue ? MultiByteToWideChar( CP_ACP, 0, headers[i].pszValue, -1, NULL, 0 ) : 1;
+            if (nlen <= 0 || vlen <= 0) return ERROR_INVALID_PARAMETER;
+            name_w = malloc( nlen * sizeof(WCHAR) );
+            val_w = malloc( vlen * sizeof(WCHAR) );
+            if (!name_w || !val_w)
+            {
+                free( name_w );
+                free( val_w );
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            MultiByteToWideChar( CP_ACP, 0, headers[i].pszName, -1, name_w, nlen );
+            if (headers[i].pszValue)
+                MultiByteToWideChar( CP_ACP, 0, headers[i].pszValue, -1, val_w, vlen );
+            else
+                val_w[0] = 0;
+            name_len = nlen - 1;
+            val_len = vlen - 1;
+            total_len = name_len + 2 + val_len + 2;
+            line = malloc( (total_len + 1) * sizeof(WCHAR) );
+            if (!line)
+            {
+                free( name_w );
+                free( val_w );
+                return ERROR_NOT_ENOUGH_MEMORY;
+            }
+            memcpy( line, name_w, name_len * sizeof(WCHAR) );
+            line[name_len] = ':';
+            line[name_len + 1] = ' ';
+            if (val_len) memcpy( line + name_len + 2, val_w, val_len * sizeof(WCHAR) );
+            line[name_len + 2 + val_len] = '\r';
+            line[name_len + 2 + val_len + 1] = '\n';
+            line[total_len] = 0;
+            free( name_w );
+            free( val_w );
+        }
+
+        ok = WinHttpAddRequestHeaders( hrequest, line, total_len, modifiers );
+        free( line );
+        if (!ok) return GetLastError();
+    }
+
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpQueryHeadersEx (winhttp.@)
+ */
+DWORD WINAPI WinHttpQueryHeadersEx( HINTERNET hrequest, DWORD info_level, ULONGLONG flags,
+                                    UINT codepage, DWORD *index, WINHTTP_HEADER_NAME *header_name,
+                                    void *buffer, DWORD *buffer_len,
+                                    WINHTTP_EXTENDED_HEADER **headers, DWORD *headers_count )
+{
+    const WCHAR *name_w = NULL;
+    WCHAR *alloc_name = NULL;
+    BOOL ok;
+    DWORD err = ERROR_SUCCESS;
+
+    TRACE( "(%p, %#lx, %#I64x, %u, %p, %p, %p, %p, %p, %p)\n", hrequest, info_level, flags,
+           codepage, index, header_name, buffer, buffer_len, headers, headers_count );
+
+    if (!hrequest || !buffer_len)
+        return ERROR_INVALID_PARAMETER;
+
+    if (headers) *headers = NULL;
+    if (headers_count) *headers_count = 0;
+
+    if (header_name)
+    {
+        if (header_name->pwszName)
+            name_w = header_name->pwszName;
+        else if (header_name->pszName)
+        {
+            int len = MultiByteToWideChar( codepage ? codepage : CP_ACP, 0, header_name->pszName, -1, NULL, 0 );
+            if (len <= 0) return ERROR_INVALID_PARAMETER;
+            alloc_name = malloc( len * sizeof(WCHAR) );
+            if (!alloc_name) return ERROR_NOT_ENOUGH_MEMORY;
+            MultiByteToWideChar( codepage ? codepage : CP_ACP, 0, header_name->pszName, -1, alloc_name, len );
+            name_w = alloc_name;
+        }
+    }
+
+    ok = WinHttpQueryHeaders( hrequest, info_level, name_w, buffer, buffer_len, index );
+    if (!ok) err = GetLastError();
+    free( alloc_name );
+    return err;
+}
+
+/***********************************************************************
+ *          WinHttpReadDataEx (winhttp.@)
+ */
+DWORD WINAPI WinHttpReadDataEx( HINTERNET hrequest, void *buffer, DWORD to_read, DWORD *bytes_read,
+                                ULONGLONG flags, DWORD property_size, void *property )
+{
+    TRACE( "(%p, %p, %lu, %p, %#I64x, %lu, %p)\n", hrequest, buffer, to_read, bytes_read,
+           flags, property_size, property );
+
+    if (!hrequest || !buffer)
+        return ERROR_INVALID_PARAMETER;
+
+    if (!WinHttpReadData( hrequest, buffer, to_read, bytes_read ))
+        return GetLastError();
+
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpGetProxySettingsEx (winhttp.@)
+ */
+DWORD WINAPI WinHttpGetProxySettingsEx( HINTERNET hresolver, WINHTTP_PROXY_SETTINGS_TYPE type,
+                                        WINHTTP_PROXY_SETTINGS_PARAM *param, DWORD_PTR context )
+{
+    FIXME( "(%p, %d, %p, %Ix): stub\n", hresolver, type, param, context );
+
+    if (!hresolver) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpGetProxySettingsResultEx (winhttp.@)
+ */
+DWORD WINAPI WinHttpGetProxySettingsResultEx( HINTERNET hresolver, void *settings_ex )
+{
+    WINHTTP_PROXY_SETTINGS_EX *settings = settings_ex;
+
+    TRACE( "(%p, %p)\n", hresolver, settings_ex );
+
+    if (!hresolver || !settings) return ERROR_INVALID_PARAMETER;
+    memset( settings, 0, sizeof(*settings) );
+    settings->dwStructSize = sizeof(*settings);
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpFreeProxySettingsEx (winhttp.@)
+ */
+DWORD WINAPI WinHttpFreeProxySettingsEx( WINHTTP_PROXY_SETTINGS_TYPE type, void *settings_ex )
+{
+    WINHTTP_PROXY_SETTINGS_EX *settings = settings_ex;
+
+    TRACE( "(%d, %p)\n", type, settings_ex );
+
+    if (!settings) return ERROR_INVALID_PARAMETER;
+    GlobalFree( settings->pwszConnectionName );
+    GlobalFree( settings->pwszProxy );
+    GlobalFree( settings->pwszProxyBypass );
+    GlobalFree( settings->pwszAutoconfigUrl );
+    GlobalFree( settings->pwszAutoconfigSecondaryUrl );
+    GlobalFree( settings->pwszLastKnownGoodAutoConfigUrl );
+    GlobalFree( settings->pdwDetectedInterfaceIp );
+    GlobalFree( settings->pNetworkKeys );
+    memset( settings, 0, sizeof(*settings) );
+    return ERROR_SUCCESS;
+}
+
+struct proxy_change_reg
+{
+    ULONGLONG flags;
+    WINHTTP_PROXY_CHANGE_CALLBACK callback;
+    void *context;
+};
+
+/***********************************************************************
+ *          WinHttpRegisterProxyChangeNotification (winhttp.@)
+ */
+DWORD WINAPI WinHttpRegisterProxyChangeNotification( ULONGLONG flags,
+                                                     WINHTTP_PROXY_CHANGE_CALLBACK callback,
+                                                     void *context,
+                                                     WINHTTP_PROXY_CHANGE_REGISTRATION_HANDLE *reg_handle )
+{
+    struct proxy_change_reg *reg;
+
+    TRACE( "(%#I64x, %p, %p, %p)\n", flags, callback, context, reg_handle );
+
+    if (!callback || !reg_handle)
+        return ERROR_INVALID_PARAMETER;
+
+    reg = malloc( sizeof(*reg) );
+    if (!reg) return ERROR_NOT_ENOUGH_MEMORY;
+    reg->flags = flags;
+    reg->callback = callback;
+    reg->context = context;
+    *reg_handle = reg;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpUnregisterProxyChangeNotification (winhttp.@)
+ */
+DWORD WINAPI WinHttpUnregisterProxyChangeNotification( WINHTTP_PROXY_CHANGE_REGISTRATION_HANDLE reg_handle )
+{
+    TRACE( "(%p)\n", reg_handle );
+
+    if (!reg_handle) return ERROR_INVALID_PARAMETER;
+    free( reg_handle );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpQueryConnectionGroup (winhttp.@)
+ */
+DWORD WINAPI WinHttpQueryConnectionGroup( HINTERNET hinternet, const GUID *guid, ULONGLONG flags,
+                                          WINHTTP_QUERY_CONNECTION_GROUP_RESULT **result )
+{
+    WINHTTP_QUERY_CONNECTION_GROUP_RESULT *res;
+
+    TRACE( "(%p, %s, %#I64x, %p)\n", hinternet, debugstr_guid(guid), flags, result );
+
+    if (!hinternet || !result)
+        return ERROR_INVALID_PARAMETER;
+
+    res = calloc( 1, sizeof(*res) );
+    if (!res) return ERROR_NOT_ENOUGH_MEMORY;
+    *result = res;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpFreeQueryConnectionGroupResult (winhttp.@)
+ */
+void WINAPI WinHttpFreeQueryConnectionGroupResult( WINHTTP_QUERY_CONNECTION_GROUP_RESULT *result )
+{
+    ULONG i;
+
+    TRACE( "(%p)\n", result );
+
+    if (!result) return;
+    for (i = 0; i < result->cConnectionGroups; i++)
+        free( result->pConnectionGroups[i].pConnectionGuids );
+    free( result->pConnectionGroups );
+    free( result );
+}
+
+/***********************************************************************
+ *          WinHttpProtocolCompleteUpgrade (winhttp.@)
+ */
+HINTERNET WINAPI WinHttpProtocolCompleteUpgrade( HINTERNET hrequest, DWORD_PTR context )
+{
+    FIXME( "(%p, %Ix): stub\n", hrequest, context );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return NULL;
+}
+
+/***********************************************************************
+ *          WinHttpProtocolSend (winhttp.@)
+ */
+DWORD WINAPI WinHttpProtocolSend( HINTERNET hprotocol, ULONGLONG flags, void *buffer, DWORD len )
+{
+    FIXME( "(%p, %#I64x, %p, %lu): stub\n", hprotocol, flags, buffer, len );
+    if (!hprotocol) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *          WinHttpProtocolReceive (winhttp.@)
+ */
+DWORD WINAPI WinHttpProtocolReceive( HINTERNET hprotocol, ULONGLONG flags, void *buffer,
+                                     DWORD len, DWORD *bytes_read )
+{
+    FIXME( "(%p, %#I64x, %p, %lu, %p): stub\n", hprotocol, flags, buffer, len, bytes_read );
+    if (!hprotocol) return ERROR_INVALID_HANDLE;
+    if (bytes_read) *bytes_read = 0;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionOnlyConvert (winhttp.@)
+ */
+HINTERNET WINAPI WinHttpConnectionOnlyConvert( HINTERNET hrequest, DWORD_PTR context )
+{
+    FIXME( "(%p, %Ix): stub\n", hrequest, context );
+    SetLastError( ERROR_NOT_SUPPORTED );
+    return NULL;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionOnlySend (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionOnlySend( HINTERNET hconn, ULONGLONG flags, void *buffer, DWORD len )
+{
+    FIXME( "(%p, %#I64x, %p, %lu): stub\n", hconn, flags, buffer, len );
+    if (!hconn) return ERROR_INVALID_HANDLE;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionOnlyReceive (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionOnlyReceive( HINTERNET hconn, ULONGLONG flags, void *buffer,
+                                           DWORD len, DWORD *bytes_read )
+{
+    FIXME( "(%p, %#I64x, %p, %lu, %p): stub\n", hconn, flags, buffer, len, bytes_read );
+    if (!hconn) return ERROR_INVALID_HANDLE;
+    if (bytes_read) *bytes_read = 0;
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *          WinHttpSetProxySettingsPerUser (winhttp.@)
+ */
+DWORD WINAPI WinHttpSetProxySettingsPerUser( BOOL per_user )
+{
+    FIXME( "(%d): stub\n", per_user );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpRefreshProxySettings (winhttp.@)
+ */
+DWORD WINAPI WinHttpRefreshProxySettings( HINTERNET hsession, DWORD flags, void *reserved1, void *reserved2 )
+{
+    FIXME( "(%p, %#lx, %p, %p): stub\n", hsession, flags, reserved1, reserved2 );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpProbeConnectivity (winhttp.@)
+ */
+DWORD WINAPI WinHttpProbeConnectivity( DWORD flags, const WCHAR *url, DWORD timeout,
+                                       void *reserved1, void *reserved2, BOOL *connected )
+{
+    FIXME( "(%#lx, %s, %lu, %p, %p, %p): stub\n", flags, debugstr_w(url), timeout,
+           reserved1, reserved2, connected );
+    if (connected) *connected = TRUE;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpSetSecureLegacyServersAppCompat (winhttp.@)
+ */
+DWORD WINAPI WinHttpSetSecureLegacyServersAppCompat( DWORD a, DWORD b, DWORD c, DWORD d,
+                                                     DWORD e, DWORD f, DWORD g, DWORD h )
+{
+    FIXME( "stub\n" );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionFreeNameList (winhttp.@)
+ */
+void WINAPI WinHttpConnectionFreeNameList( void *list )
+{
+    TRACE( "(%p)\n", list );
+    if (list) memset( list, 0, sizeof(DWORD) + sizeof(void *) );
+}
+
+/***********************************************************************
+ *          WinHttpConnectionFreeProxyInfo (winhttp.@)
+ */
+void WINAPI WinHttpConnectionFreeProxyInfo( void *info )
+{
+    TRACE( "(%p)\n", info );
+}
+
+/***********************************************************************
+ *          WinHttpConnectionFreeProxyList (winhttp.@)
+ */
+void WINAPI WinHttpConnectionFreeProxyList( void *list )
+{
+    TRACE( "(%p)\n", list );
+}
+
+/***********************************************************************
+ *          WinHttpConnectionGetNameList (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionGetNameList( void *list )
+{
+    TRACE( "(%p)\n", list );
+    if (!list) return ERROR_INVALID_PARAMETER;
+    memset( list, 0, sizeof(DWORD) + sizeof(void *) );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionGetProxyInfo (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionGetProxyInfo( const WCHAR *connection_name, DWORD type, void *info )
+{
+    TRACE( "(%s, %lu, %p)\n", debugstr_w(connection_name), type, info );
+    if (!connection_name || !info) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionGetProxyList (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionGetProxyList( const WCHAR *connection_name, void *list )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(connection_name), list );
+    if (!connection_name || !list) return ERROR_INVALID_PARAMETER;
+    memset( list, 0, sizeof(DWORD) + sizeof(void *) );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionSetProxyInfo (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionSetProxyInfo( const WCHAR *connection_name, DWORD type, const void *info )
+{
+    FIXME( "(%s, %lu, %p): stub\n", debugstr_w(connection_name), type, info );
+    if (!connection_name || !info) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionDeleteProxyInfo (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionDeleteProxyInfo( const WCHAR *connection_name, DWORD type )
+{
+    FIXME( "(%s, %lu): stub\n", debugstr_w(connection_name), type );
+    if (!connection_name) return ERROR_INVALID_PARAMETER;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionSetPolicyEntries (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionSetPolicyEntries( DWORD type, const void *entries, DWORD count )
+{
+    FIXME( "(%lu, %p, %lu): stub\n", type, entries, count );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionDeletePolicyEntries (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionDeletePolicyEntries( DWORD type, const void *entries )
+{
+    FIXME( "(%lu, %p): stub\n", type, entries );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *          WinHttpConnectionUpdateIfIndexTable (winhttp.@)
+ */
+DWORD WINAPI WinHttpConnectionUpdateIfIndexTable( void *table, DWORD count )
+{
+    FIXME( "(%p, %lu): stub\n", table, count );
+    return ERROR_SUCCESS;
+}

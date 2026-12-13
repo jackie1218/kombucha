@@ -1,24 +1,22 @@
-@ stub I_ScSetServiceBitsA
-@ stub I_ScSetServiceBitsW
-@ stub AuditComputeEffectivePolicyBySid
-@ stub AuditEnumerateCategories
-@ stub AuditEnumeratePerUserPolicy
-@ stub AuditEnumerateSubCategories
-@ stub AuditFree
-@ stub AuditLookupCategoryNameW
-@ stub AuditLookupSubCategoryNameW
-@ stub AuditQueryGlobalSaclW
-@ stub AuditQueryPerUserPolicy
-@ stub AuditQuerySecurity
+@ stdcall AuditComputeEffectivePolicyBySid(ptr ptr long ptr)
+@ stdcall AuditEnumerateCategories(ptr ptr)
+@ stdcall AuditEnumeratePerUserPolicy(ptr)
+@ stdcall AuditEnumerateSubCategories(ptr long ptr ptr)
+@ stdcall AuditFree(ptr)
+@ stdcall AuditLookupCategoryNameW(ptr ptr)
+@ stdcall AuditLookupSubCategoryNameW(ptr ptr)
+@ stdcall AuditQueryGlobalSaclW(wstr ptr)
+@ stdcall AuditQueryPerUserPolicy(ptr ptr long ptr)
+@ stdcall AuditQuerySecurity(long ptr)
 @ stdcall AuditQuerySystemPolicy(ptr long ptr) advapi32.AuditQuerySystemPolicy
-@ stub AuditSetGlobalSaclW
-@ stub AuditSetPerUserPolicy
-@ stub AuditSetSecurity
-@ stub AuditSetSystemPolicy
-@ stub BuildSecurityDescriptorForSharingAccess
-@ stub BuildSecurityDescriptorForSharingAccessEx
-@ stub CapabilityCheck
-@ stub CapabilityCheckForSingleSessionSku
+@ stdcall AuditSetGlobalSaclW(wstr ptr)
+@ stdcall AuditSetPerUserPolicy(ptr ptr long)
+@ stdcall AuditSetSecurity(long ptr)
+@ stdcall AuditSetSystemPolicy(ptr long)
+@ stdcall BuildSecurityDescriptorForSharingAccess(ptr ptr ptr ptr)
+@ stdcall BuildSecurityDescriptorForSharingAccessEx(ptr ptr long ptr ptr)
+@ stdcall CapabilityCheck(ptr wstr ptr)
+@ stdcall CapabilityCheckForSingleSessionSku(ptr wstr ptr)
 @ stdcall ChangeServiceConfig2A(long long ptr)
 @ stdcall ChangeServiceConfig2W(long long ptr)
 @ stdcall ChangeServiceConfigA(long long long long str str ptr str str str str)
@@ -26,174 +24,211 @@
 @ stdcall CloseServiceHandle(long)
 @ stdcall CloseTrace(int64)
 @ stdcall ControlService(long long ptr)
-@ stub ControlServiceExA
-@ stub ControlServiceExW
+@ stdcall ControlServiceExA(long long long ptr)
+@ stdcall ControlServiceExW(long long long ptr)
 @ stdcall ControlTraceA(int64 str ptr long)
 @ stdcall ControlTraceW(int64 wstr ptr long)
-@ stub ConvertSDToStringSDRootDomainW
+@ stdcall ConvertSDToStringSDRootDomainW(ptr ptr long long ptr ptr)
 @ stdcall ConvertSecurityDescriptorToStringSecurityDescriptorW(ptr long long ptr ptr)
 @ stdcall ConvertSidToStringSidW(ptr ptr)
-@ stub ConvertStringSDToSDDomainA
-@ stub ConvertStringSDToSDDomainW
-@ stub ConvertStringSDToSDRootDomainW
+@ stdcall ConvertStringSDToSDDomainA(ptr ptr str long ptr ptr)
+@ stdcall ConvertStringSDToSDDomainW(ptr ptr wstr long ptr ptr)
+@ stdcall ConvertStringSDToSDRootDomainW(ptr wstr long ptr ptr)
 @ stdcall ConvertStringSecurityDescriptorToSecurityDescriptorW(wstr long ptr ptr)
 @ stdcall ConvertStringSidToSidW(wstr ptr)
+@ stdcall CreateIsolatedProcess(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall CreateIsolationContainer(wstr ptr ptr ptr)
 @ stdcall CreateServiceA(long str str long long long long str str ptr str str str)
-@ stub CreateServiceEx
+@ stdcall CreateServiceEx(long wstr wstr long long long long wstr wstr ptr wstr wstr wstr ptr)
 @ stdcall CreateServiceW(long wstr wstr long long long long wstr wstr ptr wstr wstr wstr)
-@ stub CredBackupCredentials
+@ stdcall CredBackupCredentials(ptr wstr ptr long long)
 @ stdcall CredDeleteA(str long long) advapi32.CredDeleteA
 @ stdcall CredDeleteW(wstr long long) advapi32.CredDeleteW
-@ stub CredEncryptAndMarshalBinaryBlob
+@ stdcall CredEncryptAndMarshalBinaryBlob(ptr ptr ptr)
 @ stdcall CredEnumerateA(str long ptr ptr) advapi32.CredEnumerateA
 @ stdcall CredEnumerateW(wstr long ptr ptr) advapi32.CredEnumerateW
-@ stub CredFindBestCredentialA
-@ stub CredFindBestCredentialW
+@ stdcall CredFindBestCredentialA(str long long ptr)
+@ stdcall CredFindBestCredentialW(wstr long long ptr)
 @ stdcall CredFree(ptr) advapi32.CredFree
 @ stdcall CredGetSessionTypes(long ptr) advapi32.CredGetSessionTypes
-@ stub CredGetTargetInfoA
-@ stub CredGetTargetInfoW
+@ stdcall CredGetTargetInfoA(str long ptr)
+@ stdcall CredGetTargetInfoW(wstr long ptr)
 @ stdcall CredIsMarshaledCredentialW(wstr) advapi32.CredIsMarshaledCredentialW
-@ stub CredIsProtectedA
-@ stub CredIsProtectedW
+@ stdcall CredIsProtectedA(str ptr)
+@ stdcall CredIsProtectedW(wstr ptr)
 @ stdcall CredMarshalCredentialA(long ptr ptr) advapi32.CredMarshalCredentialA
 @ stdcall CredMarshalCredentialW(long ptr ptr) advapi32.CredMarshalCredentialW
-@ stub CredParseUserNameWithType
-@ stub CredProfileLoaded
-@ stub CredProfileLoadedEx
-@ stub CredProfileUnloaded
-@ stub CredProtectA
-@ stub CredProtectW
+@ stdcall CredParseUserNameWithType(wstr ptr ptr ptr)
+@ stdcall CredProfileLoaded()
+@ stdcall CredProfileLoadedEx(long)
+@ stdcall CredProfileUnloaded()
+@ stdcall CredProtectA(long str long str ptr ptr)
+@ stdcall CredProtectEx(long wstr long wstr ptr ptr)
+@ stdcall CredProtectW(long wstr long wstr ptr ptr)
 @ stdcall CredReadA(str long long ptr) advapi32.CredReadA
-@ stub CredReadByTokenHandle
+@ stdcall CredReadByTokenHandle(ptr wstr long long ptr)
 @ stdcall CredReadDomainCredentialsA(ptr long ptr ptr) advapi32.CredReadDomainCredentialsA
 @ stdcall CredReadDomainCredentialsW(ptr long ptr ptr) advapi32.CredReadDomainCredentialsW
 @ stdcall CredReadW(wstr long long ptr) advapi32.CredReadW
-@ stub CredRestoreCredentials
+@ stdcall CredRestoreCredentials(wstr ptr long long)
 @ stdcall CredUnmarshalCredentialA(str ptr ptr) advapi32.CredUnmarshalCredentialA
 @ stdcall CredUnmarshalCredentialW(wstr ptr ptr) advapi32.CredUnmarshalCredentialW
-@ stub CredUnprotectA
-@ stub CredUnprotectW
+@ stdcall CredUnprotectA(long str long str ptr)
+@ stdcall CredUnprotectEx(long wstr long wstr ptr)
+@ stdcall CredUnprotectW(long wstr long wstr ptr)
 @ stdcall CredWriteA(ptr long) advapi32.CredWriteA
-@ stub CredWriteDomainCredentialsA
-@ stub CredWriteDomainCredentialsW
+@ stdcall CredWriteDomainCredentialsA(ptr ptr long)
+@ stdcall CredWriteDomainCredentialsW(ptr ptr long)
 @ stdcall CredWriteW(ptr long) advapi32.CredWriteW
-@ stub CredpConvertCredential
-@ stub CredpConvertOneCredentialSize
-@ stub CredpConvertTargetInfo
-@ stub CredpDecodeCredential
-@ stub CredpEncodeCredential
-@ stub CredpEncodeSecret
+@ stdcall CredpConvertCredential(long long ptr ptr)
+@ stdcall CredpConvertOneCredentialSize(ptr long)
+@ stdcall CredpConvertTargetInfo(long ptr ptr ptr)
+@ stdcall CredpDecodeCredential(ptr)
+@ stdcall CredpEncodeCredential(ptr)
+@ stdcall CredpEncodeSecret(ptr ptr long ptr ptr)
+@ stdcall DecodeAttributeName(wstr long ptr)
+@ stdcall DeleteIsolationContainer(wstr ptr long)
 @ stdcall DeleteService(long)
 @ stdcall EnableTraceEx2(int64 ptr long long int64 int64 long ptr)
+@ stdcall EncodeAttributeName(wstr long ptr)
 @ stdcall EnumDependentServicesW(long long ptr long ptr ptr)
 @ stdcall EnumServicesStatusExW(long long long long ptr long ptr ptr ptr wstr)
-@ stub EnumerateIdentityProviders
+@ stdcall EnumerateIdentityProviders(long ptr ptr)
 @ stdcall EnumerateTraceGuidsEx(long ptr long ptr long ptr) advapi32.EnumerateTraceGuidsEx
-@ stub EtwQueryRealtimeConsumer
-@ stub EventAccessControl
-@ stub EventAccessQuery
-@ stub EventAccessRemove
-@ stub FreeTransientObjectSecurityDescriptor
-@ stub GetDefaultIdentityProvider
-@ stub GetIdentityProviderInfoByGUID
-@ stub GetIdentityProviderInfoByName
-@ stub GetServiceDirectory
+@ stdcall EtwQueryRealtimeConsumer(ptr ptr ptr ptr)
+@ stdcall EventAccessControl(ptr long ptr long long)
+@ stdcall EventAccessQuery(ptr ptr ptr)
+@ stdcall EventAccessRemove(ptr)
+@ stdcall FreeContainer(ptr)
+@ stdcall FreeOperandValue(ptr)
+@ stdcall FreeTransientObjectSecurityDescriptor(ptr)
+@ stdcall GetCharFromDigit(long ptr)
+@ stdcall GetDefaultIdentityProvider(ptr)
+@ stdcall GetDigitFromChar(long ptr)
+@ stdcall GetEmbeddedContainerIsolationPolicy(wstr ptr)
+@ stdcall GetEmbeddedImageMitigationPolicy(wstr long ptr ptr)
+@ stdcall GetIdentityProviderInfoByGUID(ptr long ptr)
+@ stdcall GetIdentityProviderInfoByName(wstr long ptr)
+@ stdcall GetOperandValue(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetOperatorCodeAtIndex(long)
+@ stdcall GetOperatorIndexByToken(long)
+@ stdcall GetOperatorUnaryAtIndex(long)
+@ stdcall GetPrintableOperandValue(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetServiceDirectory(ptr long ptr long ptr)
 @ stdcall GetServiceDisplayNameW(ptr wstr ptr ptr)
 @ stdcall GetServiceKeyNameW(long wstr ptr ptr)
-@ stub GetServiceRegistryStateKey
-@ stub I_QueryTagInformation
-@ stub I_RegisterSvchostNotificationCallback
-@ stub I_ScBroadcastServiceControlMessage
-@ stub I_ScIsSecurityProcess
-@ stub I_ScPnPGetServiceName
-@ stub I_ScQueryServiceConfig
+@ stdcall GetServiceProcessToken(ptr long ptr)
+@ stdcall GetServiceRegistryStateKey(ptr long long ptr)
+@ stdcall GetSharedServiceDirectory(ptr long ptr long ptr)
+@ stdcall GetSharedServiceRegistryStateKey(ptr long long ptr)
+@ stdcall I_QueryTagInformation(wstr long ptr)
+@ stdcall I_RegisterSvchostNotificationCallback(ptr)
+@ stdcall I_ScBroadcastServiceControlMessage(long long long ptr)
+@ stdcall I_ScIsSecurityProcess()
+@ stdcall I_ScPnPGetServiceName(ptr ptr long)
+@ stdcall I_ScQueryServiceConfig(wstr long ptr)
 @ stdcall I_ScRegisterDeviceNotification(ptr ptr long)
-@ stub I_ScRegisterPreshutdownRestart
-@ stub I_ScReparseServiceDatabase
-@ stub I_ScRpcBindA
-@ stub I_ScRpcBindW
-@ stub I_ScSendPnPMessage
-@ stub I_ScSendTSMessage
+@ stdcall I_ScRegisterPreshutdownRestart(ptr long)
+@ stdcall I_ScReparseServiceDatabase(ptr)
+@ stdcall I_ScRpcBindA(str)
+@ stdcall I_ScRpcBindW(wstr)
+@ stdcall I_ScSendPnPMessage(ptr long long ptr long ptr ptr)
+@ stdcall I_ScSendTSMessage(long long long ptr)
+@ stdcall I_ScSetServiceBitsA(ptr long long long str)
+@ stdcall I_ScSetServiceBitsW(ptr long long long wstr)
 @ stdcall I_ScUnregisterDeviceNotification(ptr)
-@ stub I_ScValidatePnPService
-@ stub LocalGetConditionForString
-@ stub LocalGetReferencedTokenTypesForCondition
-@ stub LocalGetStringForCondition
-@ stub LocalRpcBindingCreateWithSecurity
-@ stub LocalRpcBindingSetAuthInfoEx
-@ stub LookupAccountNameLocalA
-@ stub LookupAccountNameLocalW
+@ stdcall I_ScValidatePnPService(wstr wstr long ptr)
+@ stdcall IsArrayType(long)
+@ stdcall IsValueSizeFixed(long)
+@ stdcall LocalGetConditionForString(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall LocalGetReferencedTokenTypesForCondition(ptr long ptr)
+@ stdcall LocalGetSidForString(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall LocalGetStringForCondition(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall LocalGetStringForRelativeAttribute(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall LocalRpcBindingCreateWithSecurity(wstr ptr ptr ptr ptr)
+@ stdcall LocalRpcBindingSetAuthInfoEx(ptr ptr)
+@ stdcall LookupAccountNameLocalA(str ptr ptr ptr ptr ptr)
+@ stdcall LookupAccountNameLocalW(wstr ptr ptr ptr ptr ptr)
 @ stdcall LookupAccountSidLocalA(ptr ptr ptr ptr ptr ptr) advapi32.LookupAccountSidLocalA
 @ stdcall LookupAccountSidLocalW(ptr ptr ptr ptr ptr ptr) advapi32.LookupAccountSidLocalW
 @ stdcall LsaAddAccountRights(ptr ptr ptr long) advapi32.LsaAddAccountRights
 @ stdcall LsaClose(ptr) advapi32.LsaClose
-@ stub LsaCreateSecret
-@ stub LsaDelete
+@ stdcall LsaCreateSecret(ptr ptr long ptr)
+@ stdcall LsaDelete(ptr)
 @ stdcall LsaEnumerateAccountRights(ptr ptr ptr ptr) advapi32.LsaEnumerateAccountRights
 @ stdcall LsaEnumerateAccountsWithUserRight(ptr ptr ptr ptr) advapi32.LsaEnumerateAccountsWithUserRight
 @ stdcall LsaFreeMemory(ptr) advapi32.LsaFreeMemory
-@ stub LsaICLookupNames
-@ stub LsaICLookupNamesWithCreds
-@ stub LsaICLookupSids
-@ stub LsaICLookupSidsWithCreds
-@ stub LsaLookupClose
-@ stub LsaLookupFreeMemory
-@ stub LsaLookupGetDomainInfo
-@ stub LsaLookupManageSidNameMapping
+@ stdcall LsaICLookupNames(ptr long long ptr ptr ptr long ptr long long)
+@ stdcall LsaICLookupNamesWithCreds(wstr wstr long ptr long long ptr ptr ptr long ptr long)
+@ stdcall LsaICLookupSids(ptr long ptr ptr ptr long ptr long long)
+@ stdcall LsaICLookupSidsWithCreds(wstr wstr long ptr long ptr ptr ptr long ptr long long)
+@ stdcall LsaIOpenPolicyWithCreds(wstr ptr long ptr long ptr)
+@ stdcall LsaLookupClose(ptr)
+@ stdcall LsaLookupFreeMemory(ptr)
+@ stdcall LsaLookupGetDomainInfo(ptr long ptr)
+@ stdcall LsaLookupManageSidNameMapping(long ptr ptr)
 @ stdcall LsaLookupNames2(ptr long long ptr ptr ptr) advapi32.LsaLookupNames2
-@ stub LsaLookupOpenLocalPolicy
+@ stdcall LsaLookupOpenLocalPolicy(ptr long ptr)
 @ stdcall LsaLookupSids(ptr long ptr ptr ptr) advapi32.LsaLookupSids
-@ stub LsaLookupSids2
-@ stub LsaLookupTranslateNames
-@ stub LsaLookupTranslateSids
-@ stub LsaLookupUserAccountType
+@ stdcall LsaLookupSids2(ptr long long ptr ptr ptr)
+@ stdcall LsaLookupTranslateNames(ptr long long ptr ptr ptr)
+@ stdcall LsaLookupTranslateSids(ptr long ptr ptr ptr)
+@ stdcall LsaLookupUserAccountType(ptr ptr)
 @ stdcall LsaOpenPolicy(long ptr long long) advapi32.LsaOpenPolicy
-@ stub LsaOpenSecret
+@ stdcall LsaOpenSecret(ptr ptr long ptr)
 @ stdcall LsaQueryInformationPolicy(ptr long ptr) advapi32.LsaQueryInformationPolicy
-@ stub LsaQuerySecret
+@ stdcall LsaQuerySecret(ptr ptr ptr ptr ptr)
 @ stdcall LsaRemoveAccountRights(ptr ptr long ptr long) advapi32.LsaRemoveAccountRights
 @ stdcall LsaRetrievePrivateData(ptr ptr ptr) advapi32.LsaRetrievePrivateData
 @ stdcall LsaSetInformationPolicy(long long ptr) advapi32.LsaSetInformationPolicy
 @ stdcall LsaSetSecret(ptr ptr ptr) advapi32.LsaSetSecret
 @ stdcall LsaStorePrivateData(ptr ptr ptr) advapi32.LsaStorePrivateData
-@ stub NotifyServiceStatusChange
-@ stub NotifyServiceStatusChangeA
+@ stdcall NotifyServiceStatusChange(ptr long ptr)
+@ stdcall NotifyServiceStatusChangeA(ptr long ptr)
 @ stdcall NotifyServiceStatusChangeW(ptr long ptr)
 @ stdcall OpenSCManagerA(str str long)
 @ stdcall OpenSCManagerW(wstr wstr long)
 @ stdcall OpenServiceA(long str long)
 @ stdcall OpenServiceW(long wstr long)
+@ stdcall -ret64 OpenTraceFromBufferStream(ptr ptr ptr)
+@ stdcall -ret64 OpenTraceFromFile(wstr ptr ptr)
+@ stdcall -ret64 OpenTraceFromRealTimeLogger(wstr ptr ptr)
+@ stdcall -ret64 OpenTraceFromRealTimeLoggerWithAllocationOptions(wstr ptr ptr ptr ptr)
 @ stdcall -ret64 OpenTraceW(ptr)
 @ stdcall ProcessTrace(ptr long ptr ptr)
+@ stdcall ProcessTraceAddBufferToBufferStream(int64 ptr long)
+@ stdcall ProcessTraceBufferDecrementReference(ptr)
+@ stdcall ProcessTraceBufferIncrementReference(int64 ptr)
 @ stdcall QueryAllTracesA(ptr long ptr)
 @ stdcall QueryAllTracesW(ptr long ptr)
-@ stub QueryLocalUserServiceName
+@ stdcall QueryLocalUserServiceName(wstr ptr ptr)
 @ stdcall QueryServiceConfig2A(long long ptr long ptr)
 @ stdcall QueryServiceConfig2W(long long ptr long ptr)
 @ stdcall QueryServiceConfigA(long ptr long ptr)
 @ stdcall QueryServiceConfigW(long ptr long ptr)
-@ stub QueryServiceDynamicInformation
+@ stdcall QueryServiceDynamicInformation(ptr long ptr)
 @ stdcall QueryServiceObjectSecurity(long long ptr long ptr)
 @ stdcall QueryServiceStatus(long ptr)
 @ stdcall QueryServiceStatusEx(long long ptr long ptr)
-@ stub QueryTraceProcessingHandle
-@ stub QueryTransientObjectSecurityDescriptor
-@ stub QueryUserServiceName
-@ stub QueryUserServiceNameForContext
+@ stdcall QueryTraceProcessingHandle(int64 long ptr long ptr long ptr)
+@ stdcall QueryTransientObjectSecurityDescriptor(long wstr ptr)
+@ stdcall QueryUserServiceName(wstr ptr ptr ptr long)
+@ stdcall QueryUserServiceNameForContext(wstr ptr ptr ptr long)
 @ stdcall RegisterServiceCtrlHandlerA(str ptr)
 @ stdcall RegisterServiceCtrlHandlerExA(str ptr ptr)
 @ stdcall RegisterServiceCtrlHandlerExW(wstr ptr ptr)
 @ stdcall RegisterServiceCtrlHandlerW(wstr ptr)
 @ stdcall RegisterTraceGuidsA(ptr ptr ptr long ptr str str ptr) advapi32.RegisterTraceGuidsA
-@ stub ReleaseIdentityProviderEnumContext
-@ stub RemoveTraceCallback
-@ stub RpcClientCapabilityCheck
-@ stub SetLocalRpcServerInterfaceSecurity
-@ stub SetLocalRpcServerProtseqSecurity
+@ stdcall ReleaseIdentityProviderEnumContext(ptr)
+@ stdcall RemoveTraceCallback(ptr)
+@ stdcall ReparseServiceConfig(wstr long ptr)
+@ stdcall RpcClientCapabilityCheck(wstr)
+@ stdcall ScSendSynchronousPowerMessage(long long ptr ptr ptr)
+@ stdcall SetLocalRpcServerInterfaceSecurity(ptr ptr long)
+@ stdcall SetLocalRpcServerProtseqSecurity()
 @ stdcall SetServiceObjectSecurity(long long ptr)
 @ stdcall SetServiceStatus(long ptr)
-@ stub SetTraceCallback
+@ stdcall SetTraceCallback(ptr ptr)
 @ stdcall StartServiceA(long long ptr)
 @ stdcall StartServiceCtrlDispatcherA(ptr)
 @ stdcall StartServiceCtrlDispatcherW(ptr)
@@ -201,8 +236,9 @@
 @ stdcall StartTraceA(ptr str ptr)
 @ stdcall StartTraceW(ptr wstr ptr)
 @ stdcall StopTraceW(int64 wstr ptr)
-@ stub SubscribeServiceChangeNotifications
-@ stub TraceQueryInformation
+@ stdcall SubscribeServiceChangeNotifications(ptr long ptr ptr ptr)
+@ stdcall TraceConfigureLastBranchRecord(int64 long ptr long)
+@ stdcall TraceQueryInformation(int64 long ptr long ptr)
 @ stdcall TraceSetInformation(int64 long ptr long)
-@ stub UnsubscribeServiceChangeNotifications
-@ stub WaitServiceState
+@ stdcall UnsubscribeServiceChangeNotifications(ptr)
+@ stdcall WaitServiceState(ptr long long ptr)

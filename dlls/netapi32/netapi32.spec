@@ -1,3 +1,7 @@
+@ stdcall DavAddConnection(ptr wstr wstr wstr ptr long)
+@ stdcall DavDeleteConnection(ptr)
+@ stdcall DavFlushFile(ptr)
+@ stdcall DavGetExtendedError(ptr ptr ptr ptr)
 @ stdcall DavGetHTTPFromUNCPath(wstr ptr ptr)
 @ stdcall DavGetUNCFromHTTPPath(wstr ptr ptr)
 @ stdcall DsAddressToSiteNamesA(str long ptr ptr) logoncli.DsAddressToSiteNamesA
@@ -89,6 +93,7 @@
 @ stdcall I_NetServerTrustPasswordsGet(wstr wstr long wstr ptr ptr ptr ptr) logoncli.I_NetServerTrustPasswordsGet
 @ stdcall I_NetlogonComputeClientDigest(wstr wstr ptr long ptr ptr) logoncli.I_NetlogonComputeClientDigest
 @ stdcall I_NetlogonComputeServerDigest(wstr wstr ptr long ptr ptr) logoncli.I_NetlogonComputeServerDigest
+@ stdcall NetAddAlternateComputerName(wstr wstr wstr wstr long)
 @ stdcall NetAddServiceAccount(wstr wstr wstr long) logoncli.NetAddServiceAccount
 @ stub NetAlertRaise
 @ stub NetAlertRaiseEx
@@ -103,29 +108,34 @@
 @ stub NetConfigGet
 @ stub NetConfigGetAll
 @ stub NetConfigSet
-@ stub NetConnectionEnum
-@ stub NetDfsAdd
-@ stub NetDfsEnum
-@ stub NetDfsGetInfo
+@ stdcall NetConnectionEnum(wstr wstr long ptr long ptr ptr ptr)
+@ stdcall NetCreateProvisioningPackage(ptr ptr ptr ptr)
+@ stdcall NetDfsAdd(wstr wstr wstr wstr long)
+@ stdcall NetDfsEnum(wstr long long ptr ptr ptr)
+@ stdcall NetDfsGetClientInfo(wstr wstr wstr long ptr)
+@ stdcall NetDfsGetInfo(wstr wstr wstr long ptr)
 @ stub NetDfsManagerGetConfigInfo
-@ stub NetDfsMove
-@ stub NetDfsRemove
-@ stub NetDfsRename
-@ stub NetDfsSetInfo
+@ stdcall NetDfsMove(wstr wstr long)
+@ stdcall NetDfsRemove(wstr wstr wstr)
+@ stdcall NetDfsRename(wstr wstr long ptr ptr)
+@ stdcall NetDfsSetClientInfo(wstr wstr wstr long ptr)
+@ stdcall NetDfsSetInfo(wstr wstr wstr long ptr)
+@ stdcall NetEnumerateComputerNames(wstr long long ptr ptr)
 @ stdcall NetEnumerateServiceAccounts(wstr long ptr ptr) logoncli.NetEnumerateServiceAccounts
 @ stdcall NetEnumerateTrustedDomains(wstr ptr) logoncli.NetEnumerateTrustedDomains
 @ stub NetErrorLogClear
 @ stub NetErrorLogRead
 @ stub NetErrorLogWrite
-@ stub NetFileClose
+@ stdcall NetFileClose(wstr long)
 @ stdcall NetFileEnum(wstr wstr wstr long ptr long ptr ptr ptr)
-@ stub NetFileGetInfo
+@ stdcall NetFileGetInfo(wstr long long ptr)
 @ stdcall NetFreeAadJoinInformation(ptr)
 @ stdcall NetGetAadJoinInformation(wstr ptr)
 @ stdcall NetGetAnyDCName(wstr wstr ptr) logoncli.NetGetAnyDCName
 @ stdcall NetGetDCName(wstr wstr ptr) logoncli.NetGetDCName
 @ stdcall NetGetDisplayInformationIndex(wstr long wstr ptr) samcli.NetGetDisplayInformationIndex
 @ stdcall NetGetJoinInformation(wstr ptr ptr) wkscli.NetGetJoinInformation
+@ stdcall NetGetJoinableOUs(wstr wstr wstr wstr ptr ptr)
 @ stdcall NetGroupAdd(wstr long ptr ptr) samcli.NetGroupAdd
 @ stdcall NetGroupAddUser(wstr wstr wstr) samcli.NetGroupAddUser
 @ stdcall NetGroupDel(wstr wstr) samcli.NetGroupDel
@@ -137,6 +147,7 @@
 @ stdcall NetGroupSetUsers(wstr wstr long ptr long) samcli.NetGroupSetUsers
 @ stdcall NetIsServiceAccount(wstr wstr ptr) logoncli.NetIsServiceAccount
 @ stdcall NetIsServiceAccount2(wstr wstr ptr ptr) logoncli.NetIsServiceAccount2
+@ stdcall NetJoinDomain(wstr wstr wstr wstr wstr long)
 @ stdcall NetLocalGroupAdd(wstr long ptr ptr) samcli.NetLocalGroupAdd
 @ stdcall NetLocalGroupAddMember(wstr wstr ptr) samcli.NetLocalGroupAddMember
 @ stdcall NetLocalGroupAddMembers(wstr wstr long ptr long) samcli.NetLocalGroupAddMembers
@@ -155,11 +166,17 @@
 @ stub NetMessageNameDel
 @ stub NetMessageNameEnum
 @ stub NetMessageNameGetInfo
+@ stdcall NetProvisionComputerAccount(wstr wstr wstr wstr long ptr ptr ptr)
 @ stdcall NetQueryDisplayInformation(wstr long long long long ptr ptr) samcli.NetQueryDisplayInformation
 @ stdcall NetQueryServiceAccount(wstr wstr long ptr) logoncli.NetQueryServiceAccount
-@ stub NetRemoteComputerSupports
+@ stdcall NetRegisterDomainNameChangeNotification(ptr)
+@ stdcall NetRemoteComputerSupports(wstr long ptr)
 @ stdcall NetRemoteTOD(wstr ptr)
+@ stdcall NetRemoveAlternateComputerName(wstr wstr wstr wstr long)
 @ stdcall NetRemoveServiceAccount(wstr wstr long) logoncli.NetRemoveServiceAccount
+@ stdcall NetRenameMachineInDomain(wstr wstr wstr wstr long)
+@ stdcall NetRequestOfflineDomainJoin(ptr long long wstr)
+@ stdcall NetRequestProvisioningPackageInstall(ptr long long wstr ptr)
 @ stub NetReplExportDirAdd
 @ stub NetReplExportDirDel
 @ stub NetReplExportDirEnum
@@ -208,33 +225,40 @@
 @ stdcall NetScheduleJobDel(wstr long long)
 @ stdcall NetScheduleJobEnum(wstr ptr long ptr ptr ptr)
 @ stdcall NetScheduleJobGetInfo(wstr long ptr)
-@ stub NetServerComputerNameAdd
-@ stub NetServerComputerNameDel
+@ stdcall NetServerAliasAdd(wstr long ptr)
+@ stdcall NetServerAliasDel(wstr long ptr)
+@ stdcall NetServerAliasEnum(wstr long ptr long ptr ptr ptr)
+@ stdcall NetServerComputerNameAdd(wstr wstr wstr)
+@ stdcall NetServerComputerNameDel(wstr wstr)
 @ stdcall NetServerDiskEnum(wstr long ptr long ptr ptr ptr)
 @ stdcall NetServerEnum(wstr long ptr long ptr ptr long wstr ptr)
 @ stdcall NetServerEnumEx(wstr long ptr long ptr ptr long wstr wstr)
 @ stdcall NetServerGetInfo(wstr long ptr)
-@ stub NetServerSetInfo
-@ stub NetServerTransportAdd
-@ stub NetServerTransportAddEx
-@ stub NetServerTransportDel
-@ stub NetServerTransportEnum
+@ stdcall NetServerSetInfo(wstr long ptr ptr)
+@ stdcall NetServerTransportAdd(wstr long ptr)
+@ stdcall NetServerTransportAddEx(wstr long ptr)
+@ stdcall NetServerTransportDel(wstr long ptr)
+@ stdcall NetServerTransportEnum(wstr long ptr long ptr ptr ptr)
 @ stub NetServiceControl
 @ stub NetServiceEnum
 @ stub NetServiceGetInfo
 @ stub NetServiceInstall
-@ stub NetSessionDel
+@ stdcall NetSessionDel(wstr wstr wstr)
 @ stdcall NetSessionEnum(wstr wstr wstr long ptr long ptr ptr ptr)
-@ stub NetSessionGetInfo
+@ stdcall NetSessionGetInfo(wstr wstr wstr long ptr)
+@ stdcall NetSetPrimaryComputerName(wstr wstr wstr wstr long)
 @ stdcall NetShareAdd(wstr long ptr ptr)
-@ stub NetShareCheck
+@ stdcall NetShareCheck(wstr wstr ptr)
 @ stdcall NetShareDel(wstr wstr long)
-@ stub NetShareDelSticky
+@ stdcall NetShareDelEx(wstr long ptr)
+@ stdcall NetShareDelSticky(wstr wstr long)
 @ stdcall NetShareEnum(wstr long ptr long ptr ptr ptr)
-@ stub NetShareEnumSticky
+@ stdcall NetShareEnumSticky(wstr long ptr long ptr ptr ptr)
 @ stdcall NetShareGetInfo(wstr wstr long ptr)
-@ stub NetShareSetInfo
+@ stdcall NetShareSetInfo(wstr wstr long ptr ptr)
 @ stdcall NetStatisticsGet(wstr wstr long long ptr)
+@ stdcall NetUnjoinDomain(wstr wstr wstr long)
+@ stdcall NetUnregisterDomainNameChangeNotification(ptr)
 @ stdcall NetUseAdd(wstr long ptr ptr) wkscli.NetUseAdd
 @ stdcall NetUseDel(wstr wstr long) wkscli.NetUseDel
 @ stdcall NetUseEnum(wstr long ptr long ptr ptr ptr) wkscli.NetUseEnum
@@ -250,16 +274,17 @@
 @ stdcall NetUserModalsSet(wstr long ptr ptr) samcli.NetUserModalsSet
 @ stdcall NetUserSetGroups(wstr wstr long ptr long) samcli.NetUserSetGroups
 @ stdcall NetUserSetInfo(wstr wstr long ptr ptr) samcli.NetUserSetInfo
+@ stdcall NetValidateName(wstr wstr wstr wstr long)
 @ stdcall NetValidatePasswordPolicy(wstr ptr long ptr ptr) samcli.NetValidatePasswordPolicy
 @ stdcall NetValidatePasswordPolicyFree(ptr) samcli.NetValidatePasswordPolicyFree
 @ stdcall NetWkstaGetInfo(wstr long ptr)
-@ stub NetWkstaSetInfo
-@ stub NetWkstaTransportAdd
-@ stub NetWkstaTransportDel
+@ stdcall NetWkstaSetInfo(wstr long ptr ptr)
+@ stdcall NetWkstaTransportAdd(wstr long ptr ptr)
+@ stdcall NetWkstaTransportDel(wstr wstr long)
 @ stdcall NetWkstaTransportEnum (wstr long ptr long ptr ptr ptr)
 @ stdcall NetWkstaUserEnum(wstr long ptr long ptr ptr ptr)
 @ stdcall NetWkstaUserGetInfo(wstr long ptr)
-@ stub NetWkstaUserSetInfo
+@ stdcall NetWkstaUserSetInfo(wstr long ptr ptr)
 @ stdcall NetapipBufferAllocate(long ptr) netutils.NetapipBufferAllocate
 @ stdcall Netbios(ptr)
 @ stub NetpAccessCheck
@@ -270,7 +295,7 @@
 @ stub NetpAllocTStrFromString
 @ stub NetpAllocWStrFromStr
 @ stub NetpAllocWStrFromWStr
-@ stub NetpApiStatusToNtStatus
+@ stdcall NetpApiStatusToNtStatus(long)
 @ stub NetpAssertFailed
 @ stub NetpCloseConfigData
 @ stub NetpCopyStringToBuffer
@@ -288,9 +313,9 @@
 @ stub NetpGetPrivilege
 @ stub NetpHexDump
 @ stdcall NetpInitOemString(ptr str) ntdll.RtlInitAnsiString
-@ stub NetpIsRemote
-@ stub NetpIsUncComputerNameValid
-@ stub NetpLocalTimeZoneOffset
+@ stdcall NetpIsRemote(wstr ptr ptr long long)
+@ stdcall NetpIsUncComputerNameValid(wstr long long)
+@ stdcall NetpLocalTimeZoneOffset()
 @ stub NetpLogonPutUnicodeString
 @ stub NetpNetBiosAddName
 @ stub NetpNetBiosCall
@@ -301,7 +326,7 @@
 @ stub NetpNetBiosReset
 @ stub NetpNetBiosSend
 @ stdcall NetpNetBiosStatusToApiStatus(long)
-@ stub NetpNtStatusToApiStatus
+@ stdcall NetpNtStatusToApiStatus(long)
 @ stub NetpOpenConfigData
 @ stub NetpPackString
 @ stub NetpReleasePrivilege
@@ -312,12 +337,12 @@
 @ stub NetpSmbCheck
 @ stub NetpStringToNetBiosName
 @ stub NetpTStrArrayEntryCount
-@ stub NetpwNameCanonicalize
-@ stub NetpwNameCompare
-@ stub NetpwNameValidate
-@ stub NetpwPathCanonicalize
-@ stub NetpwPathCompare
-@ stub NetpwPathType
+@ stdcall NetpwNameCanonicalize(wstr ptr long long long)
+@ stdcall NetpwNameCompare(wstr wstr long long)
+@ stdcall NetpwNameValidate(wstr long long)
+@ stdcall NetpwPathCanonicalize(wstr ptr long wstr ptr long)
+@ stdcall NetpwPathCompare(wstr wstr long long)
+@ stdcall NetpwPathType(wstr ptr long)
 @ stdcall NlBindingAddServerToCache(wstr long) logoncli.NlBindingAddServerToCache
 @ stdcall NlBindingRemoveServerFromCache(wstr long) logoncli.NlBindingRemoveServerFromCache
 @ stdcall NlBindingSetAuthInfo(wstr wstr long ptr wstr) logoncli.NlBindingSetAuthInfo

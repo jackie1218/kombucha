@@ -1015,12 +1015,156 @@ typedef struct _MDNS_QUERY_REQUEST
     ULONG ulResendCount;
 } MDNS_QUERY_REQUEST, *PMDNS_QUERY_REQUEST;
 
+typedef enum _DNS_PROXY_INFORMATION_TYPE
+{
+    DNS_PROXY_INFORMATION_DIRECT,
+    DNS_PROXY_INFORMATION_DEFAULT_SETTINGS,
+    DNS_PROXY_INFORMATION_PROXY_NAME,
+    DNS_PROXY_INFORMATION_DOES_NOT_EXIST,
+} DNS_PROXY_INFORMATION_TYPE;
+
+typedef struct _DNS_PROXY_INFORMATION
+{
+    ULONG version;
+    DNS_PROXY_INFORMATION_TYPE proxyInformationType;
+    PWSTR proxyName;
+} DNS_PROXY_INFORMATION;
+
+typedef void (WINAPI *DNS_PROXY_COMPLETION_ROUTINE)(void *completionContext, DNS_STATUS status);
+
+typedef struct _DNS_APPLICATION_SETTINGS
+{
+    ULONG Version;
+    ULONG64 Flags;
+} DNS_APPLICATION_SETTINGS;
+
+typedef struct _DNS_CONNECTION_NAME
+{
+    WCHAR wszName[65];
+} DNS_CONNECTION_NAME;
+
+typedef struct _DNS_CONNECTION_NAME_LIST
+{
+    DWORD cNames;
+    DNS_CONNECTION_NAME *pNames;
+} DNS_CONNECTION_NAME_LIST;
+
+typedef struct _DNS_CONNECTION_PROXY_INFO
+{
+    DWORD Version;
+    WCHAR *pwszFriendlyName;
+    DWORD Flags;
+    DWORD Switch;
+    union
+    {
+        struct
+        {
+            WCHAR *pwszServer;
+            WCHAR *pwszUsername;
+            WCHAR *pwszPassword;
+            WCHAR *pwszException;
+            WCHAR *pwszExtraInfo;
+            WORD Port;
+        } Config;
+        struct
+        {
+            WCHAR *pwszScript;
+            WCHAR *pwszUsername;
+            WCHAR *pwszPassword;
+        } Script;
+    };
+} DNS_CONNECTION_PROXY_INFO;
+
+typedef struct _DNS_CONNECTION_PROXY_INFO_EX
+{
+    DNS_CONNECTION_PROXY_INFO ProxyInfo;
+    DWORD dwInterfaceIndex;
+    WCHAR *pwszConnectionName;
+    BOOL fDirectConfiguration;
+    HANDLE hConnection;
+} DNS_CONNECTION_PROXY_INFO_EX;
+
+typedef struct _DNS_CONNECTION_PROXY_ELEMENT
+{
+    DWORD Type;
+    DNS_CONNECTION_PROXY_INFO Info;
+} DNS_CONNECTION_PROXY_ELEMENT;
+
+typedef struct _DNS_CONNECTION_PROXY_LIST
+{
+    DWORD cProxies;
+    DNS_CONNECTION_PROXY_ELEMENT *pProxies;
+} DNS_CONNECTION_PROXY_LIST;
+
+typedef struct _DNS_QUERY_RAW_CANCEL
+{
+    CHAR reserved[32];
+} DNS_QUERY_RAW_CANCEL;
+
+typedef struct _DNS_QUERY_RAW_RESULT
+{
+    ULONG version;
+    DNS_STATUS queryStatus;
+    ULONG64 queryOptions;
+    ULONG64 queryRawOptions;
+    ULONG64 responseFlags;
+    ULONG queryRawResponseSize;
+    BYTE *queryRawResponse;
+    PDNS_RECORD queryRecords;
+    ULONG protocol;
+    union
+    {
+        ULONG raw[7];
+    } sourceAddr;
+} DNS_QUERY_RAW_RESULT;
+
+typedef void (WINAPI *DNS_QUERY_RAW_COMPLETION_ROUTINE)(void *queryContext, DNS_QUERY_RAW_RESULT *queryResults);
+
+typedef struct _DNS_QUERY_RAW_REQUEST
+{
+    ULONG version;
+    ULONG resultsVersion;
+    ULONG dnsQueryRawSize;
+    BYTE *dnsQueryRaw;
+    PWSTR dnsQueryName;
+    USHORT dnsQueryType;
+    ULONG64 queryOptions;
+    ULONG interfaceIndex;
+    DNS_QUERY_RAW_COMPLETION_ROUTINE queryCompletionCallback;
+    void *queryContext;
+    ULONG64 queryRawOptions;
+    ULONG customServersSize;
+    DNS_CUSTOM_SERVER *customServers;
+    ULONG protocol;
+    union
+    {
+        ULONG raw[7];
+    } queryAddr;
+} DNS_QUERY_RAW_REQUEST;
+
 DNS_STATUS WINAPI DnsAcquireContextHandle_A(DWORD,PVOID,PHANDLE);
 DNS_STATUS WINAPI DnsAcquireContextHandle_W(DWORD,PVOID,PHANDLE);
 #define DnsAcquireContextHandle WINELIB_NAME_AW(DnsAcquireContextHandle_)
+void WINAPI DnsConnectionFreeNameList(DNS_CONNECTION_NAME_LIST*);
+void WINAPI DnsConnectionFreeProxyInfo(DNS_CONNECTION_PROXY_INFO*);
+void WINAPI DnsConnectionFreeProxyInfoEx(DNS_CONNECTION_PROXY_INFO_EX*);
+void WINAPI DnsConnectionFreeProxyList(DNS_CONNECTION_PROXY_LIST*);
+DWORD WINAPI DnsConnectionGetNameList(DNS_CONNECTION_NAME_LIST*);
+DWORD WINAPI DnsConnectionGetProxyInfoForHostUrl(PCWSTR,BYTE*,DWORD,DWORD,DNS_CONNECTION_PROXY_INFO*);
+DWORD WINAPI DnsConnectionGetProxyInfoForHostUrlEx(PCWSTR,BYTE*,DWORD,DWORD,PCWSTR,DNS_CONNECTION_PROXY_INFO_EX*);
+DWORD WINAPI DnsConnectionGetProxyList(PCWSTR,DNS_CONNECTION_PROXY_LIST*);
 DNS_STATUS WINAPI DnsExtractRecordsFromMessage_W(PDNS_MESSAGE_BUFFER,WORD,PDNS_RECORDW*);
 DNS_STATUS WINAPI DnsExtractRecordsFromMessage_UTF8(PDNS_MESSAGE_BUFFER,WORD,PDNS_RECORDA*);
 VOID WINAPI DnsFree(PVOID,DNS_FREE_TYPE);
+void WINAPI DnsFreeCustomServers(DWORD*,DNS_CUSTOM_SERVER**);
+void WINAPI DnsFreeProxyName(PWSTR);
+DWORD WINAPI DnsGetApplicationSettings(DWORD*,DNS_CUSTOM_SERVER**,DNS_APPLICATION_SETTINGS*);
+DWORD WINAPI DnsGetProxyInformation(PCWSTR,DNS_PROXY_INFORMATION*,DNS_PROXY_INFORMATION*,DNS_PROXY_COMPLETION_ROUTINE,void*);
+DNS_STATUS WINAPI DnsCancelQueryRaw(DNS_QUERY_RAW_CANCEL*);
+DNS_STATUS WINAPI DnsQueryRaw(DNS_QUERY_RAW_REQUEST*,DNS_QUERY_RAW_CANCEL*);
+void WINAPI DnsQueryRawResultFree(DNS_QUERY_RAW_RESULT*);
+PDNS_SERVICE_INSTANCE WINAPI DnsServiceCopyInstance(PDNS_SERVICE_INSTANCE);
+DWORD WINAPI DnsSetApplicationSettings(DWORD,const DNS_CUSTOM_SERVER*,const DNS_APPLICATION_SETTINGS*);
 DNS_STATUS WINAPI DnsModifyRecordsInSet_A(PDNS_RECORDA,PDNS_RECORDA,DWORD,HANDLE,PVOID,PVOID);
 DNS_STATUS WINAPI DnsModifyRecordsInSet_W(PDNS_RECORDW,PDNS_RECORDW,DWORD,HANDLE,PVOID,PVOID);
 DNS_STATUS WINAPI DnsModifyRecordsInSet_UTF8(PDNS_RECORDA,PDNS_RECORDA,DWORD,HANDLE,PVOID,PVOID);

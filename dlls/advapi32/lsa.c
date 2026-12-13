@@ -1190,3 +1190,289 @@ BOOLEAN WINAPI AuditQuerySystemPolicy(const GUID* guids, ULONG count, AUDIT_POLI
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     return FALSE;
 }
+
+NTSTATUS WINAPI LsaCreateAccount(LSA_HANDLE policy, PSID sid, ACCESS_MASK access, PLSA_HANDLE account)
+{
+    FIXME("(%p, %p, %#lx, %p): stub\n", policy, sid, access, account);
+    if (!account) return STATUS_INVALID_PARAMETER;
+    *account = (LSA_HANDLE)(ULONG_PTR)0x4c534141;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaOpenAccount(LSA_HANDLE policy, PSID sid, ACCESS_MASK access, PLSA_HANDLE account)
+{
+    FIXME("(%p, %p, %#lx, %p): stub\n", policy, sid, access, account);
+    if (!account) return STATUS_INVALID_PARAMETER;
+    *account = (LSA_HANDLE)(ULONG_PTR)0x4c534141;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaAddPrivilegesToAccount(LSA_HANDLE account, PPRIVILEGE_SET privileges)
+{
+    FIXME("(%p, %p): stub\n", account, privileges);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaRemovePrivilegesFromAccount(LSA_HANDLE account, BOOLEAN all_privs, PPRIVILEGE_SET privileges)
+{
+    FIXME("(%p, %u, %p): stub\n", account, all_privs, privileges);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaEnumeratePrivilegesOfAccount(LSA_HANDLE account, PPRIVILEGE_SET *privileges)
+{
+    FIXME("(%p, %p): stub\n", account, privileges);
+    if (!privileges) return STATUS_INVALID_PARAMETER;
+    *privileges = NULL;
+    return STATUS_NO_MORE_ENTRIES;
+}
+
+NTSTATUS WINAPI LsaEnumeratePrivileges(LSA_HANDLE policy, PULONG enum_ctx, PVOID *buffer, ULONG pref_max_len, PULONG count)
+{
+    FIXME("(%p, %p, %p, %lu, %p): stub\n", policy, enum_ctx, buffer, pref_max_len, count);
+    if (buffer) *buffer = NULL;
+    if (count) *count = 0;
+    return STATUS_NO_MORE_ENTRIES;
+}
+
+NTSTATUS WINAPI LsaGetSystemAccessAccount(LSA_HANDLE account, PULONG access)
+{
+    FIXME("(%p, %p): stub\n", account, access);
+    if (!access) return STATUS_INVALID_PARAMETER;
+    *access = 0;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaSetSystemAccessAccount(LSA_HANDLE account, ULONG access)
+{
+    FIXME("(%p, %#lx): stub\n", account, access);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaCreateTrustedDomain(LSA_HANDLE policy, PLSA_TRUST_INFORMATION info, ACCESS_MASK access, PLSA_HANDLE domain)
+{
+    FIXME("(%p, %p, %#lx, %p): stub\n", policy, info, access, domain);
+    if (domain) *domain = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaOpenTrustedDomain(LSA_HANDLE policy, PSID sid, ACCESS_MASK access, PLSA_HANDLE domain)
+{
+    FIXME("(%p, %p, %#lx, %p): stub\n", policy, sid, access, domain);
+    if (domain) *domain = NULL;
+    return STATUS_OBJECT_NAME_NOT_FOUND;
+}
+
+NTSTATUS WINAPI LsaQueryInfoTrustedDomain(LSA_HANDLE domain, TRUSTED_INFORMATION_CLASS cls, PVOID *buf)
+{
+    FIXME("(%p, %d, %p): stub\n", domain, cls, buf);
+    if (buf) *buf = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaSetInformationTrustedDomain(LSA_HANDLE domain, TRUSTED_INFORMATION_CLASS cls, PVOID buf)
+{
+    FIXME("(%p, %d, %p): stub\n", domain, cls, buf);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaOpenPolicySce(PLSA_UNICODE_STRING sys_name, PLSA_OBJECT_ATTRIBUTES attrs, ACCESS_MASK access, PLSA_HANDLE handle)
+{
+    return LsaOpenPolicy(sys_name, attrs, access, handle);
+}
+
+NTSTATUS WINAPI LsaLookupPrivilegeValue(LSA_HANDLE policy, PLSA_UNICODE_STRING name, PLUID luid)
+{
+    WCHAR *str;
+    BOOL ret;
+
+    TRACE("(%p, %p, %p)\n", policy, name, luid);
+    if (!name || !name->Buffer || !luid) return STATUS_INVALID_PARAMETER;
+    if (!(str = malloc(name->Length + sizeof(WCHAR)))) return STATUS_NO_MEMORY;
+    memcpy(str, name->Buffer, name->Length);
+    str[name->Length / sizeof(WCHAR)] = 0;
+    ret = LookupPrivilegeValueW(NULL, str, luid);
+    free(str);
+    return ret ? STATUS_SUCCESS : STATUS_NO_SUCH_PRIVILEGE;
+}
+
+NTSTATUS WINAPI LsaQueryDomainInformationPolicy(LSA_HANDLE policy, ULONG cls, PVOID *buf)
+{
+    FIXME("(%p, %lu, %p): stub\n", policy, cls, buf);
+    if (buf) *buf = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaSetDomainInformationPolicy(LSA_HANDLE policy, ULONG cls, PVOID buf)
+{
+    FIXME("(%p, %lu, %p): stub\n", policy, cls, buf);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaQuerySecurityObject(LSA_HANDLE object, SECURITY_INFORMATION info, PSECURITY_DESCRIPTOR *sd)
+{
+    FIXME("(%p, %#lx, %p): stub\n", object, info, sd);
+    if (sd) *sd = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaSetSecurityObject(LSA_HANDLE object, SECURITY_INFORMATION info, PSECURITY_DESCRIPTOR sd)
+{
+    FIXME("(%p, %#lx, %p): stub\n", object, info, sd);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaQueryForestTrustInformation(LSA_HANDLE policy, PLSA_UNICODE_STRING domain_name, void **info)
+{
+    FIXME("(%p, %p, %p): stub\n", policy, domain_name, info);
+    if (info) *info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI LsaQueryForestTrustInformation2(LSA_HANDLE policy, PLSA_UNICODE_STRING domain_name, ULONG ver, void **info)
+{
+    FIXME("(%p, %p, %lu, %p): stub\n", policy, domain_name, ver, info);
+    if (info) *info = NULL;
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI LsaSetForestTrustInformation(LSA_HANDLE policy, PLSA_UNICODE_STRING domain_name, void *info, BOOLEAN check_only, void **collisions)
+{
+    FIXME("(%p, %p, %p, %u, %p): stub\n", policy, domain_name, info, check_only, collisions);
+    if (collisions) *collisions = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaSetForestTrustInformation2(LSA_HANDLE policy, PLSA_UNICODE_STRING domain_name, ULONG ver, void *info, BOOLEAN check_only, void **collisions)
+{
+    FIXME("(%p, %p, %lu, %p, %u, %p): stub\n", policy, domain_name, ver, info, check_only, collisions);
+    if (collisions) *collisions = NULL;
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaManageSidNameMapping(ULONG op, void *in_buf, void **out_buf)
+{
+    FIXME("(%lu, %p, %p): stub\n", op, in_buf, out_buf);
+    if (out_buf) *out_buf = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaGetQuotasForAccount(LSA_HANDLE account, PQUOTA_LIMITS quotas)
+{
+    FIXME("(%p, %p): stub\n", account, quotas);
+    if (quotas) memset(quotas, 0, sizeof(*quotas));
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaSetQuotasForAccount(LSA_HANDLE account, PQUOTA_LIMITS quotas)
+{
+    FIXME("(%p, %p): stub\n", account, quotas);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaClearAuditLog(LSA_HANDLE policy)
+{
+    FIXME("(%p): stub\n", policy);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaGetRemoteUserName(PLSA_UNICODE_STRING sys_name, PLSA_UNICODE_STRING *user, PLSA_UNICODE_STRING *domain)
+{
+    FIXME("(%p, %p, %p): stub\n", sys_name, user, domain);
+    return STATUS_NOT_IMPLEMENTED;
+}
+
+NTSTATUS WINAPI LsaValidateProcUniqueLuid(LUID *luid)
+{
+    FIXME("(%p): stub\n", luid);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaGetAppliedCAPIDs(PLSA_UNICODE_STRING sys_name, PSID **capids, PULONG count)
+{
+    FIXME("(%p, %p, %p): stub\n", sys_name, capids, count);
+    if (capids) *capids = NULL;
+    if (count) *count = 0;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaQueryCAPs(PSID *capids, ULONG count, void **caps, PULONG cap_count)
+{
+    FIXME("(%p, %lu, %p, %p): stub\n", capids, count, caps, cap_count);
+    if (caps) *caps = NULL;
+    if (cap_count) *cap_count = 0;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaSetCAPs(void *caps, ULONG count, ULONG flags)
+{
+    FIXME("(%p, %lu, %#lx): stub\n", caps, count, flags);
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaDisableUserArso(PSID sid)
+{
+    FIXME("(%p): stub\n", sid);
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaEnableUserArso(PSID sid)
+{
+    FIXME("(%p): stub\n", sid);
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaIsUserArsoAllowed(BOOL *allowed)
+{
+    if (allowed) *allowed = FALSE;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaIsUserArsoEnabled(PSID sid, BOOL *enabled)
+{
+    if (enabled) *enabled = FALSE;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaConfigureAutoLogonCredentials(void)
+{
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaGetDeviceRegistrationInfo(void **info)
+{
+    if (info) *info = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaInvokeTrustScanner(void *a1, void *a2, void *a3, void *a4)
+{
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaProfileDeleted(PSID sid)
+{
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaPurgeLocalSystemAccessTable(void)
+{
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI LsaQueryLocalSystemAccess(PSID sid, ULONG *access)
+{
+    if (access) *access = 0;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaQueryLocalSystemAccessAll(void **entries)
+{
+    if (entries) *entries = NULL;
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI LsaSetLocalSystemAccess(void *entry)
+{
+    return STATUS_NOT_SUPPORTED;
+}

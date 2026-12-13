@@ -5911,6 +5911,41 @@ NTSTATUS WINAPI BCryptKeyDerivation( BCRYPT_KEY_HANDLE handle, BCryptBufferDesc 
     return status;
 }
 
+NTSTATUS WINAPI BCryptEncapsulate( BCRYPT_KEY_HANDLE handle, PUCHAR secret_key, ULONG secret_key_len,
+                                   ULONG *ret_secret_len, PUCHAR cipher_text, ULONG cipher_text_len,
+                                   ULONG *ret_cipher_len, ULONG flags )
+{
+    const struct key *key = get_key_object( handle );
+
+    TRACE( "%p, %p, %lu, %p, %p, %lu, %p, %#lx\n", handle, secret_key, secret_key_len,
+           ret_secret_len, cipher_text, cipher_text_len, ret_cipher_len, flags );
+
+    if (!key) return STATUS_INVALID_HANDLE;
+    if (flags || !ret_secret_len || !ret_cipher_len) return STATUS_INVALID_PARAMETER;
+    if ((secret_key && !secret_key_len) || (cipher_text && !cipher_text_len))
+        return STATUS_INVALID_PARAMETER;
+
+    FIXME( "key encapsulation for algorithm %u not yet implemented\n", key->alg_id );
+    return STATUS_NOT_SUPPORTED;
+}
+
+NTSTATUS WINAPI BCryptDecapsulate( BCRYPT_KEY_HANDLE handle, PUCHAR cipher_text, ULONG cipher_text_len,
+                                   PUCHAR secret_key, ULONG secret_key_len, ULONG *ret_secret_len,
+                                   ULONG flags )
+{
+    const struct key *key = get_key_object( handle );
+
+    TRACE( "%p, %p, %lu, %p, %lu, %p, %#lx\n", handle, cipher_text, cipher_text_len,
+           secret_key, secret_key_len, ret_secret_len, flags );
+
+    if (!key) return STATUS_INVALID_HANDLE;
+    if (flags || !cipher_text || !cipher_text_len || !ret_secret_len)
+        return STATUS_INVALID_PARAMETER;
+
+    FIXME( "key decapsulation for algorithm %u not yet implemented\n", key->alg_id );
+    return STATUS_NOT_SUPPORTED;
+}
+
 BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved )
 {
     switch (reason)

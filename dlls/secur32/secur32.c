@@ -1194,6 +1194,34 @@ BOOLEAN WINAPI TranslateNameW(
     return FALSE;
 }
 
+void WINAPI SecpFreeMemory(void *ptr)
+{
+    LocalFree(ptr);
+}
+
+NTSTATUS WINAPI SecpTranslateName(LPCWSTR domain, LPCWSTR name, EXTENDED_NAME_FORMAT supplied,
+                                  EXTENDED_NAME_FORMAT desired, LPWSTR out_name, PULONG out_size)
+{
+    FIXME("%s, %s, %d, %d, %p, %p: stub\n", debugstr_w(domain), debugstr_w(name), supplied, desired, out_name, out_size);
+    return STATUS_NONE_MAPPED;
+}
+
+NTSTATUS WINAPI SecpTranslateNameEx(LPCWSTR domain, LPCWSTR name, EXTENDED_NAME_FORMAT supplied,
+                                    EXTENDED_NAME_FORMAT *desired, ULONG desired_count, LPWSTR **out_names)
+{
+    FIXME("%s, %s, %d, %p, %lu, %p: stub\n", debugstr_w(domain), debugstr_w(name), supplied, desired, desired_count, out_names);
+    if (out_names) *out_names = NULL;
+    return STATUS_NONE_MAPPED;
+}
+
+NTSTATUS WINAPI SecGetLocaleSpecificEncryptionRules(ULONG *rules)
+{
+    TRACE("%p\n", rules);
+    if (!rules) return STATUS_INVALID_PARAMETER;
+    *rules = 0;
+    return STATUS_SUCCESS;
+}
+
 /***********************************************************************
  *		DllMain (SECUR32.0)
  */

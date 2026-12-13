@@ -5387,3 +5387,1282 @@ DWORD WINAPI SetCurrentThreadCompartmentId( NET_IF_COMPARTMENT_ID id )
     FIXME( "(%x): stub\n", id );
     return ERROR_SUCCESS;
 }
+
+/***********************************************************************
+ *    GetDefaultCompartmentId (IPHLPAPI.@)
+ */
+NET_IF_COMPARTMENT_ID WINAPI GetDefaultCompartmentId( void )
+{
+    TRACE( "()\n" );
+    return NET_IF_COMPARTMENT_ID_PRIMARY;
+}
+
+/***********************************************************************
+ *    GetCurrentThreadCompartmentScope (IPHLPAPI.@)
+ */
+void WINAPI GetCurrentThreadCompartmentScope( PCOMPARTMENT_SCOPE scope, PCOMPARTMENT_ID id )
+{
+    TRACE( "(%p, %p)\n", scope, id );
+    if (scope) *scope = 1;
+    if (id) *id = GetCurrentThreadCompartmentId();
+}
+
+/***********************************************************************
+ *    SetCurrentThreadCompartmentScope (IPHLPAPI.@)
+ */
+DWORD WINAPI SetCurrentThreadCompartmentScope( COMPARTMENT_SCOPE scope )
+{
+    FIXME( "(%lu): stub\n", scope );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *    GetSessionCompartmentId (IPHLPAPI.@)
+ */
+NET_IF_COMPARTMENT_ID WINAPI GetSessionCompartmentId( ULONG session_id )
+{
+    TRACE( "(%lu)\n", session_id );
+    return NET_IF_COMPARTMENT_ID_PRIMARY;
+}
+
+/***********************************************************************
+ *    SetSessionCompartmentId (IPHLPAPI.@)
+ */
+DWORD WINAPI SetSessionCompartmentId( ULONG session_id, NET_IF_COMPARTMENT_ID id )
+{
+    FIXME( "(%lu, %u): stub\n", session_id, id );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *    GetJobCompartmentId (IPHLPAPI.@)
+ */
+NET_IF_COMPARTMENT_ID WINAPI GetJobCompartmentId( HANDLE job )
+{
+    TRACE( "(%p)\n", job );
+    return NET_IF_COMPARTMENT_ID_PRIMARY;
+}
+
+/***********************************************************************
+ *    SetJobCompartmentId (IPHLPAPI.@)
+ */
+DWORD WINAPI SetJobCompartmentId( HANDLE job, NET_IF_COMPARTMENT_ID id )
+{
+    FIXME( "(%p, %u): stub\n", job, id );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *    GetInterfaceCompartmentId (IPHLPAPI.@)
+ */
+NET_IF_COMPARTMENT_ID WINAPI GetInterfaceCompartmentId( const NET_LUID *luid )
+{
+    TRACE( "(%p)\n", luid );
+    if (!luid) return NET_IF_COMPARTMENT_ID_UNSPECIFIED;
+    return NET_IF_COMPARTMENT_ID_PRIMARY;
+}
+
+static const GUID default_compartment_guid =
+    { 0x8d524e6e, 0x0528, 0x4512, { 0x90, 0x41, 0x16, 0x6f, 0x04, 0x62, 0xb5, 0x4c } };
+
+/***********************************************************************
+ *    ConvertCompartmentIdToGuid (IPHLPAPI.@)
+ */
+DWORD WINAPI ConvertCompartmentIdToGuid( COMPARTMENT_ID id, GUID *guid )
+{
+    TRACE( "(%lu, %p)\n", id, guid );
+
+    if (!guid || id == NET_IF_COMPARTMENT_ID_UNSPECIFIED)
+        return ERROR_INVALID_PARAMETER;
+
+    if (id == NET_IF_COMPARTMENT_ID_PRIMARY)
+    {
+        *guid = default_compartment_guid;
+        return NO_ERROR;
+    }
+
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *    ConvertCompartmentGuidToId (IPHLPAPI.@)
+ */
+DWORD WINAPI ConvertCompartmentGuidToId( const GUID *guid, PCOMPARTMENT_ID id )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(guid), id );
+
+    if (!guid || !id)
+        return ERROR_INVALID_PARAMETER;
+
+    if (IsEqualGUID( guid, &default_compartment_guid ))
+    {
+        *id = NET_IF_COMPARTMENT_ID_PRIMARY;
+        return NO_ERROR;
+    }
+
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *    ConvertIpv4MaskToLength (IPHLPAPI.@)
+ */
+DWORD WINAPI ConvertIpv4MaskToLength( ULONG mask, UINT8 *mask_len )
+{
+    ULONG host_mask;
+    UINT8 len = 0;
+
+    TRACE( "(%#lx, %p)\n", mask, mask_len );
+
+    if (!mask_len)
+        return ERROR_INVALID_PARAMETER;
+
+    host_mask = ntohl( mask );
+    while (host_mask & 0x80000000u)
+    {
+        len++;
+        host_mask <<= 1;
+    }
+
+    if (host_mask != 0)
+        return ERROR_INVALID_PARAMETER;
+
+    *mask_len = len;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    ConvertStringToGuidA (IPHLPAPI.@)
+ */
+DWORD WINAPI ConvertStringToGuidA( const char *str, GUID *guid )
+{
+    WCHAR buf[64];
+    int len;
+
+    TRACE( "(%s, %p)\n", debugstr_a(str), guid );
+
+    if (!str || !guid)
+        return ERROR_INVALID_PARAMETER;
+
+    len = MultiByteToWideChar( CP_ACP, 0, str, -1, buf, ARRAY_SIZE(buf) );
+    if (!len)
+        return ERROR_INVALID_PARAMETER;
+
+    return ConvertStringToGuidW( buf, guid );
+}
+
+/***********************************************************************
+ *    ConvertInterfacePhysicalAddressToLuid (IPHLPAPI.@)
+ */
+DWORD WINAPI ConvertInterfacePhysicalAddressToLuid( const UCHAR *addr, ULONG len, NET_LUID *luid )
+{
+    MIB_IF_TABLE2 *table;
+    DWORD err, i;
+
+    TRACE( "(%p, %lu, %p)\n", addr, len, luid );
+
+    if (!addr || !luid || len > IF_MAX_PHYS_ADDRESS_LENGTH)
+        return ERROR_INVALID_PARAMETER;
+
+    err = GetIfTable2( &table );
+    if (err) return err;
+
+    err = ERROR_FILE_NOT_FOUND;
+    for (i = 0; i < table->NumEntries; i++)
+    {
+        if (table->Table[i].PhysicalAddressLength == len &&
+            !memcmp( table->Table[i].PhysicalAddress, addr, len ))
+        {
+            *luid = table->Table[i].InterfaceLuid;
+            err = NO_ERROR;
+            break;
+        }
+    }
+
+    FreeMibTable( table );
+    return err;
+}
+
+/***********************************************************************
+ *    InitializeIpInterfaceEntry (IPHLPAPI.@)
+ */
+void WINAPI InitializeIpInterfaceEntry( MIB_IPINTERFACE_ROW *row )
+{
+    TRACE( "(%p)\n", row );
+
+    if (!row) return;
+    memset( row, 0, sizeof(*row) );
+    row->Family = AF_UNSPEC;
+    row->MaxReassemblySize = 0xffffffff;
+    row->MinRouterAdvertisementInterval = 0xffffffff;
+    row->MaxRouterAdvertisementInterval = 0xffffffff;
+    row->UseAutomaticMetric = TRUE;
+    row->UseNeighborUnreachabilityDetection = TRUE;
+    row->RouterDiscoveryBehavior = RouterDiscoveryUnchanged;
+    row->DadTransmits = 0xffffffff;
+    row->BaseReachableTime = 0xffffffff;
+    row->RetransmitTime = 0xffffffff;
+    row->PathMtuDiscoveryTimeout = 0xffffffff;
+    row->LinkLocalAddressBehavior = LinkLocalUnchanged;
+    row->LinkLocalAddressTimeout = 0xffffffff;
+    row->SitePrefixLength = 0xff;
+    row->Metric = 0xffffffff;
+    row->NlMtu = 0xffffffff;
+    row->ReachableTime = 0xffffffff;
+}
+
+/***********************************************************************
+ *    InitializeUnicastIpAddressEntry (IPHLPAPI.@)
+ */
+void WINAPI InitializeUnicastIpAddressEntry( MIB_UNICASTIPADDRESS_ROW *row )
+{
+    TRACE( "(%p)\n", row );
+
+    if (!row) return;
+    memset( row, 0, sizeof(*row) );
+    row->PrefixOrigin = IpPrefixOriginUnchanged;
+    row->SuffixOrigin = IpSuffixOriginUnchanged;
+    row->ValidLifetime = 0xffffffff;
+    row->PreferredLifetime = 0xffffffff;
+    row->OnLinkPrefixLength = 0xff;
+    row->DadState = IpDadStatePreferred;
+}
+
+/***********************************************************************
+ *    InitializeIpForwardEntry (IPHLPAPI.@)
+ */
+void WINAPI InitializeIpForwardEntry( MIB_IPFORWARD_ROW2 *row )
+{
+    TRACE( "(%p)\n", row );
+
+    if (!row) return;
+    memset( row, 0, sizeof(*row) );
+    row->SitePrefixLength = 0xff;
+    row->ValidLifetime = 0xffffffff;
+    row->PreferredLifetime = 0xffffffff;
+    row->Metric = 0xffffffff;
+    row->Protocol = MIB_IPPROTO_NETMGMT;
+    row->AutoconfigureAddress = TRUE;
+    row->Origin = NlroManual;
+}
+
+static BOOL sockaddr_inet_equal( const SOCKADDR_INET *a, const SOCKADDR_INET *b )
+{
+    if (a->si_family != b->si_family) return FALSE;
+    if (a->si_family == AF_INET)
+        return a->Ipv4.sin_addr.s_addr == b->Ipv4.sin_addr.s_addr;
+    if (a->si_family == AF_INET6)
+        return !memcmp( &a->Ipv6.sin6_addr, &b->Ipv6.sin6_addr, sizeof(IN6_ADDR) );
+    return FALSE;
+}
+
+/***********************************************************************
+ *    GetIpForwardEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIpForwardEntry2( MIB_IPFORWARD_ROW2 *row )
+{
+    MIB_IPFORWARD_TABLE2 *table;
+    NET_LUID luid;
+    DWORD err, i;
+
+    TRACE( "(%p)\n", row );
+
+    if (!row) return ERROR_INVALID_PARAMETER;
+    if (row->DestinationPrefix.Prefix.si_family != AF_INET &&
+        row->DestinationPrefix.Prefix.si_family != AF_INET6)
+        return ERROR_INVALID_PARAMETER;
+
+    luid = row->InterfaceLuid;
+    if (!luid.Value)
+    {
+        err = ConvertInterfaceIndexToLuid( row->InterfaceIndex, &luid );
+        if (err) return err;
+    }
+
+    err = GetIpForwardTable2( row->DestinationPrefix.Prefix.si_family, &table );
+    if (err) return err;
+
+    err = ERROR_NOT_FOUND;
+    for (i = 0; i < table->NumEntries; i++)
+    {
+        const MIB_IPFORWARD_ROW2 *entry = &table->Table[i];
+        if (entry->InterfaceLuid.Value == luid.Value &&
+            entry->DestinationPrefix.PrefixLength == row->DestinationPrefix.PrefixLength &&
+            sockaddr_inet_equal( &entry->DestinationPrefix.Prefix, &row->DestinationPrefix.Prefix ) &&
+            sockaddr_inet_equal( &entry->NextHop, &row->NextHop ))
+        {
+            *row = *entry;
+            err = NO_ERROR;
+            break;
+        }
+    }
+
+    FreeMibTable( table );
+    return err;
+}
+
+/***********************************************************************
+ *    GetIpNetEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIpNetEntry2( MIB_IPNET_ROW2 *row )
+{
+    MIB_IPNET_TABLE2 *table;
+    NET_LUID luid;
+    DWORD err, i;
+
+    TRACE( "(%p)\n", row );
+
+    if (!row) return ERROR_INVALID_PARAMETER;
+    if (row->Address.si_family != AF_INET && row->Address.si_family != AF_INET6)
+        return ERROR_INVALID_PARAMETER;
+
+    luid = row->InterfaceLuid;
+    if (!luid.Value)
+    {
+        err = ConvertInterfaceIndexToLuid( row->InterfaceIndex, &luid );
+        if (err) return err;
+    }
+
+    err = GetIpNetTable2( row->Address.si_family, &table );
+    if (err) return err;
+
+    err = ERROR_NOT_FOUND;
+    for (i = 0; i < table->NumEntries; i++)
+    {
+        const MIB_IPNET_ROW2 *entry = &table->Table[i];
+        if (entry->InterfaceLuid.Value == luid.Value &&
+            sockaddr_inet_equal( &entry->Address, &row->Address ))
+        {
+            *row = *entry;
+            err = NO_ERROR;
+            break;
+        }
+    }
+
+    FreeMibTable( table );
+    return err;
+}
+
+/***********************************************************************
+ *    GetAnycastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI GetAnycastIpAddressEntry( MIB_ANYCASTIPADDRESS_ROW *row )
+{
+    MIB_ANYCASTIPADDRESS_TABLE *table;
+    NET_LUID luid;
+    DWORD err, i;
+
+    TRACE( "(%p)\n", row );
+
+    if (!row) return ERROR_INVALID_PARAMETER;
+    if (row->Address.si_family != AF_INET && row->Address.si_family != AF_INET6)
+        return ERROR_INVALID_PARAMETER;
+
+    luid = row->InterfaceLuid;
+    if (!luid.Value)
+    {
+        err = ConvertInterfaceIndexToLuid( row->InterfaceIndex, &luid );
+        if (err) return err;
+    }
+
+    err = GetAnycastIpAddressTable( row->Address.si_family, &table );
+    if (err) return err;
+
+    err = ERROR_NOT_FOUND;
+    for (i = 0; i < table->NumEntries; i++)
+    {
+        const MIB_ANYCASTIPADDRESS_ROW *entry = &table->Table[i];
+        if (entry->InterfaceLuid.Value == luid.Value &&
+            sockaddr_inet_equal( &entry->Address, &row->Address ))
+        {
+            *row = *entry;
+            err = NO_ERROR;
+            break;
+        }
+    }
+
+    FreeMibTable( table );
+    return err;
+}
+
+/***********************************************************************
+ *    GetMulticastIpAddressTable (IPHLPAPI.@)
+ */
+DWORD WINAPI GetMulticastIpAddressTable( ADDRESS_FAMILY family, MIB_MULTICASTIPADDRESS_TABLE **table )
+{
+    MIB_MULTICASTIPADDRESS_TABLE *ret;
+
+    TRACE( "(%u, %p)\n", family, table );
+
+    if (!table || (family != AF_INET && family != AF_INET6 && family != AF_UNSPEC))
+        return ERROR_INVALID_PARAMETER;
+
+    ret = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*ret) );
+    if (!ret) return ERROR_NOT_ENOUGH_MEMORY;
+
+    ret->NumEntries = 0;
+    *table = ret;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetMulticastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI GetMulticastIpAddressEntry( MIB_MULTICASTIPADDRESS_ROW *row )
+{
+    TRACE( "(%p)\n", row );
+
+    if (!row) return ERROR_INVALID_PARAMETER;
+    if (row->Address.si_family != AF_INET && row->Address.si_family != AF_INET6)
+        return ERROR_INVALID_PARAMETER;
+
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *    GetIfStackTable (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIfStackTable( MIB_IFSTACK_TABLE **table )
+{
+    MIB_IF_TABLE2 *if_table;
+    MIB_IFSTACK_TABLE *ret;
+    DWORD err, i, count;
+
+    TRACE( "(%p)\n", table );
+
+    if (!table) return ERROR_INVALID_PARAMETER;
+
+    err = GetIfTable2( &if_table );
+    if (err) return err;
+
+    count = if_table->NumEntries;
+    ret = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY,
+                     FIELD_OFFSET(MIB_IFSTACK_TABLE, Table[count ? count : 1]) );
+    if (!ret)
+    {
+        FreeMibTable( if_table );
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+
+    ret->NumEntries = count;
+    for (i = 0; i < count; i++)
+    {
+        ret->Table[i].HigherLayerInterfaceIndex = if_table->Table[i].InterfaceIndex;
+        ret->Table[i].LowerLayerInterfaceIndex = 0;
+    }
+
+    FreeMibTable( if_table );
+    *table = ret;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetInvertedIfStackTable (IPHLPAPI.@)
+ */
+DWORD WINAPI GetInvertedIfStackTable( MIB_INVERTEDIFSTACK_TABLE **table )
+{
+    MIB_IF_TABLE2 *if_table;
+    MIB_INVERTEDIFSTACK_TABLE *ret;
+    DWORD err, i, count;
+
+    TRACE( "(%p)\n", table );
+
+    if (!table) return ERROR_INVALID_PARAMETER;
+
+    err = GetIfTable2( &if_table );
+    if (err) return err;
+
+    count = if_table->NumEntries;
+    ret = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY,
+                     FIELD_OFFSET(MIB_INVERTEDIFSTACK_TABLE, Table[count ? count : 1]) );
+    if (!ret)
+    {
+        FreeMibTable( if_table );
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+
+    ret->NumEntries = count;
+    for (i = 0; i < count; i++)
+    {
+        ret->Table[i].LowerLayerInterfaceIndex = 0;
+        ret->Table[i].HigherLayerInterfaceIndex = if_table->Table[i].InterfaceIndex;
+    }
+
+    FreeMibTable( if_table );
+    *table = ret;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetIpPathTable (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIpPathTable( ADDRESS_FAMILY family, MIB_IPPATH_TABLE **table )
+{
+    MIB_IPPATH_TABLE *ret;
+
+    TRACE( "(%u, %p)\n", family, table );
+
+    if (!table || (family != AF_INET && family != AF_INET6 && family != AF_UNSPEC))
+        return ERROR_INVALID_PARAMETER;
+
+    ret = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*ret) );
+    if (!ret) return ERROR_NOT_ENOUGH_MEMORY;
+
+    ret->NumEntries = 0;
+    *table = ret;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetIpPathEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIpPathEntry( MIB_IPPATH_ROW *row )
+{
+    TRACE( "(%p)\n", row );
+
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *    FlushIpPathTable (IPHLPAPI.@)
+ */
+DWORD WINAPI FlushIpPathTable( ADDRESS_FAMILY family )
+{
+    TRACE( "(%u)\n", family );
+
+    if (family != AF_INET && family != AF_INET6 && family != AF_UNSPEC)
+        return ERROR_INVALID_PARAMETER;
+
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetIpErrorString (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIpErrorString( IP_STATUS error_code, PWSTR buffer, PDWORD size )
+{
+    const WCHAR *msg;
+    DWORD len;
+
+    TRACE( "(%lu, %p, %p)\n", error_code, buffer, size );
+
+    if (!size) return ERROR_INVALID_PARAMETER;
+
+    switch (error_code)
+    {
+    case IP_SUCCESS:               msg = L"Success"; break;
+    case IP_BUF_TOO_SMALL:         msg = L"Buffer too small"; break;
+    case IP_DEST_NET_UNREACHABLE:  msg = L"Destination network unreachable"; break;
+    case IP_DEST_HOST_UNREACHABLE: msg = L"Destination host unreachable"; break;
+    case IP_DEST_PROT_UNREACHABLE: msg = L"Destination protocol unreachable"; break;
+    case IP_DEST_PORT_UNREACHABLE: msg = L"Destination port unreachable"; break;
+    case IP_NO_RESOURCES:          msg = L"Insufficient IP resources"; break;
+    case IP_BAD_OPTION:            msg = L"Bad IP option"; break;
+    case IP_HW_ERROR:              msg = L"Hardware error"; break;
+    case IP_PACKET_TOO_BIG:        msg = L"Packet too big"; break;
+    case IP_REQ_TIMED_OUT:         msg = L"Request timed out"; break;
+    case IP_BAD_REQ:               msg = L"Bad request"; break;
+    case IP_BAD_ROUTE:             msg = L"Bad route"; break;
+    case IP_TTL_EXPIRED_TRANSIT:   msg = L"TTL expired in transit"; break;
+    case IP_TTL_EXPIRED_REASSEM:   msg = L"TTL expired during reassembly"; break;
+    case IP_PARAM_PROBLEM:         msg = L"Parameter problem"; break;
+    case IP_SOURCE_QUENCH:         msg = L"Source quench"; break;
+    case IP_OPTION_TOO_BIG:        msg = L"Option too big"; break;
+    case IP_BAD_DESTINATION:       msg = L"Bad destination"; break;
+    case IP_GENERAL_FAILURE:       msg = L"General failure"; break;
+    default:                       return ERROR_INVALID_PARAMETER;
+    }
+
+    len = wcslen( msg );
+    if (!buffer || *size <= len)
+    {
+        *size = len + 1;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+
+    memcpy( buffer, msg, (len + 1) * sizeof(WCHAR) );
+    *size = len;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetNetworkConnectivityHint (IPHLPAPI.@)
+ */
+DWORD WINAPI GetNetworkConnectivityHint( NL_NETWORK_CONNECTIVITY_HINT *hint )
+{
+    MIB_IF_TABLE2 *table;
+    DWORD i;
+    BOOL has_active = FALSE;
+
+    TRACE( "(%p)\n", hint );
+
+    if (!hint) return ERROR_INVALID_PARAMETER;
+
+    memset( hint, 0, sizeof(*hint) );
+    hint->ConnectivityCost = NetworkConnectivityCostHintUnrestricted;
+
+    if (!GetIfTable2( &table ))
+    {
+        for (i = 0; i < table->NumEntries; i++)
+        {
+            if (table->Table[i].Type != IF_TYPE_SOFTWARE_LOOPBACK &&
+                table->Table[i].OperStatus == IfOperStatusUp)
+            {
+                has_active = TRUE;
+                break;
+            }
+        }
+        FreeMibTable( table );
+    }
+
+    hint->ConnectivityLevel = has_active ? NetworkConnectivityLevelHintInternetAccess
+                                         : NetworkConnectivityLevelHintLocalAccess;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetNetworkConnectivityHintForInterface (IPHLPAPI.@)
+ */
+DWORD WINAPI GetNetworkConnectivityHintForInterface( NET_IFINDEX index, NL_NETWORK_CONNECTIVITY_HINT *hint )
+{
+    MIB_IF_ROW2 row;
+    DWORD err;
+
+    TRACE( "(%lu, %p)\n", index, hint );
+
+    if (!hint || !index) return ERROR_INVALID_PARAMETER;
+
+    memset( &row, 0, sizeof(row) );
+    row.InterfaceIndex = index;
+    err = GetIfEntry2( &row );
+    if (err) return err;
+
+    memset( hint, 0, sizeof(*hint) );
+    hint->ConnectivityCost = NetworkConnectivityCostHintUnrestricted;
+    if (row.OperStatus == IfOperStatusUp)
+        hint->ConnectivityLevel = (row.Type == IF_TYPE_SOFTWARE_LOOPBACK)
+                                  ? NetworkConnectivityLevelHintLocalAccess
+                                  : NetworkConnectivityLevelHintInternetAccess;
+    else
+        hint->ConnectivityLevel = NetworkConnectivityLevelHintNone;
+
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    NotifyNetworkConnectivityHintChange (IPHLPAPI.@)
+ */
+DWORD WINAPI NotifyNetworkConnectivityHintChange( PNETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK callback,
+                                                  PVOID context, BOOLEAN initial, HANDLE *handle )
+{
+    TRACE( "(%p, %p, %u, %p)\n", callback, context, initial, handle );
+
+    if (!callback || !handle)
+        return ERROR_INVALID_PARAMETER;
+
+    if (initial)
+    {
+        NL_NETWORK_CONNECTIVITY_HINT hint;
+        if (!GetNetworkConnectivityHint( &hint ))
+            callback( context, hint );
+    }
+
+    *handle = (HANDLE)0xdeadbee0;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    NotifyStableUnicastIpAddressTable (IPHLPAPI.@)
+ */
+DWORD WINAPI NotifyStableUnicastIpAddressTable( ADDRESS_FAMILY family, MIB_UNICASTIPADDRESS_TABLE **table,
+                                                PSTABLE_UNICAST_IPADDRESS_TABLE_CALLBACK callback,
+                                                PVOID context, HANDLE *handle )
+{
+    TRACE( "(%u, %p, %p, %p, %p)\n", family, table, callback, context, handle );
+
+    if (!table || (family != AF_INET && family != AF_INET6 && family != AF_UNSPEC))
+        return ERROR_INVALID_PARAMETER;
+
+    if (handle) *handle = NULL;
+    return GetUnicastIpAddressTable( family, table );
+}
+
+/***********************************************************************
+ *    GetTcpStatisticsEx2 (IPHLPAPI.@)
+ */
+ULONG WINAPI GetTcpStatisticsEx2( PMIB_TCPSTATS2 stats, ULONG family )
+{
+    MIB_TCPSTATS s;
+    DWORD err;
+
+    TRACE( "(%p, %lu)\n", stats, family );
+
+    if (!stats) return ERROR_INVALID_PARAMETER;
+
+    err = GetTcpStatisticsEx( &s, family );
+    if (err) return err;
+
+    stats->dwRtoAlgorithm = s.dwRtoAlgorithm;
+    stats->dwRtoMin       = s.dwRtoMin;
+    stats->dwRtoMax       = s.dwRtoMax;
+    stats->dwMaxConn      = s.dwMaxConn;
+    stats->dwActiveOpens  = s.dwActiveOpens;
+    stats->dwPassiveOpens = s.dwPassiveOpens;
+    stats->dwAttemptFails = s.dwAttemptFails;
+    stats->dwEstabResets  = s.dwEstabResets;
+    stats->dwCurrEstab    = s.dwCurrEstab;
+    stats->dw64InSegs     = s.dwInSegs;
+    stats->dw64OutSegs    = s.dwOutSegs;
+    stats->dwRetransSegs  = s.dwRetransSegs;
+    stats->dwInErrs       = s.dwInErrs;
+    stats->dwOutRsts      = s.dwOutRsts;
+    stats->dwNumConns     = s.dwNumConns;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetUdpStatisticsEx2 (IPHLPAPI.@)
+ */
+ULONG WINAPI GetUdpStatisticsEx2( PMIB_UDPSTATS2 stats, ULONG family )
+{
+    MIB_UDPSTATS s;
+    DWORD err;
+
+    TRACE( "(%p, %lu)\n", stats, family );
+
+    if (!stats) return ERROR_INVALID_PARAMETER;
+
+    err = GetUdpStatisticsEx( &s, family );
+    if (err) return err;
+
+    stats->dw64InDatagrams  = s.dwInDatagrams;
+    stats->dwNoPorts        = s.dwNoPorts;
+    stats->dwInErrors       = s.dwInErrors;
+    stats->dw64OutDatagrams = s.dwOutDatagrams;
+    stats->dwNumAddrs       = s.dwNumAddrs;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetOwnerModuleFromUdpEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI GetOwnerModuleFromUdpEntry( PMIB_UDPROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class,
+                                         void *buffer, DWORD *size )
+{
+    TRACE( "(%p, %d, %p, %p)\n", entry, class, buffer, size );
+
+    if (!entry) return ERROR_INVALID_PARAMETER;
+    return get_owner_module_from_pid( class, buffer, size, entry->dwOwningPid );
+}
+
+/***********************************************************************
+ *    GetOwnerModuleFromUdp6Entry (IPHLPAPI.@)
+ */
+DWORD WINAPI GetOwnerModuleFromUdp6Entry( PMIB_UDP6ROW_OWNER_MODULE entry, TCPIP_OWNER_MODULE_INFO_CLASS class,
+                                          void *buffer, DWORD *size )
+{
+    TRACE( "(%p, %d, %p, %p)\n", entry, class, buffer, size );
+
+    if (!entry) return ERROR_INVALID_PARAMETER;
+    return get_owner_module_from_pid( class, buffer, size, entry->dwOwningPid );
+}
+
+/***********************************************************************
+ *    GetOwnerModuleFromPidAndInfo (IPHLPAPI.@)
+ */
+DWORD WINAPI GetOwnerModuleFromPidAndInfo( ULONG pid, ULONGLONG *info, TCPIP_OWNER_MODULE_INFO_CLASS class,
+                                           void *buffer, DWORD *size )
+{
+    TRACE( "(%lu, %p, %d, %p, %p)\n", pid, info, class, buffer, size );
+    return get_owner_module_from_pid( class, buffer, size, pid );
+}
+
+/* Seconds between 1601-01-01 (NT epoch) and 1900-01-01 (NTP epoch) */
+#define NTP_TO_NT_EPOCH_SECONDS 9435484800ULL
+
+/***********************************************************************
+ *    NTPTimeToNTFileTime (IPHLPAPI.@)
+ */
+BOOL WINAPI NTPTimeToNTFileTime( const ULONG *ntp_time, FILETIME *nt_filetime, ULONG flags )
+{
+    ULONGLONG secs, frac, ticks;
+
+    TRACE( "(%p, %p, %#lx)\n", ntp_time, nt_filetime, flags );
+
+    if (!ntp_time || !nt_filetime)
+        return FALSE;
+
+    secs = ntohl( ntp_time[0] );
+    frac = ntohl( ntp_time[1] );
+    ticks = (secs + NTP_TO_NT_EPOCH_SECONDS) * 10000000ULL + ((frac * 10000000ULL) >> 32);
+    nt_filetime->dwLowDateTime = (DWORD)ticks;
+    nt_filetime->dwHighDateTime = (DWORD)(ticks >> 32);
+    return TRUE;
+}
+
+/***********************************************************************
+ *    NTTimeToNTPTime (IPHLPAPI.@)
+ */
+BOOL WINAPI NTTimeToNTPTime( const FILETIME *nt_filetime, ULONG *ntp_time )
+{
+    ULONGLONG ticks, secs, rem, frac;
+
+    TRACE( "(%p, %p)\n", nt_filetime, ntp_time );
+
+    if (!nt_filetime || !ntp_time)
+        return FALSE;
+
+    ticks = ((ULONGLONG)nt_filetime->dwHighDateTime << 32) | nt_filetime->dwLowDateTime;
+    secs = ticks / 10000000ULL;
+    if (secs < NTP_TO_NT_EPOCH_SECONDS)
+        return FALSE;
+
+    rem = ticks % 10000000ULL;
+    secs -= NTP_TO_NT_EPOCH_SECONDS;
+    frac = (rem << 32) / 10000000ULL;
+    ntp_time[0] = htonl( (ULONG)secs );
+    ntp_time[1] = htonl( (ULONG)frac );
+    return TRUE;
+}
+
+/***********************************************************************
+ *    GetTeredoPort (IPHLPAPI.@)
+ */
+DWORD WINAPI GetTeredoPort( USHORT *port )
+{
+    TRACE( "(%p)\n", port );
+
+    if (!port) return ERROR_INVALID_PARAMETER;
+    return ERROR_NOT_READY;
+}
+
+/***********************************************************************
+ *    NotifyTeredoPortChange (IPHLPAPI.@)
+ */
+DWORD WINAPI NotifyTeredoPortChange( PTEREDO_PORT_CHANGE_CALLBACK callback, PVOID context,
+                                     BOOLEAN initial, HANDLE *handle )
+{
+    FIXME( "(%p, %p, %u, %p): stub\n", callback, context, initial, handle );
+
+    if (!callback || !handle)
+        return ERROR_INVALID_PARAMETER;
+
+    *handle = (HANDLE)0xdeadbee1;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    CreateIpForwardEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI CreateIpForwardEntry2( const MIB_IPFORWARD_ROW2 *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    DeleteIpForwardEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI DeleteIpForwardEntry2( const MIB_IPFORWARD_ROW2 *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    SetIpForwardEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI SetIpForwardEntry2( const MIB_IPFORWARD_ROW2 *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    CreateIpNetEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI CreateIpNetEntry2( const MIB_IPNET_ROW2 *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    DeleteIpNetEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI DeleteIpNetEntry2( const MIB_IPNET_ROW2 *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    SetIpNetEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI SetIpNetEntry2( const MIB_IPNET_ROW2 *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    FlushIpNetTable2 (IPHLPAPI.@)
+ */
+DWORD WINAPI FlushIpNetTable2( ADDRESS_FAMILY family, NET_IFINDEX index )
+{
+    FIXME( "(%u, %lu): stub\n", family, index );
+    if (family != AF_INET && family != AF_INET6 && family != AF_UNSPEC)
+        return ERROR_INVALID_PARAMETER;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    ResolveIpNetEntry2 (IPHLPAPI.@)
+ */
+DWORD WINAPI ResolveIpNetEntry2( MIB_IPNET_ROW2 *row, const SOCKADDR_INET *source )
+{
+    TRACE( "(%p, %p)\n", row, source );
+
+    if (!row) return ERROR_INVALID_PARAMETER;
+
+    if (!GetIpNetEntry2( row ))
+        return NO_ERROR;
+
+    if (row->Address.si_family == AF_INET)
+    {
+        ULONG mac[2], len = sizeof(mac);
+        IPAddr src = (source && source->si_family == AF_INET) ? source->Ipv4.sin_addr.s_addr : 0;
+        DWORD err = SendARP( row->Address.Ipv4.sin_addr.s_addr, src, mac, &len );
+        if (!err && len <= sizeof(row->PhysicalAddress))
+        {
+            memcpy( row->PhysicalAddress, mac, len );
+            row->PhysicalAddressLength = len;
+            row->State = NlnsReachable;
+            return NO_ERROR;
+        }
+        return err ? err : ERROR_GEN_FAILURE;
+    }
+
+    return ERROR_NOT_SUPPORTED;
+}
+
+/***********************************************************************
+ *    CreateUnicastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI CreateUnicastIpAddressEntry( const MIB_UNICASTIPADDRESS_ROW *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    DeleteUnicastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI DeleteUnicastIpAddressEntry( const MIB_UNICASTIPADDRESS_ROW *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    SetUnicastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI SetUnicastIpAddressEntry( const MIB_UNICASTIPADDRESS_ROW *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    CreateAnycastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI CreateAnycastIpAddressEntry( const MIB_ANYCASTIPADDRESS_ROW *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    DeleteAnycastIpAddressEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI DeleteAnycastIpAddressEntry( const MIB_ANYCASTIPADDRESS_ROW *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    SetIpInterfaceEntry (IPHLPAPI.@)
+ */
+DWORD WINAPI SetIpInterfaceEntry( MIB_IPINTERFACE_ROW *row )
+{
+    FIXME( "(%p): stub\n", row );
+    if (!row) return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    SetIpStatisticsEx (IPHLPAPI.@)
+ */
+DWORD WINAPI SetIpStatisticsEx( PMIB_IPSTATS stats, ULONG family )
+{
+    FIXME( "(%p, %lu): stub\n", stats, family );
+    if (!stats || (family != AF_INET && family != AF_INET6))
+        return ERROR_INVALID_PARAMETER;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    GetWPAOACSupportLevel (IPHLPAPI.@)
+ */
+DWORD WINAPI GetWPAOACSupportLevel( void )
+{
+    TRACE( "()\n" );
+    return 0;
+}
+
+/***********************************************************************
+ *    GetDnsSettings (IPHLPAPI.@)
+ */
+DWORD WINAPI GetDnsSettings( DNS_SETTINGS *settings )
+{
+    TRACE( "(%p)\n", settings );
+
+    if (!settings || settings->Version != 1)
+        return ERROR_INVALID_PARAMETER;
+
+    settings->Flags = 0;
+    settings->Hostname = NULL;
+    settings->Domain = NULL;
+    settings->SearchList = NULL;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    FreeDnsSettings (IPHLPAPI.@)
+ */
+void WINAPI FreeDnsSettings( DNS_SETTINGS *settings )
+{
+    TRACE( "(%p)\n", settings );
+
+    if (!settings) return;
+    HeapFree( GetProcessHeap(), 0, settings->Hostname );
+    HeapFree( GetProcessHeap(), 0, settings->Domain );
+    HeapFree( GetProcessHeap(), 0, settings->SearchList );
+    settings->Hostname = NULL;
+    settings->Domain = NULL;
+    settings->SearchList = NULL;
+}
+
+/***********************************************************************
+ *    SetDnsSettings (IPHLPAPI.@)
+ */
+DWORD WINAPI SetDnsSettings( const DNS_SETTINGS *settings )
+{
+    FIXME( "(%p): stub\n", settings );
+    if (!settings || settings->Version != 1)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    GetInterfaceDnsSettings (IPHLPAPI.@)
+ */
+DWORD WINAPI GetInterfaceDnsSettings( GUID interface_guid, DNS_INTERFACE_SETTINGS *settings )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(&interface_guid), settings );
+
+    if (!settings || settings->Version < 1)
+        return ERROR_INVALID_PARAMETER;
+
+    settings->Flags = 0;
+    settings->Domain = NULL;
+    settings->NameServer = NULL;
+    settings->SearchList = NULL;
+    settings->RegistrationEnabled = 0;
+    settings->RegisterAdapterName = 0;
+    settings->EnableLLMNR = 0;
+    settings->QueryAdapterName = 0;
+    settings->ProfileNameServer = NULL;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    FreeInterfaceDnsSettings (IPHLPAPI.@)
+ */
+void WINAPI FreeInterfaceDnsSettings( DNS_INTERFACE_SETTINGS *settings )
+{
+    TRACE( "(%p)\n", settings );
+
+    if (!settings) return;
+    HeapFree( GetProcessHeap(), 0, settings->Domain );
+    HeapFree( GetProcessHeap(), 0, settings->NameServer );
+    HeapFree( GetProcessHeap(), 0, settings->SearchList );
+    HeapFree( GetProcessHeap(), 0, settings->ProfileNameServer );
+    settings->Domain = NULL;
+    settings->NameServer = NULL;
+    settings->SearchList = NULL;
+    settings->ProfileNameServer = NULL;
+}
+
+/***********************************************************************
+ *    SetInterfaceDnsSettings (IPHLPAPI.@)
+ */
+DWORD WINAPI SetInterfaceDnsSettings( GUID interface_guid, const DNS_INTERFACE_SETTINGS *settings )
+{
+    FIXME( "(%s, %p): stub\n", debugstr_guid(&interface_guid), settings );
+    if (!settings || settings->Version < 1)
+        return ERROR_INVALID_PARAMETER;
+    return ERROR_ACCESS_DENIED;
+}
+
+/***********************************************************************
+ *    GetIpNetworkConnectionBandwidthEstimates (IPHLPAPI.@)
+ */
+DWORD WINAPI GetIpNetworkConnectionBandwidthEstimates( NET_IFINDEX index, ADDRESS_FAMILY family,
+                                                       MIB_IP_NETWORK_CONNECTION_BANDWIDTH_ESTIMATES *estimates )
+{
+    MIB_IF_ROW2 row;
+    DWORD err;
+
+    TRACE( "(%lu, %u, %p)\n", index, family, estimates );
+
+    if (!estimates || !index || (family != AF_INET && family != AF_INET6))
+        return ERROR_INVALID_PARAMETER;
+
+    memset( &row, 0, sizeof(row) );
+    row.InterfaceIndex = index;
+    err = GetIfEntry2( &row );
+    if (err) return err;
+
+    memset( estimates, 0, sizeof(*estimates) );
+    estimates->InboundBandwidthInformation.Bandwidth = row.ReceiveLinkSpeed;
+    estimates->OutboundBandwidthInformation.Bandwidth = row.TransmitLinkSpeed;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    NhGetInterfaceNameFromGuid (IPHLPAPI.@)
+ */
+DWORD WINAPI NhGetInterfaceNameFromGuid( GUID *guid, WCHAR *name, DWORD *len, DWORD unused1, DWORD unused2 )
+{
+    NET_LUID luid;
+    WCHAR alias[IF_MAX_STRING_SIZE + 1];
+    DWORD err, needed;
+
+    TRACE( "(%s, %p, %p, %#lx, %#lx)\n", debugstr_guid(guid), name, len, unused1, unused2 );
+
+    if (!guid || !len) return ERROR_INVALID_PARAMETER;
+
+    err = ConvertInterfaceGuidToLuid( guid, &luid );
+    if (err) return err;
+
+    err = ConvertInterfaceLuidToAlias( &luid, alias, ARRAY_SIZE(alias) );
+    if (err) return err;
+
+    needed = (wcslen( alias ) + 1) * sizeof(WCHAR);
+    if (!name || *len < needed)
+    {
+        *len = needed;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+
+    memcpy( name, alias, needed );
+    *len = needed;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    NhGetInterfaceNameFromDeviceGuid (IPHLPAPI.@)
+ */
+DWORD WINAPI NhGetInterfaceNameFromDeviceGuid( GUID *guid, WCHAR *name, DWORD *len, DWORD unused1, DWORD unused2 )
+{
+    return NhGetInterfaceNameFromGuid( guid, name, len, unused1, unused2 );
+}
+
+/***********************************************************************
+ *    NhGetInterfaceDescriptionFromGuid (IPHLPAPI.@)
+ */
+DWORD WINAPI NhGetInterfaceDescriptionFromGuid( GUID *guid, WCHAR *desc, DWORD *len, DWORD unused1, DWORD unused2 )
+{
+    MIB_IF_ROW2 row;
+    DWORD err, needed;
+
+    TRACE( "(%s, %p, %p, %#lx, %#lx)\n", debugstr_guid(guid), desc, len, unused1, unused2 );
+
+    if (!guid || !len) return ERROR_INVALID_PARAMETER;
+
+    memset( &row, 0, sizeof(row) );
+    err = ConvertInterfaceGuidToLuid( guid, &row.InterfaceLuid );
+    if (err) return err;
+
+    err = GetIfEntry2( &row );
+    if (err) return err;
+
+    needed = (wcslen( row.Description ) + 1) * sizeof(WCHAR);
+    if (!desc || *len < needed)
+    {
+        *len = needed;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+
+    memcpy( desc, row.Description, needed );
+    *len = needed;
+    return NO_ERROR;
+}
+
+/***********************************************************************
+ *    NhGetGuidFromInterfaceName (IPHLPAPI.@)
+ */
+DWORD WINAPI NhGetGuidFromInterfaceName( const WCHAR *name, GUID *guid, DWORD unused1, DWORD unused2 )
+{
+    NET_LUID luid;
+    DWORD err;
+
+    TRACE( "(%s, %p, %#lx, %#lx)\n", debugstr_w(name), guid, unused1, unused2 );
+
+    if (!name || !guid) return ERROR_INVALID_PARAMETER;
+
+    err = ConvertInterfaceAliasToLuid( name, &luid );
+    if (err) return err;
+
+    return ConvertInterfaceLuidToGuid( &luid, guid );
+}
+
+/***********************************************************************
+ *    IsLocalAddress (IPHLPAPI.@)
+ */
+BOOL WINAPI IsLocalAddress( IPAddr addr )
+{
+    MIB_UNICASTIPADDRESS_TABLE *table;
+    DWORD i;
+    BOOL found = FALSE;
+
+    TRACE( "(%#lx)\n", addr );
+
+    if (!GetUnicastIpAddressTable( AF_INET, &table ))
+    {
+        for (i = 0; i < table->NumEntries; i++)
+        {
+            if (table->Table[i].Address.Ipv4.sin_addr.s_addr == addr)
+            {
+                found = TRUE;
+                break;
+            }
+        }
+        FreeMibTable( table );
+    }
+
+    return found;
+}

@@ -2290,3 +2290,730 @@ SECURITY_STATUS WINAPI NCryptKeyDerivation(NCRYPT_KEY_HANDLE hKey, NCryptBufferD
                                  flags & BCRYPT_CAPI_AES_FLAG);
     return ncrypt_map_ntstatus(status);
 }
+
+SECURITY_STATUS WINAPI NCryptEncapsulate(NCRYPT_KEY_HANDLE hKey, PBYTE pbSecretKey, DWORD cbSecretKey,
+                                         DWORD *pcbSecretKey, PBYTE pbCipherText, DWORD cbCipherText,
+                                         DWORD *pcbCipherText, DWORD dwFlags)
+{
+    struct key *key;
+    NTSTATUS status;
+
+    TRACE("(%#Ix, %p, %lu, %p, %p, %lu, %p, %#lx)\n", hKey, pbSecretKey, cbSecretKey,
+          pcbSecretKey, pbCipherText, cbCipherText, pcbCipherText, dwFlags);
+
+    if (!pcbSecretKey || !pcbCipherText) return NTE_INVALID_PARAMETER;
+    if (!(key = get_key(hKey))) return NTE_INVALID_HANDLE;
+    if (!key->is_finalized) return NTE_BAD_KEY_STATE;
+    if (dwFlags & ~NCRYPT_SILENT_FLAG) return NTE_BAD_FLAGS;
+    if (key->alg->dwClass != BCRYPT_KEY_ENCAPSULATION_INTERFACE) return NTE_NOT_SUPPORTED;
+
+    status = BCryptEncapsulate(key->bcrypt_key, pbSecretKey, cbSecretKey, pcbSecretKey,
+                               pbCipherText, cbCipherText, pcbCipherText, 0);
+    return ncrypt_map_ntstatus(status);
+}
+
+SECURITY_STATUS WINAPI NCryptDecapsulate(NCRYPT_KEY_HANDLE hKey, PBYTE pbCipherText, DWORD cbCipherText,
+                                         PBYTE pbSecretKey, DWORD cbSecretKey, DWORD *pcbSecretKey,
+                                         DWORD dwFlags)
+{
+    struct key *key;
+    NTSTATUS status;
+
+    TRACE("(%#Ix, %p, %lu, %p, %lu, %p, %#lx)\n", hKey, pbCipherText, cbCipherText,
+          pbSecretKey, cbSecretKey, pcbSecretKey, dwFlags);
+
+    if (!pbCipherText || !cbCipherText || !pcbSecretKey) return NTE_INVALID_PARAMETER;
+    if (!(key = get_key(hKey))) return NTE_INVALID_HANDLE;
+    if (!key->is_finalized) return NTE_BAD_KEY_STATE;
+    if (dwFlags & ~NCRYPT_SILENT_FLAG) return NTE_BAD_FLAGS;
+    if (key->alg->dwClass != BCRYPT_KEY_ENCAPSULATION_INTERFACE) return NTE_NOT_SUPPORTED;
+
+    status = BCryptDecapsulate(key->bcrypt_key, pbCipherText, cbCipherText,
+                               pbSecretKey, cbSecretKey, pcbSecretKey, 0);
+    return ncrypt_map_ntstatus(status);
+}
+
+SECURITY_STATUS WINAPI NCryptNotifyChangeKey(NCRYPT_PROV_HANDLE hProvider, HANDLE *phEvent, DWORD dwFlags)
+{
+    struct provider *prov;
+
+    TRACE("(%#Ix, %p, %#lx)\n", hProvider, phEvent, dwFlags);
+
+    if (!(prov = get_provider(hProvider))) return NTE_INVALID_HANDLE;
+    if (!phEvent) return NTE_INVALID_PARAMETER;
+    if (dwFlags & ~(NCRYPT_REGISTER_NOTIFY_FLAG | NCRYPT_UNREGISTER_NOTIFY_FLAG | NCRYPT_MACHINE_KEY_FLAG))
+        return NTE_BAD_FLAGS;
+
+    if (dwFlags & NCRYPT_UNREGISTER_NOTIFY_FLAG)
+    {
+        if (!*phEvent) return NTE_INVALID_PARAMETER;
+        CloseHandle(*phEvent);
+        *phEvent = NULL;
+        return ERROR_SUCCESS;
+    }
+
+    if (dwFlags & NCRYPT_REGISTER_NOTIFY_FLAG)
+    {
+        HANDLE ev = CreateEventW(NULL, TRUE, FALSE, NULL);
+        if (!ev) return NTE_NO_MEMORY;
+        *phEvent = ev;
+        return ERROR_SUCCESS;
+    }
+
+    return NTE_BAD_FLAGS;
+}
+
+SECURITY_STATUS WINAPI NCryptTranslateHandle(NCRYPT_PROV_HANDLE *phProvider, NCRYPT_KEY_HANDLE *phKey,
+                                             ULONG_PTR hLegacyProv, NCRYPT_KEY_HANDLE hKey2,
+                                             DWORD dwLegacyKeySpec, DWORD dwFlags)
+{
+    FIXME("(%p, %p, %#Ix, %#Ix, %#lx, %#lx): stub\n", phProvider, phKey, hLegacyProv, hKey2, dwLegacyKeySpec, dwFlags);
+    if (!phProvider && !phKey) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptOpenKeyProtector(void **protector, LPCWSTR name, DWORD flags)
+{
+    FIXME("(%p, %s, %#lx): stub\n", protector, wine_dbgstr_w(name), flags);
+    if (!protector) return NTE_INVALID_PARAMETER;
+    *protector = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptCloseKeyProtector(void *protector)
+{
+    FIXME("(%p): stub\n", protector);
+    if (!protector) return NTE_INVALID_HANDLE;
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI NCryptDuplicateKeyProtectorHandle(void *src, void **dst, DWORD flags)
+{
+    FIXME("(%p, %p, %#lx): stub\n", src, dst, flags);
+    if (!src) return NTE_INVALID_HANDLE;
+    if (!dst) return NTE_INVALID_PARAMETER;
+    *dst = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptProtectKey(void *protector, NCRYPT_KEY_HANDLE key, BYTE *in, DWORD in_len,
+                                        BYTE *out, DWORD out_len, DWORD *res_len, DWORD flags)
+{
+    FIXME("(%p, %#Ix, %p, %lu, %p, %lu, %p, %#lx): stub\n", protector, key, in, in_len, out, out_len, res_len, flags);
+    if (!protector) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptUnprotectKey(void *protector, BYTE *in, DWORD in_len, BYTE *out, DWORD out_len,
+                                          DWORD *res_len, DWORD flags)
+{
+    FIXME("(%p, %p, %lu, %p, %lu, %p, %#lx): stub\n", protector, in, in_len, out, out_len, res_len, flags);
+    if (!protector) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptCreateClaim(NCRYPT_KEY_HANDLE subject, NCRYPT_KEY_HANDLE auth, DWORD claim_type,
+                                         NCryptBufferDesc *params, BYTE *blob, DWORD blob_len, DWORD *res_len, DWORD flags)
+{
+    FIXME("(%#Ix, %#Ix, %lu, %p, %p, %lu, %p, %#lx): stub\n", subject, auth, claim_type, params, blob, blob_len, res_len, flags);
+    if (!get_key(subject)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptVerifyClaim(NCRYPT_KEY_HANDLE subject, NCRYPT_KEY_HANDLE auth, DWORD claim_type,
+                                         NCryptBufferDesc *params, BYTE *blob, DWORD blob_len,
+                                         NCryptBufferDesc *output, DWORD flags)
+{
+    FIXME("(%#Ix, %#Ix, %lu, %p, %p, %lu, %p, %#lx): stub\n", subject, auth, claim_type, params, blob, blob_len, output, flags);
+    if (!get_key(subject)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI NCryptSetAuditingInterface(void *iface)
+{
+    FIXME("(%p): stub\n", iface);
+    if (!iface) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI GetKeyStorageInterface(LPCWSTR provider, void **table, DWORD flags)
+{
+    FIXME("(%s, %p, %#lx): stub\n", wine_dbgstr_w(provider), table, flags);
+    if (!table) return NTE_INVALID_PARAMETER;
+    *table = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI GetSChannelInterface(LPCWSTR provider, void **table, DWORD flags)
+{
+    FIXME("(%s, %p, %#lx): stub\n", wine_dbgstr_w(provider), table, flags);
+    if (!table) return NTE_INVALID_PARAMETER;
+    *table = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI GetIsolationServerInterface(LPCWSTR provider, void **table, DWORD flags)
+{
+    FIXME("(%s, %p, %#lx): stub\n", wine_dbgstr_w(provider), table, flags);
+    if (!table) return NTE_INVALID_PARAMETER;
+    *table = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+/* Schannel SSL protocol provider APIs */
+#define SSL_PROVIDER_MAGIC 0x53534c50
+
+struct ssl_provider
+{
+    DWORD magic;
+    LONG  refcount;
+};
+
+static struct ssl_provider *get_ssl_provider(NCRYPT_PROV_HANDLE h)
+{
+    struct ssl_provider *p = (struct ssl_provider *)h;
+    if (!p || p->magic != SSL_PROVIDER_MAGIC) return NULL;
+    return p;
+}
+
+static const NCRYPT_SSL_CIPHER_SUITE default_ssl_suites[] =
+{
+    { 0x00000800, 0x1302, 0x1302, L"TLS_AES_256_GCM_SHA384", L"AES", 256, 16, L"SHA384", 384, L"", 0, 0, L"", 0 },
+    { 0x00000800, 0x1301, 0x1301, L"TLS_AES_128_GCM_SHA256", L"AES", 128, 16, L"SHA256", 256, L"", 0, 0, L"", 0 },
+    { 0x00000800, 0x1303, 0x1303, L"TLS_CHACHA20_POLY1305_SHA256", L"CHACHA20_POLY1305", 256, 1, L"SHA256", 256, L"", 0, 0, L"", 0 },
+    { 0x00000303, 0xc030, 0xc030, L"TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384", L"AES", 256, 16, L"SHA384", 384, L"ECDH", 256, 521, L"RSA", 1 },
+    { 0x00000303, 0xc02f, 0xc02f, L"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", L"AES", 128, 16, L"SHA256", 256, L"ECDH", 256, 521, L"RSA", 1 },
+    { 0x00000303, 0xc02c, 0xc02c, L"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", L"AES", 256, 16, L"SHA384", 384, L"ECDH", 256, 521, L"ECDSA", 0 },
+    { 0x00000303, 0xc02b, 0xc02b, L"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", L"AES", 128, 16, L"SHA256", 256, L"ECDH", 256, 521, L"ECDSA", 0 },
+};
+
+SECURITY_STATUS WINAPI SslOpenProvider(NCRYPT_PROV_HANDLE *phSslProvider, LPCWSTR pszProviderName, DWORD dwFlags)
+{
+    struct ssl_provider *p;
+
+    TRACE("(%p, %s, %#lx)\n", phSslProvider, wine_dbgstr_w(pszProviderName), dwFlags);
+
+    if (!phSslProvider) return NTE_INVALID_PARAMETER;
+    if (dwFlags) return NTE_BAD_FLAGS;
+    if (pszProviderName && wcscmp(pszProviderName, MS_SCHANNEL_PROVIDER))
+        return NTE_PROV_DLL_NOT_FOUND;
+
+    if (!(p = calloc(1, sizeof(*p)))) return NTE_NO_MEMORY;
+    p->magic = SSL_PROVIDER_MAGIC;
+    p->refcount = 1;
+    *phSslProvider = (NCRYPT_PROV_HANDLE)p;
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslFreeBuffer(PVOID pvInput)
+{
+    free(pvInput);
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslFreeObject(NCRYPT_HANDLE hObject, DWORD dwFlags)
+{
+    struct ssl_provider *p = get_ssl_provider(hObject);
+
+    TRACE("(%#Ix, %#lx)\n", hObject, dwFlags);
+
+    if (dwFlags) return NTE_BAD_FLAGS;
+    if (!p) return NTE_INVALID_HANDLE;
+
+    if (!InterlockedDecrement(&p->refcount))
+    {
+        p->magic = 0;
+        free(p);
+    }
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslIncrementProviderReferenceCount(NCRYPT_PROV_HANDLE hSslProvider)
+{
+    struct ssl_provider *p = get_ssl_provider(hSslProvider);
+    if (!p) return NTE_INVALID_HANDLE;
+    InterlockedIncrement(&p->refcount);
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslDecrementProviderReferenceCount(NCRYPT_PROV_HANDLE hSslProvider)
+{
+    return SslFreeObject(hSslProvider, 0);
+}
+
+SECURITY_STATUS WINAPI SslEnumProtocolProviders(DWORD *pdwProviderCount, NCryptProviderName **ppProviderList, DWORD dwFlags)
+{
+    static const WCHAR prov_name[] = MS_SCHANNEL_PROVIDER;
+    static const WCHAR prov_comment[] = L"";
+    SIZE_T total;
+    BYTE *buf;
+    NCryptProviderName *list;
+
+    TRACE("(%p, %p, %#lx)\n", pdwProviderCount, ppProviderList, dwFlags);
+
+    if (!pdwProviderCount || !ppProviderList) return NTE_INVALID_PARAMETER;
+    if (dwFlags) return NTE_BAD_FLAGS;
+
+    total = sizeof(*list) + sizeof(prov_name) + sizeof(prov_comment);
+    if (!(buf = calloc(1, total))) return NTE_NO_MEMORY;
+
+    list = (NCryptProviderName *)buf;
+    list->pszName = (LPWSTR)(buf + sizeof(*list));
+    memcpy(list->pszName, prov_name, sizeof(prov_name));
+    list->pszComment = (LPWSTR)(buf + sizeof(*list) + sizeof(prov_name));
+    memcpy(list->pszComment, prov_comment, sizeof(prov_comment));
+
+    *pdwProviderCount = 1;
+    *ppProviderList = list;
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslEnumCipherSuites(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPrivateKey,
+                                           NCRYPT_SSL_CIPHER_SUITE **ppCipherSuite, PVOID *ppEnumState, DWORD dwFlags)
+{
+    ULONG_PTR idx;
+    NCRYPT_SSL_CIPHER_SUITE *suite;
+
+    TRACE("(%#Ix, %#Ix, %p, %p, %#lx)\n", hSslProvider, hPrivateKey, ppCipherSuite, ppEnumState, dwFlags);
+
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!ppCipherSuite || !ppEnumState) return NTE_INVALID_PARAMETER;
+
+    idx = (ULONG_PTR)*ppEnumState;
+    if (idx >= ARRAY_SIZE(default_ssl_suites))
+    {
+        *ppCipherSuite = NULL;
+        return NTE_NO_MORE_ITEMS;
+    }
+
+    if (!(suite = malloc(sizeof(*suite)))) return NTE_NO_MEMORY;
+    *suite = default_ssl_suites[idx];
+    *ppCipherSuite = suite;
+    *ppEnumState = (PVOID)(idx + 1);
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslEnumCipherSuitesEx(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPrivateKey,
+                                             NCRYPT_SSL_CIPHER_SUITE **ppCipherSuite, PVOID *ppEnumState, DWORD dwFlags)
+{
+    return SslEnumCipherSuites(hSslProvider, hPrivateKey, ppCipherSuite, ppEnumState, dwFlags);
+}
+
+SECURITY_STATUS WINAPI SslLookupCipherSuiteInfo(NCRYPT_PROV_HANDLE hSslProvider, DWORD dwProtocol,
+                                                DWORD dwCipherSuite, DWORD dwKeyType,
+                                                NCRYPT_SSL_CIPHER_SUITE *pCipherSuite, DWORD dwFlags)
+{
+    SIZE_T i;
+
+    TRACE("(%#Ix, %#lx, %#lx, %#lx, %p, %#lx)\n", hSslProvider, dwProtocol, dwCipherSuite, dwKeyType, pCipherSuite, dwFlags);
+
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!pCipherSuite) return NTE_INVALID_PARAMETER;
+
+    for (i = 0; i < ARRAY_SIZE(default_ssl_suites); i++)
+    {
+        if (default_ssl_suites[i].dwCipherSuite == dwCipherSuite &&
+            (!dwProtocol || default_ssl_suites[i].dwProtocol == dwProtocol))
+        {
+            *pCipherSuite = default_ssl_suites[i];
+            return ERROR_SUCCESS;
+        }
+    }
+    return NTE_NOT_FOUND;
+}
+
+SECURITY_STATUS WINAPI SslLookupCipherLengths(NCRYPT_PROV_HANDLE hSslProvider, DWORD dwProtocol, DWORD dwCipherSuite,
+                                              DWORD dwKeyType, NCRYPT_SSL_CIPHER_LENGTHS *pCipherLengths,
+                                              DWORD cbCipherLengths, DWORD dwFlags)
+{
+    TRACE("(%#Ix, %#lx, %#lx, %#lx, %p, %lu, %#lx)\n", hSslProvider, dwProtocol, dwCipherSuite, dwKeyType, pCipherLengths, cbCipherLengths, dwFlags);
+
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!pCipherLengths || cbCipherLengths < sizeof(*pCipherLengths)) return NTE_INVALID_PARAMETER;
+
+    memset(pCipherLengths, 0, sizeof(*pCipherLengths));
+    pCipherLengths->cbLength = sizeof(*pCipherLengths);
+    pCipherLengths->dwHeaderLen = 5;
+    pCipherLengths->dwFixedTrailerLen = 16;
+    pCipherLengths->dwMaxVariableTrailerLen = 0;
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslGetCipherSuitePRFHashAlgorithm(NCRYPT_PROV_HANDLE hSslProvider, DWORD dwProtocol,
+                                                         DWORD dwCipherSuite, DWORD dwKeyType,
+                                                         WCHAR szPRFHash[NCRYPT_SSL_MAX_NAME_SIZE], DWORD dwFlags)
+{
+    SIZE_T i;
+
+    TRACE("(%#Ix, %#lx, %#lx, %#lx, %p, %#lx)\n", hSslProvider, dwProtocol, dwCipherSuite, dwKeyType, szPRFHash, dwFlags);
+
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!szPRFHash) return NTE_INVALID_PARAMETER;
+
+    for (i = 0; i < ARRAY_SIZE(default_ssl_suites); i++)
+    {
+        if (default_ssl_suites[i].dwCipherSuite == dwCipherSuite)
+        {
+            wcscpy(szPRFHash, default_ssl_suites[i].szHash);
+            return ERROR_SUCCESS;
+        }
+    }
+    wcscpy(szPRFHash, L"SHA256");
+    return ERROR_SUCCESS;
+}
+
+SECURITY_STATUS WINAPI SslGetProviderProperty(NCRYPT_PROV_HANDLE hSslProvider, LPCWSTR pszProperty,
+                                              PBYTE *ppbOutput, DWORD *pcbOutput, PVOID *ppEnumState, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %s, %p, %p, %p, %#lx): stub\n", hSslProvider, wine_dbgstr_w(pszProperty), ppbOutput, pcbOutput, ppEnumState, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!pszProperty || !ppbOutput || !pcbOutput) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslGetKeyProperty(NCRYPT_KEY_HANDLE hKey, LPCWSTR pszProperty, PBYTE *ppbOutput,
+                                         DWORD *pcbOutput, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %s, %p, %p, %#lx): stub\n", hKey, wine_dbgstr_w(pszProperty), ppbOutput, pcbOutput, dwFlags);
+    if (!hKey) return NTE_INVALID_HANDLE;
+    if (!pszProperty || !ppbOutput || !pcbOutput) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslEnumEccCurves(NCRYPT_PROV_HANDLE hSslProvider, DWORD *pdwCurveCount, void **ppCurveList, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %p, %#lx): stub\n", hSslProvider, pdwCurveCount, ppCurveList, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!pdwCurveCount || !ppCurveList) return NTE_INVALID_PARAMETER;
+    *pdwCurveCount = 0;
+    *ppCurveList = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslEnumGroups(NCRYPT_PROV_HANDLE hSslProvider, DWORD *pdwGroupCount, void **ppGroupList, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %p, %#lx): stub\n", hSslProvider, pdwGroupCount, ppGroupList, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!pdwGroupCount || !ppGroupList) return NTE_INVALID_PARAMETER;
+    *pdwGroupCount = 0;
+    *ppGroupList = NULL;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslChangeNotify(HANDLE hEvent, DWORD dwFlags)
+{
+    FIXME("(%p, %#lx): stub\n", hEvent, dwFlags);
+    if (!hEvent) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslOpenPrivateKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE *phPrivateKey,
+                                         void *pCertContext, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %p, %#lx): stub\n", hSslProvider, phPrivateKey, pCertContext, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!phPrivateKey) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslCreateHandshakeHash(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_HASH_HANDLE *phHandshakeHash,
+                                              DWORD dwProtocol, DWORD dwCipherSuite, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %#lx, %#lx, %#lx): stub\n", hSslProvider, phHandshakeHash, dwProtocol, dwCipherSuite, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslHashHandshake(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_HASH_HANDLE hHandshakeHash,
+                                        PBYTE pbInput, DWORD cbInput, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %#lx): stub\n", hSslProvider, hHandshakeHash, pbInput, cbInput, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslDuplicateTranscriptHash(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_HASH_HANDLE hHash,
+                                                  NCRYPT_HASH_HANDLE *phNewHash, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %#lx): stub\n", hSslProvider, hHash, phNewHash, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslCreateClientAuthHash(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_HASH_HANDLE *phHandshakeHash,
+                                               DWORD dwProtocol, DWORD dwCipherSuite, LPCWSTR pszHashAlgId, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %#lx, %#lx, %s, %#lx): stub\n", hSslProvider, phHandshakeHash, dwProtocol, dwCipherSuite, wine_dbgstr_w(pszHashAlgId), dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslComputeClientAuthHash(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                                NCRYPT_HASH_HANDLE hHandshakeHash, LPCWSTR pszAlgId,
+                                                PBYTE pbOutput, DWORD cbOutput, DWORD *pcbResult, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %s, %p, %lu, %p, %#lx): stub\n", hSslProvider, hMasterKey, hHandshakeHash, wine_dbgstr_w(pszAlgId), pbOutput, cbOutput, pcbResult, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslComputeEapKeyBlock(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                             PBYTE pbRandoms, DWORD cbRandoms, PBYTE pbOutput, DWORD cbOutput,
+                                             DWORD *pcbResult, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %lu, %p, %#lx): stub\n", hSslProvider, hMasterKey, pbRandoms, cbRandoms, pbOutput, cbOutput, pcbResult, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslComputeFinishedHash(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                              NCRYPT_HASH_HANDLE hHandshakeHash, PBYTE pbOutput, DWORD cbOutput, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %lu, %#lx): stub\n", hSslProvider, hMasterKey, hHandshakeHash, pbOutput, cbOutput, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslComputeSessionHash(NCRYPT_PROV_HANDLE hSslProvider, DWORD dwProtocol, DWORD dwCipherSuite,
+                                             NCRYPT_HASH_HANDLE hHandshakeHash, PBYTE pbOutput, DWORD cbOutput, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#lx, %#lx, %#Ix, %p, %lu, %#lx): stub\n", hSslProvider, dwProtocol, dwCipherSuite, hHandshakeHash, pbOutput, cbOutput, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslCreateEphemeralKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE *phEphemeralKey,
+                                             DWORD dwProtocol, DWORD dwCipherSuite, DWORD dwKeyType, DWORD dwKeyBitLen,
+                                             PBYTE pbParams, DWORD cbParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %#lx, %#lx, %#lx, %lu, %p, %lu, %#lx): stub\n", hSslProvider, phEphemeralKey, dwProtocol, dwCipherSuite, dwKeyType, dwKeyBitLen, pbParams, cbParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslEncryptPacket(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hKey, PBYTE pbInput, DWORD cbInput,
+                                        PBYTE pbOutput, DWORD cbOutput, DWORD *pcbResult, ULONGLONG SequenceNumber,
+                                        DWORD dwContentType, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %lu, %p, %I64u, %lu, %#lx): stub\n", hSslProvider, hKey, pbInput, cbInput, pbOutput, cbOutput, pcbResult, SequenceNumber, dwContentType, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslDecryptPacket(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hKey, PBYTE pbInput, DWORD cbInput,
+                                        PBYTE pbOutput, DWORD cbOutput, DWORD *pcbResult, ULONGLONG SequenceNumber,
+                                        DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %lu, %p, %I64u, %#lx): stub\n", hSslProvider, hKey, pbInput, cbInput, pbOutput, cbOutput, pcbResult, SequenceNumber, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExportKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hKey, LPCWSTR pszBlobType,
+                                    PBYTE pbOutput, DWORD cbOutput, DWORD *pcbResult, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %s, %p, %lu, %p, %#lx): stub\n", hSslProvider, hKey, wine_dbgstr_w(pszBlobType), pbOutput, cbOutput, pcbResult, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExportKeyingMaterial(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                               LPCSTR sLabel, PBYTE pbRandoms, DWORD cbRandoms,
+                                               PBYTE pbContextValue, WORD cbContextValue, PBYTE pbOutput,
+                                               DWORD cbOutput, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %s, %p, %lu, %p, %u, %p, %lu, %#lx): stub\n", hSslProvider, hMasterKey, wine_dbgstr_a(sLabel), pbRandoms, cbRandoms, pbContextValue, cbContextValue, pbOutput, cbOutput, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslGenerateMasterKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPrivateKey,
+                                            NCRYPT_KEY_HANDLE hPublicKey, NCRYPT_KEY_HANDLE *phMasterKey,
+                                            DWORD dwProtocol, DWORD dwCipherSuite, NCryptBufferDesc *pParameterList,
+                                            PBYTE pbOutput, DWORD cbOutput, DWORD *pcbResult, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %#lx, %#lx, %p, %p, %lu, %p, %#lx): stub\n", hSslProvider, hPrivateKey, hPublicKey, phMasterKey, dwProtocol, dwCipherSuite, pParameterList, pbOutput, cbOutput, pcbResult, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslGeneratePreMasterKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPublicKey,
+                                               NCRYPT_KEY_HANDLE hPrivateKey, NCRYPT_KEY_HANDLE *phMasterKey,
+                                               DWORD dwProtocol, DWORD dwCipherSuite, NCryptBufferDesc *pParameterList,
+                                               PBYTE pbOutput, DWORD cbOutput, DWORD *pcbResult)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %#lx, %#lx, %p, %p, %lu, %p): stub\n", hSslProvider, hPublicKey, hPrivateKey, phMasterKey, dwProtocol, dwCipherSuite, pParameterList, pbOutput, cbOutput, pcbResult);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslGenerateSessionKeys(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                              NCRYPT_KEY_HANDLE *phReadKey, NCRYPT_KEY_HANDLE *phWriteKey,
+                                              NCryptBufferDesc *pParameterList, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %p, %p, %#lx): stub\n", hSslProvider, hMasterKey, phReadKey, phWriteKey, pParameterList, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslImportKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE *phKey, LPCWSTR pszBlobType,
+                                    PBYTE pbKeyBlob, DWORD cbKeyBlob, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %s, %p, %lu, %#lx): stub\n", hSslProvider, phKey, wine_dbgstr_w(pszBlobType), pbKeyBlob, cbKeyBlob, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslImportMasterKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPrivateKey,
+                                          NCRYPT_KEY_HANDLE *phMasterKey, DWORD dwProtocol, DWORD dwCipherSuite,
+                                          NCryptBufferDesc *pParameterList, PBYTE pbEncryptedKey, DWORD cbEncryptedKey,
+                                          DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %#lx, %#lx, %p, %p, %lu, %#lx): stub\n", hSslProvider, hPrivateKey, phMasterKey, dwProtocol, dwCipherSuite, pParameterList, pbEncryptedKey, cbEncryptedKey, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslSignHash(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPrivateKey, PBYTE pbHashValue,
+                                   DWORD cbHashValue, PBYTE pbSignature, DWORD cbSignature, DWORD *pcbResult, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %lu, %p, %#lx): stub\n", hSslProvider, hPrivateKey, pbHashValue, cbHashValue, pbSignature, cbSignature, pcbResult, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslVerifySignature(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPublicKey, PBYTE pbHashValue,
+                                          DWORD cbHashValue, PBYTE pbSignature, DWORD cbSignature, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %lu, %#lx): stub\n", hSslProvider, hPublicKey, pbHashValue, cbHashValue, pbSignature, cbSignature, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslCombineKeys(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hKey1, NCRYPT_KEY_HANDLE hKey2,
+                                      NCRYPT_KEY_HANDLE *phOutKey, LPCWSTR pszAlg, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %s, %#lx): stub\n", hSslProvider, hKey1, hKey2, phOutKey, wine_dbgstr_w(pszAlg), dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslDeriveSessionTicketKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hResumptionKey,
+                                                 PBYTE pbNonce, DWORD cbNonce, NCRYPT_KEY_HANDLE *phKey,
+                                                 LPCWSTR pszHashAlg, PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %s, %p, %#lx): stub\n", hSslProvider, hResumptionKey, pbNonce, cbNonce, phKey, wine_dbgstr_w(pszHashAlg), pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandBinderKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hEarlyKey,
+                                          NCRYPT_KEY_HANDLE *phBinderKey, LPCWSTR pszLabel, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %s, %#lx): stub\n", hSslProvider, hEarlyKey, phBinderKey, wine_dbgstr_w(pszLabel), dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandExporterMasterKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                                  NCRYPT_HASH_HANDLE hHash, NCRYPT_KEY_HANDLE *phOutKey,
+                                                  LPCWSTR pszLabel, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %s, %#lx): stub\n", hSslProvider, hMasterKey, hHash, phOutKey, wine_dbgstr_w(pszLabel), dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandNextGenTrafficKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hTrafficKey,
+                                                  NCRYPT_KEY_HANDLE *phNextKey, PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %p, %#lx): stub\n", hSslProvider, hTrafficKey, phNextKey, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandPreSharedKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hResumptionKey,
+                                             PBYTE pbNonce, DWORD cbNonce, NCRYPT_KEY_HANDLE *phPsk,
+                                             PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %lu, %p, %p, %#lx): stub\n", hSslProvider, hResumptionKey, pbNonce, cbNonce, phPsk, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandResumptionMasterKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hMasterKey,
+                                                    NCRYPT_HASH_HANDLE hHash, NCRYPT_KEY_HANDLE *phOutKey,
+                                                    PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %p, %#lx): stub\n", hSslProvider, hMasterKey, hHash, phOutKey, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandTrafficKeys(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hSecret,
+                                            NCRYPT_HASH_HANDLE hHash, NCRYPT_KEY_HANDLE *phClientKey,
+                                            NCRYPT_KEY_HANDLE *phServerKey, PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %p, %p, %#lx): stub\n", hSslProvider, hSecret, hHash, phClientKey, phServerKey, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExpandWriteKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hTrafficKey,
+                                         NCRYPT_KEY_HANDLE *phWriteKey, PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %p, %#lx): stub\n", hSslProvider, hTrafficKey, phWriteKey, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExtractEarlyKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hPsk,
+                                          NCRYPT_KEY_HANDLE *phEarlyKey, DWORD dwProtocol, DWORD dwCipherSuite,
+                                          PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %#lx, %#lx, %p, %#lx): stub\n", hSslProvider, hPsk, phEarlyKey, dwProtocol, dwCipherSuite, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExtractHandshakeKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hEarlyKey,
+                                              NCRYPT_KEY_HANDLE hSharedSecret, NCRYPT_KEY_HANDLE *phHandshakeKey,
+                                              DWORD dwProtocol, DWORD dwCipherSuite, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %#Ix, %p, %#lx, %#lx, %#lx): stub\n", hSslProvider, hEarlyKey, hSharedSecret, phHandshakeKey, dwProtocol, dwCipherSuite, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslExtractMasterKey(NCRYPT_PROV_HANDLE hSslProvider, NCRYPT_KEY_HANDLE hHandshakeKey,
+                                           NCRYPT_KEY_HANDLE *phMasterKey, PVOID pParams, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %#Ix, %p, %p, %#lx): stub\n", hSslProvider, hHandshakeKey, phMasterKey, pParams, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslGetSessionTicketProtectionHeaderSize(NCRYPT_PROV_HANDLE hSslProvider, PVOID pParams,
+                                                               DWORD *pcbHeader, DWORD dwFlags)
+{
+    FIXME("(%#Ix, %p, %p, %#lx): stub\n", hSslProvider, pParams, pcbHeader, dwFlags);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    if (!pcbHeader) return NTE_INVALID_PARAMETER;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslProtectSessionTicket(NCRYPT_PROV_HANDLE hSslProvider, PVOID pParams, PBYTE pbIn, DWORD cbIn,
+                                               PBYTE pbOut, DWORD cbOut, DWORD *pcbResult)
+{
+    FIXME("(%#Ix, %p, %p, %lu, %p, %lu, %p): stub\n", hSslProvider, pParams, pbIn, cbIn, pbOut, cbOut, pcbResult);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}
+
+SECURITY_STATUS WINAPI SslUnprotectSessionTicket(NCRYPT_PROV_HANDLE hSslProvider, PVOID pParams, PBYTE pbIn, DWORD cbIn,
+                                                 PBYTE pbOut, DWORD cbOut, DWORD *pcbResult)
+{
+    FIXME("(%#Ix, %p, %p, %lu, %p, %lu, %p): stub\n", hSslProvider, pParams, pbIn, cbIn, pbOut, cbOut, pcbResult);
+    if (!get_ssl_provider(hSslProvider)) return NTE_INVALID_HANDLE;
+    return NTE_NOT_SUPPORTED;
+}

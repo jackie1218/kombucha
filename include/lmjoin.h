@@ -65,10 +65,114 @@ typedef struct _DSREG_JOIN_INFO
     DSREG_USER_INFO *pUserInfo;
 } DSREG_JOIN_INFO, *PDSREG_JOIN_INFO;
 
+typedef enum tagNETSETUP_NAME_TYPE
+{
+    NetSetupUnknown = 0,
+    NetSetupMachine,
+    NetSetupWorkgroup,
+    NetSetupDomain,
+    NetSetupNonExistentDomain,
+    NetSetupDnsMachine
+} NETSETUP_NAME_TYPE, *PNETSETUP_NAME_TYPE;
+
+typedef enum _NET_COMPUTER_NAME_TYPE
+{
+    NetPrimaryComputerName,
+    NetAlternateComputerNames,
+    NetAllComputerNames,
+    NetComputerNameTypeMax
+} NET_COMPUTER_NAME_TYPE, *PNET_COMPUTER_NAME_TYPE;
+
 NET_API_STATUS NET_API_FUNCTION NetGetJoinInformation(
     LPCWSTR Server,
     LPWSTR *Name,
     PNETSETUP_JOIN_STATUS type);
+
+NET_API_STATUS NET_API_FUNCTION NetJoinDomain(
+    LPCWSTR lpServer,
+    LPCWSTR lpDomain,
+    LPCWSTR lpMachineAccountOU,
+    LPCWSTR lpAccount,
+    LPCWSTR lpPassword,
+    DWORD fJoinOptions);
+
+NET_API_STATUS NET_API_FUNCTION NetUnjoinDomain(
+    LPCWSTR lpServer,
+    LPCWSTR lpAccount,
+    LPCWSTR lpPassword,
+    DWORD fUnjoinOptions);
+
+NET_API_STATUS NET_API_FUNCTION NetRenameMachineInDomain(
+    LPCWSTR lpServer,
+    LPCWSTR lpNewMachineName,
+    LPCWSTR lpAccount,
+    LPCWSTR lpPassword,
+    DWORD fRenameOptions);
+
+NET_API_STATUS NET_API_FUNCTION NetValidateName(
+    LPCWSTR lpServer,
+    LPCWSTR lpName,
+    LPCWSTR lpAccount,
+    LPCWSTR lpPassword,
+    NETSETUP_NAME_TYPE NameType);
+
+NET_API_STATUS NET_API_FUNCTION NetGetJoinableOUs(
+    LPCWSTR lpServer,
+    LPCWSTR lpDomain,
+    LPCWSTR lpAccount,
+    LPCWSTR lpPassword,
+    DWORD *OUCount,
+    LPWSTR **OUs);
+
+NET_API_STATUS NET_API_FUNCTION NetAddAlternateComputerName(
+    LPCWSTR Server,
+    LPCWSTR AlternateName,
+    LPCWSTR DomainAccount,
+    LPCWSTR DomainAccountPassword,
+    ULONG Reserved);
+
+NET_API_STATUS NET_API_FUNCTION NetRemoveAlternateComputerName(
+    LPCWSTR Server,
+    LPCWSTR AlternateName,
+    LPCWSTR DomainAccount,
+    LPCWSTR DomainAccountPassword,
+    ULONG Reserved);
+
+NET_API_STATUS NET_API_FUNCTION NetSetPrimaryComputerName(
+    LPCWSTR Server,
+    LPCWSTR PrimaryName,
+    LPCWSTR DomainAccount,
+    LPCWSTR DomainAccountPassword,
+    ULONG Reserved);
+
+NET_API_STATUS NET_API_FUNCTION NetEnumerateComputerNames(
+    LPCWSTR Server,
+    NET_COMPUTER_NAME_TYPE NameType,
+    ULONG Reserved,
+    PDWORD EntryCount,
+    LPWSTR **ComputerNames);
+
+NET_API_STATUS NET_API_FUNCTION NetProvisionComputerAccount(
+    LPCWSTR lpDomain,
+    LPCWSTR lpMachineName,
+    LPCWSTR lpMachineAccountOU,
+    LPCWSTR lpDcName,
+    DWORD dwOptions,
+    PBYTE *pProvisionBinData,
+    DWORD *pdwProvisionBinDataSize,
+    LPWSTR *pProvisionTextData);
+
+NET_API_STATUS NET_API_FUNCTION NetRequestOfflineDomainJoin(
+    BYTE *pProvisionBinData,
+    DWORD cbProvisionBinDataSize,
+    DWORD dwOptions,
+    LPCWSTR lpWindowsPath);
+
+NET_API_STATUS NET_API_FUNCTION NetRegisterDomainNameChangeNotification(
+    PHANDLE NotificationEventHandle);
+
+NET_API_STATUS NET_API_FUNCTION NetUnregisterDomainNameChangeNotification(
+    HANDLE NotificationEventHandle);
 
 HRESULT NET_API_FUNCTION NetGetAadJoinInformation(
     LPCWSTR pcszTenantId,

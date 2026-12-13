@@ -22,6 +22,8 @@
 
 #include <stdarg.h>
 
+#include "ntstatus.h"
+#define WIN32_NO_STATUS
 #include "windef.h"
 #include "winbase.h"
 #include "winerror.h"
@@ -741,4 +743,77 @@ ULONG WINAPI EnumerateTraceGuidsEx(TRACE_QUERY_INFO_CLASS class, void *in, ULONG
 
     *ret_len = 0;
     return ERROR_INVALID_PARAMETER;
+}
+
+ULONG WINAPI UpdateTraceA(TRACEHANDLE handle, LPCSTR session, PEVENT_TRACE_PROPERTIES properties)
+{
+    return ControlTraceA(handle, session, properties, EVENT_TRACE_CONTROL_UPDATE);
+}
+
+ULONG WINAPI UpdateTraceW(TRACEHANDLE handle, LPCWSTR session, PEVENT_TRACE_PROPERTIES properties)
+{
+    return ControlTraceW(handle, session, properties, EVENT_TRACE_CONTROL_UPDATE);
+}
+
+ULONG WINAPI TraceEventInstance(TRACEHANDLE handle, PEVENT_INSTANCE_HEADER header,
+                                PEVENT_INSTANCE_INFO inst_info, PEVENT_INSTANCE_INFO parent_info)
+{
+    FIXME("%s, %p, %p, %p: stub\n", wine_dbgstr_longlong(handle), header, inst_info, parent_info);
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI CreateTraceInstanceId(HANDLE reg_handle, PEVENT_INSTANCE_INFO inst_info)
+{
+    TRACE("%p, %p\n", reg_handle, inst_info);
+    if (!inst_info) return ERROR_INVALID_PARAMETER;
+    inst_info->RegHandle = reg_handle;
+    inst_info->InstanceId = 1;
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI EventWriteStartScenario(REGHANDLE reg_handle, const void *event_desc,
+                                     ULONG data_count, void *user_data)
+{
+    FIXME("%s, %p, %lu, %p: stub\n", wine_dbgstr_longlong(reg_handle), event_desc, data_count, user_data);
+    return ERROR_SUCCESS;
+}
+
+ULONG WINAPI EventWriteEndScenario(REGHANDLE reg_handle, const void *event_desc,
+                                   ULONG data_count, void *user_data)
+{
+    FIXME("%s, %p, %lu, %p: stub\n", wine_dbgstr_longlong(reg_handle), event_desc, data_count, user_data);
+    return ERROR_SUCCESS;
+}
+
+LONG WINAPI CveEventWrite(LPCWSTR cve_id, LPCWSTR additional_details)
+{
+    TRACE("%s, %s\n", debugstr_w(cve_id), debugstr_w(additional_details));
+    return ERROR_SUCCESS;
+}
+
+NTSTATUS WINAPI ElfRegisterEventSourceW(PUNICODE_STRING server, PUNICODE_STRING source, HANDLE *handle)
+{
+    FIXME("%p, %p, %p: stub\n", server, source, handle);
+    if (handle) *handle = (HANDLE)(ULONG_PTR)0x454c4653;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI ElfDeregisterEventSource(HANDLE handle)
+{
+    FIXME("%p: stub\n", handle);
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI ElfDeregisterEventSourceW(HANDLE handle)
+{
+    return ElfDeregisterEventSource(handle);
+}
+
+NTSTATUS WINAPI ElfReportEventW(HANDLE handle, WORD type, WORD category, DWORD event_id,
+                                PSID user_sid, WORD num_strings, DWORD data_size,
+                                PUNICODE_STRING *strings, PVOID raw_data, WORD flags,
+                                DWORD *record_num, DWORD *time_written)
+{
+    FIXME("%p, %u, %u, %lu: stub\n", handle, type, category, event_id);
+    return STATUS_SUCCESS;
 }

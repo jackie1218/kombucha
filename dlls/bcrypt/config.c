@@ -1848,3 +1848,300 @@ overflow:
     LeaveCriticalSection( &cfg_cs );
     return STATUS_INTEGER_OVERFLOW;
 }
+
+static HANDLE *g_notify_events;
+static ULONG g_notify_count;
+
+static void signal_config_change_notifiers( void )
+{
+    ULONG i;
+    for (i = 0; i < g_notify_count; i++)
+        SetEvent( g_notify_events[i] );
+}
+
+static void free_context_entry( struct cfg_context *ctx )
+{
+    ULONG i, j;
+
+    free( ctx->name );
+    for (i = 0; i < ctx->func_count; i++)
+    {
+        struct cfg_function *f = &ctx->funcs[i];
+        free( f->name );
+        for (j = 0; j < f->provider_count; j++)
+            free( f->providers[j] );
+        free( f->providers );
+        for (j = 0; j < f->prop_count; j++)
+        {
+            free( f->props[j].name );
+            free( f->props[j].value );
+        }
+        free( f->props );
+    }
+    free( ctx->funcs );
+    memset( ctx, 0, sizeof(*ctx) );
+}
+
+NTSTATUS WINAPI BCryptCreateContext( ULONG table, LPCWSTR ctx_name, PCRYPT_CONTEXT_CONFIG config )
+{
+    struct cfg_context *ctx;
+
+    TRACE( "%#lx, %s, %p\n", table, debugstr_w(ctx_name), config );
+
+    if (!is_valid_table( table ) || !is_nonempty_str( ctx_name ))
+        return STATUS_INVALID_PARAMETER;
+    if (config && config->dwReserved)
+        return STATUS_INVALID_PARAMETER;
+
+    ensure_config_init();
+    EnterCriticalSection( &cfg_cs );
+
+    if (find_context( table, ctx_name ))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_OBJECT_NAME_COLLISION;
+    }
+
+    if (!(ctx = add_context_entry( table, ctx_name )))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NO_MEMORY;
+    }
+    if (config) ctx->flags = config->dwFlags;
+    signal_config_change_notifiers();
+
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BCryptDeleteContext( ULONG table, LPCWSTR ctx_name )
+{
+    ULONG i;
+
+    TRACE( "%#lx, %s\n", table, debugstr_w(ctx_name) );
+
+    if (!is_valid_table( table ) || !is_nonempty_str( ctx_name ))
+        return STATUS_INVALID_PARAMETER;
+
+    ensure_config_init();
+    EnterCriticalSection( &cfg_cs );
+
+    for (i = 0; i < g_context_count; i++)
+    {
+        if (g_contexts[i].table == table && !wcsicmp( g_contexts[i].name, ctx_name ))
+        {
+            free_context_entry( &g_contexts[i] );
+            if (i + 1 < g_context_count)
+                memmove( &g_contexts[i], &g_contexts[i + 1],
+                         (g_context_count - i - 1) * sizeof(*g_contexts) );
+            g_context_count--;
+            signal_config_change_notifiers();
+            LeaveCriticalSection( &cfg_cs );
+            return STATUS_SUCCESS;
+        }
+    }
+
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_NOT_FOUND;
+}
+
+NTSTATUS WINAPI BCryptConfigureContext( ULONG table, LPCWSTR ctx_name, PCRYPT_CONTEXT_CONFIG config )
+{
+    struct cfg_context *ctx;
+
+    TRACE( "%#lx, %s, %p\n", table, debugstr_w(ctx_name), config );
+
+    if (!is_valid_table( table ) || !is_nonempty_str( ctx_name ) || !config || config->dwReserved)
+        return STATUS_INVALID_PARAMETER;
+
+    ensure_config_init();
+    EnterCriticalSection( &cfg_cs );
+
+    if (!(ctx = find_context( table, ctx_name )))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NOT_FOUND;
+    }
+
+    ctx->flags = config->dwFlags;
+    signal_config_change_notifiers();
+
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BCryptConfigureContextFunction( ULONG table, LPCWSTR ctx_name, ULONG iface, LPCWSTR func,
+                                                PCRYPT_CONTEXT_FUNCTION_CONFIG config )
+{
+    struct cfg_context *ctx;
+    struct cfg_function *f;
+
+    TRACE( "%#lx, %s, %#lx, %s, %p\n", table, debugstr_w(ctx_name), iface, debugstr_w(func), config );
+
+    if (!is_valid_table( table ) || !is_nonempty_str( ctx_name ) ||
+        !is_valid_interface( iface, FALSE ) || !is_nonempty_str( func ) ||
+        !config || config->dwReserved)
+        return STATUS_INVALID_PARAMETER;
+
+    ensure_config_init();
+    EnterCriticalSection( &cfg_cs );
+
+    if (!(ctx = find_context( table, ctx_name )) || !(f = find_context_func( ctx, iface, func )))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NOT_FOUND;
+    }
+
+    f->flags = config->dwFlags;
+    signal_config_change_notifiers();
+
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BCryptEnumProviders( LPCWSTR alg_id, ULONG *count, BCRYPT_PROVIDER_NAME **list, ULONG flags )
+{
+    const WCHAR **names = NULL;
+    ULONG match_count = 0, i, j, k;
+    ULONGLONG total_bytes;
+    BYTE *buf, *cur;
+    BCRYPT_PROVIDER_NAME *out;
+
+    TRACE( "%s, %p, %p, %#lx\n", debugstr_w(alg_id), count, list, flags );
+
+    if (!is_nonempty_str( alg_id ) || !count || !list || flags)
+        return STATUS_INVALID_PARAMETER;
+
+    ensure_config_init();
+    EnterCriticalSection( &cfg_cs );
+
+    if (g_provider_count && !(names = calloc( g_provider_count, sizeof(*names) )))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NO_MEMORY;
+    }
+
+    for (i = 0; i < g_provider_count; i++)
+    {
+        const struct cfg_provider *p = &g_providers[i];
+        BOOL matched = FALSE;
+
+        if (p->has_um)
+        {
+            for (j = 0; j < p->um.iface_count && !matched; j++)
+            {
+                for (k = 0; k < p->um.ifaces[j].func_count; k++)
+                {
+                    if (!wcsicmp( p->um.ifaces[j].funcs[k], alg_id ))
+                    {
+                        matched = TRUE;
+                        break;
+                    }
+                }
+            }
+        }
+        if (matched) names[match_count++] = p->name;
+    }
+
+    if (!match_count)
+    {
+        free( names );
+        *count = 0;
+        *list = NULL;
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NOT_FOUND;
+    }
+
+    total_bytes = align_ptr_u64( (ULONGLONG)match_count * sizeof(BCRYPT_PROVIDER_NAME) );
+    for (i = 0; i < match_count; i++)
+    {
+        if (!checked_add_u32( &total_bytes, align_ptr_u64( wstr_bytes_u64( names[i] ) ) ))
+        {
+            free( names );
+            LeaveCriticalSection( &cfg_cs );
+            return STATUS_INTEGER_OVERFLOW;
+        }
+    }
+
+    if (!(buf = calloc( 1, (SIZE_T)total_bytes )))
+    {
+        free( names );
+        LeaveCriticalSection( &cfg_cs );
+        return STATUS_NO_MEMORY;
+    }
+
+    out = (BCRYPT_PROVIDER_NAME *)buf;
+    cur = buf + align_ptr_size( match_count * sizeof(BCRYPT_PROVIDER_NAME) );
+    for (i = 0; i < match_count; i++)
+    {
+        ULONG len = wstr_bytes( names[i] );
+        out[i].pszProviderName = (LPWSTR)cur;
+        memcpy( cur, names[i], len );
+        cur += align_ptr_size( len );
+    }
+
+    free( names );
+    *count = match_count;
+    *list = out;
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BCryptRegisterConfigChangeNotify( HANDLE *phEvent )
+{
+    HANDLE event, *tmp;
+
+    TRACE( "%p\n", phEvent );
+
+    if (!phEvent) return STATUS_INVALID_PARAMETER;
+
+    if (!(event = CreateEventW( NULL, FALSE, FALSE, NULL )))
+        return STATUS_INSUFFICIENT_RESOURCES;
+
+    EnterCriticalSection( &cfg_cs );
+    if (!(tmp = realloc( g_notify_events, ((SIZE_T)g_notify_count + 1) * sizeof(*tmp) )))
+    {
+        LeaveCriticalSection( &cfg_cs );
+        CloseHandle( event );
+        return STATUS_NO_MEMORY;
+    }
+    g_notify_events = tmp;
+    g_notify_events[g_notify_count++] = event;
+    LeaveCriticalSection( &cfg_cs );
+
+    *phEvent = event;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS WINAPI BCryptUnregisterConfigChangeNotify( HANDLE hEvent )
+{
+    ULONG i;
+
+    TRACE( "%p\n", hEvent );
+
+    if (!hEvent) return STATUS_INVALID_PARAMETER;
+
+    EnterCriticalSection( &cfg_cs );
+    for (i = 0; i < g_notify_count; i++)
+    {
+        if (g_notify_events[i] == hEvent)
+        {
+            if (i + 1 < g_notify_count)
+                memmove( &g_notify_events[i], &g_notify_events[i + 1],
+                         (g_notify_count - i - 1) * sizeof(*g_notify_events) );
+            g_notify_count--;
+            LeaveCriticalSection( &cfg_cs );
+            CloseHandle( hEvent );
+            return STATUS_SUCCESS;
+        }
+    }
+    LeaveCriticalSection( &cfg_cs );
+    return STATUS_INVALID_HANDLE;
+}
+
+NTSTATUS WINAPI BCryptSetAuditingInterface( void *auditing_interface )
+{
+    FIXME( "%p: stub\n", auditing_interface );
+    if (!auditing_interface) return STATUS_INVALID_PARAMETER;
+    return STATUS_NOT_SUPPORTED;
+}

@@ -3220,9 +3220,430 @@ int WINAPI WSCEnumProtocols( int *protocols, WSAPROTOCOL_INFOW *info, DWORD *len
 
 
 /***********************************************************************
+ *      SetAddrInfoExW   (ws2_32.@)
+ */
+int WINAPI SetAddrInfoExW( const WCHAR *name, const WCHAR *servname, SOCKET_ADDRESS *addresses,
+                           DWORD address_count, LPBLOB blob, DWORD flags, DWORD namespace,
+                           GUID *namespace_id, struct timeval *timeout, OVERLAPPED *overlapped,
+                           LPLOOKUPSERVICE_COMPLETION_ROUTINE completion, HANDLE *name_handle )
+{
+    FIXME( "(%s, %s, %p, %lu, %p, %#lx, %lu, %s, %p, %p, %p, %p): stub\n",
+           debugstr_w(name), debugstr_w(servname), addresses, address_count, blob,
+           flags, namespace, debugstr_guid(namespace_id), timeout, overlapped,
+           completion, name_handle );
+
+    if (!name || !*name || (address_count && !addresses))
+    {
+        SetLastError( WSAEINVAL );
+        return WSAEINVAL;
+    }
+
+    if (name_handle) *name_handle = NULL;
+    SetLastError( WSAEOPNOTSUPP );
+    return WSAEOPNOTSUPP;
+}
+
+
+/***********************************************************************
+ *      SetAddrInfoExA   (ws2_32.@)
+ */
+int WINAPI SetAddrInfoExA( const char *name, const char *servname, SOCKET_ADDRESS *addresses,
+                           DWORD address_count, LPBLOB blob, DWORD flags, DWORD namespace,
+                           GUID *namespace_id, struct timeval *timeout, OVERLAPPED *overlapped,
+                           LPLOOKUPSERVICE_COMPLETION_ROUTINE completion, HANDLE *name_handle )
+{
+    FIXME( "(%s, %s, %p, %lu, %p, %#lx, %lu, %s, %p, %p, %p, %p): stub\n",
+           debugstr_a(name), debugstr_a(servname), addresses, address_count, blob,
+           flags, namespace, debugstr_guid(namespace_id), timeout, overlapped,
+           completion, name_handle );
+
+    if (!name || !*name || (address_count && !addresses))
+    {
+        SetLastError( WSAEINVAL );
+        return WSAEINVAL;
+    }
+
+    if (name_handle) *name_handle = NULL;
+    SetLastError( WSAEOPNOTSUPP );
+    return WSAEOPNOTSUPP;
+}
+
+
+/***********************************************************************
+ *      WSAAdvertiseProvider   (ws2_32.@)
+ */
+int WINAPI WSAAdvertiseProvider( const GUID *provider_id, const void *routines )
+{
+    FIXME( "(%s, %p): stub\n", debugstr_guid(provider_id), routines );
+
+    if (!provider_id || !routines)
+    {
+        WSASetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+
+    WSASetLastError( WSAEOPNOTSUPP );
+    return SOCKET_ERROR;
+}
+
+
+/***********************************************************************
+ *      WSAUnadvertiseProvider   (ws2_32.@)
+ */
+int WINAPI WSAUnadvertiseProvider( const GUID *provider_id )
+{
+    FIXME( "(%s): stub\n", debugstr_guid(provider_id) );
+
+    if (!provider_id)
+    {
+        WSASetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+
+    WSASetLastError( WSAEINVAL );
+    return SOCKET_ERROR;
+}
+
+
+/***********************************************************************
+ *      WSAProviderCompleteAsyncCall   (ws2_32.@)
+ */
+int WINAPI WSAProviderCompleteAsyncCall( HANDLE async_call, int ret_code )
+{
+    FIXME( "(%p, %d): stub\n", async_call, ret_code );
+
+    if (!async_call)
+    {
+        WSASetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+
+    WSASetLastError( WSAEINVAL );
+    return SOCKET_ERROR;
+}
+
+
+/***********************************************************************
+ *      WPUGetProviderPathEx   (ws2_32.@)
+ */
+int WINAPI WPUGetProviderPathEx( GUID *provider, WCHAR *path, int *len, DWORD flags, int *errcode )
+{
+    TRACE( "(%s, %p, %p, %#lx, %p)\n", debugstr_guid(provider), path, len, flags, errcode );
+    return WSCGetProviderPath( provider, path, len, errcode );
+}
+
+
+/***********************************************************************
+ *      WSCUpdateProvider   (ws2_32.@)
+ */
+int WINAPI WSCUpdateProvider( GUID *provider, const WCHAR *path,
+                              const LPWSAPROTOCOL_INFOW info, DWORD count, int *err )
+{
+    FIXME( "(%s, %s, %p, %lu, %p): stub\n", debugstr_guid(provider), debugstr_w(path),
+           info, count, err );
+
+    if (!provider || !path || !info)
+    {
+        if (err) *err = WSAEFAULT;
+        return SOCKET_ERROR;
+    }
+
+    if (err) *err = 0;
+    return 0;
+}
+
+
+/***********************************************************************
+ *      WSCUpdateProviderEx   (ws2_32.@)
+ */
+int WINAPI WSCUpdateProviderEx( GUID *provider, const WCHAR *path,
+                                const LPWSAPROTOCOL_INFOW info, DWORD count, int *err, DWORD flags )
+{
+    TRACE( "(%s, %s, %p, %lu, %p, %#lx)\n", debugstr_guid(provider), debugstr_w(path),
+           info, count, err, flags );
+    return WSCUpdateProvider( provider, path, info, count, err );
+}
+
+
+/***********************************************************************
+ *      WSCWriteNameSpaceOrder   (ws2_32.@)
+ */
+int WINAPI WSCWriteNameSpaceOrder( GUID *provider, DWORD count )
+{
+    FIXME( "(%p, %lu): stub\n", provider, count );
+
+    if (!provider && count)
+        return WSAEFAULT;
+
+    return ERROR_SUCCESS;
+}
+
+
+/***********************************************************************
+ *      WSCWriteProviderOrderEx   (ws2_32.@)
+ */
+int WINAPI WSCWriteProviderOrderEx( DWORD *entry, DWORD number, DWORD flags )
+{
+    TRACE( "(%p, %lu, %#lx)\n", entry, number, flags );
+    return WSCWriteProviderOrder( entry, number );
+}
+
+
+/***********************************************************************
+ *      WSCDeinstallProviderEx   (ws2_32.@)
+ */
+int WINAPI WSCDeinstallProviderEx( GUID *provider, int *err, DWORD flags )
+{
+    TRACE( "(%s, %p, %#lx)\n", debugstr_guid(provider), err, flags );
+    return WSCDeinstallProvider( provider, err );
+}
+
+
+/***********************************************************************
+ *      WSCInstallProviderEx   (ws2_32.@)
+ */
+int WINAPI WSCInstallProviderEx( GUID *provider, const WCHAR *path,
+                                 WSAPROTOCOL_INFOW *protocol_info, DWORD count,
+                                 int *err, DWORD flags, void *reserved )
+{
+    TRACE( "(%s, %s, %p, %lu, %p, %#lx, %p)\n", debugstr_guid(provider),
+           debugstr_w(path), protocol_info, count, err, flags, reserved );
+    return WSCInstallProvider( provider, path, protocol_info, count, err );
+}
+
+
+/***********************************************************************
+ *      WSCInstallProviderAndChains64_32   (ws2_32.@)
+ */
+int WINAPI WSCInstallProviderAndChains64_32( GUID *provider, const WCHAR *path,
+                                             const WCHAR *path32, const WCHAR *lpszUniqueId,
+                                             WSAPROTOCOL_INFOW *protocol_info, DWORD count,
+                                             DWORD *catalog_entry_id, int *err )
+{
+    FIXME( "(%s, %s, %s, %s, %p, %lu, %p, %p): stub\n", debugstr_guid(provider),
+           debugstr_w(path), debugstr_w(path32), debugstr_w(lpszUniqueId),
+           protocol_info, count, catalog_entry_id, err );
+    if (err) *err = 0;
+    return 0;
+}
+
+
+/***********************************************************************
+ *      WSCInstallNameSpaceEx   (ws2_32.@)
+ */
+int WINAPI WSCInstallNameSpaceEx( WCHAR *identifier, WCHAR *path, DWORD namespace,
+                                  DWORD version, GUID *provider, BLOB *provider_specific )
+{
+    FIXME( "(%s, %s, %#lx, %#lx, %s, %p): stub\n", debugstr_w(identifier),
+           debugstr_w(path), namespace, version, debugstr_guid(provider), provider_specific );
+    return 0;
+}
+
+
+/***********************************************************************
+ *      WSCInstallNameSpaceEx2   (ws2_32.@)
+ */
+int WINAPI WSCInstallNameSpaceEx2( WCHAR *identifier, WCHAR *path, DWORD namespace,
+                                   DWORD version, GUID *provider, BLOB *provider_specific, DWORD flags )
+{
+    TRACE( "(%s, %s, %#lx, %#lx, %s, %p, %#lx)\n", debugstr_w(identifier),
+           debugstr_w(path), namespace, version, debugstr_guid(provider), provider_specific, flags );
+    return WSCInstallNameSpaceEx( identifier, path, namespace, version, provider, provider_specific );
+}
+
+
+/***********************************************************************
+ *      WSCUnInstallNameSpaceEx2   (ws2_32.@)
+ */
+int WINAPI WSCUnInstallNameSpaceEx2( GUID *provider, DWORD flags )
+{
+    TRACE( "(%s, %#lx)\n", debugstr_guid(provider), flags );
+    return WSCUnInstallNameSpace( provider );
+}
+
+
+/***********************************************************************
+ *      WSCSetProviderInfo   (ws2_32.@)
+ */
+int WINAPI WSCSetProviderInfo( GUID *provider, WSC_PROVIDER_INFO_TYPE info_type,
+                               BYTE *info, size_t len, DWORD flags, int *errcode )
+{
+    FIXME( "(%s, %#x, %p, %Iu, %#lx, %p): stub\n",
+           debugstr_guid(provider), info_type, info, len, flags, errcode );
+
+    if (!provider || !info)
+    {
+        if (errcode) *errcode = WSAEFAULT;
+        return SOCKET_ERROR;
+    }
+
+    if (errcode) *errcode = 0;
+    return 0;
+}
+
+
+/***********************************************************************
+ *      WSCGetApplicationCategoryEx   (ws2_32.@)
+ */
+int WINAPI WSCGetApplicationCategoryEx( const WCHAR *path, DWORD path_len, const WCHAR *extra,
+                                        DWORD extra_len, DWORD *category, int *err, DWORD flags )
+{
+    TRACE( "(%s, %lu, %s, %lu, %p, %p, %#lx)\n", debugstr_w(path), path_len,
+           debugstr_w(extra), extra_len, category, err, flags );
+    return WSCGetApplicationCategory( path, path_len, extra, extra_len, category, err );
+}
+
+
+/***********************************************************************
+ *      WSCSetApplicationCategoryEx   (ws2_32.@)
+ */
+int WINAPI WSCSetApplicationCategoryEx( const WCHAR *path, DWORD len, const WCHAR *extra,
+                                        DWORD extralen, DWORD lspcat, DWORD *prev_lspcat,
+                                        int *err, DWORD flags )
+{
+    TRACE( "(%s, %lu, %s, %lu, %#lx, %p, %p, %#lx)\n", debugstr_w(path), len,
+           debugstr_w(extra), extralen, lspcat, prev_lspcat, err, flags );
+    return WSCSetApplicationCategory( path, len, extra, extralen, lspcat, prev_lspcat, err );
+}
+
+
+/***********************************************************************
+ *      WSCEnumProtocolsEx   (ws2_32.@)
+ */
+int WINAPI WSCEnumProtocolsEx( int *protocols, WSAPROTOCOL_INFOW *info, DWORD *len,
+                               int *err, DWORD flags )
+{
+    TRACE( "(%p, %p, %p, %p, %#lx)\n", protocols, info, len, err, flags );
+    return WSCEnumProtocols( protocols, info, len, err );
+}
+
+
+/***********************************************************************
  *      WSCEnumProtocols32   (ws2_32.@)
  */
 int WINAPI WSCEnumProtocols32( int *protocols, WSAPROTOCOL_INFOW *info, DWORD *len, int *err )
 {
     return WSCEnumProtocols( protocols, info, len, err );
+}
+
+
+/***********************************************************************
+ *      WSCEnumNameSpaceProviders32   (ws2_32.@)
+ */
+int WINAPI WSCEnumNameSpaceProviders32( DWORD *len, WSANAMESPACE_INFOW *buffer )
+{
+    return WSAEnumNameSpaceProvidersW( len, buffer );
+}
+
+
+/***********************************************************************
+ *      WSCEnumNameSpaceProvidersEx32   (ws2_32.@)
+ */
+int WINAPI WSCEnumNameSpaceProvidersEx32( DWORD *len, WSANAMESPACE_INFOEXW *buffer )
+{
+    return WSAEnumNameSpaceProvidersExW( len, buffer );
+}
+
+
+/***********************************************************************
+ *      WSCDeinstallProvider32   (ws2_32.@)
+ */
+int WINAPI WSCDeinstallProvider32( GUID *provider, int *err )
+{
+    return WSCDeinstallProvider( provider, err );
+}
+
+
+/***********************************************************************
+ *      WSCEnableNSProvider32   (ws2_32.@)
+ */
+int WINAPI WSCEnableNSProvider32( GUID *provider, BOOL enable )
+{
+    return WSCEnableNSProvider( provider, enable );
+}
+
+
+/***********************************************************************
+ *      WSCGetProviderInfo32   (ws2_32.@)
+ */
+int WINAPI WSCGetProviderInfo32( GUID *provider, WSC_PROVIDER_INFO_TYPE info_type,
+                                 BYTE *info, size_t *len, DWORD flags, int *errcode )
+{
+    return WSCGetProviderInfo( provider, info_type, info, len, flags, errcode );
+}
+
+
+/***********************************************************************
+ *      WSCGetProviderPath32   (ws2_32.@)
+ */
+int WINAPI WSCGetProviderPath32( GUID *provider, WCHAR *path, int *len, int *errcode )
+{
+    return WSCGetProviderPath( provider, path, len, errcode );
+}
+
+
+/***********************************************************************
+ *      WSCInstallNameSpace32   (ws2_32.@)
+ */
+int WINAPI WSCInstallNameSpace32( WCHAR *identifier, WCHAR *path, DWORD namespace,
+                                  DWORD version, GUID *provider )
+{
+    return WSCInstallNameSpace( identifier, path, namespace, version, provider );
+}
+
+
+/***********************************************************************
+ *      WSCInstallNameSpaceEx32   (ws2_32.@)
+ */
+int WINAPI WSCInstallNameSpaceEx32( WCHAR *identifier, WCHAR *path, DWORD namespace,
+                                    DWORD version, GUID *provider, BLOB *provider_specific )
+{
+    return WSCInstallNameSpaceEx( identifier, path, namespace, version, provider, provider_specific );
+}
+
+
+/***********************************************************************
+ *      WSCSetProviderInfo32   (ws2_32.@)
+ */
+int WINAPI WSCSetProviderInfo32( GUID *provider, WSC_PROVIDER_INFO_TYPE info_type,
+                                 BYTE *info, size_t len, DWORD flags, int *errcode )
+{
+    return WSCSetProviderInfo( provider, info_type, info, len, flags, errcode );
+}
+
+
+/***********************************************************************
+ *      WSCUnInstallNameSpace32   (ws2_32.@)
+ */
+int WINAPI WSCUnInstallNameSpace32( GUID *provider )
+{
+    return WSCUnInstallNameSpace( provider );
+}
+
+
+/***********************************************************************
+ *      WSCUpdateProvider32   (ws2_32.@)
+ */
+int WINAPI WSCUpdateProvider32( GUID *provider, const WCHAR *path,
+                                const LPWSAPROTOCOL_INFOW info, DWORD count, int *err )
+{
+    return WSCUpdateProvider( provider, path, info, count, err );
+}
+
+
+/***********************************************************************
+ *      WSCWriteNameSpaceOrder32   (ws2_32.@)
+ */
+int WINAPI WSCWriteNameSpaceOrder32( GUID *provider, DWORD count )
+{
+    return WSCWriteNameSpaceOrder( provider, count );
+}
+
+
+/***********************************************************************
+ *      WSCWriteProviderOrder32   (ws2_32.@)
+ */
+int WINAPI WSCWriteProviderOrder32( DWORD *entry, DWORD number )
+{
+    return WSCWriteProviderOrder( entry, number );
 }
