@@ -7,6 +7,7 @@ SOURCES = \
 	categorymgr.c \
 	compartmentmgr.c \
 	context.c \
+	ctfime.c \
 	displayattributemgr.c \
 	documentmgr.c \
 	inputprocessor.c \

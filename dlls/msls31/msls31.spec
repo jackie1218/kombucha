@@ -1,79 +1,79 @@
-@ stub LsAppendRunToCurrentSubline
-@ stub LsCompressSubline
-@ stub LsCreateContext
-@ stub LsCreateLine
-@ stub LsCreateSubline
-@ stub LsDestroyContext
-@ stub LsDestroyLine
-@ stub LsDestroySubline
-@ stub LsDisplayLine
-@ stub LsDisplaySubline
-@ stub LsEnumLine
-@ stub LsEnumSubline
-@ stub LsExpandSubline
-@ stub LsFetchAppendToCurrentSubline
-@ stub LsFetchAppendToCurrentSublineResume
-@ stub LsFindNextBreakSubline
-@ stub LsFindPrevBreakSubline
-@ stub LsFinishCurrentSubline
-@ stub LsForceBreakSubline
-@ stub LsGetHihLsimethods
-@ stub LsGetLineDur
-@ stub LsGetMinDurBreaks
-@ stub LsGetReverseLsimethods
-@ stub LsGetRubyLsimethods
-@ stub LsGetSpecialEffectsSubline
-@ stub LsGetTatenakayokoLsimethods
-@ stub LsGetWarichuLsimethods
-@ stub LsLwMultDivR
-@ stub LsMatchPresSubline
-@ stub LsModifyLineHeight
-@ stub LsPointUV2FromPointUV1
-@ stub LsPointXYFromPointUV
-@ stub LsQueryCpPpointSubline
-@ stub LsQueryFLineEmpty
-@ stub LsQueryLineCpPpoint
-@ stub LsQueryLineDup
-@ stub LsQueryLinePointPcp
-@ stub LsQueryPointPcpSubline
-@ stub LsQueryTextCellDetails
-@ stub LsResetRMInCurrentSubline
-@ stub LsSetBreakSubline
-@ stub LsSetBreaking
-@ stub LsSetCompression
-@ stub LsSetDoc
-@ stub LsSetExpansion
-@ stub LsSetModWidthPairs
-@ stub LsSqueezeSubline
-@ stub LsTruncateSubline
-@ stub LsdnDistribute
-@ stub LsdnFinishByOneChar
-@ stub LsdnFinishByPen
-@ stub LsdnFinishBySubline
-@ stub LsdnFinishDelete
-@ stub LsdnFinishDeleteAll
-@ stub LsdnFinishRegular
-@ stub LsdnFinishRegularAddAdvancePen
-@ stub LsdnGetCurTabInfo
-@ stub LsdnGetDup
-@ stub LsdnGetFormatDepth
-@ stub LsdnModifyParaEnding
-@ stub LsdnQueryObjDimRange
-@ stub LsdnQueryPenNode
-@ stub LsdnResetObjDim
-@ stub LsdnResetPenNode
-@ stub LsdnResolvePrevTab
-@ stub LsdnSetAbsBaseLine
-@ stub LsdnSetRigidDup
-@ stub LsdnSkipCurTab
-@ stub LsdnSubmitSublines
-@ stub LssbFDoneDisplay
-@ stub LssbFDonePresSubline
-@ stub LssbFIsSublineEmpty
-@ stub LssbGetDupSubline
-@ stub LssbGetDurTrailInSubline
-@ stub LssbGetDurTrailWithPensInSubline
-@ stub LssbGetNumberDnodesInSubline
-@ stub LssbGetObjDimSubline
-@ stub LssbGetPlsrunsFromSubline
-@ stub LssbGetVisibleDcpInSubline
+@ stdcall LsAppendRunToCurrentSubline(ptr ptr ptr long ptr ptr)
+@ stdcall LsCompressSubline(ptr long long)
+@ stdcall LsCreateContext(ptr ptr)
+@ stdcall LsCreateLine(ptr long long ptr long ptr long ptr ptr ptr)
+@ stdcall LsCreateSubline(ptr long long long long)
+@ stdcall LsDestroyContext(ptr)
+@ stdcall LsDestroyLine(ptr ptr)
+@ stdcall LsDestroySubline(ptr)
+@ stdcall LsDisplayLine(ptr ptr long ptr)
+@ stdcall LsDisplaySubline(ptr ptr long ptr)
+@ stdcall LsEnumLine(ptr long long ptr)
+@ stdcall LsEnumSubline(ptr long long ptr)
+@ stdcall LsExpandSubline(ptr long long)
+@ stdcall LsFetchAppendToCurrentSubline(ptr ptr long ptr long ptr ptr ptr ptr)
+@ stdcall LsFetchAppendToCurrentSublineResume(ptr ptr long ptr long ptr ptr ptr ptr ptr ptr)
+@ stdcall LsFindNextBreakSubline(ptr long long long ptr ptr ptr ptr)
+@ stdcall LsFindPrevBreakSubline(ptr long long long ptr ptr ptr ptr)
+@ stdcall LsFinishCurrentSubline(ptr ptr)
+@ stdcall LsForceBreakSubline(ptr long long ptr ptr ptr ptr)
+@ stdcall LsGetHihLsimethods(ptr)
+@ stdcall LsGetLineDur(ptr ptr ptr ptr)
+@ stdcall LsGetMinDurBreaks(ptr ptr ptr ptr)
+@ stdcall LsGetReverseLsimethods(ptr)
+@ stdcall LsGetRubyLsimethods(ptr)
+@ stdcall LsGetSpecialEffectsSubline(ptr ptr)
+@ stdcall LsGetTatenakayokoLsimethods(ptr)
+@ stdcall LsGetWarichuLsimethods(ptr)
+@ stdcall LsLwMultDivR(long long long)
+@ stdcall LsMatchPresSubline(ptr)
+@ stdcall LsModifyLineHeight(ptr ptr long long long long)
+@ stdcall LsPointUV2FromPointUV1(long ptr ptr long ptr)
+@ stdcall LsPointXYFromPointUV(ptr long ptr ptr)
+@ stdcall LsQueryCpPpointSubline(ptr long long ptr ptr ptr)
+@ stdcall LsQueryFLineEmpty(ptr ptr)
+@ stdcall LsQueryLineCpPpoint(ptr long long ptr ptr ptr)
+@ stdcall LsQueryLineDup(ptr ptr ptr ptr ptr ptr)
+@ stdcall LsQueryLinePointPcp(ptr ptr long ptr ptr ptr)
+@ stdcall LsQueryPointPcpSubline(ptr ptr long ptr ptr ptr)
+@ stdcall LsQueryTextCellDetails(ptr ptr long long long ptr ptr ptr ptr ptr)
+@ stdcall LsResetRMInCurrentSubline(ptr long)
+@ stdcall LsSetBreakSubline(ptr long long ptr ptr)
+@ stdcall LsSetBreaking(ptr ptr long ptr long)
+@ stdcall LsSetCompression(ptr long long ptr ptr long)
+@ stdcall LsSetDoc(ptr long long ptr)
+@ stdcall LsSetExpansion(ptr long ptr ptr long)
+@ stdcall LsSetModWidthPairs(ptr long ptr ptr long)
+@ stdcall LsSqueezeSubline(ptr long ptr ptr)
+@ stdcall LsTruncateSubline(ptr long ptr)
+@ stdcall LsdnDistribute(ptr ptr ptr long)
+@ stdcall LsdnFinishByOneChar(ptr long long ptr ptr ptr)
+@ stdcall LsdnFinishByPen(ptr long ptr ptr long long long)
+@ stdcall LsdnFinishBySubline(ptr long ptr)
+@ stdcall LsdnFinishDelete(ptr long)
+@ stdcall LsdnFinishDeleteAll(ptr long)
+@ stdcall LsdnFinishRegular(ptr long ptr ptr ptr ptr)
+@ stdcall LsdnFinishRegularAddAdvancePen(ptr long ptr ptr ptr ptr long long long)
+@ stdcall LsdnGetCurTabInfo(ptr ptr)
+@ stdcall LsdnGetDup(ptr ptr ptr)
+@ stdcall LsdnGetFormatDepth(ptr ptr)
+@ stdcall LsdnModifyParaEnding(ptr long)
+@ stdcall LsdnQueryObjDimRange(ptr ptr ptr ptr)
+@ stdcall LsdnQueryPenNode(ptr ptr ptr ptr ptr)
+@ stdcall LsdnResetObjDim(ptr ptr ptr)
+@ stdcall LsdnResetPenNode(ptr ptr long long long)
+@ stdcall LsdnResolvePrevTab(ptr)
+@ stdcall LsdnSetAbsBaseLine(ptr long)
+@ stdcall LsdnSetRigidDup(ptr ptr long)
+@ stdcall LsdnSkipCurTab(ptr)
+@ stdcall LsdnSubmitSublines(ptr ptr long long ptr long long long long)
+@ stdcall LssbFDoneDisplay(ptr ptr)
+@ stdcall LssbFDonePresSubline(ptr ptr)
+@ stdcall LssbFIsSublineEmpty(ptr ptr)
+@ stdcall LssbGetDupSubline(ptr ptr ptr)
+@ stdcall LssbGetDurTrailInSubline(ptr ptr)
+@ stdcall LssbGetDurTrailWithPensInSubline(ptr ptr)
+@ stdcall LssbGetNumberDnodesInSubline(ptr ptr)
+@ stdcall LssbGetObjDimSubline(ptr ptr ptr)
+@ stdcall LssbGetPlsrunsFromSubline(ptr ptr ptr)
+@ stdcall LssbGetVisibleDcpInSubline(ptr ptr)

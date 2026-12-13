@@ -1,34 +1,89 @@
+@ stdcall CtfImeAssociateFocus(ptr long ptr)
+@ stdcall CtfImeConfigure(ptr ptr long ptr)
+@ stdcall CtfImeConversionList(ptr wstr ptr long long)
+@ stdcall CtfImeCreateInputContext(ptr)
+@ stdcall CtfImeCreateThreadMgr(long long)
+@ stdcall CtfImeDestroy(long)
+@ stdcall CtfImeDestroyInputContext(ptr)
+@ stdcall CtfImeDestroyThreadMgr()
+@ stdcall CtfImeDispatchDefImeMessage(ptr long ptr ptr)
+@ stdcall CtfImeEnumRegisterWord(ptr wstr long wstr ptr)
+@ stdcall CtfImeEscape(ptr long ptr)
+@ stdcall CtfImeEscapeEx(ptr long ptr ptr)
+@ stdcall CtfImeGetGuidAtom(ptr long ptr)
+@ stdcall CtfImeGetRegisterWordStyle(long ptr)
+@ stdcall CtfImeInquire(ptr wstr wstr)
+@ stdcall CtfImeInquireExW(ptr wstr long ptr)
+@ stdcall CtfImeIsGuidMapEnable(ptr)
+@ stdcall CtfImeIsIME(ptr)
+@ stdcall CtfImeProcessCicHotkey(ptr long ptr)
+@ stdcall CtfImeProcessKey(ptr long ptr ptr)
+@ stdcall CtfImeRegisterWord(wstr long wstr)
+@ stdcall CtfImeSelect(ptr long)
+@ stdcall CtfImeSelectEx(ptr long ptr)
+@ stdcall CtfImeSetActiveContext(ptr long)
+@ stdcall CtfImeSetCompositionString(ptr long ptr long ptr long)
+@ stdcall CtfImeSetFocus(ptr long)
+@ stdcall CtfImeToAsciiEx(long long ptr ptr long ptr)
+@ stdcall CtfImeUnregisterWord(wstr long wstr)
+@ stdcall CtfNotifyIME(ptr long long long)
 @ stdcall -private DllCanUnloadNow()
 @ stdcall -private DllGetClassObject(ptr ptr ptr)
 @ stdcall -private DllRegisterServer()
 @ stdcall -private DllUnregisterServer()
+@ stdcall GetHandwritingStrokeIdForPointer(long ptr)
+@ stdcall GetLogonUserSid()
+@ stdcall HasDeferredInputForCoreDispatcher()
+@ stdcall InputFocusMonitorCreate(ptr ptr)
+@ stdcall RegisterHandwritingInputRoutingCallback(ptr)
 @ stdcall SetInputScope(long long)
-@ stub SetInputScopeXML
+@ stdcall SetInputScopeXML(ptr wstr)
 @ stdcall SetInputScopes(long ptr long ptr long wstr wstr)
-@ stub TF_CUASAppFix
+@ stdcall SetInputScopes2(ptr ptr long ptr wstr wstr)
+@ stdcall TF_CUASAppFix(str)
+@ stdcall TF_CanUninitialize()
 @ stub TF_CheckThreadInputIdle
+@ stdcall TF_CleanUpPrivateMessages(long)
 @ stub TF_ClearLangBarAddIns
-@ stub TF_CreateCategoryMgr
-@ stub TF_CreateCicLoadMutex
-@ stub TF_CreateDisplayAttributeMgr
+@ stdcall TF_CreateCategoryMgr(ptr)
+@ stdcall TF_CreateCicLoadMutex()
+@ stdcall TF_CreateCicLoadWinStaMutex()
+@ stdcall TF_CreateDisplayAttributeMgr(ptr)
 @ stdcall TF_CreateInputProcessorProfiles(ptr)
 @ stdcall TF_CreateLangBarItemMgr(ptr)
 @ stdcall TF_CreateLangBarMgr(ptr)
 @ stdcall TF_CreateThreadMgr(ptr)
 @ stub TF_DllDetachInOther
-@ stub TF_GetGlobalCompartment
-@ stub TF_GetInputScope
+@ stdcall TF_GetAppCompatFlags()
+@ stdcall TF_GetCompatibleKeyboardLayout(ptr)
+@ stdcall TF_GetGlobalCompartment(ptr)
+@ stdcall TF_GetInitSystemFlags()
+@ stdcall TF_GetInputScope(ptr ptr)
 @ stub TF_GetLangIcon
 @ stub TF_GetMlngHKL
 @ stub TF_GetMlngIconIndex
-@ stub TF_GetThreadFlags
+@ stdcall TF_GetShowFloatingStatus(ptr)
+@ stdcall TF_GetThreadFlags(long ptr ptr ptr)
 @ stdcall TF_GetThreadMgr(ptr)
 @ stub TF_InatExtractIcon
 @ stdcall TF_InitMlngInfo()
-@ stub TF_InitSystem
+@ stdcall TF_InitSystem(long ptr ptr ptr)
 @ stub TF_InvalidAssemblyListCache
 @ stdcall TF_InvalidAssemblyListCacheIfExist()
-@ stub TF_IsCtfmonRunning
+@ stdcall TF_IsCtfmonRunning()
 @ stub TF_IsInMarshaling
+@ stdcall TF_IsLanguageBarEnabled()
+@ stdcall TF_IsThreadWithFlags(long)
+@ stdcall TF_MapCompatibleHKL(ptr ptr ptr)
+@ stdcall TF_MapCompatibleKeyboardTip(ptr ptr ptr)
 @ stub TF_MlngInfoCount
-@ stub TF_RunInputCPL
+@ stdcall TF_Notify(long ptr ptr)
+@ stdcall TF_PostAllThreadMsg(ptr ptr)
+@ stdcall TF_RunInputCPL()
+@ stdcall TF_SendLangBandMsg(ptr long)
+@ stdcall TF_SetDefaultRemoteKeyboardLayout(ptr ptr)
+@ stdcall TF_SetShowFloatingStatus(long long)
+@ stdcall TF_SetThreadFlags(long long)
+@ stdcall TF_UninitSystem()
+@ stdcall TF_WaitForInitialized(long)
+@ stdcall TextInputClientWrapperCreate(ptr ptr)
