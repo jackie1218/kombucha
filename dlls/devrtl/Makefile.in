@@ -1,0 +1,5 @@
+MODULE    = devrtl.dll
+IMPORTLIB = devrtl
+
+SOURCES = \
+	main.c

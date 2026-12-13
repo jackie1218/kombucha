@@ -1,0 +1,6 @@
+MODULE    = vertdll.dll
+IMPORTLIB = vertdll
+ENABLE_ARCHS = aarch64 x86_64
+
+SOURCES = \
+	main.c
