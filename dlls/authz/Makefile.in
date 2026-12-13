@@ -1,6 +1,8 @@
 MODULE    = authz.dll
+IMPORTS   = advapi32
 
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
+	audit.c \
 	authz.c
