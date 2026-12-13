@@ -1,6 +1,6 @@
 MODULE    = ucrtbased.dll
 IMPORTLIB = ucrtbased
-IMPORTS   = kernel32
+IMPORTS   = ucrtbase kernel32
 
 VER_FILEDESCRIPTION_STR = "Wine runtime library"
 VER_PRODUCTVERSION      = 10,0,14393,2247

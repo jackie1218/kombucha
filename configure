@@ -998,12 +998,14 @@ enable_adsldp
 enable_adsldpc
 enable_advapi32
 enable_advpack
+enable_aepic
 enable_aero_msstyles
 enable_amsi
 enable_amstream
 enable_apisetschema
 enable_apphelp
 enable_appwiz_cpl
+enable_appxalluserstore
 enable_appxdeploymentclient
 enable_atl
 enable_atl100
@@ -1017,10 +1019,12 @@ enable_avicap32
 enable_avifil32
 enable_avifile
 enable_avrt
+enable_bcd
 enable_bcp47langs
 enable_bcp47mrm
 enable_bcrypt
 enable_bcryptprimitives
+enable_biwinrt
 enable_bluetoothapis
 enable_browseui
 enable_bthprops_cpl
@@ -1031,9 +1035,12 @@ enable_cards
 enable_cbsapi
 enable_cbscore
 enable_cdosys
+enable_certca
+enable_certenroll
 enable_cfgmgr32
 enable_chakra
 enable_cldapi
+enable_clipc
 enable_clusapi
 enable_cng_sys
 enable_colorcnv
@@ -1046,11 +1053,13 @@ enable_coml2
 enable_comm_drv16
 enable_commdlg
 enable_compobj
+enable_comppkgsup
 enable_compstui
 enable_comsvcs
 enable_concrt140
 enable_connect
 enable_coremessaging
+enable_coreuicomponents
 enable_credui
 enable_crtdll
 enable_crypt32
@@ -1059,10 +1068,12 @@ enable_cryptdlg
 enable_cryptdll
 enable_cryptext
 enable_cryptnet
+enable_cryptngc
 enable_cryptowinrt
 enable_cryptsp
 enable_cryptui
 enable_cryptxml
+enable_cscapi
 enable_ctapi32
 enable_ctl3d
 enable_ctl3d32
@@ -1129,6 +1140,7 @@ enable_d3dx9_43
 enable_d3dxof
 enable_dataexchange
 enable_davclnt
+enable_davhlpr
 enable_dbgeng
 enable_dbghelp
 enable_dciman32
@@ -1138,10 +1150,14 @@ enable_ddraw
 enable_ddrawex
 enable_desk_cpl
 enable_devenum
+enable_deviceassociation
 enable_devobj
+enable_devrtl
+enable_dfscli
 enable_dhcpcsvc
 enable_dhcpcsvc6
 enable_dhtmled_ocx
+enable_diagnosticdatasettings
 enable_diasymreader
 enable_difxapi
 enable_dinput
@@ -1152,8 +1168,10 @@ enable_dispdib
 enable_dispex
 enable_display_drv16
 enable_dmband
+enable_dmcmnutils
 enable_dmcompos
 enable_dmime
+enable_dmiso8601utils
 enable_dmloader
 enable_dmscript
 enable_dmstyle
@@ -1172,13 +1190,19 @@ enable_dpnlobby
 enable_dpvoice
 enable_dpwsockx
 enable_drmclien
+enable_drvstore
+enable_dsclient
 enable_dsdmo
 enable_dsound
+enable_dsparse
+enable_dsprop
 enable_dsquery
+enable_dsreg
 enable_dsrole
 enable_dssenh
 enable_dsuiext
 enable_dswave
+enable_duser
 enable_dwmapi
 enable_dwrite
 enable_dx8vb
@@ -1187,16 +1211,27 @@ enable_dxdiagn
 enable_dxgi
 enable_dxtrans
 enable_dxva2
+enable_eappcfg
+enable_eappprxy
+enable_eapputil
+enable_edputil
+enable_efsutil
+enable_efswrt
+enable_elscore
 enable_esent
 enable_evr
 enable_explorerframe
 enable_faultrep
 enable_feclient
+enable_firewallapi
 enable_fltlib
 enable_fltmgr_sys
 enable_fntcache
 enable_fontsub
 enable_fusion
+enable_fveapi
+enable_fwbase
+enable_fwpolicyiomgr
 enable_fwpuclnt
 enable_gameinput
 enable_gameux
@@ -1210,6 +1245,7 @@ enable_gphoto2_ds
 enable_gpkcsp
 enable_graphicscapture
 enable_hal
+enable_hbaapi
 enable_hhctrl_ocx
 enable_hid
 enable_hidclass_sys
@@ -1243,9 +1279,11 @@ enable_initpki
 enable_inkobj
 enable_inseng
 enable_iphlpapi
+enable_ipnathlp
 enable_iprop
 enable_ir50_32
 enable_irprops_cpl
+enable_iscsidsc
 enable_itircl
 enable_itss
 enable_iyuv_32
@@ -1256,6 +1294,7 @@ enable_kerberos
 enable_kernel32
 enable_kernelbase
 enable_keyboard_drv16
+enable_keyiso
 enable_krnl386_exe16
 enable_ksecdd_sys
 enable_ksproxy_ax
@@ -1277,25 +1316,33 @@ enable_mcicda
 enable_mciqtz32
 enable_mciseq
 enable_mciwave
+enable_mdmregistration
 enable_mf
 enable_mf3216
 enable_mfasfsrcsnk
+enable_mfcore
 enable_mferror
 enable_mfh264enc
 enable_mfmediaengine
 enable_mfmp4srcsnk
+enable_mfnetcore
 enable_mfplat
 enable_mfplay
 enable_mfreadwrite
+enable_mfsensorgroup
 enable_mfsrcsnk
+enable_mftranscode
 enable_mfwmaaec
 enable_mgmtapi
+enable_mi
 enable_midimap
+enable_miutils
 enable_mlang
 enable_mmcndmgr
 enable_mmdevapi
 enable_mmdevldr_vxd
 enable_mmsystem
+enable_mobilenetworking
 enable_monodebg_vxd
 enable_mouhid_sys
 enable_mountmgr_sys
@@ -1352,6 +1399,7 @@ enable_msvcm80
 enable_msvcm90
 enable_msvcp100
 enable_msvcp110
+enable_msvcp110_win
 enable_msvcp120
 enable_msvcp120_app
 enable_msvcp140
@@ -1359,6 +1407,7 @@ enable_msvcp140_1
 enable_msvcp140_2
 enable_msvcp140_atomic_wait
 enable_msvcp140_codecvt_ids
+enable_msvcp140d
 enable_msvcp60
 enable_msvcp70
 enable_msvcp71
@@ -1396,10 +1445,16 @@ enable_ndis_sys
 enable_netapi32
 enable_netcfgx
 enable_netio_sys
+enable_netjoin
+enable_netlogon
 enable_netprofm
+enable_netsetupapi
 enable_netutils
 enable_newdev
+enable_ngckeyenum
+enable_ngcutils
 enable_ninput
+enable_nlaapi
 enable_normaliz
 enable_npmshtml
 enable_npptools
@@ -1407,6 +1462,7 @@ enable_nsi
 enable_nsiproxy_sys
 enable_ntdll
 enable_ntdsapi
+enable_ntmarta
 enable_ntoskrnl_exe
 enable_ntprint
 enable_objsel
@@ -1431,13 +1487,19 @@ enable_olepro32
 enable_olesvr
 enable_olesvr32
 enable_olethk32
+enable_omadmapi
+enable_onex
 enable_opcservices
 enable_opencl
 enable_opengl32
 enable_packager
+enable_pcwum
 enable_pdh
 enable_photometadatahandler
 enable_pidgen
+enable_pla
+enable_policymanager
+enable_popkeycli
 enable_powrprof
 enable_printui
 enable_prntvpt
@@ -1458,16 +1520,21 @@ enable_qwave
 enable_rasapi16
 enable_rasapi32
 enable_rasdlg
+enable_rasman
+enable_reagent
 enable_regapi
 enable_resampledmo
+enable_resourcepolicyclient
 enable_resutils
 enable_riched20
 enable_riched32
+enable_rmclient
 enable_rometadata
 enable_rpcrt4
 enable_rsabase
 enable_rsaenh
 enable_rstrtmgr
+enable_rtm
 enable_rtscom
 enable_rtutils
 enable_rtworkq
@@ -1480,6 +1547,7 @@ enable_scarddlg
 enable_scardsvr
 enable_sccbase
 enable_schannel
+enable_schedcli
 enable_schedsvc
 enable_scrobj
 enable_scrrun
@@ -1506,8 +1574,11 @@ enable_snmpapi
 enable_softpub
 enable_sound_drv16
 enable_spoolss
+enable_spp
 enable_sppc
 enable_srclient
+enable_srpapi
+enable_srumapi
 enable_srvcli
 enable_srvsvc
 enable_sspicli
@@ -1520,27 +1591,34 @@ enable_strmdll
 enable_svrapi
 enable_sxs
 enable_system_drv16
+enable_systemeventsbrokerclient
 enable_t2embed
 enable_tapi32
 enable_taskschd
 enable_tbs
 enable_tdh
 enable_tdi_sys
+enable_tetheringclient
 enable_threadpoolwinrt
 enable_thumbcache
 enable_tiptsf
 enable_toolhelp
+enable_tpmcoreprovisioning
 enable_traffic
 enable_twain
 enable_twain_32
 enable_twaindsm
 enable_twinapi_appcore
+enable_txfw32
 enable_typelib
+enable_tzautoupdate
 enable_tzres
 enable_ucrtbase
+enable_ucrtbased
 enable_uianimation
 enable_uiautomationcore
 enable_uiribbon
+enable_umpdc
 enable_unicows
 enable_updspapi
 enable_url
@@ -1549,6 +1627,7 @@ enable_usbd_sys
 enable_user_exe16
 enable_user32
 enable_userenv
+enable_usermgrcli
 enable_usp10
 enable_utildll
 enable_uxtheme
@@ -1563,29 +1642,40 @@ enable_vcomp140
 enable_vcomp90
 enable_vcruntime140
 enable_vcruntime140_1
+enable_vcruntime140_1d
+enable_vcruntime140d
 enable_vdhcp_vxd
 enable_vdmdbg
 enable_ver
 enable_version
+enable_vertdll
 enable_vga
 enable_vidreszr
 enable_virtdisk
 enable_vmm_vxd
 enable_vnbt_vxd
 enable_vnetbios_vxd
+enable_vrfcore
 enable_vssapi
 enable_vtdapi_vxd
 enable_vulkan_1
 enable_vwin32_vxd
 enable_w32skrnl
 enable_w32sys
+enable_w32topl
 enable_wbemdisp
 enable_wbemprox
+enable_wcmapi
+enable_wdi
 enable_wdscore
+enable_webauthn
 enable_webservices
 enable_websocket
+enable_wecapi
 enable_wer
+enable_werui
 enable_wevtapi
+enable_wevtfwd
 enable_wevtsvc
 enable_wiaservc
 enable_wimgapi
@@ -1595,6 +1685,7 @@ enable_win87em
 enable_winaspi
 enable_winbio
 enable_winbrand
+enable_wincorlib
 enable_windebug
 enable_windows_applicationmodel
 enable_windows_devices_bluetooth
@@ -1655,7 +1746,9 @@ enable_winlangdb
 enable_winmm
 enable_winnls
 enable_winnls32
+enable_winnsi
 enable_winprint
+enable_winrnr
 enable_winscard
 enable_winsock
 enable_winspool_drv
@@ -1671,9 +1764,12 @@ enable_wlanapi
 enable_wlanui
 enable_wldap32
 enable_wldp
+enable_wlgpclnt
 enable_wmadmod
 enable_wmasf
 enable_wmi
+enable_wmiclnt
+enable_wmidcom
 enable_wmilib_sys
 enable_wminet_utils
 enable_wmiutils
@@ -1691,13 +1787,18 @@ enable_wpc
 enable_wpcap
 enable_wpnapps
 enable_ws2_32
+enable_wscapi
 enable_wsdapi
+enable_wshbth
 enable_wshom_ocx
+enable_wshqos
 enable_wsnmp32
 enable_wsock32
 enable_wtsapi32
 enable_wuapi
 enable_wuaueng
+enable_wwanprfl
+enable_wwapi
 enable_x3daudio1_0
 enable_x3daudio1_1
 enable_x3daudio1_2
@@ -1742,6 +1843,7 @@ enable_xinputuap
 enable_xmllite
 enable_xolehlp
 enable_xpsprint
+enable_xpsservices
 enable_xpssvcs
 enable_xtajit64
 enable_fonts
@@ -22082,6 +22184,7 @@ wine_fn_config_makefile dlls/advapi32 enable_advapi32
 wine_fn_config_makefile dlls/advapi32/tests enable_tests
 wine_fn_config_makefile dlls/advpack enable_advpack
 wine_fn_config_makefile dlls/advpack/tests enable_tests
+wine_fn_config_makefile dlls/aepic enable_aepic
 wine_fn_config_makefile dlls/aero.msstyles enable_aero_msstyles
 wine_fn_config_makefile dlls/amsi enable_amsi
 wine_fn_config_makefile dlls/amstream enable_amstream
@@ -22090,6 +22193,7 @@ wine_fn_config_makefile dlls/apisetschema enable_apisetschema
 wine_fn_config_makefile dlls/apphelp enable_apphelp
 wine_fn_config_makefile dlls/apphelp/tests enable_tests
 wine_fn_config_makefile dlls/appwiz.cpl enable_appwiz_cpl
+wine_fn_config_makefile dlls/appxalluserstore enable_appxalluserstore
 wine_fn_config_makefile dlls/appxdeploymentclient enable_appxdeploymentclient
 wine_fn_config_makefile dlls/atl enable_atl
 wine_fn_config_makefile dlls/atl/tests enable_tests
@@ -22109,6 +22213,7 @@ wine_fn_config_makefile dlls/avifil32 enable_avifil32
 wine_fn_config_makefile dlls/avifil32/tests enable_tests
 wine_fn_config_makefile dlls/avifile.dll16 enable_avifile
 wine_fn_config_makefile dlls/avrt enable_avrt
+wine_fn_config_makefile dlls/bcd enable_bcd
 wine_fn_config_makefile dlls/bcp47langs enable_bcp47langs
 wine_fn_config_makefile dlls/bcp47langs/tests enable_tests
 wine_fn_config_makefile dlls/bcp47mrm enable_bcp47mrm
@@ -22117,6 +22222,7 @@ wine_fn_config_makefile dlls/bcrypt enable_bcrypt
 wine_fn_config_makefile dlls/bcrypt/tests enable_tests
 wine_fn_config_makefile dlls/bcryptprimitives enable_bcryptprimitives
 wine_fn_config_makefile dlls/bcryptprimitives/tests enable_tests
+wine_fn_config_makefile dlls/biwinrt enable_biwinrt
 wine_fn_config_makefile dlls/bluetoothapis enable_bluetoothapis
 wine_fn_config_makefile dlls/bluetoothapis/tests enable_tests
 wine_fn_config_makefile dlls/browseui enable_browseui
@@ -22132,10 +22238,13 @@ wine_fn_config_makefile dlls/cbsapi enable_cbsapi
 wine_fn_config_makefile dlls/cbscore enable_cbscore
 wine_fn_config_makefile dlls/cbscore/tests enable_tests
 wine_fn_config_makefile dlls/cdosys enable_cdosys
+wine_fn_config_makefile dlls/certca enable_certca
+wine_fn_config_makefile dlls/certenroll enable_certenroll
 wine_fn_config_makefile dlls/cfgmgr32 enable_cfgmgr32
 wine_fn_config_makefile dlls/cfgmgr32/tests enable_tests
 wine_fn_config_makefile dlls/chakra enable_chakra
 wine_fn_config_makefile dlls/cldapi enable_cldapi
+wine_fn_config_makefile dlls/clipc enable_clipc
 wine_fn_config_makefile dlls/clusapi enable_clusapi
 wine_fn_config_makefile dlls/cng.sys enable_cng_sys
 wine_fn_config_makefile dlls/colorcnv enable_colorcnv
@@ -22152,6 +22261,7 @@ wine_fn_config_makefile dlls/coml2 enable_coml2
 wine_fn_config_makefile dlls/comm.drv16 enable_comm_drv16
 wine_fn_config_makefile dlls/commdlg.dll16 enable_commdlg
 wine_fn_config_makefile dlls/compobj.dll16 enable_compobj
+wine_fn_config_makefile dlls/comppkgsup enable_comppkgsup
 wine_fn_config_makefile dlls/compstui enable_compstui
 wine_fn_config_makefile dlls/compstui/tests enable_tests
 wine_fn_config_makefile dlls/comsvcs enable_comsvcs
@@ -22161,6 +22271,7 @@ wine_fn_config_makefile dlls/concrt140/tests enable_tests
 wine_fn_config_makefile dlls/connect enable_connect
 wine_fn_config_makefile dlls/coremessaging enable_coremessaging
 wine_fn_config_makefile dlls/coremessaging/tests enable_tests
+wine_fn_config_makefile dlls/coreuicomponents enable_coreuicomponents
 wine_fn_config_makefile dlls/credui enable_credui
 wine_fn_config_makefile dlls/credui/tests enable_tests
 wine_fn_config_makefile dlls/crtdll enable_crtdll
@@ -22173,6 +22284,7 @@ wine_fn_config_makefile dlls/cryptext enable_cryptext
 wine_fn_config_makefile dlls/cryptext/tests enable_tests
 wine_fn_config_makefile dlls/cryptnet enable_cryptnet
 wine_fn_config_makefile dlls/cryptnet/tests enable_tests
+wine_fn_config_makefile dlls/cryptngc enable_cryptngc
 wine_fn_config_makefile dlls/cryptowinrt enable_cryptowinrt
 wine_fn_config_makefile dlls/cryptowinrt/tests enable_tests
 wine_fn_config_makefile dlls/cryptsp enable_cryptsp
@@ -22180,6 +22292,7 @@ wine_fn_config_makefile dlls/cryptui enable_cryptui
 wine_fn_config_makefile dlls/cryptui/tests enable_tests
 wine_fn_config_makefile dlls/cryptxml enable_cryptxml
 wine_fn_config_makefile dlls/cryptxml/tests enable_tests
+wine_fn_config_makefile dlls/cscapi enable_cscapi
 wine_fn_config_makefile dlls/ctapi32 enable_ctapi32
 wine_fn_config_makefile dlls/ctl3d.dll16 enable_ctl3d
 wine_fn_config_makefile dlls/ctl3d32 enable_ctl3d32
@@ -22278,6 +22391,7 @@ wine_fn_config_makefile dlls/d3dxof/tests enable_tests
 wine_fn_config_makefile dlls/dataexchange enable_dataexchange
 wine_fn_config_makefile dlls/dataexchange/tests enable_tests
 wine_fn_config_makefile dlls/davclnt enable_davclnt
+wine_fn_config_makefile dlls/davhlpr enable_davhlpr
 wine_fn_config_makefile dlls/dbgeng enable_dbgeng
 wine_fn_config_makefile dlls/dbgeng/tests enable_tests
 wine_fn_config_makefile dlls/dbghelp enable_dbghelp
@@ -22292,12 +22406,16 @@ wine_fn_config_makefile dlls/ddrawex/tests enable_tests
 wine_fn_config_makefile dlls/desk.cpl enable_desk_cpl
 wine_fn_config_makefile dlls/devenum enable_devenum
 wine_fn_config_makefile dlls/devenum/tests enable_tests
+wine_fn_config_makefile dlls/deviceassociation enable_deviceassociation
 wine_fn_config_makefile dlls/devobj enable_devobj
 wine_fn_config_makefile dlls/devobj/tests enable_tests
+wine_fn_config_makefile dlls/devrtl enable_devrtl
+wine_fn_config_makefile dlls/dfscli enable_dfscli
 wine_fn_config_makefile dlls/dhcpcsvc enable_dhcpcsvc
 wine_fn_config_makefile dlls/dhcpcsvc/tests enable_tests
 wine_fn_config_makefile dlls/dhcpcsvc6 enable_dhcpcsvc6
 wine_fn_config_makefile dlls/dhtmled.ocx enable_dhtmled_ocx
+wine_fn_config_makefile dlls/diagnosticdatasettings enable_diagnosticdatasettings
 wine_fn_config_makefile dlls/diasymreader enable_diasymreader
 wine_fn_config_makefile dlls/difxapi enable_difxapi
 wine_fn_config_makefile dlls/dinput enable_dinput
@@ -22313,10 +22431,12 @@ wine_fn_config_makefile dlls/dispex/tests enable_tests
 wine_fn_config_makefile dlls/display.drv16 enable_display_drv16
 wine_fn_config_makefile dlls/dmband enable_dmband
 wine_fn_config_makefile dlls/dmband/tests enable_tests
+wine_fn_config_makefile dlls/dmcmnutils enable_dmcmnutils
 wine_fn_config_makefile dlls/dmcompos enable_dmcompos
 wine_fn_config_makefile dlls/dmcompos/tests enable_tests
 wine_fn_config_makefile dlls/dmime enable_dmime
 wine_fn_config_makefile dlls/dmime/tests enable_tests
+wine_fn_config_makefile dlls/dmiso8601utils enable_dmiso8601utils
 wine_fn_config_makefile dlls/dmloader enable_dmloader
 wine_fn_config_makefile dlls/dmloader/tests enable_tests
 wine_fn_config_makefile dlls/dmscript enable_dmscript
@@ -22345,17 +22465,23 @@ wine_fn_config_makefile dlls/dpvoice enable_dpvoice
 wine_fn_config_makefile dlls/dpvoice/tests enable_tests
 wine_fn_config_makefile dlls/dpwsockx enable_dpwsockx
 wine_fn_config_makefile dlls/drmclien enable_drmclien
+wine_fn_config_makefile dlls/drvstore enable_drvstore
+wine_fn_config_makefile dlls/dsclient enable_dsclient
 wine_fn_config_makefile dlls/dsdmo enable_dsdmo
 wine_fn_config_makefile dlls/dsdmo/tests enable_tests
 wine_fn_config_makefile dlls/dsound enable_dsound
 wine_fn_config_makefile dlls/dsound/tests enable_tests
+wine_fn_config_makefile dlls/dsparse enable_dsparse
+wine_fn_config_makefile dlls/dsprop enable_dsprop
 wine_fn_config_makefile dlls/dsquery enable_dsquery
+wine_fn_config_makefile dlls/dsreg enable_dsreg
 wine_fn_config_makefile dlls/dsrole enable_dsrole
 wine_fn_config_makefile dlls/dssenh enable_dssenh
 wine_fn_config_makefile dlls/dssenh/tests enable_tests
 wine_fn_config_makefile dlls/dsuiext enable_dsuiext
 wine_fn_config_makefile dlls/dswave enable_dswave
 wine_fn_config_makefile dlls/dswave/tests enable_tests
+wine_fn_config_makefile dlls/duser enable_duser
 wine_fn_config_makefile dlls/dwmapi enable_dwmapi
 wine_fn_config_makefile dlls/dwmapi/tests enable_tests
 wine_fn_config_makefile dlls/dwrite enable_dwrite
@@ -22370,6 +22496,13 @@ wine_fn_config_makefile dlls/dxgi/tests enable_tests
 wine_fn_config_makefile dlls/dxtrans enable_dxtrans
 wine_fn_config_makefile dlls/dxva2 enable_dxva2
 wine_fn_config_makefile dlls/dxva2/tests enable_tests
+wine_fn_config_makefile dlls/eappcfg enable_eappcfg
+wine_fn_config_makefile dlls/eappprxy enable_eappprxy
+wine_fn_config_makefile dlls/eapputil enable_eapputil
+wine_fn_config_makefile dlls/edputil enable_edputil
+wine_fn_config_makefile dlls/efsutil enable_efsutil
+wine_fn_config_makefile dlls/efswrt enable_efswrt
+wine_fn_config_makefile dlls/elscore enable_elscore
 wine_fn_config_makefile dlls/esent enable_esent
 wine_fn_config_makefile dlls/evr enable_evr
 wine_fn_config_makefile dlls/evr/tests enable_tests
@@ -22378,12 +22511,16 @@ wine_fn_config_makefile dlls/explorerframe/tests enable_tests
 wine_fn_config_makefile dlls/faultrep enable_faultrep
 wine_fn_config_makefile dlls/faultrep/tests enable_tests
 wine_fn_config_makefile dlls/feclient enable_feclient
+wine_fn_config_makefile dlls/firewallapi enable_firewallapi
 wine_fn_config_makefile dlls/fltlib enable_fltlib
 wine_fn_config_makefile dlls/fltmgr.sys enable_fltmgr_sys
 wine_fn_config_makefile dlls/fntcache enable_fntcache
 wine_fn_config_makefile dlls/fontsub enable_fontsub
 wine_fn_config_makefile dlls/fusion enable_fusion
 wine_fn_config_makefile dlls/fusion/tests enable_tests
+wine_fn_config_makefile dlls/fveapi enable_fveapi
+wine_fn_config_makefile dlls/fwbase enable_fwbase
+wine_fn_config_makefile dlls/fwpolicyiomgr enable_fwpolicyiomgr
 wine_fn_config_makefile dlls/fwpuclnt enable_fwpuclnt
 wine_fn_config_makefile dlls/gameinput enable_gameinput
 wine_fn_config_makefile dlls/gameux enable_gameux
@@ -22403,6 +22540,7 @@ wine_fn_config_makefile dlls/gpkcsp enable_gpkcsp
 wine_fn_config_makefile dlls/graphicscapture enable_graphicscapture
 wine_fn_config_makefile dlls/graphicscapture/tests enable_tests
 wine_fn_config_makefile dlls/hal enable_hal
+wine_fn_config_makefile dlls/hbaapi enable_hbaapi
 wine_fn_config_makefile dlls/hhctrl.ocx enable_hhctrl_ocx
 wine_fn_config_makefile dlls/hid enable_hid
 wine_fn_config_makefile dlls/hid/tests enable_tests
@@ -22452,10 +22590,12 @@ wine_fn_config_makefile dlls/inkobj enable_inkobj
 wine_fn_config_makefile dlls/inseng enable_inseng
 wine_fn_config_makefile dlls/iphlpapi enable_iphlpapi
 wine_fn_config_makefile dlls/iphlpapi/tests enable_tests
+wine_fn_config_makefile dlls/ipnathlp enable_ipnathlp
 wine_fn_config_makefile dlls/iprop enable_iprop
 wine_fn_config_makefile dlls/ir50_32 enable_ir50_32
 wine_fn_config_makefile dlls/ir50_32/tests enable_tests
 wine_fn_config_makefile dlls/irprops.cpl enable_irprops_cpl
+wine_fn_config_makefile dlls/iscsidsc enable_iscsidsc
 wine_fn_config_makefile dlls/itircl enable_itircl
 wine_fn_config_makefile dlls/itss enable_itss
 wine_fn_config_makefile dlls/itss/tests enable_tests
@@ -22472,6 +22612,7 @@ wine_fn_config_makefile dlls/kernel32/tests enable_tests
 wine_fn_config_makefile dlls/kernelbase enable_kernelbase
 wine_fn_config_makefile dlls/kernelbase/tests enable_tests
 wine_fn_config_makefile dlls/keyboard.drv16 enable_keyboard_drv16
+wine_fn_config_makefile dlls/keyiso enable_keyiso
 wine_fn_config_makefile dlls/krnl386.exe16 enable_krnl386_exe16
 wine_fn_config_makefile dlls/ksecdd.sys enable_ksecdd_sys
 wine_fn_config_makefile dlls/ksproxy.ax enable_ksproxy_ax
@@ -22499,26 +22640,33 @@ wine_fn_config_makefile dlls/mcicda enable_mcicda
 wine_fn_config_makefile dlls/mciqtz32 enable_mciqtz32
 wine_fn_config_makefile dlls/mciseq enable_mciseq
 wine_fn_config_makefile dlls/mciwave enable_mciwave
+wine_fn_config_makefile dlls/mdmregistration enable_mdmregistration
 wine_fn_config_makefile dlls/mf enable_mf
 wine_fn_config_makefile dlls/mf/tests enable_tests
 wine_fn_config_makefile dlls/mf3216 enable_mf3216
 wine_fn_config_makefile dlls/mfasfsrcsnk enable_mfasfsrcsnk
+wine_fn_config_makefile dlls/mfcore enable_mfcore
 wine_fn_config_makefile dlls/mferror enable_mferror
 wine_fn_config_makefile dlls/mfh264enc enable_mfh264enc
 wine_fn_config_makefile dlls/mfmediaengine enable_mfmediaengine
 wine_fn_config_makefile dlls/mfmediaengine/tests enable_tests
 wine_fn_config_makefile dlls/mfmp4srcsnk enable_mfmp4srcsnk
+wine_fn_config_makefile dlls/mfnetcore enable_mfnetcore
 wine_fn_config_makefile dlls/mfplat enable_mfplat
 wine_fn_config_makefile dlls/mfplat/tests enable_tests
 wine_fn_config_makefile dlls/mfplay enable_mfplay
 wine_fn_config_makefile dlls/mfplay/tests enable_tests
 wine_fn_config_makefile dlls/mfreadwrite enable_mfreadwrite
 wine_fn_config_makefile dlls/mfreadwrite/tests enable_tests
+wine_fn_config_makefile dlls/mfsensorgroup enable_mfsensorgroup
 wine_fn_config_makefile dlls/mfsrcsnk enable_mfsrcsnk
 wine_fn_config_makefile dlls/mfsrcsnk/tests enable_tests
+wine_fn_config_makefile dlls/mftranscode enable_mftranscode
 wine_fn_config_makefile dlls/mfwmaaec enable_mfwmaaec
 wine_fn_config_makefile dlls/mgmtapi enable_mgmtapi
+wine_fn_config_makefile dlls/mi enable_mi
 wine_fn_config_makefile dlls/midimap enable_midimap
+wine_fn_config_makefile dlls/miutils enable_miutils
 wine_fn_config_makefile dlls/mlang enable_mlang
 wine_fn_config_makefile dlls/mlang/tests enable_tests
 wine_fn_config_makefile dlls/mmcndmgr enable_mmcndmgr
@@ -22527,6 +22675,7 @@ wine_fn_config_makefile dlls/mmdevapi enable_mmdevapi
 wine_fn_config_makefile dlls/mmdevapi/tests enable_tests
 wine_fn_config_makefile dlls/mmdevldr.vxd enable_mmdevldr_vxd
 wine_fn_config_makefile dlls/mmsystem.dll16 enable_mmsystem
+wine_fn_config_makefile dlls/mobilenetworking enable_mobilenetworking
 wine_fn_config_makefile dlls/monodebg.vxd enable_monodebg_vxd
 wine_fn_config_makefile dlls/mouhid.sys enable_mouhid_sys
 wine_fn_config_makefile dlls/mountmgr.sys enable_mountmgr_sys
@@ -22604,6 +22753,7 @@ wine_fn_config_makefile dlls/msvcp100 enable_msvcp100
 wine_fn_config_makefile dlls/msvcp100/tests enable_tests
 wine_fn_config_makefile dlls/msvcp110 enable_msvcp110
 wine_fn_config_makefile dlls/msvcp110/tests enable_tests
+wine_fn_config_makefile dlls/msvcp110_win enable_msvcp110_win
 wine_fn_config_makefile dlls/msvcp120 enable_msvcp120
 wine_fn_config_makefile dlls/msvcp120/tests enable_tests
 wine_fn_config_makefile dlls/msvcp120_app enable_msvcp120_app
@@ -22616,6 +22766,7 @@ wine_fn_config_makefile dlls/msvcp140_2/tests enable_tests
 wine_fn_config_makefile dlls/msvcp140_atomic_wait enable_msvcp140_atomic_wait
 wine_fn_config_makefile dlls/msvcp140_atomic_wait/tests enable_tests
 wine_fn_config_makefile dlls/msvcp140_codecvt_ids enable_msvcp140_codecvt_ids
+wine_fn_config_makefile dlls/msvcp140d enable_msvcp140d
 wine_fn_config_makefile dlls/msvcp60 enable_msvcp60
 wine_fn_config_makefile dlls/msvcp60/tests enable_tests
 wine_fn_config_makefile dlls/msvcp70 enable_msvcp70
@@ -22672,12 +22823,18 @@ wine_fn_config_makefile dlls/netapi32/tests enable_tests
 wine_fn_config_makefile dlls/netcfgx enable_netcfgx
 wine_fn_config_makefile dlls/netcfgx/tests enable_tests
 wine_fn_config_makefile dlls/netio.sys enable_netio_sys
+wine_fn_config_makefile dlls/netjoin enable_netjoin
+wine_fn_config_makefile dlls/netlogon enable_netlogon
 wine_fn_config_makefile dlls/netprofm enable_netprofm
 wine_fn_config_makefile dlls/netprofm/tests enable_tests
+wine_fn_config_makefile dlls/netsetupapi enable_netsetupapi
 wine_fn_config_makefile dlls/netutils enable_netutils
 wine_fn_config_makefile dlls/newdev enable_newdev
+wine_fn_config_makefile dlls/ngckeyenum enable_ngckeyenum
+wine_fn_config_makefile dlls/ngcutils enable_ngcutils
 wine_fn_config_makefile dlls/ninput enable_ninput
 wine_fn_config_makefile dlls/ninput/tests enable_tests
+wine_fn_config_makefile dlls/nlaapi enable_nlaapi
 wine_fn_config_makefile dlls/normaliz enable_normaliz
 wine_fn_config_makefile dlls/npmshtml enable_npmshtml
 wine_fn_config_makefile dlls/npptools enable_npptools
@@ -22688,6 +22845,7 @@ wine_fn_config_makefile dlls/ntdll enable_ntdll
 wine_fn_config_makefile dlls/ntdll/tests enable_tests
 wine_fn_config_makefile dlls/ntdsapi enable_ntdsapi
 wine_fn_config_makefile dlls/ntdsapi/tests enable_tests
+wine_fn_config_makefile dlls/ntmarta enable_ntmarta
 wine_fn_config_makefile dlls/ntoskrnl.exe enable_ntoskrnl_exe
 wine_fn_config_makefile dlls/ntoskrnl.exe/tests enable_tests
 wine_fn_config_makefile dlls/ntprint enable_ntprint
@@ -22721,6 +22879,8 @@ wine_fn_config_makefile dlls/olepro32 enable_olepro32
 wine_fn_config_makefile dlls/olesvr.dll16 enable_olesvr
 wine_fn_config_makefile dlls/olesvr32 enable_olesvr32
 wine_fn_config_makefile dlls/olethk32 enable_olethk32
+wine_fn_config_makefile dlls/omadmapi enable_omadmapi
+wine_fn_config_makefile dlls/onex enable_onex
 wine_fn_config_makefile dlls/opcservices enable_opcservices
 wine_fn_config_makefile dlls/opcservices/tests enable_tests
 wine_fn_config_makefile dlls/opencl enable_opencl
@@ -22728,10 +22888,14 @@ wine_fn_config_makefile dlls/opengl32 enable_opengl32
 wine_fn_config_makefile dlls/opengl32/tests enable_tests
 wine_fn_config_makefile dlls/packager enable_packager
 wine_fn_config_makefile dlls/packager/tests enable_tests
+wine_fn_config_makefile dlls/pcwum enable_pcwum
 wine_fn_config_makefile dlls/pdh enable_pdh
 wine_fn_config_makefile dlls/pdh/tests enable_tests
 wine_fn_config_makefile dlls/photometadatahandler enable_photometadatahandler
 wine_fn_config_makefile dlls/pidgen enable_pidgen
+wine_fn_config_makefile dlls/pla enable_pla
+wine_fn_config_makefile dlls/policymanager enable_policymanager
+wine_fn_config_makefile dlls/popkeycli enable_popkeycli
 wine_fn_config_makefile dlls/powrprof enable_powrprof
 wine_fn_config_makefile dlls/printui enable_printui
 wine_fn_config_makefile dlls/prntvpt enable_prntvpt
@@ -22764,13 +22928,17 @@ wine_fn_config_makefile dlls/rasapi16.dll16 enable_rasapi16
 wine_fn_config_makefile dlls/rasapi32 enable_rasapi32
 wine_fn_config_makefile dlls/rasapi32/tests enable_tests
 wine_fn_config_makefile dlls/rasdlg enable_rasdlg
+wine_fn_config_makefile dlls/rasman enable_rasman
+wine_fn_config_makefile dlls/reagent enable_reagent
 wine_fn_config_makefile dlls/regapi enable_regapi
 wine_fn_config_makefile dlls/resampledmo enable_resampledmo
+wine_fn_config_makefile dlls/resourcepolicyclient enable_resourcepolicyclient
 wine_fn_config_makefile dlls/resutils enable_resutils
 wine_fn_config_makefile dlls/riched20 enable_riched20
 wine_fn_config_makefile dlls/riched20/tests enable_tests
 wine_fn_config_makefile dlls/riched32 enable_riched32
 wine_fn_config_makefile dlls/riched32/tests enable_tests
+wine_fn_config_makefile dlls/rmclient enable_rmclient
 wine_fn_config_makefile dlls/rometadata enable_rometadata
 wine_fn_config_makefile dlls/rometadata/tests enable_tests
 wine_fn_config_makefile dlls/rpcrt4 enable_rpcrt4
@@ -22780,6 +22948,7 @@ wine_fn_config_makefile dlls/rsaenh enable_rsaenh
 wine_fn_config_makefile dlls/rsaenh/tests enable_tests
 wine_fn_config_makefile dlls/rstrtmgr enable_rstrtmgr
 wine_fn_config_makefile dlls/rstrtmgr/tests enable_tests
+wine_fn_config_makefile dlls/rtm enable_rtm
 wine_fn_config_makefile dlls/rtscom enable_rtscom
 wine_fn_config_makefile dlls/rtutils enable_rtutils
 wine_fn_config_makefile dlls/rtworkq enable_rtworkq
@@ -22796,6 +22965,7 @@ wine_fn_config_makefile dlls/scardsvr enable_scardsvr
 wine_fn_config_makefile dlls/sccbase enable_sccbase
 wine_fn_config_makefile dlls/schannel enable_schannel
 wine_fn_config_makefile dlls/schannel/tests enable_tests
+wine_fn_config_makefile dlls/schedcli enable_schedcli
 wine_fn_config_makefile dlls/schedsvc enable_schedsvc
 wine_fn_config_makefile dlls/schedsvc/tests enable_tests
 wine_fn_config_makefile dlls/scrobj enable_scrobj
@@ -22835,8 +23005,11 @@ wine_fn_config_makefile dlls/softpub enable_softpub
 wine_fn_config_makefile dlls/sound.drv16 enable_sound_drv16
 wine_fn_config_makefile dlls/spoolss enable_spoolss
 wine_fn_config_makefile dlls/spoolss/tests enable_tests
+wine_fn_config_makefile dlls/spp enable_spp
 wine_fn_config_makefile dlls/sppc enable_sppc
 wine_fn_config_makefile dlls/srclient enable_srclient
+wine_fn_config_makefile dlls/srpapi enable_srpapi
+wine_fn_config_makefile dlls/srumapi enable_srumapi
 wine_fn_config_makefile dlls/srvcli enable_srvcli
 wine_fn_config_makefile dlls/srvsvc enable_srvsvc
 wine_fn_config_makefile dlls/sspicli enable_sspicli
@@ -22851,6 +23024,7 @@ wine_fn_config_makefile dlls/svrapi enable_svrapi
 wine_fn_config_makefile dlls/sxs enable_sxs
 wine_fn_config_makefile dlls/sxs/tests enable_tests
 wine_fn_config_makefile dlls/system.drv16 enable_system_drv16
+wine_fn_config_makefile dlls/systemeventsbrokerclient enable_systemeventsbrokerclient
 wine_fn_config_makefile dlls/t2embed enable_t2embed
 wine_fn_config_makefile dlls/t2embed/tests enable_tests
 wine_fn_config_makefile dlls/tapi32 enable_tapi32
@@ -22861,12 +23035,14 @@ wine_fn_config_makefile dlls/tbs enable_tbs
 wine_fn_config_makefile dlls/tdh enable_tdh
 wine_fn_config_makefile dlls/tdh/tests enable_tests
 wine_fn_config_makefile dlls/tdi.sys enable_tdi_sys
+wine_fn_config_makefile dlls/tetheringclient enable_tetheringclient
 wine_fn_config_makefile dlls/threadpoolwinrt enable_threadpoolwinrt
 wine_fn_config_makefile dlls/threadpoolwinrt/tests enable_tests
 wine_fn_config_makefile dlls/thumbcache enable_thumbcache
 wine_fn_config_makefile dlls/thumbcache/tests enable_tests
 wine_fn_config_makefile dlls/tiptsf enable_tiptsf
 wine_fn_config_makefile dlls/toolhelp.dll16 enable_toolhelp
+wine_fn_config_makefile dlls/tpmcoreprovisioning enable_tpmcoreprovisioning
 wine_fn_config_makefile dlls/traffic enable_traffic
 wine_fn_config_makefile dlls/twain.dll16 enable_twain
 wine_fn_config_makefile dlls/twain_32 enable_twain_32
@@ -22874,15 +23050,19 @@ wine_fn_config_makefile dlls/twain_32/tests enable_tests
 wine_fn_config_makefile dlls/twaindsm enable_twaindsm
 wine_fn_config_makefile dlls/twinapi.appcore enable_twinapi_appcore
 wine_fn_config_makefile dlls/twinapi.appcore/tests enable_tests
+wine_fn_config_makefile dlls/txfw32 enable_txfw32
 wine_fn_config_makefile dlls/typelib.dll16 enable_typelib
+wine_fn_config_makefile dlls/tzautoupdate enable_tzautoupdate
 wine_fn_config_makefile dlls/tzres enable_tzres
 wine_fn_config_makefile dlls/ucrtbase enable_ucrtbase
 wine_fn_config_makefile dlls/ucrtbase/tests enable_tests
+wine_fn_config_makefile dlls/ucrtbased enable_ucrtbased
 wine_fn_config_makefile dlls/uianimation enable_uianimation
 wine_fn_config_makefile dlls/uianimation/tests enable_tests
 wine_fn_config_makefile dlls/uiautomationcore enable_uiautomationcore
 wine_fn_config_makefile dlls/uiautomationcore/tests enable_tests
 wine_fn_config_makefile dlls/uiribbon enable_uiribbon
+wine_fn_config_makefile dlls/umpdc enable_umpdc
 wine_fn_config_makefile dlls/unicows enable_unicows
 wine_fn_config_makefile dlls/updspapi enable_updspapi
 wine_fn_config_makefile dlls/url enable_url
@@ -22894,6 +23074,7 @@ wine_fn_config_makefile dlls/user32 enable_user32
 wine_fn_config_makefile dlls/user32/tests enable_tests
 wine_fn_config_makefile dlls/userenv enable_userenv
 wine_fn_config_makefile dlls/userenv/tests enable_tests
+wine_fn_config_makefile dlls/usermgrcli enable_usermgrcli
 wine_fn_config_makefile dlls/usp10 enable_usp10
 wine_fn_config_makefile dlls/usp10/tests enable_tests
 wine_fn_config_makefile dlls/utildll enable_utildll
@@ -22915,11 +23096,14 @@ wine_fn_config_makefile dlls/vcomp140 enable_vcomp140
 wine_fn_config_makefile dlls/vcomp90 enable_vcomp90
 wine_fn_config_makefile dlls/vcruntime140 enable_vcruntime140
 wine_fn_config_makefile dlls/vcruntime140_1 enable_vcruntime140_1
+wine_fn_config_makefile dlls/vcruntime140_1d enable_vcruntime140_1d
+wine_fn_config_makefile dlls/vcruntime140d enable_vcruntime140d
 wine_fn_config_makefile dlls/vdhcp.vxd enable_vdhcp_vxd
 wine_fn_config_makefile dlls/vdmdbg enable_vdmdbg
 wine_fn_config_makefile dlls/ver.dll16 enable_ver
 wine_fn_config_makefile dlls/version enable_version
 wine_fn_config_makefile dlls/version/tests enable_tests
+wine_fn_config_makefile dlls/vertdll enable_vertdll
 wine_fn_config_makefile dlls/vga enable_vga
 wine_fn_config_makefile dlls/vidreszr enable_vidreszr
 wine_fn_config_makefile dlls/virtdisk enable_virtdisk
@@ -22927,6 +23111,7 @@ wine_fn_config_makefile dlls/virtdisk/tests enable_tests
 wine_fn_config_makefile dlls/vmm.vxd enable_vmm_vxd
 wine_fn_config_makefile dlls/vnbt.vxd enable_vnbt_vxd
 wine_fn_config_makefile dlls/vnetbios.vxd enable_vnetbios_vxd
+wine_fn_config_makefile dlls/vrfcore enable_vrfcore
 wine_fn_config_makefile dlls/vssapi enable_vssapi
 wine_fn_config_makefile dlls/vtdapi.vxd enable_vtdapi_vxd
 wine_fn_config_makefile dlls/vulkan-1 enable_vulkan_1
@@ -22934,19 +23119,26 @@ wine_fn_config_makefile dlls/vulkan-1/tests enable_tests
 wine_fn_config_makefile dlls/vwin32.vxd enable_vwin32_vxd
 wine_fn_config_makefile dlls/w32skrnl enable_w32skrnl
 wine_fn_config_makefile dlls/w32sys.dll16 enable_w32sys
+wine_fn_config_makefile dlls/w32topl enable_w32topl
 wine_fn_config_makefile dlls/wbemdisp enable_wbemdisp
 wine_fn_config_makefile dlls/wbemdisp/tests enable_tests
 wine_fn_config_makefile dlls/wbemprox enable_wbemprox
 wine_fn_config_makefile dlls/wbemprox/tests enable_tests
+wine_fn_config_makefile dlls/wcmapi enable_wcmapi
+wine_fn_config_makefile dlls/wdi enable_wdi
 wine_fn_config_makefile dlls/wdscore enable_wdscore
+wine_fn_config_makefile dlls/webauthn enable_webauthn
 wine_fn_config_makefile dlls/webservices enable_webservices
 wine_fn_config_makefile dlls/webservices/tests enable_tests
 wine_fn_config_makefile dlls/websocket enable_websocket
 wine_fn_config_makefile dlls/websocket/tests enable_tests
+wine_fn_config_makefile dlls/wecapi enable_wecapi
 wine_fn_config_makefile dlls/wer enable_wer
 wine_fn_config_makefile dlls/wer/tests enable_tests
+wine_fn_config_makefile dlls/werui enable_werui
 wine_fn_config_makefile dlls/wevtapi enable_wevtapi
 wine_fn_config_makefile dlls/wevtapi/tests enable_tests
+wine_fn_config_makefile dlls/wevtfwd enable_wevtfwd
 wine_fn_config_makefile dlls/wevtsvc enable_wevtsvc
 wine_fn_config_makefile dlls/wiaservc enable_wiaservc
 wine_fn_config_makefile dlls/wiaservc/tests enable_tests
@@ -22958,6 +23150,7 @@ wine_fn_config_makefile dlls/win87em.dll16 enable_win87em
 wine_fn_config_makefile dlls/winaspi.dll16 enable_winaspi
 wine_fn_config_makefile dlls/winbio enable_winbio
 wine_fn_config_makefile dlls/winbrand enable_winbrand
+wine_fn_config_makefile dlls/wincorlib enable_wincorlib
 wine_fn_config_makefile dlls/windebug.dll16 enable_windebug
 wine_fn_config_makefile dlls/windows.applicationmodel enable_windows_applicationmodel
 wine_fn_config_makefile dlls/windows.applicationmodel/tests enable_tests
@@ -23053,7 +23246,9 @@ wine_fn_config_makefile dlls/winmm enable_winmm
 wine_fn_config_makefile dlls/winmm/tests enable_tests
 wine_fn_config_makefile dlls/winnls.dll16 enable_winnls
 wine_fn_config_makefile dlls/winnls32 enable_winnls32
+wine_fn_config_makefile dlls/winnsi enable_winnsi
 wine_fn_config_makefile dlls/winprint enable_winprint
+wine_fn_config_makefile dlls/winrnr enable_winrnr
 wine_fn_config_makefile dlls/winscard enable_winscard
 wine_fn_config_makefile dlls/winscard/tests enable_tests
 wine_fn_config_makefile dlls/winsock.dll16 enable_winsock
@@ -23078,9 +23273,12 @@ wine_fn_config_makefile dlls/wldap32 enable_wldap32
 wine_fn_config_makefile dlls/wldap32/tests enable_tests
 wine_fn_config_makefile dlls/wldp enable_wldp
 wine_fn_config_makefile dlls/wldp/tests enable_tests
+wine_fn_config_makefile dlls/wlgpclnt enable_wlgpclnt
 wine_fn_config_makefile dlls/wmadmod enable_wmadmod
 wine_fn_config_makefile dlls/wmasf enable_wmasf
 wine_fn_config_makefile dlls/wmi enable_wmi
+wine_fn_config_makefile dlls/wmiclnt enable_wmiclnt
+wine_fn_config_makefile dlls/wmidcom enable_wmidcom
 wine_fn_config_makefile dlls/wmilib.sys enable_wmilib_sys
 wine_fn_config_makefile dlls/wminet_utils enable_wminet_utils
 wine_fn_config_makefile dlls/wmiutils enable_wmiutils
@@ -23105,10 +23303,13 @@ wine_fn_config_makefile dlls/wpnapps enable_wpnapps
 wine_fn_config_makefile dlls/wpnapps/tests enable_tests
 wine_fn_config_makefile dlls/ws2_32 enable_ws2_32
 wine_fn_config_makefile dlls/ws2_32/tests enable_tests
+wine_fn_config_makefile dlls/wscapi enable_wscapi
 wine_fn_config_makefile dlls/wsdapi enable_wsdapi
 wine_fn_config_makefile dlls/wsdapi/tests enable_tests
+wine_fn_config_makefile dlls/wshbth enable_wshbth
 wine_fn_config_makefile dlls/wshom.ocx enable_wshom_ocx
 wine_fn_config_makefile dlls/wshom.ocx/tests enable_tests
+wine_fn_config_makefile dlls/wshqos enable_wshqos
 wine_fn_config_makefile dlls/wsnmp32 enable_wsnmp32
 wine_fn_config_makefile dlls/wsnmp32/tests enable_tests
 wine_fn_config_makefile dlls/wsock32 enable_wsock32
@@ -23116,6 +23317,8 @@ wine_fn_config_makefile dlls/wtsapi32 enable_wtsapi32
 wine_fn_config_makefile dlls/wtsapi32/tests enable_tests
 wine_fn_config_makefile dlls/wuapi enable_wuapi
 wine_fn_config_makefile dlls/wuaueng enable_wuaueng
+wine_fn_config_makefile dlls/wwanprfl enable_wwanprfl
+wine_fn_config_makefile dlls/wwapi enable_wwapi
 wine_fn_config_makefile dlls/x3daudio1_0 enable_x3daudio1_0
 wine_fn_config_makefile dlls/x3daudio1_1 enable_x3daudio1_1
 wine_fn_config_makefile dlls/x3daudio1_2 enable_x3daudio1_2
@@ -23165,6 +23368,7 @@ wine_fn_config_makefile dlls/xmllite enable_xmllite
 wine_fn_config_makefile dlls/xmllite/tests enable_tests
 wine_fn_config_makefile dlls/xolehlp enable_xolehlp
 wine_fn_config_makefile dlls/xpsprint enable_xpsprint
+wine_fn_config_makefile dlls/xpsservices enable_xpsservices
 wine_fn_config_makefile dlls/xpssvcs enable_xpssvcs
 wine_fn_config_makefile dlls/xtajit64 enable_xtajit64
 wine_fn_config_makefile fonts enable_fonts
