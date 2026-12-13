@@ -186,7 +186,7 @@
 196 cdecl ldap_search_ext_sA(ptr str long str ptr long ptr ptr ptr long ptr)
 197 cdecl ldap_escape_filter_element(str long ptr long) ldap_escape_filter_elementA
 198 cdecl ldap_set_dbg_flags(long)
-199 stub ldap_set_dbg_routine
+199 cdecl ldap_set_dbg_routine(ptr)
 200 cdecl ldap_memfree(ptr) ldap_memfreeA
 201 cdecl ldap_startup(ptr ptr)
 202 cdecl ldap_cleanup(long)

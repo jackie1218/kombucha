@@ -887,3 +887,95 @@ DWORD WINAPI MSWSOCK_ProcessSocketNotifications( HANDLE completionPort, UINT32 r
         return err;
     }
 }
+
+/***********************************************************************
+ *      MigrateWinsockConfigurationEx (MSWSOCK.@)
+ */
+DWORD WINAPI MigrateWinsockConfigurationEx( void *context, DWORD flags, DWORD reserved1,
+                                            DWORD reserved2, DWORD reserved3 )
+{
+    TRACE( "(%p, 0x%lx, 0x%lx, 0x%lx, 0x%lx)\n", context, flags, reserved1, reserved2, reserved3 );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      NPLoadNameSpaces (MSWSOCK.@)
+ */
+INT WINAPI NPLoadNameSpaces( LPDWORD version, void *ns_routine, LPDWORD buf_len )
+{
+    TRACE( "(%p, %p, %p)\n", version, ns_routine, buf_len );
+    if (!version || !buf_len)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return 0;
+    }
+    *buf_len = 0;
+    return 0;
+}
+
+/***********************************************************************
+ *      NSPStartup (MSWSOCK.@)
+ */
+INT WINAPI NSPStartup( LPGUID provider_id, void *nsp_routines )
+{
+    TRACE( "(%s, %p)\n", debugstr_guid(provider_id), nsp_routines );
+    if (!provider_id || !nsp_routines)
+    {
+        WSASetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+    WSASetLastError( WSAEINVAL );
+    return SOCKET_ERROR;
+}
+
+struct wsp_upcall_table_raw
+{
+    void *fn[15];
+};
+
+/***********************************************************************
+ *      WSPStartup (MSWSOCK.@)
+ */
+INT WINAPI WSPStartup( WORD version, void *wsp_data, WSAPROTOCOL_INFOW *protocol_info,
+                       struct wsp_upcall_table_raw upcall_table, void *proc_table )
+{
+    TRACE( "(0x%04x, %p, %p, %p)\n", version, wsp_data, protocol_info, proc_table );
+    if (!wsp_data || !protocol_info || !proc_table)
+        return WSAEFAULT;
+    if (LOBYTE( version ) != 2)
+        return WSAVERNOTSUPPORTED;
+    return WSAEPROVIDERFAILEDINIT;
+}
+
+/***********************************************************************
+ *      StartWsdpService (MSWSOCK.@)
+ */
+DWORD WINAPI StartWsdpService( void )
+{
+    TRACE( "()\n" );
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *      StopWsdpService (MSWSOCK.@)
+ */
+void WINAPI StopWsdpService( void )
+{
+    TRACE( "()\n" );
+}
+
+/***********************************************************************
+ *      ServiceMain (MSWSOCK.@)
+ */
+void WINAPI ServiceMain( DWORD argc, LPWSTR *argv )
+{
+    TRACE( "(%lu, %p)\n", argc, argv );
+}
+
+/***********************************************************************
+ *      SvchostPushServiceGlobals (MSWSOCK.@)
+ */
+void WINAPI SvchostPushServiceGlobals( void *globals )
+{
+    TRACE( "(%p)\n", globals );
+}
