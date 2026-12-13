@@ -1,4 +1,8 @@
 MODULE    = winsta.dll
+IMPORTLIB = winsta
+IMPORTS   = advapi32
 
 SOURCES = \
-	main.c
+	main.c \
+	server.c \
+	session.c
