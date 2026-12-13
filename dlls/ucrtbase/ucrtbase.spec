@@ -25,8 +25,8 @@
 @ cdecl -norelay _FCmulcc(int64 int64)
 @ cdecl -norelay _FCmulcr(int64 float)
 @ cdecl _FindAndUnlinkFrame(ptr)
-@ stub _GetImageBase
-@ stub _GetThrowImageBase
+@ cdecl -arch=!i386 -ret64 _GetImageBase()
+@ cdecl -arch=!i386 -ret64 _GetThrowImageBase()
 @ cdecl _Getdays()
 @ cdecl _Getmonths()
 @ cdecl _Gettnames()
@@ -34,11 +34,11 @@
 @ cdecl -norelay _LCbuild(double double) _Cbuild
 @ cdecl -norelay _LCmulcc(int128 int128) _Cmulcc
 @ cdecl -norelay _LCmulcr(int128 double) _Cmulcr
-@ stub _SetImageBase
-@ stub _SetThrowImageBase
-@ stub _NLG_Dispatch2
-@ stub _NLG_Return
-@ stub _NLG_Return2
+@ cdecl -arch=!i386 _SetImageBase(ptr)
+@ cdecl -arch=!i386 _SetThrowImageBase(ptr)
+@ cdecl -arch=i386 -norelay _NLG_Dispatch2()
+@ cdecl -arch=i386 -norelay _NLG_Return()
+@ cdecl -arch=i386 -norelay _NLG_Return2()
 @ cdecl _SetWinRTOutOfMemoryExceptionCallback(ptr)
 @ cdecl _Strftime(ptr long str ptr ptr)
 @ cdecl _W_Getdays()
@@ -46,8 +46,8 @@
 @ cdecl _W_Gettnames()
 @ cdecl _Wcsftime(ptr long wstr ptr ptr)
 @ cdecl __AdjustPointer(ptr ptr)
-@ stub __BuildCatchObject
-@ stub __BuildCatchObjectHelper
+@ cdecl __BuildCatchObject(ptr ptr ptr ptr)
+@ cdecl __BuildCatchObjectHelper(ptr ptr ptr ptr)
 @ stdcall -arch=!i386,!arm64ec __C_specific_handler(ptr long ptr ptr)
 @ stdcall -arch=arm64ec -norelay __C_specific_handler(ptr long ptr ptr)
 @ cdecl __CxxDetectRethrow(ptr)
@@ -61,14 +61,14 @@
 @ cdecl __CxxRegisterExceptionObject(ptr ptr)
 @ cdecl __CxxUnregisterExceptionObject(ptr long)
 @ cdecl __DestructExceptionObject(ptr)
-@ stub __FrameUnwindFilter
-@ stub __GetPlatformExceptionInfo
-@ stub __NLG_Dispatch2
-@ stub __NLG_Return2
+@ cdecl __FrameUnwindFilter(ptr)
+@ cdecl __GetPlatformExceptionInfo(ptr)
+@ cdecl -arch=!i386 -norelay __NLG_Dispatch2()
+@ cdecl -arch=!i386 -norelay __NLG_Return2()
 @ cdecl __RTCastToVoid(ptr)
 @ cdecl __RTDynamicCast(ptr long ptr ptr long)
 @ cdecl __RTtypeid(ptr)
-@ stub __TypeMatch
+@ cdecl __TypeMatch(ptr ptr ptr)
 @ cdecl ___lc_codepage_func()
 @ cdecl ___lc_collate_cp_func()
 @ cdecl ___lc_locale_name_func()
@@ -141,7 +141,7 @@
 @ cdecl __processing_throw()
 @ cdecl __pwctype_func()
 @ cdecl __pxcptinfoptrs()
-@ stub __report_gsfailure
+@ cdecl __report_gsfailure(ptr)
 @ cdecl __setusermatherr(ptr)
 @ cdecl __std_exception_copy(ptr ptr)
 @ cdecl __std_exception_destroy(ptr)
@@ -430,7 +430,7 @@
 @ cdecl _invalid_parameter_noinfo()
 @ cdecl _invalid_parameter_noinfo_noreturn()
 @ cdecl _invoke_watson(wstr wstr wstr long long)
-@ stub _is_exception_typeof
+@ cdecl _is_exception_typeof(ptr ptr)
 @ cdecl _isalnum_l(long ptr)
 @ cdecl _isalpha_l(long ptr)
 @ cdecl _isatty(long)
@@ -2557,7 +2557,7 @@
 @ cdecl trunc(double)
 @ cdecl truncf(float)
 @ cdecl truncl(double) trunc
-@ stub unexpected
+@ cdecl unexpected()
 @ cdecl ungetc(long ptr)
 @ cdecl ungetwc(long ptr)
 @ cdecl wcrtomb(ptr long ptr)
@@ -2606,3 +2606,5 @@
 @ cdecl wmemcpy_s(ptr long ptr long)
 @ cdecl wmemmove_s(ptr long ptr long)
 @ cdecl _o__mbsnbcmp_l(str str long ptr) _mbsnbcmp_l
+@ stdcall -arch=!i386 __C_specific_handler_noexcept(ptr long ptr ptr)
+@ cdecl __uncaught_exceptions()

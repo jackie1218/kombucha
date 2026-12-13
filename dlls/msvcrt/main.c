@@ -111,7 +111,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
         msvcrt_destroy_heap();
         return FALSE;
     }
-#if defined(__x86_64__) && _MSVCR_VER>=140
+#if defined(__x86_64__) && (_MSVCR_VER == 0 || _MSVCR_VER >= 140)
     if(!msvcrt_init_handler4()) {
         msvcrt_free_locks();
         msvcrt_free_tls_mem();
@@ -148,7 +148,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
     msvcrt_free_tls_mem();
     if (!msvcrt_free_tls())
       return FALSE;
-#if defined(__x86_64__) && _MSVCR_VER>=140
+#if defined(__x86_64__) && (_MSVCR_VER == 0 || _MSVCR_VER >= 140)
     msvcrt_free_handler4();
 #endif
     _free_locale(MSVCRT_locale);

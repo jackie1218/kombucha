@@ -223,7 +223,7 @@
 @ cdecl __iscsymf(long)
 @ stdcall -arch=arm __jump_unwind(ptr ptr) ntdll.__jump_unwind
 @ extern __lc_codepage MSVCRT___lc_codepage
-@ stub __lc_collate
+@ extern __lc_collate MSVCRT___lc_collate_cp
 @ extern __lc_collate_cp MSVCRT___lc_collate_cp
 @ extern __lc_handle MSVCRT___lc_handle
 @ cdecl __lconv_init()
@@ -563,9 +563,9 @@
 @ cdecl _i64tow_s(int64 ptr long long)
 @ cdecl _initterm(ptr ptr)
 @ cdecl _initterm_e(ptr ptr)
-@ stub -arch=i386 _inp(long)
-@ stub -arch=i386 _inpd(long)
-@ stub -arch=i386 _inpw(long)
+@ cdecl -arch=i386 _inp(long)
+@ cdecl -arch=i386 _inpd(long)
+@ cdecl -arch=i386 _inpw(long)
 @ cdecl _invalid_parameter(wstr wstr wstr long long)
 @ extern _iob MSVCRT__iob
 @ cdecl _isalnum_l(long ptr)
@@ -852,9 +852,9 @@
 @ cdecl _open_osfhandle(long long)
 @ extern _osplatform MSVCRT__osplatform
 @ extern _osver MSVCRT__osver
-@ stub -arch=i386 _outp(long long)
-@ stub -arch=i386 _outpd(long long)
-@ stub -arch=i386 _outpw(long long)
+@ cdecl -arch=i386 _outp(long long)
+@ cdecl -arch=i386 _outpd(long long)
+@ cdecl -arch=i386 _outpw(long long)
 @ cdecl _pclose (ptr) _pclose
 @ extern _pctype MSVCRT__pctype
 @ extern _pgmptr MSVCRT__pgmptr
@@ -1610,3 +1610,13 @@
 @ cdecl _aligned_offset_realloc_dbg(ptr long long long str long)
 @ cdecl _aligned_free_dbg(ptr)
 @ cdecl mbsdup_dbg(str long str long) _strdup_dbg
+@ cdecl ?_inconsistency@@YAXXZ() terminate
+@ cdecl -arch=win64 ?_is_exception_typeof@@YAHAEBVtype_info@@PEAU_EXCEPTION_POINTERS@@@Z(ptr ptr) _is_exception_typeof
+@ cdecl -arch=i386 ?_is_exception_typeof@@YAHABVtype_info@@PAU_EXCEPTION_POINTERS@@@Z(ptr ptr) _is_exception_typeof
+@ cdecl __AdjustPointer(ptr ptr)
+@ cdecl __BuildCatchObject(ptr ptr ptr ptr)
+@ cdecl __BuildCatchObjectHelper(ptr ptr ptr ptr)
+@ cdecl -arch=x86_64 __CxxFrameHandler4(ptr long ptr ptr)
+@ cdecl __TypeMatch(ptr ptr ptr)
+@ cdecl -arch=win64 _freefls(ptr) msvcrt_freefls
+@ stdcall -arch=i386 __freefls@4(ptr) msvcrt_freefls

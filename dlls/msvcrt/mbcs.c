@@ -918,7 +918,7 @@ unsigned char* CDECL _mbsncpy_l(unsigned char* dst, const unsigned char* src, si
     return ret;
 }
 
-#if _MSVCR_VER>=80
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 80
 errno_t CDECL _mbsncpy_s_l(unsigned char* dst, size_t maxsize, const unsigned char* src, size_t n, _locale_t locale)
 {
     BOOL truncate = (n == _TRUNCATE);

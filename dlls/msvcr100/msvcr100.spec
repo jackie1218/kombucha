@@ -554,7 +554,7 @@
 @ stub -arch=win64 ?_Type_info_dtor@type_info@@CAXPEAV1@@Z
 @ stub -arch=win32 ?_Type_info_dtor_internal@type_info@@CAXPAV1@@Z
 @ stub -arch=win64 ?_Type_info_dtor_internal@type_info@@CAXPEAV1@@Z
-@ stub -arch=win32 ?_UnderlyingYield@details@Concurrency@@YAXXZ
+@ cdecl ?_UnderlyingYield@details@Concurrency@@YAXXZ() msvcrt_UnderlyingYield
 @ stub -arch=win64 ?_ValidateExecute@@YAHP6A_JXZ@Z
 @ stub ?_ValidateExecute@@YAHP6GHXZ@Z
 @ stub -arch=win32 ?_ValidateRead@@YAHPBXI@Z
@@ -702,16 +702,16 @@
 @ cdecl _Gettnames()
 @ extern _HUGE MSVCRT__HUGE
 @ cdecl _IsExceptionObjectToBeDestroyed(ptr)
-@ stub _NLG_Dispatch2
-@ stub _NLG_Return
-@ stub _NLG_Return2
+@ cdecl -arch=i386 -norelay _NLG_Dispatch2()
+@ cdecl -arch=i386 -norelay _NLG_Return()
+@ cdecl -arch=i386 -norelay _NLG_Return2()
 @ stub -arch=win64 _SetImageBase
 @ stub -arch=win64 _SetThrowImageBase
 @ cdecl _Strftime(ptr long str ptr ptr)
 @ cdecl _XcptFilter(long ptr)
 @ cdecl __AdjustPointer(ptr ptr)
-@ stub __BuildCatchObject
-@ stub __BuildCatchObjectHelper
+@ cdecl __BuildCatchObject(ptr ptr ptr ptr)
+@ cdecl __BuildCatchObjectHelper(ptr ptr ptr ptr)
 @ stdcall -arch=!i386,!arm64ec __C_specific_handler(ptr long ptr ptr)
 @ stdcall -arch=arm64ec -norelay __C_specific_handler(ptr long ptr ptr)
 @ cdecl __CppXcptFilter(long ptr)
@@ -729,13 +729,13 @@
 @ cdecl __CxxRegisterExceptionObject(ptr ptr)
 @ cdecl __CxxUnregisterExceptionObject(ptr long)
 @ cdecl __DestructExceptionObject(ptr)
-@ stub __FrameUnwindFilter
+@ cdecl __FrameUnwindFilter(ptr)
 @ cdecl __RTCastToVoid(ptr)
 @ cdecl __RTDynamicCast(ptr long ptr ptr long)
 @ cdecl __RTtypeid(ptr)
 @ cdecl __STRINGTOLD(ptr ptr str long)
 @ cdecl __STRINGTOLD_L(ptr ptr str long ptr)
-@ stub __TypeMatch
+@ cdecl __TypeMatch(ptr ptr ptr)
 @ cdecl ___lc_codepage_func()
 @ cdecl ___lc_collate_cp_func()
 @ cdecl ___lc_handle_func()
@@ -757,8 +757,8 @@
 @ cdecl __dllonexit(ptr ptr ptr)
 @ cdecl __doserrno()
 @ cdecl __dstbias() __p__dstbias
-@ stub ___fls_getvalue@4
-@ stub ___fls_setvalue@8
+@ stdcall -arch=i386 ___fls_getvalue@4(long) msvcrt_fls_getvalue
+@ stdcall -arch=i386 ___fls_setvalue@8(long ptr) msvcrt_fls_setvalue
 @ cdecl __fpecode()
 @ cdecl __free_locale(ptr) _free_locale
 @ cdecl __get_current_locale() _get_current_locale
@@ -823,7 +823,7 @@
 @ extern __pioinfo MSVCRT___pioinfo
 @ cdecl __pwctype_func()
 @ cdecl __pxcptinfoptrs()
-@ stub __report_gsfailure
+@ cdecl __report_gsfailure(ptr)
 @ cdecl __set_app_type(long)
 @ stub __set_flsgetvalue
 @ extern __setlc_active MSVCRT___setlc_active
@@ -2070,3 +2070,9 @@
 @ varargs wscanf_s(wstr)
 @ extern _mbcasemap MSVCRT_mbcasemap
 @ extern __lconv MSVCRT___lconv
+@ cdecl -arch=!i386 -ret64 _GetImageBase()
+@ cdecl -arch=!i386 -ret64 _GetThrowImageBase()
+@ cdecl -arch=!i386 -norelay __NLG_Dispatch2()
+@ cdecl -arch=!i386 -norelay __NLG_Return2()
+@ stdcall -arch=win64 __fls_getvalue(long) msvcrt_fls_getvalue
+@ stdcall -arch=win64 __fls_setvalue(long ptr) msvcrt_fls_setvalue

@@ -899,7 +899,7 @@ void CDECL _freea(void *ptr)
         free(marker);
 }
 
-#if _MSVCR_VER == 0
+#if _MSVCR_VER == 0 && !defined(_DEBUG) && !defined(_CRTDLL)
 long MSVCRT__crtAssertBusy = -1;
 long MSVCRT__crtBreakAlloc = -1;
 int MSVCRT__crtDbgFlag = 1;

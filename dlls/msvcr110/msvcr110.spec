@@ -676,7 +676,7 @@
 @ stub -arch=win64 ?_Type_info_dtor@type_info@@CAXPEAV1@@Z
 @ stub -arch=win32 ?_Type_info_dtor_internal@type_info@@CAXPAV1@@Z
 @ stub -arch=win64 ?_Type_info_dtor_internal@type_info@@CAXPEAV1@@Z
-@ stub ?_UnderlyingYield@details@Concurrency@@YAXXZ
+@ cdecl ?_UnderlyingYield@details@Concurrency@@YAXXZ() msvcrt_UnderlyingYield
 @ stub -arch=arm ?_ValidateExecute@@YAHP6AHXZ@Z
 @ stub -arch=i386 ?_ValidateExecute@@YAHP6GHXZ@Z
 @ stub -arch=win64 ?_ValidateExecute@@YAHP6A_JXZ@Z
@@ -870,8 +870,8 @@
 @ cdecl _Wcsftime(ptr long wstr ptr ptr)
 @ cdecl _XcptFilter(long ptr)
 @ cdecl __AdjustPointer(ptr ptr)
-@ stub __BuildCatchObject
-@ stub __BuildCatchObjectHelper
+@ cdecl __BuildCatchObject(ptr ptr ptr ptr)
+@ cdecl __BuildCatchObjectHelper(ptr ptr ptr ptr)
 @ stdcall -arch=!i386,!arm64ec __C_specific_handler(ptr long ptr ptr)
 @ stdcall -arch=arm64ec -norelay __C_specific_handler(ptr long ptr ptr)
 @ cdecl __CppXcptFilter(long ptr)
@@ -885,13 +885,13 @@
 @ cdecl __CxxRegisterExceptionObject(ptr ptr)
 @ cdecl __CxxUnregisterExceptionObject(ptr long)
 @ cdecl __DestructExceptionObject(ptr)
-@ stub __FrameUnwindFilter
+@ cdecl __FrameUnwindFilter(ptr)
 @ cdecl __RTCastToVoid(ptr)
 @ cdecl __RTDynamicCast(ptr long ptr ptr long)
 @ cdecl __RTtypeid(ptr)
 @ cdecl __STRINGTOLD(ptr ptr str long)
 @ cdecl __STRINGTOLD_L(ptr ptr str long ptr)
-@ stub __TypeMatch
+@ cdecl __TypeMatch(ptr ptr ptr)
 @ cdecl ___lc_codepage_func()
 @ cdecl ___lc_collate_cp_func()
 @ cdecl ___lc_locale_name_func()
@@ -910,8 +910,8 @@
 @ cdecl __crtCompareStringA(long long str long str long)
 @ stub -arch=i386,win64 __crtCompareStringEx
 @ cdecl __crtCompareStringW(long long wstr long wstr long)
-@ stub -arch=i386 ___crtCreateSemaphoreExW
-@ stub -arch=x86_64 __crtCreateSymbolicLinkW
+@ stdcall -arch=i386 ___crtCreateSemaphoreExW@24(ptr long long wstr long long) msvcrt_crtCreateSemaphoreExW_stdcall
+@ cdecl __crtCreateSymbolicLinkW(wstr wstr long) msvcrt_crtCreateSymbolicLinkW
 @ stub -arch=i386,win64 __crtEnumSystemLocalesEx
 @ stub -arch=i386,win64 __crtFlsAlloc
 @ stub -arch=i386,win64 __crtFlsFree
@@ -1001,7 +1001,7 @@
 @ extern __pioinfo MSVCRT___pioinfo
 @ cdecl __pwctype_func()
 @ cdecl __pxcptinfoptrs()
-@ stub __report_gsfailure
+@ cdecl __report_gsfailure(ptr)
 @ cdecl __set_app_type(long)
 @ extern __setlc_active MSVCRT___setlc_active
 @ cdecl __setusermatherr(ptr)
@@ -2257,3 +2257,4 @@
 @ varargs wscanf_s(wstr)
 @ extern _mbcasemap MSVCRT_mbcasemap
 @ extern __lconv MSVCRT___lconv
+@ stdcall -arch=win64 __crtCreateSemaphoreExW(ptr long long wstr long long) msvcrt_crtCreateSemaphoreExW_stdcall

@@ -782,7 +782,7 @@ char* CDECL _Getmonths(void)
     return out;
 }
 
-#if _MSVCR_VER >= 110
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 110
 /*********************************************************************
  *		_W_Getmonths (MSVCR110.@)
  */
@@ -861,7 +861,7 @@ void* CDECL _Gettnames(void)
     return ret;
 }
 
-#if _MSVCR_VER >= 110
+#if _MSVCR_VER == 0 || _MSVCR_VER >= 110
 /*********************************************************************
  *              _W_Gettnames (MSVCR110.@)
  */

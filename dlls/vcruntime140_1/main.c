@@ -36,4 +36,12 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, VOID *reserved)
   return TRUE;
 }
 
+void CDECL __NLG_Dispatch2(void)
+{
+}
+
+void CDECL __NLG_Return2(void)
+{
+}
+
 #endif

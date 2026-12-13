@@ -3,15 +3,15 @@
 @ cdecl -arch=i386 -norelay _EH_prolog() ucrtbase._EH_prolog
 @ cdecl _FindAndUnlinkFrame(ptr) ucrtbase._FindAndUnlinkFrame
 @ cdecl _IsExceptionObjectToBeDestroyed(ptr) ucrtbase._IsExceptionObjectToBeDestroyed
-@ stub _NLG_Dispatch2
-@ stub _NLG_Return
-@ stub _NLG_Return2
+@ cdecl -arch=i386 -norelay _NLG_Dispatch2() ucrtbase._NLG_Dispatch2
+@ cdecl -arch=i386 -norelay _NLG_Return() ucrtbase._NLG_Return
+@ cdecl -arch=i386 -norelay _NLG_Return2() ucrtbase._NLG_Return2
 @ cdecl _SetWinRTOutOfMemoryExceptionCallback(ptr) ucrtbase._SetWinRTOutOfMemoryExceptionCallback
 @ cdecl __AdjustPointer(ptr ptr) ucrtbase.__AdjustPointer
-@ stub __BuildCatchObject
-@ stub __BuildCatchObjectHelper
+@ cdecl __BuildCatchObject(ptr ptr ptr ptr) ucrtbase.__BuildCatchObject
+@ cdecl __BuildCatchObjectHelper(ptr ptr ptr ptr) ucrtbase.__BuildCatchObjectHelper
 @ stdcall -arch=!i386 __C_specific_handler(ptr long ptr ptr) ucrtbase.__C_specific_handler
-@ stub __C_specific_handler_noexcept
+@ stdcall -arch=!i386 __C_specific_handler_noexcept(ptr long ptr ptr) ucrtbase.__C_specific_handler_noexcept
 @ cdecl __CxxDetectRethrow(ptr) ucrtbase.__CxxDetectRethrow
 @ cdecl __CxxExceptionFilter(ptr ptr long ptr) ucrtbase.__CxxExceptionFilter
 @ cdecl -norelay __CxxFrameHandler(ptr ptr ptr ptr) ucrtbase.__CxxFrameHandler
@@ -22,21 +22,21 @@
 @ cdecl __CxxRegisterExceptionObject(ptr ptr) ucrtbase.__CxxRegisterExceptionObject
 @ cdecl __CxxUnregisterExceptionObject(ptr long) ucrtbase.__CxxUnregisterExceptionObject
 @ cdecl __DestructExceptionObject(ptr) ucrtbase.__DestructExceptionObject
-@ stub __FrameUnwindFilter
-@ stub __GetPlatformExceptionInfo
-@ stub __NLG_Dispatch2
-@ stub __NLG_Return2
+@ cdecl __FrameUnwindFilter(ptr) ucrtbase.__FrameUnwindFilter
+@ cdecl __GetPlatformExceptionInfo(ptr) ucrtbase.__GetPlatformExceptionInfo
+@ cdecl -arch=!i386 -norelay __NLG_Dispatch2() ucrtbase.__NLG_Dispatch2
+@ cdecl -arch=!i386 -norelay __NLG_Return2() ucrtbase.__NLG_Return2
 @ cdecl __RTCastToVoid(ptr) ucrtbase.__RTCastToVoid
 @ cdecl __RTDynamicCast(ptr long ptr ptr long) ucrtbase.__RTDynamicCast
 @ cdecl __RTtypeid(ptr) ucrtbase.__RTtypeid
-@ stub __TypeMatch
+@ cdecl __TypeMatch(ptr ptr ptr) ucrtbase.__TypeMatch
 @ cdecl __current_exception() ucrtbase.__current_exception
 @ cdecl __current_exception_context() ucrtbase.__current_exception_context
 @ cdecl -norelay __intrinsic_setjmp(ptr) ucrtbase.__intrinsic_setjmp
 @ cdecl -arch=!i386 -norelay __intrinsic_setjmpex(ptr ptr) ucrtbase.__intrinsic_setjmpex
 @ stdcall -arch=arm __jump_unwind(ptr ptr) ucrtbase.__jump_unwind
 @ cdecl __processing_throw() ucrtbase.__processing_throw
-@ stub __report_gsfailure
+@ cdecl __report_gsfailure(ptr) ucrtbase.__report_gsfailure
 @ cdecl __std_exception_copy(ptr ptr) ucrtbase.__std_exception_copy
 @ cdecl __std_exception_destroy(ptr) ucrtbase.__std_exception_destroy
 @ cdecl __std_terminate() ucrtbase.__std_terminate
@@ -50,10 +50,10 @@
 @ cdecl __unDNameEx(ptr str long ptr ptr ptr long) ucrtbase.__unDNameEx
 @ cdecl __uncaught_exception() ucrtbase.__uncaught_exception
 @ cdecl __uncaught_exceptions()
-@ stub __vcrt_GetModuleFileNameW
-@ stub __vcrt_GetModuleHandleW
+@ cdecl __vcrt_GetModuleFileNameW(ptr ptr long)
+@ cdecl __vcrt_GetModuleHandleW(wstr)
 @ cdecl __vcrt_InitializeCriticalSectionEx(ptr long long)
-@ stub __vcrt_LoadLibraryExW
+@ cdecl __vcrt_LoadLibraryExW(wstr ptr long)
 @ cdecl -arch=i386 -norelay _chkesp() ucrtbase._chkesp
 @ cdecl -arch=i386 _except_handler2(ptr ptr ptr ptr) ucrtbase._except_handler2
 @ cdecl -arch=i386 _except_handler3(ptr ptr ptr ptr) ucrtbase._except_handler3
@@ -61,7 +61,7 @@
 @ cdecl _get_purecall_handler() ucrtbase._get_purecall_handler
 @ cdecl _get_unexpected() ucrtbase._get_unexpected
 @ cdecl -arch=i386 _global_unwind2(ptr) ucrtbase._global_unwind2
-@ stub _is_exception_typeof
+@ cdecl _is_exception_typeof(ptr ptr) ucrtbase._is_exception_typeof
 @ cdecl -arch=i386 _local_unwind2(ptr long) ucrtbase._local_unwind2
 @ cdecl -arch=i386 _local_unwind4(ptr ptr long) ucrtbase._local_unwind4
 @ cdecl -arch=i386 _longjmpex(ptr long) ucrtbase._longjmpex
@@ -82,7 +82,7 @@
 @ cdecl strchr(str long) ucrtbase.strchr
 @ cdecl strrchr(str long) ucrtbase.strrchr
 @ cdecl strstr(str str) ucrtbase.strstr
-@ stub unexpected
+@ cdecl unexpected() ucrtbase.unexpected
 @ cdecl wcschr(wstr long) ucrtbase.wcschr
 @ cdecl wcsrchr(wstr long) ucrtbase.wcsrchr
 @ cdecl wcsstr(wstr wstr) ucrtbase.wcsstr
