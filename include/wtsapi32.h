@@ -267,6 +267,12 @@ BOOL WINAPI WTSTerminateProcess(HANDLE, DWORD, DWORD);
 BOOL WINAPI WTSUnRegisterSessionNotification(HWND);
 BOOL WINAPI WTSUnRegisterSessionNotificationEx(HANDLE, HWND);
 BOOL WINAPI WTSWaitSystemEvent(HANDLE, DWORD, DWORD*);
+BOOL WINAPI WTSSetSessionInformationA(HANDLE, DWORD, WTS_INFO_CLASS, PVOID, DWORD);
+BOOL WINAPI WTSSetSessionInformationW(HANDLE, DWORD, WTS_INFO_CLASS, PVOID, DWORD);
+#define     WTSSetSessionInformation WINELIB_NAME_AW(WTSSetSessionInformation)
+BOOL WINAPI WTSIsChildSessionsEnabled(PBOOL);
+BOOL WINAPI WTSGetChildSessionId(PULONG);
+HRESULT WINAPI WTSSetRenderHint(UINT64*, HWND, DWORD, DWORD, BYTE*);
 
 #ifdef __cplusplus
 }
