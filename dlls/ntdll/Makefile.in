@@ -22,6 +22,7 @@ SOURCES = \
 	env.c \
 	error.c \
 	exception.c \
+	feature.c \
 	handletable.c \
 	heap.c \
 	large_int.c \
@@ -32,6 +33,7 @@ SOURCES = \
 	path.c \
 	printf.c \
 	process.c \
+	pss.c \
 	reg.c \
 	relay.c \
 	resource.c \
@@ -45,6 +47,7 @@ SOURCES = \
 	signal_arm64ec.c \
 	signal_i386.c \
 	signal_x86_64.c \
+	sqm.c \
 	string.c \
 	sync.c \
 	thread.c \
@@ -74,7 +77,8 @@ SOURCES = \
 	unix/virtual.c \
 	unwind.c \
 	version.c \
-	wcstring.c
+	wcstring.c \
+	wnf.c
 
 EXTRA_OBJS = unix/version.o
 
