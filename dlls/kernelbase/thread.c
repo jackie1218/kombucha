@@ -1491,3 +1491,27 @@ USHORT WINAPI Wow64SetThreadDefaultGuestMachine( USHORT machine )
     thread_default_guest_machine = machine;
     return prev;
 }
+
+
+/**********************************************************************
+ *           SetThreadpoolWaitEx   (kernelbase.@)
+ */
+BOOL WINAPI DECLSPEC_HOTPATCH SetThreadpoolWaitEx( PTP_WAIT wait, HANDLE handle, PFILETIME timeout, PVOID reserved )
+{
+    LARGE_INTEGER li;
+
+    TRACE( "(%p, %p, %p, %p)\n", wait, handle, timeout, reserved );
+
+    if (!wait) return FALSE;
+    if (timeout)
+    {
+        li.u.LowPart = timeout->dwLowDateTime;
+        li.u.HighPart = timeout->dwHighDateTime;
+        TpSetWait( wait, handle, &li );
+    }
+    else
+    {
+        TpSetWait( wait, handle, NULL );
+    }
+    return TRUE;
+}

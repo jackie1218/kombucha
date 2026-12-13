@@ -3230,3 +3230,795 @@ LONG WINAPI VerifyPackageId( const PACKAGE_ID *id )
     ret = PackageFullNameFromId( id, &len, NULL );
     return (ret == ERROR_INSUFFICIENT_BUFFER) ? ERROR_SUCCESS : ret;
 }
+
+
+static WCHAR *appmodel_atow( const char *str )
+{
+    int len;
+    WCHAR *buf;
+
+    if (!str) return NULL;
+    len = MultiByteToWideChar( CP_ACP, 0, str, -1, NULL, 0 );
+    if (!len) return NULL;
+    buf = RtlAllocateHeap( GetProcessHeap(), 0, len * sizeof(WCHAR) );
+    if (buf) MultiByteToWideChar( CP_ACP, 0, str, -1, buf, len );
+    return buf;
+}
+
+static LONG appmodel_wtoa_buf( const WCHAR *src, UINT32 *len_inout, char *dst )
+{
+    int req;
+
+    if (!len_inout || (*len_inout && !dst)) return ERROR_INVALID_PARAMETER;
+    req = WideCharToMultiByte( CP_ACP, 0, src, -1, NULL, 0, NULL, NULL );
+    if (!req) return GetLastError();
+    if (*len_inout < (UINT32)req)
+    {
+        *len_inout = (UINT32)req;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+    WideCharToMultiByte( CP_ACP, 0, src, -1, dst, *len_inout, NULL, NULL );
+    *len_inout = (UINT32)req;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         FormatApplicationUserModelIdA   (kernelbase.@)
+ */
+LONG WINAPI FormatApplicationUserModelIdA( const char *family_name, const char *praid,
+                                           UINT32 *length, char *aumid )
+{
+    WCHAR *pfnW, *praidW, outW[APPLICATION_USER_MODEL_ID_MAX_LENGTH + 1];
+    UINT32 lenW = ARRAY_SIZE(outW);
+    LONG ret;
+
+    if (!family_name || !praid || !length || (*length && !aumid))
+        return ERROR_INVALID_PARAMETER;
+    pfnW = appmodel_atow( family_name );
+    praidW = appmodel_atow( praid );
+    if (!pfnW || !praidW)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, pfnW );
+        RtlFreeHeap( GetProcessHeap(), 0, praidW );
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+    ret = FormatApplicationUserModelId( pfnW, praidW, &lenW, outW );
+    RtlFreeHeap( GetProcessHeap(), 0, pfnW );
+    RtlFreeHeap( GetProcessHeap(), 0, praidW );
+    if (ret != ERROR_SUCCESS) return ret;
+    return appmodel_wtoa_buf( outW, length, aumid );
+}
+
+/***********************************************************************
+ *         ParseApplicationUserModelIdA   (kernelbase.@)
+ */
+LONG WINAPI ParseApplicationUserModelIdA( const char *aumid, UINT32 *pfn_len, char *pfn,
+                                          UINT32 *praid_len, char *praid )
+{
+    WCHAR *aumidW;
+    WCHAR pfnW[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    WCHAR praidW[PACKAGE_RELATIVE_APPLICATION_ID_MAX_LENGTH + 1];
+    UINT32 pfn_lenW = ARRAY_SIZE(pfnW), praid_lenW = ARRAY_SIZE(praidW);
+    LONG ret, r1, r2;
+
+    if (!aumid || !pfn_len || (*pfn_len && !pfn) || !praid_len || (*praid_len && !praid))
+        return ERROR_INVALID_PARAMETER;
+    if (!(aumidW = appmodel_atow( aumid ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = ParseApplicationUserModelId( aumidW, &pfn_lenW, pfnW, &praid_lenW, praidW );
+    RtlFreeHeap( GetProcessHeap(), 0, aumidW );
+    if (ret != ERROR_SUCCESS) return ret;
+
+    r1 = appmodel_wtoa_buf( pfnW, pfn_len, pfn );
+    r2 = appmodel_wtoa_buf( praidW, praid_len, praid );
+    if (r1 != ERROR_SUCCESS) return r1;
+    return r2;
+}
+
+/***********************************************************************
+ *         VerifyApplicationUserModelIdA   (kernelbase.@)
+ */
+LONG WINAPI VerifyApplicationUserModelIdA( const char *aumid )
+{
+    WCHAR *aumidW;
+    LONG ret;
+
+    if (!aumid) return ERROR_INVALID_PARAMETER;
+    if (!(aumidW = appmodel_atow( aumid ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = VerifyApplicationUserModelId( aumidW );
+    RtlFreeHeap( GetProcessHeap(), 0, aumidW );
+    return ret;
+}
+
+/***********************************************************************
+ *         PackageFamilyNameFromFullNameA   (kernelbase.@)
+ */
+LONG WINAPI PackageFamilyNameFromFullNameA( const char *full_name, UINT32 *len, char *family_name )
+{
+    WCHAR *fullW, outW[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    UINT32 lenW = ARRAY_SIZE(outW);
+    LONG ret;
+
+    if (!full_name || !len || (*len && !family_name)) return ERROR_INVALID_PARAMETER;
+    if (!(fullW = appmodel_atow( full_name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = PackageFamilyNameFromFullName( fullW, &lenW, outW );
+    RtlFreeHeap( GetProcessHeap(), 0, fullW );
+    if (ret != ERROR_SUCCESS) return ret;
+    return appmodel_wtoa_buf( outW, len, family_name );
+}
+
+typedef struct _PACKAGE_IDA_LOCAL
+{
+    UINT32 reserved;
+    UINT32 processorArchitecture;
+    PACKAGE_VERSION version;
+    char *name;
+    char *publisher;
+    char *resourceId;
+    char *publisherId;
+} PACKAGE_IDA_LOCAL;
+
+static LONG package_id_atow( const PACKAGE_IDA_LOCAL *idA, PACKAGE_ID *idW )
+{
+    memset( idW, 0, sizeof(*idW) );
+    idW->reserved = idA->reserved;
+    idW->processorArchitecture = idA->processorArchitecture;
+    idW->version = idA->version;
+    if (idA->name && !(idW->name = appmodel_atow( idA->name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    if (idA->publisher && !(idW->publisher = appmodel_atow( idA->publisher ))) return ERROR_NOT_ENOUGH_MEMORY;
+    if (idA->resourceId && !(idW->resourceId = appmodel_atow( idA->resourceId ))) return ERROR_NOT_ENOUGH_MEMORY;
+    if (idA->publisherId && !(idW->publisherId = appmodel_atow( idA->publisherId ))) return ERROR_NOT_ENOUGH_MEMORY;
+    return ERROR_SUCCESS;
+}
+
+static void package_id_freeW( PACKAGE_ID *idW )
+{
+    RtlFreeHeap( GetProcessHeap(), 0, idW->name );
+    RtlFreeHeap( GetProcessHeap(), 0, idW->publisher );
+    RtlFreeHeap( GetProcessHeap(), 0, idW->resourceId );
+    RtlFreeHeap( GetProcessHeap(), 0, idW->publisherId );
+}
+
+/***********************************************************************
+ *         PackageFamilyNameFromIdA   (kernelbase.@)
+ */
+LONG WINAPI PackageFamilyNameFromIdA( const PACKAGE_IDA_LOCAL *id, UINT32 *len, char *family_name )
+{
+    PACKAGE_ID idW;
+    WCHAR outW[PACKAGE_FAMILY_NAME_MAX_LENGTH + 1];
+    UINT32 lenW = ARRAY_SIZE(outW);
+    LONG ret;
+
+    if (!id || !len || (*len && !family_name)) return ERROR_INVALID_PARAMETER;
+    ret = package_id_atow( id, &idW );
+    if (!ret) ret = PackageFamilyNameFromId( &idW, &lenW, outW );
+    package_id_freeW( &idW );
+    if (ret != ERROR_SUCCESS) return ret;
+    return appmodel_wtoa_buf( outW, len, family_name );
+}
+
+/***********************************************************************
+ *         PackageFullNameFromIdA   (kernelbase.@)
+ */
+LONG WINAPI PackageFullNameFromIdA( const PACKAGE_IDA_LOCAL *id, UINT32 *len, char *full_name )
+{
+    PACKAGE_ID idW;
+    WCHAR outW[PACKAGE_FULL_NAME_MAX_LENGTH + 1];
+    UINT32 lenW = ARRAY_SIZE(outW);
+    LONG ret;
+
+    if (!id || !len || (*len && !full_name)) return ERROR_INVALID_PARAMETER;
+    ret = package_id_atow( id, &idW );
+    if (!ret) ret = PackageFullNameFromId( &idW, &lenW, outW );
+    package_id_freeW( &idW );
+    if (ret != ERROR_SUCCESS) return ret;
+    return appmodel_wtoa_buf( outW, len, full_name );
+}
+
+/***********************************************************************
+ *         PackageIdFromFullNameA   (kernelbase.@)
+ */
+LONG WINAPI PackageIdFromFullNameA( const char *full_name, UINT32 flags, UINT32 *buf_len, BYTE *buf )
+{
+    WCHAR *fullW;
+    BYTE tmp[1024];
+    UINT32 tmp_len = sizeof(tmp);
+    const PACKAGE_ID *idW;
+    PACKAGE_IDA_LOCAL *idA;
+    UINT32 needed;
+    char *p;
+    int n_len, res_len, pub_len;
+    LONG ret;
+
+    if (!full_name || !buf_len || (*buf_len && !buf)) return ERROR_INVALID_PARAMETER;
+    if (!(fullW = appmodel_atow( full_name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = PackageIdFromFullName( fullW, flags, &tmp_len, tmp );
+    RtlFreeHeap( GetProcessHeap(), 0, fullW );
+    if (ret != ERROR_SUCCESS) return ret;
+
+    idW = (const PACKAGE_ID *)tmp;
+    n_len = idW->name ? WideCharToMultiByte( CP_ACP, 0, idW->name, -1, NULL, 0, NULL, NULL ) : 0;
+    res_len = idW->resourceId ? WideCharToMultiByte( CP_ACP, 0, idW->resourceId, -1, NULL, 0, NULL, NULL ) : 0;
+    pub_len = idW->publisherId ? WideCharToMultiByte( CP_ACP, 0, idW->publisherId, -1, NULL, 0, NULL, NULL ) : 0;
+    needed = (UINT32)(sizeof(*idA) + n_len + res_len + pub_len);
+
+    if (*buf_len < needed)
+    {
+        *buf_len = needed;
+        return ERROR_INSUFFICIENT_BUFFER;
+    }
+    idA = (PACKAGE_IDA_LOCAL *)buf;
+    memset( idA, 0, sizeof(*idA) );
+    idA->reserved = idW->reserved;
+    idA->processorArchitecture = idW->processorArchitecture;
+    idA->version = idW->version;
+    p = (char *)(idA + 1);
+    if (n_len)
+    {
+        idA->name = p;
+        WideCharToMultiByte( CP_ACP, 0, idW->name, -1, p, n_len, NULL, NULL );
+        p += n_len;
+    }
+    if (res_len)
+    {
+        idA->resourceId = p;
+        WideCharToMultiByte( CP_ACP, 0, idW->resourceId, -1, p, res_len, NULL, NULL );
+        p += res_len;
+    }
+    if (pub_len)
+    {
+        idA->publisherId = p;
+        WideCharToMultiByte( CP_ACP, 0, idW->publisherId, -1, p, pub_len, NULL, NULL );
+    }
+    *buf_len = needed;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         PackageNameAndPublisherIdFromFamilyNameA   (kernelbase.@)
+ */
+LONG WINAPI PackageNameAndPublisherIdFromFamilyNameA( const char *family_name, UINT32 *name_len,
+                                                      char *name, UINT32 *pub_len, char *pub_id )
+{
+    WCHAR *pfnW, nameW[PACKAGE_NAME_MAX_LENGTH + 1], pubW[PACKAGE_PUBLISHERID_MAX_LENGTH + 1];
+    UINT32 nW = ARRAY_SIZE(nameW), pW = ARRAY_SIZE(pubW);
+    LONG ret, r1, r2;
+
+    if (!family_name || !name_len || (*name_len && !name) || !pub_len || (*pub_len && !pub_id))
+        return ERROR_INVALID_PARAMETER;
+    if (!(pfnW = appmodel_atow( family_name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = PackageNameAndPublisherIdFromFamilyName( pfnW, &nW, nameW, &pW, pubW );
+    RtlFreeHeap( GetProcessHeap(), 0, pfnW );
+    if (ret != ERROR_SUCCESS) return ret;
+
+    r1 = appmodel_wtoa_buf( nameW, name_len, name );
+    r2 = appmodel_wtoa_buf( pubW, pub_len, pub_id );
+    return r1 ? r1 : r2;
+}
+
+/***********************************************************************
+ *         VerifyPackageFamilyNameA   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageFamilyNameA( const char *family_name )
+{
+    WCHAR *pfnW;
+    LONG ret;
+
+    if (!family_name) return ERROR_INVALID_PARAMETER;
+    if (!(pfnW = appmodel_atow( family_name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = VerifyPackageFamilyName( pfnW );
+    RtlFreeHeap( GetProcessHeap(), 0, pfnW );
+    return ret;
+}
+
+/***********************************************************************
+ *         VerifyPackageFullNameA   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageFullNameA( const char *full_name )
+{
+    WCHAR *fullW;
+    LONG ret;
+
+    if (!full_name) return ERROR_INVALID_PARAMETER;
+    if (!(fullW = appmodel_atow( full_name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = VerifyPackageFullName( fullW );
+    RtlFreeHeap( GetProcessHeap(), 0, fullW );
+    return ret;
+}
+
+/***********************************************************************
+ *         VerifyPackageIdA   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageIdA( const PACKAGE_IDA_LOCAL *id )
+{
+    PACKAGE_ID idW;
+    LONG ret;
+
+    if (!id) return ERROR_INVALID_PARAMETER;
+    ret = package_id_atow( id, &idW );
+    if (!ret) ret = VerifyPackageId( &idW );
+    package_id_freeW( &idW );
+    return ret;
+}
+
+/***********************************************************************
+ *         VerifyPackageName   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageName( const WCHAR *name )
+{
+    size_t len, i;
+
+    if (!name) return ERROR_INVALID_PARAMETER;
+    len = wcslen( name );
+    if (len < PACKAGE_NAME_MIN_LENGTH || len > PACKAGE_NAME_MAX_LENGTH)
+        return ERROR_INVALID_PARAMETER;
+    for (i = 0; i < len; i++)
+    {
+        WCHAR c = name[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'))
+            return ERROR_INVALID_PARAMETER;
+    }
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         VerifyPackageNameA   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageNameA( const char *name )
+{
+    WCHAR *nameW;
+    LONG ret;
+
+    if (!name) return ERROR_INVALID_PARAMETER;
+    if (!(nameW = appmodel_atow( name ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = VerifyPackageName( nameW );
+    RtlFreeHeap( GetProcessHeap(), 0, nameW );
+    return ret;
+}
+
+/***********************************************************************
+ *         VerifyPackagePublisher   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackagePublisher( const WCHAR *publisher, UINT32 *length )
+{
+    size_t len;
+
+    if (!publisher) return ERROR_INVALID_PARAMETER;
+    len = wcslen( publisher );
+    if (len < PACKAGE_PUBLISHER_MIN_LENGTH || len > PACKAGE_PUBLISHER_MAX_LENGTH)
+        return ERROR_INVALID_PARAMETER;
+    if (length) *length = (UINT32)len;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         VerifyPackagePublisherA   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackagePublisherA( const char *publisher, UINT32 *length )
+{
+    WCHAR *pubW;
+    LONG ret;
+
+    if (!publisher) return ERROR_INVALID_PARAMETER;
+    if (!(pubW = appmodel_atow( publisher ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = VerifyPackagePublisher( pubW, length );
+    RtlFreeHeap( GetProcessHeap(), 0, pubW );
+    return ret;
+}
+
+/***********************************************************************
+ *         VerifyPackageRelativeApplicationId   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageRelativeApplicationId( const WCHAR *praid )
+{
+    if (!praid) return ERROR_INVALID_PARAMETER;
+    return is_valid_praid( praid, wcslen( praid )) ? ERROR_SUCCESS : ERROR_INVALID_PARAMETER;
+}
+
+/***********************************************************************
+ *         VerifyPackageRelativeApplicationIdA   (kernelbase.@)
+ */
+LONG WINAPI VerifyPackageRelativeApplicationIdA( const char *praid )
+{
+    WCHAR *praidW;
+    LONG ret;
+
+    if (!praid) return ERROR_INVALID_PARAMETER;
+    if (!(praidW = appmodel_atow( praid ))) return ERROR_NOT_ENOUGH_MEMORY;
+    ret = VerifyPackageRelativeApplicationId( praidW );
+    RtlFreeHeap( GetProcessHeap(), 0, praidW );
+    return ret;
+}
+
+/***********************************************************************
+ *         GetAppModelVersion   (kernelbase.@)
+ */
+LONG WINAPI GetAppModelVersion( UINT32 *version )
+{
+    TRACE( "(%p)\n", version );
+    if (!version) return ERROR_INVALID_PARAMETER;
+    *version = 0x00010000;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         GetCurrentPackageInfo3   (kernelbase.@)
+ */
+LONG WINAPI GetCurrentPackageInfo3( UINT32 flags, UINT32 info_type, UINT32 *buf_len, void *buf, UINT32 *count )
+{
+    TRACE( "(0x%08x, %u, %p, %p, %p)\n", flags, info_type, buf_len, buf, count );
+    return GetCurrentPackageInfo2( flags, PackagePathType_Effective, buf_len, buf, count );
+}
+
+/***********************************************************************
+ *         GetPackageInfo3   (kernelbase.@)
+ */
+LONG WINAPI GetPackageInfo3( PACKAGE_INFO_REFERENCE ref, UINT32 flags, UINT32 info_type,
+                             UINT32 *buf_len, void *buf, UINT32 *count )
+{
+    TRACE( "(%p, 0x%08x, %u, %p, %p, %p)\n", ref, flags, info_type, buf_len, buf, count );
+    return GetPackageInfo2( ref, flags, PackagePathType_Effective, buf_len, buf, count );
+}
+
+/***********************************************************************
+ *         GetPackageFullNameFromToken   (kernelbase.@)
+ */
+LONG WINAPI GetPackageFullNameFromToken( HANDLE token, UINT32 *len, WCHAR *full_name )
+{
+    TRACE( "(%p, %p, %p)\n", token, len, full_name );
+    if (!len || (*len && !full_name)) return ERROR_INVALID_PARAMETER;
+    return GetCurrentPackageFullName( len, full_name );
+}
+
+/***********************************************************************
+ *         GetPackageFamilyNameFromToken   (kernelbase.@)
+ */
+LONG WINAPI GetPackageFamilyNameFromToken( HANDLE token, UINT32 *len, WCHAR *family_name )
+{
+    TRACE( "(%p, %p, %p)\n", token, len, family_name );
+    if (!len || (*len && !family_name)) return ERROR_INVALID_PARAMETER;
+    return GetCurrentPackageFamilyName( len, family_name );
+}
+
+/***********************************************************************
+ *         GetApplicationUserModelIdFromToken   (kernelbase.@)
+ */
+LONG WINAPI GetApplicationUserModelIdFromToken( HANDLE token, UINT32 *len, WCHAR *aumid )
+{
+    TRACE( "(%p, %p, %p)\n", token, len, aumid );
+    if (!len || (*len && !aumid)) return ERROR_INVALID_PARAMETER;
+    return GetCurrentApplicationUserModelId( len, aumid );
+}
+
+/***********************************************************************
+ *         FindPackagesByPackageFamily   (kernelbase.@)
+ */
+LONG WINAPI FindPackagesByPackageFamily( const WCHAR *family_name, UINT32 filters, UINT32 *count,
+                                         WCHAR **full_names, UINT32 *buf_len, WCHAR *buf, UINT32 *props )
+{
+    TRACE( "(%s, 0x%08x, %p, %p, %p, %p, %p)\n",
+           debugstr_w(family_name), filters, count, full_names, buf_len, buf, props );
+    if (!family_name || !count || !buf_len) return ERROR_INVALID_PARAMETER;
+    *count = 0;
+    *buf_len = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         GetPackageApplicationIds   (kernelbase.@)
+ */
+LONG WINAPI GetPackageApplicationIds( PACKAGE_INFO_REFERENCE ref, UINT32 *buf_len, BYTE *buf, UINT32 *count )
+{
+    TRACE( "(%p, %p, %p, %p)\n", ref, buf_len, buf, count );
+    if (!ref || !buf_len) return ERROR_INVALID_PARAMETER;
+    *buf_len = 0;
+    if (count) *count = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         GetStagedPackagePathByFullName   (kernelbase.@)
+ */
+LONG WINAPI GetStagedPackagePathByFullName( const WCHAR *full_name, UINT32 *path_len, WCHAR *path )
+{
+    return GetPackagePathByFullName( full_name, path_len, path );
+}
+
+/***********************************************************************
+ *         GetStagedPackagePathByFullName2   (kernelbase.@)
+ */
+LONG WINAPI GetStagedPackagePathByFullName2( const WCHAR *full_name, PackagePathType path_type,
+                                             UINT32 *path_len, WCHAR *path )
+{
+    return GetPackagePathByFullName2( full_name, path_type, path_len, path );
+}
+
+/***********************************************************************
+ *         GetStagedPackageOrigin   (kernelbase.@)
+ */
+LONG WINAPI GetStagedPackageOrigin( const WCHAR *full_name, DWORD *origin )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), origin );
+    if (!full_name || !origin) return ERROR_INVALID_PARAMETER;
+    *origin = 0; /* PackageOrigin_Unknown */
+    return ERROR_NOT_FOUND;
+}
+
+/***********************************************************************
+ *         GetStagedPackageOrigin2   (kernelbase.@)
+ */
+LONG WINAPI GetStagedPackageOrigin2( const WCHAR *full_name, DWORD *origin )
+{
+    return GetStagedPackageOrigin( full_name, origin );
+}
+
+/***********************************************************************
+ *         GetPackageStatus   (kernelbase.@)
+ */
+LONG WINAPI GetPackageStatus( const WCHAR *full_name, UINT32 *status )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), status );
+    if (!full_name || !status) return ERROR_INVALID_PARAMETER;
+    *status = 0;
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         GetPackageStatusForUser   (kernelbase.@)
+ */
+LONG WINAPI GetPackageStatusForUser( PSID user_sid, const WCHAR *full_name, UINT32 *status )
+{
+    TRACE( "(%p, %s, %p)\n", user_sid, debugstr_w(full_name), status );
+    return GetPackageStatus( full_name, status );
+}
+
+/***********************************************************************
+ *         OpenPackageInfoByFullNameForUser   (kernelbase.@)
+ */
+LONG WINAPI OpenPackageInfoByFullNameForUser( PSID user_sid, const WCHAR *full_name,
+                                              UINT32 reserved, PACKAGE_INFO_REFERENCE *ref )
+{
+    return OpenPackageInfoByFullName( full_name, reserved, ref );
+}
+
+/***********************************************************************
+ *         OpenPackageInfoByFullNameForMachine   (kernelbase.@)
+ */
+LONG WINAPI OpenPackageInfoByFullNameForMachine( const WCHAR *full_name, UINT32 reserved,
+                                                 PACKAGE_INFO_REFERENCE *ref )
+{
+    return OpenPackageInfoByFullName( full_name, reserved, ref );
+}
+
+/***********************************************************************
+ *         GetPackageOSMaxVersionTested   (kernelbase.@)
+ */
+LONG WINAPI GetPackageOSMaxVersionTested( PACKAGE_INFO_REFERENCE ref, UINT64 *version )
+{
+    TRACE( "(%p, %p)\n", ref, version );
+    if (!ref || !version) return ERROR_INVALID_PARAMETER;
+    *version = ((UINT64)10 << 48) | ((UINT64)0 << 32) | ((UINT64)26100 << 16);
+    return ERROR_SUCCESS;
+}
+
+/***********************************************************************
+ *         AppXGetOSMaxVersionTested   (kernelbase.@)
+ */
+HRESULT WINAPI AppXGetOSMaxVersionTested( const WCHAR *full_name, UINT64 *version )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), version );
+    if (!version) return E_INVALIDARG;
+    *version = ((UINT64)10 << 48) | ((UINT64)0 << 32) | ((UINT64)26100 << 16);
+    return S_OK;
+}
+
+/***********************************************************************
+ *         AppXGetOSMinVersion   (kernelbase.@)
+ */
+HRESULT WINAPI AppXGetOSMinVersion( const WCHAR *full_name, UINT64 *version )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), version );
+    if (!version) return E_INVALIDARG;
+    *version = ((UINT64)10 << 48);
+    return S_OK;
+}
+
+/***********************************************************************
+ *         AppXFreeMemory   (kernelbase.@)
+ */
+void WINAPI AppXFreeMemory( void *ptr )
+{
+    if (ptr) RtlFreeHeap( GetProcessHeap(), 0, ptr );
+}
+
+/***********************************************************************
+ *         AppXCheckPplSupport   (kernelbase.@)
+ */
+HRESULT WINAPI AppXCheckPplSupport( const WCHAR *full_name, BOOL *supported )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), supported );
+    if (!supported) return E_INVALIDARG;
+    *supported = FALSE;
+    return S_OK;
+}
+
+/***********************************************************************
+ *         CheckIsMSIXPackage   (kernelbase.@)
+ */
+HRESULT WINAPI CheckIsMSIXPackage( const WCHAR *full_name, BOOL *is_msix )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(full_name), is_msix );
+    if (!full_name || !is_msix) return E_INVALIDARG;
+    *is_msix = FALSE;
+    return S_OK;
+}
+
+static volatile LONG pkg_graph_rev_id = 1;
+
+/***********************************************************************
+ *         GetPackageGraphRevisionId   (kernelbase.@)
+ */
+UINT32 WINAPI GetPackageGraphRevisionId( void )
+{
+    return (UINT32)pkg_graph_rev_id;
+}
+
+/***********************************************************************
+ *         TryCreatePackageDependency   (kernelbase.@)
+ */
+HRESULT WINAPI TryCreatePackageDependency( PSID user, const WCHAR *pkg_family, PACKAGE_VERSION min_ver,
+                                           DWORD arch, DWORD lifetime, const WCHAR *artifact,
+                                           DWORD options, WCHAR **dep_id )
+{
+    TRACE( "(%p, %s, %I64u, %lu, %lu, %s, 0x%08lx, %p)\n",
+           user, debugstr_w(pkg_family), min_ver.Version, arch, lifetime, debugstr_w(artifact), options, dep_id );
+    if (!pkg_family || !dep_id) return E_INVALIDARG;
+    *dep_id = NULL;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+/***********************************************************************
+ *         TryCreatePackageDependency2   (kernelbase.@)
+ */
+HRESULT WINAPI TryCreatePackageDependency2( PSID user, const WCHAR *pkg_family, PACKAGE_VERSION min_ver,
+                                            DWORD arch, DWORD lifetime, const WCHAR *artifact,
+                                            DWORD options, const WCHAR *extra, WCHAR **dep_id )
+{
+    return TryCreatePackageDependency( user, pkg_family, min_ver, arch, lifetime, artifact, options, dep_id );
+}
+
+/***********************************************************************
+ *         DeletePackageDependency   (kernelbase.@)
+ */
+HRESULT WINAPI DeletePackageDependency( const WCHAR *dep_id )
+{
+    TRACE( "(%s)\n", debugstr_w(dep_id) );
+    if (!dep_id) return E_INVALIDARG;
+    return S_OK;
+}
+
+/***********************************************************************
+ *         AddPackageDependency   (kernelbase.@)
+ */
+HRESULT WINAPI AddPackageDependency( const WCHAR *dep_id, INT32 rank, DWORD options,
+                                     HANDLE *ctx, WCHAR **pkg_full_name )
+{
+    TRACE( "(%s, %d, 0x%08lx, %p, %p)\n", debugstr_w(dep_id), rank, options, ctx, pkg_full_name );
+    if (!dep_id || !ctx) return E_INVALIDARG;
+    *ctx = NULL;
+    if (pkg_full_name) *pkg_full_name = NULL;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+/***********************************************************************
+ *         AddPackageDependency2   (kernelbase.@)
+ */
+HRESULT WINAPI AddPackageDependency2( const WCHAR *dep_id, INT32 rank, DWORD options,
+                                      HANDLE *ctx, WCHAR **pkg_full_name )
+{
+    return AddPackageDependency( dep_id, rank, options, ctx, pkg_full_name );
+}
+
+/***********************************************************************
+ *         RemovePackageDependency   (kernelbase.@)
+ */
+HRESULT WINAPI RemovePackageDependency( HANDLE ctx )
+{
+    TRACE( "(%p)\n", ctx );
+    if (!ctx) return E_INVALIDARG;
+    InterlockedIncrement( &pkg_graph_rev_id );
+    return S_OK;
+}
+
+/***********************************************************************
+ *         GetResolvedPackageFullNameForPackageDependency   (kernelbase.@)
+ */
+HRESULT WINAPI GetResolvedPackageFullNameForPackageDependency( const WCHAR *dep_id, WCHAR **full_name )
+{
+    TRACE( "(%s, %p)\n", debugstr_w(dep_id), full_name );
+    if (!dep_id || !full_name) return E_INVALIDARG;
+    *full_name = NULL;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+/***********************************************************************
+ *         GetResolvedPackageFullNameForPackageDependency2   (kernelbase.@)
+ */
+HRESULT WINAPI GetResolvedPackageFullNameForPackageDependency2( const WCHAR *dep_id, WCHAR **full_name )
+{
+    return GetResolvedPackageFullNameForPackageDependency( dep_id, full_name );
+}
+
+/***********************************************************************
+ *         GetIdForPackageDependencyContext   (kernelbase.@)
+ */
+HRESULT WINAPI GetIdForPackageDependencyContext( HANDLE ctx, WCHAR **dep_id )
+{
+    TRACE( "(%p, %p)\n", ctx, dep_id );
+    if (!ctx || !dep_id) return E_INVALIDARG;
+    *dep_id = NULL;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+/***********************************************************************
+ *         OpenState   (kernelbase.@)
+ */
+HANDLE WINAPI OpenState( void )
+{
+    TRACE( "()\n" );
+    SetLastError( APPMODEL_ERROR_NO_PACKAGE );
+    return NULL;
+}
+
+/***********************************************************************
+ *         OpenStateExplicit   (kernelbase.@)
+ */
+HANDLE WINAPI OpenStateExplicit( HANDLE token, const WCHAR *full_name )
+{
+    TRACE( "(%p, %s)\n", token, debugstr_w(full_name) );
+    SetLastError( ERROR_NOT_FOUND );
+    return NULL;
+}
+
+/***********************************************************************
+ *         CloseState   (kernelbase.@)
+ */
+BOOL WINAPI CloseState( HANDLE state )
+{
+    TRACE( "(%p)\n", state );
+    if (!state)
+    {
+        SetLastError( ERROR_INVALID_HANDLE );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *         GetStateFolder   (kernelbase.@)
+ */
+BOOL WINAPI GetStateFolder( HANDLE state, DWORD folder_type, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %lu, %p, %p)\n", state, folder_type, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/***********************************************************************
+ *         GetSystemAppDataFolder   (kernelbase.@)
+ */
+BOOL WINAPI GetSystemAppDataFolder( HANDLE state, WCHAR *path, UINT32 *len )
+{
+    TRACE( "(%p, %p, %p)\n", state, path, len );
+    SetLastError( ERROR_INVALID_HANDLE );
+    return FALSE;
+}
+
+/***********************************************************************
+ *         GetSystemAppDataKey   (kernelbase.@)
+ */
+LONG WINAPI GetSystemAppDataKey( HANDLE state, HKEY *key, void *reserved1, void *reserved2 )
+{
+    TRACE( "(%p, %p, %p, %p)\n", state, key, reserved1, reserved2 );
+    if (key) *key = NULL;
+    return ERROR_INVALID_HANDLE;
+}

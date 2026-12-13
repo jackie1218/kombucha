@@ -51,11 +51,11 @@
 @ stdcall AppPolicyGetShowDeveloperDiagnostic(ptr ptr)
 @ stdcall AppPolicyGetThreadInitializationType(ptr ptr)
 @ stdcall AppPolicyGetWindowingModel(ptr ptr)
-# @ stub AppXFreeMemory
+@ stdcall AppXFreeMemory(ptr)
 # @ stub AppXGetApplicationData
 # @ stub AppXGetDevelopmentMode
-# @ stub AppXGetOSMaxVersionTested
-# @ stub AppXGetOSMinVersion
+@ stdcall AppXGetOSMaxVersionTested(wstr ptr)
+@ stdcall AppXGetOSMinVersion(wstr ptr)
 # @ stub AppXGetPackageCapabilities
 # @ stub AppXGetPackageSid
 # @ stub AppXLookupDisplayName
@@ -142,7 +142,7 @@
 @ stdcall ClosePackageInfo(ptr)
 @ stdcall ClosePrivateNamespace(long long)
 @ stdcall ClosePseudoConsole(ptr)
-# @ stub CloseState
+@ stdcall CloseState(long)
 # @ stub CloseStateAtom
 # @ stub CloseStateChangeNotification
 # @ stub CloseStateContainer
@@ -387,7 +387,7 @@
 @ stdcall FindNextFileW(long ptr)
 @ stdcall FindNextStreamW(long ptr)
 @ stdcall FindNextVolumeW(long ptr long)
-# @ stub FindPackagesByPackageFamily
+@ stdcall FindPackagesByPackageFamily(wstr long ptr ptr ptr ptr ptr)
 @ stdcall FindResourceExW(long wstr wstr long)
 @ stdcall FindResourceW(long wstr wstr)
 @ stdcall FindStringOrdinal(long wstr long wstr long long)
@@ -429,11 +429,11 @@
 @ stdcall GetAppContainerAce(ptr long ptr ptr)
 @ stdcall GetAppContainerNamedObjectPath(long ptr long ptr ptr)
 # @ stub GetAppDataFolder
-# @ stub GetAppModelVersion
+@ stdcall GetAppModelVersion(ptr)
 @ stdcall GetApplicationRecoveryCallback(long ptr ptr ptr ptr)
 @ stdcall GetApplicationRestartSettings(long ptr ptr ptr)
 @ stdcall GetApplicationUserModelId(ptr ptr ptr)
-# @ stub GetApplicationUserModelIdFromToken
+@ stdcall GetApplicationUserModelIdFromToken(long ptr ptr)
 # @ stub GetAppliedGPOListInternalA
 # @ stub GetAppliedGPOListInternalW
 @ stdcall GetCPFileNameFromRegistry(long ptr long)
@@ -635,20 +635,20 @@
 @ stdcall GetOverlappedResult(long ptr ptr long)
 @ stdcall GetOverlappedResultEx(long ptr ptr long long)
 # @ stub GetPackageApplicationContext
-# @ stub GetPackageApplicationIds
+@ stdcall GetPackageApplicationIds(ptr ptr ptr ptr)
 # @ stub GetPackageApplicationProperty
 # @ stub GetPackageApplicationPropertyString
 # @ stub GetPackageApplicationResourcesContext
 # @ stub GetPackageContext
 @ stdcall GetPackageFamilyName(ptr ptr ptr)
-# @ stub GetPackageFamilyNameFromToken
+@ stdcall GetPackageFamilyNameFromToken(long ptr ptr)
 @ stdcall GetPackageFullName(ptr ptr ptr)
-# @ stub GetPackageFullNameFromToken
+@ stdcall GetPackageFullNameFromToken(long ptr ptr)
 @ stdcall GetPackageId(ptr ptr ptr)
 @ stdcall GetPackageInfo(ptr long ptr ptr ptr)
 @ stdcall GetPackageInfo2(ptr long long ptr ptr ptr)
 # @ stub GetPackageInstallTime
-# @ stub GetPackageOSMaxVersionTested
+@ stdcall GetPackageOSMaxVersionTested(ptr ptr)
 @ stdcall GetPackagePath(ptr long ptr ptr)
 @ stdcall GetPackagePathByFullName(wstr ptr ptr)
 @ stdcall GetPackagePathByFullName2(wstr long ptr ptr)
@@ -659,8 +659,8 @@
 # @ stub GetPackageResourcesProperty
 # @ stub GetPackageSecurityContext
 # @ stub GetPackageSecurityProperty
-# @ stub GetPackageStatus
-# @ stub GetPackageStatusForUser
+@ stdcall GetPackageStatus(wstr ptr)
+@ stdcall GetPackageStatusForUser(ptr wstr ptr)
 # @ stub GetPackageTargetPlatformProperty
 # @ stub GetPackageVolumeSisPath
 @ stdcall GetPackagesByPackageFamily(wstr ptr ptr ptr ptr)
@@ -713,11 +713,11 @@
 @ stdcall GetSidLengthRequired(long)
 @ stdcall GetSidSubAuthority(ptr long)
 @ stdcall GetSidSubAuthorityCount(ptr)
-# @ stub GetStagedPackageOrigin
-# @ stub GetStagedPackagePathByFullName
+@ stdcall GetStagedPackageOrigin(wstr ptr)
+@ stdcall GetStagedPackagePathByFullName(wstr ptr ptr)
 @ stdcall GetStartupInfoW(ptr)
 # @ stub GetStateContainerDepth
-# @ stub GetStateFolder
+@ stdcall GetStateFolder(long long ptr ptr)
 # @ stub GetStateRootFolder
 # @ stub GetStateRootFolderBase
 # @ stub GetStateSettingsFolder
@@ -728,8 +728,8 @@
 @ stdcall GetStringTypeA(long long str long ptr)
 @ stdcall GetStringTypeExW(long long wstr long ptr)
 @ stdcall GetStringTypeW(long wstr long ptr)
-# @ stub GetSystemAppDataFolder
-# @ stub GetSystemAppDataKey
+@ stdcall GetSystemAppDataFolder(long ptr ptr)
+@ stdcall GetSystemAppDataKey(long ptr ptr ptr)
 @ stdcall GetSystemCpuSetInformation(ptr long ptr ptr long)
 @ stdcall GetSystemDefaultLCID()
 @ stdcall GetSystemDefaultLangID()
@@ -1046,15 +1046,15 @@
 # @ stub OpenGlobalizationUserSettingsKey
 @ stdcall OpenMutexW(long long wstr)
 @ stdcall OpenPackageInfoByFullName(wstr long ptr)
-# @ stub OpenPackageInfoByFullNameForUser
+@ stdcall OpenPackageInfoByFullNameForUser(ptr wstr long ptr)
 @ stdcall OpenPrivateNamespaceW(ptr wstr)
 @ stdcall OpenProcess(long long long)
 @ stdcall OpenProcessToken(long long ptr)
 @ stdcall OpenRegKey(ptr long wstr long long)
 @ stdcall OpenSemaphoreW(long long wstr)
-# @ stub OpenState
+@ stdcall OpenState()
 # @ stub OpenStateAtom
-# @ stub OpenStateExplicit
+@ stdcall OpenStateExplicit(long wstr)
 # @ stub OpenStateExplicitForUserSid
 # @ stub OpenStateExplicitForUserSidString
 @ stdcall OpenThread(long long long)
@@ -1569,7 +1569,7 @@
 @ stdcall SetThreadpoolTimer(ptr ptr long long) ntdll.TpSetTimer
 @ stdcall SetThreadpoolTimerEx(ptr ptr long long) ntdll.TpSetTimerEx
 @ stdcall SetThreadpoolWait(ptr long ptr) ntdll.TpSetWait
-# @ stub SetThreadpoolWaitEx
+@ stdcall SetThreadpoolWaitEx(ptr long ptr ptr)
 @ stdcall SetTimeZoneInformation(ptr)
 @ stdcall SetTokenInformation(long long ptr long)
 @ stdcall SetUnhandledExceptionFilter(ptr)
@@ -1738,7 +1738,7 @@
 @ stdcall VerifyPackageFamilyName(wstr)
 @ stdcall VerifyPackageFullName(wstr)
 @ stdcall VerifyPackageId(ptr)
-# @ stub VerifyPackageRelativeApplicationId
+@ stdcall VerifyPackageRelativeApplicationId(wstr)
 @ stdcall VerifyScripts(long wstr long wstr long)
 @ stdcall VirtualAlloc2(long ptr long long long ptr long)
 @ stdcall VirtualAlloc2FromApp(long ptr long long long ptr long)
@@ -1942,3 +1942,36 @@
 @ stdcall WerUnregisterAdditionalProcess(long)
 @ stdcall WerUnregisterAppLocalDump()
 @ stdcall WerUnregisterExcludedMemoryBlock(ptr)
+@ stdcall AddPackageDependency(wstr long long ptr ptr)
+@ stdcall AddPackageDependency2(wstr long long ptr ptr)
+@ stdcall AppXCheckPplSupport(wstr ptr)
+@ stdcall CheckIsMSIXPackage(wstr ptr)
+@ stdcall DeletePackageDependency(wstr)
+@ stdcall FormatApplicationUserModelIdA(str str ptr ptr)
+@ stdcall GetCurrentPackageInfo3(long long ptr ptr ptr)
+@ stdcall GetIdForPackageDependencyContext(ptr ptr)
+@ stdcall GetPackageGraphRevisionId()
+@ stdcall GetPackageInfo3(ptr long long ptr ptr ptr)
+@ stdcall GetResolvedPackageFullNameForPackageDependency(wstr ptr)
+@ stdcall GetResolvedPackageFullNameForPackageDependency2(wstr ptr)
+@ stdcall GetStagedPackageOrigin2(wstr ptr)
+@ stdcall GetStagedPackagePathByFullName2(wstr long ptr ptr)
+@ stdcall OpenPackageInfoByFullNameForMachine(wstr long ptr)
+@ stdcall PackageFamilyNameFromFullNameA(str ptr ptr)
+@ stdcall PackageFamilyNameFromIdA(ptr ptr ptr)
+@ stdcall PackageFullNameFromIdA(ptr ptr ptr)
+@ stdcall PackageIdFromFullNameA(str long ptr ptr)
+@ stdcall PackageNameAndPublisherIdFromFamilyNameA(str ptr ptr ptr ptr)
+@ stdcall ParseApplicationUserModelIdA(str ptr ptr ptr ptr)
+@ stdcall RemovePackageDependency(ptr)
+@ stdcall TryCreatePackageDependency(ptr wstr int64 long long wstr long ptr)
+@ stdcall TryCreatePackageDependency2(ptr wstr int64 long long wstr long wstr ptr)
+@ stdcall VerifyApplicationUserModelIdA(str)
+@ stdcall VerifyPackageFamilyNameA(str)
+@ stdcall VerifyPackageFullNameA(str)
+@ stdcall VerifyPackageIdA(ptr)
+@ stdcall VerifyPackageName(wstr)
+@ stdcall VerifyPackageNameA(str)
+@ stdcall VerifyPackagePublisher(wstr ptr)
+@ stdcall VerifyPackagePublisherA(str ptr)
+@ stdcall VerifyPackageRelativeApplicationIdA(str)
