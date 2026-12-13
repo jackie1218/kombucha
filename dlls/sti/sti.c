@@ -28,6 +28,7 @@
 #include "objbase.h"
 #include "sti.h"
 
+#include "wine/asm.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(sti);
@@ -345,4 +346,186 @@ HRESULT WINAPI StiCreateInstanceW(HINSTANCE hinst, DWORD dwVer, PSTIW *ppSti, LP
         hr = E_OUTOFMEMORY;
 
     return hr;
+}
+
+/******************************************************************************
+ *           MigrateRegisteredSTIAppsForWIAEvents   (STI.@)
+ */
+void WINAPI MigrateRegisteredSTIAppsForWIAEvents(HWND hwnd, HINSTANCE hinst,
+        LPCWSTR cmdline, int cmdshow)
+{
+    FIXME("(%p, %p, %s, %d): stub\n", hwnd, hinst, debugstr_w(cmdline), cmdshow);
+}
+
+#ifdef _WIN64
+#define STI_SELECT_DEVICE_DIALOG2_SIZE 0x30
+#else
+#define STI_SELECT_DEVICE_DIALOG2_SIZE 0x1c
+#endif
+
+/******************************************************************************
+ *           SelectDeviceDialog2   (STI.@)
+ */
+HRESULT WINAPI SelectDeviceDialog2(void *params)
+{
+    FIXME("(%p): stub\n", params);
+    if (!params)
+        return E_POINTER;
+    if (*(const DWORD *)params != STI_SELECT_DEVICE_DIALOG2_SIZE)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+typedef struct _STI_BUFFER
+{
+    void *ptr;
+    UINT size;
+} STI_BUFFER;
+
+typedef struct _STI_BUFFER_CHAIN
+{
+    LIST_ENTRY head;
+} STI_BUFFER_CHAIN;
+
+typedef struct _STI_BUFFER_CHAIN_ITEM
+{
+    STI_BUFFER base;
+    LIST_ENTRY list;
+    DWORD used;
+} STI_BUFFER_CHAIN_ITEM;
+
+static BOOL buffer_alloc(STI_BUFFER *this, UINT size)
+{
+    this->ptr = LocalAlloc(LPTR, size);
+    if (!this->ptr)
+    {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return FALSE;
+    }
+    this->size = size;
+    return TRUE;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_ctor, 8)
+STI_BUFFER * __thiscall BUFFER_ctor(STI_BUFFER *this, UINT size)
+{
+    TRACE("(%p, %u)\n", this, size);
+    this->ptr = NULL;
+    this->size = 0;
+    if (size)
+        buffer_alloc(this, size);
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_default_ctor, 4)
+void __thiscall BUFFER_default_ctor(STI_BUFFER *this)
+{
+    TRACE("(%p)\n", this);
+    this->ptr = NULL;
+    this->size = 0;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_dtor, 4)
+void __thiscall BUFFER_dtor(STI_BUFFER *this)
+{
+    TRACE("(%p)\n", this);
+    if (this->ptr)
+        LocalFree(this->ptr);
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_QueryPtr, 4)
+void * __thiscall BUFFER_QueryPtr(const STI_BUFFER *this)
+{
+    TRACE("(%p)\n", this);
+    return this->ptr;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_QuerySize, 4)
+UINT __thiscall BUFFER_QuerySize(const STI_BUFFER *this)
+{
+    TRACE("(%p)\n", this);
+    return this->size;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_ctor, 4)
+STI_BUFFER_CHAIN * __thiscall BUFFER_CHAIN_ctor(STI_BUFFER_CHAIN *this)
+{
+    TRACE("(%p)\n", this);
+    this->head.Flink = &this->head;
+    this->head.Blink = &this->head;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_dtor, 4)
+DWORD __thiscall BUFFER_CHAIN_dtor(STI_BUFFER_CHAIN *this)
+{
+    DWORD total = 0;
+    LIST_ENTRY *entry;
+
+    TRACE("(%p)\n", this);
+
+    while (this->head.Flink && this->head.Flink != &this->head)
+    {
+        STI_BUFFER_CHAIN_ITEM *item;
+        entry = this->head.Flink;
+        item = CONTAINING_RECORD(entry, STI_BUFFER_CHAIN_ITEM, list);
+        if (entry->Blink) entry->Blink->Flink = entry->Flink;
+        if (entry->Flink) entry->Flink->Blink = entry->Blink;
+        entry->Flink = NULL;
+        entry->Blink = NULL;
+        total += item->base.size;
+        if (item->base.ptr)
+        {
+            LocalFree(item->base.ptr);
+            item->base.ptr = NULL;
+            item->base.size = 0;
+        }
+    }
+    return total;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_ITEM_ctor, 8)
+STI_BUFFER_CHAIN_ITEM * __thiscall BUFFER_CHAIN_ITEM_ctor(STI_BUFFER_CHAIN_ITEM *this, UINT size)
+{
+    TRACE("(%p, %u)\n", this, size);
+    BUFFER_ctor(&this->base, size);
+    this->list.Flink = NULL;
+    this->used = 0;
+    return this;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_ITEM_default_ctor, 4)
+void __thiscall BUFFER_CHAIN_ITEM_default_ctor(STI_BUFFER_CHAIN_ITEM *this)
+{
+    TRACE("(%p)\n", this);
+    this->base.ptr = NULL;
+    this->base.size = 0;
+    this->list.Flink = NULL;
+    this->used = 0;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_ITEM_dtor, 4)
+void __thiscall BUFFER_CHAIN_ITEM_dtor(STI_BUFFER_CHAIN_ITEM *this)
+{
+    TRACE("(%p)\n", this);
+    if (this->list.Flink)
+    {
+        if (this->list.Blink) this->list.Blink->Flink = this->list.Flink;
+        this->list.Flink->Blink = this->list.Blink;
+    }
+    BUFFER_dtor(&this->base);
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_ITEM_QueryUsed, 4)
+DWORD __thiscall BUFFER_CHAIN_ITEM_QueryUsed(const STI_BUFFER_CHAIN_ITEM *this)
+{
+    TRACE("(%p)\n", this);
+    return this->used;
+}
+
+DEFINE_THISCALL_WRAPPER(BUFFER_CHAIN_ITEM_SetUsed, 8)
+void __thiscall BUFFER_CHAIN_ITEM_SetUsed(STI_BUFFER_CHAIN_ITEM *this, DWORD used)
+{
+    TRACE("(%p, %lu)\n", this, used);
+    this->used = used;
 }

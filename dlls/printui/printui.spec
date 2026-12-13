@@ -1,23 +1,32 @@
-@ stub ConnectToPrinterDlg
+@ stdcall ConnectToPrinterDlg(ptr long)
 @ stub ConnectToPrinterPropertyPage
-@ stub ConstructPrinterFriendlyName
+@ stdcall ConstructPrinterFriendlyName(wstr ptr ptr long)
 @ stdcall -private DllCanUnloadNow()
-@ stub DllGetClassObject
-@ stub DocumentPropertiesWrap
-@ stub PnPInterface
-@ stub PrintNotifyTray_Exit
-@ stub PrintNotifyTray_Init
+@ stdcall -private DllGetClassObject(ptr ptr ptr)
+@ stdcall -private DllMain(ptr long ptr)
+@ stdcall -private DllRegisterServer()
+@ stdcall -private DllUnregisterServer()
+@ stdcall DocumentPropertiesWrap(ptr ptr wstr ptr ptr long long)
+@ stdcall LaunchPlatformHelp(ptr wstr)
+@ stdcall PnPInterface(long ptr)
+@ stdcall PrintNotifyTray_Exit()
+@ stdcall PrintNotifyTray_Init()
+@ stdcall PrintUIDownloadAndInstallLegacyDriver(ptr wstr wstr)
+@ stdcall PrintUIEntryDPIAwareW(ptr ptr wstr long)
 @ stdcall PrintUIEntryW(ptr ptr wstr long)
-@ stub PrinterPropPageProvider
-@ stub RegisterPrintNotify
-@ stub ShowErrorMessageHR
-@ stub ShowErrorMessageSC
-@ stub UnregisterPrintNotify
-@ stub bFolderEnumPrinters
-@ stub bFolderGetPrinter
-@ stub bFolderRefresh
-@ stub bPrinterSetup
-@ stub vDocumentDefaults
-@ stub vPrinterPropPages
-@ stub vQueueCreate
-@ stub vServerPropPages
+@ stdcall PrinterPropPageProvider(ptr ptr long)
+@ stdcall RegisterPrintNotify(ptr ptr ptr ptr)
+@ stdcall ReleaseArgv(long ptr)
+@ stdcall ShowErrorMessageHR(ptr ptr wstr wstr long long ptr)
+@ stdcall ShowErrorMessageSC(ptr ptr wstr wstr long long ptr)
+@ stdcall ShowHelpLinkDialog(ptr ptr wstr wstr wstr wstr wstr wstr long long ptr)
+@ stdcall StringToArgv(wstr ptr ptr long)
+@ stdcall UnregisterPrintNotify(ptr ptr ptr)
+@ stdcall bFolderEnumPrinters(ptr long ptr long ptr)
+@ stdcall bFolderGetPrinter(ptr wstr long ptr long)
+@ stdcall bFolderRefresh(ptr ptr)
+@ stdcall bPrinterSetup(ptr long long ptr ptr wstr)
+@ stdcall vDocumentDefaults(ptr wstr long long)
+@ stdcall vPrinterPropPages(ptr wstr long long)
+@ stdcall vQueueCreate(ptr wstr long long)
+@ stdcall vServerPropPages(ptr wstr long long)
