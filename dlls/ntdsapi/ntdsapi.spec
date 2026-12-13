@@ -1,96 +1,131 @@
-@ stub DsAddSidHistoryA
-@ stub DsAddSidHistoryW
+@ stdcall DsAddCloneDCW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsAddSidHistoryA(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsAddSidHistoryW(ptr ptr ptr ptr ptr ptr ptr ptr)
 @ stdcall DsBindA(str str ptr)
+@ stdcall DsBindByInstanceA(str str ptr str ptr str long ptr)
+@ stdcall DsBindByInstanceW(wstr wstr ptr wstr ptr wstr long ptr)
+@ stdcall DsBindToISTGA(str ptr)
+@ stdcall DsBindToISTGW(wstr ptr)
 @ stdcall DsBindW(wstr wstr ptr)
-@ stub DsBindWithCredA
-@ stub DsBindWithCredW
-@ stub DsBindWithSpnA
-@ stub DsBindWithSpnW
-@ stub DsClientMakeSpnForTargetServerA
+@ stdcall DsBindWithCredA(str str ptr ptr)
+@ stdcall DsBindWithCredW(wstr wstr ptr ptr)
+@ stdcall DsBindWithSpnA(str str ptr str ptr)
+@ stdcall DsBindWithSpnExA(str str ptr str long ptr)
+@ stdcall DsBindWithSpnExW(wstr wstr ptr wstr long ptr)
+@ stdcall DsBindWithSpnExWWorker(wstr wstr ptr wstr long ptr)
+@ stdcall DsBindWithSpnW(wstr wstr ptr wstr ptr)
+@ stdcall DsBindingSetTimeout(ptr long)
+@ stdcall DsClientMakeSpnForTargetServerA(str str ptr ptr)
 @ stdcall DsClientMakeSpnForTargetServerW(wstr wstr ptr ptr)
 @ stdcall DsCrackNamesA(ptr long long long long ptr ptr)
 @ stdcall DsCrackNamesW(ptr long long long long ptr ptr)
-@ stub DsCrackSpn2A
-@ stub DsCrackSpn2W
-@ stub DsCrackSpn3W
-@ stub DsCrackSpnA
-@ stub DsCrackSpnW
-@ stub DsCrackUnquotedMangledRdnA
-@ stub DsCrackUnquotedMangledRdnW
-@ stub DsFreeDomainControllerInfoA
-@ stub DsFreeDomainControllerInfoW
-@ stub DsFreeNameResultA
-@ stub DsFreeNameResultW
-@ stub DsFreePasswordCredentials
-@ stub DsFreeSchemaGuidMapA
-@ stub DsFreeSchemaGuidMapW
-@ stub DsFreeSpnArrayA
-@ stub DsFreeSpnArrayW
-@ stub DsGetDomainControllerInfoA
-@ stub DsGetDomainControllerInfoW
-@ stub DsGetRdnW
+@ stdcall DsCrackNamesWWorker(ptr long long long long ptr ptr)
+@ stdcall DsCrackSpn2A(str long ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsCrackSpn2W(wstr long ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsCrackSpn3W(wstr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsCrackSpn4W(wstr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsCrackSpnA(str ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsCrackSpnW(wstr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsCrackUnquotedMangledRdnA(str long ptr ptr)
+@ stdcall DsCrackUnquotedMangledRdnW(wstr long ptr ptr)
+@ stdcall DsFinishDemotionW(ptr ptr ptr ptr ptr)
+@ stdcall DsFreeCloneDcResult(ptr)
+@ stdcall DsFreeDomainControllerInfoA(long long ptr)
+@ stdcall DsFreeDomainControllerInfoW(long long ptr)
+@ stdcall DsFreeDomainControllerInfoWWorker(long long ptr)
+@ stdcall DsFreeNameResultA(ptr)
+@ stdcall DsFreeNameResultW(ptr)
+@ stdcall DsFreeNameResultWWorker(ptr)
+@ stdcall DsFreeNgcKey(ptr)
+@ stdcall DsFreeNgcKeyWorker(ptr)
+@ stdcall DsFreePasswordCredentials(ptr)
+@ stdcall DsFreePasswordCredentialsWorker(ptr)
+@ stdcall DsFreeSchemaGuidMapA(ptr)
+@ stdcall DsFreeSchemaGuidMapW(ptr)
+@ stdcall DsFreeSpnArrayA(long ptr)
+@ stdcall DsFreeSpnArrayW(long ptr)
+@ stdcall DsGetBindAddrW(ptr)
+@ stdcall DsGetBindAnnotW(ptr)
+@ stdcall DsGetBindInstGuid(ptr)
+@ stdcall DsGetDomainControllerInfoA(ptr str long ptr ptr)
+@ stdcall DsGetDomainControllerInfoW(ptr wstr long ptr ptr)
+@ stdcall DsGetDomainControllerInfoWWorker(ptr wstr long ptr ptr)
+@ stdcall DsGetRdnW(ptr ptr ptr ptr ptr ptr)
 @ stdcall DsGetSpnA(long str str long long ptr ptr ptr ptr)
-@ stub DsGetSpnW
-@ stub DsInheritSecurityIdentityA
-@ stub DsInheritSecurityIdentityW
-@ stub DsIsMangledDnA
-@ stub DsIsMangledDnW
-@ stub DsIsMangledRdnValueA
-@ stub DsIsMangledRdnValueW
-@ stub DsListDomainsInSiteA
-@ stub DsListDomainsInSiteW
-@ stub DsListInfoForServerA
-@ stub DsListInfoForServerW
-@ stub DsListRolesA
-@ stub DsListRolesW
-@ stub DsListServersForDomainInSiteA
-@ stub DsListServersForDomainInSiteW
-@ stub DsListServersInSiteA
-@ stub DsListServersInSiteW
-@ stub DsListSitesA
-@ stub DsListSitesW
-@ stub DsLogEntry
-@ stub DsMakePasswordCredentialsA
-@ stub DsMakePasswordCredentialsW
+@ stdcall DsGetSpnW(long wstr wstr long long ptr ptr ptr ptr)
+@ stdcall DsInheritSecurityIdentityA(ptr ptr ptr ptr)
+@ stdcall DsInheritSecurityIdentityW(ptr ptr ptr ptr)
+@ stdcall DsInitDemotionW(ptr)
+@ stdcall DsIsMangledDnA(str long)
+@ stdcall DsIsMangledDnW(wstr long)
+@ stdcall DsIsMangledRdnValueA(str long long)
+@ stdcall DsIsMangledRdnValueW(wstr long long)
+@ stdcall DsListDomainsInSiteA(ptr ptr ptr)
+@ stdcall DsListDomainsInSiteW(ptr ptr ptr)
+@ stdcall DsListInfoForServerA(ptr ptr ptr)
+@ stdcall DsListInfoForServerW(ptr ptr ptr)
+@ stdcall DsListRolesA(ptr ptr)
+@ stdcall DsListRolesW(ptr ptr)
+@ stdcall DsListServersForDomainInSiteA(ptr ptr ptr ptr)
+@ stdcall DsListServersForDomainInSiteW(ptr ptr ptr ptr)
+@ stdcall DsListServersInSiteA(ptr ptr ptr)
+@ stdcall DsListServersInSiteW(ptr ptr ptr)
+@ stdcall DsListSitesA(ptr ptr)
+@ stdcall DsListSitesW(ptr ptr)
+@ varargs DsLogEntry(long wstr)
+@ stdcall DsMakePasswordCredentialsA(str str str ptr)
+@ stdcall DsMakePasswordCredentialsW(wstr wstr wstr ptr)
+@ stdcall DsMakePasswordCredentialsWWorker(wstr wstr wstr ptr)
 @ stdcall DsMakeSpnA(str str str long str ptr ptr)
 @ stdcall DsMakeSpnW(wstr wstr wstr long wstr ptr ptr)
-@ stub DsMapSchemaGuidsA
-@ stub DsMapSchemaGuidsW
-@ stub DsQuoteRdnValueA
-@ stub DsQuoteRdnValueW
-@ stub DsRemoveDsDomainA
-@ stub DsRemoveDsDomainW
-@ stub DsRemoveDsServerA
-@ stub DsRemoveDsServerW
-@ stub DsReplicaAddA
-@ stub DsReplicaAddW
-@ stub DsReplicaConsistencyCheck
-@ stub DsReplicaDelA
-@ stub DsReplicaDelW
-@ stub DsReplicaFreeInfo
-@ stub DsReplicaGetInfo2W
-@ stub DsReplicaGetInfoW
-@ stub DsReplicaModifyA
-@ stub DsReplicaModifyW
-@ stub DsReplicaSyncA
-@ stub DsReplicaSyncAllA
-@ stub DsReplicaSyncAllW
-@ stub DsReplicaSyncW
-@ stub DsReplicaUpdateRefsA
-@ stub DsReplicaUpdateRefsW
-@ stub DsReplicaVerifyObjectsA
-@ stub DsReplicaVerifyObjectsW
+@ stdcall DsMapSchemaGuidsA(ptr ptr ptr ptr)
+@ stdcall DsMapSchemaGuidsW(ptr ptr ptr ptr)
+@ stdcall DsQuerySitesByCostA(ptr ptr ptr ptr ptr ptr)
+@ stdcall DsQuerySitesByCostW(ptr ptr ptr ptr ptr ptr)
+@ stdcall DsQuerySitesFree(ptr)
+@ stdcall DsQuoteRdnValueA(long str ptr ptr)
+@ stdcall DsQuoteRdnValueW(long wstr ptr ptr)
+@ stdcall DsReadNgcKeyA(ptr str ptr ptr)
+@ stdcall DsReadNgcKeyW(ptr wstr ptr ptr)
+@ stdcall DsReadNgcKeyWWorker(ptr wstr ptr ptr)
+@ stdcall DsRemoveDsDomainA(ptr ptr)
+@ stdcall DsRemoveDsDomainW(ptr ptr)
+@ stdcall DsRemoveDsServerA(ptr ptr ptr ptr ptr)
+@ stdcall DsRemoveDsServerW(ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaAddA(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaAddW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaConsistencyCheck(ptr ptr ptr)
+@ stdcall DsReplicaDelA(ptr ptr ptr ptr)
+@ stdcall DsReplicaDelW(ptr ptr ptr ptr)
+@ stdcall DsReplicaDemotionW(ptr ptr ptr ptr)
+@ stdcall DsReplicaFreeInfo(ptr ptr)
+@ stdcall DsReplicaGetInfo2W(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaGetInfoW(ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaModifyA(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaModifyW(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaSyncA(ptr ptr ptr ptr)
+@ stdcall DsReplicaSyncAllA(ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaSyncAllW(ptr ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaSyncW(ptr ptr ptr ptr)
+@ stdcall DsReplicaUpdateRefsA(ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaUpdateRefsW(ptr ptr ptr ptr ptr)
+@ stdcall DsReplicaVerifyObjectsA(ptr ptr ptr ptr)
+@ stdcall DsReplicaVerifyObjectsW(ptr ptr ptr ptr)
 @ stdcall DsServerRegisterSpnA(long str str)
 @ stdcall DsServerRegisterSpnW(long wstr wstr)
-@ stub DsUnBindA
-@ stub DsUnBindW
-@ stub DsUnquoteRdnValueA
-@ stub DsUnquoteRdnValueW
-@ stub DsWriteAccountSpnA
-@ stub DsWriteAccountSpnW
-@ stub DsaopBind
-@ stub DsaopBindWithCred
-@ stub DsaopBindWithSpn
-@ stub DsaopExecuteScript
-@ stub DsaopPrepareScript
-@ stub DsaopUnBind
+@ stdcall DsUnBindA(ptr)
+@ stdcall DsUnBindW(ptr)
+@ stdcall DsUnBindWWorker(ptr)
+@ stdcall DsUnquoteRdnValueA(long str ptr ptr)
+@ stdcall DsUnquoteRdnValueW(long wstr ptr ptr)
+@ stdcall DsWriteAccountSpnA(ptr long str long ptr)
+@ stdcall DsWriteAccountSpnW(ptr long wstr long ptr)
+@ stdcall DsWriteNgcKeyA(ptr str long ptr)
+@ stdcall DsWriteNgcKeyW(ptr wstr long ptr)
+@ stdcall DsWriteNgcKeyWWorker(ptr wstr long ptr)
+@ stdcall DsaopBind(ptr ptr ptr ptr ptr)
+@ stdcall DsaopBindWithCred(ptr ptr ptr ptr ptr ptr)
+@ stdcall DsaopBindWithSpn(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall DsaopExecuteScript(ptr ptr ptr ptr ptr ptr)
+@ stdcall DsaopPrepareScript(ptr ptr ptr ptr)
+@ stdcall DsaopUnBind(ptr)

@@ -4,4 +4,6 @@ IMPORTLIB = wlanapi
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
-	main.c
+	internal.c \
+	main.c \
+	wfd.c

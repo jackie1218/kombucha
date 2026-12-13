@@ -457,6 +457,14 @@ ULONG CDECL ldap_set_dbg_flags( ULONG flags )
 }
 
 /***********************************************************************
+ *      ldap_set_dbg_routine   (WLDAP32.@)
+ */
+void CDECL ldap_set_dbg_routine( void *routine )
+{
+    TRACE( "(%p)\n", routine );
+}
+
+/***********************************************************************
  *      LdapUnicodeToUTF8     (WLDAP32.@)
  */
 int CDECL LdapUnicodeToUTF8( const WCHAR *src, int srclen, char *dst, int dstlen )

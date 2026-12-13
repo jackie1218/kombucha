@@ -244,14 +244,243 @@ typedef struct _WLAN_HOSTED_NETWORK_STATUS
     WLAN_HOSTED_NETWORK_PEER_STATE PeerList[1];
 } WLAN_HOSTED_NETWORK_STATUS, *PWLAN_HOSTED_NETWORK_STATUS;
 
+#ifndef _EAPTYPES_H
+typedef struct _EAP_TYPE
+{
+    BYTE type;
+    DWORD dwVendorId;
+    DWORD dwVendorType;
+} EAP_TYPE;
+
+typedef struct _EAP_METHOD_TYPE
+{
+    EAP_TYPE eapType;
+    DWORD dwAuthorId;
+} EAP_METHOD_TYPE;
+#endif
+
+typedef enum _WLAN_CONNECTION_MODE
+{
+    wlan_connection_mode_profile = 0,
+    wlan_connection_mode_temporary_profile,
+    wlan_connection_mode_discovery_secure,
+    wlan_connection_mode_discovery_unsecure,
+    wlan_connection_mode_auto,
+    wlan_connection_mode_invalid
+} WLAN_CONNECTION_MODE, *PWLAN_CONNECTION_MODE;
+
+#ifndef NDIS_OBJECT_TYPE_DEFAULT
+#define NDIS_OBJECT_TYPE_DEFAULT 0x80
+typedef struct _NDIS_OBJECT_HEADER
+{
+    UCHAR Type;
+    UCHAR Revision;
+    USHORT Size;
+} NDIS_OBJECT_HEADER, *PNDIS_OBJECT_HEADER;
+#endif
+
+typedef struct _DOT11_BSSID_LIST
+{
+    NDIS_OBJECT_HEADER Header;
+    ULONG uNumOfEntries;
+    ULONG uTotalNumOfEntries;
+    DOT11_MAC_ADDRESS BSSIDs[1];
+} DOT11_BSSID_LIST, *PDOT11_BSSID_LIST;
+
+typedef struct _WLAN_CONNECTION_PARAMETERS
+{
+    WLAN_CONNECTION_MODE wlanConnectionMode;
+    LPCWSTR strProfile;
+    DOT11_SSID *pDot11Ssid;
+    DOT11_BSSID_LIST *pDesiredBssidList;
+    DOT11_BSS_TYPE dot11BssType;
+    DWORD dwFlags;
+} WLAN_CONNECTION_PARAMETERS, *PWLAN_CONNECTION_PARAMETERS;
+
+typedef enum _WLAN_INTERFACE_TYPE
+{
+    wlan_interface_type_emulated_802_11 = 0,
+    wlan_interface_type_native_802_11,
+    wlan_interface_type_invalid
+} WLAN_INTERFACE_TYPE, *PWLAN_INTERFACE_TYPE;
+
+#define WLAN_MAX_PHY_INDEX 64
+typedef struct _WLAN_INTERFACE_CAPABILITY
+{
+    WLAN_INTERFACE_TYPE interfaceType;
+    BOOL bDot11DSupported;
+    DWORD dwMaxDesiredSsidListSize;
+    DWORD dwMaxDesiredBssidListSize;
+    DWORD dwNumberOfSupportedPhys;
+    DOT11_PHY_TYPE dot11PhyTypes[WLAN_MAX_PHY_INDEX];
+} WLAN_INTERFACE_CAPABILITY, *PWLAN_INTERFACE_CAPABILITY;
+
+typedef struct _WLAN_PROFILE_INFO
+{
+    WCHAR strProfileName[256];
+    DWORD dwFlags;
+} WLAN_PROFILE_INFO, *PWLAN_PROFILE_INFO;
+
+typedef struct _WLAN_PROFILE_INFO_LIST
+{
+    DWORD dwNumberOfItems;
+    DWORD dwIndex;
+    WLAN_PROFILE_INFO ProfileInfo[1];
+} WLAN_PROFILE_INFO_LIST, *PWLAN_PROFILE_INFO_LIST;
+
+typedef struct _WLAN_RATE_SET
+{
+    ULONG uRateSetLength;
+    USHORT usRateSet[126];
+} WLAN_RATE_SET, *PWLAN_RATE_SET;
+
+typedef struct _WLAN_BSS_ENTRY
+{
+    DOT11_SSID dot11Ssid;
+    ULONG uPhyId;
+    DOT11_MAC_ADDRESS dot11Bssid;
+    DOT11_BSS_TYPE dot11BssType;
+    DOT11_PHY_TYPE dot11BssPhyType;
+    LONG lRssi;
+    ULONG uLinkQuality;
+    BOOLEAN bInRegDomain;
+    USHORT usBeaconPeriod;
+    ULONGLONG ullTimestamp;
+    ULONGLONG ullHostTimestamp;
+    USHORT usCapabilityInformation;
+    ULONG ulChCenterFrequency;
+    WLAN_RATE_SET wlanRateSet;
+    ULONG ulIeOffset;
+    ULONG ulIeSize;
+} WLAN_BSS_ENTRY, *PWLAN_BSS_ENTRY;
+
+typedef struct _WLAN_BSS_LIST
+{
+    DWORD dwTotalSize;
+    DWORD dwNumberOfItems;
+    WLAN_BSS_ENTRY wlanBssEntries[1];
+} WLAN_BSS_LIST, *PWLAN_BSS_LIST;
+
+typedef struct _WLAN_RAW_DATA_LIST
+{
+    DWORD dwTotalSize;
+    DWORD dwNumberOfItems;
+    struct
+    {
+        DWORD dwDataOffset;
+        DWORD dwDataSize;
+    } DataList[1];
+} WLAN_RAW_DATA_LIST, *PWLAN_RAW_DATA_LIST;
+
+typedef enum _WLAN_FILTER_LIST_TYPE
+{
+    wlan_filter_list_type_gp_permit = 0,
+    wlan_filter_list_type_gp_deny,
+    wlan_filter_list_type_user_permit,
+    wlan_filter_list_type_user_deny
+} WLAN_FILTER_LIST_TYPE, *PWLAN_FILTER_LIST_TYPE;
+
+typedef struct _DOT11_NETWORK
+{
+    DOT11_SSID dot11Ssid;
+    DOT11_BSS_TYPE dot11BssType;
+} DOT11_NETWORK, *PDOT11_NETWORK;
+
+typedef struct _DOT11_NETWORK_LIST
+{
+    DWORD dwNumberOfItems;
+    DWORD dwIndex;
+    DOT11_NETWORK Network[1];
+} DOT11_NETWORK_LIST, *PDOT11_NETWORK_LIST;
+
+typedef enum _WLAN_AUTOCONF_OPCODE
+{
+    wlan_autoconf_opcode_start = 0,
+    wlan_autoconf_opcode_show_denied_networks,
+    wlan_autoconf_opcode_power_setting,
+    wlan_autoconf_opcode_only_use_gp_profiles_for_allowed_networks,
+    wlan_autoconf_opcode_allow_explicit_creds,
+    wlan_autoconf_opcode_block_period,
+    wlan_autoconf_opcode_allow_virtual_station_extensibility,
+    wlan_autoconf_opcode_end
+} WLAN_AUTOCONF_OPCODE, *PWLAN_AUTOCONF_OPCODE;
+
+typedef enum _WLAN_IHV_CONTROL_TYPE
+{
+    wlan_ihv_control_type_service = 0,
+    wlan_ihv_control_type_driver
+} WLAN_IHV_CONTROL_TYPE, *PWLAN_IHV_CONTROL_TYPE;
+
+typedef enum _WLAN_SECURABLE_OBJECT
+{
+    wlan_secure_permit_list = 0,
+    wlan_secure_deny_list,
+    wlan_secure_ac_enabled,
+    wlan_secure_bc_scan_enabled,
+    wlan_secure_bss_type,
+    wlan_secure_show_denied,
+    wlan_secure_interface_properties,
+    wlan_secure_ihv_control,
+    wlan_secure_all_user_profiles_order,
+    wlan_secure_add_new_all_user_profiles,
+    wlan_secure_add_new_per_user_profiles,
+    wlan_secure_media_streaming_mode_enabled,
+    wlan_secure_current_operation_mode,
+    wlan_secure_get_plaintext_key,
+    wlan_secure_hosted_network_elevated_access,
+    wlan_secure_virtual_station_extensibility,
+    wlan_secure_wfd_elevated_access,
+    WLAN_SECURABLE_OBJECT_COUNT
+} WLAN_SECURABLE_OBJECT, *PWLAN_SECURABLE_OBJECT;
+
+#define WLAN_REASON_CODE_SUCCESS 0
+
 DWORD WINAPI WlanCloseHandle(HANDLE, void *);
+DWORD WINAPI WlanConnect(HANDLE, const GUID *, const WLAN_CONNECTION_PARAMETERS *, void *);
+DWORD WINAPI WlanDeleteProfile(HANDLE, const GUID *, LPCWSTR, void *);
+DWORD WINAPI WlanDisconnect(HANDLE, const GUID *, void *);
 DWORD WINAPI WlanEnumInterfaces(HANDLE, void *, WLAN_INTERFACE_INFO_LIST **);
-DWORD WINAPI WlanOpenHandle(DWORD, void *, DWORD *, HANDLE *);
+DWORD WINAPI WlanExtractPsdIEDataList(HANDLE, DWORD, const BYTE *, LPCWSTR, void *, WLAN_RAW_DATA_LIST **);
 void WINAPI WlanFreeMemory(void *);
 void *WINAPI WlanAllocateMemory(DWORD) __WINE_ALLOC_SIZE(1) __WINE_DEALLOC(WlanFreeMemory) __WINE_MALLOC;
-DWORD WINAPI WlanScan(HANDLE, const GUID *, const DOT11_SSID *, const WLAN_RAW_DATA *, void *);
-DWORD WINAPI WlanRegisterNotification(HANDLE, DWORD, BOOL, WLAN_NOTIFICATION_CALLBACK, void *, void *, DWORD *);
 DWORD WINAPI WlanGetAvailableNetworkList(HANDLE, const GUID *, DWORD, void *, WLAN_AVAILABLE_NETWORK_LIST **);
+DWORD WINAPI WlanGetFilterList(HANDLE, WLAN_FILTER_LIST_TYPE, void *, DOT11_NETWORK_LIST **);
+DWORD WINAPI WlanGetInterfaceCapability(HANDLE, const GUID *, void *, WLAN_INTERFACE_CAPABILITY **);
+DWORD WINAPI WlanGetNetworkBssList(HANDLE, const GUID *, const DOT11_SSID *, DOT11_BSS_TYPE, BOOL, void *, WLAN_BSS_LIST **);
+DWORD WINAPI WlanGetProfile(HANDLE, const GUID *, LPCWSTR, void *, LPWSTR *, DWORD *, DWORD *);
+DWORD WINAPI WlanGetProfileCustomUserData(HANDLE, const GUID *, LPCWSTR, void *, DWORD *, BYTE **);
+DWORD WINAPI WlanGetProfileList(HANDLE, const GUID *, void *, WLAN_PROFILE_INFO_LIST **);
+DWORD WINAPI WlanGetSecuritySettings(HANDLE, WLAN_SECURABLE_OBJECT, WLAN_OPCODE_VALUE_TYPE *, LPWSTR *, DWORD *);
+DWORD WINAPI WlanHostedNetworkForceStart(HANDLE, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkForceStop(HANDLE, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkInitSettings(HANDLE, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkQueryProperty(HANDLE, WLAN_HOSTED_NETWORK_OPCODE, DWORD *, void **, WLAN_OPCODE_VALUE_TYPE *, void *);
+DWORD WINAPI WlanHostedNetworkQuerySecondaryKey(HANDLE, DWORD *, unsigned char **, BOOL *, BOOL *, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkQueryStatus(HANDLE, WLAN_HOSTED_NETWORK_STATUS **, void *);
+DWORD WINAPI WlanHostedNetworkRefreshSecuritySettings(HANDLE, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkSetProperty(HANDLE, WLAN_HOSTED_NETWORK_OPCODE, DWORD, void *, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkSetSecondaryKey(HANDLE, DWORD, unsigned char *, BOOL, BOOL, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkStartUsing(HANDLE, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanHostedNetworkStopUsing(HANDLE, WLAN_HOSTED_NETWORK_REASON *, void *);
+DWORD WINAPI WlanIhvControl(HANDLE, const GUID *, WLAN_IHV_CONTROL_TYPE, DWORD, void *, DWORD, void *, DWORD *);
+DWORD WINAPI WlanOpenHandle(DWORD, void *, DWORD *, HANDLE *);
+DWORD WINAPI WlanQueryAutoConfigParameter(HANDLE, WLAN_AUTOCONF_OPCODE, void *, DWORD *, void **, WLAN_OPCODE_VALUE_TYPE *);
 DWORD WINAPI WlanQueryInterface(HANDLE, const GUID *, WLAN_INTF_OPCODE, void *, DWORD *, void **, WLAN_OPCODE_VALUE_TYPE *);
+DWORD WINAPI WlanReasonCodeToString(DWORD, DWORD, WCHAR *, void *);
+DWORD WINAPI WlanRegisterNotification(HANDLE, DWORD, BOOL, WLAN_NOTIFICATION_CALLBACK, void *, void *, DWORD *);
+DWORD WINAPI WlanRenameProfile(HANDLE, const GUID *, LPCWSTR, LPCWSTR, void *);
+DWORD WINAPI WlanSaveTemporaryProfile(HANDLE, const GUID *, LPCWSTR, LPCWSTR, DWORD, BOOL, void *);
+DWORD WINAPI WlanScan(HANDLE, const GUID *, const DOT11_SSID *, const WLAN_RAW_DATA *, void *);
+DWORD WINAPI WlanSetAutoConfigParameter(HANDLE, WLAN_AUTOCONF_OPCODE, DWORD, const void *, void *);
+DWORD WINAPI WlanSetFilterList(HANDLE, WLAN_FILTER_LIST_TYPE, const DOT11_NETWORK_LIST *, void *);
+DWORD WINAPI WlanSetInterface(HANDLE, const GUID *, WLAN_INTF_OPCODE, DWORD, const void *, void *);
+DWORD WINAPI WlanSetProfile(HANDLE, const GUID *, DWORD, LPCWSTR, LPCWSTR, BOOL, void *, DWORD *);
+DWORD WINAPI WlanSetProfileCustomUserData(HANDLE, const GUID *, LPCWSTR, DWORD, const BYTE *, void *);
+DWORD WINAPI WlanSetProfileEapUserData(HANDLE, const GUID *, LPCWSTR, EAP_METHOD_TYPE, DWORD, DWORD, const BYTE *, void *);
+DWORD WINAPI WlanSetProfileEapXmlUserData(HANDLE, const GUID *, LPCWSTR, DWORD, LPCWSTR, void *);
+DWORD WINAPI WlanSetProfileList(HANDLE, const GUID *, DWORD, LPCWSTR *, void *);
+DWORD WINAPI WlanSetProfilePosition(HANDLE, const GUID *, LPCWSTR, DWORD, void *);
+DWORD WINAPI WlanSetPsdIEDataList(HANDLE, LPCWSTR, const WLAN_RAW_DATA_LIST *, void *);
+DWORD WINAPI WlanSetSecuritySettings(HANDLE, WLAN_SECURABLE_OBJECT, LPCWSTR);
 
 #endif /* _WLAN_WLANAPI_H */

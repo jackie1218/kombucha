@@ -1,64 +1,126 @@
-@ stub ClosePrintProcessor
-@ stub ControlPrintProcessor
-@ stub EnumPrintProcessorDatatypesW
-@ stub GetPrintProcessorCapabilities
-@ stdcall InitializePrintMonitor(wstr)
-# "Providor" is no typo here
-@ stdcall InitializePrintProvidor(ptr long wstr)
-@ stub OpenPrintProcessor
-@ stub PrintDocumentOnPrintProcessor
-@ stub PrintProcLogEvent
-@ stub SplAddForm
-@ stub SplAddMonitor
-@ stub SplAddPort
-@ stub SplAddPortEx
-@ stub SplAddPrinter
-@ stub SplAddPrinterDriverEx
-@ stub SplAddPrintProcessor
-@ stub SplBroadcastChange
-@ stub SplClosePrinter
-@ stub SplCloseSpooler
-@ stub SplConfigChange
-@ stub SplCopyFileEvent
-@ stub SplCopyNumberOfFiles
-@ stub SplCreateSpooler
-@ stub SplDeleteForm
-@ stub SplDeleteMonitor
-@ stub SplDeletePort
-@ stub SplDeletePrinter
-@ stub SplDeletePrinterDriverEx
-@ stub SplDeletePrinterKey
-@ stub SplDeletePrintProcessor
-@ stub SplDeleteSpooler
-@ stub SplDriverEvent
-@ stub SplEnumForms
-@ stub SplEnumMonitors
-@ stub SplEnumPorts
-@ stub SplEnumPrinterDataEx
-@ stub SplEnumPrinterKey
-@ stub SplEnumPrinters
-@ stub SplEnumPrintProcessorDatatypes
-@ stub SplEnumPrintProcessors
-@ stub SplGetDriverDir
-@ stub SplGetForm
-@ stub SplGetPrinter
-@ stub SplGetPrinterData
-@ stub SplGetPrinterDataEx
-@ stub SplGetPrinterDriver
-@ stub SplGetPrinterDriverDirectory
-@ stub SplGetPrinterDriverEx
-@ stub SplGetPrinterExtra
-@ stub SplGetPrinterExtraEx
-@ stub SplGetPrintProcessorDirectory
-@ stub SplLoadLibraryTheCopyFileModule
-@ stub SplMonitorIsInstalled
-@ stub SplOpenPrinter
-@ stub SplReenumeratePorts
-@ stub SplResetPrinter
-@ stub SplSetForm
-@ stub SplSetPrinter
-@ stub SplSetPrinterData
-@ stub SplSetPrinterDataEx
-@ stub SplSetPrinterExtra
-@ stub SplSetPrinterExtraEx
-@ stub SplXcvData
+@ stdcall ClosePrintProcessor(ptr)
+@ stdcall ControlPrintProcessor(ptr ptr)
+@ stdcall -private DllMain(ptr long ptr)
+@ stdcall EnumPrintProcessorDatatypesW(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetPrintProcessorCapabilities(ptr ptr ptr ptr ptr)
+@ stdcall InitializePrintMonitor(ptr)
+@ stdcall InitializePrintMonitor2(ptr ptr)
+@ stdcall InitializePrintProvidor(ptr ptr ptr)
+@ stdcall LclIsSessionZero(ptr ptr ptr)
+@ stdcall LclPromptUIPerSessionUser(ptr ptr ptr ptr)
+@ stdcall LocalAddForm(ptr ptr ptr)
+@ stdcall LocalDeleteForm(ptr ptr)
+@ stdcall LocalEnumForms(ptr ptr ptr ptr ptr ptr)
+@ stdcall LocalReadPrinter(ptr ptr ptr ptr)
+@ stdcall LocalSetForm(ptr ptr ptr ptr)
+@ stdcall OpenPrintProcessor(ptr ptr)
+@ stdcall PrintDocumentOnPrintProcessor(ptr ptr)
+@ stdcall PrintProcLogEvent(ptr ptr ptr ptr)
+@ stdcall SplAbortPrinter(ptr)
+@ stdcall SplAddCSRPrinter(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplAddForm(ptr ptr ptr)
+@ stdcall SplAddJob(ptr ptr ptr ptr ptr)
+@ stdcall SplAddMonitor(ptr ptr ptr ptr)
+@ stdcall SplAddPort(ptr ptr ptr ptr)
+@ stdcall SplAddPortEx(ptr ptr ptr ptr ptr)
+@ stdcall SplAddPrintProcessor(ptr ptr ptr ptr ptr)
+@ stdcall SplAddPrinter(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplAddPrinterDriverEx(ptr ptr ptr ptr ptr)
+@ stdcall SplBroadcastChange(ptr ptr ptr ptr)
+@ stdcall SplClosePrinter(ptr)
+@ stdcall SplCloseSpooler(ptr)
+@ stdcall SplConfigChange(ptr ptr)
+@ stdcall SplCopyFileEvent(ptr ptr ptr)
+@ stdcall SplCopyNumberOfFiles(ptr ptr ptr ptr ptr)
+@ stdcall SplCreatePrinterIC(ptr ptr)
+@ stdcall SplCreateSpooler(ptr ptr ptr ptr)
+@ stdcall SplDeleteForm(ptr ptr)
+@ stdcall SplDeleteJobNamedProperty(ptr ptr ptr)
+@ stdcall SplDeleteMonitor(ptr ptr ptr ptr)
+@ stdcall SplDeletePort(ptr ptr ptr ptr)
+@ stdcall SplDeletePrintProcCacheData(ptr ptr)
+@ stdcall SplDeletePrintProcessor(ptr ptr ptr ptr)
+@ stdcall SplDeletePrinter(ptr)
+@ stdcall SplDeletePrinterData(ptr ptr)
+@ stdcall SplDeletePrinterDataEx(ptr ptr ptr)
+@ stdcall SplDeletePrinterDriverEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplDeletePrinterIC(ptr)
+@ stdcall SplDeletePrinterKey(ptr ptr)
+@ stdcall SplDeletePrinterWithJobs(ptr ptr ptr)
+@ stdcall SplDeleteSpooler(ptr)
+@ stdcall SplDoesCSRPrinterDevnodeExist(ptr)
+@ stdcall SplDriverEvent(ptr ptr ptr ptr)
+@ stdcall SplEnableCSRPrinterDeviceInterface(ptr ptr)
+@ stdcall SplEndDocPrinter(ptr)
+@ stdcall SplEndPagePrinter(ptr)
+@ stdcall SplEnumForms(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumJobNamedProperties(ptr ptr ptr ptr)
+@ stdcall SplEnumJobs(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumMonitors(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPorts(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrintProcCacheData(ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrintProcessorDatatypes(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrintProcessors(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrinterData(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrinterDataEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrinterDrivers(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrinterKey(ptr ptr ptr ptr ptr)
+@ stdcall SplEnumPrinters(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetDriverDir(ptr ptr ptr)
+@ stdcall SplGetDriverUpdateStatus(ptr ptr)
+@ stdcall SplGetForm(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetJob(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetJobExtra(ptr ptr)
+@ stdcall SplGetJobNamedPropertyValue(ptr ptr ptr ptr)
+@ stdcall SplGetLocalDevMode(ptr ptr)
+@ stdcall SplGetPrintClassObject(ptr ptr ptr)
+@ stdcall SplGetPrintClassObject_4CSR(ptr ptr ptr)
+@ stdcall SplGetPrintProcCacheData(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrintProcessorDirectory(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinter(ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinterData(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinterDataEx(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinterDriver(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinterDriverDirectory(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinterDriverEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplGetPrinterExtra(ptr ptr)
+@ stdcall SplGetPrinterExtraEx(ptr ptr)
+@ stdcall SplGetUserPropertyBag(ptr ptr ptr ptr)
+@ stdcall SplIppCreateJobOnPrinter(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplIppCreateJobOnPrinterWithAttributes(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall SplIppGetJobAttributes(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplIppGetPrinterAttributes(ptr ptr ptr ptr ptr)
+@ stdcall SplIppSetJobAttributes(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplIppSetPrinterAttributes(ptr ptr ptr ptr ptr)
+@ stdcall SplIsCompatibleDriver(ptr ptr ptr ptr)
+@ stdcall SplIsDriverInstalled(ptr ptr ptr)
+@ stdcall SplIsLocalDriverAvailable(ptr ptr ptr)
+@ stdcall SplIsValidUserPropertyBag(ptr)
+@ stdcall SplLoadLibraryTheCopyFileModule(ptr ptr)
+@ stdcall SplMonitorIsInstalled(ptr)
+@ stdcall SplNotifyServerStatus(ptr)
+@ stdcall SplOpenPrinter(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplPlayGdiScriptOnPrinterIC(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplPrintSupportOperation(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplReenumeratePorts(ptr)
+@ stdcall SplRegeneratePrintDeviceCapabilities(ptr ptr)
+@ stdcall SplReportJobProcessingProgress(ptr ptr ptr ptr)
+@ stdcall SplResetPrinter(ptr ptr)
+@ stdcall SplScheduleJob(ptr ptr)
+@ stdcall SplSetCSRPrinterDevnode(ptr ptr ptr)
+@ stdcall SplSetDriverUpdateStatus(ptr ptr)
+@ stdcall SplSetForm(ptr ptr ptr ptr)
+@ stdcall SplSetJob(ptr ptr ptr ptr ptr)
+@ stdcall SplSetJobError(ptr ptr ptr)
+@ stdcall SplSetJobExtra(ptr ptr ptr)
+@ stdcall SplSetJobNamedProperty(ptr ptr ptr)
+@ stdcall SplSetPrintProcCacheData(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplSetPrinter(ptr ptr ptr ptr)
+@ stdcall SplSetPrinterData(ptr ptr ptr ptr ptr)
+@ stdcall SplSetPrinterDataEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall SplSetPrinterExtra(ptr ptr)
+@ stdcall SplSetPrinterExtraEx(ptr ptr)
+@ stdcall SplStartDocPrinter(ptr ptr ptr)
+@ stdcall SplStartPagePrinter(ptr)
+@ stdcall SplWritePrinter(ptr ptr ptr ptr)
+@ stdcall SplXcvData(ptr ptr ptr ptr ptr ptr ptr ptr)

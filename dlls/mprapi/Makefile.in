@@ -4,4 +4,5 @@ IMPORTLIB = mprapi
 EXTRADLLFLAGS = -Wb,--prefer-native
 
 SOURCES = \
+	info.c \
 	mprapi.c

@@ -9,5 +9,6 @@ SOURCES = \
 	nbnamecache.c \
 	nbt.c \
 	netapi32.c \
+	netapi_ext.c \
 	netbios.c \
 	unixlib.c

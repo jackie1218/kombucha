@@ -32,12 +32,65 @@
 #define MAX_PORT_NAME                    16
 #define MAX_TRANSPORT_NAME_LEN           40
 
+#define RTR_INFO_BLOCK_VERSION           1
+
+typedef HANDLE RAS_SERVER_HANDLE;
+typedef HANDLE MPR_SERVER_HANDLE;
+typedef HANDLE MIB_SERVER_HANDLE;
+
+typedef struct _RTR_TOC_ENTRY
+{
+    ULONG InfoType;
+    ULONG InfoSize;
+    ULONG Count;
+    ULONG Offset;
+} RTR_TOC_ENTRY, *PRTR_TOC_ENTRY;
+
+typedef struct _RTR_INFO_BLOCK_HEADER
+{
+    ULONG Version;
+    ULONG Size;
+    ULONG TocEntriesCount;
+    RTR_TOC_ENTRY TocEntry[1];
+} RTR_INFO_BLOCK_HEADER, *PRTR_INFO_BLOCK_HEADER;
+
+typedef struct _MPR_SERVER_0
+{
+    BOOL fLanOnlyMode;
+    DWORD dwUpTime;
+    DWORD dwTotalPorts;
+    DWORD dwPortsInUse;
+} MPR_SERVER_0, *PMPR_SERVER_0;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-BOOL APIENTRY MprAdminIsServiceRunning(LPWSTR);
+DWORD APIENTRY MprAdminBufferFree(LPVOID);
+DWORD APIENTRY MprAdminGetErrorString(DWORD, LPWSTR *);
+BOOL  APIENTRY MprAdminIsServiceRunning(LPWSTR);
+DWORD APIENTRY MprAdminServerConnect(LPWSTR, MPR_SERVER_HANDLE *);
+void  APIENTRY MprAdminServerDisconnect(MPR_SERVER_HANDLE);
+DWORD APIENTRY MprAdminServerGetInfo(MPR_SERVER_HANDLE, DWORD, LPBYTE *);
+DWORD APIENTRY MprAdminMIBBufferFree(LPVOID);
+DWORD APIENTRY MprAdminMIBServerConnect(LPWSTR, MIB_SERVER_HANDLE *);
+void  APIENTRY MprAdminMIBServerDisconnect(MIB_SERVER_HANDLE);
+DWORD APIENTRY MprConfigBufferFree(LPVOID);
+DWORD APIENTRY MprConfigServerConnect(LPWSTR, HANDLE *);
+void  APIENTRY MprConfigServerDisconnect(HANDLE);
+DWORD APIENTRY MprConfigServerRefresh(HANDLE);
+DWORD APIENTRY MprConfigServerGetInfo(HANDLE, DWORD, LPBYTE *);
+DWORD APIENTRY MprConfigGetFriendlyName(HANDLE, PWSTR, PWCHAR, DWORD);
+DWORD APIENTRY MprConfigGetGuidName(HANDLE, PWSTR, PWCHAR, DWORD);
+DWORD APIENTRY MprInfoCreate(DWORD, LPVOID *);
+DWORD APIENTRY MprInfoDelete(LPVOID);
+DWORD APIENTRY MprInfoDuplicate(LPVOID, LPVOID *);
+DWORD APIENTRY MprInfoRemoveAll(LPVOID, LPVOID *);
+DWORD APIENTRY MprInfoBlockAdd(LPVOID, DWORD, DWORD, DWORD, LPBYTE, LPVOID *);
+DWORD APIENTRY MprInfoBlockFind(LPVOID, DWORD, LPDWORD, LPDWORD, LPBYTE *);
+DWORD APIENTRY MprInfoBlockQuerySize(LPVOID);
+DWORD APIENTRY MprInfoBlockRemove(LPVOID, DWORD, LPVOID *);
+DWORD APIENTRY MprInfoBlockSet(LPVOID, DWORD, DWORD, DWORD, LPBYTE, LPVOID *);
 
 #ifdef __cplusplus
 }

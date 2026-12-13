@@ -73,7 +73,7 @@
 @ stdcall FreeInterfaceDnsSettings( ptr )
 @ stdcall FreeMibTable( ptr )
 @ stdcall GetAdapterIndex( wstr ptr )
-@ stub GetAdapterOrderMap
+@ stdcall GetAdapterOrderMap()
 @ stdcall GetAdaptersAddresses( long long ptr ptr ptr )
 @ stdcall GetAdaptersInfo( ptr ptr )
 @ stdcall GetAnycastIpAddressEntry( ptr )
@@ -184,15 +184,15 @@
 @ stdcall InitializeUnicastIpAddressEntry( ptr )
 #@ stub InternalCleanupPersistentStore
 #@ stub InternalCreateAnycastIpAddressEntry
-@ stub InternalCreateIpForwardEntry
+@ stdcall InternalCreateIpForwardEntry(ptr)
 #@ stub InternalCreateIpForwardEntry2
-@ stub InternalCreateIpNetEntry
+@ stdcall InternalCreateIpNetEntry(ptr)
 #@ stub InternalCreateIpNetEntry2
 #@ stub InternalCreateUnicastIpAddressEntry
 #@ stub InternalDeleteAnycastIpAddressEntry
-@ stub InternalDeleteIpForwardEntry
+@ stdcall InternalDeleteIpForwardEntry(ptr)
 #@ stub InternalDeleteIpForwardEntry2
-@ stub InternalDeleteIpNetEntry
+@ stdcall InternalDeleteIpNetEntry(ptr)
 #@ stub InternalDeleteIpNetEntry2
 #@ stub InternalDeleteUnicastIpAddressEntry
 #@ stub InternalFindInterfaceByAddress
@@ -200,22 +200,22 @@
 #@ stub InternalGetAnycastIpAddressTable
 #@ stub InternalGetForwardIpTable2
 #@ stub InternalGetIfEntry2
-@ stub InternalGetIfTable
+@ stdcall InternalGetIfTable(ptr ptr long)
 #@ stub InternalGetIfTable2
-@ stub InternalGetIpAddrTable
+@ stdcall InternalGetIpAddrTable(ptr ptr long)
 #@ stub InternalGetIpForwardEntry2
-@ stub InternalGetIpForwardTable
+@ stdcall InternalGetIpForwardTable(ptr ptr long)
 #@ stub InternalGetIpInterfaceEntry
 #@ stub InternalGetIpInterfaceTable
 #@ stub InternalGetIpNetEntry2
-@ stub InternalGetIpNetTable
+@ stdcall InternalGetIpNetTable(ptr ptr long)
 #@ stub InternalGetIpNetTable2
 #@ stub InternalGetMulticastIpAddressEntry
 #@ stub InternalGetMulticastIpAddressTable
 #@ stub InternalGetTcp6Table2
 #@ stub InternalGetTcp6TableWithOwnerModule
 #@ stub InternalGetTcp6TableWithOwnerPid
-@ stub InternalGetTcpTable
+@ stdcall InternalGetTcpTable(ptr ptr long)
 #@ stub InternalGetTcpTable2
 #@ stub InternalGetTcpTableEx
 #@ stub InternalGetTcpTableWithOwnerModule
@@ -223,20 +223,20 @@
 #@ stub InternalGetTunnelPhysicalAdapter
 #@ stub InternalGetUdp6TableWithOwnerModule
 #@ stub InternalGetUdp6TableWithOwnerPid
-@ stub InternalGetUdpTable
+@ stdcall InternalGetUdpTable(ptr ptr long)
 #@ stub InternalGetUdpTableEx
 #@ stub InternalGetUdpTableWithOwnerModule
 #@ stub InternalGetUdpTableWithOwnerPid
 #@ stub InternalGetUnicastIpAddressEntry
 #@ stub InternalGetUnicastIpAddressTable
-@ stub InternalSetIfEntry
-@ stub InternalSetIpForwardEntry
+@ stdcall InternalSetIfEntry(ptr)
+@ stdcall InternalSetIpForwardEntry(ptr)
 #@ stub InternalSetIpForwardEntry2
 #@ stub InternalSetIpInterfaceEntry
-@ stub InternalSetIpNetEntry
+@ stdcall InternalSetIpNetEntry(ptr)
 #@ stub InternalSetIpNetEntry2
-@ stub InternalSetIpStats
-@ stub InternalSetTcpEntry
+@ stdcall InternalSetIpStats(ptr)
+@ stdcall InternalSetTcpEntry(ptr)
 #@ stub InternalSetTeredoPort
 #@ stub InternalSetUnicastIpAddressEntry
 @ stdcall IpReleaseAddress( ptr )
@@ -248,7 +248,7 @@
 @ stdcall NhGetInterfaceDescriptionFromGuid( ptr ptr ptr long long )
 @ stdcall NhGetInterfaceNameFromDeviceGuid( ptr ptr ptr long long )
 @ stdcall NhGetInterfaceNameFromGuid( ptr ptr ptr long long )
-@ stub NhpAllocateAndGetInterfaceInfoFromStack
+@ stdcall NhpAllocateAndGetInterfaceInfoFromStack(ptr ptr long ptr long)
 @ stub NhpGetInterfaceIndexFromStack
 @ stdcall NotifyAddrChange( ptr ptr )
 @ stdcall NotifyIpInterfaceChange( long ptr ptr long ptr )
@@ -262,28 +262,28 @@
 @ stdcall NTPTimeToNTFileTime( ptr ptr long )
 @ stdcall NTTimeToNTPTime( ptr ptr )
 @ stdcall ParseNetworkString(wstr long ptr ptr ptr)
-@ stub _PfAddFiltersToInterface@24
-@ stub _PfAddGlobalFilterToInterface@8
+@ stdcall _PfAddFiltersToInterface@24(ptr long ptr long ptr ptr) PfAddFiltersToInterface
+@ stdcall _PfAddGlobalFilterToInterface@8(ptr long) PfAddGlobalFilterToInterface
 @ stdcall _PfBindInterfaceToIPAddress@12(long long ptr) PfBindInterfaceToIPAddress
-@ stub _PfBindInterfaceToIndex@16
+@ stdcall _PfBindInterfaceToIndex@16(ptr long long ptr) PfBindInterfaceToIndex
 @ stdcall _PfCreateInterface@24(long long long long long ptr) PfCreateInterface
 @ stdcall _PfDeleteInterface@4(long) PfDeleteInterface
-@ stub _PfDeleteLog@0
-@ stub _PfGetInterfaceStatistics@16
-@ stub _PfMakeLog@4
-@ stub _PfRebindFilters@8
-@ stub _PfRemoveFilterHandles@12
-@ stub _PfRemoveFiltersFromInterface@20
-@ stub _PfRemoveGlobalFilterFromInterface@8
-@ stub _PfSetLogBuffer@28
-@ stub _PfTestPacket@20
+@ stdcall _PfDeleteLog@0() PfDeleteLog
+@ stdcall _PfGetInterfaceStatistics@16(ptr ptr ptr long) PfGetInterfaceStatistics
+@ stdcall _PfMakeLog@4(ptr) PfMakeLog
+@ stdcall _PfRebindFilters@8(ptr ptr) PfRebindFilters
+@ stdcall _PfRemoveFilterHandles@12(ptr long ptr) PfRemoveFilterHandles
+@ stdcall _PfRemoveFiltersFromInterface@20(ptr long ptr long ptr) PfRemoveFiltersFromInterface
+@ stdcall _PfRemoveGlobalFilterFromInterface@8(ptr long) PfRemoveGlobalFilterFromInterface
+@ stdcall _PfSetLogBuffer@28(ptr long long long ptr ptr ptr) PfSetLogBuffer
+@ stdcall _PfTestPacket@20(ptr ptr long ptr ptr) PfTestPacket
 @ stdcall _PfUnBindInterface@4(long) PfUnBindInterface
 #@ stub register_icmp
 @ stdcall ResolveIpNetEntry2( ptr ptr )
 #@ stub ResolveNeighbor
 #@ stub RestoreMediaSense
 @ stdcall SendARP( long long ptr ptr )
-@ stub SetAdapterIpAddress
+@ stdcall SetAdapterIpAddress(str long long long long)
 @ stub SetBlockRoutes
 @ stdcall SetCurrentThreadCompartmentId( long )
 @ stdcall SetCurrentThreadCompartmentScope( long )
@@ -317,3 +317,121 @@
 @ stub SetTcpEntryToStack
 @ stdcall SetUnicastIpAddressEntry( ptr )
 @ stdcall UnenableRouter( ptr ptr )
+@ stdcall AllocateAndGetInterfaceInfoFromStack(ptr ptr long ptr long)
+@ stdcall CancelIfTimestampConfigChange(ptr)
+@ stdcall CaptureInterfaceHardwareCrossTimestamp(ptr ptr)
+@ stdcall CloseCompartment(ptr)
+@ stdcall CloseGetIPPhysicalInterfaceForDestination(ptr)
+@ stdcall ConvertRemoteInterfaceAliasToLuid(ptr wstr ptr)
+@ stdcall ConvertRemoteInterfaceGuidToLuid(ptr ptr ptr)
+@ stdcall ConvertRemoteInterfaceIndexToLuid(ptr long ptr)
+@ stdcall ConvertRemoteInterfaceLuidToAlias(ptr ptr ptr long)
+@ stdcall ConvertRemoteInterfaceLuidToGuid(ptr ptr ptr)
+@ stdcall ConvertRemoteInterfaceLuidToIndex(ptr ptr ptr)
+@ stdcall ConvertStringToInterfacePhysicalAddress(wstr ptr)
+@ stdcall CreateCompartment(ptr)
+@ stdcall CreateFlVirtualInterface(ptr)
+@ stdcall CreatePersistentTcpPortReservation(long long ptr)
+@ stdcall CreatePersistentUdpPortReservation(long long ptr)
+@ stdcall DeleteCompartment(ptr)
+@ stdcall DeleteFlVirtualInterface(ptr)
+@ stdcall DeletePersistentTcpPortReservation(long long)
+@ stdcall DeletePersistentUdpPortReservation(long long)
+@ stdcall DisableMediaSense(ptr ptr)
+@ stdcall GetFlVirtualInterface(ptr)
+@ stdcall GetFlVirtualInterfaceTable(long ptr)
+@ stdcall GetInterfaceActiveTimestampCapabilities(ptr ptr)
+@ stdcall GetInterfaceCurrentTimestampCapabilities(ptr ptr)
+@ stdcall GetInterfaceHardwareTimestampCapabilities(ptr ptr)
+@ stdcall GetInterfaceSupportedTimestampCapabilities(ptr ptr)
+@ stdcall GetNetworkInformation(ptr ptr ptr ptr long)
+@ stdcall GetPerTcp6ConnectionStats(ptr long ptr long ptr long ptr long)
+@ stdcall GetPerTcpConnectionStats(ptr long ptr long ptr long ptr long)
+@ stdcall InitializeCompartmentEntry(ptr)
+@ stdcall InitializeFlVirtualInterfaceEntry(ptr)
+@ stdcall InternalCleanupPersistentStore(long ptr)
+@ stdcall InternalCreateAnycastIpAddressEntry(ptr ptr)
+@ stdcall InternalCreateIpForwardEntry2(ptr ptr)
+@ stdcall InternalCreateIpNetEntry2(ptr ptr)
+@ stdcall InternalCreateOrRefIpForwardEntry2(ptr ptr)
+@ stdcall InternalCreateUnicastIpAddressEntry(ptr ptr)
+@ stdcall InternalDeleteAnycastIpAddressEntry(ptr ptr)
+@ stdcall InternalDeleteIpForwardEntry2(ptr ptr)
+@ stdcall InternalDeleteIpNetEntry2(ptr ptr)
+@ stdcall InternalDeleteUnicastIpAddressEntry(ptr ptr)
+@ stdcall InternalFindInterfaceByAddress(ptr ptr)
+@ stdcall InternalGetAnycastIpAddressEntry(ptr ptr)
+@ stdcall InternalGetAnycastIpAddressTable(ptr long ptr)
+@ stdcall InternalGetBoundTcp6EndpointTable(ptr ptr long)
+@ stdcall InternalGetBoundTcpEndpointTable(ptr ptr long)
+@ stdcall InternalGetForwardIpTable2(ptr long ptr)
+@ stdcall InternalGetIPPhysicalInterfaceForDestination(ptr long ptr ptr ptr ptr ptr)
+@ stdcall InternalGetIfEntry2(ptr ptr)
+@ stdcall InternalGetIfTable2(ptr ptr)
+@ stdcall InternalGetIpForwardEntry2(ptr ptr)
+@ stdcall InternalGetIpInterfaceEntry(ptr ptr)
+@ stdcall InternalGetIpInterfaceTable(ptr long ptr)
+@ stdcall InternalGetIpNetEntry2(ptr ptr)
+@ stdcall InternalGetIpNetTable2(ptr long ptr)
+@ stdcall InternalGetMulticastIpAddressEntry(ptr ptr)
+@ stdcall InternalGetMulticastIpAddressTable(ptr long ptr)
+@ stdcall InternalGetRtcSlotInformation(ptr ptr ptr)
+@ stdcall InternalGetTcp6Table2(ptr ptr long)
+@ stdcall InternalGetTcp6TableWithOwnerModule(ptr ptr long)
+@ stdcall InternalGetTcp6TableWithOwnerPid(ptr ptr long)
+@ stdcall InternalGetTcpDynamicPortRange(ptr ptr)
+@ stdcall InternalGetTcpTable2(ptr ptr long)
+@ stdcall InternalGetTcpTableEx(ptr ptr long)
+@ stdcall InternalGetTcpTableWithOwnerModule(ptr ptr long)
+@ stdcall InternalGetTcpTableWithOwnerPid(ptr ptr long)
+@ stdcall InternalGetTunnelPhysicalAdapter(ptr ptr)
+@ stdcall InternalGetUdp6Table2(ptr ptr long)
+@ stdcall InternalGetUdp6TableWithOwnerModule(ptr ptr long)
+@ stdcall InternalGetUdp6TableWithOwnerPid(ptr ptr long)
+@ stdcall InternalGetUdpDynamicPortRange(ptr ptr)
+@ stdcall InternalGetUdpTable2(ptr ptr long)
+@ stdcall InternalGetUdpTableEx(ptr ptr long)
+@ stdcall InternalGetUdpTableWithOwnerModule(ptr ptr long)
+@ stdcall InternalGetUdpTableWithOwnerPid(ptr ptr long)
+@ stdcall InternalGetUnicastIpAddressEntry(ptr ptr)
+@ stdcall InternalGetUnicastIpAddressTable(ptr long ptr)
+@ stdcall InternalIcmpCreateFileEx(long)
+@ stdcall InternalSetIpForwardEntry2(ptr ptr)
+@ stdcall InternalSetIpInterfaceEntry(ptr ptr)
+@ stdcall InternalSetIpNetEntry2(ptr ptr)
+@ stdcall InternalSetTcpDynamicPortRange(long long)
+@ stdcall InternalSetTeredoPort(long)
+@ stdcall InternalSetUdpDynamicPortRange(long long)
+@ stdcall InternalSetUnicastIpAddressEntry(ptr ptr)
+@ stdcall LookupPersistentTcpPortReservation(long long ptr)
+@ stdcall LookupPersistentUdpPortReservation(long long ptr)
+@ stdcall NotifyCompartmentChange(ptr ptr long ptr)
+@ stdcall NotifyIfTimestampConfigChange(ptr ptr ptr)
+@ stdcall OpenCompartment(long ptr)
+@ stdcall -arch=win64 PfAddFiltersToInterface(ptr long ptr long ptr ptr)
+@ stdcall -arch=win64 PfAddGlobalFilterToInterface(ptr long)
+@ stdcall -arch=win64 PfBindInterfaceToIPAddress(long long ptr)
+@ stdcall -arch=win64 PfBindInterfaceToIndex(ptr long long ptr)
+@ stdcall -arch=win64 PfCreateInterface(long long long long long ptr)
+@ stdcall -arch=win64 PfDeleteInterface(long)
+@ stdcall -arch=win64 PfDeleteLog()
+@ stdcall -arch=win64 PfGetInterfaceStatistics(ptr ptr ptr long)
+@ stdcall -arch=win64 PfMakeLog(ptr)
+@ stdcall -arch=win64 PfRebindFilters(ptr ptr)
+@ stdcall -arch=win64 PfRemoveFilterHandles(ptr long ptr)
+@ stdcall -arch=win64 PfRemoveFiltersFromInterface(ptr long ptr long ptr)
+@ stdcall -arch=win64 PfRemoveGlobalFilterFromInterface(ptr long)
+@ stdcall -arch=win64 PfSetLogBuffer(ptr long long long ptr ptr ptr)
+@ stdcall -arch=win64 PfTestPacket(ptr ptr long ptr ptr)
+@ stdcall -arch=win64 PfUnBindInterface(long)
+@ stdcall RegisterInterfaceTimestampConfigChange(ptr ptr ptr)
+@ stdcall ResolveNeighbor(ptr ptr ptr)
+@ stdcall RestoreMediaSense(ptr ptr)
+@ stdcall SetFlVirtualInterface(ptr)
+@ stdcall SetNetworkInformation(ptr long wstr)
+@ stdcall SetPerTcp6ConnectionStats(ptr long ptr long long)
+@ stdcall SetPerTcpConnectionStats(ptr long ptr long long)
+@ stdcall UnregisterInterfaceTimestampConfigChange(ptr)
+@ stdcall do_echo_rep(ptr long ptr long ptr ptr long long ptr ptr)
+@ stdcall do_echo_req(ptr long ptr long ptr ptr long long ptr ptr)
+@ stdcall register_icmp()

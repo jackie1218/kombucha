@@ -1,37 +1,49 @@
-@ stub HttpAddFragmentToCache
+@ stdcall HttpAddFragmentToCache(ptr wstr ptr ptr ptr)
 @ stdcall HttpAddUrl(ptr wstr ptr)
 @ stdcall HttpAddUrlToUrlGroup(int64 wstr int64 long)
-@ stub HttpCancelHttpRequest
+@ stdcall HttpCancelHttpRequest(ptr int64 ptr)
 @ stdcall HttpCloseRequestQueue(ptr)
 @ stdcall HttpCloseServerSession(int64)
 @ stdcall HttpCloseUrlGroup(int64)
-@ stub HttpControlService
+@ stdcall HttpControlService(ptr long ptr long ptr)
 @ stdcall HttpCreateHttpHandle(ptr long)
 @ stdcall HttpCreateRequestQueue(long wstr ptr long ptr)
+@ stdcall HttpCreateRequestQueueEx(long wstr ptr long ptr long ptr)
 @ stdcall HttpCreateServerSession(long ptr long)
 @ stdcall HttpCreateUrlGroup(int64 ptr long)
+@ stdcall HttpDeclarePush(ptr int64 long wstr str ptr)
+@ stdcall HttpDelegateRequest(ptr int64 ptr long ptr)
+@ stdcall HttpDelegateRequestEx(ptr ptr int64 int64 long ptr)
 @ stdcall HttpDeleteServiceConfiguration(ptr long ptr long ptr)
-@ stub HttpFlushResponseCache
-@ stub HttpGetCounters
+@ stdcall HttpEvaluateRequest(ptr int64 long)
+@ stdcall HttpFindUrlGroupId(wstr ptr ptr)
+@ stdcall HttpFlushResponseCache(ptr wstr long ptr)
+@ stdcall HttpGetCounters(ptr long ptr long ptr ptr)
+@ stdcall HttpGetExtension(long long ptr long)
 @ stdcall HttpInitialize(long long ptr)
-@ stub HttpQueryRequestQueueProperty
-@ stub HttpQueryServerSessionProperty
+@ stdcall HttpIsFeatureSupported(long)
+@ stdcall HttpPrepareUrl(ptr long wstr ptr)
+@ stdcall HttpQueryRequestProperty(ptr int64 long ptr long ptr long ptr ptr)
+@ stdcall HttpQueryRequestQueueProperty(ptr long ptr long long ptr ptr)
+@ stdcall HttpQueryServerSessionProperty(int64 long ptr long ptr)
 @ stdcall HttpQueryServiceConfiguration(ptr long ptr long ptr long ptr ptr)
-@ stub HttpQueryUrlGroupProperty
-@ stub HttpReadFragmentFromCache
-@ stub HttpReceiveClientCertificate
+@ stdcall HttpQueryUrlGroupProperty(int64 long ptr long ptr)
+@ stdcall HttpReadFragmentFromCache(ptr wstr ptr ptr long ptr ptr)
+@ stdcall HttpReceiveClientCertificate(ptr int64 long ptr long ptr ptr)
 @ stdcall HttpReceiveHttpRequest(ptr int64 long ptr long ptr ptr)
 @ stdcall HttpReceiveRequestEntityBody(ptr int64 long ptr long ptr ptr)
 @ stdcall HttpRemoveUrl(ptr wstr)
 @ stdcall HttpRemoveUrlFromUrlGroup(int64 wstr long)
 @ stdcall HttpSendHttpResponse(ptr int64 long ptr ptr ptr ptr long ptr ptr)
 @ stdcall HttpSendResponseEntityBody(ptr int64 long long ptr ptr ptr long ptr ptr)
+@ stdcall HttpSetRequestProperty(ptr int64 long ptr long ptr)
 @ stdcall HttpSetRequestQueueProperty(ptr long ptr long long ptr)
 @ stdcall HttpSetServerSessionProperty(int64 long ptr long)
 @ stdcall HttpSetServiceConfiguration(ptr long ptr long ptr)
 @ stdcall HttpSetUrlGroupProperty(int64 long ptr long)
-@ stub HttpShutdownRequestQueue
+@ stdcall HttpShutdownRequestQueue(ptr)
 @ stdcall HttpTerminate(long ptr)
-@ stub HttpWaitForDemandStart
-@ stub HttpWaitForDisconnect
-@ stub HttpWaitForDisconnectEx
+@ stdcall HttpUpdateServiceConfiguration(ptr long ptr long ptr)
+@ stdcall HttpWaitForDemandStart(ptr ptr)
+@ stdcall HttpWaitForDisconnect(ptr int64 ptr)
+@ stdcall HttpWaitForDisconnectEx(ptr int64 long ptr)

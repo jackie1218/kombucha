@@ -1,115 +1,396 @@
-@ stub AddClusterResourceDependency
-@ stub AddClusterResourceNode
-@ stub BackupClusterDatabase
-@ stub CanResourceBeDependent
-@ stub ChangeClusterResourceGroup
+@ stdcall AddClusterFabricControllerManager(ptr ptr)
+@ stdcall AddClusterGroupDependency(ptr ptr)
+@ stdcall AddClusterGroupDependencyEx(ptr ptr ptr)
+@ stdcall AddClusterGroupSetDependency(ptr ptr)
+@ stdcall AddClusterGroupSetDependencyEx(ptr ptr ptr)
+@ stdcall AddClusterGroupToGroupSetDependency(ptr ptr)
+@ stdcall AddClusterGroupToGroupSetDependencyEx(ptr ptr ptr)
+@ stdcall AddClusterNode(ptr ptr ptr ptr)
+@ stdcall AddClusterNodeEx(ptr ptr ptr ptr ptr)
+@ stdcall AddClusterResourceDependency(ptr ptr)
+@ stdcall AddClusterResourceDependencyEx(ptr ptr ptr)
+@ stdcall AddClusterResourceNode(ptr ptr)
+@ stdcall AddClusterResourceNodeEx(ptr ptr ptr)
+@ stdcall AddClusterStorageNode(ptr ptr ptr ptr ptr ptr)
+@ stdcall AddCrossClusterGroupSetDependency(ptr ptr ptr)
+@ stdcall AddResourceToClusterSharedVolumes(ptr)
+@ stdcall AddResourceToClusterSharedVolumesEx(ptr ptr ptr)
+@ stdcall AddResourceToClusterSharedVolumesEx2(ptr ptr ptr ptr)
+@ stdcall BackupClusterDatabase(ptr ptr)
+@ stdcall CCHlpAddNodeUpdateCluster(ptr ptr ptr)
+@ stdcall CCHlpConfigureNode(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall CCHlpCreateClusterNameCOIfNotExists(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall CCHlpCreateClusterNameInAD(ptr ptr ptr ptr ptr ptr)
+@ stdcall CCHlpGetClusterServiceSecret(ptr ptr)
+@ stdcall CCHlpGetDNSHostLabel(ptr ptr)
+@ stdcall CCHlpRestoreClusterVirtualObjectToInitialState(ptr ptr ptr ptr)
+@ stdcall CanResourceBeDependent(ptr ptr)
+@ stdcall CancelClusterGroupOperation(ptr ptr)
+@ stdcall ChangeClusterResourceGroup(ptr ptr)
+@ stdcall ChangeClusterResourceGroupEx(ptr ptr ptr ptr)
+@ stdcall ChangeClusterResourceGroupEx2(ptr ptr ptr ptr ptr)
 @ stdcall CloseCluster(ptr)
-@ stub CloseClusterGroup
-@ stub CloseClusterNetInterface
-@ stub CloseClusterNetwork
-@ stub CloseClusterNode
-@ stub CloseClusterNotifyPort
-@ stub CloseClusterResource
+@ stdcall CloseClusterGroup(ptr)
+@ stdcall CloseClusterGroupSet(ptr)
+@ stdcall CloseClusterNetInterface(ptr)
+@ stdcall CloseClusterNetwork(ptr)
+@ stdcall CloseClusterNode(ptr)
+@ stdcall CloseClusterNotifyPort(ptr)
+@ stdcall CloseClusterResource(ptr)
+@ stdcall CloseKeyValueStore(ptr)
+@ stdcall CluFreeFaultDomainInfo(ptr)
+@ stdcall CluFreeGuidArrayPtr(ptr)
+@ stdcall CluFreeStr(ptr)
+@ stdcall CluGetDriveInfo(ptr ptr ptr ptr)
+@ stdcall CluGetFaultDomainObject(ptr ptr ptr ptr)
+@ stdcall CluGetFaultDomainObjects(ptr ptr ptr)
+@ stdcall CluRemoveFaultDomainObject(ptr ptr ptr)
+@ stdcall ClusapiSetReasonHandler(ptr)
+@ stdcall ClusterAddGroupToAffinityRule(ptr ptr ptr)
+@ stdcall ClusterAddGroupToGroupSet(ptr ptr)
+@ stdcall ClusterAddGroupToGroupSetWithDomains(ptr ptr ptr ptr)
+@ stdcall ClusterAddGroupToGroupSetWithDomainsEx(ptr ptr ptr ptr ptr)
+@ stdcall ClusterAffinityRuleControl(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterBackupKeyValueStore(ptr ptr ptr)
+@ stdcall ClusterCaptureLiveDump(ptr wstr int128 long long int64 int64 int64 int64 int64 int64 long int128)
+@ stdcall ClusterCaptureLiveDumpEx(ptr wstr int128 long long int64 int64 int64 int64 int64 int64 long int128 long)
+@ stdcall ClusterChangeVMSettings(ptr ptr ptr)
 @ stdcall ClusterCloseEnum(ptr)
-@ stub ClusterControl
-@ stdcall ClusterEnum(ptr long ptr ptr ptr)
-@ stub ClusterGetEnumCount
-@ stub ClusterGroupCloseEnum
-@ stub ClusterGroupControl
-@ stub ClusterGroupEnum
-@ stub ClusterGroupGetEnumCount
-@ stub ClusterGroupOpenEnum
-@ stub ClusterNetInterfaceControl
-@ stub ClusterNetworkCloseEnum
-@ stub ClusterNetworkControl
-@ stub ClusterNetworkEnum
-@ stub ClusterNetworkGetEnumCount
-@ stub ClusterNetworkOpenEnum
-@ stub ClusterNodeCloseEnum
-@ stub ClusterNodeControl
-@ stub ClusterNodeEnum
-@ stub ClusterNodeGetEnumCount
-@ stub ClusterNodeOpenEnum
-@ stdcall ClusterOpenEnum(ptr long)
-@ stub ClusterRegCloseKey
-@ stub ClusterRegCreateKey
-@ stub ClusterRegDeleteKey
-@ stub ClusterRegDeleteValue
-@ stub ClusterRegEnumKey
-@ stub ClusterRegEnumValue
-@ stub ClusterRegGetKeySecurity
-@ stub ClusterRegOpenKey
-@ stub ClusterRegQueryInfoKey
-@ stub ClusterRegQueryValue
-@ stub ClusterRegSetKeySecurity
-@ stub ClusterRegSetValue
-@ stub ClusterResourceCloseEnum
-@ stub ClusterResourceControl
-@ stub ClusterResourceEnum
-@ stub ClusterResourceGetEnumCount
-@ stub ClusterResourceOpenEnum
-@ stub ClusterResourceTypeCloseEnum
-@ stub ClusterResourceTypeControl
-@ stub ClusterResourceTypeEnum
-@ stub ClusterResourceTypeGetEnumCount
-@ stub ClusterResourceTypeOpenEnum
-@ stub CreateClusterGroup
-@ stub CreateClusterNotifyPort
-@ stub CreateClusterResource
-@ stub CreateClusterResourceType
-@ stub DeleteClusterGroup
-@ stub DeleteClusterResource
-@ stub DeleteClusterResourceType
-@ stub EvictClusterNode
-@ stub EvictClusterNodeEx
-@ stub FailClusterResource
-@ stub GetClusterFromGroup
-@ stub GetClusterFromNetInterface
-@ stub GetClusterFromNetwork
-@ stub GetClusterFromNode
-@ stub GetClusterFromResource
-@ stub GetClusterGroupKey
-@ stub GetClusterGroupState
+@ stdcall ClusterCloseEnumEx(ptr)
+@ stdcall ClusterControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateAffinityRule(ptr ptr ptr)
+@ stdcall ClusterCreateClusterStorageEnclosure(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateFaultDomain(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateFaultDomainFromXML(ptr ptr ptr)
+@ stdcall ClusterCreateKeyValueStore(ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateKeyValueStoreManager(ptr ptr ptr ptr)
+@ stdcall ClusterCreateVMReservation(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateVMReservationEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateVMReservationWithDomains(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterCreateVMReservationWithDomainsEx(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterDeleteKeyValueStore(ptr ptr)
+@ stdcall ClusterDeleteKeyValueStoreManager(ptr ptr ptr)
+@ stdcall ClusterEnum(ptr ptr ptr ptr ptr)
+@ stdcall ClusterEnumEx(ptr ptr ptr ptr)
+@ stdcall ClusterFreeMemory(ptr)
+@ stdcall ClusterFreeMrrResponse(ptr)
+@ stdcall ClusterFreeVMReservation(ptr ptr ptr)
+@ stdcall ClusterGetClusterStorageEnclosureObject(ptr ptr ptr ptr)
+@ stdcall ClusterGetClusterStorageEnclosureObjects(ptr ptr ptr ptr ptr)
+@ stdcall ClusterGetDriveInfo(ptr ptr ptr ptr ptr)
+@ stdcall ClusterGetEnumCount(ptr)
+@ stdcall ClusterGetEnumCountEx(ptr)
+@ stdcall ClusterGetFaultDomainObject(ptr ptr ptr ptr)
+@ stdcall ClusterGetFaultDomainObjects(ptr ptr ptr ptr ptr)
+@ stdcall ClusterGetFaultDomainState(ptr ptr ptr ptr)
+@ stdcall ClusterGetFaultDomainXML(ptr ptr ptr)
+@ stdcall ClusterGetKeyValueStoreManagers(ptr ptr ptr)
+@ stdcall ClusterGetKeyValueStores(ptr ptr ptr ptr)
+@ stdcall ClusterGetMaximumAccessForToken(ptr ptr ptr)
+@ stdcall ClusterGetPlacementScore(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGetPlacementScoreEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupCloseEnum(ptr)
+@ stdcall ClusterGroupCloseEnumEx(ptr)
+@ stdcall ClusterGroupControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupEnum(ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupEnumEx(ptr ptr ptr ptr)
+@ stdcall ClusterGroupGetEnumCount(ptr)
+@ stdcall ClusterGroupGetEnumCountEx(ptr)
+@ stdcall ClusterGroupOpenEnum(ptr ptr)
+@ stdcall ClusterGroupOpenEnumEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupSetCloseEnum(ptr)
+@ stdcall ClusterGroupSetControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupSetControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterGroupSetEnum(ptr ptr ptr ptr)
+@ stdcall ClusterGroupSetGetEnumCount(ptr)
+@ stdcall ClusterGroupSetOpenEnum(ptr)
+@ stdcall ClusterKeyValueBatchAddCommand(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueCloseBatch(ptr ptr ptr)
+@ stdcall ClusterKeyValueCloseBatchEx(ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueCreateBatch(ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueStoreCreateKey(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueStoreDeleteKey(ptr ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueStoreQuery(ptr ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueStoreQuery2(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterKeyValueStoreUpdateKey(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNetInterfaceCloseEnum(ptr)
+@ stdcall ClusterNetInterfaceControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNetInterfaceControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNetInterfaceEnum(ptr ptr ptr ptr)
+@ stdcall ClusterNetInterfaceOpenEnum(ptr ptr ptr)
+@ stdcall ClusterNetworkCloseEnum(ptr)
+@ stdcall ClusterNetworkControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNetworkControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNetworkEnum(ptr ptr ptr ptr ptr)
+@ stdcall ClusterNetworkGetEnumCount(ptr)
+@ stdcall ClusterNetworkHealthFreeInterfaceConnections(ptr)
+@ stdcall ClusterNetworkHealthFreeNodeConnections(ptr)
+@ stdcall ClusterNetworkHealthGetInterfaceConnections(ptr ptr ptr)
+@ stdcall ClusterNetworkHealthGetNodeConnections(ptr ptr ptr)
+@ stdcall ClusterNetworkOpenEnum(ptr ptr)
+@ stdcall ClusterNodeCloseEnum(ptr)
+@ stdcall ClusterNodeCloseEnumEx(ptr)
+@ stdcall ClusterNodeControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNodeControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterNodeEnum(ptr ptr ptr ptr ptr)
+@ stdcall ClusterNodeEnumEx(ptr ptr ptr ptr)
+@ stdcall ClusterNodeGetEnumCount(ptr)
+@ stdcall ClusterNodeGetEnumCountEx(ptr)
+@ stdcall ClusterNodeOpenEnum(ptr ptr)
+@ stdcall ClusterNodeOpenEnumEx(ptr ptr ptr)
+@ stdcall ClusterNodeReplacement(ptr ptr ptr)
+@ stdcall ClusterOpenEnum(ptr ptr)
+@ stdcall ClusterOpenEnumEx(ptr ptr ptr)
+@ stdcall ClusterRegBatchAddCommand(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegBatchCloseNotification(ptr)
+@ stdcall ClusterRegBatchReadCommand(ptr ptr)
+@ stdcall ClusterRegCloseBatch(ptr ptr ptr)
+@ stdcall ClusterRegCloseBatchEx(ptr ptr ptr)
+@ stdcall ClusterRegCloseBatchNotifyPort(ptr)
+@ stdcall ClusterRegCloseKey(ptr)
+@ stdcall ClusterRegCloseReadBatch(ptr ptr)
+@ stdcall ClusterRegCloseReadBatchEx(ptr ptr ptr)
+@ stdcall ClusterRegCloseReadBatchReply(ptr)
+@ stdcall ClusterRegCreateBatch(ptr ptr)
+@ stdcall ClusterRegCreateBatchNotifyPort(ptr ptr)
+@ stdcall ClusterRegCreateKey(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegCreateKeyEx(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegCreateKeyForceSync(ptr ptr ptr ptr)
+@ stdcall ClusterRegCreateReadBatch(ptr ptr)
+@ stdcall ClusterRegDeleteKey(ptr ptr)
+@ stdcall ClusterRegDeleteKeyEx(ptr ptr ptr)
+@ stdcall ClusterRegDeleteKeyForceSync(ptr ptr)
+@ stdcall ClusterRegDeleteValue(ptr ptr)
+@ stdcall ClusterRegDeleteValueEx(ptr ptr ptr)
+@ stdcall ClusterRegDeleteValueForceSync(ptr ptr)
+@ stdcall ClusterRegEnumKey(ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegEnumValue(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegGetBatchNotification(ptr ptr)
+@ stdcall ClusterRegGetKeySecurity(ptr ptr ptr ptr)
+@ stdcall ClusterRegOpenKey(ptr ptr ptr ptr)
+@ stdcall ClusterRegQueryAllValues(ptr ptr ptr)
+@ stdcall ClusterRegQueryInfoKey(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegQueryValue(ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegReadBatchAddCommand(ptr ptr ptr)
+@ stdcall ClusterRegReadBatchReplyNextCommand(ptr ptr)
+@ stdcall ClusterRegSetKeySecurity(ptr ptr ptr)
+@ stdcall ClusterRegSetKeySecurityEx(ptr ptr ptr ptr)
+@ stdcall ClusterRegSetValue(ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegSetValueEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegSetValueForceSync(ptr ptr ptr ptr ptr)
+@ stdcall ClusterRegSyncDatabase(ptr ptr)
+@ stdcall ClusterRemoveAffinityRule(ptr ptr)
+@ stdcall ClusterRemoveClusterStorageEnclosure(ptr ptr ptr)
+@ stdcall ClusterRemoveFaultDomain(ptr ptr ptr)
+@ stdcall ClusterRemoveGroupFromAffinityRule(ptr ptr ptr)
+@ stdcall ClusterRemoveGroupFromGroupSet(ptr)
+@ stdcall ClusterRemoveGroupFromGroupSetEx(ptr ptr)
+@ stdcall ClusterResourceCloseEnum(ptr)
+@ stdcall ClusterResourceCloseEnumEx(ptr)
+@ stdcall ClusterResourceControl(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceControlAsUser(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceControlAsUserEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceEnum(ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceEnumEx(ptr ptr ptr ptr)
+@ stdcall ClusterResourceGetEnumCount(ptr)
+@ stdcall ClusterResourceGetEnumCountEx(ptr)
+@ stdcall ClusterResourceOpenEnum(ptr ptr)
+@ stdcall ClusterResourceOpenEnumEx(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceTypeCloseEnum(ptr)
+@ stdcall ClusterResourceTypeControl(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceTypeControlAsUser(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceTypeControlAsUserEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceTypeControlEx(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceTypeEnum(ptr ptr ptr ptr ptr)
+@ stdcall ClusterResourceTypeGetEnumCount(ptr)
+@ stdcall ClusterResourceTypeOpenEnum(ptr ptr ptr)
+@ stdcall ClusterRestoreKeyValueStore(ptr ptr ptr)
+@ stdcall ClusterSendReceiveMrr(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterSendReceiveMrrAsUser(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterSetAccountAccess(ptr ptr ptr ptr)
+@ stdcall ClusterSetClusterStorageEnclosure(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterSetFaultDomain(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterSetNodeFaultDomain(ptr ptr ptr)
+@ stdcall ClusterSharedVolumeClearBackupState(ptr)
+@ stdcall ClusterSharedVolumeSetSnapshotState(int128 wstr long)
+@ stdcall ClusterStmFindDisk(ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterUpgradeFunctionalLevel(ptr ptr ptr ptr)
+@ stdcall ClusterUpgradeFunctionalLevelEx(ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprAddMarker(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprCancel(ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprCaptureState(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprFlush(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprFlush2(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprStart(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprStop(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall ClusterWprStop2(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall CreateCluster(ptr ptr ptr)
+@ stdcall CreateClusterAvailabilitySet(ptr ptr ptr)
+@ stdcall CreateClusterGroup(ptr ptr)
+@ stdcall CreateClusterGroupEx(ptr ptr ptr)
+@ stdcall CreateClusterGroupSet(ptr ptr)
+@ stdcall CreateClusterManagementPoint(ptr ptr ptr ptr ptr)
+@ stdcall CreateClusterNameAccount(ptr ptr ptr ptr)
+@ stdcall CreateClusterNotifyPort(ptr ptr ptr ptr)
+@ stdcall CreateClusterNotifyPortV2(ptr ptr ptr ptr ptr)
+@ stdcall CreateClusterResource(ptr ptr ptr ptr)
+@ stdcall CreateClusterResourceEx(ptr ptr ptr ptr ptr)
+@ stdcall CreateClusterResourceType(ptr ptr ptr ptr ptr ptr)
+@ stdcall CreateClusterResourceTypeEx(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall CreateClusterResourceWithId(ptr ptr ptr ptr ptr)
+@ stdcall DeleteClusterGroup(ptr)
+@ stdcall DeleteClusterGroupEx(ptr ptr)
+@ stdcall DeleteClusterGroupSet(ptr)
+@ stdcall DeleteClusterGroupSetEx(ptr ptr)
+@ stdcall DeleteClusterResource(ptr)
+@ stdcall DeleteClusterResourceEx(ptr ptr)
+@ stdcall DeleteClusterResourceType(ptr ptr)
+@ stdcall DeleteClusterResourceTypeEx(ptr ptr ptr)
+@ stdcall DestroyCluster(ptr ptr ptr ptr)
+@ stdcall DestroyClusterGroup(ptr)
+@ stdcall DestroyClusterGroupEx(ptr ptr)
+@ stdcall DetermineCNOResTypeFromCluster(ptr ptr)
+@ stdcall DetermineCNOResTypeFromNodelist(ptr ptr ptr)
+@ stdcall DetermineClusterCloudTypeFromCluster(ptr ptr)
+@ stdcall DetermineClusterCloudTypeFromNodelist(ptr ptr ptr)
+@ stdcall EvictClusterNode(ptr)
+@ stdcall EvictClusterNodeEx(ptr ptr ptr)
+@ stdcall EvictClusterNodeEx2(ptr ptr ptr ptr)
+@ stdcall FailClusterResource(ptr)
+@ stdcall FailClusterResourceEx(ptr ptr)
+@ stdcall FreeClusFaultDomainInfo(ptr)
+@ stdcall FreeClusFaultDomainInfoArray(ptr)
+@ stdcall FreeClusFaultDomainXML(ptr)
+@ stdcall FreeClusKeyValueEntry(ptr)
+@ stdcall FreeClusKeyValueEntryArray(ptr)
+@ stdcall FreeClusKeyValueStoreInfo(ptr)
+@ stdcall FreeClusKeyValueStoreInfoArray(ptr)
+@ stdcall FreeClusKeyValueStoreManagerInfo(ptr)
+@ stdcall FreeClusKeyValueStoreManagerInfoArray(ptr)
+@ stdcall FreeClusStorageEnclosureInfo(ptr)
+@ stdcall FreeClusStorageEnclosureInfoArray(ptr)
+@ stdcall GetClusterFromGroup(ptr)
+@ stdcall GetClusterFromNetInterface(ptr)
+@ stdcall GetClusterFromNetwork(ptr)
+@ stdcall GetClusterFromNode(ptr)
+@ stdcall GetClusterFromResource(ptr)
+@ stdcall GetClusterGroupKey(ptr ptr)
+@ stdcall GetClusterGroupState(ptr ptr ptr)
 @ stdcall GetClusterInformation(ptr ptr ptr ptr)
-@ stub GetClusterKey
-@ stub GetClusterNetInterface
-@ stub GetClusterNetInterfaceKey
-@ stub GetClusterNetInterfaceState
-@ stub GetClusterNetworkId
-@ stub GetClusterNetworkKey
-@ stub GetClusterNetworkState
-@ stub GetClusterNodeId
-@ stub GetClusterNodeKey
-@ stub GetClusterNodeState
-@ stub GetClusterNotify
-@ stub GetClusterQuorumResource
-@ stub GetClusterResourceKey
-@ stub GetClusterResourceNetworkName
-@ stub GetClusterResourceState
-@ stub GetClusterResourceTypeKey
-@ stdcall GetNodeClusterState(wstr ptr)
-@ stub MoveClusterGroup
-@ stub OfflineClusterGroup
-@ stub OfflineClusterResource
-@ stub OnlineClusterGroup
-@ stub OnlineClusterResource
-@ stdcall OpenCluster(wstr)
-@ stub OpenClusterGroup
-@ stub OpenClusterNetInterface
-@ stub OpenClusterNetwork
-@ stub OpenClusterNode
-@ stub OpenClusterResource
-@ stub PauseClusterNode
-@ stub RegisterClusterNotify
-@ stub RemoveClusterResourceDependency
-@ stub RemoveClusterResourceNode
-@ stub RestoreClusterDatabase
-@ stub ResumeClusterNode
-@ stub SetClusterGroupName
-@ stub SetClusterGroupNodeList
-@ stub SetClusterName
-@ stub SetClusterNetworkName
-@ stub SetClusterNetworkPriorityOrder
-@ stub SetClusterQuorumResource
-@ stub SetClusterResourceName
-@ stub SetClusterServiceAccountPassword
+@ stdcall GetClusterKey(ptr ptr)
+@ stdcall GetClusterNetInterface(ptr ptr ptr ptr ptr)
+@ stdcall GetClusterNetInterfaceKey(ptr ptr)
+@ stdcall GetClusterNetInterfaceState(ptr)
+@ stdcall GetClusterNetworkId(ptr ptr ptr)
+@ stdcall GetClusterNetworkKey(ptr ptr)
+@ stdcall GetClusterNetworkState(ptr)
+@ stdcall GetClusterNodeId(ptr ptr ptr)
+@ stdcall GetClusterNodeKey(ptr ptr)
+@ stdcall GetClusterNodeState(ptr)
+@ stdcall GetClusterNotify(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetClusterNotifyV2(ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetClusterQuorumResource(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetClusterResourceDependencyExpression(ptr ptr ptr)
+@ stdcall GetClusterResourceKey(ptr ptr)
+@ stdcall GetClusterResourceNetworkName(ptr ptr ptr)
+@ stdcall GetClusterResourceState(ptr ptr ptr ptr ptr)
+@ stdcall GetClusterResourceTypeKey(ptr ptr ptr)
+@ stdcall GetClusterSharedVolumeNameForFile(ptr ptr ptr ptr ptr ptr)
+@ stdcall GetClusterUserMgrCredential(ptr ptr ptr ptr ptr)
+@ stdcall GetClusterUserMgrResource(ptr)
+@ stdcall GetNodeCloudTypeDW(ptr ptr)
+@ stdcall GetNodeClusterState(ptr ptr)
+@ stdcall GetNotifyEventHandle(ptr ptr)
+@ stdcall InitializeClusFaultDomainInfo(ptr)
+@ stdcall InitializeClusFaultDomainInfoArray(ptr)
+@ stdcall InitializeClusKeyValueEntry(ptr)
+@ stdcall InitializeClusKeyValueEntryArray(ptr)
+@ stdcall InitializeClusKeyValueStoreInfo(ptr)
+@ stdcall InitializeClusKeyValueStoreInfoArray(ptr)
+@ stdcall InitializeClusKeyValueStoreManagerInfo(ptr)
+@ stdcall InitializeClusKeyValueStoreManagerInfoArray(ptr)
+@ stdcall InitializeClusStorageEnclosureInfo(ptr)
+@ stdcall InitializeClusStorageEnclosureInfoArray(ptr)
+@ stdcall InvokeClusterNativeUpdateControl(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall IsFileOnClusterSharedVolume(ptr ptr)
+@ stdcall MoveClusterGroup(ptr ptr)
+@ stdcall MoveClusterGroupEx(ptr ptr ptr ptr ptr)
+@ stdcall MoveClusterGroupEx2(ptr ptr ptr ptr ptr ptr)
+@ stdcall OfflineClusterGroup(ptr)
+@ stdcall OfflineClusterGroupEx(ptr ptr ptr ptr)
+@ stdcall OfflineClusterGroupEx2(ptr ptr ptr ptr ptr)
+@ stdcall OfflineClusterResource(ptr)
+@ stdcall OfflineClusterResourceEx(ptr ptr ptr ptr)
+@ stdcall OfflineClusterResourceEx2(ptr ptr ptr ptr ptr)
+@ stdcall OnlineClusterGroup(ptr ptr)
+@ stdcall OnlineClusterGroupEx(ptr ptr ptr ptr ptr)
+@ stdcall OnlineClusterGroupEx2(ptr ptr ptr ptr ptr ptr)
+@ stdcall OnlineClusterResource(ptr)
+@ stdcall OnlineClusterResourceEx(ptr ptr ptr ptr)
+@ stdcall OnlineClusterResourceEx2(ptr ptr ptr ptr ptr)
+@ stdcall OpenCluster(ptr)
+@ stdcall OpenClusterEx(ptr ptr ptr)
+@ stdcall OpenClusterEx2(ptr ptr ptr ptr)
+@ stdcall OpenClusterGroup(ptr ptr)
+@ stdcall OpenClusterGroupEx(ptr ptr ptr ptr)
+@ stdcall OpenClusterGroupSet(ptr ptr)
+@ stdcall OpenClusterNetInterface(ptr ptr)
+@ stdcall OpenClusterNetInterfaceEx(ptr ptr ptr ptr)
+@ stdcall OpenClusterNetwork(ptr ptr)
+@ stdcall OpenClusterNetworkEx(ptr ptr ptr ptr)
+@ stdcall OpenClusterNode(ptr ptr)
+@ stdcall OpenClusterNodeById(ptr ptr)
+@ stdcall OpenClusterNodeEx(ptr ptr ptr ptr)
+@ stdcall OpenClusterResource(ptr ptr)
+@ stdcall OpenClusterResourceEx(ptr ptr ptr ptr)
+@ stdcall OpenKeyValueStore(ptr ptr ptr)
+@ stdcall PauseClusterNode(ptr)
+@ stdcall PauseClusterNodeEx(ptr ptr ptr ptr)
+@ stdcall PauseClusterNodeEx2(ptr ptr ptr ptr ptr)
+@ stdcall RegisterClusterNotify(ptr ptr ptr ptr)
+@ stdcall RegisterClusterNotifyV2(ptr int128 ptr ptr)
+@ stdcall RegisterClusterResourceTypeNotifyV2(ptr ptr int64 wstr ptr)
+@ stdcall RemoveClusterFabricControllerManager(ptr ptr)
+@ stdcall RemoveClusterGroupDependency(ptr ptr)
+@ stdcall RemoveClusterGroupDependencyEx(ptr ptr ptr)
+@ stdcall RemoveClusterGroupSetDependency(ptr ptr)
+@ stdcall RemoveClusterGroupSetDependencyEx(ptr ptr ptr)
+@ stdcall RemoveClusterGroupToGroupSetDependency(ptr ptr)
+@ stdcall RemoveClusterGroupToGroupSetDependencyEx(ptr ptr ptr)
+@ stdcall RemoveClusterNameAccount(ptr ptr)
+@ stdcall RemoveClusterResourceDependency(ptr ptr)
+@ stdcall RemoveClusterResourceDependencyEx(ptr ptr ptr)
+@ stdcall RemoveClusterResourceNode(ptr ptr)
+@ stdcall RemoveClusterResourceNodeEx(ptr ptr ptr)
+@ stdcall RemoveClusterStorageNode(ptr ptr ptr ptr)
+@ stdcall RemoveCrossClusterGroupSetDependency(ptr ptr ptr)
+@ stdcall RemoveResourceFromClusterSharedVolumes(ptr)
+@ stdcall RepairClusterNameAccount(ptr ptr ptr ptr)
+@ stdcall RestartClusterResource(ptr ptr)
+@ stdcall RestartClusterResourceEx(ptr ptr ptr)
+@ stdcall RestoreClusterDatabase(ptr ptr ptr)
+@ stdcall ResumeClusterNode(ptr)
+@ stdcall ResumeClusterNodeEx(ptr ptr ptr)
+@ stdcall ResumeClusterNodeEx2(ptr ptr ptr ptr)
+@ stdcall SetClusterGroupName(ptr ptr)
+@ stdcall SetClusterGroupNameEx(ptr ptr ptr)
+@ stdcall SetClusterGroupNodeList(ptr ptr ptr)
+@ stdcall SetClusterGroupNodeListEx(ptr ptr ptr ptr)
+@ stdcall SetClusterGroupSetDependencyExpression(ptr ptr)
+@ stdcall SetClusterGroupSetDependencyExpressionEx(ptr ptr ptr)
+@ stdcall SetClusterName(ptr ptr)
+@ stdcall SetClusterNameEx(ptr ptr ptr)
+@ stdcall SetClusterNetworkName(ptr ptr)
+@ stdcall SetClusterNetworkNameEx(ptr ptr ptr)
+@ stdcall SetClusterNetworkPriorityOrder(ptr ptr ptr)
+@ stdcall SetClusterQuorumResource(ptr ptr ptr)
+@ stdcall SetClusterQuorumResourceEx(ptr ptr ptr ptr)
+@ stdcall SetClusterResourceDependencyExpression(ptr ptr)
+@ stdcall SetClusterResourceName(ptr ptr)
+@ stdcall SetClusterResourceNameEx(ptr ptr ptr)
+@ stdcall SetClusterServiceAccountPassword(ptr ptr ptr ptr ptr)
+@ stdcall SetGroupDependencyExpression(ptr ptr)
+@ stdcall SetGroupDependencyExpressionEx(ptr ptr ptr)

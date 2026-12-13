@@ -13,4 +13,5 @@ SOURCES = \
 	cups.c \
 	localmon.c \
 	localspl.rc \
-	provider.c
+	provider.c \
+	splapi.c
