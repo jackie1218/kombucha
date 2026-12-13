@@ -4718,6 +4718,205 @@ HRESULT WINAPI FindCertsByIssuer(PCERT_CHAIN pCertChains, DWORD *pcbCertChains,
 #define CRYPT_ACQUIRE_PREFER_NCRYPT_KEY_FLAG 0x00020000
 #define CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG   0x00040000
 
+/* CTL subject & property helpers */
+#define CTL_ANY_SUBJECT_TYPE  1
+#define CTL_CERT_SUBJECT_TYPE 2
+
+typedef struct _CTL_ANY_SUBJECT_INFO
+{
+    CRYPT_ALGORITHM_IDENTIFIER SubjectAlgorithm;
+    CRYPT_DATA_BLOB SubjectIdentifier;
+} CTL_ANY_SUBJECT_INFO, *PCTL_ANY_SUBJECT_INFO;
+
+#define CRYPT_KEYID_DELETE_FLAG  0x00000010
+#define CRYPT_KEYID_MACHINE_FLAG 0x00000020
+#define CRYPT_KEYID_SET_NEW_FLAG 0x00002000
+
+#define CRYPT_DEFAULT_CONTEXT_CERT_SIGN_OID       1
+#define CRYPT_DEFAULT_CONTEXT_MULTI_CERT_SIGN_OID 2
+#define CRYPT_DEFAULT_CONTEXT_AUTO_RELEASE_FLAG   0x00000001
+#define CRYPT_DEFAULT_CONTEXT_PROCESS_FLAG        0x00000002
+
+#ifndef CMSG_HASHED_FLAG
+#define CMSG_HASHED_FLAG (1 << CMSG_HASHED)
+#endif
+
+WINCRYPT32API BOOL WINAPI CertIsWeakHash(DWORD dwHashUseType, LPCWSTR pwszCNGHashAlgid,
+ DWORD dwChainFlags, PCCERT_CHAIN_CONTEXT pSignerChainContext, LPFILETIME pTimeStamp,
+ LPCWSTR pwszFileName);
+
+WINCRYPT32API PCTL_ENTRY WINAPI CertFindSubjectInCTL(DWORD dwEncodingType, DWORD dwSubjectType,
+ void *pvSubject, PCCTL_CONTEXT pCtlContext, DWORD dwFlags);
+WINCRYPT32API BOOL WINAPI CertCreateCTLEntryFromCertificateContextProperties(
+ PCCERT_CONTEXT pCertContext, DWORD cOptAttr, PCRYPT_ATTRIBUTE rgOptAttr, DWORD dwFlags,
+ void *pvReserved, PCTL_ENTRY pCtlEntry, DWORD *pcbCtlEntry);
+WINCRYPT32API BOOL WINAPI CertSetCertificateContextPropertiesFromCTLEntry(
+ PCCERT_CONTEXT pCertContext, PCTL_ENTRY pCtlEntry, DWORD dwFlags);
+
+/* Server OCSP response API */
+typedef void *HCERT_SERVER_OCSP_RESPONSE;
+
+typedef struct _CERT_SERVER_OCSP_RESPONSE_CONTEXT
+{
+    DWORD cbSize;
+    BYTE *pbEncodedOcspResponse;
+    DWORD cbEncodedOcspResponse;
+} CERT_SERVER_OCSP_RESPONSE_CONTEXT, *PCERT_SERVER_OCSP_RESPONSE_CONTEXT;
+typedef const CERT_SERVER_OCSP_RESPONSE_CONTEXT *PCCERT_SERVER_OCSP_RESPONSE_CONTEXT;
+
+WINCRYPT32API HCERT_SERVER_OCSP_RESPONSE WINAPI CertOpenServerOcspResponse(
+ PCCERT_CHAIN_CONTEXT pChainContext, DWORD dwFlags, void *pvReserved);
+WINCRYPT32API void WINAPI CertAddRefServerOcspResponse(
+ HCERT_SERVER_OCSP_RESPONSE hServerOcspResponse);
+WINCRYPT32API void WINAPI CertCloseServerOcspResponse(
+ HCERT_SERVER_OCSP_RESPONSE hServerOcspResponse, DWORD dwFlags);
+WINCRYPT32API PCCERT_SERVER_OCSP_RESPONSE_CONTEXT WINAPI CertGetServerOcspResponseContext(
+ HCERT_SERVER_OCSP_RESPONSE hServerOcspResponse, DWORD dwFlags, void *pvReserved);
+WINCRYPT32API void WINAPI CertAddRefServerOcspResponseContext(
+ PCCERT_SERVER_OCSP_RESPONSE_CONTEXT pServerOcspResponseContext);
+WINCRYPT32API void WINAPI CertFreeServerOcspResponseContext(
+ PCCERT_SERVER_OCSP_RESPONSE_CONTEXT pServerOcspResponseContext);
+
+/* Certificate selection, strong hash & logo/biometric info */
+typedef struct _CERT_SELECT_CHAIN_PARA
+{
+    HCERTCHAINENGINE hChainEngine;
+    PFILETIME pTime;
+    HCERTSTORE hAdditionalStore;
+    PCERT_CHAIN_PARA pChainPara;
+    DWORD dwFlags;
+} CERT_SELECT_CHAIN_PARA, *PCERT_SELECT_CHAIN_PARA;
+typedef const CERT_SELECT_CHAIN_PARA *PCCERT_SELECT_CHAIN_PARA;
+
+typedef struct _CERT_SELECT_CRITERIA
+{
+    DWORD dwType;
+    DWORD cPara;
+    void **ppPara;
+} CERT_SELECT_CRITERIA, *PCERT_SELECT_CRITERIA;
+typedef const CERT_SELECT_CRITERIA *PCCERT_SELECT_CRITERIA;
+
+WINCRYPT32API BOOL WINAPI CertSelectCertificateChains(LPCGUID pSelectionContext, DWORD dwFlags,
+ PCCERT_SELECT_CHAIN_PARA pChainParameters, DWORD cCriteria, PCCERT_SELECT_CRITERIA rgpCriteria,
+ HCERTSTORE hStore, PDWORD pcSelection, PCCERT_CHAIN_CONTEXT **pprgpSelection);
+typedef const CERT_STRONG_SIGN_PARA *PCCERT_STRONG_SIGN_PARA;
+
+WINCRYPT32API BOOL WINAPI CertIsStrongHashToSign(PCCERT_STRONG_SIGN_PARA pStrongSignPara,
+ LPCWSTR pwszCNGHashAlgid, PCCERT_CONTEXT pSigningCert);
+WINCRYPT32API BOOL WINAPI CertRetrieveLogoOrBiometricInfo(PCCERT_CONTEXT pCertContext,
+ LPCSTR lpszLogoOrBiometricType, DWORD dwRetrievalFlags, DWORD dwTimeout, DWORD dwFlags,
+ void *pvReserved, BYTE **ppbData, DWORD *pcbData, LPWSTR *ppwszMimeType);
+
+/* Key identifier property API */
+typedef BOOL (WINAPI *PFN_CRYPT_ENUM_KEYID_PROP)(const CRYPT_HASH_BLOB *pKeyIdentifier,
+ DWORD dwFlags, void *pvReserved, void *pvArg, DWORD cProp, DWORD *rgdwPropId,
+ void **rgpvData, DWORD *rgcbData);
+
+WINCRYPT32API BOOL WINAPI CryptCreateKeyIdentifierFromCSP(DWORD dwCertEncodingType,
+ LPCSTR pszPubKeyOID, const PUBLICKEYSTRUC *pPubKeyStruc, DWORD cbPubKeyStruc,
+ DWORD dwFlags, void *pvReserved, BYTE *pbHash, DWORD *pcbHash);
+WINCRYPT32API BOOL WINAPI CryptGetKeyIdentifierProperty(const CRYPT_HASH_BLOB *pKeyIdentifier,
+ DWORD dwPropId, DWORD dwFlags, LPCWSTR pwszComputerName, void *pvReserved,
+ void *pvData, DWORD *pcbData);
+WINCRYPT32API BOOL WINAPI CryptEnumKeyIdentifierProperties(const CRYPT_HASH_BLOB *pKeyIdentifier,
+ DWORD dwPropId, DWORD dwFlags, LPCWSTR pwszComputerName, void *pvReserved,
+ void *pvArg, PFN_CRYPT_ENUM_KEYID_PROP pfnEnum);
+
+/* BCrypt public key export */
+WINCRYPT32API BOOL WINAPI CryptExportPublicKeyInfoFromBCryptKeyHandle(void *hBCryptKey,
+ DWORD dwCertEncodingType, LPSTR pszPublicKeyObjId, DWORD dwFlags, void *pvAuxInfo,
+ PCERT_PUBLIC_KEY_INFO pInfo, DWORD *pcbInfo);
+
+/* PKCS#8 import/export */
+typedef struct _CRYPT_PRIVATE_KEY_INFO
+{
+    DWORD Version;
+    CRYPT_ALGORITHM_IDENTIFIER Algorithm;
+    CRYPT_DER_BLOB PrivateKey;
+    PCRYPT_ATTRIBUTES pAttributes;
+} CRYPT_PRIVATE_KEY_INFO, *PCRYPT_PRIVATE_KEY_INFO;
+
+typedef BOOL (WINAPI *PCRYPT_RESOLVE_HCRYPTPROV_FUNC)(CRYPT_PRIVATE_KEY_INFO *pPrivateKeyInfo,
+ HCRYPTPROV *phCryptProv, LPVOID pVoidResolveFunc);
+typedef BOOL (WINAPI *PCRYPT_DECRYPT_PRIVATE_KEY_FUNC)(CRYPT_ALGORITHM_IDENTIFIER Algorithm,
+ CRYPT_DATA_BLOB EncryptedPrivateKey, BYTE *pbClearTextKey, DWORD *pcbClearTextKey,
+ LPVOID pVoidDecryptFunc);
+typedef BOOL (WINAPI *PCRYPT_ENCRYPT_PRIVATE_KEY_FUNC)(CRYPT_ALGORITHM_IDENTIFIER *pAlgorithm,
+ CRYPT_DATA_BLOB *pClearTextPrivateKey, BYTE *pbEncryptedKey, DWORD *pcbEncryptedKey,
+ LPVOID pVoidEncryptFunc);
+
+typedef struct _CRYPT_PKCS8_IMPORT_PARAMS
+{
+    CRYPT_DIGEST_BLOB PrivateKey;
+    PCRYPT_RESOLVE_HCRYPTPROV_FUNC pResolvehCryptProvFunc;
+    LPVOID pVoidResolveFunc;
+    PCRYPT_DECRYPT_PRIVATE_KEY_FUNC pDecryptPrivateKeyFunc;
+    LPVOID pVoidDecryptFunc;
+} CRYPT_PKCS8_IMPORT_PARAMS, *PCRYPT_PKCS8_IMPORT_PARAMS;
+
+typedef struct _CRYPT_PKCS8_EXPORT_PARAMS
+{
+    HCRYPTPROV hCryptProv;
+    DWORD dwKeySpec;
+    LPSTR pszPrivateKeyObjId;
+    PCRYPT_ENCRYPT_PRIVATE_KEY_FUNC pEncryptPrivateKeyFunc;
+    LPVOID pVoidEncryptFunc;
+} CRYPT_PKCS8_EXPORT_PARAMS, *PCRYPT_PKCS8_EXPORT_PARAMS;
+
+WINCRYPT32API BOOL WINAPI CryptExportPKCS8(HCRYPTPROV hCryptProv, DWORD dwKeySpec,
+ LPSTR pszPrivateKeyObjId, DWORD dwFlags, void *pvAuxInfo, BYTE *pbPrivateKeyBlob,
+ DWORD *pcbPrivateKeyBlob);
+WINCRYPT32API BOOL WINAPI CryptImportPKCS8(CRYPT_PKCS8_IMPORT_PARAMS sPrivateKeyAndParams,
+ DWORD dwFlags, HCRYPTPROV *phCryptProv, void *pvAuxInfo);
+
+/* Timestamp API */
+typedef struct _CRYPT_TIMESTAMP_PARA
+{
+    LPCSTR pszTSAPolicyId;
+    BOOL fRequestCerts;
+    CRYPT_INTEGER_BLOB Nonce;
+    DWORD cExtension;
+    PCERT_EXTENSION rgExtension;
+} CRYPT_TIMESTAMP_PARA, *PCRYPT_TIMESTAMP_PARA;
+
+typedef struct _CRYPT_TIMESTAMP_ACCURACY
+{
+    DWORD dwSeconds;
+    DWORD dwMillis;
+    DWORD dwMicros;
+} CRYPT_TIMESTAMP_ACCURACY, *PCRYPT_TIMESTAMP_ACCURACY;
+
+typedef struct _CRYPT_TIMESTAMP_INFO
+{
+    DWORD dwVersion;
+    LPSTR pszTSAPolicyId;
+    CRYPT_ALGORITHM_IDENTIFIER HashAlgorithm;
+    CRYPT_DER_BLOB HashedMessage;
+    CRYPT_INTEGER_BLOB SerialNumber;
+    FILETIME ftTime;
+    PCRYPT_TIMESTAMP_ACCURACY pvAccuracy;
+    BOOL fOrdering;
+    CRYPT_DER_BLOB Nonce;
+    CRYPT_DER_BLOB Tsa;
+    DWORD cExtension;
+    PCERT_EXTENSION rgExtension;
+} CRYPT_TIMESTAMP_INFO, *PCRYPT_TIMESTAMP_INFO;
+
+typedef struct _CRYPT_TIMESTAMP_CONTEXT
+{
+    DWORD cbEncoded;
+    BYTE *pbEncoded;
+    PCRYPT_TIMESTAMP_INFO pTimeStamp;
+} CRYPT_TIMESTAMP_CONTEXT, *PCRYPT_TIMESTAMP_CONTEXT;
+
+WINCRYPT32API BOOL WINAPI CryptRetrieveTimeStamp(LPCWSTR wszUrl, DWORD dwRetrievalFlags,
+ DWORD dwTimeout, LPCSTR pszHashId, const CRYPT_TIMESTAMP_PARA *pPara,
+ const BYTE *pbData, DWORD cbData, PCRYPT_TIMESTAMP_CONTEXT *ppTsContext,
+ PCCERT_CONTEXT *ppTsSigner, HCERTSTORE *phStore);
+WINCRYPT32API BOOL WINAPI CryptVerifyTimeStampSignature(const BYTE *pbTSContentInfo,
+ DWORD cbTSContentInfo, const BYTE *pbData, DWORD cbData, HCERTSTORE hAdditionalStore,
+ PCRYPT_TIMESTAMP_CONTEXT *ppTsContext, PCCERT_CONTEXT *ppTsSigner, HCERTSTORE *phStore);
+
 #ifdef __cplusplus
 }
 #endif

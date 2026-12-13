@@ -1159,3 +1159,55 @@ void WINAPI DevFreeObjectProperties( ULONG len, const DEVPROPERTY *props )
         free( properties[i].Buffer );
     free( properties );
 }
+
+HRESULT WINAPI DevCreateObjectQueryFromIdEx( DEV_OBJECT_TYPE type, const WCHAR *id, ULONG flags,
+        ULONG props_len, const DEVPROPCOMPKEY *props, ULONG filters_len,
+        const DEVPROP_FILTER_EXPRESSION *filters, ULONG params_len,
+        const DEV_QUERY_PARAMETER *params, PDEV_QUERY_RESULT_CALLBACK callback,
+        void *user_data, HDEVQUERY *devquery )
+{
+    TRACE( "(%d, %s, %#lx, %lu, %p, %lu, %p, %lu, %p, %p, %p, %p)\n", type, debugstr_w(id), flags,
+           props_len, props, filters_len, filters, params_len, params, callback, user_data, devquery );
+    if (!id || !*id || !devquery) return E_INVALIDARG;
+    return DevCreateObjectQueryEx( type, flags, props_len, props, filters_len, filters,
+                                   params_len, params, callback, user_data, devquery );
+}
+
+HRESULT WINAPI DevCreateObjectQueryFromId( DEV_OBJECT_TYPE type, const WCHAR *id, ULONG flags,
+        ULONG props_len, const DEVPROPCOMPKEY *props, ULONG filters_len,
+        const DEVPROP_FILTER_EXPRESSION *filters, PDEV_QUERY_RESULT_CALLBACK callback,
+        void *user_data, HDEVQUERY *devquery )
+{
+    return DevCreateObjectQueryFromIdEx( type, id, flags, props_len, props, filters_len, filters,
+                                         0, NULL, callback, user_data, devquery );
+}
+
+HRESULT WINAPI DevCreateObjectQueryFromIdsEx( DEV_OBJECT_TYPE type, const WCHAR *id_sz, ULONG flags,
+        ULONG props_len, const DEVPROPCOMPKEY *props, ULONG filters_len,
+        const DEVPROP_FILTER_EXPRESSION *filters, ULONG params_len,
+        const DEV_QUERY_PARAMETER *params, PDEV_QUERY_RESULT_CALLBACK callback,
+        void *user_data, HDEVQUERY *devquery )
+{
+    TRACE( "(%d, %s, %#lx, %lu, %p, %lu, %p, %lu, %p, %p, %p, %p)\n", type, debugstr_w(id_sz), flags,
+           props_len, props, filters_len, filters, params_len, params, callback, user_data, devquery );
+    if (!id_sz || !*id_sz || !devquery) return E_INVALIDARG;
+    return DevCreateObjectQueryEx( type, flags, props_len, props, filters_len, filters,
+                                   params_len, params, callback, user_data, devquery );
+}
+
+HRESULT WINAPI DevCreateObjectQueryFromIds( DEV_OBJECT_TYPE type, const WCHAR *id_sz, ULONG flags,
+        ULONG props_len, const DEVPROPCOMPKEY *props, ULONG filters_len,
+        const DEVPROP_FILTER_EXPRESSION *filters, PDEV_QUERY_RESULT_CALLBACK callback,
+        void *user_data, HDEVQUERY *devquery )
+{
+    return DevCreateObjectQueryFromIdsEx( type, id_sz, flags, props_len, props, filters_len, filters,
+                                          0, NULL, callback, user_data, devquery );
+}
+
+HRESULT WINAPI DevSetObjectProperties( DEV_OBJECT_TYPE type, const WCHAR *id, ULONG props_len,
+        const DEVPROPERTY *props )
+{
+    FIXME( "(%d, %s, %lu, %p) stub\n", type, debugstr_w(id), props_len, props );
+    if (!id || !*id || (!!props_len != !!props)) return E_INVALIDARG;
+    return E_NOTIMPL;
+}

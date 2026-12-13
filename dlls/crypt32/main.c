@@ -93,51 +93,7 @@ static HCRYPTPROV CRYPT_GetDefaultProvider(void)
     return hDefProv;
 }
 
-typedef void * HLRUCACHE;
-
-/* this function is called by Internet Explorer when it is about to verify a
- * downloaded component.  The first parameter appears to be a pointer to an
- * unknown type, native fails unless it points to a buffer of at least 20 bytes.
- * The second parameter appears to be an out parameter, whatever it's set to is
- * passed (by cryptnet.dll) to I_CryptFlushLruCache.
- */
-BOOL WINAPI I_CryptCreateLruCache(void *unknown, HLRUCACHE *out)
-{
-    FIXME("(%p, %p): stub!\n", unknown, out);
-    *out = (void *)0xbaadf00d;
-    return TRUE;
-}
-
-BOOL WINAPI I_CryptFindLruEntry(DWORD unk0, DWORD unk1)
-{
-    FIXME("(%08lx, %08lx): stub!\n", unk0, unk1);
-    return FALSE;
-}
-
-BOOL WINAPI I_CryptFindLruEntryData(DWORD unk0, DWORD unk1, DWORD unk2)
-{
-    FIXME("(%08lx, %08lx, %08lx): stub!\n", unk0, unk1, unk2);
-    return FALSE;
-}
-
-BOOL WINAPI I_CryptCreateLruEntry(HLRUCACHE h, PCRYPT_DATA_BLOB data, LPVOID pv_data, void **out)
-{
-    FIXME("(%p, %p, %p, %p): stub!\n", h, data, pv_data, out);
-    if (out) *out = NULL;
-    return FALSE;
-}
-
-DWORD WINAPI I_CryptFlushLruCache(HLRUCACHE h, DWORD unk0, DWORD unk1)
-{
-    FIXME("(%p, %08lx, %08lx): stub!\n", h, unk0, unk1);
-    return 0;
-}
-
-HLRUCACHE WINAPI I_CryptFreeLruCache(HLRUCACHE h, DWORD unk0, DWORD unk1)
-{
-    FIXME("(%p, %08lx, %08lx): stub!\n", h, unk0, unk1);
-    return h;
-}
+/* LRU cache functions are implemented in lru.c */
 
 LPVOID WINAPI CryptMemAlloc(ULONG cbSize)
 {
@@ -376,4 +332,131 @@ ASN1encoding_t WINAPI I_CryptGetAsn1Encoder(HCRYPTASN1MODULE x)
 {
     FIXME("(%08lx): stub\n", x);
     return NULL;
+}
+
+BOOL WINAPI I_CryptUninstallOssGlobal(DWORD x)
+{
+    TRACE("(%08lx)\n", x);
+    return TRUE;
+}
+
+BOOL WINAPI I_CryptGetDefaultCryptProvForEncrypt(ALG_ID aiPubKey, ALG_ID aiEncrypt, DWORD dwBitLen)
+{
+    HCRYPTPROV prov;
+
+    TRACE("(%#x, %#x, %lu)\n", aiPubKey, aiEncrypt, dwBitLen);
+    prov = I_CryptGetDefaultCryptProv(aiEncrypt ? aiEncrypt : aiPubKey);
+    if (prov)
+    {
+        CryptReleaseContext(prov, 0);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+/* Win32 Unicode compatibility wrappers (*U exports) */
+
+BOOL WINAPI CryptEnumProvidersU(DWORD dwIndex, DWORD *pdwReserved, DWORD dwFlags,
+                                DWORD *pdwProvType, LPWSTR pszProvName, DWORD *pcbProvName)
+{
+    return CryptEnumProvidersW(dwIndex, pdwReserved, dwFlags, pdwProvType, pszProvName, pcbProvName);
+}
+
+BOOL WINAPI CryptSetProviderU(LPCWSTR pszProvName, DWORD dwProvType)
+{
+    return CryptSetProviderW(pszProvName, dwProvType);
+}
+
+BOOL WINAPI CryptSignHashU(HCRYPTHASH hHash, DWORD dwKeySpec, LPCWSTR sDescription,
+                           DWORD dwFlags, BYTE *pbSignature, DWORD *pdwSigLen)
+{
+    return CryptSignHashW(hHash, dwKeySpec, sDescription, dwFlags, pbSignature, pdwSigLen);
+}
+
+BOOL WINAPI CryptVerifySignatureU(HCRYPTHASH hHash, const BYTE *pbSignature, DWORD dwSigLen,
+                                  HCRYPTKEY hPubKey, LPCWSTR sDescription, DWORD dwFlags)
+{
+    return CryptVerifySignatureW(hHash, pbSignature, dwSigLen, hPubKey, sDescription, dwFlags);
+}
+
+LSTATUS WINAPI RegCreateKeyExU(HKEY hKey, LPCWSTR lpSubKey, DWORD Reserved, LPWSTR lpClass,
+                               DWORD dwOptions, REGSAM samDesired,
+                               LPSECURITY_ATTRIBUTES lpSecurityAttributes, PHKEY phkResult,
+                               LPDWORD lpdwDisposition)
+{
+    return RegCreateKeyExW(hKey, lpSubKey, Reserved, lpClass, dwOptions, samDesired,
+                           lpSecurityAttributes, phkResult, lpdwDisposition);
+}
+
+LSTATUS WINAPI RegCreateHKCUKeyExU(HKEY hKey, LPCWSTR lpSubKey, DWORD Reserved, LPWSTR lpClass,
+                                   DWORD dwOptions, REGSAM samDesired,
+                                   LPSECURITY_ATTRIBUTES lpSecurityAttributes, PHKEY phkResult,
+                                   LPDWORD lpdwDisposition)
+{
+    HKEY hkcu = NULL;
+    LSTATUS ret;
+
+    if (hKey == HKEY_CURRENT_USER && !RegOpenCurrentUser(samDesired, &hkcu))
+    {
+        ret = RegCreateKeyExW(hkcu, lpSubKey, Reserved, lpClass, dwOptions, samDesired,
+                              lpSecurityAttributes, phkResult, lpdwDisposition);
+        RegCloseKey(hkcu);
+        return ret;
+    }
+    return RegCreateKeyExW(hKey, lpSubKey, Reserved, lpClass, dwOptions, samDesired,
+                           lpSecurityAttributes, phkResult, lpdwDisposition);
+}
+
+LSTATUS WINAPI RegDeleteValueU(HKEY hKey, LPCWSTR lpValueName)
+{
+    return RegDeleteValueW(hKey, lpValueName);
+}
+
+LSTATUS WINAPI RegEnumValueU(HKEY hKey, DWORD dwIndex, LPWSTR lpValueName, LPDWORD lpcchValueName,
+                             LPDWORD lpReserved, LPDWORD lpType, LPBYTE lpData, LPDWORD lpcbData)
+{
+    return RegEnumValueW(hKey, dwIndex, lpValueName, lpcchValueName, lpReserved, lpType, lpData, lpcbData);
+}
+
+LSTATUS WINAPI RegOpenKeyExU(HKEY hKey, LPCWSTR lpSubKey, DWORD ulOptions, REGSAM samDesired,
+                             PHKEY phkResult)
+{
+    return RegOpenKeyExW(hKey, lpSubKey, ulOptions, samDesired, phkResult);
+}
+
+LSTATUS WINAPI RegOpenHKCUKeyExU(HKEY hKey, LPCWSTR lpSubKey, DWORD ulOptions, REGSAM samDesired,
+                                 PHKEY phkResult)
+{
+    HKEY hkcu = NULL;
+    LSTATUS ret;
+
+    if (hKey == HKEY_CURRENT_USER && !RegOpenCurrentUser(samDesired, &hkcu))
+    {
+        ret = RegOpenKeyExW(hkcu, lpSubKey, ulOptions, samDesired, phkResult);
+        RegCloseKey(hkcu);
+        return ret;
+    }
+    return RegOpenKeyExW(hKey, lpSubKey, ulOptions, samDesired, phkResult);
+}
+
+LSTATUS WINAPI RegQueryInfoKeyU(HKEY hKey, LPWSTR lpClass, LPDWORD lpcchClass, LPDWORD lpReserved,
+                                LPDWORD lpcSubKeys, LPDWORD lpcbMaxSubKeyLen, LPDWORD lpcbMaxClassLen,
+                                LPDWORD lpcValues, LPDWORD lpcbMaxValueNameLen, LPDWORD lpcbMaxValueLen,
+                                LPDWORD lpcbSecurityDescriptor, PFILETIME lpftLastWriteTime)
+{
+    return RegQueryInfoKeyW(hKey, lpClass, lpcchClass, lpReserved, lpcSubKeys, lpcbMaxSubKeyLen,
+                            lpcbMaxClassLen, lpcValues, lpcbMaxValueNameLen, lpcbMaxValueLen,
+                            lpcbSecurityDescriptor, lpftLastWriteTime);
+}
+
+LSTATUS WINAPI RegQueryValueExU(HKEY hKey, LPCWSTR lpValueName, LPDWORD lpReserved, LPDWORD lpType,
+                                LPBYTE lpData, LPDWORD lpcbData)
+{
+    return RegQueryValueExW(hKey, lpValueName, lpReserved, lpType, lpData, lpcbData);
+}
+
+LSTATUS WINAPI RegSetValueExU(HKEY hKey, LPCWSTR lpValueName, DWORD Reserved, DWORD dwType,
+                              const BYTE *lpData, DWORD cbData)
+{
+    return RegSetValueExW(hKey, lpValueName, Reserved, dwType, lpData, cbData);
 }

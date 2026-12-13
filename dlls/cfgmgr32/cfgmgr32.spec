@@ -1,13 +1,13 @@
 @ stdcall CMP_GetBlockedDriverInfo(ptr ptr long ptr)
 @ stdcall CMP_GetServerSideDeviceInstallFlags(ptr long ptr)
 @ stdcall CMP_Init_Detection(long)
-@ stub CMP_RegisterServiceNotification
+@ stdcall CMP_RegisterServiceNotification(ptr ptr long long)
 @ stdcall CMP_Register_Notification(ptr ptr ptr wstr ptr)
 @ stdcall CMP_Report_LogOn(long long)
 @ stdcall CMP_WaitNoPendingInstallEvents(long)
 @ stdcall CMP_WaitServicesAvailable(ptr)
-@ stub CM_Add_Driver_PackageW
-@ stub CM_Add_Driver_Package_ExW
+@ stdcall CM_Add_Driver_PackageW(wstr wstr wstr long long ptr long ptr ptr ptr)
+@ stdcall CM_Add_Driver_Package_ExW(wstr wstr wstr long long ptr long ptr ptr ptr ptr)
 @ stdcall CM_Add_Empty_Log_Conf(ptr long long long)
 @ stdcall CM_Add_Empty_Log_Conf_Ex(ptr long long long ptr)
 @ stdcall CM_Add_IDA(long str long)
@@ -17,7 +17,7 @@
 @ stdcall CM_Add_Range(int64 int64 ptr long)
 @ stdcall CM_Add_Res_Des(ptr ptr long ptr long long)
 @ stdcall CM_Add_Res_Des_Ex(ptr ptr long ptr long long ptr)
-@ stub CM_Apply_PowerScheme
+@ stdcall CM_Apply_PowerScheme()
 @ stdcall CM_Connect_MachineA(str ptr)
 @ stdcall CM_Connect_MachineW(wstr ptr)
 @ stdcall CM_Create_DevNodeA(ptr str long long)
@@ -33,9 +33,9 @@
 @ stdcall CM_Delete_Device_Interface_KeyW(wstr long)
 @ stdcall CM_Delete_Device_Interface_Key_ExA(str long ptr)
 @ stdcall CM_Delete_Device_Interface_Key_ExW(wstr long ptr)
-@ stub CM_Delete_Driver_PackageW
-@ stub CM_Delete_Driver_Package_ExW
-@ stub CM_Delete_PowerScheme
+@ stdcall CM_Delete_Driver_PackageW(wstr wstr wstr long ptr ptr)
+@ stdcall CM_Delete_Driver_Package_ExW(wstr wstr wstr long ptr ptr ptr)
+@ stdcall CM_Delete_PowerScheme(ptr ptr)
 @ stdcall CM_Delete_Range(int64 int64 ptr long)
 @ stdcall CM_Detect_Resource_Conflict(long long ptr long ptr long)
 @ stdcall CM_Detect_Resource_Conflict_Ex(long long ptr long ptr long ptr)
@@ -43,7 +43,7 @@
 @ stdcall CM_Disable_DevNode_Ex(long long ptr)
 @ stdcall CM_Disconnect_Machine(ptr)
 @ stdcall CM_Dup_Range_List(ptr ptr long)
-@ stub CM_Duplicate_PowerScheme
+@ stdcall CM_Duplicate_PowerScheme(ptr ptr ptr)
 @ stdcall CM_Enable_DevNode(long long)
 @ stdcall CM_Enable_DevNode_Ex(long long ptr)
 @ stdcall CM_Enumerate_Classes(long ptr long)
@@ -155,7 +155,7 @@
 @ stdcall CM_Get_Sibling_Ex(ptr long long ptr)
 @ stdcall CM_Get_Version()
 @ stdcall CM_Get_Version_Ex(ptr)
-@ stub CM_Import_PowerScheme
+@ stdcall CM_Import_PowerScheme(ptr wstr ptr)
 @ stdcall CM_Install_DevNodeW(long wstr long)
 @ stdcall CM_Install_DevNode_ExW(long wstr long long long long long long ptr)
 @ stdcall CM_Intersect_Range_List(ptr ptr ptr long)
@@ -190,10 +190,10 @@
 @ stdcall CM_Query_And_Remove_SubTreeW(long ptr ptr long long)
 @ stdcall CM_Query_And_Remove_SubTree_ExA(long ptr ptr long long ptr)
 @ stdcall CM_Query_And_Remove_SubTree_ExW(long ptr ptr long long ptr)
-@ stub CM_Query_Arbitrator_Free_Data
-@ stub CM_Query_Arbitrator_Free_Data_Ex
-@ stub CM_Query_Arbitrator_Free_Size
-@ stub CM_Query_Arbitrator_Free_Size_Ex
+@ stdcall CM_Query_Arbitrator_Free_Data(ptr long long long long)
+@ stdcall CM_Query_Arbitrator_Free_Data_Ex(ptr long long long long ptr)
+@ stdcall CM_Query_Arbitrator_Free_Size(ptr long long long)
+@ stdcall CM_Query_Arbitrator_Free_Size_Ex(ptr long long long ptr)
 @ stdcall CM_Query_Remove_SubTree(long long)
 @ stdcall CM_Query_Remove_SubTree_Ex(long long ptr)
 @ stdcall CM_Query_Resource_Conflict_List(ptr long long ptr long long ptr)
@@ -214,11 +214,11 @@
 @ stdcall CM_Request_Device_Eject_ExW(long ptr ptr long long ptr)
 @ stdcall CM_Request_Eject_PC()
 @ stdcall CM_Request_Eject_PC_Ex(ptr)
-@ stub CM_RestoreAll_DefaultPowerSchemes
-@ stub CM_Restore_DefaultPowerScheme
+@ stdcall CM_RestoreAll_DefaultPowerSchemes(ptr)
+@ stdcall CM_Restore_DefaultPowerScheme(ptr ptr)
 @ stdcall CM_Run_Detection(long)
 @ stdcall CM_Run_Detection_Ex(long ptr)
-@ stub CM_Set_ActiveScheme
+@ stdcall CM_Set_ActiveScheme(ptr ptr)
 @ stdcall CM_Set_Class_PropertyW(ptr ptr long ptr long long)
 @ stdcall CM_Set_Class_Property_ExW(ptr ptr long ptr long long ptr)
 @ stdcall CM_Set_Class_Registry_PropertyA(ptr long ptr long long ptr)
@@ -249,14 +249,14 @@
 @ stdcall CM_Unregister_Device_Interface_ExA(str long ptr)
 @ stdcall CM_Unregister_Device_Interface_ExW(wstr long ptr)
 @ stdcall CM_Unregister_Notification(ptr)
-@ stub CM_Write_UserPowerKey
+@ stdcall CM_Write_UserPowerKey(ptr ptr ptr long long long ptr long)
 @ stdcall DevCloseObjectQuery(ptr)
 @ stdcall DevCreateObjectQuery(long long long ptr long ptr ptr ptr ptr)
 @ stdcall DevCreateObjectQueryEx(long long long ptr long ptr long ptr ptr ptr ptr)
-@ stub DevCreateObjectQueryFromId
-@ stub DevCreateObjectQueryFromIdEx
-@ stub DevCreateObjectQueryFromIds
-@ stub DevCreateObjectQueryFromIdsEx
+@ stdcall DevCreateObjectQueryFromId(long wstr long long ptr long ptr ptr ptr ptr)
+@ stdcall DevCreateObjectQueryFromIdEx(long wstr long long ptr long ptr long ptr ptr ptr ptr)
+@ stdcall DevCreateObjectQueryFromIds(long wstr long long ptr long ptr ptr ptr ptr)
+@ stdcall DevCreateObjectQueryFromIdsEx(long wstr long long ptr long ptr long ptr ptr ptr ptr)
 @ stdcall DevFindProperty(ptr long wstr long ptr)
 @ stdcall DevFreeObjectProperties(long ptr)
 @ stdcall DevFreeObjects(long ptr)
@@ -264,7 +264,7 @@
 @ stdcall DevGetObjectPropertiesEx(long ptr long long ptr long ptr ptr ptr)
 @ stdcall DevGetObjects(long long long ptr long ptr ptr ptr)
 @ stdcall DevGetObjectsEx(long long long ptr long ptr long ptr ptr ptr)
-@ stub DevSetObjectProperties
+@ stdcall DevSetObjectProperties(long wstr long ptr)
 @ stdcall SwDeviceClose(ptr)
 @ stdcall SwDeviceCreate(wstr wstr ptr long ptr ptr ptr ptr)
 @ stdcall SwDeviceGetLifetime(ptr ptr)

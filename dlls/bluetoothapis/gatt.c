@@ -214,3 +214,129 @@ HRESULT WINAPI BluetoothGATTGetCharacteristicValue( HANDLE device, BTH_LE_GATT_C
     free( params );
     return ret;
 }
+
+typedef ULONG64 BTH_LE_GATT_RELIABLE_WRITE_CONTEXT, *PBTH_LE_GATT_RELIABLE_WRITE_CONTEXT;
+typedef HANDLE BLUETOOTH_GATT_EVENT_HANDLE, *PBLUETOOTH_GATT_EVENT_HANDLE;
+
+HRESULT WINAPI BluetoothGATTBeginReliableWrite( HANDLE device,
+        PBTH_LE_GATT_RELIABLE_WRITE_CONTEXT context, ULONG flags )
+{
+    FIXME( "(%p, %p, %#lx) stub\n", device, context, flags );
+    if (!device)
+        return E_HANDLE;
+    if (!context)
+        return E_INVALIDARG;
+    *context = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTEndReliableWrite( HANDLE device,
+        BTH_LE_GATT_RELIABLE_WRITE_CONTEXT context, ULONG flags )
+{
+    FIXME( "(%p, %#I64x, %#lx) stub\n", device, context, flags );
+    if (!device)
+        return E_HANDLE;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTAbortReliableWrite( HANDLE device,
+        BTH_LE_GATT_RELIABLE_WRITE_CONTEXT context, ULONG flags )
+{
+    FIXME( "(%p, %#I64x, %#lx) stub\n", device, context, flags );
+    if (!device)
+        return E_HANDLE;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTGetIncludedServices( HANDLE device, BTH_LE_GATT_SERVICE *parent_service,
+        USHORT count, BTH_LE_GATT_SERVICE *buf, USHORT *actual, ULONG flags )
+{
+    FIXME( "(%p, %s, %u, %p, %p, %#lx) stub\n",
+            device, debugstr_BTH_LE_GATT_SERVICE( parent_service ), count, buf, actual, flags );
+    if (!device)
+        return E_HANDLE;
+    if (!actual)
+        return E_POINTER;
+    if (!!buf != !!count)
+        return E_INVALIDARG;
+    *actual = 0;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI BluetoothGATTGetDescriptors( HANDLE device, BTH_LE_GATT_CHARACTERISTIC *chrc,
+        USHORT count, void *buf, USHORT *actual, ULONG flags )
+{
+    FIXME( "(%p, %p, %u, %p, %p, %#lx) stub\n", device, chrc, count, buf, actual, flags );
+    if (!device)
+        return E_HANDLE;
+    if (!actual)
+        return E_POINTER;
+    if (!chrc || (buf && !count))
+        return E_INVALIDARG;
+    *actual = 0;
+    return HRESULT_FROM_WIN32( ERROR_NOT_FOUND );
+}
+
+HRESULT WINAPI BluetoothGATTGetDescriptorValue( HANDLE device, void *desc, ULONG size,
+        void *val, USHORT *actual, ULONG flags )
+{
+    FIXME( "(%p, %p, %lu, %p, %p, %#lx) stub\n", device, desc, size, val, actual, flags );
+    if (!device)
+        return E_HANDLE;
+    if (!desc || !(size || val || actual))
+        return E_INVALIDARG;
+    if (size && !val)
+        return E_POINTER;
+    if (actual) *actual = 0;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTSetCharacteristicValue( HANDLE device, BTH_LE_GATT_CHARACTERISTIC *chrc,
+        BTH_LE_GATT_CHARACTERISTIC_VALUE *val, BTH_LE_GATT_RELIABLE_WRITE_CONTEXT context, ULONG flags )
+{
+    FIXME( "(%p, %p, %p, %#I64x, %#lx) stub\n", device, chrc, val, context, flags );
+    if (!device)
+        return E_HANDLE;
+    if (!chrc || !val)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTSetDescriptorValue( HANDLE device, void *desc, void *val, ULONG flags )
+{
+    FIXME( "(%p, %p, %p, %#lx) stub\n", device, desc, val, flags );
+    if (!device)
+        return E_HANDLE;
+    if (!desc || !val)
+        return E_INVALIDARG;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTRegisterEvent( HANDLE service, DWORD event_type, void *event_param,
+        void *callback, void *callback_ctx, BLUETOOTH_GATT_EVENT_HANDLE *event_handle, ULONG flags )
+{
+    FIXME( "(%p, %lu, %p, %p, %p, %p, %#lx) stub\n",
+            service, event_type, event_param, callback, callback_ctx, event_handle, flags );
+    if (!service)
+        return E_HANDLE;
+    if (!callback || !event_handle)
+        return E_INVALIDARG;
+    *event_handle = NULL;
+    return E_NOTIMPL;
+}
+
+HRESULT WINAPI BluetoothGATTUnregisterEvent( BLUETOOTH_GATT_EVENT_HANDLE event_handle, ULONG flags )
+{
+    FIXME( "(%p, %#lx) stub\n", event_handle, flags );
+    if (!event_handle)
+        return E_INVALIDARG;
+    return S_OK;
+}
+
+HRESULT WINAPI BthpGATTCloseSession( HANDLE device, ULONG flags )
+{
+    FIXME( "(%p, %#lx) stub\n", device, flags );
+    if (!device)
+        return E_HANDLE;
+    return S_OK;
+}

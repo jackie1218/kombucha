@@ -40,4 +40,6 @@ BOOL WINAPI AddERExcludedApplicationA(LPCSTR);
 BOOL WINAPI AddERExcludedApplicationW(LPCWSTR);
 #define     AddERExcludedApplication WINELIB_NAME_AW(AddERExcludedApplication)
 
+HRESULT WINAPI WerReportHang(HWND hwndHungApp, PCWSTR pwzHungApplicationName);
+
 #endif  /* __WINE_ERORREP_H */

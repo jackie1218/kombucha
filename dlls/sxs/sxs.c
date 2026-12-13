@@ -23,6 +23,7 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "oleauto.h"
 
 #include "wine/debug.h"
 
@@ -221,4 +222,165 @@ out:
 
     free(assembly_info);
     return retval;
+}
+
+BOOL WINAPI SxsFindClrClassInformation(DWORD flags, GUID *clsid, HANDLE actctx,
+                                       void *buffer, SIZE_T buffer_len, SIZE_T *buffer_len_required)
+{
+    return SxsLookupClrGuid(flags | SXS_LOOKUP_CLR_GUID_FIND_CLR_CLASS, clsid, actctx,
+                            buffer, buffer_len, buffer_len_required);
+}
+
+BOOL WINAPI SxsFindClrSurrogateInformation(DWORD flags, GUID *clsid, HANDLE actctx,
+                                           void *buffer, SIZE_T buffer_len, SIZE_T *buffer_len_required)
+{
+    return SxsLookupClrGuid(flags | SXS_LOOKUP_CLR_GUID_FIND_SURROGATE, clsid, actctx,
+                            buffer, buffer_len, buffer_len_required);
+}
+
+BOOL WINAPI SxsBeginAssemblyInstall(DWORD flags, void *callback, void *context,
+                                    void *impersonation_cb, void *impersonation_ctx, void **install_cookie)
+{
+    FIXME("(%#lx, %p, %p, %p, %p, %p) stub\n", flags, callback, context,
+          impersonation_cb, impersonation_ctx, install_cookie);
+    if (callback || context || impersonation_cb || !install_cookie)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *install_cookie = (void *)(ULONG_PTR)1;
+    return TRUE;
+}
+
+BOOL WINAPI SxsEndAssemblyInstall(void *install_cookie, DWORD flags, void *reserved)
+{
+    FIXME("(%p, %#lx, %p) stub\n", install_cookie, flags, reserved);
+    if (!install_cookie)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL WINAPI SxsGenerateActivationContext(void *params)
+{
+    FIXME("(%p) stub\n", params);
+    if (!params)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SxsInstallW(void *install_info)
+{
+    FIXME("(%p) stub\n", install_info);
+    if (!install_info)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SxsUninstallW(void *uninstall_info, DWORD *disposition)
+{
+    FIXME("(%p, %p) stub\n", uninstall_info, disposition);
+    if (disposition) *disposition = 0;
+    if (!uninstall_info)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
+}
+
+BOOL WINAPI SxsProbeAssemblyInstallation(DWORD flags, const WCHAR *identity, DWORD *disposition)
+{
+    FIXME("(%#lx, %s, %p) stub\n", flags, debugstr_w(identity), disposition);
+    if (!identity || !disposition)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *disposition = 0;
+    return TRUE;
+}
+
+BOOL WINAPI SxsQueryManifestInformation(DWORD flags, const WCHAR *source, DWORD info_class,
+                                        DWORD sub_flags, SIZE_T buffer_size, void *buffer,
+                                        SIZE_T *written_or_required)
+{
+    FIXME("(%#lx, %s, %lu, %#lx, %Iu, %p, %p) stub\n", flags, debugstr_w(source),
+          info_class, sub_flags, buffer_size, buffer, written_or_required);
+    if (written_or_required) *written_or_required = 0;
+    if (!source)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    SetLastError(ERROR_FILE_NOT_FOUND);
+    return FALSE;
+}
+
+void WINAPI SxsRunDllInstallAssembly(HWND hwnd, HINSTANCE hinst, char *cmdline, int cmdshow)
+{
+    FIXME("(%p, %p, %s, %d) stub\n", hwnd, hinst, debugstr_a(cmdline), cmdshow);
+}
+
+void WINAPI SxsRunDllInstallAssemblyW(HWND hwnd, HINSTANCE hinst, WCHAR *cmdline, int cmdshow)
+{
+    FIXME("(%p, %p, %s, %d) stub\n", hwnd, hinst, debugstr_w(cmdline), cmdshow);
+}
+
+HRESULT WINAPI SxsOleAut32MapConfiguredClsidToReferenceClsid(const GUID *configured, GUID *reference)
+{
+    TRACE("(%s, %p)\n", debugstr_guid(configured), reference);
+    if (!configured || !reference) return E_INVALIDARG;
+    *reference = *configured;
+    return S_OK;
+}
+
+HRESULT WINAPI SxsOleAut32MapReferenceClsidToConfiguredClsid(const GUID *reference, GUID *configured)
+{
+    TRACE("(%s, %p)\n", debugstr_guid(reference), configured);
+    if (!reference || !configured) return E_INVALIDARG;
+    *configured = *reference;
+    return S_OK;
+}
+
+HRESULT WINAPI SxsOleAut32MapIIDOrCLSIDToTypeLibrary(const GUID *iid, GUID *tlbid)
+{
+    FIXME("(%s, %p) stub\n", debugstr_guid(iid), tlbid);
+    if (!iid || !tlbid) return E_INVALIDARG;
+    return E_NOINTERFACE;
+}
+
+HRESULT WINAPI SxsOleAut32MapIIDToProxyStubCLSID(const GUID *iid, GUID *ps_clsid)
+{
+    FIXME("(%s, %p) stub\n", debugstr_guid(iid), ps_clsid);
+    if (!iid || !ps_clsid) return E_INVALIDARG;
+    return E_NOINTERFACE;
+}
+
+HRESULT WINAPI SxsOleAut32MapIIDToTLBPath(const GUID *iid, DWORD flags, WCHAR *path, DWORD *len)
+{
+    FIXME("(%s, %#lx, %p, %p) stub\n", debugstr_guid(iid), flags, path, len);
+    if (!iid || !len) return E_INVALIDARG;
+    *len = 0;
+    return TYPE_E_LIBNOTREGISTERED;
+}
+
+HRESULT WINAPI SxsOleAut32RedirectTypeLibrary(const WCHAR *filename, LCID lcid, const GUID *libid,
+                                              WORD major, WORD minor, DWORD flags, BSTR *out_path)
+{
+    FIXME("(%s, %#lx, %s, %u.%u, %#lx, %p) stub\n", debugstr_w(filename), lcid,
+          debugstr_guid(libid), major, minor, flags, out_path);
+    if (out_path) *out_path = NULL;
+    return TYPE_E_LIBNOTREGISTERED;
 }

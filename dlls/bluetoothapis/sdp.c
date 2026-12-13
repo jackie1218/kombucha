@@ -22,6 +22,7 @@
 #include <stdarg.h>
 #include <windef.h>
 #include <winbase.h>
+#include <winnls.h>
 #include <winternl.h>
 
 #include "wine/debug.h"
@@ -412,4 +413,152 @@ DWORD WINAPI BluetoothSdpGetAttributeValue( BYTE *stream, ULONG stream_size, USH
     if (!args.attr_stream) return ERROR_FILE_NOT_FOUND;
 
     return BluetoothSdpGetElementData( args.attr_stream, args.stream_size, data );
+}
+
+/*********************************************************************
+ *  BluetoothSdpGetString
+ */
+DWORD WINAPI BluetoothSdpGetString( BYTE *stream, ULONG stream_size, PSDP_STRING_TYPE_DATA string_data,
+        USHORT string_offset, WCHAR *string, ULONG *string_length )
+{
+    SDP_ELEMENT_DATA elem = {0};
+    USHORT attr_id;
+    DWORD ret;
+    int len;
+
+    TRACE( "(%p, %lu, %p, %u, %p, %p)\n", stream, stream_size, string_data, string_offset, string, string_length );
+
+    if (!stream || !stream_size || !string_length)
+        return ERROR_INVALID_PARAMETER;
+
+    attr_id = string_data ? (string_data->attributeId + string_offset) : (0x0100 + string_offset);
+    ret = BluetoothSdpGetAttributeValue( stream, stream_size, attr_id, &elem );
+    if (ret != ERROR_SUCCESS)
+        return ret;
+
+    if (elem.type != SDP_TYPE_STRING && elem.type != SDP_TYPE_URL)
+        return ERROR_INVALID_DATA;
+
+    len = MultiByteToWideChar( CP_UTF8, 0, (const char *)elem.data.string.value,
+                               elem.data.string.length, NULL, 0 );
+    if (len < 0)
+        return ERROR_INVALID_DATA;
+
+    if (!string || *string_length < (ULONG)(len + 1))
+    {
+        *string_length = (ULONG)(len + 1);
+        return ERROR_MORE_DATA;
+    }
+
+    if (len > 0)
+        MultiByteToWideChar( CP_UTF8, 0, (const char *)elem.data.string.value,
+                             elem.data.string.length, string, len );
+    string[len] = 0;
+    *string_length = (ULONG)(len + 1);
+    return ERROR_SUCCESS;
+}
+
+/*********************************************************************
+ *  BthpInnerRecord
+ */
+BYTE * WINAPI BthpInnerRecord( BYTE *stream, BYTE *end, ULONG *size )
+{
+    BYTE size_desc;
+    UINT32 elem_size = 0;
+    SIZE_T read = 0;
+
+    TRACE( "(%p, %p, %p)\n", stream, end, size );
+
+    if (size) *size = 0;
+    if (!stream || !end || stream >= end)
+        return NULL;
+
+    size_desc = data_elem_size_desc( *stream );
+    stream++;
+    if (size_desc >= SDP_SIZE_DESC_NEXT_UINT8)
+    {
+        if (!sdp_elem_read_var_size( stream, (ULONG)(end - stream), &read, size_desc, &elem_size ))
+            return NULL;
+        stream += read;
+    }
+    else
+    {
+        static const UINT32 fixed_sizes[5] = { 1, 2, 4, 8, 16 };
+        elem_size = fixed_sizes[size_desc];
+    }
+
+    if (stream + elem_size > end)
+        return NULL;
+    if (size) *size = elem_size;
+    return stream;
+}
+
+/*********************************************************************
+ *  BthpNextRecord
+ */
+BYTE * WINAPI BthpNextRecord( BYTE *stream, BYTE *end )
+{
+    ULONG inner_size = 0;
+    BYTE *inner;
+
+    TRACE( "(%p, %p)\n", stream, end );
+
+    inner = BthpInnerRecord( stream, end, &inner_size );
+    if (!inner)
+        return NULL;
+    return (inner + inner_size <= end) ? (inner + inner_size) : NULL;
+}
+
+/*********************************************************************
+ *  BluetoothSdpGetInnerRecord
+ */
+BYTE * WINAPI BluetoothSdpGetInnerRecord( BYTE *stream, ULONG stream_size, ULONG *inner_size )
+{
+    TRACE( "(%p, %lu, %p)\n", stream, stream_size, inner_size );
+    if (inner_size) *inner_size = 0;
+    if (!stream || !stream_size)
+        return NULL;
+    return BthpInnerRecord( stream, stream + stream_size, inner_size );
+}
+
+/*********************************************************************
+ *  BluetoothSdpGetNextRecord
+ */
+BYTE * WINAPI BluetoothSdpGetNextRecord( BYTE *stream, ULONG stream_size )
+{
+    TRACE( "(%p, %lu)\n", stream, stream_size );
+    if (!stream || !stream_size)
+        return NULL;
+    return BthpNextRecord( stream, stream + stream_size );
+}
+
+/*********************************************************************
+ *  BthpTransposeAndExtendBytes
+ */
+BOOL WINAPI BthpTransposeAndExtendBytes( const BYTE *stream, const BYTE *end, ULONG *out )
+{
+    BYTE size_desc;
+
+    TRACE( "(%p, %p, %p)\n", stream, end, out );
+
+    if (!stream || !end || !out || stream >= end)
+        return FALSE;
+
+    size_desc = data_elem_size_desc( *stream );
+    if (size_desc == SDP_SIZE_DESC_1_BYTE && stream + 2 <= end)
+    {
+        *out = stream[1];
+        return TRUE;
+    }
+    if (size_desc == SDP_SIZE_DESC_2_BYTES && stream + 3 <= end)
+    {
+        *out = BTH_READ_UINT16( stream + 1 );
+        return TRUE;
+    }
+    if (size_desc == SDP_SIZE_DESC_4_BYTES && stream + 5 <= end)
+    {
+        *out = BTH_READ_UINT32( stream + 1 );
+        return TRUE;
+    }
+    return FALSE;
 }

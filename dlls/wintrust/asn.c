@@ -2372,3 +2372,922 @@ BOOL WINAPI WVTAsn1SpcFinancialCriteriaInfoDecode(DWORD dwCertEncodingType,
     TRACE("returning %d\n", ret);
     return ret;
 }
+
+BOOL WINAPI WVTAsn1SpcMinimalCriteriaInfoEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        ret = CRYPT_AsnEncodeBool(dwCertEncodingType, lpszStructType,
+         pvStructInfo, pbEncoded, pcbEncoded);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SpcMinimalCriteriaInfoDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        if (!cbEncoded)
+        {
+            SetLastError(CRYPT_E_ASN1_EOD);
+            return FALSE;
+        }
+        if (pbEncoded[0] != ASN_BOOL)
+        {
+            SetLastError(CRYPT_E_ASN1_BADTAG);
+            return FALSE;
+        }
+        ret = CRYPT_AsnDecodeBool(dwCertEncodingType, lpszStructType,
+         pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SpcSigInfoEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const SPC_SIGINFO *info = pvStructInfo;
+        CRYPT_DATA_BLOB guid_blob = { sizeof(GUID), (BYTE *)&info->gSIPGuid };
+        struct AsnEncodeSequenceItem items[] = {
+         { &info->dwSipVersion, CRYPT_AsnEncodeInt, 0 },
+         { &guid_blob,          CRYPT_AsnEncodeOctets, 0 },
+         { &info->dwReserved1,  CRYPT_AsnEncodeInt, 0 },
+         { &info->dwReserved2,  CRYPT_AsnEncodeInt, 0 },
+         { &info->dwReserved3,  CRYPT_AsnEncodeInt, 0 },
+         { &info->dwReserved4,  CRYPT_AsnEncodeInt, 0 },
+         { &info->dwReserved5,  CRYPT_AsnEncodeInt, 0 },
+        };
+
+        ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, ARRAY_SIZE(items),
+         pbEncoded, pcbEncoded);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+static BOOL WINAPI CRYPT_AsnDecodeGuidOctets(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    DWORD dataLen;
+
+    if (!CRYPT_GetLen(pbEncoded, cbEncoded, &dataLen))
+        return FALSE;
+    if (dataLen != sizeof(GUID))
+    {
+        SetLastError(CRYPT_E_ASN1_CORRUPT);
+        return FALSE;
+    }
+    if (!pvStructInfo)
+    {
+        *pcbStructInfo = sizeof(GUID);
+        return TRUE;
+    }
+    if (*pcbStructInfo < sizeof(GUID))
+    {
+        *pcbStructInfo = sizeof(GUID);
+        SetLastError(ERROR_MORE_DATA);
+        return FALSE;
+    }
+    *pcbStructInfo = sizeof(GUID);
+    memcpy(pvStructInfo, pbEncoded + 1 + GET_LEN_BYTES(pbEncoded[1]), sizeof(GUID));
+    return TRUE;
+}
+
+BOOL WINAPI WVTAsn1SpcSigInfoDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        struct AsnDecodeSequenceItem items[] = {
+         { ASN_INTEGER, offsetof(SPC_SIGINFO, dwSipVersion),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SPC_SIGINFO, dwSipVersion, gSIPGuid),
+           FALSE, FALSE, 0, 0 },
+         { ASN_OCTETSTRING, offsetof(SPC_SIGINFO, gSIPGuid),
+           CRYPT_AsnDecodeGuidOctets, MEMBERSIZE(SPC_SIGINFO, gSIPGuid, dwReserved1),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SPC_SIGINFO, dwReserved1),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SPC_SIGINFO, dwReserved1, dwReserved2),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SPC_SIGINFO, dwReserved2),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SPC_SIGINFO, dwReserved2, dwReserved3),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SPC_SIGINFO, dwReserved3),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SPC_SIGINFO, dwReserved3, dwReserved4),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SPC_SIGINFO, dwReserved4),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SPC_SIGINFO, dwReserved4, dwReserved5),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SPC_SIGINFO, dwReserved5),
+           CRYPT_AsnDecodeInt, FINALMEMBERSIZE(SPC_SIGINFO, dwReserved5),
+           FALSE, FALSE, 0, 0 },
+        };
+
+        ret = CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+         pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo, NULL);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SpcStatementTypeEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const SPC_STATEMENT_TYPE *info = pvStructInfo;
+        struct AsnEncodeSequenceItem *items = NULL;
+        DWORD i;
+
+        if (info->cKeyPurposeId)
+        {
+            items = calloc(info->cKeyPurposeId, sizeof(*items));
+            if (!items)
+            {
+                SetLastError(ERROR_OUTOFMEMORY);
+                return FALSE;
+            }
+            for (i = 0; i < info->cKeyPurposeId; i++)
+            {
+                items[i].pvStructInfo = info->rgpszKeyPurposeId[i];
+                items[i].encodeFunc = CRYPT_AsnEncodeOid;
+            }
+        }
+        ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items,
+         info->cKeyPurposeId, pbEncoded, pcbEncoded);
+        free(items);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SpcStatementTypeDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        DWORD dataLen, count = 0, totalStrBytes = 0, bytesNeeded;
+        const BYTE *ptr, *end;
+        BYTE lenBytes;
+
+        if (!cbEncoded)
+        {
+            SetLastError(CRYPT_E_ASN1_EOD);
+            return FALSE;
+        }
+        if (pbEncoded[0] != ASN_SEQUENCEOF)
+        {
+            SetLastError(CRYPT_E_ASN1_BADTAG);
+            return FALSE;
+        }
+        if (!CRYPT_GetLen(pbEncoded, cbEncoded, &dataLen))
+            return FALSE;
+
+        lenBytes = GET_LEN_BYTES(pbEncoded[1]);
+        ptr = pbEncoded + 1 + lenBytes;
+        end = ptr + dataLen;
+
+        while (ptr < end)
+        {
+            DWORD elemLen, oidSize = 0;
+            BYTE elemLenBytes;
+
+            if (*ptr != ASN_OBJECTIDENTIFIER)
+            {
+                SetLastError(CRYPT_E_ASN1_BADTAG);
+                return FALSE;
+            }
+            if (!CRYPT_GetLen(ptr, end - ptr, &elemLen))
+                return FALSE;
+            elemLenBytes = GET_LEN_BYTES(ptr[1]);
+            if (!CRYPT_AsnDecodeOid(dwCertEncodingType, NULL, ptr,
+             1 + elemLenBytes + elemLen, dwFlags, NULL, &oidSize))
+                return FALSE;
+            if (oidSize > sizeof(LPSTR))
+                totalStrBytes += oidSize - sizeof(LPSTR);
+            count++;
+            ptr += 1 + elemLenBytes + elemLen;
+        }
+
+        bytesNeeded = sizeof(SPC_STATEMENT_TYPE) + count * sizeof(LPSTR) + totalStrBytes;
+        if (!pvStructInfo)
+        {
+            *pcbStructInfo = bytesNeeded;
+            ret = TRUE;
+        }
+        else if (*pcbStructInfo < bytesNeeded)
+        {
+            *pcbStructInfo = bytesNeeded;
+            SetLastError(ERROR_MORE_DATA);
+            ret = FALSE;
+        }
+        else
+        {
+            SPC_STATEMENT_TYPE *info = pvStructInfo;
+            LPSTR *oids = (LPSTR *)(info + 1);
+            char *nextData = (char *)(oids + count);
+            DWORD i = 0;
+
+            info->cKeyPurposeId = count;
+            info->rgpszKeyPurposeId = count ? oids : NULL;
+            ptr = pbEncoded + 1 + lenBytes;
+            ret = TRUE;
+            while (ptr < end && i < count)
+            {
+                DWORD elemLen, oidSize = 0;
+                BYTE elemLenBytes;
+
+                CRYPT_GetLen(ptr, end - ptr, &elemLen);
+                elemLenBytes = GET_LEN_BYTES(ptr[1]);
+                CRYPT_AsnDecodeOid(dwCertEncodingType, NULL, ptr,
+                 1 + elemLenBytes + elemLen, dwFlags, NULL, &oidSize);
+                oids[i] = nextData;
+                if (!CRYPT_AsnDecodeOid(dwCertEncodingType, NULL, ptr,
+                 1 + elemLenBytes + elemLen, dwFlags, &oids[i], &oidSize))
+                {
+                    ret = FALSE;
+                    break;
+                }
+                if (oidSize > sizeof(LPSTR))
+                    nextData += oidSize - sizeof(LPSTR);
+                i++;
+                ptr += 1 + elemLenBytes + elemLen;
+            }
+            *pcbStructInfo = bytesNeeded;
+        }
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+static BOOL WINAPI CRYPT_AsnEncodeSpcImage(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    const SPC_IMAGE *img = pvStructInfo;
+    struct AsnEncodeSequenceItem items[5] = { { 0 } };
+    struct AsnConstructedItem constructed[5] = { { 0 } };
+    DWORD cItem = 0, cConstructed = 0;
+
+    if (img->pImageLink)
+    {
+        constructed[cConstructed].tag = 0;
+        constructed[cConstructed].pvStructInfo = img->pImageLink;
+        constructed[cConstructed].encodeFunc = WVTAsn1SpcLinkEncode;
+        items[cItem].pvStructInfo = &constructed[cConstructed];
+        items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+        cConstructed++;
+        cItem++;
+    }
+    if (img->Bitmap.cbData)
+    {
+        constructed[cConstructed].tag = 1;
+        constructed[cConstructed].pvStructInfo = &img->Bitmap;
+        constructed[cConstructed].encodeFunc = CRYPT_AsnEncodeOctets;
+        items[cItem].pvStructInfo = &constructed[cConstructed];
+        items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+        cConstructed++;
+        cItem++;
+    }
+    if (img->Metafile.cbData)
+    {
+        constructed[cConstructed].tag = 2;
+        constructed[cConstructed].pvStructInfo = &img->Metafile;
+        constructed[cConstructed].encodeFunc = CRYPT_AsnEncodeOctets;
+        items[cItem].pvStructInfo = &constructed[cConstructed];
+        items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+        cConstructed++;
+        cItem++;
+    }
+    if (img->EnhancedMetafile.cbData)
+    {
+        constructed[cConstructed].tag = 3;
+        constructed[cConstructed].pvStructInfo = &img->EnhancedMetafile;
+        constructed[cConstructed].encodeFunc = CRYPT_AsnEncodeOctets;
+        items[cItem].pvStructInfo = &constructed[cConstructed];
+        items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+        cConstructed++;
+        cItem++;
+    }
+    if (img->GifFile.cbData)
+    {
+        constructed[cConstructed].tag = 4;
+        constructed[cConstructed].pvStructInfo = &img->GifFile;
+        constructed[cConstructed].encodeFunc = CRYPT_AsnEncodeOctets;
+        items[cItem].pvStructInfo = &constructed[cConstructed];
+        items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+        cConstructed++;
+        cItem++;
+    }
+    return CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, cItem,
+     pbEncoded, pcbEncoded);
+}
+
+BOOL WINAPI WVTAsn1SpcSpAgencyInfoEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const SPC_SP_AGENCY_INFO *info = pvStructInfo;
+        struct AsnEncodeSequenceItem items[4] = { { 0 } };
+        struct AsnConstructedItem constructed[4] = { { 0 } };
+        struct AsnEncodeTagSwappedItem swapped;
+        DWORD cItem = 0, cConstructed = 0;
+
+        if (info->pPolicyInformation)
+        {
+            constructed[cConstructed].tag = 0;
+            constructed[cConstructed].pvStructInfo = info->pPolicyInformation;
+            constructed[cConstructed].encodeFunc = WVTAsn1SpcLinkEncode;
+            items[cItem].pvStructInfo = &constructed[cConstructed];
+            items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+            cConstructed++;
+            cItem++;
+        }
+        if (info->pwszPolicyDisplayText)
+        {
+            swapped.tag = ASN_CONTEXT;
+            swapped.pvStructInfo = info->pwszPolicyDisplayText;
+            swapped.encodeFunc = CRYPT_AsnEncodeBMPString;
+            constructed[cConstructed].tag = 1;
+            constructed[cConstructed].pvStructInfo = &swapped;
+            constructed[cConstructed].encodeFunc = CRYPT_AsnEncodeSwapTag;
+            items[cItem].pvStructInfo = &constructed[cConstructed];
+            items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+            cConstructed++;
+            cItem++;
+        }
+        if (info->pLogoImage)
+        {
+            constructed[cConstructed].tag = 2;
+            constructed[cConstructed].pvStructInfo = info->pLogoImage;
+            constructed[cConstructed].encodeFunc = CRYPT_AsnEncodeSpcImage;
+            items[cItem].pvStructInfo = &constructed[cConstructed];
+            items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+            cConstructed++;
+            cItem++;
+        }
+        if (info->pLogoLink)
+        {
+            constructed[cConstructed].tag = 3;
+            constructed[cConstructed].pvStructInfo = info->pLogoLink;
+            constructed[cConstructed].encodeFunc = WVTAsn1SpcLinkEncode;
+            items[cItem].pvStructInfo = &constructed[cConstructed];
+            items[cItem].encodeFunc = CRYPT_AsnEncodeConstructed;
+            cConstructed++;
+            cItem++;
+        }
+        ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, cItem,
+         pbEncoded, pcbEncoded);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+static BOOL WINAPI CRYPT_AsnDecodeConstructedOctets(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    DWORD dataLen;
+    BYTE lenBytes;
+
+    if (!CRYPT_GetLen(pbEncoded, cbEncoded, &dataLen))
+        return FALSE;
+    lenBytes = GET_LEN_BYTES(pbEncoded[1]);
+    return CRYPT_AsnDecodeOctets(dwCertEncodingType, lpszStructType,
+     pbEncoded + 1 + lenBytes, dataLen, dwFlags, pvStructInfo, pcbStructInfo);
+}
+
+static BOOL WINAPI CRYPT_AsnDecodeSpcImagePointer(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    DWORD dataLen, innerSize = 0;
+    BYTE lenBytes;
+    struct AsnDecodeSequenceItem items[] = {
+     { ASN_CONSTRUCTOR | ASN_CONTEXT | 0, offsetof(SPC_IMAGE, pImageLink),
+       CRYPT_AsnDecodeSPCLinkPointer, sizeof(PSPC_LINK), TRUE, TRUE,
+       offsetof(SPC_IMAGE, pImageLink), 0 },
+     { ASN_CONSTRUCTOR | ASN_CONTEXT | 1, offsetof(SPC_IMAGE, Bitmap),
+       CRYPT_AsnDecodeConstructedOctets, sizeof(CRYPT_DATA_BLOB), TRUE, TRUE,
+       offsetof(SPC_IMAGE, Bitmap.pbData), 0 },
+     { ASN_CONSTRUCTOR | ASN_CONTEXT | 2, offsetof(SPC_IMAGE, Metafile),
+       CRYPT_AsnDecodeConstructedOctets, sizeof(CRYPT_DATA_BLOB), TRUE, TRUE,
+       offsetof(SPC_IMAGE, Metafile.pbData), 0 },
+     { ASN_CONSTRUCTOR | ASN_CONTEXT | 3, offsetof(SPC_IMAGE, EnhancedMetafile),
+       CRYPT_AsnDecodeConstructedOctets, sizeof(CRYPT_DATA_BLOB), TRUE, TRUE,
+       offsetof(SPC_IMAGE, EnhancedMetafile.pbData), 0 },
+     { ASN_CONSTRUCTOR | ASN_CONTEXT | 4, offsetof(SPC_IMAGE, GifFile),
+       CRYPT_AsnDecodeConstructedOctets, sizeof(CRYPT_DATA_BLOB), TRUE, TRUE,
+       offsetof(SPC_IMAGE, GifFile.pbData), 0 },
+    };
+
+    if (!CRYPT_GetLen(pbEncoded, cbEncoded, &dataLen))
+        return FALSE;
+    lenBytes = GET_LEN_BYTES(pbEncoded[1]);
+    if (!CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+     pbEncoded + 1 + lenBytes, dataLen, dwFlags, NULL, &innerSize, NULL))
+        return FALSE;
+
+    if (!pvStructInfo)
+    {
+        *pcbStructInfo = sizeof(PSPC_IMAGE) + innerSize;
+        return TRUE;
+    }
+    if (*pcbStructInfo < sizeof(PSPC_IMAGE) + innerSize)
+    {
+        *pcbStructInfo = sizeof(PSPC_IMAGE) + innerSize;
+        SetLastError(ERROR_MORE_DATA);
+        return FALSE;
+    }
+    *pcbStructInfo = sizeof(PSPC_IMAGE) + innerSize;
+    return CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+     pbEncoded + 1 + lenBytes, dataLen, dwFlags, *(PSPC_IMAGE *)pvStructInfo,
+     &innerSize, NULL);
+}
+
+BOOL WINAPI WVTAsn1SpcSpAgencyInfoDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        struct AsnDecodeSequenceItem items[] = {
+         { ASN_CONSTRUCTOR | ASN_CONTEXT | 0,
+           offsetof(SPC_SP_AGENCY_INFO, pPolicyInformation),
+           CRYPT_AsnDecodeSPCLinkPointer, sizeof(PSPC_LINK), TRUE, TRUE,
+           offsetof(SPC_SP_AGENCY_INFO, pPolicyInformation), 0 },
+         { ASN_CONSTRUCTOR | ASN_CONTEXT | 1,
+           offsetof(SPC_SP_AGENCY_INFO, pwszPolicyDisplayText),
+           CRYPT_AsnDecodeProgramName, sizeof(LPWSTR), TRUE, TRUE,
+           offsetof(SPC_SP_AGENCY_INFO, pwszPolicyDisplayText), 0 },
+         { ASN_CONSTRUCTOR | ASN_CONTEXT | 2,
+           offsetof(SPC_SP_AGENCY_INFO, pLogoImage),
+           CRYPT_AsnDecodeSpcImagePointer, sizeof(PSPC_IMAGE), TRUE, TRUE,
+           offsetof(SPC_SP_AGENCY_INFO, pLogoImage), 0 },
+         { ASN_CONSTRUCTOR | ASN_CONTEXT | 3,
+           offsetof(SPC_SP_AGENCY_INFO, pLogoLink),
+           CRYPT_AsnDecodeSPCLinkPointer, sizeof(PSPC_LINK), TRUE, TRUE,
+           offsetof(SPC_SP_AGENCY_INFO, pLogoLink), 0 },
+        };
+
+        ret = CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+         pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo, NULL);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+static const GUID cat_memberinfo2_known_guids[5] = {
+    { 0xc689aab8, 0x8e78, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0xc689aaba, 0x8e78, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0xde351a42, 0x8e59, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0xde351a43, 0x8e59, 0x11d0, { 0x8c, 0x47, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+    { 0x9ba61d3f, 0xe73a, 0x11d0, { 0x8c, 0xd2, 0x00, 0xc0, 0x4f, 0xc2, 0x95, 0xee } },
+};
+
+BOOL WINAPI WVTAsn1CatMemberInfo2Encode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const CAT_MEMBERINFO2 *info = pvStructInfo;
+        DWORD i;
+
+        if (info->dwCertVersion == 0x200)
+        {
+            for (i = 0; i < ARRAY_SIZE(cat_memberinfo2_known_guids); i++)
+            {
+                if (!memcmp(&info->SubjectGuid, &cat_memberinfo2_known_guids[i], sizeof(GUID)))
+                {
+                    if (!pbEncoded)
+                    {
+                        *pcbEncoded = 2;
+                        return TRUE;
+                    }
+                    if (*pcbEncoded < 2)
+                    {
+                        *pcbEncoded = 2;
+                        SetLastError(ERROR_MORE_DATA);
+                        return FALSE;
+                    }
+                    pbEncoded[0] = ASN_CONTEXT | (BYTE)i;
+                    pbEncoded[1] = 0;
+                    *pcbEncoded = 2;
+                    return TRUE;
+                }
+            }
+        }
+
+        {
+            CRYPT_DATA_BLOB guid_blob = { sizeof(GUID), (BYTE *)&info->SubjectGuid };
+            struct AsnEncodeSequenceItem items[] = {
+             { &guid_blob,            CRYPT_AsnEncodeOctets, 0 },
+             { &info->dwCertVersion,  CRYPT_AsnEncodeInt, 0 },
+            };
+
+            ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, ARRAY_SIZE(items),
+             pbEncoded, pcbEncoded);
+            if (ret && pbEncoded)
+                pbEncoded[0] = ASN_CONSTRUCTOR | ASN_CONTEXT | 5;
+        }
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1CatMemberInfo2Decode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        if (!cbEncoded)
+        {
+            SetLastError(CRYPT_E_ASN1_EOD);
+            return FALSE;
+        }
+        if ((pbEncoded[0] & 0xf8) == ASN_CONTEXT && (pbEncoded[0] & 0x07) < 5)
+        {
+            DWORD idx = pbEncoded[0] & 0x07;
+            if (cbEncoded < 2 || pbEncoded[1] != 0)
+            {
+                SetLastError(CRYPT_E_ASN1_CORRUPT);
+                return FALSE;
+            }
+            if (!pvStructInfo)
+            {
+                *pcbStructInfo = sizeof(CAT_MEMBERINFO2);
+                return TRUE;
+            }
+            if (*pcbStructInfo < sizeof(CAT_MEMBERINFO2))
+            {
+                *pcbStructInfo = sizeof(CAT_MEMBERINFO2);
+                SetLastError(ERROR_MORE_DATA);
+                return FALSE;
+            }
+            ((CAT_MEMBERINFO2 *)pvStructInfo)->SubjectGuid = cat_memberinfo2_known_guids[idx];
+            ((CAT_MEMBERINFO2 *)pvStructInfo)->dwCertVersion = 0x200;
+            *pcbStructInfo = sizeof(CAT_MEMBERINFO2);
+            return TRUE;
+        }
+        if (pbEncoded[0] == (ASN_CONSTRUCTOR | ASN_CONTEXT | 5) ||
+            pbEncoded[0] == ASN_SEQUENCEOF)
+        {
+            BYTE *tmp = malloc(cbEncoded);
+            if (!tmp)
+            {
+                SetLastError(ERROR_OUTOFMEMORY);
+                return FALSE;
+            }
+            memcpy(tmp, pbEncoded, cbEncoded);
+            tmp[0] = ASN_SEQUENCEOF;
+            {
+                struct AsnDecodeSequenceItem items[] = {
+                 { ASN_OCTETSTRING, offsetof(CAT_MEMBERINFO2, SubjectGuid),
+                   CRYPT_AsnDecodeGuidOctets, MEMBERSIZE(CAT_MEMBERINFO2, SubjectGuid, dwCertVersion),
+                   FALSE, FALSE, 0, 0 },
+                 { ASN_INTEGER, offsetof(CAT_MEMBERINFO2, dwCertVersion),
+                   CRYPT_AsnDecodeInt, FINALMEMBERSIZE(CAT_MEMBERINFO2, dwCertVersion),
+                   FALSE, FALSE, 0, 0 },
+                };
+
+                ret = CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+                 tmp, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo, NULL);
+            }
+            free(tmp);
+        }
+        else
+            SetLastError(CRYPT_E_ASN1_BADTAG);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+static BOOL WINAPI CRYPT_AsnEncodeBooleanByte(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL val = *(const BOOLEAN *)pvStructInfo != 0;
+    return CRYPT_AsnEncodeBool(dwCertEncodingType, lpszStructType, &val,
+     pbEncoded, pcbEncoded);
+}
+
+static BOOL WINAPI CRYPT_AsnDecodeBooleanByte(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL val = FALSE;
+    DWORD sz = sizeof(val);
+
+    if (!CRYPT_AsnDecodeBool(dwCertEncodingType, lpszStructType, pbEncoded,
+     cbEncoded, dwFlags, &val, &sz))
+        return FALSE;
+    if (!pvStructInfo)
+    {
+        *pcbStructInfo = sizeof(BOOLEAN);
+        return TRUE;
+    }
+    if (*pcbStructInfo < sizeof(BOOLEAN))
+    {
+        *pcbStructInfo = sizeof(BOOLEAN);
+        SetLastError(ERROR_MORE_DATA);
+        return FALSE;
+    }
+    *(BOOLEAN *)pvStructInfo = val ? TRUE : FALSE;
+    *pcbStructInfo = sizeof(BOOLEAN);
+    return TRUE;
+}
+
+BOOL WINAPI WVTAsn1IntentToSealAttributeEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const INTENT_TO_SEAL_ATTRIBUTE *attr = pvStructInfo;
+        struct AsnEncodeSequenceItem items[] = {
+         { &attr->version, CRYPT_AsnEncodeInt, 0 },
+         { &attr->seal,    CRYPT_AsnEncodeBooleanByte, 0 },
+        };
+
+        ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, ARRAY_SIZE(items),
+         pbEncoded, pcbEncoded);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1IntentToSealAttributeDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        struct AsnDecodeSequenceItem items[] = {
+         { ASN_INTEGER, offsetof(INTENT_TO_SEAL_ATTRIBUTE, version),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(INTENT_TO_SEAL_ATTRIBUTE, version, seal),
+           FALSE, FALSE, 0, 0 },
+         { ASN_BOOL, offsetof(INTENT_TO_SEAL_ATTRIBUTE, seal),
+           CRYPT_AsnDecodeBooleanByte, FINALMEMBERSIZE(INTENT_TO_SEAL_ATTRIBUTE, seal),
+           FALSE, FALSE, 0, 0 },
+        };
+
+        ret = CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+         pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo, NULL);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SealingSignatureAttributeEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const SEALING_SIGNATURE_ATTRIBUTE *attr = pvStructInfo;
+        struct AsnEncodeSequenceItem items[] = {
+         { &attr->version,            CRYPT_AsnEncodeInt, 0 },
+         { &attr->signerIndex,        CRYPT_AsnEncodeInt, 0 },
+         { &attr->signatureAlgorithm, CRYPT_AsnEncodeAlgorithmIdWithNullParams, 0 },
+         { &attr->encryptedDigest,    CRYPT_AsnEncodeOctets, 0 },
+        };
+
+        ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, ARRAY_SIZE(items),
+         pbEncoded, pcbEncoded);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SealingSignatureAttributeDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        struct AsnDecodeSequenceItem items[] = {
+         { ASN_INTEGER, offsetof(SEALING_SIGNATURE_ATTRIBUTE, version),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SEALING_SIGNATURE_ATTRIBUTE, version, signerIndex),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SEALING_SIGNATURE_ATTRIBUTE, signerIndex),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SEALING_SIGNATURE_ATTRIBUTE, signerIndex, signatureAlgorithm),
+           FALSE, FALSE, 0, 0 },
+         { ASN_SEQUENCEOF, offsetof(SEALING_SIGNATURE_ATTRIBUTE, signatureAlgorithm),
+           CRYPT_AsnDecodeAlgorithmId, sizeof(CRYPT_ALGORITHM_IDENTIFIER),
+           FALSE, TRUE, offsetof(SEALING_SIGNATURE_ATTRIBUTE, signatureAlgorithm.pszObjId), 0 },
+         { ASN_OCTETSTRING, offsetof(SEALING_SIGNATURE_ATTRIBUTE, encryptedDigest),
+           CRYPT_AsnDecodeOctets, sizeof(CRYPT_DIGEST_BLOB),
+           FALSE, TRUE, offsetof(SEALING_SIGNATURE_ATTRIBUTE, encryptedDigest.pbData), 0 },
+        };
+
+        ret = CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+         pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo, NULL);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SealingTimestampAttributeEncode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const void *pvStructInfo, BYTE *pbEncoded,
+ DWORD *pcbEncoded)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(0x%08lx, %s, %p, %p, %p)\n", dwCertEncodingType,
+     debugstr_a(lpszStructType), pvStructInfo, pbEncoded, pcbEncoded);
+
+    __TRY
+    {
+        const SEALING_TIMESTAMP_ATTRIBUTE *attr = pvStructInfo;
+        struct AsnEncodeSequenceItem items[] = {
+         { &attr->version,            CRYPT_AsnEncodeInt, 0 },
+         { &attr->signerIndex,        CRYPT_AsnEncodeInt, 0 },
+         { &attr->sealTimeStampToken, CRYPT_AsnEncodeOctets, 0 },
+        };
+
+        ret = CRYPT_AsnEncodeSequence(X509_ASN_ENCODING, items, ARRAY_SIZE(items),
+         pbEncoded, pcbEncoded);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}
+
+BOOL WINAPI WVTAsn1SealingTimestampAttributeDecode(DWORD dwCertEncodingType,
+ LPCSTR lpszStructType, const BYTE *pbEncoded, DWORD cbEncoded, DWORD dwFlags,
+ void *pvStructInfo, DWORD *pcbStructInfo)
+{
+    BOOL ret = FALSE;
+
+    TRACE("(%p, %ld, %08lx, %p, %p)\n", pbEncoded, cbEncoded, dwFlags,
+     pvStructInfo, pcbStructInfo);
+
+    __TRY
+    {
+        struct AsnDecodeSequenceItem items[] = {
+         { ASN_INTEGER, offsetof(SEALING_TIMESTAMP_ATTRIBUTE, version),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SEALING_TIMESTAMP_ATTRIBUTE, version, signerIndex),
+           FALSE, FALSE, 0, 0 },
+         { ASN_INTEGER, offsetof(SEALING_TIMESTAMP_ATTRIBUTE, signerIndex),
+           CRYPT_AsnDecodeInt, MEMBERSIZE(SEALING_TIMESTAMP_ATTRIBUTE, signerIndex, sealTimeStampToken),
+           FALSE, FALSE, 0, 0 },
+         { ASN_OCTETSTRING, offsetof(SEALING_TIMESTAMP_ATTRIBUTE, sealTimeStampToken),
+           CRYPT_AsnDecodeOctets, sizeof(CRYPT_DATA_BLOB),
+           FALSE, TRUE, offsetof(SEALING_TIMESTAMP_ATTRIBUTE, sealTimeStampToken.pbData), 0 },
+        };
+
+        ret = CRYPT_AsnDecodeSequence(dwCertEncodingType, items, ARRAY_SIZE(items),
+         pbEncoded, cbEncoded, dwFlags, pvStructInfo, pcbStructInfo, NULL);
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError(STATUS_ACCESS_VIOLATION);
+    }
+    __ENDTRY
+    return ret;
+}

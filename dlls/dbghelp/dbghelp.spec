@@ -38,9 +38,9 @@
 @ stdcall StackWalkEx(long long long ptr ptr ptr ptr ptr ptr long)
 @ stdcall StackWalk2(long long long ptr ptr ptr ptr ptr ptr ptr long)
 @ stdcall SetSymLoadError(long)
-@ stub SymAddSourceStream
-@ stub SymAddSourceStreamA
-@ stub SymAddSourceStreamW
+@ stdcall SymAddSourceStream(ptr int64 str ptr long) SymAddSourceStreamA
+@ stdcall SymAddSourceStreamA(ptr int64 str ptr long)
+@ stdcall SymAddSourceStreamW(ptr int64 wstr ptr long)
 @ stdcall SymAddSymbol(ptr int64 str int64 long long)
 @ stdcall SymAddSymbolW(ptr int64 wstr int64 long long)
 @ stdcall SymAddrIncludeInlineTrace(long int64)
@@ -51,7 +51,7 @@
 @ stdcall SymEnumLines(ptr int64 str str ptr ptr)
 @ stdcall SymEnumLinesW(ptr int64 wstr wstr ptr ptr)
 @ stdcall SymEnumProcesses(ptr ptr)
-@ stub SymEnumSourceFileTokens
+@ stdcall SymEnumSourceFileTokens(ptr int64 ptr)
 @ stdcall SymEnumSourceFiles(ptr int64 str ptr ptr)
 @ stdcall SymEnumSourceFilesW(ptr int64 wstr ptr ptr)
 @ stdcall SymEnumSourceLines(ptr int64 str str long long ptr ptr)
@@ -137,14 +137,14 @@
 @ stdcall SymGetScopeW(ptr int64 long ptr)
 @ stdcall SymGetSearchPath(long ptr long)
 @ stdcall SymGetSearchPathW(long ptr long)
-@ stub SymGetSourceFile
-@ stub SymGetSourceFileFromToken
-@ stub SymGetSourceFileFromTokenW
+@ stdcall SymGetSourceFile(ptr int64 str str ptr long)
+@ stdcall SymGetSourceFileFromToken(ptr ptr str ptr long)
+@ stdcall SymGetSourceFileFromTokenW(ptr ptr wstr ptr long)
 @ stdcall SymGetSourceFileToken(ptr int64 str ptr ptr)
 @ stdcall SymGetSourceFileTokenW(ptr int64 wstr ptr ptr)
-@ stub SymGetSourceFileW
-@ stub SymGetSourceVarFromToken
-@ stub SymGetSourceVarFromTokenW
+@ stdcall SymGetSourceFileW(ptr int64 wstr wstr ptr long)
+@ stdcall SymGetSourceVarFromToken(ptr ptr str str ptr long)
+@ stdcall SymGetSourceVarFromTokenW(ptr ptr wstr wstr ptr long)
 @ stdcall -arch=win32 SymGetSymFromAddr(long long ptr ptr)
 @ stdcall -arch=win64 SymGetSymFromAddr(long int64 ptr ptr) SymGetSymFromAddr64
 @ stdcall SymGetSymFromAddr64(long int64 ptr ptr)
@@ -202,22 +202,22 @@
 @ stdcall SymSetScopeFromInlineContext(ptr int64 long)
 @ stdcall SymSetSearchPath(long str)
 @ stdcall SymSetSearchPathW(long wstr)
-@ stub SymSrvDeltaName
-@ stub SymSrvDeltaNameW
+@ stdcall SymSrvDeltaName(ptr str str str str)
+@ stdcall SymSrvDeltaNameW(ptr wstr wstr wstr wstr)
 @ stdcall SymSrvGetFileIndexInfo(str ptr long)
 @ stdcall SymSrvGetFileIndexInfoW(wstr ptr long)
-@ stub SymSrvGetFileIndexString
-@ stub SymSrvGetFileIndexStringW
+@ stdcall SymSrvGetFileIndexString(ptr str str ptr long long)
+@ stdcall SymSrvGetFileIndexStringW(ptr wstr wstr ptr long long)
 @ stdcall SymSrvGetFileIndexes(str ptr ptr ptr long)
 @ stdcall SymSrvGetFileIndexesW(wstr ptr ptr ptr long)
-@ stub SymSrvGetSupplement
-@ stub SymSrvGetSupplementW
+@ stdcall SymSrvGetSupplement(ptr str str str)
+@ stdcall SymSrvGetSupplementW(ptr wstr wstr wstr)
 @ stdcall SymSrvIsStore(ptr str)
 @ stdcall SymSrvIsStoreW(ptr wstr)
-@ stub SymSrvStoreFile
-@ stub SymSrvStoreFileW
-@ stub SymSrvStoreSupplement
-@ stub SymSrvStoreSupplementW
+@ stdcall SymSrvStoreFile(ptr str str long)
+@ stdcall SymSrvStoreFileW(ptr wstr wstr long)
+@ stdcall SymSrvStoreSupplement(ptr str str str long)
+@ stdcall SymSrvStoreSupplementW(ptr wstr wstr wstr long)
 # @ stub SymSetSymWithAddr64 no longer present ??
 @ stub SymSetSymWithAddr64
 @ stdcall -arch=win32 SymUnDName(ptr str long)
@@ -249,3 +249,51 @@
 
 # wine extensions
 @ stdcall wine_get_module_information(long int64 ptr long)
+@ stdcall RangeMapAddPeImageSections(ptr wstr ptr long int64 int64 long)
+@ stdcall RangeMapCreate()
+@ stdcall RangeMapFree(ptr)
+@ stdcall RangeMapRead(ptr int64 ptr long long ptr)
+@ stdcall RangeMapRemove(ptr int64)
+@ stdcall RangeMapWrite(ptr int64 ptr long long ptr)
+@ stdcall RemoveInvalidModuleList(ptr)
+@ stdcall ReportSymbolLoadSummary(ptr wstr ptr)
+@ stdcall SetCheckUserInterruptShared(ptr)
+@ stdcall SymAllocDiaString(wstr)
+@ stdcall SymFreeDiaString(wstr)
+@ stdcall SymGetDiaSession(ptr int64 ptr)
+@ stdcall SymGetDiaSource(ptr int64 ptr)
+@ stdcall -arch=win64 SymGetLineFromAddrEx(ptr int64 ptr ptr ptr)
+@ stdcall -arch=win64 SymGetLineFromNameEx(ptr str str long ptr ptr)
+@ stdcall -arch=win64 SymGetLineNextEx(ptr ptr ptr)
+@ stdcall -arch=win64 SymGetLinePrevEx(ptr ptr ptr)
+@ stdcall SymGetOmaps(ptr int64 ptr ptr ptr ptr)
+@ stdcall SymGetSourceFileChecksum(ptr int64 str ptr ptr long ptr)
+@ stdcall SymGetSourceFileChecksumW(ptr int64 wstr ptr ptr long ptr)
+@ stdcall SymGetSourceFileFromTokenByTokenName(ptr ptr str str ptr long)
+@ stdcall SymGetSourceFileFromTokenByTokenNameW(ptr ptr wstr wstr ptr long)
+@ stdcall SymGetSourceFileTokenByTokenName(ptr int64 str str str ptr ptr)
+@ stdcall SymGetSourceFileTokenByTokenNameW(ptr int64 wstr wstr wstr ptr ptr)
+@ stdcall SymRegisterGetSourcePathPartCallback(ptr ptr)
+@ stdcall SymRegisterSourceFileUrlListCallback(ptr ptr)
+@ stdcall SymSetDiaSession(ptr int64 ptr)
+@ stdcall SymSetServiceManager(ptr ptr)
+@ stdcall _EFN_DumpImage(ptr str ptr)
+@ stdcall block(ptr ptr int64 ptr str)
+@ stdcall chksym(ptr ptr int64 ptr str)
+@ stdcall dbghelp(ptr ptr)
+@ stdcall dh(ptr ptr int64 ptr str)
+@ stdcall fptr(ptr ptr int64 ptr str)
+@ stdcall homedir(ptr ptr int64 ptr str)
+@ stdcall inlinedbg(ptr ptr int64 ptr str)
+@ stdcall itoldyouso(ptr ptr int64 ptr str)
+@ stdcall lmi(ptr ptr int64 ptr str)
+@ stdcall lminfo(ptr ptr int64 ptr str)
+@ stdcall lmsourcesinfo(ptr ptr int64 ptr str)
+@ stdcall omap(ptr ptr int64 ptr str)
+@ stdcall optdbgdump(ptr ptr int64 ptr str)
+@ stdcall optdbgdumpaddr(ptr ptr int64 ptr str)
+@ stdcall srcfiles(ptr ptr int64 ptr str)
+@ stdcall stack_force_ebp(ptr ptr int64 ptr str)
+@ stdcall stackdbg(ptr ptr int64 ptr str)
+@ stdcall sym(ptr ptr int64 ptr str)
+@ stdcall vc7fpo(ptr ptr int64 ptr str)

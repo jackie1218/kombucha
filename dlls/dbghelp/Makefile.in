@@ -29,4 +29,5 @@ SOURCES = \
 	stack.c \
 	storage.c \
 	symbol.c \
-	type.c
+	type.c \
+	win11_compat.c

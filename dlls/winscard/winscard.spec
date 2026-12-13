@@ -1,10 +1,9 @@
-@ stub ClassInstall32
-@ stub SCardAccessNewReaderEvent
-@ stub SCardReleaseAllEvents
-@ stub SCardReleaseNewReaderEvent
+@ stdcall ClassInstall32(long ptr ptr)
+@ stdcall SCardAccessNewReaderEvent()
 @ stdcall SCardAccessStartedEvent()
 @ stdcall SCardAddReaderToGroupA(long str str)
 @ stdcall SCardAddReaderToGroupW(long wstr wstr)
+@ stdcall SCardAudit(long long)
 @ stdcall SCardBeginTransaction(long)
 @ stdcall SCardCancel(long)
 @ stdcall SCardConnectA(long str long long ptr ptr)
@@ -13,51 +12,69 @@
 @ stdcall SCardDisconnect(long long)
 @ stdcall SCardEndTransaction(long long)
 @ stdcall SCardEstablishContext(long ptr ptr ptr)
-@ stub SCardForgetCardTypeA
-@ stub SCardForgetCardTypeW
-@ stub SCardForgetReaderA
-@ stub SCardForgetReaderGroupA
-@ stub SCardForgetReaderGroupW
-@ stub SCardForgetReaderW
+@ stdcall SCardForgetCardTypeA(long str)
+@ stdcall SCardForgetCardTypeW(long wstr)
+@ stdcall SCardForgetReaderA(long str)
+@ stdcall SCardForgetReaderGroupA(long str)
+@ stdcall SCardForgetReaderGroupW(long wstr)
+@ stdcall SCardForgetReaderW(long wstr)
 @ stdcall SCardFreeMemory(long ptr)
 @ stdcall SCardGetAttrib(long long ptr ptr)
-@ stub SCardGetCardTypeProviderNameA
-@ stub SCardGetCardTypeProviderNameW
-@ stub SCardGetProviderIdA
-@ stub SCardGetProviderIdW
+@ stdcall SCardGetCardTypeProviderNameA(long str long str ptr)
+@ stdcall SCardGetCardTypeProviderNameW(long wstr long wstr ptr)
+@ stdcall SCardGetDeviceTypeIdA(long str ptr)
+@ stdcall SCardGetDeviceTypeIdW(long wstr ptr)
+@ stdcall SCardGetProviderIdA(long str ptr)
+@ stdcall SCardGetProviderIdW(long wstr ptr)
+@ stdcall SCardGetReaderDeviceInstanceIdA(long str str ptr)
+@ stdcall SCardGetReaderDeviceInstanceIdW(long wstr wstr ptr)
+@ stdcall SCardGetReaderIconA(long str ptr ptr)
+@ stdcall SCardGetReaderIconW(long wstr ptr ptr)
 @ stdcall SCardGetStatusChangeA(long long ptr long)
 @ stdcall SCardGetStatusChangeW(long long ptr long)
-@ stub SCardIntroduceCardTypeA
-@ stub SCardIntroduceCardTypeW
-@ stub SCardIntroduceReaderA
-@ stub SCardIntroduceReaderGroupA
-@ stub SCardIntroduceReaderGroupW
-@ stub SCardIntroduceReaderW
+@ stdcall SCardGetTransmitCount(long ptr)
+@ stdcall SCardIntroduceCardTypeA(long str ptr ptr long ptr ptr long)
+@ stdcall SCardIntroduceCardTypeW(long wstr ptr ptr long ptr ptr long)
+@ stdcall SCardIntroduceReaderA(long str str)
+@ stdcall SCardIntroduceReaderGroupA(long str)
+@ stdcall SCardIntroduceReaderGroupW(long wstr)
+@ stdcall SCardIntroduceReaderW(long wstr wstr)
 @ stdcall SCardIsValidContext(long)
 @ stdcall SCardListCardsA(long ptr ptr long str ptr)
-@ stub SCardListCardsW
-@ stub SCardListInterfacesA
-@ stub SCardListInterfacesW
+@ stdcall SCardListCardsW(long ptr ptr long wstr ptr)
+@ stdcall SCardListInterfacesA(long str ptr ptr)
+@ stdcall SCardListInterfacesW(long wstr ptr ptr)
 @ stdcall SCardListReaderGroupsA(long ptr ptr)
 @ stdcall SCardListReaderGroupsW(long ptr ptr)
 @ stdcall SCardListReadersA(long str ptr ptr)
 @ stdcall SCardListReadersW(long wstr ptr ptr)
-@ stub SCardLocateCardsA
-@ stub SCardLocateCardsByATRA
-@ stub SCardLocateCardsByATRW
-@ stub SCardLocateCardsW
+@ stdcall SCardListReadersWithDeviceInstanceIdA(long str str ptr)
+@ stdcall SCardListReadersWithDeviceInstanceIdW(long wstr wstr ptr)
+@ stdcall SCardLocateCardsA(long str ptr long)
+@ stdcall SCardLocateCardsByATRA(long ptr long ptr long)
+@ stdcall SCardLocateCardsByATRW(long ptr long ptr long)
+@ stdcall SCardLocateCardsW(long wstr ptr long)
+@ stdcall SCardPciRaw()
+@ stdcall SCardPciT0()
+@ stdcall SCardPciT1()
+@ stdcall SCardReadCacheA(long ptr long str ptr ptr)
+@ stdcall SCardReadCacheW(long ptr long wstr ptr ptr)
 @ stdcall SCardReconnect(long long long long ptr)
+@ stdcall SCardReleaseAllEvents()
 @ stdcall SCardReleaseContext(long)
+@ stdcall SCardReleaseNewReaderEvent()
 @ stdcall SCardReleaseStartedEvent()
-@ stub SCardRemoveReaderFromGroupA
-@ stub SCardRemoveReaderFromGroupW
+@ stdcall SCardRemoveReaderFromGroupA(long str str)
+@ stdcall SCardRemoveReaderFromGroupW(long wstr wstr)
 @ stdcall SCardSetAttrib(long long ptr long)
-@ stub SCardSetCardTypeProviderNameA
-@ stub SCardSetCardTypeProviderNameW
-@ stub SCardState
+@ stdcall SCardSetCardTypeProviderNameA(long str long str)
+@ stdcall SCardSetCardTypeProviderNameW(long wstr long wstr)
+@ stdcall SCardState(long ptr ptr ptr ptr)
 @ stdcall SCardStatusA(long str ptr ptr ptr ptr ptr)
 @ stdcall SCardStatusW(long wstr ptr ptr ptr ptr ptr)
 @ stdcall SCardTransmit(long ptr ptr long ptr ptr ptr)
+@ stdcall SCardWriteCacheA(long ptr long str ptr long)
+@ stdcall SCardWriteCacheW(long ptr long wstr ptr long)
 @ extern g_rgSCardRawPci
 @ extern g_rgSCardT0Pci
 @ extern g_rgSCardT1Pci

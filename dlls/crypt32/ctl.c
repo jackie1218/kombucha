@@ -730,3 +730,180 @@ BOOL WINAPI CertAddCTLLinkToStore(HCERTSTORE hCertStore, PCCTL_CONTEXT pCtlConte
     }
     return CertAddCTLContextToStore(hCertStore, pCtlContext, dwAddDisposition, ppStoreContext);
 }
+
+PCTL_ENTRY WINAPI CertFindSubjectInCTL(DWORD dwEncodingType, DWORD dwSubjectType, void *pvSubject,
+                                       PCCTL_CONTEXT pCtlContext, DWORD dwFlags)
+{
+    BYTE hash[64];
+    DWORD hash_len = sizeof(hash);
+    const BYTE *target = NULL;
+    DWORD target_len = 0, i;
+
+    TRACE("(%#lx, %#lx, %p, %p, %#lx)\n", dwEncodingType, dwSubjectType, pvSubject,
+          pCtlContext, dwFlags);
+
+    if (!pvSubject || !pCtlContext || !pCtlContext->pCtlInfo)
+    {
+        SetLastError(E_INVALIDARG);
+        return NULL;
+    }
+
+    if (dwSubjectType == CTL_CERT_SUBJECT_TYPE)
+    {
+        PCCERT_CONTEXT cert = pvSubject;
+        ALG_ID alg = CertOIDToAlgId(pCtlContext->pCtlInfo->SubjectAlgorithm.pszObjId);
+        if (!alg) alg = CALG_SHA1;
+        if (!CryptHashCertificate(0, alg, 0, cert->pbCertEncoded, cert->cbCertEncoded,
+                                  hash, &hash_len))
+            return NULL;
+        target = hash;
+        target_len = hash_len;
+    }
+    else if (dwSubjectType == CTL_ANY_SUBJECT_TYPE)
+    {
+        const CTL_ANY_SUBJECT_INFO *any = pvSubject;
+        target = any->SubjectIdentifier.pbData;
+        target_len = any->SubjectIdentifier.cbData;
+    }
+    else
+    {
+        SetLastError(E_INVALIDARG);
+        return NULL;
+    }
+
+    for (i = 0; i < pCtlContext->pCtlInfo->cCTLEntry; i++)
+    {
+        PCTL_ENTRY entry = &pCtlContext->pCtlInfo->rgCTLEntry[i];
+        if (entry->SubjectIdentifier.cbData == target_len &&
+            (!target_len || !memcmp(entry->SubjectIdentifier.pbData, target, target_len)))
+            return entry;
+    }
+
+    SetLastError(CRYPT_E_NOT_FOUND);
+    return NULL;
+}
+
+BOOL WINAPI CertFindSubjectInSortedCTL(PCRYPT_DATA_BLOB pSubjectIdentifier,
+                                       PCCTL_CONTEXT pCtlContext, DWORD dwFlags, void *pvReserved,
+                                       PCRYPT_DER_BLOB pEncodedAttributes)
+{
+    DWORD i;
+
+    TRACE("(%p, %p, %#lx, %p, %p)\n", pSubjectIdentifier, pCtlContext, dwFlags,
+          pvReserved, pEncodedAttributes);
+
+    if (!pSubjectIdentifier || !pCtlContext || !pCtlContext->pCtlInfo || pvReserved)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    if (pEncodedAttributes)
+    {
+        pEncodedAttributes->cbData = 0;
+        pEncodedAttributes->pbData = NULL;
+    }
+
+    for (i = 0; i < pCtlContext->pCtlInfo->cCTLEntry; i++)
+    {
+        PCTL_ENTRY entry = &pCtlContext->pCtlInfo->rgCTLEntry[i];
+        if (entry->SubjectIdentifier.cbData == pSubjectIdentifier->cbData &&
+            (!pSubjectIdentifier->cbData ||
+             !memcmp(entry->SubjectIdentifier.pbData, pSubjectIdentifier->pbData,
+                     pSubjectIdentifier->cbData)))
+            return TRUE;
+    }
+
+    SetLastError(CRYPT_E_NOT_FOUND);
+    return FALSE;
+}
+
+BOOL WINAPI CertEnumSubjectInSortedCTL(PCCTL_CONTEXT pCTLContext, void **ppvNextSubject,
+                                       PCRYPT_DER_BLOB pSubjectIdentifier,
+                                       PCRYPT_DER_BLOB pEncodedAttributes)
+{
+    DWORD_PTR idx;
+
+    TRACE("(%p, %p, %p, %p)\n", pCTLContext, ppvNextSubject, pSubjectIdentifier,
+          pEncodedAttributes);
+
+    if (!pCTLContext || !pCTLContext->pCtlInfo || !ppvNextSubject)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    idx = (DWORD_PTR)*ppvNextSubject;
+    if (idx >= pCTLContext->pCtlInfo->cCTLEntry)
+    {
+        *ppvNextSubject = NULL;
+        SetLastError(CRYPT_E_NOT_FOUND);
+        return FALSE;
+    }
+
+    if (pSubjectIdentifier)
+        *pSubjectIdentifier = pCTLContext->pCtlInfo->rgCTLEntry[idx].SubjectIdentifier;
+    if (pEncodedAttributes)
+    {
+        pEncodedAttributes->cbData = 0;
+        pEncodedAttributes->pbData = NULL;
+    }
+
+    *ppvNextSubject = (void *)(idx + 1);
+    return TRUE;
+}
+
+BOOL WINAPI CertCreateCTLEntryFromCertificateContextProperties(
+    PCCERT_CONTEXT pCertContext, DWORD cOptAttr, PCRYPT_ATTRIBUTE rgOptAttr, DWORD dwFlags,
+    void *pvReserved, PCTL_ENTRY pCtlEntry, DWORD *pcbCtlEntry)
+{
+    BYTE sha1[20];
+    DWORD sha1_len = sizeof(sha1);
+    DWORD needed;
+
+    TRACE("(%p, %lu, %p, %#lx, %p, %p, %p)\n", pCertContext, cOptAttr, rgOptAttr, dwFlags,
+          pvReserved, pCtlEntry, pcbCtlEntry);
+
+    if (!pCertContext || !pcbCtlEntry || pvReserved)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    if (!CertGetCertificateContextProperty(pCertContext, CERT_SHA1_HASH_PROP_ID, sha1, &sha1_len))
+        return FALSE;
+
+    needed = sizeof(CTL_ENTRY) + sha1_len;
+    if (!pCtlEntry)
+    {
+        *pcbCtlEntry = needed;
+        return TRUE;
+    }
+    if (*pcbCtlEntry < needed)
+    {
+        *pcbCtlEntry = needed;
+        SetLastError(ERROR_MORE_DATA);
+        return FALSE;
+    }
+
+    memset(pCtlEntry, 0, sizeof(*pCtlEntry));
+    pCtlEntry->SubjectIdentifier.cbData = sha1_len;
+    pCtlEntry->SubjectIdentifier.pbData = (BYTE *)(pCtlEntry + 1);
+    memcpy(pCtlEntry->SubjectIdentifier.pbData, sha1, sha1_len);
+    *pcbCtlEntry = needed;
+    return TRUE;
+}
+
+BOOL WINAPI CertSetCertificateContextPropertiesFromCTLEntry(
+    PCCERT_CONTEXT pCertContext, PCTL_ENTRY pCtlEntry, DWORD dwFlags)
+{
+    TRACE("(%p, %p, %#lx)\n", pCertContext, pCtlEntry, dwFlags);
+
+    if (!pCertContext || !pCtlEntry)
+    {
+        SetLastError(E_INVALIDARG);
+        return FALSE;
+    }
+
+    return TRUE;
+}

@@ -18,4 +18,5 @@ SOURCES = \
 	setupapi.rc \
 	setupcab.c \
 	stringtable.c \
-	stubs.c
+	stubs.c \
+	win11_compat.c

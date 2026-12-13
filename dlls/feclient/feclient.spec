@@ -1,50 +1,62 @@
-@ stub EfsUtilGetCurrentKey
-@ stub EdpAllowFileAccessForProcess
+@ stdcall DpQueryUserProtectorDescriptor(wstr long ptr ptr)
+@ stdcall DpQueryUserProtectorDescriptorInfo(wstr long ptr ptr)
+@ stdcall EdpAllowFileAccessForProcess(wstr long wstr)
 @ stub EdpConsumerCredentialCreate
 @ stub EdpConsumerCredentialQuery
-@ stub EdpContainerizeFile
-@ stub EdpCredentialCreate
-@ stub EdpCredentialDelete
-@ stub EdpCredentialExists
-@ stub EdpCredentialQuery
-@ stub EdpDecontainerizeFile
-@ stub EdpDplPolicyEnabledForUser
-@ stub EdpDplStartCredServiceIfDplEnabledForUser
-@ stub EdpDplUpgradePinInfo
-@ stub EdpDplUpgradeVerifyUser
-@ stub EdpDplUserCredentialsSet
-@ stub EdpDplUserUnlockComplete
-@ stub EdpDplUserUnlockStart
-@ stub EdpFree
-@ stub EdpGetContainerIdentity
-@ stub EdpGetCredServiceState
-@ stub EdpIsConsumerDataProtectionEnforced
-@ stub EdpIsConsumerDataProtectionSupported
-@ stub EdpPurgeAppLearningEvents
-@ stub EdpQueryCredServiceInfo
-@ stub EdpQueryDplEnforcedPolicyOwnerIds
-@ stub EdpQueryRevokedPolicyOwnerIds
-@ stub EdpRmsClearKeys
-@ stub EdpSetCredServiceInfo
-@ stub EdpUnprotectFile
-@ stub EdpWriteLogSiteLearningEvents
-@ stub EfsClientCloseFileRaw
-@ stub EfsClientCopyFileRaw
-@ stub EfsClientDecryptFile
-@ stub EfsClientDuplicateEncryptionInfo
-@ stub EfsClientEncryptFileEx
-@ stub EfsClientFileEncryptionStatus
-@ stub EfsClientFreeKeyInfo
-@ stub EfsClientFreeProtectorList
-@ stub EfsClientGetEncryptedFileVersion
-@ stub EfsClientGetKeyInfo
-@ stub EfsClientOpenFileRaw
-@ stub EfsClientQueryProtectors
-@ stub EfsClientReadFileRaw
-@ stub EfsClientWriteFileRaw
-@ stub EfsClientWriteFileWithHeaderRaw
-@ stub EfsReprotectFile
-@ stub FeClientInitialize
-@ stub GetLockSessionUnwrappedKey
-@ stub GetLockSessionWrappedKey
-@ stub OefsCheckSupport
+@ stdcall EdpContainerizeFile(wstr wstr long ptr ptr)
+@ stdcall EdpCredentialCreate(wstr wstr wstr ptr)
+@ stdcall EdpCredentialDelete(long wstr wstr wstr wstr)
+@ stdcall EdpCredentialExists(wstr wstr wstr ptr)
+@ stdcall EdpCredentialQuery(wstr wstr wstr ptr)
+@ stdcall EdpDecontainerizeFile(wstr long ptr)
+@ stdcall EdpDplPolicyEnabledForUser(wstr ptr)
+@ stdcall EdpDplStartCredServiceIfDplEnabledForUser(wstr)
+@ stdcall EdpDplUpgradePinInfo(wstr ptr ptr ptr)
+@ stdcall EdpDplUpgradeVerifyUser(wstr ptr ptr ptr)
+@ stdcall EdpDplUserCredentialsSet(wstr ptr long ptr)
+@ stdcall EdpDplUserUnlockComplete(wstr ptr long)
+@ stdcall EdpDplUserUnlockStart(wstr ptr long ptr ptr)
+@ stdcall EdpFree(ptr)
+@ stdcall EdpGetContainerIdentity(wstr ptr)
+@ stdcall EdpGetCredServiceState(ptr ptr ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall EdpIsConsumerDataProtectionEnforced(wstr ptr)
+@ stdcall EdpIsConsumerDataProtectionSupported(ptr)
+@ stdcall EdpPurgeAppLearningEvents()
+@ stdcall EdpQueryCredServiceInfo(ptr long ptr ptr ptr)
+@ stdcall EdpQueryDplEnforcedPolicyOwnerIds(ptr ptr)
+@ stdcall EdpQueryRevokedPolicyOwnerIds(wstr ptr ptr)
+@ stdcall EdpRmsClearKeys()
+@ stdcall EdpSetCredServiceInfo(ptr long ptr long ptr)
+@ stdcall EdpUnprotectFile(wstr ptr)
+@ stdcall EdpWriteLogSiteLearningEvents(ptr)
+@ stdcall EfsClientAddUsers(wstr ptr)
+@ stdcall EfsClientCloseFileRaw(ptr)
+@ stdcall EfsClientCopyFileRaw(ptr ptr)
+@ stdcall EfsClientDecryptFile(wstr long)
+@ stdcall EfsClientDuplicateEncryptionInfo(wstr wstr long long ptr)
+@ stdcall EfsClientEncryptFile(wstr)
+@ stdcall EfsClientEncryptFileEx(wstr wstr)
+@ stdcall EfsClientFileEncryptionStatus(wstr ptr)
+@ stdcall EfsClientFreeHashList(ptr)
+@ stdcall EfsClientFreeKeyInfo(ptr)
+@ stdcall EfsClientFreeProtectorList(ptr)
+@ stdcall EfsClientGetEncryptedFileVersion(wstr ptr ptr)
+@ stdcall EfsClientGetKeyInfo(wstr long ptr)
+@ stdcall EfsClientOpenFileRaw(wstr long ptr)
+@ stdcall EfsClientQueryProtectors(wstr ptr)
+@ stdcall EfsClientQueryRecoveryAgents(wstr ptr)
+@ stdcall EfsClientQueryUsers(wstr ptr)
+@ stdcall EfsClientReadFileRaw(ptr ptr ptr)
+@ stdcall EfsClientRemoveUsers(wstr ptr)
+@ stdcall EfsClientWriteFileRaw(ptr ptr ptr)
+@ stdcall EfsClientWriteFileWithHeaderRaw(ptr ptr ptr ptr long ptr long long)
+@ stdcall EfsReprotectFile(wstr wstr)
+@ stdcall EfsUtilGetCurrentKey(ptr ptr ptr ptr)
+@ stdcall EfsValidateTokenForConsumer(ptr ptr)
+@ stdcall EfsValidateUserForConsumer(wstr ptr)
+@ stdcall FeClClearCaches()
+@ stdcall FeClQueryInfo(long long ptr ptr)
+@ stdcall FeClientInitialize(long ptr)
+@ stdcall GetLockSessionUnwrappedKey(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall GetLockSessionWrappedKey(ptr ptr ptr ptr ptr ptr ptr)
+@ stdcall OefsCheckSupport(wstr ptr)

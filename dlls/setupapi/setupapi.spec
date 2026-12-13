@@ -152,10 +152,10 @@
 @ stdcall CM_Query_And_Remove_SubTreeW(long ptr ptr long long) cfgmgr32.CM_Query_And_Remove_SubTreeW
 @ stdcall CM_Query_And_Remove_SubTree_ExA(long ptr ptr long long ptr) cfgmgr32.CM_Query_And_Remove_SubTree_ExA
 @ stdcall CM_Query_And_Remove_SubTree_ExW(long ptr ptr long long ptr) cfgmgr32.CM_Query_And_Remove_SubTree_ExW
-@ stub CM_Query_Arbitrator_Free_Data
-@ stub CM_Query_Arbitrator_Free_Data_Ex
-@ stub CM_Query_Arbitrator_Free_Size
-@ stub CM_Query_Arbitrator_Free_Size_Ex
+@ stdcall CM_Query_Arbitrator_Free_Data(ptr long long long long) cfgmgr32.CM_Query_Arbitrator_Free_Data
+@ stdcall CM_Query_Arbitrator_Free_Data_Ex(ptr long long long long ptr) cfgmgr32.CM_Query_Arbitrator_Free_Data_Ex
+@ stdcall CM_Query_Arbitrator_Free_Size(ptr long long long) cfgmgr32.CM_Query_Arbitrator_Free_Size
+@ stdcall CM_Query_Arbitrator_Free_Size_Ex(ptr long long long ptr) cfgmgr32.CM_Query_Arbitrator_Free_Size_Ex
 @ stdcall CM_Query_Remove_SubTree(long long) cfgmgr32.CM_Query_Remove_SubTree
 @ stdcall CM_Query_Remove_SubTree_Ex(long long ptr) cfgmgr32.CM_Query_Remove_SubTree_Ex
 @ stdcall CM_Reenumerate_DevNode(ptr long) cfgmgr32.CM_Reenumerate_DevNode
@@ -212,13 +212,13 @@
 @ stdcall DriverStoreAddDriverPackageW(ptr ptr ptr long ptr ptr)
 @ stdcall DriverStoreDeleteDriverPackageA(ptr ptr ptr)
 @ stdcall DriverStoreDeleteDriverPackageW(ptr ptr ptr)
-@ stub DriverStoreEnumDriverPackageA
-@ stub DriverStoreEnumDriverPackageW
+@ stdcall DriverStoreEnumDriverPackageA(ptr ptr)
+@ stdcall DriverStoreEnumDriverPackageW(ptr ptr)
 @ stdcall DriverStoreFindDriverPackageA(ptr ptr ptr long ptr ptr ptr)
 @ stdcall DriverStoreFindDriverPackageW(ptr ptr ptr long ptr ptr ptr)
 @ stdcall DuplicateString(wstr)
 @ stdcall EnablePrivilege(wstr long)
-@ stub ExtensionPropSheetPageProc
+@ stdcall ExtensionPropSheetPageProc(ptr ptr long)
 @ stdcall FileExists(wstr ptr)
 @ stub FreeStringArray
 @ stub GetCurrentDriverSigningPolicy
@@ -253,16 +253,16 @@
 @ stub SearchForInfFile
 @ stub SetArrayToMultiSzValue
 @ stdcall SetupAddInstallSectionToDiskSpaceListA(long long long str ptr long)
-@ stub SetupAddInstallSectionToDiskSpaceListW
-@ stub SetupAddSectionToDiskSpaceListA
-@ stub SetupAddSectionToDiskSpaceListW
+@ stdcall SetupAddInstallSectionToDiskSpaceListW(ptr ptr ptr wstr ptr long)
+@ stdcall SetupAddSectionToDiskSpaceListA(ptr ptr ptr str long ptr long)
+@ stdcall SetupAddSectionToDiskSpaceListW(ptr ptr ptr wstr long ptr long)
 @ stdcall SetupAddToDiskSpaceListA(long str int64 long ptr long)
 @ stdcall SetupAddToDiskSpaceListW(long wstr int64 long ptr long)
 @ stdcall SetupAddToSourceListA(long str)
 @ stdcall SetupAddToSourceListW(long wstr)
-@ stub SetupAdjustDiskSpaceListA
-@ stub SetupAdjustDiskSpaceListW
-@ stub SetupCancelTemporarySourceList
+@ stdcall SetupAdjustDiskSpaceListA(ptr str int64 ptr long)
+@ stdcall SetupAdjustDiskSpaceListW(ptr wstr int64 ptr long)
+@ stdcall SetupCancelTemporarySourceList()
 @ stdcall SetupCloseFileQueue(ptr)
 @ stdcall SetupCloseInfFile(long)
 @ stdcall SetupCloseLog()
@@ -277,20 +277,20 @@
 @ stdcall SetupCreateDiskSpaceListW(ptr long long)
 @ stdcall SetupDecompressOrCopyFileA(str str ptr)
 @ stdcall SetupDecompressOrCopyFileW(wstr wstr ptr)
-@ stub SetupDefaultQueueCallback
+@ stdcall SetupDefaultQueueCallback(ptr long long long) SetupDefaultQueueCallbackA
 @ stdcall SetupDefaultQueueCallbackA(ptr long long long)
 @ stdcall SetupDefaultQueueCallbackW(ptr long long long)
 @ stdcall SetupDeleteErrorA(long str str long long)
 @ stdcall SetupDeleteErrorW(long wstr wstr long long)
 @ stdcall SetupDestroyDiskSpaceList(long)
-@ stub SetupDiAskForOEMDisk
+@ stdcall SetupDiAskForOEMDisk(ptr ptr)
 @ stdcall SetupDiBuildClassInfoList(long ptr long ptr)
 @ stdcall SetupDiBuildClassInfoListExA(long ptr long ptr str ptr)
 @ stdcall SetupDiBuildClassInfoListExW(long ptr long ptr wstr ptr)
 @ stdcall SetupDiBuildDriverInfoList(ptr ptr long)
 @ stdcall SetupDiCallClassInstaller(long ptr ptr)
-@ stub SetupDiCancelDriverInfoSearch
-@ stub SetupDiChangeState
+@ stdcall SetupDiCancelDriverInfoSearch(ptr)
+@ stdcall SetupDiChangeState(ptr ptr)
 @ stdcall SetupDiClassGuidsFromNameA(str ptr long ptr)
 @ stdcall SetupDiClassGuidsFromNameExA(str ptr long ptr str ptr)
 @ stdcall SetupDiClassGuidsFromNameExW(wstr ptr long ptr wstr ptr)
@@ -332,16 +332,16 @@
 @ stdcall SetupDiGetClassDescriptionExA(ptr str long ptr str ptr)
 @ stdcall SetupDiGetClassDescriptionExW(ptr wstr long ptr wstr ptr)
 @ stdcall SetupDiGetClassDescriptionW(ptr wstr long ptr)
-@ stub SetupDiGetClassDevPropertySheetsA
-@ stub SetupDiGetClassDevPropertySheetsW
+@ stdcall SetupDiGetClassDevPropertySheetsA(ptr ptr ptr long ptr long)
+@ stdcall SetupDiGetClassDevPropertySheetsW(ptr ptr ptr long ptr long)
 @ stdcall SetupDiGetClassDevsA(ptr str long long)
 @ stdcall SetupDiGetClassDevsExA(ptr str ptr long ptr str ptr)
 @ stdcall SetupDiGetClassDevsExW(ptr wstr ptr long ptr wstr ptr)
 @ stdcall SetupDiGetClassDevsW(ptr wstr long long)
 @ stdcall SetupDiGetClassImageIndex(ptr ptr ptr)
 @ stdcall SetupDiGetClassImageList(ptr)
-@ stub SetupDiGetClassImageListExA
-@ stub SetupDiGetClassImageListExW
+@ stdcall SetupDiGetClassImageListExA(ptr str ptr)
+@ stdcall SetupDiGetClassImageListExW(ptr wstr ptr)
 @ stdcall SetupDiGetClassInstallParamsA(ptr ptr ptr long ptr)
 @ stdcall SetupDiGetClassInstallParamsW(ptr ptr ptr long ptr)
 @ stdcall SetupDiGetClassRegistryPropertyW(ptr long ptr ptr long ptr wstr ptr)
@@ -379,16 +379,16 @@
 @ stdcall SetupDiGetSelectedDevice(ptr ptr)
 @ stdcall SetupDiGetSelectedDriverA(ptr ptr ptr)
 @ stdcall SetupDiGetSelectedDriverW(ptr ptr ptr)
-@ stub SetupDiGetWizardPage
+@ stdcall SetupDiGetWizardPage(ptr ptr ptr long long)
 @ stdcall SetupDiInstallClassA(long str long ptr)
-@ stub SetupDiInstallClassExA
-@ stub SetupDiInstallClassExW
+@ stdcall SetupDiInstallClassExA(ptr str long ptr ptr ptr ptr)
+@ stdcall SetupDiInstallClassExW(ptr wstr long ptr ptr ptr ptr)
 @ stdcall SetupDiInstallClassW(long wstr long ptr)
 @ stdcall SetupDiInstallDevice(ptr ptr)
 @ stdcall SetupDiInstallDeviceInterfaces(ptr ptr)
 @ stdcall SetupDiInstallDriverFiles(ptr ptr)
 @ stdcall SetupDiLoadClassIcon(ptr ptr ptr)
-@ stub SetupDiMoveDuplicateDevice
+@ stdcall SetupDiMoveDuplicateDevice(ptr ptr)
 @ stdcall SetupDiOpenClassRegKey(ptr long)
 @ stdcall SetupDiOpenClassRegKeyExA(ptr long long str ptr)
 @ stdcall SetupDiOpenClassRegKeyExW(ptr long long wstr ptr)
@@ -404,7 +404,7 @@
 @ stdcall SetupDiRemoveDeviceInterface(ptr ptr)
 @ stdcall SetupDiSelectBestCompatDrv(ptr ptr)
 @ stdcall SetupDiSelectDevice(ptr ptr)
-@ stub SetupDiSelectOEMDrv
+@ stdcall SetupDiSelectOEMDrv(ptr ptr ptr)
 @ stdcall SetupDiSetClassInstallParamsA(ptr ptr ptr long)
 @ stdcall SetupDiSetClassInstallParamsW(ptr ptr ptr long)
 @ stdcall SetupDiSetDeviceInstallParamsA(ptr ptr ptr)
@@ -416,9 +416,9 @@
 @ stdcall SetupDiSetDriverInstallParamsA(ptr ptr ptr ptr)
 @ stdcall SetupDiSetDriverInstallParamsW(ptr ptr ptr ptr)
 @ stdcall SetupDiSetSelectedDevice(ptr ptr)
-@ stub SetupDiSetSelectedDriverA
-@ stub SetupDiSetSelectedDriverW
-@ stub SetupDiUnremoveDevice
+@ stdcall SetupDiSetSelectedDriverA(ptr ptr ptr)
+@ stdcall SetupDiSetSelectedDriverW(ptr ptr ptr)
+@ stdcall SetupDiUnremoveDevice(ptr ptr)
 @ stdcall SetupDuplicateDiskSpaceListA(ptr ptr long long)
 @ stdcall SetupDuplicateDiskSpaceListW(ptr ptr long long)
 @ stdcall SetupEnumInfSectionsA(long long ptr long ptr)
@@ -428,10 +428,10 @@
 @ stdcall SetupFindNextLine(ptr ptr)
 @ stdcall SetupFindNextMatchLineA(ptr str ptr)
 @ stdcall SetupFindNextMatchLineW(ptr wstr ptr)
-@ stub SetupFreeSourceListA
-@ stub SetupFreeSourceListW
-@ stub SetupGetBackupInformationA
-@ stub SetupGetBackupInformationW
+@ stdcall SetupFreeSourceListA(ptr long)
+@ stdcall SetupFreeSourceListW(ptr long)
+@ stdcall SetupGetBackupInformationA(ptr ptr)
+@ stdcall SetupGetBackupInformationW(ptr ptr)
 @ stdcall SetupGetBinaryField(ptr long ptr long ptr)
 @ stdcall SetupGetFieldCount(ptr)
 @ stdcall SetupGetFileCompressionInfoA(str ptr ptr ptr ptr)
@@ -445,7 +445,7 @@
 @ stdcall SetupGetInfFileListW(wstr long ptr long ptr)
 @ stdcall SetupGetInfInformationA(ptr long ptr long ptr)
 @ stdcall SetupGetInfInformationW(ptr long ptr long ptr)
-@ stub SetupGetInfSections
+@ stdcall SetupGetInfSections(ptr ptr long ptr)
 @ stdcall SetupGetIntField(ptr long ptr)
 @ stdcall SetupGetLineByIndexA(long str long ptr)
 @ stdcall SetupGetLineByIndexW(long wstr long ptr)
@@ -458,8 +458,8 @@
 @ stdcall SetupGetNonInteractiveMode()
 @ stdcall SetupGetSourceFileLocationA(ptr ptr str ptr ptr long ptr)
 @ stdcall SetupGetSourceFileLocationW(ptr ptr wstr ptr ptr long ptr)
-@ stub SetupGetSourceFileSizeA
-@ stub SetupGetSourceFileSizeW
+@ stdcall SetupGetSourceFileSizeA(ptr ptr str str ptr long)
+@ stdcall SetupGetSourceFileSizeW(ptr ptr wstr wstr ptr long)
 @ stdcall SetupGetSourceInfoA(ptr long long ptr long ptr)
 @ stdcall SetupGetSourceInfoW(ptr long long ptr long ptr)
 @ stdcall SetupGetStringFieldA(ptr long ptr long ptr)
@@ -479,8 +479,8 @@
 @ stdcall SetupInstallFromInfSectionA(long long str long long str long ptr ptr long ptr)
 @ stdcall SetupInstallFromInfSectionW(long long wstr long long wstr long ptr ptr long ptr)
 @ stdcall SetupInstallServicesFromInfSectionA(long str long)
-@ stub SetupInstallServicesFromInfSectionExA
-@ stub SetupInstallServicesFromInfSectionExW
+@ stdcall SetupInstallServicesFromInfSectionExA(ptr str long ptr ptr ptr ptr)
+@ stdcall SetupInstallServicesFromInfSectionExW(ptr wstr long ptr ptr ptr ptr)
 @ stdcall SetupInstallServicesFromInfSectionW(long wstr long)
 @ stdcall SetupIterateCabinetA(str long ptr ptr)
 @ stdcall SetupIterateCabinetW(wstr long ptr ptr)
@@ -500,16 +500,16 @@
 @ stdcall SetupPromptReboot(ptr ptr long)
 @ stdcall SetupQueryDrivesInDiskSpaceListA(ptr ptr long ptr)
 @ stdcall SetupQueryDrivesInDiskSpaceListW(ptr ptr long ptr)
-@ stub SetupQueryFileLogA
-@ stub SetupQueryFileLogW
+@ stdcall SetupQueryFileLogA(ptr str str long ptr long ptr)
+@ stdcall SetupQueryFileLogW(ptr wstr wstr long ptr long ptr)
 @ stdcall SetupQueryInfFileInformationA(ptr long str long ptr)
 @ stdcall SetupQueryInfFileInformationW(ptr long wstr long ptr)
 @ stdcall SetupQueryInfOriginalFileInformationA(ptr long ptr ptr)
 @ stdcall SetupQueryInfOriginalFileInformationW(ptr long ptr ptr)
 @ stdcall SetupQueryInfVersionInformationA(ptr long str ptr long ptr)
 @ stdcall SetupQueryInfVersionInformationW(ptr long wstr ptr long ptr)
-@ stub SetupQuerySourceListA
-@ stub SetupQuerySourceListW
+@ stdcall SetupQuerySourceListA(long ptr ptr)
+@ stdcall SetupQuerySourceListW(long ptr ptr)
 @ stdcall SetupQuerySpaceRequiredOnDriveA(long str ptr ptr long)
 @ stdcall SetupQuerySpaceRequiredOnDriveW(long wstr ptr ptr long)
 @ stdcall SetupQueueCopyA(long str str str str str str str long)
@@ -528,31 +528,31 @@
 @ stdcall SetupQueueRenameSectionA(long long long str)
 @ stdcall SetupQueueRenameSectionW(long long long wstr)
 @ stdcall SetupQueueRenameW(long wstr wstr wstr wstr)
-@ stub SetupRemoveFileLogEntryA
-@ stub SetupRemoveFileLogEntryW
-@ stub SetupRemoveFromDiskSpaceListA
-@ stub SetupRemoveFromDiskSpaceListW
-@ stub SetupRemoveFromSourceListA
-@ stub SetupRemoveFromSourceListW
-@ stub SetupRemoveInstallSectionFromDiskSpaceListA
-@ stub SetupRemoveInstallSectionFromDiskSpaceListW
-@ stub SetupRemoveSectionFromDiskSpaceListA
-@ stub SetupRemoveSectionFromDiskSpaceListW
+@ stdcall SetupRemoveFileLogEntryA(ptr str str)
+@ stdcall SetupRemoveFileLogEntryW(ptr wstr wstr)
+@ stdcall SetupRemoveFromDiskSpaceListA(ptr str long ptr long)
+@ stdcall SetupRemoveFromDiskSpaceListW(ptr wstr long ptr long)
+@ stdcall SetupRemoveFromSourceListA(long str)
+@ stdcall SetupRemoveFromSourceListW(long wstr)
+@ stdcall SetupRemoveInstallSectionFromDiskSpaceListA(ptr ptr ptr str ptr long)
+@ stdcall SetupRemoveInstallSectionFromDiskSpaceListW(ptr ptr ptr wstr ptr long)
+@ stdcall SetupRemoveSectionFromDiskSpaceListA(ptr ptr ptr str long ptr long)
+@ stdcall SetupRemoveSectionFromDiskSpaceListW(ptr ptr ptr wstr long ptr long)
 @ stdcall SetupRenameErrorA(long str str str long long)
 @ stdcall SetupRenameErrorW(long wstr wstr wstr long long)
-@ stub SetupScanFileQueue
+@ stdcall SetupScanFileQueue(ptr long ptr ptr ptr ptr) SetupScanFileQueueA
 @ stdcall SetupScanFileQueueA(long long long ptr ptr ptr)
 @ stdcall SetupScanFileQueueW(long long long ptr ptr ptr)
 @ stdcall SetupSetDirectoryIdA(long long str)
-@ stub SetupSetDirectoryIdExA
-@ stub SetupSetDirectoryIdExW
+@ stdcall SetupSetDirectoryIdExA(ptr long str long long ptr)
+@ stdcall SetupSetDirectoryIdExW(ptr long wstr long long ptr)
 @ stdcall SetupSetDirectoryIdW(long long wstr)
 @ stdcall SetupSetFileQueueAlternatePlatformA(ptr ptr str)
 @ stdcall SetupSetFileQueueAlternatePlatformW(ptr ptr wstr)
 @ stdcall SetupSetFileQueueFlags(long long long)
 @ stdcall SetupSetNonInteractiveMode(long)
-@ stub SetupSetPlatformPathOverrideA
-@ stub SetupSetPlatformPathOverrideW
+@ stdcall SetupSetPlatformPathOverrideA(str)
+@ stdcall SetupSetPlatformPathOverrideW(wstr)
 @ stdcall SetupSetSourceListA(long ptr long)
 @ stdcall SetupSetSourceListW(long ptr long)
 @ stdcall SetupTermDefaultQueueCallback(ptr)
@@ -565,7 +565,7 @@
 @ stdcall StringTableAddStringEx(ptr wstr long ptr long)
 @ stdcall StringTableDestroy(ptr)
 @ stdcall StringTableDuplicate(ptr)
-@ stub StringTableEnum
+@ stdcall StringTableEnum(ptr ptr long ptr long)
 @ stdcall StringTableGetExtraData(ptr long ptr long)
 @ stdcall StringTableInitialize()
 @ stdcall StringTableInitializeEx(long long)
@@ -578,13 +578,13 @@
 @ stdcall TakeOwnershipOfFile(wstr)
 @ stdcall UnicodeToMultiByte(wstr long)
 @ stdcall UnmapAndCloseFile(long long ptr)
-@ stub VerifyCatalogFile
+@ stdcall VerifyCatalogFile(wstr)
 @ stub VerifyFile
-@ stub pSetupAccessRunOnceNodeList
-@ stub pSetupAddMiniIconToList
-@ stub pSetupAddTagToGroupOrderListEntry
+@ stdcall pSetupAccessRunOnceNodeList()
+@ stdcall pSetupAddMiniIconToList(ptr ptr)
+@ stdcall pSetupAddTagToGroupOrderListEntry(wstr long long)
 @ stub pSetupAppendStringToMultiSz
-@ stub pSetupDestroyRunOnceNodeList
+@ stdcall pSetupDestroyRunOnceNodeList()
 @ stub pSetupDirectoryIdToPath
 @ stdcall pSetupFree(ptr) MyFree
 @ stdcall pSetupGetField(ptr long)
@@ -607,15 +607,15 @@
 @ stdcall pSetupStringTableAddStringEx(ptr wstr long ptr long) StringTableAddStringEx
 @ stdcall pSetupStringTableDestroy(ptr) StringTableDestroy
 @ stdcall pSetupStringTableDuplicate(ptr) StringTableDuplicate
-@ stub pSetupStringTableEnum
+@ stdcall pSetupStringTableEnum(ptr ptr long ptr long) StringTableEnum
 @ stdcall pSetupStringTableGetExtraData(ptr long ptr long) StringTableGetExtraData
 @ stdcall pSetupStringTableInitialize() StringTableInitialize
 @ stdcall pSetupStringTableInitializeEx(long long) StringTableInitializeEx
 @ stdcall pSetupStringTableLookUpString(ptr wstr long) StringTableLookUpString
 @ stdcall pSetupStringTableLookUpStringEx(ptr wstr long ptr ptr) StringTableLookUpStringEx
 @ stdcall pSetupStringTableSetExtraData(ptr long ptr long) StringTableSetExtraData
-@ stub pSetupVerifyCatalogFile
-@ stub pSetupVerifyQueuedCatalogs
+@ stdcall pSetupVerifyCatalogFile(wstr) VerifyCatalogFile
+@ stdcall pSetupVerifyQueuedCatalogs(ptr)
 @ stdcall CMP_GetBlockedDriverInfo(ptr ptr long ptr) cfgmgr32.CMP_GetBlockedDriverInfo
 @ stdcall CMP_GetServerSideDeviceInstallFlags(ptr long ptr) cfgmgr32.CMP_GetServerSideDeviceInstallFlags
 @ stdcall CMP_WaitServicesAvailable(ptr) cfgmgr32.CMP_WaitServicesAvailable
@@ -658,3 +658,98 @@
 @ stdcall pSetupGetFileTitle(wstr)
 @ stdcall pSetupMultiByteToUnicode(str long)
 @ stdcall pSetupUnicodeToMultiByte(wstr long)
+@ stdcall CM_Add_Driver_PackageW(wstr wstr wstr long long ptr long ptr ptr ptr) cfgmgr32.CM_Add_Driver_PackageW
+@ stdcall CM_Apply_PowerScheme() cfgmgr32.CM_Apply_PowerScheme
+@ stdcall CM_Delete_Driver_PackageW(wstr wstr wstr long ptr ptr) cfgmgr32.CM_Delete_Driver_PackageW
+@ stdcall CM_Delete_PowerScheme(ptr ptr) cfgmgr32.CM_Delete_PowerScheme
+@ stdcall CM_Duplicate_PowerScheme(ptr ptr ptr) cfgmgr32.CM_Duplicate_PowerScheme
+@ stdcall CM_Import_PowerScheme(ptr wstr ptr) cfgmgr32.CM_Import_PowerScheme
+@ stdcall CM_RestoreAll_DefaultPowerSchemes(ptr) cfgmgr32.CM_RestoreAll_DefaultPowerSchemes
+@ stdcall CM_Restore_DefaultPowerScheme(ptr ptr) cfgmgr32.CM_Restore_DefaultPowerScheme
+@ stdcall CM_Set_ActiveScheme(ptr ptr) cfgmgr32.CM_Set_ActiveScheme
+@ stdcall CM_Write_UserPowerKey(ptr ptr ptr long long long ptr long) cfgmgr32.CM_Write_UserPowerKey
+@ stdcall PnpEnumDrpFile(ptr ptr)
+@ stdcall PnpIsFileAclIntact(wstr ptr)
+@ stdcall PnpIsFileContentIntact(wstr ptr)
+@ stdcall PnpIsFilePnpDriver(wstr ptr)
+@ stdcall PnpRepairWindowsProtectedDriver(wstr)
+@ stdcall SetupBackupErrorA(ptr str str str long long)
+@ stdcall SetupBackupErrorW(ptr wstr wstr wstr long long)
+@ stdcall SetupConfigureWmiFromInfSectionA(ptr str long)
+@ stdcall SetupConfigureWmiFromInfSectionW(ptr wstr long)
+@ stdcall SetupDiApplyPowerScheme()
+@ stdcall SetupDiGetActualModelsSectionA(ptr ptr ptr long ptr ptr)
+@ stdcall SetupDiGetActualModelsSectionW(ptr ptr ptr long ptr ptr)
+@ stdcall SetupDiLoadDeviceIcon(ptr ptr long long long ptr)
+@ stdcall SetupDiReportAdditionalSoftwareRequested(ptr ptr long)
+@ stdcall SetupDiReportDeviceInstallError(ptr ptr long wstr wstr long)
+@ stdcall SetupDiReportDriverNotFoundError(ptr ptr long)
+@ stdcall SetupDiReportDriverPackageImportationError(wstr long long)
+@ stdcall SetupDiReportGenericDriverInstalled(ptr ptr long)
+@ stdcall SetupDiReportPnPDeviceProblem(ptr ptr long long)
+@ stdcall SetupDiRestartDevices(ptr ptr)
+@ stdcall SetupDiSetDeviceInterfaceDefault(ptr ptr long ptr)
+@ stdcall SetupEnumPublishedInfA(ptr ptr)
+@ stdcall SetupEnumPublishedInfW(ptr ptr)
+@ stdcall SetupGetInfDriverStoreLocationA(str ptr str ptr long ptr)
+@ stdcall SetupGetInfPublishedNameA(str ptr long ptr)
+@ stdcall SetupGetInfPublishedNameW(wstr ptr long ptr)
+@ stdcall -ret64 SetupGetThreadLogToken()
+@ stdcall SetupInstallLogCloseEventGroup(int64 long)
+@ stdcall SetupInstallLogCreateEventGroup(int64 long ptr ptr)
+@ stdcall SetupPrepareQueueForRestoreA(ptr str long)
+@ stdcall SetupPrepareQueueForRestoreW(ptr wstr long)
+@ stdcall SetupSetThreadLogToken(int64)
+@ stdcall SetupUninstallNewlyCopiedInfs(ptr long ptr)
+@ stdcall SetupVerifyInfFileA(str ptr ptr)
+@ stdcall SetupVerifyInfFileW(wstr ptr ptr)
+@ varargs SetupWriteTextLog(int64 long long str)
+@ varargs SetupWriteTextLogError(int64 long long long str)
+@ stdcall SetupWriteTextLogInfLine(int64 long ptr ptr)
+@ stdcall pGetDriverPackageHash(wstr ptr)
+@ stdcall pSetupAppendPath(wstr wstr ptr)
+@ stdcall pSetupCaptureAndConvertAnsiArg(str ptr)
+@ stdcall pSetupCenterWindowRelativeToParent(ptr)
+@ stdcall pSetupCloseTextLogSection(int64 long)
+@ stdcall pSetupCreateTextLogSectionA(str long long ptr)
+@ stdcall pSetupCreateTextLogSectionW(wstr long long ptr)
+@ stdcall pSetupDiBuildInfoDataFromStrongName(ptr ptr wstr long)
+@ stdcall pSetupDiCrimsonLogDeviceInstall(ptr ptr wstr wstr long long ptr)
+@ stdcall pSetupDiEnumSelectedDrivers(ptr ptr long long ptr)
+@ stdcall pSetupDiGetDriverInfoExtensionId(ptr ptr ptr ptr)
+@ stdcall pSetupDiGetStrongNameForDriverNode(ptr ptr ptr ptr long ptr)
+@ stdcall pSetupDiInvalidateHelperModules(ptr ptr long)
+@ stdcall pSetupDoLastKnownGoodBackup(wstr long)
+@ stdcall pSetupDoesUserHavePrivilege(wstr)
+@ stdcall pSetupEnablePrivilege(wstr long)
+@ stdcall pSetupGetCurrentDriverSigningPolicy(long)
+@ stdcall pSetupGetDriverDate(ptr wstr ptr)
+@ stdcall pSetupGetDriverVersion(ptr wstr ptr)
+@ stdcall pSetupGetIndirectStringsFromDriverInfo(ptr ptr ptr ptr long ptr long)
+@ stdcall pSetupGetInfSections(ptr ptr long ptr) SetupGetInfSections
+@ stdcall pSetupGetRealSystemTime(ptr)
+@ stdcall pSetupGetSourceInfFilename(ptr)
+@ stdcall pSetupGetUniqueServiceName(ptr wstr ptr long)
+@ stdcall pSetupHandleFailedVerification(ptr long wstr wstr long long wstr wstr ptr ptr)
+@ stdcall pSetupInfGetDigitalSignatureInfo(ptr wstr wstr ptr ptr)
+@ stdcall pSetupInfIsInbox(wstr ptr)
+@ stdcall pSetupInfSetDigitalSignatureInfo(ptr wstr long)
+@ stdcall pSetupIsBiDiLocalizedSystemEx(ptr)
+@ stdcall pSetupIsLocalSystem()
+@ stdcall pSetupIsUserTrustedInstaller()
+@ stdcall pSetupLoadIndirectString(wstr ptr long ptr)
+@ stdcall pSetupModifyGlobalFlags(long long)
+@ stdcall pSetupOpenAndMapFileForRead(wstr ptr ptr ptr ptr)
+@ stdcall pSetupOutOfMemory(ptr)
+@ stdcall pSetupQueryMultiSzValueToArray(ptr wstr wstr ptr ptr long)
+@ stdcall pSetupRegistryDelnode(ptr wstr)
+@ stdcall pSetupRetrieveServiceConfig(ptr ptr)
+@ stdcall pSetupScanFileQueue(ptr long ptr ptr ptr ptr long ptr ptr)
+@ stdcall pSetupSetArrayToMultiSzValue(ptr wstr wstr ptr long)
+@ stdcall pSetupShouldDeviceBeExcluded(wstr wstr ptr)
+@ stdcall pSetupStringTableStringFromId(ptr long) StringTableStringFromId
+@ stdcall pSetupStringTableStringFromIdEx(ptr long ptr ptr) StringTableStringFromIdEx
+@ stdcall pSetupUninstallCatalog(wstr)
+@ stdcall pSetupUnmapAndCloseFile(ptr ptr ptr)
+@ varargs pSetupWriteLogEntry(ptr long long wstr)
+@ stdcall pSetupWriteLogError(long long long)
