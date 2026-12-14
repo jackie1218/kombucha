@@ -315,13 +315,13 @@ static UINT dialog_add_font( MSIRECORD *rec, void *param )
 
 static struct font *dialog_find_font( msi_dialog *dialog, const WCHAR *name )
 {
-    struct font *font = NULL;
+    struct font *font;
 
     LIST_FOR_EACH_ENTRY( font, &dialog->fonts, struct font, entry )
         if( !wcscmp( font->name, name ) )  /* FIXME: case sensitive? */
-            break;
+            return font;
 
-    return font;
+    return NULL;
 }
 
 static UINT dialog_set_font( msi_dialog *dialog, HWND hwnd, const WCHAR *name )

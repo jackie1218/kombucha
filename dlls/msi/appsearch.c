@@ -989,7 +989,7 @@ static UINT search_sig_name( MSIPACKAGE *, const WCHAR *, struct signature *, WC
 static UINT search_dr( MSIPACKAGE *package, WCHAR **app_value, struct signature *sig )
 {
     WCHAR path[MAX_PATH], expanded[MAX_PATH], *parent = NULL;
-    MSIDRLOCATOR *locator = NULL;
+    MSIDRLOCATOR *locator = NULL, *cur;
     DWORD attr;
     UINT rc = ERROR_SUCCESS;
 
@@ -997,9 +997,13 @@ static UINT search_dr( MSIPACKAGE *package, WCHAR **app_value, struct signature 
 
     *app_value = NULL;
 
-    LIST_FOR_EACH_ENTRY( locator, &package->drlocators, MSIDRLOCATOR, entry )
+    LIST_FOR_EACH_ENTRY( cur, &package->drlocators, MSIDRLOCATOR, entry )
     {
-        if (!wcscmp( sig->Name, locator->Signature )) break;
+        if (!wcscmp( sig->Name, cur->Signature ))
+        {
+            locator = cur;
+            break;
+        }
     }
 
     if (!locator)
