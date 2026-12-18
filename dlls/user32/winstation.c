@@ -104,9 +104,10 @@ static WCHAR default_name[29];
 static BOOL WINAPI winstation_default_name_once( INIT_ONCE *once, void *param, void **context )
 {
     TOKEN_STATISTICS stats;
+    DWORD retlen;
     BOOL ret;
 
-    ret = GetTokenInformation( GetCurrentProcessToken(), TokenStatistics, &stats, sizeof(stats), NULL );
+    ret = GetTokenInformation( GetCurrentProcessToken(), TokenStatistics, &stats, sizeof(stats), &retlen );
     if (ret)
         swprintf( default_name, ARRAY_SIZE(default_name), L"Service-0x%x-%x$",
                   stats.AuthenticationId.HighPart, stats.AuthenticationId.LowPart );

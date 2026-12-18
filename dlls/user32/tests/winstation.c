@@ -233,7 +233,7 @@ static void test_handles(void)
     ret = GetUserObjectInformationA( w2, UOI_NAME, buffer, sizeof(buffer), &size );
     ok( ret, "GetUserObjectInformationA failed with error %lu\n", GetLastError() );
     /* Get the logon session LUID */
-    ret = GetTokenInformation( GetCurrentProcessToken(), TokenStatistics, &token_stats, sizeof(token_stats), NULL );
+    ret = GetTokenInformation( GetCurrentProcessToken(), TokenStatistics, &token_stats, sizeof(token_stats), &size );
     if (ret)
         sprintf( default_name, "Service-0x%lx-%lx$", token_stats.AuthenticationId.HighPart,
                  token_stats.AuthenticationId.LowPart );
