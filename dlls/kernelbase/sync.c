@@ -75,7 +75,7 @@ NTSTATUS WINAPI BaseGetNamedObjectDirectory( HANDLE *dir )
                   NtCurrentTeb()->Peb->SessionId );
         RtlInitUnicodeString( &str, buffer );
         InitializeObjectAttributes(&attr, &str, 0, 0, NULL);
-        status = NtOpenDirectoryObject( &dir, DIRECTORY_CREATE_OBJECT|DIRECTORY_TRAVERSE, &attr );
+        status = NtOpenDirectoryObject( &dir, DIRECTORY_CREATE_OBJECT | DIRECTORY_CREATE_SUBDIRECTORY | DIRECTORY_TRAVERSE, &attr );
         if (!status && InterlockedCompareExchangePointer( &handle, dir, 0 ) != 0)
         {
             /* someone beat us here... */

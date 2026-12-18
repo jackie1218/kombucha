@@ -912,13 +912,42 @@ BOOL WINAPI ConvertToAutoInheritPrivateObjectSecurity( PSECURITY_DESCRIPTOR pare
     return set_ntstatus( RtlConvertToAutoInheritSecurityObject( parent, current, descr, type, is_dir, mapping ));
 }
 
+#define BOUNDARY_DESCRIPTOR_MAGIC 0x424e4452 /* 'BNDR' */
+
+struct boundary_descriptor
+{
+    DWORD magic;
+    ULONG flags;
+    WCHAR name[1];
+};
+
 /******************************************************************************
  * CreateBoundaryDescriptorW    (kernelbase.@)
  */
 HANDLE WINAPI CreateBoundaryDescriptorW( LPCWSTR name, ULONG flags )
 {
-    FIXME("%s %lu - stub\n", debugstr_w(name), flags);
-    return NULL;
+    struct boundary_descriptor *desc;
+    SIZE_T size;
+
+    TRACE( "(%s, %#lx)\n", debugstr_w(name), flags );
+
+    if (!name || !*name || (flags & ~CREATE_BOUNDARY_DESCRIPTOR_ADD_APPCONTAINER_SID))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return NULL;
+    }
+
+    size = offsetof( struct boundary_descriptor, name ) + (wcslen( name ) + 1) * sizeof(WCHAR);
+    if (!(desc = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY, size )))
+    {
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return NULL;
+    }
+
+    desc->magic = BOUNDARY_DESCRIPTOR_MAGIC;
+    desc->flags = flags;
+    wcscpy( desc->name, name );
+    return desc;
 }
 
 /******************************************************************************
@@ -2043,14 +2072,29 @@ BOOL WINAPI GetCachedSigningLevel( HANDLE file, PULONG flags, PULONG signing_lev
  */
 HANDLE WINAPI CreatePrivateNamespaceW( LPSECURITY_ATTRIBUTES sa, LPVOID boundary, LPCWSTR alias_prefix )
 {
+    HANDLE root, handle = NULL;
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING nameW;
+    NTSTATUS status;
+
     TRACE( "(%p, %p, %s)\n", sa, boundary, debugstr_w(alias_prefix) );
 
-    if (!boundary || !alias_prefix || !*alias_prefix)
+    if (!boundary || !alias_prefix || !*alias_prefix || wcschr( alias_prefix, '\\' ))
     {
         SetLastError( ERROR_INVALID_PARAMETER );
         return NULL;
     }
-    return CreateEventW( sa, TRUE, FALSE, NULL );
+
+    status = BaseGetNamedObjectDirectory( &root );
+    if (!set_ntstatus( status )) return NULL;
+
+    RtlInitUnicodeString( &nameW, alias_prefix );
+    InitializeObjectAttributes( &attr, &nameW,
+                                OBJ_CASE_INSENSITIVE | ((sa && sa->bInheritHandle) ? OBJ_INHERIT : 0),
+                                root, sa ? sa->lpSecurityDescriptor : NULL );
+    status = NtCreateDirectoryObject( &handle, DIRECTORY_ALL_ACCESS, &attr );
+    if (!set_ntstatus( status )) return NULL;
+    return handle;
 }
 
 /******************************************************************************
@@ -2058,15 +2102,32 @@ HANDLE WINAPI CreatePrivateNamespaceW( LPSECURITY_ATTRIBUTES sa, LPVOID boundary
  */
 HANDLE WINAPI OpenPrivateNamespaceW( LPVOID boundary, LPCWSTR alias_prefix )
 {
+    HANDLE root, handle = NULL;
+    OBJECT_ATTRIBUTES attr;
+    UNICODE_STRING nameW;
+    NTSTATUS status;
+
     TRACE( "(%p, %s)\n", boundary, debugstr_w(alias_prefix) );
 
-    if (!boundary || !alias_prefix || !*alias_prefix)
+    if (!boundary || !alias_prefix || !*alias_prefix || wcschr( alias_prefix, '\\' ))
     {
         SetLastError( ERROR_INVALID_PARAMETER );
         return NULL;
     }
-    SetLastError( ERROR_PATH_NOT_FOUND );
-    return NULL;
+
+    status = BaseGetNamedObjectDirectory( &root );
+    if (!set_ntstatus( status )) return NULL;
+
+    RtlInitUnicodeString( &nameW, alias_prefix );
+    InitializeObjectAttributes( &attr, &nameW, OBJ_CASE_INSENSITIVE, root, NULL );
+    status = NtOpenDirectoryObject( &handle, DIRECTORY_ALL_ACCESS, &attr );
+    if (status == STATUS_OBJECT_NAME_NOT_FOUND)
+    {
+        SetLastError( ERROR_PATH_NOT_FOUND );
+        return NULL;
+    }
+    if (!set_ntstatus( status )) return NULL;
+    return handle;
 }
 
 /******************************************************************************
@@ -2075,12 +2136,12 @@ HANDLE WINAPI OpenPrivateNamespaceW( LPVOID boundary, LPCWSTR alias_prefix )
 BOOLEAN WINAPI ClosePrivateNamespace( HANDLE handle, ULONG flags )
 {
     TRACE( "(%p, 0x%08lx)\n", handle, flags );
-    if (!handle)
+    if (!handle || handle == INVALID_HANDLE_VALUE)
     {
         SetLastError( ERROR_INVALID_HANDLE );
         return FALSE;
     }
-    return CloseHandle( handle ) ? TRUE : FALSE;
+    return set_ntstatus( NtClose( handle ));
 }
 
 /******************************************************************************

@@ -222,8 +222,37 @@ BOOL WINAPI GetSystemRegistryQuota(PDWORD pdwQuotaAllowed, PDWORD pdwQuotaUsed)
  */
 HANDLE WINAPI CreateBoundaryDescriptorA(LPCSTR name, ULONG flags)
 {
-    FIXME("%s, %#lx - stub\n", debugstr_a(name), flags);
-    return NULL;
+    WCHAR stack_buf[MAX_PATH], *nameW = stack_buf;
+    HANDLE ret;
+    int len;
+
+    TRACE("(%s, %#lx)\n", debugstr_a(name), flags);
+
+    if (!name || !*name)
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return NULL;
+    }
+
+    len = MultiByteToWideChar(CP_ACP, 0, name, -1, NULL, 0);
+    if (!len) return NULL;
+    if (len > ARRAY_SIZE(stack_buf))
+    {
+        if (!(nameW = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR))))
+        {
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            return NULL;
+        }
+    }
+    if (!MultiByteToWideChar(CP_ACP, 0, name, -1, nameW, len))
+    {
+        if (nameW != stack_buf) HeapFree(GetProcessHeap(), 0, nameW);
+        return NULL;
+    }
+
+    ret = CreateBoundaryDescriptorW(nameW, flags);
+    if (nameW != stack_buf) HeapFree(GetProcessHeap(), 0, nameW);
+    return ret;
 }
 
 
