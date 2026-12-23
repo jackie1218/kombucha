@@ -246,41 +246,52 @@ NTSTATUS WINAPI RtlDosPathNameToNtPathName_U_WithStatus(const WCHAR *dos_path, U
             sz = RtlGetFullPathName_U(dos_path, sz, ptr, file_part);
         }
     }
-    sz += (1 /* NUL */ + 4 /* unc\ */ + 4 /* \??\ */) * sizeof(WCHAR);
-    if (sz > MAXWORD)
     {
-        nts = STATUS_OBJECT_NAME_INVALID;
-        goto out;
+        ULONG path_len = sz, prefix_len;
+        const WCHAR *prefix;
+
+        sz += (1 /* NUL */ + 4 /* unc\ */ + 4 /* \??\ */) * sizeof(WCHAR);
+        if (sz > MAXWORD)
+        {
+            nts = STATUS_OBJECT_NAME_INVALID;
+            goto out;
+        }
+
+        ntpath->MaximumLength = sz;
+        ntpath->Buffer = RtlAllocateHeap(GetProcessHeap(), 0, ntpath->MaximumLength);
+        if (!ntpath->Buffer)
+        {
+            nts = STATUS_NO_MEMORY;
+            goto out;
+        }
+
+        switch (RtlDetermineDosPathNameType_U(ptr))
+        {
+        case RtlPathTypeUncAbsolute: /* \\foo */
+            offset = 2;
+            prefix = L"\\??\\UNC\\";
+            prefix_len = 8 * sizeof(WCHAR);
+            break;
+        case RtlPathTypeLocalDevice: /* \\.\foo */
+            offset = 4;
+            prefix = L"\\??\\";
+            prefix_len = 4 * sizeof(WCHAR);
+            break;
+        default:
+            offset = 0;
+            prefix = L"\\??\\";
+            prefix_len = 4 * sizeof(WCHAR);
+            break;
+        }
+
+        path_len -= offset * sizeof(WCHAR);
+        memcpy(ntpath->Buffer, prefix, prefix_len);
+        memcpy(ntpath->Buffer + prefix_len / sizeof(WCHAR), ptr + offset, path_len + sizeof(WCHAR));
+        ntpath->Length = prefix_len + path_len;
+
+        if (file_part && *file_part)
+            *file_part = ntpath->Buffer + prefix_len / sizeof(WCHAR) + (*file_part - (ptr + offset));
     }
-
-    ntpath->MaximumLength = sz;
-    ntpath->Buffer = RtlAllocateHeap(GetProcessHeap(), 0, ntpath->MaximumLength);
-    if (!ntpath->Buffer)
-    {
-        nts = STATUS_NO_MEMORY;
-        goto out;
-    }
-
-    wcscpy(ntpath->Buffer, L"\\??\\");
-    switch (RtlDetermineDosPathNameType_U(ptr))
-    {
-    case RtlPathTypeUncAbsolute: /* \\foo */
-        offset = 2;
-        wcscat(ntpath->Buffer, L"UNC\\");
-        break;
-    case RtlPathTypeLocalDevice: /* \\.\foo */
-        offset = 4;
-        break;
-    default:
-        offset = 0;
-        break;
-    }
-
-    wcscat(ntpath->Buffer, ptr + offset);
-    ntpath->Length = wcslen(ntpath->Buffer) * sizeof(WCHAR);
-
-    if (file_part && *file_part)
-        *file_part = ntpath->Buffer + ntpath->Length / sizeof(WCHAR) - wcslen(*file_part);
 
     /* FIXME: cd filling */
 
@@ -416,85 +427,65 @@ ULONG WINAPI RtlDosSearchPath_U(LPCWSTR paths, LPCWSTR search, LPCWSTR ext,
  * Helper for RtlGetFullPathName_UEx.
  * Get rid of . and .. components in the path.
  */
-static inline void collapse_path( WCHAR *path, UINT mark )
+static inline ULONG collapse_path( WCHAR *path, UINT mark )
 {
-    WCHAR *p, *next, *comp, *trim;
+    WCHAR *base, *dst, *src, *comp;
 
-    /* convert every / into a \ */
-    for (p = path; *p; p++) if (*p == '/') *p = '\\';
+    /* convert every / into a \ in the prefix [0..mark) */
+    for (src = path; src < path + mark && *src; src++)
+        if (*src == '/') *src = '\\';
 
-    /* collapse duplicate backslashes */
-    next = path + max( 1, mark );
-    for (p = next; *p; p++) if (*p != '\\' || next[-1] != '\\') *next++ = *p;
-    *next = 0;
+    base = src;
+    dst = base;
 
-    p = path + mark;
-    while (*p)
+    /* collapse leading separators right after prefix if prefix ends with \ */
+    if (base > path && base[-1] == '\\')
+        while (*src == '\\' || *src == '/') src++;
+
+    while (*src)
     {
-        if (*p == '.')
+        SIZE_T clen;
+        BOOL has_sep;
+
+        comp = src;
+        while (*src && *src != '\\' && *src != '/') src++;
+        clen = (SIZE_T)(src - comp);
+        has_sep = (*src != 0);
+
+        /* collapse duplicate separators */
+        while (*src == '\\' || *src == '/') src++;
+
+        if (clen == 1 && comp[0] == '.')
         {
-            switch(p[1])
-            {
-            case '\\': /* .\ component */
-                next = p + 2;
-                memmove( p, next, (wcslen(next) + 1) * sizeof(WCHAR) );
-                continue;
-            case 0:  /* final . */
-                if (p > path + mark) p--;
-                *p = 0;
-                continue;
-            case '.':
-                if (p[2] == '\\')  /* ..\ component */
-                {
-                    next = p + 3;
-                    if (p > path + mark)
-                    {
-                        p--;
-                        while (p > path + mark && p[-1] != '\\') p--;
-                    }
-                    memmove( p, next, (wcslen(next) + 1) * sizeof(WCHAR) );
-                    continue;
-                }
-                else if (!p[2])  /* final .. */
-                {
-                    if (p > path + mark)
-                    {
-                        p--;
-                        while (p > path + mark && p[-1] != '\\') p--;
-                        if (p > path + mark) p--;
-                    }
-                    *p = 0;
-                    continue;
-                }
-                break;
-            }
+            if (!has_sep && dst > base) dst--;
+            continue;
         }
-        /* skip to the next component */
-        comp = p;
-        while (*p && *p != '\\') p++;
-        if (*p == '\\')
+        if (clen == 2 && comp[0] == '.' && comp[1] == '.')
         {
-            /* remove trailing dots and spaces in intermediate dir name */
-            trim = p;
-            while (trim > comp && (trim[-1] == '.' || trim[-1] == ' ')) trim--;
-            if (trim < p)
+            if (dst > base)
             {
-                if (trim == comp)
-                {
-                    memmove( comp, p + 1, (wcslen(p + 1) + 1) * sizeof(WCHAR) );
-                    p = comp;
-                    continue;
-                }
-                memmove( trim, p, (wcslen(p) + 1) * sizeof(WCHAR) );
-                p = trim + 1;
+                dst--;
+                while (dst > base && dst[-1] != '\\') dst--;
+                if (!has_sep && dst > base) dst--;
             }
-            else p++;
+            continue;
+        }
+
+        if (dst != comp) memmove( dst, comp, clen * sizeof(WCHAR) );
+        dst += clen;
+
+        if (has_sep)
+        {
+            /* remove last dot in previous dir name */
+            if (clen && dst[-1] == '.') dst--;
+            *dst++ = '\\';
         }
     }
 
     /* remove trailing spaces and dots (yes, Windows really does that, don't ask) */
-    while (p > path + mark && (p[-1] == ' ' || p[-1] == '.')) p--;
-    *p = 0;
+    while (dst > base && (dst[-1] == ' ' || dst[-1] == '.')) dst--;
+    *dst = 0;
+    return (ULONG)(dst - path);
 }
 
 
@@ -607,19 +598,24 @@ static ULONG get_full_path_helper(LPCWSTR name, LPWSTR buffer, ULONG size, RTL_P
     ULONG                       reqsize = 0, mark = 0, dep = 0, deplen;
     LPWSTR                      ins_str = NULL;
     LPCWSTR                     ptr;
-    const UNICODE_STRING*       cd;
+    const UNICODE_STRING*       cd = NULL;
     WCHAR                       tmp[4];
+    BOOL                        peb_locked = FALSE;
 
     /* return error if name only consists of spaces */
     for (ptr = name; *ptr; ptr++) if (*ptr != ' ') break;
     if (!*ptr) return 0;
 
-    RtlAcquirePebLock();
+    if (type == RtlPathTypeDriveRelative || type == RtlPathTypeRelative || type == RtlPathTypeRooted)
+    {
+        RtlAcquirePebLock();
+        peb_locked = TRUE;
 
-    if (NtCurrentTeb()->Tib.SubSystemTib)  /* FIXME: hack */
-        cd = &((WIN16_SUBSYSTEM_TIB *)NtCurrentTeb()->Tib.SubSystemTib)->curdir.DosPath;
-    else
-        cd = &NtCurrentTeb()->Peb->ProcessParameters->CurrentDirectory.DosPath;
+        if (NtCurrentTeb()->Tib.SubSystemTib)  /* FIXME: hack */
+            cd = &((WIN16_SUBSYSTEM_TIB *)NtCurrentTeb()->Tib.SubSystemTib)->curdir.DosPath;
+        else
+            cd = &NtCurrentTeb()->Peb->ProcessParameters->CurrentDirectory.DosPath;
+    }
 
     switch (type)
     {
@@ -745,20 +741,27 @@ static ULONG get_full_path_helper(LPCWSTR name, LPWSTR buffer, ULONG size, RTL_P
     {
         /* not enough space, return need size (including terminating '\0') */
         reqsize += deplen + sizeof(WCHAR);
+        if (ins_str && ins_str != tmp && (!cd || ins_str != cd->Buffer))
+            RtlFreeHeap(GetProcessHeap(), 0, ins_str);
         goto done;
     }
 
     memmove(buffer + reqsize / sizeof(WCHAR), name + dep, deplen + sizeof(WCHAR));
     if (reqsize) memcpy(buffer, ins_str, reqsize);
 
-    if (ins_str != tmp && ins_str != cd->Buffer)
+    if (ins_str && ins_str != tmp && (!cd || ins_str != cd->Buffer))
         RtlFreeHeap(GetProcessHeap(), 0, ins_str);
 
-    collapse_path( buffer, mark );
-    reqsize = wcslen(buffer) * sizeof(WCHAR);
+    if (peb_locked)
+    {
+        RtlReleasePebLock();
+        peb_locked = FALSE;
+    }
+
+    reqsize = collapse_path( buffer, mark ) * sizeof(WCHAR);
 
 done:
-    RtlReleasePebLock();
+    if (peb_locked) RtlReleasePebLock();
     return reqsize;
 }
 

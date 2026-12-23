@@ -96,6 +96,17 @@ typedef struct FormatConverter {
     CRITICAL_SECTION lock; /* must be held when initialized */
 } FormatConverter;
 
+static const float half_exp2_table[32] = {
+    1.0f / 32768.0f, 1.0f / 16384.0f, 1.0f / 8192.0f, 1.0f / 4096.0f,
+    1.0f / 2048.0f,  1.0f / 1024.0f,  1.0f / 512.0f,  1.0f / 256.0f,
+    1.0f / 128.0f,   1.0f / 64.0f,    1.0f / 32.0f,   1.0f / 16.0f,
+    1.0f / 8.0f,     1.0f / 4.0f,     1.0f / 2.0f,    1.0f,
+    2.0f,            4.0f,            8.0f,           16.0f,
+    32.0f,           64.0f,           128.0f,         256.0f,
+    512.0f,          1024.0f,         2048.0f,        4096.0f,
+    8192.0f,         16384.0f,        32768.0f,       65536.0f
+};
+
 static float float_16_to_32(unsigned short in)
 {
     const unsigned short s = (in & 0x8000);
@@ -106,11 +117,11 @@ static float float_16_to_32(unsigned short in)
     if (e == 0)
     {
         if (m == 0) return sgn * 0.0f; /* +0.0 or -0.0 */
-        else return sgn * powf(2, -14.0f) * (m / 1024.0f);
+        else return sgn * (1.0f / 16384.0f) * (m / 1024.0f);
     }
     else
     {
-        return sgn * powf(2, e - 15.0f) * (1.0f + (m / 1024.0f));
+        return sgn * half_exp2_table[e] * (1.0f + (m / 1024.0f));
     }
 }
 
@@ -125,6 +136,166 @@ static inline float from_sRGB_component(float f)
 {
     if (f <= 0.04045f) return f / 12.92f;
     return powf((f + 0.055f) / 1.055f, 2.4f);
+}
+
+static INIT_ONCE half_to_srgb8_init_once = INIT_ONCE_STATIC_INIT;
+static BYTE half_to_srgb8_lut[65536];
+
+static BOOL WINAPI init_half_to_srgb8_lut(INIT_ONCE *once, void *param, void **context)
+{
+    UINT i;
+
+    for (i = 0; i < 65536; i++)
+        half_to_srgb8_lut[i] = (BYTE)floorf(to_sRGB_component(float_16_to_32((unsigned short)i)) * 255.0f + 0.51f);
+
+    return TRUE;
+}
+
+static inline const BYTE *get_half_to_srgb8_lut(void)
+{
+    InitOnceExecuteOnce(&half_to_srgb8_init_once, init_half_to_srgb8_lut, NULL, NULL);
+    return half_to_srgb8_lut;
+}
+
+static INIT_ONCE srgb8_to_linear_init_once = INIT_ONCE_STATIC_INIT;
+static float srgb8_to_linear_lut[256];
+
+static BOOL WINAPI init_srgb8_to_linear_lut(INIT_ONCE *once, void *param, void **context)
+{
+    UINT i;
+
+    for (i = 0; i < 256; i++)
+        srgb8_to_linear_lut[i] = from_sRGB_component(i / 255.0f);
+
+    return TRUE;
+}
+
+static inline const float *get_srgb8_to_linear_lut(void)
+{
+    InitOnceExecuteOnce(&srgb8_to_linear_init_once, init_srgb8_to_linear_lut, NULL, NULL);
+    return srgb8_to_linear_lut;
+}
+
+/* Exact ceil(255 * 65536 / a) for a in [1..255]; (c * unpremul_recip[a]) >> 16 == c * 255 / a for all c,a */
+static const UINT unpremul_recip[256] = {
+    0u, 16711680u, 8355840u, 5570560u, 4177920u, 3342336u, 2785280u, 2387383u,
+    2088960u, 1856854u, 1671168u, 1519244u, 1392640u, 1285514u, 1193692u, 1114112u,
+    1044480u, 983040u, 928427u, 879563u, 835584u, 795795u, 759622u, 726595u,
+    696320u, 668468u, 642757u, 618952u, 596846u, 576265u, 557056u, 539087u,
+    522240u, 506415u, 491520u, 477477u, 464214u, 451668u, 439782u, 428505u,
+    417792u, 407602u, 397898u, 388644u, 379811u, 371371u, 363298u, 355568u,
+    348160u, 341055u, 334234u, 327680u, 321379u, 315315u, 309476u, 303849u,
+    298423u, 293188u, 288133u, 283249u, 278528u, 273962u, 269544u, 265265u,
+    261120u, 257103u, 253208u, 249429u, 245760u, 242199u, 238739u, 235376u,
+    232107u, 228928u, 225834u, 222823u, 219891u, 217035u, 214253u, 211541u,
+    208896u, 206318u, 203801u, 201346u, 198949u, 196608u, 194322u, 192089u,
+    189906u, 187772u, 185686u, 183645u, 181649u, 179696u, 177784u, 175913u,
+    174080u, 172286u, 170528u, 168805u, 167117u, 165463u, 163840u, 162250u,
+    160690u, 159159u, 157658u, 156184u, 154738u, 153319u, 151925u, 150556u,
+    149212u, 147891u, 146594u, 145319u, 144067u, 142835u, 141625u, 140435u,
+    139264u, 138114u, 136981u, 135868u, 134772u, 133694u, 132633u, 131589u,
+    130560u, 129548u, 128552u, 127571u, 126604u, 125652u, 124715u, 123791u,
+    122880u, 121984u, 121100u, 120228u, 119370u, 118523u, 117688u, 116865u,
+    116054u, 115253u, 114464u, 113685u, 112917u, 112159u, 111412u, 110674u,
+    109946u, 109227u, 108518u, 107818u, 107127u, 106444u, 105771u, 105105u,
+    104448u, 103800u, 103159u, 102526u, 101901u, 101283u, 100673u, 100070u,
+    99475u, 98886u, 98304u, 97730u, 97161u, 96600u, 96045u, 95496u,
+    94953u, 94417u, 93886u, 93362u, 92843u, 92330u, 91823u, 91321u,
+    90825u, 90334u, 89848u, 89368u, 88892u, 88422u, 87957u, 87496u,
+    87040u, 86590u, 86143u, 85701u, 85264u, 84831u, 84403u, 83979u,
+    83559u, 83143u, 82732u, 82324u, 81920u, 81521u, 81125u, 80733u,
+    80345u, 79961u, 79580u, 79203u, 78829u, 78459u, 78092u, 77729u,
+    77369u, 77013u, 76660u, 76310u, 75963u, 75619u, 75278u, 74941u,
+    74606u, 74275u, 73946u, 73620u, 73297u, 72977u, 72660u, 72345u,
+    72034u, 71724u, 71418u, 71114u, 70813u, 70514u, 70218u, 69924u,
+    69632u, 69344u, 69057u, 68773u, 68491u, 68211u, 67934u, 67659u,
+    67386u, 67116u, 66847u, 66581u, 66317u, 66055u, 65795u, 65536u
+};
+
+static inline BYTE div255(UINT n)
+{
+    UINT t = n + 1;
+    return (BYTE)((t + (t >> 8)) >> 8);
+}
+
+static BOOL is_opaque_format(enum pixelformat source_format)
+{
+    switch (source_format)
+    {
+    case format_BlackWhite:
+    case format_2bppGray:
+    case format_4bppGray:
+    case format_8bppGray:
+    case format_16bppGray:
+    case format_16bppGrayHalf:
+    case format_16bppBGR555:
+    case format_16bppBGR565:
+    case format_24bppBGR:
+    case format_24bppRGB:
+    case format_32bppBGR:
+    case format_32bppRGB:
+    case format_48bppRGB:
+    case format_48bppRGBHalf:
+    case format_32bppCMYK:
+    case format_96bppRGBFloat:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static void premultiply_32bpp(BYTE *buf, UINT width, UINT height, UINT stride)
+{
+    UINT x, y;
+
+    for (y = 0; y < height; y++)
+    {
+        BYTE *pixel = buf;
+        for (x = 0; x < width; x++)
+        {
+            UINT alpha = pixel[3];
+            if (alpha == 0)
+            {
+                pixel[0] = 0;
+                pixel[1] = 0;
+                pixel[2] = 0;
+            }
+            else if (alpha != 255)
+            {
+                UINT t0 = pixel[0] * alpha + 128;
+                UINT t1 = pixel[1] * alpha + 128;
+                UINT t2 = pixel[2] * alpha + 128;
+                pixel[0] = (BYTE)((t0 + (t0 >> 8)) >> 8);
+                pixel[1] = (BYTE)((t1 + (t1 >> 8)) >> 8);
+                pixel[2] = (BYTE)((t2 + (t2 >> 8)) >> 8);
+            }
+            pixel += 4;
+        }
+        buf += stride;
+    }
+}
+
+static void unpremultiply_32bpp(BYTE *buf, UINT width, UINT height, UINT stride)
+{
+    UINT x, y;
+
+    for (y = 0; y < height; y++)
+    {
+        BYTE *pixel = buf;
+        for (x = 0; x < width; x++)
+        {
+            BYTE alpha = pixel[3];
+            if (alpha != 0 && alpha != 255)
+            {
+                UINT recip = unpremul_recip[alpha];
+                pixel[0] = (BYTE)((pixel[0] * recip) >> 16);
+                pixel[1] = (BYTE)((pixel[1] * recip) >> 16);
+                pixel[2] = (BYTE)((pixel[2] * recip) >> 16);
+            }
+            pixel += 4;
+        }
+        buf += stride;
+    }
 }
 
 #if 0 /* FIXME: enable once needed */
@@ -770,22 +941,11 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
         if (prc)
         {
             HRESULT res;
-            INT x, y;
 
             res = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
             if (FAILED(res)) return res;
 
-            for (y=0; y<prc->Height; y++)
-                for (x=0; x<prc->Width; x++)
-                {
-                    BYTE alpha = pbBuffer[cbStride*y+4*x+3];
-                    if (alpha != 0 && alpha != 255)
-                    {
-                        pbBuffer[cbStride*y+4*x] = pbBuffer[cbStride*y+4*x] * 255 / alpha;
-                        pbBuffer[cbStride*y+4*x+1] = pbBuffer[cbStride*y+4*x+1] * 255 / alpha;
-                        pbBuffer[cbStride*y+4*x+2] = pbBuffer[cbStride*y+4*x+2] * 255 / alpha;
-                    }
-                }
+            unpremultiply_32bpp(pbBuffer, prc->Width, prc->Height, cbStride);
         }
         return S_OK;
     case format_48bppRGB:
@@ -891,9 +1051,9 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
                 {
                     BYTE *pixel = pbBuffer+cbStride*y+4*x;
                     BYTE c=pixel[0], m=pixel[1], y=pixel[2], k=pixel[3];
-                    pixel[0] = (255-y)*(255-k)/255; /* blue */
-                    pixel[1] = (255-m)*(255-k)/255; /* green */
-                    pixel[2] = (255-c)*(255-k)/255; /* red */
+                    pixel[0] = div255((255 - y) * (255 - k)); /* blue */
+                    pixel[1] = div255((255 - m) * (255 - k)); /* green */
+                    pixel[2] = div255((255 - c) * (255 - k)); /* red */
                     pixel[3] = 255; /* alpha */
                 }
         }
@@ -1017,6 +1177,8 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
 
             if (SUCCEEDED(res))
             {
+                const BYTE *lut = get_half_to_srgb8_lut();
+
                 srcrow = srcdata;
                 dstrow = pbBuffer;
                 for (y = 0; y < prc->Height; y++)
@@ -1025,7 +1187,7 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
                     dstpixel = (DWORD *)dstrow;
                     for (x = 0; x < prc->Width; x++)
                     {
-                        BYTE comp = (BYTE)floorf(to_sRGB_component(float_16_to_32(*srcpixel++)) * 255.0f + 0.51f);
+                        BYTE comp = lut[*srcpixel++];
                         *dstpixel++ = 0xff000000 | comp << 16 | comp << 8 | comp;
                     }
                     srcrow += srcstride;
@@ -1060,6 +1222,8 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
 
             if (SUCCEEDED(res))
             {
+                const BYTE *lut = get_half_to_srgb8_lut();
+
                 srcrow = srcdata;
                 dstrow = pbBuffer;
                 for (y = 0; y < prc->Height; y++)
@@ -1070,9 +1234,9 @@ static HRESULT copypixels_to_32bppBGRA(struct FormatConverter *This, const WICRe
                     {
                         BYTE red, green, blue;
 
-                        red   = (BYTE)floorf(to_sRGB_component(float_16_to_32(*srcpixel++)) * 255.0f + 0.51f);
-                        green = (BYTE)floorf(to_sRGB_component(float_16_to_32(*srcpixel++)) * 255.0f + 0.51f);
-                        blue  = (BYTE)floorf(to_sRGB_component(float_16_to_32(*srcpixel++)) * 255.0f + 0.51f);
+                        red   = lut[*srcpixel++];
+                        green = lut[*srcpixel++];
+                        blue  = lut[*srcpixel++];
 
                         *dstpixel++ = 0xff000000 | red << 16 | green << 8 | blue;
                     }
@@ -1122,22 +1286,10 @@ static HRESULT copypixels_to_32bppRGBA(struct FormatConverter *This, const WICRe
     case format_32bppPRGBA:
         if (prc)
         {
-            INT x, y;
-
             hr = IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
             if (FAILED(hr)) return hr;
 
-            for (y=0; y<prc->Height; y++)
-                for (x=0; x<prc->Width; x++)
-                {
-                    BYTE alpha = pbBuffer[cbStride*y+4*x+3];
-                    if (alpha != 0 && alpha != 255)
-                    {
-                        pbBuffer[cbStride*y+4*x] = pbBuffer[cbStride*y+4*x] * 255 / alpha;
-                        pbBuffer[cbStride*y+4*x+1] = pbBuffer[cbStride*y+4*x+1] * 255 / alpha;
-                        pbBuffer[cbStride*y+4*x+2] = pbBuffer[cbStride*y+4*x+2] * 255 / alpha;
-                    }
-                }
+            unpremultiply_32bpp(pbBuffer, prc->Width, prc->Height, cbStride);
         }
         return S_OK;
 
@@ -1194,22 +1346,8 @@ static HRESULT copypixels_to_32bppPBGRA(struct FormatConverter *This, const WICR
         return S_OK;
     default:
         hr = copypixels_to_32bppBGRA(This, prc, cbStride, cbBufferSize, pbBuffer, source_format);
-        if (SUCCEEDED(hr) && prc)
-        {
-            INT x, y;
-
-            for (y=0; y<prc->Height; y++)
-                for (x=0; x<prc->Width; x++)
-                {
-                    BYTE alpha = pbBuffer[cbStride*y+4*x+3];
-                    if (alpha != 255)
-                    {
-                        pbBuffer[cbStride*y+4*x] = (pbBuffer[cbStride*y+4*x] * alpha + 127) / 255;
-                        pbBuffer[cbStride*y+4*x+1] = (pbBuffer[cbStride*y+4*x+1] * alpha + 127) / 255;
-                        pbBuffer[cbStride*y+4*x+2] = (pbBuffer[cbStride*y+4*x+2] * alpha + 127) / 255;
-                    }
-                }
-        }
+        if (SUCCEEDED(hr) && prc && !is_opaque_format(source_format))
+            premultiply_32bpp(pbBuffer, prc->Width, prc->Height, cbStride);
         return hr;
     }
 }
@@ -1227,22 +1365,8 @@ static HRESULT copypixels_to_32bppPRGBA(struct FormatConverter *This, const WICR
         return S_OK;
     default:
         hr = copypixels_to_32bppRGBA(This, prc, cbStride, cbBufferSize, pbBuffer, source_format);
-        if (SUCCEEDED(hr) && prc)
-        {
-            INT x, y;
-
-            for (y=0; y<prc->Height; y++)
-                for (x=0; x<prc->Width; x++)
-                {
-                    BYTE alpha = pbBuffer[cbStride*y+4*x+3];
-                    if (alpha != 255)
-                    {
-                        pbBuffer[cbStride*y+4*x] = (pbBuffer[cbStride*y+4*x] * alpha + 127) / 255;
-                        pbBuffer[cbStride*y+4*x+1] = (pbBuffer[cbStride*y+4*x+1] * alpha + 127) / 255;
-                        pbBuffer[cbStride*y+4*x+2] = (pbBuffer[cbStride*y+4*x+2] * alpha + 127) / 255;
-                    }
-                }
-        }
+        if (SUCCEEDED(hr) && prc && !is_opaque_format(source_format))
+            premultiply_32bpp(pbBuffer, prc->Width, prc->Height, cbStride);
         return hr;
     }
 }
@@ -1518,9 +1642,9 @@ static HRESULT copypixels_to_24bppBGR(struct FormatConverter *This, const WICRec
                     for (x = 0; x < prc->Width; x++)
                     {
                         BYTE c = cmyk[0], m = cmyk[1], y = cmyk[2], k = cmyk[3];
-                        bgr[0] = (255 - y) * (255 - k) / 255; /* B */
-                        bgr[1] = (255 - m) * (255 - k) / 255; /* G */
-                        bgr[2] = (255 - c) * (255 - k) / 255; /* R */
+                        bgr[0] = div255((255 - y) * (255 - k)); /* B */
+                        bgr[1] = div255((255 - m) * (255 - k)); /* G */
+                        bgr[2] = div255((255 - c) * (255 - k)); /* R */
                         cmyk += 4;
                         bgr += 3;
                     }
@@ -2328,6 +2452,8 @@ static HRESULT copypixels_to_128bppRGBAFloat(struct FormatConverter *This, const
         hr = IWICBitmapSource_CopyPixels(This->source, prc, srcstride, srcdatasize, srcdata);
         if (SUCCEEDED(hr))
         {
+            const float *lut = get_srgb8_to_linear_lut();
+
             srcrow = srcdata;
             dstrow = pbBuffer;
             for (y = 0; y < prc->Height; y++)
@@ -2336,9 +2462,9 @@ static HRESULT copypixels_to_128bppRGBAFloat(struct FormatConverter *This, const
                 dstpixel= (float *)dstrow;
                 for (x = 0; x < prc->Width; x++)
                 {
-                    dstpixel[2] = from_sRGB_component(*srcpixel++ / 255.0f);
-                    dstpixel[1] = from_sRGB_component(*srcpixel++ / 255.0f);
-                    dstpixel[0] = from_sRGB_component(*srcpixel++ / 255.0f);
+                    dstpixel[2] = lut[*srcpixel++];
+                    dstpixel[1] = lut[*srcpixel++];
+                    dstpixel[0] = lut[*srcpixel++];
                     dstpixel[3] = 1.0f;
 
                     dstpixel += 4;
@@ -2373,6 +2499,8 @@ static HRESULT copypixels_to_128bppRGBAFloat(struct FormatConverter *This, const
         hr = IWICBitmapSource_CopyPixels(This->source, prc, srcstride, srcdatasize, srcdata);
         if (SUCCEEDED(hr))
         {
+            const float *lut = get_srgb8_to_linear_lut();
+
             srcrow = srcdata;
             dstrow = pbBuffer;
             for (y = 0; y < prc->Height; y++)
@@ -2381,9 +2509,9 @@ static HRESULT copypixels_to_128bppRGBAFloat(struct FormatConverter *This, const
                 dstpixel= (float *)dstrow;
                 for (x = 0; x < prc->Width; x++)
                 {
-                    dstpixel[2] = from_sRGB_component(*srcpixel++ / 255.0f);
-                    dstpixel[1] = from_sRGB_component(*srcpixel++ / 255.0f);
-                    dstpixel[0] = from_sRGB_component(*srcpixel++ / 255.0f);
+                    dstpixel[2] = lut[*srcpixel++];
+                    dstpixel[1] = lut[*srcpixel++];
+                    dstpixel[0] = lut[*srcpixel++];
                     dstpixel[3] = *srcpixel++ / 255.0f;
 
                     dstpixel += 4;

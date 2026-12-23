@@ -215,6 +215,25 @@ typedef struct dwarf2_parse_context_s
     unsigned                    language;
 } dwarf2_parse_context_t;
 
+struct dwarf2_fde_entry
+{
+    ULONG_PTR                   start;
+    ULONG_PTR                   range;
+    ULONG_PTR                   max_end;
+    ULONG_PTR                   fde_data_off;
+    ULONG_PTR                   fde_end_off;
+    ULONG_PTR                   cie_details_off;
+    ULONG_PTR                   cie_end_off;
+};
+
+struct dwarf2_fde_cache
+{
+    struct dwarf2_fde_entry    *entries;
+    unsigned                    num_entries;
+    DWORD_PTR                   delta;
+    BOOL                        built;
+};
+
 /* stored in the dbghelp's module internal structure for later reuse */
 struct dwarf2_module_info_s
 {
@@ -225,6 +244,8 @@ struct dwarf2_module_info_s
     dwarf2_section_t            eh_frame;
     ULONG_PTR                   load_offset;
     unsigned char               word_size;
+    struct dwarf2_fde_cache     eh_frame_cache;
+    struct dwarf2_fde_cache     debug_frame_cache;
 };
 
 #define loc_dwarf2_location_list        (loc_user + 0)
@@ -3037,14 +3058,19 @@ static unsigned dwarf2_cache_cuhead(struct module *module, struct dwarf2_module_
 
 static dwarf2_parse_context_t* dwarf2_locate_cu(dwarf2_parse_module_context_t* module_ctx, ULONG_PTR ref)
 {
-    unsigned i;
-    dwarf2_parse_context_t* ctx;
-    const BYTE* where;
-    for (i = 0; i < module_ctx->unit_contexts.num_elts; ++i)
+    unsigned low = 0, high = module_ctx->unit_contexts.num_elts;
+
+    while (low < high)
     {
-        ctx = *(dwarf2_parse_context_t**)vector_at(&module_ctx->unit_contexts, i);
-        where = module_ctx->sections[ctx->section].address + ref;
-        if (where >= ctx->traverse_DIE.data && where < ctx->traverse_DIE.end_data)
+        unsigned mid = low + (high - low) / 2;
+        dwarf2_parse_context_t *ctx = *(dwarf2_parse_context_t**)vector_at(&module_ctx->unit_contexts, mid);
+        const BYTE *where = module_ctx->sections[ctx->section].address + ref;
+
+        if (where < ctx->traverse_DIE.data)
+            high = mid;
+        else if (where >= ctx->traverse_DIE.end_data)
+            low = mid + 1;
+        else
             return ctx;
     }
     FIXME("Couldn't find ref 0x%Ix inside sect\n", ref);
@@ -3453,72 +3479,192 @@ static BOOL parse_cie_details(dwarf2_traverse_context_t* ctx, struct frame_info*
     return TRUE;
 }
 
+static int __cdecl dwarf2_fde_cmp(const void *p1, const void *p2)
+{
+    const struct dwarf2_fde_entry *e1 = p1;
+    const struct dwarf2_fde_entry *e2 = p2;
+
+    if (e1->start < e2->start) return -1;
+    if (e1->start > e2->start) return 1;
+    if (e1->fde_data_off < e2->fde_data_off) return -1;
+    if (e1->fde_data_off > e2->fde_data_off) return 1;
+    return 0;
+}
+
+static void dwarf2_build_fde_cache(struct dwarf2_fde_cache *cache, const BYTE *start_data,
+                                   const BYTE *end_data, DWORD_PTR delta,
+                                   unsigned char word_size, BOOL in_eh_frame)
+{
+    dwarf2_traverse_context_t   scan_ctx, cie_ctx;
+    struct frame_info           tmp_info;
+    const unsigned char*        ptr_blk;
+    const unsigned char*        cie_ptr;
+    const unsigned char*        last_cie_ptr = (const unsigned char*)~0;
+    ULONG_PTR                   last_cie_details_off = 0, last_cie_end_off = 0;
+    ULONG_PTR                   len, id, start, range, cie_id;
+    unsigned char               offset_size;
+    struct dwarf2_fde_entry    *entries = NULL;
+    unsigned                    num_entries = 0, cap = 0;
+
+    HeapFree(GetProcessHeap(), 0, cache->entries);
+    cache->entries = NULL;
+    cache->num_entries = 0;
+    cache->delta = delta;
+    cache->built = TRUE;
+
+    if (!start_data || start_data == IMAGE_NO_MAP || start_data >= end_data)
+        return;
+
+    scan_ctx.data = start_data;
+    scan_ctx.end_data = end_data;
+    memset(&tmp_info, 0, sizeof(tmp_info));
+
+    /* skip 0-padding at beginning of section (alignment) */
+    while (scan_ctx.data + 2 * 4 < scan_ctx.end_data)
+    {
+        if (dwarf2_parse_u4(&scan_ctx))
+        {
+            scan_ctx.data -= 4;
+            break;
+        }
+    }
+    for (; scan_ctx.data + 2 * 4 < scan_ctx.end_data; scan_ctx.data = ptr_blk)
+    {
+        const unsigned char* st = scan_ctx.data;
+        len = dwarf2_parse_3264(&scan_ctx, &offset_size);
+        if (!len) break;
+        cie_id = in_eh_frame ? 0 : (offset_size == 4 ? DW_CIE_ID : (ULONG_PTR)DW64_CIE_ID);
+        ptr_blk = scan_ctx.data + len;
+        if (ptr_blk > scan_ctx.end_data || ptr_blk < scan_ctx.data) break;
+        id = dwarf2_parse_offset(&scan_ctx, offset_size);
+        if (id == cie_id)
+        {
+            last_cie_ptr = st;
+            last_cie_details_off = scan_ctx.data - start_data;
+            last_cie_end_off = ptr_blk - start_data;
+            /* we need some bits out of the CIE in order to parse all contents */
+            if (!parse_cie_details(&scan_ctx, &tmp_info, word_size)) break;
+            continue;
+        }
+        cie_ptr = (in_eh_frame) ? scan_ctx.data - id - 4 : start_data + id;
+        if (cie_ptr != last_cie_ptr)
+        {
+            unsigned char cie_off_size;
+            ULONG_PTR cie_len;
+
+            if (cie_ptr < start_data || cie_ptr + 8 > end_data) break;
+            last_cie_ptr = cie_ptr;
+            cie_ctx.data = cie_ptr;
+            cie_len = dwarf2_parse_3264(&cie_ctx, &cie_off_size);
+            cie_ctx.end_data = cie_ctx.data + cie_len;
+            if (cie_ctx.end_data > end_data || cie_ctx.end_data < cie_ctx.data) break;
+
+            if (dwarf2_parse_offset(&cie_ctx, in_eh_frame ? word_size : cie_off_size) != cie_id)
+            {
+                FIXME("wrong CIE pointer at %x from FDE %x\n",
+                      (unsigned)(cie_ptr - start_data),
+                      (unsigned)(scan_ctx.data - start_data));
+                break;
+            }
+            last_cie_details_off = cie_ctx.data - start_data;
+            last_cie_end_off = cie_ctx.end_data - start_data;
+            if (!parse_cie_details(&cie_ctx, &tmp_info, word_size)) break;
+        }
+        start = delta + dwarf2_parse_augmentation_ptr(&scan_ctx, tmp_info.fde_encoding, word_size);
+        range = dwarf2_parse_augmentation_ptr(&scan_ctx, tmp_info.fde_encoding & 0x0F, word_size);
+        if (!range) continue;
+
+        if (num_entries == cap)
+        {
+            unsigned new_cap = cap ? cap * 2 : 256;
+            struct dwarf2_fde_entry *new_entries;
+
+            if (entries)
+                new_entries = HeapReAlloc(GetProcessHeap(), 0, entries, new_cap * sizeof(*new_entries));
+            else
+                new_entries = HeapAlloc(GetProcessHeap(), 0, new_cap * sizeof(*new_entries));
+            if (!new_entries) break;
+            entries = new_entries;
+            cap = new_cap;
+        }
+        entries[num_entries].start = start;
+        entries[num_entries].range = range;
+        entries[num_entries].fde_data_off = scan_ctx.data - start_data;
+        entries[num_entries].fde_end_off = ptr_blk - start_data;
+        entries[num_entries].cie_details_off = last_cie_details_off;
+        entries[num_entries].cie_end_off = last_cie_end_off;
+        num_entries++;
+    }
+    if (num_entries > 1)
+        qsort(entries, num_entries, sizeof(*entries), dwarf2_fde_cmp);
+    {
+        ULONG_PTR max_end = 0;
+        unsigned i;
+
+        for (i = 0; i < num_entries; i++)
+        {
+            ULONG_PTR end = entries[i].start + entries[i].range;
+            if (end < entries[i].start) end = ~(ULONG_PTR)0;
+            if (end > max_end) max_end = end;
+            entries[i].max_end = max_end;
+        }
+    }
+    cache->entries = entries;
+    cache->num_entries = num_entries;
+}
+
 static BOOL dwarf2_get_cie(ULONG_PTR addr, struct module* module, DWORD_PTR delta,
                            dwarf2_traverse_context_t* fde_ctx, dwarf2_traverse_context_t* cie_ctx,
                            struct frame_info* info, BOOL in_eh_frame)
 {
-    const unsigned char*        ptr_blk;
-    const unsigned char*        cie_ptr;
-    const unsigned char*        last_cie_ptr = (const unsigned char*)~0;
-    ULONG_PTR                   len, id;
-    ULONG_PTR                   start, range;
-    ULONG_PTR                   cie_id;
+    struct dwarf2_module_info_s *dwarf2_info = module->format_info[DFI_DWARF]->u.dwarf2_info;
+    struct dwarf2_fde_cache *cache = in_eh_frame ? &dwarf2_info->eh_frame_cache : &dwarf2_info->debug_frame_cache;
     const BYTE*                 start_data = fde_ctx->data;
-    unsigned char               word_size = module->format_info[DFI_DWARF]->u.dwarf2_info->word_size;
-    unsigned char               offset_size;
+    unsigned char               word_size = dwarf2_info->word_size;
+    unsigned                    low, high;
 
-    /* skip 0-padding at beginning of section (alignment) */
-    while (fde_ctx->data + 2 * 4 < fde_ctx->end_data)
+    if (!cache->built || cache->delta != delta)
+        dwarf2_build_fde_cache(cache, start_data, fde_ctx->end_data, delta, word_size, in_eh_frame);
+
+    if (!cache->num_entries) return FALSE;
+
+    low = 0;
+    high = cache->num_entries;
+    while (low < high)
     {
-        if (dwarf2_parse_u4(fde_ctx))
-        {
-            fde_ctx->data -= 4;
-            break;
-        }
+        unsigned mid = low + (high - low) / 2;
+        if (cache->entries[mid].start <= addr)
+            low = mid + 1;
+        else
+            high = mid;
     }
-    for (; fde_ctx->data + 2 * 4 < fde_ctx->end_data; fde_ctx->data = ptr_blk)
+    if (low > 0)
     {
-        const unsigned char* st = fde_ctx->data;
-        /* find the FDE for address addr (skip CIE) */
-        len = dwarf2_parse_3264(fde_ctx, &offset_size);
-        cie_id = in_eh_frame ? 0 : (offset_size == 4 ? DW_CIE_ID : (ULONG_PTR)DW64_CIE_ID);
-        ptr_blk = fde_ctx->data + len;
-        id = dwarf2_parse_offset(fde_ctx, offset_size);
-        if (id == cie_id)
-        {
-            last_cie_ptr = st;
-            /* we need some bits out of the CIE in order to parse all contents */
-            if (!parse_cie_details(fde_ctx, info, word_size)) return FALSE;
-            cie_ctx->data = fde_ctx->data;
-            cie_ctx->end_data = ptr_blk;
-            continue;
-        }
-        cie_ptr = (in_eh_frame) ? fde_ctx->data - id - 4 : start_data + id;
-        if (cie_ptr != last_cie_ptr)
-        {
-            last_cie_ptr = cie_ptr;
-            cie_ctx->data = cie_ptr;
-            cie_ctx->end_data = cie_ptr + (offset_size == 4 ? 4 : 4 + 8);
-            cie_ctx->end_data += dwarf2_parse_3264(cie_ctx, &offset_size);
+        unsigned idx = low - 1;
+        const struct dwarf2_fde_entry *best = NULL;
 
-            if (dwarf2_parse_offset(cie_ctx, in_eh_frame ? word_size : offset_size) != cie_id)
+        for (;;)
+        {
+            const struct dwarf2_fde_entry *entry = &cache->entries[idx];
+
+            if (entry->max_end <= addr && entry->max_end != ~(ULONG_PTR)0)
+                break;
+            if (addr >= entry->start && addr - entry->start < entry->range)
             {
-                FIXME("wrong CIE pointer at %x from FDE %x\n",
-                      (unsigned)(cie_ptr - start_data),
-                      (unsigned)(fde_ctx->data - start_data));
-                return FALSE;
+                if (!best || entry->fde_data_off < best->fde_data_off)
+                    best = entry;
             }
-            if (!parse_cie_details(cie_ctx, info, word_size)) return FALSE;
+            if (!idx) break;
+            idx--;
         }
-        start = delta + dwarf2_parse_augmentation_ptr(fde_ctx, info->fde_encoding, word_size);
-        range = dwarf2_parse_augmentation_ptr(fde_ctx, info->fde_encoding & 0x0F, word_size);
-
-        if (addr >= start && addr < start + range)
+        if (best)
         {
-            /* reset the FDE context */
-            fde_ctx->end_data = ptr_blk;
-
-            info->ip = start;
+            cie_ctx->data = start_data + best->cie_details_off;
+            cie_ctx->end_data = start_data + best->cie_end_off;
+            if (!parse_cie_details(cie_ctx, info, word_size)) return FALSE;
+            fde_ctx->data = start_data + best->fde_data_off;
+            fde_ctx->end_data = start_data + best->fde_end_off;
+            info->ip = best->start;
             return TRUE;
         }
     }
@@ -4318,6 +4464,8 @@ static void dwarf2_module_remove(struct module_format* modfmt)
 {
     dwarf2_fini_section(&modfmt->u.dwarf2_info->debug_loc);
     dwarf2_fini_section(&modfmt->u.dwarf2_info->debug_frame);
+    HeapFree(GetProcessHeap(), 0, modfmt->u.dwarf2_info->eh_frame_cache.entries);
+    HeapFree(GetProcessHeap(), 0, modfmt->u.dwarf2_info->debug_frame_cache.entries);
     free(modfmt->u.dwarf2_info->cuheads);
     HeapFree(GetProcessHeap(), 0, modfmt);
 }
@@ -4500,6 +4648,8 @@ BOOL dwarf2_parse(struct module* module, ULONG_PTR load_offset,
     dwarf2_modfmt->u.dwarf2_info->eh_frame = eh_frame;
     dwarf2_modfmt->u.dwarf2_info->cuheads = NULL;
     dwarf2_modfmt->u.dwarf2_info->num_cuheads = 0;
+    memset(&dwarf2_modfmt->u.dwarf2_info->eh_frame_cache, 0, sizeof(dwarf2_modfmt->u.dwarf2_info->eh_frame_cache));
+    memset(&dwarf2_modfmt->u.dwarf2_info->debug_frame_cache, 0, sizeof(dwarf2_modfmt->u.dwarf2_info->debug_frame_cache));
 
     module_ctx.dwz = dwarf2_load_dwz(fmap, module);
     dwarf2_load_CU_module(&module_ctx, module, section, load_offset, thunks, FALSE);

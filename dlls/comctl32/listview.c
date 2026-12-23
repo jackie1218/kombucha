@@ -2665,7 +2665,7 @@ static INT LISTVIEW_MapIdToIndex(const LISTVIEW_INFO *infoPtr, UINT iID)
     if (index != -1)
     {
         ITEM_ID *lpID = DPA_GetPtr(infoPtr->hdpaItemIds, index);
-        return DPA_GetPtrIndex(infoPtr->hdpaItems, lpID->item);
+        return lpID->item ? DPA_GetPtrIndex(infoPtr->hdpaItems, lpID->item) : -1;
     }
 
     return -1;
@@ -5556,8 +5556,7 @@ static BOOL LISTVIEW_DeleteAllItems(LISTVIEW_INFO *infoPtr, BOOL destroy)
     BOOL suppress = FALSE;
     ITEMHDR *hdrItem;
     ITEM_INFO *lpItem;
-    ITEM_ID *lpID;
-    INT i, j;
+    INT i, j, count;
 
     TRACE("()\n");
 
@@ -5578,34 +5577,70 @@ static BOOL LISTVIEW_DeleteAllItems(LISTVIEW_INFO *infoPtr, BOOL destroy)
         suppress = notify_listview(infoPtr, LVN_DELETEALLITEMS, &nmlv);
     }
 
-    for (i = infoPtr->nItemCount - 1; i >= 0; i--)
+    if (!(infoPtr->dwStyle & LVS_OWNERDATA))
     {
-	if (!(infoPtr->dwStyle & LVS_OWNERDATA))
-	{
-	    /* send LVN_DELETEITEM notification, if not suppressed
-	       and if it is not a virtual listview */
-	    if (!suppress) notify_deleteitem(infoPtr, i);
-	    hdpaSubItems = DPA_GetPtr(infoPtr->hdpaItems, i);
-	    lpItem = DPA_GetPtr(hdpaSubItems, 0);
-	    /* free id struct */
-	    j = DPA_GetPtrIndex(infoPtr->hdpaItemIds, lpItem->id);
-	    lpID = DPA_GetPtr(infoPtr->hdpaItemIds, j);
-	    DPA_DeletePtr(infoPtr->hdpaItemIds, j);
-	    Free(lpID);
-	    /* both item and subitem start with ITEMHDR header */
-	    for (j = 0; j < DPA_GetPtrCount(hdpaSubItems); j++)
-	    {
-	        hdrItem = DPA_GetPtr(hdpaSubItems, j);
-		if (is_text(hdrItem->pszText)) Free(hdrItem->pszText);
-		Free(hdrItem);
-	    }
-	    DPA_Destroy(hdpaSubItems);
-	    DPA_DeletePtr(infoPtr->hdpaItems, i);
-	}
-	DPA_DeletePtr(infoPtr->hdpaPosX, i);
-	DPA_DeletePtr(infoPtr->hdpaPosY, i);
-	infoPtr->nItemCount --;
+        if (!suppress)
+        {
+            while (infoPtr->nItemCount > 0)
+            {
+                INT idx;
+
+                i = infoPtr->nItemCount - 1;
+                hdpaSubItems = DPA_GetPtr(infoPtr->hdpaItems, i);
+                if (!notify_deleteitem(infoPtr, i))
+                    return FALSE;
+
+                if (i < infoPtr->nItemCount && DPA_GetPtr(infoPtr->hdpaItems, i) == hdpaSubItems)
+                    idx = i;
+                else
+                    idx = DPA_GetPtrIndex(infoPtr->hdpaItems, hdpaSubItems);
+
+                if (idx != -1)
+                {
+                    DPA_DeletePtr(infoPtr->hdpaItems, idx);
+                    lpItem = DPA_GetPtr(hdpaSubItems, 0);
+                    if (lpItem && lpItem->id)
+                        lpItem->id->item = NULL;
+                    /* both item and subitem start with ITEMHDR header */
+                    for (j = 0; j < DPA_GetPtrCount(hdpaSubItems); j++)
+                    {
+                        hdrItem = DPA_GetPtr(hdpaSubItems, j);
+                        if (is_text(hdrItem->pszText)) Free(hdrItem->pszText);
+                        Free(hdrItem);
+                    }
+                    DPA_Destroy(hdpaSubItems);
+                    DPA_DeletePtr(infoPtr->hdpaPosX, idx);
+                    DPA_DeletePtr(infoPtr->hdpaPosY, idx);
+                    infoPtr->nItemCount--;
+                }
+            }
+        }
+        else
+        {
+            count = DPA_GetPtrCount(infoPtr->hdpaItems);
+            for (i = 0; i < count; i++)
+            {
+                hdpaSubItems = DPA_GetPtr(infoPtr->hdpaItems, i);
+                /* both item and subitem start with ITEMHDR header */
+                for (j = 0; j < DPA_GetPtrCount(hdpaSubItems); j++)
+                {
+                    hdrItem = DPA_GetPtr(hdpaSubItems, j);
+                    if (is_text(hdrItem->pszText)) Free(hdrItem->pszText);
+                    Free(hdrItem);
+                }
+                DPA_Destroy(hdpaSubItems);
+            }
+            DPA_DeleteAllPtrs(infoPtr->hdpaItems);
+        }
+
+        count = DPA_GetPtrCount(infoPtr->hdpaItemIds);
+        for (i = 0; i < count; i++)
+            Free(DPA_GetPtr(infoPtr->hdpaItemIds, i));
+        DPA_DeleteAllPtrs(infoPtr->hdpaItemIds);
     }
+    DPA_DeleteAllPtrs(infoPtr->hdpaPosX);
+    DPA_DeleteAllPtrs(infoPtr->hdpaPosY);
+    infoPtr->nItemCount = 0;
     
     if (!destroy)
     {
@@ -5886,9 +5921,10 @@ static BOOL LISTVIEW_DeleteItem(LISTVIEW_INFO *infoPtr, INT nItem)
 	lpItem = DPA_GetPtr(hdpaSubItems, 0);
 
 	/* free id struct */
-	i = DPA_GetPtrIndex(infoPtr->hdpaItemIds, lpItem->id);
-	lpID = DPA_GetPtr(infoPtr->hdpaItemIds, i);
-	DPA_DeletePtr(infoPtr->hdpaItemIds, i);
+	i = DPA_Search(infoPtr->hdpaItemIds, lpItem->id, -1, MapIdSearchCompare, 0, DPAS_SORTED);
+	if (i == -1)
+	    i = DPA_GetPtrIndex(infoPtr->hdpaItemIds, lpItem->id);
+	lpID = DPA_DeletePtr(infoPtr->hdpaItemIds, i);
 	Free(lpID);
 	for (i = 0; i < DPA_GetPtrCount(hdpaSubItems); i++)
     	{
@@ -9388,8 +9424,8 @@ static INT WINAPI LISTVIEW_CallBackCompare(LPVOID first, LPVOID second, LPARAM l
 static INT WINAPI LISTVIEW_CallBackCompareEx(LPVOID first, LPVOID second, LPARAM lParam)
 {
     struct sorting_context *context = (struct sorting_context *)lParam;
-    INT first_idx  = DPA_GetPtrIndex( context->items, first  );
-    INT second_idx = DPA_GetPtrIndex( context->items, second );
+    INT first_idx  = (INT)(INT_PTR)first;
+    INT second_idx = (INT)(INT_PTR)second;
 
     return context->compare_func(first_idx, second_idx, context->lParam);
 }
@@ -9416,7 +9452,7 @@ static BOOL LISTVIEW_SortItems(LISTVIEW_INFO *infoPtr, PFNLVCOMPARE pfnCompare,
     LPVOID selectionMarkItem = NULL;
     LPVOID focusedItem = NULL;
     struct sorting_context context;
-    int i;
+    int i, count;
 
     TRACE("pfnCompare %p, lParamSort %Ix\n", pfnCompare, lParamSort);
 
@@ -9438,11 +9474,21 @@ static BOOL LISTVIEW_SortItems(LISTVIEW_INFO *infoPtr, PFNLVCOMPARE pfnCompare,
     if (infoPtr->nFocusedItem >= 0)
         focusedItem = DPA_GetPtr(infoPtr->hdpaItems, infoPtr->nFocusedItem);
 
+    count = infoPtr->nItemCount;
     context.items = infoPtr->hdpaItems;
     context.compare_func = pfnCompare;
     context.lParam = lParamSort;
     if (IsEx)
+    {
+        for (i = 0; i < count; i++)
+            DPA_SetPtr(hdpaItems, i, (LPVOID)(INT_PTR)i);
         DPA_Sort(hdpaItems, LISTVIEW_CallBackCompareEx, (LPARAM)&context);
+        for (i = 0; i < count; i++)
+        {
+            INT orig_idx = (INT)(INT_PTR)DPA_GetPtr(hdpaItems, i);
+            DPA_SetPtr(hdpaItems, i, DPA_GetPtr(infoPtr->hdpaItems, orig_idx));
+        }
+    }
     else
         DPA_Sort(hdpaItems, LISTVIEW_CallBackCompare, (LPARAM)&context);
     DPA_Destroy(infoPtr->hdpaItems);

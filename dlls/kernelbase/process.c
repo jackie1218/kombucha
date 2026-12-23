@@ -1492,17 +1492,39 @@ static inline SIZE_T get_env_length( const WCHAR *env )
  */
 DWORD WINAPI DECLSPEC_HOTPATCH ExpandEnvironmentStringsA( LPCSTR src, LPSTR dst, DWORD count )
 {
-    UNICODE_STRING us_src;
+    WCHAR src_buf[256], dst_buf[512];
+    UNICODE_STRING us_src = {0};
+    const WCHAR *srcW = NULL;
     PWSTR dstW = NULL;
     DWORD count_neededW;
     DWORD count_neededA = 0;
 
-    RtlCreateUnicodeStringFromAsciiz( &us_src, src );
+    if (src)
+    {
+        int srclen = strlen( src ) + 1;
+        if (srclen <= (int)ARRAY_SIZE(src_buf))
+        {
+            MultiByteToWideChar( CP_ACP, 0, src, srclen, src_buf, ARRAY_SIZE(src_buf) );
+            srcW = src_buf;
+        }
+        else
+        {
+            RtlCreateUnicodeStringFromAsciiz( &us_src, src );
+            srcW = us_src.Buffer;
+        }
+    }
 
     /* We always need to call ExpandEnvironmentStringsW, since we need the result to calculate the needed buffer size */
-    count_neededW = ExpandEnvironmentStringsW( us_src.Buffer, NULL, 0 );
-    if (!(dstW = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, count_neededW * sizeof(WCHAR) ))) goto cleanup;
-    count_neededW = ExpandEnvironmentStringsW( us_src.Buffer, dstW, count_neededW );
+    count_neededW = ExpandEnvironmentStringsW( srcW, dst_buf, ARRAY_SIZE(dst_buf) );
+    if (count_neededW <= ARRAY_SIZE(dst_buf))
+    {
+        dstW = dst_buf;
+    }
+    else
+    {
+        if (!(dstW = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, count_neededW * sizeof(WCHAR) ))) goto cleanup;
+        count_neededW = ExpandEnvironmentStringsW( srcW, dstW, count_neededW );
+    }
 
     /* Calculate needed buffer */
     count_neededA = WideCharToMultiByte( CP_ACP, 0, dstW, count_neededW, NULL, 0, NULL, NULL );
@@ -1510,12 +1532,12 @@ DWORD WINAPI DECLSPEC_HOTPATCH ExpandEnvironmentStringsA( LPCSTR src, LPSTR dst,
     /* If provided buffer is enough, do actual conversion */
     if (count > count_neededA)
         count_neededA = WideCharToMultiByte( CP_ACP, 0, dstW, count_neededW, dst, count, NULL, NULL );
-    else if(dst)
+    else if (dst)
         *dst = 0;
 
 cleanup:
-    RtlFreeUnicodeString( &us_src );
-    HeapFree( GetProcessHeap(), 0, dstW );
+    if (us_src.Buffer) RtlFreeUnicodeString( &us_src );
+    if (dstW && dstW != dst_buf) HeapFree( GetProcessHeap(), 0, dstW );
 
     if (count_neededA >= count) /* When the buffer is too small, native over-reports by one byte */
         return count_neededA + 1;
@@ -1664,34 +1686,66 @@ BOOL WINAPI DECLSPEC_HOTPATCH SetEnvironmentStringsW( WCHAR *env )
  */
 DWORD WINAPI DECLSPEC_HOTPATCH GetEnvironmentVariableA( LPCSTR name, LPSTR value, DWORD size )
 {
+    WCHAR name_buf[128], value_buf[512];
     UNICODE_STRING us_name, us_value;
-    PWSTR valueW;
+    PWSTR valueW = value_buf;
     NTSTATUS status;
-    DWORD len, ret;
+    DWORD len, buf_size, ret;
 
     /* limit the size to sane values */
     size = min( size, 32767 );
-    if (!(valueW = HeapAlloc( GetProcessHeap(), 0, size * sizeof(WCHAR) ))) return 0;
 
-    RtlCreateUnicodeStringFromAsciiz( &us_name, name );
+    if (name)
+    {
+        int namelen = strlen( name );
+        if (namelen < (int)ARRAY_SIZE(name_buf))
+        {
+            int wlen = MultiByteToWideChar( CP_ACP, 0, name, namelen + 1, name_buf, ARRAY_SIZE(name_buf) );
+            us_name.Buffer = name_buf;
+            us_name.Length = (wlen ? wlen - 1 : 0) * sizeof(WCHAR);
+            us_name.MaximumLength = wlen * sizeof(WCHAR);
+        }
+        else RtlCreateUnicodeStringFromAsciiz( &us_name, name );
+    }
+    else RtlInitUnicodeString( &us_name, NULL );
+
+    buf_size = min( size, (DWORD)ARRAY_SIZE(value_buf) );
     us_value.Length = 0;
-    us_value.MaximumLength = (size ? size - 1 : 0) * sizeof(WCHAR);
+    us_value.MaximumLength = (buf_size ? buf_size - 1 : 0) * sizeof(WCHAR);
     us_value.Buffer = valueW;
 
     status = RtlQueryEnvironmentVariable_U( NULL, &us_name, &us_value );
     len = us_value.Length / sizeof(WCHAR);
+    if (status == STATUS_BUFFER_TOO_SMALL && len < size && size > ARRAY_SIZE(value_buf))
+    {
+        if (!(valueW = HeapAlloc( GetProcessHeap(), 0, size * sizeof(WCHAR) )))
+        {
+            if (us_name.Buffer && us_name.Buffer != name_buf) RtlFreeUnicodeString( &us_name );
+            return 0;
+        }
+        us_value.Length = 0;
+        us_value.MaximumLength = (size - 1) * sizeof(WCHAR);
+        us_value.Buffer = valueW;
+        status = RtlQueryEnvironmentVariable_U( NULL, &us_name, &us_value );
+        len = us_value.Length / sizeof(WCHAR);
+    }
+
     if (status == STATUS_BUFFER_TOO_SMALL) ret = len + 1;
     else if (!set_ntstatus( status )) ret = 0;
     else if (!size) ret = len + 1;
     else
     {
-        if (len) WideCharToMultiByte( CP_ACP, 0, valueW, len + 1, value, size, NULL, NULL );
+        if (len)
+        {
+            valueW[len] = 0;
+            WideCharToMultiByte( CP_ACP, 0, valueW, len + 1, value, size, NULL, NULL );
+        }
         value[len] = 0;
         ret = len;
     }
 
-    RtlFreeUnicodeString( &us_name );
-    HeapFree( GetProcessHeap(), 0, valueW );
+    if (us_name.Buffer && us_name.Buffer != name_buf) RtlFreeUnicodeString( &us_name );
+    if (valueW != value_buf) HeapFree( GetProcessHeap(), 0, valueW );
     return ret;
 }
 

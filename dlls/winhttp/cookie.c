@@ -131,6 +131,11 @@ void destroy_cookies( struct session *session )
         domain = LIST_ENTRY( item, struct domain, entry );
         delete_domain( domain );
     }
+    if (session->cred_handle_initialized)
+    {
+        FreeCredentialsHandle( &session->cred_handle );
+        session->cred_handle_initialized = FALSE;
+    }
 }
 
 static BOOL add_cookie( struct session *session, struct cookie *cookie, WCHAR *domain_name, WCHAR *path )
@@ -323,9 +328,13 @@ end:
 
 DWORD add_cookie_headers( struct request *request )
 {
+    static const WCHAR cookieW[] = {'C','o','o','k','i','e',':',' '};
     struct list *domain_cursor;
     struct session *session = request->connect->session;
     DWORD ret = ERROR_SUCCESS;
+    size_t total_len = 0, pos = 0;
+    WCHAR stack_buf[512];
+    WCHAR *header = NULL;
 
     EnterCriticalSection( &session->cs );
 
@@ -345,38 +354,67 @@ DWORD add_cookie_headers( struct request *request )
 
                 if (wcsstr( request->path, cookie->path ) == request->path)
                 {
-                    static const WCHAR cookieW[] = {'C','o','o','k','i','e',':',' '};
-                    int len, len_cookie = ARRAY_SIZE( cookieW ), len_name = lstrlenW( cookie->name );
-                    WCHAR *header;
+                    if (total_len) total_len += 2; /* "; " */
+                    else total_len = ARRAY_SIZE( cookieW );
+                    total_len += lstrlenW( cookie->name );
+                    if (cookie->value) total_len += lstrlenW( cookie->value ) + 1;
+                }
+            }
+        }
+    }
 
-                    len = len_cookie + len_name;
-                    if (cookie->value) len += lstrlenW( cookie->value ) + 1;
-                    if (!(header = malloc( (len + 1) * sizeof(WCHAR) )))
-                    {
-                        LeaveCriticalSection( &session->cs );
-                        return ERROR_OUTOFMEMORY;
-                    }
+    if (total_len)
+    {
+        if (total_len < ARRAY_SIZE( stack_buf ))
+            header = stack_buf;
+        else if (!(header = malloc( (total_len + 1) * sizeof(WCHAR) )))
+        {
+            LeaveCriticalSection( &session->cs );
+            return ERROR_OUTOFMEMORY;
+        }
 
-                    memcpy( header, cookieW, len_cookie * sizeof(WCHAR) );
-                    lstrcpyW( header + len_cookie, cookie->name );
-                    if (cookie->value)
-                    {
-                        header[len_cookie + len_name] = '=';
-                        lstrcpyW( header + len_cookie + len_name + 1, cookie->value );
-                    }
+        memcpy( header, cookieW, sizeof(cookieW) );
+        pos = ARRAY_SIZE( cookieW );
 
-                    TRACE("%s\n", debugstr_w(header));
-                    ret = add_request_headers( request, header, len,
-                                               WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_COALESCE_WITH_SEMICOLON );
-                    free( header );
-                    if (ret)
+        LIST_FOR_EACH( domain_cursor, &session->cookie_cache )
+        {
+            struct domain *domain = LIST_ENTRY( domain_cursor, struct domain, entry );
+            if (domain_match( request->connect->servername, domain, TRUE ))
+            {
+                struct list *cookie_cursor;
+
+                LIST_FOR_EACH( cookie_cursor, &domain->cookies )
+                {
+                    struct cookie *cookie = LIST_ENTRY( cookie_cursor, struct cookie, entry );
+
+                    if (wcsstr( request->path, cookie->path ) == request->path)
                     {
-                        LeaveCriticalSection( &session->cs );
-                        return ret;
+                        size_t len_name = lstrlenW( cookie->name );
+
+                        if (pos > ARRAY_SIZE( cookieW ))
+                        {
+                            header[pos++] = ';';
+                            header[pos++] = ' ';
+                        }
+                        memcpy( header + pos, cookie->name, len_name * sizeof(WCHAR) );
+                        pos += len_name;
+                        if (cookie->value)
+                        {
+                            size_t len_val = lstrlenW( cookie->value );
+                            header[pos++] = '=';
+                            memcpy( header + pos, cookie->value, len_val * sizeof(WCHAR) );
+                            pos += len_val;
+                        }
                     }
                 }
             }
         }
+        header[pos] = 0;
+
+        TRACE("%s\n", debugstr_w(header));
+        ret = add_request_headers( request, header, pos,
+                                   WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_COALESCE_WITH_SEMICOLON );
+        if (header != stack_buf) free( header );
     }
 
     LeaveCriticalSection( &session->cs );

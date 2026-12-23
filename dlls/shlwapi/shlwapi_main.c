@@ -152,6 +152,8 @@ int WINAPIV wnsprintfW(LPWSTR lpOut, int cchLimitIn, LPCWSTR lpFmt, ...)
  * NOTES
  *  calling oleinitialize here breaks some apps.
  */
+extern void shlwapi_numfmt_cleanup(void);
+
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID fImpLoad)
 {
     TRACE("%p 0x%lx %p\n", hinstDLL, fdwReason, fImpLoad);
@@ -167,6 +169,10 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID fImpLoad)
         shlwapi_hInstance = hinstDLL;
         break;
     }
+    case DLL_PROCESS_DETACH:
+        if (!fImpLoad)
+            shlwapi_numfmt_cleanup();
+        break;
     }
     return TRUE;
 }

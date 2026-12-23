@@ -63,6 +63,8 @@ struct proxy_manager
     IClientSecurity IClientSecurity_iface;
     struct apartment *parent; /* owning apartment (RO) */
     struct list entry;        /* entry in apartment (CS parent->cs) */
+    struct list hash_entry;   /* entry in apartment proxy_hash (CS parent->cs) */
+    BOOL in_list;             /* TRUE while linked in parent->proxies (CS parent->cs) */
     OXID oxid;                /* object exported ID (RO) */
     OXID_INFO oxid_info;      /* string binding, ipid of rem unknown and other information (RO) */
     OID oid;                  /* object ID (RO) */
@@ -71,7 +73,7 @@ struct proxy_manager
     CRITICAL_SECTION cs;      /* thread safety for this object and children */
     ULONG sorflags;           /* STDOBJREF flags (RO) */
     IRemUnknown *remunk;      /* proxy to IRemUnknown used for lifecycle management (CS cs) */
-    HANDLE remoting_mutex;    /* mutex used for synchronizing access to IRemUnknown */
+    CRITICAL_SECTION remoting_cs; /* critical section used for synchronizing access to IRemUnknown */
     MSHCTX dest_context;      /* context used for activating optimisations (LOCK) */
     void *dest_context_data;  /* reserved context value (LOCK) */
 };
@@ -1436,15 +1438,42 @@ BOOL proxy_manager_get_server_pid(IUnknown *unk, DWORD *pid)
     return ret;
 }
 
+static inline DWORD proxy_hash_key(OXID oxid, OID oid)
+{
+    return combase_hash_u64(oxid ^ (oid * 0x9e3779b97f4a7c15ULL));
+}
+
+static void apt_proxy_hash_grow(struct apartment *apt)
+{
+    size_t new_count = apt->proxy_hash.bucket_count ? apt->proxy_hash.bucket_count * 2 : 32;
+    struct list *new_buckets;
+    struct proxy_manager *proxy;
+    size_t i;
+
+    new_buckets = malloc(new_count * sizeof(*new_buckets));
+    if (!new_buckets) return;
+    for (i = 0; i < new_count; i++)
+        list_init(&new_buckets[i]);
+
+    apt->proxy_hash.count = 0;
+    LIST_FOR_EACH_ENTRY(proxy, &apt->proxies, struct proxy_manager, entry)
+    {
+        if (proxy->hash_entry.next != &proxy->hash_entry)
+            list_remove(&proxy->hash_entry);
+        list_add_head(&new_buckets[proxy_hash_key(proxy->oxid, proxy->oid) & (new_count - 1)], &proxy->hash_entry);
+        apt->proxy_hash.count++;
+    }
+
+    free(apt->proxy_hash.buckets);
+    apt->proxy_hash.buckets = new_buckets;
+    apt->proxy_hash.bucket_count = new_count;
+}
+
 static HRESULT ifproxy_get_public_ref(struct ifproxy * This)
 {
     HRESULT hr = S_OK;
 
-    if (WAIT_OBJECT_0 != WaitForSingleObject(This->parent->remoting_mutex, INFINITE))
-    {
-        ERR("Wait failed for ifproxy %p\n", This);
-        return E_UNEXPECTED;
-    }
+    EnterCriticalSection(&This->parent->remoting_cs);
 
     if (This->refs == 0)
     {
@@ -1468,7 +1497,7 @@ static HRESULT ifproxy_get_public_ref(struct ifproxy * This)
                 ERR("IRemUnknown_RemAddRef returned with %#lx, hrref = %#lx\n", hr, hrref);
         }
     }
-    ReleaseMutex(This->parent->remoting_mutex);
+    LeaveCriticalSection(&This->parent->remoting_cs);
 
     return hr;
 }
@@ -1478,11 +1507,7 @@ static HRESULT ifproxy_release_public_refs(struct ifproxy * This)
     HRESULT hr = S_OK;
     LONG public_refs;
 
-    if (WAIT_OBJECT_0 != WaitForSingleObject(This->parent->remoting_mutex, INFINITE))
-    {
-        ERR("Wait failed for ifproxy %p\n", This);
-        return E_UNEXPECTED;
-    }
+    EnterCriticalSection(&This->parent->remoting_cs);
 
     public_refs = This->refs;
     if (public_refs > 0)
@@ -1511,7 +1536,7 @@ static HRESULT ifproxy_release_public_refs(struct ifproxy * This)
                 ERR("IRemUnknown_RemRelease failed with error %#lx\n", hr);
         }
     }
-    ReleaseMutex(This->parent->remoting_mutex);
+    LeaveCriticalSection(&This->parent->remoting_cs);
 
     return hr;
 }
@@ -1555,13 +1580,6 @@ static HRESULT proxy_manager_construct(
     struct proxy_manager * This = malloc(sizeof(*This));
     if (!This) return E_OUTOFMEMORY;
 
-    This->remoting_mutex = CreateMutexW(NULL, FALSE, NULL);
-    if (!This->remoting_mutex)
-    {
-        free(This);
-        return HRESULT_FROM_WIN32(GetLastError());
-    }
-
     if (oxid_info)
     {
         This->oxid_info.dwPid = oxid_info->dwPid;
@@ -1575,7 +1593,6 @@ static HRESULT proxy_manager_construct(
         HRESULT hr = rpc_resolve_oxid(oxid, &This->oxid_info);
         if (FAILED(hr))
         {
-            CloseHandle(This->remoting_mutex);
             free(This);
             return hr;
         }
@@ -1586,10 +1603,14 @@ static HRESULT proxy_manager_construct(
     This->IClientSecurity_iface.lpVtbl = &ProxyCliSec_Vtbl;
 
     list_init(&This->entry);
+    list_init(&This->hash_entry);
+    This->in_list = FALSE;
     list_init(&This->interfaces);
 
     InitializeCriticalSectionEx(&This->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
     This->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": proxy_manager");
+    InitializeCriticalSectionEx(&This->remoting_cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
+    This->remoting_cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": proxy_manager.remoting_cs");
 
     /* the apartment the object was unmarshaled into */
     This->parent = apt;
@@ -1620,6 +1641,15 @@ static HRESULT proxy_manager_construct(
      * regular proxy. Ideally, we should maintain a separate list for the
      * IRemUnknown proxies that need late destruction */
     list_add_tail(&apt->proxies, &This->entry);
+    This->in_list = TRUE;
+    if (!apt->proxy_hash.buckets || (apt->proxy_hash.count + 1) * 4 >= apt->proxy_hash.bucket_count * 3)
+        apt_proxy_hash_grow(apt);
+    if (apt->proxy_hash.buckets && This->hash_entry.next == &This->hash_entry)
+    {
+        list_add_head(&apt->proxy_hash.buckets[proxy_hash_key(oxid, oid) & (apt->proxy_hash.bucket_count - 1)],
+                      &This->hash_entry);
+        apt->proxy_hash.count++;
+    }
     LeaveCriticalSection(&apt->cs);
 
     TRACE("%p created for OXID %s, OID %s\n", This,
@@ -1944,13 +1974,15 @@ static void proxy_manager_destroy(struct proxy_manager * This)
         EnterCriticalSection(&This->parent->cs);
 
         /* remove ourself from the list of proxy objects in the apartment */
-        LIST_FOR_EACH(cursor, &This->parent->proxies)
+        if (This->in_list)
         {
-            if (cursor == &This->entry)
+            list_remove(&This->entry);
+            if (This->hash_entry.next != &This->hash_entry)
             {
-                list_remove(&This->entry);
-                break;
+                list_remove(&This->hash_entry);
+                This->parent->proxy_hash.count--;
             }
+            This->in_list = FALSE;
         }
 
         LeaveCriticalSection(&This->parent->cs);
@@ -1969,7 +2001,8 @@ static void proxy_manager_destroy(struct proxy_manager * This)
     This->cs.DebugInfo->Spare[0] = 0;
     DeleteCriticalSection(&This->cs);
 
-    CloseHandle(This->remoting_mutex);
+    This->remoting_cs.DebugInfo->Spare[0] = 0;
+    DeleteCriticalSection(&This->remoting_cs);
 
     free(This);
 }
@@ -1983,18 +2016,37 @@ static BOOL find_proxy_manager(struct apartment * apt, OXID oxid, OID oid, struc
     BOOL found = FALSE;
 
     EnterCriticalSection(&apt->cs);
-    LIST_FOR_EACH_ENTRY(proxy, &apt->proxies, struct proxy_manager, entry)
+    if (apt->proxy_hash.buckets)
     {
-        if ((oxid == proxy->oxid) && (oid == proxy->oid))
+        struct list *bucket = &apt->proxy_hash.buckets[proxy_hash_key(oxid, oid) & (apt->proxy_hash.bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(proxy, bucket, struct proxy_manager, hash_entry)
         {
-            /* be careful of a race with ClientIdentity_Release, which would
-             * cause us to return a proxy which is in the process of being
-             * destroyed */
-            if (proxy_manager_addref_if_alive(proxy) != 0)
+            if ((oxid == proxy->oxid) && (oid == proxy->oid))
             {
-                *proxy_found = proxy;
-                found = TRUE;
-                break;
+                /* be careful of a race with ClientIdentity_Release, which would
+                 * cause us to return a proxy which is in the process of being
+                 * destroyed */
+                if (proxy_manager_addref_if_alive(proxy) != 0)
+                {
+                    *proxy_found = proxy;
+                    found = TRUE;
+                    break;
+                }
+            }
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(proxy, &apt->proxies, struct proxy_manager, entry)
+        {
+            if ((oxid == proxy->oxid) && (oid == proxy->oid))
+            {
+                if (proxy_manager_addref_if_alive(proxy) != 0)
+                {
+                    *proxy_found = proxy;
+                    found = TRUE;
+                    break;
+                }
             }
         }
     }

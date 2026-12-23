@@ -3521,6 +3521,7 @@ int CDECL _write(int fd, const void* buf, unsigned int count)
     {
         const char *s = buf;
         char lfbuf[2048];
+        const char *write_ptr = lfbuf;
         DWORD j = 0;
 
         if (ioinfo_get_textmode(info) == TEXTMODE_ANSI && console)
@@ -3577,11 +3578,44 @@ int CDECL _write(int fd, const void* buf, unsigned int count)
         }
         else if (ioinfo_get_textmode(info) == TEXTMODE_ANSI)
         {
-            for (j = 0; i < count && j < sizeof(lfbuf)-1; i++, j++)
+            const char *nl = memchr(s + i, '\n', count - i);
+
+            if (!nl || (size_t)(nl - (s + i)) >= sizeof(lfbuf))
             {
-                if (s[i] == '\n')
-                    lfbuf[j++] = '\r';
-                lfbuf[j] = s[i];
+                j = nl ? (DWORD)(nl - (s + i)) : (count - i);
+                write_ptr = s + i;
+                i += j;
+            }
+            else
+            {
+                while (i < count && j < sizeof(lfbuf) - 1)
+                {
+                    size_t avail = count - i;
+                    size_t space = sizeof(lfbuf) - 1 - j;
+                    size_t lim = avail < space ? avail : space;
+                    const char *p = memchr(s + i, '\n', lim);
+
+                    if (!p)
+                    {
+                        memcpy(lfbuf + j, s + i, lim);
+                        j += lim;
+                        i += lim;
+                        break;
+                    }
+                    else
+                    {
+                        size_t span = p - (s + i);
+                        if (span)
+                        {
+                            memcpy(lfbuf + j, s + i, span);
+                            j += span;
+                            i += span;
+                        }
+                        lfbuf[j++] = '\r';
+                        lfbuf[j++] = '\n';
+                        i++;
+                    }
+                }
             }
         }
         else if (ioinfo_get_textmode(info) == TEXTMODE_UTF16LE || console)
@@ -3627,7 +3661,7 @@ int CDECL _write(int fd, const void* buf, unsigned int count)
             if (!WriteConsoleW(hand, lfbuf, j, &num_written, NULL))
                 num_written = -1;
         }
-        else if (!WriteFile(hand, lfbuf, j, &num_written, NULL))
+        else if (!WriteFile(hand, write_ptr, j, &num_written, NULL))
         {
             num_written = -1;
         }
@@ -3826,19 +3860,47 @@ char * CDECL fgets(char *s, int size, FILE* file)
 
   _lock_file(file);
 
-  while ((size >1) && (cc = _fgetc_nolock(file)) != EOF && cc != '\n')
+  while (size > 1)
+  {
+    if (file->_cnt > 0)
     {
-      *s++ = (char)cc;
-      size --;
+      int max_copy = size - 1;
+      int n = file->_cnt < max_copy ? file->_cnt : max_copy;
+      const char *nl = memchr(file->_ptr, '\n', n);
+
+      if (nl)
+      {
+        int copy = (int)(nl - file->_ptr) + 1;
+        memcpy(s, file->_ptr, copy);
+        file->_ptr += copy;
+        file->_cnt -= copy;
+        s += copy;
+        break;
+      }
+
+      memcpy(s, file->_ptr, n);
+      file->_ptr += n;
+      file->_cnt -= n;
+      s += n;
+      size -= n;
     }
-  if ((cc == EOF) && (s == buf_start)) /* If nothing read, return 0*/
+    else
+    {
+      cc = _filbuf(file);
+      if (cc == EOF)
+        break;
+      *s++ = (char)cc;
+      size--;
+      if (cc == '\n')
+        break;
+    }
+  }
+  if (s == buf_start) /* If nothing read, return 0*/
   {
     TRACE(":nothing read\n");
     _unlock_file(file);
     return NULL;
   }
-  if ((cc != EOF) && (size > 1))
-    *s++ = cc;
   *s = '\0';
   TRACE(":got %s\n", debugstr_a(buf_start));
   _unlock_file(file);
@@ -5230,29 +5292,79 @@ int CDECL tmpfile_s(FILE** file)
 
 static int puts_clbk_file_a(void *file, int len, const char *str)
 {
-    return fwrite(str, sizeof(char), len, file);
+    return _fwrite_nolock(str, sizeof(char), len, file);
 }
 
 static int puts_clbk_file_w(void *file, int len, const wchar_t *str)
 {
-    int i, ret;
+    ioinfo *fdinfo = get_ioinfo_nolock(((FILE*)file)->_file);
+    int i;
 
-    _lock_file(file);
+    if(!(fdinfo->wxflag & WX_TEXT))
+        return _fwrite_nolock(str, sizeof(wchar_t), len, file);
 
-    if(!(get_ioinfo_nolock(((FILE*)file)->_file)->wxflag & WX_TEXT)) {
-        ret = _fwrite_nolock(str, sizeof(wchar_t), len, file);
-        _unlock_file(file);
-        return ret;
+    if(ioinfo_get_textmode(fdinfo) != TEXTMODE_ANSI)
+    {
+        if(_fwrite_nolock(str, sizeof(wchar_t), len, file) != len)
+            return -1;
+        return len;
     }
 
-    for(i=0; i<len; i++) {
-        if(_fputwc_nolock(str[i], file) == WEOF) {
-            _unlock_file(file);
-            return -1;
+    if(len > 0)
+    {
+        char buf[256];
+        UINT cp = initial_locale ? 0 : get_locinfo()->lc_codepage;
+
+        if(!cp)
+        {
+            i = 0;
+            while(i < len)
+            {
+                int n = 0;
+                while(i < len && n < (int)sizeof(buf) && str[i] <= 0xff)
+                    buf[n++] = (char)str[i++];
+                if(n && _fwrite_nolock(buf, 1, n, file) != n)
+                    return -1;
+                if(i < len && str[i] > 0xff)
+                {
+                    *_errno() = EILSEQ;
+                    return -1;
+                }
+            }
+            return len;
+        }
+
+        i = 0;
+        while(i < len)
+        {
+            int chunk = len - i;
+            BOOL error = FALSE;
+            BOOL *perror = (cp != CP_UTF8 ? &error : NULL);
+            int mblen;
+
+            if(chunk > (int)(sizeof(buf) / 4))
+                chunk = (int)(sizeof(buf) / 4);
+            if(cp == CP_UTF8 && chunk > 1 &&
+                    str[i + chunk - 1] >= 0xd800 && str[i + chunk - 1] <= 0xdbff)
+                chunk--;
+            mblen = WideCharToMultiByte(cp, 0, str + i, chunk, buf, sizeof(buf), NULL, perror);
+            if(mblen > 0 && !error)
+            {
+                if(_fwrite_nolock(buf, 1, mblen, file) != mblen)
+                    return -1;
+                i += chunk;
+            }
+            else
+            {
+                for(; i < len; i++)
+                {
+                    if(_fputwc_nolock(str[i], file) == WEOF)
+                        return -1;
+                }
+            }
         }
     }
 
-    _unlock_file(file);
     return len;
 }
 

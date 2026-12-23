@@ -1622,6 +1622,14 @@ HRESULT WINAPI MFCopyImage(BYTE *dest, LONG deststride, const BYTE *src, LONG sr
 {
     TRACE("%p, %ld, %p, %ld, %lu, %lu.\n", dest, deststride, src, srcstride, width, lines);
 
+    if (width > 0 && deststride > 0 && srcstride > 0 && (DWORD)deststride == width
+            && (DWORD)srcstride == width && lines <= SIZE_MAX / width)
+    {
+        if (lines)
+            memmove(dest, src, (size_t)width * lines);
+        return S_OK;
+    }
+
     while (lines--)
     {
         memcpy(dest, src, width);

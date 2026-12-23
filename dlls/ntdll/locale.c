@@ -54,8 +54,14 @@ static USHORT *user_ui_languages_default;
 
 static RTL_SRWLOCK locale_srwlock = RTL_SRWLOCK_INIT;
 
-static WCHAR casemap( USHORT *table, WCHAR ch )
+static inline WCHAR casemap( USHORT *table, WCHAR ch )
 {
+    if (ch < 0x80)
+    {
+        if (table == nls_info.UpperCaseTable)
+            return (ch >= 'a' && ch <= 'z') ? ch - ('a' - 'A') : ch;
+        return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
+    }
     return ch + table[table[table[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
 }
 
@@ -669,17 +675,31 @@ LONG WINAPI RtlCompareUnicodeStrings( const WCHAR *s1, SIZE_T len1, const WCHAR 
     {
         if (nls_info.UpperCaseTable)
         {
-            while (!ret && len--) ret = casemap( nls_info.UpperCaseTable, *s1++ ) -
-                                        casemap( nls_info.UpperCaseTable, *s2++ );
+            while (len--)
+            {
+                WCHAR c1 = *s1++, c2 = *s2++;
+                if (c1 == c2) continue;
+                if ((ret = casemap( nls_info.UpperCaseTable, c1 ) -
+                           casemap( nls_info.UpperCaseTable, c2 ))) break;
+            }
         }
         else  /* locale not setup yet */
         {
-            while (!ret && len--) ret = casemap_ascii( *s1++ ) - casemap_ascii( *s2++ );
+            while (len--)
+            {
+                WCHAR c1 = *s1++, c2 = *s2++;
+                if (c1 == c2) continue;
+                if ((ret = casemap_ascii( c1 ) - casemap_ascii( c2 ))) break;
+            }
         }
     }
     else
     {
-        while (!ret && len--) ret = *s1++ - *s2++;
+        while (len--)
+        {
+            WCHAR c1 = *s1++, c2 = *s2++;
+            if (c1 != c2) { ret = c1 - c2; break; }
+        }
     }
     if (!ret) ret = len1 - len2;
     return ret;
@@ -692,19 +712,23 @@ LONG WINAPI RtlCompareUnicodeStrings( const WCHAR *s1, SIZE_T len1, const WCHAR 
 BOOLEAN WINAPI RtlPrefixUnicodeString( const UNICODE_STRING *s1, const UNICODE_STRING *s2,
                                        BOOLEAN ignore_case )
 {
-    unsigned int i;
+    unsigned int i, len = s1->Length / sizeof(WCHAR);
+    const WCHAR *p1 = s1->Buffer, *p2 = s2->Buffer;
 
     if (s1->Length > s2->Length) return FALSE;
     if (ignore_case)
     {
-        for (i = 0; i < s1->Length / sizeof(WCHAR); i++)
-            if (casemap( nls_info.UpperCaseTable, s1->Buffer[i] ) !=
-                casemap( nls_info.UpperCaseTable, s2->Buffer[i] )) return FALSE;
+        for (i = 0; i < len; i++)
+        {
+            WCHAR c1 = p1[i], c2 = p2[i];
+            if (c1 != c2 &&
+                casemap( nls_info.UpperCaseTable, c1 ) !=
+                casemap( nls_info.UpperCaseTable, c2 )) return FALSE;
+        }
     }
     else
     {
-        for (i = 0; i < s1->Length / sizeof(WCHAR); i++)
-            if (s1->Buffer[i] != s2->Buffer[i]) return FALSE;
+        if (len && memcmp( p1, p2, len * sizeof(WCHAR) )) return FALSE;
     }
     return TRUE;
 }
@@ -717,7 +741,9 @@ BOOLEAN WINAPI RtlPrefixUnicodeString( const UNICODE_STRING *s1, const UNICODE_S
 NTSTATUS WINAPI RtlHashUnicodeString( const UNICODE_STRING *string, BOOLEAN case_insensitive,
                                       ULONG alg, ULONG *hash )
 {
-    unsigned int i;
+    unsigned int i, len;
+    const WCHAR *buf;
+    ULONG h = 0;
 
     if (!string || !hash) return STATUS_INVALID_PARAMETER;
 
@@ -730,16 +756,18 @@ NTSTATUS WINAPI RtlHashUnicodeString( const UNICODE_STRING *string, BOOLEAN case
         return STATUS_INVALID_PARAMETER;
     }
 
-    *hash = 0;
+    buf = string->Buffer;
+    len = string->Length / sizeof(WCHAR);
     if (!case_insensitive)
-        for (i = 0; i < string->Length / sizeof(WCHAR); i++)
-            *hash = *hash * 65599 + string->Buffer[i];
+        for (i = 0; i < len; i++)
+            h = h * 65599 + buf[i];
     else if (nls_info.UpperCaseTable)
-        for (i = 0; i < string->Length / sizeof(WCHAR); i++)
-            *hash = *hash * 65599 + casemap( nls_info.UpperCaseTable, string->Buffer[i] );
+        for (i = 0; i < len; i++)
+            h = h * 65599 + casemap( nls_info.UpperCaseTable, buf[i] );
     else  /* locale not setup yet */
-        for (i = 0; i < string->Length / sizeof(WCHAR); i++)
-            *hash = *hash * 65599 + casemap_ascii( string->Buffer[i] );
+        for (i = 0; i < len; i++)
+            h = h * 65599 + casemap_ascii( buf[i] );
+    *hash = h;
     return STATUS_SUCCESS;
 }
 
@@ -1260,6 +1288,27 @@ NTSTATUS WINAPI RtlIsNormalizedString( ULONG form, const WCHAR *str, INT len, BO
 
     if (len == -1) len = wcslen( str );
 
+    if (len > 0 && (form == NormalizationC || form == NormalizationD ||
+                    form == NormalizationKC || form == NormalizationKD))
+    {
+        WCHAR mask = str[len - 1];
+        for (i = 0; i < len - 1; i++)
+        {
+            WCHAR c = str[i];
+            if (!c)
+            {
+                mask = 0x80;
+                break;
+            }
+            mask |= c;
+        }
+        if (mask < 0x80)
+        {
+            *res = TRUE;
+            return STATUS_SUCCESS;
+        }
+    }
+
     for (i = 0; i < len && result; i += r)
     {
         if (!(r = get_utf16( str + i, len - i, &ch ))) return STATUS_NO_UNICODE_TRANSLATION;
@@ -1323,6 +1372,7 @@ NTSTATUS WINAPI RtlIsNormalizedString( ULONG form, const WCHAR *str, INT len, BO
 NTSTATUS WINAPI RtlNormalizeString( ULONG form, const WCHAR *src, INT src_len, WCHAR *dst, INT *dst_len )
 {
     int buf_len;
+    WCHAR stack_buf[256];
     WCHAR *buf = NULL;
     const struct norm_table *info;
     NTSTATUS status = STATUS_SUCCESS;
@@ -1345,16 +1395,47 @@ NTSTATUS WINAPI RtlNormalizeString( ULONG form, const WCHAR *src, INT src_len, W
         return STATUS_SUCCESS;
     }
 
+    if (src_len > 0 && *dst_len >= src_len &&
+        (form == NormalizationC || form == NormalizationD ||
+         form == NormalizationKC || form == NormalizationKD))
+    {
+        WCHAR mask = src[src_len - 1];
+        int i;
+        for (i = 0; i < src_len - 1; i++)
+        {
+            WCHAR c = src[i];
+            if (!c)
+            {
+                mask = 0x80;
+                break;
+            }
+            mask |= c;
+        }
+        if (mask < 0x80)
+        {
+            memcpy( dst, src, src_len * sizeof(WCHAR) );
+            *dst_len = src_len;
+            return STATUS_SUCCESS;
+        }
+    }
+
     if (!info->comp_size) return decompose_string( info, src, src_len, dst, dst_len );
 
     buf_len = src_len * 4;
-    for (;;)
+    if (buf_len <= (int)ARRAY_SIZE(stack_buf))
     {
+        buf = stack_buf;
+        buf_len = ARRAY_SIZE(stack_buf);
+        status = decompose_string( info, src, src_len, buf, &buf_len );
+    }
+    else status = STATUS_BUFFER_TOO_SMALL;
+
+    while (status == STATUS_BUFFER_TOO_SMALL)
+    {
+        if (buf && buf != stack_buf) RtlFreeHeap( GetProcessHeap(), 0, buf );
         buf = RtlAllocateHeap( GetProcessHeap(), 0, buf_len * sizeof(WCHAR) );
         if (!buf) return STATUS_NO_MEMORY;
         status = decompose_string( info, src, src_len, buf, &buf_len );
-        if (status != STATUS_BUFFER_TOO_SMALL) break;
-        RtlFreeHeap( GetProcessHeap(), 0, buf );
     }
     if (!status)
     {
@@ -1362,7 +1443,7 @@ NTSTATUS WINAPI RtlNormalizeString( ULONG form, const WCHAR *src, INT src_len, W
         if (*dst_len >= buf_len) memcpy( dst, buf, buf_len * sizeof(WCHAR) );
         else status = STATUS_BUFFER_TOO_SMALL;
     }
-    RtlFreeHeap( GetProcessHeap(), 0, buf );
+    if (buf && buf != stack_buf) RtlFreeHeap( GetProcessHeap(), 0, buf );
     *dst_len = buf_len;
     return status;
 }

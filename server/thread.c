@@ -61,6 +61,9 @@
 
 /* thread queues */
 
+#define THREAD_WAIT_POOL_SLOTS 4
+#define THREAD_WAIT_POOL_MAX   64
+
 struct thread_wait
 {
     struct thread_wait     *next;       /* next wait structure for this thread */
@@ -68,6 +71,7 @@ struct thread_wait
     int                     count;      /* count of objects */
     int                     flags;
     int                     abandoned;
+    int                     pooled;     /* allocated from small-wait pool */
     enum select_opcode      select;
     client_ptr_t            key;        /* wait key for keyed events */
     client_ptr_t            cookie;     /* magic cookie to return to client */
@@ -76,6 +80,45 @@ struct thread_wait
     int                     status;     /* status to return (unless STATUS_PENDING) */
     struct wait_queue_entry queues[1];
 };
+
+static struct thread_wait *thread_wait_freelist;
+static unsigned int thread_wait_freelist_count;
+
+static struct thread_wait *alloc_thread_wait( unsigned int count )
+{
+    struct thread_wait *wait;
+
+    if (count <= THREAD_WAIT_POOL_SLOTS)
+    {
+        if (thread_wait_freelist)
+        {
+            wait = thread_wait_freelist;
+            thread_wait_freelist = wait->next;
+            thread_wait_freelist_count--;
+            wait->pooled = 1;
+            return wait;
+        }
+        if (!(wait = mem_alloc( FIELD_OFFSET(struct thread_wait, queues[THREAD_WAIT_POOL_SLOTS]) )))
+            return NULL;
+        wait->pooled = 1;
+        return wait;
+    }
+    if (!(wait = mem_alloc( FIELD_OFFSET(struct thread_wait, queues[count]) ))) return NULL;
+    wait->pooled = 0;
+    return wait;
+}
+
+static void free_thread_wait( struct thread_wait *wait )
+{
+    if (wait->pooled && thread_wait_freelist_count < THREAD_WAIT_POOL_MAX)
+    {
+        wait->next = thread_wait_freelist;
+        thread_wait_freelist = wait;
+        thread_wait_freelist_count++;
+        return;
+    }
+    free( wait );
+}
 
 /* asynchronous procedure calls */
 
@@ -659,6 +702,7 @@ static struct object *thread_apc_get_sync( struct object *obj )
 {
     struct thread_apc *apc = (struct thread_apc *)obj;
     assert( obj->ops == &thread_apc_ops );
+    if (!apc->sync && !(apc->sync = create_internal_sync( 1, apc->executed ))) return NULL;
     return grab_object( apc->sync );
 }
 
@@ -695,12 +739,6 @@ static struct thread_apc *create_apc( struct object *owner, const union apc_call
         apc->executed    = 0;
         apc->result.type = APC_NONE;
         if (owner) grab_object( owner );
-
-        if (!(apc->sync = create_internal_sync( 1, 0 )))
-        {
-            release_object( apc );
-            return NULL;
-        }
     }
     return apc;
 }
@@ -966,9 +1004,22 @@ int add_queue( struct object *obj, struct wait_queue_entry *entry )
     return 1;
 }
 
+struct wake_up_cursor
+{
+    struct wake_up_cursor *prev;
+    struct list           *next;
+    int                    restart;
+};
+
+static struct wake_up_cursor *active_wake_cursors;
+
 /* remove a thread from an object wait queue */
 void remove_queue( struct object *obj, struct wait_queue_entry *entry )
 {
+    struct wake_up_cursor *c;
+
+    for (c = active_wake_cursors; c; c = c->prev)
+        if (c->next == &entry->entry) c->next = entry->entry.next;
     list_remove( &entry->entry );
 }
 
@@ -1000,6 +1051,7 @@ void set_wait_status( struct wait_queue_entry *entry, int status )
 static void object_sync_satisfied( struct object *obj, struct wait_queue_entry *entry )
 {
     struct object *sync = get_obj_sync( obj );
+    if (!sync) return;
     if (sync->ops->satisfied) sync->ops->satisfied( sync, entry );
     release_object( sync );
 }
@@ -1007,6 +1059,7 @@ static void object_sync_satisfied( struct object *obj, struct wait_queue_entry *
 static void object_sync_remove_queue( struct object *obj, struct wait_queue_entry *entry )
 {
     struct object *sync = get_obj_sync( obj );
+    if (!sync) return;
     sync->ops->remove_queue( sync, entry );
     release_object( sync );
 }
@@ -1016,6 +1069,7 @@ static int object_sync_add_queue( struct object *obj, struct wait_queue_entry *e
     struct object *sync = get_obj_sync( obj );
     int ret = 0;
 
+    if (!sync) return 0;
     if (sync->ops->add_queue) ret = sync->ops->add_queue( sync, entry );
     else set_error( entry->wait->select == SELECT_SIGNAL_AND_WAIT ?
                     STATUS_OBJECT_TYPE_MISMATCH : STATUS_INVALID_HANDLE );
@@ -1026,7 +1080,9 @@ static int object_sync_add_queue( struct object *obj, struct wait_queue_entry *e
 static int object_sync_signaled( struct object *obj, struct wait_queue_entry *entry )
 {
     struct object *sync = get_obj_sync( obj );
-    int ret = sync->ops->signaled( sync, entry );
+    int ret;
+    if (!sync) return 0;
+    ret = sync->ops->signaled( sync, entry );
     release_object( sync );
     return ret;
 }
@@ -1074,7 +1130,7 @@ static unsigned int end_wait( struct thread *thread, unsigned int status )
         entry->obj = NULL;
     }
     if (wait->user) remove_timeout_user( wait->user );
-    free( wait );
+    free_thread_wait( wait );
     return status;
 }
 
@@ -1086,7 +1142,7 @@ static int wait_on( const union select_op *select_op, unsigned int count, struct
     struct wait_queue_entry *entry;
     unsigned int i;
 
-    if (!(wait = mem_alloc( FIELD_OFFSET(struct thread_wait, queues[count]) ))) return 0;
+    if (!(wait = alloc_thread_wait( count ))) return 0;
     wait->next    = current->wait;
     wait->thread  = current;
     wait->count   = count;
@@ -1133,7 +1189,9 @@ static int wait_on_handles( const union select_op *select_op, unsigned int count
         for (j = 0; j < count; j++)
         {
             struct object *sync = get_obj_sync( objects[j] );
-            int waitable = (sync->ops->add_queue != NULL);
+            int waitable;
+            if (!sync) goto done;
+            waitable = (sync->ops->add_queue != NULL);
             release_object( sync );
             if (!waitable)
             {
@@ -1419,17 +1477,31 @@ static int select_on( const union select_op *select_op, data_size_t op_size, cli
 /* attempt to wake threads sleeping on the object wait queue */
 void wake_up( struct object *obj, int max )
 {
-    struct list *ptr;
+    struct wake_up_cursor cursor, *c;
     int ret;
 
-    LIST_FOR_EACH( ptr, &obj->wait_queue )
+    for (c = active_wake_cursors; c; c = c->prev) c->restart = 1;
+
+    cursor.prev = active_wake_cursors;
+    cursor.next = obj->wait_queue.next;
+    cursor.restart = 0;
+    active_wake_cursors = &cursor;
+
+    while (cursor.next != &obj->wait_queue)
     {
-        struct wait_queue_entry *entry = LIST_ENTRY( ptr, struct wait_queue_entry, entry );
+        struct wait_queue_entry *entry = LIST_ENTRY( cursor.next, struct wait_queue_entry, entry );
+        cursor.next = cursor.next->next;
         if (!(ret = wake_thread( get_wait_queue_thread( entry )))) continue;
         if (ret > 0 && max && !--max) break;
-        /* restart at the head of the list since a wake up can change the object wait queue */
-        ptr = &obj->wait_queue;
+        if (cursor.restart || ret < 0)
+        {
+            /* restart at the head of the list since a nested wake up can change waitability */
+            cursor.restart = 0;
+            cursor.next = obj->wait_queue.next;
+        }
     }
+
+    active_wake_cursors = cursor.prev;
 }
 
 /* return the apc queue to use for a given apc type */
@@ -1539,7 +1611,7 @@ void thread_cancel_apc( struct thread *thread, struct object *owner, enum apc_ty
         if (apc->owner != owner) continue;
         list_remove( &apc->entry );
         apc->executed = 1;
-        signal_sync( apc->sync );
+        if (apc->sync) signal_sync( apc->sync );
         release_object( apc );
         if (!thread->alerted && list_empty( &thread->user_apc ) && thread->alert_sync)
             reset_inproc_sync( thread->alert_sync );
@@ -1573,7 +1645,7 @@ static void clear_apc_queue( struct list *queue )
         struct thread_apc *apc = LIST_ENTRY( ptr, struct thread_apc, entry );
         list_remove( &apc->entry );
         apc->executed = 1;
-        signal_sync( apc->sync );
+        if (apc->sync) signal_sync( apc->sync );
         release_object( apc );
     }
 }
@@ -2186,7 +2258,7 @@ DECL_HANDLER(select)
             apc->result.create_thread.handle = handle;
             clear_error();  /* ignore errors from the above calls */
         }
-        signal_sync( apc->sync );
+        if (apc->sync) signal_sync( apc->sync );
         close_handle( current->process, req->prev_apc );
         release_object( apc );
     }
@@ -2209,7 +2281,7 @@ DECL_HANDLER(select)
         else
         {
             apc->executed = 1;
-            signal_sync( apc->sync );
+            if (apc->sync) signal_sync( apc->sync );
         }
         release_object( apc );
     }

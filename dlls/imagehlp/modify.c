@@ -19,6 +19,7 @@
  */
 
 #include <stdarg.h>
+#include <string.h>
 
 #include "windef.h"
 #include "winbase.h"
@@ -30,7 +31,7 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(imagehlp);
 
-static WORD CalcCheckSum(DWORD StartValue, LPVOID BaseAddress, DWORD WordCount);
+static WORD CalcCheckSum(DWORD StartValue, const void *BaseAddress, DWORD ByteLength);
 
 
 /***********************************************************************
@@ -136,25 +137,73 @@ BOOL WINAPI BindImageEx(DWORD flags, const char *module, const char *dll_path,
  *		CheckSum (internal)
  */
 static WORD CalcCheckSum(
-  DWORD StartValue, LPVOID BaseAddress, DWORD WordCount)
+  DWORD StartValue, const void *BaseAddress, DWORD ByteLength)
 {
-   LPWORD Ptr;
-   DWORD Sum;
-   DWORD i;
+   const BYTE *ptr = BaseAddress;
+   ULONGLONG acc0, acc1 = 0;
+   DWORD sum;
 
-   Sum = StartValue;
-   Ptr = (LPWORD)BaseAddress;
-   for (i = 0; i < WordCount; i++)
+   if (!ByteLength)
+     return (WORD)(LOWORD(StartValue) + HIWORD(StartValue));
+
+   acc0 = StartValue;
+
+   while (ByteLength >= 32)
      {
-	Sum += *Ptr;
-	if (HIWORD(Sum) != 0)
-	  {
-	     Sum = LOWORD(Sum) + HIWORD(Sum);
-	  }
-	Ptr++;
+	ULONGLONG v0, v1, v2, v3;
+	memcpy(&v0, ptr,      sizeof(v0));
+	memcpy(&v1, ptr + 8,  sizeof(v1));
+	memcpy(&v2, ptr + 16, sizeof(v2));
+	memcpy(&v3, ptr + 24, sizeof(v3));
+	acc0 += v0;
+	acc0 += (acc0 < v0);
+	acc1 += v1;
+	acc1 += (acc1 < v1);
+	acc0 += v2;
+	acc0 += (acc0 < v2);
+	acc1 += v3;
+	acc1 += (acc1 < v3);
+	ptr += 32;
+	ByteLength -= 32;
      }
 
-   return (WORD)(LOWORD(Sum) + HIWORD(Sum));
+   while (ByteLength >= 8)
+     {
+	ULONGLONG v;
+	memcpy(&v, ptr, sizeof(v));
+	acc0 += v;
+	acc0 += (acc0 < v);
+	ptr += 8;
+	ByteLength -= 8;
+     }
+
+   while (ByteLength >= 2)
+     {
+	WORD w;
+	memcpy(&w, ptr, sizeof(w));
+	acc0 += w;
+	acc0 += (acc0 < w);
+	ptr += 2;
+	ByteLength -= 2;
+     }
+
+   if (ByteLength)
+     {
+	WORD w = *ptr;
+	acc0 += w;
+	acc0 += (acc0 < w);
+     }
+
+   acc0 += acc1;
+   acc0 += (acc0 < acc1);
+
+   acc0 = (acc0 & 0xffffffffu) + (acc0 >> 32);
+   acc0 = (acc0 & 0xffffffffu) + (acc0 >> 32);
+   sum = (DWORD)acc0;
+   sum = (sum & 0xffffu) + (sum >> 16);
+   sum = (sum & 0xffffu) + (sum >> 16);
+
+   return (WORD)sum;
 }
 
 
@@ -171,7 +220,7 @@ PIMAGE_NT_HEADERS WINAPI CheckSumMappedFile(
 
   TRACE("(%p, %ld, %p, %p)\n", BaseAddress, FileLength, HeaderSum, CheckSum);
 
-  CalcSum = CalcCheckSum(0, BaseAddress, (FileLength + 1) / sizeof(WORD));
+  CalcSum = CalcCheckSum(0, BaseAddress, FileLength);
   header = RtlImageNtHeader(BaseAddress);
 
   if (!header)

@@ -140,6 +140,8 @@ unsigned short** CDECL __p__pctype(void)
  */
 const unsigned short* CDECL __pctype_func(void)
 {
+    if (initial_locale)
+        return MSVCRT__ctype + 1;
     return get_locinfo()->pctype;
 }
 
@@ -166,8 +168,12 @@ int CDECL _isctype_l(int c, int type, _locale_t locale)
 {
   pthreadlocinfo locinfo;
 
-  if(!locale)
+  if (!locale)
+  {
+    if (initial_locale)
+      return (c >= -1 && c <= 255) ? (MSVCRT__ctype[c + 1] & type) : 0;
     locinfo = get_locinfo();
+  }
   else
     locinfo = locale->locinfo;
 
@@ -192,12 +198,19 @@ int CDECL _isctype_l(int c, int type, _locale_t locale)
   return 0;
 }
 
+static inline int isctype_fast(int c, int type)
+{
+    if (initial_locale)
+        return (c >= -1 && c <= 255) ? (MSVCRT__ctype[c + 1] & type) : 0;
+    return _isctype_l(c, type, NULL);
+}
+
 /*********************************************************************
  *              _isctype (MSVCRT.@)
  */
 int CDECL _isctype(int c, int type)
 {
-    return _isctype_l(c, type, NULL);
+    return isctype_fast(c, type);
 }
 
 /*********************************************************************
@@ -213,7 +226,7 @@ int CDECL _isalnum_l(int c, _locale_t locale)
  */
 int CDECL isalnum(int c)
 {
-  return _isctype( c, _ALPHA | _DIGIT );
+  return isctype_fast( c, _ALPHA | _DIGIT );
 }
 
 /*********************************************************************
@@ -229,7 +242,7 @@ int CDECL _isalpha_l(int c, _locale_t locale)
  */
 int CDECL isalpha(int c)
 {
-  return _isctype( c, _ALPHA );
+  return isctype_fast( c, _ALPHA );
 }
 
 /*********************************************************************
@@ -245,7 +258,7 @@ int CDECL _iscntrl_l(int c, _locale_t locale)
  */
 int CDECL iscntrl(int c)
 {
-  return _isctype( c, _CONTROL );
+  return isctype_fast( c, _CONTROL );
 }
 
 /*********************************************************************
@@ -261,7 +274,7 @@ int CDECL _isdigit_l(int c, _locale_t locale)
  */
 int CDECL isdigit(int c)
 {
-  return _isctype( c, _DIGIT );
+  return isctype_fast( c, _DIGIT );
 }
 
 /*********************************************************************
@@ -277,7 +290,7 @@ int CDECL _isgraph_l(int c, _locale_t locale)
  */
 int CDECL isgraph(int c)
 {
-  return _isctype( c, _ALPHA | _DIGIT | _PUNCT );
+  return isctype_fast( c, _ALPHA | _DIGIT | _PUNCT );
 }
 
 /*********************************************************************
@@ -293,7 +306,8 @@ int CDECL _isleadbyte_l(int c, _locale_t locale)
  */
 int CDECL isleadbyte(int c)
 {
-  return _isctype( c, _LEADBYTE );
+  if (initial_locale) return 0;
+  return _isctype_l( c, _LEADBYTE, NULL );
 }
 
 /*********************************************************************
@@ -309,7 +323,7 @@ int CDECL _islower_l(int c, _locale_t locale)
  */
 int CDECL islower(int c)
 {
-  return _isctype( c, _LOWER );
+  return isctype_fast( c, _LOWER );
 }
 
 /*********************************************************************
@@ -325,7 +339,7 @@ int CDECL _isprint_l(int c, _locale_t locale)
  */
 int CDECL isprint(int c)
 {
-  return _isctype( c, _ALPHA | _DIGIT | _BLANK | _PUNCT );
+  return isctype_fast( c, _ALPHA | _DIGIT | _BLANK | _PUNCT );
 }
 
 /*********************************************************************
@@ -333,7 +347,7 @@ int CDECL isprint(int c)
  */
 int CDECL ispunct(int c)
 {
-  return _isctype( c, _PUNCT );
+  return isctype_fast( c, _PUNCT );
 }
 
 /*********************************************************************
@@ -357,7 +371,7 @@ int CDECL _isspace_l(int c, _locale_t locale)
  */
 int CDECL isspace(int c)
 {
-  return _isctype( c, _SPACE );
+  return isctype_fast( c, _SPACE );
 }
 
 /*********************************************************************
@@ -373,7 +387,7 @@ int CDECL _isupper_l(int c, _locale_t locale)
  */
 int CDECL isupper(int c)
 {
-  return _isctype( c, _UPPER );
+  return isctype_fast( c, _UPPER );
 }
 
 /*********************************************************************
@@ -389,7 +403,7 @@ int CDECL _isxdigit_l(int c, _locale_t locale)
  */
 int CDECL isxdigit(int c)
 {
-  return _isctype( c, _HEX );
+  return isctype_fast( c, _HEX );
 }
 
 /*********************************************************************
@@ -408,7 +422,7 @@ int CDECL _isblank_l(int c, _locale_t locale)
  */
 int CDECL isblank(int c)
 {
-  return c == '\t' || _isctype( c, _BLANK );
+  return c == '\t' || isctype_fast( c, _BLANK );
 }
 
 /*********************************************************************

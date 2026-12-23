@@ -130,11 +130,44 @@ void fatal_error( const char *err, ... )
     exit(1);
 }
 
+#define REQ_SCRATCH_SIZE    4096
+#define REPLY_SCRATCH_SIZE  4096
+
+static void *req_scratch;
+static void *reply_scratch;
+static void *reply_scratch_owner_ptr;
+
 /* allocate the reply data */
 void *set_reply_data_size( data_size_t size )
 {
     assert( size <= get_reply_max_size() );
-    if (size && !(current->reply_data = mem_alloc( size ))) size = 0;
+    if (size)
+    {
+        if (size <= REPLY_SCRATCH_SIZE)
+        {
+            void *buf = current->reply_data;
+            if (!buf || buf != reply_scratch_owner_ptr)
+            {
+                buf = reply_scratch;
+                if (buf) reply_scratch = NULL;
+                else buf = malloc( REPLY_SCRATCH_SIZE );
+            }
+            if (buf)
+            {
+                current->reply_data = buf;
+                reply_scratch_owner_ptr = buf;
+                current->reply_size = size;
+                if (debug_level) mark_block_uninitialized( buf, size );
+                return buf;
+            }
+            set_error( STATUS_NO_MEMORY );
+            size = 0;
+        }
+        else if (!(current->reply_data = mem_alloc( size )))
+        {
+            size = 0;
+        }
+    }
     current->reply_size = size;
     return current->reply_data;
 }
@@ -245,21 +278,28 @@ static void send_reply( union generic_reply *reply )
         vec[1].iov_base = current->reply_data;
         vec[1].iov_len  = current->reply_size;
 
-        if ((ret = writev( get_unix_fd( current->reply_fd ), vec, 2 )) < sizeof(*reply)) goto error;
+        if ((ret = writev( get_unix_fd( current->reply_fd ), vec, 2 )) < (int)sizeof(*reply)) goto error;
 
         if ((current->reply_towrite = current->reply_size - (ret - sizeof(*reply))))
         {
-            /* couldn't write it all, wait for POLLOUT */
+            /* couldn't write it all, wait for POLLOUT; reply_data is heap-allocated
+             * so write_reply/cleanup_thread can safely free it */
+            reply_scratch_owner_ptr = NULL;
             set_fd_events( current->reply_fd, POLLOUT );
             set_fd_events( current->request_fd, 0 );
             return;
         }
     }
-    free( current->reply_data );
+    if (current->reply_data && current->reply_data == reply_scratch_owner_ptr && !reply_scratch)
+        reply_scratch = current->reply_data;
+    else
+        free( current->reply_data );
+    reply_scratch_owner_ptr = NULL;
     current->reply_data = NULL;
     return;
 
  error:
+    reply_scratch_owner_ptr = NULL;
     if (ret >= 0)
         fatal_protocol_error( current, "partial write %d\n", ret );
     else if (errno == EPIPE)
@@ -276,6 +316,7 @@ static void call_req_handler( struct thread *thread )
 
     current = thread;
     current->reply_size = 0;
+    reply_scratch_owner_ptr = NULL;
     clear_error();
     memset( &reply, 0, sizeof(reply) );
 
@@ -297,9 +338,14 @@ static void call_req_handler( struct thread *thread )
         }
         else
         {
+            reply_scratch_owner_ptr = NULL;
             current->exit_code = 1;
             kill_thread( current, 1 );  /* no way to continue without reply fd */
         }
+    }
+    else
+    {
+        reply_scratch_owner_ptr = NULL;
     }
     current = NULL;
 }
@@ -311,20 +357,66 @@ void read_request( struct thread *thread )
 
     if (!thread->req_toread)  /* no pending request */
     {
-        if ((ret = read( get_unix_fd( thread->request_fd ), &thread->req,
-                         sizeof(thread->req) )) != sizeof(thread->req)) goto error;
-        if (!(thread->req_toread = thread->req.request_header.request_size))
+        data_size_t req_size, data_read;
+
+        if (!req_scratch) req_scratch = malloc( REQ_SCRATCH_SIZE );
+        if (req_scratch)
         {
+            struct iovec vec[2];
+            vec[0].iov_base = &thread->req;
+            vec[0].iov_len  = sizeof(thread->req);
+            vec[1].iov_base = req_scratch;
+            vec[1].iov_len  = REQ_SCRATCH_SIZE;
+            ret = readv( get_unix_fd( thread->request_fd ), vec, 2 );
+        }
+        else
+        {
+            ret = read( get_unix_fd( thread->request_fd ), &thread->req, sizeof(thread->req) );
+        }
+        if (ret < (int)sizeof(thread->req)) goto error;
+
+        req_size  = thread->req.request_header.request_size;
+        data_read = (data_size_t)(ret - sizeof(thread->req));
+
+        if (!req_size)
+        {
+            if (data_read)
+            {
+                fatal_protocol_error( thread, "unexpected extra data %u\n", data_read );
+                return;
+            }
             /* no data, handle request at once */
             call_req_handler( thread );
             return;
         }
-        if (!(thread->req_data = malloc( thread->req_toread )))
+        if (data_read > req_size)
         {
-            fatal_protocol_error( thread, "no memory for %u bytes request %d\n",
-                                  thread->req_toread, thread->req.request_header.req );
+            fatal_protocol_error( thread, "unexpected extra data %u\n", data_read - req_size );
             return;
         }
+        if (data_read == req_size)
+        {
+            /* entire small payload already read into req_scratch; transfer ownership
+             * across call_req_handler so cleanup_thread can safely free it if killed */
+            thread->req_data = req_scratch;
+            req_scratch = NULL;
+            call_req_handler( thread );
+            if (thread->req_data)
+            {
+                if (!req_scratch) req_scratch = thread->req_data;
+                else free( thread->req_data );
+                thread->req_data = NULL;
+            }
+            return;
+        }
+        if (!(thread->req_data = malloc( req_size )))
+        {
+            fatal_protocol_error( thread, "no memory for %u bytes request %d\n",
+                                  req_size, thread->req.request_header.req );
+            return;
+        }
+        if (data_read) memcpy( thread->req_data, req_scratch, data_read );
+        thread->req_toread = req_size - data_read;
     }
 
     /* read the variable sized data */

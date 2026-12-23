@@ -324,9 +324,11 @@ static inline void bres_incr_polygon( struct bres_info *bres )
 typedef struct edge_table_entry {
     struct list entry;
     struct list winding_entry;
+    INT ymin;                     /* ycoord at which we enter this edge */
     INT ymax;                     /* ycoord at which we exit this edge. */
     struct bres_info bres;        /* Bresenham info to run the edge     */
     int ClockWise;                /* flag for winding number rule       */
+    UINT order;                   /* insertion order for tie-breaking   */
 } EdgeTableEntry;
 
 
@@ -366,6 +368,8 @@ static BOOL REGION_UnionRegion(WINEREGION *d, WINEREGION *s1, WINEREGION *s2);
 static BOOL REGION_SubtractRegion(WINEREGION *d, WINEREGION *s1, WINEREGION *s2);
 static BOOL REGION_XorRegion(WINEREGION *d, WINEREGION *s1, WINEREGION *s2);
 static BOOL REGION_UnionRectWithRegion(const RECT *rect, WINEREGION *rgn);
+static INT REGION_Coalesce( WINEREGION *pReg, INT prevStart, INT curStart );
+static void REGION_compact( WINEREGION *reg );
 
 /***********************************************************************
  *            get_region_type
@@ -873,6 +877,101 @@ static void translate( POINT *pt, UINT count, const XFORM *xform )
 }
 
 
+static inline BOOL transform_rect_axis_aligned( RECT *dst, const RECT *src, const XFORM *xform )
+{
+    INT x0, x1, y0, y1;
+
+    if (!xform)
+    {
+        *dst = *src;
+        return dst->left < dst->right && dst->top < dst->bottom;
+    }
+
+    x0 = GDI_ROUND( (double)src->left   * xform->eM11 + xform->eDx );
+    x1 = GDI_ROUND( (double)src->right  * xform->eM11 + xform->eDx );
+    y0 = GDI_ROUND( (double)src->top    * xform->eM22 + xform->eDy );
+    y1 = GDI_ROUND( (double)src->bottom * xform->eM22 + xform->eDy );
+    if (x0 > x1) { INT tmp = x0; x0 = x1; x1 = tmp; }
+    if (y0 > y1) { INT tmp = y0; y0 = y1; y1 = tmp; }
+    if (x0 == x1 || y0 == y1) return FALSE;
+    dst->left = x0;
+    dst->top = y0;
+    dst->right = x1;
+    dst->bottom = y1;
+    return TRUE;
+}
+
+static BOOL union_rects_pairwise( WINEREGION *obj, const RECT *rects, DWORD count, const XFORM *xform )
+{
+    WINEREGION levels[32], cur;
+    UINT32 occupied = 0;
+    DWORD i;
+    int k;
+    BOOL ret = TRUE;
+
+    for (k = 0; k < ARRAY_SIZE( levels ); k++) init_region( &levels[k], 0 );
+    init_region( &cur, 0 );
+
+    for (i = 0; i < count; i++)
+    {
+        RECT r;
+
+        if (!transform_rect_axis_aligned( &r, &rects[i], xform )) continue;
+
+        cur.numRects = 1;
+        cur.rects[0] = r;
+        cur.extents = r;
+
+        for (k = 0; k < ARRAY_SIZE( levels ) - 1 && (occupied & (1u << k)); k++)
+        {
+            if (!REGION_UnionRegion( &cur, &levels[k], &cur ))
+            {
+                ret = FALSE;
+                goto done;
+            }
+            destroy_region( &levels[k] );
+            init_region( &levels[k], 0 );
+            occupied &= ~(1u << k);
+        }
+        if (k == ARRAY_SIZE( levels ) - 1 && (occupied & (1u << k)))
+        {
+            if (!REGION_UnionRegion( &levels[k], &levels[k], &cur ))
+            {
+                ret = FALSE;
+                goto done;
+            }
+            empty_region( &cur );
+        }
+        else
+        {
+            levels[k].extents = cur.extents;
+            move_rects( &levels[k], &cur );
+            occupied |= (1u << k);
+        }
+    }
+
+    empty_region( obj );
+    for (k = 0; k < ARRAY_SIZE( levels ); k++)
+    {
+        if (!(occupied & (1u << k))) continue;
+        if (!obj->numRects)
+        {
+            obj->extents = levels[k].extents;
+            move_rects( obj, &levels[k] );
+        }
+        else if (!REGION_UnionRegion( obj, obj, &levels[k] ))
+        {
+            ret = FALSE;
+            goto done;
+        }
+    }
+
+done:
+    destroy_region( &cur );
+    for (k = 0; k < ARRAY_SIZE( levels ); k++) destroy_region( &levels[k] );
+    return ret;
+}
+
 /***********************************************************************
  *           NtGdiExtCreateRegion   (win32u.@)
  *
@@ -895,6 +994,8 @@ HRGN WINAPI NtGdiExtCreateRegion( const XFORM *xform, DWORD count, const RGNDATA
     HRGN hrgn = 0;
     WINEREGION *obj;
     const RECT *pCurRect, *pEndRect;
+    INT prev_band = 0, cur_band = 0, min_left = 0, max_right = 0;
+    BOOL banded = TRUE;
 
     if (!rgndata || rgndata->rdh.dwSize < sizeof(RGNDATAHEADER))
         return 0;
@@ -903,10 +1004,8 @@ HRGN WINAPI NtGdiExtCreateRegion( const XFORM *xform, DWORD count, const RGNDATA
     if( rgndata->rdh.iType != RDH_RECTANGLES )
         WARN("(Unsupported region data type: %u)\n", rgndata->rdh.iType);
 
-    if (xform)
+    if (xform && (xform->eM12 != 0.0f || xform->eM21 != 0.0f))
     {
-        const RECT *pCurRect, *pEndRect;
-
         hrgn = NtGdiCreateRectRgn( 0, 0, 0, 0 );
 
         pEndRect = (const RECT *)rgndata->Buffer + rgndata->rdh.nCount;
@@ -936,13 +1035,71 @@ HRGN WINAPI NtGdiExtCreateRegion( const XFORM *xform, DWORD count, const RGNDATA
     if (!(obj = alloc_region( rgndata->rdh.nCount ))) return 0;
 
     pEndRect = (const RECT *)rgndata->Buffer + rgndata->rdh.nCount;
-    for(pCurRect = (const RECT *)rgndata->Buffer; pCurRect < pEndRect; pCurRect++)
+    for (pCurRect = (const RECT *)rgndata->Buffer; pCurRect < pEndRect; pCurRect++)
     {
-        if (pCurRect->left < pCurRect->right && pCurRect->top < pCurRect->bottom)
+        RECT r;
+
+        if (!transform_rect_axis_aligned( &r, pCurRect, xform )) continue;
+
+        if (!obj->numRects)
         {
-            if (!REGION_UnionRectWithRegion( pCurRect, obj )) goto done;
+            obj->rects[0] = r;
+            obj->numRects = 1;
+            min_left = r.left;
+            max_right = r.right;
+        }
+        else
+        {
+            RECT *prev = &obj->rects[obj->numRects - 1];
+
+            if (r.top == prev->top)
+            {
+                if (r.bottom != prev->bottom || r.left < prev->right)
+                {
+                    banded = FALSE;
+                    break;
+                }
+                if (r.left == prev->right)
+                    prev->right = r.right;
+                else
+                    obj->rects[obj->numRects++] = r;
+                if (r.right > max_right) max_right = r.right;
+            }
+            else if (r.top >= prev->bottom)
+            {
+                if (cur_band != prev_band)
+                    prev_band = REGION_Coalesce( obj, prev_band, cur_band );
+                cur_band = obj->numRects;
+                obj->rects[obj->numRects++] = r;
+                if (r.left < min_left) min_left = r.left;
+                if (r.right > max_right) max_right = r.right;
+            }
+            else
+            {
+                banded = FALSE;
+                break;
+            }
         }
     }
+
+    if (banded)
+    {
+        if (cur_band != prev_band)
+            REGION_Coalesce( obj, prev_band, cur_band );
+        if (obj->numRects)
+        {
+            obj->extents.left = min_left;
+            obj->extents.right = max_right;
+            obj->extents.top = obj->rects[0].top;
+            obj->extents.bottom = obj->rects[obj->numRects - 1].bottom;
+        }
+        REGION_compact( obj );
+    }
+    else if (!union_rects_pairwise( obj, (const RECT *)rgndata->Buffer, rgndata->rdh.nCount, xform ))
+    {
+        goto done;
+    }
+
     hrgn = alloc_gdi_handle( &obj->obj, NTGDI_OBJ_REGION, &region_funcs );
 
 done:
@@ -1857,9 +2014,43 @@ static BOOL REGION_IntersectRegion(WINEREGION *newReg, WINEREGION *reg1,
    /* check for trivial reject */
     if ( (!(reg1->numRects)) || (!(reg2->numRects))  ||
 	(!overlapping(&reg1->extents, &reg2->extents)))
-	newReg->numRects = 0;
-    else
-	if (!REGION_RegionOp (newReg, reg1, reg2, REGION_IntersectO, NULL, NULL)) return FALSE;
+    {
+        empty_region( newReg );
+        return TRUE;
+    }
+
+    if (reg1 == reg2)
+        return REGION_CopyRegion( newReg, reg1 );
+
+    if (reg1->numRects == 1 && reg2->numRects == 1)
+    {
+        RECT r;
+
+        r.left   = max( reg1->extents.left,   reg2->extents.left );
+        r.top    = max( reg1->extents.top,    reg2->extents.top );
+        r.right  = min( reg1->extents.right,  reg2->extents.right );
+        r.bottom = min( reg1->extents.bottom, reg2->extents.bottom );
+        newReg->rects[0] = r;
+        newReg->extents = r;
+        newReg->numRects = 1;
+        return TRUE;
+    }
+
+    if (reg1->numRects == 1 &&
+        reg1->extents.left <= reg2->extents.left &&
+        reg1->extents.top <= reg2->extents.top &&
+        reg1->extents.right >= reg2->extents.right &&
+        reg1->extents.bottom >= reg2->extents.bottom)
+        return REGION_CopyRegion( newReg, reg2 );
+
+    if (reg2->numRects == 1 &&
+        reg2->extents.left <= reg1->extents.left &&
+        reg2->extents.top <= reg1->extents.top &&
+        reg2->extents.right >= reg1->extents.right &&
+        reg2->extents.bottom >= reg1->extents.bottom)
+        return REGION_CopyRegion( newReg, reg1 );
+
+    if (!REGION_RegionOp (newReg, reg1, reg2, REGION_IntersectO, NULL, NULL)) return FALSE;
 
     /*
      * Can't alter newReg's extents before we call miRegionOp because
@@ -2182,6 +2373,69 @@ static BOOL REGION_SubtractRegion(WINEREGION *regD, WINEREGION *regM, WINEREGION
 	(!overlapping(&regM->extents, &regS->extents)) )
 	return REGION_CopyRegion(regD, regM);
 
+    if (regM == regS)
+    {
+        empty_region( regD );
+        return TRUE;
+    }
+
+    if (regS->numRects == 1 &&
+        regS->extents.left <= regM->extents.left &&
+        regS->extents.top <= regM->extents.top &&
+        regS->extents.right >= regM->extents.right &&
+        regS->extents.bottom >= regM->extents.bottom)
+    {
+        empty_region( regD );
+        return TRUE;
+    }
+
+    if (regM->numRects == 1 && regS->numRects == 1)
+    {
+        RECT m = regM->extents, s = regS->extents;
+        INT mid_top = max( m.top, s.top );
+        INT mid_bottom = min( m.bottom, s.bottom );
+        INT n = 0;
+
+        if (m.top < s.top)
+        {
+            regD->rects[n].left   = m.left;
+            regD->rects[n].top    = m.top;
+            regD->rects[n].right  = m.right;
+            regD->rects[n].bottom = s.top;
+            n++;
+        }
+        if (m.left < s.left)
+        {
+            regD->rects[n].left   = m.left;
+            regD->rects[n].top    = mid_top;
+            regD->rects[n].right  = s.left;
+            regD->rects[n].bottom = mid_bottom;
+            n++;
+        }
+        if (s.right < m.right)
+        {
+            regD->rects[n].left   = s.right;
+            regD->rects[n].top    = mid_top;
+            regD->rects[n].right  = m.right;
+            regD->rects[n].bottom = mid_bottom;
+            n++;
+        }
+        if (s.bottom < m.bottom)
+        {
+            regD->rects[n].left   = m.left;
+            regD->rects[n].top    = s.bottom;
+            regD->rects[n].right  = m.right;
+            regD->rects[n].bottom = m.bottom;
+            n++;
+        }
+        regD->numRects = n;
+        if (n == 1)
+            regD->extents = regD->rects[0];
+        else
+            REGION_SetExtents( regD );
+        return TRUE;
+    }
+
     if (!REGION_RegionOp (regD, regM, regS, REGION_SubtractO, REGION_SubtractNonO1, NULL))
         return FALSE;
 
@@ -2225,69 +2479,52 @@ static BOOL REGION_XorRegion(WINEREGION *dr, WINEREGION *sra, WINEREGION *srb)
 #define LARGE_COORDINATE  0x7fffffff /* FIXME */
 #define SMALL_COORDINATE  0x80000000
 
+static int edge_table_entry_cmp( const void *p1, const void *p2 )
+{
+    const EdgeTableEntry *e1 = p1, *e2 = p2;
+    if (e1->ymin != e2->ymin) return e1->ymin < e2->ymin ? -1 : 1;
+    if (e1->bres.minor_axis != e2->bres.minor_axis)
+        return e1->bres.minor_axis < e2->bres.minor_axis ? -1 : 1;
+    return e1->order > e2->order ? -1 : (e1->order < e2->order ? 1 : 0);
+}
+
 /***********************************************************************
  *     REGION_InsertEdgeInET
  *
- *     Insert the given edge into the edge table.
- *     First we must find the correct bucket in the
- *     Edge table, then find the right slot in the
- *     bucket.  Finally, we can insert it.
+ *     Append a sorted edge to the tail bucket of the edge table in O(1).
  *
  */
-static void REGION_InsertEdgeInET(EdgeTable *ET, EdgeTableEntry *ETE,
-                INT scanline, ScanLineListBlock **SLLBlock, INT *iSLLBlock)
-
+static BOOL REGION_InsertEdgeInET(EdgeTable *ET, EdgeTableEntry *ETE,
+                ScanLineList **pTailSLL, ScanLineListBlock **SLLBlock, INT *iSLLBlock)
 {
-    struct list *ptr;
-    ScanLineList *pSLL, *pPrevSLL;
+    ScanLineList *pSLL = *pTailSLL;
     ScanLineListBlock *tmpSLLBlock;
 
-    /*
-     * find the right bucket to put the edge into
-     */
-    pPrevSLL = &ET->scanlines;
-    pSLL = pPrevSLL->next;
-    while (pSLL && (pSLL->scanline < scanline))
-    {
-        pPrevSLL = pSLL;
-        pSLL = pSLL->next;
-    }
-
-    /*
-     * reassign pSLL (pointer to ScanLineList) if necessary
-     */
-    if ((!pSLL) || (pSLL->scanline > scanline))
+    if (pSLL == &ET->scanlines || pSLL->scanline != ETE->ymin)
     {
         if (*iSLLBlock > SLLSPERBLOCK-1)
         {
             tmpSLLBlock = malloc( sizeof(ScanLineListBlock) );
-	    if(!tmpSLLBlock)
-	    {
-	        WARN("Can't alloc SLLB\n");
-		return;
-	    }
+            if (!tmpSLLBlock)
+            {
+                WARN("Can't alloc SLLB\n");
+                return FALSE;
+            }
             (*SLLBlock)->next = tmpSLLBlock;
             tmpSLLBlock->next = NULL;
             *SLLBlock = tmpSLLBlock;
             *iSLLBlock = 0;
         }
         pSLL = &((*SLLBlock)->SLLs[(*iSLLBlock)++]);
-
-        pSLL->next = pPrevSLL->next;
+        pSLL->scanline = ETE->ymin;
+        pSLL->next = NULL;
         list_init( &pSLL->edgelist );
-        pPrevSLL->next = pSLL;
+        (*pTailSLL)->next = pSLL;
+        *pTailSLL = pSLL;
     }
-    pSLL->scanline = scanline;
 
-    /*
-     * now insert the edge in the right bucket
-     */
-    LIST_FOR_EACH( ptr, &pSLL->edgelist )
-    {
-        struct edge_table_entry *entry = LIST_ENTRY( ptr, struct edge_table_entry, entry );
-        if (entry->bres.minor_axis >= ETE->bres.minor_axis) break;
-    }
-    list_add_before( ptr, &ETE->entry );
+    list_add_tail( &pSLL->edgelist, &ETE->entry );
+    return TRUE;
 }
 
 /***********************************************************************
@@ -2319,11 +2556,13 @@ static unsigned int REGION_CreateEdgeTable(const INT *Count, INT nbpolygons,
                                            EdgeTableEntry *pETEs, ScanLineListBlock *pSLLBlock,
                                            const RECT *clip_rect)
 {
+    EdgeTableEntry *edges = pETEs;
+    ScanLineList *pTailSLL;
     const POINT *top, *bottom;
     const POINT *PrevPt, *CurrPt, *EndPt;
     INT poly, count;
     int iSLLBlock = 0;
-    unsigned int dy, total = 0;
+    unsigned int dy, total = 0, num_edges = 0, i;
 
     /*
      *  initialize the Edge Table.
@@ -2371,7 +2610,9 @@ static unsigned int REGION_CreateEdgeTable(const INT *Count, INT nbpolygons,
          */
 	    if (bottom->y == top->y) continue;
             if (clip_rect && (top->y >= clip_rect->bottom || bottom->y <= clip_rect->top)) continue;
+            pETEs->ymin = top->y;
             pETEs->ymax = bottom->y-1; /* -1 so we don't get last scanline */
+            pETEs->order = num_edges++;
 
             /*
              *  initialize integer edge algorithm
@@ -2383,13 +2624,22 @@ static unsigned int REGION_CreateEdgeTable(const INT *Count, INT nbpolygons,
             if (total + dy < total) return 0;  /* overflow */
             total += dy;
 
-            REGION_InsertEdgeInET(ET, pETEs, top->y, &pSLLBlock, &iSLLBlock);
-
             if (top->y    < ET->ymin) ET->ymin = top->y;
             if (bottom->y > ET->ymax) ET->ymax = bottom->y;
             pETEs++;
 	}
     }
+
+    if (num_edges > 1)
+        qsort( edges, num_edges, sizeof(*edges), edge_table_entry_cmp );
+
+    pTailSLL = &ET->scanlines;
+    for (i = 0; i < num_edges; i++)
+    {
+        if (!REGION_InsertEdgeInET( ET, &edges[i], &pTailSLL, &pSLLBlock, &iSLLBlock ))
+            break;
+    }
+
     return total;
 }
 

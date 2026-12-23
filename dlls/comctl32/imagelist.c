@@ -79,6 +79,18 @@ struct _IMAGELIST
     DWORD  *item_flags;
     BOOL    color_table_set;
 
+    HDC         hdcScratch;
+    HBITMAP     hbmScratch;
+    void       *scratch_bits;
+    int         scratch_cx;
+    int         scratch_cy;
+    HBITMAP     hbmScratchMask;
+    void       *scratch_mask_bits;
+    int         scratch_mask_cx;
+    int         scratch_mask_cy;
+    LONG        scratch_lock;
+    LONG        scratch_dirty;
+
     LONG        ref;                       /* reference count */
 };
 
@@ -310,6 +322,49 @@ done:
 UINT WINAPI
 ImageList_SetColorTable(HIMAGELIST himl, UINT uStartIndex, UINT cEntries, const RGBQUAD *prgb);
 
+static void imagelist_free_scratch_locked( HIMAGELIST himl )
+{
+    if (himl->hdcScratch)
+    {
+        DeleteDC( himl->hdcScratch );
+        himl->hdcScratch = 0;
+    }
+    if (himl->hbmScratch)
+    {
+        DeleteObject( himl->hbmScratch );
+        himl->hbmScratch = 0;
+    }
+    himl->scratch_bits = NULL;
+    himl->scratch_cx = 0;
+    himl->scratch_cy = 0;
+    if (himl->hbmScratchMask)
+    {
+        DeleteObject( himl->hbmScratchMask );
+        himl->hbmScratchMask = 0;
+    }
+    himl->scratch_mask_bits = NULL;
+    himl->scratch_mask_cx = 0;
+    himl->scratch_mask_cy = 0;
+}
+
+static void imagelist_destroy_scratch( HIMAGELIST himl )
+{
+    int tries;
+
+    InterlockedExchange( &himl->scratch_dirty, 1 );
+    for (tries = 0; tries < 64; tries++)
+    {
+        if (InterlockedCompareExchange( &himl->scratch_lock, 1, 0 ) == 0)
+        {
+            InterlockedExchange( &himl->scratch_dirty, 0 );
+            imagelist_free_scratch_locked( himl );
+            InterlockedExchange( &himl->scratch_lock, 0 );
+            return;
+        }
+        SwitchToThread();
+    }
+}
+
 /*************************************************************************
  * IMAGELIST_InternalExpandBitmaps [Internal]
  *
@@ -337,6 +392,8 @@ IMAGELIST_InternalExpandBitmaps(HIMAGELIST himl, INT nImageCount)
 
     if (himl->cCurImage + nImageCount < himl->cMaxImage)
         return;
+
+    imagelist_destroy_scratch( himl );
 
     nNewCount = himl->cMaxImage + max(nImageCount, himl->cGrow) + 1;
 
@@ -1154,40 +1211,80 @@ ImageList_DrawEx (HIMAGELIST himl, INT i, HDC hdc, INT x, INT y,
 }
 
 
+static inline DWORD imagelist_div255( DWORD x )
+{
+    return (x + 1 + ((x + 1) >> 8)) >> 8;
+}
+
 static BOOL alpha_blend_image( HIMAGELIST himl, HDC dest_dc, int dest_x, int dest_y,
                                int src_x, int src_y, int cx, int cy, UINT style, UINT state,
                                DWORD frame, COLORREF blend_col, BOOL has_alpha )
 {
     BOOL ret = FALSE;
-    HDC hdc;
+    BOOL use_scratch;
+    HDC hdc = 0;
     HBITMAP bmp = 0, mask = 0;
-    BITMAPINFO *info;
+    struct
+    {
+        BITMAPINFOHEADER bmiHeader;
+        RGBQUAD bmiColors[2];
+    } info;
     BLENDFUNCTION func;
-    void *bits, *mask_bits;
+    void *bits = NULL, *mask_bits = NULL;
     unsigned int *ptr;
-    int i, j;
+    int i, j, pixel_count;
+
+    if (cx <= 0 || cy <= 0) return FALSE;
 
     func.BlendOp = AC_SRC_OVER;
     func.BlendFlags = 0;
     func.SourceConstantAlpha = 255;
     func.AlphaFormat = AC_SRC_ALPHA;
 
-    if (!(hdc = CreateCompatibleDC( 0 ))) return FALSE;
-    if (!(info = Alloc( FIELD_OFFSET( BITMAPINFO, bmiColors[256] )))) goto done;
-    info->bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info->bmiHeader.biWidth = cx;
-    info->bmiHeader.biHeight = cy;
-    info->bmiHeader.biPlanes = 1;
-    info->bmiHeader.biBitCount = 32;
-    info->bmiHeader.biCompression = BI_RGB;
-    info->bmiHeader.biSizeImage = cx * cy * 4;
-    info->bmiHeader.biXPelsPerMeter = 0;
-    info->bmiHeader.biYPelsPerMeter = 0;
-    info->bmiHeader.biClrUsed = 0;
-    info->bmiHeader.biClrImportant = 0;
-    if (!(bmp = CreateDIBSection( himl->hdcImage, info, DIB_RGB_COLORS, &bits, 0, 0 ))) goto done;
-    SelectObject( hdc, bmp );
+    memset( &info.bmiHeader, 0, sizeof(info.bmiHeader) );
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = cx;
+    info.bmiHeader.biHeight = cy;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    info.bmiHeader.biSizeImage = cx * cy * 4;
+
+    use_scratch = (InterlockedCompareExchange( &himl->scratch_lock, 1, 0 ) == 0);
+    if (use_scratch)
+    {
+        if (InterlockedExchange( &himl->scratch_dirty, 0 ))
+            imagelist_free_scratch_locked( himl );
+        if (!himl->hdcScratch)
+            himl->hdcScratch = CreateCompatibleDC( 0 );
+        hdc = himl->hdcScratch;
+        if (!hdc) goto done;
+
+        if (!himl->hbmScratch || himl->scratch_cx != cx || himl->scratch_cy != cy)
+        {
+            HBITMAP new_bmp = CreateDIBSection( himl->hdcImage, (BITMAPINFO *)&info,
+                                                DIB_RGB_COLORS, &bits, 0, 0 );
+            if (!new_bmp) goto done;
+            SelectObject( hdc, new_bmp );
+            if (himl->hbmScratch) DeleteObject( himl->hbmScratch );
+            himl->hbmScratch = new_bmp;
+            himl->scratch_bits = bits;
+            himl->scratch_cx = cx;
+            himl->scratch_cy = cy;
+        }
+        bmp = himl->hbmScratch;
+        bits = himl->scratch_bits;
+    }
+    else
+    {
+        if (!(hdc = CreateCompatibleDC( 0 ))) return FALSE;
+        if (!(bmp = CreateDIBSection( himl->hdcImage, (BITMAPINFO *)&info,
+                                      DIB_RGB_COLORS, &bits, 0, 0 ))) goto done;
+        SelectObject( hdc, bmp );
+    }
+
     BitBlt( hdc, 0, 0, cx, cy, himl->hdcImage, src_x, src_y, SRCCOPY );
+    pixel_count = cx * cy;
 
     if (blend_col != CLR_NONE)
     {
@@ -1197,7 +1294,7 @@ static BOOL alpha_blend_image( HIMAGELIST himl, HDC dest_dc, int dest_x, int des
 
         if (style & ILD_BLEND25)
         {
-            for (i = 0, ptr = bits; i < cx * cy; i++, ptr++)
+            for (i = 0, ptr = bits; i < pixel_count; i++, ptr++)
                 *ptr = ((*ptr & 0xff000000) |
                         ((((*ptr & 0x00ff0000) * 3 + (r << 16)) / 4) & 0x00ff0000) |
                         ((((*ptr & 0x0000ff00) * 3 + (g << 8))  / 4) & 0x0000ff00) |
@@ -1205,7 +1302,7 @@ static BOOL alpha_blend_image( HIMAGELIST himl, HDC dest_dc, int dest_x, int des
         }
         else if (style & ILD_BLEND50)
         {
-            for (i = 0, ptr = bits; i < cx * cy; i++, ptr++)
+            for (i = 0, ptr = bits; i < pixel_count; i++, ptr++)
                 *ptr = ((*ptr & 0xff000000) |
                         ((((*ptr & 0x00ff0000) + (r << 16)) / 2) & 0x00ff0000) |
                         ((((*ptr & 0x0000ff00) + (g << 8))  / 2) & 0x0000ff00) |
@@ -1220,12 +1317,12 @@ static BOOL alpha_blend_image( HIMAGELIST himl, HDC dest_dc, int dest_x, int des
     }
     else if (state & ILS_SATURATE)
     {
-        for (i = 0, ptr = bits; i < cx * cy; i++, ptr++)
+        for (i = 0, ptr = bits; i < pixel_count; i++, ptr++)
         {
             DWORD gray = (((*ptr & 0x00ff0000) >> 16) * 299 +
                           ((*ptr & 0x0000ff00) >>  8) * 587 +
                           ((*ptr & 0x000000ff) >>  0) * 114 + 500) / 1000;
-            if (has_alpha) gray = gray * (*ptr >> 24) / 255;
+            if (has_alpha) gray = imagelist_div255( gray * (*ptr >> 24) );
             *ptr = (*ptr & 0xff000000)| (gray << 16) | (gray << 8) | gray;
         }
     }
@@ -1239,31 +1336,58 @@ static BOOL alpha_blend_image( HIMAGELIST himl, HDC dest_dc, int dest_x, int des
     if (has_alpha)  /* we already have an alpha channel in this case */
     {
         /* pre-multiply by the alpha channel */
-        for (i = 0, ptr = bits; i < cx * cy; i++, ptr++)
+        for (i = 0, ptr = bits; i < pixel_count; i++, ptr++)
         {
-            DWORD alpha = *ptr >> 24;
-            *ptr = ((*ptr & 0xff000000) |
-                    (((*ptr & 0x00ff0000) * alpha / 255) & 0x00ff0000) |
-                    (((*ptr & 0x0000ff00) * alpha / 255) & 0x0000ff00) |
-                    (((*ptr & 0x000000ff) * alpha / 255)));
+            DWORD pixel = *ptr;
+            DWORD alpha = pixel >> 24;
+            if (alpha == 0xff) continue;
+            if (!alpha)
+            {
+                *ptr = 0;
+                continue;
+            }
+            *ptr = ((pixel & 0xff000000) |
+                    (imagelist_div255( ((pixel >> 16) & 0xff) * alpha ) << 16) |
+                    (imagelist_div255( ((pixel >>  8) & 0xff) * alpha ) <<  8) |
+                     imagelist_div255( ( pixel        & 0xff) * alpha ));
         }
     }
     else if (himl->hbmMask)
     {
         unsigned int width_bytes = (cx + 31) / 32 * 4;
         /* generate alpha channel from the mask */
-        info->bmiHeader.biBitCount = 1;
-        info->bmiHeader.biSizeImage = width_bytes * cy;
-        info->bmiColors[0].rgbRed      = 0;
-        info->bmiColors[0].rgbGreen    = 0;
-        info->bmiColors[0].rgbBlue     = 0;
-        info->bmiColors[0].rgbReserved = 0;
-        info->bmiColors[1].rgbRed      = 0xff;
-        info->bmiColors[1].rgbGreen    = 0xff;
-        info->bmiColors[1].rgbBlue     = 0xff;
-        info->bmiColors[1].rgbReserved = 0;
-        if (!(mask = CreateDIBSection( himl->hdcMask, info, DIB_RGB_COLORS, &mask_bits, 0, 0 )))
-            goto done;
+        info.bmiHeader.biBitCount = 1;
+        info.bmiHeader.biSizeImage = width_bytes * cy;
+        info.bmiColors[0].rgbRed      = 0;
+        info.bmiColors[0].rgbGreen    = 0;
+        info.bmiColors[0].rgbBlue     = 0;
+        info.bmiColors[0].rgbReserved = 0;
+        info.bmiColors[1].rgbRed      = 0xff;
+        info.bmiColors[1].rgbGreen    = 0xff;
+        info.bmiColors[1].rgbBlue     = 0xff;
+        info.bmiColors[1].rgbReserved = 0;
+        if (use_scratch)
+        {
+            if (!himl->hbmScratchMask || himl->scratch_mask_cx != cx || himl->scratch_mask_cy != cy)
+            {
+                HBITMAP new_mask = CreateDIBSection( himl->hdcMask, (BITMAPINFO *)&info,
+                                                     DIB_RGB_COLORS, &mask_bits, 0, 0 );
+                if (!new_mask) goto done;
+                if (himl->hbmScratchMask) DeleteObject( himl->hbmScratchMask );
+                himl->hbmScratchMask = new_mask;
+                himl->scratch_mask_bits = mask_bits;
+                himl->scratch_mask_cx = cx;
+                himl->scratch_mask_cy = cy;
+            }
+            mask = himl->hbmScratchMask;
+            mask_bits = himl->scratch_mask_bits;
+        }
+        else
+        {
+            if (!(mask = CreateDIBSection( himl->hdcMask, (BITMAPINFO *)&info,
+                                           DIB_RGB_COLORS, &mask_bits, 0, 0 )))
+                goto done;
+        }
         SelectObject( hdc, mask );
         BitBlt( hdc, 0, 0, cx, cy, himl->hdcMask, src_x, src_y, SRCCOPY );
         SelectObject( hdc, bmp );
@@ -1274,17 +1398,27 @@ static BOOL alpha_blend_image( HIMAGELIST himl, HDC dest_dc, int dest_x, int des
     }
     else
     {
-        for (i = 0, ptr = bits; i < cx * cy; i++, ptr++)
+        for (i = 0, ptr = bits; i < pixel_count; i++, ptr++)
             *ptr |= 0xff000000;
     }
 
     ret = GdiAlphaBlend( dest_dc, dest_x, dest_y, cx, cy, hdc, 0, 0, cx, cy, func );
 
 done:
-    DeleteDC( hdc );
-    if (bmp) DeleteObject( bmp );
-    if (mask) DeleteObject( mask );
-    Free( info );
+    if (use_scratch)
+    {
+        if (InterlockedExchange( &himl->scratch_dirty, 0 ))
+            imagelist_free_scratch_locked( himl );
+        InterlockedExchange( &himl->scratch_lock, 0 );
+        if (InterlockedCompareExchange( &himl->scratch_dirty, 0, 0 ))
+            imagelist_destroy_scratch( himl );
+    }
+    else
+    {
+        DeleteDC( hdc );
+        if (bmp) DeleteObject( bmp );
+        if (mask) DeleteObject( mask );
+    }
     return ret;
 }
 
@@ -1344,6 +1478,25 @@ ImageList_DrawIndirect (IMAGELISTDRAWPARAMS *pimldp)
     hImageListDC = himl->hdcImage;
     hMaskListDC  = himl->hdcMask;
 
+    has_alpha = himl->item_flags[pimldp->i] & ILIF_ALPHA;
+    if (!bMask && (has_alpha || (fState & ILS_ALPHA) || (fState & ILS_SATURATE)) && bIsTransparent)
+    {
+        COLORREF blend_col = CLR_NONE;
+
+        if (!pimldp->hdcDst || !hImageListDC || (himl->hbmMask && !hMaskListDC))
+            return FALSE;
+
+        if (bBlend)
+        {
+            blend_col = pimldp->rgbFg;
+            if (blend_col == CLR_DEFAULT) blend_col = GetSysColor( COLOR_HIGHLIGHT );
+            else if (blend_col == CLR_NONE) blend_col = GetTextColor( pimldp->hdcDst );
+        }
+
+        return alpha_blend_image( himl, pimldp->hdcDst, pimldp->x, pimldp->y, pt.x, pt.y, cx, cy,
+                                  fStyle, fState, pimldp->Frame, blend_col, has_alpha );
+    }
+
     /* these will accumulate the image and mask for the image we're drawing */
     hImageDC = CreateCompatibleDC( pimldp->hdcDst );
     hImageBmp = CreateCompatibleBitmap( pimldp->hdcDst, cx, cy );
@@ -1364,7 +1517,6 @@ ImageList_DrawIndirect (IMAGELISTDRAWPARAMS *pimldp)
     oldImageFg = SetTextColor( hImageDC, RGB( 0, 0, 0 ) );
     oldImageBk = SetBkColor( hImageDC, RGB( 0xff, 0xff, 0xff ) );
 
-    has_alpha = himl->item_flags[pimldp->i] & ILIF_ALPHA;
     if (!bMask && (has_alpha || (fState & ILS_ALPHA) || (fState & ILS_SATURATE)))
     {
         COLORREF colour, blend_col = CLR_NONE;
@@ -1376,12 +1528,6 @@ ImageList_DrawIndirect (IMAGELISTDRAWPARAMS *pimldp)
             else if (blend_col == CLR_NONE) blend_col = GetTextColor( pimldp->hdcDst );
         }
 
-        if (bIsTransparent)
-        {
-            bResult = alpha_blend_image( himl, pimldp->hdcDst, pimldp->x, pimldp->y, pt.x, pt.y, cx, cy,
-                                         fStyle, fState, pimldp->Frame, blend_col, has_alpha );
-            goto end;
-        }
         colour = pimldp->rgbBk;
         if (colour == CLR_DEFAULT) colour = himl->clrBk;
         if (colour == CLR_NONE) colour = GetBkColor( pimldp->hdcDst );
@@ -2761,6 +2907,8 @@ ImageList_SetIconSize (HIMAGELIST himl, INT cx, INT cy)
     if (!is_valid(himl))
 	return FALSE;
 
+    imagelist_destroy_scratch( himl );
+
     /* remove all images */
     himl->cMaxImage = himl->cInitial + 1;
     himl->cCurImage = 0;
@@ -3203,6 +3351,13 @@ static ULONG WINAPI ImageListImpl_Release(IImageList2 *iface)
 
     if (ref == 0)
     {
+        /* delete scratch DC & DIBs */
+        while (InterlockedCompareExchange( &This->scratch_lock, 1, 0 ) != 0)
+            SwitchToThread();
+        InterlockedExchange( &This->scratch_dirty, 0 );
+        imagelist_free_scratch_locked( This );
+        InterlockedExchange( &This->scratch_lock, 0 );
+
         /* delete image bitmaps */
         if (This->hbmImage) DeleteObject (This->hbmImage);
         if (This->hbmMask)  DeleteObject (This->hbmMask);
@@ -3667,6 +3822,8 @@ static HRESULT WINAPI ImageListImpl_Initialize(IImageList2 *iface, INT cx, INT c
     if (initial > USHRT_MAX)
         WARN("Image count has been truncated\n");
     initial = min(initial, USHRT_MAX);
+
+    imagelist_destroy_scratch( himl );
 
     himl->cx        = cx;
     himl->cy        = cy;

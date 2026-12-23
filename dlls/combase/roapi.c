@@ -163,6 +163,7 @@ static BOOL is_valid_classid(HSTRING classid)
 
 static SRWLOCK reg_factories_lock = SRWLOCK_INIT;
 static struct list reg_factories = LIST_INIT(reg_factories);
+static struct combase_hash reg_factories_hash;
 static struct list reg_factory_cookies = LIST_INIT(reg_factory_cookies);
 
 struct reg_factory_cookie
@@ -174,25 +175,72 @@ struct reg_factory_cookie
 struct reg_factory_entry
 {
     struct list global_entry;
+    struct list hash_entry;
     struct list cookie_entry;
     HSTRING classid;
+    DWORD classid_hash;
     PFNGETACTIVATIONFACTORY callback;
 };
+
+static void reg_factories_hash_grow(void)
+{
+    size_t new_count = reg_factories_hash.bucket_count ? reg_factories_hash.bucket_count * 2 : 32;
+    struct list *new_buckets;
+    struct reg_factory_entry *entry;
+    size_t i;
+
+    new_buckets = malloc(new_count * sizeof(*new_buckets));
+    if (!new_buckets) return;
+    for (i = 0; i < new_count; i++)
+        list_init(&new_buckets[i]);
+
+    reg_factories_hash.count = 0;
+    LIST_FOR_EACH_ENTRY(entry, &reg_factories, struct reg_factory_entry, global_entry)
+    {
+        if (entry->hash_entry.next != &entry->hash_entry)
+            list_remove(&entry->hash_entry);
+        list_add_head(&new_buckets[entry->classid_hash & (new_count - 1)], &entry->hash_entry);
+        reg_factories_hash.count++;
+    }
+
+    free(reg_factories_hash.buckets);
+    reg_factories_hash.buckets = new_buckets;
+    reg_factories_hash.bucket_count = new_count;
+}
+
+static struct reg_factory_entry *find_registered_factory_locked(const WCHAR *classid, DWORD hash)
+{
+    struct reg_factory_entry *entry;
+
+    if (reg_factories_hash.buckets)
+    {
+        struct list *bucket = &reg_factories_hash.buckets[hash & (reg_factories_hash.bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(entry, bucket, struct reg_factory_entry, hash_entry)
+        {
+            if (entry->classid_hash == hash && !wcscmp(WindowsGetStringRawBuffer(entry->classid, NULL), classid))
+                return entry;
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(entry, &reg_factories, struct reg_factory_entry, global_entry)
+        {
+            if (entry->classid_hash == hash && !wcscmp(WindowsGetStringRawBuffer(entry->classid, NULL), classid))
+                return entry;
+        }
+    }
+    return NULL;
+}
 
 static PFNGETACTIVATIONFACTORY find_registered_factory(const WCHAR *classid)
 {
     struct reg_factory_entry *entry;
     PFNGETACTIVATIONFACTORY callback = NULL;
+    DWORD hash = combase_hash_wstr(classid);
 
     AcquireSRWLockShared(&reg_factories_lock);
-    LIST_FOR_EACH_ENTRY(entry, &reg_factories, struct reg_factory_entry, global_entry)
-    {
-        if (!wcscmp(WindowsGetStringRawBuffer(entry->classid, NULL), classid))
-        {
-            callback = entry->callback;
-            break;
-        }
-    }
+    entry = find_registered_factory_locked(classid, hash);
+    if (entry) callback = entry->callback;
     ReleaseSRWLockShared(&reg_factories_lock);
     return callback;
 }
@@ -845,15 +893,23 @@ struct pkg_class_cache
     struct pkg_class_entry *entries;
     size_t count;
     size_t capacity;
+    size_t *entries_ht;
+    size_t entries_ht_size;
     struct pkg_com_server_entry *local_servers;
     size_t local_count;
     size_t local_cap;
+    size_t *local_ht;
+    size_t local_ht_size;
     struct pkg_com_server_entry *inproc_servers;
     size_t inproc_count;
     size_t inproc_cap;
+    size_t *inproc_ht;
+    size_t inproc_ht_size;
     struct pkg_ps_iface_entry *ps_ifaces;
     size_t ps_count;
     size_t ps_cap;
+    size_t *ps_ht;
+    size_t ps_ht_size;
     UINT32 graph_rev_id;
     BOOL valid;
 };
@@ -874,6 +930,9 @@ static void pkg_class_cache_clear(struct pkg_class_cache *cache)
     cache->entries = NULL;
     cache->count = 0;
     cache->capacity = 0;
+    free(cache->entries_ht);
+    cache->entries_ht = NULL;
+    cache->entries_ht_size = 0;
 
     for (i = 0; i < cache->local_count; i++)
         free(cache->local_servers[i].path);
@@ -881,6 +940,9 @@ static void pkg_class_cache_clear(struct pkg_class_cache *cache)
     cache->local_servers = NULL;
     cache->local_count = 0;
     cache->local_cap = 0;
+    free(cache->local_ht);
+    cache->local_ht = NULL;
+    cache->local_ht_size = 0;
 
     for (i = 0; i < cache->inproc_count; i++)
         free(cache->inproc_servers[i].path);
@@ -888,11 +950,17 @@ static void pkg_class_cache_clear(struct pkg_class_cache *cache)
     cache->inproc_servers = NULL;
     cache->inproc_count = 0;
     cache->inproc_cap = 0;
+    free(cache->inproc_ht);
+    cache->inproc_ht = NULL;
+    cache->inproc_ht_size = 0;
 
     free(cache->ps_ifaces);
     cache->ps_ifaces = NULL;
     cache->ps_count = 0;
     cache->ps_cap = 0;
+    free(cache->ps_ht);
+    cache->ps_ht = NULL;
+    cache->ps_ht_size = 0;
 
     cache->valid = FALSE;
 }
@@ -1501,12 +1569,108 @@ static void rebuild_package_graph_class_cache(UINT32 rev_id)
           pkg_class_cache.inproc_count, pkg_class_cache.ps_count);
 }
 
+static size_t next_pow2_ht(size_t count)
+{
+    size_t sz = 16;
+    while (sz < count * 2) sz *= 2;
+    return sz;
+}
+
+static void pkg_class_cache_build_hashes(struct pkg_class_cache *cache)
+{
+    size_t i;
+
+    if (cache->count)
+    {
+        size_t sz = next_pow2_ht(cache->count);
+        size_t *ht = calloc(sz, sizeof(*ht));
+        if (ht)
+        {
+            for (i = 0; i < cache->count; i++)
+            {
+                size_t slot = combase_hash_wstr(cache->entries[i].classid) & (sz - 1);
+                while (ht[slot]) slot = (slot + 1) & (sz - 1);
+                ht[slot] = i + 1;
+            }
+            cache->entries_ht = ht;
+            cache->entries_ht_size = sz;
+        }
+    }
+
+    if (cache->local_count)
+    {
+        size_t sz = next_pow2_ht(cache->local_count);
+        size_t *ht = calloc(sz, sizeof(*ht));
+        if (ht)
+        {
+            for (i = 0; i < cache->local_count; i++)
+            {
+                size_t slot = combase_hash_guid(&cache->local_servers[i].clsid) & (sz - 1);
+                while (ht[slot]) slot = (slot + 1) & (sz - 1);
+                ht[slot] = i + 1;
+            }
+            cache->local_ht = ht;
+            cache->local_ht_size = sz;
+        }
+    }
+
+    if (cache->inproc_count)
+    {
+        size_t sz = next_pow2_ht(cache->inproc_count);
+        size_t *ht = calloc(sz, sizeof(*ht));
+        if (ht)
+        {
+            for (i = 0; i < cache->inproc_count; i++)
+            {
+                size_t slot = combase_hash_guid(&cache->inproc_servers[i].clsid) & (sz - 1);
+                while (ht[slot]) slot = (slot + 1) & (sz - 1);
+                ht[slot] = i + 1;
+            }
+            cache->inproc_ht = ht;
+            cache->inproc_ht_size = sz;
+        }
+    }
+
+    if (cache->ps_count)
+    {
+        size_t sz = next_pow2_ht(cache->ps_count);
+        size_t *ht = calloc(sz, sizeof(*ht));
+        if (ht)
+        {
+            for (i = 0; i < cache->ps_count; i++)
+            {
+                size_t slot = combase_hash_guid(&cache->ps_ifaces[i].iid) & (sz - 1);
+                while (ht[slot]) slot = (slot + 1) & (sz - 1);
+                ht[slot] = i + 1;
+            }
+            cache->ps_ht = ht;
+            cache->ps_ht_size = sz;
+        }
+    }
+}
+
+typedef UINT32 (WINAPI *pGetPackageGraphRevisionId)(void);
+static pGetPackageGraphRevisionId cached_GetPackageGraphRevisionId;
+
+static BOOL CALLBACK init_pkg_graph_rev_fn(INIT_ONCE *once, void *param, void **ctx)
+{
+    HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
+    if (kernelbase)
+        cached_GetPackageGraphRevisionId = (void *)GetProcAddress(kernelbase, "GetPackageGraphRevisionId");
+    return TRUE;
+}
+
+static UINT32 get_package_graph_revision_id(void)
+{
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+
+    InitOnceExecuteOnce(&once, init_pkg_graph_rev_fn, NULL, NULL);
+    return cached_GetPackageGraphRevisionId ? cached_GetPackageGraphRevisionId() : 1;
+}
+
 static void ensure_pkg_class_cache_locked_shared(void)
 {
-    typedef UINT32 (WINAPI *pGetPackageGraphRevisionId)(void);
-    HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
-    pGetPackageGraphRevisionId fn_rev = kernelbase ? (void *)GetProcAddress(kernelbase, "GetPackageGraphRevisionId") : NULL;
-    UINT32 rev_id = fn_rev ? fn_rev() : 1;
+    UINT32 rev_id = get_package_graph_revision_id();
 
     AcquireSRWLockShared(&pkg_cache_lock);
     if (!pkg_class_cache.valid || pkg_class_cache.graph_rev_id != rev_id)
@@ -1514,7 +1678,10 @@ static void ensure_pkg_class_cache_locked_shared(void)
         ReleaseSRWLockShared(&pkg_cache_lock);
         AcquireSRWLockExclusive(&pkg_cache_lock);
         if (!pkg_class_cache.valid || pkg_class_cache.graph_rev_id != rev_id)
+        {
             rebuild_package_graph_class_cache(rev_id);
+            pkg_class_cache_build_hashes(&pkg_class_cache);
+        }
         ReleaseSRWLockExclusive(&pkg_cache_lock);
         AcquireSRWLockShared(&pkg_cache_lock);
     }
@@ -1527,13 +1694,32 @@ BOOL combase_pkg_lookup_local_server(REFCLSID clsid, WCHAR *out_path, DWORD out_
 
     if (!clsid || !out_path || !out_len) return FALSE;
     ensure_pkg_class_cache_locked_shared();
-    for (i = 0; i < pkg_class_cache.local_count; i++)
+    if (pkg_class_cache.local_ht)
     {
-        if (IsEqualCLSID(&pkg_class_cache.local_servers[i].clsid, clsid))
+        size_t mask = pkg_class_cache.local_ht_size - 1;
+        size_t slot = combase_hash_guid(clsid) & mask;
+        while (pkg_class_cache.local_ht[slot])
         {
-            lstrcpynW(out_path, pkg_class_cache.local_servers[i].path, out_len);
-            found = TRUE;
-            break;
+            size_t idx = pkg_class_cache.local_ht[slot] - 1;
+            if (IsEqualCLSID(&pkg_class_cache.local_servers[idx].clsid, clsid))
+            {
+                lstrcpynW(out_path, pkg_class_cache.local_servers[idx].path, out_len);
+                found = TRUE;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+    else
+    {
+        for (i = 0; i < pkg_class_cache.local_count; i++)
+        {
+            if (IsEqualCLSID(&pkg_class_cache.local_servers[i].clsid, clsid))
+            {
+                lstrcpynW(out_path, pkg_class_cache.local_servers[i].path, out_len);
+                found = TRUE;
+                break;
+            }
         }
     }
     ReleaseSRWLockShared(&pkg_cache_lock);
@@ -1547,13 +1733,32 @@ BOOL combase_pkg_lookup_inproc_server(REFCLSID clsid, WCHAR *out_path, DWORD out
 
     if (!clsid || !out_path || !out_len) return FALSE;
     ensure_pkg_class_cache_locked_shared();
-    for (i = 0; i < pkg_class_cache.inproc_count; i++)
+    if (pkg_class_cache.inproc_ht)
     {
-        if (IsEqualCLSID(&pkg_class_cache.inproc_servers[i].clsid, clsid))
+        size_t mask = pkg_class_cache.inproc_ht_size - 1;
+        size_t slot = combase_hash_guid(clsid) & mask;
+        while (pkg_class_cache.inproc_ht[slot])
         {
-            lstrcpynW(out_path, pkg_class_cache.inproc_servers[i].path, out_len);
-            found = TRUE;
-            break;
+            size_t idx = pkg_class_cache.inproc_ht[slot] - 1;
+            if (IsEqualCLSID(&pkg_class_cache.inproc_servers[idx].clsid, clsid))
+            {
+                lstrcpynW(out_path, pkg_class_cache.inproc_servers[idx].path, out_len);
+                found = TRUE;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+    else
+    {
+        for (i = 0; i < pkg_class_cache.inproc_count; i++)
+        {
+            if (IsEqualCLSID(&pkg_class_cache.inproc_servers[i].clsid, clsid))
+            {
+                lstrcpynW(out_path, pkg_class_cache.inproc_servers[i].path, out_len);
+                found = TRUE;
+                break;
+            }
         }
     }
     ReleaseSRWLockShared(&pkg_cache_lock);
@@ -1567,13 +1772,32 @@ BOOL combase_pkg_lookup_ps_clsid(REFIID iid, CLSID *out_clsid)
 
     if (!iid || !out_clsid) return FALSE;
     ensure_pkg_class_cache_locked_shared();
-    for (i = 0; i < pkg_class_cache.ps_count; i++)
+    if (pkg_class_cache.ps_ht)
     {
-        if (IsEqualIID(&pkg_class_cache.ps_ifaces[i].iid, iid))
+        size_t mask = pkg_class_cache.ps_ht_size - 1;
+        size_t slot = combase_hash_guid(iid) & mask;
+        while (pkg_class_cache.ps_ht[slot])
         {
-            *out_clsid = pkg_class_cache.ps_ifaces[i].ps_clsid;
-            found = TRUE;
-            break;
+            size_t idx = pkg_class_cache.ps_ht[slot] - 1;
+            if (IsEqualIID(&pkg_class_cache.ps_ifaces[idx].iid, iid))
+            {
+                *out_clsid = pkg_class_cache.ps_ifaces[idx].ps_clsid;
+                found = TRUE;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+    else
+    {
+        for (i = 0; i < pkg_class_cache.ps_count; i++)
+        {
+            if (IsEqualIID(&pkg_class_cache.ps_ifaces[i].iid, iid))
+            {
+                *out_clsid = pkg_class_cache.ps_ifaces[i].ps_clsid;
+                found = TRUE;
+                break;
+            }
         }
     }
     ReleaseSRWLockShared(&pkg_cache_lock);
@@ -1582,10 +1806,6 @@ BOOL combase_pkg_lookup_ps_clsid(REFIID iid, CLSID *out_clsid)
 
 static BOOL lookup_class_in_package_graph(const WCHAR *classid, struct class_info *info)
 {
-    typedef UINT32 (WINAPI *pGetPackageGraphRevisionId)(void);
-    HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
-    pGetPackageGraphRevisionId fn_rev = kernelbase ? (void *)GetProcAddress(kernelbase, "GetPackageGraphRevisionId") : NULL;
-    UINT32 rev_id = fn_rev ? fn_rev() : 1;
     WCHAR env_buf[MAX_PATH];
     DWORD env_len;
     size_t i;
@@ -1614,34 +1834,54 @@ static BOOL lookup_class_in_package_graph(const WCHAR *classid, struct class_inf
     }
 
     /* Priority 2: cached multi-package graph manifests (refreshed on graph revision bump) */
-    AcquireSRWLockShared(&pkg_cache_lock);
-    if (!pkg_class_cache.valid || pkg_class_cache.graph_rev_id != rev_id)
-    {
-        ReleaseSRWLockShared(&pkg_cache_lock);
-        AcquireSRWLockExclusive(&pkg_cache_lock);
-        if (!pkg_class_cache.valid || pkg_class_cache.graph_rev_id != rev_id)
-            rebuild_package_graph_class_cache(rev_id);
-        ReleaseSRWLockExclusive(&pkg_cache_lock);
-        AcquireSRWLockShared(&pkg_cache_lock);
-    }
+    ensure_pkg_class_cache_locked_shared();
 
-    for (i = 0; i < pkg_class_cache.count; i++)
+    if (pkg_class_cache.entries_ht)
     {
-        if (!wcscmp(pkg_class_cache.entries[i].classid, classid))
+        size_t mask = pkg_class_cache.entries_ht_size - 1;
+        size_t slot = combase_hash_wstr(classid) & mask;
+        while (pkg_class_cache.entries_ht[slot])
         {
-            WCHAR *dll_copy = wcsdup(pkg_class_cache.entries[i].dll_path);
-            ThreadingType threading = pkg_class_cache.entries[i].threading_type;
-            ReleaseSRWLockShared(&pkg_cache_lock);
-            if (!dll_copy)
-                return FALSE;
-            info->origin = CLASS_ORIGIN_APPX;
-            info->dll_path = dll_copy;
-            info->activation_type = ActivationType_InProcess;
-            info->scope = RegistrationScope_PerUser;
-            info->threading_type = threading;
-            info->trust_level = BaseTrust;
-            info->has_trust_level = TRUE;
-            return TRUE;
+            size_t idx = pkg_class_cache.entries_ht[slot] - 1;
+            if (!wcscmp(pkg_class_cache.entries[idx].classid, classid))
+            {
+                WCHAR *dll_copy = wcsdup(pkg_class_cache.entries[idx].dll_path);
+                ThreadingType threading = pkg_class_cache.entries[idx].threading_type;
+                ReleaseSRWLockShared(&pkg_cache_lock);
+                if (!dll_copy)
+                    return FALSE;
+                info->origin = CLASS_ORIGIN_APPX;
+                info->dll_path = dll_copy;
+                info->activation_type = ActivationType_InProcess;
+                info->scope = RegistrationScope_PerUser;
+                info->threading_type = threading;
+                info->trust_level = BaseTrust;
+                info->has_trust_level = TRUE;
+                return TRUE;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+    else
+    {
+        for (i = 0; i < pkg_class_cache.count; i++)
+        {
+            if (!wcscmp(pkg_class_cache.entries[i].classid, classid))
+            {
+                WCHAR *dll_copy = wcsdup(pkg_class_cache.entries[i].dll_path);
+                ThreadingType threading = pkg_class_cache.entries[i].threading_type;
+                ReleaseSRWLockShared(&pkg_cache_lock);
+                if (!dll_copy)
+                    return FALSE;
+                info->origin = CLASS_ORIGIN_APPX;
+                info->dll_path = dll_copy;
+                info->activation_type = ActivationType_InProcess;
+                info->scope = RegistrationScope_PerUser;
+                info->threading_type = threading;
+                info->trust_level = BaseTrust;
+                info->has_trust_level = TRUE;
+                return TRUE;
+            }
         }
     }
 
@@ -2158,6 +2398,8 @@ HRESULT WINAPI RoRegisterActivationFactories(HSTRING *classes, PFNGETACTIVATIONF
             free(entry);
             goto fail;
         }
+        entry->classid_hash = combase_hash_wstr(WindowsGetStringRawBuffer(entry->classid, NULL));
+        list_init(&entry->hash_entry);
         entry->callback = callbacks[i];
         list_add_tail(&cookie_obj->entries, &entry->cookie_entry);
     }
@@ -2165,21 +2407,27 @@ HRESULT WINAPI RoRegisterActivationFactories(HSTRING *classes, PFNGETACTIVATIONF
     AcquireSRWLockExclusive(&reg_factories_lock);
     LIST_FOR_EACH_ENTRY(entry, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
     {
-        struct reg_factory_entry *existing;
         const WCHAR *cid = WindowsGetStringRawBuffer(entry->classid, NULL);
 
-        LIST_FOR_EACH_ENTRY(existing, &reg_factories, struct reg_factory_entry, global_entry)
+        if (find_registered_factory_locked(cid, entry->classid_hash))
         {
-            if (!wcscmp(WindowsGetStringRawBuffer(existing->classid, NULL), cid))
-            {
-                ReleaseSRWLockExclusive(&reg_factories_lock);
-                hr = CO_E_OBJISREG;
-                goto fail;
-            }
+            ReleaseSRWLockExclusive(&reg_factories_lock);
+            hr = CO_E_OBJISREG;
+            goto fail;
         }
     }
     LIST_FOR_EACH_ENTRY(entry, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
+    {
         list_add_tail(&reg_factories, &entry->global_entry);
+        if (!reg_factories_hash.buckets || (reg_factories_hash.count + 1) * 4 >= reg_factories_hash.bucket_count * 3)
+            reg_factories_hash_grow();
+        if (reg_factories_hash.buckets && entry->hash_entry.next == &entry->hash_entry)
+        {
+            list_add_head(&reg_factories_hash.buckets[entry->classid_hash & (reg_factories_hash.bucket_count - 1)],
+                          &entry->hash_entry);
+            reg_factories_hash.count++;
+        }
+    }
     list_add_tail(&reg_factory_cookies, &cookie_obj->global_cookie_entry);
     ReleaseSRWLockExclusive(&reg_factories_lock);
 
@@ -2218,7 +2466,14 @@ void WINAPI RoRevokeActivationFactories(RO_REGISTRATION_COOKIE cookie)
             list_remove(&cur->global_cookie_entry);
             cookie_obj = cur;
             LIST_FOR_EACH_ENTRY(entry, &cookie_obj->entries, struct reg_factory_entry, cookie_entry)
+            {
                 list_remove(&entry->global_entry);
+                if (entry->hash_entry.next != &entry->hash_entry)
+                {
+                    list_remove(&entry->hash_entry);
+                    reg_factories_hash.count--;
+                }
+            }
             break;
         }
     }

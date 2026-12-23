@@ -152,15 +152,29 @@ NTSTATUS WINAPI RtlDestroyEnvironment(PWSTR env)
     return STATUS_SUCCESS;
 }
 
+static inline WCHAR upcase_char_fast( WCHAR c )
+{
+    if (c < 0x80) return (c >= 'a' && c <= 'z') ? c - ('a' - 'A') : c;
+    return RtlUpcaseUnicodeChar( c );
+}
+
 static LPCWSTR ENV_FindVariable(PCWSTR var, PCWSTR name, unsigned namelen)
 {
+    WCHAR first, first_up;
+
+    if (!namelen) return NULL;
+    first = name[0];
+    first_up = upcase_char_fast( first );
+
     while (*var)
     {
         /* match var names, but avoid setting a var with a name including a '='
          * (a starting '=' is valid though)
          */
+        WCHAR c0 = *var;
         unsigned int len = wcslen( var );
-        if (len > namelen &&
+        if ((c0 == first || upcase_char_fast( c0 ) == first_up) &&
+            len > namelen &&
             var[namelen] == '=' &&
             !RtlCompareUnicodeStrings( var, namelen, name, namelen, TRUE ) &&
             wcschr(var + 1, '=') == var + namelen)
@@ -315,50 +329,58 @@ NTSTATUS WINAPI RtlSetEnvironmentVariable(PWSTR* penv, PUNICODE_STRING name,
 
     old_size = get_env_length( env );
 
-    /* Find a place to insert the string */
-    for (p = env; *p; p += varlen + 1)
     {
-        varlen = wcslen(p);
-        if (varlen > len && p[len] == '=' &&
-            !RtlCompareUnicodeStrings( name->Buffer, len, p, len, TRUE )) break;
-    }
-    if (!value && !*p) goto done;  /* Value to remove doesn't exist */
+        WCHAR first = name->Buffer[0];
+        WCHAR first_up = upcase_char_fast( first );
 
-    /* Realloc the buffer */
-    len = value ? len + value->Length / sizeof(WCHAR) + 2 : 0;
-    if (*p) len -= wcslen(p) + 1;  /* The name already exists */
-
-    if (len < 0)
-    {
-        LPWSTR next = p + wcslen(p) + 1;  /* We know there is a next one */
-        memmove(next + len, next, (old_size - (next - env)) * sizeof(WCHAR));
-    }
-
-    if ((old_size + len) * sizeof(WCHAR) > RtlSizeHeap( GetProcessHeap(), 0, env ))
-    {
-        SIZE_T new_size = (old_size + len) * sizeof(WCHAR);
-        LPWSTR new_env = RtlAllocateHeap( GetProcessHeap(), 0, new_size );
-
-        if (!new_env)
+        /* Find a place to insert the string */
+        varlen = 0;
+        for (p = env; *p; p += varlen + 1)
         {
-            nts = STATUS_NO_MEMORY;
-            goto done;
+            WCHAR c0 = *p;
+            varlen = wcslen(p);
+            if ((c0 == first || upcase_char_fast( c0 ) == first_up) &&
+                varlen > len && p[len] == '=' &&
+                !RtlCompareUnicodeStrings( name->Buffer, len, p, len, TRUE )) break;
         }
-        memcpy(new_env, env, (p - env) * sizeof(WCHAR));
-        memcpy(new_env + (p - env) + len, p, (old_size - (p - env)) * sizeof(WCHAR));
-        p = new_env + (p - env);
+        if (!value && !*p) goto done;  /* Value to remove doesn't exist */
 
-        RtlDestroyEnvironment(env);
-        if (!penv)
+        /* Realloc the buffer */
+        len = value ? len + value->Length / sizeof(WCHAR) + 2 : 0;
+        if (*p) len -= varlen + 1;  /* The name already exists */
+
+        if (len < 0)
         {
-            NtCurrentTeb()->Peb->ProcessParameters->Environment = new_env;
-            NtCurrentTeb()->Peb->ProcessParameters->EnvironmentSize = new_size;
+            LPWSTR next = p + varlen + 1;  /* We know there is a next one */
+            memmove(next + len, next, (old_size - (next - env)) * sizeof(WCHAR));
         }
-        else *penv = new_env;
-    }
-    else
-    {
-        if (len > 0) memmove(p + len, p, (old_size - (p - env)) * sizeof(WCHAR));
+
+        if ((SIZE_T)(old_size + len) * sizeof(WCHAR) > RtlSizeHeap( GetProcessHeap(), 0, env ))
+        {
+            SIZE_T new_size = (SIZE_T)(old_size + len) * sizeof(WCHAR);
+            LPWSTR new_env = RtlAllocateHeap( GetProcessHeap(), 0, new_size );
+
+            if (!new_env)
+            {
+                nts = STATUS_NO_MEMORY;
+                goto done;
+            }
+            memcpy(new_env, env, (p - env) * sizeof(WCHAR));
+            memcpy(new_env + (p - env) + len, p, (old_size - (p - env)) * sizeof(WCHAR));
+            p = new_env + (p - env);
+
+            RtlDestroyEnvironment(env);
+            if (!penv)
+            {
+                NtCurrentTeb()->Peb->ProcessParameters->Environment = new_env;
+                NtCurrentTeb()->Peb->ProcessParameters->EnvironmentSize = new_size;
+            }
+            else *penv = new_env;
+        }
+        else
+        {
+            if (len > 0) memmove(p + len, p, (old_size - (p - env)) * sizeof(WCHAR));
+        }
     }
 
     /* Set the new string */

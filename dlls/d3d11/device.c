@@ -1117,10 +1117,12 @@ static void STDMETHODCALLTYPE d3d11_device_context_OMSetRenderTargets(ID3D11Devi
         struct d3d_rendertarget_view *rtv0 = unsafe_impl_from_ID3D11RenderTargetView(rtvs[0]);
         if (rtv0 && rtv0->resource)
         {
-            ID3D11Texture2D *tex_iface = NULL;
-            if (SUCCEEDED(ID3D11Resource_QueryInterface(rtv0->resource, &IID_ID3D11Texture2D, (void **)&tex_iface)))
+            D3D11_RESOURCE_DIMENSION dimension;
+
+            ID3D11Resource_GetType(rtv0->resource, &dimension);
+            if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D)
             {
-                struct d3d_texture2d *tex = unsafe_impl_from_ID3D11Texture2D(tex_iface);
+                struct d3d_texture2d *tex = unsafe_impl_from_ID3D11Texture2D((ID3D11Texture2D *)rtv0->resource);
                 if (tex && tex->has_restriction)
                 {
                     D3D11_RECT cur[WINED3D_MAX_VIEWPORTS];
@@ -1141,7 +1143,6 @@ static void STDMETHODCALLTYPE d3d11_device_context_OMSetRenderTargets(ID3D11Devi
                     }
                     wined3d_device_context_set_scissor_rects(context->wined3d_context, 1, &clipped);
                 }
-                ID3D11Texture2D_Release(tex_iface);
             }
         }
     }
@@ -2841,13 +2842,13 @@ static void STDMETHODCALLTYPE d3d11_device_context_DiscardResource(ID3D11DeviceC
 
     if (resource)
     {
-        ID3D11Texture2D *tex_iface = NULL;
-        if (SUCCEEDED(ID3D11Resource_QueryInterface(resource, &IID_ID3D11Texture2D, (void **)&tex_iface)))
+        D3D11_RESOURCE_DIMENSION dimension;
+
+        ID3D11Resource_GetType(resource, &dimension);
+        if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D)
         {
-            struct d3d_texture2d *tex = unsafe_impl_from_ID3D11Texture2D(tex_iface);
-            BOOL restricted = tex && tex->has_restriction;
-            ID3D11Texture2D_Release(tex_iface);
-            if (restricted)
+            struct d3d_texture2d *tex = unsafe_impl_from_ID3D11Texture2D((ID3D11Texture2D *)resource);
+            if (tex && tex->has_restriction)
                 return;
         }
     }
@@ -5340,6 +5341,7 @@ struct d3d11_shared_tex_link
 };
 
 static struct d3d11_shared_tex_link d3d11_shared_links[MAX_D3D11_SHARED_LINKS];
+static LONG d3d11_shared_link_count;
 static LONG d3d11_shared_syncing;
 
 static CRITICAL_SECTION d3d11_shared_cs;
@@ -5368,6 +5370,9 @@ void d3d11_shared_tex_unlink(struct d3d_texture2d *texture)
     ID3D11Texture2D *to_release[MAX_D3D11_SHARED_LINKS];
     UINT count = 0, i;
 
+    if (!ReadAcquire(&d3d11_shared_link_count))
+        return;
+
     EnterCriticalSection(&d3d11_shared_cs);
     for (i = 0; i < MAX_D3D11_SHARED_LINKS; ++i)
     {
@@ -5377,6 +5382,7 @@ void d3d11_shared_tex_unlink(struct d3d_texture2d *texture)
             d3d11_shared_links[i].active = FALSE;
             d3d11_shared_links[i].src = NULL;
             d3d11_shared_links[i].dst = NULL;
+            InterlockedDecrement(&d3d11_shared_link_count);
             if (d3d11_shared_links[i].staging)
             {
                 to_release[count++] = d3d11_shared_links[i].staging;
@@ -5436,28 +5442,13 @@ static void d3d11_copy_shared_texture(struct d3d_texture2d *src, struct d3d_text
     sub_count = mips * (desc.ArraySize ? desc.ArraySize : 1);
     for (sub = 0; sub < sub_count; ++sub)
     {
-        UINT mip = sub % mips;
-        UINT h = desc.Height >> mip;
-        size_t copy_size;
-        void *tmp;
-
-        if (!h) h = 1;
         hr = ID3D11DeviceContext_Map(src_ctx, (ID3D11Resource *)staging, sub, D3D11_MAP_READ, 0, &mapped);
         if (FAILED(hr))
             continue;
 
-        copy_size = (size_t)mapped.RowPitch * h;
-        tmp = malloc(copy_size);
-        if (tmp)
-            memcpy(tmp, mapped.pData, copy_size);
+        ID3D11DeviceContext_UpdateSubresource(dst_ctx, (ID3D11Resource *)&dst->ID3D11Texture2D_iface,
+                sub, NULL, mapped.pData, mapped.RowPitch, mapped.DepthPitch);
         ID3D11DeviceContext_Unmap(src_ctx, (ID3D11Resource *)staging, sub);
-
-        if (tmp)
-        {
-            ID3D11DeviceContext_UpdateSubresource(dst_ctx, (ID3D11Resource *)&dst->ID3D11Texture2D_iface,
-                    sub, NULL, tmp, mapped.RowPitch, mapped.DepthPitch);
-            free(tmp);
-        }
     }
 
     ID3D11DeviceContext_Release(src_ctx);
@@ -5469,7 +5460,7 @@ static void d3d11_shared_tex_sync_one(struct d3d_texture2d *src_tex)
     struct { struct d3d_texture2d *src; struct d3d_texture2d *dst; UINT idx; } batch[MAX_D3D11_SHARED_LINKS];
     UINT count = 0, i;
 
-    if (!src_tex || InterlockedCompareExchange(&d3d11_shared_syncing, 1, 0) != 0)
+    if (!src_tex || !ReadAcquire(&d3d11_shared_link_count) || InterlockedCompareExchange(&d3d11_shared_syncing, 1, 0) != 0)
         return;
 
     EnterCriticalSection(&d3d11_shared_cs);
@@ -5541,7 +5532,7 @@ static void d3d11_shared_tex_sync_device(ID3D11Device5 *src_dev)
     struct { struct d3d_texture2d *src; struct d3d_texture2d *dst; UINT idx; } batch[MAX_D3D11_SHARED_LINKS];
     UINT count = 0, i;
 
-    if (InterlockedCompareExchange(&d3d11_shared_syncing, 1, 0) != 0)
+    if (!ReadAcquire(&d3d11_shared_link_count) || InterlockedCompareExchange(&d3d11_shared_syncing, 1, 0) != 0)
         return;
 
     EnterCriticalSection(&d3d11_shared_cs);
@@ -5661,6 +5652,7 @@ static HRESULT STDMETHODCALLTYPE d3d11_device_OpenSharedResource1(ID3D11Device5 
                     d3d11_shared_links[i].dst = dst_tex;
                     d3d11_shared_links[i].staging = staging;
                     d3d11_shared_links[i].active = TRUE;
+                    InterlockedIncrement(&d3d11_shared_link_count);
                     staging = NULL;
                     break;
                 }

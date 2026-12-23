@@ -120,7 +120,10 @@ typedef struct tagTREEVIEW_INFO
   HIMAGELIST    himlState;
   int           stateImageHeight;
   int           stateImageWidth;
-  HDPA          items;
+  struct _TREEITEM **itemTable;
+  UINT          itemTableCap;
+  UINT          itemTableCount;
+  BOOL          bRemovingTree;
 
   DWORD lastKeyPressTimestamp;
   WPARAM charCode;
@@ -218,11 +221,147 @@ TREEVIEW_GetInfoPtr(HWND hwnd)
     return (TREEVIEW_INFO *)GetWindowLongPtrW(hwnd, 0);
 }
 
+static inline UINT
+TREEVIEW_HashPtr(const void *ptr)
+{
+    ULONG_PTR key = (ULONG_PTR)ptr;
+    key >>= 4;
+    key ^= (key >> 16) >> 16;
+    key *= 0x45d9f3bu;
+    key ^= key >> 16;
+    return (UINT)key;
+}
+
+static int
+TREEVIEW_ItemSetFind(const TREEVIEW_INFO *infoPtr, const TREEVIEW_ITEM *item)
+{
+    UINT mask, idx;
+
+    if (!item || !infoPtr->itemTable || !infoPtr->itemTableCap)
+        return -1;
+
+    mask = infoPtr->itemTableCap - 1;
+    idx = TREEVIEW_HashPtr(item) & mask;
+    while (infoPtr->itemTable[idx])
+    {
+        if (infoPtr->itemTable[idx] == item)
+            return (int)idx;
+        idx = (idx + 1) & mask;
+    }
+    return -1;
+}
+
+static BOOL
+TREEVIEW_ItemSetRehash(TREEVIEW_INFO *infoPtr, UINT newCap)
+{
+    TREEVIEW_ITEM **newTable;
+    UINT i, mask;
+
+    if (newCap > (~(DWORD)0) / sizeof(*newTable))
+        return FALSE;
+
+    newTable = Alloc((DWORD)(newCap * sizeof(*newTable)));
+    if (!newTable)
+        return FALSE;
+
+    mask = newCap - 1;
+    if (infoPtr->itemTable)
+    {
+        for (i = 0; i < infoPtr->itemTableCap; i++)
+        {
+            TREEVIEW_ITEM *entry = infoPtr->itemTable[i];
+            if (entry)
+            {
+                UINT idx = TREEVIEW_HashPtr(entry) & mask;
+                while (newTable[idx])
+                    idx = (idx + 1) & mask;
+                newTable[idx] = entry;
+            }
+        }
+        Free(infoPtr->itemTable);
+    }
+
+    infoPtr->itemTable = newTable;
+    infoPtr->itemTableCap = newCap;
+    return TRUE;
+}
+
+static BOOL
+TREEVIEW_ItemSetInsert(TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
+{
+    UINT mask, idx;
+
+    if (!item)
+        return FALSE;
+
+    if (!infoPtr->itemTable || infoPtr->itemTableCount >= infoPtr->itemTableCap / 2)
+    {
+        UINT newCap = infoPtr->itemTableCap ? infoPtr->itemTableCap * 2 : 32;
+        if (newCap < infoPtr->itemTableCap)
+            return FALSE;
+        if (!TREEVIEW_ItemSetRehash(infoPtr, newCap))
+            return FALSE;
+    }
+
+    mask = infoPtr->itemTableCap - 1;
+    idx = TREEVIEW_HashPtr(item) & mask;
+    while (infoPtr->itemTable[idx])
+    {
+        if (infoPtr->itemTable[idx] == item)
+            return TRUE;
+        idx = (idx + 1) & mask;
+    }
+
+    infoPtr->itemTable[idx] = item;
+    infoPtr->itemTableCount++;
+    return TRUE;
+}
+
+static void
+TREEVIEW_ItemSetRemove(TREEVIEW_INFO *infoPtr, const TREEVIEW_ITEM *item)
+{
+    UINT mask, i, j, k;
+
+    if (!item || !infoPtr->itemTable || !infoPtr->itemTableCap)
+        return;
+
+    mask = infoPtr->itemTableCap - 1;
+    i = TREEVIEW_HashPtr(item) & mask;
+    while (infoPtr->itemTable[i])
+    {
+        if (infoPtr->itemTable[i] == item)
+        {
+            infoPtr->itemTableCount--;
+            /* Backward-shift subsequent entries in the probe chain (Knuth Algorithm R) */
+            j = i;
+            for (;;)
+            {
+                j = (j + 1) & mask;
+                if (!infoPtr->itemTable[j])
+                    break;
+                k = TREEVIEW_HashPtr(infoPtr->itemTable[j]) & mask;
+                if (((i - k) & mask) < ((j - k) & mask))
+                {
+                    infoPtr->itemTable[i] = infoPtr->itemTable[j];
+                    i = j;
+                }
+            }
+            infoPtr->itemTable[i] = NULL;
+
+            if (!infoPtr->bRemovingTree && infoPtr->itemTableCap > 64 &&
+                infoPtr->itemTableCount < infoPtr->itemTableCap / 8)
+                TREEVIEW_ItemSetRehash(infoPtr, infoPtr->itemTableCap / 2);
+            return;
+        }
+        i = (i + 1) & mask;
+    }
+}
+
 /* Don't call this. Nothing wants an item index. */
 static inline int
 TREEVIEW_GetItemIndex(const TREEVIEW_INFO *infoPtr, HTREEITEM handle)
 {
-    return DPA_GetPtrIndex(infoPtr->items, handle);
+    return TREEVIEW_ItemSetFind(infoPtr, handle);
 }
 
 /* Checks if item has changed and needs to be redrawn */
@@ -1048,7 +1187,7 @@ TREEVIEW_UpdateSubTree(const TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *root)
 /* Item Allocation **********************************************************/
 
 static TREEVIEW_ITEM *
-TREEVIEW_AllocateItem(const TREEVIEW_INFO *infoPtr)
+TREEVIEW_AllocateItem(TREEVIEW_INFO *infoPtr)
 {
     TREEVIEW_ITEM *newItem = Alloc(sizeof(*newItem));
 
@@ -1064,7 +1203,7 @@ TREEVIEW_AllocateItem(const TREEVIEW_INFO *infoPtr)
     newItem->iExpandedImage = (WORD)I_IMAGENONE;
     newItem->infoPtr = infoPtr;
 
-    if (DPA_InsertPtr(infoPtr->items, INT_MAX, newItem) == -1)
+    if (!TREEVIEW_ItemSetInsert(infoPtr, newItem))
     {
         Free(newItem);
         return NULL;
@@ -1078,7 +1217,7 @@ TREEVIEW_AllocateItem(const TREEVIEW_INFO *infoPtr)
 static void
 TREEVIEW_FreeItem(TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
 {
-    DPA_DeletePtr(infoPtr->items, DPA_GetPtrIndex(infoPtr->items, item));
+    TREEVIEW_ItemSetRemove(infoPtr, item);
     if (infoPtr->selectedItem == item)
         infoPtr->selectedItem = NULL;
     if (infoPtr->hotItem == item)
@@ -1561,9 +1700,16 @@ TREEVIEW_RemoveItem(TREEVIEW_INFO *infoPtr, TREEVIEW_ITEM *item)
 static void
 TREEVIEW_RemoveTree(TREEVIEW_INFO *infoPtr)
 {
+    BOOL prevRemoving = infoPtr->bRemovingTree;
+
+    infoPtr->bRemovingTree = TRUE;
     TREEVIEW_RemoveAllChildren(infoPtr, infoPtr->root);
+    infoPtr->bRemovingTree = prevRemoving;
 
     assert(infoPtr->uNumItems == 0);	/* root isn't counted in uNumItems */
+
+    if (!infoPtr->bRemovingTree && infoPtr->itemTableCap > 32 && infoPtr->itemTableCount <= 1)
+        TREEVIEW_ItemSetRehash(infoPtr, 32);
 }
 
 static LRESULT
@@ -1940,16 +2086,6 @@ TREEVIEW_GetFont(const TREEVIEW_INFO *infoPtr)
 }
 
 
-static INT CALLBACK
-TREEVIEW_ResetTextWidth(LPVOID pItem, LPVOID unused)
-{
-    (void)unused;
-
-    ((TREEVIEW_ITEM *)pItem)->textWidth = 0;
-
-    return 1;
-}
-
 static LRESULT
 TREEVIEW_SetFont(TREEVIEW_INFO *infoPtr, HFONT hFont, BOOL bRedraw)
 {
@@ -1972,7 +2108,13 @@ TREEVIEW_SetFont(TREEVIEW_INFO *infoPtr, HFONT hFont, BOOL bRedraw)
     if (uHeight != infoPtr->uItemHeight)
        TREEVIEW_RecalculateVisibleOrder(infoPtr, NULL);
 
-    DPA_EnumCallback(infoPtr->items, TREEVIEW_ResetTextWidth, 0);
+    if (infoPtr->itemTable)
+    {
+        UINT i;
+        for (i = 0; i < infoPtr->itemTableCap; i++)
+            if (infoPtr->itemTable[i])
+                infoPtr->itemTable[i]->textWidth = 0;
+    }
 
     TREEVIEW_UpdateSubTree(infoPtr, infoPtr->root);
     TREEVIEW_UpdateScrollBars(infoPtr);
@@ -5294,7 +5436,11 @@ TREEVIEW_Create(HWND hwnd, const CREATESTRUCTW *lpcs)
     infoPtr->stateImageWidth = 0;
     infoPtr->stateImageHeight = 0;
 
-    infoPtr->items = DPA_Create(16);
+    infoPtr->itemTable = NULL;
+    infoPtr->itemTableCap = 0;
+    infoPtr->itemTableCount = 0;
+    infoPtr->bRemovingTree = FALSE;
+    TREEVIEW_ItemSetRehash(infoPtr, 32);
 
     SystemParametersInfoW(SPI_GETICONTITLELOGFONT, sizeof(lf), &lf, 0);
     infoPtr->hFont = infoPtr->hDefaultFont = CreateFontIndirectW(&lf);
@@ -5340,7 +5486,10 @@ TREEVIEW_Destroy(TREEVIEW_INFO *infoPtr)
     TREEVIEW_RemoveTree(infoPtr);
     /* root isn't freed with other items */
     TREEVIEW_FreeItem(infoPtr, infoPtr->root);
-    DPA_Destroy(infoPtr->items);
+    Free(infoPtr->itemTable);
+    infoPtr->itemTable = NULL;
+    infoPtr->itemTableCap = 0;
+    infoPtr->itemTableCount = 0;
 
     /* Restore original wndproc */
     if (infoPtr->hwndEdit)
@@ -6093,7 +6242,7 @@ TREEVIEW_VerifyItem(TREEVIEW_INFO *infoPtr, const TREEVIEW_ITEM *item)
     assert(item->parent != item);
     assert(item->iLevel == item->parent->iLevel + 1);
 
-    assert(DPA_GetPtrIndex(infoPtr->items, item) != -1);
+    assert(TREEVIEW_ItemSetFind(infoPtr, item) != -1);
 
     TREEVIEW_VerifyItemCommon(infoPtr, item);
 

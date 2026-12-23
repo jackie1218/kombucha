@@ -799,21 +799,24 @@ static int get_header_index( struct request *request, const WCHAR *field, int re
 static DWORD insert_header( struct request *request, struct header *header )
 {
     DWORD count = request->num_headers + 1;
-    struct header *hdrs;
 
-    if (request->headers)
+    if (count > request->headers_cap)
     {
-        if ((hdrs = realloc( request->headers, sizeof(*header) * count )))
-            memset( &hdrs[count - 1], 0, sizeof(*header) );
-    }
-    else hdrs = calloc( 1, sizeof(*header) );
-    if (!hdrs) return ERROR_OUTOFMEMORY;
+        DWORD new_cap = request->headers_cap ? request->headers_cap * 2 : 8;
+        struct header *hdrs;
 
-    request->headers = hdrs;
+        if (new_cap < count) new_cap = count;
+        if (!(hdrs = realloc( request->headers, sizeof(*header) * new_cap ))) return ERROR_OUTOFMEMORY;
+        memset( &hdrs[request->headers_cap], 0, (new_cap - request->headers_cap) * sizeof(*header) );
+        request->headers = hdrs;
+        request->headers_cap = new_cap;
+    }
+
     if (!(request->headers[count - 1].field = wcsdup( header->field ))) return ERROR_OUTOFMEMORY;
     if (!(request->headers[count - 1].value = wcsdup( header->value )))
     {
         free( request->headers[count - 1].field );
+        request->headers[count - 1].field = NULL;
         return ERROR_OUTOFMEMORY;
     }
     request->headers[count - 1].is_request = header->is_request;
@@ -1970,16 +1973,58 @@ static DWORD map_secure_protocols( DWORD mask )
     return ret;
 }
 
-static DWORD ensure_cred_handle( struct request *request )
+static DWORD ensure_cred_handle( struct request *request, CredHandle **ret_cred )
 {
+    struct session *session = request->connect->session;
+    DWORD protocols = map_secure_protocols( session->secure_protocols );
     SECURITY_STATUS status = SEC_E_OK;
     SCHANNEL_CRED cred;
 
-    if (request->cred_handle_initialized) return ERROR_SUCCESS;
+    if (!request->client_cert)
+    {
+        EnterCriticalSection( &session->cs );
+        if (session->cred_handle_initialized)
+        {
+            if (session->cred_handle_protocols == protocols)
+            {
+                *ret_cred = &session->cred_handle;
+                LeaveCriticalSection( &session->cs );
+                return ERROR_SUCCESS;
+            }
+            LeaveCriticalSection( &session->cs );
+        }
+        else
+        {
+            memset( &cred, 0, sizeof(cred) );
+            cred.dwVersion             = SCHANNEL_CRED_VERSION;
+            cred.grbitEnabledProtocols = protocols;
+            status = AcquireCredentialsHandleW( NULL, (WCHAR *)UNISP_NAME_W, SECPKG_CRED_OUTBOUND, NULL, &cred,
+                                                NULL, NULL, &session->cred_handle, NULL );
+            if (status == SEC_E_OK)
+            {
+                session->cred_handle_protocols = protocols;
+                session->cred_handle_initialized = TRUE;
+                *ret_cred = &session->cred_handle;
+            }
+            LeaveCriticalSection( &session->cs );
+            if (status != SEC_E_OK)
+            {
+                WARN( "AcquireCredentialsHandleW failed: %#lx\n", status );
+                return status;
+            }
+            return ERROR_SUCCESS;
+        }
+    }
+
+    if (request->cred_handle_initialized)
+    {
+        *ret_cred = &request->cred_handle;
+        return ERROR_SUCCESS;
+    }
 
     memset( &cred, 0, sizeof(cred) );
     cred.dwVersion             = SCHANNEL_CRED_VERSION;
-    cred.grbitEnabledProtocols = map_secure_protocols( request->connect->session->secure_protocols );
+    cred.grbitEnabledProtocols = protocols;
     if (request->client_cert)
     {
         cred.paCred = &request->client_cert;
@@ -1993,6 +2038,7 @@ static DWORD ensure_cred_handle( struct request *request )
         return status;
     }
     request->cred_handle_initialized = TRUE;
+    *ret_cred = &request->cred_handle;
     return ERROR_SUCCESS;
 }
 
@@ -2123,6 +2169,8 @@ static DWORD open_connection( struct request *request )
 
         if (is_secure)
         {
+            CredHandle *cred_handle;
+
             if (connect->session->proxy_server && wcsicmp( connect->hostname, connect->servername ))
             {
                 if ((ret = secure_proxy_connect( request )))
@@ -2137,9 +2185,9 @@ static DWORD open_connection( struct request *request )
             CertFreeCertificateContext( request->server_cert );
             request->server_cert = NULL;
 
-            if ((ret = ensure_cred_handle( request )) ||
+            if ((ret = ensure_cred_handle( request, &cred_handle )) ||
                 (ret = netconn_secure_connect( netconn, connect->hostname, request->security_flags,
-                                               &request->cred_handle, request->check_revocation )))
+                                               cred_handle, request->check_revocation )))
             {
                 request->netconn = NULL;
                 free( addressW );

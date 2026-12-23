@@ -368,6 +368,7 @@ BOOL X11DRV_ProcessEvents( DWORD mask )
 {
     static const INPUT input = { .type = INPUT_MOUSE, .mi.dwFlags = MOUSEEVENTF_MOVE_NOCOALESCE };
     struct x11drv_thread_data *data = x11drv_thread_data();
+    BOOL had_motion = FALSE;
     XEvent event;
     int count;
 
@@ -377,14 +378,24 @@ BOOL X11DRV_ProcessEvents( DWORD mask )
     for (count = 0; XCheckIfEvent( data->display, &event, filter_event, (XPointer)(UINT_PTR)mask ); count++)
     {
         if (XFilterEvent( &event, None ) || host_window_filter_event( &event )) continue;
+        if (event.type == MotionNotify || event.type == EnterNotify
+#ifdef GenericEvent
+            || event.type == GenericEvent
+#endif
+           )
+            had_motion = TRUE;
         get_event_data( &event );
         call_event_handler( data->display, &event );
         free_event_data( &event );
     }
 
     XFlush( gdi_display );
-    if (count) TRACE( "processed %d events\n", count );
-    NtUserSendHardwareInput( NULL, SEND_HWMSG_RAWINPUT, &input, 0 ); /* flush win32u accumulated motion */
+    if (count)
+    {
+        TRACE( "processed %d events\n", count );
+        if (had_motion)
+            NtUserSendHardwareInput( NULL, SEND_HWMSG_RAWINPUT, &input, 0 ); /* flush win32u accumulated motion */
+    }
 
     if (mask != QS_ALLINPUT || check_fd_events( ConnectionNumber( data->display ), POLLIN )) return FALSE;
     XFlush( data->display ); /* all events have been processed, flush any pending request */

@@ -317,7 +317,7 @@ static const NLS_LOCALE_DATA *user_locale;
 static const NLS_LOCALE_DATA *user_ui_locale;
 
 static CPTABLEINFO codepages[128];
-static unsigned int nb_codepages;
+static LONG nb_codepages;
 
 static struct norm_table *norm_info;
 
@@ -425,6 +425,8 @@ static struct
     const struct jamo_sort        *jamo;            /* table for Jamo compositions */
 } sort;
 
+static WORD ascii_sort_primary[128];
+
 static CRITICAL_SECTION locale_section;
 static CRITICAL_SECTION_DEBUG critsect_debug =
 {
@@ -524,6 +526,19 @@ static void load_sortdefault_nls(void)
 
     locale_sorts = RtlAllocateHeap( GetProcessHeap(), HEAP_ZERO_MEMORY,
                                     locale_table->nb_lcnames * sizeof(*locale_sorts) );
+
+    for (i = 0; i < 128; i++)
+    {
+        union char_weights w;
+        w.val = sort.keys[i];
+        if (w.script >= SCRIPT_PUNCTUATION && w.script <= SCRIPT_LATIN &&
+            w.diacritic == 2 && !(w._case & CASE_COMPR_6) &&
+            ((w._case == 2 && !(i >= 'A' && i <= 'Z')) ||
+             (w._case == (2 | CASE_UPPER) && i >= 'A' && i <= 'Z')))
+            ascii_sort_primary[i] = (w.script << 8) | w.primary;
+        else
+            ascii_sort_primary[i] = 0;
+    }
 }
 
 
@@ -2071,8 +2086,77 @@ void init_locale( HMODULE module )
 }
 
 
+static const WORD ascii_ctypes[3][128] =
+{
+    /* CT_CTYPE1 */
+    {
+        0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220,
+        0x0220, 0x0268, 0x0228, 0x0228, 0x0228, 0x0228, 0x0220, 0x0220,
+        0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220,
+        0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220, 0x0220,
+        0x0248, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210,
+        0x0210, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210,
+        0x0284, 0x0284, 0x0284, 0x0284, 0x0284, 0x0284, 0x0284, 0x0284,
+        0x0284, 0x0284, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210,
+        0x0210, 0x0381, 0x0381, 0x0381, 0x0381, 0x0381, 0x0381, 0x0301,
+        0x0301, 0x0301, 0x0301, 0x0301, 0x0301, 0x0301, 0x0301, 0x0301,
+        0x0301, 0x0301, 0x0301, 0x0301, 0x0301, 0x0301, 0x0301, 0x0301,
+        0x0301, 0x0301, 0x0301, 0x0210, 0x0210, 0x0210, 0x0210, 0x0210,
+        0x0210, 0x0382, 0x0382, 0x0382, 0x0382, 0x0382, 0x0382, 0x0302,
+        0x0302, 0x0302, 0x0302, 0x0302, 0x0302, 0x0302, 0x0302, 0x0302,
+        0x0302, 0x0302, 0x0302, 0x0302, 0x0302, 0x0302, 0x0302, 0x0302,
+        0x0302, 0x0302, 0x0302, 0x0210, 0x0210, 0x0210, 0x0210, 0x0220
+    },
+    /* CT_CTYPE2 */
+    {
+        0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+        0x0000, 0x0009, 0x0008, 0x0009, 0x000a, 0x0008, 0x0000, 0x0000,
+        0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+        0x0000, 0x0000, 0x0000, 0x0000, 0x0008, 0x0008, 0x0008, 0x0009,
+        0x000a, 0x000b, 0x000b, 0x0005, 0x0005, 0x0005, 0x000b, 0x000b,
+        0x000b, 0x000b, 0x000b, 0x0004, 0x0007, 0x0004, 0x0007, 0x0007,
+        0x0003, 0x0003, 0x0003, 0x0003, 0x0003, 0x0003, 0x0003, 0x0003,
+        0x0003, 0x0003, 0x0007, 0x000b, 0x000b, 0x000b, 0x000b, 0x000b,
+        0x000b, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
+        0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
+        0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
+        0x0001, 0x0001, 0x0001, 0x000b, 0x000b, 0x000b, 0x000b, 0x000b,
+        0x000b, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
+        0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
+        0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001,
+        0x0001, 0x0001, 0x0001, 0x000b, 0x000b, 0x000b, 0x000b, 0x0000
+    },
+    /* CT_CTYPE3 */
+    {
+        0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+        0x0000, 0x0008, 0x0008, 0x0008, 0x0008, 0x0008, 0x0000, 0x0000,
+        0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+        0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+        0x0048, 0x0048, 0x0448, 0x0048, 0x0448, 0x0048, 0x0048, 0x0440,
+        0x0048, 0x0048, 0x0048, 0x0048, 0x0048, 0x0440, 0x0048, 0x0448,
+        0x0040, 0x0040, 0x0040, 0x0040, 0x0040, 0x0040, 0x0040, 0x0040,
+        0x0040, 0x0040, 0x0048, 0x0048, 0x0048, 0x0448, 0x0048, 0x0048,
+        0x0448, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040,
+        0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040,
+        0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040,
+        0x8040, 0x8040, 0x8040, 0x0048, 0x0448, 0x0048, 0x044a, 0x0448,
+        0x044a, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040,
+        0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040,
+        0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040, 0x8040,
+        0x8040, 0x8040, 0x8040, 0x0048, 0x0048, 0x0048, 0x0448, 0x0000
+    }
+};
+
+
 static inline WCHAR casemap( const USHORT *table, WCHAR ch )
 {
+    if (ch < 0x80)
+    {
+        if (table == sort.casemap + 2)
+            return (ch >= 'a' && ch <= 'z') ? ch - ('a' - 'A') : ch;
+        if (table == sort.casemap + 2 + sort.casemap[1])
+            return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
+    }
     return ch + table[table[table[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
 }
 
@@ -2109,7 +2193,10 @@ static inline int put_utf16( WCHAR *dst, int pos, int dstlen, unsigned int ch )
 
 static inline WORD get_char_type( DWORD type, WCHAR ch )
 {
-    const BYTE *ptr = sort.ctype_idx + ((const WORD *)sort.ctype_idx)[ch >> 8];
+    const BYTE *ptr;
+
+    if (ch < 0x80) return ascii_ctypes[type / 2][ch];
+    ptr = sort.ctype_idx + ((const WORD *)sort.ctype_idx)[ch >> 8];
     ptr = sort.ctype_idx + ((const WORD *)ptr)[(ch >> 4) & 0x0f] + (ch & 0x0f);
     return sort.ctypes[*ptr * 3 + type / 2];
 }
@@ -2123,6 +2210,70 @@ static inline void map_byterev( const WCHAR *src, int len, WCHAR *dst )
 
 static int casemap_string( const USHORT *table, const WCHAR *src, int srclen, WCHAR *dst, int dstlen )
 {
+    if (table == sort.casemap + 2)
+    {
+        BOOL high_planes = table_has_high_planes( table );
+        int pos = 0;
+
+        while (srclen)
+        {
+            WCHAR ch = *src;
+            if (ch < 0x80)
+            {
+                if (pos < dstlen) dst[pos] = (ch >= 'a' && ch <= 'z') ? ch - ('a' - 'A') : ch;
+                pos++;
+                src++;
+                srclen--;
+            }
+            else if (high_planes && srclen > 1 && IS_SURROGATE_PAIR( src[0], src[1] ))
+            {
+                unsigned int wch = casemap_high( table, src[0], src[1] );
+                pos += put_utf16( dst, pos, dstlen, wch );
+                src += 2;
+                srclen -= 2;
+            }
+            else
+            {
+                if (pos < dstlen) dst[pos] = ch + table[table[table[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
+                pos++;
+                src++;
+                srclen--;
+            }
+        }
+        return pos;
+    }
+    if (table == sort.casemap + 2 + sort.casemap[1])
+    {
+        BOOL high_planes = table_has_high_planes( table );
+        int pos = 0;
+
+        while (srclen)
+        {
+            WCHAR ch = *src;
+            if (ch < 0x80)
+            {
+                if (pos < dstlen) dst[pos] = (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
+                pos++;
+                src++;
+                srclen--;
+            }
+            else if (high_planes && srclen > 1 && IS_SURROGATE_PAIR( src[0], src[1] ))
+            {
+                unsigned int wch = casemap_high( table, src[0], src[1] );
+                pos += put_utf16( dst, pos, dstlen, wch );
+                src += 2;
+                srclen -= 2;
+            }
+            else
+            {
+                if (pos < dstlen) dst[pos] = ch + table[table[table[ch >> 8] + ((ch >> 4) & 0x0f)] + (ch & 0x0f)];
+                pos++;
+                src++;
+                srclen--;
+            }
+        }
+        return pos;
+    }
     if (table_has_high_planes( table ))
     {
         unsigned int ch;
@@ -2273,7 +2424,7 @@ static const CPTABLEINFO *get_codepage_table( UINT codepage )
 {
     static const CPTABLEINFO utf7_cpinfo = { CP_UTF7, 5, '?', 0xfffd, '?', '?' };
     static const CPTABLEINFO utf8_cpinfo = { CP_UTF8, 4, '?', 0xfffd, '?', '?' };
-    unsigned int i;
+    unsigned int i, count;
     USHORT *ptr;
     SIZE_T size;
 
@@ -2295,9 +2446,12 @@ static const CPTABLEINFO *get_codepage_table( UINT codepage )
     if (codepage == CP_UTF8) return &utf8_cpinfo;
     if (codepage == CP_UTF7) return &utf7_cpinfo;
 
+    count = ReadAcquire( &nb_codepages );
+    for (i = 0; i < count; i++) if (codepages[i].CodePage == codepage) return &codepages[i];
+
     RtlEnterCriticalSection( &locale_section );
 
-    for (i = 0; i < nb_codepages; i++) if (codepages[i].CodePage == codepage) goto done;
+    for (i = 0; i < (unsigned int)nb_codepages; i++) if (codepages[i].CodePage == codepage) goto done;
 
     if (i == ARRAY_SIZE( codepages ))
     {
@@ -2312,7 +2466,7 @@ static const CPTABLEINFO *get_codepage_table( UINT codepage )
         return NULL;
     }
     RtlInitCodePageTable( ptr, &codepages[i] );
-    nb_codepages++;
+    WriteRelease( &nb_codepages, i + 1 );
 done:
     RtlLeaveCriticalSection( &locale_section );
     return &codepages[i];
@@ -3727,14 +3881,14 @@ static BOOL remove_unneeded_weights( const struct sortguid *sortid, struct sortk
 
 static void free_sortkey_state( struct sortkey_state *s )
 {
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_primary.new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_diacritic.new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_case.new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_special.new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[0].new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[1].new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[2].new_buf );
-    RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[3].new_buf );
+    if (s->key_primary.new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_primary.new_buf );
+    if (s->key_diacritic.new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_diacritic.new_buf );
+    if (s->key_case.new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_case.new_buf );
+    if (s->key_special.new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_special.new_buf );
+    if (s->key_extra[0].new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[0].new_buf );
+    if (s->key_extra[1].new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[1].new_buf );
+    if (s->key_extra[2].new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[2].new_buf );
+    if (s->key_extra[3].new_buf) RtlFreeHeap( GetProcessHeap(), 0, s->key_extra[3].new_buf );
 }
 
 static int append_weights( const struct sortguid *sortid, DWORD flags,
@@ -3916,11 +4070,45 @@ static int compare_string( const struct sortguid *sortid, DWORD flags,
     UINT except = sortid->except;
     const WCHAR *compr_tables[8];
 
+    if ((flags & NORM_LINGUISTIC_CASING) && except && sortid->ling_except) except = sortid->ling_except;
+
+    if (!except && !sortid->flags &&
+        !(flags & (SORT_DIGITSASNUMBERS | NORM_IGNORESYMBOLS | NORM_IGNORENONSPACE |
+                   NORM_IGNOREWIDTH | NORM_IGNOREKANATYPE | LINGUISTIC_IGNOREDIACRITIC)))
+    {
+        WORD min_w = (flags & SORT_STRINGSORT) ? (SCRIPT_PUNCTUATION << 8) : (SCRIPT_SYMBOL_1 << 8);
+        int min_len = min( srclen1, srclen2 );
+        int case_diff = 0;
+
+        for (i = 0; i < min_len; i++)
+        {
+            WCHAR c1 = src1[i], c2 = src2[i];
+            WORD w1, w2;
+
+            if ((c1 | c2) >= 0x80) goto slow_path;
+            w1 = ascii_sort_primary[c1];
+            if (w1 < min_w) goto slow_path;
+            if (c1 == c2) continue;
+            w2 = ascii_sort_primary[c2];
+            if (w2 < min_w) goto slow_path;
+            if (w1 != w2) return (int)w1 - (int)w2;
+            if (!case_diff)
+                case_diff = (c1 >= 'A' && c1 <= 'Z') - (c2 >= 'A' && c2 <= 'Z');
+        }
+        if (srclen1 != srclen2)
+        {
+            WCHAR extra = (srclen1 < srclen2) ? src2[i] : src1[i];
+            if (extra >= 0x80 || ascii_sort_primary[extra] < min_w) goto slow_path;
+            return (srclen1 < srclen2) ? -1 : 1;
+        }
+        return (flags & (NORM_IGNORECASE | LINGUISTIC_IGNORECASE)) ? 0 : case_diff;
+    }
+
+slow_path:
     compr_tables[0] = NULL;
     if (flags & NORM_IGNORECASE) case_mask &= ~(CASE_UPPER | CASE_SUBSCRIPT);
     if (flags & NORM_IGNOREWIDTH) case_mask &= ~CASE_FULLWIDTH;
     if (flags & NORM_IGNOREKANATYPE) case_mask &= ~CASE_KATAKANA;
-    if ((flags & NORM_LINGUISTIC_CASING) && except && sortid->ling_except) except = sortid->ling_except;
 
     init_sortkey_state( &s1, flags, srclen1, primary1, sizeof(primary1) );
     init_sortkey_state( &s2, flags, srclen2, primary2, sizeof(primary2) );
@@ -3969,6 +4157,59 @@ done:
 }
 
 
+static BOOL sortkey_equals_trimmed( const struct sortkey *key, const struct sortkey *val,
+                                    BYTE ignore, BOOL eq_only, BOOL reverse )
+{
+    UINT len = key->len;
+
+    if (reverse)
+    {
+        UINT start = 0, i;
+        while (start < len && key->buf[start] <= ignore) start++;
+        if (len - start != val->len) return FALSE;
+        for (i = 0; i < val->len; i++)
+            if (key->buf[len - 1 - i] != val->buf[i]) return FALSE;
+        return TRUE;
+    }
+    if (eq_only)
+    {
+        while (len > 0 && key->buf[len - 1] == ignore) len--;
+    }
+    else
+    {
+        while (len > 0 && key->buf[len - 1] <= ignore) len--;
+    }
+    return len == val->len && !memcmp( key->buf, val->buf, len );
+}
+
+static BOOL match_secondary_weights( const struct sortguid *sortid, const struct sortkey_state *s,
+                                     const struct sortkey_state *val, BOOL have_extra_val )
+{
+    static const BYTE extra_ignore[4] = { 0xc4 | CASE_FULLSIZE, 0x03, 0xc4 | CASE_KATAKANA, 0xc4 | CASE_FULLWIDTH };
+    BOOL have_extra = (s->key_extra[2].len != 0);
+    int i;
+
+    if (!sortkey_equals_trimmed( &s->key_diacritic, &val->key_diacritic, 2, FALSE,
+                                 (sortid->flags & FLAG_REVERSEDIACRITICS) != 0 ))
+        return FALSE;
+    if (!sortkey_equals_trimmed( &s->key_case, &val->key_case, 2, FALSE, FALSE ))
+        return FALSE;
+
+    if (have_extra && have_extra_val)
+    {
+        for (i = 0; i < 4; i++)
+            if (!sortkey_equals_trimmed( &s->key_extra[i], &val->key_extra[i], extra_ignore[i], TRUE, FALSE ))
+                return FALSE;
+    }
+    else if (have_extra || have_extra_val) return FALSE;
+
+    if (s->key_special.len != val->key_special.len ||
+        memcmp( s->key_special.buf, val->key_special.buf, s->key_special.len ))
+        return FALSE;
+
+    return TRUE;
+}
+
 /* implementation of FindNLSStringEx */
 static int find_substring( const struct sortguid *sortid, DWORD flags, const WCHAR *src, int srclen,
                            const WCHAR *value, int valuelen, int *reslen )
@@ -3977,8 +4218,8 @@ static int find_substring( const struct sortguid *sortid, DWORD flags, const WCH
     struct sortkey_state val;
     BYTE primary[32];
     BYTE primary_val[256];
-    int i, start, len, found = -1, foundlen = 0, pos = 0;
-    BOOL have_extra, have_extra_val;
+    int start, len, found = -1, foundlen = 0, pos = 0;
+    BOOL have_extra_val;
     BYTE case_mask = 0x3f;
     UINT except = sortid->except;
     const WCHAR *compr_tables[8];
@@ -4010,40 +4251,29 @@ static int find_substring( const struct sortguid *sortid, DWORD flags, const WCH
                                            case_mask, except, compr_tables, &s, TRUE );
 
                 if (s.primary_pos + s.key_primary.len > val.key_primary.len ||
-                    memcmp( primary, val.key_primary.buf + s.primary_pos, s.key_primary.len ))
+                    memcmp( s.key_primary.buf, val.key_primary.buf + s.primary_pos, s.key_primary.len ))
                 {
-                    len = srclen + 1;
-                    goto next;
+                    goto next_start;
                 }
                 s.primary_pos += s.key_primary.len;
                 s.key_primary.len = 0;
             }
             if (s.primary_pos < val.key_primary.len) continue;
 
-            have_extra = remove_unneeded_weights( sortid, &s );
-            if (compare_sortkeys( &s.key_diacritic, &val.key_diacritic, FALSE )) goto next;
-            if (compare_sortkeys( &s.key_case, &val.key_case, FALSE )) goto next;
-
-            if (have_extra && have_extra_val)
+            if (match_secondary_weights( sortid, &s, &val, have_extra_val ))
             {
-                for (i = 0; i < 4; i++)
-                    if (compare_sortkeys( &s.key_extra[i], &val.key_extra[i], i != 1 )) goto next;
+                found = start;
+                foundlen = pos - start;
+                break;  /* no need to continue checking longer strings */
             }
-            else if (have_extra || have_extra_val) goto next;
-
-            if (compare_sortkeys( &s.key_special, &val.key_special, FALSE )) goto next;
-
-            found = start;
-            foundlen = pos - start;
-            len = srclen;  /* no need to continue checking longer strings */
-
-        next:
-            /* reset state */
-            s.key_primary.len = s.key_diacritic.len = s.key_case.len = s.key_special.len = 0;
-            s.key_extra[0].len = s.key_extra[1].len = s.key_extra[2].len = s.key_extra[3].len = 0;
-            s.primary_pos = 0;
-            pos = start;
+            if (len < pos) len = pos;
         }
+    next_start:
+        /* reset state */
+        s.key_primary.len = s.key_diacritic.len = s.key_case.len = s.key_special.len = 0;
+        s.key_extra[0].len = s.key_extra[1].len = s.key_extra[2].len = s.key_extra[3].len = 0;
+        s.primary_pos = 0;
+
         if (flags & FIND_STARTSWITH) break;
         if (flags & FIND_FROMSTART && found != -1) break;
     }
@@ -6216,6 +6446,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetProcessPreferredUILanguages( DWORD flags, ULONG
 BOOL WINAPI DECLSPEC_HOTPATCH GetStringTypeA( LCID locale, DWORD type, const char *src, int count,
                                               WORD *chartype )
 {
+    WCHAR bufW[256];
     UINT cp;
     INT countW;
     LPWSTR srcW;
@@ -6224,6 +6455,12 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetStringTypeA( LCID locale, DWORD type, const cha
     if (count == -1) count = strlen(src) + 1;
 
     cp = get_lcid_codepage( locale, 0 );
+    if (src && count > 0 && count <= (int)ARRAY_SIZE(bufW))
+    {
+        countW = MultiByteToWideChar( cp, 0, src, count, bufW, ARRAY_SIZE(bufW) );
+        if (countW)
+            return GetStringTypeW( type, bufW, countW, chartype );
+    }
     countW = MultiByteToWideChar(cp, 0, src, count, NULL, 0);
     if((srcW = HeapAlloc(GetProcessHeap(), 0, countW * sizeof(WCHAR))))
     {
@@ -7071,8 +7308,9 @@ INT WINAPI DECLSPEC_HOTPATCH LCMapStringA( LCID lcid, DWORD flags, const char *s
                                            char *dst, int dstlen )
 {
     WCHAR *bufW = NtCurrentTeb()->StaticUnicodeBuffer;
-    LPWSTR srcW, dstW;
-    INT ret = 0, srclenW, dstlenW;
+    WCHAR dst_stack[260];
+    LPWSTR srcW, dstW = NULL;
+    INT ret = 0, srclenW, dstlenW = 0;
     UINT locale_cp = CP_ACP;
 
     if (!src || !srclen || dstlen < 0)
@@ -7114,18 +7352,29 @@ INT WINAPI DECLSPEC_HOTPATCH LCMapStringA( LCID lcid, DWORD flags, const char *s
         goto done;
     }
 
-    dstlenW = LCMapStringW( lcid, flags, srcW, srclenW, NULL, 0 );
-    if (!dstlenW) goto done;
-
-    dstW = HeapAlloc( GetProcessHeap(), 0, dstlenW * sizeof(WCHAR) );
-    if (!dstW)
+    if (srclenW <= (int)ARRAY_SIZE(dst_stack))
     {
-        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
-        goto done;
+        DWORD err = GetLastError();
+        dstlenW = LCMapStringW( lcid, flags, srcW, srclenW, dst_stack, ARRAY_SIZE(dst_stack) );
+        if (dstlenW) dstW = dst_stack;
+        else if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) goto done;
+        else SetLastError( err );
     }
-    LCMapStringW( lcid, flags, srcW, srclenW, dstW, dstlenW );
+    if (!dstlenW)
+    {
+        dstlenW = LCMapStringW( lcid, flags, srcW, srclenW, NULL, 0 );
+        if (!dstlenW) goto done;
+
+        dstW = HeapAlloc( GetProcessHeap(), 0, dstlenW * sizeof(WCHAR) );
+        if (!dstW)
+        {
+            SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+            goto done;
+        }
+        LCMapStringW( lcid, flags, srcW, srclenW, dstW, dstlenW );
+    }
     ret = WideCharToMultiByte( locale_cp, 0, dstW, dstlenW, dst, dstlen, NULL, NULL );
-    HeapFree( GetProcessHeap(), 0, dstW );
+    if (dstW != dst_stack) HeapFree( GetProcessHeap(), 0, dstW );
 
 done:
     if (srcW != bufW) HeapFree( GetProcessHeap(), 0, srcW );

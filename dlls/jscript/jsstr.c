@@ -17,6 +17,7 @@
  */
 
 #include <assert.h>
+#include <wchar.h>
 
 #include "jscript.h"
 
@@ -130,10 +131,10 @@ static int jsstr_cmp_str(jsstr_t *jsstr, const WCHAR *str, unsigned len)
 
     switch(jsstr_tag(jsstr)) {
     case JSSTR_INLINE:
-        ret = memcmp(jsstr_as_inline(jsstr)->buf, str, len*sizeof(WCHAR));
+        ret = wmemcmp(jsstr_as_inline(jsstr)->buf, str, len);
         return ret || jsstr_length(jsstr) == len ? ret : 1;
     case JSSTR_HEAP:
-        ret = memcmp(jsstr_as_heap(jsstr)->buf, str, len*sizeof(WCHAR));
+        ret = wmemcmp(jsstr_as_heap(jsstr)->buf, str, len);
         return ret || jsstr_length(jsstr) == len ? ret : 1;
     case JSSTR_ROPE: {
         jsstr_rope_t *rope = jsstr_as_rope(jsstr);
@@ -168,7 +169,7 @@ static int ropes_cmp(jsstr_rope_t *left, jsstr_rope_t *right)
 
         jsstr_rope_extract(left, cmp_off, cmp_size, left_buf);
         jsstr_rope_extract(right, cmp_off, cmp_size, right_buf);
-        ret = memcmp(left_buf, right_buf, cmp_size);
+        ret = wmemcmp(left_buf, right_buf, cmp_size);
         if(ret)
             return ret;
 

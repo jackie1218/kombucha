@@ -259,55 +259,128 @@ done:
 }
 
 
+struct pe_rsrc_ctx
+{
+    HANDLE handle;
+    DWORD file_base;
+    DWORD raw_size;
+    DWORD dir_size;
+};
+
+static DWORD read_data( HANDLE handle, DWORD offset, void *data, DWORD len )
+{
+    DWORD res;
+
+    SetFilePointer( handle, offset, NULL, FILE_BEGIN );
+    if (!ReadFile( handle, data, len, &res, NULL )) res = 0;
+    return res;
+}
+
+static BOOL read_rsrc_data( const struct pe_rsrc_ctx *ctx, DWORD offset, void *data, DWORD len )
+{
+    if (offset > ctx->dir_size || len > ctx->dir_size - offset)
+        return FALSE;
+
+    if (offset < ctx->raw_size)
+    {
+        DWORD to_read = min( len, ctx->raw_size - offset );
+        if (read_data( ctx->handle, ctx->file_base + offset, data, to_read ) != to_read)
+            return FALSE;
+        if (to_read < len)
+            memset( (char *)data + to_read, 0, len - to_read );
+    }
+    else
+    {
+        memset( data, 0, len );
+    }
+    return TRUE;
+}
+
+static BOOL search_rsrc_entries_by_id( const IMAGE_RESOURCE_DIRECTORY_ENTRY *entries,
+                                       DWORD count, WORD id, DWORD dir_size, DWORD *out_offset )
+{
+    int min = 0, max = (int)count - 1, pos;
+
+    while (min <= max)
+    {
+        pos = (min + max) / 2;
+        if (entries[pos].Id == id)
+        {
+            DWORD offset = entries[pos].OffsetToDirectory;
+            if (offset > dir_size - sizeof(IMAGE_RESOURCE_DIRECTORY)) return FALSE;
+            *out_offset = offset;
+            return TRUE;
+        }
+        if (entries[pos].Id > id) max = pos - 1;
+        else min = pos + 1;
+    }
+    return FALSE;
+}
+
+
 /**********************************************************************
  *  find_entry_by_id
  *
  * Find an entry by id in a resource directory
  * Copied from loader/pe_resource.c
  */
-static const IMAGE_RESOURCE_DIRECTORY *find_entry_by_id( const IMAGE_RESOURCE_DIRECTORY *dir,
-                                                         WORD id, const void *root,
-                                                         DWORD root_size )
+static BOOL find_entry_by_id( const struct pe_rsrc_ctx *ctx, DWORD dir_offset,
+                              WORD id, DWORD *out_offset )
 {
-    const IMAGE_RESOURCE_DIRECTORY_ENTRY *entry;
-    int min, max, pos;
+    BYTE stack_buf[sizeof(IMAGE_RESOURCE_DIRECTORY) + 64 * sizeof(IMAGE_RESOURCE_DIRECTORY_ENTRY)];
+    const IMAGE_RESOURCE_DIRECTORY *dir;
+    const IMAGE_RESOURCE_DIRECTORY_ENTRY *entries;
+    IMAGE_RESOURCE_DIRECTORY_ENTRY *heap_entries = NULL;
+    DWORD avail, chunk, named_count, id_count, max_entries;
+    BOOL ret;
 
-    entry = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(dir + 1);
-    min = dir->NumberOfNamedEntries;
-    max = min + dir->NumberOfIdEntries - 1;
+    if (dir_offset > ctx->dir_size || ctx->dir_size - dir_offset < sizeof(*dir))
+        return FALSE;
 
-    if (max >= (root_size - ((INT_PTR)dir - (INT_PTR)root) - sizeof(*dir)) / sizeof(*entry))
-        return NULL;
+    avail = ctx->dir_size - dir_offset;
+    chunk = min( avail, (DWORD)sizeof(stack_buf) );
+    if (!read_rsrc_data( ctx, dir_offset, stack_buf, chunk ))
+        return FALSE;
 
-    while (min <= max)
+    dir = (const IMAGE_RESOURCE_DIRECTORY *)stack_buf;
+    named_count = dir->NumberOfNamedEntries;
+    id_count = dir->NumberOfIdEntries;
+    max_entries = (avail - sizeof(*dir)) / sizeof(*entries);
+
+    if (!id_count || named_count + id_count > max_entries)
+        return FALSE;
+
+    if (sizeof(*dir) + (named_count + id_count) * sizeof(*entries) <= chunk)
     {
-        pos = (min + max) / 2;
-        if (entry[pos].Id == id)
-        {
-            DWORD offset = entry[pos].OffsetToDirectory;
-            if (offset > root_size - sizeof(*dir)) return NULL;
-            return (const IMAGE_RESOURCE_DIRECTORY *)((const char *)root + offset);
-        }
-        if (entry[pos].Id > id) max = pos - 1;
-        else min = pos + 1;
+        entries = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(stack_buf + sizeof(*dir)) + named_count;
     }
-    return NULL;
-}
+    else
+    {
+        DWORD entries_off = dir_offset + sizeof(*dir) + named_count * sizeof(*entries);
+        DWORD entries_bytes = id_count * sizeof(*entries);
 
+        if (entries_bytes <= sizeof(stack_buf))
+        {
+            if (!read_rsrc_data( ctx, entries_off, stack_buf, entries_bytes ))
+                return FALSE;
+            entries = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)stack_buf;
+        }
+        else
+        {
+            heap_entries = HeapAlloc( GetProcessHeap(), 0, entries_bytes );
+            if (!heap_entries) return FALSE;
+            if (!read_rsrc_data( ctx, entries_off, heap_entries, entries_bytes ))
+            {
+                HeapFree( GetProcessHeap(), 0, heap_entries );
+                return FALSE;
+            }
+            entries = heap_entries;
+        }
+    }
 
-/**********************************************************************
- *  find_entry_default
- *
- * Find a default entry in a resource directory
- * Copied from loader/pe_resource.c
- */
-static const IMAGE_RESOURCE_DIRECTORY *find_entry_default( const IMAGE_RESOURCE_DIRECTORY *dir,
-                                                           const void *root )
-{
-    const IMAGE_RESOURCE_DIRECTORY_ENTRY *entry;
-
-    entry = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(dir + 1);
-    return (const IMAGE_RESOURCE_DIRECTORY *)((const char *)root + entry->OffsetToDirectory);
+    ret = search_rsrc_entries_by_id( entries, id_count, id, ctx->dir_size, out_offset );
+    if (heap_entries) HeapFree( GetProcessHeap(), 0, heap_entries );
+    return ret;
 }
 
 
@@ -328,13 +401,37 @@ static inline int push_language( WORD *list, int pos, WORD lang )
 /**********************************************************************
  *  find_entry_language
  */
-static const IMAGE_RESOURCE_DIRECTORY *find_entry_language( const IMAGE_RESOURCE_DIRECTORY *dir,
-                                                            const void *root, DWORD root_size,
-                                                            DWORD flags )
+static BOOL find_entry_language( const struct pe_rsrc_ctx *ctx, DWORD dir_offset,
+                                 DWORD flags, DWORD *out_offset )
 {
-    const IMAGE_RESOURCE_DIRECTORY *ret;
+    BYTE stack_buf[sizeof(IMAGE_RESOURCE_DIRECTORY) + 64 * sizeof(IMAGE_RESOURCE_DIRECTORY_ENTRY)];
+    const IMAGE_RESOURCE_DIRECTORY *dir;
+    const IMAGE_RESOURCE_DIRECTORY_ENTRY *entries = NULL;
+    IMAGE_RESOURCE_DIRECTORY_ENTRY *heap_entries = NULL;
+    IMAGE_RESOURCE_DIRECTORY_ENTRY first_entry;
+    BOOL have_first = FALSE;
+    DWORD avail, chunk, named_count, id_count, max_entries;
     WORD list[9];
     int i, pos = 0;
+
+    if (dir_offset > ctx->dir_size || ctx->dir_size - dir_offset < sizeof(*dir))
+        return FALSE;
+
+    avail = ctx->dir_size - dir_offset;
+    chunk = min( avail, (DWORD)sizeof(stack_buf) );
+    if (!read_rsrc_data( ctx, dir_offset, stack_buf, chunk ))
+        return FALSE;
+
+    dir = (const IMAGE_RESOURCE_DIRECTORY *)stack_buf;
+    named_count = dir->NumberOfNamedEntries;
+    id_count = dir->NumberOfIdEntries;
+    max_entries = (avail - sizeof(*dir)) / sizeof(*entries);
+
+    if (chunk >= sizeof(*dir) + sizeof(first_entry))
+    {
+        memcpy( &first_entry, stack_buf + sizeof(*dir), sizeof(first_entry) );
+        have_first = TRUE;
+    }
 
     if (flags & FILE_VER_GET_LOCALISED)
     {
@@ -355,18 +452,52 @@ static const IMAGE_RESOURCE_DIRECTORY *find_entry_language( const IMAGE_RESOURCE
         pos = push_language( list, pos, MAKELANGID( LANG_ENGLISH, SUBLANG_DEFAULT ) );
     }
 
-    for (i = 0; i < pos; i++) if ((ret = find_entry_by_id( dir, list[i], root, root_size ))) return ret;
-    return find_entry_default( dir, root );
-}
+    if (id_count && named_count + id_count <= max_entries)
+    {
+        if (sizeof(*dir) + (named_count + id_count) * sizeof(*entries) <= chunk)
+        {
+            entries = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)(stack_buf + sizeof(*dir)) + named_count;
+        }
+        else
+        {
+            DWORD entries_off = dir_offset + sizeof(*dir) + named_count * sizeof(*entries);
+            DWORD entries_bytes = id_count * sizeof(*entries);
 
+            if (entries_bytes <= sizeof(stack_buf))
+            {
+                if (read_rsrc_data( ctx, entries_off, stack_buf, entries_bytes ))
+                    entries = (const IMAGE_RESOURCE_DIRECTORY_ENTRY *)stack_buf;
+            }
+            else
+            {
+                heap_entries = HeapAlloc( GetProcessHeap(), 0, entries_bytes );
+                if (heap_entries)
+                {
+                    if (read_rsrc_data( ctx, entries_off, heap_entries, entries_bytes ))
+                        entries = heap_entries;
+                }
+            }
+        }
 
-static DWORD read_data( HANDLE handle, DWORD offset, void *data, DWORD len )
-{
-    DWORD res;
+        if (entries)
+        {
+            for (i = 0; i < pos; i++)
+            {
+                if (search_rsrc_entries_by_id( entries, id_count, list[i], ctx->dir_size, out_offset ))
+                {
+                    if (heap_entries) HeapFree( GetProcessHeap(), 0, heap_entries );
+                    return TRUE;
+                }
+            }
+        }
+        if (heap_entries) HeapFree( GetProcessHeap(), 0, heap_entries );
+    }
 
-    SetFilePointer( handle, offset, NULL, FILE_BEGIN );
-    if (!ReadFile( handle, data, len, &res, NULL )) res = 0;
-    return res;
+    /* default fallback: first entry in directory */
+    if (!have_first || first_entry.OffsetToDirectory > ctx->dir_size - sizeof(IMAGE_RESOURCE_DATA_ENTRY))
+        return FALSE;
+    *out_offset = first_entry.OffsetToDirectory;
+    return TRUE;
 }
 
 /***********************************************************************
@@ -447,12 +578,11 @@ static BOOL find_pe_resource( HANDLE handle, DWORD *resLen, DWORD *resOff, DWORD
     } pehd;
     DWORD pehdoffset = *resOff;
     PIMAGE_DATA_DIRECTORY resDataDir;
-    PIMAGE_SECTION_HEADER sections;
-    LPBYTE resSection;
-    DWORD len, section_size, data_size, resDirSize;
-    const void *resDir;
-    const IMAGE_RESOURCE_DIRECTORY *resPtr;
-    const IMAGE_RESOURCE_DATA_ENTRY *resData;
+    IMAGE_SECTION_HEADER stack_sections[16];
+    PIMAGE_SECTION_HEADER sections = stack_sections;
+    struct pe_rsrc_ctx ctx;
+    IMAGE_RESOURCE_DATA_ENTRY resData;
+    DWORD len, section_size, data_size, rva_off, dir_offset;
     int i, nSections;
     BOOL ret = FALSE;
 
@@ -481,17 +611,18 @@ static BOOL find_pe_resource( HANDLE handle, DWORD *resLen, DWORD *resOff, DWORD
 
     /* Read in section table */
     nSections = pehd.nt32.FileHeader.NumberOfSections;
-    sections = HeapAlloc( GetProcessHeap(), 0,
-                          nSections * sizeof(IMAGE_SECTION_HEADER) );
-    if ( !sections ) return FALSE;
+    if ( !nSections ) return FALSE;
+    if (nSections > ARRAY_SIZE(stack_sections))
+    {
+        sections = HeapAlloc( GetProcessHeap(), 0,
+                              nSections * sizeof(IMAGE_SECTION_HEADER) );
+        if ( !sections ) return FALSE;
+    }
 
     len = FIELD_OFFSET( IMAGE_NT_HEADERS32, OptionalHeader ) + pehd.nt32.FileHeader.SizeOfOptionalHeader;
     if (read_data( handle, pehdoffset + len, sections, nSections * sizeof(IMAGE_SECTION_HEADER) ) !=
         nSections * sizeof(IMAGE_SECTION_HEADER))
-    {
-        HeapFree( GetProcessHeap(), 0, sections );
-        return FALSE;
-    }
+        goto done;
 
     /* Find resource section */
     for ( i = 0; i < nSections; i++ )
@@ -502,54 +633,43 @@ static BOOL find_pe_resource( HANDLE handle, DWORD *resLen, DWORD *resOff, DWORD
 
     if ( i == nSections )
     {
-        HeapFree( GetProcessHeap(), 0, sections );
         TRACE("Couldn't find resource section\n" );
-        return FALSE;
+        goto done;
     }
 
-    /* Read in resource section */
+    /* Traverse resource directory headers/entries on demand */
     data_size = sections[i].SizeOfRawData;
     section_size = max( data_size, sections[i].Misc.VirtualSize );
-    resSection = HeapAlloc( GetProcessHeap(), 0, section_size );
-    if ( !resSection )
-    {
-        HeapFree( GetProcessHeap(), 0, sections );
-        return FALSE;
-    }
+    rva_off = resDataDir->VirtualAddress - sections[i].VirtualAddress;
 
-    if (read_data( handle, sections[i].PointerToRawData, resSection, data_size ) != data_size) goto done;
-    if (data_size < section_size) memset( (char *)resSection + data_size, 0, section_size - data_size );
+    ctx.handle = handle;
+    ctx.file_base = sections[i].PointerToRawData + rva_off;
+    ctx.raw_size = data_size - rva_off;
+    ctx.dir_size = section_size - rva_off;
 
-    /* Find resource */
-    resDir = resSection + (resDataDir->VirtualAddress - sections[i].VirtualAddress);
-    resDirSize = section_size - (resDataDir->VirtualAddress - sections[i].VirtualAddress);
-
-    resPtr = resDir;
-    resPtr = find_entry_by_id( resPtr, VS_FILE_INFO, resDir, resDirSize );
-    if ( !resPtr )
+    if (!find_entry_by_id( &ctx, 0, VS_FILE_INFO, &dir_offset ))
     {
         TRACE("No typeid entry found\n" );
         goto done;
     }
-    resPtr = find_entry_by_id( resPtr, VS_VERSION_INFO, resDir, resDirSize );
-    if ( !resPtr )
+    if (!find_entry_by_id( &ctx, dir_offset, VS_VERSION_INFO, &dir_offset ))
     {
         TRACE("No resid entry found\n" );
         goto done;
     }
-    resPtr = find_entry_language( resPtr, resDir, resDirSize, flags );
-    if ( !resPtr )
+    if (!find_entry_language( &ctx, dir_offset, flags, &dir_offset ))
     {
         TRACE("No default language entry found\n" );
         goto done;
     }
+    if (!read_rsrc_data( &ctx, dir_offset, &resData, sizeof(resData) ))
+        goto done;
 
     /* Find resource data section */
-    resData = (const IMAGE_RESOURCE_DATA_ENTRY*)resPtr;
     for ( i = 0; i < nSections; i++ )
-        if (    resData->OffsetToData >= sections[i].VirtualAddress
-             && resData->OffsetToData <  sections[i].VirtualAddress +
-                                         sections[i].SizeOfRawData )
+        if (    resData.OffsetToData >= sections[i].VirtualAddress
+             && resData.OffsetToData <  sections[i].VirtualAddress +
+                                        sections[i].SizeOfRawData )
             break;
 
     if ( i == nSections )
@@ -559,13 +679,13 @@ static BOOL find_pe_resource( HANDLE handle, DWORD *resLen, DWORD *resOff, DWORD
     }
 
     /* Return resource data */
-    *resLen = resData->Size;
-    *resOff = resData->OffsetToData - sections[i].VirtualAddress + sections[i].PointerToRawData;
+    *resLen = resData.Size;
+    *resOff = resData.OffsetToData - sections[i].VirtualAddress + sections[i].PointerToRawData;
     ret = TRUE;
 
  done:
-    HeapFree( GetProcessHeap(), 0, resSection );
-    HeapFree( GetProcessHeap(), 0, sections );
+    if (sections != stack_sections)
+        HeapFree( GetProcessHeap(), 0, sections );
     return ret;
 }
 
@@ -573,16 +693,15 @@ static BOOL find_pe_resource( HANDLE handle, DWORD *resLen, DWORD *resOff, DWORD
 /***********************************************************************
  *           find_version_resource         [internal]
  */
-static DWORD find_version_resource( HANDLE handle, DWORD *reslen, DWORD *offset, DWORD flags )
+static DWORD find_version_resource_mzh( HANDLE handle, const IMAGE_DOS_HEADER *mzh,
+                                        DWORD *reslen, DWORD *offset, DWORD flags )
 {
-    IMAGE_DOS_HEADER mzh;
     WORD magic;
 
-    if (read_data( handle, 0, &mzh, sizeof(mzh) ) != sizeof(mzh)) return 0;
-    if (mzh.e_magic != IMAGE_DOS_SIGNATURE) return 0;
+    if (mzh->e_magic != IMAGE_DOS_SIGNATURE) return 0;
 
-    if (read_data( handle, mzh.e_lfanew, &magic, sizeof(magic) ) != sizeof(magic)) return 0;
-    *offset = mzh.e_lfanew;
+    if (read_data( handle, mzh->e_lfanew, &magic, sizeof(magic) ) != sizeof(magic)) return 0;
+    *offset = mzh->e_lfanew;
 
     switch (magic)
     {
@@ -595,6 +714,14 @@ static DWORD find_version_resource( HANDLE handle, DWORD *reslen, DWORD *offset,
     }
     WARN( "Can't handle %04x files.\n", magic );
     return magic;
+}
+
+static DWORD find_version_resource( HANDLE handle, DWORD *reslen, DWORD *offset, DWORD flags )
+{
+    IMAGE_DOS_HEADER mzh;
+
+    if (read_data( handle, 0, &mzh, sizeof(mzh) ) != sizeof(mzh)) return 0;
+    return find_version_resource_mzh( handle, &mzh, reslen, offset, flags );
 }
 
 /******************************************************************************
@@ -1134,21 +1261,31 @@ BOOL WINAPI VerQueryValueA( LPCVOID pBlock, LPCSTR lpSubBlock,
     {
         BOOL ret, isText;
         INT len;
-        LPWSTR lpSubBlockW;
+        WCHAR buf[256];
+        LPWSTR lpSubBlockW = buf;
         UINT value_len;
+        DWORD last_err = GetLastError();
 
-        len  = MultiByteToWideChar(CP_ACP, 0, lpSubBlock, -1, NULL, 0);
-        lpSubBlockW = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
-
-        if (!lpSubBlockW)
-            return FALSE;
-
-        MultiByteToWideChar(CP_ACP, 0, lpSubBlock, -1, lpSubBlockW, len);
+        len = MultiByteToWideChar(CP_ACP, 0, lpSubBlock, -1, buf, ARRAY_SIZE(buf));
+        if (!len)
+        {
+            if (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+                return FALSE;
+            SetLastError(last_err);
+            len = MultiByteToWideChar(CP_ACP, 0, lpSubBlock, -1, NULL, 0);
+            if (!len)
+                return FALSE;
+            lpSubBlockW = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
+            if (!lpSubBlockW)
+                return FALSE;
+            MultiByteToWideChar(CP_ACP, 0, lpSubBlock, -1, lpSubBlockW, len);
+        }
 
         ret = VersionInfo32_QueryValue(pBlock, lpSubBlockW, lplpBuffer, &value_len, &isText);
         if (puLen) *puLen = value_len;
 
-        HeapFree(GetProcessHeap(), 0, lpSubBlockW);
+        if (lpSubBlockW != buf)
+            HeapFree(GetProcessHeap(), 0, lpSubBlockW);
 
         if (ret && isText)
         {
@@ -1550,8 +1687,11 @@ BOOL WINAPI GetVersionExW( OSVERSIONINFOW *info )
  */
 BOOL WINAPI GetFileVersionInfoByHandle( DWORD flags, HANDLE file, void **data, DWORD *size )
 {
+    static const char signature[4] = "FE2X";
+    LARGE_INTEGER zero, saved_pos;
+    IMAGE_DOS_HEADER mzh;
     WCHAR path[MAX_PATH * 2];
-    DWORD len, ver_size;
+    DWORD len, offset, magic, ver_size, bytes_read, expected;
     void *buf;
 
     TRACE( "(0x%08lx, %p, %p, %p)\n", flags, file, data, size );
@@ -1564,6 +1704,117 @@ BOOL WINAPI GetFileVersionInfoByHandle( DWORD flags, HANDLE file, void **data, D
     *data = NULL;
     *size = 0;
 
+    zero.QuadPart = 0;
+    if (!SetFilePointerEx( file, zero, &saved_pos, FILE_CURRENT ))
+        goto fallback;
+
+    if (!SetFilePointerEx( file, zero, NULL, FILE_BEGIN ) ||
+        !ReadFile( file, &mzh, sizeof(mzh), &bytes_read, NULL ))
+    {
+        SetFilePointerEx( file, saved_pos, NULL, FILE_BEGIN );
+        goto fallback;
+    }
+
+    if (flags & ~FILE_VER_GET_LOCALISED)
+        FIXME("flags 0x%lx ignored\n", flags & ~FILE_VER_GET_LOCALISED);
+
+    magic = (bytes_read == sizeof(mzh)) ? find_version_resource_mzh( file, &mzh, &len, &offset, flags ) : 0;
+
+    switch (magic)
+    {
+    case IMAGE_OS2_SIGNATURE:
+        if (len <= sizeof(VS_FIXEDFILEINFO) || (len - sizeof(VS_FIXEDFILEINFO)) > MAXDWORD / 4)
+        {
+            SetFilePointerEx( file, saved_pos, NULL, FILE_BEGIN );
+            SetLastError( ERROR_RESOURCE_DATA_NOT_FOUND );
+            return FALSE;
+        }
+        ver_size = (len - sizeof(VS_FIXEDFILEINFO)) * 4;
+        break;
+
+    case IMAGE_NT_SIGNATURE:
+        if (len > (MAXDWORD - 4) / 2)
+        {
+            SetFilePointerEx( file, saved_pos, NULL, FILE_BEGIN );
+            SetLastError( ERROR_RESOURCE_DATA_NOT_FOUND );
+            return FALSE;
+        }
+        ver_size = (len * 2) + 4;
+        break;
+
+    default:
+        SetFilePointerEx( file, saved_pos, NULL, FILE_BEGIN );
+        if (GetVersion() & 0x80000000) /* Windows 95/98 */
+            SetLastError( ERROR_FILE_NOT_FOUND );
+        else
+            SetLastError( ERROR_RESOURCE_DATA_NOT_FOUND );
+        return FALSE;
+    }
+
+    buf = RtlAllocateHeap( GetProcessHeap(), 0, ver_size );
+    if (!buf)
+    {
+        SetFilePointerEx( file, saved_pos, NULL, FILE_BEGIN );
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return FALSE;
+    }
+
+    expected = min( len, ver_size );
+    bytes_read = read_data( file, offset, buf, expected );
+    SetFilePointerEx( file, saved_pos, NULL, FILE_BEGIN );
+
+    if (bytes_read != expected)
+    {
+        RtlFreeHeap( GetProcessHeap(), 0, buf );
+        SetLastError( ERROR_RESOURCE_DATA_NOT_FOUND );
+        return FALSE;
+    }
+    if (ver_size > bytes_read)
+        memset( (char *)buf + bytes_read, 0, ver_size - bytes_read );
+
+    if (magic == IMAGE_OS2_SIGNATURE)
+    {
+        if (TRACE_ON(ver) && bytes_read > offsetof( VS_VERSION_INFO_STRUCT16, szKey ))
+        {
+            VS_VERSION_INFO_STRUCT16 *vvis16 = buf;
+            size_t max_key = bytes_read - offsetof( VS_VERSION_INFO_STRUCT16, szKey );
+            char *nul = memchr( vvis16->szKey, 0, max_key );
+            if (nul)
+            {
+                const BYTE *val = DWORD_ALIGN( vvis16, nul + 1 );
+                if ((size_t)(val - (const BYTE *)buf) <= bytes_read &&
+                    bytes_read - (size_t)(val - (const BYTE *)buf) >= sizeof(VS_FIXEDFILEINFO))
+                    print_vffi_debug( (const VS_FIXEDFILEINFO *)val );
+            }
+        }
+    }
+    else
+    {
+        VS_VERSION_INFO_STRUCT32 *vvis = buf;
+        if (bytes_read >= sizeof(vvis->wLength) && ver_size >= vvis->wLength + sizeof(signature))
+            memcpy( (char *)buf + vvis->wLength, signature, sizeof(signature) );
+        if (TRACE_ON(ver) && bytes_read >= offsetof( VS_VERSION_INFO_STRUCT32, szKey ) + sizeof(WCHAR))
+        {
+            WCHAR *key = vvis->szKey;
+            size_t max_chars = (bytes_read - offsetof( VS_VERSION_INFO_STRUCT32, szKey )) / sizeof(WCHAR);
+            size_t key_len = 0;
+            while (key_len < max_chars && key[key_len]) key_len++;
+            if (key_len < max_chars)
+            {
+                const BYTE *val = DWORD_ALIGN( vvis, key + key_len + 1 );
+                if ((size_t)(val - (const BYTE *)buf) <= bytes_read &&
+                    bytes_read - (size_t)(val - (const BYTE *)buf) >= sizeof(VS_FIXEDFILEINFO))
+                    print_vffi_debug( (const VS_FIXEDFILEINFO *)val );
+            }
+        }
+    }
+
+    SetLastError( 0 );
+    *data = buf;
+    *size = ver_size;
+    return TRUE;
+
+fallback:
     len = GetFinalPathNameByHandleW( file, path, ARRAY_SIZE(path), FILE_NAME_NORMALIZED );
     if (!len || len >= ARRAY_SIZE(path))
         return FALSE;

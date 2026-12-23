@@ -828,7 +828,7 @@ void* CDECL __RTDynamicCast(void *cppobj, int unknown,
             const rtti_base_descriptor *base_desc = rtti_rva( base_array->bases[i], base );
             const type_info *typ = rtti_rva( base_desc->type_descriptor, base );
 
-            if (!strcmp(typ->mangled, dst->mangled))
+            if (typ == dst || !strcmp(typ->mangled, dst->mangled))
             {
                 /* compute the correct this pointer for that base class */
                 void *this_ptr = (char *)cppobj - obj_locator->base_class_offset;

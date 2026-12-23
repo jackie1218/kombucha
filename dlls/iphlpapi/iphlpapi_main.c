@@ -1174,76 +1174,101 @@ static DWORD dns_servers_query_code( ULONG family )
 static DWORD dns_info_alloc( IP_ADAPTER_ADDRESSES *aa, ULONG family, ULONG flags )
 {
     char buf[FIELD_OFFSET(DNS_ADDR_ARRAY, AddrArray[3])];
+    WCHAR search_buf[MAX_DNS_SUFFIX_STRING_LENGTH];
+    WCHAR dns_suffix[MAX_DNS_SUFFIX_STRING_LENGTH];
     IP_ADAPTER_DNS_SERVER_ADDRESS *dns, **next;
     DWORD query = dns_servers_query_code( family );
-    DWORD err, i, size, attempt, sockaddr_len;
+    DWORD err = ERROR_SUCCESS, search_err, i, size, attempt, sockaddr_len;
     WCHAR name[MAX_ADAPTER_NAME_LENGTH + 1];
-    DNS_ADDR_ARRAY *servers;
+    DNS_ADDR_ARRAY *servers = NULL;
     WCHAR *search;
+    size_t suffix_len = 0;
+
+    if (!aa) return ERROR_SUCCESS;
+
+    MultiByteToWideChar( CP_ACP, 0, aa->AdapterName, -1, name, ARRAY_SIZE(name) );
+
+    if (!(flags & GAA_FLAG_SKIP_DNS_SERVER))
+    {
+        servers = (DNS_ADDR_ARRAY *)buf;
+        size = sizeof(buf);
+        for (attempt = 0; attempt < 5; attempt++)
+        {
+            err = DnsQueryConfig( query, 0, name, NULL, servers, &size );
+            if (err != ERROR_MORE_DATA) break;
+            if (servers != (DNS_ADDR_ARRAY *)buf) free( servers );
+            servers = malloc( size );
+            if (!servers)
+            {
+                err = ERROR_NOT_ENOUGH_MEMORY;
+                break;
+            }
+        }
+        if (err)
+        {
+            if (servers != (DNS_ADDR_ARRAY *)buf) free( servers );
+            return err;
+        }
+    }
+
+    dns_suffix[0] = '\0';
+    search = search_buf;
+    size = sizeof(search_buf);
+    search_err = DnsQueryConfig( DnsConfigSearchList, 0, name, NULL, search, &size );
+    if (search_err == ERROR_MORE_DATA && (search = malloc( size )))
+    {
+        search_err = DnsQueryConfig( DnsConfigSearchList, 0, name, NULL, search, &size );
+    }
+    if (!search_err && search && search[0])
+    {
+        size_t len = wcslen( search );
+        if (len < MAX_DNS_SUFFIX_STRING_LENGTH)
+        {
+            memcpy( dns_suffix, search, (len + 1) * sizeof(WCHAR) );
+            suffix_len = len;
+        }
+    }
+    if (search && search != search_buf) free( search );
 
     while (aa)
     {
-        MultiByteToWideChar( CP_ACP, 0, aa->AdapterName, -1, name, ARRAY_SIZE(name) );
-        if (!(flags & GAA_FLAG_SKIP_DNS_SERVER))
+        if (servers)
         {
-            servers = (DNS_ADDR_ARRAY *)buf;
-            for (attempt = 0; attempt < 5; attempt++)
+            next = &aa->FirstDnsServerAddress;
+            for (i = 0; i < servers->AddrCount; i++)
             {
-                err = DnsQueryConfig( query, 0, name, NULL, servers, &size );
-                if (err != ERROR_MORE_DATA) break;
-                if (servers != (DNS_ADDR_ARRAY *)buf) free( servers );
-                servers = malloc( size );
-                if (!servers)
+                sockaddr_len = servers->AddrArray[i].Data.DnsAddrUserDword[0];
+                if (sockaddr_len > sizeof(servers->AddrArray[i].MaxSa))
+                    sockaddr_len = sizeof(servers->AddrArray[i].MaxSa);
+                dns = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*dns) + sockaddr_len );
+                if (!dns)
                 {
                     err = ERROR_NOT_ENOUGH_MEMORY;
                     break;
                 }
+                dns->Length = sizeof(*dns);
+                dns->Address.lpSockaddr = (SOCKADDR *)(dns + 1);
+                dns->Address.iSockaddrLength = sockaddr_len;
+                memcpy( dns->Address.lpSockaddr, servers->AddrArray[i].MaxSa, sockaddr_len );
+                *next = dns;
+                next = &dns->Next;
             }
-            if (!err)
-            {
-                next = &aa->FirstDnsServerAddress;
-                for (i = 0; i < servers->AddrCount; i++)
-                {
-                    sockaddr_len = servers->AddrArray[i].Data.DnsAddrUserDword[0];
-                    if (sockaddr_len > sizeof(servers->AddrArray[i].MaxSa))
-                        sockaddr_len = sizeof(servers->AddrArray[i].MaxSa);
-                    dns = HeapAlloc( GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*dns) + sockaddr_len );
-                    if (!dns)
-                    {
-                        err = ERROR_NOT_ENOUGH_MEMORY;
-                        break;
-                    }
-                    dns->Length = sizeof(*dns);
-                    dns->Address.lpSockaddr = (SOCKADDR *)(dns + 1);
-                    dns->Address.iSockaddrLength = sockaddr_len;
-                    memcpy( dns->Address.lpSockaddr, servers->AddrArray[i].MaxSa, sockaddr_len );
-                    *next = dns;
-                    next = &dns->Next;
-                }
-            }
-            if (servers != (DNS_ADDR_ARRAY *)buf) free( servers );
-            if (err) return err;
+            if (err) break;
         }
 
         aa->DnsSuffix = HeapAlloc( GetProcessHeap(), 0, MAX_DNS_SUFFIX_STRING_LENGTH * sizeof(WCHAR) );
-        if (!aa->DnsSuffix) return ERROR_NOT_ENOUGH_MEMORY;
-        aa->DnsSuffix[0] = '\0';
-
-        if (!DnsQueryConfig( DnsConfigSearchList, 0, name, NULL, NULL, &size ) &&
-            (search = malloc( size )))
+        if (!aa->DnsSuffix)
         {
-            if (!DnsQueryConfig( DnsConfigSearchList, 0, name, NULL, search, &size ) &&
-                search[0] && wcslen( search ) < MAX_DNS_SUFFIX_STRING_LENGTH)
-            {
-                wcscpy( aa->DnsSuffix, search );
-            }
-            free( search );
+            err = ERROR_NOT_ENOUGH_MEMORY;
+            break;
         }
+        memcpy( aa->DnsSuffix, dns_suffix, (suffix_len + 1) * sizeof(WCHAR) );
 
         aa = aa->Next;
     }
 
-    return ERROR_SUCCESS;
+    if (servers && servers != (DNS_ADDR_ARRAY *)buf) free( servers );
+    return err;
 }
 
 static DWORD adapters_addresses_alloc( ULONG family, ULONG flags, IP_ADAPTER_ADDRESSES **info, ULONG *count )

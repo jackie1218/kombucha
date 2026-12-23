@@ -27,6 +27,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 
 #include "windef.h"
 #include "winbase.h"
@@ -66,6 +69,17 @@ static const unsigned short ctypes[257] =
     0x0102, 0x0102, 0x0102, 0x0010, 0x0010, 0x0010, 0x0010, 0x0020
 };
 
+typedef uint64_t DECLSPEC_ALIGN(1) unaligned_ui64;
+typedef uint32_t DECLSPEC_ALIGN(1) unaligned_ui32;
+typedef uint16_t DECLSPEC_ALIGN(1) unaligned_ui16;
+
+#ifndef __SSE2__
+static inline uint64_t haszero64( uint64_t v )
+{
+    return (v - 0x0101010101010101ull) & ~v & 0x8080808080808080ull;
+}
+#endif
+
 
 /*********************************************************************
  *                  memchr   (NTDLL.@)
@@ -73,8 +87,35 @@ static const unsigned short ctypes[257] =
 void * __cdecl memchr( const void *ptr, int c, size_t n )
 {
     const unsigned char *p = ptr;
+    unsigned char ch = (unsigned char)c;
 
-    for (p = ptr; n; n--, p++) if (*p == (unsigned char)c) return (void *)(ULONG_PTR)p;
+#ifdef __SSE2__
+    if (n >= 16)
+    {
+        __m128i target = _mm_set1_epi8( (char)ch );
+        while (n >= 16)
+        {
+            unsigned int mask = (unsigned int)_mm_movemask_epi8(
+                _mm_cmpeq_epi8( _mm_loadu_si128( (const __m128i *)p ), target ) );
+            if (mask) return (void *)(ULONG_PTR)(p + __builtin_ctz( mask ));
+            p += 16;
+            n -= 16;
+        }
+    }
+#else
+    if (n >= sizeof(uint64_t))
+    {
+        uint64_t mask_c = 0x0101010101010101ull * ch;
+        while (n >= sizeof(uint64_t))
+        {
+            uint64_t v = *(const unaligned_ui64 *)p;
+            if (haszero64( v ^ mask_c )) break;
+            p += sizeof(uint64_t);
+            n -= sizeof(uint64_t);
+        }
+    }
+#endif
+    for (; n; n--, p++) if (*p == ch) return (void *)(ULONG_PTR)p;
     return NULL;
 }
 
@@ -84,39 +125,37 @@ void * __cdecl memchr( const void *ptr, int c, size_t n )
  */
 int __cdecl memcmp( const void *ptr1, const void *ptr2, size_t n )
 {
-    const unsigned char *p1, *p2;
+    const unsigned char *p1 = ptr1, *p2 = ptr2;
 
-    for (p1 = ptr1, p2 = ptr2; n; n--, p1++, p2++)
+#ifdef __SSE2__
+    while (n >= 16)
+    {
+        __m128i a = _mm_loadu_si128( (const __m128i *)p1 );
+        __m128i b = _mm_loadu_si128( (const __m128i *)p2 );
+        unsigned int mask = (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( a, b ) ) ^ 0xffffu;
+        if (mask)
+        {
+            unsigned int idx = __builtin_ctz( mask );
+            return p1[idx] < p2[idx] ? -1 : 1;
+        }
+        p1 += 16;
+        p2 += 16;
+        n -= 16;
+    }
+#endif
+    while (n >= sizeof(uint64_t))
+    {
+        if (*(const unaligned_ui64 *)p1 != *(const unaligned_ui64 *)p2) break;
+        p1 += sizeof(uint64_t);
+        p2 += sizeof(uint64_t);
+        n -= sizeof(uint64_t);
+    }
+    for (; n; n--, p1++, p2++)
     {
         if (*p1 < *p2) return -1;
         if (*p1 > *p2) return 1;
     }
     return 0;
-}
-
-
-/*********************************************************************
- *                  memcpy   (NTDLL.@)
- *
- * NOTES
- *  Behaves like memmove.
- */
-void * __cdecl memcpy( void *dst, const void *src, size_t n )
-{
-    unsigned char *d = dst;
-    const unsigned char *s = src;
-
-    if ((size_t)dst - (size_t)src >= n)
-    {
-        while (n--) *d++ = *s++;
-    }
-    else
-    {
-        d += n - 1;
-        s += n - 1;
-        while (n--) *d-- = *s--;
-    }
-    return dst;
 }
 
 
@@ -128,17 +167,231 @@ void * __cdecl memmove( void *dst, const void *src, size_t n )
     unsigned char *d = dst;
     const unsigned char *s = src;
 
-    if ((size_t)dst - (size_t)src >= n)
+    if (!n || d == s) return dst;
+
+    if (n <= 16)
     {
-        while (n--) *d++ = *s++;
+        if (n >= 8)
+        {
+            uint64_t v0 = *(const unaligned_ui64 *)s;
+            uint64_t v1 = *(const unaligned_ui64 *)(s + n - 8);
+            *(unaligned_ui64 *)d = v0;
+            *(unaligned_ui64 *)(d + n - 8) = v1;
+            return dst;
+        }
+        if (n >= 4)
+        {
+            uint32_t v0 = *(const unaligned_ui32 *)s;
+            uint32_t v1 = *(const unaligned_ui32 *)(s + n - 4);
+            *(unaligned_ui32 *)d = v0;
+            *(unaligned_ui32 *)(d + n - 4) = v1;
+            return dst;
+        }
+        if (n >= 2)
+        {
+            uint16_t v0 = *(const unaligned_ui16 *)s;
+            uint16_t v1 = *(const unaligned_ui16 *)(s + n - 2);
+            *(unaligned_ui16 *)d = v0;
+            *(unaligned_ui16 *)(d + n - 2) = v1;
+            return dst;
+        }
+        *d = *s;
+        return dst;
     }
-    else
+
+#ifdef __SSE2__
+    if (n <= 32)
     {
-        d += n - 1;
-        s += n - 1;
-        while (n--) *d-- = *s--;
+        __m128i v0 = _mm_loadu_si128( (const __m128i *)s );
+        __m128i v1 = _mm_loadu_si128( (const __m128i *)(s + n - 16) );
+        _mm_storeu_si128( (__m128i *)d, v0 );
+        _mm_storeu_si128( (__m128i *)(d + n - 16), v1 );
+        return dst;
     }
-    return dst;
+    if (n <= 64)
+    {
+        __m128i v0 = _mm_loadu_si128( (const __m128i *)s );
+        __m128i v1 = _mm_loadu_si128( (const __m128i *)(s + 16) );
+        __m128i v2 = _mm_loadu_si128( (const __m128i *)(s + n - 32) );
+        __m128i v3 = _mm_loadu_si128( (const __m128i *)(s + n - 16) );
+        _mm_storeu_si128( (__m128i *)d, v0 );
+        _mm_storeu_si128( (__m128i *)(d + 16), v1 );
+        _mm_storeu_si128( (__m128i *)(d + n - 32), v2 );
+        _mm_storeu_si128( (__m128i *)(d + n - 16), v3 );
+        return dst;
+    }
+
+    {
+        __m128i v_head = _mm_loadu_si128( (const __m128i *)s );
+        __m128i v_tail = _mm_loadu_si128( (const __m128i *)(s + n - 16) );
+
+        if ((size_t)d - (size_t)s >= n)
+        {
+            size_t delta = 16 - ((uintptr_t)d & 15);
+            unsigned char *d_cur = d + delta;
+            const unsigned char *s_cur = s + delta;
+            unsigned char *end = d + n - 16;
+
+            while (d_cur + 64 <= end)
+            {
+                __m128i x0 = _mm_loadu_si128( (const __m128i *)s_cur );
+                __m128i x1 = _mm_loadu_si128( (const __m128i *)(s_cur + 16) );
+                __m128i x2 = _mm_loadu_si128( (const __m128i *)(s_cur + 32) );
+                __m128i x3 = _mm_loadu_si128( (const __m128i *)(s_cur + 48) );
+                _mm_store_si128( (__m128i *)d_cur, x0 );
+                _mm_store_si128( (__m128i *)(d_cur + 16), x1 );
+                _mm_store_si128( (__m128i *)(d_cur + 32), x2 );
+                _mm_store_si128( (__m128i *)(d_cur + 48), x3 );
+                d_cur += 64;
+                s_cur += 64;
+            }
+            while (d_cur + 16 <= end)
+            {
+                _mm_store_si128( (__m128i *)d_cur, _mm_loadu_si128( (const __m128i *)s_cur ) );
+                d_cur += 16;
+                s_cur += 16;
+            }
+            if (d_cur < end)
+                _mm_store_si128( (__m128i *)d_cur, _mm_loadu_si128( (const __m128i *)s_cur ) );
+        }
+        else
+        {
+            unsigned char *d_cur = (unsigned char *)(((uintptr_t)(d + n) - 1) & ~(uintptr_t)15);
+            size_t tail_delta = (size_t)((d + n) - d_cur);
+            const unsigned char *s_cur = (s + n) - tail_delta;
+            unsigned char *start = d + 16;
+
+            while (d_cur >= start + 64)
+            {
+                __m128i x0, x1, x2, x3;
+                d_cur -= 64;
+                s_cur -= 64;
+                x0 = _mm_loadu_si128( (const __m128i *)s_cur );
+                x1 = _mm_loadu_si128( (const __m128i *)(s_cur + 16) );
+                x2 = _mm_loadu_si128( (const __m128i *)(s_cur + 32) );
+                x3 = _mm_loadu_si128( (const __m128i *)(s_cur + 48) );
+                _mm_store_si128( (__m128i *)d_cur, x0 );
+                _mm_store_si128( (__m128i *)(d_cur + 16), x1 );
+                _mm_store_si128( (__m128i *)(d_cur + 32), x2 );
+                _mm_store_si128( (__m128i *)(d_cur + 48), x3 );
+            }
+            while (d_cur >= start + 16)
+            {
+                d_cur -= 16;
+                s_cur -= 16;
+                _mm_store_si128( (__m128i *)d_cur, _mm_loadu_si128( (const __m128i *)s_cur ) );
+            }
+            if (d_cur > start)
+            {
+                d_cur -= 16;
+                s_cur -= 16;
+                _mm_store_si128( (__m128i *)d_cur, _mm_loadu_si128( (const __m128i *)s_cur ) );
+            }
+        }
+
+        _mm_storeu_si128( (__m128i *)d, v_head );
+        _mm_storeu_si128( (__m128i *)(d + n - 16), v_tail );
+        return dst;
+    }
+#else
+    if (n <= 32)
+    {
+        uint64_t v0 = *(const unaligned_ui64 *)s;
+        uint64_t v1 = *(const unaligned_ui64 *)(s + 8);
+        uint64_t v2 = *(const unaligned_ui64 *)(s + n - 16);
+        uint64_t v3 = *(const unaligned_ui64 *)(s + n - 8);
+        *(unaligned_ui64 *)d = v0;
+        *(unaligned_ui64 *)(d + 8) = v1;
+        *(unaligned_ui64 *)(d + n - 16) = v2;
+        *(unaligned_ui64 *)(d + n - 8) = v3;
+        return dst;
+    }
+
+    {
+        uint64_t v_head = *(const unaligned_ui64 *)s;
+        uint64_t v_tail = *(const unaligned_ui64 *)(s + n - 8);
+
+        if ((size_t)d - (size_t)s >= n)
+        {
+            size_t delta = 8 - ((uintptr_t)d & 7);
+            unsigned char *d_cur = d + delta;
+            const unsigned char *s_cur = s + delta;
+            unsigned char *end = d + n - 8;
+
+            while (d_cur + 32 <= end)
+            {
+                uint64_t x0 = *(const unaligned_ui64 *)s_cur;
+                uint64_t x1 = *(const unaligned_ui64 *)(s_cur + 8);
+                uint64_t x2 = *(const unaligned_ui64 *)(s_cur + 16);
+                uint64_t x3 = *(const unaligned_ui64 *)(s_cur + 24);
+                *(uint64_t *)d_cur = x0;
+                *(uint64_t *)(d_cur + 8) = x1;
+                *(uint64_t *)(d_cur + 16) = x2;
+                *(uint64_t *)(d_cur + 24) = x3;
+                d_cur += 32;
+                s_cur += 32;
+            }
+            while (d_cur + 8 <= end)
+            {
+                *(uint64_t *)d_cur = *(const unaligned_ui64 *)s_cur;
+                d_cur += 8;
+                s_cur += 8;
+            }
+            if (d_cur < end)
+                *(uint64_t *)d_cur = *(const unaligned_ui64 *)s_cur;
+        }
+        else
+        {
+            unsigned char *d_cur = (unsigned char *)(((uintptr_t)(d + n) - 1) & ~(uintptr_t)7);
+            size_t tail_delta = (size_t)((d + n) - d_cur);
+            const unsigned char *s_cur = (s + n) - tail_delta;
+            unsigned char *start = d + 8;
+
+            while (d_cur >= start + 32)
+            {
+                uint64_t x0, x1, x2, x3;
+                d_cur -= 32;
+                s_cur -= 32;
+                x0 = *(const unaligned_ui64 *)s_cur;
+                x1 = *(const unaligned_ui64 *)(s_cur + 8);
+                x2 = *(const unaligned_ui64 *)(s_cur + 16);
+                x3 = *(const unaligned_ui64 *)(s_cur + 24);
+                *(uint64_t *)d_cur = x0;
+                *(uint64_t *)(d_cur + 8) = x1;
+                *(uint64_t *)(d_cur + 16) = x2;
+                *(uint64_t *)(d_cur + 24) = x3;
+            }
+            while (d_cur >= start + 8)
+            {
+                d_cur -= 8;
+                s_cur -= 8;
+                *(uint64_t *)d_cur = *(const unaligned_ui64 *)s_cur;
+            }
+            if (d_cur > start)
+            {
+                d_cur -= 8;
+                s_cur -= 8;
+                *(uint64_t *)d_cur = *(const unaligned_ui64 *)s_cur;
+            }
+        }
+
+        *(unaligned_ui64 *)d = v_head;
+        *(unaligned_ui64 *)(d + n - 8) = v_tail;
+        return dst;
+    }
+#endif
+}
+
+
+/*********************************************************************
+ *                  memcpy   (NTDLL.@)
+ *
+ * NOTES
+ *  Behaves like memmove.
+ */
+void * __cdecl memcpy( void *dst, const void *src, size_t n )
+{
+    return memmove( dst, src, n );
 }
 
 
@@ -293,9 +546,30 @@ void WINAPI RtlZeroMemory( VOID *dest, SIZE_T len )
  */
 SIZE_T WINAPI RtlCompareMemory( const void *src1, const void *src2, SIZE_T len )
 {
-    SIZE_T i = 0;
-    while (i < len && ((const BYTE *)src1)[i] == ((const BYTE *)src2)[i]) i++;
-    return i;
+    const unsigned char *p1 = src1, *p2 = src2;
+    SIZE_T rem = len;
+
+#ifdef __SSE2__
+    while (rem >= 16)
+    {
+        __m128i a = _mm_loadu_si128( (const __m128i *)p1 );
+        __m128i b = _mm_loadu_si128( (const __m128i *)p2 );
+        unsigned int mask = (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( a, b ) ) ^ 0xffffu;
+        if (mask) return (SIZE_T)(p1 - (const unsigned char *)src1) + __builtin_ctz( mask );
+        p1 += 16;
+        p2 += 16;
+        rem -= 16;
+    }
+#endif
+    while (rem >= sizeof(uint64_t))
+    {
+        if (*(const unaligned_ui64 *)p1 != *(const unaligned_ui64 *)p2) break;
+        p1 += sizeof(uint64_t);
+        p2 += sizeof(uint64_t);
+        rem -= sizeof(uint64_t);
+    }
+    while (rem && *p1 == *p2) { p1++; p2++; rem--; }
+    return (SIZE_T)(p1 - (const unsigned char *)src1);
 }
 
 
@@ -358,8 +632,63 @@ errno_t __cdecl strcat_s( char *dst, size_t len, const char *src )
  */
 char * __cdecl strchr( const char *str, int c )
 {
-    do { if (*str == (char)c) return (char *)(ULONG_PTR)str; } while (*str++);
-    return NULL;
+    unsigned char ch = (unsigned char)c;
+
+#ifdef __SSE2__
+    {
+        uintptr_t misalign = (uintptr_t)str & 15;
+        const unsigned char *p = (const unsigned char *)((uintptr_t)str & ~(uintptr_t)15);
+        __m128i zero = _mm_setzero_si128();
+        __m128i target = _mm_set1_epi8( (char)ch );
+        __m128i v = _mm_load_si128( (const __m128i *)p );
+        unsigned int eq_c = (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( v, target ) ) >> misalign;
+        unsigned int eq_0 = (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( v, zero ) ) >> misalign;
+        unsigned int both = eq_c | eq_0;
+
+        if (both)
+        {
+            unsigned int idx = __builtin_ctz( both );
+            return (eq_c & (1u << idx)) ? (char *)(ULONG_PTR)(str + idx) : NULL;
+        }
+        p += 16;
+        for (;;)
+        {
+            v = _mm_load_si128( (const __m128i *)p );
+            eq_c = (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( v, target ) );
+            eq_0 = (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( v, zero ) );
+            both = eq_c | eq_0;
+            if (both)
+            {
+                unsigned int idx = __builtin_ctz( both );
+                return (eq_c & (1u << idx)) ? (char *)(ULONG_PTR)(p + idx) : NULL;
+            }
+            p += 16;
+        }
+    }
+#else
+    {
+        const unsigned char *p = (const unsigned char *)str;
+        uint64_t mask_c = 0x0101010101010101ull * ch;
+
+        while ((uintptr_t)p & 7)
+        {
+            if (*p == ch) return (char *)(ULONG_PTR)p;
+            if (!*p) return NULL;
+            p++;
+        }
+        for (;;)
+        {
+            uint64_t w = *(const uint64_t *)p;
+            if (haszero64( w ) | haszero64( w ^ mask_c )) break;
+            p += sizeof(uint64_t);
+        }
+        for (;; p++)
+        {
+            if (*p == ch) return (char *)(ULONG_PTR)p;
+            if (!*p) return NULL;
+        }
+    }
+#endif
 }
 
 
@@ -368,10 +697,67 @@ char * __cdecl strchr( const char *str, int c )
  */
 int __cdecl strcmp( const char *str1, const char *str2 )
 {
-    while (*str1 && *str1 == *str2) { str1++; str2++; }
-    if ((unsigned char)*str1 > (unsigned char)*str2) return 1;
-    if ((unsigned char)*str1 < (unsigned char)*str2) return -1;
+    const unsigned char *p1 = (const unsigned char *)str1;
+    const unsigned char *p2 = (const unsigned char *)str2;
+
+#ifdef __SSE2__
+    {
+        __m128i zero = _mm_setzero_si128();
+        for (;;)
+        {
+            if (((uintptr_t)p1 & 0xfff) <= (4096 - 16) && ((uintptr_t)p2 & 0xfff) <= (4096 - 16))
+            {
+                __m128i a = _mm_loadu_si128( (const __m128i *)p1 );
+                __m128i b = _mm_loadu_si128( (const __m128i *)p2 );
+                unsigned int mask = ((unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( a, b ) ) ^ 0xffffu) |
+                                    (unsigned int)_mm_movemask_epi8( _mm_cmpeq_epi8( a, zero ) );
+                if (mask)
+                {
+                    unsigned int idx = __builtin_ctz( mask );
+                    unsigned char c1 = p1[idx], c2 = p2[idx];
+                    if (c1 > c2) return 1;
+                    if (c1 < c2) return -1;
+                    return 0;
+                }
+                p1 += 16;
+                p2 += 16;
+            }
+            else
+            {
+                if (*p1 != *p2 || !*p1)
+                {
+                    if (*p1 > *p2) return 1;
+                    if (*p1 < *p2) return -1;
+                    return 0;
+                }
+                p1++;
+                p2++;
+            }
+        }
+    }
+#else
+    for (;;)
+    {
+        if (((uintptr_t)p1 & 0xfff) <= (4096 - 8) && ((uintptr_t)p2 & 0xfff) <= (4096 - 8))
+        {
+            uint64_t v1 = *(const unaligned_ui64 *)p1;
+            uint64_t v2 = *(const unaligned_ui64 *)p2;
+            if (v1 != v2 || haszero64( v1 )) break;
+            p1 += sizeof(uint64_t);
+            p2 += sizeof(uint64_t);
+        }
+        else
+        {
+            if (*p1 != *p2 || !*p1) break;
+            p1++;
+            p2++;
+        }
+    }
+    while (*p1 && *p1 == *p2) { p1++; p2++; }
+    if (*p1 > *p2) return 1;
+    if (*p1 < *p2) return -1;
     return 0;
+#endif
 }
 
 
@@ -422,9 +808,38 @@ size_t __cdecl strcspn( const char *str, const char *reject )
  */
 size_t __cdecl strlen( const char *str )
 {
-    const char *s = str;
-    while (*s) s++;
-    return s - str;
+#ifdef __SSE2__
+    uintptr_t misalign = (uintptr_t)str & 15;
+    const unsigned char *p = (const unsigned char *)((uintptr_t)str & ~(uintptr_t)15);
+    __m128i zero = _mm_setzero_si128();
+    unsigned int mask = (unsigned int)_mm_movemask_epi8(
+        _mm_cmpeq_epi8( _mm_load_si128( (const __m128i *)p ), zero ) ) >> misalign;
+
+    if (mask) return __builtin_ctz( mask );
+    p += 16;
+    for (;;)
+    {
+        mask = (unsigned int)_mm_movemask_epi8(
+            _mm_cmpeq_epi8( _mm_load_si128( (const __m128i *)p ), zero ) );
+        if (mask) return (size_t)(p - (const unsigned char *)str) + __builtin_ctz( mask );
+        p += 16;
+    }
+#else
+    const unsigned char *p = (const unsigned char *)str;
+    while ((uintptr_t)p & 7)
+    {
+        if (!*p) return (size_t)(p - (const unsigned char *)str);
+        p++;
+    }
+    for (;;)
+    {
+        uint64_t w = *(const uint64_t *)p;
+        if (haszero64( w )) break;
+        p += sizeof(uint64_t);
+    }
+    while (*p) p++;
+    return (size_t)(p - (const unsigned char *)str);
+#endif
 }
 
 

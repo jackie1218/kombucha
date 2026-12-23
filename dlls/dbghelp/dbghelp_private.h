@@ -300,6 +300,7 @@ struct symt_function
     struct vector               vchildren;      /* locals, params, blocks, start/end, labels, inline sites */
     struct symt_function*       next_inlinesite;/* linked list of inline sites in this function */
     DWORD_PTR                   user;           /* free to use by debug info backends */
+    unsigned                    last_source_idx;/* last source_file index added to vlines */
     unsigned                    num_ranges;
     struct addr_range           ranges[];
 };
@@ -400,6 +401,7 @@ struct symt_udt
     enum UdtKind                kind;
     int		                size;
     struct vector               vchildren;
+    struct hash_table*          ht_children;
 };
 
 struct process;
@@ -486,6 +488,19 @@ struct module_format
 
 struct cpu;
 
+struct symref_ht_entry
+{
+    symref_t                    symref;
+    DWORD                       index;
+};
+
+struct symref_ht
+{
+    struct symref_ht_entry*     entries;
+    unsigned                    capacity;
+    unsigned                    count;
+};
+
 struct module
 {
     struct process*             process;
@@ -518,6 +533,8 @@ struct module
     /* symbols & symbol tables */
     struct vector               vsymt;
     struct vector               vcustom_symt;
+    struct symref_ht            ht_vsymt;
+    struct symref_ht            ht_vcustom_symt;
     int                         sortlist_valid;
     unsigned                    num_sorttab;    /* number of symbols with addresses */
     unsigned                    num_symbols;

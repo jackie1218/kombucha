@@ -214,15 +214,27 @@ BOOLEAN WINAPI RtlTimeFieldsToTime(
  *   Success: STATUS_SUCCESS.
  *   Failure: An NTSTATUS error code indicating the problem.
  */
+static inline LONGLONG read_timezone_bias( void )
+{
+    LARGE_INTEGER bias;
+    LONG high;
+
+    do
+    {
+        high = ReadAcquire( &user_shared_data->TimeZoneBias.High1Time );
+        bias.LowPart = ReadAcquire( (const LONG *)&user_shared_data->TimeZoneBias.LowPart );
+        bias.HighPart = high;
+    }
+    while (high != ReadNoFence( &user_shared_data->TimeZoneBias.High2Time ));
+    return bias.QuadPart;
+}
+
 NTSTATUS WINAPI RtlLocalTimeToSystemTime( const LARGE_INTEGER *LocalTime,
                                           PLARGE_INTEGER SystemTime)
 {
-    SYSTEM_TIMEOFDAY_INFORMATION info;
-
     TRACE("(%p, %p)\n", LocalTime, SystemTime);
 
-    NtQuerySystemInformation( SystemTimeOfDayInformation, &info, sizeof(info), NULL );
-    SystemTime->QuadPart = LocalTime->QuadPart + info.TimeZoneBias.QuadPart;
+    SystemTime->QuadPart = LocalTime->QuadPart + read_timezone_bias();
     return STATUS_SUCCESS;
 }
 
@@ -242,12 +254,9 @@ NTSTATUS WINAPI RtlLocalTimeToSystemTime( const LARGE_INTEGER *LocalTime,
 NTSTATUS WINAPI RtlSystemTimeToLocalTime( const LARGE_INTEGER *SystemTime,
                                           PLARGE_INTEGER LocalTime )
 {
-    SYSTEM_TIMEOFDAY_INFORMATION info;
-
     TRACE("(%p, %p)\n", SystemTime, LocalTime);
 
-    NtQuerySystemInformation( SystemTimeOfDayInformation, &info, sizeof(info), NULL );
-    LocalTime->QuadPart = SystemTime->QuadPart - info.TimeZoneBias.QuadPart;
+    LocalTime->QuadPart = SystemTime->QuadPart - read_timezone_bias();
     return STATUS_SUCCESS;
 }
 

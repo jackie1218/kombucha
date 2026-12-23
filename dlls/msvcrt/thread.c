@@ -19,6 +19,7 @@
  */
 #include <process.h>
 #include "msvcrt.h"
+#include "winternl.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(msvcrt);
@@ -45,7 +46,15 @@ typedef struct {
 thread_data_t *CDECL msvcrt_get_thread_data(void)
 {
     thread_data_t *ptr;
-    DWORD err = GetLastError();  /* need to preserve last error */
+    DWORD err;
+
+    if (msvcrt_tls_index < TLS_MINIMUM_AVAILABLE)
+    {
+        if ((ptr = NtCurrentTeb()->TlsSlots[msvcrt_tls_index]))
+            return ptr;
+    }
+
+    err = GetLastError();  /* need to preserve last error */
 
     if (!(ptr = TlsGetValue( msvcrt_tls_index )))
     {

@@ -51,6 +51,103 @@ static HRESULT MSSTYLES_GetFont (LPCWSTR lpStringStart, LPCWSTR lpStringEnd, LPC
 
 #define THEME_CLASS_SIGNATURE 0x12bc6d83
 
+#define CLASS_HASH_BUCKETS     128
+#define IMAGE_HASH_BUCKETS     128
+#define PARTSTATE_HASH_BUCKETS  64
+#define PROP_HASH_BUCKETS       16
+#define METRIC_HASH_BUCKETS     32
+
+struct theme_property_ex
+{
+    THEME_PROPERTY base;
+    struct theme_property_ex *hash_next;
+};
+
+struct theme_partstate_ex
+{
+    THEME_PARTSTATE base;
+    struct theme_partstate_ex *hash_next;
+    struct theme_property_ex *prop_buckets[PROP_HASH_BUCKETS];
+};
+
+struct theme_class_ex
+{
+    THEME_CLASS base;
+    struct theme_class_ex *hash_next;
+    struct theme_partstate_ex *ps_buckets[PARTSTATE_HASH_BUCKETS];
+};
+
+struct theme_image_ex
+{
+    THEME_IMAGE base;
+    struct theme_image_ex *hash_next;
+};
+
+struct theme_file_ex
+{
+    THEME_FILE base;
+    struct theme_class_ex *class_buckets[CLASS_HASH_BUCKETS];
+    struct theme_image_ex *image_buckets[IMAGE_HASH_BUCKETS];
+    struct theme_property_ex *metric_buckets[METRIC_HASH_BUCKETS];
+};
+
+static inline WCHAR msstyles_tolower(WCHAR c)
+{
+    if (c < 128)
+        return (c >= 'A' && c <= 'Z') ? (c + ('a' - 'A')) : c;
+    return (WCHAR)(ULONG_PTR)CharLowerW((LPWSTR)(ULONG_PTR)c);
+}
+
+static unsigned int msstyles_hash_str_i(LPCWSTR s)
+{
+    unsigned int h = 2166136261u;
+
+    if (s)
+    {
+        while (*s)
+        {
+            h ^= (unsigned int)msstyles_tolower(*s++);
+            h *= 16777619u;
+        }
+    }
+    return h;
+}
+
+static unsigned int msstyles_hash_class(LPCWSTR app, LPCWSTR cls)
+{
+    unsigned int h = 2166136261u;
+
+    if (app)
+    {
+        while (*app)
+        {
+            h ^= (unsigned int)msstyles_tolower(*app++);
+            h *= 16777619u;
+        }
+    }
+    h ^= 0x1fu;
+    h *= 16777619u;
+    if (cls)
+    {
+        while (*cls)
+        {
+            h ^= (unsigned int)msstyles_tolower(*cls++);
+            h *= 16777619u;
+        }
+    }
+    return h;
+}
+
+static inline unsigned int msstyles_hash_partstate(int iPartId, int iStateId)
+{
+    return ((unsigned int)iPartId * 2654435761u) ^ ((unsigned int)iStateId * 40503u);
+}
+
+static inline unsigned int msstyles_hash_propid(int iPropertyId)
+{
+    return (unsigned int)iPropertyId * 2654435761u;
+}
+
 static PTHEME_FILE tfActiveTheme;
 
 /***********************************************************************/
@@ -83,6 +180,7 @@ HRESULT MSSTYLES_OpenThemeFile(LPCWSTR lpThemeFile, LPCWSTR pszColorName, LPCWST
     LPWSTR pszSizes;
     LPWSTR pszSelectedSize = NULL;
     LPWSTR tmp;
+    struct theme_file_ex *tf_ex;
 
     TRACE("Opening %s\n", debugstr_w(lpThemeFile));
 
@@ -161,7 +259,8 @@ HRESULT MSSTYLES_OpenThemeFile(LPCWSTR lpThemeFile, LPCWSTR pszColorName, LPCWST
         goto invalid_theme;
     }
 
-    *tf = calloc(1, sizeof(THEME_FILE));
+    tf_ex = calloc(1, sizeof(*tf_ex));
+    *tf = &tf_ex->base;
     (*tf)->hTheme = hTheme;
     
     GetFullPathNameW(lpThemeFile, MAX_PATH, (*tf)->szThemeFile, NULL);
@@ -212,6 +311,12 @@ void MSSTYLES_CloseThemeFile(PTHEME_FILE tf)
                     pcls->signature = 0;
                     free(pcls);
                 }
+            }
+            while (tf->metrics)
+            {
+                PTHEME_PROPERTY prop = tf->metrics;
+                tf->metrics = prop->next;
+                free(prop);
             }
             while (tf->images)
             {
@@ -414,8 +519,12 @@ static BOOL MSSTYLES_ParseIniSectionName(LPCWSTR lpSection, DWORD dwLen, LPWSTR 
  */
 static PTHEME_CLASS MSSTYLES_FindClass(PTHEME_FILE tf, LPCWSTR pszAppName, LPCWSTR pszClassName)
 {
-    PTHEME_CLASS cur = tf->classes;
-    while(cur) {
+    struct theme_file_ex *tf_ex = (struct theme_file_ex *)tf;
+    unsigned int bucket = msstyles_hash_class(pszAppName, pszClassName) & (CLASS_HASH_BUCKETS - 1);
+    struct theme_class_ex *cur_ex = tf_ex->class_buckets[bucket];
+
+    while(cur_ex) {
+        PTHEME_CLASS cur = &cur_ex->base;
         if(!pszAppName) {
             if(!*cur->szAppName && !lstrcmpiW(pszClassName, cur->szClassName))
                 return cur;
@@ -424,7 +533,7 @@ static PTHEME_CLASS MSSTYLES_FindClass(PTHEME_FILE tf, LPCWSTR pszAppName, LPCWS
             if(!lstrcmpiW(pszAppName, cur->szAppName) && !lstrcmpiW(pszClassName, cur->szClassName))
                 return cur;
         }
-        cur = cur->next;
+        cur_ex = cur_ex->hash_next;
     }
     return NULL;
 }
@@ -444,10 +553,15 @@ static PTHEME_CLASS MSSTYLES_FindClass(PTHEME_FILE tf, LPCWSTR pszAppName, LPCWS
  */
 static PTHEME_CLASS MSSTYLES_AddClass(PTHEME_FILE tf, LPCWSTR pszAppName, LPCWSTR pszClassName)
 {
+    struct theme_file_ex *tf_ex = (struct theme_file_ex *)tf;
+    struct theme_class_ex *cur_ex;
     PTHEME_CLASS cur = MSSTYLES_FindClass(tf, pszAppName, pszClassName);
+    unsigned int bucket;
+
     if(cur) return cur;
 
-    cur = malloc(sizeof(*cur));
+    cur_ex = calloc(1, sizeof(*cur_ex));
+    cur = &cur_ex->base;
     cur->signature = THEME_CLASS_SIGNATURE;
     cur->refcount = 0;
     cur->hTheme = tf->hTheme;
@@ -457,6 +571,10 @@ static PTHEME_CLASS MSSTYLES_AddClass(PTHEME_FILE tf, LPCWSTR pszAppName, LPCWST
     cur->partstate = NULL;
     cur->overrides = NULL;
     tf->classes = cur;
+
+    bucket = msstyles_hash_class(cur->szAppName, cur->szClassName) & (CLASS_HASH_BUCKETS - 1);
+    cur_ex->hash_next = tf_ex->class_buckets[bucket];
+    tf_ex->class_buckets[bucket] = cur_ex;
     return cur;
 }
 
@@ -506,13 +624,17 @@ PTHEME_PARTSTATE MSSTYLES_FindPart(PTHEME_CLASS tc, int iPartId)
  */
 PTHEME_PARTSTATE MSSTYLES_FindPartState(PTHEME_CLASS tc, int iPartId, int iStateId, PTHEME_CLASS *tcNext)
 {
-    PTHEME_PARTSTATE cur = tc->partstate;
-    while(cur) {
+    struct theme_class_ex *tc_ex = (struct theme_class_ex *)tc;
+    unsigned int bucket = msstyles_hash_partstate(iPartId, iStateId) & (PARTSTATE_HASH_BUCKETS - 1);
+    struct theme_partstate_ex *cur_ex = tc_ex->ps_buckets[bucket];
+
+    while(cur_ex) {
+        PTHEME_PARTSTATE cur = &cur_ex->base;
         if(cur->iPartId == iPartId && cur->iStateId == iStateId) {
             if(tcNext) *tcNext = tc->overrides;
             return cur;
         }
-        cur = cur->next;
+        cur_ex = cur_ex->hash_next;
     }
     if(tc->overrides) return MSSTYLES_FindPartState(tc->overrides, iPartId, iStateId, tcNext);
     return NULL;
@@ -533,35 +655,45 @@ PTHEME_PARTSTATE MSSTYLES_FindPartState(PTHEME_CLASS tc, int iPartId, int iState
  */
 static PTHEME_PARTSTATE MSSTYLES_AddPartState(PTHEME_CLASS tc, int iPartId, int iStateId)
 {
+    struct theme_class_ex *tc_ex = (struct theme_class_ex *)tc;
+    struct theme_partstate_ex *cur_ex;
     PTHEME_PARTSTATE cur = MSSTYLES_FindPartState(tc, iPartId, iStateId, NULL);
+    unsigned int bucket;
+
     if(cur) return cur;
 
-    cur = malloc(sizeof(*cur));
+    cur_ex = calloc(1, sizeof(*cur_ex));
+    cur = &cur_ex->base;
     cur->iPartId = iPartId;
     cur->iStateId = iStateId;
     cur->properties = NULL;
     cur->next = tc->partstate;
     tc->partstate = cur;
+
+    bucket = msstyles_hash_partstate(iPartId, iStateId) & (PARTSTATE_HASH_BUCKETS - 1);
+    cur_ex->hash_next = tc_ex->ps_buckets[bucket];
+    tc_ex->ps_buckets[bucket] = cur_ex;
     return cur;
 }
 
 /***********************************************************************
  *      MSSTYLES_LFindProperty
  *
- * Find a property within a property list
+ * Find a property within a property hash chain
  *
  * PARAMS
- *     tp                  property list to scan
+ *     tp                  property hash chain to scan
  *     iPropertyPrimitive  Type of value expected
  *     iPropertyId         ID of the required value
  *
  * RETURNS
  *  The property found, or NULL
  */
-static PTHEME_PROPERTY MSSTYLES_LFindProperty(PTHEME_PROPERTY tp, int iPropertyPrimitive, int iPropertyId)
+static PTHEME_PROPERTY MSSTYLES_LFindProperty(struct theme_property_ex *tp, int iPropertyPrimitive, int iPropertyId)
 {
-    PTHEME_PROPERTY cur = tp;
-    while(cur) {
+    struct theme_property_ex *cur_ex = tp;
+    while(cur_ex) {
+        PTHEME_PROPERTY cur = &cur_ex->base;
         if(cur->iPropertyId == iPropertyId) {
             if(cur->iPrimitiveType == iPropertyPrimitive) {
                 return cur;
@@ -572,7 +704,7 @@ static PTHEME_PROPERTY MSSTYLES_LFindProperty(PTHEME_PROPERTY tp, int iPropertyP
                 return NULL;
             }
         }
-        cur = cur->next;
+        cur_ex = cur_ex->hash_next;
     }
     return NULL;
 }
@@ -592,7 +724,9 @@ static PTHEME_PROPERTY MSSTYLES_LFindProperty(PTHEME_PROPERTY tp, int iPropertyP
  */
 static inline PTHEME_PROPERTY MSSTYLES_PSFindProperty(PTHEME_PARTSTATE ps, int iPropertyPrimitive, int iPropertyId)
 {
-    return MSSTYLES_LFindProperty(ps->properties, iPropertyPrimitive, iPropertyId);
+    struct theme_partstate_ex *ps_ex = (struct theme_partstate_ex *)ps;
+    unsigned int bucket = msstyles_hash_propid(iPropertyId) & (PROP_HASH_BUCKETS - 1);
+    return MSSTYLES_LFindProperty(ps_ex->prop_buckets[bucket], iPropertyPrimitive, iPropertyId);
 }
 
 /***********************************************************************
@@ -610,7 +744,9 @@ static inline PTHEME_PROPERTY MSSTYLES_PSFindProperty(PTHEME_PARTSTATE ps, int i
  */
 static inline PTHEME_PROPERTY MSSTYLES_FFindMetric(PTHEME_FILE tf, int iPropertyPrimitive, int iPropertyId)
 {
-    return MSSTYLES_LFindProperty(tf->metrics, iPropertyPrimitive, iPropertyId);
+    struct theme_file_ex *tf_ex = (struct theme_file_ex *)tf;
+    unsigned int bucket = msstyles_hash_propid(iPropertyId) & (METRIC_HASH_BUCKETS - 1);
+    return MSSTYLES_LFindProperty(tf_ex->metric_buckets[bucket], iPropertyPrimitive, iPropertyId);
 }
 
 /***********************************************************************
@@ -649,11 +785,16 @@ PTHEME_PROPERTY MSSTYLES_FindMetric(int iPropertyPrimitive, int iPropertyId)
  */
 static PTHEME_PROPERTY MSSTYLES_AddProperty(PTHEME_PARTSTATE ps, int iPropertyPrimitive, int iPropertyId, LPCWSTR lpValue, DWORD dwValueLen, BOOL isGlobal)
 {
+    struct theme_partstate_ex *ps_ex = (struct theme_partstate_ex *)ps;
+    struct theme_property_ex *cur_ex;
     PTHEME_PROPERTY cur = MSSTYLES_PSFindProperty(ps, iPropertyPrimitive, iPropertyId);
+    unsigned int bucket;
+
     /* Should duplicate properties overwrite the original, or be ignored? */
     if(cur) return cur;
 
-    cur = malloc(sizeof(*cur));
+    cur_ex = calloc(1, sizeof(*cur_ex));
+    cur = &cur_ex->base;
     cur->iPrimitiveType = iPropertyPrimitive;
     cur->iPropertyId = iPropertyId;
     cur->lpValue = lpValue;
@@ -670,6 +811,10 @@ static PTHEME_PROPERTY MSSTYLES_AddProperty(PTHEME_PARTSTATE ps, int iPropertyPr
 
     cur->next = ps->properties;
     ps->properties = cur;
+
+    bucket = msstyles_hash_propid(iPropertyId) & (PROP_HASH_BUCKETS - 1);
+    cur_ex->hash_next = ps_ex->prop_buckets[bucket];
+    ps_ex->prop_buckets[bucket] = cur_ex;
     return cur;
 }
 
@@ -690,11 +835,16 @@ static PTHEME_PROPERTY MSSTYLES_AddProperty(PTHEME_PARTSTATE ps, int iPropertyPr
  */
 static PTHEME_PROPERTY MSSTYLES_AddMetric(PTHEME_FILE tf, int iPropertyPrimitive, int iPropertyId, LPCWSTR lpValue, DWORD dwValueLen)
 {
+    struct theme_file_ex *tf_ex = (struct theme_file_ex *)tf;
+    struct theme_property_ex *cur_ex;
     PTHEME_PROPERTY cur = MSSTYLES_FFindMetric(tf, iPropertyPrimitive, iPropertyId);
+    unsigned int bucket;
+
     /* Should duplicate properties overwrite the original, or be ignored? */
     if(cur) return cur;
 
-    cur = malloc(sizeof(*cur));
+    cur_ex = calloc(1, sizeof(*cur_ex));
+    cur = &cur_ex->base;
     cur->iPrimitiveType = iPropertyPrimitive;
     cur->iPropertyId = iPropertyId;
     cur->lpValue = lpValue;
@@ -704,6 +854,10 @@ static PTHEME_PROPERTY MSSTYLES_AddMetric(PTHEME_FILE tf, int iPropertyPrimitive
 
     cur->next = tf->metrics;
     tf->metrics = cur;
+
+    bucket = msstyles_hash_propid(iPropertyId) & (METRIC_HASH_BUCKETS - 1);
+    cur_ex->hash_next = tf_ex->metric_buckets[bucket];
+    tf_ex->metric_buckets[bucket] = cur_ex;
     return cur;
 }
 
@@ -1308,9 +1462,12 @@ static BOOL prepare_alpha (HBITMAP bmp, BOOL* hasAlpha, BOOL *hasDefaultTranspar
 
 HBITMAP MSSTYLES_LoadBitmap (PTHEME_CLASS tc, LPCWSTR lpFilename, BOOL* hasAlpha, BOOL *hasDefaultTransparentColour)
 {
+    struct theme_file_ex *tf_ex = (struct theme_file_ex *)tc->tf;
     WCHAR szFile[MAX_PATH];
     LPWSTR tmp;
+    struct theme_image_ex *img_ex;
     PTHEME_IMAGE img;
+    unsigned int bucket;
     BOOL has_default;
 
     lstrcpynW(szFile, lpFilename, ARRAY_SIZE(szFile));
@@ -1321,10 +1478,12 @@ HBITMAP MSSTYLES_LoadBitmap (PTHEME_CLASS tc, LPCWSTR lpFilename, BOOL* hasAlpha
         if(*tmp == '.') *tmp = '_';
     } while(*tmp++);
 
-    /* Try to locate in list of loaded images */
-    img = tc->tf->images;
-    while (img)
+    /* Try to locate in hash table of loaded images */
+    bucket = msstyles_hash_str_i(szFile) & (IMAGE_HASH_BUCKETS - 1);
+    img_ex = tf_ex->image_buckets[bucket];
+    while (img_ex)
     {
+        img = &img_ex->base;
         if (lstrcmpiW (szFile, img->name) == 0)
         {
             TRACE ("found %p %s: %p\n", img, debugstr_w (img->name), img->image);
@@ -1333,10 +1492,11 @@ HBITMAP MSSTYLES_LoadBitmap (PTHEME_CLASS tc, LPCWSTR lpFilename, BOOL* hasAlpha
                 *hasDefaultTransparentColour = img->hasDefaultTransparentColour;
             return img->image;
         }
-        img = img->next;
+        img_ex = img_ex->hash_next;
     }
     /* Not found? Load from resources */
-    img = malloc(sizeof(*img));
+    img_ex = calloc(1, sizeof(*img_ex));
+    img = &img_ex->base;
     img->image = LoadImageW(tc->hTheme, szFile, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
     prepare_alpha (img->image, hasAlpha, &has_default);
     img->hasAlpha = *hasAlpha;
@@ -1347,6 +1507,8 @@ HBITMAP MSSTYLES_LoadBitmap (PTHEME_CLASS tc, LPCWSTR lpFilename, BOOL* hasAlpha
     lstrcpyW (img->name, szFile);
     img->next = tc->tf->images;
     tc->tf->images = img;
+    img_ex->hash_next = tf_ex->image_buckets[bucket];
+    tf_ex->image_buckets[bucket] = img_ex;
     TRACE ("new %p %s: %p\n", img, debugstr_w (img->name), img->image);
     return img->image;
 }

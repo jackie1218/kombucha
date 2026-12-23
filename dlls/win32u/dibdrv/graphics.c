@@ -585,7 +585,7 @@ static struct cached_font *add_cached_font( DC *dc, HFONT hfont, UINT aa_flags )
         }
     }
 
-    if (i > 5)  /* keep at least 5 of the most-recently used fonts around */
+    if (i > 64)  /* keep at least 64 of the most-recently used fonts around */
     {
         ptr = last_unused;
         for (i = 0; i < GLYPH_NBTYPES; i++)
@@ -747,9 +747,12 @@ static struct cached_glyph *cache_glyph_bitmap( DC *dc, struct cached_font *font
     UINT ggo_flags = font->aa_flags;
     static const MAT2 identity = { {0,1}, {0,0}, {0,0}, {0,1} };
     UINT indices[3] = {0, 0, 0x20};
+    BYTE stack_buf[4096];
+    BOOL have_bits = FALSE;
     int i, x, y;
     DWORD ret, size;
-    BYTE *dst, *src;
+    BYTE *dst;
+    const BYTE *src;
     int pad = 0, stride, bit_count;
     GLYPHMETRICS metrics;
     struct cached_glyph *glyph;
@@ -759,6 +762,16 @@ static struct cached_glyph *cache_glyph_bitmap( DC *dc, struct cached_font *font
     for (i = 0; i < ARRAY_SIZE( indices ); i++)
     {
         index = indices[i];
+        if (font->aa_flags == GGO_BITMAP) memset( stack_buf, 0, sizeof(stack_buf) );
+        ret = NtGdiGetGlyphOutline( dc->hSelf, index, ggo_flags, &metrics, sizeof(stack_buf),
+                                    stack_buf, &identity, FALSE );
+        if (ret != GDI_ERROR)
+        {
+            have_bits = (ret > 0 && ret <= sizeof(stack_buf));
+            break;
+        }
+        /* freetype returns GDI_ERROR when buf != NULL for empty glyphs (needed == 0)
+         * or glyphs larger than stack_buf; retry with NULL to get exact size/metrics */
         ret = NtGdiGetGlyphOutline( dc->hSelf, index, ggo_flags, &metrics, 0, NULL,
                                     &identity, FALSE );
         if (ret != GDI_ERROR) break;
@@ -775,19 +788,25 @@ static struct cached_glyph *cache_glyph_bitmap( DC *dc, struct cached_font *font
 
     if (bit_count == 8) pad = padding[ metrics.gmBlackBoxX % 4 ];
 
-    ret = NtGdiGetGlyphOutline( dc->hSelf, index, ggo_flags, &metrics, size, glyph->bits,
-                                &identity, FALSE );
-    if (ret == GDI_ERROR)
+    if (!have_bits)
     {
-        free( glyph );
-        return NULL;
+        ret = NtGdiGetGlyphOutline( dc->hSelf, index, ggo_flags, &metrics, size, glyph->bits,
+                                    &identity, FALSE );
+        if (ret == GDI_ERROR)
+        {
+            free( glyph );
+            return NULL;
+        }
     }
     assert( ret <= size );
     if (font->aa_flags == GGO_BITMAP)
     {
+        const BYTE *src_bits = have_bits ? stack_buf : glyph->bits;
+        int mono_stride = get_dib_stride( metrics.gmBlackBoxX, 1 );
+
         for (y = metrics.gmBlackBoxY - 1; y >= 0; y--)
         {
-            src = glyph->bits + y * get_dib_stride( metrics.gmBlackBoxX, 1 );
+            src = src_bits + y * mono_stride;
             dst = glyph->bits + y * stride;
 
             if (pad) memset( dst + metrics.gmBlackBoxX, 0, pad );
@@ -796,10 +815,18 @@ static struct cached_glyph *cache_glyph_bitmap( DC *dc, struct cached_font *font
                 dst[x] = (src[x / 8] & masks[x % 8]) ? 0x10 : 0;
         }
     }
-    else if (pad)
+    else
     {
-        for (y = 0, dst = glyph->bits; y < metrics.gmBlackBoxY; y++, dst += stride)
-            memset( dst + metrics.gmBlackBoxX, 0, pad );
+        if (have_bits)
+        {
+            memcpy( glyph->bits, stack_buf, ret );
+            if (ret < size) memset( glyph->bits + ret, 0, size - ret );
+        }
+        if (pad)
+        {
+            for (y = 0, dst = glyph->bits; y < metrics.gmBlackBoxY; y++, dst += stride)
+                memset( dst + metrics.gmBlackBoxX, 0, pad );
+        }
     }
 
 done:
@@ -997,52 +1024,185 @@ BOOL dibdrv_Ellipse( PHYSDEV dev, INT left, INT top, INT right, INT bottom )
     return dibdrv_RoundRect( dev, left, top, right, bottom, right - left, bottom - top );
 }
 
-static inline BOOL is_interior( dib_info *dib, HRGN clip, int x, int y, DWORD pixel, UINT type)
+struct flood_span
 {
-    /* the clip rgn stops the flooding */
-    if (clip && !NtGdiPtInRegion( clip, x, y )) return FALSE;
+    int left;
+    int right;
+    int y;
+};
 
+static inline BOOL is_interior_pixel( dib_info *dib, int x, int y, DWORD pixel, UINT type )
+{
     if (type == FLOODFILLBORDER)
         return dib->funcs->get_pixel( dib, x, y ) != pixel;
     else
         return dib->funcs->get_pixel( dib, x, y ) == pixel;
 }
 
-static void fill_row( dib_info *dib, HRGN clip, RECT *row, DWORD pixel, UINT type, HRGN rgn );
-
-static inline void do_next_row( dib_info *dib, HRGN clip, const RECT *row, int offset, DWORD pixel, UINT type, HRGN rgn )
+static inline BOOL bitset_test( const BYTE *bits, size_t row_bytes, int x, int y )
 {
-    RECT next;
-
-    next.top = row->top + offset;
-    next.bottom = next.top + 1;
-    next.left = next.right = row->left;
-    while (next.right < row->right)
-    {
-        if (is_interior( dib, clip, next.right, next.top, pixel, type)) next.right++;
-        else
-        {
-            if (next.left != next.right && !NtGdiPtInRegion( rgn, next.left, next.top ))
-                fill_row( dib, clip, &next, pixel, type, rgn );
-            next.left = ++next.right;
-        }
-    }
-    if (next.left != next.right && !NtGdiPtInRegion( rgn, next.left, next.top ))
-        fill_row( dib, clip, &next, pixel, type, rgn );
+    return (bits[(size_t)y * row_bytes + (x >> 3)] & (1u << (x & 7))) != 0;
 }
 
-static void fill_row( dib_info *dib, HRGN clip, RECT *row, DWORD pixel, UINT type, HRGN rgn )
+static void bitset_set_span( BYTE *bits, size_t row_bytes, int y, int left, int right )
 {
-    while (row->left > 0 && is_interior( dib, clip, row->left - 1, row->top, pixel, type)) row->left--;
-    while (row->right < dib->rect.right - dib->rect.left &&
-           is_interior( dib, clip, row->right, row->top, pixel, type))
-        row->right++;
+    BYTE *row = bits + (size_t)y * row_bytes;
+    int first_byte = left >> 3;
+    int last_byte = (right - 1) >> 3;
+    BYTE first_mask = (BYTE)(0xffu << (left & 7));
+    BYTE last_mask = (BYTE)(0xffu >> (7 - ((right - 1) & 7)));
 
-    add_rect_to_region( rgn, row );
+    if (first_byte == last_byte)
+        row[first_byte] |= (first_mask & last_mask);
+    else
+    {
+        row[first_byte] |= first_mask;
+        if (last_byte > first_byte + 1)
+            memset( row + first_byte + 1, 0xff, last_byte - first_byte - 1 );
+        row[last_byte] |= last_mask;
+    }
+}
 
-    if (row->top > 0) do_next_row( dib, clip, row, -1, pixel, type, rgn );
-    if (row->top < dib->rect.bottom - dib->rect.top - 1)
-        do_next_row( dib, clip, row, 1, pixel, type, rgn );
+static inline BOOL is_flood_fillable( dib_info *dib, const BYTE *visited, const BYTE *allowed,
+                                      size_t row_bytes, int bx, int by,
+                                      int x, int y, DWORD pixel, UINT type )
+{
+    if (bitset_test( visited, row_bytes, x - bx, y - by )) return FALSE;
+    if (allowed && !bitset_test( allowed, row_bytes, x - bx, y - by )) return FALSE;
+    return is_interior_pixel( dib, x, y, pixel, type );
+}
+
+static inline BOOL push_flood_span( struct flood_span **stack, size_t *sp, size_t *cap,
+                                    struct flood_span *inline_buf, int left, int right, int y )
+{
+    if (*sp == *cap)
+    {
+        size_t new_cap = *cap * 2;
+        struct flood_span *new_stack;
+
+        if (new_cap <= *cap || new_cap > (~(size_t)0) / sizeof(*new_stack)) return FALSE;
+        if (*stack == inline_buf)
+        {
+            if (!(new_stack = malloc( new_cap * sizeof(*new_stack) ))) return FALSE;
+            memcpy( new_stack, inline_buf, *sp * sizeof(*new_stack) );
+        }
+        else
+        {
+            if (!(new_stack = realloc( *stack, new_cap * sizeof(*new_stack) ))) return FALSE;
+        }
+        *stack = new_stack;
+        *cap = new_cap;
+    }
+    (*stack)[*sp].left = left;
+    (*stack)[*sp].right = right;
+    (*stack)[*sp].y = y;
+    (*sp)++;
+    return TRUE;
+}
+
+static HRGN build_flood_region( const BYTE *visited, size_t row_bytes, int bx, int by,
+                                int min_x, int max_x, int min_y, int max_y )
+{
+    size_t cap = 64, num_rects = 0, prev_band = 0;
+    RGNDATA *rgndata;
+    RECT *rects;
+    HRGN rgn;
+    int y;
+
+    rgndata = malloc( FIELD_OFFSET( RGNDATA, Buffer[cap * sizeof(RECT)] ));
+    if (!rgndata) return 0;
+    rects = (RECT *)rgndata->Buffer;
+
+    for (y = min_y; y <= max_y; y++)
+    {
+        const BYTE *row = visited + (size_t)(y - by) * row_bytes;
+        size_t cur_band = num_rects;
+        int x = min_x - bx;
+        int end_x = max_x - bx;
+
+        while (x < end_x)
+        {
+            int left, right;
+
+            while (x < end_x && !(row[x >> 3] & (1u << (x & 7))))
+            {
+                if (!(x & 7) && !row[x >> 3]) x += 8;
+                else x++;
+            }
+            if (x >= end_x) break;
+            left = x;
+
+            while (x < end_x && (row[x >> 3] & (1u << (x & 7))))
+            {
+                if (!(x & 7) && row[x >> 3] == 0xff) x += 8;
+                else x++;
+            }
+            right = min( x, end_x );
+
+            if (num_rects == cap)
+            {
+                RGNDATA *new_data;
+                size_t new_cap = cap * 2;
+                if (new_cap <= cap || new_cap > (~(DWORD)0 - sizeof(RGNDATAHEADER)) / sizeof(RECT))
+                {
+                    free( rgndata );
+                    return 0;
+                }
+                new_data = realloc( rgndata, FIELD_OFFSET( RGNDATA, Buffer[new_cap * sizeof(RECT)] ));
+                if (!new_data)
+                {
+                    free( rgndata );
+                    return 0;
+                }
+                rgndata = new_data;
+                rects = (RECT *)rgndata->Buffer;
+                cap = new_cap;
+            }
+            rects[num_rects].left = left + bx;
+            rects[num_rects].top = y;
+            rects[num_rects].right = right + bx;
+            rects[num_rects].bottom = y + 1;
+            num_rects++;
+        }
+
+        if (num_rects > cur_band)
+        {
+            size_t cur_count = num_rects - cur_band;
+            size_t prev_count = cur_band - prev_band;
+
+            if (cur_count == prev_count && prev_count > 0 && rects[prev_band].bottom == y)
+            {
+                size_t i;
+                for (i = 0; i < cur_count; i++)
+                {
+                    if (rects[prev_band + i].left != rects[cur_band + i].left ||
+                        rects[prev_band + i].right != rects[cur_band + i].right)
+                        break;
+                }
+                if (i == cur_count)
+                {
+                    for (i = 0; i < cur_count; i++)
+                        rects[prev_band + i].bottom = y + 1;
+                    num_rects = cur_band;
+                    continue;
+                }
+            }
+            prev_band = cur_band;
+        }
+    }
+
+    rgndata->rdh.dwSize = sizeof(RGNDATAHEADER);
+    rgndata->rdh.iType = RDH_RECTANGLES;
+    rgndata->rdh.nCount = (DWORD)num_rects;
+    rgndata->rdh.nRgnSize = (DWORD)(num_rects * sizeof(RECT));
+    rgndata->rdh.rcBound.left = min_x;
+    rgndata->rdh.rcBound.top = min_y;
+    rgndata->rdh.rcBound.right = max_x;
+    rgndata->rdh.rcBound.bottom = max_y + 1;
+
+    rgn = NtGdiExtCreateRegion( NULL, FIELD_OFFSET( RGNDATA, Buffer[rgndata->rdh.nRgnSize] ), rgndata );
+    free( rgndata );
+    return rgn;
 }
 
 /***********************************************************************
@@ -1053,29 +1213,153 @@ BOOL dibdrv_ExtFloodFill( PHYSDEV dev, INT x, INT y, COLORREF color, UINT type )
     dibdrv_physdev *pdev = get_dibdrv_pdev( dev );
     DC *dc = get_physdev_dc( dev );
     DWORD pixel = get_pixel_color( dc, &pdev->dib, color, FALSE );
-    RECT row;
-    HRGN rgn;
+    int width = pdev->dib.rect.right - pdev->dib.rect.left;
+    int height = pdev->dib.rect.bottom - pdev->dib.rect.top;
+    RECT bounds;
+    int bw, bh, min_x, max_x, min_y, max_y;
+    size_t row_bytes, sp = 0, cap = 256;
+    struct flood_span stack_buf[256];
+    struct flood_span *stack = stack_buf;
+    BYTE *visited = NULL, *allowed = NULL;
+    HRGN rgn = 0;
+    BOOL ret = FALSE;
 
     TRACE( "(%p, %d, %d, %s, %d)\n", pdev, x, y, debugstr_color(color), type );
 
-    if (x < 0 || x >= pdev->dib.rect.right - pdev->dib.rect.left ||
-        y < 0 || y >= pdev->dib.rect.bottom - pdev->dib.rect.top) return FALSE;
+    if (x < 0 || x >= width || y < 0 || y >= height) return FALSE;
 
-    if (!is_interior( &pdev->dib, pdev->clip, x, y, pixel, type )) return FALSE;
+    bounds.left = 0;
+    bounds.top = 0;
+    bounds.right = width;
+    bounds.bottom = height;
 
-    if (!(rgn = NtGdiCreateRectRgn( 0, 0, 0, 0 ))) return FALSE;
-    row.left = x;
-    row.right = x + 1;
-    row.top = y;
-    row.bottom = y + 1;
+    if (pdev->clip)
+    {
+        const WINEREGION *clip_rgn = get_wine_region( pdev->clip );
 
-    fill_row( &pdev->dib, pdev->clip, &row, pixel, type, rgn );
+        if (!clip_rgn) return FALSE;
+        if (!clip_rgn->numRects ||
+            !intersect_rect( &bounds, &bounds, &clip_rgn->extents ) ||
+            x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom)
+        {
+            release_wine_region( pdev->clip );
+            return FALSE;
+        }
+        if (clip_rgn->numRects > 1)
+        {
+            BOOL in_clip = FALSE;
+            int i;
 
-    add_clipped_bounds( pdev, NULL, rgn );
-    brush_region( pdev, rgn );
+            region_find_pt( clip_rgn, x, y, &in_clip );
+            if (!in_clip || !is_interior_pixel( &pdev->dib, x, y, pixel, type ))
+            {
+                release_wine_region( pdev->clip );
+                return FALSE;
+            }
+            bw = bounds.right - bounds.left;
+            bh = bounds.bottom - bounds.top;
+            row_bytes = ((size_t)bw + 7) >> 3;
+            if ((size_t)bh > (~(size_t)0) / row_bytes || !(allowed = calloc( bh, row_bytes )))
+            {
+                release_wine_region( pdev->clip );
+                return FALSE;
+            }
+            for (i = 0; i < clip_rgn->numRects; i++)
+            {
+                RECT rc;
+                int ry;
 
-    NtGdiDeleteObjectApp( rgn );
-    return TRUE;
+                if (clip_rgn->rects[i].top >= bounds.bottom) break;
+                if (!intersect_rect( &rc, &bounds, &clip_rgn->rects[i] )) continue;
+                for (ry = rc.top; ry < rc.bottom; ry++)
+                    bitset_set_span( allowed, row_bytes, ry - bounds.top,
+                                     rc.left - bounds.left, rc.right - bounds.left );
+            }
+            release_wine_region( pdev->clip );
+        }
+        else
+        {
+            release_wine_region( pdev->clip );
+            if (!is_interior_pixel( &pdev->dib, x, y, pixel, type )) return FALSE;
+        }
+    }
+    else if (!is_interior_pixel( &pdev->dib, x, y, pixel, type ))
+        return FALSE;
+
+    bw = bounds.right - bounds.left;
+    bh = bounds.bottom - bounds.top;
+    row_bytes = ((size_t)bw + 7) >> 3;
+    if ((size_t)bh > (~(size_t)0) / row_bytes || !(visited = calloc( bh, row_bytes )))
+        goto done;
+
+    min_x = x;
+    max_x = x + 1;
+    min_y = y;
+    max_y = y;
+
+    if (!push_flood_span( &stack, &sp, &cap, stack_buf, x, x + 1, y )) goto done;
+
+    while (sp > 0)
+    {
+        struct flood_span span = stack[--sp];
+        int cur = span.left;
+
+        while (cur < span.right)
+        {
+            int left, right;
+
+            while (cur < span.right &&
+                   !is_flood_fillable( &pdev->dib, visited, allowed, row_bytes,
+                                       bounds.left, bounds.top, cur, span.y, pixel, type ))
+                cur++;
+            if (cur >= span.right) break;
+
+            left = cur;
+            while (left > bounds.left &&
+                   is_flood_fillable( &pdev->dib, visited, allowed, row_bytes,
+                                      bounds.left, bounds.top, left - 1, span.y, pixel, type ))
+                left--;
+
+            right = cur + 1;
+            while (right < bounds.right &&
+                   is_flood_fillable( &pdev->dib, visited, allowed, row_bytes,
+                                      bounds.left, bounds.top, right, span.y, pixel, type ))
+                right++;
+
+            bitset_set_span( visited, row_bytes, span.y - bounds.top,
+                             left - bounds.left, right - bounds.left );
+
+            if (left < min_x) min_x = left;
+            if (right > max_x) max_x = right;
+            if (span.y < min_y) min_y = span.y;
+            if (span.y > max_y) max_y = span.y;
+
+            if (span.y > bounds.top &&
+                !push_flood_span( &stack, &sp, &cap, stack_buf, left, right, span.y - 1 ))
+                goto done;
+            if (span.y + 1 < bounds.bottom &&
+                !push_flood_span( &stack, &sp, &cap, stack_buf, left, right, span.y + 1 ))
+                goto done;
+
+            cur = right + 1;
+        }
+    }
+
+    rgn = build_flood_region( visited, row_bytes, bounds.left, bounds.top,
+                              min_x, max_x, min_y, max_y );
+    if (rgn)
+    {
+        add_clipped_bounds( pdev, NULL, rgn );
+        brush_region( pdev, rgn );
+        NtGdiDeleteObjectApp( rgn );
+        ret = TRUE;
+    }
+
+done:
+    if (stack != stack_buf) free( stack );
+    free( visited );
+    free( allowed );
+    return ret;
 }
 
 /***********************************************************************

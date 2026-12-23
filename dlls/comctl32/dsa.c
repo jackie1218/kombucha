@@ -30,6 +30,7 @@
  */
 
 #include <stdarg.h>
+#include <limits.h>
 
 #include "windef.h"
 #include "winbase.h"
@@ -178,6 +179,68 @@ LPVOID WINAPI DSA_GetItemPtr (HDSA hdsa, INT nIndex)
 }
 
 
+static BOOL dsa_ensure_capacity (HDSA hdsa, INT needed)
+{
+    SIZE_T grow, target, doubled, max_items, rounded;
+    DWORD dwSize;
+    LPVOID lpTemp;
+
+    if (needed <= hdsa->nMaxCount && (hdsa->pData || hdsa->nItemSize == 0))
+        return TRUE;
+
+    if (hdsa->nItemSize < 0)
+        return FALSE;
+
+    grow = (SIZE_T)max(1, hdsa->nGrow);
+    max_items = (SIZE_T)INT_MAX;
+    if (hdsa->nItemSize > 0)
+    {
+        SIZE_T by_dword = (SIZE_T)UINT_MAX / (SIZE_T)hdsa->nItemSize;
+        if (by_dword < max_items)
+            max_items = by_dword;
+    }
+
+    target = (SIZE_T)needed;
+    if (target > max_items)
+        return FALSE;
+
+    doubled = (hdsa->nMaxCount > 0) ? (SIZE_T)hdsa->nMaxCount * 2 : 0;
+    if (doubled > target)
+        target = doubled;
+
+    rounded = ((target - 1) / grow + 1) * grow;
+    if (rounded < target || rounded > max_items)
+    {
+        target = (SIZE_T)needed;
+        rounded = ((target - 1) / grow + 1) * grow;
+        if (rounded < target || rounded > max_items)
+            rounded = target;
+    }
+
+    dwSize = (DWORD)((SIZE_T)hdsa->nItemSize * rounded);
+    lpTemp = ReAlloc (hdsa->pData, dwSize);
+    if (!lpTemp && rounded > (SIZE_T)needed)
+    {
+        /* Fallback to minimal growth on low memory */
+        SIZE_T linear = (((SIZE_T)needed - 1) / grow + 1) * grow;
+        if (linear < (SIZE_T)needed || linear > max_items)
+            linear = (SIZE_T)needed;
+        if (linear < rounded)
+        {
+            rounded = linear;
+            dwSize = (DWORD)((SIZE_T)hdsa->nItemSize * rounded);
+            lpTemp = ReAlloc (hdsa->pData, dwSize);
+        }
+    }
+    if (!lpTemp)
+        return FALSE;
+
+    hdsa->nMaxCount = (INT)rounded;
+    hdsa->pData = lpTemp;
+    return TRUE;
+}
+
+
 /**************************************************************************
  * DSA_SetItem [COMCTL32.325]
  *
@@ -194,38 +257,21 @@ LPVOID WINAPI DSA_GetItemPtr (HDSA hdsa, INT nIndex)
  */
 BOOL WINAPI DSA_SetItem (HDSA hdsa, INT nIndex, LPVOID pSrc)
 {
-    INT  nSize, nNewItems;
-    LPVOID pDest, lpTemp;
+    LPVOID pDest;
 
     TRACE("(%p %d %p)\n", hdsa, nIndex, pSrc);
 
-    if ((!hdsa) || nIndex < 0)
+    if ((!hdsa) || nIndex < 0 || nIndex == INT_MAX)
         return FALSE;
 
     if (hdsa->nItemCount <= nIndex) {
-        /* within the old array */
-        if (hdsa->nMaxCount > nIndex) {
-            /* within the allocated space, set a new boundary */
-            hdsa->nItemCount = nIndex + 1;
-        }
-        else {
-            /* resize the block of memory */
-            nNewItems =
-                hdsa->nGrow * ((((nIndex + 1) - 1) / hdsa->nGrow) + 1);
-            nSize = hdsa->nItemSize * nNewItems;
-
-            lpTemp = ReAlloc (hdsa->pData, nSize);
-            if (!lpTemp)
-                return FALSE;
-
-            hdsa->nMaxCount = nNewItems;
-            hdsa->nItemCount = nIndex + 1;
-            hdsa->pData = lpTemp;
-        }
+        if (!dsa_ensure_capacity (hdsa, nIndex + 1))
+            return FALSE;
+        hdsa->nItemCount = nIndex + 1;
     }
 
     /* put the new entry in */
-    pDest = (char *) hdsa->pData + (hdsa->nItemSize * nIndex);
+    pDest = (char *) hdsa->pData + ((SIZE_T)hdsa->nItemSize * (SIZE_T)nIndex);
     TRACE("-- move dest=%p src=%p size=%d\n",
            pDest, pSrc, hdsa->nItemSize);
     memmove (pDest, pSrc, hdsa->nItemSize);
@@ -250,8 +296,8 @@ BOOL WINAPI DSA_SetItem (HDSA hdsa, INT nIndex, LPVOID pSrc)
  */
 INT WINAPI DSA_InsertItem (HDSA hdsa, INT nIndex, LPVOID pSrc)
 {
-    INT   nNewItems, nSize;
-    LPVOID  lpTemp, lpDest;
+    SIZE_T nSize;
+    LPVOID lpTemp, lpDest;
 
     TRACE("(%p %d %p)\n", hdsa, nIndex, pSrc);
 
@@ -262,35 +308,28 @@ INT WINAPI DSA_InsertItem (HDSA hdsa, INT nIndex, LPVOID pSrc)
     if (nIndex >= hdsa->nItemCount)
          nIndex = hdsa->nItemCount;
 
+    if (hdsa->nItemCount == INT_MAX)
+        return -1;
+
     /* do we need to resize ? */
-    if (hdsa->nItemCount >= hdsa->nMaxCount) {
-        nNewItems = hdsa->nMaxCount + hdsa->nGrow;
-        nSize = hdsa->nItemSize * nNewItems;
-
-        if (nSize / hdsa->nItemSize != nNewItems)
+    if (hdsa->nItemCount >= hdsa->nMaxCount || (!hdsa->pData && hdsa->nItemSize > 0)) {
+        if (!dsa_ensure_capacity (hdsa, hdsa->nItemCount + 1))
             return -1;
-
-        lpTemp = ReAlloc (hdsa->pData, nSize);
-        if (!lpTemp)
-            return -1;
-
-        hdsa->nMaxCount = nNewItems;
-        hdsa->pData = lpTemp;
     }
 
     /* do we need to move elements ? */
     if (nIndex < hdsa->nItemCount) {
-        lpTemp = (char *) hdsa->pData + (hdsa->nItemSize * nIndex);
+        lpTemp = (char *) hdsa->pData + ((SIZE_T)hdsa->nItemSize * (SIZE_T)nIndex);
         lpDest = (char *) lpTemp + hdsa->nItemSize;
-        nSize = (hdsa->nItemCount - nIndex) * hdsa->nItemSize;
-        TRACE("-- move dest=%p src=%p size=%d\n",
+        nSize = (SIZE_T)(hdsa->nItemCount - nIndex) * (SIZE_T)hdsa->nItemSize;
+        TRACE("-- move dest=%p src=%p size=%Ix\n",
                lpDest, lpTemp, nSize);
         memmove (lpDest, lpTemp, nSize);
     }
 
     /* ok, we can put the new Item in */
     hdsa->nItemCount++;
-    lpDest = (char *) hdsa->pData + (hdsa->nItemSize * nIndex);
+    lpDest = (char *) hdsa->pData + ((SIZE_T)hdsa->nItemSize * (SIZE_T)nIndex);
     TRACE("-- move dest=%p src=%p size=%d\n",
            lpDest, pSrc, hdsa->nItemSize);
     memmove (lpDest, pSrc, hdsa->nItemSize);
@@ -314,8 +353,9 @@ INT WINAPI DSA_InsertItem (HDSA hdsa, INT nIndex, LPVOID pSrc)
  */
 INT WINAPI DSA_DeleteItem (HDSA hdsa, INT nIndex)
 {
-    LPVOID lpDest,lpSrc;
-    INT  nSize;
+    LPVOID lpDest, lpSrc;
+    SIZE_T nSize;
+    INT nGrow;
 
     TRACE("(%p %d)\n", hdsa, nIndex);
 
@@ -326,10 +366,10 @@ INT WINAPI DSA_DeleteItem (HDSA hdsa, INT nIndex)
 
     /* do we need to move ? */
     if (nIndex < hdsa->nItemCount - 1) {
-        lpDest = (char *) hdsa->pData + (hdsa->nItemSize * nIndex);
+        lpDest = (char *) hdsa->pData + ((SIZE_T)hdsa->nItemSize * (SIZE_T)nIndex);
         lpSrc = (char *) lpDest + hdsa->nItemSize;
-        nSize = hdsa->nItemSize * (hdsa->nItemCount - nIndex - 1);
-        TRACE("-- move dest=%p src=%p size=%d\n",
+        nSize = (SIZE_T)hdsa->nItemSize * (SIZE_T)(hdsa->nItemCount - nIndex - 1);
+        TRACE("-- move dest=%p src=%p size=%Ix\n",
                lpDest, lpSrc, nSize);
         memmove (lpDest, lpSrc, nSize);
     }
@@ -337,15 +377,24 @@ INT WINAPI DSA_DeleteItem (HDSA hdsa, INT nIndex)
     hdsa->nItemCount--;
 
     /* free memory ? */
-    if ((hdsa->nMaxCount - hdsa->nItemCount) >= hdsa->nGrow) {
-        nSize = hdsa->nItemSize * hdsa->nItemCount;
+    nGrow = max(1, hdsa->nGrow);
+    if (hdsa->nMaxCount > nGrow && hdsa->nItemCount < hdsa->nMaxCount / 4) {
+        INT nHalf = hdsa->nMaxCount / 2;
+        INT nNewItems;
 
-        lpDest = ReAlloc (hdsa->pData, nSize);
-        if (!lpDest)
-            return -1;
+        if (nHalf <= nGrow)
+            nNewItems = nGrow;
+        else
+            nNewItems = (INT)(((SIZE_T)(nHalf - 1) / (SIZE_T)nGrow + 1) * (SIZE_T)nGrow);
 
-        hdsa->nMaxCount = hdsa->nItemCount;
-        hdsa->pData = lpDest;
+        if (nNewItems < hdsa->nMaxCount) {
+            DWORD dwSize = (DWORD)((SIZE_T)hdsa->nItemSize * (SIZE_T)nNewItems);
+            lpDest = ReAlloc (hdsa->pData, dwSize);
+            if (lpDest) {
+                hdsa->nMaxCount = nNewItems;
+                hdsa->pData = lpDest;
+            }
+        }
     }
 
     return nIndex;

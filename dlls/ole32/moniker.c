@@ -54,6 +54,9 @@ HRESULT WINAPI InternalIrotRevoke(IrotCookie cookie, IrotContextHandle *ctxt_han
 struct rot_entry
 {
     struct list        entry;
+    struct list        moniker_hash_entry;
+    struct list        cookie_hash_entry;
+    DWORD              moniker_hash;
     InterfaceData* object; /* marshaled running object*/
     MonikerComparisonData* moniker_data; /* moniker comparison data that identifies this object */
     DWORD              cookie; /* cookie identifying this object */
@@ -66,8 +69,127 @@ typedef struct RunningObjectTableImpl
 {
     IRunningObjectTable IRunningObjectTable_iface;
     struct list rot; /* list of ROT entries */
+    struct list *moniker_buckets;
+    struct list *cookie_buckets;
+    size_t bucket_count;
+    size_t count;
     CRITICAL_SECTION lock;
 } RunningObjectTableImpl;
+
+static DWORD rot_hash_moniker_data(const MonikerComparisonData *data)
+{
+    DWORD hash = 2166136261u ^ data->ulCntData;
+    ULONG i;
+
+    hash *= 16777619u;
+    for (i = 0; i < data->ulCntData; i++)
+    {
+        hash ^= data->abData[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static inline DWORD rot_hash_cookie(DWORD cookie)
+{
+    cookie ^= cookie >> 16;
+    cookie *= 0x45d9f3bu;
+    cookie ^= cookie >> 16;
+    return cookie;
+}
+
+static void rot_hash_grow(RunningObjectTableImpl *This)
+{
+    size_t new_count = This->bucket_count ? This->bucket_count * 2 : 64;
+    struct list *new_moniker, *new_cookie;
+    struct rot_entry *e;
+    size_t i;
+
+    new_moniker = malloc(new_count * sizeof(*new_moniker));
+    new_cookie = malloc(new_count * sizeof(*new_cookie));
+    if (!new_moniker || !new_cookie)
+    {
+        free(new_moniker);
+        free(new_cookie);
+        return;
+    }
+    for (i = 0; i < new_count; i++)
+    {
+        list_init(&new_moniker[i]);
+        list_init(&new_cookie[i]);
+    }
+
+    This->count = 0;
+    LIST_FOR_EACH_ENTRY(e, &This->rot, struct rot_entry, entry)
+    {
+        if (e->moniker_hash_entry.next != &e->moniker_hash_entry)
+            list_remove(&e->moniker_hash_entry);
+        if (e->cookie_hash_entry.next != &e->cookie_hash_entry)
+            list_remove(&e->cookie_hash_entry);
+        list_add_tail(&new_moniker[e->moniker_hash & (new_count - 1)], &e->moniker_hash_entry);
+        list_add_head(&new_cookie[rot_hash_cookie(e->cookie) & (new_count - 1)], &e->cookie_hash_entry);
+        This->count++;
+    }
+
+    free(This->moniker_buckets);
+    free(This->cookie_buckets);
+    This->moniker_buckets = new_moniker;
+    This->cookie_buckets = new_cookie;
+    This->bucket_count = new_count;
+}
+
+static struct rot_entry *rot_find_by_cookie_locked(RunningObjectTableImpl *This, DWORD cookie)
+{
+    struct rot_entry *e;
+
+    if (This->cookie_buckets)
+    {
+        struct list *bucket = &This->cookie_buckets[rot_hash_cookie(cookie) & (This->bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(e, bucket, struct rot_entry, cookie_hash_entry)
+        {
+            if (e->cookie == cookie)
+                return e;
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(e, &This->rot, struct rot_entry, entry)
+        {
+            if (e->cookie == cookie)
+                return e;
+        }
+    }
+    return NULL;
+}
+
+static struct rot_entry *rot_find_by_moniker_locked(RunningObjectTableImpl *This, const MonikerComparisonData *data)
+{
+    DWORD hash = rot_hash_moniker_data(data);
+    struct rot_entry *e;
+
+    if (This->moniker_buckets)
+    {
+        struct list *bucket = &This->moniker_buckets[hash & (This->bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(e, bucket, struct rot_entry, moniker_hash_entry)
+        {
+            if (e->moniker_hash == hash &&
+                e->moniker_data->ulCntData == data->ulCntData &&
+                !memcmp(data->abData, e->moniker_data->abData, data->ulCntData))
+                return e;
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(e, &This->rot, struct rot_entry, entry)
+        {
+            if (e->moniker_hash == hash &&
+                e->moniker_data->ulCntData == data->ulCntData &&
+                !memcmp(data->abData, e->moniker_data->abData, data->ulCntData))
+                return e;
+        }
+    }
+    return NULL;
+}
 
 /* define the EnumMonikerImpl structure */
 typedef struct EnumMonikerImpl
@@ -416,9 +538,22 @@ RunningObjectTableImpl_Register(IRunningObjectTable* iface, DWORD flags,
 
     /* gives a registration identifier to the registered object*/
     *pdwRegister = rot_entry->cookie;
+    rot_entry->moniker_hash = rot_hash_moniker_data(rot_entry->moniker_data);
+    list_init(&rot_entry->moniker_hash_entry);
+    list_init(&rot_entry->cookie_hash_entry);
 
     EnterCriticalSection(&This->lock);
     list_add_tail(&This->rot, &rot_entry->entry);
+    if (!This->moniker_buckets || (This->count + 1) * 4 >= This->bucket_count * 3)
+        rot_hash_grow(This);
+    if (This->moniker_buckets && rot_entry->moniker_hash_entry.next == &rot_entry->moniker_hash_entry)
+    {
+        list_add_tail(&This->moniker_buckets[rot_entry->moniker_hash & (This->bucket_count - 1)],
+                      &rot_entry->moniker_hash_entry);
+        list_add_head(&This->cookie_buckets[rot_hash_cookie(rot_entry->cookie) & (This->bucket_count - 1)],
+                      &rot_entry->cookie_hash_entry);
+        This->count++;
+    }
     LeaveCriticalSection(&This->lock);
 
     return hr;
@@ -439,16 +574,21 @@ RunningObjectTableImpl_Revoke( IRunningObjectTable* iface, DWORD dwRegister)
     TRACE("%p, %ld.\n", iface, dwRegister);
 
     EnterCriticalSection(&This->lock);
-    LIST_FOR_EACH_ENTRY(rot_entry, &This->rot, struct rot_entry, entry)
+    rot_entry = rot_find_by_cookie_locked(This, dwRegister);
+    if (rot_entry)
     {
-        if (rot_entry->cookie == dwRegister)
+        list_remove(&rot_entry->entry);
+        if (rot_entry->moniker_hash_entry.next != &rot_entry->moniker_hash_entry)
+            list_remove(&rot_entry->moniker_hash_entry);
+        if (rot_entry->cookie_hash_entry.next != &rot_entry->cookie_hash_entry)
         {
-            list_remove(&rot_entry->entry);
-            LeaveCriticalSection(&This->lock);
-
-            rot_entry_delete(rot_entry);
-            return S_OK;
+            list_remove(&rot_entry->cookie_hash_entry);
+            This->count--;
         }
+        LeaveCriticalSection(&This->lock);
+
+        rot_entry_delete(rot_entry);
+        return S_OK;
     }
     LeaveCriticalSection(&This->lock);
 
@@ -479,17 +619,9 @@ RunningObjectTableImpl_IsRunning( IRunningObjectTable* iface, IMoniker *pmkObjec
     if (hr != S_OK)
         return hr;
 
-    hr = S_FALSE;
     EnterCriticalSection(&This->lock);
-    LIST_FOR_EACH_ENTRY(rot_entry, &This->rot, const struct rot_entry, entry)
-    {
-        if ((rot_entry->moniker_data->ulCntData == moniker_data->ulCntData) &&
-            !memcmp(moniker_data->abData, rot_entry->moniker_data->abData, moniker_data->ulCntData))
-        {
-            hr = S_OK;
-            break;
-        }
-    }
+    rot_entry = rot_find_by_moniker_locked(This, moniker_data);
+    hr = rot_entry ? S_OK : S_FALSE;
     LeaveCriticalSection(&This->lock);
 
     if (hr == S_FALSE)
@@ -534,25 +666,22 @@ RunningObjectTableImpl_GetObject( IRunningObjectTable* iface,
         return hr;
 
     EnterCriticalSection(&This->lock);
-    LIST_FOR_EACH_ENTRY(rot_entry, &This->rot, struct rot_entry, entry)
+    rot_entry = rot_find_by_moniker_locked(This, moniker_data);
+    if (rot_entry)
     {
-        if ((rot_entry->moniker_data->ulCntData == moniker_data->ulCntData) &&
-            !memcmp(moniker_data->abData, rot_entry->moniker_data->abData, moniker_data->ulCntData))
+        IStream *pStream;
+        hr = create_stream_on_mip_ro(rot_entry->object, &pStream);
+        LeaveCriticalSection(&This->lock);
+
+        if (hr == S_OK)
         {
-            IStream *pStream;
-            hr = create_stream_on_mip_ro(rot_entry->object, &pStream);
-            LeaveCriticalSection(&This->lock);
-
-            if (hr == S_OK)
-            {
-                hr = CoUnmarshalInterface(pStream, &IID_IUnknown, (void **)ppunkObject);
-                IStream_Release(pStream);
-            }
-
-            HeapFree(GetProcessHeap(), 0, moniker_data);
-
-            return hr;
+            hr = CoUnmarshalInterface(pStream, &IID_IUnknown, (void **)ppunkObject);
+            IStream_Release(pStream);
         }
+
+        HeapFree(GetProcessHeap(), 0, moniker_data);
+
+        return hr;
     }
     LeaveCriticalSection(&This->lock);
 
@@ -595,17 +724,15 @@ RunningObjectTableImpl_NoteChangeTime(IRunningObjectTable* iface,
     TRACE("%p, %ld, %p.\n", iface, dwRegister, pfiletime);
 
     EnterCriticalSection(&This->lock);
-    LIST_FOR_EACH_ENTRY(rot_entry, &This->rot, struct rot_entry, entry)
+    rot_entry = rot_find_by_cookie_locked(This, dwRegister);
+    if (rot_entry)
     {
-        if (rot_entry->cookie == dwRegister)
-        {
-            rot_entry->last_modified = *pfiletime;
-            LeaveCriticalSection(&This->lock);
+        rot_entry->last_modified = *pfiletime;
+        LeaveCriticalSection(&This->lock);
 
-            hr = InternalIrotNoteChangeTime(dwRegister, pfiletime);
+        hr = InternalIrotNoteChangeTime(dwRegister, pfiletime);
 
-            goto done;
-        }
+        goto done;
     }
     LeaveCriticalSection(&This->lock);
 
@@ -646,15 +773,11 @@ RunningObjectTableImpl_GetTimeOfLastChange(IRunningObjectTable* iface,
     hr = MK_E_UNAVAILABLE;
 
     EnterCriticalSection(&This->lock);
-    LIST_FOR_EACH_ENTRY(rot_entry, &This->rot, const struct rot_entry, entry)
+    rot_entry = rot_find_by_moniker_locked(This, moniker_data);
+    if (rot_entry)
     {
-        if ((rot_entry->moniker_data->ulCntData == moniker_data->ulCntData) &&
-            !memcmp(moniker_data->abData, rot_entry->moniker_data->abData, moniker_data->ulCntData))
-        {
-            *pfiletime = rot_entry->last_modified;
-            hr = S_OK;
-            break;
-        }
+        *pfiletime = rot_entry->last_modified;
+        hr = S_OK;
     }
     LeaveCriticalSection(&This->lock);
 
@@ -755,8 +878,18 @@ void WINAPI DestroyRunningObjectTable(void)
     LIST_FOR_EACH_ENTRY_SAFE(rot_entry, cursor2, &rot.rot, struct rot_entry, entry)
     {
         list_remove(&rot_entry->entry);
+        if (rot_entry->moniker_hash_entry.next != &rot_entry->moniker_hash_entry)
+            list_remove(&rot_entry->moniker_hash_entry);
+        if (rot_entry->cookie_hash_entry.next != &rot_entry->cookie_hash_entry)
+            list_remove(&rot_entry->cookie_hash_entry);
         rot_entry_delete(rot_entry);
     }
+    free(rot.moniker_buckets);
+    free(rot.cookie_buckets);
+    rot.moniker_buckets = NULL;
+    rot.cookie_buckets = NULL;
+    rot.bucket_count = 0;
+    rot.count = 0;
     LeaveCriticalSection(&rot.lock);
 }
 

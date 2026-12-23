@@ -175,6 +175,9 @@ struct transform_stream
     unsigned int block_alignment;
     unsigned int bytes_per_second;
     unsigned int min_buffer_size;
+    IMFSample *allocated_sample;
+    DWORD allocated_size;
+    DWORD allocated_alignment;
     BOOL samples_independent;
     BOOL draining;
 };
@@ -778,9 +781,57 @@ static HRESULT transform_stream_pop_event(struct transform_stream *stream, IMFMe
     return S_OK;
 }
 
+static void transform_stream_clear_allocated_sample(struct transform_stream *stream)
+{
+    if (stream->allocated_sample)
+    {
+        IMFSample_Release(stream->allocated_sample);
+        stream->allocated_sample = NULL;
+        stream->allocated_size = 0;
+        stream->allocated_alignment = 0;
+    }
+}
+
+static BOOL sample_is_reusable(IMFSample *sample)
+{
+    DWORD flags, buffer_count, current_len;
+    IMFMediaBuffer *buffer;
+    LONGLONG value;
+    UINT32 count;
+    ULONG ref;
+
+    IMFSample_AddRef(sample);
+    if (IMFSample_Release(sample) != 1)
+        return FALSE;
+
+    if (IMFSample_GetSampleTime(sample, &value) != MF_E_NO_SAMPLE_TIMESTAMP)
+        return FALSE;
+    if (IMFSample_GetSampleDuration(sample, &value) != MF_E_NO_SAMPLE_DURATION)
+        return FALSE;
+    if (FAILED(IMFSample_GetSampleFlags(sample, &flags)) || flags)
+        return FALSE;
+    if (FAILED(IMFSample_GetCount(sample, &count)) || count)
+        return FALSE;
+    if (FAILED(IMFSample_GetBufferCount(sample, &buffer_count)) || buffer_count != 1)
+        return FALSE;
+    if (FAILED(IMFSample_GetBufferByIndex(sample, 0, &buffer)))
+        return FALSE;
+
+    if (FAILED(IMFMediaBuffer_GetCurrentLength(buffer, &current_len)) || current_len)
+    {
+        IMFMediaBuffer_Release(buffer);
+        return FALSE;
+    }
+
+    ref = IMFMediaBuffer_Release(buffer);
+    return ref == 1;
+}
+
 static void transform_stream_drop_events(struct transform_stream *stream)
 {
     IMFMediaEvent *event;
+
+    transform_stream_clear_allocated_sample(stream);
 
     while (SUCCEEDED(transform_stream_pop_event(stream, &event)))
         IMFMediaEvent_Release(event);
@@ -3558,11 +3609,23 @@ static void session_set_sink_stream_state(struct media_session *session, IMFStre
 static HRESULT transform_get_external_output_sample(const struct media_session *session, struct topo_node *transform,
         DWORD output, const MFT_OUTPUT_STREAM_INFO *stream_info, IMFSample **sample)
 {
+    struct transform_stream *stream = &transform->u.transform.outputs[output];
     IMFMediaBuffer *buffer = NULL;
     struct topo_node *topo_node;
-    unsigned int buffer_size;
-    DWORD input;
+    DWORD buffer_size, input;
     HRESULT hr;
+
+    buffer_size = max(stream_info->cbSize, stream->min_buffer_size);
+    if (stream->allocated_sample)
+    {
+        if (stream->allocated_size == buffer_size && stream->allocated_alignment == stream_info->cbAlignment)
+        {
+            *sample = stream->allocated_sample;
+            stream->allocated_sample = NULL;
+            return S_OK;
+        }
+        transform_stream_clear_allocated_sample(stream);
+    }
 
     if (!(topo_node = session_get_topo_node_output(session, transform, output, &input)))
     {
@@ -3576,8 +3639,6 @@ static HRESULT transform_get_external_output_sample(const struct media_session *
     }
     else
     {
-        buffer_size = max(stream_info->cbSize, transform->u.transform.outputs[output].min_buffer_size);
-
         hr = MFCreateAlignedMemoryBuffer(buffer_size, stream_info->cbAlignment, &buffer);
         if (SUCCEEDED(hr))
             hr = MFCreateSample(sample);
@@ -3587,6 +3648,12 @@ static HRESULT transform_get_external_output_sample(const struct media_session *
 
         if (buffer)
             IMFMediaBuffer_Release(buffer);
+    }
+
+    if (SUCCEEDED(hr))
+    {
+        stream->allocated_size = buffer_size;
+        stream->allocated_alignment = stream_info->cbAlignment;
     }
 
     return hr;
@@ -3602,6 +3669,8 @@ static HRESULT transform_stream_update_output_type(struct topo_node *node, struc
 
     TRACE("node %p, stream %p, id %u, old_output_type %p, new_output_type %p\n",
             node, stream, id, old_output_type, new_output_type);
+
+    transform_stream_clear_allocated_sample(stream);
 
     IMFMediaType_GetGUID(old_output_type, &MF_MT_SUBTYPE, &desired);
 
@@ -3694,6 +3763,8 @@ static HRESULT transform_stream_update_input_type(struct topo_node *node, UINT i
         struct transform_stream *stream = &node->u.transform.outputs[output];
         UINT id = transform_node_get_stream_id(node, TRUE, output);
 
+        transform_stream_clear_allocated_sample(stream);
+
         /* check if transform output type is still valid or if we need to update it as well */
         if (SUCCEEDED(hr = IMFTransform_GetOutputCurrentType(node->object.transform, id, &new_output_type)))
         {
@@ -3719,7 +3790,7 @@ done:
 }
 
 static HRESULT allocate_output_samples(const struct media_session *session, struct topo_node *node,
-        MFT_OUTPUT_DATA_BUFFER *buffers)
+        MFT_OUTPUT_DATA_BUFFER *buffers, IMFSample **external_samples)
 {
     HRESULT hr;
     UINT i;
@@ -3729,12 +3800,16 @@ static HRESULT allocate_output_samples(const struct media_session *session, stru
         MFT_OUTPUT_STREAM_INFO stream_info = {0};
 
         buffers[i].dwStreamID = transform_node_get_stream_id(node, TRUE, i);
+        external_samples[i] = NULL;
 
         if (FAILED(hr = IMFTransform_GetOutputStreamInfo(node->object.transform, buffers[i].dwStreamID, &stream_info)))
             return hr;
-        if (!(stream_info.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES))
-                && FAILED(hr = transform_get_external_output_sample(session, node, i, &stream_info, &buffers[i].pSample)))
-            return hr;
+        if (!(stream_info.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES)))
+        {
+            if (FAILED(hr = transform_get_external_output_sample(session, node, i, &stream_info, &buffers[i].pSample)))
+                return hr;
+            external_samples[i] = buffers[i].pSample;
+        }
     }
 
     return S_OK;
@@ -3856,13 +3931,19 @@ static BOOL transform_node_markin_need_more_input(const struct media_session *se
 static HRESULT transform_node_pull_samples(const struct media_session *session, struct topo_node *node)
 {
     MFT_OUTPUT_DATA_BUFFER *buffers;
+    IMFSample **external_samples;
     DWORD status;
     HRESULT hr;
     UINT i;
 
     if (!(buffers = calloc(node->u.transform.output_count, sizeof(*buffers))))
         return E_OUTOFMEMORY;
-    if (FAILED(hr = allocate_output_samples(session, node, buffers)))
+    if (!(external_samples = calloc(node->u.transform.output_count, sizeof(*external_samples))))
+    {
+        free(buffers);
+        return E_OUTOFMEMORY;
+    }
+    if (FAILED(hr = allocate_output_samples(session, node, buffers, external_samples)))
         goto done;
 
     status = 0;
@@ -3875,7 +3956,8 @@ static HRESULT transform_node_pull_samples(const struct media_session *session, 
             release_output_samples(node, buffers);
 
             memset(buffers, 0, node->u.transform.output_count * sizeof(*buffers));
-            if (FAILED(hr = allocate_output_samples(session, node, buffers)))
+            memset(external_samples, 0, node->u.transform.output_count * sizeof(*external_samples));
+            if (FAILED(hr = allocate_output_samples(session, node, buffers, external_samples)))
                 goto done;
 
             hr = IMFTransform_ProcessOutput(node->object.transform, 0, node->u.transform.output_count, buffers, &status);
@@ -3900,10 +3982,19 @@ static HRESULT transform_node_pull_samples(const struct media_session *session, 
             if (FAILED(hr = transform_stream_push_sample(stream, buffers[i].pSample)))
                 WARN("Failed to queue output sample, hr %#lx\n", hr);
         }
+        else if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT && buffers[i].pSample
+                && buffers[i].pSample == external_samples[i]
+                && !buffers[i].dwStatus && !stream->allocated_sample
+                && sample_is_reusable(buffers[i].pSample))
+        {
+            stream->allocated_sample = buffers[i].pSample;
+            buffers[i].pSample = NULL;
+        }
     }
 
 done:
     release_output_samples(node, buffers);
+    free(external_samples);
     free(buffers);
 
     return hr;

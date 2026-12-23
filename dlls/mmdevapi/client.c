@@ -209,7 +209,10 @@ static BOOL query_productname(void *data, LANGANDCODEPAGE *lang, LPVOID *buffer,
     return VerQueryValueW(data, pn, buffer, len) && *len;
 }
 
-WCHAR *get_application_name(void)
+static INIT_ONCE app_name_init_once = INIT_ONCE_STATIC_INIT;
+static WCHAR *cached_app_name;
+
+static BOOL CALLBACK init_application_name(INIT_ONCE *once, void *param, void **context)
 {
     WCHAR path[MAX_PATH], *name;
     UINT translate_size, productname_size;
@@ -285,9 +288,9 @@ WCHAR *get_application_name(void)
     }
 skip:
     if (found) {
-        name = wcsdup(productname);
+        cached_app_name = wcsdup(productname);
         free(data);
-        return name;
+        return TRUE;
     }
 
     free(data);
@@ -298,7 +301,14 @@ skip:
     else
         name++;
 
-    return wcsdup(name);
+    cached_app_name = wcsdup(name);
+    return TRUE;
+}
+
+WCHAR *get_application_name(void)
+{
+    InitOnceExecuteOnce(&app_name_init_once, init_application_name, NULL, NULL);
+    return cached_app_name ? wcsdup(cached_app_name) : NULL;
 }
 
 HRESULT validate_fmt(const WAVEFORMATEXTENSIBLE *fmt, BOOL compatible)

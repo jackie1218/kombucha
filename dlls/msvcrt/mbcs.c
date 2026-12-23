@@ -3340,12 +3340,12 @@ size_t CDECL _mbstowcs_l(wchar_t *wcstr, const char *mbstr,
         return -1;
     }
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (!locale)
+        locinfo = initial_locale ? NULL : get_locinfo();
     else
         locinfo = locale->locinfo;
 
-    if(!locinfo->lc_codepage) {
+    if (!locinfo || !locinfo->lc_codepage) {
         if(!wcstr)
             return strlen(mbstr);
 
@@ -3367,26 +3367,35 @@ size_t CDECL _mbstowcs_l(wchar_t *wcstr, const char *mbstr,
         return size - 1;
     }
 
-    for(i=0, size=0; i<count; i++) {
-        if(mbstr[size] == '\0')
-            break;
+    if (locinfo->mb_cur_max == 1) {
+        size = strnlen(mbstr, count);
+    } else if (locinfo->lc_codepage == CP_UTF8) {
+        for (i = 0, size = 0; i < count; i++) {
+            int j, chlen;
 
-        if(locinfo->lc_codepage == CP_UTF8) {
-            int j, chlen = get_utf8_char_len(mbstr[size]);
+            if (mbstr[size] == '\0')
+                break;
 
-            for(j = 1; j < chlen; j++)
+            chlen = get_utf8_char_len(mbstr[size]);
+            for (j = 1; j < chlen; j++)
             {
-                if(!mbstr[size + j])
+                if (!mbstr[size + j])
                 {
-                    if(count) wcstr[0] = '\0';
+                    if (count) wcstr[0] = '\0';
                     *_errno() = EILSEQ;
                     return -1;
                 }
             }
             size += chlen;
         }
-        else
-            size += (_isleadbyte_l((unsigned char)mbstr[size], locale) ? 2 : 1);
+    } else {
+        const unsigned short *pctype = locinfo->pctype;
+
+        for (i = 0, size = 0; i < count; i++) {
+            if (mbstr[size] == '\0')
+                break;
+            size += (pctype[(unsigned char)mbstr[size]] & _LEADBYTE) ? 2 : 1;
+        }
     }
 
     if(size) {
@@ -3474,6 +3483,7 @@ int CDECL _mbstowcs_s(size_t *ret, wchar_t *wcstr,
 size_t CDECL mbsrtowcs(wchar_t *wcstr,
         const char **pmbstr, size_t count, mbstate_t *state)
 {
+    pthreadlocinfo locinfo;
     mbstate_t s = (state ? *state : 0);
     wchar_t tmpdst;
     size_t ret = 0;
@@ -3483,6 +3493,159 @@ size_t CDECL mbsrtowcs(wchar_t *wcstr,
         return -1;
 
     p = *pmbstr;
+    if (!p)
+    {
+        if (wcstr && count)
+        {
+            wcstr[0] = 0;
+            *pmbstr = NULL;
+        }
+        return 0;
+    }
+
+    locinfo = initial_locale ? NULL : get_locinfo();
+
+    if (s && locinfo && locinfo->mb_cur_max > 1 && (!wcstr || count > 0))
+    {
+        int ch_len = mbrtowc(&tmpdst, p, 2, &s);
+        if (wcstr)
+            wcstr[ret] = tmpdst;
+        if (ch_len < 0)
+            return -1;
+        if (ch_len == 0)
+        {
+            if (wcstr) *pmbstr = NULL;
+            return ret;
+        }
+        p += ch_len;
+        ret++;
+    }
+
+    if (!locinfo || !locinfo->lc_codepage)
+    {
+        while (!wcstr || count > ret)
+        {
+            unsigned char ch = (unsigned char)*p;
+            if (ch >= 0x80)
+                break;
+            if (wcstr)
+                wcstr[ret] = ch;
+            if (!ch)
+            {
+                if (wcstr) *pmbstr = NULL;
+                return ret;
+            }
+            p++;
+            ret++;
+        }
+    }
+    else if (locinfo->lc_codepage != CP_UTF8)
+    {
+        UINT cp = locinfo->lc_codepage;
+
+        if (locinfo->mb_cur_max == 1)
+        {
+            if (!wcstr)
+            {
+                int wlen = MultiByteToWideChar(cp, 0, p, -1, NULL, 0);
+                if (wlen > 0)
+                    return ret + wlen - 1;
+            }
+            else
+            {
+                size_t rem = count - ret;
+                if (!rem)
+                {
+                    *pmbstr = p;
+                    return ret;
+                }
+                if (rem <= (size_t)INT_MAX)
+                {
+                    size_t slen = strnlen(p, rem);
+                    if (slen < rem)
+                    {
+                        int wlen = MultiByteToWideChar(cp, 0, p, (int)(slen + 1),
+                                wcstr + ret, (int)rem);
+                        if (wlen == (int)(slen + 1))
+                        {
+                            *pmbstr = NULL;
+                            return ret + slen;
+                        }
+                    }
+                    else
+                    {
+                        int wlen = MultiByteToWideChar(cp, 0, p, (int)rem,
+                                wcstr + ret, (int)rem);
+                        if (wlen == (int)rem)
+                        {
+                            *pmbstr = p + rem;
+                            return ret + rem;
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            const unsigned short *pctype = locinfo->pctype;
+            size_t rem = wcstr ? (count - ret) : (size_t)-1;
+            size_t bytes = 0, chars = 0;
+            BOOL hit_nul = FALSE;
+
+            while (chars < rem && bytes < (size_t)(INT_MAX - 2))
+            {
+                unsigned char ch = (unsigned char)p[bytes];
+                if (!ch)
+                {
+                    hit_nul = TRUE;
+                    break;
+                }
+                if (pctype[ch] & _LEADBYTE)
+                {
+                    if (!p[bytes + 1])
+                        break;
+                    bytes += 2;
+                }
+                else
+                {
+                    bytes += 1;
+                }
+                chars++;
+            }
+
+            if (bytes > 0)
+            {
+                int wlen = MultiByteToWideChar(cp, 0, p, (int)bytes,
+                        wcstr ? wcstr + ret : NULL, wcstr ? (int)chars : 0);
+                if (wlen == (int)chars)
+                {
+                    p += bytes;
+                    ret += chars;
+                    if (hit_nul)
+                    {
+                        if (wcstr)
+                        {
+                            if (ret < count)
+                            {
+                                wcstr[ret] = 0;
+                                *pmbstr = NULL;
+                                return ret;
+                            }
+                            *pmbstr = p;
+                            return ret;
+                        }
+                        return ret;
+                    }
+                    if (wcstr && ret == count)
+                    {
+                        *pmbstr = p;
+                        return ret;
+                    }
+                }
+            }
+        }
+    }
+
     while(!wcstr || count>ret) {
         int ch_len = mbrtowc(&tmpdst, p, 2, &s);
         if(wcstr)

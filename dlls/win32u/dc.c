@@ -248,10 +248,16 @@ DC *alloc_dc_ptr( DWORD magic )
 
 
 
+struct saved_dc
+{
+    DC      dc;
+    DC_ATTR attr;
+};
+
 /***********************************************************************
  *           free_dc_state
  */
-static void free_dc_state( DC *dc )
+static void free_dc_state( DC *dc, BOOL free_attr )
 {
     if (dc->opengl_drawable) opengl_drawable_release( dc->opengl_drawable );
     if (dc->hClipRgn) NtGdiDeleteObjectApp( dc->hClipRgn );
@@ -260,7 +266,7 @@ static void free_dc_state( DC *dc )
     if (dc->region) NtGdiDeleteObjectApp( dc->region );
     if (dc->monitor_region) NtGdiDeleteObjectApp( dc->monitor_region );
     if (dc->path) free_gdi_path( dc->path );
-    free_dc_attr( dc->attr );
+    if (free_attr) free_dc_attr( dc->attr );
     free( dc );
 }
 
@@ -283,7 +289,7 @@ void free_dc_ptr( DC *dc )
     GDI_dec_ref_count( dc->hFont );
     if (dc->hBitmap && !dc->is_display) GDI_dec_ref_count( dc->hBitmap );
     free_gdi_handle( dc->hSelf );
-    free_dc_state( dc );
+    free_dc_state( dc, TRUE );
 }
 
 
@@ -512,7 +518,7 @@ static BOOL reset_dc_state( HDC hdc )
     for (dcs = dc->saved_dc; dcs; dcs = next)
     {
         next = dcs->saved_dc;
-        free_dc_state( dcs );
+        free_dc_state( dcs, FALSE );
     }
     dc->saved_dc = NULL;
     dc->attr->save_level = 0;
@@ -557,22 +563,19 @@ static BOOL DC_DeleteObject( HGDIOBJ handle )
  */
 INT WINAPI NtGdiSaveDC( HDC hdc )
 {
+    struct saved_dc *saved;
     DC *dc, *newdc;
     INT ret;
 
     if (!(dc = get_dc_ptr( hdc ))) return 0;
 
-    if (!(newdc = calloc( 1, sizeof(*newdc ))))
+    if (!(saved = calloc( 1, sizeof(*saved) )))
     {
         release_dc_ptr( dc );
         return 0;
     }
-    if (!(newdc->attr = alloc_dc_attr() ))
-    {
-        free( newdc );
-        release_dc_ptr( dc );
-        return 0;
-    }
+    newdc = &saved->dc;
+    newdc->attr = &saved->attr;
 
     *newdc->attr            = *dc->attr;
     newdc->hPen             = dc->hPen;
@@ -603,7 +606,7 @@ INT WINAPI NtGdiSaveDC( HDC hdc )
     if (!PATH_SavePath( newdc, dc ))
     {
         release_dc_ptr( dc );
-        free_dc_state( newdc );
+        free_dc_state( newdc, FALSE );
         return 0;
     }
 
@@ -620,8 +623,11 @@ INT WINAPI NtGdiSaveDC( HDC hdc )
  */
 BOOL WINAPI NtGdiRestoreDC( HDC hdc, INT level )
 {
+    COLORREF old_bk_color, old_text_color, old_brush_color, old_pen_color;
+    BOOL xform_changed, xform_linear_changed = FALSE, clip_changed = FALSE;
     DC *dc, *dcs, *first_dcs;
-    INT save_level;
+    INT save_level, old_graphics_mode;
+    XFORM old_world2vport;
 
     TRACE("%p %d\n", hdc, level );
     if (!(dc = get_dc_ptr( hdc ))) return FALSE;
@@ -646,6 +652,25 @@ BOOL WINAPI NtGdiRestoreDC( HDC hdc, INT level )
         release_dc_ptr( dc );
         return FALSE;
     }
+
+    old_bk_color      = dc->attr->background_color;
+    old_text_color    = dc->attr->text_color;
+    old_brush_color   = dc->attr->brush_color;
+    old_pen_color     = dc->attr->pen_color;
+    old_graphics_mode = dc->attr->graphics_mode;
+    old_world2vport   = dc->xformWorld2Vport;
+
+    xform_changed =
+        (dc->attr->layout != dcs->attr->layout) ||
+        (dc->attr->wnd_org.x != dcs->attr->wnd_org.x) ||
+        (dc->attr->wnd_org.y != dcs->attr->wnd_org.y) ||
+        (dc->attr->wnd_ext.cx != dcs->attr->wnd_ext.cx) ||
+        (dc->attr->wnd_ext.cy != dcs->attr->wnd_ext.cy) ||
+        (dc->attr->vport_org.x != dcs->attr->vport_org.x) ||
+        (dc->attr->vport_org.y != dcs->attr->vport_org.y) ||
+        (dc->attr->vport_ext.cx != dcs->attr->vport_ext.cx) ||
+        (dc->attr->vport_ext.cy != dcs->attr->vport_ext.cy) ||
+        memcmp( &dc->xformWorld2Wnd, &dcs->xformWorld2Wnd, sizeof(XFORM) ) != 0;
 
     dc->attr->layout           = dcs->attr->layout;
     dc->attr->rop_mode         = dcs->attr->rop_mode;
@@ -674,41 +699,77 @@ BOOL WINAPI NtGdiRestoreDC( HDC hdc, INT level )
 
     dc->breakExtra       = dcs->breakExtra;
     dc->breakRem         = dcs->breakRem;
-    dc->xformWorld2Wnd   = dcs->xformWorld2Wnd;
-    dc->xformWorld2Vport = dcs->xformWorld2Vport;
-    dc->xformVport2World = dcs->xformVport2World;
-    dc->vport2WorldValid = dcs->vport2WorldValid;
+    if (xform_changed)
+    {
+        dc->xformWorld2Wnd   = dcs->xformWorld2Wnd;
+        dc->xformWorld2Vport = dcs->xformWorld2Vport;
+        dc->xformVport2World = dcs->xformVport2World;
+        dc->vport2WorldValid = dcs->vport2WorldValid;
+    }
 
     if (dcs->hClipRgn)
     {
-        if (!dc->hClipRgn) dc->hClipRgn = NtGdiCreateRectRgn( 0, 0, 0, 0 );
-        NtGdiCombineRgn( dc->hClipRgn, dcs->hClipRgn, 0, RGN_COPY );
+        if (!dc->hClipRgn)
+        {
+            dc->hClipRgn = NtGdiCreateRectRgn( 0, 0, 0, 0 );
+            NtGdiCombineRgn( dc->hClipRgn, dcs->hClipRgn, 0, RGN_COPY );
+            clip_changed = TRUE;
+        }
+        else if (!NtGdiEqualRgn( dc->hClipRgn, dcs->hClipRgn ))
+        {
+            NtGdiCombineRgn( dc->hClipRgn, dcs->hClipRgn, 0, RGN_COPY );
+            clip_changed = TRUE;
+        }
     }
-    else
+    else if (dc->hClipRgn)
     {
-        if (dc->hClipRgn) NtGdiDeleteObjectApp( dc->hClipRgn );
+        NtGdiDeleteObjectApp( dc->hClipRgn );
         dc->hClipRgn = 0;
+        clip_changed = TRUE;
     }
     if (dcs->hMetaRgn)
     {
-        if (!dc->hMetaRgn) dc->hMetaRgn = NtGdiCreateRectRgn( 0, 0, 0, 0 );
-        NtGdiCombineRgn( dc->hMetaRgn, dcs->hMetaRgn, 0, RGN_COPY );
+        if (!dc->hMetaRgn)
+        {
+            dc->hMetaRgn = NtGdiCreateRectRgn( 0, 0, 0, 0 );
+            NtGdiCombineRgn( dc->hMetaRgn, dcs->hMetaRgn, 0, RGN_COPY );
+            clip_changed = TRUE;
+        }
+        else if (!NtGdiEqualRgn( dc->hMetaRgn, dcs->hMetaRgn ))
+        {
+            NtGdiCombineRgn( dc->hMetaRgn, dcs->hMetaRgn, 0, RGN_COPY );
+            clip_changed = TRUE;
+        }
     }
-    else
+    else if (dc->hMetaRgn)
     {
-        if (dc->hMetaRgn) NtGdiDeleteObjectApp( dc->hMetaRgn );
+        NtGdiDeleteObjectApp( dc->hMetaRgn );
         dc->hMetaRgn = 0;
+        clip_changed = TRUE;
     }
-    DC_UpdateXforms( dc );
-    update_dc_clipping( dc );
+    if (xform_changed)
+    {
+        DC_UpdateXforms( dc );
+        xform_linear_changed = linear_xform_cmp( &old_world2vport, &dc->xformWorld2Vport ) != 0;
+    }
+    if (clip_changed) update_dc_clipping( dc );
 
-    NtGdiSelectBitmap( hdc, dcs->hBitmap );
-    NtGdiSelectBrush( hdc, dcs->hBrush );
-    NtGdiSelectFont( hdc, dcs->hFont );
-    NtGdiSelectPen( hdc, dcs->hPen );
-    set_bk_color( dc, dcs->attr->background_color);
-    set_text_color( dc, dcs->attr->text_color);
-    NtUserSelectPalette( hdc, dcs->hPalette, FALSE );
+    if (dc->hBitmap != dcs->hBitmap) NtGdiSelectBitmap( hdc, dcs->hBitmap );
+    if (dc->hBrush != dcs->hBrush ||
+        (old_brush_color != dcs->attr->brush_color && dcs->hBrush == GetStockObject( DC_BRUSH )))
+        NtGdiSelectBrush( hdc, dcs->hBrush );
+    if (dc->hFont != dcs->hFont || xform_linear_changed ||
+        old_graphics_mode != dcs->attr->graphics_mode)
+        NtGdiSelectFont( hdc, dcs->hFont );
+    if (dc->hPen != dcs->hPen || xform_linear_changed ||
+        (old_pen_color != dcs->attr->pen_color && dcs->hPen == GetStockObject( DC_PEN )))
+        NtGdiSelectPen( hdc, dcs->hPen );
+    if (old_bk_color != dcs->attr->background_color)
+        set_bk_color( dc, dcs->attr->background_color );
+    if (old_text_color != dcs->attr->text_color)
+        set_text_color( dc, dcs->attr->text_color );
+    if (dc->hPalette != dcs->hPalette || dcs->hPalette != GetStockObject( DEFAULT_PALETTE ))
+        NtUserSelectPalette( hdc, dcs->hPalette, FALSE );
 
     dc->saved_dc  = dcs->saved_dc;
     dcs->saved_dc = 0;
@@ -719,7 +780,7 @@ BOOL WINAPI NtGdiRestoreDC( HDC hdc, INT level )
     while (first_dcs)
     {
         DC *next = first_dcs->saved_dc;
-        free_dc_state( first_dcs );
+        free_dc_state( first_dcs, FALSE );
         first_dcs = next;
     }
     release_dc_ptr( dc );

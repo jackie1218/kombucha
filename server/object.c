@@ -44,11 +44,27 @@
 #include "request.h"
 
 
+#define NS_PARENT_HASH_BITS 6
+#define NS_PARENT_HASH_SIZE (1u << NS_PARENT_HASH_BITS)
+#define NS_MAX_HASH_SIZE    (1u << 24)
+
 struct namespace
 {
-    unsigned int        hash_size;       /* size of hash table */
-    struct list         names[1];        /* array of hash entry lists */
+    struct list          owner_entry;     /* entry in ns_parent_buckets (linked when owner != NULL) */
+    struct object       *owner;           /* parent object owning this namespace */
+    unsigned int         hash_size;       /* power-of-2 size of hash table */
+    unsigned int         inline_size;     /* power-of-2 size of inline_names[] */
+    unsigned int         count;           /* number of objects currently in namespace */
+    unsigned int         items_cap;       /* allocated capacity of items[] */
+    unsigned int         items_valid;     /* 1 if items[] is in sync with buckets */
+    struct list         *buckets;         /* current hash buckets (inline_names or heap-allocated) */
+    struct object_name **items;           /* flat array for O(1) find_object_index */
+    struct list          inline_names[1]; /* initial inline hash entry lists */
 };
+
+static struct list ns_parent_buckets[NS_PARENT_HASH_SIZE];
+static int ns_parent_initialized;
+static struct namespace *last_added_ns;
 
 
 struct type_descr no_type =
@@ -176,12 +192,17 @@ void mark_block_noaccess( void *ptr, size_t size )
 /* mark a block of memory as uninitialized for debugging purposes */
 void mark_block_uninitialized( void *ptr, size_t size )
 {
+#ifdef DEBUG_OBJECTS
+    if (debug_level)
+    {
 #if defined(VALGRIND_MAKE_MEM_UNDEFINED)
-    VALGRIND_DISCARD( VALGRIND_MAKE_MEM_UNDEFINED( ptr, size ));
+        VALGRIND_DISCARD( VALGRIND_MAKE_MEM_UNDEFINED( ptr, size ));
 #elif defined(VALGRIND_MAKE_WRITABLE)
-    VALGRIND_DISCARD( VALGRIND_MAKE_WRITABLE( ptr, size ));
+        VALGRIND_DISCARD( VALGRIND_MAKE_WRITABLE( ptr, size ));
 #endif
-    memset( ptr, 0x55, size );
+        memset( ptr, 0x55, size );
+    }
+#endif
 #if defined(VALGRIND_MAKE_MEM_UNDEFINED)
     VALGRIND_DISCARD( VALGRIND_MAKE_MEM_UNDEFINED( ptr, size ));
 #elif defined(VALGRIND_MAKE_WRITABLE)
@@ -193,7 +214,24 @@ void mark_block_uninitialized( void *ptr, size_t size )
 void *mem_alloc( size_t size )
 {
     void *ptr = malloc( size );
-    if (ptr) mark_block_uninitialized( ptr, size );
+    if (ptr)
+    {
+#ifdef DEBUG_OBJECTS
+        if (debug_level) mark_block_uninitialized( ptr, size );
+        else
+        {
+#if defined(VALGRIND_MAKE_MEM_UNDEFINED)
+            VALGRIND_DISCARD( VALGRIND_MAKE_MEM_UNDEFINED( ptr, size ));
+#elif defined(VALGRIND_MAKE_WRITABLE)
+            VALGRIND_DISCARD( VALGRIND_MAKE_WRITABLE( ptr, size ));
+#endif
+        }
+#elif defined(VALGRIND_MAKE_MEM_UNDEFINED)
+        VALGRIND_DISCARD( VALGRIND_MAKE_MEM_UNDEFINED( ptr, size ));
+#elif defined(VALGRIND_MAKE_WRITABLE)
+        VALGRIND_DISCARD( VALGRIND_MAKE_WRITABLE( ptr, size ));
+#endif
+    }
     else set_error( STATUS_NO_MEMORY );
     return ptr;
 }
@@ -210,19 +248,181 @@ void *memdup( const void *data, size_t len )
 
 /*****************************************************************/
 
+static inline size_t object_name_idx_offset( data_size_t name_len )
+{
+    size_t end = offsetof( struct object_name, name ) + name_len;
+    return (end + sizeof(unsigned int) - 1) & ~(sizeof(unsigned int) - 1);
+}
+
+static inline unsigned int *object_name_index_ptr( struct object_name *ptr )
+{
+    return (unsigned int *)((char *)ptr + object_name_idx_offset( ptr->len ));
+}
+
+static inline unsigned int ns_parent_hash( const struct object *parent )
+{
+    ULONG_PTR ptr = (ULONG_PTR)parent;
+    ptr >>= 4;
+    ptr ^= ptr >> 12;
+    return (unsigned int)(ptr & (NS_PARENT_HASH_SIZE - 1));
+}
+
+static void ns_parent_register( struct object *parent, struct namespace *ns )
+{
+    if (ns->owner == parent) return;
+    assert( !ns->owner );
+    if (!ns_parent_initialized)
+    {
+        unsigned int i;
+        for (i = 0; i < NS_PARENT_HASH_SIZE; i++) list_init( &ns_parent_buckets[i] );
+        ns_parent_initialized = 1;
+    }
+    ns->owner = parent;
+    list_add_head( &ns_parent_buckets[ns_parent_hash( parent )], &ns->owner_entry );
+}
+
+static struct namespace *ns_parent_find( const struct object *parent )
+{
+    struct namespace *ns;
+
+    if (!ns_parent_initialized) return NULL;
+    LIST_FOR_EACH_ENTRY( ns, &ns_parent_buckets[ns_parent_hash( parent )], struct namespace, owner_entry )
+    {
+        if (ns->owner == parent) return ns;
+    }
+    return NULL;
+}
+
+static void ns_parent_unregister( struct namespace *ns )
+{
+    if (ns->owner)
+    {
+        list_remove( &ns->owner_entry );
+        ns->owner = NULL;
+    }
+}
+
+static inline unsigned int namespace_hash( const WCHAR *str, data_size_t len, unsigned int hash_size )
+{
+    unsigned int i, count = len / sizeof(WCHAR), hash = 0;
+
+    for (i = 0; i < count; i++)
+    {
+        WCHAR ch = str[i];
+        if (ch >= 128) return hash_strW( str, len, 0x80000000u ) & (hash_size - 1);
+        if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        hash = hash * 65599 + ch;
+    }
+    return hash & (hash_size - 1);
+}
+
+static void namespace_grow_buckets( struct namespace *namespace )
+{
+    unsigned int i, old_size = namespace->hash_size, new_size = old_size * 2;
+    struct list *new_buckets, *old_buckets = namespace->buckets;
+
+    if (!(new_buckets = malloc( new_size * sizeof(*new_buckets) ))) return;
+    for (i = 0; i < new_size; i++) list_init( &new_buckets[i] );
+
+    for (i = 0; i < old_size; i++)
+    {
+        struct object_name *ptr, *next;
+        LIST_FOR_EACH_ENTRY_SAFE( ptr, next, &old_buckets[i], struct object_name, entry )
+        {
+            unsigned int hash = namespace_hash( ptr->name, ptr->len, new_size );
+            list_remove( &ptr->entry );
+            list_add_tail( &new_buckets[hash], &ptr->entry );
+        }
+    }
+
+    if (old_buckets != namespace->inline_names) free( old_buckets );
+    namespace->buckets   = new_buckets;
+    namespace->hash_size = new_size;
+}
+
+static void namespace_on_unlink( struct object *parent, struct object_name *name_ptr )
+{
+    struct namespace *ns = ns_parent_find( parent );
+
+    if (!ns) return;
+    assert( ns->count > 0 );
+    ns->count--;
+    if (ns->items_valid)
+    {
+        unsigned int idx = *object_name_index_ptr( name_ptr );
+        assert( idx <= ns->count && ns->items[idx] == name_ptr );
+        if (idx != ns->count)
+        {
+            struct object_name *moved = ns->items[ns->count];
+            ns->items[idx] = moved;
+            *object_name_index_ptr( moved ) = idx;
+        }
+    }
+    if (!ns->count)
+    {
+        ns_parent_unregister( ns );
+        if (ns->buckets != ns->inline_names)
+        {
+            unsigned int i;
+            free( ns->buckets );
+            ns->buckets   = ns->inline_names;
+            ns->hash_size = ns->inline_size;
+            for (i = 0; i < ns->inline_size; i++) list_init( &ns->inline_names[i] );
+        }
+        free( ns->items );
+        ns->items       = NULL;
+        ns->items_cap   = 0;
+        ns->items_valid = 1;
+    }
+}
+
 void namespace_add( struct namespace *namespace, struct object_name *ptr )
 {
-    unsigned int hash = hash_strW( ptr->name, ptr->len, namespace->hash_size );
+    unsigned int hash;
 
-    list_add_head( &namespace->names[hash], &ptr->entry );
+    last_added_ns = namespace;
+
+    if (namespace->items_valid)
+    {
+        if (namespace->count >= namespace->items_cap)
+        {
+            unsigned int new_cap = namespace->items_cap ? namespace->items_cap * 2 : 16;
+            struct object_name **new_items = realloc( namespace->items, new_cap * sizeof(*new_items) );
+            if (new_items)
+            {
+                namespace->items     = new_items;
+                namespace->items_cap = new_cap;
+            }
+            else
+            {
+                free( namespace->items );
+                namespace->items       = NULL;
+                namespace->items_cap   = 0;
+                namespace->items_valid = 0;
+            }
+        }
+        if (namespace->items_valid)
+        {
+            namespace->items[namespace->count] = ptr;
+            *object_name_index_ptr( ptr ) = namespace->count;
+        }
+    }
+
+    namespace->count++;
+    if (namespace->count > namespace->hash_size && namespace->hash_size < NS_MAX_HASH_SIZE)
+        namespace_grow_buckets( namespace );
+
+    hash = namespace_hash( ptr->name, ptr->len, namespace->hash_size );
+    list_add_head( &namespace->buckets[hash], &ptr->entry );
 }
 
 /* allocate a name for an object */
 static struct object_name *alloc_name( struct unicode_str name )
 {
     struct object_name *ptr;
+    size_t alloc_size = object_name_idx_offset( name.len ) + sizeof(unsigned int);
 
-    if ((ptr = mem_alloc( sizeof(*ptr) + name.len - sizeof(ptr->name) )))
+    if ((ptr = mem_alloc( alloc_size )))
     {
         ptr->len = name.len;
         ptr->parent = NULL;
@@ -440,9 +640,18 @@ static struct object *create_object_with_name( const struct object_params *param
                                        DACL_SECURITY_INFORMATION | SACL_SECURITY_INFORMATION ))
         goto failed;
 
-    if (!(obj->ops->link_name ? obj->ops->link_name( obj, name_ptr, parent ) :
-                                directory_link_name( obj, name_ptr, parent )))
-        goto failed;
+    {
+        struct namespace *prev_ns = last_added_ns;
+        int linked;
+
+        last_added_ns = NULL;
+        linked = obj->ops->link_name ? obj->ops->link_name( obj, name_ptr, parent ) :
+                                       directory_link_name( obj, name_ptr, parent );
+        if (linked && last_added_ns && name_ptr->parent)
+            ns_parent_register( name_ptr->parent, last_added_ns );
+        last_added_ns = prev_ns;
+        if (!linked) goto failed;
+    }
 
     name_ptr->obj = obj;
     obj->name = name_ptr;
@@ -620,7 +829,11 @@ void unlink_named_object( struct object *obj )
     obj->name = NULL;
     if (obj->ops->unlink_name) obj->ops->unlink_name( obj, name_ptr );
     else unlink_name( name_ptr );
-    if (name_ptr->parent) release_object( name_ptr->parent );
+    if (name_ptr->parent)
+    {
+        namespace_on_unlink( name_ptr->parent, name_ptr );
+        release_object( name_ptr->parent );
+    }
     free( name_ptr );
 }
 
@@ -659,7 +872,7 @@ struct object *find_object( const struct namespace *namespace, struct unicode_st
 
     if (!name.len) return NULL;
 
-    list = &namespace->names[ hash_strW( name.str, name.len, namespace->hash_size ) ];
+    list = &namespace->buckets[ namespace_hash( name.str, name.len, namespace->hash_size ) ];
     LIST_FOR_EACH_ENTRY( ptr, list, struct object_name, entry )
     {
         if (ptr->len != name.len) continue;
@@ -682,11 +895,13 @@ struct object *find_object_index( const struct namespace *namespace, unsigned in
 {
     unsigned int i;
 
-    /* FIXME: not efficient at all */
+    if (index >= namespace->count) return NULL;
+    if (namespace->items_valid) return grab_object( namespace->items[index]->obj );
+
     for (i = 0; i < namespace->hash_size; i++)
     {
         const struct object_name *ptr;
-        LIST_FOR_EACH_ENTRY( ptr, &namespace->names[i], const struct object_name, entry )
+        LIST_FOR_EACH_ENTRY( ptr, &namespace->buckets[i], const struct object_name, entry )
         {
             if (!index--) return grab_object( ptr->obj );
         }
@@ -698,13 +913,22 @@ struct object *find_object_index( const struct namespace *namespace, unsigned in
 struct namespace *create_namespace( unsigned int hash_size )
 {
     struct namespace *namespace;
-    unsigned int i;
+    unsigned int i, size = 16;
 
-    namespace = mem_alloc( sizeof(*namespace) + (hash_size - 1) * sizeof(namespace->names[0]) );
+    while (size < hash_size && size < NS_MAX_HASH_SIZE) size <<= 1;
+
+    namespace = mem_alloc( sizeof(*namespace) + (size - 1) * sizeof(namespace->inline_names[0]) );
     if (namespace)
     {
-        namespace->hash_size      = hash_size;
-        for (i = 0; i < hash_size; i++) list_init( &namespace->names[i] );
+        namespace->owner       = NULL;
+        namespace->hash_size   = size;
+        namespace->inline_size = size;
+        namespace->count       = 0;
+        namespace->items_cap   = 0;
+        namespace->items_valid = 1;
+        namespace->buckets     = namespace->inline_names;
+        namespace->items       = NULL;
+        for (i = 0; i < size; i++) list_init( &namespace->inline_names[i] );
     }
     return namespace;
 }

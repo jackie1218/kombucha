@@ -37,9 +37,9 @@
 #include "winuser.h"
 #include "winternl.h"
 
-#define HASH_SIZE     37
+#define HASH_SIZE     1024
 #define MIN_HASH_SIZE 4
-#define MAX_HASH_SIZE 0x200
+#define MAX_HASH_SIZE 0x400
 
 #define MIN_STR_ATOM  0xc000
 #define MAX_ATOMS     0x4000
@@ -59,6 +59,7 @@ struct atom_table
 {
     struct object       obj;                 /* object header */
     int                 count;               /* number of used atoms */
+    int                 first_free;          /* first potentially free atom index */
     struct atom_entry  *atoms[MAX_ATOMS];    /* atom entries */
     struct atom_entry  *entries[HASH_SIZE];  /* hash table entries */
 };
@@ -95,6 +96,7 @@ struct object *create_atom_table(void)
     memset( table->atoms, 0, sizeof(*table->atoms) * ARRAY_SIZE(table->atoms) );
     memset( table->entries, 0, sizeof(*table->entries) * ARRAY_SIZE(table->entries) );
     table->count = 1; /* atom 0xc000 is reserved */
+    table->first_free = 1;
 
     return &table->obj;
 }
@@ -192,10 +194,15 @@ static struct atom_entry *get_atom_entry( struct atom_table *table, atom_t atom 
 static atom_t add_atom_entry( struct atom_table *table, struct atom_entry *entry )
 {
     int i;
-    for (i = 1 /* atom 0xc000 is reserved */; i < table->count; i++) if (!table->atoms[i]) break;
-    if (i == ARRAY_SIZE(table->atoms)) return 0;
+    for (i = table->first_free; i < table->count; i++) if (!table->atoms[i]) break;
+    if (i == ARRAY_SIZE(table->atoms))
+    {
+        table->first_free = i;
+        return 0;
+    }
     if (i == table->count) table->count++;
     table->atoms[i] = entry;
+    table->first_free = i + 1;
     entry->atom = i + MIN_STR_ATOM;
     return entry->atom;
 }
@@ -313,10 +320,12 @@ static void delete_atom( struct atom_table *table, atom_t atom, int if_pinned )
     if (!entry) return;
     if (!--entry->count)
     {
+        int idx = atom - MIN_STR_ATOM;
         if (entry->next) entry->next->prev = entry->prev;
         if (entry->prev) entry->prev->next = entry->next;
         else table->entries[entry->hash] = entry->next;
-        table->atoms[atom - MIN_STR_ATOM] = NULL;
+        table->atoms[idx] = NULL;
+        if (idx < table->first_free) table->first_free = idx;
         free( entry );
     }
 }

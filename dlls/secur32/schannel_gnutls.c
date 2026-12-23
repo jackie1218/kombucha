@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <pthread.h>
 #include <sys/types.h>
 #include <dlfcn.h>
 #ifdef SONAME_LIBGNUTLS
@@ -80,6 +81,9 @@ static int (*pgnutls_privkey_import_rsa_raw)(gnutls_privkey_t, const gnutls_datu
 /* Not present in gnutls version < 3.4.0. */
 static int (*pgnutls_privkey_export_x509)(gnutls_privkey_t, gnutls_x509_privkey_t *);
 
+/* Not present in gnutls version < 3.6.3. */
+static int (*pgnutls_priority_init2)(gnutls_priority_t *, const char *, const char **, unsigned int);
+
 static void *libgnutls_handle;
 #define MAKE_FUNCPTR(f) static typeof(f) * p##f
 MAKE_FUNCPTR(gnutls_alert_get);
@@ -104,9 +108,13 @@ MAKE_FUNCPTR(gnutls_mac_get);
 MAKE_FUNCPTR(gnutls_mac_get_key_size);
 MAKE_FUNCPTR(gnutls_perror);
 MAKE_FUNCPTR(gnutls_protocol_get_version);
+MAKE_FUNCPTR(gnutls_priority_deinit);
+MAKE_FUNCPTR(gnutls_priority_init);
+MAKE_FUNCPTR(gnutls_priority_set);
 MAKE_FUNCPTR(gnutls_priority_set_direct);
 MAKE_FUNCPTR(gnutls_privkey_deinit);
 MAKE_FUNCPTR(gnutls_privkey_init);
+MAKE_FUNCPTR(gnutls_record_check_pending);
 MAKE_FUNCPTR(gnutls_record_get_max_size);
 MAKE_FUNCPTR(gnutls_record_recv);
 MAKE_FUNCPTR(gnutls_record_send);
@@ -432,6 +440,85 @@ static int pull_timeout(gnutls_transport_ptr_t transport, unsigned int timeout)
     return 0;
 }
 
+struct priority_cache_entry
+{
+    char priority[160];
+    gnutls_priority_t handle;
+};
+
+static struct priority_cache_entry priority_cache[16];
+static unsigned int priority_cache_count;
+static pthread_mutex_t priority_cache_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void cleanup_priority_cache(void)
+{
+    unsigned int i;
+
+    pthread_mutex_lock(&priority_cache_lock);
+    for (i = 0; i < priority_cache_count; i++)
+        pgnutls_priority_deinit(priority_cache[i].handle);
+    priority_cache_count = 0;
+    pthread_mutex_unlock(&priority_cache_lock);
+}
+
+static int set_cached_priority(gnutls_session_t session, const char *priority)
+{
+    gnutls_priority_t prio = NULL;
+    BOOL cached = FALSE;
+    unsigned int i;
+    int err;
+
+    pthread_mutex_lock(&priority_cache_lock);
+    for (i = 0; i < priority_cache_count; i++)
+    {
+        if (!strcmp(priority_cache[i].priority, priority))
+        {
+            prio = priority_cache[i].handle;
+            cached = TRUE;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&priority_cache_lock);
+
+    if (cached)
+        return pgnutls_priority_set(session, prio);
+
+    if (pgnutls_priority_init2)
+        err = pgnutls_priority_init2(&prio, priority, NULL, 0);
+    else
+        err = pgnutls_priority_init(&prio, priority, NULL);
+    if (err != GNUTLS_E_SUCCESS)
+        return err;
+
+    if (strlen(priority) < sizeof(priority_cache[0].priority))
+    {
+        pthread_mutex_lock(&priority_cache_lock);
+        for (i = 0; i < priority_cache_count; i++)
+        {
+            if (!strcmp(priority_cache[i].priority, priority))
+            {
+                pgnutls_priority_deinit(prio);
+                prio = priority_cache[i].handle;
+                cached = TRUE;
+                break;
+            }
+        }
+        if (!cached && priority_cache_count < ARRAYSIZE(priority_cache))
+        {
+            strcpy(priority_cache[priority_cache_count].priority, priority);
+            priority_cache[priority_cache_count].handle = prio;
+            priority_cache_count++;
+            cached = TRUE;
+        }
+        pthread_mutex_unlock(&priority_cache_lock);
+    }
+
+    err = pgnutls_priority_set(session, prio);
+    if (!cached)
+        pgnutls_priority_deinit(prio);
+    return err;
+}
+
 static NTSTATUS set_priority(schan_credentials *cred, gnutls_session_t session)
 {
     char priority[128] = "NORMAL:%LATEST_RECORD_VERSION", *p;
@@ -481,7 +568,7 @@ static NTSTATUS set_priority(schan_credentials *cred, gnutls_session_t session)
     }
 
     TRACE("Using %s priority\n", debugstr_a(priority));
-    err = pgnutls_priority_set_direct(session, priority, NULL);
+    err = set_cached_priority(session, priority);
     if (err != GNUTLS_E_SUCCESS)
     {
         pgnutls_perror(err);
@@ -1174,7 +1261,11 @@ static NTSTATUS schan_recv( void *args )
     {
         ret = pgnutls_record_recv(s, (char *)params->buffer + received, data_size - received);
 
-        if (ret > 0) received += ret;
+        if (ret > 0)
+        {
+            received += ret;
+            if (!t->in.limit && !pgnutls_record_check_pending(s)) break;
+        }
         else if (!ret) break;
         else if (ret == GNUTLS_E_AGAIN)
         {
@@ -1507,9 +1598,13 @@ static NTSTATUS process_attach( void *args )
     LOAD_FUNCPTR(gnutls_mac_get_key_size)
     LOAD_FUNCPTR(gnutls_perror)
     LOAD_FUNCPTR(gnutls_protocol_get_version)
+    LOAD_FUNCPTR(gnutls_priority_deinit)
+    LOAD_FUNCPTR(gnutls_priority_init)
+    LOAD_FUNCPTR(gnutls_priority_set)
     LOAD_FUNCPTR(gnutls_priority_set_direct)
     LOAD_FUNCPTR(gnutls_privkey_deinit)
     LOAD_FUNCPTR(gnutls_privkey_init)
+    LOAD_FUNCPTR(gnutls_record_check_pending)
     LOAD_FUNCPTR(gnutls_record_get_max_size);
     LOAD_FUNCPTR(gnutls_record_recv);
     LOAD_FUNCPTR(gnutls_record_send);
@@ -1526,6 +1621,8 @@ static NTSTATUS process_attach( void *args )
     LOAD_FUNCPTR(gnutls_x509_crt_init)
     LOAD_FUNCPTR(gnutls_x509_privkey_deinit)
 #undef LOAD_FUNCPTR
+
+    pgnutls_priority_init2 = dlsym(libgnutls_handle, "gnutls_priority_init2");
 
     if (!(pgnutls_cipher_get_block_size = dlsym(libgnutls_handle, "gnutls_cipher_get_block_size")))
     {
@@ -1597,6 +1694,7 @@ static NTSTATUS process_detach( void *args )
 {
     if (libgnutls_handle)
     {
+        cleanup_priority_cache();
         if (TRACE_ON(secur32))
             pgnutls_global_set_log_function(NULL);
         pgnutls_global_deinit();

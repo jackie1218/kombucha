@@ -406,6 +406,33 @@ BOOL WINAPI DPA_Destroy (HDPA hdpa)
 }
 
 
+static INT dpa_calc_grow_capacity(INT cur_max, INT needed, INT nGrow)
+{
+    SIZE_T grow = (SIZE_T)max(8, nGrow);
+    SIZE_T target = (SIZE_T)needed;
+    SIZE_T doubled = (cur_max > 0) ? (SIZE_T)cur_max * 2 : 0;
+    SIZE_T max_items = min((SIZE_T)INT_MAX, (~(SIZE_T)0) / sizeof(LPVOID));
+    SIZE_T rounded;
+
+    if (target > max_items)
+        return 0;
+
+    if (doubled > target)
+        target = doubled;
+
+    rounded = ((target - 1) / grow + 1) * grow;
+    if (rounded < target || rounded > max_items)
+    {
+        target = (SIZE_T)needed;
+        rounded = ((target - 1) / grow + 1) * grow;
+        if (rounded < target || rounded > max_items)
+            rounded = target;
+    }
+
+    return (INT)rounded;
+}
+
+
 /**************************************************************************
  * DPA_Grow [COMCTL32.330]
  *
@@ -421,15 +448,27 @@ BOOL WINAPI DPA_Destroy (HDPA hdpa)
  */
 BOOL WINAPI DPA_Grow (HDPA hdpa, INT nGrow)
 {
-    INT items;
+    SIZE_T items, grow, max_items;
     TRACE("(%p %d)\n", hdpa, nGrow);
 
     if (!hdpa)
         return FALSE;
 
     nGrow = max( 8, nGrow );
-    items = nGrow * (((hdpa->nMaxCount - 1) / nGrow) + 1);
-    if (items > hdpa->nMaxCount)
+    grow = (SIZE_T)nGrow;
+    max_items = min((SIZE_T)INT_MAX, (~(SIZE_T)0) / sizeof(LPVOID));
+    if (hdpa->nMaxCount <= 0)
+        items = grow;
+    else
+        items = (((SIZE_T)(hdpa->nMaxCount - 1) / grow) + 1) * grow;
+
+    if (items < grow || items > max_items)
+    {
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+        return FALSE;
+    }
+
+    if ((INT)items > hdpa->nMaxCount || !hdpa->ptrs)
     {
         void *ptr;
 
@@ -438,7 +477,7 @@ BOOL WINAPI DPA_Grow (HDPA hdpa, INT nGrow)
         else
             ptr = HeapAlloc( hdpa->hHeap, HEAP_ZERO_MEMORY, items * sizeof(LPVOID) );
         if (!ptr) return FALSE;
-        hdpa->nMaxCount = items;
+        hdpa->nMaxCount = (INT)items;
         hdpa->ptrs = ptr;
     }
     hdpa->nGrow = nGrow;
@@ -628,22 +667,45 @@ BOOL WINAPI DPA_SetPtr (HDPA hdpa, INT i, LPVOID p)
 
     TRACE("(%p %d %p)\n", hdpa, i, p);
 
-    if (!hdpa || i < 0)
+    if (!hdpa || i < 0 || i == INT_MAX)
         return FALSE;
 
     if (hdpa->nItemCount <= i) {
         /* within the old array */
-        if (hdpa->nMaxCount <= i) {
+        if (!hdpa->ptrs || hdpa->nMaxCount <= i) {
             /* resize the block of memory */
-            INT nNewItems =
-                hdpa->nGrow * ((((i+1) - 1) / hdpa->nGrow) + 1);
-            INT nSize = nNewItems * sizeof(LPVOID);
+            INT nGrow = max(8, hdpa->nGrow);
+            INT nNewItems = dpa_calc_grow_capacity(hdpa->nMaxCount, i + 1, nGrow);
+            SIZE_T nSize;
 
+            if (!nNewItems)
+                return FALSE;
+
+            nSize = (SIZE_T)nNewItems * sizeof(LPVOID);
             if (hdpa->ptrs)
                 lpTemp = HeapReAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY, hdpa->ptrs, nSize);
             else
                 lpTemp = HeapAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY, nSize);
-            
+
+            if (!lpTemp && nNewItems > i + 1)
+            {
+                /* Fallback to minimal growth on constrained heaps */
+                SIZE_T needed = (SIZE_T)i + 1;
+                SIZE_T max_items = min((SIZE_T)INT_MAX, (~(SIZE_T)0) / sizeof(LPVOID));
+                SIZE_T linear = ((needed - 1) / (SIZE_T)nGrow + 1) * (SIZE_T)nGrow;
+                if (linear < needed || linear > max_items)
+                    linear = needed;
+                if ((INT)linear < nNewItems)
+                {
+                    nNewItems = (INT)linear;
+                    nSize = (SIZE_T)nNewItems * sizeof(LPVOID);
+                    if (hdpa->ptrs)
+                        lpTemp = HeapReAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY, hdpa->ptrs, nSize);
+                    else
+                        lpTemp = HeapAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY, nSize);
+                }
+            }
+
             if (!lpTemp)
                 return FALSE;
 
@@ -676,7 +738,8 @@ BOOL WINAPI DPA_SetPtr (HDPA hdpa, INT i, LPVOID p)
 LPVOID WINAPI DPA_DeletePtr (HDPA hdpa, INT i)
 {
     LPVOID *lpDest, *lpSrc, lpTemp = NULL;
-    INT  nSize;
+    SIZE_T nSize;
+    INT nGrow, nMinCap;
 
     TRACE("(%p %d)\n", hdpa, i);
 
@@ -689,8 +752,8 @@ LPVOID WINAPI DPA_DeletePtr (HDPA hdpa, INT i)
     if (i < hdpa->nItemCount - 1) {
         lpDest = hdpa->ptrs + i;
         lpSrc = lpDest + 1;
-        nSize = (hdpa->nItemCount - i - 1) * sizeof(LPVOID);
-        TRACE("-- move dest=%p src=%p size=%x\n",
+        nSize = (SIZE_T)(hdpa->nItemCount - i - 1) * sizeof(LPVOID);
+        TRACE("-- move dest=%p src=%p size=%Ix\n",
                lpDest, lpSrc, nSize);
         memmove (lpDest, lpSrc, nSize);
     }
@@ -698,16 +761,26 @@ LPVOID WINAPI DPA_DeletePtr (HDPA hdpa, INT i)
     hdpa->nItemCount --;
 
     /* free memory ?*/
-    if ((hdpa->nMaxCount - hdpa->nItemCount) >= hdpa->nGrow) {
-        INT nNewItems = max(hdpa->nGrow * 2, hdpa->nItemCount);
-        nSize = nNewItems * sizeof(LPVOID);
-        lpDest = HeapReAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY,
-                                      hdpa->ptrs, nSize);
-        if (!lpDest)
-            return NULL;
+    nGrow = max(8, hdpa->nGrow);
+    nMinCap = (nGrow <= INT_MAX / 2) ? nGrow * 2 : nGrow;
+    if (hdpa->nMaxCount > nMinCap && hdpa->nItemCount < hdpa->nMaxCount / 4) {
+        INT nHalf = hdpa->nMaxCount / 2;
+        INT nNewItems;
 
-        hdpa->nMaxCount = nNewItems;
-        hdpa->ptrs = lpDest;
+        if (nHalf <= nMinCap)
+            nNewItems = nMinCap;
+        else
+            nNewItems = (INT)(((SIZE_T)(nHalf - 1) / (SIZE_T)nGrow + 1) * (SIZE_T)nGrow);
+
+        if (nNewItems < hdpa->nMaxCount) {
+            nSize = (SIZE_T)nNewItems * sizeof(LPVOID);
+            lpDest = HeapReAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY,
+                                          hdpa->ptrs, nSize);
+            if (lpDest) {
+                hdpa->nMaxCount = nNewItems;
+                hdpa->ptrs = lpDest;
+            }
+        }
     }
 
     return lpTemp;
@@ -728,6 +801,8 @@ LPVOID WINAPI DPA_DeletePtr (HDPA hdpa, INT i)
  */
 BOOL WINAPI DPA_DeleteAllPtrs (HDPA hdpa)
 {
+    INT nGrow, nMaxCount;
+
     TRACE("(%p)\n", hdpa);
 
     if (!hdpa)
@@ -736,19 +811,29 @@ BOOL WINAPI DPA_DeleteAllPtrs (HDPA hdpa)
     if (hdpa->ptrs && (!HeapFree (hdpa->hHeap, 0, hdpa->ptrs)))
         return FALSE;
 
+    nGrow = max(8, hdpa->nGrow);
+    nMaxCount = (nGrow <= INT_MAX / 2) ? nGrow * 2 : nGrow;
     hdpa->nItemCount = 0;
-    hdpa->nMaxCount = hdpa->nGrow * 2;
-    hdpa->ptrs = HeapAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY,
-                                     hdpa->nMaxCount * sizeof(LPVOID));
+    if ((SIZE_T)nMaxCount <= (~(SIZE_T)0) / sizeof(LPVOID))
+    {
+        hdpa->ptrs = HeapAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY,
+                                (SIZE_T)nMaxCount * sizeof(LPVOID));
+        hdpa->nMaxCount = hdpa->ptrs ? nMaxCount : 0;
+    }
+    else
+    {
+        hdpa->ptrs = NULL;
+        hdpa->nMaxCount = 0;
+    }
 
     return TRUE;
 }
 
 
 /**************************************************************************
- * DPA_QuickSort [Internal]
+ * DPA_MergeSortInPlace [Internal]
  *
- * Ordinary quicksort (used by DPA_Sort).
+ * In-place stable merge sort fallback (used by DPA_Sort on OOM).
  *
  * PARAMS
  *     lpPtrs     [I] pointer to the pointer array
@@ -760,24 +845,22 @@ BOOL WINAPI DPA_DeleteAllPtrs (HDPA hdpa)
  * RETURNS
  *     NONE
  */
-static VOID DPA_QuickSort (LPVOID *lpPtrs, INT l, INT r,
-                           PFNDPACOMPARE pfnCompare, LPARAM lParam)
+static VOID DPA_MergeSortInPlace (LPVOID *lpPtrs, INT l, INT r,
+                                  PFNDPACOMPARE pfnCompare, LPARAM lParam)
 {
     INT m;
     LPVOID t;
 
     TRACE("l=%i r=%i\n", l, r);
 
-    if (l==r)    /* one element is always sorted */
+    if (l >= r)    /* one element is always sorted */
         return;
-    if (r<l)     /* oops, got it in the wrong order */
-        {
-        DPA_QuickSort(lpPtrs, r, l, pfnCompare, lParam);
+    m = l + (r - l) / 2; /* divide by two */
+    DPA_MergeSortInPlace(lpPtrs, l, m, pfnCompare, lParam);
+    DPA_MergeSortInPlace(lpPtrs, m + 1, r, pfnCompare, lParam);
+
+    if (pfnCompare(lpPtrs[m], lpPtrs[m + 1], lParam) <= 0)
         return;
-        }
-    m = (l+r)/2; /* divide by two */
-    DPA_QuickSort(lpPtrs, l, m, pfnCompare, lParam);
-    DPA_QuickSort(lpPtrs, m+1, r, pfnCompare, lParam);
 
     /* join the two sides */
     while( (l<=m) && (m<r) )
@@ -785,13 +868,64 @@ static VOID DPA_QuickSort (LPVOID *lpPtrs, INT l, INT r,
         if(pfnCompare(lpPtrs[l],lpPtrs[m+1],lParam)>0)
         {
             t = lpPtrs[m+1];
-            memmove(&lpPtrs[l+1],&lpPtrs[l],(m-l+1)*sizeof(lpPtrs[l]));
+            memmove(&lpPtrs[l+1],&lpPtrs[l],(SIZE_T)(m-l+1)*sizeof(lpPtrs[l]));
             lpPtrs[l] = t;
 
             m++;
         }
         l++;
     }
+}
+
+
+/**************************************************************************
+ * DPA_MergeSort [Internal]
+ *
+ * Stable O(N log N) merge sort using a single scratch buffer (used by DPA_Sort).
+ *
+ * PARAMS
+ *     lpPtrs     [I] pointer to the pointer array
+ *     lpTemp     [I] scratch buffer of at least (r - l) / 2 + 1 pointers
+ *     l          [I] index of the "left border" of the partition
+ *     r          [I] index of the "right border" of the partition
+ *     pfnCompare [I] pointer to the compare function
+ *     lParam     [I] user defined value (3rd parameter in compare function)
+ *
+ * RETURNS
+ *     NONE
+ */
+static VOID DPA_MergeSort (LPVOID *lpPtrs, LPVOID *lpTemp, INT l, INT r,
+                           PFNDPACOMPARE pfnCompare, LPARAM lParam)
+{
+    INT m, i, j, k, left_len;
+
+    TRACE("l=%i r=%i\n", l, r);
+
+    if (l >= r)    /* one element is always sorted */
+        return;
+
+    m = l + (r - l) / 2;
+    DPA_MergeSort(lpPtrs, lpTemp, l, m, pfnCompare, lParam);
+    DPA_MergeSort(lpPtrs, lpTemp, m + 1, r, pfnCompare, lParam);
+
+    if (pfnCompare(lpPtrs[m], lpPtrs[m + 1], lParam) <= 0)
+        return;
+
+    left_len = m - l + 1;
+    memcpy(lpTemp, lpPtrs + l, (SIZE_T)left_len * sizeof(LPVOID));
+
+    i = 0;
+    j = m + 1;
+    k = l;
+    while (i < left_len && j <= r)
+    {
+        if (pfnCompare(lpTemp[i], lpPtrs[j], lParam) <= 0)
+            lpPtrs[k++] = lpTemp[i++];
+        else
+            lpPtrs[k++] = lpPtrs[j++];
+    }
+    if (i < left_len)
+        memcpy(lpPtrs + k, lpTemp + i, (SIZE_T)(left_len - i) * sizeof(LPVOID));
 }
 
 
@@ -817,8 +951,25 @@ BOOL WINAPI DPA_Sort (HDPA hdpa, PFNDPACOMPARE pfnCompare, LPARAM lParam)
     TRACE("%p, %p, %#Ix\n", hdpa, pfnCompare, lParam);
 
     if ((hdpa->nItemCount > 1) && (hdpa->ptrs))
-        DPA_QuickSort (hdpa->ptrs, 0, hdpa->nItemCount - 1,
-                       pfnCompare, lParam);
+    {
+        SIZE_T temp_count = ((SIZE_T)hdpa->nItemCount + 1) / 2;
+        LPVOID *lpTemp = NULL;
+
+        if (temp_count <= (~(SIZE_T)0) / sizeof(LPVOID))
+            lpTemp = HeapAlloc(GetProcessHeap(), 0, temp_count * sizeof(LPVOID));
+
+        if (lpTemp)
+        {
+            DPA_MergeSort(hdpa->ptrs, lpTemp, 0, hdpa->nItemCount - 1,
+                          pfnCompare, lParam);
+            HeapFree(GetProcessHeap(), 0, lpTemp);
+        }
+        else
+        {
+            DPA_MergeSortInPlace(hdpa->ptrs, 0, hdpa->nItemCount - 1,
+                                 pfnCompare, lParam);
+        }
+    }
 
     return TRUE;
 }
@@ -914,11 +1065,17 @@ HDPA WINAPI DPA_CreateEx (INT nGrow, HANDLE hHeap)
     hdpa = HeapAlloc (hHeap, HEAP_ZERO_MEMORY, sizeof(*hdpa));
 
     if (hdpa) {
+        INT nMaxCount;
+
         hdpa->nGrow = max(8, nGrow);
         hdpa->hHeap = hHeap;
-        hdpa->nMaxCount = hdpa->nGrow * 2;
-        hdpa->ptrs = HeapAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY,
-                                hdpa->nMaxCount * sizeof(LPVOID));
+        nMaxCount = (hdpa->nGrow <= INT_MAX / 2) ? hdpa->nGrow * 2 : hdpa->nGrow;
+        if ((SIZE_T)nMaxCount <= (~(SIZE_T)0) / sizeof(LPVOID))
+        {
+            hdpa->ptrs = HeapAlloc (hdpa->hHeap, HEAP_ZERO_MEMORY,
+                                    (SIZE_T)nMaxCount * sizeof(LPVOID));
+            hdpa->nMaxCount = hdpa->ptrs ? nMaxCount : 0;
+        }
     }
 
     TRACE("-- %p\n", hdpa);

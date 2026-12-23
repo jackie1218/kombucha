@@ -24,6 +24,7 @@
 
 #include "config.h"
 
+#include <stdlib.h>
 #include <sys/types.h>
 #include <dlfcn.h>
 
@@ -76,32 +77,81 @@ MAKE_FUNCPTR(FT_Matrix_Multiply);
 MAKE_FUNCPTR(FT_MulDiv);
 MAKE_FUNCPTR(FT_New_Memory_Face);
 MAKE_FUNCPTR(FT_New_Size);
-MAKE_FUNCPTR(FT_Outline_Copy);
 MAKE_FUNCPTR(FT_Outline_Decompose);
-MAKE_FUNCPTR(FT_Outline_Done);
 MAKE_FUNCPTR(FT_Outline_EmboldenXY);
 MAKE_FUNCPTR(FT_Outline_Get_Bitmap);
-MAKE_FUNCPTR(FT_Outline_New);
 MAKE_FUNCPTR(FT_Outline_Transform);
 MAKE_FUNCPTR(FT_Outline_Translate);
 MAKE_FUNCPTR(FT_Set_Pixel_Sizes);
 #undef MAKE_FUNCPTR
 
-#define FaceFromObject(o) ((FT_Face)(ULONG_PTR)(o))
+#define FT_SIZE_CACHE_LEN 8
 
-static FT_Size freetype_set_face_size(FT_Face face, FT_UInt emsize)
+struct freetype_size_entry
 {
+    FT_UInt emsize;
     FT_Size size;
+};
 
-    if (pFT_New_Size(face, &size)) return NULL;
+struct freetype_font_object
+{
+    FT_Face face;
+    struct freetype_size_entry sizes[FT_SIZE_CACHE_LEN];
+    unsigned int size_count;
+};
+
+#define FontObjectFromHandle(o) ((struct freetype_font_object *)(ULONG_PTR)(o))
+
+static FT_Size freetype_set_face_size(struct freetype_font_object *obj, FT_UInt emsize)
+{
+    struct freetype_size_entry entry;
+    FT_Size size;
+    unsigned int i;
+
+    if (!obj || !obj->face)
+        return NULL;
+
+    /* Fast path: slot 0 is always the currently active FT_Size. */
+    if (obj->size_count && obj->sizes[0].emsize == emsize)
+        return obj->sizes[0].size;
+
+    for (i = 1; i < obj->size_count; ++i)
+    {
+        if (obj->sizes[i].emsize == emsize)
+        {
+            entry = obj->sizes[i];
+            memmove(&obj->sizes[1], &obj->sizes[0], i * sizeof(entry));
+            obj->sizes[0] = entry;
+            pFT_Activate_Size(entry.size);
+            return entry.size;
+        }
+    }
+
+    if (pFT_New_Size(obj->face, &size))
+        return NULL;
 
     pFT_Activate_Size(size);
 
-    if (pFT_Set_Pixel_Sizes(face, emsize, emsize))
+    if (pFT_Set_Pixel_Sizes(obj->face, emsize, emsize))
     {
         pFT_Done_Size(size);
+        if (obj->size_count)
+            pFT_Activate_Size(obj->sizes[0].size);
         return NULL;
     }
+
+    if (obj->size_count == FT_SIZE_CACHE_LEN)
+    {
+        pFT_Done_Size(obj->sizes[FT_SIZE_CACHE_LEN - 1].size);
+        obj->size_count--;
+    }
+
+    if (obj->size_count)
+        memmove(&obj->sizes[1], &obj->sizes[0], obj->size_count * sizeof(entry));
+
+    obj->sizes[0].emsize = emsize;
+    obj->sizes[0].size = size;
+    obj->size_count++;
 
     return size;
 }
@@ -142,12 +192,9 @@ static NTSTATUS process_attach(void *args)
     LOAD_FUNCPTR(FT_MulDiv)
     LOAD_FUNCPTR(FT_New_Memory_Face)
     LOAD_FUNCPTR(FT_New_Size)
-    LOAD_FUNCPTR(FT_Outline_Copy)
     LOAD_FUNCPTR(FT_Outline_Decompose)
-    LOAD_FUNCPTR(FT_Outline_Done)
     LOAD_FUNCPTR(FT_Outline_EmboldenXY)
     LOAD_FUNCPTR(FT_Outline_Get_Bitmap)
-    LOAD_FUNCPTR(FT_Outline_New)
     LOAD_FUNCPTR(FT_Outline_Transform)
     LOAD_FUNCPTR(FT_Outline_Translate)
     LOAD_FUNCPTR(FT_Set_Pixel_Sizes)
@@ -181,6 +228,7 @@ static NTSTATUS process_detach(void *args)
 static NTSTATUS create_font_object(void *args)
 {
     struct create_font_object_params *params = args;
+    struct freetype_font_object *obj;
     FT_Face face = NULL;
     FT_Error fterror;
 
@@ -191,7 +239,14 @@ static NTSTATUS create_font_object(void *args)
         return STATUS_UNSUCCESSFUL;
     }
 
-    *params->object = (ULONG_PTR)face;
+    if (!(obj = calloc(1, sizeof(*obj))))
+    {
+        pFT_Done_Face(face);
+        return STATUS_NO_MEMORY;
+    }
+    obj->face = face;
+
+    *params->object = (ULONG_PTR)obj;
 
     return STATUS_SUCCESS;
 }
@@ -199,18 +254,30 @@ static NTSTATUS create_font_object(void *args)
 static NTSTATUS release_font_object(void *args)
 {
     struct release_font_object_params *params = args;
-    pFT_Done_Face(FaceFromObject(params->object));
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
+    unsigned int i;
+
+    if (!obj)
+        return STATUS_SUCCESS;
+
+    for (i = 0; i < obj->size_count; ++i)
+        pFT_Done_Size(obj->sizes[i].size);
+
+    pFT_Done_Face(obj->face);
+    free(obj);
     return STATUS_SUCCESS;
 }
 
 static NTSTATUS get_design_glyph_metrics(void *args)
 {
     struct get_design_glyph_metrics_params *params = args;
-    FT_Face face = FaceFromObject(params->object);
-    FT_Size size;
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
+    FT_Face face;
 
-    if (!(size = freetype_set_face_size(face, params->upem)))
+    if (!freetype_set_face_size(obj, params->upem))
         return STATUS_UNSUCCESSFUL;
+
+    face = obj->face;
 
     if (!pFT_Load_Glyph(face, params->glyph, FT_LOAD_NO_SCALE))
     {
@@ -232,8 +299,6 @@ static NTSTATUS get_design_glyph_metrics(void *args)
                 params->metrics->advanceWidth += (params->upem + 49) / 50;
         }
     }
-
-    pFT_Done_Size(size);
 
     return STATUS_SUCCESS;
 }
@@ -442,11 +507,13 @@ static void embolden_glyph(FT_Glyph glyph, FLOAT emsize)
 static NTSTATUS get_glyph_outline(void *args)
 {
     struct get_glyph_outline_params *params = args;
-    FT_Face face = FaceFromObject(params->object);
-    FT_Size size;
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
+    FT_Face face;
 
-    if (!(size = freetype_set_face_size(face, params->emsize)))
+    if (!freetype_set_face_size(obj, params->emsize))
         return STATUS_UNSUCCESSFUL;
+
+    face = obj->face;
 
     if (!pFT_Load_Glyph(face, params->glyph, FT_LOAD_NO_BITMAP))
     {
@@ -475,17 +542,15 @@ static NTSTATUS get_glyph_outline(void *args)
         }
     }
 
-    pFT_Done_Size(size);
-
     return STATUS_SUCCESS;
 }
 
 static NTSTATUS get_glyph_count(void *args)
 {
     struct get_glyph_count_params *params = args;
-    FT_Face face = FaceFromObject(params->object);
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
 
-    *params->count = face ? face->num_glyphs : 0;
+    *params->count = (obj && obj->face) ? obj->face->num_glyphs : 0;
 
     return STATUS_SUCCESS;
 }
@@ -530,24 +595,24 @@ static BOOL get_glyph_transform(unsigned int simulations, const MATRIX_2X2 *m, F
 static NTSTATUS get_glyph_bbox(void *args)
 {
     struct get_glyph_bbox_params *params = args;
-    FT_Face face = FaceFromObject(params->object);
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
+    FT_Face face;
     FT_Glyph glyph = NULL;
     FT_BBox bbox = { 0 };
     BOOL needs_transform;
     FT_Matrix m;
-    FT_Size size;
 
     SetRectEmpty(params->bbox);
 
-    if (!(size = freetype_set_face_size(face, params->emsize)))
+    if (!freetype_set_face_size(obj, params->emsize))
         return STATUS_UNSUCCESSFUL;
 
+    face = obj->face;
     needs_transform = FT_IS_SCALABLE(face) && get_glyph_transform(params->simulations, &params->m, &m);
 
     if (pFT_Load_Glyph(face, params->glyph, needs_transform ? FT_LOAD_NO_BITMAP : 0))
     {
         WARN("Failed to load glyph %u.\n", params->glyph);
-        pFT_Done_Size(size);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -563,7 +628,6 @@ static NTSTATUS get_glyph_bbox(void *args)
 
     pFT_Glyph_Get_CBox(glyph, FT_GLYPH_BBOX_PIXELS, &bbox);
     pFT_Done_Glyph(glyph);
-    pFT_Done_Size(size);
 
     /* flip Y axis */
     SetRect(params->bbox, bbox.xMin, -bbox.yMax, bbox.xMax, -bbox.yMin);
@@ -581,9 +645,8 @@ static NTSTATUS freetype_get_aliased_glyph_bitmap(struct get_glyph_bitmap_params
 
     if (glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
         FT_OutlineGlyph outline = (FT_OutlineGlyph)glyph;
-        const FT_Outline *src = &outline->outline;
+        FT_Outline *src = &outline->outline;
         FT_Bitmap ft_bitmap;
-        FT_Outline copy;
 
         ft_bitmap.width = width;
         ft_bitmap.rows = height;
@@ -592,12 +655,8 @@ static NTSTATUS freetype_get_aliased_glyph_bitmap(struct get_glyph_bitmap_params
         ft_bitmap.buffer = params->bitmap;
 
         /* Note: FreeType will only set 'black' bits for us. */
-        if (pFT_Outline_New(library, src->n_points, src->n_contours, &copy) == 0) {
-            pFT_Outline_Copy(src, &copy);
-            pFT_Outline_Translate(&copy, -bbox->left << 6, bbox->bottom << 6);
-            pFT_Outline_Get_Bitmap(library, &copy, &ft_bitmap);
-            pFT_Outline_Done(library, &copy);
-        }
+        pFT_Outline_Translate(src, -bbox->left << 6, bbox->bottom << 6);
+        pFT_Outline_Get_Bitmap(library, src, &ft_bitmap);
     }
     else if (glyph->format == FT_GLYPH_FORMAT_BITMAP) {
         FT_Bitmap *ft_bitmap = &((FT_BitmapGlyph)glyph)->bitmap;
@@ -627,9 +686,8 @@ static NTSTATUS freetype_get_aa_glyph_bitmap(struct get_glyph_bitmap_params *par
 
     if (glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
         FT_OutlineGlyph outline = (FT_OutlineGlyph)glyph;
-        const FT_Outline *src = &outline->outline;
+        FT_Outline *src = &outline->outline;
         FT_Bitmap ft_bitmap;
-        FT_Outline copy;
 
         ft_bitmap.width = width;
         ft_bitmap.rows = height;
@@ -638,12 +696,8 @@ static NTSTATUS freetype_get_aa_glyph_bitmap(struct get_glyph_bitmap_params *par
         ft_bitmap.buffer = params->bitmap;
 
         /* Note: FreeType will only set 'black' bits for us. */
-        if (pFT_Outline_New(library, src->n_points, src->n_contours, &copy) == 0) {
-            pFT_Outline_Copy(src, &copy);
-            pFT_Outline_Translate(&copy, -bbox->left << 6, bbox->bottom << 6);
-            pFT_Outline_Get_Bitmap(library, &copy, &ft_bitmap);
-            pFT_Outline_Done(library, &copy);
-        }
+        pFT_Outline_Translate(src, -bbox->left << 6, bbox->bottom << 6);
+        pFT_Outline_Get_Bitmap(library, src, &ft_bitmap);
     }
     else if (glyph->format == FT_GLYPH_FORMAT_BITMAP) {
         FT_Bitmap *ft_bitmap = &((FT_BitmapGlyph)glyph)->bitmap;
@@ -671,18 +725,19 @@ static NTSTATUS freetype_get_aa_glyph_bitmap(struct get_glyph_bitmap_params *par
 static NTSTATUS get_glyph_bitmap(void *args)
 {
     struct get_glyph_bitmap_params *params = args;
-    FT_Face face = FaceFromObject(params->object);
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
+    FT_Face face;
     BOOL needs_transform;
     BOOL ret = FALSE;
     FT_Glyph glyph;
-    FT_Size size;
     FT_Matrix m;
 
     *params->is_1bpp = 0;
 
-    if (!(size = freetype_set_face_size(face, params->emsize)))
+    if (!freetype_set_face_size(obj, params->emsize))
         return STATUS_UNSUCCESSFUL;
 
+    face = obj->face;
     needs_transform = FT_IS_SCALABLE(face) && get_glyph_transform(params->simulations, &params->m, &m);
 
     if (!pFT_Load_Glyph(face, params->glyph, needs_transform ? FT_LOAD_NO_BITMAP : 0))
@@ -706,30 +761,28 @@ static NTSTATUS get_glyph_bitmap(void *args)
         pFT_Done_Glyph(glyph);
     }
 
-    pFT_Done_Size(size);
-
     return ret;
 }
 
 static NTSTATUS get_glyph_advance(void *args)
 {
     struct get_glyph_advance_params *params = args;
-    FT_Face face = FaceFromObject(params->object);
-    FT_Size size;
+    struct freetype_font_object *obj = FontObjectFromHandle(params->object);
+    FT_Face face;
 
     *params->advance = 0;
     *params->has_contours = FALSE;
 
-    if (!(size = freetype_set_face_size(face, params->emsize)))
+    if (!freetype_set_face_size(obj, params->emsize))
         return STATUS_UNSUCCESSFUL;
+
+    face = obj->face;
 
     if (!pFT_Load_Glyph(face, params->glyph, params->mode == DWRITE_MEASURING_MODE_NATURAL ? FT_LOAD_NO_HINTING : 0))
     {
         *params->advance = face->glyph->advance.x >> 6;
         *params->has_contours = freetype_glyph_has_contours(face);
     }
-
-    pFT_Done_Size(size);
 
     return STATUS_SUCCESS;
 }

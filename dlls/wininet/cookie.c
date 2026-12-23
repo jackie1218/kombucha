@@ -303,35 +303,44 @@ static BOOL cookie_match_path(cookie_container_t *container, substr_t path)
 
 static BOOL load_persistent_cookie(substr_t domain, substr_t path)
 {
+    ULONG_PTR info_buf[1024 / sizeof(ULONG_PTR)];
+    char str_buf[1024];
     INTERNET_CACHE_ENTRY_INFOW *info;
     cookie_container_t *cookie_container;
     cookie_t *new_cookie;
     HANDLE cookie;
     char *str = NULL, *pbeg, *pend;
     DWORD size, flags;
-    WCHAR *name, *data;
+    WCHAR *name = NULL, *data = NULL;
     FILETIME expiry, create, time;
 
     cookie_container = get_cookie_container(domain, path, TRUE);
     if(!cookie_container)
         return FALSE;
 
-    size = 0;
-    RetrieveUrlCacheEntryStreamW(cookie_container->cookie_url, NULL, &size, FALSE, 0);
-    if(GetLastError() != ERROR_INSUFFICIENT_BUFFER)
-        return TRUE;
-    info = malloc(size);
-    if(!info)
-        return FALSE;
+    size = sizeof(info_buf);
+    info = (INTERNET_CACHE_ENTRY_INFOW *)info_buf;
     cookie = RetrieveUrlCacheEntryStreamW(cookie_container->cookie_url, info, &size, FALSE, 0);
+    if(!cookie) {
+        if(GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+            return TRUE;
+        info = malloc(size);
+        if(!info)
+            return FALSE;
+        cookie = RetrieveUrlCacheEntryStreamW(cookie_container->cookie_url, info, &size, FALSE, 0);
+        if(!cookie) {
+            free(info);
+            return FALSE;
+        }
+    }
     size = info->dwSizeLow;
-    free(info);
-    if(!cookie)
-        return FALSE;
+    if(info != (INTERNET_CACHE_ENTRY_INFOW *)info_buf)
+        free(info);
 
-    if(!(str = malloc(size + 1)) || !ReadUrlCacheEntryStream(cookie, 0, str, &size, 0)) {
+    str = (size < sizeof(str_buf)) ? str_buf : malloc(size + 1);
+    if(!str || !ReadUrlCacheEntryStream(cookie, 0, str, &size, 0)) {
         UnlockUrlCacheEntryStream(cookie, 0);
-        free(str);
+        if(str != str_buf) free(str);
         return FALSE;
     }
     str[size] = 0;
@@ -383,7 +392,7 @@ static BOOL load_persistent_cookie(substr_t domain, substr_t path)
             free(data);
         }
     }
-    free(str);
+    if(str != str_buf) free(str);
     free(name);
     free(data);
 
@@ -396,10 +405,12 @@ static BOOL save_persistent_cookie(cookie_container_t *container)
     HANDLE cookie_handle;
     cookie_t *cookie_container = NULL, *cookie_iter;
     BOOL do_save = FALSE;
-    char buf[64], *dyn_buf;
+    char stack_buf[2048], meta_buf[80];
+    char *out_buf = stack_buf;
+    size_t out_len = 0, out_cap = sizeof(stack_buf);
+    DWORD domain_len, path_len;
     FILETIME time;
     DWORD bytes_written;
-    size_t len;
 
     /* check if there's anything to save */
     GetSystemTimeAsFileTime(&time);
@@ -431,65 +442,75 @@ static BOOL save_persistent_cookie(cookie_container_t *container)
         return FALSE;
     }
 
+    domain_len = WideCharToMultiByte(CP_ACP, 0, container->domain->domain, -1, NULL, 0, NULL, NULL);
+    if(domain_len) domain_len--;
+    path_len = container->path.len ?
+        WideCharToMultiByte(CP_ACP, 0, container->path.str, container->path.len, NULL, 0, NULL, NULL) : 0;
+
     LIST_FOR_EACH_ENTRY(cookie_container, &container->cookie_list, cookie_t, entry)
     {
+        DWORD name_len, data_len;
+        int meta_len;
+        size_t needed;
+
         if(cookie_container->flags & INTERNET_COOKIE_IS_SESSION)
             continue;
 
-        dyn_buf = strdupWtoA(cookie_container->name);
-        if(!dyn_buf || !WriteFile(cookie_handle, dyn_buf, strlen(dyn_buf), &bytes_written, NULL)) {
-            free(dyn_buf);
-            do_save = FALSE;
-            break;
-        }
-        free(dyn_buf);
-        if(!WriteFile(cookie_handle, "\n", 1, &bytes_written, NULL)) {
-            do_save = FALSE;
-            break;
-        }
-
-        dyn_buf = strdupWtoA(cookie_container->data);
-        if(!dyn_buf || !WriteFile(cookie_handle, dyn_buf, strlen(dyn_buf), &bytes_written, NULL)) {
-            free(dyn_buf);
-            do_save = FALSE;
-            break;
-        }
-        free(dyn_buf);
-        if(!WriteFile(cookie_handle, "\n", 1, &bytes_written, NULL)) {
-            do_save = FALSE;
-            break;
-        }
-
-        dyn_buf = strdupWtoA(container->domain->domain);
-        if(!dyn_buf || !WriteFile(cookie_handle, dyn_buf, strlen(dyn_buf), &bytes_written, NULL)) {
-            free(dyn_buf);
-            do_save = FALSE;
-            break;
-        }
-        free(dyn_buf);
-
-        len = WideCharToMultiByte(CP_ACP, 0, container->path.str, container->path.len, NULL, 0, NULL, NULL);
-        dyn_buf = malloc(len + 1);
-        if(dyn_buf) {
-            WideCharToMultiByte(CP_ACP, 0, container->path.str, container->path.len, dyn_buf, len, NULL, NULL);
-            dyn_buf[len] = 0;
-        }
-        if(!dyn_buf || !WriteFile(cookie_handle, dyn_buf, strlen(dyn_buf), &bytes_written, NULL)) {
-            free(dyn_buf);
-            do_save = FALSE;
-            break;
-        }
-        free(dyn_buf);
-
-        sprintf(buf, "\n%lu\n%lu\n%lu\n%lu\n%lu\n*\n", cookie_container->flags,
+        name_len = WideCharToMultiByte(CP_ACP, 0, cookie_container->name, -1, NULL, 0, NULL, NULL);
+        if(name_len) name_len--;
+        data_len = WideCharToMultiByte(CP_ACP, 0, cookie_container->data, -1, NULL, 0, NULL, NULL);
+        if(data_len) data_len--;
+        meta_len = sprintf(meta_buf, "\n%lu\n%lu\n%lu\n%lu\n%lu\n*\n", cookie_container->flags,
                 cookie_container->expiry.dwLowDateTime, cookie_container->expiry.dwHighDateTime,
                 cookie_container->create.dwLowDateTime, cookie_container->create.dwHighDateTime);
-        if(!WriteFile(cookie_handle, buf, strlen(buf), &bytes_written, NULL)) {
-            do_save = FALSE;
-            break;
+
+        needed = out_len + name_len + 1 + data_len + 1 + domain_len + path_len + meta_len + 1;
+        if(needed > out_cap) {
+            size_t new_cap = out_cap;
+            char *new_buf;
+
+            while(new_cap < needed) new_cap *= 2;
+            if(out_buf == stack_buf) {
+                new_buf = malloc(new_cap);
+                if(new_buf) memcpy(new_buf, stack_buf, out_len);
+            }else {
+                new_buf = realloc(out_buf, new_cap);
+            }
+            if(!new_buf) {
+                do_save = FALSE;
+                break;
+            }
+            out_buf = new_buf;
+            out_cap = new_cap;
         }
+
+        if(name_len)
+            WideCharToMultiByte(CP_ACP, 0, cookie_container->name, -1, out_buf + out_len, name_len + 1, NULL, NULL);
+        out_len += name_len;
+        out_buf[out_len++] = '\n';
+
+        if(data_len)
+            WideCharToMultiByte(CP_ACP, 0, cookie_container->data, -1, out_buf + out_len, data_len + 1, NULL, NULL);
+        out_len += data_len;
+        out_buf[out_len++] = '\n';
+
+        if(domain_len)
+            WideCharToMultiByte(CP_ACP, 0, container->domain->domain, -1, out_buf + out_len, domain_len + 1, NULL, NULL);
+        out_len += domain_len;
+
+        if(path_len)
+            WideCharToMultiByte(CP_ACP, 0, container->path.str, container->path.len, out_buf + out_len, path_len, NULL, NULL);
+        out_len += path_len;
+
+        memcpy(out_buf + out_len, meta_buf, meta_len);
+        out_len += meta_len;
     }
 
+    if(do_save && out_len && !WriteFile(cookie_handle, out_buf, out_len, &bytes_written, NULL))
+        do_save = FALSE;
+
+    if(out_buf != stack_buf)
+        free(out_buf);
     CloseHandle(cookie_handle);
     if(!do_save) {
         ERR("error saving cookie file\n");

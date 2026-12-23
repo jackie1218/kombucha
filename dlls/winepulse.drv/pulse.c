@@ -110,6 +110,8 @@ typedef struct _PhysDevice {
 
 static pa_context *pulse_ctx;
 static pa_mainloop *pulse_ml;
+static UINT32 silence_buf_size = 1048576;
+static BYTE *silence_buf;
 
 static struct list g_phys_speakers = LIST_INIT(g_phys_speakers);
 static struct list g_phys_sources = LIST_INIT(g_phys_sources);
@@ -262,6 +264,8 @@ static NTSTATUS pulse_process_detach(void *args)
     }
     if (pulse_ml)
         pa_mainloop_quit(pulse_ml, 0);
+    free(silence_buf);
+    silence_buf = NULL;
 
     return STATUS_SUCCESS;
 }
@@ -1323,12 +1327,40 @@ static int write_buffer(const struct pulse_stream *stream, BYTE *buffer, UINT32 
 #define PROCESS_BUFFER(type) do         \
 {                                       \
     type *p = (type*)buffer;            \
-    do                                  \
+    type *p_end = (type*)end;           \
+    if (channels == 2)                  \
     {                                   \
-        for (i = 0; i < channels; i++)  \
-            p[i] = p[i] * vol[i];       \
-        p += i;                         \
-    } while ((BYTE*)p != end);          \
+        const float v0 = vol[0];        \
+        const float v1 = vol[1];        \
+        if (v0 == v1)                   \
+        {                               \
+            for (; p < p_end; ++p)      \
+                *p = *p * v0;           \
+        }                               \
+        else                            \
+        {                               \
+            for (; p < p_end; p += 2)   \
+            {                           \
+                p[0] = p[0] * v0;       \
+                p[1] = p[1] * v1;       \
+            }                           \
+        }                               \
+    }                                   \
+    else if (channels == 1)             \
+    {                                   \
+        const float v0 = vol[0];        \
+        for (; p < p_end; ++p)          \
+            *p = *p * v0;               \
+    }                                   \
+    else                                \
+    {                                   \
+        do                              \
+        {                               \
+            for (i = 0; i < channels; i++) \
+                p[i] = p[i] * vol[i];   \
+            p += i;                     \
+        } while (p != p_end);           \
+    }                                   \
 } while (0)
     case PA_SAMPLE_S16LE:
         PROCESS_BUFFER(INT16);
@@ -1445,9 +1477,18 @@ static void pulse_write(struct pulse_stream *stream)
             to_write = bytes - stream->pa_held_bytes;
             TRACE("prebuffering %u frames of silence\n",
                     (int)(to_write / pa_frame_size(&stream->ss)));
-            buf = calloc(1, to_write);
-            pa_stream_write(stream->stream, buf, to_write, NULL, 0, PA_SEEK_RELATIVE);
-            free(buf);
+            if (silence_buf && to_write > silence_buf_size)
+            {
+                free(silence_buf);
+                silence_buf = NULL;
+            }
+            if (!silence_buf)
+            {
+                silence_buf_size = max(silence_buf_size, to_write);
+                silence_buf = calloc(1, silence_buf_size);
+            }
+            if (silence_buf)
+                pa_stream_write(stream->stream, silence_buf, to_write, NULL, 0, PA_SEEK_RELATIVE);
         }
 
         stream->just_underran = FALSE;

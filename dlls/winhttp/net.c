@@ -229,6 +229,11 @@ DWORD netconn_create( struct hostdata *host, const struct sockaddr_storage *sock
     }
     if (!SetFileCompletionNotificationModes( (HANDLE)(UINT_PTR)conn->socket, FILE_SKIP_COMPLETION_PORT_ON_SUCCESS ))
         ERR( "SetFileCompletionNotificationModes failed.\n" );
+    {
+        int flag = 1;
+        if (setsockopt( conn->socket, IPPROTO_TCP, TCP_NODELAY, (const char *)&flag, sizeof(flag) ) < 0)
+            WARN( "setsockopt(TCP_NODELAY) failed\n" );
+    }
 
     switch (conn->sockaddr.ss_family)
     {
@@ -297,7 +302,6 @@ void netconn_release( struct netconn *conn )
         free( conn->peek_msg_mem );
         free(conn->ssl_read_buf);
         free(conn->ssl_write_buf);
-        free(conn->extra_buf);
         CertFreeCertificateChain(conn->chain);
         DeleteSecurityContext(&conn->ssl_ctx);
     }
@@ -315,7 +319,7 @@ DWORD netconn_secure_connect( struct netconn *conn, WCHAR *hostname, DWORD secur
     SecBuffer out_buf = {0, SECBUFFER_TOKEN, NULL}, in_bufs[2] = {{0, SECBUFFER_TOKEN}, {0, SECBUFFER_EMPTY}};
     SecBufferDesc out_desc = {SECBUFFER_VERSION, 1, &out_buf}, in_desc = {SECBUFFER_VERSION, 2, in_bufs};
     BYTE *read_buf;
-    SIZE_T read_buf_size = 2048;
+    SIZE_T read_buf_size = 16384;
     ULONG attrs = 0;
     CtxtHandle ctx;
     SSIZE_T size;
@@ -366,15 +370,16 @@ DWORD netconn_secure_connect( struct netconn *conn, WCHAR *hostname, DWORD secur
 
         if(in_bufs[0].cbBuffer + 1024 > read_buf_size) {
             BYTE *new_read_buf;
+            SIZE_T new_size = read_buf_size * 2;
 
-            new_read_buf = realloc(read_buf, read_buf_size + 1024);
+            new_read_buf = realloc(read_buf, new_size);
             if(!new_read_buf) {
                 status = E_OUTOFMEMORY;
                 break;
             }
 
             in_bufs[0].pvBuffer = read_buf = new_read_buf;
-            read_buf_size += 1024;
+            read_buf_size = new_size;
         }
 
         size = sock_recv(conn->socket, read_buf+in_bufs[0].cbBuffer, read_buf_size-in_bufs[0].cbBuffer, 0);
@@ -520,6 +525,7 @@ static DWORD read_ssl_chunk( struct netconn *conn, void *buf, SIZE_T buf_size, S
     const SIZE_T ssl_buf_size = conn->ssl_sizes.cbHeader+conn->ssl_sizes.cbMaximumMessage+conn->ssl_sizes.cbTrailer;
     SecBuffer bufs[4];
     SecBufferDesc buf_desc = {SECBUFFER_VERSION, ARRAY_SIZE(bufs), bufs};
+    SIZE_T buf_off = 0;
     SSIZE_T size, buf_len;
     unsigned int i;
     SECURITY_STATUS res;
@@ -527,13 +533,12 @@ static DWORD read_ssl_chunk( struct netconn *conn, void *buf, SIZE_T buf_size, S
     assert(conn->extra_len < ssl_buf_size);
 
     if(conn->extra_len) {
-        memcpy(conn->ssl_read_buf, conn->extra_buf, conn->extra_len);
+        buf_off = conn->extra_off;
         buf_len = conn->extra_len;
+        conn->extra_off = 0;
         conn->extra_len = 0;
-        free(conn->extra_buf);
-        conn->extra_buf = NULL;
     }else {
-        if ((buf_len = sock_recv( conn->socket, conn->ssl_read_buf + conn->extra_len, ssl_buf_size - conn->extra_len, 0)) < 0)
+        if ((buf_len = sock_recv( conn->socket, conn->ssl_read_buf, ssl_buf_size, 0)) < 0)
             return WSAGetLastError();
 
         if (!buf_len)
@@ -550,7 +555,7 @@ static DWORD read_ssl_chunk( struct netconn *conn, void *buf, SIZE_T buf_size, S
         memset(bufs, 0, sizeof(bufs));
         bufs[0].BufferType = SECBUFFER_DATA;
         bufs[0].cbBuffer = buf_len;
-        bufs[0].pvBuffer = conn->ssl_read_buf;
+        bufs[0].pvBuffer = conn->ssl_read_buf + buf_off;
 
         switch ((res = DecryptMessage( &conn->ssl_ctx, &buf_desc, 0, NULL )))
         {
@@ -569,8 +574,21 @@ static DWORD read_ssl_chunk( struct netconn *conn, void *buf, SIZE_T buf_size, S
         case SEC_E_INCOMPLETE_MESSAGE:
             assert(buf_len < ssl_buf_size);
 
+            if (buf_off)
+            {
+                memmove( conn->ssl_read_buf, conn->ssl_read_buf + buf_off, buf_len );
+                buf_off = 0;
+            }
+
             if ((size = sock_recv( conn->socket, conn->ssl_read_buf + buf_len, ssl_buf_size - buf_len, 0 )) < 1)
+            {
+                if (size < 0 && WSAGetLastError() == WSAEWOULDBLOCK)
+                {
+                    conn->extra_off = 0;
+                    conn->extra_len = buf_len;
+                }
                 return SEC_E_INCOMPLETE_MESSAGE;
+            }
 
             buf_len += size;
             continue;
@@ -600,12 +618,8 @@ static DWORD read_ssl_chunk( struct netconn *conn, void *buf, SIZE_T buf_size, S
 
     for(i = 0; i < ARRAY_SIZE(bufs); i++) {
         if(bufs[i].BufferType == SECBUFFER_EXTRA) {
-            conn->extra_buf = malloc(bufs[i].cbBuffer);
-            if(!conn->extra_buf)
-                return ERROR_OUTOFMEMORY;
-
+            conn->extra_off = (char *)bufs[i].pvBuffer - conn->ssl_read_buf;
             conn->extra_len = bufs[i].cbBuffer;
-            memcpy(conn->extra_buf, bufs[i].pvBuffer, conn->extra_len);
         }
     }
 
@@ -678,11 +692,36 @@ void netconn_cancel_io( struct netconn *conn )
 DWORD netconn_set_timeout( struct netconn *netconn, BOOL send, int value )
 {
     int opt = send ? SO_SNDTIMEO : SO_RCVTIMEO;
+
+    if (netconn->socket != -1)
+    {
+        if (send)
+        {
+            if (netconn->send_timeout_set && netconn->send_timeout == value)
+                return ERROR_SUCCESS;
+        }
+        else
+        {
+            if (netconn->recv_timeout_set && netconn->recv_timeout == value)
+                return ERROR_SUCCESS;
+        }
+    }
+
     if (setsockopt( netconn->socket, SOL_SOCKET, opt, (void *)&value, sizeof(value) ) == -1)
     {
         DWORD err = WSAGetLastError();
         WARN( "setsockopt failed (%lu)\n", err );
         return err;
+    }
+    if (send)
+    {
+        netconn->send_timeout = value;
+        netconn->send_timeout_set = TRUE;
+    }
+    else
+    {
+        netconn->recv_timeout = value;
+        netconn->recv_timeout_set = TRUE;
     }
     return ERROR_SUCCESS;
 }

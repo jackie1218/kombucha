@@ -1710,9 +1710,11 @@ LPITEMIDLIST _ILCreateGuidFromStrW(LPCWSTR szGUID)
 
 LPITEMIDLIST _ILCreateFromFindDataW( const WIN32_FIND_DATAW *wfd )
 {
-    DWORD   wlen, alen;
+    DWORD   wlen, alen, i;
     LPITEMIDLIST pidl;
     PIDLTYPE type;
+    BOOL    is_ascii = TRUE;
+    const WCHAR *p;
 
     if (!wfd)
         return NULL;
@@ -1721,8 +1723,17 @@ LPITEMIDLIST _ILCreateFromFindDataW( const WIN32_FIND_DATAW *wfd )
 
     type = (wfd->dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? PT_FOLDER : PT_VALUE;
 
-    alen = WideCharToMultiByte( CP_ACP, 0, wfd->cFileName, -1, NULL, 0, NULL, NULL );
-    wlen = lstrlenW(wfd->cFileName) + 1;
+    for (p = wfd->cFileName; *p; p++)
+    {
+        if (*p >= 0x80)
+        {
+            is_ascii = FALSE;
+            while (*p) p++;
+            break;
+        }
+    }
+    wlen = (DWORD)(p - wfd->cFileName) + 1;
+    alen = is_ascii ? wlen : WideCharToMultiByte( CP_ACP, 0, wfd->cFileName, wlen, NULL, 0, NULL, NULL );
     pidl = _ILAlloc(type, FIELD_OFFSET(FileStruct, szNames[alen + (alen & 1)]) +
                     FIELD_OFFSET(FileStructW, wszName[wlen]) + sizeof(WORD));
     if (pidl)
@@ -1735,7 +1746,13 @@ LPITEMIDLIST _ILCreateFromFindDataW( const WIN32_FIND_DATAW *wfd )
         FileTimeToDosDateTime( &wfd->ftLastWriteTime, &fs->uFileDate, &fs->uFileTime);
         fs->dwFileSize = wfd->nFileSizeLow;
         fs->uFileAttribs = wfd->dwFileAttributes;
-        WideCharToMultiByte( CP_ACP, 0, wfd->cFileName, -1, fs->szNames, alen, NULL, NULL );
+        if (is_ascii)
+        {
+            for (i = 0; i < wlen; i++)
+                fs->szNames[i] = (char)wfd->cFileName[i];
+        }
+        else
+            WideCharToMultiByte( CP_ACP, 0, wfd->cFileName, wlen, fs->szNames, alen, NULL, NULL );
 
         fsw = (FileStructW*)(pData->u.file.szNames + alen + (alen & 0x1));
         fsw->cbLen = FIELD_OFFSET(FileStructW, wszName[wlen]) + sizeof(WORD);

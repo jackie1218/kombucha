@@ -2705,7 +2705,7 @@ static DWORD netconn_read(data_stream_t *stream, http_request_t *req, BYTE *buf,
 static DWORD netconn_drain_content(data_stream_t *stream, http_request_t *req, BOOL allow_blocking)
 {
     netconn_stream_t *netconn_stream = (netconn_stream_t*)stream;
-    BYTE buf[1024];
+    BYTE buf[16384];
     int len, res;
     size_t size;
 
@@ -3051,7 +3051,7 @@ static DWORD read_req_file(http_request_t *req, BYTE *buffer, DWORD size, DWORD 
 {
     DWORD ret_read = 0, res;
     LARGE_INTEGER off;
-    BYTE buf[1024];
+    BYTE buf[16384];
 
     if (!req->hCacheFile && !req->req_file->is_committed) {
         *read = 0;
@@ -6394,17 +6394,23 @@ static INT HTTP_GetCustomHeaderIndex(http_request_t *request, LPCWSTR lpszField,
  */
 static DWORD HTTP_InsertCustomHeader(http_request_t *request, LPHTTPHEADERW lpHdr)
 {
-    INT count;
-    LPHTTPHEADERW lph = NULL;
+    DWORD count;
 
     TRACE("--> %s: %s\n", debugstr_w(lpHdr->lpszField), debugstr_w(lpHdr->lpszValue));
     count = request->nCustHeaders + 1;
-    lph = realloc(request->custHeaders, sizeof(HTTPHEADERW) * count);
+    if (count > request->custHeadersCap)
+    {
+        DWORD new_cap = request->custHeadersCap ? request->custHeadersCap * 2 : 8;
+        LPHTTPHEADERW lph;
 
-    if (!lph)
-        return ERROR_OUTOFMEMORY;
+        if (new_cap < count) new_cap = count;
+        lph = realloc(request->custHeaders, sizeof(HTTPHEADERW) * new_cap);
+        if (!lph)
+            return ERROR_OUTOFMEMORY;
+        request->custHeaders = lph;
+        request->custHeadersCap = new_cap;
+    }
 
-    request->custHeaders = lph;
     request->custHeaders[count-1].lpszField = wcsdup(lpHdr->lpszField);
     request->custHeaders[count-1].lpszValue = wcsdup(lpHdr->lpszValue);
     request->custHeaders[count-1].wFlags = lpHdr->wFlags;

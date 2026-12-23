@@ -179,6 +179,7 @@ typedef struct
     char *cache_prefix; /* string that has to be prefixed for this container to be used */
     LPWSTR path; /* path to url container directory */
     HANDLE mapping; /* handle of file mapping */
+    urlcache_header *view; /* persistent mapped view of index file */
     DWORD file_size; /* size of file when mapping was opened */
     HANDLE mutex; /* handle of mutex */
     DWORD default_entry_type;
@@ -439,9 +440,11 @@ static DWORD cache_container_set_size(cache_container *container, HANDLE file, D
         header->size = file_size;
         header->capacity_in_blocks = blocks_no;
 
-        UnmapViewOfFile(header);
+        if (container->view)
+            UnmapViewOfFile(container->view);
         CloseHandle(container->mapping);
         container->mapping = mapping;
+        container->view = header;
         container->file_size = file_size;
         return ERROR_SUCCESS;
     }
@@ -535,9 +538,11 @@ static DWORD cache_container_set_size(cache_container *container, HANDLE file, D
         }
     }
 
-    UnmapViewOfFile(header);
+    if (container->view)
+        UnmapViewOfFile(container->view);
     CloseHandle(container->mapping);
     container->mapping = mapping;
+    container->view = header;
     container->file_size = file_size;
     return ERROR_SUCCESS;
 }
@@ -656,7 +661,7 @@ static DWORD cache_container_open_index(cache_container *container, DWORD blocks
             UnmapViewOfFile(header);
             FreeUrlCacheSpaceW(container->path, 100, 0);
         }else if(header) {
-            UnmapViewOfFile(header);
+            container->view = header;
         }else {
             CloseHandle(container->mapping);
             container->mapping = NULL;
@@ -685,6 +690,11 @@ static DWORD cache_container_open_index(cache_container *container, DWORD blocks
  */
 static void cache_container_close_index(cache_container *pContainer)
 {
+    if (pContainer->view)
+    {
+        UnmapViewOfFile(pContainer->view);
+        pContainer->view = NULL;
+    }
     CloseHandle(pContainer->mapping);
     pContainer->mapping = NULL;
 }
@@ -701,6 +711,7 @@ static BOOL cache_containers_add(const char *cache_prefix, LPCWSTR path,
     }
 
     pContainer->mapping = NULL;
+    pContainer->view = NULL;
     pContainer->file_size = 0;
     pContainer->default_entry_type = default_entry_type;
 
@@ -896,29 +907,29 @@ static BOOL cache_containers_enum(char *search_pattern, DWORD index, cache_conta
 static urlcache_header* cache_container_lock_index(cache_container *pContainer)
 {
     BYTE index;
-    LPVOID pIndexData;
     urlcache_header* pHeader;
     DWORD error;
 
     /* acquire mutex */
     WaitForSingleObject(pContainer->mutex, INFINITE);
 
-    pIndexData = MapViewOfFile(pContainer->mapping, FILE_MAP_WRITE, 0, 0, 0);
-
-    if (!pIndexData)
+    if (!pContainer->view)
     {
-        ReleaseMutex(pContainer->mutex);
-        ERR("Couldn't MapViewOfFile. Error: %ld\n", GetLastError());
-        return NULL;
+        pContainer->view = MapViewOfFile(pContainer->mapping, FILE_MAP_WRITE, 0, 0, 0);
+        if (!pContainer->view)
+        {
+            ReleaseMutex(pContainer->mutex);
+            ERR("Couldn't MapViewOfFile. Error: %ld\n", GetLastError());
+            return NULL;
+        }
     }
-    pHeader = (urlcache_header*)pIndexData;
+    pHeader = pContainer->view;
 
     /* file has grown - we need to remap to prevent us getting
      * access violations when we try and access beyond the end
      * of the memory mapped file */
     if (pHeader->size != pContainer->file_size)
     {
-        UnmapViewOfFile( pHeader );
         cache_container_close_index(pContainer);
         error = cache_container_open_index(pContainer, MIN_BLOCK_NO);
         if (error != ERROR_SUCCESS)
@@ -927,15 +938,17 @@ static urlcache_header* cache_container_lock_index(cache_container *pContainer)
             SetLastError(error);
             return NULL;
         }
-        pIndexData = MapViewOfFile(pContainer->mapping, FILE_MAP_WRITE, 0, 0, 0);
-
-        if (!pIndexData)
+        if (!pContainer->view)
         {
-            ReleaseMutex(pContainer->mutex);
-            ERR("Couldn't MapViewOfFile. Error: %ld\n", GetLastError());
-            return NULL;
+            pContainer->view = MapViewOfFile(pContainer->mapping, FILE_MAP_WRITE, 0, 0, 0);
+            if (!pContainer->view)
+            {
+                ReleaseMutex(pContainer->mutex);
+                ERR("Couldn't MapViewOfFile. Error: %ld\n", GetLastError());
+                return NULL;
+            }
         }
-        pHeader = (urlcache_header*)pIndexData;
+        pHeader = pContainer->view;
     }
 
     TRACE("Signature: %s, file size: %ld bytes\n", pHeader->signature, pHeader->size);
@@ -955,8 +968,7 @@ static urlcache_header* cache_container_lock_index(cache_container *pContainer)
 static BOOL cache_container_unlock_index(cache_container *pContainer, urlcache_header *pHeader)
 {
     /* release mutex */
-    ReleaseMutex(pContainer->mutex);
-    return UnmapViewOfFile(pHeader);
+    return ReleaseMutex(pContainer->mutex);
 }
 
 /***********************************************************************
@@ -1173,7 +1185,7 @@ static BOOL urlcache_clean_leaked_entries(cache_container *container, urlcache_h
 static DWORD cache_container_clean_index(cache_container *container, urlcache_header **file_view)
 {
     urlcache_header *header = *file_view;
-    DWORD ret;
+    DWORD ret, new_blocks;
 
     TRACE("(%s %s)\n", debugstr_a(container->cache_prefix), debugstr_w(container->path));
 
@@ -1185,16 +1197,20 @@ static DWORD cache_container_clean_index(cache_container *container, urlcache_he
         return ERROR_NOT_ENOUGH_MEMORY;
     }
 
+    new_blocks = header->capacity_in_blocks * 2;
     cache_container_close_index(container);
-    ret = cache_container_open_index(container, header->capacity_in_blocks*2);
+    *file_view = NULL;
+    ret = cache_container_open_index(container, new_blocks);
     if(ret != ERROR_SUCCESS)
         return ret;
-    header = MapViewOfFile(container->mapping, FILE_MAP_WRITE, 0, 0, 0);
-    if(!header)
-        return GetLastError();
+    if (!container->view)
+    {
+        container->view = MapViewOfFile(container->mapping, FILE_MAP_WRITE, 0, 0, 0);
+        if (!container->view)
+            return GetLastError();
+    }
 
-    UnmapViewOfFile(*file_view);
-    *file_view = header;
+    *file_view = container->view;
     return ERROR_SUCCESS;
 }
 
@@ -1858,6 +1874,9 @@ BOOL WINAPI GetUrlCacheEntryInfoExA(LPCSTR lpszUrl,
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
+
+    /* Ignore GET_INSTALLED_ENTRY flag on IE10+ */
+    dwFlags &= ~GET_INSTALLED_ENTRY;
 
     return urlcache_get_entry_info(lpszUrl, lpCacheEntryInfo,
             lpdwCacheEntryInfoBufSize, dwFlags, FALSE);
@@ -2851,10 +2870,6 @@ static BOOL urlcache_entry_commit(const char *url, const WCHAR *file_name,
     TRACE("(%s, %s, ..., ..., %lx, %p, %ld, %s, %s)\n", debugstr_a(url), debugstr_w(file_name),
             entry_type, header_info, header_size, debugstr_a(file_ext), debugstr_a(original_url));
 
-    if(entry_type & STICKY_CACHE_ENTRY && !file_name) {
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return FALSE;
-    }
     if(original_url)
         WARN(": original_url ignored\n");
 
@@ -2960,7 +2975,7 @@ static BOOL urlcache_entry_commit(const char *url, const WCHAR *file_name,
     }
 
     error = urlcache_entry_alloc(header, size / BLOCKSIZE, &entry);
-    while(error == ERROR_HANDLE_DISK_FULL) {
+    while(error == ERROR_HANDLE_DISK_FULL && header) {
         error = cache_container_clean_index(container, &header);
         if(error == ERROR_SUCCESS)
             error = urlcache_entry_alloc(header, size / BLOCKSIZE, &entry);
@@ -3015,7 +3030,7 @@ static BOOL urlcache_entry_commit(const char *url, const WCHAR *file_name,
         strcpy((LPSTR)((LPBYTE)url_entry + file_ext_off), file_ext);
 
     error = urlcache_hash_entry_create(header, url, url_entry_offset, HASHTABLE_URL);
-    while(error == ERROR_HANDLE_DISK_FULL) {
+    while(error == ERROR_HANDLE_DISK_FULL && header) {
         error = cache_container_clean_index(container, &header);
         if(error == ERROR_SUCCESS) {
             url_entry = (entry_url *)((LPBYTE)header + url_entry_offset);
@@ -3024,7 +3039,8 @@ static BOOL urlcache_entry_commit(const char *url, const WCHAR *file_name,
         }
     }
     if(error != ERROR_SUCCESS) {
-        urlcache_entry_free(header, &url_entry->header);
+        if (header)
+            urlcache_entry_free(header, &url_entry->header);
         cache_container_unlock_index(container, header);
         SetLastError(error);
         return FALSE;
@@ -3803,7 +3819,7 @@ static cache_container *find_container(DWORD flags)
 BOOL WINAPI GetUrlCacheConfigInfoW(LPINTERNET_CACHE_CONFIG_INFOW info, LPDWORD size, DWORD flags)
 {
     cache_container *container;
-    DWORD error;
+    DWORD error, file_size;
 
     FIXME("(%p, %p, %lx): semi-stub\n", info, size, flags);
 
@@ -3813,12 +3829,16 @@ BOOL WINAPI GetUrlCacheConfigInfoW(LPINTERNET_CACHE_CONFIG_INFOW info, LPDWORD s
         return FALSE;
     }
 
+    WaitForSingleObject(container->mutex, INFINITE);
     error = cache_container_open_index(container, MIN_BLOCK_NO);
     if (error != ERROR_SUCCESS)
     {
+        ReleaseMutex(container->mutex);
         INTERNET_SetLastError(error);
         return FALSE;
     }
+    file_size = container->file_size;
+    ReleaseMutex(container->mutex);
 
     info->dwContainer = 0;
     info->dwQuota = FILE_SIZE(MAX_BLOCK_NO) / 1024;
@@ -3828,10 +3848,8 @@ BOOL WINAPI GetUrlCacheConfigInfoW(LPINTERNET_CACHE_CONFIG_INFOW info, LPDWORD s
     info->dwNumCachePaths = 1;
     info->dwNormalUsage = 0;
     info->dwExemptUsage = 0;
-    info->dwCacheSize = container->file_size / 1024;
+    info->dwCacheSize = file_size / 1024;
     lstrcpynW(info->CachePath, container->path, MAX_PATH);
-
-    cache_container_close_index(container);
 
     TRACE("CachePath %s\n", debugstr_w(info->CachePath));
 
@@ -3974,27 +3992,26 @@ BOOL WINAPI IsUrlCacheEntryExpiredA(LPCSTR url, DWORD dwFlags, FILETIME* pftLast
     TRACE("(%s, %08lx, %p)\n", debugstr_a(url), dwFlags, pftLastModified);
 
     if (!url || !pftLastModified)
-        return TRUE;
+        return FALSE;
     if (dwFlags)
         FIXME("unknown flags 0x%08lx\n", dwFlags);
 
-    /* Any error implies that the URL is expired, i.e. not in the cache */
     if (cache_containers_find(url, &pContainer))
     {
         memset(pftLastModified, 0, sizeof(*pftLastModified));
-        return TRUE;
+        return FALSE;
     }
 
     if (cache_container_open_index(pContainer, MIN_BLOCK_NO))
     {
         memset(pftLastModified, 0, sizeof(*pftLastModified));
-        return TRUE;
+        return FALSE;
     }
 
     if (!(pHeader = cache_container_lock_index(pContainer)))
     {
         memset(pftLastModified, 0, sizeof(*pftLastModified));
-        return TRUE;
+        return FALSE;
     }
 
     if (!urlcache_find_hash_entry(pHeader, url, &pHashEntry))
@@ -4002,7 +4019,7 @@ BOOL WINAPI IsUrlCacheEntryExpiredA(LPCSTR url, DWORD dwFlags, FILETIME* pftLast
         cache_container_unlock_index(pContainer, pHeader);
         memset(pftLastModified, 0, sizeof(*pftLastModified));
         TRACE("entry %s not found!\n", url);
-        return TRUE;
+        return FALSE;
     }
 
     pEntry = (const entry_header*)((LPBYTE)pHeader + pHashEntry->offset);
@@ -4011,7 +4028,7 @@ BOOL WINAPI IsUrlCacheEntryExpiredA(LPCSTR url, DWORD dwFlags, FILETIME* pftLast
         FIXME("Trying to retrieve entry of unknown format %s\n", debugstr_an((LPCSTR)&pEntry->signature, sizeof(DWORD)));
         cache_container_unlock_index(pContainer, pHeader);
         memset(pftLastModified, 0, sizeof(*pftLastModified));
-        return TRUE;
+        return FALSE;
     }
 
     pUrlEntry = (const entry_url *)pEntry;

@@ -259,6 +259,7 @@ struct symt_udt* symt_new_udt(struct module* module, const char* typename,
             hash_table_add(&module->ht_types, &sym->hash_elt);
         } else sym->hash_elt.name = NULL;
         vector_init(&sym->vchildren, sizeof(struct symt*), 0);
+        sym->ht_children = NULL;
     }
     return sym;
 }
@@ -291,20 +292,37 @@ BOOL symt_add_udt_element(struct module* module, struct symt_udt* udt_type,
 {
     struct symt_data*   m;
     struct symt**       p;
+    unsigned int        len;
 
     assert(udt_type->symt.tag == SymTagUDT);
 
     TRACE_(dbghelp_symt)("Adding %s to UDT %s\n", debugstr_a(name), debugstr_a(udt_type->hash_elt.name));
+    len = vector_length(&udt_type->vchildren);
     if (name)
     {
-        unsigned int    i;
-        for (i=0; i<vector_length(&udt_type->vchildren); i++)
+        if (udt_type->ht_children)
         {
-            m = *(struct symt_data**)vector_at(&udt_type->vchildren, i);
-            assert(m);
-            assert(m->symt.tag == SymTagData);
-            if (strcmp(m->hash_elt.name, name) == 0)
-                return TRUE;
+            struct hash_table_iter hti;
+            struct hash_table_elt *elt;
+
+            hash_table_iter_init(udt_type->ht_children, &hti, name);
+            while ((elt = hash_table_iter_up(&hti)))
+            {
+                if (strcmp(elt->name, name) == 0)
+                    return TRUE;
+            }
+        }
+        else
+        {
+            unsigned int i;
+            for (i = 0; i < len; i++)
+            {
+                m = *(struct symt_data**)vector_at(&udt_type->vchildren, i);
+                assert(m);
+                assert(m->symt.tag == SymTagData);
+                if (strcmp(m->hash_elt.name, name) == 0)
+                    return TRUE;
+            }
         }
     }
 
@@ -321,7 +339,27 @@ BOOL symt_add_udt_element(struct module* module, struct symt_udt* udt_type,
     m->u.member.bit_offset = bit_offset;
     m->u.member.bit_length = bit_size;
     p = vector_add(&udt_type->vchildren, &module->pool);
-    if (p) *p = &m->symt;
+    if (p)
+    {
+        *p = &m->symt;
+        if (udt_type->ht_children)
+            hash_table_add(udt_type->ht_children, &m->hash_elt);
+        else if (len + 1 >= 32)
+        {
+            struct hash_table *ht = pool_alloc(&module->pool, sizeof(*ht));
+            if (ht)
+            {
+                unsigned int i;
+                hash_table_init(&module->pool, ht, 128);
+                for (i = 0; i < len + 1; i++)
+                {
+                    struct symt_data *child = *(struct symt_data**)vector_at(&udt_type->vchildren, i);
+                    hash_table_add(ht, &child->hash_elt);
+                }
+                udt_type->ht_children = ht;
+            }
+        }
+    }
 
     return TRUE;
 }

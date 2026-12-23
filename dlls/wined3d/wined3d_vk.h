@@ -612,11 +612,30 @@ struct wined3d_graphics_pipeline_key_vk
     VkGraphicsPipelineCreateInfo pipeline_desc;
 };
 
+struct wined3d_graphics_pipeline_vk;
+struct wined3d_module_pipelines_vk;
+
+struct wined3d_graphics_pipeline_module_link_vk
+{
+    struct list entry;
+    struct wined3d_graphics_pipeline_vk *pipeline;
+    struct wined3d_module_pipelines_vk *module_node;
+};
+
+struct wined3d_module_pipelines_vk
+{
+    struct wine_rb_entry entry;
+    VkShaderModule vk_module;
+    struct list pipelines;
+};
+
 struct wined3d_graphics_pipeline_vk
 {
     struct wine_rb_entry entry;
     struct wined3d_graphics_pipeline_key_vk key;
     VkPipeline vk_pipeline;
+    struct wined3d_graphics_pipeline_module_link_vk module_links[WINED3D_SHADER_TYPE_GRAPHICS_COUNT];
+    unsigned int module_link_count;
 };
 
 enum wined3d_shader_descriptor_type
@@ -748,9 +767,11 @@ struct wined3d_context_vk
     struct list free_stream_output_statistics_query_pools;
 
     struct wined3d_retired_objects_vk retired;
+    VkPipelineCache vk_pipeline_cache;
     struct wine_rb_tree render_passes;
     struct wine_rb_tree pipeline_layouts;
     struct wine_rb_tree graphics_pipelines;
+    struct wine_rb_tree module_pipelines;
     struct wine_rb_tree bo_slab_available;
 };
 

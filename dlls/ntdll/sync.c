@@ -773,10 +773,13 @@ void WINAPI RtlInitializeConditionVariable( RTL_CONDITION_VARIABLE *variable )
  *  The calling thread does not have to own any lock in order to call
  *  this function.
  */
+static void wake_address_single( const void *addr, BOOL need_barrier );
+static void wake_address_all( const void *addr, BOOL need_barrier );
+
 void WINAPI RtlWakeConditionVariable( RTL_CONDITION_VARIABLE *variable )
 {
     InterlockedIncrement( (LONG *)&variable->Ptr );
-    RtlWakeAddressSingle( variable );
+    wake_address_single( variable, FALSE );
 }
 
 /***********************************************************************
@@ -787,7 +790,7 @@ void WINAPI RtlWakeConditionVariable( RTL_CONDITION_VARIABLE *variable )
 void WINAPI RtlWakeAllConditionVariable( RTL_CONDITION_VARIABLE *variable )
 {
     InterlockedIncrement( (LONG *)&variable->Ptr );
-    RtlWakeAddressAll( variable );
+    wake_address_all( variable, FALSE );
 }
 
 /***********************************************************************
@@ -874,10 +877,11 @@ struct futex_entry
     DWORD tid;
 };
 
-struct futex_queue
+struct DECLSPEC_ALIGN(64) futex_queue
 {
     struct list queue;
     LONG lock;
+    LONG waiters;
 };
 
 static struct futex_queue futex_queues[256];
@@ -889,15 +893,18 @@ static struct futex_queue *get_futex_queue( const void *addr )
     return &futex_queues[(val >> 4) % ARRAY_SIZE(futex_queues)];
 }
 
-static void spin_lock( LONG *lock )
+static inline void spin_lock( LONG *lock )
 {
-    while (InterlockedCompareExchange( lock, -1, 0 ))
-        YieldProcessor();
+    for (;;)
+    {
+        if (!InterlockedCompareExchange( lock, -1, 0 )) return;
+        while (ReadNoFence( lock )) YieldProcessor();
+    }
 }
 
-static void spin_unlock( LONG *lock )
+static inline void spin_unlock( LONG *lock )
 {
-    InterlockedExchange( lock, 0 );
+    WriteRelease( lock, 0 );
 }
 
 static BOOL compare_addr( const void *addr, const void *cmp, SIZE_T size )
@@ -937,10 +944,15 @@ NTSTATUS WINAPI RtlWaitOnAddress( const void *addr, const void *cmp, SIZE_T size
 
     spin_lock( &queue->lock );
 
+    /* Publish waiter presence with a full barrier before re-reading *addr so a
+     * concurrent lock-free wake check cannot miss us after updating *addr. */
+    InterlockedIncrement( &queue->waiters );
+
     /* Do the comparison inside of the spinlock, to reduce spurious wakeups. */
 
     if (!compare_addr( addr, cmp, size ))
     {
+        WriteRelease( &queue->waiters, queue->waiters - 1 );
         spin_unlock( &queue->lock );
         return STATUS_SUCCESS;
     }
@@ -958,7 +970,10 @@ NTSTATUS WINAPI RtlWaitOnAddress( const void *addr, const void *cmp, SIZE_T size
     {
         spin_lock( &queue->lock );
         if (entry.addr)
+        {
             list_remove( &entry.entry );
+            WriteRelease( &queue->waiters, queue->waiters - 1 );
+        }
         spin_unlock( &queue->lock );
     }
 
@@ -968,20 +983,20 @@ NTSTATUS WINAPI RtlWaitOnAddress( const void *addr, const void *cmp, SIZE_T size
     return ret;
 }
 
-/***********************************************************************
- *           RtlWakeAddressAll    (NTDLL.@)
- */
-void WINAPI RtlWakeAddressAll( const void *addr )
+static void wake_address_all( const void *addr, BOOL need_barrier )
 {
-    struct futex_queue *queue = get_futex_queue( addr );
+    struct futex_queue *queue;
     struct futex_entry *entry, *next;
     unsigned int count = 0;
+    LONG removed = 0;
     HANDLE tids[256];
     DWORD tid;
 
-    TRACE("%p\n", addr);
-
     if (!addr) return;
+
+    queue = get_futex_queue( addr );
+    if (need_barrier) MemoryBarrier();
+    if (!ReadAcquire( &queue->waiters )) return;
 
     spin_lock( &queue->lock );
 
@@ -994,6 +1009,7 @@ void WINAPI RtlWakeAddressAll( const void *addr )
         {
             tid = entry->tid;
             list_remove( &entry->entry );
+            removed++;
             WritePointerRelease( (void * volatile *)&entry->addr, NULL );
             if (count == ARRAY_SIZE(tids))
             {
@@ -1004,6 +1020,9 @@ void WINAPI RtlWakeAddressAll( const void *addr )
         }
     }
 
+    if (removed)
+        WriteRelease( &queue->waiters, queue->waiters - removed );
+
     /* Try not to make a system call while holding a spinlock (even if that can be responsible for spurious wake
      * up scenario). */
     spin_unlock( &queue->lock );
@@ -1012,17 +1031,25 @@ void WINAPI RtlWakeAddressAll( const void *addr )
 }
 
 /***********************************************************************
- *           RtlWakeAddressSingle (NTDLL.@)
+ *           RtlWakeAddressAll    (NTDLL.@)
  */
-void WINAPI RtlWakeAddressSingle( const void *addr )
+void WINAPI RtlWakeAddressAll( const void *addr )
 {
-    struct futex_queue *queue = get_futex_queue( addr );
+    TRACE("%p\n", addr);
+    wake_address_all( addr, TRUE );
+}
+
+static void wake_address_single( const void *addr, BOOL need_barrier )
+{
+    struct futex_queue *queue;
     struct futex_entry *entry;
     DWORD tid = 0;
 
-    TRACE("%p\n", addr);
-
     if (!addr) return;
+
+    queue = get_futex_queue( addr );
+    if (need_barrier) MemoryBarrier();
+    if (!ReadAcquire( &queue->waiters )) return;
 
     spin_lock( &queue->lock );
 
@@ -1041,6 +1068,7 @@ void WINAPI RtlWakeAddressSingle( const void *addr )
              * RtlWakeAddressSingle() will not also wake it—two simultaneous
              * calls must wake at least two waiters if they exist. */
             list_remove( &entry->entry );
+            WriteRelease( &queue->waiters, queue->waiters - 1 );
             WritePointerRelease( (void * volatile *)&entry->addr, NULL );
             break;
         }
@@ -1049,6 +1077,15 @@ void WINAPI RtlWakeAddressSingle( const void *addr )
     spin_unlock( &queue->lock );
 
     if (tid) NtAlertThreadByThreadId( (HANDLE)(DWORD_PTR)tid );
+}
+
+/***********************************************************************
+ *           RtlWakeAddressSingle (NTDLL.@)
+ */
+void WINAPI RtlWakeAddressSingle( const void *addr )
+{
+    TRACE("%p\n", addr);
+    wake_address_single( addr, TRUE );
 }
 
 /*************************************************************************

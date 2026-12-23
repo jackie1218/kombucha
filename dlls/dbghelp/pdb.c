@@ -1009,17 +1009,38 @@ struct pdb_reader_linetab2_location
 
 static enum pdb_result pdb_find_matching_linetab2(struct CV_Line_t *lines, unsigned num_lines, DWORD64 delta, unsigned *index)
 {
-    unsigned i;
+    unsigned low, high;
+
     /* since the the address is inside the file_hdr, we assume then it's matched by last entry
      * (for which we don't have the next entry)
      */
-    for (i = 0; i + 1 < num_lines; i++)
+    if (num_lines <= 1)
     {
-        if (lines[i].offset == delta ||
-            (lines[i].offset <= delta && delta < lines[i + 1].offset))
-            break;
+        *index = 0;
+        return R_PDB_SUCCESS;
     }
-    *index = i;
+    if (delta < lines[0].offset)
+    {
+        *index = num_lines - 1;
+        return R_PDB_SUCCESS;
+    }
+    low = 0;
+    high = num_lines;
+    while (low < high)
+    {
+        unsigned mid = low + (high - low) / 2;
+        if (lines[mid].offset <= delta)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+    low--;
+    if (lines[low].offset == delta)
+    {
+        while (low > 0 && lines[low - 1].offset == delta)
+            low--;
+    }
+    *index = low;
     return R_PDB_SUCCESS;
 }
 
@@ -5936,14 +5957,60 @@ BOOL pdb_virtual_unwind(struct cpu_stack_walk *csw, DWORD_PTR ip, union ctx *con
     if (!pdb_reader_walker_init(pdb, fpoext_stream, &walker) &&
         (walker.last % sizeof(fpoext)) == 0)
     {
-        /* FIXME likely a binary search should be more appropriate here */
-        while (pdb_reader_READ(pdb, &walker, &fpoext) == R_PDB_SUCCESS)
-        {
-            if (fpoext.start <= ip && ip < fpoext.start + fpoext.func_size)
-            {
-                char *cmd;
+        unsigned count = walker.last / sizeof(fpoext);
+        unsigned low = 0, high = count;
+        BOOL found = FALSE;
 
-                if (pdb_reader_alloc_and_fetch_global_string(pdb, fpoext.str_offset, &cmd)) break;
+        /* FPOEXT records are sorted by start RVA; binary search for upper_bound(ip) */
+        while (low < high)
+        {
+            unsigned mid = low + (high - low) / 2;
+            walker.offset = (pdbsize_t)mid * sizeof(fpoext);
+            if (pdb_reader_READ(pdb, &walker, &fpoext) != R_PDB_SUCCESS)
+            {
+                low = 0;
+                break;
+            }
+            if (fpoext.start <= ip)
+                low = mid + 1;
+            else
+                high = mid;
+        }
+        if (low > 0)
+        {
+            unsigned idx = low - 1;
+            unsigned min_idx = idx > 16 ? idx - 16 : 0;
+
+            for (;;)
+            {
+                walker.offset = (pdbsize_t)idx * sizeof(fpoext);
+                if (pdb_reader_READ(pdb, &walker, &fpoext) != R_PDB_SUCCESS) break;
+                if (fpoext.start <= ip && ip < fpoext.start + fpoext.func_size)
+                {
+                    PDB_FPO_DATA earlier;
+                    while (idx > 0)
+                    {
+                        walker.offset = (pdbsize_t)(idx - 1) * sizeof(fpoext);
+                        if (pdb_reader_READ(pdb, &walker, &earlier) != R_PDB_SUCCESS ||
+                            earlier.start != fpoext.start)
+                            break;
+                        if (earlier.start <= ip && ip < earlier.start + earlier.func_size)
+                            fpoext = earlier;
+                        idx--;
+                    }
+                    found = TRUE;
+                    break;
+                }
+                if (idx == min_idx) break;
+                idx--;
+            }
+        }
+        if (found)
+        {
+            char *cmd;
+
+            if (!pdb_reader_alloc_and_fetch_global_string(pdb, fpoext.str_offset, &cmd))
+            {
                 TRACE("\t%08x %08x %8x %8x %4x %4x %4x %08x %s\n",
                       fpoext.start, fpoext.func_size, fpoext.locals_size,
                       fpoext.params_size, fpoext.maxstack_size, fpoext.prolog_size,
@@ -5952,7 +6019,6 @@ BOOL pdb_virtual_unwind(struct cpu_stack_walk *csw, DWORD_PTR ip, union ctx *con
 
                 ret = pdb_fpo_unwind_parse_cmd_string(csw, &fpoext, cmd, &context->x86);
                 pdb_reader_free(pdb, cmd);
-                break;
             }
         }
     }

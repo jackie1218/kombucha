@@ -800,20 +800,9 @@ static const struct elf_sym *elf_lookup_symtab(const struct module* module,
                 if (strcmp(base, compiland_basename)) continue;
             }
         }
-        if (result)
-        {
-            FIXME("Already found symbol %s (%s) in symtab %s @%08x and %s @%08x\n",
-                  debugstr_a(name), debugstr_a(compiland_name),
-                  debugstr_a(result->compiland->filename),
-                  (unsigned int)result->sym.st_value,
-                  debugstr_a(ste->compiland->filename),
-                  (unsigned int)ste->sym.st_value);
-        }
-        else
-        {
-            result = ste;
-            ste->used = 1;
-        }
+        result = ste;
+        ste->used = 1;
+        break;
     }
     if (!result && !(result = weak_result))
     {
@@ -1112,7 +1101,7 @@ static BOOL elf_load_debug_info(struct process* process, struct module* module)
     }
 
     pool_init(&pool, 65536);
-    hash_table_init(&pool, &ht_symtab, 256);
+    hash_table_init(&pool, &ht_symtab, 4096);
 
     ret = elf_load_debug_info_from_map(module, &modfmt->u.elf_info->file_map, &pool, &ht_symtab);
 

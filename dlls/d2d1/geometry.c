@@ -2731,6 +2731,47 @@ static BOOL d2d_geometry_apply_intersections(struct d2d_geometry *geometry,
     return TRUE;
 }
 
+static BOOL d2d_rect_check_overlap_inclusive(const D2D_RECT_F *p, const D2D_RECT_F *q)
+{
+    return !(p->right < q->left || q->right < p->left || p->bottom < q->top || q->bottom < p->top);
+}
+
+static void d2d_segment_get_padded_aabb(const struct d2d_figure *figure, size_t vertex_idx,
+        size_t control_idx, D2D_RECT_F *bounds)
+{
+    const D2D1_POINT_2F *p0 = &figure->vertices[vertex_idx];
+    const D2D1_POINT_2F *p1, *p2;
+    float min_x, max_x, min_y, max_y, pad_x, pad_y;
+    size_t next;
+
+    next = vertex_idx + 1;
+    if (next == figure->vertex_count)
+        next = 0;
+    p1 = &figure->vertices[next];
+
+    min_x = min(p0->x, p1->x);
+    max_x = max(p0->x, p1->x);
+    min_y = min(p0->y, p1->y);
+    max_y = max(p0->y, p1->y);
+
+    if (d2d_vertex_type_is_bezier(figure->vertex_types[vertex_idx]))
+    {
+        p2 = &figure->bezier_controls[control_idx];
+        if (p2->x < min_x) min_x = p2->x;
+        if (p2->x > max_x) max_x = p2->x;
+        if (p2->y < min_y) min_y = p2->y;
+        if (p2->y > max_y) max_y = p2->y;
+    }
+
+    pad_x = max(fabsf(min_x), fabsf(max_x)) * 1e-5f + 1e-12f;
+    pad_y = max(fabsf(min_y), fabsf(max_y)) * 1e-5f + 1e-12f;
+
+    bounds->left = min_x - pad_x;
+    bounds->top = min_y - pad_y;
+    bounds->right = max_x + pad_x;
+    bounds->bottom = max_y + pad_y;
+}
+
 /* Intersect the geometry's segments with themselves. This uses the
  * straightforward approach of testing everything against everything, but
  * there certainly exist more scalable algorithms for this. */
@@ -2740,11 +2781,51 @@ static BOOL d2d_geometry_intersect_self(struct d2d_geometry *geometry)
     const struct d2d_figure *figure_p, *figure_q;
     struct d2d_segment_idx idx_p, idx_q;
     enum d2d_vertex_type type_p, type_q;
+    D2D_RECT_F *seg_bounds = NULL;
+    size_t *figure_offsets = NULL;
+    size_t total_vertices = 0, f, v, ctrl;
     BOOL ret = FALSE;
     size_t max_q;
 
     if (!geometry->u.path.figure_count)
         return TRUE;
+
+    for (f = 0; f < geometry->u.path.figure_count; ++f)
+        total_vertices += geometry->u.path.figures[f].vertex_count;
+
+    if (total_vertices)
+    {
+        figure_offsets = malloc(geometry->u.path.figure_count * sizeof(*figure_offsets));
+        seg_bounds = malloc(total_vertices * sizeof(*seg_bounds));
+        if (figure_offsets && seg_bounds)
+        {
+            size_t off = 0;
+            for (f = 0; f < geometry->u.path.figure_count; ++f)
+            {
+                const struct d2d_figure *fig = &geometry->u.path.figures[f];
+                figure_offsets[f] = off;
+                ctrl = 0;
+                for (v = 0; v < fig->vertex_count; ++v)
+                {
+                    enum d2d_vertex_type vt = fig->vertex_types[v];
+                    if (vt != D2D_VERTEX_TYPE_END)
+                    {
+                        d2d_segment_get_padded_aabb(fig, v, ctrl, &seg_bounds[off + v]);
+                        if (d2d_vertex_type_is_bezier(vt))
+                            ++ctrl;
+                    }
+                }
+                off += fig->vertex_count;
+            }
+        }
+        else
+        {
+            free(seg_bounds);
+            free(figure_offsets);
+            seg_bounds = NULL;
+            figure_offsets = NULL;
+        }
+    }
 
     for (idx_p.figure_idx = 0; idx_p.figure_idx < geometry->u.path.figure_count; ++idx_p.figure_idx)
     {
@@ -2752,15 +2833,29 @@ static BOOL d2d_geometry_intersect_self(struct d2d_geometry *geometry)
         idx_p.control_idx = 0;
         for (idx_p.vertex_idx = 0; idx_p.vertex_idx < figure_p->vertex_count; ++idx_p.vertex_idx)
         {
+            D2D_RECT_F p_bounds_local;
+            const D2D_RECT_F *p_bounds;
+
             if ((type_p = figure_p->vertex_types[idx_p.vertex_idx]) == D2D_VERTEX_TYPE_END)
                 continue;
 
+            if (seg_bounds)
+                p_bounds = &seg_bounds[figure_offsets[idx_p.figure_idx] + idx_p.vertex_idx];
+            else
+            {
+                d2d_segment_get_padded_aabb(figure_p, idx_p.vertex_idx, idx_p.control_idx, &p_bounds_local);
+                p_bounds = &p_bounds_local;
+            }
+
             for (idx_q.figure_idx = 0; idx_q.figure_idx <= idx_p.figure_idx; ++idx_q.figure_idx)
             {
+                const D2D_RECT_F *q_fig_bounds;
+
                 figure_q = &geometry->u.path.figures[idx_q.figure_idx];
                 if (idx_q.figure_idx != idx_p.figure_idx)
                 {
-                    if (!d2d_rect_check_overlap(&figure_p->bounds, &figure_q->bounds))
+                    if (!d2d_rect_check_overlap(&figure_p->bounds, &figure_q->bounds)
+                            || !d2d_rect_check_overlap_inclusive(p_bounds, &figure_q->bounds))
                         continue;
                     if ((max_q = figure_q->vertex_count)
                             && figure_q->vertex_types[max_q - 1] == D2D_VERTEX_TYPE_END)
@@ -2771,10 +2866,29 @@ static BOOL d2d_geometry_intersect_self(struct d2d_geometry *geometry)
                     max_q = idx_p.vertex_idx;
                 }
 
+                q_fig_bounds = seg_bounds ? &seg_bounds[figure_offsets[idx_q.figure_idx]] : NULL;
                 idx_q.control_idx = 0;
                 for (idx_q.vertex_idx = 0; idx_q.vertex_idx < max_q; ++idx_q.vertex_idx)
                 {
+                    D2D_RECT_F q_bounds_local;
+                    const D2D_RECT_F *q_bounds;
+
                     type_q = figure_q->vertex_types[idx_q.vertex_idx];
+                    if (q_fig_bounds)
+                        q_bounds = &q_fig_bounds[idx_q.vertex_idx];
+                    else
+                    {
+                        d2d_segment_get_padded_aabb(figure_q, idx_q.vertex_idx, idx_q.control_idx, &q_bounds_local);
+                        q_bounds = &q_bounds_local;
+                    }
+
+                    if (!d2d_rect_check_overlap_inclusive(p_bounds, q_bounds))
+                    {
+                        if (d2d_vertex_type_is_bezier(type_q))
+                            ++idx_q.control_idx;
+                        continue;
+                    }
+
                     if (d2d_vertex_type_is_bezier(type_q))
                     {
                         if (d2d_vertex_type_is_bezier(type_p))
@@ -2815,6 +2929,8 @@ static BOOL d2d_geometry_intersect_self(struct d2d_geometry *geometry)
     ret = d2d_geometry_apply_intersections(geometry, &intersections);
 
 done:
+    free(seg_bounds);
+    free(figure_offsets);
     free(intersections.intersections);
     return ret;
 }
@@ -2856,15 +2972,16 @@ static HRESULT d2d_path_geometry_triangulate(struct d2d_geometry *geometry)
 
     /* Sort vertices, eliminate duplicates. */
     qsort(vertices, vertex_count, sizeof(*vertices), d2d_cdt_compare_vertices);
-    for (i = 1; i < vertex_count; ++i)
+    for (i = 1, j = 1; i < vertex_count; ++i)
     {
-        if (!memcmp(&vertices[i - 1], &vertices[i], sizeof(*vertices)))
+        if (memcmp(&vertices[j - 1], &vertices[i], sizeof(*vertices)))
         {
-            --vertex_count;
-            memmove(&vertices[i], &vertices[i + 1], (vertex_count - i) * sizeof(*vertices));
-            --i;
+            if (j != i)
+                vertices[j] = vertices[i];
+            ++j;
         }
     }
+    vertex_count = j;
 
     if (vertex_count < 3)
     {
@@ -3519,14 +3636,43 @@ static BOOL d2d_geometry_get_next_bezier_segment_idx(struct d2d_geometry *geomet
     return d2d_geometry_get_bezier_segment_idx(geometry, idx, TRUE);
 }
 
+static void d2d_geometry_get_bezier_control_bounds(const struct d2d_geometry *geometry,
+        const struct d2d_segment_idx *idx, D2D_RECT_F *bounds)
+{
+    const struct d2d_figure *figure = &geometry->u.path.figures[idx->figure_idx];
+    const D2D1_POINT_2F *p0 = &figure->vertices[idx->vertex_idx];
+    const D2D1_POINT_2F *p1 = &figure->bezier_controls[idx->control_idx];
+    const D2D1_POINT_2F *p2 = &figure->vertices[idx->vertex_idx + 1];
+    float min_x, max_x, min_y, max_y, pad_x, pad_y;
+
+    min_x = min(p0->x, min(p1->x, p2->x));
+    max_x = max(p0->x, max(p1->x, p2->x));
+    min_y = min(p0->y, min(p1->y, p2->y));
+    max_y = max(p0->y, max(p1->y, p2->y));
+
+    pad_x = max(fabsf(min_x), fabsf(max_x)) * 1e-5f + 1e-12f;
+    pad_y = max(fabsf(min_y), fabsf(max_y)) * 1e-5f + 1e-12f;
+
+    bounds->left = min_x - pad_x;
+    bounds->top = min_y - pad_y;
+    bounds->right = max_x + pad_x;
+    bounds->bottom = max_y + pad_y;
+}
+
 static BOOL d2d_geometry_check_bezier_overlap(struct d2d_geometry *geometry,
         const struct d2d_segment_idx *idx_p, const struct d2d_segment_idx *idx_q)
 {
     const D2D1_POINT_2F *a[3], *b[3], *p[2], *q;
+    D2D_RECT_F a_bounds, b_bounds;
     const struct d2d_figure *figure;
     D2D1_POINT_2F v_q[3], v_p, v_qp;
     unsigned int i, j, score;
     float det, t;
+
+    d2d_geometry_get_bezier_control_bounds(geometry, idx_p, &a_bounds);
+    d2d_geometry_get_bezier_control_bounds(geometry, idx_q, &b_bounds);
+    if (!d2d_rect_check_overlap_inclusive(&a_bounds, &b_bounds))
+        return FALSE;
 
     figure = &geometry->u.path.figures[idx_p->figure_idx];
     a[0] = &figure->vertices[idx_p->vertex_idx];
@@ -3640,6 +3786,7 @@ static BOOL d2d_geometry_split_bezier(struct d2d_geometry *geometry, const struc
 static HRESULT d2d_geometry_resolve_beziers(struct d2d_geometry *geometry)
 {
     struct d2d_segment_idx idx_p, idx_q;
+    D2D_RECT_F p_bounds, q_bounds;
     struct d2d_curve_vertex *b;
     const D2D1_POINT_2F *p[3];
     struct d2d_figure *figure;
@@ -3651,25 +3798,31 @@ static HRESULT d2d_geometry_resolve_beziers(struct d2d_geometry *geometry)
     /* Split overlapping bezier control triangles. */
     while (d2d_geometry_get_next_bezier_segment_idx(geometry, &idx_p))
     {
+        d2d_geometry_get_bezier_control_bounds(geometry, &idx_p, &p_bounds);
         d2d_geometry_get_first_bezier_segment_idx(geometry, &idx_q);
         while (idx_q.figure_idx < idx_p.figure_idx || idx_q.vertex_idx < idx_p.vertex_idx)
         {
-            while (d2d_geometry_check_bezier_overlap(geometry, &idx_p, &idx_q))
+            d2d_geometry_get_bezier_control_bounds(geometry, &idx_q, &q_bounds);
+            if (d2d_rect_check_overlap_inclusive(&p_bounds, &q_bounds))
             {
-                if (fabsf(d2d_geometry_bezier_ccw(geometry, &idx_q)) > fabsf(d2d_geometry_bezier_ccw(geometry, &idx_p)))
+                while (d2d_geometry_check_bezier_overlap(geometry, &idx_p, &idx_q))
                 {
-                    if (!d2d_geometry_split_bezier(geometry, &idx_q))
-                        return E_OUTOFMEMORY;
-                    if (idx_p.figure_idx == idx_q.figure_idx)
+                    if (fabsf(d2d_geometry_bezier_ccw(geometry, &idx_q)) > fabsf(d2d_geometry_bezier_ccw(geometry, &idx_p)))
                     {
-                        ++idx_p.vertex_idx;
-                        ++idx_p.control_idx;
+                        if (!d2d_geometry_split_bezier(geometry, &idx_q))
+                            return E_OUTOFMEMORY;
+                        if (idx_p.figure_idx == idx_q.figure_idx)
+                        {
+                            ++idx_p.vertex_idx;
+                            ++idx_p.control_idx;
+                        }
                     }
-                }
-                else
-                {
-                    if (!d2d_geometry_split_bezier(geometry, &idx_p))
-                        return E_OUTOFMEMORY;
+                    else
+                    {
+                        if (!d2d_geometry_split_bezier(geometry, &idx_p))
+                            return E_OUTOFMEMORY;
+                        d2d_geometry_get_bezier_control_bounds(geometry, &idx_p, &p_bounds);
+                    }
                 }
             }
             d2d_geometry_get_next_bezier_segment_idx(geometry, &idx_q);
@@ -4787,65 +4940,294 @@ static double d2d_point_seg_dist_sq(struct d2d_poly_pt p, struct d2d_poly_pt a, 
     return px * px + py * py;
 }
 
-static BOOL d2d_arr_find_or_add_vertex(struct d2d_poly_pt **verts, size_t *count, size_t *cap,
-        double x, double y, double weld_eps_sq, size_t *out_idx)
+struct d2d_sweep_seg
 {
-    size_t i;
+    double min_x;
+    size_t idx;
+};
 
-    for (i = 0; i < *count; ++i)
+static int CDECL d2d_cmp_sweep_seg(const void *a, const void *b)
+{
+    const struct d2d_sweep_seg *sa = a;
+    const struct d2d_sweep_seg *sb = b;
+
+    if (sa->min_x < sb->min_x) return -1;
+    if (sa->min_x > sb->min_x) return 1;
+    if (sa->idx < sb->idx) return -1;
+    if (sa->idx > sb->idx) return 1;
+    return 0;
+}
+
+struct d2d_edge_aabb
+{
+    double min_x, max_x, min_y, max_y;
+    size_t idx;
+};
+
+static int CDECL d2d_cmp_edge_aabb(const void *a, const void *b)
+{
+    const struct d2d_edge_aabb *ea = a;
+    const struct d2d_edge_aabb *eb = b;
+
+    if (ea->min_x < eb->min_x) return -1;
+    if (ea->min_x > eb->min_x) return 1;
+    if (ea->idx < eb->idx) return -1;
+    if (ea->idx > eb->idx) return 1;
+    return 0;
+}
+
+static size_t d2d_hash_pair(UINT64 a, UINT64 b)
+{
+    UINT64 h = a * (((UINT64)0x9e3779b9u << 32) | 0x7f4a7c15u)
+            ^ b * (((UINT64)0xbf58476du << 32) | 0x1ce4e5b9u);
+    h ^= h >> 30;
+    h *= ((UINT64)0xbf58476du << 32) | 0x1ce4e5b9u;
+    h ^= h >> 27;
+    h *= ((UINT64)0x94d049bbu << 32) | 0x133111ebu;
+    h ^= h >> 31;
+    return (size_t)h;
+}
+
+struct d2d_vert_grid
+{
+    size_t *buckets;
+    size_t bucket_count;
+    size_t *next;
+    INT64 *cell_x;
+    INT64 *cell_y;
+    double origin_x, origin_y;
+    double inv_cell;
+    double weld_eps_sq;
+};
+
+static BOOL d2d_vert_grid_init(struct d2d_vert_grid *grid, double origin_x, double origin_y,
+        double weld_eps, size_t initial_buckets)
+{
+    size_t b = 128;
+
+    memset(grid, 0, sizeof(*grid));
+    while (b < initial_buckets)
+        b *= 2;
+    if (!(grid->buckets = malloc(b * sizeof(*grid->buckets))))
+        return FALSE;
+    memset(grid->buckets, 0xff, b * sizeof(*grid->buckets));
+    grid->bucket_count = b;
+    grid->origin_x = origin_x;
+    grid->origin_y = origin_y;
+    grid->inv_cell = 1.0 / weld_eps;
+    grid->weld_eps_sq = weld_eps * weld_eps;
+    return TRUE;
+}
+
+static void d2d_vert_grid_free(struct d2d_vert_grid *grid)
+{
+    free(grid->buckets);
+    free(grid->next);
+    free(grid->cell_x);
+    free(grid->cell_y);
+    memset(grid, 0, sizeof(*grid));
+}
+
+static BOOL d2d_vert_grid_rehash(struct d2d_vert_grid *grid, size_t count)
+{
+    size_t new_b = grid->bucket_count * 2;
+    size_t *new_buckets;
+    size_t mask, i;
+
+    if (!(new_buckets = malloc(new_b * sizeof(*new_buckets))))
+        return FALSE;
+    memset(new_buckets, 0xff, new_b * sizeof(*new_buckets));
+    mask = new_b - 1;
+    for (i = 0; i < count; ++i)
     {
-        double dx = (*verts)[i].x - x;
-        double dy = (*verts)[i].y - y;
-        if (dx * dx + dy * dy <= weld_eps_sq)
+        size_t slot = d2d_hash_pair((UINT64)grid->cell_x[i], (UINT64)grid->cell_y[i]) & mask;
+        grid->next[i] = new_buckets[slot];
+        new_buckets[slot] = i;
+    }
+    free(grid->buckets);
+    grid->buckets = new_buckets;
+    grid->bucket_count = new_b;
+    return TRUE;
+}
+
+static BOOL d2d_arr_find_or_add_vertex(struct d2d_vert_grid *grid,
+        struct d2d_poly_pt **verts, size_t *count, size_t *cap,
+        double x, double y, size_t *out_idx)
+{
+    INT64 cx = (INT64)floor((x - grid->origin_x) * grid->inv_cell);
+    INT64 cy = (INT64)floor((y - grid->origin_y) * grid->inv_cell);
+    size_t mask = grid->bucket_count - 1;
+    size_t best_idx = ~(size_t)0;
+    int ox, oy;
+    size_t slot, v_idx;
+
+    for (ox = -1; ox <= 1; ++ox)
+    {
+        for (oy = -1; oy <= 1; ++oy)
         {
-            *out_idx = i;
-            return TRUE;
+            INT64 ncx = cx + ox;
+            INT64 ncy = cy + oy;
+            size_t idx = grid->buckets[d2d_hash_pair((UINT64)ncx, (UINT64)ncy) & mask];
+
+            while (idx != ~(size_t)0)
+            {
+                if (grid->cell_x[idx] == ncx && grid->cell_y[idx] == ncy)
+                {
+                    double dx = (*verts)[idx].x - x;
+                    double dy = (*verts)[idx].y - y;
+                    if (dx * dx + dy * dy <= grid->weld_eps_sq && idx < best_idx)
+                        best_idx = idx;
+                }
+                idx = grid->next[idx];
+            }
         }
+    }
+
+    if (best_idx != ~(size_t)0)
+    {
+        *out_idx = best_idx;
+        return TRUE;
     }
 
     if (*count == *cap)
     {
         size_t new_cap = *cap ? *cap * 2 : 64;
-        struct d2d_poly_pt *nv = realloc(*verts, new_cap * sizeof(*nv));
-        if (!nv)
+        struct d2d_poly_pt *nv;
+        size_t *nn;
+        INT64 *ncx, *ncy;
+
+        if (!(nv = realloc(*verts, new_cap * sizeof(*nv))))
             return FALSE;
         *verts = nv;
+        if (!(nn = realloc(grid->next, new_cap * sizeof(*nn))))
+            return FALSE;
+        grid->next = nn;
+        if (!(ncx = realloc(grid->cell_x, new_cap * sizeof(*ncx))))
+            return FALSE;
+        grid->cell_x = ncx;
+        if (!(ncy = realloc(grid->cell_y, new_cap * sizeof(*ncy))))
+            return FALSE;
+        grid->cell_y = ncy;
         *cap = new_cap;
     }
-    (*verts)[*count].x = x;
-    (*verts)[*count].y = y;
-    *out_idx = (*count)++;
+
+    if ((*count + 1) * 2 > grid->bucket_count)
+    {
+        if (!d2d_vert_grid_rehash(grid, *count))
+            return FALSE;
+        mask = grid->bucket_count - 1;
+    }
+
+    v_idx = (*count)++;
+    (*verts)[v_idx].x = x;
+    (*verts)[v_idx].y = y;
+    grid->cell_x[v_idx] = cx;
+    grid->cell_y[v_idx] = cy;
+    slot = d2d_hash_pair((UINT64)cx, (UINT64)cy) & mask;
+    grid->next[v_idx] = grid->buckets[slot];
+    grid->buckets[slot] = v_idx;
+    *out_idx = v_idx;
     return TRUE;
 }
 
-static BOOL d2d_arr_add_undirected_edge(struct d2d_arr_edge **edges, size_t *count, size_t *cap,
+struct d2d_edge_table
+{
+    size_t *buckets;
+    size_t bucket_count;
+    size_t *next;
+};
+
+static BOOL d2d_edge_table_init(struct d2d_edge_table *table, size_t initial_buckets)
+{
+    size_t b = 128;
+
+    memset(table, 0, sizeof(*table));
+    while (b < initial_buckets)
+        b *= 2;
+    if (!(table->buckets = malloc(b * sizeof(*table->buckets))))
+        return FALSE;
+    memset(table->buckets, 0xff, b * sizeof(*table->buckets));
+    table->bucket_count = b;
+    return TRUE;
+}
+
+static void d2d_edge_table_free(struct d2d_edge_table *table)
+{
+    free(table->buckets);
+    free(table->next);
+    memset(table, 0, sizeof(*table));
+}
+
+static BOOL d2d_edge_table_rehash(struct d2d_edge_table *table,
+        const struct d2d_arr_edge *edges, size_t count)
+{
+    size_t new_b = table->bucket_count * 2;
+    size_t *new_buckets;
+    size_t mask, i;
+
+    if (!(new_buckets = malloc(new_b * sizeof(*new_buckets))))
+        return FALSE;
+    memset(new_buckets, 0xff, new_b * sizeof(*new_buckets));
+    mask = new_b - 1;
+    for (i = 0; i < count; ++i)
+    {
+        size_t slot = d2d_hash_pair((UINT64)edges[i].u, (UINT64)edges[i].v) & mask;
+        table->next[i] = new_buckets[slot];
+        new_buckets[slot] = i;
+    }
+    free(table->buckets);
+    table->buckets = new_buckets;
+    table->bucket_count = new_b;
+    return TRUE;
+}
+
+static BOOL d2d_arr_add_undirected_edge(struct d2d_edge_table *table,
+        struct d2d_arr_edge **edges, size_t *count, size_t *cap,
         size_t u, size_t v)
 {
     size_t a = u < v ? u : v;
     size_t b = u < v ? v : u;
-    size_t i;
+    size_t mask, slot, idx, e_idx;
 
     if (a == b)
         return TRUE;
 
-    for (i = 0; i < *count; ++i)
+    mask = table->bucket_count - 1;
+    slot = d2d_hash_pair((UINT64)a, (UINT64)b) & mask;
+    for (idx = table->buckets[slot]; idx != ~(size_t)0; idx = table->next[idx])
     {
-        if ((*edges)[i].u == a && (*edges)[i].v == b)
+        if ((*edges)[idx].u == a && (*edges)[idx].v == b)
             return TRUE;
     }
 
     if (*count == *cap)
     {
         size_t new_cap = *cap ? *cap * 2 : 64;
-        struct d2d_arr_edge *ne = realloc(*edges, new_cap * sizeof(*ne));
-        if (!ne)
+        struct d2d_arr_edge *ne;
+        size_t *nn;
+
+        if (!(ne = realloc(*edges, new_cap * sizeof(*ne))))
             return FALSE;
         *edges = ne;
+        if (!(nn = realloc(table->next, new_cap * sizeof(*nn))))
+            return FALSE;
+        table->next = nn;
         *cap = new_cap;
     }
-    (*edges)[*count].u = a;
-    (*edges)[*count].v = b;
-    (*count)++;
+
+    if ((*count + 1) * 2 > table->bucket_count)
+    {
+        if (!d2d_edge_table_rehash(table, *edges, *count))
+            return FALSE;
+        mask = table->bucket_count - 1;
+        slot = d2d_hash_pair((UINT64)a, (UINT64)b) & mask;
+    }
+
+    e_idx = (*count)++;
+    (*edges)[e_idx].u = a;
+    (*edges)[e_idx].v = b;
+    table->next[e_idx] = table->buckets[slot];
+    table->buckets[slot] = e_idx;
     return TRUE;
 }
 
@@ -4876,20 +5258,29 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
 {
     struct d2d_arr_seg *segs = NULL;
     size_t seg_count = 0, seg_cap = 0;
+    struct d2d_sweep_seg *sweep = NULL;
+    struct d2d_vert_grid vgrid;
+    struct d2d_edge_table etable;
     struct d2d_poly_pt *verts = NULL;
     size_t vert_count = 0, vert_cap = 0;
     struct d2d_arr_edge *edges = NULL;
     size_t edge_count = 0, edge_cap = 0;
+    struct d2d_edge_aabb *edge_aabbs = NULL;
+    double *edge_prefix_max_x = NULL;
     struct d2d_arr_he *hes = NULL;
     size_t he_count = 0, he_cap = 0;
+    size_t *csr_offsets = NULL, *csr_edges = NULL, *csr_cursor = NULL;
     D2D1_POINT_2F *loop_pts = NULL, *clean_pts = NULL;
     size_t loop_cap = 0, clean_cap = 0;
     double min_x = 0.0, min_y = 0.0, max_x = 0.0, max_y = 0.0;
-    double bbox_scale, weld_eps, weld_eps_sq;
+    double bbox_scale, weld_eps, weld_eps_sq, base_probe;
     const struct d2d_poly_list *lists[2];
     int li;
-    size_t i, j, r;
+    size_t i, j, r, a_ord, b_ord;
     HRESULT hr = S_OK;
+
+    memset(&vgrid, 0, sizeof(vgrid));
+    memset(&etable, 0, sizeof(etable));
 
     ID2D1SimplifiedGeometrySink_SetFillMode(sink, D2D1_FILL_MODE_ALTERNATE);
 
@@ -4937,6 +5328,7 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         return S_OK;
     weld_eps = fmax(bbox_scale * 1e-6, 1e-6);
     weld_eps_sq = weld_eps * weld_eps;
+    base_probe = fmin(bbox_scale * 1e-4, 1e-3);
 
     /* 1. Collect all segments from input polygon rings. */
     for (li = 0; li < 2; ++li)
@@ -4979,24 +5371,49 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
     if (!seg_count)
         goto done;
 
-    /* 2. Compute all pairwise segment intersections and collinear overlap split points. */
+    /* 2. Compute all pairwise segment intersections and collinear overlap split points
+          using an X-axis sweep line. */
+    if (!(sweep = malloc(seg_count * sizeof(*sweep))))
+    {
+        hr = E_OUTOFMEMORY;
+        goto done;
+    }
     for (i = 0; i < seg_count; ++i)
     {
-        struct d2d_poly_pt p0 = segs[i].a, p1 = segs[i].b;
-        double d1x = p1.x - p0.x, d1y = p1.y - p0.y;
-        double len1_sq = d1x * d1x + d1y * d1y;
-        double len1 = sqrt(len1_sq);
-        double eps_t = weld_eps / len1;
+        sweep[i].min_x = segs[i].min_x;
+        sweep[i].idx = i;
+    }
+    qsort(sweep, seg_count, sizeof(*sweep), d2d_cmp_sweep_seg);
 
-        for (j = i + 1; j < seg_count; ++j)
+    for (a_ord = 0; a_ord < seg_count; ++a_ord)
+    {
+        struct d2d_poly_pt p0, p1;
+        double d1x, d1y, len1_sq, len1, eps_t, max_x_i;
+
+        i = sweep[a_ord].idx;
+        p0 = segs[i].a;
+        p1 = segs[i].b;
+        d1x = p1.x - p0.x;
+        d1y = p1.y - p0.y;
+        len1_sq = d1x * d1x + d1y * d1y;
+        len1 = sqrt(len1_sq);
+        eps_t = weld_eps / len1;
+        max_x_i = segs[i].max_x + weld_eps;
+
+        for (b_ord = a_ord + 1; b_ord < seg_count; ++b_ord)
         {
-            struct d2d_poly_pt q0 = segs[j].a, q1 = segs[j].b;
+            struct d2d_poly_pt q0, q1;
             double d2x, d2y, len2_sq, len2, denom, area_scale;
 
-            if (segs[i].max_x + weld_eps < segs[j].min_x || segs[j].max_x + weld_eps < segs[i].min_x
-                    || segs[i].max_y + weld_eps < segs[j].min_y || segs[j].max_y + weld_eps < segs[i].min_y)
+            if (sweep[b_ord].min_x > max_x_i)
+                break;
+
+            j = sweep[b_ord].idx;
+            if (segs[i].max_y + weld_eps < segs[j].min_y || segs[j].max_y + weld_eps < segs[i].min_y)
                 continue;
 
+            q0 = segs[j].a;
+            q1 = segs[j].b;
             d2x = q1.x - q0.x;
             d2y = q1.y - q0.y;
             len2_sq = d2x * d2x + d2y * d2y;
@@ -5045,7 +5462,17 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         }
     }
 
+    free(sweep);
+    sweep = NULL;
+
     /* 3. Emit welded sub-segments and deduplicate undirected edges. */
+    if (!d2d_vert_grid_init(&vgrid, min_x, min_y, weld_eps, seg_count * 2)
+            || !d2d_edge_table_init(&etable, seg_count * 2))
+    {
+        hr = E_OUTOFMEMORY;
+        goto done;
+    }
+
     for (i = 0; i < seg_count; ++i)
     {
         struct d2d_arr_seg *s = &segs[i];
@@ -5055,8 +5482,8 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         if (s->split_count > 1)
             qsort(s->splits, s->split_count, sizeof(double), d2d_cmp_double);
 
-        if (!d2d_arr_find_or_add_vertex(&verts, &vert_count, &vert_cap,
-                s->a.x, s->a.y, weld_eps_sq, &prev_v))
+        if (!d2d_arr_find_or_add_vertex(&vgrid, &verts, &vert_count, &vert_cap,
+                s->a.x, s->a.y, &prev_v))
         {
             hr = E_OUTOFMEMORY;
             goto done;
@@ -5072,15 +5499,15 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
                 continue;
             x = s->a.x + cur_t * (s->b.x - s->a.x);
             y = s->a.y + cur_t * (s->b.y - s->a.y);
-            if (!d2d_arr_find_or_add_vertex(&verts, &vert_count, &vert_cap,
-                    x, y, weld_eps_sq, &cur_v))
+            if (!d2d_arr_find_or_add_vertex(&vgrid, &verts, &vert_count, &vert_cap,
+                    x, y, &cur_v))
             {
                 hr = E_OUTOFMEMORY;
                 goto done;
             }
             if (cur_v != prev_v)
             {
-                if (!d2d_arr_add_undirected_edge(&edges, &edge_count, &edge_cap, prev_v, cur_v))
+                if (!d2d_arr_add_undirected_edge(&etable, &edges, &edge_count, &edge_cap, prev_v, cur_v))
                 {
                     hr = E_OUTOFMEMORY;
                     goto done;
@@ -5091,7 +5518,40 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         }
     }
 
+    d2d_vert_grid_free(&vgrid);
+    d2d_edge_table_free(&etable);
+
     /* 4. Classify each unique undirected edge by sampling immediately to its left and right. */
+    if (edge_count)
+    {
+        double run_max_x;
+
+        if (!(edge_aabbs = malloc(edge_count * sizeof(*edge_aabbs)))
+                || !(edge_prefix_max_x = malloc(edge_count * sizeof(*edge_prefix_max_x))))
+        {
+            hr = E_OUTOFMEMORY;
+            goto done;
+        }
+        for (i = 0; i < edge_count; ++i)
+        {
+            struct d2d_poly_pt p = verts[edges[i].u];
+            struct d2d_poly_pt q = verts[edges[i].v];
+            edge_aabbs[i].min_x = fmin(p.x, q.x);
+            edge_aabbs[i].max_x = fmax(p.x, q.x);
+            edge_aabbs[i].min_y = fmin(p.y, q.y);
+            edge_aabbs[i].max_y = fmax(p.y, q.y);
+            edge_aabbs[i].idx = i;
+        }
+        qsort(edge_aabbs, edge_count, sizeof(*edge_aabbs), d2d_cmp_edge_aabb);
+        run_max_x = edge_aabbs[0].max_x;
+        for (i = 0; i < edge_count; ++i)
+        {
+            if (edge_aabbs[i].max_x > run_max_x)
+                run_max_x = edge_aabbs[i].max_x;
+            edge_prefix_max_x[i] = run_max_x;
+        }
+    }
+
     for (i = 0; i < edge_count; ++i)
     {
         struct d2d_poly_pt p = verts[edges[i].u];
@@ -5099,7 +5559,8 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         struct d2d_poly_pt mid, p_left, p_right;
         double dx = q.x - p.x, dy = q.y - p.y;
         double len = hypot(dx, dy);
-        double nx, ny, min_dist_sq = 1e30, probe_eps;
+        double nx, ny, cur_r, min_dist_sq, probe_eps, max_query_x;
+        size_t lo, hi;
         BOOL in_a_l, in_b_l, in_a_r, in_b_r, keep_l, keep_r;
 
         if (len <= weld_eps * 0.1)
@@ -5110,19 +5571,45 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         nx = -dy / len;
         ny = dx / len;
 
-        for (j = 0; j < edge_count; ++j)
+        cur_r = base_probe * 4.0001;
+        min_dist_sq = cur_r * cur_r;
+        max_query_x = mid.x + cur_r;
+
+        lo = 0;
+        hi = edge_count;
+        while (lo < hi)
         {
-            double dsq;
-            if (j == i)
-                continue;
-            dsq = d2d_point_seg_dist_sq(mid, verts[edges[j].u], verts[edges[j].v]);
-            if (dsq < min_dist_sq)
-                min_dist_sq = dsq;
+            size_t mid_idx = lo + (hi - lo) / 2;
+            if (edge_aabbs[mid_idx].min_x <= max_query_x)
+                lo = mid_idx + 1;
+            else
+                hi = mid_idx;
         }
 
-        probe_eps = fmin(bbox_scale * 1e-4, 1e-3);
-        if (min_dist_sq < 1e29)
-            probe_eps = fmin(probe_eps, sqrt(min_dist_sq) * 0.25);
+        while (hi > 0)
+        {
+            size_t e_idx;
+            double dsq;
+
+            --hi;
+            if (edge_prefix_max_x[hi] < mid.x - cur_r)
+                break;
+            e_idx = edge_aabbs[hi].idx;
+            if (e_idx == i)
+                continue;
+            if (edge_aabbs[hi].max_x < mid.x - cur_r
+                    || edge_aabbs[hi].min_y > mid.y + cur_r
+                    || edge_aabbs[hi].max_y < mid.y - cur_r)
+                continue;
+            dsq = d2d_point_seg_dist_sq(mid, verts[edges[e_idx].u], verts[edges[e_idx].v]);
+            if (dsq < min_dist_sq)
+            {
+                min_dist_sq = dsq;
+                cur_r = sqrt(dsq);
+            }
+        }
+
+        probe_eps = fmin(base_probe, sqrt(min_dist_sq) * 0.25);
         if (probe_eps < 1e-9)
             continue;
 
@@ -5165,7 +5652,32 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
         he_count++;
     }
 
-    /* 5. Trace closed non-crossing boundary loops from directed half-edges. */
+    free(edge_prefix_max_x);
+    edge_prefix_max_x = NULL;
+    free(edge_aabbs);
+    edge_aabbs = NULL;
+
+    /* 5. Trace closed non-crossing boundary loops from directed half-edges using a CSR adjacency list. */
+    if (he_count)
+    {
+        if (!(csr_offsets = calloc(vert_count + 1, sizeof(*csr_offsets)))
+                || !(csr_edges = malloc(he_count * sizeof(*csr_edges)))
+                || !(csr_cursor = malloc(vert_count * sizeof(*csr_cursor))))
+        {
+            hr = E_OUTOFMEMORY;
+            goto done;
+        }
+        for (i = 0; i < he_count; ++i)
+            csr_offsets[hes[i].from + 1]++;
+        for (i = 0; i < vert_count; ++i)
+            csr_offsets[i + 1] += csr_offsets[i];
+        memcpy(csr_cursor, csr_offsets, vert_count * sizeof(*csr_cursor));
+        for (i = 0; i < he_count; ++i)
+            csr_edges[csr_cursor[hes[i].from]++] = i;
+        free(csr_cursor);
+        csr_cursor = NULL;
+    }
+
     for (i = 0; i < he_count; ++i)
     {
         size_t start_v, cur_e, loop_n = 0;
@@ -5180,7 +5692,7 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
 
         for (;;)
         {
-            size_t v, next_e = ~(size_t)0;
+            size_t v, adj, adj_end, next_e = ~(size_t)0;
             struct d2d_poly_pt p_from, p_v;
             double in_angle, best_delta = 100.0;
 
@@ -5208,10 +5720,12 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
 
             /* Pick the outgoing half-edge with smallest clockwise turn from in_dir
                (hugs the +cross interior tightly without crossing at pinch vertices). */
-            for (j = 0; j < he_count; ++j)
+            adj_end = csr_offsets[v + 1];
+            for (adj = csr_offsets[v]; adj < adj_end; ++adj)
             {
                 double out_angle, delta;
-                if (hes[j].used || hes[j].from != v)
+                j = csr_edges[adj];
+                if (hes[j].used)
                     continue;
                 out_angle = atan2(verts[hes[j].to].y - p_v.y, verts[hes[j].to].x - p_v.x);
                 delta = in_angle - out_angle;
@@ -5274,6 +5788,14 @@ static HRESULT d2d_poly_boolean(const struct d2d_poly_list *a, const struct d2d_
     }
 
 done:
+    free(csr_cursor);
+    free(csr_edges);
+    free(csr_offsets);
+    free(edge_prefix_max_x);
+    free(edge_aabbs);
+    d2d_edge_table_free(&etable);
+    d2d_vert_grid_free(&vgrid);
+    free(sweep);
     free(clean_pts);
     free(loop_pts);
     free(hes);

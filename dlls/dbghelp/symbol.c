@@ -70,38 +70,120 @@ int __cdecl symt_cmp_addr(const void* p1, const void* p2)
  *     which is exposed to the caller and index is the index of the symbol in
  *     this array
  */
+static inline unsigned symref_ht_hash(symref_t key)
+{
+#ifdef _WIN64
+    UINT64 h = (UINT64)key;
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return (unsigned)h;
+#else
+    UINT32 h = (UINT32)key;
+    h ^= h >> 16;
+    h *= 0x85ebca6bU;
+    h ^= h >> 13;
+    h *= 0xc2b2ae35U;
+    h ^= h >> 16;
+    return (unsigned)h;
+#endif
+}
+
+static BOOL symref_ht_grow(struct symref_ht *ht, struct pool *pool)
+{
+    unsigned new_cap = ht->capacity ? ht->capacity * 2 : 64;
+    struct symref_ht_entry *new_entries;
+    unsigned i, mask;
+
+    new_entries = pool_alloc(pool, new_cap * sizeof(*new_entries));
+    if (!new_entries) return FALSE;
+    memset(new_entries, 0, new_cap * sizeof(*new_entries));
+    mask = new_cap - 1;
+    if (ht->entries)
+    {
+        for (i = 0; i < ht->capacity; i++)
+        {
+            if (ht->entries[i].symref)
+            {
+                unsigned slot = symref_ht_hash(ht->entries[i].symref) & mask;
+                while (new_entries[slot].symref)
+                    slot = (slot + 1) & mask;
+                new_entries[slot] = ht->entries[i];
+            }
+        }
+        pool_free(pool, ht->entries);
+    }
+    ht->entries = new_entries;
+    ht->capacity = new_cap;
+    return TRUE;
+}
+
 DWORD             symt_symref_to_index(struct module* module, symref_t symref)
 {
     struct vector* vector;
+    struct symref_ht* ht;
     DWORD offset;
     symref_t *c;
-    int len, i;
+    unsigned len, i, mask, slot;
 
     if (!symref) return 0;
     if (symt_is_symref_ptr(symref) && ((struct symt*)symref)->tag == SymTagCustom)
     {
         vector = &module->vcustom_symt;
+        ht = &module->ht_vcustom_symt;
         offset = BASE_CUSTOM_SYMT;
     }
     else
     {
 #ifdef _WIN64
         vector = &module->vsymt;
+        ht = &module->ht_vsymt;
         offset = 1;
 #else
         return (DWORD)symref;
 #endif
     }
     len = vector_length(vector);
-    /* FIXME: this is inefficient */
-    for (i = 0; i < len; i++)
+    if (ht->entries)
     {
-        if (*(symref_t*)vector_at(vector, i) == symref)
-            return i + offset;
+        mask = ht->capacity - 1;
+        slot = symref_ht_hash(symref) & mask;
+        while (ht->entries[slot].symref)
+        {
+            if (ht->entries[slot].symref == symref)
+                return ht->entries[slot].index + offset;
+            slot = (slot + 1) & mask;
+        }
+    }
+    /* fallback linear scan only if a previous hash table growth failed */
+    if (ht->count < len)
+    {
+        for (i = 0; i < len; i++)
+        {
+            if (*(symref_t*)vector_at(vector, i) == symref)
+                return i + offset;
+        }
     }
     /* not found */
     c = vector_add(vector, &module->pool);
-    if (c) *c = symref;
+    if (c)
+    {
+        *c = symref;
+        if (!ht->entries || (ht->count + 1) * 4 >= ht->capacity * 3)
+            symref_ht_grow(ht, &module->pool);
+        if (ht->entries && ht->count + 1 < ht->capacity)
+        {
+            mask = ht->capacity - 1;
+            slot = symref_ht_hash(symref) & mask;
+            while (ht->entries[slot].symref)
+                slot = (slot + 1) & mask;
+            ht->entries[slot].symref = symref;
+            ht->entries[slot].index = len;
+            ht->count++;
+        }
+    }
     return len + offset;
 }
 
@@ -340,6 +422,7 @@ static struct symt_function* init_function_or_inlinesite(struct module* module,
         vector_init(&sym->vlines,  sizeof(struct line_info), 0);
         vector_init(&sym->vchildren, sizeof(symref_t), 0);
         sym->user       = user;
+        sym->last_source_idx = 0;
         sym->num_ranges = num_ranges;
     }
     return sym;
@@ -412,8 +495,7 @@ void symt_add_func_line(struct module* module, struct symt_function* func,
     struct line_info*   dli;
     unsigned            vlen;
     struct line_info*   prev;
-    BOOL                last_matches = FALSE;
-    int                 i;
+    BOOL                last_matches;
 
     if (func == NULL || !(dbghelp_options & SYMOPT_LOAD_LINES)) return;
 
@@ -423,16 +505,8 @@ void symt_add_func_line(struct module* module, struct symt_function* func,
 
     assert(func->symt.tag == SymTagFunction || func->symt.tag == SymTagInlineSite);
 
-    for (i=vector_length(&func->vlines)-1; i>=0; i--)
-    {
-        dli = vector_at(&func->vlines, i);
-        if (dli->is_source_file)
-        {
-            last_matches = (source_idx == dli->u.source_file);
-            break;
-        }
-    }
     vlen = vector_length(&func->vlines);
+    last_matches = (vlen != 0 && source_idx == func->last_source_idx);
     prev = vlen ? vector_at(&func->vlines, vlen - 1) : NULL;
     if (last_matches && prev && addr == prev->u.address)
     {
@@ -450,6 +524,7 @@ void symt_add_func_line(struct module* module, struct symt_function* func,
         dli->is_last        = 0;
         dli->line_number    = 0;
         dli->u.source_file  = source_idx;
+        func->last_source_idx = source_idx;
     }
     dli = vector_add(&func->vlines, &module->pool);
     dli->is_source_file = 0;
@@ -1053,26 +1128,6 @@ static BOOL symt_enum_module(struct module_pair* pair, const WCHAR* match,
     return FALSE;
 }
 
-static inline unsigned where_to_insert(struct module* module, unsigned high, const struct symt_ht* elt)
-{
-    unsigned    low = 0, mid = high / 2;
-    ULONG64     addr;
-
-    if (!high) return 0;
-    symt_get_address(&elt->symt, &addr);
-    do
-    {
-        switch (cmp_sorttab_addr(module, mid, addr))
-        {
-        case 0: return mid;
-        case -1: low = mid + 1; break;
-        case 1: high = mid; break;
-        }
-        mid = low + (high - low) / 2;
-    } while (low < high);
-    return mid;
-}
-
 /***********************************************************************
  *              resort_symbols
  *
@@ -1090,39 +1145,56 @@ static BOOL resort_symbols(struct module* module)
      * (unless the first set is empty)
      */
     delta = module->num_symbols - module->num_sorttab;
-    qsort(&module->addr_sorttab[module->num_sorttab], delta, sizeof(struct symt_ht*), symt_cmp_addr);
-    if (module->num_sorttab)
+    if (delta > 1)
+        qsort(&module->addr_sorttab[module->num_sorttab], delta, sizeof(struct symt_ht*), symt_cmp_addr);
+    if (delta > 0 && module->num_sorttab)
     {
-        int     i, ins_idx = module->num_sorttab, prev_ins_idx;
-        static struct symt_ht** tmp;
-        static unsigned num_tmp;
+        ULONG64 last_a, first_b;
 
-        if (num_tmp < delta)
+        symt_get_address(&module->addr_sorttab[module->num_sorttab - 1]->symt, &last_a);
+        symt_get_address(&module->addr_sorttab[module->num_sorttab]->symt, &first_b);
+        if (last_a > first_b)
         {
-            static struct symt_ht** new;
-            if (tmp)
-                new = HeapReAlloc(GetProcessHeap(), 0, tmp, delta * sizeof(struct symt_ht*));
+            struct symt_ht *stack_tmp[64];
+            struct symt_ht **tmp;
+
+            if ((unsigned)delta <= ARRAY_SIZE(stack_tmp))
+                tmp = stack_tmp;
             else
-                new = HeapAlloc(GetProcessHeap(), 0, delta * sizeof(struct symt_ht*));
-            if (!new)
-            {
-                module->num_sorttab = 0;
-                return resort_symbols(module);
-            }
-            tmp = new;
-            num_tmp = delta;
-        }
-        memcpy(tmp, &module->addr_sorttab[module->num_sorttab], delta * sizeof(struct symt_ht*));
-        qsort(tmp, delta, sizeof(struct symt_ht*), symt_cmp_addr);
+                tmp = HeapAlloc(GetProcessHeap(), 0, delta * sizeof(struct symt_ht*));
 
-        for (i = delta - 1; i >= 0; i--)
-        {
-            prev_ins_idx = ins_idx;
-            ins_idx = where_to_insert(module, ins_idx, tmp[i]);
-            memmove(&module->addr_sorttab[ins_idx + i + 1],
-                    &module->addr_sorttab[ins_idx],
-                    (prev_ins_idx - ins_idx) * sizeof(struct symt_ht*));
-            module->addr_sorttab[ins_idx + i] = tmp[i];
+            if (!tmp)
+            {
+                qsort(module->addr_sorttab, module->num_symbols, sizeof(struct symt_ht*), symt_cmp_addr);
+            }
+            else
+            {
+                int a = module->num_sorttab - 1;
+                int b = delta - 1;
+                int dst = module->num_symbols - 1;
+                ULONG64 addr_a, addr_b;
+
+                memcpy(tmp, &module->addr_sorttab[module->num_sorttab], delta * sizeof(struct symt_ht*));
+                symt_get_address(&module->addr_sorttab[a]->symt, &addr_a);
+                symt_get_address(&tmp[b]->symt, &addr_b);
+                while (b >= 0)
+                {
+                    if (a >= 0 && addr_a > addr_b)
+                    {
+                        module->addr_sorttab[dst--] = module->addr_sorttab[a--];
+                        if (a >= 0)
+                            symt_get_address(&module->addr_sorttab[a]->symt, &addr_a);
+                    }
+                    else
+                    {
+                        module->addr_sorttab[dst--] = tmp[b--];
+                        if (b >= 0)
+                            symt_get_address(&tmp[b]->symt, &addr_b);
+                    }
+                }
+                if (tmp != stack_tmp)
+                    HeapFree(GetProcessHeap(), 0, tmp);
+            }
         }
     }
     module->num_sorttab = module->num_symbols;

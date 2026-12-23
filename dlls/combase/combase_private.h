@@ -21,6 +21,60 @@
 
 extern HINSTANCE hProxyDll;
 
+struct combase_hash
+{
+    struct list *buckets;
+    size_t bucket_count;
+    size_t count;
+};
+
+static inline DWORD combase_hash_u64(UINT64 val)
+{
+    val ^= val >> 33;
+    val *= 0xff51afd7ed558ccdULL;
+    val ^= val >> 33;
+    val *= 0xc4ceb9fe1a85ec53ULL;
+    val ^= val >> 33;
+    return (DWORD)val;
+}
+
+static inline DWORD combase_hash_ptr(const void *ptr)
+{
+    return combase_hash_u64((UINT64)(ULONG_PTR)ptr);
+}
+
+static inline DWORD combase_hash_guid(const GUID *guid)
+{
+    UINT64 parts[2];
+    memcpy(parts, guid, sizeof(parts));
+    return combase_hash_u64(parts[0] ^ (parts[1] * 0x9e3779b97f4a7c15ULL));
+}
+
+static inline DWORD combase_hash_wstr(const WCHAR *str)
+{
+    DWORD hash = 2166136261u;
+    while (*str)
+    {
+        hash ^= (DWORD)*str++;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static inline DWORD combase_hash_wstr_ci(const WCHAR *str)
+{
+    DWORD hash = 2166136261u;
+    while (*str)
+    {
+        WCHAR ch = *str++;
+        if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        else if (ch >= 0x80) ch = RtlDowncaseUnicodeChar(ch);
+        hash ^= (DWORD)ch;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
 struct apartment
 {
     struct list entry;
@@ -32,7 +86,11 @@ struct apartment
     LONG ipidc;              /* interface pointer ID counter, starts at 1 (LOCK) */
     CRITICAL_SECTION cs;     /* thread safety */
     struct list proxies;     /* imported objects (CS cs) */
+    struct combase_hash proxy_hash;       /* (oxid, oid) -> struct proxy_manager (CS cs) */
     struct list stubmgrs;    /* stub managers for exported objects (CS cs) */
+    struct combase_hash stubmgr_oid_hash; /* oid -> struct stub_manager (CS cs) */
+    struct combase_hash stubmgr_obj_hash; /* object -> struct stub_manager (CS cs) */
+    struct combase_hash ipid_hash;        /* ipid -> struct ifstub (CS cs) */
     BOOL remunk_exported;    /* has the IRemUnknown interface for this apartment been created yet? (CS cs) */
     LONG remoting_started;   /* has the RPC system been started for this apartment? (LOCK) */
     struct list loaded_dlls; /* list of dlls loaded by this apartment (CS cs) */
@@ -234,6 +292,8 @@ typedef enum ifstub_state
 struct ifstub
 {
     struct list       entry;      /* entry in stub_manager->ifstubs list (CS stub_manager->lock) */
+    struct list       ipid_entry; /* entry in apt->ipid_hash (CS stubmgr->apt->cs) */
+    struct stub_manager *stubmgr; /* owning stub_manager (RO) */
     IRpcStubBuffer   *stubbuffer; /* RO */
     IID               iid;        /* RO */
     IPID              ipid;       /* RO */
@@ -246,6 +306,8 @@ struct ifstub
 struct stub_manager
 {
     struct list       entry;      /* entry in apartment stubmgr list (CS apt->cs) */
+    struct list       oid_entry;  /* entry in apartment stubmgr_oid_hash (CS apt->cs) */
+    struct list       obj_entry;  /* entry in apartment stubmgr_obj_hash (CS apt->cs) */
     struct list       ifstubs;    /* list of active ifstubs for the object (CS lock) */
     CRITICAL_SECTION  lock;
     struct apartment *apt;        /* owning apt (RO) */

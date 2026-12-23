@@ -241,7 +241,7 @@ void*   sparse_array_find(const struct sparse_array* sa, ULONG_PTR key)
 void*   sparse_array_add(struct sparse_array* sa, ULONG_PTR key,
                          struct pool* pool)
 {
-    unsigned            idx, i;
+    unsigned            idx;
     struct key2index*   pk2i;
     struct key2index*   to;
 
@@ -252,16 +252,58 @@ void*   sparse_array_add(struct sparse_array* sa, ULONG_PTR key,
         return NULL;
     }
     to = vector_add(&sa->key2index, pool);
+    if (!to) return NULL;
     if (pk2i)
     {
-        /* we need to shift vector's content... */
-        /* let's do it brute force... (FIXME) */
-        assert(sa->key2index.num_elts >= 2);
-        for (i = sa->key2index.num_elts - 1; i > idx; i--)
+        struct vector *v = &sa->key2index;
+        size_t esz = v->elt_size;
+
+        assert(v->num_elts >= 2);
+        if (!v->shift)
         {
-            pk2i = vector_at(&sa->key2index, i - 1);
-            *to = *pk2i;
-            to = pk2i;
+            char *base = (char*)v->buckets;
+            memmove(base + (idx + 1) * esz, base + idx * esz, (v->num_elts - 1 - idx) * esz);
+            to = (struct key2index*)(base + idx * esz);
+        }
+        else
+        {
+            unsigned bucket_len = 1u << v->shift;
+            unsigned mask = bucket_len - 1;
+            unsigned last = v->num_elts - 1;
+            unsigned b_first = idx >> v->shift;
+            unsigned o_first = idx & mask;
+            unsigned b_last = last >> v->shift;
+            unsigned o_last = last & mask;
+
+            if (b_first == b_last)
+            {
+                char *b = (char*)v->buckets[b_last];
+                memmove(b + (o_first + 1) * esz, b + o_first * esz, (o_last - o_first) * esz);
+                to = (struct key2index*)(b + o_first * esz);
+            }
+            else
+            {
+                unsigned b_idx;
+                char *cur = (char*)v->buckets[b_last];
+                char *prev = (char*)v->buckets[b_last - 1];
+
+                if (o_last > 0)
+                    memmove(cur + esz, cur, o_last * esz);
+                memcpy(cur, prev + (bucket_len - 1) * esz, esz);
+
+                for (b_idx = b_last - 1; b_idx > b_first; b_idx--)
+                {
+                    cur = (char*)v->buckets[b_idx];
+                    prev = (char*)v->buckets[b_idx - 1];
+                    memmove(cur + esz, cur, (bucket_len - 1) * esz);
+                    memcpy(cur, prev + (bucket_len - 1) * esz, esz);
+                }
+
+                cur = (char*)v->buckets[b_first];
+                if (o_first < bucket_len - 1)
+                    memmove(cur + (o_first + 1) * esz, cur + o_first * esz, (bucket_len - 1 - o_first) * esz);
+                to = (struct key2index*)(cur + o_first * esz);
+            }
         }
     }
 

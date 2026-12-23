@@ -41,7 +41,8 @@
 struct handle_entry
 {
     struct object *ptr;       /* object */
-    unsigned int   access;    /* access rights */
+    unsigned int   access;    /* access rights (or next free index if !ptr) */
+    int            prev_free; /* previous free index in freelist (if !ptr) */
 };
 
 struct handle_table
@@ -50,7 +51,7 @@ struct handle_table
     struct process      *process;     /* process owning this table */
     int                  count;       /* number of allocated entries */
     int                  last;        /* last used entry */
-    int                  free;        /* first entry that may be free */
+    int                  free;        /* head of intrusive free list (-1 if empty) */
     struct handle_entry *entries;     /* handle entries */
 };
 
@@ -180,6 +181,30 @@ void close_process_handles( struct process *process )
     if (table) release_object( table );
 }
 
+/* push a free slot index (< table->last) onto the intrusive doubly-linked freelist */
+static inline void freelist_push( struct handle_table *table, int index )
+{
+    struct handle_entry *entry = table->entries + index;
+    int head = table->free;
+
+    entry->access    = (unsigned int)head;
+    entry->prev_free = -1;
+    if (head != -1) table->entries[head].prev_free = index;
+    table->free = index;
+}
+
+/* remove a free slot index from the intrusive doubly-linked freelist */
+static inline void freelist_remove( struct handle_table *table, int index )
+{
+    struct handle_entry *entry = table->entries + index;
+    int prev = entry->prev_free;
+    int next = (int)entry->access;
+
+    if (prev != -1) table->entries[prev].access = (unsigned int)next;
+    else table->free = next;
+    if (next != -1) table->entries[next].prev_free = prev;
+}
+
 /* allocate a new handle table */
 struct handle_table *alloc_handle_table( struct process *process, int count )
 {
@@ -191,7 +216,7 @@ struct handle_table *alloc_handle_table( struct process *process, int count )
     table->process = process;
     table->count   = count;
     table->last    = -1;
-    table->free    = 0;
+    table->free    = -1;
     if ((table->entries = mem_alloc( count * sizeof(*table->entries) ))) return table;
     release_object( table );
     return NULL;
@@ -217,18 +242,25 @@ static int grow_handle_table( struct handle_table *table )
 /* allocate the first free entry in the handle table */
 static obj_handle_t alloc_entry( struct handle_table *table, void *obj, unsigned int access )
 {
-    struct handle_entry *entry = table->entries + table->free;
+    struct handle_entry *entry;
     int i;
 
-    for (i = table->free; i <= table->last; i++, entry++) if (!entry->ptr) goto found;
-    if (i >= table->count)
+    if (table->free != -1)
     {
-        if (!grow_handle_table( table )) return 0;
-        entry = table->entries + i;  /* the entries may have moved */
+        i = table->free;
+        freelist_remove( table, i );
+        entry = table->entries + i;
     }
-    table->last = i;
- found:
-    table->free = i + 1;
+    else
+    {
+        i = table->last + 1;
+        if (i >= table->count)
+        {
+            if (!grow_handle_table( table )) return 0;
+        }
+        table->last = i;
+        entry = table->entries + i;
+    }
     entry->ptr    = grab_object_for_handle( obj );
     entry->access = access;
     return index_to_handle(i);
@@ -322,15 +354,13 @@ static struct handle_entry *get_handle( struct process *process, obj_handle_t ha
 /* attempt to shrink a table */
 static void shrink_handle_table( struct handle_table *table )
 {
-    struct handle_entry *entry = table->entries + table->last;
     struct handle_entry *new_entries;
     int count = table->count;
 
-    while (table->last >= 0)
+    while (table->last >= 0 && !table->entries[table->last].ptr)
     {
-        if (entry->ptr) break;
+        freelist_remove( table, table->last );
         table->last--;
-        entry--;
     }
     if (table->last >= count / 4) return;  /* no need to shrink */
     if (count < MIN_HANDLE_ENTRIES * 2) return;  /* too small to shrink */
@@ -400,6 +430,13 @@ struct handle_table *copy_handle_table( struct process *process, struct process 
             }
         }
     }
+    /* trim trailing empty slots and build the freelist for holes below table->last */
+    while (table->last >= 0 && !table->entries[table->last].ptr)
+        table->last--;
+    for (i = table->last - 1; i >= 0; i--)
+    {
+        if (!table->entries[i].ptr) freelist_push( table, i );
+    }
     /* attempt to shrink the table */
     shrink_handle_table( table );
     return table;
@@ -419,10 +456,25 @@ unsigned int close_handle( struct process *process, obj_handle_t handle )
     if (obj->ops->close_handle && !obj->ops->close_handle( obj, process, handle ))
         return STATUS_HANDLE_NOT_CLOSABLE;
 
-    table = handle_is_global(handle) ? global_table : process->handles;
+    if (handle_is_global(handle))
+    {
+        table = global_table;
+        index = handle_to_index( handle_global_to_local( handle ) );
+    }
+    else
+    {
+        table = process->handles;
+    }
     table->entries[index].ptr = NULL;
-    if (index < table->free) table->free = index;
-    if (index == table->last) shrink_handle_table( table );
+    if (index == table->last)
+    {
+        table->last--;
+        shrink_handle_table( table );
+    }
+    else
+    {
+        freelist_push( table, index );
+    }
     release_object_from_handle( obj );
     return STATUS_SUCCESS;
 }

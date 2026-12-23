@@ -27,6 +27,10 @@
 #include <string.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdint.h>
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 
 #include "windef.h"
 #include "winbase.h"
@@ -214,9 +218,47 @@ errno_t __cdecl wcscpy_s( wchar_t *dst, size_t len, const wchar_t *src )
  */
 size_t __cdecl wcslen( LPCWSTR str )
 {
-    const WCHAR *s = str;
-    while (*s) s++;
-    return s - str;
+    if (!((uintptr_t)str & 1))
+    {
+#ifdef __SSE2__
+        uintptr_t misalign = (uintptr_t)str & 15;
+        const unsigned char *p = (const unsigned char *)((uintptr_t)str & ~(uintptr_t)15);
+        __m128i zero = _mm_setzero_si128();
+        unsigned int mask = (unsigned int)_mm_movemask_epi8(
+            _mm_cmpeq_epi16( _mm_load_si128( (const __m128i *)p ), zero ) ) >> misalign;
+
+        if (mask) return __builtin_ctz( mask ) >> 1;
+        p += 16;
+        for (;;)
+        {
+            mask = (unsigned int)_mm_movemask_epi8(
+                _mm_cmpeq_epi16( _mm_load_si128( (const __m128i *)p ), zero ) );
+            if (mask) return ((size_t)(p - (const unsigned char *)str) + __builtin_ctz( mask )) >> 1;
+            p += 16;
+        }
+#else
+        const WCHAR *p = str;
+        while ((uintptr_t)p & 7)
+        {
+            if (!*p) return (size_t)(p - str);
+            p++;
+        }
+        for (;;)
+        {
+            uint64_t w = *(const uint64_t *)p;
+            if ((w - 0x0001000100010001ull) & ~w & 0x8000800080008000ull) break;
+            p += 4;
+        }
+        while (*p) p++;
+        return (size_t)(p - str);
+#endif
+    }
+    else
+    {
+        const WCHAR *s = str;
+        while (*s) s++;
+        return s - str;
+    }
 }
 
 

@@ -736,24 +736,22 @@ int SHAPE_does_GSUB_feature_apply_to_chars(HDC hdc, SCRIPT_ANALYSIS *psa, Script
 
 static void UpdateClustersFromGlyphProp(const int cGlyphs, const int cChars, WORD* pwLogClust, SCRIPT_GLYPHPROP *pGlyphProp)
 {
-    int i;
+    int j;
+    int last_start = -1;
 
-    for (i = 0; i < cGlyphs; i++)
+    for (j = 0; j < cChars; j++)
     {
-        if (!pGlyphProp[i].sva.fClusterStart)
+        WORD g = pwLogClust[j];
+        if (g < cGlyphs)
         {
-            int j;
-            for (j = 0; j < cChars; j++)
-            {
-                if (pwLogClust[j] == i)
-                {
-                    int k = j;
-                    while (k >= 0 && k <cChars && !pGlyphProp[pwLogClust[k]].sva.fClusterStart)
-                        k-=1;
-                    if (k >= 0 && k <cChars && pGlyphProp[pwLogClust[k]].sva.fClusterStart)
-                        pwLogClust[j] = pwLogClust[k];
-                }
-            }
+            if (pGlyphProp[g].sva.fClusterStart)
+                last_start = g;
+            else if (last_start >= 0)
+                pwLogClust[j] = last_start;
+        }
+        else
+        {
+            last_start = -1;
         }
     }
 }
@@ -2929,16 +2927,42 @@ static HRESULT ContextualShape_Mongolian(HDC hdc, ScriptCache *psc, SCRIPT_ANALY
     return S_OK;
 }
 
+static int *build_glyph_first_char_map(const WORD *pwLogClust, int cChars, int cGlyphs,
+        int *stack_buf, int stack_cap)
+{
+    int *first_char;
+    int k;
+
+    if (cGlyphs <= stack_cap)
+        first_char = stack_buf;
+    else if (!(first_char = malloc(cGlyphs * sizeof(*first_char))))
+        return NULL;
+
+    for (k = 0; k < cGlyphs; k++)
+        first_char[k] = -1;
+
+    for (k = 0; k < cChars; k++)
+    {
+        WORD g = pwLogClust[k];
+        if (g < cGlyphs && first_char[g] < 0)
+            first_char[g] = k;
+    }
+
+    return first_char;
+}
+
 static void ShapeCharGlyphProp_Default( ScriptCache* psc, SCRIPT_ANALYSIS* psa, const WCHAR* pwcChars, const INT cChars, const WORD* pwGlyphs, const INT cGlyphs, WORD* pwLogClust, SCRIPT_CHARPROP* pCharProp, SCRIPT_GLYPHPROP* pGlyphProp)
 {
-    int i,k;
+    int i, k;
+    int stack_first[256];
+    int *first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
 
     for (i = 0; i < cGlyphs; i++)
     {
         int char_index[20];
         int char_count = 0;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -2956,6 +2980,9 @@ static void ShapeCharGlyphProp_Default( ScriptCache* psc, SCRIPT_ANALYSIS* psa, 
         else
             pGlyphProp[i].sva.uJustification = SCRIPT_JUSTIFY_CHARACTER;
     }
+
+    if (first_char && first_char != stack_first)
+        free(first_char);
 
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
     UpdateClustersFromGlyphProp(cGlyphs, cChars, pwLogClust, pGlyphProp);
@@ -2994,8 +3021,11 @@ static void ShapeCharGlyphProp_Arabic( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSI
     int initGlyph, finaGlyph;
     INT dirR, dirL;
     BYTE *spaces;
+    int stack_first[256];
+    int *first_char;
 
     spaces = calloc(cGlyphs, sizeof(*spaces));
+    first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
 
     if (psa->fLogicalOrder && psa->fRTL)
     {
@@ -3012,15 +3042,9 @@ static void ShapeCharGlyphProp_Arabic( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSI
         dirL = -1;
     }
 
-    for (i = 0; i < cGlyphs; i++)
-    {
-        for (k = 0; k < cChars; k++)
-            if (pwLogClust[k] == i)
-            {
-                if (pwcChars[k] == 0x0020)
-                    spaces[i] = 1;
-            }
-    }
+    for (k = 0; k < cChars; k++)
+        if (pwLogClust[k] < cGlyphs && pwcChars[k] == 0x0020)
+            spaces[pwLogClust[k]] = 1;
 
     for (i = 0; i < cGlyphs; i++)
     {
@@ -3028,7 +3052,7 @@ static void ShapeCharGlyphProp_Arabic( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSI
         int char_count = 0;
         BOOL isInit, isFinal;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -3092,6 +3116,9 @@ static void ShapeCharGlyphProp_Arabic( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSI
             pGlyphProp[i].sva.uJustification = SCRIPT_JUSTIFY_NONE;
     }
 
+    if (first_char && first_char != stack_first)
+        free(first_char);
+
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
     UpdateClustersFromGlyphProp(cGlyphs, cChars, pwLogClust, pGlyphProp);
     free(spaces);
@@ -3100,13 +3127,15 @@ static void ShapeCharGlyphProp_Arabic( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSI
 static void ShapeCharGlyphProp_Hebrew( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS *psa, const WCHAR* pwcChars, const INT cChars, const WORD* pwGlyphs, const INT cGlyphs, WORD *pwLogClust, SCRIPT_CHARPROP *pCharProp, SCRIPT_GLYPHPROP *pGlyphProp )
 {
     int i,k;
+    int stack_first[256];
+    int *first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
 
     for (i = 0; i < cGlyphs; i++)
     {
         int char_index[20];
         int char_count = 0;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -3123,6 +3152,9 @@ static void ShapeCharGlyphProp_Hebrew( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSI
         }
     }
 
+    if (first_char && first_char != stack_first)
+        free(first_char);
+
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
     UpdateClustersFromGlyphProp(cGlyphs, cChars, pwLogClust, pGlyphProp);
 }
@@ -3132,6 +3164,8 @@ static void ShapeCharGlyphProp_Thai( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS 
     int i;
     int finaGlyph;
     INT dirL;
+    int stack_first[256];
+    int *first_char;
 
     if (!psa->fLogicalOrder && psa->fRTL)
     {
@@ -3145,6 +3179,7 @@ static void ShapeCharGlyphProp_Thai( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS 
     }
 
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
+    first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
 
     for (i = 0; i < cGlyphs; i++)
     {
@@ -3152,7 +3187,7 @@ static void ShapeCharGlyphProp_Thai( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS 
         int char_index[20];
         int char_count = 0;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -3175,6 +3210,9 @@ static void ShapeCharGlyphProp_Thai( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS 
             pGlyphProp[i].sva.fClusterStart = 0;
     }
 
+    if (first_char && first_char != stack_first)
+        free(first_char);
+
     UpdateClustersFromGlyphProp(cGlyphs, cChars, pwLogClust, pGlyphProp);
 
     /* Do not allow justification between marks and their base */
@@ -3188,13 +3226,15 @@ static void ShapeCharGlyphProp_Thai( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS 
 static void ShapeCharGlyphProp_None( HDC hdc, ScriptCache* psc, SCRIPT_ANALYSIS* psa, const WCHAR* pwcChars, const INT cChars, const WORD* pwGlyphs, const INT cGlyphs, WORD* pwLogClust, SCRIPT_CHARPROP* pCharProp, SCRIPT_GLYPHPROP* pGlyphProp)
 {
     int i,k;
+    int stack_first[256];
+    int *first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
 
     for (i = 0; i < cGlyphs; i++)
     {
         int char_index[20];
         int char_count = 0;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -3212,6 +3252,10 @@ static void ShapeCharGlyphProp_None( HDC hdc, ScriptCache* psc, SCRIPT_ANALYSIS*
         else
             pGlyphProp[i].sva.uJustification = SCRIPT_JUSTIFY_NONE;
     }
+
+    if (first_char && first_char != stack_first)
+        free(first_char);
+
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
     UpdateClustersFromGlyphProp(cGlyphs, cChars, pwLogClust, pGlyphProp);
 }
@@ -3219,13 +3263,15 @@ static void ShapeCharGlyphProp_None( HDC hdc, ScriptCache* psc, SCRIPT_ANALYSIS*
 static void ShapeCharGlyphProp_Tibet( HDC hdc, ScriptCache* psc, SCRIPT_ANALYSIS* psa, const WCHAR* pwcChars, const INT cChars, const WORD* pwGlyphs, const INT cGlyphs, WORD* pwLogClust, SCRIPT_CHARPROP* pCharProp, SCRIPT_GLYPHPROP* pGlyphProp)
 {
     int i,k;
+    int stack_first[256];
+    int *first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
 
     for (i = 0; i < cGlyphs; i++)
     {
         int char_index[20];
         int char_count = 0;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -3243,6 +3289,10 @@ static void ShapeCharGlyphProp_Tibet( HDC hdc, ScriptCache* psc, SCRIPT_ANALYSIS
         else
             pGlyphProp[i].sva.uJustification = SCRIPT_JUSTIFY_NONE;
     }
+
+    if (first_char && first_char != stack_first)
+        free(first_char);
+
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
     UpdateClustersFromGlyphProp(cGlyphs, cChars, pwLogClust, pGlyphProp);
 
@@ -3260,14 +3310,17 @@ static void ShapeCharGlyphProp_Tibet( HDC hdc, ScriptCache* psc, SCRIPT_ANALYSIS
 static void ShapeCharGlyphProp_BaseIndic( HDC hdc, ScriptCache *psc, SCRIPT_ANALYSIS *psa, const WCHAR* pwcChars, const INT cChars, const WORD* pwGlyphs, const INT cGlyphs, WORD *pwLogClust, SCRIPT_CHARPROP *pCharProp, SCRIPT_GLYPHPROP *pGlyphProp, lexical_function lexical, BOOL use_syllables, BOOL override_gsub)
 {
     int i,k;
+    int stack_first[256];
+    int *first_char;
 
     OpenType_GDEF_UpdateGlyphProps(psc, pwGlyphs, cGlyphs, pwLogClust, cChars, pGlyphProp);
+    first_char = build_glyph_first_char_map(pwLogClust, cChars, cGlyphs, stack_first, ARRAY_SIZE(stack_first));
     for (i = 0; i < cGlyphs; i++)
     {
         int char_index[20];
         int char_count = 0;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
+        k = first_char ? first_char[i] : USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
         if (k>=0)
         {
             for (; k < cChars && pwLogClust[k] == i; k++)
@@ -3319,6 +3372,9 @@ static void ShapeCharGlyphProp_BaseIndic( HDC hdc, ScriptCache *psc, SCRIPT_ANAL
                     break;
             }
     }
+
+    if (first_char && first_char != stack_first)
+        free(first_char);
 
     if (use_syllables)
     {

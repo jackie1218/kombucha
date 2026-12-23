@@ -61,6 +61,7 @@ static CRITICAL_SECTION_DEBUG apt_cs_debug =
 static CRITICAL_SECTION apt_cs = { &apt_cs_debug, -1, 0, 0, 0, 0 };
 
 static struct list dlls = LIST_INIT(dlls);
+static struct combase_hash dlls_hash;
 
 static CRITICAL_SECTION dlls_cs;
 static CRITICAL_SECTION_DEBUG dlls_cs_debug =
@@ -78,11 +79,13 @@ struct opendll
 {
     LONG refs;
     LPWSTR library_name;
+    DWORD name_hash;
     HANDLE library;
     DllGetClassObjectFunc DllGetClassObject;
     void *DllGetActivationFactory;
     DllCanUnloadNowFunc DllCanUnloadNow;
     struct list entry;
+    struct list hash_entry;
 };
 
 struct apt_shutdown_entry
@@ -99,18 +102,59 @@ struct apartment_loaded_dll
     BOOL multi_threaded;
 };
 
+static void dlls_hash_grow(void)
+{
+    size_t new_count = dlls_hash.bucket_count ? dlls_hash.bucket_count * 2 : 32;
+    struct list *new_buckets;
+    struct opendll *ptr;
+    size_t i;
+
+    new_buckets = malloc(new_count * sizeof(*new_buckets));
+    if (!new_buckets) return;
+    for (i = 0; i < new_count; i++)
+        list_init(&new_buckets[i]);
+
+    LIST_FOR_EACH_ENTRY(ptr, &dlls, struct opendll, entry)
+    {
+        if (ptr->hash_entry.next && ptr->hash_entry.next != &ptr->hash_entry)
+            list_remove(&ptr->hash_entry);
+        list_add_head(&new_buckets[ptr->name_hash & (new_count - 1)], &ptr->hash_entry);
+    }
+
+    free(dlls_hash.buckets);
+    dlls_hash.buckets = new_buckets;
+    dlls_hash.bucket_count = new_count;
+}
+
 static struct opendll *apartment_get_dll(const WCHAR *library_name)
 {
     struct opendll *ptr, *ret = NULL;
+    DWORD hash = combase_hash_wstr_ci(library_name);
 
     EnterCriticalSection(&dlls_cs);
-    LIST_FOR_EACH_ENTRY(ptr, &dlls, struct opendll, entry)
+    if (dlls_hash.buckets)
     {
-        if (!wcsicmp(library_name, ptr->library_name) &&
-            (InterlockedIncrement(&ptr->refs) != 1) /* entry is being destroyed if == 1 */)
+        struct list *bucket = &dlls_hash.buckets[hash & (dlls_hash.bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(ptr, bucket, struct opendll, hash_entry)
         {
-            ret = ptr;
-            break;
+            if (ptr->name_hash == hash && !wcsicmp(library_name, ptr->library_name) &&
+                (InterlockedIncrement(&ptr->refs) != 1) /* entry is being destroyed if == 1 */)
+            {
+                ret = ptr;
+                break;
+            }
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(ptr, &dlls, struct opendll, entry)
+        {
+            if (ptr->name_hash == hash && !wcsicmp(library_name, ptr->library_name) &&
+                (InterlockedIncrement(&ptr->refs) != 1) /* entry is being destroyed if == 1 */)
+            {
+                ret = ptr;
+                break;
+            }
         }
     }
     LeaveCriticalSection(&dlls_cs);
@@ -201,12 +245,19 @@ static HRESULT apartment_add_dll_ex(const WCHAR *library_name, BOOL require_clas
         if (entry && entry->library_name)
         {
             memcpy(entry->library_name, library_name, (len + 1)*sizeof(WCHAR));
+            entry->name_hash = combase_hash_wstr_ci(entry->library_name);
             entry->library = hLibrary;
             entry->refs = 1;
             entry->DllCanUnloadNow = DllCanUnloadNow;
             entry->DllGetClassObject = DllGetClassObject;
             entry->DllGetActivationFactory = DllGetActivationFactory;
+            list_init(&entry->hash_entry);
             list_add_tail(&dlls, &entry->entry);
+            if (!dlls_hash.buckets || (dlls_hash.count + 1) * 4 >= dlls_hash.bucket_count * 3)
+                dlls_hash_grow();
+            if (dlls_hash.buckets && entry->hash_entry.next == &entry->hash_entry)
+                list_add_head(&dlls_hash.buckets[entry->name_hash & (dlls_hash.bucket_count - 1)], &entry->hash_entry);
+            dlls_hash.count++;
             *ret = entry;
         }
         else
@@ -235,6 +286,9 @@ static void apartment_release_dll(struct opendll *entry, BOOL free_entry)
     {
         EnterCriticalSection(&dlls_cs);
         list_remove(&entry->entry);
+        if (entry->hash_entry.next != &entry->hash_entry)
+            list_remove(&entry->hash_entry);
+        if (dlls_hash.count) dlls_hash.count--;
         LeaveCriticalSection(&dlls_cs);
 
         TRACE("freeing %p\n", entry->library);
@@ -253,9 +307,15 @@ static void apartment_release_dlls(void)
     LIST_FOR_EACH_ENTRY_SAFE(entry, cursor2, &dlls, struct opendll, entry)
     {
         list_remove(&entry->entry);
+        if (entry->hash_entry.next != &entry->hash_entry)
+            list_remove(&entry->hash_entry);
         free(entry->library_name);
         free(entry);
     }
+    free(dlls_hash.buckets);
+    dlls_hash.buckets = NULL;
+    dlls_hash.bucket_count = 0;
+    dlls_hash.count = 0;
     LeaveCriticalSection(&dlls_cs);
     DeleteCriticalSection(&dlls_cs);
 }
@@ -599,6 +659,11 @@ void apartment_release(struct apartment *apt)
             list_remove(cursor);
             free(apartment_loaded_dll);
         }
+
+        free(apt->proxy_hash.buckets);
+        free(apt->stubmgr_oid_hash.buckets);
+        free(apt->stubmgr_obj_hash.buckets);
+        free(apt->ipid_hash.buckets);
 
         apt->cs.DebugInfo->Spare[0] = 0;
         DeleteCriticalSection(&apt->cs);

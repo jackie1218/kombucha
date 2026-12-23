@@ -83,18 +83,41 @@ static int __cdecl cmp_cache_entry( const void *a, const void *b )
 }
 
 /* cache lock must be held */
-static struct cache_entry *find_cache_entry( enum service service, WORD type, const char *name )
+static unsigned int find_cache_slot( enum service service, WORD type, const char *name, BOOL *found )
 {
-    struct cache_entry entry;
+    struct cache_entry key;
+    unsigned int lo = 0, hi = cache_entries_count;
 
-    entry.service = service;
-    entry.type    = type;
-    entry.name    = name;
-    return bsearch( &entry, cache_entries, cache_entries_count, sizeof(entry), cmp_cache_entry );
+    key.service = service;
+    key.type    = type;
+    key.name    = name;
+
+    while (lo < hi)
+    {
+        unsigned int mid = lo + (hi - lo) / 2;
+        int cmp = cmp_cache_entry( &cache_entries[mid], &key );
+        if (cmp < 0) lo = mid + 1;
+        else if (cmp > 0) hi = mid;
+        else
+        {
+            if (found) *found = TRUE;
+            return mid;
+        }
+    }
+    if (found) *found = FALSE;
+    return lo;
 }
 
 /* cache lock must be held */
-static DNS_STATUS append_cache_entry( struct cache_entry *entry )
+static struct cache_entry *find_cache_entry( enum service service, WORD type, const char *name )
+{
+    BOOL found;
+    unsigned int idx = find_cache_slot( service, type, name, &found );
+    return found ? &cache_entries[idx] : NULL;
+}
+
+/* cache lock must be held */
+static DNS_STATUS insert_cache_entry( unsigned int idx, const struct cache_entry *entry )
 {
     if (cache_entries_count >= cache_entries_allocated)
     {
@@ -106,29 +129,37 @@ static DNS_STATUS append_cache_entry( struct cache_entry *entry )
         cache_entries = tmp;
     }
 
-    cache_entries[cache_entries_count++] = *entry;
+    if (idx < cache_entries_count)
+        memmove( &cache_entries[idx + 1], &cache_entries[idx],
+                 (cache_entries_count - idx) * sizeof(*cache_entries) );
+    cache_entries[idx] = *entry;
+    cache_entries_count++;
     return ERROR_SUCCESS;
 }
 
 static void purge_cache_entries( void )
 {
-    unsigned int i;
+    unsigned int i, dst = 0;
     __time64_t now = _time64( NULL );
 
     EnterCriticalSection( &cache_cs );
 
-    for (i = cache_entries_count; i > 0; i--)
+    for (i = 0; i < cache_entries_count; i++)
     {
-        struct cache_entry *entry = &cache_entries[i - 1];
+        struct cache_entry *entry = &cache_entries[i];
 
         if (now - entry->updated > entry->ttl)
         {
             TRACE( "entry for %s type %#x expired\n", debugstr_a(entry->name), entry->type );
             DnsFree( entry->result, DnsFreeRecordList );
-            memmove( &cache_entries[i - 1], &cache_entries[i], (cache_entries_count - i) * sizeof(*entry) );
-            cache_entries_count--;
+        }
+        else
+        {
+            if (dst != i) cache_entries[dst] = *entry;
+            dst++;
         }
     }
+    cache_entries_count = dst;
 
     LeaveCriticalSection( &cache_cs );
 }
@@ -165,18 +196,37 @@ static void cache_result( enum service service, const char *name, WORD type, con
     DNS_RECORDA *set;
     DWORD ttl = get_minimum_ttl( result );
     __time64_t now = _time64( NULL );
+    unsigned int idx;
+    BOOL found;
 
     if (!(set = (DNS_RECORDA *)DnsRecordSetCopyEx( (DNS_RECORD *)result, DnsCharSetUtf8, DnsCharSetUtf8 ))) return;
 
     EnterCriticalSection( &cache_cs );
 
-    if ((entry = find_cache_entry( service, type, name )))
+    idx = find_cache_slot( service, type, name, &found );
+    if (found)
     {
+        entry = &cache_entries[idx];
         DnsFree( entry->result, DnsFreeRecordList );
         entry->name    = set->pName;
         entry->updated = now;
         entry->ttl     = ttl;
         entry->result  = set;
+        if (stricmp( set->pName, name ))
+        {
+            new = *entry;
+            if (idx + 1 < cache_entries_count)
+                memmove( &cache_entries[idx], &cache_entries[idx + 1],
+                         (cache_entries_count - idx - 1) * sizeof(*cache_entries) );
+            cache_entries_count--;
+            idx = find_cache_slot( service, type, set->pName, NULL );
+            if (idx < cache_entries_count)
+                memmove( &cache_entries[idx + 1], &cache_entries[idx],
+                         (cache_entries_count - idx) * sizeof(*cache_entries) );
+            cache_entries[idx] = new;
+            cache_entries_count++;
+            entry = &cache_entries[idx];
+        }
         TRACE( "updated entry for %s type %#x ttl %I64u\n", debugstr_a(entry->name), entry->type, entry->ttl );
         goto done;
     }
@@ -188,12 +238,11 @@ static void cache_result( enum service service, const char *name, WORD type, con
     new.ttl     = ttl;
     new.result  = set;
 
-    if (append_cache_entry( &new )) DnsFree( new.result, DnsFreeRecordList );
-    else
-    {
-        qsort( cache_entries, cache_entries_count, sizeof(*entry), cmp_cache_entry );
-        TRACE( "added entry for %s type %#x ttl %I64u\n", debugstr_a(new.name), new.type, new.ttl );
-    }
+    if (stricmp( set->pName, name ))
+        idx = find_cache_slot( service, type, set->pName, NULL );
+
+    if (insert_cache_entry( idx, &new )) DnsFree( new.result, DnsFreeRecordList );
+    else TRACE( "added entry for %s type %#x ttl %I64u\n", debugstr_a(new.name), new.type, new.ttl );
 
 done:
     LeaveCriticalSection( &cache_cs );
@@ -405,6 +454,34 @@ static struct host_entry
 static size_t host_entries_count;
 static size_t host_entries_allocated;
 
+struct host_name_ref
+{
+    const char *key;
+    const struct host_entry *entry;
+    unsigned int hash;
+    BOOL is_alias;
+    int next;
+};
+
+static struct host_name_ref *host_name_refs;
+static int *host_name_buckets;
+static size_t host_name_bucket_mask;
+static LONG host_entries_loaded;
+
+static unsigned int hash_str_ci( const char *s )
+{
+    unsigned int hash = 2166136261u;
+
+    while (*s)
+    {
+        unsigned char c = (unsigned char)*s++;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        hash ^= c;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
 static struct host_entry *create_host_entry( const IP4_ADDRESS *ip4, const IP6_ADDRESS *ip6, const char *name,
                                              size_t len_name, const char *aliases, size_t len_aliases )
 {
@@ -465,7 +542,8 @@ static struct host_entry *get_next_host_entry( const char **cursor, const char *
     while (p < end)
     {
         const char *q, *line_end, *next_line, *addr, *name;
-        char *str, *aliases = NULL;
+        char alias_buf[256];
+        char *str = NULL, *aliases = NULL;
         size_t len, len_name, len_aliases = 0;
         struct host_entry *entry;
         struct in_addr in4;
@@ -502,8 +580,15 @@ static struct host_entry *get_next_host_entry( const char **cursor, const char *
         len_name = p - name;
 
         /* parse aliases */
-        while ((p = next_non_space( p, line_end )) < line_end && (aliases || (str = aliases = malloc( line_end - p + 1 ))))
+        while ((p = next_non_space( p, line_end )) < line_end)
         {
+            if (!aliases)
+            {
+                size_t avail = line_end - p + 1;
+                aliases = (avail <= sizeof(alias_buf)) ? alias_buf : malloc( avail );
+                if (!aliases) break;
+                str = aliases;
+            }
             q = next_space( p, line_end );
             len = q - p;
             memcpy( str, p, len );
@@ -515,7 +600,7 @@ static struct host_entry *get_next_host_entry( const char **cursor, const char *
         }
 
         entry = create_host_entry( ip4, ip6, name, len_name, aliases, len_aliases );
-        free( aliases );
+        if (aliases != alias_buf) free( aliases );
         if (!entry) return NULL;
 
         *cursor = next_line;
@@ -540,6 +625,82 @@ static DNS_STATUS append_host_entry( struct host_entry *entry )
     return ERROR_SUCCESS;
 }
 
+static DNS_STATUS build_host_name_index( void )
+{
+    size_t i, total = 0, bucket_count = 16;
+    struct host_name_ref *refs;
+    int *buckets, *tails;
+    int ref_idx = 0;
+
+    if (!host_entries_count) return ERROR_SUCCESS;
+
+    for (i = 0; i < host_entries_count; i++)
+    {
+        const char *ptr;
+        total++;
+        for (ptr = host_entries[i]->aliases; ptr && *ptr; ptr += strlen( ptr ) + 1)
+            total++;
+    }
+
+    while (bucket_count < total * 2) bucket_count <<= 1;
+
+    refs = malloc( total * sizeof(*refs) );
+    buckets = malloc( bucket_count * sizeof(*buckets) );
+    tails = malloc( bucket_count * sizeof(*tails) );
+    if (!refs || !buckets || !tails)
+    {
+        free( refs );
+        free( buckets );
+        free( tails );
+        return ERROR_NOT_ENOUGH_MEMORY;
+    }
+
+    for (i = 0; i < bucket_count; i++)
+    {
+        buckets[i] = -1;
+        tails[i] = -1;
+    }
+
+    for (i = 0; i < host_entries_count; i++)
+    {
+        const struct host_entry *entry = host_entries[i];
+        const char *ptr;
+        unsigned int h;
+        size_t b;
+
+        for (ptr = entry->aliases; ptr && *ptr; ptr += strlen( ptr ) + 1)
+        {
+            h = hash_str_ci( ptr );
+            b = h & (bucket_count - 1);
+            refs[ref_idx].key      = ptr;
+            refs[ref_idx].entry    = entry;
+            refs[ref_idx].hash     = h;
+            refs[ref_idx].is_alias = TRUE;
+            refs[ref_idx].next     = -1;
+            if (tails[b] == -1) buckets[b] = ref_idx;
+            else refs[tails[b]].next = ref_idx;
+            tails[b] = ref_idx++;
+        }
+
+        h = hash_str_ci( entry->name );
+        b = h & (bucket_count - 1);
+        refs[ref_idx].key      = entry->name;
+        refs[ref_idx].entry    = entry;
+        refs[ref_idx].hash     = h;
+        refs[ref_idx].is_alias = FALSE;
+        refs[ref_idx].next     = -1;
+        if (tails[b] == -1) buckets[b] = ref_idx;
+        else refs[tails[b]].next = ref_idx;
+        tails[b] = ref_idx++;
+    }
+
+    free( tails );
+    host_name_refs = refs;
+    host_name_buckets = buckets;
+    host_name_bucket_mask = bucket_count - 1;
+    return ERROR_SUCCESS;
+}
+
 void free_host_entries( void )
 {
     unsigned int i;
@@ -547,6 +708,12 @@ void free_host_entries( void )
     host_entries_count = host_entries_allocated = 0;
     free( host_entries );
     host_entries = NULL;
+    free( host_name_refs );
+    host_name_refs = NULL;
+    free( host_name_buckets );
+    host_name_buckets = NULL;
+    host_name_bucket_mask = 0;
+    host_entries_loaded = 0;
 }
 
 static DNS_STATUS parse_etc_hosts( void )
@@ -557,9 +724,15 @@ static DNS_STATUS parse_etc_hosts( void )
     struct host_entry *entry;
     DWORD size;
 
-    if (host_entries) return ERROR_SUCCESS;
+    if (InterlockedCompareExchange( &host_entries_loaded, 0, 0 )) return ERROR_SUCCESS;
 
     EnterCriticalSection( &cache_cs );
+
+    if (host_entries_loaded)
+    {
+        LeaveCriticalSection( &cache_cs );
+        return ERROR_SUCCESS;
+    }
 
     if (!(cursor = data = read_etc_hosts( &size )))
     {
@@ -571,14 +744,35 @@ static DNS_STATUS parse_etc_hosts( void )
     {
         if ((status = append_host_entry( entry )))
         {
+            free( entry );
             free_host_entries();
             break;
         }
     }
 
     free( data );
+    if (!status && (status = build_host_name_index()))
+        free_host_entries();
+
+    if (!status) InterlockedExchange( &host_entries_loaded, 1 );
     LeaveCriticalSection( &cache_cs );
     return status;
+}
+
+static BOOL hosts_has_name( const char *name )
+{
+    unsigned int hash;
+    int idx;
+
+    if (parse_etc_hosts() || !host_name_buckets) return FALSE;
+
+    hash = hash_str_ci( name );
+    for (idx = host_name_buckets[hash & host_name_bucket_mask]; idx != -1; idx = host_name_refs[idx].next)
+    {
+        if (host_name_refs[idx].hash == hash && !stricmp( host_name_refs[idx].key, name ))
+            return TRUE;
+    }
+    return FALSE;
 }
 
 static DNS_RECORDA *create_a_record( const char *name, const IP4_ADDRESS *ip4  )
@@ -634,59 +828,58 @@ static DNS_STATUS do_query_hosts( const char *name, WORD type, DNS_RECORDA **res
 {
     DNS_RRSET rrset;
     DNS_STATUS status;
-    unsigned int i;
+    unsigned int hash;
+    int idx;
 
     if ((status = parse_etc_hosts())) return status;
+    if (!host_name_buckets) return DNS_ERROR_RECORD_DOES_NOT_EXIST;
 
     DNS_RRSET_INIT( rrset );
 
     status = DNS_ERROR_RECORD_DOES_NOT_EXIST;
+    hash = hash_str_ci( name );
 
-    for (i = 0; i < host_entries_count; i++)
+    for (idx = host_name_buckets[hash & host_name_bucket_mask]; idx != -1; idx = host_name_refs[idx].next)
     {
-        const struct host_entry *entry = host_entries[i];
+        const struct host_name_ref *ref = &host_name_refs[idx];
+        const struct host_entry *entry = ref->entry;
         DNS_RECORDA *rec = NULL;
-        const char *ptr;
+
+        if (ref->hash != hash || stricmp( ref->key, name )) continue;
 
         switch (type)
         {
         case DNS_TYPE_A:
             if (!entry->ip4) break;
-            for (ptr = entry->aliases; ptr && *ptr; ptr += strlen( ptr ) + 1)
+            if (ref->is_alias)
             {
-                if (!stricmp( ptr, name ) && (rec = create_cname_record( ptr, entry->name )))
+                if ((rec = create_cname_record( ref->key, entry->name )))
                 {
                     DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
                     if ((rec = create_a_record( entry->name, entry->ip4 ))) DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
-                    break;
                 }
             }
-            if (!rec && !stricmp( entry->name, name ) && (rec = create_a_record( entry->name, entry->ip4 )))
+            else if ((rec = create_a_record( entry->name, entry->ip4 )))
                 DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
             break;
 
         case DNS_TYPE_AAAA:
             if (!entry->ip6) break;
-            for (ptr = entry->aliases; ptr && *ptr; ptr += strlen( ptr ) + 1)
+            if (ref->is_alias)
             {
-                if (!stricmp( ptr, name ) && (rec = create_cname_record( ptr, entry->name )))
+                if ((rec = create_cname_record( ref->key, entry->name )))
                 {
                     DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
                     if ((rec = create_aaaa_record( entry->name, entry->ip6 ))) DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
-                    break;
                 }
             }
-            if (!rec && !stricmp( entry->name, name ) && (rec = create_aaaa_record( entry->name, entry->ip6 )))
+            else if ((rec = create_aaaa_record( entry->name, entry->ip6 )))
                 DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
             break;
 
         case DNS_TYPE_CNAME:
-            for (ptr = entry->aliases; ptr && *ptr; ptr += strlen( ptr ) + 1)
-                if (!stricmp( ptr, name ) && (rec = create_cname_record( ptr, entry->name )))
-                {
-                    DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
-                    break;
-                }
+            if (ref->is_alias && (rec = create_cname_record( ref->key, entry->name )))
+                DNS_RRSET_ADD( rrset, (DNS_RECORD *)rec );
             break;
 
         default: break;
@@ -1374,7 +1567,8 @@ DNS_STATUS WINAPI DnsQuery_UTF8( const char *name, WORD type, DWORD options, voi
         return do_query_hostname( name, type, result );
     }
 
-    if ((type == DNS_TYPE_A || type == DNS_TYPE_AAAA || type == DNS_TYPE_CNAME) && !(options & DNS_QUERY_NO_HOSTS_FILE))
+    if ((type == DNS_TYPE_A || type == DNS_TYPE_AAAA || type == DNS_TYPE_CNAME) && !(options & DNS_QUERY_NO_HOSTS_FILE) &&
+        hosts_has_name( name ))
     {
         if (!(options & DNS_QUERY_BYPASS_CACHE) && !find_cache_result( SERVICE_HOSTS, name, type, result ))
             return ERROR_SUCCESS;

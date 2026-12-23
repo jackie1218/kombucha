@@ -24,6 +24,9 @@
 #include "windef.h"
 #include "winbase.h"
 #include "winnls.h"
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 
 /* NLS codepage file format:
  *
@@ -309,13 +312,48 @@ static inline unsigned int cp_wcstombs_size( const CPTABLEINFO *info, const WCHA
 }
 
 
+typedef ULONGLONG DECLSPEC_ALIGN(1) locale_unaligned_ui64;
+
 static inline NTSTATUS utf8_wcstombs_size( const WCHAR *src, unsigned int srclen, unsigned int *reslen )
 {
-    unsigned int val, len;
+    unsigned int val, len = 0;
     NTSTATUS status = STATUS_SUCCESS;
 
-    for (len = 0; srclen; srclen--, src++)
+    while (srclen)
     {
+#ifdef __SSE2__
+        if (srclen >= 8)
+        {
+            __m128i mask_hi = _mm_set1_epi16( (short)0xff80 );
+            __m128i zero = _mm_setzero_si128();
+            while (srclen >= 8)
+            {
+                __m128i v = _mm_loadu_si128( (const __m128i *)src );
+                unsigned int mask = (unsigned int)_mm_movemask_epi8(
+                    _mm_cmpeq_epi16( _mm_and_si128( v, mask_hi ), zero ) );
+                if (mask != 0xffff)
+                {
+                    unsigned int n = __builtin_ctz( mask ^ 0xffffu ) >> 1;
+                    len += n;
+                    src += n;
+                    srclen -= n;
+                    break;
+                }
+                len += 8;
+                src += 8;
+                srclen -= 8;
+            }
+            if (!srclen) break;
+        }
+#else
+        while (srclen >= 4 && !(*(const locale_unaligned_ui64 *)src & 0xff80ff80ff80ff80ull))
+        {
+            len += 4;
+            src += 4;
+            srclen -= 4;
+        }
+        if (!srclen) break;
+#endif
         if (*src < 0x80) len++;  /* 0x00-0x7f: 1 byte */
         else if (*src < 0x800) len += 2;  /* 0x80-0x7ff: 2 bytes */
         else
@@ -333,6 +371,8 @@ static inline NTSTATUS utf8_wcstombs_size( const WCHAR *src, unsigned int srclen
                 srclen--;
             }
         }
+        src++;
+        srclen--;
     }
     *reslen = len;
     return status;
@@ -341,18 +381,45 @@ static inline NTSTATUS utf8_wcstombs_size( const WCHAR *src, unsigned int srclen
 
 static inline NTSTATUS utf8_mbstowcs_size( const char *src, unsigned int srclen, unsigned int *reslen )
 {
-    unsigned int res, len;
+    unsigned int res, len = 0;
     NTSTATUS status = STATUS_SUCCESS;
     const char *srcend = src + srclen;
 
-    for (len = 0; src < srcend; len++)
+    while (src < srcend)
     {
-        unsigned char ch = *src++;
-        if (ch < 0x80) continue;
-        if ((res = decode_utf8_char( ch, &src, srcend )) > 0x10ffff)
-            status = STATUS_SOME_NOT_MAPPED;
-        else
-            if (res > 0xffff) len++;
+#ifdef __SSE2__
+        while ((size_t)(srcend - src) >= 16)
+        {
+            unsigned int mask = (unsigned int)_mm_movemask_epi8( _mm_loadu_si128( (const __m128i *)src ) );
+            if (mask)
+            {
+                unsigned int n = __builtin_ctz( mask );
+                len += n;
+                src += n;
+                break;
+            }
+            len += 16;
+            src += 16;
+        }
+        if (src >= srcend) break;
+#else
+        while ((size_t)(srcend - src) >= 8 &&
+               !(*(const locale_unaligned_ui64 *)src & 0x8080808080808080ull))
+        {
+            len += 8;
+            src += 8;
+        }
+        if (src >= srcend) break;
+#endif
+        {
+            unsigned char ch = *src++;
+            len++;
+            if (ch < 0x80) continue;
+            if ((res = decode_utf8_char( ch, &src, srcend )) > 0x10ffff)
+                status = STATUS_SOME_NOT_MAPPED;
+            else if (res > 0xffff)
+                len++;
+        }
     }
     *reslen = len;
     return status;
@@ -429,31 +496,71 @@ static inline NTSTATUS utf8_mbstowcs( WCHAR *dst, unsigned int dstlen, unsigned 
 
     while ((dst < dstend) && (src < srcend))
     {
-        unsigned char ch = *src++;
-        if (ch < 0x80)  /* special fast case for 7-bit ASCII */
+#ifdef __SSE2__
+        if ((size_t)(srcend - src) >= 16 && (size_t)(dstend - dst) >= 16)
         {
-            *dst++ = ch;
-            continue;
-        }
-        if ((res = decode_utf8_char( ch, &src, srcend )) <= 0xffff)
-        {
-            *dst++ = res;
-        }
-        else if (res <= 0x10ffff)  /* we need surrogates */
-        {
-            res -= 0x10000;
-            *dst++ = 0xd800 | (res >> 10);
-            if (dst == dstend)
+            __m128i zero = _mm_setzero_si128();
+            while ((size_t)(srcend - src) >= 16 && (size_t)(dstend - dst) >= 16)
             {
-                status = STATUS_BUFFER_TOO_SMALL;
-                break;
+                __m128i v = _mm_loadu_si128( (const __m128i *)src );
+                unsigned int mask = (unsigned int)_mm_movemask_epi8( v );
+                if (mask)
+                {
+                    unsigned int n = __builtin_ctz( mask );
+                    while (n--) *dst++ = (unsigned char)*src++;
+                    break;
+                }
+                _mm_storeu_si128( (__m128i *)dst, _mm_unpacklo_epi8( v, zero ) );
+                _mm_storeu_si128( (__m128i *)(dst + 8), _mm_unpackhi_epi8( v, zero ) );
+                src += 16;
+                dst += 16;
             }
-            *dst++ = 0xdc00 | (res & 0x3ff);
+            if (dst >= dstend || src >= srcend) break;
         }
-        else
+#else
+        while ((size_t)(srcend - src) >= 8 && (size_t)(dstend - dst) >= 8 &&
+               !(*(const locale_unaligned_ui64 *)src & 0x8080808080808080ull))
         {
-            *dst++ = 0xfffd;
-            status = STATUS_SOME_NOT_MAPPED;
+            dst[0] = (unsigned char)src[0];
+            dst[1] = (unsigned char)src[1];
+            dst[2] = (unsigned char)src[2];
+            dst[3] = (unsigned char)src[3];
+            dst[4] = (unsigned char)src[4];
+            dst[5] = (unsigned char)src[5];
+            dst[6] = (unsigned char)src[6];
+            dst[7] = (unsigned char)src[7];
+            src += 8;
+            dst += 8;
+        }
+        if (dst >= dstend || src >= srcend) break;
+#endif
+        {
+            unsigned char ch = *src++;
+            if (ch < 0x80)  /* special fast case for 7-bit ASCII */
+            {
+                *dst++ = ch;
+                continue;
+            }
+            if ((res = decode_utf8_char( ch, &src, srcend )) <= 0xffff)
+            {
+                *dst++ = res;
+            }
+            else if (res <= 0x10ffff)  /* we need surrogates */
+            {
+                res -= 0x10000;
+                *dst++ = 0xd800 | (res >> 10);
+                if (dst == dstend)
+                {
+                    status = STATUS_BUFFER_TOO_SMALL;
+                    break;
+                }
+                *dst++ = 0xdc00 | (res & 0x3ff);
+            }
+            else
+            {
+                *dst++ = 0xfffd;
+                status = STATUS_SOME_NOT_MAPPED;
+            }
         }
     }
     if (src < srcend) status = STATUS_BUFFER_TOO_SMALL;  /* overflow */
@@ -465,55 +572,110 @@ static inline NTSTATUS utf8_mbstowcs( WCHAR *dst, unsigned int dstlen, unsigned 
 static inline NTSTATUS utf8_wcstombs( char *dst, unsigned int dstlen, unsigned int *reslen,
                                       const WCHAR *src, unsigned int srclen )
 {
-    char *end;
+    char *end = dst + dstlen;
     unsigned int val;
     NTSTATUS status = STATUS_SUCCESS;
 
-    for (end = dst + dstlen; srclen; srclen--, src++)
+    while (srclen)
     {
-        WCHAR ch = *src;
-
-        if (ch < 0x80)  /* 0x00-0x7f: 1 byte */
+#ifdef __SSE2__
+        if (srclen >= 8 && (size_t)(end - dst) >= 8)
         {
-            if (dst > end - 1) break;
-            *dst++ = ch;
-            continue;
+            __m128i mask_hi = _mm_set1_epi16( (short)0xff80 );
+            __m128i zero = _mm_setzero_si128();
+            while (srclen >= 16 && (size_t)(end - dst) >= 16)
+            {
+                __m128i v0 = _mm_loadu_si128( (const __m128i *)src );
+                __m128i v1 = _mm_loadu_si128( (const __m128i *)(src + 8) );
+                __m128i hi = _mm_and_si128( _mm_or_si128( v0, v1 ), mask_hi );
+                if (_mm_movemask_epi8( _mm_cmpeq_epi16( hi, zero ) ) != 0xffff) break;
+                _mm_storeu_si128( (__m128i *)dst, _mm_packus_epi16( v0, v1 ) );
+                src += 16;
+                dst += 16;
+                srclen -= 16;
+            }
+            if (srclen >= 8 && (size_t)(end - dst) >= 8)
+            {
+                __m128i v0 = _mm_loadu_si128( (const __m128i *)src );
+                unsigned int mask = (unsigned int)_mm_movemask_epi8(
+                    _mm_cmpeq_epi16( _mm_and_si128( v0, mask_hi ), zero ) );
+                if (mask == 0xffff)
+                {
+                    _mm_storel_epi64( (__m128i *)dst, _mm_packus_epi16( v0, v0 ) );
+                    src += 8;
+                    dst += 8;
+                    srclen -= 8;
+                }
+                else
+                {
+                    unsigned int n = __builtin_ctz( mask ^ 0xffffu ) >> 1;
+                    while (n--) { *dst++ = (char)*src++; srclen--; }
+                }
+            }
+            if (!srclen) break;
         }
-        if (ch < 0x800)  /* 0x80-0x7ff: 2 bytes */
+#else
+        while (srclen >= 4 && (size_t)(end - dst) >= 4 &&
+               !(*(const locale_unaligned_ui64 *)src & 0xff80ff80ff80ff80ull))
         {
-            if (dst > end - 2) break;
-            dst[1] = 0x80 | (ch & 0x3f);
-            ch >>= 6;
-            dst[0] = 0xc0 | ch;
-            dst += 2;
-            continue;
-        }
-        if (!get_utf16( src, srclen, &val ))
-        {
-            val = 0xfffd;
-            status = STATUS_SOME_NOT_MAPPED;
-        }
-        if (val < 0x10000)  /* 0x800-0xffff: 3 bytes */
-        {
-            if (dst > end - 3) break;
-            dst[2] = 0x80 | (val & 0x3f);
-            val >>= 6;
-            dst[1] = 0x80 | (val & 0x3f);
-            val >>= 6;
-            dst[0] = 0xe0 | val;
-            dst += 3;
-        }
-        else   /* 0x10000-0x10ffff: 4 bytes */
-        {
-            if (dst > end - 4) break;
-            dst[3] = 0x80 | (val & 0x3f);
-            val >>= 6;
-            dst[2] = 0x80 | (val & 0x3f);
-            val >>= 6;
-            dst[1] = 0x80 | (val & 0x3f);
-            val >>= 6;
-            dst[0] = 0xf0 | val;
+            dst[0] = (char)src[0];
+            dst[1] = (char)src[1];
+            dst[2] = (char)src[2];
+            dst[3] = (char)src[3];
+            src += 4;
             dst += 4;
+            srclen -= 4;
+        }
+        if (!srclen) break;
+#endif
+        {
+            WCHAR ch = *src;
+
+            if (ch < 0x80)  /* 0x00-0x7f: 1 byte */
+            {
+                if (dst >= end) break;
+                *dst++ = ch;
+            }
+            else if (ch < 0x800)  /* 0x80-0x7ff: 2 bytes */
+            {
+                if ((size_t)(end - dst) < 2) break;
+                dst[1] = 0x80 | (ch & 0x3f);
+                ch >>= 6;
+                dst[0] = 0xc0 | ch;
+                dst += 2;
+            }
+            else
+            {
+                if (!get_utf16( src, srclen, &val ))
+                {
+                    val = 0xfffd;
+                    status = STATUS_SOME_NOT_MAPPED;
+                }
+                if (val < 0x10000)  /* 0x800-0xffff: 3 bytes */
+                {
+                    if ((size_t)(end - dst) < 3) break;
+                    dst[2] = 0x80 | (val & 0x3f);
+                    val >>= 6;
+                    dst[1] = 0x80 | (val & 0x3f);
+                    val >>= 6;
+                    dst[0] = 0xe0 | val;
+                    dst += 3;
+                }
+                else   /* 0x10000-0x10ffff: 4 bytes */
+                {
+                    if ((size_t)(end - dst) < 4) break;
+                    dst[3] = 0x80 | (val & 0x3f);
+                    val >>= 6;
+                    dst[2] = 0x80 | (val & 0x3f);
+                    val >>= 6;
+                    dst[1] = 0x80 | (val & 0x3f);
+                    val >>= 6;
+                    dst[0] = 0xf0 | val;
+                    dst += 4;
+                    src++;
+                    srclen--;
+                }
+            }
             src++;
             srclen--;
         }

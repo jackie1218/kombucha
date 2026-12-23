@@ -71,6 +71,66 @@ const WCHAR system_dir[] = L"C:\\windows\\system32";
 static BOOL oem_file_apis;
 
 
+static BOOL dos_path_to_nt_path( const WCHAR *dos_path, UNICODE_STRING *nt_name,
+                                 WCHAR *stack_buf, ULONG stack_chars )
+{
+    ULONG sz;
+
+    if (!dos_path || !*dos_path) return FALSE;
+
+    if (dos_path[0] == '\\')
+    {
+        if ((dos_path[1] == '\\' && dos_path[2] == '?' && dos_path[3] == '\\') ||
+            (dos_path[1] == '?' && dos_path[2] == '?' && dos_path[3] == '\\' && dos_path[4]))
+        {
+            size_t len = wcslen( dos_path );
+            if (len < stack_chars)
+            {
+                memcpy( stack_buf, dos_path, (len + 1) * sizeof(WCHAR) );
+                stack_buf[1] = '?';
+                stack_buf[2] = '?';
+                nt_name->Buffer = stack_buf;
+                nt_name->Length = len * sizeof(WCHAR);
+                nt_name->MaximumLength = (len + 1) * sizeof(WCHAR);
+                return TRUE;
+            }
+            return RtlDosPathNameToNtPathName_U( dos_path, nt_name, NULL, NULL );
+        }
+        if (dos_path[1] == '\\' || dos_path[1] == '/')
+            return RtlDosPathNameToNtPathName_U( dos_path, nt_name, NULL, NULL );
+    }
+    else if (dos_path[0] == '/' && (dos_path[1] == '/' || dos_path[1] == '\\'))
+    {
+        return RtlDosPathNameToNtPathName_U( dos_path, nt_name, NULL, NULL );
+    }
+
+    if (RtlIsDosDeviceName_U( dos_path ))
+        return RtlDosPathNameToNtPathName_U( dos_path, nt_name, NULL, NULL );
+
+    sz = RtlGetFullPathName_U( dos_path, (stack_chars - 4) * sizeof(WCHAR), stack_buf + 4, NULL );
+    if (!sz) return FALSE;
+    if (sz >= (stack_chars - 4) * sizeof(WCHAR))
+        return RtlDosPathNameToNtPathName_U( dos_path, nt_name, NULL, NULL );
+
+    if (stack_buf[4] == '\\' && stack_buf[5] == '\\')
+        return RtlDosPathNameToNtPathName_U( dos_path, nt_name, NULL, NULL );
+
+    stack_buf[0] = '\\';
+    stack_buf[1] = '?';
+    stack_buf[2] = '?';
+    stack_buf[3] = '\\';
+    nt_name->Buffer = stack_buf;
+    nt_name->Length = sz + 4 * sizeof(WCHAR);
+    nt_name->MaximumLength = nt_name->Length + sizeof(WCHAR);
+    return TRUE;
+}
+
+static inline void free_nt_path( UNICODE_STRING *nt_name, const WCHAR *stack_buf )
+{
+    if (nt_name->Buffer != stack_buf) RtlFreeUnicodeString( nt_name );
+}
+
+
 static void WINAPI read_write_apc( void *apc_user, PIO_STATUS_BLOCK io, ULONG reserved )
 {
     LPOVERLAPPED_COMPLETION_ROUTINE func = apc_user;
@@ -894,6 +954,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFileW( LPCWSTR filename, DWORD access, DWO
     NTSTATUS status;
     OBJECT_ATTRIBUTES attr;
     UNICODE_STRING nameW;
+    WCHAR nt_buf[MAX_PATH + 8];
     IO_STATUS_BLOCK io;
     HANDLE ret;
     const WCHAR *vxd_name = NULL;
@@ -942,7 +1003,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFileW( LPCWSTR filename, DWORD access, DWO
         return INVALID_HANDLE_VALUE;
     }
 
-    if (!RtlDosPathNameToNtPathName_U( filename, &nameW, NULL, NULL ))
+    if (!dos_path_to_nt_path( filename, &nameW, nt_buf, ARRAY_SIZE(nt_buf) ))
     {
         SetLastError( ERROR_PATH_NOT_FOUND );
         return INVALID_HANDLE_VALUE;
@@ -1018,9 +1079,8 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateFileW( LPCWSTR filename, DWORD access, DWO
         else
             SetLastError( 0 );
     }
-    RtlFreeUnicodeString( &nameW );
-
  done:
+    free_nt_path( &nameW, nt_buf );
     if (!ret) ret = INVALID_HANDLE_VALUE;
     TRACE("returning %p\n", ret);
     return ret;
@@ -1219,6 +1279,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH DeleteFileA( LPCSTR path )
  */
 BOOL WINAPI DECLSPEC_HOTPATCH DeleteFileW( LPCWSTR path )
 {
+    WCHAR nt_buf[MAX_PATH + 8];
     UNICODE_STRING nameW;
     OBJECT_ATTRIBUTES attr;
     NTSTATUS status;
@@ -1227,7 +1288,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH DeleteFileW( LPCWSTR path )
 
     TRACE( "%s\n", debugstr_w(path) );
 
-    if (!RtlDosPathNameToNtPathName_U( path, &nameW, NULL, NULL ))
+    if (!dos_path_to_nt_path( path, &nameW, nt_buf, ARRAY_SIZE(nt_buf) ))
     {
         SetLastError( ERROR_PATH_NOT_FOUND );
         return FALSE;
@@ -1239,7 +1300,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH DeleteFileW( LPCWSTR path )
                            FILE_DELETE_ON_CLOSE | FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT, NULL, 0 );
     if (status == STATUS_SUCCESS) status = NtClose(hFile);
 
-    RtlFreeUnicodeString( &nameW );
+    free_nt_path( &nameW, nt_buf );
     return set_ntstatus( status );
 }
 
@@ -1459,7 +1520,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH FindFirstFileExW( LPCWSTR filename, FINDEX_INFO_
         has_wildcard = wcspbrk( mask, L"*?<>" ) != NULL;
         if (has_wildcard)
         {
-            size = 8192;
+            size = (flags & FIND_FIRST_EX_LARGE_FETCH) ? 65536 : 8192;
             mask = PathFindFileNameW( filename );
         }
         else size = max_entry_size;
@@ -1493,8 +1554,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH FindFirstFileExW( LPCWSTR filename, FINDEX_INFO_
         goto error;
     }
 
-    RtlInitializeCriticalSectionEx( &info->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
-    info->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": FIND_FIRST_INFO.cs");
+    RtlInitializeCriticalSectionEx( &info->cs, 0, RTL_CRITICAL_SECTION_FLAG_NO_DEBUG_INFO );
     info->path      = nt_name;
     info->magic     = FIND_FIRST_MAGIC;
     info->data_pos  = 0;
@@ -1764,7 +1824,6 @@ BOOL WINAPI DECLSPEC_HOTPATCH FindClose( HANDLE handle )
                 info->data_pos = 0;
                 info->data_len = 0;
                 RtlLeaveCriticalSection( &info->cs );
-                info->cs.DebugInfo->Spare[0] = 0;
                 RtlDeleteCriticalSection( &info->cs );
                 HeapFree( GetProcessHeap(), 0, info );
             }
@@ -1882,6 +1941,7 @@ DWORD WINAPI DECLSPEC_HOTPATCH GetFileAttributesA( LPCSTR name )
  */
 DWORD WINAPI DECLSPEC_HOTPATCH GetFileAttributesW( LPCWSTR name )
 {
+    WCHAR nt_buf[MAX_PATH + 8];
     FILE_BASIC_INFORMATION info;
     UNICODE_STRING nt_name;
     OBJECT_ATTRIBUTES attr;
@@ -1889,7 +1949,7 @@ DWORD WINAPI DECLSPEC_HOTPATCH GetFileAttributesW( LPCWSTR name )
 
     TRACE( "%s\n", debugstr_w(name) );
 
-    if (!RtlDosPathNameToNtPathName_U( name, &nt_name, NULL, NULL ))
+    if (!dos_path_to_nt_path( name, &nt_name, nt_buf, ARRAY_SIZE(nt_buf) ))
     {
         SetLastError( ERROR_PATH_NOT_FOUND );
         return INVALID_FILE_ATTRIBUTES;
@@ -1897,7 +1957,7 @@ DWORD WINAPI DECLSPEC_HOTPATCH GetFileAttributesW( LPCWSTR name )
 
     InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
     status = NtQueryAttributesFile( &attr, &info );
-    RtlFreeUnicodeString( &nt_name );
+    free_nt_path( &nt_name, nt_buf );
 
     if (status == STATUS_SUCCESS) return info.FileAttributes;
 
@@ -1926,6 +1986,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetFileAttributesExA( LPCSTR name, GET_FILEEX_INFO
  */
 BOOL WINAPI DECLSPEC_HOTPATCH GetFileAttributesExW( LPCWSTR name, GET_FILEEX_INFO_LEVELS level, void *ptr )
 {
+    WCHAR nt_buf[MAX_PATH + 8];
     FILE_NETWORK_OPEN_INFORMATION info;
     WIN32_FILE_ATTRIBUTE_DATA *data = ptr;
     UNICODE_STRING nt_name;
@@ -1940,7 +2001,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetFileAttributesExW( LPCWSTR name, GET_FILEEX_INF
         return FALSE;
     }
 
-    if (!RtlDosPathNameToNtPathName_U( name, &nt_name, NULL, NULL ))
+    if (!dos_path_to_nt_path( name, &nt_name, nt_buf, ARRAY_SIZE(nt_buf) ))
     {
         SetLastError( ERROR_PATH_NOT_FOUND );
         return FALSE;
@@ -1948,7 +2009,7 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetFileAttributesExW( LPCWSTR name, GET_FILEEX_INF
 
     InitializeObjectAttributes( &attr, &nt_name, OBJ_CASE_INSENSITIVE, 0, NULL );
     status = NtQueryFullAttributesFile( &attr, &info );
-    RtlFreeUnicodeString( &nt_name );
+    free_nt_path( &nt_name, nt_buf );
     if (!set_ntstatus( status )) return FALSE;
 
     data->dwFileAttributes                = info.FileAttributes;
@@ -1970,36 +2031,40 @@ BOOL WINAPI DECLSPEC_HOTPATCH GetFileAttributesExW( LPCWSTR name, GET_FILEEX_INF
 DWORD WINAPI DECLSPEC_HOTPATCH GetFinalPathNameByHandleA( HANDLE file, LPSTR path,
                                                           DWORD count, DWORD flags )
 {
-    WCHAR *str;
-    DWORD result, len;
+    WCHAR buf[MAX_PATH], *str = buf;
+    DWORD result, len, err = GetLastError();
 
     TRACE( "(%p,%p,%ld,%lx)\n", file, path, count, flags);
 
-    len = GetFinalPathNameByHandleW(file, NULL, 0, flags);
+    len = GetFinalPathNameByHandleW( file, buf, ARRAY_SIZE(buf), flags );
     if (len == 0) return 0;
 
-    str = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
-    if (!str)
+    if (len >= ARRAY_SIZE(buf))
     {
-        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        return 0;
-    }
-
-    result = GetFinalPathNameByHandleW(file, str, len, flags);
-    if (result != len - 1)
-    {
-        HeapFree(GetProcessHeap(), 0, str);
-        return 0;
+        SetLastError( err );
+        str = HeapAlloc( GetProcessHeap(), 0, len * sizeof(WCHAR) );
+        if (!str)
+        {
+            SetLastError( ERROR_NOT_ENOUGH_MEMORY );
+            return 0;
+        }
+        result = GetFinalPathNameByHandleW( file, str, len, flags );
+        if (result != len - 1)
+        {
+            HeapFree( GetProcessHeap(), 0, str );
+            return 0;
+        }
     }
 
     len = file_name_WtoA( str, -1, NULL, 0 );
     if (count < len)
     {
-        HeapFree(GetProcessHeap(), 0, str);
+        if (str != buf) HeapFree( GetProcessHeap(), 0, str );
+        SetLastError( ERROR_NOT_ENOUGH_MEMORY );
         return len - 1;
     }
     file_name_WtoA( str, -1, path, count );
-    HeapFree(GetProcessHeap(), 0, str);
+    if (str != buf) HeapFree( GetProcessHeap(), 0, str );
     return len - 1;
 }
 

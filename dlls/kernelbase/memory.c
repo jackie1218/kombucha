@@ -336,10 +336,10 @@ void WINAPI DECLSPEC_HOTPATCH GetNativeSystemInfo( SYSTEM_INFO *si )
 }
 
 
-/***********************************************************************
- *          GetSystemInfo   (kernelbase.@)
- */
-void WINAPI DECLSPEC_HOTPATCH GetSystemInfo( SYSTEM_INFO *si )
+static SYSTEM_INFO cached_system_info;
+static INIT_ONCE system_info_once = INIT_ONCE_STATIC_INIT;
+
+static BOOL WINAPI init_system_info( INIT_ONCE *once, void *param, void **context )
 {
     SYSTEM_BASIC_INFORMATION basic_info;
     SYSTEM_CPU_INFORMATION cpu_info;
@@ -348,9 +348,20 @@ void WINAPI DECLSPEC_HOTPATCH GetSystemInfo( SYSTEM_INFO *si )
                                                  &basic_info, sizeof(basic_info), NULL )) ||
         !set_ntstatus( NtQuerySystemInformation( SystemCpuInformation,
                                                  &cpu_info, sizeof(cpu_info), NULL )))
-        return;
+        return FALSE;
 
-    fill_system_info( si, &basic_info, &cpu_info );
+    fill_system_info( &cached_system_info, &basic_info, &cpu_info );
+    return TRUE;
+}
+
+
+/***********************************************************************
+ *          GetSystemInfo   (kernelbase.@)
+ */
+void WINAPI DECLSPEC_HOTPATCH GetSystemInfo( SYSTEM_INFO *si )
+{
+    if (InitOnceExecuteOnce( &system_info_once, init_system_info, NULL, NULL ))
+        *si = cached_system_info;
 }
 
 

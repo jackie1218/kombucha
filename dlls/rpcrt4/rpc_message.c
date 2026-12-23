@@ -785,8 +785,10 @@ RPC_STATUS RPCRT4_SendWithAuth(RpcConnection *Connection, RpcPktHdr *Header,
   alen = RPC_AUTH_VERIFIER_LEN(&Header->common);
 
   while (!(Header->common.flags & RPC_FLG_LAST)) {
+    unsigned char stack_pkt[6144];
     unsigned char auth_pad_len = Header->common.auth_len ? ROUND_UP_AMOUNT(BufferLength, AUTH_ALIGNMENT) : 0;
     unsigned int pkt_size = BufferLength + hdr_size + alen + auth_pad_len;
+    unsigned int data_len;
 
     /* decide if we need to split the packet into fragments */
    if (pkt_size <= Connection->MaxTransmissionSize) {
@@ -800,7 +802,13 @@ RPC_STATUS RPCRT4_SendWithAuth(RpcConnection *Connection, RpcPktHdr *Header,
         hdr_size + alen;
     }
 
-    pkt = calloc(1, Header->common.frag_len);
+    if (Header->common.frag_len <= sizeof(stack_pkt))
+      pkt = stack_pkt;
+    else if (!(pkt = malloc(Header->common.frag_len)))
+    {
+      RPCRT4_SetThreadCurrentConnection(NULL);
+      return RPC_S_OUT_OF_RESOURCES;
+    }
 
     memcpy(pkt, Header, hdr_size);
 
@@ -808,7 +816,10 @@ RPC_STATUS RPCRT4_SendWithAuth(RpcConnection *Connection, RpcPktHdr *Header,
     if (hdr_size == Header->common.frag_len)
       goto write;
 
-    memcpy(pkt + hdr_size, buffer_pos, Header->common.frag_len - hdr_size - auth_pad_len - alen);
+    data_len = Header->common.frag_len - hdr_size - auth_pad_len - alen;
+    memcpy(pkt + hdr_size, buffer_pos, data_len);
+    if (auth_pad_len)
+      memset(pkt + hdr_size + data_len, 0, auth_pad_len);
 
     /* add the authorization info */
     if (Header->common.auth_len)
@@ -823,9 +834,14 @@ RPC_STATUS RPCRT4_SendWithAuth(RpcConnection *Connection, RpcPktHdr *Header,
       auth_hdr->auth_context_id = Connection->auth_context_id;
 
       if (AuthLength)
+      {
         memcpy(auth_hdr + 1, Auth, AuthLength);
+        if (Header->common.auth_len > AuthLength)
+          memset((unsigned char *)(auth_hdr + 1) + AuthLength, 0, Header->common.auth_len - AuthLength);
+      }
       else
       {
+        memset(auth_hdr + 1, 0, Header->common.auth_len);
         status = rpcrt4_conn_secure_packet(Connection, SECURE_PACKET_SEND,
             (RpcPktHdr *)pkt, hdr_size,
             pkt + hdr_size, Header->common.frag_len - hdr_size - alen,
@@ -833,7 +849,7 @@ RPC_STATUS RPCRT4_SendWithAuth(RpcConnection *Connection, RpcPktHdr *Header,
             (unsigned char *)(auth_hdr + 1), Header->common.auth_len);
         if (status != RPC_S_OK)
         {
-          free(pkt);
+          if (pkt != stack_pkt) free(pkt);
           RPCRT4_SetThreadCurrentConnection(NULL);
           return status;
         }
@@ -842,7 +858,7 @@ RPC_STATUS RPCRT4_SendWithAuth(RpcConnection *Connection, RpcPktHdr *Header,
 
 write:
     count = rpcrt4_conn_write(Connection, pkt, Header->common.frag_len);
-    free(pkt);
+    if (pkt != stack_pkt) free(pkt);
     if (count<0) {
       WARN("rpcrt4_conn_write failed (auth)\n");
       RPCRT4_SetThreadCurrentConnection(NULL);
@@ -1395,6 +1411,23 @@ RPC_STATUS RPCRT4_ReceiveWithAuth(RpcConnection *Connection, RpcPktHdr **Header,
   if (status != RPC_S_OK) goto fail;
 
   hdr_length = RPCRT4_GetHeaderSize(*Header);
+
+  /* Fast path: single-fragment unauthenticated packet can move payload directly */
+  if (((*Header)->common.flags & (RPC_FLG_FIRST | RPC_FLG_LAST)) == (RPC_FLG_FIRST | RPC_FLG_LAST) &&
+      !(*Header)->common.auth_len && payload)
+  {
+    if ((*Header)->common.frag_len < hdr_length)
+    {
+      WARN("frag_len %d too small for hdr_length %ld\n", (*Header)->common.frag_len, hdr_length);
+      status = RPC_S_PROTOCOL_ERROR;
+      goto fail;
+    }
+    pMsg->BufferLength = (*Header)->common.frag_len - hdr_length;
+    pMsg->Buffer = payload;
+    payload = NULL;
+    status = RPC_S_OK;
+    goto fail;
+  }
 
   /* read packet body */
   switch ((*Header)->common.ptype) {

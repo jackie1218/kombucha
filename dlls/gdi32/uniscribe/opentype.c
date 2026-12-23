@@ -729,14 +729,19 @@ static WORD OT_get_glyph_class(const void *table, WORD glyph)
     else if (GET_BE_WORD(cf1->ClassFormat) == 2)
     {
         const OT_ClassDefFormat2 *cf2 = table;
-        int i, top;
-        top = GET_BE_WORD(cf2->ClassRangeCount);
-        for (i = 0; i < top; i++)
+        int lo = 0, hi = GET_BE_WORD(cf2->ClassRangeCount) - 1;
+        while (lo <= hi)
         {
-            if (glyph >= GET_BE_WORD(cf2->ClassRangeRecord[i].Start) &&
-                glyph <= GET_BE_WORD(cf2->ClassRangeRecord[i].End))
+            int mid = lo + (hi - lo) / 2;
+            WORD start = GET_BE_WORD(cf2->ClassRangeRecord[mid].Start);
+            WORD end = GET_BE_WORD(cf2->ClassRangeRecord[mid].End);
+            if (glyph < start)
+                hi = mid - 1;
+            else if (glyph > end)
+                lo = mid + 1;
+            else
             {
-                class = GET_BE_WORD(cf2->ClassRangeRecord[i].Class);
+                class = GET_BE_WORD(cf2->ClassRangeRecord[mid].Class);
                 break;
             }
         }
@@ -749,8 +754,10 @@ static WORD OT_get_glyph_class(const void *table, WORD glyph)
 
 void OpenType_GDEF_UpdateGlyphProps(ScriptCache *psc, const WORD *pwGlyphs, const WORD cGlyphs, WORD* pwLogClust, const WORD cChars, SCRIPT_GLYPHPROP *pGlyphProp)
 {
-    int i;
+    int i, k;
     void *glyph_class_table = NULL;
+    BYTE stack_has_char[256];
+    BYTE *glyph_has_char = NULL;
 
     if (psc->GDEF_Table)
     {
@@ -760,18 +767,30 @@ void OpenType_GDEF_UpdateGlyphProps(ScriptCache *psc, const WORD *pwGlyphs, cons
             glyph_class_table = (BYTE *)psc->GDEF_Table + offset;
     }
 
+    if (cGlyphs <= sizeof(stack_has_char))
+    {
+        glyph_has_char = stack_has_char;
+        memset(glyph_has_char, 0, cGlyphs);
+    }
+    else
+        glyph_has_char = calloc(cGlyphs, 1);
+
+    if (glyph_has_char)
+    {
+        for (k = 0; k < cChars; k++)
+            if (pwLogClust[k] < cGlyphs)
+                glyph_has_char[pwLogClust[k]] = 1;
+    }
+
     for (i = 0; i < cGlyphs; i++)
     {
         WORD class;
-        int char_count = 0;
-        int k;
+        int has_char;
 
-        k = USP10_FindGlyphInLogClust(pwLogClust, cChars, i);
-        if (k >= 0)
-        {
-            for (; k < cChars && pwLogClust[k] == i; k++)
-                char_count++;
-        }
+        if (glyph_has_char)
+            has_char = glyph_has_char[i];
+        else
+            has_char = (USP10_FindGlyphInLogClust(pwLogClust, cChars, i) >= 0);
 
         class = OT_get_glyph_class( glyph_class_table, pwGlyphs[i] );
 
@@ -805,9 +824,12 @@ void OpenType_GDEF_UpdateGlyphProps(ScriptCache *psc, const WORD *pwGlyphs, cons
                 pGlyphProp[i].sva.fZeroWidth = 0;
         }
 
-        if (char_count == 0)
+        if (!has_char)
             pGlyphProp[i].sva.fClusterStart = 0;
     }
+
+    if (glyph_has_char && glyph_has_char != stack_has_char)
+        free(glyph_has_char);
 }
 
 /**********
@@ -824,32 +846,43 @@ static int GSUB_is_glyph_covered(const void *table, unsigned int glyph)
     if (GET_BE_WORD(cf1->CoverageFormat) == 1)
     {
         int count = GET_BE_WORD(cf1->GlyphCount);
-        int i;
+        int lo = 0, hi = count - 1;
         TRACE("Coverage Format 1, %i glyphs\n",count);
-        for (i = 0; i < count; i++)
-            if (glyph == GET_BE_WORD(cf1->GlyphArray[i]))
-                return i;
+        while (lo <= hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            WORD g = GET_BE_WORD(cf1->GlyphArray[mid]);
+            if (glyph < g)
+                hi = mid - 1;
+            else if (glyph > g)
+                lo = mid + 1;
+            else
+                return mid;
+        }
         return -1;
     }
     else if (GET_BE_WORD(cf1->CoverageFormat) == 2)
     {
         const OT_CoverageFormat2* cf2;
-        int i;
-        int count;
+        int count, lo, hi;
         cf2 = (const OT_CoverageFormat2*)cf1;
 
         count = GET_BE_WORD(cf2->RangeCount);
         TRACE("Coverage Format 2, %i ranges\n",count);
-        for (i = 0; i < count; i++)
+        lo = 0;
+        hi = count - 1;
+        while (lo <= hi)
         {
-            if (glyph < GET_BE_WORD(cf2->RangeRecord[i].Start))
-                return -1;
-            if ((glyph >= GET_BE_WORD(cf2->RangeRecord[i].Start)) &&
-                (glyph <= GET_BE_WORD(cf2->RangeRecord[i].End)))
-            {
-                return (GET_BE_WORD(cf2->RangeRecord[i].StartCoverageIndex) +
-                    glyph - GET_BE_WORD(cf2->RangeRecord[i].Start));
-            }
+            int mid = lo + (hi - lo) / 2;
+            WORD start = GET_BE_WORD(cf2->RangeRecord[mid].Start);
+            WORD end = GET_BE_WORD(cf2->RangeRecord[mid].End);
+            if (glyph < start)
+                hi = mid - 1;
+            else if (glyph > end)
+                lo = mid + 1;
+            else
+                return (GET_BE_WORD(cf2->RangeRecord[mid].StartCoverageIndex) +
+                    glyph - start);
         }
         return -1;
     }
@@ -1793,27 +1826,36 @@ static int GPOS_apply_PairAdjustment(const OT_LookupTable *look, const SCRIPT_AN
             index = GSUB_is_glyph_covered((const BYTE*)ppf1+offset, glyphs[glyph_index]);
             if (index != -1 && index < GET_BE_WORD(ppf1->PairSetCount))
             {
-                int k;
-                int pair_count;
+                int pair_count, lo, hi, rec_words;
+                WORD target = glyphs[glyph_index + write_dir];
                 const GPOS_PairSet *ps;
-                const GPOS_PairValueRecord *pair_val_rec;
+                const WORD *base;
                 offset = GET_BE_WORD(ppf1->PairSetOffset[index]);
                 ps = (const GPOS_PairSet*)((const BYTE*)ppf1+offset);
                 pair_count = GET_BE_WORD(ps->PairValueCount);
-                pair_val_rec = ps->PairValueRecord;
-                for (k = 0; k < pair_count; k++)
+                base = (const WORD *)ps->PairValueRecord;
+                rec_words = 1 + val_fmt1_size + val_fmt2_size;
+                lo = 0;
+                hi = pair_count - 1;
+                while (lo <= hi)
                 {
+                    int mid = lo + (hi - lo) / 2;
+                    const GPOS_PairValueRecord *pair_val_rec =
+                            (const GPOS_PairValueRecord *)(base + mid * rec_words);
                     WORD second_glyph = GET_BE_WORD(pair_val_rec->SecondGlyph);
-                    if (glyphs[glyph_index+write_dir] == second_glyph)
+                    if (target < second_glyph)
+                        hi = mid - 1;
+                    else if (target > second_glyph)
+                        lo = mid + 1;
+                    else
                     {
                         int next = 1;
-                        TRACE("Format 1: Found Pair %x,%x\n",glyphs[glyph_index],glyphs[glyph_index+write_dir]);
+                        TRACE("Format 1: Found Pair %x,%x\n",glyphs[glyph_index],target);
                         apply_pair_value(ppf1, ValueFormat1, ValueFormat2,
                                 pair_val_rec->Value1, ppem, adjust, advance);
                         if (ValueFormat2) next++;
                         return next;
                     }
-                    pair_val_rec = (const GPOS_PairValueRecord *)(pair_val_rec->Value1 + val_fmt1_size + val_fmt2_size);
                 }
             }
         }

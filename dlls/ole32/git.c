@@ -57,6 +57,7 @@ typedef struct StdGITEntry
   IStream* stream; /* Holds the marshalled interface */
 
   struct list entry;
+  struct list hash_entry;
 } StdGITEntry;
 
 /* Class data */
@@ -65,6 +66,9 @@ typedef struct StdGlobalInterfaceTableImpl
   IGlobalInterfaceTable IGlobalInterfaceTable_iface;
 
   struct list list;
+  struct list *buckets;
+  size_t bucket_count;
+  size_t count;
   ULONG nextCookie;
   
 } StdGlobalInterfaceTableImpl;
@@ -86,8 +90,42 @@ static inline StdGlobalInterfaceTableImpl *impl_from_IGlobalInterfaceTable(IGlob
   return CONTAINING_RECORD(iface, StdGlobalInterfaceTableImpl, IGlobalInterfaceTable_iface);
 }
 
+static inline DWORD git_hash_cookie(DWORD cookie)
+{
+  cookie ^= cookie >> 16;
+  cookie *= 0x45d9f3bu;
+  cookie ^= cookie >> 16;
+  return cookie;
+}
+
+static void git_hash_grow(StdGlobalInterfaceTableImpl *This)
+{
+  size_t new_count = This->bucket_count ? This->bucket_count * 2 : 64;
+  struct list *new_buckets;
+  StdGITEntry *e;
+  size_t i;
+
+  new_buckets = malloc(new_count * sizeof(*new_buckets));
+  if (!new_buckets) return;
+  for (i = 0; i < new_count; i++)
+    list_init(&new_buckets[i]);
+
+  This->count = 0;
+  LIST_FOR_EACH_ENTRY(e, &This->list, StdGITEntry, entry)
+  {
+    if (e->hash_entry.next != &e->hash_entry)
+      list_remove(&e->hash_entry);
+    list_add_head(&new_buckets[git_hash_cookie(e->cookie) & (new_count - 1)], &e->hash_entry);
+    This->count++;
+  }
+
+  free(This->buckets);
+  This->buckets = new_buckets;
+  This->bucket_count = new_count;
+}
+
 /***
- * A helper function to traverse the list and find the entry that matches the cookie.
+ * A helper function to find the entry that matches the cookie.
  * Returns NULL if not found. Must be called inside git_section critical section.
  */
 static StdGITEntry* StdGlobalInterfaceTable_FindEntry(StdGlobalInterfaceTableImpl* This,
@@ -97,9 +135,20 @@ static StdGITEntry* StdGlobalInterfaceTable_FindEntry(StdGlobalInterfaceTableImp
 
   TRACE("%p, %#lx.\n", This, cookie);
 
-  LIST_FOR_EACH_ENTRY(e, &This->list, StdGITEntry, entry) {
-    if (e->cookie == cookie)
-      return e;
+  if (This->buckets)
+  {
+    struct list *bucket = &This->buckets[git_hash_cookie(cookie) & (This->bucket_count - 1)];
+    LIST_FOR_EACH_ENTRY(e, bucket, StdGITEntry, hash_entry) {
+      if (e->cookie == cookie)
+        return e;
+    }
+  }
+  else
+  {
+    LIST_FOR_EACH_ENTRY(e, &This->list, StdGITEntry, entry) {
+      if (e->cookie == cookie)
+        return e;
+    }
   }
 
   TRACE("Entry not found\n");
@@ -196,9 +245,17 @@ StdGlobalInterfaceTable_RegisterInterfaceInGlobal(
   entry->stream = stream;
   entry->cookie = This->nextCookie;
   This->nextCookie++; /* inc the cookie count */
+  list_init(&entry->hash_entry);
 
   /* insert the new entry at the end of the list */
   list_add_tail(&This->list, &entry->entry);
+  if (!This->buckets || (This->count + 1) * 4 >= This->bucket_count * 3)
+    git_hash_grow(This);
+  if (This->buckets && entry->hash_entry.next == &entry->hash_entry)
+  {
+    list_add_head(&This->buckets[git_hash_cookie(entry->cookie) & (This->bucket_count - 1)], &entry->hash_entry);
+    This->count++;
+  }
 
   /* and return the cookie */
   *pdwCookie = entry->cookie;
@@ -229,6 +286,11 @@ StdGlobalInterfaceTable_RevokeInterfaceFromGlobal(
   }
 
   list_remove(&entry->entry);
+  if (entry->hash_entry.next != &entry->hash_entry)
+  {
+    list_remove(&entry->hash_entry);
+    This->count--;
+  }
 
   LeaveCriticalSection(&git_section);
   
@@ -306,7 +368,7 @@ HRESULT WINAPI GlobalInterfaceTable_CreateInstance(IClassFactory *iface, IUnknow
 
     if (!std_git)
     {
-        git = malloc(sizeof(*git));
+        git = calloc(1, sizeof(*git));
         if (!git) return E_OUTOFMEMORY;
 
         git->IGlobalInterfaceTable_iface.lpVtbl = &StdGlobalInterfaceTableImpl_Vtbl;
@@ -341,5 +403,6 @@ void release_std_git(void)
         free(entry);
     }
 
+    free(git->buckets);
     free(git);
 }

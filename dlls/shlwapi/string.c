@@ -26,6 +26,7 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "winreg.h"
 #define NO_SHLWAPI_REG
 #define NO_SHLWAPI_STREAM
 #include "shlwapi.h"
@@ -47,37 +48,169 @@ static HRESULT _SHStrDupAW(LPCWSTR,LPSTR*);
 
 DWORD WINAPI SHTruncateString(LPSTR lpStr, DWORD size);
 
+struct numfmt_cache
+{
+  BOOL valid;
+  LCID lcid;
+  UINT leading_zero;
+  UINT negative_order;
+  UINT grouping;
+  WCHAR decimal[8];
+  WCHAR thousand[8];
+};
+
+static SRWLOCK numfmt_cache_lock = SRWLOCK_INIT;
+static struct numfmt_cache numfmt_cache;
+static ULONGLONG numfmt_cache_gen;
+static HKEY numfmt_watch_key;
+static HANDLE numfmt_watch_event;
+static BOOL numfmt_watch_armed;
+
+void shlwapi_numfmt_cleanup(void);
+void shlwapi_numfmt_cleanup(void)
+{
+  AcquireSRWLockExclusive(&numfmt_cache_lock);
+  numfmt_cache.valid = FALSE;
+  numfmt_watch_armed = FALSE;
+  numfmt_cache_gen++;
+  if (numfmt_watch_key)
+  {
+    RegCloseKey(numfmt_watch_key);
+    numfmt_watch_key = NULL;
+  }
+  if (numfmt_watch_event)
+  {
+    CloseHandle(numfmt_watch_event);
+    numfmt_watch_event = NULL;
+  }
+  ReleaseSRWLockExclusive(&numfmt_cache_lock);
+}
+
 static void FillNumberFmt(NUMBERFMTW *fmt, LPWSTR decimal_buffer, int decimal_bufwlen,
                           LPWSTR thousand_buffer, int thousand_bufwlen)
 {
+  LCID cur_lcid = GetUserDefaultLCID();
+  struct numfmt_cache loc;
   WCHAR grouping[64];
   WCHAR *c;
+  ULONGLONG gen = 0;
+  BOOL can_cache = FALSE;
+  BOOL need_arm = FALSE;
 
-  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_ILZERO|LOCALE_RETURN_NUMBER, (LPWSTR)&fmt->LeadingZero, sizeof(fmt->LeadingZero)/sizeof(WCHAR));
-  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_INEGNUMBER|LOCALE_RETURN_NUMBER, (LPWSTR)&fmt->NegativeOrder, sizeof(fmt->NegativeOrder)/sizeof(WCHAR));
-  fmt->NumDigits = 0;
-  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, decimal_buffer, decimal_bufwlen);
-  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_STHOUSAND, thousand_buffer, thousand_bufwlen);
-  fmt->lpThousandSep = thousand_buffer;
-  fmt->lpDecimalSep = decimal_buffer;
+  AcquireSRWLockShared(&numfmt_cache_lock);
+  if (numfmt_watch_armed && numfmt_watch_event &&
+      WaitForSingleObject(numfmt_watch_event, 0) == WAIT_TIMEOUT)
+  {
+    if (numfmt_cache.valid && numfmt_cache.lcid == cur_lcid)
+    {
+      loc = numfmt_cache;
+      ReleaseSRWLockShared(&numfmt_cache_lock);
+      fmt->NumDigits = 0;
+      fmt->LeadingZero = loc.leading_zero;
+      fmt->Grouping = loc.grouping;
+      fmt->NegativeOrder = loc.negative_order;
+      lstrcpynW(decimal_buffer, loc.decimal, decimal_bufwlen);
+      lstrcpynW(thousand_buffer, loc.thousand, thousand_bufwlen);
+      fmt->lpDecimalSep = decimal_buffer;
+      fmt->lpThousandSep = thousand_buffer;
+      return;
+    }
+    gen = numfmt_cache_gen;
+    can_cache = TRUE;
+  }
+  else
+  {
+    need_arm = TRUE;
+  }
+  ReleaseSRWLockShared(&numfmt_cache_lock);
+
+  if (need_arm)
+  {
+    AcquireSRWLockExclusive(&numfmt_cache_lock);
+    if (!numfmt_watch_armed || !numfmt_watch_event ||
+        WaitForSingleObject(numfmt_watch_event, 0) != WAIT_TIMEOUT)
+    {
+      numfmt_cache.valid = FALSE;
+      numfmt_cache_gen++;
+      numfmt_watch_armed = FALSE;
+      if (numfmt_watch_key)
+      {
+        RegCloseKey(numfmt_watch_key);
+        numfmt_watch_key = NULL;
+      }
+      if (!numfmt_watch_event)
+        numfmt_watch_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+      else
+        ResetEvent(numfmt_watch_event);
+      if (numfmt_watch_event &&
+          !RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\International", 0, KEY_NOTIFY, &numfmt_watch_key) &&
+          !RegNotifyChangeKeyValue(numfmt_watch_key, FALSE,
+                                   REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC,
+                                   numfmt_watch_event, TRUE))
+      {
+        numfmt_watch_armed = TRUE;
+      }
+      else if (numfmt_watch_key)
+      {
+        RegCloseKey(numfmt_watch_key);
+        numfmt_watch_key = NULL;
+      }
+    }
+    if (numfmt_watch_armed && numfmt_watch_event &&
+        WaitForSingleObject(numfmt_watch_event, 0) == WAIT_TIMEOUT)
+    {
+      gen = numfmt_cache_gen;
+      can_cache = TRUE;
+    }
+    ReleaseSRWLockExclusive(&numfmt_cache_lock);
+  }
+
+  memset(&loc, 0, sizeof(loc));
+  loc.lcid = cur_lcid;
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_ILZERO|LOCALE_RETURN_NUMBER, (LPWSTR)&loc.leading_zero, sizeof(loc.leading_zero)/sizeof(WCHAR));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_INEGNUMBER|LOCALE_RETURN_NUMBER, (LPWSTR)&loc.negative_order, sizeof(loc.negative_order)/sizeof(WCHAR));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, loc.decimal, ARRAY_SIZE(loc.decimal));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_STHOUSAND, loc.thousand, ARRAY_SIZE(loc.thousand));
 
   /* 
    * Converting grouping string to number as described on 
    * http://blogs.msdn.com/oldnewthing/archive/2006/04/18/578251.aspx
    */
-  fmt->Grouping = 0;
+  loc.grouping = 0;
+  grouping[0] = 0;
   GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SGROUPING, grouping, ARRAY_SIZE(grouping));
   for (c = grouping; *c; c++)
     if (*c >= '0' && *c < '9')
     {
-      fmt->Grouping *= 10;
-      fmt->Grouping += *c - '0';
+      loc.grouping *= 10;
+      loc.grouping += *c - '0';
     }
 
-  if (fmt->Grouping % 10 == 0)
-    fmt->Grouping /= 10;
+  if (loc.grouping % 10 == 0)
+    loc.grouping /= 10;
   else
-    fmt->Grouping *= 10;
+    loc.grouping *= 10;
+
+  if (can_cache && GetUserDefaultLCID() == cur_lcid)
+  {
+    AcquireSRWLockExclusive(&numfmt_cache_lock);
+    if (numfmt_watch_armed && numfmt_watch_event && numfmt_cache_gen == gen &&
+        WaitForSingleObject(numfmt_watch_event, 0) == WAIT_TIMEOUT)
+    {
+      numfmt_cache = loc;
+      numfmt_cache.valid = TRUE;
+    }
+    ReleaseSRWLockExclusive(&numfmt_cache_lock);
+  }
+
+  fmt->NumDigits = 0;
+  fmt->LeadingZero = loc.leading_zero;
+  fmt->Grouping = loc.grouping;
+  fmt->NegativeOrder = loc.negative_order;
+  lstrcpynW(decimal_buffer, loc.decimal, decimal_bufwlen);
+  lstrcpynW(thousand_buffer, loc.thousand, thousand_bufwlen);
+  fmt->lpDecimalSep = decimal_buffer;
+  fmt->lpThousandSep = thousand_buffer;
 }
 
 /*************************************************************************

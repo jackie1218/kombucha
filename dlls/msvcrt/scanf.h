@@ -120,10 +120,10 @@
 #endif /* STRING_LEN */
 #else /* STRING */
 #ifdef WIDE_SCANF
-#define _GETC_FUNC_(file) fgetwc(file)
+#define _GETC_FUNC_(file) _fgetwc_nolock(file)
 #define _STRTOD_NAME_(func) filew_ ## func
-#define _GETC_(file) (consumed++, fgetwc(file))
-#define _UNGETC_(nch, file) do { ungetwc(nch, file); consumed--; } while(0)
+#define _GETC_(file) (consumed++, _fgetwc_nolock(file))
+#define _UNGETC_(nch, file) do { _ungetwc_nolock(nch, file); consumed--; } while(0)
 #define _LOCK_FILE_(file) _lock_file(file)
 #define _UNLOCK_FILE_(file) _unlock_file(file)
 #ifdef SECURE
@@ -132,10 +132,10 @@
 #define _FUNCTION_ static int vfwscanf_l(FILE* file, const wchar_t *format, _locale_t locale, va_list ap)
 #endif /* SECURE */
 #else /* WIDE_SCANF */
-#define _GETC_FUNC_(file) fgetc(file)
+#define _GETC_FUNC_(file) _fgetc_nolock(file)
 #define _STRTOD_NAME_(func) file_ ## func
-#define _GETC_(file) (consumed++, fgetc(file))
-#define _UNGETC_(nch, file) do { ungetc(nch, file); consumed--; } while(0)
+#define _GETC_(file) (consumed++, _fgetc_nolock(file))
+#define _UNGETC_(nch, file) do { _ungetc_nolock(nch, file); consumed--; } while(0)
 #define _LOCK_FILE_(file) _lock_file(file)
 #define _UNLOCK_FILE_(file) _unlock_file(file)
 #ifdef SECURE
@@ -628,18 +628,19 @@ _FUNCTION_ {
 	    case '[': {
                     _CHAR_ *str = suppress ? NULL : va_arg(ap, _CHAR_*);
                     _CHAR_ *sptr = str;
-		    RTL_BITMAP bitMask;
-                    ULONG *Mask;
 		    int invert = 0; /* Set if we are NOT to find the chars */
+                    unsigned int c0, c1, b;
 #ifdef SECURE
                     unsigned size = suppress ? UINT_MAX : va_arg(ap, unsigned);
 #else
                     unsigned size = UINT_MAX;
 #endif
-
-		    /* Init our bitmap */
-		    Mask = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, _BITMAPSIZE_/8);
-		    RtlInitializeBitMap(&bitMask, Mask, _BITMAPSIZE_);
+#ifdef WIDE_SCANF
+                    ULONG *Mask = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, _BITMAPSIZE_/8);
+#else
+                    unsigned char bitMask[32];
+                    memset(bitMask, 0, sizeof(bitMask));
+#endif
 
 		    /* Read the format */
 		    format++;
@@ -648,35 +649,55 @@ _FUNCTION_ {
 			format++;
 		    }
 		    if(*format == ']') {
-			RtlSetBits(&bitMask, ']', 1);
+#ifdef WIDE_SCANF
+			Mask[(unsigned int)']' >> 5] |= 1u << ((unsigned int)']' & 31);
+#else
+			bitMask[(unsigned char)']' >> 3] |= 1u << ((unsigned char)']' & 7);
+#endif
 			format++;
 		    }
                     while(*format && (*format != ']')) {
 			/* According to msdn:
 			 * "Note that %[a-z] and %[z-a] are interpreted as equivalent to %[abcde...z]." */
                         if(format[1] == '-' && format[2] && format[2] != ']') {
-                            if ((_UCHAR_)format[0] < (_UCHAR_)format[2])
-                                RtlSetBits(&bitMask, (_UCHAR_)format[0], (_UCHAR_)format[2] - (_UCHAR_)format[0] + 1);
-                            else
-                                RtlSetBits(&bitMask, (_UCHAR_)format[2], (_UCHAR_)format[0] - (_UCHAR_)format[2] + 1);
+#ifdef WIDE_SCANF
+                            c0 = (wchar_t)format[0];
+                            c1 = (wchar_t)format[2];
+                            if (c0 > c1) { b = c0; c0 = c1; c1 = b; }
+                            for (b = c0; b <= c1; b++)
+                                Mask[b >> 5] |= 1u << (b & 31);
+#else
+                            c0 = (unsigned char)format[0];
+                            c1 = (unsigned char)format[2];
+                            if (c0 > c1) { b = c0; c0 = c1; c1 = b; }
+                            for (b = c0; b <= c1; b++)
+                                bitMask[b >> 3] |= 1u << (b & 7);
+#endif
 			    format += 2;
-			} else
-			    RtlSetBits(&bitMask, (_UCHAR_)*format, 1);
+			} else {
+#ifdef WIDE_SCANF
+                            b = (wchar_t)*format;
+                            Mask[b >> 5] |= 1u << (b & 31);
+#else
+                            b = (unsigned char)*format;
+                            bitMask[b >> 3] |= 1u << (b & 7);
+#endif
+                        }
 			format++;
 		    }
                     /* read until char is not suitable */
                     while ((width != 0) && (nch != _EOF_)) {
-			if(!invert) {
-			    if(RtlAreBitsSet(&bitMask, nch, 1)) {
-				if (!suppress) *sptr++ = _CHAR2SUPPORTED_(nch);
-			    } else
-				break;
-			} else {
-			    if(RtlAreBitsClear(&bitMask, nch, 1)) {
-				if (!suppress) *sptr++ = _CHAR2SUPPORTED_(nch);
-			    } else
-				break;
-			}
+#ifdef WIDE_SCANF
+                        unsigned int u = (wchar_t)nch;
+                        unsigned int match = (Mask[u >> 5] >> (u & 31)) & 1u;
+#else
+                        unsigned int u = (unsigned char)nch;
+                        unsigned int match = (bitMask[u >> 3] >> (u & 7)) & 1u;
+#endif
+                        if (match != (unsigned int)invert) {
+                            if (!suppress) *sptr++ = _CHAR2SUPPORTED_(nch);
+                        } else
+                            break;
                         st++;
                         nch = _GETC_(file);
                         if (width>0) width--;
@@ -684,13 +705,17 @@ _FUNCTION_ {
                         else {
                             _UNLOCK_FILE_(file);
                             *str = 0;
+#ifdef WIDE_SCANF
                             HeapFree(GetProcessHeap(), 0, Mask);
+#endif
                             return rd;
                         }
                     }
                     /* terminate */
                     if (!suppress) *sptr = 0;
+#ifdef WIDE_SCANF
 		    HeapFree(GetProcessHeap(), 0, Mask);
+#endif
                 }
                 break;
             default:

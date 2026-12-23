@@ -204,9 +204,44 @@ void reverse_bgr8(UINT bytesperpixel, LPBYTE bits, UINT width, UINT height, INT 
     UINT x, y;
     BYTE *pixel, temp;
 
+    if (bytesperpixel == 4)
+    {
+        for (y = 0; y < height; y++)
+        {
+            pixel = bits + (INT_PTR)stride * (INT)y;
+
+            for (x = 0; x < width; x++)
+            {
+                DWORD v;
+                memcpy(&v, pixel, 4);
+                v = (v & 0xff00ff00u) | ((v & 0x00ff0000u) >> 16) | ((v & 0x000000ffu) << 16);
+                memcpy(pixel, &v, 4);
+                pixel += 4;
+            }
+        }
+        return;
+    }
+
+    if (bytesperpixel == 3)
+    {
+        for (y = 0; y < height; y++)
+        {
+            pixel = bits + (INT_PTR)stride * (INT)y;
+
+            for (x = 0; x < width; x++)
+            {
+                temp = pixel[2];
+                pixel[2] = pixel[0];
+                pixel[0] = temp;
+                pixel += 3;
+            }
+        }
+        return;
+    }
+
     for (y=0; y<height; y++)
     {
-        pixel = bits + stride * (INT)y;
+        pixel = bits + (INT_PTR)stride * (INT)y;
 
         for (x=0; x<width; x++)
         {

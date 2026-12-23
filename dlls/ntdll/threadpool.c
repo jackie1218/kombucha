@@ -132,6 +132,13 @@ struct io_completion
     ULONG_PTR cvalue;
 };
 
+struct timer_heap
+{
+    struct threadpool_object **entries;
+    unsigned int count;
+    unsigned int capacity;
+};
+
 /* internal threadpool object representation */
 struct threadpool_object
 {
@@ -155,6 +162,8 @@ struct threadpool_object
     struct list             pool_entry;
     RTL_CONDITION_VARIABLE  finished_event;
     RTL_CONDITION_VARIABLE  group_finished_event;
+    LONG                    num_finish_waiters;
+    LONG                    num_group_waiters;
     HANDLE                  completed_event;
     LONG                    num_pending_callbacks;
     LONG                    num_running_callbacks;
@@ -177,7 +186,8 @@ struct threadpool_object
             /* information about the timer, locked via timerqueue.cs */
             BOOL            timer_initialized;
             BOOL            timer_pending;
-            struct list     timer_entry;
+            unsigned int    heap_index;
+            struct timer_heap *heap;
             BOOL            timer_set;
             ULONGLONG       timeout;
             LONG            period;
@@ -251,8 +261,12 @@ static struct
     LONG                    objcount;
     BOOL                    thread_running;
     HANDLE                  timers[2];
-    struct list             abs_timers;
-    struct list             rel_timers;
+    struct timer_heap       abs_timers;
+    struct timer_heap       rel_timers;
+    ULONGLONG               last_abs_timeout;
+    ULONGLONG               last_rel_timeout;
+    BOOL                    abs_timer_armed;
+    BOOL                    rel_timer_armed;
 }
 timerqueue =
 {
@@ -260,8 +274,12 @@ timerqueue =
     0,                                          /* objcount */
     FALSE,                                      /* thread_running */
     { 0, 0 },                                   /* timers */
-    LIST_INIT( timerqueue.abs_timers ),         /* abs_timers */
-    LIST_INIT( timerqueue.rel_timers )          /* rel_timers */
+    { NULL, 0, 0 },                             /* abs_timers */
+    { NULL, 0, 0 },                             /* rel_timers */
+    0,                                          /* last_abs_timeout */
+    0,                                          /* last_rel_timeout */
+    FALSE,                                      /* abs_timer_armed */
+    FALSE                                       /* rel_timer_armed */
 };
 
 static RTL_CRITICAL_SECTION_DEBUG timerqueue_debug =
@@ -395,7 +413,11 @@ static BOOL array_reserve(void **elements, unsigned int *capacity, unsigned int 
     if (new_capacity < count)
         new_capacity = max_capacity;
 
-    if (!(new_elements = RtlReAllocateHeap( GetProcessHeap(), 0, *elements, new_capacity * size )))
+    if (*elements)
+        new_elements = RtlReAllocateHeap( GetProcessHeap(), 0, *elements, (SIZE_T)new_capacity * size );
+    else
+        new_elements = RtlAllocateHeap( GetProcessHeap(), 0, (SIZE_T)new_capacity * size );
+    if (!new_elements)
         return FALSE;
 
     *elements = new_elements;
@@ -1058,27 +1080,101 @@ NTSTATUS WINAPI RtlDeleteTimer(HANDLE TimerQueue, HANDLE Timer,
     return status;
 }
 
+static void timer_heap_sift_up( struct timer_heap *heap, unsigned int idx )
+{
+    struct threadpool_object *timer = heap->entries[idx];
+
+    while (idx > 0)
+    {
+        unsigned int parent = (idx - 1) >> 1;
+        struct threadpool_object *p = heap->entries[parent];
+        if (p->u.timer.timeout <= timer->u.timer.timeout) break;
+        heap->entries[idx] = p;
+        p->u.timer.heap_index = idx;
+        idx = parent;
+    }
+    heap->entries[idx] = timer;
+    timer->u.timer.heap_index = idx;
+}
+
+static void timer_heap_sift_down( struct timer_heap *heap, unsigned int idx )
+{
+    struct threadpool_object *timer = heap->entries[idx];
+    unsigned int count = heap->count;
+
+    for (;;)
+    {
+        unsigned int left = (idx << 1) + 1;
+        unsigned int right = left + 1;
+        unsigned int smallest = idx;
+        ULONGLONG min_timeout = timer->u.timer.timeout;
+
+        if (left < count && heap->entries[left]->u.timer.timeout < min_timeout)
+        {
+            smallest = left;
+            min_timeout = heap->entries[left]->u.timer.timeout;
+        }
+        if (right < count && heap->entries[right]->u.timer.timeout < min_timeout)
+            smallest = right;
+        if (smallest == idx) break;
+        heap->entries[idx] = heap->entries[smallest];
+        heap->entries[idx]->u.timer.heap_index = idx;
+        idx = smallest;
+    }
+    heap->entries[idx] = timer;
+    timer->u.timer.heap_index = idx;
+}
+
+static void timer_heap_push( struct timer_heap *heap, struct threadpool_object *timer )
+{
+    unsigned int idx = heap->count++;
+
+    assert( idx < heap->capacity );
+    heap->entries[idx] = timer;
+    timer->u.timer.heap_index = idx;
+    timer->u.timer.heap = heap;
+    timer->u.timer.timer_pending = TRUE;
+    timer_heap_sift_up( heap, idx );
+}
+
+static void timer_heap_remove( struct timer_heap *heap, struct threadpool_object *timer )
+{
+    unsigned int idx = timer->u.timer.heap_index;
+    unsigned int last;
+
+    assert( idx < heap->count && heap->entries[idx] == timer );
+    last = --heap->count;
+    timer->u.timer.timer_pending = FALSE;
+    timer->u.timer.heap = NULL;
+    if (idx < last)
+    {
+        struct threadpool_object *moved = heap->entries[last];
+        heap->entries[idx] = moved;
+        moved->u.timer.heap_index = idx;
+        if (idx > 0 && moved->u.timer.timeout < heap->entries[(idx - 1) >> 1]->u.timer.timeout)
+            timer_heap_sift_up( heap, idx );
+        else
+            timer_heap_sift_down( heap, idx );
+    }
+}
+
 /***********************************************************************
  *           submit_expired_timers     (internal)
  *
  * timerqueue.cs held by caller.
  */
-static void submit_expired_timers( struct list *queue, ULONGLONG queue_now, ULONGLONG rel_now )
+static void submit_expired_timers( struct timer_heap *queue, ULONGLONG queue_now, ULONGLONG rel_now )
 {
-    struct threadpool_object *other_timer;
-    struct list *ptr;
-
-    while ((ptr = list_head( queue )))
+    while (queue->count)
     {
-        struct threadpool_object *timer = LIST_ENTRY( ptr, struct threadpool_object, u.timer.timer_entry );
+        struct threadpool_object *timer = queue->entries[0];
         assert( timer->type == TP_OBJECT_TYPE_TIMER );
         assert( timer->u.timer.timer_pending );
         if (timer->u.timer.timeout > queue_now)
             return;
 
         /* Queue a new callback in one of the worker threads. */
-        list_remove( &timer->u.timer.timer_entry );
-        timer->u.timer.timer_pending = FALSE;
+        timer_heap_remove( queue, timer );
         tp_object_submit( timer, FALSE );
 
         /* Insert the timer back into the queue, except it's marked for shutdown. */
@@ -1092,15 +1188,7 @@ static void submit_expired_timers( struct list *queue, ULONGLONG queue_now, ULON
             if (timer->u.timer.timeout <= rel_now)
                 timer->u.timer.timeout = rel_now + 1;
 
-            LIST_FOR_EACH_ENTRY( other_timer, &timerqueue.rel_timers,
-                    struct threadpool_object, u.timer.timer_entry )
-            {
-                assert( other_timer->type == TP_OBJECT_TYPE_TIMER );
-                if (timer->u.timer.timeout < other_timer->u.timer.timeout)
-                    break;
-            }
-            list_add_before( &other_timer->u.timer.timer_entry, &timer->u.timer.timer_entry );
-            timer->u.timer.timer_pending = TRUE;
+            timer_heap_push( &timerqueue.rel_timers, timer );
         }
     }
 }
@@ -1110,16 +1198,40 @@ static void submit_expired_timers( struct list *queue, ULONGLONG queue_now, ULON
  *
  * timerqueue.cs held by caller.
  */
-static ULONGLONG get_next_timeout( struct list *list )
+static ULONGLONG get_next_timeout( const struct timer_heap *heap )
 {
     ULONGLONG timeout_lower, timeout_upper, new_timeout;
-    struct threadpool_object *other_timer;
+    struct threadpool_object *first;
+    unsigned int cand[64], cand_count;
 
-    timeout_lower = timeout_upper = MAXLONGLONG;
+    if (!heap->count)
+        return MAXLONGLONG;
 
-    /* Determine next timeout and use the window length to optimize wakeup times. */
-    LIST_FOR_EACH_ENTRY( other_timer, list, struct threadpool_object, u.timer.timer_entry )
+    first = heap->entries[0];
+    assert( first->type == TP_OBJECT_TYPE_TIMER );
+    timeout_lower = first->u.timer.timeout;
+    if (!first->u.timer.window_length)
+        return timeout_lower;
+
+    timeout_upper = timeout_lower + (ULONGLONG)first->u.timer.window_length * 10000;
+    if (timeout_upper < timeout_lower)
+        timeout_upper = MAXLONGLONG;
+
+    /* Determine next timeout in sorted order using the window length to optimize wakeup times. */
+    cand[0] = 0;
+    cand_count = 1;
+    while (cand_count)
     {
+        unsigned int best = 0, i, idx, left, right;
+        struct threadpool_object *other_timer;
+
+        for (i = 1; i < cand_count; i++)
+            if (heap->entries[cand[i]]->u.timer.timeout < heap->entries[cand[best]]->u.timer.timeout)
+                best = i;
+
+        idx = cand[best];
+        cand[best] = cand[--cand_count];
+        other_timer = heap->entries[idx];
         assert( other_timer->type == TP_OBJECT_TYPE_TIMER );
         if (other_timer->u.timer.timeout >= timeout_upper)
             break;
@@ -1128,35 +1240,73 @@ static ULONGLONG get_next_timeout( struct list *list )
         new_timeout   = timeout_lower + (ULONGLONG)other_timer->u.timer.window_length * 10000;
         if (new_timeout < timeout_upper)
             timeout_upper = new_timeout;
+
+        left = (idx << 1) + 1;
+        right = left + 1;
+        if (left < heap->count && heap->entries[left]->u.timer.timeout < timeout_upper)
+        {
+            if (cand_count < ARRAY_SIZE(cand))
+                cand[cand_count++] = left;
+            else
+                timeout_upper = heap->entries[left]->u.timer.timeout;
+        }
+        if (right < heap->count && heap->entries[right]->u.timer.timeout < timeout_upper)
+        {
+            if (cand_count < ARRAY_SIZE(cand))
+                cand[cand_count++] = right;
+            else
+                timeout_upper = heap->entries[right]->u.timer.timeout;
+        }
     }
     return timeout_lower;
 }
 
 /***********************************************************************
- *           update_timers             (internal)
+ *           update_abs_timer / update_rel_timer   (internal)
  *
  * timerqueue.cs held by caller.
  */
-static void update_timers( ULONGLONG rel_now )
+static void update_abs_timer( ULONGLONG abs_now, BOOL force )
+{
+    ULONGLONG next_timeout = get_next_timeout( &timerqueue.abs_timers );
+    LARGE_INTEGER timeout;
+
+    if (!force && timerqueue.abs_timer_armed &&
+        next_timeout == timerqueue.last_abs_timeout &&
+        (!abs_now || timerqueue.last_abs_timeout > abs_now))
+        return;
+
+    timeout.QuadPart = next_timeout;
+    NtSetTimer( timerqueue.timers[ABS_TIMER], &timeout, NULL, NULL, FALSE, 0, NULL );
+    timerqueue.last_abs_timeout = next_timeout;
+    timerqueue.abs_timer_armed = TRUE;
+}
+
+static void update_rel_timer( ULONGLONG rel_now, BOOL force )
 {
     LARGE_INTEGER timeout;
 
-    timeout.QuadPart = get_next_timeout( &timerqueue.abs_timers );
-    NtSetTimer( timerqueue.timers[ABS_TIMER], &timeout, NULL, NULL, FALSE, 0, NULL );
-
     if (timerqueue.objcount)
     {
-        timeout.QuadPart = get_next_timeout( &timerqueue.rel_timers );
-        if (timeout.QuadPart > rel_now)
-            timeout.QuadPart = rel_now - timeout.QuadPart;
+        ULONGLONG next_timeout = get_next_timeout( &timerqueue.rel_timers );
+        if (!force && timerqueue.rel_timer_armed &&
+            next_timeout == timerqueue.last_rel_timeout &&
+            timerqueue.last_rel_timeout > rel_now)
+            return;
+
+        if (next_timeout > rel_now)
+            timeout.QuadPart = rel_now - next_timeout;
         else
             timeout.QuadPart = 0;
+        timerqueue.last_rel_timeout = next_timeout;
+        timerqueue.rel_timer_armed = TRUE;
     }
     else
     {
         /* All timers have been destroyed, if no new timers are created
          * within some amount of time, then we can shutdown this thread. */
         timeout.QuadPart = (ULONGLONG)THREADPOOL_WORKER_TIMEOUT * -10000;
+        timerqueue.rel_timer_armed = FALSE;
     }
     NtSetTimer( timerqueue.timers[REL_TIMER], &timeout, NULL, NULL, FALSE, 0, NULL );
 }
@@ -1167,6 +1317,7 @@ static void update_timers( ULONGLONG rel_now )
 static void CALLBACK timerqueue_thread_proc( void *param )
 {
     LARGE_INTEGER abs_now, rel_now;
+    NTSTATUS wait_status;
 
     TRACE( "starting timer queue thread\n" );
     set_thread_name(L"wine_threadpool_timerqueue");
@@ -1179,12 +1330,20 @@ static void CALLBACK timerqueue_thread_proc( void *param )
 
         submit_expired_timers( &timerqueue.abs_timers, abs_now.QuadPart, rel_now.QuadPart );
         submit_expired_timers( &timerqueue.rel_timers, rel_now.QuadPart, rel_now.QuadPart );
-        update_timers( rel_now.QuadPart );
+        update_abs_timer( abs_now.QuadPart, FALSE );
+        update_rel_timer( rel_now.QuadPart, FALSE );
 
         RtlLeaveCriticalSection( &timerqueue.cs );
-        NtWaitForMultipleObjects( ARRAY_SIZE(timerqueue.timers),
+        wait_status = NtWaitForMultipleObjects( ARRAY_SIZE(timerqueue.timers),
                 timerqueue.timers, WaitAny, FALSE, NULL );
         RtlEnterCriticalSection( &timerqueue.cs );
+
+        if (wait_status == STATUS_WAIT_0 + ABS_TIMER)
+            timerqueue.abs_timer_armed = FALSE;
+        else if (wait_status == STATUS_WAIT_0 + REL_TIMER)
+            timerqueue.rel_timer_armed = FALSE;
+        else
+            timerqueue.abs_timer_armed = timerqueue.rel_timer_armed = FALSE;
 
         if (!timerqueue.objcount)
             break;
@@ -1192,6 +1351,8 @@ static void CALLBACK timerqueue_thread_proc( void *param )
 
     NtClose( timerqueue.timers[ABS_TIMER] );
     NtClose( timerqueue.timers[REL_TIMER] );
+    timerqueue.abs_timer_armed = FALSE;
+    timerqueue.rel_timer_armed = FALSE;
 
     timerqueue.thread_running = FALSE;
     RtlLeaveCriticalSection( &timerqueue.cs );
@@ -1234,12 +1395,24 @@ static NTSTATUS tp_timerqueue_lock( struct threadpool_object *timer )
 
     timer->u.timer.timer_initialized    = FALSE;
     timer->u.timer.timer_pending        = FALSE;
+    timer->u.timer.heap_index           = 0;
+    timer->u.timer.heap                 = NULL;
     timer->u.timer.timer_set            = FALSE;
     timer->u.timer.timeout              = 0;
     timer->u.timer.period               = 0;
     timer->u.timer.window_length        = 0;
 
     RtlEnterCriticalSection( &timerqueue.cs );
+
+    /* Reserve heap capacity up front so TpSetTimer never fails on OOM. */
+    if (!array_reserve( (void **)&timerqueue.abs_timers.entries, &timerqueue.abs_timers.capacity,
+                        timerqueue.objcount + 1, sizeof(*timerqueue.abs_timers.entries) ) ||
+        !array_reserve( (void **)&timerqueue.rel_timers.entries, &timerqueue.rel_timers.capacity,
+                        timerqueue.objcount + 1, sizeof(*timerqueue.rel_timers.entries) ))
+    {
+        RtlLeaveCriticalSection( &timerqueue.cs );
+        return STATUS_NO_MEMORY;
+    }
 
     /* Make sure that the timerqueue thread is running. */
     if (!timerqueue.thread_running)
@@ -1263,6 +1436,9 @@ static NTSTATUS tp_timerqueue_lock( struct threadpool_object *timer )
             RtlLeaveCriticalSection( &timerqueue.cs );
             return status;
         }
+
+        timerqueue.abs_timer_armed = FALSE;
+        timerqueue.rel_timer_armed = FALSE;
 
         status = RtlCreateUserThread( GetCurrentProcess(), NULL, FALSE, 0, 0, 0,
                                       timerqueue_thread_proc, NULL, &thread, NULL );
@@ -1298,20 +1474,18 @@ static void tp_timerqueue_unlock( struct threadpool_object *timer )
     {
         /* If timer was pending, remove it. */
         if (timer->u.timer.timer_pending)
-        {
-            list_remove( &timer->u.timer.timer_entry );
-            timer->u.timer.timer_pending = FALSE;
-        }
+            timer_heap_remove( timer->u.timer.heap, timer );
 
         /* If the last timer object was destroyed, then update timeout. */
         if (!--timerqueue.objcount)
         {
             LARGE_INTEGER rel_now;
 
-            assert( list_empty( &timerqueue.abs_timers ) );
-            assert( list_empty( &timerqueue.rel_timers ) );
+            assert( !timerqueue.abs_timers.count );
+            assert( !timerqueue.rel_timers.count );
             NtQueryPerformanceCounter( &rel_now, NULL );
-            update_timers( rel_now.QuadPart );
+            update_abs_timer( 0, FALSE );
+            update_rel_timer( rel_now.QuadPart, TRUE );
         }
 
         timer->u.timer.timer_initialized = FALSE;
@@ -1608,11 +1782,13 @@ static void tp_waitqueue_unlock( struct threadpool_object *wait )
 
 static void CALLBACK ioqueue_thread_proc( void *param )
 {
+    FILE_IO_COMPLETION_INFORMATION entries[32];
     struct io_completion *completion;
     struct threadpool_object *io;
     IO_STATUS_BLOCK iosb;
-    ULONG_PTR key, value;
+    ULONG_PTR value;
     BOOL destroy, skip;
+    ULONG i, removed;
     NTSTATUS status;
 
     TRACE( "starting I/O completion thread\n" );
@@ -1623,63 +1799,69 @@ static void CALLBACK ioqueue_thread_proc( void *param )
     for (;;)
     {
         RtlLeaveCriticalSection( &ioqueue.cs );
-        if ((status = NtRemoveIoCompletion( ioqueue.port, &key, &value, &iosb, NULL )))
-            ERR("NtRemoveIoCompletion failed, status %#lx.\n", status);
+        removed = 0;
+        if ((status = NtRemoveIoCompletionEx( ioqueue.port, entries, ARRAY_SIZE(entries), &removed, NULL, FALSE )))
+            ERR("NtRemoveIoCompletionEx failed, status %#lx.\n", status);
         RtlEnterCriticalSection( &ioqueue.cs );
 
-        destroy = skip = FALSE;
-        io = (struct threadpool_object *)key;
-
-        TRACE( "io %p, iosb.Status %#lx.\n", io, iosb.Status );
-
-        if (io && (io->shutdown || io->u.io.shutting_down))
+        for (i = 0; i < removed; i++)
         {
-            RtlEnterCriticalSection( &io->pool->cs );
-            if (!io->u.io.pending_count)
+            destroy = skip = FALSE;
+            io = (struct threadpool_object *)entries[i].CompletionKey;
+            value = entries[i].CompletionValue;
+            iosb = entries[i].IoStatusBlock;
+
+            TRACE( "io %p, iosb.Status %#lx.\n", io, iosb.Status );
+
+            if (io && (io->shutdown || io->u.io.shutting_down))
             {
-                if (io->u.io.skipped_count)
-                    --io->u.io.skipped_count;
-
-                if (io->u.io.skipped_count)
-                    skip = TRUE;
-                else
-                    destroy = TRUE;
-            }
-            RtlLeaveCriticalSection( &io->pool->cs );
-            if (skip) continue;
-        }
-
-        if (destroy)
-        {
-            --ioqueue.objcount;
-            TRACE( "Releasing io %p.\n", io );
-            io->shutdown = TRUE;
-            tp_object_release( io );
-        }
-        else if (io)
-        {
-            RtlEnterCriticalSection( &io->pool->cs );
-
-            TRACE( "pending_count %u.\n", io->u.io.pending_count );
-
-            if (io->u.io.pending_count)
-            {
-                --io->u.io.pending_count;
-                if (!array_reserve((void **)&io->u.io.completions, &io->u.io.completion_max,
-                        io->u.io.completion_count + 1, sizeof(*io->u.io.completions)))
+                RtlEnterCriticalSection( &io->pool->cs );
+                if (!io->u.io.pending_count)
                 {
-                    ERR( "Failed to allocate memory.\n" );
-                    RtlLeaveCriticalSection( &io->pool->cs );
-                    continue;
+                    if (io->u.io.skipped_count)
+                        --io->u.io.skipped_count;
+
+                    if (io->u.io.skipped_count)
+                        skip = TRUE;
+                    else
+                        destroy = TRUE;
                 }
-
-                completion = &io->u.io.completions[io->u.io.completion_count++];
-                completion->iosb = iosb;
-                completion->cvalue = value;
-
-                tp_object_submit( io, FALSE );
+                RtlLeaveCriticalSection( &io->pool->cs );
+                if (skip) continue;
             }
-            RtlLeaveCriticalSection( &io->pool->cs );
+
+            if (destroy)
+            {
+                --ioqueue.objcount;
+                TRACE( "Releasing io %p.\n", io );
+                io->shutdown = TRUE;
+                tp_object_release( io );
+            }
+            else if (io)
+            {
+                RtlEnterCriticalSection( &io->pool->cs );
+
+                TRACE( "pending_count %u.\n", io->u.io.pending_count );
+
+                if (io->u.io.pending_count)
+                {
+                    --io->u.io.pending_count;
+                    if (!array_reserve((void **)&io->u.io.completions, &io->u.io.completion_max,
+                            io->u.io.completion_count + 1, sizeof(*io->u.io.completions)))
+                    {
+                        ERR( "Failed to allocate memory.\n" );
+                        RtlLeaveCriticalSection( &io->pool->cs );
+                        continue;
+                    }
+
+                    completion = &io->u.io.completions[io->u.io.completion_count++];
+                    completion->iosb = iosb;
+                    completion->cvalue = value;
+
+                    tp_object_submit( io, FALSE );
+                }
+                RtlLeaveCriticalSection( &io->pool->cs );
+            }
         }
 
         if (!ioqueue.objcount)
@@ -1769,7 +1951,7 @@ static NTSTATUS tp_threadpool_alloc( struct threadpool **out )
     pool->objcount              = 0;
     pool->shutdown              = FALSE;
 
-    RtlInitializeCriticalSectionEx( &pool->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
+    RtlInitializeCriticalSectionEx( &pool->cs, 4000, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
     pool->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": threadpool.cs");
 
     for (i = 0; i < ARRAY_SIZE(pool->pools); ++i)
@@ -2004,6 +2186,8 @@ static void tp_object_initialize( struct threadpool_object *object, struct threa
     memset( &object->pool_entry, 0, sizeof(object->pool_entry) );
     RtlInitializeConditionVariable( &object->finished_event );
     RtlInitializeConditionVariable( &object->group_finished_event );
+    object->num_finish_waiters      = 0;
+    object->num_group_waiters       = 0;
     object->completed_event         = NULL;
     object->num_pending_callbacks   = 0;
     object->num_running_callbacks   = 0;
@@ -2078,6 +2262,7 @@ static void tp_object_submit( struct threadpool_object *object, BOOL signaled )
 {
     struct threadpool *pool = object->pool;
     NTSTATUS status = STATUS_UNSUCCESSFUL;
+    BOOL wake = FALSE;
 
     assert( !object->shutdown );
     assert( !pool->shutdown );
@@ -2102,10 +2287,17 @@ static void tp_object_submit( struct threadpool_object *object, BOOL signaled )
     if (status != STATUS_SUCCESS)
     {
         assert( pool->num_workers > 0 );
-        RtlWakeConditionVariable( &pool->update_event );
+        InterlockedIncrement( &pool->refcount );
+        wake = TRUE;
     }
 
     RtlLeaveCriticalSection( &pool->cs );
+
+    if (wake)
+    {
+        RtlWakeConditionVariable( &pool->update_event );
+        tp_threadpool_release( pool );
+    }
 }
 
 /***********************************************************************
@@ -2163,6 +2355,8 @@ static void tp_object_wait( struct threadpool_object *object, BOOL group_wait )
     struct threadpool *pool = object->pool;
 
     RtlEnterCriticalSection( &pool->cs );
+    if (group_wait) object->num_group_waiters++;
+    else object->num_finish_waiters++;
     while (!RtlDllShutdownInProgress() && !object_is_finished( object, group_wait ))
     {
         if (group_wait)
@@ -2170,6 +2364,8 @@ static void tp_object_wait( struct threadpool_object *object, BOOL group_wait )
         else
             RtlSleepConditionVariableCS( &object->finished_event, &pool->cs, NULL );
     }
+    if (group_wait) object->num_group_waiters--;
+    else object->num_finish_waiters--;
     RtlLeaveCriticalSection( &pool->cs );
 }
 
@@ -2421,13 +2617,13 @@ skip_cleanup:
     }
 
     object->num_running_callbacks--;
-    if (object_is_finished( object, TRUE ))
+    if (object->num_group_waiters && object_is_finished( object, TRUE ))
         RtlWakeAllConditionVariable( &object->group_finished_event );
 
     if (instance.associated)
     {
         object->num_associated_callbacks--;
-        if (object_is_finished( object, FALSE ))
+        if (object->num_finish_waiters && object_is_finished( object, FALSE ))
             RtlWakeAllConditionVariable( &object->finished_event );
     }
 }
@@ -3074,9 +3270,9 @@ static BOOL tp_set_timer( TP_TIMER *timer, LARGE_INTEGER *timeout, LONG period, 
 {
     struct threadpool_object *this = impl_from_TP_TIMER( timer );
     BOOL submit_timer = FALSE, was_timer_set;
-    struct threadpool_object *other_timer;
-    struct list *pending_timers;
-    ULONGLONG timestamp;
+    struct timer_heap *pending_timers = NULL;
+    LARGE_INTEGER rel_now;
+    ULONGLONG timestamp = 0;
 
     TRACE( "%p %p %lu %lu\n", timer, timeout, period, window_length );
 
@@ -3098,7 +3294,6 @@ static BOOL tp_set_timer( TP_TIMER *timer, LARGE_INTEGER *timeout, LONG period, 
         }
         else if (timeout->QuadPart < 0)
         {
-            LARGE_INTEGER rel_now;
             NtQueryPerformanceCounter( &rel_now, NULL );
             timestamp = rel_now.QuadPart - timeout->QuadPart;
             pending_timers = &timerqueue.rel_timers;
@@ -3110,7 +3305,6 @@ static BOOL tp_set_timer( TP_TIMER *timer, LARGE_INTEGER *timeout, LONG period, 
         }
         else
         {
-            LARGE_INTEGER rel_now;
             NtQueryPerformanceCounter( &rel_now, NULL );
             timestamp = rel_now.QuadPart + (ULONGLONG)period * 10000;
             pending_timers = &timerqueue.rel_timers;
@@ -3120,10 +3314,7 @@ static BOOL tp_set_timer( TP_TIMER *timer, LARGE_INTEGER *timeout, LONG period, 
 
     /* First remove existing timeout. */
     if (this->u.timer.timer_pending)
-    {
-        list_remove( &this->u.timer.timer_entry );
-        this->u.timer.timer_pending = FALSE;
-    }
+        timer_heap_remove( this->u.timer.heap, this );
 
     /* If the timer was enabled, then add it back to the queue. */
     if (timeout)
@@ -3132,24 +3323,16 @@ static BOOL tp_set_timer( TP_TIMER *timer, LARGE_INTEGER *timeout, LONG period, 
         this->u.timer.period        = period;
         this->u.timer.window_length = window_length;
 
-        LIST_FOR_EACH_ENTRY( other_timer, pending_timers, struct threadpool_object,
-                             u.timer.timer_entry )
-        {
-            assert( other_timer->type == TP_OBJECT_TYPE_TIMER );
-            if (this->u.timer.timeout < other_timer->u.timer.timeout)
-                break;
-        }
-        list_add_before( &other_timer->u.timer.timer_entry, &this->u.timer.timer_entry );
+        timer_heap_push( pending_timers, this );
 
         /* Update timeout if needed. */
-        if (list_head( pending_timers ) == &this->u.timer.timer_entry )
+        if (this->u.timer.heap_index == 0)
         {
-            LARGE_INTEGER rel_now;
-            NtQueryPerformanceCounter( &rel_now, NULL );
-            update_timers( rel_now.QuadPart );
+            if (pending_timers == &timerqueue.abs_timers)
+                update_abs_timer( 0, FALSE );
+            else
+                update_rel_timer( rel_now.QuadPart, FALSE );
         }
-
-        this->u.timer.timer_pending = TRUE;
     }
 
     RtlLeaveCriticalSection( &timerqueue.cs );

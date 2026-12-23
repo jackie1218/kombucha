@@ -136,29 +136,29 @@ static void TEXT_Ellipsify (HDC hdc, WCHAR *str, unsigned int max_len,
                             int *len_before, int *len_ellip)
 {
     unsigned int len_ellipsis;
-    unsigned int lo, mid, hi;
 
     len_ellipsis = lstrlenW (ELLIPSISW);
     if (len_ellipsis > max_len) len_ellipsis = max_len;
     if (*len_str > max_len - len_ellipsis)
         *len_str = max_len - len_ellipsis;
 
-    /* First do a quick binary search to get an upper bound for *len_str. */
-    if (*len_str > 0 &&
-        GetTextExtentExPointW(hdc, str, *len_str, width, NULL, NULL, size) &&
-        size->cx > width)
+    /* Use lpnFit to jump directly to the upper bound for *len_str in one call. */
+    if (*len_str > 0)
     {
-        for (lo = 0, hi = *len_str; lo < hi; )
+        if (width < 0)
         {
-            mid = (lo + hi) / 2;
-            if (!GetTextExtentExPointW(hdc, str, mid, width, NULL, NULL, size))
-                break;
-            if (size->cx > width)
-                hi = mid;
-            else
-                lo = mid + 1;
+            *len_str = 0;
         }
-        *len_str = hi;
+        else
+        {
+            INT fit = 0;
+            if (GetTextExtentExPointW(hdc, str, *len_str, width, &fit, NULL, size) &&
+                size->cx > width)
+            {
+                if ((unsigned int)fit + 1 < *len_str)
+                    *len_str = (unsigned int)fit + 1;
+            }
+        }
     }
     /* Now this should take only a couple iterations at most. */
     for ( ; ; )
@@ -233,6 +233,7 @@ static void TEXT_PathEllipsify (HDC hdc, WCHAR *str, unsigned int max_len,
     int len_ellipsis;
     int len_trailing;
     int len_under;
+    unsigned int prefix_len;
     WCHAR *lastBkSlash, *lastFwdSlash, *lastSlash;
 
     len_ellipsis = lstrlenW (ELLIPSISW);
@@ -260,6 +261,47 @@ static void TEXT_PathEllipsify (HDC hdc, WCHAR *str, unsigned int max_len,
      */
 
     len_under = 0;
+    prefix_len = lastSlash - str;
+    if (prefix_len > 0 &&
+        GetTextExtentExPointW (hdc, str, *len_str + len_ellipsis, width, NULL, NULL, size))
+    {
+        if (size->cx <= width)
+            goto done;
+
+        /* Use lpnFit on the prefix to estimate the cut point in O(N) instead of O(N^2). */
+        {
+            SIZE trailing_size, prefix_size;
+            if (GetTextExtentExPointW (hdc, lastSlash, len_trailing, 0, NULL, NULL, &trailing_size))
+            {
+                int avail = width - trailing_size.cx;
+                unsigned int skip = 0;
+
+                if (avail + 2 < 0)
+                {
+                    skip = prefix_len;
+                }
+                else
+                {
+                    INT fit = 0;
+                    if (GetTextExtentExPointW (hdc, str, prefix_len, avail + 2, &fit, NULL, &prefix_size))
+                    {
+                        unsigned int target = (unsigned int)fit + 1;
+                        if (target < prefix_len)
+                            skip = prefix_len - target;
+                    }
+                }
+                if (skip > 0)
+                {
+                    memmove (lastSlash - skip, lastSlash, len_trailing * sizeof(WCHAR));
+                    lastSlash -= skip;
+                    len_under += skip;
+                    assert (*len_str >= skip);
+                    *len_str -= skip;
+                }
+            }
+        }
+    }
+
     for ( ; ; )
     {
         if (!GetTextExtentExPointW (hdc, str, *len_str + len_ellipsis, width,
@@ -275,6 +317,7 @@ static void TEXT_PathEllipsify (HDC hdc, WCHAR *str, unsigned int max_len,
         assert (*len_str);
         (*len_str)--;
     }
+done:
     pellip->before = lastSlash-str;
     pellip->len = len_ellipsis;
     pellip->under = len_under;
@@ -327,8 +370,8 @@ static void TEXT_PathEllipsify (HDC hdc, WCHAR *str, unsigned int max_len,
  *
  * Algorithm
  *
- * Work back from the last character that did fit to either a space or the last
- * character of a word, whichever is met first.
+ * Work back from the last character that did fit to either a space or the
+ * last character of a word, whichever is met first.
  * If there was one or the first character didn't fit then
  *     If the text is centered or right justified and that one character was a
  *     space then break the line before that character
@@ -355,19 +398,13 @@ static void TEXT_WordBreak (HDC hdc, WCHAR *str, unsigned int max_str,
 {
     WCHAR *p;
     BOOL word_fits;
-    SCRIPT_LOGATTR *sla;
+    SCRIPT_LOGATTR sla_buf[128];
+    SCRIPT_LOGATTR *sla = NULL;
     SCRIPT_ANALYSIS sa;
     int i;
 
     assert (format & DT_WORDBREAK);
     assert (chars_fit < *len_str);
-
-    sla = malloc(sizeof(SCRIPT_LOGATTR) * *len_str);
-
-    memset(&sa, 0, sizeof(SCRIPT_ANALYSIS));
-    sa.eScript = SCRIPT_UNDEFINED;
-
-    ScriptBreak(str, *len_str, &sa, sla);
 
     /* Work back from the last character that did fit to either a space or the
      * last character of a word, whichever is met first.
@@ -377,18 +414,37 @@ static void TEXT_WordBreak (HDC hdc, WCHAR *str, unsigned int max_str,
     word_fits = TRUE;
     if (!chars_fit)
         word_fits = FALSE;
-    else if (sla[i].fSoftBreak || *p == SYMBOL_SPACE) /* chars_fit < *len_str so this is valid */
-    {
-         /* the word just fitted */
-        p--;
-    }
     else
     {
-        /* keep SYMBOL_SPACE on the same line if it fits */
-        while (i > 0 && !(sla[i--].fWhiteSpace || p[-1] == SYMBOL_SPACE ))
+        unsigned int break_len = chars_fit + 1;
+
+        while (break_len < *len_str && str[break_len] == SPACE)
+            break_len++;
+        if (break_len + 2 < *len_str)
+            break_len += 2;
+        else
+            break_len = *len_str;
+
+        sla = (break_len <= ARRAY_SIZE(sla_buf)) ? sla_buf : malloc(sizeof(SCRIPT_LOGATTR) * break_len);
+
+        memset(&sa, 0, sizeof(SCRIPT_ANALYSIS));
+        sa.eScript = SCRIPT_UNDEFINED;
+
+        ScriptBreak(str, break_len, &sa, sla);
+
+        if (sla[i].fSoftBreak || *p == SYMBOL_SPACE) /* chars_fit < *len_str so this is valid */
+        {
+             /* the word just fitted */
             p--;
-        p--;
-        word_fits = (i != 0 || sla[i+1].fWhiteSpace);
+        }
+        else
+        {
+            /* keep SYMBOL_SPACE on the same line if it fits */
+            while (i > 0 && !(sla[i--].fWhiteSpace || p[-1] == SYMBOL_SPACE ))
+                p--;
+            p--;
+            word_fits = (i != 0 || sla[i+1].fWhiteSpace);
+        }
     }
 
     /* If there was one. */
@@ -444,7 +500,7 @@ static void TEXT_WordBreak (HDC hdc, WCHAR *str, unsigned int max_str,
     }
     /* Remeasure the string */
     GetTextExtentExPointW (hdc, str, *len_str, 0, NULL, NULL, size);
-    free(sla);
+    if (sla && sla != sla_buf) free(sla);
 }
 
 /*********************************************************************
@@ -1087,6 +1143,7 @@ done:
 INT WINAPI DrawTextExA( HDC hdc, LPSTR str, INT count,
                         LPRECT rect, UINT flags, LPDRAWTEXTPARAMS dtp )
 {
+   WCHAR wbuf[256];
    WCHAR *wstr;
    WCHAR *p;
    INT ret = 0;
@@ -1094,6 +1151,7 @@ INT WINAPI DrawTextExA( HDC hdc, LPSTR str, INT count,
    DWORD wcount;
    DWORD wmax;
    DWORD amax;
+   DWORD extra;
    UINT cp;
    TEXTMETRICA tm;
 
@@ -1129,18 +1187,25 @@ INT WINAPI DrawTextExA( HDC hdc, LPSTR str, INT count,
         return lh;
    }
    cp = GdiGetCodePage( hdc );
-   wcount = MultiByteToWideChar( cp, 0, str, count, NULL, 0 );
-   wmax = wcount;
-   amax = count;
-   if (flags & DT_MODIFYSTRING)
+   extra = (flags & DT_MODIFYSTRING) ? 4 : 0;
+   amax = (DWORD)count + extra;
+   wstr = NULL;
+   wcount = 0;
+   if (count > 0 && (DWORD)count + extra <= ARRAY_SIZE(wbuf))
    {
-        wmax += 4;
-        amax += 4;
+       wcount = MultiByteToWideChar( cp, 0, str, count, wbuf, ARRAY_SIZE(wbuf) - extra );
+       if (wcount > 0) wstr = wbuf;
    }
-   wstr = malloc(wmax * sizeof(WCHAR));
+   if (!wstr)
+   {
+       wcount = MultiByteToWideChar( cp, 0, str, count, NULL, 0 );
+       wmax = wcount + extra;
+       wstr = (wmax <= ARRAY_SIZE(wbuf)) ? wbuf : malloc( wmax * sizeof(WCHAR) );
+       if (wstr)
+           MultiByteToWideChar( cp, 0, str, count, wstr, wcount );
+   }
    if (wstr)
    {
-       MultiByteToWideChar( cp, 0, str, count, wstr, wcount );
        if (flags & DT_MODIFYSTRING)
            for (i=4, p=wstr+wcount; i--; p++) *p=0xFFFE;
            /* Initialise the extra characters so that we can see which ones
@@ -1156,7 +1221,7 @@ INT WINAPI DrawTextExA( HDC hdc, LPSTR str, INT count,
             for (i=4, p=wstr+wcount; i-- && *p != 0xFFFE; p++) wcount++;
             WideCharToMultiByte( cp, 0, wstr, wcount, str, amax, NULL, NULL );
        }
-       free(wstr);
+       if (wstr != wbuf) free(wstr);
    }
    return ret;
 }
@@ -1423,13 +1488,23 @@ static LONG TEXT_TabbedTextOut( HDC hdc, INT x, INT y, LPCWSTR lpstr,
 LONG WINAPI TabbedTextOutA( HDC hdc, INT x, INT y, LPCSTR lpstr, INT count,
                             INT cTabStops, const INT *lpTabPos, INT nTabOrg )
 {
+    WCHAR buf[256];
+    LPWSTR strW;
+    DWORD len;
     LONG ret;
-    DWORD len = MultiByteToWideChar( CP_ACP, 0, lpstr, count, NULL, 0 );
-    LPWSTR strW = malloc( len * sizeof(WCHAR) );
+
+    if (lpstr && count > 0 && count <= (INT)ARRAY_SIZE(buf))
+    {
+        len = MultiByteToWideChar( CP_ACP, 0, lpstr, count, buf, ARRAY_SIZE(buf) );
+        if (len > 0)
+            return TabbedTextOutW( hdc, x, y, buf, len, cTabStops, lpTabPos, nTabOrg );
+    }
+    len = MultiByteToWideChar( CP_ACP, 0, lpstr, count, NULL, 0 );
+    strW = (len <= ARRAY_SIZE(buf)) ? buf : malloc( len * sizeof(WCHAR) );
     if (!strW) return 0;
     MultiByteToWideChar( CP_ACP, 0, lpstr, count, strW, len );
     ret = TabbedTextOutW( hdc, x, y, strW, len, cTabStops, lpTabPos, nTabOrg );
-    free( strW );
+    if (strW != buf) free( strW );
     return ret;
 }
 
@@ -1476,13 +1551,23 @@ LONG WINAPI TabbedTextOutW( HDC hdc, INT x, INT y, LPCWSTR str, INT count,
 DWORD WINAPI GetTabbedTextExtentA( HDC hdc, LPCSTR lpstr, INT count,
                                    INT cTabStops, const INT *lpTabPos )
 {
+    WCHAR buf[256];
+    LPWSTR strW;
+    DWORD len;
     LONG ret;
-    DWORD len = MultiByteToWideChar( CP_ACP, 0, lpstr, count, NULL, 0 );
-    LPWSTR strW = malloc( len * sizeof(WCHAR) );
+
+    if (lpstr && count > 0 && count <= (INT)ARRAY_SIZE(buf))
+    {
+        len = MultiByteToWideChar( CP_ACP, 0, lpstr, count, buf, ARRAY_SIZE(buf) );
+        if (len > 0)
+            return GetTabbedTextExtentW( hdc, buf, len, cTabStops, lpTabPos );
+    }
+    len = MultiByteToWideChar( CP_ACP, 0, lpstr, count, NULL, 0 );
+    strW = (len <= ARRAY_SIZE(buf)) ? buf : malloc( len * sizeof(WCHAR) );
     if (!strW) return 0;
     MultiByteToWideChar( CP_ACP, 0, lpstr, count, strW, len );
     ret = GetTabbedTextExtentW( hdc, strW, len, cTabStops, lpTabPos );
-    free( strW );
+    if (strW != buf) free( strW );
     return ret;
 }
 

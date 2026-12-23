@@ -201,10 +201,22 @@ typedef struct {
     FT_Pos size, x_ppem, y_ppem;
 } My_FT_Bitmap_Size;
 
+#define GLYPH_LUT_ASCII_SIZE 128
+#define GLYPH_LUT_CACHE_SIZE 256
+
+struct glyph_lut_entry
+{
+    UINT ch;
+    UINT idx;
+};
+
 struct font_private_data
 {
     FT_Face ft_face;
     struct font_mapping *mapping;
+    FT_CharMap cached_charmap;
+    UINT ascii_glyphs[GLYPH_LUT_ASCII_SIZE];
+    struct glyph_lut_entry glyph_cache[GLYPH_LUT_CACHE_SIZE];
 };
 
 static inline FT_Face get_ft_face( struct gdi_font *font )
@@ -2150,24 +2162,67 @@ static FT_UInt get_glyph_index_symbol( struct gdi_font *font, UINT glyph )
  */
 static BOOL freetype_get_glyph_index( struct gdi_font *font, UINT *glyph, BOOL use_encoding )
 {
-    FT_Face ft_face = get_ft_face( font );
+    struct font_private_data *data = font->private;
+    FT_Face ft_face = data->ft_face;
+    UINT ch = *glyph;
+    UINT res;
 
     if (!use_encoding ^ (ft_face->charmap->encoding == FT_ENCODING_NONE)) return FALSE;
 
+    if (data->cached_charmap != ft_face->charmap)
+    {
+        memset( data->ascii_glyphs, 0xff, sizeof(data->ascii_glyphs) );
+        memset( data->glyph_cache, 0xff, sizeof(data->glyph_cache) );
+        data->cached_charmap = ft_face->charmap;
+    }
+
+    if (ch < GLYPH_LUT_ASCII_SIZE)
+    {
+        if (data->ascii_glyphs[ch] != ~0u)
+        {
+            *glyph = data->ascii_glyphs[ch];
+            return TRUE;
+        }
+    }
+    else if (ch != ~0u)
+    {
+        struct glyph_lut_entry *e = &data->glyph_cache[(ch ^ (ch >> 8)) & (GLYPH_LUT_CACHE_SIZE - 1)];
+        if (e->ch == ch)
+        {
+            *glyph = e->idx;
+            return TRUE;
+        }
+    }
+
     if (ft_face->charmap->encoding == FT_ENCODING_MS_SYMBOL)
     {
-        if (!(*glyph = get_glyph_index_symbol( font, *glyph )))
+        if (!(res = get_glyph_index_symbol( font, ch )))
         {
-            WCHAR wc = *glyph;
+            WCHAR wc = ch;
             DWORD len;
-            char ch;
+            char c;
 
-            len = win32u_wctomb( &ansi_cp, &ch, 1, &wc, 1 );
-            if (len) *glyph = get_glyph_index_symbol( font, (unsigned char)ch );
+            len = win32u_wctomb( &ansi_cp, &c, 1, &wc, 1 );
+            if (len) res = get_glyph_index_symbol( font, (unsigned char)c );
         }
-        return TRUE;
     }
-    *glyph = pFT_Get_Char_Index( ft_face, *glyph );
+    else
+    {
+        res = pFT_Get_Char_Index( ft_face, ch );
+    }
+
+    if (ch < GLYPH_LUT_ASCII_SIZE)
+    {
+        data->ascii_glyphs[ch] = res;
+    }
+    else if (ch != ~0u)
+    {
+        struct glyph_lut_entry *e = &data->glyph_cache[(ch ^ (ch >> 8)) & (GLYPH_LUT_CACHE_SIZE - 1)];
+        e->ch = ch;
+        e->idx = res;
+    }
+
+    *glyph = res;
     return TRUE;
 }
 

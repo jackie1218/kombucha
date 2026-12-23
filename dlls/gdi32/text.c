@@ -354,6 +354,7 @@ static BOOL BIDI_Reorder( HDC hDC,               /* [in] Display DC */
                           INT *cGlyphs,          /* [out] number of glyphs generated */
                           WORD **cluster_map )   /* [out] cluster map for returned glyphs */
 {
+    WORD chartype_buf[128];
     WORD *chartype = NULL;
     BYTE *levels = NULL;
     INT i, done;
@@ -394,34 +395,68 @@ static BOOL BIDI_Reorder( HDC hDC,               /* [in] Display DC */
         return FALSE;
     }
 
-    chartype = HeapAlloc(GetProcessHeap(), 0, uCount * sizeof(WORD));
-    if (!chartype)
+    is_complex = FALSE;
+    if ((WINE_GCPW_FORCE_RTL == (dwWineGCP_Flags & WINE_GCPW_DIR_MASK)) ||
+        ((dwWineGCP_Flags & WINE_GCPW_DIR_MASK) == WINE_GCPW_LOOSE_RTL))
     {
-        WARN("Out of memory\n");
-        return FALSE;
+        State.uBidiLevel = 1;
+    }
+    else
+    {
+        BOOL has_high = FALSE;
+
+        /* Single-pass pre-scan: characters < 0x0590 (ASCII, Latin, Greek,
+         * Cyrillic, Armenian) cannot be R/AL/RLE/RLO or Indic complex. */
+        for (i = 0; i < uCount; i++)
+        {
+            WCHAR ch = lpString[i];
+            if (ch >= 0x0590)
+            {
+                has_high = TRUE;
+                if ((ch >= 0x900 && ch <= 0xfff) ||
+                    (ch >= 0x1cd0 && ch <= 0x1cff) ||
+                    (ch >= 0xa840 && ch <= 0xa8ff))
+                {
+                    is_complex = TRUE;
+                    break;
+                }
+            }
+        }
+        if (!has_high)
+        {
+            if (lpOutString)
+                memcpy(lpOutString, lpString, uCount * sizeof(WCHAR));
+            if (lpOrder)
+            {
+                for (i = 0; i < uCount; i++)
+                    lpOrder[i] = i;
+            }
+            return FALSE;
+        }
+    }
+
+    if (uCount <= (INT)ARRAY_SIZE(chartype_buf))
+        chartype = chartype_buf;
+    else
+    {
+        chartype = HeapAlloc(GetProcessHeap(), 0, uCount * sizeof(WORD));
+        if (!chartype)
+        {
+            WARN("Out of memory\n");
+            return FALSE;
+        }
     }
 
     if (lpOutString)
         memcpy(lpOutString, lpString, uCount * sizeof(WCHAR));
 
-    is_complex = FALSE;
-    for (i = 0; i < uCount && !is_complex; i++)
-    {
-        if ((lpString[i] >= 0x900 && lpString[i] <= 0xfff) ||
-            (lpString[i] >= 0x1cd0 && lpString[i] <= 0x1cff) ||
-            (lpString[i] >= 0xa840 && lpString[i] <= 0xa8ff))
-            is_complex = TRUE;
-    }
-
     /* Verify reordering will be required */
-    if ((WINE_GCPW_FORCE_RTL == (dwWineGCP_Flags&WINE_GCPW_DIR_MASK)) ||
-        ((dwWineGCP_Flags&WINE_GCPW_DIR_MASK) == WINE_GCPW_LOOSE_RTL))
-        State.uBidiLevel = 1;
-    else if (!is_complex)
+    if (State.uBidiLevel == 0 && !is_complex)
     {
         done = 1;
         classify(lpString, chartype, uCount);
         for (i = 0; i < uCount; i++)
+        {
             switch (chartype[i])
             {
                 case R:
@@ -431,9 +466,12 @@ static BOOL BIDI_Reorder( HDC hDC,               /* [in] Display DC */
                     done = 0;
                     break;
             }
+            if (!done) break;
+        }
         if (done)
         {
-            HeapFree(GetProcessHeap(), 0, chartype);
+            if (chartype != chartype_buf)
+                HeapFree(GetProcessHeap(), 0, chartype);
             if (lpOrder)
             {
                 for (i = 0; i < uCount; i++)
@@ -690,7 +728,8 @@ static BOOL BIDI_Reorder( HDC hDC,               /* [in] Display DC */
 
     ret = TRUE;
 cleanup:
-    HeapFree(GetProcessHeap(), 0, chartype);
+    if (chartype != chartype_buf)
+        HeapFree(GetProcessHeap(), 0, chartype);
     HeapFree(GetProcessHeap(), 0, levels);
     HeapFree(GetProcessHeap(), 0, pItems);
     HeapFree(GetProcessHeap(), 0, run_glyphs);
@@ -698,6 +737,72 @@ cleanup:
     HeapFree(GetProcessHeap(), 0, psva);
     ScriptFreeCache(&psc);
     return ret;
+}
+
+static inline BOOL is_ascii_compat_cp( UINT cp )
+{
+    return cp == CP_ACP || cp == CP_UTF8 || (cp >= 1250 && cp <= 1258) ||
+           cp == 874 || cp == 932 || cp == 936 || cp == 949 || cp == 950 ||
+           cp == 437 || cp == 850 || cp == 852 || cp == 866;
+}
+
+static WCHAR *text_mbtowc_buf( HDC hdc, const char *str, INT count, WCHAR *buf, INT buf_len,
+                               INT *plenW, UINT *ret_cp, BOOL *is_ascii )
+{
+    UINT cp;
+    INT lenW, i;
+    LPWSTR strW;
+
+    cp = GdiGetCodePage( hdc );
+
+    if (count == -1) count = strlen( str );
+    if (ret_cp) *ret_cp = cp;
+    if (is_ascii) *is_ascii = FALSE;
+
+    if (count == 0)
+    {
+        if (plenW) *plenW = 0;
+        if (is_ascii) *is_ascii = TRUE;
+        return buf ? buf : HeapAlloc( GetProcessHeap(), 0, 0 );
+    }
+
+    if (str && count > 0 && is_ascii_compat_cp( cp ))
+    {
+        for (i = 0; i < count; i++)
+            if ((unsigned char)str[i] >= 0x80) break;
+        if (i == count)
+        {
+            strW = (buf && count <= buf_len) ? buf : HeapAlloc( GetProcessHeap(), 0, count * sizeof(WCHAR) );
+            if (strW)
+            {
+                for (i = 0; i < count; i++)
+                    strW[i] = (unsigned char)str[i];
+            }
+            TRACE( "mapped %s -> %s\n", debugstr_an(str, count), debugstr_wn(strW, count) );
+            if (plenW) *plenW = count;
+            if (is_ascii) *is_ascii = TRUE;
+            return strW;
+        }
+    }
+
+    if (str && buf && count > 0 && count <= buf_len)
+    {
+        lenW = MultiByteToWideChar( cp, 0, str, count, buf, buf_len );
+        if (lenW > 0)
+        {
+            TRACE( "mapped %s -> %s\n", debugstr_an(str, count), debugstr_wn(buf, lenW) );
+            if (plenW) *plenW = lenW;
+            return buf;
+        }
+    }
+
+    lenW = MultiByteToWideChar( cp, 0, str, count, NULL, 0 );
+    strW = HeapAlloc( GetProcessHeap(), 0, lenW * sizeof(WCHAR) );
+    if (strW)
+        MultiByteToWideChar( cp, 0, str, count, strW, lenW );
+    TRACE( "mapped %s -> %s\n", debugstr_an(str, count), debugstr_wn(strW, lenW) );
+    if (plenW) *plenW = lenW;
+    return strW;
 }
 
 /***********************************************************************
@@ -714,20 +819,7 @@ cleanup:
  */
 static WCHAR *text_mbtowc( HDC hdc, const char *str, INT count, INT *plenW, UINT *ret_cp )
 {
-    UINT cp;
-    INT lenW;
-    LPWSTR strW;
-
-    cp = GdiGetCodePage( hdc );
-
-    if (count == -1) count = strlen( str );
-    lenW = MultiByteToWideChar( cp, 0, str, count, NULL, 0 );
-    strW = HeapAlloc( GetProcessHeap(), 0, lenW * sizeof(WCHAR) );
-    MultiByteToWideChar( cp, 0, str, count, strW, lenW );
-    TRACE( "mapped %s -> %s\n", debugstr_an(str, count), debugstr_wn(strW, lenW) );
-    if (plenW) *plenW = lenW;
-    if (ret_cp) *ret_cp = cp;
-    return strW;
+    return text_mbtowc_buf( hdc, str, count, NULL, 0, plenW, ret_cp, NULL );
 }
 
 static void text_metric_WtoA( const TEXTMETRICW *tmW, TEXTMETRICA *tmA )
@@ -992,7 +1084,7 @@ BOOL WINAPI ExtTextOutW( HDC hdc, INT x, INT y, UINT flags, const RECT *rect,
 
     ret = NtGdiExtTextOutW( hdc, x, y, flags, rect, str, count, dx, 0 );
 
-    HeapFree( GetProcessHeap(), 0, glyphs );
+    if (glyphs) HeapFree( GetProcessHeap(), 0, glyphs );
     return ret;
 }
 
@@ -1002,56 +1094,70 @@ BOOL WINAPI ExtTextOutW( HDC hdc, INT x, INT y, UINT flags, const RECT *rect,
 BOOL WINAPI ExtTextOutA( HDC hdc, INT x, INT y, UINT flags, const RECT *rect,
                          const char *str, UINT count, const INT *dx )
 {
+    WCHAR buf[256];
+    INT dx_buf[256];
     INT wlen;
     UINT codepage;
     WCHAR *p;
-    BOOL ret;
+    BOOL ret, is_ascii;
     INT *dxW = NULL;
+    const INT *dx_ptr = NULL;
 
     if (count > INT_MAX) return FALSE;
 
     if (flags & ETO_GLYPH_INDEX)
         return ExtTextOutW( hdc, x, y, flags, rect, (const WCHAR *)str, count, dx );
 
-    p = text_mbtowc( hdc, str, count, &wlen, &codepage );
+    p = text_mbtowc_buf( hdc, str, count, buf, ARRAY_SIZE(buf), &wlen, &codepage, &is_ascii );
 
     if (dx)
     {
-        unsigned int i = 0, j = 0;
-
-        /* allocate enough for a ETO_PDY */
-        dxW = HeapAlloc( GetProcessHeap(), 0, 2 * wlen * sizeof(INT) );
-        while (i < count)
+        if (is_ascii)
         {
-            if (IsDBCSLeadByteEx( codepage, str[i] ))
-            {
-                if (flags & ETO_PDY)
-                {
-                    dxW[j++] = dx[i * 2]     + dx[(i + 1) * 2];
-                    dxW[j++] = dx[i * 2 + 1] + dx[(i + 1) * 2 + 1];
-                }
-                else
-                    dxW[j++] = dx[i] + dx[i + 1];
-                i = i + 2;
-            }
+            dx_ptr = dx;
+        }
+        else
+        {
+            unsigned int i = 0, j = 0;
+
+            /* allocate enough for a ETO_PDY */
+            if (2 * wlen <= (INT)ARRAY_SIZE(dx_buf))
+                dxW = dx_buf;
             else
+                dxW = HeapAlloc( GetProcessHeap(), 0, 2 * wlen * sizeof(INT) );
+            while (i < count)
             {
-                if (flags & ETO_PDY)
+                if (IsDBCSLeadByteEx( codepage, str[i] ))
                 {
-                    dxW[j++] = dx[i * 2];
-                    dxW[j++] = dx[i * 2 + 1];
+                    if (flags & ETO_PDY)
+                    {
+                        dxW[j++] = dx[i * 2]     + dx[(i + 1) * 2];
+                        dxW[j++] = dx[i * 2 + 1] + dx[(i + 1) * 2 + 1];
+                    }
+                    else
+                        dxW[j++] = dx[i] + dx[i + 1];
+                    i = i + 2;
                 }
                 else
-                    dxW[j++] = dx[i];
-                i = i + 1;
+                {
+                    if (flags & ETO_PDY)
+                    {
+                        dxW[j++] = dx[i * 2];
+                        dxW[j++] = dx[i * 2 + 1];
+                    }
+                    else
+                        dxW[j++] = dx[i];
+                    i = i + 1;
+                }
             }
+            dx_ptr = dxW;
         }
     }
 
-    ret = ExtTextOutW( hdc, x, y, flags, rect, p, wlen, dxW );
+    ret = ExtTextOutW( hdc, x, y, flags, rect, p, wlen, dx_ptr );
 
-    HeapFree( GetProcessHeap(), 0, p );
-    HeapFree( GetProcessHeap(), 0, dxW );
+    if (p != buf) HeapFree( GetProcessHeap(), 0, p );
+    if (dxW && dxW != dx_buf) HeapFree( GetProcessHeap(), 0, dxW );
     return ret;
 }
 
@@ -1462,33 +1568,48 @@ BOOL WINAPI GetTextExtentExPointA( HDC hdc, const char *str, INT count, INT max_
                                    INT *nfit, INT *dxs, SIZE *size )
 {
     BOOL ret;
+    WCHAR buf[256];
+    INT wdxs_buf[256];
     INT wlen;
     INT *wdxs = NULL;
     WCHAR *p = NULL;
+    BOOL is_ascii;
 
     if (count < 0 || max_ext < -1) return FALSE;
 
     if (dxs)
     {
-        wdxs = HeapAlloc( GetProcessHeap(), 0, count * sizeof(INT) );
-        if (!wdxs) return FALSE;
+        if (count <= (INT)ARRAY_SIZE(wdxs_buf))
+            wdxs = wdxs_buf;
+        else
+        {
+            wdxs = HeapAlloc( GetProcessHeap(), 0, count * sizeof(INT) );
+            if (!wdxs) return FALSE;
+        }
     }
 
-    p = text_mbtowc( hdc, str, count, &wlen, NULL );
+    p = text_mbtowc_buf( hdc, str, count, buf, ARRAY_SIZE(buf), &wlen, NULL, &is_ascii );
     ret = GetTextExtentExPointW( hdc, p, wlen, max_ext, nfit, wdxs, size );
     if (wdxs)
     {
         INT n = nfit ? *nfit : wlen;
-        INT i, j;
-        for (i = 0, j = 0; i < n; i++, j++)
+        if (is_ascii)
         {
-            dxs[j] = wdxs[i];
-            if (IsDBCSLeadByte( str[j] )) dxs[++j] = wdxs[i];
+            if (n > 0) memcpy( dxs, wdxs, n * sizeof(INT) );
+        }
+        else
+        {
+            INT i, j;
+            for (i = 0, j = 0; i < n; i++, j++)
+            {
+                dxs[j] = wdxs[i];
+                if (IsDBCSLeadByte( str[j] )) dxs[++j] = wdxs[i];
+            }
         }
     }
-    if (nfit) *nfit = WideCharToMultiByte( CP_ACP, 0, p, *nfit, NULL, 0, NULL, NULL );
-    HeapFree( GetProcessHeap(), 0, p );
-    HeapFree( GetProcessHeap(), 0, wdxs );
+    if (nfit && !is_ascii) *nfit = WideCharToMultiByte( CP_ACP, 0, p, *nfit, NULL, 0, NULL, NULL );
+    if (p != buf) HeapFree( GetProcessHeap(), 0, p );
+    if (wdxs && wdxs != wdxs_buf) HeapFree( GetProcessHeap(), 0, wdxs );
     return ret;
 }
 
@@ -2065,15 +2186,16 @@ DWORD WINAPI GetFontLanguageInfo( HDC hdc )
  */
 DWORD WINAPI GetGlyphIndicesA( HDC hdc, const char *str, INT count, WORD *indices, DWORD flags )
 {
+    WCHAR buf[256];
     DWORD ret;
     WCHAR *strW;
     INT countW;
 
     TRACE( "(%p, %s, %d, %p, 0x%lx)\n", hdc, debugstr_an(str, count), count, indices, flags );
 
-    strW = text_mbtowc( hdc, str, count, &countW, NULL );
+    strW = text_mbtowc_buf( hdc, str, count, buf, ARRAY_SIZE(buf), &countW, NULL, NULL );
     ret = NtGdiGetGlyphIndicesW( hdc, strW, countW, indices, flags );
-    HeapFree( GetProcessHeap(), 0, strW );
+    if (strW != buf) HeapFree( GetProcessHeap(), 0, strW );
     return ret;
 }
 

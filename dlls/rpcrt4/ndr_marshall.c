@@ -4218,25 +4218,25 @@ unsigned char * WINAPI NdrComplexArrayUnmarshall(PMIDL_STUB_MESSAGE pStubMsg,
       return NULL;
   }
 
-  saved_ignore_embedded = pStubMsg->IgnoreEmbeddedPointers;
-  /* save buffer pointer */
-  saved_buffer = pStubMsg->Buffer;
-  /* get the buffer pointer after complex array data, but before
-   * pointer data */
-  pStubMsg->IgnoreEmbeddedPointers = 1;
-  pStubMsg->MemorySize = 0;
-  NdrComplexArrayMemorySize(pStubMsg, pFormat);
-  pStubMsg->IgnoreEmbeddedPointers = saved_ignore_embedded;
-
-  TRACE("difference = 0x%Ix\n", pStubMsg->Buffer - saved_buffer);
   if (!pStubMsg->PointerBufferMark)
   {
+    saved_ignore_embedded = pStubMsg->IgnoreEmbeddedPointers;
+    /* save buffer pointer */
+    saved_buffer = pStubMsg->Buffer;
+    /* get the buffer pointer after complex array data, but before
+     * pointer data */
+    pStubMsg->IgnoreEmbeddedPointers = 1;
+    pStubMsg->MemorySize = 0;
+    NdrComplexArrayMemorySize(pStubMsg, pFormat);
+    pStubMsg->IgnoreEmbeddedPointers = saved_ignore_embedded;
+
+    TRACE("difference = 0x%Ix\n", pStubMsg->Buffer - saved_buffer);
     /* save it for use by embedded pointer code later */
     pStubMsg->PointerBufferMark = pStubMsg->Buffer;
     pointer_buffer_mark_set = TRUE;
+    /* restore the original buffer */
+    pStubMsg->Buffer = saved_buffer;
   }
-  /* restore the original buffer */
-  pStubMsg->Buffer = saved_buffer;
 
   array_read_conformance(FC_BOGUS_ARRAY, pStubMsg, pFormat);
   array_read_variance_and_unmarshall(FC_BOGUS_ARRAY, pStubMsg, ppMemory, pFormat, fMustAlloc,

@@ -155,6 +155,7 @@ struct fd
     unsigned int         no_fd_status;/* status to return when unix_fd is -1 */
     unsigned int         cacheable :1;/* can the fd be cached on the client side? */
     unsigned int         fs_locks :1; /* can we use filesystem locks for this fd? */
+    unsigned int         signaled :1; /* signaled state for lazy fd->sync creation */
     int                  poll_index;  /* index of fd in poll array */
     struct async_queue   read_q;      /* async readers of this fd */
     struct async_queue   write_q;     /* async writers of this fd */
@@ -257,6 +258,7 @@ struct file_lock
     struct list         fd_entry;    /* entry in list of locks on a given fd */
     struct list         inode_entry; /* entry in inode list of locks */
     int                 shared;      /* shared lock? */
+    unsigned int        signaled :1; /* signaled state for lazy lock->sync creation */
     unsigned int        key;         /* lock key */
     file_pos_t          start;       /* locked region is interval [start;end) */
     file_pos_t          end;
@@ -297,14 +299,145 @@ static file_pos_t max_unix_offset = OFF_T_MAX;
 
 struct timeout_user
 {
-    struct list           entry;      /* entry in sorted timeout list */
+    struct list           entry;      /* entry in expired_list or freelist */
     abstime_t             when;       /* timeout expiry */
+    uint64_t              seq;        /* insertion order tie-breaker */
     timeout_callback      callback;   /* callback function */
     void                 *private;    /* callback private data */
+    int                   heap_idx;   /* index in timeout heap, or -1 if popped */
 };
 
-static struct list abs_timeout_list = LIST_INIT(abs_timeout_list); /* sorted absolute timeouts list */
-static struct list rel_timeout_list = LIST_INIT(rel_timeout_list); /* sorted relative timeouts list */
+struct timeout_heap
+{
+    struct timeout_user **items;
+    unsigned int          count;
+    unsigned int          capacity;
+    int                   is_abs;     /* 1 for abs_timeout_heap, 0 for rel_timeout_heap */
+};
+
+static struct timeout_heap abs_timeout_heap = { NULL, 0, 0, 1 };
+static struct timeout_heap rel_timeout_heap = { NULL, 0, 0, 0 };
+static struct list timeout_user_freelist = LIST_INIT(timeout_user_freelist);
+static unsigned int timeout_user_freelist_count;
+static uint64_t timeout_user_seq;
+#define TIMEOUT_USER_FREELIST_MAX 256
+
+static inline int timeout_before( const struct timeout_heap *heap,
+                                  const struct timeout_user *a, const struct timeout_user *b )
+{
+    if (a->when != b->when)
+        return heap->is_abs ? (a->when < b->when) : (a->when > b->when);
+    return a->seq < b->seq;
+}
+
+static void timeout_heap_sift_up( struct timeout_heap *heap, unsigned int idx )
+{
+    struct timeout_user *item = heap->items[idx];
+
+    while (idx > 0)
+    {
+        unsigned int parent = (idx - 1) >> 1;
+        if (!timeout_before( heap, item, heap->items[parent] )) break;
+        heap->items[idx] = heap->items[parent];
+        heap->items[idx]->heap_idx = idx;
+        idx = parent;
+    }
+    heap->items[idx] = item;
+    item->heap_idx = idx;
+}
+
+static void timeout_heap_sift_down( struct timeout_heap *heap, unsigned int idx )
+{
+    struct timeout_user *item = heap->items[idx];
+    unsigned int count = heap->count;
+
+    for (;;)
+    {
+        unsigned int left = (idx << 1) + 1;
+        unsigned int right = left + 1;
+        unsigned int best = idx;
+
+        if (left < count && timeout_before( heap, heap->items[left], item )) best = left;
+        if (right < count && timeout_before( heap, heap->items[right],
+                                             best == idx ? item : heap->items[best] ))
+            best = right;
+        if (best == idx) break;
+        heap->items[idx] = heap->items[best];
+        heap->items[idx]->heap_idx = idx;
+        idx = best;
+    }
+    heap->items[idx] = item;
+    item->heap_idx = idx;
+}
+
+static int timeout_heap_push( struct timeout_heap *heap, struct timeout_user *user )
+{
+    if (heap->count == heap->capacity)
+    {
+        unsigned int new_cap = heap->capacity ? heap->capacity * 2 : 64;
+        struct timeout_user **new_items = realloc( heap->items, new_cap * sizeof(*new_items) );
+        if (!new_items)
+        {
+            set_error( STATUS_NO_MEMORY );
+            return 0;
+        }
+        heap->items = new_items;
+        heap->capacity = new_cap;
+    }
+    heap->items[heap->count] = user;
+    user->heap_idx = heap->count;
+    timeout_heap_sift_up( heap, heap->count++ );
+    return 1;
+}
+
+static void timeout_heap_remove( struct timeout_heap *heap, unsigned int idx )
+{
+    struct timeout_user *removed = heap->items[idx];
+    struct timeout_user *last;
+
+    assert( idx < heap->count );
+    removed->heap_idx = -1;
+    last = heap->items[--heap->count];
+    if (idx < heap->count)
+    {
+        heap->items[idx] = last;
+        last->heap_idx = idx;
+        if (idx > 0 && timeout_before( heap, last, heap->items[(idx - 1) >> 1] ))
+            timeout_heap_sift_up( heap, idx );
+        else
+            timeout_heap_sift_down( heap, idx );
+    }
+}
+
+static inline struct timeout_user *timeout_heap_peek( const struct timeout_heap *heap )
+{
+    return heap->count ? heap->items[0] : NULL;
+}
+
+static struct timeout_user *alloc_timeout_user(void)
+{
+    struct list *ptr = list_head( &timeout_user_freelist );
+
+    if (ptr)
+    {
+        list_remove( ptr );
+        timeout_user_freelist_count--;
+        return LIST_ENTRY( ptr, struct timeout_user, entry );
+    }
+    return mem_alloc( sizeof(struct timeout_user) );
+}
+
+static void free_timeout_user( struct timeout_user *user )
+{
+    if (timeout_user_freelist_count < TIMEOUT_USER_FREELIST_MAX)
+    {
+        list_add_head( &timeout_user_freelist, &user->entry );
+        timeout_user_freelist_count++;
+        return;
+    }
+    free( user );
+}
+
 timeout_t current_time;
 timeout_t monotonic_time;
 
@@ -398,40 +531,37 @@ void set_current_time(void)
 struct timeout_user *add_timeout_user( timeout_t when, timeout_callback func, void *private )
 {
     struct timeout_user *user;
-    struct list *ptr;
+    struct timeout_heap *heap;
 
-    if (!(user = mem_alloc( sizeof(*user) ))) return NULL;
+    if (!(user = alloc_timeout_user())) return NULL;
     user->when     = timeout_to_abstime( when );
+    user->seq      = ++timeout_user_seq;
     user->callback = func;
     user->private  = private;
+    user->heap_idx = -1;
 
-    /* Now insert it in the linked list */
-
-    if (user->when > 0)
+    heap = (user->when > 0) ? &abs_timeout_heap : &rel_timeout_heap;
+    if (!timeout_heap_push( heap, user ))
     {
-        LIST_FOR_EACH( ptr, &abs_timeout_list )
-        {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
-            if (timeout->when >= user->when) break;
-        }
+        free_timeout_user( user );
+        return NULL;
     }
-    else
-    {
-        LIST_FOR_EACH( ptr, &rel_timeout_list )
-        {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
-            if (timeout->when <= user->when) break;
-        }
-    }
-    list_add_before( ptr, &user->entry );
     return user;
 }
 
 /* remove a timeout user */
 void remove_timeout_user( struct timeout_user *user )
 {
-    list_remove( &user->entry );
-    free( user );
+    if (user->heap_idx >= 0)
+    {
+        struct timeout_heap *heap = (user->when > 0) ? &abs_timeout_heap : &rel_timeout_heap;
+        timeout_heap_remove( heap, user->heap_idx );
+    }
+    else
+    {
+        list_remove( &user->entry );
+    }
+    free_timeout_user( user );
 }
 
 /* return a text description of a timeout for debugging purposes */
@@ -867,31 +997,28 @@ static int get_next_timeout( struct timespec *ts )
 {
     timeout_t ret = user_shared_data ? user_shared_data_timeout : -1;
 
-    if (!list_empty( &abs_timeout_list ) || !list_empty( &rel_timeout_list ))
+    if (abs_timeout_heap.count || rel_timeout_heap.count)
     {
         struct list expired_list, *ptr;
+        struct timeout_user *timeout;
 
         /* first remove all expired timers from the list */
 
         list_init( &expired_list );
-        while ((ptr = list_head( &abs_timeout_list )) != NULL)
+        while ((timeout = timeout_heap_peek( &abs_timeout_heap )) != NULL)
         {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
-
             if (timeout->when <= current_time)
             {
-                list_remove( &timeout->entry );
+                timeout_heap_remove( &abs_timeout_heap, 0 );
                 list_add_tail( &expired_list, &timeout->entry );
             }
             else break;
         }
-        while ((ptr = list_head( &rel_timeout_list )) != NULL)
+        while ((timeout = timeout_heap_peek( &rel_timeout_heap )) != NULL)
         {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
-
             if (-timeout->when <= monotonic_time)
             {
-                list_remove( &timeout->entry );
+                timeout_heap_remove( &rel_timeout_heap, 0 );
                 list_add_tail( &expired_list, &timeout->entry );
             }
             else break;
@@ -901,23 +1028,21 @@ static int get_next_timeout( struct timespec *ts )
 
         while ((ptr = list_head( &expired_list )) != NULL)
         {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
+            timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
             list_remove( &timeout->entry );
             timeout->callback( timeout->private );
-            free( timeout );
+            free_timeout_user( timeout );
         }
 
-        if ((ptr = list_head( &abs_timeout_list )) != NULL)
+        if ((timeout = timeout_heap_peek( &abs_timeout_heap )) != NULL)
         {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
             timeout_t diff = timeout->when - current_time;
             if (diff < 0) diff = 0;
             if (ret == -1 || diff < ret) ret = diff;
         }
 
-        if ((ptr = list_head( &rel_timeout_list )) != NULL)
+        if ((timeout = timeout_heap_peek( &rel_timeout_heap )) != NULL)
         {
-            struct timeout_user *timeout = LIST_ENTRY( ptr, struct timeout_user, entry );
             timeout_t diff = -timeout->when - monotonic_time;
             if (diff < 0) diff = 0;
             if (ret == -1 || diff < ret) ret = diff;
@@ -1254,6 +1379,7 @@ static struct object *file_lock_get_sync( struct object *obj )
 {
     struct file_lock *lock = (struct file_lock *)obj;
     assert( obj->ops == &file_lock_ops );
+    if (!lock->sync && !(lock->sync = create_internal_sync( 1, lock->signaled ))) return NULL;
     return grab_object( lock->sync );
 }
 
@@ -1441,15 +1567,15 @@ static struct file_lock *add_lock( struct fd *fd, int shared, unsigned int key, 
     struct file_lock *lock;
 
     if (!(lock = alloc_object( &file_lock_ops ))) return NULL;
-    lock->sync    = NULL;
-    lock->shared  = shared;
-    lock->key     = key;
-    lock->start   = start;
-    lock->end     = end;
-    lock->fd      = fd;
-    lock->process = current->process;
+    lock->sync     = NULL;
+    lock->shared   = shared;
+    lock->signaled = 0;
+    lock->key      = key;
+    lock->start    = start;
+    lock->end      = end;
+    lock->fd       = fd;
+    lock->process  = current->process;
 
-    if (!(lock->sync = create_internal_sync( 1, 0 ))) goto error;
     /* now try to set a Unix lock */
     if (!set_unix_lock( lock->fd, lock->start, lock->end, lock->shared ? F_RDLCK : F_WRLCK )) goto error;
     list_add_tail( &fd->locks, &lock->fd_entry );
@@ -1479,7 +1605,8 @@ static void remove_lock( struct file_lock *lock, int remove_unix )
     if (remove_unix) remove_unix_locks( lock->fd, lock->start, lock->end );
     if (list_empty( &inode->locks )) inode_close_pending( inode, 1 );
     lock->process = NULL;
-    signal_sync( lock->sync );
+    lock->signaled = 1;
+    if (lock->sync) signal_sync( lock->sync );
     release_object( lock );
 }
 
@@ -1611,6 +1738,7 @@ static void fd_dump( struct object *obj, int verbose )
 static struct object *fd_get_sync( struct object *obj )
 {
     struct fd *fd = (struct fd *)obj;
+    if (!fd->sync && !(fd->sync = create_internal_sync( 1, fd->signaled ))) return NULL;
     return grab_object( fd->sync );
 }
 
@@ -1765,6 +1893,7 @@ static struct fd *alloc_fd_object(void)
     fd->nt_namelen = 0;
     fd->cacheable  = 0;
     fd->fs_locks   = 1;
+    fd->signaled   = 1;
     fd->poll_index = -1;
     fd->completion = NULL;
     fd->comp_flags = 0;
@@ -1774,7 +1903,6 @@ static struct fd *alloc_fd_object(void)
     list_init( &fd->inode_entry );
     list_init( &fd->locks );
 
-    if (!(fd->sync = create_internal_sync( 1, 1 ))) goto error;
     if ((fd->poll_index = add_poll_user( fd )) == -1) goto error;
 
     return fd;
@@ -1807,6 +1935,7 @@ struct fd *alloc_pseudo_fd( const struct fd_ops *fd_user_ops, struct object *use
     fd->unix_fd    = -1;
     fd->cacheable  = 0;
     fd->fs_locks   = 0;
+    fd->signaled   = 1;
     fd->poll_index = -1;
     fd->completion = NULL;
     fd->comp_flags = 0;
@@ -1817,11 +1946,6 @@ struct fd *alloc_pseudo_fd( const struct fd_ops *fd_user_ops, struct object *use
     list_init( &fd->inode_entry );
     list_init( &fd->locks );
 
-    if (!(fd->sync = create_internal_sync( 1, 1 )))
-    {
-        release_object( fd );
-        return NULL;
-    }
     return fd;
 }
 
@@ -2467,8 +2591,12 @@ int is_fd_removable( struct fd *fd )
 void set_fd_signaled( struct fd *fd, int signaled )
 {
     if (fd->comp_flags & FILE_SKIP_SET_EVENT_ON_HANDLE) return;
-    if (signaled) signal_sync( fd->sync );
-    else reset_sync( fd->sync );
+    fd->signaled = !!signaled;
+    if (fd->sync)
+    {
+        if (signaled) signal_sync( fd->sync );
+        else reset_sync( fd->sync );
+    }
 }
 
 /* check if events are pending and if yes return which one(s) */

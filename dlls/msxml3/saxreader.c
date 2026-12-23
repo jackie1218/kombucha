@@ -659,6 +659,31 @@ typedef int (*p_converter)(UINT cp, const char *src, int src_size, WCHAR *buffer
 
 static int convert_mbtowc(UINT cp, const char *src, int src_size, WCHAR *buffer, int buffer_length)
 {
+    if (cp == CP_UTF8 && src_size > 0)
+    {
+        const unsigned char *s = (const unsigned char *)src;
+        int i = 0;
+
+        if (!buffer)
+        {
+            while (i < src_size && !(s[i] & 0x80)) i++;
+            if (i == src_size) return src_size;
+            return i + MultiByteToWideChar(cp, 0, src + i, src_size - i, NULL, 0);
+        }
+        else if (src_size <= buffer_length)
+        {
+            while (i < src_size && !(s[i] & 0x80))
+            {
+                buffer[i] = s[i];
+                i++;
+            }
+            if (i == src_size) return src_size;
+            {
+                int rest = MultiByteToWideChar(cp, 0, src + i, src_size - i, buffer + i, buffer_length - i);
+                return rest ? i + rest : 0;
+            }
+        }
+    }
     return MultiByteToWideChar(cp, 0, src, src_size, buffer, buffer_length);
 }
 

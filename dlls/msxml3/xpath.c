@@ -1380,6 +1380,14 @@ static int xpath_nodeset_add_unique(struct xpath_parser_context *ctxt, struct xp
     return 0;
 }
 
+static inline size_t xpath_ptr_hash(const void *ptr)
+{
+    ULONG_PTR x = (ULONG_PTR)ptr;
+    x = (x >> 4) ^ (x >> 16);
+    x *= 2654435761u;
+    return (size_t)(x ^ (x >> 16));
+}
+
 static struct xpath_nodeset * xpath_nodeset_merge(struct xpath_parser_context *ctxt, struct xpath_nodeset *val1,
         struct xpath_nodeset *val2)
 {
@@ -1395,6 +1403,60 @@ static struct xpath_nodeset * xpath_nodeset_merge(struct xpath_parser_context *c
     }
 
     count = val1->count;
+    if (!val2->count)
+        return val1;
+
+    if (!count)
+    {
+        if (!xpath_array_reserve(ctxt, (void **)&val1->nodes, &val1->capacity, val2->count, sizeof(*val1->nodes)))
+            return val1;
+        for (i = 0; i < val2->count; ++i)
+        {
+            if (val2->nodes[i])
+                val1->nodes[val1->count++] = val2->nodes[i];
+        }
+        return val1;
+    }
+
+    if ((size_t)count * (size_t)val2->count > 256)
+    {
+        size_t cap = 64, mask;
+        struct domnode **seen;
+
+        while (cap < (size_t)count * 2)
+            cap <<= 1;
+
+        if ((seen = calloc(cap, sizeof(*seen))))
+        {
+            mask = cap - 1;
+            for (j = 0; j < count; j++)
+            {
+                size_t slot;
+                n1 = val1->nodes[j];
+                if (!n1) continue;
+                slot = xpath_ptr_hash(n1) & mask;
+                while (seen[slot] && seen[slot] != n1)
+                    slot = (slot + 1) & mask;
+                seen[slot] = n1;
+            }
+
+            for (i = 0; i < val2->count; ++i)
+            {
+                size_t slot;
+                n2 = val2->nodes[i];
+                if (!n2) continue;
+                slot = xpath_ptr_hash(n2) & mask;
+                while (seen[slot] && seen[slot] != n2)
+                    slot = (slot + 1) & mask;
+                if (seen[slot] == n2)
+                    continue;
+                xpath_nodeset_add_unique(ctxt, val1, n2);
+            }
+
+            free(seen);
+            return val1;
+        }
+    }
 
     for (i = 0; i < val2->count; ++i)
     {
@@ -2150,12 +2212,12 @@ static int xpath_cmp_nodes(struct domnode *node1, struct domnode *node2)
             /* Attributes are kept in order */
             if (attr1)
             {
-                cur = domnode_get_previous_sibling(attrNode2);
+                cur = domnode_get_next_attribute_sibling(attrNode1);
                 while (cur)
                 {
-                    if (cur == attrNode1)
+                    if (cur == attrNode2)
                         return 1;
-                    cur = domnode_get_previous_sibling(cur);
+                    cur = domnode_get_next_attribute_sibling(cur);
                 }
                 return -1;
             }
@@ -2233,13 +2295,10 @@ static int xpath_cmp_nodes(struct domnode *node1, struct domnode *node2)
     return -1;
 }
 
-static void xpath_nodeset_sort(struct xpath_nodeset *set)
+static void xpath_nodeset_sort_fallback(struct xpath_nodeset *set)
 {
     int i, j, incr, len;
     struct domnode *tmp;
-
-    if (!set)
-        return;
 
     len = set->count;
     for (incr = len / 2; incr > 0; incr /= 2)
@@ -2259,6 +2318,409 @@ static void xpath_nodeset_sort(struct xpath_nodeset *set)
             }
         }
     }
+}
+
+struct xpath_sort_map_entry
+{
+    struct domnode *key;
+    int id;
+};
+
+struct xpath_sort_map
+{
+    struct xpath_sort_map_entry *entries;
+    size_t cap;
+    size_t count;
+};
+
+struct xpath_sort_node
+{
+    struct domnode *node;
+    int parent_id;
+    unsigned int active_attr_count;
+    unsigned int active_child_count;
+    int single_attr;
+    int single_child;
+    int first_ordered;
+    int next_ordered;
+    unsigned int order;
+};
+
+struct xpath_sort_item
+{
+    unsigned int order;
+    struct domnode *node;
+};
+
+static int xpath_sort_map_find(const struct xpath_sort_map *map, struct domnode *key)
+{
+    size_t mask = map->cap - 1;
+    size_t slot = xpath_ptr_hash(key) & mask;
+
+    while (map->entries[slot].key)
+    {
+        if (map->entries[slot].key == key)
+            return map->entries[slot].id;
+        slot = (slot + 1) & mask;
+    }
+    return -1;
+}
+
+static bool xpath_sort_map_insert(struct xpath_sort_map *map, struct domnode *key, int id)
+{
+    size_t mask, slot;
+
+    if ((map->count + 1) * 2 > map->cap)
+    {
+        size_t new_cap = map->cap ? map->cap * 2 : 64;
+        struct xpath_sort_map_entry *new_entries = calloc(new_cap, sizeof(*new_entries));
+        size_t i, new_mask;
+
+        if (!new_entries)
+            return false;
+
+        new_mask = new_cap - 1;
+        for (i = 0; i < map->cap; i++)
+        {
+            if (map->entries[i].key)
+            {
+                size_t ns = xpath_ptr_hash(map->entries[i].key) & new_mask;
+                while (new_entries[ns].key)
+                    ns = (ns + 1) & new_mask;
+                new_entries[ns] = map->entries[i];
+            }
+        }
+        free(map->entries);
+        map->entries = new_entries;
+        map->cap = new_cap;
+    }
+
+    mask = map->cap - 1;
+    slot = xpath_ptr_hash(key) & mask;
+    while (map->entries[slot].key)
+    {
+        if (map->entries[slot].key == key)
+        {
+            map->entries[slot].id = id;
+            return true;
+        }
+        slot = (slot + 1) & mask;
+    }
+    map->entries[slot].key = key;
+    map->entries[slot].id = id;
+    map->count++;
+    return true;
+}
+
+static int __cdecl xpath_cmp_sort_items(const void *a, const void *b)
+{
+    const struct xpath_sort_item *ia = a, *ib = b;
+
+    if (ia->order < ib->order) return -1;
+    if (ia->order > ib->order) return 1;
+    return 0;
+}
+
+static void xpath_nodeset_sort(struct xpath_nodeset *set)
+{
+    struct xpath_sort_map map = { NULL, 0, 0 };
+    struct xpath_sort_node *vnodes = NULL;
+    struct xpath_sort_item *items = NULL;
+    int *node_ids = NULL, *stack = NULL;
+    int i, len, vcount = 0, vcap = 0, root_id = -1, sp = 0;
+    unsigned int order_counter = 0;
+    bool need_fallback = false, sorted = true;
+    size_t init_map_cap = 64;
+
+    if (!set || set->count <= 1)
+        return;
+
+    len = set->count;
+    if (len == 2)
+    {
+        if (xpath_cmp_nodes(set->nodes[0], set->nodes[1]) == -1)
+        {
+            struct domnode *tmp = set->nodes[0];
+            set->nodes[0] = set->nodes[1];
+            set->nodes[1] = tmp;
+        }
+        return;
+    }
+
+    /* Fast path for already-ordered contiguous sibling lists (e.g. child::*). */
+    if (set->nodes[0] && set->nodes[0]->type != NODE_ATTRIBUTE &&
+            !domnode_is_namespace_declaration(set->nodes[0]))
+    {
+        bool contiguous = true;
+        for (i = 1; i < len; i++)
+        {
+            struct domnode *cur = set->nodes[i];
+            if (!cur || cur->type == NODE_ATTRIBUTE || domnode_is_namespace_declaration(cur) ||
+                    cur != domnode_get_next_sibling(set->nodes[i - 1]))
+            {
+                contiguous = false;
+                break;
+            }
+        }
+        if (contiguous)
+            return;
+    }
+
+    while (init_map_cap < (size_t)len * 4)
+        init_map_cap <<= 1;
+
+    map.entries = calloc(init_map_cap, sizeof(*map.entries));
+    map.cap = init_map_cap;
+    vcap = len * 2;
+    if (vcap < 16) vcap = 16;
+    vnodes = malloc(vcap * sizeof(*vnodes));
+    node_ids = malloc(len * sizeof(*node_ids));
+    if (!map.entries || !vnodes || !node_ids)
+    {
+        need_fallback = true;
+        goto cleanup;
+    }
+
+    /* Step 1: Build sparse ancestor virtual tree covering only nodes in set. */
+    for (i = 0; i < len; i++)
+    {
+        struct domnode *cur = set->nodes[i];
+        int prev_id = -1;
+
+        if (!cur || domnode_is_namespace_declaration(cur))
+        {
+            need_fallback = true;
+            goto cleanup;
+        }
+        if (cur->type == NODE_ATTRIBUTE && !xpath_get_parent(cur))
+        {
+            need_fallback = true;
+            goto cleanup;
+        }
+
+        for (;;)
+        {
+            int cur_id = xpath_sort_map_find(&map, cur);
+            bool existed = (cur_id != -1);
+
+            if (!existed)
+            {
+                if (domnode_is_namespace_declaration(cur))
+                {
+                    need_fallback = true;
+                    goto cleanup;
+                }
+                if (vcount >= vcap)
+                {
+                    struct xpath_sort_node *tmp;
+                    int new_cap = vcap * 2;
+                    tmp = realloc(vnodes, new_cap * sizeof(*vnodes));
+                    if (!tmp)
+                    {
+                        need_fallback = true;
+                        goto cleanup;
+                    }
+                    vnodes = tmp;
+                    vcap = new_cap;
+                }
+                cur_id = vcount++;
+                vnodes[cur_id].node = cur;
+                vnodes[cur_id].parent_id = -1;
+                vnodes[cur_id].active_attr_count = 0;
+                vnodes[cur_id].active_child_count = 0;
+                vnodes[cur_id].single_attr = -1;
+                vnodes[cur_id].single_child = -1;
+                vnodes[cur_id].first_ordered = -1;
+                vnodes[cur_id].next_ordered = -1;
+                vnodes[cur_id].order = 0;
+                if (!xpath_sort_map_insert(&map, cur, cur_id))
+                {
+                    need_fallback = true;
+                    goto cleanup;
+                }
+            }
+
+            if (prev_id != -1)
+            {
+                vnodes[prev_id].parent_id = cur_id;
+                if (vnodes[prev_id].node->type == NODE_ATTRIBUTE)
+                {
+                    if (vnodes[cur_id].active_attr_count == 0)
+                        vnodes[cur_id].single_attr = prev_id;
+                    vnodes[cur_id].active_attr_count++;
+                }
+                else
+                {
+                    if (vnodes[cur_id].active_child_count == 0)
+                        vnodes[cur_id].single_child = prev_id;
+                    vnodes[cur_id].active_child_count++;
+                }
+            }
+            else
+            {
+                node_ids[i] = cur_id;
+            }
+
+            if (existed)
+                break;
+
+            cur = xpath_get_parent(cur);
+            if (!cur)
+            {
+                if (root_id == -1)
+                    root_id = cur_id;
+                else if (root_id != cur_id)
+                {
+                    need_fallback = true;
+                    goto cleanup;
+                }
+                break;
+            }
+            prev_id = cur_id;
+        }
+    }
+
+    if (root_id == -1)
+    {
+        need_fallback = true;
+        goto cleanup;
+    }
+
+    /* Step 2: Order active attributes and children only for branching ancestors. */
+    for (i = 0; i < vcount; i++)
+    {
+        int *tail = &vnodes[i].first_ordered;
+
+        if (vnodes[i].active_attr_count == 1)
+        {
+            int aid = vnodes[i].single_attr;
+            *tail = aid;
+            tail = &vnodes[aid].next_ordered;
+        }
+        else if (vnodes[i].active_attr_count > 1)
+        {
+            unsigned int rem = vnodes[i].active_attr_count;
+            struct domnode *a;
+
+            for (a = domnode_get_first_attribute(vnodes[i].node); a && rem;
+                    a = domnode_get_next_attribute_sibling(a))
+            {
+                int aid = xpath_sort_map_find(&map, a);
+                if (aid != -1 && vnodes[aid].parent_id == i)
+                {
+                    *tail = aid;
+                    tail = &vnodes[aid].next_ordered;
+                    rem--;
+                }
+            }
+            if (rem)
+            {
+                need_fallback = true;
+                goto cleanup;
+            }
+        }
+
+        if (vnodes[i].active_child_count == 1)
+        {
+            int cid = vnodes[i].single_child;
+            *tail = cid;
+            tail = &vnodes[cid].next_ordered;
+        }
+        else if (vnodes[i].active_child_count > 1)
+        {
+            unsigned int rem = vnodes[i].active_child_count;
+            struct domnode *c;
+
+            for (c = domnode_get_first_child(vnodes[i].node); c && rem;
+                    c = domnode_get_next_sibling(c))
+            {
+                int cid = xpath_sort_map_find(&map, c);
+                if (cid != -1 && vnodes[cid].parent_id == i)
+                {
+                    *tail = cid;
+                    tail = &vnodes[cid].next_ordered;
+                    rem--;
+                }
+            }
+            if (rem)
+            {
+                need_fallback = true;
+                goto cleanup;
+            }
+        }
+
+        *tail = -1;
+    }
+
+    /* Step 3: Iterative DFS preorder over virtual tree. */
+    stack = malloc(vcount * sizeof(*stack));
+    if (!stack)
+    {
+        need_fallback = true;
+        goto cleanup;
+    }
+
+    stack[sp++] = root_id;
+    while (sp > 0)
+    {
+        int u = stack[--sp];
+        int child, start, end;
+
+        vnodes[u].order = ++order_counter;
+        start = sp;
+        for (child = vnodes[u].first_ordered; child != -1; child = vnodes[child].next_ordered)
+            stack[sp++] = child;
+        end = sp - 1;
+        while (start < end)
+        {
+            int tmp = stack[start];
+            stack[start++] = stack[end];
+            stack[end--] = tmp;
+        }
+    }
+
+    if (order_counter != (unsigned int)vcount)
+    {
+        need_fallback = true;
+        goto cleanup;
+    }
+
+    /* Step 4: Sort set->nodes by preorder rank if not already sorted. */
+    for (i = 1; i < len; i++)
+    {
+        if (vnodes[node_ids[i - 1]].order > vnodes[node_ids[i]].order)
+        {
+            sorted = false;
+            break;
+        }
+    }
+
+    if (!sorted)
+    {
+        items = malloc(len * sizeof(*items));
+        if (!items)
+        {
+            need_fallback = true;
+            goto cleanup;
+        }
+        for (i = 0; i < len; i++)
+        {
+            items[i].order = vnodes[node_ids[i]].order;
+            items[i].node = set->nodes[i];
+        }
+        qsort(items, len, sizeof(*items), xpath_cmp_sort_items);
+        for (i = 0; i < len; i++)
+            set->nodes[i] = items[i].node;
+    }
+
+cleanup:
+    free(items);
+    free(stack);
+    free(node_ids);
+    free(vnodes);
+    free(map.entries);
+    if (need_fallback)
+        xpath_nodeset_sort_fallback(set);
 }
 
 static int xpath_cast_string_to_boolean(const WCHAR *val)
@@ -3616,6 +4078,48 @@ static struct xpath_nodeset * xpath_nodeset_merge_and_clear(struct xpath_parser_
     int i, j, initNbSet1;
 
     initNbSet1 = set1->count;
+    if (initNbSet1 > 0 && set2->count > 0 && (size_t)initNbSet1 * (size_t)set2->count > 256)
+    {
+        size_t cap = 64, mask;
+        struct domnode **seen;
+
+        while (cap < (size_t)initNbSet1 * 2)
+            cap <<= 1;
+
+        if ((seen = calloc(cap, sizeof(*seen))))
+        {
+            mask = cap - 1;
+            for (j = 0; j < initNbSet1; ++j)
+            {
+                size_t slot;
+                n1 = set1->nodes[j];
+                if (!n1) continue;
+                slot = xpath_ptr_hash(n1) & mask;
+                while (seen[slot] && seen[slot] != n1)
+                    slot = (slot + 1) & mask;
+                seen[slot] = n1;
+            }
+
+            for (i = 0; i < set2->count; ++i)
+            {
+                n2 = set2->nodes[i];
+                if (n2)
+                {
+                    size_t slot = xpath_ptr_hash(n2) & mask;
+                    while (seen[slot] && seen[slot] != n2)
+                        slot = (slot + 1) & mask;
+                    if (seen[slot] != n2)
+                        xpath_nodeset_add_unique(ctxt, set1, n2);
+                }
+                set2->nodes[i] = NULL;
+            }
+
+            free(seen);
+            set2->count = 0;
+            return set1;
+        }
+    }
+
     for (i = 0; i < set2->count; ++i)
     {
         n2 = set2->nodes[i];

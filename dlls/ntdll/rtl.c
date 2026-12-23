@@ -1898,22 +1898,94 @@ void WINAPI RtlRunDecodeUnicodeString( UCHAR seed, UNICODE_STRING *str )
 }
 
 
+static ULONG crc32_tables[4][256];
+static LONG crc32_tables_state;
+
+static void init_crc32_tables( void )
+{
+    if (ReadAcquire( &crc32_tables_state ) == 2) return;
+    if (!InterlockedCompareExchange( &crc32_tables_state, 1, 0 ))
+    {
+        unsigned int i, k;
+        for (i = 0; i < 256; i++)
+        {
+            ULONG c = i;
+            for (k = 0; k < 8; k++)
+                c = (c >> 1) ^ (0xedb88320u & (ULONG)(-(LONG)(c & 1)));
+            crc32_tables[0][i] = c;
+        }
+        for (k = 1; k < 4; k++)
+        {
+            for (i = 0; i < 256; i++)
+            {
+                ULONG c = crc32_tables[k - 1][i];
+                crc32_tables[k][i] = (c >> 8) ^ crc32_tables[0][c & 0xff];
+            }
+        }
+        WriteRelease( &crc32_tables_state, 2 );
+    }
+    else
+    {
+        while (ReadAcquire( &crc32_tables_state ) != 2) YieldProcessor();
+    }
+}
+
+static ULONGLONG crc64_tables[4][256];
+static LONG crc64_tables_state;
+
+static void init_crc64_tables( void )
+{
+    if (ReadAcquire( &crc64_tables_state ) == 2) return;
+    if (!InterlockedCompareExchange( &crc64_tables_state, 1, 0 ))
+    {
+        unsigned int i, k;
+        for (i = 0; i < 256; i++)
+        {
+            ULONGLONG c = i;
+            for (k = 0; k < 8; k++)
+                c = (c >> 1) ^ (0xc96c5795d7870f42ULL & (ULONGLONG)(-(LONGLONG)(c & 1)));
+            crc64_tables[0][i] = c;
+        }
+        for (k = 1; k < 4; k++)
+        {
+            for (i = 0; i < 256; i++)
+            {
+                ULONGLONG c = crc64_tables[k - 1][i];
+                crc64_tables[k][i] = (c >> 8) ^ crc64_tables[0][c & 0xff];
+            }
+        }
+        WriteRelease( &crc64_tables_state, 2 );
+    }
+    else
+    {
+        while (ReadAcquire( &crc64_tables_state ) != 2) YieldProcessor();
+    }
+}
+
 /*************************************************************************
  *      RtlCrc32   (NTDLL.@)
  */
 ULONG WINAPI RtlCrc32( const void *buffer, SIZE_T size, ULONG initial )
 {
+    typedef ULONG DECLSPEC_ALIGN(1) unaligned_u32;
     const BYTE *p = buffer;
     ULONG crc = ~initial;
-    SIZE_T i;
 
-    for (i = 0; i < size; i++)
+    if (!size) return initial;
+    init_crc32_tables();
+
+    while (size >= 4)
     {
-        int bit;
-        crc ^= p[i];
-        for (bit = 0; bit < 8; bit++)
-            crc = (crc >> 1) ^ (0xedb88320u & (ULONG)(-(LONG)(crc & 1)));
+        crc ^= *(const unaligned_u32 *)p;
+        crc = crc32_tables[3][crc & 0xff] ^
+              crc32_tables[2][(crc >> 8) & 0xff] ^
+              crc32_tables[1][(crc >> 16) & 0xff] ^
+              crc32_tables[0][crc >> 24];
+        p += 4;
+        size -= 4;
     }
+    while (size--)
+        crc = (crc >> 8) ^ crc32_tables[0][(crc ^ *p++) & 0xff];
     return ~crc;
 }
 
@@ -1923,17 +1995,26 @@ ULONG WINAPI RtlCrc32( const void *buffer, SIZE_T size, ULONG initial )
  */
 ULONGLONG WINAPI RtlCrc64( const void *buffer, SIZE_T size, ULONGLONG initial )
 {
+    typedef ULONG DECLSPEC_ALIGN(1) unaligned_u32;
     const BYTE *p = buffer;
     ULONGLONG crc = ~initial;
-    SIZE_T i;
 
-    for (i = 0; i < size; i++)
+    if (!size) return initial;
+    init_crc64_tables();
+
+    while (size >= 4)
     {
-        int bit;
-        crc ^= p[i];
-        for (bit = 0; bit < 8; bit++)
-            crc = (crc >> 1) ^ (0xc96c5795d7870f42ULL & (ULONGLONG)(-(LONGLONG)(crc & 1)));
+        crc ^= (ULONGLONG)*(const unaligned_u32 *)p;
+        crc = (crc >> 32) ^
+              crc64_tables[3][crc & 0xff] ^
+              crc64_tables[2][(crc >> 8) & 0xff] ^
+              crc64_tables[1][(crc >> 16) & 0xff] ^
+              crc64_tables[0][(crc >> 24) & 0xff];
+        p += 4;
+        size -= 4;
     }
+    while (size--)
+        crc = (crc >> 8) ^ crc64_tables[0][(crc ^ *p++) & 0xff];
     return ~crc;
 }
 

@@ -260,18 +260,14 @@ static HRESULT MMDevPropStore_OpenPropKey(const GUID *guid, DWORD flow, HKEY *pr
     return S_OK;
 }
 
-static HRESULT MMDevice_GetPropValue(const GUID *devguid, DWORD flow, REFPROPERTYKEY key, PROPVARIANT *pv)
+static HRESULT MMDevice_GetPropValue_Key(HKEY regkey, REFPROPERTYKEY key, PROPVARIANT *pv)
 {
     WCHAR buffer[80];
     const GUID *id = &key->fmtid;
     DWORD type, size;
     HRESULT hr = S_OK;
-    HKEY regkey;
     LONG ret;
 
-    hr = MMDevPropStore_OpenPropKey(devguid, flow, &regkey);
-    if (FAILED(hr))
-        return hr;
     wsprintfW( buffer, propkey_formatW, id->Data1, id->Data2, id->Data3,
                id->Data4[0], id->Data4[1], id->Data4[2], id->Data4[3],
                id->Data4[4], id->Data4[5], id->Data4[6], id->Data4[7], key->pid );
@@ -279,7 +275,6 @@ static HRESULT MMDevice_GetPropValue(const GUID *devguid, DWORD flow, REFPROPERT
     if (ret != ERROR_SUCCESS)
     {
         WARN("Reading %s returned %ld\n", debugstr_w(buffer), ret);
-        RegCloseKey(regkey);
         pv->vt = VT_EMPTY;
         return S_OK;
     }
@@ -318,21 +313,29 @@ static HRESULT MMDevice_GetPropValue(const GUID *devguid, DWORD flow, REFPROPERT
             PropVariantClear(pv);
             break;
     }
-    RegCloseKey(regkey);
     return hr;
 }
 
-static HRESULT MMDevice_SetPropValue(const GUID *devguid, DWORD flow, REFPROPERTYKEY key, REFPROPVARIANT pv)
+static HRESULT MMDevice_GetPropValue(const GUID *devguid, DWORD flow, REFPROPERTYKEY key, PROPVARIANT *pv)
 {
-    WCHAR buffer[80];
-    const GUID *id = &key->fmtid;
     HRESULT hr;
     HKEY regkey;
-    LONG ret;
 
     hr = MMDevPropStore_OpenPropKey(devguid, flow, &regkey);
     if (FAILED(hr))
         return hr;
+    hr = MMDevice_GetPropValue_Key(regkey, key, pv);
+    RegCloseKey(regkey);
+    return hr;
+}
+
+static HRESULT MMDevice_SetPropValue_Key(HKEY regkey, REFPROPERTYKEY key, REFPROPVARIANT pv)
+{
+    WCHAR buffer[80];
+    const GUID *id = &key->fmtid;
+    HRESULT hr = S_OK;
+    LONG ret;
+
     wsprintfW( buffer, propkey_formatW, id->Data1, id->Data2, id->Data3,
                id->Data4[0], id->Data4[1], id->Data4[2], id->Data4[3],
                id->Data4[4], id->Data4[5], id->Data4[6], id->Data4[7], key->pid );
@@ -361,12 +364,24 @@ static HRESULT MMDevice_SetPropValue(const GUID *devguid, DWORD flow, REFPROPERT
             hr = E_INVALIDARG;
             break;
     }
-    RegCloseKey(regkey);
     TRACE("Writing %s returned %lu\n", debugstr_w(buffer), ret);
     return hr;
 }
 
-static HRESULT set_driver_prop_value(GUID *id, const EDataFlow flow, const PROPERTYKEY *prop)
+static HRESULT MMDevice_SetPropValue(const GUID *devguid, DWORD flow, REFPROPERTYKEY key, REFPROPVARIANT pv)
+{
+    HRESULT hr;
+    HKEY regkey;
+
+    hr = MMDevPropStore_OpenPropKey(devguid, flow, &regkey);
+    if (FAILED(hr))
+        return hr;
+    hr = MMDevice_SetPropValue_Key(regkey, key, pv);
+    RegCloseKey(regkey);
+    return hr;
+}
+
+static HRESULT set_driver_prop_value_key(HKEY keyprop, GUID *id, const EDataFlow flow, const PROPERTYKEY *prop)
 {
     struct get_prop_value_params params;
     PROPVARIANT pv;
@@ -405,7 +420,10 @@ static HRESULT set_driver_prop_value(GUID *id, const EDataFlow flow, const PROPE
     free(dev_name);
 
     if (SUCCEEDED(params.result)) {
-        MMDevice_SetPropValue(id, flow, prop, &pv);
+        if (keyprop)
+            MMDevice_SetPropValue_Key(keyprop, prop, &pv);
+        else
+            MMDevice_SetPropValue(id, flow, prop, &pv);
         PropVariantClear(&pv);
     }
 
@@ -503,14 +521,14 @@ static MMDevice *MMDevice_Create(const WCHAR *name, GUID *id, EDataFlow flow, DW
             pv.vt = VT_LPWSTR;
             pv.pwszVal = cur->drv_id;
 
-            set_driver_prop_value(id, flow, (const PROPERTYKEY*)&DEVPKEY_Device_InstanceId);
+            set_driver_prop_value_key(keyprop, id, flow, (const PROPERTYKEY*)&DEVPKEY_Device_InstanceId);
 
-            if (SUCCEEDED(set_driver_prop_value(id, flow, &devicepath_key))) {
+            if (SUCCEEDED(set_driver_prop_value_key(keyprop, id, flow, &devicepath_key))) {
                 PROPVARIANT pv2;
 
                 PropVariantInit(&pv2);
 
-                if (SUCCEEDED(MMDevice_GetPropValue(id, flow, &devicepath_key, &pv2)) && pv2.vt == VT_LPWSTR) {
+                if (SUCCEEDED(MMDevice_GetPropValue_Key(keyprop, &devicepath_key, &pv2)) && pv2.vt == VT_LPWSTR) {
                     const WCHAR *override;
                     if ((override = find_product_name_override(pv2.pwszVal)) != NULL)
                         pv.pwszVal = (WCHAR*) override;
@@ -519,27 +537,27 @@ static MMDevice *MMDevice_Create(const WCHAR *name, GUID *id, EDataFlow flow, DW
                 PropVariantClear(&pv2);
             }
 
-            MMDevice_SetPropValue(id, flow, (const PROPERTYKEY*)&DEVPKEY_DeviceInterface_FriendlyName, &pv);
+            MMDevice_SetPropValue_Key(keyprop, (const PROPERTYKEY*)&DEVPKEY_DeviceInterface_FriendlyName, &pv);
 
             pv.pwszVal = type = (WCHAR *)(flow == eCapture ? L"Microphone" : L"Speakers");
-            MMDevice_SetPropValue(id, flow, (const PROPERTYKEY*)&DEVPKEY_Device_DeviceDesc, &pv);
+            MMDevice_SetPropValue_Key(keyprop, (const PROPERTYKEY*)&DEVPKEY_Device_DeviceDesc, &pv);
 
             len = (wcslen(type) + wcslen(cur->drv_id) + wcslen(L" ()") + 1);
             pv.vt = VT_LPWSTR;
             pv.pwszVal = CoTaskMemAlloc(len * sizeof(WCHAR));
             swprintf(pv.pwszVal, len, L"%ls (%ls)", type, cur->drv_id);
-            MMDevice_SetPropValue(id, flow, (const PROPERTYKEY*)&DEVPKEY_Device_FriendlyName, &pv);
+            MMDevice_SetPropValue_Key(keyprop, (const PROPERTYKEY*)&DEVPKEY_Device_FriendlyName, &pv);
             CoTaskMemFree(pv.pwszVal);
 
             pv.pwszVal = guidstr;
-            MMDevice_SetPropValue(id, flow, &deviceinterface_key, &pv);
+            MMDevice_SetPropValue_Key(keyprop, &deviceinterface_key, &pv);
 
-            if (FAILED(set_driver_prop_value(id, flow, &PKEY_AudioEndpoint_FormFactor)))
+            if (FAILED(set_driver_prop_value_key(keyprop, id, flow, &PKEY_AudioEndpoint_FormFactor)))
             {
                 pv.vt = VT_UI4;
                 pv.ulVal = (flow == eCapture) ? Microphone : Speakers;
 
-                MMDevice_SetPropValue(id, flow, &PKEY_AudioEndpoint_FormFactor, &pv);
+                MMDevice_SetPropValue_Key(keyprop, &PKEY_AudioEndpoint_FormFactor, &pv);
             }
 
             if (flow != eCapture)
@@ -549,8 +567,8 @@ static MMDevice *MMDevice_Create(const WCHAR *name, GUID *id, EDataFlow flow, DW
                 PropVariantInit(&pv2);
 
                 /* make read-write by not overwriting if already set */
-                if (FAILED(MMDevice_GetPropValue(id, flow, &PKEY_AudioEndpoint_PhysicalSpeakers, &pv2)) || pv2.vt != VT_UI4)
-                    set_driver_prop_value(id, flow, &PKEY_AudioEndpoint_PhysicalSpeakers);
+                if (FAILED(MMDevice_GetPropValue_Key(keyprop, &PKEY_AudioEndpoint_PhysicalSpeakers, &pv2)) || pv2.vt != VT_UI4)
+                    set_driver_prop_value_key(keyprop, id, flow, &PKEY_AudioEndpoint_PhysicalSpeakers);
 
                 PropVariantClear(&pv2);
             }
@@ -558,7 +576,7 @@ static MMDevice *MMDevice_Create(const WCHAR *name, GUID *id, EDataFlow flow, DW
             pv.vt = VT_LPWSTR;
             pv.pwszVal = drvs.module_name;
 
-            MMDevice_SetPropValue(id, flow, (const PROPERTYKEY*)&DEVPKEY_Device_Driver, &pv);
+            MMDevice_SetPropValue_Key(keyprop, (const PROPERTYKEY*)&DEVPKEY_Device_Driver, &pv);
 
             RegCloseKey(keyprop);
         }
@@ -640,6 +658,7 @@ static HRESULT set_format(MMDevice *dev)
     IAudioClient *client;
     WAVEFORMATEX *fmt;
     PROPVARIANT pv = { VT_EMPTY };
+    HKEY keyprop;
 
     hr = AudioClient_Create(&dev->devguid, &dev->IMMDevice_iface, &client);
     if(FAILED(hr))
@@ -656,10 +675,12 @@ static HRESULT set_format(MMDevice *dev)
     pv.vt = VT_BLOB;
     pv.blob.cbSize = sizeof(WAVEFORMATEX) + fmt->cbSize;
     pv.blob.pBlobData = (BYTE*)fmt;
-    MMDevice_SetPropValue(&dev->devguid, dev->flow,
-            &PKEY_AudioEngine_DeviceFormat, &pv);
-    MMDevice_SetPropValue(&dev->devguid, dev->flow,
-            &PKEY_AudioEngine_OEMFormat, &pv);
+    if (SUCCEEDED(MMDevPropStore_OpenPropKey(&dev->devguid, dev->flow, &keyprop)))
+    {
+        MMDevice_SetPropValue_Key(keyprop, &PKEY_AudioEngine_DeviceFormat, &pv);
+        MMDevice_SetPropValue_Key(keyprop, &PKEY_AudioEngine_OEMFormat, &pv);
+        RegCloseKey(keyprop);
+    }
     CoTaskMemFree(fmt);
 
     return S_OK;
@@ -671,7 +692,7 @@ HRESULT load_driver_devices(EDataFlow flow)
     UINT i;
 
     params.flow = flow;
-    params.size = 1024;
+    params.size = 8192;
     params.endpoints = NULL;
     do {
         free(params.endpoints);

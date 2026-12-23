@@ -34,43 +34,58 @@ static WCHAR *join_path(const WCHAR *dir, const WCHAR *name)
     return res;
 }
 
-static BOOL ensure_parent_dirs(const WCHAR *filepath)
+static BOOL ensure_parent_dirs(const WCHAR *filepath, WCHAR **last_dir_cache)
 {
-    WCHAR *copy = wcsdup(filepath), *p;
+    const WCHAR *slash = wcsrchr(filepath, '\\');
+    SIZE_T dir_len;
+    WCHAR *copy, *p;
     BOOL ret = TRUE;
 
-    if (!copy) return FALSE;
-    if ((p = wcsrchr(copy, '\\')))
+    if (!slash) return TRUE;
+    dir_len = (SIZE_T)(slash - filepath);
+    if (last_dir_cache && *last_dir_cache &&
+        !wcsnicmp(*last_dir_cache, filepath, dir_len) && !(*last_dir_cache)[dir_len])
+        return TRUE;
+
+    if (!(copy = malloc((dir_len + 1) * sizeof(WCHAR)))) return FALSE;
+    memcpy(copy, filepath, dir_len * sizeof(WCHAR));
+    copy[dir_len] = 0;
+
+    for (p = copy; *p; p++)
     {
-        *p = 0;
-        for (p = copy; *p; p++)
+        if (*p == '\\')
         {
-            if (*p == '\\')
+            *p = 0;
+            if (copy[0] && !(wcslen(copy) == 2 && copy[1] == ':'))
             {
-                *p = 0;
-                if (copy[0] && !(wcslen(copy) == 2 && copy[1] == ':'))
+                DWORD attrs = GetFileAttributesW(copy);
+                if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
                 {
-                    DWORD attrs = GetFileAttributesW(copy);
-                    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
-                    {
-                        ret = FALSE;
-                        break;
-                    }
-                    CreateDirectoryW(copy, NULL);
+                    ret = FALSE;
+                    break;
                 }
-                *p = '\\';
+                if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+                    CreateDirectoryW(copy, NULL);
             }
-        }
-        if (ret)
-        {
-            DWORD attrs = GetFileAttributesW(copy);
-            if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
-                ret = FALSE;
-            else
-                CreateDirectoryW(copy, NULL);
+            *p = '\\';
         }
     }
-    free(copy);
+    if (ret)
+    {
+        DWORD attrs = GetFileAttributesW(copy);
+        if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+            ret = FALSE;
+        else if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY))
+            CreateDirectoryW(copy, NULL);
+    }
+
+    if (ret && last_dir_cache)
+    {
+        free(*last_dir_cache);
+        *last_dir_cache = copy;
+    }
+    else
+        free(copy);
     return ret;
 }
 
@@ -175,6 +190,7 @@ struct cab_extract_ctx
 {
     const WCHAR *dest_dir;
     WCHAR *final_root;
+    WCHAR *last_parent_dir;
 };
 
 static WCHAR *get_final_path_dup(HANDLE h)
@@ -221,7 +237,7 @@ static INT_PTR CDECL cab_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdi
         MultiByteToWideChar(CP_ACP, 0, pfdin->psz1, -1, rel, len);
         if (is_safe_relative_cab_entry(rel) && (full = join_path(ctx->dest_dir, rel)))
         {
-            if (ensure_parent_dirs(full))
+            if (ensure_parent_dirs(full, &ctx->last_parent_dir))
             {
                 DWORD existing = GetFileAttributesW(full);
                 if (existing == INVALID_FILE_ATTRIBUTES || !(existing & FILE_ATTRIBUTE_REPARSE_POINT))
@@ -231,12 +247,31 @@ static INT_PTR CDECL cab_notify(FDINOTIFICATIONTYPE fdint, PFDINOTIFICATION pfdi
                     if (h != INVALID_HANDLE_VALUE)
                     {
                         BY_HANDLE_FILE_INFORMATION info;
-                        WCHAR *final_file = get_final_path_dup(h);
                         BOOL bad = (!GetFileInformationByHandle(h, &info) ||
-                                    (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
-                                    (ctx->final_root && final_file &&
-                                     !is_final_path_within_root(ctx->final_root, final_file)));
-                        free(final_file);
+                                    (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT));
+                        if (!bad && ctx->final_root)
+                        {
+                            WCHAR stack_buf[MAX_PATH * 2];
+                            WCHAR *heap_buf = NULL;
+                            const WCHAR *final_file = NULL;
+                            DWORD got = GetFinalPathNameByHandleW(h, stack_buf, ARRAY_SIZE(stack_buf),
+                                                                  FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+                            if (got > 0 && got < ARRAY_SIZE(stack_buf))
+                                final_file = stack_buf;
+                            else if (got >= ARRAY_SIZE(stack_buf))
+                            {
+                                if ((heap_buf = malloc((got + 1) * sizeof(WCHAR))))
+                                {
+                                    DWORD got2 = GetFinalPathNameByHandleW(h, heap_buf, got + 1,
+                                                                           FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+                                    if (got2 > 0 && got2 < got + 1)
+                                        final_file = heap_buf;
+                                }
+                            }
+                            if (final_file && !is_final_path_within_root(ctx->final_root, final_file))
+                                bad = TRUE;
+                            free(heap_buf);
+                        }
                         if (bad)
                         {
                             CloseHandle(h);
@@ -273,6 +308,7 @@ static BOOL extract_cab_file(const WCHAR *cab_path, const WCHAR *dest_dir)
 
     ctx.dest_dir = dest_dir;
     ctx.final_root = NULL;
+    ctx.last_parent_dir = NULL;
     hdir = CreateFileW(dest_dir, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (hdir != INVALID_HANDLE_VALUE)
@@ -290,6 +326,7 @@ static BOOL extract_cab_file(const WCHAR *cab_path, const WCHAR *dest_dir)
     }
     ok = FDICopy(hfdi, pathA, (char *)"", 0, cab_notify, NULL, &ctx);
     FDIDestroy(hfdi);
+    free(ctx.last_parent_dir);
     free(ctx.final_root);
     free(pathA);
     return ok;
@@ -1393,16 +1430,23 @@ HRESULT cbs_apply_package_payload(const struct cbs_package_data *data)
 
     if (data->sandbox_dir)
     {
+        WCHAR *last_dir = NULL;
+
         LIST_FOR_EACH_ENTRY(f, &data->file_ops, struct cbs_file_op, entry)
         {
             WCHAR expanded[MAX_PATH], *safe_src, *src, *dst;
             DWORD exp_len;
 
             if (!f->source_name || !f->dest_path) continue;
-            if (!(safe_src = wcsdup(f->source_name))) return E_OUTOFMEMORY;
+            if (!(safe_src = wcsdup(f->source_name)))
+            {
+                free(last_dir);
+                return E_OUTOFMEMORY;
+            }
             if (!is_safe_relative_cab_entry(safe_src))
             {
                 free(safe_src);
+                free(last_dir);
                 return CBS_E_INVALID_PACKAGE;
             }
             exp_len = ExpandEnvironmentStringsW(f->dest_path, expanded, ARRAY_SIZE(expanded));
@@ -1416,12 +1460,13 @@ HRESULT cbs_apply_package_payload(const struct cbs_package_data *data)
             free(safe_src);
             if (src && dst && GetFileAttributesW(src) != INVALID_FILE_ATTRIBUTES)
             {
-                if (ensure_parent_dirs(dst))
+                if (ensure_parent_dirs(dst, &last_dir))
                     CopyFileW(src, dst, FALSE);
             }
             free(src);
             free(dst);
         }
+        free(last_dir);
     }
 
     LIST_FOR_EACH_ENTRY(r, &data->reg_ops, struct cbs_reg_op, entry)

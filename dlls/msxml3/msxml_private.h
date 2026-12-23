@@ -257,6 +257,8 @@ struct domnode
     struct domnode *parent;
     struct domnode *owner;
     struct list children;
+    unsigned int child_count;
+    unsigned int children_ver;
     struct list attributes;
     struct list owned;
 };
@@ -487,10 +489,23 @@ static inline BSTR bstr_from_xmlChar(const xmlChar *str)
     BSTR ret = NULL;
 
     if(str) {
-        DWORD len = MultiByteToWideChar(CP_UTF8, 0, (LPCSTR)str, -1, NULL, 0);
-        ret = SysAllocStringLen(NULL, len-1);
-        if(ret)
-            MultiByteToWideChar( CP_UTF8, 0, (LPCSTR)str, -1, ret, len);
+        const xmlChar *p = str;
+        while (*p && !(*p & 0x80)) p++;
+        if (!*p) {
+            DWORD len = (DWORD)(p - str);
+            ret = SysAllocStringLen(NULL, len);
+            if (ret) {
+                DWORD i;
+                for (i = 0; i < len; i++)
+                    ret[i] = str[i];
+                ret[len] = 0;
+            }
+        } else {
+            DWORD len = MultiByteToWideChar(CP_UTF8, 0, (LPCSTR)str, -1, NULL, 0);
+            ret = SysAllocStringLen(NULL, len-1);
+            if(ret)
+                MultiByteToWideChar( CP_UTF8, 0, (LPCSTR)str, -1, ret, len);
+        }
     }
     else
         ret = SysAllocStringLen(NULL, 0);
@@ -501,7 +516,42 @@ static inline BSTR bstr_from_xmlChar(const xmlChar *str)
 static inline xmlChar *xmlchar_from_wcharn(const WCHAR *str, int nchars, BOOL use_xml_alloc)
 {
     xmlChar *xmlstr;
-    DWORD len = WideCharToMultiByte( CP_UTF8, 0, str, nchars, NULL, 0, NULL, NULL );
+    DWORD len, i;
+    BOOL is_ascii = TRUE;
+
+    if (nchars >= 0) {
+        for (i = 0; i < (DWORD)nchars; i++) {
+            if (str[i] >= 0x80) { is_ascii = FALSE; break; }
+        }
+        if (is_ascii) {
+            len = (DWORD)nchars;
+            xmlstr = use_xml_alloc ? xmlMalloc( len + 1 ) : malloc( len + 1 );
+            if (xmlstr) {
+                for (i = 0; i < len; i++)
+                    xmlstr[i] = (xmlChar)str[i];
+                xmlstr[len] = 0;
+            }
+            return xmlstr;
+        }
+    } else {
+        const WCHAR *p = str;
+        while (*p) {
+            if (*p >= 0x80) { is_ascii = FALSE; break; }
+            p++;
+        }
+        if (is_ascii) {
+            len = (DWORD)(p - str);
+            xmlstr = use_xml_alloc ? xmlMalloc( len + 1 ) : malloc( len + 1 );
+            if (xmlstr) {
+                for (i = 0; i < len; i++)
+                    xmlstr[i] = (xmlChar)str[i];
+                xmlstr[len] = 0;
+            }
+            return xmlstr;
+        }
+    }
+
+    len = WideCharToMultiByte( CP_UTF8, 0, str, nchars, NULL, 0, NULL, NULL );
 
     xmlstr = use_xml_alloc ? xmlMalloc( len + 1 ) : malloc( len + 1 );
     if ( xmlstr )

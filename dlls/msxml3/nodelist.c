@@ -51,6 +51,9 @@ typedef struct
     LONG refcount;
     struct domnode *parent;
     struct domnode *current;
+    struct list *cached_entry;
+    LONG cached_index;
+    unsigned int cached_ver;
     IEnumVARIANT *enumvariant;
 } xmlnodelist;
 
@@ -175,8 +178,9 @@ static HRESULT WINAPI xmlnodelist_Invoke(IXMLDOMNodeList *iface, DISPID dispIdMe
 static HRESULT WINAPI xmlnodelist_get_item(IXMLDOMNodeList *iface, LONG index, IXMLDOMNode **node)
 {
     xmlnodelist *list = impl_from_IXMLDOMNodeList(iface);
+    LONG count = (LONG)list->parent->child_count;
     struct list *p;
-    LONG i = 0;
+    LONG i;
 
     TRACE("%p, %ld, %p.\n", iface, index, node);
 
@@ -185,17 +189,57 @@ static HRESULT WINAPI xmlnodelist_get_item(IXMLDOMNodeList *iface, LONG index, I
 
     *node = NULL;
 
-    if (index < 0)
+    if (index < 0 || index >= count)
         return S_FALSE;
 
-    p = list_head(&list->parent->children);
-    while (p)
+    /* Pick closest starting point among head, tail, and cached cursor. */
+    if (list->cached_entry && list->cached_ver == list->parent->children_ver)
     {
-        if (i++ == index) break;
+        LONG dist_cached = index >= list->cached_index ? index - list->cached_index : list->cached_index - index;
+        LONG dist_tail = (count - 1) - index;
+        if (dist_cached <= index && dist_cached <= dist_tail)
+        {
+            p = list->cached_entry;
+            i = list->cached_index;
+        }
+        else if (index <= dist_tail)
+        {
+            p = list_head(&list->parent->children);
+            i = 0;
+        }
+        else
+        {
+            p = list_tail(&list->parent->children);
+            i = count - 1;
+        }
+    }
+    else if (index <= (count - 1) - index)
+    {
+        p = list_head(&list->parent->children);
+        i = 0;
+    }
+    else
+    {
+        p = list_tail(&list->parent->children);
+        i = count - 1;
+    }
+
+    while (p && i < index)
+    {
         p = list_next(&list->parent->children, p);
+        i++;
+    }
+    while (p && i > index)
+    {
+        p = list_prev(&list->parent->children, p);
+        i--;
     }
     if (!p)
         return S_FALSE;
+
+    list->cached_entry = p;
+    list->cached_index = index;
+    list->cached_ver = list->parent->children_ver;
 
     return create_node(LIST_ENTRY(p, struct domnode, entry), node);
 }
@@ -209,7 +253,7 @@ static HRESULT WINAPI xmlnodelist_get_length(IXMLDOMNodeList *iface, LONG *lengt
     if (!length)
         return E_INVALIDARG;
 
-    *length = list_count(&list->parent->children);
+    *length = list->parent->child_count;
     return S_OK;
 }
 

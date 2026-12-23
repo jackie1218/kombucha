@@ -181,8 +181,8 @@ static HRESULT WINAPI BitmapScaler_CopyPalette(IWICBitmapScaler *iface,
 static void NearestNeighbor_GetRequiredSourceRect(BitmapScaler *This,
     UINT x, UINT y, WICRect *src_rect)
 {
-    src_rect->X = x * This->src_width / This->width;
-    src_rect->Y = y * This->src_height / This->height;
+    src_rect->X = (UINT)((ULONGLONG)x * This->src_width / This->width);
+    src_rect->Y = (UINT)((ULONGLONG)y * This->src_height / This->height);
     src_rect->Width = src_rect->Height = 1;
 }
 
@@ -190,16 +190,119 @@ static void NearestNeighbor_CopyScanline(BitmapScaler *This,
     UINT dst_x, UINT dst_y, UINT dst_width,
     BYTE **src_data, UINT src_data_x, UINT src_data_y, BYTE *pbBuffer)
 {
-    UINT i;
-    UINT bytesperpixel = This->bpp/8;
-    UINT src_x, src_y;
+    UINT bytesperpixel = This->bpp / 8;
+    UINT src_width = This->src_width;
+    UINT width = This->width;
+    UINT src_y, src_x, err, step_int, step_rem, rem_limit, i;
+    ULONGLONG num;
+    const BYTE *src_row;
+    BYTE *dst;
 
-    src_y = dst_y * This->src_height / This->height - src_data_y;
+    src_y = (UINT)((ULONGLONG)dst_y * This->src_height / This->height) - src_data_y;
+    src_row = src_data[src_y];
 
-    for (i=0; i<dst_width; i++)
+    if (src_width == width)
     {
-        src_x = (dst_x + i) * This->src_width / This->width - src_data_x;
-        memcpy(pbBuffer + bytesperpixel * i, src_data[src_y] + bytesperpixel * src_x, bytesperpixel);
+        memcpy(pbBuffer, src_row + (size_t)(dst_x - src_data_x) * bytesperpixel,
+            (size_t)dst_width * bytesperpixel);
+        return;
+    }
+
+    num = (ULONGLONG)dst_x * src_width;
+    src_x = (UINT)(num / width) - src_data_x;
+    err = (UINT)(num % width);
+    step_int = src_width / width;
+    step_rem = src_width % width;
+    rem_limit = width - step_rem;
+    dst = pbBuffer;
+
+    if (bytesperpixel == 4)
+    {
+        for (i = 0; i < dst_width; i++)
+        {
+            memcpy(dst, src_row + (size_t)src_x * 4, 4);
+            dst += 4;
+            src_x += step_int;
+            if (err >= rem_limit)
+            {
+                err -= rem_limit;
+                src_x++;
+            }
+            else
+                err += step_rem;
+        }
+    }
+    else if (bytesperpixel == 3)
+    {
+        size_t src_off = (size_t)src_x * 3;
+        size_t byte_step = (size_t)step_int * 3;
+
+        for (i = 0; i < dst_width; i++)
+        {
+            const BYTE *s = src_row + src_off;
+            dst[0] = s[0];
+            dst[1] = s[1];
+            dst[2] = s[2];
+            dst += 3;
+            src_off += byte_step;
+            if (err >= rem_limit)
+            {
+                err -= rem_limit;
+                src_off += 3;
+            }
+            else
+                err += step_rem;
+        }
+    }
+    else if (bytesperpixel == 2)
+    {
+        for (i = 0; i < dst_width; i++)
+        {
+            memcpy(dst, src_row + (size_t)src_x * 2, 2);
+            dst += 2;
+            src_x += step_int;
+            if (err >= rem_limit)
+            {
+                err -= rem_limit;
+                src_x++;
+            }
+            else
+                err += step_rem;
+        }
+    }
+    else if (bytesperpixel == 1)
+    {
+        for (i = 0; i < dst_width; i++)
+        {
+            dst[i] = src_row[src_x];
+            src_x += step_int;
+            if (err >= rem_limit)
+            {
+                err -= rem_limit;
+                src_x++;
+            }
+            else
+                err += step_rem;
+        }
+    }
+    else
+    {
+        size_t src_off = (size_t)src_x * bytesperpixel;
+        size_t byte_step = (size_t)step_int * bytesperpixel;
+
+        for (i = 0; i < dst_width; i++)
+        {
+            memcpy(dst, src_row + src_off, bytesperpixel);
+            dst += bytesperpixel;
+            src_off += byte_step;
+            if (err >= rem_limit)
+            {
+                err -= rem_limit;
+                src_off += bytesperpixel;
+            }
+            else
+                err += step_rem;
+        }
     }
 }
 

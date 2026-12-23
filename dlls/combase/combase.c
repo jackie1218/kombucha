@@ -2745,6 +2745,217 @@ HRESULT WINAPI CoRegisterMessageFilter(IMessageFilter *filter, IMessageFilter **
     return S_OK;
 }
 
+#define PS_CLSID_CACHE_SIZE 512
+
+struct ps_clsid_cache_entry
+{
+    BOOL valid;
+    IID iid;
+    CLSID clsid;
+};
+
+#define PS_WATCH_COUNT 3
+
+static SRWLOCK ps_cache_lock = SRWLOCK_INIT;
+static struct ps_clsid_cache_entry ps_cache[PS_CLSID_CACHE_SIZE];
+static size_t ps_cache_count;
+static ULONGLONG ps_cache_gen;
+static HKEY ps_watch_keys[PS_WATCH_COUNT];
+static HANDLE ps_watch_events[PS_WATCH_COUNT];
+static unsigned int ps_watch_count;
+static BOOL ps_cache_watching;
+
+static void ps_cache_close_watches_locked(void)
+{
+    unsigned int i;
+
+    for (i = 0; i < PS_WATCH_COUNT; i++)
+    {
+        if (ps_watch_keys[i]) { RegCloseKey(ps_watch_keys[i]); ps_watch_keys[i] = NULL; }
+        if (ps_watch_events[i]) { CloseHandle(ps_watch_events[i]); ps_watch_events[i] = NULL; }
+    }
+    ps_watch_count = 0;
+    ps_cache_watching = FALSE;
+    ps_cache_gen++;
+}
+
+static BOOL ps_cache_watches_clean_locked(void)
+{
+    return ps_cache_watching && ps_watch_count > 0 &&
+           WaitForMultipleObjects(ps_watch_count, ps_watch_events, FALSE, 0) == WAIT_TIMEOUT;
+}
+
+static BOOL ps_cache_arm_one_locked(unsigned int idx, HKEY root, const WCHAR *subkey,
+                                    const WCHAR *fallback_subkey, REGSAM extra_sam)
+{
+    DWORD filter = REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC;
+
+    if (ps_watch_keys[idx] && ps_watch_events[idx] &&
+        WaitForSingleObject(ps_watch_events[idx], 0) == WAIT_TIMEOUT)
+        return TRUE;
+
+    if (ps_watch_keys[idx])
+    {
+        RegCloseKey(ps_watch_keys[idx]);
+        ps_watch_keys[idx] = NULL;
+    }
+
+    if (!ps_watch_events[idx])
+    {
+        ps_watch_events[idx] = CreateEventW(NULL, TRUE, FALSE, NULL);
+        if (!ps_watch_events[idx]) return FALSE;
+    }
+    else
+        ResetEvent(ps_watch_events[idx]);
+
+    if (RegOpenKeyExW(root, subkey, 0, KEY_NOTIFY | extra_sam, &ps_watch_keys[idx]))
+    {
+        if (!fallback_subkey ||
+            RegOpenKeyExW(root, fallback_subkey, 0, KEY_NOTIFY | extra_sam, &ps_watch_keys[idx]))
+            return FALSE;
+    }
+
+    if (RegNotifyChangeKeyValue(ps_watch_keys[idx], TRUE, filter, ps_watch_events[idx], TRUE))
+    {
+        RegCloseKey(ps_watch_keys[idx]);
+        ps_watch_keys[idx] = NULL;
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
+static BOOL ps_cache_arm_watches_locked(void)
+{
+    REGSAM opposite = (sizeof(void*) > sizeof(int)) ? KEY_WOW64_32KEY : KEY_WOW64_64KEY;
+    BOOL is_wow64 = FALSE;
+    BOOL need_opp = (opposite == KEY_WOW64_32KEY || (IsWow64Process(GetCurrentProcess(), &is_wow64) && is_wow64));
+    unsigned int idx = 0;
+
+    if (!ps_cache_arm_one_locked(idx++, HKEY_LOCAL_MACHINE, L"Software\\Classes\\Interface", NULL, 0))
+        return FALSE;
+
+    if (need_opp)
+    {
+        if (!ps_cache_arm_one_locked(idx++, HKEY_LOCAL_MACHINE, L"Software\\Classes\\Interface", NULL, opposite))
+            return FALSE;
+    }
+
+    if (!ps_cache_arm_one_locked(idx++, HKEY_CURRENT_USER, L"Software\\Classes", L"Software", 0))
+        return FALSE;
+
+    ps_watch_count = idx;
+    ps_cache_watching = TRUE;
+    return TRUE;
+}
+
+static BOOL ps_cache_lookup(REFIID iid, CLSID *clsid, ULONGLONG *gen_out, BOOL *can_cache)
+{
+    BOOL found = FALSE;
+    BOOL need_arm = FALSE;
+
+    *gen_out = 0;
+    *can_cache = FALSE;
+
+    AcquireSRWLockShared(&ps_cache_lock);
+    if (ps_cache_watches_clean_locked())
+    {
+        size_t idx = combase_hash_guid(iid) & (PS_CLSID_CACHE_SIZE - 1);
+        size_t i;
+        for (i = 0; i < PS_CLSID_CACHE_SIZE; i++)
+        {
+            const struct ps_clsid_cache_entry *e = &ps_cache[(idx + i) & (PS_CLSID_CACHE_SIZE - 1)];
+            if (!e->valid) break;
+            if (IsEqualIID(&e->iid, iid))
+            {
+                *clsid = e->clsid;
+                found = TRUE;
+                break;
+            }
+        }
+        if (!found)
+        {
+            *gen_out = ps_cache_gen;
+            *can_cache = TRUE;
+        }
+    }
+    else
+    {
+        need_arm = TRUE;
+    }
+    ReleaseSRWLockShared(&ps_cache_lock);
+
+    if (need_arm)
+    {
+        AcquireSRWLockExclusive(&ps_cache_lock);
+        if (!ps_cache_watches_clean_locked())
+        {
+            memset(ps_cache, 0, sizeof(ps_cache));
+            ps_cache_count = 0;
+            ps_cache_gen++;
+            if (!ps_cache_arm_watches_locked())
+            {
+                ps_cache_close_watches_locked();
+                ReleaseSRWLockExclusive(&ps_cache_lock);
+                return FALSE;
+            }
+        }
+        if (ps_cache_watches_clean_locked())
+        {
+            *gen_out = ps_cache_gen;
+            *can_cache = TRUE;
+        }
+        ReleaseSRWLockExclusive(&ps_cache_lock);
+    }
+
+    return found;
+}
+
+static void ps_cache_store(REFIID iid, REFCLSID clsid, ULONGLONG gen)
+{
+    size_t idx, i;
+
+    AcquireSRWLockExclusive(&ps_cache_lock);
+    if (!ps_cache_watches_clean_locked() || ps_cache_gen != gen)
+    {
+        ReleaseSRWLockExclusive(&ps_cache_lock);
+        return;
+    }
+
+    if (ps_cache_count >= (PS_CLSID_CACHE_SIZE * 3) / 4)
+    {
+        memset(ps_cache, 0, sizeof(ps_cache));
+        ps_cache_count = 0;
+    }
+
+    idx = combase_hash_guid(iid) & (PS_CLSID_CACHE_SIZE - 1);
+    for (i = 0; i < PS_CLSID_CACHE_SIZE; i++)
+    {
+        struct ps_clsid_cache_entry *e = &ps_cache[(idx + i) & (PS_CLSID_CACHE_SIZE - 1)];
+        if (!e->valid || IsEqualIID(&e->iid, iid))
+        {
+            if (!e->valid)
+            {
+                e->valid = TRUE;
+                e->iid = *iid;
+                ps_cache_count++;
+            }
+            e->clsid = *clsid;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&ps_cache_lock);
+}
+
+static void ps_cache_cleanup(void)
+{
+    AcquireSRWLockExclusive(&ps_cache_lock);
+    memset(ps_cache, 0, sizeof(ps_cache));
+    ps_cache_count = 0;
+    ps_cache_close_watches_locked();
+    ReleaseSRWLockExclusive(&ps_cache_lock);
+}
+
 static void com_revoke_all_ps_clsids(void)
 {
     struct registered_ps *cur, *cur2;
@@ -2758,6 +2969,8 @@ static void com_revoke_all_ps_clsids(void)
     }
 
     LeaveCriticalSection(&cs_registered_ps);
+
+    ps_cache_cleanup();
 }
 
 static HRESULT get_ps_clsid_from_registry(const WCHAR* path, REGSAM access, CLSID *pclsid)
@@ -2773,7 +2986,10 @@ static HRESULT get_ps_clsid_from_registry(const WCHAR* path, REGSAM access, CLSI
 
     len = sizeof(value);
     if (ERROR_SUCCESS != RegQueryValueExW(hkey, NULL, NULL, NULL, (BYTE *)value, &len))
+    {
+        RegCloseKey(hkey);
         return REGDB_E_IIDNOTREG;
+    }
     RegCloseKey(hkey);
 
     if (CLSIDFromString(value, pclsid) != NOERROR)
@@ -2794,6 +3010,8 @@ HRESULT WINAPI CoGetPSClsid(REFIID riid, CLSID *pclsid)
     struct registered_ps *cur;
     REGSAM opposite = (sizeof(void*) > sizeof(int)) ? KEY_WOW64_32KEY : KEY_WOW64_64KEY;
     BOOL is_wow64;
+    ULONGLONG cache_gen;
+    BOOL can_cache;
     HRESULT hr;
 
     TRACE("%s, %p\n", debugstr_guid(riid), pclsid);
@@ -2830,6 +3048,12 @@ HRESULT WINAPI CoGetPSClsid(REFIID riid, CLSID *pclsid)
         return S_OK;
     }
 
+    if (ps_cache_lookup(riid, pclsid, &cache_gen, &can_cache))
+    {
+        TRACE("() Returning cached CLSID %s\n", debugstr_guid(pclsid));
+        return S_OK;
+    }
+
     /* Interface\\{string form of riid}\\ProxyStubClsid32 */
     lstrcpyW(path, interfaceW);
     StringFromGUID2(riid, path + ARRAY_SIZE(interfaceW) - 1, CHARS_IN_GUID);
@@ -2838,6 +3062,8 @@ HRESULT WINAPI CoGetPSClsid(REFIID riid, CLSID *pclsid)
     hr = get_ps_clsid_from_registry(path, KEY_READ, pclsid);
     if (FAILED(hr) && (opposite == KEY_WOW64_32KEY || (IsWow64Process(GetCurrentProcess(), &is_wow64) && is_wow64)))
         hr = get_ps_clsid_from_registry(path, opposite | KEY_READ, pclsid);
+    if (hr == S_OK && can_cache)
+        ps_cache_store(riid, pclsid, cache_gen);
     if (FAILED(hr) && combase_pkg_lookup_ps_clsid(riid, pclsid))
         hr = S_OK;
     if (FAILED(hr) && winrt_is_builtin_ps_iid(riid))
@@ -4135,6 +4361,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD reason, LPVOID reserved)
     case DLL_PROCESS_DETACH:
         com_revoke_local_servers();
         if (reserved) break;
+        ps_cache_cleanup();
         apartment_global_cleanup();
         DeleteCriticalSection(&registered_classes_cs);
         rpc_unregister_channel_hooks();

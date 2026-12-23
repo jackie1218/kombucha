@@ -164,8 +164,17 @@ union unix_sockaddr
 #endif
 };
 
-static struct list poll_list = LIST_INIT( poll_list );
+#define POLL_ASYNC_HASH_SIZE 256
+static struct list poll_async_hash[POLL_ASYNC_HASH_SIZE];
+static int poll_async_hash_inited;
+static struct list sock_list = LIST_INIT( sock_list );
 static struct list notify_list = LIST_INIT( notify_list );
+
+static inline unsigned int poll_async_hash_index( const struct async *async )
+{
+    uintptr_t v = (uintptr_t)async;
+    return (unsigned int)((v >> 4) ^ (v >> 12)) & (POLL_ASYNC_HASH_SIZE - 1);
+}
 
 struct sock_notify_entry
 {
@@ -180,9 +189,20 @@ struct sock_notify_entry
     unsigned short     reported_mask;
 };
 
+struct poll_req_socket
+{
+    struct list      sock_entry; /* entry in sock->poll_reqs */
+    struct poll_req *req;        /* owning poll_req */
+    struct sock     *sock;
+    int              mask;
+    obj_handle_t     handle;
+    int              flags;
+    unsigned int     status;
+};
+
 struct poll_req
 {
-    struct list entry;
+    struct list async_hash_entry;
     struct async *async;
     struct iosb *iosb;
     struct timeout_user *timeout;
@@ -190,14 +210,7 @@ struct poll_req
     int exclusive;
     int pending;
     unsigned int count;
-    struct
-    {
-        struct sock *sock;
-        int mask;
-        obj_handle_t handle;
-        int flags;
-        unsigned int status;
-    } sockets[1];
+    struct poll_req_socket sockets[1];
 };
 
 struct accept_req
@@ -288,6 +301,9 @@ struct sock
     struct accept_req  *accept_recv_req; /* pending accept-into request which will recv on this socket */
     struct connect_req *connect_req; /* pending connection request */
     struct poll_req    *main_poll;   /* main poll */
+    struct list         poll_reqs;   /* list of poll_req_socket entries polling this socket */
+    struct list         global_entry;/* entry in global sock_list */
+    process_id_t        owner_pid;   /* owning process id for TCP/UDP table queries */
     union win_sockaddr  addr;        /* socket name */
     int                 addr_len;    /* socket name length */
     union win_sockaddr  peer_addr;   /* peer name */
@@ -1062,6 +1078,8 @@ static void complete_async_accept( struct sock *sock, struct accept_req *req )
             async_terminate( async, get_error() );
             return;
         }
+        if (!acceptsock->owner_pid)
+            acceptsock->owner_pid = async_get_thread( async )->process->id;
         fill_accept_output( req );
     }
     else
@@ -1073,6 +1091,7 @@ static void complete_async_accept( struct sock *sock, struct accept_req *req )
             async_terminate( async, get_error() );
             return;
         }
+        acceptsock->owner_pid = async_get_thread( async )->process->id;
         handle = alloc_handle_no_access_check( async_get_thread( async )->process, &acceptsock->obj,
                                                GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, OBJ_INHERIT );
         acceptsock->wparam = handle;
@@ -1135,6 +1154,14 @@ static void complete_async_connect( struct sock *sock )
         req->send_cursor += ret;
 }
 
+struct poll_req_cursor
+{
+    struct poll_req_cursor *prev;
+    struct list            *next;
+};
+
+static struct poll_req_cursor *active_poll_cursors;
+
 static void free_poll_req( void *private )
 {
     struct poll_req *req = private;
@@ -1143,10 +1170,16 @@ static void free_poll_req( void *private )
     if (req->timeout) remove_timeout_user( req->timeout );
 
     for (i = 0; i < req->count; ++i)
+    {
+        struct poll_req_cursor *c;
+        for (c = active_poll_cursors; c; c = c->prev)
+            if (c->next == &req->sockets[i].sock_entry) c->next = req->sockets[i].sock_entry.next;
+        list_remove( &req->sockets[i].sock_entry );
         release_object( req->sockets[i].sock );
+    }
     release_object( req->async );
     release_object( req->iosb );
-    list_remove( &req->entry );
+    list_remove( &req->async_hash_entry );
     free( req );
 }
 
@@ -1264,34 +1297,36 @@ static void complete_async_poll( struct poll_req *req, unsigned int status )
 
 static void complete_async_polls( struct sock *sock, int event, int error )
 {
-    int flags = get_poll_flags( sock, event );
-    struct poll_req *req, *next;
+    struct poll_req_cursor cursor;
+    int flags;
 
-    LIST_FOR_EACH_ENTRY_SAFE( req, next, &poll_list, struct poll_req, entry )
+    if (list_empty( &sock->poll_reqs )) return;
+    flags = get_poll_flags( sock, event );
+
+    cursor.prev = active_poll_cursors;
+    cursor.next = sock->poll_reqs.next;
+    active_poll_cursors = &cursor;
+
+    while (cursor.next != &sock->poll_reqs)
     {
-        unsigned int i;
+        struct poll_req_socket *ps = LIST_ENTRY( cursor.next, struct poll_req_socket, sock_entry );
+        struct poll_req *req = ps->req;
+        cursor.next = cursor.next->next;
 
         if (req->iosb->status != STATUS_PENDING) continue;
+        if (!(ps->mask & flags)) continue;
 
-        for (i = 0; i < req->count; ++i)
-        {
-            if (req->sockets[i].sock != sock) continue;
-            if (!(req->sockets[i].mask & flags)) continue;
+        if (debug_level)
+            fprintf( stderr, "completing poll for socket %p, wanted %#x got %#x\n",
+                     sock, ps->mask, flags );
 
-            if (debug_level)
-                fprintf( stderr, "completing poll for socket %p, wanted %#x got %#x\n",
-                         sock, req->sockets[i].mask, flags );
+        ps->flags = ps->mask & flags;
+        ps->status = sock_get_ntstatus( error );
 
-            req->sockets[i].flags = req->sockets[i].mask & flags;
-            req->sockets[i].status = sock_get_ntstatus( error );
-
-            if (req->pending)
-            {
-                complete_async_poll( req, STATUS_SUCCESS );
-                break;
-            }
-        }
+        if (req->pending)
+            complete_async_poll( req, STATUS_SUCCESS );
     }
+    active_poll_cursors = cursor.prev;
 }
 
 static void async_poll_timeout( void *private )
@@ -1737,7 +1772,6 @@ static int sock_get_poll_events( struct fd *fd )
 {
     struct sock *sock = get_fd_user( fd );
     unsigned int mask = sock->mask & ~sock->reported_events;
-    struct poll_req *req;
     int ev = 0;
 
     assert( sock->obj.ops == &sock_ops );
@@ -1745,18 +1779,18 @@ static int sock_get_poll_events( struct fd *fd )
     if (!sock->type) /* not initialized yet */
         return -1;
 
-    LIST_FOR_EACH_ENTRY( req, &poll_list, struct poll_req, entry )
+    if (!list_empty( &sock->poll_reqs ))
     {
-        unsigned int i;
+        struct poll_req_socket *ps;
+        int poll_mask = 0;
 
-        if (req->iosb->status != STATUS_PENDING) continue;
-
-        for (i = 0; i < req->count; ++i)
+        LIST_FOR_EACH_ENTRY( ps, &sock->poll_reqs, struct poll_req_socket, sock_entry )
         {
-            if (req->sockets[i].sock != sock) continue;
-
-            ev |= poll_flags_from_afd( sock, req->sockets[i].mask );
+            if (ps->req->iosb->status != STATUS_PENDING) continue;
+            poll_mask |= ps->mask;
         }
+        if (poll_mask)
+            ev |= poll_flags_from_afd( sock, poll_mask );
     }
 
     switch (sock->state)
@@ -1881,21 +1915,26 @@ static enum server_fd_type sock_get_fd_type( struct fd *fd )
 
 static void sock_cancel_async( struct fd *fd, struct async *async )
 {
-    struct poll_req *req;
-
-    LIST_FOR_EACH_ENTRY( req, &poll_list, struct poll_req, entry )
+    if (poll_async_hash_inited)
     {
-        unsigned int i;
+        struct list *bucket = &poll_async_hash[poll_async_hash_index( async )];
+        struct poll_req *req;
 
-        if (req->async != async)
-            continue;
-
-        for (i = 0; i < req->count; i++)
+        LIST_FOR_EACH_ENTRY( req, bucket, struct poll_req, async_hash_entry )
         {
-            struct sock *sock = req->sockets[i].sock;
+            unsigned int i;
 
-            if (sock->main_poll == req)
-                sock->main_poll = NULL;
+            if (req->async != async)
+                continue;
+
+            for (i = 0; i < req->count; i++)
+            {
+                struct sock *sock = req->sockets[i].sock;
+
+                if (sock->main_poll == req)
+                    sock->main_poll = NULL;
+            }
+            break;
         }
     }
 
@@ -1936,7 +1975,6 @@ static int sock_close_handle( struct object *obj, struct process *process, obj_h
     if (sock->obj.handle_count == 1) /* last handle */
     {
         struct accept_req *accept_req, *accept_next;
-        struct poll_req *poll_req, *poll_next;
 
         if (sock->accept_recv_req)
             async_terminate( sock->accept_recv_req->async, STATUS_CANCELLED );
@@ -1947,29 +1985,36 @@ static int sock_close_handle( struct object *obj, struct process *process, obj_h
         if (sock->connect_req)
             async_terminate( sock->connect_req->async, STATUS_CANCELLED );
 
-        LIST_FOR_EACH_ENTRY_SAFE( poll_req, poll_next, &poll_list, struct poll_req, entry )
+        if (!list_empty( &sock->poll_reqs ))
         {
-            struct iosb *iosb = poll_req->iosb;
-            BOOL signaled = FALSE;
-            unsigned int i;
+            struct poll_req_cursor cursor;
+            struct poll_req_socket *ps;
 
-            if (iosb->status != STATUS_PENDING) continue;
-
-            for (i = 0; i < poll_req->count; ++i)
+            LIST_FOR_EACH_ENTRY( ps, &sock->poll_reqs, struct poll_req_socket, sock_entry )
             {
-                if (poll_req->sockets[i].sock == sock)
-                {
-                    signaled = TRUE;
-                    poll_req->sockets[i].flags = AFD_POLL_CLOSE;
-                    poll_req->sockets[i].status = 0;
-                }
+                if (ps->req->iosb->status != STATUS_PENDING) continue;
+                ps->flags = AFD_POLL_CLOSE;
+                ps->status = 0;
             }
 
-            if (signaled) complete_async_poll( poll_req, STATUS_SUCCESS );
+            cursor.prev = active_poll_cursors;
+            cursor.next = sock->poll_reqs.next;
+            active_poll_cursors = &cursor;
+            while (cursor.next != &sock->poll_reqs)
+            {
+                struct poll_req *poll_req;
+                ps = LIST_ENTRY( cursor.next, struct poll_req_socket, sock_entry );
+                cursor.next = cursor.next->next;
+                poll_req = ps->req;
+                if (poll_req->iosb->status == STATUS_PENDING)
+                    complete_async_poll( poll_req, STATUS_SUCCESS );
+            }
+            active_poll_cursors = cursor.prev;
         }
 
         sock_remove_all_notifications( sock );
     }
+    if (process->id == sock->owner_pid) sock->owner_pid = 0;
     return async_close_obj_handle( obj, process, handle );
 }
 
@@ -1982,6 +2027,7 @@ static void sock_destroy( struct object *obj )
 
     /* FIXME: special socket shutdown stuff? */
 
+    list_remove( &sock->global_entry );
     sock_remove_all_notifications( sock );
 
     if ( sock->deferred )
@@ -2037,6 +2083,9 @@ static struct sock *create_socket(void)
     sock->accept_recv_req = NULL;
     sock->connect_req = NULL;
     sock->main_poll = NULL;
+    list_init( &sock->poll_reqs );
+    list_add_tail( &sock_list, &sock->global_entry );
+    sock->owner_pid = current ? current->process->id : 0;
     memset( &sock->addr, 0, sizeof(sock->addr) );
     sock->addr_len = 0;
     memset( &sock->peer_addr, 0, sizeof(sock->peer_addr) );
@@ -2372,6 +2421,7 @@ static struct sock *accept_socket( struct sock *sock )
         reset_tcp_user_timeout( acceptfd );
 
         /* newly created socket gets the same properties of the listening socket */
+        if (!acceptsock->owner_pid) acceptsock->owner_pid = sock->owner_pid;
         acceptsock->state               = SOCK_CONNECTED;
         acceptsock->bound               = 1;
         acceptsock->nonblocking         = sock->nonblocking;
@@ -2846,6 +2896,7 @@ static void sock_ioctl( struct fd *fd, ioctl_code_t code, struct async *async )
             set_error( STATUS_PENDING );
             return;
         }
+        acceptsock->owner_pid = current->process->id;
         handle = alloc_handle( current->process, &acceptsock->obj,
                                GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, OBJ_INHERIT );
         acceptsock->wparam = handle;
@@ -4312,26 +4363,122 @@ static void poll_socket( struct sock *poll_sock, struct async *async, int exclus
 
     handle_exclusive_poll(req);
 
-    list_add_tail( &poll_list, &req->entry );
+    if (!poll_async_hash_inited)
+    {
+        unsigned int k;
+        for (k = 0; k < POLL_ASYNC_HASH_SIZE; ++k) list_init( &poll_async_hash[k] );
+        poll_async_hash_inited = 1;
+    }
+    list_add_tail( &poll_async_hash[poll_async_hash_index( async )], &req->async_hash_entry );
+    for (i = 0; i < count; ++i)
+    {
+        req->sockets[i].req = req;
+        list_add_tail( &req->sockets[i].sock->poll_reqs, &req->sockets[i].sock_entry );
+    }
     async_set_completion_callback( async, free_poll_req, req );
     queue_async( &poll_sock->poll_q, async );
 
-    for (i = 0; i < count; ++i)
     {
-        struct sock *sock = req->sockets[i].sock;
-        int mask = req->sockets[i].mask;
-        struct pollfd pollfd;
+        struct pollfd pollfds_buf[32];
+        unsigned int poll_map_buf[32];
+        struct pollfd *pollfds = pollfds_buf;
+        unsigned int *poll_map = poll_map_buf;
+        unsigned int nfds = 0;
 
-        pollfd.fd = get_unix_fd( sock->fd );
-        pollfd.events = poll_flags_from_afd( sock, mask );
-        if (pollfd.events >= 0 && poll( &pollfd, 1, 0 ) >= 0)
-            sock_poll_event( sock->fd, pollfd.revents );
-
-        /* FIXME: do other error conditions deserve a similar treatment? */
-        if (sock->state != SOCK_CONNECTING && sock->errors[AFD_POLL_BIT_CONNECT_ERR] && (mask & AFD_POLL_CONNECT_ERR))
+        if (count > ARRAY_SIZE(pollfds_buf))
         {
-            req->sockets[i].flags |= AFD_POLL_CONNECT_ERR;
-            req->sockets[i].status = sock_get_ntstatus( sock->errors[AFD_POLL_BIT_CONNECT_ERR] );
+            pollfds = malloc( count * sizeof(*pollfds) );
+            poll_map = malloc( count * sizeof(*poll_map) );
+            if (!pollfds || !poll_map)
+            {
+                free( pollfds );
+                free( poll_map );
+                pollfds = NULL;
+                poll_map = NULL;
+            }
+        }
+
+        if (pollfds)
+        {
+            for (i = 0; i < count; ++i)
+            {
+                struct sock *sock = req->sockets[i].sock;
+                int events = poll_flags_from_afd( sock, req->sockets[i].mask );
+                if (events >= 0)
+                {
+                    pollfds[nfds].fd = get_unix_fd( sock->fd );
+                    pollfds[nfds].events = events;
+                    pollfds[nfds].revents = 0;
+                    poll_map[nfds++] = i;
+                }
+            }
+
+            if (nfds && poll( pollfds, nfds, 0 ) >= 0)
+            {
+                unsigned int k;
+                for (k = 0; k < nfds; ++k)
+                {
+                    unsigned int idx = poll_map[k];
+                    struct sock *sock = req->sockets[idx].sock;
+                    if (pollfds[k].revents)
+                        sock_poll_event( sock->fd, pollfds[k].revents );
+                    else
+                    {
+                        int zero_flags = (sock->state == SOCK_CONNECTED ? AFD_POLL_CONNECT : 0) |
+                                         (sock->reset ? AFD_POLL_RESET : 0);
+                        if (req->sockets[idx].mask & zero_flags)
+                        {
+                            req->sockets[idx].flags |= req->sockets[idx].mask & zero_flags;
+                            req->sockets[idx].status = STATUS_SUCCESS;
+                        }
+                    }
+                }
+            }
+
+            if (pollfds != pollfds_buf)
+            {
+                free( pollfds );
+                free( poll_map );
+            }
+        }
+        else
+        {
+            for (i = 0; i < count; ++i)
+            {
+                struct sock *sock = req->sockets[i].sock;
+                struct pollfd pollfd;
+
+                pollfd.fd = get_unix_fd( sock->fd );
+                pollfd.events = poll_flags_from_afd( sock, req->sockets[i].mask );
+                if (pollfd.events >= 0 && poll( &pollfd, 1, 0 ) >= 0)
+                {
+                    if (pollfd.revents)
+                        sock_poll_event( sock->fd, pollfd.revents );
+                    else
+                    {
+                        int zero_flags = (sock->state == SOCK_CONNECTED ? AFD_POLL_CONNECT : 0) |
+                                         (sock->reset ? AFD_POLL_RESET : 0);
+                        if (req->sockets[i].mask & zero_flags)
+                        {
+                            req->sockets[i].flags |= req->sockets[i].mask & zero_flags;
+                            req->sockets[i].status = STATUS_SUCCESS;
+                        }
+                    }
+                }
+            }
+        }
+
+        for (i = 0; i < count; ++i)
+        {
+            struct sock *sock = req->sockets[i].sock;
+            int mask = req->sockets[i].mask;
+
+            /* FIXME: do other error conditions deserve a similar treatment? */
+            if (sock->state != SOCK_CONNECTING && sock->errors[AFD_POLL_BIT_CONNECT_ERR] && (mask & AFD_POLL_CONNECT_ERR))
+            {
+                req->sockets[i].flags |= AFD_POLL_CONNECT_ERR;
+                req->sockets[i].status = sock_get_ntstatus( sock->errors[AFD_POLL_BIT_CONNECT_ERR] );
+            }
         }
     }
 
@@ -4931,155 +5078,184 @@ static MIB_TCP_STATE get_tcp_socket_state( int fd )
     return MIB_TCP_STATE_ESTAB;
 }
 
-struct enum_tcp_connection_info
-{
-    MIB_TCP_STATE state_filter;
-    unsigned int count;
-    union tcp_connection *conn;
-};
-
-static int enum_tcp_connections( struct process *process, struct object *obj, void *user )
+static int resolve_sock_owners_cb( struct process *process, struct object *obj, void *user )
 {
     struct sock *sock = (struct sock *)obj;
-    struct enum_tcp_connection_info *info = user;
-    MIB_TCP_STATE socket_state;
-    union tcp_connection *conn;
 
     assert( obj->ops == &sock_ops );
-
-    if (sock->type != WS_SOCK_STREAM || !(sock->family == WS_AF_INET || sock->family == WS_AF_INET6))
-        return 0;
-
-    socket_state = get_tcp_socket_state( get_unix_fd(sock->fd) );
-    if (info->state_filter && socket_state != info->state_filter)
-        return 0;
-
-    if (!info->conn)
-    {
-        info->count++;
-        return 0;
-    }
-
-    assert( info->count );
-    conn = info->conn++;
-    memset( conn, 0, sizeof(*conn) );
-
-    conn->common.family = sock->family;
-    conn->common.state = socket_state;
-    conn->common.owner = process->id;
-
-    if (sock->family == WS_AF_INET)
-    {
-        conn->ipv4.local_addr = sock->addr.in.sin_addr.WS_s_addr;
-        conn->ipv4.local_port = sock->addr.in.sin_port;
-        if (sock->peer_addr_len)
-        {
-            conn->ipv4.remote_addr = sock->peer_addr.in.sin_addr.WS_s_addr;
-            conn->ipv4.remote_port = sock->peer_addr.in.sin_port;
-        }
-    }
-    else
-    {
-        memcpy( &conn->ipv6.local_addr, &sock->addr.in6.sin6_addr, 16 );
-        conn->ipv6.local_scope_id = sock->addr.in6.sin6_scope_id;
-        conn->ipv6.local_port = sock->addr.in6.sin6_port;
-        if (sock->peer_addr_len)
-        {
-            memcpy( &conn->ipv6.remote_addr, &sock->peer_addr.in6.sin6_addr, 16 );
-            conn->ipv6.remote_scope_id = sock->peer_addr.in6.sin6_scope_id;
-            conn->ipv6.remote_port = sock->peer_addr.in6.sin6_port;
-        }
-    }
-
-    info->count--;
-
+    if (!sock->owner_pid) sock->owner_pid = process->id;
     return 0;
 }
 
 DECL_HANDLER(get_tcp_connections)
 {
-    struct enum_tcp_connection_info info;
-    union tcp_connection *conn;
-    data_size_t max_conns = get_reply_max_size() / sizeof(*conn);
+    union tcp_connection stack_buf[32];
+    union tcp_connection *buf = stack_buf;
+    unsigned int capacity = ARRAY_SIZE(stack_buf);
+    unsigned int count = 0;
+    data_size_t max_conns = get_reply_max_size() / sizeof(*buf);
+    int owners_resolved = 0;
+    struct sock *sock;
 
-    info.state_filter = req->state_filter;
-    info.conn = NULL;
-    info.count = 0;
-    enum_handles_of_type( &sock_ops, enum_tcp_connections, &info );
-    reply->count = info.count;
+    LIST_FOR_EACH_ENTRY( sock, &sock_list, struct sock, global_entry )
+    {
+        MIB_TCP_STATE socket_state;
+        union tcp_connection *conn;
 
-    if (max_conns < info.count)
+        if (!sock->obj.handle_count || !sock->fd) continue;
+        if (sock->type != WS_SOCK_STREAM || !(sock->family == WS_AF_INET || sock->family == WS_AF_INET6))
+            continue;
+
+        socket_state = get_tcp_socket_state( get_unix_fd( sock->fd ));
+        if (req->state_filter && socket_state != req->state_filter)
+            continue;
+
+        if (count < max_conns)
+        {
+            if (count == capacity)
+            {
+                unsigned int new_cap = capacity * 2;
+                union tcp_connection *new_buf;
+                if (buf == stack_buf)
+                {
+                    if ((new_buf = malloc( new_cap * sizeof(*new_buf) )))
+                        memcpy( new_buf, stack_buf, count * sizeof(*new_buf) );
+                }
+                else
+                {
+                    new_buf = realloc( buf, new_cap * sizeof(*new_buf) );
+                }
+                if (!new_buf)
+                {
+                    if (buf != stack_buf) free( buf );
+                    set_error( STATUS_NO_MEMORY );
+                    return;
+                }
+                buf = new_buf;
+                capacity = new_cap;
+            }
+            conn = &buf[count];
+            memset( conn, 0, sizeof(*conn) );
+
+            if (!sock->owner_pid && !owners_resolved)
+            {
+                enum_handles_of_type( &sock_ops, resolve_sock_owners_cb, NULL );
+                owners_resolved = 1;
+            }
+
+            conn->common.family = sock->family;
+            conn->common.state = socket_state;
+            conn->common.owner = sock->owner_pid;
+
+            if (sock->family == WS_AF_INET)
+            {
+                conn->ipv4.local_addr = sock->addr.in.sin_addr.WS_s_addr;
+                conn->ipv4.local_port = sock->addr.in.sin_port;
+                if (sock->peer_addr_len)
+                {
+                    conn->ipv4.remote_addr = sock->peer_addr.in.sin_addr.WS_s_addr;
+                    conn->ipv4.remote_port = sock->peer_addr.in.sin_port;
+                }
+            }
+            else
+            {
+                memcpy( &conn->ipv6.local_addr, &sock->addr.in6.sin6_addr, 16 );
+                conn->ipv6.local_scope_id = sock->addr.in6.sin6_scope_id;
+                conn->ipv6.local_port = sock->addr.in6.sin6_port;
+                if (sock->peer_addr_len)
+                {
+                    memcpy( &conn->ipv6.remote_addr, &sock->peer_addr.in6.sin6_addr, 16 );
+                    conn->ipv6.remote_scope_id = sock->peer_addr.in6.sin6_scope_id;
+                    conn->ipv6.remote_port = sock->peer_addr.in6.sin6_port;
+                }
+            }
+        }
+        count++;
+    }
+
+    reply->count = count;
+    if (max_conns < count)
         set_error( STATUS_BUFFER_TOO_SMALL );
-    else if ((conn = set_reply_data_size( info.count * sizeof(*conn) )))
-    {
-        info.conn = conn;
-        enum_handles_of_type( &sock_ops, enum_tcp_connections, &info );
-    }
-}
+    else if (count)
+        set_reply_data( buf, count * sizeof(*buf) );
 
-struct enum_udp_endpoint_info
-{
-    unsigned int count;
-    union udp_endpoint *endpt;
-};
-
-static int enum_udp_endpoints( struct process *process, struct object *obj, void *user )
-{
-    struct sock *sock = (struct sock *)obj;
-    struct enum_udp_endpoint_info *info = user;
-    union udp_endpoint *endpt;
-
-    assert( obj->ops == &sock_ops );
-
-    if (sock->type != WS_SOCK_DGRAM || !(sock->family == WS_AF_INET || sock->family == WS_AF_INET6))
-        return 0;
-
-    if (!info->endpt)
-    {
-        info->count++;
-        return 0;
-    }
-
-    assert( info->count );
-    endpt = info->endpt++;
-    memset( endpt, 0, sizeof(*endpt) );
-
-    endpt->common.family = sock->family;
-    endpt->common.owner = process->id;
-
-    if (sock->family == WS_AF_INET)
-    {
-        endpt->ipv4.addr = sock->addr.in.sin_addr.WS_s_addr;
-        endpt->ipv4.port = sock->addr.in.sin_port;
-    }
-    else
-    {
-        memcpy( &endpt->ipv6.addr, &sock->addr.in6.sin6_addr, 16 );
-        endpt->ipv6.scope_id = sock->addr.in6.sin6_scope_id;
-        endpt->ipv6.port = sock->addr.in6.sin6_port;
-    }
-
-    info->count--;
-
-    return 0;
+    if (buf != stack_buf) free( buf );
 }
 
 DECL_HANDLER(get_udp_endpoints)
 {
-    struct enum_udp_endpoint_info info;
-    union udp_endpoint *endpt;
-    data_size_t max_endpts = get_reply_max_size() / sizeof(*endpt);
+    union udp_endpoint stack_buf[32];
+    union udp_endpoint *buf = stack_buf;
+    unsigned int capacity = ARRAY_SIZE(stack_buf);
+    unsigned int count = 0;
+    data_size_t max_endpts = get_reply_max_size() / sizeof(*buf);
+    int owners_resolved = 0;
+    struct sock *sock;
 
-    info.endpt = NULL;
-    info.count = 0;
-    enum_handles_of_type( &sock_ops, enum_udp_endpoints, &info );
-    reply->count = info.count;
-
-    if (max_endpts < info.count)
-        set_error( STATUS_BUFFER_TOO_SMALL );
-    else if ((endpt = set_reply_data_size( info.count * sizeof(*endpt) )))
+    LIST_FOR_EACH_ENTRY( sock, &sock_list, struct sock, global_entry )
     {
-        info.endpt = endpt;
-        enum_handles_of_type( &sock_ops, enum_udp_endpoints, &info );
+        union udp_endpoint *endpt;
+
+        if (!sock->obj.handle_count || !sock->fd) continue;
+        if (sock->type != WS_SOCK_DGRAM || !(sock->family == WS_AF_INET || sock->family == WS_AF_INET6))
+            continue;
+
+        if (count < max_endpts)
+        {
+            if (count == capacity)
+            {
+                unsigned int new_cap = capacity * 2;
+                union udp_endpoint *new_buf;
+                if (buf == stack_buf)
+                {
+                    if ((new_buf = malloc( new_cap * sizeof(*new_buf) )))
+                        memcpy( new_buf, stack_buf, count * sizeof(*new_buf) );
+                }
+                else
+                {
+                    new_buf = realloc( buf, new_cap * sizeof(*new_buf) );
+                }
+                if (!new_buf)
+                {
+                    if (buf != stack_buf) free( buf );
+                    set_error( STATUS_NO_MEMORY );
+                    return;
+                }
+                buf = new_buf;
+                capacity = new_cap;
+            }
+            endpt = &buf[count];
+            memset( endpt, 0, sizeof(*endpt) );
+
+            if (!sock->owner_pid && !owners_resolved)
+            {
+                enum_handles_of_type( &sock_ops, resolve_sock_owners_cb, NULL );
+                owners_resolved = 1;
+            }
+
+            endpt->common.family = sock->family;
+            endpt->common.owner = sock->owner_pid;
+
+            if (sock->family == WS_AF_INET)
+            {
+                endpt->ipv4.addr = sock->addr.in.sin_addr.WS_s_addr;
+                endpt->ipv4.port = sock->addr.in.sin_port;
+            }
+            else
+            {
+                memcpy( &endpt->ipv6.addr, &sock->addr.in6.sin6_addr, 16 );
+                endpt->ipv6.scope_id = sock->addr.in6.sin6_scope_id;
+                endpt->ipv6.port = sock->addr.in6.sin6_port;
+            }
+        }
+        count++;
     }
+
+    reply->count = count;
+    if (max_endpts < count)
+        set_error( STATUS_BUFFER_TOO_SMALL );
+    else if (count)
+        set_reply_data( buf, count * sizeof(*buf) );
+
+    if (buf != stack_buf) free( buf );
 }

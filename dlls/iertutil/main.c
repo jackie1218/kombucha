@@ -26,6 +26,7 @@ extern HRESULT WINAPI PrivateCoInternetCombineIUri(IUri *pBaseUri, IUri *pRelati
                                                    DWORD dwCombineFlags, IUri **ppCombinedUri,
                                                    DWORD_PTR dwReserved, IUnknown *protocol_info,
                                                    DWORD extra_flags, DWORD_PTR reserved2);
+extern const WCHAR * WINAPI wine_get_canonicalized_uri(IUri *uri);
 
 WINE_DEFAULT_DEBUG_CHANNEL(iertutil);
 
@@ -1250,6 +1251,8 @@ static HRESULT STDMETHODCALLTYPE uri_Suspicious(IUriRuntimeClass *iface, boolean
     return S_OK;
 }
 
+static const struct IUriRuntimeClassVtbl uri_vtbl;
+
 static HRESULT STDMETHODCALLTYPE uri_Equals(IUriRuntimeClass *iface, IUriRuntimeClass *other,
                                             boolean *value)
 {
@@ -1262,6 +1265,27 @@ static HRESULT STDMETHODCALLTYPE uri_Equals(IUriRuntimeClass *iface, IUriRuntime
     if (!value) return E_POINTER;
     *value = FALSE;
     if (!other) return S_OK;
+
+    if (other->lpVtbl == &uri_vtbl)
+    {
+        struct uri *impl = impl_from_IUriRuntimeClass(iface);
+        struct uri *other_impl = impl_from_IUriRuntimeClass(other);
+        DWORD props_a = 0, props_b = 0;
+
+        if (SUCCEEDED(IUri_GetProperties(impl->uri, &props_a)) &&
+            SUCCEEDED(IUri_GetProperties(other_impl->uri, &props_b)) &&
+            !(props_a & Uri_HAS_USER_INFO) && !(props_b & Uri_HAS_USER_INFO))
+        {
+            const WCHAR *ca = (props_a & Uri_HAS_ABSOLUTE_URI) ? wine_get_canonicalized_uri(impl->uri) : L"";
+            const WCHAR *cb = (props_b & Uri_HAS_ABSOLUTE_URI) ? wine_get_canonicalized_uri(other_impl->uri) : L"";
+
+            if (ca && cb)
+            {
+                *value = !wcscmp(ca, cb) ? TRUE : FALSE;
+                return S_OK;
+            }
+        }
+    }
 
     if (FAILED(hr = IUriRuntimeClass_get_AbsoluteUri(iface, &a)))
         return hr;

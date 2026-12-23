@@ -67,10 +67,12 @@ struct pdb_file_info
         struct
         {
             struct PDB_JG_TOC*  toc;
+            const WORD**        stream_blocks;
         } jg;
         struct
         {
             struct PDB_DS_TOC*  toc;
+            const UINT**        stream_blocks;
         } ds;
     } u;
 };
@@ -1755,16 +1757,22 @@ static unsigned int codeview_map_offset(const struct msc_debug_info* msc_dbg,
 {
     int                 nomap = msc_dbg->nomap;
     const OMAP*         omapp = msc_dbg->omapp;
-    int                 i;
+    int                 low, high;
 
     if (!nomap || !omapp) return offset;
+    if (nomap < 2 || offset < omapp[0].rva || offset >= omapp[nomap - 1].rva) return 0;
 
-    /* FIXME: use binary search */
-    for (i = 0; i < nomap - 1; i++)
-        if (omapp[i].rva <= offset && omapp[i+1].rva > offset)
-            return !omapp[i].rvaTo ? 0 : omapp[i].rvaTo + (offset - omapp[i].rva);
-
-    return 0;
+    low = 0;
+    high = nomap - 1;
+    while (low + 1 < high)
+    {
+        int mid = low + (high - low) / 2;
+        if (omapp[mid].rva <= offset)
+            low = mid;
+        else
+            high = mid;
+    }
+    return !omapp[low].rvaTo ? 0 : omapp[low].rvaTo + (offset - omapp[low].rva);
 }
 
 static ULONG_PTR codeview_get_address(const struct msc_debug_info* msc_dbg,
@@ -3148,9 +3156,26 @@ static void* pdb_read_stream(const struct pdb_file_info* pdb_file,
     switch (pdb_file->kind)
     {
     case PDB_JG:
+        if (pdb_file->u.jg.stream_blocks)
+        {
+            const struct PDB_JG_TOC *toc = pdb_file->u.jg.toc;
+            if (!toc || stream_nr >= toc->num_streams) return NULL;
+            return pdb_jg_read((const struct PDB_JG_HEADER*)pdb_file->image,
+                               pdb_file->u.jg.stream_blocks[stream_nr],
+                               toc->streams[stream_nr].size);
+        }
         return pdb_read_jg_stream((const struct PDB_JG_HEADER*)pdb_file->image,
                                 pdb_file->u.jg.toc, stream_nr);
     case PDB_DS:
+        if (pdb_file->u.ds.stream_blocks)
+        {
+            const struct PDB_DS_TOC *toc = pdb_file->u.ds.toc;
+            if (!toc || stream_nr >= toc->num_streams) return NULL;
+            if (toc->stream_size[stream_nr] == 0 || toc->stream_size[stream_nr] == 0xFFFFFFFF) return NULL;
+            return pdb_ds_read((const struct PDB_DS_HEADER*)pdb_file->image,
+                               pdb_file->u.ds.stream_blocks[stream_nr],
+                               toc->stream_size[stream_nr]);
+        }
         return pdb_read_ds_stream((const struct PDB_DS_HEADER*)pdb_file->image,
                                 pdb_file->u.ds.toc, stream_nr);
     }
@@ -3177,10 +3202,14 @@ static void pdb_free_file(struct pdb_file_info* pdb_file)
     switch (pdb_file->kind)
     {
     case PDB_JG:
+        HeapFree(GetProcessHeap(), 0, pdb_file->u.jg.stream_blocks);
+        pdb_file->u.jg.stream_blocks = NULL;
         pdb_free(pdb_file->u.jg.toc);
         pdb_file->u.jg.toc = NULL;
         break;
     case PDB_DS:
+        HeapFree(GetProcessHeap(), 0, pdb_file->u.ds.stream_blocks);
+        pdb_file->u.ds.stream_blocks = NULL;
         pdb_free(pdb_file->u.ds.toc);
         pdb_file->u.ds.toc = NULL;
         break;
@@ -3540,6 +3569,22 @@ static BOOL pdb_init(struct pdb_file_info* pdb_file, const char* image)
         }
         pdb_file->kind = PDB_JG;
         pdb_file->u.jg.toc = jg_toc;
+        pdb_file->u.jg.stream_blocks = NULL;
+        if (jg_toc->num_streams)
+        {
+            pdb_file->u.jg.stream_blocks = HeapAlloc(GetProcessHeap(), 0,
+                                                     jg_toc->num_streams * sizeof(const WORD*));
+            if (pdb_file->u.jg.stream_blocks)
+            {
+                const WORD *block_list = (const WORD*)&jg_toc->streams[jg_toc->num_streams];
+                DWORD i;
+                for (i = 0; i < jg_toc->num_streams; i++)
+                {
+                    pdb_file->u.jg.stream_blocks[i] = block_list;
+                    block_list += (jg_toc->streams[i].size + pdb->block_size - 1) / pdb->block_size;
+                }
+            }
+        }
         TRACE("found JG: age=%x timestamp=%x\n", root->Age, root->TimeDateStamp);
         pdb_file->stream_dict = pdb_load_stream_name_table(&root->names[0], root->cbNames);
         pdb_file->fpoext_stream = -1;
@@ -3575,6 +3620,22 @@ static BOOL pdb_init(struct pdb_file_info* pdb_file, const char* image)
         }
         pdb_file->kind = PDB_DS;
         pdb_file->u.ds.toc = ds_toc;
+        pdb_file->u.ds.stream_blocks = NULL;
+        if (ds_toc->num_streams)
+        {
+            pdb_file->u.ds.stream_blocks = HeapAlloc(GetProcessHeap(), 0,
+                                                     ds_toc->num_streams * sizeof(const UINT*));
+            if (pdb_file->u.ds.stream_blocks)
+            {
+                const UINT *block_list = &ds_toc->stream_size[ds_toc->num_streams];
+                DWORD i;
+                for (i = 0; i < ds_toc->num_streams; i++)
+                {
+                    pdb_file->u.ds.stream_blocks[i] = block_list;
+                    block_list += (ds_toc->stream_size[i] + pdb->block_size - 1) / pdb->block_size;
+                }
+            }
+        }
         TRACE("found DS for: age=%x guid=%s\n", root->Age, debugstr_guid(&root->guid));
         pdb_file->stream_dict = pdb_load_stream_name_table(&root->names[0], root->cbNames);
         pdb_file->fpoext_stream = -1;
@@ -4330,20 +4391,42 @@ BOOL old_pdb_virtual_unwind(struct cpu_stack_walk *csw, DWORD_PTR ip, union ctx 
     size = pdb_get_stream_size(&pdb_info->pdb_files[0], pdb_info->pdb_files[0].fpoext_stream);
     if (fpoext && (size % sizeof(*fpoext)) == 0)
     {
+        unsigned low = 0, high;
         size /= sizeof(*fpoext);
-        for (i = 0; i < size; i++)
+        high = size;
+        while (low < high)
         {
-            if (fpoext[i].start <= ip && ip < fpoext[i].start + fpoext[i].func_size)
+            unsigned mid = low + (high - low) / 2;
+            if (fpoext[mid].start <= ip)
+                low = mid + 1;
+            else
+                high = mid;
+        }
+        if (low > 0)
+        {
+            unsigned min_idx = low - 1 > 16 ? low - 1 - 16 : 0;
+            for (i = low - 1; ; i--)
             {
-                TRACE("\t%08x %08x %8x %8x %4x %4x %4x %08x %s\n",
-                      fpoext[i].start, fpoext[i].func_size, fpoext[i].locals_size,
-                      fpoext[i].params_size, fpoext[i].maxstack_size, fpoext[i].prolog_size,
-                      fpoext[i].savedregs_size, fpoext[i].flags,
-                      debugstr_a(pdb_get_string_table_entry(strbase, fpoext[i].str_offset)));
-                ret = pdb_fpo_unwind_parse_cmd_string(csw, &fpoext[i],
-                                                      pdb_get_string_table_entry(strbase, fpoext[i].str_offset),
-                                                      &context->x86);
-                break;
+                if (fpoext[i].start <= ip && ip < fpoext[i].start + fpoext[i].func_size)
+                {
+                    unsigned best = i;
+                    while (i > 0 && fpoext[i - 1].start == fpoext[best].start)
+                    {
+                        i--;
+                        if (fpoext[i].start <= ip && ip < fpoext[i].start + fpoext[i].func_size)
+                            best = i;
+                    }
+                    TRACE("\t%08x %08x %8x %8x %4x %4x %4x %08x %s\n",
+                          fpoext[best].start, fpoext[best].func_size, fpoext[best].locals_size,
+                          fpoext[best].params_size, fpoext[best].maxstack_size, fpoext[best].prolog_size,
+                          fpoext[best].savedregs_size, fpoext[best].flags,
+                          debugstr_a(pdb_get_string_table_entry(strbase, fpoext[best].str_offset)));
+                    ret = pdb_fpo_unwind_parse_cmd_string(csw, &fpoext[best],
+                                                          pdb_get_string_table_entry(strbase, fpoext[best].str_offset),
+                                                          &context->x86);
+                    break;
+                }
+                if (i == min_idx) break;
             }
         }
     }

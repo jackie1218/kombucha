@@ -84,12 +84,12 @@ int CDECL _strlwr_s_l(char *str, size_t len, _locale_t locale)
         return EINVAL;
     }
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (!locale)
+        locinfo = initial_locale ? NULL : get_locinfo();
     else
         locinfo = locale->locinfo;
 
-    if(!locinfo->lc_handle[LC_CTYPE])
+    if (!locinfo || !locinfo->lc_handle[LC_CTYPE])
     {
         while (*str)
         {
@@ -100,9 +100,14 @@ int CDECL _strlwr_s_l(char *str, size_t len, _locale_t locale)
     }
     else
     {
+        const unsigned short *pctype = locinfo->pctype;
+        const unsigned char *pclmap = locinfo->pclmap;
+
         while (*str)
         {
-            *str = _tolower_l((unsigned char)*str, locale);
+            unsigned char c = (unsigned char)*str;
+            if (pctype[c] & _UPPER)
+                *str = pclmap[c];
             str++;
         }
     }
@@ -163,12 +168,12 @@ int CDECL _strupr_s_l(char *str, size_t len, _locale_t locale)
         return EINVAL;
     }
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (!locale)
+        locinfo = initial_locale ? NULL : get_locinfo();
     else
         locinfo = locale->locinfo;
 
-    if(!locinfo->lc_handle[LC_CTYPE])
+    if (!locinfo || !locinfo->lc_handle[LC_CTYPE])
     {
         while (*str)
         {
@@ -179,9 +184,14 @@ int CDECL _strupr_s_l(char *str, size_t len, _locale_t locale)
     }
     else
     {
+        const unsigned short *pctype = locinfo->pctype;
+        const unsigned char *pcumap = locinfo->pcumap;
+
         while (*str)
         {
-            *str = _toupper_l((unsigned char)*str, locale);
+            unsigned char c = (unsigned char)*str;
+            if (pctype[c] & _LOWER)
+                *str = pcumap[c];
             str++;
         }
     }
@@ -3265,16 +3275,41 @@ void *__cdecl memset(void *dst, int c, size_t n)
     return dst;
 }
 
+#define SWAR_ONES        ((uint64_t)0x0101010101010101ULL)
+#define SWAR_HIGHS       ((uint64_t)0x8080808080808080ULL)
+#define SWAR_HAS_ZERO(x) (((x) - SWAR_ONES) & ~(x) & SWAR_HIGHS)
+
 /*********************************************************************
  *		    strchr (MSVCRT.@)
  */
 char* __cdecl strchr(const char *str, int c)
 {
-    do
+    const unsigned char *p = (const unsigned char *)str;
+    unsigned char ch = (unsigned char)c;
+    uint64_t mask;
+
+    while ((uintptr_t)p & 7)
     {
-        if (*str == (char)c) return (char*)str;
-    } while (*str++);
-    return NULL;
+        if (*p == ch) return (char *)p;
+        if (!*p) return NULL;
+        p++;
+    }
+
+    mask = SWAR_ONES * ch;
+    for (;;)
+    {
+        uint64_t w = *(const uint64_t *)p;
+        if (SWAR_HAS_ZERO(w) || SWAR_HAS_ZERO(w ^ mask))
+            break;
+        p += 8;
+    }
+
+    for (;;)
+    {
+        if (*p == ch) return (char *)p;
+        if (!*p) return NULL;
+        p++;
+    }
 }
 
 /*********************************************************************
@@ -3293,8 +3328,33 @@ char* __cdecl strrchr(const char *str, int c)
 void* __cdecl memchr(const void *ptr, int c, size_t n)
 {
     const unsigned char *p = ptr;
+    unsigned char ch = (unsigned char)c;
 
-    for (p = ptr; n; n--, p++) if (*p == (unsigned char)c) return (void *)(ULONG_PTR)p;
+    while (n && ((uintptr_t)p & 7))
+    {
+        if (*p == ch) return (void *)(ULONG_PTR)p;
+        p++;
+        n--;
+    }
+
+    if (n >= 8)
+    {
+        uint64_t mask = SWAR_ONES * ch;
+        while (n >= 8)
+        {
+            uint64_t w = *(const uint64_t *)p;
+            if (SWAR_HAS_ZERO(w ^ mask))
+                break;
+            p += 8;
+            n -= 8;
+        }
+    }
+
+    while (n--)
+    {
+        if (*p == ch) return (void *)(ULONG_PTR)p;
+        p++;
+    }
     return NULL;
 }
 
@@ -3303,9 +3363,35 @@ void* __cdecl memchr(const void *ptr, int c, size_t n)
  */
 int __cdecl strcmp(const char *str1, const char *str2)
 {
-    while (*str1 && *str1 == *str2) { str1++; str2++; }
-    if ((unsigned char)*str1 > (unsigned char)*str2) return 1;
-    if ((unsigned char)*str1 < (unsigned char)*str2) return -1;
+    typedef uint64_t DECLSPEC_ALIGN(1) unaligned_ui64;
+    const unsigned char *p1 = (const unsigned char *)str1;
+    const unsigned char *p2 = (const unsigned char *)str2;
+
+    for (;;)
+    {
+        while (((uintptr_t)p1 & 0xfff) <= 0xff8 && ((uintptr_t)p2 & 0xfff) <= 0xff8)
+        {
+            uint64_t w1 = *(const unaligned_ui64 *)p1;
+            uint64_t w2 = *(const unaligned_ui64 *)p2;
+            if (w1 != w2 || SWAR_HAS_ZERO(w1))
+                goto tail;
+            p1 += 8;
+            p2 += 8;
+        }
+        if (!*p1 || *p1 != *p2)
+            break;
+        p1++;
+        p2++;
+    }
+
+tail:
+    while (*p1 && *p1 == *p2)
+    {
+        p1++;
+        p2++;
+    }
+    if (*p1 > *p2) return 1;
+    if (*p1 < *p2) return -1;
     return 0;
 }
 
@@ -3314,17 +3400,54 @@ int __cdecl strcmp(const char *str1, const char *str2)
  */
 int __cdecl strncmp(const char *str1, const char *str2, size_t len)
 {
-    if (!len) return 0;
-    while (--len && *str1 && *str1 == *str2) { str1++; str2++; }
+    typedef uint64_t DECLSPEC_ALIGN(1) unaligned_ui64;
+    const unsigned char *p1 = (const unsigned char *)str1;
+    const unsigned char *p2 = (const unsigned char *)str2;
 
+    if (!len) return 0;
+
+    while (len >= 8)
+    {
+        if (((uintptr_t)p1 & 0xfff) <= 0xff8 && ((uintptr_t)p2 & 0xfff) <= 0xff8)
+        {
+            uint64_t w1 = *(const unaligned_ui64 *)p1;
+            uint64_t w2 = *(const unaligned_ui64 *)p2;
+            if (w1 != w2 || SWAR_HAS_ZERO(w1))
+                break;
+            p1 += 8;
+            p2 += 8;
+            len -= 8;
+        }
+        else
+        {
+            if (!*p1 || *p1 != *p2)
+                goto done;
+            p1++;
+            p2++;
+            len--;
+        }
+    }
+
+    if (!len) return 0;
+    while (--len && *p1 && *p1 == *p2)
+    {
+        p1++;
+        p2++;
+    }
+
+done:
 #if defined(_WIN64) || defined(_UCRT) || _MSVCR_VER == 70 || _MSVCR_VER == 71 || _MSVCR_VER >= 110
-    if ((unsigned char)*str1 > (unsigned char)*str2) return 1;
-    if ((unsigned char)*str1 < (unsigned char)*str2) return -1;
+    if (*p1 > *p2) return 1;
+    if (*p1 < *p2) return -1;
     return 0;
 #else
-    return (unsigned char)*str1 - (unsigned char)*str2;
+    return *p1 - *p2;
 #endif
 }
+
+#undef SWAR_ONES
+#undef SWAR_HIGHS
+#undef SWAR_HAS_ZERO
 
 /*********************************************************************
  *                  _strnicmp_l   (MSVCRT.@)
@@ -3345,29 +3468,44 @@ int __cdecl _strnicmp_l(const char *s1, const char *s2,
 #endif /* _MSVCR_VER>=140 */
         return _NLSCMPERROR;
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (!locale)
+        locinfo = initial_locale ? NULL : get_locinfo();
     else
         locinfo = locale->locinfo;
 
-    if(!locinfo->lc_handle[LC_CTYPE])
+    if (!locinfo || !locinfo->lc_handle[LC_CTYPE])
     {
         do {
-            if ((c1 = *s1++) >= 'A' && c1 <= 'Z')
-                c1 -= 'A' - 'a';
-            if ((c2 = *s2++) >= 'A' && c2 <= 'Z')
-                c2 -= 'A' - 'a';
-        }while(--count && c1 && c1==c2);
+            c1 = (unsigned char)*s1++;
+            c2 = (unsigned char)*s2++;
+            if (c1 != c2)
+            {
+                if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+                if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+                if (c1 != c2) return c1 - c2;
+            }
+        } while (--count && c1);
 
-        return (unsigned char)c1 - (unsigned char)c2;
+        return 0;
     }
 
-    do {
-        c1 = _tolower_l((unsigned char)*s1++, locale);
-        c2 = _tolower_l((unsigned char)*s2++, locale);
-    }while(--count && c1 && c1==c2);
+    {
+        const unsigned short *pctype = locinfo->pctype;
+        const unsigned char *pclmap = locinfo->pclmap;
 
-    return c1-c2;
+        do {
+            c1 = (unsigned char)*s1++;
+            c2 = (unsigned char)*s2++;
+            if (c1 != c2)
+            {
+                if (pctype[c1] & _UPPER) c1 = pclmap[c1];
+                if (pctype[c2] & _UPPER) c2 = pclmap[c2];
+                if (c1 != c2) return c1 - c2;
+            }
+        } while (--count && c1);
+
+        return 0;
+    }
 }
 
 /*********************************************************************
@@ -3442,8 +3580,8 @@ char* __cdecl strstr(const char *haystack, const char *needle)
  */
 int __cdecl _memicmp_l(const void *v1, const void *v2, size_t len, _locale_t locale)
 {
-    const char *s1 = v1, *s2 = v2;
-    int ret = 0;
+    const unsigned char *s1 = v1, *s2 = v2;
+    pthreadlocinfo locinfo;
 
 #if _MSVCR_VER == 0 || _MSVCR_VER >= 80
     if (!s1 || !s2)
@@ -3454,14 +3592,45 @@ int __cdecl _memicmp_l(const void *v1, const void *v2, size_t len, _locale_t loc
     }
 #endif
 
-    while (len--)
+    if (!len)
+        return 0;
+
+    if (!locale)
+        locinfo = initial_locale ? NULL : get_locinfo();
+    else
+        locinfo = locale->locinfo;
+
+    if (!locinfo || !locinfo->lc_handle[LC_CTYPE])
     {
-        if ((ret = _tolower_l(*s1, locale) - _tolower_l(*s2, locale)))
-            break;
-        s1++;
-        s2++;
+        while (len--)
+        {
+            int c1 = *s1++, c2 = *s2++;
+            if (c1 != c2)
+            {
+                if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+                if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+                if (c1 != c2) return c1 - c2;
+            }
+        }
+        return 0;
     }
-    return ret;
+
+    {
+        const unsigned short *pctype = locinfo->pctype;
+        const unsigned char *pclmap = locinfo->pclmap;
+
+        while (len--)
+        {
+            int c1 = *s1++, c2 = *s2++;
+            if (c1 != c2)
+            {
+                if (pctype[c1] & _UPPER) c1 = pclmap[c1];
+                if (pctype[c2] & _UPPER) c2 = pclmap[c2];
+                if (c1 != c2) return c1 - c2;
+            }
+        }
+        return 0;
+    }
 }
 
 /*********************************************************************

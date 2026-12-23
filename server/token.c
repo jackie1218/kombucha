@@ -116,6 +116,9 @@ struct token
     char           source_name[8];  /* token source name */
     abstime_t      expire;          /* expiration time */
     struct list    privileges;      /* privileges available to the token */
+    ULONGLONG      present_priv_mask; /* bitmask of present privileges (high_part == 0, low_part < 64) */
+    ULONGLONG      enabled_priv_mask; /* bitmask of enabled privileges (high_part == 0, low_part < 64) */
+    unsigned int   priv_mask_valid; /* 1 if no duplicate standard privileges exist in token->privileges */
     struct list    groups;          /* groups that the user of this token belongs to (sid_and_attributes) */
     struct list    restricted_sids; /* restricting SIDs for filtered tokens */
     struct list    capabilities;    /* AppContainer capability SIDs */
@@ -226,8 +229,16 @@ void security_set_thread_token( struct thread *thread, obj_handle_t handle )
 
 const struct sid *security_unix_uid_to_sid( uid_t uid )
 {
+    static uid_t server_uid;
+    static int server_uid_init;
+
+    if (!server_uid_init)
+    {
+        server_uid = getuid();
+        server_uid_init = 1;
+    }
     /* very simple mapping: either the current user or not the current user */
-    if (uid == getuid())
+    if (uid == server_uid)
         return &local_user_sid;
     else
         return &anonymous_logon_sid;
@@ -447,12 +458,30 @@ static struct privilege *privilege_add( struct token *token, struct luid luid, i
         privilege->luid = luid;
         privilege->def = privilege->enabled = (enabled != 0);
         list_add_tail( &token->privileges, &privilege->entry );
+        if (luid.high_part == 0 && luid.low_part < 64)
+        {
+            ULONGLONG bit = (ULONGLONG)1 << luid.low_part;
+            if (token->present_priv_mask & bit)
+                token->priv_mask_valid = 0;
+            else
+            {
+                token->present_priv_mask |= bit;
+                if (privilege->enabled) token->enabled_priv_mask |= bit;
+            }
+        }
     }
     return privilege;
 }
 
-static inline void privilege_remove( struct privilege *privilege )
+static inline void privilege_remove( struct token *token, struct privilege *privilege )
 {
+    if (token->priv_mask_valid &&
+        privilege->luid.high_part == 0 && privilege->luid.low_part < 64)
+    {
+        ULONGLONG bit = (ULONGLONG)1 << privilege->luid.low_part;
+        token->present_priv_mask &= ~bit;
+        token->enabled_priv_mask &= ~bit;
+    }
     list_remove( &privilege->entry );
     free( privilege );
 }
@@ -543,7 +572,7 @@ static void token_destroy( struct object *obj )
     LIST_FOR_EACH_SAFE( cursor, cursor_next, &token->privileges )
     {
         struct privilege *privilege = LIST_ENTRY( cursor, struct privilege, entry );
-        privilege_remove( privilege );
+        privilege_remove( token, privilege );
     }
 
     free_group_list( &token->groups );
@@ -584,6 +613,9 @@ static struct token *create_token( unsigned int primary, unsigned int session_id
         memcpy( token->source_name, "User32  ", 8 );
         token->expire = 0x7fffffffffffffffLL;
         list_init( &token->privileges );
+        token->present_priv_mask = 0;
+        token->enabled_priv_mask = 0;
+        token->priv_mask_valid = 1;
         list_init( &token->groups );
         list_init( &token->restricted_sids );
         list_init( &token->capabilities );
@@ -1001,6 +1033,14 @@ struct token *token_create_admin( unsigned primary, int impersonation_level, int
 static struct privilege *token_find_privilege( struct token *token, struct luid luid, int enabled_only )
 {
     struct privilege *privilege;
+
+    if (token->priv_mask_valid && luid.high_part == 0 && luid.low_part < 64)
+    {
+        ULONGLONG bit = (ULONGLONG)1 << luid.low_part;
+        if (!((enabled_only ? token->enabled_priv_mask : token->present_priv_mask) & bit))
+            return NULL;
+    }
+
     LIST_FOR_EACH_ENTRY( privilege, &token->privileges, struct privilege, entry )
     {
         if (is_equal_luid( luid, privilege->luid ))
@@ -1020,15 +1060,31 @@ int token_check_privileges( struct token *token, int all_required, const struct 
 
     for (i = 0; i < count; i++)
     {
-        struct privilege *privilege = token_find_privilege( token, reqprivs[i].luid, TRUE );
+        int enabled;
+
+        if (token->priv_mask_valid &&
+            reqprivs[i].luid.high_part == 0 && reqprivs[i].luid.low_part < 64)
+        {
+            enabled = !!(token->enabled_priv_mask & ((ULONGLONG)1 << reqprivs[i].luid.low_part));
+        }
+        else
+        {
+            struct privilege *privilege = token_find_privilege( token, reqprivs[i].luid, TRUE );
+            enabled = (privilege && privilege->enabled);
+        }
 
         if (usedprivs)
             usedprivs[i] = reqprivs[i];
 
-        if (privilege && privilege->enabled)
+        if (enabled)
         {
             enabled_count++;
             if (usedprivs) usedprivs[i].attrs |= SE_PRIVILEGE_USED_FOR_ACCESS;
+            else if (!all_required) return TRUE;
+        }
+        else if (!usedprivs && all_required)
+        {
+            return FALSE;
         }
     }
 
@@ -1090,12 +1146,18 @@ static unsigned int eval_dacl_pass( const struct acl *dacl, const struct generic
 {
     unsigned int current_access = initial_access;
     unsigned int denied_access = initial_denied;
+    int max_allowed = !!(desired_access & MAXIMUM_ALLOWED);
     const struct ace *ace;
     ULONG i;
 
+    if (!max_allowed && (current_access & desired_access) == desired_access &&
+        !(desired_access & denied_access))
+        return current_access & desired_access;
+
     for (i = 0, ace = ace_first( dacl ); i < dacl->count; i++, ace = ace_next( ace ))
     {
-        const struct sid *sid = (const struct sid *)(ace + 1);
+        const struct sid *sid;
+        unsigned int access;
         int match = 0;
 
         if (ace->flags & INHERIT_ONLY_ACE) continue;
@@ -1103,13 +1165,22 @@ static unsigned int eval_dacl_pass( const struct acl *dacl, const struct generic
         switch (ace->type)
         {
         case ACCESS_DENIED_ACE_TYPE:
+            access = map_access( ace->mask, mapping );
+            if (max_allowed)
+            {
+                if (!(access & ~denied_access)) continue;
+            }
+            else
+            {
+                if (!(access & (desired_access & ~current_access))) continue;
+            }
+            sid = (const struct sid *)(ace + 1);
             if (pass_mode == 0) match = token_sid_present( token, sid, TRUE );
             else if (pass_mode == 1) match = token_restricted_sid_present( token, sid );
             else match = token_appcontainer_sid_present( token, sid );
             if (match)
             {
-                unsigned int access = map_access( ace->mask, mapping );
-                if (desired_access & MAXIMUM_ALLOWED)
+                if (max_allowed)
                     denied_access |= access;
                 else
                 {
@@ -1119,13 +1190,22 @@ static unsigned int eval_dacl_pass( const struct acl *dacl, const struct generic
             }
             break;
         case ACCESS_ALLOWED_ACE_TYPE:
+            access = map_access( ace->mask, mapping );
+            if (max_allowed)
+            {
+                if (!(access & ~(current_access | denied_access))) continue;
+            }
+            else
+            {
+                if (!(access & (desired_access & ~(current_access | denied_access)))) continue;
+            }
+            sid = (const struct sid *)(ace + 1);
             if (pass_mode == 0) match = token_sid_present( token, sid, FALSE );
             else if (pass_mode == 1) match = token_restricted_sid_present( token, sid );
             else match = token_appcontainer_sid_present( token, sid );
             if (match)
             {
-                unsigned int access = map_access( ace->mask, mapping );
-                if (desired_access & MAXIMUM_ALLOWED)
+                if (max_allowed)
                     current_access |= access;
                 else
                     current_access |= (access & ~denied_access);
@@ -1133,12 +1213,12 @@ static unsigned int eval_dacl_pass( const struct acl *dacl, const struct generic
             break;
         }
 
-        if (!(desired_access & MAXIMUM_ALLOWED) &&
+        if (!max_allowed &&
             (current_access & desired_access) == desired_access)
             break;
     }
 
-    if (desired_access & MAXIMUM_ALLOWED)
+    if (max_allowed)
         return current_access & ~denied_access;
     if ((current_access & desired_access) == desired_access)
         return current_access & desired_access;
@@ -1635,6 +1715,7 @@ DECL_HANDLER(adjust_token_privileges)
                     privilege->enabled = 0;
                 }
             }
+            token->enabled_priv_mask = 0;
         }
         else
         {
@@ -1644,7 +1725,7 @@ DECL_HANDLER(adjust_token_privileges)
                 if (!privilege) continue;
                 if (privs[i].attrs & SE_PRIVILEGE_REMOVED)
                 {
-                    privilege_remove( privilege );
+                    privilege_remove( token, privilege );
                 }
                 else
                 {
@@ -1654,6 +1735,13 @@ DECL_HANDLER(adjust_token_privileges)
                         if (modified_privs)
                             *modified_privs++ = luid_and_attr_from_privilege( privilege );
                         privilege->enabled = want;
+                        if (token->priv_mask_valid &&
+                            privilege->luid.high_part == 0 && privilege->luid.low_part < 64)
+                        {
+                            ULONGLONG bit = (ULONGLONG)1 << privilege->luid.low_part;
+                            if (want) token->enabled_priv_mask |= bit;
+                            else token->enabled_priv_mask &= ~bit;
+                        }
                     }
                 }
             }
@@ -1779,7 +1867,7 @@ DECL_HANDLER(filter_token)
                 {
                     struct privilege *priv = LIST_ENTRY( cursor, struct privilege, entry );
                     if (!is_equal_luid( priv->luid, SeChangeNotifyPrivilege ))
-                        privilege_remove( priv );
+                        privilege_remove( token, priv );
                 }
             }
             if (req->flags & SANDBOX_INERT)
@@ -1802,7 +1890,7 @@ DECL_HANDLER(filter_token)
                     if (!is_equal_luid( priv->luid, SeChangeNotifyPrivilege ) &&
                         !is_equal_luid( priv->luid, SeShutdownPrivilege ) &&
                         !is_equal_luid( priv->luid, SeUndockPrivilege ))
-                        privilege_remove( priv );
+                        privilege_remove( token, priv );
                 }
                 token_assign_label( token, &medium_label_sid );
                 token->elevation = TokenElevationTypeLimited;
@@ -2492,7 +2580,7 @@ DECL_HANDLER(create_lowbox_token)
     {
         struct privilege *priv = LIST_ENTRY( cursor, struct privilege, entry );
         if (!is_equal_luid( priv->luid, SeChangeNotifyPrivilege ))
-            privilege_remove( priv );
+            privilege_remove( token, priv );
     }
 
     /* Add ALL APPLICATION PACKAGES group if not already present */
@@ -2601,6 +2689,8 @@ DECL_HANDLER(compare_tokens)
             equal_opt_sid( first->integrity_level, second->integrity_level ) &&
             equal_opt_sid( first->appcontainer_sid, second->appcontainer_sid ) &&
             equal_opt_sid( first->trust_level_sid, second->trust_level_sid ) &&
+            (!first->priv_mask_valid || !second->priv_mask_valid ||
+             first->enabled_priv_mask == second->enabled_priv_mask) &&
             compare_group_lists( &first->groups, &second->groups, 1 ) &&
             compare_group_lists( &first->restricted_sids, &second->restricted_sids, 0 ) &&
             compare_group_lists( &first->capabilities, &second->capabilities, 1 ) &&

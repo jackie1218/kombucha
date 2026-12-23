@@ -562,6 +562,8 @@ static void domnode_unlink_child(struct domnode *child)
     }
 
     list_remove(&child->entry);
+    child->parent->child_count--;
+    child->parent->children_ver++;
     child->parent = NULL;
 
     if (top->refcount == 0)
@@ -600,6 +602,8 @@ static void domnode_insert_domnode(struct domnode *node, struct domnode *child, 
     else
         list_add_tail(&node->children, &child->entry);
 
+    node->child_count++;
+    node->children_ver++;
     child->parent = node;
     domnode_add_refs(child->parent, child->refcount);
     domnode_set_owner(child, node);
@@ -720,6 +724,8 @@ static void domnode_append_child(struct domnode *parent, struct domnode *node)
     domnode_unlink_child(node);
 
     list_add_tail(&parent->children, &node->entry);
+    parent->child_count++;
+    parent->children_ver++;
     node->parent = parent;
     domnode_add_refs(node->parent, node->refcount);
     domnode_set_owner(node, parent);

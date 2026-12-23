@@ -187,12 +187,23 @@ static void async_satisfied( struct object *obj, struct wait_queue_entry *entry 
     }
 }
 
+struct async_cursor
+{
+    struct async_cursor *prev;
+    struct list         *next;
+};
+
+static struct async_cursor *active_async_cursors;
+
 static void async_destroy( struct object *obj )
 {
     struct async *async = (struct async *)obj;
+    struct async_cursor *c;
     assert( obj->ops == &async_ops );
 
     assert( !async->async_cancel );
+    for (c = active_async_cursors; c; c = c->prev)
+        if (c->next == &async->process_entry) c->next = async->process_entry.next;
     list_remove( &async->process_entry );
 
     if (async->queue)
@@ -659,21 +670,23 @@ static struct async *find_async_from_user( struct process *process, client_ptr_t
 static int cancel_process_async( struct process *process, struct object *obj, struct thread *thread, client_ptr_t iosb, obj_handle_t *wait_handle )
 {
     struct async_cancel *cancel = NULL;
-    struct async *async, *next_async;
-    struct list tracked;
+    struct async_cursor cursor;
     int count = 0;
 
+    if (list_empty( &process->asyncs )) return 0;
     if (thread && !(cancel = create_async_cancel( process ))) return 0;
 
-    list_init( &tracked );
+    /* Iterate with an active cursor so entries stay in process->asyncs during
+     * re-entrant cancellation/close while async_destroy() advances cursor.next. */
+    cursor.prev = active_async_cursors;
+    cursor.next = process->asyncs.next;
+    active_async_cursors = &cursor;
 
-    /* We can't simply use LIST_FOR_EACH_ENTRY_SAFE here, because currently
-     * cancelling an async can cause other asyncs to be removed via
-     * async_reselect() */
-
-restart:
-    LIST_FOR_EACH_ENTRY( async, &process->asyncs, struct async, process_entry )
+    while (cursor.next != &process->asyncs)
     {
+        struct async *async = LIST_ENTRY( cursor.next, struct async, process_entry );
+        cursor.next = cursor.next->next;
+
         if (async->terminated || async->is_system) continue;
         if ((!obj || (get_fd_user( async->fd ) == obj)) &&
             (!thread || async->thread == thread) &&
@@ -686,18 +699,10 @@ restart:
                 async->async_cancel = cancel;
                 cancel->count++;
             }
-            list_remove( &async->process_entry );
-            list_add_tail( &tracked, &async->process_entry );
             count++;
-            goto restart;
         }
     }
-    /* Put the asyncs back into the process list */
-    LIST_FOR_EACH_ENTRY_SAFE( async, next_async, &tracked, struct async, process_entry )
-    {
-        list_remove( &async->process_entry );
-        list_add_tail( &process->asyncs, &async->process_entry );
-    }
+    active_async_cursors = cursor.prev;
     if (cancel)
     {
         if (!cancel->count) release_object( cancel );
@@ -708,35 +713,49 @@ restart:
 
 static int cancel_blocking( struct process *process, struct thread *thread, client_ptr_t iosb )
 {
-    struct async *async;
+    struct async_cursor cursor;
     int woken = 0;
 
-restart:
-    LIST_FOR_EACH_ENTRY( async, &process->asyncs, struct async, process_entry )
+    if (list_empty( &process->asyncs )) return 0;
+
+    cursor.prev = active_async_cursors;
+    cursor.next = process->asyncs.next;
+    active_async_cursors = &cursor;
+    while (cursor.next != &process->asyncs)
     {
+        struct async *async = LIST_ENTRY( cursor.next, struct async, process_entry );
+        cursor.next = cursor.next->next;
+
         if (async->terminated || async->canceled) continue;
         if (async->blocking && async->thread == thread &&
             (!iosb || async->data.iosb == iosb))
         {
             cancel_async( async );
             woken++;
-            goto restart;
         }
     }
+    active_async_cursors = cursor.prev;
     return woken;
 }
 
 void cancel_terminating_process_asyncs( struct process *process )
 {
-    struct async *async;
+    struct async_cursor cursor;
 
-restart:
-    LIST_FOR_EACH_ENTRY( async, &process->asyncs, struct async, process_entry )
+    if (list_empty( &process->asyncs )) return;
+
+    cursor.prev = active_async_cursors;
+    cursor.next = process->asyncs.next;
+    active_async_cursors = &cursor;
+    while (cursor.next != &process->asyncs)
     {
+        struct async *async = LIST_ENTRY( cursor.next, struct async, process_entry );
+        cursor.next = cursor.next->next;
+
         if (async->terminated || async->canceled) continue;
         cancel_async( async );
-        goto restart;
     }
+    active_async_cursors = cursor.prev;
 }
 
 int async_close_obj_handle( struct object *obj, struct process *process, obj_handle_t handle )
@@ -744,35 +763,48 @@ int async_close_obj_handle( struct object *obj, struct process *process, obj_han
     /* Handle a special case when the last object handle in the given process is closed.
      * If this is the last object handle overall that is handled in object's close_handle and
      * destruction. */
-    struct async *async;
+    struct async_cursor cursor;
 
+    if (list_empty( &process->asyncs )) return 1;
     if (obj->handle_count == 1 || get_obj_handle_count( process, obj ) != 1) return 1;
 
-restart:
-    LIST_FOR_EACH_ENTRY( async, &process->asyncs, struct async, process_entry )
+    cursor.prev = active_async_cursors;
+    cursor.next = process->asyncs.next;
+    active_async_cursors = &cursor;
+    while (cursor.next != &process->asyncs)
     {
+        struct async *async = LIST_ENTRY( cursor.next, struct async, process_entry );
+        cursor.next = cursor.next->next;
+
         if (async->terminated || async->canceled || get_fd_user( async->fd ) != obj) continue;
         if (!async->completion || !async->data.apc_context || async->event) continue;
         cancel_async( async );
-        goto restart;
     }
+    active_async_cursors = cursor.prev;
     return 1;
 }
 
 void cancel_terminating_thread_asyncs( struct thread *thread )
 {
     struct process *process = thread->process;
-    struct async *async;
+    struct async_cursor cursor;
 
-restart:
-    LIST_FOR_EACH_ENTRY( async, &process->asyncs, struct async, process_entry )
+    if (list_empty( &process->asyncs )) return;
+
+    cursor.prev = active_async_cursors;
+    cursor.next = process->asyncs.next;
+    active_async_cursors = &cursor;
+    while (cursor.next != &process->asyncs)
     {
+        struct async *async = LIST_ENTRY( cursor.next, struct async, process_entry );
+        cursor.next = cursor.next->next;
+
         if (async->thread != thread || async->terminated || async->canceled) continue;
         if (async->completion && async->data.apc_context && !async->event) continue;
         if (async->is_system) continue;
         cancel_async( async );
-        goto restart;
     }
+    active_async_cursors = cursor.prev;
 }
 
 /* wake up async operations on the queue */

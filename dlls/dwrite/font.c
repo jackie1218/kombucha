@@ -22,6 +22,7 @@
 
 #include <assert.h>
 #include <math.h>
+#include <wctype.h>
 
 #define COBJMACROS
 
@@ -48,8 +49,12 @@ static const FLOAT RECOMMENDED_NATURAL_PPEM = 20.0f;
 struct cache_key
 {
     float size;
+    int m11, m12, m21, m22;
     unsigned short glyph;
     unsigned short mode;
+    unsigned char simulations;
+    unsigned char aliased;
+    unsigned char has_transform;
 };
 
 struct cache_entry
@@ -77,16 +82,59 @@ static inline void matrix_2x2_from_dwrite_matrix(MATRIX_2X2 *m1, const DWRITE_MA
     m1->m22 = m2->m22;
 }
 
+static BOOL cache_key_init_transform(struct cache_key *key, float size, const MATRIX_2X2 *m)
+{
+    if (!isfinite(size))
+        return FALSE;
+
+    if (!memcmp(m, &identity_2x2, sizeof(*m)))
+    {
+        key->m11 = 0x10000;
+        key->m12 = 0;
+        key->m21 = 0;
+        key->m22 = 0x10000;
+        key->has_transform = 0;
+        return TRUE;
+    }
+
+    if (!isfinite(m->m11) || !isfinite(m->m12) || !isfinite(m->m21) || !isfinite(m->m22) ||
+        fabsf(m->m11) >= 32767.0f || fabsf(m->m12) >= 32767.0f ||
+        fabsf(m->m21) >= 32767.0f || fabsf(m->m22) >= 32767.0f)
+        return FALSE;
+
+    /* Quantize to 16.16 fixed-point matching ft_matrix_from_matrix_2x2(). */
+    key->m11 = (int)(m->m11 * 0x10000);
+    key->m12 = (int)(-m->m12 * 0x10000);
+    key->m21 = (int)(-m->m21 * 0x10000);
+    key->m22 = (int)(m->m22 * 0x10000);
+    key->has_transform = 1;
+    return TRUE;
+}
+
 static void fontface_release_cache_entry(struct cache_entry *entry)
 {
     free(entry->bitmap);
     free(entry);
 }
 
-static struct cache_entry * fontface_get_cache_entry(struct dwrite_fontface *fontface, size_t size,
+static void fontface_cache_evict(struct dwrite_fontface *fontface, struct cache_entry *keep)
+{
+    while (fontface->cache.size > fontface->cache.max_size && !list_empty(&fontface->cache.mru))
+    {
+        struct cache_entry *old_entry = LIST_ENTRY(list_tail(&fontface->cache.mru), struct cache_entry, mru);
+        if (old_entry == keep)
+            break;
+        fontface->cache.size -= (old_entry->bitmap_size + sizeof(*old_entry));
+        wine_rb_remove(&fontface->cache.tree, &old_entry->entry);
+        list_remove(&old_entry->mru);
+        fontface_release_cache_entry(old_entry);
+    }
+}
+
+static struct cache_entry * fontface_get_cache_entry(struct dwrite_fontface *fontface,
         const struct cache_key *key)
 {
-    struct cache_entry *entry, *old_entry;
+    struct cache_entry *entry;
     struct wine_rb_entry *e;
 
     if (!(e = wine_rb_get(&fontface->cache.tree, key)))
@@ -95,17 +143,6 @@ static struct cache_entry * fontface_get_cache_entry(struct dwrite_fontface *fon
         entry->key = *key;
         list_init(&entry->mru);
 
-        size += sizeof(*entry);
-
-        if ((fontface->cache.size + size > fontface->cache.max_size) && !list_empty(&fontface->cache.mru))
-        {
-            old_entry = LIST_ENTRY(list_tail(&fontface->cache.mru), struct cache_entry, mru);
-            fontface->cache.size -= (old_entry->bitmap_size + sizeof(*old_entry));
-            wine_rb_remove(&fontface->cache.tree, &old_entry->entry);
-            list_remove(&old_entry->mru);
-            fontface_release_cache_entry(old_entry);
-        }
-
         if (wine_rb_put(&fontface->cache.tree, key, &entry->entry) == -1)
         {
             WARN("Failed to add cache entry.\n");
@@ -113,13 +150,16 @@ static struct cache_entry * fontface_get_cache_entry(struct dwrite_fontface *fon
             return NULL;
         }
 
-        fontface->cache.size += size;
+        fontface->cache.size += sizeof(*entry);
+        list_add_head(&fontface->cache.mru, &entry->mru);
+        fontface_cache_evict(fontface, entry);
     }
     else
+    {
         entry = WINE_RB_ENTRY_VALUE(e, struct cache_entry, entry);
-
-    list_remove(&entry->mru);
-    list_add_head(&fontface->cache.mru, &entry->mru);
+        list_remove(&entry->mru);
+        list_add_head(&fontface->cache.mru, &entry->mru);
+    }
 
     return entry;
 }
@@ -127,14 +167,36 @@ static struct cache_entry * fontface_get_cache_entry(struct dwrite_fontface *fon
 static int fontface_get_glyph_advance(struct dwrite_fontface *fontface, float fontsize, unsigned short glyph,
         unsigned short mode, BOOL *has_contours)
 {
-    struct cache_key key = { .size = fontsize, .glyph = glyph, .mode = mode };
+    struct cache_key key = { 0 };
     struct get_glyph_advance_params params;
     struct cache_entry *entry;
     unsigned int value;
 
     *has_contours = FALSE;
 
-    if (!(entry = fontface_get_cache_entry(fontface, 0, &key)))
+    if (!isfinite(fontsize))
+    {
+        int advance = 0;
+
+        params.object = fontface->get_font_object(fontface);
+        params.glyph = glyph;
+        params.mode = mode;
+        params.emsize = fontsize;
+        params.advance = &advance;
+        params.has_contours = &value;
+
+        UNIX_CALL(get_glyph_advance, &params);
+        *has_contours = !!value;
+        return advance;
+    }
+
+    key.size = fontsize;
+    key.m11 = 0x10000;
+    key.m22 = 0x10000;
+    key.glyph = glyph;
+    key.mode = mode;
+
+    if (!(entry = fontface_get_cache_entry(fontface, &key)))
         return 0;
 
     if (!entry->has_advance)
@@ -158,10 +220,11 @@ static int fontface_get_glyph_advance(struct dwrite_fontface *fontface, float fo
 
 void dwrite_fontface_get_glyph_bbox(IDWriteFontFace *iface, struct dwrite_glyphbitmap *bitmap)
 {
-    struct cache_key key = { .size = bitmap->emsize, .glyph = bitmap->glyph, .mode = DWRITE_MEASURING_MODE_NATURAL };
+    struct cache_key key = { 0 };
     struct dwrite_fontface *fontface = unsafe_impl_from_IDWriteFontFace(iface);
     struct get_glyph_bbox_params params;
     struct cache_entry *entry;
+    BOOL cacheable;
 
     params.object = fontface->get_font_object(fontface);
     params.simulations = bitmap->simulations;
@@ -169,14 +232,19 @@ void dwrite_fontface_get_glyph_bbox(IDWriteFontFace *iface, struct dwrite_glyphb
     params.emsize = bitmap->emsize;
     matrix_2x2_from_dwrite_matrix(&params.m, bitmap->m ? bitmap->m : &identity);
 
+    key.size = bitmap->emsize;
+    key.glyph = bitmap->glyph;
+    key.mode = DWRITE_MEASURING_MODE_NATURAL;
+    key.simulations = bitmap->simulations;
+    cacheable = cache_key_init_transform(&key, bitmap->emsize, &params.m);
+
     EnterCriticalSection(&fontface->cs);
-    /* For now bypass cache for transformed cases. */
-    if (bitmap->m && memcmp(&params.m, &identity_2x2, sizeof(params.m)))
+    if (!cacheable)
     {
         params.bbox = &bitmap->bbox;
         UNIX_CALL(get_glyph_bbox, &params);
     }
-    else if ((entry = fontface_get_cache_entry(fontface, 0, &key)))
+    else if ((entry = fontface_get_cache_entry(fontface, &key)))
     {
         if (!entry->has_bbox)
         {
@@ -197,12 +265,13 @@ static unsigned int get_glyph_bitmap_pitch(DWRITE_RENDERING_MODE1 rendering_mode
 static HRESULT dwrite_fontface_get_glyph_bitmap(struct dwrite_fontface *fontface, DWRITE_RENDERING_MODE1 rendering_mode,
         unsigned int *is_1bpp, struct dwrite_glyphbitmap *bitmap)
 {
-    struct cache_key key = { .size = bitmap->emsize, .glyph = bitmap->glyph, .mode = DWRITE_MEASURING_MODE_NATURAL };
+    struct cache_key key = { 0 };
     struct get_glyph_bitmap_params params;
     const RECT *bbox = &bitmap->bbox;
     unsigned int bitmap_size, _1bpp;
     struct cache_entry *entry;
     HRESULT hr = S_OK;
+    BOOL cacheable;
 
     bitmap_size = get_glyph_bitmap_pitch(rendering_mode, bbox->right - bbox->left) *
             (bbox->bottom - bbox->top);
@@ -218,30 +287,53 @@ static HRESULT dwrite_fontface_get_glyph_bitmap(struct dwrite_fontface *fontface
     params.is_1bpp = is_1bpp;
     matrix_2x2_from_dwrite_matrix(&params.m, bitmap->m ? bitmap->m : &identity);
 
+    key.size = bitmap->emsize;
+    key.glyph = bitmap->glyph;
+    key.mode = DWRITE_MEASURING_MODE_NATURAL;
+    key.simulations = fontface->simulations;
+    key.aliased = (rendering_mode == DWRITE_RENDERING_MODE1_ALIASED) ? 1 : 0;
+    cacheable = cache_key_init_transform(&key, bitmap->emsize, &params.m);
+
     EnterCriticalSection(&fontface->cs);
-    /* For now bypass cache for transformed cases. */
-    if (bitmap->m && memcmp(&params.m, &identity_2x2, sizeof(params.m)))
+    if (!cacheable)
     {
         UNIX_CALL(get_glyph_bitmap, &params);
     }
-    else if ((entry = fontface_get_cache_entry(fontface, bitmap_size, &key)))
+    else if ((entry = fontface_get_cache_entry(fontface, &key)))
     {
-        if (entry->has_bitmap)
+        if (entry->has_bitmap && entry->bitmap_size == bitmap_size)
         {
-            memcpy(bitmap->buf, entry->bitmap, entry->bitmap_size);
+            if (entry->bitmap_size)
+                memcpy(bitmap->buf, entry->bitmap, entry->bitmap_size);
+            *is_1bpp = entry->is_1bpp;
         }
-        else
+        else if (!entry->has_bitmap)
         {
             params.is_1bpp = &_1bpp;
             UNIX_CALL(get_glyph_bitmap, &params);
 
-            entry->bitmap_size = bitmap_size;
-            if ((entry->bitmap = malloc(entry->bitmap_size)))
-                memcpy(entry->bitmap, bitmap->buf, entry->bitmap_size);
-            entry->is_1bpp = !!_1bpp;
-            entry->has_bitmap = 1;
+            if (!bitmap_size)
+            {
+                entry->bitmap = NULL;
+                entry->bitmap_size = 0;
+                entry->is_1bpp = !!_1bpp;
+                entry->has_bitmap = 1;
+            }
+            else if ((entry->bitmap = malloc(bitmap_size)))
+            {
+                memcpy(entry->bitmap, bitmap->buf, bitmap_size);
+                entry->bitmap_size = bitmap_size;
+                entry->is_1bpp = !!_1bpp;
+                entry->has_bitmap = 1;
+                fontface->cache.size += bitmap_size;
+                fontface_cache_evict(fontface, entry);
+            }
+            *is_1bpp = !!_1bpp;
         }
-        *is_1bpp = entry->is_1bpp;
+        else
+        {
+            UNIX_CALL(get_glyph_bitmap, &params);
+        }
     }
     else
         hr = E_FAIL;
@@ -258,6 +350,13 @@ static int fontface_cache_compare(const void *k, const struct wine_rb_entry *e)
     if (key->size != key2->size) return key->size < key2->size ? -1 : 1;
     if (key->glyph != key2->glyph) return (int)key->glyph - (int)key2->glyph;
     if (key->mode != key2->mode) return (int)key->mode - (int)key2->mode;
+    if (key->simulations != key2->simulations) return (int)key->simulations - (int)key2->simulations;
+    if (key->aliased != key2->aliased) return (int)key->aliased - (int)key2->aliased;
+    if (key->has_transform != key2->has_transform) return (int)key->has_transform - (int)key2->has_transform;
+    if (key->m11 != key2->m11) return key->m11 < key2->m11 ? -1 : 1;
+    if (key->m12 != key2->m12) return key->m12 < key2->m12 ? -1 : 1;
+    if (key->m21 != key2->m21) return key->m21 < key2->m21 ? -1 : 1;
+    if (key->m22 != key2->m22) return key->m22 < key2->m22 ? -1 : 1;
     return 0;
 }
 
@@ -265,7 +364,7 @@ static void fontface_cache_init(struct dwrite_fontface *fontface)
 {
     wine_rb_init(&fontface->cache.tree, fontface_cache_compare);
     list_init(&fontface->cache.mru);
-    fontface->cache.max_size = 0x8000;
+    fontface->cache.max_size = 4 * 1024 * 1024;
 }
 
 static void fontface_cache_clear(struct dwrite_fontface *fontface)
@@ -335,6 +434,13 @@ struct dwrite_fontfamily_data
     unsigned int has_italic_face : 1;
 };
 
+struct family_name_hash_entry
+{
+    WCHAR *name;
+    UINT32 hash;
+    UINT32 family_index;
+};
+
 struct dwrite_fontcollection
 {
     IDWriteFontCollection3 IDWriteFontCollection3_iface;
@@ -345,6 +451,14 @@ struct dwrite_fontcollection
     struct dwrite_fontfamily_data **family_data;
     size_t size;
     size_t count;
+
+    struct
+    {
+        struct family_name_hash_entry *entries;
+        size_t capacity;
+        size_t count;
+        BOOL failed;
+    } name_hash;
 
     struct
     {
@@ -3304,6 +3418,127 @@ static ULONG WINAPI dwritefontcollection_AddRef(IDWriteFontCollection3 *iface)
     return refcount;
 }
 
+static UINT32 family_name_hash(const WCHAR *name)
+{
+    UINT32 hash = 2166136261u;
+
+    while (*name)
+    {
+        WCHAR c = *name++;
+        if (c < 0x80)
+        {
+            if (c >= 'a' && c <= 'z')
+                c -= 'a' - 'A';
+        }
+        else
+            c = RtlUpcaseUnicodeChar(c);
+        hash ^= (UINT32)c;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static void fontcollection_hash_free(struct dwrite_fontcollection *collection)
+{
+    size_t i;
+
+    if (collection->name_hash.entries)
+    {
+        for (i = 0; i < collection->name_hash.capacity; ++i)
+            free(collection->name_hash.entries[i].name);
+        free(collection->name_hash.entries);
+        collection->name_hash.entries = NULL;
+    }
+    collection->name_hash.capacity = 0;
+    collection->name_hash.count = 0;
+}
+
+static void fontcollection_hash_insert(struct dwrite_fontcollection *collection, const WCHAR *name,
+        UINT32 family_index)
+{
+    struct family_name_hash_entry *entries;
+    size_t mask, idx, len;
+    UINT32 hash;
+    WCHAR *copy;
+
+    if (collection->name_hash.failed)
+        return;
+
+    if ((collection->name_hash.count + 1) * 2 > collection->name_hash.capacity)
+    {
+        size_t new_cap = collection->name_hash.capacity ? collection->name_hash.capacity * 2 : 64;
+        struct family_name_hash_entry *new_entries;
+        size_t i;
+
+        if (!(new_entries = calloc(new_cap, sizeof(*new_entries))))
+        {
+            fontcollection_hash_free(collection);
+            collection->name_hash.failed = TRUE;
+            return;
+        }
+
+        mask = new_cap - 1;
+        for (i = 0; i < collection->name_hash.capacity; ++i)
+        {
+            if (!collection->name_hash.entries[i].name)
+                continue;
+            idx = collection->name_hash.entries[i].hash & mask;
+            while (new_entries[idx].name)
+                idx = (idx + 1) & mask;
+            new_entries[idx] = collection->name_hash.entries[i];
+        }
+
+        free(collection->name_hash.entries);
+        collection->name_hash.entries = new_entries;
+        collection->name_hash.capacity = new_cap;
+    }
+
+    entries = collection->name_hash.entries;
+    mask = collection->name_hash.capacity - 1;
+    hash = family_name_hash(name);
+    idx = hash & mask;
+
+    while (entries[idx].name)
+    {
+        if (entries[idx].hash == hash && CompareStringOrdinal(entries[idx].name, -1, name, -1, TRUE) == CSTR_EQUAL)
+            return;
+        idx = (idx + 1) & mask;
+    }
+
+    len = wcslen(name) + 1;
+    if (!(copy = malloc(len * sizeof(WCHAR))))
+    {
+        fontcollection_hash_free(collection);
+        collection->name_hash.failed = TRUE;
+        return;
+    }
+    memcpy(copy, name, len * sizeof(WCHAR));
+
+    entries[idx].name = copy;
+    entries[idx].hash = hash;
+    entries[idx].family_index = family_index;
+    collection->name_hash.count++;
+}
+
+static void fontcollection_hash_index_family(struct dwrite_fontcollection *collection,
+        struct dwrite_fontfamily_data *family, UINT32 family_index)
+{
+    IDWriteLocalizedStrings *family_name;
+    UINT32 j, count;
+
+    if (collection->name_hash.failed || !family || !family->familyname)
+        return;
+
+    family_name = family->familyname;
+    count = IDWriteLocalizedStrings_GetCount(family_name);
+    for (j = 0; j < count; ++j)
+    {
+        WCHAR buffer[255];
+        if (SUCCEEDED(IDWriteLocalizedStrings_GetString(family_name, j, buffer, ARRAY_SIZE(buffer))))
+            fontcollection_hash_insert(collection, buffer, family_index);
+    }
+}
+
 static ULONG WINAPI dwritefontcollection_Release(IDWriteFontCollection3 *iface)
 {
     struct dwrite_fontcollection *collection = impl_from_IDWriteFontCollection3(iface);
@@ -3318,6 +3553,7 @@ static ULONG WINAPI dwritefontcollection_Release(IDWriteFontCollection3 *iface)
             release_fontfamily_data(collection->family_data[i]);
         for (i = 0; i < collection->set.count; ++i)
             release_fontset_entry(collection->set.entries[i]);
+        fontcollection_hash_free(collection);
         free(collection->family_data);
         free(collection);
     }
@@ -3361,6 +3597,28 @@ static UINT32 collection_find_family(struct dwrite_fontcollection *collection, c
     if (!name)
         return ~0u;
 
+    if (!collection->name_hash.failed)
+    {
+        size_t mask, idx;
+        UINT32 hash;
+
+        if (!collection->name_hash.count)
+            return ~0u;
+
+        mask = collection->name_hash.capacity - 1;
+        hash = family_name_hash(name);
+        idx = hash & mask;
+
+        while (collection->name_hash.entries[idx].name)
+        {
+            if (collection->name_hash.entries[idx].hash == hash &&
+                CompareStringOrdinal(collection->name_hash.entries[idx].name, -1, name, -1, TRUE) == CSTR_EQUAL)
+                return collection->name_hash.entries[idx].family_index;
+            idx = (idx + 1) & mask;
+        }
+        return ~0u;
+    }
+
     for (i = 0; i < collection->count; ++i)
     {
         IDWriteLocalizedStrings *family_name;
@@ -3377,7 +3635,7 @@ static UINT32 collection_find_family(struct dwrite_fontcollection *collection, c
         {
             WCHAR buffer[255];
             hr = IDWriteLocalizedStrings_GetString(family_name, j, buffer, ARRAY_SIZE(buffer));
-            if (SUCCEEDED(hr) && !wcsicmp(buffer, name))
+            if (SUCCEEDED(hr) && CompareStringOrdinal(buffer, -1, name, -1, TRUE) == CSTR_EQUAL)
                 return i;
         }
     }
@@ -3606,13 +3864,17 @@ static HRESULT fontfamily_add_font(struct dwrite_fontfamily_data *family_data, s
 static HRESULT fontcollection_add_family(struct dwrite_fontcollection *collection,
         struct dwrite_fontfamily_data *family)
 {
+    UINT32 family_index;
+
     if (!dwrite_array_reserve((void **)&collection->family_data, &collection->size, collection->count + 1,
             sizeof(*collection->family_data)))
     {
         return E_OUTOFMEMORY;
     }
 
+    family_index = collection->count;
     collection->family_data[collection->count++] = family;
+    fontcollection_hash_index_family(collection, family, family_index);
     return S_OK;
 }
 

@@ -2499,8 +2499,11 @@ static HRESULT _SHOpenProfilesKey(PHKEY pKey)
     LONG lRet;
     DWORD disp;
 
-    lRet = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", 0, NULL, 0,
-     KEY_ALL_ACCESS, NULL, pKey, &disp);
+    lRet = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+                         0, KEY_READ, pKey);
+    if (lRet != ERROR_SUCCESS)
+        lRet = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList", 0, NULL, 0,
+         KEY_ALL_ACCESS, NULL, pKey, &disp);
     return HRESULT_FROM_WIN32(lRet);
 }
 
@@ -2536,6 +2539,20 @@ static HRESULT _SHGetProfilesValue(HKEY profilesKey, LPCWSTR szValueName,
         lRet = RegSetValueExW(profilesKey, szValueName, 0, REG_EXPAND_SZ,
                               (LPBYTE)szValue,
                               (lstrlenW(szValue) + 1) * sizeof(WCHAR));
+        if (lRet == ERROR_ACCESS_DENIED)
+        {
+            HKEY writeKey;
+            DWORD disp;
+            lRet = RegCreateKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+                                   0, NULL, 0, KEY_SET_VALUE, NULL, &writeKey, &disp);
+            if (!lRet)
+            {
+                lRet = RegSetValueExW(writeKey, szValueName, 0, REG_EXPAND_SZ,
+                                      (LPBYTE)szValue,
+                                      (lstrlenW(szValue) + 1) * sizeof(WCHAR));
+                RegCloseKey(writeKey);
+            }
+        }
         if (lRet)
             hr = HRESULT_FROM_WIN32(lRet);
         else
@@ -2543,6 +2560,59 @@ static HRESULT _SHGetProfilesValue(HKEY profilesKey, LPCWSTR szValueName,
     }
     TRACE("returning 0x%08lx (output value is %s)\n", hr, debugstr_w(szValue));
     return hr;
+}
+
+enum cached_user_profile_kind
+{
+    USER_PROFILE_NONE = 0,
+    USER_PROFILE_NORMAL,
+    USER_PROFILE_LOCAL_SYSTEM,
+    USER_PROFILE_LOCAL_SERVICE,
+    USER_PROFILE_NETWORK_SERVICE
+};
+
+struct cached_proc_user
+{
+    BOOL valid;
+    enum cached_user_profile_kind kind;
+    DWORD_PTR sid_buf[SECURITY_MAX_SID_SIZE / sizeof(DWORD_PTR) + 1];
+    WCHAR user_name[MAX_PATH];
+};
+
+static INIT_ONCE proc_user_once = INIT_ONCE_STATIC_INIT;
+static struct cached_proc_user cached_proc_user;
+
+static BOOL CALLBACK init_proc_user_cache(INIT_ONCE *once, void *param, void **ctx)
+{
+    DWORD_PTR sid_data[(sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE) / sizeof(DWORD_PTR)];
+    TOKEN_USER *token_user = (TOKEN_USER *)sid_data;
+    DWORD size = sizeof(sid_data), sid_len;
+    WCHAR domain[MAX_PATH];
+    DWORD user_len = MAX_PATH, domain_len = MAX_PATH;
+    SID_NAME_USE name_use;
+
+    if (!GetTokenInformation(GetCurrentProcessToken(), TokenUser, token_user, size, &size))
+        return TRUE;
+
+    sid_len = GetLengthSid(token_user->User.Sid);
+    if (sid_len > sizeof(cached_proc_user.sid_buf))
+        return TRUE;
+
+    memcpy(cached_proc_user.sid_buf, token_user->User.Sid, sid_len);
+    if (IsWellKnownSid(token_user->User.Sid, WinLocalSystemSid))
+        cached_proc_user.kind = USER_PROFILE_LOCAL_SYSTEM;
+    else if (IsWellKnownSid(token_user->User.Sid, WinLocalServiceSid))
+        cached_proc_user.kind = USER_PROFILE_LOCAL_SERVICE;
+    else if (IsWellKnownSid(token_user->User.Sid, WinNetworkServiceSid))
+        cached_proc_user.kind = USER_PROFILE_NETWORK_SERVICE;
+    else if (LookupAccountSidW(NULL, token_user->User.Sid, cached_proc_user.user_name,
+                               &user_len, domain, &domain_len, &name_use))
+        cached_proc_user.kind = USER_PROFILE_NORMAL;
+    else
+        return TRUE;
+
+    cached_proc_user.valid = TRUE;
+    return TRUE;
 }
 
 /* Attempts to expand environment variables from szSrc into szDest, which is
@@ -2663,7 +2733,30 @@ static HRESULT _SHExpandEnvironmentStrings(HANDLE hToken, LPCWSTR szSrc, LPWSTR 
                     goto end;
                 }
 
-                if (IsWellKnownSid(token_user->User.Sid, WinLocalSystemSid))
+                InitOnceExecuteOnce(&proc_user_once, init_proc_user_cache, NULL, NULL);
+                if (cached_proc_user.valid && EqualSid(token_user->User.Sid, (PSID)cached_proc_user.sid_buf))
+                {
+                    switch (cached_proc_user.kind)
+                    {
+                    case USER_PROFILE_LOCAL_SYSTEM:
+                        GetSystemDirectoryW(szDest, MAX_PATH);
+                        PathAppendW(szDest, L"config\\systemprofile");
+                        break;
+                    case USER_PROFILE_LOCAL_SERVICE:
+                        GetWindowsDirectoryW(szDest, MAX_PATH);
+                        PathAppendW(szDest, L"ServiceProfiles\\LocalService");
+                        break;
+                    case USER_PROFILE_NETWORK_SERVICE:
+                        GetWindowsDirectoryW(szDest, MAX_PATH);
+                        PathAppendW(szDest, L"ServiceProfiles\\NetworkService");
+                        break;
+                    default:
+                        lstrcpyW(szDest, szProfilesPrefix);
+                        PathAppendW(szDest, cached_proc_user.user_name);
+                        break;
+                    }
+                }
+                else if (IsWellKnownSid(token_user->User.Sid, WinLocalSystemSid))
                 {
                     GetSystemDirectoryW(szDest, MAX_PATH);
                     PathAppendW(szDest, L"config\\systemprofile");

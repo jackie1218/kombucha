@@ -2923,25 +2923,47 @@ void editor_set_cursor( ME_TextEditor *editor, int x, int y )
 static LONG ME_GetSelectionType(ME_TextEditor *editor)
 {
     LONG sel_type = SEL_EMPTY;
+    ME_Cursor *from, *to;
     LONG start, end;
 
-    ME_GetSelectionOfs(editor, &start, &end);
+    ME_GetSelection(editor, &from, &to);
+    start = ME_GetCursorOfs(from);
+    end = ME_GetCursorOfs(to);
     if (start == end)
         sel_type = SEL_EMPTY;
     else
     {
         LONG object_count = 0, character_count = 0;
-        int i;
+        LONG remaining = end - start;
+        ME_Run *run = from->run;
+        int ofs = from->nOffset;
 
-        for (i = 0; i < end - start; i++)
+        while (remaining > 0 && run)
         {
-            ME_Cursor cursor;
-
-            cursor_from_char_ofs( editor, start + i, &cursor );
-            if (cursor.run->reobj) object_count++;
-            else character_count++;
-            if (character_count >= 2 && object_count >= 2)
-                return (SEL_TEXT | SEL_MULTICHAR | SEL_OBJECT | SEL_MULTIOBJECT);
+            LONG avail = run->len - ofs;
+            if (avail > 0)
+            {
+                LONG take = min(avail, remaining);
+                if (run->reobj) object_count += take;
+                else character_count += take;
+                if (character_count >= 2 && object_count >= 2)
+                    return (SEL_TEXT | SEL_MULTICHAR | SEL_OBJECT | SEL_MULTIOBJECT);
+                remaining -= take;
+            }
+            ofs = 0;
+            if (remaining > 0)
+            {
+                ME_Run *next = run_next_all_paras(run);
+                if (!next)
+                {
+                    if (run->reobj) object_count += remaining;
+                    else character_count += remaining;
+                    if (character_count >= 2 && object_count >= 2)
+                        return (SEL_TEXT | SEL_MULTICHAR | SEL_OBJECT | SEL_MULTIOBJECT);
+                    break;
+                }
+                run = next;
+            }
         }
         if (character_count)
         {

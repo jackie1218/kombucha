@@ -95,28 +95,46 @@ size_t CDECL __wcsncnt(const wchar_t *str, size_t max)
     return wcsnlen(str, max);
 }
 
+static inline wchar_t towlower_lcid(wchar_t c, LCID lcid)
+{
+    wchar_t ret;
+
+    if (c < 0x80 || !lcid)
+        return (c >= 'A' && c <= 'Z') ? (c + 'a' - 'A') : c;
+
+    if (!LCMapStringW(lcid, LCMAP_LOWERCASE, &c, 1, &ret, 1))
+        return c;
+    return ret;
+}
+
+static inline wchar_t towupper_lcid(wchar_t c, LCID lcid)
+{
+    wchar_t ret;
+
+    if (c < 0x80 || !lcid)
+        return (c >= 'a' && c <= 'z') ? (c + 'A' - 'a') : c;
+
+    if (!LCMapStringW(lcid, LCMAP_UPPERCASE, &c, 1, &ret, 1))
+        return c;
+    return ret;
+}
+
 /*********************************************************************
  *              _towlower_l (MSVCRT.@)
  */
 wint_t CDECL _towlower_l(wint_t c, _locale_t locale)
 {
-    pthreadlocinfo locinfo;
-    wchar_t ret;
+    LCID lcid;
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (c < 0x80)
+        return (c >= 'A' && c <= 'Z') ? (c + 'a' - 'A') : c;
+
+    if (!locale)
+        lcid = initial_locale ? 0 : get_locinfo()->lc_handle[LC_CTYPE];
     else
-        locinfo = locale->locinfo;
+        lcid = locale->locinfo->lc_handle[LC_CTYPE];
 
-    if(!locinfo->lc_handle[LC_CTYPE]) {
-        if(c >= 'A' && c <= 'Z')
-            return c + 'a' - 'A';
-        return c;
-    }
-
-    if(!LCMapStringW(locinfo->lc_handle[LC_CTYPE], LCMAP_LOWERCASE, &c, 1, &ret, 1))
-        return c;
-    return ret;
+    return towlower_lcid(c, lcid);
 }
 
 /*********************************************************************
@@ -124,28 +142,52 @@ wint_t CDECL _towlower_l(wint_t c, _locale_t locale)
  */
 wint_t CDECL towlower(wint_t c)
 {
+    if (c < 0x80 || initial_locale)
+        return (c >= 'A' && c <= 'Z') ? (c + 'a' - 'A') : c;
     return _towlower_l(c, NULL);
 }
 
 INT CDECL _wcsicmp_l(const wchar_t *str1, const wchar_t *str2, _locale_t locale)
 {
-    _locale_tstruct tmp = {0};
+    LCID lcid;
     wchar_t c1, c2;
 
     if(!MSVCRT_CHECK_PMT(str1 != NULL) || !MSVCRT_CHECK_PMT(str2 != NULL))
         return _NLSCMPERROR;
 
-    if(!locale)
-        locale = get_current_locale_noalloc(&tmp);
+    if (!locale)
+        lcid = initial_locale ? 0 : get_locinfo()->lc_handle[LC_CTYPE];
+    else
+        lcid = locale->locinfo->lc_handle[LC_CTYPE];
 
-    do
+    if (!lcid)
     {
-        c1 = _towlower_l(*str1++, locale);
-        c2 = _towlower_l(*str2++, locale);
-    } while(c1 && (c1 == c2));
+        for (;;)
+        {
+            c1 = *str1++;
+            c2 = *str2++;
+            if (c1 != c2)
+            {
+                if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+                if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+                if (c1 != c2) return c1 - c2;
+            }
+            if (!c1) return 0;
+        }
+    }
 
-    free_locale_noalloc(&tmp);
-    return c1 - c2;
+    for (;;)
+    {
+        c1 = *str1++;
+        c2 = *str2++;
+        if (c1 != c2)
+        {
+            c1 = towlower_lcid(c1, lcid);
+            c2 = towlower_lcid(c2, lcid);
+            if (c1 != c2) return c1 - c2;
+        }
+        if (!c1) return 0;
+    }
 }
 
 /*********************************************************************
@@ -172,7 +214,7 @@ INT CDECL _wcsicmp( const wchar_t* str1, const wchar_t* str2 )
 INT CDECL _wcsnicmp_l(const wchar_t *str1, const wchar_t *str2,
         size_t n, _locale_t locale)
 {
-    _locale_tstruct tmp = {0};
+    LCID lcid;
     wchar_t c1, c2;
 
     if (!n)
@@ -181,17 +223,39 @@ INT CDECL _wcsnicmp_l(const wchar_t *str1, const wchar_t *str2,
     if(!MSVCRT_CHECK_PMT(str1 != NULL) || !MSVCRT_CHECK_PMT(str2 != NULL))
         return _NLSCMPERROR;
 
-    if(!locale)
-        locale = get_current_locale_noalloc(&tmp);
+    if (!locale)
+        lcid = initial_locale ? 0 : get_locinfo()->lc_handle[LC_CTYPE];
+    else
+        lcid = locale->locinfo->lc_handle[LC_CTYPE];
+
+    if (!lcid)
+    {
+        do
+        {
+            c1 = *str1++;
+            c2 = *str2++;
+            if (c1 != c2)
+            {
+                if (c1 >= 'A' && c1 <= 'Z') c1 += 'a' - 'A';
+                if (c2 >= 'A' && c2 <= 'Z') c2 += 'a' - 'A';
+                if (c1 != c2) return c1 - c2;
+            }
+        } while (--n && c1);
+        return 0;
+    }
 
     do
     {
-        c1 = _towlower_l(*str1++, locale);
-        c2 = _towlower_l(*str2++, locale);
-    } while(--n && c1 && (c1 == c2));
-
-    free_locale_noalloc(&tmp);
-    return c1 - c2;
+        c1 = *str1++;
+        c2 = *str2++;
+        if (c1 != c2)
+        {
+            c1 = towlower_lcid(c1, lcid);
+            c2 = towlower_lcid(c2, lcid);
+            if (c1 != c2) return c1 - c2;
+        }
+    } while (--n && c1);
+    return 0;
 }
 
 /*********************************************************************
@@ -374,7 +438,7 @@ wchar_t* CDECL _wcsset( wchar_t* str, wchar_t c )
  */
 int CDECL _wcsupr_s_l( wchar_t* str, size_t n, _locale_t locale )
 {
-  _locale_tstruct tmp = {0};
+  LCID lcid;
   wchar_t* ptr = str;
 
   if (!str || !n)
@@ -384,21 +448,40 @@ int CDECL _wcsupr_s_l( wchar_t* str, size_t n, _locale_t locale )
     return EINVAL;
   }
 
-  if(!locale)
-    locale = get_current_locale_noalloc(&tmp);
+  if (!locale)
+    lcid = initial_locale ? 0 : get_locinfo()->lc_handle[LC_CTYPE];
+  else
+    lcid = locale->locinfo->lc_handle[LC_CTYPE];
 
-  while (n--)
+  if (!lcid)
   {
-    if (!*ptr)
+    while (n--)
     {
-      free_locale_noalloc(&tmp);
-      return 0;
+      wchar_t c = *ptr;
+      if (!c)
+        return 0;
+      if (c >= 'a' && c <= 'z')
+        *ptr = c + 'A' - 'a';
+      ptr++;
     }
-    *ptr = _towupper_l(*ptr, locale);
-    ptr++;
   }
-
-  free_locale_noalloc(&tmp);
+  else
+  {
+    while (n--)
+    {
+      wchar_t c = *ptr;
+      if (!c)
+        return 0;
+      if (c < 0x80)
+      {
+        if (c >= 'a' && c <= 'z')
+          *ptr = c + 'A' - 'a';
+      }
+      else
+        *ptr = towupper_lcid(c, lcid);
+      ptr++;
+    }
+  }
 
   /* MSDN claims that the function should return and set errno to
    * ERANGE, which doesn't seem to be true based on the tests. */
@@ -438,7 +521,7 @@ wchar_t* CDECL _wcsupr( wchar_t *str )
  */
 int CDECL _wcslwr_s_l( wchar_t* str, size_t n, _locale_t locale )
 {
-  _locale_tstruct tmp = {0};
+  LCID lcid;
   wchar_t* ptr = str;
 
   if (!str || !n)
@@ -448,21 +531,40 @@ int CDECL _wcslwr_s_l( wchar_t* str, size_t n, _locale_t locale )
     return EINVAL;
   }
 
-  if(!locale)
-    locale = get_current_locale_noalloc(&tmp);
+  if (!locale)
+    lcid = initial_locale ? 0 : get_locinfo()->lc_handle[LC_CTYPE];
+  else
+    lcid = locale->locinfo->lc_handle[LC_CTYPE];
 
-  while (n--)
+  if (!lcid)
   {
-    if (!*ptr)
+    while (n--)
     {
-      free_locale_noalloc(&tmp);
-      return 0;
+      wchar_t c = *ptr;
+      if (!c)
+        return 0;
+      if (c >= 'A' && c <= 'Z')
+        *ptr = c + 'a' - 'A';
+      ptr++;
     }
-    *ptr = _towlower_l(*ptr, locale);
-    ptr++;
   }
-
-  free_locale_noalloc(&tmp);
+  else
+  {
+    while (n--)
+    {
+      wchar_t c = *ptr;
+      if (!c)
+        return 0;
+      if (c < 0x80)
+      {
+        if (c >= 'A' && c <= 'Z')
+          *ptr = c + 'a' - 'A';
+      }
+      else
+        *ptr = towlower_lcid(c, lcid);
+      ptr++;
+    }
+  }
 
   /* MSDN claims that the function should return and set errno to
    * ERANGE, which doesn't seem to be true based on the tests. */
@@ -618,64 +720,128 @@ static size_t wcsrtombs_l(char *mbstr, const wchar_t **wcstr,
     size_t tmp = 0;
     BOOL used_default = FALSE;
     BOOL *pused_default;
+    UINT cp;
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (!locale)
+    {
+        if (initial_locale)
+            locinfo = NULL;
+        else
+            locinfo = get_locinfo();
+    }
     else
         locinfo = locale->locinfo;
 
-    if(!locinfo->lc_codepage) {
+    cp = locinfo ? locinfo->lc_codepage : 0;
+
+    if (!cp) {
         size_t i;
 
-        if(!mbstr)
+        if (!mbstr)
             return wcslen(*wcstr);
 
-        for(i=0; i<count; i++) {
-            if((*wcstr)[i] > 255) {
+        for (i = 0; i < count; i++) {
+            if ((*wcstr)[i] > 255) {
                 *_errno() = EILSEQ;
                 return -1;
             }
 
             mbstr[i] = (*wcstr)[i];
-            if(!(*wcstr)[i]) break;
+            if (!(*wcstr)[i]) break;
         }
 
-        if(i < count) *wcstr = NULL;
+        if (i < count) *wcstr = NULL;
         else *wcstr += i;
         return i;
     }
 
-    pused_default = (locinfo->lc_codepage != CP_UTF8 ? &used_default : NULL);
+    pused_default = (cp != CP_UTF8 ? &used_default : NULL);
 
-    if(!mbstr) {
-        tmp = WideCharToMultiByte(locinfo->lc_codepage, WC_NO_BEST_FIT_CHARS,
+    if (!mbstr) {
+        tmp = WideCharToMultiByte(cp, WC_NO_BEST_FIT_CHARS,
                 *wcstr, -1, NULL, 0, NULL, pused_default);
-        if(!tmp || used_default) {
+        if (!tmp || used_default) {
             *_errno() = EILSEQ;
             return -1;
         }
-        return tmp-1;
+        return tmp - 1;
     }
 
-    while(**wcstr) {
-        char buf[3];
+    if (count > 0 && **wcstr) {
+        const wchar_t *src = *wcstr;
+        size_t max_in = count < (size_t)INT_MAX ? count : (size_t)INT_MAX;
+        size_t wlen = wcsnlen(src, max_in);
+
+        if (wlen < max_in) {
+            int out_max = count > (size_t)INT_MAX ? INT_MAX : (int)count;
+            int size = WideCharToMultiByte(cp, WC_NO_BEST_FIT_CHARS,
+                    src, (int)(wlen + 1), mbstr, out_max, NULL, pused_default);
+            if (size > 0 && !used_default) {
+                *wcstr = NULL;
+                return size - 1;
+            }
+            used_default = FALSE;
+        } else if (wlen == count && count <= (size_t)INT_MAX) {
+            int size = WideCharToMultiByte(cp, WC_NO_BEST_FIT_CHARS,
+                    src, (int)count, mbstr, (int)count, NULL, pused_default);
+            if (size > 0 && !used_default) {
+                tmp = size;
+                *wcstr = src + count;
+            }
+            used_default = FALSE;
+        }
+
+        {
+            size_t max_bpc = (locinfo->mb_cur_max <= 1) ? 1 : 3;
+            while (count > tmp && count - tmp >= max_bpc && **wcstr) {
+                size_t rem = count - tmp;
+                size_t chunk_max = rem / max_bpc;
+                size_t chunk;
+                int size;
+
+                if (chunk_max > (size_t)(INT_MAX / 4))
+                    chunk_max = (size_t)(INT_MAX / 4);
+                chunk = wcsnlen(*wcstr, chunk_max);
+                if (!chunk)
+                    break;
+                if (cp == CP_UTF8 && chunk > 1 &&
+                        (*wcstr)[chunk - 1] >= 0xd800 && (*wcstr)[chunk - 1] <= 0xdbff)
+                    chunk--;
+
+                used_default = FALSE;
+                size = WideCharToMultiByte(cp, WC_NO_BEST_FIT_CHARS,
+                        *wcstr, (int)chunk, mbstr + tmp,
+                        rem > (size_t)INT_MAX ? INT_MAX : (int)rem, NULL, pused_default);
+                if (!size || used_default) {
+                    used_default = FALSE;
+                    break;
+                }
+                tmp += size;
+                *wcstr += chunk;
+            }
+        }
+    }
+
+    while (**wcstr) {
+        char buf[4];
         size_t i, size;
 
-        size = WideCharToMultiByte(locinfo->lc_codepage, WC_NO_BEST_FIT_CHARS,
-                *wcstr, 1, buf, 3, NULL, pused_default);
-        if(!size || used_default) {
+        used_default = FALSE;
+        size = WideCharToMultiByte(cp, WC_NO_BEST_FIT_CHARS,
+                *wcstr, 1, buf, sizeof(buf), NULL, pused_default);
+        if (!size || used_default) {
             *_errno() = EILSEQ;
             return -1;
         }
-        if(tmp+size > count)
+        if (tmp + size > count)
             return tmp;
 
-        for(i=0; i<size; i++)
+        for (i = 0; i < size; i++)
             mbstr[tmp++] = buf[i];
         (*wcstr)++;
     }
 
-    if(tmp < count) {
+    if (tmp < count) {
         mbstr[tmp] = '\0';
         *wcstr = NULL;
     }
@@ -2927,23 +3093,17 @@ size_t CDECL wcsnlen(const wchar_t *s, size_t maxlen)
  */
 wint_t CDECL _towupper_l(wint_t c, _locale_t locale)
 {
-    pthreadlocinfo locinfo;
-    wchar_t ret;
+    LCID lcid;
 
-    if(!locale)
-        locinfo = get_locinfo();
+    if (c < 0x80)
+        return (c >= 'a' && c <= 'z') ? (c + 'A' - 'a') : c;
+
+    if (!locale)
+        lcid = initial_locale ? 0 : get_locinfo()->lc_handle[LC_CTYPE];
     else
-        locinfo = locale->locinfo;
+        lcid = locale->locinfo->lc_handle[LC_CTYPE];
 
-    if(!locinfo->lc_handle[LC_CTYPE]) {
-        if(c >= 'a' && c <= 'z')
-            return c + 'A' - 'a';
-        return c;
-    }
-
-    if(!LCMapStringW(locinfo->lc_handle[LC_CTYPE], LCMAP_UPPERCASE, &c, 1, &ret, 1))
-        return c;
-    return ret;
+    return towupper_lcid(c, lcid);
 }
 
 /*********************************************************************
@@ -2951,6 +3111,8 @@ wint_t CDECL _towupper_l(wint_t c, _locale_t locale)
  */
 wint_t CDECL towupper(wint_t c)
 {
+    if (c < 0x80 || initial_locale)
+        return (c >= 'a' && c <= 'z') ? (c + 'A' - 'a') : c;
     return _towupper_l(c, NULL);
 }
 

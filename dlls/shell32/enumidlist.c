@@ -77,7 +77,8 @@ BOOL CreateFolderEnumList(IEnumIDListImpl *list, LPCWSTR lpszPath, DWORD dwFlags
     PathAddBackslashW(szPath);
     lstrcatW(szPath,L"*");
 
-    hFile = FindFirstFileW(szPath,&stffile);
+    stffile.cAlternateFileName[0] = 0;
+    hFile = FindFirstFileExW(szPath, FindExInfoBasic, &stffile, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
     if ( hFile != INVALID_HANDLE_VALUE )
     {
         BOOL findFinished = FALSE;

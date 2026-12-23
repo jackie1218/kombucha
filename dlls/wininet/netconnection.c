@@ -354,8 +354,8 @@ void free_netconn(netconn_t *netconn)
         netconn->peek_len = 0;
         free(netconn->ssl_buf);
         netconn->ssl_buf = NULL;
-        free(netconn->extra_buf);
-        netconn->extra_buf = NULL;
+        netconn->ssl_read_buf = NULL;
+        netconn->extra_off = 0;
         netconn->extra_len = 0;
     }
     if (SecIsValidHandle(&netconn->ssl_ctx))
@@ -404,7 +404,7 @@ static DWORD netcon_secure_connect_setup(netconn_t *connection, BOOL compat_mode
     SecBufferDesc out_desc = {SECBUFFER_VERSION, 1, &out_buf}, in_desc = {SECBUFFER_VERSION, 2, in_bufs};
     SecHandle *cred = &cred_handle;
     BYTE *read_buf;
-    SIZE_T read_buf_size = 2048;
+    SIZE_T read_buf_size = 16384;
     ULONG attrs = 0;
     CtxtHandle ctx;
     SSIZE_T size;
@@ -468,15 +468,16 @@ static DWORD netcon_secure_connect_setup(netconn_t *connection, BOOL compat_mode
 
         if(in_bufs[0].cbBuffer + 1024 > read_buf_size) {
             BYTE *new_read_buf;
+            SIZE_T new_size = read_buf_size * 2;
 
-            new_read_buf = realloc(read_buf, read_buf_size + 1024);
+            new_read_buf = realloc(read_buf, new_size);
             if(!new_read_buf) {
                 status = E_OUTOFMEMORY;
                 break;
             }
 
             in_bufs[0].pvBuffer = read_buf = new_read_buf;
-            read_buf_size += 1024;
+            read_buf_size = new_size;
         }
 
         size = sock_recv(connection->socket, read_buf+in_bufs[0].cbBuffer, read_buf_size-in_bufs[0].cbBuffer, 0);
@@ -495,6 +496,8 @@ static DWORD netcon_secure_connect_setup(netconn_t *connection, BOOL compat_mode
         TRACE("InitializeSecurityContext ret %08lx\n", status);
 
         if(status == SEC_E_OK) {
+            SIZE_T ssl_buf_size;
+
             if(SecIsValidHandle(&connection->ssl_ctx))
                 DeleteSecurityContext(&connection->ssl_ctx);
             connection->ssl_ctx = ctx;
@@ -521,12 +524,16 @@ static DWORD netcon_secure_connect_setup(netconn_t *connection, BOOL compat_mode
                 break;
             }
 
-            connection->ssl_buf = malloc(connection->ssl_sizes.cbHeader + connection->ssl_sizes.cbMaximumMessage
-                    + connection->ssl_sizes.cbTrailer);
+            ssl_buf_size = connection->ssl_sizes.cbHeader + connection->ssl_sizes.cbMaximumMessage
+                    + connection->ssl_sizes.cbTrailer;
+            connection->ssl_buf = malloc(ssl_buf_size * 2);
             if(!connection->ssl_buf) {
                 res = GetLastError();
                 break;
             }
+            connection->ssl_read_buf = connection->ssl_buf + ssl_buf_size;
+            connection->extra_off = 0;
+            connection->extra_len = 0;
         }
     }
 
@@ -536,6 +543,7 @@ static DWORD netcon_secure_connect_setup(netconn_t *connection, BOOL compat_mode
         WARN("Failed to establish SSL connection: %08lx (%lu)\n", status, res);
         free(connection->ssl_buf);
         connection->ssl_buf = NULL;
+        connection->ssl_read_buf = NULL;
         return res ? res : ERROR_INTERNET_SECURITY_CHANNEL_ERROR;
     }
 
@@ -662,24 +670,22 @@ static BOOL read_ssl_chunk(netconn_t *conn, void *buf, SIZE_T buf_size, BOOL blo
     const SIZE_T ssl_buf_size = conn->ssl_sizes.cbHeader+conn->ssl_sizes.cbMaximumMessage+conn->ssl_sizes.cbTrailer;
     SecBuffer bufs[4];
     SecBufferDesc buf_desc = {SECBUFFER_VERSION, ARRAY_SIZE(bufs), bufs};
-    SSIZE_T size, buf_len = 0;
+    SSIZE_T size;
+    SIZE_T buf_off = 0, buf_len = 0;
     int i;
     SECURITY_STATUS res;
 
     assert(conn->extra_len < ssl_buf_size);
 
     if(conn->extra_len) {
-        memcpy(conn->ssl_buf, conn->extra_buf, conn->extra_len);
+        buf_off = conn->extra_off;
         buf_len = conn->extra_len;
+        conn->extra_off = 0;
         conn->extra_len = 0;
-        free(conn->extra_buf);
-        conn->extra_buf = NULL;
-    }
-
-    set_socket_blocking(conn, blocking && !buf_len);
-    size = sock_recv(conn->socket, conn->ssl_buf+buf_len, ssl_buf_size-buf_len, 0);
-    if(size < 0) {
-        if(!buf_len) {
+    }else {
+        set_socket_blocking(conn, blocking);
+        size = sock_recv(conn->socket, conn->ssl_read_buf, ssl_buf_size, 0);
+        if(size < 0) {
             if(WSAGetLastError() == WSAEWOULDBLOCK) {
                 TRACE("would block\n");
                 return WSAEWOULDBLOCK;
@@ -687,8 +693,7 @@ static BOOL read_ssl_chunk(netconn_t *conn, void *buf, SIZE_T buf_size, BOOL blo
             WARN("recv failed\n");
             return ERROR_INTERNET_CONNECTION_ABORTED;
         }
-    }else {
-        buf_len += size;
+        buf_len = size;
     }
 
     if(!buf_len) {
@@ -704,7 +709,7 @@ static BOOL read_ssl_chunk(netconn_t *conn, void *buf, SIZE_T buf_size, BOOL blo
         memset(bufs, 0, sizeof(bufs));
         bufs[0].BufferType = SECBUFFER_DATA;
         bufs[0].cbBuffer = buf_len;
-        bufs[0].pvBuffer = conn->ssl_buf;
+        bufs[0].pvBuffer = conn->ssl_read_buf + buf_off;
 
         res = DecryptMessage(&conn->ssl_ctx, &buf_desc, 0, NULL);
         switch(res) {
@@ -717,19 +722,18 @@ static BOOL read_ssl_chunk(netconn_t *conn, void *buf, SIZE_T buf_size, BOOL blo
         case SEC_E_INCOMPLETE_MESSAGE:
             assert(buf_len < ssl_buf_size);
 
+            if(buf_off) {
+                memmove(conn->ssl_read_buf, conn->ssl_read_buf + buf_off, buf_len);
+                buf_off = 0;
+            }
+
             set_socket_blocking(conn, blocking);
-            size = sock_recv(conn->socket, conn->ssl_buf+buf_len, ssl_buf_size-buf_len, 0);
+            size = sock_recv(conn->socket, conn->ssl_read_buf + buf_len, ssl_buf_size - buf_len, 0);
             if(size < 1) {
                 if(size < 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
                     TRACE("would block\n");
-
-                    /* FIXME: Optimize extra_buf usage. */
-                    conn->extra_buf = malloc(buf_len);
-                    if(!conn->extra_buf)
-                        return ERROR_NOT_ENOUGH_MEMORY;
-
+                    conn->extra_off = 0;
                     conn->extra_len = buf_len;
-                    memcpy(conn->extra_buf, conn->ssl_buf, conn->extra_len);
                     return WSAEWOULDBLOCK;
                 }
 
@@ -763,12 +767,8 @@ static BOOL read_ssl_chunk(netconn_t *conn, void *buf, SIZE_T buf_size, BOOL blo
 
     for(i = 0; i < ARRAY_SIZE(bufs); i++) {
         if(bufs[i].BufferType == SECBUFFER_EXTRA) {
-            conn->extra_buf = malloc(bufs[i].cbBuffer);
-            if(!conn->extra_buf)
-                return ERROR_NOT_ENOUGH_MEMORY;
-
+            conn->extra_off = (char*)bufs[i].pvBuffer - conn->ssl_read_buf;
             conn->extra_len = bufs[i].cbBuffer;
-            memcpy(conn->extra_buf, bufs[i].pvBuffer, conn->extra_len);
         }
     }
 

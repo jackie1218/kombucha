@@ -61,54 +61,57 @@ typedef struct _AccountSid {
     LPCWSTR domain;
     SID_NAME_USE name_use;
     LPCWSTR alias;
+    SID_IDENTIFIER_AUTHORITY auth;
+    BYTE subauth_count;
+    DWORD subauth[2];
 } AccountSid;
 
 static const AccountSid ACCOUNT_SIDS[] = {
-    { WinNullSid, L"NULL SID", L"", SidTypeWellKnownGroup },
-    { WinWorldSid, L"Everyone", L"", SidTypeWellKnownGroup },
-    { WinLocalSid, L"LOCAL", L"", SidTypeWellKnownGroup },
-    { WinCreatorOwnerSid, L"CREATOR OWNER", L"", SidTypeWellKnownGroup },
-    { WinCreatorGroupSid, L"CREATOR GROUP", L"", SidTypeWellKnownGroup },
-    { WinCreatorOwnerServerSid, L"CREATOR OWNER SERVER", L"", SidTypeWellKnownGroup },
-    { WinCreatorGroupServerSid, L"CREATOR GROUP SERVER", L"", SidTypeWellKnownGroup },
-    { WinNtAuthoritySid, L"NT Pseudo Domain", L"NT Pseudo Domain", SidTypeDomain },
-    { WinDialupSid, L"DIALUP", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinNetworkSid, L"NETWORK", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinBatchSid, L"BATCH", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinInteractiveSid, L"INTERACTIVE", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinServiceSid, L"SERVICE", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinAnonymousSid, L"ANONYMOUS LOGON", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinProxySid, L"PROXY", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinEnterpriseControllersSid, L"ENTERPRISE DOMAIN CONTROLLERS", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinSelfSid, L"SELF", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinAuthenticatedUserSid, L"Authenticated Users", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinRestrictedCodeSid, L"RESTRICTED", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinTerminalServerSid, L"TERMINAL SERVER USER", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinRemoteLogonIdSid, L"REMOTE INTERACTIVE LOGON", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinLocalSystemSid, L"SYSTEM", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinLocalServiceSid, L"LOCAL SERVICE", L"NT AUTHORITY", SidTypeWellKnownGroup, L"LOCALSERVICE" },
-    { WinNetworkServiceSid, L"NETWORK SERVICE", L"NT AUTHORITY", SidTypeWellKnownGroup , L"NETWORKSERVICE"},
-    { WinBuiltinDomainSid, L"BUILTIN", L"BUILTIN", SidTypeDomain },
-    { WinBuiltinAdministratorsSid, L"Administrators", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinUsersSid, L"Users", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinGuestsSid, L"Guests", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinPowerUsersSid, L"Power Users", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinAccountOperatorsSid, L"Account Operators", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinSystemOperatorsSid, L"Server Operators", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinPrintOperatorsSid, L"Print Operators", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinBackupOperatorsSid, L"Backup Operators", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinReplicatorSid, L"Replicators", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinPreWindows2000CompatibleAccessSid, L"Pre-Windows 2000 Compatible Access", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinRemoteDesktopUsersSid, L"Remote Desktop Users", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinNetworkConfigurationOperatorsSid, L"Network Configuration Operators", L"BUILTIN", SidTypeAlias },
-    { WinNTLMAuthenticationSid, L"NTLM Authentication", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinDigestAuthenticationSid, L"Digest Authentication", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinSChannelAuthenticationSid, L"SChannel Authentication", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinThisOrganizationSid, L"This Organization", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinOtherOrganizationSid, L"Other Organization", L"NT AUTHORITY", SidTypeWellKnownGroup },
-    { WinBuiltinPerfMonitoringUsersSid, L"Performance Monitor Users", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinPerfLoggingUsersSid, L"Performance Log Users", L"BUILTIN", SidTypeAlias },
-    { WinBuiltinAnyPackageSid, L"ALL APPLICATION PACKAGES", L"APPLICATION PACKAGE AUTHORITY", SidTypeWellKnownGroup },
+    { WinNullSid, L"NULL SID", L"", SidTypeWellKnownGroup, NULL, { SECURITY_NULL_SID_AUTHORITY }, 1, { SECURITY_NULL_RID } },
+    { WinWorldSid, L"Everyone", L"", SidTypeWellKnownGroup, NULL, { SECURITY_WORLD_SID_AUTHORITY }, 1, { SECURITY_WORLD_RID } },
+    { WinLocalSid, L"LOCAL", L"", SidTypeWellKnownGroup, NULL, { SECURITY_LOCAL_SID_AUTHORITY }, 1, { SECURITY_LOCAL_RID } },
+    { WinCreatorOwnerSid, L"CREATOR OWNER", L"", SidTypeWellKnownGroup, NULL, { SECURITY_CREATOR_SID_AUTHORITY }, 1, { SECURITY_CREATOR_OWNER_RID } },
+    { WinCreatorGroupSid, L"CREATOR GROUP", L"", SidTypeWellKnownGroup, NULL, { SECURITY_CREATOR_SID_AUTHORITY }, 1, { SECURITY_CREATOR_GROUP_RID } },
+    { WinCreatorOwnerServerSid, L"CREATOR OWNER SERVER", L"", SidTypeWellKnownGroup, NULL, { SECURITY_CREATOR_SID_AUTHORITY }, 1, { SECURITY_CREATOR_OWNER_SERVER_RID } },
+    { WinCreatorGroupServerSid, L"CREATOR GROUP SERVER", L"", SidTypeWellKnownGroup, NULL, { SECURITY_CREATOR_SID_AUTHORITY }, 1, { SECURITY_CREATOR_GROUP_SERVER_RID } },
+    { WinNtAuthoritySid, L"NT Pseudo Domain", L"NT Pseudo Domain", SidTypeDomain, NULL, { SECURITY_NT_AUTHORITY }, 0, { SECURITY_NULL_RID } },
+    { WinDialupSid, L"DIALUP", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_DIALUP_RID } },
+    { WinNetworkSid, L"NETWORK", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_NETWORK_RID } },
+    { WinBatchSid, L"BATCH", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_BATCH_RID } },
+    { WinInteractiveSid, L"INTERACTIVE", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_INTERACTIVE_RID } },
+    { WinServiceSid, L"SERVICE", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_SERVICE_RID } },
+    { WinAnonymousSid, L"ANONYMOUS LOGON", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_ANONYMOUS_LOGON_RID } },
+    { WinProxySid, L"PROXY", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_PROXY_RID } },
+    { WinEnterpriseControllersSid, L"ENTERPRISE DOMAIN CONTROLLERS", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_ENTERPRISE_CONTROLLERS_RID } },
+    { WinSelfSid, L"SELF", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_PRINCIPAL_SELF_RID } },
+    { WinAuthenticatedUserSid, L"Authenticated Users", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_AUTHENTICATED_USER_RID } },
+    { WinRestrictedCodeSid, L"RESTRICTED", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_RESTRICTED_CODE_RID } },
+    { WinTerminalServerSid, L"TERMINAL SERVER USER", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_TERMINAL_SERVER_RID } },
+    { WinRemoteLogonIdSid, L"REMOTE INTERACTIVE LOGON", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_REMOTE_LOGON_RID } },
+    { WinLocalSystemSid, L"SYSTEM", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_LOCAL_SYSTEM_RID } },
+    { WinLocalServiceSid, L"LOCAL SERVICE", L"NT AUTHORITY", SidTypeWellKnownGroup, L"LOCALSERVICE", { SECURITY_NT_AUTHORITY }, 1, { SECURITY_LOCAL_SERVICE_RID } },
+    { WinNetworkServiceSid, L"NETWORK SERVICE", L"NT AUTHORITY", SidTypeWellKnownGroup, L"NETWORKSERVICE", { SECURITY_NT_AUTHORITY }, 1, { SECURITY_NETWORK_SERVICE_RID } },
+    { WinBuiltinDomainSid, L"BUILTIN", L"BUILTIN", SidTypeDomain, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_BUILTIN_DOMAIN_RID } },
+    { WinBuiltinAdministratorsSid, L"Administrators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS } },
+    { WinBuiltinUsersSid, L"Users", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_USERS } },
+    { WinBuiltinGuestsSid, L"Guests", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_GUESTS } },
+    { WinBuiltinPowerUsersSid, L"Power Users", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_POWER_USERS } },
+    { WinBuiltinAccountOperatorsSid, L"Account Operators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ACCOUNT_OPS } },
+    { WinBuiltinSystemOperatorsSid, L"Server Operators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_SYSTEM_OPS } },
+    { WinBuiltinPrintOperatorsSid, L"Print Operators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_PRINT_OPS } },
+    { WinBuiltinBackupOperatorsSid, L"Backup Operators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_BACKUP_OPS } },
+    { WinBuiltinReplicatorSid, L"Replicators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_REPLICATOR } },
+    { WinBuiltinPreWindows2000CompatibleAccessSid, L"Pre-Windows 2000 Compatible Access", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_PREW2KCOMPACCESS } },
+    { WinBuiltinRemoteDesktopUsersSid, L"Remote Desktop Users", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_REMOTE_DESKTOP_USERS } },
+    { WinBuiltinNetworkConfigurationOperatorsSid, L"Network Configuration Operators", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_NETWORK_CONFIGURATION_OPS } },
+    { WinNTLMAuthenticationSid, L"NTLM Authentication", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_PACKAGE_BASE_RID, SECURITY_PACKAGE_NTLM_RID } },
+    { WinDigestAuthenticationSid, L"Digest Authentication", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_PACKAGE_BASE_RID, SECURITY_PACKAGE_DIGEST_RID } },
+    { WinSChannelAuthenticationSid, L"SChannel Authentication", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_PACKAGE_BASE_RID, SECURITY_PACKAGE_SCHANNEL_RID } },
+    { WinThisOrganizationSid, L"This Organization", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_THIS_ORGANIZATION_RID } },
+    { WinOtherOrganizationSid, L"Other Organization", L"NT AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_NT_AUTHORITY }, 1, { SECURITY_OTHER_ORGANIZATION_RID } },
+    { WinBuiltinPerfMonitoringUsersSid, L"Performance Monitor Users", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_MONITORING_USERS } },
+    { WinBuiltinPerfLoggingUsersSid, L"Performance Log Users", L"BUILTIN", SidTypeAlias, NULL, { SECURITY_NT_AUTHORITY }, 2, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_LOGGING_USERS } },
+    { WinBuiltinAnyPackageSid, L"ALL APPLICATION PACKAGES", L"APPLICATION PACKAGE AUTHORITY", SidTypeWellKnownGroup, NULL, { SECURITY_APP_PACKAGE_AUTHORITY }, 2, { SECURITY_APP_PACKAGE_BASE_RID, SECURITY_BUILTIN_PACKAGE_ANY_PACKAGE } },
 };
 
 const char * debugstr_sid(PSID sid)
@@ -892,11 +895,15 @@ static void sha1_digest( const BYTE *data, SIZE_T len, BYTE out[20] )
 static BOOL build_service_sid( const WCHAR *name, DWORD name_len, MAX_SID *out_sid )
 {
     static const SID_IDENTIFIER_AUTHORITY nt_auth = { SECURITY_NT_AUTHORITY };
-    BYTE *utf16, digest[20];
+    BYTE stack_utf16[512], digest[20];
+    BYTE *utf16 = stack_utf16;
     DWORD i;
 
     if (!name || !name_len) return FALSE;
-    if (!(utf16 = malloc( (SIZE_T)name_len * 2 ))) return FALSE;
+    if ((SIZE_T)name_len * 2 > sizeof(stack_utf16))
+    {
+        if (!(utf16 = malloc( (SIZE_T)name_len * 2 ))) return FALSE;
+    }
 
     for (i = 0; i < name_len; i++)
     {
@@ -905,7 +912,7 @@ static BOOL build_service_sid( const WCHAR *name, DWORD name_len, MAX_SID *out_s
         utf16[i * 2 + 1] = (BYTE)(ch >> 8);
     }
     sha1_digest( utf16, (SIZE_T)name_len * 2, digest );
-    free( utf16 );
+    if (utf16 != stack_utf16) free( utf16 );
 
     memset( out_sid, 0, sizeof(*out_sid) );
     out_sid->Revision = SID_REVISION;
@@ -926,7 +933,7 @@ static BOOL build_service_sid( const WCHAR *name, DWORD name_len, MAX_SID *out_s
 static BOOL service_exists_in_registry( const WCHAR *name, DWORD name_len )
 {
     static const WCHAR prefix[] = L"SYSTEM\\CurrentControlSet\\Services\\";
-    WCHAR *key_path;
+    WCHAR key_path[ARRAY_SIZE(prefix) + 256];
     HKEY hkey;
     DWORD i;
     BOOL exists = FALSE;
@@ -937,7 +944,6 @@ static BOOL service_exists_in_registry( const WCHAR *name, DWORD name_len )
         if (name[i] == '\\' || name[i] == '/' || name[i] == 0)
             return FALSE;
     }
-    if (!(key_path = malloc( (ARRAY_SIZE(prefix) + name_len) * sizeof(WCHAR) ))) return FALSE;
     memcpy( key_path, prefix, (ARRAY_SIZE(prefix) - 1) * sizeof(WCHAR) );
     memcpy( key_path + ARRAY_SIZE(prefix) - 1, name, name_len * sizeof(WCHAR) );
     key_path[ARRAY_SIZE(prefix) - 1 + name_len] = 0;
@@ -947,8 +953,100 @@ static BOOL service_exists_in_registry( const WCHAR *name, DWORD name_len )
         RegCloseKey( hkey );
         exists = TRUE;
     }
-    free( key_path );
     return exists;
+}
+
+#define SERVICE_SID_CACHE_SIZE 64
+
+struct service_sid_cache_entry
+{
+    DWORD subauth[5];
+    DWORD name_len;
+    WCHAR name[257];
+};
+
+static SRWLOCK service_sid_cache_lock = SRWLOCK_INIT;
+static struct service_sid_cache_entry service_sid_cache[SERVICE_SID_CACHE_SIZE];
+static unsigned int service_sid_cache_count;
+static unsigned int service_sid_cache_next;
+
+static BOOL service_sid_cache_lookup( const DWORD subauth[5], WCHAR *name_out, DWORD *len_out )
+{
+    unsigned int i;
+    BOOL found = FALSE;
+
+    AcquireSRWLockShared( &service_sid_cache_lock );
+    for (i = 0; i < service_sid_cache_count; i++)
+    {
+        if (!memcmp( service_sid_cache[i].subauth, subauth, 5 * sizeof(DWORD) ))
+        {
+            memcpy( name_out, service_sid_cache[i].name, (service_sid_cache[i].name_len + 1) * sizeof(WCHAR) );
+            *len_out = service_sid_cache[i].name_len;
+            found = TRUE;
+            break;
+        }
+    }
+    ReleaseSRWLockShared( &service_sid_cache_lock );
+    return found;
+}
+
+static void service_sid_cache_evict( const DWORD subauth[5] )
+{
+    unsigned int i;
+
+    AcquireSRWLockExclusive( &service_sid_cache_lock );
+    for (i = 0; i < service_sid_cache_count; i++)
+    {
+        if (!memcmp( service_sid_cache[i].subauth, subauth, 5 * sizeof(DWORD) ))
+        {
+            service_sid_cache_count--;
+            if (i < service_sid_cache_count)
+                service_sid_cache[i] = service_sid_cache[service_sid_cache_count];
+            if (service_sid_cache_next >= service_sid_cache_count && service_sid_cache_count)
+                service_sid_cache_next = 0;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive( &service_sid_cache_lock );
+}
+
+static void service_sid_cache_store( const DWORD subauth[5], const WCHAR *name, DWORD name_len, BOOL allow_evict )
+{
+    unsigned int i, slot;
+
+    if (!name || !name_len || name_len > 256) return;
+
+    AcquireSRWLockExclusive( &service_sid_cache_lock );
+    for (i = 0; i < service_sid_cache_count; i++)
+    {
+        if (!memcmp( service_sid_cache[i].subauth, subauth, 5 * sizeof(DWORD) ))
+        {
+            memcpy( service_sid_cache[i].name, name, name_len * sizeof(WCHAR) );
+            service_sid_cache[i].name[name_len] = 0;
+            service_sid_cache[i].name_len = name_len;
+            ReleaseSRWLockExclusive( &service_sid_cache_lock );
+            return;
+        }
+    }
+    if (service_sid_cache_count < SERVICE_SID_CACHE_SIZE)
+    {
+        slot = service_sid_cache_count++;
+    }
+    else if (allow_evict)
+    {
+        slot = service_sid_cache_next;
+        service_sid_cache_next = (service_sid_cache_next + 1) % SERVICE_SID_CACHE_SIZE;
+    }
+    else
+    {
+        ReleaseSRWLockExclusive( &service_sid_cache_lock );
+        return;
+    }
+    memcpy( service_sid_cache[slot].subauth, subauth, 5 * sizeof(DWORD) );
+    memcpy( service_sid_cache[slot].name, name, name_len * sizeof(WCHAR) );
+    service_sid_cache[slot].name[name_len] = 0;
+    service_sid_cache[slot].name_len = name_len;
+    ReleaseSRWLockExclusive( &service_sid_cache_lock );
 }
 
 /******************************************************************************
@@ -974,11 +1072,11 @@ LookupAccountSidW(
 	IN OUT LPDWORD domainSize,
 	OUT PSID_NAME_USE name_use )
 {
-    unsigned int i, j;
+    unsigned int j;
     const WCHAR * ac = NULL;
     const WCHAR * dm = NULL;
     SID_NAME_USE use = 0;
-    LPWSTR computer_name = NULL;
+    WCHAR computer_name[MAX_COMPUTERNAME_LENGTH + 1];
     LPWSTR account_name = NULL;
 
     TRACE("(%s,sid=%s,%p,%p(%lu),%p,%p(%lu),%p)\n",
@@ -994,16 +1092,21 @@ LookupAccountSidW(
     }
 
     /* check the well known SIDs first */
-    for (i = 0; i <= WinAccountProtectedUsersSid; i++) {
-        if (IsWellKnownSid(sid, i)) {
+    if (IsValidSid(sid)) {
+        const SID *s = (const SID *)sid;
+        if (s->SubAuthorityCount <= 2) {
             for (j = 0; j < ARRAY_SIZE(ACCOUNT_SIDS); j++) {
-                if (ACCOUNT_SIDS[j].type == i) {
+                if (s->SubAuthorityCount == ACCOUNT_SIDS[j].subauth_count &&
+                    !memcmp(&s->IdentifierAuthority, &ACCOUNT_SIDS[j].auth, sizeof(s->IdentifierAuthority)) &&
+                    (s->SubAuthorityCount < 1 || s->SubAuthority[0] == ACCOUNT_SIDS[j].subauth[0]) &&
+                    (s->SubAuthorityCount < 2 || s->SubAuthority[1] == ACCOUNT_SIDS[j].subauth[1]))
+                {
                     ac = ACCOUNT_SIDS[j].account;
                     dm = ACCOUNT_SIDS[j].domain;
                     use = ACCOUNT_SIDS[j].name_use;
+                    break;
                 }
             }
-            break;
         }
     }
 
@@ -1012,21 +1115,19 @@ LookupAccountSidW(
 
         /* check for the local computer next */
         if (ADVAPI_GetComputerSid(&local)) {
-            DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
-            BOOL result;
-
-            computer_name = malloc(size * sizeof(WCHAR));
-            result = GetComputerNameW(computer_name,  &size);
-
-            if (result) {
-                if (EqualSid(sid, &local)) {
+            if (EqualSid(sid, &local)) {
+                DWORD size = ARRAY_SIZE(computer_name);
+                if (GetComputerNameW(computer_name, &size)) {
                     dm = computer_name;
                     ac = L"";
                     use = 3;
-                } else {
-                    local.SubAuthorityCount++;
+                }
+            } else {
+                local.SubAuthorityCount++;
 
-                    if (EqualPrefixSid(sid, &local)) {
+                if (EqualPrefixSid(sid, &local)) {
+                    DWORD size = ARRAY_SIZE(computer_name);
+                    if (GetComputerNameW(computer_name, &size)) {
                         dm = computer_name;
                         use = 1;
                         switch (((MAX_SID *)sid)->SubAuthority[4]) {
@@ -1106,36 +1207,65 @@ LookupAccountSidW(
             }
             else if (s->SubAuthorityCount == 6)
             {
-                HKEY services_key;
+                WCHAR cached_name[260];
+                DWORD cached_len = 0;
 
-                if (!RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services",
-                                    0, KEY_ENUMERATE_SUB_KEYS, &services_key ))
+                if (service_sid_cache_lookup( s->SubAuthority + 1, cached_name, &cached_len ))
                 {
-                    WCHAR subkey_name[260];
-                    DWORD idx = 0;
-
-                    for (;;)
+                    if (service_exists_in_registry( cached_name, cached_len ))
                     {
-                        DWORD name_len = ARRAY_SIZE(subkey_name);
-                        LONG res = RegEnumKeyExW( services_key, idx++, subkey_name, &name_len,
-                                                  NULL, NULL, NULL, NULL );
-                        MAX_SID svc_sid;
-
-                        if (res == ERROR_NO_MORE_ITEMS) break;
-                        if (res != ERROR_SUCCESS) continue;
-                        if (build_service_sid( subkey_name, name_len, &svc_sid ) && EqualSid( sid, &svc_sid ))
+                        account_name = wcsdup( cached_name );
+                        if (account_name)
                         {
-                            account_name = wcsdup( subkey_name );
-                            if (account_name)
-                            {
-                                ac = account_name;
-                                dm = L"NT SERVICE";
-                                use = SidTypeWellKnownGroup;
-                            }
-                            break;
+                            ac = account_name;
+                            dm = L"NT SERVICE";
+                            use = SidTypeWellKnownGroup;
                         }
                     }
-                    RegCloseKey( services_key );
+                    else
+                    {
+                        service_sid_cache_evict( s->SubAuthority + 1 );
+                    }
+                }
+
+                if (dm == NULL)
+                {
+                    HKEY services_key;
+
+                    if (!RegOpenKeyExW( HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services",
+                                        0, KEY_ENUMERATE_SUB_KEYS, &services_key ))
+                    {
+                        WCHAR subkey_name[260];
+                        DWORD idx = 0;
+
+                        for (;;)
+                        {
+                            DWORD name_len = ARRAY_SIZE(subkey_name);
+                            LONG res = RegEnumKeyExW( services_key, idx++, subkey_name, &name_len,
+                                                      NULL, NULL, NULL, NULL );
+                            MAX_SID svc_sid;
+
+                            if (res == ERROR_NO_MORE_ITEMS) break;
+                            if (res != ERROR_SUCCESS) continue;
+                            if (build_service_sid( subkey_name, name_len, &svc_sid ))
+                            {
+                                if (EqualSid( sid, &svc_sid ))
+                                {
+                                    service_sid_cache_store( svc_sid.SubAuthority + 1, subkey_name, name_len, TRUE );
+                                    account_name = wcsdup( subkey_name );
+                                    if (account_name)
+                                    {
+                                        ac = account_name;
+                                        dm = L"NT SERVICE";
+                                        use = SidTypeWellKnownGroup;
+                                    }
+                                    break;
+                                }
+                                service_sid_cache_store( svc_sid.SubAuthority + 1, subkey_name, name_len, FALSE );
+                            }
+                        }
+                        RegCloseKey( services_key );
+                    }
                 }
             }
         }
@@ -1172,13 +1302,11 @@ LookupAccountSidW(
             *accountSize = ac_len + 1;
 
         free(account_name);
-        free(computer_name);
         if (status) *name_use = use;
         return status;
     }
 
     free(account_name);
-    free(computer_name);
     SetLastError(ERROR_NONE_MAPPED);
     return FALSE;
 }

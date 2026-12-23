@@ -571,152 +571,233 @@ NTSTATUS WINAPI LsaLookupSids(
     LSA_REFERENCED_DOMAIN_LIST **ReferencedDomains,
     LSA_TRANSLATED_NAME **Names)
 {
-    ULONG i, mapped, name_fullsize, domain_fullsize;
-    ULONG name_size, domain_size;
-    LSA_UNICODE_STRING domain;
-    WCHAR *name_buffer;
-    char *domain_data;
-    SID_NAME_USE use;
-    WCHAR *strsid;
+    WCHAR name_stack[256], domain_stack[256];
+    WCHAR *name_buf = name_stack, *domain_buf = domain_stack;
+    DWORD name_buf_cap = ARRAY_SIZE(name_stack), domain_buf_cap = ARRAY_SIZE(domain_stack);
+    LSA_TRANSLATED_NAME *names = NULL;
+    LSA_REFERENCED_DOMAIN_LIST *ref_domains = NULL;
+    SIZE_T names_cap, names_used, domains_cap, domains_used;
+    ULONG i, mapped = 0;
 
     TRACE("(%p, %lu, %p, %p, %p)\n", PolicyHandle, Count, Sids, ReferencedDomains, Names);
 
-    /* this length does not include actual string length yet */
-    name_fullsize = sizeof(LSA_TRANSLATED_NAME) * Count;
-    if (!(*Names = malloc(name_fullsize))) return STATUS_NO_MEMORY;
+    names_used = sizeof(LSA_TRANSLATED_NAME) * Count;
+    names_cap = names_used + (SIZE_T)Count * 64 * sizeof(WCHAR);
+    if (!(names = malloc(names_cap))) return STATUS_NO_MEMORY;
+
     /* maximum count of stored domain infos is Count, allocate it like that cause really needed
        count could only be computed after sid data is retrieved */
-    domain_fullsize = sizeof(LSA_REFERENCED_DOMAIN_LIST) + sizeof(LSA_TRUST_INFORMATION)*Count;
-    if (!(*ReferencedDomains = malloc(domain_fullsize)))
+    domains_used = sizeof(LSA_REFERENCED_DOMAIN_LIST) + sizeof(LSA_TRUST_INFORMATION) * Count;
+    domains_cap = domains_used + (Count ? 512 : 0);
+    if (!(ref_domains = malloc(domains_cap)))
     {
-        free(*Names);
+        free(names);
         return STATUS_NO_MEMORY;
     }
-    (*ReferencedDomains)->Entries = 0;
-    (*ReferencedDomains)->Domains = (LSA_TRUST_INFORMATION*)((char*)*ReferencedDomains + sizeof(LSA_REFERENCED_DOMAIN_LIST));
+    ref_domains->Entries = 0;
+    ref_domains->Domains = (LSA_TRUST_INFORMATION *)((char *)ref_domains + sizeof(LSA_REFERENCED_DOMAIN_LIST));
+    memset(ref_domains->Domains, 0, sizeof(LSA_TRUST_INFORMATION) * Count);
 
-    /* Get full names data length and full length needed to store domain name and SID */
     for (i = 0; i < Count; i++)
     {
-        (*Names)[i].Use = SidTypeUnknown;
-        (*Names)[i].DomainIndex = -1;
-        RtlInitUnicodeStringEx(&(*Names)[i].Name, NULL);
+        DWORD name_size = name_buf_cap, domain_size = domain_buf_cap;
+        SID_NAME_USE use;
+        WCHAR *strsid;
+        BOOL ret;
 
-        memset(&(*ReferencedDomains)->Domains[i], 0, sizeof(LSA_TRUST_INFORMATION));
+        names[i].Use = SidTypeUnknown;
+        names[i].DomainIndex = -1;
+        RtlInitUnicodeStringEx(&names[i].Name, NULL);
 
-        name_size = domain_size = 0;
-        if (!LookupAccountSidW(NULL, Sids[i], NULL, &name_size, NULL, &domain_size, &use) &&
-            GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+        ret = LookupAccountSidW(NULL, Sids[i], name_buf, &name_size, domain_buf, &domain_size, &use);
+        if ((!ret && GetLastError() == ERROR_INSUFFICIENT_BUFFER) ||
+            (ret && (name_size >= name_buf_cap || domain_size >= domain_buf_cap)))
         {
-            if (name_size)
+            if (name_size >= name_buf_cap)
             {
-                (*Names)[i].Name.Length = (name_size - 1) * sizeof(WCHAR);
-                (*Names)[i].Name.MaximumLength = name_size * sizeof(WCHAR);
+                DWORD new_cap = name_size + 1;
+                WCHAR *p = (name_buf == name_stack) ? malloc(new_cap * sizeof(WCHAR))
+                                                    : realloc(name_buf, new_cap * sizeof(WCHAR));
+                if (!p) goto oom;
+                name_buf = p;
+                name_buf_cap = new_cap;
             }
-            else
+            if (domain_size >= domain_buf_cap)
             {
-                (*Names)[i].Name.Length = 0;
-                (*Names)[i].Name.MaximumLength = sizeof(WCHAR);
+                DWORD new_cap = domain_size + 1;
+                WCHAR *p = (domain_buf == domain_stack) ? malloc(new_cap * sizeof(WCHAR))
+                                                        : realloc(domain_buf, new_cap * sizeof(WCHAR));
+                if (!p) goto oom;
+                domain_buf = p;
+                domain_buf_cap = new_cap;
             }
-
-            name_fullsize += (*Names)[i].Name.MaximumLength;
-
-            /* This potentially allocates more than needed, cause different names will reuse same domain index.
-               Also it's not possible to store domain name length right here for the same reason. */
-            if (domain_size)
-            {
-                ULONG sid_size = 0;
-                BOOL handled = FALSE;
-                WCHAR *name;
-
-                domain_fullsize += domain_size * sizeof(WCHAR);
-
-                /* get domain SID size too */
-                name = malloc(domain_size * sizeof(WCHAR));
-                *name = 0;
-                LookupAccountSidW(NULL, Sids[i], NULL, &name_size, name, &domain_size, &use);
-
-                domain.Buffer = name;
-                domain.Length = domain_size * sizeof(WCHAR);
-                domain.MaximumLength = domain_size * sizeof(WCHAR);
-
-                lookup_name(&domain, NULL, &sid_size, NULL, &domain_size, &use, &handled);
-                domain_fullsize += sid_size;
-
-                free(name);
-            }
-            else
-            {
-                /* If we don't have a domain name, use a zero-length entry rather than a null value. */
-                domain_fullsize += sizeof(WCHAR);
-                domain.Length = 0;
-                domain.MaximumLength = sizeof(WCHAR);
-            }
+            name_size = name_buf_cap;
+            domain_size = domain_buf_cap;
+            ret = LookupAccountSidW(NULL, Sids[i], name_buf, &name_size, domain_buf, &domain_size, &use);
         }
-        else if (ConvertSidToStringSidW(Sids[i], &strsid))
+
+        if (ret)
         {
-            (*Names)[i].Name.Length = lstrlenW(strsid) * sizeof(WCHAR);
-            (*Names)[i].Name.MaximumLength = (lstrlenW(strsid) + 1) * sizeof(WCHAR);
-            name_fullsize += (lstrlenW(strsid) + 1) * sizeof(WCHAR);
+            SIZE_T name_bytes = (SIZE_T)(name_size + 1) * sizeof(WCHAR);
+            ULONG domain_len_bytes = domain_size * sizeof(WCHAR);
+            ULONG domain_max_bytes = (domain_size + 1) * sizeof(WCHAR);
+            LONG domain_idx = -1;
+            ULONG d;
 
-            LocalFree(strsid);
-        }
-    }
-
-    /* now we have full length needed for both */
-    *Names = realloc(*Names, name_fullsize);
-    name_buffer = (WCHAR*)((char*)*Names + sizeof(LSA_TRANSLATED_NAME)*Count);
-
-    *ReferencedDomains = realloc(*ReferencedDomains, domain_fullsize);
-    /* fix pointer after reallocation */
-    (*ReferencedDomains)->Domains = (LSA_TRUST_INFORMATION*)((char*)*ReferencedDomains + sizeof(LSA_REFERENCED_DOMAIN_LIST));
-    domain_data = (char*)(*ReferencedDomains)->Domains + sizeof(LSA_TRUST_INFORMATION)*Count;
-
-    mapped = 0;
-    for (i = 0; i < Count; i++)
-    {
-        name_size = domain_size = 0;
-
-        (*Names)[i].Name.Buffer = name_buffer;
-
-        if (!LookupAccountSidW(NULL, Sids[i], NULL, &name_size, NULL, &domain_size, &use) &&
-            GetLastError() == ERROR_INSUFFICIENT_BUFFER)
-        {
             mapped++;
 
-            if (domain_size)
+            if (names_used + name_bytes > names_cap)
             {
-                domain.Length = (domain_size - 1) * sizeof(WCHAR);
-                domain.MaximumLength = domain_size * sizeof(WCHAR);
+                SIZE_T new_cap = names_cap ? names_cap * 2 : name_bytes;
+                ULONG_PTR old_base = (ULONG_PTR)names;
+                LSA_TRANSLATED_NAME *new_names;
+                ULONG j;
+
+                while (new_cap < names_used + name_bytes) new_cap *= 2;
+                if (!(new_names = realloc(names, new_cap))) goto oom;
+                if (new_names != names)
+                {
+                    for (j = 0; j < i; j++)
+                        if (new_names[j].Name.Buffer)
+                            new_names[j].Name.Buffer = (WCHAR *)((char *)new_names +
+                                ((ULONG_PTR)new_names[j].Name.Buffer - old_base));
+                    names = new_names;
+                }
+                names_cap = new_cap;
             }
-            else
+
+            names[i].Name.Length = name_size * sizeof(WCHAR);
+            names[i].Name.MaximumLength = name_bytes;
+            names[i].Name.Buffer = (WCHAR *)((char *)names + names_used);
+            memcpy(names[i].Name.Buffer, name_buf, name_bytes);
+            names_used += name_bytes;
+            names[i].Use = use;
+
+            for (d = 0; d < ref_domains->Entries; d++)
             {
-                /* Use a zero-length buffer */
-                domain.Length = 0;
-                domain.MaximumLength = sizeof(WCHAR);
+                if (ref_domains->Domains[d].Name.Length == domain_len_bytes &&
+                    !wcsnicmp(ref_domains->Domains[d].Name.Buffer, domain_buf, domain_size))
+                {
+                    domain_idx = (LONG)d;
+                    break;
+                }
             }
 
-            domain.Buffer = malloc(domain.MaximumLength);
+            if (domain_idx < 0)
+            {
+                BYTE domain_sid_buf[SECURITY_MAX_SID_SIZE];
+                DWORD sid_size = sizeof(domain_sid_buf), tmp_dom_size = 0;
+                BOOL handled = FALSE;
+                SID_NAME_USE dom_use;
+                LSA_UNICODE_STRING domain_us;
+                SIZE_T need;
 
-            LookupAccountSidW(NULL, Sids[i], (*Names)[i].Name.Buffer, &name_size, domain.Buffer, &domain_size, &use);
-            (*Names)[i].Use = use;
+                domain_sid_buf[0] = 0;
+                domain_us.Buffer = domain_buf;
+                domain_us.Length = domain_len_bytes;
+                domain_us.MaximumLength = domain_max_bytes;
+                lookup_name(&domain_us, (SID *)domain_sid_buf, &sid_size, NULL, &tmp_dom_size, &dom_use, &handled);
+                if (!handled || !IsValidSid(domain_sid_buf) || sid_size > sizeof(domain_sid_buf)) sid_size = 0;
 
-            (*Names)[i].DomainIndex = lsa_reflist_add_domain(*ReferencedDomains, &domain, &domain_data);
-            free(domain.Buffer);
+                need = domain_max_bytes + sid_size;
+                if (domains_used + need > domains_cap)
+                {
+                    SIZE_T new_cap = domains_cap * 2;
+                    ULONG_PTR old_base = (ULONG_PTR)ref_domains;
+                    LSA_REFERENCED_DOMAIN_LIST *new_domains;
+
+                    while (new_cap < domains_used + need) new_cap *= 2;
+                    if (!(new_domains = realloc(ref_domains, new_cap))) goto oom;
+                    if (new_domains != ref_domains)
+                    {
+                        new_domains->Domains = (LSA_TRUST_INFORMATION *)((char *)new_domains +
+                            sizeof(LSA_REFERENCED_DOMAIN_LIST));
+                        for (d = 0; d < new_domains->Entries; d++)
+                        {
+                            if (new_domains->Domains[d].Name.Buffer)
+                                new_domains->Domains[d].Name.Buffer = (WCHAR *)((char *)new_domains +
+                                    ((ULONG_PTR)new_domains->Domains[d].Name.Buffer - old_base));
+                            if (new_domains->Domains[d].Sid)
+                                new_domains->Domains[d].Sid = (char *)new_domains +
+                                    ((ULONG_PTR)new_domains->Domains[d].Sid - old_base);
+                        }
+                        ref_domains = new_domains;
+                    }
+                    domains_cap = new_cap;
+                }
+
+                domain_idx = (LONG)ref_domains->Entries++;
+                ref_domains->Domains[domain_idx].Name.Length = domain_len_bytes;
+                ref_domains->Domains[domain_idx].Name.MaximumLength = domain_max_bytes;
+                ref_domains->Domains[domain_idx].Name.Buffer = (WCHAR *)((char *)ref_domains + domains_used);
+                memcpy(ref_domains->Domains[domain_idx].Name.Buffer, domain_buf, domain_max_bytes);
+                domains_used += domain_max_bytes;
+
+                ref_domains->Domains[domain_idx].Sid = (char *)ref_domains + domains_used;
+                if (sid_size)
+                {
+                    memcpy(ref_domains->Domains[domain_idx].Sid, domain_sid_buf, sid_size);
+                    domains_used += sid_size;
+                }
+            }
+
+            names[i].DomainIndex = domain_idx;
         }
         else if (ConvertSidToStringSidW(Sids[i], &strsid))
         {
-            lstrcpyW((*Names)[i].Name.Buffer, strsid);
+            DWORD slen = lstrlenW(strsid);
+            SIZE_T str_bytes = (SIZE_T)(slen + 1) * sizeof(WCHAR);
+
+            if (names_used + str_bytes > names_cap)
+            {
+                SIZE_T new_cap = names_cap ? names_cap * 2 : str_bytes;
+                ULONG_PTR old_base = (ULONG_PTR)names;
+                LSA_TRANSLATED_NAME *new_names;
+                ULONG j;
+
+                while (new_cap < names_used + str_bytes) new_cap *= 2;
+                if (!(new_names = realloc(names, new_cap)))
+                {
+                    LocalFree(strsid);
+                    goto oom;
+                }
+                if (new_names != names)
+                {
+                    for (j = 0; j < i; j++)
+                        if (new_names[j].Name.Buffer)
+                            new_names[j].Name.Buffer = (WCHAR *)((char *)new_names +
+                                ((ULONG_PTR)new_names[j].Name.Buffer - old_base));
+                    names = new_names;
+                }
+                names_cap = new_cap;
+            }
+
+            names[i].Name.Length = slen * sizeof(WCHAR);
+            names[i].Name.MaximumLength = str_bytes;
+            names[i].Name.Buffer = (WCHAR *)((char *)names + names_used);
+            memcpy(names[i].Name.Buffer, strsid, str_bytes);
+            names_used += str_bytes;
             LocalFree(strsid);
         }
-
-        name_buffer += lstrlenW(name_buffer) + 1;
     }
+
+    if (name_buf != name_stack) free(name_buf);
+    if (domain_buf != domain_stack) free(domain_buf);
+
+    *Names = names;
+    *ReferencedDomains = ref_domains;
     TRACE("mapped %lu out of %lu\n", mapped, Count);
 
     if (mapped == Count) return STATUS_SUCCESS;
     if (mapped) return STATUS_SOME_NOT_MAPPED;
     return STATUS_NONE_MAPPED;
+
+oom:
+    if (name_buf != name_stack) free(name_buf);
+    if (domain_buf != domain_stack) free(domain_buf);
+    free(names);
+    free(ref_domains);
+    return STATUS_NO_MEMORY;
 }
 
 /******************************************************************************

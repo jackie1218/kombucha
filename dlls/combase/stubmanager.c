@@ -69,6 +69,103 @@ static inline HRESULT generate_ipid(struct stub_manager *m, IPID *ipid)
     return S_OK;
 }
 
+static void apt_ipid_hash_grow(struct apartment *apt)
+{
+    size_t new_count = apt->ipid_hash.bucket_count ? apt->ipid_hash.bucket_count * 2 : 32;
+    struct list *new_buckets;
+    size_t i;
+
+    new_buckets = malloc(new_count * sizeof(*new_buckets));
+    if (!new_buckets) return;
+    for (i = 0; i < new_count; i++)
+        list_init(&new_buckets[i]);
+
+    if (apt->ipid_hash.buckets)
+    {
+        for (i = 0; i < apt->ipid_hash.bucket_count; i++)
+        {
+            struct ifstub *s, *next;
+            LIST_FOR_EACH_ENTRY_SAFE(s, next, &apt->ipid_hash.buckets[i], struct ifstub, ipid_entry)
+            {
+                list_remove(&s->ipid_entry);
+                list_add_head(&new_buckets[combase_hash_guid(&s->ipid) & (new_count - 1)], &s->ipid_entry);
+            }
+        }
+        free(apt->ipid_hash.buckets);
+    }
+    else
+    {
+        struct stub_manager *m;
+        apt->ipid_hash.count = 0;
+        LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+        {
+            struct ifstub *s;
+            EnterCriticalSection(&m->lock);
+            LIST_FOR_EACH_ENTRY(s, &m->ifstubs, struct ifstub, entry)
+            {
+                list_add_head(&new_buckets[combase_hash_guid(&s->ipid) & (new_count - 1)], &s->ipid_entry);
+                apt->ipid_hash.count++;
+            }
+            LeaveCriticalSection(&m->lock);
+        }
+    }
+
+    apt->ipid_hash.buckets = new_buckets;
+    apt->ipid_hash.bucket_count = new_count;
+}
+
+static void apt_stubmgr_oid_hash_grow(struct apartment *apt)
+{
+    size_t new_count = apt->stubmgr_oid_hash.bucket_count ? apt->stubmgr_oid_hash.bucket_count * 2 : 32;
+    struct list *new_buckets;
+    struct stub_manager *m;
+    size_t i;
+
+    new_buckets = malloc(new_count * sizeof(*new_buckets));
+    if (!new_buckets) return;
+    for (i = 0; i < new_count; i++)
+        list_init(&new_buckets[i]);
+
+    apt->stubmgr_oid_hash.count = 0;
+    LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+    {
+        if (m->oid_entry.next != &m->oid_entry)
+            list_remove(&m->oid_entry);
+        list_add_head(&new_buckets[combase_hash_u64(m->oid) & (new_count - 1)], &m->oid_entry);
+        apt->stubmgr_oid_hash.count++;
+    }
+
+    free(apt->stubmgr_oid_hash.buckets);
+    apt->stubmgr_oid_hash.buckets = new_buckets;
+    apt->stubmgr_oid_hash.bucket_count = new_count;
+}
+
+static void apt_stubmgr_obj_hash_grow(struct apartment *apt)
+{
+    size_t new_count = apt->stubmgr_obj_hash.bucket_count ? apt->stubmgr_obj_hash.bucket_count * 2 : 32;
+    struct list *new_buckets;
+    struct stub_manager *m;
+    size_t i;
+
+    new_buckets = malloc(new_count * sizeof(*new_buckets));
+    if (!new_buckets) return;
+    for (i = 0; i < new_count; i++)
+        list_init(&new_buckets[i]);
+
+    apt->stubmgr_obj_hash.count = 0;
+    LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+    {
+        if (m->obj_entry.next != &m->obj_entry)
+            list_remove(&m->obj_entry);
+        list_add_head(&new_buckets[combase_hash_ptr(m->object) & (new_count - 1)], &m->obj_entry);
+        apt->stubmgr_obj_hash.count++;
+    }
+
+    free(apt->stubmgr_obj_hash.buckets);
+    apt->stubmgr_obj_hash.buckets = new_buckets;
+    apt->stubmgr_obj_hash.bucket_count = new_count;
+}
+
 /* registers a new interface stub COM object with the stub manager and returns registration record */
 struct ifstub * stub_manager_new_ifstub(struct stub_manager *m, IRpcStubBuffer *sb, REFIID iid, DWORD dest_context,
     void *dest_context_data, MSHLFLAGS flags)
@@ -103,11 +200,13 @@ struct ifstub * stub_manager_new_ifstub(struct stub_manager *m, IRpcStubBuffer *
         return NULL;
     }
 
+    stub->stubmgr = m;
     stub->stubbuffer = sb;
     if (sb) IRpcStubBuffer_AddRef(sb);
 
     stub->flags = flags;
     stub->iid = *iid;
+    list_init(&stub->ipid_entry);
 
     /* FIXME: find a cleaner way of identifying that we are creating an ifstub
      * for the remunknown interface */
@@ -116,11 +215,22 @@ struct ifstub * stub_manager_new_ifstub(struct stub_manager *m, IRpcStubBuffer *
     else
         generate_ipid(m, &stub->ipid);
 
+    EnterCriticalSection(&m->apt->cs);
     EnterCriticalSection(&m->lock);
     list_add_head(&m->ifstubs, &stub->entry);
     /* every normal marshal is counted so we don't allow more than we should */
     if (flags & MSHLFLAGS_NORMAL) m->norm_refs++;
     LeaveCriticalSection(&m->lock);
+
+    if (!m->apt->ipid_hash.buckets || (m->apt->ipid_hash.count + 1) * 4 >= m->apt->ipid_hash.bucket_count * 3)
+        apt_ipid_hash_grow(m->apt);
+    if (m->apt->ipid_hash.buckets && stub->ipid_entry.next == &stub->ipid_entry)
+    {
+        list_add_head(&m->apt->ipid_hash.buckets[combase_hash_guid(&stub->ipid) & (m->apt->ipid_hash.bucket_count - 1)],
+                      &stub->ipid_entry);
+        m->apt->ipid_hash.count++;
+    }
+    LeaveCriticalSection(&m->apt->cs);
 
     TRACE("ifstub %p created with ipid %s\n", stub, debugstr_guid(&stub->ipid));
 
@@ -195,6 +305,8 @@ static struct stub_manager *new_stub_manager(struct apartment *apt, IUnknown *ob
     if (!sm) return NULL;
 
     list_init(&sm->ifstubs);
+    list_init(&sm->oid_entry);
+    list_init(&sm->obj_entry);
 
     InitializeCriticalSectionEx(&sm->lock, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
     sm->lock.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": stub_manager");
@@ -241,6 +353,22 @@ static struct stub_manager *new_stub_manager(struct apartment *apt, IUnknown *ob
     EnterCriticalSection(&apt->cs);
     sm->oid = apt->oidc++;
     list_add_head(&apt->stubmgrs, &sm->entry);
+    if (!apt->stubmgr_oid_hash.buckets || (apt->stubmgr_oid_hash.count + 1) * 4 >= apt->stubmgr_oid_hash.bucket_count * 3)
+        apt_stubmgr_oid_hash_grow(apt);
+    if (apt->stubmgr_oid_hash.buckets && sm->oid_entry.next == &sm->oid_entry)
+    {
+        list_add_head(&apt->stubmgr_oid_hash.buckets[combase_hash_u64(sm->oid) & (apt->stubmgr_oid_hash.bucket_count - 1)],
+                      &sm->oid_entry);
+        apt->stubmgr_oid_hash.count++;
+    }
+    if (!apt->stubmgr_obj_hash.buckets || (apt->stubmgr_obj_hash.count + 1) * 4 >= apt->stubmgr_obj_hash.bucket_count * 3)
+        apt_stubmgr_obj_hash_grow(apt);
+    if (apt->stubmgr_obj_hash.buckets && sm->obj_entry.next == &sm->obj_entry)
+    {
+        list_add_head(&apt->stubmgr_obj_hash.buckets[combase_hash_ptr(sm->object) & (apt->stubmgr_obj_hash.bucket_count - 1)],
+                      &sm->obj_entry);
+        apt->stubmgr_obj_hash.count++;
+    }
     LeaveCriticalSection(&apt->cs);
 
     TRACE("Created new stub manager (oid=%s) at %p for object with IUnknown %p\n", wine_dbgstr_longlong(sm->oid), sm, object);
@@ -327,7 +455,30 @@ ULONG stub_manager_int_release(struct stub_manager *m)
 
     /* remove from apartment so no other thread can access it... */
     if (!refs)
+    {
+        struct ifstub *ifstub;
+
         list_remove(&m->entry);
+        if (m->oid_entry.next != &m->oid_entry)
+        {
+            list_remove(&m->oid_entry);
+            apt->stubmgr_oid_hash.count--;
+        }
+        if (m->obj_entry.next != &m->obj_entry)
+        {
+            list_remove(&m->obj_entry);
+            apt->stubmgr_obj_hash.count--;
+        }
+        LIST_FOR_EACH_ENTRY(ifstub, &m->ifstubs, struct ifstub, entry)
+        {
+            if (ifstub->ipid_entry.next != &ifstub->ipid_entry)
+            {
+                list_remove(&ifstub->ipid_entry);
+                list_init(&ifstub->ipid_entry);
+                apt->ipid_hash.count--;
+            }
+        }
+    }
 
     LeaveCriticalSection(&apt->cs);
 
@@ -355,13 +506,29 @@ struct stub_manager * get_stub_manager_from_object(struct apartment *apt, IUnkno
     }
 
     EnterCriticalSection(&apt->cs);
-    LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+    if (apt->stubmgr_obj_hash.buckets)
     {
-        if (m->object == object)
+        struct list *bucket = &apt->stubmgr_obj_hash.buckets[combase_hash_ptr(object) & (apt->stubmgr_obj_hash.bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(m, bucket, struct stub_manager, obj_entry)
         {
-            result = m;
-            stub_manager_int_addref(result);
-            break;
+            if (m->object == object)
+            {
+                result = m;
+                stub_manager_int_addref(result);
+                break;
+            }
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+        {
+            if (m->object == object)
+            {
+                result = m;
+                stub_manager_int_addref(result);
+                break;
+            }
         }
     }
     LeaveCriticalSection(&apt->cs);
@@ -392,13 +559,29 @@ struct stub_manager * get_stub_manager(struct apartment *apt, OID oid)
     struct stub_manager *result = NULL, *m;
 
     EnterCriticalSection(&apt->cs);
-    LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+    if (apt->stubmgr_oid_hash.buckets)
     {
-        if (m->oid == oid)
+        struct list *bucket = &apt->stubmgr_oid_hash.buckets[combase_hash_u64(oid) & (apt->stubmgr_oid_hash.bucket_count - 1)];
+        LIST_FOR_EACH_ENTRY(m, bucket, struct stub_manager, oid_entry)
         {
-            result = m;
-            stub_manager_int_addref(result);
-            break;
+            if (m->oid == oid)
+            {
+                result = m;
+                stub_manager_int_addref(result);
+                break;
+            }
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+        {
+            if (m->oid == oid)
+            {
+                result = m;
+                stub_manager_int_addref(result);
+                break;
+            }
         }
     }
     LeaveCriticalSection(&apt->cs);
@@ -483,13 +666,32 @@ static struct stub_manager *get_stub_manager_from_ipid(struct apartment *apt, co
     struct stub_manager *result = NULL, *m;
 
     EnterCriticalSection(&apt->cs);
-    LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+    if (apt->ipid_hash.buckets)
     {
-        if ((*ifstub = stub_manager_ipid_to_ifstub(m, ipid)))
+        struct list *bucket = &apt->ipid_hash.buckets[combase_hash_guid(ipid) & (apt->ipid_hash.bucket_count - 1)];
+        struct ifstub *s;
+
+        LIST_FOR_EACH_ENTRY(s, bucket, struct ifstub, ipid_entry)
         {
-            result = m;
-            stub_manager_int_addref(result);
-            break;
+            if (IsEqualGUID(ipid, &s->ipid))
+            {
+                *ifstub = s;
+                result = s->stubmgr;
+                stub_manager_int_addref(result);
+                break;
+            }
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(m, &apt->stubmgrs, struct stub_manager, entry)
+        {
+            if ((*ifstub = stub_manager_ipid_to_ifstub(m, ipid)))
+            {
+                result = m;
+                stub_manager_int_addref(result);
+                break;
+            }
         }
     }
     LeaveCriticalSection(&apt->cs);

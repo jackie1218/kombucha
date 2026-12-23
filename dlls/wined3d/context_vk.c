@@ -1529,6 +1529,14 @@ static void wined3d_context_vk_destroy_graphics_pipeline(struct wine_rb_entry *e
     free(pipeline_vk);
 }
 
+static void wined3d_context_vk_destroy_module_pipelines(struct wine_rb_entry *entry, void *ctx)
+{
+    struct wined3d_module_pipelines_vk *module_pipelines = WINE_RB_ENTRY_VALUE(entry,
+            struct wined3d_module_pipelines_vk, entry);
+
+    free(module_pipelines);
+}
+
 static void wined3d_context_vk_destroy_pipeline_layout(struct wine_rb_entry *entry, void *ctx)
 {
     struct wined3d_pipeline_layout_vk *layout = WINE_RB_ENTRY_VALUE(entry,
@@ -1967,9 +1975,12 @@ void wined3d_context_vk_cleanup(struct wined3d_context_vk *context_vk)
     free(context_vk->retired.objects);
 
     wined3d_shader_descriptor_writes_vk_cleanup(&context_vk->descriptor_writes);
+    wine_rb_destroy(&context_vk->module_pipelines, wined3d_context_vk_destroy_module_pipelines, NULL);
     wine_rb_destroy(&context_vk->graphics_pipelines, wined3d_context_vk_destroy_graphics_pipeline, context_vk);
     wine_rb_destroy(&context_vk->pipeline_layouts, wined3d_context_vk_destroy_pipeline_layout, context_vk);
     wine_rb_destroy(&context_vk->render_passes, wined3d_context_vk_destroy_render_pass, context_vk);
+    if (context_vk->vk_pipeline_cache)
+        VK_CALL(vkDestroyPipelineCache(device_vk->vk_device, context_vk->vk_pipeline_cache, NULL));
 
     wined3d_context_cleanup(&context_vk->c);
 }
@@ -3735,40 +3746,120 @@ fail:
     return NULL;
 }
 
-static bool wined3d_graphics_pipeline_vk_uses_module(const struct wined3d_graphics_pipeline_vk *pipeline_vk,
-        VkShaderModule vk_module)
+static int wined3d_module_pipelines_vk_compare(const void *key, const struct wine_rb_entry *entry)
+{
+    const VkShaderModule *a = key;
+    const struct wined3d_module_pipelines_vk *b = WINE_RB_ENTRY_VALUE(entry,
+            const struct wined3d_module_pipelines_vk, entry);
+
+    return wined3d_uint64_compare(*a, b->vk_module);
+}
+
+static void wined3d_context_vk_unlink_graphics_pipeline(struct wined3d_context_vk *context_vk,
+        struct wined3d_graphics_pipeline_vk *pipeline_vk, struct wined3d_module_pipelines_vk *keep_node)
 {
     unsigned int i;
 
+    for (i = 0; i < pipeline_vk->module_link_count; ++i)
+    {
+        struct wined3d_module_pipelines_vk *node = pipeline_vk->module_links[i].module_node;
+
+        list_remove(&pipeline_vk->module_links[i].entry);
+        if (node != keep_node && list_empty(&node->pipelines))
+        {
+            wine_rb_remove(&context_vk->module_pipelines, &node->entry);
+            free(node);
+        }
+    }
+    pipeline_vk->module_link_count = 0;
+}
+
+static bool wined3d_context_vk_link_graphics_pipeline(struct wined3d_context_vk *context_vk,
+        struct wined3d_graphics_pipeline_vk *pipeline_vk)
+{
+    unsigned int i, j;
+
+    pipeline_vk->module_link_count = 0;
     for (i = 0; i < pipeline_vk->key.pipeline_desc.stageCount; ++i)
     {
-        if (pipeline_vk->key.stages[i].module == vk_module)
-            return true;
+        VkShaderModule vk_module = pipeline_vk->key.stages[i].module;
+        struct wined3d_graphics_pipeline_module_link_vk *link;
+        struct wined3d_module_pipelines_vk *node;
+        struct wine_rb_entry *entry;
+        bool duplicate = false;
+
+        if (!vk_module)
+            continue;
+
+        for (j = 0; j < i; ++j)
+        {
+            if (pipeline_vk->key.stages[j].module == vk_module)
+            {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate)
+            continue;
+
+        if ((entry = wine_rb_get(&context_vk->module_pipelines, &vk_module)))
+        {
+            node = WINE_RB_ENTRY_VALUE(entry, struct wined3d_module_pipelines_vk, entry);
+        }
+        else
+        {
+            if (!(node = malloc(sizeof(*node))))
+            {
+                wined3d_context_vk_unlink_graphics_pipeline(context_vk, pipeline_vk, NULL);
+                return false;
+            }
+            node->vk_module = vk_module;
+            list_init(&node->pipelines);
+            if (wine_rb_put(&context_vk->module_pipelines, &node->vk_module, &node->entry) == -1)
+            {
+                ERR("Failed to insert module pipeline list.\n");
+                free(node);
+                wined3d_context_vk_unlink_graphics_pipeline(context_vk, pipeline_vk, NULL);
+                return false;
+            }
+        }
+
+        link = &pipeline_vk->module_links[pipeline_vk->module_link_count++];
+        link->pipeline = pipeline_vk;
+        link->module_node = node;
+        list_add_tail(&node->pipelines, &link->entry);
     }
 
-    return false;
+    return true;
 }
 
 void wined3d_context_vk_remove_graphics_pipelines(struct wined3d_context_vk *context_vk, VkShaderModule vk_module)
 {
+    struct wined3d_graphics_pipeline_module_link_vk *link;
     struct wined3d_graphics_pipeline_vk *pipeline_vk;
-    struct wine_rb_entry *entry, *next;
+    struct wined3d_module_pipelines_vk *node;
+    struct wine_rb_entry *entry;
 
-    for (entry = rb_head(context_vk->graphics_pipelines.root); entry; entry = next)
+    if (!vk_module || !(entry = wine_rb_get(&context_vk->module_pipelines, &vk_module)))
+        return;
+
+    node = WINE_RB_ENTRY_VALUE(entry, struct wined3d_module_pipelines_vk, entry);
+    while (!list_empty(&node->pipelines))
     {
-        next = rb_next(entry);
-        pipeline_vk = WINE_RB_ENTRY_VALUE(entry, struct wined3d_graphics_pipeline_vk, entry);
+        link = LIST_ENTRY(list_head(&node->pipelines), struct wined3d_graphics_pipeline_module_link_vk, entry);
+        pipeline_vk = link->pipeline;
 
-        if (!wined3d_graphics_pipeline_vk_uses_module(pipeline_vk, vk_module))
-            continue;
-
+        wined3d_context_vk_unlink_graphics_pipeline(context_vk, pipeline_vk, node);
         if (context_vk->graphics.vk_pipeline == pipeline_vk->vk_pipeline)
             context_vk->graphics.vk_pipeline = VK_NULL_HANDLE;
-        wine_rb_remove(&context_vk->graphics_pipelines, entry);
+        wine_rb_remove(&context_vk->graphics_pipelines, &pipeline_vk->entry);
         wined3d_context_vk_destroy_vk_pipeline(context_vk, pipeline_vk->vk_pipeline,
                 context_vk->current_command_buffer.id);
         free(pipeline_vk);
     }
+
+    wine_rb_remove(&context_vk->module_pipelines, &node->entry);
+    free(node);
 }
 
 static VkPipeline wined3d_context_vk_get_graphics_pipeline(struct wined3d_context_vk *context_vk)
@@ -3787,17 +3878,28 @@ static VkPipeline wined3d_context_vk_get_graphics_pipeline(struct wined3d_contex
     if (!(pipeline_vk = malloc(sizeof(*pipeline_vk))))
         return VK_NULL_HANDLE;
     pipeline_vk->key = *key;
+    pipeline_vk->module_link_count = 0;
 
     if ((vr = VK_CALL(vkCreateGraphicsPipelines(device_vk->vk_device,
-            VK_NULL_HANDLE, 1, &key->pipeline_desc, NULL, &pipeline_vk->vk_pipeline))) < 0)
+            context_vk->vk_pipeline_cache, 1, &key->pipeline_desc, NULL, &pipeline_vk->vk_pipeline))) < 0)
     {
         WARN("Failed to create graphics pipeline, vr %s.\n", wined3d_debug_vkresult(vr));
         free(pipeline_vk);
         return VK_NULL_HANDLE;
     }
 
+    if (!wined3d_context_vk_link_graphics_pipeline(context_vk, pipeline_vk))
+    {
+        VK_CALL(vkDestroyPipeline(device_vk->vk_device, pipeline_vk->vk_pipeline, NULL));
+        free(pipeline_vk);
+        return VK_NULL_HANDLE;
+    }
+
     if (wine_rb_put(&context_vk->graphics_pipelines, &pipeline_vk->key, &pipeline_vk->entry) == -1)
+    {
         ERR("Failed to insert pipeline.\n");
+        wined3d_context_vk_unlink_graphics_pipeline(context_vk, pipeline_vk, NULL);
+    }
 
     return pipeline_vk->vk_pipeline;
 }
@@ -4441,8 +4543,10 @@ static VkCommandPool create_command_pool(struct wined3d_device_vk *device_vk,
 
 HRESULT wined3d_context_vk_init(struct wined3d_context_vk *context_vk, struct wined3d_swapchain *swapchain)
 {
+    VkPipelineCacheCreateInfo cache_info;
     const struct wined3d_vk_info *vk_info;
     struct wined3d_device_vk *device_vk;
+    VkResult vr;
 
     TRACE("context_vk %p, swapchain %p.\n", context_vk, swapchain);
 
@@ -4468,6 +4572,18 @@ HRESULT wined3d_context_vk_init(struct wined3d_context_vk *context_vk, struct wi
         return E_FAIL;
     }
 
+    cache_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+    cache_info.pNext = NULL;
+    cache_info.flags = 0;
+    cache_info.initialDataSize = 0;
+    cache_info.pInitialData = NULL;
+    if ((vr = VK_CALL(vkCreatePipelineCache(device_vk->vk_device, &cache_info,
+            NULL, &context_vk->vk_pipeline_cache))) < 0)
+    {
+        WARN("Failed to create Vulkan pipeline cache, vr %s.\n", wined3d_debug_vkresult(vr));
+        context_vk->vk_pipeline_cache = VK_NULL_HANDLE;
+    }
+
     wined3d_context_vk_init_graphics_pipeline_key(context_vk);
 
     list_init(&context_vk->render_pass_queries);
@@ -4481,6 +4597,7 @@ HRESULT wined3d_context_vk_init(struct wined3d_context_vk *context_vk, struct wi
     wine_rb_init(&context_vk->render_passes, wined3d_render_pass_vk_compare);
     wine_rb_init(&context_vk->pipeline_layouts, wined3d_pipeline_layout_vk_compare);
     wine_rb_init(&context_vk->graphics_pipelines, wined3d_graphics_pipeline_vk_compare);
+    wine_rb_init(&context_vk->module_pipelines, wined3d_module_pipelines_vk_compare);
     wine_rb_init(&context_vk->bo_slab_available, wined3d_bo_slab_vk_compare);
 
     return WINED3D_OK;

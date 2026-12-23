@@ -184,11 +184,20 @@ static const WSAPROTOCOL_INFOW supported_protocols[] =
     },
 };
 
-DECLARE_CRITICAL_SECTION(cs_socket_list);
+static SRWLOCK socket_table_lock = SRWLOCK_INIT;
 
-static SOCKET *socket_list;
-static BYTE *socket_dontroute;
-static unsigned int socket_list_size;
+struct socket_entry
+{
+    SOCKET sock;      /* 0 = empty, INVALID_SOCKET = tombstone */
+    int sock_type;    /* 0 = unknown */
+    int family;       /* 0 = unknown */
+    BYTE dontroute;
+};
+
+static struct socket_entry *socket_table;
+static unsigned int socket_table_cap;
+static unsigned int socket_table_count;
+static unsigned int socket_table_used;
 
 BOOL ws_is_supported_provider_guid( const GUID *provider )
 {
@@ -512,118 +521,217 @@ static inline const char *debugstr_optval(const char *optval, int optlenval)
 #define SOCKET2HANDLE(s) ((HANDLE)(s))
 #define HANDLE2SOCKET(h) ((SOCKET)(h))
 
-static BOOL socket_list_add(SOCKET socket)
+static inline unsigned int socket_hash( SOCKET s )
 {
-    unsigned int i, new_size;
-    SOCKET *new_array;
-    BYTE *new_dontroute;
+    ULONG_PTR h = (ULONG_PTR)s >> 2;
+    h ^= h >> 16;
+    h *= 0x45d9f3bu;
+    h ^= h >> 16;
+    return (unsigned int)h;
+}
 
-    EnterCriticalSection(&cs_socket_list);
-    for (i = 0; i < socket_list_size; ++i)
+static struct socket_entry *socket_table_lookup_locked( SOCKET socket )
+{
+    unsigned int mask, idx, i;
+
+    if (!socket || socket == INVALID_SOCKET || !socket_table_cap)
+        return NULL;
+
+    mask = socket_table_cap - 1;
+    idx = socket_hash( socket ) & mask;
+    for (i = 0; i < socket_table_cap; ++i)
     {
-        if (!socket_list[i])
+        struct socket_entry *e = &socket_table[(idx + i) & mask];
+        if (e->sock == socket)
+            return e;
+        if (!e->sock)
+            return NULL;
+    }
+    return NULL;
+}
+
+static BOOL socket_table_rehash_locked( unsigned int new_cap )
+{
+    struct socket_entry *new_table;
+    unsigned int i, mask;
+
+    if (!(new_table = calloc( new_cap, sizeof(*new_table) )))
+        return FALSE;
+
+    mask = new_cap - 1;
+    for (i = 0; i < socket_table_cap; ++i)
+    {
+        SOCKET s = socket_table[i].sock;
+        if (s && s != INVALID_SOCKET)
         {
-            socket_list[i] = socket;
-            socket_dontroute[i] = 0;
-            LeaveCriticalSection(&cs_socket_list);
-            return TRUE;
+            unsigned int idx = socket_hash( s ) & mask;
+            while (new_table[idx].sock)
+                idx = (idx + 1) & mask;
+            new_table[idx] = socket_table[i];
         }
     }
-    new_size = max(socket_list_size * 2, 8);
-    if (!(new_array = realloc( socket_list, new_size * sizeof(*socket_list) )))
-    {
-        LeaveCriticalSection(&cs_socket_list);
+    free( socket_table );
+    socket_table = new_table;
+    socket_table_cap = new_cap;
+    socket_table_used = socket_table_count;
+    return TRUE;
+}
+
+static BOOL socket_list_add( SOCKET socket, int sock_type, int family )
+{
+    unsigned int mask, idx, i;
+    struct socket_entry *slot = NULL;
+
+    if (!socket || socket == INVALID_SOCKET)
         return FALSE;
-    }
-    socket_list = new_array;
-    if (!(new_dontroute = realloc( socket_dontroute, new_size * sizeof(*socket_dontroute) )))
+
+    AcquireSRWLockExclusive( &socket_table_lock );
+    if (socket_table_cap == 0 || (socket_table_used + 1) * 4 >= socket_table_cap * 3)
     {
-        LeaveCriticalSection(&cs_socket_list);
-        return FALSE;
+        unsigned int new_cap;
+        if (!socket_table_cap)
+            new_cap = 16;
+        else if (socket_table_count * 2 < socket_table_cap)
+            new_cap = socket_table_cap;
+        else
+            new_cap = socket_table_cap * 2;
+
+        if (!socket_table_rehash_locked( new_cap ))
+        {
+            ReleaseSRWLockExclusive( &socket_table_lock );
+            return FALSE;
+        }
     }
-    socket_dontroute = new_dontroute;
-    memset(socket_list + socket_list_size, 0, (new_size - socket_list_size) * sizeof(*socket_list));
-    memset(socket_dontroute + socket_list_size, 0, (new_size - socket_list_size) * sizeof(*socket_dontroute));
-    socket_list[socket_list_size] = socket;
-    socket_list_size = new_size;
-    LeaveCriticalSection(&cs_socket_list);
+
+    mask = socket_table_cap - 1;
+    idx = socket_hash( socket ) & mask;
+    for (i = 0; i < socket_table_cap; ++i)
+    {
+        struct socket_entry *e = &socket_table[(idx + i) & mask];
+        if (e->sock == socket)
+        {
+            e->sock_type = sock_type;
+            e->family = family;
+            e->dontroute = 0;
+            ReleaseSRWLockExclusive( &socket_table_lock );
+            return TRUE;
+        }
+        if (e->sock == INVALID_SOCKET)
+        {
+            if (!slot) slot = e;
+        }
+        else if (!e->sock)
+        {
+            if (!slot)
+            {
+                slot = e;
+                ++socket_table_used;
+            }
+            break;
+        }
+    }
+
+    slot->sock = socket;
+    slot->sock_type = sock_type;
+    slot->family = family;
+    slot->dontroute = 0;
+    ++socket_table_count;
+    ReleaseSRWLockExclusive( &socket_table_lock );
     return TRUE;
 }
 
 
 static BOOL socket_list_find( SOCKET socket )
 {
-    unsigned int i;
+    BOOL found;
 
-    if (!socket) return FALSE;
+    if (!socket || socket == INVALID_SOCKET) return FALSE;
 
-    EnterCriticalSection( &cs_socket_list );
-    for (i = 0; i < socket_list_size; ++i)
-    {
-        if (socket_list[i] == socket)
-        {
-            LeaveCriticalSection( &cs_socket_list );
-            return TRUE;
-        }
-    }
-    LeaveCriticalSection( &cs_socket_list );
-    return FALSE;
+    AcquireSRWLockShared( &socket_table_lock );
+    found = socket_table_lookup_locked( socket ) != NULL;
+    ReleaseSRWLockShared( &socket_table_lock );
+    return found;
 }
 
 
 static BOOL socket_list_remove( SOCKET socket )
 {
-    unsigned int i;
+    struct socket_entry *e;
 
-    if (!socket) return FALSE;
+    if (!socket || socket == INVALID_SOCKET) return FALSE;
 
-    EnterCriticalSection(&cs_socket_list);
-    for (i = 0; i < socket_list_size; ++i)
+    AcquireSRWLockExclusive( &socket_table_lock );
+    if ((e = socket_table_lookup_locked( socket )))
     {
-        if (socket_list[i] == socket)
-        {
-            socket_list[i] = 0;
-            socket_dontroute[i] = 0;
-            LeaveCriticalSection( &cs_socket_list );
-            return TRUE;
-        }
+        e->sock = INVALID_SOCKET;
+        e->sock_type = 0;
+        e->family = 0;
+        e->dontroute = 0;
+        --socket_table_count;
+        ReleaseSRWLockExclusive( &socket_table_lock );
+        return TRUE;
     }
-    LeaveCriticalSection(&cs_socket_list);
+    ReleaseSRWLockExclusive( &socket_table_lock );
     return FALSE;
 }
 
 static void socket_set_dontroute( SOCKET socket, BYTE val )
 {
-    unsigned int i;
+    struct socket_entry *e;
 
-    EnterCriticalSection( &cs_socket_list );
-    for (i = 0; i < socket_list_size; ++i)
-    {
-        if (socket_list[i] == socket)
-        {
-            socket_dontroute[i] = val;
-            break;
-        }
-    }
-    LeaveCriticalSection( &cs_socket_list );
+    if (!socket || socket == INVALID_SOCKET) return;
+
+    AcquireSRWLockExclusive( &socket_table_lock );
+    if ((e = socket_table_lookup_locked( socket )))
+        e->dontroute = val;
+    ReleaseSRWLockExclusive( &socket_table_lock );
 }
 
 static BYTE socket_get_dontroute( SOCKET socket )
 {
-    unsigned int i;
+    struct socket_entry *e;
     BYTE ret = 0;
 
-    EnterCriticalSection( &cs_socket_list );
-    for (i = 0; i < socket_list_size; ++i)
-    {
-        if (socket_list[i] == socket)
-        {
-            ret = socket_dontroute[i];
-            break;
-        }
-    }
-    LeaveCriticalSection( &cs_socket_list );
+    if (!socket || socket == INVALID_SOCKET) return 0;
+
+    AcquireSRWLockShared( &socket_table_lock );
+    if ((e = socket_table_lookup_locked( socket )))
+        ret = e->dontroute;
+    ReleaseSRWLockShared( &socket_table_lock );
     return ret;
+}
+
+static BOOL socket_get_info( SOCKET socket, int *sock_type, int *family )
+{
+    struct socket_entry *e;
+    BOOL found = FALSE;
+
+    if (!socket || socket == INVALID_SOCKET) return FALSE;
+
+    AcquireSRWLockShared( &socket_table_lock );
+    if ((e = socket_table_lookup_locked( socket )))
+    {
+        if (sock_type) *sock_type = e->sock_type;
+        if (family) *family = e->family;
+        found = TRUE;
+    }
+    ReleaseSRWLockShared( &socket_table_lock );
+    return found;
+}
+
+static void socket_set_info( SOCKET socket, int sock_type, int family )
+{
+    struct socket_entry *e;
+
+    if (!socket || socket == INVALID_SOCKET) return;
+
+    AcquireSRWLockExclusive( &socket_table_lock );
+    if ((e = socket_table_lookup_locked( socket )))
+    {
+        e->sock_type = sock_type;
+        e->family = family;
+    }
+    ReleaseSRWLockExclusive( &socket_table_lock );
 }
 
 
@@ -847,13 +955,17 @@ INT WINAPI WSACleanup(void)
         {
             unsigned int i;
 
-            for (i = 0; i < socket_list_size; ++i)
-                CloseHandle(SOCKET2HANDLE(socket_list[i]));
-            if (socket_list_size)
+            AcquireSRWLockExclusive( &socket_table_lock );
+            for (i = 0; i < socket_table_cap; ++i)
             {
-                memset(socket_list, 0, socket_list_size * sizeof(*socket_list));
-                memset(socket_dontroute, 0, socket_list_size * sizeof(*socket_dontroute));
+                if (socket_table[i].sock && socket_table[i].sock != INVALID_SOCKET)
+                    CloseHandle(SOCKET2HANDLE(socket_table[i].sock));
             }
+            if (socket_table_cap)
+                memset(socket_table, 0, socket_table_cap * sizeof(*socket_table));
+            socket_table_count = 0;
+            socket_table_used = 0;
+            ReleaseSRWLockExclusive( &socket_table_lock );
         }
         SetLastError( ERROR_SUCCESS );
         return 0;
@@ -991,11 +1103,16 @@ SOCKET WINAPI accept( SOCKET s, struct sockaddr *addr, int *len )
         return INVALID_SOCKET;
     }
 
-    ret = accept_handle;
-    if (!socket_list_add( ret ))
     {
-        CloseHandle( SOCKET2HANDLE(ret) );
-        return INVALID_SOCKET;
+        int sock_type = 0, family = 0;
+
+        socket_get_info( s, &sock_type, &family );
+        ret = accept_handle;
+        if (!socket_list_add( ret, sock_type, family ))
+        {
+            CloseHandle( SOCKET2HANDLE(ret) );
+            return INVALID_SOCKET;
+        }
     }
     if (addr && len && getpeername( ret, addr, len ))
     {
@@ -1282,10 +1399,11 @@ int WINAPI WSASendMsg( SOCKET s, LPWSAMSG msg, DWORD dwFlags, LPDWORD lpNumberOf
                        LPWSAOVERLAPPED lpOverlapped,
                        LPWSAOVERLAPPED_COMPLETION_ROUTINE lpCompletionRoutine)
 {
-    WSAPROTOCOL_INFOW info;
-    int size;
+    int sock_type = 0, family = 0;
+    BOOL in_table;
 
-    if (!is_valid_socket( s ))
+    in_table = socket_get_info( s, &sock_type, &family );
+    if (!in_table && !is_valid_socket( s ))
     {
         SetLastError( WSAENOTSOCK );
         return SOCKET_ERROR;
@@ -1297,25 +1415,36 @@ int WINAPI WSASendMsg( SOCKET s, LPWSAMSG msg, DWORD dwFlags, LPDWORD lpNumberOf
         return SOCKET_ERROR;
     }
 
-    if (ws_protocol_info( s, TRUE, &info, &size ))
+    if (!sock_type || (sock_type == SOCK_DGRAM && !lpOverlapped && !lpNumberOfBytesSent && !family))
     {
-        if (info.iSocketType == SOCK_STREAM)
+        WSAPROTOCOL_INFOW info;
+        int size;
+
+        if (ws_protocol_info( s, TRUE, &info, &size ))
         {
-            SetLastError( WSAEINVAL );
-            return SOCKET_ERROR;
+            sock_type = info.iSocketType;
+            family = info.iAddressFamily;
+            if (in_table)
+                socket_set_info( s, sock_type, family );
         }
-        if (info.iSocketType == SOCK_DGRAM && !lpOverlapped && !lpNumberOfBytesSent)
+    }
+
+    if (sock_type == SOCK_STREAM)
+    {
+        SetLastError( WSAEINVAL );
+        return SOCKET_ERROR;
+    }
+    if (sock_type == SOCK_DGRAM && !lpOverlapped && !lpNumberOfBytesSent)
+    {
+        SOCKADDR_STORAGE bound;
+        int bound_len = sizeof(bound);
+        if (getsockname( s, (SOCKADDR *)&bound, &bound_len ) == SOCKET_ERROR &&
+            GetLastError() == WSAEINVAL)
         {
-            SOCKADDR_STORAGE bound;
-            int bound_len = sizeof(bound);
-            if (getsockname( s, (SOCKADDR *)&bound, &bound_len ) == SOCKET_ERROR &&
-                GetLastError() == WSAEINVAL)
-            {
-                memset( &bound, 0, sizeof(bound) );
-                bound.ss_family = info.iAddressFamily;
-                bind( s, (SOCKADDR *)&bound,
-                      info.iAddressFamily == AF_INET6 ? sizeof(SOCKADDR_IN6) : sizeof(SOCKADDR_IN) );
-            }
+            memset( &bound, 0, sizeof(bound) );
+            bound.ss_family = family;
+            bind( s, (SOCKADDR *)&bound,
+                  family == AF_INET6 ? sizeof(SOCKADDR_IN6) : sizeof(SOCKADDR_IN) );
         }
     }
 
@@ -3351,6 +3480,27 @@ static int add_fd_to_set( SOCKET fd, struct fd_set *set )
 }
 
 
+struct select_fd_slot
+{
+    SOCKET sock;
+    BYTE flags;
+};
+
+struct poll_fd_slot
+{
+    SOCKET sock;
+    unsigned int flags;
+    BYTE used;
+};
+
+static unsigned int next_pow2( unsigned int n )
+{
+    unsigned int cap = 32;
+    if (n > 0x80000000u) return 0;
+    while (cap < n) cap <<= 1;
+    return cap;
+}
+
 /***********************************************************************
  *      select   (ws2_32.18)
  */
@@ -3361,6 +3511,8 @@ int WINAPI select( int count, fd_set *read_ptr, fd_set *write_ptr,
     static const int write_flags = AFD_POLL_WRITE;
     static const int except_flags = AFD_POLL_OOB | AFD_POLL_CONNECT_ERR;
 
+    LONGLONG stack_params[(offsetof( struct afd_poll_params, sockets[64] ) + sizeof(LONGLONG) - 1) / sizeof(LONGLONG)];
+    ULONG_PTR stack_read_buf[(offsetof( struct fd_set, fd_array[64] ) + sizeof(ULONG_PTR) - 1) / sizeof(ULONG_PTR)];
     struct fd_set *read_input = NULL;
     struct afd_poll_params *params;
     unsigned int poll_count = 0;
@@ -3386,7 +3538,12 @@ int WINAPI select( int count, fd_set *read_ptr, fd_set *write_ptr,
     }
 
     params_size = offsetof( struct afd_poll_params, sockets[poll_count] );
-    if (!(params = calloc( params_size, 1 )))
+    if (poll_count <= 64)
+    {
+        params = (struct afd_poll_params *)stack_params;
+        memset( params, 0, params_size );
+    }
+    else if (!(params = calloc( params_size, 1 )))
     {
         SetLastError( WSAENOBUFS );
         return -1;
@@ -3401,9 +3558,11 @@ int WINAPI select( int count, fd_set *read_ptr, fd_set *write_ptr,
     {
         unsigned int read_size = offsetof( struct fd_set, fd_array[read_ptr->fd_count] );
 
-        if (!(read_input = malloc( read_size )))
+        if (read_ptr->fd_count <= 64)
+            read_input = (struct fd_set *)stack_read_buf;
+        else if (!(read_input = malloc( read_size )))
         {
-            free( params );
+            if (params != (struct afd_poll_params *)stack_params) free( params );
             SetLastError( WSAENOBUFS );
             return -1;
         }
@@ -3444,13 +3603,14 @@ int WINAPI select( int count, fd_set *read_ptr, fd_set *write_ptr,
 
     status = NtDeviceIoControlFile( (HANDLE)poll_socket, sync_event, NULL, NULL, &io,
                                     IOCTL_AFD_POLL, params, params_size, params, params_size );
-    if (status == STATUS_NOT_SUPPORTED) status = STATUS_INVALID_HANDLE;
+    if (status == STATUS_NOT_SUPPORTED || status == STATUS_INVALID_DEVICE_REQUEST)
+        status = STATUS_INVALID_HANDLE;
     if (status == STATUS_PENDING)
     {
         if (wait_event_alertable( sync_event ) == WAIT_FAILED)
         {
-            free( read_input );
-            free( params );
+            if (read_input != (struct fd_set *)stack_read_buf) free( read_input );
+            if (params != (struct afd_poll_params *)stack_params) free( params );
             return -1;
         }
         status = io.Status;
@@ -3458,44 +3618,143 @@ int WINAPI select( int count, fd_set *read_ptr, fd_set *write_ptr,
     if (status == STATUS_TIMEOUT) status = STATUS_SUCCESS;
     if (!status)
     {
+        struct select_fd_slot stack_map[128];
+        struct select_fd_slot *map = NULL;
+        unsigned int map_cap = 0;
+
         /* pointers may alias, so clear them all first */
         if (read_ptr) read_ptr->fd_count = 0;
         if (write_ptr) write_ptr->fd_count = 0;
         if (except_ptr) except_ptr->fd_count = 0;
 
-        for (i = 0; i < params->count; ++i)
+        if (poll_count > 8 && params->count > 0)
         {
-            unsigned int flags = params->sockets[i].flags;
-            SOCKET s = params->sockets[i].socket;
+            map_cap = poll_count <= 0x40000000u ? next_pow2( poll_count * 2 ) : 0;
+            if (map_cap)
+            {
+                if (map_cap <= ARRAY_SIZE(stack_map))
+                {
+                    map = stack_map;
+                    memset( map, 0, map_cap * sizeof(*map) );
+                }
+                else
+                    map = calloc( map_cap, sizeof(*map) );
+            }
+        }
+
+        if (map)
+        {
+            unsigned int mask = map_cap - 1;
+            BYTE read_bit = 2;
+            BYTE write_bit = (write_ptr == read_ptr) ? 2 : 4;
+            BYTE except_bit = (except_ptr == read_ptr) ? 2 : ((except_ptr == write_ptr) ? write_bit : 8);
 
             if (read_input)
             {
                 for (j = 0; j < read_input->fd_count; ++j)
                 {
-                    if (read_input->fd_array[j] == s && (flags & (read_flags | AFD_POLL_CLOSE)))
-                    {
-                        ret_count += add_fd_to_set( s, read_ptr );
-                        flags &= ~AFD_POLL_CLOSE;
-                    }
+                    SOCKET s = read_input->fd_array[j];
+                    unsigned int idx = socket_hash( s ) & mask;
+
+                    while ((map[idx].flags & 0x80) && map[idx].sock != s)
+                        idx = (idx + 1) & mask;
+                    map[idx].sock = s;
+                    map[idx].flags |= 0x81;
                 }
             }
 
-            if (flags & AFD_POLL_CLOSE)
-                status = STATUS_INVALID_HANDLE;
+            for (i = 0; i < params->count; ++i)
+            {
+                unsigned int flags = params->sockets[i].flags;
+                SOCKET s = params->sockets[i].socket;
+                unsigned int idx = socket_hash( s ) & mask;
+                struct select_fd_slot *slot;
 
-            if (flags & write_flags)
-                ret_count += add_fd_to_set( s, write_ptr );
+                while ((map[idx].flags & 0x80) && map[idx].sock != s)
+                    idx = (idx + 1) & mask;
+                slot = &map[idx];
+                if (!(slot->flags & 0x80))
+                {
+                    slot->sock = s;
+                    slot->flags = 0x80;
+                }
 
-            if (flags & except_flags)
-                ret_count += add_fd_to_set( s, except_ptr );
+                if ((slot->flags & 1) && (flags & (read_flags | AFD_POLL_CLOSE)))
+                {
+                    if (!(slot->flags & read_bit))
+                    {
+                        read_ptr->fd_array[read_ptr->fd_count++] = s;
+                        slot->flags |= read_bit;
+                        ++ret_count;
+                    }
+                    flags &= ~AFD_POLL_CLOSE;
+                }
 
-            if (flags & ~(read_flags | write_flags | except_flags | AFD_POLL_CLOSE))
-                FIXME( "not reporting AFD flags %#x\n", flags );
+                if (flags & AFD_POLL_CLOSE)
+                    status = STATUS_INVALID_HANDLE;
+
+                if (flags & write_flags)
+                {
+                    if (!(slot->flags & write_bit))
+                    {
+                        write_ptr->fd_array[write_ptr->fd_count++] = s;
+                        slot->flags |= write_bit;
+                        ++ret_count;
+                    }
+                }
+
+                if (flags & except_flags)
+                {
+                    if (!(slot->flags & except_bit))
+                    {
+                        except_ptr->fd_array[except_ptr->fd_count++] = s;
+                        slot->flags |= except_bit;
+                        ++ret_count;
+                    }
+                }
+
+                if (flags & ~(read_flags | write_flags | except_flags | AFD_POLL_CLOSE))
+                    FIXME( "not reporting AFD flags %#x\n", flags );
+            }
+
+            if (map != stack_map) free( map );
+        }
+        else
+        {
+            for (i = 0; i < params->count; ++i)
+            {
+                unsigned int flags = params->sockets[i].flags;
+                SOCKET s = params->sockets[i].socket;
+
+                if (read_input)
+                {
+                    for (j = 0; j < read_input->fd_count; ++j)
+                    {
+                        if (read_input->fd_array[j] == s && (flags & (read_flags | AFD_POLL_CLOSE)))
+                        {
+                            ret_count += add_fd_to_set( s, read_ptr );
+                            flags &= ~AFD_POLL_CLOSE;
+                        }
+                    }
+                }
+
+                if (flags & AFD_POLL_CLOSE)
+                    status = STATUS_INVALID_HANDLE;
+
+                if (flags & write_flags)
+                    ret_count += add_fd_to_set( s, write_ptr );
+
+                if (flags & except_flags)
+                    ret_count += add_fd_to_set( s, except_ptr );
+
+                if (flags & ~(read_flags | write_flags | except_flags | AFD_POLL_CLOSE))
+                    FIXME( "not reporting AFD flags %#x\n", flags );
+            }
         }
     }
 
-    free( read_input );
-    free( params );
+    if (read_input != (struct fd_set *)stack_read_buf) free( read_input );
+    if (params != (struct afd_poll_params *)stack_params) free( params );
 
     SetLastError( NtStatusToWSAError( status ) );
     TRACE( "status %#lx.\n", status );
@@ -3534,9 +3793,11 @@ static unsigned int afd_poll_flag_to_win32( unsigned int flags )
  */
 int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
 {
+    LONGLONG stack_params[(offsetof( struct afd_poll_params, sockets[64] ) + sizeof(LONGLONG) - 1) / sizeof(LONGLONG)];
     struct afd_poll_params *params;
     ULONG params_size, i, j;
     SOCKET poll_socket = 0;
+    BOOL has_invalid_events = FALSE;
     IO_STATUS_BLOCK io;
     HANDLE sync_event;
     int ret_count = 0;
@@ -3556,7 +3817,12 @@ int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
     if (!(sync_event = get_sync_event())) return -1;
 
     params_size = offsetof( struct afd_poll_params, sockets[count] );
-    if (!(params = calloc( params_size, 1 )))
+    if (count <= 64)
+    {
+        params = (struct afd_poll_params *)stack_params;
+        memset( params, 0, params_size );
+    }
+    else if (!(params = calloc( params_size, 1 )))
     {
         SetLastError(WSAENOBUFS);
         return SOCKET_ERROR;
@@ -3564,41 +3830,15 @@ int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
 
     params->timeout = (timeout >= 0 ? (LONGLONG)timeout * -10000 : TIMEOUT_INFINITE);
 
-    for (i = 0; i < count; ++i)
-    {
-        if ((INT_PTR)fds[i].fd >= 0 && socket_list_find( fds[i].fd ))
-        {
-            poll_socket = fds[i].fd;
-            break;
-        }
-    }
-
-    if (!poll_socket)
-    {
-        for (i = 0; i < count; ++i) fds[i].revents = POLLNVAL;
-        SetLastError( WSAENOTSOCK );
-        free( params );
-        return -1;
-    }
-
-    for (i = 0; i < count; ++i)
-    {
-        if ((INT_PTR)fds[i].fd >= 0 && (fds[i].events & ~(POLLRDNORM | POLLRDBAND | POLLWRNORM)))
-        {
-            for (j = 0; j < count; ++j)
-                fds[j].revents = ((INT_PTR)fds[j].fd < 0) ? POLLNVAL : 0;
-            SetLastError( WSAEINVAL );
-            free( params );
-            return -1;
-        }
-    }
-
-    poll_socket = 0;
+    AcquireSRWLockShared( &socket_table_lock );
     for (i = 0; i < count; ++i)
     {
         unsigned int flags = AFD_POLL_HUP | AFD_POLL_RESET | AFD_POLL_CONNECT_ERR;
 
-        if ((INT_PTR)fds[i].fd < 0 || !socket_list_find( fds[i].fd ))
+        if ((INT_PTR)fds[i].fd >= 0 && (fds[i].events & ~(POLLRDNORM | POLLRDBAND | POLLWRNORM)))
+            has_invalid_events = TRUE;
+
+        if ((INT_PTR)fds[i].fd < 0 || !socket_table_lookup_locked( fds[i].fd ))
         {
             fds[i].revents = POLLNVAL;
             continue;
@@ -3618,6 +3858,24 @@ int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
 
         fds[i].revents = 0;
     }
+    ReleaseSRWLockShared( &socket_table_lock );
+
+    if (!poll_socket)
+    {
+        for (i = 0; i < count; ++i) fds[i].revents = POLLNVAL;
+        SetLastError( WSAENOTSOCK );
+        if (params != (struct afd_poll_params *)stack_params) free( params );
+        return -1;
+    }
+
+    if (has_invalid_events)
+    {
+        for (j = 0; j < count; ++j)
+            fds[j].revents = ((INT_PTR)fds[j].fd < 0) ? POLLNVAL : 0;
+        SetLastError( WSAEINVAL );
+        if (params != (struct afd_poll_params *)stack_params) free( params );
+        return -1;
+    }
 
     status = NtDeviceIoControlFile( (HANDLE)poll_socket, sync_event, NULL, NULL, &io, IOCTL_AFD_POLL,
                                     params, params_size, params, params_size );
@@ -3625,45 +3883,120 @@ int WINAPI WSAPoll( WSAPOLLFD *fds, ULONG count, int timeout )
     {
         if (wait_event_alertable( sync_event ) == WAIT_FAILED)
         {
-            free( params );
+            if (params != (struct afd_poll_params *)stack_params) free( params );
             return -1;
         }
         status = io.Status;
     }
     if (!status)
     {
-        for (i = 0; i < count; ++i)
+        struct poll_fd_slot stack_map[128];
+        struct poll_fd_slot *map = NULL;
+        unsigned int map_cap = 0;
+
+        if (count > 8 && params->count > 8)
         {
+            map_cap = params->count <= 0x40000000u ? next_pow2( params->count * 2 ) : 0;
+            if (map_cap)
+            {
+                if (map_cap <= ARRAY_SIZE(stack_map))
+                {
+                    map = stack_map;
+                    memset( map, 0, map_cap * sizeof(*map) );
+                }
+                else
+                    map = calloc( map_cap, sizeof(*map) );
+            }
+        }
+
+        if (map)
+        {
+            unsigned int mask = map_cap - 1;
+
             for (j = 0; j < params->count; ++j)
             {
-                if (fds[i].fd == params->sockets[j].socket)
+                SOCKET s = params->sockets[j].socket;
+                unsigned int idx = socket_hash( s ) & mask;
+
+                while (map[idx].used && map[idx].sock != s)
+                    idx = (idx + 1) & mask;
+                map[idx].sock = s;
+                map[idx].flags |= params->sockets[j].flags;
+                map[idx].used = 1;
+            }
+
+            for (i = 0; i < count; ++i)
+            {
+                unsigned int idx;
+
+                if ((INT_PTR)fds[i].fd < 0 || fds[i].revents == POLLNVAL) continue;
+                idx = socket_hash( fds[i].fd ) & mask;
+                while (map[idx].used)
                 {
-                    unsigned int revents = 0;
+                    if (map[idx].sock == fds[i].fd)
+                    {
+                        unsigned int pflags = map[idx].flags;
+                        unsigned int revents = 0;
 
-                    if (params->sockets[j].flags & (AFD_POLL_ACCEPT | AFD_POLL_READ))
-                        revents |= POLLRDNORM;
-                    if (params->sockets[j].flags & AFD_POLL_OOB)
-                        revents |= POLLRDBAND;
-                    if (params->sockets[j].flags & AFD_POLL_WRITE)
-                        revents |= POLLWRNORM;
-                    if (params->sockets[j].flags & (AFD_POLL_RESET | AFD_POLL_HUP))
-                        revents |= POLLHUP;
-                    if (params->sockets[j].flags & (AFD_POLL_RESET | AFD_POLL_CONNECT_ERR))
-                        revents |= POLLERR;
-                    if (params->sockets[j].flags & AFD_POLL_CLOSE)
-                        revents |= POLLNVAL;
+                        if (pflags & (AFD_POLL_ACCEPT | AFD_POLL_READ))
+                            revents |= POLLRDNORM;
+                        if (pflags & AFD_POLL_OOB)
+                            revents |= POLLRDBAND;
+                        if (pflags & AFD_POLL_WRITE)
+                            revents |= POLLWRNORM;
+                        if (pflags & (AFD_POLL_RESET | AFD_POLL_HUP))
+                            revents |= POLLHUP;
+                        if (pflags & (AFD_POLL_RESET | AFD_POLL_CONNECT_ERR))
+                            revents |= POLLERR;
+                        if (pflags & AFD_POLL_CLOSE)
+                            revents |= POLLNVAL;
 
-                    fds[i].revents = revents & (fds[i].events | POLLHUP | POLLERR | POLLNVAL);
+                        fds[i].revents = revents & (fds[i].events | POLLHUP | POLLERR | POLLNVAL);
+                        if (fds[i].revents)
+                            ++ret_count;
+                        break;
+                    }
+                    idx = (idx + 1) & mask;
+                }
+            }
 
-                    if (fds[i].revents)
-                        ++ret_count;
+            if (map != stack_map) free( map );
+        }
+        else
+        {
+            for (i = 0; i < count; ++i)
+            {
+                for (j = 0; j < params->count; ++j)
+                {
+                    if (fds[i].fd == params->sockets[j].socket)
+                    {
+                        unsigned int revents = 0;
+
+                        if (params->sockets[j].flags & (AFD_POLL_ACCEPT | AFD_POLL_READ))
+                            revents |= POLLRDNORM;
+                        if (params->sockets[j].flags & AFD_POLL_OOB)
+                            revents |= POLLRDBAND;
+                        if (params->sockets[j].flags & AFD_POLL_WRITE)
+                            revents |= POLLWRNORM;
+                        if (params->sockets[j].flags & (AFD_POLL_RESET | AFD_POLL_HUP))
+                            revents |= POLLHUP;
+                        if (params->sockets[j].flags & (AFD_POLL_RESET | AFD_POLL_CONNECT_ERR))
+                            revents |= POLLERR;
+                        if (params->sockets[j].flags & AFD_POLL_CLOSE)
+                            revents |= POLLNVAL;
+
+                        fds[i].revents = revents & (fds[i].events | POLLHUP | POLLERR | POLLNVAL);
+
+                        if (fds[i].revents)
+                            ++ret_count;
+                    }
                 }
             }
         }
     }
     if (status == STATUS_TIMEOUT) status = STATUS_SUCCESS;
 
-    free( params );
+    if (params != (struct afd_poll_params *)stack_params) free( params );
 
     SetLastError( NtStatusToWSAError( status ) );
     TRACE( "status %#lx.\n", status );
@@ -4560,7 +4893,7 @@ SOCKET WINAPI WSASocketW(int af, int type, int protocol,
     {
         ret = lpProtocolInfo->dwServiceFlags3;
         TRACE( "got duplicate %#Ix\n", ret );
-        if (!socket_list_add(ret))
+        if (!socket_list_add(ret, lpProtocolInfo->iSocketType, lpProtocolInfo->iAddressFamily))
         {
             CloseHandle(SOCKET2HANDLE(ret));
             return INVALID_SOCKET;
@@ -4644,7 +4977,7 @@ SOCKET WINAPI WSASocketW(int af, int type, int protocol,
     ret = HANDLE2SOCKET(handle);
     TRACE( "created %#Ix\n", ret );
 
-    if (!socket_list_add(ret))
+    if (!socket_list_add(ret, type, af))
     {
         CloseHandle(handle);
         return INVALID_SOCKET;

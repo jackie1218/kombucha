@@ -18,6 +18,7 @@
  */
 
 #include <stdarg.h>
+#include <limits.h>
 
 #define COBJMACROS
 
@@ -151,14 +152,157 @@ static HRESULT WINAPI FlipRotator_CopyPalette(IWICBitmapFlipRotator *iface,
         return IWICBitmapSource_CopyPalette(This->source, pIPalette);
 }
 
+#define FLIPROTATE_TILE_SIZE 32
+
+static void flip_horizontal_rows(const BYTE *src_buf, UINT src_stride,
+    BYTE *dst_buf, UINT dst_stride, UINT dst_w, UINT dst_h,
+    UINT bpp_bytes, int flip_y)
+{
+    UINT dy, dx;
+
+    for (dy = 0; dy < dst_h; dy++)
+    {
+        const BYTE *src_row = src_buf + (size_t)(flip_y ? (dst_h - 1 - dy) : dy) * src_stride;
+        BYTE *dst = dst_buf + (size_t)dy * dst_stride;
+
+        if (bpp_bytes == 4)
+        {
+            const BYTE *s = src_row + (size_t)dst_w * 4;
+            for (dx = 0; dx < dst_w; dx++)
+            {
+                s -= 4;
+                memcpy(dst, s, 4);
+                dst += 4;
+            }
+        }
+        else if (bpp_bytes == 3)
+        {
+            const BYTE *s = src_row + (size_t)dst_w * 3;
+            for (dx = 0; dx < dst_w; dx++)
+            {
+                s -= 3;
+                dst[0] = s[0];
+                dst[1] = s[1];
+                dst[2] = s[2];
+                dst += 3;
+            }
+        }
+        else if (bpp_bytes == 2)
+        {
+            const BYTE *s = src_row + (size_t)dst_w * 2;
+            for (dx = 0; dx < dst_w; dx++)
+            {
+                s -= 2;
+                memcpy(dst, s, 2);
+                dst += 2;
+            }
+        }
+        else if (bpp_bytes == 1)
+        {
+            const BYTE *s = src_row + dst_w;
+            for (dx = 0; dx < dst_w; dx++)
+                *dst++ = *--s;
+        }
+        else
+        {
+            const BYTE *s = src_row + (size_t)dst_w * bpp_bytes;
+            for (dx = 0; dx < dst_w; dx++)
+            {
+                s -= bpp_bytes;
+                memcpy(dst, s, bpp_bytes);
+                dst += bpp_bytes;
+            }
+        }
+    }
+}
+
+static void transpose_tiled(const BYTE *src_buf, UINT src_stride,
+    BYTE *dst_buf, UINT dst_stride, UINT dst_w, UINT dst_h,
+    UINT bpp_bytes, int flip_x, int flip_y)
+{
+    INT_PTR src_step = flip_x ? -(INT_PTR)src_stride : (INT_PTR)src_stride;
+    UINT ty, tx;
+
+    for (ty = 0; ty < dst_h; ty += FLIPROTATE_TILE_SIZE)
+    {
+        UINT ty_end = ty + FLIPROTATE_TILE_SIZE < dst_h ? ty + FLIPROTATE_TILE_SIZE : dst_h;
+
+        for (tx = 0; tx < dst_w; tx += FLIPROTATE_TILE_SIZE)
+        {
+            UINT tx_end = tx + FLIPROTATE_TILE_SIZE < dst_w ? tx + FLIPROTATE_TILE_SIZE : dst_w;
+            UINT src_row_start = flip_x ? (dst_w - 1 - tx) : tx;
+            UINT dy;
+
+            for (dy = ty; dy < ty_end; dy++)
+            {
+                UINT src_col = flip_y ? (dst_h - 1 - dy) : dy;
+                const BYTE *src_base = src_buf + (size_t)src_col * bpp_bytes;
+                INT_PTR src_off = (INT_PTR)src_row_start * (INT_PTR)src_stride;
+                BYTE *dst = dst_buf + (size_t)dy * dst_stride + (size_t)tx * bpp_bytes;
+                UINT dx;
+
+                if (bpp_bytes == 4)
+                {
+                    for (dx = tx; dx < tx_end; dx++)
+                    {
+                        memcpy(dst, src_base + src_off, 4);
+                        dst += 4;
+                        src_off += src_step;
+                    }
+                }
+                else if (bpp_bytes == 3)
+                {
+                    for (dx = tx; dx < tx_end; dx++)
+                    {
+                        const BYTE *s = src_base + src_off;
+                        dst[0] = s[0];
+                        dst[1] = s[1];
+                        dst[2] = s[2];
+                        dst += 3;
+                        src_off += src_step;
+                    }
+                }
+                else if (bpp_bytes == 2)
+                {
+                    for (dx = tx; dx < tx_end; dx++)
+                    {
+                        memcpy(dst, src_base + src_off, 2);
+                        dst += 2;
+                        src_off += src_step;
+                    }
+                }
+                else if (bpp_bytes == 1)
+                {
+                    for (dx = tx; dx < tx_end; dx++)
+                    {
+                        *dst++ = src_base[src_off];
+                        src_off += src_step;
+                    }
+                }
+                else
+                {
+                    for (dx = tx; dx < tx_end; dx++)
+                    {
+                        memcpy(dst, src_base + src_off, bpp_bytes);
+                        dst += bpp_bytes;
+                        src_off += src_step;
+                    }
+                }
+            }
+        }
+    }
+}
+
 static HRESULT WINAPI FlipRotator_CopyPixels(IWICBitmapFlipRotator *iface,
     const WICRect *prc, UINT cbStride, UINT cbBufferSize, BYTE *pbBuffer)
 {
     FlipRotator *This = impl_from_IWICBitmapFlipRotator(iface);
     HRESULT hr;
-    UINT y, srcy, width, height;
-    WICRect rc;
+    UINT width, height, dst_w, dst_h;
+    ULONGLONG bytes_per_row, src_stride_64, src_size_64;
+    WICRect src_rc;
     WICRect rect;
+    BYTE *src_buf;
 
     TRACE("(%p,%s,%u,%u,%p)\n", iface, debug_wic_rect(prc), cbStride, cbBufferSize, pbBuffer);
 
@@ -176,70 +320,99 @@ static HRESULT WINAPI FlipRotator_CopyPixels(IWICBitmapFlipRotator *iface,
         prc = &rect;
     }
 
-    if (This->swap_xy || This->flip_x)
+    if (prc->X < 0 || prc->Y < 0 || prc->Width < 0 || prc->Height < 0 ||
+        (UINT)prc->X > width || (UINT)prc->Width > width - (UINT)prc->X ||
+        (UINT)prc->Y > height || (UINT)prc->Height > height - (UINT)prc->Y)
+        return E_INVALIDARG;
+
+    dst_w = (UINT)prc->Width;
+    dst_h = (UINT)prc->Height;
+
+    if ((This->swap_xy || This->flip_x) && (This->bpp < 8 || (This->bpp % 8) != 0))
     {
-        UINT bytes_per_pixel = This->bpp / 8;
-        UINT srcx, x;
+        FIXME("Flipping x and rotating are not implemented for %u bpp bitmap\n", This->bpp);
+        return E_NOTIMPL;
+    }
 
-        if (This->bpp < 8)
+    if (!dst_w || !dst_h)
+        return S_OK;
+
+    if (!pbBuffer)
+        return E_INVALIDARG;
+
+    bytes_per_row = ((ULONGLONG)This->bpp * dst_w + 7) / 8;
+    if (cbStride < bytes_per_row)
+        return E_INVALIDARG;
+    if ((ULONGLONG)cbStride * (dst_h - 1) + bytes_per_row > cbBufferSize)
+        return E_INVALIDARG;
+
+    if (!This->swap_xy && !This->flip_x)
+    {
+        UINT y, src_stride;
+
+        if (!This->flip_y)
+            return IWICBitmapSource_CopyPixels(This->source, prc, cbStride, cbBufferSize, pbBuffer);
+
+        src_rc.X = prc->X;
+        src_rc.Y = height - (UINT)prc->Y - dst_h;
+        src_rc.Width = dst_w;
+        src_rc.Height = dst_h;
+
+        src_size_64 = bytes_per_row * dst_h;
+        if (bytes_per_row > UINT_MAX || src_size_64 > UINT_MAX)
+            return E_OUTOFMEMORY;
+
+        src_stride = (UINT)bytes_per_row;
+        src_buf = malloc((size_t)src_size_64);
+        if (!src_buf)
+            return E_OUTOFMEMORY;
+
+        hr = IWICBitmapSource_CopyPixels(This->source, &src_rc, src_stride, (UINT)src_size_64, src_buf);
+        if (SUCCEEDED(hr))
         {
-            FIXME("Flipping x and rotating are not implemented for %u bpp bitmap\n", This->bpp);
-            return E_NOTIMPL;
+            for (y = 0; y < dst_h; y++)
+                memcpy(pbBuffer + (size_t)y * cbStride,
+                    src_buf + (size_t)(dst_h - 1 - y) * src_stride, src_stride);
         }
 
-        for (y = prc->Y; y - prc->Y < prc->Height; y++)
-        {
-            BYTE *dst = pbBuffer;
-
-            if (This->flip_y)
-                srcy = height - 1 - y;
-            else
-                srcy = y;
-
-            for (x = prc->X; x - prc->X < prc->Width; x++)
-            {
-                if (This->flip_x)
-                    srcx = width - 1 - x;
-                else
-                    srcx = x;
-
-                rc.X = This->swap_xy ? srcy : srcx;
-                rc.Y = This->swap_xy ? srcx : srcy;
-                rc.Width = 1;
-                rc.Height = 1;
-                hr = IWICBitmapSource_CopyPixels(This->source, &rc, bytes_per_pixel, bytes_per_pixel, dst);
-                if (FAILED(hr)) return hr;
-
-                dst += bytes_per_pixel;
-            }
-
-            pbBuffer += cbStride;
-        }
-
+        free(src_buf);
         return hr;
     }
-
-    for (y=prc->Y; y - prc->Y < prc->Height; y++)
+    else
     {
-        if (This->flip_y)
-            srcy = height - 1 - y;
-        else
-            srcy = y;
+        UINT bpp_bytes = This->bpp / 8;
+        UINT srcx_min = This->flip_x ? (width - (UINT)prc->X - dst_w) : (UINT)prc->X;
+        UINT srcy_min = This->flip_y ? (height - (UINT)prc->Y - dst_h) : (UINT)prc->Y;
 
-        rc.X = prc->X;
-        rc.Y = srcy;
-        rc.Width = prc->Width;
-        rc.Height = 1;
+        src_rc.X = This->swap_xy ? srcy_min : srcx_min;
+        src_rc.Y = This->swap_xy ? srcx_min : srcy_min;
+        src_rc.Width = This->swap_xy ? dst_h : dst_w;
+        src_rc.Height = This->swap_xy ? dst_w : dst_h;
 
-        hr = IWICBitmapSource_CopyPixels(This->source, &rc, cbStride, cbStride,
-            pbBuffer);
+        src_stride_64 = (ULONGLONG)src_rc.Width * bpp_bytes;
+        src_size_64 = src_stride_64 * (UINT)src_rc.Height;
+        if (src_stride_64 > UINT_MAX || src_size_64 > UINT_MAX)
+            return E_OUTOFMEMORY;
 
-        if (FAILED(hr)) break;
+        src_buf = malloc((size_t)src_size_64);
+        if (!src_buf)
+            return E_OUTOFMEMORY;
 
-        pbBuffer += cbStride;
+        hr = IWICBitmapSource_CopyPixels(This->source, &src_rc, (UINT)src_stride_64,
+            (UINT)src_size_64, src_buf);
+        if (SUCCEEDED(hr))
+        {
+            if (This->swap_xy)
+                transpose_tiled(src_buf, (UINT)src_stride_64, pbBuffer, cbStride,
+                    dst_w, dst_h, bpp_bytes, This->flip_x, This->flip_y);
+            else
+                flip_horizontal_rows(src_buf, (UINT)src_stride_64, pbBuffer, cbStride,
+                    dst_w, dst_h, bpp_bytes, This->flip_y);
+        }
+
+        free(src_buf);
+        return hr;
     }
-
-    return hr;
 }
 
 static HRESULT WINAPI FlipRotator_Initialize(IWICBitmapFlipRotator *iface,

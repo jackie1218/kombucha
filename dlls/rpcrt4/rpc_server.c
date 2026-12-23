@@ -50,7 +50,7 @@ typedef struct _RpcPacket
 {
   struct _RpcConnection* conn;
   RpcPktHdr* hdr;
-  RPC_MESSAGE* msg;
+  RPC_MESSAGE msg;
   unsigned char *auth_data;
   ULONG auth_length;
 } RpcPacket;
@@ -526,14 +526,13 @@ static void RPCRT4_process_packet(RpcConnection* conn, RpcPktHdr* hdr,
   /* clean up */
   I_RpcFree(msg->Buffer);
   free(hdr);
-  free(msg);
   free(auth_data);
 }
 
 static DWORD CALLBACK RPCRT4_worker_thread(LPVOID the_arg)
 {
   RpcPacket *pkt = the_arg;
-  RPCRT4_process_packet(pkt->conn, pkt->hdr, pkt->msg, pkt->auth_data,
+  RPCRT4_process_packet(pkt->conn, pkt->hdr, &pkt->msg, pkt->auth_data,
                         pkt->auth_length);
   RPCRT4_ReleaseConnection(pkt->conn);
   free(pkt);
@@ -544,7 +543,7 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
 {
   RpcConnection* conn = the_arg;
   RpcPktHdr *hdr;
-  RPC_MESSAGE *msg;
+  RPC_MESSAGE msg;
   RPC_STATUS status;
   RpcPacket *packet;
   unsigned char *auth_data;
@@ -554,13 +553,11 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
   SetThreadDescription(GetCurrentThread(), L"wine_rpcrt4_io");
 
   for (;;) {
-    msg = calloc(1, sizeof(RPC_MESSAGE));
-    if (!msg) break;
+    memset(&msg, 0, sizeof(msg));
 
-    status = RPCRT4_ReceiveWithAuth(conn, &hdr, msg, &auth_data, &auth_length);
+    status = RPCRT4_ReceiveWithAuth(conn, &hdr, &msg, &auth_data, &auth_length);
     if (status != RPC_S_OK) {
       WARN("receive failed with error %lx\n", status);
-      free(msg);
       break;
     }
 
@@ -568,7 +565,7 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
     case PKT_BIND:
       TRACE("got bind packet\n");
 
-      status = process_bind_packet(conn, &hdr->bind, msg, auth_data,
+      status = process_bind_packet(conn, &hdr->bind, &msg, auth_data,
                                    auth_length);
       break;
 
@@ -577,9 +574,8 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
 
       packet = malloc(sizeof(RpcPacket));
       if (!packet) {
-        I_RpcFree(msg->Buffer);
+        I_RpcFree(msg.Buffer);
         free(hdr);
-        free(msg);
         free(auth_data);
         goto exit;
       }
@@ -590,6 +586,7 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
       packet->auth_length = auth_length;
       if (!QueueUserWorkItem(RPCRT4_worker_thread, packet, WT_EXECUTELONGFUNCTION)) {
         ERR("couldn't queue work item for worker thread, error was %ld\n", GetLastError());
+        RPCRT4_ReleaseConnection(packet->conn);
         free(packet);
         status = RPC_S_OUT_OF_RESOURCES;
       } else {
@@ -600,7 +597,7 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
     case PKT_AUTH3:
       TRACE("got auth3 packet\n");
 
-      status = process_auth3_packet(conn, &hdr->common, msg, auth_data,
+      status = process_auth3_packet(conn, &hdr->common, &msg, auth_data,
                                     auth_length);
       break;
     default:
@@ -608,9 +605,8 @@ static DWORD CALLBACK RPCRT4_io_thread(LPVOID the_arg)
       break;
     }
 
-    I_RpcFree(msg->Buffer);
+    I_RpcFree(msg.Buffer);
     free(hdr);
-    free(msg);
     free(auth_data);
 
     if (status != RPC_S_OK) {

@@ -32,6 +32,7 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "winreg.h"
 #include "winerror.h"
 #include "variant.h"
 #include "wine/debug.h"
@@ -2216,10 +2217,148 @@ HRESULT WINAPI VarFormatDateTime(LPVARIANT pVarIn, INT nFormat, ULONG dwFlags, B
                               pbstrOut, LOCALE_USER_DEFAULT);
 }
 
-#define GETLOCALENUMBER(type,field) GetLocaleInfoW(LOCALE_USER_DEFAULT, \
-                                                   type|LOCALE_RETURN_NUMBER, \
-                                                   (LPWSTR)&numfmt.field, \
-                                                   sizeof(numfmt.field)/sizeof(WCHAR))
+struct varfmt_locale_cache
+{
+  BOOL valid;
+  LCID lcid;
+  UINT num_digits;
+  UINT leading_zero;
+  UINT grouping;
+  UINT neg_number;
+  UINT neg_curr;
+  UINT pos_curr;
+  WCHAR decimal[8];
+  WCHAR thousands[8];
+  WCHAR currency[13];
+};
+
+static SRWLOCK varfmt_cache_lock = SRWLOCK_INIT;
+static struct varfmt_locale_cache varfmt_cache;
+static ULONGLONG varfmt_cache_gen;
+static HKEY varfmt_watch_key;
+static HANDLE varfmt_watch_event;
+static BOOL varfmt_watch_armed;
+
+void varfmt_cleanup_cache(void);
+void varfmt_cleanup_cache(void)
+{
+  AcquireSRWLockExclusive(&varfmt_cache_lock);
+  varfmt_cache.valid = FALSE;
+  varfmt_watch_armed = FALSE;
+  varfmt_cache_gen++;
+  if (varfmt_watch_key)
+  {
+    RegCloseKey(varfmt_watch_key);
+    varfmt_watch_key = NULL;
+  }
+  if (varfmt_watch_event)
+  {
+    CloseHandle(varfmt_watch_event);
+    varfmt_watch_event = NULL;
+  }
+  ReleaseSRWLockExclusive(&varfmt_cache_lock);
+}
+
+static void varfmt_get_locale_info(struct varfmt_locale_cache *out)
+{
+  LCID cur_lcid = GetUserDefaultLCID();
+  WCHAR grouping[10];
+  ULONGLONG gen = 0;
+  BOOL can_cache = FALSE;
+  BOOL need_arm = FALSE;
+
+  AcquireSRWLockShared(&varfmt_cache_lock);
+  if (varfmt_watch_armed && varfmt_watch_event &&
+      WaitForSingleObject(varfmt_watch_event, 0) == WAIT_TIMEOUT)
+  {
+    if (varfmt_cache.valid && varfmt_cache.lcid == cur_lcid)
+    {
+      *out = varfmt_cache;
+      ReleaseSRWLockShared(&varfmt_cache_lock);
+      return;
+    }
+    gen = varfmt_cache_gen;
+    can_cache = TRUE;
+  }
+  else
+  {
+    need_arm = TRUE;
+  }
+  ReleaseSRWLockShared(&varfmt_cache_lock);
+
+  if (need_arm)
+  {
+    AcquireSRWLockExclusive(&varfmt_cache_lock);
+    if (!varfmt_watch_armed || !varfmt_watch_event ||
+        WaitForSingleObject(varfmt_watch_event, 0) != WAIT_TIMEOUT)
+    {
+      varfmt_cache.valid = FALSE;
+      varfmt_cache_gen++;
+      varfmt_watch_armed = FALSE;
+      if (varfmt_watch_key)
+      {
+        RegCloseKey(varfmt_watch_key);
+        varfmt_watch_key = NULL;
+      }
+      if (!varfmt_watch_event)
+        varfmt_watch_event = CreateEventW(NULL, TRUE, FALSE, NULL);
+      else
+        ResetEvent(varfmt_watch_event);
+      if (varfmt_watch_event &&
+          !RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\International", 0, KEY_NOTIFY, &varfmt_watch_key) &&
+          !RegNotifyChangeKeyValue(varfmt_watch_key, FALSE,
+                                   REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC,
+                                   varfmt_watch_event, TRUE))
+      {
+        varfmt_watch_armed = TRUE;
+      }
+      else if (varfmt_watch_key)
+      {
+        RegCloseKey(varfmt_watch_key);
+        varfmt_watch_key = NULL;
+      }
+    }
+    if (varfmt_watch_armed && varfmt_watch_event &&
+        WaitForSingleObject(varfmt_watch_event, 0) == WAIT_TIMEOUT)
+    {
+      gen = varfmt_cache_gen;
+      can_cache = TRUE;
+    }
+    ReleaseSRWLockExclusive(&varfmt_cache_lock);
+  }
+
+  memset(out, 0, sizeof(*out));
+  out->lcid = cur_lcid;
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_IDIGITS|LOCALE_RETURN_NUMBER,
+                 (LPWSTR)&out->num_digits, sizeof(out->num_digits)/sizeof(WCHAR));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_ILZERO|LOCALE_RETURN_NUMBER,
+                 (LPWSTR)&out->leading_zero, sizeof(out->leading_zero)/sizeof(WCHAR));
+  grouping[0] = '0';
+  grouping[2] = '\0';
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SGROUPING, grouping, ARRAY_SIZE(grouping));
+  out->grouping = grouping[2] == '2' ? 32 : grouping[0] - '0';
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_INEGNUMBER|LOCALE_RETURN_NUMBER,
+                 (LPWSTR)&out->neg_number, sizeof(out->neg_number)/sizeof(WCHAR));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_INEGCURR|LOCALE_RETURN_NUMBER,
+                 (LPWSTR)&out->neg_curr, sizeof(out->neg_curr)/sizeof(WCHAR));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_ICURRENCY|LOCALE_RETURN_NUMBER,
+                 (LPWSTR)&out->pos_curr, sizeof(out->pos_curr)/sizeof(WCHAR));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, out->decimal, ARRAY_SIZE(out->decimal));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_STHOUSAND, out->thousands, ARRAY_SIZE(out->thousands));
+  GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SCURRENCY, out->currency, ARRAY_SIZE(out->currency));
+
+  if (can_cache && GetUserDefaultLCID() == cur_lcid)
+  {
+    AcquireSRWLockExclusive(&varfmt_cache_lock);
+    if (varfmt_watch_armed && varfmt_watch_event && varfmt_cache_gen == gen &&
+        WaitForSingleObject(varfmt_watch_event, 0) == WAIT_TIMEOUT)
+    {
+      varfmt_cache = *out;
+      varfmt_cache.valid = TRUE;
+    }
+    ReleaseSRWLockExclusive(&varfmt_cache_lock);
+  }
+}
 
 /**********************************************************************
  *              VarFormatNumber [OLEAUT32.107]
@@ -2267,48 +2406,44 @@ HRESULT WINAPI VarFormatNumber(LPVARIANT pVarIn, INT nDigits, INT nLeading, INT 
 
   if (SUCCEEDED(hRet))
   {
-    WCHAR buff[256], decimal[8], thousands[8];
+    struct varfmt_locale_cache loc;
+    WCHAR buff[256];
     NUMBERFMTW numfmt;
+
+    varfmt_get_locale_info(&loc);
 
     /* Although MSDN makes it clear that the native versions of these functions
      * are implemented using VarTokenizeFormatString()/VarFormatFromTokens(),
      * using NLS gives us the same result.
      */
     if (nDigits < 0)
-      GETLOCALENUMBER(LOCALE_IDIGITS, NumDigits);
+      numfmt.NumDigits = loc.num_digits;
     else
       numfmt.NumDigits = nDigits;
 
     if (nLeading == -2)
-      GETLOCALENUMBER(LOCALE_ILZERO, LeadingZero);
+      numfmt.LeadingZero = loc.leading_zero;
     else if (nLeading == -1)
       numfmt.LeadingZero = 1;
     else
       numfmt.LeadingZero = 0;
 
     if (nGrouping == -2)
-    {
-      WCHAR grouping[10];
-      grouping[2] = '\0';
-      GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SGROUPING, grouping, ARRAY_SIZE(grouping));
-      numfmt.Grouping = grouping[2] == '2' ? 32 : grouping[0] - '0';
-    }
+      numfmt.Grouping = loc.grouping;
     else if (nGrouping == -1)
       numfmt.Grouping = 3; /* 3 = "n,nnn.nn" */
     else
       numfmt.Grouping = 0; /* 0 = No grouping */
 
     if (nParens == -2)
-      GETLOCALENUMBER(LOCALE_INEGNUMBER, NegativeOrder);
+      numfmt.NegativeOrder = loc.neg_number;
     else if (nParens == -1)
       numfmt.NegativeOrder = 0; /* 0 = "(xxx)" */
     else
       numfmt.NegativeOrder = 1; /* 1 = "-xxx" */
 
-    numfmt.lpDecimalSep = decimal;
-    GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, decimal, ARRAY_SIZE(decimal));
-    numfmt.lpThousandSep = thousands;
-    GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_STHOUSAND, thousands, ARRAY_SIZE(thousands));
+    numfmt.lpDecimalSep = loc.decimal;
+    numfmt.lpThousandSep = loc.thousands;
 
     if (GetNumberFormatW(LOCALE_USER_DEFAULT, 0, V_BSTR(&vStr), &numfmt, buff, ARRAY_SIZE(buff)))
     {
@@ -2456,48 +2591,42 @@ HRESULT WINAPI VarFormatCurrency(LPVARIANT pVarIn, INT nDigits, INT nLeading,
 
   if (SUCCEEDED(hRet))
   {
-    WCHAR buff[256], decimal[8], thousands[4], currency[13];
+    struct varfmt_locale_cache loc;
+    WCHAR buff[256];
     CURRENCYFMTW numfmt;
 
+    varfmt_get_locale_info(&loc);
+
     if (nDigits < 0)
-      GETLOCALENUMBER(LOCALE_IDIGITS, NumDigits);
+      numfmt.NumDigits = loc.num_digits;
     else
       numfmt.NumDigits = nDigits;
 
     if (nLeading == -2)
-      GETLOCALENUMBER(LOCALE_ILZERO, LeadingZero);
+      numfmt.LeadingZero = loc.leading_zero;
     else if (nLeading == -1)
       numfmt.LeadingZero = 1;
     else
       numfmt.LeadingZero = 0;
 
     if (nGrouping == -2)
-    {
-      WCHAR grouping[10];
-      grouping[2] = '\0';
-      GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SGROUPING, grouping, ARRAY_SIZE(grouping));
-      numfmt.Grouping = grouping[2] == '2' ? 32 : grouping[0] - '0';
-    }
+      numfmt.Grouping = loc.grouping;
     else if (nGrouping == -1)
       numfmt.Grouping = 3; /* 3 = "n,nnn.nn" */
     else
       numfmt.Grouping = 0; /* 0 = No grouping */
 
     if (nParens == -2)
-      GETLOCALENUMBER(LOCALE_INEGCURR, NegativeOrder);
+      numfmt.NegativeOrder = loc.neg_curr;
     else if (nParens == -1)
       numfmt.NegativeOrder = 0; /* 0 = "(xxx)" */
     else
       numfmt.NegativeOrder = 1; /* 1 = "-xxx" */
 
-    GETLOCALENUMBER(LOCALE_ICURRENCY, PositiveOrder);
-
-    numfmt.lpDecimalSep = decimal;
-    GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SDECIMAL, decimal, ARRAY_SIZE(decimal));
-    numfmt.lpThousandSep = thousands;
-    GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_STHOUSAND, thousands, ARRAY_SIZE(thousands));
-    numfmt.lpCurrencySymbol = currency;
-    GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SCURRENCY, currency, ARRAY_SIZE(currency));
+    numfmt.PositiveOrder = loc.pos_curr;
+    numfmt.lpDecimalSep = loc.decimal;
+    numfmt.lpThousandSep = loc.thousands;
+    numfmt.lpCurrencySymbol = loc.currency;
 
     /* use NLS as per VarFormatNumber() */
     if (GetCurrencyFormatW(LOCALE_USER_DEFAULT, 0, V_BSTR(&vStr), &numfmt, buff, ARRAY_SIZE(buff)))

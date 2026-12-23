@@ -1695,14 +1695,66 @@ static HRESULT propdesc_from_system_property(const struct system_property_descri
     return S_OK;
 }
 
-static HRESULT propdesc_get_by_name(const WCHAR *name, IPropertyDescription **desc)
+#define SYSPROP_HT_SIZE 128
+
+static INIT_ONCE sysprop_ht_once = INIT_ONCE_STATIC_INIT;
+static unsigned short sysprop_name_ht[SYSPROP_HT_SIZE];
+static unsigned short sysprop_key_ht[SYSPROP_HT_SIZE];
+
+static DWORD sysprop_hash_name_ci(const WCHAR *name)
+{
+    DWORD hash = 2166136261u;
+    while (*name)
+    {
+        WCHAR ch = *name++;
+        if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        hash ^= (DWORD)ch;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static DWORD sysprop_hash_key(const PROPERTYKEY *key)
+{
+    DWORD parts[4];
+    DWORD h;
+    memcpy(parts, &key->fmtid, sizeof(parts));
+    h = parts[0] ^ (parts[1] * 0x9e3779b1u) ^ (parts[2] * 0x85ebca77u) ^ (parts[3] * 0xc2b2ae3du) ^ (key->pid * 0x27d4eb2du);
+    h ^= h >> 16;
+    h *= 0x45d9f3bu;
+    h ^= h >> 16;
+    return h;
+}
+
+static BOOL CALLBACK init_sysprop_hts(INIT_ONCE *once, void *param, void **ctx)
 {
     SIZE_T i;
 
     for (i = 0; i < ARRAY_SIZE(system_properties); i++)
     {
-        if (!wcsicmp(name, system_properties[i].canonical_name))
-            return propdesc_from_system_property(&system_properties[i], desc);
+        DWORD slot = sysprop_hash_name_ci(system_properties[i].canonical_name) & (SYSPROP_HT_SIZE - 1);
+        while (sysprop_name_ht[slot]) slot = (slot + 1) & (SYSPROP_HT_SIZE - 1);
+        sysprop_name_ht[slot] = (unsigned short)(i + 1);
+
+        slot = sysprop_hash_key(system_properties[i].key) & (SYSPROP_HT_SIZE - 1);
+        while (sysprop_key_ht[slot]) slot = (slot + 1) & (SYSPROP_HT_SIZE - 1);
+        sysprop_key_ht[slot] = (unsigned short)(i + 1);
+    }
+    return TRUE;
+}
+
+static HRESULT propdesc_get_by_name(const WCHAR *name, IPropertyDescription **desc)
+{
+    DWORD slot;
+
+    InitOnceExecuteOnce(&sysprop_ht_once, init_sysprop_hts, NULL, NULL);
+    slot = sysprop_hash_name_ci(name) & (SYSPROP_HT_SIZE - 1);
+    while (sysprop_name_ht[slot])
+    {
+        SIZE_T idx = sysprop_name_ht[slot] - 1;
+        if (!wcsicmp(name, system_properties[idx].canonical_name))
+            return propdesc_from_system_property(&system_properties[idx], desc);
+        slot = (slot + 1) & (SYSPROP_HT_SIZE - 1);
     }
 
     return TYPE_E_ELEMENTNOTFOUND;
@@ -1710,12 +1762,16 @@ static HRESULT propdesc_get_by_name(const WCHAR *name, IPropertyDescription **de
 
 HRESULT propsys_get_property_description_by_key(const PROPERTYKEY *key, IPropertyDescription **desc)
 {
-    SIZE_T i;
+    DWORD slot;
 
-    for (i = 0; i < ARRAY_SIZE(system_properties); i++)
+    InitOnceExecuteOnce(&sysprop_ht_once, init_sysprop_hts, NULL, NULL);
+    slot = sysprop_hash_key(key) & (SYSPROP_HT_SIZE - 1);
+    while (sysprop_key_ht[slot])
     {
-        if (!memcmp(key, system_properties[i].key, sizeof(*key)))
-            return propdesc_from_system_property(&system_properties[i], desc);
+        SIZE_T idx = sysprop_key_ht[slot] - 1;
+        if (!memcmp(key, system_properties[idx].key, sizeof(*key)))
+            return propdesc_from_system_property(&system_properties[idx], desc);
+        slot = (slot + 1) & (SYSPROP_HT_SIZE - 1);
     }
 
     return TYPE_E_ELEMENTNOTFOUND;

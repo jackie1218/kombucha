@@ -1506,12 +1506,48 @@ typedef struct tagVARIANT_NUMBER_CHARS
     if (buff[0]) lpChars->name = buff[0]; \
   TRACE("lcid 0x%lx, " #name "=%s\n", lcid, wine_dbgstr_wn(&lpChars->name, 1))
 
+#define NUMCHARS_CACHE_SIZE 16
+
+struct numchars_cache_entry
+{
+  BOOL valid;
+  LCID lcid;
+  LCTYPE lctype;
+  DWORD stamp;
+  VARIANT_NUMBER_CHARS chars;
+};
+
+static SRWLOCK numchars_cache_lock = SRWLOCK_INIT;
+static struct numchars_cache_entry numchars_cache[NUMCHARS_CACHE_SIZE];
+static DWORD numchars_cache_stamp;
+
 /* Get the valid number characters for an lcid */
 static void VARIANT_GetLocalisedNumberChars(VARIANT_NUMBER_CHARS *lpChars, LCID lcid, DWORD dwFlags)
 {
   static const VARIANT_NUMBER_CHARS defaultChars = { '-','+','.',0,1,{'$',0},0,',' };
   LCTYPE lctype = dwFlags & LOCALE_NOUSEROVERRIDE;
+  BOOL cacheable = (lctype != 0) || (lcid == LOCALE_INVARIANT) ||
+                   (lcid >= 0x400 && lcid != LOCALE_USER_DEFAULT && lcid != LOCALE_SYSTEM_DEFAULT &&
+                    lcid != LOCALE_CUSTOM_DEFAULT && lcid != LOCALE_CUSTOM_UNSPECIFIED &&
+                    lcid != LOCALE_CUSTOM_UI_DEFAULT &&
+                    LANGIDFROMLCID(lcid) != LANGIDFROMLCID(GetUserDefaultLCID()));
   WCHAR buff[4];
+  int i;
+
+  if (cacheable)
+  {
+    AcquireSRWLockShared(&numchars_cache_lock);
+    for (i = 0; i < NUMCHARS_CACHE_SIZE; i++)
+    {
+      if (numchars_cache[i].valid && numchars_cache[i].lcid == lcid && numchars_cache[i].lctype == lctype)
+      {
+        *lpChars = numchars_cache[i].chars;
+        ReleaseSRWLockShared(&numchars_cache_lock);
+        return;
+      }
+    }
+    ReleaseSRWLockShared(&numchars_cache_lock);
+  }
 
   memcpy(lpChars, &defaultChars, sizeof(defaultChars));
   GET_NUMBER_TEXT(LOCALE_SNEGATIVESIGN, cNegativeSymbol);
@@ -1531,6 +1567,33 @@ static void VARIANT_GetLocalisedNumberChars(VARIANT_NUMBER_CHARS *lpChars, LCID 
     wcscpy(lpChars->sCurrency, L"$");
   lpChars->sCurrencyLen = wcslen(lpChars->sCurrency);
   TRACE("lcid %#lx, sCurrency %lu %s\n", lcid, lpChars->sCurrencyLen, wine_dbgstr_w(lpChars->sCurrency));
+
+  if (cacheable)
+  {
+    int slot = 0;
+    DWORD oldest = ~0u;
+
+    AcquireSRWLockExclusive(&numchars_cache_lock);
+    for (i = 0; i < NUMCHARS_CACHE_SIZE; i++)
+    {
+      if (!numchars_cache[i].valid || (numchars_cache[i].lcid == lcid && numchars_cache[i].lctype == lctype))
+      {
+        slot = i;
+        break;
+      }
+      if (numchars_cache[i].stamp < oldest)
+      {
+        oldest = numchars_cache[i].stamp;
+        slot = i;
+      }
+    }
+    numchars_cache[slot].valid = TRUE;
+    numchars_cache[slot].lcid = lcid;
+    numchars_cache[slot].lctype = lctype;
+    numchars_cache[slot].stamp = ++numchars_cache_stamp;
+    numchars_cache[slot].chars = *lpChars;
+    ReleaseSRWLockExclusive(&numchars_cache_lock);
+  }
 }
 
 /* Number Parsing States */

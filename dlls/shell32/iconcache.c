@@ -50,9 +50,15 @@ typedef struct
 	DWORD dwListIndex;	/* index within the iconlist */
 	DWORD dwFlags;		/* GIL_* flags */
 	DWORD dwAccessTime;
+	DWORD dwHash;
 } SIC_ENTRY, * LPSIC_ENTRY;
 
 static HDPA sic_hdpa;
+static LPSIC_ENTRY *sic_key_ht;
+static DWORD sic_key_ht_size;
+static DWORD sic_key_ht_count;
+static LPSIC_ENTRY *sic_by_list_idx;
+static DWORD sic_by_list_idx_cap;
 static INIT_ONCE sic_init_once = INIT_ONCE_STATIC_INIT;
 static HIMAGELIST shell_imagelists[SHIL_LAST+1];
 
@@ -67,6 +73,108 @@ static CRITICAL_SECTION SHELL32_SicCS = { &critsect_debug, -1, 0, 0, 0, 0 };
 
 
 #define SIC_COMPARE_LISTINDEX 1
+
+static DWORD sic_hash_entry(const WCHAR *file, INT src_index, DWORD flags)
+{
+    DWORD hash = 2166136261u ^ (DWORD)src_index ^ ((flags & GIL_FORSHORTCUT) ? 0x9e3779b1u : 0u);
+    while (*file)
+    {
+        WCHAR ch = *file++;
+        if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        else if (ch >= 0x80) ch = (WCHAR)(ULONG_PTR)CharLowerW((LPWSTR)(ULONG_PTR)ch);
+        hash ^= (DWORD)ch;
+        hash *= 16777619u;
+    }
+    hash ^= hash >> 16;
+    hash *= 0x45d9f3bu;
+    hash ^= hash >> 16;
+    return hash;
+}
+
+static void sic_key_ht_insert_locked(LPSIC_ENTRY entry)
+{
+    DWORD mask, slot;
+
+    if (!sic_key_ht || (sic_key_ht_count + 1) * 4 >= sic_key_ht_size * 3)
+    {
+        DWORD new_size = sic_key_ht_size ? sic_key_ht_size * 2 : 64;
+        LPSIC_ENTRY *new_ht;
+        int i, count;
+
+        count = sic_hdpa ? DPA_GetPtrCount(sic_hdpa) : 0;
+        if (count < 0) count = 0;
+        while (new_size < (DWORD)(count + 1) * 2) new_size *= 2;
+        new_ht = calloc(new_size, sizeof(*new_ht));
+        if (!new_ht)
+        {
+            free(sic_key_ht);
+            sic_key_ht = NULL;
+            sic_key_ht_size = 0;
+            sic_key_ht_count = 0;
+            return;
+        }
+
+        mask = new_size - 1;
+        for (i = 0; i < count; i++)
+        {
+            LPSIC_ENTRY e = DPA_GetPtr(sic_hdpa, i);
+            if (!e) continue;
+            slot = e->dwHash & mask;
+            while (new_ht[slot]) slot = (slot + 1) & mask;
+            new_ht[slot] = e;
+        }
+        free(sic_key_ht);
+        sic_key_ht = new_ht;
+        sic_key_ht_size = new_size;
+        sic_key_ht_count = count;
+        return;
+    }
+
+    mask = sic_key_ht_size - 1;
+    slot = entry->dwHash & mask;
+    while (sic_key_ht[slot]) slot = (slot + 1) & mask;
+    sic_key_ht[slot] = entry;
+    sic_key_ht_count++;
+}
+
+static LPSIC_ENTRY sic_key_ht_find_locked(const WCHAR *file, INT src_index, DWORD flags)
+{
+    DWORD hash = sic_hash_entry(file, src_index, flags);
+    DWORD mask, slot;
+
+    if (!sic_key_ht) return NULL;
+    mask = sic_key_ht_size - 1;
+    slot = hash & mask;
+    while (sic_key_ht[slot])
+    {
+        LPSIC_ENTRY e = sic_key_ht[slot];
+        if (e->dwHash == hash &&
+            e->dwSourceIndex == src_index &&
+            (e->dwFlags & GIL_FORSHORTCUT) == (flags & GIL_FORSHORTCUT) &&
+            !wcsicmp(e->sSourceFile, file))
+            return e;
+        slot = (slot + 1) & mask;
+    }
+    return NULL;
+}
+
+static void sic_list_idx_set_locked(LPSIC_ENTRY entry)
+{
+    if ((INT)entry->dwListIndex < 0) return;
+    if (entry->dwListIndex >= sic_by_list_idx_cap)
+    {
+        DWORD new_cap = sic_by_list_idx_cap ? sic_by_list_idx_cap * 2 : 64;
+        LPSIC_ENTRY *new_arr;
+        while (new_cap <= entry->dwListIndex) new_cap *= 2;
+        new_arr = realloc(sic_by_list_idx, new_cap * sizeof(*new_arr));
+        if (!new_arr) return;
+        memset(new_arr + sic_by_list_idx_cap, 0, (new_cap - sic_by_list_idx_cap) * sizeof(*new_arr));
+        sic_by_list_idx = new_arr;
+        sic_by_list_idx_cap = new_cap;
+    }
+    if (!sic_by_list_idx[entry->dwListIndex])
+        sic_by_list_idx[entry->dwListIndex] = entry;
+}
 
 /*****************************************************************************
  * SIC_CompareEntries
@@ -105,19 +213,27 @@ static INT CALLBACK SIC_CompareEntries( LPVOID p1, LPVOID p2, LPARAM lparam)
  */
 HRESULT SIC_get_location( int list_idx, WCHAR *file, DWORD *size, int *res_idx )
 {
-    SIC_ENTRY seek, *found;
+    SIC_ENTRY seek, *found = NULL;
     DWORD needed;
     HRESULT hr = E_INVALIDARG;
-    int dpa_idx;
 
     seek.dwListIndex = list_idx;
 
     EnterCriticalSection( &SHELL32_SicCS );
 
-    dpa_idx = DPA_Search( sic_hdpa, &seek, 0, SIC_CompareEntries, SIC_COMPARE_LISTINDEX, 0 );
-    if (dpa_idx != -1)
+    if (list_idx >= 0 && (DWORD)list_idx < sic_by_list_idx_cap && sic_by_list_idx[list_idx])
     {
-        found = DPA_GetPtr( sic_hdpa, dpa_idx );
+        found = sic_by_list_idx[list_idx];
+    }
+    else if (sic_hdpa)
+    {
+        int dpa_idx = DPA_Search( sic_hdpa, &seek, 0, SIC_CompareEntries, SIC_COMPARE_LISTINDEX, 0 );
+        if (dpa_idx != -1)
+            found = DPA_GetPtr( sic_hdpa, dpa_idx );
+    }
+
+    if (found)
+    {
         needed = (lstrlenW( found->sSourceFile ) + 1) * sizeof(WCHAR);
         if (needed <= *size)
         {
@@ -304,6 +420,7 @@ static INT SIC_IconAppend (const WCHAR *sourcefile, INT src_index, HICON *hicons
 
     entry->dwSourceIndex = src_index;
     entry->dwFlags = flags;
+    entry->dwHash = sic_hash_entry(entry->sSourceFile, src_index, flags);
 
     EnterCriticalSection(&SHELL32_SicCS);
 
@@ -326,6 +443,8 @@ static INT SIC_IconAppend (const WCHAR *sourcefile, INT src_index, HICON *hicons
         }
 
         entry->dwListIndex = index;
+        sic_key_ht_insert_locked(entry);
+        sic_list_idx_set_locked(entry);
         ret = entry->dwListIndex;
     }
 
@@ -505,6 +624,13 @@ void SIC_Destroy(void)
     EnterCriticalSection(&SHELL32_SicCS);
 
     if (sic_hdpa) DPA_DestroyCallback(sic_hdpa, sic_free, NULL );
+    free(sic_key_ht);
+    sic_key_ht = NULL;
+    sic_key_ht_size = 0;
+    sic_key_ht_count = 0;
+    free(sic_by_list_idx);
+    sic_by_list_idx = NULL;
+    sic_by_list_idx_cap = 0;
 
     for (i = 0; i < ARRAY_SIZE(shell_imagelists); i++)
     {
@@ -529,8 +655,8 @@ void SIC_Destroy(void)
  */
 INT SIC_GetIconIndex (LPCWSTR sSourceFile, INT dwSourceIndex, DWORD dwFlags )
 {
-	SIC_ENTRY sice;
-	INT ret, index = INVALID_INDEX;
+	SIC_ENTRY sice, *found = NULL;
+	INT ret;
 	WCHAR path[MAX_PATH];
 
 	TRACE("%s %i\n", debugstr_w(sSourceFile), dwSourceIndex);
@@ -544,20 +670,25 @@ INT SIC_GetIconIndex (LPCWSTR sSourceFile, INT dwSourceIndex, DWORD dwFlags )
 
 	EnterCriticalSection(&SHELL32_SicCS);
 
-	if (NULL != DPA_GetPtr (sic_hdpa, 0))
+	if (sic_key_ht)
 	{
-	  /* search linear from position 0*/
-	  index = DPA_Search (sic_hdpa, &sice, 0, SIC_CompareEntries, 0, 0);
+	  found = sic_key_ht_find_locked(path, dwSourceIndex, dwFlags);
+	}
+	else if (NULL != DPA_GetPtr (sic_hdpa, 0))
+	{
+	  INT index = DPA_Search (sic_hdpa, &sice, 0, SIC_CompareEntries, 0, 0);
+	  if (index != INVALID_INDEX)
+	    found = DPA_GetPtr(sic_hdpa, index);
 	}
 
-	if ( INVALID_INDEX == index )
+	if (!found)
 	{
           ret = SIC_LoadIcon (sSourceFile, dwSourceIndex, dwFlags);
 	}
 	else
 	{
 	  TRACE("-- found\n");
-	  ret = ((LPSIC_ENTRY)DPA_GetPtr(sic_hdpa, index))->dwListIndex;
+	  ret = found->dwListIndex;
 	}
 
 	LeaveCriticalSection(&SHELL32_SicCS);

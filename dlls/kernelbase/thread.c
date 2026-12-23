@@ -97,6 +97,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateRemoteThreadEx( HANDLE process, SECURITY_A
     OBJECT_ATTRIBUTES attr;
     SIZE_T stack_reserve = 0, stack_commit = 0;
     GROUP_AFFINITY *group_affinity = NULL;
+    BOOL suspend;
 
     if (attributes)
     {
@@ -116,16 +117,25 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateRemoteThreadEx( HANDLE process, SECURITY_A
     if (flags & STACK_SIZE_PARAM_IS_A_RESERVATION) stack_reserve = stack;
     else stack_commit = stack;
 
-    attr_list->Attributes[count].Attribute    = PS_ATTRIBUTE_CLIENT_ID;
-    attr_list->Attributes[count].Size         = sizeof(client_id);
-    attr_list->Attributes[count].ValuePtr     = &client_id;
-    attr_list->Attributes[count].ReturnLength = NULL;
-    count++;
-    attr_list->Attributes[count].Attribute    = PS_ATTRIBUTE_TEB_ADDRESS;
-    attr_list->Attributes[count].Size         = sizeof(teb);
-    attr_list->Attributes[count].ValuePtr     = &teb;
-    attr_list->Attributes[count].ReturnLength = NULL;
-    count++;
+    RtlGetActiveActivationContext( &actctx );
+    suspend = actctx || group_affinity || id || (flags & CREATE_SUSPENDED);
+
+    if (id)
+    {
+        attr_list->Attributes[count].Attribute    = PS_ATTRIBUTE_CLIENT_ID;
+        attr_list->Attributes[count].Size         = sizeof(client_id);
+        attr_list->Attributes[count].ValuePtr     = &client_id;
+        attr_list->Attributes[count].ReturnLength = NULL;
+        count++;
+    }
+    if (actctx)
+    {
+        attr_list->Attributes[count].Attribute    = PS_ATTRIBUTE_TEB_ADDRESS;
+        attr_list->Attributes[count].Size         = sizeof(teb);
+        attr_list->Attributes[count].ValuePtr     = &teb;
+        attr_list->Attributes[count].ReturnLength = NULL;
+        count++;
+    }
     if (group_affinity)
     {
         attr_list->Attributes[count].Attribute    = PS_ATTRIBUTE_GROUP_AFFINITY;
@@ -134,16 +144,15 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateRemoteThreadEx( HANDLE process, SECURITY_A
         attr_list->Attributes[count].ReturnLength = NULL;
         count++;
     }
-    attr_list->TotalLength = offsetof( PS_ATTRIBUTE_LIST, Attributes[count] );
+    if (count) attr_list->TotalLength = offsetof( PS_ATTRIBUTE_LIST, Attributes[count] );
+    else attr_list = NULL;
 
     InitializeObjectAttributes( &attr, NULL, 0, NULL, sa ? sa->lpSecurityDescriptor : NULL );
     if (sa && sa->bInheritHandle) attr.Attributes |= OBJ_INHERIT;
 
-    RtlGetActiveActivationContext( &actctx );
-
     if (!set_ntstatus( NtCreateThreadEx( &handle, THREAD_ALL_ACCESS, &attr, process,
                                          (PRTL_THREAD_START_ROUTINE)start, param,
-                                         THREAD_CREATE_FLAGS_CREATE_SUSPENDED, 0,
+                                         suspend ? THREAD_CREATE_FLAGS_CREATE_SUSPENDED : 0, 0,
                                          stack_commit, stack_reserve, attr_list )))
     {
         if (actctx) RtlReleaseActivationContext( actctx );
@@ -158,7 +167,7 @@ HANDLE WINAPI DECLSPEC_HOTPATCH CreateRemoteThreadEx( HANDLE process, SECURITY_A
     }
 
     if (id) *id = HandleToULong( client_id.UniqueThread );
-    if (!(flags & CREATE_SUSPENDED)) NtResumeThread( handle, &ret );
+    if (suspend && !(flags & CREATE_SUSPENDED)) NtResumeThread( handle, &ret );
     return handle;
 }
 
@@ -483,36 +492,35 @@ HRESULT WINAPI DECLSPEC_HOTPATCH SetThreadDescription( HANDLE thread, PCWSTR des
  */
 HRESULT WINAPI DECLSPEC_HOTPATCH GetThreadDescription( HANDLE thread, WCHAR **description )
 {
-    THREAD_NAME_INFORMATION *info;
+    ULONG_PTR stack_buf[(sizeof(THREAD_NAME_INFORMATION) + 256 * sizeof(WCHAR)) / sizeof(ULONG_PTR)];
+    THREAD_NAME_INFORMATION *info = (THREAD_NAME_INFORMATION *)stack_buf;
     NTSTATUS status;
-    ULONG length;
+    ULONG length = sizeof(stack_buf);
 
     TRACE( "(%p, %p)\n", thread, description );
 
     *description = NULL;
 
-    length = 0;
-    status = NtQueryInformationThread( thread, ThreadNameInformation, NULL, 0, &length );
-    if (status != STATUS_BUFFER_TOO_SMALL)
-        return HRESULT_FROM_NT(status);
-
-    if (!(info = HeapAlloc( GetProcessHeap(), 0, length )))
-        return HRESULT_FROM_NT(STATUS_NO_MEMORY);
-
     status = NtQueryInformationThread( thread, ThreadNameInformation, info, length, &length );
+    if (status == STATUS_BUFFER_TOO_SMALL)
+    {
+        if (!(info = HeapAlloc( GetProcessHeap(), 0, length )))
+            return HRESULT_FROM_NT(STATUS_NO_MEMORY);
+        status = NtQueryInformationThread( thread, ThreadNameInformation, info, length, &length );
+    }
     if (!status)
     {
-        if (!(*description = LocalAlloc( 0, info->ThreadName.Length + sizeof(WCHAR))))
+        if (!(*description = LocalAlloc( 0, info->ThreadName.Length + sizeof(WCHAR) )))
             status = STATUS_NO_MEMORY;
         else
         {
             if (info->ThreadName.Length)
-                memcpy(*description, info->ThreadName.Buffer, info->ThreadName.Length);
+                memcpy( *description, info->ThreadName.Buffer, info->ThreadName.Length );
             (*description)[info->ThreadName.Length / sizeof(WCHAR)] = 0;
         }
     }
 
-    HeapFree(GetProcessHeap(), 0, info);
+    if ((ULONG_PTR *)info != stack_buf) HeapFree( GetProcessHeap(), 0, info );
 
     return HRESULT_FROM_NT(status);
 }

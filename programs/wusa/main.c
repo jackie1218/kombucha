@@ -22,6 +22,7 @@
 #include <fcntl.h>
 #include <fdi.h>
 #include <shlwapi.h>
+#include <wctype.h>
 
 #include "shlobj.h"
 #include "wine/debug.h"
@@ -69,6 +70,9 @@ struct installer_state
     const WCHAR *log_path;
     struct list tempdirs;
     struct list assemblies;
+    struct assembly_entry **assembly_buckets;
+    DWORD assembly_bucket_count;
+    DWORD assembly_count;
     struct list updates;
 };
 
@@ -384,6 +388,11 @@ static void installer_cleanup(struct installer_state *state)
     struct assembly_entry *assembly, *assembly2;
     struct dependency_entry *dependency, *dependency2;
 
+    free(state->assembly_buckets);
+    state->assembly_buckets = NULL;
+    state->assembly_bucket_count = 0;
+    state->assembly_count = 0;
+
     LIST_FOR_EACH_ENTRY_SAFE(tempdir, tempdir2, &state->tempdirs, struct installer_tempdir, entry)
     {
         list_remove(&tempdir->entry);
@@ -401,6 +410,62 @@ static void installer_cleanup(struct installer_state *state)
         list_remove(&dependency->entry);
         free_dependency(dependency);
     }
+}
+
+static DWORD hash_wstr_ci(const WCHAR *s)
+{
+    DWORD h = 2166136261u;
+    for (; *s; s++)
+    {
+        WCHAR c = *s;
+        if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
+        else if (c >= 0x80) c = towlower(c);
+        h ^= (DWORD)c;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static void assembly_hash_add(struct installer_state *state, struct assembly_entry *assembly)
+{
+    DWORD mask, slot;
+
+    if (!assembly->identity.name) return;
+    state->assembly_count++;
+
+    if (!state->assembly_bucket_count ||
+        (ULONGLONG)state->assembly_count * 10 >= (ULONGLONG)state->assembly_bucket_count * 7)
+    {
+        DWORD new_cap = state->assembly_bucket_count ? state->assembly_bucket_count * 2 : 64;
+        struct assembly_entry **new_buckets;
+        struct assembly_entry *cur;
+
+        if (state->assembly_count > 1 && !state->assembly_buckets) return;
+        if (!(new_buckets = calloc(new_cap, sizeof(*new_buckets))))
+        {
+            free(state->assembly_buckets);
+            state->assembly_buckets = NULL;
+            state->assembly_bucket_count = 0;
+            return;
+        }
+        mask = new_cap - 1;
+        LIST_FOR_EACH_ENTRY(cur, &state->assemblies, struct assembly_entry, entry)
+        {
+            if (!cur->identity.name) continue;
+            slot = hash_wstr_ci(cur->identity.name) & mask;
+            while (new_buckets[slot]) slot = (slot + 1) & mask;
+            new_buckets[slot] = cur;
+        }
+        free(state->assembly_buckets);
+        state->assembly_buckets = new_buckets;
+        state->assembly_bucket_count = new_cap;
+        return;
+    }
+
+    mask = state->assembly_bucket_count - 1;
+    slot = hash_wstr_ci(assembly->identity.name) & mask;
+    while (state->assembly_buckets[slot]) slot = (slot + 1) & mask;
+    state->assembly_buckets[slot] = assembly;
 }
 
 static BOOL str_ends_with(const WCHAR *str, const WCHAR *suffix)
@@ -448,7 +513,10 @@ static BOOL load_assemblies_from_cab(const WCHAR *filename, struct installer_sta
                 !str_ends_with(data.cFileName, L".mum")) continue;
             if (!(path = path_combine(temp_path, data.cFileName))) continue;
             if ((assembly = load_manifest(path)))
+            {
                 list_add_tail(&state->assemblies, &assembly->entry);
+                assembly_hash_add(state, assembly);
+            }
             free(path);
         }
         while (FindNextFileW(search, &data));
@@ -463,11 +531,35 @@ static BOOL compare_assembly_string(const WCHAR *str1, const WCHAR *str2)
     return !wcscmp(str1, str2) || !wcscmp(str1, L"*") || !wcscmp(str2, L"*");
 }
 
-static struct assembly_entry *lookup_assembly(struct list *manifest_list, struct assembly_identity *identity)
+static struct assembly_entry *lookup_assembly(struct installer_state *state, struct assembly_identity *identity)
 {
     struct assembly_entry *assembly;
 
-    LIST_FOR_EACH_ENTRY(assembly, manifest_list, struct assembly_entry, entry)
+    if (state->assembly_buckets && state->assembly_bucket_count && identity->name)
+    {
+        DWORD mask = state->assembly_bucket_count - 1;
+        DWORD slot = hash_wstr_ci(identity->name) & mask;
+
+        while ((assembly = state->assembly_buckets[slot]))
+        {
+            if (!wcsicmp(assembly->identity.name, identity->name) &&
+                compare_assembly_string(assembly->identity.architecture, identity->architecture) &&
+                compare_assembly_string(assembly->identity.language, identity->language) &&
+                compare_assembly_string(assembly->identity.pubkey_token, identity->pubkey_token))
+            {
+                if (!compare_assembly_string(assembly->identity.version, identity->version))
+                {
+                    WARN("Ignoring version difference for %s (expected %s, found %s)\n",
+                         debugstr_w(identity->name), debugstr_w(identity->version), debugstr_w(assembly->identity.version));
+                }
+                return assembly;
+            }
+            slot = (slot + 1) & mask;
+        }
+        return NULL;
+    }
+
+    LIST_FOR_EACH_ENTRY(assembly, &state->assemblies, struct assembly_entry, entry)
     {
         if (wcsicmp(assembly->identity.name, identity->name)) continue;
         if (!compare_assembly_string(assembly->identity.architecture, identity->architecture)) continue;
@@ -541,17 +633,59 @@ static BOOL assembly_is_wow64(const struct assembly_entry *assembly)
     return FALSE;
 }
 
+static BOOL get_cached_csidl_path(int csidl, WCHAR *out_path)
+{
+    static struct
+    {
+        int csidl;
+        WCHAR path[MAX_PATH];
+    } cache[16];
+    static DWORD cache_count;
+    DWORD i;
+
+    for (i = 0; i < cache_count; i++)
+    {
+        if (cache[i].csidl == csidl)
+        {
+            wcscpy(out_path, cache[i].path);
+            return TRUE;
+        }
+    }
+
+    if (!SHGetSpecialFolderPathW(NULL, out_path, csidl, TRUE))
+        return FALSE;
+
+    if (cache_count < ARRAY_SIZE(cache))
+    {
+        cache[cache_count].csidl = csidl;
+        wcscpy(cache[cache_count].path, out_path);
+        cache_count++;
+    }
+    return TRUE;
+}
+
 static WCHAR *lookup_expression(struct assembly_entry *assembly, const WCHAR *key)
 {
-    WCHAR path[MAX_PATH];
+    WCHAR path[MAX_PATH + 16];
+    const WCHAR *suffix = NULL;
     int csidl = 0;
 
-    if (!wcsicmp(key, L"runtime.system32") || !wcsicmp(key, L"runtime.drivers") || !wcsicmp(key, L"runtime.wbem"))
+    if (!wcsicmp(key, L"runtime.system32"))
     {
-        if (assembly_is_wow64(assembly)) csidl = CSIDL_SYSTEMX86;
-        else csidl = CSIDL_SYSTEM;
+        csidl = assembly_is_wow64(assembly) ? CSIDL_SYSTEMX86 : CSIDL_SYSTEM;
     }
-    else if (!wcsicmp(key, L"runtime.windows") || !wcsicmp(key, L"runtime.inf")) csidl = CSIDL_WINDOWS;
+    else if (!wcsicmp(key, L"runtime.drivers"))
+    {
+        csidl = assembly_is_wow64(assembly) ? CSIDL_SYSTEMX86 : CSIDL_SYSTEM;
+        suffix = L"\\drivers";
+    }
+    else if (!wcsicmp(key, L"runtime.wbem"))
+    {
+        csidl = assembly_is_wow64(assembly) ? CSIDL_SYSTEMX86 : CSIDL_SYSTEM;
+        suffix = L"\\wbem";
+    }
+    else if (!wcsicmp(key, L"runtime.windows")) csidl = CSIDL_WINDOWS;
+    else if (!wcsicmp(key, L"runtime.inf")) { csidl = CSIDL_WINDOWS; suffix = L"\\inf"; }
     else if (!wcsicmp(key, L"runtime.programfiles"))
     {
         if (assembly_is_wow64(assembly)) csidl = CSIDL_PROGRAM_FILESX86;
@@ -575,15 +709,13 @@ static WCHAR *lookup_expression(struct assembly_entry *assembly, const WCHAR *ke
         FIXME("Unknown expression %s\n", debugstr_w(key));
         return NULL;
     }
-    if (!SHGetSpecialFolderPathW(NULL, path, csidl, TRUE))
+    if (!get_cached_csidl_path(csidl, path))
     {
         ERR("Failed to get folder path for %s\n", debugstr_w(key));
         return NULL;
     }
 
-    if (!wcsicmp(key, L"runtime.inf")) wcscat(path, L"\\inf");
-    else if (!wcsicmp(key, L"runtime.drivers")) wcscat(path, L"\\drivers");
-    else if (!wcsicmp(key, L"runtime.wbem")) wcscat(path, L"\\wbem");
+    if (suffix) wcscat(path, suffix);
     return wcsdup(path);
 }
 
@@ -905,13 +1037,13 @@ static BOOL install_registry(struct assembly_entry *assembly, BOOL dryrun)
     return ret;
 }
 
-static BOOL install_assembly(struct list *manifest_list, struct assembly_identity *identity, BOOL dryrun)
+static BOOL install_assembly(struct installer_state *state, struct assembly_identity *identity, BOOL dryrun)
 {
     struct dependency_entry *dependency;
     struct assembly_entry *assembly;
     const WCHAR *name;
 
-    if (!(assembly = lookup_assembly(manifest_list, identity)))
+    if (!(assembly = lookup_assembly(state, identity)))
     {
         FIXME("Assembly %s not found\n", debugstr_w(identity->name));
         return FALSE;
@@ -942,7 +1074,7 @@ static BOOL install_assembly(struct list *manifest_list, struct assembly_identit
 
     LIST_FOR_EACH_ENTRY(dependency, &assembly->dependencies, struct dependency_entry, entry)
     {
-        if (!install_assembly(manifest_list, &dependency->identity, dryrun)) return FALSE;
+        if (!install_assembly(state, &dependency->identity, dryrun)) return FALSE;
     }
 
     TRACE("Installing assembly %s%s\n", debugstr_w(name), dryrun ? " (dryrun)" : "");
@@ -970,7 +1102,7 @@ static BOOL install_updates(struct installer_state *state, BOOL dryrun)
     struct dependency_entry *dependency;
     LIST_FOR_EACH_ENTRY(dependency, &state->updates, struct dependency_entry, entry)
     {
-        if (!install_assembly(&state->assemblies, &dependency->identity, dryrun))
+        if (!install_assembly(state, &dependency->identity, dryrun))
         {
             ERR("Failed to install update %s\n", debugstr_w(dependency->identity.name));
             return FALSE;

@@ -116,11 +116,13 @@ static HRESULT Array_get_length(script_ctx_t *ctx, jsdisp_t *jsthis, jsval_t *r)
     return S_OK;
 }
 
+extern HRESULT jsdisp_truncate_array_indices(jsdisp_t *obj, DWORD from_len, DWORD old_len);
+
 static HRESULT Array_set_length(script_ctx_t *ctx, jsdisp_t *jsthis, jsval_t value)
 {
     ArrayInstance *This = array_from_jsdisp(jsthis);
     DOUBLE len = -1;
-    DWORD i;
+    DWORD i, new_len;
     HRESULT hres;
 
     TRACE("%p %ld\n", This, This->length);
@@ -133,13 +135,22 @@ static HRESULT Array_set_length(script_ctx_t *ctx, jsdisp_t *jsthis, jsval_t val
     if(len!=(DWORD)len)
         return JS_E_INVALID_LENGTH;
 
-    for(i=len; i < This->length; i++) {
-        hres = jsdisp_delete_idx(&This->dispex, i);
-        if(FAILED(hres))
-            return hres;
+    new_len = (DWORD)len;
+    if(new_len < This->length) {
+        if(This->length - new_len > This->dispex.prop_cnt) {
+            hres = jsdisp_truncate_array_indices(&This->dispex, new_len, This->length);
+            if(FAILED(hres))
+                return hres;
+        }else {
+            for(i=new_len; i < This->length; i++) {
+                hres = jsdisp_delete_idx(&This->dispex, i);
+                if(FAILED(hres))
+                    return hres;
+            }
+        }
     }
 
-    This->length = len;
+    This->length = new_len;
     return S_OK;
 }
 

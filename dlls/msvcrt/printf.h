@@ -65,11 +65,35 @@ static inline const APICHAR* FUNC_NAME(pf_parse_int)(const APICHAR *fmt, int *va
     return fmt;
 }
 
+static inline int FUNC_NAME(pf_puts_repeat)(FUNC_NAME(puts_clbk) pf_puts, void *puts_ctx,
+        BOOL zero, int count)
+{
+#ifdef PRINTF_WIDE
+    static const wchar_t spaces[] = L"                                ";
+    static const wchar_t zeros[]  = L"00000000000000000000000000000000";
+#else
+    static const char spaces[] = "                                ";
+    static const char zeros[]  = "00000000000000000000000000000000";
+#endif
+    const APICHAR *pad = zero ? zeros : spaces;
+    int written = 0, r;
+
+    while (count > 0)
+    {
+        int chunk = count > 32 ? 32 : count;
+        r = pf_puts(puts_ctx, chunk, pad);
+        if (r < 0) return r;
+        written += r;
+        count -= chunk;
+    }
+    return written;
+}
+
 /* pf_fill: takes care of signs, alignment, zero and field padding */
 static inline int FUNC_NAME(pf_fill)(FUNC_NAME(puts_clbk) pf_puts, void *puts_ctx,
         int len, pf_flags *flags, BOOL left)
 {
-    int i, r = 0, written;
+    int r = 0, written;
 
     if(flags->Sign && !strchr("diaAeEfFgG", flags->Format))
         flags->Sign = 0;
@@ -83,16 +107,11 @@ static inline int FUNC_NAME(pf_fill)(FUNC_NAME(puts_clbk) pf_puts, void *puts_ct
     written = r;
 
     if((!left && flags->LeftAlign) || (left && !flags->LeftAlign)) {
-        APICHAR ch;
+        int pad_len = flags->FieldLength - len;
 
-        if(left && flags->PadZero)
-            ch = '0';
-        else
-            ch = ' ';
-
-        for(i=0; i<flags->FieldLength-len && r>=0; i++) {
-            r = pf_puts(puts_ctx, 1, &ch);
-            written += r;
+        if(pad_len > 0 && r >= 0) {
+            r = FUNC_NAME(pf_puts_repeat)(pf_puts, puts_ctx, left && flags->PadZero, pad_len);
+            if(r >= 0) written += r;
         }
     }
 
@@ -108,34 +127,6 @@ static inline int FUNC_NAME(pf_fill)(FUNC_NAME(puts_clbk) pf_puts, void *puts_ct
 
 #ifndef PRINTF_HELPERS
 #define PRINTF_HELPERS
-static inline int wcstombs_len(char *mbstr, const wchar_t *wcstr,
-        int len, _locale_t locale)
-{
-    char buf[MB_LEN_MAX];
-    int i, r, mblen = 0;
-
-    for(i=0; i<len; i++) {
-        r = _wctomb_l(mbstr ? mbstr+mblen : buf, wcstr[i], locale);
-        if(r < 0) return r;
-        mblen += r;
-    }
-    return mblen;
-}
-
-static inline int mbstowcs_len(wchar_t *wcstr, const char *mbstr,
-        int len, _locale_t locale)
-{
-    int i, r, wlen = 0;
-    WCHAR buf;
-
-    for(i=0; i<len; wlen++) {
-        r = _mbtowc_l(wcstr ? wcstr+wlen : &buf, mbstr+i, len-i, locale);
-        if(r < 0) return r;
-        i += r ? r : 1;
-    }
-    return wlen;
-}
-
 static inline unsigned int log2i(unsigned int x)
 {
     ULONG result;
@@ -157,19 +148,88 @@ static inline int FUNC_NAME(pf_output_wstr)(FUNC_NAME(puts_clbk) pf_puts, void *
 #ifdef PRINTF_WIDE
     return pf_puts(puts_ctx, len, str);
 #else
+    char stack_buf[256];
     LPSTR out;
-    int len_a = wcstombs_len(NULL, str, len, locale);
-    if(len_a < 0)
-        return -1;
+    UINT cp;
+    int len_a;
 
-    out = HeapAlloc(GetProcessHeap(), 0, len_a);
-    if(!out)
-        return -1;
+    if (len <= 0)
+        return pf_puts(puts_ctx, 0, "");
 
-    wcstombs_len(out, str, len, locale);
-    len = pf_puts(puts_ctx, len_a, out);
-    HeapFree(GetProcessHeap(), 0, out);
-    return len;
+    if (!locale)
+        cp = initial_locale ? 0 : get_locinfo()->lc_codepage;
+    else
+        cp = locale->locinfo->lc_codepage;
+
+    if (!cp)
+    {
+        int i;
+
+        if (len <= (int)sizeof(stack_buf))
+        {
+            for (i = 0; i < len; i++)
+            {
+                if (str[i] > 0xff)
+                {
+                    *_errno() = EILSEQ;
+                    return -1;
+                }
+                stack_buf[i] = (char)str[i];
+            }
+            return pf_puts(puts_ctx, len, stack_buf);
+        }
+
+        out = HeapAlloc(GetProcessHeap(), 0, len);
+        if (!out)
+            return -1;
+        for (i = 0; i < len; i++)
+        {
+            if (str[i] > 0xff)
+            {
+                HeapFree(GetProcessHeap(), 0, out);
+                *_errno() = EILSEQ;
+                return -1;
+            }
+            out[i] = (char)str[i];
+        }
+        len = pf_puts(puts_ctx, len, out);
+        HeapFree(GetProcessHeap(), 0, out);
+        return len;
+    }
+
+    {
+        BOOL error = FALSE;
+        BOOL *perror = (cp != CP_UTF8 ? &error : NULL);
+
+        if (len <= (int)sizeof(stack_buf))
+        {
+            len_a = WideCharToMultiByte(cp, 0, str, len, stack_buf, sizeof(stack_buf), NULL, perror);
+            if (len_a > 0 && !error)
+                return pf_puts(puts_ctx, len_a, stack_buf);
+            if (error || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+            {
+                *_errno() = EILSEQ;
+                return -1;
+            }
+            error = FALSE;
+        }
+
+        len_a = WideCharToMultiByte(cp, 0, str, len, NULL, 0, NULL, perror);
+        if (!len_a || error)
+        {
+            *_errno() = EILSEQ;
+            return -1;
+        }
+
+        out = HeapAlloc(GetProcessHeap(), 0, len_a);
+        if (!out)
+            return -1;
+
+        WideCharToMultiByte(cp, 0, str, len, out, len_a, NULL, NULL);
+        len = pf_puts(puts_ctx, len_a, out);
+        HeapFree(GetProcessHeap(), 0, out);
+        return len;
+    }
 #endif
 }
 
@@ -177,16 +237,63 @@ static inline int FUNC_NAME(pf_output_str)(FUNC_NAME(puts_clbk) pf_puts, void *p
         const char *str, int len, _locale_t locale)
 {
 #ifdef PRINTF_WIDE
+    wchar_t stack_buf[256];
     LPWSTR out;
-    int len_w = mbstowcs_len(NULL, str, len, locale);
-    if(len_w < 0)
+    UINT cp;
+    int len_w;
+
+    if (len <= 0)
+        return pf_puts(puts_ctx, 0, L"");
+
+    if (!locale)
+        cp = initial_locale ? 0 : get_locinfo()->lc_codepage;
+    else
+        cp = locale->locinfo->lc_codepage;
+
+    if (!cp)
+    {
+        int i;
+
+        if (len <= (int)ARRAY_SIZE(stack_buf))
+        {
+            for (i = 0; i < len; i++)
+                stack_buf[i] = (unsigned char)str[i];
+            return pf_puts(puts_ctx, len, stack_buf);
+        }
+
+        out = HeapAlloc(GetProcessHeap(), 0, len * sizeof(WCHAR));
+        if (!out)
+            return -1;
+        for (i = 0; i < len; i++)
+            out[i] = (unsigned char)str[i];
+        len = pf_puts(puts_ctx, len, out);
+        HeapFree(GetProcessHeap(), 0, out);
+        return len;
+    }
+
+    if (len <= (int)ARRAY_SIZE(stack_buf))
+    {
+        len_w = MultiByteToWideChar(cp, 0, str, len, stack_buf, ARRAY_SIZE(stack_buf));
+        if (!len_w)
+            return -1;
+        return pf_puts(puts_ctx, len_w, stack_buf);
+    }
+
+    len_w = MultiByteToWideChar(cp, 0, str, len, NULL, 0);
+    if (!len_w)
         return -1;
 
-    out = HeapAlloc(GetProcessHeap(), 0, len_w*sizeof(WCHAR));
-    if(!out)
+    if (len_w <= (int)ARRAY_SIZE(stack_buf))
+    {
+        MultiByteToWideChar(cp, 0, str, len, stack_buf, len_w);
+        return pf_puts(puts_ctx, len_w, stack_buf);
+    }
+
+    out = HeapAlloc(GetProcessHeap(), 0, len_w * sizeof(WCHAR));
+    if (!out)
         return -1;
 
-    mbstowcs_len(out, str, len, locale);
+    MultiByteToWideChar(cp, 0, str, len, out, len_w);
     len = pf_puts(puts_ctx, len_w, out);
     HeapFree(GetProcessHeap(), 0, out);
     return len;
@@ -872,11 +979,11 @@ static inline int FUNC_NAME(pf_output_fp)(FUNC_NAME(puts_clbk) pf_puts, void *pu
             ret += r;
         }
 
-        buf[0] = '0';
-        for(; radix_pos>0; radix_pos--) {
-            r = pf_puts(puts_ctx, 1, buf);
+        if(radix_pos > 0) {
+            r = FUNC_NAME(pf_puts_repeat)(pf_puts, puts_ctx, TRUE, radix_pos);
             if(r < 0) return r;
             ret += r;
+            radix_pos = 0;
         }
 
         if(flags->Precision || flags->Alternate) {
@@ -887,11 +994,14 @@ static inline int FUNC_NAME(pf_output_fp)(FUNC_NAME(puts_clbk) pf_puts, void *pu
         }
 
         prec = flags->Precision;
-        buf[0] = '0';
-        for(; prec>0 && radix_pos+LIMB_DIGITS-first_limb_len<0; radix_pos++, prec--) {
-            r = pf_puts(puts_ctx, 1, buf);
+        if(prec > 0 && radix_pos + LIMB_DIGITS - first_limb_len < 0) {
+            int zcount = -(radix_pos + LIMB_DIGITS - first_limb_len);
+            if(zcount > prec) zcount = prec;
+            r = FUNC_NAME(pf_puts_repeat)(pf_puts, puts_ctx, TRUE, zcount);
             if(r < 0) return r;
             ret += r;
+            radix_pos += zcount;
+            prec -= zcount;
         }
 
         for(; prec>0 && i>=b->b; i--) {
@@ -913,11 +1023,11 @@ static inline int FUNC_NAME(pf_output_fp)(FUNC_NAME(puts_clbk) pf_puts, void *pu
             ret += r;
         }
 
-        buf[0] = '0';
-        for(; prec>0; prec--) {
-            r = pf_puts(puts_ctx, 1, buf);
+        if(prec > 0) {
+            r = FUNC_NAME(pf_puts_repeat)(pf_puts, puts_ctx, TRUE, prec);
             if(r < 0) return r;
             ret += r;
+            prec = 0;
         }
     } else {
         l = b->data[bnum_idx(b, b->e - 1)];
@@ -959,11 +1069,11 @@ static inline int FUNC_NAME(pf_output_fp)(FUNC_NAME(puts_clbk) pf_puts, void *pu
             ret += r;
         }
 
-        buf[0] = '0';
-        for(; prec>0; prec--) {
-            r = pf_puts(puts_ctx, 1, buf);
+        if(prec > 0) {
+            r = FUNC_NAME(pf_puts_repeat)(pf_puts, puts_ctx, TRUE, prec);
             if(r < 0) return r;
             ret += r;
+            prec = 0;
         }
 
         if(!trim_tail || radix_pos) {

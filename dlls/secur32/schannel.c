@@ -67,6 +67,10 @@ struct schan_context
     enum control_token control_token;
     unsigned int alert_type;
     unsigned int alert_number;
+    char *enc_buf;
+    SIZE_T enc_buf_size;
+    char *dec_buf;
+    SIZE_T dec_buf_size;
 };
 
 static struct schan_handle *schan_handle_table;
@@ -1260,24 +1264,27 @@ static void *get_alg_name(ALG_ID id, BOOL wide)
 
 static SECURITY_STATUS ensure_remote_cert(struct schan_context *ctx)
 {
+    ULONG_PTR stack_buf[4096 / sizeof(ULONG_PTR)];
     HCERTSTORE store;
     PCCERT_CONTEXT cert = NULL;
     SECURITY_STATUS status;
-    ULONG count, size = 0;
-    struct get_session_peer_certificate_params params = { ctx->session, NULL, &size, &count };
+    ULONG count, size = sizeof(stack_buf);
+    struct get_session_peer_certificate_params params = { ctx->session, (BYTE *)stack_buf, &size, &count };
 
     if (ctx->cert) return SEC_E_OK;
     if (!(store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, NULL)))
         return GetLastError();
 
     status = GNUTLS_CALL( get_session_peer_certificate, &params );
-    if (status != SEC_E_BUFFER_TOO_SMALL) goto done;
-    if (!(params.buffer = malloc( size )))
+    if (status == SEC_E_BUFFER_TOO_SMALL)
     {
-        status = SEC_E_INSUFFICIENT_MEMORY;
-        goto done;
+        if (!(params.buffer = malloc( size )))
+        {
+            status = SEC_E_INSUFFICIENT_MEMORY;
+            goto done;
+        }
+        status = GNUTLS_CALL( get_session_peer_certificate, &params );
     }
-    status = GNUTLS_CALL( get_session_peer_certificate, &params );
     if (status == SEC_E_OK)
     {
         unsigned int i;
@@ -1294,14 +1301,14 @@ static SECURITY_STATUS ensure_remote_cert(struct schan_context *ctx)
             {
                 status = GetLastError();
                 if (i) CertFreeCertificateContext(cert);
-                free(params.buffer);
+                if (params.buffer != (BYTE *)stack_buf) free(params.buffer);
                 CertCloseStore(store, 0);
                 return status;
             }
             blob += sizes[i];
         }
     }
-    free(params.buffer);
+    if (params.buffer != (BYTE *)stack_buf) free(params.buffer);
 done:
     ctx->cert = cert;
     CertCloseStore(store, 0);
@@ -1546,8 +1553,15 @@ static SECURITY_STATUS SEC_ENTRY schan_EncryptMessage(PCtxtHandle context_handle
     buffer = &message->pBuffers[data_idx];
 
     data_size = buffer->cbBuffer;
-    data = malloc(data_size);
-    memcpy(data, buffer->pvBuffer, data_size);
+    if (data_size > ctx->enc_buf_size)
+    {
+        char *new_buf = realloc(ctx->enc_buf, data_size);
+        if (!new_buf) return SEC_E_INSUFFICIENT_MEMORY;
+        ctx->enc_buf = new_buf;
+        ctx->enc_buf_size = data_size;
+    }
+    data = ctx->enc_buf;
+    if (data_size) memcpy(data, buffer->pvBuffer, data_size);
 
     /* Use { STREAM_HEADER, DATA, STREAM_TRAILER } or { TOKEN, DATA, TOKEN } buffers. */
 
@@ -1586,8 +1600,6 @@ static SECURITY_STATUS SEC_ENTRY schan_EncryptMessage(PCtxtHandle context_handle
 
     if (!status)
         message->pBuffers[buffer_index[output_buffer_idx]].cbBuffer = output_offset;
-
-    free(data);
 
     TRACE("Returning %#lx.\n", status);
 
@@ -1697,7 +1709,14 @@ static SECURITY_STATUS SEC_ENTRY schan_DecryptMessage(PCtxtHandle context_handle
     }
 
     data_size = expected_size - ctx->header_size;
-    data = malloc(data_size);
+    if (data_size > ctx->dec_buf_size)
+    {
+        char *new_buf = realloc(ctx->dec_buf, data_size);
+        if (!new_buf) return SEC_E_INSUFFICIENT_MEMORY;
+        ctx->dec_buf = new_buf;
+        ctx->dec_buf_size = data_size;
+    }
+    data = ctx->dec_buf;
 
     received = data_size;
 
@@ -1713,15 +1732,13 @@ static SECURITY_STATUS SEC_ENTRY schan_DecryptMessage(PCtxtHandle context_handle
 
     if (status != SEC_E_OK && status != SEC_I_RENEGOTIATE)
     {
-        free(data);
         ERR("Returning %lx\n", status);
         return status;
     }
 
     TRACE("Received %lu bytes\n", received);
 
-    memcpy(buf_ptr + ctx->header_size, data, received);
-    free(data);
+    if (received) memcpy(buf_ptr + ctx->header_size, data, received);
 
     schan_decrypt_fill_buffer(message, SECBUFFER_DATA,
         buf_ptr + ctx->header_size, received);
@@ -1754,6 +1771,8 @@ static SECURITY_STATUS SEC_ENTRY schan_DeleteSecurityContext(PCtxtHandle context
     if (ctx->cert) CertFreeCertificateContext(ctx->cert);
     params.session = ctx->session;
     GNUTLS_CALL( dispose_session, &params );
+    free(ctx->enc_buf);
+    free(ctx->dec_buf);
     free(ctx);
     return SEC_E_OK;
 }
@@ -1932,6 +1951,8 @@ void SECUR32_deinitSchannelSP(void)
             struct schan_context *ctx = schan_free_handle(i, SCHAN_HANDLE_CTX);
             struct session_params params = { ctx->session };
             GNUTLS_CALL( dispose_session, &params );
+            free(ctx->enc_buf);
+            free(ctx->dec_buf);
             free(ctx);
         }
     }

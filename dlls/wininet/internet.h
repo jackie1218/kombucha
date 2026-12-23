@@ -77,7 +77,8 @@ typedef struct
     SecPkgContext_StreamSizes ssl_sizes;
     server_t *server;
     char *ssl_buf;
-    char *extra_buf;
+    char *ssl_read_buf;
+    size_t extra_off;
     size_t extra_len;
     char *peek_msg;
     char *peek_msg_mem;
@@ -333,6 +334,7 @@ typedef struct
     CRITICAL_SECTION headers_section;  /* section to protect the headers array */
     HTTPHEADERW *custHeaders;
     DWORD nCustHeaders;
+    DWORD custHeadersCap;
 
     FILETIME last_modified;
     HANDLE hCacheFile;

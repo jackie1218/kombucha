@@ -80,16 +80,16 @@ SOFTWARE.
 #include "request.h"
 #include "user.h"
 
+#define RGN_DEFAULT_RECTS 2
+
 struct region
 {
     int size;
     int num_rects;
     struct rectangle *rects;
     struct rectangle extents;
+    struct rectangle rects_buf[RGN_DEFAULT_RECTS];
 };
-
-
-#define RGN_DEFAULT_RECTS 2
 
 #define EXTENTCHECK(r1, r2) \
     ((r1)->right > (r2)->left && \
@@ -109,14 +109,23 @@ static inline struct rectangle *add_rect( struct region *reg )
 {
     if (reg->num_rects >= reg->size)
     {
-        struct rectangle *new_rect = realloc( reg->rects, 2 * sizeof(struct rectangle) * reg->size );
-        if (!new_rect)
+        struct rectangle *new_rect;
+        int new_size = reg->size * 2;
+        if (reg->rects == reg->rects_buf)
         {
-            set_error( STATUS_NO_MEMORY );
-            return NULL;
+            if (!(new_rect = mem_alloc( new_size * sizeof(*new_rect) ))) return NULL;
+            memcpy( new_rect, reg->rects_buf, reg->num_rects * sizeof(*new_rect) );
+        }
+        else
+        {
+            if (!(new_rect = realloc( reg->rects, new_size * sizeof(*new_rect) )))
+            {
+                set_error( STATUS_NO_MEMORY );
+                return NULL;
+            }
         }
         reg->rects = new_rect;
-        reg->size *= 2;
+        reg->size = new_size;
     }
     return reg->rects + reg->num_rects++;
 }
@@ -222,7 +231,12 @@ static int region_op( struct region *newReg, const struct region *reg1, const st
     int new_size, ret = 0;
 
     new_size = max( reg1->num_rects, reg2->num_rects ) * 2;
-    if (!(new_rects = mem_alloc( new_size * sizeof(*newReg->rects) ))) return 0;
+    if (new_size <= RGN_DEFAULT_RECTS && newReg != reg1 && newReg != reg2)
+    {
+        new_rects = newReg->rects_buf;
+        new_size = RGN_DEFAULT_RECTS;
+    }
+    else if (!(new_rects = mem_alloc( new_size * sizeof(*newReg->rects) ))) return 0;
 
     newReg->size = new_size;
     newReg->rects = new_rects;
@@ -320,18 +334,28 @@ static int region_op( struct region *newReg, const struct region *reg1, const st
 
     if (newReg->num_rects != curBand) coalesce_region(newReg, prevBand, curBand);
 
-    if ((newReg->num_rects < (newReg->size / 2)) && (newReg->size > 2))
+    if (newReg->rects != newReg->rects_buf)
     {
-        new_size = max( newReg->num_rects, RGN_DEFAULT_RECTS );
-        if ((new_rects = realloc( newReg->rects, sizeof(*newReg->rects) * new_size )))
+        if (newReg->num_rects <= RGN_DEFAULT_RECTS)
         {
-            newReg->rects = new_rects;
-            newReg->size = new_size;
+            memcpy( newReg->rects_buf, newReg->rects, newReg->num_rects * sizeof(*newReg->rects) );
+            free( newReg->rects );
+            newReg->rects = newReg->rects_buf;
+            newReg->size = RGN_DEFAULT_RECTS;
+        }
+        else if ((newReg->num_rects < (newReg->size / 2)) && (newReg->size > RGN_DEFAULT_RECTS))
+        {
+            new_size = newReg->num_rects;
+            if ((new_rects = realloc( newReg->rects, sizeof(*newReg->rects) * new_size )))
+            {
+                newReg->rects = new_rects;
+                newReg->size = new_size;
+            }
         }
     }
     ret = 1;
 done:
-    free( old_rects );
+    if (old_rects != newReg->rects_buf) free( old_rects );
     return ret;
 }
 
@@ -566,11 +590,7 @@ struct region *create_empty_region(void)
     struct region *region;
 
     if (!(region = mem_alloc( sizeof(*region) ))) return NULL;
-    if (!(region->rects = mem_alloc( RGN_DEFAULT_RECTS * sizeof(*region->rects) )))
-    {
-        free( region );
-        return NULL;
-    }
+    region->rects = region->rects_buf;
     region->size = RGN_DEFAULT_RECTS;
     region->num_rects = 0;
     region->extents.left = 0;
@@ -583,7 +603,6 @@ struct region *create_empty_region(void)
 /* create a region from request data */
 struct region *create_region_from_req_data( const void *data, data_size_t size )
 {
-    unsigned int alloc_rects;
     struct region *region;
     const struct rectangle *rects = data;
     int nb_rects = size / sizeof(struct rectangle);
@@ -599,13 +618,20 @@ struct region *create_region_from_req_data( const void *data, data_size_t size )
 
     if (!(region = mem_alloc( sizeof(*region) ))) return NULL;
 
-    alloc_rects = max( nb_rects, RGN_DEFAULT_RECTS );
-    if (!(region->rects = mem_alloc( alloc_rects * sizeof(*region->rects) )))
+    if (nb_rects <= RGN_DEFAULT_RECTS)
     {
-        free( region );
-        return NULL;
+        region->rects = region->rects_buf;
+        region->size = RGN_DEFAULT_RECTS;
     }
-    region->size = alloc_rects;
+    else
+    {
+        if (!(region->rects = mem_alloc( nb_rects * sizeof(*region->rects) )))
+        {
+            free( region );
+            return NULL;
+        }
+        region->size = nb_rects;
+    }
     region->num_rects = nb_rects;
     memcpy( region->rects, rects, nb_rects * sizeof(*rects) );
     set_region_extents( region );
@@ -615,7 +641,7 @@ struct region *create_region_from_req_data( const void *data, data_size_t size )
 /* free a region */
 void free_region( struct region *region )
 {
-    free( region->rects );
+    if (region->rects != region->rects_buf) free( region->rects );
     free( region );
 }
 
@@ -653,25 +679,36 @@ struct rectangle *get_region_data( const struct region *region, data_size_t max_
 /* retrieve the region data for sending to the client and free the region at the same time */
 struct rectangle *get_region_data_and_free( struct region *region, data_size_t max_size, data_size_t *total_size )
 {
-    struct rectangle *ret = region->rects;
+    struct rectangle *ret;
 
     if (!(*total_size = region->num_rects * sizeof(struct rectangle)))
     {
         /* return a single empty rect for empty regions */
         *total_size = sizeof(empty_rect);
         if (max_size >= sizeof(empty_rect))
-        {
             ret = memdup( &empty_rect, sizeof(empty_rect) );
-            free( region->rects );
+        else
+        {
+            set_error( STATUS_BUFFER_OVERFLOW );
+            ret = NULL;
         }
+        if (region->rects != region->rects_buf) free( region->rects );
     }
-
-    if (max_size < *total_size)
+    else if (max_size < *total_size)
     {
-        free( region->rects );
+        if (region->rects != region->rects_buf) free( region->rects );
         set_error( STATUS_BUFFER_OVERFLOW );
         ret = NULL;
     }
+    else if (region->rects == region->rects_buf)
+    {
+        ret = memdup( region->rects, *total_size );
+    }
+    else
+    {
+        ret = region->rects;
+    }
+
     free( region );
     return ret;
 }
@@ -759,12 +796,15 @@ struct region *copy_region( struct region *dst, const struct region *src )
 
     if (dst->size < src->num_rects)
     {
-        struct rectangle *rect = realloc( dst->rects, src->num_rects * sizeof(*rect) );
-        if (!rect)
+        struct rectangle *rect;
+        if (dst->rects == dst->rects_buf)
+            rect = mem_alloc( src->num_rects * sizeof(*rect) );
+        else
         {
-            set_error( STATUS_NO_MEMORY );
-            return NULL;
+            rect = realloc( dst->rects, src->num_rects * sizeof(*rect) );
+            if (!rect) set_error( STATUS_NO_MEMORY );
         }
+        if (!rect) return NULL;
         dst->rects = rect;
         dst->size = src->num_rects;
     }
@@ -787,6 +827,35 @@ struct region *intersect_region( struct region *dst, const struct region *src1,
         dst->extents.bottom = 0;
         return dst;
     }
+
+    if (src1 == src2) return copy_region( dst, src1 );
+
+    if ((src1->num_rects == 1) &&
+        (src1->extents.left <= src2->extents.left) &&
+        (src1->extents.top <= src2->extents.top) &&
+        (src1->extents.right >= src2->extents.right) &&
+        (src1->extents.bottom >= src2->extents.bottom))
+        return copy_region( dst, src2 );
+
+    if ((src2->num_rects == 1) &&
+        (src2->extents.left <= src1->extents.left) &&
+        (src2->extents.top <= src1->extents.top) &&
+        (src2->extents.right >= src1->extents.right) &&
+        (src2->extents.bottom >= src1->extents.bottom))
+        return copy_region( dst, src1 );
+
+    if (src1->num_rects == 1 && src2->num_rects == 1)
+    {
+        struct rectangle rect;
+        rect.left   = max( src1->extents.left, src2->extents.left );
+        rect.top    = max( src1->extents.top, src2->extents.top );
+        rect.right  = min( src1->extents.right, src2->extents.right );
+        rect.bottom = min( src1->extents.bottom, src2->extents.bottom );
+        dst->num_rects = 1;
+        dst->rects[0] = dst->extents = rect;
+        return dst;
+    }
+
     if (!region_op( dst, src1, src2, intersect_overlapping, NULL, NULL )) return NULL;
     set_region_extents( dst );
     return dst;
@@ -798,6 +867,80 @@ struct region *subtract_region( struct region *dst, const struct region *src1,
 {
     if (!src1->num_rects || !src2->num_rects || !EXTENTCHECK(&src1->extents, &src2->extents))
         return copy_region( dst, src1 );
+
+    if (src1 == src2 ||
+        ((src2->num_rects == 1) &&
+         (src2->extents.left <= src1->extents.left) &&
+         (src2->extents.top <= src1->extents.top) &&
+         (src2->extents.right >= src1->extents.right) &&
+         (src2->extents.bottom >= src1->extents.bottom)))
+    {
+        dst->num_rects = 0;
+        dst->extents = empty_rect;
+        return dst;
+    }
+
+    if (src1->num_rects == 1 && src2->num_rects == 1)
+    {
+        struct rectangle r1 = src1->extents, r2 = src2->extents;
+        struct rectangle rects[4];
+        int mid_top = max( r1.top, r2.top );
+        int mid_bot = min( r1.bottom, r2.bottom );
+        int n = 0;
+
+        if (r1.top < r2.top)
+        {
+            rects[n].left   = r1.left;
+            rects[n].top    = r1.top;
+            rects[n].right  = r1.right;
+            rects[n].bottom = r2.top;
+            n++;
+        }
+        if (r1.left < r2.left)
+        {
+            rects[n].left   = r1.left;
+            rects[n].top    = mid_top;
+            rects[n].right  = r2.left;
+            rects[n].bottom = mid_bot;
+            n++;
+        }
+        if (r2.right < r1.right)
+        {
+            rects[n].left   = r2.right;
+            rects[n].top    = mid_top;
+            rects[n].right  = r1.right;
+            rects[n].bottom = mid_bot;
+            n++;
+        }
+        if (r2.bottom < r1.bottom)
+        {
+            rects[n].left   = r1.left;
+            rects[n].top    = r2.bottom;
+            rects[n].right  = r1.right;
+            rects[n].bottom = r1.bottom;
+            n++;
+        }
+
+        if (dst->size < n)
+        {
+            struct rectangle *new_rects;
+            if (dst->rects == dst->rects_buf)
+                new_rects = mem_alloc( n * sizeof(*new_rects) );
+            else
+            {
+                new_rects = realloc( dst->rects, n * sizeof(*new_rects) );
+                if (!new_rects) set_error( STATUS_NO_MEMORY );
+            }
+            if (!new_rects) return NULL;
+            dst->rects = new_rects;
+            dst->size = n;
+        }
+        dst->num_rects = n;
+        memcpy( dst->rects, rects, n * sizeof(*rects) );
+        if (n == 1) dst->extents = rects[0];
+        else set_region_extents( dst );
+        return dst;
+    }
 
     if (!region_op( dst, src1, src2, subtract_overlapping,
                     subtract_non_overlapping, NULL )) return NULL;
@@ -827,6 +970,55 @@ struct region *union_region( struct region *dst, const struct region *src1,
         (src2->extents.bottom >= src1->extents.bottom))
         return copy_region( dst, src2 );
 
+    if (src1->num_rects == 1 && src2->num_rects == 1)
+    {
+        struct rectangle r1 = src1->extents, r2 = src2->extents;
+
+        if (r1.left == r2.left && r1.right == r2.right &&
+            r1.top <= r2.bottom && r2.top <= r1.bottom)
+        {
+            dst->num_rects = 1;
+            dst->rects[0].left   = r1.left;
+            dst->rects[0].top    = min( r1.top, r2.top );
+            dst->rects[0].right  = r1.right;
+            dst->rects[0].bottom = max( r1.bottom, r2.bottom );
+            dst->extents = dst->rects[0];
+            return dst;
+        }
+        if (r1.top == r2.top && r1.bottom == r2.bottom)
+        {
+            if (r1.left <= r2.right && r2.left <= r1.right)
+            {
+                dst->num_rects = 1;
+                dst->rects[0].left   = min( r1.left, r2.left );
+                dst->rects[0].top    = r1.top;
+                dst->rects[0].right  = max( r1.right, r2.right );
+                dst->rects[0].bottom = r1.bottom;
+                dst->extents = dst->rects[0];
+                return dst;
+            }
+            dst->num_rects = 2;
+            if (r1.left < r2.left) { dst->rects[0] = r1; dst->rects[1] = r2; }
+            else                   { dst->rects[0] = r2; dst->rects[1] = r1; }
+            dst->extents.left   = dst->rects[0].left;
+            dst->extents.top    = r1.top;
+            dst->extents.right  = dst->rects[1].right;
+            dst->extents.bottom = r1.bottom;
+            return dst;
+        }
+        if (r1.bottom <= r2.top || r2.bottom <= r1.top)
+        {
+            dst->num_rects = 2;
+            if (r1.top < r2.top) { dst->rects[0] = r1; dst->rects[1] = r2; }
+            else                 { dst->rects[0] = r2; dst->rects[1] = r1; }
+            dst->extents.left   = min( r1.left, r2.left );
+            dst->extents.top    = dst->rects[0].top;
+            dst->extents.right  = max( r1.right, r2.right );
+            dst->extents.bottom = dst->rects[1].bottom;
+            return dst;
+        }
+    }
+
     if (!region_op( dst, src1, src2, union_overlapping,
                     union_non_overlapping, union_non_overlapping )) return NULL;
 
@@ -841,16 +1033,28 @@ struct region *union_region( struct region *dst, const struct region *src1,
 struct region *xor_region( struct region *dst, const struct region *src1,
                            const struct region *src2 )
 {
-    struct region *tmp = create_empty_region();
+    struct region tmp;
 
-    if (!tmp) return NULL;
+    if (src1 == src2)
+    {
+        dst->num_rects = 0;
+        dst->extents = empty_rect;
+        return dst;
+    }
+    if (!src1->num_rects) return copy_region( dst, src2 );
+    if (!src2->num_rects) return copy_region( dst, src1 );
 
-    if (!subtract_region( tmp, src1, src2 ) ||
+    tmp.rects = tmp.rects_buf;
+    tmp.size = RGN_DEFAULT_RECTS;
+    tmp.num_rects = 0;
+    tmp.extents = empty_rect;
+
+    if (!subtract_region( &tmp, src1, src2 ) ||
         !subtract_region( dst, src2, src1 ) ||
-        !union_region( dst, dst, tmp ))
+        !union_region( dst, dst, &tmp ))
         dst = NULL;
 
-    free_region( tmp );
+    if (tmp.rects != tmp.rects_buf) free( tmp.rects );
     return dst;
 }
 
@@ -858,6 +1062,11 @@ struct region *xor_region( struct region *dst, const struct region *src1,
 int point_in_region( struct region *region, int x, int y )
 {
     const struct rectangle *ptr, *end;
+
+    if (!region->num_rects) return 0;
+    if (x < region->extents.left || x >= region->extents.right ||
+        y < region->extents.top || y >= region->extents.bottom) return 0;
+    if (region->num_rects == 1) return 1;
 
     for (ptr = region->rects, end = region->rects + region->num_rects; ptr < end; ptr++)
     {
@@ -875,6 +1084,9 @@ int point_in_region( struct region *region, int x, int y )
 int rect_in_region( struct region *region, const struct rectangle *rect )
 {
     const struct rectangle *ptr, *end;
+
+    if (!region->num_rects || !EXTENTCHECK( &region->extents, rect )) return 0;
+    if (region->num_rects == 1) return 1;
 
     for (ptr = region->rects, end = region->rects + region->num_rects; ptr < end; ptr++)
     {

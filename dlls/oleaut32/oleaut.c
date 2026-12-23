@@ -96,7 +96,13 @@ typedef struct {
 } bstr_t;
 
 #define BUCKET_SIZE 16
-#define BUCKET_BUFFER_SIZE 6
+#define BUCKET_BUFFER_SIZE 32
+
+#ifdef _WIN64
+#define BSTR_CACHE_MAGIC_MASK  0xffff0000u
+#define BSTR_CACHE_MAGIC       0xb57a0000u
+#define BSTR_CACHE_FREED_MAGIC 0xb57f0000u
+#endif
 
 typedef struct {
     unsigned short head;
@@ -177,6 +183,7 @@ static inline bstr_cache_entry_t *get_cache_entry_from_alloc_size(SIZE_T alloc_s
 static bstr_t *alloc_bstr(size_t size)
 {
     bstr_cache_entry_t *cache_entry = get_cache_entry(size);
+    size_t alloc_size;
     bstr_t *ret;
 
     if(cache_entry) {
@@ -202,14 +209,23 @@ static bstr_t *alloc_bstr(size_t size)
                 memset(ret, ARENA_INUSE_FILLER, fill_size);
                 memset((char *)ret+fill_size, ARENA_TAIL_FILLER, bstr_alloc_size(size)-fill_size);
             }
+#ifdef _WIN64
+            ret->pad = BSTR_CACHE_MAGIC | (unsigned)(cache_entry - bstr_cache);
+#endif
             ret->size = size;
             return ret;
         }
     }
 
-    ret = CoTaskMemAlloc(bstr_alloc_size(size));
-    if(ret)
+    alloc_size = bstr_alloc_size(size);
+    ret = CoTaskMemAlloc(alloc_size);
+    if(ret) {
+#ifdef _WIN64
+        SIZE_T cache_idx = (alloc_size - BUCKET_SIZE) / BUCKET_SIZE;
+        ret->pad = (cache_idx < ARRAY_SIZE(bstr_cache)) ? (BSTR_CACHE_MAGIC | (DWORD)cache_idx) : 0;
+#endif
         ret->size = size;
+    }
     return ret;
 }
 
@@ -309,7 +325,7 @@ void WINAPI DECLSPEC_HOTPATCH SysFreeString(BSTR str)
 {
     bstr_cache_entry_t *cache_entry;
     bstr_t *bstr;
-    IMalloc *malloc = get_malloc();
+    IMalloc *malloc;
     SIZE_T alloc_size;
 
     if(!str)
@@ -320,6 +336,50 @@ void WINAPI DECLSPEC_HOTPATCH SysFreeString(BSTR str)
 
     bstr = bstr_from_str(str);
 
+#ifdef _WIN64
+    if (bstr_cache_enabled) {
+        DWORD tag = bstr->pad;
+        if ((tag & BSTR_CACHE_MAGIC_MASK) == BSTR_CACHE_FREED_MAGIC) {
+            WARN_(heap)("String already is in cache!\n");
+            return;
+        }
+        if ((tag & BSTR_CACHE_MAGIC_MASK) == BSTR_CACHE_MAGIC) {
+            unsigned cache_idx = tag & 0xffffu;
+            cache_entry = get_cache_entry_from_idx(cache_idx);
+            if (cache_entry) {
+                EnterCriticalSection(&cs_bstr_cache);
+
+                if ((bstr->pad & BSTR_CACHE_MAGIC_MASK) == BSTR_CACHE_FREED_MAGIC) {
+                    WARN_(heap)("String already is in cache!\n");
+                    LeaveCriticalSection(&cs_bstr_cache);
+                    return;
+                }
+
+                if (cache_entry->cnt < ARRAY_SIZE(cache_entry->buf)) {
+                    bstr->pad = BSTR_CACHE_FREED_MAGIC | cache_idx;
+                    cache_entry->buf[(cache_entry->head+cache_entry->cnt) % BUCKET_BUFFER_SIZE] = bstr;
+                    cache_entry->cnt++;
+
+                    if (WARN_ON(heap)) {
+                        unsigned i, n = (((SIZE_T)cache_idx + 1) * BUCKET_SIZE - FIELD_OFFSET(bstr_t, u.ptr)) / sizeof(DWORD);
+                        for (i = 0; i < n; i++)
+                            bstr->u.dwptr[i] = ARENA_FREE_FILLER;
+                    }
+
+                    LeaveCriticalSection(&cs_bstr_cache);
+                    return;
+                }
+
+                bstr->pad = 0;
+                LeaveCriticalSection(&cs_bstr_cache);
+                CoTaskMemFree(bstr);
+                return;
+            }
+        }
+    }
+#endif
+
+    malloc = get_malloc();
     alloc_size = IMalloc_GetSize(malloc, bstr);
     if (alloc_size == ~0UL)
         return;
@@ -341,6 +401,9 @@ void WINAPI DECLSPEC_HOTPATCH SysFreeString(BSTR str)
         }
 
         if(cache_entry->cnt < ARRAY_SIZE(cache_entry->buf)) {
+#ifdef _WIN64
+            bstr->pad = BSTR_CACHE_FREED_MAGIC | (unsigned)(cache_entry - bstr_cache);
+#endif
             cache_entry->buf[(cache_entry->head+cache_entry->cnt) % BUCKET_BUFFER_SIZE] = bstr;
             cache_entry->cnt++;
 
@@ -357,6 +420,9 @@ void WINAPI DECLSPEC_HOTPATCH SysFreeString(BSTR str)
         LeaveCriticalSection(&cs_bstr_cache);
     }
 
+#ifdef _WIN64
+    bstr->pad = 0;
+#endif
     CoTaskMemFree(bstr);
 }
 
@@ -428,11 +494,33 @@ int WINAPI SysReAllocStringLen(BSTR* old, const OLECHAR* str, unsigned int len)
 
     if (*old!=NULL) {
       DWORD newbytelen = len*sizeof(WCHAR);
+      size_t new_alloc_size = bstr_alloc_size(newbytelen);
       bstr_t *old_bstr = bstr_from_str(*old);
-      bstr_t *bstr = CoTaskMemRealloc(old_bstr, bstr_alloc_size(newbytelen));
+      bstr_t *bstr;
+
+#ifdef _WIN64
+      if ((old_bstr->pad & BSTR_CACHE_MAGIC_MASK) == BSTR_CACHE_MAGIC) {
+        size_t cur_alloc_size = ((size_t)(old_bstr->pad & 0xffffu) + 1) * BUCKET_SIZE;
+        if (new_alloc_size <= cur_alloc_size &&
+            (bstr_cache_enabled || new_alloc_size == cur_alloc_size)) {
+          old_bstr->size = newbytelen;
+          if (str && old_bstr->u.str != str) memmove(old_bstr->u.str, str, newbytelen);
+          old_bstr->u.str[len] = 0;
+          return TRUE;
+        }
+      }
+#endif
+
+      bstr = CoTaskMemRealloc(old_bstr, new_alloc_size);
 
       if (!bstr) return FALSE;
 
+#ifdef _WIN64
+      {
+        SIZE_T cache_idx = (new_alloc_size - BUCKET_SIZE) / BUCKET_SIZE;
+        bstr->pad = (cache_idx < ARRAY_SIZE(bstr_cache)) ? (BSTR_CACHE_MAGIC | (DWORD)cache_idx) : 0;
+      }
+#endif
       *old = bstr->u.str;
       bstr->size = newbytelen;
       /* The old string data is still there when str is NULL */
@@ -511,6 +599,33 @@ INT WINAPI SysReAllocString(LPBSTR old,LPCOLESTR str)
      */
     if (old==NULL)
       return 0;
+
+#ifdef _WIN64
+    if (*old && str && !InterlockedCompareExchange(&bstr_ref_count_active, 0, 0))
+    {
+      unsigned int len = lstrlenW(str);
+      if (len < ((UINT_MAX-sizeof(WCHAR)-sizeof(DWORD))/sizeof(WCHAR)))
+      {
+        DWORD newbytelen = len * sizeof(WCHAR);
+        size_t new_alloc_size = bstr_alloc_size(newbytelen);
+        bstr_t *old_bstr = bstr_from_str(*old);
+
+        if ((old_bstr->pad & BSTR_CACHE_MAGIC_MASK) == BSTR_CACHE_MAGIC)
+        {
+          size_t cur_alloc_size = ((size_t)(old_bstr->pad & 0xffffu) + 1) * BUCKET_SIZE;
+          if (new_alloc_size <= cur_alloc_size &&
+              (bstr_cache_enabled || new_alloc_size == cur_alloc_size))
+          {
+            if (old_bstr->u.str != str)
+              memmove(old_bstr->u.str, str, newbytelen);
+            old_bstr->size = newbytelen;
+            old_bstr->u.str[len] = 0;
+            return 1;
+          }
+        }
+      }
+    }
+#endif
 
     /*
      * Make sure we free the old string.
@@ -1230,6 +1345,8 @@ HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID iid, LPVOID *ppv)
     return OLEAUTPS_DllGetClassObject(rclsid, iid, ppv);
 }
 
+extern void varfmt_cleanup_cache(void);
+
 /*****************************************************************************
  *              DllMain         [OLEAUT32.@]
  */
@@ -1237,6 +1354,8 @@ BOOL WINAPI DllMain(HINSTANCE hInstDll, DWORD fdwReason, LPVOID lpvReserved)
 {
     if(fdwReason == DLL_PROCESS_ATTACH)
         bstr_cache_enabled = !GetEnvironmentVariableW(L"oanocache", NULL, 0);
+    else if(fdwReason == DLL_PROCESS_DETACH && !lpvReserved)
+        varfmt_cleanup_cache();
 
     return OLEAUTPS_DllMain( hInstDll, fdwReason, lpvReserved );
 }
@@ -1398,6 +1517,9 @@ void WINAPI OACleanup(void)
             bstr_t *bstr = bstr_cache[i].buf[bstr_cache[i].head++];
             bstr_cache[i].head %= BUCKET_BUFFER_SIZE;
             bstr_cache[i].cnt--;
+#ifdef _WIN64
+            bstr->pad = 0;
+#endif
             IMalloc_Free(malloc, bstr);
         }
     }

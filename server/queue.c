@@ -1559,7 +1559,13 @@ static void free_timer( struct msg_queue *queue, struct timer *timer )
 static void restart_timer( struct msg_queue *queue, struct timer *timer )
 {
     list_remove( &timer->entry );
-    while (-timer->when <= monotonic_time) timer->when -= (timeout_t)timer->rate * 10000;
+    if (-timer->when <= monotonic_time)
+    {
+        timeout_t period = (timeout_t)timer->rate * 10000;
+        timeout_t elapsed = monotonic_time + timer->when;
+        if (elapsed < period) timer->when -= period;
+        else timer->when = -monotonic_time - (period - elapsed % period);
+    }
     link_timer( queue, timer );
     set_next_timer( queue );
 }

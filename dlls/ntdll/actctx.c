@@ -581,6 +581,14 @@ typedef struct _ACTIVATION_CONTEXT
     struct guidsection_header *comserver_section;
     struct guidsection_header *ifaceps_section;
     struct guidsection_header *clrsurrogate_section;
+    ULONG                      wndclass_section_size;
+    ULONG                      dllredirect_section_size;
+    ULONG                      progid_section_size;
+    ULONG                      activatable_class_section_size;
+    ULONG                      tlib_section_size;
+    ULONG                      comserver_section_size;
+    ULONG                      ifaceps_section_size;
+    ULONG                      clrsurrogate_section_size;
 } ACTIVATION_CONTEXT;
 
 struct actctx_loader
@@ -3500,7 +3508,40 @@ static NTSTATUS find_query_actctx( ACTIVATION_CONTEXT **actctx, DWORD flags, ULO
     return status;
 }
 
-static NTSTATUS build_dllredirect_section(ACTIVATION_CONTEXT* actctx, struct strsection_header **section)
+static int __cdecl cmp_string_index( const void *p1, const void *p2 )
+{
+    const struct string_index *a = p1, *b = p2;
+    if (a->hash != b->hash) return a->hash < b->hash ? -1 : 1;
+    if (a->name_offset != b->name_offset) return a->name_offset < b->name_offset ? -1 : 1;
+    if (a->data_offset != b->data_offset) return a->data_offset < b->data_offset ? -1 : 1;
+    return 0;
+}
+
+static void sort_string_index( struct strsection_header *section )
+{
+    if (section->count > 1)
+        qsort( (BYTE *)section + section->index_offset, section->count,
+               sizeof(struct string_index), cmp_string_index );
+}
+
+static int __cdecl cmp_guid_index( const void *p1, const void *p2 )
+{
+    const struct guid_index *a = p1, *b = p2;
+    int r = memcmp( &a->guid, &b->guid, sizeof(GUID) );
+    if (r) return r;
+    if ((a->data_len != 0) != (b->data_len != 0)) return a->data_len ? -1 : 1;
+    if (a->data_offset != b->data_offset) return a->data_offset < b->data_offset ? -1 : 1;
+    return 0;
+}
+
+static void sort_guid_index( struct guidsection_header *section )
+{
+    if (section->count > 1)
+        qsort( (BYTE *)section + section->index_offset, section->count,
+               sizeof(struct guid_index), cmp_guid_index );
+}
+
+static NTSTATUS build_dllredirect_section(ACTIVATION_CONTEXT* actctx, struct strsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, total_len = 0, dll_count = 0;
     struct strsection_header *header;
@@ -3604,58 +3645,64 @@ static NTSTATUS build_dllredirect_section(ACTIVATION_CONTEXT* actctx, struct str
         }
     }
 
+    sort_string_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
 
 static struct string_index *find_string_index(const struct strsection_header *section, const UNICODE_STRING *name)
 {
-    struct string_index *iter, *index = NULL;
+    struct string_index *entries;
     UNICODE_STRING str;
-    ULONG hash = 0, i;
+    ULONG hash = 0, lo = 0, hi = section->count;
+
+    if (!hi) return NULL;
 
     RtlHashUnicodeString(name, TRUE, HASH_STRING_ALGORITHM_X65599, &hash);
-    iter = (struct string_index*)((BYTE*)section + section->index_offset);
+    entries = (struct string_index*)((BYTE*)section + section->index_offset);
 
-    for (i = 0; i < section->count; i++)
+    while (lo < hi)
     {
-        if (iter->hash == hash)
-        {
-            str.Buffer = (WCHAR *)((BYTE *)section + iter->name_offset);
-            str.Length = iter->name_len;
-            if (RtlEqualUnicodeString( &str, name, TRUE ))
-            {
-                index = iter;
-                break;
-            }
-            else
-                WARN("hash collision 0x%08lx, %s, %s\n", hash, debugstr_us(name), debugstr_us(&str));
-        }
-        iter++;
+        ULONG mid = lo + ((hi - lo) >> 1);
+        if (entries[mid].hash < hash) lo = mid + 1;
+        else hi = mid;
     }
 
-    return index;
+    for (; lo < section->count && entries[lo].hash == hash; lo++)
+    {
+        str.Buffer = (WCHAR *)((BYTE *)section + entries[lo].name_offset);
+        str.Length = entries[lo].name_len;
+        if (RtlEqualUnicodeString( &str, name, TRUE ))
+            return &entries[lo];
+        else
+            WARN("hash collision 0x%08lx, %s, %s\n", hash, debugstr_us(name), debugstr_us(&str));
+    }
+
+    return NULL;
 }
 
 static struct guid_index *find_guid_index(const struct guidsection_header *section, const GUID *guid)
 {
-    struct guid_index *iter, *index = NULL;
-    ULONG i;
+    struct guid_index *entries;
+    ULONG lo = 0, hi = section->count;
 
-    iter = (struct guid_index*)((BYTE*)section + section->index_offset);
+    if (!hi) return NULL;
 
-    for (i = 0; i < section->count; i++)
+    entries = (struct guid_index*)((BYTE*)section + section->index_offset);
+
+    while (lo < hi)
     {
-        if (!memcmp(guid, &iter->guid, sizeof(*guid)))
-        {
-            index = iter;
-            break;
-        }
-        iter++;
+        ULONG mid = lo + ((hi - lo) >> 1);
+        if (memcmp( &entries[mid].guid, guid, sizeof(*guid) ) < 0) lo = mid + 1;
+        else hi = mid;
     }
 
-    return index;
+    if (lo < section->count && !memcmp( &entries[lo].guid, guid, sizeof(*guid) ))
+        return &entries[lo];
+
+    return NULL;
 }
 
 static inline ACTIVATION_CONTEXT_DATA_DLL_REDIRECTION *get_dllredirect_data(ACTIVATION_CONTEXT *ctxt, struct string_index *index)
@@ -3671,13 +3718,15 @@ static NTSTATUS find_dll_redirection(ACTIVATION_CONTEXT* actctx, const UNICODE_S
 
     if (!(actctx->sections & DLLREDIRECT_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->dllredirect_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->dllredirect_section))
     {
         struct strsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_dllredirect_section(actctx, &section);
+        NTSTATUS status = build_dllredirect_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->dllredirect_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->dllredirect_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
@@ -3695,7 +3744,7 @@ static NTSTATUS find_dll_redirection(ACTIVATION_CONTEXT* actctx, const UNICODE_S
         data->lpSectionGlobalData = NULL;
         data->ulSectionGlobalDataLength = 0;
         data->lpSectionBase = actctx->dllredirect_section;
-        data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->dllredirect_section );
+        data->ulSectionTotalLength = actctx->dllredirect_section_size;
         data->hActCtx = NULL;
 
         if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -3705,17 +3754,12 @@ static NTSTATUS find_dll_redirection(ACTIVATION_CONTEXT* actctx, const UNICODE_S
     return STATUS_SUCCESS;
 }
 
-static inline struct string_index *get_wndclass_first_index(ACTIVATION_CONTEXT *actctx)
-{
-    return (struct string_index*)((BYTE*)actctx->wndclass_section + actctx->wndclass_section->index_offset);
-}
-
 static inline struct wndclass_redirect_data *get_wndclass_data(ACTIVATION_CONTEXT *ctxt, struct string_index *index)
 {
     return (struct wndclass_redirect_data*)((BYTE*)ctxt->wndclass_section + index->data_offset);
 }
 
-static NTSTATUS build_wndclass_section(ACTIVATION_CONTEXT* actctx, struct strsection_header **section)
+static NTSTATUS build_wndclass_section(ACTIVATION_CONTEXT* actctx, struct strsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, k, total_len = 0, class_count = 0;
     struct wndclass_redirect_data *data;
@@ -3847,7 +3891,9 @@ static NTSTATUS build_wndclass_section(ACTIVATION_CONTEXT* actctx, struct strsec
         }
     }
 
+    sort_string_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -3855,46 +3901,25 @@ static NTSTATUS build_wndclass_section(ACTIVATION_CONTEXT* actctx, struct strsec
 static NTSTATUS find_window_class(ACTIVATION_CONTEXT* actctx, const UNICODE_STRING *name,
                                   PACTCTX_SECTION_KEYED_DATA data)
 {
-    struct string_index *iter, *index = NULL;
+    struct string_index *index;
     struct wndclass_redirect_data *class;
-    UNICODE_STRING str;
-    ULONG hash;
-    int i;
 
     if (!(actctx->sections & WINDOWCLASS_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->wndclass_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->wndclass_section))
     {
         struct strsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_wndclass_section(actctx, &section);
+        NTSTATUS status = build_wndclass_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->wndclass_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->wndclass_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
 
-    hash = 0;
-    RtlHashUnicodeString(name, TRUE, HASH_STRING_ALGORITHM_X65599, &hash);
-    iter = get_wndclass_first_index(actctx);
-
-    for (i = 0; i < actctx->wndclass_section->count; i++)
-    {
-        if (iter->hash == hash)
-        {
-            str.Buffer = (WCHAR *)((BYTE *)actctx->wndclass_section + iter->name_offset);
-            str.Length = iter->name_len;
-            if (RtlEqualUnicodeString( &str, name, TRUE ))
-            {
-                index = iter;
-                break;
-            }
-            else
-                WARN("hash collision 0x%08lx, %s, %s\n", hash, debugstr_us(name), debugstr_us(&str));
-        }
-        iter++;
-    }
-
+    index = find_string_index(actctx->wndclass_section, name);
     if (!index) return STATUS_SXS_KEY_NOT_FOUND;
 
     if (data)
@@ -3908,7 +3933,7 @@ static NTSTATUS find_window_class(ACTIVATION_CONTEXT* actctx, const UNICODE_STRI
         data->lpSectionGlobalData = NULL;
         data->ulSectionGlobalDataLength = 0;
         data->lpSectionBase = actctx->wndclass_section;
-        data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->wndclass_section );
+        data->ulSectionTotalLength = actctx->wndclass_section_size;
         data->hActCtx = NULL;
 
         if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -3918,17 +3943,12 @@ static NTSTATUS find_window_class(ACTIVATION_CONTEXT* actctx, const UNICODE_STRI
     return STATUS_SUCCESS;
 }
 
-static inline struct string_index *get_activatable_class_first_index(ACTIVATION_CONTEXT *actctx)
-{
-    return (struct string_index *)((BYTE *)actctx->activatable_class_section + actctx->activatable_class_section->index_offset);
-}
-
 static inline struct activatable_class_data *get_activatable_class_data(ACTIVATION_CONTEXT *ctxt, struct string_index *index)
 {
     return (struct activatable_class_data *)((BYTE *)ctxt->activatable_class_section + index->data_offset);
 }
 
-static NTSTATUS build_activatable_class_section(ACTIVATION_CONTEXT *actctx, struct strsection_header **section)
+static NTSTATUS build_activatable_class_section(ACTIVATION_CONTEXT *actctx, struct strsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, k, total_len = 0, class_count = 0, global_offset = 0, global_len = 0;
     struct activatable_class_data *data;
@@ -4047,7 +4067,9 @@ static NTSTATUS build_activatable_class_section(ACTIVATION_CONTEXT *actctx, stru
         }
     }
 
+    sort_string_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -4055,46 +4077,25 @@ static NTSTATUS build_activatable_class_section(ACTIVATION_CONTEXT *actctx, stru
 static NTSTATUS find_activatable_class(ACTIVATION_CONTEXT* actctx, const UNICODE_STRING *name,
                                        PACTCTX_SECTION_KEYED_DATA data)
 {
-    struct string_index *iter, *index = NULL;
+    struct string_index *index;
     struct activatable_class_data *class;
-    UNICODE_STRING str;
-    ULONG hash;
-    int i;
 
     if (!(actctx->sections & ACTIVATABLE_CLASS_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->activatable_class_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->activatable_class_section))
     {
         struct strsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_activatable_class_section(actctx, &section);
+        NTSTATUS status = build_activatable_class_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->activatable_class_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->activatable_class_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
 
-    hash = 0;
-    RtlHashUnicodeString(name, TRUE, HASH_STRING_ALGORITHM_X65599, &hash);
-    iter = get_activatable_class_first_index(actctx);
-
-    for (i = 0; i < actctx->activatable_class_section->count; i++)
-    {
-        if (iter->hash == hash)
-        {
-            str.Buffer = (WCHAR *)((BYTE *)actctx->activatable_class_section + iter->name_offset);
-            str.Length = iter->name_len;
-            if (RtlEqualUnicodeString( &str, name, TRUE ))
-            {
-                index = iter;
-                break;
-            }
-            else
-                WARN("hash collision 0x%08lx, %s, %s\n", hash, debugstr_us(name), debugstr_us(&str));
-        }
-        iter++;
-    }
-
+    index = find_string_index(actctx->activatable_class_section, name);
     if (!index) return STATUS_SXS_KEY_NOT_FOUND;
 
     if (data)
@@ -4108,7 +4109,7 @@ static NTSTATUS find_activatable_class(ACTIVATION_CONTEXT* actctx, const UNICODE
         data->lpSectionGlobalData = (BYTE *)actctx->activatable_class_section + actctx->activatable_class_section->global_offset;
         data->ulSectionGlobalDataLength = actctx->activatable_class_section->global_len;
         data->lpSectionBase = actctx->activatable_class_section;
-        data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->activatable_class_section );
+        data->ulSectionTotalLength = actctx->activatable_class_section_size;
         data->hActCtx = NULL;
 
         if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -4118,7 +4119,7 @@ static NTSTATUS find_activatable_class(ACTIVATION_CONTEXT* actctx, const UNICODE
     return STATUS_SUCCESS;
 }
 
-static NTSTATUS build_tlib_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section)
+static NTSTATUS build_tlib_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, k, total_len = 0, tlib_count = 0, names_len = 0;
     struct guidsection_header *header;
@@ -4237,7 +4238,9 @@ static NTSTATUS build_tlib_section(ACTIVATION_CONTEXT* actctx, struct guidsectio
         }
     }
 
+    sort_guid_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -4254,13 +4257,15 @@ static NTSTATUS find_tlib_redirection(ACTIVATION_CONTEXT* actctx, const GUID *gu
 
     if (!(actctx->sections & TLIBREDIRECT_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->tlib_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->tlib_section))
     {
         struct guidsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_tlib_section(actctx, &section);
+        NTSTATUS status = build_tlib_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->tlib_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->tlib_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
@@ -4277,7 +4282,7 @@ static NTSTATUS find_tlib_redirection(ACTIVATION_CONTEXT* actctx, const GUID *gu
     data->lpSectionGlobalData = (BYTE*)actctx->tlib_section + actctx->tlib_section->names_offset;
     data->ulSectionGlobalDataLength = actctx->tlib_section->names_len;
     data->lpSectionBase = actctx->tlib_section;
-    data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->tlib_section );
+    data->ulSectionTotalLength = actctx->tlib_section_size;
     data->hActCtx = NULL;
 
     if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -4523,7 +4528,7 @@ static void add_comserver_record(const struct guidsection_header *section, const
     }
 }
 
-static NTSTATUS build_comserver_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section)
+static NTSTATUS build_comserver_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, total_len = 0, class_count = 0, names_len = 0;
     struct guidsection_header *header;
@@ -4570,7 +4575,9 @@ static NTSTATUS build_comserver_section(ACTIVATION_CONTEXT* actctx, struct guids
         }
     }
 
+    sort_guid_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -4587,13 +4594,15 @@ static NTSTATUS find_comserver_redirection(ACTIVATION_CONTEXT* actctx, const GUI
 
     if (!(actctx->sections & SERVERREDIRECT_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->comserver_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->comserver_section))
     {
         struct guidsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_comserver_section(actctx, &section);
+        NTSTATUS status = build_comserver_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->comserver_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->comserver_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
@@ -4611,7 +4620,7 @@ static NTSTATUS find_comserver_redirection(ACTIVATION_CONTEXT* actctx, const GUI
     data->lpSectionGlobalData = (BYTE*)actctx->comserver_section + actctx->comserver_section->names_offset;
     data->ulSectionGlobalDataLength = actctx->comserver_section->names_len;
     data->lpSectionBase = actctx->comserver_section;
-    data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->comserver_section );
+    data->ulSectionTotalLength = actctx->comserver_section_size;
     data->hActCtx = NULL;
 
     if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -4715,7 +4724,7 @@ static void add_ifaceps_record(struct guidsection_header *section, struct entity
     }
 }
 
-static NTSTATUS build_ifaceps_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section)
+static NTSTATUS build_ifaceps_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, total_len = 0, count = 0;
     struct guidsection_header *header;
@@ -4760,7 +4769,9 @@ static NTSTATUS build_ifaceps_section(ACTIVATION_CONTEXT* actctx, struct guidsec
         }
     }
 
+    sort_guid_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -4777,13 +4788,15 @@ static NTSTATUS find_cominterface_redirection(ACTIVATION_CONTEXT* actctx, const 
 
     if (!(actctx->sections & IFACEREDIRECT_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->ifaceps_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->ifaceps_section))
     {
         struct guidsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_ifaceps_section(actctx, &section);
+        NTSTATUS status = build_ifaceps_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->ifaceps_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->ifaceps_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
@@ -4799,7 +4812,7 @@ static NTSTATUS find_cominterface_redirection(ACTIVATION_CONTEXT* actctx, const 
     data->lpSectionGlobalData = NULL;
     data->ulSectionGlobalDataLength = 0;
     data->lpSectionBase = actctx->ifaceps_section;
-    data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->ifaceps_section );
+    data->ulSectionTotalLength = actctx->ifaceps_section_size;
     data->hActCtx = NULL;
 
     if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -4808,7 +4821,7 @@ static NTSTATUS find_cominterface_redirection(ACTIVATION_CONTEXT* actctx, const 
     return STATUS_SUCCESS;
 }
 
-static NTSTATUS build_clr_surrogate_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section)
+static NTSTATUS build_clr_surrogate_section(ACTIVATION_CONTEXT* actctx, struct guidsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, total_len = 0, count = 0;
     struct guidsection_header *header;
@@ -4908,7 +4921,9 @@ static NTSTATUS build_clr_surrogate_section(ACTIVATION_CONTEXT* actctx, struct g
         }
     }
 
+    sort_guid_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -4925,13 +4940,15 @@ static NTSTATUS find_clr_surrogate(ACTIVATION_CONTEXT* actctx, const GUID *guid,
 
     if (!(actctx->sections & CLRSURROGATES_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->clrsurrogate_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->clrsurrogate_section))
     {
         struct guidsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_clr_surrogate_section(actctx, &section);
+        NTSTATUS status = build_clr_surrogate_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->clrsurrogate_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->clrsurrogate_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
@@ -4951,7 +4968,7 @@ static NTSTATUS find_clr_surrogate(ACTIVATION_CONTEXT* actctx, const GUID *guid,
     data->lpSectionGlobalData = NULL;
     data->ulSectionGlobalDataLength = 0;
     data->lpSectionBase = actctx->clrsurrogate_section;
-    data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->clrsurrogate_section );
+    data->ulSectionTotalLength = actctx->clrsurrogate_section_size;
     data->hActCtx = NULL;
 
     if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -5061,7 +5078,7 @@ static void add_progid_record(ACTIVATION_CONTEXT* actctx, struct strsection_head
     }
 }
 
-static NTSTATUS build_progid_section(ACTIVATION_CONTEXT* actctx, struct strsection_header **section)
+static NTSTATUS build_progid_section(ACTIVATION_CONTEXT* actctx, struct strsection_header **section, ULONG *section_size)
 {
     unsigned int i, j, total_len = 0, count = 0;
     struct strsection_header *header;
@@ -5110,7 +5127,9 @@ static NTSTATUS build_progid_section(ACTIVATION_CONTEXT* actctx, struct strsecti
         }
     }
 
+    sort_string_index(header);
     *section = header;
+    *section_size = total_len;
 
     return STATUS_SUCCESS;
 }
@@ -5128,24 +5147,28 @@ static NTSTATUS find_progid_redirection(ACTIVATION_CONTEXT* actctx, const UNICOD
 
     if (!(actctx->sections & PROGIDREDIRECT_SECTION)) return STATUS_SXS_KEY_NOT_FOUND;
 
-    if (!actctx->comserver_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->comserver_section))
     {
         struct guidsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_comserver_section(actctx, &section);
+        NTSTATUS status = build_comserver_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->comserver_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->comserver_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
 
-    if (!actctx->progid_section)
+    if (!ReadPointerAcquire((void * volatile *)&actctx->progid_section))
     {
         struct strsection_header *section;
+        ULONG section_size;
 
-        NTSTATUS status = build_progid_section(actctx, &section);
+        NTSTATUS status = build_progid_section(actctx, &section, &section_size);
         if (status) return status;
 
+        WriteNoFence((LONG *)&actctx->progid_section_size, section_size);
         if (InterlockedCompareExchangePointer((void**)&actctx->progid_section, section, NULL))
             RtlFreeHeap(GetProcessHeap(), 0, section);
     }
@@ -5163,7 +5186,7 @@ static NTSTATUS find_progid_redirection(ACTIVATION_CONTEXT* actctx, const UNICOD
         data->lpSectionGlobalData = (BYTE*)actctx->progid_section + actctx->progid_section->global_offset;
         data->ulSectionGlobalDataLength = actctx->progid_section->global_len;
         data->lpSectionBase = actctx->progid_section;
-        data->ulSectionTotalLength = RtlSizeHeap( GetProcessHeap(), 0, actctx->progid_section );
+        data->ulSectionTotalLength = actctx->progid_section_size;
         data->hActCtx = NULL;
 
         if (data->cbSize >= FIELD_OFFSET(ACTCTX_SECTION_KEYED_DATA, ulAssemblyRosterIndex) + sizeof(ULONG))
@@ -5569,7 +5592,13 @@ NTSTATUS WINAPI RtlActivateActivationContextEx( ULONG flags, TEB *teb, ACTIVATIO
     ACTIVATION_CONTEXT_STACK *actctx_stack = teb->ActivationContextStackPointer;
     RTL_ACTIVATION_CONTEXT_STACK_FRAME *frame;
 
-    frame = RtlAllocateHeap( GetProcessHeap(), HEAP_GENERATE_EXCEPTIONS, sizeof(*frame) );
+    C_ASSERT( sizeof(*frame) >= sizeof(LIST_ENTRY) );
+
+    if (actctx_stack->FrameListCache.Flink && !IsListEmpty( &actctx_stack->FrameListCache ))
+        frame = (RTL_ACTIVATION_CONTEXT_STACK_FRAME *)RemoveHeadList( &actctx_stack->FrameListCache );
+    else
+        frame = RtlAllocateHeap( GetProcessHeap(), HEAP_GENERATE_EXCEPTIONS, sizeof(*frame) );
+
     frame->Previous = actctx_stack->ActiveFrame;
     frame->ActivationContext = actctx;
     frame->Flags = NTDLL_ACTCTX_STACK_FRAME_HEAP_ALLOCATED;
@@ -5606,11 +5635,15 @@ void WINAPI RtlDeactivateActivationContext( ULONG flags, ULONG_PTR cookie )
     /* pop everything up to and including frame */
     actctx_stack->ActiveFrame = frame->Previous;
 
+    if (!actctx_stack->FrameListCache.Flink)
+        InitializeListHead( &actctx_stack->FrameListCache );
+
     while (top != actctx_stack->ActiveFrame)
     {
         frame = top->Previous;
         RtlReleaseActivationContext( top->ActivationContext );
-        RtlFreeHeap( GetProcessHeap(), 0, top );
+        if (top->Flags & NTDLL_ACTCTX_STACK_FRAME_HEAP_ALLOCATED)
+            InsertHeadList( &actctx_stack->FrameListCache, (LIST_ENTRY *)top );
         top = frame;
     }
 }
@@ -5642,6 +5675,15 @@ void WINAPI RtlFreeActivationContextStack( ACTIVATION_CONTEXT_STACK *actctx_stac
         frame = prev;
     }
     actctx_stack->ActiveFrame = NULL;
+
+    if (actctx_stack->FrameListCache.Flink)
+    {
+        while (!IsListEmpty( &actctx_stack->FrameListCache ))
+        {
+            LIST_ENTRY *entry = RemoveHeadList( &actctx_stack->FrameListCache );
+            RtlFreeHeap( GetProcessHeap(), 0, entry );
+        }
+    }
 }
 
 

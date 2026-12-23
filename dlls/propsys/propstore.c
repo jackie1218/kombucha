@@ -50,6 +50,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(propsys);
 typedef struct
 {
     struct list entry;
+    GUID fmtid;
     DWORD pid;
     PROPVARIANT propvar;
     PSC_STATE state;
@@ -90,9 +91,174 @@ typedef struct
     BOOL marshal_by_value;
     BOOL dirty;
     struct list formats; /* list of propstore_format */
+    DWORD total_count;
+    DWORD format_count;
+    propstore_value **val_ht;
+    DWORD val_ht_size;
+    propstore_format **fmt_ht;
+    DWORD fmt_ht_size;
+    PROPERTYKEY *index_keys;
+    DWORD index_cap;
+    BOOL index_valid;
     struct list named;   /* list of propstore_named_value */
     DWORD named_count;
 } PropertyStore;
+
+static inline DWORD propstore_hash_guid(const GUID *guid)
+{
+    DWORD parts[4];
+    DWORD h;
+    memcpy(parts, guid, sizeof(parts));
+    h = parts[0] ^ (parts[1] * 0x9e3779b1u) ^ (parts[2] * 0x85ebca77u) ^ (parts[3] * 0xc2b2ae3du);
+    h ^= h >> 16;
+    h *= 0x45d9f3bu;
+    h ^= h >> 16;
+    return h;
+}
+
+static inline DWORD propstore_hash_key(REFPROPERTYKEY key)
+{
+    DWORD h = propstore_hash_guid(&key->fmtid) ^ (key->pid * 0x9e3779b1u);
+    h ^= h >> 16;
+    h *= 0x45d9f3bu;
+    h ^= h >> 16;
+    return h;
+}
+
+static void propstore_val_ht_insert(PropertyStore *This, propstore_value *val)
+{
+    PROPERTYKEY key;
+    DWORD mask, slot;
+
+    if (!This->val_ht || (This->total_count + 1) * 4 >= This->val_ht_size * 3)
+    {
+        DWORD new_size = This->val_ht_size ? This->val_ht_size * 2 : 32;
+        propstore_value **new_ht;
+        propstore_format *fmt;
+        propstore_value *v;
+
+        while (new_size < (This->total_count + 1) * 2) new_size *= 2;
+        new_ht = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, new_size * sizeof(*new_ht));
+        if (!new_ht)
+        {
+            HeapFree(GetProcessHeap(), 0, This->val_ht);
+            This->val_ht = NULL;
+            This->val_ht_size = 0;
+            return;
+        }
+
+        mask = new_size - 1;
+        LIST_FOR_EACH_ENTRY(fmt, &This->formats, propstore_format, entry)
+        {
+            LIST_FOR_EACH_ENTRY(v, &fmt->values, propstore_value, entry)
+            {
+                key.fmtid = v->fmtid;
+                key.pid = v->pid;
+                slot = propstore_hash_key(&key) & mask;
+                while (new_ht[slot]) slot = (slot + 1) & mask;
+                new_ht[slot] = v;
+            }
+        }
+        HeapFree(GetProcessHeap(), 0, This->val_ht);
+        This->val_ht = new_ht;
+        This->val_ht_size = new_size;
+        return;
+    }
+
+    key.fmtid = val->fmtid;
+    key.pid = val->pid;
+    mask = This->val_ht_size - 1;
+    slot = propstore_hash_key(&key) & mask;
+    while (This->val_ht[slot])
+    {
+        if (This->val_ht[slot] == val) return;
+        slot = (slot + 1) & mask;
+    }
+    This->val_ht[slot] = val;
+}
+
+static void propstore_fmt_ht_insert(PropertyStore *This, propstore_format *fmt_new)
+{
+    DWORD mask, slot;
+
+    if (!This->fmt_ht || (This->format_count + 1) * 4 >= This->fmt_ht_size * 3)
+    {
+        DWORD new_size = This->fmt_ht_size ? This->fmt_ht_size * 2 : 16;
+        propstore_format **new_ht;
+        propstore_format *f;
+
+        while (new_size < (This->format_count + 1) * 2) new_size *= 2;
+        new_ht = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, new_size * sizeof(*new_ht));
+        if (!new_ht)
+        {
+            HeapFree(GetProcessHeap(), 0, This->fmt_ht);
+            This->fmt_ht = NULL;
+            This->fmt_ht_size = 0;
+            return;
+        }
+
+        mask = new_size - 1;
+        LIST_FOR_EACH_ENTRY(f, &This->formats, propstore_format, entry)
+        {
+            slot = propstore_hash_guid(&f->fmtid) & mask;
+            while (new_ht[slot]) slot = (slot + 1) & mask;
+            new_ht[slot] = f;
+        }
+        HeapFree(GetProcessHeap(), 0, This->fmt_ht);
+        This->fmt_ht = new_ht;
+        This->fmt_ht_size = new_size;
+        return;
+    }
+
+    mask = This->fmt_ht_size - 1;
+    slot = propstore_hash_guid(&fmt_new->fmtid) & mask;
+    while (This->fmt_ht[slot])
+    {
+        if (This->fmt_ht[slot] == fmt_new) return;
+        slot = (slot + 1) & mask;
+    }
+    This->fmt_ht[slot] = fmt_new;
+}
+
+static void propstore_rebuild_indices_locked(PropertyStore *This)
+{
+    propstore_format *fmt;
+    propstore_value *val;
+
+    HeapFree(GetProcessHeap(), 0, This->val_ht);
+    This->val_ht = NULL;
+    This->val_ht_size = 0;
+    HeapFree(GetProcessHeap(), 0, This->fmt_ht);
+    This->fmt_ht = NULL;
+    This->fmt_ht_size = 0;
+    This->index_valid = FALSE;
+    This->total_count = 0;
+    This->format_count = 0;
+
+    LIST_FOR_EACH_ENTRY(fmt, &This->formats, propstore_format, entry)
+    {
+        This->format_count++;
+        LIST_FOR_EACH_ENTRY(val, &fmt->values, propstore_value, entry)
+        {
+            val->fmtid = fmt->fmtid;
+            This->total_count++;
+        }
+    }
+
+    if (This->format_count)
+        propstore_fmt_ht_insert(This, LIST_ENTRY(list_head(&This->formats), propstore_format, entry));
+    if (This->total_count)
+    {
+        LIST_FOR_EACH_ENTRY(fmt, &This->formats, propstore_format, entry)
+        {
+            if (!list_empty(&fmt->values))
+            {
+                propstore_val_ht_insert(This, LIST_ENTRY(list_head(&fmt->values), propstore_value, entry));
+                break;
+            }
+        }
+    }
+}
 
 static inline PropertyStore *impl_from_IPersistSerializedPropStorage2(IPersistSerializedPropStorage2 *iface)
 {
@@ -225,6 +391,9 @@ static ULONG propstore_release_common(PropertyStore *This)
         DeleteCriticalSection(&This->lock);
         destroy_formats_list(&This->formats);
         destroy_named_list(&This->named);
+        HeapFree(GetProcessHeap(), 0, This->val_ht);
+        HeapFree(GetProcessHeap(), 0, This->fmt_ht);
+        HeapFree(GetProcessHeap(), 0, This->index_keys);
         HeapFree(GetProcessHeap(), 0, This);
     }
     return ref;
@@ -700,6 +869,7 @@ static HRESULT WINAPI PersistSPS_SetPropertyStorage(IPersistSerializedPropStorag
     list_move_tail(&This->named, &new_named);
     This->named_count = new_named_count;
     This->dirty = FALSE;
+    propstore_rebuild_indices_locked(This);
     LeaveCriticalSection(&This->lock);
 
     return S_OK;
@@ -814,28 +984,58 @@ static ULONG WINAPI PropertyStore_Release(IPropertyStoreCache *iface)
 static HRESULT WINAPI PropertyStore_GetCount(IPropertyStoreCache *iface, DWORD *cProps)
 {
     PropertyStore *This = impl_from_IPropertyStoreCache(iface);
-    propstore_format *format;
 
     TRACE("(%p, %p)\n", iface, cProps);
 
     if (!cProps)
         return E_POINTER;
 
-    *cProps = 0;
-
     EnterCriticalSection(&This->lock);
-    LIST_FOR_EACH_ENTRY(format, &This->formats, propstore_format, entry)
-        *cProps += format->count;
+    *cProps = This->total_count;
     LeaveCriticalSection(&This->lock);
 
     return S_OK;
 }
 
+static BOOL propstore_ensure_index_locked(PropertyStore *This)
+{
+    propstore_format *format;
+    propstore_value *value;
+    DWORD idx = 0;
+
+    if (This->index_valid)
+        return TRUE;
+
+    if (This->total_count > This->index_cap)
+    {
+        DWORD new_cap = This->index_cap ? This->index_cap * 2 : 32;
+        PROPERTYKEY *new_keys;
+
+        while (new_cap < This->total_count) new_cap *= 2;
+        new_keys = HeapAlloc(GetProcessHeap(), 0, new_cap * sizeof(*new_keys));
+        if (!new_keys)
+            return FALSE;
+        HeapFree(GetProcessHeap(), 0, This->index_keys);
+        This->index_keys = new_keys;
+        This->index_cap = new_cap;
+    }
+
+    LIST_FOR_EACH_ENTRY(format, &This->formats, propstore_format, entry)
+    {
+        LIST_FOR_EACH_ENTRY(value, &format->values, propstore_value, entry)
+        {
+            This->index_keys[idx].fmtid = format->fmtid;
+            This->index_keys[idx].pid = value->pid;
+            idx++;
+        }
+    }
+    This->index_valid = TRUE;
+    return TRUE;
+}
+
 static HRESULT WINAPI PropertyStore_GetAt(IPropertyStoreCache *iface, DWORD iProp, PROPERTYKEY *pkey)
 {
     PropertyStore *This = impl_from_IPropertyStoreCache(iface);
-    propstore_format *format = NULL, *format_candidate;
-    propstore_value *value;
     HRESULT hr;
 
     TRACE("(%p, %lu, %p)\n", iface, iProp, pkey);
@@ -847,32 +1047,47 @@ static HRESULT WINAPI PropertyStore_GetAt(IPropertyStoreCache *iface, DWORD iPro
 
     EnterCriticalSection(&This->lock);
 
-    LIST_FOR_EACH_ENTRY(format_candidate, &This->formats, propstore_format, entry)
+    if (iProp >= This->total_count)
     {
-        if (format_candidate->count > iProp)
-        {
-            format = format_candidate;
-            pkey->fmtid = format->fmtid;
-            break;
-        }
-        iProp -= format_candidate->count;
+        hr = E_INVALIDARG;
     }
-
-    if (format)
+    else if (propstore_ensure_index_locked(This))
     {
-        LIST_FOR_EACH_ENTRY(value, &format->values, propstore_value, entry)
-        {
-            if (iProp == 0)
-            {
-                pkey->pid = value->pid;
-                break;
-            }
-            iProp--;
-        }
+        *pkey = This->index_keys[iProp];
         hr = S_OK;
     }
     else
-        hr = E_INVALIDARG;
+    {
+        propstore_format *format = NULL, *format_candidate;
+        propstore_value *value;
+
+        LIST_FOR_EACH_ENTRY(format_candidate, &This->formats, propstore_format, entry)
+        {
+            if (format_candidate->count > iProp)
+            {
+                format = format_candidate;
+                pkey->fmtid = format->fmtid;
+                break;
+            }
+            iProp -= format_candidate->count;
+        }
+
+        if (format)
+        {
+            LIST_FOR_EACH_ENTRY(value, &format->values, propstore_value, entry)
+            {
+                if (iProp == 0)
+                {
+                    pkey->pid = value->pid;
+                    break;
+                }
+                iProp--;
+            }
+            hr = S_OK;
+        }
+        else
+            hr = E_INVALIDARG;
+    }
 
     LeaveCriticalSection(&This->lock);
 
@@ -890,12 +1105,48 @@ static HRESULT PropertyStore_LookupValue(PropertyStore *This, REFPROPERTYKEY key
     if (IsEqualGUID(&key->fmtid, &FMTID_NamedProperties))
         return E_FAIL;
 
-    LIST_FOR_EACH_ENTRY(format_candidate, &This->formats, propstore_format, entry)
+    if (This->val_ht)
     {
-        if (IsEqualGUID(&format_candidate->fmtid, &key->fmtid))
+        DWORD mask = This->val_ht_size - 1;
+        DWORD slot = propstore_hash_key(key) & mask;
+        while (This->val_ht[slot])
         {
-            format = format_candidate;
-            break;
+            value_candidate = This->val_ht[slot];
+            if (value_candidate->pid == key->pid && IsEqualGUID(&value_candidate->fmtid, &key->fmtid))
+            {
+                *result = value_candidate;
+                return S_OK;
+            }
+            slot = (slot + 1) & mask;
+        }
+        if (!insert)
+            return TYPE_E_ELEMENTNOTFOUND;
+    }
+
+    if (This->fmt_ht)
+    {
+        DWORD mask = This->fmt_ht_size - 1;
+        DWORD slot = propstore_hash_guid(&key->fmtid) & mask;
+        while (This->fmt_ht[slot])
+        {
+            format_candidate = This->fmt_ht[slot];
+            if (IsEqualGUID(&format_candidate->fmtid, &key->fmtid))
+            {
+                format = format_candidate;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+    else
+    {
+        LIST_FOR_EACH_ENTRY(format_candidate, &This->formats, propstore_format, entry)
+        {
+            if (IsEqualGUID(&format_candidate->fmtid, &key->fmtid))
+            {
+                format = format_candidate;
+                break;
+            }
         }
     }
 
@@ -911,14 +1162,19 @@ static HRESULT PropertyStore_LookupValue(PropertyStore *This, REFPROPERTYKEY key
         format->fmtid = key->fmtid;
         list_init(&format->values);
         list_add_tail(&This->formats, &format->entry);
+        This->format_count++;
+        propstore_fmt_ht_insert(This, format);
     }
 
-    LIST_FOR_EACH_ENTRY(value_candidate, &format->values, propstore_value, entry)
+    if (!This->val_ht)
     {
-        if (value_candidate->pid == key->pid)
+        LIST_FOR_EACH_ENTRY(value_candidate, &format->values, propstore_value, entry)
         {
-            value = value_candidate;
-            break;
+            if (value_candidate->pid == key->pid)
+            {
+                value = value_candidate;
+                break;
+            }
         }
     }
 
@@ -931,9 +1187,22 @@ static HRESULT PropertyStore_LookupValue(PropertyStore *This, REFPROPERTYKEY key
         if (!value)
             return E_OUTOFMEMORY;
 
+        value->fmtid = key->fmtid;
         value->pid = key->pid;
         list_add_tail(&format->values, &value->entry);
         format->count++;
+        This->total_count++;
+        propstore_val_ht_insert(This, value);
+        if (This->index_valid)
+        {
+            if (list_tail(&This->formats) == &format->entry && This->total_count <= This->index_cap)
+            {
+                This->index_keys[This->total_count - 1].fmtid = key->fmtid;
+                This->index_keys[This->total_count - 1].pid = key->pid;
+            }
+            else
+                This->index_valid = FALSE;
+        }
         if (created) *created = TRUE;
     }
 

@@ -848,7 +848,9 @@ static const struct IClosableVtbl tx_closable_vtbl =
 static HRESULT copy_file_bytes_to_handle( const WCHAR *src_path, HANDLE dst_handle )
 {
     HANDLE hsrc;
-    BYTE buf[16384];
+    BYTE stack_buf[4096];
+    BYTE *heap_buf, *buf;
+    DWORD buf_size;
     HRESULT hr = S_OK;
 
     hsrc = CreateFileW( src_path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -856,10 +858,21 @@ static HRESULT copy_file_bytes_to_handle( const WCHAR *src_path, HANDLE dst_hand
     if (hsrc == INVALID_HANDLE_VALUE)
         return HRESULT_FROM_WIN32( GetLastError() );
 
+    if ((heap_buf = malloc( 256 * 1024 )))
+    {
+        buf = heap_buf;
+        buf_size = 256 * 1024;
+    }
+    else
+    {
+        buf = stack_buf;
+        buf_size = sizeof(stack_buf);
+    }
+
     for (;;)
     {
         DWORD got = 0, off = 0;
-        if (!ReadFile( hsrc, buf, sizeof(buf), &got, NULL ))
+        if (!ReadFile( hsrc, buf, buf_size, &got, NULL ))
         {
             hr = HRESULT_FROM_WIN32( GetLastError() );
             break;
@@ -882,6 +895,7 @@ static HRESULT copy_file_bytes_to_handle( const WCHAR *src_path, HANDLE dst_hand
         }
         if (FAILED(hr)) break;
     }
+    free( heap_buf );
     CloseHandle( hsrc );
     return hr;
 }

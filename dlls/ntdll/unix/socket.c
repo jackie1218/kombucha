@@ -143,6 +143,7 @@ struct async_send_ioctl
     unsigned int count;
     unsigned int iov_cursor;
     int fd;
+    int sock_type;
     struct iovec iov[1];
 };
 
@@ -917,8 +918,11 @@ static NTSTATUS try_recv( int fd, struct async_recv_ioctl *async, ULONG_PTR *siz
     }
     hdr.msg_iov = async->iov;
     hdr.msg_iovlen = async->count;
-    hdr.msg_control = control_buffer;
-    hdr.msg_controllen = sizeof(control_buffer);
+    if (async->control || async->icmp_over_dgram)
+    {
+        hdr.msg_control = control_buffer;
+        hdr.msg_controllen = sizeof(control_buffer);
+    }
 
     while ((ret = virtual_locked_recvmsg( fd, &hdr, async->unix_flags )) < 0 && errno == EINTR);
 
@@ -1012,21 +1016,32 @@ static BOOL async_recv_proc( void *user, ULONG_PTR *info, unsigned int *status )
     return TRUE;
 }
 
-static BOOL is_icmp_over_dgram( int fd )
+static BOOL is_icmp_over_dgram_type( int fd, int sock_type )
 {
 #ifdef linux
     socklen_t len;
     int val;
 
+    if (sock_type != -1 && sock_type != SOCK_DGRAM)
+        return FALSE;
+
     len = sizeof(val);
     if (getsockopt( fd, SOL_SOCKET, SO_PROTOCOL, (char *)&val, &len ) || (val != IPPROTO_ICMP && val != IPPROTO_ICMPV6))
         return FALSE;
+
+    if (sock_type != -1)
+        return TRUE;
 
     len = sizeof(val);
     return !getsockopt( fd, SOL_SOCKET, SO_TYPE, (char *)&val, &len ) && val == SOCK_DGRAM;
 #else
     return FALSE;
 #endif
+}
+
+static BOOL is_icmp_over_dgram( int fd )
+{
+    return is_icmp_over_dgram_type( fd, -1 );
 }
 
 static NTSTATUS sock_recv( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, void *apc_user, IO_STATUS_BLOCK *io,
@@ -1061,6 +1076,9 @@ static NTSTATUS sock_recv( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
 
     /* the server currently will never succeed immediately */
     assert(status == STATUS_ALERTED || status == STATUS_PENDING || NT_ERROR(status));
+
+    if (!NT_ERROR(status) && !(async->unix_flags & MSG_OOB))
+        async->icmp_over_dgram = is_icmp_over_dgram( fd );
 
     if (status == STATUS_ALERTED)
     {
@@ -1128,7 +1146,7 @@ static NTSTATUS sock_ioctl_recv( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
     async->addr = addr;
     async->addr_len = addr_len;
     async->ret_flags = ret_flags;
-    async->icmp_over_dgram = is_icmp_over_dgram( fd );
+    async->icmp_over_dgram = FALSE;
     async->ctrlrecv_options = 0;
 
     return sock_recv( handle, event, apc, apc_user, io, fd, async, force_async );
@@ -1152,7 +1170,7 @@ NTSTATUS sock_read( HANDLE handle, int fd, HANDLE event, PIO_APC_ROUTINE apc,
     async->addr = NULL;
     async->addr_len = NULL;
     async->ret_flags = NULL;
-    async->icmp_over_dgram = is_icmp_over_dgram( fd );
+    async->icmp_over_dgram = FALSE;
     async->ctrlrecv_options = 0;
 
     return sock_recv( handle, event, apc, apc_user, io, fd, async, 1 );
@@ -1165,47 +1183,56 @@ static NTSTATUS try_send( int fd, struct async_send_ioctl *async )
     char control_buffer[512];
     struct msghdr hdr;
     int attempt = 0;
-    int sock_type;
-    socklen_t len = sizeof(sock_type);
     ssize_t ret;
 
-    getsockopt(fd, SOL_SOCKET, SO_TYPE, &sock_type, &len);
-
     memset( &hdr, 0, sizeof(hdr) );
-    if (async->addr && sock_type != SOCK_STREAM)
+    if (async->addr)
     {
-        hdr.msg_name = &unix_addr;
-        hdr.msg_namelen = sockaddr_to_unix( async->addr, async->addr_len, &unix_addr );
-        if (!hdr.msg_namelen)
+        int sock_type = async->sock_type;
+
+        if (sock_type == -1)
         {
-            ERR( "failed to convert address\n" );
-            return STATUS_ACCESS_VIOLATION;
+            socklen_t len = sizeof(sock_type);
+            if (!getsockopt( fd, SOL_SOCKET, SO_TYPE, &sock_type, &len ))
+                async->sock_type = sock_type;
+            else
+                sock_type = 0;
         }
-        if (sock_type == SOCK_DGRAM && ((unix_addr.addr.sa_family == AF_INET && !unix_addr.in.sin_port)
-            || (unix_addr.addr.sa_family == AF_INET6 && !unix_addr.in6.sin6_port)))
+        if (sock_type != SOCK_STREAM)
         {
-            /* Sending to port 0 succeeds on Windows. Use 'discard' service instead so sendmsg() works on Unix
-             * while still goes through other parameters validation. */
-            WARN( "Trying to use destination port 0, substituing 9.\n" );
-            unix_addr.in.sin_port = htons( 9 );
-        }
+            hdr.msg_name = &unix_addr;
+            hdr.msg_namelen = sockaddr_to_unix( async->addr, async->addr_len, &unix_addr );
+            if (!hdr.msg_namelen)
+            {
+                ERR( "failed to convert address\n" );
+                return STATUS_ACCESS_VIOLATION;
+            }
+            if (sock_type == SOCK_DGRAM && ((unix_addr.addr.sa_family == AF_INET && !unix_addr.in.sin_port)
+                || (unix_addr.addr.sa_family == AF_INET6 && !unix_addr.in6.sin6_port)))
+            {
+                /* Sending to port 0 succeeds on Windows. Use 'discard' service instead so sendmsg() works on Unix
+                 * while still goes through other parameters validation. */
+                WARN( "Trying to use destination port 0, substituing 9.\n" );
+                unix_addr.in.sin_port = htons( 9 );
+            }
 
 #if defined(HAS_IPX) && defined(SOL_IPX)
-        if (async->addr->sa_family == WS_AF_IPX)
-        {
-            int type;
-            socklen_t len = sizeof(type);
+            if (async->addr->sa_family == WS_AF_IPX)
+            {
+                int type;
+                socklen_t len = sizeof(type);
 
-            /* The packet type is stored at the IPX socket level. At least the
-             * linux kernel seems to do something with it in case hdr.msg_name
-             * is NULL. Nonetheless we can use it to store the packet type, and
-             * then we can retrieve it using getsockopt. After that we can set
-             * the IPX type in the sockaddr_ipx structure with the stored value.
-             */
-            if (getsockopt(fd, SOL_IPX, IPX_TYPE, &type, &len) >= 0)
-                unix_addr.ipx.sipx_type = type;
-        }
+                /* The packet type is stored at the IPX socket level. At least the
+                 * linux kernel seems to do something with it in case hdr.msg_name
+                 * is NULL. Nonetheless we can use it to store the packet type, and
+                 * then we can retrieve it using getsockopt. After that we can set
+                 * the IPX type in the sockaddr_ipx structure with the stored value.
+                 */
+                if (getsockopt(fd, SOL_IPX, IPX_TYPE, &type, &len) >= 0)
+                    unix_addr.ipx.sipx_type = type;
+            }
 #endif
+        }
     }
 
     hdr.msg_iov = async->iov + async->iov_cursor;
@@ -1384,8 +1411,18 @@ static NTSTATUS sock_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
     /* the server currently will never succeed immediately */
     assert(status == STATUS_ALERTED || status == STATUS_PENDING || NT_ERROR(status));
 
-    if (!NT_ERROR(status) && is_icmp_over_dgram( fd ))
-        sock_save_icmp_id( async );
+    if (!NT_ERROR(status))
+    {
+        if (async->addr && async->sock_type == -1)
+        {
+            int sock_type = 0;
+            socklen_t len = sizeof(sock_type);
+            if (!getsockopt( fd, SOL_SOCKET, SO_TYPE, &sock_type, &len ))
+                async->sock_type = sock_type;
+        }
+        if (is_icmp_over_dgram_type( fd, async->sock_type ))
+            sock_save_icmp_id( async );
+    }
 
     if (status == STATUS_ALERTED)
     {
@@ -1425,6 +1462,7 @@ static NTSTATUS sock_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE apc, voi
                 /* Use a local copy of socket fd so the async send works after socket handle is closed. */
                 rem_async->handle = handle;
                 rem_async->fd = dup( fd );
+                rem_async->sock_type = async->sock_type;
                 rem_async->count = 1;
                 p = (char *)rem_async + offsetof( struct async_send_ioctl, iov[1] );
                 rem_async->iov[0].iov_base = p;
@@ -1531,6 +1569,7 @@ static NTSTATUS sock_ioctl_send( HANDLE handle, HANDLE event, PIO_APC_ROUTINE ap
         }
     }
     async->fd = -1;
+    async->sock_type = -1;
     async->unix_flags = unix_flags;
     async->addr = addr;
     async->addr_len = addr_len;
@@ -1552,6 +1591,7 @@ NTSTATUS sock_write( HANDLE handle, int fd, HANDLE event, PIO_APC_ROUTINE apc,
 
     async->handle = handle;
     async->fd = -1;
+    async->sock_type = -1;
     async->count = 1;
     async->iov[0].iov_base = (void *)buffer;
     async->iov[0].iov_len = length;

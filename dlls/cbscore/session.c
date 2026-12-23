@@ -16,6 +16,7 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
  */
 
+#include <wctype.h>
 #include "cbscore_private.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(cbscore);
@@ -372,6 +373,34 @@ static void set_servicing_in_progress(DWORD val)
     }
 }
 
+static UINT update_name_hash_ci(const WCHAR *s)
+{
+    UINT h = 2166136261u;
+    for (; *s; s++)
+    {
+        WCHAR c = *s;
+        if (c >= L'A' && c <= L'Z') c += L'a' - L'A';
+        else if (c >= 0x80) c = towlower(c);
+        h ^= (UINT)c;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static struct cbs_update_data *find_update_in_ht(struct cbs_update_data **ht, UINT cap, const WCHAR *name)
+{
+    UINT mask = cap - 1;
+    UINT slot = update_name_hash_ci(name) & mask;
+
+    while (ht[slot])
+    {
+        if (!wcsicmp(ht[slot]->name, name))
+            return ht[slot];
+        slot = (slot + 1) & mask;
+    }
+    return NULL;
+}
+
 static struct cbs_update_data *find_update_in_pkg(struct cbs_package_data *pkg, const WCHAR *name)
 {
     struct cbs_update_data *u;
@@ -530,19 +559,54 @@ static HRESULT WINAPI session_FinalizeEx(ICbsSession10 *iface, UINT dwFlags, Cbs
     for (i = 0; i < pkg_count; i++)
     {
         struct cbs_update_data *u;
+        struct cbs_update_data **upd_ht = NULL;
+        UINT upd_count = 0, need_check = 0, ht_cap = 0;
+
+        LIST_FOR_EACH_ENTRY(u, &pkg_snap[i]->updates, struct cbs_update_data, entry)
+        {
+            upd_count++;
+            if (u->has_pending_change && u->requested_state == CbsInstallStateInstallRequested &&
+                u->parent && u->parent[0])
+                need_check++;
+        }
+        if (!need_check) continue;
+
+        if (upd_count > 8 && upd_count <= (0x40000000u / 2))
+        {
+            ht_cap = 32;
+            while ((UINT64)upd_count * 10 >= (UINT64)ht_cap * 7) ht_cap <<= 1;
+            upd_ht = calloc(ht_cap, sizeof(*upd_ht));
+            if (upd_ht)
+            {
+                UINT mask = ht_cap - 1;
+                LIST_FOR_EACH_ENTRY(u, &pkg_snap[i]->updates, struct cbs_update_data, entry)
+                {
+                    UINT slot;
+                    if (!u->name) continue;
+                    slot = update_name_hash_ci(u->name) & mask;
+                    while (upd_ht[slot]) slot = (slot + 1) & mask;
+                    upd_ht[slot] = u;
+                }
+            }
+        }
+
         LIST_FOR_EACH_ENTRY(u, &pkg_snap[i]->updates, struct cbs_update_data, entry)
         {
             if (u->has_pending_change && u->requested_state == CbsInstallStateInstallRequested &&
                 u->parent && u->parent[0])
             {
-                struct cbs_update_data *parent = find_update_in_pkg(pkg_snap[i], u->parent);
+                struct cbs_update_data *parent = upd_ht
+                    ? find_update_in_ht(upd_ht, ht_cap, u->parent)
+                    : find_update_in_pkg(pkg_snap[i], u->parent);
                 if (parent && !update_will_be_enabled(parent))
                 {
+                    free(upd_ht);
                     hr = CBS_E_PARENT_NOT_INSTALLED;
                     goto done;
                 }
             }
         }
+        free(upd_ht);
     }
 
     if (handler)

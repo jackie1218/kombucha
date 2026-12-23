@@ -43,10 +43,25 @@ static const BYTE NTDLL_leastSignificant[16] = {
   0, 0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0
 };
 
+#if !defined(__GNUC__) && !defined(__clang__)
 /* Last set bit in a nibble; used for determining most significant bit */
 static const signed char NTDLL_mostSignificant[16] = {
   -1, 0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3
 };
+#endif
+
+static inline unsigned int ctz32( ULONG v )
+{
+#if defined(__GNUC__) || defined(__clang__)
+    return (unsigned int)__builtin_ctz( v );
+#else
+    unsigned int n = 0;
+    if (!(v & 0xffff)) { v >>= 16; n += 16; }
+    if (!(v & 0xff)) { v >>= 8; n += 8; }
+    if (!(v & 0x0f)) { v >>= 4; n += 4; }
+    return n + NTDLL_leastSignificant[v & 0x0f];
+#endif
+}
 
 static inline ULONG maskbits( ULONG idx )
 {
@@ -212,38 +227,113 @@ BOOLEAN WINAPI RtlAreBitsClear( const RTL_BITMAP *bitmap, ULONG start, ULONG cou
  * RETURNS
  *  The bit at which the match was found, or -1 if no match was found.
  */
+static ULONG find_bit_run( PCRTL_BITMAP lpBits, ULONG ulCount, ULONG start, ULONG limit, BOOL find_set )
+{
+    const ULONG *buf = lpBits->Buffer;
+    ULONG pos = start;
+
+    if (ulCount == 1)
+    {
+        ULONG word_idx = pos >> 5;
+        ULONG end_word = (limit - 1) >> 5;
+        ULONG w = (find_set ? buf[word_idx] : ~buf[word_idx]) & (~0u << (pos & 31));
+
+        if (w)
+        {
+            ULONG res = (word_idx << 5) + ctz32( w );
+            return res < limit ? res : ~0U;
+        }
+        for (word_idx++; word_idx <= end_word; word_idx++)
+        {
+            w = find_set ? buf[word_idx] : ~buf[word_idx];
+            if (w)
+            {
+                ULONG res = (word_idx << 5) + ctz32( w );
+                return res < limit ? res : ~0U;
+            }
+        }
+        return ~0U;
+    }
+
+    while (pos < limit)
+    {
+        ULONG word_idx = pos >> 5;
+        unsigned int bit = pos & 31;
+        ULONG w = (find_set ? buf[word_idx] : ~buf[word_idx]) >> bit;
+        ULONG run, cur;
+        unsigned int avail, ones;
+        ULONG inv;
+
+        if (!w)
+        {
+            if (word_idx >= ((limit - 1) >> 5)) return ~0U;
+            pos = (word_idx + 1) << 5;
+            continue;
+        }
+        pos += ctz32( w );
+        if (pos >= limit) return ~0U;
+
+        /* Count consecutive matching bits starting at pos */
+        cur = pos;
+        bit = cur & 31;
+        avail = 32 - bit;
+        inv = (find_set ? ~buf[cur >> 5] : buf[cur >> 5]) >> bit;
+        ones = inv ? ctz32( inv ) : avail;
+        run = ones;
+        if (run >= ulCount) return pos;
+        if (ones < avail)
+        {
+            cur += ones;
+            if (cur >= limit - 1) return ~0U;
+            pos = cur + 1;
+            continue;
+        }
+        if (avail >= lpBits->SizeOfBitMap - cur) return ~0U;
+        cur += avail;
+
+        while (cur < lpBits->SizeOfBitMap)
+        {
+            inv = find_set ? ~buf[cur >> 5] : buf[cur >> 5];
+            if (!inv)
+            {
+                if (ulCount - run <= 32) return pos;
+                if (lpBits->SizeOfBitMap - cur <= 32) return ~0U;
+                run += 32;
+                cur += 32;
+            }
+            else
+            {
+                ones = ctz32( inv );
+                if (ulCount - run <= ones) return pos;
+                run += ones;
+                cur += ones;
+                if (cur >= limit - 1) return ~0U;
+                pos = cur + 1;
+                break;
+            }
+        }
+        if (cur >= lpBits->SizeOfBitMap) return ~0U;
+    }
+    return ~0U;
+}
+
 ULONG WINAPI RtlFindSetBits(PCRTL_BITMAP lpBits, ULONG ulCount, ULONG ulHint)
 {
-  ULONG ulPos, ulEnd;
+  ULONG ulPos, ulMaxStart;
 
   TRACE("(%p,%lu,%lu)\n", lpBits, ulCount, ulHint);
 
   if (!lpBits || !ulCount || ulCount > lpBits->SizeOfBitMap)
     return ~0U;
 
-  ulEnd = lpBits->SizeOfBitMap;
-
-  if (ulHint + ulCount > lpBits->SizeOfBitMap)
+  ulMaxStart = lpBits->SizeOfBitMap - ulCount + 1;
+  if (ulHint >= ulMaxStart)
     ulHint = 0;
 
-  ulPos = ulHint;
-
-  while (ulPos < ulEnd)
-  {
-    /* FIXME: This could be made a _lot_ more efficient */
-    if (RtlAreBitsSet(lpBits, ulPos, ulCount))
-      return ulPos;
-
-    /* Start from the beginning if we hit the end and had a hint */
-    if (ulPos == ulEnd - 1 && ulHint)
-    {
-      ulEnd = ulHint;
-      ulPos = ulHint = 0;
-    }
-    else
-      ulPos++;
-  }
-  return ~0U;
+  ulPos = find_bit_run( lpBits, ulCount, ulHint, ulMaxStart, TRUE );
+  if (ulPos == ~0U && ulHint)
+    ulPos = find_bit_run( lpBits, ulCount, 0, ulHint, TRUE );
+  return ulPos;
 }
 
 /*************************************************************************
@@ -261,36 +351,21 @@ ULONG WINAPI RtlFindSetBits(PCRTL_BITMAP lpBits, ULONG ulCount, ULONG ulHint)
  */
 ULONG WINAPI RtlFindClearBits(PCRTL_BITMAP lpBits, ULONG ulCount, ULONG ulHint)
 {
-  ULONG ulPos, ulEnd;
+  ULONG ulPos, ulMaxStart;
 
   TRACE("(%p,%lu,%lu)\n", lpBits, ulCount, ulHint);
 
   if (!lpBits || !ulCount || ulCount > lpBits->SizeOfBitMap)
     return ~0U;
 
-  ulEnd = lpBits->SizeOfBitMap;
-
-  if (ulHint + ulCount > lpBits->SizeOfBitMap)
+  ulMaxStart = lpBits->SizeOfBitMap - ulCount + 1;
+  if (ulHint >= ulMaxStart)
     ulHint = 0;
 
-  ulPos = ulHint;
-
-  while (ulPos < ulEnd)
-  {
-    /* FIXME: This could be made a _lot_ more efficient */
-    if (RtlAreBitsClear(lpBits, ulPos, ulCount))
-      return ulPos;
-
-    /* Start from the beginning if we hit the end and started from ulHint */
-    if (ulPos == ulEnd - 1 && ulHint)
-    {
-      ulEnd = ulHint;
-      ulPos = ulHint = 0;
-    }
-    else
-      ulPos++;
-  }
-  return ~0U;
+  ulPos = find_bit_run( lpBits, ulCount, ulHint, ulMaxStart, FALSE );
+  if (ulPos == ~0U && ulHint)
+    ulPos = find_bit_run( lpBits, ulCount, 0, ulHint, FALSE );
+  return ulPos;
 }
 
 /*************************************************************************
@@ -387,6 +462,10 @@ ULONG WINAPI RtlNumberOfClearBits(PCRTL_BITMAP lpBits)
  */
 CCHAR WINAPI RtlFindMostSignificantBit(ULONGLONG ulLong)
 {
+#if defined(__GNUC__) || defined(__clang__)
+    if (!ulLong) return -1;
+    return 63 - __builtin_clzll( ulLong );
+#else
     signed char ret = 32;
     DWORD dw;
 
@@ -411,6 +490,7 @@ CCHAR WINAPI RtlFindMostSignificantBit(ULONGLONG ulLong)
         ret += 4;
     }
     return ret + NTDLL_mostSignificant[dw];
+#endif
 }
 
 /*************************************************************************
@@ -423,6 +503,10 @@ CCHAR WINAPI RtlFindMostSignificantBit(ULONGLONG ulLong)
  */
 CCHAR WINAPI RtlFindLeastSignificantBit(ULONGLONG ulLong)
 {
+#if defined(__GNUC__) || defined(__clang__)
+    if (!ulLong) return -1;
+    return __builtin_ctzll( ulLong );
+#else
     signed char ret = 0;
     DWORD dw;
 
@@ -447,6 +531,7 @@ CCHAR WINAPI RtlFindLeastSignificantBit(ULONGLONG ulLong)
         ret += 4;
     }
     return ret + NTDLL_leastSignificant[dw & 0x0f];
+#endif
 }
 
 /*************************************************************************

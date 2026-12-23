@@ -30,6 +30,24 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(string);
 
+static inline unsigned char ascii_tolower(unsigned char ch)
+{
+    return (ch >= 'A' && ch <= 'Z') ? ch + ('a' - 'A') : ch;
+}
+
+static inline BOOL build_ascii_set(const char *match, DWORD set[4], BOOL ignore_case)
+{
+    set[0] = set[1] = set[2] = set[3] = 0;
+    while (*match)
+    {
+        unsigned char c = (unsigned char)*match++;
+        if (c >= 0x80) return FALSE;
+        if (ignore_case) c = ascii_tolower(c);
+        set[c >> 5] |= 1u << (c & 31);
+    }
+    return TRUE;
+}
+
 static BOOL char_compare(WORD ch1, WORD ch2, DWORD flags)
 {
     char str1[3], str2[3];
@@ -211,10 +229,32 @@ DWORD WINAPI StrCmpNICW(const WCHAR *str, const WCHAR *cmp, DWORD len)
 
 char * WINAPI StrChrA(const char *str, WORD ch)
 {
+    unsigned char c = LOBYTE(ch);
+
     TRACE("%s, %#x\n", wine_dbgstr_a(str), ch);
 
     if (!str)
         return NULL;
+
+    if (c && c < 0x80)
+    {
+        while (*str)
+        {
+            unsigned char cur = (unsigned char)*str;
+            if (cur < 0x80)
+            {
+                if (cur == c) return (char *)str;
+                str++;
+            }
+            else
+            {
+                if (!char_compare(*str, ch, 0))
+                    return (char *)str;
+                str = CharNextA(str);
+            }
+        }
+        return NULL;
+    }
 
     while (*str)
     {
@@ -238,10 +278,33 @@ WCHAR * WINAPI StrChrW(const WCHAR *str, WCHAR ch)
 
 char * WINAPI StrChrIA(const char *str, WORD ch)
 {
+    unsigned char c = LOBYTE(ch);
+
     TRACE("%s, %i\n", wine_dbgstr_a(str), ch);
 
     if (!str)
         return NULL;
+
+    if (c && c < 0x80)
+    {
+        unsigned char cl = ascii_tolower(c);
+        while (*str)
+        {
+            unsigned char cur = (unsigned char)*str;
+            if (cur < 0x80)
+            {
+                if (ascii_tolower(cur) == cl) return (char *)str;
+                str++;
+            }
+            else
+            {
+                if (!ChrCmpIA(*str, ch))
+                    return (char *)str;
+                str = CharNextA(str);
+            }
+        }
+        return NULL;
+    }
 
     while (*str)
     {
@@ -566,10 +629,30 @@ WCHAR * WINAPI StrStrIW(const WCHAR *str, const WCHAR *search)
 int WINAPI StrSpnA(const char *str, const char *match)
 {
     const char *ptr = str;
+    DWORD set[4];
 
     TRACE("%s, %s\n", wine_dbgstr_a(str), wine_dbgstr_a(match));
 
     if (!str || !match) return 0;
+
+    if (build_ascii_set(match, set, FALSE))
+    {
+        while (*ptr)
+        {
+            unsigned char c = (unsigned char)*ptr;
+            if (c < 0x80)
+            {
+                if (!(set[c >> 5] & (1u << (c & 31)))) break;
+                ptr++;
+            }
+            else
+            {
+                if (!StrChrA(match, *ptr)) break;
+                ptr = CharNextA(ptr);
+            }
+        }
+        return ptr - str;
+    }
 
     while (*ptr)
     {
@@ -588,10 +671,30 @@ int WINAPI StrSpnW(const WCHAR *str, const WCHAR *match)
 int WINAPI StrCSpnA(const char *str, const char *match)
 {
     const char *ptr = str;
+    DWORD set[4];
 
     TRACE("%s, %s\n", wine_dbgstr_a(str), wine_dbgstr_a(match));
 
     if (!str || !match) return 0;
+
+    if (build_ascii_set(match, set, FALSE))
+    {
+        while (*ptr)
+        {
+            unsigned char c = (unsigned char)*ptr;
+            if (c < 0x80)
+            {
+                if (set[c >> 5] & (1u << (c & 31))) break;
+                ptr++;
+            }
+            else
+            {
+                if (StrChrA(match, *ptr)) break;
+                ptr = CharNextA(ptr);
+            }
+        }
+        return ptr - str;
+    }
 
     while (*ptr)
     {
@@ -612,10 +715,31 @@ int WINAPI StrCSpnW(const WCHAR *str, const WCHAR *match)
 int WINAPI StrCSpnIA(const char *str, const char *match)
 {
     const char *ptr = str;
+    DWORD set[4];
 
     TRACE("%s, %s\n", wine_dbgstr_a(str), wine_dbgstr_a(match));
 
     if (!str || !match) return 0;
+
+    if (build_ascii_set(match, set, TRUE))
+    {
+        while (*ptr)
+        {
+            unsigned char c = (unsigned char)*ptr;
+            if (c < 0x80)
+            {
+                c = ascii_tolower(c);
+                if (set[c >> 5] & (1u << (c & 31))) break;
+                ptr++;
+            }
+            else
+            {
+                if (StrChrIA(match, *ptr)) break;
+                ptr = CharNextA(ptr);
+            }
+        }
+        return ptr - str;
+    }
 
     while (*ptr)
     {
@@ -698,6 +822,24 @@ WCHAR * WINAPI StrRChrIW(const WCHAR *str, const WCHAR *end, WORD ch)
 
     if (!str) return NULL;
     if (!end) end = str + lstrlenW(str);
+    if (ch && ch < 0x80)
+    {
+        unsigned char cl = ascii_tolower((unsigned char)ch);
+        while (str < end)
+        {
+            WCHAR cur = *str;
+            if (cur < 0x80)
+            {
+                if (ascii_tolower((unsigned char)cur) == cl) ret = (WCHAR *)str;
+            }
+            else if (!ChrCmpIW(cur, ch))
+            {
+                ret = (WCHAR *)str;
+            }
+            str++;
+        }
+        return ret;
+    }
     while (str < end)
     {
         if (!ChrCmpIW(*str, ch)) ret = (WCHAR *)str;
@@ -775,10 +917,33 @@ WCHAR * WINAPI StrRStrIW(const WCHAR *str, const WCHAR *end, const WCHAR *search
 
 char * WINAPI StrPBrkA(const char *str, const char *match)
 {
+    DWORD set[4];
+
     TRACE("%s, %s\n", wine_dbgstr_a(str), wine_dbgstr_a(match));
 
     if (!str || !match || !*match)
         return NULL;
+
+    if (build_ascii_set(match, set, FALSE))
+    {
+        while (*str)
+        {
+            unsigned char c = (unsigned char)*str;
+            if (c < 0x80)
+            {
+                if (set[c >> 5] & (1u << (c & 31)))
+                    return (char *)str;
+                str++;
+            }
+            else
+            {
+                if (StrChrA(match, *str))
+                    return (char *)str;
+                str = CharNextA(str);
+            }
+        }
+        return NULL;
+    }
 
     while (*str)
     {

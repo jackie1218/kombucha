@@ -42,6 +42,11 @@ struct local_IStorageFileStaticsVtbl
 struct local_IStorageFileStatics { const struct local_IStorageFileStaticsVtbl *lpVtbl; };
 
 /* Forward declarations */
+extern HRESULT mrm_store_count_items(struct mrm_store *store, const WCHAR *map_name,
+                                     const WCHAR *prefix, UINT32 *out_count);
+extern BOOL mrm_store_has_item(struct mrm_store *store, const WCHAR *map_name,
+                               const WCHAR *resource_path);
+
 static HRESULT resource_context_create_copy(const struct mrm_context_snapshot *src, IResourceContext **out);
 static HRESULT resource_context_snapshot(IResourceContext *ctx, struct mrm_context_snapshot *out);
 static HRESULT resource_map_create(struct mrm_store *store, const WCHAR *map_name,
@@ -4208,33 +4213,26 @@ static HRESULT WINAPI rmap_mv_Lookup(IMapView_HSTRING_NamedResource *iface, HSTR
 static HRESULT WINAPI rmap_mv_get_Size(IMapView_HSTRING_NamedResource *iface, UINT32 *size)
 {
     struct resource_map *impl = impl_rmap_from_mv(iface);
-    WCHAR **keys = NULL, **paths = NULL;
-    UINT32 count = 0, i;
-    HRESULT hr;
 
     if (!size) return E_INVALIDARG;
-    *size = 0;
-    hr = mrm_store_list_items(impl->store, impl->map_name, impl->prefix, &keys, &paths, &count);
-    if (SUCCEEDED(hr)) *size = count;
-    for (i = 0; i < count; i++) { free(keys[i]); free(paths[i]); }
-    free(keys);
-    free(paths);
-    return hr;
+    return mrm_store_count_items(impl->store, impl->map_name, impl->prefix, size);
 }
 
 static HRESULT WINAPI rmap_mv_HasKey(IMapView_HSTRING_NamedResource *iface, HSTRING key, boolean *found)
 {
-    INamedResource *nr = NULL;
-    HRESULT hr;
+    struct resource_map *impl = impl_rmap_from_mv(iface);
+    const WCHAR *k;
+    WCHAR *full_path;
+
     if (!found) return E_INVALIDARG;
-    hr = rmap_mv_Lookup(iface, key, &nr);
-    if (SUCCEEDED(hr) && nr)
-    {
-        INamedResource_Release(nr);
-        *found = TRUE;
-        return S_OK;
-    }
     *found = FALSE;
+    if (!key || WindowsIsStringEmpty(key)) return S_OK;
+    k = WindowsGetStringRawBuffer(key, NULL);
+    full_path = join_resource_path(impl->prefix, k);
+    if (!full_path) return S_OK;
+
+    *found = mrm_store_has_item(impl->store, impl->map_name, full_path) ? TRUE : FALSE;
+    free(full_path);
     return S_OK;
 }
 

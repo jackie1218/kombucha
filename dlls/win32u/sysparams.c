@@ -264,12 +264,22 @@ struct sysparam_path_entry
     WCHAR                *path;
 };
 
+struct sysparam_font_metrics
+{
+    UINT                  dpi;
+    LONG                  tm_height;
+    LONG                  tm_external_leading;
+};
+
 struct sysparam_font_entry
 {
-    struct sysparam_entry hdr;
-    UINT                  weight;
-    LOGFONTW              val;
-    WCHAR                 fullname[LF_FACESIZE];
+    struct sysparam_entry        hdr;
+    UINT                         weight;
+    LOGFONTW                     val;
+    WCHAR                        fullname[LF_FACESIZE];
+    struct sysparam_font_metrics metrics[4];
+    UINT                         metrics_count;
+    UINT                         metrics_gen;
 };
 
 struct sysparam_pref_entry
@@ -299,6 +309,7 @@ static DWORD process_layout = ~0u;
 
 static HDC display_dc;
 static pthread_mutex_t display_dc_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t font_metrics_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static pthread_mutex_t user_mutex;
 static unsigned int user_lock_thread, user_lock_rec;
@@ -5501,10 +5512,76 @@ static void get_text_metr_size( HDC hdc, LOGFONTW *lf, TEXTMETRICW *metric, UINT
         if (hfont) NtGdiDeleteObjectApp( hfont );
         return;
     }
-    ret = get_char_dimensions( hdc, metric, NULL );
-    if (psz) *psz = ret ? ret : 10;
+    if (psz)
+    {
+        ret = get_char_dimensions( hdc, metric, NULL );
+        *psz = ret ? ret : 10;
+    }
+    else NtGdiGetTextMetricsW( hdc, metric, 0 );
     NtGdiSelectFont( hdc, hfontsav );
     NtGdiDeleteObjectApp( hfont );
+}
+
+static void invalidate_font_metrics( struct sysparam_font_entry *font )
+{
+    pthread_mutex_lock( &font_metrics_lock );
+    font->metrics_count = 0;
+    font->metrics_gen++;
+    pthread_mutex_unlock( &font_metrics_lock );
+}
+
+static void get_font_entry_metrics( union sysparam_all_entry *entry, UINT dpi, LOGFONTW *lf,
+                                    LONG *tm_height, LONG *tm_external_leading )
+{
+    struct sysparam_font_entry *font = &entry->font;
+    TEXTMETRICW tm;
+    UINT i, gen;
+    HDC hdc;
+
+    if (!dpi) dpi = get_system_dpi();
+
+    if (entry->hdr.loaded)
+    {
+        pthread_mutex_lock( &font_metrics_lock );
+        for (i = 0; i < font->metrics_count; i++)
+        {
+            if (font->metrics[i].dpi == dpi)
+            {
+                *tm_height = font->metrics[i].tm_height;
+                *tm_external_leading = font->metrics[i].tm_external_leading;
+                pthread_mutex_unlock( &font_metrics_lock );
+                return;
+            }
+        }
+        gen = font->metrics_gen;
+        pthread_mutex_unlock( &font_metrics_lock );
+    }
+    else gen = 0;
+
+    hdc = get_display_dc();
+    get_text_metr_size( hdc, lf, &tm, NULL );
+    release_display_dc( hdc );
+
+    *tm_height = tm.tmHeight;
+    *tm_external_leading = tm.tmExternalLeading;
+
+    if (entry->hdr.loaded && tm.tmHeight > 0)
+    {
+        pthread_mutex_lock( &font_metrics_lock );
+        if (entry->hdr.loaded && font->metrics_gen == gen)
+        {
+            for (i = 0; i < font->metrics_count; i++)
+            {
+                if (font->metrics[i].dpi == dpi) break;
+            }
+            if (i == ARRAY_SIZE(font->metrics)) i = ARRAY_SIZE(font->metrics) - 1;
+            else if (i == font->metrics_count) font->metrics_count++;
+            font->metrics[i].dpi = dpi;
+            font->metrics[i].tm_height = tm.tmHeight;
+            font->metrics[i].tm_external_leading = tm.tmExternalLeading;
+        }
+        pthread_mutex_unlock( &font_metrics_lock );
+    }
 }
 
 DWORD get_dialog_base_units(void)
@@ -5527,11 +5604,12 @@ DWORD get_dialog_base_units(void)
                      muldiv( cy, get_system_dpi(), USER_DEFAULT_SCREEN_DPI ));
 }
 
+static union sysparam_all_entry entry_CAPTIONLOGFONT, entry_MENULOGFONT, entry_SMCAPTIONLOGFONT;
+
 /* adjust some of the raw values found in the registry */
-static void normalize_nonclientmetrics( NONCLIENTMETRICSW *pncm)
+static void normalize_nonclientmetrics( NONCLIENTMETRICSW *pncm, UINT dpi )
 {
-    TEXTMETRICW tm;
-    HDC hdc = get_display_dc();
+    LONG height, ext_leading;
 
     if( pncm->iBorderWidth < 1) pncm->iBorderWidth = 1;
     if( pncm->iCaptionWidth < 8) pncm->iCaptionWidth = 8;
@@ -5539,13 +5617,12 @@ static void normalize_nonclientmetrics( NONCLIENTMETRICSW *pncm)
     if( pncm->iScrollHeight < 8) pncm->iScrollHeight = 8;
 
     /* adjust some heights to the corresponding font */
-    get_text_metr_size( hdc, &pncm->lfMenuFont, &tm, NULL);
-    pncm->iMenuHeight = max( pncm->iMenuHeight, 2 + tm.tmHeight + tm.tmExternalLeading );
-    get_text_metr_size( hdc, &pncm->lfCaptionFont, &tm, NULL);
-    pncm->iCaptionHeight = max( pncm->iCaptionHeight, 2 + tm.tmHeight);
-    get_text_metr_size( hdc, &pncm->lfSmCaptionFont, &tm, NULL);
-    pncm->iSmCaptionHeight = max( pncm->iSmCaptionHeight, 2 + tm.tmHeight);
-    release_display_dc( hdc );
+    get_font_entry_metrics( &entry_MENULOGFONT, dpi, &pncm->lfMenuFont, &height, &ext_leading );
+    pncm->iMenuHeight = max( pncm->iMenuHeight, 2 + height + ext_leading );
+    get_font_entry_metrics( &entry_CAPTIONLOGFONT, dpi, &pncm->lfCaptionFont, &height, &ext_leading );
+    pncm->iCaptionHeight = max( pncm->iCaptionHeight, 2 + height );
+    get_font_entry_metrics( &entry_SMCAPTIONLOGFONT, dpi, &pncm->lfSmCaptionFont, &height, &ext_leading );
+    pncm->iSmCaptionHeight = max( pncm->iSmCaptionHeight, 2 + height );
 }
 
 /* load a font (binary) parameter from the registry */
@@ -5585,6 +5662,7 @@ static BOOL get_font_entry( union sysparam_all_entry *entry, UINT int_param, voi
             break;
         }
         get_real_fontname( &entry->font.val, entry->font.fullname );
+        invalidate_font_metrics( &entry->font );
         entry->hdr.loaded = TRUE;
     }
     font = entry->font.val;
@@ -5610,6 +5688,7 @@ static BOOL set_font_entry( union sysparam_all_entry *entry, UINT int_param, voi
     if (!save_entry( &entry->hdr, &font, sizeof(font), REG_BINARY, flags )) return FALSE;
     entry->font.val = font;
     get_real_fontname( &entry->font.val, entry->font.fullname );
+    invalidate_font_metrics( &entry->font );
     entry->hdr.loaded = TRUE;
     return TRUE;
 }
@@ -5622,6 +5701,7 @@ static BOOL init_font_entry( union sysparam_all_entry *entry )
     entry->font.val.lfHeight = map_from_system_dpi( entry->font.val.lfHeight );
     entry->font.val.lfWeight = entry->font.weight;
     get_real_fontname( &entry->font.val, entry->font.fullname );
+    invalidate_font_metrics( &entry->font );
     return init_entry( &entry->hdr, &entry->font.val, sizeof(entry->font.val), REG_BINARY );
 }
 
@@ -6148,7 +6228,7 @@ BOOL WINAPI NtUserSystemParametersInfoForDpi( UINT action, UINT val, PVOID ptr, 
               get_entry_dpi( &entry_MESSAGELOGFONT, 0, &ncm->lfMessageFont, dpi );
         if (ret && ncm->cbSize == sizeof(NONCLIENTMETRICSW))
             ret = get_entry_dpi( &entry_PADDEDBORDERWIDTH, 0, &ncm->iPaddedBorderWidth, dpi );
-        normalize_nonclientmetrics( ncm );
+        normalize_nonclientmetrics( ncm, dpi );
         break;
     }
     case SPI_GETICONMETRICS:
@@ -6375,7 +6455,7 @@ BOOL WINAPI NtUserSystemParametersInfo( UINT action, UINT val, void *ptr, UINT w
             nm->iBorderWidth += padded_border;
             if (nm->cbSize == sizeof(NONCLIENTMETRICSW)) nm->iPaddedBorderWidth = 0;
         }
-        normalize_nonclientmetrics( nm );
+        normalize_nonclientmetrics( nm, get_system_dpi() );
         break;
     }
     case SPI_SETNONCLIENTMETRICS:
@@ -7233,13 +7313,11 @@ int get_system_metrics( int index )
     case SM_CXMENUCHECK:
     case SM_CYMENUCHECK:
     {
-        TEXTMETRICW tm;
+        LONG height, ext_leading;
         ncm.cbSize = sizeof(ncm);
         NtUserSystemParametersInfo( SPI_GETNONCLIENTMETRICS, 0, &ncm, 0 );
-        hdc = get_display_dc();
-        get_text_metr_size( hdc, &ncm.lfMenuFont, &tm, NULL );
-        release_display_dc( hdc );
-        return tm.tmHeight <= 0 ? 13 : ((tm.tmHeight + tm.tmExternalLeading + 1) / 2) * 2 - 1;
+        get_font_entry_metrics( &entry_MENULOGFONT, get_system_dpi(), &ncm.lfMenuFont, &height, &ext_leading );
+        return height <= 0 ? 13 : ((height + ext_leading + 1) / 2) * 2 - 1;
     }
     case SM_SLOWMACHINE:
         return 0;  /* Never true */
@@ -7292,7 +7370,6 @@ static int get_system_metrics_for_dpi( int index, unsigned int dpi )
     NONCLIENTMETRICSW ncm;
     ICONMETRICSW im;
     UINT ret;
-    HDC hdc;
 
     /* some metrics are dynamic */
     switch (index)
@@ -7371,13 +7448,11 @@ static int get_system_metrics_for_dpi( int index, unsigned int dpi )
     case SM_CXMENUCHECK:
     case SM_CYMENUCHECK:
     {
-        TEXTMETRICW tm;
+        LONG height, ext_leading;
         ncm.cbSize = sizeof(ncm);
         NtUserSystemParametersInfoForDpi( SPI_GETNONCLIENTMETRICS, 0, &ncm, 0, dpi );
-        hdc = get_display_dc();
-        get_text_metr_size( hdc, &ncm.lfMenuFont, &tm, NULL);
-        release_display_dc( hdc );
-        return tm.tmHeight <= 0 ? 13 : ((tm.tmHeight + tm.tmExternalLeading - 1) | 1);
+        get_font_entry_metrics( &entry_MENULOGFONT, dpi, &ncm.lfMenuFont, &height, &ext_leading );
+        return height <= 0 ? 13 : ((height + ext_leading - 1) | 1);
     }
     default:
         return get_system_metrics( index );

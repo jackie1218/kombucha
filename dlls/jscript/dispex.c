@@ -171,8 +171,12 @@ found:
 static inline unsigned string_hash(const WCHAR *name)
 {
     unsigned h = 0;
-    for(; *name; name++)
-        h = (h>>(sizeof(unsigned)*8-4)) ^ (h<<4) ^ towlower(*name);
+    for(; *name; name++) {
+        WCHAR c = *name;
+        if(c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        else if(c >= 0x80) c = towlower(c);
+        h = (h>>(sizeof(unsigned)*8-4)) ^ (h<<4) ^ c;
+    }
     return h;
 }
 
@@ -186,7 +190,7 @@ static inline HRESULT resize_props(jsdisp_t *This)
     dispex_prop_t *props;
     int i, bucket;
 
-    if(This->buf_size != This->prop_cnt)
+    if(This->prop_cnt * 4 < This->buf_size * 3)
         return S_FALSE;
 
     props = realloc(This->props, sizeof(dispex_prop_t) * This->buf_size * 2);
@@ -2867,10 +2871,10 @@ HRESULT jsdisp_get_id(jsdisp_t *jsdisp, const WCHAR *name, DWORD flags, DISPID *
 
 HRESULT jsdisp_get_idx_id(jsdisp_t *jsdisp, DWORD idx, DISPID *id)
 {
-    WCHAR name[11];
+    WCHAR buf[12];
 
-    swprintf(name, ARRAY_SIZE(name), L"%u", idx);
-    return jsdisp_get_id(jsdisp, name, 0, id);
+    buf[11] = 0;
+    return jsdisp_get_id(jsdisp, idx_to_str(idx, buf + 10), 0, id);
 }
 
 HRESULT jsdisp_call_value(jsdisp_t *jsfunc, jsval_t vthis, WORD flags, unsigned argc, jsval_t *argv, jsval_t *r)
@@ -3160,8 +3164,8 @@ HRESULT jsdisp_propput_idx(jsdisp_t *obj, DWORD idx, jsval_t val)
 {
     WCHAR buf[12];
 
-    swprintf(buf, ARRAY_SIZE(buf), L"%d", idx);
-    return jsdisp_propput(obj, buf, PROPF_ENUMERABLE | PROPF_CONFIGURABLE | PROPF_WRITABLE, TRUE, val);
+    buf[11] = 0;
+    return jsdisp_propput(obj, idx_to_str(idx, buf + 10), PROPF_ENUMERABLE | PROPF_CONFIGURABLE | PROPF_WRITABLE, TRUE, val);
 }
 
 HRESULT disp_propput(script_ctx_t *ctx, IDispatch *disp, DISPID id, jsval_t val)
@@ -3286,11 +3290,13 @@ HRESULT disp_propget_name(script_ctx_t *ctx, IDispatch *disp, const WCHAR *name,
 
 HRESULT jsdisp_get_idx(jsdisp_t *obj, DWORD idx, jsval_t *r)
 {
-    WCHAR name[12];
+    WCHAR buf[12];
+    const WCHAR *name;
     dispex_prop_t *prop;
     HRESULT hres;
 
-    swprintf(name, ARRAY_SIZE(name), L"%d", idx);
+    buf[11] = 0;
+    name = idx_to_str(idx, buf + 10);
 
     hres = find_prop_name_prot(obj, string_hash(name), name, FALSE, NULL, &prop);
     if(FAILED(hres))
@@ -3308,8 +3314,8 @@ HRESULT disp_propget_idx(script_ctx_t *ctx, IDispatch *disp, DWORD idx, jsval_t 
 {
     WCHAR buf[12];
 
-    swprintf(buf, ARRAY_SIZE(buf), L"%u", idx);
-    return disp_propget_name(ctx, disp, buf, r);
+    buf[11] = 0;
+    return disp_propget_name(ctx, disp, idx_to_str(idx, buf + 10), r);
 }
 
 HRESULT jsdisp_propget(jsdisp_t *jsdisp, DISPID id, jsval_t *val)
@@ -3351,13 +3357,15 @@ HRESULT disp_propget(script_ctx_t *ctx, IDispatch *disp, DISPID id, jsval_t *val
 HRESULT jsdisp_delete_idx(jsdisp_t *obj, DWORD idx)
 {
     WCHAR buf[12];
+    const WCHAR *name;
     dispex_prop_t *prop;
     BOOL b;
     HRESULT hres;
 
-    swprintf(buf, ARRAY_SIZE(buf), L"%d", idx);
+    buf[11] = 0;
+    name = idx_to_str(idx, buf + 10);
 
-    hres = find_prop_name(obj, string_hash(buf), buf, FALSE, NULL, &prop);
+    hres = find_prop_name(obj, string_hash(name), name, FALSE, NULL, &prop);
     if(FAILED(hres) || !prop)
         return hres;
 
@@ -3365,6 +3373,100 @@ HRESULT jsdisp_delete_idx(jsdisp_t *obj, DWORD idx)
     if(FAILED(hres))
         return hres;
     return b ? S_OK : JS_E_INVALID_ACTION;
+}
+
+struct array_idx_entry
+{
+    DWORD idx;
+    DWORD prop_pos;
+};
+
+static int __cdecl cmp_array_idx_entry(const void *a, const void *b)
+{
+    const struct array_idx_entry *ea = a, *eb = b;
+    if(ea->idx < eb->idx) return -1;
+    if(ea->idx > eb->idx) return 1;
+    return 0;
+}
+
+static BOOL parse_canonical_array_idx(const WCHAR *name, DWORD *out_idx)
+{
+    UINT64 val = 0;
+
+    if(!name || !name[0]) return FALSE;
+    if(name[0] == '0') {
+        if(name[1] != 0) return FALSE;
+        *out_idx = 0;
+        return TRUE;
+    }
+    if(name[0] < '1' || name[0] > '9') return FALSE;
+    while(*name) {
+        if(*name < '0' || *name > '9') return FALSE;
+        val = val * 10 + (*name - '0');
+        if(val >= 0xffffffffULL) return FALSE;
+        name++;
+    }
+    *out_idx = (DWORD)val;
+    return TRUE;
+}
+
+HRESULT jsdisp_truncate_array_indices(jsdisp_t *obj, DWORD from_len, DWORD old_len)
+{
+    struct array_idx_entry stack_buf[64], *entries = stack_buf;
+    DWORD count = 0, cap = ARRAY_SIZE(stack_buf), i;
+    HRESULT hres = S_OK;
+
+    for(i = 0; i < obj->prop_cnt; i++) {
+        dispex_prop_t *prop = &obj->props[i];
+        DWORD idx;
+
+        if(prop->type == PROP_DELETED || prop->type == PROP_PROTREF)
+            continue;
+        if(!parse_canonical_array_idx(prop->name, &idx))
+            continue;
+        if(idx < from_len || idx >= old_len)
+            continue;
+
+        if(count == cap) {
+            DWORD new_cap = cap * 2;
+            struct array_idx_entry *new_entries;
+
+            if(entries == stack_buf) {
+                new_entries = malloc(new_cap * sizeof(*new_entries));
+                if(new_entries)
+                    memcpy(new_entries, stack_buf, count * sizeof(*new_entries));
+            }else {
+                new_entries = realloc(entries, new_cap * sizeof(*new_entries));
+            }
+            if(!new_entries) {
+                if(entries != stack_buf) free(entries);
+                return E_OUTOFMEMORY;
+            }
+            entries = new_entries;
+            cap = new_cap;
+        }
+        entries[count].idx = idx;
+        entries[count].prop_pos = i;
+        count++;
+    }
+
+    if(count > 1)
+        qsort(entries, count, sizeof(*entries), cmp_array_idx_entry);
+
+    for(i = 0; i < count; i++) {
+        BOOL b;
+        hres = delete_prop(obj, &obj->props[entries[i].prop_pos], &b);
+        if(FAILED(hres))
+            break;
+        if(!b) {
+            hres = JS_E_INVALID_ACTION;
+            break;
+        }
+    }
+
+    if(entries != stack_buf)
+        free(entries);
+    return hres;
 }
 
 HRESULT disp_delete(IDispatch *disp, DISPID id, BOOL *ret)
